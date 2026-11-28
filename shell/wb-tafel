@@ -257,6 +257,13 @@ Datei /usr/bin/caffeinate ist (proc_pidpath, nicht argv) und der hoechstens 0,5 
 kein Lauf des Eintrags und damit nie ein Nachlauf. Anlass: Claude Code startet laufend `caffeinate -i -t 300` als
 Kind des Harness; ein Pane-Eintrag ohne 'lauf' meldete jedes davon nach dem Austragen als STOERUNG. Ein schwerer
 Prozess namens caffeinate an anderem Ort bleibt ein Lauf (Konstanten RUHIG_*, Funktion ruhiger_wachhalter).
+Nur der eigene Prozessbaum (task, 27.11.2026): Ein an run-all gebundener Eintrag meldete
+nach dem Austragen eine Geschwister-zsh derselben Sitzung als "Lauf daraus"; sie wartete mit eigenem Eintrag, der
+gemeinsame Ahne war nur der Harness unter dem Pane. Seitdem zaehlt bei gebundener PID (`binden`, `nimm --pid`) nur
+deren Baum, nie der Rest des (Vorfahren-)Panes. Und ein Prozess, den ein ANDERER Eintrag oder Wartender ausweist
+(gebundene PID, Lauf-Wurzel, Aufrufer, Zwangseintrag-PID, Elternprozess seines `nimm`, je mit Startzeit; oder
+WB_TAFEL_EINTRAG nur mit Kennungen anderer lebender Eintraege), zaehlt samt Teilbaum nie, auch nicht als Nachlauf
+(fremde_ausweise, Wache._ohne_fremde). Eine PID, die mehrere Eintraege binden, bleibt bei jedem.
 
 VORAB-EINTRAG UEBERNEHMEN (`binden`): Ein frei werdender Platz geht sofort an den ersten Wartenden;
 wer einen Lauf (run-all.sh) starten will, nimmt den Platz deshalb vorab und startet den Lauf mit dieser
@@ -5494,6 +5501,76 @@ def wache_melden(e, ereignis, verlauf, gruppe_text, text):
     zustellen([nachricht(h, text, "stoerung", e["id"])], None)
 
 
+# Eigene Prozesse eines Eintrags (task, 27.11.2026). Befund: Die Wache meldete fuer einen
+# an run-all gebundenen Eintrag nach dem Austragen eine STOERUNG mit "ein Lauf daraus" und nannte eine andere zsh
+# derselben Sitzung, die mit eigenem Eintrag auf einem anderen Platz wartete. Gemeinsam hatten beide nur den
+# Pane-Prozess als Ahnen: halter.vorfahr.pane_pid steht in der Linie, und jede Wurzel mit dieser Linie in der
+# Ahnenreihe galt als Lauf des Eintrags. Seitdem gilt: Ein Prozess, den ein ANDERER Eintrag oder Wartender selbst
+# ausweist, gehoert samt seinem Teilbaum nie zu diesem Eintrag. Ausweise sind gebundene PID, Lauf-Wurzel,
+# Aufrufer, Zwangseintrag-PID und der direkte Elternprozess des `nimm` (erstes Glied von halter.nimm_kette), je
+# nur mit passender Startzeit; dazu WB_TAFEL_EINTRAG mit der Kennung eines anderen lebenden Eintrags ohne die
+# eigene. Pane-Prozesse und Harnesse sind nie ein Ausweis: sie sind gemeinsame Ahnen.
+
+def eintrag_prozesse(x, tab, extra, halt):
+    """Die PIDs, die ein Eintrag oder Wartender <x> selbst ausweist, nur solange PID und Startzeit passen und nie
+    ein Pane-Prozess, Harness oder tmux-Server (<halt>)."""
+    h = x.get("halter") or {}
+    a = h.get("aufrufer") or {}
+    u = x.get("unangemeldet") or {}
+    paare = [(h.get("pid"), h.get("lstart")), (a.get("pid"), a.get("lstart")), (u.get("pid"), u.get("prozess_start"))]
+    for feld in (x.get("lauf"), (h.get("nimm_kette") or [None])[0]):
+        if isinstance(feld, (list, tuple)) and len(feld) == 2:
+            paare.append((feld[0], feld[1]))
+    pids = set()
+    for q, ls in paare:
+        if not str(q or "").isdigit():
+            continue
+        q, ls = int(q), " ".join(str(ls or "").split())
+        if q > 1 and q not in halt and q in tab and ls and extra.get(q, (0, ""))[1] == ls:
+            pids.add(q)
+    return pids
+
+
+def fremde_ausweise(e, z, tab, extra, halt):
+    """Die PIDs, die andere Eintraege und Wartende ausweisen (eintrag_prozesse), ohne die, die <e> selbst
+    ausweist: binden mehrere Eintraege dieselbe PID (run-all haelt mehrere Plaetze), bleibt sie bei jedem."""
+    fremd = set()
+    for x in list(z.get("eintraege") or []) + [q for s in (z.get("schlangen") or {}).values() for q in s]:
+        if x.get("id") and x.get("id") == e.get("id"):
+            continue
+        fremd |= eintrag_prozesse(x, tab, extra, halt)
+    return fremd - eintrag_prozesse(e, tab, extra, halt)
+
+
+def kennung_karte(pids, tab):
+    """{pid: {kennung, …}} fuer die Prozesse <pids> mit WB_TAFEL_EINTRAG in der Umgebung. macOS: EIN `ps -axE`-Aufruf
+    (wie kennung_scan); Linux: /proc/<pid>/environ je PID. Programme der Plattform zeigen ihre Umgebung nicht."""
+    pids = set(pids)
+    karte = {}
+    if not pids:
+        return karte
+    if sys.platform == "darwin":
+        env = dict(os.environ)
+        env["LC_ALL"] = "C"
+        try:
+            text = subprocess.run([PS_BIN, "-axE", "-ww", "-o", "pid=,command="], capture_output=True, text=True,
+                                  timeout=15, env=env, errors="replace").stdout
+        except (OSError, subprocess.SubprocessError):
+            return karte
+        for zeile in text.splitlines():
+            if KENNUNG_VAR + "=" not in zeile:
+                continue
+            t = zeile.split(None, 1)
+            if t and t[0].isdigit() and int(t[0]) in pids:
+                karte[int(t[0])] = set(k for m in KENNUNG_MUSTER.finditer(zeile) for k in m.group(1).split(","))
+        return karte
+    for q in pids:
+        k = set(umgebung_kennungen(q))
+        if k:
+            karte[q] = k
+    return karte
+
+
 class Wache:
     """Der Teil des Waechters, der den Eintrag SELBST betrifft (der Abtaster meldet fremde Last).
 
@@ -5518,6 +5595,8 @@ class Wache:
         self.kennung_ja = {}      # (wurzel, lstart) -> traegt die Kennung dieses Eintrags
         self.kennung_pids = None  # PIDs mit der Kennung, ein Scan je Takt (nur bei Bedarf)
         self.harness = harness_namen() | {"tmux"}
+        self.fremd = set()        # (pid, lstart): weist ein anderer Eintrag aus, samt Teilbaum nie ein Lauf hiervon
+        self.kennung_fremd = {}   # (pid, lstart) -> traegt nur Kennungen anderer lebender Eintraege (einmal gelesen)
 
     # ---- Zuordnung
     def _ausschluss(self, e, tab, extra, linie):
@@ -5566,6 +5645,34 @@ class Wache:
         x = zugehoerig_eintrag(befehl, start, z["eintraege"])
         return bool(x) and x.get("id") == e.get("id") and not fremd_belegt(e, z, wurzel, mitglieder, tab, halt)
 
+    def _ohne_fremde(self, e, z, tab, extra, halt, laeufe):
+        """<laeufe> ohne jeden Prozess, der selbst oder ueber einen Vorfahren einem ANDEREN Eintrag gehoert (task, 27.11.2026; Ausweise bei eintrag_prozesse). Ein einmal erkannter fremder Prozess
+        bleibt fremd (PID samt Startzeit), auch wenn dessen Eintrag spaeter endet. Ohne Zustand <z> zaehlt nur
+        das schon Erkannte."""
+        if z:
+            for q in fremde_ausweise(e, z, tab, extra, halt):
+                self.fremd.add((q, extra[q][1]))
+            andere = set(x.get("id") for x in z.get("eintraege") or [] if x.get("id") and x.get("id") != e.get("id"))
+            offen = set(q for ms in laeufe.values() for q in ms
+                        if q in extra and (q, extra[q][1]) not in self.kennung_fremd)
+            if andere and offen:
+                karte = kennung_karte(offen, tab)
+                for q in offen:
+                    k = karte.get(q, set())
+                    self.kennung_fremd[(q, extra[q][1])] = bool(k & andere) and e.get("id") not in k
+            for schl, ja in self.kennung_fremd.items():
+                if ja:
+                    self.fremd.add(schl)
+        marken = set(q for q, ls in self.fremd if q in tab and extra.get(q, (0, ""))[1] == ls)
+        if not marken:
+            return laeufe
+        rein = {}
+        for wurzel, mitglieder in laeufe.items():
+            rest = [q for q in mitglieder if not (({q} | set(ahnenkette(tab, q))) & marken)]
+            if rest:
+                rein[wurzel] = rest
+        return rein
+
     def _laeufe_lauf(self, e, tab, extra, halt, z=None):
         """{wurzel: [pid, …]} fuer einen Eintrag mit `nimm -- <lauf>` (Feld 'lauf' = [pid, lstart]). Mitglieder sind
         NUR der Lauf-Wurzelprozess mit seinen Nachkommen (solange PID und Startzeit passen) und Prozesse mit der
@@ -5613,9 +5720,14 @@ class Wache:
         if t - self.linie[0] > 60 or not self.linie[1]:
             self.linie = (t, _linie(h), _panes_von(h))
         if e.get("lauf"):
-            return self._laeufe_lauf(e, tab, extra, halt, z)
+            return self._ohne_fremde(e, z, tab, extra, halt, self._laeufe_lauf(e, tab, extra, halt, z))
         linie, panes = self.linie[1], self.linie[2]
-        sids = _eigene_sitzungen(tab, halt, linie)
+        # Mit gebundener PID (`binden`, `nimm --pid`) zaehlt nur deren Prozessbaum, nie der Rest des Panes oder
+        # Vorfahren-Panes: dort laufen Geschwister derselben Sitzung (task, 27.11.2026).
+        # Pane und Vorfahren-Pane bleiben in <linie> fuer Ausschluss und Zustellung.
+        gebunden = int(h["pid"]) if str(h.get("pid") or "").isdigit() and int(h["pid"]) in linie else 0
+        baum = {gebunden} if gebunden else linie
+        sids = _eigene_sitzungen(tab, halt, baum)
         schutz = set(ahnenkette(tab, os.getpid())) | {os.getpid()}
         aus = self._ausschluss(e, tab, extra, linie)
         uid = os.getuid()
@@ -5648,7 +5760,7 @@ class Wache:
             belegt = True
             if not abgeloest:
                 kette = set(ahnenkette(tab, wurzel)) | set(mitglieder)
-                if not kette & linie:
+                if not kette & baum:
                     # Kein Pane/Aufrufer des Halters in der Ahnenreihe (z. B. ein Nachkomme unter
                     # einem eigenen, abgeloesten TEST-tmux-Server: dessen PPID ist der Server, nicht
                     # 0/1, also hier "nicht abgeloest" -- die Ahnenreihe stoppt trotzdem an ihm, weil
@@ -5656,7 +5768,7 @@ class Wache:
                     # Zweig (task, 21.10.2026 -- vorher sah das nur Abtaster.kennung_deckt).
                     if start is None or start < seit or not self._kennung(e, wurzel, mitglieder, tab, extra):
                         belegt = False
-                elif wurzel not in linie and (start is None or start < seit):
+                elif wurzel not in baum and (start is None or start < seit):
                     continue        # lief schon vor dem Eintrag (zum Beispiel ein Hilfsdienst der Sitzung)
             else:
                 if start is None or start < seit:
@@ -5672,7 +5784,7 @@ class Wache:
             if ruhiger_wachhalter(mitglieder):
                 continue            # caffeinate der Sitzung ohne Last: kein Lauf, kein Nachlauf (RUHIG_PROGRAMME)
             eigene[wurzel] = mitglieder
-        return eigene
+        return self._ohne_fremde(e, z, tab, extra, halt, eigene)
 
     # ---- Speicher
     @staticmethod
@@ -5729,7 +5841,8 @@ class Wache:
     # ---- Takt, solange der Eintrag steht
     def messen(self, e, z, t, tab, extra):
         self.naechste = t + self.p["wache_takt_s"]
-        self.letzter = {k: e.get(k) for k in ("id", "platz", "platz_art", "menge", "zweck", "halter", "seit", "bis")}
+        self.letzter = {k: e.get(k) for k in ("id", "platz", "platz_art", "menge", "zweck", "halter", "seit", "bis",
+                                              "lauf", "unangemeldet")}
         if not tab:
             return
         laeufe = self.laeufe(e, tab, extra, t, z)
@@ -5807,6 +5920,11 @@ class Wache:
         lebend = {q: w for q, (ls, w) in self.bekannt.items()
                   if q in tab and extra[q][1] == ls and q not in schutz and q not in aus
                   and not _zombie(tab[q][2]) and self.gesehen.get((q, ls), 0) >= 2}
+        if lebend:
+            # Gehoert ein gemerkter Prozess inzwischen belegbar einem anderen Eintrag (etwa eine Geschwister-Shell,
+            # deren Wartender erst nach der ersten Sichtung entstand), ist er kein Nachlauf (task).
+            rest = self._ohne_fremde(e, zustand_lesen(), tab, extra, self._halt(tab, t), {0: sorted(lebend)})
+            lebend = {q: lebend[q] for q in rest.get(0, [])}
         if not lebend:
             return False
         if t - self.weg_seit < self.p["nachlauf_gnade_s"]:

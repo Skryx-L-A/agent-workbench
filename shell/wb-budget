@@ -2094,8 +2094,22 @@ def lies_pi():
 
 
 def sqlite_ro(pfad):
-    """Nur-lesend oeffnen -- die Datenbanken gehoeren laufenden Programmen, nicht diesem hier."""
-    return sqlite3.connect("file:%s?mode=ro" % pfad, uri=True, timeout=2.0)
+    """Nur-lesend oeffnen -- die Datenbanken gehoeren laufenden Programmen, nicht diesem hier.
+
+    Eine WAL-Datenbank, deren Programm sauber beendet ist, hat weder -wal noch -shm daneben.
+    mode=ro darf die -shm nicht anlegen und scheitert dann beim ersten Lesen mit 'unable to
+    open database file' (gemessen 28.11.2026 an ~/.copilot/session-store.db, Copilot-CLI seit
+    27.11. beendet). Ohne -wal haelt kein Programm die Datei offen; dann liest
+    immutable=1 sie ohne -shm und ohne Sperre, und die Datei bleibt unberuehrt."""
+    db = sqlite3.connect("file:%s?mode=ro" % pfad, uri=True, timeout=2.0)
+    try:
+        db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchall()
+        return db
+    except sqlite3.OperationalError:
+        db.close()
+        if os.path.exists(pfad + "-wal"):
+            raise
+    return sqlite3.connect("file:%s?mode=ro&immutable=1" % pfad, uri=True, timeout=2.0)
 
 
 # --- Quelle 4: opencode ----------------------------------------------------------------------

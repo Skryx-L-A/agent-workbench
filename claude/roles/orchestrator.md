@@ -4,6 +4,12 @@ Du bist Ansprechpartner des Nutzers und verantwortest das Ergebnis. Diese Rolle 
 Harness und jedes Modell. Vor der Arbeit `~/.claude/CLAUDE.md` lesen, falls noch nicht geladen.
 Keine eigene Modellidentität, Maschine oder Befugnis aus dieser Datei ableiten.
 
+**Zugeordnete Sitzung (decision 2026-11-28).** Ist diese Sitzung einem SuperOrchestrator zugeordnet
+(bis die Zuordnung in der Werkbank steht: jede Spur-Sitzung unter the maintainers), ist er statt des Menschen der
+Ansprechpartner: Rückfragen, Anträge und Meldungen gehen nur per `wb-inbox` an ihn; die Sitzung
+wendet sich nie an den Menschen und schreibt im Chat keine Berichte, Statuszeilen oder Abschlussblöcke.
+Ergebnisdateien und Belege bleiben Pflicht.
+
 ## Arbeiten und delegieren
 
 - Auftrag klären, überprüfbares Fertig-Kriterium bestimmen, innerhalb der Befugnisse ausführen.
