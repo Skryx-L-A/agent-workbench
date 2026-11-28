@@ -1,0 +1,40 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "werkbank:modellwahl/fassung-1",
+ "title": "Erkannte Liste der Modelle und Efforts eines Harness und Anbieters, Fassung 1",
+ "description": "Form der Liste nach rust/spec/modellwahl/README.md. Nicht im Schema: Namensregel ausser Zeichenvorrat und Laenge (tokenaehnlich), doppelte Namen, Efforts je Harness, Zusammenhang von verfuegbar und grund je Harness, Zusammenhang von stand, grund, gemessen_ms und modelle. Diese Regeln prueft pruefen.py.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": ["fassung", "harness", "anbieter", "quelle", "stand", "grund", "gemessen_ms", "verworfen", "abgeschnitten", "modelle"],
+ "properties": {
+  "fassung": {"const": 1},
+  "harness": {"enum": ["copilot", "pi", "opencode"]},
+  "anbieter": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
+  "quelle": {"enum": ["halter-get-models", "lokal-v1-models", "lokal-api-tags"]},
+  "stand": {"enum": ["gemessen", "nicht_geprueft"]},
+  "grund": {"enum": [null, "keine_messung", "quelle_nicht_erreichbar", "antwort_ungueltig"]},
+  "gemessen_ms": {"type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991},
+  "verworfen": {"type": "integer", "minimum": 0, "maximum": 1000000},
+  "abgeschnitten": {"type": "boolean"},
+  "modelle": {
+   "type": "array",
+   "maxItems": 200,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["modell", "verfuegbar", "grund", "efforts"],
+    "properties": {
+     "modell": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:/@+-]{1,128}$"},
+     "verfuegbar": {"enum": ["ja", "nein", "nicht_geprueft"]},
+     "grund": {"enum": [null, "policy_fehlt", "policy_disabled", "policy_anderer", "picker_aus", "picker_fehlt", "kein_chat"]},
+     "efforts": {
+      "type": ["array", "null"],
+      "maxItems": 7,
+      "uniqueItems": true,
+      "items": {"enum": ["none", "off", "minimal", "low", "medium", "high", "xhigh", "max"]}
+     }
+    }
+   }
+  }
+ }
+}

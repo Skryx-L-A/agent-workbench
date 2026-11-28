@@ -1,0 +1,15 @@
+{
+ "art": "liste",
+ "liste": {
+  "fassung": 1,
+  "harness": "copilot",
+  "anbieter": "copilot",
+  "quelle": "halter-get-models",
+  "stand": "nicht_geprueft",
+  "grund": "keine_messung",
+  "gemessen_ms": null,
+  "verworfen": 0,
+  "abgeschnitten": false,
+  "modelle": []
+ }
+}

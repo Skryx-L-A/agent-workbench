@@ -123,7 +123,11 @@ fn a_case_that_names_forbidden_arguments_gets_none_of_them() {
                 .as_slice(),
         )
         .expect("settings valid");
-        let modell = fall["lage"]["start"]["modell"].as_str().expect("model");
+        // a start without a model (missing or `null`) has the empty model (contract 1, "copilot ohne Modell")
+        let modell = match &fall["lage"]["start"]["modell"] {
+            Value::Null => "",
+            m => m.as_str().expect("model"),
+        };
         let argv = copilot_argv(modell, einst.copilot_ohne_rueckfrage(), "/x");
         for verboten in ohne {
             let verboten = verboten.as_str().expect("text");

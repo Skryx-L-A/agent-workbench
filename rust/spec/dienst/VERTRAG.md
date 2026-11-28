@@ -1789,7 +1789,8 @@ beiden Einstellungsdateien; er prüft keinen Socket und liest nichts sonst nach.
      `Wiederbeleben`) und eine Sitzung des Bestands zählen nicht. Endet sie mit einer Zeile von `lauf` (Abschnitt 18), ist `ergebnis` deren
      Grund, bei einer ungültigen Zeile `lauf.meldung_ungueltig`, und `zeit` die Uhr des Dienstes in ms beim Kindende (im Prüfmodus die
      eingespeiste Uhr, DI7). Ein Ende ohne Zeile ändert nichts. Vor dem ersten solchen Ende ist der Wert `null`. Den Wert `"gestartet"`
-     gibt es erst, wenn `lauf` die Zeile `laeuft` schickt; die Zeile gibt es heute nicht, gebaut sind nur die Gründe.
+     setzt der Dienst, sobald `lauf` der Sitzung die Zeile `laeuft` schickt (gebaut), mit `zeit` der Uhr des Dienstes beim Empfang, und
+     schickt `Schutzstand` an jeden Betrachter. Ein späteres Ende der Sitzung ändert ihn nicht, denn nach `laeuft` gibt es keine Zeile.
    - **`netzziele`:** je Herkunft die Zahl der Netzziele der Cloud-Routen, gelesen mit dem Crate `einstellungen`: `firma` aus
      `lauf.firmendatei`, `nutzer` aus `lauf.einstellungen`, in dieser Reihenfolge. Eine Herkunft `gruppe` gibt es nicht. Fehlt der
      Schlüssel oder ist die Datei unlesbar oder vom Crate abgelehnt, fehlt diese Herkunft in der Liste (fail closed: keine erfundene Zahl).
@@ -1838,6 +1839,7 @@ beiden Einstellungsdateien; er prüft keinen Socket und liest nichts sonst nach.
 | `netzziel_als_host` | Aufsicht | ein Eintrag von `netzziele` nennt ein Ziel |
 | `letzter_start_ohne_zeile` | Aufsicht | ein Ende ohne Zeile von `lauf` setzt `letzter_start` |
 | `fristen_unlesbar_erfunden` | Aufsicht | eine unlesbare Datei der Server ergibt `Fristen` mit leerer Liste statt keiner Nachricht |
+| `gestartet_ohne_laeuft` | Aufsicht | `letzter_start` wird schon beim `Gestartet` der Ansicht `gestartet` statt bei der Zeile `laeuft` von `lauf` |
 
 ## Nachtrag 28.11.2026: Bereitschaft an systemd (Projektentscheid, 28.11.2026)
 

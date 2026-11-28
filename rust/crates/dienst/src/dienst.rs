@@ -931,11 +931,14 @@ impl Dienst {
         let mut gemeldet = None;
         // DI-L3 point 2 (Nachtrag 27.11.2026): the old session of a continued one that `lauf` ended before its child
         let mut frei_von = None;
+        // `lauf` of the session sent the line `laeuft` (the service may have read it only at the end of the child)
+        let mut laeuft_am_ende = false;
         match x {
             Ereignis::Invers { an, .. } => s.invers = *an,
             Ereignis::KlammerPaste { an } => s.bracketed_paste = *an,
             Ereignis::Kindende { code } => {
-                let code = s.ende_auswerten(*code);
+                let (code, laeuft) = s.ende_auswerten(*code);
+                laeuft_am_ende = laeuft;
                 gemeldet = Some(Ereignis::Kindende { code });
                 if s.lauf_endete_vor_dem_kind() {
                     frei_von.clone_from(&s.angaben.fortsetzung_von);
@@ -968,7 +971,7 @@ impl Dienst {
         if matches!(x, Ereignis::Kindende { .. }) && self.cfg.lauf.is_some() {
             self.beendete_begrenzen(k);
             self.liste_und_agenten();
-            self.schutz_ende(k);
+            self.schutz_ende(k, laeuft_am_ende);
         }
     }
 
@@ -1197,10 +1200,15 @@ impl Dienst {
 
     /// The sockets of the reports of `lauf` (section 18): accepts the one connection and reads what came, without blocking.
     fn meldungen_abfragen(&mut self) {
+        let mut gestartet = false;
         for s in &mut self.sitzungen {
             if let Some(m) = s.meldung.as_mut() {
                 m.abfragen();
+                gestartet |= m.laeuft() && self.schutz.noch_nicht_gestartet(s.sid.as_deref());
             }
+        }
+        if gestartet {
+            self.schutz_gestartet();
         }
         self.anforderungen_abholen();
     }

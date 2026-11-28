@@ -1,0 +1,61 @@
+{
+ "art": "wahl",
+ "liste": {
+  "fassung": 1,
+  "harness": "copilot",
+  "anbieter": "copilot",
+  "quelle": "halter-get-models",
+  "stand": "gemessen",
+  "grund": null,
+  "gemessen_ms": 1000000000,
+  "verworfen": 0,
+  "abgeschnitten": false,
+  "modelle": [
+   {
+    "modell": "claude-haiku-4.5",
+    "verfuegbar": "nein",
+    "grund": "picker_aus",
+    "efforts": []
+   },
+   {
+    "modell": "gpt-4o-mini",
+    "verfuegbar": "nein",
+    "grund": "policy_disabled",
+    "efforts": []
+   },
+   {
+    "modell": "gpt-6-luna",
+    "verfuegbar": "nein",
+    "grund": "picker_aus",
+    "efforts": [
+     "none",
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max"
+    ]
+   },
+   {
+    "modell": "mai-code-1.1-flash",
+    "verfuegbar": "nein",
+    "grund": "picker_aus",
+    "efforts": [
+     "low",
+     "medium",
+     "high"
+    ]
+   }
+  ]
+ },
+ "jetzt_ms": 1000001000,
+ "start": {
+  "harness": "copilot",
+  "modell": "gpt-6-luna",
+  "effort": "low",
+  "worker": true,
+  "arbeitsordner": "/heim/beispiel/projekt",
+  "route_modell": "gpt-6-luna",
+  "grenze": false
+ }
+}

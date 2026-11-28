@@ -19,6 +19,6 @@ pub use einstellungen::Werkzeug;
 pub use fehler::Fehler;
 pub use form::{Marker, Startanfrage, Startdatei, Startform};
 pub use lesen::{lesen_anfrage, lesen_datei};
-pub use pruefen::{COPILOT_RUECKFALL, effort, pruefen};
+pub use pruefen::{COPILOT_RUECKFALL, EFFORT_WEGLASSEN, effort, effort_angabe, pruefen};
 pub use schreiben::schreiben;
 pub use startbefehl::{MODELL_AUTO, copilot_argv, ist_marken_kennung};

@@ -1,0 +1,39 @@
+{
+ "liste": {
+  "fassung": 1,
+  "harness": "pi",
+  "anbieter": "wb-lokal",
+  "quelle": "lokal-v1-models",
+  "stand": "gemessen",
+  "grund": null,
+  "gemessen_ms": 1000000000,
+  "verworfen": 0,
+  "abgeschnitten": false,
+  "modelle": [
+   {
+    "modell": "qwen3:8b",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": null
+   },
+   {
+    "modell": "embeddinggemma:latest",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": null
+   },
+   {
+    "modell": "granite4:micro",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": null
+   },
+   {
+    "modell": "huihui_ai/qwen3-abliterated:4b",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": null
+   }
+  ]
+ }
+}

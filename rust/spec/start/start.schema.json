@@ -20,8 +20,16 @@
     "$ref": "#/$defs/kennung"
    },
    "modell": {
-    "type": "string",
-    "pattern": "^[A-Za-z0-9._:/@+-]{1,128}$"
+    "description": "Modellname, den der Harness bekommt. Nur bei copilot darf das Feld fehlen oder null sein: Dann wählt die CLI das Modell (Entscheid des Betreibers, 28.11.2026). Ein Effort ohne Modell (Stufe 13b) prüft das Schema nicht.",
+    "anyOf": [
+     {
+      "type": "null"
+     },
+     {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:/@+-]{1,128}$"
+     }
+    ]
    },
    "route": {
     "$ref": "#/$defs/kennung"
@@ -68,7 +76,7 @@
     }
    },
    "effort": {
-    "description": "Fassung 2, Pflicht: Effort der Sitzung oder null (Vorgabe des Harness).",
+    "description": "Fassung 2, Pflicht: Effort der Sitzung oder null (Vorgabe der Admins, sonst bei copilot none). Bei copilot mit Modell lässt der Wert weglassen den Effort aus dem Startbefehl (Entscheid des Betreibers, 28.11.2026); welcher Text je Harness gilt, prüft das Schema nicht (Stufe 13a).",
     "anyOf": [
      {
       "type": "null"
@@ -111,7 +119,6 @@
    "required": [
     "fassung",
     "harness",
-    "modell",
     "route",
     "kunde",
     "arbeitsordner"
@@ -163,7 +170,32 @@
      "effort": false,
      "name": false
     }
-   }
+   },
+   "allOf": [
+    {
+     "if": {
+      "required": [
+       "harness"
+      ],
+      "properties": {
+       "harness": {
+        "const": "copilot"
+       }
+      }
+     },
+     "then": {},
+     "else": {
+      "required": [
+       "modell"
+      ],
+      "properties": {
+       "modell": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   ]
   },
   "datei": {
    "type": "object",
@@ -172,7 +204,6 @@
     "fassung",
     "sitzung",
     "harness",
-    "modell",
     "route",
     "kunde",
     "arbeitsordner"
@@ -235,7 +266,32 @@
      "name": false,
      "fortsetzung_von": false
     }
-   }
+   },
+   "allOf": [
+    {
+     "if": {
+      "required": [
+       "harness"
+      ],
+      "properties": {
+       "harness": {
+        "const": "copilot"
+       }
+      }
+     },
+     "then": {},
+     "else": {
+      "required": [
+       "modell"
+      ],
+      "properties": {
+       "modell": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   ]
   }
  }
 }

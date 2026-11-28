@@ -446,7 +446,7 @@ fn argv_protokollieren(lage: &Lage, argv: &[String], zeit_ms: Option<i64>) -> Re
     let zeile = harness::zeile(
         lage.start.harness(),
         lage.start.modell(),
-        start::effort(&lage.start, &lage.einst),
+        start::effort_angabe(&lage.start, &lage.einst),
         lage.start.route(),
         lage.start.sitzung(),
         argv,

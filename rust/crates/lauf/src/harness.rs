@@ -74,8 +74,10 @@ pub fn fortsetzen_optionen(harness: &str, kennung: &str) -> Option<Vec<String>> 
 /// The full argv of the harness. `programm` comes from the own configuration, `modell` from the checked start file
 /// and stays one element. For `copilot` the list is the one of `start::copilot_argv` (model or `auto` with the
 /// efficiency tier, the MCP file, one `--allow-tool` per value of the settings block `harness`), with the program path
-/// in place of the bare name. An `effort` adds exactly one pair right after the model; `sitzung` (the session option of
-/// version 2) stands at the end.
+/// in place of the bare name; an empty `modell` of `copilot` (a start without a model, contract 1, "copilot ohne Modell")
+/// leaves out `--model`, and then `start::effort` gives no effort either; nor does it for the effort `weglassen` ("Effort
+/// weglassen"), so the argv keeps `--model <modell>` without `--reasoning-effort`. An `effort` adds exactly one pair right after
+/// the model; `sitzung` (the session option of version 2) stands at the end.
 #[must_use]
 pub fn argv(
     harness: &str,
@@ -148,7 +150,9 @@ pub const ZEILE_AKTION: &str = "lauf.harness";
 
 /// The object of the log line `lauf.harness` (contract 5, section 6.9) without `fassung`, `vorher` and `zeit`, which
 /// `formate::kette::anhaengen_zeile` sets: the excerpt of the argv ([`argv_auszug`]), the harness, the model and the
-/// effort passed on (`null` without one), route and session. No other value: no environment, no path, no prompt.
+/// effort passed on (`null` without one), route and session. The model is `null` for a start without a model (contract 1,
+/// "copilot ohne Modell"). A start that leaves the effort out passes `weglassen` here (`start::effort_angabe`, contract 1,
+/// "Effort weglassen"), while its argv has no effort option. No other value: no environment, no path, no prompt.
 #[must_use]
 pub fn zeile(
     harness: &str,
@@ -164,7 +168,7 @@ pub fn zeile(
         "effort": effort,
         "ergebnis": "vor_uebergabe",
         "harness": harness,
-        "modell": modell,
+        "modell": Some(modell).filter(|m| !m.is_empty()),
         "route": route,
         "sitzung": sitzung,
     })

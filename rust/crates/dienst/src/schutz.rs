@@ -1,6 +1,6 @@
 //! The message `Schutzstand` (contract, Nachtrag "Seite Aufsicht: Schutzstand und Fristen", 27.11.2026): only in a run, to the new
 //! viewer when it connects and to every viewer when it changes. It shows only what was measured, each with its date: the trial run of
-//! the containment and the holder from the start file (the package writes them), the last start of a session in this run of the service,
+//! the containment and the holder from the start file (the package writes them), the last start of a session in this run of the service (`gestartet` or the reason of `lauf`),
 //! and the number of network targets per origin. The message `Fristen` of the same addendum gives the effective deadline of a release per
 //! MCP server (`regelebenen::frist::wirksam`).
 //!
@@ -18,11 +18,21 @@ pub(crate) struct Schutz {
     /// The identifier of the session of `Starten` started last in this run, never a continuation (`Fortsetzen`, `Wiederbeleben`) and
     /// never one of the Bestand.
     pub(crate) letzter_sid: Option<String>,
-    /// The time (clock of the service, ms) and the reason of the code line of `lauf` at the end of that session.
+    /// The session whose line `laeuft` made `letzter_start` `gestartet` (once per session).
+    gestartet_sid: Option<String>,
+    /// The time (clock of the service, ms) and the result: `gestartet` once `lauf` sent the line `laeuft`, else the reason of the
+    /// code line of `lauf` at the end of that session.
     pub(crate) letzter: Option<(i64, String)>,
     /// The list `fristen` of the last message `Fristen` sent to every viewer or to a new one; a new list after a change of the
     /// settings goes to every viewer.
     pub(crate) fristen: Option<Value>,
+}
+
+impl Schutz {
+    /// `sid` is the session started last and its line `laeuft` has not been counted yet.
+    pub(crate) fn noch_nicht_gestartet(&self, sid: Option<&str>) -> bool {
+        sid.is_some() && sid == self.letzter_sid.as_deref() && sid != self.gestartet_sid.as_deref()
+    }
 }
 
 /// The two keys of the catalogue with the deadlines of a release (regelebenen 15.1.2), each with its field in block `mcp` of contract 2.
@@ -160,13 +170,31 @@ impl Dienst {
         }
     }
 
+    /// `lauf` of the session started last sent the line `laeuft`: `letzter_start` is `gestartet` with the time of the service, and
+    /// every viewer gets the new `Schutzstand`. A later end of that session brings no code line, so nothing changes it again.
+    pub(crate) fn schutz_gestartet(&mut self) {
+        self.schutz
+            .gestartet_sid
+            .clone_from(&self.schutz.letzter_sid);
+        self.schutz.letzter = Some((self.jetzt(), "gestartet".to_owned()));
+        self.schutzstand_senden(None);
+    }
+
     /// The end of session `k`: when it is the session started last and `lauf` wrote a code line (a valid one or not), its reason and
-    /// the time become `letzter_start`, and every viewer gets the new `Schutzstand`. An end without a line changes nothing.
-    pub(crate) fn schutz_ende(&mut self, k: usize) {
+    /// the time become `letzter_start`, and every viewer gets the new `Schutzstand`. An end without a line changes nothing. When the
+    /// line `laeuft` came only with the last read of the socket at the end (`laeuft_am_ende`), the start counts as `gestartet`.
+    pub(crate) fn schutz_ende(&mut self, k: usize, laeuft_am_ende: bool) {
         let Some(s) = self.sitzungen.get(k) else {
             return;
         };
         if s.sid.is_none() || s.sid != self.schutz.letzter_sid {
+            return;
+        }
+        // after `laeuft` there is no code line: the start counts once, and the end changes nothing else
+        if laeuft_am_ende {
+            if self.schutz.noch_nicht_gestartet(s.sid.as_deref()) {
+                self.schutz_gestartet();
+            }
             return;
         }
         let Some(grund) = s.grund.clone() else {

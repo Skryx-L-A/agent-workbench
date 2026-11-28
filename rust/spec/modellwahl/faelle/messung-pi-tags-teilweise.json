@@ -1,0 +1,45 @@
+{
+ "art": "messung",
+ "harness": "pi",
+ "anbieter": "wb-lokal",
+ "ziel": "http://127.0.0.1:11434/v1",
+ "gemessen_ms": 1000000000,
+ "v1_models": {
+  "status": 200,
+  "koerper": {
+   "object": "list",
+   "data": [
+    {
+     "id": "qwen3:8b",
+     "object": "model"
+    },
+    {
+     "id": "embeddinggemma:latest",
+     "object": "model"
+    },
+    {
+     "id": "granite4:micro",
+     "object": "model"
+    },
+    {
+     "id": "huihui_ai/qwen3-abliterated:4b",
+     "object": "model"
+    }
+   ]
+  }
+ },
+ "api_tags": {
+  "status": 200,
+  "koerper": {
+   "models": [
+    {
+     "name": "qwen3:8b",
+     "capabilities": [
+      "completion",
+      "thinking"
+     ]
+    }
+   ]
+  }
+ }
+}

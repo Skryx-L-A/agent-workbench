@@ -907,8 +907,19 @@ fn dienst_erststart(
     pfade: &[&str],
     antwortform: Option<&[&str]>,
 ) -> Arc<Dienst> {
+    dienst_ziel(port, heim, "anmeldung.copilot", pfade, antwortform)
+}
+
+/// Like [`dienst_erststart`] with the secret `schluessel` of the target.
+fn dienst_ziel(
+    port: u16,
+    heim: &Path,
+    schluessel: &str,
+    pfade: &[&str],
+    antwortform: Option<&[&str]>,
+) -> Arc<Dienst> {
     let mut ziel = json!({"host": "127.0.0.1", "port": port, "tls": false, "praefix": "", "kopf": "authorization",
-        "vorsatz": "Bearer ", "schluessel": "anmeldung.copilot", "pfade": pfade});
+        "vorsatz": "Bearer ", "schluessel": schluessel, "pfade": pfade});
     if let Some(a) = antwortform {
         ziel["erststart_antwortform"] = json!(a);
     }
@@ -2084,6 +2095,522 @@ fn kette_text(heim: &Path) -> String {
         }
     }
     t
+}
+
+// ---- model list of contract `modellwahl` (section 4, "Modellliste ablegen"; decision of the operator, 28.11.2026)
+
+/// The names of the real form of `GET /models` (46 models; 7 with `policy.state` `enabled`, all 7 with
+/// `model_picker_enabled` `false`): seven named ones and 39 more.
+fn echte_namen() -> Vec<String> {
+    let mut n: Vec<String> = [
+        "gpt-4o-mini",
+        "gpt-4.1",
+        "gpt-5-mini",
+        "claude-haiku-4.5",
+        "grok-code-fast-1",
+        "gpt-6-luna",
+        "mai-code-1.1-flash",
+    ]
+    .iter()
+    .map(|s| (*s).to_owned())
+    .collect();
+    n.extend((0..39).map(|i| format!("modell-{i:02}")));
+    n
+}
+
+/// The body of `GET /models` in the real form: every element with `id`, `name`, `object`, `vendor`, `version`,
+/// `preview`, `model_picker_enabled`, `model_picker_category`, `capabilities` and `policy`; the first seven names are
+/// enabled and none is free for the picker. `name` and `policy.terms` carry a mark value that must stand in no file.
+fn echte_form() -> Vec<u8> {
+    let data: Vec<Value> = echte_namen()
+        .iter()
+        .enumerate()
+        .map(|(i, id)| {
+            let stufen = if i % 3 == 0 {
+                json!(["low", "medium", "high"])
+            } else {
+                json!(["none", "low", "medium", "high", "xhigh", "max"])
+            };
+            json!({"id": id, "name": format!("anzeige-wert-{i}"), "object": "model", "vendor": "anbieter-wert",
+                "version": id, "preview": false, "model_picker_enabled": false, "model_picker_category": "versatile",
+                "capabilities": {"family": id, "object": "model_capabilities", "type": "chat",
+                    "limits": {"max_prompt_tokens": 128_000},
+                    "supports": {"streaming": true, "tool_calls": true, "reasoning_effort": stufen}},
+                "policy": {"state": if i < 7 { "enabled" } else { "disabled" }, "terms": "bedingungen-wert"}})
+        })
+        .collect();
+    json!({"data": data, "object": "list"})
+        .to_string()
+        .into_bytes()
+}
+
+/// The list the holder must lay down for [`echte_form`] at [`JETZT`].
+fn echte_liste() -> Value {
+    let mut namen = echte_namen();
+    namen.sort();
+    let stufen_von = |id: &str| {
+        let i = echte_namen().iter().position(|n| n == id).expect("name");
+        if i % 3 == 0 {
+            (i, json!(["low", "medium", "high"]))
+        } else {
+            (i, json!(["none", "low", "medium", "high", "xhigh", "max"]))
+        }
+    };
+    let modelle: Vec<Value> = namen
+        .iter()
+        .map(|id| {
+            let (i, efforts) = stufen_von(id);
+            let grund = if i < 7 {
+                "picker_aus"
+            } else {
+                "policy_disabled"
+            };
+            json!({"modell": id, "verfuegbar": "nein", "grund": grund, "efforts": efforts})
+        })
+        .collect();
+    json!({"fassung": 1, "harness": "copilot", "anbieter": "copilot", "quelle": "halter-get-models", "stand": "gemessen",
+        "grund": null, "gemessen_ms": JETZT, "verworfen": 0, "abgeschnitten": false, "modelle": modelle})
+}
+
+/// The file `name` of the model list below `heim` (the folder `modellwahl` next to the chain `heim/kette`).
+fn modellwahl_datei(heim: &Path, name: &str) -> PathBuf {
+    heim.join("modellwahl").join(name)
+}
+
+/// The file as JSON, its mode and its inode; the file must be a regular file of the own uid, the folder 0700.
+fn modellwahl_lesen(heim: &Path, name: &str) -> (Value, u32, u64) {
+    use std::os::unix::fs::MetadataExt;
+    let o = std::fs::symlink_metadata(heim.join("modellwahl")).expect("folder");
+    assert!(o.file_type().is_dir());
+    assert_eq!(o.mode() & 0o7777, 0o700, "the folder has 0700");
+    assert_eq!(o.uid(), uid());
+    let p = modellwahl_datei(heim, name);
+    let m = std::fs::symlink_metadata(&p).expect("file");
+    assert!(m.file_type().is_file());
+    assert_eq!(m.uid(), uid());
+    let text = std::fs::read(&p).expect("read");
+    assert_eq!(text.last(), Some(&b'\n'), "one LF at the end");
+    assert_eq!(zaehlen(&text, b"\n"), 1, "one line");
+    let v: Value = serde_json::from_slice(&text).expect("JSON");
+    assert_eq!(
+        halter::json::kanonisch(&v).expect("canonical").as_bytes(),
+        &text[..text.len() - 1],
+        "canonical"
+    );
+    (v, m.mode() & 0o7777, m.ino())
+}
+
+/// After an answer with an error the holder lays the list down when the way has ended, so a little after the answer: waits
+/// for the list with `grund`, every 0.1 s, at most [`HAENGEGRENZE`] (only a bound against a hang).
+fn warte_auf_liste(heim: &Path, grund: &str) -> Value {
+    let ende = std::time::Instant::now() + HAENGEGRENZE;
+    loop {
+        if let Ok(t) = std::fs::read(modellwahl_datei(heim, "copilot-copilot.json"))
+            && let Ok(v) = serde_json::from_slice::<Value>(&t)
+            && v["grund"] == grund
+        {
+            return modellwahl_lesen(heim, "copilot-copilot.json").0;
+        }
+        assert!(
+            std::time::Instant::now() < ende,
+            "no list with {grund} within {HAENGEGRENZE:?}"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+fn modellwahl_text(heim: &Path) -> Vec<u8> {
+    let mut t = Vec::new();
+    if let Ok(l) = std::fs::read_dir(heim.join("modellwahl")) {
+        for e in l {
+            let p = e.expect("entry").path();
+            if p.is_file() {
+                t.extend(std::fs::read(p).expect("read"));
+            }
+        }
+    }
+    t
+}
+
+/// Case of the order (point 5): without the switch the real form of `GET /models` gives the list of the contract in the
+/// folder `modellwahl` (0700) as a file 0600; the answer reaches the bridge unchanged and no journal line is written. A
+/// second measurement replaces the list atomically (a new inode), and a measurement with status 500 replaces it with
+/// `nicht_geprueft`. No other value of the answer stands in a file or in the chain.
+#[test]
+fn liste_ohne_schalter_aus_der_echten_form() {
+    let json_kopf = "content-type: application/json\r\n";
+    let echt = echte_form();
+    let zwei = br#"{"data":[{"id":"gpt-6-luna","model_picker_enabled":true,"policy":{"state":"enabled"},"capabilities":{"supports":{"reasoning_effort":["low","high"]}}},{"id":"gpt-4.1","policy":{"state":"enabled"}}]}"#;
+    let a = attrappe(vec![
+        vec![http("200 OK", json_kopf, &echt)],
+        vec![http("200 OK", json_kopf, zwei)],
+        vec![http(
+            "500 Internal Server Error",
+            json_kopf,
+            br#"{"error":{"code":"x"}}"#,
+        )],
+    ]);
+    let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+    let d = dienst_erststart(a.port, &heim, &ERSTSTART, None);
+    assert_eq!(d.modellwahl_ordner(), Some(heim.join("modellwahl")));
+    assert!(
+        !heim.join("modellwahl").exists(),
+        "no folder before the first measurement"
+    );
+    let mut c = verbinden(&d);
+    c.senden(&aufruf("GET", "/models", b""));
+    let z = c.bis_schluss();
+    assert_eq!(z.last().expect("end")["ok"], json!(true));
+    assert_eq!(
+        teil_bytes(&z),
+        echt,
+        "the answer reaches the bridge unchanged"
+    );
+    let (l, modus, ino) = modellwahl_lesen(&heim, "copilot-copilot.json");
+    assert_eq!(modus, 0o600);
+    assert_eq!(l, echte_liste());
+    let modelle = l["modelle"].as_array().expect("list");
+    assert_eq!(modelle.len(), 46);
+    assert_eq!(
+        modelle
+            .iter()
+            .filter(|e| e["grund"] == "picker_aus")
+            .count(),
+        7
+    );
+    assert_eq!(
+        modelle.iter().filter(|e| e["verfuegbar"] == "ja").count(),
+        0
+    );
+    let text = modellwahl_text(&heim);
+    for fremd in [
+        "anzeige-wert",
+        "anbieter-wert",
+        "bedingungen-wert",
+        "versatile",
+        MARKE,
+    ] {
+        assert_eq!(zaehlen(&text, fremd.as_bytes()), 0, "{fremd}");
+    }
+    assert_eq!(
+        d.antwortform_zahl(),
+        0,
+        "no journal line without the switch"
+    );
+    assert_eq!(d.modellwahl_fehler_zahl(), 0);
+    // the second measurement replaces the list atomically
+    c.senden(&aufruf("GET", "/models", b""));
+    assert_eq!(c.bis_schluss().last().expect("end")["ok"], json!(true));
+    let (l, modus, ino2) = modellwahl_lesen(&heim, "copilot-copilot.json");
+    assert_eq!(modus, 0o600);
+    assert_ne!(ino2, ino, "a new file took the name");
+    assert_eq!(
+        l["modelle"],
+        json!([
+            {"modell": "gpt-4.1", "verfuegbar": "nicht_geprueft", "grund": "picker_fehlt", "efforts": []},
+            {"modell": "gpt-6-luna", "verfuegbar": "ja", "grund": null, "efforts": ["low", "high"]}
+        ])
+    );
+    let namen: Vec<_> = std::fs::read_dir(heim.join("modellwahl"))
+        .expect("dir")
+        .map(|e| e.expect("e").file_name())
+        .collect();
+    assert_eq!(namen, ["copilot-copilot.json"], "no new file is left");
+    // a measurement with status 500 is no list to choose from
+    c.senden(&aufruf("GET", "/models", b""));
+    let z = c.bis_schluss();
+    assert_eq!(z[0]["status"], 500, "the answer reaches the bridge");
+    let (l, _, _) = modellwahl_lesen(&heim, "copilot-copilot.json");
+    assert_eq!(
+        l,
+        json!({"fassung": 1, "harness": "copilot", "anbieter": "copilot", "quelle": "halter-get-models",
+            "stand": "nicht_geprueft", "grund": "antwort_ungueltig", "gemessen_ms": JETZT, "verworfen": 0,
+            "abgeschnitten": false, "modelle": []})
+    );
+    let k = kette_text(&heim);
+    assert_eq!(
+        zaehlen(k.as_bytes(), b"gpt-6-luna"),
+        0,
+        "no model in the chain"
+    );
+}
+
+/// Names the holder drops (token-like, wrong form, no text) and a double name never stand in the list; each counts in
+/// `verworfen`. A held secret in the answer never gets that far: the leak lock stops the answer ([`liste_ohne_ziel_und_mit_leck`]).
+#[test]
+fn liste_nur_mit_durchgelassenen_namen() {
+    let gho = format!("gho_{}", "a1b2c3".repeat(6));
+    let body = json!({"data": [
+        {"id": "gpt-6-luna", "policy": {"state": "enabled"}, "model_picker_enabled": true},
+        {"id": gho, "policy": {"state": "enabled"}, "model_picker_enabled": true},
+        {"id": "modell-token-1", "policy": {"state": "enabled"}, "model_picker_enabled": true},
+        {"id": "modell mit leer", "policy": {"state": "enabled"}},
+        {"id": "gpt-6-luna", "policy": {"state": "disabled"}},
+        {"id": 4711}
+    ]})
+    .to_string()
+    .into_bytes();
+    let a = attrappe(vec![vec![http("200 OK", "", &body)]]);
+    let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+    let d = dienst_erststart(a.port, &heim, &ERSTSTART, None);
+    let mut c = verbinden(&d);
+    c.senden(&aufruf("GET", "/models", b""));
+    assert_eq!(c.bis_schluss().last().expect("end")["ok"], json!(true));
+    let (l, _, _) = modellwahl_lesen(&heim, "copilot-copilot.json");
+    assert_eq!(
+        l["modelle"],
+        json!([{"modell": "gpt-6-luna", "verfuegbar": "ja", "grund": null, "efforts": []}]),
+        "the values of the first element"
+    );
+    assert_eq!(
+        l["verworfen"], 5,
+        "gho_, the word token, the space, the number and the double"
+    );
+    let text = modellwahl_text(&heim);
+    assert_eq!(zaehlen(&text, b"gho_"), 0);
+    assert_eq!(zaehlen(&text, b"token"), 0);
+}
+
+/// "zuletzt angefragt" (contract `modellwahl`, section 1): only an entry of the measured list or `anderer`, never the
+/// text of the request; a request without `model` and `GET /models` leave the file as it is. Without the switch.
+#[test]
+fn zuletzt_angefragt_nur_aus_der_liste() {
+    let modelle = br#"{"data":[{"id":"gpt-6-luna"},{"id":"gpt-4.1"}]}"#;
+    let ok = || vec![http("200 OK", "", b"{}")];
+    let a = attrappe(vec![
+        ok(),
+        vec![http("200 OK", "", modelle)],
+        ok(),
+        ok(),
+        ok(),
+    ]);
+    let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+    let d = dienst_erststart(a.port, &heim, &ERSTSTART, None);
+    let mut c = verbinden(&d);
+    let mut senden = |methode: &str, pfad: &str, k: &[u8]| {
+        c.senden(&aufruf(methode, pfad, k));
+        assert_eq!(c.bis_schluss().last().expect("end")["ok"], json!(true));
+    };
+    let zuletzt = |heim: &Path| {
+        let (v, modus, _) = modellwahl_lesen(heim, "copilot-copilot.zuletzt.json");
+        assert_eq!(modus, 0o600);
+        assert_eq!(v["fassung"], 1);
+        assert_eq!(v["ziel"], "copilot");
+        assert_eq!(v["gemessen_ms"], JETZT);
+        assert_eq!(v.as_object().expect("object").len(), 4);
+        v["modell"].clone()
+    };
+    let luna = br#"{"model":"gpt-6-luna","messages":[]}"#;
+    let fremd = br#"{"model":"modell-wert-0815"}"#;
+    senden("POST", "/chat/completions", luna);
+    assert_eq!(zuletzt(&heim), "anderer", "no list measured yet");
+    senden("GET", "/models", b"");
+    assert_eq!(zuletzt(&heim), "anderer", "GET has no model");
+    senden("POST", "/chat/completions", luna);
+    assert_eq!(zuletzt(&heim), "gpt-6-luna");
+    senden("POST", "/chat/completions", fremd);
+    assert_eq!(zuletzt(&heim), "anderer");
+    senden("POST", "/chat/completions", b"{}");
+    assert_eq!(zuletzt(&heim), "anderer", "without model the file stays");
+    assert_eq!(zaehlen(&modellwahl_text(&heim), b"modell-wert-0815"), 0);
+    assert_eq!(d.antwortform_zahl(), 0);
+    assert_eq!(d.modellwahl_fehler_zahl(), 0);
+    let anfragen = a.anfragen.lock().expect("lock");
+    assert_eq!(
+        zaehlen(&anfragen[3], fremd),
+        1,
+        "the request reaches the target unchanged"
+    );
+}
+
+/// Fail closed (order, point 2): a folder `modellwahl` with another mode gives one line `halter.modellwahl_fehler` with
+/// the class `ordner` and no file; the answer stays the same and the holder goes on. When the write itself fails in a
+/// right folder, the old list goes, so that the readers see `nicht_geprueft`; the line has the class `ein_ausgabe`.
+#[test]
+fn liste_fail_closed_mit_journalzeile() {
+    let modelle = br#"{"data":[{"id":"gpt-6-luna"}]}"#;
+    let m = || vec![http("200 OK", "", modelle)];
+    let a = attrappe(vec![m(), m(), m(), vec![http("200 OK", "", b"{}")]]);
+    let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+    let d = dienst_erststart(a.port, &heim, &ERSTSTART, None);
+    let o = heim.join("modellwahl");
+    std::fs::create_dir(&o).expect("folder");
+    std::fs::set_permissions(&o, std::fs::Permissions::from_mode(0o755)).expect("mode");
+    let mut c = verbinden(&d);
+    c.senden(&aufruf("GET", "/models", b""));
+    let z = c.bis_schluss();
+    assert_eq!(z.last().expect("end")["ok"], json!(true));
+    assert_eq!(teil_bytes(&z), modelle, "the answer stays the same");
+    assert_eq!(d.modellwahl_fehler_zahl(), 1);
+    assert_eq!(
+        d.modellwahl_fehler_letzte().as_deref(),
+        Some("halter.modellwahl_fehler: {\"datei\":\"liste\",\"klasse\":\"ordner\"}\n")
+    );
+    assert!(!o.join("copilot-copilot.json").exists());
+    // counter check: with 0700 the list is there
+    std::fs::set_permissions(&o, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    c.senden(&aufruf("GET", "/models", b""));
+    assert_eq!(c.bis_schluss().last().expect("end")["ok"], json!(true));
+    let (l, _, _) = modellwahl_lesen(&heim, "copilot-copilot.json");
+    assert_eq!(l["stand"], "gemessen");
+    assert_eq!(d.modellwahl_fehler_zahl(), 1);
+    // the new file cannot be made: the old list goes, one line `ein_ausgabe`
+    std::fs::create_dir_all(o.join(".copilot-copilot.json.neu").join("x")).expect("in the way");
+    c.senden(&aufruf("GET", "/models", b""));
+    assert_eq!(c.bis_schluss().last().expect("end")["ok"], json!(true));
+    assert_eq!(d.modellwahl_fehler_zahl(), 2);
+    assert_eq!(
+        d.modellwahl_fehler_letzte().as_deref(),
+        Some("halter.modellwahl_fehler: {\"datei\":\"liste\",\"klasse\":\"ein_ausgabe\"}\n")
+    );
+    assert!(
+        !o.join("copilot-copilot.json").exists(),
+        "no older list stays valid"
+    );
+    // "zuletzt" in a folder of another mode: the line names the file
+    std::fs::set_permissions(&o, std::fs::Permissions::from_mode(0o750)).expect("mode");
+    c.senden(&aufruf(
+        "POST",
+        "/chat/completions",
+        br#"{"model":"gpt-6-luna"}"#,
+    ));
+    assert_eq!(c.bis_schluss().last().expect("end")["ok"], json!(true));
+    assert_eq!(d.modellwahl_fehler_zahl(), 3);
+    assert_eq!(
+        d.modellwahl_fehler_letzte().as_deref(),
+        Some("halter.modellwahl_fehler: {\"datei\":\"zuletzt\",\"klasse\":\"ordner\"}\n")
+    );
+    let k = kette_text(&heim);
+    assert_eq!(zaehlen(k.as_bytes(), b"gpt-6-luna"), 0);
+}
+
+/// Every measurement replaces the list, also one without a usable answer: a target that cannot be reached gives
+/// `quelle_nicht_erreichbar`, a leak hit in the body `antwort_ungueltig`; the held secret stands in no file.
+#[test]
+fn liste_ohne_ziel_und_mit_leck() {
+    let frei = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = frei.local_addr().expect("addr").port();
+    drop(frei);
+    let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+    let d = dienst_erststart(port, &heim, &ERSTSTART, None);
+    let mut c = verbinden(&d);
+    c.senden(&aufruf("GET", "/models", b""));
+    let z = c.bis_schluss();
+    assert_eq!(z.last().expect("end")["ok"], json!(false));
+    let l = warte_auf_liste(&heim, "quelle_nicht_erreichbar");
+    assert_eq!(l["stand"], "nicht_geprueft");
+    assert_eq!(l["gemessen_ms"], JETZT);
+    assert_eq!(l["modelle"], json!([]));
+    let body = format!(r#"{{"data":[{{"id":"gpt-6-luna","x":"{MARKE}"}}]}}"#);
+    let a = attrappe(vec![vec![http("200 OK", "", body.as_bytes())]]);
+    let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+    let d = dienst_erststart(a.port, &heim, &ERSTSTART, None);
+    let mut c = verbinden(&d);
+    c.senden(&aufruf("GET", "/models", b""));
+    let z = c.bis_schluss();
+    assert_eq!(letzte_code(&z).as_deref(), Some("halter.leck_gesperrt"));
+    let l = warte_auf_liste(&heim, "antwort_ungueltig");
+    assert_eq!(l["stand"], "nicht_geprueft");
+    assert_eq!(zaehlen(&modellwahl_text(&heim), MARKE.as_bytes()), 0);
+}
+
+/// With the switch, a `GET` on another path whose answer looks like a model list neither gives model names in the line nor
+/// replaces the model list of the run: the model of a later request is still found in the list of `GET /models`.
+#[test]
+fn nur_get_models_ersetzt_die_liste_des_laufs() {
+    let regeln = [
+        "GET /models",
+        "POST /chat/completions",
+        "GET /copilot_internal/user",
+    ];
+    let a = attrappe(vec![
+        vec![http("200 OK", "", br#"{"data":[{"id":"gpt-6-luna"}]}"#)],
+        vec![http("200 OK", "", br#"{"data":[{"id":"gpt-4.1"}]}"#)],
+        vec![http("200 OK", "", b"{}")],
+    ]);
+    let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+    let d = dienst_erststart(
+        a.port,
+        &heim,
+        &[
+            "GET /models",
+            "POST /chat/completions",
+            "GET /copilot_internal/*",
+        ],
+        Some(&regeln),
+    );
+    let mut c = verbinden(&d);
+    let mut zeile = |methode: &str, pfad: &str, k: &[u8]| -> Value {
+        c.senden(&aufruf(methode, pfad, k));
+        assert_eq!(c.bis_schluss().last().expect("end")["ok"], json!(true));
+        let z = d.antwortform_letzte().expect("the journal line");
+        serde_json::from_str(
+            z.strip_prefix("halter.antwortform: ")
+                .expect("prefix")
+                .trim_end(),
+        )
+        .expect("line")
+    };
+    assert_eq!(
+        zeile("GET", "/models", b"")["werte"]["data[].id"],
+        json!(["gpt-6-luna"])
+    );
+    let fremd = zeile("GET", "/copilot_internal/user", b"");
+    assert_eq!(
+        fremd["werte"]["data[].id"],
+        json!([]),
+        "another path gives no model name"
+    );
+    assert_eq!(fremd["werte"]["modelle"], json!({}));
+    let chat = zeile("POST", "/chat/completions", br#"{"model":"gpt-6-luna"}"#);
+    assert_eq!(
+        chat["werte"]["anfrage.model"], "gpt-6-luna",
+        "the list of GET /models still holds"
+    );
+    let (z, _, _) = modellwahl_lesen(&heim, "copilot-copilot.zuletzt.json");
+    assert_eq!(z["modell"], "gpt-6-luna");
+}
+
+/// Only a target that holds `anmeldung.copilot` measures: at another target `GET /models` and a request with `model`
+/// lay nothing down; another path of the copilot target is no measurement either.
+#[test]
+fn nur_das_ziel_copilot_misst() {
+    let modelle = br#"{"data":[{"id":"gpt-6-luna"}]}"#;
+    let a = attrappe(vec![
+        vec![http("200 OK", "", modelle)],
+        vec![http("200 OK", "", b"{}")],
+    ]);
+    let heim = heim_mit(&[("modell.anders", MARKE)]);
+    let d = dienst_ziel(a.port, &heim, "modell.anders", &ERSTSTART, None);
+    let mut c = verbinden(&d);
+    c.senden(&aufruf("GET", "/models", b""));
+    assert_eq!(c.bis_schluss().last().expect("end")["ok"], json!(true));
+    c.senden(&aufruf(
+        "POST",
+        "/chat/completions",
+        br#"{"model":"gpt-6-luna"}"#,
+    ));
+    assert_eq!(c.bis_schluss().last().expect("end")["ok"], json!(true));
+    assert!(!heim.join("modellwahl").exists());
+    assert_eq!(d.modellwahl_fehler_zahl(), 0);
+    // at the copilot target another path with the answer of a model list is no measurement
+    let a = attrappe(vec![vec![http("200 OK", "", modelle)]]);
+    let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+    let d = dienst_erststart(
+        a.port,
+        &heim,
+        &["GET /models", "GET /copilot_internal/*"],
+        None,
+    );
+    let mut c = verbinden(&d);
+    c.senden(&aufruf("GET", "/copilot_internal/user", b""));
+    assert_eq!(c.bis_schluss().last().expect("end")["ok"], json!(true));
+    assert!(
+        !heim
+            .join("modellwahl")
+            .join("copilot-copilot.json")
+            .exists()
+    );
 }
 
 #[test]

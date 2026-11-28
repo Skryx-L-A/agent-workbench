@@ -8,6 +8,8 @@ Ist er gesetzt, wechselt sie nicht selbst in die neue Sitzung. Der Test faehrt S
 Der alte Stand entsteht aus dem neuen seite.py, indem die zwei Zeilen des Klicks durch `self.aktuell = neu[0]` ersetzt werden; gebaut
 wird in einer Kopie des Laeuferordners, nie am Original. Braucht Node und Playwright (`browser.playwright_pfad`); fehlen sie, scheitert
 der Test mit klarem Text, er wird nie uebersprungen. Nur Standardbibliothek. Aufruf: python3 -I -B test_sitzung_klick.py
+Zeitmodus (Projektentscheid, 28.11.2026): Mit `WB_LAEUFER_ZEIT=tor` (setzt nur das Tor) faehrt der Test S1 mit `--zeit tor`, also ohne Urteil ueber
+Sekunden; die Reihenfolge bleibt geprueft (ohne Klick rot mit `KeinEingabefeld`). Ohne die Variable gilt die harte Grenze.
 """
 import json
 import os
@@ -43,6 +45,15 @@ def kopie(wurzel, alt):
     return ziel
 
 
+def zeitmodus():
+    """`tor`, wenn das Tor `WB_LAEUFER_ZEIT=tor` setzt (gates.sh vertraege reicht nur diesen Wert durch), sonst `ruhig`: Ohne die
+    Variable prueft S1 die harte Grenze wie vorher. Ein anderer Wert ist ein Fehler des Aufrufs, nie still `ruhig`."""
+    w = os.environ.get("WB_LAEUFER_ZEIT", "")
+    if w not in ("", "ruhig", "tor"):
+        raise AssertionError("WB_LAEUFER_ZEIT kennt nur ruhig oder tor")
+    return w or "ruhig"
+
+
 def s1(baum, schalter, wurzel):
     """Faehrt nur S1 mit Browser. Gibt (Rueckgabewert, Ergebnis von S1 aus dem JSON-Bericht, Text von stdout und stderr)."""
     bericht = os.path.join(wurzel, "bericht-%s-%s.json" % (os.path.basename(baum), schalter))
@@ -51,6 +62,7 @@ def s1(baum, schalter, wurzel):
            "--vault", VAULT, "--arbeit", arbeit, "--json", bericht]
     if schalter:
         arg.append("--kein-selbstwechsel")
+    arg += ["--zeit", zeitmodus()]
     p = subprocess.run(arg, capture_output=True, text=True, timeout=240, cwd=baum, env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
                        "HOME": os.environ.get("HOME", "/"), "TMPDIR": wurzel})
     ausgabe = p.stdout + p.stderr

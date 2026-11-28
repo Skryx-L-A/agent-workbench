@@ -1,0 +1,1016 @@
+{
+ "art": "messung",
+ "harness": "copilot",
+ "gemessen_ms": 1000000000,
+ "antwort": {
+  "status": 200,
+  "form": "json",
+  "modelle": {
+   "m-001": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-002": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-003": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-004": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-005": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-006": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-007": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-008": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-009": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-010": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-011": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-012": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-013": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-014": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-015": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-016": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-017": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-018": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-019": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-020": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-021": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-022": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-023": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-024": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-025": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-026": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-027": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-028": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-029": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-030": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-031": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-032": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-033": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-034": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-035": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-036": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-037": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-038": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-039": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-040": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-041": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-042": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-043": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-044": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-045": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-046": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-047": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-048": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-049": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-050": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-051": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-052": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-053": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-054": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-055": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-056": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-057": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-058": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-059": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-060": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-061": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-062": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-063": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-064": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-065": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-066": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-067": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-068": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-069": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-070": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-071": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-072": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-073": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-074": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-075": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-076": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-077": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-078": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-079": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-080": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-081": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-082": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-083": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-084": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-085": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-086": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-087": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-088": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-089": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-090": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-091": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-092": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-093": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-094": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-095": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-096": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-097": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-098": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-099": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-100": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-101": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-102": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-103": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-104": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-105": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-106": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-107": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-108": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-109": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-110": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-111": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-112": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-113": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-114": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-115": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-116": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-117": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-118": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-119": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-120": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-121": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-122": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-123": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-124": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-125": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-126": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-127": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-128": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-129": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-130": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-131": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-132": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-133": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-134": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-135": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-136": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-137": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-138": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-139": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-140": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-141": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-142": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-143": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-144": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-145": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-146": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-147": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-148": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-149": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-150": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-151": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-152": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-153": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-154": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-155": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-156": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-157": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-158": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-159": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-160": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-161": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-162": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-163": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-164": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-165": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-166": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-167": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-168": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-169": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-170": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-171": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-172": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-173": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-174": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-175": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-176": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-177": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-178": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-179": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-180": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-181": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-182": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-183": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-184": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-185": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-186": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-187": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-188": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-189": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-190": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-191": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-192": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-193": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-194": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-195": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-196": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-197": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-198": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-199": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-200": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "m-201": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   }
+  }
+ }
+}

@@ -20,6 +20,7 @@ it refers to the contract listed here.
 | 8 | `modellweg` | Model path: one route and one model through, the key outside the enclosure. | `rust/spec/modellweg/` | `modellweg` |
 | 9 | `anmelden` | Sign-in of a command-line harness (`werkbank-anmelden`). | `rust/spec/anmelden/` | `anmelden` |
 | – | `personenbezug` | Personal data: information and deletion per person (draft). | `rust/spec/personenbezug/` | none yet |
+| – | `modellwahl` | Detected models and efforts per harness and provider, the rule "selectable" and the behaviour at the start (draft). | `rust/spec/modellwahl/` | none yet |
 | – | `bruecke` | The bridge that serves the browser view on `127.0.0.1` only (rules BR). | crate tests | `bruecke` |
 | – | `dienst` | The core service: one terminal per session and a view for every viewer (rules DI). | crate tests | `dienst` |
 | – | `traeger` | The carrier between terminal and state core. | crate tests | `traeger` |

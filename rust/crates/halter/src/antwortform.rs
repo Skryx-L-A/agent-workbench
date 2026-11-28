@@ -230,6 +230,9 @@ pub struct Werte {
     pub verworfen: u64,
     /// `true` if more than [`WERTE_MAX`] model names passed.
     pub abgeschnitten: bool,
+    /// How many model names that passed stood in `data` once more (the list of contract `modellwahl` counts them as
+    /// dropped; the line does not).
+    pub doppelt: u64,
 }
 
 /// The values of `data[].id` (only if `modelle`) and of `error.code` (only if `fehler`) in `v`.
@@ -245,7 +248,9 @@ pub fn werte(v: &Value, geheim: &[Geheim], modelle: bool, fehler: bool) -> Werte
             };
             match id.as_str() {
                 Some(t) if zulaessig(geheim, id) => {
-                    ids.insert(t.to_owned());
+                    if !ids.insert(t.to_owned()) {
+                        w.doppelt += 1;
+                    }
                     modelle.entry(t.to_owned()).or_insert_with(|| modell(e));
                 }
                 _ => w.verworfen += 1,
@@ -390,24 +395,53 @@ impl Sammler {
         pfad: &str,
         status: u16,
     ) -> (String, Option<Vec<String>>) {
-        let (form, liste, ab, w) = if self.zu_gross {
+        let modelle = methode == "GET" && pfad == "/models";
+        let g = self.lesen(werte, modelle, status);
+        let zeile = self.zeile_aus(&g, ziel, methode, pfad, status);
+        (zeile, modelle.then_some(g.werte.ids))
+    }
+
+    /// Reads the copy once: the form (`json`, `kein_json`, `zu_gross` or `geheimnis`), the names, whether names were
+    /// cut, and the values (`data[].id` and the models only if `modelle`, `error.code` only for a status of 400 or
+    /// above). A held secret in the names gives the form `geheimnis`, no names and no values.
+    #[must_use]
+    pub fn lesen(&self, geheim: &[Geheim], modelle: bool, status: u16) -> Gelesen {
+        let (form, namen, abgeschnitten, werte) = if self.zu_gross {
             ("zu_gross", Vec::new(), false, Werte::default())
         } else {
             match serde_json::from_slice::<Value>(&self.daten) {
                 Err(_) => ("kein_json", Vec::new(), false, Werte::default()),
                 Ok(v) => {
                     let (n, ab) = namen(&v);
-                    if leck::trifft(werte, n.join("\n").as_bytes()) {
+                    if leck::trifft(geheim, n.join("\n").as_bytes()) {
                         ("geheimnis", Vec::new(), false, Werte::default())
                     } else {
-                        let modelle = methode == "GET" && pfad == "/models";
-                        let w = self::werte(&v, werte, modelle, status >= 400);
+                        let w = werte(&v, geheim, modelle, status >= 400);
                         let ab = ab || w.abgeschnitten;
                         ("json", n, ab, w)
                     }
                 }
             }
         };
+        Gelesen {
+            form,
+            namen,
+            abgeschnitten,
+            werte,
+        }
+    }
+
+    /// The journal line of [`Sammler::zeile`] for what [`Sammler::lesen`] gave.
+    #[must_use]
+    pub fn zeile_aus(
+        &self,
+        g: &Gelesen,
+        ziel: &str,
+        methode: &str,
+        pfad: &str,
+        status: u16,
+    ) -> String {
+        let (form, liste, ab, w) = (g.form, &g.namen, g.abgeschnitten, &g.werte);
         let zu = form != "json" || ab || liste.iter().any(|n| bleibt_zu(n));
         let wert = json!({
             "abgeschnitten": ab,
@@ -429,9 +463,21 @@ impl Sammler {
             "zu": zu,
         });
         let text = json::kanonisch(&wert).unwrap_or_default();
-        let gemessen = (methode == "GET" && pfad == "/models").then_some(w.ids);
-        (format!("{PRAEFIX}{text}\n"), gemessen)
+        format!("{PRAEFIX}{text}\n")
     }
+}
+
+/// What the holder read from the copy of one answer ([`Sammler::lesen`]).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Gelesen {
+    /// `json`, `kein_json`, `zu_gross` or `geheimnis`.
+    pub form: &'static str,
+    /// The names in path form, see [`namen`].
+    pub namen: Vec<String>,
+    /// Names or model names were cut.
+    pub abgeschnitten: bool,
+    /// The values of the two fields and the models.
+    pub werte: Werte,
 }
 
 /// The object `modelle` of the line: each name with exactly `capabilities.supports.reasoning_effort` (a list, `null` or

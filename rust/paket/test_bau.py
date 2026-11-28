@@ -2286,6 +2286,33 @@ class Rollengruppe(unittest.TestCase):
             self.assertEqual(os.listdir(ziel), ["datei"])
             self.assertTrue(os.path.islink(os.path.join(h, "protokoll")))
 
+    def test_purge_clears_the_model_list_folder_of_the_holder(self):
+        # the model list of the holder (halter/modellwahl, contract halter, section 4) goes like protokoll/, and with it halter/
+        with tempfile.TemporaryDirectory() as t0:
+            heim = os.path.join(os.path.realpath(t0), "heim")
+            h = os.path.join(heim, ".local", "state", "agent-workbench", "halter")
+            for o in ("geheim", "protokoll", "modellwahl"):
+                os.makedirs(os.path.join(h, o))
+                os.chmod(os.path.join(h, o), 0o700)
+            for n, inhalt in (("geheim/anmeldung.copilot", "hgx-marke\n"), ("protokoll/halter-2026-11.jsonl", "{}\n"),
+                              ("modellwahl/copilot-copilot.json", "{}\n"), ("modellwahl/copilot-copilot.zuletzt.json", "{}\n"),
+                              ("modellwahl/.copilot-copilot.json.neu", "{}\n")):
+                with open(os.path.join(h, n), "w") as d:
+                    d.write(inhalt)
+            r = subprocess.run(["sh", "-c", self.raeumen, "sh", heim], capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(os.listdir(os.path.join(heim, ".local", "state")), [])
+            # counter-check: a link instead of modellwahl is not followed, and halter/ stays
+            os.makedirs(os.path.join(h, "geheim"))
+            ziel = os.path.join(os.path.realpath(t0), "ziel")
+            os.makedirs(ziel)
+            with open(os.path.join(ziel, "copilot-copilot.json"), "w") as d:
+                d.write("bleibt\n")
+            os.symlink(ziel, os.path.join(h, "modellwahl"))
+            subprocess.run(["sh", "-c", self.raeumen, "sh", heim], capture_output=True, text=True, check=False)
+            self.assertEqual(os.listdir(ziel), ["copilot-copilot.json"])
+            self.assertTrue(os.path.islink(os.path.join(h, "modellwahl")))
+
 
 # --- The stand-ins of the tests are never delivered (decision of the line, 25.11.2026) ------------------------------
 # The programs `einschluss-attrappe` and `lauf-attrappe` exist only with the features `attrappe` and `pruefbau`. Three
@@ -2398,7 +2425,9 @@ class Neustart(unittest.TestCase):
     """Decision of the operator, 28.11.2026 (contract "Upgrade und laufende Dienste"): every case `neustart-*` of the contract runs
     against the real scripts. prerm runs as a whole, postinst as the blocks `nutzerliste` and `neustart` (step 4b). `loginctl`, `getent`,
     `systemctl` and `logger` are stubs over a folder: the active units are files, every `systemctl --user` call with an action is logged as
-    `<user> <action> <units>`. The expectation is the one of the case file (written by bau-faelle.py)."""
+    `<user> <action> <units>` (`<user> daemon-reload` without units; it fails when `scheitert` names `daemon-reload` for the user).
+    The units in the state failed (field `gescheitert`, decision of the operator, 28.11.2026) are files too; `reset-failed` clears them.
+    The expectation is the one of the case file (written by bau-faelle.py)."""
 
     STUB = r"""
 loginctl() { [ -f "$T/loginctl" ] || return 1; cat "$T/loginctl"; }
@@ -2414,15 +2443,22 @@ systemctl() {
     n=${2#--machine=}; n=${n%@}; a=$3; shift 3
     case "$a" in
         is-active) [ -e "$T/aktiv/$n.$2" ]; return ;;
+        is-failed) [ -e "$T/gescheitert/$n.$2" ]; return ;;
     esac
-    printf '%s %s %s\n' "$n" "$a" "$*" >> "$T/aufrufe"
+    printf '%s\n' "$n $a${*:+ $*}" >> "$T/aufrufe"
+    if [ "$a" = daemon-reload ]; then
+        [ ! -e "$T/scheitert/$n.daemon-reload" ]
+        return
+    fi
     rc=0
     for e in "$@"; do
         case "$a" in
             stop) rm -f "$T/aktiv/$n.$e" ;;
+            reset-failed) rm -f "$T/gescheitert/$n.$e" ;;
             start | restart | try-restart)
                 if [ "$a" = try-restart ] && [ ! -e "$T/aktiv/$n.$e" ]; then continue; fi
-                if [ -e "$T/scheitert/$n.$e" ]; then rm -f "$T/aktiv/$n.$e"; rc=1; else : > "$T/aktiv/$n.$e"; fi ;;
+                if [ -e "$T/scheitert/$n.$e" ]; then rm -f "$T/aktiv/$n.$e"; : > "$T/gescheitert/$n.$e"; rc=1
+                else : > "$T/aktiv/$n.$e"; rm -f "$T/gescheitert/$n.$e"; fi ;;
         esac
     done
     return $rc
@@ -2437,7 +2473,7 @@ systemctl() {
 
     def lauf(self, fall, prerm=None, postinst=None):
         with tempfile.TemporaryDirectory(prefix="wb-neustart-") as t:
-            for o in ("aktiv", "scheitert", "einheiten"):
+            for o in ("aktiv", "scheitert", "gescheitert", "einheiten"):
                 os.mkdir(os.path.join(t, o))
             for e in ("werkbank-kern.service", "werkbank-bruecke.service", "wb-halter.service"):
                 open(os.path.join(t, "einheiten", e), "w").close()
@@ -2448,8 +2484,8 @@ systemctl() {
                 d.write("".join(f"{n}:x:{u}:{u}::/srv/beispiel/{n}:/bin/sh\n" for n, u in fall["passwd"].items()))
             with open(os.path.join(t, "manager"), "w") as d:
                 d.write("".join(u + "\n" for u in fall["manager"]))
-            for art in ("aktiv", "scheitert"):
-                for n, liste in fall[art].items():
+            for art in ("aktiv", "scheitert", "gescheitert"):
+                for n, liste in fall.get(art, {}).items():
                     for e in liste:
                         open(os.path.join(t, art, f"{n}.{e}"), "w").close()
             notiz = os.path.join(t, "notiz")
@@ -2509,6 +2545,112 @@ systemctl() {
         for n in ("neustart-upgrade-ohne-sudo", "neustart-zwei-nutzer", "neustart-name-ungueltig", "neustart-remove-alle-nutzer",
                   "neustart-remove-ohne-sudo"):
             self.assertIn(n, rot)
+
+    def test_daemon_reload_of_each_user_comes_before_try_restart_and_start(self):
+        """Decision of the operator, 28.11.2026 (case `neustart-einheit-geaendert`): step 4b reloads the user manager of each user of
+        nutzer_liste before its `try-restart`, and before `start` on the path of the old note, so that a changed unit restarts with the
+        new definition."""
+        block = _block("postinst", "neustart")
+        reload = 'systemctl --user --machine="$n@" daemon-reload'
+        self.assertEqual(block.count(reload), 1)
+        self.assertLess(block.index("for n in $NL_GUT; do"), block.index(reload))
+        self.assertLess(block.index(reload), block.index('systemctl --user --machine="$n@" "$art" $liste'))
+        geprueft = 0
+        for name in self.namen:
+            with open(os.path.join(self.faelle, name), encoding="utf-8") as d:
+                fall = json.load(d)
+            if fall["skript"] != "postinst":
+                continue
+            with self.subTest(fall=name):
+                gesehen = set()
+                for zeile in self.lauf(fall)["aufrufe"]:
+                    n, art = zeile.split(" ")[:2]
+                    if art == "daemon-reload":
+                        gesehen.add(n)
+                    elif art in ("try-restart", "start"):
+                        self.assertIn(n, gesehen, zeile)
+                        geprueft += 1
+        self.assertGreaterEqual(geprueft, 10)
+
+    def test_without_daemon_reload_the_cases_turn_red(self):
+        """Counter test: step 4b without `daemon-reload` (as before the decision) misses the changed unit, the failed reload and the
+        path of the old note."""
+        text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        alt = 'if ! systemctl --user --machine="$n@" daemon-reload >/dev/null 2>&1; then'
+        self.assertEqual(text.count(alt), 1)
+        text = text.replace(alt, "if false; then")
+        rot = set()
+        for name in self.namen:
+            with open(os.path.join(self.faelle, name), encoding="utf-8") as d:
+                fall = json.load(d)
+            if fall["skript"] != "postinst":
+                continue
+            with open(os.path.join(self.erwartet, name), encoding="utf-8") as d:
+                erw = json.load(d)
+            if self.lauf(fall, postinst=text) != erw:
+                rot.add(name[:-5])
+        for n in ("neustart-einheit-geaendert", "neustart-reload-scheitert", "neustart-alte-notiz", "neustart-alte-notiz-nur-kern",
+                  "neustart-upgrade-ohne-sudo"):
+            self.assertIn(n, rot)
+        for n in ("neustart-reconfigure", "neustart-ohne-loginctl", "neustart-ohne-manager"):
+            self.assertNotIn(n, rot)
+
+    def test_a_failed_unit_gets_reset_failed_and_one_start(self):
+        """Decision of the operator, 28.11.2026 (cases `neustart-gescheitert-*`, `neustart-inaktiv-bleibt-aus`): after the reload a unit in
+        the state failed gets `reset-failed` and then `start`; each unit of a user gets at most one start, also with the old note."""
+        block = _block("postinst", "neustart")
+        self.assertEqual(block.count('systemctl --user --machine="$n@" is-failed --quiet "$e"'), 1)
+        self.assertLess(block.index('reset-failed $kaputt'), block.index('start $kaputt'))
+        geprueft = 0
+        for name in self.namen:
+            with open(os.path.join(self.faelle, name), encoding="utf-8") as d:
+                fall = json.load(d)
+            if fall["skript"] != "postinst":
+                continue
+            with self.subTest(fall=name):
+                starts, zurueck = {}, set()
+                for zeile in self.lauf(fall)["aufrufe"]:
+                    n, art, *einheiten = zeile.split(" ")
+                    if art == "reset-failed":
+                        zurueck.update((n, e) for e in einheiten)
+                    elif art in ("try-restart", "start", "restart"):
+                        for e in einheiten:
+                            starts[(n, e)] = starts.get((n, e), 0) + 1
+                self.assertTrue(all(z <= 1 for z in starts.values()), starts)
+                for n, liste in fall.get("gescheitert", {}).items():
+                    for e in liste:
+                        self.assertEqual(starts.get((n, e)), 1, (n, e))
+                        geprueft += 1
+                        if not (fall["notiz"] or "").startswith(n + " ") or e not in fall["notiz"].split():
+                            self.assertIn((n, e), zurueck)
+                for n, liste in fall["aktiv"].items():
+                    for e in set(EINHEITEN_DREI) - set(liste) - set(fall.get("gescheitert", {}).get(n, [])):
+                        if not (fall["notiz"] or "").startswith(n + " "):
+                            self.assertNotIn((n, e), starts)
+        self.assertGreaterEqual(geprueft, 6)
+
+    def test_without_the_failed_path_the_cases_turn_red(self):
+        """Counter test: step 4b without the check of the state failed (as before the decision, only `try-restart`) leaves the failed
+        core off; the cases without a failed unit stay green."""
+        text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        alt = 'if systemctl --user --machine="$n@" is-failed --quiet "$e" >/dev/null 2>&1; then'
+        self.assertEqual(text.count(alt), 1)
+        text = text.replace(alt, "if false; then")
+        rot = set()
+        for name in self.namen:
+            with open(os.path.join(self.faelle, name), encoding="utf-8") as d:
+                fall = json.load(d)
+            if fall["skript"] != "postinst":
+                continue
+            with open(os.path.join(self.erwartet, name), encoding="utf-8") as d:
+                erw = json.load(d)
+            if self.lauf(fall, postinst=text) != erw:
+                rot.add(name[:-5])
+        self.assertEqual(rot, {"neustart-gescheitert-startet", "neustart-gescheitert-neben-laufenden", "neustart-inaktiv-bleibt-aus",
+                               "neustart-gescheitert-start-scheitert", "neustart-alte-notiz-und-gescheitert"})
+
+
+EINHEITEN_DREI = ("werkbank-kern.service", "werkbank-bruecke.service", "wb-halter.service")
 
 
 def _block(skript, name):

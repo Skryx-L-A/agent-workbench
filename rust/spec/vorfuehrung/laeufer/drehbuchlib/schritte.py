@@ -266,6 +266,23 @@ def _ca_vorpruefung(L, sid, z):
         L.ca["ausgang"] = rc_a == 0 and bool(cd) and cd[0] != "000"
 
 
+ZEIT_NICHT_RUHIG = "Zeit nicht ruhig gemessen"
+
+
+def zeit_teil(s, k, dauer_s):
+    """Teil von S1 zur Zeit bis zum Eingabefeld (`dauer_s`, None ohne Eingabefeld). Modus `ruhig` (Vorgabe von `drehbuch.py --zeit`):
+    harte Grenze `grenzen.start_s`, darueber rot. Modus `tor` (nur gegen die Attrappe, nur aus dem Tor; Projektentscheid, 28.11.2026): kein Urteil ueber
+    Sekunden. Der Teil verlangt dann nur, dass eine Zeit gemessen wurde (ohne Eingabefeld ist schon der Teil davor rot); `t0_t1_s` und
+    `grenze_s` bleiben im Bericht, `zeit` sagt `Zeit nicht ruhig gemessen`. Die Grenze misst der ruhige Lauf (README, Zeitmessungen).
+    Der Teil bleibt in beiden Modi an derselben Stelle, so behalten die Codes `s1.teil<n>` ihre Nummern."""
+    grenze = float(k["grenzen"]["start_s"])
+    if k.get("zeit", "ruhig") == "tor":
+        s.haupt("Zeit bis zum Eingabefeld gemessen (Modus tor: ohne Urteil ueber die Grenze)", dauer_s is not None, grenze_s=grenze,
+                zeit=ZEIT_NICHT_RUHIG)
+        return
+    s.haupt("Zeit bis zum Eingabefeld innerhalb der Grenze", dauer_s is not None and dauer_s <= grenze, grenze_s=grenze)
+
+
 def s1(L):
     s = Schritt("S1", "Sitzung mit Cloud-Modell starten")
     k = L.k
@@ -292,8 +309,7 @@ def s1(L):
         s.haupt("Vertrauensfrage des Ordners (Enter gesendet), danach erscheint das Eingabefeld",
                 m.get("vertrauen_bestaetigt") is True and m["t1"] is not None, t_vertrauen_s=m.get("t_vertrauen"))
     s.haupt("Eingabefeld erscheint", m["t1"] is not None, t0_t1_s=m["dauer_s"], rahmen=m["rahmen"])
-    grenze = float(k["grenzen"]["start_s"])
-    s.haupt("Zeit bis zum Eingabefeld innerhalb der Grenze", m["dauer_s"] is not None and m["dauer_s"] <= grenze, grenze_s=grenze)
+    zeit_teil(s, k, m["dauer_s"])
     if hasattr(L.b, "cursor"):  # Seite: Cursor in der Form <zeile>,<spalte>,<sichtbar>
         cur = L.b.cursor(sid)
         s.haupt("Cursor des Rasters hat die Form <zeile>,<spalte>,<sichtbar>", cur is not None and cur[2] is True, cursor_form=cur is not None)

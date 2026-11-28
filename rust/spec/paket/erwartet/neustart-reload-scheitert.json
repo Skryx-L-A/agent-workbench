@@ -1,0 +1,14 @@
+{
+ "aufrufe": [
+  "wb daemon-reload",
+  "wb try-restart werkbank-kern.service werkbank-bruecke.service wb-halter.service",
+  "anna daemon-reload",
+  "anna try-restart werkbank-kern.service"
+ ],
+ "ausgabe": [
+  "werkbank: daemon-reload fuer Nutzer wb (uid 1000) gescheitert; ein Neustart nutzt die alte Definition der Einheiten; systemctl --user daemon-reload",
+  "werkbank: Neustart der Dienste von wb: werkbank-kern.service werkbank-bruecke.service wb-halter.service; laufende Sitzungen enden, wartende und erteilte Freigaben verfallen",
+  "werkbank: Neustart der Dienste von anna: werkbank-kern.service; laufende Sitzungen enden, wartende und erteilte Freigaben verfallen"
+ ],
+ "rc": 0
+}

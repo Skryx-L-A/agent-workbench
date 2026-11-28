@@ -429,3 +429,130 @@ fn no_other_value_reaches_the_excerpt() {
         "copilot --model gpt-6-luna --reasoning-effort none --additional-mcp-config --resume"
     );
 }
+
+/// `copilot` without a model (contract 1, "copilot ohne Modell"; decision of the operator, 28.11.2026): the start file
+/// leaves out the model and the effort, and the argv carries neither `--model` nor `--reasoning-effort` in any form, not
+/// even the fallback `none`.
+#[test]
+fn copilot_without_a_model_gets_neither_the_model_nor_an_effort() {
+    let einst = einstellungen::lesen(
+        br#"{"fassung":2,"klassen":["oeffentlich","intern"],"vorgabestufe":"intern",
+"routen":[{"schluessel":"cloud-beispiel","art":"cloud","klasse":"intern","netzziele":[]}],"kunden":[],
+"kundendaten_an_cloud":{"vorgabe":"nie","freigaben":[]}}"#,
+    )
+    .expect("settings");
+    let heim = PathBuf::from("/heim/beispiel/heim");
+    for text in [
+        r#"{"fassung":2,"sitzung":"s-2","harness":"copilot","modell":null,"route":"cloud-beispiel","kunde":null,"arbeitsordner":"/heim/beispiel/p","effort":null,"name":null,"fortsetzung_von":null}"#,
+        r#"{"fassung":2,"sitzung":"s-2","harness":"copilot","route":"cloud-beispiel","kunde":null,"arbeitsordner":"/heim/beispiel/p","effort":null,"name":null,"fortsetzung_von":null}"#,
+        r#"{"fassung":1,"sitzung":"s-2","harness":"copilot","route":"cloud-beispiel","kunde":null,"arbeitsordner":"/heim/beispiel/p"}"#,
+    ] {
+        let start = start::lesen_datei(text.as_bytes()).unwrap_or_else(|f| panic!("{text}: {f}"));
+        let effort = start::effort(&start, &einst);
+        assert_eq!(effort, None, "{text}");
+        let a = argv(
+            "copilot",
+            Path::new("/heim/beispiel/bin/copilot"),
+            start::Startform::modell(&start),
+            &heim,
+            &[einstellungen::Werkzeug::Shell],
+            effort,
+            &neu_optionen("6f1c2e3a-4b5d-4e6f-8a7b-9c0d1e2f3a4b"),
+        );
+        assert_eq!(
+            a,
+            w(&[
+                "/heim/beispiel/bin/copilot",
+                "--disable-builtin-mcps",
+                "--additional-mcp-config",
+                "@/heim/beispiel/heim/.copilot/wb-mcp.json",
+                "--allow-tool",
+                "shell",
+                "--session-id",
+                "6f1c2e3a-4b5d-4e6f-8a7b-9c0d1e2f3a4b"
+            ]),
+            "{text}"
+        );
+        assert!(
+            a.iter().all(|x| !x.starts_with("--model")
+                && !x.starts_with("--reasoning-effort")
+                && !x.starts_with("--auto-tier")),
+            "{a:?}"
+        );
+        let z = zeile(
+            "copilot",
+            start::Startform::modell(&start),
+            effort,
+            "cloud-beispiel",
+            "s-2",
+            &a,
+        );
+        assert_eq!(z["modell"], serde_json::Value::Null, "{text}");
+        assert_eq!(z["effort"], serde_json::Value::Null, "{text}");
+        assert_eq!(
+            z["argv"],
+            "copilot --disable-builtin-mcps --additional-mcp-config --allow-tool --session-id"
+        );
+    }
+    // with a model the line keeps the model as text
+    assert_eq!(
+        zeile("copilot", "gpt-6-luna", Some("none"), "r", "s-2", &[])["modell"],
+        "gpt-6-luna"
+    );
+}
+
+/// The effort `weglassen` (contract 1, "Effort weglassen"; decision of the operator, 28.11.2026): the model of the route
+/// stays in the argv, and no `--reasoning-effort` follows it, not even the fallback `none`.
+#[test]
+fn copilot_with_a_left_out_effort_keeps_the_model_without_an_effort_option() {
+    let einst = einstellungen::lesen(
+        br#"{"fassung":2,"klassen":["oeffentlich","intern"],"vorgabestufe":"intern",
+"routen":[{"schluessel":"cloud-beispiel","art":"cloud","klasse":"intern","modell":"gpt-6-luna","netzziele":[]}],"kunden":[],
+"effort":{"grenzen":[{"harness":"copilot","modell":"gpt-6-luna","erlaubt":["none","low"],"vorgabe":"low"}]},
+"kundendaten_an_cloud":{"vorgabe":"nie","freigaben":[]}}"#,
+    )
+    .expect("settings");
+    let start = start::lesen_datei(
+        br#"{"fassung":2,"sitzung":"s-2","harness":"copilot","modell":"gpt-6-luna","route":"cloud-beispiel","kunde":null,"arbeitsordner":"/heim/beispiel/p","effort":"weglassen","name":null,"fortsetzung_von":null}"#,
+    )
+    .expect("start");
+    start::pruefen(&start, &einst).expect("valid");
+    let effort = start::effort(&start, &einst);
+    assert_eq!(effort, None);
+    let a = argv(
+        "copilot",
+        Path::new("/heim/beispiel/bin/copilot"),
+        start::Startform::modell(&start),
+        &PathBuf::from("/heim/beispiel/heim"),
+        &[],
+        effort,
+        &neu_optionen("6f1c2e3a-4b5d-4e6f-8a7b-9c0d1e2f3a4b"),
+    );
+    assert_eq!(
+        a,
+        w(&[
+            "/heim/beispiel/bin/copilot",
+            "--model",
+            "gpt-6-luna",
+            "--disable-builtin-mcps",
+            "--additional-mcp-config",
+            "@/heim/beispiel/heim/.copilot/wb-mcp.json",
+            "--session-id",
+            "6f1c2e3a-4b5d-4e6f-8a7b-9c0d1e2f3a4b"
+        ])
+    );
+    let z = zeile(
+        "copilot",
+        start::Startform::modell(&start),
+        start::effort_angabe(&start, &einst),
+        "cloud-beispiel",
+        "s-2",
+        &a,
+    );
+    assert_eq!(z["effort"], "weglassen");
+    assert_eq!(z["modell"], "gpt-6-luna");
+    assert_eq!(
+        z["argv"],
+        "copilot --model gpt-6-luna --disable-builtin-mcps --additional-mcp-config --session-id"
+    );
+}

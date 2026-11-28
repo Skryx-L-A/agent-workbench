@@ -1013,6 +1013,8 @@ def erlaubte_efforts(einst, harness, route, modell):
 
 # Effort immer ausdrücklich (Entscheid des Betreibers, 28.11.2026): Ohne Option sendet die Copilot CLI selbst medium.
 COPILOT_RUECKFALL = "none"
+# Effort weglassen (Entscheid des Betreibers, 28.11.2026): nur copilot mit Modell; argv mit --model, ohne --reasoning-effort.
+EFFORT_WEGLASSEN = "weglassen"
 
 
 def effort_vorgabe(einst, harness, route, modell):
@@ -1023,16 +1025,23 @@ def effort_vorgabe(einst, harness, route, modell):
 
 
 def effort_gewaehlt(start, einst):
-    """Der Effort des Starts, sonst die Vorgabe der Admins."""
+    """Der Effort des Starts, sonst die Vorgabe der Admins; ohne Modell keiner (copilot ohne Modell, 28.11.2026)."""
+    if start.get("modell") is None:
+        return None
     if start["effort"] is not None:
         return start["effort"]
     return effort_vorgabe(einst, start["harness"], start["route"], start["modell"])
 
 
 def effort_wirksam(start, einst):
-    """Der Effort, den „Lauf starten“ weitergibt: gewählt, sonst none für copilot, sonst keiner."""
+    """Der Effort, den „Lauf starten“ weitergibt: gewählt, sonst none für copilot mit Modell, sonst keiner.
+
+    Der Effort weglassen (Abschnitt „Effort weglassen“) gibt keinen weiter."""
+    if start.get("effort") == EFFORT_WEGLASSEN:
+        return None
     e = effort_gewaehlt(start, einst)
-    return COPILOT_RUECKFALL if e is None and start["harness"] == "copilot" else e
+    mit_modell = start.get("modell") is not None
+    return COPILOT_RUECKFALL if e is None and start["harness"] == "copilot" and mit_modell else e
 
 
 def code_f2(start, einst, form=None):
@@ -1046,8 +1055,13 @@ def code_f2(start, einst, form=None):
     if start.get("fassung") == 1:
         neu = ("effort", "name", "fortsetzung_von")
         return "start.schluessel_unbekannt" if any(k in start for k in neu) else None
-    if "effort" not in start or "name" not in start or (form == D and "fortsetzung_von" not in start):
+    # copilot darf das Modell weglassen (Entscheid des Betreibers, 28.11.2026); jeder andere Harness nicht
+    ohne_modell_erlaubt = start["harness"] == "copilot"
+    if "effort" not in start or "name" not in start or (form == D and "fortsetzung_von" not in start) \
+            or ("modell" not in start and not ohne_modell_erlaubt):
         return "start.schluessel_fehlt"
+    if start.get("modell", "") is None and not ohne_modell_erlaubt:
+        return "start.typ_falsch"
     e, n = start["effort"], start["name"]
     f = start.get("fortsetzung_von")
     if not (e is None or isinstance(e, str)) or not (n is None or isinstance(n, str)) \
@@ -1063,13 +1077,17 @@ def code_f2(start, einst, form=None):
         return "start.effort_form"
     if start["harness"] not in EFFORTS:
         return "start.harness_unbekannt"
-    if e is not None and e not in EFFORTS[start["harness"]]:
+    weglassen = e == EFFORT_WEGLASSEN and start["harness"] == "copilot"  # nur copilot kennt die Form
+    if e is not None and e not in EFFORTS[start["harness"]] and not weglassen:
         return "start.effort_unbekannt"
+    m = start.get("modell")
+    if m is None and e is not None:
+        return "start.effort_ohne_modell"
     routen = {r["schluessel"]: r for r in einst["routen"]}
     if start["route"] not in routen:
         return "start.route_unbekannt"
     r = routen[start["route"]]
-    if "modell" in r and r["modell"] != start["modell"]:
+    if "modell" in r and r["modell"] != m:
         return "start.modell_route"
     if start["kunde"] is not None and start["kunde"] not in [k["schluessel"] for k in einst["kunden"]]:
         return "start.kunde_unbekannt"
@@ -1077,7 +1095,13 @@ def code_f2(start, einst, form=None):
         return "start.harness_route_unvertraeglich"
     # Stufe 18 prüft den weitergegebenen Effort (Entscheid des Betreibers, 28.11.2026). Der Rückfall none steht für den
     # Start ohne Effort und ist gültig, solange kein Effort wählbar ist.
-    erlaubt = erlaubte_efforts(einst, start["harness"], start["route"], start["modell"])
+    erlaubt = erlaubte_efforts(einst, start["harness"], start["route"], m)
+    if m is None:
+        # ohne Modell sendet die CLI ihre eigene Vorgabe; gültig nur, solange keine Grenze einen Effort wählbar macht
+        return "start.effort_grenze" if erlaubt else None
+    if weglassen:
+        # die Form steht, wo der Rückfall steht: gültig, solange kein Effort wählbar ist oder none erlaubt ist
+        return "start.effort_grenze" if erlaubt and COPILOT_RUECKFALL not in erlaubt else None
     g = effort_gewaehlt(start, einst)
     if g is not None and g not in erlaubt:
         return "start.effort_grenze"
@@ -1231,9 +1255,12 @@ def sitzungsoption(harness, kennung, fortsetzen):
 
 
 def harness_argv_f2(start, einst, kennung, fortsetzen):
-    h, m, e = start["harness"], start["modell"], effort_wirksam(start, einst)
-    argv = {"claude": ["claude", "--model", m], "copilot": ["copilot", "--model", m],
-            "pi": ["pi", "--provider", "wb-lokal", "--model", m], "opencode": ["opencode", "--model", "wb-lokal/" + m]}[h]
+    h, m, e = start["harness"], start.get("modell"), effort_wirksam(start, einst)
+    if h == "copilot" and m is None:  # copilot ohne Modell: die CLI wählt (Entscheid des Betreibers, 28.11.2026)
+        argv = ["copilot"]
+    else:
+        argv = {"claude": ["claude", "--model", m], "copilot": ["copilot", "--model", m],
+                "pi": ["pi", "--provider", "wb-lokal", "--model", m], "opencode": ["opencode", "--model", f"wb-lokal/{m}"]}[h]
     if e is not None and h != "opencode":  # opencode: Effort als Eintrag der Konfigurationsdatei, nie im argv
         argv += [EFFORT_OPTION[h], e]
     if h == "copilot":
@@ -1255,10 +1282,13 @@ def argv_auszug(h, argv):
 
 
 def harness_zeile(start, einst, argv):
-    """Die Zeile lauf.harness (Vertrag 5, Abschnitt 6.9) ohne vorher und zeit; genau eine je Start mit exec."""
+    """Die Zeile lauf.harness (Vertrag 5, Abschnitt 6.9) ohne vorher und zeit; genau eine je Start mit exec.
+
+    Ein Start mit dem Effort weglassen zeigt die Form in der Zeile (Abschnitt „Effort weglassen“)."""
+    effort = EFFORT_WEGLASSEN if start.get("effort") == EFFORT_WEGLASSEN else effort_wirksam(start, einst)
     return {"aktionsname": "lauf.harness", "argv": argv_auszug(start["harness"], argv),
-            "effort": effort_wirksam(start, einst), "ergebnis": "vor_uebergabe", "fassung": 2, "harness": start["harness"],
-            "modell": start["modell"], "route": start["route"], "sitzung": start["sitzung"]}
+            "effort": effort, "ergebnis": "vor_uebergabe", "fassung": 2, "harness": start["harness"],
+            "modell": start.get("modell"), "route": start["route"], "sitzung": start["sitzung"]}
 
 
 def abgewiesen(code):
@@ -1462,6 +1492,137 @@ ausstehend("anfrage-f2-effort-rueckfall-ausserhalb", A, "none liegt außerhalb d
            "start.effort_grenze")
 ausstehend("datei-f2-effort-vorgabe-ausserhalb", D, "Startdatei: die Vorgabe medium liegt außerhalb der Grenze", COP2_OHNE,
            "start.effort_grenze", einst=EINST_VORGABE_AUSSEN)
+
+
+# copilot ohne Modell (Entscheid des Betreibers, 28.11.2026; Abschnitt „copilot ohne Modell“): Fehlt das Modell oder ist es null, wählt
+# die CLI das Modell selbst und bekommt weder --model noch --reasoning-effort, auch nicht den Rückfall none. Das gilt nur für copilot
+# und nur ohne Effort. Ein Effort ohne Modell ist start.effort_ohne_modell (Stufe 13b). pi, opencode und claude brauchen ein Modell.
+COP2_LEER = dict(COP2_OHNE, modell=None)
+COP2_FEHLT = dict(COP2_OHNE, modell=OHNE)
+ausstehend("anfrage-f2-copilot-ohne-modell-null", A, "copilot mit modell null und ohne Effort: die CLI wählt das Modell",
+           COP2_LEER, None, einst=EINSTELLUNGEN_2)
+ausstehend("anfrage-f2-copilot-ohne-modell-fehlt", A, "copilot ohne Schlüssel modell und ohne Effort: die CLI wählt das Modell",
+           COP2_FEHLT, None, einst=EINSTELLUNGEN_2)
+ausstehend("datei-f2-copilot-ohne-modell-null", D, "Startdatei: copilot mit modell null und ohne Effort", COP2_LEER, None,
+           einst=EINSTELLUNGEN_2)
+ausstehend("datei-f2-copilot-ohne-modell-fehlt", D, "Startdatei: copilot ohne Schlüssel modell und ohne Effort", COP2_FEHLT, None,
+           einst=EINSTELLUNGEN_2)
+ausstehend("anfrage-f2-copilot-ohne-modell-grenze-fremdes-modell", A,
+           "die einzige Grenze gilt für ein bestimmtes Modell: sie greift ohne Modell nicht", COP2_LEER, None, einst=EINST_NONE_LOW)
+ausstehend("anfrage-f2-copilot-effort-ohne-modell", A, "copilot mit Effort low und modell null", dict(COP2_LEER, effort="low"),
+           "start.effort_ohne_modell", einst=EINSTELLUNGEN_2)
+ausstehend("anfrage-f2-copilot-effort-ohne-modell-fehlt", A, "copilot mit Effort none und ohne Schlüssel modell",
+           dict(COP2_FEHLT, effort="none"), "start.effort_ohne_modell", einst=EINSTELLUNGEN_2)
+ausstehend("datei-f2-copilot-effort-ohne-modell", D, "Startdatei: copilot mit Effort medium und modell null",
+           dict(COP2, modell=None), "start.effort_ohne_modell", einst=EINSTELLUNGEN_2)
+ausstehend("anfrage-f2-copilot-effort-unbekannt-vor-ohne-modell", A, "ein unbekannter Effort geht vor dem fehlenden Modell (13a vor 13b)",
+           dict(COP2_LEER, effort="off"), "start.effort_unbekannt", einst=EINSTELLUNGEN_2)
+ausstehend("anfrage-f2-copilot-ohne-modell-route-mit-modell", A, "die Cloud-Route legt ein Modell fest: ohne Modell passt es nicht",
+           COP2_LEER, "start.modell_route", einst=mit(EINSTELLUNGEN_2, lambda o: o["routen"][0].update(modell="gpt-5.6-sol")))
+ausstehend("anfrage-f2-copilot-ohne-modell-grenze", A,
+           "eine Grenze für copilot ohne Modellangabe macht Efforts wählbar: ohne Modell und Effort außerhalb der Grenze",
+           COP2_LEER, "start.effort_grenze")
+ausstehend("datei-f2-copilot-ohne-modell-grenze", D, "Startdatei: ohne Modell, die Grenze macht Efforts wählbar", COP2_LEER,
+           "start.effort_grenze")
+ausstehend("anfrage-f2-pi-ohne-modell-null", A, "pi mit modell null: das Modell bleibt Pflicht", dict(PI2, modell=None),
+           "start.typ_falsch")
+ausstehend("anfrage-f2-pi-ohne-modell-fehlt", A, "pi ohne Schlüssel modell: das Modell bleibt Pflicht", dict(PI2, modell=OHNE),
+           "start.schluessel_fehlt")
+ausstehend("anfrage-f2-opencode-ohne-modell-null", A, "opencode mit modell null: das Modell bleibt Pflicht",
+           dict(OC2, modell=None), "start.typ_falsch")
+ausstehend("datei-f2-claude-ohne-modell-fehlt", D, "Startdatei: claude ohne Schlüssel modell", dict(CL2, modell=OHNE),
+           "start.schluessel_fehlt")
+fall("anfrage-copilot-ohne-modell-null", A, "Fassung 1: copilot mit modell null, die CLI wählt das Modell",
+     mit(COPILOT, lambda o: o.update(modell=None)), route_art="cloud")
+fall("datei-copilot-ohne-modell-fehlt", D, "Fassung 1: Startdatei zu copilot ohne Schlüssel modell",
+     mit(datei(COPILOT, "s-3"), lambda o: o.pop("modell")), route_art="cloud")
+fall("anfrage-claude-ohne-modell-null", A, "Fassung 1: claude mit modell null", mit(CLOUD, lambda o: o.update(modell=None)),
+     "start.typ_falsch")
+fall("anfrage-pi-ohne-modell-fehlt", A, "Fassung 1: pi ohne Schlüssel modell", mit(LOKAL, lambda o: o.pop("modell")),
+     "start.schluessel_fehlt")
+
+OHNE_MODELL_ARGV = ["--model", "--reasoning-effort", "--auto-tier"]
+for _name, _start, _beschreibung in (
+        ("aufruf-f2-copilot-ohne-modell-null", COP2_LEER, "copilot mit modell null: weder --model noch --reasoning-effort"),
+        ("aufruf-f2-copilot-ohne-modell-fehlt", COP2_FEHLT, "copilot ohne Schlüssel modell: weder --model noch --reasoning-effort")):
+    aufruf_f2(_name, _beschreibung, {k: v for k, v in dict(_start, fortsetzung_von=None).items() if v is not OHNE},
+              {"einstellungen": EINSTELLUNGEN_2}, sitzung="s-2")
+    _erwartet = FAELLE[-1][2]
+    _erwartet["argv_ohne"] = OHNE_MODELL_ARGV
+    if any(a.startswith("--model") or a.startswith("--reasoning-effort") for a in _erwartet["harness_argv"]):
+        raise SystemExit(f"FEHLER {_name}: Modell oder Effort im argv")
+_inhalt = {"fassung": 2, "sitzung": "s-2", **{k: v for k, v in heim(dict(COP2_LEER, effort="low", fortsetzung_von=None)).items()
+                                              if k != "fassung"}}
+if code_f2(_inhalt, EINSTELLUNGEN_2, D) != "start.effort_ohne_modell":
+    raise SystemExit("FEHLER aufruf-effort-copilot-ohne-modell: Referenz")
+FAELLE.append(("aufruf-effort-copilot-ohne-modell",
+               {"beschreibung": "Effort ohne Modell: Abbruch in Schritt 4 mit 65, kein Kind",
+                "form": "aufruf", "lage": {**LAGE_GRUND, "einstellungen": EINSTELLUNGEN_2, "start": _inhalt}},
+               {"exit": 65, "stderr": "start.effort_ohne_modell: Effort ohne Modell", "suche_gestartet": False,
+                "modellweg_gestartet": False}))
+
+
+# Effort weglassen (Entscheid des Betreibers, 28.11.2026; Abschnitt „Effort weglassen“): copilot mit Modell und effort weglassen
+# bekommt --model <modell> und kein --reasoning-effort, weder den Rückfall none noch eine Vorgabe. Stufe 18 nimmt die Form, wo der
+# Rückfall gültig ist (kein Effort wählbar oder none erlaubt). pi, opencode und claude kennen den Wert nicht (Stufe 13a); ohne Modell
+# ist es Stufe 13b. Das Modell kommt hier aus der Route (gpt-6-luna) mit der Grenze des Erststart-Profils.
+LUNA = "gpt-6-luna"
+EINST_LUNA = einst_vorgabe({"harness": "copilot", "modell": LUNA, "erlaubt": ["none", "low"]})
+EINST_LUNA["routen"][0]["modell"] = LUNA
+EINST_LUNA_VORGABE = copy.deepcopy(EINST_LUNA)
+EINST_LUNA_VORGABE["effort"]["grenzen"][0]["vorgabe"] = "low"
+EINST_LUNA_OHNE_NONE = copy.deepcopy(EINST_LUNA)
+EINST_LUNA_OHNE_NONE["effort"]["grenzen"][0]["erlaubt"] = ["low", "medium"]
+COP2_WEG = dict(COP2, modell=LUNA, effort=EFFORT_WEGLASSEN, name=None)
+ausstehend("anfrage-f2-copilot-effort-weglassen", A, "copilot mit Modell der Route und effort weglassen: die Grenze erlaubt none",
+           COP2_WEG, None, einst=EINST_LUNA)
+ausstehend("datei-f2-copilot-effort-weglassen", D, "Startdatei: copilot mit Modell der Route und effort weglassen", COP2_WEG, None,
+           einst=EINST_LUNA)
+ausstehend("anfrage-f2-copilot-effort-weglassen-ohne-block", A, "effort weglassen ohne Block effort: kein Effort wählbar",
+           dict(COP2_WEG, modell="claude-sonnet-5.5"), None, einst=EINSTELLUNGEN_2)
+ausstehend("anfrage-f2-copilot-effort-weglassen-vor-vorgabe", A, "effort weglassen bei Vorgabe low: die Form lässt die Vorgabe aus",
+           COP2_WEG, None, einst=EINST_LUNA_VORGABE)
+ausstehend("anfrage-f2-copilot-effort-weglassen-ohne-none", A, "die Grenze erlaubt low und medium, nicht none: weglassen ist außerhalb",
+           COP2_WEG, "start.effort_grenze", einst=EINST_LUNA_OHNE_NONE)
+ausstehend("datei-f2-copilot-effort-weglassen-ohne-none", D, "Startdatei: weglassen, die Grenze erlaubt none nicht", COP2_WEG,
+           "start.effort_grenze", einst=EINST_LUNA_OHNE_NONE)
+ausstehend("anfrage-f2-copilot-effort-weglassen-ohne-modell", A, "effort weglassen mit modell null: ohne Modell gibt es keinen Effort",
+           dict(COP2_LEER, effort=EFFORT_WEGLASSEN), "start.effort_ohne_modell", einst=EINSTELLUNGEN_2)
+ausstehend("anfrage-f2-copilot-effort-weglassen-gross", A, "Weglassen groß geschrieben ist keine Form", dict(COP2_WEG, effort="Weglassen"),
+           "start.effort_form", einst=EINST_LUNA)
+ausstehend("anfrage-f2-pi-effort-weglassen", A, "pi kennt weglassen nicht", dict(PI2, effort=EFFORT_WEGLASSEN), "start.effort_unbekannt",
+           einst=EINSTELLUNGEN_2)
+ausstehend("anfrage-f2-opencode-effort-weglassen", A, "opencode kennt weglassen nicht", dict(OC2, effort=EFFORT_WEGLASSEN),
+           "start.effort_unbekannt", einst=EINSTELLUNGEN_2)
+ausstehend("anfrage-f2-claude-effort-weglassen", A, "claude kennt weglassen nicht", dict(CL2, effort=EFFORT_WEGLASSEN),
+           "start.effort_unbekannt", einst=EINSTELLUNGEN_2)
+ausstehend("anfrage-f1-effort-weglassen", A, "Fassung 1 kennt effort nicht, auch nicht weglassen",
+           dict(COPILOT, effort=EFFORT_WEGLASSEN), "start.schluessel_unbekannt")
+for _name, _start, _einst, _beschreibung in (
+        ("aufruf-effort-copilot-weglassen", COP2_WEG, EINST_LUNA,
+         "Route mit Modell, Effort weggelassen: --model gpt-6-luna und kein --reasoning-effort"),
+        ("aufruf-effort-copilot-weglassen-vor-vorgabe", COP2_WEG, EINST_LUNA_VORGABE,
+         "Effort weggelassen bei Vorgabe low: auch die Vorgabe kommt nicht ins argv"),
+        ("aufruf-effort-copilot-weglassen-ohne-block", dict(COP2_WEG, modell="claude-sonnet-5.5"), EINSTELLUNGEN_2,
+         "Effort weggelassen ohne Block: --model und kein --reasoning-effort")):
+    aufruf_effort(_name, _beschreibung, _start, _einst)
+    _erwartet = FAELLE[-1][2]
+    _erwartet["argv_ohne"] = ["--reasoning-effort"]
+    if _erwartet["harness_argv"][1:3] != ["--model", _start["modell"]] \
+            or any(a.startswith("--reasoning-effort") for a in _erwartet["harness_argv"]) \
+            or _erwartet["harness_zeile"]["effort"] != EFFORT_WEGLASSEN:
+        raise SystemExit(f"FEHLER {_name}: argv oder Zeile")
+aufruf_effort("aufruf-effort-copilot-weglassen-ohne-none", "die Grenze erlaubt none nicht: weglassen endet mit 65, kein Kind",
+              COP2_WEG, EINST_LUNA_OHNE_NONE, "start.effort_grenze")
+_inhalt = {"fassung": 2, "sitzung": "s-2", **{k: v for k, v in heim(dict(PI2, effort=EFFORT_WEGLASSEN, fortsetzung_von=None)).items()
+                                              if k != "fassung"}}
+if code_f2(_inhalt, EINSTELLUNGEN_2, D) != "start.effort_unbekannt":
+    raise SystemExit("FEHLER aufruf-effort-pi-weglassen: Referenz")
+FAELLE.append(("aufruf-effort-pi-weglassen",
+               {"beschreibung": "pi kennt weglassen nicht: Abbruch in Schritt 4 mit 65, kein Kind",
+                "form": "aufruf", "lage": {**LAGE_GRUND, "einstellungen": EINSTELLUNGEN_2, "start": _inhalt}},
+               {"exit": 65, "stderr": "start.effort_unbekannt: Effort fuer diesen Harness unbekannt", "suche_gestartet": False,
+                "modellweg_gestartet": False}))
 
 
 # Gespräch einer Sitzung der Fassung 1 (Absatz „Vorgänger der Fassung 1“, Entscheid des Betreibers, 27.11.2026): Schritt 8 legt

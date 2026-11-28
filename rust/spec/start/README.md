@@ -63,7 +63,7 @@ Protokollzeile.
 | `fassung` | beide | Ganzzahl | genau `1`, als Zahlwort ohne Bruchteil und Exponent: `1.0`, `1e0`, `1.00` sind `start.typ_falsch`, `-0` ist die Ganzzahl 0 und damit `start.fassung_unbekannt` | kommt schon in der Anfrage mit |
 | `sitzung` | nur Datei | Kennung | | vom Kern-Dienst vergeben |
 | `harness` | beide | Kennung | muss in der Harness-Tabelle stehen | welcher Harness startet |
-| `modell` | beide | Text | 1 bis 128 Zeichen aus `[A-Za-z0-9._:/@+-]` | Modellname, den der Harness bekommt; keine Leerzeichen, keine Option |
+| `modell` | beide | Text; nur bei `copilot` auch `null` oder fehlend | 1 bis 128 Zeichen aus `[A-Za-z0-9._:/@+-]` | Modellname, den der Harness bekommt; keine Leerzeichen, keine Option. Ohne Modell wählt die Copilot CLI (Abschnitt „copilot ohne Modell“) |
 | `route` | beide | Kennung | muss in `routen` der Einstellungsdatei stehen | Route der Sitzung, Pflicht (A43) |
 | `kunde` | beide | Kennung oder `null` | nicht `null`: muss in `kunden` stehen | Kundenbezug der Sitzung; `null` heißt ohne Kundenbezug. Das Feld ist Pflicht, `null` muss ausdrücklich stehen. |
 | `arbeitsordner` | beide | Text | siehe unten | Ordner, in dem der Harness arbeitet |
@@ -78,7 +78,7 @@ allein ist ungültig. Namen wie `.versteckt` oder `...x` sind gewöhnliche Segme
 | harness | Art | erlaubte Routenart | Startbefehl im Einschluss | in der Vorführung | Fortsetzen (Fassung 2, Nachtrag 27.11.2026) |
 |---|---|---|---|---|---|
 | `claude` | Cloud-Harness | nur `cloud` | `claude --model <modell>` | nein, bleibt als Eintrag | `--resume <uuid>` |
-| `copilot` | Cloud-Harness | nur `cloud` | `copilot --model <modell>` (bei `modell` gleich `auto`: `copilot --model auto --auto-tier efficiency`) `--disable-builtin-mcps --additional-mcp-config @<heim>/.copilot/wb-mcp.json` und je Wert aus `harness.copilot.werkzeuge_ohne_rueckfrage` (Vertrag 2) `--allow-tool <wert>` | ja, Cloud-Route | `--resume=<uuid>` |
+| `copilot` | Cloud-Harness | nur `cloud` | `copilot --model <modell>` (bei `modell` gleich `auto`: `copilot --model auto --auto-tier efficiency`; ohne `modell`: nur `copilot`, Abschnitt „copilot ohne Modell“) `--disable-builtin-mcps --additional-mcp-config @<heim>/.copilot/wb-mcp.json` und je Wert aus `harness.copilot.werkzeuge_ohne_rueckfrage` (Vertrag 2) `--allow-tool <wert>` | ja, Cloud-Route | `--resume=<uuid>` |
 | `pi` | lokaler Harness | nur `lokal` | `pi --provider wb-lokal --model <modell>` | ja, lokale Route | `--session <uuid>` |
 | `opencode` | lokaler Harness (Entscheid des Betreibers, 27.11.2026) | nur `lokal` | `opencode --model wb-lokal/<modell>` | ja, lokale Route (Pilot) | keine (Abschnitt „opencode“) |
 
@@ -252,8 +252,9 @@ Ansicht durch.
 |---|---|---|---|
 | 11a | `start.name_form` | `name` verletzt die Namensregel (Abschnitt „Fassung 2“) | `Name hat falsche Form` |
 | 11b | `start.effort_form` | `effort` ist ein Text, aber nicht `^[a-z]{1,16}$` | `Effort hat falsche Form` |
-| 13a | `start.effort_unbekannt` | `effort` ist kein Wert des Harness (Vertrag 2, Block `effort`, Werte je Harness) | `Effort fuer diesen Harness unbekannt` |
-| 18 | `start.effort_grenze` | der weitergegebene Effort (`effort`, sonst die Vorgabe der Admins, sonst bei `copilot` `none`; Abschnitt „Effort immer ausdrücklich“) steht nicht unter den erlaubten Efforts für Harness, Route und Modell (Vertrag 2, Block `effort`) | `Effort ausserhalb der Grenze` |
+| 13a | `start.effort_unbekannt` | `effort` ist kein Wert des Harness (Vertrag 2, Block `effort`, Werte je Harness); bei `copilot` ist auch `weglassen` gültig (Nachtrag 28.11.2026, Abschnitt „Effort weglassen“) | `Effort fuer diesen Harness unbekannt` |
+| 13b | `start.effort_ohne_modell` | `copilot` ohne `modell` (fehlend oder `null`), aber `effort` ist ein Text (Nachtrag 28.11.2026, Abschnitt „copilot ohne Modell“) | `Effort ohne Modell` |
+| 18 | `start.effort_grenze` | der weitergegebene Effort (`effort`, sonst die Vorgabe der Admins, sonst bei `copilot` `none`; Abschnitt „Effort immer ausdrücklich“) steht nicht unter den erlaubten Efforts für Harness, Route und Modell (Vertrag 2, Block `effort`); `weglassen` gilt, wo der Rückfall `none` gilt (Abschnitt „Effort weglassen“) | `Effort ausserhalb der Grenze` |
 
 Nachtrag 27.11.2026 (`fortsetzung_von`, Abschnitt „Fassung 2: `fortsetzung_von` und Fortsetzen“):
 
@@ -284,7 +285,7 @@ nicht. In Fassung 1 sind `effort` und `name` unbekannte Schlüssel (`start.schlu
 
 | Form | Typ | Grenzen | Bedeutung |
 |---|---|---|---|
-| Anfrage und Datei der Fassung 2, Pflicht | Text oder `null` | Text: `^[a-z]{1,16}$` (Stufe 11b), ein Wert des Harness (Stufe 13a), innerhalb der Grenze (Stufe 18) | Effort der Sitzung; `null` heißt: die Vorgabe der Admins, sonst bei `copilot` `none`, sonst nimmt der Harness seine eigene Vorgabe (Abschnitt „Effort immer ausdrücklich“; alt: „`null` heißt: der Harness nimmt seine eigene Vorgabe“) |
+| Anfrage und Datei der Fassung 2, Pflicht | Text oder `null` | Text: `^[a-z]{1,16}$` (Stufe 11b), ein Wert des Harness (Stufe 13a), innerhalb der Grenze (Stufe 18) | Effort der Sitzung; `null` heißt: die Vorgabe der Admins, sonst bei `copilot` `none`, sonst nimmt der Harness seine eigene Vorgabe (Abschnitt „Effort immer ausdrücklich“; alt: „`null` heißt: der Harness nimmt seine eigene Vorgabe“); `weglassen` heißt bei `copilot` mit Modell: kein Effort im Startbefehl (Abschnitt „Effort weglassen“) |
 
 - Die Werte je Harness und die Regel der erlaubten Efforts stehen in Vertrag 2, Block `effort`. Stufe 13a braucht nur die
   Harness-Tabelle, Stufe 18 die Einstellungsdatei.
@@ -332,6 +333,78 @@ in OPEN 41 festgehalten).
   mit Vorgabe `--thinking low`), `anfrage-f2-gueltig-effort-rueckfall`, `anfrage-f2-gueltig-effort-vorgabe`,
   `anfrage-f2-effort-vorgabe-ausserhalb`, `anfrage-f2-effort-rueckfall-ausserhalb`, `datei-f2-effort-vorgabe-ausserhalb`. Die
   Aufruf-Fälle von `copilot` der Fassung 1 nennen seitdem `--reasoning-effort none` direkt nach dem Modell.
+
+### copilot ohne Modell (Nachtrag 28.11.2026, Entscheid des Betreibers)
+
+Herkunft: Entscheid des Betreibers, 28.11.2026: Scheitert die Wahl des Modells beim Start durch einen Menschen, startet die Copilot CLI
+mit ihrer eigenen Vorgabe, ohne Effort, und nimmt das Modell, das sie selbst wählt. Der Mensch bekommt dazu einen Hinweis (Ansicht,
+später). Für einen Worker gilt das nicht: Sein Start scheitert, und der Orchestrator bekommt einen Fehler.
+
+- **Startdatei und Anfrage.** Nur bei `harness` gleich `copilot` darf `modell` fehlen oder `null` sein, in Fassung 1 und 2. Bei jedem
+  anderen Harness bleibt das Modell Pflicht: fehlend ist `start.schluessel_fehlt` (Stufe 6), `null` ist `start.typ_falsch` (Stufe 7).
+  `start::schreiben` schreibt einen Start ohne Modell mit `"modell":null`.
+- **Nur ohne Effort.** Ein Start ohne Modell darf keinen Effort tragen. `effort` als Text ohne Modell ist `start.effort_ohne_modell`
+  (Stufe 13b, nach 13a: ein unbekannter Effort meldet weiter `start.effort_unbekannt`). Ein Modell ohne Effort bleibt wie bisher.
+- **Startform.** Ohne Modell ist der argv von `copilot` genau `copilot --disable-builtin-mcps --additional-mcp-config
+  @<heim>/.copilot/wb-mcp.json`, dazu die `--allow-tool`-Paare und die Sitzungsoption wie sonst. Es gibt kein `--model`, kein
+  `--auto-tier` und kein `--reasoning-effort` in irgendeiner Form, auch nicht den Rückfall `none` des Abschnitts „Effort immer
+  ausdrücklich“ und keine Vorgabe der Admins: Der weitergegebene Effort ist keiner (`start::effort` gibt `None`). Mit Modell bleibt der
+  Rückfall `none` unverändert.
+- **Stufe 15.** Trägt die Route ein `modell`, passt ein Start ohne Modell nicht: `start.modell_route`.
+- **Stufe 18.** Ohne Option sendet die CLI selbst einen Effort (gemessen am 27.11.2026: `medium` mit `gpt-6-luna`, Abschnitt oben).
+  Darum ist ein Start ohne Modell nur gültig, solange für Harness und Route kein Effort wählbar ist (kein Block, keine Grenze ohne
+  Modellangabe, leere Schnittmenge); sonst `start.effort_grenze`. Eine Grenze mit einem bestimmten `modell` greift ohne Modell nicht.
+  Diese Lesart ist aus dem Entscheid hergeleitet (fail closed), nicht gemessen.
+- **Protokoll.** Die Zeile `lauf.harness` (Vertrag 5, Abschnitt 6.9) trägt ohne Modell `"modell": null` und `"effort": null`.
+- **Schnittstelle (Crate `start`).** Ohne Modell gibt `Startform::modell()` den leeren Text; `Startform::modell_waehlt_cli()` ist dann
+  wahr. `start::copilot_argv` mit leerem Modell lässt `--model` weg. Stufe 10 lehnt ein leeres Modell als Text weiter ab, der leere
+  Text steht also nur für „kein Modell“.
+- **Worker.** Die Startdatei trägt heute kein Merkmal eines Workers; `start` und „Lauf starten“ erkennen keinen. Den Worker erkennt nur
+  der Kern-Dienst (Ereignis `Starten` mit `orchestrator`, Anforderung über die Meldung). Die Zeile `anfordern` verlangt schon ein Modell
+  (Abschnitt „Worker anfordern“). Den Code für einen Worker ohne Modell legt ein eigener Nachtrag fest; der Dienst kann ihn mit
+  `modell_waehlt_cli()` prüfen.
+- Fälle: `anfrage-f2-copilot-ohne-modell-*`, `datei-f2-copilot-ohne-modell-*`, `*-copilot-effort-ohne-modell*`,
+  `anfrage-f2-copilot-effort-unbekannt-vor-ohne-modell`, `anfrage-f2-pi-ohne-modell-*`, `anfrage-f2-opencode-ohne-modell-null`,
+  `datei-f2-claude-ohne-modell-fehlt`, `anfrage-copilot-ohne-modell-null`, `datei-copilot-ohne-modell-fehlt`,
+  `anfrage-claude-ohne-modell-null`, `anfrage-pi-ohne-modell-fehlt`, `aufruf-f2-copilot-ohne-modell-null`,
+  `aufruf-f2-copilot-ohne-modell-fehlt` (argv ohne `--model`, `--reasoning-effort` und `--auto-tier`) und
+  `aufruf-effort-copilot-ohne-modell` (Exit 65, kein Kind).
+
+### Effort weglassen (Nachtrag 28.11.2026, Entscheid des Betreibers)
+
+Herkunft: Entscheid des Betreibers, 28.11.2026. Grund (gemessen am 28.11.2026, vor diesem Nachtrag): Mit `--model <modell> --reasoning-effort low`
+fiel die Copilot CLI 1.0.88 auf ein Modell ohne Denkstufen zurück, und der Chat endete mit 400 `invalid_reasoning_effort`. Ohne
+`--model` fand sie kein Modell und schickte keinen Chat-Aufruf. Für die nächste Messung nennt die Startdatei ein Modell und lässt die
+Denkstufe ausdrücklich weg. Was die CLI dann sendet (`model`, `reasoning_effort`, Status), ist noch nicht gemessen.
+
+- **Form.** In Fassung 2 trägt `effort` den Text `weglassen`. Ein Text bleibt im Schema (Text oder `null`), unterscheidet sich von
+  `null` (Vorgabe der Admins, sonst Rückfall `none`) und ist kein Wert eines Harness (Vertrag 2, Werte je Harness). Fassung 1 kennt
+  `effort` nicht, auch nicht diese Form (`start.schluessel_unbekannt`).
+- **Nur `copilot`.** Stufe 13a nimmt `weglassen` nur bei `copilot`. Bei `pi`, `opencode` und `claude` bleibt es
+  `start.effort_unbekannt`: Der Wert steht nicht in ihrer Tabelle, und ihr Startbefehl hat ohne Effort ohnehin keine Option.
+- **Nur mit Modell.** Ohne Modell (Abschnitt „copilot ohne Modell“) ist `weglassen` wie jeder Effort `start.effort_ohne_modell`
+  (Stufe 13b). Grund: Ohne Modell gibt `start::effort` schon keinen Effort weiter; eine zweite Schreibweise desselben Starts brächte
+  keinen Nutzen.
+- **Startform.** Mit Modell ist der argv von `copilot` `copilot --model <modell> --disable-builtin-mcps --additional-mcp-config
+  @<heim>/.copilot/wb-mcp.json`, dazu die `--allow-tool`-Paare und die Sitzungsoption wie sonst. Es gibt kein `--reasoning-effort`:
+  weder den Rückfall `none` noch die Vorgabe der Admins. Das Modell darf aus der Route kommen (Stufe 15 wie sonst). `auto` behält
+  `--auto-tier efficiency`.
+- **Stufe 18.** `weglassen` gilt genau dort, wo der Rückfall `none` gilt: kein Effort wählbar (kein Block, keine passende Grenze,
+  leere Schnittmenge) oder `none` erlaubt. Sonst `start.effort_grenze`. Grund: Der Entscheid ordnet die Form dem Rückfall und dem
+  Modell ohne Denkstufen zu; eine Grenze ohne `none` verlangt weiter einen ausdrücklichen Effort. Eine Vorgabe der Admins ändert das
+  nicht, denn ein Effort des Starts geht ihr immer vor. Diese Lesart ist hergeleitet, nicht gemessen: Mit `gpt-6-luna` sandte die CLI
+  ohne Option am 27.11.2026 selbst `medium`.
+- **Protokoll.** Die Zeile `lauf.harness` (Vertrag 5, Abschnitt 6.9) trägt `"effort": "weglassen"`, das Modell als Text und im
+  Auszug des argv kein `--reasoning-effort`.
+- **Schnittstelle (Crate `start`).** `start::EFFORT_WEGLASSEN` ist `weglassen`. `start::effort` gibt dafür `None`;
+  `start::effort_angabe` gibt `weglassen` für die Zeile und sonst denselben Wert wie `start::effort`. „Lauf starten“ nimmt
+  `start::effort` für argv und Konfigurationsdatei und `start::effort_angabe` für die Zeile (`rust/crates/lauf/src/ablauf.rs`).
+- Ohne `weglassen` bleibt alles wie bisher: `null` mit Modell bekommt bei `copilot` die Vorgabe, sonst `none`.
+- Fälle: `*-f2-copilot-effort-weglassen*`, `anfrage-f2-pi-effort-weglassen`, `anfrage-f2-opencode-effort-weglassen`,
+  `anfrage-f2-claude-effort-weglassen`, `anfrage-f1-effort-weglassen`, `aufruf-effort-copilot-weglassen` (Route mit Modell
+  `gpt-6-luna`, argv mit `--model` und ohne `--reasoning-effort`), `aufruf-effort-copilot-weglassen-vor-vorgabe`,
+  `aufruf-effort-copilot-weglassen-ohne-block`, `aufruf-effort-copilot-weglassen-ohne-none` und `aufruf-effort-pi-weglassen`
+  (beide Exit 65, kein Kind).
 
 ### Feld `name`
 
@@ -815,11 +888,12 @@ Entwurf E8 (Außentest, unten).
 | Schritt | Prüfung oder Handlung | bei Fehler: Exit, Code |
 |---|---|---|
 | 0 | eigene Umgebung: keine der Variablen `SSL_CERT_FILE`, `SSL_CERT_DIR`, `OPENSSL_CONF` ist gesetzt, auch nicht leer; vor allem anderen | 78, `lauf.tls_umgebung` |
-| 1 | genau ein Argument, oder `--meldung <pfad>` mit absolutem `<pfad>` und danach genau ein Argument; danach mit `--meldung` die Verbindung zum Socket des Dienstes (siehe „Meldung an den Dienst“) | 64, `lauf.aufruf`; 69, `lauf.meldung_fehlt` |
+| 1 | genau ein Argument, oder `--meldung <pfad>` mit absolutem `<pfad>` und danach genau ein Argument, wahlweise mit `--worker` direkt nach dem Pfad (Abschnitt „Modell oder Effort beim Worker nicht wählbar“); danach mit `--meldung` die Verbindung zum Socket des Dienstes (siehe „Meldung an den Dienst“) | 64, `lauf.aufruf`; 69, `lauf.meldung_fehlt` |
 | 2 | Startdatei mit `O_NOFOLLOW` öffnen: reguläre Datei, Eigentümer ist die eigene Kennung, Modus genau 0600 | 66, `lauf.datei_modus`; nicht lesbar: 66, `lauf.datei_unlesbar` |
 | 3 | zuerst die eigene Konfiguration lesen (siehe „Eigene Konfiguration“), dann die Einstellungsdatei lesen und nach Vertrag 2 prüfen | 78, `lauf.konfig_fehlt` oder `lauf.konfig_kaputt`; dann 78, `lauf.einst_unlesbar` oder der `einst.*`-Code |
 | 4 | Startdatei mit `lesen_datei` und `pruefen` prüfen (zweite Linie) | 65, der `start.*`-Code |
 | 4a | lokale Route: Die Route hat `ziel` und `modell` (fehlen bei Einstellungen der Fassung 1) | 78, `lauf.ziel_fehlt` |
+| 4b | nur Worker: Modell und weitergegebener Effort sind nach Vertrag `modellwahl` wählbar (nur mit `--worker`; Abschnitt „Modell oder Effort beim Worker nicht wählbar“; nicht gebaut) | 69, `lauf.modellwahl_nicht_geprueft`, `lauf.modell_nicht_waehlbar` oder `lauf.effort_nicht_waehlbar` |
 | 5 | Arbeitsordner existiert und ist ein Ordner | 65, `lauf.ordner_fehlt` |
 | 5a | nur mit `marker`: Zählordner mit `O_NOFOLLOW` öffnen; er existiert, ist ein Ordner, gehört der eigenen Kennung und hat Modus genau 0700 | 73, `lauf.marker_ordner` |
 | 5b | Ordnermarke prüfen und schreiben (siehe „Ordnermarke“) | 78, `lauf.ordner_marke_kaputt` (auch die weiteren Wege unter „Prüfung in Schritt 5b“); 78, `lauf.ordner_marke_kennung`; 77, `lauf.ordner_anderer_kunde`; 77, `lauf.ordner_hoeher_markiert` |
@@ -1087,6 +1161,88 @@ Anforderung kommt beim Stellvertreter des Dienstes an und die Antwort beim Agent
 (`the_enclosure_gets_the_socket_of_the_worker_request_only_with_a_report`); das Werkzeug ohne Halteprozess
 (`the_tool_without_a_holding_process_ends_with_69`). Die Grammatik prüft `rust/crates/lauf/src/anfordern/tests.rs`, die Bindung
 `rust/crates/einschluss/src/profil/tests.rs` (`the_socket_of_the_worker_request_stands_at_its_guest_path`).
+
+### Modell oder Effort beim Worker nicht wählbar (Entscheid des Betreibers, 28.11.2026)
+
+Herkunft: Entscheid des Betreibers, 28.11.2026: „Bei einem Worker soll das Starten nicht funktionieren. Da bekommt der Orchestrator
+dann einen Fehler zurück.“ Welche Modelle und Efforts wählbar sind, legt der Vertrag `modellwahl` fest (`rust/spec/modellwahl/README.md`).
+Dieser Abschnitt legt fest: die Option `--worker`, Schritt 4b von „Lauf starten“ mit drei Codes, einen Code des Dienstes für einen
+Worker ohne Modell und die Frist, mit der der Dienst auf das Ergebnis eines Worker-Starts wartet. Gebaut ist davon nichts.
+
+**Option `--worker`** (Entscheid des Betreibers, 28.11.2026). Bis heute erkennt „Lauf starten“ keinen Worker; nur der Dienst kennt ihn
+(Vertrag `stelle`, Abschnitt 15.2; Vertrag `dienst`, DI-L1 Punkt 1). Die Start-Struktur bleibt so; das Merkmal steht im Aufruf:
+`argv = [<programm>, --meldung, <pfad des sockets>, --worker, <pfad zur startdatei>]`.
+
+- Nur der Dienst setzt die Option: bei `Starten` mit `orchestrator` (DI-L1) und beim Start nach einer Anforderung über den Meldeweg,
+  der ebenfalls ein `Starten` mit `orchestrator` ist. Bei jedem anderen Start fehlt sie.
+- Sie steht nur zusammen mit `--meldung`, direkt nach dessen Pfad und vor der Startdatei. Jede andere Form (ohne `--meldung`, an
+  anderer Stelle, doppelt) ist 64 `lauf.aufruf` (Schritt 1).
+- Sie macht „Lauf starten“ nur strenger: Mit ihr läuft Schritt 4b, ohne sie prüft „Lauf starten“ keine Modellwahl. Den Rückfall eines
+  vom Menschen gestarteten Laufs entscheidet der Dienst vor dem Schreiben der Startdatei (Vertrag `modellwahl`, Abschnitt 5).
+
+**Startform `pi` mit `reasoning`** (Entscheid des Betreibers, 28.11.2026; Bedarf an die Startform von `pi`): Die Anbieter-Datei trägt am
+Modell `"reasoning": true`, wenn die Liste nach Vertrag `modellwahl` für dieses Modell `thinking` meldet. Ohne das bietet pi nur `off`
+an (gemessen mit pi 1.7.0, Vertrag `modellwahl`, Abschnitt 8). Gebaut ist das nicht.
+
+**Schritt 4b** (nach Schritt 4a, vor Schritt 5; nur für einen Worker). Das Programm liest die erkannte Liste des Harness nach Vertrag
+`modellwahl` und prüft zuerst `modell` des Starts, dann den weitergegebenen Effort (Abschnitt „Effort immer ausdrücklich“). Es gibt
+keinen Rückfall und kein Ausweichen auf ein anderes Modell oder einen anderen Effort. Vor Schritt 5 ist kein Kind gestartet und keine
+Datei geschrieben; die Ordnermarke (Schritt 5b) bleibt unberührt.
+
+| Lage nach Vertrag `modellwahl` | Exit, Code | Grund (fest, ASCII) |
+|---|---|---|
+| keine Liste, eine unlesbare oder kaputte Liste, oder eine Liste älter als die Höchstdauer: „nicht geprüft“ | 69, `lauf.modellwahl_nicht_geprueft` | `Modellliste nicht geprueft` |
+| `modell` steht nicht in der Liste oder ist dort nicht verfügbar | 69, `lauf.modell_nicht_waehlbar` | `Modell nicht waehlbar` |
+| `modell` ist wählbar, der weitergegebene Effort steht nicht unter den wählbaren Efforts dieses Modells | 69, `lauf.effort_nicht_waehlbar` | `Effort fuer dieses Modell nicht waehlbar` |
+
+- Die Reihenfolge ist fest: „nicht geprüft“ vor Modell, Modell vor Effort. Ein Start mit beidem nicht wählbar meldet
+  `lauf.modell_nicht_waehlbar`.
+- Exit 69 (`EX_UNAVAILABLE`), weil das Modell oder der Effort im Moment nicht verfügbar ist; die Start-Struktur selbst ist gültig
+  (Stufe 18 hat sie schon geprüft).
+- Die stderr-Zeile und die Code-Zeile auf der Verbindung folgen „stderr-Zeile und Kindende“ und „Meldung an den Dienst“, etwa
+  `69 lauf.modell_nicht_waehlbar`. Die Zeilen nennen weder das Modell noch den Effort.
+- Ohne Merkmal Worker (vom Menschen gestartete Sitzung, auch ein Orchestrator) läuft Schritt 4b nicht. Den Rückfall entscheidet der
+  Dienst vor dem Schreiben der Startdatei (Vertrag `modellwahl`, Abschnitt 5): das Modell der Route, sonst das des Starts, ohne Effort,
+  mit passender Grenze der neutrale Effort. Der Weg ohne Modell des Nachtrags zum Start ohne Modell ist nicht der Rückfall (Entscheid
+  des Betreibers, 28.11.2026; gemessen: ohne `--model` schickt die Copilot CLI 1.0.88 keinen Chat-Aufruf).
+
+**Worker ohne Modell beim Ereignis `Starten` (Projektentscheid, 28.11.2026).** Ein Worker braucht immer ein Modell. Der Dienst
+lehnt darum ein `Starten` mit `orchestrator` (DI-L1) ab, dessen Start-Struktur kein Modell trägt (die Form des Nachtrags zum Start ohne
+Modell, `Startform::modell_waehlt_cli()` ist wahr). Er prüft das direkt nach den Prüfungen von DI-L1 Punkt 2 (nach
+`orchestrator_fremder_kunde`) und vor dem Laden der Einstellungen; „Lauf starten“ startet dann nicht.
+
+| Lage | Ablehnung (`grund` = `code`) | `text` (fest, ASCII) |
+|---|---|---|
+| `Starten` mit `orchestrator`, Start-Struktur ohne Modell | `worker_ohne_modell` | `Worker braucht ein Modell` |
+
+- **Fall** (Vertrag `dienst`, Fälle des Crates `dienst`): `worker_ohne_modell`. Eingabe: ein laufender Orchestrator, dann `Starten` mit
+  `orchestrator` gleich seiner Kennung, `rolle` `worker` und einer gültigen Start-Struktur von `copilot` ohne Modell und ohne Effort.
+  Erwartet: `Ablehnung {"grund": "worker_ohne_modell", "code": "worker_ohne_modell", "text": "Worker braucht ein Modell"}` an den Sender,
+  kein Kind, keine neue Zeile in der `Sitzungsliste`. Gegenprobe: dieselbe Start-Struktur ohne `orchestrator` startet (Weg ohne Modell).
+  Mutant `worker_ohne_modell_ungeprueft` (die Prüfung fehlt) muss den Fall rot machen.
+- **Über den Meldeweg** kommt der Fall nicht vor: Die Zeile `anfordern` verlangt ein Modell (`rust/crates/lauf/src/anfordern.rs`,
+  `modell_gut`), und der Dienst baut die Start-Struktur des Workers mit diesem Modell. Kommt er doch, ist die Antwort
+  `abgelehnt worker_ohne_modell`.
+- **Getrennt von „nicht wählbar“.** `worker_ohne_modell` ist eine Regel über die Form des Starts: Der Dienst prüft sie allein mit der
+  Start-Struktur, ohne Liste und ohne Kind, und lehnt mit einem Code ohne Präfix ab wie die übrigen Gründe von DI-L1. Die drei Codes von
+  Schritt 4b hängen von der Messung ab (Vertrag `modellwahl`), kommen von „Lauf starten“ und tragen das Präfix `lauf.`. Getrennte Codes
+  sagen dem Orchestrator, ob er den Auftrag ändern muss (Modell nennen) oder ein anderes Modell oder einen anderen Effort wählen soll.
+
+**Frist des Dienstes für einen Worker-Start (Entscheid des Betreibers, 28.11.2026: 330 s als Obergrenze; Bedarf an den Vertrag `dienst`).** Der Dienst antwortet dem Orchestrator auf
+`anfordern` erst nach dem Ergebnis von „Lauf starten“:
+
+1. `laeuft` als erste Zeile auf der Verbindung des Workers: `frei <sitzung>`.
+2. eine Code-Zeile: `abgelehnt <grund>`, mit `<grund>` unverändert aus der Zeile, etwa `abgelehnt lauf.modell_nicht_waehlbar`.
+3. keine der beiden Zeilen binnen **330 s** nach dem Start des Kindes: `abgelehnt start_frist`. Der Dienst beendet dann die Sitzung des
+   Workers; eine spätere Zeile ändert die Antwort nicht.
+
+Herleitung der 330 s (hergeleitet, nicht gemessen): Vor `laeuft` wartet „Lauf starten“ höchstens auf seine eigenen Fristen, in Summe
+320 s: Sperre des Pakets 180 s und Vorentpacken 120 s (Schritt 6a, nur `copilot`), Such-Prozess 10 s (Schritt 7), Modellweg 10 s
+(Schritt 7a). Dazu kommen 10 s, so viel wie `TimeoutStartSec` der Einheit des Kern-Dienstes, für die Schritte ohne eigene Frist. Eine
+kürzere Frist würde einen Worker ablehnen, den „Lauf starten“ noch regelgerecht startet. Die 330 s liegen unter den 600 s, die
+`werkbank-lauf-kind --anfordern` auf die Antwort wartet (Abschnitt „Worker anfordern“); der Agent bekommt also immer eine Antwort.
+Gemessen ist nur ein üblicher Start: `laeuft` kam bei `pi` 1,1 s nach dem Verbinden (Abschnitt „Worker anfordern“, Messung in der
+Wegwerf-VM), das Vorentpacken von `copilot` dauerte 3,93 s (Abschnitt „Paket der Copilot CLI“). Eine eigene Messung bis `laeuft` (nur Linux, mit Attrappe wie in den Tests von „Lauf starten“) steht aus.
 
 ### Such-Prozess je Sitzung
 

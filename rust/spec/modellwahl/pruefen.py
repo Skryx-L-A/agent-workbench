@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Prüft die sichtbaren Fälle des Vertrags Modellwahl mit einer eigenen Umsetzung der Regeln (README.md).
+
+Aufruf: <python mit jsonschema> -I rust/spec/modellwahl/pruefen.py
+Ohne jsonschema endet es mit Exit 2 und einer Zeile auf stderr. Wer bewusst ohne Schema prüfen will, ruft es mit
+--ohne-schema auf: dann rechnet es nur die Regeln nach und meldet das Schema in der Ausgabe als nicht geprüft.
+Exit 0, wenn jeder Fall stimmt: Paarung, Schema jeder Liste, und das erwartete Ergebnis gleicht dem nachgerechneten.
+"""
+import json
+import re
+import sys
+from pathlib import Path
+
+HIER = Path(__file__).resolve().parent
+SCHEMA_DATEI = HIER / "modellwahl.schema.json"
+
+HOECHSTDAUER_MS = 86_400_000
+MODELLE_MAX = 200
+NAME = re.compile(r"[A-Za-z0-9._:/@+-]{1,128}")
+TRENNER = re.compile(r"[._:/@+-]")
+TEIL_MAX = 19
+TOKEN_PRAEFIXE = ("gho_", "ghu_", "ghp_", "ghs_", "ghr_", "github_pat_", "sk-")
+WOERTER = ("token", "secret", "key", "session", "credential")
+
+WERTE = {
+    "copilot": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+    "pi": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+    "opencode": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+}
+NEUTRAL = {"copilot": "none", "pi": "off"}
+STUFEN_HALTER = ["none", "low", "medium", "high", "xhigh", "max"]
+DENKEN = {"pi": ["off", "minimal", "low", "medium", "high"], "opencode": ["low", "medium", "high"]}
+OHNE_DENKEN = {"pi": ["off"], "opencode": []}
+QUELLEN = {"copilot": {"halter-get-models"}, "pi": {"lokal-v1-models", "lokal-api-tags"},
+           "opencode": {"lokal-v1-models", "lokal-api-tags"}}
+GRUENDE = {
+    "copilot": {"ja": {None}, "nein": {"policy_disabled", "policy_anderer", "picker_aus"},
+                "nicht_geprueft": {"policy_fehlt", "picker_fehlt"}},
+    "lokal": {"ja": {None}, "nein": {"kein_chat"}, "nicht_geprueft": set()},
+}
+
+
+def name_gilt(name):
+    """Namensregel: Form von `modell` (Vertrag start) und nicht tokenähnlich (Vertrag halter, Abschnitt 4, Werte)."""
+    if not isinstance(name, str) or not NAME.fullmatch(name):
+        return False
+    klein = name.lower()
+    if klein.startswith(TOKEN_PRAEFIXE) or any(w in klein for w in WOERTER):
+        return False
+    return all(len(t) <= TEIL_MAX for t in TRENNER.split(name))
+
+
+def liste_fehler(lst, schema_pruefer):
+    """None, wenn die Liste gilt; sonst ein Text."""
+    if schema_pruefer is not None and not schema_pruefer.is_valid(lst):
+        return "Schema: " + next(schema_pruefer.iter_errors(lst)).message
+    if not isinstance(lst, dict):
+        return "kein Objekt"
+    h = lst.get("harness")
+    if h not in WERTE:
+        return "Harness unbekannt"
+    if lst.get("quelle") not in QUELLEN[h]:
+        return "Quelle passt nicht zum Harness"
+    if lst.get("stand") == "gemessen":
+        if lst.get("grund") is not None or lst.get("gemessen_ms") is None:
+            return "gemessen braucht grund null und gemessen_ms"
+    else:
+        if lst.get("grund") is None or lst.get("modelle"):
+            return "nicht_geprueft braucht einen Grund und keine Modelle"
+        if lst.get("grund") == "keine_messung" and lst.get("gemessen_ms") is not None:
+            return "keine_messung ohne Zeitpunkt"
+    gruende = GRUENDE["copilot" if h == "copilot" else "lokal"]
+    gesehen = set()
+    for e in lst.get("modelle", []):
+        if not name_gilt(e.get("modell")):
+            return f"Name verletzt die Namensregel: {e.get('modell')!r}"
+        if e["modell"] in gesehen:
+            return f"Name doppelt: {e['modell']}"
+        gesehen.add(e["modell"])
+        if e.get("grund") not in gruende.get(e.get("verfuegbar"), set()):
+            return f"Grund {e.get('grund')} passt nicht zu {e.get('verfuegbar')} bei {h}"
+        if e.get("efforts") is not None:
+            werte = WERTE[h]
+            if any(x not in werte for x in e["efforts"]):
+                return f"Effort ausserhalb der Werte von {h}"
+            if e["efforts"] != sorted(e["efforts"], key=werte.index):
+                return "Efforts nicht in der Reihenfolge des Harness"
+    return None
+
+
+def leere_liste(harness, anbieter, quelle, grund, gemessen_ms):
+    return {"fassung": 1, "harness": harness, "anbieter": anbieter, "quelle": quelle, "stand": "nicht_geprueft",
+            "grund": grund, "gemessen_ms": gemessen_ms, "verworfen": 0, "abgeschnitten": False, "modelle": []}
+
+
+def messung_copilot(fall):
+    a = fall["antwort"]
+    if a is None:
+        return leere_liste("copilot", "copilot", "halter-get-models", "keine_messung", None)
+    if a.get("status") != 200 or a.get("form") != "json" or not isinstance(a.get("modelle"), dict):
+        return leere_liste("copilot", "copilot", "halter-get-models", "antwort_ungueltig", fall["gemessen_ms"])
+    modelle, verworfen, abgeschnitten = [], 0, False
+    for name, w in a["modelle"].items():
+        if not name_gilt(name):
+            verworfen += 1
+            continue
+        if len(modelle) == MODELLE_MAX:
+            abgeschnitten = True
+            break
+        policy, picker = w.get("policy.state"), w.get("model_picker_enabled")
+        if policy is None:
+            verf, grund = "nicht_geprueft", "policy_fehlt"
+        elif policy == "disabled":
+            verf, grund = "nein", "policy_disabled"
+        elif policy != "enabled":
+            verf, grund = "nein", "policy_anderer"
+        elif picker is None:
+            verf, grund = "nicht_geprueft", "picker_fehlt"
+        elif picker is False:
+            verf, grund = "nein", "picker_aus"
+        else:
+            verf, grund = "ja", None
+        stufen = w.get("capabilities.supports.reasoning_effort")
+        if stufen is None:
+            efforts = []
+        elif isinstance(stufen, list):
+            efforts = [s for s in STUFEN_HALTER if s in stufen]
+        else:
+            efforts = None
+        modelle.append({"modell": name, "verfuegbar": verf, "grund": grund, "efforts": efforts})
+    return {"fassung": 1, "harness": "copilot", "anbieter": "copilot", "quelle": "halter-get-models",
+            "stand": "gemessen", "grund": None, "gemessen_ms": fall["gemessen_ms"], "verworfen": verworfen,
+            "abgeschnitten": abgeschnitten, "modelle": modelle}
+
+
+def messung_lokal(fall):
+    h, anbieter = fall["harness"], fall["anbieter"]
+    v1 = fall["v1_models"]
+    if v1.get("status") is None:
+        return leere_liste(h, anbieter, "lokal-v1-models", "quelle_nicht_erreichbar", fall["gemessen_ms"])
+    koerper = v1.get("koerper")
+    if v1["status"] != 200 or not isinstance(koerper, dict) or not isinstance(koerper.get("data"), list):
+        return leere_liste(h, anbieter, "lokal-v1-models", "antwort_ungueltig", fall["gemessen_ms"])
+    faehig = None
+    t = fall.get("api_tags")
+    if t and t.get("status") == 200 and isinstance(t.get("koerper"), dict) and isinstance(t["koerper"].get("models"), list):
+        faehig = {m["name"]: m.get("capabilities") for m in t["koerper"]["models"]
+                  if isinstance(m, dict) and isinstance(m.get("name"), str) and isinstance(m.get("capabilities"), list)}
+    modelle, gesehen, verworfen, abgeschnitten = [], set(), 0, False
+    for e in koerper["data"]:
+        name = e.get("id") if isinstance(e, dict) else None
+        if not name_gilt(name) or name in gesehen:
+            verworfen += 1
+            continue
+        if len(modelle) == MODELLE_MAX:
+            abgeschnitten = True
+            break
+        gesehen.add(name)
+        caps = faehig.get(name) if faehig is not None else None
+        if caps is None:
+            verf, grund, efforts = "ja", None, None
+        else:
+            verf, grund = ("ja", None) if "completion" in caps else ("nein", "kein_chat")
+            efforts = DENKEN[h] if "thinking" in caps else OHNE_DENKEN[h]
+        modelle.append({"modell": name, "verfuegbar": verf, "grund": grund, "efforts": list(efforts) if efforts is not None else None})
+    return {"fassung": 1, "harness": h, "anbieter": anbieter,
+            "quelle": "lokal-api-tags" if faehig is not None else "lokal-v1-models", "stand": "gemessen", "grund": None,
+            "gemessen_ms": fall["gemessen_ms"], "verworfen": verworfen, "abgeschnitten": abgeschnitten, "modelle": modelle}
+
+
+def wahl(fall, schema_pruefer):
+    lst, jetzt, s = fall["liste"], fall["jetzt_ms"], fall["start"]
+    h, modell, effort, worker = s["harness"], s["modell"], s["effort"], s["worker"]
+    if modell is None and not worker:
+        return {"ergebnis": "start", "modell": None, "effort": None}
+
+    def schlecht(lage):
+        if worker:
+            code = {"nicht_geprueft": "modellwahl_nicht_geprueft", "keine_waehlbar": "modell_nicht_waehlbar"}.get(lage, lage)
+            return {"ergebnis": "abbruch", "exit": 69, "code": "lauf." + code}
+        # Rückfall (a): das Modell der Route, sonst das des Starts; ohne Effort-Option, mit passender Grenze der neutrale Effort.
+        weg = "neutraler_effort" if s["grenze"] else "ohne_effort"
+        m = s["route_modell"] if s["route_modell"] is not None else modell
+        return {"ergebnis": "rueckfall", "weg": weg, "modell": m, "hinweis": "modellwahl." + lage}
+
+    if (lst is None or liste_fehler(lst, schema_pruefer) is not None or lst["harness"] != h
+            or lst["stand"] != "gemessen" or lst["gemessen_ms"] > jetzt or jetzt - lst["gemessen_ms"] > HOECHSTDAUER_MS):
+        return schlecht("nicht_geprueft")
+    if not any(e["verfuegbar"] == "ja" for e in lst["modelle"]):
+        return schlecht("keine_waehlbar")
+    e = next((e for e in lst["modelle"] if e["modell"] == modell), None)
+    if e is None or e["verfuegbar"] != "ja":
+        return schlecht("modell_nicht_waehlbar")
+    if effort is not None and effort != NEUTRAL.get(h) and (e["efforts"] is None or effort not in e["efforts"]):
+        return schlecht("effort_nicht_waehlbar")
+    return {"ergebnis": "start", "modell": modell, "effort": effort}
+
+
+def main():
+    try:
+        import jsonschema
+        schema = json.loads(SCHEMA_DATEI.read_text(encoding="utf-8"))
+        jsonschema.Draft202012Validator.check_schema(schema)
+        pruefer = jsonschema.Draft202012Validator(schema)
+    except ImportError:
+        if "--ohne-schema" not in sys.argv[1:]:
+            print("pruefen.py: das Modul jsonschema fehlt, das Schema wäre ungeprüft; Exit 2 "
+                  "(mit --ohne-schema bewusst ohne Schema prüfen)", file=sys.stderr)
+            return 2
+        pruefer = None
+    fehler, zahl = [], 0
+    faelle = {p.name for p in (HIER / "faelle").glob("*.json")}
+    erwartet = {p.name for p in (HIER / "erwartet").glob("*.json")}
+    for name in sorted(faelle ^ erwartet):
+        fehler.append(f"{name}: ohne Gegenstück")
+    for name in sorted(faelle & erwartet):
+        zahl += 1
+        fall = json.loads((HIER / "faelle" / name).read_text(encoding="utf-8"))
+        erw = json.loads((HIER / "erwartet" / name).read_text(encoding="utf-8"))
+        art = fall.get("art")
+        if art == "messung":
+            ist = messung_copilot(fall) if fall["harness"] == "copilot" else messung_lokal(fall)
+            f = liste_fehler(erw["liste"], pruefer)
+            if f is not None:
+                fehler.append(f"{name}: erwartete Liste gilt nicht: {f}")
+            if ist != erw["liste"]:
+                fehler.append(f"{name}: nachgerechnet {json.dumps(ist)[:300]}")
+        elif art == "liste":
+            f = liste_fehler(fall["liste"], pruefer)
+            ist = {"gueltig": True} if f is None else {"gueltig": False, "code": "modellwahl.liste_ungueltig"}
+            if ist != erw:
+                fehler.append(f"{name}: nachgerechnet {ist} ({f})")
+        elif art == "wahl":
+            ist = wahl(fall, pruefer)
+            if ist != erw:
+                fehler.append(f"{name}: nachgerechnet {ist}")
+        else:
+            fehler.append(f"{name}: Art unbekannt")
+    print(f"{zahl} Fälle, {len(fehler)} Fehler, Schema {'geprüft' if pruefer else 'NICHT geprüft (--ohne-schema, jsonschema fehlt)'}")
+    for zeile in fehler:
+        print(f"  FEHLER {zeile}")
+    return 1 if fehler else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

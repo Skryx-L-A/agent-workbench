@@ -1,4 +1,4 @@
-//! Reads a start: stages 1 to 13 of contract 1 with the stages 4a, 9a, 11a, 11b and 13a of version 2, for the
+//! Reads a start: stages 1 to 13 of contract 1 with the stages 4a, 9a, 11a, 11b, 13a and 13b of version 2, for the
 //! request and for the start file.
 //!
 //! As in the settings reader, every check records its violation and the lowest stage wins.
@@ -6,7 +6,7 @@
 use einstellungen::json::{self, Wert, feld};
 
 use crate::form::{Felder, harness_art, ist_marker_liste};
-use crate::{Fehler, Marker, Startanfrage, Startdatei};
+use crate::{EFFORT_WEGLASSEN, Fehler, Marker, Startanfrage, Startdatei};
 
 const GROESSE_MAX: usize = 4096;
 const ORDNER_MAX: usize = 1024;
@@ -54,6 +54,8 @@ const DATEI_2: [&str; 11] = [
 ];
 const MARKER: [&str; 2] = ["liste", "ordner"];
 const NAME_MAX: usize = 64;
+/// The one harness whose start may leave out the model (contract 1, "copilot ohne Modell") or the effort ("Effort weglassen").
+const COPILOT_OHNE_MODELL: &str = "copilot";
 const EFFORT_MAX: usize = 16;
 
 /// Reads a request of the view. The bytes must not carry `sitzung`.
@@ -156,7 +158,7 @@ fn formlesen(felder: &[(String, Wert)], datei: bool, befund: &mut Befund) -> Roh
     }
     let route = kennung(felder, "route", befund).unwrap_or_default();
     let kunde = kunde(felder, befund);
-    let modell = modell(felder, befund).unwrap_or_default();
+    let modell = modell(felder, harness, befund).unwrap_or_default();
     let arbeitsordner = ordner(felder, befund).unwrap_or_default();
     let marker = if datei { marker(felder, befund) } else { None };
     let mut fortsetzung_von = None;
@@ -173,6 +175,9 @@ fn formlesen(felder: &[(String, Wert)], datei: bool, befund: &mut Befund) -> Roh
         effort = text_oder_null(felder, "effort", befund);
         if let Some(wert) = effort.as_deref() {
             effort_pruefen(wert, harness, befund);
+            if modell.is_empty() {
+                befund.melde(Fehler::EffortOhneModell);
+            }
         }
     }
     Roh {
@@ -215,12 +220,15 @@ fn fortsetzung(felder: &[(String, Wert)], sitzung: &str, befund: &mut Befund) ->
     Some(alt)
 }
 
-/// Stage 11b (`^[a-z]{1,16}$`) and stage 13a (a value of a harness of the table) for an effort that is a text.
+/// Stage 11b (`^[a-z]{1,16}$`) and stage 13a (a value of a harness of the table) for an effort that is a text. For
+/// `copilot` stage 13a also takes [`EFFORT_WEGLASSEN`] (contract 1, "Effort weglassen"); every other harness refuses it.
 fn effort_pruefen(wert: &str, harness: &str, befund: &mut Befund) {
     if !ist_effort(wert) {
         befund.melde(Fehler::EffortForm);
     }
+    let weglassen = harness == COPILOT_OHNE_MODELL && wert == EFFORT_WEGLASSEN;
     if harness_art(harness).is_some()
+        && !weglassen
         && einstellungen::effort_werte(harness).is_none_or(|werte| !werte.contains(&wert))
     {
         befund.melde(Fehler::EffortUnbekannt);
@@ -301,7 +309,14 @@ fn kunde(felder: &[(String, Wert)], befund: &mut Befund) -> Option<String> {
     }
 }
 
-fn modell<'a>(felder: &'a [(String, Wert)], befund: &mut Befund) -> Option<&'a str> {
+/// The model: a text of stage 10. Only for `copilot` it may be missing or `null` (decision of the operator, 28.11.2026):
+/// then the CLI chooses the model, and the reader keeps the empty text, which stage 10 refuses as a value.
+fn modell<'a>(felder: &'a [(String, Wert)], harness: &str, befund: &mut Befund) -> Option<&'a str> {
+    if harness == COPILOT_OHNE_MODELL
+        && feld(felder, "modell").is_none_or(|w| matches!(w, Wert::Null))
+    {
+        return None;
+    }
     let t = text(felder, "modell", befund)?;
     if !ist_modell(t) {
         befund.melde(Fehler::ModellForm);

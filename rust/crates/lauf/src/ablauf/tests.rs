@@ -1540,6 +1540,26 @@ fn a_harness_without_an_effort_writes_null() {
     assert_eq!(z["route"], "lokal-beispiel");
 }
 
+/// The effort `weglassen` (contract 1, "Effort weglassen"): the line shows the form, the argv has no effort option.
+#[test]
+fn a_left_out_effort_shows_in_the_line() {
+    let o = crate::testhilfe::Ordner::neu("argv-zeile-weglassen");
+    let w = &o.0;
+    let mut l = lage(w, "copilot", "cloud-beispiel", None);
+    l.start = start::lesen_datei(
+        br#"{"fassung":2,"sitzung":"s-1","harness":"copilot","modell":"gpt-6-luna","route":"cloud-beispiel","kunde":"k-beispiel","arbeitsordner":"/heim/beispiel/arbeit","effort":"weglassen","name":null,"fortsetzung_von":null}"#,
+    )
+    .expect("start file");
+    assert_eq!(start::effort(&l.start, &l.einst), None);
+    let argv = strings(&["/x/copilot", "--model", "gpt-6-luna"]);
+    argv_protokollieren(&l, &argv, Some(ZEIT)).expect("line");
+    let (_, text) = protokoll(w, ZEIT);
+    let z: serde_json::Value = serde_json::from_str(text.trim_end()).expect("json");
+    assert_eq!(z["effort"], "weglassen");
+    assert_eq!(z["argv"], "copilot --model gpt-6-luna");
+    assert_eq!(z["modell"], "gpt-6-luna");
+}
+
 #[test]
 fn without_the_line_there_is_no_hand_over() {
     // the log folder is a file: the line cannot be written, the code is lauf.protokoll and nothing is made

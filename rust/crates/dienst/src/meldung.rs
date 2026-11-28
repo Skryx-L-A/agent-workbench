@@ -481,6 +481,12 @@ impl Meldeweg {
         self.schreiben();
     }
 
+    /// The first line was exactly [`LAEUFT`]. The service asks after every turn of [`Meldeweg::abfragen`] and once more after the end
+    /// of the child, so a start that ends in the same turn is not lost.
+    pub(crate) fn laeuft(&self) -> bool {
+        self.laeuft
+    }
+
     /// A request is open: its answer is not written yet.
     pub(crate) fn offen(&self) -> bool {
         self.offen > 0 || self.angefordert != Angefordert::Nichts
@@ -1191,6 +1197,25 @@ mod tests {
         m.eingang(&anforderung(22));
         assert_eq!(m.verworfen(), 2);
         assert_eq!(m.ausgang, ANTWORT_STELLE);
+    }
+
+    /// `laeuft()` is `true` after the line `laeuft`, also when it came with the read at the end of the child, never for a code line or
+    /// before the first line is whole.
+    #[test]
+    fn laeuft_erst_nach_der_ganzen_zeile_laeuft() {
+        assert!(weg(b"laeuft\n").laeuft());
+        for andere in [&b"69 lauf.harness_fehlt\n"[..], b"laeuft", b""] {
+            assert!(!weg(andere).laeuft(), "{andere:?}");
+        }
+        let mut m = weg(b"");
+        m.kanal.puffer = b"laeuft".to_vec();
+        m.laeuft_pruefen();
+        assert!(!m.laeuft());
+        m.kanal.puffer = b"laeuft\n".to_vec();
+        m.laeuft_pruefen();
+        assert!(m.laeuft());
+        assert_eq!(m.auswerten_am_ende(), Ende::Starter);
+        assert!(m.laeuft(), "the end of the child keeps it");
     }
 
     /// After `laeuft` a code line, a second `laeuft` and any other line are dropped without an answer and counted; the session is

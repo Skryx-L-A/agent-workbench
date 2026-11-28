@@ -75,7 +75,8 @@ ablage_nutzer() {
 # The store of the holder, cleared as the user (never as root): each level .local, state, agent-workbench, halter, geheim is entered only
 # when it is a folder of the user and no link (the walk stops at the first that is not); in geheim every regular file is overwritten and
 # removed, a link is removed and never followed, anything else stays; the same in halter/protokoll (the chain of the holder, finding F16)
-# when it is a folder of the user and no link; then geheim, protokoll, halter and agent-workbench go with rmdir, only when empty.
+# and in halter/modellwahl (the model list of the holder) when it is a folder of the user and no link; then geheim, protokoll,
+# modellwahl, halter and agent-workbench go with rmdir, only when empty.
 ABLAGE_RAEUMEN='cd -P -- "$1" 2>/dev/null || exit 0
 for e in .local state agent-workbench halter geheim; do
     [ -d "$e" ] && [ ! -L "$e" ] && [ -O "$e" ] || exit 0
@@ -93,10 +94,12 @@ raeumen() {
 raeumen
 cd .. || exit 0
 rmdir geheim 2>/dev/null
-if [ -d protokoll ] && [ ! -L protokoll ] && [ -O protokoll ] && cd -P -- protokoll 2>/dev/null; then
-    raeumen
-    cd .. && rmdir protokoll 2>/dev/null
-fi
+for o in protokoll modellwahl; do
+    if [ -d "$o" ] && [ ! -L "$o" ] && [ -O "$o" ] && cd -P -- "$o" 2>/dev/null; then
+        raeumen
+        cd .. && rmdir "$o" 2>/dev/null
+    fi
+done
 cd .. && rmdir halter 2>/dev/null && cd .. && rmdir agent-workbench 2>/dev/null
 exit 0'
 

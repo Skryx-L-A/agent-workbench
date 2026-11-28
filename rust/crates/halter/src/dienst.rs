@@ -24,6 +24,7 @@ use crate::kette;
 use crate::konfig::{Konfig, Ziel};
 use crate::leck::{self, Sperre};
 use crate::mcp;
+use crate::modellwahl;
 use crate::peer;
 use crate::pruefung::{self, Aufrufer, Eintrag, Geprueft, Rolle, Sicht, ZEILE_MAX};
 use crate::rahmen::Rahmenleser;
@@ -73,6 +74,13 @@ pub struct Dienst {
     antwortform_letzte: Mutex<Option<String>>,
     /// Per target: the model list of the last measured answer of `GET /models` in this run (answer form, section 4).
     modelllisten: Mutex<BTreeMap<String, Vec<String>>>,
+    /// The folder of the model list of contract `modellwahl`, next to the folder of the chain (section 4, "Modellliste
+    /// ablegen").
+    modellwahl: modellwahl::Ablage,
+    /// How many lines `halter.modellwahl_fehler` were written in this run (one per failed write).
+    modellwahl_fehler_zahl: AtomicU64,
+    /// The last of them.
+    modellwahl_fehler_letzte: Mutex<Option<String>>,
 }
 
 enum Zeile {
@@ -181,6 +189,7 @@ impl Dienst {
         kette: PathBuf,
         uhr: fn() -> i64,
     ) -> Self {
+        let modellwahl = modellwahl::Ablage::neben(&kette, konto);
         Dienst {
             konfig,
             ablage,
@@ -196,6 +205,9 @@ impl Dienst {
             antwortform_zahl: AtomicU64::new(0),
             antwortform_letzte: Mutex::new(None),
             modelllisten: Mutex::new(BTreeMap::new()),
+            modellwahl,
+            modellwahl_fehler_zahl: AtomicU64::new(0),
+            modellwahl_fehler_letzte: Mutex::new(None),
         }
     }
 
@@ -322,6 +334,44 @@ impl Dienst {
         let _ = e.write_all(zeile.as_bytes());
         self.antwortform_zahl.fetch_add(1, Ordering::Relaxed);
         if let Ok(mut z) = self.antwortform_letzte.lock() {
+            *z = Some(zeile);
+        }
+    }
+
+    /// The folder of the model list (`modellwahl` next to the folder of the chain), `None` if the chain has no parent.
+    #[must_use]
+    pub fn modellwahl_ordner(&self) -> Option<PathBuf> {
+        self.modellwahl.ordner()
+    }
+
+    /// How many lines `halter.modellwahl_fehler` were written in this run.
+    #[must_use]
+    pub fn modellwahl_fehler_zahl(&self) -> u64 {
+        self.modellwahl_fehler_zahl.load(Ordering::Relaxed)
+    }
+
+    /// The last line `halter.modellwahl_fehler` of this run, `None` before the first.
+    #[must_use]
+    pub fn modellwahl_fehler_letzte(&self) -> Option<String> {
+        self.modellwahl_fehler_letzte
+            .lock()
+            .ok()
+            .and_then(|z| z.clone())
+    }
+
+    /// Lays `wert` down as the file `name` (`datei` is `liste` or `zuletzt`). A failed write removes the old file, so
+    /// that the readers see `nicht_geprueft`, and gives one journal line `halter.modellwahl_fehler` with the class; the
+    /// holder goes on and the request stays unchanged (fail closed).
+    fn modellwahl_ablegen(&self, datei: &str, name: &str, wert: &Value) {
+        let Err(klasse) = self.modellwahl.schreiben(name, &modellwahl::inhalt(wert)) else {
+            return;
+        };
+        let _ = self.modellwahl.entfernen(name);
+        let zeile = modellwahl::fehler_zeile(datei, klasse);
+        let mut e = io::stderr();
+        let _ = e.write_all(zeile.as_bytes());
+        self.modellwahl_fehler_zahl.fetch_add(1, Ordering::Relaxed);
+        if let Ok(mut z) = self.modellwahl_fehler_letzte.lock() {
             *z = Some(zeile);
         }
     }
@@ -546,10 +596,12 @@ impl Dienst {
         senden(strom, &zeile).is_ok()
     }
 
+    /// `modell.aufruf` and `modell.strom`. Exactly `GET /models` of `modell.aufruf` at a target that holds
+    /// [`modellwahl::SCHLUESSEL`] is a measurement of the model list (section 4, "Modellliste ablegen"), with or without
+    /// the switch: every such request lays a list down, a measured one after the complete body, else one `nicht_geprueft`
+    /// ([`modellwahl::NICHT_ERREICHBAR`] before the head of the target, [`modellwahl::UNGUELTIG`] after it).
     #[allow(
         clippy::too_many_arguments,
-        clippy::many_single_char_names,
-        clippy::similar_names,
         reason = "one call carries the connection, its reader and the checked request"
     )]
     fn modell(
@@ -561,6 +613,38 @@ impl Dienst {
         z: &Ziel,
         wert: &Geheim,
         werte: &[Geheim],
+    ) -> bool {
+        let o = &g.anfrage;
+        let misst = g.op == Op::ModellAufruf
+            && s(o, "methode") == "GET"
+            && s(o, "pfad") == "/models"
+            && z.regel.schluessel == modellwahl::SCHLUESSEL;
+        let mut offen = misst.then_some(modellwahl::NICHT_ERREICHBAR);
+        let weiter = self.modell_weg(strom, leser, aufrufer, g, z, wert, werte, &mut offen);
+        if let Some(grund) = offen {
+            let liste = modellwahl::ohne_messung(grund, Some((self.uhr)()));
+            self.modellwahl_ablegen("liste", modellwahl::LISTE, &liste);
+        }
+        weiter
+    }
+
+    /// The way of [`Dienst::modell`]; `offen` is `Some` while a measurement of the model list has not been laid down.
+    #[allow(
+        clippy::too_many_arguments,
+        clippy::many_single_char_names,
+        clippy::similar_names,
+        reason = "one call carries the connection, its reader and the checked request"
+    )]
+    fn modell_weg(
+        &self,
+        strom: &mut UnixStream,
+        leser: &mut Leser,
+        aufrufer: &Aufrufer,
+        g: &Geprueft,
+        z: &Ziel,
+        wert: &Geheim,
+        werte: &[Geheim],
+        offen: &mut Option<&'static str>,
     ) -> bool {
         let o = &g.anfrage;
         let ist_strom = g.op == Op::ModellStrom;
@@ -581,15 +665,22 @@ impl Dienst {
         // the switch of the first start names exactly this rule: the reasoning effort of the request is read now, before
         // the body is dropped; the copy of the answer follows below (section 4)
         let regel = format!("{methode} {}", s(o, "pfad"));
-        let form = z.antwortform.contains(&regel).then(|| {
+        let schalter = z.antwortform.contains(&regel);
+        let copilot = z.regel.schluessel == modellwahl::SCHLUESSEL;
+        let gelesen = (schalter || copilot).then(|| {
             let liste = self.modellliste(s(o, "ziel"));
-            Sammler::mit_anfrage(
-                koerper
-                    .as_deref()
-                    .map(|k| antwortform::anfrage_mit(k, &liste, werte))
-                    .unwrap_or_default(),
-            )
+            koerper
+                .as_deref()
+                .map(|k| antwortform::anfrage_mit(k, &liste, werte))
+                .unwrap_or_default()
         });
+        // "zuletzt angefragt" (section 4): only the entry of the measured list or `anderer`, never the text of the request
+        if copilot && let Some(m) = gelesen.as_ref().and_then(|a| a.modell.as_deref()) {
+            let datei = modellwahl::zuletzt(m, (self.uhr)());
+            self.modellwahl_ablegen("zuletzt", modellwahl::ZULETZT, &datei);
+        }
+        let form = (schalter || offen.is_some())
+            .then(|| (Sammler::mit_anfrage(gelesen.unwrap_or_default()), schalter));
         let leer = Map::new();
         let kopf = o.get("kopf").and_then(Value::as_object).unwrap_or(&leer);
         let anfrage = Geheim::neu(ziel::anfrage(
@@ -620,6 +711,9 @@ impl Dienst {
             Ok(x) => x,
             Err(c) => return senden(strom, &antwort::fehler(Some(&g.id), c)).is_ok(),
         };
+        if offen.is_some() {
+            *offen = Some(modellwahl::UNGUELTIG);
+        }
         let geschlossen = |strom: &mut UnixStream, c: Code| {
             senden(strom, &antwort::fehler(Some(&g.id), c)).is_ok()
         };
@@ -652,26 +746,33 @@ impl Dienst {
         };
         // with the switch a copy of the body for the answer form (section 4); the answer itself goes on through the
         // leak lock
-        self.koerper_senden(strom, g, &mut koerper, werte, form, k.status)
+        self.koerper_senden(strom, g, &mut koerper, werte, form, k.status, offen)
     }
 
     /// The body of an answer after `beginn`: every piece through the leak lock to the bridge, then `ende`. With `form`
-    /// (the switch of the first start) a copy of the body gives the journal line of the answer form after the last piece.
+    /// a copy of the body is read after the last piece: the journal line of the answer form only if its flag (the switch
+    /// of the first start) is set, the model list of the run for `GET /models`, and the file of the model list while
+    /// `offen` is `Some`.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the body needs the connection, the request, the copy and the open measurement"
+    )]
     fn koerper_senden(
         &self,
         strom: &mut UnixStream,
         g: &Geprueft,
         koerper: &mut Koerper<'_>,
         werte: &[Geheim],
-        mut form: Option<Sammler>,
+        mut form: Option<(Sammler, bool)>,
         status: u16,
+        offen: &mut Option<&'static str>,
     ) -> bool {
         let o = &g.anfrage;
         let mut sperre = Sperre::neu(werte);
         loop {
             match koerper.naechstes() {
                 Ok(Some(b)) => {
-                    if let Some(f) = &mut form {
+                    if let Some((f, _)) = &mut form {
                         f.schieben(&b);
                     }
                     let Ok(frei) = sperre.schieben(&b) else {
@@ -684,15 +785,30 @@ impl Dienst {
                     }
                 }
                 Ok(None) => {
-                    if let Some(f) = &form {
+                    if let Some((f, zeile)) = &form {
                         // only `modell.aufruf` reaches a body (a 101 opens the stream before)
-                        let (zeile, liste) =
-                            f.messen(werte, s(o, "ziel"), s(o, "methode"), s(o, "pfad"), status);
-                        self.antwortform_schreiben(zeile);
-                        if let Some(l) = liste
-                            && let Ok(mut m) = self.modelllisten.lock()
-                        {
-                            m.insert(s(o, "ziel").to_owned(), l);
+                        let (ziel, methode, pfad) = (s(o, "ziel"), s(o, "methode"), s(o, "pfad"));
+                        let modelle = methode == "GET" && pfad == "/models";
+                        let gelesen = f.lesen(werte, modelle, status);
+                        if *zeile {
+                            self.antwortform_schreiben(
+                                f.zeile_aus(&gelesen, ziel, methode, pfad, status),
+                            );
+                        }
+                        if modelle && let Ok(mut m) = self.modelllisten.lock() {
+                            m.insert(ziel.to_owned(), gelesen.werte.ids.clone());
+                        }
+                        if offen.take().is_some() {
+                            let w = &gelesen.werte;
+                            let antwort = modellwahl::Antwort {
+                                status,
+                                form: gelesen.form,
+                                modelle: &w.modelle,
+                                verworfen: w.verworfen + w.doppelt,
+                                abgeschnitten: w.abgeschnitten,
+                            };
+                            let liste = modellwahl::liste(&antwort, (self.uhr)());
+                            self.modellwahl_ablegen("liste", modellwahl::LISTE, &liste);
                         }
                     }
                     let rest = sperre.ende();

@@ -1,0 +1,12 @@
+{
+ "aufrufe": [
+  "wb daemon-reload",
+  "wb reset-failed werkbank-kern.service",
+  "wb start werkbank-kern.service"
+ ],
+ "ausgabe": [
+  "werkbank: Start der gescheiterten Dienste von wb: werkbank-kern.service",
+  "werkbank: Einheit werkbank-kern.service von wb laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status werkbank-kern.service"
+ ],
+ "rc": 0
+}

@@ -11,16 +11,18 @@ pub const MODELL_AUTO: &str = "auto";
 /// The argument list of `copilot` (contract 1, table of harnesses and "Startform").
 ///
 /// The model comes first: `--model <modell>`, or `--model auto --auto-tier efficiency` when `modell` is
-/// `auto`. Then `--disable-builtin-mcps` and `--additional-mcp-config @<mcp_datei>`. Last, for every tool
+/// `auto`, or nothing when `modell` is empty: a start without a model, the CLI chooses (contract 1, "copilot ohne
+/// Modell"). Then `--disable-builtin-mcps` and `--additional-mcp-config @<mcp_datei>`. Last, for every tool
 /// kind of `werkzeuge`, in the given order, `--allow-tool <wert>` and nothing else: the type [`Werkzeug`]
 /// has no value that could mean "allow everything", so no `--allow-all*` option can come out of this
 /// function.
 #[must_use]
 pub fn copilot_argv(modell: &str, werkzeuge: &[Werkzeug], mcp_datei: &str) -> Vec<String> {
-    let mut argv: Vec<String> = ["copilot", "--model", modell]
-        .iter()
-        .map(|teil| (*teil).to_owned())
-        .collect();
+    let mut argv = vec!["copilot".to_owned()];
+    if !modell.is_empty() {
+        argv.push("--model".to_owned());
+        argv.push(modell.to_owned());
+    }
     if modell == MODELL_AUTO {
         argv.push("--auto-tier".to_owned());
         argv.push("efficiency".to_owned());

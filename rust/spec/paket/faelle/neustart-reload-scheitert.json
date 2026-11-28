@@ -1,0 +1,44 @@
+{
+ "beschreibung": "Entscheid des Betreibers, 28.11.2026: daemon-reload scheitert für einen Nutzer: postinst nennt ihn mit der uid, der Neustart läuft trotzdem, der andere Nutzer bleibt unberührt, rc 0",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  "0.1.0"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ],
+  [
+   "1001",
+   "anna"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000",
+  "1001"
+ ],
+ "aktiv": {
+  "wb": [
+   "werkbank-kern.service",
+   "werkbank-bruecke.service",
+   "wb-halter.service"
+  ],
+  "anna": [
+   "werkbank-kern.service"
+  ]
+ },
+ "scheitert": {
+  "wb": [
+   "daemon-reload"
+  ]
+ },
+ "notiz": null
+}

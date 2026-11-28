@@ -1,5 +1,7 @@
 {
  "aufrufe": [
+  "wb daemon-reload",
+  "anna daemon-reload",
   "anna try-restart werkbank-kern.service"
  ],
  "ausgabe": [

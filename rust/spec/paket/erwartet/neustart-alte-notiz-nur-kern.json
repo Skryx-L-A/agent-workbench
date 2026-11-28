@@ -1,5 +1,6 @@
 {
  "aufrufe": [
+  "wb daemon-reload",
   "wb start werkbank-kern.service"
  ],
  "ausgabe": [

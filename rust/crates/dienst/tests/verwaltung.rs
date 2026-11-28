@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use gemeinsam::{DIENST, Probe, Prozess, Wegwerf, datei_schreiben, startdatei};
+use gemeinsam::{DIENST, KindWaechter, Probe, Prozess, Wegwerf, datei_schreiben, startdatei};
 use serde_json::{Value, json};
 
 /// The child: a shell script. It copies its start file (the last argument, after `--meldung <pfad>`) to `start-<id>.json` next to
@@ -87,8 +87,26 @@ fn antwort(v: &mut Probe, e: &Value) -> Result<String, Value> {
         .to_owned())
 }
 
-fn starten(v: &mut Probe, e: &Value) -> String {
-    antwort(v, e).unwrap_or_else(|a| panic!("refused: {a}"))
+/// Starts a session, waits for the pid file of its child and hands the pid to the guard `wache`, so that the child is killed when the
+/// test ends, also after a failed assert (the dienst alone would not end a child once the test had killed it).
+fn starten(w: &Wegwerf, wache: &mut KindWaechter, v: &mut Probe, e: &Value) -> String {
+    let id = antwort(v, e).unwrap_or_else(|a| panic!("refused: {a}"));
+    let datei = w.0.join(format!("pid-{id}"));
+    warte_datei(&datei);
+    let ende = Instant::now() + Duration::from_secs(15);
+    // the child creates the file before it writes the pid into it: read until the pid is whole
+    let pid = loop {
+        if let Some(n) = std::fs::read_to_string(&datei)
+            .ok()
+            .and_then(|t| t.trim().parse::<u32>().ok())
+        {
+            break n;
+        }
+        assert!(Instant::now() < ende, "no pid in {}", datei.display());
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    wache.merken(pid);
+    id
 }
 
 /// The refusal of a start: `grund`, `code` (the same word) and the fixed text.
@@ -169,6 +187,7 @@ fn worker(orchestrator: &str) -> Value {
 #[allow(clippy::many_single_char_names)] // w, p, v as in the other tests; o is the orchestrator
 fn worker_mit_orchestrator_und_eigene_agenten() {
     let w = Wegwerf::neu("worker");
+    let mut wache = KindWaechter::neu();
     let mut p = Prozess::starten(&w, &lauf_start(&w, &json!({})));
     let mut v = Probe::neu(&w.socket(), false);
     v.zustand();
@@ -177,14 +196,19 @@ fn worker_mit_orchestrator_und_eigene_agenten() {
         vec![json!([])],
         "the list at the connect, empty"
     );
-    let o = starten(&mut v, &json!({"art": "Starten", "start": gut("/tmp")}));
+    let o = starten(
+        &w,
+        &mut wache,
+        &mut v,
+        &json!({"art": "Starten", "start": gut("/tmp")}),
+    );
     assert_eq!(
         agenten(&v).len(),
         1,
         "a start without a worker sends no new list"
     );
     let n = v.nachrichten.len();
-    let s2 = starten(&mut v, &worker(&o));
+    let s2 = starten(&w, &mut wache, &mut v, &worker(&o));
     let arten: Vec<&str> = v.nachrichten[n..]
         .iter()
         .filter_map(|m| m["art"].as_str())
@@ -197,6 +221,8 @@ fn worker_mit_orchestrator_und_eigene_agenten() {
     v2.zustand();
     assert_eq!(agenten(&v2), vec![soll]);
     let s3 = starten(
+        &w,
+        &mut wache,
         &mut v,
         &json!({"art": "Starten", "start": gut("/tmp"), "orchestrator": o, "rolle": "pruefer"}),
     );
@@ -268,9 +294,12 @@ fn worker_mit_orchestrator_und_eigene_agenten() {
 #[allow(clippy::too_many_lines)] // one run of the service through every field of the list
 fn liste_umbenennen_und_absturz() {
     let w = Wegwerf::neu("umbenennen");
+    let mut wache = KindWaechter::neu();
     let mut p = Prozess::starten(&w, &lauf_start(&w, &json!({})));
     let mut v = Probe::neu(&w.socket(), false);
     let s1 = starten(
+        &w,
+        &mut wache,
         &mut v,
         &json!({"art": "Starten", "start": gut("/home/a/kunde-x")}),
     );
@@ -347,12 +376,22 @@ fn liste_umbenennen_und_absturz() {
     let e = ende(&w, &mut v, &s1, 3);
     assert_eq!((&e["code"], &e["abgestuerzt"]), (&json!(3), &json!(true)));
     // the crate `start` takes no `/` as the working folder; `projekt` of `/` is in the unit tests of `verwaltung.rs`
-    let s2 = starten(&mut v, &json!({"art": "Starten", "start": gut("/x")}));
+    let s2 = starten(
+        &w,
+        &mut wache,
+        &mut v,
+        &json!({"art": "Starten", "start": gut("/x")}),
+    );
     let e = eintrag(&mut v, &s2).expect("entry");
     assert_eq!((&e["ordner"], &e["projekt"]), (&json!("/x"), &json!("x")));
     let e = ende(&w, &mut v, &s2, 0);
     assert_eq!(e["abgestuerzt"], json!(false));
-    let s3 = starten(&mut v, &json!({"art": "Starten", "start": gut("/tmp")}));
+    let s3 = starten(
+        &w,
+        &mut wache,
+        &mut v,
+        &json!({"art": "Starten", "start": gut("/tmp")}),
+    );
     warte_datei(&w.0.join(format!("pid-{s3}")));
     v.ereignis(&json!({"art": "Beenden", "sitzung": s3}));
     let e = warte_zustand(&mut v, &s3, "beendet");
@@ -380,9 +419,15 @@ fn liste_umbenennen_und_absturz() {
 #[allow(clippy::too_many_lines)] // every reason of DI-L3 points 2 and 3 in the order of the contract, in one run of the service
 fn fortsetzen_und_wiederbeleben() {
     let w = Wegwerf::neu("fortsetzen");
+    let mut wache = KindWaechter::neu();
     let mut p = Prozess::starten(&w, &lauf_start(&w, &json!({})));
     let mut v = Probe::neu(&w.socket(), false);
-    let s1 = starten(&mut v, &json!({"art": "Starten", "start": gut2("/tmp")}));
+    let s1 = starten(
+        &w,
+        &mut wache,
+        &mut v,
+        &json!({"art": "Starten", "start": gut2("/tmp")}),
+    );
     assert_eq!(
         grund(
             &mut v,
@@ -425,7 +470,7 @@ fn fortsetzen_und_wiederbeleben() {
         "nicht_abgestuerzt",
         "Sitzung ist nicht abgestürzt",
     );
-    let s2 = starten(&mut v, &fort(&s1));
+    let s2 = starten(&w, &mut wache, &mut v, &fort(&s1));
     warte_datei(&w.0.join(format!("pid-{s2}")));
     let datei: Value = serde_json::from_slice(
         &std::fs::read(w.0.join(format!("start-{s2}.json")))
@@ -465,7 +510,7 @@ fn fortsetzen_und_wiederbeleben() {
         "schon_fortgesetzt",
         "Sitzung ist schon fortgesetzt",
     );
-    let s3 = starten(&mut v, &wieder(&s2));
+    let s3 = starten(&w, &mut wache, &mut v, &wieder(&s2));
     assert_eq!(
         eintrag(&mut v, &s3).map(|s| s["fortsetzung_von"].clone()),
         Some(json!(s2))
@@ -478,7 +523,12 @@ fn fortsetzen_und_wiederbeleben() {
     );
     ende(&w, &mut v, &s3, 0);
     // a session of version 1 passes every check and is not continued: no folder, no file, no number
-    let s4 = starten(&mut v, &json!({"art": "Starten", "start": gut("/tmp")}));
+    let s4 = starten(
+        &w,
+        &mut wache,
+        &mut v,
+        &json!({"art": "Starten", "start": gut("/tmp")}),
+    );
     ende(&w, &mut v, &s4, 9);
     let vorher = liste(&mut v).len();
     for e in [fort(&s4), wieder(&s4)] {
@@ -490,7 +540,12 @@ fn fortsetzen_und_wiederbeleben() {
         );
     }
     assert_eq!(liste(&mut v).len(), vorher, "no session started");
-    let s5 = starten(&mut v, &json!({"art": "Starten", "start": gut2("/tmp")}));
+    let s5 = starten(
+        &w,
+        &mut wache,
+        &mut v,
+        &json!({"art": "Starten", "start": gut2("/tmp")}),
+    );
     assert_eq!(s5, "s-5", "no number was used");
     ende(&w, &mut v, &s5, 0);
     p.signal("TERM");
@@ -500,18 +555,30 @@ fn fortsetzen_und_wiederbeleben() {
 /// DI-L3 points 4 and 5: only an ended session with its identifier as the confirmation, never the orchestrator of a running worker;
 /// the entry and its ended workers leave the list, the identifier is never handed out again, the raster number is free again.
 #[test]
+#[allow(clippy::too_many_lines)] // one run of the service through the deletions of DI-L3, with the guard of the children
 fn loeschen_mit_bestaetigung() {
     let w = Wegwerf::neu("loeschen");
+    let mut wache = KindWaechter::neu();
     let mut p = Prozess::starten(&w, &lauf_start(&w, &json!({"rahmen_max": 3})));
     let mut v = Probe::neu(&w.socket(), false);
-    let o = starten(&mut v, &json!({"art": "Starten", "start": gut("/tmp")}));
+    let o = starten(
+        &w,
+        &mut wache,
+        &mut v,
+        &json!({"art": "Starten", "start": gut("/tmp")}),
+    );
     let lo = |s: &str, b: Value| json!({"art": "Loeschen", "sitzung": s, "bestaetigung": b});
     assert_eq!(
         grund(&mut v, &lo(&o, json!(o))).as_deref(),
         Some("sitzung_laeuft")
     );
-    let s2 = starten(&mut v, &worker(&o));
-    let s3 = starten(&mut v, &json!({"art": "Starten", "start": gut("/tmp")}));
+    let s2 = starten(&w, &mut wache, &mut v, &worker(&o));
+    let s3 = starten(
+        &w,
+        &mut wache,
+        &mut v,
+        &json!({"art": "Starten", "start": gut("/tmp")}),
+    );
     ende(&w, &mut v, &o, 0);
     assert_eq!(
         grund(&mut v, &lo(&o, json!(o))).as_deref(),
@@ -566,8 +633,18 @@ fn loeschen_mit_bestaetigung() {
         );
     }
     // the raster numbers 1 and 2 are free now (deleted), 3 runs: two more starts take 1 and 2, a third finds every number held
-    let s4 = starten(&mut v, &json!({"art": "Starten", "start": gut("/tmp")}));
-    let s5 = starten(&mut v, &json!({"art": "Starten", "start": gut("/tmp")}));
+    let s4 = starten(
+        &w,
+        &mut wache,
+        &mut v,
+        &json!({"art": "Starten", "start": gut("/tmp")}),
+    );
+    let s5 = starten(
+        &w,
+        &mut wache,
+        &mut v,
+        &json!({"art": "Starten", "start": gut("/tmp")}),
+    );
     assert_eq!(
         (s4.as_str(), s5.as_str()),
         ("s-4", "s-5"),
@@ -656,11 +733,14 @@ fn bestand_ueber_den_neustart() {
     let w = Wegwerf::neu("bestand");
     let (ordner, datei) = bestand_ort(&w);
     let start = lauf_start(&w, &json!({"bestand": datei.to_string_lossy()}));
+    let mut wache = KindWaechter::neu();
     let mut p = Prozess::starten(&w, &start);
     let mut v = Probe::neu(&w.socket(), false);
     v.zustand();
     assert!(!datei.exists(), "no change, no file");
     let s1 = starten(
+        &w,
+        &mut wache,
         &mut v,
         &json!({"art": "Starten", "start": gut("/home/a/proj")}),
     );
@@ -693,8 +773,13 @@ fn bestand_ueber_den_neustart() {
         (&e["zustand"], &e["code"], &e["abgestuerzt"]),
         (&json!("beendet"), &json!(5), &json!(true))
     );
-    let s2 = starten(&mut v, &json!({"art": "Starten", "start": gut("/x")}));
-    let s3 = starten(&mut v, &worker(&s2));
+    let s2 = starten(
+        &w,
+        &mut wache,
+        &mut v,
+        &json!({"art": "Starten", "start": gut("/x")}),
+    );
+    let s3 = starten(&w, &mut wache, &mut v, &worker(&s2));
     warte_datei(&w.0.join(format!("pid-{s3}")));
     // the end of the service: every running session is `beendet` with `dienst.ende`, before the children end
     p.signal("TERM");
@@ -816,7 +901,12 @@ fn bestand_ueber_den_neustart() {
         "Sitzung lässt sich nicht fortsetzen",
     );
     // the highest identifier counts: the next start is s-4, though `gestartet` says 1
-    let s4 = starten(&mut v, &json!({"art": "Starten", "start": gut("/tmp")}));
+    let s4 = starten(
+        &w,
+        &mut wache,
+        &mut v,
+        &json!({"art": "Starten", "start": gut("/tmp")}),
+    );
     assert_eq!(s4, "s-4");
     ende(&w, &mut v, &s4, 0);
     p.signal("TERM");
@@ -930,11 +1020,17 @@ fn wegfall_nach_p26() {
         &w,
         &json!({"bestand": datei.to_string_lossy(), "beendet_max": 1}),
     );
+    let mut wache = KindWaechter::neu();
     let mut p = Prozess::starten(&w, &start);
     let mut v = Probe::neu(&w.socket(), false);
-    let o = starten(&mut v, &json!({"art": "Starten", "start": gut("/tmp")}));
-    let w1 = starten(&mut v, &worker(&o));
-    let w2 = starten(&mut v, &worker(&o));
+    let o = starten(
+        &w,
+        &mut wache,
+        &mut v,
+        &json!({"art": "Starten", "start": gut("/tmp")}),
+    );
+    let w1 = starten(&w, &mut wache, &mut v, &worker(&o));
+    let w2 = starten(&w, &mut wache, &mut v, &worker(&o));
     ende(&w, &mut v, &w1, 0);
     ende(&w, &mut v, &w2, 0);
     let ids: Vec<Value> = liste(&mut v).iter().map(|s| s["id"].clone()).collect();

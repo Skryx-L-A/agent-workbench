@@ -1951,10 +1951,16 @@ fall_purge2("mount-form-rest-dateien-doppelt", "Schritt II: Dateien stehen zugle
 # ------------------------------------------------------------------------------------------ Upgrade und laufende Dienste
 # Entscheid des Betreibers, 28.11.2026 (Form 1): `prerm` und `postinst` nehmen jeden Nutzer mit laufendem Nutzer-Manager aus `loginctl`,
 # nach einem Upgrade nur `try-restart`. Die Erwartung steht hier von Hand: die Aufrufe `systemctl --user` als `<nutzer> <aktion> <einheiten>`.
+# Entscheid des Betreibers, 28.11.2026: im postinst vor jedem Neustart je Nutzer `<nutzer> daemon-reload` (ohne Einheiten).
 KERN, BRUECKE, HALTER = "werkbank-kern.service", "werkbank-bruecke.service", "wb-halter.service"
 DREI = [KERN, BRUECKE, HALTER]
 PW = {"wb": 1000, "anna": 1001}
 FOLGE = "; laufende Sitzungen enden, wartende und erteilte Freigaben verfallen"
+
+
+def RL(n):
+    # Entscheid des Betreibers, 28.11.2026: je Nutzer der Liste zuerst daemon-reload des Nutzer-Managers
+    return f"{n} daemon-reload"
 
 
 def neu_zeile(n, liste):
@@ -1969,25 +1975,35 @@ def fall_neustart(name, beschreibung, aufrufe, zeilen=(), skript="postinst", arg
 
 
 fall_neustart("upgrade-ohne-sudo", "Upgrade ohne SUDO_USER (root-Shell, systemd-run, unattended-upgrades): die drei laufenden Einheiten starten neu, ein Aufruf",
-              ["wb try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)])
-fall_neustart("upgrade-mit-sudo", "Upgrade mit sudo: derselbe eine Aufruf, SUDO_USER ändert nichts", ["wb try-restart " + " ".join(DREI)],
+              [RL("wb"), "wb try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)])
+fall_neustart("einheit-geaendert", "Entscheid des Betreibers, 28.11.2026: das Upgrade ändert eine Nutzer-Einheit (etwa Type=simple zu Type=notify): "
+              "erst daemon-reload des Nutzer-Managers, dann try-restart; danach läuft die neue Definition",
+              [RL("wb"), "wb try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)])
+fall_neustart("reload-scheitert", "Entscheid des Betreibers, 28.11.2026: daemon-reload scheitert für einen Nutzer: postinst nennt ihn mit der uid, "
+              "der Neustart läuft trotzdem, der andere Nutzer bleibt unberührt, rc 0",
+              [RL("wb"), "wb try-restart " + " ".join(DREI), RL("anna"), "anna try-restart " + KERN],
+              ["werkbank: daemon-reload fuer Nutzer wb (uid 1000) gescheitert; ein Neustart nutzt die alte Definition der Einheiten; systemctl --user daemon-reload",
+               neu_zeile("wb", DREI), neu_zeile("anna", [KERN])],
+              loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": list(DREI), "anna": [KERN]},
+              scheitert={"wb": ["daemon-reload"]})
+fall_neustart("upgrade-mit-sudo", "Upgrade mit sudo: derselbe eine Aufruf, SUDO_USER ändert nichts", [RL("wb"), "wb try-restart " + " ".join(DREI)],
               [neu_zeile("wb", DREI)], umgebung={"SUDO_USER": "wb"})
 fall_neustart("upgrade-prerm-haelt-nichts-an", "Upgrade: `prerm` hält keine Benutzereinheit an (alt: die von SUDO_USER, mit Notiz)", [],
               skript="prerm", argumente=("upgrade", "0.1.0"), umgebung={"SUDO_USER": "wb"})
 fall_neustart("zwei-nutzer", "zwei Nutzer mit laufendem Nutzer-Manager (Linger): beide starten neu, je ein Aufruf in der Reihenfolge von loginctl",
-              ["wb try-restart " + " ".join(DREI), "anna try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI), neu_zeile("anna", DREI)],
+              [RL("wb"), "wb try-restart " + " ".join(DREI), RL("anna"), "anna try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI), neu_zeile("anna", DREI)],
               loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": list(DREI), "anna": list(DREI)})
 fall_neustart("nur-laufende", "nur laufende Einheiten starten neu; ein Nutzer ohne laufende Einheit bekommt keinen Aufruf (`try-restart`, nie `start`)",
-              ["anna try-restart " + KERN], [neu_zeile("anna", [KERN])],
+              [RL("wb"), RL("anna"), "anna try-restart " + KERN], [neu_zeile("anna", [KERN])],
               loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": [], "anna": [KERN]})
 fall_neustart("ohne-manager", "loginctl nennt einen Nutzer, sein Nutzer-Manager läuft nicht: kein Aufruf, keine Zeile", [], manager=[])
 fall_neustart("ohne-loginctl", "loginctl fehlt oder scheitert: kein Aufruf, keine Zeile, rc 0", [], loginctl=None)
 fall_neustart("startgrenze", "die Startgrenze des Halters ist erreicht: postinst nennt die Einheit, endet aber mit 0",
-              ["wb try-restart " + " ".join(DREI)],
+              [RL("wb"), "wb try-restart " + " ".join(DREI)],
               [neu_zeile("wb", DREI), f"werkbank: Einheit {HALTER} von wb laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status {HALTER}"],
               scheitert={"wb": [HALTER]})
 fall_neustart("name-ungueltig", "Gegenfall: Namen, die die Prüfung nicht bestehen (Großbuchstabe, nicht in passwd, uid weicht ab, uid keine Zahl), werden übersprungen und mit der uid genannt",
-              ["wb try-restart " + " ".join(DREI)],
+              [RL("wb"), "wb try-restart " + " ".join(DREI)],
               ["werkbank: Nutzer mit uid 1002 uebersprungen, der Name ist nicht gueltig; seine Dienste starten nicht neu",
                "werkbank: Nutzer mit uid 1003 uebersprungen, der Name ist nicht gueltig; seine Dienste starten nicht neu",
                "werkbank: Nutzer mit uid 1004 uebersprungen, der Name ist nicht gueltig; seine Dienste starten nicht neu",
@@ -1996,16 +2012,44 @@ fall_neustart("name-ungueltig", "Gegenfall: Namen, die die Prüfung nicht besteh
               loginctl=[["1002", "Anna"], ["1003", "geist"], ["1004", "berta"], ["x1", "carl"], ["1000", "wb"]],
               passwd={"wb": 1000, "Anna": 1002, "berta": 1005, "carl": 1006}, manager=["1000", "1002", "1003", "1004"],
               aktiv={"wb": list(DREI), "Anna": list(DREI), "geist": list(DREI), "berta": list(DREI)})
-fall_neustart("root-still", "die uid 0 zählt nie und wird nicht genannt", ["wb try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)],
+fall_neustart("root-still", "die uid 0 zählt nie und wird nicht genannt", [RL("wb"), "wb try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)],
               loginctl=[["0", "root"], ["1000", "wb"]], passwd={"root": 0, "wb": 1000}, manager=["0", "1000"],
               aktiv={"root": list(DREI), "wb": list(DREI)})
 fall_neustart("reconfigure", "dpkg-reconfigure (DEBCONF_RECONFIGURE=1) ersetzt keine Datei: kein Neustart", [], umgebung={"DEBCONF_RECONFIGURE": "1"})
 fall_neustart("alte-notiz", "Upgrade von einem Paket, dessen prerm die Einheiten von SUDO_USER anhielt und merkte: genau die gemerkten starten wieder, die anderen Nutzer mit try-restart",
-              ["wb start " + " ".join(DREI), "anna try-restart " + KERN], [neu_zeile("wb", DREI), neu_zeile("anna", [KERN])],
+              [RL("wb"), "wb start " + " ".join(DREI), RL("anna"), "anna try-restart " + KERN], [neu_zeile("wb", DREI), neu_zeile("anna", [KERN])],
               umgebung={"SUDO_USER": "wb"}, notiz="wb wb-halter.service werkbank-bruecke.service werkbank-kern.service",
               loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": [], "anna": [KERN]})
-fall_neustart("alte-notiz-nur-kern", "die alte Notiz nennt nur den Kern: nur er startet wieder", ["wb start " + KERN], [neu_zeile("wb", [KERN])],
+fall_neustart("alte-notiz-nur-kern", "die alte Notiz nennt nur den Kern: nur er startet wieder", [RL("wb"), "wb start " + KERN], [neu_zeile("wb", [KERN])],
               umgebung={"SUDO_USER": "wb"}, notiz="wb werkbank-kern.service", aktiv={"wb": []})
+# Entscheid des Betreibers, 28.11.2026: eine Einheit im Zustand failed (Feld `gescheitert`) bekommt nach dem Upgrade `reset-failed` und
+# einen `start`; eine Einheit im Zustand inactive bleibt aus; je Einheit höchstens ein Start.
+GESCHEITERT = "werkbank: Start der gescheiterten Dienste von "
+fall_neustart("gescheitert-startet", "Entscheid des Betreibers, 28.11.2026: der Kern war vor dem Upgrade failed: reset-failed und start, danach läuft er; "
+              "Brücke und Halter waren inactive und bleiben aus",
+              [RL("wb"), "wb reset-failed " + KERN, "wb start " + KERN], [GESCHEITERT + "wb: " + KERN],
+              aktiv={"wb": []}, gescheitert={"wb": [KERN]})
+fall_neustart("gescheitert-neben-laufenden", "Entscheid des Betreibers, 28.11.2026: der Halter ist failed, Kern und Brücke laufen: try-restart für die "
+              "laufenden, reset-failed und start für den Halter, je Einheit ein Start",
+              [RL("wb"), f"wb try-restart {KERN} {BRUECKE}", "wb reset-failed " + HALTER, "wb start " + HALTER],
+              [neu_zeile("wb", [KERN, BRUECKE]), GESCHEITERT + "wb: " + HALTER],
+              aktiv={"wb": [KERN, BRUECKE]}, gescheitert={"wb": [HALTER]})
+fall_neustart("inaktiv-bleibt-aus", "Entscheid des Betreibers, 28.11.2026: der Nutzer hat die drei Einheiten gestoppt (inactive, nicht failed): kein Start, "
+              "keine Zeile; ein anderer Nutzer mit failed Kern bekommt seinen Start",
+              [RL("wb"), RL("anna"), "anna reset-failed " + KERN, "anna start " + KERN], [GESCHEITERT + "anna: " + KERN],
+              loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": [], "anna": []},
+              gescheitert={"anna": [KERN]})
+fall_neustart("gescheitert-start-scheitert", "Entscheid des Betreibers, 28.11.2026: der Kern ist failed und sein Start scheitert wieder: postinst nennt "
+              "die Einheit, endet aber mit 0",
+              [RL("wb"), "wb reset-failed " + KERN, "wb start " + KERN],
+              [GESCHEITERT + "wb: " + KERN,
+               f"werkbank: Einheit {KERN} von wb laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status {KERN}"],
+              aktiv={"wb": []}, gescheitert={"wb": [KERN]}, scheitert={"wb": [KERN]})
+fall_neustart("alte-notiz-und-gescheitert", "Entscheid des Betreibers, 28.11.2026: die alte Notiz nennt den Kern, der Kern und der Halter sind failed: "
+              "der Kern startet nur über die Notiz, der Halter über reset-failed und start; je Einheit ein Start",
+              [RL("wb"), "wb start " + KERN, "wb reset-failed " + HALTER, "wb start " + HALTER],
+              [neu_zeile("wb", [KERN]), GESCHEITERT + "wb: " + HALTER],
+              umgebung={"SUDO_USER": "wb"}, notiz="wb werkbank-kern.service", aktiv={"wb": []}, gescheitert={"wb": [KERN, HALTER]})
 fall_neustart("remove-alle-nutzer", "remove: prerm hält die drei Einheiten jedes Nutzers mit laufendem Nutzer-Manager an, Halter zuerst",
               [f"{n} stop {e}" for n in ("wb", "anna") for e in (HALTER, BRUECKE, KERN)], skript="prerm", argumente=("remove",),
               loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": list(DREI), "anna": []})

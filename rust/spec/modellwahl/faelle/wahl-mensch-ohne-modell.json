@@ -1,0 +1,14 @@
+{
+ "art": "wahl",
+ "liste": null,
+ "jetzt_ms": 1000001000,
+ "start": {
+  "harness": "copilot",
+  "modell": null,
+  "effort": null,
+  "worker": false,
+  "arbeitsordner": "/heim/beispiel/projekt",
+  "route_modell": null,
+  "grenze": false
+ }
+}

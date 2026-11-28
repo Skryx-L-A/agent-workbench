@@ -1,0 +1,36 @@
+{
+ "art": "wahl",
+ "liste": {
+  "fassung": 1,
+  "harness": "opencode",
+  "anbieter": "wb-lokal",
+  "quelle": "lokal-api-tags",
+  "stand": "gemessen",
+  "grund": null,
+  "gemessen_ms": 1000000000,
+  "verworfen": 0,
+  "abgeschnitten": false,
+  "modelle": [
+   {
+    "modell": "qwen3:8b",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": [
+     "low",
+     "medium",
+     "high"
+    ]
+   }
+  ]
+ },
+ "jetzt_ms": 1000001000,
+ "start": {
+  "harness": "opencode",
+  "modell": "qwen3:8b",
+  "effort": "none",
+  "worker": true,
+  "arbeitsordner": "/heim/beispiel/projekt",
+  "route_modell": "qwen3:8b",
+  "grenze": false
+ }
+}

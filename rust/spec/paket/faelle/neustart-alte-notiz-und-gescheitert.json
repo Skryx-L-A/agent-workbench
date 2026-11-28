@@ -1,0 +1,36 @@
+{
+ "beschreibung": "Entscheid des Betreibers, 28.11.2026: die alte Notiz nennt den Kern, der Kern und der Halter sind failed: der Kern startet nur über die Notiz, der Halter über reset-failed und start; je Einheit ein Start",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  "0.1.0"
+ ],
+ "umgebung": {
+  "SUDO_USER": "wb"
+ },
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": []
+ },
+ "scheitert": {},
+ "notiz": "wb werkbank-kern.service",
+ "gescheitert": {
+  "wb": [
+   "werkbank-kern.service",
+   "wb-halter.service"
+  ]
+ }
+}

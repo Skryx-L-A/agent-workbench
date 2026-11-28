@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+"""Erzeugt die sichtbaren Fälle des Vertrags Modellwahl (faelle/, erwartet/).
+
+Aufruf: python3 -I rust/spec/modellwahl/bau-faelle.py
+Drei Arten (README.md, Abschnitt „Fälle“):
+- `messung`: eine Antwort der Quelle wird zur erkannten Liste;
+- `liste`: eine Liste ist gültig oder nicht;
+- `wahl`: Liste, Zeitpunkt und Start ergeben Start, Abbruch (Worker) oder Rückfall (vom Menschen gestartet).
+Die erwarteten Werte stehen hier von Hand; pruefen.py rechnet sie mit einer eigenen Umsetzung der Regeln nach.
+"""
+import json
+import shutil
+from pathlib import Path
+
+HIER = Path(__file__).resolve().parent
+
+T = 1_000_000_000          # neutraler Zeitpunkt der Messung in ms
+HOECHSTDAUER_MS = 86_400_000
+STUFEN_HALTER = ["none", "low", "medium", "high", "xhigh", "max"]
+PI_DENKEN = ["off", "minimal", "low", "medium", "high"]
+PI_OHNE = ["off"]
+OPENCODE_DENKEN = ["low", "medium", "high"]
+ORDNER = "/heim/beispiel/projekt"
+
+
+def eintrag(modell, verfuegbar="ja", grund=None, efforts=None):
+    return {"modell": modell, "verfuegbar": verfuegbar, "grund": grund, "efforts": efforts}
+
+
+def liste(harness, modelle, anbieter=None, quelle=None, stand="gemessen", grund=None, gemessen_ms=T, verworfen=0,
+          abgeschnitten=False):
+    if anbieter is None:
+        anbieter = "copilot" if harness == "copilot" else "wb-lokal"
+    if quelle is None:
+        quelle = "halter-get-models" if harness == "copilot" else "lokal-api-tags"
+    return {"fassung": 1, "harness": harness, "anbieter": anbieter, "quelle": quelle, "stand": stand, "grund": grund,
+            "gemessen_ms": gemessen_ms, "verworfen": verworfen, "abgeschnitten": abgeschnitten, "modelle": modelle}
+
+
+def halter_modell(stufen, picker, policy):
+    return {"capabilities.supports.reasoning_effort": stufen, "model_picker_enabled": picker, "policy.state": policy}
+
+
+FAELLE = {}
+
+
+def fall(name, eingabe, erwartet):
+    assert name not in FAELLE, name
+    FAELLE[name] = (eingabe, erwartet)
+
+
+# ---- messung: copilot (die Zeile halter.antwortform von GET /models, Feld modelle) -----------------------------------
+
+I8C = {
+    "claude-haiku-4.5": halter_modell(None, False, "enabled"),
+    "gpt-4o-mini": halter_modell(None, False, "disabled"),
+    "gpt-6-luna": halter_modell(STUFEN_HALTER, False, "enabled"),
+    "mai-code-1.1-flash": halter_modell(["low", "medium", "high"], False, "enabled"),
+}
+I8C_LISTE = liste("copilot", [
+    eintrag("claude-haiku-4.5", "nein", "picker_aus", []),
+    eintrag("gpt-4o-mini", "nein", "policy_disabled", []),
+    eintrag("gpt-6-luna", "nein", "picker_aus", STUFEN_HALTER),
+    eintrag("mai-code-1.1-flash", "nein", "picker_aus", ["low", "medium", "high"]),
+])
+fall("messung-copilot-picker-aus", {"art": "messung", "harness": "copilot", "gemessen_ms": T,
+                                    "antwort": {"status": 200, "form": "json", "modelle": I8C}}, {"liste": I8C_LISTE})
+
+WAEHLBAR = {
+    "gpt-6-luna": halter_modell(STUFEN_HALTER, True, "enabled"),
+    "modell-b": halter_modell("anderer", True, "enabled"),
+    "modell-c": halter_modell(["low"], True, None),
+    "modell-d": halter_modell(["low"], None, "enabled"),
+    "modell-e": halter_modell(["low"], True, "anderer"),
+    "modell-f": halter_modell(None, True, "enabled"),
+}
+WAEHLBAR_LISTE = liste("copilot", [
+    eintrag("gpt-6-luna", "ja", None, STUFEN_HALTER),
+    eintrag("modell-b", "ja", None, None),
+    eintrag("modell-c", "nicht_geprueft", "policy_fehlt", ["low"]),
+    eintrag("modell-d", "nicht_geprueft", "picker_fehlt", ["low"]),
+    eintrag("modell-e", "nein", "policy_anderer", ["low"]),
+    eintrag("modell-f", "ja", None, []),
+])
+fall("messung-copilot-gruende", {"art": "messung", "harness": "copilot", "gemessen_ms": T,
+                                 "antwort": {"status": 200, "form": "json", "modelle": WAEHLBAR}}, {"liste": WAEHLBAR_LISTE})
+
+fall("messung-copilot-namen-verworfen", {"art": "messung", "harness": "copilot", "gemessen_ms": T, "antwort": {
+    "status": 200, "form": "json", "modelle": {
+        "a-abcdefghijklmnopqrstu": halter_modell(None, True, "enabled"),
+        "ghp_kurz": halter_modell(None, True, "enabled"),
+        "mit leer": halter_modell(None, True, "enabled"),
+        "modell-secret-x": halter_modell(None, True, "enabled"),
+        "ok-modell": halter_modell(["low"], True, "enabled"),
+    }}}, {"liste": liste("copilot", [eintrag("ok-modell", "ja", None, ["low"])], verworfen=4)})
+
+fall("messung-copilot-keine-messung", {"art": "messung", "harness": "copilot", "gemessen_ms": None, "antwort": None},
+     {"liste": liste("copilot", [], stand="nicht_geprueft", grund="keine_messung", gemessen_ms=None)})
+fall("messung-copilot-status-400", {"art": "messung", "harness": "copilot", "gemessen_ms": T,
+                                    "antwort": {"status": 400, "form": "json", "modelle": {}}},
+     {"liste": liste("copilot", [], stand="nicht_geprueft", grund="antwort_ungueltig")})
+fall("messung-copilot-kein-json", {"art": "messung", "harness": "copilot", "gemessen_ms": T,
+                                   "antwort": {"status": 200, "form": "kein_json", "modelle": {}}},
+     {"liste": liste("copilot", [], stand="nicht_geprueft", grund="antwort_ungueltig")})
+
+VIELE = {f"m-{i:03d}": halter_modell(None, True, "enabled") for i in range(1, 202)}
+fall("messung-copilot-201-modelle", {"art": "messung", "harness": "copilot", "gemessen_ms": T,
+                                     "antwort": {"status": 200, "form": "json", "modelle": VIELE}},
+     {"liste": liste("copilot", [eintrag(f"m-{i:03d}", "ja", None, []) for i in range(1, 201)], abgeschnitten=True)})
+
+# ---- messung: lokaler Server (GET <ziel>/models, wahlweise GET /api/tags) ------------------------------------------
+
+V1 = {"status": 200, "koerper": {"object": "list", "data": [
+    {"id": "qwen3:8b", "object": "model"}, {"id": "embeddinggemma:latest", "object": "model"},
+    {"id": "granite4:micro", "object": "model"}, {"id": "huihui_ai/qwen3-abliterated:4b", "object": "model"}]}}
+TAGS = {"status": 200, "koerper": {"models": [
+    {"name": "qwen3:8b", "capabilities": ["completion", "tools", "thinking"]},
+    {"name": "embeddinggemma:latest", "capabilities": ["embedding"]},
+    {"name": "granite4:micro", "capabilities": ["completion", "tools"]},
+    {"name": "huihui_ai/qwen3-abliterated:4b", "capabilities": ["completion", "tools", "thinking"]}]}}
+
+
+def lokal(harness, v1, tags, gemessen_ms=T):
+    return {"art": "messung", "harness": harness, "anbieter": "wb-lokal", "ziel": "http://127.0.0.1:11434/v1",
+            "gemessen_ms": gemessen_ms, "v1_models": v1, "api_tags": tags}
+
+
+fall("messung-pi-tags", lokal("pi", V1, TAGS), {"liste": liste("pi", [
+    eintrag("qwen3:8b", "ja", None, PI_DENKEN),
+    eintrag("embeddinggemma:latest", "nein", "kein_chat", PI_OHNE),
+    eintrag("granite4:micro", "ja", None, PI_OHNE),
+    eintrag("huihui_ai/qwen3-abliterated:4b", "ja", None, PI_DENKEN)])})
+fall("messung-opencode-tags", lokal("opencode", V1, TAGS), {"liste": liste("opencode", [
+    eintrag("qwen3:8b", "ja", None, OPENCODE_DENKEN),
+    eintrag("embeddinggemma:latest", "nein", "kein_chat", []),
+    eintrag("granite4:micro", "ja", None, []),
+    eintrag("huihui_ai/qwen3-abliterated:4b", "ja", None, OPENCODE_DENKEN)])})
+fall("messung-pi-nur-v1", lokal("pi", V1, None), {"liste": liste("pi", [
+    eintrag("qwen3:8b", "ja", None, None), eintrag("embeddinggemma:latest", "ja", None, None),
+    eintrag("granite4:micro", "ja", None, None), eintrag("huihui_ai/qwen3-abliterated:4b", "ja", None, None)],
+    quelle="lokal-v1-models")})
+fall("messung-pi-tags-status-500", lokal("pi", V1, {"status": 500, "koerper": None}), {"liste": liste("pi", [
+    eintrag("qwen3:8b", "ja", None, None), eintrag("embeddinggemma:latest", "ja", None, None),
+    eintrag("granite4:micro", "ja", None, None), eintrag("huihui_ai/qwen3-abliterated:4b", "ja", None, None)],
+    quelle="lokal-v1-models")})
+fall("messung-pi-tags-teilweise", lokal("pi", V1, {"status": 200, "koerper": {"models": [
+    {"name": "qwen3:8b", "capabilities": ["completion", "thinking"]}]}}), {"liste": liste("pi", [
+        eintrag("qwen3:8b", "ja", None, PI_DENKEN), eintrag("embeddinggemma:latest", "ja", None, None),
+        eintrag("granite4:micro", "ja", None, None), eintrag("huihui_ai/qwen3-abliterated:4b", "ja", None, None)])})
+fall("messung-pi-nicht-erreichbar", lokal("pi", {"status": None, "koerper": None}, None),
+     {"liste": liste("pi", [], quelle="lokal-v1-models", stand="nicht_geprueft", grund="quelle_nicht_erreichbar")})
+fall("messung-opencode-antwort-ungueltig", lokal("opencode", {"status": 200, "koerper": {"data": "qwen3:8b"}}, None),
+     {"liste": liste("opencode", [], quelle="lokal-v1-models", stand="nicht_geprueft", grund="antwort_ungueltig")})
+fall("messung-pi-namen", lokal("pi", {"status": 200, "koerper": {"data": [
+    {"id": "q:8b"}, {"id": "q:8b"}, {"id": 42}, {"id": "x" * 129}, {"id": "modell-token"},
+    {"id": "huihui_ai/qwen3-abliterated:4b-41k"}, {}]}}, None),
+    {"liste": liste("pi", [eintrag("q:8b", "ja", None, None), eintrag("huihui_ai/qwen3-abliterated:4b-41k", "ja", None, None)],
+                    quelle="lokal-v1-models", verworfen=5)})
+
+# ---- liste: Form einer gelesenen Liste ----------------------------------------------------------------------------
+
+GUELTIG_PI = liste("pi", [eintrag("qwen3:8b", "ja", None, PI_DENKEN), eintrag("granite4:micro", "ja", None, PI_OHNE)])
+
+
+def anders(basis, **felder):
+    neu = json.loads(json.dumps(basis))
+    neu.update(felder)
+    return neu
+
+
+def anders_eintrag(basis, i, **felder):
+    neu = json.loads(json.dumps(basis))
+    neu["modelle"][i].update(felder)
+    return neu
+
+
+UNGUELTIG = {"gueltig": False, "code": "modellwahl.liste_ungueltig"}
+fall("liste-gueltig-copilot", {"art": "liste", "liste": WAEHLBAR_LISTE}, {"gueltig": True})
+fall("liste-gueltig-pi", {"art": "liste", "liste": GUELTIG_PI}, {"gueltig": True})
+fall("liste-gueltig-nicht-geprueft", {"art": "liste", "liste": liste(
+    "copilot", [], stand="nicht_geprueft", grund="keine_messung", gemessen_ms=None)}, {"gueltig": True})
+fall("liste-schluessel-unbekannt", {"art": "liste", "liste": anders(GUELTIG_PI, schluessel="wert")}, UNGUELTIG)
+fall("liste-fassung-2", {"art": "liste", "liste": anders(GUELTIG_PI, fassung=2)}, UNGUELTIG)
+fall("liste-gemessen-mit-grund", {"art": "liste", "liste": anders(GUELTIG_PI, grund="keine_messung")}, UNGUELTIG)
+fall("liste-gemessen-ohne-zeit", {"art": "liste", "liste": anders(GUELTIG_PI, gemessen_ms=None)}, UNGUELTIG)
+fall("liste-nicht-geprueft-ohne-grund", {"art": "liste", "liste": anders(GUELTIG_PI, stand="nicht_geprueft", modelle=[])},
+     UNGUELTIG)
+fall("liste-nicht-geprueft-mit-modellen", {"art": "liste", "liste": anders(GUELTIG_PI, stand="nicht_geprueft",
+                                                                           grund="antwort_ungueltig")}, UNGUELTIG)
+fall("liste-name-doppelt", {"art": "liste", "liste": anders_eintrag(GUELTIG_PI, 1, modell="qwen3:8b")}, UNGUELTIG)
+fall("liste-name-tokenaehnlich", {"art": "liste", "liste": anders_eintrag(GUELTIG_PI, 1, modell="modell-credential")},
+     UNGUELTIG)
+fall("liste-name-zeichen", {"art": "liste", "liste": anders_eintrag(GUELTIG_PI, 1, modell="qwen3 8b")}, UNGUELTIG)
+fall("liste-effort-fremd-pi", {"art": "liste", "liste": anders_eintrag(GUELTIG_PI, 0, efforts=["none"])}, UNGUELTIG)
+fall("liste-effort-fremd-copilot", {"art": "liste", "liste": anders_eintrag(WAEHLBAR_LISTE, 0, efforts=["off"])}, UNGUELTIG)
+fall("liste-grund-fremd-harness", {"art": "liste", "liste": anders_eintrag(GUELTIG_PI, 1, verfuegbar="nein",
+                                                                           grund="picker_aus")}, UNGUELTIG)
+fall("liste-ja-mit-grund", {"art": "liste", "liste": anders_eintrag(GUELTIG_PI, 0, grund="kein_chat")}, UNGUELTIG)
+fall("liste-nein-ohne-grund", {"art": "liste", "liste": anders_eintrag(GUELTIG_PI, 0, verfuegbar="nein")}, UNGUELTIG)
+fall("liste-quelle-fremd-harness", {"art": "liste", "liste": anders(GUELTIG_PI, quelle="halter-get-models")}, UNGUELTIG)
+
+# ---- wahl: Start eines Workers und eines vom Menschen gestarteten Laufs ----------------------------------------------
+
+COPILOT_JA = liste("copilot", [eintrag("gpt-6-luna", "ja", None, STUFEN_HALTER), eintrag("modell-b", "ja", None, None),
+                               eintrag("modell-d", "nicht_geprueft", "picker_fehlt", ["low"]),
+                               eintrag("modell-f", "ja", None, [])])
+PI_LISTE = liste("pi", [eintrag("qwen3:8b", "ja", None, PI_DENKEN), eintrag("granite4:micro", "ja", None, PI_OHNE),
+                        eintrag("embeddinggemma:latest", "nein", "kein_chat", PI_OHNE)])
+OPENCODE_LISTE = liste("opencode", [eintrag("qwen3:8b", "ja", None, OPENCODE_DENKEN)])
+
+
+def wahl(lst, harness, modell, effort, worker, jetzt=T + 1000, route_modell="wie-start", grenze=False):
+    # Eine lokale Route trägt ihr Modell immer (Vertrag 1, Stufe 15), eine Cloud-Route hier ohne, wenn nichts anderes steht.
+    if route_modell == "wie-start":
+        route_modell = None if harness == "copilot" else modell
+    return {"art": "wahl", "liste": lst, "jetzt_ms": jetzt,
+            "start": {"harness": harness, "modell": modell, "effort": effort, "worker": worker, "arbeitsordner": ORDNER,
+                      "route_modell": route_modell, "grenze": grenze}}
+
+
+def start(modell, effort):
+    return {"ergebnis": "start", "modell": modell, "effort": effort}
+
+
+def abbruch(code):
+    return {"ergebnis": "abbruch", "exit": 69, "code": "lauf." + code}
+
+
+def rueckfall(weg, modell, hinweis):
+    return {"ergebnis": "rueckfall", "weg": weg, "modell": modell, "hinweis": "modellwahl." + hinweis}
+
+
+fall("wahl-worker-gueltig", wahl(COPILOT_JA, "copilot", "gpt-6-luna", "low", True), start("gpt-6-luna", "low"))
+fall("wahl-worker-modell-fehlt", wahl(COPILOT_JA, "copilot", "gpt-7", "low", True), abbruch("modell_nicht_waehlbar"))
+fall("wahl-worker-picker-aus", wahl(I8C_LISTE, "copilot", "gpt-6-luna", "low", True), abbruch("modell_nicht_waehlbar"))
+fall("wahl-worker-eintrag-nicht-geprueft", wahl(COPILOT_JA, "copilot", "modell-d", "low", True),
+     abbruch("modell_nicht_waehlbar"))
+fall("wahl-worker-effort", wahl(COPILOT_JA, "copilot", "gpt-6-luna", "minimal", True), abbruch("effort_nicht_waehlbar"))
+fall("wahl-worker-modell-vor-effort", wahl(COPILOT_JA, "copilot", "gpt-7", "minimal", True),
+     abbruch("modell_nicht_waehlbar"))
+fall("wahl-worker-none-ohne-stufen", wahl(COPILOT_JA, "copilot", "modell-f", "none", True), start("modell-f", "none"))
+fall("wahl-worker-low-ohne-stufen", wahl(COPILOT_JA, "copilot", "modell-f", "low", True), abbruch("effort_nicht_waehlbar"))
+fall("wahl-worker-stufen-unbekannt", wahl(COPILOT_JA, "copilot", "modell-b", "low", True), abbruch("effort_nicht_waehlbar"))
+fall("wahl-worker-stufen-unbekannt-none", wahl(COPILOT_JA, "copilot", "modell-b", "none", True), start("modell-b", "none"))
+fall("wahl-worker-keine-liste", wahl(None, "copilot", "gpt-6-luna", "low", True), abbruch("modellwahl_nicht_geprueft"))
+fall("wahl-worker-liste-nicht-geprueft", wahl(liste("copilot", [], stand="nicht_geprueft", grund="keine_messung",
+                                                    gemessen_ms=None), "copilot", "gpt-6-luna", "low", True),
+     abbruch("modellwahl_nicht_geprueft"))
+fall("wahl-worker-genau-hoechstdauer", wahl(COPILOT_JA, "copilot", "gpt-6-luna", "low", True, jetzt=T + HOECHSTDAUER_MS),
+     start("gpt-6-luna", "low"))
+fall("wahl-worker-zu-alt", wahl(COPILOT_JA, "copilot", "gpt-6-luna", "low", True, jetzt=T + HOECHSTDAUER_MS + 1),
+     abbruch("modellwahl_nicht_geprueft"))
+fall("wahl-worker-aus-der-zukunft", wahl(COPILOT_JA, "copilot", "gpt-6-luna", "low", True, jetzt=T - 1),
+     abbruch("modellwahl_nicht_geprueft"))
+fall("wahl-worker-liste-ungueltig", wahl(anders(COPILOT_JA, fassung=2), "copilot", "gpt-6-luna", "low", True),
+     abbruch("modellwahl_nicht_geprueft"))
+fall("wahl-worker-fremder-harness", wahl(PI_LISTE, "copilot", "qwen3:8b", "low", True), abbruch("modellwahl_nicht_geprueft"))
+fall("wahl-worker-gross-klein", wahl(COPILOT_JA, "copilot", "GPT-6-luna", "low", True), abbruch("modell_nicht_waehlbar"))
+fall("wahl-worker-pi-gueltig", wahl(PI_LISTE, "pi", "qwen3:8b", "low", True), start("qwen3:8b", "low"))
+fall("wahl-worker-pi-ohne-effort", wahl(PI_LISTE, "pi", "qwen3:8b", None, True), start("qwen3:8b", None))
+fall("wahl-worker-pi-off-ohne-denken", wahl(PI_LISTE, "pi", "granite4:micro", "off", True), start("granite4:micro", "off"))
+fall("wahl-worker-pi-low-ohne-denken", wahl(PI_LISTE, "pi", "granite4:micro", "low", True),
+     abbruch("effort_nicht_waehlbar"))
+fall("wahl-worker-pi-kein-chat", wahl(PI_LISTE, "pi", "embeddinggemma:latest", None, True), abbruch("modell_nicht_waehlbar"))
+fall("wahl-worker-opencode-none", wahl(OPENCODE_LISTE, "opencode", "qwen3:8b", "none", True),
+     abbruch("effort_nicht_waehlbar"))
+fall("wahl-worker-opencode-high", wahl(OPENCODE_LISTE, "opencode", "qwen3:8b", "high", True), start("qwen3:8b", "high"))
+
+fall("wahl-worker-route-mit-modell", wahl(I8C_LISTE, "copilot", "gpt-6-luna", "low", True, route_modell="gpt-6-luna"),
+     abbruch("modell_nicht_waehlbar"))
+
+# Vom Menschen gestartet: Rückfall (a), das Modell der Route oder des Starts, ohne Effort-Option; mit einer passenden Grenze
+# der neutrale Effort ausdrücklich. Der Weg ohne Modell ist nie der Rückfall (gemessen: ohne --model kein Chat-Aufruf).
+fall("wahl-mensch-gueltig", wahl(COPILOT_JA, "copilot", "gpt-6-luna", "high", False), start("gpt-6-luna", "high"))
+fall("wahl-mensch-keine-waehlbar", wahl(I8C_LISTE, "copilot", "gpt-6-luna", "low", False),
+     rueckfall("ohne_effort", "gpt-6-luna", "keine_waehlbar"))
+fall("wahl-mensch-modell", wahl(COPILOT_JA, "copilot", "gpt-7", "low", False),
+     rueckfall("ohne_effort", "gpt-7", "modell_nicht_waehlbar"))
+fall("wahl-mensch-effort", wahl(COPILOT_JA, "copilot", "gpt-6-luna", "minimal", False),
+     rueckfall("ohne_effort", "gpt-6-luna", "effort_nicht_waehlbar"))
+fall("wahl-mensch-keine-liste", wahl(None, "copilot", "gpt-6-luna", "low", False),
+     rueckfall("ohne_effort", "gpt-6-luna", "nicht_geprueft"))
+fall("wahl-mensch-ohne-modell", wahl(None, "copilot", None, None, False), start(None, None))
+fall("wahl-mensch-pi-modell", wahl(PI_LISTE, "pi", "qwen3:14b", "low", False),
+     rueckfall("ohne_effort", "qwen3:14b", "modell_nicht_waehlbar"))
+fall("wahl-mensch-pi-nicht-geprueft", wahl(None, "pi", "qwen3:8b", "low", False),
+     rueckfall("ohne_effort", "qwen3:8b", "nicht_geprueft"))
+
+# Route und Grenze beim Rückfall: Die Vorgabe der Firma gilt. Das Modell der Route bleibt; mit Grenze der neutrale Effort.
+fall("wahl-mensch-route-mit-modell", wahl(I8C_LISTE, "copilot", "gpt-6-luna", "low", False, route_modell="gpt-6-luna"),
+     rueckfall("ohne_effort", "gpt-6-luna", "keine_waehlbar"))
+fall("wahl-mensch-route-mit-modell-nicht-geprueft", wahl(None, "copilot", "gpt-6-luna", "low", False,
+                                                         route_modell="gpt-6-luna"),
+     rueckfall("ohne_effort", "gpt-6-luna", "nicht_geprueft"))
+fall("wahl-mensch-grenze", wahl(COPILOT_JA, "copilot", "gpt-7", "low", False, grenze=True),
+     rueckfall("neutraler_effort", "gpt-7", "modell_nicht_waehlbar"))
+fall("wahl-mensch-grenze-nicht-geprueft", wahl(None, "copilot", "gpt-6-luna", "low", False, grenze=True),
+     rueckfall("neutraler_effort", "gpt-6-luna", "nicht_geprueft"))
+fall("wahl-mensch-grenze-effort", wahl(COPILOT_JA, "copilot", "gpt-6-luna", "minimal", False, grenze=True),
+     rueckfall("neutraler_effort", "gpt-6-luna", "effort_nicht_waehlbar"))
+fall("wahl-mensch-grenze-gueltig", wahl(COPILOT_JA, "copilot", "gpt-6-luna", "high", False, grenze=True),
+     start("gpt-6-luna", "high"))
+fall("wahl-mensch-pi-grenze", wahl(PI_LISTE, "pi", "granite4:micro", "low", False, grenze=True),
+     rueckfall("neutraler_effort", "granite4:micro", "effort_nicht_waehlbar"))
+
+
+
+def schreiben(pfad, obj):
+    pfad.write_text(json.dumps(obj, ensure_ascii=True, indent=1) + "\n", encoding="ascii")
+
+
+def main():
+    for teil in ("faelle", "erwartet"):
+        ordner = HIER / teil
+        if ordner.exists():
+            shutil.rmtree(ordner)
+        ordner.mkdir()
+    for name, (eingabe, erwartet) in sorted(FAELLE.items()):
+        schreiben(HIER / "faelle" / f"{name}.json", eingabe)
+        schreiben(HIER / "erwartet" / f"{name}.json", erwartet)
+    print(f"{len(FAELLE)} Fälle geschrieben")
+
+
+if __name__ == "__main__":
+    main()

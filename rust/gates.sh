@@ -1463,15 +1463,19 @@ VERTRAEGE_LAEUFER_JOBS=4
 VERTRAEGE_LAEUFER_ZUERST="test_positivkontrollen.py test_sitzung_grund.py test_diagnose_ende.py test_sitzung_klick.py"
 LT_ZAHLEN="not run"
 
-# One file, called by xargs: <scratch> <runner folder> <PATH> <n> <file>. Writes <scratch>/<n>.log and
+# Time mode of S1 (28.11.2026): WB_LAEUFER_ZEIT of the caller, only "ruhig" (the default, the hard limit grenzen.start_s)
+# or "tor" (S1 against the mock-up without a verdict on seconds; the limit is measured in a quiet run, runner README).
+# It is the one variable passed through `env -i`; test_sitzung_klick hands it on as `drehbuch.py --zeit`. Any other value
+# is red. Without it the gate measures strictly, as before.
+# One file, called by xargs: <scratch> <runner folder> <PATH> <time mode> <n> <file>. Writes <scratch>/<n>.log and
 # <scratch>/<n>.rc ("<exit code> <seconds>"); always exits 0, so xargs runs every file.
 LT_EINZEL='
-tmp="$1"; dir="$2"; fest="$3"; n="$4"; datei="$5"; w="$tmp/$n"
+tmp="$1"; dir="$2"; fest="$3"; zeit="$4"; n="$5"; datei="$6"; w="$tmp/$n"
 if ! mkdir -m 700 "$w" "$w/t" || ! cp -R -P "$tmp/h" "$w/h" || ! chmod 700 "$w/h"; then
   echo "64 0" > "$tmp/$n.rc"; exit 0
 fi
 t0=$(date +%s); rc=0
-( cd "$dir" && env -i PATH="$fest" HOME="$w/h" TMPDIR="$w/t" LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+( cd "$dir" && env -i PATH="$fest" HOME="$w/h" TMPDIR="$w/t" LANG=C.UTF-8 LC_ALL=C.UTF-8 WB_LAEUFER_ZEIT="$zeit" \
     python3 -I -B -m unittest discover -v -s . -p "$datei" ) > "$tmp/$n.log" 2>&1 || rc=$?
 echo "$rc $(( $(date +%s) - t0 ))" > "$tmp/$n.rc"
 exit 0
@@ -1484,11 +1488,17 @@ vertraege_laeufer_summe() {
 vertraege_laeufer() {
   local spec="$1" dir fest t0=$SECONDS rc=0 log werkzeug pfad ran zeile skips pw rel cache
   local f b n frc fs ok nfiles=0 nrot=0 sran=0 sskip=0 liste="" vorn=""
+  local zeit="${WB_LAEUFER_ZEIT:-ruhig}"
   dir="$spec/$VERTRAEGE_LAEUFER"
   LT_ZAHLEN="RED"
   if [ ! -d "$dir" ]; then
     echo "vertraege: laeufer RED: $dir not found"; VT_ROT="$VT_ROT laeufer:fehlt"; return 1
   fi
+  case "$zeit" in
+    ruhig) echo "vertraege: laeufer time mode ruhig (S1 with the hard limit grenzen.start_s)" ;;
+    tor) echo "vertraege: laeufer time mode tor (S1 without a verdict on seconds; the limit needs the quiet run)" ;;
+    *) echo "vertraege: laeufer RED: WB_LAEUFER_ZEIT knows only ruhig or tor"; VT_ROT="$VT_ROT laeufer:zeit"; return 64 ;;
+  esac
   LT_TMP="$(mktemp -d /tmp/wbl.XXXXXX)" || { VT_ROT="$VT_ROT laeufer:mktemp"; return 64; }
   case "$LT_TMP" in /tmp/wbl.??????) ;; *) echo "vertraege: laeufer RED: unexpected scratch folder $LT_TMP"; VT_ROT="$VT_ROT laeufer:mktemp"; return 64 ;; esac
   trap 'rm -rf -- "$LT_TMP"' EXIT
@@ -1549,7 +1559,7 @@ vertraege_laeufer() {
   fi
   vertraege_laeufer_summe "$dir" > "$LT_TMP/vorher"
   # shellcheck disable=SC2086 # $liste is "<n> <file> ..." without blanks inside a field
-  printf '%s\n' $liste | xargs -n 2 -P "$VERTRAEGE_LAEUFER_JOBS" bash -c "$LT_EINZEL" _ "$LT_TMP" "$dir" "$fest" || rc=$?
+  printf '%s\n' $liste | xargs -n 2 -P "$VERTRAEGE_LAEUFER_JOBS" bash -c "$LT_EINZEL" _ "$LT_TMP" "$dir" "$fest" "$zeit" || rc=$?
   if [ "$rc" -ne 0 ]; then
     echo "vertraege: laeufer: xargs ended with exit $rc"
   fi

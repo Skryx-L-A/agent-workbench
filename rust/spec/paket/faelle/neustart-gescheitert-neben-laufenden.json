@@ -1,0 +1,36 @@
+{
+ "beschreibung": "Entscheid des Betreibers, 28.11.2026: der Halter ist failed, Kern und Brücke laufen: try-restart für die laufenden, reset-failed und start für den Halter, je Einheit ein Start",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  "0.1.0"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": [
+   "werkbank-kern.service",
+   "werkbank-bruecke.service"
+  ]
+ },
+ "scheitert": {},
+ "notiz": null,
+ "gescheitert": {
+  "wb": [
+   "wb-halter.service"
+  ]
+ }
+}

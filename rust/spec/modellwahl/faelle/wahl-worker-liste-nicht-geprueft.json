@@ -1,0 +1,25 @@
+{
+ "art": "wahl",
+ "liste": {
+  "fassung": 1,
+  "harness": "copilot",
+  "anbieter": "copilot",
+  "quelle": "halter-get-models",
+  "stand": "nicht_geprueft",
+  "grund": "keine_messung",
+  "gemessen_ms": null,
+  "verworfen": 0,
+  "abgeschnitten": false,
+  "modelle": []
+ },
+ "jetzt_ms": 1000001000,
+ "start": {
+  "harness": "copilot",
+  "modell": "gpt-6-luna",
+  "effort": "low",
+  "worker": true,
+  "arbeitsordner": "/heim/beispiel/projekt",
+  "route_modell": null,
+  "grenze": false
+ }
+}

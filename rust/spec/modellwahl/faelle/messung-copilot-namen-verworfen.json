@@ -1,0 +1,38 @@
+{
+ "art": "messung",
+ "harness": "copilot",
+ "gemessen_ms": 1000000000,
+ "antwort": {
+  "status": 200,
+  "form": "json",
+  "modelle": {
+   "a-abcdefghijklmnopqrstu": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "ghp_kurz": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "mit leer": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "modell-secret-x": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "ok-modell": {
+    "capabilities.supports.reasoning_effort": [
+     "low"
+    ],
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   }
+  }
+ }
+}

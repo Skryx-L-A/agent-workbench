@@ -1,0 +1,32 @@
+{
+ "art": "liste",
+ "liste": {
+  "fassung": 1,
+  "harness": "pi",
+  "anbieter": "wb-lokal",
+  "quelle": "lokal-api-tags",
+  "stand": "gemessen",
+  "grund": null,
+  "gemessen_ms": 1000000000,
+  "verworfen": 0,
+  "abgeschnitten": false,
+  "modelle": [
+   {
+    "modell": "qwen3:8b",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": [
+     "none"
+    ]
+   },
+   {
+    "modell": "granite4:micro",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": [
+     "off"
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,59 @@
+{
+ "art": "wahl",
+ "liste": {
+  "fassung": 2,
+  "harness": "copilot",
+  "anbieter": "copilot",
+  "quelle": "halter-get-models",
+  "stand": "gemessen",
+  "grund": null,
+  "gemessen_ms": 1000000000,
+  "verworfen": 0,
+  "abgeschnitten": false,
+  "modelle": [
+   {
+    "modell": "gpt-6-luna",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": [
+     "none",
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max"
+    ]
+   },
+   {
+    "modell": "modell-b",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": null
+   },
+   {
+    "modell": "modell-d",
+    "verfuegbar": "nicht_geprueft",
+    "grund": "picker_fehlt",
+    "efforts": [
+     "low"
+    ]
+   },
+   {
+    "modell": "modell-f",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   }
+  ]
+ },
+ "jetzt_ms": 1000001000,
+ "start": {
+  "harness": "copilot",
+  "modell": "gpt-6-luna",
+  "effort": "low",
+  "worker": true,
+  "arbeitsordner": "/heim/beispiel/projekt",
+  "route_modell": null,
+  "grenze": false
+ }
+}

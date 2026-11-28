@@ -1,0 +1,32 @@
+{
+ "beschreibung": "Entscheid des Betreibers, 28.11.2026: das Upgrade ändert eine Nutzer-Einheit (etwa Type=simple zu Type=notify): erst daemon-reload des Nutzer-Managers, dann try-restart; danach läuft die neue Definition",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  "0.1.0"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": [
+   "werkbank-kern.service",
+   "werkbank-bruecke.service",
+   "wb-halter.service"
+  ]
+ },
+ "scheitert": {},
+ "notiz": null
+}

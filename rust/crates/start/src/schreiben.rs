@@ -4,7 +4,8 @@ use crate::Startdatei;
 use crate::form::Startform;
 
 /// Writes a start file in the compact form that [`crate::lesen_datei`] reads back unchanged, in the version it was read
-/// in: version 1 without `effort`, `name` and `fortsetzung_von`, version 2 with all three (`null` where unset).
+/// in: version 1 without `effort`, `name` and `fortsetzung_von`, version 2 with all three (`null` where unset). A start
+/// without a model (only `copilot`) has `"modell":null`.
 #[must_use]
 pub fn schreiben(start: &Startdatei) -> Vec<u8> {
     let kunde = oder_null(start.kunde());
@@ -31,7 +32,7 @@ pub fn schreiben(start: &Startdatei) -> Vec<u8> {
         start.fassung(),
         text_schreiben(start.sitzung()),
         text_schreiben(start.harness()),
-        text_schreiben(start.modell()),
+        oder_null(Some(start.modell()).filter(|m| !m.is_empty())),
         text_schreiben(start.route()),
         kunde,
         text_schreiben(start.arbeitsordner()),

@@ -1,0 +1,37 @@
+{
+ "beschreibung": "Entscheid des Betreibers, 28.11.2026: der Kern ist failed und sein Start scheitert wieder: postinst nennt die Einheit, endet aber mit 0",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  "0.1.0"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": []
+ },
+ "scheitert": {
+  "wb": [
+   "werkbank-kern.service"
+  ]
+ },
+ "notiz": null,
+ "gescheitert": {
+  "wb": [
+   "werkbank-kern.service"
+  ]
+ }
+}

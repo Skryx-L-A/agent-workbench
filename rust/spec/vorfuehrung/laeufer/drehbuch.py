@@ -8,7 +8,8 @@ Aufruf (nur Standardbibliothek, Python 3.9 oder neuer):
   python3 -I -B drehbuch.py pruefe-ergebnis <datei> [--konfig <datei>] [--verboten <wert>]...
   python3 -I -B drehbuch.py selbsttest-ergebnis                                    Fall: Ergebnisdatei ohne Inhalte
   python3 -I -B drehbuch.py --ziel attrappe|echt [--konfig <datei>] [--fehler <name,...>] [--nur S3,S4]
-                            [--arbeit <ordner>] [--json <datei>|-] [--behalte]
+                            [--arbeit <ordner>] [--json <datei>|-] [--behalte] [--zeit ruhig|tor]
+  --zeit tor (nur Attrappe, nur fuer das Tor): S1 urteilt nicht ueber die Sekunden bis zum Eingabefeld; Vorgabe ruhig (harte Grenze).
 Exit: 0 alle Schritte und Gegenproben gruen; 1 mindestens ein Schritt rot, offen oder uebersprungen;
       2 Aufruf- oder Konfigurationsfehler; 3 Aufbau des Ziels gescheitert.
 """
@@ -46,6 +47,8 @@ def main(argv):
     ap.add_argument("--arbeit", help="Arbeitsordner; Vorgabe: neuer Ordner unter $TMPDIR")
     ap.add_argument("--json", dest="json_pfad", help="Pfad fuer den JSON-Bericht; `-` schreibt ihn nach stdout")
     ap.add_argument("--behalte", action="store_true", help="Arbeitsordner nach dem Lauf nicht loeschen")
+    ap.add_argument("--zeit", choices=["ruhig", "tor"], default="ruhig",
+                    help="ruhig (Vorgabe): S1 prueft die harte Grenze grenzen.start_s; tor: nur Attrappe, S1 ohne Urteil ueber Sekunden")
     a = ap.parse_args(argv)
     fehler = [f for f in a.fehler.split(",") if f]
     nur = [n for n in a.nur.split(",") if n]
@@ -54,6 +57,13 @@ def main(argv):
         return 2
     if a.ziel == "echt" and fehler:
         print("--fehler gibt es nur gegen die Attrappen", file=sys.stderr)
+        return 2
+    if a.zeit == "tor" and a.ziel != "attrappe":
+        print("--zeit tor gibt es nur gegen die Attrappe", file=sys.stderr)
+        return 2
+    if a.zeit == "tor" and "s1-eingabefeld-spaet" in fehler:
+        # Den spaeten Fehler erkennt nur die Grenze; im Modus tor waere er gruen.
+        print("--zeit tor und --fehler s1-eingabefeld-spaet schliessen sich aus (den Fehler erkennt nur die Grenze)", file=sys.stderr)
         return 2
     kpfad = a.konfig or os.path.join(HIER, "konfig.attrappe.json" if a.ziel == "attrappe" else "konfig.probelauf.json")
     eigener_ordner = a.arbeit is None
@@ -65,6 +75,7 @@ def main(argv):
             k["vault"] = os.path.realpath(a.vault)
         if a.kein_selbstwechsel:
             k.setdefault("attrappe", {})["kein_selbstwechsel"] = True
+        k["zeit"] = a.zeit
         if a.seite_ordner:
             k["seite_ordner"] = os.path.realpath(a.seite_ordner)
         elif k.get("seite_ordner"):

@@ -1,0 +1,14 @@
+{
+ "art": "wahl",
+ "liste": null,
+ "jetzt_ms": 1000001000,
+ "start": {
+  "harness": "pi",
+  "modell": "qwen3:8b",
+  "effort": "low",
+  "worker": false,
+  "arbeitsordner": "/heim/beispiel/projekt",
+  "route_modell": "qwen3:8b",
+  "grenze": false
+ }
+}

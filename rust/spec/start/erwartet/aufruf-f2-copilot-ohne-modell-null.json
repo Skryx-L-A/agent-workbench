@@ -1,0 +1,40 @@
+{
+ "exec": "copilot",
+ "harness_argv": [
+  "copilot",
+  "--disable-builtin-mcps",
+  "--additional-mcp-config",
+  "@<heim>/.copilot/wb-mcp.json",
+  "--session-id",
+  "<harness-kennung>"
+ ],
+ "stderr": "",
+ "suche_gestartet": true,
+ "gespraeche_danach": {
+  "s-2": {
+   "fassung": 1,
+   "harness": "copilot",
+   "arbeitsordner": "/heim/beispiel/projekt",
+   "route": "cloud-beispiel",
+   "kunde": "k-beispiel",
+   "kennung": "<harness-kennung>"
+  }
+ },
+ "zustandsordner_beim_start": "leer",
+ "harness_zeile": {
+  "aktionsname": "lauf.harness",
+  "argv": "copilot --disable-builtin-mcps --additional-mcp-config --session-id",
+  "effort": null,
+  "ergebnis": "vor_uebergabe",
+  "fassung": 2,
+  "harness": "copilot",
+  "modell": null,
+  "route": "cloud-beispiel",
+  "sitzung": "s-2"
+ },
+ "argv_ohne": [
+  "--model",
+  "--reasoning-effort",
+  "--auto-tier"
+ ]
+}

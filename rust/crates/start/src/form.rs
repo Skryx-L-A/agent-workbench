@@ -28,8 +28,14 @@ pub trait Startform {
     fn name(&self) -> Option<&str>;
     /// The harness, such as `claude` or `pi`.
     fn harness(&self) -> &str;
-    /// The model name the harness receives.
+    /// The model name the harness receives. The empty text when the start has no model: only `copilot` may leave it
+    /// out, and then the CLI chooses the model (contract 1, "copilot ohne Modell"). A model as text is never empty.
     fn modell(&self) -> &str;
+    /// Whether the start has no model, so the CLI chooses one (contract 1, "copilot ohne Modell"). The service can refuse
+    /// such a start of a worker with this.
+    fn modell_waehlt_cli(&self) -> bool {
+        self.modell().is_empty()
+    }
     /// The key of the route.
     fn route(&self) -> &str;
     /// The key of the customer, or `None` for a session without a customer.

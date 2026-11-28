@@ -1037,6 +1037,9 @@ nutzer_liste() {
 # reinstall the units of the package that run for a user with a running user manager (nutzer_liste) restart with `try-restart`, one call per
 # user for the running ones of core, bridge and holder (one start per unit; `try-restart` never starts a stopped unit). The start limit of the
 # units stays as it is: a unit that does not run after the call is named in one line, and the installation goes on (exit 0).
+# A unit of the three in the state failed gets `reset-failed` and one `start` (decision of the operator, 28.11.2026); a unit in the
+# state inactive stays off.
+# Before that, each user of nutzer_liste gets one `daemon-reload` of the user manager (decision of the operator, 28.11.2026).
 # The note /run/werkbank-paket-neustart comes only from the prerm of an earlier package (it stopped the units of SUDO_USER and noted the ones
 # that ran): for the user of the note, if that user passes nutzer_liste, exactly the noted units of the three start again; the note is removed in
 # every case. `dpkg-reconfigure` (DEBCONF_RECONFIGURE=1) replaces no file and restarts nothing.
@@ -1059,23 +1062,53 @@ if [ "${DEBCONF_RECONFIGURE:-}" != 1 ] && command -v systemctl >/dev/null 2>&1; 
     done
     notiz_nutzer=${notiz%% *}
     for n in $NL_GUT; do
-        art=try-restart liste=""
+        # The user manager reads the units again before any restart or start (decision of the operator, 28.11.2026): an upgrade that changes a
+        # unit restarts it with the new definition. A failure names the user with the uid; the restart still runs, the installation goes on.
+        if ! systemctl --user --machine="$n@" daemon-reload >/dev/null 2>&1; then
+            rl_pw=$(getent passwd "$n" 2>/dev/null) || rl_pw=""
+            rl_rest=${rl_pw#*:*:}
+            rl_uid=${rl_rest%%:*}
+            case "$rl_uid" in "" | *[!0-9]*) rl_uid=- ;; esac
+            echo "werkbank: daemon-reload fuer Nutzer $n (uid $rl_uid) gescheitert; ein Neustart nutzt die alte Definition der Einheiten; systemctl --user daemon-reload"
+            log "werkbank: daemon-reload gescheitert"
+        fi
+        # Each unit lands in at most one list, so it gets at most one start: `liste` (running, or noted by an old prerm) or `kaputt`
+        # (state failed; decision of the operator, 28.11.2026). A unit in the state inactive (stopped by the user) gets nothing.
+        art=try-restart liste="" kaputt=""
         for e in $EINHEITEN; do
             [ -f "$EINHEITEN_ORDNER/$e" ] || continue
             if [ "$n" = "$notiz_nutzer" ]; then
                 art=start
                 case " $notiz " in
-                    *" $e "*) liste="$liste $e" ;;
+                    *" $e "*)
+                        liste="$liste $e"
+                        continue
+                        ;;
                 esac
             elif systemctl --user --machine="$n@" is-active --quiet "$e" >/dev/null 2>&1; then
                 liste="$liste $e"
+                continue
+            fi
+            if systemctl --user --machine="$n@" is-failed --quiet "$e" >/dev/null 2>&1; then
+                kaputt="$kaputt $e"
             fi
         done
-        [ -n "$liste" ] || continue
-        echo "werkbank: Neustart der Dienste von $n:$liste; laufende Sitzungen enden, wartende und erteilte Freigaben verfallen"
-        # shellcheck disable=SC2086
-        systemctl --user --machine="$n@" "$art" $liste >/dev/null 2>&1 || true
-        for e in $liste; do
+        [ -n "$liste$kaputt" ] || continue
+        if [ -n "$liste" ]; then
+            echo "werkbank: Neustart der Dienste von $n:$liste; laufende Sitzungen enden, wartende und erteilte Freigaben verfallen"
+            # shellcheck disable=SC2086
+            systemctl --user --machine="$n@" "$art" $liste >/dev/null 2>&1 || true
+        fi
+        if [ -n "$kaputt" ]; then
+            # A failed unit starts again after the upgrade (decision of the operator, 28.11.2026): `try-restart` never starts it, so
+            # `reset-failed` clears the state and the start limit, then one `start`.
+            echo "werkbank: Start der gescheiterten Dienste von $n:$kaputt"
+            # shellcheck disable=SC2086
+            systemctl --user --machine="$n@" reset-failed $kaputt >/dev/null 2>&1 || true
+            # shellcheck disable=SC2086
+            systemctl --user --machine="$n@" start $kaputt >/dev/null 2>&1 || true
+        fi
+        for e in $liste $kaputt; do
             if ! systemctl --user --machine="$n@" is-active --quiet "$e" >/dev/null 2>&1; then
                 echo "werkbank: Einheit $e von $n laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status $e"
                 log "werkbank: Einheit nicht neu gestartet"

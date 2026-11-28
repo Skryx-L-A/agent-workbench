@@ -1,0 +1,1215 @@
+{
+ "liste": {
+  "fassung": 1,
+  "harness": "copilot",
+  "anbieter": "copilot",
+  "quelle": "halter-get-models",
+  "stand": "gemessen",
+  "grund": null,
+  "gemessen_ms": 1000000000,
+  "verworfen": 0,
+  "abgeschnitten": true,
+  "modelle": [
+   {
+    "modell": "m-001",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-002",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-003",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-004",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-005",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-006",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-007",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-008",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-009",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-010",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-011",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-012",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-013",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-014",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-015",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-016",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-017",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-018",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-019",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-020",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-021",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-022",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-023",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-024",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-025",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-026",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-027",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-028",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-029",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-030",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-031",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-032",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-033",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-034",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-035",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-036",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-037",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-038",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-039",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-040",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-041",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-042",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-043",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-044",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-045",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-046",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-047",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-048",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-049",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-050",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-051",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-052",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-053",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-054",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-055",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-056",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-057",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-058",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-059",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-060",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-061",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-062",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-063",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-064",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-065",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-066",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-067",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-068",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-069",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-070",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-071",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-072",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-073",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-074",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-075",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-076",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-077",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-078",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-079",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-080",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-081",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-082",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-083",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-084",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-085",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-086",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-087",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-088",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-089",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-090",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-091",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-092",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-093",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-094",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-095",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-096",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-097",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-098",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-099",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-100",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-101",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-102",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-103",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-104",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-105",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-106",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-107",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-108",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-109",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-110",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-111",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-112",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-113",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-114",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-115",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-116",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-117",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-118",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-119",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-120",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-121",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-122",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-123",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-124",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-125",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-126",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-127",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-128",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-129",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-130",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-131",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-132",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-133",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-134",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-135",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-136",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-137",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-138",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-139",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-140",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-141",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-142",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-143",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-144",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-145",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-146",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-147",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-148",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-149",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-150",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-151",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-152",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-153",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-154",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-155",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-156",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-157",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-158",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-159",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-160",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-161",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-162",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-163",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-164",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-165",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-166",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-167",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-168",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-169",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-170",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-171",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-172",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-173",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-174",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-175",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-176",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-177",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-178",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-179",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-180",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-181",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-182",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-183",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-184",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-185",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-186",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-187",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-188",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-189",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-190",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-191",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-192",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-193",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-194",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-195",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-196",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-197",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-198",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-199",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "m-200",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   }
+  ]
+ }
+}

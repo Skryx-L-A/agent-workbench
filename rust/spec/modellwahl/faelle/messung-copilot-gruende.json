@@ -1,0 +1,54 @@
+{
+ "art": "messung",
+ "harness": "copilot",
+ "gemessen_ms": 1000000000,
+ "antwort": {
+  "status": 200,
+  "form": "json",
+  "modelle": {
+   "gpt-6-luna": {
+    "capabilities.supports.reasoning_effort": [
+     "none",
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max"
+    ],
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "modell-b": {
+    "capabilities.supports.reasoning_effort": "anderer",
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   },
+   "modell-c": {
+    "capabilities.supports.reasoning_effort": [
+     "low"
+    ],
+    "model_picker_enabled": true,
+    "policy.state": null
+   },
+   "modell-d": {
+    "capabilities.supports.reasoning_effort": [
+     "low"
+    ],
+    "model_picker_enabled": null,
+    "policy.state": "enabled"
+   },
+   "modell-e": {
+    "capabilities.supports.reasoning_effort": [
+     "low"
+    ],
+    "model_picker_enabled": true,
+    "policy.state": "anderer"
+   },
+   "modell-f": {
+    "capabilities.supports.reasoning_effort": null,
+    "model_picker_enabled": true,
+    "policy.state": "enabled"
+   }
+  }
+ }
+}

@@ -694,3 +694,97 @@ fn der_letzte_start_und_eine_unlesbare_firmendatei() {
     assert_eq!(letzter(&c)["ergebnis"], json!("lauf.fortsetzung_fehlt"));
     beenden(p);
 }
+
+/// `letzter_start` is `gestartet` once `lauf` has sent the line `laeuft`, not at `Gestartet` of the view, and the end of that
+/// session (no code line after `laeuft`) does not change it. A viewer that connects later gets the same value.
+#[test]
+fn der_letzte_start_ist_gestartet_sobald_lauf_laeuft_schickt() {
+    let w = Wegwerf::neu("aufsicht-gestartet");
+    let s = start(&w, false);
+    let _gefragt = stelle(&w.0.join("st"), 0);
+    let p = Prozess::starten(&w, &s);
+    let mut c = Probe::neu(&w.socket(), false);
+    assert!(c.warte(Duration::from_secs(10), |p| {
+        p.nachrichten.iter().any(|m| m["art"] == "Startwahl")
+    }));
+    let letzter = |c: &Probe| {
+        arten(&c.nachrichten, "Schutzstand")
+            .last()
+            .expect("Schutzstand")["letzter_start"]
+            .clone()
+    };
+    assert_eq!(letzter(&c), Value::Null);
+
+    // a session that has been started and has not sent `laeuft` is no start yet: `Gestartet` of the view changes nothing
+    spielen(&w, "halten", b"65 lauf.fortsetzung_kaputt\n", 65);
+    let s1 = starten(&mut c);
+    warte_datei(&w, "verbunden");
+    let _ = c.zustand();
+    assert_eq!(
+        arten(&c.nachrichten, "Schutzstand").len(),
+        1,
+        "{:?}",
+        c.arten()
+    );
+    assert_eq!(letzter(&c), Value::Null);
+    std::fs::write(w.0.join("weiter"), "").expect("file");
+    warte_beendet(&mut c, &s1);
+    assert!(c.warte(
+        Duration::from_secs(10),
+        |p| arten(&p.nachrichten, "Schutzstand").len() == 2
+    ));
+    assert_eq!(letzter(&c)["ergebnis"], json!("lauf.fortsetzung_kaputt"));
+
+    // `laeuft` and a held connection: the session is started, while it still runs
+    spielen(&w, "halten", b"laeuft\n", 0);
+    let s2 = starten(&mut c);
+    warte_datei(&w, "verbunden");
+    assert!(
+        c.warte(Duration::from_secs(10), |p| arten(
+            &p.nachrichten,
+            "Schutzstand"
+        )
+        .len()
+            == 3),
+        "{:?}",
+        c.arten()
+    );
+    assert_eq!(letzter(&c)["ergebnis"], json!("gestartet"));
+    let zeit = letzter(&c)["zeit"].clone();
+    assert!(zeit.is_i64(), "{zeit}");
+    // a viewer that connects later gets the same value
+    let mut c2 = Probe::neu(&w.socket(), false);
+    assert!(c2.warte(Duration::from_secs(10), |p| {
+        p.nachrichten.iter().any(|m| m["art"] == "Startwahl")
+    }));
+    assert_eq!(letzter(&c2), json!({"zeit": zeit, "ergebnis": "gestartet"}));
+
+    // the end of that session brings no code line: nothing changes
+    std::fs::write(w.0.join("weiter"), "").expect("file");
+    warte_beendet(&mut c, &s2);
+    let _ = c.zustand();
+    assert_eq!(
+        arten(&c.nachrichten, "Schutzstand").len(),
+        3,
+        "{:?}",
+        c.arten()
+    );
+    assert_eq!(letzter(&c), json!({"zeit": zeit, "ergebnis": "gestartet"}));
+
+    // `laeuft` and an exit at once: the start counts whether the service saw the line while the child ran or at its end
+    spielen(&w, "zeile", b"laeuft\n", 0);
+    let s3 = starten(&mut c);
+    warte_beendet(&mut c, &s3);
+    assert!(
+        c.warte(Duration::from_secs(10), |p| arten(
+            &p.nachrichten,
+            "Schutzstand"
+        )
+        .len()
+            == 4),
+        "{:?}",
+        c.arten()
+    );
+    assert_eq!(letzter(&c)["ergebnis"], json!("gestartet"));
+    beenden(p);
+}

@@ -1,0 +1,33 @@
+{
+ "beschreibung": "Entscheid des Betreibers, 28.11.2026: der Kern war vor dem Upgrade failed: reset-failed und start, danach läuft er; Brücke und Halter waren inactive und bleiben aus",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  "0.1.0"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": []
+ },
+ "scheitert": {},
+ "notiz": null,
+ "gescheitert": {
+  "wb": [
+   "werkbank-kern.service"
+  ]
+ }
+}

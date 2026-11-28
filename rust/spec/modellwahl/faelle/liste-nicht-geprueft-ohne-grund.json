@@ -1,0 +1,15 @@
+{
+ "art": "liste",
+ "liste": {
+  "fassung": 1,
+  "harness": "pi",
+  "anbieter": "wb-lokal",
+  "quelle": "lokal-api-tags",
+  "stand": "nicht_geprueft",
+  "grund": null,
+  "gemessen_ms": 1000000000,
+  "verworfen": 0,
+  "abgeschnitten": false,
+  "modelle": []
+ }
+}

@@ -359,12 +359,14 @@ impl Sitzung {
     }
 
     /// The end of the child has come with `code`: the socket of the report is read empty first, then judged (section 18). Returns the
-    /// code the session ends with. Once only; later calls give `code` back.
-    pub(crate) fn ende_auswerten(&mut self, code: u32) -> u32 {
+    /// code the session ends with, and whether `lauf` sent the line `laeuft` (the service may have read it only now).
+    /// Once only; later calls give `code` back.
+    pub(crate) fn ende_auswerten(&mut self, code: u32) -> (u32, bool) {
         let Some(mut meldung) = self.meldung.take() else {
-            return code;
+            return (code, false);
         };
         let ende = meldung.auswerten_am_ende();
+        let laeuft = meldung.laeuft();
         // Nachtrag 28.11.2026: only the number of the dropped lines goes to the log, never a byte of them
         if meldung.verworfen() > 0 {
             use std::io::Write as _;
@@ -375,7 +377,7 @@ impl Sitzung {
                 meldung.verworfen()
             );
         }
-        match ende {
+        let code = match ende {
             Ende::Keine | Ende::Starter => code,
             Ende::Gemeldet { code, grund } => {
                 self.grund = Some(grund);
@@ -385,7 +387,8 @@ impl Sitzung {
                 self.grund = Some(GRUND_UNGUELTIG.to_owned());
                 CODE_UNGUELTIG
             }
-        }
+        };
+        (code, laeuft)
     }
 
     /// `true` once the end came with a valid line of `lauf` (section 18): `lauf` ended by itself with its own reason, before it ran the

@@ -1,0 +1,379 @@
+# Vertrag modellwahl: erkannte Modelle und Efforts je Harness und Anbieter (Fassung 1, Entwurf, Stand 28.11.2026)
+
+Herkunft: Entscheid des Betreibers, 28.11.2026:
+
+- „Ich will, dass die Werkbank automatisch erkennt bei jedem Harness, den wir unterstützen, bei jeder CLI und Anbieter, der
+  verbunden ist, welche Modelle mit welchen Effortstufen verfügbar sind und diese selbst wählen kann und dass man die dann in den
+  Einstellungen selbst auswählen kann, nicht in einem komplizierten Pfeil, sondern per normalem Schalter.“
+- „Bei einem Worker soll das Starten nicht funktionieren. Da bekommt der Orchestrator dann einen Fehler zurück. Wenn der Mensch
+  einen Orchestrator startet und dieser Fehler passiert, dann soll die Vorgabe der CLI ohne Effort starten und das Modell, das die
+  CLI wählt, einfach genommen werden. Der Mensch soll dann durch einen Hinweis darauf hingewiesen werden.“
+
+Dazu die Festlegung des Projekts vom selben Tag: Wählbar ist ein Modell, wenn es nach der jüngsten Messung verfügbar ist. Eine
+Denkstufe (hier wie in Vertrag 1 und 2 „Effort“) ist nur wählbar, wenn sie in der gemessenen Liste des Modells steht. Die Erkennung
+gilt für jeden Harness des Pilots: `copilot`, `pi` und `opencode`.
+
+Dieser Vertrag legt fest: die Form der erkannten Liste, die Regeln der Messung je Harness, die Regel „wählbar“, das Verhalten beim
+Start und was der Einstellungs-Teil liest. Er legt keine Ansicht fest. Gebaut ist der Schreiber der Liste von `copilot` im Halter
+(Abschnitt 3); die Fälle `messung-copilot-*` rechnet dort `modellwahl::tests::faelle_messung_copilot` nach. Alles andere ist nicht
+gebaut; die Fälle prüft `pruefen.py` mit einer eigenen Umsetzung der Regeln.
+
+## Dateien
+
+| Datei | Inhalt |
+|---|---|
+| `README.md` | dieser Vertrag |
+| `modellwahl.schema.json` | JSON-Schema der Liste (Fassung 1) |
+| `bau-faelle.py` | erzeugt `faelle/` und `erwartet/`; die erwarteten Werte stehen dort von Hand |
+| `pruefen.py` | prüft jeden Fall gegen das Schema und rechnet das Ergebnis mit den Regeln dieses Vertrags nach |
+| `faelle/`, `erwartet/` | je Fall eine Eingabe und das erwartete Ergebnis, gleicher Dateiname |
+
+## 1. Die erkannte Liste
+
+Eine Liste gilt für genau einen Harness und einen Anbieter. Sie ist ein JSON-Objekt mit genau diesen Schlüsseln:
+
+| Schlüssel | Typ | Bedeutung |
+|---|---|---|
+| `fassung` | `1` | Fassung der Form |
+| `harness` | `copilot`, `pi` oder `opencode` | der Harness |
+| `anbieter` | Kennung `^[a-z0-9][a-z0-9._-]{0,63}$` | `copilot` für das Ziel des Halters; `wb-lokal` für den lokalen Server der Route (Vertrag 1, Anbieter von `pi` und `opencode`) |
+| `quelle` | `halter-get-models`, `lokal-v1-models`, `lokal-api-tags` | woher die Liste kommt (Abschnitt 3) |
+| `stand` | `gemessen` oder `nicht_geprueft` | ob eine brauchbare Messung vorliegt |
+| `grund` | `null`, `keine_messung`, `quelle_nicht_erreichbar`, `antwort_ungueltig` | `null` genau bei `gemessen` |
+| `gemessen_ms` | Ganzzahl (Unix-Zeit in ms) oder `null` | Zeitpunkt der Messung oder des gescheiterten Versuchs; `null` nur bei `keine_messung` und nie bei `gemessen` |
+| `verworfen` | Ganzzahl ab 0 | Zahl der Namen, die die Namensregel verwarf (Abschnitt 2), auch doppelte |
+| `abgeschnitten` | Wahrheitswert | `true`, wenn die Quelle mehr als 200 gültige Namen hatte |
+| `modelle` | Liste, höchstens 200 Einträge | leer bei `nicht_geprueft` |
+
+Ein Eintrag in `modelle` hat genau diese Schlüssel:
+
+| Schlüssel | Typ | Bedeutung |
+|---|---|---|
+| `modell` | Name nach der Namensregel | der Name, wie die Quelle ihn liefert; je Liste einmal |
+| `verfuegbar` | `ja`, `nein`, `nicht_geprueft` | Ergebnis der Messung für dieses Modell |
+| `grund` | `null` oder ein Grund der Tabelle unten | `null` genau bei `ja` |
+| `efforts` | Liste von Werten des Harness oder `null` | die gemessenen Efforts des Modells, in der Reihenfolge der Werte des Harness (Vertrag 2, „Werte je Harness“); `[]` heißt: das Modell kennt keinen Effort; `null` heißt: nicht geprüft |
+
+| Grund | `verfuegbar` | Harness | Bedeutung |
+|---|---|---|---|
+| `policy_disabled` | `nein` | `copilot` | `policy.state` ist `disabled` |
+| `policy_anderer` | `nein` | `copilot` | `policy.state` hat einen anderen Wert (`anderer` in der Zeile des Halters) |
+| `picker_aus` | `nein` | `copilot` | `policy.state` ist `enabled`, `model_picker_enabled` ist `false` |
+| `policy_fehlt` | `nicht_geprueft` | `copilot` | `policy.state` fehlt |
+| `picker_fehlt` | `nicht_geprueft` | `copilot` | `policy.state` ist `enabled`, `model_picker_enabled` fehlt oder ist kein Wahrheitswert |
+| `kein_chat` | `nein` | `pi`, `opencode` | der Server nennt Fähigkeiten, aber nicht `completion` (etwa ein reines Einbettungsmodell) |
+
+Eine Liste, die das Schema oder eine dieser Regeln verletzt, ist ungültig (`modellwahl.liste_ungueltig`). Wer sie liest, behandelt
+sie wie `nicht_geprueft` (fail closed).
+
+Beispiel (gekürzt; die Werte stammen aus einer Messung mit Konto am 28.11.2026, Abschnitt 8):
+
+```json
+{"fassung": 1, "harness": "copilot", "anbieter": "copilot", "quelle": "halter-get-models", "stand": "gemessen", "grund": null,
+ "gemessen_ms": 1000000000, "verworfen": 0, "abgeschnitten": false,
+ "modelle": [{"modell": "gpt-6-luna", "verfuegbar": "nein", "grund": "picker_aus",
+              "efforts": ["none", "low", "medium", "high", "xhigh", "max"]},
+             {"modell": "gpt-4o-mini", "verfuegbar": "nein", "grund": "policy_disabled", "efforts": []}]}
+```
+
+**Ort.** Die Liste liegt je Harness und Anbieter als eigene Datei `<harness>-<anbieter>.json`. Wer sie schreibt, steht in Abschnitt 3.
+Ort und Rechte legt der Bau fest, mit Messung (Entscheid des Betreibers, 28.11.2026). Gebaut ist der Ort für `copilot` (Vertrag
+`halter`, Abschnitt 4, Punkt „Modellliste ablegen“): unter Linux in Schritt I der Ordner `modellwahl` neben der Kette des Halters,
+etwa `/heim/beispiel/.local/state/agent-workbench/halter/modellwahl/copilot-copilot.json`, Ordner 0700 und Datei 0600 der Kennung der
+Person. alt: „im Zustandsordner der Installation (Vertrag 1), etwa `/heim/beispiel/zustand/modellwahl/copilot-copilot.json`“. Grund: Der
+Halter schreibt nur in seinen eigenen Ordner, den der Einschluss sperrt; in Schritt II (Systemnutzer) erreicht er den Zustandsordner der
+Person nicht. Ein Leser nimmt die Datei nur, wenn der Ordner ein Ordner der eigenen Kennung mit genau 0700 und kein Verweis ist und die
+Datei eine reguläre Datei der eigenen Kennung mit 0600; sonst gilt „nicht geprüft“. Für `pi` und `opencode` misst der Leser selbst
+(Abschnitt 3); einen Ort dafür gibt es noch nicht (OPEN M4).
+
+**Zuletzt angefragt** (Entscheid des Betreibers, 28.11.2026). Neben der Liste von copilot liegt eine zweite Datei mit dem Modell der
+letzten Anfrage je Ziel, etwa `/heim/beispiel/.local/state/agent-workbench/halter/modellwahl/copilot-copilot.zuletzt.json`:
+`{"fassung": 1, "ziel": "copilot", "modell": <Name der Liste oder "anderer">, "gemessen_ms": <Ganzzahl>}`. `modell` ist `anfrage.model`
+der Zeile des Halters, also nur ein Name der gemessenen Liste, sonst `anderer` (Vertrag `halter`, Abschnitt 4, Punkt „Modell der
+Anfrage“). Der Halter kennt keine Sitzung; die Ansicht zeigt den Wert darum als „zuletzt angefragt“, nicht als Modell einer Sitzung.
+
+## 2. Grenzen: Namen, Werte, Geheimnisse
+
+- **Nur Namen der Quelle.** Ein Name in der Liste stammt aus der Antwort der Quelle: `data[].id` von `GET /models` (copilot, über
+  die Zeile des Halters) oder `data[].id` von `GET <ziel>/models` (lokaler Server). Ein Name aus einer Nutzereingabe, aus
+  `Startwahl`, aus der Einstellungsdatei oder aus einer Startdatei kommt nie in die Liste.
+- **Namensregel.** Ein Name gilt nur, wenn er (a) die Form von `modell` aus Vertrag 1 hat (1 bis 128 Zeichen aus
+  `[A-Za-z0-9._:/@+-]`) und (b) nicht tokenähnlich ist: kein Anfang aus `gho_`, `ghu_`, `ghp_`, `ghs_`, `ghr_`, `github_pat_`, `sk-`
+  (jede Schreibung), keines der Wörter `token`, `secret`, `key`, `session`, `credential` (jede Schreibung, auch als Teil), kein Teil
+  zwischen den Trennern `.`, `_`, `:`, `/`, `@`, `+`, `-` länger als 19 Zeichen. Die Regel (b) ist die des Halters (Vertrag
+  `halter`, Abschnitt 4, Punkt „Werte“), erweitert um die Trenner, die lokale Namen tragen (`qwen3:8b`, `huihui_ai/…`). Der
+  Halter prüft dazu die gehaltenen Geheimnisse; die Liste übernimmt nur Namen, die er schon durchgelassen hat.
+- **Keine Kürzung eines Namens.** Ein Name, der die Regel verletzt, fällt ganz weg und erhöht `verworfen`. Ein doppelter Name fällt
+  weg und erhöht `verworfen`. Es gibt keine abgeschnittenen oder umgeschriebenen Namen.
+- **Höchstens 200 Einträge** in der Reihenfolge der Quelle; danach `abgeschnitten: true`, weitere Namen zählen nicht.
+- **Feste Werte statt Text.** `verfuegbar`, `grund` und `efforts` kommen nur aus festen Listen. Ein Wert der Quelle außerhalb dieser
+  Listen wird nie übernommen: Er wird zu einem Grund (`policy_anderer`) oder fällt weg.
+- **Keine Geheimnisse.** Die Liste trägt keinen Schlüssel, kein Token, keinen Kopf, keine Adresse mit Zugangsdaten und keinen Text
+  der Antwort außer den Namen. Die Datei der Liste ist kein Geheimnis und darf in Ansicht und Protokoll stehen.
+- **Vergleich.** Ein Start trifft einen Eintrag nur bei genau gleichem Namen (Byte für Byte, auch Groß- und Kleinschreibung).
+
+## 3. Weg je Harness
+
+### copilot
+
+- **Quelle.** Die Antwort auf `GET /models` am Modell-Host des Ziels `copilot`, die die Copilot CLI bei jedem Start selbst abruft.
+  Nur der Halter sieht sie, denn nur er hält das Token. Er schreibt heute je gemessene Antwort eine Zeile `halter.antwortform` mit
+  `modelle` (je Name `policy.state`, `model_picker_enabled`, `capabilities.supports.reasoning_effort`; Vertrag `halter`, Abschnitt
+  4, Punkt „Modellliste“; `rust/crates/halter/src/antwortform.rs`, `Modell` und `modelle_json`).
+- **Abbildung.** `verfuegbar` ist `ja` genau bei `policy.state` gleich `enabled` und `model_picker_enabled` gleich `true`. Die
+  übrigen Fälle stehen in der Tabelle der Gründe. `efforts`: die Stufen des Halters (`none`, `low`, `medium`, `high`, `xhigh`, `max`)
+  aus `capabilities.supports.reasoning_effort`; fehlt das Feld, `[]`; hat es eine andere Form, `null`.
+- **Wann gemessen.** Nur während eines Laufs von copilot, denn erst die CLI ruft `GET /models`. Vor dem ersten Start gibt es keine
+  Messung: `stand` ist `nicht_geprueft`, `grund` `keine_messung`.
+- **Schreiber: der Halter** (Entscheid des Betreibers, 28.11.2026). Er misst `GET /models` des Ziels `copilot` immer, nicht nur hinter
+  dem Schalter `erststart_antwortform`, und legt die Liste nach Abschnitt 1 ab. Gebaut (Vertrag `halter`, Abschnitt 4, Punkt
+  „Modellliste ablegen“): Gemessen wird jedes `GET /models` an einem Ziel mit dem Schlüssel `anmeldung.copilot`; jede Messung ersetzt
+  die Liste, eine gescheiterte mit `nicht_geprueft` (`antwort_ungueltig`, vor dem Kopf des Ziels `quelle_nicht_erreichbar`). Der
+  Halter fragt nie selbst ab. Die Einträge stehen in Bytefolge der Namen, der Reihenfolge der Zeile des Halters. `verworfen` zählt
+  auch die Namen, die der Halter schon verwarf, und jeden doppelten. alt: „Heute misst er nur hinter dem Schalter und hält die Liste
+  nur bis zum Ende seines Laufs; beides ändert der Bau.“
+- **Höchstdauer: 24 Stunden** (86 400 000 ms) ab `gemessen_ms`, an der Grenze einschließlich (Entscheid des Betreibers,
+  28.11.2026). Danach, und wenn `gemessen_ms` nach dem Zeitpunkt der Wahl liegt, gilt sie als `nicht_geprueft`. Grund: Die Freigabe
+  eines Modells (`policy`) kann sich jederzeit ändern, und jeder Lauf von copilot misst neu.
+- **Echtes Modell.** Welches Modell die CLI wirklich anfragt, nennt die Zeile des Halters als `anfrage.model`, nur als Eintrag der
+  gemessenen Liste, sonst `anderer`. Der Halter legt den Wert der letzten Anfrage als „zuletzt angefragt“ neben die Liste (Abschnitt
+  1); die Ansicht zeigt ihn beim Rückfall (Abschnitt 5).
+
+### pi
+
+- **Quelle.** Der lokale Server am `ziel` der lokalen Route (Vertrag 2), nur lesend: `GET <ziel>/models` (OpenAI-Form, `data[].id`)
+  für die Namen, dazu, wenn der Server sie anbietet, `GET /api/tags` am selben Host und Port (Ollama-Form, `models[].name` und
+  `models[].capabilities`) für die Fähigkeiten. Kein Modellstart, kein Laden. `quelle` ist `lokal-api-tags`, wenn die zweite Antwort
+  brauchbar war, sonst `lokal-v1-models`. Scheitert die zweite Antwort, bleibt die erste gültig.
+- **pi selbst ist keine Quelle.** `pi --list-models` und der RPC-Befehl `get_available_models` nennen nur, was in der
+  Anbieter-Datei steht. Diese Datei schreibt „Lauf starten“ mit genau einem Modell, dem der Route (Vertrag 1, Startform `pi`). Die
+  Liste von pi sagt also nichts über den Server.
+- **Abbildung.** Jeder gültige Name aus `data[].id` ist ein Eintrag. Ohne Fähigkeiten: `ja`, `efforts: null`. Mit Fähigkeiten:
+  `ja` bei `completion`, sonst `nein` mit `kein_chat`; `efforts` bei `thinking` gleich `off`, `minimal`, `low`, `medium`, `high`,
+  sonst nur `off`. Die Stufen sind die, die pi 1.7.0 für ein Modell mit `"reasoning": true` anbietet (gemessen, Abschnitt 8).
+- **Anbieter-Datei mit `reasoning`** (Entscheid des Betreibers, 28.11.2026). „Lauf starten“ schreibt `"reasoning": true` an das
+  Modell der Anbieter-Datei, wenn die Liste für dieses Modell `thinking` meldet (`efforts` mehr als `off`). Ohne das bietet pi nur
+  `off` an, und ein `--thinking` hätte keine Wirkung (Abschnitt 8). Gebaut ist das nicht.
+- **Wann gemessen.** Vorschlag: der Leser misst bei jedem Start selbst, mit einer Frist von 2 s je Abruf: der Dienst vor dem
+  Schreiben der Startdatei (Abschnitt 5) und „Lauf starten“ beim Worker vor Schritt 4b (Vertrag 1). Die Ansicht misst für die
+  Einstellungen ebenso (OPEN M4). Damit ist eine lokale Liste nie älter als der Start.
+- **Andere Anbieter.** Im Pilot hat `pi` nur den Anbieter `wb-lokal` (Vertrag 1). Mit leerem `HOME` nennt pi keine Modelle („No
+  models available“). Jeder andere Anbieter ist `nicht_geprueft` und für einen Worker nie wählbar.
+
+### opencode
+
+- **Quelle.** Derselbe lokale Server wie bei `pi`, auf demselben Weg. opencode selbst ist auch hier keine Quelle: Seine Liste
+  (`opencode models`, `opencode api model.list`) nennt das Modell der Konfigurationsdatei von „Lauf starten“ und dazu eingebaute
+  Cloud-Modelle des Anbieters `opencode`, auch mit leerem `HOME`, mit `OPENCODE_PURE=1` und ohne Abruf von models.dev (gemessen,
+  Abschnitt 8). Die Liste dieses Vertrags übernimmt nur den Anbieter `wb-lokal`.
+- **Abbildung.** Wie bei `pi`; `efforts` bei `thinking` gleich `low`, `medium`, `high`, sonst `[]`. Die Stufen sind die Varianten,
+  die opencode 2.3.2 für ein Modell von `wb-lokal` anbietet (gemessen, Abschnitt 8). Der Eintrag `options.reasoningEffort` nimmt
+  zwar alle sieben Werte an (Vertrag 2), wählbar sind aber nur diese drei, bis weitere an einer Anfrage gemessen sind (Entscheid des
+  Betreibers, 28.11.2026).
+
+## 4. Regel „wählbar“
+
+Für einen Start mit Harness `h`, Modell `m` und dem weitergegebenen Effort `e` (Vertrag 1, Abschnitt „Effort immer
+ausdrücklich“) prüft der Leser in dieser Reihenfolge:
+
+1. **nicht geprüft**: Es gibt keine Liste für `h` und den Anbieter, oder sie ist ungültig, hat `stand` `nicht_geprueft`, ist älter
+   als die Höchstdauer oder stammt aus der Zukunft.
+2. **keine wählbar**: Kein Eintrag hat `verfuegbar` `ja`.
+3. **Modell nicht wählbar**: Kein Eintrag heißt genau `m`, oder sein `verfuegbar` ist nicht `ja` (auch `nicht_geprueft`).
+4. **Effort nicht wählbar**: `e` ist gesetzt, nicht der neutrale Effort des Harness und steht nicht in `efforts` des Eintrags (auch
+   bei `efforts: null`). Neutral ist bei `copilot` `none` (die CLI sendet dann kein Feld, Vertrag 1, gemessen am 27.11.2026) und bei
+   `pi` `off`; `opencode` hat keinen neutralen Effort, denn er sendet jeden Wert als `reasoning_effort` (Vertrag 2).
+5. Sonst ist der Start wählbar.
+
+Die Grenze der Admins (Vertrag 1, Stufe 18) gilt daneben unverändert. Wählbar heißt nicht erlaubt; ein Start muss beides bestehen.
+
+## 5. Verhalten beim Start
+
+### Worker
+
+**Merkmal Worker** (Entscheid des Betreibers, 28.11.2026): die Option `--worker` im Aufruf von „Lauf starten“ (Vertrag 1, Abschnitt
+„Modell oder Effort beim Worker nicht wählbar“). Nur der Dienst setzt sie, bei `Starten` mit `orchestrator` und beim Start nach einer
+Anforderung. Sie macht „Lauf starten“ nur strenger: Ohne sie prüft es keine Modellwahl.
+
+Ein Worker startet nie mit einem Ausweichen. Auch „nicht geprüft“ bricht ab (Entscheid des Betreibers, 28.11.2026). Jede Lage außer 5 endet in „Lauf starten“ mit Exit 69 und einem eigenen Code: 1 mit
+`lauf.modellwahl_nicht_geprueft`, 2 und 3 mit `lauf.modell_nicht_waehlbar`, 4 mit `lauf.effort_nicht_waehlbar`. Schritt, Codes,
+Meldung an den Dienst und die Frist des Dienstes stehen in Vertrag 1, Abschnitt „Modell oder Effort beim Worker nicht wählbar“. Der
+Dienst gibt den Grund unverändert an den Orchestrator (`abgelehnt lauf.modell_nicht_waehlbar`); der Weg geht über den Meldeweg und
+die Stelle (Vertrag 1, „Worker anfordern“; Vertrag `dienst`, Nachtrag „Kanal zur Stelle“, Punkt 10). Ein Worker ohne Modell kommt
+nicht bis zu dieser Prüfung: Ihn lehnt schon der Dienst mit `worker_ohne_modell` ab (Vertrag 1, derselbe Abschnitt).
+
+### Vom Menschen gestartet
+
+Ein Start ohne Merkmal Worker (auch ein Orchestrator, den ein Mensch startet) endet in den Lagen 1 bis 4 nicht, sondern nimmt einen
+Rückfall und zeigt einen Hinweis. **Der Dienst entscheidet den Rückfall** vor dem Schreiben der Startdatei, mit den Regeln dieses
+Vertrags, und zeigt den Hinweis (Entscheid des Betreibers, 28.11.2026). Er schreibt die Startdatei gleich in der Form des Rückfalls;
+„Lauf starten“ prüft ohne `--worker` keine Modellwahl und braucht keine neue Meldezeile.
+
+Grundsatz (Wortlaut des Betreibers, Herkunft oben): die Vorgabe der CLI ohne Effort, das Modell, das die CLI wählt, und ein Hinweis.
+
+**Der Weg ohne Modell ist nicht der Rückfall** (Entscheid des Betreibers, 28.11.2026). Den Weg ohne Modell und ohne Effort beschreibt
+Vertrag 1 (Nachtrag zum Start ohne Modell, nur `copilot`). Er ist gebaut, aber er ist nicht der Rückfall, bis (a) oder (b) gemessen ist.
+Grund, gemessen mit Konto am 28.11.2026 (CLI 1.0.88): Ohne `--model` schickt die CLI keinen Chat-Aufruf; ihr Log meldet „Auto-mode
+unavailable and no fallback model could be resolved.“. Der Rückfall ist darum, in dieser Reihenfolge:
+
+- **(a) Modell, ohne Effort** (gilt jetzt; Messung mit Konto folgt, OPEN M11). Der Start trägt `--model` mit dem Modell der Route,
+  sonst dem Modell des Starts, und keinen Effort: bei `copilot` kein `--reasoning-effort`, bei `pi` kein `--thinking`, bei `opencode`
+  kein `options.reasoningEffort`. Ist das Modell nicht verfügbar, wählt die CLI ihren eigenen Rückfall (gemessen mit Konto: „Model
+  'gpt-6-luna' from CLI argument is not available. Falling back to next option“). Weg `ohne_effort`.
+- **(b) Wahl der Werkbank** (erst, wenn (a) gemessen mit 400 scheitert). Der Dienst nimmt ein Modell mit `verfuegbar` `ja` aus der
+  Liste des Halters (Abschnitt 3) und zeigt den Hinweis „Wahl der Werkbank“. Welches, legt der Vertrag fest, sobald (b) gilt; bis
+  dahin gibt es diesen Weg nicht.
+- **(c) `auto` bleibt gesperrt.** `--model auto` und `POST /auto` sind nie ein Rückfall (Vertrag `halter`, `POST /auto` trägt ein
+  `access_token`).
+
+| Lage | Weg | Hinweis |
+|---|---|---|
+| 1 nicht geprüft | `ohne_effort`, mit passender Grenze `neutraler_effort` | `modellwahl.nicht_geprueft` |
+| 2 keine wählbar | wie 1 | `modellwahl.keine_waehlbar` |
+| 3 Modell nicht wählbar | wie 1 | `modellwahl.modell_nicht_waehlbar` |
+| 4 Effort nicht wählbar | wie 1 | `modellwahl.effort_nicht_waehlbar` |
+
+**Route, festes Modell und Grenze beim Rückfall (Projektentscheid, 28.11.2026, Lesart zu bestätigen: OPEN M10).** Die Vorgabe der
+Firma hebt der Rückfall nie still aus:
+
+1. **Festes Modell der Route.** Trägt die Route ein `modell` (Vertrag 2), nimmt der Rückfall genau dieses Modell. Ein Start ohne Modell
+   oder mit einem anderen endet dort mit `start.modell_route` (Vertrag 1, Stufe 15; gemessen mit der Vorgabe des Pakets, Route
+   `copilot` mit festem Modell), und der Modellweg lässt nur das Modell der Route durch.
+2. **Grenze.** Passt ein Eintrag der Grenze (Vertrag 2, Block `effort`) zu Harness und Klasse der Route, gleich welches `modell` er
+   nennt, gibt der Rückfall den neutralen Effort ausdrücklich weiter (Weg `neutraler_effort`): bei `copilot` `--reasoning-effort none`
+   (die CLI sendet dann kein Feld, gemessen am 27.11.2026), bei `pi` `--thinking off`, bei `opencode` keinen Eintrag. Grund: Ohne
+   Option sendet die CLI selbst einen Effort (`medium`, Vertrag 1, „Effort immer ausdrücklich“), den die Grenze nicht prüfen könnte.
+   Gemessen: Eine Grenze mit `modell` passt zu einem Start ohne Modell nicht (Stufe 18 bestanden); eine Grenze ohne `modell` lehnt ihn
+   mit `start.effort_grenze` ab.
+3. Der Rückfall durchläuft danach die Prüfung von Vertrag 1 unverändert, auch Stufe 18. Verbietet die Grenze `none` (OPEN 41 von
+   Vertrag 1), endet auch der Start des Menschen mit `start.effort_grenze`: Die feste Vorgabe gilt. Der Rückfall übergeht nie die Route,
+   das Modell der Route, die Grenze oder die Vorgabe der Firma (`lauf.vorgabe_route_abweichend`).
+
+- Ohne Grenze weicht `ohne_effort` bei `copilot` von „Effort immer ausdrücklich“ (Vertrag 1, Rückfall `none`) ab: Das ist der Wortlaut
+  des Betreibers für den Rückfall; Vertrag 1 übernimmt die Ausnahme mit dem Bau.
+- Ein Start, der schon ohne Modell kommt (`modell` fehlt), wird nicht geprüft (Vertrag 1, Nachtrag zum Start ohne Modell).
+- **Hinweis und echtes Modell.** Der Dienst zeigt den Hinweis an der Sitzung und, sobald gemessen, das echte Modell: bei copilot den
+  Wert „zuletzt angefragt“ des Halters (Abschnitt 1), bei `pi` und `opencode` das Modell der Route.
+
+### „nicht geprüft“ je Fall
+
+| Fall | Worker | vom Menschen gestartet |
+|---|---|---|
+| copilot vor dem ersten Lauf (keine Messung) | Abbruch `lauf.modellwahl_nicht_geprueft` | Rückfall (a), Hinweis `modellwahl.nicht_geprueft`; dieser Lauf misst die Liste |
+| copilot, Liste älter als 24 h | Abbruch `lauf.modellwahl_nicht_geprueft` | Rückfall (a), Hinweis |
+| copilot, Antwort ungültig (Status, Form) | Abbruch `lauf.modellwahl_nicht_geprueft` | Rückfall (a), Hinweis |
+| lokaler Server nicht erreichbar oder Antwort ungültig | Abbruch `lauf.modellwahl_nicht_geprueft` | Rückfall (a), Hinweis; der Harness scheitert dann selbst an der ersten Anfrage |
+| Eintrag `nicht_geprueft` (etwa `picker_fehlt`) | Abbruch `lauf.modell_nicht_waehlbar` | Rückfall (a), Hinweis `modellwahl.modell_nicht_waehlbar` |
+| `efforts: null` und ein Effort außer dem neutralen | Abbruch `lauf.effort_nicht_waehlbar` | Rückfall (a), Hinweis |
+
+Grund für den Abbruch bei „nicht geprüft“: Für einen Worker gibt es kein Ausweichen, und ein ungeprüftes Modell kann unverfügbar sein.
+Grund für den Rückfall beim Menschen: Vor der ersten Messung gibt es in den Einstellungen nichts zu wählen; der erste Lauf misst.
+
+## 6. Was der Einstellungs-Teil liest
+
+Die Einstellungen bieten die Wahl per Schalter an. Die Form der Ansicht legt dieser Vertrag nicht fest. Sie liest je Harness und
+Anbieter genau eine Liste nach Abschnitt 1 und daraus nur:
+
+- `stand`, `grund` und `gemessen_ms` der Liste: ob es etwas zu wählen gibt und wie alt die Messung ist;
+- je Eintrag `modell`, `verfuegbar`, `grund` und `efforts`: wählbar ist ein Eintrag mit `ja`; ein Effort nur aus `efforts` des
+  gewählten Modells, dazu der neutrale Effort des Harness;
+- `verworfen` und `abgeschnitten`: ob die Liste vollständig ist.
+
+Die Grenze der Admins (Vertrag 2, Block `effort`) bleibt eine eigene Einschränkung. Eine Wahl des Nutzers ist kein Name für die
+Liste: Gespeichert wird sie als Vorgabe des Nutzers (Vertrag `regelebenen`), und beim Start prüft Abschnitt 4 sie erneut.
+
+## 7. Fälle
+
+Drei Arten, je Fall `faelle/<name>.json` und `erwartet/<name>.json`:
+
+| Art | Eingabe | Erwartet | Fälle |
+|---|---|---|---|
+| `messung` | copilot: `antwort` mit `status`, `form` und `modelle` wie in der Zeile des Halters; lokal: `v1_models` und `api_tags` mit `status` und `koerper` | `liste` | `messung-*` (15) |
+| `liste` | `liste` | `gueltig`, sonst `code` `modellwahl.liste_ungueltig` | `liste-*` (18) |
+| `wahl` | `liste` (oder `null`), `jetzt_ms`, `start` mit `harness`, `modell`, `effort` (weitergegeben), `worker`, `arbeitsordner`, `route_modell` (Modell der Route oder `null`), `grenze` (ein Eintrag der Grenze passt zu Harness und Klasse) | `start`, `abbruch` mit `exit` und `code`, oder `rueckfall` mit `weg` (`ohne_effort`, `neutraler_effort`), `modell` und `hinweis` | `wahl-*` (41) |
+
+Die Zeitpunkte sind neutrale Zahlen (`1000000000`), keine Daten. Prüfweg wie bei den anderen Verträgen (`rust/gates.sh vertraege`):
+
+```sh
+python3 -I rust/spec/modellwahl/bau-faelle.py            # Fälle neu erzeugen
+<python mit jsonschema> -I rust/spec/modellwahl/pruefen.py  # Exit 0 bei 0 Fehlern; ohne jsonschema Exit 2 (--ohne-schema)
+```
+
+## 8. Messungen (28.11.2026, ohne Konto, ohne Schlüssel)
+
+Alle Messungen liefen auf dem Entwicklungsrechner (macOS) mit eigenem, leerem `HOME` und eigener Konfiguration in der Form von
+„Lauf starten“; die Basis-URL der Anbieter-Datei zeigte auf einen geschlossenen Port. Kein Anbieter wurde erreicht, kein Modell
+geladen. Die Fassungen sind neuer als die des Pakets (pi 1.6.1, opencode 1.19.5); die Messungen sind darum dort zu wiederholen
+(OPEN M6).
+
+| Harness, Fassung | Befehl | Ausgabe (gekürzt) | Laufzeit |
+|---|---|---|---|
+| pi 1.7.0 | `pi --list-models`, leeres `HOME` | „No models available“, rc 0 | 0,18 s |
+| pi 1.7.0 | `pi --list-models`, Anbieter-Datei wie „Lauf starten“ (ein Modell, ohne `reasoning`) | eine Zeile `wb-lokal qwen3:8b … thinking no`, rc 0 | 0,19 s |
+| pi 1.7.0 | `pi --mode rpc --provider wb-lokal --model qwen3:8b`, Befehle `get_available_models` und `get_available_thinking_levels` | `"reasoning": false`; Stufen `["off"]` | unter 0,1 s ohne die 3 s Wartezeit des Skripts |
+| pi 1.7.0 | wie oben, Modell mit `"reasoning": true` | Stufen `["off", "minimal", "low", "medium", "high"]` | wie oben |
+| pi 1.7.0 | wie oben, `thinkingLevelMap` mit `minimal: null` | Stufen `["off", "low", "medium", "high"]` | wie oben |
+| opencode 2.3.2 | `opencode models --standalone`, leeres `HOME`, Umgebung wie der Einschluss | 12 Modelle `opencode/*`, rc 0 | 1,91 s |
+| opencode 2.3.2 | dasselbe mit der Konfigurationsdatei von „Lauf starten“ | dieselben 12 und `wb-lokal/qwen3:8b` | 0,86 bis 1,46 s |
+| opencode 2.3.2 | `opencode api --standalone model.list` | je Modell `variants`; `wb-lokal/qwen3:8b`: `low`, `medium`, `high` (mit und ohne `reasoning`) | 2,41 s |
+| Ollama 0.40.13 | `GET /v1/models`, `GET /api/tags` am lokalen Server | 21 Namen; `capabilities` je Name, etwa `["embedding"]` oder `["completion", "tools", "thinking"]` | 0,017 s und 0,018 s |
+| lokaler Weiterleiter | `GET /v1/models`, `GET /api/tags` am Port 11434 | dieselben 21 Namen, je mit `capabilities` | 0,43 s und 0,040 s |
+
+Copilot wurde nicht gestartet. Die Werte des Beispiels in Abschnitt 1 stammen aus einer Messung mit Konto über den Halter (CLI 1.0.88,
+Konto Free): 46 Modelle, 7 mit `policy.state` `enabled`, alle 7 mit `model_picker_enabled` `false`; die CLI fiel auf `gpt-4o-mini`
+zurück, das nicht freigegeben war, und bekam 400 `invalid_reasoning_effort`.
+
+Folgen der Messung:
+
+- **pi kennt heute nur `off`.** Die Anbieter-Datei von „Lauf starten“ nennt das Modell ohne `"reasoning": true`
+  (`rust/crates/lauf/src/harness.rs`, `pi_anbieter`). pi bietet dann nur `off` an und senkt nach seiner Dokumentation jede andere
+  Stufe auf eine unterstützte ab. Ein `--thinking low` hat damit heute keine Wirkung (hergeleitet aus der Dokumentation von pi, nicht
+  an einer Anfrage gemessen). Bedarf an Vertrag 1 (Abschnitt 9).
+- **opencode bietet Cloud-Modelle ohne Schlüssel an.** Die Liste von opencode nennt auch mit leerem `HOME` zwölf Modelle des
+  Anbieters `opencode`. Der Einschluss sperrt deren Ziel (Vertrag 1, E5); diese Liste übernimmt sie nie.
+
+## 9. Bedarf an andere Verträge
+
+| Vertrag | Bedarf |
+|---|---|
+| `start` (Vertrag 1) | Schritt 4b, die Codes, `worker_ohne_modell` und die Option `--worker` stehen dort. Startform `pi`: `"reasoning": true`, wenn die Liste für das Modell `thinking` meldet (Abschnitt 3). |
+| `halter` | gebaut: `GET /models` des Ziels `copilot` immer messen, nicht nur hinter `erststart_antwortform`; die Liste und „zuletzt angefragt“ nach Abschnitt 1 dauerhaft ablegen (Vertrag `halter`, Abschnitt 4, Punkt „Modellliste ablegen“). |
+| `dienst` | `--worker` setzen; Rückfall vor dem Schreiben der Startdatei entscheiden; Hinweis und „zuletzt angefragt“ in der Sitzungsliste; Frist und Antwort an den Orchestrator (Vertrag 1). |
+| `einstellungen` | keiner; die Grenze bleibt, wie sie ist. |
+
+## Entscheide des Betreibers (28.11.2026)
+
+| Frage | Entscheid | Ort in diesem Vertrag |
+|---|---|---|
+| Merkmal Worker | Option `--worker`, nur vom Dienst gesetzt; sie macht „Lauf starten“ nur strenger | Abschnitt 5, Worker |
+| Rückfall beim Menschen | der Dienst entscheidet vor dem Schreiben der Startdatei und zeigt den Hinweis | Abschnitt 5 |
+| Weg des Rückfalls | nicht ohne Modell; (a) Modell der Route ohne Effort, (b) Wahl der Werkbank erst nach Messung von (a) mit 400, (c) `auto` bleibt gesperrt | Abschnitt 5 |
+| „nicht geprüft“ beim Worker | Abbruch | Abschnitt 5 |
+| Messung copilot | der Halter misst immer und legt die Liste ab; Ort und Rechte legt der Bau mit Messung fest | Abschnitte 1 und 3 |
+| Höchstdauer | 24 h | Abschnitt 3 |
+| Frist des Dienstes | 330 s als Obergrenze | Vertrag 1 |
+| Echtes Modell | „zuletzt angefragt“ je Ziel neben der Liste | Abschnitt 1 |
+| pi | `"reasoning": true` nach der Liste | Abschnitt 3 |
+| opencode | wählbar `low`, `medium`, `high`, bis gemessen | Abschnitt 3 |
+
+## OPEN
+
+- **M4 Messung für die Einstellungen** bei lokalen Servern: wann und von wem.
+- **M6 Fassungen des Pakets.** Die Messungen von pi und opencode sind mit den Fassungen des Pakets zu wiederholen (nächster Lauf in
+  einer Wegwerf-VM).
+- **M8 `none` bei copilot.** Die Copilot CLI meldete mit Konto „Reasoning effort 'none' is not supported for model 'gpt-6-luna'“,
+  obwohl `GET /models` `none` für dieses Modell nennt. Ob `none` dort neutral ist, klärt ein Lauf mit Konto.
+- **M9 `minimal` bei copilot.** Die Stufen des Halters kennen `minimal` nicht; nennt `GET /models` es, wird es in der Zeile zu
+  `anderer` und fällt aus `efforts` heraus. Klärt ebenfalls ein Lauf mit Konto.
+- **M10 Grenze beim Rückfall.** Zu bestätigen: Jeder Eintrag der Grenze, der zu Harness und Klasse passt, auch einer mit `modell`,
+  führt zum Weg `neutraler_effort` (Abschnitt 5). Das feste Modell der Route nimmt der Rückfall immer; ein Weg, der es übergeht, gibt es
+  nicht (er höbe die feste Vorgabe der Firma still aus).
+- **M11 Rückfall (a) messen.** Ein Lauf mit Konto misst `--model <Modell der Route>` ohne `--reasoning-effort`: welchen Rückfall die
+  CLI wählt, welchen Effort sie sendet und ob die Antwort 200 oder 400 ist. Scheitert (a) mit 400, gilt (b) „Wahl der Werkbank“, und
+  dieser Vertrag legt dann fest, welches Modell der Liste der Dienst nimmt.
+
+<!-- vom Bauvorgang angefuegt -->
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.
+> Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
+> sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
+> *Named here, not shipped here.*

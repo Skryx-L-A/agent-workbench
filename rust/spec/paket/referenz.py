@@ -1486,6 +1486,8 @@ def vorgabe_block_code(text):
 # ---------------------------------------------------------------------------------------------------- Upgrade und laufende Dienste
 # Entscheid des Betreibers, 28.11.2026 (README, „Upgrade und laufende Dienste“): `prerm` und `postinst` nehmen jeden Nutzer mit laufendem
 # Nutzer-Manager aus `loginctl`; nach einem Upgrade nur `try-restart`; ein Fehlschlag wird genannt, `postinst` endet mit 0.
+# Entscheid des Betreibers, 28.11.2026: vor dem Neustart je Nutzer `daemon-reload` des Nutzer-Managers (Aufruf `<nutzer> daemon-reload`).
+# Entscheid des Betreibers, 28.11.2026: Einheiten im Zustand failed (Feld `gescheitert`) bekommen `reset-failed` und `start`.
 
 EINHEITEN_START = ("werkbank-kern.service", "werkbank-bruecke.service", "wb-halter.service")
 EINHEITEN_STOPP = ("wb-halter.service", "werkbank-bruecke.service", "werkbank-kern.service")
@@ -1536,15 +1538,25 @@ def neustart_ablauf(fall):
             zeilen.append(f"werkbank: Nutzer mit uid {u} uebersprungen, der Name ist nicht gueltig; seine Dienste starten nicht neu")
     notiz = (fall.get("notiz") or "").split()
     for n in gut:
+        # Entscheid des Betreibers, 28.11.2026: je Nutzer zuerst daemon-reload; scheitert es, steht der Nutzer mit uid in einer Zeile
+        aufrufe.append(f"{n} daemon-reload")
+        if "daemon-reload" in fall.get("scheitert", {}).get(n, []):
+            zeilen.append(f"werkbank: daemon-reload fuer Nutzer {n} (uid {fall['passwd'][n]}) gescheitert; ein Neustart nutzt die alte Definition "
+                          "der Einheiten; systemctl --user daemon-reload")
         if notiz and notiz[0] == n:
             art, liste = "start", [e for e in EINHEITEN_START if e in notiz[1:]]
         else:
             art, liste = "try-restart", [e for e in EINHEITEN_START if e in fall.get("aktiv", {}).get(n, [])]
-        if not liste:
-            continue
-        zeilen.append(f"werkbank: Neustart der Dienste von {n}: {' '.join(liste)}; laufende Sitzungen enden, wartende und erteilte Freigaben verfallen")
-        aufrufe.append(f"{n} {art} {' '.join(liste)}")
-        for e in liste:
+        # Entscheid des Betreibers, 28.11.2026: eine Einheit im Zustand failed, die in keiner Liste steht, bekommt reset-failed und einen start;
+        # eine Einheit im Zustand inactive bleibt aus
+        kaputt = [e for e in EINHEITEN_START if e not in liste and e in fall.get("gescheitert", {}).get(n, [])]
+        if liste:
+            zeilen.append(f"werkbank: Neustart der Dienste von {n}: {' '.join(liste)}; laufende Sitzungen enden, wartende und erteilte Freigaben verfallen")
+            aufrufe.append(f"{n} {art} {' '.join(liste)}")
+        if kaputt:
+            zeilen.append(f"werkbank: Start der gescheiterten Dienste von {n}: {' '.join(kaputt)}")
+            aufrufe += [f"{n} reset-failed {' '.join(kaputt)}", f"{n} start {' '.join(kaputt)}"]
+        for e in liste + kaputt:
             if e in fall.get("scheitert", {}).get(n, []):
                 zeilen.append(f"werkbank: Einheit {e} von {n} laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status {e}")
     return {"aufrufe": aufrufe, "ausgabe": zeilen, "rc": 0}

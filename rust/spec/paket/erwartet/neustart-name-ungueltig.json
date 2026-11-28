@@ -1,5 +1,6 @@
 {
  "aufrufe": [
+  "wb daemon-reload",
   "wb try-restart werkbank-kern.service werkbank-bruecke.service wb-halter.service"
  ],
  "ausgabe": [

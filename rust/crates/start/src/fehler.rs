@@ -40,6 +40,8 @@ pub enum Fehler {
     HarnessUnbekannt,
     /// Stage 13a: `effort` is no effort value of the harness (contract 2, block `effort`).
     EffortUnbekannt,
+    /// Stage 13b: `copilot` without `modell` (missing or `null`), but `effort` is a text (contract 1, "copilot ohne Modell").
+    EffortOhneModell,
     /// Stage 14: `route` is not in the settings file.
     RouteUnbekannt,
     /// Stage 15: the route carries a model and `modell` of the start is not exactly equal to it.
@@ -75,6 +77,7 @@ impl Fehler {
             Self::MarkerForm => "start.marker_form",
             Self::HarnessUnbekannt => "start.harness_unbekannt",
             Self::EffortUnbekannt => "start.effort_unbekannt",
+            Self::EffortOhneModell => "start.effort_ohne_modell",
             Self::RouteUnbekannt => "start.route_unbekannt",
             Self::ModellRoute => "start.modell_route",
             Self::KundeUnbekannt => "start.kunde_unbekannt",
@@ -105,6 +108,7 @@ impl Fehler {
             Self::MarkerForm => "Marker haben falsche Form",
             Self::HarnessUnbekannt => "Harness unbekannt",
             Self::EffortUnbekannt => "Effort fuer diesen Harness unbekannt",
+            Self::EffortOhneModell => "Effort ohne Modell",
             Self::RouteUnbekannt => "Route unbekannt",
             Self::ModellRoute => "Modell passt nicht zur Route",
             Self::KundeUnbekannt => "Kunde unbekannt",
@@ -135,6 +139,7 @@ impl Fehler {
             Self::MarkerForm => 120,
             Self::HarnessUnbekannt => 130,
             Self::EffortUnbekannt => 131,
+            Self::EffortOhneModell => 132,
             Self::RouteUnbekannt => 140,
             Self::ModellRoute => 150,
             Self::KundeUnbekannt => 160,
@@ -281,6 +286,12 @@ mod tests {
                 131,
                 "start.effort_unbekannt",
                 "Effort fuer diesen Harness unbekannt",
+            ),
+            (
+                Fehler::EffortOhneModell,
+                132,
+                "start.effort_ohne_modell",
+                "Effort ohne Modell",
             ),
             (
                 Fehler::EffortGrenze,
