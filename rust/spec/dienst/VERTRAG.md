@@ -1067,6 +1067,9 @@ Kern gehen.
    - Die Sitzung ist selbst ein Worker: `orchestrator_ist_worker` („Orchestrator ist selbst ein Worker“). Es gibt nur eine Ebene.
    - Der `kunde` der Start-Struktur ist ein anderer als der des Orchestrators (auch `null` gegen einen Kunden): `orchestrator_fremder_kunde`
      („Kunde weicht vom Orchestrator ab“). Grund: kein Übertrag zwischen Kundenräumen (A53).
+   - Die Start-Struktur trägt kein Modell (nur `copilot` darf es weglassen, dann wählt die CLI): `worker_ohne_modell` („Worker braucht ein
+     Modell“), vor dem Laden der Einstellungen (Nachtrag 28.11.2026; Vertrag 1, Abschnitt „Modell oder Effort beim Worker nicht wählbar“).
+     Grund: Ein Worker braucht immer ein Modell; ohne `orchestrator` bleibt der Weg ohne Modell offen.
 3. **Nachricht `Agenten` im Lauf.** Der Raumkern hat keine Worker. Der Dienst schickt darum seine eigene Nachricht an der Stelle der des Raumkerns,
    wie bei der `Sitzungsliste` (DI12 Punkt 2):
    `{"art": "Agenten", "agenten": [{"worker", "sitzung", "rolle", "modell", "zustand", "nr", ("code")} …]}` in der Reihenfolge des Starts.
@@ -1391,6 +1394,7 @@ Die Felder legen `rust/spec/regelebenen/README.md` Abschnitt 15 und `rust/spec/s
 |---|---|---|
 | `worker_orchestrator_ungeprueft` | DI-L1 | ein unbekannter Orchestrator wird angenommen |
 | `worker_fremder_kunde` | DI-L1 | ein Worker mit anderem Kunden als sein Orchestrator wird angenommen |
+| `worker_ohne_modell_ungeprueft` | DI-L1 | ein Worker ohne Modell wird angenommen (Nachtrag 28.11.2026) |
 | `agenten_vom_raumkern` | DI-L1 | im Lauf geht die leere Liste des Raumkerns hinaus statt der Liste der Worker |
 | `umbenennen_ohne_pruefung` | DI-L3 | ein Name mit Steuerzeichen oder mehr als 64 Zeichen wird angenommen |
 | `loeschen_laufend` | DI-L3 | eine laufende Sitzung lässt sich löschen |

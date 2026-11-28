@@ -82,6 +82,8 @@ pub(crate) fn text_zu(grund: &str) -> &'static str {
         "orchestrator_beendet" => "Orchestrator ist beendet",
         "orchestrator_ist_worker" => "Orchestrator ist selbst ein Worker",
         "orchestrator_fremder_kunde" => "Kunde weicht vom Orchestrator ab",
+        // contract 1, "Modell oder Effort beim Worker nicht waehlbar" (28.11.2026)
+        "worker_ohne_modell" => "Worker braucht ein Modell",
         "fortsetzen_form" => "Fortsetzen hat falsche Form",
         "wiederbeleben_form" => "Wiederbeleben hat falsche Form",
         "sitzung_unbekannt" => "Sitzung unbekannt",
@@ -833,6 +835,7 @@ mod tests {
                 "orchestrator_fremder_kunde",
                 "Kunde weicht vom Orchestrator ab",
             ),
+            ("worker_ohne_modell", "Worker braucht ein Modell"),
             ("fortsetzen_form", "Fortsetzen hat falsche Form"),
             ("wiederbeleben_form", "Wiederbeleben hat falsche Form"),
             ("sitzung_unbekannt", "Sitzung unbekannt"),

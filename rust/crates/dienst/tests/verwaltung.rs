@@ -288,6 +288,70 @@ fn worker_mit_orchestrator_und_eigene_agenten() {
     assert_eq!(p.warte_ende(Duration::from_secs(15)), Some(0));
 }
 
+/// The files `pid-*` of the children so far: every child of `programm` writes one.
+fn kinder(w: &Wegwerf) -> usize {
+    std::fs::read_dir(&w.0)
+        .expect("folder")
+        .filter(|e| {
+            e.as_ref()
+                .is_ok_and(|e| e.file_name().to_string_lossy().starts_with("pid-"))
+        })
+        .count()
+}
+
+/// Contract 1, "Modell oder Effort beim Worker nicht waehlbar" (case `worker_ohne_modell`): a worker always needs a model. A start of
+/// `copilot` without a model and without an effort with `orchestrator` is refused with `worker_ohne_modell`, no child starts and the list
+/// gets no new line. Counter-check: the same start structure without `orchestrator` starts (the way without a model).
+#[test]
+fn worker_ohne_modell() {
+    let w = Wegwerf::neu("ohnemodell");
+    let mut wache = KindWaechter::neu();
+    let mut p = Prozess::starten(&w, &lauf_start(&w, &json!({})));
+    let mut v = Probe::neu(&w.socket(), false);
+    let o = starten(
+        &w,
+        &mut wache,
+        &mut v,
+        &json!({"art": "Starten", "start": gut("/tmp")}),
+    );
+    let ohne = json!({"fassung": 1, "harness": "copilot", "modell": null, "route": "cloud-beispiel", "kunde": "k-beispiel",
+        "arbeitsordner": "/tmp"});
+    let (zeilen, vorher) = (liste(&mut v).len(), kinder(&w));
+    start_abgelehnt(
+        &mut v,
+        &json!({"art": "Starten", "start": ohne, "orchestrator": o, "rolle": "worker"}),
+        "worker_ohne_modell",
+        "Worker braucht ein Modell",
+    );
+    assert_eq!(liste(&mut v).len(), zeilen, "no new line in the list");
+    assert_eq!(kinder(&w), vorher, "no child");
+    // the same structure with a model starts as a worker: only the missing model is refused
+    let mut mit = worker(&o);
+    mit["start"] = ohne.clone();
+    mit["start"]["modell"] = json!("m");
+    let s2 = starten(&w, &mut wache, &mut v, &mit);
+    // counter-check: without an orchestrator the CLI chooses the model
+    let s3 = starten(
+        &w,
+        &mut wache,
+        &mut v,
+        &json!({"art": "Starten", "start": ohne}),
+    );
+    let datei = w.0.join(format!("start-{s3}.json"));
+    warte_datei(&datei);
+    let gelesen: Value =
+        serde_json::from_slice(&std::fs::read(&datei).expect("start file")).expect("json");
+    assert_eq!(
+        (&gelesen["harness"], &gelesen["modell"]),
+        (&json!("copilot"), &Value::Null)
+    );
+    for s in [&s2, &s3, &o] {
+        ende(&w, &mut v, s, 0);
+    }
+    p.signal("TERM");
+    assert_eq!(p.warte_ende(Duration::from_secs(15)), Some(0));
+}
+
 /// DI-L3 point 1 and DI-L5 points 1 and 2: the new fields of the list, `Umbenennen` with its checks, and `abgestuerzt` by the kind of
 /// the end.
 #[test]

@@ -24,6 +24,7 @@ use std::time::{Duration, Instant};
 
 use einstellungen::Einstellungen;
 use serde_json::{Map, Value, json};
+use start::Startform;
 use traeger::Ereignis;
 use zustandskern::Wirkungen;
 
@@ -1967,6 +1968,11 @@ impl Dienst {
             && let Err(a) = self.orchestrator_pruefen(orchestrator, &meta_von(&anfrage)[3])
         {
             return self.ziel_ablehnen(&ziel, &a);
+        }
+        // contract 1, "Modell oder Effort beim Worker nicht waehlbar": a worker always needs a model; a start without one (only copilot
+        // may leave it out, then the CLI chooses) is refused right after the checks of DI-L1 point 2 and before the settings
+        if worker.is_some() && anfrage.modell_waehlt_cli() {
+            return self.ziel_ablehnen(&ziel, &Abgelehnt::fest("worker_ohne_modell"));
         }
         let Some(einst) = einstellungen_laden(&lauf.einstellungen) else {
             return self.ziel_ablehnen(&ziel, &Abgelehnt::fest("einst_unlesbar"));
