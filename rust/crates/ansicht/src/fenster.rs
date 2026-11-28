@@ -655,7 +655,11 @@ fn ergaenzen_ohne_grenze(werte: &mut [Einstellung], start: &crate::start::Startf
         if wahl.is_empty() {
             continue;
         }
-        if let Some(w) = e.wert.as_str()
+        // the own model of the user is a choice even when no route names it; the limit of the admins removes it again when it
+        // lies outside (`wahlen_ergaenzen`), then a segment row shows it beside (`wert_daneben`). The efforts already come from
+        // the limits: an effort outside them is no choice.
+        if e.schluessel == "sitzung.modell"
+            && let Some(w) = e.wert.as_str()
             && !wahl.iter().any(|x| x == w)
         {
             wahl.insert(0, w.to_owned());
@@ -675,16 +679,45 @@ fn frist_text(ms: u64) -> String {
     }
 }
 
-/// The choices of a deadline of a release (`regelebenen` 15.1.2) with the effective value when it is none of them.
-fn frist_wahlen(feste: &[u64], wert: &Value) -> Vec<u64> {
-    let mut l: Vec<u64> = feste.to_vec();
-    if let Some(w) = wert.as_u64()
-        && !l.contains(&w)
-    {
-        l.push(w);
-        l.sort_unstable();
+/// The segments of a deadline of a release (`regelebenen` 15.1.2): only its fixed values, each with key, text and value to set.
+fn frist_segmente(feste: &[u64]) -> Vec<(String, String, Value)> {
+    feste
+        .iter()
+        .map(|&o| (o.to_string(), frist_text(o), json!(o)))
+        .collect()
+}
+
+/// The fixed values of a deadline of a release, `None` for every other key.
+fn frist_feste(schluessel: &str) -> Option<&'static [u64]> {
+    match schluessel {
+        "aufsicht.freigabefrist_ms" => Some(&woerter::werte::FREIGABEFRIST_WAHLEN),
+        "aufsicht.einloesefrist_ms" => Some(&woerter::werte::EINLOESEFRIST_WAHLEN),
+        _ => None,
     }
-    l
+}
+
+/// The effective value of a row as text beside its segments when it is none of them, like the app window (decision of
+/// 28.11.2026): no segment is marked, and the value stands in bold before its origin, so no effective value stays unseen.
+/// `None` for a value among the segments, for no value, and for a row without segments (a drop-down shows the value itself).
+fn wert_daneben(e: &Einstellung) -> Option<String> {
+    if let Some(feste) = frist_feste(&e.schluessel) {
+        let ms = e.wert.as_u64()?;
+        return (!feste.contains(&ms)).then(|| frist_text(ms));
+    }
+    let effort = e.schluessel == "sitzung.effort";
+    // the effort has the default of the program as a first segment (value `null`)
+    let anzahl = e.wahl.len() + usize::from(effort);
+    if e.wahl.is_empty() || !als_segment(anzahl) {
+        return None;
+    }
+    let w = e.wert.as_str().filter(|w| !w.is_empty())?;
+    (!e.wahl.iter().any(|x| x == w)).then(|| {
+        if effort {
+            crate::start::effort_text(w).to_owned()
+        } else {
+            w.to_owned()
+        }
+    })
 }
 
 /// A list of names as text: „claude, copilot“; an empty list allows nothing.
@@ -1186,11 +1219,51 @@ fn werte_seite(seite: &str, werte: Vec<Einstellung>, auskunft: bool) -> Element 
     }
 }
 
+/// One choice of a settings row as a segment: per value its key, its text and the value it sets; `gewaehlt` marks the segment of
+/// the same key, an effective value outside the choice marks none. `ort`: key, area and level of `EinstellungSetzen`.
+fn wert_segment(
+    titel: &str,
+    grund: &str,
+    aenderbar: bool,
+    wahl: Vec<(String, String, Value)>,
+    gewaehlt: &str,
+    ort: (String, String, String),
+) -> Element {
+    rsx! {
+        div { class: "segment", role: "radiogroup", "aria-label": "{titel}", title: "{grund}",
+            for (wert, text, neu) in wahl {
+                {
+                    let an = wert == gewaehlt;
+                    let (k, b, eb) = ort.clone();
+                    rsx! {
+                        button { key: "{wert}", r#type: "button", role: "radio", class: if an { "gewaehlt" } else { "" },
+                            "aria-checked": if an { "true" } else { "false" }, disabled: !aenderbar,
+                            onclick: move |_| senden(&ziel::einstellung_setzen(&k, &neu, &b, &eb)),
+                            "{text}" }
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[allow(clippy::too_many_lines)]
 fn zeile(e: Einstellung, titel: String, beschreibung: String) -> Element {
     let herkunft = herkunft_text(&e);
     let herkunft_klasse = format!("herkunft {}", e.herkunft);
-    let wirksam = klartext(&e.schluessel, &e.wert).join("; ");
+    let daneben = wert_daneben(&e);
+    let wirksam = match e.wert.as_u64() {
+        // a deadline reads in s, min or h, also outside its four segments
+        Some(ms)
+            if matches!(
+                e.schluessel.as_str(),
+                "aufsicht.freigabefrist_ms" | "aufsicht.einloesefrist_ms"
+            ) =>
+        {
+            frist_text(ms)
+        }
+        _ => klartext(&e.schluessel, &e.wert).join("; "),
+    };
     // the reason of a lock with its fixed short text (`regelebenen` 15.5, OF9 point 6)
     let gesperrt_grund = match e.grund.as_deref() {
         Some("nur_admin") => woerter::GRUND_NUR_ADMIN.to_owned(),
@@ -1219,31 +1292,18 @@ fn zeile(e: Einstellung, titel: String, beschreibung: String) -> Element {
                 }
             }
         }
-        // a deadline of a release as a choice in s, min or h (`regelebenen` 15.1.2)
+        // a deadline of a release as a segment of its four fixed values in s, min or h (`regelebenen` 15.1.2, decision of
+        // 28.11.2026); an effective value outside them marks no segment and stands beside them (`wert_daneben`)
         Value::Number(n)
             if matches!(
                 e.schluessel.as_str(),
                 "aufsicht.freigabefrist_ms" | "aufsicht.einloesefrist_ms"
             ) =>
         {
-            let w = n.as_u64().unwrap_or_default();
-            let feste: &[u64] = if e.schluessel == "aufsicht.freigabefrist_ms" {
-                &woerter::werte::FREIGABEFRIST_WAHLEN
-            } else {
-                &woerter::werte::EINLOESEFRIST_WAHLEN
-            };
-            let wahl = frist_wahlen(feste, &e.wert);
-            let (k4, b4, eb4) = (e.schluessel.clone(), e.bereich.clone(), ebene.clone());
-            rsx! {
-                select { class: "feld", "aria-label": "{titel}", disabled: !e.aenderbar, title: "{gesperrt_grund}",
-                    onchange: move |x: FormEvent| {
-                        if let Ok(v) = x.value().parse::<u64>() { senden(&ziel::einstellung_setzen(&k4, &json!(v), &b4, &eb4)); }
-                    },
-                    for o in wahl {
-                        option { key: "{o}", value: "{o}", selected: o == w, {frist_text(o)} }
-                    }
-                }
-            }
+            let wahl = frist_segmente(frist_feste(&e.schluessel).unwrap_or_default());
+            let w = n.as_u64().map(|x| x.to_string()).unwrap_or_default();
+            let ort = (e.schluessel.clone(), e.bereich.clone(), ebene.clone());
+            wert_segment(&titel, &gesperrt_grund, e.aenderbar, wahl, &w, ort)
         }
         // one rule for the form of a choice in both views (decision of 28.11.2026): up to four values a segment, from five a
         // drop-down; the effort has the default of the program first (E2) and reads `off` and `none` as a word
@@ -1267,23 +1327,21 @@ fn zeile(e: Einstellung, titel: String, beschreibung: String) -> Element {
             let ausserhalb = !wahl.iter().any(|(x, _)| *x == w);
             let (k3, b3, eb3) = (e.schluessel.clone(), e.bereich.clone(), ebene.clone());
             if als_segment(wahl.len()) {
-                rsx! {
-                    div { class: "segment", role: "radiogroup", "aria-label": "{titel}", title: "{gesperrt_grund}",
-                        for (wert, text) in wahl {
-                            {
-                                let an = wert == w;
-                                let (k, b, eb) = (k3.clone(), b3.clone(), eb3.clone());
-                                let neu = if wert.is_empty() { Value::Null } else { json!(wert) };
-                                rsx! {
-                                    button { key: "{wert}", r#type: "button", role: "radio", class: if an { "gewaehlt" } else { "" },
-                                        "aria-checked": if an { "true" } else { "false" }, disabled: !e.aenderbar,
-                                        onclick: move |_| senden(&ziel::einstellung_setzen(&k, &neu, &b, &eb)),
-                                        "{text}" }
-                                }
-                            }
-                        }
-                    }
-                }
+                let wahl = wahl
+                    .into_iter()
+                    .map(|(x, t)| {
+                        let neu = if x.is_empty() { Value::Null } else { json!(x) };
+                        (x, t, neu)
+                    })
+                    .collect();
+                wert_segment(
+                    &titel,
+                    &gesperrt_grund,
+                    e.aenderbar,
+                    wahl,
+                    &w,
+                    (k3, b3, eb3),
+                )
             } else {
                 rsx! {
                     select { class: "feld", "aria-label": "{titel}", disabled: !e.aenderbar, title: "{gesperrt_grund}",
@@ -1322,6 +1380,7 @@ fn zeile(e: Einstellung, titel: String, beschreibung: String) -> Element {
                 if !beschreibung.is_empty() { div { class: "zeile-beschreibung", "{beschreibung}" } }
                 if !gesperrt_grund.is_empty() { div { class: "zeile-grund", {symbol_schloss()} span { "{gesperrt_grund}" } } }
             }
+            if let Some(t) = daneben { span { class: "zeile-daneben", "{t}" } }
             span { class: "{herkunft_klasse}", title: "Wirksam: {wirksam}, Herkunft: {herkunft}", "{herkunft}" }
             {steuerung}
         }
@@ -1475,6 +1534,98 @@ mod tests {
         use super::als_segment;
         assert!(als_segment(2) && als_segment(3) && als_segment(4));
         assert!(!als_segment(5) && !als_segment(crate::aussehen::SCHRIFTGROESSEN.len()));
+    }
+
+    /// Decision of 28.11.2026: the deadlines of a release are a segment of their four fixed values in the settings; an effective
+    /// value outside them adds no segment and marks none.
+    #[test]
+    fn the_deadlines_of_a_release_are_a_segment_of_four() {
+        use super::{als_segment, frist_segmente, frist_text};
+        use crate::woerter::werte::{EINLOESEFRIST_WAHLEN, FREIGABEFRIST_WAHLEN};
+        let texte = |f: &[u64]| {
+            frist_segmente(f)
+                .into_iter()
+                .map(|(_, t, _)| t)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            texte(&FREIGABEFRIST_WAHLEN),
+            ["30 s", "1 min", "5 min", "15 min"]
+        );
+        assert_eq!(
+            texte(&EINLOESEFRIST_WAHLEN),
+            ["1 min", "5 min", "1 h", "24 h"]
+        );
+        let s = frist_segmente(&FREIGABEFRIST_WAHLEN);
+        assert!(als_segment(s.len()));
+        assert_eq!((s[1].0.as_str(), &s[1].2), ("60000", &json!(60_000)));
+        // 2 min is no fixed value: no segment carries its key
+        assert!(s.iter().all(|(k, _, _)| k != "120000"));
+        assert_eq!(frist_text(120_000), "2 min");
+    }
+
+    /// Decision of 28.11.2026: an effective value outside the segments marks none and stands beside them in bold, in every
+    /// segment row of the settings (deadlines, program, model, thinking level); a value among them or a drop-down adds nothing.
+    #[test]
+    fn an_effective_value_outside_the_segments_stands_beside_them() {
+        use super::wert_daneben;
+        let w =
+            |wert: serde_json::Value| json!({"wert": wert, "herkunft": "firma", "aenderbar": true});
+        let lesen = |werte: serde_json::Value| {
+            einstellungen_lesen(&json!({"fassung": 2, "werte": werte}))
+                .expect("version 2")
+                .1
+        };
+        let daneben = |werte: &[Einstellung], k: &str| {
+            wert_daneben(werte.iter().find(|e| e.schluessel == k).expect("key"))
+        };
+        // deadlines: 2 min is none of the four, 1 min and 24 h are
+        let f = lesen(json!({"aufsicht.freigabefrist_ms": w(json!(120_000)),
+            "aufsicht.einloesefrist_ms": w(json!(86_400_000))}));
+        assert_eq!(
+            daneben(&f, "aufsicht.freigabefrist_ms").as_deref(),
+            Some("2 min")
+        );
+        assert_eq!(daneben(&f, "aufsicht.einloesefrist_ms"), None);
+        // program and model outside the limit of the admins
+        let start = Startform {
+            modelle: vec![("cloud".into(), Some("sonnet".into()))],
+            ..Startform::default()
+        };
+        let mut g = mit_grenze(
+            Some(json!({"intern": ["copilot", "pi"]})),
+            Some(json!({"intern": ["sonnet"]})),
+        );
+        wahlen_ergaenzen(&mut g, &start);
+        assert_eq!(daneben(&g, "sitzung.harness").as_deref(), Some("claude"));
+        assert_eq!(daneben(&g, "sitzung.modell").as_deref(), Some("opus"));
+        assert_eq!(
+            wahl(&g, "sitzung.modell"),
+            ["sonnet"],
+            "no choice of its own"
+        );
+        // without a limit `claude` is a segment, and `opus` a choice of its own although no route names it
+        let mut frei = mit_grenze(None, None);
+        wahlen_ergaenzen(&mut frei, &start);
+        assert_eq!(daneben(&frei, "sitzung.harness"), None);
+        assert_eq!(daneben(&frei, "sitzung.modell"), None);
+        // the thinking level: `off` outside the efforts reads as the word; the default of the program (null) is a segment
+        let mut e = lesen(
+            json!({"sitzung.harness": w(json!("pi")), "sitzung.effort": w(json!("off")),
+            "effort.grenzen": w(json!([{"harness": "pi", "erlaubt": ["low", "medium"]}]))}),
+        );
+        wahlen_ergaenzen(&mut e, &start);
+        assert_eq!(wahl(&e, "sitzung.effort"), ["low", "medium"]);
+        assert_eq!(
+            daneben(&e, "sitzung.effort").as_deref(),
+            Some(crate::woerter::DENKSTUFE_AUS)
+        );
+        let mut v = lesen(
+            json!({"sitzung.harness": w(json!("pi")), "sitzung.effort": w(serde_json::Value::Null),
+            "effort.grenzen": w(json!([{"harness": "pi", "erlaubt": ["low"]}]))}),
+        );
+        wahlen_ergaenzen(&mut v, &start);
+        assert_eq!(daneben(&v, "sitzung.effort"), None);
     }
 
     /// Decision of 28.11.2026: the thinking level of a session takes its values from the limit of the chosen program and of the

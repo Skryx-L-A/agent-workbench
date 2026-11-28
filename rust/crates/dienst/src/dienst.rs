@@ -296,6 +296,50 @@ pub struct Dienst {
     pub(crate) frei_geloescht: Vec<(u64, u8)>,
     /// The adopted children and the hunts for the orphans of ended sessions (Linux, `waisen.rs`).
     pub(crate) waisen: Waisen,
+    /// The settings by levels and the Firmenvorgabe of this run (L4, L10, DI-E1, DI-E2), read once at the start.
+    pub(crate) ebenen: crate::ebenen::Ebenen,
+    /// The thread of the writing way (DI-E1), only with `lauf`.
+    pub(crate) vorgabe_faden: Option<crate::ebenen::Faden>,
+    /// The changes of the writing way that wait, in the order they came (one after the other, like the helper).
+    pub(crate) ebenen_warten: VecDeque<(u64, Map<String, Value>)>,
+    /// The viewer whose change of the writing way is under way.
+    pub(crate) ebenen_im_flug: Option<u64>,
+    /// The state of protection that the service measured itself (Nachtrag "Seite Aufsicht", `schutz.rs`).
+    pub(crate) schutz: crate::schutz::Schutz,
+}
+
+/// DI-E2 points 1 and 2: the Firmenvorgabe of `lauf.firmenvorgabe`, checked once at the start. The delivered build expects the helper
+/// user as the owner and checks the parents; the test mode expects the effective user and leaves the parents out (Nachtrag 27.11.2026 in
+/// DI-E2). The classes come from the settings file (contract 2). The accounts map to pseudonyms over the system and the decision point,
+/// only with `lauf.stelle`. A failed check gives one line on stderr, without path and content; the service runs on without a gate.
+fn ebenen_laden(cfg: &Startdatei) -> crate::ebenen::Ebenen {
+    let Some(lauf) = cfg.lauf.as_ref() else {
+        return crate::ebenen::Ebenen::default();
+    };
+    let geprueft = lauf.firmenvorgabe.as_deref().map(|pfad| {
+        let eigner = if cfg.pruefmodus {
+            crate::firmenvorgabe::Eigner::pruefmodus(crate::sys::euid())
+        } else {
+            crate::firmenvorgabe::Eigner::helfer()
+        };
+        crate::firmenvorgabe::pruefen(pfad, eigner)
+    });
+    let klassen = einstellungen_laden(&lauf.einstellungen)
+        .map(|e| e.klassen().to_vec())
+        .unwrap_or_default();
+    let ort = lauf.stelle.as_ref();
+    let eb = crate::ebenen::Ebenen::laden(geprueft, klassen, Vec::new(), ort.is_some(), |konto| {
+        let kennung = crate::firmenvorgabe::kennung_von(konto)?;
+        crate::stelle::pseudonym(ort?, &kennung)
+    });
+    if let Some(code) = eb.startcode() {
+        use std::io::Write;
+        let _ = writeln!(
+            std::io::stderr(),
+            "wb-dienst: firmenvorgabe nicht geladen: {code}"
+        );
+    }
+    eb
 }
 
 /// DI12 point 14: the marker file is read exactly once, at the start of the service (after the start file and the rights, before the socket).
@@ -353,6 +397,8 @@ impl Dienst {
             Vec::new()
         };
         let bestand = crate::bestand::lesen(&cfg, &belegt)?;
+        // DI-E2 point 1: once, after the Bestand and before the first viewer
+        let ebenen = ebenen_laden(&cfg);
         let mut sitzungen = Vec::new();
         if cfg.lauf.is_some() {
             let kern = zustandskern::Sitzungskern::neu_mit(&anfang_raum(&cfg.anfang), kern_grenze)
@@ -436,7 +482,17 @@ impl Dienst {
             agenten_letzt: Vec::new(),
             frei_geloescht: Vec::new(),
             waisen: Waisen::default(),
+            vorgabe_faden: None,
+            ebenen,
+            ebenen_warten: VecDeque::new(),
+            ebenen_im_flug: None,
+            schutz: crate::schutz::Schutz::default(),
         };
+        dienst.vorgabe_faden = dienst
+            .cfg
+            .lauf
+            .as_ref()
+            .map(|l| crate::ebenen::Faden::starten(l.stelle.clone(), l.vorgabe_helfer.clone()));
         dienst.bestand_beenden(aus_bestand);
         Ok(dienst)
     }
@@ -592,6 +648,7 @@ impl Dienst {
             self.annehmen();
             self.meldungen_abfragen();
             self.stelle_runde();
+            self.ebenen_runde();
             self.kinder_lesen();
             self.flush_alle();
             self.takt_pruefen();
@@ -793,6 +850,12 @@ impl Dienst {
                             continue;
                         }
                         Some("Sitzungsliste") => continue,
+                        // "L4 und L10 im Dienst" point 2: version 2 of the service per viewer at the place of the room core's message
+                        Some("Einstellungen") if raum => {
+                            let m = self.einstellungen_nachricht(*nr);
+                            self.nachricht_an(*nr, &m, None);
+                            continue;
+                        }
                         // DI-L1 point 3: the room core has no workers; the service's own list takes the place of its message
                         Some("Agenten") if raum => {
                             let agenten = self.agenten_nachricht();
@@ -905,6 +968,7 @@ impl Dienst {
         if matches!(x, Ereignis::Kindende { .. }) && self.cfg.lauf.is_some() {
             self.beendete_begrenzen(k);
             self.liste_und_agenten();
+            self.schutz_ende(k);
         }
     }
 
@@ -1109,12 +1173,24 @@ impl Dienst {
         };
         b.art = art;
         self.betrachter.insert(b.nr, b);
+        // "Kanal zur Stelle" point 9: once per connection of the local way, the pseudonym of the measured account
+        let kennung = self
+            .betrachter
+            .get(&nr)
+            .and_then(|b| b.wer.as_ref())
+            .and_then(|w| crate::stelle::konto_aus(&w.json()));
+        if let (Some(kennung), Some(f)) = (kennung, &self.stelle) {
+            let _ = f.auftrag(crate::stelle::Auftrag::Pseudonym { nr, kennung });
+        }
         // DI-E5 point 2: the list of the events of this connection is its first frame, before the cores get `Verbinden`; it is no
         // message of a core, so no report `Socket` (no core knows the viewer yet)
         self.senden(nr, json_rahmen(A_NACHRICHT, &weiche::ereignisliste(art)));
         let t = self.jetzt();
         let e = self.verbinden_ereignis(t, nr);
         self.an_alle_kerne(&e);
+        // Nachtrag "Seite Aufsicht": the state of protection and the deadlines, before the last message of the connect set
+        self.schutzstand_senden(Some(nr));
+        self.fristen_senden(Some(nr));
         // the last message of the connect set (DI12 point 10)
         self.startwahl_senden(Some(nr), false);
     }
@@ -1440,6 +1516,12 @@ impl Dienst {
             self.flush_alle();
             return;
         }
+        // "L4 und L10 im Dienst" point 1: in a run the service takes it, not a core
+        if lauf && art == "EinstellungSetzen" {
+            self.einstellung_setzen(nr, objekt);
+            self.flush_alle();
+            return;
+        }
         if eigene {
             match art.as_str() {
                 "Beenden" => self.beenden_ereignis(nr, objekt),
@@ -1713,6 +1795,7 @@ impl Dienst {
                 }
                 // a failed fetch makes no new request; the known ones stay as the cores know them
                 Rueckmeldung::Offene(Err(_)) => {}
+                Rueckmeldung::Pseudonym { nr, pseudonym } => self.pseudonym_da(nr, pseudonym),
                 Rueckmeldung::Angefordert {
                     fuer,
                     anforderung,
@@ -2095,6 +2178,10 @@ impl Dienst {
         // a start that waits for the authority has taken a later identifier already (stage 2): the counter never goes back
         self.naechste = self.naechste.max(n);
         self.rahmen_nehmen(nummer);
+        // Nachtrag "Seite Aufsicht": the session of `Starten` started last; a continuation is no new start
+        if sitzung.angaben.fortsetzung_von.is_none() {
+            self.schutz.letzter_sid.clone_from(&sitzung.sid);
+        }
         self.sitzungen.push(sitzung);
         true
     }
@@ -2295,6 +2382,10 @@ impl Dienst {
             dienst["traeger_zeilen"] = Value::Object(zeilen);
             dienst["nummern"] = Value::Object(nummern);
             dienst["gestartet"] = json!(self.naechste);
+            // DI-E2 point 5: only with lauf.firmenvorgabe
+            if let Some(v) = self.ebenen.zustand() {
+                dienst["firmenvorgabe"] = v;
+            }
         } else if let Some(s) = self.sitzungen.first() {
             dienst["kind"] = kind_von(s);
             dienst["traeger_zeilen"] = json!(zeilen_von(s));
@@ -2399,7 +2490,7 @@ struct Anschluss {
 
 /// Binds the local way (DI-L11 point 3), then the socket of the bridge, the wake socket and the set of the loop, and starts the threads
 /// of the local way. The local way comes first, so that a taken name of it leaves no socket of the bridge behind. On every error what
-/// this step made is removed again (the children are the caller's).
+/// this step made is removed again (the children are the caller's). On Linux the last step is the readiness message to systemd.
 fn anschliessen(cfg: &Startdatei, wurzel: &Ordner) -> Result<Anschluss, StartFehler> {
     let lokal = match cfg.lokal.as_deref() {
         None => None,
@@ -2430,13 +2521,22 @@ fn anschliessen(cfg: &Startdatei, wurzel: &Ordner) -> Result<Anschluss, StartFeh
         Ok((bereit, post, weck_schreib))
     })();
     match gebaut {
-        Ok((bereit, post, weck_schreib)) => Ok(Anschluss {
-            hoerer,
-            bereit,
-            post,
-            weck_schreib,
-            lokal,
-        }),
+        Ok((bereit, post, weck_schreib)) => {
+            // the socket is bound and listens, the first `accept` comes with the loop: systemd may now call the service started
+            #[cfg(target_os = "linux")]
+            if crate::systemd::bereit_melden(std::env::var_os("NOTIFY_SOCKET"))
+                == crate::systemd::Sendung::Gescheitert
+            {
+                let _ = writeln!(std::io::stderr(), "{}", crate::systemd::ZEILE_GESCHEITERT);
+            }
+            Ok(Anschluss {
+                hoerer,
+                bereit,
+                post,
+                weck_schreib,
+                lokal,
+            })
+        }
         Err(f) => {
             drop(hoerer);
             crate::loeschen::datei_entfernen(wurzel.as_fd(), &cfg.name);

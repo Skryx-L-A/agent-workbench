@@ -1,0 +1,13 @@
+{
+ "beschreibung": "grüner Probelauf in Schritt 3, halter.json aus Schritt 2c mit der Einheit im Paket, die Datei der Firma aus Schritt 2d: alle drei Schlüssel, die Daten in UTC als YYYY-MM-DD",
+ "form": "dienstkonfig",
+ "nutzer": "nutzer1",
+ "uid": 1000,
+ "schutz": {
+  "datum": "2026-11-27",
+  "probelauf": "gruen",
+  "halter_json": true,
+  "halter_einheit": true,
+  "vorgabe_datei": true
+ }
+}

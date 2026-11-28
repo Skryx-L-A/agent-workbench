@@ -597,13 +597,14 @@ def dienstkonfig(fall):
     or None when it writes no file (no user, no number). `<run>` is /run/user/<uid>. The environment of the sessions is exactly TERM (contract 1,
     "Aufruf Lauf starten"). `lauf.sitzungen` of kern.json is the same value as `sitzungen` of lauf.json (`laufkonfig`): the core service hands out no
     session id whose folder still exists there (a missing field is an error of the package). `lauf.marker_datei` is `<run>/werkbank-probelauf/marker.json` (the file of the
-    trial run, only for it) and `lauf.marker_ordner` is `/var/lib/werkbank/z/<uid>` (the count folder, created by postinst); both fields belong to the package. `lauf.ziellisten` is the folder of the target lists of the sessions, `<zustand>/sitzungen` of lauf.json (`/var/lib/werkbank/<nutzer>/sitzungen`): the core service skips every session number whose `<ziellisten>/s-<n>.zielliste.json` exists. `lauf.laufzeit` is `laufzeit` of lauf.json (`/var/lib/werkbank/l/<uid>`). `lauf.bestand` is `/var/lib/werkbank/<nutzer>/dienst/bestand.json` (by the name like `lauf.einstellungen`; the folder `dienst` is made by postinst, the file only by the core service). `lauf.gespraeche` is `/var/lib/werkbank/<nutzer>/gespraeche` (by the name like `lauf.ziellisten`) and exactly `gespraeche` of lauf.json (`laufkonfig`): the core service counts `<gespraeche>/s-<n>` as taken; the folder is made by postinst, what lies in it only by werkbank-lauf. Both files carry `deflate` true: the bridge sends the value of the service as X-Deflate (contract bruecke, BR1)."""
+    trial run, only for it) and `lauf.marker_ordner` is `/var/lib/werkbank/z/<uid>` (the count folder, created by postinst); both fields belong to the package. `lauf.ziellisten` is the folder of the target lists of the sessions, `<zustand>/sitzungen` of lauf.json (`/var/lib/werkbank/<nutzer>/sitzungen`): the core service skips every session number whose `<ziellisten>/s-<n>.zielliste.json` exists. `lauf.laufzeit` is `laufzeit` of lauf.json (`/var/lib/werkbank/l/<uid>`). `lauf.bestand` is `/var/lib/werkbank/<nutzer>/dienst/bestand.json` (by the name like `lauf.einstellungen`; the folder `dienst` is made by postinst, the file only by the core service). `lauf.gespraeche` is `/var/lib/werkbank/<nutzer>/gespraeche` (by the name like `lauf.ziellisten`) and exactly `gespraeche` of lauf.json (`laufkonfig`): the core service counts `<gespraeche>/s-<n>` as taken; the folder is made by postinst, what lies in it only by werkbank-lauf. Both files carry `deflate` true: the bridge sends the value of the service as X-Deflate (contract bruecke, BR1).
+    The state of protection (decision of the operator, 27.11.2026) comes from `schutz` of the case (see `dienst_schutz`): up to three optional keys of `lauf`."""
     nutzer, uid = fall.get("nutzer"), fall.get("uid")
     if not nutzer or not isinstance(uid, int) or uid < 0:
         return None
     run = f"/run/user/{uid}"
     groesse, port, _ = dienst_admin(fall)
-    return {
+    d = {
         "kern": {"socket": {"ordner": f"{run}/werkbank", "name": "dienst.sock"},
                  "betrachter": {"person": nutzer, "raum": "werkbank", "ansicht": "browser"}, "deflate": True,
                  "lauf": {"programm": "/usr/lib/werkbank/werkbank-lauf", "env": {"TERM": "xterm-256color"}, "groesse": groesse,
@@ -615,6 +616,34 @@ def dienstkonfig(fall):
         "bruecke": {"dienst": {"socket": f"{run}/werkbank/dienst.sock"}, "port": port, "token_datei": f"{run}/werkbank/bruecke.token",
                     "port_datei": f"{run}/werkbank/bruecke.port", "deflate": True},
     }
+    d["kern"]["lauf"].update(dienst_schutz(fall))
+    return d
+
+
+FIRMENDATEI = "/etc/werkbank/vorgabe.json"
+DATUM_FORM = re.compile(r"^[0-9]{4}-[0-1][0-9]-[0-3][0-9]$")
+
+
+def dienst_schutz(fall):
+    """The keys of the state of protection in `lauf` of kern.json (decision of the operator, 27.11.2026); each is only there when its own step measured it.
+    `schutz` of the case: `datum` (the day in UTC, YYYY-MM-DD), `halter_json` (step 2c wrote halter.json), `halter_einheit` (wb-halter.service lies in
+    the package), `vorgabe_datei` (/etc/werkbank/vorgabe.json exists after step 2d) and `probelauf` (step 3: `gruen`, `geruest` without starter, or
+    `scheitert`). Without `schutz` the file is the one of step 2b, without the keys. `lauf.halter_eingerichtet` = the date when halter.json and the unit;
+    `lauf.firmendatei` = the fixed path when the file exists; `lauf.einschluss_probelauf` = the date of the green trial run. Postinst writes them in step
+    3a, after step 3: a failed trial run (`scheitert`, code 16) ends the installation before, and kern.json keeps the form of step 2b."""
+    s = fall.get("schutz")
+    if not s or s.get("probelauf") == "scheitert":
+        return {}
+    datum = s.get("datum", "")
+    gut = isinstance(datum, str) and DATUM_FORM.match(datum) is not None
+    aus = {}
+    if s.get("probelauf") == "gruen" and gut:
+        aus["einschluss_probelauf"] = datum
+    if s.get("halter_json") and s.get("halter_einheit") and gut:
+        aus["halter_eingerichtet"] = datum
+    if s.get("vorgabe_datei"):
+        aus["firmendatei"] = FIRMENDATEI
+    return aus
 
 
 # Keys of a unit that make systemd set NoNewPrivileges for a user manager (seccomp-based options of systemd.exec); a core unit with one of them is refused as well.

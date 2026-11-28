@@ -54,7 +54,7 @@ pub(crate) const KATALOG: [&str; 18] = {
 /// The error for a kind outside the catalogue of a connection (DI3); the connection ends. The test-mode frames of a service without
 /// test mode get the same error.
 pub(crate) const NICHT_ERLAUBT: &str = "art_nicht_erlaubt";
-/// The fixed refusal of `RaumWechsel` and `EinstellungSetzen` with `lauf`.
+/// The fixed refusal of `RaumWechsel` with `lauf` (`EinstellungSetzen` goes to the service in a run, "L4 und L10 im Dienst" point 1).
 const NICHT_IM_LAUF: &str = "nicht_im_lauf";
 /// The fixed refusal of every `Freigabe` over `dienst.sock` (DI-E5 point 5).
 const FREIGABE_NUR_LOKAL: &str = "freigabe_nur_lokal";
@@ -95,12 +95,12 @@ pub(crate) fn weiche(art: &str, v: Verbindungsart) -> Urteil {
     match (art, v.lauf, v.weg, v.stelle) {
         (
             "Abo" | "Groesse" | "Text" | "Taste" | "Einfuegen" | "Antwort" | "RouteWaehlen"
-            | "OrdnerLesen" | "InhaltSuchen",
+            | "OrdnerLesen" | "InhaltSuchen" | "EinstellungSetzen",
             _,
             _,
             _,
         )
-        | ("RaumWechsel" | "EinstellungSetzen", false, _, _)
+        | ("RaumWechsel", false, _, _)
         | ("Freigabe", true, Weg::Lokal, true)
         | (
             "Starten" | "Beenden" | "Umbenennen" | "Loeschen" | "Fortsetzen" | "Wiederbeleben",
@@ -108,7 +108,7 @@ pub(crate) fn weiche(art: &str, v: Verbindungsart) -> Urteil {
             _,
             _,
         ) => Urteil::Angenommen,
-        ("RaumWechsel" | "EinstellungSetzen", true, _, _) => Urteil::Ablehnung(NICHT_IM_LAUF),
+        ("RaumWechsel", true, _, _) => Urteil::Ablehnung(NICHT_IM_LAUF),
         ("Freigabe", _, Weg::Bruecke, _) => Urteil::Ablehnung(FREIGABE_NUR_LOKAL),
         ("Freigabe", _, Weg::Lokal, _) => Urteil::Ablehnung(STELLE_NICHT_ERREICHBAR),
         _ => Urteil::Fehler(NICHT_ERLAUBT),
@@ -249,11 +249,13 @@ mod tests {
                     "RouteWaehlen",
                     "OrdnerLesen",
                     "InhaltSuchen",
+                    // "L4 und L10 im Dienst" point 1: in a run the service takes it itself (Nachtrag 27.11.2026)
+                    "EinstellungSetzen",
                 ],
                 [A; 5],
             ),
             (
-                &["RaumWechsel", "EinstellungSetzen"],
+                &["RaumWechsel"],
                 [
                     A,
                     A,
@@ -330,6 +332,7 @@ mod tests {
             "Antwort",
             "Beenden",
             "Einfuegen",
+            "EinstellungSetzen",
             "Fortsetzen",
             "Groesse",
             "InhaltSuchen",
@@ -343,7 +346,7 @@ mod tests {
             "Wiederbeleben",
         ];
         let mut lauf_stelle = lauf.to_vec();
-        lauf_stelle.insert(5, "Freigabe");
+        lauf_stelle.insert(6, "Freigabe");
         assert_eq!(liste(art(false, Weg::Bruecke, false)), ohne_lauf);
         assert_eq!(liste(art(false, Weg::Lokal, false)), ohne_lauf);
         assert_eq!(liste(art(true, Weg::Bruecke, false)), lauf);

@@ -1,0 +1,13 @@
+{
+ "beschreibung": "weder Probelauf noch halter.json noch Datei der Firma: keiner der drei Schlüssel",
+ "form": "dienstkonfig",
+ "nutzer": "nutzer1",
+ "uid": 1000,
+ "schutz": {
+  "datum": "2026-11-27",
+  "probelauf": "geruest",
+  "halter_json": false,
+  "halter_einheit": true,
+  "vorgabe_datei": false
+ }
+}

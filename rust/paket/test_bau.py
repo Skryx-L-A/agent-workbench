@@ -2891,6 +2891,161 @@ class Vorgabe(unittest.TestCase):
         self.assertIn("systemctl stop werkbank-vorgabe.socket werkbank-vorgabe.service", pre)
 
 
+class Schutzstand(unittest.TestCase):
+    """The state of protection in kern.json (decision of the operator, 27.11.2026): `lauf.einschluss_probelauf`, `lauf.halter_eingerichtet` and
+    `lauf.firmendatei`, written by the real functions of the block `dienst.json` and the real function `einschluss` of step 3, against the
+    cases `dienstkonfig-schutz-*` and the reference `dienst_schutz`. Each key is there only when its own step measured it."""
+
+    DATUM = "2026-11-27"
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, os.path.join(RUST, "spec", "paket"))
+        import referenz
+        cls.ref = referenz
+        cls.text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        cls.block = cls.text[cls.text.index("# --- dienst.json begin"):cls.text.index("# --- dienst.json end")]
+        cls.einschluss = cls.text[cls.text.index("\neinschluss() {") + 1:cls.text.index("\n}\neinschluss\n") + 3] + "einschluss\n"
+        LaufJson.setUpClass()
+
+    def lauf(self, schutz, block=None, einschluss=None, datum=None, starter="gruen"):
+        """Runs the steps 2b, 2c, 2d, 3 and 3a as postinst does, with stand-ins for the system: the real functions decide every key."""
+        block = block or self.block
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            etc = os.path.join(t, "etc/werkbank")
+            os.makedirs(etc)
+            einheit = os.path.join(t, "wb-halter.service")
+            if schutz.get("halter_einheit"):
+                open(einheit, "w", encoding="utf-8").close()
+            if schutz.get("vorgabe_datei"):
+                with open(os.path.join(etc, "vorgabe.json"), "w", encoding="utf-8") as d:
+                    d.write("{}\n")
+            bwrap = os.path.join(t, "bwrap")
+            sysctl = os.path.join(t, "sysctl")
+            starter_pfad = os.path.join(t, "werkbank-einschluss")
+            with open(sysctl, "w", encoding="utf-8") as d:
+                d.write("0\n")
+            for pfad, rc in ((bwrap, 0), (starter_pfad, 0 if starter == "gruen" else 6)):
+                with open(pfad, "w", encoding="utf-8") as d:
+                    d.write(f"#!/bin/sh\nexit {rc}\n")
+                os.chmod(pfad, 0o755)
+            if starter == "geruest":
+                os.remove(starter_pfad)
+            journal = os.path.join(t, "journal")
+            datum = self.DATUM if datum is None else datum
+            kopf = (f"logger() {{ printf '%s\\n' \"$*\" >> {shlex.quote(journal)}; }}\n" + LaufJson.log
+                    + 'fail() { echo "F $1" >&2; exit "$1"; }\n'
+                    + 'install() { while [ $# -gt 0 ]; do case "$1" in -d) ;; -m) m=$2; shift ;; -o|-g) shift ;; *) l=$1 ;; esac; shift; done; mkdir -p "$l"; chmod "$m" "$l"; }\n'
+                    + "chown() { :; }\n" + f"date() {{ printf '%s\\n' {shlex.quote(datum)}; }}\n"
+                    + "setpriv() { shift 3; \"$@\"; }\n" + "id() { echo 1000; }\n"
+                    + f"ETCW={shlex.quote(etc)}\nDATEN=/var/lib/werkbank\nnutzer=nutzer1\n"
+                    + f"STARTER={shlex.quote(starter_pfad)}\nSYSCTL={shlex.quote(sysctl)}\nPROFIL=/x\n")
+            ablauf = ("SS_HALTER_EINHEIT=" + shlex.quote(einheit) + "\n" + "dienst_json\n"
+                      + ("ss_halter\n" if schutz.get("halter_json") else "") + "ss_firmendatei\n"
+                      + (einschluss or self.einschluss).replace("/usr/bin/bwrap", bwrap) + "\n" + "kern_schutz_json\n")
+            r = subprocess.run(["sh", "-c", kopf + block + ablauf], capture_output=True, text=True, check=False)
+            pfad = os.path.join(etc, "kern.json")
+            self.assertEqual(os.stat(pfad).st_mode & 0o7777, 0o644)
+            self.assertEqual(sorted(n for n in os.listdir(etc) if n.startswith(".")), [], "no temporary file stays behind")
+            return r.returncode, json.loads(lesen(pfad)), r.stderr
+
+    def test_every_case_of_the_state_of_protection_gives_the_reference(self):
+        faelle = os.path.join(RUST, "spec", "paket", "faelle")
+        namen = sorted(n for n in os.listdir(faelle) if n.startswith("dienstkonfig-schutz-"))
+        self.assertGreaterEqual(len(namen), 7)
+        for n in namen:
+            with self.subTest(fall=n):
+                with open(os.path.join(faelle, n), encoding="utf-8") as d:
+                    fall = json.load(d)
+                with open(os.path.join(RUST, "spec", "paket", "erwartet", n), encoding="utf-8") as d:
+                    erw = json.load(d)
+                s = fall["schutz"]
+                self.assertEqual(s["datum"], self.DATUM)
+                starter = {"gruen": "gruen", "geruest": "geruest", "scheitert": "rot"}[s["probelauf"]]
+                rc, o, fehler = self.lauf(s, starter=starter)
+                self.assertEqual(rc, 16 if starter == "rot" else 0, fehler)
+                self.assertEqual(o, erw["dateien"]["kern"])
+                self.assertEqual(o, self.ref.dienstkonfig(fall)["kern"])
+
+    def test_each_key_is_there_with_its_step_and_missing_without_it(self):
+        alles = {"halter_json": True, "halter_einheit": True, "vorgabe_datei": True}
+        rc, o, _ = self.lauf(alles)
+        self.assertEqual(rc, 0)
+        self.assertEqual({k: o["lauf"][k] for k in ("einschluss_probelauf", "halter_eingerichtet", "firmendatei")},
+                         {"einschluss_probelauf": self.DATUM, "halter_eingerichtet": self.DATUM, "firmendatei": "/etc/werkbank/vorgabe.json"})
+        for weg, schluessel, starter in (("halter_json", "halter_eingerichtet", "gruen"), ("halter_einheit", "halter_eingerichtet", "gruen"),
+                                         ("vorgabe_datei", "firmendatei", "gruen"), (None, "einschluss_probelauf", "geruest")):
+            with self.subTest(weg=weg, starter=starter):
+                rc, o, _ = self.lauf(dict(alles, **({weg: False} if weg else {})), starter=starter)
+                self.assertEqual(rc, 0)
+                self.assertNotIn(schluessel, o["lauf"])
+                self.assertEqual(len([k for k in ("einschluss_probelauf", "halter_eingerichtet", "firmendatei") if k in o["lauf"]]), 2)
+
+    def test_a_failed_trial_run_stops_with_16_and_leaves_the_file_of_step_2b(self):
+        rc, o, fehler = self.lauf({"halter_json": True, "halter_einheit": True, "vorgabe_datei": True}, starter="rot")
+        self.assertEqual(rc, 16)
+        self.assertIn("F 16", fehler)
+        self.assertEqual(o, self.ref.dienstkonfig({"nutzer": "nutzer1", "uid": 1000})["kern"])
+
+    def test_a_date_of_another_form_gives_no_key(self):
+        for datum in ("2026-11-27T23:00", "27.11.2026", "", "2026-11-27\",\"x\":\"y"):
+            with self.subTest(datum=datum):
+                rc, o, _ = self.lauf({"halter_json": True, "halter_einheit": True, "vorgabe_datei": True}, datum=datum)
+                self.assertEqual(rc, 0)
+                self.assertNotIn("einschluss_probelauf", o["lauf"])
+                self.assertNotIn("halter_eingerichtet", o["lauf"])
+                self.assertEqual(o["lauf"]["firmendatei"], "/etc/werkbank/vorgabe.json")
+
+    def test_a_link_at_the_file_of_the_firm_gives_no_key(self):
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            etc = os.path.join(t, "etc")
+            os.makedirs(etc)
+            open(os.path.join(t, "fremd.json"), "w", encoding="utf-8").close()
+            os.symlink(os.path.join(t, "fremd.json"), os.path.join(etc, "vorgabe.json"))
+            r = subprocess.run(["sh", "-c", f"ETCW={shlex.quote(etc)}\n" + self.block + 'ss_firmendatei\nprintf "[%s]" "$DK_FIRMENDATEI"'],
+                               capture_output=True, text=True, check=False)
+            self.assertEqual(r.stdout, "[]")
+
+    def test_the_red_counterchecks_fail_against_the_reference(self):
+        """Each mutation of the real functions makes the comparison with the reference fail (the checks above can see the error)."""
+        fall = {"nutzer": "nutzer1", "uid": 1000, "schutz": {"datum": self.DATUM, "probelauf": "gruen", "halter_json": True, "halter_einheit": False, "vorgabe_datei": False}}
+        soll = self.ref.dienstkonfig(fall)["kern"]
+        self.assertEqual(self.lauf(fall["schutz"])[1], soll)
+        mutanten = {
+            "holder without the unit check": (self.block.replace('[ -f "$SS_HALTER_EINHEIT" ] || return 0', ":"), None),
+            "firm file without the existence check": (self.block.replace('[ -f "$ETCW/vorgabe.json" ] && [ ! -L "$ETCW/vorgabe.json" ] || return 0', ":"), None),
+            "no trial run date": (self.block, self.einschluss.replace("    ss_einschluss\n", "")),
+            "date without its check": (self.block.replace("[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9])", "*)"), None),
+        }
+        for name, (block, einschluss) in mutanten.items():
+            with self.subTest(mutant=name):
+                self.assertNotEqual(block + str(einschluss), self.block + "None", "the mutation changed the text")
+                datum = "kaputt" if name == "date without its check" else None
+                fall_m = fall if datum is None else dict(fall, schutz=dict(fall["schutz"], datum=datum))
+                rc, o, _ = self.lauf(fall_m["schutz"], block=block, einschluss=einschluss, datum=datum)
+                self.assertNotEqual(o, self.ref.dienstkonfig(fall_m)["kern"])
+
+    def test_postinst_calls_the_functions_at_their_steps(self):
+        text = self.text
+        self.assertIn('    if halter_json; then ss_halter; else log "werkbank: halter.json nicht geschrieben"; fi\n', text, "the date of the holder only after halter.json was written")
+        self.assertIn('vorgabe_json || log "werkbank: vorgabe.json nicht geschrieben"\nss_firmendatei\n', text)
+        self.assertIn('    echo "werkbank-einschluss: Probelauf gruen"\n    ss_einschluss\n    return 0\n}\neinschluss\n', text, "the date only after the green trial run")
+        nach = text.index("\n}\neinschluss\n")
+        aufruf = text.index('    kern_schutz_json || log "werkbank: kern.json nicht geschrieben"\n')
+        self.assertLess(nach, aufruf)
+        self.assertLess(aufruf, text.index("# Step 4: the user units"))
+        self.assertLess(text.index("    if halter_json; then ss_halter"), nach)
+        self.assertLess(text.index("\nss_firmendatei\n"), nach)
+        for n in ("ss_halter", "ss_firmendatei", "ss_einschluss", "kern_schutz_json"):
+            aufrufe = [z for z in text.split("\n") if re.search(rf"(^|[ ;]){n}($|[ ;])", z) and not z.lstrip().startswith("#") and f"{n}()" not in z]
+            self.assertEqual(len(aufrufe), 1, (n, aufrufe))
+        self.assertEqual(self.block.count("dk_schreiben kern.json"), 2, "step 2b and step 3a use the same safe way")
+        self.assertIn("SS_HALTER_EINHEIT=/usr/lib/systemd/user/wb-halter.service\n", self.block)
+        self.assertIn("wb-halter.service", text[text.index("EINHEITEN="):text.index("\n", text.index("EINHEITEN="))])
+
+
 class ErststartEffort(unittest.TestCase):
     """Decision of the operator, 28.11.2026: the first-start profile the package ships allows for copilot with gpt-6-luna on its
     route exactly the efforts none and low, without a default. Checked with the reference of contract 1 (start, stage 18) against

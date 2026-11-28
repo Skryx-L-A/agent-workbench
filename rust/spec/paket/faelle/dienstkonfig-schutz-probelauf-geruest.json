@@ -1,0 +1,13 @@
+{
+ "beschreibung": "ein Gerüst ohne Starter: Schritt 3 überspringt den Probelauf, `lauf.einschluss_probelauf` fehlt, die beiden anderen Schlüssel stehen",
+ "form": "dienstkonfig",
+ "nutzer": "nutzer1",
+ "uid": 1000,
+ "schutz": {
+  "datum": "2026-11-27",
+  "probelauf": "geruest",
+  "halter_json": true,
+  "halter_einheit": true,
+  "vorgabe_datei": true
+ }
+}

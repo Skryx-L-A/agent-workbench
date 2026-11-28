@@ -139,6 +139,11 @@ def main():
                     fehler.append(f"{name}: kern.json lauf.marker_datei fehlt oder liegt nicht unter /run/user/<uid> desselben Nutzers")
                 if kl.get("marker_ordner") != f"/var/lib/werkbank/z/{fall['uid']}":
                     fehler.append(f"{name}: kern.json lauf.marker_ordner fehlt oder ist nicht /var/lib/werkbank/z/<uid> desselben Nutzers")
+                for k in ("einschluss_probelauf", "halter_eingerichtet"):
+                    if k in kl and not (isinstance(kl[k], str) and referenz.DATUM_FORM.match(kl[k])):
+                        fehler.append(f"{name}: kern.json lauf.{k} ist kein Datum YYYY-MM-DD")
+                if "firmendatei" in kl and kl["firmendatei"] != referenz.FIRMENDATEI:
+                    fehler.append(f"{name}: kern.json lauf.firmendatei ist nicht {referenz.FIRMENDATEI}")
             continue
         code = None if erw["gueltig"] else erw["code"].removeprefix(PRAEFIX[form])
         if code is not None and not erw["code"].startswith(PRAEFIX[form]):

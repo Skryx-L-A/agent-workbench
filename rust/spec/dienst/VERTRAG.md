@@ -1333,6 +1333,58 @@ Die Felder legen `rust/spec/regelebenen/README.md` Abschnitt 15 und `rust/spec/s
 8. **Bau des Tors:** Der Dienst übergibt `leseklassen` nach der Zuordnung Konto zu Pseudonym an `Personen::neu` (Vertrag `datentor`). Ein Konto
    erreicht das Tor nie. Scheitert `Personen::neu`, entsteht kein Tor.
 
+9. **Nachtrag 27.11.2026: Bau von L4, DI-E1 und DI-E2.** Die Sätze gelten für den Bau im Crate `dienst` (`src/ebenen.rs`,
+   `src/einstellen.rs`, `src/firmenvorgabe.rs`). Wo sie über die Punkte oben hinausgehen, steht der Grund dabei.
+   - **Weiche.** `EinstellungSetzen` ist im Lauf angenommen, auf beiden Wegen; `RaumWechsel` bleibt im Lauf `nicht_im_lauf`. Damit ändert
+     sich die Zeile `RaumWechsel`, `EinstellungSetzen` der Tabelle in DI-E5 Punkt 4 für `EinstellungSetzen`, und die `Ereignisliste` im Lauf
+     trägt `EinstellungSetzen`. Grund: Punkt 1.
+   - **Form.** Genau `art` und die vier Felder von `regelebenen` 15.9. Jede andere Form ist `Ablehnung {"grund": "ereignis_ungueltig"}`
+     nur an den Sender, vor `setzen`. Grund: 15.9 verlangt den eigenen Code des Dienstes für eine falsche Form.
+   - **Betrachter ohne Pseudonym.** Ein Betrachter über `dienst.sock` hat nie ein Pseudonym, ein Betrachter des lokalen Wegs erst nach der
+     Antwort der Stelle (Nachtrag „Kanal zur Stelle“ Punkt 9) und nie nach einem Ausfall. Ohne Pseudonym endet jedes `EinstellungSetzen`
+     mit `ebenen.nicht_befugt`, auf dem Schreibweg nach einer Sperre mit `firmenvorgabe.zustand_unklar`; `setzen` läuft nicht, und es gibt
+     keine Zeile. Grund: `setzen` braucht ein Pseudonym als `wer`; ohne es entstünde ein Platz der Nutzerebene ohne Person (fail closed).
+   - **Pseudonym je Betrachter.** Der Dienst fragt `person.pseudonym` im Faden der Stelle, nie in der Schleife. Ändert die Antwort die
+     Sicht, bekommt der Betrachter eine neue Nachricht `Einstellungen`.
+   - **Stand.** `klassen` liest der Dienst beim Start aus `lauf.einstellungen` (Crate `einstellungen`), sonst die leere Liste. `gruppen`
+     ist leer, denn der Dienst hat keine Quelle für die Firmendatei von `regelebenen` 3.1. Ein Eintrag einer Gruppe in `leseklassen` der
+     Firmenvorgabe ist darum ein Ladefehler. `werte` lebt nur im Prozess (`regelebenen` OPEN 1).
+   - **Zuordnung beim Laden.** Konto zu uid über `getpwnam_r`, dann `uid-<uid>`, dann `person.pseudonym` der Stelle. Ohne `lauf.stelle`
+     fragt der Dienst nicht: Niemand ist Admin, `leseklassen` bleibt die Vorgabe `[]`, und `code` ist der der Prüfung der Datei. Mit
+     `lauf.stelle` ist ein Konto in `leseklassen` ohne Pseudonym `firmenvorgabe.ladefehler` (DI-E2 Punkt 1). Grund: Der Fall
+     `die2_vorgabe_start` erwartet ohne Stelle `code` `null`; DI-E2 Punkt 6 nennt die Zuordnung erst mit dem Kanal zur Stelle.
+   - **Prüfmodus.** Mit `pruefmodus` müssen Ordner und Datei der Firmenvorgabe dem effektiven Benutzer des Dienstes gehören, und die Eltern
+     zählen nicht. Ohne `pruefmodus` gilt H3 ganz, mit dem Helfernutzer `werkbank-vorgabe` aus `getpwnam_r`; fehlt er, ist jede Datei
+     `firmenvorgabe.datei_unsicher`. Grund: DI-E2 Punkt 6, ein Fall kann keine Datei eines anderen Kontos anlegen.
+   - **Stufe 0.** Konten im Wert ordnet der Dienst nur für einen Admin eines ungesperrten Dienstes zu, im Faden des Schreibwegs. Für jeden
+     anderen wird jedes Konto zu `null`, ohne Frage an die Stelle; `neu` der Zeile ist dann die Prüfsumme über diesen Wert.
+   - **Faden.** Stufe 0 sowie Stufen 3 und 4 laufen in einem eigenen Faden. Änderungen des Schreibwegs warten in der Reihenfolge des
+     Eingangs; die nächste beginnt erst nach dem Ausgang der vorigen. Die Antwort des Helfers ist genau ein JSON-Objekt mit einem
+     Zeilenende; ohne Zeilenende ist sie `firmenvorgabe.zustand_unklar`.
+   - **Zeile.** Der Dienst hat keinen Schreiber nach Vertrag 5. Er schreibt die Zeile von 15.6 darum als `wb-dienst: regel <JSON>` nach
+     stderr, nur mit Pseudonymen und Prüfsummen.
+   - **Tor.** Der Dienst kennt das Crate `datentor` nicht und baut kein Tor (Punkt 8 ist nicht gebaut). Nichts im Dienst braucht heute das
+     Tor.
+   - **Startwahl.** Punkt 3 ist nicht gebaut: `Startwahl` bleibt Fassung 1 und gemeinsam für alle.
+   - **Geänderte Erwartungen.** 125 sichtbare und die verdeckten Zwillinge. In allen tritt die Nachricht `Einstellungen` des Dienstes
+     (Fassung 2, `admin` `false`, die Sicht ohne Pseudonym) an die Stelle der Nachricht des Raumkerns (`werte` mit `vorgabe`). Dazu
+     `di12_lauf_ereignisse` und `die5_liste_lauf`: ein `EinstellungSetzen` ohne die vier Felder ergibt `ereignis_ungueltig` statt
+     `nicht_im_lauf`; in `die5_*` mit Lauf trägt die `Ereignisliste` `EinstellungSetzen`. Gemessen mit der Referenz: Ohne die Nachricht
+     `Einstellungen` und die `Ereignisliste` sind alte und neue Erwartung bis auf diese zwei Gründe gleich.
+   - **Admin ohne Fall.** Ein Fall kann einem Betrachter kein Pseudonym geben, darum hat kein Fall einen Admin. Den Weg eines Admins prüft
+     der Test `tests/aufsicht.rs` in beiden Builds: Ein Platzhalter der Stelle gibt dem eigenen Konto ein Pseudonym, die Firmenvorgabe nennt
+     dieses Konto als Admin, und ein Platzhalter des Helfers antwortet. Geprüft sind eine Frist der Firmenebene (ohne Helfer, neue
+     `Einstellungen` und `Fristen` an jeden Betrachter), `leseklassen` über den Helfer, die Sperre nach einer Antwort anderer Form,
+     `ebenen.nicht_befugt` für einen Betrachter ohne Pseudonym und `ereignis_ungueltig` für ein Feld mehr.
+   - **Gegenproben.** Abschnitt „Gegenproben des Nachtrags 27.11.2026: Einstellungen im Lauf“.
+
+### Gegenproben des Nachtrags 27.11.2026: Einstellungen im Lauf
+
+| Mutant | Regel | Änderung |
+|---|---|---|
+| `einstellungen_vom_raumkern` | L4 | im Lauf geht die Nachricht `Einstellungen` des Raumkerns hinaus statt der Fassung 2 des Dienstes |
+| `einstellung_form_offen` | L4 | ein `EinstellungSetzen` mit anderen Feldern als den vier von 15.9 erreicht `setzen` |
+
 ### Gegenproben des Nachtrags
 
 | Mutant | Regel | Änderung |
@@ -1711,6 +1763,97 @@ Grundlage: DI-L6 und DI-L11 des Nachtrags „Oberfläche L1, L2, L3, L5, L6, L11
     - **Geprüft im Programm.** `rust/crates/dienst/tests/stelle.rs` startet den Dienst zusätzlich mit dem lokalen Weg. Über `fenster.sock` verlangt der Test die `Ereignisliste` mit `Freigabe` und die Gründe `ereignis_ungueltig`, `begruendung_nur_bei_ablehnen`, `sammelfreigabe` und `anfrage_unbekannt` ohne Anfrage an die Stelle. Dann verlangt er genau ein `mcp.entscheiden` mit genau `anfrage`, `entscheidung` und `nachweis`. Der Nachweis besteht `PrueferH1` mit dem Schlüssel der Datei und ergibt das Pseudonym aus `nachweis.konten`. Die Antwort `erteilt` der Attrappe erreicht den Kern. Eine zweite Freigabe derselben Anfrage ergibt `nicht_offen`. `nachweis` ist auf diesem Weg `feld_verboten`, und die Verbindung endet. Eine Ablehnung mit Begründung einer zweiten Anfrage erreicht den Kern als `abgelehnt` mit dieser Begründung; an die Stelle geht sie nicht. Ohne Eintrag des eigenen Kontos in `nachweis.konten` ergibt die Freigabe `konto_ohne_person` ohne Anfrage an die Stelle.
     - **Behobener Fehler.** `stelle_entschieden` gab dem Kern `AnfrageStand` immer mit `"begruendung": null`. Der Kern nimmt `begruendung` nur als Text (R-L6 Punkt 2) und lehnte jedes `erteilt` ohne Begründung mit `ereignis_ungueltig` ab; die Entscheidung der Stelle kam nie im Kern an. Jetzt fehlt der Schlüssel ohne Begründung. Der neue Test war vor der Korrektur rot und ist danach grün.
     - **Mutanten.** Die Ausnahme für `Dienst::freigabe_lokal` und `Dienst::stelle_entschieden` in `rust/.cargo/mutants.toml` ist entfernt; der Test oben erreicht beide.
+
+## Nachtrag 27.11.2026: Seite Aufsicht: Schutzstand und Fristen (Projektentscheid, 27.11.2026)
+
+Grundlage: Projektentscheid vom 27.11.2026 zur Seite „Aufsicht und Meldungen“ und Vertrag `paket` (`rust/spec/paket/README.md`, Absatz
+„Schutzstand“ und Tabelle `kern.json`). Die Seite zeigt nur Gemessenes mit Datum. Der Dienst liest dafür nur seine Startdatei und die
+beiden Einstellungsdateien; er prüft keinen Socket und liest nichts sonst nach.
+
+1. **Startdatei.** Drei neue optionale Schlüssel in `lauf`, in beiden Betriebsarten. Das Paket schreibt jeden nur, wenn sein eigener Schritt
+   ihn gemessen hat; sonst fehlt er.
+   - `einschluss_probelauf`: das Datum des grünen Probelaufs des Einschlusses.
+   - `halter_eingerichtet`: das Datum, an dem die Installation den Halter eingerichtet hat.
+   - `firmendatei`: die Firmendatei nach Vertrag 2 (das Paket schreibt `/etc/werkbank/vorgabe.json`), ein absoluter Pfad, geprüft wie
+     `lauf.einstellungen`. Sie ist nicht `lauf.firmenvorgabe` (DI-E1).
+   Ein Datum ist ein Text `^[0-9]{4}-[0-9]{2}-[0-9]{2}$`, der ein Tag des Kalenders ist (Jahr 0001 bis 9999, Schaltjahre nach dem
+   gregorianischen Kalender). Jede andere Form endet mit Exitcode 2 und der Zeile `lauf.<schlüssel> muss ein Datum sein`; ein falscher Pfad
+   mit `lauf.firmendatei muss ein absoluter Pfad sein`.
+2. **Nachricht `Schutzstand`**, nur im Lauf, Rahmen `Nachricht`:
+   `{"art": "Schutzstand", "einschluss": {"probelauf": <Datum>|null}, "halter": {"eingerichtet": <Datum>|null},
+   "letzter_start": {"zeit": <ms>, "ergebnis": <Grund>}|null, "netzziele": [{"herkunft": "firma"|"nutzer", "anzahl": <Zahl>}…]}`.
+   - **Zeitpunkt.** Beim Verbinden bekommt der neue Betrachter sie vor `Startwahl`, die die letzte Nachricht des Verbindens bleibt
+     (DI12 Punkt 10). Bei jeder Änderung von `letzter_start` bekommt sie jeder Betrachter.
+   - `einschluss.probelauf` und `halter.eingerichtet`: die Werte der Startdatei, ohne Schlüssel `null`.
+   - **`letzter_start`:** die Sitzung, die `Starten` in diesem Lauf des Dienstes zuletzt gestartet hat. Eine Fortsetzung (`Fortsetzen`,
+     `Wiederbeleben`) und eine Sitzung des Bestands zählen nicht. Endet sie mit einer Zeile von `lauf` (Abschnitt 18), ist `ergebnis` deren
+     Grund, bei einer ungültigen Zeile `lauf.meldung_ungueltig`, und `zeit` die Uhr des Dienstes in ms beim Kindende (im Prüfmodus die
+     eingespeiste Uhr, DI7). Ein Ende ohne Zeile ändert nichts. Vor dem ersten solchen Ende ist der Wert `null`. Den Wert `"gestartet"`
+     gibt es erst, wenn `lauf` die Zeile `laeuft` schickt; die Zeile gibt es heute nicht, gebaut sind nur die Gründe.
+   - **`netzziele`:** je Herkunft die Zahl der Netzziele der Cloud-Routen, gelesen mit dem Crate `einstellungen`: `firma` aus
+     `lauf.firmendatei`, `nutzer` aus `lauf.einstellungen`, in dieser Reihenfolge. Eine Herkunft `gruppe` gibt es nicht. Fehlt der
+     Schlüssel oder ist die Datei unlesbar oder vom Crate abgelehnt, fehlt diese Herkunft in der Liste (fail closed: keine erfundene Zahl).
+   - **Zahl statt Ziel.** Die Nachricht nennt nie ein Netzziel, einen Host, eine Adresse, einen Pfad oder einen Schlüssel, nur Zahlen. Das
+     ist dieselbe Grenze wie bei `Startwahl` (DI12 Punkt 10: „Kein Ziel, kein Netzziel“). Eine Seite, die Ziele zeigen will, bekommt sie
+     nicht über den Dienst.
+   - Ohne `lauf` gibt es die Nachricht nicht.
+3. **Nachricht `Fristen`** (Ergänzung 28.11.2026, mit `regelebenen::frist::wirksam`, regelebenen 15.1.2), nur im Lauf, Rahmen `Nachricht`:
+   `{"art": "Fristen", "fristen": [{"schluessel": <Schlüssel>, "server": <Server>, "wert": <ms>, "herkunft": "firmendatei"|"katalog"}…]}`.
+   - **Inhalt.** Je Schlüssel `aufsicht.einloesefrist_ms` und `aufsicht.freigabefrist_ms` und je Server des Blocks `mcp` ein Eintrag mit
+     dem wirksamen Wert nach `frist::wirksam`. Sortiert nach `schluessel`, dann `server` (Bytes).
+   - **Katalogwert** ist der wirksame Wert des Schlüssels auf der Firmenebene (`sicht`, 15.5). Beide Schlüssel sind `nur_firma`, darum ist
+     er in jeder Sicht gleich und die Nachricht für jeden Betrachter dieselbe.
+   - **Server.** Mit `lauf.firmendatei` kommen die Server aus deren Block `mcp`, in der Reihenfolge der Datei, mit ihrem eigenen Wert
+     (`frist_ms` bzw. `einloesefrist_ms`). Ein fehlendes Feld ist kein eigener Wert; die Vorgabe von Vertrag 2 zählt nicht (15.1.2). Ohne
+     `lauf.firmendatei` kommen die Server aus `lauf.einstellungen`, jeder ohne eigenen Wert, also alle mit Herkunft `katalog`
+     (hergeleitet: der Auftrag nennt für diesen Fall nur die Herkunft, nicht die Quelle der Server; eine Datei des Nutzers setzt keinen
+     Wert der Firma). Gelesen wird mit dem Crate `einstellungen`; die Bytes werden einmal gelesen und erst nach der Prüfung ausgewertet.
+   - **Fail closed.** Ist die Datei der Server unlesbar oder vom Crate abgelehnt, sendet der Dienst keine Nachricht `Fristen`, auch keine
+     leere Liste. Eine Datei der Fassung 1 oder ohne Block `mcp` ergibt eine leere Liste.
+   - **Zeitpunkt.** Beim Verbinden bekommt der neue Betrachter sie nach `Schutzstand` und vor `Startwahl`. Nach einer angenommenen
+     Änderung einer Einstellung bekommt sie jeder Betrachter, wenn sich die Liste geändert hat. Eine Änderung der Dateien auf der Platte
+     während des Laufs sieht der Dienst erst beim nächsten Verbinden.
+   - **Was sie nicht sagt.** Die Nachricht zeigt den Wert der Regel. Den Lader, der diesen Wert für die Stelle in Vertrag 2 schreibt, baut
+     dieser Nachtrag nicht. Bis es ihn gibt, kann die Stelle einen anderen Wert anwenden (OPEN).
+   - Ohne `lauf` gibt es die Nachricht nicht.
+4. **Fälle.** `aufsicht_schutzstand_ohne_schluessel`, `aufsicht_schutzstand_mit_schluessel` (zwei Betrachter),
+   `aufsicht_schutzstand_firmendatei_unlesbar`, `aufsicht_letzter_start` (die Zeile von `lauf` an jeden Betrachter, auch an einen später
+   verbundenen; ein späterer Start ohne Zeile ändert nichts; die Uhr ist vor dem Startbyte fest gesetzt, damit `zeit` in jedem Lauf gleich
+   ist), `aufsicht_datum_falsch_probelauf` und `aufsicht_datum_falsch_halter` (Exitcode 2). Die Zahl größer 0 prüft ein Einheitstest
+   (`schutz::tests`), denn die Vorführdatei der Fälle hat keine Netzziele. Für `Fristen`: `aufsicht_fristen_firmendatei` (eigene Werte
+   kleiner, gleich und größer als der Katalog und fehlende), `aufsicht_fristen_ohne_firmendatei` (alle `katalog`) und
+   `aufsicht_schutzstand_firmendatei_unlesbar` (keine Nachricht `Fristen`). Die Reihenfolge der Datei prüft ein Einheitstest.
+5. **Geänderte Erwartungen.** Jeder Fall mit `lauf`, der verbindet, bekommt beim Verbinden `Schutzstand` und `Fristen` vor
+   `Startwahl`; die Vorführdatei hat Fassung 1, also ist die Liste dort leer. Dazu trägt jede Nachricht `Einstellungen` (Fassung 2) die
+   zwei Schlüssel `aufsicht.einloesefrist_ms` und `aufsicht.freigabefrist_ms`, die der Katalog von `regelebenen` seit dem 27.11.2026 hat.
+   Sonst ändert sich keine Erwartung. Nachzug 28.11.2026: Die sechs Fälle `aufsicht_*` mit `Startwahl` (alle außer den zwei Fällen mit
+   Exitcode 2) führen dort jetzt den lokalen Harness `opencode`. Alt: ohne `opencode`. Neu: mit `opencode`. Grund: `Startwahl` nennt
+   `opencode` seit dem Nachtrag 27.11.2026 in DI12 Punkt 10 (Harness-Tabelle); die Fälle entstanden vorher.
+
+### Gegenproben des Nachtrags 27.11.2026: Schutzstand
+
+| Mutant | Regel | Änderung |
+|---|---|---|
+| `schutzstand_ohne_lauf` | Aufsicht | `Schutzstand` geht auch ohne `lauf` hinaus |
+| `netzziel_als_host` | Aufsicht | ein Eintrag von `netzziele` nennt ein Ziel |
+| `letzter_start_ohne_zeile` | Aufsicht | ein Ende ohne Zeile von `lauf` setzt `letzter_start` |
+| `fristen_unlesbar_erfunden` | Aufsicht | eine unlesbare Datei der Server ergibt `Fristen` mit leerer Liste statt keiner Nachricht |
+
+## Nachtrag 28.11.2026: Bereitschaft an systemd (Projektentscheid, 28.11.2026)
+
+Grundlage: Projektentscheid vom 28.11.2026. Die Einheit des Kern-Dienstes ist `Type=notify`. Im Probelauf fragte die Brücke den Kern 46 ms nach dessen Start, bevor `dienst.sock` gebunden war. Der Dienst meldet darum selbst, wann der Socket bereit ist. Die Einheit selbst (`Type=notify`, `NotifyAccess=main`, `TimeoutStartSec`) gehört nicht zu diesem Vertrag.
+
+1. **Zeitpunkt.** Der Dienst sendet `READY=1` direkt nach dem Bind von `dienst.sock` (der Socket hört dann schon, DI2 Punkt 5) und vor dem ersten `accept` der Schleife. Die Stelle im Bau ist `anschliessen` in `rust/crates/dienst/src/dienst.rs`: der letzte Schritt im Erfolgsfall, nach dem Bind, dem Weckpaar und der Menge der Schleife. Scheitert der Start vorher, wird nichts gesendet. Wer verbindet, sobald systemd die Einheit als gestartet meldet, findet den Socket.
+2. **Form.** Nur unter Linux und nur, wenn der Aufrufer einen Wert von `NOTIFY_SOCKET` übergibt. Der Wert ist ein absoluter Pfad (erstes Byte `/`) oder ein abstrakter Name mit führendem `@`. Gesendet wird genau ein Datagramm mit den sieben Bytes `READY=1` über `std::os::unix::net::UnixDatagram` (`unbound`, dann `send_to_addr`; abstrakt über `SocketAddrExt::from_abstract_name`). Das Senden blockiert nicht. Kein `unsafe`, keine neue Abhängigkeit. Die Funktion `bereit_melden` in `rust/crates/dienst/src/systemd.rs` bekommt den Wert als `Option<OsString>` und liest die Umgebung nicht; nur der Aufrufer liest `NOTIFY_SOCKET`.
+3. **Ohne Wert, andere Systeme.** Fehlt `NOTIFY_SOCKET`, ändert sich nichts: kein Senden, keine Zeile. Unter macOS und Windows ändert sich nichts; das Modul und der Aufruf stehen unter `cfg(target_os = "linux")`.
+4. **Scheitern.** Ist die Form ungültig (leer, relativ, anderes Schema), fehlt das Ziel oder scheitert das Senden, startet der Dienst trotzdem. Er schreibt genau eine feste Zeile auf Standardfehler, `wb-dienst: bereitschaft: senden gescheitert`, ohne Pfad und ohne Fehlertext des Systems. Es gibt keine Wiederholung und keinen anderen Exitcode.
+5. **Kinder.** Die Umgebung jedes Kindes (Sitzung von `kind`, Sitzungen von `Starten`) ist genau `kind.env` bzw. `lauf.env` (DI8, DI12 Punkt 3.6; `env_clear` im Träger und ein zweites Mal in der Hülle). `NOTIFY_SOCKET` erreicht kein Kind, auch nicht `lauf`.
+6. **Prüfmittel.** Einheitstests in `rust/crates/dienst/src/systemd.rs`: Senden an einen gebundenen `UnixDatagram` in einem Testordner kommt als genau `READY=1` an; ein abstrakter Name ebenso; kein Wert sendet nichts; ein unerreichbares Ziel (Pfad ohne Hörer, Datei, abstrakter Name ohne Hörer, zu langer Pfad) und eine ungültige Form ergeben „gescheitert“ ohne Abbruch. `rust/crates/dienst/tests/systemd.rs` (nur Linux): das echte `wb-dienst` mit `NOTIFY_SOCKET` auf einen Testsocket; `READY=1` kommt genau einmal an, und danach gelingt `connect` auf `dienst.sock` sofort (zehn Runden); mit unerreichbarem oder ungültigem Ziel läuft der Dienst, nimmt Verbindungen an und schreibt genau die feste Zeile; ohne Variable schreibt er nichts; ein Kind (`env`) sieht `NOTIFY_SOCKET` nicht.
+7. **Gegenproben.** Jede muss mindestens einen Fall aus Punkt 6 rot machen:
+   - `bereit_vor_bind`: Der Dienst sendet `READY=1` vor dem Bind des Sockets.
+   - `bereit_ohne_notify_socket_bricht_ab`: Der Dienst bricht den Start ab, wenn `NOTIFY_SOCKET` fehlt.
+   - `bereit_scheitert_bricht_ab`: Der Dienst bricht den Start ab, wenn das Senden scheitert.
+   Die gemessenen Ergebnisse stehen im Ergebnis des Baus, nicht in diesem Vertrag.
 
 ## Nachtrag 28.11.2026: Worker-Start durch den Orchestrator (Stufe 2), Projektentscheid, 27.11.2026
 

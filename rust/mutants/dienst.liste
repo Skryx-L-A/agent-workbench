@@ -49,3 +49,19 @@ gleichwertig re crates/dienst/src/dienst.rs:1851:43: replace [+] with [*] in Die
 # test under Linux can fail for their mutants. Caught on the Mac by hand mutants on 27.11.2026, 9 of 9 (the three returns of
 # `sandkasten`, its two arms, three returns of `einschluss` and its `!=`), with the tests of `sys::macos` and `lokal`.
 gleichwertig datei crates/dienst/src/sys/macos.rs
+
+# dienst, `firmenvorgabe.rs` (DI-E2): `Eigner::helfer` (line 37) and `lesen` (line 88) for systems without Unix are never compiled by the
+# Linux gate, so no test can fail for their mutants. The Unix functions of the same names stay in the run.
+gleichwertig re crates/dienst/src/firmenvorgabe.rs:38:9: replace Eigner::helfer -> Self with
+gleichwertig re crates/dienst/src/firmenvorgabe.rs:88:5: replace lesen -> Result<Vec<u8>, Vorgabefehler> with
+
+# dienst, `firmenvorgabe.rs`, `unix::angabe`: without the arm of a symbolic link its kind is `Art::Andere`. H3 (`regelebenen::vorgabe::h3`)
+# compares each kind only with the kind it expects (folder or file), so both are refused with the same code.
+gleichwertig re crates/dienst/src/firmenvorgabe.rs:107:13: delete match arm FileType::Symlink in unix::angabe
+
+# dienst, `firmenvorgabe.rs`: the drop of the throw-away folder of the unit tests is test help.
+testhilfe re crates/dienst/src/firmenvorgabe.rs:214:13: replace tests::<impl Drop for Wegwerf>::drop with
+
+# dienst, `ebenen.rs`, `helfer_unix`: with `&&` the first time to read is not set before `shutdown`; the loop sets the remaining time
+# before every read, which Linux allows after `shutdown`. Under macOS that call fails after `shutdown`; that is why the time is set first.
+gleichwertig re crates/dienst/src/ebenen.rs:461:9: replace [|][|] with && in helfer_unix

@@ -83,6 +83,18 @@ pub struct Lauf {
     /// The folder of the conversations of the harnesses (optional, absolute path, Nachtrag 27.11.2026, DI-E4 point 2 and DI12 point 15):
     /// `Loeschen` removes `<gespraeche>/<kennung>`, and a number whose entry `<gespraeche>/s-<n>` exists is not handed out again.
     pub gespraeche: Option<String>,
+    /// The file of the Firmenvorgabe (optional, absolute path, Nachtrag 27.11.2026, DI-E1 point 2): read once at the start (DI-E2). Without it
+    /// there is no Firmenvorgabe and no admin.
+    pub firmenvorgabe: Option<String>,
+    /// The socket of the writing helper (optional, absolute path, Nachtrag 27.11.2026, DI-E1 point 2): without it every change of the
+    /// Firmenvorgabe ends with `firmenvorgabe.helfer_nicht_erreichbar`.
+    pub vorgabe_helfer: Option<String>,
+    /// The date of the green trial run of the containment (`YYYY-MM-DD`, optional, Nachtrag "Seite Aufsicht", 27.11.2026).
+    pub einschluss_probelauf: Option<String>,
+    /// The date the holder was set up at the installation (`YYYY-MM-DD`, optional).
+    pub halter_eingerichtet: Option<String>,
+    /// The company file of contract 2 for the network targets of the origin `firma` (optional, absolute path).
+    pub firmendatei: Option<String>,
 }
 
 /// What the start file says, checked.
@@ -334,6 +346,40 @@ fn lauf_pfad_wahl(
     }
 }
 
+/// `true` for a date `YYYY-MM-DD` of the proleptic Gregorian calendar (year 0001 to 9999, month 01 to 12, day of that month).
+pub(crate) fn datum_gut(text: &str) -> bool {
+    let zeichen = text.as_bytes();
+    if zeichen.len() != 10 || zeichen[4] != b'-' || zeichen[7] != b'-' {
+        return false;
+    }
+    let zahl = |r: std::ops::Range<usize>| {
+        zeichen[r].iter().try_fold(0u32, |n, c| {
+            c.is_ascii_digit().then(|| n * 10 + u32::from(c - b'0'))
+        })
+    };
+    let (Some(jahr), Some(monat), Some(tag)) = (zahl(0..4), zahl(5..7), zahl(8..10)) else {
+        return false;
+    };
+    let schalt = (jahr % 4 == 0 && jahr % 100 != 0) || jahr % 400 == 0;
+    let tage = match monat {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if schalt => 29,
+        2 => 28,
+        _ => return false,
+    };
+    jahr >= 1 && (1..=tage).contains(&tag)
+}
+
+/// An optional date of `lauf` (Nachtrag "Seite Aufsicht"): missing is `None`, any other form exit code 2.
+fn datum_wahl(karte: &Map<String, Value>, schluessel: &str) -> Result<Option<String>, StartFehler> {
+    match karte.get(schluessel) {
+        None => Ok(None),
+        Some(Value::String(t)) if datum_gut(t) => Ok(Some(t.clone())),
+        Some(_) => ungueltig(&format!("lauf.{schluessel} muss ein Datum sein")),
+    }
+}
+
 /// The key `lauf` (DI12): exactly `programm`, `env`, `groesse`, `einstellungen`; `nummer_max`, `rahmen_max` and `beendet_max` only in test mode.
 #[allow(
     clippy::too_many_lines,
@@ -358,6 +404,11 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
                 "stelle",
                 "bestand",
                 "gespraeche",
+                "firmenvorgabe",
+                "vorgabe_helfer",
+                "einschluss_probelauf",
+                "halter_eingerichtet",
+                "firmendatei",
             ]
             .contains(&k.as_str())
     }) || !pflicht.iter().all(|k| karte.contains_key(*k))
@@ -377,6 +428,11 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
     let marker_ordner = lauf_pfad_wahl(karte, "marker_ordner")?;
     let bestand = lauf_pfad_wahl(karte, "bestand")?;
     let gespraeche = lauf_pfad_wahl(karte, "gespraeche")?;
+    let firmenvorgabe = lauf_pfad_wahl(karte, "firmenvorgabe")?;
+    let vorgabe_helfer = lauf_pfad_wahl(karte, "vorgabe_helfer")?;
+    let firmendatei = lauf_pfad_wahl(karte, "firmendatei")?;
+    let einschluss_probelauf = datum_wahl(karte, "einschluss_probelauf")?;
+    let halter_eingerichtet = datum_wahl(karte, "halter_eingerichtet")?;
     let Some(env) = env_ok(&karte["env"]) else {
         return ungueltig("lauf.env");
     };
@@ -417,6 +473,11 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
         stelle,
         bestand,
         gespraeche,
+        firmenvorgabe,
+        vorgabe_helfer,
+        einschluss_probelauf,
+        halter_eingerichtet,
+        firmendatei,
     })
 }
 
@@ -1275,6 +1336,90 @@ mod tests {
         }
         assert!(mit_lauf(&|l| l["groesse"] = json!([2, 1])).is_ok());
         assert!(mit_lauf(&|l| l["groesse"] = json!([1000, 1000])).is_ok());
+    }
+
+    #[test]
+    fn lauf_schutzstand_und_firmenvorgabe_optional() {
+        let mit_lauf = |f: &dyn Fn(&mut Value)| {
+            ohne_kind(|o| {
+                let mut l = lauf_gut();
+                f(&mut l);
+                o.insert("lauf".into(), l);
+            })
+        };
+        let l = mit_lauf(&|_| {}).expect("ok").lauf.expect("lauf");
+        assert_eq!(
+            (
+                l.einschluss_probelauf,
+                l.halter_eingerichtet,
+                l.firmendatei,
+                l.firmenvorgabe,
+                l.vorgabe_helfer
+            ),
+            (None, None, None, None, None)
+        );
+        let l = mit_lauf(&|l| {
+            l["einschluss_probelauf"] = json!("2026-11-27");
+            l["halter_eingerichtet"] = json!("2024-02-29");
+            l["firmendatei"] = json!("/etc/werkbank/vorgabe.json");
+            l["firmenvorgabe"] = json!("/etc/werkbank/vorgabe/firmenvorgabe.json");
+            l["vorgabe_helfer"] = json!("/run/werkbank-vorgabe/vorgabe.sock");
+        })
+        .expect("ok")
+        .lauf
+        .expect("lauf");
+        assert_eq!(l.einschluss_probelauf.as_deref(), Some("2026-11-27"));
+        assert_eq!(l.halter_eingerichtet.as_deref(), Some("2024-02-29"));
+        assert_eq!(l.firmendatei.as_deref(), Some("/etc/werkbank/vorgabe.json"));
+        assert_eq!(
+            l.firmenvorgabe.as_deref(),
+            Some("/etc/werkbank/vorgabe/firmenvorgabe.json")
+        );
+        assert_eq!(
+            l.vorgabe_helfer.as_deref(),
+            Some("/run/werkbank-vorgabe/vorgabe.sock")
+        );
+        for k in ["einschluss_probelauf", "halter_eingerichtet"] {
+            for schlecht in [
+                json!("2026-02-29"),
+                json!("2026-13-01"),
+                json!("2026-00-10"),
+                json!("2026-04-31"),
+                json!("0000-01-01"),
+                json!("2026-1-01"),
+                json!("2026-11-27 "),
+                json!("2026/11/27"),
+                json!("２026-11-27"),
+                json!(20_261_127),
+                json!(null),
+            ] {
+                let e = mit_lauf(&|l| l[k] = schlecht.clone());
+                assert!(
+                    format!("{e:?}").contains(&format!("lauf.{k} muss ein Datum sein")),
+                    "{k} {schlecht}: {e:?}"
+                );
+            }
+        }
+        for k in ["firmendatei", "firmenvorgabe", "vorgabe_helfer"] {
+            for schlecht in [json!("relativ"), json!(""), json!(1), json!("/a\u{0}b")] {
+                let e = mit_lauf(&|l| l[k] = schlecht.clone());
+                assert!(
+                    format!("{e:?}").contains(&format!("lauf.{k} muss ein absoluter Pfad sein")),
+                    "{k} {schlecht}: {e:?}"
+                );
+            }
+        }
+        assert!(datum_gut("2000-02-29") && !datum_gut("1900-02-29") && datum_gut("9999-12-31"));
+        assert!(datum_gut("2024-02-29") && !datum_gut("2023-02-29") && datum_gut("2023-02-28"));
+        for schlecht in [
+            "2026x11-27",
+            "2026-11x27",
+            "2026-00-10",
+            "0000-01-01",
+            "2026-04-31",
+        ] {
+            assert!(!datum_gut(schlecht), "{schlecht}");
+        }
     }
 
     #[test]

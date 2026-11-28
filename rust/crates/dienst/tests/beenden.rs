@@ -10,7 +10,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use gemeinsam::{DIENST, Probe, Prozess, Wegwerf, lebt, startdatei};
+use gemeinsam::{DIENST, KindWaechter, Probe, Prozess, Wegwerf, lebt, startdatei};
 use serde_json::{Value, json};
 
 /// The child: a shell script. It writes its pid into `pid-<number>` next to itself (the number is the identifier of its start file, so
@@ -149,12 +149,14 @@ fn warte_datei(pfad: &Path) -> bool {
 #[test]
 fn beenden_schickt_sighup_und_das_kind_endet() {
     let w = Wegwerf::neu("beenden-hup");
+    let mut wache = KindWaechter::neu();
     let falle = format!("trap 'echo hup > \"{}/hup\"; exit 0' HUP", w.0.display());
     let start = lauf_start(&w, &falle);
     let mut p = Prozess::starten(&w, &start);
     let mut v = Probe::neu(&w.socket(), false);
     let sid = starten(&mut v);
     let pid = pids(&w, 1)[0];
+    wache.merken(pid);
     assert!(lebt(pid), "the child runs");
     v.ereignis(&json!({"art": "Beenden", "sitzung": sid}));
     warte_zustand(&mut v, &sid, "beendet");
@@ -171,11 +173,13 @@ fn beenden_schickt_sighup_und_das_kind_endet() {
 #[test]
 fn beenden_trifft_ein_kind_das_sighup_ignoriert_nach_der_frist_mit_sigkill() {
     let w = Wegwerf::neu("beenden-kill");
+    let mut wache = KindWaechter::neu();
     let start = lauf_start(&w, "trap '' HUP");
     let mut p = Prozess::starten(&w, &start);
     let mut v = Probe::neu(&w.socket(), false);
     let sid = starten(&mut v);
     let pid = pids(&w, 1)[0];
+    wache.merken(pid);
     assert!(lebt(pid), "the child runs");
     let vor = Instant::now();
     v.ereignis(&json!({"art": "Beenden", "sitzung": sid}));
@@ -195,6 +199,7 @@ fn beenden_trifft_ein_kind_das_sighup_ignoriert_nach_der_frist_mit_sigkill() {
 #[test]
 fn sigterm_beendet_die_laufenden_kinder_und_gibt_ihnen_zeit() {
     let w = Wegwerf::neu("term-kinder");
+    let mut wache = KindWaechter::neu();
     let falle = format!(
         "trap 'sleep 0.3; echo ok > \"{}/fertig-$$\"; exit 0' HUP",
         w.0.display()
@@ -205,6 +210,9 @@ fn sigterm_beendet_die_laufenden_kinder_und_gibt_ihnen_zeit() {
     starten(&mut v);
     starten(&mut v);
     let pids = pids(&w, 2);
+    for pid in &pids {
+        wache.merken(*pid);
+    }
     assert!(pids.iter().all(|p| lebt(*p)), "both children run");
     p.signal("TERM");
     assert_eq!(

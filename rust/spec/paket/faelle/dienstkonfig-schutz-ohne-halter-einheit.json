@@ -1,0 +1,13 @@
+{
+ "beschreibung": "halter.json geschrieben, aber wb-halter.service liegt nicht im Paket: `lauf.halter_eingerichtet` fehlt",
+ "form": "dienstkonfig",
+ "nutzer": "nutzer1",
+ "uid": 1000,
+ "schutz": {
+  "datum": "2026-11-27",
+  "probelauf": "gruen",
+  "halter_json": true,
+  "halter_einheit": false,
+  "vorgabe_datei": true
+ }
+}

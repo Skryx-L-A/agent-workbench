@@ -47,6 +47,11 @@ einstellungen = { path = "../einstellungen" }
 kernabbild = { path = "../kernabbild" }
 peerkanal = { path = "../peerkanal" }
 rasterauszug = { path = "../rasterauszug" }
+# regelebenen (path, crate of the workspace; no new package, its dependencies formate, serde and serde_json are in the graph already): the
+# rule levels of version 2 (contract `regelebenen`, section 15) for the settings in a run (L4 and L10), the check H3 and the load H4 of the
+# Firmenvorgabe at the start (DI-E2) and the content of a change for the writing helper (DI-E1). The crate is pure; the descriptors, the
+# socket of the helper and the mapping of accounts to pseudonyms stay in the service.
+regelebenen = { path = "../regelebenen" }
 rustix = { version = "=1.1.6", features = ["process", "event", "fs", "net"] }
 serde_json = "1"
 signal-hook = "=0.4.6"

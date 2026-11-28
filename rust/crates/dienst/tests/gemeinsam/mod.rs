@@ -245,6 +245,49 @@ pub fn lebt(pid: u32) -> bool {
         .is_ok_and(|s| s.success())
 }
 
+/// The start time of process `pid` as `ps` shows it; `None` when there is no such process.
+fn startzeit(pid: u32) -> Option<String> {
+    let aus = Command::new("ps")
+        .args(["-o", "lstart=", "-p", &pid.to_string()])
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let zeit = String::from_utf8_lossy(&aus.stdout).trim().to_owned();
+    (aus.status.success() && !zeit.is_empty()).then_some(zeit)
+}
+
+/// The children a test measured (their pids), with their start times. When the test ends, also after a failed assertion, each of them
+/// that still runs gets SIGKILL. A child that ignores SIGHUP would otherwise outlive a service that the test had to end by force. Only pids
+/// the test took from its own children are ever signalled, never a search by name. The start time tells a reused pid apart: a process
+/// with the same number but another start time is not hit.
+pub struct KindWaechter(Vec<(u32, String)>);
+
+impl KindWaechter {
+    pub fn neu() -> Self {
+        Self(Vec::new())
+    }
+
+    /// Remembers the child `pid`; a pid without a process is not remembered.
+    pub fn merken(&mut self, pid: u32) {
+        if let Some(zeit) = startzeit(pid) {
+            self.0.push((pid, zeit));
+        }
+    }
+}
+
+impl Drop for KindWaechter {
+    fn drop(&mut self) {
+        for (pid, zeit) in &self.0 {
+            if startzeit(*pid).as_deref() == Some(zeit.as_str()) {
+                let _ = Command::new("kill")
+                    .args(["-KILL", &pid.to_string()])
+                    .stderr(Stdio::null())
+                    .status();
+            }
+        }
+    }
+}
+
 /// A viewer: speaks and reads frames; what it saw is kept in the fields.
 pub struct Probe {
     strom: UnixStream,

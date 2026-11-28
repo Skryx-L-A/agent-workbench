@@ -1,0 +1,63 @@
+{
+ "beschreibung": "Schutzstand mit lauf.einschluss_probelauf, lauf.halter_eingerichtet und lauf.firmendatei: die Daten wie in der Startdatei, je Herkunft firma und nutzer eine Zahl, nie ein Ziel; jeder Betrachter beim Verbinden",
+ "datensatz": "A",
+ "name": "aufsicht_schutzstand_mit_schluessel",
+ "regeln": [
+  "Aufsicht"
+ ],
+ "schritte": [
+  {
+   "art": "Verbinden",
+   "betrachter": "c1"
+  },
+  {
+   "art": "Verbinden",
+   "betrachter": "c2"
+  },
+  {
+   "art": "Zustand",
+   "betrachter": "c1"
+  },
+  {
+   "art": "Zustand",
+   "betrachter": "c2"
+  }
+ ],
+ "start": {
+  "anfang": {
+   "personen": {
+    "anna": {
+     "art": "mensch",
+     "rolle": "nutzer"
+    }
+   }
+  },
+  "betrachter": {
+   "ansicht": "fenster",
+   "person": "anna",
+   "raum": "raum-nord"
+  },
+  "deflate": false,
+  "lauf": {
+   "einschluss_probelauf": "2026-11-27",
+   "einstellungen": "@einstellungen",
+   "env": {
+    "KIND_PLAN": "{\"*\": {\"modus\": \"marke\", \"sek\": 40, \"text\": \"EINS\"}}",
+    "LC_ALL": "C.UTF-8",
+    "PATH": "/usr/bin:/bin",
+    "TERM": "xterm-256color"
+   },
+   "firmendatei": "@einstellungen",
+   "groesse": [
+    120,
+    14
+   ],
+   "halter_eingerichtet": "2026-11-26",
+   "programm": "@laufkind"
+  },
+  "pruefmodus": true,
+  "socket": {
+   "ordner": "@ordner"
+  }
+ }
+}

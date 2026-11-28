@@ -44,6 +44,10 @@ pub(crate) struct Betrachter {
     /// The account of the other side (DI-L11 point 4): measured once by `peerkanal` before the first frame of a connection of the local
     /// way, never changed. `None` for a connection of the socket of the bridge, which has no measured peer (DI2 point 8).
     pub(crate) wer: Option<Wer>,
+    /// The pseudonym of the person of `wer` (DI-L11 point 4, addendum "Kanal zur Stelle" point 9): asked once per connection of the
+    /// local way from the decision point, `None` until the answer and for every failure, and always on the socket of the bridge. Without
+    /// it the viewer is never admin and changes no setting (fail closed).
+    pub(crate) pseudonym: Option<String>,
     /// What the switch of the events looks at (DI-E5): set once when the service takes the connection, never changed. Until then
     /// the way of `dienst.sock` without `lauf`.
     pub(crate) art: Verbindungsart,
@@ -143,6 +147,7 @@ impl Betrachter {
             schliessen: false,
             trennen_gemeldet: false,
             wer: None,
+            pseudonym: None,
             art: Verbindungsart {
                 lauf: false,
                 weg: Weg::Bruecke,

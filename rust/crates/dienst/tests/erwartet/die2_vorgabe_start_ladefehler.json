@@ -7,7 +7,7 @@
    "kind_beendet": null,
    "socket_entfernt": true,
    "vorgabe_protokoll": [
-    "firmenvorgabe.datei_unsicher"
+    "firmenvorgabe.ladefehler"
    ]
   },
   "ergebnisse": [
@@ -27,7 +27,7 @@
        }
       },
       "firmenvorgabe": {
-       "code": "firmenvorgabe.datei_unsicher",
+       "code": "firmenvorgabe.ladefehler",
        "gesperrt": false,
        "sha256": null
       },
@@ -53,27 +53,123 @@
     "getrennt": false,
     "nachrichten": [
      {
+      "admin": false,
       "art": "Einstellungen",
+      "fassung": 2,
       "werte": {
-       "bildrate_max": {
-        "herkunft": "vorgabe",
-        "vorgabe": 63,
-        "wert": 63
+       "aufsicht.einloesefrist_ms": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": 300000
        },
-       "osc52_grenze": {
-        "herkunft": "vorgabe",
-        "vorgabe": 100000,
-        "wert": 100000
+       "aufsicht.freigabefrist_ms": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": 60000
        },
-       "osc52_schreiben": {
-        "herkunft": "vorgabe",
-        "vorgabe": "an",
-        "wert": "an"
+       "aussehen.farbsatz": {
+        "aenderbar": true,
+        "grund": null,
+        "herkunft": "firma",
+        "wert": "grau"
        },
-       "rueckstau_max": {
-        "herkunft": "vorgabe",
-        "vorgabe": 16384,
-        "wert": 16384
+       "aussehen.terminal": {
+        "aenderbar": true,
+        "grund": null,
+        "herkunft": "firma",
+        "wert": "dunkel"
+       },
+       "aussehen.thema": {
+        "aenderbar": true,
+        "grund": null,
+        "herkunft": "firma",
+        "wert": "system"
+       },
+       "effort.grenzen": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": []
+       },
+       "harnesses": {
+        "aenderbar": true,
+        "grund": "nur_strenger",
+        "herkunft": "firma",
+        "wert": {}
+       },
+       "leseklassen": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": []
+       },
+       "modelle": {
+        "aenderbar": true,
+        "grund": "nur_strenger",
+        "herkunft": "firma",
+        "wert": {}
+       },
+       "optionen.copilot_eingeschraenktes_token": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": false
+       },
+       "optionen.copilot_ohne_rueckfrage": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": false
+       },
+       "optionen.copilot_telemetrie": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": false
+       },
+       "optionen.herabstufen": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": false
+       },
+       "optionen.herstellerzugang": {
+        "aenderbar": false,
+        "grund": "fest",
+        "herkunft": "firma",
+        "wert": false
+       },
+       "optionen.lokale_ca": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": false
+       },
+       "sitzung.effort": {
+        "aenderbar": true,
+        "grund": null,
+        "herkunft": "firma",
+        "wert": null
+       },
+       "sitzung.harness": {
+        "aenderbar": true,
+        "grund": null,
+        "herkunft": "firma",
+        "wert": null
+       },
+       "sitzung.modell": {
+        "aenderbar": true,
+        "grund": null,
+        "herkunft": "firma",
+        "wert": null
+       },
+       "terminal.schriftgroesse": {
+        "aenderbar": true,
+        "grund": null,
+        "herkunft": "firma",
+        "wert": 13
        }
       }
      },
@@ -92,6 +188,26 @@
      {
       "agenten": [],
       "art": "Agenten"
+     },
+     {
+      "art": "Schutzstand",
+      "einschluss": {
+       "probelauf": null
+      },
+      "halter": {
+       "eingerichtet": null
+      },
+      "letzter_start": null,
+      "netzziele": [
+       {
+        "anzahl": 0,
+        "herkunft": "nutzer"
+       }
+      ]
+     },
+     {
+      "art": "Fristen",
+      "fristen": []
      },
      {
       "art": "Startwahl",
@@ -162,7 +278,7 @@
        }
       },
       "firmenvorgabe": {
-       "code": "firmenvorgabe.datei_unsicher",
+       "code": "firmenvorgabe.ladefehler",
        "gesperrt": false,
        "sha256": null
       },

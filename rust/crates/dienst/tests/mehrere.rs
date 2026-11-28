@@ -11,7 +11,9 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use dienst::{Dienst, Optionen};
-use gemeinsam::{DIENST, Probe, Prozess, Wegwerf, lebt, netz_sockets_pruefen, startdatei};
+use gemeinsam::{
+    DIENST, KindWaechter, Probe, Prozess, Wegwerf, lebt, netz_sockets_pruefen, startdatei,
+};
 use serde_json::{Value, json};
 
 /// The program of the started sessions: a script that runs the fixed child `lauf` of `wb-dienst` with its two arguments.
@@ -455,6 +457,7 @@ fn neustart_vergibt_kennung_mit_alter_zielliste_und_rasternummer_getrennt() {
 #[test]
 fn beenden_trifft_mit_sigkill_auch_ein_kind_das_sighup_ignoriert() {
     let w = Wegwerf::neu("beenden");
+    let mut wache = KindWaechter::neu();
     let start = lauf_start(
         &w,
         &json!({"*": {"modus": "warte", "sek": 120}}),
@@ -479,6 +482,7 @@ fn beenden_trifft_mit_sigkill_auch_ein_kind_das_sighup_ignoriert() {
         .find_map(|z| z.trim().strip_prefix("PID="))
         .and_then(|n| n.trim().parse().ok())
         .expect("pid");
+    wache.merken(pid);
     assert!(lebt(pid));
     let vor = Instant::now();
     v.ereignis(&json!({"art": "Beenden", "sitzung": "s-1"}));
@@ -519,6 +523,7 @@ fn modus(pfad: &Path) -> u32 {
 #[test]
 fn ordner_der_sitzungen_rechte_inhalt_und_aufraeumen_auch_nach_dem_absturz() {
     let w = Wegwerf::neu("ordner");
+    let mut wache = KindWaechter::neu();
     // s-1 ends by itself with code 7 after the start byte (a crash), s-2 waits and ignores SIGHUP
     let plan = json!({"s-1": {"modus": "ende", "code": 7}, "s-2": {"modus": "warte", "sek": 120}});
     let start = lauf_start(&w, &plan, &json!({}));
@@ -557,6 +562,7 @@ fn ordner_der_sitzungen_rechte_inhalt_und_aufraeumen_auch_nach_dem_absturz() {
         .find_map(|z| z.trim().strip_prefix("PID="))
         .and_then(|n| n.trim().parse().ok())
         .expect("pid");
+    wache.merken(pid);
     // the service has no listener of any kind (after the positive control: `lsof` sees the program, see `netz_sockets_pruefen`)
     if let Err(grund) = netz_sockets_pruefen(p.kind.id(), &w.socket()) {
         panic!("{grund}");

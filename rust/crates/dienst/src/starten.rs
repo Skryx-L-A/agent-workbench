@@ -151,6 +151,12 @@ pub(crate) const HARNESS: [(&str, &str, Routenart); 4] = [
 /// Reads the settings file (path from the start file only): a regular file of at most [`EINST_MAX`] bytes that the crate `einstellungen` reads
 /// (contract 2). `None` if it is no regular file, too large or refused by the crate.
 pub(crate) fn einstellungen_laden(pfad: &str) -> Option<Einstellungen> {
+    einstellungen::lesen(&einstellungen_roh(pfad)?).ok()
+}
+
+/// The bytes of the settings file `pfad` within the bound, read once; `None` when it is no regular file, cannot be read or is over
+/// the bound.
+pub(crate) fn einstellungen_roh(pfad: &str) -> Option<Vec<u8>> {
     if !std::fs::metadata(pfad).ok()?.is_file() {
         return None;
     }
@@ -164,7 +170,7 @@ pub(crate) fn einstellungen_laden(pfad: &str) -> Option<Einstellungen> {
     if u64::try_from(roh.len()).ok()? > EINST_MAX {
         return None;
     }
-    einstellungen::lesen(&roh).ok()
+    Some(roh)
 }
 
 /// The pieces of `Startwahl`: `fassung`, `harness`, `routen` (only `schluessel`, `art`, `klasse` and `modell`, the text of the route or `null`: no target,
@@ -867,6 +873,11 @@ mod tests {
             stelle: None,
             bestand: None,
             gespraeche: None,
+            firmenvorgabe: None,
+            vorgabe_helfer: None,
+            einschluss_probelauf: None,
+            halter_eingerichtet: None,
+            firmendatei: None,
         }
     }
 

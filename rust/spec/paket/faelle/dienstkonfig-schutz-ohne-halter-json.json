@@ -1,0 +1,13 @@
+{
+ "beschreibung": "Schritt 2c schrieb kein halter.json (kein Erststart-Profil): `lauf.halter_eingerichtet` fehlt",
+ "form": "dienstkonfig",
+ "nutzer": "nutzer1",
+ "uid": 1000,
+ "schutz": {
+  "datum": "2026-11-27",
+  "probelauf": "gruen",
+  "halter_json": false,
+  "halter_einheit": true,
+  "vorgabe_datei": true
+ }
+}

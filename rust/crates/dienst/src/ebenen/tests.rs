@@ -1,0 +1,593 @@
+//! The part `lauf_schreiben` of the cases `faelle-schreiben/` of the contract `regelebenen` (15.12.5) as an outer test of the service
+//! (DI-E1 point 8), and the account in `Einstellungen` of an admin (15.13).
+//!
+//! The steps `schreiben`, `neuladen` and `nachricht` run against [`Ebenen`]. The helper is a stand-in: it answers only when the service
+//! reached stage 4, and with the code that the expected result names for the helper (the helper itself is the crate `vorgabe-helfer`,
+//! which reads the same cases). The test checks that the service reaches the helper exactly when the code comes from the helper or the
+//! change is taken, that the request has the form of DI-E1 point 4, and the code, the line and the message of every step.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::PathBuf;
+
+use regelebenen::vorgabe;
+use serde_json::{Map, Value, json};
+
+use super::{Ausgang, Ebenen, Ersetzen, Schritt};
+
+fn ordner(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../spec/regelebenen")
+        .join(name)
+}
+
+/// The bytes of a content as the helper writes them: sorted keys, indent 1, one line end (15.12.2).
+fn bytes_der(inhalt: &Value) -> Vec<u8> {
+    fn schreiben(v: &Value, tiefe: usize, aus: &mut String) {
+        let einzug = |t: usize| format!("\n{}", " ".repeat(t));
+        match v {
+            Value::Array(a) if !a.is_empty() => {
+                aus.push('[');
+                for (i, x) in a.iter().enumerate() {
+                    aus.push_str(if i == 0 { "" } else { "," });
+                    aus.push_str(&einzug(tiefe + 1));
+                    schreiben(x, tiefe + 1, aus);
+                }
+                aus.push_str(&einzug(tiefe));
+                aus.push(']');
+            }
+            Value::Object(o) if !o.is_empty() => {
+                aus.push('{');
+                let mut k: Vec<&String> = o.keys().collect();
+                k.sort();
+                for (i, name) in k.into_iter().enumerate() {
+                    aus.push_str(if i == 0 { "" } else { "," });
+                    aus.push_str(&einzug(tiefe + 1));
+                    aus.push_str(&Value::String(name.clone()).to_string());
+                    aus.push_str(": ");
+                    schreiben(&o[name], tiefe + 1, aus);
+                }
+                aus.push_str(&einzug(tiefe));
+                aus.push('}');
+            }
+            x => aus.push_str(&x.to_string()),
+        }
+    }
+    let mut aus = String::new();
+    schreiben(inhalt, 0, &mut aus);
+    aus.push('\n');
+    aus.into_bytes()
+}
+
+fn gruppen(v: &Value) -> Vec<(String, Vec<String>)> {
+    v.as_object()
+        .expect("groups")
+        .iter()
+        .map(|(g, m)| {
+            let m = m
+                .as_array()
+                .expect("members")
+                .iter()
+                .map(|x| x.as_str().expect("member").to_owned())
+                .collect();
+            (g.clone(), m)
+        })
+        .collect()
+}
+
+struct Fall {
+    zuordnung: BTreeMap<String, String>,
+    konto_von: BTreeMap<u64, String>,
+    klassen: Vec<String>,
+    gruppen: Vec<(String, Vec<String>)>,
+}
+
+impl Fall {
+    fn neu(f: &Value) -> Self {
+        let zuordnung = f["zuordnung"]
+            .as_object()
+            .expect("mapping")
+            .iter()
+            .map(|(k, p)| (k.clone(), p.as_str().expect("pseudonym").to_owned()))
+            .collect();
+        let konto_von = f["konten"]
+            .as_object()
+            .expect("accounts")
+            .iter()
+            .map(|(k, u)| (u.as_u64().expect("uid"), k.clone()))
+            .collect();
+        let klassen = f["firma"]["klassen"]
+            .as_array()
+            .expect("classes")
+            .iter()
+            .map(|x| x.as_str().expect("class").to_owned())
+            .collect();
+        Self {
+            zuordnung,
+            konto_von,
+            klassen,
+            gruppen: gruppen(&f["firma"]["gruppen"]),
+        }
+    }
+
+    fn ps(&self, konto: &str) -> Option<String> {
+        self.zuordnung.get(konto).cloned()
+    }
+
+    /// The service at its start with the file `inhalt` (the restart of `neuladen` as well).
+    fn ebenen(&self, inhalt: &Value) -> Ebenen {
+        let fv = vorgabe::laden(&bytes_der(inhalt)).expect("the cases load a file of the form");
+        Ebenen::laden(
+            Some(Ok(fv)),
+            self.klassen.clone(),
+            self.gruppen.clone(),
+            true,
+            |k| self.ps(k),
+        )
+    }
+
+    fn wer(&self, partner: &Value) -> Option<String> {
+        partner
+            .as_u64()
+            .and_then(|u| self.konto_von.get(&u))
+            .and_then(|k| self.ps(k))
+    }
+}
+
+/// The answer of the stand-in helper for one request.
+fn helfer(erwartet: &Value, fehler: &[&str], e: &Ersetzen, basis: &str) -> Ausgang {
+    let anfrage: Value = serde_json::from_slice(&e.anfrage).expect("the request is JSON");
+    let o = anfrage.as_object().expect("an object");
+    let mut schluessel: Vec<&str> = o.keys().map(String::as_str).collect();
+    schluessel.sort_unstable();
+    assert_eq!(schluessel, ["art", "basis", "fassung", "inhalt"]);
+    assert_eq!(o["art"], json!("Ersetzen"));
+    assert_eq!(o["fassung"], json!(1));
+    assert_eq!(
+        o["basis"],
+        json!(basis),
+        "basis is the sha256 of the bytes loaded last"
+    );
+    if fehler.contains(&"helfer_weg") {
+        return Ausgang::NichtErreichbar;
+    }
+    if fehler.contains(&"antwort_fehlt") {
+        return Ausgang::Unklar;
+    }
+    match erwartet["code"].as_str() {
+        None => Ausgang::Antwort(json!({"code": null, "sha256": erwartet["datei"]["sha256"]})),
+        Some(c) => Ausgang::Antwort(json!({"code": c, "sha256": null})),
+    }
+}
+
+/// Codes the service decides itself, before any byte goes to the helper.
+fn vom_dienst(code: Option<&str>, gesperrt: bool) -> bool {
+    match code {
+        None => false,
+        Some(c) if c.starts_with("ebenen.") => true,
+        Some(c) => c == super::ZUSTAND_UNKLAR && gesperrt,
+    }
+}
+
+fn fall_laufen(name: &str) {
+    let text = |o: &str| fs::read_to_string(ordner(o).join(name)).expect("case");
+    let f: Value = serde_json::from_str(&text("faelle-schreiben")).expect("json");
+    let erw: Value = serde_json::from_str(&text("erwartet-schreiben")).expect("json");
+    let fall = Fall::neu(&f);
+    let mut datei = f["firmenvorgabe"]["inhalt"].clone();
+    let mut eb = fall.ebenen(&datei);
+    let mut basis = vorgabe::laden(&bytes_der(&datei))
+        .expect("form")
+        .sha256
+        .expect("sha");
+    for (i, (s, e)) in f["schritte"]
+        .as_array()
+        .expect("steps")
+        .iter()
+        .zip(erw["schritte"].as_array().expect("results"))
+        .enumerate()
+    {
+        let ort = format!("{name} step {i}");
+        if s.get("neuladen").is_some() {
+            eb = fall.ebenen(&datei);
+            basis = vorgabe::laden(&bytes_der(&datei))
+                .expect("form")
+                .sha256
+                .expect("sha");
+            let z = eb.zustand().expect("state");
+            assert_eq!(z["sha256"], e["geladen"], "{ort}");
+            assert_eq!(z["gesperrt"], e["gesperrt"], "{ort}");
+            continue;
+        }
+        if let Some(n) = s.get("nachricht") {
+            let wer = fall.wer(&n["partner"]);
+            assert_eq!(eb.nachricht(wer.as_deref()), e["einstellungen"], "{ort}");
+            continue;
+        }
+        let a = &s["schreiben"];
+        let fehler: Vec<&str> = a["fehler"]
+            .as_array()
+            .expect("errors")
+            .iter()
+            .map(|x| x.as_str().expect("error"))
+            .collect();
+        let wer = fall.wer(&a["partner"]);
+        let mut ereignis = Map::new();
+        ereignis.insert("schluessel".into(), json!("leseklassen"));
+        ereignis.insert("bereich".into(), json!("admin"));
+        ereignis.insert("ebene".into(), json!("firma"));
+        ereignis.insert("wert".into(), a["wert"].clone());
+        assert!(Ebenen::schreibweg(&ereignis));
+        let wert_ps = Ebenen::wert_zuordnen(&a["wert"], |k| fall.ps(k));
+        let gesperrt = eb.vorgabe.as_ref().is_some_and(|v| v.gesperrt);
+        let erwartet_code = e["code"].as_str();
+        let ergebnis = match eb.setzen(wer.as_deref(), &ereignis, &wert_ps) {
+            Schritt::Fertig(r) => {
+                assert!(
+                    vom_dienst(erwartet_code, gesperrt),
+                    "{ort}: the service ended before the helper"
+                );
+                r
+            }
+            Schritt::Helfer(x) => {
+                assert!(
+                    !vom_dienst(erwartet_code, gesperrt),
+                    "{ort}: the service asked the helper"
+                );
+                // with `fremd_geaendert` root changed the file after the load; the service still sends the basis it loaded, and the
+                // helper answers veraltet (H9)
+                let aus = helfer(e, &fehler, &x, &basis);
+                eb.helfer_ausgang(*x, &aus)
+            }
+        };
+        assert_eq!(ergebnis.grund.as_deref(), erwartet_code, "{ort}: code");
+        assert_eq!(e["angenommen"], json!(ergebnis.grund.is_none()), "{ort}");
+        assert_eq!(ergebnis.zeile.as_ref(), Some(&e["zeile"]), "{ort}: line");
+        // the file after the step, as the helper left it; the service takes its sha256 as the basis only after an answer without a code
+        datei = e["datei"]["inhalt"].clone();
+        if ergebnis.grund.is_none() {
+            basis = e["datei"]["sha256"].as_str().expect("sha").to_owned();
+            assert_eq!(
+                eb.vorgabe.as_ref().and_then(|v| v.geladen.sha256.clone()),
+                Some(basis.clone()),
+                "{ort}: new basis"
+            );
+        }
+    }
+}
+
+#[test]
+fn faelle_schreiben_teil_des_dienstes() {
+    let mut namen: Vec<String> = fs::read_dir(ordner("faelle-schreiben"))
+        .expect("folder")
+        .map(|x| x.expect("entry").file_name().to_string_lossy().into_owned())
+        .filter(|n| {
+            std::path::Path::new(n)
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+                && (n.starts_with("schreiben-") || n.starts_with("konto-"))
+        })
+        .collect();
+    namen.sort();
+    assert_eq!(
+        namen.len(),
+        26,
+        "the cases of the way through the service and of 15.13"
+    );
+    for n in &namen {
+        fall_laufen(n);
+    }
+}
+
+#[test]
+fn sperre_bleibt_und_der_helfer_wird_nicht_gefragt() {
+    let fall_json: Value = serde_json::from_str(
+        &fs::read_to_string(ordner("faelle-schreiben").join("schreiben-admin-erfolgreich.json"))
+            .expect("case"),
+    )
+    .expect("json");
+    let fall = Fall::neu(&fall_json);
+    let mut eb = fall.ebenen(&fall_json["firmenvorgabe"]["inhalt"]);
+    let wer = fall.ps("konto-admin");
+    let mut ereignis = Map::new();
+    ereignis.insert("schluessel".into(), json!("leseklassen"));
+    ereignis.insert("bereich".into(), json!("admin"));
+    ereignis.insert("ebene".into(), json!("firma"));
+    ereignis.insert("wert".into(), json!([]));
+    let Schritt::Helfer(x) = eb.setzen(wer.as_deref(), &ereignis, &json!([])) else {
+        panic!("an admin with a valid value reaches the helper");
+    };
+    let stand_vorher = eb.stand.clone();
+    let r = eb.helfer_ausgang(*x, &Ausgang::Antwort(json!({"code": null})));
+    assert_eq!(
+        r.grund.as_deref(),
+        Some(super::ZUSTAND_UNKLAR),
+        "another form of the answer"
+    );
+    assert_eq!(eb.stand, stand_vorher, "the state stays");
+    assert_eq!(eb.zustand().expect("state")["gesperrt"], json!(true));
+    for wer in [wer.as_deref(), None] {
+        let Schritt::Fertig(r) = eb.setzen(wer, &ereignis, &json!([])) else {
+            panic!("locked: no request to the helper");
+        };
+        assert_eq!(r.grund.as_deref(), Some(super::ZUSTAND_UNKLAR));
+    }
+    // other keys stay untouched by the lock
+    let mut andere = Map::new();
+    andere.insert("schluessel".into(), json!("aussehen.thema"));
+    andere.insert("bereich".into(), json!("nutzer"));
+    andere.insert("ebene".into(), json!("nutzer"));
+    andere.insert("wert".into(), json!("hell"));
+    let Schritt::Fertig(r) = eb.setzen(wer.as_deref(), &andere, &Value::Null) else {
+        panic!("no helper for another key");
+    };
+    assert_eq!(r.grund, None);
+}
+
+#[test]
+fn antworten_des_helfers_nur_in_der_einen_form() {
+    let sha = "a".repeat(64);
+    for (v, gut) in [
+        (json!({"code": null, "sha256": sha}), true),
+        (
+            json!({"code": "firmenvorgabe.veraltet", "sha256": null}),
+            true,
+        ),
+        (json!({"code": null, "sha256": "A".repeat(64)}), false),
+        (json!({"code": null, "sha256": "a".repeat(63)}), false),
+        (
+            json!({"code": "firmenvorgabe.Veraltet", "sha256": null}),
+            false,
+        ),
+        (json!({"code": "firmenvorgabe.", "sha256": null}), false),
+        (
+            json!({"code": "ebenen.nicht_befugt", "sha256": null}),
+            false,
+        ),
+        (
+            json!({"code": "firmenvorgabe.veraltet", "sha256": sha}),
+            false,
+        ),
+        (json!({"code": null, "sha256": sha, "x": 1}), false),
+        (json!({"code": null}), false),
+        (json!([]), false),
+    ] {
+        assert_eq!(super::antwort_lesen(&v).is_some(), gut, "{v}");
+    }
+}
+
+#[test]
+fn ohne_pseudonym_aendert_niemand_etwas() {
+    let mut eb = Ebenen::laden(None, vec!["intern".into()], Vec::new(), false, |_| None);
+    let mut n = Map::new();
+    n.insert("schluessel".into(), json!("aussehen.thema"));
+    n.insert("bereich".into(), json!("nutzer"));
+    n.insert("ebene".into(), json!("nutzer"));
+    n.insert("wert".into(), json!("hell"));
+    let vorher = eb.stand.clone();
+    let Schritt::Fertig(r) = eb.setzen(None, &n, &Value::Null) else {
+        panic!("no helper");
+    };
+    assert_eq!(r.grund.as_deref(), Some(super::NICHT_BEFUGT));
+    assert_eq!(r.zeile, None);
+    assert_eq!(eb.stand, vorher);
+    assert_eq!(
+        eb.zustand(),
+        None,
+        "without lauf.firmenvorgabe the field is missing"
+    );
+    let m = eb.nachricht(None);
+    assert_eq!(m["admin"], json!(false));
+    assert_eq!(m["fassung"], json!(2));
+}
+
+#[test]
+fn der_stand_ohne_firmenvorgabe_traegt_klassen_und_gruppen() {
+    let gruppen = vec![(
+        "entwicklung".to_owned(),
+        vec!["ps_00000000000000000000000000000b01".to_owned()],
+    )];
+    let eb = Ebenen::laden(None, vec!["intern".into()], gruppen.clone(), false, |_| {
+        None
+    });
+    assert_eq!(eb.stand.klassen, vec!["intern".to_owned()]);
+    assert_eq!(eb.stand.gruppen, gruppen);
+}
+
+#[test]
+fn eine_antwort_mit_einem_feld_mehr_ist_unklar() {
+    let sha = "c".repeat(64);
+    assert_eq!(
+        super::antwort_lesen(&json!({"code": null, "sha256": sha})),
+        Some(Ok(sha.clone()))
+    );
+    for v in [
+        json!({"code": null, "sha256": sha, "x": 1}),
+        json!({"code": null, "x": sha}),
+        json!({"sha256": sha, "x": null}),
+    ] {
+        assert_eq!(super::antwort_lesen(&v), None, "{v}");
+    }
+}
+
+#[test]
+fn ohne_stelle_ist_niemand_admin_und_niemand_liest() {
+    let inhalt = json!({"admins": ["konto-admin"], "leseklassen": [{"ebene": "nutzer", "wer": "konto-nutzer", "klasse": "intern"}]});
+    let fv = vorgabe::laden(&bytes_der(&inhalt)).expect("form");
+    let sha = fv.sha256.clone();
+    let mut gefragt = 0;
+    let eb = Ebenen::laden(
+        Some(Ok(fv.clone())),
+        vec!["intern".into()],
+        Vec::new(),
+        false,
+        |_| {
+            gefragt += 1;
+            Some("ps_00000000000000000000000000000b01".into())
+        },
+    );
+    assert_eq!(gefragt, 0, "without the decision point nothing is mapped");
+    assert_eq!(eb.stand.admins, Vec::<String>::new());
+    assert!(!eb.ist_admin(Some("ps_00000000000000000000000000000b01")));
+    assert_eq!(eb.zustand().expect("state")["sha256"], json!(sha));
+    assert_eq!(eb.zustand().expect("state")["code"], Value::Null);
+    let le =
+        &eb.nachricht(Some("ps_00000000000000000000000000000c01"))["werte"]["leseklassen"]["wert"];
+    assert_eq!(le, &json!([]), "nobody reads");
+    // with the decision point an account of leseklassen without a pseudonym is a load error and nobody is admin
+    let eb = Ebenen::laden(Some(Ok(fv)), vec!["intern".into()], Vec::new(), true, |k| {
+        (k == "konto-admin").then(|| "ps_00000000000000000000000000000b01".to_owned())
+    });
+    assert_eq!(eb.startcode(), Some("firmenvorgabe.ladefehler"));
+    assert_eq!(eb.stand.admins, Vec::<String>::new());
+    assert_eq!(eb.zustand().expect("state")["sha256"], Value::Null);
+}
+
+#[test]
+fn ein_ungueltiger_start_hat_den_code_ohne_pruefsumme() {
+    for f in [
+        vorgabe::Vorgabefehler::DateiUnsicher,
+        vorgabe::Vorgabefehler::Ladefehler,
+    ] {
+        let eb = Ebenen::laden(Some(Err(f)), Vec::new(), Vec::new(), true, |_| None);
+        assert_eq!(
+            eb.zustand(),
+            Some(json!({"sha256": null, "code": f.text(), "gesperrt": false}))
+        );
+        assert_eq!(eb.startcode(), Some(f.text()));
+    }
+}
+
+/// Stage 3 and 4 on a real socket (DI-E1 points 4 and 5): a stand-in helper reads the request to its end (the service closes its
+/// writing side) and answers as told.
+#[cfg(unix)]
+mod socket {
+    use std::io::{Read, Write};
+    use std::os::unix::net::UnixListener;
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    use serde_json::json;
+
+    use super::super::{Ausgang, helfer_fragen};
+
+    fn pfad(name: &str) -> PathBuf {
+        let p =
+            std::env::temp_dir().join(format!("dienst-helfer-{name}-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&p);
+        p
+    }
+
+    /// A helper that reads the whole request and then writes `antwort` (or nothing and waits when `None`).
+    fn helfer(p: &PathBuf, antwort: Option<&'static [u8]>) -> std::thread::JoinHandle<Vec<u8>> {
+        let l = UnixListener::bind(p).expect("bind");
+        std::thread::spawn(move || {
+            let (mut s, _) = l.accept().expect("accept");
+            let mut roh = Vec::new();
+            s.read_to_end(&mut roh)
+                .expect("the request ends with shutdown");
+            match antwort {
+                Some(a) => s.write_all(a).expect("answer"),
+                None => std::thread::sleep(Duration::from_millis(600)),
+            }
+            roh
+        })
+    }
+
+    #[test]
+    fn antwort_ohne_code_und_mit_code() {
+        let p = pfad("gut");
+        let sha = "b".repeat(64);
+        let text: &'static [u8] = Box::leak(
+            format!("{{\"code\": null, \"sha256\": \"{sha}\"}}\n")
+                .into_bytes()
+                .into_boxed_slice(),
+        );
+        let h = helfer(&p, Some(text));
+        let a = helfer_fragen(
+            p.to_str(),
+            b"{\"art\": \"Ersetzen\"}",
+            Duration::from_secs(5),
+        );
+        assert_eq!(h.join().expect("helper"), b"{\"art\": \"Ersetzen\"}");
+        assert_eq!(a, Ausgang::Antwort(json!({"code": null, "sha256": sha})));
+        let _ = std::fs::remove_file(&p);
+        let p = pfad("code");
+        let h = helfer(
+            &p,
+            Some(b"{\"code\": \"firmenvorgabe.veraltet\", \"sha256\": null}\n"),
+        );
+        let a = helfer_fragen(p.to_str(), b"{}", Duration::from_secs(5));
+        h.join().expect("helper");
+        assert_eq!(
+            a,
+            Ausgang::Antwort(json!({"code": "firmenvorgabe.veraltet", "sha256": null}))
+        );
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn eine_antwort_bis_4096_bytes_und_keine_laengere() {
+        let sha = "d".repeat(64);
+        let kern = format!("{{\"code\": null, \"sha256\": \"{sha}\"}}");
+        for (name, n, gut) in [("grenze", 4096, true), ("drueber", 4097, false)] {
+            let p = pfad(name);
+            // spaces before the line end keep the object valid JSON
+            let text = format!("{kern}{}\n", " ".repeat(n - kern.len() - 1));
+            assert_eq!(text.len(), n);
+            let text: &'static [u8] = Box::leak(text.into_bytes().into_boxed_slice());
+            let h = helfer(&p, Some(text));
+            let a = helfer_fragen(p.to_str(), b"{}", Duration::from_secs(5));
+            h.join().expect("helper");
+            if gut {
+                assert_eq!(
+                    a,
+                    Ausgang::Antwort(json!({"code": null, "sha256": sha})),
+                    "{name}"
+                );
+            } else {
+                assert_eq!(a, Ausgang::Unklar, "{name}");
+            }
+            let _ = std::fs::remove_file(&p);
+        }
+    }
+
+    #[test]
+    fn kein_helfer_ist_nicht_erreichbar() {
+        let p = pfad("weg");
+        assert_eq!(
+            helfer_fragen(p.to_str(), b"{}", Duration::from_secs(1)),
+            Ausgang::NichtErreichbar
+        );
+        assert_eq!(
+            helfer_fragen(None, b"{}", Duration::from_secs(1)),
+            Ausgang::NichtErreichbar
+        );
+    }
+
+    #[test]
+    fn keine_antwort_in_der_frist_und_kaputte_antwort_sind_unklar() {
+        let p = pfad("still");
+        let h = helfer(&p, None);
+        let a = helfer_fragen(p.to_str(), b"{}", Duration::from_millis(200));
+        assert_eq!(a, Ausgang::Unklar);
+        h.join().expect("helper");
+        let _ = std::fs::remove_file(&p);
+        let p = pfad("kaputt");
+        let h = helfer(&p, Some(b"kein json"));
+        assert_eq!(
+            helfer_fragen(p.to_str(), b"{}", Duration::from_secs(5)),
+            Ausgang::Unklar
+        );
+        h.join().expect("helper");
+        let _ = std::fs::remove_file(&p);
+        let p = pfad("leer");
+        let h = helfer(&p, Some(b""));
+        assert_eq!(
+            helfer_fragen(p.to_str(), b"{}", Duration::from_secs(5)),
+            Ausgang::Unklar
+        );
+        h.join().expect("helper");
+        let _ = std::fs::remove_file(&p);
+    }
+}

@@ -561,6 +561,11 @@ fi
 # its folder `dienst` is made and checked in step 2 (code 29), the file only by the core service.
 # `lauf.gespraeche` is $DATEN/<user>/gespraeche (by the name like `lauf.ziellisten`, not by the uid) and exactly the value of `gespraeche` of lauf.json: the core service counts
 # `<gespraeche>/s-<n>` as taken (contract dienst, DI12 point 15); the folder is made and checked in step 2 (code 30), what lies in it only by werkbank-lauf.
+# State of protection (decision of the operator, 27.11.2026): three optional keys that only say what this installation measured, each set only by
+# its own step and absent otherwise. `lauf.halter_eingerichtet` is the date (YYYY-MM-DD, UTC) on which step 2c wrote halter.json while the unit
+# wb-halter.service lies in the package; `lauf.firmendatei` is the fixed path /etc/werkbank/vorgabe.json when that file exists after step 2d;
+# `lauf.einschluss_probelauf` is the date of the green trial run of step 3. Step 2b comes before them, so kern.json is written once more after
+# step 3 with the same dk_schreiben (same owner, mode and form); a failed trial run ends the installation with code 16 before that.
 # Admin fields (contract "Welche Felder der Admin setzt"): `lauf.groesse` of kern.json and `port` of bruecke.json keep the value that an administrator set,
 # like `ca_zulassung` of lauf.json: the old file is read as JSON text with POSIX tools (`tr`, `grep`, `sed`): any white space around ":" and inside the pair is fine; the key
 # must stand exactly once and the value must have the valid form, else the default and one fixed journal line (no path, no content). Every other field is made again.
@@ -616,12 +621,58 @@ dk_groesse_lesen() {
     return 0
 }
 
+DK_EINSCHLUSS=""
+DK_HALTER=""
+DK_FIRMENDATEI=""
+SS_HALTER_EINHEIT=/usr/lib/systemd/user/wb-halter.service
+
+# ss_datum: prints the date of today in UTC as YYYY-MM-DD; fails for any other form
+ss_datum() {
+    sd_w=$(date -u +%Y-%m-%d 2>/dev/null) || return 1
+    case "$sd_w" in
+        [0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]) printf '%s' "$sd_w" ;;
+        *) return 1 ;;
+    esac
+}
+
+# ss_halter: after step 2c wrote halter.json; the date only when the unit of the holder lies in the package
+ss_halter() {
+    DK_HALTER=""
+    [ -f "$SS_HALTER_EINHEIT" ] || return 0
+    DK_HALTER=$(ss_datum) || DK_HALTER=""
+    return 0
+}
+
+# ss_firmendatei: after step 2d; the fixed path only when the file of the firm exists (an ordinary file, no link)
+ss_firmendatei() {
+    DK_FIRMENDATEI=""
+    [ -f "$ETCW/vorgabe.json" ] && [ ! -L "$ETCW/vorgabe.json" ] || return 0
+    DK_FIRMENDATEI=/etc/werkbank/vorgabe.json
+    return 0
+}
+
+# ss_einschluss: right after the green trial run of step 3
+ss_einschluss() {
+    DK_EINSCHLUSS=$(ss_datum) || DK_EINSCHLUSS=""
+    return 0
+}
+
+# dk_schutz_text: the keys of the state of protection that are set, each with a leading comma
+dk_schutz_text() {
+    [ -z "$DK_EINSCHLUSS" ] || printf ',"einschluss_probelauf":"%s"' "$DK_EINSCHLUSS"
+    [ -z "$DK_HALTER" ] || printf ',"halter_eingerichtet":"%s"' "$DK_HALTER"
+    [ -z "$DK_FIRMENDATEI" ] || printf ',"firmendatei":"%s"' "$DK_FIRMENDATEI"
+    return 0
+}
+
 dk_kern_text() {
     run=/run/user/$uid
     dk_groesse_lesen
     printf '{"socket":{"ordner":"%s/werkbank","name":"dienst.sock"},"betrachter":{"person":"%s","raum":"werkbank","ansicht":"browser"},"deflate":true,' "$run" "$nutzer"
     printf '"lauf":{"programm":"/usr/lib/werkbank/werkbank-lauf","env":{"TERM":"xterm-256color"},"groesse":[%s,%s],"einstellungen":"%s/%s/einstellungen.json","sitzungen":"%s/s/%s",' "$DK_SPALTEN" "$DK_ZEILEN" "$DATEN" "$nutzer" "$DATEN" "$uid"
-    printf '"marker_datei":"%s/werkbank-probelauf/marker.json","marker_ordner":"%s/z/%s","ziellisten":"%s/%s/sitzungen","laufzeit":"%s/l/%s","bestand":"%s/%s/dienst/bestand.json","gespraeche":"%s/%s/gespraeche"},' "$run" "$DATEN" "$uid" "$DATEN" "$nutzer" "$DATEN" "$uid" "$DATEN" "$nutzer" "$DATEN" "$nutzer"
+    printf '"marker_datei":"%s/werkbank-probelauf/marker.json","marker_ordner":"%s/z/%s","ziellisten":"%s/%s/sitzungen","laufzeit":"%s/l/%s","bestand":"%s/%s/dienst/bestand.json","gespraeche":"%s/%s/gespraeche"' "$run" "$DATEN" "$uid" "$DATEN" "$nutzer" "$DATEN" "$uid" "$DATEN" "$nutzer" "$DATEN" "$nutzer"
+    dk_schutz_text
+    printf '},'
     printf '"anfang":{"personen":{"%s":{"art":"mensch","rolle":"nutzer"}},"sitzungen":[]}}\n' "$nutzer"
 }
 
@@ -647,6 +698,13 @@ dienst_json() {
     case "$uid" in "" | *[!0-9]*) return 0 ;; esac
     dk_schreiben kern.json || return 1
     dk_schreiben bruecke.json || return 1
+}
+
+# kern_schutz_json: kern.json once more after step 3, with the keys of the state of protection
+kern_schutz_json() {
+    uid=$(id -u "$nutzer" 2>/dev/null) || return 0
+    case "$uid" in "" | *[!0-9]*) return 0 ;; esac
+    dk_schreiben kern.json
 }
 # --- dienst.json end
 if [ -n "$nutzer" ]; then
@@ -710,7 +768,7 @@ halter_json() {
 }
 # --- halter.json end
 if [ -n "$nutzer" ]; then
-    halter_json || log "werkbank: halter.json nicht geschrieben"
+    if halter_json; then ss_halter; else log "werkbank: halter.json nicht geschrieben"; fi
 else
     log "werkbank: kein sudo-Nutzer, halter.json nicht geschrieben"
 fi
@@ -732,6 +790,7 @@ vorgabe_json() {
 }
 # --- vorgabe.json end
 vorgabe_json || log "werkbank: vorgabe.json nicht geschrieben"
+ss_firmendatei
 
 # Step 2e (part A3, "Erstausstattung" and "Erster Admin"): the folder of the write helper and the company default with the first admin,
 # then its socket. Never stops the installation; a deviation is one fixed journal line without path and without name.
@@ -890,9 +949,15 @@ einschluss() {
     command -v setpriv >/dev/null 2>&1 || fail 16 "setpriv fehlt, der Probelauf ist nicht moeglich"
     m=$(setpriv --reuid=65534 --regid=65534 --clear-groups "$STARTER" selbsttest 2>&1) || fail 16 "Probelauf scheitert: $m"
     echo "werkbank-einschluss: Probelauf gruen"
+    ss_einschluss
     return 0
 }
 einschluss
+
+# Step 3a: kern.json once more, now with the keys of the state of protection (block dienst.json); only after a green step 3.
+if [ -n "$nutzer" ]; then
+    kern_schutz_json || log "werkbank: kern.json nicht geschrieben"
+fi
 
 # Step 4: the user units, enabled for every user. A unit that is not in the package is skipped.
 if command -v systemctl >/dev/null 2>&1; then

@@ -34,7 +34,10 @@ mod bestand;
 mod bestand_datei;
 mod betrachter;
 mod dienst;
+mod ebenen;
+mod einstellen;
 mod fehler;
+mod firmenvorgabe;
 mod gespraeche;
 #[cfg(unix)]
 mod huelle;
@@ -49,6 +52,7 @@ mod meldung;
 mod rahmen;
 #[cfg_attr(windows, path = "rechte_windows.rs")]
 mod rechte;
+mod schutz;
 mod sitzung;
 mod startdatei;
 mod starten;
@@ -159,3 +163,8 @@ fn melden(f: &StartFehler) -> i32 {
     let _ = writeln!(std::io::stderr(), "{f}");
     f.code
 }
+
+// Declared last on purpose: the exclusion lists of the mutation gate name lines of this file (`mutants/dienst.liste`), and a module
+// line above them would move every one of those lines.
+#[cfg(target_os = "linux")]
+mod systemd;

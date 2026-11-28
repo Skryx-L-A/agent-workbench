@@ -11,7 +11,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use dienst::{Dienst, Optionen};
-use gemeinsam::{DIENST, Probe, Prozess, Wegwerf, datei_schreiben, lebt, startdatei};
+use gemeinsam::{DIENST, KindWaechter, Probe, Prozess, Wegwerf, datei_schreiben, lebt, startdatei};
 use serde_json::{Value, json};
 
 /// Starts the program with `args`; returns the exit code, standard output and standard error.
@@ -118,6 +118,7 @@ fn startfehler_und_ihre_reihenfolge() {
 #[test]
 fn sigterm_beendet_alles_auch_ein_kind_das_sighup_ignoriert() {
     let w = Wegwerf::neu("term");
+    let mut wache = KindWaechter::neu();
     let start = startdatei(
         &w,
         &[DIENST, "--kind", "warte", "60"],
@@ -141,6 +142,7 @@ fn sigterm_beendet_alles_auch_ein_kind_das_sighup_ignoriert() {
         .trim()
         .parse()
         .expect("pid");
+    wache.merken(pid);
     assert!(lebt(pid), "the child runs");
     p.signal("TERM");
     assert_eq!(
@@ -677,6 +679,7 @@ fn ende_des_dienstes_gibt_dem_kind_zeit_und_beendet_notfalls_hart() {
     assert!(fertig.exists(), "the child had time to end by itself");
     // a child that ignores SIGHUP is killed
     let w = Wegwerf::neu("hart");
+    let mut wache = KindWaechter::neu();
     let start = startdatei(
         &w,
         &[DIENST, "--kind", "warte", "60"],
@@ -700,6 +703,7 @@ fn ende_des_dienstes_gibt_dem_kind_zeit_und_beendet_notfalls_hart() {
         .trim()
         .parse()
         .expect("pid");
+    wache.merken(pid);
     assert!(lebt(pid));
     anhalter.anhalten();
     assert_eq!(faden_ende(faden), 0);

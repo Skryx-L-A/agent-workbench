@@ -1,0 +1,13 @@
+{
+ "beschreibung": "der Probelauf scheitert (Code 16): die Installation endet vor Schritt 3a, kern.json bleibt in der Form von Schritt 2b ohne die drei Schlüssel",
+ "form": "dienstkonfig",
+ "nutzer": "nutzer1",
+ "uid": 1000,
+ "schutz": {
+  "datum": "2026-11-27",
+  "probelauf": "scheitert",
+  "halter_json": true,
+  "halter_einheit": true,
+  "vorgabe_datei": true
+ }
+}

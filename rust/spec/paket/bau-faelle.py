@@ -1591,6 +1591,23 @@ fall_dienst("bestand-folgt-dem-nutzernamen", "`lauf.bestand` ist die Datei der S
 
 fall_dienst("gespraeche-folgt-dem-nutzernamen", "`lauf.gespraeche` ist der Ordner der Gespräche: der Zustandsordner des Nutzers (nach dem Namen, nicht nach der uid) plus /gespraeche, genau `gespraeche` von lauf.json; er liegt nicht in `lauf.sitzungen`, `lauf.ziellisten` oder `lauf.bestand`", nutzer="anna-b", uid=77)
 
+# State of protection (decision of the operator, 27.11.2026): three optional keys of `lauf`, each only when its own step measured it
+SCHUTZ = {"datum": "2026-11-27", "probelauf": "gruen", "halter_json": True, "halter_einheit": True, "vorgabe_datei": True}
+fall_dienst("schutz-alles", "grüner Probelauf in Schritt 3, halter.json aus Schritt 2c mit der Einheit im Paket, die Datei der Firma aus Schritt 2d: alle drei Schlüssel, die Daten in UTC als YYYY-MM-DD",
+            schutz=SCHUTZ)
+fall_dienst("schutz-probelauf-geruest", "ein Gerüst ohne Starter: Schritt 3 überspringt den Probelauf, `lauf.einschluss_probelauf` fehlt, die beiden anderen Schlüssel stehen",
+            schutz=dict(SCHUTZ, probelauf="geruest"))
+fall_dienst("schutz-probelauf-scheitert", "der Probelauf scheitert (Code 16): die Installation endet vor Schritt 3a, kern.json bleibt in der Form von Schritt 2b ohne die drei Schlüssel",
+            schutz=dict(SCHUTZ, probelauf="scheitert"))
+fall_dienst("schutz-ohne-halter-json", "Schritt 2c schrieb kein halter.json (kein Erststart-Profil): `lauf.halter_eingerichtet` fehlt",
+            schutz=dict(SCHUTZ, halter_json=False))
+fall_dienst("schutz-ohne-halter-einheit", "halter.json geschrieben, aber wb-halter.service liegt nicht im Paket: `lauf.halter_eingerichtet` fehlt",
+            schutz=dict(SCHUTZ, halter_einheit=False))
+fall_dienst("schutz-ohne-firmendatei", "/etc/werkbank/vorgabe.json fehlt nach Schritt 2d: `lauf.firmendatei` fehlt",
+            schutz=dict(SCHUTZ, vorgabe_datei=False))
+fall_dienst("schutz-nichts", "weder Probelauf noch halter.json noch Datei der Firma: keiner der drei Schlüssel",
+            schutz={"datum": "2026-11-27", "probelauf": "geruest", "halter_json": False, "halter_einheit": True, "vorgabe_datei": False})
+
 # Admin fields (Nachtrag 21.11.): `lauf.groesse` of kern.json and `port` of bruecke.json survive an update, read as JSON text like `ca_zulassung`
 G_UNGUELTIG = "werkbank: kern.json: groesse ungueltig, die Vorgabe gilt"
 P_UNGUELTIG = "werkbank: bruecke.json: port ungueltig, die Vorgabe gilt"

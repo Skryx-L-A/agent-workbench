@@ -663,6 +663,8 @@ pub(crate) enum Auftrag {
     },
     /// `mcp.offene`.
     Offene,
+    /// `person.pseudonym` for the measured account of viewer `nr` (point 9).
+    Pseudonym { nr: u64, kennung: String },
     /// `worker.anfordern` for a request of the run of the orchestrator `fuer.sitzung`.
     Anfordern {
         fuer: Fuer,
@@ -683,6 +685,8 @@ pub(crate) enum Rueckmeldung {
     },
     /// The open requests, or the failure (then no new request).
     Offene(Result<Vec<Offen>, Fehlschlag>),
+    /// The pseudonym of viewer `nr`, `None` for every failure and every other form (point 9).
+    Pseudonym { nr: u64, pseudonym: Option<String> },
     /// The outcome of `worker.anfordern`: the promise.
     Angefordert {
         fuer: Fuer,
@@ -728,6 +732,10 @@ impl Faden {
                         }
                     }
                     Auftrag::Offene => Rueckmeldung::Offene(offene(&ort)),
+                    Auftrag::Pseudonym { nr, kennung } => Rueckmeldung::Pseudonym {
+                        nr,
+                        pseudonym: pseudonym(&ort, &kennung),
+                    },
                     Auftrag::Anfordern { fuer, anforderung } => {
                         let ergebnis = worker_anfordern(&ort, &fuer, &anforderung);
                         Rueckmeldung::Angefordert {
