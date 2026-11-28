@@ -1028,8 +1028,11 @@ class DienstJson(unittest.TestCase):
     def test_the_units_and_the_list(self):
         kern = lesen(os.path.join(HIER, PLATTFORM, "werkbank-kern.service"))
         bruecke = lesen(os.path.join(HIER, PLATTFORM, "werkbank-bruecke.service"))
-        for zeile in ("ExecStart=/usr/lib/werkbank/werkbank-kern /etc/werkbank/kern.json", "RuntimeDirectory=werkbank", "RuntimeDirectoryMode=0700"):
+        for zeile in ("ExecStart=/usr/lib/werkbank/werkbank-kern /etc/werkbank/kern.json", "RuntimeDirectory=werkbank", "RuntimeDirectoryMode=0700",
+                      "Type=notify", "NotifyAccess=main", "TimeoutStartSec=10"):
             self.assertIn(zeile + "\n", kern)
+        # the core reports READY=1 after the bind of dienst.sock (decision of the operator, 28.11.2026): exactly one Type, never simple
+        self.assertEqual([z for z in kern.split("\n") if z.startswith("Type=")], ["Type=notify"])
         # the core unit carries no NoNewPrivileges and no option that implies it (the starter's profile change to bwrap would be refused)
         self.assertEqual(self.ref.kern_einheit_code({"text": kern}), None)
         for schluessel in self.ref.KERN_EINHEIT_NNP_SCHLUESSEL:
