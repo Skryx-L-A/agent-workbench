@@ -191,6 +191,7 @@ pub(crate) fn zufall(n: usize) -> io::Result<Vec<u8>> {
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetCurrentProcess() -> *mut c_void;
+    fn SetDefaultDllDirectories(verzeichnisse: u32) -> i32;
     fn CloseHandle(griff: *mut c_void) -> i32;
     fn LocalFree(speicher: *mut c_void) -> *mut c_void;
     fn GetFileInformationByHandleEx(
@@ -200,6 +201,31 @@ unsafe extern "system" {
         laenge: u32,
     ) -> i32;
     fn GetFileInformationByHandle(griff: *mut c_void, info: *mut DateiInfo) -> i32;
+}
+
+/// `LOAD_LIBRARY_SEARCH_SYSTEM32` of `SetDefaultDllDirectories`: a library loaded by its bare name comes from `System32` only.
+const LOAD_LIBRARY_SEARCH_SYSTEM32: u32 = 0x0000_0800;
+/// The exit code when the search for libraries cannot be narrowed (contract, section 17 point 13); the code of the shield.
+const DLL_SUCHE_CODE: u8 = 5;
+/// The one line on stderr for that end.
+const DLL_SUCHE_ZEILE: &[u8] = b"wb-bruecke: DLL-Suche: nicht auf System32 beschraenkbar\n";
+
+/// Contract, section 17 point 13: the first step of the program under Windows. From here on a library that the process loads by
+/// its bare name comes from `System32` only, never from the program folder, the working folder or a folder of `PATH`. `Some(5)`
+/// with one line into `fehler` when the call fails (fail closed); the program then ends before anything else happens.
+pub(crate) fn dll_suche_haerten(fehler: &mut impl Write) -> Option<u8> {
+    // SAFETY: the call takes one flag word and changes only the search path of this process.
+    let ok = unsafe { SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32) } != 0;
+    dll_urteil(ok, fehler)
+}
+
+/// The decision of [`dll_suche_haerten`] for the result `ok` of the call.
+fn dll_urteil(ok: bool, fehler: &mut impl Write) -> Option<u8> {
+    if ok {
+        return None;
+    }
+    let _ = fehler.write_all(DLL_SUCHE_ZEILE);
+    Some(DLL_SUCHE_CODE)
 }
 
 /// `WSAStartup` once per process (version 2.2).
@@ -674,6 +700,19 @@ fn liste_setzen(f: &File, eigen: &[u8]) -> io::Result<()> {
 #[allow(clippy::many_single_char_names)]
 mod tests {
     use super::*;
+
+    /// Contract, section 17 point 13: a failed call ends the program with 5 and exactly one line; the call succeeds in this process.
+    #[test]
+    fn die_dll_suche_endet_fail_closed_und_gelingt_hier() {
+        let mut fehler = Vec::new();
+        assert_eq!(dll_urteil(true, &mut fehler), None);
+        assert!(fehler.is_empty(), "no line when the call succeeds");
+        assert_eq!(dll_urteil(false, &mut fehler), Some(5));
+        assert_eq!(fehler, DLL_SUCHE_ZEILE);
+        let mut leer = Vec::new();
+        assert_eq!(dll_suche_haerten(&mut leer), None);
+        assert!(leer.is_empty());
+    }
 
     #[test]
     fn zufall_gibt_die_laenge_und_jedes_mal_andere_bytes() {

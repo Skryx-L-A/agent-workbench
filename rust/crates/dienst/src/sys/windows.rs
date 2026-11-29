@@ -263,6 +263,7 @@ unsafe extern "system" {
         laenge: u32,
     ) -> i32;
     fn AssignProcessToJobObject(job: *mut c_void, prozess: *mut c_void) -> i32;
+    fn SetDefaultDllDirectories(verzeichnisse: u32) -> i32;
     fn CloseHandle(griff: *mut c_void) -> i32;
     fn LocalFree(speicher: *mut c_void) -> *mut c_void;
     fn GetFileInformationByHandleEx(
@@ -1449,6 +1450,32 @@ fn konto_name(sid: &str) -> Option<String> {
 /// the caller ends the child and refuses the start (fail closed).
 pub(crate) type JobStand = Result<Option<Job>, ()>;
 
+/// `LOAD_LIBRARY_SEARCH_SYSTEM32` of `SetDefaultDllDirectories`: a library loaded by its bare name comes from `System32` only.
+const LOAD_LIBRARY_SEARCH_SYSTEM32: u32 = 0x0000_0800;
+/// The exit code when the search for libraries cannot be narrowed (contract, section 21e); the code of the shield at the start.
+const DLL_SUCHE_CODE: i32 = 5;
+/// The one line on stderr for that end.
+const DLL_SUCHE_ZEILE: &[u8] = b"wb-dienst: DLL-Suche: nicht auf System32 beschraenkbar\n";
+
+/// Contract, section 21e: the first step of the program under Windows. From here on a library that the process loads by its bare
+/// name comes from `System32` only, never from the program folder, the working folder or a folder of `PATH` (`portable-pty` loads
+/// `conpty.dll` by its bare name). `Some(5)` with one line on stderr when the call fails (fail closed); the program then ends
+/// before anything else happens.
+pub(crate) fn dll_suche_haerten() -> Option<i32> {
+    // SAFETY: the call takes one flag word and changes only the search path of this process.
+    let ok = unsafe { SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32) } != 0;
+    dll_urteil(ok, &mut io::stderr())
+}
+
+/// The decision of [`dll_suche_haerten`] for the result `ok` of the call, with the line into `fehler`.
+fn dll_urteil(ok: bool, fehler: &mut impl Write) -> Option<i32> {
+    if ok {
+        return None;
+    }
+    let _ = fehler.write_all(DLL_SUCHE_ZEILE);
+    Some(DLL_SUCHE_CODE)
+}
+
 /// Windows: no number of the user (the owner is a SID, see [`eigene_sid`]).
 pub(crate) fn euid() -> u32 {
     0
@@ -2117,6 +2144,22 @@ mod dienst_tests {
 #[allow(clippy::many_single_char_names)]
 mod tests {
     use super::*;
+
+    /// Contract, section 21e: the search for libraries is narrowed once the call succeeds; a failed call ends the program with 5 and
+    /// exactly one line, and the call itself succeeds in this process.
+    #[test]
+    fn die_dll_suche_endet_fail_closed_und_gelingt_hier() {
+        let mut fehler = Vec::new();
+        assert_eq!(dll_urteil(true, &mut fehler), None);
+        assert!(fehler.is_empty(), "no line when the call succeeds");
+        assert_eq!(dll_urteil(false, &mut fehler), Some(5));
+        assert_eq!(fehler, DLL_SUCHE_ZEILE);
+        assert_eq!(
+            dll_suche_haerten(),
+            None,
+            "the call succeeds under Windows 10 and later"
+        );
+    }
 
     /// A job ends its process when the job closes; a process that has ended cannot join.
     #[test]

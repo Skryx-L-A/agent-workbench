@@ -70,6 +70,12 @@ pub fn lauf(
     halt: &Halt,
     protokoll: Protokoll,
 ) -> u8 {
+    // Windows (contract, section 17 point 13): before anything else, a library loaded by its bare name comes from System32 only
+    // (exit code 5 when the search cannot be narrowed)
+    #[cfg(windows)]
+    if let Some(code) = crate::sys::dll_suche_haerten(fehler) {
+        return code;
+    }
     let [startdatei] = args else {
         return melden(
             fehler,

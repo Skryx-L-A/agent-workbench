@@ -99,6 +99,12 @@ pub use sys::Signale;
 /// Right after that it becomes the child subreaper (Linux; exit code 1 with one line `wb-dienst: Subreaper: ...` when the call is refused).
 #[must_use]
 pub fn programm(args: &[OsString]) -> i32 {
+    // Windows (section 21e): before anything else, a library loaded by its bare name comes from System32 only (exit code 5 when
+    // the search cannot be narrowed)
+    #[cfg(windows)]
+    if let Some(code) = sys::dll_suche_haerten() {
+        return code;
+    }
     #[cfg(unix)]
     if args.first().is_some_and(|a| a == "--exec") {
         let rest: Vec<String> = args[1..]

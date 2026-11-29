@@ -13,4 +13,6 @@ pub(crate) use std::os::unix::net::UnixStream;
 mod windows;
 
 #[cfg(windows)]
-pub(crate) use windows::{Datei, OrdnerFehler, UnixStream, datei_anlegen, ordner_pruefen, zufall};
+pub(crate) use windows::{
+    Datei, OrdnerFehler, UnixStream, datei_anlegen, dll_suche_haerten, ordner_pruefen, zufall,
+};
