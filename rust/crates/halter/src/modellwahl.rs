@@ -1,7 +1,9 @@
 //! The model list of the target `copilot` (contract `rust/spec/modellwahl`, sections 1 to 3; contract `halter`, section 4,
 //! "Modellliste ablegen"; decision of the operator, 28.11.2026): the holder measures every answer of `GET /models` at a
 //! target that holds `anmeldung.copilot`, with or without the switch `erststart_antwortform`, and lays the list down as a
-//! file. Next to it lies the model of the last request ("zuletzt angefragt").
+//! file. Next to it lies the model of the last request ("zuletzt angefragt"). Each target has its own list and its own
+//! file "zuletzt" (`copilot-<ziel>.json`, `copilot-<ziel>.zuletzt.json`; decision of the operator, 29.11.2026); a target
+//! whose name breaks [`ziel_gilt`] gets no file.
 //!
 //! The list is built only from the values the line of the answer form already let through ([`crate::antwortform::werte`]:
 //! the token check first, then the word form), then the name rule of contract `modellwahl` (section 2) once more. Every
@@ -26,10 +28,37 @@ pub const ANBIETER: &str = "copilot";
 pub const QUELLE: &str = "halter-get-models";
 /// The folder of the files, next to the folder of the chain.
 pub const ORDNER: &str = "modellwahl";
-/// The file of the list (`<harness>-<anbieter>.json`).
-pub const LISTE: &str = "copilot-copilot.json";
-/// The file of the model of the last request.
-pub const ZULETZT: &str = "copilot-copilot.zuletzt.json";
+/// The end of the name of the file "zuletzt angefragt"; a target name never ends with it (see [`ziel_gilt`]).
+pub const ZULETZT_ENDE: &str = ".zuletzt";
+/// The class of a failed write for a target whose name breaks [`ziel_gilt`] (or holds a held value): no file.
+pub const NAME_UNGUELTIG: &str = "name";
+
+/// `true` if `ziel` (a name of a target in `halter.json`) may stand in a file name (contract `modellwahl`, section 1,
+/// "Ort"; decision of the operator, 29.11.2026): the form `^[a-z0-9][a-z0-9._-]{0,63}$` (so no `/`, no NUL, no capital and
+/// no dot at the start), no `..`, no end [`ZULETZT_ENDE`] (the list of `x.zuletzt` would hit the file "zuletzt" of `x`),
+/// no start of [`TOKEN_PRAEFIXE`], no word of [`WOERTER`] and no part between two of `.`, `_`, `-` longer than
+/// [`TEIL_MAX`].
+#[must_use]
+pub fn ziel_gilt(ziel: &str) -> bool {
+    crate::form::ist_kennung(ziel)
+        && !ziel.contains("..")
+        && !ziel.ends_with(ZULETZT_ENDE)
+        && !TOKEN_PRAEFIXE.iter().any(|p| ziel.starts_with(p))
+        && !WOERTER.iter().any(|w| ziel.contains(w))
+        && ziel.split(['.', '_', '-']).all(|t| t.len() <= TEIL_MAX)
+}
+
+/// The file of the list of `ziel` (`copilot-<ziel>.json`), `None` if the name breaks [`ziel_gilt`].
+#[must_use]
+pub fn liste_datei(ziel: &str) -> Option<String> {
+    ziel_gilt(ziel).then(|| format!("{ANBIETER}-{ziel}.json"))
+}
+
+/// The file "zuletzt angefragt" of `ziel` (`copilot-<ziel>.zuletzt.json`), `None` if the name breaks [`ziel_gilt`].
+#[must_use]
+pub fn zuletzt_datei(ziel: &str) -> Option<String> {
+    ziel_gilt(ziel).then(|| format!("{ANBIETER}-{ziel}{ZULETZT_ENDE}.json"))
+}
 /// Most entries of a list.
 pub const MODELLE_MAX: usize = 200;
 /// Most bytes of a name (the form of `modell` in contract 1).
@@ -161,11 +190,12 @@ pub fn liste_aus(g: &crate::antwortform::Gelesen, status: u16, gemessen_ms: i64)
     liste(&antwort, gemessen_ms)
 }
 
-/// The file "zuletzt angefragt": `modell` is an entry of the measured list or [`crate::antwortform::ANDERER`] (contract `halter`, section 4,
-/// "Modell der Anfrage"), never a text of the request.
+/// The file "zuletzt angefragt" of the target `ziel` (a name that passed [`ziel_gilt`]): `modell` is an entry of the
+/// measured list or [`crate::antwortform::ANDERER`] (contract `halter`, section 4, "Modell der Anfrage"), never a text of
+/// the request.
 #[must_use]
-pub fn zuletzt(modell: &str, gemessen_ms: i64) -> Value {
-    json!({"fassung": 1, "ziel": ANBIETER, "modell": modell, "gemessen_ms": gemessen_ms})
+pub fn zuletzt(ziel: &str, modell: &str, gemessen_ms: i64) -> Value {
+    json!({"fassung": 1, "ziel": ziel, "modell": modell, "gemessen_ms": gemessen_ms})
 }
 
 /// The bytes of a file: the canonical JSON (RFC 8785) and one LF.
@@ -181,8 +211,9 @@ pub fn inhalt(wert: &Value) -> Vec<u8> {
 /// The journal line of a failed write.
 pub const FEHLER_PRAEFIX: &str = "halter.modellwahl_fehler: ";
 
-/// The journal line of a failed write of `datei` (`liste` or `zuletzt`) with the class `klasse` (`ordner` or
-/// `ein_ausgabe`): [`FEHLER_PRAEFIX`] and the canonical JSON object with exactly these two, then LF. No path, no content.
+/// The journal line of a failed write of `datei` (`liste` or `zuletzt`) with the class `klasse` (`ordner`, `ein_ausgabe`
+/// or [`NAME_UNGUELTIG`]): [`FEHLER_PRAEFIX`] and the canonical JSON object with exactly these two, then LF. No path, no
+/// name, no content.
 #[must_use]
 pub fn fehler_zeile(datei: &str, klasse: &str) -> String {
     let w = json!({ "datei": datei, "klasse": klasse });
@@ -607,9 +638,74 @@ mod tests {
             "halter.modellwahl_fehler: {\"datei\":\"liste\",\"klasse\":\"ordner\"}\n"
         );
         assert_eq!(
-            inhalt(&zuletzt("gpt-6-luna", 5)),
-            b"{\"fassung\":1,\"gemessen_ms\":5,\"modell\":\"gpt-6-luna\",\"ziel\":\"copilot\"}\n"
+            inhalt(&zuletzt("api.individual.githubcopilot.com", "gpt-6-luna", 5)),
+            b"{\"fassung\":1,\"gemessen_ms\":5,\"modell\":\"gpt-6-luna\",\"ziel\":\"api.individual.githubcopilot.com\"}\n"
         );
+    }
+
+    /// The name rule of a target in a file name (contract `modellwahl`, section 1, "Ort"): each part alone, with names
+    /// that pass; a name that breaks it gives no file.
+    #[test]
+    fn zielname_im_dateinamen() {
+        let teil19 = "a".repeat(19);
+        let lang = "a-".repeat(31) + "ab";
+        assert_eq!(lang.len(), 64);
+        for n in [
+            "copilot",
+            "api.individual.githubcopilot.com",
+            "api.business.githubcopilot.com",
+            "ziel-2",
+            "a_b",
+            "0",
+            teil19.as_str(),
+            lang.as_str(),
+            "x.zuletzt-a",
+        ] {
+            assert!(ziel_gilt(n), "{n}");
+            assert_eq!(liste_datei(n), Some(format!("copilot-{n}.json")), "{n}");
+            assert_eq!(
+                zuletzt_datei(n),
+                Some(format!("copilot-{n}.zuletzt.json")),
+                "{n}"
+            );
+        }
+        let teil20 = "a".repeat(20);
+        let zu_lang = format!("{lang}a");
+        for n in [
+            "",
+            "a/b",
+            "../a",
+            "a/../b",
+            "..",
+            "a..b",
+            ".a",
+            "-a",
+            "_a",
+            "A",
+            "api.Example",
+            "a b",
+            "a\0b",
+            "a:b",
+            "a@b",
+            "x.zuletzt",
+            "gho_a",
+            "ghu_a",
+            "github_pat_a",
+            "sk-a",
+            "a.token.b",
+            "secret",
+            "monkey",
+            "a-session",
+            "credential",
+            teil20.as_str(),
+            zu_lang.as_str(),
+        ] {
+            assert!(!ziel_gilt(n), "{n:?}");
+            assert_eq!(liste_datei(n), None, "{n:?}");
+            assert_eq!(zuletzt_datei(n), None, "{n:?}");
+        }
+        // the list of one target never hits the file "zuletzt" of another
+        assert_ne!(liste_datei("x.zuletzt"), zuletzt_datei("x"));
     }
 
     #[cfg(unix)]
@@ -617,6 +713,9 @@ mod tests {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
         use super::super::*;
+
+        const LISTE: &str = "copilot-copilot.json";
+        const ZULETZT: &str = "copilot-copilot.zuletzt.json";
 
         fn wurzel(name: &str) -> std::path::PathBuf {
             let w = std::env::temp_dir()

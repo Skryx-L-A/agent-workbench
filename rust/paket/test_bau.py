@@ -2287,7 +2287,8 @@ class Rollengruppe(unittest.TestCase):
             self.assertTrue(os.path.islink(os.path.join(h, "protokoll")))
 
     def test_purge_clears_the_model_list_folder_of_the_holder(self):
-        # the model list of the holder (halter/modellwahl, contract halter, section 4) goes like protokoll/, and with it halter/
+        # the model list of the holder (halter/modellwahl, contract halter, section 4) goes like protokoll/, and with it halter/;
+        # also the lists of each target (copilot-<ziel>.json, decision of the operator, 29.11.2026) and the old shared file
         with tempfile.TemporaryDirectory() as t0:
             heim = os.path.join(os.path.realpath(t0), "heim")
             h = os.path.join(heim, ".local", "state", "agent-workbench", "halter")
@@ -2296,7 +2297,10 @@ class Rollengruppe(unittest.TestCase):
                 os.chmod(os.path.join(h, o), 0o700)
             for n, inhalt in (("geheim/anmeldung.copilot", "hgx-marke\n"), ("protokoll/halter-2026-11.jsonl", "{}\n"),
                               ("modellwahl/copilot-copilot.json", "{}\n"), ("modellwahl/copilot-copilot.zuletzt.json", "{}\n"),
-                              ("modellwahl/.copilot-copilot.json.neu", "{}\n")):
+                              ("modellwahl/.copilot-copilot.json.neu", "{}\n"),
+                              ("modellwahl/copilot-api.individual.githubcopilot.com.json", "{}\n"),
+                              ("modellwahl/copilot-api.business.githubcopilot.com.zuletzt.json", "{}\n"),
+                              ("modellwahl/.copilot-api.business.githubcopilot.com.json.neu", "{}\n")):
                 with open(os.path.join(h, n), "w") as d:
                     d.write(inhalt)
             r = subprocess.run(["sh", "-c", self.raeumen, "sh", heim], capture_output=True, text=True, check=False)

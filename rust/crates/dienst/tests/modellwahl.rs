@@ -58,7 +58,8 @@ fn jetzt_ms() -> i64 {
     .expect("ms")
 }
 
-/// The list of `copilot` the holder lays down, below `heim` (contract `modellwahl`, section 1), with the entries `modelle`.
+/// The list of `copilot` the holder lays down, below `heim` (contract `modellwahl`, section 1), with the entries `modelle`: one file
+/// per target, here the one bound net target `api.cloud.example` of the routes `cloud-frei` and `cloud-fest`.
 fn liste_ablegen(heim: &Path, modelle: &Value) {
     let ordner = [".local", "state", "agent-workbench", "halter", "modellwahl"]
         .iter()
@@ -68,7 +69,7 @@ fn liste_ablegen(heim: &Path, modelle: &Value) {
     let liste = json!({"fassung": 1, "harness": "copilot", "anbieter": "copilot", "quelle": "halter-get-models",
         "stand": "gemessen", "grund": null, "gemessen_ms": jetzt_ms() - 1000, "verworfen": 0, "abgeschnitten": false,
         "modelle": modelle});
-    let datei = ordner.join("copilot-copilot.json");
+    let datei = ordner.join("copilot-api.cloud.example.json");
     let tmp = ordner.join("neu.tmp");
     std::fs::write(&tmp, liste.to_string()).expect("list");
     std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600)).expect("mode");

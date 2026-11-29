@@ -1,11 +1,12 @@
 //! The own query of the model list (contract `halter`, section 4, "Eigene Abfrage"; decision of the operator, 29.11.2026):
-//! the holder asks `GET /models` of the target `copilot` itself after a login and when no valid list is there, so that the
-//! first list does not wait for a start of the Copilot CLI. The request is only `GET /models`, never another path and
-//! never a chat call; it reads only and costs no unit of the account.
+//! the holder asks `GET /models` of each target with `anmeldung.copilot` itself after a login and when no valid list of
+//! that target is there, so that the first list does not wait for a start of the Copilot CLI. Each target has its own
+//! list, its own plan and its own journal line (decision of the operator, 29.11.2026). The request is only `GET /models`,
+//! never another path and never a chat call; it reads only and costs no unit of the account.
 //!
-//! This module holds the pure parts: the plan (when a query is due, with the least gap and the backoff after errors), the
-//! rule "valid list" of the trigger and the journal line. The way to the target is the one of every call of the holder
-//! ([`crate::dienst`], under Linux).
+//! This module holds the pure parts: the plan of one target (when a query is due, with the least gap and the backoff
+//! after errors), the rule "valid list" of the trigger and the journal line. The way to the target is the one of every
+//! call of the holder ([`crate::dienst`], under Linux).
 
 use std::time::Duration;
 
@@ -75,8 +76,8 @@ pub fn abstand_ms(fehler: u32) -> i64 {
     (ABSTAND_MS << stufe).min(RUECKZUG_MAX_MS)
 }
 
-/// The state of the own query in one run of the holder. It lives only in memory; the fingerprint of the token is its
-/// SHA-512 and never leaves the holder.
+/// The state of the own query of one target in one run of the holder. It lives only in memory; the fingerprint of the
+/// token is its SHA-512 and never leaves the holder.
 #[derive(Debug, Default)]
 pub struct Plan {
     /// The first look of the run is made.
@@ -141,12 +142,13 @@ impl Plan {
     }
 }
 
-/// The journal line of one own query: [`PRAEFIX`] and the canonical JSON object with exactly `anlass`, `ergebnis`
-/// ([`GEMESSEN`], a reason of a list `nicht_geprueft` or [`LECK`]) and `status` (the HTTP status, `null` before the head of
-/// the target), then LF. No path, no head, no name, no value.
+/// The journal line of one own query at the target `ziel` (a name that passed [`crate::modellwahl::ziel_gilt`]):
+/// [`PRAEFIX`] and the canonical JSON object with exactly `anlass`, `ergebnis` ([`GEMESSEN`], a reason of a list
+/// `nicht_geprueft` or [`LECK`]), `status` (the HTTP status, `null` before the head of the target) and `ziel`, then LF.
+/// No path, no head, no model name, no value.
 #[must_use]
-pub fn zeile(anlass: Anlass, ergebnis: &str, status: Option<u16>) -> String {
-    let w = json!({"anlass": anlass.text(), "ergebnis": ergebnis, "status": status});
+pub fn zeile(anlass: Anlass, ziel: &str, ergebnis: &str, status: Option<u16>) -> String {
+    let w = json!({"anlass": anlass.text(), "ergebnis": ergebnis, "status": status, "ziel": ziel});
     format!(
         "{PRAEFIX}{}\n",
         crate::json::kanonisch(&w).unwrap_or_default()
@@ -293,12 +295,17 @@ mod tests {
     #[test]
     fn zeile_ohne_pfad_und_wert() {
         assert_eq!(
-            zeile(Anlass::Anmeldung, GEMESSEN, Some(200)),
-            "halter.eigenabfrage: {\"anlass\":\"anmeldung\",\"ergebnis\":\"gemessen\",\"status\":200}\n"
+            zeile(Anlass::Anmeldung, "ziel-1", GEMESSEN, Some(200)),
+            "halter.eigenabfrage: {\"anlass\":\"anmeldung\",\"ergebnis\":\"gemessen\",\"status\":200,\"ziel\":\"ziel-1\"}\n"
         );
         assert_eq!(
-            zeile(Anlass::Liste, "quelle_nicht_erreichbar", None),
-            "halter.eigenabfrage: {\"anlass\":\"liste\",\"ergebnis\":\"quelle_nicht_erreichbar\",\"status\":null}\n"
+            zeile(
+                Anlass::Liste,
+                "api.business.githubcopilot.com",
+                "quelle_nicht_erreichbar",
+                None
+            ),
+            "halter.eigenabfrage: {\"anlass\":\"liste\",\"ergebnis\":\"quelle_nicht_erreichbar\",\"status\":null,\"ziel\":\"api.business.githubcopilot.com\"}\n"
         );
     }
 }

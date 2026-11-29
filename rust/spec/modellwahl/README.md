@@ -1,4 +1,4 @@
-# Vertrag modellwahl: erkannte Modelle und Efforts je Harness und Anbieter (Fassung 1, Entwurf, Stand 28.11.2026)
+# Vertrag modellwahl: erkannte Modelle und Efforts je Harness und Anbieter (Fassung 1, Entwurf, Stand 29.11.2026)
 
 Herkunft: Entscheid des Betreibers, 28.11.2026:
 
@@ -81,21 +81,50 @@ Beispiel (gekürzt; die Werte stammen aus einer Messung mit Konto am 28.11.2026,
              {"modell": "gpt-4o-mini", "verfuegbar": "nein", "grund": "policy_disabled", "efforts": []}]}
 ```
 
-**Ort.** Die Liste liegt je Harness und Anbieter als eigene Datei `<harness>-<anbieter>.json`. Wer sie schreibt, steht in Abschnitt 3.
+**Je Ziel eine Liste (Entscheid des Betreibers, 29.11.2026).** Haben zwei oder mehr Ziele des Halters den Schlüssel
+`anmeldung.copilot`, bekommt jedes seine eigene Liste, eine Datei je Harness und Ziel. Der Halter fragt jedes Ziel selbst ab
+(Abschnitt 3). Grund: Das Erststart-Profil hat zwei Modell-Hosts mit `anmeldung.copilot` (`api.individual.githubcopilot.com`,
+`api.business.githubcopilot.com`); eine gemeinsame Datei gab dem Leser die Modelle des zuletzt gemessenen Ziels (gemessen im Test
+`zwei_ziele_mit_anmeldung_copilot_teilen_die_liste`, abgelöst durch `zwei_ziele_bekommen_zwei_listen`).
+
+**Ort.** Die Liste liegt je Harness und Anbieter als eigene Datei `<harness>-<anbieter>.json`, bei `copilot` je Ziel des Halters
+als `copilot-<ziel>.json` (Entscheid des Betreibers, 29.11.2026; alt: `copilot-copilot.json` für alle Ziele). Wer sie schreibt,
+steht in Abschnitt 3.
 Ort und Rechte legt der Bau fest, mit Messung (Entscheid des Betreibers, 28.11.2026). Gebaut ist der Ort für `copilot` (Vertrag
 `halter`, Abschnitt 4, Punkt „Modellliste ablegen“): unter Linux in Schritt I der Ordner `modellwahl` neben der Kette des Halters,
-etwa `/heim/beispiel/.local/state/agent-workbench/halter/modellwahl/copilot-copilot.json`, Ordner 0700 und Datei 0600 der Kennung der
-Person. alt: „im Zustandsordner der Installation (Vertrag 1), etwa `/heim/beispiel/zustand/modellwahl/copilot-copilot.json`“. Grund: Der
+etwa `/heim/beispiel/.local/state/agent-workbench/halter/modellwahl/copilot-api.individual.githubcopilot.com.json`, Ordner 0700 und
+Datei 0600 der Kennung der Person. alt: „im Zustandsordner der Installation (Vertrag 1), etwa `/heim/beispiel/zustand/modellwahl/copilot-copilot.json`“. Grund: Der
 Halter schreibt nur in seinen eigenen Ordner, den der Einschluss sperrt; in Schritt II (Systemnutzer) erreicht er den Zustandsordner der
 Person nicht. Ein Leser nimmt die Datei nur, wenn der Ordner ein Ordner der eigenen Kennung mit genau 0700 und kein Verweis ist und die
-Datei eine reguläre Datei der eigenen Kennung mit 0600; sonst gilt „nicht geprüft“. Gebaut (`modellwahl::datei::copilot_lesen`): Der
+Datei eine reguläre Datei der eigenen Kennung mit 0600; sonst gilt „nicht geprüft“.
+
+- **Name des Ziels.** `<ziel>` ist der Name des Ziels in `halter.json`; das Paket nennt jedes Ziel nach seinem Host. Der Name hat
+  die Form `^[a-z0-9][a-z0-9._-]{0,63}$`, enthält kein `..`, endet nicht auf `.zuletzt` und ist nicht tokenähnlich nach Abschnitt 2
+  (Anfänge, Wörter, Teile zwischen `.`, `_`, `-` höchstens 19 Zeichen). Der Halter prüft dazu, dass kein gehaltenes Geheimnis im
+  Namen steht. Grund: kein `/` und kein Verweis aus dem Ordner, keine Verwechslung der Liste eines Ziels `x.zuletzt` mit der Datei
+  „zuletzt angefragt“ des Ziels `x`, kein Geheimnis im Dateinamen. Ein Name, der die Regel verletzt, gibt keine Datei; der Leser
+  sieht „nicht geprüft“ (Vertrag `halter`, Abschnitt 4, Punkt „Ort und Rechte“).
+- **Ziel der Route.** Der Leser nimmt als Ziel der Route jedes gebundene Netzziel der Route (`kopf-einsetzen` mit
+  `schluessel: true`, keine Unterdomäne), dessen Host das Ziel des Halters nennt (Vertrag 8, Abschnitt 12, `halter_ziel`); jeder
+  Host zählt einmal. Hat die Route genau ein solches Ziel, liest er dessen Datei. Hat sie mehrere, nimmt er die eine Liste unter
+  ihnen, die `gemessen` ist und höchstens 24 h vor dem Zeitpunkt der Wahl und nicht danach gemessen wurde. Kein Ziel, oder bei
+  mehreren keine oder mehr als eine solche Liste, heißt „nicht geprüft“: ohne eindeutiges Ziel keine Wahl (fail closed). Grund:
+  Die Route `copilot` des Erststart-Profils hat vier gebundene Netzziele, davon zwei Modell-Hosts; mit einem Konto antwortet
+  gewöhnlich nur einer mit einer Liste (hergeleitet, nicht mit Konto gemessen). Diese Lesart von „eindeutig“ ist ein
+  Projektentscheid zur Bestätigung (OPEN M14).
+- **Übergang.** Die alte Datei `copilot-copilot.json` gehört nur noch zu einem Ziel, das wirklich `copilot` heißt; im Paket heißt
+  keines so. Sie verfällt nach 24 h, und `postrm purge` räumt jede reguläre Datei in `modellwahl`.
+
+Gebaut (`modellwahl::datei::copilot_lesen`, `modellwahl::copilot_liste`, `modellwahl::datei::route_ziele`): Der
 Leser öffnet den Ordner und die Datei ohne Verweis zu folgen, die Datei auch ohne zu blockieren (ein FIFO an ihrer Stelle hält ihn nicht
 auf), prüft beides mit `fstat` und nimmt höchstens 262 144 Byte; eine größere oder ungültige Datei und eine Liste eines anderen Harness
 gelten als „nicht geprüft“. Für `pi` und `opencode` misst der Leser selbst (Abschnitt 3); einen Ort dafür gibt es noch nicht (OPEN M4).
 
 **Zuletzt angefragt** (Entscheid des Betreibers, 28.11.2026). Neben der Liste von copilot liegt eine zweite Datei mit dem Modell der
-letzten Anfrage je Ziel, etwa `/heim/beispiel/.local/state/agent-workbench/halter/modellwahl/copilot-copilot.zuletzt.json`:
-`{"fassung": 1, "ziel": "copilot", "modell": <Name der Liste oder "anderer">, "gemessen_ms": <Ganzzahl>}`. `modell` ist `anfrage.model`
+letzten Anfrage je Ziel, etwa
+`/heim/beispiel/.local/state/agent-workbench/halter/modellwahl/copilot-api.individual.githubcopilot.com.zuletzt.json`:
+`{"fassung": 1, "ziel": <Name des Ziels>, "modell": <Name der Liste oder "anderer">, "gemessen_ms": <Ganzzahl>}` (je Ziel eine
+Datei, Entscheid des Betreibers, 29.11.2026; alt: `copilot-copilot.zuletzt.json` mit `"ziel": "copilot"`). `modell` ist `anfrage.model`
 der Zeile des Halters, also nur ein Name der gemessenen Liste, sonst `anderer` (Vertrag `halter`, Abschnitt 4, Punkt „Modell der
 Anfrage“). Der Halter kennt keine Sitzung; die Ansicht zeigt den Wert darum als „zuletzt angefragt“, nicht als Modell einer Sitzung.
 
@@ -131,15 +160,16 @@ Anfrage“). Der Halter kennt keine Sitzung; die Ansicht zeigt den Wert darum al
   übrigen Fälle stehen in der Tabelle der Gründe. `efforts`: die Stufen des Halters (`none`, `low`, `medium`, `high`, `xhigh`, `max`)
   aus `capabilities.supports.reasoning_effort`; fehlt das Feld, `[]`; hat es eine andere Form, `null`.
 - **Wann gemessen.** Während jedes Laufs von copilot, denn die CLI ruft `GET /models` bei jedem Start. Dazu fragt der Halter selbst
-  ab: nach einer Anmeldung (das gehaltene Token ist neu) und wenn keine gültige Liste vorliegt (fehlt, `nicht_geprueft` oder älter
-  als die Höchstdauer), höchstens einmal je 10 min und nach Fehlern mit wachsendem Abstand bis 6 h (Entscheid des Betreibers,
-  29.11.2026; Vertrag `halter`, Abschnitt 4, Punkt „Eigene Abfrage“). Ohne Token gibt es keine Messung: `stand` ist
+  ab, jedes Ziel mit `anmeldung.copilot` für sich: nach einer Anmeldung (das gehaltene Token ist neu) und wenn keine gültige Liste
+  des Ziels vorliegt (fehlt, `nicht_geprueft` oder älter als die Höchstdauer), je Ziel höchstens einmal je 10 min und nach Fehlern
+  mit wachsendem Abstand bis 6 h (Entscheid des Betreibers, 29.11.2026; Vertrag `halter`, Abschnitt 4, Punkt „Eigene Abfrage“). Ohne Token gibt es keine Messung: `stand` ist
   `nicht_geprueft`, `grund` `keine_messung`. alt: „Nur während eines Laufs von copilot, denn erst die CLI ruft `GET /models`. Vor
   dem ersten Start gibt es keine Messung.“
 - **Schreiber: der Halter** (Entscheid des Betreibers, 28.11.2026). Er misst `GET /models` des Ziels `copilot` immer, nicht nur hinter
   dem Schalter `erststart_antwortform`, und legt die Liste nach Abschnitt 1 ab. Gebaut (Vertrag `halter`, Abschnitt 4, Punkt
   „Modellliste ablegen“): Gemessen wird jedes `GET /models` an einem Ziel mit dem Schlüssel `anmeldung.copilot`; jede Messung ersetzt
-  die Liste, eine gescheiterte mit `nicht_geprueft` (`antwort_ungueltig`, vor dem Kopf des Ziels `quelle_nicht_erreichbar`). Der
+  die Liste ihres Ziels (Entscheid des Betreibers, 29.11.2026; alt: „ersetzt die Liste“), eine gescheiterte mit `nicht_geprueft`
+  (`antwort_ungueltig`, vor dem Kopf des Ziels `quelle_nicht_erreichbar`). Der
   Halter fragt auch selbst ab, nur mit genau `GET /models` und nie mit einem Chat-Aufruf (Entscheid des Betreibers, 29.11.2026;
   Vertrag `halter`, Abschnitt 4, Punkt „Eigene Abfrage“); die Liste geht über denselben Schreiber. alt (bis 29.11.2026): „Der
   Halter fragt nie selbst ab.“ Grund: Die erste Messung darf nicht an einem Start der CLI hängen. Die Einträge stehen in Bytefolge
@@ -393,8 +423,8 @@ Folgen der Messung:
 | Vertrag | Bedarf |
 |---|---|
 | `start` (Vertrag 1) | Schritt 4b, die Codes, `worker_ohne_modell` und die Option `--worker` stehen dort. Startform `pi`: `"reasoning": true`, wenn die Liste für das Modell `thinking` meldet (Abschnitt 3). Gebaut: `--worker`, Schritt 4b und `reasoning` beim Worker; nicht gebaut: `worker_ohne_modell` (Dienst). |
-| `halter` | gebaut: `GET /models` des Ziels `copilot` immer messen, nicht nur hinter `erststart_antwortform`; die Liste und „zuletzt angefragt“ nach Abschnitt 1 dauerhaft ablegen (Vertrag `halter`, Abschnitt 4, Punkt „Modellliste ablegen“). Gebaut: nach einer Anmeldung und ohne gültige Liste `GET /models` selbst abfragen, mit Begrenzung (Vertrag `halter`, Abschnitt 4, Punkt „Eigene Abfrage“; Entscheid des Betreibers, 29.11.2026). |
-| `dienst` | `--worker` setzen; Rückfall vor dem Schreiben der Startdatei entscheiden; Hinweis und „zuletzt angefragt“ in der Sitzungsliste; Frist und Antwort an den Orchestrator (Vertrag 1). Nicht gebaut. Der Leser bietet dafür `modellwahl::liste_fuer(harness, route, heim, uid, jetzt_ms)`, `modellwahl::lage(liste, harness, modell, effort, jetzt_ms)` und `modellwahl::entscheiden(lage, worker, modell, route_modell, grenze)` mit `Entscheid::Rueckfall { weg, modell, hinweis }`. |
+| `halter` | gebaut: `GET /models` des Ziels `copilot` immer messen, nicht nur hinter `erststart_antwortform`; die Liste und „zuletzt angefragt“ nach Abschnitt 1 dauerhaft ablegen (Vertrag `halter`, Abschnitt 4, Punkt „Modellliste ablegen“). Gebaut: nach einer Anmeldung und ohne gültige Liste `GET /models` selbst abfragen, mit Begrenzung (Vertrag `halter`, Abschnitt 4, Punkt „Eigene Abfrage“; Entscheid des Betreibers, 29.11.2026). Gebaut: je Ziel eine Liste und „zuletzt angefragt“, jedes Ziel selbst abgefragt, je Ziel mit eigenem Plan; Namensregel für den Namen des Ziels (Abschnitt 1, „Ort“; Entscheid des Betreibers, 29.11.2026). |
+| `dienst` | `--worker` setzen; Rückfall vor dem Schreiben der Startdatei entscheiden; Hinweis und „zuletzt angefragt“ in der Sitzungsliste; Frist und Antwort an den Orchestrator (Vertrag 1). Nicht gebaut. Der Leser bietet dafür `modellwahl::liste_fuer(harness, route, heim, uid, jetzt_ms)` (bei `copilot` die Liste des Ziels der Route, Abschnitt 1, „Ort“), `modellwahl::lage(liste, harness, modell, effort, jetzt_ms)` und `modellwahl::entscheiden(lage, worker, modell, route_modell, grenze)` mit `Entscheid::Rueckfall { weg, modell, hinweis }`. |
 | `einstellungen` | keiner; die Grenze bleibt, wie sie ist. |
 | `halter` (Lage 1, Abschnitt 5) | eigene Abfrage `GET /models` des Ziels `copilot`, nur lesend und ohne Chat-Anfrage. Auslöser: nach der Anmeldung und immer, wenn keine gültige Liste vorliegt (keine, ungültig, `nicht_geprueft`, älter als die Höchstdauer). Das Ergebnis legt er wie jede Messung nach Abschnitt 1 ab. Ob der Dienst die Abfrage vor einem Start anstößt und wie lange er darauf wartet, legt Vertrag `halter` fest; auf eine Messung durch die CLI wartet kein Start. |
 | `dienst` (Rückfall beim Menschen, Abschnitt 5) | die Regel „tragfähig“: Tabelle für (a), Prüfung für (b), sonst Ende `modellwahl.kein_waehlbares_modell` mit dem Text „kein waehlbares Modell“, ohne Startdatei und mit dem Hinweis der Lage als Grund. Bei (b) die Startdatei mit dem gewählten Modell und dem Hinweis „Wahl der Werkbank“. Der Leser `modellwahl::entscheiden` und die Fälle `wahl-*` kennen heute nur den Rückfall (a) in allen vier Lagen (OPEN M13). |
@@ -435,6 +465,10 @@ Folgen der Messung:
 - **M13 Leser und Fälle der Wahl.** `modellwahl::entscheiden` und die Fälle `wahl-*` (`bau-faelle.py`, `pruefen.py`) bilden beim
   Menschen noch den Rückfall (a) in allen vier Lagen ab. Nach der Regel „tragfähig“ endet copilot ohne Liste und ohne Eintrag mit
   `ja` mit `modellwahl.kein_waehlbares_modell`. Leser und Fälle sind nachzuziehen.
+- **M14 Ziel der Route bei mehreren Zielen.** Zu bestätigen: Hat die Route mehrere gebundene Netzziele, nimmt der Leser die eine
+  Liste, die `gemessen` und frisch ist (Abschnitt 1, „Ort“). Antworten beide Modell-Hosts mit einer Liste (etwa ein Konto Business,
+  das auch am Host individual 200 bekommt), gilt „nicht geprüft“. Ob das mit Konto vorkommt, ist nicht gemessen. Andere Lesart:
+  ein ausdrückliches Feld für das Ziel der Modellliste an der Route (Vertrag 2), dann wäre „genau ein Ziel“ wörtlich.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

@@ -4,8 +4,9 @@
 //!
 //! - [`lesen`] reads one list and checks the schema and the rules of section 1 and 2. A list that breaks either is
 //!   invalid; whoever reads it treats it as `nicht_geprueft` (fail closed).
-//! - [`datei::copilot_lesen`] reads the list the holder lays down for `copilot`, with the reader rule (own folder 0700, no
-//!   link; own regular file 0600); any other state is `None`, that is "nicht geprueft".
+//! - [`datei::copilot_lesen`] reads the list the holder lays down for one target of `copilot`, with the reader rule (own
+//!   folder 0700, no link; own regular file 0600); any other state is `None`, that is "nicht geprueft". [`liste_fuer`]
+//!   takes the list of the target of the route (decision of the operator, 29.11.2026).
 //! - [`lokal::messen`] measures the local server of a route for `pi` and `opencode` itself (section 3): `GET <ziel>/models`
 //!   and `GET /api/tags`, each within 2 s, read only, no key, no thread. The list stays in memory.
 //! - [`lage`] is the rule "waehlbar" of section 4 with the longest age of 24 h and a time from the future; [`entscheiden`]
@@ -545,13 +546,7 @@ pub fn lage(
     }) else {
         return Lage::NichtGeprueft;
     };
-    let frisch = l.gemessen_ms.is_some_and(|t| {
-        t <= jetzt_ms
-            && jetzt_ms
-                .checked_sub(t)
-                .is_some_and(|alter| alter <= HOECHSTDAUER_MS)
-    });
-    if !frisch {
+    if !frisch(l, jetzt_ms) {
         return Lage::NichtGeprueft;
     }
     if !l.modelle.iter().any(|e| e.verfuegbar == Verfuegbar::Ja) {
@@ -570,6 +565,16 @@ pub fn lage(
         return Lage::EffortNichtWaehlbar;
     }
     Lage::Waehlbar
+}
+
+/// `true` if `l` was measured at most [`HOECHSTDAUER_MS`] before `jetzt_ms` and not after it (without overflow).
+fn frisch(l: &Liste, jetzt_ms: i64) -> bool {
+    l.gemessen_ms.is_some_and(|t| {
+        t <= jetzt_ms
+            && jetzt_ms
+                .checked_sub(t)
+                .is_some_and(|alter| alter <= HOECHSTDAUER_MS)
+    })
 }
 
 /// The way of the fallback (section 5).
@@ -640,8 +645,8 @@ pub fn entscheiden(
     }
 }
 
-/// The list of `harness` for a start on `route`: for `copilot` the file of the holder below `heim` with the reader rule
-/// for `uid` ([`datei::copilot_lesen`]); for `pi` and `opencode` on a local route the measurement of its target at
+/// The list of `harness` for a start on `route`: for `copilot` the file of the target of the route below `heim` with the
+/// reader rule for `uid` ([`copilot_liste`]); for `pi` and `opencode` on a local route the measurement of its target at
 /// `jetzt_ms` ([`lokal::messen`]); otherwise none (another harness, or `pi` and `opencode` on a cloud route: no list).
 #[cfg(unix)]
 #[must_use]
@@ -653,11 +658,38 @@ pub fn liste_fuer(
     jetzt_ms: i64,
 ) -> Option<Liste> {
     if harness == "copilot" {
-        return datei::copilot_lesen(heim, uid);
+        return copilot_liste(route, heim, uid, jetzt_ms);
     }
     let lokal = lokal::Lokal::aus(harness)?;
     if route.art() != einstellungen::Routenart::Lokal {
         return None;
     }
     route.ziel().map(|z| lokal::messen(lokal, z, jetzt_ms))
+}
+
+/// The list of `copilot` for `route` (contract `modellwahl`, section 1, "Ort"; decision of the operator, 29.11.2026: one
+/// list per target). With exactly one target of the route ([`datei::route_ziele`]) its file ([`datei::copilot_lesen`]);
+/// with more than one the one list among them that is `gemessen` and measured at most [`HOECHSTDAUER_MS`] before
+/// `jetzt_ms` and not after it. No target, or with more than one none or more than one such list, gives `None`: no
+/// unique target is "nicht geprueft" (fail closed).
+#[cfg(unix)]
+#[must_use]
+pub fn copilot_liste(
+    route: &einstellungen::Route,
+    heim: &std::path::Path,
+    uid: u32,
+    jetzt_ms: i64,
+) -> Option<Liste> {
+    let ziele = datei::route_ziele(route);
+    if let [ziel] = ziele.as_slice() {
+        return datei::copilot_lesen(heim, ziel, uid);
+    }
+    let mut gilt = ziele
+        .iter()
+        .filter_map(|z| datei::copilot_lesen(heim, z, uid))
+        .filter(|l| l.stand == Stand::Gemessen && frisch(l, jetzt_ms));
+    match (gilt.next(), gilt.next()) {
+        (Some(l), None) => Some(l),
+        _ => None,
+    }
 }

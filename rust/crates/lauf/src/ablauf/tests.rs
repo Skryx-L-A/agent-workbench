@@ -1913,7 +1913,8 @@ fn the_list_of_copilot_is_the_file_of_the_holder_below_the_own_home() {
         None,
         "no file"
     );
-    let datei = modellwahl::datei::copilot_pfad(&l.konfig.heim);
+    let ziel = modellwahl::datei::route_ziele(route)[0];
+    let datei = modellwahl::datei::copilot_pfad(&l.konfig.heim, ziel).expect("name");
     let ordner = datei.parent().expect("folder");
     std::fs::create_dir_all(ordner).expect("folder");
     std::fs::set_permissions(ordner, std::fs::Permissions::from_mode(0o700)).expect("mode");

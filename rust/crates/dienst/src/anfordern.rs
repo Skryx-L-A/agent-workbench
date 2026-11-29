@@ -348,12 +348,20 @@ impl Dienst {
     /// The orchestrator of a worker still runs (DI-L1 point 2, stage 2 point 4), and the session a start continues is not continued
     /// by another start that came first (DI-L3 point 2).
     fn noch_startbar(&self, w: &Wartestart) -> Result<(), Abgelehnt> {
-        if let Some((orchestrator, _)) = &w.worker {
-            self.orchestrator_pruefen(orchestrator, &meta_von(&w.anfrage)[3])?;
+        self.noch_startbar_fuer(w.worker.as_ref(), &w.anfrage, w.alt.as_deref())
+    }
+
+    /// [`Self::noch_startbar`] for the parts of a start (also a start after its measurement, `messung.rs`).
+    pub(crate) fn noch_startbar_fuer(
+        &self,
+        worker: Option<&(String, String)>,
+        anfrage: &Startanfrage,
+        alt: Option<&str>,
+    ) -> Result<(), Abgelehnt> {
+        if let Some((orchestrator, _)) = worker {
+            self.orchestrator_pruefen(orchestrator, &meta_von(anfrage)[3])?;
         }
-        let fortgesetzt = w
-            .alt
-            .as_deref()
+        let fortgesetzt = alt
             .and_then(|a| self.finde(a))
             .is_some_and(|v| self.sitzungen[v].angaben.fortgesetzt_als.is_some());
         if fortgesetzt {

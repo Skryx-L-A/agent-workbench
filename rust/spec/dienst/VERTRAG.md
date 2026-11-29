@@ -2020,6 +2020,50 @@ unverändert; dieser Nachtrag baut es nicht noch einmal.
    auch `modellwahl.kein_waehlbares_modell`). Kein Fall unter `tests/faelle/` und keine Erwartung unter `tests/erwartet/` ändert sich: Kein
    Fall setzt `lauf.modellwahl`, und das feste Kindprogramm liest beide Formen des Aufrufs.
 
+## Nachtrag: Messung im eigenen Faden (29.11.2026)
+
+Grundlage: Nachtrag „Modellwahl beim Start (28.11.2026)“, Punkt 3, und Vertrag `modellwahl`, Abschnitt 3 (Messung des lokalen Servers,
+`modellwahl::lokal::messen`, je Schritt 2 s, zwei Schritte). Dieser Nachtrag ersetzt in Punkt 3a des Nachtrags „Modellwahl beim Start“
+den Satz „Die Messung eines lokalen Servers läuft in der Schleife des Dienstes und hält sie je Start höchstens zweimal 2 s an … Ein Faden
+dafür ist nicht gebaut.“; sonst gilt alles unverändert. Die Regeln stehen in `rust/crates/dienst/src/messung.rs`, `src/rueckfall.rs`
+(`messung_fuer`, `Vorlauf`) und in deren Anbindung (`dienst.rs`: `starten_ab_rueckfall`, die Post `Botschaft::Messung` in `weck.rs`).
+
+1. **Faden.** Braucht der Rückfall eines Starts eine Messung (`pi` oder `opencode` auf einer lokalen Route mit Ziel, mit dem Schlüssel
+   `lauf.modellwahl` und ohne Merkmal Worker), misst der Dienst in einem eigenen Faden (`std::thread`). Die Schleife legt den Start
+   beiseite und bedient währenddessen jeden anderen Client und jede andere Sitzung. Der Faden gibt das Ergebnis über den Wecksocket an
+   die Schleife (`weck.rs`); die Schleife setzt den Start dann fort. Die Liste von `copilot` (eine Datei) liest der Dienst weiter in der
+   Schleife. Der Zeitpunkt der Regel ist der Beginn der Messung, wie zuvor.
+2. **Reihenfolge.** Die Prüfungen behalten ihre Reihenfolge: DI-L1 Punkt 2 und `worker_ohne_modell` vor der Messung, danach der Rückfall
+   und die Regel „tragfähig“, dann die Prüfung von Vertrag 1 (Stufen 14 bis 18), dann Kennung, Ordner und Startdatei. Die Antwort an den
+   startenden Client hat dieselbe Form wie zuvor (`Gestartet` oder `Ablehnung`); sie kommt erst nach der Messung.
+3. **Zwei Starts zugleich.** Jeder Start misst in seinem eigenen Faden; zwei Messungen laufen gleichzeitig. Höchstens 8 Messungen
+   (`SITZUNGEN_MAX`) laufen zugleich; ein weiterer Start, der messen müsste, bekommt sofort `zu_viele_sitzungen` (Festlegung dieses Baus:
+   mehr Sitzungen laufen ohnehin nie). Lässt sich kein Faden anlegen, ist die Antwort `programm_nicht_startbar`.
+4. **Abbruch.** Endet die Verbindung des startenden Clients während der Messung (oder schließt der Dienst sie nach einem Protokollfehler),
+   setzt die Schleife den Start nach der Messung nicht fort: Es entsteht keine Sitzung, kein Ordner und keine Startdatei. Ein wartender
+   Start hat noch keine Kennung; `Beenden` kann ihn darum nicht nennen. `Beenden` mit der Kennung, die der Start später bekäme, ist
+   `sitzung_unbekannt`, und der Start geht weiter. Ein `Fortsetzen` oder `Wiederbeleben`, dessen alte Sitzung während der Messung von
+   einem anderen Start fortgesetzt wurde, bekommt nach der Messung `schon_fortgesetzt` (DI-L3 Punkt 2), wie ein Start, der auf die Antwort der Stelle wartet.
+5. **Ende des Dienstes.** SIGTERM oder SIGINT während der Messung beenden den Dienst in seiner bisherigen Frist. Er wartet nicht auf
+   einen Faden der Messung; der Faden hält keinen Zustand der Schleife, und sein Ergebnis geht ins Leere. Der wartende Start hinterlässt
+   weder Ordner noch Startdatei.
+6. **Kennung.** Die Kennung der Sitzung wird erst bei der Startdatei verbraucht, wie zuvor. Ein abgebrochener Start verbraucht keine; der
+   nächste Start bekommt sie.
+7. **Gegenproben.** Jede macht den genannten Test rot; die gemessenen Ergebnisse stehen im Ergebnis des Baus.
+
+| Gegenprobe | Punkt | Mutant | Test |
+|---|---|---|---|
+| `messung_in_der_schleife` | 1 | die Messung läuft wieder in der Schleife | `tests/messung.rs`, `die_messung_haelt_die_schleife_nicht_an` |
+| `start_nach_abbruch` | 4 | ein während der Messung abgebrochener Start schreibt doch eine Startdatei | `tests/messung.rs`, `abbruch_waehrend_der_messung` |
+| `reihenfolge_vertauscht` | 2 | die Prüfung von Vertrag 1 kommt vor dem Rückfall | `tests/modellwahl.rs`, `rueckfall_nimmt_das_feste_modell_der_route` |
+
+8. **Prüfmittel.** `rust/crates/dienst/tests/messung.rs` (ein eigener `TcpListener` auf 127.0.0.1, Port 0, der erst nach 1,5 s antwortet;
+   ein Shell-Skript als Kind): `die_messung_haelt_die_schleife_nicht_an` (ein zweiter Client bekommt die Antwort auf `Zustand` während
+   der Messung unter 500 ms; vor dem Faden gemessen 1524 ms), `zwei_starts_messen_zugleich`, `abbruch_waehrend_der_messung` (auch
+   `Beenden` und die Kennung), `sigterm_waehrend_der_messung` (Ende unter 1 s mit Exitcode 0). Die Tests von `tests/modellwahl.rs` laufen
+   für `pi` auf der lokalen Route jetzt über den Faden und bleiben unverändert. Kein Fall unter `tests/faelle/` und keine Erwartung unter
+   `tests/erwartet/` ändert sich: Kein Fall setzt `lauf.modellwahl`.
+
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen

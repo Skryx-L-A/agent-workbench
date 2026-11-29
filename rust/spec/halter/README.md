@@ -72,6 +72,13 @@ gültige Liste vorliegt, mit einer Begrenzung gegen Schleife und Last (Abschnitt
 fragt nie selbst ab“ entfällt. Es ändern sich die Abschnitte 4, 7, 9 und 14 (OPEN 26 (a)); kein Fall der Formen `anfrage`,
 `antwort` und `konfig` ändert sich.
 
+**Nachtrag Liste je Ziel (Entscheid des Betreibers, 29.11.2026; Vertrag `modellwahl`, Abschnitt 1, „Ort“):** Jedes Ziel mit
+`anmeldung.copilot` bekommt seine eigene Liste und seine eigene Datei „zuletzt angefragt“, eine Datei je Harness und Ziel
+(`copilot-<ziel>.json`, `copilot-<ziel>.zuletzt.json`). Der Halter fragt jedes solche Ziel selbst ab, je Ziel mit eigenem Plan.
+Grund: Das Erststart-Profil hat zwei Modell-Hosts mit `anmeldung.copilot` (`api.individual.githubcopilot.com`,
+`api.business.githubcopilot.com`); mit einer Datei für beide ersetzte die spätere Messung die frühere, und die eigene Abfrage fragte
+gar nicht. Es ändern sich die Abschnitte 4, 7 und 9; kein Fall der Formen `anfrage`, `antwort` und `konfig` ändert sich.
+
 Der Vertrag steht vor dem Code. Dieser Stand enthält die sichtbaren Fälle. Verdeckte Fälle und Mutanten folgen mit dem
 Bau. Was nur auf einem System prüfbar ist, steht als Außentest in Abschnitt 11: W für die Windows-VM, L für den Linux-Baurechner, M für
 den Mac.
@@ -739,20 +746,38 @@ das Feld; `werkbank-pruefen` soll ein gesetztes Feld als Befund melden (OPEN 24)
     Die Einträge stehen in Bytefolge der Namen, der Reihenfolge der Zeile. `verworfen` zählt die Werte von `data[].id`, die der
     Halter verwarf (`wert_verworfen`), dazu jeden doppelten Namen und jeden Namen, der die Namensregel verletzt. `abgeschnitten`
     ist `true`, wenn mehr als 200 Namen bestanden. `gemessen_ms` ist die Uhr des Halters nach dem letzten Teil.
-  - **Jede Messung ersetzt die Liste.** Status nicht 200 oder eine Form außer `json` gibt `stand` `nicht_geprueft` mit `grund`
+  - **Je Ziel eine Liste (Entscheid des Betreibers, 29.11.2026).** Jedes Ziel hat seine eigene Datei, benannt nach dem Namen des
+    Ziels in `halter.json` (Punkt „Ort und Rechte“). Eine Messung ersetzt nur die Liste ihres Ziels, nie die eines anderen. alt: „eine
+    Datei `copilot-copilot.json` für jedes Ziel mit `anmeldung.copilot`; die spätere Messung ersetzte die frühere, gleich von welchem
+    Ziel.“
+  - **Jede Messung ersetzt die Liste ihres Ziels.** Status nicht 200 oder eine Form außer `json` gibt `stand` `nicht_geprueft` mit `grund`
     `antwort_ungueltig`, ebenso ein Leck-Treffer, ein Fehler im Körper und jeder andere Abbruch nach dem Kopf des Ziels. Scheitert
     der Weg vor dem Kopf (Verbinden, Senden, Kopf lesen), ist `grund` `quelle_nicht_erreichbar`. Grund: Wählbar ist nur, was die
     jüngste Messung freigibt; eine ältere Liste darf nach einer gescheiterten Messung nicht weiter gelten. Eine gemessene Liste legt
     der Halter vor der Zeile `ende` an die Brücke ab; nach einem Abbruch legt er die Liste `nicht_geprueft` am Ende des Wegs ab, also
     kurz nach der Fehlerantwort.
   - **Zuletzt angefragt.** Hat eine Anfrage an dieses Ziel einen Körper, der ein JSON-Objekt mit dem Schlüssel `model` ist, legt
-    der Halter vor dem Weitergeben die Datei „zuletzt angefragt“ ab: `{"fassung": 1, "ziel": "copilot", "modell": <m>,
-    "gemessen_ms": <Uhr>}`. `<m>` ist der Wert von `anfrage.model` nach Punkt „Modell der Anfrage“, also ein Eintrag der Liste im
+    der Halter vor dem Weitergeben die Datei „zuletzt angefragt“ dieses Ziels ab: `{"fassung": 1, "ziel": <Name des Ziels>,
+    "modell": <m>, "gemessen_ms": <Uhr>}`. alt: `"ziel": "copilot"` für jedes Ziel. `<m>` ist der Wert von `anfrage.model` nach Punkt „Modell der Anfrage“, also ein Eintrag der Liste im
     Speicher oder `anderer`, nie der Text der Anfrage. Ohne `model` und bei `GET` bleibt die Datei, wie sie ist. Die Anfrage geht
     unverändert an das Ziel.
   - **Ort und Rechte (Schritt I, gebaut).** Der Ordner `modellwahl` neben dem Ordner der Kette:
-    `<heim>/.local/state/agent-workbench/halter/modellwahl/`, Ordner 0700 der eigenen Kennung, darin `copilot-copilot.json` (die
-    Liste) und `copilot-copilot.zuletzt.json`, je 0600. `<heim>` ist das Heim aus `passwd` wie bei Ablage und Kette. Der Ordner liegt
+    `<heim>/.local/state/agent-workbench/halter/modellwahl/`, Ordner 0700 der eigenen Kennung, darin je Ziel `copilot-<ziel>.json`
+    (die Liste) und `copilot-<ziel>.zuletzt.json`, je 0600; das Paket nennt jedes Ziel nach seinem Host, etwa
+    `copilot-api.individual.githubcopilot.com.json`. alt: `copilot-copilot.json` und `copilot-copilot.zuletzt.json`.
+    - **Namensregel für `<ziel>` (Entscheid des Betreibers, 29.11.2026).** Der Name hat die Form `^[a-z0-9][a-z0-9._-]{0,63}$` (die
+      Kennung von `halter.json`: kein `/`, kein NUL, kein Großbuchstabe, kein Punkt am Anfang), enthält kein `..`, endet nicht auf
+      `.zuletzt` und ist nicht tokenähnlich (kein Anfang `gho_`, `ghu_`, `ghp_`, `ghs_`, `ghr_`, `github_pat_`, `sk-`, keines der
+      Wörter `token`, `secret`, `key`, `session`, `credential`, kein Teil zwischen `.`, `_`, `-` länger als 19 Zeichen; Vertrag
+      `modellwahl`, Abschnitt 2). Er trägt keinen Wert eines gehaltenen Geheimnisses (Leck-Sperre, Abschnitt 8). Grund: kein Verweis
+      auf einen anderen Ordner; die Liste eines Ziels `x.zuletzt` träfe sonst die Datei „zuletzt angefragt“ des Ziels `x`; kein
+      Geheimnis im Dateinamen. Ein Ziel, dessen Name die Regel verletzt, bekommt keine Datei und keine eigene Abfrage; eine Messung
+      der CLI dort gibt die Zeile `halter.modellwahl_fehler` mit der Klasse `name` (Punkt „Fail closed“), und die Leser sehen
+      „nicht geprüft“.
+    - **Übergang.** Die alte Datei `copilot-copilot.json` liest nur noch ein Leser, dessen Ziel wirklich `copilot` heißt; im Paket
+      heißt kein Ziel so. Sie bleibt liegen, bis sie älter als 24 h und damit ungültig ist; `postrm purge` räumt jede reguläre
+      Datei in `modellwahl`, auch die neuen Namen (Paketvertrag, Teil A, „Entfernen“; `rust/paket/test_bau.py`
+      `test_purge_clears_the_model_list_folder_of_the_holder`). `<heim>` ist das Heim aus `passwd` wie bei Ablage und Kette. Der Ordner liegt
     unter `halter`, den der Einschluss sperrt (Abschnitt 10); der Agent erreicht ihn nicht. In Schritt I sind Halter, „Lauf starten“
     und Dienst dieselbe Kennung: Sie lesen die Dateien, keine andere Kennung liest oder schreibt sie. „Für die Person nicht
     schreibbar“ gibt es in Schritt I nicht, weil die Person der Schreiber ist (gemessen in einer Wegwerf-VM, Ubuntu 26.04.1:
@@ -766,13 +791,16 @@ das Feld; `werkbank-pruefen` soll ein gesetztes Feld als Befund melden (OPEN 24)
     der die Regel besteht), schreibt genau eine Zeile ins Journal und läuft weiter; die Antwort an die Brücke bleibt unverändert.
     Die Zeile: `halter.modellwahl_fehler: ` und das kanonische JSON-Objekt mit genau `datei` (`liste` oder `zuletzt`) und `klasse`
     (`ordner`: `halter` oder `modellwahl` fehlt, ist ein Verweis, gehört einer anderen Kennung oder hat nicht 0700; `ein_ausgabe`:
-    Anlegen, Schreiben, `fsync` oder `renameat` scheitert). Kein Pfad, kein Inhalt, kein Text des Fehlers. Beispiel:
+    Anlegen, Schreiben, `fsync` oder `renameat` scheitert; `name`: der Name des Ziels besteht die Namensregel nicht, es gibt keine
+    Datei). Kein Pfad, kein Name, kein Inhalt, kein Text des Fehlers. Beispiel:
     `halter.modellwahl_fehler: {"datei":"liste","klasse":"ordner"}`. Die Zeile steht nicht in der Kette; es gibt keine neue Art im
     Register von Vertrag 5.
   - **Leser.** „Lauf starten“ und der Dienst nehmen eine Datei nur, wenn `modellwahl` ein Ordner der eigenen Kennung mit genau 0700
     und kein Verweis ist und die Datei eine reguläre Datei der eigenen Kennung mit 0600 ist. Sonst, und ohne Datei, gilt „nicht
     geprüft“ (Vertrag `modellwahl`, Abschnitt 4). So sehen die Leser auch dann „nicht geprüft“, wenn der Halter eine alte Datei in
-    einem falschen Ordner nicht entfernen darf. Gebaut ist der Leser nicht (Vertrag 1, Schritt 4b; Vertrag `dienst`).
+    einem falschen Ordner nicht entfernen darf. Gebaut ist der Leser im Crate `modellwahl` (`modellwahl::liste_fuer`, Vertrag
+    `modellwahl`, Abschnitt 1, „Ort“): Er liest die Datei des Ziels der Route; ohne eindeutiges Ziel gilt „nicht geprüft“. alt:
+    „Gebaut ist der Leser nicht (Vertrag 1, Schritt 4b; Vertrag `dienst`).“
   - **Keine Geheimnisse.** Die Dateien tragen nur Namen, die der Halter nach Punkt „Werte“ durchließ, und Werte fester Listen.
     Ein gehaltenes Geheimnis im Körper stoppt die Leck-Sperre (Abschnitt 8), bevor eine Liste entsteht; die Liste ist dann
     `nicht_geprueft`. Kein Kopf, kein Token, kein Text der Antwort außer den Namen.
@@ -782,17 +810,21 @@ das Feld; `werkbank-pruefen` soll ein gesetztes Feld als Befund melden (OPEN 24)
     nachher). Die eigene Abfrage selbst ist mit Konto noch nicht gemessen.
     - **Auslöser.** Ein eigener Faden des Halters sieht sofort nach dem Start nach, danach alle 60 s. Grund: Die Annahmeschleife
       bleibt frei, auch wenn das Ziel bis zur Frist (Abschnitt 3) nicht antwortet. Kein Port, kein Recht, kein Ordner kommt hinzu.
-    - **Ziel.** Genau das eine Ziel aus `halter.json`, dessen `schluessel` `anmeldung.copilot` ist und dessen `pfade` eine Regel
-      haben, die `GET /models` deckt (wie Stufe 15). Gibt es keines oder mehr als eines, fragt der Halter nie selbst ab.
+    - **Ziele (Entscheid des Betreibers, 29.11.2026).** Jedes Ziel aus `halter.json`, dessen `schluessel` `anmeldung.copilot` ist,
+      dessen `pfade` eine Regel haben, die `GET /models` deckt (wie Stufe 15), und dessen Name die Namensregel besteht (Punkt „Ort
+      und Rechte“). Ein Nachsehen geht die Ziele in der Reihenfolge ihrer Namen nacheinander durch. Jedes Ziel hat seinen eigenen
+      Plan (Anmeldung, Abstand, Rückzug, letzte Abfrage), seine eigene Liste und seine eigene Zeile; ein Fehler an einem Ziel
+      verlängert nur dessen Abstand. Ohne passendes Ziel fragt der Halter nie selbst ab. alt: „Genau das eine Ziel … Gibt es keines
+      oder mehr als eines, fragt der Halter nie selbst ab.“
     - **Anmeldung.** Der Halter liest `anmeldung.copilot` bei jedem Nachsehen neu aus der Ablage. Er merkt sich nur den SHA-512 des
       Werts, nur im Speicher. Weicht er vom zuletzt gesehenen ab, gilt das Token als neu; der erste Blick nach dem Start zählt nicht
-      als neu. Ein neues Token bleibt vorgemerkt, bis eine eigene Abfrage lief. Ohne Token fragt der Halter nicht. Grund:
+      als neu. Ein neues Token bleibt je Ziel vorgemerkt, bis dort eine eigene Abfrage lief. Ohne Token fragt der Halter nicht. Grund:
       `werkbank-anmelden` legt nur die Datei ab (Abschnitt 2.3) und meldet dem Halter nichts.
-    - **Gültige Liste.** Die Datei `copilot-copilot.json` besteht die Regel der Leser (Punkt „Leser“, höchstens 262144 Byte), ist
+    - **Gültige Liste.** Die Datei `copilot-<ziel>.json` des Ziels besteht die Regel der Leser (Punkt „Leser“, höchstens 262144 Byte), ist
       ein JSON-Objekt mit `fassung` 1 und `stand` `gemessen`, und `gemessen_ms` liegt in `[jetzt − 86400000, jetzt]`, die Grenze
       eingeschlossen (Vertrag `modellwahl`, Abschnitt 3). Sonst liegt keine gültige Liste vor: Die Datei fehlt, ist falsch, ist
       `nicht_geprueft` oder älter als 24 h.
-    - **Begrenzung.** Zwischen zwei eigenen Abfragen liegen mindestens 10 min, auch für ein neues Token. Nach dem n-ten Fehler in
+    - **Begrenzung** (je Ziel). Zwischen zwei eigenen Abfragen eines Ziels liegen mindestens 10 min, auch für ein neues Token. Nach dem n-ten Fehler in
       Folge wartet der Halter 10 min · 2^(n−1), höchstens 6 h. Fehler sind eine Liste `nicht_geprueft` und ein gescheitertes Ablegen.
       Ein Erfolg setzt den Zähler zurück, ein neues Token ebenso. Springt die Uhr zurück, beginnt der Abstand neu. Grund: keine
       Schleife und keine Last am Ziel; nach einem Erfolg fragt der Halter erst wieder, wenn die Liste älter als 24 h ist.
@@ -806,7 +838,7 @@ das Feld; `werkbank-pruefen` soll ein gesetztes Feld als Befund melden (OPEN 24)
       denselben Schreiber ab (Punkt „Schreiben“, „Fail closed“). Die Namen ersetzen die Liste im Speicher für das Ziel (Punkt
       „Modell der Anfrage“). „Zuletzt angefragt“ bleibt unverändert. Eine Zeile `halter.antwortform` schreibt die eigene Abfrage
       nie, auch mit Schalter.
-    - **Journal.** Je eigener Abfrage genau eine Zeile `halter.eigenabfrage` (Abschnitt 9).
+    - **Journal.** Je eigener Abfrage genau eine Zeile `halter.eigenabfrage` mit dem Namen des Ziels (Abschnitt 9).
     - **Abweichungen von der Prüfreihenfolge** stehen in Abschnitt 7.
     - **Fälle.** Wie beim Punkt „Fälle“ kennt das Fallformat keine Antwort des Ziels und keine Uhr. Die Regeln prüfen die Tests im
       Bau: `eigenabfrage::tests` (`gueltige_liste_mit_grenzen`, `abstand_verdoppelt_bis_sechs_stunden`,
@@ -815,7 +847,8 @@ das Feld; `werkbank-pruefen` soll ein gesetztes Feld als Befund melden (OPEN 24)
       und `tests/dienst.rs` `eigenabfrage_nach_anmeldung_genau_einmal`, `eigenabfrage_nur_ohne_gueltige_liste`,
       `eigenabfrage_bei_liste_nicht_geprueft_oder_falschen_rechten`, `eigenabfrage_fehler_mit_rueckzug`,
       `eigenabfrage_gescheitertes_ablegen_ist_ein_fehler`, `eigenabfrage_leck_kompression_und_abbruch`,
-      `eigenabfrage_nur_am_einen_ziel_von_copilot` und `eigenabfrage_schleife_fragt_sofort_und_endet`.
+      `eigenabfrage_nur_an_zielen_von_copilot`, `eigenabfrage_fragt_jedes_ziel_selbst` und
+      `eigenabfrage_schleife_fragt_sofort_und_endet`.
   - **Schritt II (Vorschlag, nicht gebaut).** Unter dem Systemnutzer `wb-halter` liest die Person `/var/lib/wb-halter/` nicht
     (`StateDirectoryMode=0700`, Paketvertrag Teil A2). Vorschlag: eigener Ordner `/var/lib/wb-halter-modellwahl/`
     (`wb-halter:wb-halter`, 0755, Dateien 0644) aus `tmpfiles.d`; dann liest die Person und schreibt nicht. Entscheidet der Bau von
@@ -823,10 +856,11 @@ das Feld; `werkbank-pruefen` soll ein gesetztes Feld als Befund melden (OPEN 24)
   - **Fälle.** Das Fallformat dieses Vertrags kennt keine Antwort des Ziels. Die Liste prüfen die sieben Fälle `messung-copilot-*`
     des Vertrags `modellwahl` (`modellwahl::tests::faelle_messung_copilot` rechnet jeden nach) und die Tests im Bau:
     `modellwahl::tests` (`jeder_grund_der_tabelle`, `namensregel`, `liste_zaehlt_und_schneidet`, `zeilen_und_inhalt`,
-    `datei::schreibt_atomar_mit_rechten`, `datei::falscher_ordner_schreibt_nichts`) und `tests/dienst.rs`
+    `zielname_im_dateinamen`, `datei::schreibt_atomar_mit_rechten`, `datei::falscher_ordner_schreibt_nichts`) und `tests/dienst.rs`
     `liste_ohne_schalter_aus_der_echten_form` (46 Modelle, 7 `enabled`, alle `model_picker_enabled` `false`; zweite Messung mit
     neuem Inode; Status 500), `liste_nur_mit_durchgelassenen_namen`, `zuletzt_angefragt_nur_aus_der_liste`,
-    `liste_fail_closed_mit_journalzeile`, `liste_ohne_ziel_und_mit_leck` und `nur_das_ziel_copilot_misst`.
+    `liste_fail_closed_mit_journalzeile`, `liste_ohne_ziel_und_mit_leck`, `nur_das_ziel_copilot_misst`,
+    `zwei_ziele_bekommen_zwei_listen` und `ziel_ohne_gueltigen_namen_bekommt_keine_datei`.
 - **Grenzen.** Höchstens 1048576 Byte Körper (darüber: Form `zu_gross`, keine Namen), höchstens 256 Namen, je Name höchstens
   256 Byte, höchstens 32 Ebenen. Ein längerer Name bleibt weg; eine Überschreitung setzt `abgeschnitten`.
 - **Regel der Namen.** Enthält ein Name `token`, `secret`, `key`, `session` oder `credential` (ohne Groß- und Kleinschreibung,
@@ -1148,8 +1182,9 @@ Schein ist der Schein dann verbraucht. Client-seitig gibt es dazu `halter.dienst
 - Stufen 1 und 3 bis 13 entfallen. Es gibt keine Zeile; Methode, Pfad, Abfrageteil, Köpfe und Körper sind feste Werte des Baus.
 - Stufen 2 und 7 entfallen. Es gibt keinen Peer und keine Rolle; der Halter selbst löst aus. Grund: Außer `halter.json` (root-eigen,
   Abschnitt 2.3) und der eigenen Ablage bestimmt nichts von außen die Anfrage.
-- Stufe 14: Der Halter wählt das Ziel nach Schlüssel und Regel, nicht nach einem Namen. Kein oder mehr als ein passendes Ziel heißt
-  keine Abfrage.
+- Stufe 14: Der Halter wählt die Ziele nach Schlüssel, Regel und Namensregel, nicht nach einem Namen einer Anfrage. Jedes
+  passende Ziel wird abgefragt, je mit eigenem Plan; kein passendes Ziel heißt keine Abfrage (Entscheid des Betreibers, 29.11.2026).
+  alt: „Kein oder mehr als ein passendes Ziel heißt keine Abfrage.“
 - Stufe 15 gilt unverändert über dieselbe Regel. Ohne passende Regel fragt der Halter nicht; eine Kettenzeile
   `halter.pfad_verboten` gibt es dann nicht, weil nichts abgelehnt wird.
 - Stufen 16 und 17: Das Token ist `anmeldung.copilot` der eigenen Ablage, also der Kennung des Halters (in Schritt I die Person).
@@ -1245,17 +1280,19 @@ der Gruppe), in Schritt II `/var/lib/wb-halter/`.
 
 **Modellliste (Entscheid des Betreibers, 28.11.2026).** Ein gescheitertes Ablegen der Modellliste oder von „zuletzt angefragt“ gibt je
 Fehler genau eine Journalzeile `halter.modellwahl_fehler` mit `datei` und `klasse` (Abschnitt 4, Punkt „Modellliste ablegen“), nie eine
-Kettenzeile. Die Dateien selbst liegen in `halter/modellwahl/` neben der Kette.
+Kettenzeile. Die Dateien selbst liegen in `halter/modellwahl/` neben der Kette, je Ziel eine Liste (Entscheid des Betreibers,
+29.11.2026).
 
 **Eigene Abfrage (Entscheid des Betreibers, 29.11.2026).** Jede eigene Abfrage von `GET /models` (Abschnitt 4, Punkt „Eigene
 Abfrage“) schreibt ins Journal genau eine Zeile: `halter.eigenabfrage: ` und das kanonische JSON-Objekt (RFC 8785) mit genau
 `anlass` (`anmeldung` oder `liste`), `ergebnis` (`gemessen`, `quelle_nicht_erreichbar`, `antwort_ungueltig` oder
-`leck_gesperrt`) und `status` (HTTP-Status des Ziels, `null` vor seinem Kopf), dann LF. Kein Pfad, kein Kopf, kein Name, kein
-Wert, kein Token. `ergebnis` nennt die Messung; ein gescheitertes Ablegen meldet daneben `halter.modellwahl_fehler`. Die Zeile
+`leck_gesperrt`), `status` (HTTP-Status des Ziels, `null` vor seinem Kopf) und `ziel` (der Name des Ziels in `halter.json`, nach
+der Namensregel von Abschnitt 4, Punkt „Ort und Rechte“; Entscheid des Betreibers, 29.11.2026), dann LF. Kein Pfad, kein Kopf,
+kein Modellname, kein Wert, kein Token. alt: ohne `ziel`, „kein Name“. `ergebnis` nennt die Messung; ein gescheitertes Ablegen meldet daneben `halter.modellwahl_fehler`. Die Zeile
 steht nicht in der Kette; es gibt keine neue Art im Register von Vertrag 5. Beispiel:
 
 ```
-halter.eigenabfrage: {"anlass":"anmeldung","ergebnis":"gemessen","status":200}
+halter.eigenabfrage: {"anlass":"anmeldung","ergebnis":"gemessen","status":200,"ziel":"api.individual.githubcopilot.com"}
 ```
 
 ## 10. Was der Halter vom Einschluss annimmt
@@ -1490,9 +1527,12 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     in 24 h ist die Liste ‚nicht geprüft‘, und ein Worker bricht ab (Vertrag `modellwahl`, Abschnitt 5). Eine eigene Abfrage des
     Halters gibt es nicht; sie wäre ein neuer Entscheid.“ Offen bleibt die Messung mit Konto: ob das echte Ziel ohne die Köpfe der
     CLI mit 200 antwortet (die Köpfe der CLI bei `GET /models` sind nicht gemessen) und dass die eigene Abfrage keine Einheit
-    kostet. Antwortet es mit 400 oder 401, bleibt die Liste `antwort_ungueltig`, und die Begrenzung hält die Last klein. (b) Der Leser (Vertrag 1, Schritt 4b; Vertrag `dienst`) ist nicht gebaut. (c) Ort und Rechte in Schritt II sind ein
-    Vorschlag ohne Messung. (d) Zwei Ziele mit `anmeldung.copilot` und Regel `GET /models` schrieben in dieselbe Datei. Nach
-    Abschnitt 4 trägt nur der Modell-Host die Regel `GET /models` (hergeleitet aus dem Vertragstext, nicht am Paket gemessen).
+    kostet. Antwortet es mit 400 oder 401, bleibt die Liste `antwort_ungueltig`, und die Begrenzung hält die Last klein. (b) Der Leser ist im Crate `modellwahl` gebaut (Vertrag 1, Schritt 4b); der Teil des Dienstes nicht (Vertrag `dienst`). alt: „Der
+    Leser (Vertrag 1, Schritt 4b; Vertrag `dienst`) ist nicht gebaut.“ (c) Ort und Rechte in Schritt II sind ein
+    Vorschlag ohne Messung. (d) **aufgelöst** (Entscheid des Betreibers, 29.11.2026): Jedes Ziel hat seine eigene Liste, und der
+    Halter fragt jedes Ziel selbst ab (Abschnitt 4, Punkt „Je Ziel eine Liste“, „Eigene Abfrage“). alt: „Zwei Ziele mit
+    `anmeldung.copilot` und Regel `GET /models` schrieben in dieselbe Datei. Nach Abschnitt 4 trägt nur der Modell-Host die Regel
+    `GET /models` (hergeleitet aus dem Vertragstext, nicht am Paket gemessen).“ Das Erststart-Profil hat zwei solche Modell-Hosts.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench`.

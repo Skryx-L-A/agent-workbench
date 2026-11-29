@@ -82,8 +82,8 @@ pub struct Dienst {
     modellwahl_fehler_zahl: AtomicU64,
     /// The last of them.
     modellwahl_fehler_letzte: Mutex<Option<String>>,
-    /// The plan of the own query of `GET /models` (section 4, "Eigene Abfrage").
-    eigen_plan: Mutex<eigenabfrage::Plan>,
+    /// The plans of the own query of `GET /models` (section 4, "Eigene Abfrage"), one per target by its name.
+    eigen_plan: Mutex<BTreeMap<String, eigenabfrage::Plan>>,
     /// How many own queries ran in this run (one journal line each).
     eigen_zahl: AtomicU64,
     /// The journal line of the last of them.
@@ -215,7 +215,7 @@ impl Dienst {
             modellwahl,
             modellwahl_fehler_zahl: AtomicU64::new(0),
             modellwahl_fehler_letzte: Mutex::new(None),
-            eigen_plan: Mutex::new(eigenabfrage::Plan::default()),
+            eigen_plan: Mutex::new(BTreeMap::new()),
             eigen_zahl: AtomicU64::new(0),
             eigen_letzte: Mutex::new(None),
         }
@@ -374,14 +374,36 @@ impl Dienst {
             .and_then(|z| z.clone())
     }
 
-    /// Lays `wert` down as the file `name` (`datei` is `liste` or `zuletzt`). A failed write removes the old file, so
-    /// that the readers see `nicht_geprueft`, and gives one journal line `halter.modellwahl_fehler` with the class; the
-    /// holder goes on and the request stays unchanged (fail closed). `true` if the file was written.
-    fn modellwahl_ablegen(&self, datei: &str, name: &str, wert: &Value) -> bool {
-        let Err(klasse) = self.modellwahl.schreiben(name, &modellwahl::inhalt(wert)) else {
-            return true;
+    /// The file of `datei` (`liste` or `zuletzt`) of the target `ziel`; `None` if the name breaks
+    /// [`modellwahl::ziel_gilt`] or holds a value of `werte` (the leak lock), so that no secret ever stands in a file name.
+    fn modellwahl_datei(datei: &str, ziel: &str, werte: &[Geheim]) -> Option<String> {
+        if leck::trifft(werte, ziel.as_bytes()) {
+            return None;
+        }
+        if datei == "zuletzt" {
+            modellwahl::zuletzt_datei(ziel)
+        } else {
+            modellwahl::liste_datei(ziel)
+        }
+    }
+
+    /// Lays `wert` down as the file `datei` (`liste` or `zuletzt`) of the target `ziel` (decision of the operator,
+    /// 29.11.2026: one list per target). A failed write removes the old file, so that the readers see `nicht_geprueft`,
+    /// and gives one journal line `halter.modellwahl_fehler` with the class; a name without a file
+    /// ([`Dienst::modellwahl_datei`]) gives the class [`modellwahl::NAME_UNGUELTIG`] and writes nothing. The holder goes on
+    /// and the request stays unchanged (fail closed). `true` if the file was written.
+    fn modellwahl_ablegen(&self, datei: &str, ziel: &str, werte: &[Geheim], wert: &Value) -> bool {
+        let klasse = match Self::modellwahl_datei(datei, ziel, werte) {
+            None => modellwahl::NAME_UNGUELTIG,
+            Some(name) => {
+                let Err(klasse) = self.modellwahl.schreiben(&name, &modellwahl::inhalt(wert))
+                else {
+                    return true;
+                };
+                let _ = self.modellwahl.entfernen(&name);
+                klasse
+            }
         };
-        let _ = self.modellwahl.entfernen(name);
         let zeile = modellwahl::fehler_zeile(datei, klasse);
         let mut e = io::stderr();
         let _ = e.write_all(zeile.as_bytes());
@@ -404,45 +426,75 @@ impl Dienst {
         self.eigen_letzte.lock().ok().and_then(|z| z.clone())
     }
 
-    /// The target of the own query: the one target of `halter.json` that holds [`modellwahl::SCHLUESSEL`] and has a rule
-    /// for `GET /models` (as stage 15). None, or more than one, gives `None`: then the holder never asks itself.
-    fn eigenes_ziel(&self) -> Option<(&str, &Ziel)> {
-        let mut passend = self.konfig.ziele.iter().filter(|(_, z)| {
-            z.regel.schluessel == modellwahl::SCHLUESSEL
-                && z.regel
-                    .pfade
-                    .iter()
-                    .any(|r| pruefung::regel_passt(r, eigenabfrage::METHODE, eigenabfrage::PFAD))
-        });
-        let (Some((name, z)), None) = (passend.next(), passend.next()) else {
-            return None;
-        };
-        Some((name.as_str(), z))
+    /// The targets of the own query, in the order of their names: every target of `halter.json` that holds
+    /// [`modellwahl::SCHLUESSEL`], has a rule for `GET /models` (as stage 15) and whose name gives a file of the list
+    /// ([`Dienst::modellwahl_datei`]; decision of the operator, 29.11.2026: each target is asked itself).
+    fn eigene_ziele(&self, werte: &[Geheim]) -> Vec<(&str, &Ziel)> {
+        self.konfig
+            .ziele
+            .iter()
+            .filter(|(name, z)| {
+                z.regel.schluessel == modellwahl::SCHLUESSEL
+                    && z.regel.pfade.iter().any(|r| {
+                        pruefung::regel_passt(r, eigenabfrage::METHODE, eigenabfrage::PFAD)
+                    })
+                    && Self::modellwahl_datei("liste", name, werte).is_some()
+            })
+            .map(|(name, z)| (name.as_str(), z))
+            .collect()
     }
 
-    /// One look of the own query (section 4, "Eigene Abfrage"): with the target of [`Dienst::eigenes_ziel`], the token
-    /// read anew from the store and the list read by the rule of the readers, the plan decides; when due, the holder
-    /// sends exactly `GET /models`, lays the list down through the same writer as for a measurement of the CLI and writes
-    /// one journal line `halter.eigenabfrage`, which it also returns. `None` if nothing was due.
-    pub fn eigenabfrage(&self) -> Option<String> {
-        let (name, z) = self.eigenes_ziel()?;
+    /// One look of the own query (section 4, "Eigene Abfrage") at every target of [`Dienst::eigene_ziele`], one after the
+    /// other: with the token read anew from the store and the list of the target read by the rule of the readers, the plan
+    /// of the target decides; when due, the holder sends exactly `GET /models` to it, lays its list down through the same
+    /// writer as for a measurement of the CLI and writes one journal line `halter.eigenabfrage` for it. Returns these
+    /// lines in the order of the targets, empty if nothing was due.
+    pub fn eigenabfrage(&self) -> Vec<String> {
         let token = self.ablage.lesen(modellwahl::SCHLUESSEL);
         let abdruck = token.as_ref().map(|t| crate::sha512::sha512(&[t.bytes()]));
+        let werte: Vec<Geheim> = self.ablage.alle().into_iter().map(|(_, w)| w).collect();
+        let mut zeilen = Vec::new();
+        for (name, z) in self.eigene_ziele(&werte) {
+            if let Some(zeile) = self.eigenabfrage_bei(name, z, abdruck, token.as_ref(), &werte) {
+                zeilen.push(zeile);
+            }
+        }
+        zeilen
+    }
+
+    /// The look of [`Dienst::eigenabfrage`] at the target `z` named `name` with the held `token` (`None` without one) and
+    /// its fingerprint `abdruck`: the plan of the target, the query, the list of the target, the journal line. `None` if
+    /// nothing was due.
+    fn eigenabfrage_bei(
+        &self,
+        name: &str,
+        z: &Ziel,
+        abdruck: Option<[u8; 64]>,
+        token: Option<&Geheim>,
+        werte: &[Geheim],
+    ) -> Option<String> {
+        let datei = Self::modellwahl_datei("liste", name, werte)?;
         let jetzt = (self.uhr)();
         let gilt = self
             .modellwahl
-            .lesen(modellwahl::LISTE)
+            .lesen(&datei)
             .is_some_and(|b| eigenabfrage::liste_gilt(&b, jetzt));
-        let anlass = self.eigen_plan.lock().ok()?.anlass(abdruck, gilt, jetzt)?;
+        let anlass = self
+            .eigen_plan
+            .lock()
+            .ok()?
+            .entry(name.to_owned())
+            .or_default()
+            .anlass(abdruck, gilt, jetzt)?;
         let token = token?;
-        let werte: Vec<Geheim> = self.ablage.alle().into_iter().map(|(_, w)| w).collect();
-        let (liste, ergebnis, status) = self.eigen_messen(name, z, &token, &werte);
-        drop(token);
-        let geschrieben = self.modellwahl_ablegen("liste", modellwahl::LISTE, &liste);
+        let (liste, ergebnis, status) = self.eigen_messen(name, z, token, werte);
+        let geschrieben = self.modellwahl_ablegen("liste", name, werte, &liste);
         if let Ok(mut p) = self.eigen_plan.lock() {
-            p.ergebnis(geschrieben && ergebnis == eigenabfrage::GEMESSEN);
+            p.entry(name.to_owned())
+                .or_default()
+                .ergebnis(geschrieben && ergebnis == eigenabfrage::GEMESSEN);
         }
-        let zeile = eigenabfrage::zeile(anlass, ergebnis, status);
+        let zeile = eigenabfrage::zeile(anlass, name, ergebnis, status);
         let _ = io::stderr().write_all(zeile.as_bytes());
         self.eigen_zahl.fetch_add(1, Ordering::Relaxed);
         if let Ok(mut z) = self.eigen_letzte.lock() {
@@ -758,8 +810,9 @@ impl Dienst {
 
     /// `modell.aufruf` and `modell.strom`. Exactly `GET /models` of `modell.aufruf` at a target that holds
     /// [`modellwahl::SCHLUESSEL`] is a measurement of the model list (section 4, "Modellliste ablegen"), with or without
-    /// the switch: every such request lays a list down, a measured one after the complete body, else one `nicht_geprueft`
-    /// ([`modellwahl::NICHT_ERREICHBAR`] before the head of the target, [`modellwahl::UNGUELTIG`] after it).
+    /// the switch: every such request lays the list of that target down (its own file), a measured one after the complete
+    /// body, else one `nicht_geprueft` ([`modellwahl::NICHT_ERREICHBAR`] before the head of the target,
+    /// [`modellwahl::UNGUELTIG`] after it).
     #[allow(
         clippy::too_many_arguments,
         reason = "one call carries the connection, its reader and the checked request"
@@ -783,7 +836,7 @@ impl Dienst {
         let weiter = self.modell_weg(strom, leser, aufrufer, g, z, wert, werte, &mut offen);
         if let Some(grund) = offen {
             let liste = modellwahl::ohne_messung(grund, Some((self.uhr)()));
-            self.modellwahl_ablegen("liste", modellwahl::LISTE, &liste);
+            self.modellwahl_ablegen("liste", s(o, "ziel"), werte, &liste);
         }
         weiter
     }
@@ -836,8 +889,9 @@ impl Dienst {
         });
         // "zuletzt angefragt" (section 4): only the entry of the measured list or `anderer`, never the text of the request
         if copilot && let Some(m) = gelesen.as_ref().and_then(|a| a.modell.as_deref()) {
-            let datei = modellwahl::zuletzt(m, (self.uhr)());
-            self.modellwahl_ablegen("zuletzt", modellwahl::ZULETZT, &datei);
+            let ziel = s(o, "ziel");
+            let datei = modellwahl::zuletzt(ziel, m, (self.uhr)());
+            self.modellwahl_ablegen("zuletzt", ziel, werte, &datei);
         }
         let form = (schalter || offen.is_some())
             .then(|| (Sammler::mit_anfrage(gelesen.unwrap_or_default()), schalter));
@@ -960,7 +1014,7 @@ impl Dienst {
                         }
                         if offen.take().is_some() {
                             let liste = modellwahl::liste_aus(&gelesen, status, (self.uhr)());
-                            self.modellwahl_ablegen("liste", modellwahl::LISTE, &liste);
+                            self.modellwahl_ablegen("liste", ziel, werte, &liste);
                         }
                     }
                     let rest = sperre.ende();

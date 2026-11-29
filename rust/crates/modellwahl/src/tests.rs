@@ -627,7 +627,13 @@ mod datei_regel {
     use std::os::unix::fs::{PermissionsExt, symlink};
 
     use super::*;
-    use crate::datei::{DATEI, DATEI_MAX, copilot_lesen, copilot_pfad, datei_gilt, ordner_gilt};
+    use crate::datei::{
+        DATEI_MAX, copilot_lesen, copilot_pfad, datei, datei_gilt, ordner_gilt, route_ziele,
+        ziel_gilt,
+    };
+
+    /// The one bound target of the route `cloud-beispiel` of [`EINST`].
+    const ZIEL: &str = "api.cloud.example";
 
     fn heim(name: &str) -> PathBuf {
         let h = std::env::temp_dir().join(format!("modellwahl-test-{}-{name}", std::process::id()));
@@ -646,7 +652,12 @@ mod datei_regel {
 
     /// The folder and the file as the holder lays them down.
     fn ablegen(h: &Path, inhalt: &str) -> PathBuf {
-        let datei = copilot_pfad(h);
+        ablegen_bei(h, ZIEL, inhalt)
+    }
+
+    /// The same for the target `ziel`.
+    fn ablegen_bei(h: &Path, ziel: &str, inhalt: &str) -> PathBuf {
+        let datei = copilot_pfad(h, ziel).expect("name");
         let ordner = datei.parent().expect("folder");
         std::fs::create_dir_all(ordner).expect("folder");
         modus(ordner, 0o700);
@@ -658,37 +669,43 @@ mod datei_regel {
     #[test]
     fn the_path_is_the_one_of_the_holder() {
         assert_eq!(
-            copilot_pfad(Path::new("/heim/beispiel")),
-            Path::new(
-                "/heim/beispiel/.local/state/agent-workbench/halter/modellwahl/copilot-copilot.json"
+            copilot_pfad(
+                Path::new("/heim/beispiel"),
+                "api.individual.githubcopilot.com"
             )
+            .as_deref(),
+            Some(Path::new(
+                "/heim/beispiel/.local/state/agent-workbench/halter/modellwahl/copilot-api.individual.githubcopilot.com.json"
+            ))
         );
+        assert_eq!(datei("copilot").as_deref(), Some("copilot-copilot.json"));
+        assert_eq!(copilot_pfad(Path::new("/heim/beispiel"), "../x"), None);
     }
 
     #[test]
     fn only_an_own_folder_0700_and_an_own_file_0600_count() {
         let h = heim("regel");
-        assert_eq!(copilot_lesen(&h, uid()), None, "missing");
+        assert_eq!(copilot_lesen(&h, ZIEL, uid()), None, "missing");
         let datei = ablegen(&h, &liste_text("copilot", 5, LUNA));
         let ordner = datei.parent().expect("folder").to_path_buf();
-        let l = copilot_lesen(&h, uid()).expect("valid");
+        let l = copilot_lesen(&h, ZIEL, uid()).expect("valid");
         assert_eq!(
             l.eintrag("gpt-6-luna").map(Eintrag::modell),
             Some("gpt-6-luna")
         );
         // another uid owns neither
-        assert_eq!(copilot_lesen(&h, uid().wrapping_add(1)), None);
+        assert_eq!(copilot_lesen(&h, ZIEL, uid().wrapping_add(1)), None);
         for m in [0o755, 0o750, 0o701, 0o1700, 0o500] {
             modus(&ordner, m);
-            assert_eq!(copilot_lesen(&h, uid()), None, "folder {m:o}");
+            assert_eq!(copilot_lesen(&h, ZIEL, uid()), None, "folder {m:o}");
         }
         modus(&ordner, 0o700);
         for m in [0o644, 0o640, 0o400, 0o700, 0o4600] {
             modus(&datei, m);
-            assert_eq!(copilot_lesen(&h, uid()), None, "file {m:o}");
+            assert_eq!(copilot_lesen(&h, ZIEL, uid()), None, "file {m:o}");
         }
         modus(&datei, 0o600);
-        assert!(copilot_lesen(&h, uid()).is_some());
+        assert!(copilot_lesen(&h, ZIEL, uid()).is_some());
         let _ = std::fs::remove_dir_all(&h);
     }
 
@@ -701,15 +718,15 @@ mod datei_regel {
         let echt = ordner.join("echt.json");
         std::fs::rename(&datei, &echt).expect("rename");
         symlink(&echt, &datei).expect("link");
-        assert_eq!(copilot_lesen(&h, uid()), None, "file link");
+        assert_eq!(copilot_lesen(&h, ZIEL, uid()), None, "file link");
         std::fs::remove_file(&datei).expect("remove");
         std::fs::rename(&echt, &datei).expect("rename");
-        assert!(copilot_lesen(&h, uid()).is_some());
+        assert!(copilot_lesen(&h, ZIEL, uid()).is_some());
         // the folder as a link to a valid folder
         let echt_ordner = h.join("echt-ordner");
         std::fs::rename(&ordner, &echt_ordner).expect("rename");
         symlink(&echt_ordner, &ordner).expect("link");
-        assert_eq!(copilot_lesen(&h, uid()), None, "folder link");
+        assert_eq!(copilot_lesen(&h, ZIEL, uid()), None, "folder link");
         let _ = std::fs::remove_dir_all(&h);
     }
 
@@ -725,11 +742,11 @@ mod datei_regel {
         assert!(rc.success());
         modus(&datei, 0o600);
         // the open does not block on a FIFO without a writer
-        assert_eq!(copilot_lesen(&h, uid()), None, "fifo");
+        assert_eq!(copilot_lesen(&h, ZIEL, uid()), None, "fifo");
         std::fs::remove_file(&datei).expect("remove");
         std::fs::create_dir(&datei).expect("folder");
         modus(&datei, 0o600);
-        assert_eq!(copilot_lesen(&h, uid()), None, "folder");
+        assert_eq!(copilot_lesen(&h, ZIEL, uid()), None, "folder");
         modus(&datei, 0o700);
         std::fs::remove_dir(&datei).expect("remove");
         let gut = liste_text("copilot", 5, LUNA);
@@ -738,18 +755,17 @@ mod datei_regel {
             " ".repeat(usize::try_from(DATEI_MAX).expect("size") - gut.len() + 1)
         );
         ablegen(&h, &gross);
-        assert_eq!(copilot_lesen(&h, uid()), None, "too large");
+        assert_eq!(copilot_lesen(&h, ZIEL, uid()), None, "too large");
         ablegen(&h, &gross[..usize::try_from(DATEI_MAX).expect("size")]);
-        assert!(copilot_lesen(&h, uid()).is_some(), "at the limit");
+        assert!(copilot_lesen(&h, ZIEL, uid()).is_some(), "at the limit");
         ablegen(&h, "{");
-        assert_eq!(copilot_lesen(&h, uid()), None, "broken");
+        assert_eq!(copilot_lesen(&h, ZIEL, uid()), None, "broken");
         // a valid list of another harness in the place of copilot
         ablegen(
             &h,
             &liste_text("pi", 5, LUNA.replace("\"none\",", "").as_str()),
         );
-        assert_eq!(copilot_lesen(&h, uid()), None, "pi list");
-        assert_eq!(DATEI, "copilot-copilot.json");
+        assert_eq!(copilot_lesen(&h, ZIEL, uid()), None, "pi list");
         let _ = std::fs::remove_dir_all(&h);
     }
 
@@ -801,6 +817,224 @@ mod datei_regel {
         let _ = std::fs::remove_dir_all(&h);
     }
 
+    /// The name rule of a target in a file name, the same as the one of the holder: each part alone, with names that pass.
+    #[test]
+    fn the_name_of_a_target_in_a_file_name() {
+        let teil19 = "a".repeat(19);
+        let lang = "a-".repeat(31) + "ab";
+        assert_eq!(lang.len(), 64);
+        for n in [
+            "copilot",
+            "api.individual.githubcopilot.com",
+            "api.business.githubcopilot.com",
+            "ziel-2",
+            "a_b",
+            "0",
+            teil19.as_str(),
+            lang.as_str(),
+            "x.zuletzt-a",
+        ] {
+            assert!(ziel_gilt(n), "{n}");
+            assert_eq!(datei(n), Some(format!("copilot-{n}.json")), "{n}");
+        }
+        let teil20 = "a".repeat(20);
+        let zu_lang = format!("{lang}a");
+        for n in [
+            "",
+            "a/b",
+            "../a",
+            "a/../b",
+            "..",
+            "a..b",
+            ".a",
+            "-a",
+            "_a",
+            "A",
+            "api.Example",
+            "a b",
+            "a\0b",
+            "a:b",
+            "a@b",
+            "x.zuletzt",
+            "gho_a",
+            "ghu_a",
+            "github_pat_a",
+            "sk-a",
+            "a.token.b",
+            "secret",
+            "monkey",
+            "a-session",
+            "credential",
+            teil20.as_str(),
+            zu_lang.as_str(),
+        ] {
+            assert!(!ziel_gilt(n), "{n:?}");
+            assert_eq!(datei(n), None, "{n:?}");
+        }
+        let h = heim("name");
+        assert_eq!(copilot_lesen(&h, "../x", uid()), None);
+        let _ = std::fs::remove_dir_all(&h);
+    }
+
+    /// A list `nicht_geprueft` of copilot at `gemessen_ms`.
+    fn ungeprueft(gemessen_ms: i64) -> String {
+        format!(
+            "{{\"fassung\":1,\"harness\":\"copilot\",\"anbieter\":\"copilot\",\"quelle\":\"halter-get-models\",\"stand\":\"nicht_geprueft\",\"grund\":\"antwort_ungueltig\",\"gemessen_ms\":{gemessen_ms},\"verworfen\":0,\"abgeschnitten\":false,\"modelle\":[]}}"
+        )
+    }
+
+    /// The list of the target of the route (decision of the operator, 29.11.2026): one route target reads its file, also
+    /// one `nicht_geprueft`; never the old shared file. With two targets the one list `gemessen` within 24 h counts; none
+    /// or two give "nicht geprueft".
+    #[test]
+    fn the_list_of_the_target_of_the_route() {
+        const T: i64 = 1_000_000_000;
+        const TAG: i64 = 86_400_000;
+        let (ia, ib) = (
+            "api.individual.githubcopilot.com",
+            "api.business.githubcopilot.com",
+        );
+        // one target: its file, never the one of another name
+        let h = heim("ziel-der-route");
+        let einst = einstellungen::lesen(EINST.as_bytes()).expect("settings");
+        let cloud = einst.route("cloud-beispiel").expect("route");
+        assert_eq!(route_ziele(cloud), [ZIEL]);
+        ablegen_bei(&h, "copilot", &liste_text("copilot", T, LUNA));
+        assert_eq!(
+            liste_fuer("copilot", cloud, &h, uid(), T),
+            None,
+            "the old file copilot-copilot.json is no list of the route"
+        );
+        ablegen_bei(&h, ia, &liste_text("copilot", T, LUNA));
+        assert_eq!(
+            liste_fuer("copilot", cloud, &h, uid(), T),
+            None,
+            "another target"
+        );
+        ablegen(&h, &ungeprueft(T));
+        let l = liste_fuer("copilot", cloud, &h, uid(), T).expect("the one target");
+        assert_eq!(
+            (l.stand(), l.grund()),
+            (Stand::NichtGeprueft, Some("antwort_ungueltig"))
+        );
+        let _ = std::fs::remove_dir_all(&h);
+        // two bound targets, an unbound one and one host twice
+        let zwei = EINST.replace(
+            r#""netzziele": [{"host": "api.cloud.example", "port": 443, "zugriff": "kopf-einsetzen", "schluessel": true, "pfade": [{"methode": "GET", "pfad": "/copilot_internal/*"}]}]"#,
+            r#""netzziele": [{"host": "api.individual.githubcopilot.com", "port": 443, "zugriff": "kopf-einsetzen", "schluessel": true, "pfade": [{"methode": "GET", "pfad": "/models"}]}, {"host": "telemetry.individual.githubcopilot.com", "port": 443, "zugriff": "kopf-einsetzen", "schluessel": false, "pfade": [{"methode": "POST", "pfad": "/telemetry"}]}, {"host": "api.business.githubcopilot.com", "port": 443, "zugriff": "kopf-einsetzen", "schluessel": true, "pfade": [{"methode": "GET", "pfad": "/models"}]}, {"host": "api.individual.githubcopilot.com", "port": 8443, "zugriff": "kopf-einsetzen", "schluessel": true, "pfade": [{"methode": "GET", "pfad": "/models"}]}]"#,
+        );
+        assert_ne!(zwei, EINST);
+        let einst = einstellungen::lesen(zwei.as_bytes()).expect("settings");
+        let route = einst.route("cloud-beispiel").expect("route");
+        assert_eq!(route_ziele(route), [ia, ib]);
+        let h = heim("zwei-ziele");
+        let mit = |a: Option<String>, b: Option<String>, jetzt: i64| {
+            for (z, t) in [(ia, a), (ib, b)] {
+                let p = copilot_pfad(&h, z).expect("name");
+                let _ = std::fs::remove_file(&p);
+                if let Some(t) = t {
+                    ablegen_bei(&h, z, &t);
+                }
+            }
+            liste_fuer("copilot", route, &h, uid(), jetzt)
+                .and_then(|l| l.eintrag("gpt-6-luna").map(|_| l.gemessen_ms()))
+        };
+        let g = |t: i64| Some(liste_text("copilot", t, LUNA));
+        assert_eq!(mit(None, None, T), None, "no list");
+        assert_eq!(
+            mit(g(T), None, T),
+            Some(Some(T)),
+            "only the individual host"
+        );
+        assert_eq!(
+            mit(None, g(T - 1), T),
+            Some(Some(T - 1)),
+            "only the business host"
+        );
+        assert_eq!(
+            mit(g(T), Some(ungeprueft(T)), T),
+            Some(Some(T)),
+            "the business host answered 401"
+        );
+        assert_eq!(
+            mit(g(T), g(T), T),
+            None,
+            "two measured lists: no unique target"
+        );
+        assert_eq!(
+            mit(g(T - TAG - 1), g(T), T),
+            Some(Some(T)),
+            "a list older than 24 h does not count"
+        );
+        assert_eq!(
+            mit(g(T - TAG), g(T), T),
+            None,
+            "a list of exactly 24 h counts"
+        );
+        assert_eq!(
+            mit(g(T + 1), g(T), T),
+            Some(Some(T)),
+            "a list from the future does not count"
+        );
+        assert_eq!(
+            mit(Some(ungeprueft(T)), Some(ungeprueft(T)), T),
+            None,
+            "none measured"
+        );
+        // a list of another provider at one of two targets does not count either
+        let fremd = liste_text("copilot", T, LUNA)
+            .replace("\"anbieter\":\"copilot\"", "\"anbieter\":\"anderer\"");
+        assert_eq!(mit(Some(fremd), g(T), T), Some(Some(T)));
+        // no bound target: no list
+        let ohne = EINST.replace(r#""schluessel": true"#, r#""schluessel": false"#);
+        let einst = einstellungen::lesen(ohne.as_bytes()).expect("settings");
+        let route = einst.route("cloud-beispiel").expect("route");
+        assert_eq!(route_ziele(route), Vec::<&str>::new());
+        ablegen(&h, &liste_text("copilot", T, LUNA));
+        assert_eq!(liste_fuer("copilot", route, &h, uid(), T), None);
+        let _ = std::fs::remove_dir_all(&h);
+    }
+
+    /// The route `copilot` of the first-start profile of the package (`spec/einstellungen/erststart.json`, the template of
+    /// `halter.json` in `postinst`): its targets of the holder are the four bound hosts; only the two model hosts get a list
+    /// (only they have `GET /models`). The list of the individual host counts when the business host has none or one
+    /// `nicht_geprueft`; two measured lists give "nicht geprueft".
+    #[test]
+    fn the_targets_of_the_route_copilot_of_the_package() {
+        const T: i64 = 1_000_000_000;
+        let (ia, ib) = (
+            "api.individual.githubcopilot.com",
+            "api.business.githubcopilot.com",
+        );
+        let profil = std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/einstellungen/erststart.json"),
+        )
+        .expect("profile");
+        let einst = einstellungen::lesen(&profil).expect("settings");
+        let route = einst.route("copilot").expect("route");
+        assert_eq!(
+            route_ziele(route),
+            ["api.github.com", "api.githubcopilot.com", ia, ib]
+        );
+        let h = heim("paket");
+        assert_eq!(liste_fuer("copilot", route, &h, uid(), T), None, "no list");
+        ablegen_bei(&h, ia, &liste_text("copilot", T, LUNA));
+        let l = liste_fuer("copilot", route, &h, uid(), T).expect("individual");
+        assert_eq!(l.gemessen_ms(), Some(T));
+        ablegen_bei(&h, ib, &ungeprueft(T));
+        assert!(
+            liste_fuer("copilot", route, &h, uid(), T).is_some(),
+            "business 401"
+        );
+        ablegen_bei(&h, ib, &liste_text("copilot", T, LUNA));
+        assert_eq!(
+            liste_fuer("copilot", route, &h, uid(), T),
+            None,
+            "both model hosts measured: no unique target"
+        );
+        let _ = std::fs::remove_dir_all(&h);
+    }
+
     #[test]
     fn the_rules_of_folder_and_file_on_the_raw_fields() {
         let u = 1000;
@@ -831,7 +1065,7 @@ mod datei_regel {
             &liste_text("copilot", 5, LUNA)
                 .replace("\"anbieter\":\"copilot\"", "\"anbieter\":\"anderer\""),
         );
-        assert_eq!(copilot_lesen(&h, uid()), None);
+        assert_eq!(copilot_lesen(&h, ZIEL, uid()), None);
         let _ = std::fs::remove_dir_all(&h);
     }
 

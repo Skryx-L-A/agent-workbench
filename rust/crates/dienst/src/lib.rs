@@ -49,6 +49,7 @@ mod loeschen;
 mod lokal;
 mod markerdatei;
 mod meldung;
+mod messung;
 mod rahmen;
 #[cfg_attr(windows, path = "rechte_windows.rs")]
 mod rechte;

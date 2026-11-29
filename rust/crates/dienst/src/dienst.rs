@@ -53,7 +53,7 @@ use crate::starten::{
 use crate::sys::{Ordner, UnixListener, UnixStream};
 use crate::verwaltung::worker_form;
 use crate::waisen::{Waisen, kinder_verwerfen, start_verwerfen};
-use crate::weck::{Botschaft, Post};
+use crate::weck::{Botschaft, Post, Wecker};
 use crate::weiche::{self, Urteil, Verbindungsart, Weg};
 
 /// How long the loop waits when nothing happens.
@@ -251,12 +251,18 @@ pub struct Dienst {
     weck_schreib: Arc<UnixStream>,
     /// The messages of the threads behind the wake socket (`weck.rs`).
     post: Post,
+    /// The sending side of the wake socket, for the threads of the measurements (`messung.rs`).
+    pub(crate) wecker: Wecker,
     /// The local way (DI-L11), if the start file has `lokal`.
     lokal: Option<Lokal>,
     /// The channel to the decision point (addendum "Kanal zur Stelle (L6, Nr. 98)"), only with `lauf.stelle`.
     pub(crate) stelle: Option<crate::stelle::Faden>,
     /// The starts that wait for the answer of the authority to `sitzung.starten`, by identifier (stage 2, `anfordern.rs`).
     pub(crate) wartend: BTreeMap<String, Wartestart>,
+    /// The starts that wait for the measurement of a local server in its thread, by the number of the measurement (`messung.rs`).
+    pub(crate) messend: BTreeMap<u64, crate::messung::Messstart>,
+    /// The numbers of the measurements handed out so far.
+    pub(crate) messung_folge: u64,
     /// What the service knows of the requests of the point.
     stelle_stand: crate::stelle::Stand,
     halt: Arc<AtomicBool>,
@@ -433,6 +439,7 @@ impl Dienst {
             bereit,
             post,
             weck_schreib,
+            wecker,
             lokal,
         } = match anschliessen(&cfg, &wurzel) {
             Ok(a) => a,
@@ -455,9 +462,12 @@ impl Dienst {
             bereit,
             weck_schreib,
             post,
+            wecker,
             lokal,
             stelle,
             wartend: BTreeMap::new(),
+            messend: BTreeMap::new(),
+            messung_folge: 0,
             stelle_stand: crate::stelle::Stand::default(),
             halt: Arc::new(AtomicBool::new(false)),
             runden: Arc::new(AtomicU64::new(0)),
@@ -671,6 +681,7 @@ impl Dienst {
         for botschaft in self.post.abholen() {
             match botschaft {
                 Botschaft::Lokal(neu) => self.lokal_aufnehmen(neu),
+                Botschaft::Messung(nr, gemessen) => self.messung_da(nr, *gemessen),
             }
         }
     }
@@ -1987,12 +1998,47 @@ impl Dienst {
             return self.ziel_ablehnen(&ziel, &Abgelehnt::fest("einst_unlesbar"));
         };
         self.startwahl_aus(&einst, None, true);
-        // Nachtrag "Modellwahl beim Start", point 3: a start without the mark of a worker takes the fallback before the start file is
-        // written; the start in that form goes through stages 1 to 18 again, and a refusal there is the answer
-        let (anfrage, rueckfall) = match self.rueckfall(&anfrage, start, &einst, worker.is_some()) {
-            Ok(x) => x,
-            Err(a) => return self.ziel_ablehnen(&ziel, &a),
+        let m = crate::messung::Messstart {
+            ziel,
+            start: start.clone(),
+            anfrage,
+            einst,
+            worker,
+            alt: alt.map(str::to_owned),
+            zusage: zusage.map(str::to_owned),
         };
+        self.starten_ab_rueckfall(m, None);
+    }
+
+    /// The way of `Starten` from the fallback on (Nachtrag "Modellwahl beim Start", point 3): a start without the mark of a worker
+    /// takes the fallback before the start file is written; the start in that form goes through stages 1 to 18 again, and a refusal
+    /// there is the answer. A start whose list is a measurement of a local server waits for it in a thread (Nachtrag "Messung im
+    /// eigenen Faden (29.11.2026)"); the loop comes back here with its result (`gemessen`) and goes on in the same order.
+    #[allow(clippy::too_many_lines)] // the checks of DI12 point 3 in the order of the contract
+    pub(crate) fn starten_ab_rueckfall(
+        &mut self,
+        m: crate::messung::Messstart,
+        gemessen: Option<crate::rueckfall::Gemessen>,
+    ) {
+        let Some(lauf) = self.cfg.lauf.clone() else {
+            return;
+        };
+        let vorlauf = self.rueckfall(&m.anfrage, &m.start, &m.einst, m.worker.is_some(), gemessen);
+        let (anfrage, rueckfall) = match vorlauf {
+            crate::rueckfall::Vorlauf::Messen(messung) => return self.messung_starten(m, messung),
+            crate::rueckfall::Vorlauf::Fertig(Ok(x)) => x,
+            crate::rueckfall::Vorlauf::Fertig(Err(a)) => return self.ziel_ablehnen(&m.ziel, &a),
+        };
+        let crate::messung::Messstart {
+            ziel,
+            start,
+            einst,
+            worker,
+            alt,
+            zusage,
+            ..
+        } = m;
+        let (start, alt, zusage) = (&start, alt.as_deref(), zusage.as_deref());
         if let Err(a) = start_pruefen(&anfrage, &einst) {
             return self.ziel_ablehnen(&ziel, &a);
         }
@@ -2466,6 +2512,8 @@ impl Dienst {
         for kennung in std::mem::take(&mut self.wartend).into_keys() {
             crate::loeschen::sitzung_entfernen(self.wurzel.as_fd(), &kennung);
         }
+        // the starts that wait for a measurement have neither (`messung.rs`); their threads are not waited for
+        self.messend.clear();
         let sids: Vec<u32> = self
             .sitzungen
             .iter()
@@ -2524,6 +2572,7 @@ struct Anschluss {
     bereit: Bereitschaft,
     post: Post,
     weck_schreib: Arc<UnixStream>,
+    wecker: Wecker,
     lokal: Option<Lokal>,
 }
 
@@ -2557,10 +2606,10 @@ fn anschliessen(cfg: &Startdatei, wurzel: &Ordner) -> Result<Anschluss, StartFeh
         if let Some(l) = &lokal {
             l.starten(&wecker)?;
         }
-        Ok((bereit, post, weck_schreib))
+        Ok((bereit, post, weck_schreib, wecker))
     })();
     match gebaut {
-        Ok((bereit, post, weck_schreib)) => {
+        Ok((bereit, post, weck_schreib, wecker)) => {
             // the socket is bound and listens, the first `accept` comes with the loop: systemd may now call the service started
             #[cfg(target_os = "linux")]
             if crate::systemd::bereit_melden(std::env::var_os("NOTIFY_SOCKET"))
@@ -2573,6 +2622,7 @@ fn anschliessen(cfg: &Startdatei, wurzel: &Ordner) -> Result<Anschluss, StartFeh
                 bereit,
                 post,
                 weck_schreib,
+                wecker,
                 lokal,
             })
         }

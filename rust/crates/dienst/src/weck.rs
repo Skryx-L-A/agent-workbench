@@ -16,6 +16,8 @@ use crate::sys::UnixStream;
 pub(crate) enum Botschaft {
     /// The local way (`lokal.rs`): a connection after the check of its peer, with its measured account.
     Lokal(crate::lokal::Neu),
+    /// The thread of a measurement (`messung.rs`): the number of the start that waits for it and the list it measured.
+    Messung(u64, Box<crate::rueckfall::Gemessen>),
 }
 
 /// The sending side: any thread may hold a copy.
@@ -114,7 +116,9 @@ mod tests {
         let liste = post.abholen();
         assert_eq!(liste.len(), 3);
         for b in &liste {
-            let Botschaft::Lokal(n) = b;
+            let Botschaft::Lokal(n) = b else {
+                panic!("another kind")
+            };
             assert_eq!(n.wer, Wer::unix("linux", 7, "anna".to_owned()));
         }
         let mut eins = [0_u8; 1];

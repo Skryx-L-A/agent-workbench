@@ -85,6 +85,55 @@ fn liste(
     liste
 }
 
+/// The list of a start and the time of the rule it was read at (the time of the start of a measurement).
+#[derive(Debug)]
+pub(crate) struct Gemessen {
+    pub(crate) liste: Option<modellwahl::Liste>,
+    pub(crate) jetzt: i64,
+}
+
+/// The measurement of a local server for the list of a start (Nachtrag "Messung im eigenen Faden (29.11.2026)"): `pi` and `opencode`
+/// on a local route with a target. It holds copies of its inputs, so it runs in a thread of its own; the loop decides with its
+/// result as it would with a list read in the loop.
+#[derive(Debug)]
+pub(crate) struct Messung {
+    harness: String,
+    route: einstellungen::Route,
+    heim: std::path::PathBuf,
+    jetzt: i64,
+}
+
+impl Messung {
+    /// Measures (`modellwahl::liste_fuer`, up to 2 s per step, two steps).
+    pub(crate) fn messen(&self) -> Gemessen {
+        Gemessen {
+            liste: liste(&self.harness, &self.route, &self.heim, self.jetzt),
+            jetzt: self.jetzt,
+        }
+    }
+}
+
+/// The measurement the list of `anfrage` needs, or `None` when the list is read without one (the file of `copilot`) or there is
+/// none (a harness without a list, a route the settings do not know, a cloud route of `pi` or `opencode`).
+pub(crate) fn messung_fuer(
+    anfrage: &Startanfrage,
+    einst: &Einstellungen,
+    heim: &std::path::Path,
+) -> Option<Messung> {
+    let harness = anfrage.harness();
+    modellwahl::lokal::Lokal::aus(harness)?;
+    // only a local route has a target (contract 2: a cloud route with `ziel` is invalid), so the target alone decides
+    let route = einst
+        .route(anfrage.route())
+        .filter(|r| r.ziel().is_some())?;
+    Some(Messung {
+        harness: harness.to_owned(),
+        route: route.clone(),
+        heim: heim.to_path_buf(),
+        jetzt: jetzt_ms(),
+    })
+}
+
 /// A matching entry of the limit (contract `modellwahl`, section 5, "Grenze"): an entry of the block `effort` for the harness and for
 /// the class of the route or every class, whatever model it names.
 fn grenze_passt(einst: &Einstellungen, harness: &str, route: &einstellungen::Route) -> bool {
@@ -170,6 +219,7 @@ pub(crate) fn entscheiden(
     start: &Value,
     einst: &Einstellungen,
     heim: &std::path::Path,
+    gemessen: Option<Gemessen>,
 ) -> Result<Option<(Value, Hinweis)>, Abgelehnt> {
     let harness = anfrage.harness();
     if modellwahl::anbieter(harness).is_none() {
@@ -179,8 +229,13 @@ pub(crate) fn entscheiden(
         return Ok(None);
     };
     let modell = (!anfrage.modell_waehlt_cli()).then(|| anfrage.modell());
-    let jetzt = jetzt_ms();
-    let liste = liste(harness, route, heim, jetzt);
+    let Gemessen { liste, jetzt } = gemessen.unwrap_or_else(|| {
+        let jetzt = jetzt_ms();
+        Gemessen {
+            liste: liste(harness, route, heim, jetzt),
+            jetzt,
+        }
+    });
     let lage = modellwahl::lage(
         liste.as_ref(),
         harness,
@@ -235,29 +290,47 @@ pub(crate) fn entscheiden(
     }
 }
 
+/// The result of the fallback for the way of `Starten`: the decision, or the measurement it waits for.
+#[derive(Debug)]
+pub(crate) enum Vorlauf {
+    /// The start (in the form of the fallback or as it came) and the note, or the refusal.
+    Fertig(Result<(Startanfrage, Option<Hinweis>), Abgelehnt>),
+    /// The list is a measurement of a local server: the loop runs it in a thread and decides with its result.
+    Messen(Messung),
+}
+
 impl crate::dienst::Dienst {
     /// Points 3 and 5 for the way of `Starten`: a worker (`worker`) and a service without `lauf.modellwahl` keep the start; otherwise
     /// the start in the form of the fallback, checked again with stages 1 to 13 (a refusal is the answer), and its note, or the end
-    /// `modellwahl.kein_waehlbares_modell` before any start file.
+    /// `modellwahl.kein_waehlbares_modell` before any start file. Without `gemessen` a start whose list is a measurement gets
+    /// [`Vorlauf::Messen`]; with the result of that measurement (`gemessen`) it decides.
     pub(crate) fn rueckfall(
         &self,
         anfrage: &Startanfrage,
         start: &Value,
         einst: &Einstellungen,
         worker: bool,
-    ) -> Result<(Startanfrage, Option<Hinweis>), Abgelehnt> {
+        gemessen: Option<Gemessen>,
+    ) -> Vorlauf {
         let heim = self
             .cfg
             .lauf
             .as_ref()
             .and_then(|l| l.modellwahl_heim.as_deref());
         let (Some(heim), false) = (heim, worker) else {
-            return Ok((anfrage.clone(), None));
+            return Vorlauf::Fertig(Ok((anfrage.clone(), None)));
         };
-        match entscheiden(anfrage, start, einst, std::path::Path::new(heim))? {
-            Some((neu, hinweis)) => Ok((start_form(&neu)?, Some(hinweis))),
-            None => Ok((anfrage.clone(), None)),
+        let heim = std::path::Path::new(heim);
+        if gemessen.is_none()
+            && let Some(m) = messung_fuer(anfrage, einst, heim)
+        {
+            return Vorlauf::Messen(m);
         }
+        Vorlauf::Fertig(match entscheiden(anfrage, start, einst, heim, gemessen) {
+            Ok(Some((neu, hinweis))) => start_form(&neu).map(|a| (a, Some(hinweis))),
+            Ok(None) => Ok((anfrage.clone(), None)),
+            Err(a) => Err(a),
+        })
     }
 }
 
