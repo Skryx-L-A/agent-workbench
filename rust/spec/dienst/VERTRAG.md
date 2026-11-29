@@ -717,6 +717,7 @@ Zwei Mutanten sind wegen des Zeitverhaltens zu zwei Läufen gedacht und verlasse
 - **Fäden.** Ein Bau mit Fäden braucht eine Reihenfolge der Ereignisse (ein Kanal zum Kernfaden); die Fälle bestimmen sie über die Schranke `Zustand`.
 - **`protokoll`, `an_stelle`, `abfragen`** des Kerns gibt der Dienst nicht weiter (Gateway, Stelle und Abfrage sind nicht im Umfang).
 - **Träger in der Referenz.** Die Referenz benutzt ein kleines Modell statt `alacritty_terminal` (Abschnitt 7 DI8). Die Stichprobe gegen die Rust-Referenz des Trägers steht im Messbericht.
+- **Pflicht der Start-Kennung** (Nachtrag „Start-Kennung“, 29.11.2026): Ohne `kennung` bleibt `Starten` ein eigener Start je Ereignis. Ob die Kennung Pflicht wird, entscheidet das Projekt, sobald jeder Client sie sendet.
 - **Plattform.** Der Fall `fremder Besitzer` braucht einen Ordner mit 0700 eines anderen Benutzers (`/var/audit` am Mac, `/var/lib/private` auf Linux; die Liste steht im Fall) und läuft nicht als `root`. Der Prüfclient braucht `lsof`. Windows ist nicht Teil.
 
 ## 11. Pflichten des Baus außerhalb der Außentests
@@ -2177,6 +2178,45 @@ Punkt 10 an den unten genannten Stellen; sonst gilt alles unverändert. Die Rege
    Einheitstests `startwahl_mit_heim_und_die_dauer_eines_neubaus` (`starten.rs`) und `startwahl_is_built_again_at_most_every_two_seconds`
    (`dienst.rs`, `startwahl_faellig`: das erste Mal und ab genau 2 s nach dem letzten Mal). Die Zahlen der Mutanten
    `--in-diff` gegen `development` stehen im Ergebnis des Baus.
+
+## Nachtrag: Start-Kennung, ein Start kommt nur einmal an (29.11.2026)
+
+Grundlage: Vertrag `bruecke`, Abschnitt 19, und Vertrag `seite`, SE6 Punkt 6. Ein Client, der denselben Start zweimal sendet, bekam zwei Sitzungen
+(gemessen am 29.11.2026 an Brücke und Dienst, 5 von 5). Das ändert DI12 Punkt 3 so:
+
+1. **Feld `kennung`.** Das Ereignis `Starten` darf neben `art` und `start` (und `orchestrator`, `rolle`, DI-L1) den Schlüssel `kennung` tragen: ein Text
+   aus **genau 32 Kleinbuchstaben-Hex** (128 Bit). Erst prüft der Dienst die Form des Ereignisses wie bisher (ein fremder Schlüssel oder kein `start`:
+   `Ablehnung start_form`), dann die Form der Kennung: jede andere Form, auch eine Zahl, ist `Ablehnung start_form`. Diese beiden Ablehnungen merkt er sich nicht.
+2. **Gleiche Kennung binnen Frist.** Der Dienst merkt sich jede Kennung **300 s** ab dem ersten `Starten` mit ihr und die Antwort ihres Starts. Ein
+   `Starten` mit derselben Kennung in dieser Zeit startet nichts und bekommt **dieselbe Antwort**: `Gestartet` mit derselben `sitzung` (nur `t` ist die
+   Zeit der neuen Nachricht) oder dieselbe `Ablehnung` mit `grund`, `code` und `text`. Das gilt für jeden Betrachter, nicht nur für den ersten. Eine
+   neue `Sitzungsliste` gibt es dafür nicht. Die Kennung allein entscheidet: eine Wiederholung mit anderer Start-Struktur bekommt die Antwort der ersten.
+3. **Start läuft noch.** Kommt dieselbe Kennung, während ihr Start noch läuft (Messung im eigenen Faden, Antwort der Stelle), wartet der Betrachter und
+   bekommt die Antwort des ersten Starts, sobald sie da ist. Ist der Betrachter des ersten Starts inzwischen weg, übernimmt der nächste wartende Betrachter
+   den Start; ist keiner da, ist die Kennung wieder frei. Eine Kennung, deren Start noch läuft, läuft nicht ab.
+4. **Grenze, fail closed.** Der Dienst hält höchstens **256** Kennungen zugleich (`lauf.start_kennungen_max`, 1 bis 256, nur mit `pruefmodus`, sonst
+   Exitcode 2). Ist die Liste voll, ist eine **neue** Kennung `Ablehnung starts_voll` mit dem Text „Zu viele Starts in kurzer Zeit“, und nichts startet;
+   eine bekannte bekommt weiter ihre Antwort. Neuer fester Grund: `starts_voll`.
+5. **Ohne Kennung** bleibt `Starten` wie bisher: jedes Ereignis ist ein eigener Start. Das bleibt so, bis jeder Client (Seite, App-Fenster, Werkzeuge)
+   die Kennung sendet; die Pflicht der Kennung ist ein offener Punkt (Abschnitt 10). `Fortsetzen` und `Wiederbeleben` tragen keine Kennung.
+6. **Wer prüft.** Die Brücke prüft die Kennung zuerst und hält Wiederholungen vor dem Dienst an; endgültig entscheidet der Dienst, weil nur er
+   startet und weil ihn auch Clients ohne Brücke erreichen.
+7. **Fälle** (neue Dateien; die bestehenden Fälle und ihre Erwartungen bleiben Byte für Byte gleich):
+
+| Fall | Prüfung |
+|---|---|
+| `di12_starten_kennung` | dieselbe Kennung von `c1`, dann von `c2`, dann wieder von `c1`: dreimal `Gestartet s-1`, eine Sitzung; eine andere Kennung `s-2`, ohne Kennung `s-3`; die Kennung mit `start` `{}` bekommt `start_pruefung` `start.schluessel_fehlt`, dieselbe Kennung mit guter Struktur dieselbe Ablehnung; Großbuchstaben, eine Zahl und 31 Zeichen sind `start_form` |
+| `di12_starten_kennung_voll` | `lauf.start_kennungen_max` 1: die erste Kennung `s-1`, eine zweite `starts_voll`, die erste wieder `s-1`, ohne Kennung `s-2` |
+
+8. **Referenz.** `rust/crates/bruecke/tests/aussen/referenz/dienst_ref.py` hält die Kennung ebenso (`starten_kennung`); sie startet synchron, also trifft
+   eine Wiederholung dort nie einen laufenden Start (Punkt 3 prüft der Einheitstest `startkennung::tests`). Beide neuen Fälle geben mit der Referenz und
+   mit dem Bau dieselbe Ausgabe.
+9. **Gegenproben** (Mutanten der Referenz, je einzeln): `kennung_zweiter_start` (dieselbe Kennung startet zweimal), `kennung_andere_antwort` (die
+   Wiederholung bekommt eine andere Antwort). Mutanten des Baus: `zweiter_start`, `andere_antwort`. Rot (gemessen 29.11.2026 unter Linux, je eigener
+   Bau): `zweiter_start` macht beide neuen Fälle rot (`di12_starten_kennung: $.ergebnisse[5].fehler: zu viel`,
+   `di12_starten_kennung_voll: $.ergebnisse[7].antwort.dienst.gestartet: 3 statt 2`); `andere_antwort` ebenso
+   (`di12_starten_kennung_voll: $.ergebnisse[7].nachrichten[10].sitzung: "s-0" statt "s-1"`). Die Einheitstests von `startkennung.rs` prüfen die
+   Liste allein und bleiben bei diesen Mutanten grün.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

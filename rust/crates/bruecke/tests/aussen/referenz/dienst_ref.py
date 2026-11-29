@@ -44,6 +44,8 @@ import zk_ref  # noqa: E402
 MUT = os.environ.get("REF_GEGENPROBE", "")
 
 MUTANTEN = [
+    # Nachtrag 29.11.2026 (start identifier): the same identifier starts twice; the repeat gets another answer
+    "kennung_zweiter_start", "kennung_andere_antwort", "einstellungen_vom_raumkern",
     # Nachtrag 27.11.2026 (Aufsicht): the old connect set, Startwahl before Schutzstand and Fristen
     "startwahl_vor_schutzstand",
     # Nachtrag 26.11.2026: DI-L1, DI-L3, DI-L5, DI-L11
@@ -186,6 +188,29 @@ NUMMER_MAX = 255              # die Sitzungsnummer im Rasterrahmen ist ein Byte 
 KENNUNG_MAX = 999_999_999     # Nachtrag P25: die meisten Kennungen s-<n> je Lauf (neun Ziffern, ^s-[0-9]{1,9}$); eine Kennung wird nie wiederverwendet
 KILL_FRIST = 1.0              # Beenden und Dienstende: SIGHUP, bis zu 1 s, SIGKILL
 START_EREIGNIS = {"art", "start"}
+# Nachtrag 29.11.2026: the message Einstellungen in Fassung 2 (`regelebenen` 15.10) as the service sends it in a run without levels and
+# without a Firmenvorgabe: `sicht` gives every key of the catalogue with its default, `herkunft` firma; `aenderbar` and `grund` from the
+# column of the catalogue (nur_admin for the admin fields, nur_strenger for harnesses and modelle, fest for herstellerzugang).
+# The two keys `aufsicht.einloesefrist_ms` (300000) and `aufsicht.freigabefrist_ms` (60000) come from the addendum "Seite Aufsicht".
+KATALOG_F2 = [
+    ("aufsicht.einloesefrist_ms", 300000, False, "nur_admin"), ("aufsicht.freigabefrist_ms", 60000, False, "nur_admin"),
+    ("aussehen.farbsatz", "grau", True, None), ("aussehen.terminal", "dunkel", True, None), ("aussehen.thema", "system", True, None),
+    ("effort.grenzen", [], False, "nur_admin"), ("harnesses", {}, True, "nur_strenger"), ("leseklassen", [], False, "nur_admin"),
+    ("modelle", {}, True, "nur_strenger"), ("optionen.copilot_eingeschraenktes_token", False, False, "nur_admin"),
+    ("optionen.copilot_ohne_rueckfrage", False, False, "nur_admin"), ("optionen.copilot_telemetrie", False, False, "nur_admin"),
+    ("optionen.herabstufen", False, False, "nur_admin"), ("optionen.herstellerzugang", False, False, "fest"),
+    ("optionen.lokale_ca", False, False, "nur_admin"), ("sitzung.effort", None, True, None), ("sitzung.harness", None, True, None),
+    ("sitzung.modell", None, True, None), ("terminal.schriftgroesse", 13, True, None)]
+
+
+def einstellungen_f2(t):
+    """The message Einstellungen, Fassung 2, of a viewer who is no admin, in a run without levels (see KATALOG_F2)."""
+    return {"t": t, "art": "Einstellungen", "fassung": 2, "admin": False,
+            "werte": {k: {"wert": copy.deepcopy(w), "herkunft": "firma", "aenderbar": a, "grund": g} for k, w, a, g in KATALOG_F2}}
+# Nachtrag 29.11.2026: the start identifier of Starten (32 lower-case hex), kept KENNUNG_FRIST seconds, at most START_KENNUNGEN_MAX at once
+START_KENNUNG = re.compile(r"[0-9a-f]{32}")
+KENNUNG_FRIST = 300.0
+START_KENNUNGEN_MAX = 256
 START_WORKER = {"orchestrator", "rolle"}       # Nachtrag 26.11.2026, DI-L1: the keys of Starten beside `start`
 FELD_VERBOTEN = ("konto", "wer", "person", "uid", "sid")     # Nachtrag 26.11.2026, DI-L11 point 7: never an account from the view
 KENNUNG = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
@@ -199,6 +224,7 @@ HARNESS_TABELLE = [{"name": "claude", "art": "cloud", "routenart": "cloud"}, {"n
                    {"name": "opencode", "art": "lokal", "routenart": "lokal"}]       # Nachtrag 27.11.2026 (Projektentscheid): opencode, the third harness, local
 HARNESS_ART = {h["name"]: h["routenart"] for h in HARNESS_TABELLE}
 TEXTE = {"start_form": "Start hat falsche Form", "einst_unlesbar": "Einstellungsdatei nicht lesbar", "zu_viele_sitzungen": "Zu viele Sitzungen",
+         "starts_voll": "Zu viele Starts in kurzer Zeit",      # Nachtrag 29.11.2026 (start identifier)
          "nummern_erschoepft": "Keine Sitzungsnummer frei", "start_ordner": "Ordner der Sitzung nicht anlegbar", "programm_nicht_startbar": "Programm nicht startbar",
          # Nachtrag 26.11.2026 (DI-L1, DI-L3)
          "orchestrator_unbekannt": "Orchestrator unbekannt", "orchestrator_beendet": "Orchestrator ist beendet",
@@ -295,7 +321,7 @@ def start_pruefen(o):
         if not isinstance(L, dict):
             bad("lauf")
         fremd = set(L) - LAUF_SCHLUESSEL - {"nummer_max", "rahmen_max", "sitzungen", "ziellisten", "laufzeit", "marker_datei", "marker_ordner",
-                                            "bestand", "stelle", "gespraeche", "firmenvorgabe", "vorgabe_helfer"}
+                                            "bestand", "stelle", "gespraeche", "firmenvorgabe", "vorgabe_helfer", "start_kennungen_max"}
         pflicht = LAUF_SCHLUESSEL - ({"einstellungen"} if m("lauf_einstellungen_nicht_pflicht") else set())
         if (fremd and not m("lauf_unbekannter_schluessel_ok")) or not pflicht <= set(L):
             bad("lauf")
@@ -350,6 +376,10 @@ def start_pruefen(o):
             nm = L["nummer_max"]
             if not (ganz(nm) and 1 <= nm <= KENNUNG_MAX and o.get("pruefmodus") is True):
                 bad("lauf.nummer_max")
+        if "start_kennungen_max" in L:      # Nachtrag 29.11.2026: only to check, lowers the number of kept start identifiers
+            km = L["start_kennungen_max"]
+            if not (ganz(km) and 1 <= km <= START_KENNUNGEN_MAX and o.get("pruefmodus") is True):
+                bad("lauf.start_kennungen_max")
         if "rahmen_max" in L:      # Nachtrag P25: nur zum Pruefen, senkt die Zahl der Rasternummern der Sitzungen von Starten (Vorgabe NUMMER_MAX)
             rm = L["rahmen_max"]
             if not (ganz(rm) and 1 <= rm <= NUMMER_MAX and o.get("pruefmodus") is True):
@@ -367,6 +397,7 @@ def start_pruefen(o):
         if not spalten_ok(lg[0]) and not m("lauf_eine_spalte_ok"):
             bad("lauf.groesse hat weniger als %d Spalten" % KLEINSTE_SPALTEN)
         lauf = {"programm": pg, "env": dict(L["env"]), "groesse": list(lg), "einstellungen": L.get("einstellungen"), **({"nummer_max": L["nummer_max"]} if "nummer_max" in L else {}),
+                "start_kennungen_max": L.get("start_kennungen_max", START_KENNUNGEN_MAX),
                 **({"rahmen_max": L["rahmen_max"]} if "rahmen_max" in L else {}),
                 **({"sitzungen": L["sitzungen"]} if "sitzungen" in L else {}),
                 **({"ziellisten": L["ziellisten"]} if "ziellisten" in L else {}),
@@ -1447,6 +1478,10 @@ class Dienst:
                         if s is not self.basis or m("liste_beim_verbinden_fehlt"):
                             continue
                         msg = self.liste_msg()
+                    elif art == "Einstellungen" and s is self.basis and not m("einstellungen_vom_raumkern"):
+                        # Nachtrag 29.11.2026 (completes the reference): in the run the service sends Fassung 2 (contract `dienst`, addendum L4,
+                        # point 2; `regelebenen` 15.10), with the two keys of the addendum "Seite Aufsicht"
+                        msg = einstellungen_f2(msg.get("t", self.jetzt()))
                     elif art == "Agenten" and s is self.basis and not m("agenten_vom_raumkern"):
                         msg = {"t": self.jetzt(), "art": "Agenten", "agenten": self.agenten_liste()}     # DI-L1 point 3
                     elif s is not self.basis and art in ("Einstellungen", "Routen", "Anfragen", "Agenten", "Leeren"):
@@ -1970,7 +2005,7 @@ class Dienst:
             if self.lauf is not None and e["art"] == "Starten":
                 if m("lokal_ohne_starten") and c.wer:
                     return self.fehler(c, "art_nicht_erlaubt")
-                self.starten(c, o)
+                self.starten_kennung(c, o)
                 self.flush_alle()
                 return
             if self.lauf is not None and e["art"] == "Beenden":
@@ -2140,6 +2175,7 @@ class Dienst:
             p["code"] = code if m("start_code_ohne_praefix") else "start." + code
         if not m("ablehnung_ohne_text"):
             p["text"] = TEXTE["start_form"] if m("start_text_form") else text
+        self.letzte_start_ablehnung = p
         self.senden(c, rahmen(A_ABLEHNUNG, jbytes(p)))
 
     def ablehnen_start(self, c, grund):
@@ -2149,7 +2185,43 @@ class Dienst:
             p["code"] = grund
         if not m("ablehnung_ohne_text"):
             p["text"] = TEXTE.get(grund, "")
+        self.letzte_start_ablehnung = p
         self.senden(c, rahmen(A_ABLEHNUNG, jbytes(p)))
+
+    def starten_kennung(self, c, o):
+        """Nachtrag 29.11.2026: Starten with `kennung`. The same identifier starts once within KENNUNG_FRIST; a repeat gets the same answer
+        (Gestartet with the same session, or the same refusal) and starts nothing. A wrong form is start_form; a new identifier beyond
+        lauf.start_kennungen_max is starts_voll (fail closed). Without `kennung` Starten is as before. The reference starts synchronously, so a
+        repeat never meets a start that still runs."""
+        if "kennung" not in o:
+            return self.starten(c, o)
+        # the form of the event first, as in the build (`starten_form`): such a refusal is not kept
+        if set(o) - START_EREIGNIS - START_WORKER - {"kennung"} or "start" not in o:
+            return self.ablehnen_start(c, "start_form")
+        k = o["kennung"]
+        if not (isinstance(k, str) and START_KENNUNG.fullmatch(k)):
+            return self.ablehnen_start(c, "start_form")
+        jetzt = time.monotonic()
+        merk = self.__dict__.setdefault("start_kennungen", {})
+        for alt in [x for x, (seit, _) in merk.items() if jetzt - seit >= KENNUNG_FRIST]:
+            del merk[alt]
+        if k in merk and not m("kennung_zweiter_start"):
+            art, wert = merk[k][1]
+            if m("kennung_andere_antwort"):
+                return self.ablehnen_start(c, "start_form")
+            if art == "gestartet":
+                return self.nachricht_an(c, {"t": self.jetzt(), "art": "Gestartet", "sitzung": wert}, None)
+            return self.senden(c, rahmen(A_ABLEHNUNG, jbytes(wert)))
+        if k not in merk and len(merk) >= self.lauf.get("start_kennungen_max", START_KENNUNGEN_MAX):
+            return self.ablehnen_start(c, "starts_voll")
+        o2 = {x: w for x, w in o.items() if x != "kennung"}
+        vorher = self.naechste
+        self.letzte_start_ablehnung = None
+        self.starten(c, o2)
+        if self.naechste != vorher:
+            merk[k] = (jetzt, ("gestartet", "s-%d" % self.naechste))
+        elif self.letzte_start_ablehnung is not None:
+            merk[k] = (jetzt, ("abgelehnt", self.letzte_start_ablehnung))
 
     def einst_lesen(self):
         """The reference reads the settings file (path only from the Startdatei): a regular file of at most 1 048 576 bytes with a JSON object (`einst_aus_objekt`).

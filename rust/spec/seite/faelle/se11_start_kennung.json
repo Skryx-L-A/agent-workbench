@@ -1,0 +1,321 @@
+{
+ "beschreibung": "Jeder Start traegt X-Start-Kennung (32 Hex, Nachtrag 29.11.2026, SE6 Punkt 6): ohne entschiedene Antwort (keine Antwort, Status 503) behaelt derselbe Start seine Kennung; nach 200 oder 422 und bei geaenderter Start-Struktur gibt es eine neue",
+ "datensatz": "A",
+ "fenster": {
+  "beruehrung": false,
+  "breite": 1024,
+  "hoehe": 768,
+  "mobil": false
+ },
+ "name": "se11_start_kennung",
+ "regeln": [
+  "SE6"
+ ],
+ "schritte": [
+  {
+   "art": "Laden"
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Sitzungsliste",
+    "sitzungen": []
+   }
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "Neue Sitzung",
+    "rolle": "button"
+   }
+  },
+  {
+   "art": "Waehle",
+   "testid": "harness-wahl",
+   "wert": "claude"
+  },
+  {
+   "art": "Waehle",
+   "testid": "modell-wahl",
+   "wert": "cloud-beispiel"
+  },
+  {
+   "art": "Waehle",
+   "testid": "route-wahl",
+   "wert": "cloud"
+  },
+  {
+   "art": "Waehle",
+   "testid": "kunde-wahl",
+   "wert": "k-beispiel"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "arbeitsordner-eingabe"
+   }
+  },
+  {
+   "art": "Einsetzen",
+   "text": "/srv/projekt-eins"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Starts",
+   "erwartet": [
+    {
+     "arbeitsordner": "/srv/projekt-eins",
+     "fassung": 1,
+     "harness": "claude",
+     "kunde": "k-beispiel",
+     "modell": "cloud-beispiel",
+     "route": "cloud"
+    }
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Ansagen"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Starts",
+   "erwartet": [
+    {
+     "arbeitsordner": "/srv/projekt-eins",
+     "fassung": 1,
+     "harness": "claude",
+     "kunde": "k-beispiel",
+     "modell": "cloud-beispiel",
+     "route": "cloud"
+    }
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Ansagen"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Starts",
+   "erwartet": [
+    {
+     "arbeitsordner": "/srv/projekt-eins",
+     "fassung": 1,
+     "harness": "claude",
+     "kunde": "k-beispiel",
+     "modell": "cloud-beispiel",
+     "route": "cloud"
+    }
+   ]
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Sitzung s-4 gestartet"
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": false,
+   "testid": "fehler"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Starts",
+   "erwartet": [
+    {
+     "arbeitsordner": "/srv/projekt-eins",
+     "fassung": 1,
+     "harness": "claude",
+     "kunde": "k-beispiel",
+     "modell": "cloud-beispiel",
+     "route": "cloud"
+    }
+   ]
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Sitzung s-5 gestartet"
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": false,
+   "testid": "fehler"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Starts",
+   "erwartet": [
+    {
+     "arbeitsordner": "/srv/projekt-eins",
+     "fassung": 1,
+     "harness": "claude",
+     "kunde": "k-beispiel",
+     "modell": "cloud-beispiel",
+     "route": "cloud"
+    }
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Ansagen"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "arbeitsordner-eingabe"
+   }
+  },
+  {
+   "art": "Taste",
+   "code": "End",
+   "key": "End",
+   "umschalter": []
+  },
+  {
+   "art": "Einsetzen",
+   "text": "-neu"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Starts",
+   "erwartet": [
+    {
+     "arbeitsordner": "/srv/projekt-eins-neu",
+     "fassung": 1,
+     "harness": "claude",
+     "kunde": "k-beispiel",
+     "modell": "cloud-beispiel",
+     "route": "cloud"
+    }
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Ansagen"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Starts",
+   "erwartet": [
+    {
+     "arbeitsordner": "/srv/projekt-eins-neu",
+     "fassung": 1,
+     "harness": "claude",
+     "kunde": "k-beispiel",
+     "modell": "cloud-beispiel",
+     "route": "cloud"
+    }
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Ansagen"
+  },
+  {
+   "art": "StartKennungen",
+   "erwartet": [
+    "a",
+    "a",
+    "a",
+    "b",
+    "c",
+    "d",
+    "d"
+   ]
+  }
+ ],
+ "starten": [
+  {
+   "status": 0
+  },
+  {
+   "antwort": {},
+   "status": 503
+  },
+  {
+   "antwort": {
+    "sitzung": "s-4"
+   },
+   "status": 200
+  },
+  {
+   "antwort": {
+    "sitzung": "s-5"
+   },
+   "status": 200
+  },
+  {
+   "status": 0
+  },
+  {
+   "status": 0
+  },
+  {
+   "antwort": {
+    "code": "zu_viele_sitzungen",
+    "grund": "zu_viele_sitzungen",
+    "text": "Zu viele Sitzungen"
+   },
+   "status": 422
+  }
+ ]
+}

@@ -103,6 +103,9 @@ pub struct Lauf {
     /// "Modellwahl beim Start", point 3). With it the service decides the fallback of a start by the human; without it every start
     /// goes as it came.
     pub modellwahl_heim: Option<String>,
+    /// The most start identifiers the service keeps at once (Nachtrag 29.11.2026, `startkennung.rs`); 256 unless the start file
+    /// lowers it (test mode only, 1 to 256).
+    pub start_kennungen_max: usize,
 }
 
 /// What the start file says, checked.
@@ -418,6 +421,7 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
                 "halter_eingerichtet",
                 "firmendatei",
                 "modellwahl",
+                "start_kennungen_max",
             ]
             .contains(&k.as_str())
             // Nachtrag "Modellwahl beim Start", point 2: a shorter deadline in the test build only
@@ -464,6 +468,13 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
     let Some(beendet_max) = testgrenze(karte.get("beendet_max"), BEENDET_MAX, pruefmodus) else {
         return ungueltig("lauf.beendet_max");
     };
+    let Some(start_kennungen_max) = testgrenze(
+        karte.get("start_kennungen_max"),
+        crate::startkennung::MAX,
+        pruefmodus,
+    ) else {
+        return ungueltig("lauf.start_kennungen_max");
+    };
     let Ok(groesse) = groesse_lesen(&karte["groesse"]) else {
         return ungueltig("lauf.groesse");
     };
@@ -506,6 +517,7 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
         firmendatei,
         start_frist_ms,
         modellwahl_heim,
+        start_kennungen_max,
     })
 }
 
@@ -1581,6 +1593,28 @@ mod tests {
                 assert!(format!("{e:?}").contains(zeile), "{schlecht}: {e:?}");
             }
         }
+    }
+
+    #[test]
+    fn lauf_start_kennungen_max_nur_im_pruefmodus_von_1_bis_256() {
+        let mit_max = |n: Option<Value>, pruefmodus: bool| {
+            ohne_kind(|o| {
+                o.insert("pruefmodus".into(), json!(pruefmodus));
+                let mut l = lauf_gut();
+                if let Some(n) = n {
+                    l["start_kennungen_max"] = n;
+                }
+                o.insert("lauf".into(), l);
+            })
+            .map(|s| s.lauf.expect("l").start_kennungen_max)
+        };
+        assert_eq!(mit_max(None, false).expect("ohne"), 256);
+        assert_eq!(mit_max(Some(json!(1)), true).expect("1"), 1);
+        assert_eq!(mit_max(Some(json!(256)), true).expect("256"), 256);
+        for falsch in [json!(0), json!(257), json!("2"), json!(1.5)] {
+            assert!(mit_max(Some(falsch), true).is_err());
+        }
+        assert!(mit_max(Some(json!(2)), false).is_err());
     }
 
     #[test]

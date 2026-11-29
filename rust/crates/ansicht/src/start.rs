@@ -99,6 +99,8 @@ pub struct Startform {
     /// The effort of the new session: "Vorgabe des Harness" (value `""`, sent as `null`) and the allowed efforts of the chosen route
     /// and harness; without allowed efforts the field `effort-wahl` is absent.
     pub effort: Wahlfeld,
+    /// The identifier of the start that has no decided answer yet (SE6 point 6, Nachtrag 29.11.2026).
+    pub kennung: crate::startkennung::Startkennung,
 }
 
 impl Default for Startform {
@@ -140,6 +142,7 @@ impl Default for Startform {
             name: String::new(),
             efforts: Vec::new(),
             effort: Wahlfeld::neu(Vec::new(), None),
+            kennung: crate::startkennung::Startkennung::default(),
         }
     }
 }

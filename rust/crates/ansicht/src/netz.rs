@@ -183,12 +183,33 @@ impl Sender {
     }
 }
 
-/// `POST /starten` with the start structure: (status, answer); status 0 without a connection.
-pub async fn starten(token: &str, start: &Value) -> (u16, Option<Value>) {
+/// 16 random bytes of the browser (`crypto.getRandomValues`), for the start identifier; `None` without them.
+#[must_use]
+pub fn zufall16() -> Option<[u8; 16]> {
+    let w = fenster()?;
+    let krypto = Reflect::get(&w, &JsValue::from_str("crypto")).ok()?;
+    let f = Reflect::get(&krypto, &JsValue::from_str("getRandomValues"))
+        .ok()?
+        .dyn_into::<js_sys::Function>()
+        .ok()?;
+    let puffer = Uint8Array::new_with_length(16);
+    f.call1(&krypto, &puffer).ok()?;
+    let mut b = [0u8; 16];
+    puffer.copy_to(&mut b);
+    Some(b)
+}
+
+/// `POST /starten` with the start structure and the start identifier in `X-Start-Kennung` (SE6 point 6): (status, answer);
+/// status 0 without a connection.
+pub async fn starten(token: &str, start: &Value, kennung: Option<&str>) -> (u16, Option<Value>) {
     let ergebnis = async {
         let init = RequestInit::new();
         init.set_method("POST");
-        init.set_headers(&kopf(token, true)?.into());
+        let h = kopf(token, true)?;
+        if let Some(k) = kennung {
+            h.append("X-Start-Kennung", k)?;
+        }
+        init.set_headers(&h.into());
         init.set_body(&JsValue::from_str(&start.to_string()));
         let r = holen("/starten", &init).await?;
         let text = JsFuture::from(r.text()?)

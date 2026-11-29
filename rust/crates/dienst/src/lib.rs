@@ -58,6 +58,7 @@ mod schutz;
 mod sitzung;
 mod startdatei;
 mod starten;
+mod startkennung;
 #[cfg_attr(
     any(not(test), windows),
     allow(

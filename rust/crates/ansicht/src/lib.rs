@@ -2,7 +2,8 @@
 //! stream of the service (A118), rendered with Dioxus-web and built for `wasm32-unknown-unknown`.
 //!
 //! - [`kern`]: the state of the view and the rules of the contract `seite` (events in, effects out, no DOM).
-//! - [`tasten`], [`start`], [`ansagen`], [`zeile`]: keyboard, start form, announcements, look of a run.
+//! - [`tasten`], [`start`], [`ansagen`], [`zeile`]: keyboard, start form, announcements, look of a run; [`startkennung`]: the
+//!   identifier of a start.
 //! - [`netz`]: the three routes of the bridge; [`oberflaeche`] and [`fenster`]: the components; [`aussehen`]: the look and
 //!   what the view remembers per device.
 //! - [`modellwahl`]: the hint of the choice of model at a session and the text of its rejection.
@@ -20,6 +21,7 @@ pub mod modellwahl;
 pub mod netz;
 pub mod oberflaeche;
 pub mod start;
+pub mod startkennung;
 pub mod tasten;
 pub mod woerter;
 pub mod zeile;

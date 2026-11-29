@@ -19,6 +19,7 @@ use crate::form::{Anfrage, MAX_KOPF};
 use crate::pruefung::{self, Route};
 use crate::seite;
 use crate::startdatei::Config;
+use crate::startkennung::{self, Annahme};
 use crate::token;
 
 /// The sink of the protocol lines: gets the reason word of a rejected request.
@@ -37,6 +38,8 @@ pub(crate) struct Gemeinsam {
     /// The open connections of browsers (a clone of each), counted against the limit and shut down at the end.
     pub(crate) offen: Mutex<HashMap<u64, TcpStream>>,
     pub(crate) naechste: AtomicU64,
+    /// The start identifiers of `POST /starten` (contract section 19).
+    pub(crate) starts: startkennung::Merker,
 }
 
 /// A lock that a panicking thread did not make useless.
@@ -145,7 +148,7 @@ pub(crate) fn bedienen(g: &Gemeinsam, s: &mut TcpStream) -> Result<Option<Antwor
             let n = pruefung::post_pruefen(&anfrage, route)?;
             let koerper = koerper_lesen(s, &rest, n, g.cfg.lese_frist)?;
             if route == Route::Starten {
-                starten(g, &koerper).map(Some)
+                starten(g, &anfrage, &koerper).map(Some)
             } else {
                 eingabe(g, &anfrage, &koerper).map(Some)
             }
@@ -167,10 +170,45 @@ fn json_fehler() -> Abgelehnt {
     }
 }
 
-/// `POST /starten`: the body must be JSON; the structure is written anew into the event, never as text.
-fn starten(g: &Gemeinsam, koerper: &[u8]) -> Result<Antwort, Abbruch> {
+/// `POST /starten`: the body must be JSON; the structure is written anew into the event, never as text. With the head
+/// `X-Start-Kennung` the bridge takes the same identifier only once (contract section 19, `startkennung.rs`).
+fn starten(g: &Gemeinsam, a: &Anfrage, koerper: &[u8]) -> Result<Antwort, Abbruch> {
     let start: Value = serde_json::from_slice(koerper).map_err(|_| json_fehler())?;
-    Ok(dienst::starten(&g.cfg.dienst, &start)?)
+    let Some(roh) = a.kopf("x-start-kennung") else {
+        return Ok(dienst::starten(&g.cfg.dienst, &start, None)?);
+    };
+    let kennung = std::str::from_utf8(roh)
+        .ok()
+        .filter(|k| startkennung::form_gut(k.as_bytes()))
+        .ok_or(Abgelehnt {
+            status: 400,
+            grund: "start_kennung",
+        })?;
+    let bis = Instant::now() + dienst::DIENST_FRIST + Duration::from_secs(1);
+    match g.starts.annehmen(kennung, bis) {
+        Annahme::Antwort(antwort) => Ok(antwort),
+        Annahme::Zeit => Err(Abgelehnt {
+            status: 504,
+            grund: "dienst",
+        }
+        .into()),
+        Annahme::Voll => Err(Abgelehnt {
+            status: 503,
+            grund: "start_kennungen",
+        }
+        .into()),
+        Annahme::Neu => {
+            let mut offen = startkennung::Offen {
+                merker: &g.starts,
+                kennung,
+                erledigt: false,
+            };
+            let antwort = dienst::starten(&g.cfg.dienst, &start, Some(kennung))?;
+            g.starts.fertig(kennung, &antwort);
+            offen.erledigt = true;
+            Ok(antwort)
+        }
+    }
 }
 
 /// `POST /eingabe`: the body goes unchanged as an event frame to the connection of the identifier.

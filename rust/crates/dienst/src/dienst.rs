@@ -50,6 +50,7 @@ use crate::starten::{
     Abgelehnt, SITZUNGEN_MAX, arbeitsordner_von, einstellungen_laden, meta_von, nummer_vergebbar,
     ordner_anlegen, rahmennummer, start_form, start_pruefen, starten_form, startwahl_von,
 };
+use crate::startkennung::{Annahme as StartAnnahme, Ausgang};
 use crate::sys::{Ordner, UnixListener, UnixStream};
 use crate::verwaltung::worker_form;
 use crate::waisen::{Waisen, kinder_verwerfen, start_verwerfen};
@@ -324,6 +325,8 @@ pub struct Dienst {
     pub(crate) ebenen_im_flug: Option<u64>,
     /// The state of protection that the service measured itself (Nachtrag "Seite Aufsicht", `schutz.rs`).
     pub(crate) schutz: crate::schutz::Schutz,
+    /// The start identifiers of `Starten` (Nachtrag 29.11.2026, `startkennung.rs`).
+    pub(crate) starts: crate::startkennung::Starts,
 }
 
 /// DI-E2 points 1 and 2: the Firmenvorgabe of `lauf.firmenvorgabe`, checked once at the start. The delivered build expects the helper
@@ -461,6 +464,10 @@ impl Dienst {
         };
         let stelle =
             crate::stelle::Faden::aus_lauf(cfg.lauf.as_ref().and_then(|l| l.stelle.clone()));
+        let cfg_lauf_kennungen = cfg
+            .lauf
+            .as_ref()
+            .map_or(crate::startkennung::MAX, |l| l.start_kennungen_max);
         // the ends of the sessions of the Bestand come first in the order of the ends
         let enden = sitzungen
             .iter()
@@ -510,6 +517,7 @@ impl Dienst {
             ebenen_warten: VecDeque::new(),
             ebenen_im_flug: None,
             schutz: crate::schutz::Schutz::default(),
+            starts: crate::startkennung::Starts::neu(cfg_lauf_kennungen),
         };
         dienst.vorgabe_faden = dienst
             .cfg
@@ -1980,9 +1988,25 @@ impl Dienst {
             Ok(s) => s.clone(),
             Err(a) => return self.start_ablehnen(nr, &a),
         };
-        // DI-L1 point 2: the form of `orchestrator` and `rolle` is checked after stages 1 to 13 (in `starten_mit`)
+        // Nachtrag 29.11.2026 (`startkennung.rs`): the same identifier starts once; a repeat gets the same answer
+        let kennung = match ereignis.get("kennung") {
+            None => None,
+            Some(k) if crate::startkennung::form_gut(k) => k.as_str().map(str::to_owned),
+            Some(_) => return self.start_ablehnen(nr, &Abgelehnt::fest("start_form")),
+        };
+        if let Some(k) = &kennung {
+            match self.starts.annehmen(k, nr, Instant::now()) {
+                StartAnnahme::Neu => {}
+                StartAnnahme::Warten => return,
+                StartAnnahme::Antwort(a) => return self.ausgang_senden(nr, &a),
+                StartAnnahme::Voll => {
+                    return self.start_ablehnen(nr, &Abgelehnt::fest("starts_voll"));
+                }
+            }
+        }
+        // DI-L1 point 2: the form of `orchestrator` and `rolle` is checked after stages 1 to 13 (in `starten_fuer`)
         let worker = worker_form(ereignis);
-        self.starten_mit(nr, &start, worker, None);
+        self.starten_fuer(Ziel::Betrachter(nr, kennung), &start, worker, None, None);
     }
 
     /// The way of `Starten` from DI12 point 3.1 on, for `Starten`, `Fortsetzen` and `Wiederbeleben` (DI-L3 points 2 and 3). `worker`
@@ -1994,7 +2018,7 @@ impl Dienst {
         worker: Result<Option<(String, String)>, Abgelehnt>,
         alt: Option<&str>,
     ) {
-        self.starten_fuer(Ziel::Betrachter(nr), start, worker, alt, None);
+        self.starten_fuer(Ziel::Betrachter(nr, None), start, worker, alt, None);
     }
 
     /// [`Self::starten_mit`] for a viewer or for the run of an orchestrator (`ziel`, Nachtrag 28.11.2026, stage 2). With
@@ -2223,7 +2247,7 @@ impl Dienst {
                 .name
                 .clone_from(&self.sitzungen[v].angaben.name);
         }
-        let Ziel::Betrachter(nr) = ziel else {
+        let Ziel::Betrachter(nr, _) = ziel else {
             // the run of an orchestrator has no viewer: the list goes to everyone, `frei <kennung>` to the run once the worker sent
             // `laeuft` (Nachtrag "Modellwahl beim Start", point 2; the deadline counts from the start of the child)
             if let Ziel::Meldung(orchestrator) = &ziel {
@@ -2258,9 +2282,12 @@ impl Dienst {
         }
         self.liste_und_agenten();
         match ziel {
-            Ziel::Betrachter(nr) => {
+            Ziel::Betrachter(nr, start_kennung) => {
                 let gestartet = json!({"t": self.jetzt(), "art": "Gestartet", "sitzung": kennung});
                 self.nachricht_an(*nr, &gestartet, None);
+                if let Some(k) = start_kennung {
+                    self.start_ausgang(k, &Ausgang::Gestartet(kennung.to_owned()));
+                }
             }
             Ziel::Meldung(_) => {}
         }

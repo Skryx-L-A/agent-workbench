@@ -521,3 +521,53 @@ Stand des Baus: abgenommen 25.11.2026. `wb-bruecke` läuft unter Windows 11 (Bui
      `br_eingabe: Referenz gruen, echter Dienst ROT  br_eingabe: $.ergebnisse[13].nachrichten[5]: "Schutzstand" statt "Startwahl"`.
      Das ist die Lage vor diesem Nachtrag: Der alte Test war grün, der Vergleich ist rot.
    Ergebnis ohne Gegenprobe (gemessen 29.11.2026, Linux): beide Tests grün, 62 von 62 Fällen gleich.
+
+## 19. Nachtrag 29.11.2026: Start-Kennung, ein Start kommt nur einmal an
+
+**Lage.** Die Brücke beantwortet eine Anfrage je Verbindung und schließt dann (Abschnitt 5). Ein Browser wiederholt einen POST nur auf einer
+wiederverwendeten Verbindung, die ohne Antwort endet; an der Brücke kommt darum kein zweiter `POST /starten` aus dem Browser an (gemessen am
+29.11.2026 mit kopflosem Chromium: 5 von 5 Läufen mit Abbruch nach dem Start ergaben einen POST und eine Sitzung). Mit einem Zwischenstück, das
+Keep-alive erlaubt, kamen zwei POSTs und zwei Sitzungen an (5 von 5). Ein Client, der denselben Start zweimal sendet, bekam zwei Sitzungen (5 von 5).
+Ein doppelter Start wäre ein zweiter Agent ohne Wissen der Person. Deshalb trägt jeder Start eine Kennung.
+
+1. **Kopf `X-Start-Kennung`.** `POST /starten` darf den Kopf `X-Start-Kennung` tragen, höchstens einmal (sonst 400 `anfrage_form`, Abschnitt 4).
+   Sein Wert ist **genau 32 Kleinbuchstaben-Hex** (128 Bit); jede andere Form, auch ein leerer Wert, ist **400** ohne Inhalt mit dem Wort `start_kennung`.
+   Die Prüfung steht nach der JSON-Prüfung des Körpers (Abschnitt 4, Schritt 6) und vor dem Weiterreichen. Die Seite erzeugt die Kennung einmal je Start
+   (Vertrag `seite`, SE6 Punkt 6).
+2. **Weitergabe.** Mit Kennung sendet die Brücke `{"art": "Starten", "start": <der Wert>, "kennung": "<kennung>"}` an den Dienst. Ohne Kopf bleibt
+   alles wie bisher: `{"art": "Starten", "start": <der Wert>}`, und jeder POST ist ein eigener Start.
+3. **Gleiche Kennung binnen Frist.** Die Brücke merkt sich jede Kennung **300 s** ab ihrer ersten Anfrage. Eine Wiederholung in dieser Zeit erreicht
+   den Dienst nicht und bekommt **dieselbe Antwort** wie die erste, Byte für Byte (200 mit derselben `sitzung` oder dieselbe 422). Die Brücke merkt
+   sich nur eine **entschiedene** Antwort (200, 422). Endet die erste Anfrage mit 502 oder 504, ist die Kennung wieder frei; die Wiederholung geht
+   an den Dienst, der endgültig entscheidet (Vertrag `dienst`, DI12 Punkt 3). Läuft die erste Anfrage noch, wartet die Wiederholung auf ihre Antwort,
+   höchstens die Frist des Dienstes (10 s) und 1 s dazu; danach **504**. Die Kennung allein entscheidet: Eine Wiederholung mit anderem Körper bekommt
+   die Antwort der ersten.
+4. **Grenze, fail closed.** Die Brücke hält höchstens **256** Kennungen zugleich (im Prüfmodus senkt `start_kennungen_max`, 1 bis 256, die Zahl;
+   ohne Prüfmodus ist der Schlüssel ungültig, Exitcode 2, Abschnitt 2). Abgelaufene Kennungen fallen vorher heraus; eine Kennung, deren Anfrage noch
+   läuft, läuft nicht ab. Ist die Liste voll, bekommt eine **neue** Kennung **503** ohne Inhalt mit dem Wort `start_kennungen` und erreicht den Dienst
+   nicht. Eine bekannte Kennung bekommt weiter ihre Antwort, ein Start ohne Kennung geht weiter.
+5. **Wer prüft.** Die Brücke prüft die Kennung zuerst und hält Wiederholungen vor dem Dienst an; endgültig entscheidet der Dienst, weil nur er
+   startet und weil ihn auch Clients ohne Brücke erreichen.
+6. **Protokoll.** Neue Wörter: `start_kennung` (400) und `start_kennungen` (503). Eine Wiederholung mit derselben Antwort schreibt keine Zeile.
+7. **Fälle** (Satz A, neue Dateien; die 62 bestehenden Fälle und ihre Erwartungen bleiben Byte für Byte gleich):
+
+| Fall | Prüfung |
+|---|---|
+| `br_starten_kennung` | dieselbe Kennung zweimal und später ein drittes Mal: dreimal 200 `s-1`; eine andere Kennung `s-2`, ohne Kennung `s-3`; der Dienst sah 3 Verbindungen |
+| `br_starten_kennung_ablehnung` | die Kennung mit `{}` bekommt 422, dieselbe Kennung mit guter Start-Struktur dieselbe 422; keine Sitzung |
+| `br_starten_kennung_form` | 31 und 33 Zeichen, Großbuchstaben, ein Zeichen außerhalb von Hex, leer: je 400 `start_kennung`; der Kopf doppelt: 400 `anfrage_form`; nichts erreicht den Dienst |
+| `br_starten_kennung_voll` | `start_kennungen_max` 1: die erste Kennung 200, eine zweite 503 `start_kennungen`, die erste wieder 200 mit derselben Antwort, ohne Kennung 200 |
+
+8. **Gegenproben** (Einheitstests in `startkennung.rs` und `tests_bruecke.rs`; Mutanten des Codes, je einzeln):
+
+| Mutant | Änderung |
+|---|---|
+| `zweiter_start` | eine bekannte Kennung geht wieder an den Dienst |
+| `andere_antwort` | die Wiederholung bekommt eine andere Antwort als die erste |
+
+Rot (gemessen 29.11.2026 unter Linux, je eigener Bau): `zweiter_start` macht 4 Einheitstests rot und 3 der 4 neuen Fälle, etwa
+`br_starten_kennung: $.ergebnisse[5].verbindungen: 5 statt 3`; `andere_antwort` macht 3 Einheitstests rot und 3 der 4 neuen Fälle, etwa
+`br_starten_kennung: $.ergebnisse[1].json: fehlt`. `br_starten_kennung_form` bleibt bei beiden grün; er prüft die Form, nicht die Wiederholung.
+
+Die Referenz des Dienstes (`tests/aussen/referenz/dienst_ref.py`) lernt die Kennung nach dem Nachtrag des Vertrags `dienst`; die Fälle laufen gegen
+sie und gegen den echten `wb-dienst` (Abschnitt 18). Die vier neuen Fälle geben mit beiden Gegenseiten Byte für Byte dieselbe Ausgabe (gemessen).

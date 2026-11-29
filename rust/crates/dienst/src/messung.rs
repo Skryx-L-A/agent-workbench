@@ -59,11 +59,15 @@ impl Dienst {
     /// start file; a continued session that another start continued in the meantime is `schon_fortgesetzt` (DI-L3 point 2). Else the
     /// way of `Starten` goes on with the fallback.
     pub(crate) fn messung_da(&mut self, nr: u64, gemessen: Gemessen) {
-        let Some(m) = self.messend.remove(&nr) else {
+        let Some(mut m) = self.messend.remove(&nr) else {
             return;
         };
         if !self.ziel_offen(&m.ziel) {
-            return;
+            // Nachtrag 29.11.2026: a viewer that sent the same start identifier meanwhile takes the start over
+            let Some(ziel) = self.start_uebergeben(&m.ziel) else {
+                return;
+            };
+            m.ziel = ziel;
         }
         if let Err(a) = self.noch_startbar_fuer(m.worker.as_ref(), &m.anfrage, m.alt.as_deref()) {
             return self.ziel_ablehnen(&m.ziel, &a);
@@ -75,7 +79,7 @@ impl Dienst {
     /// orchestrator (its checks follow in [`Dienst::noch_startbar_fuer`]).
     fn ziel_offen(&self, ziel: &Ziel) -> bool {
         match ziel {
-            Ziel::Betrachter(nr) => sendbar(self.betrachter.get(nr)),
+            Ziel::Betrachter(nr, _) => sendbar(self.betrachter.get(nr)),
             Ziel::Meldung(_) => true,
         }
     }

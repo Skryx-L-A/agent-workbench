@@ -68,19 +68,28 @@ fn rahmen_nehmen(buf: &mut Vec<u8>) -> Result<Option<(u8, Vec<u8>)>, ()> {
     Ok(Some((art, nutzlast)))
 }
 
-/// `POST /starten`: sends the event `Starten` with the start structure on a new short connection and waits for the answer.
-pub(crate) fn starten(pfad: &str, start: &Value) -> Result<Antwort, Abgelehnt> {
-    starten_mit_frist(pfad, start, DIENST_FRIST)
+/// `POST /starten`: sends the event `Starten` with the start structure (and the start identifier, if the page sent one) on a new
+/// short connection and waits for the answer.
+pub(crate) fn starten(
+    pfad: &str,
+    start: &Value,
+    kennung: Option<&str>,
+) -> Result<Antwort, Abgelehnt> {
+    starten_mit_frist(pfad, start, kennung, DIENST_FRIST)
 }
 
 /// [`starten`] with the time to wait as a parameter (the tests use a short one).
 pub(crate) fn starten_mit_frist(
     pfad: &str,
     start: &Value,
+    kennung: Option<&str>,
     frist: Duration,
 ) -> Result<Antwort, Abgelehnt> {
     let mut d = verbinden(pfad)?;
-    let ereignis = json!({"art": "Starten", "start": start});
+    let mut ereignis = json!({"art": "Starten", "start": start});
+    if let Some(k) = kennung {
+        ereignis["kennung"] = json!(k);
+    }
     let nutzlast = serde_json::to_vec(&ereignis).map_err(|_| DIENST)?;
     d.set_write_timeout(Some(frist)).map_err(|_| DIENST)?;
     d.write_all(&rahmen(ART_EREIGNIS, &nutzlast))
@@ -293,7 +302,7 @@ mod tests {
             s.write_all(&rahmen(6, br#"{"art":"Gestartet","sitzung":"s-2"}"#))
                 .expect("write");
         });
-        let a = starten(&d.pfad(), &start()).expect("answer");
+        let a = starten(&d.pfad(), &start(), None).expect("answer");
         assert_eq!((a.status, a.typ), (200, Some("application/json")));
         let v: Value = serde_json::from_slice(&a.koerper).expect("json");
         assert_eq!(v, json!({"sitzung": "s-2"}));
@@ -311,7 +320,7 @@ mod tests {
             ))
             .expect("write");
         });
-        let a = starten(&d.pfad(), &start()).expect("answer");
+        let a = starten(&d.pfad(), &start(), None).expect("answer");
         assert_eq!(a.status, 422);
         let v: Value = serde_json::from_slice(&a.koerper).expect("json");
         assert_eq!(
@@ -328,7 +337,7 @@ mod tests {
             s.write_all(&rahmen(7, br#"{"grund":"g"}"#)).expect("write");
         });
         let v: Value =
-            serde_json::from_slice(&starten(&d.pfad(), &start()).expect("answer").koerper)
+            serde_json::from_slice(&starten(&d.pfad(), &start(), None).expect("answer").koerper)
                 .expect("json");
         assert_eq!(v, json!({"grund": "g", "code": "g", "text": ""}));
         let (_o, d) = mit_dienst(|s| {
@@ -337,7 +346,7 @@ mod tests {
             s.write_all(&rahmen(7, b"[1]")).expect("write");
         });
         let v: Value =
-            serde_json::from_slice(&starten(&d.pfad(), &start()).expect("answer").koerper)
+            serde_json::from_slice(&starten(&d.pfad(), &start(), None).expect("answer").koerper)
                 .expect("json");
         assert_eq!(v, json!({"grund": "", "code": "", "text": ""}));
     }
@@ -350,19 +359,19 @@ mod tests {
             s.write_all(&rahmen(8, br#"{"fehler":"x"}"#))
                 .expect("write");
         });
-        assert_eq!(starten(&d.pfad(), &start()), Err(DIENST));
+        assert_eq!(starten(&d.pfad(), &start(), None), Err(DIENST));
         let (_o, d) = mit_dienst(|s| {
             let mut buf = [0u8; 4096];
             let _ = s.read(&mut buf);
         });
-        assert_eq!(starten(&d.pfad(), &start()), Err(DIENST));
+        assert_eq!(starten(&d.pfad(), &start(), None), Err(DIENST));
         let (_o, d) = mit_dienst(|s| {
             let mut buf = [0u8; 4096];
             let _ = s.read(&mut buf);
             s.write_all(&[0, 0, 0, 0, 1]).expect("write");
         });
-        assert_eq!(starten(&d.pfad(), &start()), Err(DIENST));
-        assert_eq!(starten("/nicht/da.sock", &start()), Err(DIENST));
+        assert_eq!(starten(&d.pfad(), &start(), None), Err(DIENST));
+        assert_eq!(starten("/nicht/da.sock", &start(), None), Err(DIENST));
         assert_eq!(verbinden("/nicht/da.sock").err(), Some(DIENST));
     }
 
@@ -374,8 +383,8 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1500));
         });
         let t = Instant::now();
-        let e =
-            starten_mit_frist(&d.pfad(), &start(), Duration::from_millis(300)).expect_err("silent");
+        let e = starten_mit_frist(&d.pfad(), &start(), None, Duration::from_millis(300))
+            .expect_err("silent");
         assert_eq!(e, ZEIT);
         let dauer = t.elapsed();
         assert!(
@@ -388,7 +397,7 @@ mod tests {
     fn a_very_short_time_is_a_504() {
         let (_o, d) = mit_dienst(|_| std::thread::sleep(Duration::from_millis(300)));
         assert_eq!(
-            starten_mit_frist(&d.pfad(), &start(), Duration::from_millis(1)).err(),
+            starten_mit_frist(&d.pfad(), &start(), None, Duration::from_millis(1)).err(),
             Some(ZEIT)
         );
     }

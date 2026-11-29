@@ -100,6 +100,7 @@ fn a_busy_port_leaves_no_file() {
         deflate: true,
         lese_frist: Duration::from_secs(10),
         verbindungen_max: 64,
+        start_kennungen_max: 256,
     };
     let sink: Protokoll = Arc::new(|_| {});
     let e = server::starten(cfg, sink).err().expect("must fail");
@@ -119,6 +120,7 @@ fn a_bad_folder_stops_before_any_file_is_made() {
         deflate: true,
         lese_frist: Duration::from_secs(10),
         verbindungen_max: 64,
+        start_kennungen_max: 256,
     };
     let sink: Protokoll = Arc::new(|_| {});
     let e = server::starten(cfg, sink).err().expect("must fail");
@@ -138,6 +140,7 @@ fn an_existing_token_file_stays_as_it_is() {
         deflate: true,
         lese_frist: Duration::from_secs(10),
         verbindungen_max: 64,
+        start_kennungen_max: 256,
     };
     let e = server::starten(cfg, Arc::new(|_| {}))
         .err()
@@ -161,6 +164,7 @@ fn when_the_port_file_fails_the_token_file_made_here_goes_again() {
         deflate: true,
         lese_frist: Duration::from_secs(10),
         verbindungen_max: 64,
+        start_kennungen_max: 256,
     };
     let e = server::dateien_anlegen(&cfg, b"tok", 1).expect_err("port file cannot be made");
     assert_eq!(e.code, 3);
@@ -827,6 +831,156 @@ fn start_with_a_service_that_ends_or_errs_is_502() {
     leer(
         &st.senden(&st.text("POST", "/starten", &[], Some(b"{}"))),
         502,
+    );
+}
+
+// ---------------------------------------------------------------------------------------------- start identifier
+
+const K1: &str = "0123456789abcdef0123456789abcdef";
+const K2: &str = "fedcba9876543210fedcba9876543210";
+
+/// A stand-in that answers every start with `Gestartet s-<n>` (n counts the connections from 1) after `warte`, and records each event.
+fn zaehlender_dienst(
+    warte: Duration,
+) -> (
+    impl FnOnce(&std::path::Path) -> FakeDienst,
+    Arc<Mutex<Vec<Value>>>,
+) {
+    let gesehen: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+    let g2 = Arc::clone(&gesehen);
+    let f = move |p: &std::path::Path| {
+        FakeDienst::viele(p, move |n, s| {
+            let mut buf = vec![0u8; 4096];
+            let k = s.read(&mut buf).unwrap_or(0);
+            if k > 5 {
+                g2.lock()
+                    .expect("lock")
+                    .push(serde_json::from_slice(&buf[5..k]).expect("json"));
+            }
+            thread::sleep(warte);
+            let _ = s.write_all(&rahmen(
+                6,
+                format!(r#"{{"art":"Gestartet","sitzung":"s-{}"}}"#, n + 1).as_bytes(),
+            ));
+        })
+    };
+    (f, gesehen)
+}
+
+fn start_mit(st: &Stand, kennung: Option<&str>) -> Gelesen {
+    let extra: Vec<(&str, &str)> = kennung
+        .map(|k| ("X-Start-Kennung", k))
+        .into_iter()
+        .collect();
+    st.senden(&st.text("POST", "/starten", &extra, Some(br#"{"a": 1}"#)))
+}
+
+#[test]
+fn the_same_start_identifier_starts_once_and_gets_the_same_answer() {
+    let (dienst, gesehen) = zaehlender_dienst(Duration::ZERO);
+    let (st, d) = Stand::mit_dienst(dienst, |_| {});
+    let erste = start_mit(&st, Some(K1));
+    assert_eq!(erste.status, 200);
+    let zweite = start_mit(&st, Some(K1));
+    assert_eq!((zweite.status, &zweite.koerper), (200, &erste.koerper));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&zweite.koerper).expect("json"),
+        json!({"sitzung": "s-1"})
+    );
+    assert_eq!(d.verbindungen(), 1, "the repeat reaches the service never");
+    // another identifier, and a start without one, are new starts
+    let dritte = start_mit(&st, Some(K2));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&dritte.koerper).expect("json"),
+        json!({"sitzung": "s-2"})
+    );
+    assert_eq!(start_mit(&st, None).status, 200);
+    assert_eq!(start_mit(&st, None).status, 200);
+    assert_eq!(d.verbindungen(), 4);
+    let ereignisse = gesehen.lock().expect("lock").clone();
+    assert_eq!(
+        ereignisse[0],
+        json!({"art": "Starten", "start": {"a": 1}, "kennung": K1})
+    );
+    assert_eq!(
+        ereignisse[1],
+        json!({"art": "Starten", "start": {"a": 1}, "kennung": K2})
+    );
+    assert_eq!(ereignisse[2], json!({"art": "Starten", "start": {"a": 1}}));
+    assert!(st.zeilen().is_empty());
+}
+
+#[test]
+fn a_repeat_during_the_first_start_waits_for_its_answer() {
+    let (dienst, _gesehen) = zaehlender_dienst(Duration::from_millis(400));
+    let (st, d) = Stand::mit_dienst(dienst, |_| {});
+    let st = Arc::new(st);
+    let st2 = Arc::clone(&st);
+    let erste = thread::spawn(move || start_mit(&st2, Some(K1)));
+    thread::sleep(Duration::from_millis(100));
+    let zweite = start_mit(&st, Some(K1));
+    let erste = erste.join().expect("thread");
+    assert_eq!((erste.status, zweite.status), (200, 200));
+    assert_eq!(erste.koerper, zweite.koerper);
+    assert_eq!(d.verbindungen(), 1);
+}
+
+#[test]
+fn a_refusal_is_repeated_and_a_failed_start_is_asked_again() {
+    let (st, d) = Stand::mit_dienst(
+        |p| {
+            FakeDienst::viele(p, |n, s| {
+                let mut buf = vec![0u8; 4096];
+                let _ = s.read(&mut buf);
+                // first connection: no answer (502); second: a refusal
+                if n == 1 {
+                    let _ = s.write_all(&rahmen(7, br#"{"grund":"g","code":"c","text":"t"}"#));
+                }
+            })
+        },
+        |_| {},
+    );
+    leer(&start_mit(&st, Some(K1)), 502);
+    let g = start_mit(&st, Some(K1));
+    assert_eq!(g.status, 422);
+    let h = start_mit(&st, Some(K1));
+    assert_eq!((h.status, &h.koerper), (422, &g.koerper));
+    assert_eq!(d.verbindungen(), 2);
+    assert_eq!(st.zeilen(), vec!["dienst"]);
+}
+
+#[test]
+fn a_bad_start_identifier_is_400_and_the_full_list_is_503() {
+    let (dienst, _gesehen) = zaehlender_dienst(Duration::ZERO);
+    let (st, d) = Stand::mit_dienst(dienst, |c| c.start_kennungen_max = 1);
+    for k in [
+        "",
+        "0123456789abcdef0123456789abcde",
+        "0123456789abcdef0123456789abcdef0",
+        "0123456789ABCDEF0123456789ABCDEF",
+        "0123456789abcdef0123456789abcdeg",
+    ] {
+        leer(&start_mit(&st, Some(k)), 400);
+    }
+    let zwei = st.text(
+        "POST",
+        "/starten",
+        &[("X-Start-Kennung", K1), ("X-Start-Kennung", K1)],
+        Some(b"{}"),
+    );
+    leer(&st.senden(&zwei), 400);
+    assert_eq!(d.verbindungen(), 0);
+    assert_eq!(start_mit(&st, Some(K1)).status, 200);
+    leer(&start_mit(&st, Some(K2)), 503);
+    assert_eq!(start_mit(&st, Some(K1)).status, 200);
+    assert_eq!(start_mit(&st, None).status, 200);
+    assert_eq!(d.verbindungen(), 2);
+    let z = st.zeilen();
+    assert_eq!(z.iter().filter(|g| *g == "start_kennung").count(), 5);
+    assert_eq!(
+        &z[5..],
+        ["anfrage_form", "start_kennungen"],
+        "the doubled head is a form error"
     );
 }
 

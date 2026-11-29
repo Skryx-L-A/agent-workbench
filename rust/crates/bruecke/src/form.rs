@@ -15,7 +15,7 @@ const FORM: Abgelehnt = Abgelehnt {
 };
 
 /// The heads that may occur at most once.
-const EINFACH: [&str; 7] = [
+const EINFACH: [&str; 8] = [
     "host",
     "authorization",
     "origin",
@@ -23,6 +23,7 @@ const EINFACH: [&str; 7] = [
     "content-type",
     "x-verbindung",
     "transfer-encoding",
+    "x-start-kennung",
 ];
 
 /// A request that has the right form: method, target and the heads (names in lower case, values as bytes).

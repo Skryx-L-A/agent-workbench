@@ -14,6 +14,8 @@ pub(crate) const MAX_STARTDATEI: u64 = 65_536;
 pub(crate) const MAX_VERBINDUNGEN: usize = 64;
 /// The default time to read head and body, in milliseconds.
 pub(crate) const LESE_FRIST_MS: u64 = 10_000;
+/// The most start identifiers the bridge keeps at once, and the default (contract section 19).
+pub(crate) const MAX_START_KENNUNGEN: usize = 256;
 
 /// The checked content of the start file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +34,8 @@ pub struct Config {
     pub lese_frist: Duration,
     /// The most connections at once.
     pub verbindungen_max: usize,
+    /// The most start identifiers kept at once (contract section 19; lower only in the test mode).
+    pub start_kennungen_max: usize,
 }
 
 fn ungueltig() -> StartFehler {
@@ -86,7 +90,7 @@ fn ganzzahl(v: &Value, lo: u64, hi: u64) -> Option<u64> {
 }
 
 fn pruefen(obj: &Map<String, Value>) -> Result<Config, StartFehler> {
-    const ERLAUBT: [&str; 8] = [
+    const ERLAUBT: [&str; 9] = [
         "dienst",
         "port",
         "token_datei",
@@ -95,6 +99,7 @@ fn pruefen(obj: &Map<String, Value>) -> Result<Config, StartFehler> {
         "pruefmodus",
         "lese_frist_ms",
         "verbindungen_max",
+        "start_kennungen_max",
     ];
     if obj.keys().any(|k| !ERLAUBT.contains(&k.as_str())) {
         return Err(ungueltig());
@@ -145,6 +150,13 @@ fn pruefen(obj: &Map<String, Value>) -> Result<Config, StartFehler> {
             .ok_or_else(ungueltig)?;
         verbindungen_max = usize::try_from(n).map_err(|_| ungueltig())?;
     }
+    let mut start_kennungen_max = MAX_START_KENNUNGEN;
+    if let Some(v) = obj.get("start_kennungen_max") {
+        let n = ganzzahl(v, 1, 256)
+            .filter(|_| pruefmodus)
+            .ok_or_else(ungueltig)?;
+        start_kennungen_max = usize::try_from(n).map_err(|_| ungueltig())?;
+    }
     Ok(Config {
         dienst,
         port,
@@ -153,6 +165,7 @@ fn pruefen(obj: &Map<String, Value>) -> Result<Config, StartFehler> {
         deflate: *deflate,
         lese_frist: Duration::from_millis(lese_frist_ms),
         verbindungen_max,
+        start_kennungen_max,
     })
 }
 
@@ -183,6 +196,7 @@ mod tests {
                 deflate: false,
                 lese_frist: Duration::from_millis(10_000),
                 verbindungen_max: 64,
+                start_kennungen_max: 256,
             }
         );
     }

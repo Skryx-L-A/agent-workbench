@@ -789,3 +789,45 @@ Die bestehenden Mutanten `fehler_rahmen_ignoriert` und `fehler_rahmen_ohne_text`
 `se3_fehler_rahmen` und `se10_keine_antwort_http` rot.
 
 Offener Punkt 12 (Abschnitt 8, hier geführt): eigene Überschrift für ein nicht lesbares Bild (`inflate_fehler`, `rahmen_zu_gross`); heute „Abgelehnt“.
+
+## Nachtrag 29.11.2026: Start-Kennung (SE6 Punkt 6)
+
+Grundlage: Vertrag `bruecke`, Abschnitt 19, und Vertrag `dienst`, Nachtrag „Start-Kennung“. Ein doppelter Start wäre ein zweiter Agent ohne Wissen
+der Person; Brücke und Dienst nehmen dieselbe Kennung darum nur einmal an und geben beim zweiten Mal dieselbe Antwort.
+
+**SE6 Punkt 6 (neu).** Jedes `POST /starten` trägt den Kopf **`X-Start-Kennung`**: 32 Kleinbuchstaben-Hex aus 16 Byte Zufall des Browsers
+(`crypto.getRandomValues`). Die Seite erzeugt die Kennung **einmal je Start**:
+1. Sie behält die Kennung, solange der Start keine **entschiedene** Antwort hat: keine Antwort (`netz`) oder ein Status außer 200 und 422. Schickt
+   die Person denselben Start noch einmal (dieselbe Start-Struktur), wiederholt die Seite dieselbe Anfrage mit derselben Kennung. Kam der erste
+   Start an, bekommt die Wiederholung seine Antwort, und keine zweite Sitzung entsteht.
+2. Nach einer Antwort 200 oder 422 ist die Kennung verbraucht: derselbe Inhalt noch einmal ist ein neuer Start mit neuer Kennung.
+3. Eine geänderte Start-Struktur bekommt eine neue Kennung, auch ohne entschiedene Antwort davor.
+4. Gibt der Browser keinen Zufall, geht der Start ohne Kopf hinaus, wie vor dem Nachtrag.
+Fehlerfeld, Ansagen und Texte ändern sich nicht. Die Kennung steht nie in der Adresse und nie im Körper.
+
+**Läufer.** Die Attrappe der Brücke schreibt den Kopf `X-Start-Kennung` jedes `POST /starten` auf (`null` ohne Kopf). Neuer Schritt:
+
+| `art` | Felder | Prüfung |
+|---|---|---|
+| `StartKennungen` | `erwartet` (Liste von Marken oder `null`) | die Kennungen der Starts seit der letzten Prüfung als Muster: gleiche Marke heißt gleiche Kennung, verschiedene Marken verschiedene Kennungen, jede Kennung 32 Kleinbuchstaben-Hex; `null` heißt ohne Kopf; wartet höchstens 3 s auf die Zahl der Starts |
+
+**Neuer Fall** (die bestehenden Fälle bleiben Byte für Byte gleich):
+
+| Fall | Prüfung | Regel |
+|---|---|---|
+| `se11_start_kennung` | sieben Starts mit den Antworten keine, 503, 200, 200, keine, keine, 422: die ersten drei mit derselben Kennung, der vierte (nach 200) mit neuer, der fünfte mit neuer, der sechste nach geändertem Arbeitsordner mit neuer, der siebte (derselbe geänderte Start) wieder mit der sechsten; Muster `a a a b c d d` | SE6 |
+
+Fassung B (verdeckt) prüft dasselbe bei 390 × 844 mit Berührung, Status 502 und anderen Werten.
+
+**Gegenproben** (Mutanten der Ansicht, je ein eigener Bau nach `rust/ansicht/bauen.sh --aus`, und gleichnamige Mutanten der Attrappe):
+
+| Mutant | Änderung |
+|---|---|
+| `kennung_neu_je_klick` | die Seite erzeugt beim Wiederholen derselben Anfrage eine neue Kennung |
+| `kennung_bleibt` | die Kennung bleibt auch nach einer entschiedenen Antwort |
+| `kennung_fehlt` (nur Attrappe) | der Start geht ohne Kopf hinaus |
+
+Rot (gemessen 29.11.2026): `kennung_neu_je_klick` macht den Einheitstest `without_a_decided_answer_the_same_start_keeps_its_identifier` rot und
+`se11_start_kennung` Schritt 41 („Start 2: Marke a hat eine neue Kennung; Start 3: Marke a hat eine neue Kennung; Start 7: Marke d hat eine neue
+Kennung“); `kennung_bleibt` denselben Einheitstest und Schritt 41 („Start 4: dieselbe Kennung wie Marke a statt einer neuen (b)“). Die Attrappe:
+`Gegenprobe: 69 Mutanten, 0 ueberlebt, 0 Aufbaufehler`.

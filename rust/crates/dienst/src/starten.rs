@@ -77,6 +77,8 @@ pub(crate) fn text_zu(grund: &str) -> &'static str {
         "start_ordner" => "Ordner der Sitzung nicht anlegbar",
         "programm_nicht_startbar" => "Programm nicht startbar",
         "meldung_kanal" => "Meldekanal der Sitzung nicht anlegbar",
+        // Nachtrag 29.11.2026 (start identifier, `startkennung.rs`)
+        "starts_voll" => "Zu viele Starts in kurzer Zeit",
         // Nachtrag 26.11.2026 (DI-L1, DI-L3)
         "orchestrator_unbekannt" => "Orchestrator unbekannt",
         "orchestrator_beendet" => "Orchestrator ist beendet",
@@ -134,7 +136,7 @@ pub(crate) fn starten_form(ereignis: &Map<String, Value>) -> Result<&Value, Abge
     let nur_erlaubte = ereignis.keys().all(|k| {
         matches!(
             k.as_str(),
-            "art" | "start" | "t" | "betrachter" | "orchestrator" | "rolle"
+            "art" | "start" | "t" | "betrachter" | "orchestrator" | "rolle" | "kennung"
         )
     });
     match ereignis.get("start") {
@@ -736,6 +738,8 @@ mod tests {
     fn starten_nur_art_und_start() {
         let ok = json!({"art": "Starten", "start": {"fassung": 1}, "t": 1, "betrachter": "b1"});
         assert!(starten_form(ok.as_object().expect("o")).is_ok());
+        let mit_kennung = json!({"art": "Starten", "start": {}, "kennung": "x"});
+        assert!(starten_form(mit_kennung.as_object().expect("o")).is_ok());
         let fremd = json!({"art": "Starten", "start": {}, "x": 1});
         assert!(starten_form(fremd.as_object().expect("o")).is_err());
         let ohne = json!({"art": "Starten"});
@@ -844,6 +848,7 @@ mod tests {
                 "Kunde weicht vom Orchestrator ab",
             ),
             ("worker_ohne_modell", "Worker braucht ein Modell"),
+            ("starts_voll", "Zu viele Starts in kurzer Zeit"),
             ("fortsetzen_form", "Fortsetzen hat falsche Form"),
             ("wiederbeleben_form", "Wiederbeleben hat falsche Form"),
             ("sitzung_unbekannt", "Sitzung unbekannt"),
@@ -895,6 +900,7 @@ mod tests {
             firmendatei: None,
             start_frist_ms: None,
             modellwahl_heim: None,
+            start_kennungen_max: crate::startkennung::MAX,
         }
     }
 

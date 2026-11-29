@@ -125,6 +125,7 @@ pub fn starten(cfg: Config, protokoll: Protokoll) -> Result<Bruecke, StartFehler
         text: "Zufall nicht lesbar",
     })?;
     let dateien = dateien_anlegen(&cfg, &token, port)?;
+    let cfg_kennungen = cfg.start_kennungen_max;
     Ok(Bruecke {
         listener,
         g: Arc::new(Gemeinsam {
@@ -136,6 +137,7 @@ pub fn starten(cfg: Config, protokoll: Protokoll) -> Result<Bruecke, StartFehler
             strome: Mutex::new(HashMap::new()),
             offen: Mutex::new(HashMap::new()),
             naechste: AtomicU64::new(0),
+            starts: crate::startkennung::Merker::neu(crate::startkennung::FRIST, cfg_kennungen),
         }),
     })
 }

@@ -8,7 +8,7 @@ ausliefert (Entscheide des Betreibers vom 26.11.2026, `rust/spec/VERTRAEGE.md` F
 |---|---|
 | `rust/spec/VERTRAEGE.md` | Verhalten der Seite: Tastatur, Fokus, Vorleser, gleicher Text, Handy-Browser, Netz und Start, feste Selektoren (SE1 bis SE7). Kopie des Vertragspakets; nur die Verweise auf Ordner außerhalb des Repos sind Repo-Pfade oder „außerhalb des Repos“. |
 | `rust/spec/VERTRAEGE.md` | Aussehen und Bedienwege nach der heutigen Mac-App: Aufbau, flächig, Farbwahl, Breiten, Einstellungen von Nutzer und Admin, 69 Bedienwege mit Umfang Pilot, nach dem Pilot oder entfällt, App-Fenster (OF1 bis OF14), dazu die Lücken in Kern und Dienst (L1 bis L11). |
-| `faelle/` | Sichtbarer Fallsatz des Vertrags `seite` (Datensatz A, 67 Fälle `se1_*` bis `se10_*`, einer davon ruht ganz und einer zum Teil). Die Fälle `se10_modellwahl_*` (29.11.2026) prüfen das Feld `modellwahl` der Sitzungsliste und die Ablehnung `modellwahl.kein_waehlbares_modell`; die Fälle `se10_ablehnung_im_blick_*` (29.11.2026, Teil 2), dass das Fehlerfeld nach jeder Ablehnung ganz im Blick liegt; `se10_nicht_gestartet_oder_abgelehnt` (29.11.2026) die Überschrift „Nicht gestartet“ oder „Abgelehnt“ und `se5_fuss_handy` den Fuß des Fensters „Sitzungen“ bei Handybreite; `se10_keine_antwort_netz` und `se10_keine_antwort_http` (29.11.2026) die Überschrift „Keine Antwort“ ohne Antwort auf einen Start oder nach dem Rahmen 0x08. |
+| `faelle/` | Sichtbarer Fallsatz des Vertrags `seite` (Datensatz A, 68 Fälle `se1_*` bis `se11_*`, einer davon ruht ganz und einer zum Teil). Die Fälle `se10_modellwahl_*` (29.11.2026) prüfen das Feld `modellwahl` der Sitzungsliste und die Ablehnung `modellwahl.kein_waehlbares_modell`; die Fälle `se10_ablehnung_im_blick_*` (29.11.2026, Teil 2), dass das Fehlerfeld nach jeder Ablehnung ganz im Blick liegt; `se10_nicht_gestartet_oder_abgelehnt` (29.11.2026) die Überschrift „Nicht gestartet“ oder „Abgelehnt“ und `se5_fuss_handy` den Fuß des Fensters „Sitzungen“ bei Handybreite; `se10_keine_antwort_netz` und `se10_keine_antwort_http` (29.11.2026) die Überschrift „Keine Antwort“ ohne Antwort auf einen Start oder nach dem Rahmen 0x08; `se11_start_kennung` (29.11.2026) den Kopf `X-Start-Kennung` je Start. |
 
 ## Anforderungen
 
@@ -27,7 +27,7 @@ Nicht aufgenommen, weil keine Regel sie trägt: A28, A37, A59, A90, A103, A105, 
 
 ## Wo was liegt
 
-- **Sichtbare Fälle:** `rust/spec/seite/faelle/` (67 Dateien). Vorher lagen sie nur im Vertragspaket; im Repo gab es sie nicht.
+- **Sichtbare Fälle:** `rust/spec/seite/faelle/` (68 Dateien). Vorher lagen sie nur im Vertragspaket; im Repo gab es sie nicht.
 - **Läufer:** `laeufer/se_lauf.mjs` liegt nicht im Repo, sondern im Vertragspaket (außerhalb des Repos). Ebenso die Attrappe der Seite,
   der Fallbau, die Gegenprobe und der verdeckte Satz.
 - **Kanonisches Werkzeug des Vertrags:** Fallbau, verdeckter Satz, Attrappe, Läufer und Gegenprobe liegen außerhalb des Repos. Es dient der Abnahme, die Tore nutzen es nicht.

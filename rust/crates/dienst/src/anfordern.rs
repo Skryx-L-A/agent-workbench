@@ -20,13 +20,15 @@ use start::Startanfrage;
 use crate::dienst::Dienst;
 use crate::sitzung::Sitzung;
 use crate::starten::{Abgelehnt, meta_von, startdatei_inhalt, text_zu};
+use crate::startkennung::Ausgang;
 use crate::stelle::{Anforderung, Auftrag, Fehlschlag, Fuer};
 
 /// Who gets the answer of a start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Ziel {
-    /// A viewer: `Gestartet` or `Ablehnung` (DI12 point 3).
-    Betrachter(u64),
+    /// A viewer: `Gestartet` or `Ablehnung` (DI12 point 3), with the start identifier of the event, if it carried one
+    /// (Nachtrag 29.11.2026, `startkennung.rs`).
+    Betrachter(u64, Option<String>),
     /// The run of the orchestrator with this identifier: `frei <sitzung>` or `abgelehnt <code>` on its report path.
     Meldung(String),
 }
@@ -124,10 +126,48 @@ pub(crate) fn worker_start(orchestrator: &Value, fuer: &Fuer, a: &Anforderung) -
 }
 
 impl Dienst {
+    /// The answer of the first start of the identifier `k`: kept, and sent the same to every viewer that sent `k` meanwhile.
+    pub(crate) fn start_ausgang(&mut self, k: &str, a: &Ausgang) {
+        for nr in self.starts.beantwortet(k, a.clone()) {
+            self.ausgang_senden(nr, a);
+        }
+    }
+
+    /// The answer `a` once more, to viewer `nr` (a repeat of an identifier, `startkennung.rs`): the same session or the same refusal.
+    pub(crate) fn ausgang_senden(&mut self, nr: u64, a: &Ausgang) {
+        match a {
+            Ausgang::Gestartet(sitzung) => {
+                let gestartet = json!({"t": self.jetzt(), "art": "Gestartet", "sitzung": sitzung});
+                self.nachricht_an(nr, &gestartet, None);
+            }
+            Ausgang::Abgelehnt(ab) => self.start_ablehnen(nr, ab),
+        }
+    }
+
+    /// A start whose viewer is gone: the next viewer that sent the same identifier and is still there takes it over. `None` when there
+    /// is none (the identifier is free again) or the start carries no identifier.
+    pub(crate) fn start_uebergeben(&mut self, ziel: &Ziel) -> Option<Ziel> {
+        let Ziel::Betrachter(_, Some(k)) = ziel else {
+            return None;
+        };
+        while let Some(nr) = self.starts.naechster(k) {
+            if crate::dienst::sendbar(self.betrachter.get(&nr)) {
+                return Some(Ziel::Betrachter(nr, Some(k.clone())));
+            }
+        }
+        self.starts.freigeben(k);
+        None
+    }
+
     /// The refusal of a start to whom it belongs.
     pub(crate) fn ziel_ablehnen(&mut self, ziel: &Ziel, a: &Abgelehnt) {
         match ziel {
-            Ziel::Betrachter(nr) => self.start_ablehnen(*nr, a),
+            Ziel::Betrachter(nr, kennung) => {
+                self.start_ablehnen(*nr, a);
+                if let Some(k) = kennung {
+                    self.start_ausgang(k, &Ausgang::Abgelehnt(a.clone()));
+                }
+            }
             Ziel::Meldung(orchestrator) => {
                 self.meldung_antworten(orchestrator, &abgelehnt_zeile(&a.code));
             }

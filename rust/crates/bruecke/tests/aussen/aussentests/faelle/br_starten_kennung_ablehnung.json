@@ -1,0 +1,69 @@
+{
+ "beschreibung": "POST /starten mit X-Start-Kennung: eine Ablehnung des Dienstes (422) wird mit derselben Kennung wiederholt, auch mit einer anderen Start-Struktur; es startet nichts",
+ "datensatz": "A",
+ "dienst": {
+  "plan": {
+   "*": {
+    "modus": "marke",
+    "sek": 30,
+    "text": "EINS"
+   }
+  }
+ },
+ "name": "br_starten_kennung_ablehnung",
+ "regeln": [
+  "BR4"
+ ],
+ "schritte": [
+  {
+   "anfrage": {
+    "koepfe": [
+     [
+      "X-Start-Kennung",
+      "00000000000000000000000000000003"
+     ]
+    ],
+    "koerper": {},
+    "methode": "POST",
+    "origin": "gut",
+    "token": "gut",
+    "ziel": "/starten"
+   },
+   "art": "Http"
+  },
+  {
+   "anfrage": {
+    "koepfe": [
+     [
+      "X-Start-Kennung",
+      "00000000000000000000000000000003"
+     ]
+    ],
+    "koerper": {
+     "arbeitsordner": "/home/beispiel/pröjekt",
+     "fassung": 1,
+     "harness": "claude",
+     "kunde": "k-beispiel",
+     "modell": "claude-sonnet-5-5",
+     "route": "cloud-beispiel"
+    },
+    "methode": "POST",
+    "origin": "gut",
+    "token": "gut",
+    "ziel": "/starten"
+   },
+   "art": "Http"
+  },
+  {
+   "art": "Dienst"
+  }
+ ],
+ "start": {
+  "deflate": false,
+  "dienst": {
+   "socket": "@dienst_socket"
+  },
+  "port": 0,
+  "token_datei": "@token_datei"
+ }
+}
