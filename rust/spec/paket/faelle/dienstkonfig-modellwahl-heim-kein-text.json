@@ -1,0 +1,12 @@
+{
+ "beschreibung": "das Feld heim ist kein Text (eine Zahl): der Schlüssel fehlt, eine Journalzeile",
+ "form": "dienstkonfig",
+ "nutzer": "nutzer1",
+ "uid": 1000,
+ "modellwahl": {
+  "lauf_json": "{\"fassung\":1,\"heim\":17}\n",
+  "passwd_heim": "/heim/beispiel/nutzer1",
+  "ordner": "ordner",
+  "eigner": 1000
+ }
+}

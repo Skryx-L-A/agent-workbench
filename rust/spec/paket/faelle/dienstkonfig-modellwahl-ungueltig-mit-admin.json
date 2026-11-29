@@ -1,0 +1,13 @@
+{
+ "beschreibung": "ein ungültiges Heim und eine ungültige alte lauf.groesse: zuerst die Zeile des Heims, dann die der Größe",
+ "form": "dienstkonfig",
+ "nutzer": "nutzer1",
+ "uid": 1000,
+ "modellwahl": {
+  "lauf_json": null,
+  "passwd_heim": "/heim/beispiel/nutzer1",
+  "ordner": "ordner",
+  "eigner": 1000
+ },
+ "vorher_kern": "{\"lauf\":{\"groesse\":[10,40]}}"
+}

@@ -1,0 +1,12 @@
+{
+ "beschreibung": "das Heim enthält ein Escape von JSON (`\\\"`): der Schlüssel fehlt, eine Journalzeile",
+ "form": "dienstkonfig",
+ "nutzer": "nutzer1",
+ "uid": 1000,
+ "modellwahl": {
+  "lauf_json": "{\"heim\":\"/heim/beispiel/nu\\\"tzer1\"}\n",
+  "passwd_heim": "/heim/beispiel/nu\"tzer1",
+  "ordner": "ordner",
+  "eigner": 1000
+ }
+}

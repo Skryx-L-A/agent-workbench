@@ -114,8 +114,17 @@ def main():
                 fehler.append(f"{name}: erwartet {erw['dateien']}, Referenz {referenz.dienstkonfig(fall)}")
             if erw["dateien"] is not None and (erw["modus"], erw["eigentuemer"]) != ("0644", "root:root"):
                 fehler.append(f"{name}: Modus oder Eigentuemer falsch")
-            if erw.get("journal", []) != referenz.dienst_admin(fall)[2]:
-                fehler.append(f"{name}: erwartete Journalzeilen {erw.get('journal', [])}, Referenz {referenz.dienst_admin(fall)[2]}")
+            zeilen = (referenz.dienst_modellwahl(fall)[1] + referenz.dienst_admin(fall)[2]) if erw["dateien"] is not None else []
+            if erw.get("journal", []) != zeilen:
+                fehler.append(f"{name}: erwartete Journalzeilen {erw.get('journal', [])}, Referenz {zeilen}")
+            mw = fall.get("modellwahl")
+            if mw is not None and (not isinstance(mw, dict) or set(mw) - {"lauf_json", "passwd_heim", "ordner", "eigner"}
+                                   or mw.get("ordner") not in referenz.MODELLWAHL_ORDNER):
+                fehler.append(f"{name}: modellwahl des Falls hat eine unbekannte Form")
+            if erw["dateien"] is not None and "modellwahl" in erw["dateien"]["kern"]["lauf"]:
+                mh = erw["dateien"]["kern"]["lauf"]["modellwahl"]
+                if not (isinstance(mh, dict) and set(mh) == {"heim"} and referenz.lauf_ordner_form(mh["heim"])):
+                    fehler.append(f"{name}: kern.json lauf.modellwahl ist nicht genau ein absolutes Heim")
             if erw["dateien"] is not None and referenz.dienstkonfig_socket_laenge(fall["uid"]) > referenz.SOCKET_PFAD_MAX:
                 fehler.append(f"{name}: Socket-Pfad zu lang")
             if erw["dateien"] is not None:

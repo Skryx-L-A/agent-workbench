@@ -1568,7 +1568,7 @@ def fall_dienst(name, beschreibung, **lage):
     e = {"gueltig": True, "dateien": d}
     if d is not None:
         e.update(modus="0644", eigentuemer="root:root")
-        j = _ref.dienst_admin(f)[2]
+        j = _ref.dienst_modellwahl(f)[1] + _ref.dienst_admin(f)[2]
         if j:
             e["journal"] = j  # the fixed journal lines of postinst (no path, no content)
     fall("dienstkonfig-" + name, f, e)
@@ -1636,6 +1636,51 @@ fall_dienst("admin-port-doppelt-zweiter-ohne-treffer", "der Schlüssel port steh
 fall_dienst("admin-groesse-doppelt-zweiter-ohne-treffer", "der Schlüssel groesse steht zweimal, der zweite mit einem Text als Wert: ungültig, Vorgabe und eine Journalzeile",
             vorher_kern='{"lauf":{"groesse":[100,30],"x":{"groesse":"90x20"}}}')
 fall_dienst("admin-port-null-bleibt", "port 0 (das System wählt) ist ein gültiger Wert und bleibt", vorher_bruecke='{"port":0}')
+
+# Model choice at the start (Entscheid des Betreibers, 29.11.2026): `lauf.modellwahl` is exactly {"heim": <home of lauf.json>}, only for a valid home
+MW_HEIM = "/heim/beispiel/nutzer1"
+MW_LAUF = json.dumps(_ref.laufkonfig({"nutzer": "nutzer1", "uid": 1000, "heim": MW_HEIM, "harness": {}}), separators=(",", ":")) + "\n"
+MW = {"lauf_json": MW_LAUF, "passwd_heim": MW_HEIM, "ordner": "ordner", "eigner": 1000}
+fall_dienst("modellwahl-heim-gilt", "lauf.json aus Schritt 2a trägt das Heim des Nutzers, es ist sein Eintrag in passwd und ein Ordner des Nutzers: `lauf.modellwahl` ist genau {\"heim\": <Heim>}, keine Journalzeile",
+            modellwahl=MW)
+fall_dienst("modellwahl-heim-mit-leerzeichen", "lauf.json wurde mit einem anderen Werkzeug neu geschrieben (Zeilen, Tabulator, Leerzeichen um den Doppelpunkt): das Heim gilt",
+            modellwahl=dict(MW, lauf_json='{\n\t"fassung" : 1,\r\n "heim"\n :\t"/heim/beispiel/nutzer1"\n}\n'))
+fall_dienst("modellwahl-mit-schutz", "das Heim gilt und der Probelauf war grün: `lauf.modellwahl` steht neben den Schlüsseln des Schutzstands, auch nach Schritt 3a",
+            modellwahl=MW, schutz=SCHUTZ)
+fall_dienst("modellwahl-ohne-lauf-json", "Schritt 2a schrieb keine lauf.json (die Datei fehlt): der Schlüssel fehlt, kein Rückfall für einen Start, eine Journalzeile",
+            modellwahl=dict(MW, lauf_json=None))
+fall_dienst("modellwahl-ohne-heim", "lauf.json ohne das Feld heim (ein Stand von Hand): der Schlüssel fehlt, eine Journalzeile",
+            modellwahl=dict(MW, lauf_json='{"fassung":1,"zustand":"/var/lib/werkbank/nutzer1"}\n'))
+fall_dienst("modellwahl-heim-doppelt", "das Feld heim steht zweimal in lauf.json: ungültig, der Schlüssel fehlt, eine Journalzeile",
+            modellwahl=dict(MW, lauf_json='{"heim":"/heim/beispiel/nutzer1","x":{"heim":"/heim/beispiel/nutzer1"}}\n'))
+fall_dienst("modellwahl-heim-doppelt-zweiter-kein-text", "das Feld heim steht zweimal, das zweite mit einer Zahl als Wert: der Schlüssel zählt, ungültig, der Schlüssel fehlt, eine Journalzeile",
+            modellwahl=dict(MW, lauf_json='{"heim":"/heim/beispiel/nutzer1","x":{"heim":17}}\n'))
+fall_dienst("modellwahl-heim-kein-text", "das Feld heim ist kein Text (eine Zahl): der Schlüssel fehlt, eine Journalzeile",
+            modellwahl=dict(MW, lauf_json='{"fassung":1,"heim":17}\n'))
+fall_dienst("modellwahl-heim-relativ", "das Heim ist kein absoluter Pfad: der Schlüssel fehlt, eine Journalzeile (der Dienst nähme den Wert nicht)",
+            modellwahl=dict(MW, lauf_json='{"heim":"heim/beispiel/nutzer1"}\n', passwd_heim="heim/beispiel/nutzer1"))
+fall_dienst("modellwahl-heim-mit-punkten", "das Heim hat einen Teil `..`: der Schlüssel fehlt, eine Journalzeile",
+            modellwahl=dict(MW, lauf_json='{"heim":"/heim/beispiel/../nutzer1"}\n', passwd_heim="/heim/beispiel/../nutzer1"))
+fall_dienst("modellwahl-heim-mit-escape", "das Heim enthält ein Escape von JSON (`\\\"`): der Schlüssel fehlt, eine Journalzeile",
+            modellwahl=dict(MW, lauf_json='{"heim":"/heim/beispiel/nu\\"tzer1"}\n', passwd_heim='/heim/beispiel/nu"tzer1'))
+fall_dienst("modellwahl-heim-mit-schraegstrich-am-ende", "das Heim endet mit `/`: der Schlüssel fehlt, eine Journalzeile",
+            modellwahl=dict(MW, lauf_json='{"heim":"/heim/beispiel/nutzer1/"}\n', passwd_heim="/heim/beispiel/nutzer1/"))
+fall_dienst("modellwahl-heim-eines-anderen", "lauf.json trägt ein Heim, das nicht das des Nutzers in passwd ist (eine alte Datei eines anderen Nutzers): der Schlüssel fehlt, eine Journalzeile",
+            modellwahl=dict(MW, passwd_heim="/heim/beispiel/nutzer2"))
+fall_dienst("modellwahl-ohne-passwd", "der Nutzer hat keinen Eintrag in passwd: der Schlüssel fehlt, eine Journalzeile",
+            modellwahl=dict(MW, passwd_heim=None))
+fall_dienst("modellwahl-heim-verweis", "das Heim ist ein symbolischer Verweis: der Schlüssel fehlt, eine Journalzeile",
+            modellwahl=dict(MW, ordner="verweis"))
+fall_dienst("modellwahl-heim-datei", "am Ort des Heims liegt eine Datei, kein Ordner: der Schlüssel fehlt, eine Journalzeile",
+            modellwahl=dict(MW, ordner="datei"))
+fall_dienst("modellwahl-heim-fehlt", "der Ordner des Heims fehlt: der Schlüssel fehlt, eine Journalzeile",
+            modellwahl=dict(MW, ordner="fehlt"))
+fall_dienst("modellwahl-heim-fremder-eigner", "das Heim gehört einer anderen uid: der Schlüssel fehlt, eine Journalzeile",
+            modellwahl=dict(MW, eigner=1001))
+fall_dienst("modellwahl-heim-gehoert-root", "das Heim gehört root: der Schlüssel fehlt, eine Journalzeile",
+            modellwahl=dict(MW, eigner=0))
+fall_dienst("modellwahl-ungueltig-mit-admin", "ein ungültiges Heim und eine ungültige alte lauf.groesse: zuerst die Zeile des Heims, dann die der Größe",
+            modellwahl=dict(MW, lauf_json=None), vorher_kern='{"lauf":{"groesse":[10,40]}}')
 
 # ------------------------------------------------------------------------------------------ Einheit des Kern-Dienstes (NoNewPrivileges)
 KERN_EINHEIT_GUT = (

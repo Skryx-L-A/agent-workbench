@@ -1,0 +1,12 @@
+{
+ "beschreibung": "lauf.json wurde mit einem anderen Werkzeug neu geschrieben (Zeilen, Tabulator, Leerzeichen um den Doppelpunkt): das Heim gilt",
+ "form": "dienstkonfig",
+ "nutzer": "nutzer1",
+ "uid": 1000,
+ "modellwahl": {
+  "lauf_json": "{\n\t\"fassung\" : 1,\r\n \"heim\"\n :\t\"/heim/beispiel/nutzer1\"\n}\n",
+  "passwd_heim": "/heim/beispiel/nutzer1",
+  "ordner": "ordner",
+  "eigner": 1000
+ }
+}

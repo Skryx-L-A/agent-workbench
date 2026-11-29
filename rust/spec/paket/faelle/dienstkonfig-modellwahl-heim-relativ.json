@@ -1,0 +1,12 @@
+{
+ "beschreibung": "das Heim ist kein absoluter Pfad: der Schlüssel fehlt, eine Journalzeile (der Dienst nähme den Wert nicht)",
+ "form": "dienstkonfig",
+ "nutzer": "nutzer1",
+ "uid": 1000,
+ "modellwahl": {
+  "lauf_json": "{\"heim\":\"heim/beispiel/nutzer1\"}\n",
+  "passwd_heim": "heim/beispiel/nutzer1",
+  "ordner": "ordner",
+  "eigner": 1000
+ }
+}

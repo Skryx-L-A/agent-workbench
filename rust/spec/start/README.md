@@ -1181,8 +1181,10 @@ dann einen Fehler zurück.“ Welche Modelle und Efforts wählbar sind, legt der
 Dieser Abschnitt legt fest: die Option `--worker`, Schritt 4b von „Lauf starten“ mit drei Codes, einen Code des Dienstes für einen
 Worker ohne Modell und die Frist, mit der der Dienst auf das Ergebnis eines Worker-Starts wartet. Gebaut sind die Option `--worker`,
 Schritt 4b und die Startform `pi` mit `reasoning` in „Lauf starten“ (`rust/crates/lauf/src/ablauf.rs`, `aufruf_lesen` und
-`modellwahl_pruefen`) mit dem gemeinsamen Leser `rust/crates/modellwahl`. Nicht gebaut sind `worker_ohne_modell`, das Setzen der Option
-durch den Dienst und die Frist des Dienstes. alt: „Gebaut ist davon nichts.“
+`modellwahl_pruefen`) mit dem gemeinsamen Leser `rust/crates/modellwahl`. Im Dienst gebaut sind `worker_ohne_modell` (Vertrag `dienst`,
+DI-L1 Punkt 2), das Setzen der Option und die Frist des Dienstes von 330 s mit der Antwort an den Orchestrator (Vertrag `dienst`,
+Nachtrag „Modellwahl beim Start“, Punkte 1 und 2; `rust/crates/dienst/src/sitzung.rs`, `src/anfordern.rs`). alt: „Nicht gebaut sind
+`worker_ohne_modell`, das Setzen der Option durch den Dienst und die Frist des Dienstes.“ alt: „Gebaut ist davon nichts.“
 
 **Option `--worker`** (Entscheid des Betreibers, 28.11.2026). Bis heute erkennt „Lauf starten“ keinen Worker; nur der Dienst kennt ihn
 (Vertrag `stelle`, Abschnitt 15.2; Vertrag `dienst`, DI-L1 Punkt 1). Die Start-Struktur bleibt so; das Merkmal steht im Aufruf:

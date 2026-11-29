@@ -617,7 +617,42 @@ def dienstkonfig(fall):
                     "port_datei": f"{run}/werkbank/bruecke.port", "deflate": True},
     }
     d["kern"]["lauf"].update(dienst_schutz(fall))
+    heim, _ = dienst_modellwahl(fall)
+    if heim is not None:
+        d["kern"]["lauf"]["modellwahl"] = {"heim": heim}
     return d
+
+
+MODELLWAHL_ZEILE = "werkbank: kern.json: kein gueltiges Heim in lauf.json, lauf.modellwahl fehlt"
+MODELLWAHL_ORDNER = ("ordner", "verweis", "datei", "fehlt")
+
+
+def dienst_heim_wert(text):
+    """The value of the key "heim" in the text of lauf.json, read like `ca_zulassung` (tab, CR and LF count as blanks): the key exactly once
+    with a text value; None otherwise (also for a missing file, `text` None)."""
+    if not isinstance(text, str):
+        return None
+    t = re.sub(r"[\n\r\t]", " ", text)
+    werte = re.findall(r'"heim" *: *"([^"]*)"', t)
+    return werte[0] if t.count('"heim"') == 1 and len(werte) == 1 else None
+
+
+def dienst_modellwahl(fall):
+    """`lauf.modellwahl` of kern.json (Entscheid des Betreibers, 29.11.2026; contract dienst, Nachtrag "Modellwahl beim Start", point 3): exactly
+    {"heim": <home>}, the home of `heim` of lauf.json. Returns (home or None, journal lines). `modellwahl` of the case: `lauf_json` (the text of
+    /etc/werkbank/lauf.json after step 2a, None when the file is missing), `passwd_heim` (the home of the user in passwd, None without an entry),
+    `ordner` (what lies at the home of lauf.json, or at the home of passwd when lauf.json has none: `ordner`, `verweis` (a symlink), `datei`, `fehlt`) and `eigner` (the uid of its owner). The home is taken
+    only when all hold: the text of lauf.json read like `ca_zulassung` (tab, CR and LF count as blanks) holds the key "heim" exactly once with a
+    text value; the value has the form of the program folders (`lauf_ordner_form`); it equals the home in passwd; a folder, no symlink, owned by
+    the uid of the user. Otherwise the key is missing (no fallback for any start, fail safe) and one fixed journal line, also when step 3a writes
+    the file once more. A case without `modellwahl` checks only the writing of the files (no key, no line)."""
+    m = fall.get("modellwahl")
+    if m is None:
+        return None, []
+    heim = dienst_heim_wert(m.get("lauf_json"))
+    gut = (heim is not None and lauf_ordner_form(heim) and heim == m.get("passwd_heim") and m.get("ordner") == "ordner"
+           and m.get("eigner") == fall.get("uid"))
+    return (heim, []) if gut else (None, [MODELLWAHL_ZEILE])
 
 
 FIRMENDATEI = "/etc/werkbank/vorgabe.json"

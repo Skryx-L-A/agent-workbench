@@ -1,0 +1,12 @@
+{
+ "beschreibung": "Schritt 2a schrieb keine lauf.json (die Datei fehlt): der Schlüssel fehlt, kein Rückfall für einen Start, eine Journalzeile",
+ "form": "dienstkonfig",
+ "nutzer": "nutzer1",
+ "uid": 1000,
+ "modellwahl": {
+  "lauf_json": null,
+  "passwd_heim": "/heim/beispiel/nutzer1",
+  "ordner": "ordner",
+  "eigner": 1000
+ }
+}

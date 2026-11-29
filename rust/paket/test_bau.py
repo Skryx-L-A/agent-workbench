@@ -3246,6 +3246,149 @@ class Schutzstand(unittest.TestCase):
         self.assertIn("wb-halter.service", text[text.index("EINHEITEN="):text.index("\n", text.index("EINHEITEN="))])
 
 
+class KernModellwahl(unittest.TestCase):
+    """`lauf.modellwahl` of kern.json (Entscheid des Betreibers, 29.11.2026): the real functions `dienst_json` (step 2b) and `kern_schutz_json`
+    (step 3a) of the block `dienst.json` read the home of lauf.json, against the cases `dienstkonfig-modellwahl-*` and the reference
+    `dienst_modellwahl`. Only a valid home of the user gives the key; otherwise it is missing (no fallback, fail safe) with one journal line."""
+
+    ZEILE = "werkbank: kern.json: kein gueltiges Heim in lauf.json, lauf.modellwahl fehlt"
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, os.path.join(RUST, "spec", "paket"))
+        import referenz
+        cls.ref = referenz
+        cls.text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        cls.block = cls.text[cls.text.index("# --- dienst.json begin"):cls.text.index("# --- dienst.json end")]
+        LaufJson.setUpClass()
+
+    def faelle(self):
+        faelle = os.path.join(RUST, "spec", "paket", "faelle")
+        namen = sorted(n for n in os.listdir(faelle) if n.startswith("dienstkonfig-modellwahl-"))
+        self.assertGreaterEqual(len(namen), 18)
+        for n in namen:
+            with open(os.path.join(faelle, n), encoding="utf-8") as d:
+                fall = json.load(d)
+            with open(os.path.join(RUST, "spec", "paket", "erwartet", n), encoding="utf-8") as d:
+                erw = json.load(d)
+            yield n, fall, erw
+
+    def lauf(self, t, fall, block=None, lauf_schreiben=True):
+        """Runs step 2b and step 3a as postinst does below `t`, with stand-ins for passwd (`getent`), the owner (`stat -c %u`) and `id`.
+        Returns (kern.json after step 2b, kern.json after step 3a, journal lines)."""
+        nutzer, uid, mw = fall["nutzer"], fall["uid"], fall["modellwahl"]
+        q = shlex.quote
+        etc, wurzel = os.path.join(t, "etc/werkbank"), os.path.join(t, "w")
+        os.makedirs(etc, exist_ok=True)
+        os.makedirs(wurzel)
+        if lauf_schreiben and mw["lauf_json"] is not None:
+            with open(os.path.join(etc, "lauf.json"), "w", encoding="utf-8", newline="") as d:
+                d.write(mw["lauf_json"])
+        if fall.get("vorher_kern") is not None:
+            with open(os.path.join(etc, "kern.json"), "w", encoding="utf-8", newline="") as d:
+                d.write(fall["vorher_kern"])
+        pw = mw["passwd_heim"]
+        heim = self.ref.dienst_heim_wert(mw["lauf_json"]) or pw  # what lies at the home of lauf.json (or of passwd, when lauf.json has none)
+        if heim is not None:
+            ort = wurzel + heim  # the same joining as the block: DK_WURZEL in front of the home
+            if mw["ordner"] == "ordner":
+                os.makedirs(ort)
+            elif mw["ordner"] in ("datei", "verweis"):
+                os.makedirs(os.path.dirname(ort), exist_ok=True)
+                if mw["ordner"] == "datei":
+                    open(ort, "w", encoding="utf-8").close()
+                else:
+                    os.makedirs(os.path.join(t, "ziel"))
+                    os.symlink(os.path.join(t, "ziel"), ort)
+        pw_zeile = "" if pw is None else f"{nutzer}:x:{uid}:{uid}::{pw}:/bin/sh"
+        journal = os.path.join(t, "journal")
+        schutz = self.ref.dienst_schutz(fall)
+        kopf = (f"logger() {{ printf '%s\\n' \"$*\" >> {q(journal)}; }}\n" + LaufJson.log
+                + 'install() { while [ $# -gt 0 ]; do case "$1" in -d) ;; -m) m=$2; shift ;; -o|-g) shift ;; *) l=$1 ;; esac; shift; done; mkdir -p "$l"; chmod "$m" "$l"; }\n'
+                + "chown() { :; }\n"
+                + f"getent() {{ [ \"$1\" = passwd ] && [ \"$2\" = {q(nutzer)} ] && [ -n {q(pw_zeile)} ] || return 2; printf '%s\\n' {q(pw_zeile)}; }}\n"
+                + f"stat() {{ [ \"$1\" = -c ] && [ \"$2\" = %u ] || return 1; [ -e \"$3\" ] || return 1; echo {int(mw['eigner'])}; }}\n"
+                + f"id() {{ echo {int(uid)}; }}\n"
+                + f"ETCW={q(etc)}\nDATEN=/var/lib/werkbank\nnutzer={q(nutzer)}\n")
+        block = (block or self.block).replace('DK_WURZEL=""', f"DK_WURZEL={q(wurzel)}")
+        ablauf = (f"dienst_json || exit 41\ncp \"$ETCW/kern.json\" {q(os.path.join(t, 'kern-2b.json'))}\n"
+                  + f"DK_EINSCHLUSS={q(schutz.get('einschluss_probelauf', ''))}\nDK_HALTER={q(schutz.get('halter_eingerichtet', ''))}\n"
+                  + f"DK_FIRMENDATEI={q(schutz.get('firmendatei', ''))}\nkern_schutz_json || exit 42\n")
+        r = subprocess.run(["sh", "-c", kopf + block + ablauf], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(os.stat(os.path.join(etc, "kern.json")).st_mode & 0o7777, 0o644)
+        self.assertEqual(sorted(n for n in os.listdir(etc) if n.startswith(".")), [], "no temporary file stays behind")
+        zeilen = []
+        if os.path.exists(journal):
+            zeilen = [z.removeprefix("-t werkbank-installation ") for z in lesen(journal).splitlines()]
+        return json.loads(lesen(os.path.join(t, "kern-2b.json"))), json.loads(lesen(os.path.join(etc, "kern.json"))), zeilen
+
+    def test_every_case_gives_the_reference_after_step_2b_and_step_3a(self):
+        for n, fall, erw in self.faelle():
+            with self.subTest(fall=n), tempfile.TemporaryDirectory() as t0:
+                vorher, nachher, zeilen = self.lauf(os.path.realpath(t0), fall)
+                self.assertEqual(nachher, erw["dateien"]["kern"])
+                self.assertEqual(nachher, self.ref.dienstkonfig(fall)["kern"])
+                self.assertEqual(vorher["lauf"].get("modellwahl"), nachher["lauf"].get("modellwahl"), "step 3a writes the same value as step 2b")
+                self.assertEqual(zeilen, erw.get("journal", []), "one line, also when step 3a writes the file once more")
+
+    def test_a_valid_home_gives_exactly_the_one_key_and_no_line(self):
+        _, fall, erw = next(f for f in self.faelle() if f[0] == "dienstkonfig-modellwahl-heim-gilt.json")
+        with tempfile.TemporaryDirectory() as t0:
+            _, kern, zeilen = self.lauf(os.path.realpath(t0), fall)
+        self.assertEqual(kern["lauf"]["modellwahl"], {"heim": "/heim/beispiel/nutzer1"})
+        self.assertEqual(zeilen, [])
+        self.assertNotIn("journal", erw)
+
+    def test_the_home_comes_from_the_lauf_json_the_real_step_2a_wrote(self):
+        """Steps 2a and 2b of postinst one after the other: the value of `heim` in lauf.json is the value of `lauf.modellwahl.heim`."""
+        lauf = LaufJson("lauf")
+        for heim in ("/heim/beispiel/nutzer1", "/heim/b-c_d.e@f+g"):
+            with self.subTest(heim=heim), tempfile.TemporaryDirectory() as t0:
+                t = os.path.realpath(t0)
+                gelesen = lauf.lauf(t, {"nutzer": "nutzer1", "uid": 1000, "heim": heim})
+                self.assertEqual(gelesen["heim"], heim)
+                fall = {"nutzer": "nutzer1", "uid": 1000, "modellwahl": {"lauf_json": None, "passwd_heim": heim, "ordner": "ordner", "eigner": 1000}}
+                _, kern, zeilen = self.lauf(t, fall, lauf_schreiben=False)
+                self.assertEqual(kern["lauf"]["modellwahl"], {"heim": heim})
+                self.assertNotIn(self.ZEILE, zeilen)  # the journal also holds the line of step 2a about ca_zulassung
+
+    def test_the_red_counterchecks_fail_against_the_reference(self):
+        """Each mutation of the real functions makes at least one case differ from the reference (the checks above can see the error)."""
+        b = self.block
+        mutanten = {
+            "no form check": b.replace('dk_heim_form "$dh_w"', "true"),
+            "no compare with passwd": b.replace('[ "$dh_w" = "$dh_pw" ]', "true"),
+            "no folder check": b.replace('[ -d "$DK_WURZEL$dh_w" ]', "true"),
+            "no symlink check": b.replace('[ ! -L "$DK_WURZEL$dh_w" ]', "true"),
+            "no owner check": b.replace('[ "$(stat -c %u "$DK_WURZEL$dh_w" 2>/dev/null)" = "$uid" ]', "true"),
+            "no count of the key": b.replace(' && [ "$DK_N" -eq 1 ]', ""),
+            "fail open": b.replace('    log "werkbank: kern.json: kein gueltiges Heim', '    DK_HEIM=$dh_w\n    log "werkbank: kern.json: kein gueltiges Heim'),
+            "the key never written": b.replace('    [ -z "$DK_HEIM" ] || printf \',"modellwahl":{"heim":"%s"}\' "$DK_HEIM"\n', ""),
+            "not read in step 2b": b.replace("    dk_heim_lesen\n    dk_schreiben kern.json || return 1\n", "    dk_schreiben kern.json || return 1\n"),
+            "read again in step 3a": b.replace("    dk_schreiben kern.json\n}", "    dk_heim_lesen\n    dk_schreiben kern.json\n}"),
+        }
+        for name, block in mutanten.items():
+            with self.subTest(mutant=name):
+                self.assertNotEqual(block, b, "the mutation changed the text")
+                abweichung = 0
+                for _, fall, erw in self.faelle():
+                    with tempfile.TemporaryDirectory() as t0:
+                        try:
+                            _, kern, zeilen = self.lauf(os.path.realpath(t0), fall, block=block)
+                        except json.JSONDecodeError:
+                            abweichung += 1  # the mutation wrote a file that is no JSON
+                            continue
+                    abweichung += (kern != erw["dateien"]["kern"]) or (zeilen != erw.get("journal", []))
+                self.assertGreater(abweichung, 0)
+
+    def test_postinst_reads_the_home_once_in_step_2b_before_kern_json(self):
+        self.assertIn('    case "$uid" in "" | *[!0-9]*) return 0 ;; esac\n    dk_heim_lesen\n    dk_schreiben kern.json || return 1\n', self.block)
+        self.assertEqual(self.block.count("    dk_heim_lesen\n"), 1)
+        self.assertIn('DK_HEIM=""\nDK_WURZEL=""\n', self.block, "empty by default: without a reading there is no key")
+        self.assertLess(self.text.index('    lauf_json || log "werkbank: lauf.json nicht geschrieben"'), self.text.index('    dienst_json || log'))
+
+
 class ErststartEffort(unittest.TestCase):
     """Decision of the operator, 28.11.2026: the first-start profile the package ships allows for copilot with gpt-6-luna on its
     route exactly the efforts none and low, without a default. Checked with the reference of contract 1 (start, stage 18) against

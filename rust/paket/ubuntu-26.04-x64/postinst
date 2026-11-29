@@ -665,12 +665,48 @@ dk_schutz_text() {
     return 0
 }
 
+# Model choice at the start (Entscheid des Betreibers, 29.11.2026; contract dienst, addendum "Modellwahl beim Start", point 3): `lauf.modellwahl`
+# is exactly {"heim": <home>}, the value of `heim` of lauf.json (step 2a). Without the key no start of the human takes the fallback.
+# dk_heim_lesen sets DK_HEIM once in step 2b; step 3a writes the same value again and reads nothing. The home is taken only when all hold:
+# lauf.json is an ordinary file (no link) that holds the key "heim" exactly once with a text value, read as JSON text like `ca_zulassung`;
+# the value has the form of lk_form (absolute, 2 to 1024 bytes, only A-Za-z0-9._/+@-, no "//", no "." or ".." part, no trailing "/");
+# it equals the home of the user of step 1 in passwd; it is a folder, no symlink, owned by the uid of step 1. Otherwise DK_HEIM stays
+# empty, the key is missing (fail safe: every start goes as it came) and one fixed journal line says so (no path, no content).
+DK_HEIM=""
+DK_WURZEL=""
+
+# dk_heim_form <path>: the form of lk_form of step 2a (that block is not part of this one)
+dk_heim_form() {
+    case "$1" in
+        "" | */ | *//* | */./* | */../* | */. | */.. | *[!A-Za-z0-9._/+@-]*) return 1 ;;
+        /*) [ "${#1}" -gt 1 ] && [ "${#1}" -le 1024 ] && return 0 ;;
+    esac
+    return 1
+}
+
+dk_heim_lesen() {
+    DK_HEIM=""
+    dh_w=""
+    if dk_alt lauf.json heim && [ "$DK_N" -eq 1 ]; then
+        dh_w=$(dk_roh lauf.json | grep -o -E '"heim" *: *"[^"]*"' | sed -E 's/^"heim" *: *"([^"]*)"$/\1/')
+    fi
+    dh_pw=$(getent passwd "$nutzer" 2>/dev/null | head -n 1 | cut -d: -f6)
+    if dk_heim_form "$dh_w" && [ "$dh_w" = "$dh_pw" ] && [ -d "$DK_WURZEL$dh_w" ] && [ ! -L "$DK_WURZEL$dh_w" ] \
+        && [ "$(stat -c %u "$DK_WURZEL$dh_w" 2>/dev/null)" = "$uid" ]; then
+        DK_HEIM=$dh_w
+        return 0
+    fi
+    log "werkbank: kern.json: kein gueltiges Heim in lauf.json, lauf.modellwahl fehlt"
+    return 0
+}
+
 dk_kern_text() {
     run=/run/user/$uid
     dk_groesse_lesen
     printf '{"socket":{"ordner":"%s/werkbank","name":"dienst.sock"},"betrachter":{"person":"%s","raum":"werkbank","ansicht":"browser"},"deflate":true,' "$run" "$nutzer"
     printf '"lauf":{"programm":"/usr/lib/werkbank/werkbank-lauf","env":{"TERM":"xterm-256color"},"groesse":[%s,%s],"einstellungen":"%s/%s/einstellungen.json","sitzungen":"%s/s/%s",' "$DK_SPALTEN" "$DK_ZEILEN" "$DATEN" "$nutzer" "$DATEN" "$uid"
     printf '"marker_datei":"%s/werkbank-probelauf/marker.json","marker_ordner":"%s/z/%s","ziellisten":"%s/%s/sitzungen","laufzeit":"%s/l/%s","bestand":"%s/%s/dienst/bestand.json","gespraeche":"%s/%s/gespraeche"' "$run" "$DATEN" "$uid" "$DATEN" "$nutzer" "$DATEN" "$uid" "$DATEN" "$nutzer" "$DATEN" "$nutzer"
+    [ -z "$DK_HEIM" ] || printf ',"modellwahl":{"heim":"%s"}' "$DK_HEIM"
     dk_schutz_text
     printf '},'
     printf '"anfang":{"personen":{"%s":{"art":"mensch","rolle":"nutzer"}},"sitzungen":[]}}\n' "$nutzer"
@@ -696,6 +732,7 @@ dk_schreiben() {
 dienst_json() {
     uid=$(id -u "$nutzer" 2>/dev/null) || return 0
     case "$uid" in "" | *[!0-9]*) return 0 ;; esac
+    dk_heim_lesen
     dk_schreiben kern.json || return 1
     dk_schreiben bruecke.json || return 1
 }
