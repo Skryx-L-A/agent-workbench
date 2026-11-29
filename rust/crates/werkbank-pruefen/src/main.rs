@@ -16,6 +16,11 @@ mod unix;
 // One `main` with the platform choice inside: cargo-mutants reads the source as text and does not evaluate `cfg`, so a
 // second `main` for another platform would be a function no test on this machine can reach.
 fn main() -> std::process::ExitCode {
+    // Windows: libraries named without a path come from System32 only (exit code 5 when that cannot be set)
+    #[cfg(windows)]
+    if let Some(code) = dllsuche::haerten("werkbank-pruefen") {
+        return std::process::ExitCode::from(code);
+    }
     #[cfg(unix)]
     let code = unix::main();
     // Not available: the checks read a Linux machine.

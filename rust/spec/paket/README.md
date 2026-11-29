@@ -222,6 +222,7 @@ Alle Dateien und Ordner des Pakets gehören `root:root`; Ordner und Programme ha
 | Prüfbefehl der Kette (`kette pruefe [--vorher <hex>] [--letzte <hex>] <datei>...`, Exit 0 ganz, 1 Bruch, 64 Aufruffehler; Vertrag 5 Abschnitt 3, `rust/spec/protokollzeile/README.md`) | `/usr/lib/werkbank/kette` (`programm`, root, 0755; Quelle `bin:formate:kette`, das `[[bin]] kette` des Crates `formate`) | keine | Kette |
 | Prüfbefehl | `/usr/bin/werkbank-pruefen` | keine | Paket |
 | Befehl für die Zulassung der CA (Shell-Skript, nur root; Abschnitt „Zulassung der CA“) | `/usr/bin/werkbank-ca-zulassung` (`programm`, root, 0755; Quelle `datei:paket/ubuntu-26.04-x64/werkbank-ca-zulassung`) | keine | Paket |
+| Befehl für das Gateway der Route `lokal` (Rust, nur root für `setzen` und `erneuern`; Abschnitt „werkbank-gateway“) | `/usr/bin/werkbank-gateway` (`programm`, root, 0755; Quelle `bin:lauf:werkbank-gateway`, dynamisch wie `werkbank-ordnermarke`) | keine | Crate `lauf` |
 | Vorführ-Einstellungen (Vorlage; Quelle ist `rust/spec/einstellungen/vorfuehrung.json`, die Vorführdatei von Vertrag 2) | `/usr/share/werkbank/probelauf/einstellungen.json` | – | Vertrag 2, Inhalt Vorführung |
 | Erststart-Profil (Nachtrag Erststart; Quelle `datei:spec/einstellungen/erststart.json`, Art `daten`): Vorlage von `halter.json` (Schritt 2c) und der Arbeitskopie der Einstellungen (Schritt 2) | `/usr/share/werkbank/probelauf/erststart.json` | – | Vertrag 2, Abschnitt „Erststart-Profil“ |
 | Vorführ-Vault (Vorlage, 21 Notizen) | `/usr/share/werkbank/probelauf/vorfuehr-vault/<ordner>/<datei>.md`, je Datei Art `daten`, Quelle `datei:spec/such-socket/vorfuehr-vault/<ordner>/<datei>.md`; die Positivliste führt jede der 21 Dateien einzeln (kein Ordner als Eintrag), das Ziel in Kleinschrift (die Gegenprobe vergleicht den Baum in Kleinschrift, zum Beispiel Quelle `MI-4F9-wartungsfenster-presslinie.md`, Ziel `mi-4f9-wartungsfenster-presslinie.md`) | – | Vault |
@@ -232,7 +233,7 @@ Alle Dateien und Ordner des Pakets gehören `root:root`; Ordner und Programme ha
 | Pfad | Modus | Inhalt | Wer legt an |
 |---|---|---|---|
 | `/var/lib/werkbank/<nutzer>/` | 0700 | der Ordner des Nutzers | `postinst` |
-| `/var/lib/werkbank/<nutzer>/einstellungen.json` | 0600 | Arbeitskopie des Erststart-Profils (Nachtrag Erststart; alt: der Vorführ-Einstellungen), danach mit der Gateway-Adresse | `postinst` (Kopie), Läufer (Adresse; Annahme 11) |
+| `/var/lib/werkbank/<nutzer>/einstellungen.json` | 0600 | Arbeitskopie des Erststart-Profils (Nachtrag Erststart; alt: der Vorführ-Einstellungen), danach mit der Gateway-Adresse | `postinst` (Kopie), `werkbank-gateway setzen` (Adresse und Modell der Route `lokal`, gleich wie in `vorgabe.json`; Entscheid des Betreibers, 29.11.2026; alt: „Läufer (Adresse; Annahme 11)“) |
 | `/var/lib/werkbank/<nutzer>/modellweg.schluessel` | 0600 | der Schlüssel der Organisation; **nie im Paket** | Läufer, erster Aufruf |
 | `/var/lib/werkbank/<nutzer>/copilot.schluessel` | 0600 | **entfällt (Nachtrag Halter).** Das frühere Ziel der Anmeldung; kein Programm des Pakets schreibt oder liest es mehr. Liegt die Datei nach einem Update noch da, meldet `werkbank-pruefen` sie (`pruef.copilot_alter_ort`); `purge` löscht sie mit dem Ordner. alt: „die Anmeldung der Route `copilot` (Vertrag 8, `rust/spec/modellweg/README.md`, Abschnitt 5): genau eine Zeile `^[\x21-\x7e]{1,4096}$`, mit oder ohne LF; **nie im Paket**; der Läufer liest daraus ‚angemeldet‘ oder `copilot.nicht-angemeldet`. Wie der Schlüssel nach `copilot login` in die Datei kommt, regelt dieser Vertrag nicht (offen beim Projekt)“ | niemand |
 | `/var/lib/werkbank/<nutzer>/vorfuehr-vault/` | 0700 (Ordner), 0600 (Dateien) | Kopie der Vorlage, außerhalb von `~` | `postinst` |
@@ -264,6 +265,9 @@ Ruft niemand `sudo` auf (etwa `pkexec` oder `apt` als root ohne `SUDO_USER`), le
 - Der Schlüssel steht **nie** in der Befehlszeile (argv), nie in der Umgebung, nie in einer Ausgabe, nie in einem Protokoll, nie in der Ergebnisdatei, nie im Journal. Er geht in `modellweg.schluessel` mit Modus genau 0600, Eigentümer der Nutzer.
 - Nur der Modellweg liest die Datei, **außerhalb des Einschlusses** (der Einschluss bindet `/var/lib/werkbank` nie ein).
 - Die Adresse ist kein Geheimnis, steht aber nie in der Ergebnisdatei des Probelaufs.
+- **Die Adresse setzt der Admin (Entscheid des Betreibers, 29.11.2026):** `sudo werkbank-gateway setzen <adresse> [<modell>]` schreibt sie in
+  `vorgabe.json` und in die Arbeitskopie gleich (Abschnitt „werkbank-gateway“). Eine Adresse nur in der Arbeitskopie lehnt „Lauf starten“ mit
+  `lauf.vorgabe_route_abweichend` ab.
 - `werkbank-pruefen` prüft Art, Eigentümer, Modus und dass die Datei nicht leer ist. Er gibt nie den Inhalt aus, nicht die Länge und nicht den Pfad (feste Sätze).
 
 Fälle (Form `einrichten`): Die Marke `SCHLUESSEL-PRUEFMARKE-0001` dient als Schlüssel. Der Fall nennt, was beim ersten Aufruf beobachtet wurde (Standardausgabe, Fehlerausgabe, Journal, Befehlszeile, Umgebung, Protokolle, Ergebnisdatei, Echo, Datei). Die Prüfung meldet genau einen Code in dieser Reihenfolge:
@@ -485,6 +489,81 @@ neu. Grund für root: „Lauf starten“ nimmt nur eine root-eigene Vorgabe in e
 Sitzung, auch keine lokale (`lauf.vorgabe_fehlt`, `lauf.vorgabe_unsicher`). Fehlt das Profil, schreibt `postinst` keine Datei und die Journalzeile
 `werkbank: vorgabe.json nicht geschrieben`. `remove` lässt die Datei liegen, `purge` löscht sie (und `/etc/werkbank`, wenn leer). Fälle:
 `test_bau.py`, Klasse `VorgabeJson`.
+
+**Das Gateway des Admins bleibt (Entscheid des Betreibers, 29.11.2026).** Schritt 2d ruft zuerst `/usr/bin/werkbank-gateway erneuern`
+(Variable `GATEWAY` am Kopf von `postinst`). Der Befehl schreibt das Profil als Vorgabe und übernimmt dabei `ziel` und `modell` der Route
+`lokal` aus der alten `vorgabe.json`, wenn sie gültig ist und das Profil die Werte nimmt (Abschnitt „werkbank-gateway“). Nur wenn der Befehl
+fehlt oder mit einem Code ungleich 0 endet, folgt die Kopie wie oben. Grund: Ein Update schriebe sonst das Profil über die Adresse, die der
+Admin mit `werkbank-gateway setzen` gesetzt hat; die Arbeitskopie behielte sie, und „Lauf starten“ lehnte danach jeden Start ab. Der Rückfall
+auf die Kopie ist fail closed: Weicht die Arbeitskopie danach ab, endet jeder Start mit `lauf.vorgabe_route_abweichend`, bis der Admin den
+Befehl erneut aufruft. `postinst` gibt dem Befehl nie einen Nutzer, einen Pfad oder einen Wert. alt: „ein Update schreibt sie neu“ als
+reine Kopie des Profils. Fälle: `test_bau.py`, Klasse `VorgabeJson` (`test_the_gateway_command_*`, `test_without_the_gateway_command_*`).
+
+### werkbank-gateway (Entscheid des Betreibers, 29.11.2026)
+
+**Die Adresse des Gateways der Firma ist Sache des Admins.** `lauf` vergleicht jede Route der Arbeitskopie mit `vorgabe.json`, auch das
+`ziel` der lokalen Route (Vertrag 2, Abschnitt „Vorgabe der Firma für die Netzziele“). Ein Ziel, das nur in der Arbeitskopie steht, endet
+darum mit `lauf.vorgabe_route_abweichend`. Ein lokales Ziel ohne festen Wert in der Vorgabe ist nicht gewollt: Dann könnte die Person oder
+ein Agent den lokalen Weg umlenken. Der Admin setzt die Adresse darum mit einem Schritt als root in beiden Dateien gleich.
+
+| Aufruf | Rechte | Wirkung |
+|---|---|---|
+| `werkbank-gateway setzen [--nutzer <name>] <adresse> [<modell>]` | nur root | setzt `ziel` (und `modell`, wenn angegeben) der Route mit `schluessel` `lokal` in `/etc/werkbank/vorgabe.json` und in der Arbeitskopie gleich, sonst nichts |
+| `werkbank-gateway zeigen` | jeder; die Arbeitskopie nur, wenn der Aufrufer sie lesen darf | vier Zeilen `vorgabe ziel <wert>`, `vorgabe modell <wert>`, `arbeitskopie ziel <wert>`, `arbeitskopie modell <wert>`; Exit 0 nur, wenn beide Paare gleich sind, sonst 78 |
+| `werkbank-gateway erneuern` | nur root; nur für `postinst` Schritt 2d | schreibt das Erststart-Profil als `vorgabe.json` (`root:root`, 0644) und übernimmt `ziel` und `modell` der Route `lokal` aus der alten Datei, wenn sie gültig ist und das Profil die Werte nimmt; sonst das Profil allein |
+
+- **Programm:** `/usr/bin/werkbank-gateway`, Rust, ein `[[bin]]` des Crates `lauf` (`crates/lauf/src/bin/gateway.rs`, Logik in
+  `crates/lauf/src/gateway.rs`). Grund für Rust statt Shell: Der Befehl schreibt in einen Ordner der Person und braucht dafür
+  Deskriptoren (`openat`, `O_NOFOLLOW`, `fstat`, `renameat`), die kein POSIX-Werkzeug bietet. Und er teilt mit `lauf` die eine Quelle der
+  Regel: Den neuen Inhalt beider Dateien liest der Leser von Vertrag 2 (`einstellungen::lesen`, dieselbe Prüfung wie der Lader), danach prüft
+  die Schnittmenge von `lauf` (`lauf::ziele::vorgabe::pruefen`, Schritt 4b) die neue Arbeitskopie gegen die neue Vorgabe. Eine zweite
+  Fassung der Form von `ziel` und `modell` gibt es nicht.
+- **Wessen Arbeitskopie:** genau die Datei, die `lauf` liest, also `einstellungen` aus `/etc/werkbank/lauf.json` (Schritt 2a schreibt sie
+  für den Nutzer aus Schritt 1). Der Pfad muss `/var/lib/werkbank/<nutzer>/einstellungen.json` sein, `<nutzer>` in der Form von Schritt 1
+  (`[a-z_][a-z0-9_-]*`, nicht `root`); die uid kommt aus `sitzungen` derselben Datei (`/var/lib/werkbank/s/<uid>`). Ist `SUDO_USER` in
+  dieser Form gesetzt und nennt einen anderen Namen, endet der Befehl ohne `--nutzer` mit 67. `--nutzer` muss den Nutzer aus `lauf.json`
+  nennen, sonst 67.
+- **Lesen:** `lauf.json` und `vorgabe.json` nach der Regel der Vorgabe (`lauf::ziele::vorgabe::ordner_gut` und `datei_gut`, wie
+  `lesen_bytes`: jeder Ordner von `/` an mit
+  `O_NOFOLLOW|O_DIRECTORY` relativ zum vorigen, root-eigen und für Gruppe und andere nicht schreibbar; die Datei mit `O_NOFOLLOW`, root-eigen,
+  regulär, nicht schreibbar für Gruppe und andere, höchstens 65536 Byte). Die Arbeitskopie über Deskriptoren bis `/var/lib/werkbank` nach
+  derselben Regel, dann der Ordner des Nutzers (`nutzerordner_gut`: Eigentümer die uid aus `lauf.json`, für Gruppe und andere nicht
+  schreibbar), dann die Datei (`kopie_gut`: regulär, dieselbe uid, für Gruppe und andere nicht schreibbar). Kein Schritt öffnet einen Pfadtext, den die Person umlenken kann.
+- **Nur zwei Werte:** Der Befehl ändert in jeder Datei nur die Bytes des alten Werts. Er sucht jede Stelle des alten Werts als JSON-Text;
+  genau eine Stelle muss nach dem Ersetzen den alten Wertebaum mit nur diesem geänderten Feld ergeben. Der Rest jeder Datei bleibt Byte für
+  Byte. Stehen die Werte schon so, schreibt er nichts (Exit 0).
+- **Schreiben:** je Datei eine temporäre Datei im selben offenen Ordner (`O_CREAT|O_EXCL|O_NOFOLLOW`, Eigentümer, Gruppe und Modus der
+  alten Datei, `fsync`), dann `renameat` relativ zu diesem Ordner. Zuerst `vorgabe.json`, dann die Arbeitskopie; eine Datei, deren Bytes
+  gleich bleiben, wird nicht geschrieben. Scheitert die Arbeitskopie, legt der Befehl die alte `vorgabe.json` auf dieselbe Weise zurück
+  (Exit 74). Zwei Dateien zugleich atomar zu ersetzen geht nicht; nur wenn auch das Zurücklegen scheitert, bleibt ein halber Stand (Exit 70),
+  und „Lauf starten“ lehnt dann jeden Start mit `lauf.vorgabe_route_abweichend` ab (fail closed).
+- **Journal:** Nach einem Schreiben eine Zeile `logger -t werkbank-installation` mit neuem und altem Wert, uid und `sudo_uid`. Adresse und
+  Modell sind kein Geheimnis; ein Schlüssel steht nie in diesen Dateien (Vertrag 2).
+- **dpkg:** `vorgabe.json` und die Arbeitskopie gehören nicht zum Archiv (kein `conffile`, `postinst` schreibt sie). `dpkg -V werkbank`
+  sieht sie darum nicht; der Befehl ändert keine Datei des Pakets.
+
+**Exitcodes.** Jeder Code außer 0 und 70 heißt: keine Datei geändert, auch nicht halb. Eine Zeile `werkbank-gateway: <fester Satz>` auf
+der Fehlerausgabe, ASCII, ohne Inhalt der Dateien.
+
+| Exit | Bedeutung |
+|---|---|
+| 0 | gesetzt, oder die Werte standen schon so (`setzen`); erneuert oder unverändert (`erneuern`); beide Paare gleich (`zeigen`) |
+| 64 | Aufruf falsch: Zahl der Argumente, unbekannter Unterbefehl oder eine Option an falscher Stelle; vor der Prüfung auf root |
+| 65 | Adresse oder Modell haben nicht die Form der Route `lokal` nach Vertrag 2 (Fassung 2, `ziel` und `modell`), oder das Modell führt `auto` als eigenes Glied (`lauf.vorgabe_kaputt` der neuen Vorgabe) |
+| 66 | `lauf.json`, `vorgabe.json`, das Profil oder die Arbeitskopie fehlt oder ist kaputt, oder eine der Einstellungsdateien hat keine Route `lokal` mit `art: lokal`, oder der alte Wert steht nicht an genau einer Stelle |
+| 67 | Nutzer unklar: `lauf.json` nennt keinen Nutzer in der Form des Pakets, oder `SUDO_USER` oder `--nutzer` nennt einen anderen |
+| 70 | Schreiben und Zurücklegen gescheitert: `vorgabe.json` ist neu, die Arbeitskopie alt; „Lauf starten“ lehnt ab, bis ein Aufruf mit 0 endet |
+| 72 | unsicher: ein Verweis, keine reguläre Datei oder kein Ordner, ein fremder Eigentümer, für Gruppe oder andere schreibbar, oder nicht lesbar |
+| 74 | Schreiben gescheitert; alles wie vorher |
+| 77 | nicht root (`setzen`, `erneuern`) |
+| 78 | die Arbeitskopie bestünde auch mit dem neuen Wert die Prüfung von `lauf` nicht (eine andere Abweichung von der Vorgabe); bei `zeigen`: die Paare sind ungleich |
+
+Fälle: die Tests `crates/lauf/src/gateway/tests.rs` (Schreiben beider Dateien und Prüfung von `lauf` danach, nur zwei Werte, gleiche Werte,
+falsche Form, fehlende oder kaputte Datei, Verweis an Stelle der Arbeitskopie, des Nutzerordners und der Vorgabe mit unverändertem Ziel,
+fremder Eigentümer, schreibbare Datei oder Ordner, Nutzer aus `lauf.json` und Widerspruch, eine andere Abweichung, Zurücklegen nach einem
+gescheiterten zweiten Schreiben, `erneuern`, Aufruf vor root) und `test_bau.py`, Klasse `VorgabeJson` (Schritt 2d). Gegenprobe: Nur die
+Arbeitskopie geändert, lehnt `lauf` mit `lauf.vorgabe_route_abweichend` ab (Test `only_the_working_copy_changed_is_refused_by_lauf`).
+Eine Referenz in `referenz.py` gibt es nicht: Sie wäre eine zweite Quelle der Regel neben dem Leser von Vertrag 2.
 
 ### Rollengruppe und Rollenprogramm (Nachtrag Rolle aus der Gruppe)
 

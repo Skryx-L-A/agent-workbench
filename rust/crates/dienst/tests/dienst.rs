@@ -1,7 +1,7 @@
 //! Tests of the service as a program and as a library: the start errors (DI1, DI2, DI8), the end (DI2 point 7, DI8), the hard
 //! bound of the queue under a steady load (DI5), the error of the core and its rebuild (DI6), and the order of events with
 //! several threads at work (section 11 of the contract). The 97 visible outside cases run in `faelle.rs`.
-#![cfg(unix)] // the crate is Unix only (see `src/lib.rs`)
+#![cfg(unix)] // Unix only; under Windows see `rust/spec/dienst/windows/` (contract section 21d)
 #![cfg(feature = "pruefbau")] // the fixed child programs `--kind` exist in the test build only; `naht.rs` runs in both builds
 
 mod gemeinsam;

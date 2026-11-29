@@ -5,7 +5,7 @@
 //! Counter-checks (each must be red): a program with an additional TCP socket; a program that `lsof` does not see (Linux: started without the
 //! namespace, the blind setup). The same through the Python check client of the contract (`tests/werkzeug`, the runner `test_aussen.py`).
 //! The tests need `python3`, `lsof` and, under Linux, `unshare` and `setpriv`; without them they are red, not skipped.
-#![cfg(unix)] // the crate is Unix only (see `src/lib.rs`)
+#![cfg(unix)] // Unix only; under Windows see `rust/spec/dienst/windows/` (contract section 21d)
 #![cfg(feature = "pruefbau")] // the fixed child programs `--kind` exist in the test build only; `naht.rs` runs in both builds
 
 mod gemeinsam;

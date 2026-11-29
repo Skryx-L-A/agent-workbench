@@ -722,3 +722,355 @@ fn the_window_sessions_stands_by_folder_and_names_the_state_of_the_core() {
         "kein zweiter Zustandsname"
     );
 }
+
+// ---- the choice of model at the start (contract `dienst`, addendum „Modellwahl beim Start“; contract `modellwahl`, section 4)
+
+/// The reason of the choice of the workbench at s-1 and of a fallback without it at s-3, in the words of the browser view
+/// (`ansicht::modellwahl`, cases `se10_modellwahl_*` of the contract `seite`).
+const GRUND_WERKBANK: &str = "Das gewählte Modell ist nicht wählbar. Modell von der Werkbank gewählt. Die Denkstufe ist die Vorgabe des Programms.";
+const GRUND_UNGEPRUEFT: &str =
+    "Die Werkbank konnte die Modelle noch nicht prüfen. Die Denkstufe ist aus.";
+
+/// The mock-up of the target state with the field `modellwahl` at s-1 (way (b), the choice of the workbench) and s-3.
+fn mit_modellwahl() -> Lauf {
+    Lauf::neu(Form::Ziel, |g| {
+        let mut g = g.borrow_mut();
+        g.modellwahl(
+            "s-1",
+            json!({"hinweis": "modellwahl.modell_nicht_waehlbar", "weg": "ohne_effort", "wahl": "werkbank"}),
+        );
+        g.modellwahl(
+            "s-3",
+            json!({"hinweis": "modellwahl.nicht_geprueft", "weg": "neutraler_effort"}),
+        );
+    })
+}
+
+/// Every text of the tree: name, value and description of each node.
+fn alle_texte(l: &Lauf) -> Vec<String> {
+    l.baum
+        .values()
+        .flat_map(|n| [n.label(), n.value(), n.description()])
+        .flatten()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Whether a text carries `auto` as a part of its own: the parts of the rule `modellwahl::fuehrt_auto` and words.
+fn mit_auto(t: &str) -> bool {
+    t.split(|c: char| ".-_:/@+".contains(c) || c.is_whitespace() || c == ',')
+        .any(|w| w.eq_ignore_ascii_case("auto"))
+}
+
+/// A node with this class or id: its name and description.
+fn name_und_beschreibung(l: &Lauf, kennung: &str) -> (String, Option<String>) {
+    let n = l
+        .mit_kennung(kennung)
+        .and_then(|id| l.baum.get(&id))
+        .unwrap_or_else(|| panic!("kein Knoten {kennung}"));
+    (
+        n.label().unwrap_or_default().to_owned(),
+        n.description().map(str::to_owned),
+    )
+}
+
+#[test]
+fn a_row_of_the_sidebar_shows_the_quiet_hint_and_the_reason_in_plain_words() {
+    let l = mit_modellwahl();
+    // the name says the hint like the page (`aria-label` „…, Modell von der Werkbank gewählt“), the description the reason
+    assert_eq!(
+        name_und_beschreibung(&l, "sitzung-s-1"),
+        (
+            "Planung Pilot, s-1, läuft, Modell von der Werkbank gewählt".to_owned(),
+            Some(GRUND_WERKBANK.to_owned())
+        )
+    );
+    assert_eq!(
+        name_und_beschreibung(&l, "sitzung-s-3"),
+        (
+            "Datenabgleich, s-3, beendet · Code 0, Von der Werkbank angepasst".to_owned(),
+            Some(GRUND_UNGEPRUEFT.to_owned())
+        )
+    );
+    // without the field the row stays as today
+    assert_eq!(
+        name_und_beschreibung(&l, "sitzung-s-2"),
+        ("Abnahme Fenster, s-2, läuft".to_owned(), None)
+    );
+    // the hint is a third line: the row is one line higher than a row without it
+    let hoehe = |k: &str| {
+        l.mit_kennung(k)
+            .and_then(|id| l.baum.get(&id))
+            .and_then(Node::bounds)
+            .map_or(0.0, |b| b.y1 - b.y0)
+    };
+    let (mit, ohne) = (hoehe("sitzung-s-1"), hoehe("sitzung-s-2"));
+    assert!(mit > ohne + 10.0, "Zeile mit Hinweis {mit}, ohne {ohne}");
+    // a code of the contract is never text
+    for t in alle_texte(&l) {
+        assert!(
+            !t.contains("modellwahl.") && !t.contains("_effort"),
+            "Code im Text: {t}"
+        );
+    }
+}
+
+#[test]
+fn the_window_sessions_names_the_hint_at_each_option_and_the_reason_of_the_chosen_one() {
+    let mut l = mit_modellwahl();
+    l.klick(l.mit_kennung("B08"), "B08");
+    let optionen: Vec<String> = l
+        .reihe()
+        .iter()
+        .filter_map(|id| l.baum.get(id))
+        .filter(|n| n.role() == Role::ListBoxOption)
+        .filter_map(|n| n.label().map(str::to_owned))
+        .collect();
+    assert_eq!(
+        optionen,
+        [
+            "Planung Pilot · läuft · Modell von der Werkbank gewählt",
+            "Abnahme Fenster · läuft",
+            "Datenabgleich · beendet · Code 0 · Von der Werkbank angepasst",
+            "Import Altbestand · beendet · Code 137",
+        ]
+    );
+    assert!(
+        l.mit_kennung("sitzung-modellgrund").is_none(),
+        "ohne gewählte Sitzung kein Grund"
+    );
+    // the chosen session with the field: the reason under the list, after the heading of the page
+    l.klick(
+        l.mit_name(Role::ListBoxOption, "Planung Pilot"),
+        "Option s-1",
+    );
+    assert_eq!(
+        name_und_beschreibung(&l, "sitzung-modellgrund").0,
+        format!("Start angepasst: {GRUND_WERKBANK}")
+    );
+    l.klick(
+        l.mit_name(Role::ListBoxOption, "Datenabgleich"),
+        "Option s-3",
+    );
+    assert_eq!(
+        name_und_beschreibung(&l, "sitzung-modellgrund").0,
+        format!("Start angepasst: {GRUND_UNGEPRUEFT}")
+    );
+    // a session without the field has no reason
+    l.klick(
+        l.mit_name(Role::ListBoxOption, "Abnahme Fenster"),
+        "Option s-2",
+    );
+    assert!(l.mit_kennung("sitzung-modellgrund").is_none());
+    for t in alle_texte(&l) {
+        assert!(
+            !t.contains("modellwahl.") && !t.contains("_effort"),
+            "Code im Text: {t}"
+        );
+    }
+}
+
+/// A route of `Startwahl` version 2 with its fixed model (`None`: the route has none) and the efforts of `copilot`.
+fn route(schluessel: &str, art: &str, modell: Option<&str>) -> Value {
+    json!({"schluessel": schluessel, "art": art, "klasse": "intern", "modell": modell,
+           "efforts": [{"harness": "copilot", "modell": modell.unwrap_or("auto"), "erlaubt": ["low", "medium"],
+                        "vorgabe": "medium"}]})
+}
+
+/// The events `Starten` the window sent.
+fn starts(l: &Lauf) -> Vec<Value> {
+    l.ereignisse()
+        .into_iter()
+        .filter(|e| e.get("art").and_then(Value::as_str) == Some("Starten"))
+        .collect()
+}
+
+/// Clicks the drop-down `kennung` open and then its entry `text`.
+fn waehle(l: &mut Lauf, kennung: &str, text: &str) {
+    let eintrag = |l: &Lauf| {
+        l.knoten(|n| {
+            n.author_id() == Some(kennung) && n.role() != Role::ComboBox && n.label() == Some(text)
+        })
+    };
+    // after a choice the first click on the drop-down left its list closed in this runner (measured): at most two clicks
+    for _ in 0..2 {
+        if eintrag(l).is_none() {
+            l.klick(l.mit_kennung(kennung), kennung);
+        }
+    }
+    l.klick(eintrag(l), text);
+}
+
+/// The hint of the start form when no model is choosable: the sentence of `modellwahl.keine_waehlbar` in `ansicht::woerter`.
+const KEIN_MODELL: &str = "Gerade ist kein Modell wählbar.";
+
+#[test]
+fn a_route_without_a_model_never_starts_and_never_offers_auto() {
+    for form in [Form::Ziel, Form::Heute] {
+        let mut l = Lauf::neu(form, |g| {
+            g.borrow_mut().startwahl_routen(json!([
+                route("copilot", "cloud", None),
+                route("cloud", "cloud", Some("sonnet")),
+            ]));
+        });
+        l.klick(l.mit_kennung("B08"), "B08");
+        // "+" empties the form, the first route `copilot` stands chosen; the route without a model: no choice of a model,
+        // no `auto` anywhere, the hint instead
+        waehle(&mut l, "route-wahl", "copilot");
+        assert!(
+            l.mit_kennung("modell-wahl").is_none(),
+            "{form:?}: keine Wahl ohne wählbares Modell"
+        );
+        let auto: Vec<String> = alle_texte(&l).into_iter().filter(|t| mit_auto(t)).collect();
+        assert!(auto.is_empty(), "{form:?}: auto im Baum: {auto:?}");
+        assert_eq!(
+            name_und_beschreibung(&l, "modell-hinweis").0,
+            KEIN_MODELL,
+            "{form:?}"
+        );
+        let start = l
+            .mit_kennung("sitzung-start")
+            .and_then(|id| l.baum.get(&id))
+            .expect("Starten");
+        assert!(start.is_disabled(), "{form:?}: Starten gesperrt");
+        assert_eq!(start.description(), Some(KEIN_MODELL), "{form:?}");
+        l.klick(l.mit_kennung("sitzung-start"), "Starten");
+        assert!(
+            starts(&l).is_empty(),
+            "{form:?}: kein Start: {:?}",
+            starts(&l)
+        );
+        // a route with its model: the choice shows it, and the start carries it
+        waehle(&mut l, "route-wahl", "cloud");
+        assert!(l.mit_kennung("modell-hinweis").is_none(), "{form:?}");
+        assert!(l.mit_kennung("modell-wahl").is_some(), "{form:?}");
+        l.klick(l.mit_kennung("sitzung-start"), "Starten");
+        let s = starts(&l);
+        assert_eq!(s.len(), 1, "{form:?}: {s:?}");
+        assert_eq!(
+            (s[0]["route"].as_str(), s[0]["modell"].as_str()),
+            (Some("cloud"), Some("sonnet")),
+            "{form:?}"
+        );
+        // back to the route without a model: blocked again, no second start
+        waehle(&mut l, "route-wahl", "copilot");
+        assert!(l.mit_kennung("modell-hinweis").is_some(), "{form:?}");
+        l.klick(l.mit_kennung("sitzung-start"), "Starten");
+        assert_eq!(starts(&l).len(), 1, "{form:?}");
+    }
+}
+
+#[test]
+fn a_fixed_model_with_auto_as_a_part_is_never_sent() {
+    // the cases of contract `modellwahl`, section 4, addendum 2: `auto` as a part in any spelling is never choosable,
+    // `autopilot` is
+    for (modell, startet) in [
+        ("auto", false),
+        ("AUTO", false),
+        ("gpt-5.6-luna-free-auto", false),
+        ("a.auto.b", false),
+        ("autopilot", true),
+        ("gpt-auton", true),
+    ] {
+        let mut l = Lauf::neu(Form::Ziel, |g| {
+            g.borrow_mut()
+                .startwahl_routen(json!([route("copilot", "cloud", Some(modell))]));
+        });
+        l.klick(l.mit_kennung("B08"), "B08");
+        assert_eq!(
+            l.mit_kennung("modell-hinweis").is_none(),
+            startet,
+            "{modell}"
+        );
+        l.klick(l.mit_kennung("sitzung-start"), "Starten");
+        let s = starts(&l);
+        if startet {
+            assert_eq!(s.len(), 1, "{modell}: {s:?}");
+            assert_eq!(s[0]["modell"].as_str(), Some(modell));
+        } else {
+            assert!(s.is_empty(), "{modell}: {s:?}");
+            assert!(
+                alle_texte(&l).iter().all(|t| !t.contains(modell)),
+                "{modell} steht als Wahl"
+            );
+        }
+    }
+}
+
+#[test]
+fn no_start_of_the_window_ever_carries_auto() {
+    // every route of the mock-up and the routes without a model: whatever is chosen, no event carries `auto` as model
+    let mut l = Lauf::neu(Form::Ziel, |g| {
+        g.borrow_mut().startwahl_routen(json!([
+            route("copilot", "cloud", None),
+            route("lokal", "lokal", Some("qwen3-coder")),
+            route("frei", "cloud", Some("free-auto")),
+        ]));
+    });
+    l.klick(l.mit_kennung("B08"), "B08");
+    for r in ["copilot", "lokal", "frei", "copilot"] {
+        waehle(&mut l, "route-wahl", r);
+        l.klick(l.mit_kennung("sitzung-start"), "Starten");
+    }
+    let s = starts(&l);
+    assert_eq!(s.len(), 1, "nur die Route mit Modell startet: {s:?}");
+    for e in &s {
+        let m = e["modell"].as_str().unwrap_or_default();
+        assert!(!m.is_empty() && !mit_auto(m), "Startmodell {m}");
+    }
+}
+
+/// What the start `s` carries of the form: route, model, customer, folder and name.
+fn formwerte(s: &Value) -> [Value; 5] {
+    ["route", "modell", "kunde", "arbeitsordner", "name"].map(|k| s[k].clone())
+}
+
+/// "+" empties the start form like the browser view (decision F1, `Startform::leeren`): the route, the customer, the folder and
+/// the name of the start before are gone; every choice stands on its first entry again, and the next start carries that.
+#[test]
+fn plus_empties_the_start_form() {
+    let mut l = Lauf::neu(Form::Ziel, |_| {});
+    l.klick(l.mit_kennung("B08"), "B08");
+    // the focus stands in the field "Name" (SE2 point 2)
+    l.bild(vec![Event::Text("Erster Versuch".into())]);
+    l.aktion(
+        l.mit_kennung("arbeitsordner-eingabe"),
+        Action::Focus,
+        "Arbeitsordner",
+    );
+    l.bild(vec![Event::Text("/heim/beispiel/projekt".into())]);
+    waehle(&mut l, "route-wahl", "lokal");
+    waehle(&mut l, "kunde-wahl", "kunde-nord");
+    l.klick(l.mit_kennung("sitzung-start"), "Starten");
+    let s = starts(&l);
+    assert_eq!(s.len(), 1, "{s:?}");
+    assert_eq!(
+        formwerte(&s[0]),
+        [
+            json!("lokal"),
+            json!("qwen3-coder"),
+            json!("kunde-nord"),
+            json!("/heim/beispiel/projekt"),
+            json!("Erster Versuch")
+        ]
+    );
+    if l.mit_kennung("B68").is_some() {
+        l.klick(l.mit_name(Role::Button, "Schließen"), "Schließen");
+    }
+    assert!(l.mit_kennung("B68").is_none(), "Fenster Sitzungen zu");
+    // "+" again: the first route with its model, without a customer, folder and name empty
+    l.klick(l.mit_kennung("B08"), "B08");
+    l.klick(l.mit_kennung("sitzung-start"), "Starten");
+    let s = starts(&l);
+    assert_eq!(s.len(), 2, "{s:?}");
+    assert_eq!(
+        formwerte(&s[1]),
+        [
+            json!("cloud"),
+            json!("sonnet"),
+            Value::Null,
+            json!(""),
+            json!("")
+        ]
+    );
+}

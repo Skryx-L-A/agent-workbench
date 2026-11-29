@@ -33,3 +33,6 @@ rustix = { version = "1", default-features = false, features = ["std", "process"
 
 [lints]
 workspace = true
+
+[target.'cfg(windows)'.dependencies]
+dllsuche = { path = "../dllsuche" }

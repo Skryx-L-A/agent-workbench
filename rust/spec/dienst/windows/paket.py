@@ -1,0 +1,182 @@
+"""paket.py: builds the Windows package of the outside cases of the contract `dienst` (section 21d). Standard library only.
+
+  python3 -I -B paket.py <ziel>       writes the package into <ziel> (a folder that must not exist yet)
+  python3 -I -B paket.py --pruefe     applies every replacement in memory and checks nicht_anwendbar.json; writes nothing
+
+The sources stay unchanged: `rust/crates/dienst/tests/werkzeug/` (check client, runner, reference decoder, settings) and the cases
+`tests/faelle/` with `tests/erwartet/`. The package holds byte-for-byte copies of the cases, the expectations, the decoder and the
+settings, and the Windows copies `pruefclient_win.py` and `test_aussen_win.py` made by the replacements below, together with
+`win_anpassung.py`, `nicht_anwendbar.json` and `lauf.ps1` from this folder. Exit 0 done, 1 a replacement or the list does not fit,
+2 call error.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+HIER = Path(__file__).resolve().parent
+sys.path.insert(0, str(HIER))
+import winpaket  # noqa: E402
+
+CRATE_TESTS = HIER.parent.parent.parent / "crates" / "dienst" / "tests"
+WERKZEUG = CRATE_TESTS / "werkzeug"
+
+
+def pruefclient_windows(quelle: str) -> str:
+    """The Windows copy of `pruefclient.py` (contract section 21 point 13 and section 21b)."""
+    t = winpaket.Text("pruefclient.py", quelle)
+    t.r("import ra_ref  # noqa: E402\n",
+        "import ra_ref  # noqa: E402\nsys.path.insert(0, HIER)\nimport win_anpassung as win  # noqa: E402\nwin.einsetzen()\n")
+    # the modes become access lists
+    t.r("os.chmod(", "win.chmod(", None)
+    # paths of the start file: with `/` at the start, without drive (point 10)
+    t.r('''            if x == "@dienst":
+                return os.path.abspath(os.environ["DI_BIN"])''', '''            if x == "@dienst":
+                return win.unix_pfad(os.environ["DI_BIN"])''')
+    t.r('''            if x == "@bestand":
+                return self.bestand_datei
+            if x == "@gespraeche":
+                return self.gs_dir
+            if x == "@firmenvorgabe":
+                return self.fv_datei
+            return x.replace("@ziellisten", self.zl_dir).replace("@laufzeit", self.lz_dir).replace("@marker_zaehl", self.mz_dir).replace("@marker_datei", self.mk_datei).replace("@sitzungen", self.sitz_dir).replace("@ordner", self.pfad_ordner)''',
+        '''            if x == "@bestand":
+                return win.u(self.bestand_datei)
+            if x == "@gespraeche":
+                return win.u(self.gs_dir)
+            if x == "@firmenvorgabe":
+                return win.u(self.fv_datei)
+            return x.replace("@ziellisten", win.u(self.zl_dir)).replace("@laufzeit", win.u(self.lz_dir)).replace("@marker_zaehl", win.u(self.mz_dir)).replace("@marker_datei", win.u(self.mk_datei)).replace("@sitzungen", win.u(self.sitz_dir)).replace("@ordner", win.unix_pfad(self.pfad_ordner))''')
+    t.r('''                    return f
+                return os.environ.get("DI_EINST") or os.path.join(HIER, "einstellungen", "vorfuehrung.json")''',
+        '''                    return win.u(f)
+                return win.u(os.environ.get("DI_EINST") or os.path.join(HIER, "einstellungen", "vorfuehrung.json"))''')
+    # the service in a process group of its own: CTRL_BREAK_EVENT reaches only it (point 5)
+    t.r('''        self.proc = subprocess.Popen([*beobacht_praefix(), os.environ["DI_BIN"], f], stdin=subprocess.DEVNULL, stdout=self.so, stderr=self.se,
+                                     env=env, cwd=self.base)''', '''        self.proc = subprocess.Popen([*beobacht_praefix(), os.environ["DI_BIN"], f], stdin=subprocess.DEVNULL, stdout=self.so, stderr=self.se,
+                                     env=env, cwd=self.base, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)''')
+    t.r('''            try:
+                if stat.S_ISSOCK(os.stat(self.pfad_socket).st_mode):
+                    break
+            except OSError:
+                pass''', '''            if win.ist_socket(self.pfad_socket):
+                break''')
+    # measurement: access lists and `netstat` (netstat shows no AF_UNIX socket, so the positive control of lsof has no counterpart)
+    t.r('''        st = os.stat(self.pfad_socket)
+        od = os.stat(self.pfad_ordner)
+        # positive control: lsof must see this program, shown by its own Unix socket in the same kind of output; without that, a count of 0
+        # network sockets would mean nothing (a program that is not observable shows 0 lines for everything)
+        unix = lsof_zeilen(self.proc.pid, "-U")
+        ordner, name = os.path.basename(os.path.dirname(self.pfad_socket)), os.path.basename(self.pfad_socket)
+        if not any(ordner in z and name in z for z in unix):
+            raise Umgebung("Positivkontrolle: lsof sieht den Unix-Socket des Dienstes nicht (%d Zeilen mit -U); der Dienst waere fuer die "
+                           "Pruefung der Netzwerk-Sockets unsichtbar" % len(unix))
+        zeilen = lsof_zeilen(self.proc.pid, "-i")
+        self.gemessen = {"ordner_modus": "%04o" % (od.st_mode & 0o7777), "socket_modus": "%04o" % (st.st_mode & 0o7777),
+                         "netz_sockets": len(zeilen)}''', '''        self.gemessen = {"ordner_modus": win.modus(self.pfad_ordner), "socket_modus": win.modus(self.pfad_socket),
+                         "netz_sockets": win.netz_sockets(self.proc.pid)}''')
+    t.r('''            self.proc.send_signal(signal.SIGTERM)''', '''            self.proc.send_signal(signal.CTRL_BREAK_EVENT)''')
+    # `os.kill(pid, 0)` ends the process under Windows; `lebt` only asks
+    t.r('''            try:
+                os.kill(self.pid_kind, 0)
+                kind = False
+            except ProcessLookupError:
+                kind = True
+            except PermissionError:
+                kind = False''', '''            kind = not win.lebt(self.pid_kind)''')
+    t.r('''                try:
+                    os.kill(pid, 0)
+                    weg = False
+                except ProcessLookupError:
+                    pass
+                except PermissionError:
+                    weg = False''', '''                if win.lebt(pid):
+                    weg = False''')
+    # no exec under Windows: a copy of the program named laufkind.exe is the fixed child `lauf` (test build, point 13)
+    t.r('''        if self.laufkind is None:
+            self.laufkind = os.path.join(self.base, "laufkind")
+            dienst = os.path.abspath(os.environ["DI_BIN"])
+            with open(self.laufkind, "w") as h:
+                h.write("#!/usr/bin/python3 -I\\nimport os, sys\\nos.execv(%r, [%r, \\"--kind\\", \\"lauf\\"] + sys.argv)\\n" % (dienst, dienst))
+            win.chmod(self.laufkind, 0o755)
+        return self.laufkind''', '''        if self.laufkind is None:
+            self.laufkind = os.path.join(self.base, "laufkind.exe")
+            shutil.copyfile(os.path.abspath(os.environ["DI_BIN"]), self.laufkind)
+        return win.unix_pfad(self.laufkind)''')
+    t.r('''        shutil.rmtree(self.base, ignore_errors=True)''', '''        if not os.environ.get("DI_BEHALTEN"):
+            shutil.rmtree(self.base, ignore_errors=True)''')
+    t.r('''    except (Umgebung, KeyError, OSError) as e:
+        print("pruefclient: Umgebung: %r" % (e,), file=sys.stderr)''', '''    except (Umgebung, KeyError, OSError) as e:
+        if os.environ.get("DI_SPUR"):
+            import traceback
+            traceback.print_exc()
+        print("pruefclient: Umgebung: %r" % (e,), file=sys.stderr)''')
+    # a folder of another owner whose list allows only it (point 13: SYSTEM)
+    t.r("""        elif art == "absolut":
+            for k in sp["absolut"]:""", """        elif art == "absolut" and os.name == "nt":
+            pfad = "C:\\\\System Volume Information"
+            if not os.path.isdir(pfad):
+                raise Umgebung("kein Ordner eines anderen Besitzers")
+        elif art == "absolut":
+            for k in sp["absolut"]:""")
+    t.r("            os.mkfifo(self.mk_datei, 0o600)", "            raise Umgebung(\"FIFO gibt es unter Windows nicht\")")
+    # an elevated account makes files with the owner Administrators; under Unix they belong to the user
+    t.r("""    def start(self):
+        self.ordner()
+""", """    def start(self):
+        self.ordner()
+        win.besitz_alles(self.base)
+""")
+    # DI-L11: the account of this run is DOMAIN\\name of the own token, the system `windows`; Windows has no uid, so `uid` stays as
+    # the service reports it (a case that expects the placeholder `@uid` stays red under Windows)
+    t.r('''                import pwd
+                # under Linux the service runs in the user namespace of beobacht_praefix (section 16): there the own uid is 0
+                eigen_uid = 0 if beobacht_praefix() else os.geteuid()
+                eigen = {"uid": eigen_uid, "name": pwd.getpwuid(eigen_uid).pw_name,
+                         "system": "linux" if sys.platform.startswith("linux") else "macos"}''',
+        '''                eigen = {"uid": object(), "name": os.environ.get("USERDOMAIN", "") + "\\\\" + os.environ.get("USERNAME", ""),
+                         "system": "windows"}''')
+    # DI-L5: the Bestand names paths in the form of the start file; its mode is the access list
+    t.r('''                    r["bestand"] = json.loads(h.read().replace(self.pfad_ordner, "@ordner"))
+                r["bestand_modus"] = "%04o" % stat.S_IMODE(os.lstat(self.bestand_datei).st_mode)''',
+        '''                    r["bestand"] = json.loads(h.read().replace(win.unix_pfad(self.pfad_ordner), "@ordner"))
+                r["bestand_modus"] = win.modus(self.bestand_datei)''')
+    # DI-L3: the mode of lauf.gespraeche that the case set comes back from the case (st_mode has no Unix mode under Windows)
+    t.r('''            modus = os.stat(self.gs_dir).st_mode & 0o7777''',
+        '''            modus = int((self.fall.get("gespraeche") or {}).get("modus", "0700"), 8)''')
+    # DI-L3: the names below the outside folder with `/` as under Unix (os.path.normpath gives `\` under Windows)
+    t.r('''            r["aussen_inhalt"] = sorted(aussen) if os.path.isdir(self.aussen_dir) else None''',
+        '''            r["aussen_inhalt"] = sorted(a.replace("\\\\", "/") for a in aussen) if os.path.isdir(self.aussen_dir) else None''')
+    # DI-E2: `os.rename` onto an existing file fails under Windows; `os.replace` is the rename of POSIX
+    t.r('''            os.rename(neu, self.fv_datei)''', '''            os.replace(neu, self.fv_datei)''')
+    return t.s
+
+
+def bauen(ziel: Path | None) -> int:
+    """Builds the package into `ziel` (None: only the check). Returns the exit code."""
+    try:
+        pc = pruefclient_windows((WERKZEUG / "pruefclient.py").read_text(encoding="utf-8"))
+        ta = winpaket.laeufer_windows((WERKZEUG / "test_aussen.py").read_text(encoding="utf-8"), "DI", "dl-")
+        na = winpaket.liste_pruefen(HIER / "nicht_anwendbar.json", CRATE_TESTS / "faelle")
+    except winpaket.Passt as e:
+        print("paket.py: passt nicht: %s" % e, file=sys.stderr)
+        return 1
+    faelle = sorted(p.stem for p in (CRATE_TESTS / "faelle").glob("*.json"))
+    if ziel is None:
+        print("paket.py --pruefe: %d Faelle, davon %d nicht anwendbar; alle Ersetzungen passen" % (len(faelle), len(na)))
+        return 0
+    ziel.mkdir(parents=True)
+    winpaket.schreiben(ziel, "pruefclient_win.py", pc)
+    winpaket.schreiben(ziel, "test_aussen_win.py", ta)
+    for name in ("win_anpassung.py", "nicht_anwendbar.json", "lauf.ps1"):
+        winpaket.schreiben(ziel, name, (HIER / name).read_text(encoding="utf-8"))
+    n = winpaket.kopieren(WERKZEUG / "referenz", ziel / "referenz")
+    n += winpaket.kopieren(WERKZEUG / "einstellungen", ziel / "einstellungen")
+    n += winpaket.kopieren(CRATE_TESTS / "faelle", ziel / "aussentests" / "faelle")
+    n += winpaket.kopieren(CRATE_TESTS / "erwartet", ziel / "aussentests" / "erwartet")
+    print("paket.py: %s: %d Faelle, davon %d nicht anwendbar, %d Dateien kopiert" % (ziel, len(faelle), len(na), n))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(bauen(winpaket.ziel_anlegen(sys.argv)))

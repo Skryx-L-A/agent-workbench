@@ -39,3 +39,6 @@ signal-hook = "0.4"
 
 [lints]
 workspace = true
+
+[target.'cfg(windows)'.dependencies]
+dllsuche = { path = "../dllsuche" }

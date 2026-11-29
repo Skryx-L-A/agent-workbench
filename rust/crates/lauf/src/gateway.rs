@@ -1,0 +1,840 @@
+//! The command of the admin `werkbank-gateway` (contract paket, section "werkbank-gateway"; contract 2, section "Vorgabe der
+//! Firma"; decision of the operator, 29.11.2026).
+//!
+//! The address of the gateway of the firm is a matter of the admin. `setzen` writes `ziel` (and `modell`, when given) of the
+//! route `lokal` into the default of the firm (`/etc/werkbank/vorgabe.json`) and into the working copy of the user (the
+//! settings file that `lauf.json` names), both with the same value, and changes nothing else. Afterwards the working copy
+//! passes the check of "Lauf starten" against the default (step 4b, [`vorgabe::pruefen`]).
+//!
+//! One source for the rule: the new content of both files is read with the reader of contract 2 ([`einstellungen::lesen`])
+//! and checked with the intersection rule of `lauf` ([`vorgabe::pruefen`]) before a byte is written. Only the bytes of the
+//! two values change; the rest of each file stays byte for byte (checked by reading the new text again and comparing it with
+//! the old value tree that differs only in those fields).
+//!
+//! Every step works on descriptors: each folder from `/` down is opened with `O_NOFOLLOW` and `O_DIRECTORY` relative to the
+//! one before and checked with `fstat`; each file is opened with `O_NOFOLLOW` and checked with `fstat` before a byte is read.
+//! A new file comes as a temporary file in the same open folder (`O_CREAT|O_EXCL|O_NOFOLLOW`, owner and mode of the old file,
+//! `fsync`) and reaches its name by `renameat` relative to that folder. No step opens a path text that the user could
+//! redirect. The default is written first, the working copy second; when the second fails, the old default comes back.
+
+use std::ffi::{OsStr, OsString};
+use std::fs::File;
+use std::io::{Read, Write};
+use std::os::fd::OwnedFd;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Component, Path, PathBuf};
+
+use einstellungen::json::{self, Wert};
+use einstellungen::{Einstellungen, Routenart};
+use rustix::fs::{AtFlags, FileType, Mode, OFlags};
+
+use crate::dateien::modus_von;
+use crate::fehler::Fehler;
+use crate::konfig::{self, Konfig};
+use crate::ziele::vorgabe;
+
+/// The key of the route whose target and model the command sets.
+pub const ROUTE: &str = "lokal";
+
+/// The folder of the data of the package (contract paket): the folder of the user is `<DATEN>/<nutzer>`.
+pub const DATEN: &str = "/var/lib/werkbank";
+
+/// The first-start profile, the template of the default (postinst step 2d).
+pub const VORLAGE: &str = "/usr/share/werkbank/probelauf/erststart.json";
+
+/// The name of the working copy in the folder of the user.
+const KOPIE_NAME: &str = "einstellungen.json";
+
+/// The largest file in bytes (the limit of contract 2).
+const DATEI_MAX: u64 = 65_536;
+
+/// The exit codes of the command (contract paket, section "werkbank-gateway"). Every code but 0 and [`Code::Halb`] means:
+/// no file changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Code {
+    /// 64: wrong call.
+    Aufruf,
+    /// 65: the address or the model breaks the form of the route `lokal` (contract 2), or the model carries `auto`.
+    Form,
+    /// 66: `lauf.json`, the default, the template or the working copy is missing or broken, or has no route `lokal`.
+    Fehlt,
+    /// 67: the user is unclear (none in `lauf.json`, `SUDO_USER` or `--nutzer` names another one).
+    Nutzer,
+    /// 70: writing failed and so did the way back: the default is new, the working copy old.
+    Halb,
+    /// 72: a link, no regular file or folder, a foreign owner, writable by group or others, or not readable.
+    Unsicher,
+    /// 74: writing failed; everything is as before.
+    Schreiben,
+    /// 77: not root.
+    KeinRoot,
+    /// 78: the working copy would not pass the check of `lauf` with the new value either (another deviation).
+    Abweichend,
+}
+
+impl Code {
+    /// The exit code.
+    #[must_use]
+    pub fn wert(self) -> u8 {
+        match self {
+            Code::Aufruf => 64,
+            Code::Form => 65,
+            Code::Fehlt => 66,
+            Code::Nutzer => 67,
+            Code::Halb => 70,
+            Code::Unsicher => 72,
+            Code::Schreiben => 74,
+            Code::KeinRoot => 77,
+            Code::Abweichend => 78,
+        }
+    }
+
+    /// The fixed sentence of the code (ASCII, no path, no content).
+    #[must_use]
+    pub fn satz(self) -> &'static str {
+        match self {
+            Code::Aufruf => {
+                "Aufruf: werkbank-gateway setzen [--nutzer <name>] <adresse> [<modell>] | zeigen | erneuern"
+            }
+            Code::Form => {
+                "Adresse oder Modell haben nicht die Form der Route lokal (Vertrag 2); nichts geaendert"
+            }
+            Code::Fehlt => {
+                "lauf.json, vorgabe.json, die Vorlage oder die Arbeitskopie fehlt, ist kaputt oder hat keine Route lokal; nichts geaendert"
+            }
+            Code::Nutzer => {
+                "der Nutzer ist nicht eindeutig (lauf.json, SUDO_USER, --nutzer); nichts geaendert"
+            }
+            Code::Halb => {
+                "Schreiben und Rueckgang gescheitert: vorgabe.json ist neu, die Arbeitskopie alt; lauf lehnt jeden Start ab, bis ein Aufruf gelingt"
+            }
+            Code::Unsicher => {
+                "eine Datei oder ein Ordner ist ein Verweis, gehoert einem anderen, ist fuer andere schreibbar oder nicht lesbar; nichts geaendert"
+            }
+            Code::Schreiben => "Schreiben gescheitert; nichts geaendert",
+            Code::KeinRoot => "nur als root (sudo werkbank-gateway ...); nichts geaendert",
+            Code::Abweichend => {
+                "die Arbeitskopie weicht von der Vorgabe ab (Pruefung von lauf); nichts geaendert"
+            }
+        }
+    }
+}
+
+/// The places the command works on; [`Orte::auslieferung`] in the delivered build, a folder of the test otherwise.
+/// Every path is absolute and taken below `wurzel`: the walk over descriptors starts at `wurzel` and checks it like any
+/// folder above the default.
+#[derive(Debug, Clone)]
+pub struct Orte {
+    /// The folder where every walk starts: `/` in the delivered build.
+    pub wurzel: PathBuf,
+    /// `lauf.json`.
+    pub konfig: PathBuf,
+    /// The default of the firm.
+    pub vorgabe: PathBuf,
+    /// The folder of the data of the package.
+    pub daten: PathBuf,
+    /// The first-start profile.
+    pub vorlage: PathBuf,
+    /// The owner a root file may have besides root ([`vorgabe::zweiter_eigner`]; `None` in the delivered build).
+    pub zweiter: Option<u32>,
+    /// Owner and group of a default that `erneuern` makes new (root:root in the delivered build).
+    pub neu_eigner: (u32, u32),
+}
+
+impl Orte {
+    /// The places of the delivered build.
+    #[must_use]
+    pub fn auslieferung() -> Orte {
+        Orte {
+            wurzel: PathBuf::from("/"),
+            konfig: PathBuf::from(konfig::KONFIG_PFAD),
+            vorgabe: PathBuf::from(vorgabe::VORGABE_PFAD),
+            daten: PathBuf::from(DATEN),
+            vorlage: PathBuf::from(VORLAGE),
+            zweiter: None,
+            neu_eigner: (0, 0),
+        }
+    }
+}
+
+/// What a call did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ausgang {
+    /// Values written; the old target and model of the default.
+    Gesetzt {
+        /// The old target of the route `lokal` in the default.
+        ziel_alt: String,
+        /// The old model of the route `lokal` in the default.
+        modell_alt: String,
+    },
+    /// The values stood so already; nothing written.
+    Unveraendert,
+}
+
+/// A file read through descriptors: its open folder, its name, its bytes and owner, group and mode.
+#[derive(Debug)]
+struct Offen {
+    ordner: OwnedFd,
+    name: OsString,
+    bytes: Vec<u8>,
+    uid: u32,
+    gid: u32,
+    modus: u32,
+}
+
+/// The parts of an absolute plain path after `/`: only plain names, no `.`, no `..`.
+fn alle_teile(pfad: &Path) -> Result<Vec<&OsStr>, Code> {
+    if !pfad.has_root() {
+        return Err(Code::Unsicher);
+    }
+    pfad.components()
+        .skip(1)
+        .map(|teil| match teil {
+            Component::Normal(t) => Ok(t),
+            _ => Err(Code::Unsicher),
+        })
+        .collect()
+}
+
+/// The parts of an absolute plain path: the folders and the last name.
+fn teile(pfad: &Path) -> Result<(Vec<&OsStr>, &OsStr), Code> {
+    let teile = alle_teile(pfad)?;
+    let Some((name, ordner)) = teile.split_last() else {
+        return Err(Code::Unsicher);
+    };
+    Ok((ordner.to_vec(), name))
+}
+
+fn fehler_von(e: rustix::io::Errno) -> Code {
+    if e == rustix::io::Errno::NOENT {
+        Code::Fehlt
+    } else {
+        Code::Unsicher
+    }
+}
+
+fn oeffnen(ordner: &OwnedFd, name: &OsStr, flags: OFlags) -> Result<OwnedFd, Code> {
+    rustix::fs::openat(
+        ordner,
+        name,
+        flags
+            .union(OFlags::RDONLY)
+            .union(OFlags::NOFOLLOW)
+            .union(OFlags::CLOEXEC)
+            .union(OFlags::NONBLOCK),
+        Mode::empty(),
+    )
+    .map_err(fehler_von)
+}
+
+/// The kind, owner and mode of an open descriptor.
+fn art_von(fd: &OwnedFd) -> Result<(FileType, u32, u32, u32), Code> {
+    let st = rustix::fs::fstat(fd).map_err(|_| Code::Unsicher)?;
+    Ok((
+        FileType::from_raw_mode(st.st_mode),
+        st.st_uid,
+        st.st_gid,
+        modus_von(&st),
+    ))
+}
+
+/// Opens the folders `teile` from `wurzel` down; each, `wurzel` too, must pass the rule of a folder above the default
+/// ([`vorgabe::ordner_gut`]).
+fn ordner_gehen(wurzel: &Path, teile: &[&OsStr], zweiter: Option<u32>) -> Result<OwnedFd, Code> {
+    let mut ordner = rustix::fs::open(
+        wurzel,
+        OFlags::RDONLY
+            .union(OFlags::DIRECTORY)
+            .union(OFlags::CLOEXEC),
+        Mode::empty(),
+    )
+    .map_err(|_| Code::Unsicher)?;
+    let pruefen = |fd: &OwnedFd, letzter: bool| -> Result<(), Code> {
+        let (art, eigner, _, modus) = art_von(fd)?;
+        if vorgabe::ordner_gut(art, eigner, modus, zweiter, letzter) {
+            Ok(())
+        } else {
+            Err(Code::Unsicher)
+        }
+    };
+    pruefen(&ordner, teile.is_empty())?;
+    for (i, teil) in teile.iter().enumerate() {
+        ordner = oeffnen(&ordner, teil, OFlags::DIRECTORY)?;
+        pruefen(&ordner, i + 1 == teile.len())?;
+    }
+    Ok(ordner)
+}
+
+/// Reads the file `name` in the open folder `ordner`; `regel` judges kind, owner and mode before a byte is read.
+fn datei_lesen(
+    ordner: OwnedFd,
+    name: &OsStr,
+    regel: impl Fn(FileType, u32, u32) -> bool,
+) -> Result<Offen, Code> {
+    let fd = oeffnen(&ordner, name, OFlags::empty())?;
+    let (art, uid, gid, modus) = art_von(&fd)?;
+    if !regel(art, uid, modus) {
+        return Err(Code::Unsicher);
+    }
+    let mut bytes = Vec::new();
+    File::from(fd)
+        .take(DATEI_MAX + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| Code::Unsicher)?;
+    if bytes.len() as u64 > DATEI_MAX {
+        return Err(Code::Unsicher);
+    }
+    Ok(Offen {
+        ordner,
+        name: name.to_os_string(),
+        bytes,
+        uid,
+        gid,
+        modus,
+    })
+}
+
+/// Reads a file of root (`lauf.json`, the default, the template) below `wurzel`: the rules of [`vorgabe::lesen_bytes`].
+fn root_datei(wurzel: &Path, pfad: &Path, zweiter: Option<u32>) -> Result<Offen, Code> {
+    let (ordner_teile, name) = teile(pfad)?;
+    let ordner = ordner_gehen(wurzel, &ordner_teile, zweiter)?;
+    datei_lesen(ordner, name, |art, eigner, modus| {
+        vorgabe::datei_gut(art, eigner, modus, zweiter)
+    })
+}
+
+/// Reads `lauf.json` with the rules of the default and the reader of `lauf`.
+fn konfig_lesen(orte: &Orte) -> Result<Konfig, Code> {
+    let datei = root_datei(&orte.wurzel, &orte.konfig, orte.zweiter)?;
+    konfig::lesen_text(&datei.bytes).ok_or(Code::Fehlt)
+}
+
+/// The form of a user name of postinst step 1: `[a-z_][a-z0-9_-]*`, not `root`.
+#[must_use]
+pub fn nutzer_form(name: &str) -> bool {
+    let mut zeichen = name.bytes();
+    let erstes_gut = zeichen
+        .next()
+        .is_some_and(|z| z.is_ascii_lowercase() || z == b'_');
+    erstes_gut
+        && zeichen.all(|z| z.is_ascii_lowercase() || z.is_ascii_digit() || z == b'_' || z == b'-')
+        && name != "root"
+}
+
+/// The user of the package and its uid from `lauf.json`: `einstellungen` is `<daten>/<nutzer>/einstellungen.json` and
+/// `sitzungen` is `<daten>/s/<uid>` (postinst step 2a).
+///
+/// # Errors
+/// [`Code::Nutzer`] when either path has another form.
+pub fn nutzer_aus(konfig: &Konfig, daten: &Path) -> Result<(String, u32), Code> {
+    let name = konfig
+        .einstellungen
+        .strip_prefix(daten)
+        .ok()
+        .and_then(|rest| {
+            let mut teile = rest.components();
+            match (teile.next(), teile.next(), teile.next()) {
+                (Some(Component::Normal(n)), Some(Component::Normal(d)), None)
+                    if d == KOPIE_NAME =>
+                {
+                    n.to_str()
+                }
+                _ => None,
+            }
+        })
+        .filter(|n| nutzer_form(n))
+        .ok_or(Code::Nutzer)?;
+    let uid = konfig
+        .sitzungen
+        .strip_prefix(daten.join("s"))
+        .ok()
+        .and_then(|rest| rest.to_str())
+        // decimal digits without a leading zero or sign: the number written back is the same text
+        .and_then(|t| t.parse::<u32>().ok().filter(|u| u.to_string() == t))
+        .ok_or(Code::Nutzer)?;
+    Ok((name.to_string(), uid))
+}
+
+/// The choice of the user: `--nutzer` must name the user of `lauf.json`; without it a `SUDO_USER` in the form of postinst
+/// step 1 that names another user is a conflict.
+///
+/// # Errors
+/// [`Code::Nutzer`] on a conflict.
+pub fn nutzer_waehlen(paket: &str, angabe: Option<&str>, sudo: Option<&str>) -> Result<(), Code> {
+    match angabe {
+        Some(a) if a == paket => Ok(()),
+        Some(_) => Err(Code::Nutzer),
+        None => match sudo.filter(|s| nutzer_form(s)) {
+            Some(s) if s != paket => Err(Code::Nutzer),
+            _ => Ok(()),
+        },
+    }
+}
+
+/// The rule for the folder of the user: a folder owned by `uid` that neither the group nor others may write.
+#[must_use]
+pub fn nutzerordner_gut(art: FileType, eigner: u32, modus: u32, uid: u32) -> bool {
+    art == FileType::Directory && eigner == uid && modus & 0o022 == 0
+}
+
+/// The rule for the working copy: a regular file owned by `uid` that neither the group nor others may write.
+#[must_use]
+pub fn kopie_gut(art: FileType, eigner: u32, modus: u32, uid: u32) -> bool {
+    art == FileType::RegularFile && eigner == uid && modus & 0o022 == 0
+}
+
+/// Reads the working copy of `nutzer` (uid `uid`) through descriptors: the folders down to `daten` by the rule of the
+/// default, then the folder of the user (owned by `uid`, not writable by group or others), then the file (regular, owned
+/// by `uid`, not writable by group or others).
+fn kopie_lesen(orte: &Orte, nutzer: &str, uid: u32) -> Result<Offen, Code> {
+    let ordner_teile = alle_teile(&orte.daten)?;
+    let daten = ordner_gehen(&orte.wurzel, &ordner_teile, orte.zweiter)?;
+    let ordner = oeffnen(&daten, OsStr::new(nutzer), OFlags::DIRECTORY)?;
+    let (art, eigner, _, modus) = art_von(&ordner)?;
+    if !nutzerordner_gut(art, eigner, modus, uid) {
+        return Err(Code::Unsicher);
+    }
+    datei_lesen(ordner, OsStr::new(KOPIE_NAME), |art, eigner, modus| {
+        kopie_gut(art, eigner, modus, uid)
+    })
+}
+
+/// The fields of the route `lokal` in the value tree of a settings file.
+fn lokal_felder(wert: &mut Wert) -> Option<&mut Vec<(String, Wert)>> {
+    let Wert::Objekt(felder) = wert else {
+        return None;
+    };
+    let (_, Wert::Liste(routen)) = felder.iter_mut().find(|(n, _)| n == "routen")? else {
+        return None;
+    };
+    routen.iter_mut().find_map(|r| match r {
+        Wert::Objekt(f) if json::feld(f, "schluessel") == Some(&Wert::Text(ROUTE.into())) => {
+            Some(f)
+        }
+        _ => None,
+    })
+}
+
+/// `ziel` and `modell` of the route `lokal` as written in the file, when both are texts.
+#[must_use]
+pub fn lokal_werte(bytes: &[u8]) -> Option<(String, String)> {
+    let mut wert = json::lesen(bytes).ok()?;
+    let felder = lokal_felder(&mut wert)?;
+    match (json::feld(felder, "ziel"), json::feld(felder, "modell")) {
+        (Some(Wert::Text(z)), Some(Wert::Text(m))) => Some((z.clone(), m.clone())),
+        _ => None,
+    }
+}
+
+/// The text `text` with field `feld` of the route `lokal` set to `neu`, and nothing else changed: each place of the old
+/// value is tried, and exactly one must give the old value tree with only this field changed.
+fn feld_ersetzt(text: &[u8], feld: &str, neu: &str) -> Result<Vec<u8>, Code> {
+    let mut wert = json::lesen(text).map_err(|_| Code::Fehlt)?;
+    let felder = lokal_felder(&mut wert).ok_or(Code::Fehlt)?;
+    let Some((_, Wert::Text(alt))) = felder.iter_mut().find(|(n, _)| n == feld) else {
+        return Err(Code::Fehlt);
+    };
+    if alt == neu {
+        return Ok(text.to_vec());
+    }
+    let muster = json::text_schreiben(alt);
+    *alt = neu.to_string();
+    let ersatz = json::text_schreiben(neu);
+    let muster = muster.as_bytes();
+    let mut treffer = Vec::new();
+    for start in 0..text.len() {
+        if text[start..].starts_with(muster) {
+            let mut kandidat = text[..start].to_vec();
+            kandidat.extend_from_slice(ersatz.as_bytes());
+            kandidat.extend_from_slice(&text[start + muster.len()..]);
+            if json::lesen(&kandidat).as_ref() == Ok(&wert) {
+                treffer.push(kandidat);
+            }
+        }
+    }
+    if treffer.len() == 1 {
+        Ok(treffer.remove(0))
+    } else {
+        Err(Code::Fehlt)
+    }
+}
+
+/// The text `text` with `ziel` and, when given, `modell` of the route `lokal` set.
+///
+/// # Errors
+/// [`Code::Fehlt`] when the file is no JSON, has no route `lokal` with both fields as text, or the old value cannot be
+/// found at exactly one place.
+pub fn ersetzt(text: &[u8], ziel: &str, modell: Option<&str>) -> Result<Vec<u8>, Code> {
+    let text = feld_ersetzt(text, "ziel", ziel)?;
+    match modell {
+        Some(m) => feld_ersetzt(&text, "modell", m),
+        None => Ok(text),
+    }
+}
+
+/// Reads a settings file of contract 2 that has a route `lokal` of kind `lokal`.
+fn mit_lokal(bytes: &[u8]) -> Result<Einstellungen, Code> {
+    let e = einstellungen::lesen(bytes).map_err(|_| Code::Fehlt)?;
+    match e.route(ROUTE) {
+        Some(r) if r.art() == Routenart::Lokal => Ok(e),
+        _ => Err(Code::Fehlt),
+    }
+}
+
+/// The new content of both files and the check of `lauf` on it.
+///
+/// # Errors
+/// [`Code::Fehlt`] as [`ersetzt`]; [`Code::Form`] when a new file breaks contract 2 or the default carries a model with
+/// `auto`; [`Code::Abweichend`] when the new working copy does not pass the check against the new default.
+pub fn neu_bilden(
+    vorgabe_alt: &[u8],
+    kopie_alt: &[u8],
+    ziel: &str,
+    modell: Option<&str>,
+) -> Result<(Vec<u8>, Vec<u8>), Code> {
+    mit_lokal(vorgabe_alt)?;
+    mit_lokal(kopie_alt)?;
+    let vorgabe_neu = ersetzt(vorgabe_alt, ziel, modell)?;
+    let kopie_neu = ersetzt(kopie_alt, ziel, modell)?;
+    let ev = mit_lokal(&vorgabe_neu).map_err(|_| Code::Form)?;
+    let ek = mit_lokal(&kopie_neu).map_err(|_| Code::Form)?;
+    match vorgabe::pruefen(&ev, &ek) {
+        Ok(()) => Ok((vorgabe_neu, kopie_neu)),
+        Err(Fehler::VorgabeKaputt) => Err(Code::Form),
+        Err(_) => Err(Code::Abweichend),
+    }
+}
+
+/// A temporary name next to `name`, unique for this process.
+fn temp_name(name: &OsStr) -> OsString {
+    let mut t = OsString::from(".");
+    t.push(name);
+    t.push(format!(".gateway-{}", std::process::id()));
+    t
+}
+
+/// Writes `inhalt` into a new temporary file in the open folder with owner, group and mode, and syncs it.
+fn temp_schreiben(
+    ordner: &OwnedFd,
+    name: &OsStr,
+    inhalt: &[u8],
+    eigner: (u32, u32),
+    modus: u32,
+) -> Result<OsString, Code> {
+    let tmp = temp_name(name);
+    let fd = rustix::fs::openat(
+        ordner,
+        tmp.as_os_str(),
+        OFlags::WRONLY
+            .union(OFlags::CREATE)
+            .union(OFlags::EXCL)
+            .union(OFlags::NOFOLLOW)
+            .union(OFlags::CLOEXEC),
+        Mode::from_raw_mode(0o600),
+    )
+    .map_err(|_| Code::Schreiben)?;
+    let mut datei = File::from(fd);
+    let gut = datei.write_all(inhalt).is_ok()
+        && std::os::unix::fs::fchown(&datei, Some(eigner.0), Some(eigner.1)).is_ok()
+        && datei
+            .set_permissions(std::fs::Permissions::from_mode(modus & 0o7777))
+            .is_ok()
+        && datei.sync_all().is_ok();
+    if gut {
+        Ok(tmp)
+    } else {
+        weg(ordner, &tmp);
+        Err(Code::Schreiben)
+    }
+}
+
+fn weg(ordner: &OwnedFd, tmp: &OsStr) {
+    let _ = rustix::fs::unlinkat(ordner, tmp, AtFlags::empty());
+}
+
+/// Moves the temporary file onto its name in the same open folder and syncs the folder.
+fn umbenennen(ordner: &OwnedFd, tmp: &OsStr, name: &OsStr) -> Result<(), Code> {
+    rustix::fs::renameat(ordner, tmp, ordner, name).map_err(|_| Code::Schreiben)?;
+    let _ = rustix::fs::fsync(ordner);
+    Ok(())
+}
+
+/// Writes the new default and the new working copy (only those whose bytes change): default first, then the working copy;
+/// when the second fails, the old default comes back.
+fn paar_schreiben(
+    vorgabe_alt: &Offen,
+    vorgabe_neu: &[u8],
+    kopie_alt: &Offen,
+    kopie_neu: &[u8],
+) -> Result<(), Code> {
+    let v_aendern = vorgabe_neu != vorgabe_alt.bytes.as_slice();
+    let k_aendern = kopie_neu != kopie_alt.bytes.as_slice();
+    let tmp_v = if v_aendern {
+        Some(temp_schreiben(
+            &vorgabe_alt.ordner,
+            &vorgabe_alt.name,
+            vorgabe_neu,
+            (vorgabe_alt.uid, vorgabe_alt.gid),
+            vorgabe_alt.modus,
+        )?)
+    } else {
+        None
+    };
+    let tmp_k = if k_aendern {
+        match temp_schreiben(
+            &kopie_alt.ordner,
+            &kopie_alt.name,
+            kopie_neu,
+            (kopie_alt.uid, kopie_alt.gid),
+            kopie_alt.modus,
+        ) {
+            Ok(t) => Some(t),
+            Err(c) => {
+                if let Some(t) = &tmp_v {
+                    weg(&vorgabe_alt.ordner, t);
+                }
+                return Err(c);
+            }
+        }
+    } else {
+        None
+    };
+    if let Some(t) = &tmp_v
+        && let Err(c) = umbenennen(&vorgabe_alt.ordner, t, &vorgabe_alt.name)
+    {
+        weg(&vorgabe_alt.ordner, t);
+        if let Some(tk) = &tmp_k {
+            weg(&kopie_alt.ordner, tk);
+        }
+        return Err(c);
+    }
+    if let Some(tk) = &tmp_k
+        && umbenennen(&kopie_alt.ordner, tk, &kopie_alt.name).is_err()
+    {
+        weg(&kopie_alt.ordner, tk);
+        if tmp_v.is_none() {
+            return Err(Code::Schreiben);
+        }
+        let zurueck = temp_schreiben(
+            &vorgabe_alt.ordner,
+            &vorgabe_alt.name,
+            &vorgabe_alt.bytes,
+            (vorgabe_alt.uid, vorgabe_alt.gid),
+            vorgabe_alt.modus,
+        )
+        .and_then(|t| {
+            umbenennen(&vorgabe_alt.ordner, &t, &vorgabe_alt.name).inspect_err(|_| {
+                weg(&vorgabe_alt.ordner, &t);
+            })
+        });
+        return Err(if zurueck.is_ok() {
+            Code::Schreiben
+        } else {
+            Code::Halb
+        });
+    }
+    Ok(())
+}
+
+/// The command `setzen`: target (and model) of the route `lokal` in the default and in the working copy of the user of
+/// `lauf.json`, both the same. The caller checks root first.
+///
+/// # Errors
+/// The codes of [`Code`].
+pub fn setzen(
+    orte: &Orte,
+    angabe: Option<&str>,
+    sudo: Option<&str>,
+    ziel: &str,
+    modell: Option<&str>,
+) -> Result<Ausgang, Code> {
+    let konfig = konfig_lesen(orte)?;
+    let (nutzer, uid) = nutzer_aus(&konfig, &orte.daten)?;
+    nutzer_waehlen(&nutzer, angabe, sudo)?;
+    let vorgabe_alt = root_datei(&orte.wurzel, &orte.vorgabe, orte.zweiter)?;
+    let kopie_alt = kopie_lesen(orte, &nutzer, uid)?;
+    let (vorgabe_neu, kopie_neu) = neu_bilden(&vorgabe_alt.bytes, &kopie_alt.bytes, ziel, modell)?;
+    if vorgabe_neu == vorgabe_alt.bytes && kopie_neu == kopie_alt.bytes {
+        return Ok(Ausgang::Unveraendert);
+    }
+    let (ziel_alt, modell_alt) = lokal_werte(&vorgabe_alt.bytes).ok_or(Code::Fehlt)?;
+    paar_schreiben(&vorgabe_alt, &vorgabe_neu, &kopie_alt, &kopie_neu)?;
+    Ok(Ausgang::Gesetzt {
+        ziel_alt,
+        modell_alt,
+    })
+}
+
+/// What `zeigen` reads: target and model of the route `lokal` in the default and in the working copy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stand {
+    /// Target and model of the default.
+    pub vorgabe: (String, String),
+    /// Target and model of the working copy.
+    pub kopie: (String, String),
+}
+
+/// The command `zeigen`: reads only.
+///
+/// # Errors
+/// [`Code::Fehlt`], [`Code::Nutzer`] or [`Code::Unsicher`] as [`setzen`].
+pub fn zeigen(orte: &Orte) -> Result<Stand, Code> {
+    let konfig = konfig_lesen(orte)?;
+    let (nutzer, uid) = nutzer_aus(&konfig, &orte.daten)?;
+    let v = root_datei(&orte.wurzel, &orte.vorgabe, orte.zweiter)?;
+    let k = kopie_lesen(orte, &nutzer, uid)?;
+    mit_lokal(&v.bytes)?;
+    mit_lokal(&k.bytes)?;
+    Ok(Stand {
+        vorgabe: lokal_werte(&v.bytes).ok_or(Code::Fehlt)?,
+        kopie: lokal_werte(&k.bytes).ok_or(Code::Fehlt)?,
+    })
+}
+
+/// What `erneuern` did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Erneuert {
+    /// The template with target and model of the old default.
+    Uebernommen,
+    /// The template alone: there was no old default, or its values did not fit the template.
+    Vorlage,
+    /// The default stood so already.
+    Unveraendert,
+}
+
+/// The command `erneuern` (postinst step 2d): writes the template as the default and keeps target and model of the route
+/// `lokal` of the old default, when it has valid ones that the template takes.
+///
+/// # Errors
+/// [`Code::Fehlt`] when the template is missing or broken; [`Code::Unsicher`] when the template, the old default or a
+/// folder above breaks the rules; [`Code::Schreiben`] when writing fails.
+pub fn erneuern(orte: &Orte) -> Result<Erneuert, Code> {
+    let vorlage = root_datei(&orte.wurzel, &orte.vorlage, orte.zweiter)?;
+    mit_lokal(&vorlage.bytes)?;
+    let (ordner_teile, name) = teile(&orte.vorgabe)?;
+    let ordner = ordner_gehen(&orte.wurzel, &ordner_teile, orte.zweiter)?;
+    let alt = match datei_lesen(ordner, name, |art, eigner, modus| {
+        vorgabe::datei_gut(art, eigner, modus, orte.zweiter)
+    }) {
+        Ok(o) => Some(o),
+        Err(Code::Fehlt) => None,
+        Err(c) => return Err(c),
+    };
+    let werte = alt
+        .as_ref()
+        .filter(|o| mit_lokal(&o.bytes).is_ok())
+        .and_then(|o| lokal_werte(&o.bytes));
+    let uebernommen = werte.and_then(|(z, m)| {
+        let neu = ersetzt(&vorlage.bytes, &z, Some(&m)).ok()?;
+        let e = mit_lokal(&neu).ok()?;
+        let ohne_auto = !e
+            .routen()
+            .iter()
+            .any(|r| r.modell().is_some_and(modellwahl::fuehrt_auto));
+        ohne_auto.then_some(neu)
+    });
+    let (neu, art) = match uebernommen {
+        Some(n) => (n, Erneuert::Uebernommen),
+        None => (vorlage.bytes.clone(), Erneuert::Vorlage),
+    };
+    match alt {
+        Some(o) if o.bytes == neu => Ok(Erneuert::Unveraendert),
+        Some(o) => {
+            let tmp = temp_schreiben(&o.ordner, &o.name, &neu, orte.neu_eigner, 0o644)?;
+            umbenennen(&o.ordner, &tmp, &o.name).inspect_err(|_| weg(&o.ordner, &tmp))?;
+            Ok(art)
+        }
+        None => {
+            let ordner = ordner_gehen(&orte.wurzel, &ordner_teile, orte.zweiter)?;
+            let tmp = temp_schreiben(&ordner, name, &neu, orte.neu_eigner, 0o644)?;
+            umbenennen(&ordner, &tmp, name).inspect_err(|_| weg(&ordner, &tmp))?;
+            Ok(art)
+        }
+    }
+}
+
+/// One call of the command: `args` without the program name, `euid` the effective uid, `sudo` the value of `SUDO_USER`.
+/// Usage (64) comes before the check of root (77), as with `werkbank-ca-zulassung`; `zeigen` needs no root. The text goes
+/// to standard output, also with a code: `zeigen` prints its four lines when the pairs differ (78).
+pub fn befehl(
+    args: &[OsString],
+    orte: &Orte,
+    euid: u32,
+    sudo: Option<&str>,
+) -> (String, Result<(), Code>) {
+    let mut text = String::new();
+    let ergebnis = befehl_text(args, orte, euid, sudo, &mut text);
+    (text, ergebnis)
+}
+
+fn befehl_text(
+    args: &[OsString],
+    orte: &Orte,
+    euid: u32,
+    sudo: Option<&str>,
+    aus: &mut String,
+) -> Result<(), Code> {
+    let texte: Vec<&str> = args
+        .iter()
+        .map(|a| a.to_str().ok_or(Code::Aufruf))
+        .collect::<Result<_, _>>()?;
+    match texte.as_slice() {
+        ["zeigen"] => {
+            let s = zeigen(orte)?;
+            *aus = format!(
+                "vorgabe ziel {}\nvorgabe modell {}\narbeitskopie ziel {}\narbeitskopie modell {}\n",
+                s.vorgabe.0, s.vorgabe.1, s.kopie.0, s.kopie.1
+            );
+            if s.vorgabe == s.kopie {
+                Ok(())
+            } else {
+                Err(Code::Abweichend)
+            }
+        }
+        ["erneuern"] => {
+            if euid != 0 {
+                return Err(Code::KeinRoot);
+            }
+            *aus = match erneuern(orte)? {
+                Erneuert::Uebernommen => {
+                    "vorgabe.json erneuert; ziel und modell der Route lokal uebernommen\n"
+                }
+                Erneuert::Vorlage => "vorgabe.json erneuert aus der Vorlage\n",
+                Erneuert::Unveraendert => "vorgabe.json unveraendert\n",
+            }
+            .to_string();
+            Ok(())
+        }
+        ["setzen", rest @ ..] => {
+            let (angabe, werte) = match rest {
+                ["--nutzer", n, w @ ..] => (Some(*n), w),
+                w => (None, w),
+            };
+            let (ziel, modell) = match werte {
+                [z] if !z.starts_with('-') => (*z, None),
+                [z, m] if !z.starts_with('-') && !m.starts_with('-') => (*z, Some(*m)),
+                _ => return Err(Code::Aufruf),
+            };
+            if euid != 0 {
+                return Err(Code::KeinRoot);
+            }
+            *aus = match setzen(orte, angabe, sudo, ziel, modell)? {
+                Ausgang::Gesetzt {
+                    ziel_alt,
+                    modell_alt,
+                } => format!(
+                    "werkbank-gateway: Route lokal gesetzt: ziel {ziel} (vorher {ziel_alt}), modell {} (vorher {modell_alt}); vorgabe.json und Arbeitskopie gleich\n",
+                    modell.unwrap_or(&modell_alt)
+                ),
+                Ausgang::Unveraendert => {
+                    "werkbank-gateway: die Werte stehen schon so; nichts geaendert\n".to_string()
+                }
+            };
+            Ok(())
+        }
+        _ => Err(Code::Aufruf),
+    }
+}
+
+#[cfg(test)]
+mod tests;

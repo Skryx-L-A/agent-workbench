@@ -1,0 +1,28 @@
+[package]
+name = "dllsuche"
+version = "0.1.0"
+description = "Under Windows the first step of a program: libraries named without a path are loaded from System32 only (SetDefaultDllDirectories). Elsewhere the crate is empty."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# No dependency: the one Win32 call is declared against kernel32, which every Windows build of `std` links already.
+
+# The lints of the workspace with `unsafe_code = "deny"` instead of `forbid`, so that only the Windows module may allow it
+# (as in `dienst` and `bruecke`).
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+unused_qualifications = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+print_stdout = "warn"
+print_stderr = "warn"

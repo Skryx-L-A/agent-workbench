@@ -3,7 +3,7 @@
 //! hello of `peerkanal` is a viewer whose `wer` (only in the answer to `Zustand`) is the account of this test process, measured by
 //! the kernel; a viewer of `dienst.sock` has no `wer`. `konto` and `person` in an event are `feld_verboten` on both ways, a wrong
 //! hello gets no answer and one line on stderr, and the end removes both sockets.
-#![cfg(unix)] // the crate is Unix only (see `src/lib.rs`)
+#![cfg(unix)] // Unix only; under Windows see `rust/spec/dienst/windows/` (contract section 21d)
 
 mod gemeinsam;
 

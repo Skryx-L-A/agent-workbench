@@ -18,6 +18,11 @@ fn main() -> ExitCode {
 #[cfg(not(unix))]
 fn main() -> std::process::ExitCode {
     use std::io::Write;
+    // Windows: libraries named without a path come from System32 only (exit code 5 when that cannot be set)
+    #[cfg(windows)]
+    if let Some(code) = dllsuche::haerten("modellweg") {
+        return std::process::ExitCode::from(code);
+    }
     let _ = std::io::stderr().write_all(b"modellweg: nicht verfuegbar: only on Unix systems\n");
     std::process::ExitCode::from(2)
 }

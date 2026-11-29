@@ -1,0 +1,4 @@
+{
+  "zweck": "Faelle des sichtbaren Satzes, die unter Windows nicht anwendbar sind (Vertrag bruecke, Abschnitt 17 Punkt 13). Der Laeufer test_aussen_win.py faehrt sie nicht und zaehlt sie getrennt, nie als gruen. Stand 29.11.2026: keiner.",
+  "faelle": []
+}

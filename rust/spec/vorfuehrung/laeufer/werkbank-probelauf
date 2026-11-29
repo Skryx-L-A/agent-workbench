@@ -8,23 +8,28 @@ Ablauf:
  0. Schutz vor einem Kernabbild: RLIMIT_CORE weich 1 und hart 1 (Vertrag `dienst`, Abschnitt 16), unter Linux PR_SET_DUMPABLE 0; scheitert das, Exit 5 (Regel des Crates `kernabbild`).
  1. Datenordner /var/lib/werkbank/<nutzer>/ (<nutzer> = getpass.getuser()) pruefen: Er muss ein
     Ordner sein (kein Link) und dem Nutzer gehoeren. Sonst Exit 3 mit festem Satz.
- 2. Einrichtung, wenn `modellweg.schluessel` im Datenordner fehlt oder mit --neu-einrichten:
-    - Adresse des Gateways ohne Anzeige lesen. Form nach Vertrag 2 (Feld `ziel`): http oder https,
-      Host, Port, Pfad, der letzte Teil genau `v1`; http nur fuer 127.0.0.1. Die Adresse kommt in das Feld
-      `ziel` der Route mit "schluessel": "lokal" in `einstellungen.json`. Die Route wird nach dem
-      Schluessel gesucht, nie nach einem Index. Nur der Wert von `ziel` wird ersetzt, alle anderen
-      Bytes der Datei bleiben gleich. Geschrieben wird atomar: Temp-Datei 0600 im selben Ordner,
-      dann os.replace.
+ 2. Adresse des Gateways pruefen (Entscheid des Betreibers, 29.11.2026), bei jedem Aufruf und vor jeder Eingabe:
+    alt: "Einrichtung, wenn `modellweg.schluessel` im Datenordner fehlt oder mit --neu-einrichten: Adresse des Gateways ohne Anzeige lesen. ...
+    Die Adresse kommt in das Feld `ziel` der Route mit "schluessel": "lokal" in `einstellungen.json`. ... Nur der Wert von `ziel` wird ersetzt,
+    alle anderen Bytes der Datei bleiben gleich. Geschrieben wird atomar: Temp-Datei 0600 im selben Ordner, dann os.replace."
+    Der Befehl fragt die Adresse nicht mehr ab und schreibt `einstellungen.json` nie. Die Adresse setzt der Admin mit root in die Vorgabe der
+    Firma und in die Arbeitskopie (`sudo werkbank-gateway setzen <adresse>`); der Befehl nennt ihn nur im Satz und ruft ihn nie auf.
+    - Gelesen werden nur Bytes und JSON (kein Verweis wird verfolgt, hoechstens 65536 Byte): das Feld `ziel` der Route mit "schluessel": "lokal"
+      in `einstellungen.json` des Datenordners und dasselbe Feld in `/etc/werkbank/vorgabe.json`. Die Route wird nach dem Schluessel gesucht,
+      nie nach einem Index.
+    - Beide Werte muessen vorhanden sein, die Form nach Vertrag 2 (Feld `ziel`) haben (`adresse_ok`: http oder https, Host, Port, Pfad, der letzte
+      Teil genau `v1`; http nur fuer 127.0.0.1) und gleich sein. Sonst Exit 3 mit festem Satz ohne die Adresse (S_GATEWAY).
+    - Eine fehlende, nicht lesbare, zu grosse oder falsch geformte Vorgabe ist ebenfalls Exit 3, mit eigenem Satz (S_VORGABE). Eine fehlende, nicht
+      lesbare oder falsch geformte Einstellungsdatei bleibt Exit 3 mit S_EINST.
+ 2b. Einrichtung des Schluessels, wenn `modellweg.schluessel` im Datenordner fehlt oder mit --neu-einrichten:
     - Schluessel der IT ohne Anzeige lesen (getpass). Form nach Vertrag 8 Abschnitt 5: genau eine Zeile
       aus 1 bis 4096 Zeichen von 0x21 bis 0x7e. Ziel: `modellweg.schluessel`, reguelaere Datei, Modus
       genau 0600. Sie entsteht nie mit anderen Rechten: umask 077, os.open mit O_WRONLY|O_CREAT|O_EXCL|
       O_NOFOLLOW und 0600 auf eine Temp-Datei, dann os.replace.
-    - Eine falsche Form wird mit einem festen Satz abgewiesen (ohne den Wert). Je Eingabe gibt es
-      hoechstens drei Versuche, danach Exit 3.
-    - Weder Schluessel noch Adresse erscheinen auf stdout oder stderr, in der Ergebnisdatei oder in einer
-      anderen Datei als diesen beiden.
-    - Erst die Adresse und der Schluessel werden gelesen, dann die Einstellungsdatei geschrieben, zuletzt die
-      Schluesseldatei. Bricht die Einrichtung ab, fehlt der Schluessel, und der naechste Aufruf fragt erneut.
+    - Eine falsche Form wird mit einem festen Satz abgewiesen (ohne den Wert). Es gibt hoechstens drei Versuche, danach Exit 3.
+    - Der Schluessel erscheint nie auf stdout oder stderr, in der Ergebnisdatei oder in einer anderen Datei als dieser. Die Adresse liest der
+      Befehl nur zum Vergleich und gibt sie nie aus.
+    - Bricht die Einrichtung ab, fehlt der Schluessel, und der naechste Aufruf fragt erneut.
  3. Danach laeuft
         python3 -I -B /usr/lib/werkbank/probelauf/drehbuch.py probelauf --ergebnis <datei> \\
             --konfig /usr/share/werkbank/probelauf/konfig.json
@@ -41,6 +46,7 @@ rotem Schritt 1; nie 0).
 
 Nur fuer Tests (reine Testhilfen, im Betrieb nicht setzen):
     WERKBANK_DATEN     Datenordner statt /var/lib/werkbank/<nutzer>
+    WERKBANK_VORGABE   Pfad der Vorgabe der Firma statt /etc/werkbank/vorgabe.json
     WERKBANK_DREHBUCH  Pfad von drehbuch.py
     WERKBANK_KONFIG    Pfad der Konfiguration des Probelaufs
 
@@ -63,15 +69,22 @@ DREHBUCH = "/usr/lib/werkbank/probelauf/drehbuch.py"
 KONFIG = "/usr/share/werkbank/probelauf/konfig.json"
 SCHLUESSEL_DATEI = "modellweg.schluessel"
 EINSTELLUNGEN_DATEI = "einstellungen.json"
+VORGABE = "/etc/werkbank/vorgabe.json"
 EINSTELLUNGEN_MAX = 65536
 VERSUCHE = 3
 
 S_ORDNER = "Der Datenordner fehlt oder gehoert nicht dem Nutzer."
-S_ADRESSE = "Die Adresse hat nicht die Form <schema>://<host>:<port>/.../v1 (http nur fuer 127.0.0.1)."
 S_SCHLUESSEL = "Der Schluessel hat nicht die erlaubte Form: eine Zeile aus 1 bis 4096 sichtbaren Zeichen ohne Leerzeichen."
 S_ZU_OFT = "Zu viele falsche Eingaben. Die Einrichtung ist abgebrochen."
-S_EINST = "Die Einstellungsdatei fehlt, ist nicht lesbar oder hat keine Route 'lokal' mit Feld 'ziel'."
+S_EINST = "Die Einstellungsdatei fehlt, ist nicht lesbar oder hat keine Route 'lokal'."
+# alt: S_EINST = "Die Einstellungsdatei fehlt, ist nicht lesbar oder hat keine Route 'lokal' mit Feld 'ziel'." (ein fehlendes Feld
+# 'ziel' ist jetzt S_GATEWAY; Entscheid des Betreibers, 29.11.2026)
 S_SCHREIBEN = "Die Einrichtung konnte nicht geschrieben werden."
+# alt: S_ADRESSE = "Die Adresse hat nicht die Form <schema>://<host>:<port>/.../v1 (http nur fuer 127.0.0.1)." (Abfrage entfaellt;
+# Entscheid des Betreibers, 29.11.2026)
+S_GATEWAY = ("Die Adresse des Gateways ist nicht gesetzt oder weicht von der Vorgabe der Firma ab. "
+             "Der Admin setzt sie mit: sudo werkbank-gateway setzen <adresse> (als anderes Konto: --nutzer <name>)")
+S_VORGABE = "Die Vorgabe der Firma fehlt, ist nicht lesbar, zu gross oder hat keine Route 'lokal'."
 S_ABBRUCH = "Die Eingabe wurde abgebrochen. Die Einrichtung ist abgebrochen."
 S_SCHUTZ = "Der Prozess laesst sich nicht gegen ein Kernabbild schuetzen. Der Probelauf ist abgebrochen."
 PR_GET_DUMPABLE, PR_SET_DUMPABLE = 3, 4
@@ -148,7 +161,7 @@ def schluessel_ok(text):
     return isinstance(text, str) and _SCHLUESSEL.match(text) is not None
 
 
-# ---- Einstellungsdatei: nur den Wert von `ziel` ersetzen --------------------------------------
+# ---- Einstellungsdatei und Vorgabe: nur lesen ------------------------------------------------
 
 _WS = " \t\r\n"
 
@@ -213,8 +226,9 @@ def _knoten(t, i):
     return (i, ende, "einfach", None, wert)
 
 
-def _ziel_spanne(daten):
-    """Gibt (start, ende) des Wertes `ziel` der Route mit schluessel `lokal` zurueck, sonst Ende(3)."""
+def _ziel_lesen(daten, satz):
+    """Gibt den Wert `ziel` der Route mit schluessel `lokal` zurueck: Text, oder None, wenn die Route kein Feld `ziel` mit Text hat.
+    Ist die Datei zu gross oder kein JSON von der erwarteten Form oder fehlt die Route, wirft es Ende(3, satz)."""
     try:
         if len(daten) > EINSTELLUNGEN_MAX or daten.startswith(b"\xef\xbb\xbf"):
             raise ValueError("form")
@@ -231,12 +245,36 @@ def _ziel_spanne(daten):
             s = r[3].get("schluessel")
             if s and s[2] == "text" and s[4] == "lokal":
                 z = r[3].get("ziel")
-                if not z or z[2] != "text":
-                    raise ValueError("ziel")
-                return text, z[0], z[1]
+                return z[4] if z and z[2] == "text" else None
         raise ValueError("keine route")
     except (ValueError, KeyError, IndexError, UnicodeDecodeError, RecursionError):
-        raise Ende(3, S_EINST)
+        raise Ende(3, satz)
+
+
+def _bytes_lesen(pfad, satz):
+    """Hoechstens EINSTELLUNGEN_MAX + 1 Byte einer regulaeren Datei, ohne einem Verweis zu folgen; sonst Ende(3, satz)."""
+    try:
+        fd = os.open(pfad, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0))
+    except OSError:
+        raise Ende(3, satz)
+    try:
+        if not _stat.S_ISREG(os.fstat(fd).st_mode):
+            raise Ende(3, satz)
+        with os.fdopen(fd, "rb", closefd=False) as f:
+            return f.read(EINSTELLUNGEN_MAX + 1)
+    except OSError:
+        raise Ende(3, satz)
+    finally:
+        os.close(fd)
+
+
+def gateway_pruefen(ordner):
+    """Schritt 2: das `ziel` der Route `lokal` der Arbeitskopie und der Vorgabe der Firma muessen vorhanden sein, die Form nach
+    `adresse_ok` haben und gleich sein. Nur Lesen; der Wert steht in keinem Satz (Entscheid des Betreibers, 29.11.2026)."""
+    vorgabe = _ziel_lesen(_bytes_lesen(os.environ.get("WERKBANK_VORGABE") or VORGABE, S_VORGABE), S_VORGABE)
+    arbeit = _ziel_lesen(_bytes_lesen(os.path.join(ordner, EINSTELLUNGEN_DATEI), S_EINST), S_EINST)
+    if not (adresse_ok(vorgabe) and adresse_ok(arbeit) and vorgabe == arbeit):
+        raise Ende(3, S_GATEWAY)
 
 
 # ---- Schreiben ------------------------------------------------------------------------------
@@ -297,25 +335,11 @@ def datenordner():
 
 
 def einrichten(ordner):
-    einst_pfad = os.path.join(ordner, EINSTELLUNGEN_DATEI)
-    try:
-        with open(einst_pfad, "rb") as f:
-            daten = f.read(EINSTELLUNGEN_MAX + 1)
-    except OSError:
-        raise Ende(3, S_EINST)
-    text, a, b = _ziel_spanne(daten)
-
-    adresse = _fragen("Adresse des Gateways (ohne Anzeige): ", adresse_ok, S_ADRESSE)
+    """Liest den Schluessel der IT und legt ihn ab. Die Einstellungsdatei bleibt unberuehrt (Entscheid des Betreibers, 29.11.2026)."""
     schluessel = _fragen("Schluessel der IT (ohne Anzeige): ", schluessel_ok, S_SCHLUESSEL)
-
-    neu = (text[:a] + json.dumps(adresse) + text[b:]).encode("utf-8")
     try:
-        if len(neu) > EINSTELLUNGEN_MAX:
-            raise ValueError("gross")
-        json.loads(neu.decode("utf-8"))
-        _atomar_schreiben(ordner, EINSTELLUNGEN_DATEI, neu)
         _atomar_schreiben(ordner, SCHLUESSEL_DATEI, schluessel.encode("ascii") + b"\n")
-    except (OSError, ValueError):
+    except OSError:
         raise Ende(3, S_SCHREIBEN)
 
 
@@ -399,6 +423,7 @@ def main(argv):
         abschirmen()
         os.umask(0o077)
         ordner = datenordner()
+        gateway_pruefen(ordner)
         if args.neu or not os.path.lexists(os.path.join(ordner, SCHLUESSEL_DATEI)):
             einrichten(ordner)
     except Ende as e:

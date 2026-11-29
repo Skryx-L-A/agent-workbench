@@ -3,7 +3,7 @@
 //! a case cannot give a viewer a pseudonym; here a stand-in of the decision point (`stelle-kern`) gives the account of this test process
 //! a pseudonym, the Firmenvorgabe names that account as admin (test mode: file and folder of the own user), and a stand-in of the write
 //! helper answers on its socket. The viewer of the local way is then an admin; a viewer of `dienst.sock` has no pseudonym.
-#![cfg(unix)] // the crate is Unix only (see `src/lib.rs`)
+#![cfg(unix)] // Unix only; under Windows see `rust/spec/dienst/windows/` (contract section 21d)
 
 mod gemeinsam;
 

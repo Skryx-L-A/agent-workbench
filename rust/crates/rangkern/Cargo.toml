@@ -54,6 +54,7 @@ rustix = { version = "1", default-features = false, features = ["std", "process"
 # (addendum to contract 4 for Windows), with the check of each client. This crate keeps `unsafe_code = "forbid"`; the Win32 calls
 # live in `peerkanal` alone (decision E1 of the Windows build plan).
 [target.'cfg(windows)'.dependencies]
+dllsuche = { path = "../dllsuche" }
 peerkanal = { path = "../peerkanal" }
 
 # nix (macOS only; `socket` and `user` carry `getpeereid`, nothing else): the measurement of the peer of a connection under

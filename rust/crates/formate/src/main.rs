@@ -9,6 +9,11 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    // Windows: libraries named without a path come from System32 only (exit code 5 when that cannot be set)
+    #[cfg(windows)]
+    if let Some(code) = dllsuche::haerten("kette") {
+        return ExitCode::from(code);
+    }
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let ausgang = formate::kette::befehl(&args);
     if !ausgang.stderr.is_empty() {

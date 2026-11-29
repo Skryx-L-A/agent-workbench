@@ -27,6 +27,8 @@ fail() {
 
 DATEN=/var/lib/werkbank
 VORLAGE=/usr/share/werkbank/probelauf
+# The command of the admin for the gateway of the route lokal (step 2d).
+GATEWAY=/usr/bin/werkbank-gateway
 # The holder (addendum holder) comes after the bridge; step 4b restarts the units in this order.
 EINHEITEN="werkbank-kern.service werkbank-bruecke.service wb-halter.service"
 
@@ -817,10 +819,16 @@ fi
 # cloud routes (A45), read by werkbank-lauf at step 4b. A copy of the first-start profile erststart.json (contract 2), root:root
 # 0644, atomically, in /etc/werkbank (root:root 0755); never from the working copy of the user. The settings of the user may then
 # only strike targets of it. Without the profile no file: werkbank-lauf ends every cloud start with lauf.vorgabe_fehlt (fail closed).
+# The gateway of the admin stays (decision of the operator, 29.11.2026): `werkbank-gateway erneuern` writes the profile and keeps
+# `ziel` and `modell` of the route `lokal` of the old vorgabe.json (set with `werkbank-gateway setzen`). Only when the command is
+# missing or fails does the plain copy below follow; the working copy then differs and lauf refuses (fail closed).
 # --- vorgabe.json begin
 vorgabe_json() {
     [ -f "$VORLAGE/erststart.json" ] || return 1
     install -d -m 0755 -o root -g root "$ETCW" || return 1
+    if [ -n "${GATEWAY:-}" ] && [ -x "$GATEWAY" ] && "$GATEWAY" erneuern >/dev/null 2>&1; then
+        return 0
+    fi
     vj_tmp=$(mktemp "$ETCW/.vorgabe.json.XXXXXX") || return 1
     if cat "$VORLAGE/erststart.json" >"$vj_tmp" && chmod 0644 "$vj_tmp" && chown root:root "$vj_tmp" && mv -f "$vj_tmp" "$ETCW/vorgabe.json"; then
         return 0

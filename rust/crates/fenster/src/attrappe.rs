@@ -49,6 +49,8 @@ struct Sitzung {
     laeuft: bool,
     code: i64,
     nr: u8,
+    /// The field `modellwahl` of the list (contract `dienst`, addendum „Modellwahl beim Start“, point 5); `None`: no field.
+    modellwahl: Option<Value>,
 }
 
 /// One worker of the mock-up (L1).
@@ -79,6 +81,8 @@ pub struct Stand {
     admin: bool,
     /// Key, value, origin, and for a user who is no admin: whether it may be changed and the reason of a lock.
     einstellungen: Vec<(String, Value, String, bool, Option<String>)>,
+    /// The routes of `Startwahl` set by a situation, sent as they are; `None`: the two routes of the mock-up.
+    routen: Option<Value>,
 }
 
 /// A handle on the state of a mock-up (for the runner and the pictures).
@@ -109,6 +113,7 @@ fn sitzung(
         laeuft,
         code,
         nr,
+        modellwahl: None,
     }
 }
 
@@ -366,6 +371,7 @@ impl Attrappe {
             ereignisse: Vec::new(),
             admin: false,
             einstellungen,
+            routen: None,
         };
         let griff = Rc::new(RefCell::new(stand));
         {
@@ -415,6 +421,10 @@ impl Stand {
                 if !s.laeuft {
                     x["code"] = json!(s.code);
                 }
+                // a field of today's contract `dienst` (addendum „Modellwahl beim Start“, point 5), in both forms
+                if let Some(m) = &s.modellwahl {
+                    x["modellwahl"] = m.clone();
+                }
                 if ziel {
                     x["name"] = json!(s.name);
                     x["ordner"] = json!(s.ordner);
@@ -454,6 +464,10 @@ impl Stand {
                 e("pi", "qwen3-coder", &[]),
                 e("opencode", "qwen3-coder", &[]),
             ]);
+        }
+        // the routes of a situation replace those of the mock-up as they are, efforts included
+        if let Some(r) = &self.routen {
+            n["routen"] = r.clone();
         }
         self.nachricht(&n);
     }
@@ -815,6 +829,22 @@ impl Stand {
         if self.form == Form::Ziel {
             self.einstellungen_senden();
         }
+    }
+
+    /// Gives session `sitzung` the field `modellwahl` of the list (contract `dienst`, addendum „Modellwahl beim Start“,
+    /// point 5), as it is, and sends the list again; `Value::Null` takes the field away.
+    pub fn modellwahl(&mut self, sitzung: &str, feld: Value) {
+        if let Some(x) = self.sitzung_mut(sitzung) {
+            x.modellwahl = (!feld.is_null()).then_some(feld);
+        }
+        self.liste();
+    }
+
+    /// Sends `Startwahl` again with these routes in place of the two of the mock-up (each with `schluessel`, `art`,
+    /// `klasse`, `modell` and, for version 2, `efforts`), for the start of a route without a model.
+    pub fn startwahl_routen(&mut self, routen: Value) {
+        self.routen = Some(routen);
+        self.startwahl();
     }
 
     /// Ends every session (B34 after a new list).

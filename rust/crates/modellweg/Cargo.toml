@@ -51,3 +51,6 @@ halter = { path = "../halter" }
 
 [lints]
 workspace = true
+
+[target.'cfg(windows)'.dependencies]
+dllsuche = { path = "../dllsuche" }

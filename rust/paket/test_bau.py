@@ -297,6 +297,7 @@ class Bau(unittest.TestCase):
         self.assertFalse([z for z in ziele if "test_werkbank_probelauf" in z])
         self.assertIsNone(referenz.profil_code({"text": lesen(PROFIL)}))
         self.assertIn(("programm", "usr/bin/werkbank-ca-zulassung", "datei:paket/ubuntu-26.04-x64/werkbank-ca-zulassung"), positiv)
+        self.assertIn(("programm", "usr/bin/werkbank-gateway", "bin:lauf:werkbank-gateway"), positiv)
         for skript in ("preinst", "postinst", "prerm", "postrm", "config", "werkbank-ca-zulassung"):
             r = subprocess.run(["sh", "-n", os.path.join(ordner, skript)], capture_output=True, text=True, check=False)
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -2110,7 +2111,9 @@ class VorgabeJson(unittest.TestCase):
         cls.block = text[text.index("# --- vorgabe.json begin"):text.index("# --- vorgabe.json end")]
         cls.profil = lesen(os.path.join(RUST, "spec", "einstellungen", "erststart.json"))
 
-    def schreiben(self, mit_profil=True):
+    def schreiben(self, mit_profil=True, gateway=None, vorher=None):
+        """gateway: None (GATEWAY not set), "fehlt" (a path without a file), or the exit code of a stand-in that notes its
+        arguments in the file `aufruf` and writes nothing. vorher: the text of an old vorgabe.json."""
         with tempfile.TemporaryDirectory() as t0:
             t = os.path.realpath(t0)
             etc, vl, bin_ = os.path.join(t, "etc"), os.path.join(t, "vorlage"), os.path.join(t, "bin")
@@ -2119,6 +2122,20 @@ class VorgabeJson(unittest.TestCase):
             if mit_profil:
                 with open(os.path.join(vl, "erststart.json"), "w", encoding="utf-8") as d:
                     d.write(self.profil)
+            if vorher is not None:
+                os.makedirs(etc)
+                with open(os.path.join(etc, "vorgabe.json"), "w", encoding="utf-8") as d:
+                    d.write(vorher)
+            kopf_gw = ""
+            aufruf = os.path.join(t, "aufruf")
+            if gateway == "fehlt":
+                kopf_gw = f"GATEWAY={shlex.quote(os.path.join(t, 'kein-gateway'))}\n"
+            elif gateway is not None:
+                gw = os.path.join(t, "werkbank-gateway")
+                with open(gw, "w", encoding="utf-8") as d:
+                    d.write(f'#!/bin/sh\nprintf "%s\\n" "$*" > {shlex.quote(aufruf)}\nexit {int(gateway)}\n')
+                os.chmod(gw, 0o755)
+                kopf_gw = f"GATEWAY={shlex.quote(gw)}\n"
             # stand-ins: `install` without -o/-g and `chown` (a test is no root)
             with open(os.path.join(bin_, "install"), "w", encoding="utf-8") as d:
                 d.write('#!/bin/sh\nargs=""\nwhile [ $# -gt 0 ]; do case "$1" in -o|-g) shift 2;; *) args="$args $1"; shift;; esac; done\nexec /usr/bin/install $args\n')
@@ -2126,14 +2143,38 @@ class VorgabeJson(unittest.TestCase):
             with open(os.path.join(bin_, "chown"), "w", encoding="utf-8") as d:
                 d.write("#!/bin/sh\nexit 0\n")
             os.chmod(os.path.join(bin_, "chown"), 0o755)
-            kopf = f"ETCW={shlex.quote(etc)}\nVORLAGE={shlex.quote(vl)}\n"
+            kopf = f"ETCW={shlex.quote(etc)}\nVORLAGE={shlex.quote(vl)}\n" + kopf_gw
             r = subprocess.run(["sh", "-c", kopf + self.block + "vorgabe_json"], capture_output=True, text=True, check=False,
                                env={"PATH": bin_ + ":/usr/bin:/bin"})
+            self.aufruf = lesen(aufruf) if os.path.exists(aufruf) else None
             pfad = os.path.join(etc, "vorgabe.json")
             if not os.path.exists(pfad):
                 return r.returncode, None, None
             self.assertEqual(sorted(os.listdir(etc)), ["vorgabe.json"], "no temporary file stays behind")
             return r.returncode, lesen(pfad), os.stat(pfad).st_mode & 0o7777
+
+    def test_the_gateway_command_renews_the_default_and_keeps_the_gateway(self):
+        # werkbank-gateway erneuern succeeds: the block writes no copy of its own over its result
+        alt = self.profil.replace("http://127.0.0.1:11434/v1", "https://gw.example:8443/v1")
+        self.assertNotEqual(alt, self.profil)
+        rc, inhalt, _ = self.schreiben(gateway=0, vorher=alt)
+        self.assertEqual((rc, inhalt, self.aufruf), (0, alt, "erneuern\n"))
+
+    def test_without_the_gateway_command_or_when_it_fails_the_copy_follows(self):
+        alt = self.profil.replace("http://127.0.0.1:11434/v1", "https://gw.example:8443/v1")
+        for gw in (None, "fehlt", 1, 74):
+            rc, inhalt, modus = self.schreiben(gateway=gw, vorher=alt)
+            self.assertEqual((rc, inhalt, modus), (0, self.profil, 0o644), gw)
+            self.assertEqual(self.aufruf, None if gw in (None, "fehlt") else "erneuern\n", gw)
+
+    def test_the_gateway_command_is_the_one_of_the_package(self):
+        text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        self.assertIn("\nGATEWAY=/usr/bin/werkbank-gateway\n", text)
+        self.assertLess(text.index("\nGATEWAY="), text.index("# --- vorgabe.json begin"))
+        positiv = lesen(os.path.join(HIER, PLATTFORM, "lieferumfang.txt"))
+        self.assertIn("\nprogramm usr/bin/werkbank-gateway bin:lauf:werkbank-gateway\n", positiv)
+        # the command is never called with a user, a path or a value from postinst
+        self.assertEqual(re.findall(r'"\$GATEWAY" [a-z][^\n]*', self.block), ['"$GATEWAY" erneuern >/dev/null 2>&1; then'])
 
     def test_the_default_is_the_profile_with_mode_0644(self):
         rc, inhalt, modus = self.schreiben()

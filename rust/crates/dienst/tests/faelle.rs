@@ -6,7 +6,7 @@
 //! talks to it over the socket as one or more viewers, and writes one JSON line; the runner compares it with `tests/erwartet`.
 //! The test needs `python3` and `lsof` (the client counts the network sockets of the service with it); without them it is red,
 //! not skipped. The cases run in several runners at once, each in its own base folder.
-#![cfg(unix)] // the crate is Unix only (see `src/lib.rs`)
+#![cfg(unix)] // Unix only; under Windows see `rust/spec/dienst/windows/` (contract section 21d)
 #![cfg(feature = "pruefbau")] // the fixed child programs `--kind` exist in the test build only; `naht.rs` runs in both builds
 
 use std::io::{BufRead, BufReader};

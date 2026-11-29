@@ -2,7 +2,7 @@
 //! feature `pruefbau`: `Beenden` sends SIGHUP, SIGKILL follows for a child that ignores it, and the end of the service by SIGTERM ends
 //! the running children. The tests of the same duties with the fixed child programs `--kind` are in `mehrere.rs` and `dienst.rs`.
 //! Every wait is for a state (a file, the end of the process, the state of the session) with a deadline.
-#![cfg(unix)] // the crate is Unix only (see `src/lib.rs`)
+#![cfg(unix)] // Unix only; under Windows see `rust/spec/dienst/windows/` (contract section 21d)
 
 mod gemeinsam;
 

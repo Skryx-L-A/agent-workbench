@@ -29,3 +29,6 @@ rustix = { version = "1", features = ["fs", "std"] }
 
 [lints]
 workspace = true
+
+[target.'cfg(windows)'.dependencies]
+dllsuche = { path = "../dllsuche" }

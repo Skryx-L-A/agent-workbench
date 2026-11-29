@@ -245,7 +245,11 @@ WebSocket-Upgrade. Der Pfad steht seit dem Nachtrag N1 als genauer Pfad in der L
 `pruefen.py` prüft, dass die Datei ihn zulässt. Ziel und Modell der Route `lokal` zeigen
 bis zum Bau des Gateway-Wegs auf ein kleines Modell über Ollama auf dem Vorführrechner. Am Ende werden nur diese zwei Werte
 getauscht: die Basis-URL eines OpenAI-kompatiblen Modell-Gateways (`https`, im Firmennetz) und sein Modellname (Form
-`namensraum/modell:groesse`). Der Schlüssel des Gateways steht nie in dieser Datei (OPEN 8).
+`namensraum/modell:groesse`). Der Schlüssel des Gateways steht nie in dieser Datei (OPEN 8). Den Tausch macht der Admin
+(Entscheid des Betreibers, 29.11.2026): `sudo werkbank-gateway setzen <adresse> [<modell>]` setzt beide Werte in der Vorgabe der Firma
+und in der Arbeitskopie gleich (Abschnitt „Vorgabe der Firma für die Netzziele“, Punkt „Gateway setzen“; Paketvertrag, Abschnitt
+„werkbank-gateway“). Die Form prüft der Befehl mit dem Leser dieses Vertrags; eine zweite Fassung der Regel gibt es nicht. alt: ohne
+Angabe, wer tauscht.
 
 ### Plan Business (Nachtrag Business, 26.11.2026)
 
@@ -564,6 +568,15 @@ ergänzen, eine Route in eine höhere Klasse heben oder das Ziel einer lokalen R
   Ordner `/etc/werkbank` (root, 0755). Der Pfad steht an einer Stelle: `VORGABE_PFAD` in `rust/crates/lauf/src/ziele/vorgabe.rs`. Das
   Paket legt sie als Kopie des Erststart-Profils an (Paketvertrag, Abschnitt „vorgabe.json“). Die Ziele beider Pläne, auch des Plans
   Business, stehen damit in der Vorgabe.
+- **Gateway setzen (Entscheid des Betreibers, 29.11.2026):** Die Vorgabe bleibt streng; Schritt 4b vergleicht jede Route, auch beim
+  Cloud-Start. Die Adresse des Gateways der Firma ist Sache des Admins. Er setzt `ziel` und `modell` der Route `lokal` mit
+  `sudo werkbank-gateway setzen <adresse> [<modell>]` in `vorgabe.json` und in der Arbeitskopie gleich (Paketvertrag, Abschnitt
+  „werkbank-gateway“). Der Befehl prüft den neuen Inhalt beider Dateien mit dem Leser dieses Vertrags und danach mit Schritt 4b; erst dann
+  schreibt er. Ein Ziel nur in der Arbeitskopie endet mit `lauf.vorgabe_route_abweichend` (Gegenprobe im Test
+  `gateway::tests::only_the_working_copy_changed_is_refused_by_lauf` des Crates `lauf`). Ein lokales Ziel ohne festen Wert in der
+  Vorgabe gibt es nicht: Die Person oder ein Agent könnte sonst den lokalen Weg umlenken. Ein Update des Pakets behält die Werte des
+  Admins (`werkbank-gateway erneuern` in Schritt 2d). alt: Die Vorgabe war bis zum nächsten Update eine reine Kopie des Profils, und
+  kein Weg setzte das Ziel in beiden Dateien.
 - **Schritt 4b von „Lauf starten“ (Vertrag 1), bei jedem Start, auch einem lokalen:** Jede Route in der Datei des Nutzers wird über
   ihren `schluessel` in der Vorgabe gesucht.
   - Fehlt sie dort, endet der Start mit `lauf.vorgabe_route_fremd` (`Route nicht in der Vorgabe der Firma`). Das gilt auch für

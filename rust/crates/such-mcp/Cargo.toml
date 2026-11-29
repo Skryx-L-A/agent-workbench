@@ -29,6 +29,7 @@ nix = { version = "0.28", default-features = false, features = ["socket", "user"
 # check of the owner of the instance and the hello (addendum to contract 4 for Windows, section 6). No FFI of our own: the
 # Win32 calls live in `peerkanal` alone.
 [target.'cfg(windows)'.dependencies]
+dllsuche = { path = "../dllsuche" }
 peerkanal = { path = "../peerkanal" }
 
 [lints]

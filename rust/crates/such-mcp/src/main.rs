@@ -14,6 +14,11 @@ const EXIT_USAGE: u8 = 64;
 const EXIT_IOERR: u8 = 74;
 
 fn main() -> ExitCode {
+    // Windows: libraries named without a path come from System32 only (exit code 5 when that cannot be set)
+    #[cfg(windows)]
+    if let Some(code) = dllsuche::haerten("such-mcp") {
+        return ExitCode::from(code);
+    }
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let Some(pfad) = aufruf::socket_pfad_fuer(Plattform::AKTUELL, &args) else {
         return ExitCode::from(EXIT_USAGE);

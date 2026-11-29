@@ -465,7 +465,7 @@ fn abhaengigkeiten<'a>(manifest: &'a str, kopf: &str) -> Vec<&'a str> {
 
 /// Until 23.11.2026 this test was `the_manifest_names_serde_json_as_the_only_dependency` and read only `[dependencies]`; a
 /// dependency in a target section went unseen (review B13). Now every dependency section counts: `serde_json` on every system,
-/// `nix` only under macOS, `peerkanal` only under Windows (since the named pipe), nothing else.
+/// `nix` only under macOS, `peerkanal` and `dllsuche` (the first step of `main`) only under Windows, nothing else.
 #[test]
 fn the_manifest_names_serde_json_everywhere_nix_only_under_macos_and_peerkanal_only_under_windows()
 {
@@ -484,7 +484,7 @@ fn the_manifest_names_serde_json_everywhere_nix_only_under_macos_and_peerkanal_o
     );
     assert_eq!(
         abhaengigkeiten(&manifest, "\n[target.'cfg(windows)'.dependencies]"),
-        ["peerkanal"]
+        ["dllsuche", "peerkanal"]
     );
     let abschnitte: Vec<&str> = manifest
         .lines()

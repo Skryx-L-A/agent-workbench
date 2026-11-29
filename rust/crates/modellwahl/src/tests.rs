@@ -229,35 +229,30 @@ fn liste_text(harness: &str, gemessen_ms: i64, modelle: &str) -> String {
 
 const LUNA: &str = "{\"modell\":\"gpt-6-luna\",\"verfuegbar\":\"ja\",\"grund\":null,\"efforts\":[\"none\",\"low\",\"medium\"]}";
 
+/// The names of `glieder.json` of the contract, part `teil` (`gesperrt` or `frei`); never an empty part.
+fn glieder(teil: &str) -> Vec<String> {
+    let g = json(&Path::new(SPEC).join("glieder.json"));
+    let Wert::Liste(werte) = f(&g, teil) else {
+        panic!("glieder.json: {teil} is no list");
+    };
+    let namen: Vec<String> = werte
+        .iter()
+        .map(|w| text(w).expect("a name").to_owned())
+        .collect();
+    assert!(!namen.is_empty(), "glieder.json: {teil} is empty");
+    namen
+}
+
 /// A name that carries `auto` as a part of its own is never waehlbar; a part is the text between two separators (decision of
-/// the operator, 29.11.2026). `autopilot` and `gpt-auton` stay possible.
+/// the operator, 29.11.2026). `autopilot` and `gpt-auton` stay possible. The names are those of `glieder.json` of the
+/// contract, which the window checks against its own version of the rule as well.
 #[test]
 fn a_name_with_auto_as_a_part_is_never_waehlbar() {
-    for traegt_auto in [
-        "auto",
-        "AUTO",
-        "Auto",
-        "gpt-5.6-luna-free-auto",
-        "auto-x",
-        "a.auto.b",
-        "x_auto",
-        "x:auto",
-        "x/auto",
-        "x@auto",
-        "x+auto",
-        "-auto",
-    ] {
-        assert!(fuehrt_auto(traegt_auto), "{traegt_auto}");
+    for traegt_auto in glieder("gesperrt") {
+        assert!(fuehrt_auto(&traegt_auto), "{traegt_auto}");
     }
-    for frei in [
-        "autopilot",
-        "gpt-auton",
-        "automat-1",
-        "x-autox",
-        "gpt-6-luna",
-        "",
-    ] {
-        assert!(!fuehrt_auto(frei), "{frei}");
+    for frei in glieder("frei") {
+        assert!(!fuehrt_auto(&frei), "{frei}");
     }
 }
 

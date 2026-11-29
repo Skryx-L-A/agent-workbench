@@ -1,7 +1,7 @@
 //! The fixed child programs `wb-dienst --kind <name>` exist only in the test build (feature `pruefbau`). This file runs in both
 //! builds: the delivered build (without the feature) must refuse `--kind` like any unknown argument and must hold no code and
 //! no text of the child programs; the test build must run them.
-#![cfg(unix)] // the crate is Unix only (see `src/lib.rs`)
+#![cfg(unix)] // Unix only; under Windows see `rust/spec/dienst/windows/` (contract section 21d)
 
 use std::fs;
 use std::process::{Command, Stdio};

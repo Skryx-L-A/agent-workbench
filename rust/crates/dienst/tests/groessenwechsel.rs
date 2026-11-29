@@ -1,7 +1,7 @@
 //! A change of the size with the real service: the viewer that lost its model picture gets a full picture (`Abzug`) before any change
 //! against it, and no viewer loses its connection by a change of the size (`raster_luecke`, found in the run of the new view, 21.11.2026).
 //! The visible outside cases run in `faelle.rs`; these tests speak the socket directly, with the real child `cat`.
-#![cfg(unix)] // the crate is Unix only (see `src/lib.rs`)
+#![cfg(unix)] // Unix only; under Windows see `rust/spec/dienst/windows/` (contract section 21d)
 
 mod gemeinsam;
 

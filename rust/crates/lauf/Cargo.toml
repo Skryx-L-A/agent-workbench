@@ -25,6 +25,12 @@ path = "src/bin/ordnermarke.rs"
 name = "werkbank-lauf-kind"
 path = "src/bin/kind.rs"
 
+# The command of the admin: sets target and model of the route `lokal` in the default of the firm and in the working copy
+# alike (contract paket, "werkbank-gateway"). It shares the reader of contract 2 and the check of step 4b with `werkbank-lauf`.
+[[bin]]
+name = "werkbank-gateway"
+path = "src/bin/gateway.rs"
+
 # The stand-in of the tests (search process, model path, harness probe). Test build only.
 [[bin]]
 name = "lauf-attrappe"
@@ -88,3 +94,6 @@ harness = false
 
 [lints]
 workspace = true
+
+[target.'cfg(windows)'.dependencies]
+dllsuche = { path = "../dllsuche" }

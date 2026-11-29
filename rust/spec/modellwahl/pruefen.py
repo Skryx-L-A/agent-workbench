@@ -4,7 +4,8 @@
 Aufruf: <python mit jsonschema> -I rust/spec/modellwahl/pruefen.py
 Ohne jsonschema endet es mit Exit 2 und einer Zeile auf stderr. Wer bewusst ohne Schema prüfen will, ruft es mit
 --ohne-schema auf: dann rechnet es nur die Regeln nach und meldet das Schema in der Ausgabe als nicht geprüft.
-Exit 0, wenn jeder Fall stimmt: Paarung, Schema jeder Liste, und das erwartete Ergebnis gleicht dem nachgerechneten.
+Exit 0, wenn jeder Fall stimmt: Paarung, Schema jeder Liste, und das erwartete Ergebnis gleicht dem nachgerechneten; dazu
+glieder.json: jeder Name steht richtig in `gesperrt` oder `frei`.
 """
 import json
 import re
@@ -220,6 +221,28 @@ def werkbankwahl(fall, schema_pruefer):
     return {"ergebnis": "kein_waehlbares_modell", "code": "modellwahl.kein_waehlbares_modell"}
 
 
+def glieder_pruefen(fehler):
+    """glieder.json: genau `gesperrt` und `frei`, je eine nicht leere Liste von Texten, kein Name doppelt; jeder Name in
+    `gesperrt` führt `auto` als eigenes Glied, keiner in `frei` (Abschnitt 4, Nachtrag 2). Gibt die Zahl der Namen zurück."""
+    g = json.loads((HIER / "glieder.json").read_text(encoding="utf-8"))
+    if not isinstance(g, dict) or sorted(g) != ["frei", "gesperrt"]:
+        fehler.append("glieder.json: Schlüssel nicht genau gesperrt und frei")
+        return 0
+    alle = []
+    for teil, soll in (("gesperrt", True), ("frei", False)):
+        werte = g[teil]
+        if not isinstance(werte, list) or not werte or not all(isinstance(n, str) for n in werte):
+            fehler.append(f"glieder.json: {teil} ist keine nicht leere Liste von Texten")
+            continue
+        for n in werte:
+            if fuehrt_auto(n) != soll:
+                fehler.append(f"glieder.json: {n!r} steht in {teil}, nachgerechnet fuehrt_auto {fuehrt_auto(n)}")
+        alle.extend(werte)
+    for n in sorted({n for n in alle if alle.count(n) > 1}):
+        fehler.append(f"glieder.json: {n!r} doppelt")
+    return len(alle)
+
+
 def main():
     try:
         import jsonschema
@@ -266,7 +289,9 @@ def main():
                 fehler.append(f"{name}: nachgerechnet {ist}")
         else:
             fehler.append(f"{name}: Art unbekannt")
-    print(f"{zahl} Fälle, {len(fehler)} Fehler, Schema {'geprüft' if pruefer else 'NICHT geprüft (--ohne-schema, jsonschema fehlt)'}")
+    namen = glieder_pruefen(fehler)
+    print(f"{zahl} Fälle, glieder.json mit {namen} Namen, {len(fehler)} Fehler, "
+          f"Schema {'geprüft' if pruefer else 'NICHT geprüft (--ohne-schema, jsonschema fehlt)'}")
     for zeile in fehler:
         print(f"  FEHLER {zeile}")
     return 1 if fehler else 0

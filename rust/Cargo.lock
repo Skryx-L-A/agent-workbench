@@ -193,6 +193,7 @@ checksum = "fc7eb209b1518d6bb87b283c20095f5228ecda460da70b44f0802523dea6da04"
 name = "anmelden"
 version = "0.1.0"
 dependencies = [
+ "dllsuche",
  "kernabbild",
  "rustix 1.1.6",
  "serde_json",
@@ -1219,6 +1220,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dllsuche"
+version = "0.1.0"
+
+[[package]]
 name = "document-features"
 version = "0.2.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1365,6 +1370,9 @@ dependencies = [
 [[package]]
 name = "einschluss"
 version = "0.1.0"
+dependencies = [
+ "dllsuche",
+]
 
 [[package]]
 name = "einstellungen"
@@ -1679,6 +1687,7 @@ checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 name = "formate"
 version = "0.1.0"
 dependencies = [
+ "dllsuche",
  "rustix 1.1.6",
  "serde_json",
 ]
@@ -1941,6 +1950,7 @@ dependencies = [
 name = "halter"
 version = "0.1.0"
 dependencies = [
+ "dllsuche",
  "formate",
  "kernabbild",
  "native-tls",
@@ -2214,6 +2224,7 @@ name = "lauf"
 version = "0.1.0"
 dependencies = [
  "dienst",
+ "dllsuche",
  "einschluss",
  "einstellungen",
  "formate",
@@ -2415,6 +2426,7 @@ dependencies = [
 name = "modellweg"
 version = "0.1.0"
 dependencies = [
+ "dllsuche",
  "formate",
  "halter",
  "kernabbild",
@@ -3329,6 +3341,7 @@ name = "rangkern"
 version = "0.1.0"
 dependencies = [
  "datentor",
+ "dllsuche",
  "einstellungen",
  "formate",
  "kernabbild",
@@ -3937,6 +3950,7 @@ dependencies = [
 name = "such-mcp"
 version = "0.1.0"
 dependencies = [
+ "dllsuche",
  "nix",
  "peerkanal",
  "serde_json",
@@ -4276,6 +4290,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 name = "vorgabe-helfer"
 version = "0.1.0"
 dependencies = [
+ "dllsuche",
  "formate",
  "listenfd",
  "nix",
@@ -4573,6 +4588,7 @@ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 name = "werkbank-pruefen"
 version = "0.1.0"
 dependencies = [
+ "dllsuche",
  "einschluss",
  "formate",
  "serde",

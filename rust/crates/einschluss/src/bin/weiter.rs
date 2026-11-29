@@ -3,6 +3,11 @@
 //! sockets the program only says so and ends with code 2; the enclosure is Linux only.
 
 fn main() -> std::process::ExitCode {
+    // Windows: libraries named without a path come from System32 only (exit code 5 when that cannot be set)
+    #[cfg(windows)]
+    if let Some(code) = dllsuche::haerten("einschluss-weiter") {
+        return std::process::ExitCode::from(code);
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     // one body with a `cfg` block per system: cargo-mutants does not evaluate `cfg`, so a function for another system
     // alone would be changed without a build that could notice it

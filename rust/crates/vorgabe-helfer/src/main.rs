@@ -16,6 +16,11 @@ fn zeile(text: &str) {
 // One `main` with the choice inside: cargo-mutants reads the source as text, so a second `main` for another platform
 // would give mutants that no test on the machine of the gate can catch.
 fn main() -> ExitCode {
+    // Windows: libraries named without a path come from System32 only (exit code 5 when that cannot be set)
+    #[cfg(windows)]
+    if let Some(code) = dllsuche::haerten("werkbank-vorgabe") {
+        return ExitCode::from(code);
+    }
     #[cfg(target_os = "linux")]
     let code = linux::lauf();
     // the helper exists for Linux only (regelebenen OPEN 26)

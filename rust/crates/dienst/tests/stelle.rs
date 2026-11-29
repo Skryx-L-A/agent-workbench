@@ -4,7 +4,7 @@
 //! (`freigabe_nur_lokal`, in both modes), a field that would name who decides is the error `feld_verboten`. On the local way
 //! (DI-L11) the service takes the measured account, builds the proof `h1` and asks `mcp.entscheiden`; the decision of the point
 //! reaches the core.
-#![cfg(unix)] // the crate is Unix only (see `src/lib.rs`)
+#![cfg(unix)] // Unix only; under Windows see `rust/spec/dienst/windows/` (contract section 21d)
 #![cfg(feature = "pruefbau")] // the fixed child programs `--kind` exist in the test build only
 
 mod gemeinsam;

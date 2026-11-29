@@ -8,6 +8,8 @@
 # the distribution (Depends from dpkg-shlibdeps, libssl3t64). Only what runs in the enclosure or under the profile of the starter is static (referenz.STATISCH).
 # werkbank-ordnermarke (crate lauf, src/bin/ordnermarke.rs): a mandatory file of the manifest (decision of the package owner, 21.11.2026).
 # werkbank-ca-zulassung (shell script, root): the explicit step that sets `ca_zulassung` of lauf.json without a question (contract, "Zulassung der CA").
+# werkbank-gateway (crate lauf, src/bin/gateway.rs, root): the step of the admin that sets the gateway of the route lokal in
+# vorgabe.json and in the working copy alike (contract, "werkbank-gateway"); postinst step 2d calls it with `erneuern`.
 # /etc/werkbank/lauf.json is not in this list: postinst writes it for the user (contract, "lauf.json").
 # erststart.json (addendum first start): the first-start profile of contract 2 next to the demo settings einstellungen.json; postinst takes it
 # as template of halter.json (step 2c) and of the working copy of the settings (step 2). einstellungen.json keeps the demo file as source.
@@ -36,6 +38,7 @@ programm usr/lib/werkbank/werkbank-lauf bin:lauf:werkbank-lauf
 programm usr/lib/werkbank/werkbank-lauf-kind bin:lauf:werkbank-lauf-kind
 programm usr/bin/werkbank-ordnermarke bin:lauf:werkbank-ordnermarke
 programm usr/bin/werkbank-ca-zulassung datei:paket/ubuntu-26.04-x64/werkbank-ca-zulassung
+programm usr/bin/werkbank-gateway bin:lauf:werkbank-gateway
 programm usr/lib/werkbank/einschluss-weiter bin:einschluss:einschluss-weiter
 programm usr/lib/werkbank/werkbank-einschluss bin:einschluss:werkbank-einschluss
 programm usr/lib/werkbank/kette bin:formate:kette

@@ -3,7 +3,7 @@
 //! `Umbenennen`, `Fortsetzen`, `Wiederbeleben` and `Loeschen` (DI-L3), the new fields of the list and the Bestand (DI-L5). The cases
 //! of the contract with the fixed child programs are in `tests/faelle/` (`dil1_*`, `dil3_*`, `dil5_*`).
 //! Every wait is for a state (a file, the end of the process, the state of a session) with a deadline.
-#![cfg(unix)] // the crate is Unix only (see `src/lib.rs`)
+#![cfg(unix)] // Unix only; under Windows see `rust/spec/dienst/windows/` (contract section 21d)
 
 mod gemeinsam;
 

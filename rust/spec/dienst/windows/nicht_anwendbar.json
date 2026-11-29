@@ -1,0 +1,40 @@
+{
+  "zweck": "Faelle des sichtbaren Satzes, die unter Windows nicht anwendbar sind (Vertrag dienst, Abschnitt 21d). Der Laeufer test_aussen_win.py faehrt sie nicht und zaehlt sie getrennt, nie als gruen. Die Fall- und Erwartungsdateien bleiben unveraendert.",
+  "faelle": [
+    {
+      "fall": "di12_beenden",
+      "grund": "erwartet 137 nach einem ignorierten SIGHUP; unter Windows endet ein beendetes Kind immer mit 129, 137 entsteht nie",
+      "quelle": "Abschnitt 21a Punkt 6 (a)"
+    },
+    {
+      "fall": "di12_marker_ungueltig_fifo",
+      "grund": "braucht eine FIFO als Marker-Datei; Windows kennt keine FIFO",
+      "quelle": "Abschnitt 21 Punkt 13"
+    },
+    {
+      "fall": "di12_sende_fremd_vor_dem_kind",
+      "grund": "braucht einen Zeugen in einer eigenen Sitzung, gestartet vor dem Dienst; unter Windows gibt es keine eigene Sitzung fuer ihn",
+      "quelle": "Abschnitt 21 Punkt 14"
+    },
+    {
+      "fall": "di8_kindende_signal",
+      "grund": "erwartet 143 (SIGTERM); unter Windows endet ein Kind nie durch ein Signal, Kindende traegt immer einen Exitcode",
+      "quelle": "Abschnitt 21a Punkt 6 (b)"
+    },
+    {
+      "fall": "dil5_bestand_schreiben",
+      "grund": "nutzt lauf.bestand, das der Dienst unter Windows mit 'wb-dienst: lauf.bestand nur unter Unix' ablehnt",
+      "quelle": "Abschnitt 21d Punkt 6 (b), Projektentscheid 29.11.2026"
+    },
+    {
+      "fall": "dil5_bestand_neustart",
+      "grund": "nutzt lauf.bestand, das der Dienst unter Windows mit 'wb-dienst: lauf.bestand nur unter Unix' ablehnt",
+      "quelle": "Abschnitt 21d Punkt 6 (b), Projektentscheid 29.11.2026"
+    },
+    {
+      "fall": "dil5_bestand_modus_offen",
+      "grund": "nutzt lauf.bestand, das der Dienst unter Windows mit 'wb-dienst: lauf.bestand nur unter Unix' ablehnt",
+      "quelle": "Abschnitt 21d Punkt 6 (b), Projektentscheid 29.11.2026"
+    }
+  ]
+}

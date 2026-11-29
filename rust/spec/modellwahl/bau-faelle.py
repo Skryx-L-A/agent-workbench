@@ -7,6 +7,7 @@ Vier Arten (README.md, Abschnitt „Fälle“):
 - `liste`: eine Liste ist gültig oder nicht;
 - `wahl`: Liste, Zeitpunkt und Start ergeben Start, Abbruch (Worker) oder Rückfall (vom Menschen gestartet);
 - `werkbankwahl`: Liste, Zeitpunkt, Modell der Route und Effort ergeben das Modell von Weg (b) oder kein wählbares Modell.
+Dazu glieder.json: die Namen der Regel „`auto` als eigenes Glied“, gesperrt und frei (Abschnitt 4, Nachtrag 2).
 Die erwarteten Werte stehen hier von Hand; pruefen.py rechnet sie mit einer eigenen Umsetzung der Regeln nach.
 """
 import json
@@ -354,6 +355,16 @@ fall("wahl-worker-glied-auto", wahl(GLIED_AUTO_ZUERST, "copilot", "gpt-5.6-luna-
 fall("wahl-worker-autopilot", wahl(GLIED_AUTO_ZUERST, "copilot", "autopilot", "none", True), start("autopilot", "none"))
 
 
+# ---- glieder: die Regel „`auto` als eigenes Glied“ allein, für jede Fassung der Regel (Abschnitt 4, Nachtrag 2) ---------
+# Eine Datei, glieder.json: `gesperrt` führt `auto` als eigenes Glied, `frei` nicht. Der Leser (`modellwahl::fuehrt_auto`), das
+# Fenster (seine Fassung der Regel) und pruefen.py prüfen jeden Namen (Entscheid des Betreibers, 29.11.2026).
+GLIEDER = {
+    "gesperrt": ["auto", "Auto", "AUTO", "AuTo", "gpt-5.6-luna-free-auto", "auto-x", "a.auto.b", "x_auto", "x:auto", "x/auto",
+                 "x@auto", "x+auto", "-auto", "m:auto", "a/auto", "auto@1", "p+auto"],
+    "frei": ["autopilot", "gpt-auton", "x-autox", "claude-sonnet-5.5", "", "automat-1", "gpt-6-luna", "sonnet",
+             "qwen3-coder"],
+}
+
 
 def schreiben(pfad, obj):
     pfad.write_text(json.dumps(obj, ensure_ascii=True, indent=1) + "\n", encoding="ascii")
@@ -368,7 +379,8 @@ def main():
     for name, (eingabe, erwartet) in sorted(FAELLE.items()):
         schreiben(HIER / "faelle" / f"{name}.json", eingabe)
         schreiben(HIER / "erwartet" / f"{name}.json", erwartet)
-    print(f"{len(FAELLE)} Fälle geschrieben")
+    schreiben(HIER / "glieder.json", GLIEDER)
+    print(f"{len(FAELLE)} Fälle geschrieben, glieder.json mit {len(GLIEDER['gesperrt']) + len(GLIEDER['frei'])} Namen")
 
 
 if __name__ == "__main__":

@@ -22,6 +22,7 @@ pub mod befehl;
 pub mod ca;
 pub mod dateien;
 pub mod fehler;
+pub mod gateway;
 pub mod gespraech;
 pub mod harness;
 pub mod kind;

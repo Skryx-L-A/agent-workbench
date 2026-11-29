@@ -34,6 +34,7 @@ andere ist nicht gebaut; die Fälle prüft `pruefen.py` mit einer eigenen Umsetz
 | `bau-faelle.py` | erzeugt `faelle/` und `erwartet/`; die erwarteten Werte stehen dort von Hand |
 | `pruefen.py` | prüft jeden Fall gegen das Schema und rechnet das Ergebnis mit den Regeln dieses Vertrags nach |
 | `faelle/`, `erwartet/` | je Fall eine Eingabe und das erwartete Ergebnis, gleicher Dateiname |
+| `glieder.json` | die Namen der Regel „`auto` als eigenes Glied“ (Abschnitt 4, Nachtrag 2), `gesperrt` und `frei`; erzeugt von `bau-faelle.py` |
 
 ## 1. Die erkannte Liste
 
@@ -278,6 +279,11 @@ sind die Teile zwischen `.`, `-`, `_`, `:`, `/`, `@` und `+`. `auto`, `gpt-5.6-l
 gemessenen Liste von individual), `auto-x` und `a.auto.b` sind nie wählbar; `autopilot` und `gpt-auton` bleiben möglich. Grund:
 Ob hinter solchen Namen eine Auswahl durch den Dienst steckt, ist nicht bekannt (fail closed). alt (Nachtrag 1): nur der Name
 `auto` in jeder Schreibweise. Gebaut: `modellwahl::fuehrt_auto`, Test `a_name_with_auto_as_a_part_is_never_waehlbar`.
+Die Namen der Regel stehen in `glieder.json`: `gesperrt` führt `auto` als eigenes Glied, `frei` nicht. Genau diese Datei lesen
+und prüfen Name für Name (Entscheid des Betreibers, 29.11.2026): der Test des Lesers oben, das native Fenster mit seiner eigenen
+Fassung (`rust/crates/fenster`, Test `the_rule_of_the_window_holds_for_every_name_of_the_contract`) und `pruefen.py`. Zwei
+Fassungen einer Regel sind so gleich belegt. Ein neuer Name der Regel kommt in `bau-faelle.py` hinzu. Der Läufer des Probelaufs
+hat eine eigene Umsetzung und liest die Datei nicht (OPEN M16).
 Fälle: `wahl-worker-auto`, `wahl-worker-auto-gross`, `wahl-mensch-nur-auto`, `wahl-worker-glied-auto`, `wahl-worker-autopilot`,
 `werkbankwahl-auto-zuerst`, `werkbankwahl-auto-gross-zuerst`, `werkbankwahl-nur-auto`, `werkbankwahl-route-auto`,
 `werkbankwahl-glied-auto-zuerst`, `werkbankwahl-route-glied-auto`. alt: Die Regel kannte `auto` nicht; ein
@@ -426,6 +432,8 @@ Vier Arten (alt: drei), je Fall `faelle/<name>.json` und `erwartet/<name>.json`:
 | `liste` | `liste` | `gueltig`, sonst `code` `modellwahl.liste_ungueltig` | `liste-*` (18) |
 | `wahl` | `liste` (oder `null`), `jetzt_ms`, `start` mit `harness`, `modell`, `effort` (weitergegeben), `worker`, `arbeitsordner`, `route_modell` (Modell der Route oder `null`), `grenze` (ein Eintrag der Grenze passt zu Harness und Klasse) | `start`, `abbruch` mit `exit` und `code`, oder `rueckfall` mit `weg` (`ohne_effort`, `neutraler_effort`), `modell` und `hinweis` | `wahl-*` (46; alt: 41) |
 | `werkbankwahl` | `liste` (oder `null`), `jetzt_ms`, `harness`, `route_modell` (oder `null`), `effort` (der Effort des Rückfalls) | `ergebnis` `modell` mit `modell`, oder `ergebnis` `kein_waehlbares_modell` mit `code` `modellwahl.kein_waehlbares_modell` | `werkbankwahl-*` (10) |
+
+Dazu `glieder.json` mit den Namen der Regel „`auto` als eigenes Glied“ (Abschnitt 4, Nachtrag 2): `gesperrt` (17) und `frei` (9).
 
 Die Zeitpunkte sind neutrale Zahlen (`1000000000`), keine Daten. Prüfweg wie bei den anderen Verträgen (`rust/gates.sh vertraege`):
 

@@ -9,6 +9,7 @@
 use std::path::PathBuf;
 
 use ansicht::kern::{Kern, Sitzung, Wirkung};
+use ansicht::modellwahl::Modellwahl;
 use ansicht::tasten::Deutung;
 use egui::accesskit::{Live, Role};
 use egui::{
@@ -602,6 +603,132 @@ pub(crate) fn zeile_zusatz(s: &Sitzung, worker: Option<usize>) -> String {
     }
 }
 
+// ---- the choice of model at the start (contract `dienst`, addendum „Modellwahl beim Start“, point 5; contract `modellwahl`)
+
+/// The quiet third line of a row of the sidebar, below [`zeile_zusatz`]: the hint of the field `modellwahl` of the list
+/// ([`Modellwahl::kurz`]), as the browser view shows it (`sitzung-hinweis`); `None` without the field, and the row stays as
+/// before.
+pub(crate) fn zeile_hinweis(m: Option<&Modellwahl>) -> Option<&'static str> {
+    m.map(Modellwahl::kurz)
+}
+
+/// The name of a row of the sidebar for assistive technology: name, id and state, then the hint like the `aria-label` of
+/// the browser view („…, Modell von der Werkbank gewählt“).
+pub(crate) fn zeile_name(name: &str, s: &Sitzung, m: Option<&Modellwahl>) -> String {
+    let mut t = format!("{name}, {}, {}", s.id, s.zustand_text());
+    if let Some(h) = zeile_hinweis(m) {
+        t.push_str(", ");
+        t.push_str(h);
+    }
+    t
+}
+
+/// The text of an option of the window "Sitzungen": name and state, then the hint, each after the separator of the
+/// browser view (`option-zustand`).
+pub(crate) fn option_text(name: &str, s: &Sitzung, m: Option<&Modellwahl>) -> String {
+    let mut t = vec![name.to_owned(), s.zustand_text()];
+    t.extend(zeile_hinweis(m).map(str::to_owned));
+    t.join(ansicht::woerter::TRENNER)
+}
+
+/// The reason under the list of the window "Sitzungen" for the chosen session: the heading „Start angepasst:“ and the reason
+/// in plain words ([`Modellwahl::grund`]), as the browser view (`sitzung-modellgrund`).
+pub(crate) fn modellgrund(m: &Modellwahl) -> (&'static str, String) {
+    (ansicht::woerter::MODELLWAHL_GRUND_TITEL, m.grund())
+}
+
+/// Whether a model name carries `auto` as a part of its own, in any spelling; parts are the pieces between `.`, `-`, `_`,
+/// `:`, `/`, `@` and `+` (contract `modellwahl`, section 4, „`auto` ist nie wählbar“ and addendum 2). It is the rule of
+/// `modellwahl::fuehrt_auto` of the reader of the list; the window does not link that crate (it brings `rustix` and
+/// `native-tls`), so the rule stands here once more. Both versions are checked against every name of `glieder.json` of the
+/// contract, the one file of the cases of this rule (test `the_rule_of_the_window_holds_for_every_name_of_the_contract`).
+pub(crate) fn fuehrt_auto(modell: &str) -> bool {
+    modell
+        .split(['.', '-', '_', ':', '/', '@', '+'])
+        .any(|t| t.eq_ignore_ascii_case("auto"))
+}
+
+/// The choices of the field `Modell` of the start form: the entries of the view core without an empty name and without a
+/// name that carries `auto` ([`fuehrt_auto`]), so `auto` is never offered, not even as the default of the choice.
+pub(crate) fn modellwahlen(feld: &ansicht::start::Wahlfeld) -> Vec<(String, String)> {
+    feld.eintraege
+        .iter()
+        .filter(|e| !e.wert.is_empty() && !fuehrt_auto(&e.wert))
+        .map(|e| (e.wert.clone(), e.text.clone()))
+        .collect()
+}
+
+/// The model the window starts with: the chosen value when it is one of [`modellwahlen`], else the first of them; `None`
+/// when there is none, and then the window does not start (a route without a model while `Startwahl` carries no list of
+/// choosable names, or a route whose model carries `auto`).
+pub(crate) fn startmodell(feld: &ansicht::start::Wahlfeld) -> Option<String> {
+    let wahlen = modellwahlen(feld);
+    wahlen
+        .iter()
+        .find(|(w, _)| *w == feld.wert)
+        .or_else(|| wahlen.first())
+        .map(|(w, _)| w.clone())
+}
+
+/// The hint of the start form when no model is choosable: the sentence of the hint `modellwahl.keine_waehlbar` of the table
+/// both views share (`ansicht::woerter::MODELLWAHL_HINWEISE`), never a word of the window.
+pub(crate) fn kein_modell_hinweis() -> &'static str {
+    ansicht::woerter::MODELLWAHL_HINWEISE
+        .iter()
+        .find(|(k, _)| *k == "modellwahl.keine_waehlbar")
+        .map_or(ansicht::woerter::KEIN_MODELL_ALLGEMEIN, |(_, t)| *t)
+}
+
+/// The button "Starten" of the start form. Open, it carries the accent: the surface `akzent_flaeche` with the ink
+/// `akzent_tinte` (4.5:1 or more, OF3 point 5). Locked, it carries no accent and looks like every locked button of the
+/// window ("Beenden" and "Fortsetzen" at the foot of the window "Sitzungen"): the surface and line of a button of
+/// [`gestalt::visuals`] (`erhoben`, `linie`) with the ink `schrift`, which egui paints at half opacity (`disabled_alpha`).
+/// So in every set the locked one differs from the open one in colour (grey without a hue in place of the blue) and in
+/// contrast: its surface is nearly the ground, while the accent stands out from it (decision of the operator, 29.11.2026).
+pub(crate) fn startknopf(r: &Rollen, gesperrt: bool) -> egui::Button<'static> {
+    let text = RichText::new("Starten").fett();
+    let k = if gesperrt {
+        egui::Button::new(text)
+    } else {
+        egui::Button::new(text.color(r.akzent_tinte))
+            .fill(r.akzent_flaeche)
+            .stroke(Stroke::NONE)
+    };
+    k.corner_radius(gestalt::radius(MASSE.radius_knopf))
+}
+
+/// The place a row of the sidebar is dragged to (B19): the rows of the project have the heights `hoehen` (a row with the
+/// hint of the choice of model is one line higher), the dragged one stands at `pos`, the pointer `dy` points below its
+/// top. The pointer is counted in rows from the top of row `pos` and rounded, as with rows of one height.
+pub(crate) fn zeilen_ziel(hoehen: &[f32], pos: usize, dy: f32) -> usize {
+    let h = |i: usize| {
+        hoehen
+            .get(i)
+            .copied()
+            .unwrap_or(MASSE.sitzungszeile)
+            .max(1.0)
+    };
+    let mut i = pos;
+    let mut rest = dy;
+    #[allow(clippy::cast_precision_loss)]
+    let zeilen = if rest >= 0.0 {
+        while rest >= h(i) && i + 1 < hoehen.len() {
+            rest -= h(i);
+            i += 1;
+        }
+        i as f32 + rest / h(i)
+    } else {
+        while rest < 0.0 && i > 0 {
+            i -= 1;
+            rest += h(i);
+        }
+        i as f32 + rest / h(i)
+    };
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let ziel = zeilen.max(0.0).round() as usize;
+    ziel
+}
+
 /// A group of the start form: a bold heading, then the rows on a raised card with a line around (F1, like the browser
 /// view).
 fn formgruppe(ui: &mut Ui, r: &Rollen, titel: &str, inhalt: impl FnOnce(&mut Ui)) {
@@ -1148,6 +1275,15 @@ impl Fenster {
         self.geschlossen.hat(l)
     }
 
+    /// The height of the row of session `id` in the sidebar: one line higher with the hint of the choice of model.
+    fn zeilenhoehe(&self, id: &str) -> f32 {
+        if self.kern.modellwahl.contains_key(id) {
+            MASSE.sitzungszeile + MASSE.zeile_hinweis
+        } else {
+            MASSE.sitzungszeile
+        }
+    }
+
     /// The remembered values (L8).
     #[must_use]
     pub fn merken(&self) -> &Merken {
@@ -1164,6 +1300,15 @@ impl Fenster {
     #[must_use]
     pub fn ansage(&self) -> &str {
         &self.ansage
+    }
+
+    /// "+" opens the window "Sitzungen" with an empty form (decision F1), as the browser view does
+    /// (`ansicht::fenster::sitzungen_oeffnen`): every choice on its first entry, the customer on "ohne Kunde", name and folder
+    /// empty (`Startform::leeren`); the focus in the first field of the form (SE2 point 2).
+    fn sitzungen_leer_oeffnen(&mut self) {
+        self.kern.start.leeren();
+        self.b.sitzungen = Some(Sitzungsfenster::default());
+        self.fokus = Some(FokusZiel::Name);
     }
 
     /// Sets a situation directly (pictures, runner).
@@ -1197,11 +1342,8 @@ impl Fenster {
                 self.merken.inspektor_offen = false;
                 self.b.worker_liste = true;
             }
-            Szene::SitzungenLeer => {
-                self.b.sitzungen = Some(Sitzungsfenster::default());
-                // like "+": the focus in the first field of the form (SE2 point 2)
-                self.fokus = Some(FokusZiel::Name);
-            }
+            // like "+"
+            Szene::SitzungenLeer => self.sitzungen_leer_oeffnen(),
             Szene::SitzungenGewaehlt(id) => {
                 self.b.sitzungen = Some(Sitzungsfenster {
                     gewaehlt: Some(id.clone()),
@@ -1819,10 +1961,7 @@ impl Fenster {
         match tat {
             MenueTat::Einstellungen => self.b.einstellungen = Some(Seite::Aussehen),
             MenueTat::Beenden => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
-            MenueTat::NeueSitzung => {
-                self.b.sitzungen = Some(Sitzungsfenster::default());
-                self.fokus = Some(FokusZiel::Name);
-            }
+            MenueTat::NeueSitzung => self.sitzungen_leer_oeffnen(),
             MenueTat::Kopieren => {
                 if let (Some(b), Some(m)) = (self.kern.bild.as_ref(), self.markierung.as_ref()) {
                     let t = terminal::markierter_text(b, m);
@@ -2086,8 +2225,7 @@ impl Fenster {
                             let z = FokusZiel::Plus;
                             self.fokus_nehmen(&k, &z);
                             if k.clicked() {
-                                self.b.sitzungen = Some(Sitzungsfenster::default());
-                                self.fokus = Some(FokusZiel::Name);
+                                self.sitzungen_leer_oeffnen();
                             }
                         }
                     });
@@ -2279,9 +2417,16 @@ impl Fenster {
             .map_or_else(|| id.to_owned(), |x| x.name.clone());
         let worker = self.zusatz.arbeiter_von(id).len();
         let gewaehlt = self.kern.aktiv.as_deref() == Some(id);
+        // the choice of model at the start (field `modellwahl`): a quiet third line, the reason as tooltip and description
+        let modellwahl = self.kern.modellwahl.get(id).cloned();
+        let hinweis = zeile_hinweis(modellwahl.as_ref());
         let breite = ui.available_width();
         let (rect, resp) =
-            ui.allocate_exact_size(vec2(breite, MASSE.sitzungszeile), Sense::click_and_drag());
+            ui.allocate_exact_size(vec2(breite, self.zeilenhoehe(id)), Sense::click_and_drag());
+        let resp = match &modellwahl {
+            Some(m) => resp.on_hover_text(m.grund()),
+            None => resp,
+        };
         let innen = rect.shrink2(vec2(MASSE.innen, 0.5));
         let rad = gestalt::radius(MASSE.radius_wahl);
         if gewaehlt {
@@ -2291,7 +2436,14 @@ impl Fenster {
                 .rect_filled(innen, rad, r.wahl.gamma_multiply(0.5));
         }
         let farbe = sitzung_farbe(r, &s);
-        let oben = innen.top() + (innen.height() - 31.0) / 2.0;
+        // the lines stand in the middle of the row: name and second line 31 points, the hint one line more
+        let block = 31.0
+            + if hinweis.is_some() {
+                MASSE.zeile_hinweis
+            } else {
+                0.0
+            };
+        let oben = innen.top() + (innen.height() - block) / 2.0;
         let punkt_mitte = pos2(
             innen.left() + MASSE.zeile_punkt + MASSE.punkt / 2.0,
             oben + 8.0,
@@ -2315,10 +2467,25 @@ impl Fenster {
             r.gedaempft,
             breite,
         );
-        let zustand_aria = s.zustand_text();
+        // the hint in the font and colour of the second line, like `.sitzung-zusatz.sitzung-hinweis` of the browser view
+        if let Some(h) = hinweis {
+            text_gekuerzt(
+                ui,
+                pos2(x, oben + 31.0),
+                h,
+                FontId::proportional(MASSE.schrift_klein),
+                r.gedaempft,
+                breite,
+            );
+        }
+        let label = zeile_name(&name, &s, modellwahl.as_ref());
+        let grund = modellwahl.as_ref().map(Modellwahl::grund);
         ui.ctx().accesskit_node_builder(resp.id, |n| {
             n.set_role(Role::Button);
-            n.set_label(format!("{name}, {id}, {zustand_aria}"));
+            n.set_label(label);
+            if let Some(g) = grund {
+                n.set_description(g);
+            }
             n.set_author_id("B10".to_owned());
             n.set_class_name(format!("sitzung-{id}"));
             n.set_selected(gewaehlt);
@@ -2344,15 +2511,14 @@ impl Fenster {
             && let Some(z) = self.b.ziehen.take()
             && let Some(py) = ui.ctx().pointer_interact_pos()
         {
-            // the place under the pointer, in rows of this project
-            #[allow(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                clippy::cast_precision_loss
-            )]
-            let ziel = ((py.y - rect.top()) / MASSE.sitzungszeile + pos as f32)
-                .max(0.0)
-                .round() as usize;
+            // the place under the pointer, in rows of this project (a row with the hint is higher)
+            let hoehen: Vec<f32> = self
+                .merken
+                .ordnen(projekt, ids)
+                .iter()
+                .map(|x| self.zeilenhoehe(x))
+                .collect();
+            let ziel = zeilen_ziel(&hoehen, pos, py.y - rect.top());
             self.merken.verschieben(projekt, ids, &z, ziel);
             self.merken_geaendert = true;
         }
@@ -3636,7 +3802,11 @@ impl Fenster {
                             else {
                                 continue;
                             };
-                            let text = format!("{} · {}", self.sitzungsname(id), s.zustand_text());
+                            let text = option_text(
+                                &self.sitzungsname(id),
+                                &s,
+                                self.kern.modellwahl.get(id),
+                            );
                             let gew = f.gewaehlt.as_ref() == Some(id);
                             let (rect, k) = ui.allocate_exact_size(
                                 vec2(ui.available_width(), 30.0),
@@ -3679,6 +3849,35 @@ impl Fenster {
                         }
                     }
                 });
+                // the reason of the choice of model of the chosen session, right after the list like the browser view
+                if let Some(m) = f
+                    .gewaehlt
+                    .as_ref()
+                    .and_then(|g| self.kern.modellwahl.get(g))
+                {
+                    ui.add_space(MASSE.abstand);
+                    let (titel, grund) = modellgrund(m);
+                    let groesse = MASSE.schrift_klein + 1.5;
+                    let mut job = egui::text::LayoutJob::default();
+                    job.append(
+                        titel,
+                        0.0,
+                        egui::TextFormat::simple(
+                            FontId::new(groesse, egui::FontFamily::Name(crate::FETT.into())),
+                            r.gedaempft,
+                        ),
+                    );
+                    job.append(
+                        &format!(" {grund}"),
+                        0.0,
+                        egui::TextFormat::simple(FontId::proportional(groesse), r.gedaempft),
+                    );
+                    let l = ui.add(egui::Label::new(job).wrap());
+                    ui.ctx().accesskit_node_builder(l.id, |n| {
+                        n.set_label(format!("{titel} {grund}"));
+                        n.set_class_name("sitzung-modellgrund");
+                    });
+                }
             });
     }
 
@@ -3771,16 +3970,40 @@ impl Fenster {
                     if let Some(h) = h {
                         self.kern.start.harness.wert = h;
                     }
-                    let (m, ids) = wahl(
-                        ui,
-                        "Modell",
-                        false,
-                        &self.kern.start.modell.clone(),
-                        "modell-wahl",
-                    );
-                    self.modal_halte_neu.extend(ids);
-                    if let Some(m) = m {
-                        self.kern.start.modell.wert = m;
+                    // never `auto` and never a name with `auto` as a part, not even as the default of the choice
+                    // (contract `modellwahl`, section 4); without a choosable name the row says so instead of a choice
+                    match startmodell(&self.kern.start.modell) {
+                        Some(vorgabe) => {
+                            self.kern.start.modell.wert = vorgabe;
+                            let feld = ansicht::start::Wahlfeld {
+                                eintraege: modellwahlen(&self.kern.start.modell)
+                                    .into_iter()
+                                    .map(|(wert, text)| ansicht::start::Eintrag { wert, text })
+                                    .collect(),
+                                wert: self.kern.start.modell.wert.clone(),
+                            };
+                            let (m, ids) = wahl(ui, "Modell", false, &feld, "modell-wahl");
+                            self.modal_halte_neu.extend(ids);
+                            if let Some(m) = m {
+                                self.kern.start.modell.wert = m;
+                            }
+                        }
+                        None => {
+                            formzeile(ui, r, "Modell", false, |ui, _| {
+                                // the text stands where the text of a drop-down stands
+                                ui.add_space(ui.spacing().button_padding.x);
+                                let l = ui.add(
+                                    egui::Label::new(
+                                        RichText::new(kein_modell_hinweis()).color(r.gedaempft),
+                                    )
+                                    .truncate(),
+                                );
+                                ui.ctx().accesskit_node_builder(l.id, |n| {
+                                    n.set_label(kein_modell_hinweis().to_owned());
+                                    n.set_class_name("modell-hinweis");
+                                });
+                            });
+                        }
                     }
                     if self.hat(10) {
                         let route = self.kern.start.route.wert.clone();
@@ -3846,6 +4069,9 @@ impl Fenster {
                 }
             });
             ui.add_space(10.0);
+            // without a choosable model there is no start: "Starten" is locked with the hint as its reason
+            let modell = startmodell(&self.kern.start.modell);
+            let gesperrt = modell.is_none();
             // "Starten" on the right with its text in the middle, like today and the browser view (F1)
             let k = ui
                 .allocate_ui_with_layout(
@@ -3853,22 +4079,24 @@ impl Fenster {
                     Layout::right_to_left(Align::Center),
                     |ui| {
                         ui.spacing_mut().button_padding = vec2(14.0, 5.0);
-                        ui.add(
-                            egui::Button::new(
-                                RichText::new("Starten").fett().color(r.akzent_tinte),
-                            )
-                            .fill(r.akzent_flaeche)
-                            .stroke(Stroke::NONE)
-                            .corner_radius(gestalt::radius(MASSE.radius_knopf)),
-                        )
+                        ui.add_enabled(!gesperrt, startknopf(r, gesperrt))
+                            .on_disabled_hover_text(kein_modell_hinweis())
                     },
                 )
                 .inner;
-            ui.ctx()
-                .accesskit_node_builder(k.id, |n| n.set_author_id("sitzung-start".to_owned()));
+            ui.ctx().accesskit_node_builder(k.id, |n| {
+                n.set_author_id("sitzung-start".to_owned());
+                if gesperrt {
+                    n.set_description(kein_modell_hinweis().to_owned());
+                }
+            });
             self.modal_halte_neu.push(k.id);
-            if k.clicked() {
+            if k.clicked()
+                && let Some(m) = modell
+            {
                 let mut s = self.kern.start.struktur();
+                // the model of the start is the one checked above, never `auto`
+                s["modell"] = json!(m);
                 s["art"] = json!("Starten");
                 if self.hat(10) {
                     // L10: version 2 of the start structure with name and effort (SE6 point 3)
@@ -5088,6 +5316,169 @@ mod tests {
             zeile_zusatz(&sitzung("s-3", false, "137"), None),
             "beendet · Code 137"
         );
+    }
+
+    fn modellwahl(feld: &Value) -> Modellwahl {
+        Modellwahl::lesen(&json!({"id": "s-1", "modellwahl": feld})).expect("Feld")
+    }
+
+    #[test]
+    fn the_hint_of_the_choice_of_model_is_a_third_line_in_the_words_of_the_page() {
+        let werkbank = modellwahl(
+            &json!({"hinweis": "modellwahl.modell_nicht_waehlbar", "weg": "ohne_effort", "wahl": "werkbank"}),
+        );
+        let angepasst = modellwahl(&json!({"hinweis": "modellwahl.neu_x", "weg": "neu_y"}));
+        let s = sitzung("s-1", true, "");
+        // the second line stays as it is; the hint is a line of its own
+        assert_eq!(zeile_zusatz(&s, Some(2)), "2 Worker · läuft");
+        assert_eq!(
+            zeile_hinweis(Some(&werkbank)),
+            Some(ansicht::woerter::MODELLWAHL_WERKBANK)
+        );
+        assert_eq!(
+            zeile_hinweis(Some(&angepasst)),
+            Some("Von der Werkbank angepasst")
+        );
+        assert_eq!(zeile_hinweis(None), None);
+        // the name of the row says the hint after the state, as the `aria-label` of the page
+        assert_eq!(
+            zeile_name("Planung", &s, Some(&werkbank)),
+            "Planung, s-1, läuft, Modell von der Werkbank gewählt"
+        );
+        assert_eq!(zeile_name("Planung", &s, None), "Planung, s-1, läuft");
+        // an option of the window "Sitzungen": name · state · hint
+        assert_eq!(
+            option_text("Planung", &sitzung("s-3", false, "0"), Some(&angepasst)),
+            "Planung · beendet · Code 0 · Von der Werkbank angepasst"
+        );
+        assert_eq!(option_text("Planung", &s, None), "Planung · läuft");
+        // the reason of the chosen session: the heading of the page, then the reason in plain words without a code
+        assert_eq!(
+            modellgrund(&werkbank),
+            (
+                "Start angepasst:",
+                "Das gewählte Modell ist nicht wählbar. Modell von der Werkbank gewählt. Die Denkstufe ist die Vorgabe des Programms."
+                    .to_owned()
+            )
+        );
+        let (_, grund) = modellgrund(&angepasst);
+        assert_eq!(grund, ansicht::woerter::MODELLWAHL_ALLGEMEIN);
+        assert!(!grund.contains("neu_"));
+    }
+
+    /// The names of `glieder.json` of contract `modellwahl` (section 4, addendum 2), part `teil` (`gesperrt` or `frei`):
+    /// the same file the test of the reader `modellwahl::fuehrt_auto` reads; never an empty part.
+    fn glieder(teil: &str) -> Vec<String> {
+        let pfad = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../spec/modellwahl/glieder.json"
+        );
+        let g: Value = serde_json::from_str(&std::fs::read_to_string(pfad).expect("glieder.json"))
+            .expect("JSON");
+        let namen: Vec<String> = g[teil]
+            .as_array()
+            .unwrap_or_else(|| panic!("glieder.json: {teil} is no list"))
+            .iter()
+            .map(|n| n.as_str().expect("a name").to_owned())
+            .collect();
+        assert!(!namen.is_empty(), "glieder.json: {teil} is empty");
+        namen
+    }
+
+    /// Proof that the rule of the window equals the rule of the reader of the list: every name of the cases of the
+    /// contract, read from the file, not copied; and the field `Modell` offers exactly the free names.
+    #[test]
+    fn the_rule_of_the_window_holds_for_every_name_of_the_contract() {
+        for name in glieder("gesperrt") {
+            assert!(fuehrt_auto(&name), "{name}");
+            assert!(
+                modellwahlen(&feld(&[name.as_str()], &name)).is_empty(),
+                "{name}"
+            );
+            assert_eq!(startmodell(&feld(&[name.as_str()], &name)), None, "{name}");
+        }
+        for name in glieder("frei") {
+            assert!(!fuehrt_auto(&name), "{name}");
+            // an empty name is no choice of its own (a field without a value), never a start
+            let soll = (!name.is_empty()).then(|| name.clone());
+            assert_eq!(startmodell(&feld(&[name.as_str()], &name)), soll, "{name}");
+        }
+    }
+
+    fn feld(werte: &[&str], wert: &str) -> ansicht::start::Wahlfeld {
+        ansicht::start::Wahlfeld {
+            eintraege: werte
+                .iter()
+                .map(|w| ansicht::start::Eintrag::gleich(w))
+                .collect(),
+            wert: wert.to_owned(),
+        }
+    }
+
+    #[test]
+    fn the_start_model_is_never_auto_not_even_as_the_default() {
+        // the view core fills `auto` for a route without a model: no choice, no start
+        let ohne = feld(&[ansicht::start::MODELL_AUTO], ansicht::start::MODELL_AUTO);
+        assert_eq!(modellwahlen(&ohne), Vec::<(String, String)>::new());
+        assert_eq!(startmodell(&ohne), None);
+        assert_eq!(
+            startmodell(&feld(&["gpt-5.6-luna-free-auto"], "gpt-5.6-luna-free-auto")),
+            None
+        );
+        assert_eq!(startmodell(&feld(&[""], "")), None);
+        // the model of the route starts
+        assert_eq!(
+            startmodell(&feld(&["sonnet"], "sonnet")).as_deref(),
+            Some("sonnet")
+        );
+        // a chosen `auto` beside other names: the default is the first name without `auto`
+        let gemischt = feld(&["auto", "opus", "sonnet"], "auto");
+        assert_eq!(wahlwerte(&modellwahlen(&gemischt)), ["opus", "sonnet"]);
+        assert_eq!(startmodell(&gemischt).as_deref(), Some("opus"));
+        assert_eq!(
+            startmodell(&feld(&["auto", "opus", "sonnet"], "sonnet")).as_deref(),
+            Some("sonnet")
+        );
+    }
+
+    #[test]
+    fn the_hint_without_a_model_is_a_word_of_the_shared_table() {
+        assert_eq!(kein_modell_hinweis(), "Gerade ist kein Modell wählbar.");
+        assert!(
+            ansicht::woerter::MODELLWAHL_HINWEISE
+                .iter()
+                .any(|(_, t)| *t == kein_modell_hinweis())
+        );
+    }
+
+    #[test]
+    fn a_dragged_row_lands_by_the_heights_of_the_rows() {
+        let h = MASSE.sitzungszeile;
+        let hoch = h + MASSE.zeile_hinweis;
+        // rows of one height: as before, the pointer in rows from the top of the dragged row, rounded
+        let gleich = [h; 4];
+        for (pos, dy) in [
+            (0, 0.0),
+            (0, 60.0),
+            (1, 100.0),
+            (3, -50.0),
+            (2, -200.0),
+            (0, 500.0),
+        ] {
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                clippy::cast_precision_loss
+            )]
+            let vorher = (dy / h + pos as f32).max(0.0).round() as usize;
+            assert_eq!(zeilen_ziel(&gleich, pos, dy), vorher, "{pos} {dy}");
+        }
+        // a higher first row: the middle of the third row is the place 2.5, rounded 3
+        let gemischt = [hoch, h, h];
+        assert_eq!(zeilen_ziel(&gemischt, 0, hoch + h + h / 2.0), 3);
+        assert_eq!(zeilen_ziel(&gemischt, 0, hoch + h / 4.0), 1);
+        assert_eq!(zeilen_ziel(&gemischt, 2, -(h + hoch / 4.0)), 1);
+        assert_eq!(zeilen_ziel(&gemischt, 2, -(h + hoch)), 0);
     }
 
     fn werte(s: &Schutz) -> Vec<String> {

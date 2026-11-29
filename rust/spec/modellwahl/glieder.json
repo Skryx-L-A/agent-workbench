@@ -1,0 +1,32 @@
+{
+ "gesperrt": [
+  "auto",
+  "Auto",
+  "AUTO",
+  "AuTo",
+  "gpt-5.6-luna-free-auto",
+  "auto-x",
+  "a.auto.b",
+  "x_auto",
+  "x:auto",
+  "x/auto",
+  "x@auto",
+  "x+auto",
+  "-auto",
+  "m:auto",
+  "a/auto",
+  "auto@1",
+  "p+auto"
+ ],
+ "frei": [
+  "autopilot",
+  "gpt-auton",
+  "x-autox",
+  "claude-sonnet-5.5",
+  "",
+  "automat-1",
+  "gpt-6-luna",
+  "sonnet",
+  "qwen3-coder"
+ ]
+}

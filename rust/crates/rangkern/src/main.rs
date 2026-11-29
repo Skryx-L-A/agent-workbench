@@ -5,6 +5,11 @@ use std::io::{stderr, stdin, stdout};
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    // Windows: libraries named without a path come from System32 only (exit code 5 when that cannot be set)
+    #[cfg(windows)]
+    if let Some(code) = dllsuche::haerten("rangkern") {
+        return ExitCode::from(code);
+    }
     let roh: Vec<OsString> = std::env::args_os().skip(1).collect();
     // The first act of `serve` and `sitzung`: before the other arguments are read (also before an argument that is no UTF-8 is
     // found), before a thread and before a socket.

@@ -33,6 +33,9 @@ pub struct Masse {
     pub mitte_min: f32,
     /// Height of a session row (B10).
     pub sitzungszeile: f32,
+    /// Height of the third line of a session row, the hint of the choice of model (browser view: `.sitzung-zusatz`,
+    /// 11.5 px); a row with the hint is this much higher.
+    pub zeile_hinweis: f32,
     /// Height of a project row (B09); the name stands in its middle.
     pub projektzeile: f32,
     /// Space above a project row.
@@ -141,6 +144,7 @@ pub const MASSE: Masse = Masse {
     inspektor_grenzen: (260.0, 560.0),
     mitte_min: 480.0,
     sitzungszeile: 43.0,
+    zeile_hinweis: 14.0,
     projektzeile: 34.0,
     gruppenabstand: 12.0,
     zeile_punkt: 15.0,
