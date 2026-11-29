@@ -204,16 +204,43 @@ Anfrage“). Der Halter kennt keine Sitzung; die Ansicht zeigt den Wert darum al
   Ansicht misst für die Einstellungen ebenso (OPEN M4). Damit ist eine lokale Liste nie älter als der Start. alt: „Vorschlag: der Leser
   misst bei jedem Start selbst, mit einer Frist von 2 s je Abruf: der Dienst vor dem Schreiben der Startdatei (Abschnitt 5) und „Lauf
   starten“ beim Worker vor Schritt 4b (Vertrag 1).“
-- **Abruf, gebaut.** `GET` mit HTTP/1.1 und `Connection: close`, ohne Schlüssel, ohne Cookie, ohne Weiterleitung; eine Frist für den
-  ganzen Abruf; höchstens 1 MiB Körper, `Content-Length` oder `chunked`; ein Ziel mit `https` mit dem Truststore des Systems. Den
-  zweiten Abruf (`GET /api/tags`) gibt es nur nach einer brauchbaren ersten Antwort (Status 200, ein Objekt). Kein Faden: „Lauf starten“
-  bleibt vor seinen Kindern einfädig. Ohne Statuszeile gilt der Server als nicht erreichbar (`quelle_nicht_erreichbar`).
+- **Abruf, gebaut.** `GET` mit HTTP/1.1 und `Connection: close`, ohne Cookie, ohne Weiterleitung; eine Frist für den ganzen Abruf;
+  höchstens 1 MiB Körper, `Content-Length` oder `chunked`; ein Ziel mit `https` mit dem Truststore des Systems. Der Name des Ziels
+  wird einmal je Messung aufgelöst; jeder Abruf geht nur an diese Adressen. Den zweiten Abruf (`GET /api/tags`) gibt es nur nach einer
+  brauchbaren ersten Antwort (Status 200, ein Objekt). Kein Faden: „Lauf starten“ bleibt vor seinen Kindern einfädig. Ohne Statuszeile
+  gilt der Server als nicht erreichbar (`quelle_nicht_erreichbar`). alt: „`GET` mit HTTP/1.1 und `Connection: close`, ohne
+  Schlüssel, ohne Cookie, ohne Weiterleitung; …“ (ohne die eine Auflösung).
+- **Schlüssel der Route, gebaut** (Entscheid des Betreibers, 29.11.2026). Antwortet `GET <ziel>/models` ohne Schlüssel mit 401 oder
+  403, fragt der Leser genau einmal neu, mit dem Schlüssel der Route. Es ist dieselbe Datei, die „Lauf starten“ dem Modellweg als
+  `--schluessel-datei` gibt (Feld `schluessel` je Route in `lauf.json`), mit derselben Regel (Vertrag 8, Abschnitt 5.2: `O_NOFOLLOW`,
+  reguläre Datei der eigenen Kennung, Modus genau 0600, eine Zeile `^[\x21-\x7e]{1,4096}$`) und im selben Kopf
+  `Authorization: Bearer <schluessel>` (Vertrag 8, Abschnitt 10). Regeln:
+  - Der Schlüssel geht nur an `<ziel>/models`, nur an die Adressen der einen Auflösung, mit `https` oder mit `http` nur an
+    `127.0.0.1` (wie der Modellweg, Vertrag 8, Abschnitt 6). Nie an `/api/tags` (der Pfad liegt nicht unter dem `ziel`), nie an einen
+    anderen Host, nie bei einer Umleitung: Ein 3xx ist eine ungültige Antwort.
+  - Jeder andere Status als 401 und 403 schickt keinen Schlüssel. Fehlt der Eintrag der Route, verletzt die Datei die Regel, ist der
+    Schlüssel falsch oder kommt mit ihm keine brauchbare Antwort, bleibt die Liste `nicht_geprueft` (`antwort_ungueltig`). Es gibt keinen
+    dritten Abruf.
+  - **Leck-Sperre** wie im Modellweg (Vertrag 8, Abschnitt 7): Enthält die Antwort auf den Abruf mit Schlüssel dessen Bytes, roh oder in
+    einem Text des JSON-Körpers (auch nach einer Maskierung wie `\u004d`), ist sie ungültig. So kommt der Schlüssel nie als Name in die
+    Liste.
+  - Der Schlüssel liegt nur im Speicher des Lesers: im Lesepuffer der Datei (fester Puffer, nach der Prüfung genullt), im Schlüssel
+    selbst und in der Anfrage (je ein Puffer fester Größe, beim Ende genullt) und in der rohen Antwort (danach genullt). Er wird direkt
+    nach dem Abruf mit Schlüssel genullt, vor `GET /api/tags`. Er steht nie in der Liste, einem Text eines Fehlers, argv, der Umgebung
+    oder einer Datei. Nicht steuerbar sind die Puffer des Kerns und der TLS-Bibliothek (hergeleitet).
+  - Wer misst: „Lauf starten“ in Schritt 4b als die Person, also mit derselben uid wie der Modellweg (unter Linux trägt dieser dazu die
+    egid `wb-bruecke`, die für die Prüfung „eigene Kennung, 0600“ nicht zählt). Der Dienst misst so nur, wenn er als dieselbe Person
+    läuft und denselben Pfad übergibt; sonst bleibt es `nicht_geprueft` (fail closed).
+  - Gebaut: `modellwahl::lokal::messen(harness, ziel, schluessel, uid, jetzt_ms)` und `modellwahl::liste_fuer(…, uid, schluessel, …)`
+    mit `schluessel` als Pfad der Datei; `rust/crates/modellwahl/src/schluessel.rs`. Die Fähigkeiten hinter einem Schlüssel
+    (`/api/tags`) misst der Leser nicht; ohne sie ist `efforts` `null` (Abschnitt OPEN, M15).
 - **Andere Anbieter.** Im Pilot hat `pi` nur den Anbieter `wb-lokal` (Vertrag 1). Mit leerem `HOME` nennt pi keine Modelle („No
   models available“). Jeder andere Anbieter ist `nicht_geprueft` und für einen Worker nie wählbar.
 
 ### opencode
 
-- **Quelle.** Derselbe lokale Server wie bei `pi`, auf demselben Weg. opencode selbst ist auch hier keine Quelle: Seine Liste
+- **Quelle.** Derselbe lokale Server wie bei `pi`, auf demselben Weg, auch mit dem Schlüssel der Route (Entscheid des Betreibers,
+  29.11.2026). opencode selbst ist auch hier keine Quelle: Seine Liste
   (`opencode models`, `opencode api model.list`) nennt das Modell der Konfigurationsdatei von „Lauf starten“ und dazu eingebaute
   Cloud-Modelle des Anbieters `opencode`, auch mit leerem `HOME`, mit `OPENCODE_PURE=1` und ohne Abruf von models.dev (gemessen,
   Abschnitt 8). Die Liste dieses Vertrags übernimmt nur den Anbieter `wb-lokal`.
@@ -445,6 +472,7 @@ Folgen der Messung:
 | Echtes Modell | „zuletzt angefragt“ je Ziel neben der Liste | Abschnitt 1 |
 | pi | `"reasoning": true` nach der Liste | Abschnitt 3 |
 | opencode | wählbar `low`, `medium`, `high`, bis gemessen | Abschnitt 3 |
+| Lokaler Server mit Schlüssel (29.11.) | die Messung nimmt den Schlüssel der Route auf demselben Weg wie der Modellweg; er erscheint nie in Liste, Journal oder Fehlertext | Abschnitt 3, pi |
 
 ## OPEN
 
@@ -469,6 +497,10 @@ Folgen der Messung:
   Liste, die `gemessen` und frisch ist (Abschnitt 1, „Ort“). Antworten beide Modell-Hosts mit einer Liste (etwa ein Konto Business,
   das auch am Host individual 200 bekommt), gilt „nicht geprüft“. Ob das mit Konto vorkommt, ist nicht gemessen. Andere Lesart:
   ein ausdrückliches Feld für das Ziel der Modellliste an der Route (Vertrag 2), dann wäre „genau ein Ziel“ wörtlich.
+- **M15 Fähigkeiten hinter einem Schlüssel.** Der Schlüssel der Route geht nur an `<ziel>/models`, nicht an `/api/tags` (Abschnitt 3,
+  „Schlüssel der Route“). Verlangt ein Server den Schlüssel auch dort, fehlen die Fähigkeiten: `quelle` ist `lokal-v1-models`, `efforts`
+  ist `null`, und ein Worker ist nur mit dem neutralen Effort wählbar. Ob der Schlüssel auch an `/api/tags` am selben Host und Port gehen
+  darf, entscheidet der Betreiber.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

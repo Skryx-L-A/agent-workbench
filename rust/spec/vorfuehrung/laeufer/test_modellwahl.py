@@ -25,6 +25,7 @@ from drehbuchlib import konfig as mw  # noqa: E402
 
 SPEC = os.path.normpath(os.path.join(HIER, "..", "..", "modellwahl"))
 JETZT = 1_000_000_000
+ZIEL = "api.cloud.example"  # Ziel des Halters in den Dateiregeln
 
 
 def json_datei(p):
@@ -130,7 +131,7 @@ class DateiRegeln(unittest.TestCase):
         self.ordner = os.path.join(self.heim, *mw.ORDNER)
         os.makedirs(self.ordner, mode=0o700)
         os.chmod(self.ordner, 0o700)
-        self.pfad = os.path.join(self.ordner, mw.DATEI)
+        self.pfad = mw.copilot_pfad(self.heim, ZIEL)
         self.schreibe(liste_text([eintrag("m-1")]))
 
     def tearDown(self):
@@ -144,65 +145,188 @@ class DateiRegeln(unittest.TestCase):
         os.chmod(self.pfad, modus)
 
     def test_gueltig(self):
-        self.assertEqual(mw.copilot_lesen(self.heim)["modelle"][0]["modell"], "m-1")
-        self.assertEqual(mw.copilot_pfad(self.heim), self.pfad)
+        self.assertEqual(mw.copilot_lesen(self.heim, ZIEL)["modelle"][0]["modell"], "m-1")
+        self.assertEqual(mw.copilot_pfad(self.heim, ZIEL), self.pfad)
 
     def test_andere_kennung(self):
-        self.assertIsNone(mw.copilot_lesen(self.heim, os.getuid() + 1))
+        self.assertIsNone(mw.copilot_lesen(self.heim, ZIEL, os.getuid() + 1))
 
     def test_ordner_nicht_0700(self):
         for modus in (0o755, 0o750, 0o1700):
             os.chmod(self.ordner, modus)
-            self.assertIsNone(mw.copilot_lesen(self.heim), oct(modus))
+            self.assertIsNone(mw.copilot_lesen(self.heim, ZIEL), oct(modus))
         os.chmod(self.ordner, 0o700)
 
     def test_datei_nicht_0600(self):
         for modus in (0o644, 0o640, 0o400):
             os.chmod(self.pfad, modus)
-            self.assertIsNone(mw.copilot_lesen(self.heim), oct(modus))
+            self.assertIsNone(mw.copilot_lesen(self.heim, ZIEL), oct(modus))
 
     def test_ordner_als_verweis(self):
         echt = os.path.join(self.heim, "echt")
         os.rename(self.ordner, echt)
         os.symlink(echt, self.ordner)
-        self.assertIsNone(mw.copilot_lesen(self.heim))
+        self.assertIsNone(mw.copilot_lesen(self.heim, ZIEL))
 
     def test_datei_als_verweis(self):
         ziel = os.path.join(self.ordner, "andere.json")
         os.rename(self.pfad, ziel)
         os.symlink(ziel, self.pfad)
-        self.assertIsNone(mw.copilot_lesen(self.heim))
+        self.assertIsNone(mw.copilot_lesen(self.heim, ZIEL))
 
     def test_fifo_haelt_den_leser_nicht(self):
         os.unlink(self.pfad)
         os.mkfifo(self.pfad, 0o600)
-        self.assertIsNone(mw.copilot_lesen(self.heim))
+        self.assertIsNone(mw.copilot_lesen(self.heim, ZIEL))
 
     def test_ordner_statt_datei(self):
         os.unlink(self.pfad)
         os.mkdir(self.pfad, 0o700)
-        self.assertIsNone(mw.copilot_lesen(self.heim))
+        self.assertIsNone(mw.copilot_lesen(self.heim, ZIEL))
 
     def test_fehlt(self):
         os.unlink(self.pfad)
-        self.assertIsNone(mw.copilot_lesen(self.heim))
+        self.assertIsNone(mw.copilot_lesen(self.heim, ZIEL))
         shutil.rmtree(self.ordner)
-        self.assertIsNone(mw.copilot_lesen(self.heim))
+        self.assertIsNone(mw.copilot_lesen(self.heim, ZIEL))
 
     def test_groesse(self):
         roh = liste_text([eintrag("m-1")])
         self.schreibe(roh + b" " * (mw.DATEI_MAX - len(roh)))
-        self.assertIsNotNone(mw.copilot_lesen(self.heim), "genau an der Grenze")
+        self.assertIsNotNone(mw.copilot_lesen(self.heim, ZIEL), "genau an der Grenze")
         self.schreibe(roh + b" " * (mw.DATEI_MAX + 1 - len(roh)))
-        self.assertIsNone(mw.copilot_lesen(self.heim))
+        self.assertIsNone(mw.copilot_lesen(self.heim, ZIEL))
 
     def test_ungueltig_oder_fremder_harness(self):
         self.schreibe(b"{}")
-        self.assertIsNone(mw.copilot_lesen(self.heim))
+        self.assertIsNone(mw.copilot_lesen(self.heim, ZIEL))
         self.schreibe(liste_text([], harness="pi", anbieter="wb-lokal", quelle="lokal-v1-models"))
-        self.assertIsNone(mw.copilot_lesen(self.heim))
+        self.assertIsNone(mw.copilot_lesen(self.heim, ZIEL))
         self.schreibe(liste_text([eintrag("m-1")], anbieter="anderer"))
-        self.assertIsNone(mw.copilot_lesen(self.heim))
+        self.assertIsNone(mw.copilot_lesen(self.heim, ZIEL))
+
+    def test_pfad_der_paketform(self):
+        self.assertEqual(mw.copilot_pfad("/heim/beispiel", "api.individual.githubcopilot.com"),
+                         "/heim/beispiel/.local/state/agent-workbench/halter/modellwahl/copilot-api.individual.githubcopilot.com.json")
+        self.assertEqual(mw.datei("copilot"), "copilot-copilot.json")
+        self.assertIsNone(mw.copilot_pfad("/heim/beispiel", "../x"))
+
+
+class ZielName(unittest.TestCase):
+    """Die Namensregel eines Ziels im Dateinamen, Fall fuer Fall wie `the_name_of_a_target_in_a_file_name` (Rust)."""
+
+    def test_namen(self):
+        lang = "a-" * 31 + "ab"
+        self.assertEqual(len(lang), 64)
+        for n in ("copilot", "api.individual.githubcopilot.com", "api.business.githubcopilot.com", "ziel-2", "a_b", "0", "a" * 19, lang,
+                  "x.zuletzt-a"):
+            self.assertTrue(mw.ziel_gilt(n), n)
+            self.assertEqual(mw.datei(n), "copilot-%s.json" % n, n)
+        for n in ("", "a/b", "../a", "a/../b", "..", "a..b", ".a", "-a", "_a", "A", "api.Example", "a b", "a\0b", "a:b", "a@b", "x.zuletzt",
+                  "gho_a", "ghu_a", "github_pat_a", "sk-a", "a.token.b", "secret", "monkey", "a-session", "credential", "a" * 20, lang + "a",
+                  "a\n", None, 7):
+            self.assertFalse(mw.ziel_gilt(n), repr(n))
+            self.assertIsNone(mw.datei(n), repr(n))
+        heim = tempfile.mkdtemp(prefix="mw-name-")
+        try:
+            self.assertIsNone(mw.copilot_lesen(heim, "../x"))
+        finally:
+            shutil.rmtree(heim)
+
+
+def ungeprueft(gemessen_ms):
+    return liste_text([], gemessen_ms, stand="nicht_geprueft", grund="antwort_ungueltig")
+
+
+def netzziel(host, schluessel=True, port=443, zugriff="kopf-einsetzen"):
+    return {"host": host, "port": port, "zugriff": zugriff, "schluessel": schluessel, "pfade": [{"methode": "GET", "pfad": "/models"}]}
+
+
+def einst_mit(netzziele, schluessel="cloud-beispiel"):
+    return {"fassung": 1, "routen": [{"schluessel": schluessel, "art": "cloud", "klasse": "internal", "netzziele": netzziele}]}
+
+
+class ZielDerRoute(unittest.TestCase):
+    """Die Liste des Ziels der Route (Entscheid des Betreibers, 29.11.2026), Fall fuer Fall wie `the_list_of_the_target_of_the_route` und
+    `the_targets_of_the_route_copilot_of_the_package` (Rust, `modellwahl/src/tests.rs`)."""
+
+    IA, IB = "api.individual.githubcopilot.com", "api.business.githubcopilot.com"
+    T, TAG = 1_000_000_000, 86_400_000
+
+    def setUp(self):
+        self.heim = tempfile.mkdtemp(prefix="mw-route-")
+        self.addCleanup(shutil.rmtree, self.heim)
+
+    def ablegen(self, ziel, roh):
+        p = mw.copilot_pfad(self.heim, ziel)
+        os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
+        os.chmod(os.path.dirname(p), 0o700)
+        if os.path.lexists(p):
+            os.unlink(p)
+        if roh is not None:
+            with open(p, "wb") as f:
+                f.write(roh)
+            os.chmod(p, 0o600)
+
+    def g(self, t):
+        return liste_text([eintrag("gpt-6-luna")], t)
+
+    def test_ein_ziel(self):
+        e = einst_mit([netzziel("api.cloud.example")])
+        self.assertEqual(mw.route_ziele(mw.route_finden(e, "cloud-beispiel")), ["api.cloud.example"])
+        self.ablegen("copilot", self.g(self.T))
+        self.assertIsNone(mw.copilot_liste(e, "cloud-beispiel", self.heim, self.T), "die alte Datei copilot-copilot.json gilt nicht")
+        self.ablegen(self.IA, self.g(self.T))
+        self.assertIsNone(mw.copilot_liste(e, "cloud-beispiel", self.heim, self.T), "ein anderes Ziel")
+        self.ablegen("api.cloud.example", ungeprueft(self.T))
+        l_ = mw.copilot_liste(e, "cloud-beispiel", self.heim, self.T)
+        self.assertEqual((l_["stand"], l_["grund"]), ("nicht_geprueft", "antwort_ungueltig"), "ein Ziel: seine Datei, auch nicht geprueft")
+        self.assertIsNone(mw.copilot_liste(e, "andere-route", self.heim, self.T), "keine Route")
+
+    def test_zwei_ziele(self):
+        e = einst_mit([netzziel(self.IA), netzziel("telemetry.individual.githubcopilot.com", schluessel=False), netzziel(self.IB),
+                       netzziel(self.IA, port=8443), netzziel("*.githubcopilot.com"), netzziel("x.example", zugriff="verbinden")])
+        self.assertEqual(mw.route_ziele(mw.route_finden(e, "cloud-beispiel")), [self.IA, self.IB])
+
+        def mit(a, b, jetzt=self.T):
+            self.ablegen(self.IA, a)
+            self.ablegen(self.IB, b)
+            l_ = mw.copilot_liste(e, "cloud-beispiel", self.heim, jetzt)
+            return None if l_ is None else l_["gemessen_ms"]
+
+        T, TAG = self.T, self.TAG
+        self.assertIsNone(mit(None, None), "keine Liste")
+        self.assertEqual(mit(self.g(T), None), T, "nur der Host individual")
+        self.assertEqual(mit(None, self.g(T - 1)), T - 1, "nur der Host business")
+        self.assertEqual(mit(self.g(T), ungeprueft(T)), T, "der Host business antwortete 401")
+        self.assertIsNone(mit(self.g(T), self.g(T)), "zwei gemessene Listen: kein eindeutiges Ziel")
+        self.assertEqual(mit(self.g(T - TAG - 1), self.g(T)), T, "aelter als 24 h zaehlt nicht")
+        self.assertIsNone(mit(self.g(T - TAG), self.g(T)), "genau 24 h zaehlt")
+        self.assertEqual(mit(self.g(T + 1), self.g(T)), T, "aus der Zukunft zaehlt nicht")
+        self.assertIsNone(mit(ungeprueft(T), ungeprueft(T)), "keine gemessen")
+        self.assertEqual(mit(liste_text([eintrag("gpt-6-luna")], T, anbieter="anderer"), self.g(T)), T, "anderer Anbieter zaehlt nicht")
+
+    def test_kein_gebundenes_ziel(self):
+        e = einst_mit([netzziel("api.cloud.example", schluessel=False)])
+        self.assertEqual(mw.route_ziele(mw.route_finden(e, "cloud-beispiel")), [])
+        self.ablegen("api.cloud.example", self.g(self.T))
+        self.assertIsNone(mw.copilot_liste(e, "cloud-beispiel", self.heim, self.T))
+        for kaputt in ({}, {"routen": "x"}, {"routen": [{"schluessel": "cloud-beispiel", "netzziele": "x"}]},
+                       {"routen": [{"schluessel": "cloud-beispiel", "netzziele": [7, {"host": 7, "zugriff": "kopf-einsetzen",
+                                                                                         "schluessel": True}]}]}, None):
+            self.assertIsNone(mw.copilot_liste(kaputt, "cloud-beispiel", self.heim, self.T), repr(kaputt))
+
+    def test_route_copilot_des_pakets(self):
+        with open(os.path.join(HIER, "..", "..", "einstellungen", "erststart.json"), "rb") as f:
+            e = mw.json_lesen(f.read())
+        self.assertEqual(mw.route_ziele(mw.route_finden(e, "copilot")), ["api.github.com", "api.githubcopilot.com", self.IA, self.IB])
+        self.assertIsNone(mw.copilot_liste(e, "copilot", self.heim, self.T), "keine Liste")
+        self.ablegen(self.IA, self.g(self.T))
+        self.assertEqual(mw.copilot_liste(e, "copilot", self.heim, self.T)["gemessen_ms"], self.T, "individual")
+        self.ablegen(self.IB, ungeprueft(self.T))
+        self.assertIsNotNone(mw.copilot_liste(e, "copilot", self.heim, self.T), "business 401")
+        self.ablegen(self.IB, self.g(self.T))
+        self.assertIsNone(mw.copilot_liste(e, "copilot", self.heim, self.T), "beide Modell-Hosts gemessen: kein eindeutiges Ziel")
 
 
 def L(*modelle, gemessen_ms=JETZT):
@@ -372,14 +496,31 @@ class AttrappeListe(unittest.TestCase):
         heim = tempfile.mkdtemp(prefix="mw-att-")
         try:
             vorlage = os.path.join(HIER, "attrappen", "modellliste.copilot.json")
-            self.assertTrue(mw.attrappe_liste_legen(heim, vorlage, JETZT))
-            liste = mw.copilot_lesen(heim)
+            self.assertTrue(mw.attrappe_liste_legen(heim, ZIEL, vorlage, JETZT))
+            liste = mw.copilot_lesen(heim, ZIEL)
             self.assertIsNotNone(liste)
             self.assertEqual(liste["gemessen_ms"], JETZT)
-            self.assertFalse(mw.attrappe_liste_legen(heim, vorlage, JETZT + 5))
-            self.assertEqual(mw.copilot_lesen(heim)["gemessen_ms"], JETZT)
+            self.assertFalse(mw.attrappe_liste_legen(heim, ZIEL, vorlage, JETZT + 5))
+            self.assertEqual(mw.copilot_lesen(heim, ZIEL)["gemessen_ms"], JETZT)
+            self.assertFalse(mw.attrappe_liste_legen(heim, "../x", vorlage, JETZT), "Name ausserhalb der Regel")
+            self.assertEqual(os.listdir(os.path.join(heim, *mw.ORDNER)), ["copilot-%s.json" % ZIEL])
         finally:
             shutil.rmtree(heim)
+
+    def test_grundstellung_nennt_das_ziel_der_liste(self):
+        """Gegen die Attrappe traegt die Cloud-Route das Netzziel der Attrappe gebunden: das eine Ziel der Liste. Im echten Lauf nicht
+        (dort gilt die Einstellungsdatei der Installation)."""
+        arbeit = tempfile.mkdtemp(prefix="mw-gs-")
+        try:
+            k = mw.lade(os.path.join(HIER, "konfig.attrappe.json"), HIER, arbeit)
+            e = mw.einstellungen_datei(k, "basis")
+            self.assertEqual(mw.route_ziele(mw.route_finden(e, k["routen"]["cloud"])), [ZIEL])
+            self.assertEqual(mw.route_ziele(mw.route_finden(e, k["routen"]["lokal"])), [])
+            self.assertEqual(mw.pruefe_aufbau(k, e), [])
+            k["ziel"] = "echt"
+            self.assertNotIn("netzziele", mw.route_finden(mw.einstellungen_datei(k, "basis"), k["routen"]["cloud"]))
+        finally:
+            shutil.rmtree(arbeit)
 
 
 if __name__ == "__main__":

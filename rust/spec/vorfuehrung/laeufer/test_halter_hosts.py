@@ -21,6 +21,8 @@ sys.path.insert(0, HIER)
 from drehbuchlib import ablauf, konfig, probelauf, schritte  # noqa: E402
 from test_dienste import Stub  # noqa: E402
 
+ZIEL = "api.individual.githubcopilot.com"  # Ziel des Halters der Route `copilot` in `ListeAbwarten`
+
 HALTER = "wb-halter"
 
 
@@ -173,24 +175,33 @@ class ListeAbwarten(unittest.TestCase):
     def uhr(self):
         return self.t[0]
 
+    def einst(self):
+        """Einstellungsdatei mit der Route `copilot` und einem gebundenen Netzziel: das Ziel der Liste (eine Datei je Ziel)."""
+        p = os.path.join(self.heim, "einstellungen.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"routen": [{"schluessel": "copilot", "art": "cloud", "klasse": "internal", "netzziele": [
+                {"host": ZIEL, "port": 443, "zugriff": "kopf-einsetzen", "schluessel": True,
+                 "pfade": [{"methode": "GET", "pfad": "/models"}]}]}]}, f)
+        return p
+
     def schlafe(self, s):
         self.schlaf.append(s)
         self.t[0] += s
-        if self.erscheint_nach is not None and self.t[0] - 1000.0 >= self.erscheint_nach and not os.path.exists(konfig.copilot_pfad(self.heim)):
-            ordner = os.path.dirname(konfig.copilot_pfad(self.heim))
+        if self.erscheint_nach is not None and self.t[0] - 1000.0 >= self.erscheint_nach and not os.path.exists(konfig.copilot_pfad(self.heim, ZIEL)):
+            ordner = os.path.dirname(konfig.copilot_pfad(self.heim, ZIEL))
             os.makedirs(ordner, mode=0o700, exist_ok=True)
             os.chmod(ordner, 0o700)
             liste = {"fassung": 1, "harness": "copilot", "anbieter": "copilot", "quelle": "halter-get-models", "stand": "gemessen",
                      "grund": None, "gemessen_ms": konfig.jetzt_ms(), "verworfen": 0, "abgeschnitten": False,
                      "modelle": [{"modell": "m-a", "verfuegbar": "ja", "grund": None, "efforts": ["none"]}]}
-            fd = os.open(konfig.copilot_pfad(self.heim), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            fd = os.open(konfig.copilot_pfad(self.heim, ZIEL), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(liste, f)
 
     def wahl(self, erscheint_nach):
         self.erscheint_nach = erscheint_nach
         k = {"ziel": "echt", "modellwahl": {"heim": self.heim, "warte_s": 90, "takt_s": 2},
-             "start": {"cloud": {"harness": "copilot"}}, "routen": {"cloud": "copilot"}, "einstellungen": {"pfad": "/nicht/da"}}
+             "start": {"cloud": {"harness": "copilot"}}, "routen": {"cloud": "copilot"}, "einstellungen": {"pfad": self.einst()}}
         with mock.patch.object(ablauf.time, "monotonic", side_effect=self.uhr), \
                 mock.patch.object(ablauf.time, "sleep", side_effect=self.schlafe), mock.patch("builtins.print") as p:
             code = ablauf.modellwahl_vorbereiten(k)

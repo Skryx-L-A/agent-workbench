@@ -1,14 +1,50 @@
 //! One read-only `GET` at the local server of a route (contract `modellwahl`, section 3): HTTP/1.1 with
-//! `Connection: close`, no key, no cookie, no redirect, one time limit for the whole call, at most [`KOERPER_MAX`]
-//! bytes of body, `Content-Length` or `chunked`. No thread: "Lauf starten" must stay single-threaded before its
-//! children. The resolution of a name has no own limit (std has none); a target of the form `127.0.0.1` resolves without
-//! a lookup.
+//! `Connection: close`, no cookie, no redirect, one time limit for the whole call, at most [`KOERPER_MAX`] bytes of
+//! body, `Content-Length` or `chunked`. A key goes only into the one call the measurement asks for
+//! (`Authorization: Bearer`, as the model path sets it) and only to the addresses of the one resolution of the target
+//! ([`Ort`]). No thread: "Lauf starten" must stay single-threaded before its children. The resolution of a name has no
+//! own limit (std has none); a target of the form `127.0.0.1` resolves without a lookup.
 
 use std::io::{Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
+use einstellungen::json::Wert;
+
 use crate::lokal::Abruf;
+use crate::schluessel::{Geheim, loeschen};
+
+/// The start of the head with the key, as the model path writes it (contract 8, section 10).
+const KOPF_SCHLUESSEL: &[u8] = b"Authorization: Bearer ";
+/// The end of every request.
+const ENDE: &[u8] = b"Connection: close\r\n\r\n";
+
+/// The target of the measurement: host and port, resolved once. Every call goes only to these addresses.
+pub(crate) struct Ort<'a> {
+    tls: bool,
+    host: &'a str,
+    port: u16,
+    adressen: Vec<SocketAddr>,
+}
+
+impl<'a> Ort<'a> {
+    /// Resolves `host` and `port` once; `None` if the name has no address.
+    pub(crate) fn neu(tls: bool, host: &'a str, port: u16) -> Option<Ort<'a>> {
+        let adressen: Vec<SocketAddr> = (host, port).to_socket_addrs().ok()?.collect();
+        (!adressen.is_empty()).then_some(Ort {
+            tls,
+            host,
+            port,
+            adressen,
+        })
+    }
+
+    /// A key may go to this target the way the model path sends it: with TLS, or with `http` only on the loopback
+    /// `127.0.0.1` (contract 8, section 6; contract 2 allows `http` only there).
+    pub(crate) fn schluessel_erlaubt(&self) -> bool {
+        self.tls || self.host == "127.0.0.1"
+    }
+}
 
 /// Most bytes of a body.
 pub const KOERPER_MAX: usize = 1 << 20;
@@ -23,27 +59,73 @@ fn rest(ende: Instant) -> Option<Duration> {
         .filter(|d| !d.is_zero())
 }
 
-/// `GET <pfad>` at `host:port` (with TLS when `tls`), within `frist`.
-pub(crate) fn holen(tls: bool, host: &str, port: u16, pfad: &str, frist: Duration) -> Abruf {
+/// `GET <pfad>` at `ort` within `frist`, with `schluessel` in the head when it is given. The answer to a call with the
+/// key passes the leak lock of the model path (contract 8, section 7): if its bytes or a text of its body hold the key,
+/// it is [`Abruf::Gesperrt`]. The bytes of that answer are zeroed afterwards.
+pub(crate) fn holen(
+    ort: &Ort<'_>,
+    pfad: &str,
+    frist: Duration,
+    schluessel: Option<&[u8]>,
+) -> Abruf {
     let ende = Instant::now() + frist;
-    let Some((roh, ganz)) = roh_holen(tls, host, port, pfad, ende) else {
+    let anfrage = anfrage(ort, pfad, schluessel);
+    let Some((mut roh, ganz)) = roh_holen(ort, anfrage.bytes(), ende) else {
         return Abruf::NichtErreichbar;
     };
-    antwort(&roh, ganz)
+    drop(anfrage);
+    let a = antwort(&roh, ganz);
+    let Some(k) = schluessel else {
+        return a;
+    };
+    let gesperrt = enthaelt(&roh, k)
+        || matches!(&a, Abruf::Antwort { koerper: Some(w), .. } if wert_enthaelt(w, k));
+    loeschen(&mut roh);
+    if gesperrt { Abruf::Gesperrt } else { a }
+}
+
+/// The bytes of the request: the plain `GET`, and the head with the key only when `schluessel` is given. One buffer with
+/// its final capacity, so the key is never copied while the request is built; it is zeroed on drop.
+fn anfrage(ort: &Ort<'_>, pfad: &str, schluessel: Option<&[u8]>) -> Geheim {
+    let kopf = format!(
+        "GET {pfad} HTTP/1.1\r\nHost: {}:{}\r\nAccept: application/json\r\nUser-Agent: werkbank-modellwahl/1\r\n",
+        ort.host, ort.port
+    );
+    let mit = schluessel.map_or(0, |k| KOPF_SCHLUESSEL.len() + k.len() + 2);
+    let mut a = Geheim::mit_kapazitaet(kopf.len() + mit + ENDE.len());
+    a.anhaengen(kopf.as_bytes());
+    if let Some(k) = schluessel {
+        a.anhaengen(KOPF_SCHLUESSEL);
+        a.anhaengen(k);
+        a.anhaengen(b"\r\n");
+    }
+    a.anhaengen(ENDE);
+    a
+}
+
+/// Whether `heu` holds the bytes of `nadel` (a key has at least one byte).
+fn enthaelt(heu: &[u8], nadel: &[u8]) -> bool {
+    heu.windows(nadel.len()).any(|w| w == nadel)
+}
+
+/// Whether a text of `w`, a key of an object included, holds the bytes of `k` (a JSON escape does not hide the key).
+fn wert_enthaelt(w: &Wert, k: &[u8]) -> bool {
+    match w {
+        Wert::Text(t) => enthaelt(t.as_bytes(), k),
+        Wert::Liste(l) => l.iter().any(|x| wert_enthaelt(x, k)),
+        Wert::Objekt(f) => f
+            .iter()
+            .any(|(n, x)| enthaelt(n.as_bytes(), k) || wert_enthaelt(x, k)),
+        Wert::Null | Wert::Bool(_) | Wert::Ganzzahl(_) | Wert::Kommazahl(_) => false,
+    }
 }
 
 /// The bytes of the answer and whether the server closed the connection (all bytes are there). The limits of the time
 /// are set on the TCP socket itself, so they hold for the TLS stream on top of it as well.
-fn roh_holen(
-    tls: bool,
-    host: &str,
-    port: u16,
-    pfad: &str,
-    ende: Instant,
-) -> Option<(Vec<u8>, bool)> {
+fn roh_holen(ort: &Ort<'_>, anfrage: &[u8], ende: Instant) -> Option<(Vec<u8>, bool)> {
     let mut strom = None;
-    for a in (host, port).to_socket_addrs().ok()? {
-        if let Ok(s) = TcpStream::connect_timeout(&a, rest(ende)?) {
+    for a in &ort.adressen {
+        if let Ok(s) = TcpStream::connect_timeout(a, rest(ende)?) {
             strom = Some(s);
             break;
         }
@@ -51,17 +133,14 @@ fn roh_holen(
     let strom = strom?;
     let sockel = strom.try_clone().ok()?;
     frist(&sockel, ende)?;
-    let anfrage = format!(
-        "GET {pfad} HTTP/1.1\r\nHost: {host}:{port}\r\nAccept: application/json\r\nUser-Agent: werkbank-modellwahl/1\r\nConnection: close\r\n\r\n"
-    );
-    if tls {
+    if ort.tls {
         let tls = native_tls::TlsConnector::new()
             .ok()?
-            .connect(host, strom)
+            .connect(ort.host, strom)
             .ok()?;
-        lesen(tls, &sockel, anfrage.as_bytes(), ende)
+        lesen(tls, &sockel, anfrage, ende)
     } else {
-        lesen(strom, &sockel, anfrage.as_bytes(), ende)
+        lesen(strom, &sockel, anfrage, ende)
     }
 }
 
@@ -307,11 +386,10 @@ mod tests {
         let t = Instant::now();
         assert_eq!(
             holen(
-                false,
-                "127.0.0.1",
-                port,
+                &Ort::neu(false, "127.0.0.1", port).expect("loopback"),
                 "/v1/models",
-                Duration::from_secs(2)
+                Duration::from_secs(2),
+                None
             ),
             Abruf::NichtErreichbar
         );
@@ -326,13 +404,8 @@ mod tests {
         // the server accepts (backlog) and never answers; a watcher of 5 s makes a reader without a limit red, not hang
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = tx.send(holen(
-                false,
-                "127.0.0.1",
-                port,
-                "/v1/models",
-                Duration::from_millis(300),
-            ));
+            let ort = Ort::neu(false, "127.0.0.1", port).expect("loopback");
+            let _ = tx.send(holen(&ort, "/v1/models", Duration::from_millis(300), None));
         });
         let a = rx
             .recv_timeout(Duration::from_secs(5))
@@ -370,6 +443,140 @@ mod tests {
         let mut gesehen = [0_u8; 64];
         let n = drin.read(&mut gesehen).expect("read");
         assert_eq!(&gesehen[..n], b"GET /v1/models HTTP/1.1\r\n\r\n");
+    }
+
+    fn ort(tls: bool, host: &'static str) -> Ort<'static> {
+        Ort {
+            tls,
+            host,
+            port: 11434,
+            adressen: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_request_carries_the_key_only_when_it_is_given() {
+        let o = ort(false, "127.0.0.1");
+        let ohne = anfrage(&o, "/v1/models", None);
+        assert_eq!(
+            ohne.bytes(),
+            b"GET /v1/models HTTP/1.1\r\nHost: 127.0.0.1:11434\r\nAccept: application/json\r\nUser-Agent: werkbank-modellwahl/1\r\nConnection: close\r\n\r\n"
+        );
+        let mit = anfrage(&o, "/v1/models", Some(b"MARKE7q2x9w4"));
+        assert_eq!(
+            mit.bytes(),
+            &b"GET /v1/models HTTP/1.1\r\nHost: 127.0.0.1:11434\r\nAccept: application/json\r\nUser-Agent: werkbank-modellwahl/1\r\nAuthorization: Bearer MARKE7q2x9w4\r\nConnection: close\r\n\r\n"[..]
+        );
+        // built in one buffer of its final size: no copy of the key is left behind by a growing buffer
+        assert_eq!(mit.kapazitaet(), mit.bytes().len());
+        assert_eq!(ohne.kapazitaet(), ohne.bytes().len());
+    }
+
+    #[test]
+    fn a_key_goes_only_with_tls_or_to_the_loopback_address() {
+        assert!(ort(false, "127.0.0.1").schluessel_erlaubt());
+        assert!(ort(true, "127.0.0.1").schluessel_erlaubt());
+        assert!(ort(true, "modelle.beispiel").schluessel_erlaubt());
+        assert!(!ort(false, "localhost").schluessel_erlaubt());
+        assert!(!ort(false, "10.0.0.5").schluessel_erlaubt());
+        // a name without an address gives no target
+        assert!(Ort::neu(false, "name.invalid", 1).is_none());
+        assert!(Ort::neu(false, "127.0.0.1", 1).is_some_and(|o| o.adressen.len() == 1));
+    }
+
+    #[test]
+    fn the_leak_lock_finds_the_key_in_every_text() {
+        let k = b"MARKE";
+        assert!(enthaelt(b"xMARKEy", k));
+        assert!(enthaelt(b"MARKE", k));
+        assert!(!enthaelt(b"MARK", k));
+        assert!(!enthaelt(b"MARKxE", k));
+        let w = |t: &str| einstellungen::json::lesen(t.as_bytes()).expect("json");
+        assert!(wert_enthaelt(&w(r#""aMARKE""#), k));
+        assert!(wert_enthaelt(&w(r#"[1,["MARKE"]]"#), k));
+        assert!(wert_enthaelt(&w(r#"{"a":{"b":"MARKE"}}"#), k));
+        assert!(wert_enthaelt(&w(r#"{"MARKE":1}"#), k));
+        assert!(wert_enthaelt(&w(r#"{"x":1,"MARKE":1}"#), k));
+        for ohne in [
+            r#"{"a":"MARK","b":[true,null,1,1.5]}"#,
+            "[]",
+            "{}",
+            "null",
+            "1",
+        ] {
+            assert!(!wert_enthaelt(&w(ohne), k), "{ohne}");
+        }
+    }
+
+    /// A server on the loopback that answers one request with `antwort` and returns the request it saw.
+    fn einmal(antwort: &'static [u8]) -> (u16, std::thread::JoinHandle<Vec<u8>>) {
+        let hoerer = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = hoerer.local_addr().expect("addr").port();
+        let t = std::thread::spawn(move || {
+            let (mut s, _) = hoerer.accept().expect("accept");
+            let mut kopf = Vec::new();
+            let mut b = [0_u8; 1];
+            while !kopf.ends_with(b"\r\n\r\n") && s.read(&mut b).unwrap_or(0) == 1 {
+                kopf.push(b[0]);
+            }
+            let _ = s.write_all(antwort);
+            kopf
+        });
+        (port, t)
+    }
+
+    #[test]
+    fn a_call_with_the_key_keeps_it_out_of_its_result() {
+        // a refusal: the result is the status, and its debug text does not hold the key
+        let (port, t) = einmal(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 2\r\n\r\n{}");
+        let o = Ort::neu(false, "127.0.0.1", port).expect("loopback");
+        let a = holen(
+            &o,
+            "/v1/models",
+            Duration::from_secs(2),
+            Some(b"MARKE7q2x9w4"),
+        );
+        assert_eq!(
+            a,
+            Abruf::Antwort {
+                status: 401,
+                koerper: Some(Wert::Objekt(Vec::new()))
+            }
+        );
+        assert!(!format!("{a:?}").contains("MARKE7q2x9w4"));
+        // the server is joined only after the checks of the result: a call that never connects fails, it does not hang
+        let gesehen = t.join().expect("server");
+        assert!(enthaelt(
+            &gesehen,
+            b"\r\nAuthorization: Bearer MARKE7q2x9w4\r\n"
+        ));
+        // an echo of the key in the body: stopped
+        let (port, t) = einmal(
+            b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 24\r\n\r\n{\"wrong\":\"MARKE7q2x9w4\"}",
+        );
+        let o = Ort::neu(false, "127.0.0.1", port).expect("loopback");
+        let a = holen(
+            &o,
+            "/v1/models",
+            Duration::from_secs(2),
+            Some(b"MARKE7q2x9w4"),
+        );
+        assert_eq!(a, Abruf::Gesperrt);
+        let _ = t.join();
+        // the same answer to a call without the key is an answer as any other
+        let (port, t) = einmal(
+            b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 24\r\n\r\n{\"wrong\":\"MARKE7q2x9w4\"}",
+        );
+        let o = Ort::neu(false, "127.0.0.1", port).expect("loopback");
+        let a = holen(&o, "/v1/models", Duration::from_secs(2), None);
+        assert!(matches!(
+            a,
+            Abruf::Antwort {
+                status: 401,
+                koerper: Some(_)
+            }
+        ));
+        assert!(!enthaelt(&t.join().expect("server"), b"MARKE"));
     }
 
     /// A source of `n` bytes, then a fault (`zu` false: the server keeps the connection open) or the end (`zu`).

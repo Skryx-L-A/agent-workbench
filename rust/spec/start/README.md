@@ -1223,7 +1223,7 @@ Datei geschrieben; die Ordnermarke (Schritt 5b) bleibt unberührt.
 - **Gebaut** (Entscheid des Betreibers, 28.11.2026). Die Liste kommt aus dem Leser `rust/crates/modellwahl` (`liste_fuer`): bei
   `copilot` die Datei des Halters unter `heim` der eigenen Konfiguration mit der Leser-Regel (Vertrag `modellwahl`, Abschnitt 1, „Ort“),
   bei `pi` und `opencode` auf einer lokalen Route die Messung des Ziels der Route (`GET <ziel>/models` und `GET /api/tags`, je 2 s,
-  ohne Schlüssel, ohne Faden; Vertrag `modellwahl`, Abschnitt 3). Ein anderer Harness (auch `claude`) und `pi` oder `opencode` auf einer
+  mit dem Schlüssel der Route nur nach 401 oder 403 und nur an `<ziel>/models` (OPEN 46 (b)), ohne Faden; Vertrag `modellwahl`, Abschnitt 3). Ein anderer Harness (auch `claude`) und `pi` oder `opencode` auf einer
   Cloud-Route haben keine Liste und enden mit `lauf.modellwahl_nicht_geprueft`. Eine Uhr vor 1970 gilt ebenso als „nicht geprüft“. Das
   Modell eines Starts ohne Modell zählt als fehlend. Die Prüfung steht nach der Prüfung der Vorgabe der Firma (Code `lauf.vorgabe_*`,
   im Code ebenfalls „step 4b“ genannt) und vor Schritt 5.
@@ -2148,9 +2148,13 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
 ## OPEN
 46. **Schritt 4b: offene Grenzen (28.11.2026).** (a) `reasoning` ohne `--worker`: Beim Start des Menschen misst „Lauf starten“ nichts,
     die Anbieter-Datei bleibt ohne `reasoning`, und ein `--thinking` über `off` bleibt dort ohne Wirkung (Vertrag `modellwahl`, Abschnitt
-    8). Ob der Dienst dafür die Messung oder ein Merkmal mitgibt, ist eine Entscheidung des Betreibers. (b) Ein lokaler Server, der für
-    `GET /models` einen Schlüssel verlangt, antwortet ohne Schlüssel nicht mit 200; ein Worker endet dann mit
-    `lauf.modellwahl_nicht_geprueft`. Der Leser sendet bewusst keinen Schlüssel. (c) Ein Ziel mit `https` ist gebaut (Truststore des
+    8). Ob der Dienst dafür die Messung oder ein Merkmal mitgibt, ist eine Entscheidung des Betreibers. (b) Geschlossen am 29.11.2026 (Entscheid des
+    Betreibers): Antwortet ein lokaler Server auf `GET /models` ohne Schlüssel mit 401 oder 403, fragt Schritt 4b genau einmal neu, mit
+    dem Schlüssel der Route aus derselben Datei, die Schritt 7a dem Modellweg gibt, mit derselben Regel und im selben Kopf (Vertrag
+    `modellwahl`, Abschnitt 3, „Schlüssel der Route“). Ohne Eintrag, mit ungültiger Datei oder falschem Schlüssel endet ein Worker weiter
+    mit `lauf.modellwahl_nicht_geprueft`. Der Schlüssel erscheint nie in Liste, Journal oder Fehlertext. alt: „(b) Ein lokaler Server, der
+    für `GET /models` einen Schlüssel verlangt, antwortet ohne Schlüssel nicht mit 200; ein Worker endet dann mit
+    `lauf.modellwahl_nicht_geprueft`. Der Leser sendet bewusst keinen Schlüssel.“ (c) Ein Ziel mit `https` ist gebaut (Truststore des
     Systems), aber nur der Fehlweg ist gemessen. (d) Die Auflösung eines Namens hat keine eigene Frist; ein Ziel `127.0.0.1` löst ohne
     Abfrage auf. (e) Ein Worker mit `claude` endet immer mit `lauf.modellwahl_nicht_geprueft`, denn `claude` hat keine Liste.
 2. **Eigentümer des Socket-Ordners.** Vertrag 4 (Stand vom 20.11.2026) sagt, der Ordner „gehört nicht der Kennung des

@@ -2,7 +2,12 @@
 //! itself, read only, `GET <ziel>/models` (the form of `OpenAI`, `data[].id`) for the names and, after a usable first answer,
 //! `GET /api/tags` at the same host and port (the form of `Ollama`, `models[].name` and `models[].capabilities`) for the
 //! capabilities. Each call has [`FRIST`]. The list stays in memory; there is no file.
+//!
+//! A server that answers `GET <ziel>/models` without a key with 401 or 403 is asked exactly once more with the key of the
+//! route (decision of the operator, 29.11.2026): the file the model path reads, with its rule, in the head the model path
+//! sets. The key goes only to `<ziel>/models`, never to `/api/tags` and never along a redirect.
 
+use std::path::Path;
 use std::time::Duration;
 
 use einstellungen::json::{Wert, feld};
@@ -68,6 +73,8 @@ impl Lokal {
 pub enum Abruf {
     /// No answer: no connection, no time left, or no status line.
     NichtErreichbar,
+    /// The answer to the call with the key held the key (the leak lock of the model path); it counts as invalid.
+    Gesperrt,
     /// An answer with its status; `koerper` is the body when it was complete and strict JSON, else `None`.
     Antwort {
         /// The HTTP status.
@@ -91,8 +98,8 @@ impl Abruf {
 }
 
 /// The list of `harness` from the two answers, measured at `gemessen_ms` (section 3, "Abbildung"). The first answer
-/// decides: not reachable is `quelle_nicht_erreichbar`; a status other than 200 or a body without the list `data` is
-/// `antwort_ungueltig`. A failed second answer leaves the first valid (source `lokal-v1-models`).
+/// decides: not reachable is `quelle_nicht_erreichbar`; a status other than 200, a body without the list `data` or an
+/// answer the leak lock stopped is `antwort_ungueltig`. A failed second answer leaves the first valid (source `lokal-v1-models`).
 #[must_use]
 pub fn liste(harness: Lokal, v1: &Abruf, tags: Option<&Abruf>, gemessen_ms: i64) -> Liste {
     let h = harness.name();
@@ -188,34 +195,65 @@ fn faehigkeiten(tags: &Abruf) -> Option<Vec<(&String, &[Wert])>> {
     )
 }
 
+/// The statuses of a server that asks for a key.
+pub const STATUS_SCHLUESSEL: [u16; 2] = [401, 403];
+
 /// Measures the local server at `ziel` for `harness` at `gemessen_ms`: `GET <ziel>/models` and, after a usable answer,
-/// `GET /api/tags`, each within [`FRIST`], without a key and without a thread.
+/// `GET /api/tags`, each within [`FRIST`], without a thread. `schluessel` is the key file of the route, read for the
+/// user `uid` only when the first answer is 401 or 403.
 #[must_use]
-pub fn messen(harness: Lokal, ziel: &einstellungen::Ziel, gemessen_ms: i64) -> Liste {
+pub fn messen(
+    harness: Lokal,
+    ziel: &einstellungen::Ziel,
+    schluessel: Option<&Path>,
+    uid: u32,
+    gemessen_ms: i64,
+) -> Liste {
     messen_an(
         harness,
         ziel.schema() == einstellungen::Schema::Https,
         ziel.host(),
         ziel.port(),
         ziel.pfad(),
+        schluessel,
+        uid,
         gemessen_ms,
     )
 }
 
 /// [`messen`] with the parts of the target: TLS for `https`, `host`, `port` and the path of the base (ending in `/v1`).
+/// The name is resolved once; every call goes to these addresses. Only after 401 or 403 and only where a key may go
+/// ([`crate::http::Ort::schluessel_erlaubt`]) the key file is read and `GET <ziel>/models` is asked once more with it.
+/// The key is zeroed right after that call, before `GET /api/tags`. Without a key file, with a file that breaks the
+/// rule, or with another answer than 200 the list stays `nicht_geprueft`.
 #[must_use]
+#[allow(clippy::too_many_arguments)]
 pub fn messen_an(
     harness: Lokal,
     tls: bool,
     host: &str,
     port: u16,
     pfad: &str,
+    schluessel: Option<&Path>,
+    uid: u32,
     gemessen_ms: i64,
 ) -> Liste {
-    let v1 = crate::http::holen(tls, host, port, &format!("{pfad}/models"), FRIST);
+    let Some(ort) = crate::http::Ort::neu(tls, host, port) else {
+        return liste(harness, &Abruf::NichtErreichbar, None, gemessen_ms);
+    };
+    let models = format!("{pfad}/models");
+    let mut v1 = crate::http::holen(&ort, &models, FRIST, None);
+    let verlangt =
+        matches!(&v1, Abruf::Antwort { status, .. } if STATUS_SCHLUESSEL.contains(status));
+    if verlangt
+        && ort.schluessel_erlaubt()
+        && let Some(k) = schluessel.and_then(|p| crate::schluessel::lesen(p, uid))
+    {
+        v1 = crate::http::holen(&ort, &models, FRIST, Some(k.bytes()));
+    }
     let tags = v1
         .objekt()
         .is_some()
-        .then(|| crate::http::holen(tls, host, port, PFAD_TAGS, FRIST));
+        .then(|| crate::http::holen(&ort, PFAD_TAGS, FRIST, None));
     liste(harness, &v1, tags.as_ref(), gemessen_ms)
 }

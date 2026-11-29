@@ -70,7 +70,7 @@ def _liste_abwarten(k, mk, einst, warte_s, takt_s):
     r = None
     while True:
         jetzt = konfig.jetzt_ms()
-        liste = konfig.copilot_lesen(mk["heim"])
+        liste = konfig.copilot_liste(einst, k["routen"]["cloud"], mk["heim"], jetzt)
         r = konfig.waehle(liste, einst, k["routen"]["cloud"], jetzt)
         if r["code"] != konfig.CODE_NICHT_GEPRUEFT:
             print("Modellwahl: Liste nach %.0f s gelesen" % (warte_s - max(0.0, ende - time.monotonic())))
@@ -97,10 +97,18 @@ def modellwahl_vorbereiten(k):
         print("Modellwahl: Konfiguration ohne modellwahl.heim oder mit festem Modell der Cloud-Route")
         return "konfiguration.fehlt"
     jetzt = konfig.jetzt_ms()
-    if k["ziel"] == "attrappe" and mk.get("attrappe_liste"):
-        konfig.attrappe_liste_legen(mk["heim"], mk["attrappe_liste"], jetzt)
     einst = _einstellungen_lesen(k)
-    r = konfig.waehle(konfig.copilot_lesen(mk["heim"]), einst, k["routen"]["cloud"], jetzt)
+    if k["ziel"] == "attrappe" and not einst:
+        # gegen die Attrappe entsteht die Datei erst mit dem Ziel (`ziel.Ziel`), und zwar genau so: ihre Route nennt das Ziel der Liste
+        try:
+            einst = konfig.einstellungen_datei(k, "basis")
+        except (KeyError, TypeError, konfig.KonfigFehler):
+            einst = {}  # ohne Aufbau keine Route und kein Ziel: Lage 1
+    if k["ziel"] == "attrappe" and mk.get("attrappe_liste"):
+        ziele = konfig.route_ziele(konfig.route_finden(einst, k["routen"]["cloud"]))
+        if ziele:
+            konfig.attrappe_liste_legen(mk["heim"], ziele[0], mk["attrappe_liste"], jetzt)
+    r = konfig.waehle(konfig.copilot_liste(einst, k["routen"]["cloud"], mk["heim"], jetzt), einst, k["routen"]["cloud"], jetzt)
     warte = float(mk.get("warte_s") or 0)
     if r["code"] == konfig.CODE_NICHT_GEPRUEFT and warte > 0:
         r = _liste_abwarten(k, mk, einst, warte, float(mk.get("takt_s") or LISTE_TAKT_S))

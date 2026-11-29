@@ -477,7 +477,7 @@ Alles andere liest der Läufer als Datei (siehe Tabelle der Messpunkte). Ein Pr�
 - **Ohne Modellweg-Zählung** (Copilot CLI): Rückgabecodes und Ausgaben kommen dann aus dem Terminalverlauf. Das Raster der Seite zeigt nur das Sichtbare; was zwischen zwei Abfragen aus dem Bild läuft, geht verloren. Der Läufer misst alle 20 bis 50 ms.
 - **Paket**: Paketname `werkbank` und die Orte (`/var/lib/werkbank/<nutzer>/`, `sudo apt purge werkbank`) stehen in `rust/spec/VERTRAEGE.md`. Die Programmnamen `/usr/lib/werkbank/kette` und `datentor` sind ein Vorschlag (`_offen` in `konfig.probelauf.json`); Befehl für die Anmeldung, der Ort der Zielliste der Cloud-Sitzung sowie der Zustandsordner der Ordnermarken sind `OFFEN`.
 - **Zeitmessungen** (t0/t1) laufen nur auf einer ruhigen Messmaschine; die Grenze `grenzen.start_s` ist angenommen (Attrappe 2 s, Probelauf 30 s).
-  Der ruhige Lauf ist Pflicht vor M1 und vor jedem deb, das ausgeliefert wird: zehn Läufe `drehbuch.py --ziel attrappe --browser playwright --nur S1` (mit und ohne `--kein-selbstwechsel`) unter dem Tafel-Platz `peer-ruhe`, jeder Lauf mit `t0_t1_s <= start_s`, sonst rot; rot bleibt rot (Projektentscheid, 28.11.2026).
+  Der ruhige Lauf ist Pflicht vor M1 und vor jedem deb, das ausgeliefert wird: je zehn Läufe `drehbuch.py --ziel attrappe --browser playwright --nur S1` ohne und mit `--kein-selbstwechsel`, also 20, unter dem Tafel-Platz `mac-ruhe`, jeder Lauf mit `t0_t1_s <= start_s`, sonst rot; rot bleibt rot (Projektentscheid, 28.11.2026; Platz und Anzahl Projektentscheid, 29.11.2026). Der Baum muss in den Läuferdateien gleich dem deb sein (Manifest); sonst läuft nichts. Grund für `mac-ruhe`: Am Mac liegen Node und Playwright 1.63.0 vor, und dort lief die Vorprobe: zwei Läufe, S1 grün, `t0_t1_s` 0,284 und 0,293 s bei 2,0 s, je etwa 13 s (gemessen 29.11.2026). alt: „zehn Läufe … (mit und ohne `--kein-selbstwechsel`) unter dem Tafel-Platz `peer-ruhe`“.
   `--zeit ruhig|tor` (28.11.2026): Vorgabe `ruhig`, also die harte Grenze. Nur das Tor fährt `--zeit tor` (über `WB_LAEUFER_ZEIT=tor`, das `gates.sh vertraege` als einzige Variable an die Läufer-Tests durchreicht; `test_sitzung_klick.py` gibt es als `--zeit` weiter). Dann urteilt S1 nicht über Sekunden: Der Teil verlangt nur eine gemessene Zeit, `t0_t1_s` und `grenze_s` bleiben im Bericht, `zeit` sagt `Zeit nicht ruhig gemessen`. `--zeit tor` gibt es nur gegen die Attrappe und nie mit `--fehler s1-eingabefeld-spaet`, den nur die Grenze erkennt (Exit 2). Test: `test_s1_zeit.py`.
 - **Playwright** kommt nicht ins Paket. Im Probelauf misst der Läufer über den Prüfclient und schreibt `browser: pruefclient` (`browser.modus: aus`). Gegen die Attrappen läuft der Browser-Modus (`--browser playwright`) mit der vorhandenen Installation `~/.npm/_npx/6f43f640ecbfdb42/node_modules/playwright-core` (1.63.0, Chromium 1243 im Cache); nichts wurde geladen.
 
@@ -543,8 +543,15 @@ Organisationskontos. alt: „`start.cloud` hat `modell` `gpt-6-luna` und kein Fe
 
 - **Leser.** `drehbuchlib/konfig.py` (Abschnitt „Modellliste des Halters“; das Paket liefert nur die Module aus `rust/paket/ubuntu-26.04-x64/lieferumfang.txt`) setzt die Regeln des Vertrags `rust/spec/modellwahl` um, wie der gemeinsame Leser des
   Crates `modellwahl`. Der Läufer ist Python ohne Fremdpakete und bindet das Crate nicht ein. Der Vertrag bleibt die einzige Quelle.
-  - Ort: `<heim>/.local/state/agent-workbench/halter/modellwahl/copilot-copilot.json`; `<heim>` ist `modellwahl.heim`, im Probelauf
-    `$HEIM_PASSWD`, gegen die Attrappe `$ARBEIT/heim`.
+  - Ort: eine Datei je Ziel des Halters, `<heim>/.local/state/agent-workbench/halter/modellwahl/copilot-<ziel>.json`; `<heim>` ist
+    `modellwahl.heim`, im Probelauf `$HEIM_PASSWD`, gegen die Attrappe `$ARBEIT/heim` (Vertrag `modellwahl`, Abschnitt 1, „Ort“;
+    Entscheid des Betreibers, 29.11.2026). alt: „`copilot-copilot.json`“ für alle Ziele. Der Name des Ziels folgt der Regel des
+    Vertrags (`ziel_gilt`); ein anderer Name gibt keine Datei.
+  - Ziel der Route: jedes gebundene Netzziel der Route `routen.cloud` in der Einstellungsdatei (`kopf-einsetzen`, `schluessel` wahr,
+    keine Unterdomäne), jeder Host einmal. Mit genau einem Ziel gilt dessen Datei. Mit mehreren gilt die eine Liste unter ihnen, die
+    `gemessen` und höchstens 24 h alt ist. Kein Ziel, oder bei mehreren keine oder mehr als eine solche Liste, ist Lage 1 (wie
+    `modellwahl::copilot_liste`). Die Route `copilot` des Pakets hat vier gebundene Ziele; Listen haben nur die beiden Modell-Hosts.
+    Antworten beide mit einer gemessenen Liste, endet der Probelauf mit `modellwahl.nicht_geprueft` (Vertrag, OPEN M14).
   - Dateiregel: Ordner der eigenen Kennung mit genau 0700, kein Verweis; Datei regulär, eigene Kennung, genau 0600, geöffnet ohne
     einem Verweis zu folgen und ohne zu blockieren, höchstens 262 144 Byte. Jeder andere Zustand gilt als nicht geprüft.
   - Prüfung nach Abschnitt 1 und 2 des Vertrags mit strengem JSON (kein doppelter Schlüssel, `1.0` ist keine Ganzzahl, kein BOM).
@@ -579,19 +586,25 @@ Organisationskontos. alt: „`start.cloud` hat `modell` `gpt-6-luna` und kein Fe
   `modellwahl.nicht_geprueft`. Grund der Frist, gemessen in einer Wegwerf-VM ohne Konto: Nach dem Ablegen des Tokens misst der Halter
   im Takt von 60 s plus Abfrage, gemessen 59 s. Das Zeichen ist allein die Datei. Der Läufer liest kein Journal, startet keine CLI und
   startet keinen Halter neu, den er nicht selbst gestartet hat. Gegen die Attrappe wartet er nicht (ohne `warte_s`).
-- **Grenze, ehrlich.** Mit der `halter.json` des Pakets haben zwei Ziele `anmeldung.copilot` und `GET /models`
-  (`api.individual.githubcopilot.com` und `api.business.githubcopilot.com`). Dann fragt der Halter nicht selbst ab. Die Liste entsteht so
-  erst beim nächsten Start der CLI, und der Läufer endet nach 90 s mit `modellwahl.nicht_geprueft`. Das Verhalten des Halters ändert
-  der Läufer nicht; eine Regel für zwei Ziele ist offen.
+- **Zwei Modell-Hosts.** Mit der `halter.json` des Pakets haben zwei Ziele `anmeldung.copilot` und `GET /models`
+  (`api.individual.githubcopilot.com` und `api.business.githubcopilot.com`). Seit dem 29.11.2026 fragt der Halter jedes Ziel selbst ab
+  und legt je Ziel eine Liste ab; der Läufer nimmt die eine gemessene (siehe „Ziel der Route“). alt: „Dann fragt der Halter nicht
+  selbst ab. Die Liste entsteht so erst beim nächsten Start der CLI, und der Läufer endet nach 90 s mit `modellwahl.nicht_geprueft`.“
+  Mit Konto ist das nicht gemessen.
 - **Offen:** Sobald der Halter eine Schnittstelle hat, die die Messung von `GET /models` anstößt, stößt der Läufer sie bei Lage 1 an
   und liest neu. Diese Schnittstelle gibt es heute nicht.
-- **Offen: Datei je Ziel.** Künftig legt der Halter eine Datei je Ziel ab. Der Leser bleibt bei `copilot-copilot.json`, bis der Name
-  im Vertrag `modellwahl` steht; ein Name nach Vermutung wird nicht gebaut.
-- **Gegen die Attrappe.** Ist `modellwahl.attrappe_liste` gesetzt und liegt im Test-Heim keine Liste, legt der Läufer die Vorlage
-  `attrappen/modellliste.copilot.json` mit `gemessen_ms` gleich jetzt dorthin. Sie steht für den Halter. Ihr erster Eintrag ist `nein`,
+- **Datei je Ziel** (gebaut am 29.11.2026, nach dem Vertrag `modellwahl`). alt: „Offen: Datei je Ziel. … Der Leser bleibt bei
+  `copilot-copilot.json`, bis der Name im Vertrag `modellwahl` steht.“
+- **Gegen die Attrappe.** Die Cloud-Route der Grundstellung trägt die Hosts aus `netzziele` (`api.cloud.example`) als gebundene
+  Netzziele; das ist das eine Ziel der Liste. Weil die Einstellungsdatei erst mit dem Ziel entsteht, nimmt die Modellwahl vorher die
+  Grundstellung, dieselbe Datei, die das Ziel danach schreibt. Ist `modellwahl.attrappe_liste` gesetzt und liegt im Test-Heim keine
+  Liste dieses Ziels, legt der Läufer die Vorlage `attrappen/modellliste.copilot.json` mit `gemessen_ms` gleich jetzt dorthin. Sie
+  steht für den Halter. Ihr erster Eintrag ist `nein`,
   der zweite `attrappe-liste` mit `ja`. Die Attrappe der Brücke nimmt Fassung 2 an und schreibt `modell` und `effort` in die Startdatei
   der Sitzung.
-- **Tests:** `test_modellwahl.py` (alle 74 Fälle des Vertrags, Dateiregeln mit Temp-Ordnern, Wahl, Lage 4 nie, strenges JSON),
+- **Tests:** `test_modellwahl.py` (alle 74 Fälle des Vertrags, Dateiregeln mit Temp-Ordnern, Namensregel und Ziel der Route Fall für
+  Fall wie die Rust-Tests `the_name_of_a_target_in_a_file_name`, `the_list_of_the_target_of_the_route` und
+  `the_targets_of_the_route_copilot_of_the_package`, Wahl, Lage 4 nie, strenges JSON),
   `test_modellwahl_lauf.py` (Lagen 1, 2, 3 und 5 ganz durch `drehbuch.py probelauf`).
   - Gegenprobe: Ein Leser mit einer um 1 ms kürzeren Höchstdauer macht den Falltest rot.
   - Gegenprobe: Der Stand vor dieser Änderung macht die Lauftests rot. Mit festem `start.cloud.modell` steht in der Startdatei nicht

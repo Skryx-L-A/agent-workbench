@@ -240,7 +240,8 @@ type Quelle<'a> = &'a dyn Fn(&Startdatei, &Route, &Konfig, i64) -> Option<modell
 
 /// The list of the harness of the start (contract `modellwahl`, sections 1 and 3): for `copilot` the file of the holder
 /// below the home of the configuration, read with the reader rule for the own uid; for `pi` and `opencode` the
-/// measurement of the target of the local route.
+/// measurement of the target of the local route, with the key file of the route that step 7a gives the model path
+/// (`--schluessel-datei`), read for the own uid only when the server asks for a key.
 fn modellliste(
     start: &Startdatei,
     route: &Route,
@@ -252,6 +253,10 @@ fn modellliste(
         route,
         &konfig.heim,
         rustix::process::geteuid().as_raw(),
+        konfig
+            .schluessel
+            .get(route.schluessel())
+            .map(PathBuf::as_path),
         jetzt_ms,
     )
 }

@@ -8,7 +8,8 @@
 //!   folder 0700, no link; own regular file 0600); any other state is `None`, that is "nicht geprueft". [`liste_fuer`]
 //!   takes the list of the target of the route (decision of the operator, 29.11.2026).
 //! - [`lokal::messen`] measures the local server of a route for `pi` and `opencode` itself (section 3): `GET <ziel>/models`
-//!   and `GET /api/tags`, each within 2 s, read only, no key, no thread. The list stays in memory.
+//!   and `GET /api/tags`, each within 2 s, read only, no thread. The list stays in memory. After 401 or 403 it asks
+//!   `GET <ziel>/models` once more with the key of the route ([`schluessel`], decision of the operator, 29.11.2026).
 //! - [`lage`] is the rule "waehlbar" of section 4 with the longest age of 24 h and a time from the future; [`entscheiden`]
 //!   turns its result into the abort of a worker or the fallback of a start by the human (section 5).
 //!
@@ -21,6 +22,7 @@ use einstellungen::json::{Wert, feld};
 pub mod datei;
 mod http;
 pub mod lokal;
+pub mod schluessel;
 
 #[cfg(test)]
 mod tests;
@@ -647,7 +649,8 @@ pub fn entscheiden(
 
 /// The list of `harness` for a start on `route`: for `copilot` the file of the target of the route below `heim` with the
 /// reader rule for `uid` ([`copilot_liste`]); for `pi` and `opencode` on a local route the measurement of its target at
-/// `jetzt_ms` ([`lokal::messen`]); otherwise none (another harness, or `pi` and `opencode` on a cloud route: no list).
+/// `jetzt_ms` ([`lokal::messen`]) with `schluessel`, the key file of the route the model path gets, read for `uid` only
+/// when the server asks for a key; otherwise none (another harness, or `pi` and `opencode` on a cloud route: no list).
 #[cfg(unix)]
 #[must_use]
 pub fn liste_fuer(
@@ -655,6 +658,7 @@ pub fn liste_fuer(
     route: &einstellungen::Route,
     heim: &std::path::Path,
     uid: u32,
+    schluessel: Option<&std::path::Path>,
     jetzt_ms: i64,
 ) -> Option<Liste> {
     if harness == "copilot" {
@@ -664,7 +668,9 @@ pub fn liste_fuer(
     if route.art() != einstellungen::Routenart::Lokal {
         return None;
     }
-    route.ziel().map(|z| lokal::messen(lokal, z, jetzt_ms))
+    route
+        .ziel()
+        .map(|z| lokal::messen(lokal, z, schluessel, uid, jetzt_ms))
 }
 
 /// The list of `copilot` for `route` (contract `modellwahl`, section 1, "Ort"; decision of the operator, 29.11.2026: one

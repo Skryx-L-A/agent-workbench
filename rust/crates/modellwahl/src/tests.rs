@@ -777,11 +777,11 @@ mod datei_regel {
         let einst = einstellungen::lesen(EINST.as_bytes()).expect("settings");
         let cloud = einst.route("cloud-beispiel").expect("route");
         let lokal = einst.route("lokal-beispiel").expect("route");
-        assert!(liste_fuer("copilot", cloud, &h, uid(), 6).is_some());
-        assert_eq!(liste_fuer("claude", cloud, &h, uid(), 6), None);
+        assert!(liste_fuer("copilot", cloud, &h, uid(), None, 6).is_some());
+        assert_eq!(liste_fuer("claude", cloud, &h, uid(), None, 6), None);
         // pi on a cloud route has no list; on the local route it measures (a closed port here)
-        assert_eq!(liste_fuer("pi", cloud, &h, uid(), 6), None);
-        let l = liste_fuer("pi", lokal, &h, uid(), 6).expect("measured");
+        assert_eq!(liste_fuer("pi", cloud, &h, uid(), None, 6), None);
+        let l = liste_fuer("pi", lokal, &h, uid(), None, 6).expect("measured");
         assert_eq!(
             (l.stand(), l.grund(), l.gemessen_ms()),
             (
@@ -808,7 +808,7 @@ mod datei_regel {
         )
         .expect("settings");
         let lokal = einst.route("lokal-beispiel").expect("route");
-        let l = liste_fuer("opencode", lokal, &h, uid(), 7).expect("measured");
+        let l = liste_fuer("opencode", lokal, &h, uid(), None, 7).expect("measured");
         assert_eq!(
             (l.harness(), l.stand(), l.quelle()),
             ("opencode", Stand::Gemessen, "lokal-api-tags")
@@ -901,18 +901,18 @@ mod datei_regel {
         assert_eq!(route_ziele(cloud), [ZIEL]);
         ablegen_bei(&h, "copilot", &liste_text("copilot", T, LUNA));
         assert_eq!(
-            liste_fuer("copilot", cloud, &h, uid(), T),
+            liste_fuer("copilot", cloud, &h, uid(), None, T),
             None,
             "the old file copilot-copilot.json is no list of the route"
         );
         ablegen_bei(&h, ia, &liste_text("copilot", T, LUNA));
         assert_eq!(
-            liste_fuer("copilot", cloud, &h, uid(), T),
+            liste_fuer("copilot", cloud, &h, uid(), None, T),
             None,
             "another target"
         );
         ablegen(&h, &ungeprueft(T));
-        let l = liste_fuer("copilot", cloud, &h, uid(), T).expect("the one target");
+        let l = liste_fuer("copilot", cloud, &h, uid(), None, T).expect("the one target");
         assert_eq!(
             (l.stand(), l.grund()),
             (Stand::NichtGeprueft, Some("antwort_ungueltig"))
@@ -936,7 +936,7 @@ mod datei_regel {
                     ablegen_bei(&h, z, &t);
                 }
             }
-            liste_fuer("copilot", route, &h, uid(), jetzt)
+            liste_fuer("copilot", route, &h, uid(), None, jetzt)
                 .and_then(|l| l.eintrag("gpt-6-luna").map(|_| l.gemessen_ms()))
         };
         let g = |t: i64| Some(liste_text("copilot", t, LUNA));
@@ -991,7 +991,7 @@ mod datei_regel {
         let route = einst.route("cloud-beispiel").expect("route");
         assert_eq!(route_ziele(route), Vec::<&str>::new());
         ablegen(&h, &liste_text("copilot", T, LUNA));
-        assert_eq!(liste_fuer("copilot", route, &h, uid(), T), None);
+        assert_eq!(liste_fuer("copilot", route, &h, uid(), None, T), None);
         let _ = std::fs::remove_dir_all(&h);
     }
 
@@ -1017,18 +1017,22 @@ mod datei_regel {
             ["api.github.com", "api.githubcopilot.com", ia, ib]
         );
         let h = heim("paket");
-        assert_eq!(liste_fuer("copilot", route, &h, uid(), T), None, "no list");
+        assert_eq!(
+            liste_fuer("copilot", route, &h, uid(), None, T),
+            None,
+            "no list"
+        );
         ablegen_bei(&h, ia, &liste_text("copilot", T, LUNA));
-        let l = liste_fuer("copilot", route, &h, uid(), T).expect("individual");
+        let l = liste_fuer("copilot", route, &h, uid(), None, T).expect("individual");
         assert_eq!(l.gemessen_ms(), Some(T));
         ablegen_bei(&h, ib, &ungeprueft(T));
         assert!(
-            liste_fuer("copilot", route, &h, uid(), T).is_some(),
+            liste_fuer("copilot", route, &h, uid(), None, T).is_some(),
             "business 401"
         );
         ablegen_bei(&h, ib, &liste_text("copilot", T, LUNA));
         assert_eq!(
-            liste_fuer("copilot", route, &h, uid(), T),
+            liste_fuer("copilot", route, &h, uid(), None, T),
             None,
             "both model hosts measured: no unique target"
         );
@@ -1124,7 +1128,7 @@ mod messung {
             ("/v1/models", Some(json_antwort("200 OK", V1))),
             ("/api/tags", Some(json_antwort("200 OK", TAGS))),
         ]);
-        let l = messen_an(Lokal::Pi, false, "127.0.0.1", port, "/v1", 42);
+        let l = messen_an(Lokal::Pi, false, "127.0.0.1", port, "/v1", None, 0, 42);
         assert_eq!(
             (l.stand(), l.quelle(), l.gemessen_ms()),
             (Stand::Gemessen, "lokal-api-tags", Some(42))
@@ -1170,7 +1174,16 @@ mod messung {
             ("/v1/models", Some(json_antwort("200 OK", V1))),
             ("/api/tags", Some(json_antwort("200 OK", TAGS))),
         ]);
-        let l = messen_an(Lokal::Opencode, false, "127.0.0.1", port, "/v1", 42);
+        let l = messen_an(
+            Lokal::Opencode,
+            false,
+            "127.0.0.1",
+            port,
+            "/v1",
+            None,
+            0,
+            42,
+        );
         assert_eq!(
             l.eintrag("qwen3:8b").and_then(Eintrag::efforts),
             Some(&["low", "medium", "high"][..])
@@ -1187,7 +1200,7 @@ mod messung {
             ("/v1/models", Some(json_antwort("200 OK", V1))),
             ("/api/tags", Some(json_antwort("404 Not Found", "{}"))),
         ]);
-        let l = messen_an(Lokal::Pi, false, "127.0.0.1", port, "/v1", 1);
+        let l = messen_an(Lokal::Pi, false, "127.0.0.1", port, "/v1", None, 0, 1);
         assert_eq!(
             (l.stand(), l.quelle(), l.modelle().len()),
             (Stand::Gemessen, "lokal-v1-models", 3)
@@ -1199,7 +1212,7 @@ mod messung {
             ("/v1/models", Some(json_antwort("200 OK", V1))),
             ("/api/tags", None),
         ]);
-        let l = messen_an(Lokal::Pi, false, "127.0.0.1", port, "/v1", 1);
+        let l = messen_an(Lokal::Pi, false, "127.0.0.1", port, "/v1", None, 0, 1);
         assert_eq!(
             (l.stand(), l.quelle()),
             (Stand::Gemessen, "lokal-v1-models")
@@ -1218,7 +1231,7 @@ mod messung {
             (None, "quelle_nicht_erreichbar"),
         ] {
             let (port, rx) = attrappe(vec![("/v1/models", antwort)]);
-            let l = messen_an(Lokal::Pi, false, "127.0.0.1", port, "/v1", 7);
+            let l = messen_an(Lokal::Pi, false, "127.0.0.1", port, "/v1", None, 0, 7);
             assert_eq!((l.stand(), l.grund(), l.gemessen_ms(), l.modelle().len()), (Stand::NichtGeprueft, Some(grund), Some(7), 0), "{grund}");
             // no second call after a failed first one
             assert_eq!(rx.iter().count(), 1);
@@ -1229,7 +1242,16 @@ mod messung {
         let (port, _rx) = attrappe(vec![("/v1/models", Some(json_antwort("200 OK", V1)))]);
         let (tx, ergebnis) = mpsc::channel();
         std::thread::spawn(move || {
-            let _ = tx.send(messen_an(Lokal::Pi, true, "127.0.0.1", port, "/v1", 7));
+            let _ = tx.send(messen_an(
+                Lokal::Pi,
+                true,
+                "127.0.0.1",
+                port,
+                "/v1",
+                None,
+                0,
+                7,
+            ));
         });
         let l = ergebnis
             .recv_timeout(std::time::Duration::from_secs(5))
@@ -1291,5 +1313,408 @@ mod messung {
             (Lokal::Pi.name(), Lokal::Opencode.name()),
             ("pi", "opencode")
         );
+    }
+}
+
+/// The key of the route at a server that asks for it (decision of the operator, 29.11.2026). Only a marker value, never a
+/// real key.
+#[cfg(unix)]
+mod mit_schluessel {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::sync::mpsc;
+
+    use super::messung::{TAGS, V1, json_antwort};
+    use super::*;
+    use crate::lokal::messen_an;
+
+    /// The marker value of the key in every test.
+    const MARKE: &str = "MARKE7q2x9w4";
+
+    fn uid() -> u32 {
+        rustix::process::geteuid().as_raw()
+    }
+
+    /// A folder of its own for the key files of one test.
+    fn ordner(name: &str) -> PathBuf {
+        let o = std::env::temp_dir().join(format!(
+            "modellwahl-schluessel-{}-{name}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&o);
+        std::fs::create_dir_all(&o).expect("folder");
+        o
+    }
+
+    /// A key file with `inhalt` and `modus`.
+    fn datei(o: &Path, name: &str, inhalt: &str, modus: u32) -> PathBuf {
+        let p = o.join(name);
+        std::fs::write(&p, inhalt).expect("write");
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(modus)).expect("mode");
+        p
+    }
+
+    /// Whether a head of a request carries the key `k` in the form of the model path.
+    fn traegt(kopf: &str, k: &str) -> bool {
+        kopf.to_ascii_lowercase().contains(&format!(
+            "authorization: bearer {}\r\n",
+            k.to_ascii_lowercase()
+        ))
+    }
+
+    /// A stand-in of a local server that wants the key `will`: each request gets the answer of its path, `mit` for a
+    /// request with that key, `ohne` for any other (`None`: closes without an answer). Sends the head of each request
+    /// back before it answers, so all heads are there when the measurement returns.
+    fn schloss(
+        will: &'static str,
+        antworten: Vec<(&'static str, Option<String>, Option<String>)>,
+    ) -> (u16, mpsc::Receiver<String>) {
+        let hoerer = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = hoerer.local_addr().expect("addr").port();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            for strom in hoerer.incoming().take(8) {
+                let Ok(mut s) = strom else { return };
+                let mut kopf = Vec::new();
+                let mut b = [0_u8; 1];
+                while !kopf.ends_with(b"\r\n\r\n") && s.read(&mut b).unwrap_or(0) == 1 {
+                    kopf.push(b[0]);
+                }
+                let kopf = String::from_utf8_lossy(&kopf).into_owned();
+                let pfad = kopf.split(' ').nth(1).unwrap_or("").to_owned();
+                let mit = traegt(&kopf, will);
+                let _ = tx.send(kopf);
+                let antwort = antworten
+                    .iter()
+                    .find(|(p, _, _)| *p == pfad)
+                    .and_then(|(_, m, o)| if mit { m.clone() } else { o.clone() });
+                if let Some(a) = antwort {
+                    let _ = s.write_all(a.as_bytes());
+                }
+            }
+        });
+        (port, rx)
+    }
+
+    fn verweigert() -> String {
+        json_antwort("401 Unauthorized", r#"{"error":"unauthorized"}"#)
+    }
+
+    /// A server that wants `MARKE` for `GET /v1/models`; the tags are open.
+    fn gewoehnlich() -> (u16, mpsc::Receiver<String>) {
+        schloss(
+            MARKE,
+            vec![
+                (
+                    "/v1/models",
+                    Some(json_antwort("200 OK", V1)),
+                    Some(verweigert()),
+                ),
+                (
+                    "/api/tags",
+                    Some(json_antwort("200 OK", TAGS)),
+                    Some(json_antwort("200 OK", TAGS)),
+                ),
+            ],
+        )
+    }
+
+    /// The marker is in no list: not in its debug text and not in a name.
+    fn ohne_marke(l: &Liste) {
+        let text = format!("{l:?}");
+        assert!(!text.contains(MARKE), "{text}");
+        assert!(l.modelle().iter().all(|e| !e.modell().contains(MARKE)));
+    }
+
+    fn messen(port: u16, schluessel: Option<&Path>) -> Liste {
+        messen_an(
+            Lokal::Pi,
+            false,
+            "127.0.0.1",
+            port,
+            "/v1",
+            schluessel,
+            uid(),
+            9,
+        )
+    }
+
+    #[test]
+    fn a_server_that_wants_the_key_gets_it_exactly_once() {
+        let o = ordner("einmal");
+        let k = datei(&o, "lokal", &format!("{MARKE}\n"), 0o600);
+        let (port, rx) = gewoehnlich();
+        let l = messen(port, Some(&k));
+        assert_eq!(
+            (l.stand(), l.quelle(), l.gemessen_ms()),
+            (Stand::Gemessen, "lokal-api-tags", Some(9))
+        );
+        assert!(l.eintrag("qwen3:8b").is_some_and(Eintrag::denkt));
+        ohne_marke(&l);
+        let koepfe: Vec<String> = rx.try_iter().collect();
+        assert_eq!(koepfe.len(), 3, "{koepfe:?}");
+        assert!(koepfe[0].starts_with("GET /v1/models HTTP/1.1\r\n"));
+        assert!(koepfe[1].starts_with("GET /v1/models HTTP/1.1\r\n"));
+        assert!(koepfe[2].starts_with("GET /api/tags HTTP/1.1\r\n"));
+        // the key only in the second call, exactly the head of the model path, and never to the tags
+        assert_eq!(
+            koepfe.iter().map(|k| traegt(k, MARKE)).collect::<Vec<_>>(),
+            [false, true, false]
+        );
+        assert_eq!(koepfe.iter().filter(|k| k.contains(MARKE)).count(), 1);
+        assert!(koepfe[1].contains(&format!(
+            "\r\nAuthorization: Bearer {MARKE}\r\nConnection: close\r\n\r\n"
+        )));
+        // 403 asks for the key as well; a key file without a line feed counts
+        let k2 = datei(&o, "ohne-lf", MARKE, 0o600);
+        let (port, rx) = schloss(
+            MARKE,
+            vec![(
+                "/v1/models",
+                Some(json_antwort("200 OK", V1)),
+                Some(json_antwort("403 Forbidden", "{}")),
+            )],
+        );
+        let l = messen(port, Some(&k2));
+        assert_eq!(
+            (l.stand(), l.quelle()),
+            (Stand::Gemessen, "lokal-v1-models")
+        );
+        assert_eq!(rx.try_iter().filter(|k| traegt(k, MARKE)).count(), 1);
+        // a server that needs no key never sees it
+        let (port, rx) = schloss(
+            MARKE,
+            vec![(
+                "/v1/models",
+                Some(json_antwort("200 OK", V1)),
+                Some(json_antwort("200 OK", V1)),
+            )],
+        );
+        assert_eq!(messen(port, Some(&k)).stand(), Stand::Gemessen);
+        let koepfe: Vec<String> = rx.try_iter().collect();
+        assert!(!koepfe.is_empty() && koepfe.iter().all(|k| !k.contains(MARKE)));
+        let _ = std::fs::remove_dir_all(&o);
+    }
+
+    #[test]
+    fn without_a_valid_key_it_stays_nicht_geprueft() {
+        let o = ordner("ungueltig");
+        let gut = datei(&o, "gut", &format!("{MARKE}\n"), 0o600);
+        let link = o.join("verweis");
+        symlink(&gut, &link).expect("link");
+        let faelle: Vec<(&str, Option<PathBuf>)> = vec![
+            ("no key file of the route", None),
+            ("missing file", Some(o.join("fehlt"))),
+            ("mode 0644", Some(datei(&o, "offen", MARKE, 0o644))),
+            ("mode 0400", Some(datei(&o, "nur-lesen", MARKE, 0o400))),
+            ("a link", Some(link)),
+            ("a folder", Some(o.clone())),
+            (
+                "two lines",
+                Some(datei(&o, "zwei", &format!("{MARKE}\nx\n"), 0o600)),
+            ),
+            ("empty", Some(datei(&o, "leer", "", 0o600))),
+            (
+                "a space",
+                Some(datei(&o, "leerzeichen", "MARKE 7q2x", 0o600)),
+            ),
+            (
+                "too long",
+                Some(datei(&o, "lang", &"a".repeat(4097), 0o600)),
+            ),
+        ];
+        for (fall, pfad) in faelle {
+            let (port, rx) = gewoehnlich();
+            let l = messen(port, pfad.as_deref());
+            assert_eq!(
+                (l.stand(), l.grund()),
+                (Stand::NichtGeprueft, Some("antwort_ungueltig")),
+                "{fall}"
+            );
+            ohne_marke(&l);
+            let koepfe: Vec<String> = rx.try_iter().collect();
+            assert_eq!(koepfe.len(), 1, "{fall}: {koepfe:?}");
+            assert!(
+                !koepfe[0].to_ascii_lowercase().contains("authorization"),
+                "{fall}"
+            );
+        }
+        // a file of another owner: the rule of the model path refuses it
+        let (port, rx) = gewoehnlich();
+        let l = messen_an(
+            Lokal::Pi,
+            false,
+            "127.0.0.1",
+            port,
+            "/v1",
+            Some(&gut),
+            uid() + 1,
+            9,
+        );
+        assert_eq!(l.stand(), Stand::NichtGeprueft);
+        assert_eq!(rx.try_iter().count(), 1);
+        // a wrong key: asked once with it, then not checked; no third call
+        let falsch = datei(&o, "falsch", "ANDERS3k8", 0o600);
+        let (port, rx) = gewoehnlich();
+        let l = messen(port, Some(&falsch));
+        assert_eq!(
+            (l.stand(), l.grund()),
+            (Stand::NichtGeprueft, Some("antwort_ungueltig"))
+        );
+        let koepfe: Vec<String> = rx.try_iter().collect();
+        assert_eq!(
+            koepfe
+                .iter()
+                .map(|k| traegt(k, "ANDERS3k8"))
+                .collect::<Vec<_>>(),
+            [false, true]
+        );
+        // only 401 and 403 ask for the key: a 500, a 404 or a 407 never get it
+        for status in [
+            "500 Internal Server Error",
+            "404 Not Found",
+            "407 Proxy Authentication Required",
+        ] {
+            let (port, rx) = schloss(
+                MARKE,
+                vec![(
+                    "/v1/models",
+                    Some(json_antwort("200 OK", V1)),
+                    Some(json_antwort(status, "{}")),
+                )],
+            );
+            assert_eq!(
+                messen(port, Some(&gut)).stand(),
+                Stand::NichtGeprueft,
+                "{status}"
+            );
+            let koepfe: Vec<String> = rx.try_iter().collect();
+            assert_eq!(koepfe.len(), 1, "{status}");
+            assert!(!koepfe[0].contains(MARKE), "{status}");
+        }
+        let _ = std::fs::remove_dir_all(&o);
+    }
+
+    #[test]
+    fn the_key_never_follows_a_redirect_and_never_leaves_the_target() {
+        let o = ordner("umleitung");
+        let k = datei(&o, "lokal", MARKE, 0o600);
+        // another host: a listener that must never see a connection
+        let anderer = TcpListener::bind("127.0.0.1:0").expect("bind");
+        anderer.set_nonblocking(true).expect("nonblocking");
+        let ort = format!(
+            "http://127.0.0.1:{}/v1/models",
+            anderer.local_addr().expect("addr").port()
+        );
+        let umleitung =
+            format!("HTTP/1.1 302 Found\r\nLocation: {ort}\r\nContent-Length: 0\r\n\r\n");
+        // the call with the key is redirected
+        let (port, rx) = schloss(
+            MARKE,
+            vec![("/v1/models", Some(umleitung.clone()), Some(verweigert()))],
+        );
+        let l = messen(port, Some(&k));
+        assert_eq!(
+            (l.stand(), l.grund()),
+            (Stand::NichtGeprueft, Some("antwort_ungueltig"))
+        );
+        assert_eq!(rx.try_iter().count(), 2);
+        // the first answer is a redirect: no key at all
+        let (port, rx) = schloss(
+            MARKE,
+            vec![(
+                "/v1/models",
+                Some(json_antwort("200 OK", V1)),
+                Some(umleitung),
+            )],
+        );
+        assert_eq!(messen(port, Some(&k)).stand(), Stand::NichtGeprueft);
+        let koepfe: Vec<String> = rx.try_iter().collect();
+        assert!(
+            koepfe.len() == 1 && !koepfe[0].contains(MARKE),
+            "{koepfe:?}"
+        );
+        assert!(
+            anderer
+                .accept()
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock),
+            "the other host was reached"
+        );
+        // http only on 127.0.0.1, as the model path: the name `localhost` never gets the key over http
+        let (port, rx) = gewoehnlich();
+        let l = messen_an(
+            Lokal::Pi,
+            false,
+            "localhost",
+            port,
+            "/v1",
+            Some(&k),
+            uid(),
+            9,
+        );
+        assert_eq!(l.stand(), Stand::NichtGeprueft);
+        let koepfe: Vec<String> = rx.try_iter().collect();
+        assert!(
+            koepfe.len() == 1 && !koepfe[0].contains(MARKE),
+            "{koepfe:?}"
+        );
+        let _ = std::fs::remove_dir_all(&o);
+    }
+
+    #[test]
+    fn an_answer_that_holds_the_key_is_stopped_by_the_leak_lock() {
+        let o = ordner("leck");
+        let k = datei(&o, "lokal", MARKE, 0o600);
+        let roh = format!(r#"{{"data":[{{"id":"qwen3:8b"}},{{"id":"{MARKE}"}}]}}"#);
+        // the same name in a JSON escape: the raw bytes do not hold it, the text does
+        let maskiert = format!(
+            r#"{{"data":[{{"id":"qwen3:8b"}},{{"id":"M{}"}}]}}"#,
+            &MARKE[1..]
+        );
+        let in_feldname = format!(r#"{{"data":[{{"id":"qwen3:8b"}}],"{MARKE}":1}}"#);
+        let im_kopf = format!(
+            "HTTP/1.1 200 OK\r\nX-Echo: {MARKE}\r\nContent-Length: {}\r\n\r\n{V1}",
+            V1.len()
+        );
+        for (fall, antwort) in [
+            ("raw", json_antwort("200 OK", &roh)),
+            ("escaped", json_antwort("200 OK", &maskiert)),
+            ("key of an object", json_antwort("200 OK", &in_feldname)),
+            ("head", im_kopf),
+        ] {
+            let (port, rx) = schloss(
+                MARKE,
+                vec![
+                    ("/v1/models", Some(antwort), Some(verweigert())),
+                    (
+                        "/api/tags",
+                        Some(json_antwort("200 OK", TAGS)),
+                        Some(json_antwort("200 OK", TAGS)),
+                    ),
+                ],
+            );
+            let l = messen(port, Some(&k));
+            assert_eq!(
+                (l.stand(), l.grund()),
+                (Stand::NichtGeprueft, Some("antwort_ungueltig")),
+                "{fall}"
+            );
+            ohne_marke(&l);
+            // no call to the tags after a stopped answer
+            assert_eq!(rx.try_iter().count(), 2, "{fall}");
+        }
+        // the lock is what stops it: the same name without a key at stake is a valid entry
+        let (port, _rx) = schloss(
+            "ANDERS3k8",
+            vec![(
+                "/v1/models",
+                Some(json_antwort("200 OK", &maskiert)),
+                Some(json_antwort("200 OK", &maskiert)),
+            )],
+        );
+        let l = messen(port, None);
+        assert!(l.eintrag(MARKE).is_some(), "{l:?}");
+        let _ = std::fs::remove_dir_all(&o);
     }
 }

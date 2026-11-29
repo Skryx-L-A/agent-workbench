@@ -69,12 +69,15 @@ fn liste(
     heim: &std::path::Path,
     jetzt: i64,
 ) -> Option<modellwahl::Liste> {
+    // The service passes no key file of the route: it does not hold one. A local server that asks for a key for GET /models
+    // stays "nicht geprueft" here (fail closed), as before (contract `modellwahl`, section 3, "Schluessel der Route").
     #[cfg(unix)]
     let liste = modellwahl::liste_fuer(
         harness,
         route,
         heim,
         rustix::process::getuid().as_raw(),
+        None,
         jetzt,
     );
     #[cfg(not(unix))]

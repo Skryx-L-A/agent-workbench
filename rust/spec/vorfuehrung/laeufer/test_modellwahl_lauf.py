@@ -31,6 +31,7 @@ from drehbuchlib import konfig as mw  # noqa: E402
 
 DREHBUCH = os.path.join(HIER, "drehbuch.py")
 VORLAGE = os.path.join(HIER, "attrappen", "modellliste.copilot.json")
+ZIEL = "api.cloud.example"  # das eine Netzziel der Attrappe (`netzziele`), Ziel des Halters der Cloud-Route: eine Liste je Ziel
 
 
 def liste(modelle, gemessen_ms):
@@ -64,7 +65,7 @@ class Lauf(unittest.TestCase):
         ordner = os.path.join(self.heim, *mw.ORDNER)
         os.makedirs(ordner, mode=0o700)
         os.chmod(ordner, 0o700)
-        p = os.path.join(ordner, mw.DATEI)
+        p = mw.copilot_pfad(self.heim, ZIEL)
         with open(p, "w", encoding="utf-8") as f:
             json.dump(obj, f)
         os.chmod(p, 0o600)
@@ -96,12 +97,12 @@ class Lauf(unittest.TestCase):
         self.kein_start(d)
         self.assertIn(mw.SAETZE["modellwahl.nicht_geprueft"], aus)
         self.assertIn("Voraussetzung fehlt: modellwahl.nicht_geprueft", aus)
-        self.assertFalse(os.path.exists(mw.copilot_pfad(self.heim)), "der Laeufer misst nicht und legt keine Liste an")
+        self.assertFalse(os.path.exists(os.path.join(self.heim, *mw.ORDNER)), "der Laeufer misst nicht und legt keine Liste an")
         self.pruefe_ergebnis()
 
     def test_lage_1_liste_erscheint_beim_warten_und_der_lauf_wird_gruen(self):
         """Nachtrag 2: Der Laeufer wartet bei Lage 1 (hier 20 s, Takt 0,5 s); die Liste kommt nach 2 s, wie vom Halter gemessen."""
-        ziel = mw.copilot_pfad(self.heim)
+        ziel = mw.copilot_pfad(self.heim, ZIEL)
 
         def spaeter():
             time.sleep(2.0)

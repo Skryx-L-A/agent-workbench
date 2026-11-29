@@ -270,7 +270,9 @@ Paar mit Package-SID; Unix bei 0666).
 **Messung durch einen Dienst unter `NT SERVICE`.** Ein solcher Dienst darf den Prozess der Person nicht öffnen (gemessen
 18.11., win-bfe Teil c). Dann ist `startzeit` `null` und `im_job` `null`. Die Kennung kommt dennoch sicher aus dem
 impersonierten Token (100 von 100, gemessen 18.11.). Wer Startzeit oder Job braucht, setzt `prozess_pflicht` und läuft so,
-dass er den Prozess öffnen darf (Modellweg: der Dienst, der den Job hält). Der Server braucht `SeImpersonatePrivilege`;
+dass er den Prozess öffnen darf (Nachtrag 29.11.2026: Den Griff des Jobs eines Laufs hält unter Windows nur der
+Plattformdienst, `rust/spec/windows-einschluss/` und Vertrag `dienst` 21a; der Modellweg fragt ihn mit `peer`,
+`rust/spec/modellweg/` 17a.3; alt: Modellweg: der Dienst, der den Job hält). Der Server braucht `SeImpersonatePrivilege`;
 virtuelle Dienstkonten haben es.
 
 ## Peer
@@ -487,7 +489,7 @@ einer anderen SID als `TokenUser` (`k-eigene-sid-windows`); Trennen ohne `FlushF
 |---|---|---|---|
 | Such-Pipe (Nachtrag zu Vertrag 4, `rust/spec/such-socket/windows/`) | Server | `sid`, `appcontainer_sid`, `pid`, `startzeit` mit `prozess_pflicht`; kein Job (`im_job` null); Unix nichts außer dem Socket | Windows: `{sid: Person, appcontainer_sid: Package-SID des Projekts}`; die Sitzung bindet erst der Plattformdienst `peer` mit pid und Startzeit im Haken (Schritt 7; Grenze oben), DACL wie im SDDL-Beispiel; Unix 0600 wie heute. `such-mcp` als Client erwartet die SID der Person (Grenze siehe oben). Sichtbar nach außen: `pk.abgewiesen`, Verbindung ohne Antwort geschlossen |
 | Entscheidungsstelle (`rust/spec/stelle/` 13.2) | Server, eine Pipe bzw. ein Socket je Art | `sid`, `appcontainer_sid`; Linux `pidfd` für die Cgroup-Prüfung Hub gegen Agent | je Art eine eigene Vorgabe mit der SID dieser Art; ein `Abgewiesen` reicht die Hülle als Art `unbekannt` an den Kern, damit `stelle.aufrufer_nicht_erlaubt` im Protokoll steht |
-| Weiterreicher des Modellwegs (`rust/spec/modellweg/`) | Server | `appcontainer_sid`, `pid`, `startzeit`, `im_job`; `prozess_pflicht` und `job` | erlaubt `{sid: Person, appcontainer_sid: Container des Laufs}`; den Lauf-Schein prüft der Modellweg selbst (A121) |
+| Weiterreicher des Modellwegs (`rust/spec/modellweg/`) | Server | `appcontainer_sid`, `pid`, `startzeit` mit `prozess_pflicht`; kein Job (`im_job` null), den Lauf nennt der Plattformdienst über `peer` (Nachtrag 29.11.2026; alt: `im_job`; `prozess_pflicht` und `job`) | erlaubt `{sid: Person, appcontainer_sid: Container des Laufs}`; den Lauf-Schein prüft der Modellweg selbst (A121) |
 | Halter (Abschnitt 2.1) | Server unter `NT SERVICE\<halter>` bzw. unter der Person (Linux, macOS); Hub, Brücke und Oberfläche als Clients | `sid`/`uid`, unter Linux `gid` als Quelle der Rolle (Nachtrag 25.11.2026; alt: `programm`), Prozessbindung, `programm` (nur Messwert), `signatur`, `appcontainer_sid`, `eingeschraenkt`, `sandbox` | Clients erwarten die Dienst-SID des Halters am Besitzer der Instanz (OPEN 10 des Halters damit aufgelöst); unter Unix prüft der Client nach `verbinden` uid und Programm bzw. Signatur des Halters |
 
 ## Offen

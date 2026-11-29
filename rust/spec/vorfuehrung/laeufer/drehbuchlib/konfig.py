@@ -88,6 +88,11 @@ def _grundstellung(k):
         # Startwahl der Seite nennt das Modell jeder Route; ohne Eintrag bietet die Seite nur "auto". Seit dem 29.11.2026 ist es das Modell
         # der Modellwahl (`ablauf.modellwahl_vorbereiten`), nicht mehr ein Wert der Konfiguration.
         cloud_route["modell"] = k["start"]["cloud"]["modell"]
+    if k["ziel"] == "attrappe":
+        # Ziel des Halters der Cloud-Route (Vertrag modellwahl, Abschnitt 1, "Ort"; 29.11.2026: eine Liste je Ziel): die Hosts aus
+        # `netzziele` als gebundene Netzziele; unter dem ersten legt `attrappe_liste_legen` die Liste der Attrappe ab.
+        cloud_route["netzziele"] = [{"host": h, "port": 443, "zugriff": "kopf-einsetzen", "schluessel": True,
+                                     "pfade": [{"methode": "GET", "pfad": "/models"}]} for h in k.get("netzziele") or []]
     return {
         "fassung": 1,
         "klassen": list(k["klassen"]),
@@ -156,9 +161,13 @@ def vorgabe_fuer_tor(einst):
 #
 # - `lesen` liest eine Liste aus Bytes (strenges JSON: kein doppelter Schluessel, nichts nach dem Wert, keine Kommazahl als Ganzzahl,
 #   kein BOM, Tiefe hoechstens 127) und prueft Schema und Regeln der Abschnitte 1 und 2. Eine ungueltige Liste ist `None`.
-# - `copilot_lesen` liest die Liste, die der Halter ablegt: `<heim>/.local/state/agent-workbench/halter/modellwahl/copilot-copilot.json`.
-#   Der Ordner `modellwahl` ist ein Ordner der eigenen Kennung mit genau 0700 und kein Verweis; die Datei ist eine regulaere Datei der
+# - `copilot_lesen` liest die Liste, die der Halter fuer ein Ziel ablegt: `<heim>/.local/state/agent-workbench/halter/modellwahl/
+#   copilot-<ziel>.json`, eine Datei je Ziel (Entscheid des Betreibers, 29.11.2026; alt: `copilot-copilot.json` fuer alle Ziele). Der Name
+#   des Ziels folgt `ziel_gilt`. Der Ordner `modellwahl` ist ein Ordner der eigenen Kennung mit genau 0700 und kein Verweis; die Datei ist eine regulaere Datei der
 #   eigenen Kennung mit genau 0600, geoeffnet ohne einem Verweis zu folgen und ohne zu blockieren. Jeder andere Zustand ist `None`.
+# - `copilot_liste` ist die Liste der Route (`modellwahl::copilot_liste`): Ziele der Route sind ihre gebundenen Netzziele (`route_ziele`).
+#   Mit genau einem Ziel dessen Datei; mit mehreren die eine Liste unter ihnen, die `gemessen` und frisch ist. Kein Ziel, oder bei mehreren
+#   keine oder mehr als eine solche Liste, ist `None` ("nicht geprueft").
 # - `lage` ist die Regel "waehlbar" (Abschnitt 4) mit der Hoechstdauer 24 h und einer Liste aus der Zukunft; `entscheiden` ist
 #   Abschnitt 5 (nur fuer den Falltest; der Laeufer bricht in jeder Lage ausser 5 ab).
 # - `waehle` ist die Wahl des Laeufers: festes Modell der Route, sonst der erste Eintrag mit `verfuegbar` `ja`; Effort der erste Wert
@@ -198,8 +207,10 @@ TRENNER_MUSTER = re.compile(r"[._:/@+-]")
 
 # Ort der Liste von copilot (datei.rs): Ebenen unter dem Heim, die letzte ist der Ordner der Listen
 ORDNER = (".local", "state", "agent-workbench", "halter", "modellwahl")
-DATEI = "copilot-copilot.json"
 DATEI_MAX = 262_144
+ZULETZT_ENDE = ".zuletzt"  # Ende der Datei "zuletzt angefragt" des Halters; ein Name eines Ziels endet nie so
+ZIEL_MUSTER = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+ZIEL_TRENNER = re.compile(r"[._-]")
 
 # Lagen der Regel "waehlbar" (Abschnitt 4), in der Reihenfolge der Regel
 NICHT_GEPRUEFT, KEINE_WAEHLBAR, MODELL_NICHT_WAEHLBAR, EFFORT_NICHT_WAEHLBAR, WAEHLBAR = (
@@ -379,8 +390,44 @@ def lesen(roh):
 
 
 # --- Datei des Halters (datei.rs) --------------------------------------------------------------------------------------
-def copilot_pfad(heim):
-    return os.path.join(heim, *ORDNER, DATEI)
+def ziel_gilt(ziel):
+    """Wahr, wenn der Name `ziel` eines Ziels des Halters in einem Dateinamen stehen darf (Vertrag modellwahl, Abschnitt 1, "Ort"; wie
+    `datei::ziel_gilt`): Form `[a-z0-9][a-z0-9._-]{0,63}`, kein `..`, nicht auf `.zuletzt` endend, nicht tokenaehnlich (Anfang aus
+    TOKEN_PRAEFIXE, Wort aus WOERTER, Teil zwischen `.`, `_`, `-` laenger als TEIL_MAX)."""
+    return (isinstance(ziel, str) and ZIEL_MUSTER.fullmatch(ziel) is not None and ".." not in ziel
+            and not ziel.endswith(ZULETZT_ENDE) and not any(ziel.startswith(p) for p in TOKEN_PRAEFIXE)
+            and not any(w in ziel for w in WOERTER) and all(len(t) <= TEIL_MAX for t in ZIEL_TRENNER.split(ziel)))
+
+
+def datei(ziel):
+    """Die Datei der Liste des Ziels (`copilot-<ziel>.json`), None, wenn der Name `ziel_gilt` verletzt."""
+    return "%s-%s.json" % (ANBIETER_COPILOT, ziel) if ziel_gilt(ziel) else None
+
+
+def copilot_pfad(heim, ziel):
+    """Der Pfad der Liste des Ziels `ziel` unter `heim`, None, wenn der Name `ziel_gilt` verletzt."""
+    d = datei(ziel)
+    return os.path.join(heim, *ORDNER, d) if d else None
+
+
+def route_finden(einst, schluessel):
+    """Die Route `schluessel` der Einstellungsdatei als Dict, oder None."""
+    for r in (einst or {}).get("routen", []) if isinstance(einst, dict) else []:
+        if isinstance(r, dict) and r.get("schluessel") == schluessel:
+            return r
+    return None
+
+
+def route_ziele(route):
+    """Die Ziele des Halters fuer `route` (wie `datei::route_ziele`): der Host jedes gebundenen Netzziels (`zugriff` `kopf-einsetzen`,
+    `schluessel` wahr, keine Unterdomaene `*.`), in der Reihenfolge der Route, jeder einmal. Ein Eintrag anderer Form zaehlt nicht."""
+    ziele = []
+    netz = route.get("netzziele") if isinstance(route, dict) else None
+    for z in netz if isinstance(netz, list) else []:
+        if (isinstance(z, dict) and z.get("zugriff") == "kopf-einsetzen" and z.get("schluessel") is True
+                and isinstance(z.get("host"), str) and not z["host"].startswith("*.") and z["host"] not in ziele):
+            ziele.append(z["host"])
+    return ziele
 
 
 def ordner_gilt(st, uid):
@@ -391,8 +438,12 @@ def datei_gilt(st, uid):
     return stat.S_ISREG(st.st_mode) and st.st_uid == uid and stat.S_IMODE(st.st_mode) == 0o600
 
 
-def copilot_lesen(heim, uid=None):
-    """Die Liste von copilot unter `heim` fuer die Kennung `uid` (Vorgabe: die eigene), oder None fuer "nicht geprueft"."""
+def copilot_lesen(heim, ziel, uid=None):
+    """Die Liste von copilot des Ziels `ziel` unter `heim` fuer die Kennung `uid` (Vorgabe: die eigene), oder None fuer "nicht
+    geprueft" (auch fuer einen Namen, der `ziel_gilt` verletzt)."""
+    name = datei(ziel)
+    if name is None:
+        return None
     uid = os.getuid() if uid is None else uid
     oflags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_CLOEXEC", 0)
     try:
@@ -408,7 +459,7 @@ def copilot_lesen(heim, uid=None):
             if not ordner_gilt(os.fstat(d), uid):
                 return None
             try:
-                fd = os.open(DATEI, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_NOCTTY", 0) | getattr(os, "O_CLOEXEC", 0),
+                fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_NOCTTY", 0) | getattr(os, "O_CLOEXEC", 0),
                              dir_fd=d)
             except OSError:
                 return None
@@ -438,17 +489,35 @@ def copilot_lesen(heim, uid=None):
     return liste
 
 
+def copilot_liste(einst, route, heim, jetzt_ms, uid=None):
+    """Die Liste von copilot fuer die Route `route` der Einstellungsdatei (wie `modellwahl::copilot_liste`; Entscheid des Betreibers,
+    29.11.2026: eine Liste je Ziel). Mit genau einem Ziel der Route (`route_ziele`) dessen Datei; mit mehreren die eine Liste unter
+    ihnen, die `gemessen` ist und hoechstens HOECHSTDAUER_MS vor `jetzt_ms` und nicht danach gemessen wurde. Kein Ziel, oder bei
+    mehreren keine oder mehr als eine solche Liste, ist None: ohne eindeutiges Ziel keine Wahl."""
+    ziele = route_ziele(route_finden(einst, route))
+    if len(ziele) == 1:
+        return copilot_lesen(heim, ziele[0], uid)
+    gilt = [l_ for l_ in (copilot_lesen(heim, z, uid) for z in ziele)
+            if l_ is not None and l_["stand"] == "gemessen" and frisch(l_, jetzt_ms)]
+    return gilt[0] if len(gilt) == 1 else None
+
+
 # --- Regel "waehlbar" (Abschnitt 4) und Abschnitt 5 -------------------------------------------------------------------
 def eintrag(liste, modell):
     return next((e for e in liste["modelle"] if e["modell"] == modell), None)
+
+
+def frisch(liste, jetzt_ms):
+    """Wahr, wenn `liste` hoechstens HOECHSTDAUER_MS vor `jetzt_ms` und nicht danach gemessen wurde."""
+    t = liste["gemessen_ms"]
+    return t is not None and t <= jetzt_ms and jetzt_ms - t <= HOECHSTDAUER_MS
 
 
 def lage(liste, harness, modell, effort, jetzt_ms):
     """Die Lage nach Abschnitt 4 fuer einen Start mit `harness`, `modell` (None ohne Modell) und dem weitergegebenen `effort`."""
     if liste is None or liste["harness"] != harness or ANBIETER.get(harness) != liste["anbieter"] or liste["stand"] != "gemessen":
         return NICHT_GEPRUEFT
-    t = liste["gemessen_ms"]
-    if t is None or t > jetzt_ms or jetzt_ms - t > HOECHSTDAUER_MS:
+    if not frisch(liste, jetzt_ms):
         return NICHT_GEPRUEFT
     if not any(e["verfuegbar"] == "ja" for e in liste["modelle"]):
         return KEINE_WAEHLBAR
@@ -586,11 +655,12 @@ def modell_hosts(pfad, fest=HOSTS_FEST):
 
 
 # --- Testinstallation: Liste der Attrappe -----------------------------------------------------------------------------
-def attrappe_liste_legen(heim, vorlage, jetzt):
-    """Legt gegen die Attrappe die Liste der Vorlage mit `gemessen_ms` = `jetzt` an den Ort des Halters, wenn dort noch keine Datei liegt
-    (Ordner 0700, Datei 0600; die Attrappe steht fuer den Halter, der nach der Anmeldung misst). Gibt wahr, wenn sie gelegt wurde."""
-    ziel = copilot_pfad(heim)
-    if os.path.lexists(ziel):
+def attrappe_liste_legen(heim, ziel_name, vorlage, jetzt):
+    """Legt gegen die Attrappe die Liste der Vorlage mit `gemessen_ms` = `jetzt` als Liste des Ziels `ziel_name` an den Ort des Halters,
+    wenn dort noch keine Datei liegt (Ordner 0700, Datei 0600; die Attrappe steht fuer den Halter, der nach der Anmeldung misst). Gibt
+    wahr, wenn sie gelegt wurde; falsch auch fuer einen Namen, der `ziel_gilt` verletzt."""
+    ziel = copilot_pfad(heim, ziel_name)
+    if ziel is None or os.path.lexists(ziel):
         return False
     with open(vorlage, "rb") as f:
         d = json_lesen(f.read())

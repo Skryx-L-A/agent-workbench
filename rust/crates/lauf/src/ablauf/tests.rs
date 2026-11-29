@@ -1931,3 +1931,139 @@ fn the_list_of_copilot_is_the_file_of_the_holder_below_the_own_home() {
         "folder 0755"
     );
 }
+
+/// A stand-in of a local server that wants the key `will` for `GET /v1/models` (401 without it) and has no tags. Each
+/// head goes back before the answer, so all heads are there when the measurement returns.
+fn server_mit_schluessel(will: &'static str) -> (u16, std::sync::mpsc::Receiver<String>) {
+    use std::io::{Read, Write};
+    let hoerer = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = hoerer.local_addr().expect("addr").port();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for strom in hoerer.incoming().take(8) {
+            let Ok(mut s) = strom else { return };
+            let mut kopf = Vec::new();
+            let mut b = [0_u8; 1];
+            while !kopf.ends_with(b"\r\n\r\n") && s.read(&mut b).unwrap_or(0) == 1 {
+                kopf.push(b[0]);
+            }
+            let kopf = String::from_utf8_lossy(&kopf).into_owned();
+            let mit = kopf.contains(&format!("\r\nAuthorization: Bearer {will}\r\n"));
+            let (status, koerper) = match (kopf.starts_with("GET /v1/models "), mit) {
+                (true, true) => ("200 OK", r#"{"data":[{"id":"qwen3:8b"}]}"#),
+                (true, false) => ("401 Unauthorized", "{}"),
+                _ => ("404 Not Found", "{}"),
+            };
+            let _ = tx.send(kopf);
+            let _ = write!(
+                s,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\n\r\n{koerper}",
+                koerper.len()
+            );
+        }
+    });
+    (port, rx)
+}
+
+/// Every file below `o` but `ausser`, as text.
+fn alle_texte(o: &Path, ausser: &Path, aus: &mut Vec<(PathBuf, String)>) {
+    for e in std::fs::read_dir(o).expect("folder").flatten() {
+        let p = e.path();
+        let art = e.file_type().expect("type");
+        if art.is_dir() {
+            alle_texte(&p, ausser, aus);
+        } else if art.is_file() && p != ausser {
+            let t = String::from_utf8_lossy(&std::fs::read(&p).unwrap_or_default()).into_owned();
+            aus.push((p, t));
+        }
+    }
+}
+
+#[test]
+fn step_4b_measures_with_the_key_file_of_the_route_and_never_shows_the_key() {
+    const MARKE: &str = "MARKE7q2x9w4";
+    let o = crate::testhilfe::Ordner::neu("w-schluessel");
+    let w = &o.0;
+    let l = lage(w, "pi", "lokal-beispiel", None);
+    // the key file of the route is the one step 7a gives the model path
+    let datei = l
+        .konfig
+        .schluessel
+        .get("lokal-beispiel")
+        .expect("key file")
+        .clone();
+    schreiben(&datei, &format!("{MARKE}\n"), 0o600);
+    let (port, rx) = server_mit_schluessel(MARKE);
+    let einst = einstellungen::lesen(
+        EINST
+            .replace("127.0.0.1:11434", &format!("127.0.0.1:{port}"))
+            .as_bytes(),
+    )
+    .expect("settings");
+    let route = einst.route("lokal-beispiel").expect("route");
+    let jetzt = jetzt_ms().expect("clock");
+    let liste = modellliste(&l.start, route, &l.konfig, jetzt).expect("list");
+    assert_eq!(liste.stand(), modellwahl::Stand::Gemessen);
+    assert!(liste.eintrag("qwen3:8b").is_some());
+    let koepfe: Vec<String> = rx.try_iter().collect();
+    assert_eq!(koepfe.len(), 3, "{koepfe:?}");
+    assert_eq!(koepfe.iter().filter(|k| k.contains(MARKE)).count(), 1);
+    assert!(
+        modellwahl_pruefen(
+            &l.start,
+            &einst,
+            route,
+            &l.konfig,
+            Some(jetzt),
+            &modellliste
+        )
+        .is_ok()
+    );
+    // a wrong key: not checked; the key is in no error, no list and no file but its own
+    let (port, rx) = server_mit_schluessel("ANDERS3k8");
+    let einst = einstellungen::lesen(
+        EINST
+            .replace("127.0.0.1:11434", &format!("127.0.0.1:{port}"))
+            .as_bytes(),
+    )
+    .expect("settings");
+    let route = einst.route("lokal-beispiel").expect("route");
+    let liste = modellliste(&l.start, route, &l.konfig, jetzt).expect("list");
+    assert_eq!(liste.stand(), modellwahl::Stand::NichtGeprueft);
+    assert!(!format!("{liste:?}").contains(MARKE));
+    let fehler = modellwahl_pruefen(
+        &l.start,
+        &einst,
+        route,
+        &l.konfig,
+        Some(jetzt),
+        &modellliste,
+    )
+    .expect_err("not checked");
+    assert_eq!(fehler.code(), "lauf.modellwahl_nicht_geprueft");
+    let texte = format!("{fehler:?} {} {}", fehler.code(), fehler.grund());
+    assert!(!texte.contains(MARKE), "{texte}");
+    // asked with the key once in each of the two measurements
+    assert_eq!(rx.try_iter().filter(|k| k.contains(MARKE)).count(), 2);
+    let mut dateien = Vec::new();
+    alle_texte(w, &datei, &mut dateien);
+    for (p, t) in &dateien {
+        assert!(!t.contains(MARKE), "{}", p.display());
+    }
+    // without an entry for the route: no key, not checked
+    let mut ohne = l.konfig.clone();
+    ohne.schluessel.clear();
+    let (port, rx) = server_mit_schluessel(MARKE);
+    let einst = einstellungen::lesen(
+        EINST
+            .replace("127.0.0.1:11434", &format!("127.0.0.1:{port}"))
+            .as_bytes(),
+    )
+    .expect("settings");
+    let route = einst.route("lokal-beispiel").expect("route");
+    assert_eq!(
+        modellliste(&l.start, route, &ohne, jetzt).map(|l| l.stand()),
+        Some(modellwahl::Stand::NichtGeprueft)
+    );
+    assert_eq!(rx.try_iter().count(), 1);
+}
