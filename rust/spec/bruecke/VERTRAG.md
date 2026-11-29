@@ -481,3 +481,43 @@ Stand des Baus: abgenommen 25.11.2026. `wb-bruecke` läuft unter Windows 11 (Bui
 12. **Offen: Mutanten der Windows-Stellen (Projektentscheid, 25.11.2026).** Das Tor `mutants` lässt `src/sys/windows.rs` aus (`rust/.cargo/mutants.toml`, `exclude_globs`), weil es hinter `cfg(windows)` steht und unter Linux nie übersetzt wird. Vor jeder Auslieferung unter Windows laufen die Mutanten dieser Stellen in der Windows-Prüfmaschine; überlebt einer, ist die Auslieferung gesperrt.
 13. **DLL-Suche (Nachtrag 29.11.2026).** Der erste Schritt von `programm::lauf` unter Windows ist `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)` (`dll_suche_haerten` in `src/sys/windows.rs`). Danach lädt der Prozess eine Bibliothek, die er nur mit ihrem Namen nennt, allein aus `System32`, nicht aus dem Programmordner, dem Arbeitsordner oder einem Ordner von `PATH`. Scheitert der Aufruf, endet das Programm mit Exitcode 5 und genau der Zeile `wb-bruecke: DLL-Suche: nicht auf System32 beschraenkbar` (fail closed); Fall des Baus: `die_dll_suche_endet_fail_closed_und_gelingt_hier` in `src/sys/windows.rs`. Dieselbe Regel gilt für den Dienst (Vertrag `dienst`, Abschnitt 21e). `wb-bruecke.exe` importiert `kernel32.dll`, `ntdll.dll`, `advapi32.dll`, `ws2_32.dll`, `bcrypt.dll`, `bcryptprimitives.dll` und API-Sets `api-ms-win-*` (gemessen mit `objdump -p`).
 14. **Prüfmittel im Repo (Nachtrag 29.11.2026).** Das Paket für den Windows-Lauf baut `rust/spec/bruecke/windows/paket.py` aus den unveränderten Dateien unter `tests/aussen/` (README dort). Der Windows-Läufer ist der des Dienstes (Vertrag `dienst`, Abschnitt 21d): Fälle aus `rust/spec/bruecke/windows/nicht_anwendbar.json` zählen getrennt und nie als grün; die Liste ist am 29.11.2026 leer. Ergebnis unter Windows (29.11.2026, VM, Gegenseite `wb-dienst.exe` als Prüfbau): 58 grün, 4 rot von 62. Rot sind `br_deflate_an`, `br_eingabe`, `br_strom_eingabe` und `br_strom_zwei`: Dort kommt eine Nachricht `Schutzstand` an der Stelle, an der die Erwartung `Startwahl` hat. Hergeleitet, nicht gemessen: Die Erwartungen entstanden mit der Python-Referenz als Gegenseite, der echte Dienst sendet seit dem Nachtrag „Seite Aufsicht: Schutzstand und Fristen“ eine Nachricht mehr; das wäre kein Windows-Thema.
+
+## 18. Nachtrag 29.11.2026: Lauf gegen den echten Dienst unter Linux, Vergleich
+
+1. **Lücke.** Unter Linux und macOS liefen die Außenfälle nur gegen die Python-Referenz des Dienstes, unter Windows gegen den echten
+   `wb-dienst` (Abschnitt 17 Punkt 9). Der echte Dienst sendet seit dem Nachtrag „Seite Aufsicht: Schutzstand und Fristen“ des Vertrags
+   `dienst` (27.11.2026) beim Verbinden zwei Nachrichten mehr. Gemessen am 29.11.2026 unter Linux auf dem Stand vor diesem Nachtrag:
+   gegen den echten Dienst (Prüfbau) 58 grün und 4 rot von 62, gegen die Referenz 62 grün. Rot waren `br_deflate_an`, `br_eingabe`,
+   `br_strom_eingabe` und `br_strom_zwei`, jeweils mit `nachrichten[5]: "Schutzstand" statt "Startwahl"`.
+2. **Referenz.** `referenz/dienst_ref.py` sendet im Lauf beim Verbinden dem neuen Betrachter `Schutzstand` und danach `Fristen`, beide vor
+   `Startwahl` (Vertrag `dienst`, Nachtrag 27.11.2026, Punkte 2 und 3). `Schutzstand` trägt `einschluss.probelauf` und
+   `halter.eingerichtet` aus `lauf` (ohne Schlüssel `null`), `letzter_start` `null` und je lesbarer Datei (`firma` aus `lauf.firmendatei`,
+   `nutzer` aus `lauf.einstellungen`) die Zahl der Netzziele der Cloud-Routen. `Fristen` nennt je Schlüssel und Server des Blocks `mcp`
+   den wirksamen Wert (eigener Wert der Firmendatei nur, wenn er höchstens den Katalogwert hat); eine unlesbare Datei ergibt keine
+   Nachricht, eine Datei ohne Block `mcp` eine leere Liste. Nicht nachgebildet ist die Änderung von `letzter_start` während des Laufs
+   (Zeile `laeuft` oder Ende mit einer Zeile von `lauf`); trotzdem stimmen alle 62 Fälle mit dem echten Dienst überein (gemessen,
+   Punkt 5). Ein neuer Fall, der diese Änderung erreicht, braucht sie in der Referenz. Die Nachricht `Einstellungen` der Referenz kommt aus der Referenz von `zustandskern` und
+   hat keine Fassung 2; die zwei Schlüssel `aufsicht.*` fehlen dort. Der Prüfclient hält von jeder Nachricht nur `art` fest, darum
+   ändert das kein Ergebnis eines Falls (hergeleitet). Der Mutant `startwahl_vor_schutzstand` sendet `Startwahl` vor den beiden.
+3. **Geänderte Erwartungen.** In `br_deflate_an` (`ergebnisse[7]`), `br_eingabe` (`ergebnisse[13]`), `br_strom_eingabe`
+   (`ergebnisse[8]`) und `br_strom_zwei` (`ergebnisse[6]` und `ergebnisse[10]`) lautet die Folge `nachrichten` beim Verbinden alt
+   `… "Agenten", "Startwahl" …`, neu `… "Agenten", "Schutzstand", "Fristen", "Startwahl" …`. Grund: Vertrag `dienst`, Nachtrag
+   27.11.2026, Punkt 5 („Jeder Fall mit `lauf`, der verbindet, bekommt beim Verbinden `Schutzstand` und `Fristen` vor `Startwahl`“).
+   Sonst ändert sich keine Datei der Fälle (`cmp` gegen den Stand davor: 124 verglichen, 4 abweichend).
+4. **Prüfmittel.** `tests/aussen.rs` hat zwei Tests. `every_visible_case_is_green` fährt jeden Fall gegen die Referenz.
+   `every_case_agrees_with_the_real_service` baut `wb-dienst` mit dem Feature `pruefbau` in einem eigenen Zielordner
+   (`<target>/bruecke-vergleich`, damit der Bau nie ein `wb-dienst` ersetzt, das ein anderes Testprogramm gerade fährt), fährt jeden Fall
+   mit ihm als Gegenseite (`BR_DIENST`) und vergleicht das Urteil beider Läufe Fall für Fall: grün gegen rot oder eine andere erste rote
+   Zeile ist rot und nennt den Fall. Der Lauf gegen die Referenz läuft je Testprogramm einmal und dient beiden Tests. Höchstens vier
+   Fälle laufen gleichzeitig; eine Sperrdatei im Zielordner (`bruecke-aussen.lock`) lässt jeden Lauf von Außenfällen des Crates auf den
+   vorigen warten.
+5. **Gegenproben** (`BRUECKE_GEGENPROBE=<name> cargo test -p bruecke --test aussen every_case_agrees_with_the_real_service`). Der
+   Prüfclient gibt `REF_GEGENPROBE` nicht an den Dienst weiter; die Gegenproben setzen darum ein kleines Programm als Gegenseite ein,
+   das den Mutanten setzt und die Referenz startet.
+   - `referenz_veraltet`: die Referenz mit `startwahl_vor_schutzstand`, die Erwartungen dieses Nachtrags. Rot (gemessen), 4 von 62,
+     etwa `br_eingabe: Referenz ROT  br_eingabe: $.ergebnisse[13].nachrichten[5]: "Startwahl" statt "Schutzstand", echter Dienst gruen`.
+   - `dienst_abweichend`: dieselbe Referenz, die Erwartungen mit `Startwahl` vor `Schutzstand` und `Fristen` (eine Erwartung, die nur
+     zur Referenz passt). Rot (gemessen), 4 von 62, etwa
+     `br_eingabe: Referenz gruen, echter Dienst ROT  br_eingabe: $.ergebnisse[13].nachrichten[5]: "Schutzstand" statt "Startwahl"`.
+     Das ist die Lage vor diesem Nachtrag: Der alte Test war grün, der Vergleich ist rot.
+   Ergebnis ohne Gegenprobe (gemessen 29.11.2026, Linux): beide Tests grün, 62 von 62 Fällen gleich.

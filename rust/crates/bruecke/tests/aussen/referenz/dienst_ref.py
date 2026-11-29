@@ -44,6 +44,8 @@ import zk_ref  # noqa: E402
 MUT = os.environ.get("REF_GEGENPROBE", "")
 
 MUTANTEN = [
+    # Nachtrag 27.11.2026 (Aufsicht): the old connect set, Startwahl before Schutzstand and Fristen
+    "startwahl_vor_schutzstand",
     # Nachtrag 26.11.2026: DI-L1, DI-L3, DI-L5, DI-L11
     "worker_orchestrator_ungeprueft", "worker_fremder_kunde", "agenten_vom_raumkern",
     "umbenennen_ohne_pruefung", "loeschen_laufend", "loeschen_ohne_bestaetigung", "loeschen_kennung_wieder",
@@ -1770,8 +1772,12 @@ class Dienst:
         self.ereignisliste_senden(c, zuerst=True)
         self.ereignis_alle({"t": self.jetzt(), "art": "Verbinden", "betrachter": c.name, "person": b["person"], "raum": b["raum"],
                             "ansicht": b["ansicht"]})
+        if not m("startwahl_vor_schutzstand"):
+            self.schutzstand_senden(c)            # addendum of 27.11.2026 (Aufsicht): Schutzstand and Fristen before Startwahl
         if not m("startwahl_nicht_beim_verbinden"):
-            self.startwahl_senden(nur=c)          # the last message of the connect set: Einstellungen, Routen, Sitzungsliste, Anfragen, Agenten, Startwahl
+            self.startwahl_senden(nur=c)          # the last message of the connect set: Einstellungen, Routen, Sitzungsliste, Anfragen, Agenten, Schutzstand, Fristen, Startwahl
+        if m("startwahl_vor_schutzstand"):
+            self.schutzstand_senden(c)
         self.ereignisliste_senden(c, zuerst=False)
 
     def lokal_annehmen(self):
@@ -2214,6 +2220,64 @@ class Dienst:
             if m("startwahl_nur_sender") and nur is None and c is not self.sender:
                 continue
             self.nachricht_an(c, dict(msg), None)
+
+    # ---------- addendum of 27.11.2026: Seite Aufsicht, Schutzstand and Fristen (only in a run)
+    def datei_objekt(self, pfad):
+        """A settings file (contract 2) as a JSON object, or None when it cannot be read or the checks of `einst_aus_objekt` refuse it."""
+        try:
+            st = os.stat(pfad)
+            if not stat.S_ISREG(st.st_mode) or st.st_size > 65536:
+                return None
+            with open(pfad, "rb") as h:
+                o = json.loads(h.read().decode("utf-8"), parse_constant=_konstante)
+        except (OSError, ValueError, RecursionError, TypeError):
+            return None
+        return o if isinstance(o, dict) and einst_aus_objekt(o) is not None else None
+
+    def netzziele_zahl(self, pfad):
+        """The number of network targets of the cloud routes of the file `pfad`; None when it cannot be read or is refused."""
+        o = self.datei_objekt(pfad) if pfad else None
+        if o is None:
+            return None
+        return sum(len(r.get("netzziele") or []) for r in o.get("routen") or [] if isinstance(r, dict) and r.get("art") == "cloud")
+
+    def schutzstand_msg(self):
+        L = self.lauf
+        ziele = []
+        for herkunft, pfad in (("firma", L.get("firmendatei")), ("nutzer", L.get("einstellungen"))):
+            n = self.netzziele_zahl(pfad)
+            if n is not None:
+                ziele.append({"herkunft": herkunft, "anzahl": n})
+        return {"t": self.jetzt(), "art": "Schutzstand", "einschluss": {"probelauf": L.get("einschluss_probelauf")},
+                "halter": {"eingerichtet": L.get("halter_eingerichtet")}, "letzter_start": None, "netzziele": ziele}
+
+    def fristen_msg(self):
+        """The message Fristen, or None when the file of the servers cannot be read or is refused (fail closed)."""
+        L = self.lauf
+        firma = L.get("firmendatei")
+        o = self.datei_objekt(firma or L.get("einstellungen"))
+        if o is None:
+            return None
+        mcp = o.get("mcp") if isinstance(o.get("mcp"), dict) else {}
+        aus = []
+        for schluessel, feld, katalog in (("aufsicht.einloesefrist_ms", "einloesefrist_ms", 300000), ("aufsicht.freigabefrist_ms", "frist_ms", 60000)):
+            for server, x in mcp.items():
+                eigen = x.get(feld) if firma and isinstance(x, dict) else None
+                if ganz(eigen) and eigen <= katalog:
+                    aus.append({"schluessel": schluessel, "server": server, "wert": eigen, "herkunft": "firmendatei"})
+                else:
+                    aus.append({"schluessel": schluessel, "server": server, "wert": katalog, "herkunft": "katalog"})
+        aus.sort(key=lambda e: (e["schluessel"].encode("utf-8"), e["server"].encode("utf-8")))
+        return {"t": self.jetzt(), "art": "Fristen", "fristen": aus}
+
+    def schutzstand_senden(self, c):
+        """At connect: Schutzstand, then Fristen (when the file of the servers is readable), to the new viewer only; without `lauf` nothing."""
+        if self.lauf is None:
+            return
+        self.nachricht_an(c, self.schutzstand_msg(), None)
+        f = self.fristen_msg()
+        if f is not None:
+            self.nachricht_an(c, f, None)
 
     def laufende(self):
         return [s for s in self.sitz.values() if s.zustand == "laeuft"]

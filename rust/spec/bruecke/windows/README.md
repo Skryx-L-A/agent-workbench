@@ -29,5 +29,10 @@ Der Windows-Prüfclient nimmt `AF_UNIX` über `ctypes`, die Modi als Zugriffslis
 `laufkind.exe` (eine Kopie von `wb-dienst.exe`) statt des Skripts mit `exec`. Der Windows-Läufer ist derselbe wie beim Dienst
 (`winpaket.laeufer_windows`, Vorsilbe `BR_`): Er zählt die Fälle aus `nicht_anwendbar.json` getrennt und nie als grün.
 
+Seit dem 29.11.2026 tragen die Erwartungen von `br_deflate_an`, `br_eingabe`, `br_strom_eingabe` und `br_strom_zwei` die Nachrichten
+`Schutzstand` und `Fristen` vor `Startwahl` (Vertrag, Abschnitt 18). Unter Linux vergleicht `rust/crates/bruecke/tests/aussen.rs` jeden
+Fall mit der Referenz und mit dem echten `wb-dienst` als Gegenseite. Unter Windows ist das Ergebnis mit den neuen Erwartungen nicht
+gemessen.
+
 Selbsttest und Gegenproben des Läufers: `python3 -I -B rust/spec/dienst/windows/selbsttest.py` prüft beide Läufer
 (Tabelle in `rust/spec/dienst/windows/README.md`).

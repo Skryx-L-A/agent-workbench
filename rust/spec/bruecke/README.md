@@ -17,7 +17,7 @@ Die Anforderungsnummern stammen aus der Anforderungsliste des Neubaus (außerhal
 
 ## Gegen den Bau fahren
 
-Aus dem Ordner `rust/`: `cargo test -p bruecke --test aussen`. Jeder Fall läuft in einem eigenen Läufer (`python3 -I -B test_aussen.py <Fall>`), einige gleichzeitig. Der Lauf braucht `python3` und `lsof`.
+Aus dem Ordner `rust/`: `cargo test -p bruecke --test aussen`. Jeder Fall läuft in einem eigenen Läufer (`python3 -I -B test_aussen.py <Fall>`), höchstens vier gleichzeitig. Der Lauf braucht `python3` und `lsof`. Der Test `every_case_agrees_with_the_real_service` baut `wb-dienst` mit dem Feature `pruefbau` in `<target>/bruecke-vergleich`, fährt jeden Fall auch gegen diesen echten Dienst und vergleicht beide Läufe Fall für Fall (`rust/spec/VERTRAEGE.md`, Abschnitt 18).
 
 ## Nicht im Repo
 
