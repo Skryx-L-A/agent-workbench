@@ -4,6 +4,10 @@
 #   wb-rolle setzen <pane> <rolle>   Pane-Option UND Register schreiben.
 #   wb-rolle lesen  <pane>           Beide Quellen und die wirksame Rolle.
 #   wb-rolle beleg  <pane> [rolle]   Warum ein `setzen` erlaubt waere oder nicht.
+#   wb-rolle setzen <pane> superorchestrator   Zusatzmarke auf einem Orchestrator (nur Mensch).
+#   wb-rolle setzen <pane> orchestrator        nimmt sie wieder weg (nur Mensch).
+#   wb-rolle zuordnen <orchestrator> <super>   Orchestrator einem SuperOrchestrator zuordnen (nur Mensch).
+#   wb-rolle loesen <orchestrator>             Zuordnung loesen (nur Mensch).
 #
 # Der Server wird ueber -L/--socket oder WB_TMUX_SOCKET gewaehlt; ohne Angabe der
 # umgebende (der von $TMUX) — dieselbe Wahl wie in wb-pane-write.
@@ -83,6 +87,8 @@ fi
 register() {
     /usr/bin/env -i HOME="$HOME" PATH="$PATH" ${TMUX:+TMUX="$TMUX"} \
         ${TMUX_TMPDIR:+TMUX_TMPDIR="$TMUX_TMPDIR"} ${AWB_ROLLEN_DIR:+AWB_ROLLEN_DIR="$AWB_ROLLEN_DIR"} \
+        ${AWB_GUARD_GRANTS_DIR:+AWB_GUARD_GRANTS_DIR="$AWB_GUARD_GRANTS_DIR"} \
+        ${AWB_SETTINGS_FILE:+AWB_SETTINGS_FILE="$AWB_SETTINGS_FILE"} \
         /usr/bin/python3 -I -S "$ROLLEN_PY" ${SOCKET:+-L "$SOCKET"} "$@"
 }
 
@@ -208,25 +214,107 @@ entscheiden() {
 
 gueltige_rolle() {
     case "$1" in
-        worker|orchestrator|placeholder|agent) return 0 ;;
+        worker|orchestrator|placeholder|agent|superorchestrator) return 0 ;;
         *) return 1 ;;
     esac
 }
 
+# --- SuperOrchestrator (28.11.2026) -----------------------------------------
+# Die Marke und die Zuordnung LOCKERN etwas (Rueckfrage-Stufe, Steuern fremder
+# Orchestrator-Sitzungen). Deshalb gibt es hier keinen Spawn-Fall und keinen
+# eigenen Pane: Setzen, Entfernen, Zuordnen und Loesen verlangen IMMER einen
+# gemessenen Menschen, und `register` schreibt nur bei eingeschaltetem
+# Admin-Schalter. Die Pane-Option bleibt `orchestrator` (siehe rollen.py).
+#
+# Testnaht: Unter WB_TESTUMGEBUNG=1 kommt wb-mensch aus $HOME. Zeigt dabei ein
+# Register-, Schluessel- oder Einstellungsort in die ECHTE Heimat, wird abgelehnt:
+# sonst schriebe eine gefaelschte Messung in den echten Zustand.
+testnaht_zielt_auf_echt() {
+    [ "${WB_TESTUMGEBUNG:-}" = 1 ] || return 1
+    local echt ort
+    echt="$(/usr/bin/env -i /usr/bin/python3 -I -S -c 'import os, pwd; print(os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir), end="")' 2>/dev/null)"
+    [ -n "$echt" ] || return 0
+    for ort in "$HOME" "${AWB_ROLLEN_DIR:-}" "${AWB_GUARD_GRANTS_DIR:-}" "${AWB_SETTINGS_FILE:-}"; do
+        [ -n "$ort" ] || continue
+        ort="$(/usr/bin/python3 -I -S -c 'import os, sys; print(os.path.realpath(sys.argv[1]), end="")' "$ort" 2>/dev/null)"
+        [ "$ort" = "$echt" ] && return 0
+        case "$ort" in "$echt"/.pi-workers*|"$echt"/.claude*) return 0 ;; esac
+    done
+    return 1
+}
+
+super_ablehnen() {
+    {
+        printf 'wb-rolle: ABGELEHNT — %s.\n' "$1"
+        printf '  Aufrufer: PID %s\n' "$$"
+        printf '  Grund: %s\n' "$2"
+        printf '  SuperOrchestrator-Marke und Zuordnung setzt und loest nur ein gemessener Mensch (wb-mensch).\n'
+    } >&2
+    exit "$ABGELEHNT"
+}
+
+super_mensch_oder_ende() {   # <was>
+    if testnaht_zielt_auf_echt; then
+        super_ablehnen "$1" "Testnaht WB_TESTUMGEBUNG=1 zeigt auf den echten Zustand."
+    fi
+    ist_mensch || super_ablehnen "$1" "$MENSCH_GRUND"
+}
+
 case "$CMD" in
-    setzen|lesen|beleg) : ;;
-    ''|-h|--help) sed -n '2,8p' "$0" >&2; exit 2 ;;
-    *) echo "wb-rolle: unbekanntes Kommando '$CMD' (setzen|lesen|beleg)" >&2; exit 2 ;;
+    setzen|lesen|beleg|zuordnen|loesen) : ;;
+    ''|-h|--help) sed -n '2,12p' "$0" >&2; exit 2 ;;
+    *) echo "wb-rolle: unbekanntes Kommando '$CMD' (setzen|lesen|beleg|zuordnen|loesen)" >&2; exit 2 ;;
 esac
 [ -n "$PANE" ] || { echo "wb-rolle: Pane fehlt — 'wb-rolle $CMD <pane>'" >&2; exit 2; }
 
 if [ "$CMD" = lesen ]; then
-    register lesen "$PANE"
+    # Erst alles messen, dann in EINEM Schreibvorgang ausgeben: ein Leser wie `grep -q`
+    # schliesst die Pipe nach dem ersten Treffer, und eine spaetere Zeile endete sonst mit
+    # SIGPIPE (Exit 141) -- unter pipefail ein roter Aufruf (test-haerten-rolle-freigabe, 28.11.).
+    LESEN_AUS="$(register lesen "$PANE")"
+    LESEN_SUPER="$(register super-pruefen "$PANE" 2>/dev/null | head -1)"
+    printf '%s\nsuperorchestrator\t%s\n' "$LESEN_AUS" "$LESEN_SUPER"
+    exit 0
+fi
+
+if [ "$CMD" = zuordnen ]; then
+    SUPER="${3:-}"
+    [ -n "$SUPER" ] || { echo "wb-rolle: 'wb-rolle zuordnen <orchestrator> <superorchestrator>'" >&2; exit 2; }
+    super_mensch_oder_ende "Zuordnung $PANE -> $SUPER"
+    aus=$(register zuordnen "$PANE" "$SUPER" "mensch: $MENSCH_GRUND") \
+        || super_ablehnen "Zuordnung $PANE -> $SUPER" "${aus:-Register lehnt ab}"
+    printf 'wb-rolle: %s\n' "$aus"
+    exit 0
+fi
+if [ "$CMD" = loesen ]; then
+    super_mensch_oder_ende "Zuordnung von $PANE loesen"
+    register loesen "$PANE" || { echo "wb-rolle: Zuordnung liess sich nicht loesen." >&2; exit 1; }
     exit 0
 fi
 
 [ -n "$ROLLE" ] || { echo "wb-rolle: Rolle fehlt — 'wb-rolle $CMD <pane> <rolle>'" >&2; exit 2; }
-gueltige_rolle "$ROLLE" || { echo "wb-rolle: unbekannte Rolle '$ROLLE' (worker|orchestrator|placeholder|agent)" >&2; exit 2; }
+gueltige_rolle "$ROLLE" || { echo "wb-rolle: unbekannte Rolle '$ROLLE' (worker|orchestrator|placeholder|agent|superorchestrator)" >&2; exit 2; }
+
+if [ "$ROLLE" = superorchestrator ]; then
+    if [ "$CMD" = beleg ]; then
+        printf 'pane\t%s\nrolle\t%s\nentscheidung\t%s\ngrund\t%s\n' "$PANE" "$ROLLE" \
+            "nur-mensch" "Die Marke setzt nur ein gemessener Mensch bei eingeschaltetem Admin-Schalter ($(register schalter-pruefen 2>/dev/null))."
+        exit 0
+    fi
+    super_mensch_oder_ende "\"superorchestrator\" auf Pane $PANE"
+    aus=$(register super-setzen "$PANE" "mensch: $MENSCH_GRUND") \
+        || super_ablehnen "\"superorchestrator\" auf Pane $PANE" "${aus:-Register lehnt ab}"
+    printf 'wb-rolle: %s\n' "$aus"
+    exit 0
+fi
+
+# Traegt der Pane eine gueltige Marke, nimmt JEDE andere Rolle sie weg -- und das
+# darf nur ein Mensch, auch wenn die Rolle sonst unveraendert bliebe.
+SUPER_AKTIV=0
+if [ "$CMD" = setzen ] && register super-pruefen "$PANE" >/dev/null 2>&1; then
+    SUPER_AKTIV=1
+    super_mensch_oder_ende "SuperOrchestrator-Marke auf $PANE entfernen (neue Rolle '$ROLLE')"
+fi
 
 if [ "$CMD" = beleg ]; then
     entscheiden || true
@@ -251,4 +339,9 @@ tm set -p -t "$PANE" @wb_role "$ROLLE" || {
     echo "wb-rolle: Pane-Option auf $PANE liess sich nicht setzen." >&2; exit 1; }
 register setzen "$PANE" "$ROLLE" "wb-rolle" \
     || { echo "wb-rolle: Register-Eintrag fuer $PANE fehlgeschlagen — die Rolle steht nur in der Pane-Option." >&2; exit 1; }
+if [ "$SUPER_AKTIV" = 1 ]; then
+    register super-entfernen "$PANE" \
+        || { echo "wb-rolle: SuperOrchestrator-Marke auf $PANE liess sich nicht entfernen." >&2; exit 1; }
+    echo "wb-rolle: SuperOrchestrator-Marke auf $PANE entfernt." >&2
+fi
 exit 0

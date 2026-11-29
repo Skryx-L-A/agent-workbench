@@ -480,6 +480,39 @@ def status():
             print("%-6s schlaeft seit %s  %s  %s" % (p["pane"], zeit, opt(p["pane"], "@wb_schlaf_harness") or "?", p["session"]))
 
 
+def super_sperre(pane):
+    """SuperOrchestrator (28.11.2026): legt ein gueltiger SuperOrchestrator einen
+    ORCHESTRATOR-Pane schlafen oder weckt ihn, muss ein Mensch ihm diesen Pane
+    zugeordnet haben -- sonst Grund der Ablehnung. Fuer jeden anderen Aufrufer
+    aendert sich nichts (''), auch nicht bei einem Pruef-Fehler: die Sperre gilt
+    nur dem, der nachweislich SuperOrchestrator ist (Exit 1 von darf-steuern).
+    Register, Schluessel und Einstellungen aus der Heimat laut Benutzerdatenbank;
+    AWB_*-Umlenkungen nur unter der Testnaht (Begruendung in wb-close)."""
+    try:
+        if opt(pane, "@wb_role") != "orchestrator":
+            return ""
+        import pwd
+        heim = pwd.getpwuid(os.getuid()).pw_dir
+        rp = os.path.join(os.path.dirname(os.path.realpath(SELBST)), "..", "hooks", "lib", "rollen.py")
+        if not os.path.isfile(rp):
+            rp = os.path.join(heim, ".claude", "hooks", "lib", "rollen.py")
+        umgebung = {"HOME": heim, "PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+        if os.environ.get("TMUX"):
+            umgebung["TMUX"] = os.environ["TMUX"]
+        if os.environ.get("WB_TESTUMGEBUNG") == "1":
+            umgebung["HOME"] = HOME
+            for k in ("AWB_ROLLEN_DIR", "AWB_GUARD_GRANTS_DIR", "AWB_SETTINGS_FILE", "TMUX_TMPDIR"):
+                if os.environ.get(k):
+                    umgebung[k] = os.environ[k]
+        r = subprocess.run(["/usr/bin/python3", "-I", "-S", rp] + (["-L", SOCKET] if SOCKET else [])
+                           + ["darf-steuern", pane], capture_output=True, text=True, env=umgebung, timeout=30)
+    except Exception:
+        return ""
+    if r.returncode == 1:
+        return (r.stdout or "").strip().split("\t", 1)[-1] or "nicht zugeordnet"
+    return ""
+
+
 def main(argv):
     global SOCKET
     if len(argv) >= 2 and argv[0] in ("-L", "--socket"):
@@ -512,6 +545,10 @@ def main(argv):
             print("wb-schlaf: Pane %s nicht gefunden" % rest[0], file=sys.stderr); return 2
         if p["pid"] in eigene or harness_prozess(tab, p["pid"]) in eigene:
             print("wb-schlaf: den eigenen Pane legt man nicht schlafen", file=sys.stderr); return 3
+        sperre = super_sperre(rest[0])
+        if sperre:
+            print("wb-schlaf: VERWEIGERT -- %s. Ein SuperOrchestrator steuert nur zugeordnete Sitzungen."
+                  % sperre, file=sys.stderr); return 3
         h = harness_prozess(tab, p["pid"])
         shells = [q for q in nachkommen(tab, h) if tab[q][1] in SHELLS]
         e = claude_register().get(rest[0])
@@ -522,6 +559,10 @@ def main(argv):
         return 0 if ok else 1
     if cmd == "wecken" and rest:
         warten = int(rest[rest.index("--warten") + 1]) if "--warten" in rest else 0
+        sperre = super_sperre(rest[0])
+        if sperre:
+            print("wb-schlaf: VERWEIGERT -- %s. Ein SuperOrchestrator steuert nur zugeordnete Sitzungen."
+                  % sperre, file=sys.stderr); return 3
         ok, warum = wecken(rest[0], warten)
         print("wb-schlaf: %s %s" % (rest[0], warum))
         return 0 if ok else 1

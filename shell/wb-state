@@ -38,7 +38,11 @@
 #   wb-state effort-cap get <modell> | list
 #   wb-state effort-cap set <modell> <stufe> --grund '<warum>' | clear <modell>
 #   wb-state guard list | get <guard>
-#   wb-state guard set <guard> an|aus [--grund '<warum>'] [--rolle alle|worker|orchestrator]
+#   wb-state guard set <guard> an|aus [--grund '<warum>'] [--rolle alle|worker|orchestrator|superorchestrator]
+#            (superorchestrator nur fuer 'muster'; harte Sperren bleiben fuer alle an)
+#   wb-state superorchestrator status | uebersicht
+#   wb-state superorchestrator erlauben --grund '<warum>' | verbieten [--grund '<warum>']
+#            Admin-Schalter, Vorgabe aus, beide Richtungen nur ein gemessener Mensch
 #   wb-state wache get [<rolle>] [--json]
 #   wb-state wache set <orchestrator|worker> [--an true|false] [--mahnen-ab <n>]
 #            [--eingreifen true|false] [--notbremse-ab <n>] [--grund '<warum>']
@@ -197,6 +201,27 @@ riegel_tor() {
 STATEDIR="$HOME/.claude/workbench/sessions"
 LOCKDIR="$HOME/.claude/workbench/locks"
 SETTINGS="${AWB_SETTINGS_FILE:-$HOME/.claude/workbench/settings.json}"
+# SuperOrchestrator (28.11.2026): Schalter, Marke und Zuordnung prueft und signiert
+# hooks/lib/rollen.py -- dieselbe Datei, die die Hook-Kette liest, nie ein Nachbau.
+# Repo-Fassung neben shell/ zuerst, sonst die installierte unter der Heimat laut
+# Benutzerdatenbank (nie $HOME, Begruendung wie in wb-rolle). Aufruf mit einer
+# Positivliste der Umgebung und -I -S; die Einstellungsdatei ist DIESE ($SETTINGS).
+# Der Pfad wird erst beim ersten Aufruf bestimmt: wb-state laeuft sehr oft, und die zwei
+# Python-Starts dafuer kosteten jeden Aufruf rund 40 ms (gemessen 28.11.).
+WB_ROLLEN_PY=""
+rollen_cli() {
+  if [ -z "$WB_ROLLEN_PY" ]; then
+    WB_ROLLEN_PY="$(CDPATH= cd "$(dirname "$(/usr/bin/python3 -I -S -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$0")")/.." 2>/dev/null && pwd)/hooks/lib/rollen.py"
+    if [ ! -f "$WB_ROLLEN_PY" ]; then
+      WB_ROLLEN_PY="$(/usr/bin/env -i /usr/bin/python3 -I -S -c 'import os, pwd; print(pwd.getpwuid(os.getuid()).pw_dir)' 2>/dev/null)/.claude/hooks/lib/rollen.py"
+    fi
+  fi
+  [ -f "$WB_ROLLEN_PY" ] || { echo "aus	hooks/lib/rollen.py nicht gefunden -- gilt als aus"; return 1; }
+  /usr/bin/env -i HOME="$HOME" PATH="$PATH" ${TMUX:+TMUX="$TMUX"} \
+      ${TMUX_TMPDIR:+TMUX_TMPDIR="$TMUX_TMPDIR"} ${AWB_ROLLEN_DIR:+AWB_ROLLEN_DIR="$AWB_ROLLEN_DIR"} \
+      ${AWB_GUARD_GRANTS_DIR:+AWB_GUARD_GRANTS_DIR="$AWB_GUARD_GRANTS_DIR"} AWB_SETTINGS_FILE="$SETTINGS" \
+      /usr/bin/python3 -I -S "$WB_ROLLEN_PY" ${WB_TMUX_SOCKET:+-L "$WB_TMUX_SOCKET"} "$@"
+}
 # WB_MODELS_FILE (2026-08-09): biegt die Registry-Datei fuer EINEN Lauf um — gebaut
 # fuer den Ersteinbau eines Harness, der noch nirgends eingetragen ist (wb-harness-probe
 # --models-file). Unbesetzt aendert sich nichts: derselbe Vorgabepfad wie immer, und ein
@@ -1098,6 +1123,27 @@ PY
           esac
         done
         riegel_tor settings.json
+        # Der Admin-Schalter des SuperOrchestrators (28.11.2026) zaehlt nur signiert; die
+        # Signatur entsteht in `wb-state superorchestrator erlauben` nach gemessenem
+        # Menschen. Ein roher `settings set` mit "erlaubt": true ohne gueltige Signatur
+        # wuerde ohnehin als "aus" gelesen -- er wird hier laut abgelehnt, damit niemand
+        # einen Schalter im Menue sieht, der nichts tut.
+        if [ "$KEY" = superOrchestrator ]; then
+          SO_RC=0
+          /usr/bin/python3 -I -S -c 'import json, sys
+d = json.loads(sys.argv[1])
+assert isinstance(d, dict) and set(d) <= {"erlaubt", "grund", "seit", "urheber", "sig"}
+sys.exit(0 if d.get("erlaubt") is True else 3)' "$VALUE" 2>/dev/null || SO_RC=$?
+          if [ "$SO_RC" -ne 0 ] && [ "$SO_RC" -ne 3 ]; then
+            echo "wb-state: FEHLER — superOrchestrator ist ein Objekt mit erlaubt, grund, seit, urheber, sig. Nichts gespeichert." >&2
+            exit 1
+          fi
+          if [ "$SO_RC" -eq 0 ] && ! pruef=$(rollen_cli schalter-eintrag-pruefen "$VALUE"); then
+            echo "wb-state: FEHLER — superOrchestrator.erlaubt=true ohne gueltige Signatur ($pruef)." >&2
+            echo "  Einschalten nur ueber: wb-state superorchestrator erlauben --grund '<warum>' (nur ein Mensch). Nichts gespeichert." >&2
+            exit 1
+          fi
+        fi
         # Who is changing this? The settings file is shared state — a test that
         # flips workerLayout and forgets to reset it made four running workers
         # invisible once (2026-07-25). The write is never blocked, but it is always
@@ -1368,9 +1414,13 @@ try:
                                      "'grund'. Eine stille Sicherung, die nicht mehr da ist, "
                                      "ist schlimmer als keine. Nichts gespeichert.\n" % k)
                     sys.exit(1)
-                if v.get("rolle") not in (None, "alle", "worker", "orchestrator"):
+                if v.get("rolle") not in (None, "alle", "worker", "orchestrator", "superorchestrator"):
                     sys.stderr.write("wb-state: FEHLER — guards.%s.rolle kennt nur "
-                                     "alle|worker|orchestrator. Nichts gespeichert.\n" % k)
+                                     "alle|worker|orchestrator|superorchestrator. Nichts gespeichert.\n" % k)
+                    sys.exit(1)
+                if v.get("rolle") == "superorchestrator" and k != "muster":
+                    sys.stderr.write("wb-state: FEHLER — guards.%s.rolle=superorchestrator gilt nur fuer "
+                                     "'muster'; harte Sperren bleiben fuer alle an. Nichts gespeichert.\n" % k)
                     sys.exit(1)
         if key == "kontextwache":
             for k, v in parsed.items():
@@ -1562,6 +1612,79 @@ PY
   # und dasselbe Aenderungsprotokoll wie jede andere Einstellung. Der Umweg ist
   # Absicht: ein zweiter Schreibweg neben dem bestehenden waere genau die
   # Doppelung, an der die Sperre irgendwann auseinanderfaellt.
+  # ── SuperOrchestrator: der Admin-Schalter (28.11.2026) ─────────────────────
+  #   wb-state superorchestrator status | uebersicht
+  #   wb-state superorchestrator erlauben --grund '<warum>' | verbieten [--grund '<warum>']
+  # Vorgabe AUS. Ist er aus (auch: fehlt, kaputt, unsigniert), gibt es keinen
+  # SuperOrchestrator; eine gesetzte Marke wirkt wie "orchestrator". Der Admin ist im
+  # alten Stack der Mensch an der Maschine: beide Richtungen verlangen einen
+  # gemessenen Menschen (wb-mensch), geschrieben wird ueber `settings set` mit Grund
+  # und Urheber. "erlaubt" zaehlt nur mit Signatur (hooks/lib/rollen.py).
+  superorchestrator)
+    SUB="${1:-status}"; shift || true
+    case "$SUB" in
+      status) rollen_cli schalter-pruefen || true; exit 0 ;;
+      uebersicht) rollen_cli uebersicht; exit $? ;;
+      erlauben|verbieten) : ;;
+      *) echo "wb-state superorchestrator: unbekannt '$SUB' (status|uebersicht|erlauben|verbieten)" >&2; exit 2 ;;
+    esac
+    SO_GRUND=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --grund) SO_GRUND="${2:-}"; shift 2 ;;
+        *) echo "wb-state superorchestrator $SUB: unbekannte Option '$1'" >&2; exit 2 ;;
+      esac
+    done
+    if [ "$SUB" = erlauben ] && [ -z "${SO_GRUND// /}" ]; then
+      echo "FEHLER: --grund fehlt. Ein Admin-Schalter ohne Grund ist eine stille Lockerung. Nichts gespeichert." >&2
+      exit 1
+    fi
+    # Wer schaltet? Gemessen wie in `guard set` (wb-mensch aus der Heimat laut
+    # Benutzerdatenbank; Testnaht nur mit WB_TESTUMGEBUNG=1, und dann nie gegen den
+    # echten Zustand).
+    SO_HEIM="$(/usr/bin/env -i /usr/bin/python3 -I -S -c 'import os, pwd; print(os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir), end="")' 2>/dev/null)"
+    SO_ECHT="$SO_HEIM"
+    if [ "${WB_TESTUMGEBUNG:-}" = 1 ] && [ -n "${HOME:-}" ]; then
+      SO_HEIM="$HOME"
+      for so_ort in "$HOME" "$SETTINGS" "${AWB_GUARD_GRANTS_DIR:-}"; do
+        [ -n "$so_ort" ] || continue
+        so_ort="$(/usr/bin/python3 -I -S -c 'import os, sys; print(os.path.realpath(sys.argv[1]), end="")' "$so_ort")"
+        case "$so_ort" in "$SO_ECHT"|"$SO_ECHT"/.claude*|"$SO_ECHT"/.pi-workers*)
+          echo "FEHLER: Testnaht WB_TESTUMGEBUNG=1 zeigt auf den echten Zustand ($so_ort). Nichts gespeichert." >&2
+          exit 1 ;;
+        esac
+      done
+    fi
+    # Dieselbe M2-Allowlist wie in wb-code und pi-worker (test-mensch-m2-oberflaeche.sh prueft die Form statisch):
+    # nur die zwei Behauptungen, die wb-mensch gegen seine echte Ahnenkette prueft; alle uebrige Umgebung bleibt weg.
+    M2_UMGEBUNG=()
+    if [ "${WB_MENSCH_QUELLE:-}" = oberflaeche ]; then
+      case "${WB_APP_PID:-}" in ''|*[!0-9]*) ;; *) M2_UMGEBUNG=(WB_MENSCH_QUELLE=oberflaeche "WB_APP_PID=$WB_APP_PID") ;; esac
+    fi
+    SO_BELEG=""
+    if [ -x "$SO_HEIM/.local/bin/wb-mensch" ]; then
+      SO_BELEG="$(/usr/bin/env -i HOME="$SO_HEIM" TMPDIR=/tmp PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
+        ${M2_UMGEBUNG[@]+"${M2_UMGEBUNG[@]}"} "$SO_HEIM/.local/bin/wb-mensch" beleg 2>/dev/null)"
+    fi
+    if [ "${SO_BELEG%%$'\t'*}" != mensch ]; then
+      echo "FEHLER: 'superorchestrator $SUB' schaltet den Admin-Schalter — das darf nur ein MENSCH." >&2
+      echo "  Erkannt wurde: ${SO_BELEG:-kein Beleg (wb-mensch nicht aufrufbar)}" >&2
+      echo "  Ein Mensch handelt am Terminal oder in der Oberflaeche der Werkbank; aus einem Agenten-Pane geht es nicht." >&2
+      exit 1
+    fi
+    SO_JSON="$(/usr/bin/python3 -I -S -c 'import json, sys, time
+print(json.dumps({"erlaubt": sys.argv[1] == "erlauben", "grund": sys.argv[2].strip(),
+                  "seit": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                  "urheber": "mensch: " + sys.argv[3][:160]}, ensure_ascii=False))' \
+      "$SUB" "$SO_GRUND" "${SO_BELEG#*$'\t'}")"
+    if [ "$SUB" = erlauben ]; then
+      SO_JSON="$(rollen_cli schalter-signieren "$SO_JSON")" || { echo "FEHLER: Signatur nicht moeglich. Nichts gespeichert." >&2; exit 1; }
+    fi
+    "$0" settings set superOrchestrator "$SO_JSON" --grund "$SO_GRUND" || exit 1
+    rollen_cli schalter-pruefen || true
+    exit 0
+    ;;
+
   effort-cap|guard|wache)
     SUB="${1:?get|list|set|clear}"; shift || true
 
@@ -1575,7 +1698,7 @@ PY
     ALT=$("$0" settings get "$SKEY" 2>/dev/null)
     [ -n "$ALT" ] || ALT='{}'
 
-    /usr/bin/python3 -I - "$CMD" "$SUB" "$ALT" "$0" ${@+"$@"} <<'PY'
+    WB_STATE_SETTINGS="$SETTINGS" /usr/bin/python3 -I - "$CMD" "$SUB" "$ALT" "$0" ${@+"$@"} <<'PY'
 import json, subprocess, sys
 
 CMD, SUB, ALT, SELF = sys.argv[1:5]
@@ -1737,6 +1860,45 @@ if CMD == "guard":
             print("%s\t%s\t%s\t%s\t%s" % (
                 g, "aus" if aus else "an", e.get("rolle") or "alle",
                 e.get("seit") or "-", e.get("grund") or ""))
+        # SuperOrchestrator (28.11.2026): Admin-Schalter, jede Marke und darunter ihre
+        # zugeordneten Sitzungen -- in derselben Zeilenform, damit die Freigabe-Ansicht
+        # (app/src/main/einstellungsfenster.ts, guardsLesen) sie ohne Umbau zeigt. Die
+        # Kennung gruppiert: superorchestrator:<pane> und darunter
+        # superorchestrator:<pane>/zugeordnet:<pane>.
+        # Ohne Schaltereintrag und ohne Markendatei gibt es nichts zu pruefen: dann eine feste
+        # Zeile ohne weiteren Prozess (die Ansicht ruft guard list bei jedem Aufbau; gemessen
+        # kostete der Aufruf sonst rund 0,1 s).
+        import os
+        try:
+            hat_schalter = '"superOrchestrator"' in open(os.environ.get("WB_STATE_SETTINGS", ""),
+                                                         encoding="utf-8").read()
+        except OSError:
+            hat_schalter = False
+        marken = os.path.join(os.environ.get("AWB_ROLLEN_DIR")
+                              or os.path.join(os.path.expanduser("~"), ".pi-workers", "rollen"),
+                              "superorchestrator.json")
+        if not hat_schalter and not os.path.exists(marken):
+            print("superorchestrator-erlaubt\taus\tadmin\t-\tAdmin-Schalter nicht gesetzt (Vorgabe: aus)")
+            sys.exit(0)
+        r = subprocess.run([SELF, "superorchestrator", "uebersicht"], capture_output=True, text=True)
+        aktuell = ""
+        gesehen = False
+        for zeile in (r.stdout or "").splitlines():
+            teile = zeile.split("\t")
+            if len(teile) < 4:
+                continue
+            art, zustand, seit, text = teile[0], teile[1], teile[2], "\t".join(teile[3:])
+            if art == "schalter":
+                gesehen = True
+                print("superorchestrator-erlaubt\t%s\tadmin\t%s\t%s" % (zustand, seit, text))
+            elif art == "super":
+                aktuell = text.split(" ", 1)[0]
+                print("superorchestrator:%s\t%s\tsuperorchestrator\t%s\t%s" % (aktuell, zustand, seit, text))
+            elif art == "zugeordnet":
+                print("superorchestrator:%s/zugeordnet:%s\t%s\torchestrator\t%s\t%s"
+                      % (aktuell, text.split(" ", 1)[0], zustand, seit, text))
+        if not gesehen:
+            print("superorchestrator-erlaubt\taus\tadmin\t-\tnicht pruefbar -- gilt als aus")
         sys.exit(0)
     if SUB == "get":
         vals, fl, pos = opts(ARGV, [], [])
@@ -1751,13 +1913,19 @@ if CMD == "guard":
         vals, fl, pos = opts(ARGV, ["grund", "rolle"], [])
         if len(pos) < 2 or pos[1] not in ("an", "aus"):
             die("FEHLER: wb-state guard set <guard> an|aus [--grund '<warum>'] "
-                "[--rolle alle|worker|orchestrator]")
+                "[--rolle alle|worker|orchestrator|superorchestrator]")
         g, zustand = pos[0], pos[1]
         if g not in BEKANNT:
             die("FEHLER: unbekannter Guard '%s'." % g, "  Bekannt: %s" % " ".join(BEKANNT))
         rolle = vals["rolle"] or "alle"
-        if rolle not in ("alle", "worker", "orchestrator"):
-            die("FEHLER: --rolle kennt nur alle|worker|orchestrator.")
+        if rolle not in ("alle", "worker", "orchestrator", "superorchestrator"):
+            die("FEHLER: --rolle kennt nur alle|worker|orchestrator|superorchestrator.")
+        # Fuer den SuperOrchestrator laesst sich NUR die Rueckfrage-Stufe abschalten
+        # (task, 28.11.2026): harte Sperren bleiben fuer alle.
+        # bash-guard.py (guard_aus) wertet die Rolle ebenfalls nur fuer `muster` aus.
+        if rolle == "superorchestrator" and g != "muster":
+            die("FEHLER: --rolle superorchestrator gilt nur fuer den Guard 'muster' (Rueckfrage-Stufe).",
+                "  Harte Sperren bleiben auch fuer den SuperOrchestrator an. Nichts gespeichert.")
         if zustand == "an":
             # Eine Sicherung wiederherstellen darf jeder, jederzeit.
             cfg.pop(g, None)

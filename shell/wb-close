@@ -2,7 +2,9 @@
 # wb-close — the ONLY sanctioned way for an orchestrator to close a pane.
 #
 # Hard guarantees (enforced here, not just by prompt):
-#   * REFUSES to close any pane whose @wb_role is "orchestrator".
+#   * REFUSES to close any pane whose @wb_role is "orchestrator" -- with one exception
+#     since 2026-11-28: a valid superorchestrator (measured at its ancestry, see
+#     hooks/lib/rollen.py) closes the orchestrator panes a human assigned to it, only those.
 #   * REFUSES to close the caller's own pane ($TMUX_PANE).
 #   * Closes ONLY panes whose @wb_role is exactly "worker".
 # => An orchestrator can neither close itself nor any other orchestrator through
@@ -78,6 +80,33 @@ own_session(){
 }
 
 role_of(){ $T display -p -t "$1" '#{@wb_role}' 2>/dev/null || true; }
+
+# SuperOrchestrator (28.11.2026): ein gueltiger SuperOrchestrator darf die Orchestrator-
+# Panes schliessen, die ein Mensch ihm zugeordnet hat -- nur diese. Gemessen wird der
+# AUFRUFER an seiner Ahnenkette (hooks/lib/rollen.py darf-steuern), nicht an TMUX_PANE.
+# Register, Schluessel und Einstellungen kommen aus der Heimat laut Benutzerdatenbank;
+# AWB_*-Umlenkungen des Aufrufers gelten nur unter der Testnaht WB_TESTUMGEBUNG=1 (die
+# getippte Form sperrt bash-guard). Sonst koennte ein Agent mit eigenem Ordner, eigenem
+# Schluessel und eigener Einstellungsdatei eine Marke vorzeigen, die nie ein Mensch setzte.
+SUPER_GRUND=""
+super_darf_steuern(){   # <pane> -> 0 wenn erlaubt; Grund in SUPER_GRUND
+  local heim rp
+  heim="$(/usr/bin/env -i /usr/bin/python3 -I -S -c 'import os, pwd; print(pwd.getpwuid(os.getuid()).pw_dir, end="")' 2>/dev/null)"
+  rp="$(CDPATH= cd "$(dirname "$(/usr/bin/python3 -I -S -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$0")")/.." 2>/dev/null && pwd)/hooks/lib/rollen.py"
+  [ -f "$rp" ] || rp="$heim/.claude/hooks/lib/rollen.py"
+  [ -f "$rp" ] || { SUPER_GRUND="hooks/lib/rollen.py nicht gefunden"; return 1; }
+  local umgebung=(HOME="$heim" PATH="$(dirname "$T"):/usr/bin:/bin" ${TMUX:+TMUX="$TMUX"})
+  if [ "${WB_TESTUMGEBUNG:-}" = 1 ]; then
+    umgebung=(HOME="$HOME" PATH="$(dirname "$T"):$PATH" ${TMUX:+TMUX="$TMUX"}
+              ${AWB_ROLLEN_DIR:+AWB_ROLLEN_DIR="$AWB_ROLLEN_DIR"}
+              ${AWB_GUARD_GRANTS_DIR:+AWB_GUARD_GRANTS_DIR="$AWB_GUARD_GRANTS_DIR"}
+              ${AWB_SETTINGS_FILE:+AWB_SETTINGS_FILE="$AWB_SETTINGS_FILE"})
+  fi
+  local aus rc=0
+  aus="$(/usr/bin/env -i "${umgebung[@]}" /usr/bin/python3 -I -S "$rp" darf-steuern "$1" 2>/dev/null)" || rc=$?
+  SUPER_GRUND="${aus#*$'\t'}"
+  [ "$rc" -eq 0 ] && [ "${aus%%$'\t'*}" = ja ]
+}
 worker_of(){ $T display -p -t "$1" '#{@wb_worker}' 2>/dev/null || true; }
 exists(){ $T display -p -t "$1" '#{pane_id}' 2>/dev/null || true; }
 
@@ -432,7 +461,12 @@ close_one(){ # $1 = pane-id or worker-name ; echoes result, returns 0/2
   fi
   role="$(role_of "$pid")"
   if [[ "$role" == "orchestrator" ]]; then
-    echo "wb-close: VERWEIGERT — $pid ist ein ORCHESTRATOR-Pane. Nur der Nutzer beendet Orchestratoren."; return 2
+    if super_darf_steuern "$pid"; then
+      sess="$(base_session_of "$pid")"
+      $T kill-pane -t "$pid" && { echo "wb-close: geschlossen $pid (Orchestrator der Sitzung $sess) — $SUPER_GRUND"; closed_count=$((closed_count+1)); }
+      return 0
+    fi
+    echo "wb-close: VERWEIGERT — $pid ist ein ORCHESTRATOR-Pane. Nur der Nutzer beendet Orchestratoren (oder ihr SuperOrchestrator, wenn ein Mensch sie ihm zugeordnet hat: ${SUPER_GRUND:-nicht zugeordnet})."; return 2
   fi
   if [[ "$role" != "worker" ]]; then
     echo "wb-close: VERWEIGERT — $pid hat @wb_role='$role' (nicht 'worker'). Nur Worker-Panes werden geschlossen."; return 2

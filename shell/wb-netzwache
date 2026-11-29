@@ -7,6 +7,14 @@
         warte   <grund>                      Netzfehler am Zugende, aber DNS noch weg
         weiter  <schluessel> <text>          Fortsetzung per `wb-inbox sende` zustellen, dann `gesendet` aufrufen
         melden  <schluessel> <pane> <text>   Obergrenze erreicht: Information an <pane>
+        Bei `warte` traegt <grund> die Befunde wie `befund`, durch " | " getrennt.
+  wb-netzwache befund
+      Netzbefunde (Entscheid des Betreibers, 28.11.2026), je Befund eine Zeile, Felder durch TAB:
+        befund  route  <text>   Route 100.64.0.0/10 fehlt oder zeigt nicht auf ein utun-Geraet
+        befund  dns    <text>   Aufloesung des Testnamens scheitert; nennt den Resolver aus scutil --dns
+        nichts  <text>          alles gut, mit den Messungen
+      Exit 0 ohne Befund, 1 mit Befund. Jeder Text nennt Befehl und Ergebnis. Gemessen wird nur
+      lesend: route -n get, netstat -rn (Rueckfall), scutil --dns, getaddrinfo mit Frist.
   wb-netzwache gesendet <name> <schluessel>   eine Fortsetzung verbuchen
   wb-netzwache gemeldet <name> <schluessel>   die Meldung an den startenden Pane verbuchen
 
@@ -72,10 +80,13 @@ bedient (Schluessel = uuid des Eintrags). Fehlereintraege aelter als WB_NETZWACH
 (Vorgabe 7200 s) werden nicht angefasst. Die Verlaufszeile traegt keine Werte aus dem
 Fehlertext. Kein Dauerjob, keine Konfigurationsaenderung.
 
-TESTVARIABLEN (nur mit WB_TESTUMGEBUNG=1): WB_NETZWACHE_DNS=ok|fail steuert die DNS-Pruefung,
+TESTVARIABLEN (nur mit WB_TESTUMGEBUNG=1): WB_NETZWACHE_DNS=ok|fail|frist steuert die DNS-Pruefung,
+WB_NETZWACHE_SYSTEM das Betriebssystem der Befunde (Vorgabe sys.platform; Route und Resolver nur
+unter darwin),
 WB_NETZWACHE_JETZT=<epoch> die Uhr, WB_NETZWACHE_TRANSKRIPT=<datei> das Transkript. Unabhaengig davon: WB_NETZWACHE_STATE (Zustandsordner,
 Vorgabe ~/.local/state/wb-netzwache), WB_NETZWACHE_HOST (Vorgabe api.anthropic.com),
-WB_NETZWACHE_DNSFRIST (Vorgabe 5 s), WB_NETZWACHE_MAXALTER, WB_NETZWACHE_OBERGRENZE (3),
+WB_NETZWACHE_DNSFRIST (Vorgabe 5 s), WB_NETZWACHE_ROUTE (Vorgabe 100.64.0.0/10, "aus" schaltet die
+Routenpruefung ab), WB_NETZWACHE_MAXALTER, WB_NETZWACHE_OBERGRENZE (3),
 WB_TMUX_SOCKET.
 """
 
@@ -287,10 +298,17 @@ def eintrag_zeit(e):
 
 
 # ------------------------------------------------------------------- DNS ----
-def dns_geht():
-    if os.environ.get("WB_TESTUMGEBUNG") == "1" and os.environ.get("WB_NETZWACHE_DNS"):
-        return os.environ["WB_NETZWACHE_DNS"] == "ok"
-    host = os.environ.get("WB_NETZWACHE_HOST") or "api.anthropic.com"
+EAI_NAMEN = {getattr(socket, n): n for n in dir(socket) if n.startswith("EAI_")}
+
+
+def dns_host():
+    return os.environ.get("WB_NETZWACHE_HOST") or "api.anthropic.com"
+
+
+def dns_messen():
+    """(ergebnis, text) einer Aufloesung des festen Testnamens ueber den Systemresolver mit Frist.
+    ergebnis: "ok", "fehler" oder "frist". Der Text nennt Name, Ergebnis und Dauer, nie Adressen."""
+    host = dns_host()
     try:
         frist = float(os.environ.get("WB_NETZWACHE_DNSFRIST") or 5)
     except ValueError:
@@ -298,15 +316,176 @@ def dns_geht():
     ergebnis = []
 
     def lauf():
+        test = os.environ.get("WB_NETZWACHE_DNS") if os.environ.get("WB_TESTUMGEBUNG") == "1" else None
         try:
-            ergebnis.append(bool(socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)))
-        except OSError:
-            ergebnis.append(False)
+            if test == "ok":
+                ergebnis.append(("ok", 1))
+            elif test == "fail":
+                raise socket.gaierror(socket.EAI_NONAME, "Testumgebung")
+            elif test == "frist":
+                time.sleep(frist + 1)
+            else:
+                ergebnis.append(("ok", len(socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM))))
+        except socket.gaierror as exc:
+            ergebnis.append(("fehler", EAI_NAMEN.get(exc.errno) or "gaierror"))
+        except OSError as exc:
+            ergebnis.append(("fehler", type(exc).__name__))
 
+    t0 = time.monotonic()
     t = threading.Thread(target=lauf, daemon=True)
     t.start()
     t.join(frist)
-    return bool(ergebnis and ergebnis[0])
+    dauer = time.monotonic() - t0
+    if not ergebnis:
+        return "frist", "getaddrinfo %s: keine Antwort binnen %g s" % (host, frist)
+    art, wert = ergebnis[0]
+    if art == "ok":
+        return "ok", "getaddrinfo %s: %d Adressen in %.2f s" % (host, wert, dauer)
+    return "fehler", "getaddrinfo %s: %s nach %.2f s" % (host, wert, dauer)
+
+
+def dns_geht():
+    return dns_messen()[0] == "ok"
+
+
+# -------------------------------------------------- Befunde (28.11.2026) ----
+# Entscheid des Betreibers, 28.11.2026: Nach einem Neustart von configd fehlte am Mac die Route
+# 100.64.0.0/10 ueber utun; alle DNS-Server der Kette (dnsmasq-Upstreams und 100.100.100.100) liegen
+# dahinter. Der Filter meldete nur "Anbieter nicht erreichbar". Die Wache nennt jetzt Route und
+# Resolver als eigene Befunde. Nur lesende Messbefehle mit Frist; nie sudo, nie eine Aenderung.
+MESSFRIST = 3
+
+
+def messen(befehl):
+    """(rc, ausgabe) eines lesenden Messbefehls; rc None, wenn er nicht lief (Text sagt warum)."""
+    try:
+        r = subprocess.run(befehl, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           timeout=MESSFRIST)
+    except FileNotFoundError:
+        return None, "nicht vorhanden"
+    except subprocess.TimeoutExpired:
+        return None, "keine Antwort binnen %d s" % MESSFRIST
+    except (OSError, subprocess.SubprocessError) as exc:
+        return None, type(exc).__name__
+    return r.returncode, r.stdout if r.returncode == 0 else (r.stderr or r.stdout)
+
+
+def erste_zeile(text):
+    for z in (text or "").splitlines():
+        if z.strip():
+            return " ".join(z.split())[:160]
+    return "keine Ausgabe"
+
+
+def route_netz():
+    return os.environ.get("WB_NETZWACHE_ROUTE") or "100.64.0.0/10"
+
+
+def system():
+    if os.environ.get("WB_TESTUMGEBUNG") == "1" and os.environ.get("WB_NETZWACHE_SYSTEM"):
+        return os.environ["WB_NETZWACHE_SYSTEM"]
+    return sys.platform
+
+
+def route_messen():
+    """(befund, text). befund None: Route vorhanden und auf utun; sonst "route" mit Text."""
+    netz = route_netz()
+    if netz == "aus":
+        return None, "Routenpruefung abgeschaltet (WB_NETZWACHE_ROUTE=aus)"
+    if system() != "darwin":
+        return None, "Route %s nicht gemessen: kein macOS" % netz
+    import ipaddress
+    try:
+        soll = ipaddress.ip_network(netz)
+    except ValueError:
+        return None, "Route nicht gemessen: %s ist kein Netz" % netz
+    befehl = "route -n get -net %s" % netz
+    rc, aus = messen(["route", "-n", "get", "-net", netz])
+    if rc == 0:
+        f = {}
+        for z in aus.splitlines():
+            k, _, v = z.partition(":")
+            if v:
+                f[k.strip()] = v.strip()
+        ziel, maske, geraet = f.get("destination", "?"), f.get("mask", "?"), f.get("interface", "?")
+        gemessen = "`%s` nannte destination %s, mask %s, interface %s" % (befehl, ziel, maske, geraet)
+        if ziel != str(soll.network_address) or maske != str(soll.netmask):
+            return "route", "Route %s fehlt: %s" % (netz, gemessen)
+        if not geraet.startswith("utun"):
+            return "route", "Route %s zeigt nicht auf ein utun-Geraet: %s" % (netz, gemessen)
+        return None, "Route %s ueber %s (%s)" % (netz, geraet, befehl)
+    # Rueckfall: route lief nicht oder kannte das Ziel nicht ("not in table").
+    route_text = "`%s`: %s" % (befehl, erste_zeile(aus) if rc is not None else aus)
+    rc2, aus2 = messen(["netstat", "-rn", "-f", "inet"])
+    if rc2 != 0:
+        return None, "Route %s nicht messbar: %s; `netstat -rn -f inet`: %s" % (
+            netz, route_text, erste_zeile(aus2) if rc2 is not None else aus2)
+    kurz = netstat_name(soll)
+    for z in aus2.splitlines():
+        spalten = z.split()
+        if spalten and spalten[0] in kurz:
+            geraet = spalten[3] if len(spalten) > 3 else "?"
+            gemessen = "%s; `netstat -rn -f inet` zeigt %s ueber %s" % (route_text, spalten[0], geraet)
+            if not geraet.startswith("utun"):
+                return "route", "Route %s zeigt nicht auf ein utun-Geraet: %s" % (netz, gemessen)
+            return None, "Route %s ueber %s (%s)" % (netz, geraet, gemessen)
+    return "route", "Route %s fehlt: %s; `netstat -rn -f inet` hat keine Zeile %s" % (
+        netz, route_text, " oder ".join(sorted(kurz)))
+
+
+def netstat_name(netz):
+    """Schreibweisen eines Netzes in `netstat -rn` (macOS kuerzt Nulloktette: 100.64/10)."""
+    teile = str(netz.network_address).split(".")
+    while len(teile) > 1 and teile[-1] == "0":
+        teile.pop()
+    return {"%s/%d" % (".".join(teile), netz.prefixlen), str(netz)}
+
+
+def resolver_messen():
+    """Text: welcher Resolver laut `scutil --dns` fuer allgemeine Namen gilt (ohne Domain, nicht
+    Supplemental), mit seinen Nameservern."""
+    if system() != "darwin":
+        return "Resolver nicht gemessen: kein macOS"
+    rc, aus = messen(["scutil", "--dns"])
+    if rc != 0:
+        return "`scutil --dns`: %s" % (erste_zeile(aus) if rc is not None else aus)
+    bloecke, akt = [], None
+    for z in aus.splitlines():
+        if z.startswith("DNS configuration (for scoped"):
+            break
+        kopf = re.match(r"^resolver #(\d+)", z)
+        if kopf:
+            akt = {"nr": kopf.group(1), "ns": [], "domain": False, "zusatz": False}
+            bloecke.append(akt)
+            continue
+        if akt is None:
+            continue
+        k, _, v = z.partition(":")
+        k, v = k.strip(), v.strip()
+        if k.startswith("nameserver["):
+            akt["ns"].append(v)
+        elif k == "domain":
+            akt["domain"] = True
+        elif k == "flags" and "Supplemental" in v:
+            akt["zusatz"] = True
+    for b in bloecke:
+        if b["ns"] and not b["domain"] and not b["zusatz"]:
+            return "Resolver laut `scutil --dns` resolver #%s: %s" % (b["nr"], ", ".join(b["ns"]))
+    return "`scutil --dns` nennt keinen allgemeinen Resolver mit Nameserver"
+
+
+def befunde(dns=None):
+    """Liste [(art, text)] der Befunde; leer heisst alles gut. Dazu der Text der Messung im Gutfall."""
+    dns = dns or dns_messen()
+    route, route_text = route_messen()
+    resolver = resolver_messen()
+    liste = []
+    if route:
+        liste.append(("route", route_text))
+    if dns[0] != "ok":
+        liste.append(("dns", "Namensaufloesung scheitert: %s; %s" % (dns[1], resolver)))
+    gut = "%s; %s; %s" % (route_text, dns[1], resolver) if not liste else ""
+    return liste, gut
 
 
 # ------------------------------------------------------------- Entscheidung --
@@ -345,8 +524,11 @@ def pruefe(pane, name, transkript):
     st = zustand_lesen(name or pane)
     if st.get("fehler") == schluessel:
         return ["nichts", "dieser Fehler ist schon bedient"]
-    if not dns_geht():
-        return ["warte", "Namensaufloesung geht noch nicht"]
+    dns = dns_messen()
+    if dns[0] != "ok":
+        liste, _ = befunde(dns)
+        return ["warte", "Namensaufloesung geht noch nicht | " +
+                " | ".join("Befund %s: %s" % b for b in liste)]
     fruehere = [t for t in st.get("gesendet", []) if isinstance(t, (int, float)) and nun - t < STUNDE]
     if len(fruehere) >= obergrenze():
         if st.get("gemeldet") == schluessel:
@@ -401,11 +583,22 @@ def main(argv):
             antwort = ["nichts", "Fehler in der Netzwache: %s" % type(exc).__name__]
         print("\t".join(x.replace("\t", " ").replace("\n", " ") for x in antwort))
         return 0
+    if rest == ["befund"]:
+        try:
+            liste, gut = befunde()
+        except Exception as exc:  # wie pruefe: nie mit Traceback enden
+            print("nichts\tFehler in der Netzwache: %s" % type(exc).__name__)
+            return 0
+        for art, text in liste:
+            print("befund\t%s\t%s" % (art, text.replace("\t", " ").replace("\n", " ")))
+        if not liste:
+            print("nichts\t%s" % gut.replace("\t", " ").replace("\n", " "))
+        return 1 if liste else 0
     if len(rest) == 3 and rest[0] in ("gesendet", "gemeldet"):
         verbuchen(rest[1], rest[2], rest[0])
         return 0
     sys.stderr.write("Aufruf: wb-netzwache pruefe <pane> [<name>] [--transkript <datei>] "
-                     "| gesendet|gemeldet <name> <schluessel>\n")
+                     "| befund | gesendet|gemeldet <name> <schluessel>\n")
     return 2
 
 

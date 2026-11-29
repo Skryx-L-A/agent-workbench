@@ -100,6 +100,7 @@ exit 2
 import argparse
 import base64
 import binascii
+import errno
 import fcntl
 import gzip
 import hashlib
@@ -1533,16 +1534,50 @@ def fehlerklasse(exc):
                       (http.client.IncompleteRead, 'unvollstaendig'),
                       (http.client.RemoteDisconnected, 'getrennt'),
                       (http.client.HTTPException, 'http'), (UnicodeError, 'unicode'),
-                      (ValueError, 'wert'), (TypeError, 'typ'), (KeyError, 'schluessel'),
-                      (OSError, 'betriebssystem')):
+                      (ValueError, 'wert'), (TypeError, 'typ'), (KeyError, 'schluessel')):
         if isinstance(exc, typ):
             return name
+    if isinstance(exc, OSError):
+        # Fehlende Route oder totes Netz (Entscheid des Betreibers, 28.11.2026): eigene Namen statt
+        # 'betriebssystem', damit Antwort, Log und Zaehler die Ursache tragen.
+        return {errno.ENETUNREACH: 'netz_unerreichbar', errno.EHOSTUNREACH: 'host_unerreichbar'}.get(
+            exc.errno, 'betriebssystem')
     return 'sonstig'
+
+
+# Fester Text je Ursache fuer Antwort und Log (Entscheid des Betreibers, 28.11.2026). Nie Ausnahmetext:
+# der kann Pfade, Hosts oder Teile der Anfrage tragen.
+URSACHE_TEXT = {
+    'dns': 'DNS gescheitert', 'abgelehnt': 'Verbindung abgelehnt', 'zeitlimit': 'Frist abgelaufen',
+    'netz_unerreichbar': 'Netz nicht erreichbar', 'host_unerreichbar': 'Host nicht erreichbar',
+    'tls': 'TLS-Aufbau gescheitert', 'reset': 'Verbindung zurueckgesetzt', 'pipe': 'Verbindung abgebrochen',
+    'getrennt': 'Verbindung ohne Antwort getrennt', 'unvollstaendig': 'Antwort unvollstaendig',
+    'http': 'HTTP-Protokollfehler', 'fruehantwort': 'Antwort vor Ende des Uploads',
+}
+
+
+def ursache_text(ursache, exc=None):
+    """Fester, lesbarer Name der Ursache; bei 'betriebssystem' mit dem symbolischen errno-Namen."""
+    if ursache in URSACHE_TEXT:
+        return URSACHE_TEXT[ursache]
+    if ursache == 'betriebssystem':
+        name = errno.errorcode.get(getattr(exc, 'errno', None))
+        return 'Betriebssystemfehler' + (' ' + name if name else '')
+    return 'interner Fehler (%s)' % ursache
+
+
+def host_anzeige(host):
+    """Host des Anbieters fuer Antwort und Log: nur Zeichen eines Hostnamens oder einer IP-Adresse."""
+    return re.sub(r'[^A-Za-z0-9.:-]', '', host or '')[:253] or '?'
 
 
 # Retry-After (Sekunden) fuer Fehler VOR dem Versand. Claude Code nutzt Werte bis 60 s als Abstand und bricht
 # ab 90 s sofort ab (gemessen 02.11.2026, 2.1.316); mehr als 60 waere daher falsch.
 WIEDERHOLEN_NACH = 60
+
+# Hoechstens eine Logzeile je Ursache und Host in diesem Abstand (Sekunden). Bei einem langen Ausfall
+# wiederholen die Harnesses je Minute; ohne Drossel schriebe jeder Worker eine Zeile je Versuch.
+FEHLERLOG_ABSTAND = 60
 
 # Groesse der Upload-Stuecke (Bytes, ein TLS-Record). Ein Koerper bis zu dieser Groesse geht in einem Stueck wie bisher.
 UPLOAD_STUECK = 16384
@@ -1642,6 +1677,28 @@ class Proxy:
         self._klassisch_l = threading.Lock()
         self._offen = 0
         self._offen_l = threading.Lock()
+        self._fehlerlog = {}   # (ursache, host, vor_versand) -> (letzte Zeile monotonic, unterdrueckt)
+        self._fehlerlog_l = threading.Lock()
+
+    def fehler_loggen(self, text, ursache, host, vor_versand):
+        """Eine Zeile je Ursache und Host ins Log (stderr, unter launchd launchd.log), hoechstens alle
+        FEHLERLOG_ABSTAND Sekunden; die dazwischen unterdrueckten Faelle zaehlt die naechste Zeile mit.
+        Inhalt nur aus festen Namen und dem Host, nie Ausnahmetext oder Anfrage (28.11.2026)."""
+        schluessel = (ursache, host, vor_versand)
+        nun = time.monotonic()
+        with self._fehlerlog_l:
+            letzte, still = self._fehlerlog.get(schluessel, (None, 0))
+            if letzte is not None and nun - letzte < FEHLERLOG_ABSTAND:
+                self._fehlerlog[schluessel] = (letzte, still + 1)
+                return
+            self._fehlerlog[schluessel] = (nun, 0)
+        try:
+            sys.stderr.write('wb-geheimnis-filter: %s %s; Ursache %s%s\n' % (
+                text, 'vor dem Versand (503)' if vor_versand else 'nach dem Versand (502)', ursache,
+                ', dazu %d gleiche seit der letzten Zeile' % still if still else ''))
+            sys.stderr.flush()
+        except (OSError, ValueError):
+            pass
 
     def ctx_fuer(self, host):
         """TLS-Kontext zum Anbieter: Standard, ausser der Host steht im Rueckfall."""
@@ -1903,6 +1960,7 @@ def baue_handler(proxy):
                     break
                 except Exception as exc:
                     ursache = fehlerklasse(exc)
+                    fehler = exc   # Python loescht exc am Blockende; ursache_text braucht die errno
                     z.plus('upstream_versuch_' + ursache)
                     if im_upload:
                         # Der Anbieter kann schon waehrend des Uploads endgueltig geantwortet haben (etwa 413)
@@ -1960,16 +2018,21 @@ def baue_handler(proxy):
                 z.plus('upstream_fehler')
                 z.plus('upstream_fehler_' + ursache)
                 z.host_plus('upstream_fehler_' + ursache, u.hostname)
+                # Der Text nennt Ursache und Host (Entscheid des Betreibers, 28.11.2026): am 28.11. fehlte nach
+                # einem Neustart von configd die Route zum DNS, und "Anbieter nicht erreichbar" allein verbarg das.
+                # Der Anfang bleibt gleich, die Muster der Harness-Wachen greifen weiter.
+                text = 'Anbieter nicht erreichbar: %s (%s)' % (ursache_text(ursache, fehler), host_anzeige(u.hostname))
+                proxy.fehler_loggen(text, ursache, host_anzeige(u.hostname), not gesendet)
                 if not gesendet:
                     # Namensaufloesung oder Verbindungsaufbau scheiterte: die Anfrage hat den Anbieter nie
                     # erreicht, ein Wiederholen kostet nichts. 503 mit retry-after laesst die Harnesses selbst
                     # wiederholen (gemessen 02.11.2026, docs/NETZAUSFALL.md); der Text bleibt ehrlich.
                     z.plus('upstream_fehler_vor_versand')
-                    self._antwort(503, 'Anbieter nicht erreichbar', {'Retry-After': str(WIEDERHOLEN_NACH)})
+                    self._antwort(503, text, {'Retry-After': str(WIEDERHOLEN_NACH)})
                 else:
                     # Fehler nach dem Versand: der Anbieter kann die Anfrage schon haben, ein Wiederholen
                     # koennte das Modell doppelt aufrufen. Bleibt 502 ohne Wiederholungsangebot.
-                    self._antwort(502, 'Anbieter nicht erreichbar')
+                    self._antwort(502, text)
                 return
             z.zeit('bis_erstes_byte', time.monotonic() - t0)
             z.latenz_plus(self._klasse, 'erstes_byte', time.monotonic() - t0)
@@ -2736,7 +2799,8 @@ def baue_proxy_handler(proxy, blaetter, mitm=None, rc_spiegel=True, struktur=Non
             except OSError as exc:
                 proxy.z.plus('tunnel_fehler_' + fehlerklasse(exc))
                 proxy.z.host_plus('tunnel_fehler_' + fehlerklasse(exc), host)
-                self._antwort(502, 'Ziel nicht erreichbar')
+                self._antwort(502, 'Ziel nicht erreichbar: %s (%s)' % (ursache_text(fehlerklasse(exc), exc),
+                                                                       host_anzeige(host)))
                 return
             try:
                 self.send_response(200, 'Connection Established')
