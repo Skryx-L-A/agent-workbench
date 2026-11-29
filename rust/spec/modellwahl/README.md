@@ -17,8 +17,8 @@ Dieser Vertrag legt fest: die Form der erkannten Liste, die Regeln der Messung j
 Start und was der Einstellungs-Teil liest. Er legt keine Ansicht fest. Gebaut ist der Schreiber der Liste von `copilot` im Halter
 (Abschnitt 3); die Fälle `messung-copilot-*` rechnet dort `modellwahl::tests::faelle_messung_copilot` nach. Gebaut ist auch der
 gemeinsame Leser im Crate `rust/crates/modellwahl` (Abschnitte 1, 2, 3 für `pi` und `opencode`, 4 und der Entscheid von Abschnitt 5)
-und mit ihm Schritt 4b von „Lauf starten“ (Vertrag 1). Alle 89 Fälle laufen durch den Leser
-(`tests::the_89_cases_of_the_contract_run_through_the_reader`; alt: 74 Fälle, `the_74_cases_…`): die Listen, die Wahlen und
+und mit ihm Schritt 4b von „Lauf starten“ (Vertrag 1). Alle 95 Fälle laufen durch den Leser
+(`tests::the_95_cases_of_the_contract_run_through_the_reader`; alt (bis 29.11.2026): 89 Fälle, `the_89_cases_…`; davor 74 Fälle, `the_74_cases_…`): die Listen, die Wahlen und
 die Wahlen der Werkbank (`modellwahl::wahl_der_werkbank`) nachgerechnet, die lokalen Messungen
 nachgerechnet, bei `messung-copilot-*` die erwartete Liste gelesen (die Rechnung ist die des Halters). Gebaut ist auch der Teil des
 Dienstes (Rückfall, Hinweis, `--worker` setzen; Abschnitt 9, Zeilen `dienst`); nicht gebaut ist dort nur „zuletzt
@@ -47,11 +47,21 @@ Eine Liste gilt für genau einen Harness und einen Anbieter. Sie ist ein JSON-Ob
 | `anbieter` | Kennung `^[a-z0-9][a-z0-9._-]{0,63}$` | `copilot` für das Ziel des Halters; `wb-lokal` für den lokalen Server der Route (Vertrag 1, Anbieter von `pi` und `opencode`) |
 | `quelle` | `halter-get-models`, `lokal-v1-models`, `lokal-api-tags` | woher die Liste kommt (Abschnitt 3) |
 | `stand` | `gemessen` oder `nicht_geprueft` | ob eine brauchbare Messung vorliegt |
-| `grund` | `null`, `keine_messung`, `quelle_nicht_erreichbar`, `antwort_ungueltig` | `null` genau bei `gemessen` |
+| `grund` | `null`, `keine_messung`, `quelle_nicht_erreichbar`, `antwort_ungueltig`, `nicht_berechtigt` | `null` genau bei `gemessen` |
 | `gemessen_ms` | Ganzzahl (Unix-Zeit in ms) oder `null` | Zeitpunkt der Messung oder des gescheiterten Versuchs; `null` nur bei `keine_messung` und nie bei `gemessen` |
 | `verworfen` | Ganzzahl ab 0 | Zahl der Namen, die die Namensregel verwarf (Abschnitt 2), auch doppelte |
 | `abgeschnitten` | Wahrheitswert | `true`, wenn die Quelle mehr als 200 gültige Namen hatte |
 | `modelle` | Liste, höchstens 200 Einträge | leer bei `nicht_geprueft` |
+
+Die Gründe einer Liste `nicht_geprueft`: `keine_messung` (es gab keinen Versuch), `quelle_nicht_erreichbar` (kein Kopf der
+Quelle), `nicht_berechtigt` (die Quelle antwortete auf `GET /models` mit 401 oder 403) und `antwort_ungueltig` (jede andere
+Antwort ohne brauchbare Liste). Herkunft von `nicht_berechtigt`: Entscheid des Betreibers, 29.11.2026; gemessen im Lauf mit Konto
+vom 29.11.2026 (die eigene Abfrage des Halters am Modell-Host von business bekam 401, die Liste hieß `antwort_ungueltig`). Wer liest,
+behandelt `nicht_berechtigt` wie jeden Grund von `nicht_geprueft`: Es gibt keine wählbare Liste (Abschnitt 4, Lage 1). Fälle:
+`messung-copilot-status-401`, `messung-copilot-status-403`, `messung-pi-status-401`, `messung-opencode-status-403`; Gegenprobe
+`messung-copilot-status-500` und `messung-pi-status-500` (`antwort_ungueltig`). Gebaut: `halter::modellwahl::grund_ohne_liste`,
+`modellwahl::lokal::liste`. alt (bis
+29.11.2026): Gründe nur `keine_messung`, `quelle_nicht_erreichbar` und `antwort_ungueltig`; 401 und 403 hießen `antwort_ungueltig`.
 
 Ein Eintrag in `modelle` hat genau diese Schlüssel:
 
@@ -172,7 +182,8 @@ Anfrage“). Der Halter kennt keine Sitzung; die Ansicht zeigt den Wert darum al
   dem Schalter `erststart_antwortform`, und legt die Liste nach Abschnitt 1 ab. Gebaut (Vertrag `halter`, Abschnitt 4, Punkt
   „Modellliste ablegen“): Gemessen wird jedes `GET /models` an einem Ziel mit dem Schlüssel `anmeldung.copilot`; jede Messung ersetzt
   die Liste ihres Ziels (Entscheid des Betreibers, 29.11.2026; alt: „ersetzt die Liste“), eine gescheiterte mit `nicht_geprueft`
-  (`antwort_ungueltig`, vor dem Kopf des Ziels `quelle_nicht_erreichbar`). Der
+  (`antwort_ungueltig`, vor dem Kopf des Ziels `quelle_nicht_erreichbar`, nach 401 oder 403 mit vollständigem Körper
+  `nicht_berechtigt`; alt: auch 401 und 403 `antwort_ungueltig`). Der
   Halter fragt auch selbst ab, nur mit genau `GET /models` und nie mit einem Chat-Aufruf (Entscheid des Betreibers, 29.11.2026;
   Vertrag `halter`, Abschnitt 4, Punkt „Eigene Abfrage“); die Liste geht über denselben Schreiber. alt (bis 29.11.2026): „Der
   Halter fragt nie selbst ab.“ Grund: Die erste Messung darf nicht an einem Start der CLI hängen. Die Einträge stehen in Bytefolge
@@ -222,8 +233,10 @@ Anfrage“). Der Halter kennt keine Sitzung; die Ansicht zeigt den Wert darum al
     `127.0.0.1` (wie der Modellweg, Vertrag 8, Abschnitt 6). Nie an `/api/tags` (der Pfad liegt nicht unter dem `ziel`), nie an einen
     anderen Host, nie bei einer Umleitung: Ein 3xx ist eine ungültige Antwort.
   - Jeder andere Status als 401 und 403 schickt keinen Schlüssel. Fehlt der Eintrag der Route, verletzt die Datei die Regel, ist der
-    Schlüssel falsch oder kommt mit ihm keine brauchbare Antwort, bleibt die Liste `nicht_geprueft` (`antwort_ungueltig`). Es gibt keinen
-    dritten Abruf.
+    Schlüssel falsch oder kommt mit ihm keine brauchbare Antwort, bleibt die Liste `nicht_geprueft`. Es gibt keinen dritten Abruf.
+    Den Grund gibt die letzte Antwort: 401 oder 403 (mit Schlüssel, oder ohne, wenn kein Schlüssel ging) ist `nicht_berechtigt`,
+    jede andere `antwort_ungueltig` (Entscheid des Betreibers, 29.11.2026, für die Antwort mit Schlüssel; dass ohne Schlüssel die
+    erste Antwort ebenso zählt, ist eine Festlegung des Baus vom selben Tag). alt: immer `antwort_ungueltig`.
   - **Leck-Sperre** wie im Modellweg (Vertrag 8, Abschnitt 7): Enthält die Antwort auf den Abruf mit Schlüssel dessen Bytes, roh oder in
     einem Text des JSON-Körpers (auch nach einer Maskierung wie `\u004d`), ist sie ungültig. So kommt der Schlüssel nie als Name in die
     Liste.
@@ -428,7 +441,7 @@ Vier Arten (alt: drei), je Fall `faelle/<name>.json` und `erwartet/<name>.json`:
 
 | Art | Eingabe | Erwartet | Fälle |
 |---|---|---|---|
-| `messung` | copilot: `antwort` mit `status`, `form` und `modelle` wie in der Zeile des Halters; lokal: `v1_models` und `api_tags` mit `status` und `koerper` | `liste` | `messung-*` (15) |
+| `messung` | copilot: `antwort` mit `status`, `form` und `modelle` wie in der Zeile des Halters; lokal: `v1_models` (die letzte Antwort auf `GET <ziel>/models`) und `api_tags` mit `status` und `koerper` | `liste` | `messung-*` (21; alt: 15) |
 | `liste` | `liste` | `gueltig`, sonst `code` `modellwahl.liste_ungueltig` | `liste-*` (18) |
 | `wahl` | `liste` (oder `null`), `jetzt_ms`, `start` mit `harness`, `modell`, `effort` (weitergegeben), `worker`, `arbeitsordner`, `route_modell` (Modell der Route oder `null`), `grenze` (ein Eintrag der Grenze passt zu Harness und Klasse) | `start`, `abbruch` mit `exit` und `code`, oder `rueckfall` mit `weg` (`ohne_effort`, `neutraler_effort`), `modell` und `hinweis` | `wahl-*` (46; alt: 41) |
 | `werkbankwahl` | `liste` (oder `null`), `jetzt_ms`, `harness`, `route_modell` (oder `null`), `effort` (der Effort des Rückfalls) | `ergebnis` `modell` mit `modell`, oder `ergebnis` `kein_waehlbares_modell` mit `code` `modellwahl.kein_waehlbares_modell` | `werkbankwahl-*` (10) |

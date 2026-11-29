@@ -60,6 +60,9 @@ use crate::weiche::{self, Urteil, Verbindungsart, Weg};
 const TAKT: Duration = Duration::from_millis(2);
 /// How long the loop waits while a viewer has a backlog (the socket may take bytes again at any moment).
 const TAKT_STAU: Duration = Duration::from_millis(1);
+/// How often the loop builds `Startwahl` again with `lauf.modellwahl` (`Dienst::startwahl_pruefen`): a new list of the holder reaches
+/// the page within this time.
+const STARTWAHL_TAKT: Duration = Duration::from_secs(2);
 /// How many times per turn the output of a child is taken.
 const KIND_LESEN_MAX: usize = 256;
 /// The key of the wake socket in the set of sockets the loop waits for. The key of a viewer is its number (counting from 1); the
@@ -207,6 +210,12 @@ pub(crate) fn warte_dauer(rueckstand: bool, bis_frist_ms: Option<i64>) -> Durati
     }
 }
 
+/// Whether the loop builds `Startwahl` again (`Dienst::startwahl_pruefen`): the first time, and when [`STARTWAHL_TAKT`] has passed
+/// since the last time (`zuletzt`), the bound included.
+pub(crate) fn startwahl_faellig(zuletzt: Option<Instant>, jetzt: Instant) -> bool {
+    zuletzt.is_none_or(|t| jetzt.duration_since(t) >= STARTWAHL_TAKT)
+}
+
 /// `ganz` of the reference: a whole number that is no truth value.
 fn ganz(wert: Option<&Value>) -> Option<i64> {
     wert.and_then(Value::as_i64)
@@ -297,6 +306,8 @@ pub struct Dienst {
     pub(crate) entfernt: BTreeSet<String>,
     /// The content of the last `Startwahl` that went out (without `t`).
     startwahl_letzt: Option<Value>,
+    /// When the loop last read the lists of `Startwahl` again (with `lauf.modellwahl` only, [`STARTWAHL_TAKT`]).
+    startwahl_geprueft: Option<Instant>,
     /// The list of the workers that went to everyone last (DI-L1 point 4).
     pub(crate) agenten_letzt: Vec<Value>,
     /// The raster numbers of deleted sessions with the place of their end (DI-L3 point 5): free, like the number of an ended session.
@@ -490,6 +501,7 @@ impl Dienst {
             vergeben: [false; 256],
             enden,
             startwahl_letzt: None,
+            startwahl_geprueft: None,
             agenten_letzt: Vec::new(),
             frei_geloescht: Vec::new(),
             waisen: Waisen::default(),
@@ -663,6 +675,7 @@ impl Dienst {
             self.kinder_lesen();
             self.flush_alle();
             self.takt_pruefen();
+            self.startwahl_pruefen();
             self.kill_pruefen();
             self.startfristen_pruefen();
             self.waisen_pruefen();
@@ -1900,9 +1913,35 @@ impl Dienst {
         self.startwahl_aus(&einst, nur, nur_geaendert);
     }
 
+    /// With `lauf.modellwahl` and a viewer: at most every [`STARTWAHL_TAKT`] the loop builds `Startwahl` again and sends it when it
+    /// changed, so a new list of the holder reaches the page (DI12 point 10, Nachtrag 29.11.2026). It reads two files, the settings and
+    /// the list of `copilot`; it never asks a server.
+    fn startwahl_pruefen(&mut self) {
+        let mit_heim = self
+            .cfg
+            .lauf
+            .as_ref()
+            .is_some_and(|l| l.modellwahl_heim.is_some());
+        if !mit_heim || self.betrachter.is_empty() {
+            return;
+        }
+        let jetzt = Instant::now();
+        if !startwahl_faellig(self.startwahl_geprueft, jetzt) {
+            return;
+        }
+        self.startwahl_geprueft = Some(jetzt);
+        self.startwahl_senden(None, true);
+    }
+
     /// `Startwahl` from settings that are read already (see `startwahl_senden`).
     fn startwahl_aus(&mut self, einst: &Einstellungen, nur: Option<u64>, nur_geaendert: bool) {
-        let inhalt = startwahl_von(einst);
+        let heim = self
+            .cfg
+            .lauf
+            .as_ref()
+            .and_then(|l| l.modellwahl_heim.as_deref())
+            .map(Path::new);
+        let inhalt = startwahl_von(einst, heim);
         let gleich = self.startwahl_letzt.as_ref() == Some(&inhalt);
         if nur_geaendert && gleich {
             return;
@@ -2728,6 +2767,20 @@ mod tests {
             "the pid stays with the released carrier"
         );
         assert_eq!(kinder_der(&sitzungen), vec![b], "after the release");
+    }
+
+    /// Nachtrag 29.11.2026, point 4: the first time, and from exactly 2 s after the last time on; never in between.
+    #[test]
+    fn startwahl_is_built_again_at_most_every_two_seconds() {
+        let t = Instant::now();
+        assert!(startwahl_faellig(None, t));
+        assert!(!startwahl_faellig(Some(t), t));
+        assert!(!startwahl_faellig(Some(t), t + Duration::from_millis(1999)));
+        assert!(startwahl_faellig(Some(t), t + STARTWAHL_TAKT));
+        assert!(startwahl_faellig(
+            Some(t),
+            t + STARTWAHL_TAKT + Duration::from_secs(1)
+        ));
     }
 
     #[test]

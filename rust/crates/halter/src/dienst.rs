@@ -583,7 +583,7 @@ impl Dienst {
         let ergebnis = if liste["stand"] == eigenabfrage::GEMESSEN {
             eigenabfrage::GEMESSEN
         } else {
-            modellwahl::UNGUELTIG
+            modellwahl::grund_ohne_liste(k.status)
         };
         (liste, ergebnis, status)
     }
@@ -812,7 +812,7 @@ impl Dienst {
     /// [`modellwahl::SCHLUESSEL`] is a measurement of the model list (section 4, "Modellliste ablegen"), with or without
     /// the switch: every such request lays the list of that target down (its own file), a measured one after the complete
     /// body, else one `nicht_geprueft` ([`modellwahl::NICHT_ERREICHBAR`] before the head of the target,
-    /// [`modellwahl::UNGUELTIG`] after it).
+    /// [`modellwahl::UNGUELTIG`] after it; a complete body with 401 or 403 [`modellwahl::NICHT_BERECHTIGT`]).
     #[allow(
         clippy::too_many_arguments,
         reason = "one call carries the connection, its reader and the checked request"

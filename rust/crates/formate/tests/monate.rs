@@ -12,10 +12,10 @@ use std::process::Command;
 use std::sync::Barrier;
 
 use formate::kette::{
-    Abgewiesen, Fehler, NULL_HASH, Ordnermarke, Probelauf, anhaengen_abgewiesen,
-    anhaengen_gesperrt_in, anhaengen_ordnermarke, anhaengen_probelauf, anhaengen_zeile,
-    anhaengen_zeilen, befehl, letzte_zeile_der_art, pruefe_quelle, sha256_hex, zeile_abgewiesen,
-    zeile_ordnermarke, zeile_probelauf,
+    Abgewiesen, Fehler, NULL_HASH, Ordnermarke, Probelauf, Rueckfall, anhaengen_abgewiesen,
+    anhaengen_gesperrt_in, anhaengen_ordnermarke, anhaengen_probelauf, anhaengen_rueckfall,
+    anhaengen_zeile, anhaengen_zeilen, befehl, letzte_zeile_der_art, pruefe_quelle, sha256_hex,
+    zeile_abgewiesen, zeile_ordnermarke, zeile_probelauf, zeile_rueckfall,
 };
 use gemeinsam::{Wegwerf, base64, fall_datei, gesperrt_aus, liste, text};
 use serde_json::Value;
@@ -52,6 +52,7 @@ fn aufruf(ordner: &Path, a: &Value) -> Result<String, Fehler> {
         }
         "abgewiesen" => anhaengen_abgewiesen(ordner, quelle, &abgewiesen_aus(&a["eingabe"])),
         "probelauf" => anhaengen_probelauf(ordner, quelle, &probelauf_aus(&a["eingabe"])),
+        "rueckfall" => anhaengen_rueckfall(ordner, quelle, &rueckfall_aus(&a["eingabe"])),
         "ordnermarke" => anhaengen_ordnermarke(ordner, quelle, &ordnermarke_aus(&a["eingabe"])),
         art => panic!("unknown call kind {art}"),
     }
@@ -79,6 +80,18 @@ fn probelauf_aus(eingabe: &Value) -> Probelauf {
         programm: pflicht("programm"),
         sitzung: pflicht("sitzung"),
         anzahl: u32::try_from(eingabe["anzahl"].as_u64().expect("anzahl")).expect("u32"),
+    }
+}
+
+/// The data of a line `suche.rueckfall` from the input of a case; a value that is no text becomes an empty text,
+/// which no field accepts.
+fn rueckfall_aus(eingabe: &Value) -> Rueckfall {
+    let pflicht = |schluessel: &str| eingabe[schluessel].as_str().unwrap_or_default().to_owned();
+    Rueckfall {
+        zeit_ms: eingabe["zeit_ms"].as_i64().expect("zeit_ms"),
+        grund: pflicht("grund"),
+        route: pflicht("route"),
+        sitzung: pflicht("sitzung"),
     }
 }
 
@@ -433,6 +446,64 @@ fn the_trial_run_writer_writes_the_line_the_builder_builds() {
     assert_eq!(hash, sha256_hex(zeile.as_bytes()));
     assert_eq!(
         fs::read_to_string(ordner.pfad("stelle-2026-11.jsonl")).expect("file"),
+        format!("{zeile}\n")
+    );
+}
+
+#[test]
+fn closed_line_cases_of_a_search_fallback() {
+    let datei = fall_datei("rueckfall.json");
+    let zeilen = liste(&datei, "zeile");
+    assert_eq!(zeilen.len(), 23);
+    for fall in zeilen {
+        let name = text(fall, "fall");
+        let ist = zeile_rueckfall(&rueckfall_aus(&fall["eingabe"]), text(fall, "vorher"));
+        let erwartet = &fall["erwartet"];
+        match (ist, erwartet["fehler"].as_str()) {
+            (Err(fehler), Some(code)) => assert_eq!(fehler.code(), code, "{name}"),
+            (Ok(zeile), None) => {
+                assert_eq!(zeile, text(erwartet, "zeile"), "{name}");
+                assert_eq!(
+                    sha256_hex(zeile.as_bytes()),
+                    text(erwartet, "sha256"),
+                    "{name}"
+                );
+            }
+            (ist, soll) => panic!("{name}: got {ist:?}, wanted error {soll:?}"),
+        }
+    }
+}
+
+#[test]
+fn check_cases_of_a_search_fallback() {
+    let datei = fall_datei("rueckfall.json");
+    let faelle = liste(&datei, "pruefe");
+    assert_eq!(faelle.len(), 32);
+    pruefe_zeilenfaelle(faelle, "rueckfall-pruefe");
+}
+
+#[test]
+fn write_cases_of_a_search_fallback() {
+    let datei = fall_datei("rueckfall.json");
+    let faelle = liste(&datei, "anhaengen");
+    assert_eq!(faelle.len(), 8);
+    spiele(faelle, "rueckfall");
+}
+
+#[test]
+fn the_search_fallback_writer_writes_the_line_the_builder_builds() {
+    let ordner = Wegwerf::neu("rueckfall-gleich");
+    let r = Rueckfall {
+        zeit_ms: 1_795_179_600_000,
+        grund: "antwort_ungueltig".to_owned(),
+        route: "cloud-beispiel".to_owned(),
+        sitzung: "s-1".to_owned(),
+    };
+    let hash = anhaengen_rueckfall(ordner.ordner(), "brain", &r).expect("append");
+    let zeile = zeile_rueckfall(&r, NULL_HASH).expect("line");
+    assert_eq!(hash, sha256_hex(zeile.as_bytes()));
+    assert_eq!(
+        fs::read_to_string(ordner.pfad("brain-2026-11.jsonl")).expect("file"),
         format!("{zeile}\n")
     );
 }

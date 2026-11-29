@@ -101,6 +101,12 @@ fall("messung-copilot-keine-messung", {"art": "messung", "harness": "copilot", "
 fall("messung-copilot-status-400", {"art": "messung", "harness": "copilot", "gemessen_ms": T,
                                     "antwort": {"status": 400, "form": "json", "modelle": {}}},
      {"liste": liste("copilot", [], stand="nicht_geprueft", grund="antwort_ungueltig")})
+# 401 und 403 heißen `nicht_berechtigt`, jeder andere Status ohne 200 bleibt `antwort_ungueltig` (Entscheid des Betreibers,
+# 29.11.2026; gemessen im Lauf mit Konto vom 29.11.2026)
+for status, grund in ((401, "nicht_berechtigt"), (403, "nicht_berechtigt"), (500, "antwort_ungueltig")):
+    fall(f"messung-copilot-status-{status}", {"art": "messung", "harness": "copilot", "gemessen_ms": T,
+                                              "antwort": {"status": status, "form": "json", "modelle": {}}},
+         {"liste": liste("copilot", [], stand="nicht_geprueft", grund=grund)})
 fall("messung-copilot-kein-json", {"art": "messung", "harness": "copilot", "gemessen_ms": T,
                                    "antwort": {"status": 200, "form": "kein_json", "modelle": {}}},
      {"liste": liste("copilot", [], stand="nicht_geprueft", grund="antwort_ungueltig")})
@@ -153,6 +159,11 @@ fall("messung-pi-nicht-erreichbar", lokal("pi", {"status": None, "koerper": None
      {"liste": liste("pi", [], quelle="lokal-v1-models", stand="nicht_geprueft", grund="quelle_nicht_erreichbar")})
 fall("messung-opencode-antwort-ungueltig", lokal("opencode", {"status": 200, "koerper": {"data": "qwen3:8b"}}, None),
      {"liste": liste("opencode", [], quelle="lokal-v1-models", stand="nicht_geprueft", grund="antwort_ungueltig")})
+# `v1_models` ist die letzte Antwort: nach 401 oder 403 die mit dem Schlüssel der Route, ohne Schlüssel die erste
+for h, status, grund in (("pi", 401, "nicht_berechtigt"), ("opencode", 403, "nicht_berechtigt"),
+                         ("pi", 500, "antwort_ungueltig")):
+    fall(f"messung-{h}-status-{status}", lokal(h, {"status": status, "koerper": {"error": {"code": "x"}}}, None),
+         {"liste": liste(h, [], quelle="lokal-v1-models", stand="nicht_geprueft", grund=grund)})
 fall("messung-pi-namen", lokal("pi", {"status": 200, "koerper": {"data": [
     {"id": "q:8b"}, {"id": "q:8b"}, {"id": 42}, {"id": "x" * 129}, {"id": "modell-token"},
     {"id": "huihui_ai/qwen3-abliterated:4b-41k"}, {}]}}, None),

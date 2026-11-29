@@ -1,0 +1,16 @@
+{
+ "art": "messung",
+ "harness": "opencode",
+ "anbieter": "wb-lokal",
+ "ziel": "http://127.0.0.1:11434/v1",
+ "gemessen_ms": 1000000000,
+ "v1_models": {
+  "status": 403,
+  "koerper": {
+   "error": {
+    "code": "x"
+   }
+  }
+ },
+ "api_tags": null
+}

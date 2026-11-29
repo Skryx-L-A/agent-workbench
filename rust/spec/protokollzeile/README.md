@@ -117,8 +117,8 @@ die hier fehlt, bekommt `form_falsch`.
 
 | Gruppe | Arten |
 |---|---|
-| geschlossene Form, hier geprüft | `ausgabe.gesperrt` (Abschnitt 1), `kanal.abgewiesen` (6.1), `probelauf.zaehlung` (6.2), `person.geloescht` und `person.auskunft` (6.3), `ordnermarke.geloest` und `ordnermarke.gesenkt` (6.4), `modellweg.aufruf` (6.7), `mcp.schreibaufruf`, `sitzung.gestartet`, `sitzung.abgelehnt` und `vorgang.abgelehnt` (6.8) |
-| angemeldet, Form noch nicht geprüft | `suche.rueckfall` (6.5), `regel.geaendert` und `regel.abgelehnt` (6.6), `lauf.harness` (6.9) |
+| geschlossene Form, hier geprüft | `ausgabe.gesperrt` (Abschnitt 1), `kanal.abgewiesen` (6.1), `probelauf.zaehlung` (6.2), `person.geloescht` und `person.auskunft` (6.3), `ordnermarke.geloest` und `ordnermarke.gesenkt` (6.4), `suche.rueckfall` (6.5), `modellweg.aufruf` (6.7), `mcp.schreibaufruf`, `sitzung.gestartet`, `sitzung.abgelehnt` und `vorgang.abgelehnt` (6.8) |
+| angemeldet, Form noch nicht geprüft | `regel.geaendert` und `regel.abgelehnt` (6.6), `lauf.harness` (6.9) |
 | in anderen Verträgen festgelegt, Form hier nicht geprüft | `hersteller.zugang`, `hersteller.zugriff`, `pflicht.aenderung`, `protokoll.einsicht`, `vorgang.gedrosselt` (Vertrag 6 Fassung 2), `modell.aufruf` und `sitzung.abgemeldet` (Vertrag 7, Gateway), `fall.freitext` (Vertrag 9, Personenbezug), `mcp.schein_abgelehnt` und `halter.leck_gesperrt` (Vertrag Halter; `halter.leck_gesperrt` Nachtrag 25.11.2026, Treffer der Leck-Sperre; `halter.pfad_verboten` Nachtrag 25.11.2026, abgelehnter Pfad außerhalb der Regeln), `wissen.geschrieben` und `wissen.schreiben.abgelehnt` (Vertrag Schreibtor), `klasse.erlaubt` und `lauf.melden` (Audit-Arten der Hülle im Übergang 1s nach 2, `the previous implementation`) |
 
 Die zweite Gruppe bekommt ihre Arme mit dem Bau ihrer Schreiber; bis dahin prüft der Befehl ihre
@@ -468,12 +468,12 @@ Je Sitzung läuft ein eigener Such-Prozess; ein Zähler im Speicher endete mit i
 | `zeile_rueckfall(&Rueckfall, vorher) -> Result<String>` | die Zeile ohne LF | `feld_ungueltig:<feld>` für den ersten falschen Wert in der Reihenfolge `grund`, `route`, `sitzung`, `vorher`; danach `zeit_ungueltig` |
 | `anhaengen_rueckfall(ordner, quelle, &Rueckfall) -> Result<String>` | hängt die Zeile über `anhaengen_zeile` an, gibt den sha256 der Zeile zurück | `feld_ungueltig:<feld>` in der Reihenfolge `grund`, `route`, `sitzung`; dann `feld_ungueltig:quelle`, `zeit_ungueltig`; danach wie Abschnitt 5.3 |
 
-**Prüfen.** Bis die geschlossene Form in `formate` gebaut ist, prüft `kette pruefe` diese Zeile als Kettenglied der Fassung 2 (Kopf, Kanonik, `vorher`), wie jede neue Zeilenart. Mit dem Bau gilt dieselbe Regel wie bei `probelauf.zaehlung`:
+**Prüfen.** Es gilt dieselbe Regel wie bei `probelauf.zaehlung`:
 `kette pruefe` und `kette pruefe-quelle` melden `form_falsch`, wenn `aktionsname` `suche.rueckfall` ist und die Zeile nicht Fassung 2 ist oder von der Form oben abweicht (ein Feld fehlt oder kommt hinzu, `grund` nicht aus der Liste, `route` oder `sitzung` nicht in der Schlüsselform oder `null`, `ergebnis` nicht `lexikalisch`).
-`anhaengen_zeile` und `anhaengen_zeilen` lehnen eine solche Zeile dann ab (`feld_ungueltig:zeile`, `zeile_ungueltig:form_falsch`).
+`anhaengen_zeile` und `anhaengen_zeilen` lehnen eine solche Zeile ab (`feld_ungueltig:zeile`, `zeile_ungueltig:form_falsch`).
 
-**Sichtbare Fälle** folgen mit dem Bau in `formate` (nach M1) in `faelle/rueckfall.json` (Erzeuger `bau-faelle.mjs`), mit den Abschnitten `zeile`, `pruefe` und `anhaengen` wie bei `faelle/probelauf.json`.
-Sie decken mindestens ab: jeder der drei Gründe gültig; ein unbekannter Grund; ein zusätzliches Feld `anfrage`, `adresse` oder `meldung`; jedes fehlende Feld; `route` und `sitzung` als `null`; `ergebnis` unbekannt; die Reihenfolge der Feldprüfungen; Felder vor Quelle vor Zeit; der Wechsel in den nächsten Monat mit Anker; Rückfall- und Sperrzeilen gemischt in einer Kette.
+**Sichtbare Fälle** in `faelle/rueckfall.json` (Erzeuger `bau-faelle.mjs`), mit den Abschnitten `zeile`, `pruefe` und `anhaengen` wie bei `faelle/probelauf.json` (Aufrufart `rueckfall`, Quelle `brain`).
+Sie decken ab: jeder der drei Gründe gültig; ein unbekannter Grund; ein zusätzliches Feld `anfrage`, `adresse` oder `meldung`; jedes fehlende Feld; `route` und `sitzung` als `null`; `ergebnis` unbekannt; die Reihenfolge der Feldprüfungen; Felder vor Quelle vor Zeit; der Wechsel in den nächsten Monat mit Anker; Rückfall- und Sperrzeilen gemischt in einer Kette.
 
 ### 6.6 Die Zeilen „Regel geändert“ und „Regel abgelehnt“
 

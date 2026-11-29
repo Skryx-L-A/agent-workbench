@@ -84,10 +84,11 @@ pub(crate) const QUELLE_V1: &str = "lokal-v1-models";
 /// The source of a local list with the capabilities of `GET /api/tags`.
 pub(crate) const QUELLE_TAGS: &str = "lokal-api-tags";
 const QUELLEN: [&str; 3] = [QUELLE_HALTER, QUELLE_V1, QUELLE_TAGS];
-const GRUENDE_LISTE: [&str; 3] = [
+const GRUENDE_LISTE: [&str; 4] = [
     "keine_messung",
     "quelle_nicht_erreichbar",
     "antwort_ungueltig",
+    "nicht_berechtigt",
 ];
 const GRUENDE_EINTRAG: [&str; 6] = [
     "policy_fehlt",

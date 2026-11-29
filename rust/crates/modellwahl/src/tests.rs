@@ -1,4 +1,4 @@
-//! The 89 cases of the contract `modellwahl` through the reader, the reader rule of the file of `copilot` and the
+//! The 95 cases of the contract `modellwahl` through the reader, the reader rule of the file of `copilot` and the
 //! measurement of a local server against a stand-in.
 
 use std::path::{Path, PathBuf};
@@ -130,7 +130,7 @@ fn sortiert(mut v: Vec<(String, Option<String>)>) -> Vec<(String, Option<String>
 }
 
 #[test]
-fn the_89_cases_of_the_contract_run_through_the_reader() {
+fn the_95_cases_of_the_contract_run_through_the_reader() {
     let mut namen: Vec<PathBuf> = std::fs::read_dir(Path::new(SPEC).join("faelle"))
         .expect("faelle")
         .map(|e| e.expect("entry").path())
@@ -211,7 +211,7 @@ fn the_89_cases_of_the_contract_run_through_the_reader() {
     assert!(fehler.is_empty(), "{fehler:#?}");
     assert_eq!(
         (namen.len(), listen, messungen, copilot, wahlen, werkbank),
-        (89, 18, 15, 7, 46, 10)
+        (95, 18, 21, 10, 46, 10)
     );
 }
 
@@ -351,8 +351,11 @@ fn the_rules_of_state_and_reason() {
     assert!(
         lesen(leer("nicht_geprueft", "\"quelle_nicht_erreichbar\"", "5", "").as_bytes()).is_ok()
     );
+    assert!(lesen(leer("nicht_geprueft", "\"nicht_berechtigt\"", "5", "").as_bytes()).is_ok());
     assert!(lesen(leer("gemessen", "null", "5", m).as_bytes()).is_ok());
     for s in [
+        leer("nicht_geprueft", "\"nicht_berechtigt\"", "5", m),
+        leer("gemessen", "\"nicht_berechtigt\"", "5", m),
         leer("nicht_geprueft", "\"keine_messung\"", "5", ""),
         leer("nicht_geprueft", "\"antwort_ungueltig\"", "null", ""),
         leer("nicht_geprueft", "null", "5", ""),
@@ -1309,6 +1312,9 @@ mod messung {
     fn a_broken_or_missing_server_is_not_checked() {
         for (antwort, grund) in [
             (Some(json_antwort("500 Internal Server Error", V1)), "antwort_ungueltig"),
+            // without a key file the first answer is the last one: 401 and 403 are `nicht_berechtigt`
+            (Some(json_antwort("401 Unauthorized", "{}")), "nicht_berechtigt"),
+            (Some(json_antwort("403 Forbidden", V1)), "nicht_berechtigt"),
             (Some(json_antwort("200 OK", "{\"data\":{}}")), "antwort_ungueltig"),
             (Some(json_antwort("200 OK", "[1]")), "antwort_ungueltig"),
             (Some("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n{\"da".to_owned()), "antwort_ungueltig"),
@@ -1615,7 +1621,7 @@ mod mit_schluessel {
             let l = messen(port, pfad.as_deref());
             assert_eq!(
                 (l.stand(), l.grund()),
-                (Stand::NichtGeprueft, Some("antwort_ungueltig")),
+                (Stand::NichtGeprueft, Some("nicht_berechtigt")),
                 "{fall}"
             );
             ohne_marke(&l);
@@ -1640,13 +1646,13 @@ mod mit_schluessel {
         );
         assert_eq!(l.stand(), Stand::NichtGeprueft);
         assert_eq!(rx.try_iter().count(), 1);
-        // a wrong key: asked once with it, then not checked; no third call
+        // a wrong key: asked once with it, then not checked (the server says 401 again); no third call
         let falsch = datei(&o, "falsch", "ANDERS3k8", 0o600);
         let (port, rx) = gewoehnlich();
         let l = messen(port, Some(&falsch));
         assert_eq!(
             (l.stand(), l.grund()),
-            (Stand::NichtGeprueft, Some("antwort_ungueltig"))
+            (Stand::NichtGeprueft, Some("nicht_berechtigt"))
         );
         let koepfe: Vec<String> = rx.try_iter().collect();
         assert_eq!(
@@ -1670,9 +1676,10 @@ mod mit_schluessel {
                     Some(json_antwort(status, "{}")),
                 )],
             );
+            let l = messen(port, Some(&gut));
             assert_eq!(
-                messen(port, Some(&gut)).stand(),
-                Stand::NichtGeprueft,
+                (l.stand(), l.grund()),
+                (Stand::NichtGeprueft, Some("antwort_ungueltig")),
                 "{status}"
             );
             let koepfe: Vec<String> = rx.try_iter().collect();

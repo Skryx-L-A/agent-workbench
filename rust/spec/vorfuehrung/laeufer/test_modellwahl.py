@@ -2,8 +2,8 @@
 
 Nur Standardbibliothek. Aufruf: python3 -I -B -m unittest discover -s <laeufer> -p test_modellwahl.py
 
-- Alle 89 Faelle des Vertrags `rust/spec/modellwahl` laufen durch den Leser, wie im Rust-Test
-  `the_89_cases_of_the_contract_run_through_the_reader` des Crates `modellwahl`. Der Vertrag bleibt die einzige Quelle; weicht der Leser
+- Alle 95 Faelle des Vertrags `rust/spec/modellwahl` laufen durch den Leser, wie im Rust-Test
+  `the_95_cases_of_the_contract_run_through_the_reader` des Crates `modellwahl`. Der Vertrag bleibt die einzige Quelle; weicht der Leser
   ab, wird der Test rot.
 - Dateiregeln der Liste von copilot mit Temp-Ordnern (Ordner 0700 der eigenen Kennung, kein Verweis; Datei 0600, regulaer).
 - Die Wahl: festes Modell der Route, sonst der erste Eintrag mit `ja`; Effort der erste erlaubte Wert aus `efforts`, sonst `none`;
@@ -54,7 +54,7 @@ def werkbankwahl_ist(fall):
 
 
 class VertragsFaelle(unittest.TestCase):
-    def test_die_89_faelle_des_vertrags_laufen_durch_den_leser(self):
+    def test_die_95_faelle_des_vertrags_laufen_durch_den_leser(self):
         namen = sorted(os.listdir(os.path.join(SPEC, "faelle")))
         self.assertEqual(sorted(os.listdir(os.path.join(SPEC, "erwartet"))), namen, "Paarung faelle/erwartet")
         zahl = {"liste": 0, "messung": 0, "copilot": 0, "wahl": 0, "werkbankwahl": 0}
@@ -94,7 +94,7 @@ class VertragsFaelle(unittest.TestCase):
             else:
                 fehler.append("%s: Art %r" % (name, art))
         self.assertEqual(fehler, [])
-        self.assertEqual((len(namen), zahl["liste"], zahl["messung"], zahl["copilot"], zahl["wahl"], zahl["werkbankwahl"]), (89, 18, 15, 7, 46, 10))
+        self.assertEqual((len(namen), zahl["liste"], zahl["messung"], zahl["copilot"], zahl["wahl"], zahl["werkbankwahl"]), (95, 18, 21, 10, 46, 10))
 
     def test_gegenprobe_ein_abweichender_leser_wird_rot(self):
         """Ein Leser, der die Hoechstdauer um 1 ms verschiebt, faellt im Falltest auf: Der Vertrag haelt die Grenze in einem Fall fest."""
@@ -102,7 +102,7 @@ class VertragsFaelle(unittest.TestCase):
         try:
             mw.HOECHSTDAUER_MS = alt - 1
             with self.assertRaises(AssertionError):
-                self.test_die_89_faelle_des_vertrags_laufen_durch_den_leser()
+                self.test_die_95_faelle_des_vertrags_laufen_durch_den_leser()
         finally:
             mw.HOECHSTDAUER_MS = alt
 
@@ -445,15 +445,27 @@ class Wahl(unittest.TestCase):
 
 
 class Auto(unittest.TestCase):
-    """`auto` als eigenes Glied ist nie waehlbar (Entscheid des Betreibers, 29.11.2026), Fall fuer Fall wie
-    `a_name_with_auto_as_a_part_is_never_waehlbar` (Rust); dazu die Wahl des Laeufers."""
+    """`auto` als eigenes Glied ist nie waehlbar (Entscheid des Betreibers, 29.11.2026). Die Faelle stehen im Vertrag in
+    `rust/spec/modellwahl/glieder.json` (M16): dieselbe Datei liest der Test des Crates `modellwahl`. Dazu die Wahl des Laeufers."""
 
-    def test_glieder(self):
-        for n in ("auto", "AUTO", "Auto", "gpt-5.6-luna-free-auto", "auto-x", "a.auto.b", "x_auto", "x:auto", "x/auto", "x@auto", "x+auto",
-                  "-auto"):
+    def test_glieder_aus_dem_vertrag(self):
+        d = json_datei(os.path.join(SPEC, "glieder.json"))
+        self.assertEqual(sorted(d), ["frei", "gesperrt"])
+        self.assertTrue(d["gesperrt"] and d["frei"], "beide Listen tragen Faelle")
+        for n in d["gesperrt"]:
             self.assertTrue(mw.fuehrt_auto(n), n)
-        for n in ("autopilot", "gpt-auton", "automat-1", "x-autox", "gpt-6-luna", ""):
+        for n in d["frei"]:
             self.assertFalse(mw.fuehrt_auto(n), n)
+
+    def test_gegenprobe_eine_abweichende_regel_wird_rot(self):
+        """Eine Regel, die die Schreibweise beachtet, faellt am Vertrag auf (`AUTO` steht unter `gesperrt`)."""
+        alt = mw.fuehrt_auto
+        try:
+            mw.fuehrt_auto = lambda m: any(t == mw.MODELL_AUTO for t in mw.TRENNER_MUSTER.split(m))
+            with self.assertRaises(AssertionError):
+                self.test_glieder_aus_dem_vertrag()
+        finally:
+            mw.fuehrt_auto = alt
 
     def w(self, liste, e=None):
         return mw.waehle(liste, e or einst(), "copilot", JETZT + 1000)

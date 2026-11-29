@@ -123,6 +123,24 @@ function zeileProbelauf(e, vorher) {
   if (falsch) throw fehler(`feld_ungueltig:${falsch[0]}`);
   return jcs({ aktionsname: 'probelauf.zaehlung', anzahl: e.anzahl, ergebnis: 'an', fassung: 2, programm: e.programm, sitzung: e.sitzung, vorher, zeit: zeitText(e.zeit_ms) });
 }
+// Die Zeile suche.rueckfall (Abschnitt 6.5): acht Felder, grund aus drei Werten, route und sitzung Schluessel (kein null).
+const RUECK_GRUENDE = ['keine_verbindung', 'frist', 'antwort_ungueltig'];
+const RUECK_FELDER = ['aktionsname', 'ergebnis', 'fassung', 'grund', 'route', 'sitzung', 'vorher', 'zeit'];
+function geschlossenRueck(w) {
+  const keys = Object.keys(w).sort();
+  if (keys.length !== RUECK_FELDER.length || keys.some((k, i) => k !== RUECK_FELDER[i])) return false;
+  const schl = (v) => typeof v === 'string' && SCHLUESSEL.test(v);
+  return w.aktionsname === 'suche.rueckfall' && w.ergebnis === 'lexikalisch' && w.fassung === 2
+    && RUECK_GRUENDE.includes(w.grund) && schl(w.route) && schl(w.sitzung)
+    && typeof w.vorher === 'string' && HEX.test(w.vorher) && typeof w.zeit === 'string' && ZEIT.test(w.zeit);
+}
+function zeileRueckfall(e, vorher) {
+  const schl = (v) => typeof v === 'string' && SCHLUESSEL.test(v);
+  const reihe = [['grund', RUECK_GRUENDE.includes(e.grund)], ['route', schl(e.route)], ['sitzung', schl(e.sitzung)], ['vorher', typeof vorher === 'string' && HEX.test(vorher)]];
+  const falsch = reihe.find(([, ok]) => !ok);
+  if (falsch) throw fehler(`feld_ungueltig:${falsch[0]}`);
+  return jcs({ aktionsname: 'suche.rueckfall', ergebnis: 'lexikalisch', fassung: 2, grund: e.grund, route: e.route, sitzung: e.sitzung, vorher, zeit: zeitText(e.zeit_ms) });
+}
 // Die Zeile modellweg.aufruf (Abschnitt 6.7): Vertrag 8 legt sie fest, hier steht nur, was der Pruefer verlangt.
 const MW_1 = ['aktionsname', 'betriebsart', 'ergebnis', 'fassung', 'grund', 'host', 'modell', 'pfad', 'route', 'sitzung', 'status', 'token_aus', 'token_ein', 'vorher', 'zeit'];
 const MW_2 = ['aktionsname', 'betriebsart', 'ergebnis', 'fassung', 'grund', 'host', 'kopf', 'methode', 'pfad', 'pfadregel', 'route', 'sitzung', 'status', 'vorher', 'zeit', 'ziel'];
@@ -229,11 +247,11 @@ const stelleForm = (w) => (w.aktionsname === 'mcp.schreibaufruf' ? geschlossenSc
 const ST_ARTEN = ['mcp.schreibaufruf', 'sitzung.gestartet', 'sitzung.abgelehnt', 'vorgang.abgelehnt'];
 // Register (Abschnitt 3): Eine Zeile der Fassung 2 mit einem Aktionsnamen, den Vertrag 5 nicht nennt, ist form_falsch.
 // Gruppe "angemeldet": Vertrag 5 nennt die Art, ihre Form prueft noch kein Arm. Gruppe "fremd": die Form steht in einem anderen Vertrag.
-const REG_ANGEMELDET = ['regel.geaendert', 'regel.abgelehnt', 'suche.rueckfall', 'lauf.harness'];
+const REG_ANGEMELDET = ['regel.geaendert', 'regel.abgelehnt', 'lauf.harness'];
 const REG_FREMD = ['hersteller.zugang', 'hersteller.zugriff', 'pflicht.aenderung', 'protokoll.einsicht', 'vorgang.gedrosselt',
   'modell.aufruf', 'fall.freitext', 'mcp.schein_abgelehnt', 'halter.leck_gesperrt', 'halter.pfad_verboten', 'wissen.geschrieben', 'wissen.schreiben.abgelehnt',
   'klasse.erlaubt', 'lauf.melden', 'sitzung.abgemeldet'];
-const REG_MIT_FORM = ['ausgabe.gesperrt', 'kanal.abgewiesen', 'probelauf.zaehlung', 'ordnermarke.geloest', 'ordnermarke.gesenkt',
+const REG_MIT_FORM = ['ausgabe.gesperrt', 'kanal.abgewiesen', 'probelauf.zaehlung', 'suche.rueckfall', 'ordnermarke.geloest', 'ordnermarke.gesenkt',
   'person.geloescht', 'person.auskunft', 'modellweg.aufruf', ...ST_ARTEN];
 const imRegister = (art) => ST_MUTANT === 'S3' || REG_MIT_FORM.includes(art) || REG_ANGEMELDET.includes(art) || REG_FREMD.includes(art);
 // Die Zeilen ordnermarke.geloest und ordnermarke.gesenkt (Abschnitt 6.4): zehn Felder je Zeile, marke ist eine zufaellige Kennung.
@@ -340,6 +358,7 @@ function pruefe(dateien, { vorher = NULL64, letzte = null, nach = null } = {}) {
       if (w.aktionsname === 'ausgabe.gesperrt' && (fas !== '2' || !geschlossen(w))) return rot(d.name, nr, 'form_falsch');
       if (w.aktionsname === 'kanal.abgewiesen' && (fas !== '2' || !geschlossenAbg(w))) return rot(d.name, nr, 'form_falsch');
       if (w.aktionsname === 'probelauf.zaehlung' && (fas !== '2' || !geschlossenProbe(w))) return rot(d.name, nr, 'form_falsch');
+      if (w.aktionsname === 'suche.rueckfall' && (fas !== '2' || !geschlossenRueck(w))) return rot(d.name, nr, 'form_falsch');
       if (ORD_ARTEN.includes(w.aktionsname) && (fas !== '2' || !geschlossenOrd(w))) return rot(d.name, nr, 'form_falsch');
       if (w.aktionsname === 'person.geloescht' && (fas !== '2' || !geschlossenGeloescht(w))) return rot(d.name, nr, 'form_falsch');
       if (w.aktionsname === 'person.auskunft' && (fas !== '2' || !geschlossenAuskunft(w))) return rot(d.name, nr, 'form_falsch');
@@ -490,6 +509,7 @@ function zeileAllgemein(objekt, ms, vorher) {
   if (o.aktionsname === 'ausgabe.gesperrt' && !geschlossen(o)) throw fehler('feld_ungueltig:zeile');
   if (o.aktionsname === 'kanal.abgewiesen' && !geschlossenAbg(o)) throw fehler('feld_ungueltig:zeile');
   if (o.aktionsname === 'probelauf.zaehlung' && !geschlossenProbe(o)) throw fehler('feld_ungueltig:zeile');
+  if (o.aktionsname === 'suche.rueckfall' && !geschlossenRueck(o)) throw fehler('feld_ungueltig:zeile');
   if (ORD_ARTEN.includes(o.aktionsname) && !geschlossenOrd(o)) throw fehler('feld_ungueltig:zeile');
   if (o.aktionsname === 'person.geloescht' && !geschlossenGeloescht(o)) throw fehler('feld_ungueltig:zeile');
   if (o.aktionsname === 'person.auskunft' && !geschlossenAuskunft(o)) throw fehler('feld_ungueltig:zeile');
@@ -508,6 +528,12 @@ function abgewiesenIn(ordner, quelle, e) {
 function probelaufIn(ordner, quelle, e) {
   zeileProbelauf({ ...e, zeit_ms: T0 }, NULL64); // Felder vor Quelle vor Zeit
   const objekt = { aktionsname: 'probelauf.zaehlung', ergebnis: 'an', programm: e.programm, sitzung: e.sitzung, anzahl: e.anzahl };
+  return zeileIn(ordner, quelle, e.zeit_ms, objekt);
+}
+
+function rueckfallIn(ordner, quelle, e) {
+  zeileRueckfall({ ...e, zeit_ms: T0 }, NULL64); // Felder vor Quelle vor Zeit
+  const objekt = { aktionsname: 'suche.rueckfall', ergebnis: 'lexikalisch', grund: e.grund, route: e.route, sitzung: e.sitzung };
   return zeileIn(ordner, quelle, e.zeit_ms, objekt);
 }
 
@@ -893,6 +919,7 @@ function mFall(fall, anfang, aufrufe, quellenGeprueft = ['brain']) {
       else if (a.art === 'zeile') hash = zeileIn(ordner, a.quelle, a.zeit_ms, a.objekt);
       else if (a.art === 'abgewiesen') hash = abgewiesenIn(ordner, a.quelle, a.eingabe);
       else if (a.art === 'probelauf') hash = probelaufIn(ordner, a.quelle, a.eingabe);
+      else if (a.art === 'rueckfall') hash = rueckfallIn(ordner, a.quelle, a.eingabe);
       else if (a.art === 'ordnermarke') hash = ordnermarkeIn(ordner, a.quelle, a.eingabe);
       else hash = zeilenIn(ordner, a.quelle, a.erwartet_vorher, a.zeilen);
       erg = { sha256: hash };
@@ -963,7 +990,7 @@ mFall('Zeit ausserhalb', {}, [g(ev(MAX_MS + 1, 1), 'zeit_ungueltig')]);
 // 7. Allgemeines Anhaengen: ein Objekt, fassung und vorher setzt der Schreiber.
 {
   // Die allgemeine Zeile traegt eine Art des Registers (Abschnitt 3). Die Schluessel stehen hier absichtlich
-  // unsortiert; kanonisch sortiert sie. Die Art suche.rueckfall ist angemeldet, ihre Form prueft noch kein Arm.
+  // unsortiert; kanonisch sortiert sie. Die Art suche.rueckfall hat eine geschlossene Form (Abschnitt 6.5); das Objekt passt dazu.
   const o = { grund: 'keine_verbindung', aktionsname: 'suche.rueckfall', sitzung: 's-1', ergebnis: 'lexikalisch', route: 'cloud-beispiel' };
   const z = (extra, absicht = 'ok', ms = NOV) => ({ art: 'zeile', quelle: 'brain', zeit_ms: ms, objekt: extra, absicht });
   const ende = mFall('allgemeine Zeile: Wechsel mit Anker, Schluessel sortiert, fassung 2', { [NOVD]: text(novZ.zeilen) }, [z(o), z({ ...o, grund: 'frist' }, 'ok', DEZ)]);
@@ -1370,6 +1397,132 @@ probeFall('zwei Fehler: Felder vor Zeit', { ...P1, anzahl: 0, zeit_ms: -1 }, NUL
     { art: 'zeilen', quelle: 'brain', erwartet_vorher: novZ.letzte, zeilen: [zk[0], pk], absicht: 'ok' },
   ]);
   nachProbe();
+}
+
+// --- Fälle: suche.rueckfall (Abschnitt 6.5) ---
+
+const rueckZeile = [];
+const rueckPruefe = [];
+const rueckAnhaengen = [];
+const R1 = { zeit_ms: T0, grund: 'keine_verbindung', route: 'cloud-beispiel', sitzung: 's-1' };
+const rueckFall = (fall, e, vorher, absichtFehler = null) => {
+  let erg;
+  try {
+    const z = zeileRueckfall(e, vorher);
+    erg = { zeile: z, sha256: sha(z) };
+  } catch (x) {
+    if (!(x instanceof Fehler)) throw x;
+    erg = { fehler: x.message };
+  }
+  if ((erg.fehler ?? null) !== absichtFehler) throw new Error(`rueckfall ${fall}: ${erg.fehler ?? 'ok'}, Absicht ${absichtFehler ?? 'ok'}`);
+  rueckZeile.push({ fall, eingabe: e, vorher, erwartet: erg });
+};
+rueckFall('Grund keine_verbindung', R1, NULL64);
+rueckFall('Grund frist', { ...R1, grund: 'frist' }, sha('x'));
+rueckFall('Grund antwort_ungueltig', { ...R1, grund: 'antwort_ungueltig' }, sha('x'));
+rueckFall('Route und Sitzung mit 64 Zeichen', { ...R1, route: `a.b-c_${'d'.repeat(58)}`, sitzung: `a.b-c_${'d'.repeat(58)}` }, NULL64);
+rueckFall('Grund nicht aus der Liste', { ...R1, grund: 'timeout' }, NULL64, 'feld_ungueltig:grund');
+rueckFall('Grund mit Grossbuchstaben', { ...R1, grund: 'Frist' }, NULL64, 'feld_ungueltig:grund');
+rueckFall('Grund ein Grund einer anderen Zeilenart', { ...R1, grund: 'pk.hallo_fehlt' }, NULL64, 'feld_ungueltig:grund');
+rueckFall('Grund leer', { ...R1, grund: '' }, NULL64, 'feld_ungueltig:grund');
+rueckFall('Grund null', { ...R1, grund: null }, NULL64, 'feld_ungueltig:grund');
+rueckFall('Route null (hier kein null erlaubt)', { ...R1, route: null }, NULL64, 'feld_ungueltig:route');
+rueckFall('Route mit Grossbuchstaben', { ...R1, route: 'Cloud' }, NULL64, 'feld_ungueltig:route');
+rueckFall('Route leer', { ...R1, route: '' }, NULL64, 'feld_ungueltig:route');
+rueckFall('Route mit 65 Zeichen', { ...R1, route: 'r'.repeat(65) }, NULL64, 'feld_ungueltig:route');
+rueckFall('Sitzung null (hier kein null erlaubt)', { ...R1, sitzung: null }, NULL64, 'feld_ungueltig:sitzung');
+rueckFall('Sitzung mit Grossbuchstaben', { ...R1, sitzung: 'S-1' }, NULL64, 'feld_ungueltig:sitzung');
+rueckFall('Sitzung leer', { ...R1, sitzung: '' }, NULL64, 'feld_ungueltig:sitzung');
+rueckFall('Sitzung mit 65 Zeichen', { ...R1, sitzung: 's'.repeat(65) }, NULL64, 'feld_ungueltig:sitzung');
+rueckFall('vorher keine 64 hex', R1, 'abc', 'feld_ungueltig:vorher');
+rueckFall('Zeit vor 1970', { ...R1, zeit_ms: -1 }, NULL64, 'zeit_ungueltig');
+rueckFall('zwei Fehler: Grund vor Route', { ...R1, grund: 'x', route: 'X' }, NULL64, 'feld_ungueltig:grund');
+rueckFall('zwei Fehler: Route vor Sitzung', { ...R1, route: 'X', sitzung: 'X' }, NULL64, 'feld_ungueltig:route');
+rueckFall('zwei Fehler: Sitzung vor vorher', { ...R1, sitzung: 'X' }, 'abc', 'feld_ungueltig:sitzung');
+rueckFall('zwei Fehler: Felder vor Zeit', { ...R1, sitzung: 'X', zeit_ms: -1 }, NULL64, 'feld_ungueltig:sitzung');
+
+{
+  const r1 = { ...R1 };
+  const r2 = { ...R1, zeit_ms: T0 + 1000, grund: 'frist', sitzung: 's-2' };
+  const r3 = { ...R1, zeit_ms: T0 + 2000, grund: 'antwort_ungueltig' };
+  const z1 = zeileRueckfall(r1, NULL64);
+  const z2 = zeileRueckfall(r2, sha(z1));
+  const z3 = zeileRueckfall(r3, sha(z2));
+  const ok = (zeilen, letzte) => ({ exit: 0, ok: true, zeilen, bruch: null, letzte });
+  const rF = (fall, dateien, aufruf, absicht) => pFall(fall, dateien, aufruf, absicht, rueckPruefe);
+  const P = ['pruefe', `@${BRAIN}`];
+  const mitW = (z, f) => { const o = JSON.parse(z); f(o); return jcs(o); };
+  rF('drei Rueckfall-Zeilen mit den drei Gruenden: gruen', [datei(BRAIN, [z1, z2, z3])], P, ok(3, sha(z3)));
+  const g2 = zeileGesperrt(E1, sha(z1));
+  const r3g = zeileRueckfall(r3, sha(g2));
+  const g4 = zeileGesperrt(E2, sha(r3g));
+  rF('Rueckfall- und Sperrzeilen gemischt in einer Kette: gruen', [datei(BRAIN, [z1, g2, r3g, g4])], P, ok(4, sha(g4)));
+  const a3 = zeileAbgewiesen(A1, sha(g2));
+  const r4a = zeileRueckfall(r3, sha(a3));
+  rF('Rueckfall, gesperrt und abgewiesen gemischt in einer Kette: gruen', [datei(BRAIN, [z1, g2, a3, r4a])], P, ok(4, sha(r4a)));
+  rF('Grund in Zeile 2 von Hand geaendert: rot in Zeile 3', [datei(BRAIN, [z1, z2.replace('"grund":"frist"', '"grund":"keine_verbindung"'), z3])], P, br(BRAIN, 3, 'kette_gebrochen', 2));
+  rF('Leerzeichen eingefuegt: nicht kanonisch', [datei(BRAIN, [z1, z2.replace('"grund":"frist"', '"grund": "frist"')])], P, br(BRAIN, 2, 'nicht_kanonisch', 1));
+  for (const f of ['anfrage', 'adresse', 'meldung']) rF(`zusaetzliches Feld ${f}: form_falsch`, [datei(BRAIN, [z1, mitW(z2, (o) => { o[f] = 'x'; })])], P, br(BRAIN, 2, 'form_falsch', 1));
+  rF('zusaetzliches Feld mit null: form_falsch', [datei(BRAIN, [mitW(z1, (o) => { o.notiz = null; })])], P, br(BRAIN, 1, 'form_falsch', 0));
+  for (const f of ['aktionsname', 'ergebnis', 'grund', 'route', 'sitzung', 'zeit']) rF(`Feld ${f} fehlt: form_falsch`, [datei(BRAIN, [mitW(z1, (o) => { delete o[f]; })])], P, br(BRAIN, 1, 'form_falsch', 0));
+  rF('Feld fassung fehlt in brain-Datei: fassung fehlt', [datei(BRAIN, [mitW(z1, (o) => { delete o.fassung; })])], P, br(BRAIN, 1, 'fassung_fehlt', 0));
+  rF('Feld vorher fehlt: vorher fehlt', [datei(BRAIN, [mitW(z1, (o) => { delete o.vorher; })])], P, br(BRAIN, 1, 'vorher_fehlt', 0));
+  rF('Grund nicht aus der Liste: form_falsch', [datei(BRAIN, [mitW(z1, (o) => { o.grund = 'timeout'; })])], P, br(BRAIN, 1, 'form_falsch', 0));
+  rF('Grund mit Grossbuchstaben: form_falsch', [datei(BRAIN, [mitW(z1, (o) => { o.grund = 'Frist'; })])], P, br(BRAIN, 1, 'form_falsch', 0));
+  rF('Grund kein Text: form_falsch', [datei(BRAIN, [mitW(z1, (o) => { o.grund = 5; })])], P, br(BRAIN, 1, 'form_falsch', 0));
+  rF('Grund null: form_falsch', [datei(BRAIN, [mitW(z1, (o) => { o.grund = null; })])], P, br(BRAIN, 1, 'form_falsch', 0));
+  rF('Route null: form_falsch', [datei(BRAIN, [mitW(z1, (o) => { o.route = null; })])], P, br(BRAIN, 1, 'form_falsch', 0));
+  rF('Sitzung null: form_falsch', [datei(BRAIN, [mitW(z1, (o) => { o.sitzung = null; })])], P, br(BRAIN, 1, 'form_falsch', 0));
+  rF('Route und Sitzung null: form_falsch', [datei(BRAIN, [mitW(z1, (o) => { o.route = null; o.sitzung = null; })])], P, br(BRAIN, 1, 'form_falsch', 0));
+  rF('Route mit Grossbuchstaben: form_falsch', [datei(BRAIN, [mitW(z1, (o) => { o.route = 'Cloud'; })])], P, br(BRAIN, 1, 'form_falsch', 0));
+  rF('Sitzung mit Leerzeichen: form_falsch', [datei(BRAIN, [mitW(z1, (o) => { o.sitzung = 's 1'; })])], P, br(BRAIN, 1, 'form_falsch', 0));
+  rF('Ergebnis unbekannt (ok): form_falsch', [datei(BRAIN, [mitW(z1, (o) => { o.ergebnis = 'ok'; })])], P, br(BRAIN, 1, 'form_falsch', 0));
+  rF('Ergebnis vektor statt lexikalisch: form_falsch', [datei(BRAIN, [mitW(z1, (o) => { o.ergebnis = 'vektor'; })])], P, br(BRAIN, 1, 'form_falsch', 0));
+  rF('freie Form der Zeit vor dem Bau (ergebnis ok, Feld feld): form_falsch', [datei(BRAIN, [jcs({ aktionsname: 'suche.rueckfall', ergebnis: 'ok', fassung: 2, feld: 'wert', vorher: NULL64, zeit: zeitText(T0) })])], P, br(BRAIN, 1, 'form_falsch', 0));
+  rF('Zeit ohne Millisekunden: form_falsch', [datei(BRAIN, [mitW(z1, (o) => { o.zeit = '2026-11-20T13:00:00Z'; })])], P, br(BRAIN, 1, 'form_falsch', 0));
+  rF('fassung 3: form_falsch', [datei(BRAIN, [mitW(z1, (o) => { o.fassung = 3; })])], P, br(BRAIN, 1, 'form_falsch', 0));
+  rF('ohne fassung in gateway-Datei (1g): form_falsch', [datei('gateway-2026-11.jsonl', [mitW(z1, (o) => { delete o.fassung; })])], ['pruefe', '@gateway-2026-11.jsonl'], br('gateway-2026-11.jsonl', 1, 'form_falsch', 0));
+
+  const rk = (eingabe, absicht = 'ok', quelle = 'brain') => ({ art: 'rueckfall', quelle, eingabe, absicht });
+  const nachRueck = () => rueckAnhaengen.push(monateFaelle.pop());
+  mFall('rueckfall: neue Datei, erste Zeile mit 64 Nullen', {}, [rk(r1)]);
+  nachRueck();
+  {
+    const ende = mFall('rueckfall und gesperrt hintereinander, dann der Wechsel in den Dezember mit Anker', { [NOVD]: text(novZ.zeilen) }, [rk({ ...r1, zeit_ms: NOV + 5000 }), g(ev(NOV + 6000, 4)), rk({ ...r2, zeit_ms: DEZ }), rk({ ...r3, zeit_ms: DEZ + 1 })]);
+    nachRueck();
+    if (zeilenVon(ende[A]).length !== 1 || zeilenVon(ende[DEZD]).length !== 2) throw new Error('rueckfall: Wechsel');
+  }
+  mFall('rueckfall: jeder der drei Gruende', {}, [rk(r1), rk({ ...r1, zeit_ms: T0 + 1, grund: 'frist' }), rk({ ...r1, zeit_ms: T0 + 2, grund: 'antwort_ungueltig' }), rk({ ...r1, zeit_ms: T0 + 3, grund: 'timeout' }, 'feld_ungueltig:grund')]);
+  nachRueck();
+  mFall('rueckfall: Felder in der Reihenfolge Grund, Route, Sitzung', {}, [
+    rk({ ...r1, grund: 'x', route: 'X' }, 'feld_ungueltig:grund'),
+    rk({ ...r1, route: 'X', sitzung: 'X' }, 'feld_ungueltig:route'),
+    rk({ ...r1, sitzung: null }, 'feld_ungueltig:sitzung'),
+    rk({ ...r1, route: null }, 'feld_ungueltig:route'),
+  ]);
+  nachRueck();
+  mFall('rueckfall: Felder vor Quelle vor Zeit', {}, [rk({ ...r1, grund: 'x' }, 'feld_ungueltig:grund', 'audit'), rk(r1, 'feld_ungueltig:quelle', 'audit'), rk({ ...r1, zeit_ms: -1 }, 'feld_ungueltig:quelle', 'audit'), rk({ ...r1, zeit_ms: -1 }, 'zeit_ungueltig')]);
+  nachRueck();
+  mFall('rueckfall: Zeit rueckwaerts nach dem Wechsel', { [NOVD]: text(novZ.zeilen) }, [rk({ ...r1, zeit_ms: DEZ }), rk({ ...r1, zeit_ms: NOV + 9 }, 'zeit_rueckwaerts')]);
+  nachRueck();
+  const zlR = (objekt, absicht) => ({ art: 'zeile', quelle: 'brain', zeit_ms: NOV, objekt, absicht });
+  const basis = { aktionsname: 'suche.rueckfall', ergebnis: 'lexikalisch', grund: 'frist', route: 'cloud-beispiel', sitzung: 's-1' };
+  const ohne = (f) => { const o = { ...basis }; delete o[f]; return o; };
+  mFall('allgemeines Anhaengen: suche.rueckfall nur in der geschlossenen Form', {}, [
+    zlR({ ...basis, anfrage: 'x' }, 'feld_ungueltig:zeile'), zlR({ ...basis, adresse: 'x' }, 'feld_ungueltig:zeile'), zlR({ ...basis, meldung: 'x' }, 'feld_ungueltig:zeile'),
+    zlR({ ...basis, grund: 'timeout' }, 'feld_ungueltig:zeile'), zlR({ ...basis, ergebnis: 'ok' }, 'feld_ungueltig:zeile'),
+    zlR({ ...basis, route: null }, 'feld_ungueltig:zeile'), zlR({ ...basis, sitzung: null }, 'feld_ungueltig:zeile'),
+    zlR(ohne('grund'), 'feld_ungueltig:zeile'), zlR(ohne('route'), 'feld_ungueltig:zeile'), zlR(ohne('sitzung'), 'feld_ungueltig:zeile'),
+    zlR(basis, 'ok'),
+  ]);
+  nachRueck();
+  const zr = kettenStueck([ev(NOV + 10, 3)], novZ.letzte).zeilen;
+  const rkz = zeileRueckfall({ ...r1, zeit_ms: NOV + 20 }, sha(zr[0]));
+  mFall('mehrere Zeilen mit einer Rueckfall-Zeile: gepruefte Form', { [NOVD]: text(novZ.zeilen) }, [
+    { art: 'zeilen', quelle: 'brain', erwartet_vorher: novZ.letzte, zeilen: [zr[0], jcs({ ...JSON.parse(rkz), anfrage: 'x' })], absicht: 'zeile_ungueltig:form_falsch' },
+    { art: 'zeilen', quelle: 'brain', erwartet_vorher: novZ.letzte, zeilen: [zr[0], rkz], absicht: 'ok' },
+  ]);
+  nachRueck();
 }
 
 // --- Fälle: ordnermarke.geloest und ordnermarke.gesenkt (Abschnitt 6.4) ---
@@ -1825,8 +1978,9 @@ schreibe('monate.json', { faelle: monateFaelle, zwei_schreiber_monatsgrenze: zwe
 schreibe('pruefe-quelle.json', { faelle: quelleFaelle });
 schreibe('abgewiesen.json', { zeile: abgZeile, pruefe: abgPruefe, anhaengen: abgAnhaengen });
 schreibe('probelauf.json', { zeile: probeZeile, pruefe: probePruefe, anhaengen: probeAnhaengen });
+schreibe('rueckfall.json', { zeile: rueckZeile, pruefe: rueckPruefe, anhaengen: rueckAnhaengen });
 schreibe('ordnermarke.json', { zeile: ordZeile, pruefe: ordPruefe, anhaengen: ordAnhaengen });
 schreibe('personenzeilen.json', { pruefe: persPruefe, anhaengen: persAnhaengen });
 schreibe('stellezeilen.json', { pruefe: stellePruefe, anhaengen: stelleAnhaengen });
 schreibe('letzte-zeile.json', { faelle: letzteFaelle });
-process.stdout.write(`kanonisch ${kanonischFaelle.length}, zeile ${zeileFaelle.length}, zeit_text ${zeitFaelle.length}, abschnitt ${abschnittFaelle.length}, anhaengen ${anhaengenFaelle.length}+1, pruefe ${pruefeFaelle.length}, monate ${monateFaelle.length}+1, pruefe-quelle ${quelleFaelle.length}, abgewiesen zeile ${abgZeile.length} pruefe ${abgPruefe.length} anhaengen ${abgAnhaengen.length}, probelauf zeile ${probeZeile.length} pruefe ${probePruefe.length} anhaengen ${probeAnhaengen.length}, ordnermarke zeile ${ordZeile.length} pruefe ${ordPruefe.length} anhaengen ${ordAnhaengen.length}, personenzeilen pruefe ${persPruefe.length} anhaengen ${persAnhaengen.length}, stellezeilen pruefe ${stellePruefe.length} anhaengen ${stelleAnhaengen.length}, letzte-zeile ${letzteFaelle.length}\n`);
+process.stdout.write(`kanonisch ${kanonischFaelle.length}, zeile ${zeileFaelle.length}, zeit_text ${zeitFaelle.length}, abschnitt ${abschnittFaelle.length}, anhaengen ${anhaengenFaelle.length}+1, pruefe ${pruefeFaelle.length}, monate ${monateFaelle.length}+1, pruefe-quelle ${quelleFaelle.length}, abgewiesen zeile ${abgZeile.length} pruefe ${abgPruefe.length} anhaengen ${abgAnhaengen.length}, probelauf zeile ${probeZeile.length} pruefe ${probePruefe.length} anhaengen ${probeAnhaengen.length}, rueckfall zeile ${rueckZeile.length} pruefe ${rueckPruefe.length} anhaengen ${rueckAnhaengen.length}, ordnermarke zeile ${ordZeile.length} pruefe ${ordPruefe.length} anhaengen ${ordAnhaengen.length}, personenzeilen pruefe ${persPruefe.length} anhaengen ${persAnhaengen.length}, stellezeilen pruefe ${stellePruefe.length} anhaengen ${stelleAnhaengen.length}, letzte-zeile ${letzteFaelle.length}\n`);

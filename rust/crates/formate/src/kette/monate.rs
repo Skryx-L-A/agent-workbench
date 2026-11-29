@@ -18,9 +18,9 @@ use super::pruefen::{
 };
 use super::schreiber::{ein_ausgabe, letzte_zeile};
 use super::{
-    Abgewiesen, Fehler, Gesperrt, NULL_HASH, Ordnermarke, Probelauf, abschnitt, felder_abgewiesen,
-    felder_ordnermarke, felder_probelauf, felder_pruefen, ist_sha256, kanonisch, quelle_ok,
-    zeile_gesperrt, zeit_text,
+    Abgewiesen, Fehler, Gesperrt, NULL_HASH, Ordnermarke, Probelauf, Rueckfall, abschnitt,
+    felder_abgewiesen, felder_ordnermarke, felder_probelauf, felder_pruefen, felder_rueckfall,
+    ist_sha256, kanonisch, quelle_ok, zeile_gesperrt, zeit_text,
 };
 
 /// The month `JJJJ-MM` of a file name `<quelle>-JJJJ-MM.jsonl`, or `None` for any other name.
@@ -476,6 +476,28 @@ pub fn anhaengen_probelauf(ordner: &Path, quelle: &str, p: &Probelauf) -> Result
             "ergebnis": "an",
             "programm": p.programm,
             "sitzung": p.sitzung,
+        }),
+    )
+}
+
+/// Appends the line `suche.rueckfall` through [`anhaengen_zeile`] (so the closed form of the line is checked there
+/// too) and returns the sha256 of the line. Contract 5, section 6.5.
+///
+/// # Errors
+/// The fields in the order `grund`, `route`, `sitzung` (`feld_ungueltig:<feld>`), then `feld_ungueltig:quelle`,
+/// `zeit_ungueltig`; under the lock as [`anhaengen_gesperrt_in`].
+pub fn anhaengen_rueckfall(ordner: &Path, quelle: &str, r: &Rueckfall) -> Result<String, Fehler> {
+    felder_rueckfall(r, NULL_HASH)?;
+    anhaengen_zeile(
+        ordner,
+        quelle,
+        r.zeit_ms,
+        &json!({
+            "aktionsname": "suche.rueckfall",
+            "ergebnis": "lexikalisch",
+            "grund": r.grund,
+            "route": r.route,
+            "sitzung": r.sitzung,
         }),
     )
 }

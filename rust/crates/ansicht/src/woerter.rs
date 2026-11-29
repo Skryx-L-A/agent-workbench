@@ -16,6 +16,10 @@ pub const PROGRAMME_UND_MODELLE: &str = "Programme und Modelle";
 pub const VORGABE_DES_PROGRAMMS: &str = "Vorgabe des Programms";
 /// The model of a session (today `gruppe.modell`).
 pub const MODELL: &str = "Modell";
+/// The one entry of the field `Modell` when nothing is waehlbar for the route (SE6.4, Nachtrag 29.11.2026).
+pub const KEIN_MODELL: &str = "kein Modell";
+/// The text of the error field when submitting without a waehlbar model; no start goes out (SE6.4, Nachtrag 29.11.2026).
+pub const KEIN_MODELL_WAEHLBAR: &str = "Für diese Route ist gerade kein Modell wählbar";
 /// The thinking level of a new session in the window "Sitzungen" (today `gruppe.effort`).
 pub const DENKSTUFE: &str = "Denkstufe";
 /// The effort in the settings of the admins (limits); today's app has no word for them.

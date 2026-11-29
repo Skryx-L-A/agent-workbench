@@ -9,8 +9,8 @@ use serde_json::{Map, Value, json};
 use super::datum::text_zeit;
 use super::hash::sha256_hex;
 use super::{
-    ANZAHL_PROBELAUF_MAX, PROGRAMME_PROBELAUF, grund_abgewiesen_ok, ist_sha256, kanonisch,
-    marke_ok, ordnermarke_kopplung, schluessel_ok, zeit_muster,
+    ANZAHL_PROBELAUF_MAX, GRUENDE_RUECKFALL, PROGRAMME_PROBELAUF, grund_abgewiesen_ok, ist_sha256,
+    kanonisch, marke_ok, ordnermarke_kopplung, schluessel_ok, zeit_muster,
 };
 
 /// The longest line, in bytes without the line feed, that the check reads.
@@ -182,6 +182,21 @@ pub(super) fn probelauf_form(map: &Map<String, Value>) -> bool {
             .and_then(Value::as_u64)
             .is_some_and(|a| (1..=u64::from(ANZAHL_PROBELAUF_MAX)).contains(&a))
         && text("programm").is_some_and(|p| PROGRAMME_PROBELAUF.contains(&p))
+        && text("sitzung").is_some_and(schluessel_ok)
+        && text("vorher").is_some_and(ist_sha256)
+        && text("zeit").is_some_and(zeit_muster)
+}
+
+/// The line is a closed `suche.rueckfall` line of version 2 (contract section 6.5): eight fields, `grund` one of
+/// the three reasons, `route` and `sitzung` keys (no `null`).
+pub(super) fn rueckfall_form(map: &Map<String, Value>) -> bool {
+    let text = |schluessel: &str| map.get(schluessel).and_then(Value::as_str);
+    map.len() == 8
+        && text("aktionsname") == Some("suche.rueckfall")
+        && text("ergebnis") == Some("lexikalisch")
+        && map.get("fassung").and_then(Value::as_u64) == Some(2)
+        && text("grund").is_some_and(|g| GRUENDE_RUECKFALL.contains(&g))
+        && text("route").is_some_and(schluessel_ok)
         && text("sitzung").is_some_and(schluessel_ok)
         && text("vorher").is_some_and(ist_sha256)
         && text("zeit").is_some_and(zeit_muster)
@@ -615,12 +630,7 @@ pub(super) fn vorgang_form(map: &Map<String, Value>) -> bool {
 /// Kinds of version 2 that contract 5 names but whose closed form has no check here yet (register group
 /// „angemeldet, Form noch nicht geprüft", contract 5, section 3). Their line passes as a chain link; their form
 /// comes with the build of their writer.
-const REGISTER_ANGEMELDET: [&str; 4] = [
-    "regel.geaendert",
-    "regel.abgelehnt",
-    "suche.rueckfall",
-    "lauf.harness",
-];
+const REGISTER_ANGEMELDET: [&str; 3] = ["regel.geaendert", "regel.abgelehnt", "lauf.harness"];
 
 /// Kinds of version 2 whose form another contract lays down (register group „in anderen Verträgen festgelegt",
 /// contract 5, section 3). This check only knows that they exist, so a chain that holds them stays whole.
@@ -642,7 +652,7 @@ const REGISTER_FREMD: [&str; 15] = [
     "sitzung.abgemeldet",
 ];
 
-/// Whether a line of a closed kind (`ausgabe.gesperrt`, `kanal.abgewiesen`, `probelauf.zaehlung`,
+/// Whether a line of a closed kind (`ausgabe.gesperrt`, `kanal.abgewiesen`, `probelauf.zaehlung`, `suche.rueckfall`,
 /// `ordnermarke.geloest`, `ordnermarke.gesenkt`, `person.geloescht`, `person.auskunft`, `modellweg.aufruf`,
 /// `mcp.schreibaufruf`, `sitzung.gestartet`, `sitzung.abgelehnt`, `vorgang.abgelehnt`) has the closed form of
 /// version 2, and whether a line of version 2 carries a kind of the register at all (contract 5, section 3,
@@ -653,6 +663,7 @@ pub(super) fn zeilenart_ok(map: &Map<String, Value>, fassung_2: bool) -> bool {
         Some("ausgabe.gesperrt") => fassung_2 && gesperrt_form(map),
         Some("kanal.abgewiesen") => fassung_2 && abgewiesen_form(map),
         Some("probelauf.zaehlung") => fassung_2 && probelauf_form(map),
+        Some("suche.rueckfall") => fassung_2 && rueckfall_form(map),
         Some("ordnermarke.geloest" | "ordnermarke.gesenkt") => fassung_2 && ordnermarke_form(map),
         Some("person.geloescht") => fassung_2 && person_geloescht_form(map),
         Some("person.auskunft") => fassung_2 && person_auskunft_form(map),

@@ -1,0 +1,1425 @@
+{
+  "quelle": "Vertrag 5 (rust/spec/protokollzeile/README.md). Erzeugt von bau-faelle.mjs; nicht von Hand aendern.",
+  "zeile": [
+    {
+      "fall": "Grund keine_verbindung",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "keine_verbindung",
+        "route": "cloud-beispiel",
+        "sitzung": "s-1"
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+        "sha256": "1a9a11b3178cf8eeda9de034bddd03d71936cdd23705d5bb7320f5b0cd6ffd75"
+      }
+    },
+    {
+      "fall": "Grund frist",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "frist",
+        "route": "cloud-beispiel",
+        "sitzung": "s-1"
+      },
+      "vorher": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"frist\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+        "sha256": "aa4cefdbf04da2ce943773c8c55800e5a07d339458bf11071601aab868c8785a"
+      }
+    },
+    {
+      "fall": "Grund antwort_ungueltig",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "antwort_ungueltig",
+        "route": "cloud-beispiel",
+        "sitzung": "s-1"
+      },
+      "vorher": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"antwort_ungueltig\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+        "sha256": "00ce01b53eeb635551f5c42f9488d0da1d02e05c31d92a9317e18889d46e587c"
+      }
+    },
+    {
+      "fall": "Route und Sitzung mit 64 Zeichen",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "keine_verbindung",
+        "route": "a.b-c_dddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "sitzung": "a.b-c_dddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"a.b-c_dddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"sitzung\":\"a.b-c_dddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+        "sha256": "69417a874d02684531402ea106af47368bdd22dcda7c35f810f8d50e4da4523a"
+      }
+    },
+    {
+      "fall": "Grund nicht aus der Liste",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "timeout",
+        "route": "cloud-beispiel",
+        "sitzung": "s-1"
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "fehler": "feld_ungueltig:grund"
+      }
+    },
+    {
+      "fall": "Grund mit Grossbuchstaben",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "Frist",
+        "route": "cloud-beispiel",
+        "sitzung": "s-1"
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "fehler": "feld_ungueltig:grund"
+      }
+    },
+    {
+      "fall": "Grund ein Grund einer anderen Zeilenart",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "pk.hallo_fehlt",
+        "route": "cloud-beispiel",
+        "sitzung": "s-1"
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "fehler": "feld_ungueltig:grund"
+      }
+    },
+    {
+      "fall": "Grund leer",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "",
+        "route": "cloud-beispiel",
+        "sitzung": "s-1"
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "fehler": "feld_ungueltig:grund"
+      }
+    },
+    {
+      "fall": "Grund null",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": null,
+        "route": "cloud-beispiel",
+        "sitzung": "s-1"
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "fehler": "feld_ungueltig:grund"
+      }
+    },
+    {
+      "fall": "Route null (hier kein null erlaubt)",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "keine_verbindung",
+        "route": null,
+        "sitzung": "s-1"
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "fehler": "feld_ungueltig:route"
+      }
+    },
+    {
+      "fall": "Route mit Grossbuchstaben",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "keine_verbindung",
+        "route": "Cloud",
+        "sitzung": "s-1"
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "fehler": "feld_ungueltig:route"
+      }
+    },
+    {
+      "fall": "Route leer",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "keine_verbindung",
+        "route": "",
+        "sitzung": "s-1"
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "fehler": "feld_ungueltig:route"
+      }
+    },
+    {
+      "fall": "Route mit 65 Zeichen",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "keine_verbindung",
+        "route": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+        "sitzung": "s-1"
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "fehler": "feld_ungueltig:route"
+      }
+    },
+    {
+      "fall": "Sitzung null (hier kein null erlaubt)",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "keine_verbindung",
+        "route": "cloud-beispiel",
+        "sitzung": null
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "fehler": "feld_ungueltig:sitzung"
+      }
+    },
+    {
+      "fall": "Sitzung mit Grossbuchstaben",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "keine_verbindung",
+        "route": "cloud-beispiel",
+        "sitzung": "S-1"
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "fehler": "feld_ungueltig:sitzung"
+      }
+    },
+    {
+      "fall": "Sitzung leer",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "keine_verbindung",
+        "route": "cloud-beispiel",
+        "sitzung": ""
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "fehler": "feld_ungueltig:sitzung"
+      }
+    },
+    {
+      "fall": "Sitzung mit 65 Zeichen",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "keine_verbindung",
+        "route": "cloud-beispiel",
+        "sitzung": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "fehler": "feld_ungueltig:sitzung"
+      }
+    },
+    {
+      "fall": "vorher keine 64 hex",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "keine_verbindung",
+        "route": "cloud-beispiel",
+        "sitzung": "s-1"
+      },
+      "vorher": "abc",
+      "erwartet": {
+        "fehler": "feld_ungueltig:vorher"
+      }
+    },
+    {
+      "fall": "Zeit vor 1970",
+      "eingabe": {
+        "zeit_ms": -1,
+        "grund": "keine_verbindung",
+        "route": "cloud-beispiel",
+        "sitzung": "s-1"
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "fehler": "zeit_ungueltig"
+      }
+    },
+    {
+      "fall": "zwei Fehler: Grund vor Route",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "x",
+        "route": "X",
+        "sitzung": "s-1"
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "fehler": "feld_ungueltig:grund"
+      }
+    },
+    {
+      "fall": "zwei Fehler: Route vor Sitzung",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "keine_verbindung",
+        "route": "X",
+        "sitzung": "X"
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "fehler": "feld_ungueltig:route"
+      }
+    },
+    {
+      "fall": "zwei Fehler: Sitzung vor vorher",
+      "eingabe": {
+        "zeit_ms": 1795179600000,
+        "grund": "keine_verbindung",
+        "route": "cloud-beispiel",
+        "sitzung": "X"
+      },
+      "vorher": "abc",
+      "erwartet": {
+        "fehler": "feld_ungueltig:sitzung"
+      }
+    },
+    {
+      "fall": "zwei Fehler: Felder vor Zeit",
+      "eingabe": {
+        "zeit_ms": -1,
+        "grund": "keine_verbindung",
+        "route": "cloud-beispiel",
+        "sitzung": "X"
+      },
+      "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+      "erwartet": {
+        "fehler": "feld_ungueltig:sitzung"
+      }
+    }
+  ],
+  "pruefe": [
+    {
+      "fall": "drei Rueckfall-Zeilen mit den drei Gruenden: gruen",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"frist\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\",\"vorher\":\"1a9a11b3178cf8eeda9de034bddd03d71936cdd23705d5bb7320f5b0cd6ffd75\",\"zeit\":\"2026-11-20T13:00:01.000Z\"}\n{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"antwort_ungueltig\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"d45348c5511237d72c6e76dc14b2fe21b53a08fcf9bf8bd0a826c925c96c3606\",\"zeit\":\"2026-11-20T13:00:02.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"7a4a3687f2848c260473d2ac9c4f106869b7f1f940a9897d88d1bb21832c952d\",\"ok\":true,\"zeilen\":3}\n"
+      }
+    },
+    {
+      "fall": "Rueckfall- und Sperrzeilen gemischt in einer Kette: gruen",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":1,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"1a9a11b3178cf8eeda9de034bddd03d71936cdd23705d5bb7320f5b0cd6ffd75\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"antwort_ungueltig\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"3dc86eae5ffdd9218d0e943326e89707328683955175c710d0ab8574f9e335e1\",\"zeit\":\"2026-11-20T13:00:02.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":3,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"klasse-ueber-route\",\"klasse\":\"vertraulich\",\"kunde\":null,\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"8fbe562d32acff05a2ca42c31ad6f64ff8e437de41809c769a42778a7d9cdb19\",\"zeit\":\"2026-11-20T13:00:01.500Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"822388c3a3744aecb3ffea6663fd574e617def9b249f15488de33f00ca27b323\",\"ok\":true,\"zeilen\":4}\n"
+      }
+    },
+    {
+      "fall": "Rueckfall, gesperrt und abgewiesen gemischt in einer Kette: gruen",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":1,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"1a9a11b3178cf8eeda9de034bddd03d71936cdd23705d5bb7320f5b0cd6ffd75\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"kanal.abgewiesen\",\"ergebnis\":\"abgewiesen\",\"fassung\":2,\"grund\":\"pk.sid_nicht_erlaubt\",\"kanal\":\"such\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"3dc86eae5ffdd9218d0e943326e89707328683955175c710d0ab8574f9e335e1\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"antwort_ungueltig\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"f8a7d1a34453eb192dd4ed5b1e5d009123ef3c5ffadcd20ebd973ff9f61372e3\",\"zeit\":\"2026-11-20T13:00:02.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"bd7cacd0a8afc5f742b4218a3d05c56177ebddf4d914fca3132464d5e45279ea\",\"ok\":true,\"zeilen\":4}\n"
+      }
+    },
+    {
+      "fall": "Grund in Zeile 2 von Hand geaendert: rot in Zeile 3",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\",\"vorher\":\"1a9a11b3178cf8eeda9de034bddd03d71936cdd23705d5bb7320f5b0cd6ffd75\",\"zeit\":\"2026-11-20T13:00:01.000Z\"}\n{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"antwort_ungueltig\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"d45348c5511237d72c6e76dc14b2fe21b53a08fcf9bf8bd0a826c925c96c3606\",\"zeit\":\"2026-11-20T13:00:02.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"kette_gebrochen\",\"zeile\":3},\"letzte\":null,\"ok\":false,\"zeilen\":2}\n"
+      }
+    },
+    {
+      "fall": "Leerzeichen eingefuegt: nicht kanonisch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\": \"frist\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\",\"vorher\":\"1a9a11b3178cf8eeda9de034bddd03d71936cdd23705d5bb7320f5b0cd6ffd75\",\"zeit\":\"2026-11-20T13:00:01.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"nicht_kanonisch\",\"zeile\":2},\"letzte\":null,\"ok\":false,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "zusaetzliches Feld anfrage: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"suche.rueckfall\",\"anfrage\":\"x\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"frist\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\",\"vorher\":\"1a9a11b3178cf8eeda9de034bddd03d71936cdd23705d5bb7320f5b0cd6ffd75\",\"zeit\":\"2026-11-20T13:00:01.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":2},\"letzte\":null,\"ok\":false,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "zusaetzliches Feld adresse: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"adresse\":\"x\",\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"frist\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\",\"vorher\":\"1a9a11b3178cf8eeda9de034bddd03d71936cdd23705d5bb7320f5b0cd6ffd75\",\"zeit\":\"2026-11-20T13:00:01.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":2},\"letzte\":null,\"ok\":false,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "zusaetzliches Feld meldung: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"frist\",\"meldung\":\"x\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\",\"vorher\":\"1a9a11b3178cf8eeda9de034bddd03d71936cdd23705d5bb7320f5b0cd6ffd75\",\"zeit\":\"2026-11-20T13:00:01.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":2},\"letzte\":null,\"ok\":false,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "zusaetzliches Feld mit null: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"notiz\":null,\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Feld aktionsname fehlt: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Feld ergebnis fehlt: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Feld grund fehlt: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Feld route fehlt: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Feld sitzung fehlt: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Feld zeit fehlt: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Feld fassung fehlt in brain-Datei: fassung fehlt",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"fassung_fehlt\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Feld vorher fehlt: vorher fehlt",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"vorher_fehlt\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Grund nicht aus der Liste: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"timeout\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Grund mit Grossbuchstaben: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"Frist\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Grund kein Text: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":5,\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Grund null: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":null,\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Route null: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":null,\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Sitzung null: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Route und Sitzung null: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":null,\"sitzung\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Route mit Grossbuchstaben: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"Cloud\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Sitzung mit Leerzeichen: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s 1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Ergebnis unbekannt (ok): form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"ok\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Ergebnis vektor statt lexikalisch: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"vektor\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "freie Form der Zeit vor dem Bau (ergebnis ok, Feld feld): form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"ok\",\"fassung\":2,\"feld\":\"wert\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Zeit ohne Millisekunden: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "fassung 3: form_falsch",
+      "dateien": [
+        {
+          "name": "brain-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":3,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@brain-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "ohne fassung in gateway-Datei (1g): form_falsch",
+      "dateien": [
+        {
+          "name": "gateway-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@gateway-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"gateway-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    }
+  ],
+  "anhaengen": [
+    {
+      "fall": "rueckfall: neue Datei, erste Zeile mit 64 Nullen",
+      "anfang": {},
+      "aufrufe": [
+        {
+          "art": "rueckfall",
+          "quelle": "brain",
+          "eingabe": {
+            "zeit_ms": 1795179600000,
+            "grund": "keine_verbindung",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "sha256": "1a9a11b3178cf8eeda9de034bddd03d71936cdd23705d5bb7320f5b0cd6ffd75"
+          }
+        }
+      ],
+      "ende": {
+        "brain.anker.jsonl": "",
+        "brain-2026-11.jsonl": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+      },
+      "pruefe_quelle": {
+        "brain": {
+          "exit": 0,
+          "stdout": "{\"bruch\":null,\"letzte\":\"1a9a11b3178cf8eeda9de034bddd03d71936cdd23705d5bb7320f5b0cd6ffd75\",\"ok\":true,\"zeilen\":1}\n"
+        }
+      }
+    },
+    {
+      "fall": "rueckfall und gesperrt hintereinander, dann der Wechsel in den Dezember mit Anker",
+      "anfang": {
+        "brain-2026-11.jsonl": "{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":1,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-15T12:00:00.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":2,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"91fa625f75ab74ecedf102965ba2945146c86c41e505396361ec102e74620280\",\"zeit\":\"2026-11-15T12:00:01.000Z\"}\n"
+      },
+      "aufrufe": [
+        {
+          "art": "rueckfall",
+          "quelle": "brain",
+          "eingabe": {
+            "zeit_ms": 1794744005000,
+            "grund": "keine_verbindung",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "sha256": "6be6e77b4b27d62a17716a95d3c169255ba565a7f334bbecef831ad0d03a8311"
+          }
+        },
+        {
+          "art": "gesperrt",
+          "quelle": "brain",
+          "eingabe": {
+            "zeit_ms": 1794744006000,
+            "route": "cloud-beispiel",
+            "sitzung": "s-0001",
+            "grund": "kundendaten-an-cloud",
+            "klasse": "kundendaten",
+            "kunde": "k-beispiel",
+            "anzahl": 4
+          },
+          "erwartet": {
+            "sha256": "bd419921e51c648586004b72e79defb34ae5c33136a95e2873e8ab30669788d6"
+          }
+        },
+        {
+          "art": "rueckfall",
+          "quelle": "brain",
+          "eingabe": {
+            "zeit_ms": 1796083200000,
+            "grund": "frist",
+            "route": "cloud-beispiel",
+            "sitzung": "s-2"
+          },
+          "erwartet": {
+            "sha256": "74f5504f0554f9062974e592bca1fea36449440fb6ac6d6b3eb27269e77f5f60"
+          }
+        },
+        {
+          "art": "rueckfall",
+          "quelle": "brain",
+          "eingabe": {
+            "zeit_ms": 1796083200001,
+            "grund": "antwort_ungueltig",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "sha256": "d6c3591a75feb1712a04d559cd7905413dd104fc9f6d9629691be83ce4a9fa25"
+          }
+        }
+      ],
+      "ende": {
+        "brain-2026-11.jsonl": "{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":1,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-15T12:00:00.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":2,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"91fa625f75ab74ecedf102965ba2945146c86c41e505396361ec102e74620280\",\"zeit\":\"2026-11-15T12:00:01.000Z\"}\n{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"24c0b77028e0b9bb1c7c6acced345b56c610f93369d4933240ee2a3e41e90daf\",\"zeit\":\"2026-11-15T12:00:05.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":4,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"6be6e77b4b27d62a17716a95d3c169255ba565a7f334bbecef831ad0d03a8311\",\"zeit\":\"2026-11-15T12:00:06.000Z\"}\n",
+        "brain.anker.jsonl": "{\"abschnitt\":\"brain-2026-11.jsonl\",\"bis\":1794744006,\"fassung\":2,\"letzte\":\"bd419921e51c648586004b72e79defb34ae5c33136a95e2873e8ab30669788d6\",\"monat\":\"2026-11\",\"von\":1794744000,\"vorher_erste\":\"0000000000000000000000000000000000000000000000000000000000000000\"}\n",
+        "brain-2026-12.jsonl": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"frist\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\",\"vorher\":\"bd419921e51c648586004b72e79defb34ae5c33136a95e2873e8ab30669788d6\",\"zeit\":\"2026-12-01T00:00:00.000Z\"}\n{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"antwort_ungueltig\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"74f5504f0554f9062974e592bca1fea36449440fb6ac6d6b3eb27269e77f5f60\",\"zeit\":\"2026-12-01T00:00:00.001Z\"}\n"
+      },
+      "pruefe_quelle": {
+        "brain": {
+          "exit": 0,
+          "stdout": "{\"bruch\":null,\"letzte\":\"d6c3591a75feb1712a04d559cd7905413dd104fc9f6d9629691be83ce4a9fa25\",\"ok\":true,\"zeilen\":6}\n"
+        }
+      }
+    },
+    {
+      "fall": "rueckfall: jeder der drei Gruende",
+      "anfang": {},
+      "aufrufe": [
+        {
+          "art": "rueckfall",
+          "quelle": "brain",
+          "eingabe": {
+            "zeit_ms": 1795179600000,
+            "grund": "keine_verbindung",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "sha256": "1a9a11b3178cf8eeda9de034bddd03d71936cdd23705d5bb7320f5b0cd6ffd75"
+          }
+        },
+        {
+          "art": "rueckfall",
+          "quelle": "brain",
+          "eingabe": {
+            "zeit_ms": 1795179600001,
+            "grund": "frist",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "sha256": "23032d4a25c1057f0f7072d01c932fada8e3d397f5d6bb917d8e5fa29587b6dd"
+          }
+        },
+        {
+          "art": "rueckfall",
+          "quelle": "brain",
+          "eingabe": {
+            "zeit_ms": 1795179600002,
+            "grund": "antwort_ungueltig",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "sha256": "7e1f4088d7ba8189f2833701054eaba74deab98e1b803cb813d84e7b0010feb6"
+          }
+        },
+        {
+          "art": "rueckfall",
+          "quelle": "brain",
+          "eingabe": {
+            "zeit_ms": 1795179600003,
+            "grund": "timeout",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:grund"
+          }
+        }
+      ],
+      "ende": {
+        "brain.anker.jsonl": "",
+        "brain-2026-11.jsonl": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"frist\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"1a9a11b3178cf8eeda9de034bddd03d71936cdd23705d5bb7320f5b0cd6ffd75\",\"zeit\":\"2026-11-20T13:00:00.001Z\"}\n{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"antwort_ungueltig\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"23032d4a25c1057f0f7072d01c932fada8e3d397f5d6bb917d8e5fa29587b6dd\",\"zeit\":\"2026-11-20T13:00:00.002Z\"}\n"
+      },
+      "pruefe_quelle": {
+        "brain": {
+          "exit": 0,
+          "stdout": "{\"bruch\":null,\"letzte\":\"7e1f4088d7ba8189f2833701054eaba74deab98e1b803cb813d84e7b0010feb6\",\"ok\":true,\"zeilen\":3}\n"
+        }
+      }
+    },
+    {
+      "fall": "rueckfall: Felder in der Reihenfolge Grund, Route, Sitzung",
+      "anfang": {},
+      "aufrufe": [
+        {
+          "art": "rueckfall",
+          "quelle": "brain",
+          "eingabe": {
+            "zeit_ms": 1795179600000,
+            "grund": "x",
+            "route": "X",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:grund"
+          }
+        },
+        {
+          "art": "rueckfall",
+          "quelle": "brain",
+          "eingabe": {
+            "zeit_ms": 1795179600000,
+            "grund": "keine_verbindung",
+            "route": "X",
+            "sitzung": "X"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:route"
+          }
+        },
+        {
+          "art": "rueckfall",
+          "quelle": "brain",
+          "eingabe": {
+            "zeit_ms": 1795179600000,
+            "grund": "keine_verbindung",
+            "route": "cloud-beispiel",
+            "sitzung": null
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:sitzung"
+          }
+        },
+        {
+          "art": "rueckfall",
+          "quelle": "brain",
+          "eingabe": {
+            "zeit_ms": 1795179600000,
+            "grund": "keine_verbindung",
+            "route": null,
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:route"
+          }
+        }
+      ],
+      "ende": {},
+      "pruefe_quelle": {
+        "brain": {
+          "exit": 0,
+          "stdout": "{\"bruch\":null,\"letzte\":null,\"ok\":true,\"zeilen\":0}\n"
+        }
+      }
+    },
+    {
+      "fall": "rueckfall: Felder vor Quelle vor Zeit",
+      "anfang": {},
+      "aufrufe": [
+        {
+          "art": "rueckfall",
+          "quelle": "audit",
+          "eingabe": {
+            "zeit_ms": 1795179600000,
+            "grund": "x",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:grund"
+          }
+        },
+        {
+          "art": "rueckfall",
+          "quelle": "audit",
+          "eingabe": {
+            "zeit_ms": 1795179600000,
+            "grund": "keine_verbindung",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:quelle"
+          }
+        },
+        {
+          "art": "rueckfall",
+          "quelle": "audit",
+          "eingabe": {
+            "zeit_ms": -1,
+            "grund": "keine_verbindung",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:quelle"
+          }
+        },
+        {
+          "art": "rueckfall",
+          "quelle": "brain",
+          "eingabe": {
+            "zeit_ms": -1,
+            "grund": "keine_verbindung",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "fehler": "zeit_ungueltig"
+          }
+        }
+      ],
+      "ende": {},
+      "pruefe_quelle": {
+        "brain": {
+          "exit": 0,
+          "stdout": "{\"bruch\":null,\"letzte\":null,\"ok\":true,\"zeilen\":0}\n"
+        }
+      }
+    },
+    {
+      "fall": "rueckfall: Zeit rueckwaerts nach dem Wechsel",
+      "anfang": {
+        "brain-2026-11.jsonl": "{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":1,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-15T12:00:00.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":2,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"91fa625f75ab74ecedf102965ba2945146c86c41e505396361ec102e74620280\",\"zeit\":\"2026-11-15T12:00:01.000Z\"}\n"
+      },
+      "aufrufe": [
+        {
+          "art": "rueckfall",
+          "quelle": "brain",
+          "eingabe": {
+            "zeit_ms": 1796083200000,
+            "grund": "keine_verbindung",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "sha256": "5d9598a12f7ae8bb2c5da99966916866d7b8efebf441f6df416381fe49e515df"
+          }
+        },
+        {
+          "art": "rueckfall",
+          "quelle": "brain",
+          "eingabe": {
+            "zeit_ms": 1794744000009,
+            "grund": "keine_verbindung",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "fehler": "zeit_rueckwaerts"
+          }
+        }
+      ],
+      "ende": {
+        "brain-2026-11.jsonl": "{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":1,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-15T12:00:00.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":2,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"91fa625f75ab74ecedf102965ba2945146c86c41e505396361ec102e74620280\",\"zeit\":\"2026-11-15T12:00:01.000Z\"}\n",
+        "brain.anker.jsonl": "{\"abschnitt\":\"brain-2026-11.jsonl\",\"bis\":1794744001,\"fassung\":2,\"letzte\":\"24c0b77028e0b9bb1c7c6acced345b56c610f93369d4933240ee2a3e41e90daf\",\"monat\":\"2026-11\",\"von\":1794744000,\"vorher_erste\":\"0000000000000000000000000000000000000000000000000000000000000000\"}\n",
+        "brain-2026-12.jsonl": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"24c0b77028e0b9bb1c7c6acced345b56c610f93369d4933240ee2a3e41e90daf\",\"zeit\":\"2026-12-01T00:00:00.000Z\"}\n"
+      },
+      "pruefe_quelle": {
+        "brain": {
+          "exit": 0,
+          "stdout": "{\"bruch\":null,\"letzte\":\"5d9598a12f7ae8bb2c5da99966916866d7b8efebf441f6df416381fe49e515df\",\"ok\":true,\"zeilen\":3}\n"
+        }
+      }
+    },
+    {
+      "fall": "allgemeines Anhaengen: suche.rueckfall nur in der geschlossenen Form",
+      "anfang": {},
+      "aufrufe": [
+        {
+          "art": "zeile",
+          "quelle": "brain",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "suche.rueckfall",
+            "ergebnis": "lexikalisch",
+            "grund": "frist",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1",
+            "anfrage": "x"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "brain",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "suche.rueckfall",
+            "ergebnis": "lexikalisch",
+            "grund": "frist",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1",
+            "adresse": "x"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "brain",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "suche.rueckfall",
+            "ergebnis": "lexikalisch",
+            "grund": "frist",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1",
+            "meldung": "x"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "brain",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "suche.rueckfall",
+            "ergebnis": "lexikalisch",
+            "grund": "timeout",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "brain",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "suche.rueckfall",
+            "ergebnis": "ok",
+            "grund": "frist",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "brain",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "suche.rueckfall",
+            "ergebnis": "lexikalisch",
+            "grund": "frist",
+            "route": null,
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "brain",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "suche.rueckfall",
+            "ergebnis": "lexikalisch",
+            "grund": "frist",
+            "route": "cloud-beispiel",
+            "sitzung": null
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "brain",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "suche.rueckfall",
+            "ergebnis": "lexikalisch",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "brain",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "suche.rueckfall",
+            "ergebnis": "lexikalisch",
+            "grund": "frist",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "brain",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "suche.rueckfall",
+            "ergebnis": "lexikalisch",
+            "grund": "frist",
+            "route": "cloud-beispiel"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "brain",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "suche.rueckfall",
+            "ergebnis": "lexikalisch",
+            "grund": "frist",
+            "route": "cloud-beispiel",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "sha256": "eedeafbb0599077d122006ada3d614c2bb5fe578e3390ef86d465de291f75656"
+          }
+        }
+      ],
+      "ende": {
+        "brain.anker.jsonl": "",
+        "brain-2026-11.jsonl": "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"frist\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-15T12:00:00.000Z\"}\n"
+      },
+      "pruefe_quelle": {
+        "brain": {
+          "exit": 0,
+          "stdout": "{\"bruch\":null,\"letzte\":\"eedeafbb0599077d122006ada3d614c2bb5fe578e3390ef86d465de291f75656\",\"ok\":true,\"zeilen\":1}\n"
+        }
+      }
+    },
+    {
+      "fall": "mehrere Zeilen mit einer Rueckfall-Zeile: gepruefte Form",
+      "anfang": {
+        "brain-2026-11.jsonl": "{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":1,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-15T12:00:00.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":2,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"91fa625f75ab74ecedf102965ba2945146c86c41e505396361ec102e74620280\",\"zeit\":\"2026-11-15T12:00:01.000Z\"}\n"
+      },
+      "aufrufe": [
+        {
+          "art": "zeilen",
+          "quelle": "brain",
+          "erwartet_vorher": "24c0b77028e0b9bb1c7c6acced345b56c610f93369d4933240ee2a3e41e90daf",
+          "zeilen": [
+            "{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":3,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"24c0b77028e0b9bb1c7c6acced345b56c610f93369d4933240ee2a3e41e90daf\",\"zeit\":\"2026-11-15T12:00:00.010Z\"}",
+            "{\"aktionsname\":\"suche.rueckfall\",\"anfrage\":\"x\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"5b9c21b2d979e6c55ae374dedf8ec050343010b5d51c129a95a56c595ab0a3ba\",\"zeit\":\"2026-11-15T12:00:00.020Z\"}"
+          ],
+          "erwartet": {
+            "fehler": "zeile_ungueltig:form_falsch"
+          }
+        },
+        {
+          "art": "zeilen",
+          "quelle": "brain",
+          "erwartet_vorher": "24c0b77028e0b9bb1c7c6acced345b56c610f93369d4933240ee2a3e41e90daf",
+          "zeilen": [
+            "{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":3,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"24c0b77028e0b9bb1c7c6acced345b56c610f93369d4933240ee2a3e41e90daf\",\"zeit\":\"2026-11-15T12:00:00.010Z\"}",
+            "{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"5b9c21b2d979e6c55ae374dedf8ec050343010b5d51c129a95a56c595ab0a3ba\",\"zeit\":\"2026-11-15T12:00:00.020Z\"}"
+          ],
+          "erwartet": {
+            "sha256": "2f173858c45b7e35696a050f9b6f411a6ef6059c7bf47a4a1712b7479919ecc2"
+          }
+        }
+      ],
+      "ende": {
+        "brain-2026-11.jsonl": "{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":1,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-15T12:00:00.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":2,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"91fa625f75ab74ecedf102965ba2945146c86c41e505396361ec102e74620280\",\"zeit\":\"2026-11-15T12:00:01.000Z\"}\n{\"aktionsname\":\"ausgabe.gesperrt\",\"anzahl\":3,\"ergebnis\":\"gesperrt\",\"fassung\":2,\"grund\":\"kundendaten-an-cloud\",\"klasse\":\"kundendaten\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-0001\",\"vorher\":\"24c0b77028e0b9bb1c7c6acced345b56c610f93369d4933240ee2a3e41e90daf\",\"zeit\":\"2026-11-15T12:00:00.010Z\"}\n{\"aktionsname\":\"suche.rueckfall\",\"ergebnis\":\"lexikalisch\",\"fassung\":2,\"grund\":\"keine_verbindung\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"5b9c21b2d979e6c55ae374dedf8ec050343010b5d51c129a95a56c595ab0a3ba\",\"zeit\":\"2026-11-15T12:00:00.020Z\"}\n",
+        "brain.anker.jsonl": ""
+      },
+      "pruefe_quelle": {
+        "brain": {
+          "exit": 0,
+          "stdout": "{\"bruch\":null,\"letzte\":\"2f173858c45b7e35696a050f9b6f411a6ef6059c7bf47a4a1712b7479919ecc2\",\"ok\":true,\"zeilen\":4}\n"
+        }
+      }
+    }
+  ]
+}

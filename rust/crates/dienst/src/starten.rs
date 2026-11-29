@@ -178,8 +178,10 @@ pub(crate) fn einstellungen_roh(pfad: &str) -> Option<Vec<u8>> {
 }
 
 /// The pieces of `Startwahl`: `fassung`, `harness`, `routen` (only `schluessel`, `art`, `klasse` and `modell`, the text of the route or `null`: no target,
-/// no network target, no key, no path) and `kunden` (the keys, `null` last).
-pub(crate) fn startwahl_von(einst: &Einstellungen) -> Value {
+/// no network target, no key, no path) and `kunden` (the keys, `null` last). With `heim` (`lauf.modellwahl`) a route without a model also
+/// carries `modelle`, the names that are waehlbar now (`rueckfall::modelle_der_route`, Nachtrag 29.11.2026); a route with a model and every
+/// route without `heim` have no such field, so every `Startwahl` of before stays the same byte for byte.
+pub(crate) fn startwahl_von(einst: &Einstellungen, heim: Option<&Path>) -> Value {
     let harness: Vec<Value> = HARNESS
         .iter()
         .map(|(name, art, routenart)| json!({"name": name, "art": art, "routenart": routenart.kennung()}))
@@ -188,7 +190,11 @@ pub(crate) fn startwahl_von(einst: &Einstellungen) -> Value {
         .routen()
         .iter()
         .map(|r| {
-            json!({"schluessel": r.schluessel(), "art": r.art().kennung(), "klasse": r.klasse(), "modell": r.modell()})
+            let mut v = json!({"schluessel": r.schluessel(), "art": r.art().kennung(), "klasse": r.klasse(), "modell": r.modell()});
+            if let (Some(h), None) = (heim, r.modell()) {
+                v["modelle"] = crate::rueckfall::modelle_der_route(r, h);
+            }
+            v
         })
         .collect();
     let mut kunden: Vec<Value> = einst
@@ -655,7 +661,7 @@ mod tests {
 
     #[test]
     fn startwahl_has_four_texts_per_route_and_no_target() {
-        let w = startwahl_von(&einst(EINST_2));
+        let w = startwahl_von(&einst(EINST_2), None);
         assert_eq!(
             w["routen"],
             json!([
@@ -685,7 +691,7 @@ mod tests {
         ] {
             assert!(!text.contains(geheim), "{geheim}");
         }
-        let v1 = startwahl_von(&einst(EINST_1));
+        let v1 = startwahl_von(&einst(EINST_1), None);
         assert!(
             v1["routen"]
                 .as_array()
@@ -1105,6 +1111,68 @@ mod tests {
         );
         assert!(std::fs::read_dir(&o).expect("read").next().is_none());
         let _ = std::fs::remove_dir_all(&o);
+    }
+
+    /// DI12 point 10 (Nachtrag 29.11.2026): a route without a model carries `modelle` with `heim`, a route with one does not; and the
+    /// time of one rebuild of the loop (settings file and list of the holder read, `Startwahl` built), median and maximum over 100,
+    /// printed for the result of the build (`--nocapture`). Over 5 ms would be a finding.
+    #[cfg(unix)]
+    #[test]
+    #[allow(clippy::print_stdout)] // the measurement goes to the result of the build (`--nocapture`)
+    fn startwahl_mit_heim_und_die_dauer_eines_neubaus() {
+        use std::os::unix::fs::PermissionsExt;
+        let ordner_test = temp("startwahl-heim");
+        let datei_einst = ordner_test.join("e.json");
+        std::fs::write(&datei_einst, EINST_2).expect("write");
+        let heim = ordner_test.join("heim");
+        let ordner = [".local", "state", "agent-workbench", "halter", "modellwahl"]
+            .iter()
+            .fold(heim.clone(), |p, e| p.join(e));
+        std::fs::create_dir_all(&ordner).expect("folder");
+        std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o700)).expect("mode");
+        let jetzt = i64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_millis(),
+        )
+        .expect("ms");
+        let modelle: Vec<Value> = (0..46)
+            .map(|i| json!({"modell": format!("gpt-{i}"), "verfuegbar": if i % 2 == 0 { "ja" } else { "nein" },
+                            "grund": if i % 2 == 0 { Value::Null } else { json!("policy_disabled") }, "efforts": ["medium"]}))
+            .chain([json!({"modell": "auto", "verfuegbar": "ja", "grund": null, "efforts": ["medium"]})])
+            .collect();
+        let liste = json!({"fassung": 1, "harness": "copilot", "anbieter": "copilot", "quelle": "halter-get-models",
+            "stand": "gemessen", "grund": null, "gemessen_ms": jetzt - 1000, "verworfen": 0, "abgeschnitten": false,
+            "modelle": modelle});
+        let datei = ordner.join("copilot-api.cloud.example.json");
+        std::fs::write(&datei, liste.to_string()).expect("list");
+        std::fs::set_permissions(&datei, std::fs::Permissions::from_mode(0o600)).expect("mode");
+        let pfad = datei_einst.to_str().expect("utf8");
+        let mut dauern = Vec::new();
+        let mut wahl = Value::Null;
+        for _ in 0..100 {
+            let anfang = std::time::Instant::now();
+            let einst_neu = einstellungen_laden(pfad).expect("settings");
+            wahl = startwahl_von(&einst_neu, Some(&heim));
+            dauern.push(anfang.elapsed());
+        }
+        dauern.sort();
+        println!(
+            "startwahl neubau: median {:?}, hoechstwert {:?} (100 mal, 47 Eintraege)",
+            dauern[50], dauern[99]
+        );
+        let namen: Vec<Value> = (0..46)
+            .step_by(2)
+            .map(|i| json!(format!("gpt-{i}")))
+            .collect();
+        assert_eq!(
+            wahl["routen"][0]["modelle"],
+            json!([{"harness": "copilot", "namen": namen}])
+        );
+        assert!(wahl["routen"][1].get("modelle").is_none());
+        assert!(wahl["routen"][2].get("modelle").is_none());
+        let _ = std::fs::remove_dir_all(&ordner_test);
     }
 
     #[test]

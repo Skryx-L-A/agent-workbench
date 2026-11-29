@@ -2335,6 +2335,35 @@ fn liste_ohne_schalter_aus_der_echten_form() {
     );
 }
 
+/// A measurement of the CLI with 401 or 403 replaces the list with `nicht_geprueft` and `nicht_berechtigt` (decision of the
+/// operator, 29.11.2026); the answer reaches the bridge unchanged. 500 stays `antwort_ungueltig`
+/// ([`liste_ohne_schalter_aus_der_echten_form`]).
+#[test]
+fn liste_nach_401_und_403_nicht_berechtigt() {
+    let json_kopf = "content-type: application/json\r\n";
+    let a = attrappe(vec![
+        vec![http("401 Unauthorized", json_kopf, b"{}")],
+        vec![http("403 Forbidden", json_kopf, br#"{"error":"x"}"#)],
+    ]);
+    let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+    let d = dienst_erststart(a.port, &heim, &ERSTSTART, None);
+    let mut c = verbinden(&d);
+    for status in [401, 403] {
+        c.senden(&aufruf("GET", "/models", b""));
+        let z = c.bis_schluss();
+        assert_eq!(z[0]["status"], status, "the answer reaches the bridge");
+        assert_eq!(z.last().expect("end")["ok"], json!(true));
+        let (l, modus, _) = modellwahl_lesen(&heim, "copilot-copilot.json");
+        assert_eq!(modus, 0o600);
+        assert_eq!(
+            l,
+            halter::modellwahl::ohne_messung("nicht_berechtigt", Some(JETZT)),
+            "{status}"
+        );
+    }
+    assert_eq!(d.modellwahl_fehler_zahl(), 0);
+}
+
 /// Names the holder drops (token-like, wrong form, no text) and a double name never stand in the list; each counts in
 /// `verworfen`. A held secret in the answer never gets that far: the leak lock stops the answer ([`liste_ohne_ziel_und_mit_leck`]).
 #[test]
@@ -3399,6 +3428,50 @@ fn eigenabfrage_fehler_mit_rueckzug() {
     );
 }
 
+/// An answer 401 or 403 of the own query is `nicht_berechtigt` in the journal line and in the list (decision of the
+/// operator, 29.11.2026; measured in the run with an account of 29.11.2026); 500 stays `antwort_ungueltig`. Each counts as
+/// an error of the plan: 10 min after the first, 20 min after the second.
+#[test]
+fn eigenabfrage_401_und_403_heissen_nicht_berechtigt() {
+    let (u, uhr) = eigene_uhr!();
+    let json_kopf = "content-type: application/json\r\n";
+    let a = attrappe(vec![
+        vec![http("401 Unauthorized", json_kopf, b"{}")],
+        vec![http("403 Forbidden", json_kopf, br#"{"error":"x"}"#)],
+        vec![http(
+            "500 Internal Server Error",
+            json_kopf,
+            br#"{"error":{"code":"x"}}"#,
+        )],
+    ]);
+    let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+    let d = dienst_modellhost(&heim, a.port, uhr);
+    for (t, status, grund) in [
+        (0, 401, "nicht_berechtigt"),
+        (10, 403, "nicht_berechtigt"),
+        (30, 500, "antwort_ungueltig"),
+    ] {
+        u.store(JETZT + t * MIN - 1, Ordering::Relaxed);
+        if t > 0 {
+            assert_eq!(eins(&d), None, "inside the gap before {status}");
+        }
+        u.store(JETZT + t * MIN, Ordering::Relaxed);
+        assert_eq!(
+            eins(&d).as_deref(),
+            Some(eigen_zeile("liste", grund, Some(status)).as_str()),
+            "{status}"
+        );
+        let (l, _, _) = modellwahl_lesen(&heim, "copilot-copilot.json");
+        assert_eq!(
+            l,
+            halter::modellwahl::ohne_messung(grund, Some(JETZT + t * MIN)),
+            "{status}"
+        );
+    }
+    assert_eq!(zahl_anfragen(&a), 3);
+    ohne_werte(&heim, &d);
+}
+
 /// A failed write of the list counts as an error of the query: the backoff grows, and the journal has the line of the
 /// failed write next to the line of the query.
 #[test]
@@ -3560,7 +3633,7 @@ fn eigenabfrage_fragt_jedes_ziel_selbst() {
     assert_eq!(
         d.eigenabfrage(),
         [
-            eigen_zeile_bei(ib, "liste", "antwort_ungueltig", Some(401)),
+            eigen_zeile_bei(ib, "liste", "nicht_berechtigt", Some(401)),
             eigen_zeile_bei(ia, "liste", "gemessen", Some(200)),
         ]
     );
@@ -3575,7 +3648,7 @@ fn eigenabfrage_fragt_jedes_ziel_selbst() {
     assert_eq!(la, echte_liste(), "the list of the individual host");
     assert_eq!(
         (&lb["stand"], &lb["grund"]),
-        (&json!("nicht_geprueft"), &json!("antwort_ungueltig"))
+        (&json!("nicht_geprueft"), &json!("nicht_berechtigt"))
     );
     let mut dateien: Vec<String> = std::fs::read_dir(heim.join("modellwahl"))
         .expect("folder")

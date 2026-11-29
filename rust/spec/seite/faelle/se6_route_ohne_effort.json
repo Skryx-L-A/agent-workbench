@@ -222,18 +222,7 @@
   },
   {
    "art": "Starts",
-   "erwartet": [
-    {
-     "arbeitsordner": "/srv/projekt-ä",
-     "effort": null,
-     "fassung": 2,
-     "harness": "claude",
-     "kunde": null,
-     "modell": "auto",
-     "name": "Bau Süd",
-     "route": "offen"
-    }
-   ]
+   "erwartet": []
   },
   {
    "art": "Waehle",

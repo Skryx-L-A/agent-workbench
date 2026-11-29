@@ -32,6 +32,7 @@ NEUTRAL = {"copilot": "none", "pi": "off"}
 STUFEN_HALTER = ["none", "low", "medium", "high", "xhigh", "max"]
 DENKEN = {"pi": ["off", "minimal", "low", "medium", "high"], "opencode": ["low", "medium", "high"]}
 OHNE_DENKEN = {"pi": ["off"], "opencode": []}
+STATUS_NICHT_BERECHTIGT = (401, 403)  # die letzte Antwort auf GET /models; Entscheid des Betreibers, 29.11.2026
 QUELLEN = {"copilot": {"halter-get-models"}, "pi": {"lokal-v1-models", "lokal-api-tags"},
            "opencode": {"lokal-v1-models", "lokal-api-tags"}}
 GRUENDE = {
@@ -98,6 +99,8 @@ def messung_copilot(fall):
     a = fall["antwort"]
     if a is None:
         return leere_liste("copilot", "copilot", "halter-get-models", "keine_messung", None)
+    if a.get("status") in STATUS_NICHT_BERECHTIGT:
+        return leere_liste("copilot", "copilot", "halter-get-models", "nicht_berechtigt", fall["gemessen_ms"])
     if a.get("status") != 200 or a.get("form") != "json" or not isinstance(a.get("modelle"), dict):
         return leere_liste("copilot", "copilot", "halter-get-models", "antwort_ungueltig", fall["gemessen_ms"])
     modelle, verworfen, abgeschnitten = [], 0, False
@@ -139,6 +142,8 @@ def messung_lokal(fall):
     v1 = fall["v1_models"]
     if v1.get("status") is None:
         return leere_liste(h, anbieter, "lokal-v1-models", "quelle_nicht_erreichbar", fall["gemessen_ms"])
+    if v1["status"] in STATUS_NICHT_BERECHTIGT:
+        return leere_liste(h, anbieter, "lokal-v1-models", "nicht_berechtigt", fall["gemessen_ms"])
     koerper = v1.get("koerper")
     if v1["status"] != 200 or not isinstance(koerper, dict) or not isinstance(koerper.get("data"), list):
         return leere_liste(h, anbieter, "lokal-v1-models", "antwort_ungueltig", fall["gemessen_ms"])

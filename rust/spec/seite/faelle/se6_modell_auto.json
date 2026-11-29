@@ -114,9 +114,9 @@
   },
   {
    "art": "Testid",
-   "gewaehlt": "auto",
+   "gewaehlt": "kein Modell",
    "optionen": [
-    "auto"
+    "kein Modell"
    ],
    "testid": "modell-wahl"
   },
@@ -138,16 +138,7 @@
   },
   {
    "art": "Starts",
-   "erwartet": [
-    {
-     "arbeitsordner": "/srv/projekt-ä",
-     "fassung": 1,
-     "harness": "claude",
-     "kunde": null,
-     "modell": "auto",
-     "route": "offen"
-    }
-   ]
+   "erwartet": []
   },
   {
    "art": "Waehle",
@@ -169,9 +160,9 @@
   },
   {
    "art": "Testid",
-   "gewaehlt": "auto",
+   "gewaehlt": "kein Modell",
    "optionen": [
-    "auto"
+    "kein Modell"
    ],
    "testid": "modell-wahl"
   },
@@ -228,9 +219,9 @@
   },
   {
    "art": "Testid",
-   "gewaehlt": "auto",
+   "gewaehlt": "kein Modell",
    "optionen": [
-    "auto"
+    "kein Modell"
    ],
    "testid": "modell-wahl"
   },
@@ -286,9 +277,9 @@
   },
   {
    "art": "Testid",
-   "gewaehlt": "auto",
+   "gewaehlt": "kein Modell",
    "optionen": [
-    "auto"
+    "kein Modell"
    ],
    "testid": "modell-wahl"
   },
@@ -300,16 +291,7 @@
   },
   {
    "art": "Starts",
-   "erwartet": [
-    {
-     "arbeitsordner": "/srv/projekt-ä",
-     "fassung": 1,
-     "harness": "claude",
-     "kunde": null,
-     "modell": "auto",
-     "route": "cloud"
-    }
-   ]
+   "erwartet": []
   }
  ],
  "starten": [

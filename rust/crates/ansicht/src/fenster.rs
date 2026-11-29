@@ -214,6 +214,15 @@ pub(crate) fn sitzungen(a: A) -> Element {
                     onsubmit: move |e: FormEvent| {
                         e.prevent_default();
                         let Some(t) = token() else { return; };
+                        // SE6.4 (Nachtrag 29.11.2026): without a waehlbar model nothing goes out, the error field says why
+                        if a.kern.read().start.modell_fehlt() {
+                            let mut k = a.kern;
+                            let vorher = k.peek().fehler_nr();
+                            let w = k.write().kein_modell();
+                            wirken(a, w);
+                            fehler_in_blick(a, vorher);
+                            return;
+                        }
                         let start = a.kern.read().start.struktur();
                         spawn(async move {
                             let (status, antwort) = netz::starten(&t, &start).await;

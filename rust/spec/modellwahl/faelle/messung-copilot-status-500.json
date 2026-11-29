@@ -1,0 +1,10 @@
+{
+ "art": "messung",
+ "harness": "copilot",
+ "gemessen_ms": 1000000000,
+ "antwort": {
+  "status": 500,
+  "form": "json",
+  "modelle": {}
+ }
+}

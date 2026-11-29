@@ -1,0 +1,157 @@
+{
+ "beschreibung": "Eine Route ohne Modell bietet die waehlbaren Modelle der Startwahl fuer den gewaehlten Harness an, das erste gewaehlt; ein Name mit auto als eigenem Glied steht nie dort; ein Harness ohne Modelle zeigt kein Modell; der Start traegt das gewaehlte Modell.",
+ "datensatz": "A",
+ "name": "se6_modelle_der_route",
+ "regeln": [
+  "SE6",
+  "SE7"
+ ],
+ "schritte": [
+  {
+   "art": "Laden"
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Sitzungsliste",
+    "sitzungen": []
+   }
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "Neue Sitzung",
+    "rolle": "button"
+   }
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Startwahl",
+    "fassung": 1,
+    "harness": [
+     {
+      "art": "cloud",
+      "name": "claude",
+      "routenart": "cloud"
+     },
+     {
+      "art": "cloud",
+      "name": "copilot",
+      "routenart": "cloud"
+     }
+    ],
+    "kunden": [
+     "k-beispiel",
+     null
+    ],
+    "routen": [
+     {
+      "art": "cloud",
+      "klasse": "extern",
+      "modell": "cloud-modell-a",
+      "schluessel": "cloud"
+     },
+     {
+      "art": "cloud",
+      "klasse": "extern",
+      "modell": null,
+      "modelle": [
+       {
+        "harness": "copilot",
+        "namen": [
+         "gpt-x",
+         "x-auto",
+         "gpt-y"
+        ]
+       }
+      ],
+      "schluessel": "offen"
+     }
+    ]
+   }
+  },
+  {
+   "art": "Testid",
+   "gewaehlt": "cloud-modell-a",
+   "optionen": [
+    "cloud-modell-a"
+   ],
+   "testid": "modell-wahl"
+  },
+  {
+   "art": "Waehle",
+   "testid": "route-wahl",
+   "wert": "offen"
+  },
+  {
+   "art": "Testid",
+   "gewaehlt": "kein Modell",
+   "optionen": [
+    "kein Modell"
+   ],
+   "testid": "modell-wahl"
+  },
+  {
+   "art": "Waehle",
+   "testid": "harness-wahl",
+   "wert": "copilot"
+  },
+  {
+   "art": "Testid",
+   "gewaehlt": "gpt-x",
+   "optionen": [
+    "gpt-x",
+    "gpt-y"
+   ],
+   "testid": "modell-wahl"
+  },
+  {
+   "art": "Waehle",
+   "testid": "modell-wahl",
+   "wert": "gpt-y"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "arbeitsordner-eingabe"
+   }
+  },
+  {
+   "art": "Einsetzen",
+   "text": "/srv/projekt-ä"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Starts",
+   "erwartet": [
+    {
+     "arbeitsordner": "/srv/projekt-ä",
+     "fassung": 1,
+     "harness": "copilot",
+     "kunde": null,
+     "modell": "gpt-y",
+     "route": "offen"
+    }
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": false,
+   "testid": "fehler"
+  }
+ ],
+ "starten": [
+  {
+   "antwort": {
+    "sitzung": "s-3"
+   },
+   "status": 200
+  }
+ ]
+}

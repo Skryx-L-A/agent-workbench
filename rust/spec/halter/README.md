@@ -750,7 +750,10 @@ das Feld; `werkbank-pruefen` soll ein gesetztes Feld als Befund melden (OPEN 24)
     Ziels in `halter.json` (Punkt „Ort und Rechte“). Eine Messung ersetzt nur die Liste ihres Ziels, nie die eines anderen. alt: „eine
     Datei `copilot-copilot.json` für jedes Ziel mit `anmeldung.copilot`; die spätere Messung ersetzte die frühere, gleich von welchem
     Ziel.“
-  - **Jede Messung ersetzt die Liste ihres Ziels.** Status nicht 200 oder eine Form außer `json` gibt `stand` `nicht_geprueft` mit `grund`
+  - **Jede Messung ersetzt die Liste ihres Ziels.** Status 401 oder 403 mit vollständigem Körper gibt `stand` `nicht_geprueft` mit
+    `grund` `nicht_berechtigt`, in jeder Form (Entscheid des Betreibers, 29.11.2026; gemessen im Lauf mit Konto vom 29.11.2026: die
+    eigene Abfrage am Modell-Host von business bekam 401; Vertrag `modellwahl`, Abschnitt 1; alt: auch 401 und 403
+    `antwort_ungueltig`). Ein anderer Status als 200 oder eine Form außer `json` gibt `stand` `nicht_geprueft` mit `grund`
     `antwort_ungueltig`, ebenso ein Leck-Treffer, ein Fehler im Körper und jeder andere Abbruch nach dem Kopf des Ziels. Scheitert
     der Weg vor dem Kopf (Verbinden, Senden, Kopf lesen), ist `grund` `quelle_nicht_erreichbar`. Grund: Wählbar ist nur, was die
     jüngste Messung freigibt; eine ältere Liste darf nach einer gescheiterten Messung nicht weiter gelten. Eine gemessene Liste legt
@@ -825,7 +828,7 @@ das Feld; `werkbank-pruefen` soll ein gesetztes Feld als Befund melden (OPEN 24)
       eingeschlossen (Vertrag `modellwahl`, Abschnitt 3). Sonst liegt keine gültige Liste vor: Die Datei fehlt, ist falsch, ist
       `nicht_geprueft` oder älter als 24 h.
     - **Begrenzung** (je Ziel). Zwischen zwei eigenen Abfragen eines Ziels liegen mindestens 10 min, auch für ein neues Token. Nach dem n-ten Fehler in
-      Folge wartet der Halter 10 min · 2^(n−1), höchstens 6 h. Fehler sind eine Liste `nicht_geprueft` und ein gescheitertes Ablegen.
+      Folge wartet der Halter 10 min · 2^(n−1), höchstens 6 h. Fehler sind eine Liste `nicht_geprueft` (jeder Grund, auch `nicht_berechtigt`) und ein gescheitertes Ablegen.
       Ein Erfolg setzt den Zähler zurück, ein neues Token ebenso. Springt die Uhr zurück, beginnt der Abstand neu. Grund: keine
       Schleife und keine Last am Ziel; nach einem Erfolg fragt der Halter erst wieder, wenn die Liste älter als 24 h ist.
     - **Anfrage.** Genau `GET <praefix>/models`, ohne Abfrageteil, ohne Körper und ohne Köpfe aus einer Anfrage. Methode und Pfad
@@ -834,7 +837,7 @@ das Feld; `werkbank-pruefen` soll ein gesetztes Feld als Befund melden (OPEN 24)
       close`. Es gelten die Fristen zum Ziel (Abschnitt 3).
     - **Antwort.** Die Antwort geht an niemanden. Ein gehaltenes Geheimnis in einem Kopf oder im Körper stoppt sie an der Leck-Sperre
       (Abschnitt 8, Journalzeile und Kettenzeile nach Abschnitt 9). Eine komprimierte Antwort und ein abgebrochener Körper geben
-      `antwort_ungueltig`. Sonst liest der Halter die Kopie wie bei der Messung durch die CLI (Punkt „Liste“) und legt die Liste über
+      `antwort_ungueltig`, auch mit 401 oder 403. Sonst liest der Halter die Kopie wie bei der Messung durch die CLI (Punkt „Liste“) und legt die Liste über
       denselben Schreiber ab (Punkt „Schreiben“, „Fail closed“). Die Namen ersetzen die Liste im Speicher für das Ziel (Punkt
       „Modell der Anfrage“). „Zuletzt angefragt“ bleibt unverändert. Eine Zeile `halter.antwortform` schreibt die eigene Abfrage
       nie, auch mit Schalter.
@@ -846,6 +849,7 @@ das Feld; `werkbank-pruefen` soll ein gesetztes Feld als Befund melden (OPEN 24)
       `rueckzug_nach_fehlern`, `uhr_rueckwaerts`, `zeile_ohne_pfad_und_wert`), `modellwahl::tests::datei::lesen_nur_nach_der_regel_der_leser`
       und `tests/dienst.rs` `eigenabfrage_nach_anmeldung_genau_einmal`, `eigenabfrage_nur_ohne_gueltige_liste`,
       `eigenabfrage_bei_liste_nicht_geprueft_oder_falschen_rechten`, `eigenabfrage_fehler_mit_rueckzug`,
+      `eigenabfrage_401_und_403_heissen_nicht_berechtigt` (401 und 403, Gegenprobe 500),
       `eigenabfrage_gescheitertes_ablegen_ist_ein_fehler`, `eigenabfrage_leck_kompression_und_abbruch`,
       `eigenabfrage_nur_an_zielen_von_copilot`, `eigenabfrage_fragt_jedes_ziel_selbst` und
       `eigenabfrage_schleife_fragt_sofort_und_endet`.
@@ -853,12 +857,12 @@ das Feld; `werkbank-pruefen` soll ein gesetztes Feld als Befund melden (OPEN 24)
     (`StateDirectoryMode=0700`, Paketvertrag Teil A2). Vorschlag: eigener Ordner `/var/lib/wb-halter-modellwahl/`
     (`wb-halter:wb-halter`, 0755, Dateien 0644) aus `tmpfiles.d`; dann liest die Person und schreibt nicht. Entscheidet der Bau von
     Schritt II, mit Messung.
-  - **Fälle.** Das Fallformat dieses Vertrags kennt keine Antwort des Ziels. Die Liste prüfen die sieben Fälle `messung-copilot-*`
+  - **Fälle.** Das Fallformat dieses Vertrags kennt keine Antwort des Ziels. Die Liste prüfen die zehn Fälle `messung-copilot-*` (alt: sieben)
     des Vertrags `modellwahl` (`modellwahl::tests::faelle_messung_copilot` rechnet jeden nach) und die Tests im Bau:
     `modellwahl::tests` (`jeder_grund_der_tabelle`, `namensregel`, `liste_zaehlt_und_schneidet`, `zeilen_und_inhalt`,
     `zielname_im_dateinamen`, `datei::schreibt_atomar_mit_rechten`, `datei::falscher_ordner_schreibt_nichts`) und `tests/dienst.rs`
     `liste_ohne_schalter_aus_der_echten_form` (46 Modelle, 7 `enabled`, alle `model_picker_enabled` `false`; zweite Messung mit
-    neuem Inode; Status 500), `liste_nur_mit_durchgelassenen_namen`, `zuletzt_angefragt_nur_aus_der_liste`,
+    neuem Inode; Status 500), `liste_nach_401_und_403_nicht_berechtigt`, `liste_nur_mit_durchgelassenen_namen`, `zuletzt_angefragt_nur_aus_der_liste`,
     `liste_fail_closed_mit_journalzeile`, `liste_ohne_ziel_und_mit_leck`, `nur_das_ziel_copilot_misst`,
     `zwei_ziele_bekommen_zwei_listen` und `ziel_ohne_gueltigen_namen_bekommt_keine_datei`.
 - **Grenzen.** Höchstens 1048576 Byte Körper (darüber: Form `zu_gross`, keine Namen), höchstens 256 Namen, je Name höchstens
@@ -1285,8 +1289,8 @@ Kettenzeile. Die Dateien selbst liegen in `halter/modellwahl/` neben der Kette, 
 
 **Eigene Abfrage (Entscheid des Betreibers, 29.11.2026).** Jede eigene Abfrage von `GET /models` (Abschnitt 4, Punkt „Eigene
 Abfrage“) schreibt ins Journal genau eine Zeile: `halter.eigenabfrage: ` und das kanonische JSON-Objekt (RFC 8785) mit genau
-`anlass` (`anmeldung` oder `liste`), `ergebnis` (`gemessen`, `quelle_nicht_erreichbar`, `antwort_ungueltig` oder
-`leck_gesperrt`), `status` (HTTP-Status des Ziels, `null` vor seinem Kopf) und `ziel` (der Name des Ziels in `halter.json`, nach
+`anlass` (`anmeldung` oder `liste`), `ergebnis` (`gemessen`, `quelle_nicht_erreichbar`, `nicht_berechtigt` nach 401 oder 403,
+`antwort_ungueltig` oder `leck_gesperrt`; Entscheid des Betreibers, 29.11.2026, alt: ohne `nicht_berechtigt`), `status` (HTTP-Status des Ziels, `null` vor seinem Kopf) und `ziel` (der Name des Ziels in `halter.json`, nach
 der Namensregel von Abschnitt 4, Punkt „Ort und Rechte“; Entscheid des Betreibers, 29.11.2026), dann LF. Kein Pfad, kein Kopf,
 kein Modellname, kein Wert, kein Token. alt: ohne `ziel`, „kein Name“. `ergebnis` nennt die Messung; ein gescheitertes Ablegen meldet daneben `halter.modellwahl_fehler`. Die Zeile
 steht nicht in der Kette; es gibt keine neue Art im Register von Vertrag 5. Beispiel:
@@ -1527,7 +1531,9 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     in 24 h ist die Liste ‚nicht geprüft‘, und ein Worker bricht ab (Vertrag `modellwahl`, Abschnitt 5). Eine eigene Abfrage des
     Halters gibt es nicht; sie wäre ein neuer Entscheid.“ Offen bleibt die Messung mit Konto: ob das echte Ziel ohne die Köpfe der
     CLI mit 200 antwortet (die Köpfe der CLI bei `GET /models` sind nicht gemessen) und dass die eigene Abfrage keine Einheit
-    kostet. Antwortet es mit 400 oder 401, bleibt die Liste `antwort_ungueltig`, und die Begrenzung hält die Last klein. (b) Der Leser ist im Crate `modellwahl` gebaut (Vertrag 1, Schritt 4b); der Teil des Dienstes nicht (Vertrag `dienst`). alt: „Der
+    kostet. Antwortet es mit 400 oder 401, bleibt die Liste `nicht_geprueft` (`antwort_ungueltig`, bei 401 `nicht_berechtigt`), und die
+    Begrenzung hält die Last klein. Gemessen im Lauf mit Konto vom 29.11.2026 (the test account): Der Modell-Host von business antwortete
+    der eigenen Abfrage mit 401; seit dem Entscheid des Betreibers vom 29.11.2026 heißt das `nicht_berechtigt`. (b) Der Leser ist im Crate `modellwahl` gebaut (Vertrag 1, Schritt 4b); der Teil des Dienstes nicht (Vertrag `dienst`). alt: „Der
     Leser (Vertrag 1, Schritt 4b; Vertrag `dienst`) ist nicht gebaut.“ (c) Ort und Rechte in Schritt II sind ein
     Vorschlag ohne Messung. (d) **aufgelöst** (Entscheid des Betreibers, 29.11.2026): Jedes Ziel hat seine eigene Liste, und der
     Halter fragt jedes Ziel selbst ab (Abschnitt 4, Punkt „Je Ziel eine Liste“, „Eigene Abfrage“). alt: „Zwei Ziele mit

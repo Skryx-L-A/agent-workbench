@@ -98,13 +98,18 @@ impl Abruf {
 }
 
 /// The list of `harness` from the two answers, measured at `gemessen_ms` (section 3, "Abbildung"). The first answer
-/// decides: not reachable is `quelle_nicht_erreichbar`; a status other than 200, a body without the list `data` or an
-/// answer the leak lock stopped is `antwort_ungueltig`. A failed second answer leaves the first valid (source `lokal-v1-models`).
+/// decides (`v1`, after 401 or 403 the answer to the call with the key, if there was one): not reachable is
+/// `quelle_nicht_erreichbar`; 401 or 403 is `nicht_berechtigt` (decision of the operator, 29.11.2026); another status
+/// than 200, a body without the list `data` or an answer the leak lock stopped is `antwort_ungueltig`. A failed second
+/// answer leaves the first valid (source `lokal-v1-models`).
 #[must_use]
 pub fn liste(harness: Lokal, v1: &Abruf, tags: Option<&Abruf>, gemessen_ms: i64) -> Liste {
     let h = harness.name();
     if *v1 == Abruf::NichtErreichbar {
         return Liste::leer(h, QUELLE_V1, "quelle_nicht_erreichbar", Some(gemessen_ms));
+    }
+    if matches!(v1, Abruf::Antwort { status, .. } if STATUS_SCHLUESSEL.contains(status)) {
+        return Liste::leer(h, QUELLE_V1, "nicht_berechtigt", Some(gemessen_ms));
     }
     let Some(Wert::Liste(daten)) = v1.objekt().and_then(|f| feld(f, "data")) else {
         return Liste::leer(h, QUELLE_V1, "antwort_ungueltig", Some(gemessen_ms));
@@ -195,7 +200,7 @@ fn faehigkeiten(tags: &Abruf) -> Option<Vec<(&String, &[Wert])>> {
     )
 }
 
-/// The statuses of a server that asks for a key.
+/// The statuses of a server that asks for a key; as the last answer they give `nicht_berechtigt`.
 pub const STATUS_SCHLUESSEL: [u16; 2] = [401, 403];
 
 /// Measures the local server at `ziel` for `harness` at `gemessen_ms`: `GET <ziel>/models` and, after a usable answer,
@@ -225,7 +230,8 @@ pub fn messen(
 /// The name is resolved once; every call goes to these addresses. Only after 401 or 403 and only where a key may go
 /// ([`crate::http::Ort::schluessel_erlaubt`]) the key file is read and `GET <ziel>/models` is asked once more with it.
 /// The key is zeroed right after that call, before `GET /api/tags`. Without a key file, with a file that breaks the
-/// rule, or with another answer than 200 the list stays `nicht_geprueft`.
+/// rule, or with another answer than 200 the list stays `nicht_geprueft`: `nicht_berechtigt` if the last answer is 401
+/// or 403.
 #[must_use]
 #[allow(clippy::too_many_arguments)]
 pub fn messen_an(

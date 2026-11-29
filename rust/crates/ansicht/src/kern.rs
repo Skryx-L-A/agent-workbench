@@ -856,6 +856,15 @@ impl Kern {
         vec![Wirkung::Ansage(format!("Abgelehnt: {text}"))]
     }
 
+    /// Submitting without a waehlbar model (SE6.4, Nachtrag 29.11.2026): no `POST /starten`; the error field shows the code
+    /// `modellwahl.kein_waehlbares_modell` of the service with [`crate::woerter::KEIN_MODELL_WAEHLBAR`] and comes into sight like a
+    /// rejection (B71), and the text is announced.
+    pub fn kein_modell(&mut self) -> Vec<Wirkung> {
+        let text = crate::woerter::KEIN_MODELL_WAEHLBAR.to_owned();
+        self.fehler_zeigen("modellwahl.kein_waehlbares_modell".to_owned(), text.clone());
+        vec![Wirkung::Ansage(text)]
+    }
+
     /// Fills the error field with a rejection and asks the view to bring it into sight.
     fn fehler_zeigen(&mut self, code: String, text: String) {
         self.fehler = Some((code, text));
@@ -1122,6 +1131,25 @@ mod tests {
             )]
         );
         assert_eq!(k.groesse((101, 30)), Vec::new());
+    }
+
+    /// SE6.4 (Nachtrag 29.11.2026): submitting without a waehlbar model fills the error field and announces the text.
+    #[test]
+    fn without_a_model_the_error_field_says_so() {
+        let mut k = Kern::default();
+        assert_eq!(
+            k.kein_modell(),
+            vec![Wirkung::Ansage(crate::woerter::KEIN_MODELL_WAEHLBAR.into())]
+        );
+        assert_eq!(
+            k.fehler,
+            Some((
+                "modellwahl.kein_waehlbares_modell".into(),
+                "Für diese Route ist gerade kein Modell wählbar".into()
+            ))
+        );
+        // like a rejection the error field comes into sight (B71)
+        assert_eq!(k.fehler_nr(), 1);
     }
 
     #[test]

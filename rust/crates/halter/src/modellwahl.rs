@@ -69,6 +69,22 @@ pub const TRENNER: &[u8] = b"._:/@+-";
 pub const NICHT_ERREICHBAR: &str = "quelle_nicht_erreichbar";
 /// The reason of a list without a usable answer: status, form, leak hit or a broken body.
 pub const UNGUELTIG: &str = "antwort_ungueltig";
+/// The reason of a list whose target answered 401 or 403 (decision of the operator, 29.11.2026; measured in the run with
+/// an account of 29.11.2026).
+pub const NICHT_BERECHTIGT: &str = "nicht_berechtigt";
+/// The statuses of [`NICHT_BERECHTIGT`].
+pub const STATUS_NICHT_BERECHTIGT: [u16; 2] = [401, 403];
+
+/// The reason of a list `nicht_geprueft` for an answer with `status` that the holder read to its end:
+/// [`NICHT_BERECHTIGT`] for 401 and 403, else [`UNGUELTIG`].
+#[must_use]
+pub fn grund_ohne_liste(status: u16) -> &'static str {
+    if STATUS_NICHT_BERECHTIGT.contains(&status) {
+        NICHT_BERECHTIGT
+    } else {
+        UNGUELTIG
+    }
+}
 
 /// `true` if `name` passes the name rule of contract `modellwahl` (section 2): 1 to [`NAME_MAX`] bytes of
 /// `[A-Za-z0-9._:/@+-]`, no start of [`TOKEN_PRAEFIXE`] and no word of [`WOERTER`] (any case), no part between two
@@ -145,12 +161,12 @@ pub struct Antwort<'a> {
 }
 
 /// The list of contract `modellwahl` (section 1) for `antwort`, measured at `gemessen_ms`. A status other than 200 or a
-/// form other than `json` gives `nicht_geprueft` with [`UNGUELTIG`]. A name that breaks the name rule falls out whole
+/// form other than `json` gives `nicht_geprueft` with the reason of [`grund_ohne_liste`]. A name that breaks the name rule falls out whole
 /// and counts in `verworfen`; after [`MODELLE_MAX`] entries the list is `abgeschnitten` and no further name counts.
 #[must_use]
 pub fn liste(antwort: &Antwort<'_>, gemessen_ms: i64) -> Value {
     if antwort.status != 200 || antwort.form != "json" {
-        return ohne_messung(UNGUELTIG, Some(gemessen_ms));
+        return ohne_messung(grund_ohne_liste(antwort.status), Some(gemessen_ms));
     }
     let mut verworfen = antwort.verworfen;
     let mut abgeschnitten = antwort.abgeschnitten;
@@ -471,7 +487,7 @@ mod tests {
             assert_eq!(fall_liste(&fall), erwartet["liste"], "{name}");
             zahl += 1;
         }
-        assert_eq!(zahl, 7, "the seven copilot cases of the contract");
+        assert_eq!(zahl, 10, "the ten copilot cases of the contract");
     }
 
     fn modell(zustand: Option<&'static str>, picker: Option<bool>, stufen: Stufen) -> Modell {
@@ -629,6 +645,32 @@ mod tests {
             );
             assert_eq!(l, ohne_messung(UNGUELTIG, Some(9)), "{status} {form}");
         }
+        // 401 and 403 are `nicht_berechtigt` in every form, the statuses next to them stay `antwort_ungueltig` (decision
+        // of the operator, 29.11.2026)
+        for (status, grund) in [
+            (400, UNGUELTIG),
+            (401, NICHT_BERECHTIGT),
+            (402, UNGUELTIG),
+            (403, NICHT_BERECHTIGT),
+            (404, UNGUELTIG),
+            (500, UNGUELTIG),
+        ] {
+            for form in ["json", "kein_json", "zu_gross", "geheimnis"] {
+                let l = liste(
+                    &Antwort {
+                        status,
+                        form,
+                        modelle: &klein,
+                        verworfen: 0,
+                        abgeschnitten: false,
+                    },
+                    9,
+                );
+                assert_eq!(l, ohne_messung(grund, Some(9)), "{status} {form}");
+            }
+            assert_eq!(grund_ohne_liste(status), grund, "{status}");
+        }
+        assert_eq!(grund_ohne_liste(200), UNGUELTIG);
     }
 
     #[test]

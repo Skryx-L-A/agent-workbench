@@ -473,3 +473,252 @@ fn ein_worker_bekommt_keinen_rueckfall_sondern_worker() {
     assert_eq!(a.get(2).map(String::as_str), Some("--worker"), "{a:?}");
     ende(prozess, &w);
 }
+
+/// Settings of [`einstellungen`] with two more local routes whose server listens nowhere: `lokal-auto` with the fixed model
+/// `qwen-auto` (`auto` as a part of its own) and `lokal-autopilot` with `autopilot` (no such part).
+fn einstellungen_mit_auto() -> Value {
+    let mut e = einstellungen(&Value::Null);
+    for (schluessel, modell) in [
+        ("lokal-auto", "qwen-auto"),
+        ("lokal-autopilot", "autopilot"),
+    ] {
+        e["routen"].as_array_mut().expect("routes").push(json!({"schluessel": schluessel, "art": "lokal",
+            "klasse": "kundendaten", "ziel": "http://127.0.0.1:9/v1", "modell": modell, "netzziele": []}));
+        e["kunden"][0]["erlaubt"]
+            .as_array_mut()
+            .expect("allowed")
+            .push(json!(schluessel));
+    }
+    e
+}
+
+/// Point 3a (Nachtrag 29.11.2026): a start by the human whose model carries `auto` as a part of its own is a start without a
+/// waehlbar model, for every harness: way (b), else `modellwahl.kein_waehlbares_modell` and no start file; never way (a), never as it
+/// came. `autopilot` carries no such part and takes way (a) like any model. A worker with `auto` keeps its start (its `lauf` locks
+/// it with `lauf.modell_auto`). Counter proofs `auto_bleibt` (a start with `auto` goes on as it came), `glied_uebersehen`
+/// (`qwen-auto` goes on as it came) and `autopilot_gesperrt` (`autopilot` is treated like `auto`).
+#[test]
+#[allow(clippy::too_many_lines)] // one service through every form of the rule, in the order of the contract
+fn ein_modell_mit_auto_als_glied_nimmt_nur_die_wahl_der_werkbank() {
+    let w = Wegwerf::neu("mw-auto");
+    let heim = w.0.join("heim");
+    std::fs::create_dir(&heim).expect("home");
+    let (prozess, mut p) = dienst(&w, &einstellungen_mit_auto(), Some(&heim));
+    // no list: `auto` and `Auto` end in lage 1 (copilot), and so does `auto` of a harness without a list (claude)
+    for (harness, modell) in [("copilot", "auto"), ("copilot", "Auto"), ("claude", "auto")] {
+        let a = starten(
+            &mut p,
+            &start2(harness, &json!(modell), "cloud-frei", &Value::Null),
+            &json!({}),
+        )
+        .expect_err("the end");
+        assert_eq!(
+            a,
+            kein_modell("modellwahl.nicht_geprueft"),
+            "{harness} {modell}"
+        );
+    }
+    // pi with the fixed model `qwen-auto` of its route: way (a) would keep it, so the start ends (the server does not answer: lage 1)
+    let a = starten(
+        &mut p,
+        &start2("pi", &json!("qwen-auto"), "lokal-auto", &Value::Null),
+        &json!({}),
+    )
+    .expect_err("the end");
+    assert_eq!(a, kein_modell("modellwahl.nicht_geprueft"));
+    let ordner = w.socket().parent().expect("folder").to_path_buf();
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(
+        !ordner.join("s-1").exists() && !w.0.join("start-s-1.json").exists(),
+        "an end wrote a folder or a start file"
+    );
+    // `auto` as a part only in the fixed model of the route, or only in the model of the start: never way (a), the end in lage 1
+    for (modell, route) in [("anderes", "lokal-auto"), ("auto", "lokal-autopilot")] {
+        let a = starten(
+            &mut p,
+            &start2("pi", &json!(modell), route, &Value::Null),
+            &json!({}),
+        )
+        .expect_err("the end");
+        assert_eq!(
+            a,
+            kein_modell("modellwahl.nicht_geprueft"),
+            "{modell} {route}"
+        );
+    }
+    // pi with `autopilot`: way (a) as for any model, the model stays
+    let s1 = starten(
+        &mut p,
+        &start2("pi", &json!("autopilot"), "lokal-autopilot", &json!("low")),
+        &json!({}),
+    )
+    .unwrap_or_else(|a| panic!("refused: {a}"));
+    assert_eq!(s1, "s-1", "an end used an identifier");
+    assert_eq!(
+        (
+            startdatei_von(&w, &s1)["modell"].clone(),
+            startdatei_von(&w, &s1)["effort"].clone()
+        ),
+        (json!("autopilot"), Value::Null)
+    );
+    assert_eq!(
+        eintrag(&mut p, &s1)["modellwahl"],
+        json!({"hinweis": "modellwahl.nicht_geprueft", "weg": "ohne_effort"})
+    );
+    // a list: `auto` and `gpt-x-auto` are available but never waehlbar, `gpt-x` is the choice of the workbench
+    liste_ablegen(
+        &heim,
+        &json!([
+            ja("auto", &json!(["medium"])),
+            ja("gpt-x-auto", &json!(["medium"])),
+            ja("gpt-x", &json!(["low", "medium"]))
+        ]),
+    );
+    for (i, modell) in ["auto", "gpt-x-auto", "AUTO"].into_iter().enumerate() {
+        let sid = starten(
+            &mut p,
+            &start2("copilot", &json!(modell), "cloud-frei", &Value::Null),
+            &json!({}),
+        )
+        .unwrap_or_else(|a| panic!("refused {modell}: {a}"));
+        assert_eq!(sid, format!("s-{}", i + 2));
+        assert_eq!(
+            startdatei_von(&w, &sid),
+            json!({"fassung": 2, "harness": "copilot", "modell": "gpt-x", "route": "cloud-frei", "kunde": "k-beispiel",
+                   "arbeitsordner": "/tmp", "effort": "weglassen", "name": null}),
+            "{modell}"
+        );
+        assert_eq!(
+            eintrag(&mut p, &sid)["modellwahl"],
+            json!({"hinweis": "modellwahl.modell_nicht_waehlbar", "weg": "ohne_effort", "wahl": "werkbank"}),
+            "{modell}"
+        );
+    }
+    // a worker with `auto` keeps its start and gets `--worker`; its `lauf` locks it (contract 1, "Sperre `auto`")
+    let start = start2("copilot", &json!("auto"), "cloud-frei", &Value::Null);
+    let s5 = starten(
+        &mut p,
+        &start,
+        &json!({"orchestrator": "s-1", "rolle": "pruefer"}),
+    )
+    .unwrap_or_else(|a| panic!("refused: {a}"));
+    assert_eq!(startdatei_von(&w, &s5), start);
+    assert!(eintrag(&mut p, &s5).get("modellwahl").is_none());
+    assert_eq!(argv(&w, &s5).get(2).map(String::as_str), Some("--worker"));
+    // a list with only names that carry `auto`: lage 2, the end
+    liste_ablegen(
+        &heim,
+        &json!([
+            ja("auto", &json!(["medium"])),
+            ja("x-auto", &json!(["medium"]))
+        ]),
+    );
+    let a = starten(
+        &mut p,
+        &start2("copilot", &json!("auto"), "cloud-frei", &Value::Null),
+        &json!({}),
+    )
+    .expect_err("the end");
+    assert_eq!(a, kein_modell("modellwahl.keine_waehlbar"));
+    ende(prozess, &w);
+}
+
+/// The last `Startwahl` the probe got.
+fn letzte_startwahl(p: &Probe) -> Option<Value> {
+    p.nachrichten
+        .iter()
+        .rev()
+        .find(|m| m["art"] == "Startwahl")
+        .cloned()
+}
+
+/// The route `schluessel` of a `Startwahl`.
+fn route_von(startwahl: &Value, schluessel: &str) -> Value {
+    startwahl["routen"]
+        .as_array()
+        .and_then(|r| r.iter().find(|r| r["schluessel"] == schluessel))
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// DI12 point 10 (Nachtrag 29.11.2026): with `lauf.modellwahl` a route without a model carries `modelle`, the names of the list that
+/// are waehlbar now, in its order and never with `auto` as a part; a route with a model has no such field. A new list reaches the
+/// page without a start and without a new connection (within `STARTWAHL_TAKT`, 2 s). Without `lauf.modellwahl` no route has the field.
+/// Counter proofs `startwahl_mit_auto` (a name with `auto` as a part stands in `modelle`) and `route_mit_modell_bekommt_liste` (the
+/// field appears at a route with a model).
+#[test]
+fn die_startwahl_traegt_die_waehlbaren_modelle_einer_route_ohne_modell() {
+    let w = Wegwerf::neu("mw-startwahl");
+    let heim = w.0.join("heim");
+    std::fs::create_dir(&heim).expect("home");
+    liste_ablegen(
+        &heim,
+        &json!([
+            ja("auto", &json!(["medium"])),
+            ja("gpt-x", &json!(["medium"])),
+            ja("gpt-5.6-luna-free-auto", &json!(["medium"])),
+            nein("gpt-nein"),
+            ja("autopilot", &json!(null))
+        ]),
+    );
+    let (prozess, mut p) = dienst(&w, &einstellungen(&Value::Null), Some(&heim));
+    assert!(
+        p.warte(Duration::from_secs(10), |p| letzte_startwahl(p).is_some()),
+        "no Startwahl"
+    );
+    let s = letzte_startwahl(&p).expect("Startwahl");
+    assert_eq!(
+        route_von(&s, "cloud-frei")["modelle"],
+        json!([{"harness": "copilot", "namen": ["gpt-x", "autopilot"]}])
+    );
+    for r in ["cloud-fest", "lokal-zu"] {
+        assert!(route_von(&s, r).get("modelle").is_none(), "{r}: {s}");
+    }
+    // without a change no second `Startwahl` goes out, also over more than two turns of `STARTWAHL_TAKT`
+    let n = p.nachrichten.len();
+    let _ = p.warte(Duration::from_millis(5000), |_| false);
+    let _ = p.zustand();
+    assert!(
+        !p.nachrichten[n..].iter().any(|m| m["art"] == "Startwahl"),
+        "a second Startwahl without a change"
+    );
+    // a new list goes out on its own
+    let n = p.nachrichten.len();
+    liste_ablegen(&heim, &json!([ja("gpt-y", &json!(["low"]))]));
+    assert!(
+        p.warte(Duration::from_secs(10), |p| p.nachrichten[n..]
+            .iter()
+            .any(|m| m["art"] == "Startwahl")),
+        "the new list did not go out"
+    );
+    let s = letzte_startwahl(&p).expect("Startwahl");
+    assert_eq!(
+        route_von(&s, "cloud-frei")["modelle"],
+        json!([{"harness": "copilot", "namen": ["gpt-y"]}])
+    );
+    ende(prozess, &w);
+    // without `lauf.modellwahl`: no field anywhere
+    let w = Wegwerf::neu("mw-startwahl-ohne");
+    let (prozess, mut p) = dienst(&w, &einstellungen(&Value::Null), None);
+    assert!(
+        p.warte(Duration::from_secs(10), |p| letzte_startwahl(p).is_some()),
+        "no Startwahl"
+    );
+    let s = letzte_startwahl(&p).expect("Startwahl");
+    for r in ["cloud-frei", "cloud-fest", "lokal-zu"] {
+        assert!(route_von(&s, r).get("modelle").is_none(), "{r}: {s}");
+    }
+    // without `lauf.modellwahl` the loop builds nothing on its own: a changed settings file goes out only at the next start or
+    // connection (DI12 point 10), not within more than two turns of `STARTWAHL_TAKT`
+    let mut neu = einstellungen(&Value::Null);
+    neu["routen"][0]["klasse"] = json!("oeffentlich");
+    std::fs::write(w.0.join("einst.json"), neu.to_string()).expect("settings");
+    let n = p.nachrichten.len();
+    let _ = p.warte(Duration::from_millis(5000), |_| false);
+    let _ = p.zustand();
+    assert!(
+        !p.nachrichten[n..].iter().any(|m| m["art"] == "Startwahl"),
+        "a Startwahl without lauf.modellwahl and without a start"
+    );
+    ende(prozess, &w);
+}

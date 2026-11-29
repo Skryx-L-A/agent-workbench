@@ -2121,6 +2121,62 @@ dafür ist nicht gebaut.“; sonst gilt alles unverändert. Die Regeln stehen in
    für `pi` auf der lokalen Route jetzt über den Faden und bleiben unverändert. Kein Fall unter `tests/faelle/` und keine Erwartung unter
    `tests/erwartet/` ändert sich: Kein Fall setzt `lauf.modellwahl`.
 
+## Nachtrag: Kein Modell mit `auto` als Glied und wählbare Modelle in der `Startwahl` (29.11.2026)
+
+Grundlage: Entscheid des Betreibers vom 29.11.2026, kein Modellname mit `auto` als eigenem Glied ist je wählbar (Vertrag `modellwahl`,
+Abschnitt 4, Nachtrag 2: `modellwahl::fuehrt_auto`; Abschnitt 5 (b): `modellwahl::wahl_der_werkbank`; Vertrag 1, Abschnitte „Modell
+`auto`“ und „Sperre `auto`“). Dieser Nachtrag ändert Punkt 3 und Punkt 3a des Nachtrags „Modellwahl beim Start (28.11.2026)“ und DI12
+Punkt 10 an den unten genannten Stellen; sonst gilt alles unverändert. Die Regeln stehen in `rust/crates/dienst/src/rueckfall.rs`
+(`entscheiden`, `werkbank_wahl`, `modelle_der_route`), `src/starten.rs` (`startwahl_von`) und `src/dienst.rs` (`startwahl_pruefen`).
+
+1. **Start mit `auto`-Glied (Punkt 3, dritter Spiegelstrich; Punkt 3a).** Ein Start ohne Merkmal Worker, dessen Modell `auto` als eigenes
+   Glied führt (`modellwahl::fuehrt_auto`, jede Schreibweise), ist ein Start ohne wählbares Modell. Das gilt für jeden Harness, auch für
+   einen ohne Liste (etwa `claude`). Er nimmt nie Weg (a) und geht nie unverändert weiter: nur Weg (b), sonst die Ablehnung
+   `{"grund": <Hinweis der Lage>, "code": "modellwahl.kein_waehlbares_modell", "text": "kein waehlbares Modell"}` wie in Punkt 3a.3. Dasselbe
+   gilt, wenn das Modell des Rückfalls (das feste Modell der Route) ein solches Glied führt; Weg (b) findet dann nie ein Modell, denn er
+   zählt nur das feste Modell der Route und ergibt nie einen solchen Namen. Weg (b) prüft jeden Eintrag mit dem Leser
+   (`modellwahl::wahl_der_werkbank` mit diesem Eintrag als einzigem, der zählt) und danach mit der Prüfung von Vertrag 1 wie bisher.
+   `autopilot` und `gpt-auton` führen kein solches Glied und bleiben wie jedes andere Modell.
+   alt (Punkt 3): „Nie der Weg ohne Modell, nie `auto`: Ein Start ohne Modell (Nachtrag zum Start ohne Modell) wird nicht geprüft und bleibt,
+   wie er kam; ergäbe der Rückfall `auto`, bleibt der Start ebenso, wie er kam, und die Prüfung von Vertrag 1 entscheidet.“
+   alt (Punkt 3a): „Ein Harness ohne Liste (etwa `claude`) bekommt keinen Rückfall und keinen Hinweis“; das gilt jetzt nur für ein Modell
+   ohne `auto`-Glied.
+2. **Unverändert.** Ein Start ohne Modell (`null`, nur `copilot`) bleibt der Weg ohne Modell von Vertrag 1 und wird nicht geprüft. Ohne den
+   Schlüssel `lauf.modellwahl` bleibt jeder Start, wie er kam; dann sperrt „Lauf starten“ ein Modell mit `auto`-Glied mit `lauf.modell_auto`
+   (Vertrag 1, Schritt 4). Grund: Der bestehende Fall `di12_starten_stufen_gueltig` startet `copilot` mit `auto` ohne den Schlüssel und
+   erwartet eine Sitzung; das Paket setzt den Schlüssel immer, wenn das Heim gültig ist. Ein Worker bekommt keinen Rückfall: Seine
+   Startdatei bleibt, wie sie kam, sein Kind bekommt `--worker`, und „Lauf starten“ sperrt ihn mit `lauf.modell_auto`.
+3. **Feld `modelle` der `Startwahl` (DI12 Punkt 10).** Mit dem Schlüssel `lauf.modellwahl` trägt jede Route **ohne** Modell zusätzlich
+   `"modelle": [{"harness": <name>, "namen": [<modell>…]}…]`: je Harness der Tabelle, dessen Routenart die der Route ist und dessen Liste
+   ohne Messung gelesen wird (heute nur `copilot`, die Datei des Halters unter `heim`), die Namen der Liste, die jetzt wählbar sind
+   (`modellwahl::lage` gleich Lage 5, ohne Effort), in der Reihenfolge der Liste. Ohne gültige Liste ist `namen` leer. Ein Name mit
+   `auto`-Glied steht nie dort. Eine Route mit Modell trägt das Feld nicht, und ohne den Schlüssel trägt es keine Route: Jede `Startwahl`
+   von vorher bleibt Byte für Byte gleich, und kein Fall unter `tests/faelle/` ändert sich. Einen lokalen Server fragt die `Startwahl` nie:
+   `pi` und `opencode` haben an jeder lokalen Route der Fassung 2 ein festes Modell.
+4. **Neu bauen ohne Anlass (DI12 Punkt 10, „Wann sie kommt“).** Mit dem Schlüssel `lauf.modellwahl` und mindestens einem Betrachter baut
+   die Schleife die `Startwahl` höchstens alle 2 s neu (`STARTWAHL_TAKT`) und schickt sie allen Betrachtern nur, wenn sich der Inhalt
+   geändert hat. So erreicht eine neue Liste des Halters die Seite ohne einen Start und ohne neue Verbindung. Der Neubau liest zwei Dateien,
+   die Einstellungsdatei und die Liste von `copilot`; er fragt keinen Server. Gemessen unter Linux im Testbau ohne Optimierung (Test
+   `startwahl_mit_heim_und_die_dauer_eines_neubaus`, 100 Neubauten mit einer Liste von 47 Einträgen): Median 0,84 ms, Höchstwert 1,96 ms.
+   Ohne den Schlüssel bleibt es bei „beim Verbinden und bei jedem `Starten`“.
+5. **Gegenproben.** Jede macht den genannten Test rot; die gemessenen roten Zeilen stehen im Ergebnis des Baus.
+
+| Gegenprobe | Punkt | Mutant | Test |
+|---|---|---|---|
+| `auto_bleibt` | 1 | ein Start mit `auto` geht unverändert weiter (der Stand vor diesem Nachtrag) | `tests/modellwahl.rs`, `ein_modell_mit_auto_als_glied_nimmt_nur_die_wahl_der_werkbank` |
+| `glied_uebersehen` | 1 | nur der genaue Name `auto` zählt; `qwen-auto` geht unverändert weiter | dieselbe |
+| `autopilot_gesperrt` | 1 | `autopilot` wird behandelt wie `auto` | dieselbe |
+| `startwahl_mit_auto` | 3 | ein Name mit `auto`-Glied steht in `modelle` | `tests/modellwahl.rs`, `die_startwahl_traegt_die_waehlbaren_modelle_einer_route_ohne_modell` |
+| `route_mit_modell_bekommt_liste` | 3 | das Feld erscheint an einer Route mit Modell | dieselbe |
+
+6. **Prüfmittel.** `tests/modellwahl.rs`: `ein_modell_mit_auto_als_glied_nimmt_nur_die_wahl_der_werkbank` (zwei lokale Routen ohne Server mit
+   `qwen-auto` und `autopilot`; ohne Liste, mit Liste, nur `auto`-Namen, ein Worker) und
+   `die_startwahl_traegt_die_waehlbaren_modelle_einer_route_ohne_modell` (das Feld, ohne Änderung über 5 s keine zweite `Startwahl`, eine neue
+   Liste ohne Start, ohne `lauf.modellwahl` kein Feld und ohne Start keine neue `Startwahl` nach einer geänderten Einstellungsdatei).
+   Einheitstests `startwahl_mit_heim_und_die_dauer_eines_neubaus` (`starten.rs`) und `startwahl_is_built_again_at_most_every_two_seconds`
+   (`dienst.rs`, `startwahl_faellig`: das erste Mal und ab genau 2 s nach dem letzten Mal). Die Zahlen der Mutanten
+   `--in-diff` gegen `development` stehen im Ergebnis des Baus.
+
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen

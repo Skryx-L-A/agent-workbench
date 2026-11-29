@@ -1,0 +1,14 @@
+{
+ "liste": {
+  "fassung": 1,
+  "harness": "pi",
+  "anbieter": "wb-lokal",
+  "quelle": "lokal-v1-models",
+  "stand": "nicht_geprueft",
+  "grund": "nicht_berechtigt",
+  "gemessen_ms": 1000000000,
+  "verworfen": 0,
+  "abgeschnitten": false,
+  "modelle": []
+ }
+}

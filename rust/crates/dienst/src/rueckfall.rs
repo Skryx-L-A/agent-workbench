@@ -9,10 +9,12 @@
 //! of the fallback at once and keeps the note for the list. A worker never takes the fallback: its `lauf` gets `--worker` and stops in
 //! step 4b.
 //!
-//! SECURITY, fail closed towards the rules of the admins: the fallback never names the way without a model and never `auto`, and the
-//! start in the form of the fallback goes through the whole check of contract 1 afterwards (stage 15 `start.modell_route`, stage 18
-//! `start.effort_grenze`); a refusal there is the answer. The fallback runs only with `lauf.modellwahl` and only for a harness that has
-//! a list (`copilot`, `pi`, `opencode`).
+//! SECURITY, fail closed towards the rules of the admins: the fallback never names the way without a model and never a name with
+//! `auto` as a part of its own (`modellwahl::fuehrt_auto`), and the start in the form of the fallback goes through the whole check of
+//! contract 1 afterwards (stage 15 `start.modell_route`, stage 18 `start.effort_grenze`); a refusal there is the answer. The fallback
+//! runs only with `lauf.modellwahl` and only for a harness that has a list (`copilot`, `pi`, `opencode`), with one exception: a start
+//! whose model carries `auto` as a part of its own is a start without a waehlbar model for every harness (point 3a, Nachtrag
+//! 29.11.2026): only way (b), else the end. It never goes on as it came.
 
 use einstellungen::Einstellungen;
 use modellwahl::{Entscheid, Lage, Verfuegbar, Weg};
@@ -86,6 +88,40 @@ fn liste(
         None
     };
     liste
+}
+
+/// The field `modelle` of a route without a model in `Startwahl` (contract `dienst`, DI12 point 10, Nachtrag 29.11.2026): per harness
+/// of the kind of the route whose list is read without a measurement (`copilot`, the file of the holder below `heim`), the names
+/// of its list that are waehlbar now (`modellwahl::lage`, lage 5, without an effort), in the order of the list. Never a name with
+/// `auto` as a part of its own (the reader never calls one waehlbar). A local server is never asked here: the loop sends
+/// `Startwahl`, and `pi` and `opencode` have a fixed model on every local route of version 2.
+pub(crate) fn modelle_der_route(route: &einstellungen::Route, heim: &std::path::Path) -> Value {
+    let jetzt = jetzt_ms();
+    let eintraege: Vec<Value> = crate::starten::HARNESS
+        .iter()
+        .filter(|(h, _, art)| {
+            *art == route.art()
+                && modellwahl::anbieter(h).is_some()
+                && modellwahl::lokal::Lokal::aus(h).is_none()
+        })
+        .map(|(h, _, _)| {
+            let l = liste(h, route, heim, jetzt);
+            let namen: Vec<&str> = l
+                .as_ref()
+                .map(|l| {
+                    l.modelle()
+                        .iter()
+                        .map(modellwahl::Eintrag::modell)
+                        .filter(|m| {
+                            modellwahl::lage(Some(l), h, Some(m), None, jetzt) == Lage::Waehlbar
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            json!({"harness": h, "namen": namen})
+        })
+        .collect();
+    json!(eintraege)
 }
 
 /// The list of a start and the time of the rule it was read at (the time of the start of a measurement).
@@ -201,13 +237,14 @@ fn werkbank_wahl(
         .find_map(|e| {
             let neu = in_form(start, fassung, harness, e.modell(), weg);
             let a = start_form(&neu).ok()?;
-            let waehlbar = modellwahl::lage(
+            // the choice of the shared reader with this entry as the only one that counts: never a name with `auto` as a part
+            let waehlbar = modellwahl::wahl_der_werkbank(
                 Some(l),
                 harness,
                 Some(e.modell()),
                 effort_der_regel(&a, einst),
                 jetzt,
-            ) == Lage::Waehlbar;
+            ) == Some(e.modell());
             (waehlbar && start_pruefen(&a, einst).is_ok()).then_some(neu)
         })
 }
@@ -216,7 +253,10 @@ fn werkbank_wahl(
 /// as it came with no note (`Ok(None)`), or the end without a fallback that holds (`Err`: `modellwahl.kein_waehlbares_modell`, the
 /// note of the lage as `grund`). `heim` is `lauf.modellwahl.heim`. A start without a model (the way of contract 1 without a model),
 /// a harness without a list and a route the settings do not know stay as they came; the check of contract 1 decides about them.
-/// Version 1 has no field `effort`: only the model changes, and "Lauf starten" passes its own effort on (`copilot`: `none`).
+/// A start whose model, or whose fallback model (the fixed one of the route), carries `auto` as a part of its own
+/// (`modellwahl::fuehrt_auto`) is a start without a waehlbar model, for every harness: way (b), else the end; never way (a) and
+/// never as it came (point 3a, Nachtrag 29.11.2026). Version 1 has no field `effort`: only the model changes, and "Lauf starten"
+/// passes its own effort on (`copilot`: `none`).
 pub(crate) fn entscheiden(
     anfrage: &Startanfrage,
     start: &Value,
@@ -225,13 +265,16 @@ pub(crate) fn entscheiden(
     gemessen: Option<Gemessen>,
 ) -> Result<Option<(Value, Hinweis)>, Abgelehnt> {
     let harness = anfrage.harness();
-    if modellwahl::anbieter(harness).is_none() {
+    let modell = (!anfrage.modell_waehlt_cli()).then(|| anfrage.modell());
+    // SECURITY, fail closed: a model with `auto` as a part of its own is never waehlbar (contract `modellwahl`, section 4); such a
+    // start is one without a waehlbar model, also for a harness without a list, which then has no way (b) and ends
+    let ohne_wahl = modell.is_some_and(modellwahl::fuehrt_auto);
+    if modellwahl::anbieter(harness).is_none() && !ohne_wahl {
         return Ok(None);
     }
     let Some(route) = einst.route(anfrage.route()) else {
         return Ok(None);
     };
-    let modell = (!anfrage.modell_waehlt_cli()).then(|| anfrage.modell());
     let Gemessen { liste, jetzt } = gemessen.unwrap_or_else(|| {
         let jetzt = jetzt_ms();
         Gemessen {
@@ -255,17 +298,16 @@ pub(crate) fn entscheiden(
     else {
         return Ok(None);
     };
-    // never `auto` (contract `modellwahl`, section 5 (c)): such a start stays as it came, and the check of contract 1 decides
-    if modell == start::MODELL_AUTO {
-        return Ok(None);
-    }
+    // never a model with `auto` as a part (contract `modellwahl`, section 5 (c)): neither the one of the start nor the fixed one of
+    // the route takes way (a); way (b) never gives such a name, so a fixed one of the route ends
+    let ohne_wahl = ohne_wahl || modellwahl::fuehrt_auto(&modell);
     let fassung = anfrage.fassung();
     let hinweis_von = |werkbank| Hinweis {
         code: hinweis,
         weg,
         werkbank,
     };
-    if a_tragfaehig(harness) {
+    if a_tragfaehig(harness) && !ohne_wahl {
         return Ok(Some((
             in_form(start, fassung, harness, &modell, weg),
             hinweis_von(false),

@@ -27,7 +27,7 @@ pub use hash::sha256_hex;
 pub use kanonisch::kanonisch;
 pub use monate::{
     anhaengen_abgewiesen, anhaengen_gesperrt_in, anhaengen_ordnermarke, anhaengen_probelauf,
-    anhaengen_zeile, anhaengen_zeilen,
+    anhaengen_rueckfall, anhaengen_zeile, anhaengen_zeilen,
 };
 pub use pruefen::{Bruch, Pruefung, ZEILE_MAX, pruefe};
 pub use quelle::{Gefunden, letzte_zeile_der_art, pruefe_quelle};
@@ -334,6 +334,58 @@ pub fn zeile_probelauf(p: &Probelauf, vorher: &str) -> Result<String, Fehler> {
         "fassung": 2,
         "programm": p.programm,
         "sitzung": p.sitzung,
+        "vorher": vorher,
+        "zeit": zeit,
+    }))
+}
+
+/// The data of one line `suche.rueckfall` (contract 5, section 6.5): a search answer that fell back to the lexical
+/// search because the embedding failed. The `aktionsname` and the `ergebnis` are fixed and no fields. The line
+/// carries no query, no note, no address of the embedding service and no error message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rueckfall {
+    /// Time in milliseconds since 1970 (UTC).
+    pub zeit_ms: i64,
+    /// The error of the last attempt of the embedding: one of [`GRUENDE_RUECKFALL`].
+    pub grund: String,
+    /// Key of the route of the session.
+    pub route: String,
+    /// Identifier of the session.
+    pub sitzung: String,
+}
+
+/// The reasons of a line `suche.rueckfall`.
+pub const GRUENDE_RUECKFALL: [&str; 3] = ["keine_verbindung", "frist", "antwort_ungueltig"];
+
+/// The first wrong field in the order `grund`, `route`, `sitzung`, `vorher`.
+fn felder_rueckfall(r: &Rueckfall, vorher: &str) -> Result<(), Fehler> {
+    let reihe = [
+        ("grund", GRUENDE_RUECKFALL.contains(&r.grund.as_str())),
+        ("route", schluessel_ok(&r.route)),
+        ("sitzung", schluessel_ok(&r.sitzung)),
+        ("vorher", ist_sha256(vorher)),
+    ];
+    match reihe.into_iter().find(|(_, ok)| !ok) {
+        Some((feld, _)) => Err(Fehler::FeldUngueltig(feld)),
+        None => Ok(()),
+    }
+}
+
+/// The line `suche.rueckfall` for the data and the `vorher` of the line before it, without the line feed.
+///
+/// # Errors
+/// `feld_ungueltig:<feld>` for the first wrong value in the order `grund`, `route`, `sitzung`, `vorher`; after
+/// that `zeit_ungueltig`.
+pub fn zeile_rueckfall(r: &Rueckfall, vorher: &str) -> Result<String, Fehler> {
+    felder_rueckfall(r, vorher)?;
+    let zeit = zeit_text(r.zeit_ms)?;
+    kanonisch(&json!({
+        "aktionsname": "suche.rueckfall",
+        "ergebnis": "lexikalisch",
+        "fassung": 2,
+        "grund": r.grund,
+        "route": r.route,
+        "sitzung": r.sitzung,
         "vorher": vorher,
         "zeit": zeit,
     }))

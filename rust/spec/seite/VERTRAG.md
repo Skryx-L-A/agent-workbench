@@ -629,3 +629,33 @@ Der Läufer prüft das mit dem Schritt `ImBlick` (Abschnitt Schritte); er scroll
 Als Mutant der Attrappe heißt `ablehnung_ausser_sicht`: Die Attrappe scrollt das Fehlerfeld nicht in den Blick. Er macht
 `se10_ablehnung_im_blick_handy` Schritt 27 rot (das Fehlerfeld der Bühne nach der Ablehnung im Strom liegt unten 189 px außer Sicht); im Fenster der
 Attrappe passt das Feld auch ohne Scrollen in den Blick.
+
+## Nachtrag 29.11.2026: Kein `auto` im Feld „Modell“ (SE6.4)
+
+Grundlage: Entscheid des Betreibers vom 29.11.2026, kein Modellname mit `auto` als eigenem Glied ist je wählbar; Vertrag `dienst`,
+„Nachtrag: Kein Modell mit `auto` als Glied und wählbare Modelle in der `Startwahl` (29.11.2026)“, Punkt 3 (Feld `modelle`); Vertrag 1,
+Abschnitt „Modell `auto`“ („Fehlt `modell` an der Cloud-Route, füllt die Seite nicht `auto` ein“). Dieser Nachtrag ändert SE6.4; sonst gilt
+alles unverändert.
+
+1. **Feld „Modell“ (`modell-wahl`).** Trägt die gewählte Route ein Modell, bleibt es der eine Eintrag. Trägt sie keines, bietet das Feld die
+   Namen aus `routen[].modelle` der `Startwahl` für den gewählten Harness an, in ihrer Reihenfolge; die Wahl bleibt, wenn es ihren Eintrag
+   noch gibt, sonst ist der erste gewählt. Ein Name mit `auto` als eigenem Glied steht nie dort; die Seite lässt ihn als zweite Linie weg,
+   obwohl der Dienst ihn nie schickt. Gibt es keinen Namen (das Feld fehlt, der Harness fehlt darin, oder die Liste ist leer), steht dort
+   genau ein Eintrag „kein Modell“ mit leerem Wert. Ein Wechsel der Route oder des Harness füllt das Feld neu.
+   alt: „`modell-wahl` bleibt ein Auswahlfeld mit **genau einem** Eintrag: dem Modell der gewählten Route, bei `null` dem Eintrag `auto`; er
+   ist gewählt.“
+2. **Absenden ohne Modell.** Steht nur „kein Modell“ im Feld, schickt Absenden kein `POST /starten`. Das Fehlerfeld zeigt den Code
+   `modellwahl.kein_waehlbares_modell` (der Code des Dienstes für dasselbe Ende) und den Text „Für diese Route ist gerade kein Modell
+   wählbar“; die Ansage sagt den Text, und das Fehlerfeld kommt wie nach einer Ablehnung ins Blickfeld (B71, `Kern::fehler_nr`). Ein Start trägt nie `auto` und nie `null` als Modell. Gebaut: `Startform::modell_fehlt`,
+   `Kern::kein_modell` (`rust/crates/ansicht/src/start.rs`, `kern.rs`; die Prüfung im Absenden in `fenster.rs`).
+3. **Geänderte Fälle.** In `se6_modell_auto` und `se6_route_ohne_effort` sind nur die `auto`-Schritte geändert: Ein Schritt `Testid` für
+   `modell-wahl` mit dem Eintrag `auto` erwartet jetzt den Eintrag „kein Modell“, und ein Schritt `Starts` mit einem Start mit `modell`
+   `auto` erwartet jetzt keinen Start (`[]`). Name und Beschreibung der Fälle sind unverändert. Alle anderen Fälle bleiben Byte für Byte
+   gleich. alt: Die Schritte erwarteten den Eintrag `auto` und einen Start mit `"modell": "auto"`.
+4. **Neue Fälle** (je Satz): `se6_modelle_der_route` (die Namen der Route für den gewählten Harness, das erste gewählt, kein Name mit
+   `auto`-Glied, ein Harness ohne Namen zeigt „kein Modell“, der Start trägt das gewählte Modell) und `se6_kein_modell_sendet_nichts`
+   (leere Liste: kein Start, Fehlerfeld mit Code und Text, Ansage; danach startet eine Route mit Modell).
+5. **Mutanten.** `modell_ohne_auto` heißt jetzt `modell_doch_auto`: Eine Route ohne wählbares Modell zeigt den Eintrag `auto` statt „kein
+   Modell“ und schickt damit einen Start mit `auto`. alt: „`modell_ohne_auto` | SE6.4 | eine Route ohne Modell ergibt einen leeren Eintrag
+   statt `auto`“. Neu: `leer_sendet` (Absenden ohne wählbares Modell schickt doch einen Start) und `modelle_ignoriert` (die Seite liest
+   `routen[].modelle` nicht). Kein Mutant fällt weg.

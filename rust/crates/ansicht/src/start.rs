@@ -9,10 +9,17 @@ use serde_json::{Value, json};
 
 /// The entry for no customer; it sends `null`.
 pub const OHNE_KUNDE: &str = "ohne Kunde";
-/// The model that holds without a model of the route.
+/// The name `auto`. The form never fills it and never sends it (Nachtrag 29.11.2026); the constant stays for callers that check
+/// against it, such as the tests of the app window.
 pub const MODELL_AUTO: &str = "auto";
+/// The text of the one entry of the field `Modell` when nothing is waehlbar for the route and the harness; its value is empty, and
+/// submitting sends no start ([`Startform::modell_fehlt`]; contract `seite`, SE6.4, Nachtrag 29.11.2026). Never `auto`, never `null`.
+pub const KEIN_MODELL: &str = crate::woerter::KEIN_MODELL;
 /// The entry of the field `Effort` that sends `null` (contract `start`, message `Startwahl` with efforts).
 pub const VORGABE_HARNESS: &str = crate::woerter::VORGABE_DES_PROGRAMMS;
+
+/// The waehlbar models of one route per harness: `(harness, names)` in the order of `Startwahl`.
+pub type ModelleJeHarness = Vec<(String, Vec<String>)>;
 
 /// One option: value and visible text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,8 +83,11 @@ pub struct Startform {
     pub kunde: Wahlfeld,
     /// Working folder.
     pub arbeitsordner: String,
-    /// The model of each route (`None`: `auto`); empty until the first `Startwahl`.
+    /// The model of each route (`None`: the route has none); empty until the first `Startwahl`.
     pub modelle: Vec<(String, Option<String>)>,
+    /// The waehlbar models of each route without a model, per harness (`routen[].modelle` of `Startwahl`, Nachtrag 29.11.2026), in
+    /// the order of the message; a route or a harness without them has none.
+    pub waehlbar: Vec<(String, ModelleJeHarness)>,
     /// Whether a `Startwahl` came.
     pub startwahl_da: bool,
     /// Whether the last `Startwahl` has version 2: the service takes the start structure of version 2 (`name` and `effort`).
@@ -124,6 +134,7 @@ impl Default for Startform {
             ),
             arbeitsordner: String::new(),
             modelle: Vec::new(),
+            waehlbar: Vec::new(),
             startwahl_da: false,
             fassung2: false,
             name: String::new(),
@@ -152,6 +163,39 @@ fn ohne_kunde() -> Eintrag {
 
 fn text(v: Option<&Value>) -> Option<&str> {
     v.and_then(Value::as_str).filter(|s| !s.is_empty())
+}
+
+/// `modelle` of a route of `Startwahl`: per harness its names, `[{"harness": …, "namen": […]}]`; an entry or a name that is no
+/// non-empty text is left out, and so is a name with `auto` as a part of its own (the service never sends one; fail closed).
+fn waehlbar_lesen(route: &Value) -> ModelleJeHarness {
+    route
+        .get("modelle")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| {
+            let h = text(e.get("harness"))?.to_owned();
+            let namen = e
+                .get("namen")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|n| text(Some(n)))
+                .filter(|n| !fuehrt_auto(n))
+                .map(str::to_owned)
+                .collect();
+            Some((h, namen))
+        })
+        .collect()
+}
+
+/// `true` if `modell` carries `auto` as a part of its own, in any case; the parts lie between `.`, `-`, `_`, `:`, `/`, `@` and
+/// `+` (the rule of contract `modellwahl`, section 4; the view is a wasm crate without the reader, so it checks the same rule here as
+/// a second line only).
+fn fuehrt_auto(modell: &str) -> bool {
+    modell
+        .split(['.', '-', '_', ':', '/', '@', '+'])
+        .any(|t| t.eq_ignore_ascii_case("auto"))
 }
 
 impl Startform {
@@ -198,6 +242,10 @@ impl Startform {
         self.modelle = mit_schluessel
             .into_iter()
             .map(|(s, m)| (s.to_owned(), m))
+            .collect();
+        self.waehlbar = routen
+            .iter()
+            .filter_map(|r| Some((text(r.get("schluessel"))?.to_owned(), waehlbar_lesen(r))))
             .collect();
         self.fassung2 = fassung == 2;
         self.efforts = if self.fassung2 {
@@ -249,16 +297,44 @@ impl Startform {
         }
     }
 
-    /// The field `Modell` has exactly one entry after a `Startwahl`: the model of the chosen route, else `auto`.
+    /// The field `Modell` after a `Startwahl` (SE6.4, Nachtrag 29.11.2026): the one model of the chosen route; for a route without a
+    /// model the waehlbar models of the route for the chosen harness, the choice staying when its entry stays, else the first; without
+    /// any the one entry [`KEIN_MODELL`] with the empty value. Never `auto`.
     fn modell_fuellen(&mut self) {
-        let m = self
+        let fest = self
             .modelle
             .iter()
             .find(|(r, _)| *r == self.route.wert)
-            .and_then(|(_, m)| m.clone())
-            .unwrap_or_else(|| MODELL_AUTO.to_owned());
-        self.modell = Wahlfeld::neu(vec![Eintrag::gleich(&m)], None);
+            .and_then(|(_, m)| m.clone());
+        let eintraege = if let Some(m) = fest {
+            vec![Eintrag::gleich(&m)]
+        } else {
+            let namen: Vec<Eintrag> = self
+                .waehlbar
+                .iter()
+                .find(|(r, _)| *r == self.route.wert)
+                .and_then(|(_, h)| h.iter().find(|(h, _)| *h == self.harness.wert))
+                .map(|(_, n)| n.iter().map(|m| Eintrag::gleich(m)).collect())
+                .unwrap_or_default();
+            if namen.is_empty() {
+                vec![Eintrag {
+                    wert: String::new(),
+                    text: KEIN_MODELL.to_owned(),
+                }]
+            } else {
+                namen
+            }
+        };
+        let bisher = self.modell.wert.clone();
+        self.modell = Wahlfeld::neu(eintraege, Some(&bisher));
         self.effort_fuellen();
+    }
+
+    /// Whether the form has no model to send (SE6.4, Nachtrag 29.11.2026): after a `Startwahl` the field `Modell` holds only
+    /// [`KEIN_MODELL`]. Submitting then sends nothing and shows [`crate::woerter::KEIN_MODELL_WAEHLBAR`].
+    #[must_use]
+    pub fn modell_fehlt(&self) -> bool {
+        self.startwahl_da && self.modell.wert.is_empty()
     }
 
     /// The field `Effort` after the choice of route and harness: the allowed efforts of the entry of the harness in the route, with
@@ -299,11 +375,11 @@ impl Startform {
         self.fassung2 && !self.effort.eintraege.is_empty()
     }
 
-    /// A new choice of the harness; with version 2 the field `Effort` follows it.
+    /// A new choice of the harness; after a `Startwahl` the model (the waehlbar models are per harness) and the field `Effort` follow it.
     pub fn harness_waehlen(&mut self, wert: &str) {
         wert.clone_into(&mut self.harness.wert);
         if self.startwahl_da {
-            self.effort_fuellen();
+            self.modell_fuellen();
         }
     }
 
@@ -367,11 +443,57 @@ mod tests {
         );
         assert_eq!(f.kunde.wert, "");
         assert_eq!(f.modell.eintraege, vec![Eintrag::gleich("m1")]);
+        assert!(!f.modell_fehlt());
         f.route_waehlen("r2");
-        assert_eq!(f.modell.wert, MODELL_AUTO);
+        assert_eq!(
+            f.modell.eintraege,
+            vec![Eintrag {
+                wert: String::new(),
+                text: KEIN_MODELL.to_owned()
+            }]
+        );
+        assert!(f.modell_fehlt());
         f.kunde.wert = "k1".into();
         assert_eq!(f.struktur()["kunde"], "k1");
-        assert_eq!(f.struktur()["modell"], MODELL_AUTO);
+    }
+
+    /// Nachtrag 29.11.2026: a route without a model offers the waehlbar models of `Startwahl` for the chosen harness, the first
+    /// chosen; another harness has its own (or none: [`KEIN_MODELL`]); a name with `auto` as a part never stands there.
+    #[test]
+    fn a_route_without_a_model_offers_the_waehlbar_models_never_auto() {
+        let mut f = Startform::default();
+        f.startwahl(&json!({"fassung": 1, "harness": [{"name": "copilot"}, {"name": "claude"}],
+            "routen": [{"schluessel": "frei", "modell": null,
+                        "modelle": [{"harness": "copilot", "namen": ["gpt-x", "auto", "gpt-y-Auto", "autopilot", ""]}]},
+                       {"schluessel": "fest", "modell": "m1"}],
+            "kunden": []}));
+        let werte = |f: &Startform| {
+            f.modell
+                .eintraege
+                .iter()
+                .map(|e| e.wert.clone())
+                .collect::<Vec<_>>()
+        };
+        // the choice of the harness stays `claude` (the sample before the `Startwahl`): it has no models on this route
+        assert_eq!(f.harness.wert, "claude");
+        assert!(f.modell_fehlt());
+        assert_eq!(f.modell.eintraege[0].text, KEIN_MODELL);
+        f.harness_waehlen("copilot");
+        assert_eq!(werte(&f), ["gpt-x", "autopilot"]);
+        assert_eq!(f.modell.wert, "gpt-x");
+        f.modell.wert = "autopilot".into();
+        assert_eq!(f.struktur()["modell"], "autopilot");
+        f.harness_waehlen("claude");
+        assert!(f.modell_fehlt());
+        f.harness_waehlen("copilot");
+        assert_eq!(f.modell.wert, "gpt-x");
+        f.route_waehlen("fest");
+        assert_eq!(werte(&f), ["m1"]);
+        // a route without `modelle` (a service without the list): nothing waehlbar
+        f.startwahl(&json!({"fassung": 1, "harness": [{"name": "copilot"}], "routen": [{"schluessel": "frei", "modell": null}],
+            "kunden": []}));
+        assert!(f.modell_fehlt());
+        assert!(fuehrt_auto("a.AUTO.b") && !fuehrt_auto("autopilot") && !fuehrt_auto("gpt-auton"));
     }
 
     #[test]

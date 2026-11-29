@@ -144,7 +144,7 @@ impl Plan {
 
 /// The journal line of one own query at the target `ziel` (a name that passed [`crate::modellwahl::ziel_gilt`]):
 /// [`PRAEFIX`] and the canonical JSON object with exactly `anlass`, `ergebnis` ([`GEMESSEN`], a reason of a list
-/// `nicht_geprueft` or [`LECK`]), `status` (the HTTP status, `null` before the head of the target) and `ziel`, then LF.
+/// `nicht_geprueft` such as `nicht_berechtigt` after 401 or 403, or [`LECK`]), `status` (the HTTP status, `null` before the head of the target) and `ziel`, then LF.
 /// No path, no head, no model name, no value.
 #[must_use]
 pub fn zeile(anlass: Anlass, ziel: &str, ergebnis: &str, status: Option<u16>) -> String {
@@ -306,6 +306,15 @@ mod tests {
                 None
             ),
             "halter.eigenabfrage: {\"anlass\":\"liste\",\"ergebnis\":\"quelle_nicht_erreichbar\",\"status\":null,\"ziel\":\"api.business.githubcopilot.com\"}\n"
+        );
+        assert_eq!(
+            zeile(
+                Anlass::Liste,
+                "api.business.githubcopilot.com",
+                crate::modellwahl::NICHT_BERECHTIGT,
+                Some(401)
+            ),
+            "halter.eigenabfrage: {\"anlass\":\"liste\",\"ergebnis\":\"nicht_berechtigt\",\"status\":401,\"ziel\":\"api.business.githubcopilot.com\"}\n"
         );
     }
 }
