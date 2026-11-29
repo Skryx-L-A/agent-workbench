@@ -44,6 +44,9 @@ pruefbau = []
 # images (`PR_SET_DUMPABLE 0`, `RLIMIT_CORE` 1/1; decision of 21.11.2026). The crate returns reasons; `src/abschirmung.rs` turns them into exit code 5.
 [dependencies]
 einstellungen = { path = "../einstellungen" }
+# frist (path, leaf crate of the workspace without dependencies; no new package): every read of a socket with a time limit goes
+# through `frist::Strom`, so that a signal never ends it early (the rule of the crate, decision of 29.11.2026).
+frist = { path = "../frist" }
 kernabbild = { path = "../kernabbild" }
 # modellwahl (path, crate of the workspace; no new package, its dependencies einstellungen, rustix and native-tls are in the graph
 # already): the shared reader of the model list and the rule "waehlbar" for the fallback of a start by the human (Nachtrag
@@ -67,6 +70,11 @@ start = { path = "../start" }
 stelle = { path = "../stelle" }
 traeger = { path = "../traeger" }
 zustandskern = { path = "../zustandskern" }
+
+# The test help of `frist` (feature `testhilfe`, never in the delivered build): the lock and the stop of the own process for the
+# reproductions of `EINTR` (Linux).
+[dev-dependencies]
+frist = { path = "../frist", features = ["testhilfe"] }
 
 # nix 0.28 (macOS only, default features off, feature `socket` only; the version in Cargo.lock, no second version): the check of the peer of the
 # report of `lauf` (contract `dienst`, section 18 point 3). `getsockopt` with `LocalPeerCred` (uid) and `LocalPeerPid` (pid); `rustix` 1.1.6

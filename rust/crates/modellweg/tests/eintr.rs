@@ -209,3 +209,37 @@ fn ein_signal_beendet_ein_lesen_mit_der_lesefrist_nicht() {
     ziel.join().expect("stand-in");
     assert_eq!(gelesen, Ok(b"abc".to_vec()), "a signal ended the read");
 }
+
+/// The client of the holder (`halter.rs`, `Klient`): a read of an answer with its limit through `frist::Strom`. Stops
+/// that come faster than the limit must neither end the wait early nor stretch it: the read ends as a passed deadline
+/// (`Ok(None)`) about at its limit. A read that starts again with the whole limit after each `EINTR` waits as long as the
+/// stops go on.
+#[test]
+fn ein_signal_verlaengert_das_warten_auf_den_halter_nicht() {
+    let gesperrt = sperre();
+    let (a, _halter) = UnixStream::pair().expect("pair");
+    let k = modellweg::halter::Klient::auf(a);
+    k.frist(Some(Duration::from_millis(300))).expect("limit");
+    let (tx, rx) = mpsc::channel();
+    let leser = thread::spawn(move || {
+        let mut k = k;
+        let t = std::time::Instant::now();
+        let r = k.zeile_oder_nichts().map(|z| z.is_some());
+        tx.send((r, t.elapsed())).expect("result");
+    });
+    let beginn = std::time::Instant::now();
+    let ergebnis = loop {
+        if let Ok(e) = rx.try_recv() {
+            break e;
+        }
+        assert!(
+            beginn.elapsed() < Duration::from_secs(3),
+            "the read of the client outlasted its limit while the stops went on"
+        );
+        anhalten_und_fortsetzen(&gesperrt).expect("stop and go on");
+    };
+    leser.join().expect("reader");
+    let (r, dauer) = ergebnis;
+    assert_eq!(r, Ok(false), "no line came, the deadline passed");
+    assert!(dauer < Duration::from_millis(1500), "{dauer:?}");
+}

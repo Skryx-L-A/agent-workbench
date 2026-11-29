@@ -18,7 +18,7 @@
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 #[cfg(unix)]
-use std::os::unix::net::UnixStream;
+use std::os::unix::net::{UnixDatagram, UnixStream};
 use std::time::{Duration, Instant};
 
 #[cfg(feature = "testhilfe")]
@@ -74,6 +74,42 @@ impl Sockel for UnixStream {
 impl Sockel for &UnixStream {
     fn frist_setzen(&self, lesen: bool, d: Duration) -> io::Result<()> {
         (**self).frist_setzen(lesen, d)
+    }
+}
+
+/// A datagram socket as a [`Sockel`]: a read is one `recv`, a write one `send`, both on a connected socket
+/// (`UnixDatagram::connect` or `UnixDatagram::pair`). A read through [`Strom`] then waits for one datagram within the time
+/// left, and `EINTR` is no end of the wait. Flushing does nothing: a datagram leaves with its `send`.
+#[cfg(unix)]
+#[derive(Debug, Clone, Copy)]
+pub struct Datagramm<'a>(pub &'a UnixDatagram);
+
+#[cfg(unix)]
+impl Read for Datagramm<'_> {
+    fn read(&mut self, puffer: &mut [u8]) -> io::Result<usize> {
+        self.0.recv(puffer)
+    }
+}
+
+#[cfg(unix)]
+impl Write for Datagramm<'_> {
+    fn write(&mut self, daten: &[u8]) -> io::Result<usize> {
+        self.0.send(daten)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(unix)]
+impl Sockel for Datagramm<'_> {
+    fn frist_setzen(&self, lesen: bool, d: Duration) -> io::Result<()> {
+        if lesen {
+            self.0.set_read_timeout(Some(d))
+        } else {
+            self.0.set_write_timeout(Some(d))
+        }
     }
 }
 
@@ -457,6 +493,57 @@ mod tests {
         assert_eq!(s.read_timeout().expect("get"), Some(e));
         s.frist_setzen(false, d).expect("write limit");
         assert_eq!(s.write_timeout().expect("get"), Some(d));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_datagram_socket_takes_the_limit_of_its_side() {
+        let (s, _drin) = UnixDatagram::pair().expect("pair");
+        let d = Duration::from_millis(1500);
+        Datagramm(&s).frist_setzen(true, d).expect("read limit");
+        assert_eq!(s.read_timeout().expect("get"), Some(d));
+        assert_eq!(s.write_timeout().expect("get"), None);
+        let e = Duration::from_millis(2500);
+        Datagramm(&s).frist_setzen(false, e).expect("write limit");
+        assert_eq!(s.write_timeout().expect("get"), Some(e));
+        assert_eq!(s.read_timeout().expect("get"), Some(d));
+    }
+
+    /// One `read` through [`Strom`] is one datagram, one `write` one `send`; with nothing to read the read ends at the
+    /// end of its time (`WouldBlock` of the socket or `TimedOut` of the adapter), never later than the safety limit.
+    #[cfg(unix)]
+    #[test]
+    fn a_datagram_goes_through_the_adapter_whole_and_ends_at_its_limit() {
+        let (s, drin) = UnixDatagram::pair().expect("pair");
+        // safety limits: the adapter sets its own on `s` before each call, so the read without data ends at its 200 ms;
+        // a limit that was not set ends at 3 s instead, and the check of the time below fails
+        s.set_read_timeout(Some(Duration::from_secs(3)))
+            .expect("limit");
+        drin.set_read_timeout(Some(Duration::from_secs(5)))
+            .expect("limit");
+        let mut strom = Strom::mit_frist(Datagramm(&s), Duration::from_secs(5));
+        assert_eq!(strom.write(b"frage").expect("send"), 5);
+        strom.flush().expect("flush");
+        let mut b = [0_u8; 16];
+        assert_eq!(drin.recv(&mut b).expect("recv"), 5);
+        assert_eq!(&b[..5], b"frage");
+        drin.send(b"eins").expect("send");
+        drin.send(b"zwei!").expect("send");
+        assert_eq!(strom.read(&mut b).expect("first"), 4);
+        assert_eq!(&b[..4], b"eins");
+        assert_eq!(strom.read(&mut b).expect("second"), 5);
+        assert_eq!(&b[..5], b"zwei!");
+        let t = Instant::now();
+        let mut kurz = Strom::mit_frist(Datagramm(&s), Duration::from_millis(200));
+        let fehler = kurz.read(&mut b).expect_err("nothing to read");
+        assert!(
+            matches!(
+                fehler.kind(),
+                io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+            ),
+            "{fehler:?}"
+        );
+        assert!(t.elapsed() < Duration::from_secs(2), "{:?}", t.elapsed());
     }
 
     #[test]

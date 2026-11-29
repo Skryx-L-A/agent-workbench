@@ -71,8 +71,11 @@ fn namen() -> Vec<String> {
     namen
 }
 
-/// How long one case may take before it counts as hanging (the limit of a step `Warte` is 20 s).
-const GRENZE: Duration = Duration::from_secs(5);
+/// How long one case may take before it counts as hanging. A step `Warte` of the library run ends without progress after
+/// 3 s and at the latest after six deadlines, 18 s (contract `traeger`, Nachtrag "Frist nach Fortschritt"); the limit lies
+/// above that, so a slow start of a child is judged by the deadline of the step, and a case that hangs is still red.
+/// Until 29.11.2026 it was 5 s.
+const GRENZE: Duration = Duration::from_secs(25);
 
 /// Runs the program with the case on standard input: exit code and parsed standard output. A program that is still running
 /// after `GRENZE` is killed and gives no exit code.

@@ -607,7 +607,7 @@ fn signal_bei(punkt: &str, signal: &str) -> (Aufbau, String, Output) {
         .env("WB_ANMELDEN_PROBE_MARKE", &marke);
     let mut kind = c.spawn().expect("spawn");
     assert!(
-        gemeinsam::warte_auf(&marke, Duration::from_secs(10)),
+        gemeinsam::warte_auf_marke(&mut kind, &marke, Duration::from_secs(10)),
         "{punkt}: the probe was reached"
     );
     gemeinsam::signal_senden(signal, kind.id());
@@ -1135,7 +1135,7 @@ fn mit_eingriff(a: &Aufbau, args: &[&str], punkt: &str, dazwischen: impl FnOnce(
         .env("WB_ANMELDEN_PROBE_MARKE", &marke);
     let mut kind = c.spawn().expect("spawn");
     assert!(
-        gemeinsam::warte_auf(&marke, Duration::from_secs(10)),
+        gemeinsam::warte_auf_marke(&mut kind, &marke, Duration::from_secs(10)),
         "{punkt}: the probe was reached"
     );
     dazwischen();
@@ -1493,7 +1493,11 @@ fn the_takeover_runs_undumpable_and_without_core_files() {
     c.env("WB_ANMELDEN_PROBE", "warten:vor-schreiben")
         .env("WB_ANMELDEN_PROBE_MARKE", &marke);
     let mut kind = c.spawn().expect("spawn");
-    assert!(gemeinsam::warte_auf(&marke, Duration::from_secs(10)));
+    assert!(gemeinsam::warte_auf_marke(
+        &mut kind,
+        &marke,
+        Duration::from_secs(10)
+    ));
     kein_kernabbild("takeover", kind.id(), &a);
     gemeinsam::signal_senden("TERM", kind.id());
     gemeinsam::warte_auf_ende(&mut kind, Duration::from_secs(15));

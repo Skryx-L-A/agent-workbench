@@ -515,6 +515,23 @@ pub fn warte_auf(pfad: &Path, frist: Duration) -> bool {
     pfad.exists()
 }
 
+/// Waits for a file that the running program `kind` writes (the mark of a probe), at most `frist`. Ends at once with
+/// `false` when the program has ended without the file: a program that stops before the probe makes the test red at
+/// once instead of after the whole deadline (several such waits made a mutant of `ohne_token` time out).
+pub fn warte_auf_marke(kind: &mut Child, pfad: &Path, frist: Duration) -> bool {
+    let ende = Instant::now() + frist;
+    while Instant::now() < ende {
+        if pfad.exists() {
+            return true;
+        }
+        if kind.try_wait().expect("wait").is_some() {
+            return pfad.exists();
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    pfad.exists()
+}
+
 /// Waits for the end of the child, at most `frist`; kills it and fails after that.
 pub fn warte_auf_ende(kind: &mut Child, frist: Duration) {
     let ende = Instant::now() + frist;

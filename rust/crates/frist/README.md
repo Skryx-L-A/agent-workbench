@@ -41,6 +41,8 @@ A reader that counts `Interrupted` as the end, a fault or a reason gives a wrong
   crate around its socket and a stand-in of a test implement it themselves.
 - `Strom<S>`: `neu`, `mit_frist`, `ende`, `ende_setzen`, `innen`, `innen_mut`, `zerlegen`; `Read` and `Write` for `S: Sockel`.
   A read or write on `innen()` bypasses the adapter.
+- `Datagramm<'a>(&'a UnixDatagram)` (Unix): a datagram socket as a `Sockel`; a read is one `recv`, a write one `send` on a
+  connected socket, flushing does nothing. A crate takes it instead of its own wrapper.
 - `verbinden(&[SocketAddr], ende) -> io::Result<Strom<TcpStream>>`: the first address that takes the connection before the
   end, each try with the rest as its limit. `TimedOut` without a try when the time is up, the error of the last try when none
   connected, `InvalidInput` for an empty list. `TcpStream::connect_timeout` tries its wait again after `EINTR` itself.

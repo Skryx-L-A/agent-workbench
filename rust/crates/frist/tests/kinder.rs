@@ -19,13 +19,13 @@
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::net::UnixStream;
+use std::os::unix::net::{UnixDatagram, UnixStream};
 use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use frist::Strom;
 use frist::testhilfe::{self, HOECHSTENS, Kinderquelle};
+use frist::{Datagramm, Strom};
 
 /// Threads of the source of children.
 const FAEDEN: usize = 4;
@@ -163,6 +163,42 @@ fn a_stop_of_the_process_never_ends_a_read_through_the_adapter() {
         e.unterbrochen() > 0,
         "the bare socket saw no EINTR: {:?}",
         e.ohne
+    );
+}
+
+/// The same proof for a datagram socket ([`Datagramm`]): one reader through the adapter and one on the bare socket, a
+/// datagram of one byte per round and a stop and go on of the process after each; an empty datagram ends both readers
+/// (a read of it gives 0, the end of [`lesen`]).
+#[test]
+fn a_stop_of_the_process_never_ends_a_read_of_a_datagram_through_the_adapter() {
+    let gesperrt = testhilfe::sperre();
+    let ende = Instant::now() + GRENZE;
+    let (s_mit, w_mit) = UnixDatagram::pair().expect("pair");
+    let (s_ohne, w_ohne) = UnixDatagram::pair().expect("pair");
+    s_ohne.set_read_timeout(Some(GRENZE)).expect("limit");
+    let mit = thread::spawn(move || lesen(Strom::neu(Datagramm(&s_mit), ende)));
+    let ohne = thread::spawn(move || lesen(Datagramm(&s_ohne)));
+    for _ in 0..STOPP_RUNDEN {
+        w_mit.send(b"x").expect("send");
+        w_ohne.send(b"x").expect("send");
+        thread::sleep(TAKT);
+        testhilfe::anhalten_und_fortsetzen(&gesperrt).expect("stop and go on");
+    }
+    w_mit.send(b"").expect("end");
+    w_ohne.send(b"").expect("end");
+    let mit = mit.join().expect("reader");
+    let ohne = ohne.join().expect("reader");
+    eprintln!("datagramm stopps={STOPP_RUNDEN} mit={mit:?} ohne={ohne:?}");
+    assert_eq!(
+        (mit.bytes, mit.unterbrochen, mit.andere),
+        (STOPP_RUNDEN, 0, 0),
+        "{mit:?}"
+    );
+    assert_eq!((ohne.bytes, ohne.andere), (STOPP_RUNDEN, 0), "{ohne:?}");
+    // the counter probe: the bare datagram socket sees the signal
+    assert!(
+        ohne.unterbrochen > 0,
+        "the bare socket saw no EINTR: {ohne:?}"
     );
 }
 

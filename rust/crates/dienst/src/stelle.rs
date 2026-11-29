@@ -202,9 +202,10 @@ pub(crate) fn fragen(
         return Err(NICHT_ERREICHBAR);
     }
     verbindung.write_all(&zeile).map_err(|_| NICHT_ERREICHBAR)?;
-    verbindung.lesefrist(Some(ANTWORT_FRIST));
-    // the answer with its LF is at most RAHMEN_MAX bytes, as the frame
-    let mut leser = BufReader::new(verbindung).take(u64::try_from(RAHMEN_MAX).unwrap_or(0));
+    // each read within ANTWORT_FRIST, through `frist`: `EINTR` is no failure. The answer with its LF is at most RAHMEN_MAX
+    // bytes, as the frame
+    let leser = crate::fristen::Takt::neu(crate::fristen::Kanal::neu(verbindung), ANTWORT_FRIST);
+    let mut leser = BufReader::new(leser).take(u64::try_from(RAHMEN_MAX).unwrap_or(0));
     let mut antwort = Vec::new();
     let n = leser
         .read_until(b'\n', &mut antwort)

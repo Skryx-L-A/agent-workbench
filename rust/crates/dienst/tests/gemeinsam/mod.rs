@@ -34,6 +34,38 @@ const ART_STUMM: u8 = 0x11;
 const ART_ZUSTAND: u8 = 0x12;
 const ART_KERNFEHLER: u8 = 0x13;
 
+/// A socket of a test whose time limit the system may refuse, for every read through `frist::Strom`. macOS refuses `SO_RCVTIMEO`
+/// with `EINVAL` once the other side has closed (measured 29.11.2026), also while its last bytes still wait to be read; the read
+/// itself then gives those bytes and the end (`Ok(0)`), so the refusal is no reason to stop (like `Nachsichtig` of the service).
+pub struct Nachsichtig<'a>(pub &'a UnixStream);
+
+impl Read for Nachsichtig<'_> {
+    fn read(&mut self, puffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(puffer)
+    }
+}
+
+impl Write for Nachsichtig<'_> {
+    fn write(&mut self, daten: &[u8]) -> std::io::Result<usize> {
+        self.0.write(daten)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+impl frist::Sockel for Nachsichtig<'_> {
+    fn frist_setzen(&self, lesen: bool, d: Duration) -> std::io::Result<()> {
+        let _ = if lesen {
+            self.0.set_read_timeout(Some(d))
+        } else {
+            self.0.set_write_timeout(Some(d))
+        };
+        Ok(())
+    }
+}
+
 /// A throw-away folder below `/tmp` (mode 0700), removed at the end. The socket folder `o` inside has mode 0700 too.
 pub struct Wegwerf(pub PathBuf);
 

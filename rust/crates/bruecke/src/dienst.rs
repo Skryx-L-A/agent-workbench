@@ -96,6 +96,8 @@ pub(crate) fn starten_mit_frist(
         .map_err(|_| DIENST)?;
     let ende = Instant::now() + frist;
     let mut buf: Vec<u8> = Vec::new();
+    // every read through `frist` until `ende`, again after `EINTR`; the end of the time is `TimedOut`
+    let mut leser = frist::Strom::neu(crate::fristen::Nachsichtig(&mut d), ende);
     let antwort = loop {
         loop {
             let vorher = buf.len();
@@ -110,14 +112,8 @@ pub(crate) fn starten_mit_frist(
                 return Ok(a);
             }
         }
-        let rest = ende.saturating_duration_since(Instant::now());
-        if rest.is_zero() {
-            break Err(ZEIT);
-        }
-        // macOS refuses a timeout on a socket whose peer has closed (EINVAL); the read then ends at once, so the error is no reason to stop
-        let _ = d.set_read_timeout(Some(rest));
         let mut stueck = vec![0u8; 65_536];
-        match d.read(&mut stueck) {
+        match leser.read(&mut stueck) {
             Ok(0) => break Err(DIENST),
             Ok(n) => buf.extend_from_slice(&stueck[..n]),
             Err(e)

@@ -104,7 +104,11 @@ mod tests {
             .set_read_timeout(Some(Duration::from_secs(5)))
             .expect("timeout");
         let mut puffer = [0_u8; 64];
-        let n = empfaenger.recv(&mut puffer).expect("one datagram");
+        let n = std::io::Read::read(
+            &mut frist::Strom::mit_frist(frist::Datagramm(empfaenger), Duration::from_secs(5)),
+            &mut puffer,
+        )
+        .expect("one datagram");
         puffer[..n].to_vec()
     }
 

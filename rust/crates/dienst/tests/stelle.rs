@@ -357,7 +357,8 @@ impl Lokal {
                     return Some((a, wert));
                 }
             }
-            match self.strom.read(&mut p) {
+            // through `frist` until `ende`: `EINTR` is no end of the connection
+            match frist::Strom::neu(gemeinsam::Nachsichtig(&self.strom), ende).read(&mut p) {
                 Ok(0) => return None,
                 Ok(n) => self.puffer.extend_from_slice(&p[..n]),
                 Err(e)

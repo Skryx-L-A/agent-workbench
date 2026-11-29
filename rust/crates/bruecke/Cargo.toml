@@ -22,10 +22,18 @@ path = "src/main.rs"
 # kernabbild (path, crate of the workspace; no new package): the first step of the program shields the memory of the process from core
 # images (`PR_SET_DUMPABLE 0`, `RLIMIT_CORE` 1/1; decision of 21.11.2026). The crate returns reasons; `src/abschirmung.rs` turns them into exit code 5.
 [dependencies]
+# frist (path, leaf crate of the workspace without dependencies; no new package): every read of a socket with a time limit goes
+# through `frist::Strom`, so that a signal never ends it early (the rule of the crate, decision of 29.11.2026).
+frist = { path = "../frist" }
 kernabbild = { path = "../kernabbild" }
 rustix = { version = "1", default-features = false, features = ["std", "process", "fs"] }
 serde_json = "1"
 signal-hook = "0.4"
+
+# The test help of `frist` (feature `testhilfe`, never in the delivered build): the lock and the stop of the own process for the
+# reproductions of `EINTR` (Linux).
+[dev-dependencies]
+frist = { path = "../frist", features = ["testhilfe"] }
 
 # The lints of the workspace, with one change (Nachtrag 25.11.2026): `unsafe_code` is `deny` instead of `forbid`, so that the module
 # `src/sys/windows.rs` alone can allow it (the pattern of the crate `peerkanal`). Every other module stays without `unsafe`; under

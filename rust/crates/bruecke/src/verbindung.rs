@@ -58,13 +58,9 @@ const DIENST: Abgelehnt = Abgelehnt {
 
 /// Reads a chunk within `ende`. `Err(ZEIT)` when the time is over, `Stumm` when the peer left.
 fn lesen_bis(s: &mut TcpStream, puffer: &mut [u8], ende: Instant) -> Result<usize, Abbruch> {
-    let rest = ende.saturating_duration_since(Instant::now());
-    if rest.is_zero() {
-        return Err(ZEIT.into());
-    }
-    // see dienst.rs: a refused timeout is no reason to stop (the read gives the data or the end)
-    let _ = s.set_read_timeout(Some(rest));
-    match s.read(puffer) {
+    // through `frist`: `EINTR` is tried again until `ende`, the end of the time is `TimedOut`; a refused timeout is no reason to
+    // stop (the read gives the data or the end)
+    match frist::Strom::neu(crate::fristen::Nachsichtig(s), ende).read(puffer) {
         Ok(0) => Err(Abbruch::Stumm),
         Ok(n) => Ok(n),
         Err(e) => match e.kind() {

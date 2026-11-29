@@ -18,7 +18,7 @@ pub const EINGABE_MAX: usize = 4_194_304;
 /// The largest number a step `Groesse` with `versuch` takes (contract section 3); more is an invalid case.
 const VERSUCH_MAX: u64 = 100_000;
 
-/// How long a step `Warte` waits for its goal.
+/// How long a step `Warte` waits for progress of the child; at most [`OBERGRENZE_FRISTEN`] of them in all.
 const FRIST: Duration = Duration::from_secs(20);
 
 /// The case is invalid; the text says why (it goes to stderr).
@@ -275,12 +275,14 @@ fn strom(fall: &Value) -> Result<Value, Ungueltig> {
     Ok(json!({"ergebnisse": ergebnisse, "ende": zustand(&raster, None)}))
 }
 
-/// What the child part has seen so far: the events of the current step and the count behind `Kindende`.
+/// What the child part has seen so far: the events of the current step, the count behind `Kindende`, and whether the child has
+/// written any byte since its start (the start phase ends with its first byte).
 #[derive(Default)]
 struct Buch {
     ereignisse: Vec<Ereignis>,
     kindende: bool,
     ausgaben_danach: u64,
+    gestartet: bool,
 }
 
 impl Buch {
@@ -296,10 +298,22 @@ impl Buch {
     }
 }
 
-/// Waits for the goal of a step `Warte`; returns the reason when it fails (`zeit`: the deadline; `nie`: the child has ended
-/// and the text did not show).
+/// How many deadlines one step `Warte` may take at most, progress or not (contract `traeger`, Nachtrag "Frist nach Fortschritt").
+const OBERGRENZE_FRISTEN: u32 = 6;
+
+/// Waits for the goal of a step `Warte`; returns the reason when it fails (`zeit`: no progress within `frist`, or the upper
+/// limit; `nie`: the child has ended and the text did not show).
+///
+/// The deadline judges progress, not the total time (contract `traeger`, Nachtrag "Frist nach Fortschritt"; the model is the
+/// transfer test of `einschluss`): it begins anew with every piece of output of the child. Before the first byte of the child
+/// its start counts as progress: the process is being made and loaded, which a loaded machine may take seconds for, and no
+/// output can show it (measured 29.11.2026 on the Mac: twelve children together wrote nothing in 3 s). Whatever happens,
+/// a step ends after [`OBERGRENZE_FRISTEN`] deadlines: a child that hangs, also in its start, or that writes without end and
+/// never reaches the goal, ends red.
 fn warten(kind: &mut Kind, ziel: &Ziel, buch: &mut Buch, frist: Duration) -> Option<&'static str> {
-    let ende = Instant::now() + frist;
+    let anfang = Instant::now();
+    let obergrenze = anfang + frist.saturating_mul(OBERGRENZE_FRISTEN);
+    let mut zuletzt = anfang;
     loop {
         if let Some(gesucht) = &ziel.text
             && kind
@@ -316,10 +330,23 @@ fn warten(kind: &mut Kind, ziel: &Ziel, buch: &mut Buch, frist: Duration) -> Opt
         if kind.ist_zu_ende() {
             return if ziel.kindende { None } else { Some("nie") };
         }
-        let Some(rest) = ende.checked_duration_since(Instant::now()) else {
+        let jetzt = Instant::now();
+        if !buch.gestartet {
+            // the start phase: the child has written nothing yet; only the upper limit counts
+            zuletzt = jetzt;
+        }
+        let Some(rest) = (zuletzt + frist)
+            .min(obergrenze)
+            .checked_duration_since(jetzt)
+            .filter(|r| !r.is_zero())
+        else {
             return Some("zeit");
         };
         buch.aufnehmen(kind.lies(rest.min(Duration::from_millis(100))));
+        if kind.daten_gelesen() {
+            buch.gestartet = true;
+            zuletzt = Instant::now();
+        }
     }
 }
 
@@ -421,7 +448,8 @@ fn kindteil(fall: &Value, exe: &Path, frist: Duration) -> Result<Value, Unguelti
     Ok(json!({"ergebnisse": ergebnisse, "ende": ende}))
 }
 
-/// Runs one case and returns its result, with the deadline of 20 s for each step `Warte`. `exe` is the program `tr` itself,
+/// Runs one case and returns its result, with the deadline of 20 s without progress for each step `Warte` (at most six of
+/// them in all). `exe` is the program `tr` itself,
 /// which the child cases start as the fixed child program (`tr --kind <name> ...`).
 ///
 /// # Errors

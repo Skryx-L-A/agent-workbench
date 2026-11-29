@@ -434,10 +434,11 @@ pub(crate) mod linux {
 
 /// The pump of one connection: the bytes of the client go to the end of the pair, the bytes of the loop to the client, until one side
 /// ends. Then both are closed.
-fn pumpen(mut verbindung: Verbindung, pumpe: &UnixStream) {
-    verbindung.lesefrist(Some(PUMPE_TAKT));
+pub(crate) fn pumpen(verbindung: Verbindung, pumpe: &UnixStream) {
+    // each read of the client within `PUMPE_TAKT`, through `frist`: `EINTR` never ends the pump
+    let mut client = crate::fristen::Takt::neu(crate::fristen::Kanal::neu(verbindung), PUMPE_TAKT);
     let mut puffer = vec![0_u8; PUMPE_PUFFER];
-    while pumpe_schritt(&mut verbindung, pumpe, &mut puffer) {}
+    while pumpe_schritt(&mut client, pumpe, &mut puffer) {}
     let _ = pumpe.shutdown(std::net::Shutdown::Both);
 }
 
@@ -1010,8 +1011,13 @@ mod tests {
         let leser = std::thread::spawn(move || {
             let mut n = 0;
             let mut p = vec![0_u8; 65536];
+            // through `frist`: a signal to the process never ends the read early
+            let mut lesen = frist::Strom::mit_frist(
+                crate::fristen::Nachsichtig(&schleife),
+                Duration::from_secs(30),
+            );
             while n < VIEL {
-                match (&schleife).read(&mut p) {
+                match lesen.read(&mut p) {
                     Ok(0) | Err(_) => break,
                     Ok(k) => n += k,
                 }
@@ -1050,7 +1056,12 @@ mod tests {
         let mut antwort = Vec::new();
         let mut p = [0_u8; 4];
         while antwort.len() < 4 {
-            match strom.read(&mut p) {
+            match frist::Strom::mit_frist(
+                crate::fristen::Nachsichtig(&*strom),
+                Duration::from_secs(5),
+            )
+            .read(&mut p)
+            {
                 Ok(0) | Err(_) => break,
                 Ok(n) => antwort.extend_from_slice(&p[..n]),
             }

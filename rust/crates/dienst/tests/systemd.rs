@@ -113,6 +113,18 @@ fn verbindet_bald(w: &Wegwerf) -> bool {
     false
 }
 
+/// One datagram within `frist`, through `frist::Strom`.
+fn empfangen(
+    empfaenger: &UnixDatagram,
+    puffer: &mut [u8],
+    frist: Duration,
+) -> std::io::Result<usize> {
+    std::io::Read::read(
+        &mut frist::Strom::mit_frist(frist::Datagramm(empfaenger), frist),
+        puffer,
+    )
+}
+
 #[test]
 fn bereit_kommt_nach_bind_und_vor_dem_ersten_accept() {
     // the order is the point: the moment `READY=1` is read, one `connect` must work, on every round
@@ -125,7 +137,8 @@ fn bereit_kommt_nach_bind_und_vor_dem_ersten_accept() {
             .expect("timeout");
         let dienst = starten(&w, &["/bin/cat"], Some(notify.as_os_str()));
         let mut puffer = [0_u8; 64];
-        let n = empfaenger.recv(&mut puffer).expect("READY=1 comes");
+        let n =
+            empfangen(&empfaenger, &mut puffer, Duration::from_secs(10)).expect("READY=1 comes");
         assert_eq!(&puffer[..n], b"READY=1", "round {runde}");
         assert!(
             UnixStream::connect(w.socket()).is_ok(),
@@ -136,7 +149,7 @@ fn bereit_kommt_nach_bind_und_vor_dem_ersten_accept() {
             .set_read_timeout(Some(Duration::from_millis(200)))
             .expect("timeout");
         assert!(
-            empfaenger.recv(&mut puffer).is_err(),
+            empfangen(&empfaenger, &mut puffer, Duration::from_millis(200)).is_err(),
             "round {runde}: READY=1 comes once"
         );
         assert_eq!(stderr_zeilen(&w), Vec::<String>::new(), "round {runde}");
@@ -191,7 +204,7 @@ fn das_kind_bekommt_notify_socket_nicht() {
     let befehl = format!("/usr/bin/env > '{}'; exec /bin/cat", ausgabe.display());
     let dienst = starten(&w, &["/bin/sh", "-c", &befehl], Some(notify.as_os_str()));
     let mut puffer = [0_u8; 16];
-    let n = empfaenger.recv(&mut puffer).expect("READY=1 comes");
+    let n = empfangen(&empfaenger, &mut puffer, Duration::from_secs(10)).expect("READY=1 comes");
     assert_eq!(&puffer[..n], b"READY=1");
     let ende = Instant::now() + Duration::from_secs(10);
     let env = loop {
@@ -248,7 +261,7 @@ fn das_kind_einer_sitzung_von_starten_bekommt_notify_socket_nicht() {
     );
     let dienst = starten_mit(&w, &start, Some(notify.as_os_str()));
     let mut puffer = [0_u8; 16];
-    let n = empfaenger.recv(&mut puffer).expect("READY=1 comes");
+    let n = empfangen(&empfaenger, &mut puffer, Duration::from_secs(10)).expect("READY=1 comes");
     assert_eq!(&puffer[..n], b"READY=1");
     let mut v = Probe::neu(&w.socket(), false);
     let z = v.nachrichten.len();

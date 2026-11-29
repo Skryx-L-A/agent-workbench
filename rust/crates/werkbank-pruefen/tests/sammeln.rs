@@ -633,6 +633,9 @@ fn die_anmeldedatei_der_copilot_cli_wird_nach_art_eigentuemer_modus_leere_und_fo
         (format!("{lang}\n").into_bytes(), "ok"),
         (lang.clone().into_bytes(), "form"),
         (format!("{lang}b\n").into_bytes(), "form"),
+        // a value of the full length with one byte after its LF: the read takes one byte more than a whole file, so it
+        // sees the byte and the form fails
+        (format!("{lang}\n\n").into_bytes(), "form"),
         ("a".repeat(4097).into_bytes(), "form"),
         (format!("{}\n", "a".repeat(4097)).into_bytes(), "ok"),
         (b"zwei\nzeilen\n".to_vec(), "form"),
@@ -2666,6 +2669,11 @@ fn die_rollengruppe_hat_kein_mitglied_kein_passwort_und_ist_keine_hauptgruppe() 
         (format!("{g}wb-bruecke:x:992:\n"), p.to_owned(), "twice"),
         (g.replace(":991:", ":0:"), p.to_owned(), "gid 0"),
         (g.replace(":991:", ":9x1:"), p.to_owned(), "gid no number"),
+        (
+            g.replace(":991:", ":+991:"),
+            p.to_owned(),
+            "gid with a sign",
+        ),
         (g.replace(":991:", "::"), p.to_owned(), "gid empty"),
         (g.replace(":991:", ":991:anna"), p.to_owned(), "member"),
         (

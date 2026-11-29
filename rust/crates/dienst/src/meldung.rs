@@ -909,8 +909,13 @@ mod tests {
             );
         }
         let mut b = [0_u8; 4];
+        // through `frist`: `EINTR` is no end of the connection
+        let mut leser = frist::Strom::mit_frist(
+            crate::fristen::Nachsichtig(&fremd),
+            std::time::Duration::from_secs(5),
+        );
         assert!(
-            matches!(Read::read(&mut fremd, &mut b), Ok(0) | Err(_)),
+            matches!(leser.read(&mut b), Ok(0) | Err(_)),
             "closed by the service"
         );
         assert_eq!(
@@ -932,7 +937,7 @@ mod tests {
         assert!(m.kanal.verbunden && m.kanal.strom.is_some() && m.kanal.hoerer.is_none());
         // a second connection finds no listener. A test running at the same time can hold a copy of the listener between its `fork` and
         // `exec` (the socket is CLOEXEC, the copy goes at `exec`); a connection that comes in then must end without being served, never wait.
-        if let Ok(mut zweite) = UnixStream::connect(&pfad2) {
+        if let Ok(zweite) = UnixStream::connect(&pfad2) {
             match zweite.set_read_timeout(Some(std::time::Duration::from_secs(10))) {
                 Ok(()) => {}
                 Err(e) => assert!(
@@ -941,7 +946,12 @@ mod tests {
                 ),
             }
             let mut b = [0_u8; 1];
-            match Read::read(&mut zweite, &mut b) {
+            // through `frist`: `EINTR` is no answer of the service
+            let mut leser = frist::Strom::mit_frist(
+                crate::fristen::Nachsichtig(&zweite),
+                std::time::Duration::from_secs(10),
+            );
+            match leser.read(&mut b) {
                 Ok(0) => {}
                 Err(e) => assert!(
                     !matches!(

@@ -513,6 +513,7 @@ dependencies = [
 name = "bruecke"
 version = "0.1.0"
 dependencies = [
+ "frist",
  "kernabbild",
  "rustix 1.1.6",
  "serde_json",
@@ -889,6 +890,7 @@ name = "dienst"
 version = "0.1.0"
 dependencies = [
  "einstellungen",
+ "frist",
  "kernabbild",
  "modellwahl",
  "nix",

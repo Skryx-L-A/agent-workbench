@@ -38,6 +38,7 @@ mod ebenen;
 mod einstellen;
 mod fehler;
 mod firmenvorgabe;
+mod fristen;
 mod gespraeche;
 #[cfg(unix)]
 mod huelle;
@@ -177,3 +178,8 @@ fn melden(f: &StartFehler) -> i32 {
 // line above them would move every one of those lines.
 #[cfg(target_os = "linux")]
 mod systemd;
+
+// Test build only, hidden (feature `pruefbau`): the reads with a time limit for the reproductions of `EINTR` in `tests/frist.rs`.
+#[cfg(all(unix, feature = "pruefbau"))]
+#[doc(hidden)]
+pub mod pruefmittel;

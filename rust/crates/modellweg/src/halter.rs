@@ -422,6 +422,9 @@ pub struct Klient {
     /// the bytes (measured at the build: 32 MiB took 171 s with the search from the start, under a second with it).
     gesucht: usize,
     naechste_id: u64,
+    /// The limit of each read of an answer, `None` for none. A read with a limit goes through `frist::Strom`, so a signal
+    /// never ends the wait early and the wait never outlasts its limit (the rule of the crate `frist`).
+    lesefrist: std::cell::Cell<Option<Duration>>,
 }
 
 impl Klient {
@@ -434,6 +437,7 @@ impl Klient {
             vorrat: Vec::new(),
             gesucht: 0,
             naechste_id: 1,
+            lesefrist: std::cell::Cell::new(None),
         }
     }
 
@@ -473,12 +477,24 @@ impl Klient {
         id
     }
 
-    /// Sets how long a read of an answer waits.
+    /// Sets how long a read of an answer waits; `None` waits without a limit. A read with a limit goes through
+    /// `frist::Strom`: an `EINTR` is read again within the time left, and after it the read ends as a passed deadline.
     ///
     /// # Errors
-    /// The error of the socket.
+    /// `InvalidInput` for a limit of zero (as `set_read_timeout`); the error of the socket for `None`.
     pub fn frist(&self, frist: Option<Duration>) -> io::Result<()> {
-        self.strom.set_read_timeout(frist)
+        match frist {
+            Some(d) if d.is_zero() => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "a limit of zero",
+                ));
+            }
+            Some(_) => {}
+            None => self.strom.set_read_timeout(None)?,
+        }
+        self.lesefrist.set(frist);
+        Ok(())
     }
 
     /// Sends one line and its LF.
@@ -514,7 +530,11 @@ impl Klient {
                 return Err("mw.halter_fehler");
             }
             let mut block = [0_u8; 16_384];
-            match self.strom.read(&mut block) {
+            let gelesen = match self.lesefrist.get() {
+                Some(d) => frist::Strom::mit_frist(&self.strom, d).read(&mut block),
+                None => self.strom.read(&mut block),
+            };
+            match gelesen {
                 Ok(0) => return Err("mw.halter_fehler"),
                 Ok(n) => self.vorrat.extend_from_slice(&block[..n]),
                 Err(e) => match lesefolge(&e) {
@@ -781,6 +801,32 @@ mod tests {
         // The `id` of the line is the one that was handed out.
         let z = modell_aufruf(zweite, "a.b", "GET", "/x", None, &[], b"").expect("line");
         assert!(z.contains(r#""id":2"#), "{z}");
+    }
+
+    /// The limit of a read of an answer: zero is refused as by the socket, a limit ends a read without a line as a passed
+    /// deadline at about its time, and `None` clears it on the socket as well.
+    #[test]
+    fn the_limit_of_the_client_holds_for_each_read_and_none_clears_it() {
+        use std::io::Write as _;
+
+        let (a, mut b) = std::os::unix::net::UnixStream::pair().expect("pair");
+        let mut k = Klient::auf(a);
+        assert_eq!(
+            k.frist(Some(Duration::ZERO)).map_err(|e| e.kind()),
+            Err(io::ErrorKind::InvalidInput)
+        );
+        k.frist(Some(Duration::from_millis(150))).expect("limit");
+        let t = std::time::Instant::now();
+        assert_eq!(k.zeile_oder_nichts().map(|z| z.is_some()), Ok(false));
+        assert!(t.elapsed() < Duration::from_secs(2), "{:?}", t.elapsed());
+        k.strom
+            .set_read_timeout(Some(Duration::from_secs(7)))
+            .expect("limit");
+        k.frist(None).expect("none");
+        assert_eq!(k.strom.read_timeout().expect("get"), None);
+        b.write_all(b"x").expect("write");
+        drop(b);
+        assert_eq!(k.zeile_oder_nichts().err(), Some("mw.halter_fehler"));
     }
 
     /// A holder that sends more than one line may hold (32 MiB) without ever sending the LF: the request ends with

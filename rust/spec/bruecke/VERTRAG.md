@@ -195,6 +195,10 @@ sind 413), der Körper ist ein **JSON-Objekt** (sonst 400). Die Brücke sendet d
   keinen Faden.
 - **Zeit beim Lesen:** Kopf und Körper müssen innerhalb von **10 s** (im Prüfmodus `lese_frist_ms`) gelesen sein, gerechnet ab dem Annehmen der Verbindung beziehungsweise ab dem Ende des Kopfes; sonst **408**
   ohne Inhalt, dann Schließen. Der Strom hat nach dem Kopf keine Lesefrist.
+- **Jede Frist hält auch unter Signalen (Nachtrag 29.11.2026).** Das Lesen von Kopf und Körper und das Warten auf die Antwort des Dienstes
+  bei `/starten` gehen über `frist::Strom` bis zum Ende ihrer Frist. Ein `EINTR` (unter Linux etwa nach dem Ende eines Kindes eines anderen
+  Fadens) beendet das Lesen nicht und ist weder das Ende der Verbindung noch eine 502. Tests (Linux): `a_signal_while_the_head_is_read_does_not_end_its_time`
+  und `a_signal_while_the_start_waits_for_the_service_does_not_end_its_time` in `rust/crates/bruecke/tests/frist.rs` (ein eigenes Testprogramm: das Anhalten trifft jeden Faden des Prozesses, also keinen anderen Test). Kein Fall und keine Erwartung ändert sich.
 - **Eine kaputte Anfrage beendet nur ihre Verbindung:** weder die Brücke noch eine andere Verbindung (auch ein gehaltener Strom) sieht davon etwas. **Keine Eingabe löst eine Panik aus** (Binärdaten, NUL, ungültiges UTF-8,
   riesige Zeilen, abgeschnittene Anfragen).
 

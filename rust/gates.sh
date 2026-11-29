@@ -665,7 +665,7 @@ gate_notices() {
 # ---- mutation gate ----------------------------------------------------------
 # The frame of the mutation gate (decision of 25.11.2026):
 # - MUTANTS_PFLICHT are the security crates. Each of their runs must end with 0 missed, 0 timeouts and at least one
-#   caught mutant; otherwise the gate is red. Every other workspace crate is a report crate: its missed mutants go into
+#   caught mutant (for the first run of a seam crate after the seam rule below); otherwise the gate is red. Every other workspace crate is a report crate: its missed mutants go into
 #   target/mutants/bericht.tsv and the log, and the gate stays green. The report crates come from `cargo metadata`, never
 #   from a list by hand, so a new crate lands among them and the log names it. A security crate that `cargo metadata`
 #   does not know (renamed, removed) is red.
@@ -695,6 +695,22 @@ gate_notices() {
 #   `pruefbau`. A crate chosen only because it reads or uses a changed file has no mutant in the diff and ends green with
 #   a note. A crate chosen by a shared file (Cargo.lock, gates.sh, ...) or because no crate names the file runs in full:
 #   a diff of such a file holds no mutant, and that case fails closed.
+# - The seam rule (decision of the operator, 29.11.2026). For a crate of NAHT_CRATES the first run (without features) is
+#   judged after the second run (with the feature `pruefbau`). A missed mutant of the first run counts as caught when the
+#   gate finds all of this in mutants.out/outcomes.json of both runs and in the source: the second run has exactly one
+#   mutant of the same name, and its record is the same (file, line, column, replacement, span, function); that one is
+#   caught (a TIMEOUT never counts this way); and the mutated function is the same in both builds. The last means that
+#   neither the function with its attributes nor an item or block around it, an inner attribute of its file or a
+#   declaration of a module on the way from the crate root names `pruefbau` (so no `cfg(feature = "pruefbau")` and no
+#   `cfg(not(feature = "pruefbau"))`; comments do not count). A mutant outside a function is judged by the item around
+#   it. In doubt nothing counts (fail closed): results that cannot be read, results older than the run, a missed.txt
+#   that names other mutants than outcomes.json, a name that is not unique, a file that no module declaration reaches.
+#   The log gives per crate the number of mutants counted this way and, for every other missed mutant, the reason. The
+#   second run still needs 0 missed mutants and 0 timeouts that are not listed below. Code behind the feature stays in
+#   the list erster (mutants/README.md).
+#   alt: "MUTANTS_PFLICHT are the security crates. Each of their runs must end with 0 missed, 0 timeouts and at least one
+#   caught mutant" held for the first run of a seam crate as well, so that every mutant caught only by the seam tests
+#   (behind the feature since 23.11.2026) made it red.
 # - A TIMEOUT counts as caught only when it is listed in MUTANTS_TIMEOUT_BEGRUENDET (exact mutant name, with its reason)
 #   and the log of that mutant (mutants.out/log/) holds the line of a failed test (`test ... FAILED`): the mutant makes the
 #   test process hang after a test has already failed. An entry whose name no longer fits (line moved) counts for nothing.
@@ -1043,22 +1059,340 @@ mutants_timeouts_gefangen() {
   echo "$n"
 }
 
+# The seam rule (decision of the operator, 29.11.2026), see the header of this section. argv and output in the first lines.
+MUTANTS_NAHT_PY='import datetime, json, os, re, sys
+# argv: crate, output folder of the first run, output folder of the run with the feature pruefbau, start of the first
+# run and start of the second run (seconds since 1970, taken by the gate right before each run). stdin: cargo metadata.
+# Prints NICHT<TAB>name<TAB>reason per missed mutant of the first run that does not count, then
+# GEZAEHLT<TAB>counted<TAB>missed. Data that cannot be read or that do not fit: FEHLER<TAB>reason, exit 1.
+crate, erst, naht = sys.argv[1], sys.argv[2], sys.argv[3]
+beginn = (int(sys.argv[4]), int(sys.argv[5]))
+def fehler(grund):
+    print("FEHLER\t" + grund)
+    sys.exit(1)
+def zeit(text):
+    try:
+        t = datetime.datetime.strptime(text.split(".")[0].rstrip("Z"), "%Y-%m-%dT%H:%M:%S")
+    except (AttributeError, ValueError):
+        return -1
+    return t.replace(tzinfo=datetime.timezone.utc).timestamp()
+def lauf(ordner, ab):
+    pfad = os.path.join(ordner, "mutants.out", "outcomes.json")
+    try:
+        o = json.load(open(pfad, encoding="utf-8"))
+        liste = o["outcomes"]
+    except (OSError, ValueError, KeyError, TypeError):
+        fehler(pfad + " cannot be read")
+    # A file of an earlier run (cargo-mutants did not start) must not count.
+    if zeit(o.get("start_time")) < ab:
+        fehler(pfad + " is older than this run")
+    aus = []
+    for x in liste:
+        s = x.get("scenario") if isinstance(x, dict) else None
+        if isinstance(s, dict) and isinstance(s.get("Mutant"), dict):
+            aus.append((s["Mutant"], x.get("summary")))
+    return aus
+eins = lauf(erst, beginn[0])
+zwei = lauf(naht, beginn[1])
+verfehlt = [m for m, s in eins if s == "MissedMutant"]
+# The outcomes must name the same missed mutants as missed.txt, which the gate counts.
+try:
+    txt = [z for z in open(os.path.join(erst, "mutants.out", "missed.txt"), encoding="utf-8").read().splitlines() if z]
+except OSError:
+    fehler("missed.txt of the first run cannot be read")
+if sorted(txt) != sorted(str(m.get("name")) for m in verfehlt):
+    fehler("outcomes.json and missed.txt of the first run name different missed mutants")
+try:
+    meta = json.load(sys.stdin)
+    wurzel = os.path.realpath(meta["workspace_root"])
+    paket = [p for p in meta["packages"] if p["name"] == crate][0]
+    crate_ordner = os.path.relpath(os.path.dirname(os.path.realpath(paket["manifest_path"])), wurzel)
+    wurzeln = set(os.path.relpath(os.path.realpath(t["src_path"]), wurzel) for t in paket.get("targets", []))
+except (ValueError, KeyError, IndexError, TypeError):
+    fehler("cargo metadata cannot be read")
+MARKE = "pruefbau"
+zerlegt = {}
+def zerlegen(pfad):
+    # The text of a file with every comment blanked and every bracket or semicolon inside a literal blanked; the
+    # length stays, so offsets and lines fit. The words of a literal stay: cfg(feature = "pruefbau") is a literal.
+    if pfad in zerlegt:
+        return zerlegt[pfad]
+    try:
+        s = open(os.path.join(wurzel, pfad), encoding="utf-8").read()
+    except (OSError, UnicodeDecodeError):
+        zerlegt[pfad] = None
+        return None
+    c = list(s)
+    n = len(s)
+    def leer(a, b, nur_struktur):
+        for k in range(a, min(b, n)):
+            if c[k] != "\n" and (not nur_struktur or c[k] in "{}[]();"):
+                c[k] = " "
+    ident = re.compile(r"[A-Za-z0-9_]")
+    roh = re.compile(r"r(#*)\x22")
+    i = 0
+    while i < n:
+        ch = s[i]
+        if s.startswith("//", i):
+            j = s.find("\n", i)
+            j = n if j < 0 else j
+            leer(i, j, False)
+            i = j
+        elif s.startswith("/*", i):
+            tiefe, j = 1, i + 2
+            while j < n and tiefe:
+                if s.startswith("/*", j):
+                    tiefe, j = tiefe + 1, j + 2
+                elif s.startswith("*/", j):
+                    tiefe, j = tiefe - 1, j + 2
+                else:
+                    j += 1
+            if tiefe:
+                zerlegt[pfad] = None
+                return None
+            leer(i, j, False)
+            i = j
+        elif ch == "r" and roh.match(s, i) and (i == 0 or not ident.match(s[i - 1])
+                or (s[i - 1] in "bc" and (i < 2 or not ident.match(s[i - 2])))):
+            m = roh.match(s, i)
+            ende = s.find("\x22" + m.group(1), m.end())
+            if ende < 0:
+                zerlegt[pfad] = None
+                return None
+            j = ende + 1 + len(m.group(1))
+            leer(m.end(), ende, True)
+            i = j
+        elif ch == "\x22":
+            j = i + 1
+            while j < n and s[j] != "\x22":
+                j += 2 if s[j] == "\\" else 1
+            if j >= n:
+                zerlegt[pfad] = None
+                return None
+            leer(i + 1, j, True)
+            i = j + 1
+        elif ch == "\x27":
+            if i + 1 < n and s[i + 1] == "\\":
+                j = s.find("\x27", i + 3)
+            elif i + 2 < n and s[i + 2] == "\x27":
+                j = i + 2
+            else:
+                j = -1
+            if j < 0:
+                i += 1  # a lifetime or a label
+            else:
+                leer(i + 1, j, True)
+                i = j + 1
+        else:
+            i += 1
+    code = "".join(c)
+    tiefe, vor, paar, offen = 0, [0] * (n + 1), {}, []
+    for k, ch in enumerate(code):
+        vor[k] = tiefe
+        if ch in "{[(":
+            offen.append(k)
+            tiefe += 1
+        elif ch in "}])":
+            if not offen:
+                zerlegt[pfad] = None
+                return None
+            paar[offen.pop()] = k
+            tiefe -= 1
+    vor[n] = tiefe
+    if offen:
+        zerlegt[pfad] = None
+        return None
+    zeilen = [0]
+    for k, ch in enumerate(s):
+        if ch == "\n":
+            zeilen.append(k + 1)
+    zerlegt[pfad] = (code, vor, paar, zeilen)
+    return zerlegt[pfad]
+def stelle(z, pos):
+    code, vor, paar, zeilen = z
+    try:
+        z0, sp = int(pos["line"]), int(pos["column"])
+    except (KeyError, TypeError, ValueError):
+        return -1
+    if z0 < 1 or z0 > len(zeilen) or sp < 1:
+        return -1
+    k = zeilen[z0 - 1] + sp - 1
+    return k if k <= len(code) else -1
+def grenze(z, k):
+    # The start of the item or statement at offset k: after the last semicolon of the same depth, the closing
+    # brace of the item before it or the opening bracket around it. A closing ] or ) does not end an item: the
+    # attributes #[...] belong to the item after them.
+    code, vor, paar, zeilen = z
+    d = vor[k]
+    j = k - 1
+    while j >= 0:
+        ch = code[j]
+        if (ch == ";" and vor[j] == d) or (ch == "}" and vor[j] == d + 1) or (ch in "{[(" and vor[j] == d - 1):
+            return j + 1
+        j -= 1
+    return 0
+def umgebend(z, k, pfad, was):
+    # The headers of every bracket open around offset k (impl, mod, a block behind cfg, ...) and the inner attributes
+    # of the file.
+    code, vor, paar, zeilen = z
+    for o, e in paar.items():
+        if o < k < e and MARKE in code[grenze(z, o):o]:
+            return pfad + ": " + was + " stands in an item or block that names " + MARKE + " (line " + str(code.count("\n", 0, o) + 1) + ")"
+    if re.search(r"#!\s*\[[^\]]*" + MARKE, code):
+        return pfad + ": an inner attribute of the file names " + MARKE
+    return None
+def eingebunden(pfad, tiefe):
+    # The chain of module declarations from the file up to a root of the crate; every declaration must be free of
+    # the mark. A file that no declaration reaches counts as not free (fail closed).
+    if pfad in wurzeln:
+        return None
+    if tiefe > 20:
+        return pfad + ": the chain of modules is too deep"
+    gefunden = False
+    for ordner, unter, dateien in os.walk(os.path.join(wurzel, crate_ordner)):
+        unter[:] = sorted(u for u in unter if u != "target")
+        for datei in sorted(dateien):
+            if not datei.endswith(".rs"):
+                continue
+            d = os.path.relpath(os.path.join(ordner, datei), wurzel)
+            z = zerlegen(d)
+            if z is None:
+                continue
+            name = os.path.splitext(os.path.basename(pfad))[0]
+            if name == "mod":
+                name = os.path.basename(os.path.dirname(pfad))
+            for m in re.finditer(r"\bmod\s+(?:r#)?" + re.escape(name) + r"\s*;", z[0]):
+                kopf = z[0][grenze(z, m.start()):m.start()]
+                basis = os.path.dirname(d)
+                p = re.search(r"#\s*\[\s*path\s*=\s*\x22([^\x22]*)\x22", kopf)
+                if any(o < m.start() < e for o, e in z[2].items()):
+                    ziele = []  # inside an inline module: not followed (fail closed)
+                elif p:
+                    ziele = [os.path.normpath(os.path.join(basis, p.group(1)))]
+                else:
+                    if not (d in wurzeln or os.path.basename(d) == "mod.rs"):
+                        basis = os.path.join(basis, os.path.splitext(os.path.basename(d))[0])
+                    ziele = [os.path.join(basis, name + ".rs"), os.path.join(basis, name, "mod.rs")]
+                if pfad not in ziele:
+                    continue
+                gefunden = True
+                if MARKE in kopf:
+                    return d + ": the declaration of the module " + name + " names " + MARKE
+                grund = umgebend(z, m.start(), d, "the declaration of the module " + name) or eingebunden(d, tiefe + 1)
+                if grund:
+                    return grund
+    return None if gefunden else pfad + ": no declaration of the module found"
+def frei(m):
+    # None when the function of mutant m (without a function: the item around it, such as a const) is the same in
+    # both builds; otherwise the reason.
+    pfad, f = m.get("file"), m.get("function")
+    if not isinstance(pfad, str):
+        return "no file of the mutant known"
+    if not (pfad + "/").startswith(crate_ordner + "/"):
+        return pfad + " is not in the folder of the crate"
+    z = zerlegen(pfad)
+    if z is None:
+        return pfad + " cannot be read as Rust source"
+    if isinstance(f, dict) and isinstance(f.get("span"), dict):
+        a, b = stelle(z, f["span"].get("start")), stelle(z, f["span"].get("end"))
+        was = "the function " + str(f.get("function_name"))
+    elif f is None and isinstance(m.get("span"), dict):
+        # The item around the mutant: from its start to the next semicolon of the same depth.
+        a = stelle(z, m["span"].get("start"))
+        b = -1
+        if a >= 0:
+            b = next((j for j in range(a, len(z[0])) if z[0][j] == ";" and z[1][j] == z[1][a]), -1)
+        was = "the item around the mutant"
+    else:
+        return "no function of the mutant known"
+    if a < 0 or b < a:
+        return "the span of " + was + " does not fit " + pfad
+    if MARKE in z[0][grenze(z, a):b]:
+        return pfad + ": " + was + " or its attributes name " + MARKE
+    return umgebend(z, a, pfad, was) or eingebunden(pfad, 0)
+namen = {}
+for m, s in zwei:
+    namen.setdefault(m.get("name"), []).append((m, s))
+zahl = {}
+for m, s in eins:
+    zahl[m.get("name")] = zahl.get(m.get("name"), 0) + 1
+n = 0
+for m in verfehlt:
+    name = str(m.get("name"))
+    span = m.get("span") if isinstance(m.get("span"), dict) else {}
+    start = span.get("start") if isinstance(span.get("start"), dict) else {}
+    kopf = "%s:%s:%s: " % (m.get("file"), start.get("line"), start.get("column"))
+    gleich = namen.get(name, [])
+    if m.get("package") != crate:
+        grund = "the mutant belongs to another package"
+    elif not name.startswith(kopf):
+        grund = "the name does not fit its file, line and column"
+    elif zahl.get(name) != 1 or len(gleich) > 1:
+        grund = "the name is not unique"
+    elif not gleich:
+        grund = "the run with the feature pruefbau has no mutant of this name"
+    elif gleich[0][0] != m:
+        grund = "the run with the feature pruefbau has a mutant of this name with another file, span, function or replacement"
+    elif gleich[0][1] != "CaughtMutant":
+        grund = "the run with the feature pruefbau did not catch it (" + str(gleich[0][1]) + ")"
+    else:
+        grund = frei(m)
+    if grund:
+        print("NICHT\t" + name + "\t" + grund)
+    else:
+        n += 1
+print("GEZAEHLT\t%d\t%d" % (n, len(verfehlt)))'
+
+# Counts the missed mutants of the first run of crate $1 (output folder $2) that count as caught by the run with the feature
+# pruefbau (output folder $3); $4 and $5 are the starts of the two runs (seconds since 1970). Prints the lines of
+# MUTANTS_NAHT_PY; returns 1 when the results cannot be compared (then nothing counts).
+mutants_naht_gefangen() {
+  cargo metadata --no-deps --format-version 1 2>/dev/null | python3 -I -c "$MUTANTS_NAHT_PY" "$@"
+}
+
 # The result of the run of a security crate: $1 crate, $2 output folder, $3 exit code of the run, $4 label, $5 `diff` when
-# the run was limited to the diff.
+# the run was limited to the diff. For the first run of a seam crate: $6 the output folder of the run with the feature
+# pruefbau, $7 and $8 the starts of both runs (seconds since 1970); its missed mutants then go through the seam rule.
 mutants_pflicht_result() {
-  local crate="$1" out="$2" code="$3" label="$4" diff="${5:-}" caught missed timeout gefangen note=""
+  local crate="$1" out="$2" code="$3" label="$4" diff="${5:-}" naht="${6:-}" caught missed timeout gefangen note=""
+  local vergleich art a b fehler n_naht=0 rest
   caught="$(grep -c . "$out/mutants.out/caught.txt" 2>/dev/null)" || caught=0
   missed="$(grep -c . "$out/mutants.out/missed.txt" 2>/dev/null)" || missed=0
   timeout="$(grep -c . "$out/mutants.out/timeout.txt" 2>/dev/null)" || timeout=0
+  # The seam rule (see the header of this section): a missed mutant of the first run counts as caught when the run with
+  # the feature caught the same mutant and its function is the same in both builds. A timeout never counts this way.
+  if [ -n "$naht" ]; then
+    if vergleich="$(mutants_naht_gefangen "$crate" "$out" "$naht" "$7" "$8")"; then
+      while IFS=$'\t' read -r art a b; do
+        case "$art" in
+          NICHT) echo "gates.sh: mutants: security crate $crate: missed, does not count as caught: $a ($b)" >&2 ;;
+          GEZAEHLT) n_naht="$a" ;;
+        esac
+      done < <(printf '%s\n' "$vergleich")
+    else
+      fehler="$(printf '%s\n' "$vergleich" | grep '^FEHLER' | head -n 1)"
+      echo "gates.sh: mutants: security crate $crate: the first run cannot be compared with the run with the feature pruefbau (${fehler#FEHLER?}); no missed mutant counts as caught" >&2
+    fi
+    case "$n_naht" in '' | *[!0-9]*) n_naht=0 ;; esac
+    echo "gates.sh: mutants: security crate $crate: $n_naht of $missed missed mutants count as caught (the run with the feature pruefbau caught the same mutant, and its function is the same in both builds)"
+  fi
+  rest=$((missed - n_naht))
+  # Exit 2 is the exit of missed mutants. When the seam rule counts every one of them, the run goes on as one without
+  # missed mutants: green, or with its timeouts (exit 3) to the rule below.
+  if [ "$code" -eq 2 ] && [ "$missed" -gt 0 ] && [ "$rest" -eq 0 ]; then
+    if [ "$timeout" -gt 0 ]; then code=3; else code=0; fi
+    caught=$((caught + n_naht))
+    note=" ($n_naht missed mutants count as caught by the run with the feature pruefbau)"
+  fi
   # Exit 3 is the exit of timeouts without a missed mutant. When every timeout is listed and its log holds a failed test,
   # the run counts as green and those mutants as caught.
-  if [ "$code" -eq 3 ] && [ "$missed" -eq 0 ] && [ "$timeout" -gt 0 ] && gefangen="$(mutants_timeouts_gefangen "$out")"; then
+  if [ "$code" -eq 3 ] && [ "$rest" -eq 0 ] && [ "$timeout" -gt 0 ] && gefangen="$(mutants_timeouts_gefangen "$out")"; then
     code=0
     caught=$((caught + gefangen))
-    note=" ($gefangen timeouts count as caught: listed, a failed test in the log)"
+    note="$note ($gefangen timeouts count as caught: listed, a failed test in the log)"
   fi
   if [ "$code" -ne 0 ]; then
-    echo "gates.sh: mutants: security crate $crate$label red: exit $code, $missed missed, $timeout timeouts ($out/mutants.out)" >&2
+    echo "gates.sh: mutants: security crate $crate$label red: exit $code, $rest missed, $timeout timeouts ($out/mutants.out)" >&2
     return "$code"
   fi
   # A green run must have caught at least one mutant; otherwise it proved nothing. Limited to the diff, a crate can have
@@ -1178,6 +1512,7 @@ gate_mutants() {
   mutants_listen_lesen || return 1
   local tmp code crate grund bericht=target/mutants/bericht.tsv pflicht_wahl="" bericht_wahl="" liste="" aus=""
   local voll_wahl="" diff_datei=target/mutants-diff.patch DARGS=() art_diff="" naht_extra=() weiter=""
+  local code_erst=0 beginn_erst=0 beginn_naht=0
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/gates-mutants.XXXXXX")" || return 64
   mutants_plan "$tmp" || code=$?
   if [ "${code:-0}" -ne 0 ]; then
@@ -1234,13 +1569,16 @@ gate_mutants() {
   for crate in $pflicht_wahl; do
     code=0
     mutants_diff_args "$crate"
+    beginn_erst="$(date +%s)"
     mutants_one "$crate" "target/mutants/$crate" "$mode" ${erster[@]+"${erster[@]}"} ${gleichwertig[@]+"${gleichwertig[@]}"} ${testhilfe[@]+"${testhilfe[@]}"} ${DARGS[@]+"${DARGS[@]}"} || code=$?
     if [ "$mode" = list ]; then
       [ "$code" -eq 0 ] || rc="$code"
-    else
+    elif ! mutants_is_naht "$crate"; then
       mutants_pflicht_result "$crate" "target/mutants/$crate" "$code" "" "${DARGS[0]:+diff}" || mutants_keep "$?"
     fi
     mutants_is_naht "$crate" || continue
+    # The first run of a seam crate is judged after the second run (seam rule); without a second run, without the rule.
+    code_erst="$code"
     # The run above has no features, so the seam tests of the crate are not built. A second run with the feature
     # `pruefbau` lets its seam tests catch mutants too (decision of 24.11.2026).
     code=0
@@ -1256,6 +1594,7 @@ gate_mutants() {
     case "$crate" in lauf) naht_extra=(--test-package lauf --test-package einschluss) ;; esac
     if [ "$crate" = lauf ] && [ "$mode" != list ]; then
       if ! cargo build --locked -p einschluss --bin einschluss-weiter; then
+        mutants_pflicht_result "$crate" "target/mutants/$crate" "$code_erst" "" "${DARGS[0]:+diff}" || mutants_keep "$?"
         echo "gates.sh: mutants: security crate lauf with the feature pruefbau red: cargo build of einschluss-weiter failed" >&2
         mutants_keep 1
         continue
@@ -1263,6 +1602,7 @@ gate_mutants() {
       weiter="${CARGO_TARGET_DIR:-target}/debug/einschluss-weiter"
       case "$weiter" in /*) ;; *) weiter="$HERE/$weiter" ;; esac
       if [ ! -x "$weiter" ]; then
+        mutants_pflicht_result "$crate" "target/mutants/$crate" "$code_erst" "" "${DARGS[0]:+diff}" || mutants_keep "$?"
         echo "gates.sh: mutants: security crate lauf with the feature pruefbau red: $weiter is missing after the build" >&2
         mutants_keep 1
         continue
@@ -1270,11 +1610,13 @@ gate_mutants() {
       echo "gates.sh: mutants: lauf with the feature pruefbau: LAUF_TEST_WEITER=$weiter"
     fi
     # The variable stands only in the subshell of this one run.
+    beginn_naht="$(date +%s)"
     ( if [ -n "$weiter" ]; then export LAUF_TEST_WEITER="$weiter"; fi
       mutants_one "$crate" "target/mutants-naht/$crate" "$mode" --features pruefbau ${gleichwertig[@]+"${gleichwertig[@]}"} ${testhilfe[@]+"${testhilfe[@]}"} ${naht_extra[@]+"${naht_extra[@]}"} ${DARGS[@]+"${DARGS[@]}"} ) || code=$?
     if [ "$mode" = list ]; then
       [ "$code" -eq 0 ] || rc="$code"
     else
+      mutants_pflicht_result "$crate" "target/mutants/$crate" "$code_erst" "" "${DARGS[0]:+diff}" "target/mutants-naht/$crate" "$beginn_erst" "$beginn_naht" || mutants_keep "$?"
       mutants_pflicht_result "$crate" "target/mutants-naht/$crate" "$code" " with the feature pruefbau" "${DARGS[0]:+diff}" || mutants_keep "$?"
     fi
   done

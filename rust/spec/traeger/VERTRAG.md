@@ -518,3 +518,43 @@ Stand: abgenommen 25.11.2026. Unter Windows gibt es kein SIGHUP; der Dienst kann
 2. **Code unter Windows (TR12).** Ein Kind, das `Kind::beenden` beendet hat und mit dem Code 1 von `TerminateProcess` endet, meldet `Kindende` mit dem Code 129 (128 plus 1, wie das Ende durch SIGHUP unter Unix). So sieht ein verlangtes Ende auf jedem System gleich aus, und die Fälle des Dienstes, die nach `Beenden` 129 erwarten, gelten unverändert. Ein Kind, das im selben Augenblick von selbst mit 1 endet, meldet ebenfalls 129; der Fall wird nicht unterschieden. Ohne `Kind::beenden` bleibt der Code der Exitcode.
 3. **`Kind::prozess_griff`** (nur Windows) gibt den Griff des Prozesses für ein Job-Objekt des Dienstes; er gilt, solange der Wert `Kind` lebt.
 4. **`Kind::prozess_beendet`** (nur Windows) fragt ohne Warten, ob der Prozess des Kindes geendet hat (`Child::try_wait`, unter Windows `GetExitCodeProcess`); `Kindende` kann noch ausstehen, und der Prozess wird dabei nicht eingesammelt. Der Dienst fragt es, wenn ein Kind nicht in seinen Job kommt (Vertrag `dienst`, Abschnitt 21a Punkt 4).
+
+## Nachtrag 29.11.2026: Frist nach Fortschritt
+
+**Lage (gemessen 29.11.2026).** Im Abgleich am Mac waren im Bibliothekstest (`tests/faelle.rs`, Frist 3 s je `Warte`) 12 Fälle `tr12_kind_*` rot,
+jeweils im ersten Schritt `fehler: "zeit"` bei leerem Bild: Kein Kind hatte binnen 3 s ein Byte geschrieben. Im selben Lauf war der Programmtest
+grün (20 s je `Warte`). Unter Linux schrieb das langsamste Kind sein erstes Byte nach 37 ms, auch mit acht Rechenprozessen auf vier Kernen. Die
+Zeit ohne sichtbaren Fortschritt ist also der Start des Kindes, und er kann auf einer belasteten Maschine Sekunden dauern.
+
+Das ändert die Frist des Schritts `Warte` (Abschnitt 3, Tabelle der Schritte):
+- alt: „Frist 20 s, dann `ok: false`, `fehler: "zeit"`“.
+- neu: Die Frist (20 s im Programm `tr`) gilt **ohne Fortschritt**, nicht für den ganzen Schritt. Fortschritt ist jedes Stück Ausgabe des Kindes; mit
+  ihm beginnt die Frist neu. **Vor dem ersten Byte des Kindes** zählt sein Start als Fortschritt: Der Prozess wird angelegt und geladen, und keine
+  Ausgabe kann das zeigen. Ein Schritt endet spätestens nach **sechs Fristen** (120 s im Programm), mit oder ohne Fortschritt. Dann und nach einer
+  Frist ohne Fortschritt ist das Ergebnis `ok: false`, `fehler: "zeit"`. `nie` (das Kind endet ohne das Ziel) bleibt.
+- **Warum Ausgabe und nicht Rechenzeit:** Die Ausgabe sieht der Träger auf jedem System; die Rechenzeit eines Prozesses ließe sich ohne `unsafe`
+  nur unter Linux lesen. Ein Kind, das nach seinem ersten Byte schweigt und nicht endet, steht still.
+- **Kein Test wird schwächer:** Ein Kind, das nie schreibt oder hängt, endet weiter rot, nur an der Obergrenze; eines, das endlos schreibt, ohne das Ziel
+  zu erreichen, ebenso. Der Bibliothekstest begrenzt jeden Fall auf 25 s statt 5 s, über den sechs Fristen von 3 s; ein hängender Fall bleibt rot.
+- **Bau:** `rust/crates/traeger/src/fall.rs`, Funktion `warten` und Konstante `OBERGRENZE_FRISTEN`; das Vorbild ist der Übertragungstest von
+  `einschluss` (`rust/crates/einschluss/src/weiter/tests.rs`, `lesen_mit_fortschritt`).
+- **Tests** (`rust/crates/traeger/tests/frist.rs`, Frist 300 ms, Kinder als kleine Shellskripte): `der_start_vor_dem_ersten_byte_zaehlt_als_fortschritt`,
+  `jede_ausgabe_beginnt_die_frist_neu`, `nach_dem_ersten_byte_endet_ein_stillstand_nach_der_frist`, `endlose_ausgabe_ohne_ziel_endet_an_der_obergrenze`,
+  `ein_kind_das_nie_schreibt_endet_an_der_obergrenze`.
+- **Gegenproben** (je ein eigener Bau): `stillstand_gruen` (die Startphase endet nie, ein Stillstand wird nicht erkannt) und `obergrenze_fehlt` (keine
+  Obergrenze). Die bestehenden Fälle und Erwartungen bleiben Byte für Byte gleich.
+
+## Nachtrag 29.11.2026: Frist-Tests unter Last
+
+**Lage (gemessen 29.11.2026).** Im Gesamtlauf des Workspace am Mac waren drei der Tests aus `tests/frist.rs` rot, allein liefen sie grün. Mit
+Rechenschleifen auf allen Kernen ließ sich das nachstellen: 7 von 10 Läufen rot bei 18 Schleifen, 8 von 9 bei 36. Die Frist von 300 ms riss
+am langsamen Start eines `sleep` zwischen zwei Zeilen, der Start des Kindes verbrauchte die Obergrenze von 1,8 s, und der Stillstand wurde ab
+Beginn des Falls gemessen, also samt Start.
+
+Das ändert die Testangabe im Nachtrag „Frist nach Fortschritt“; die Regel der Frist bleibt:
+- alt: „Frist 300 ms“.
+- neu: Frist 1 s, Obergrenze also 6 s. Der Stillstand zählt ab einer Marke, die das Kind unmittelbar vor seinem letzten Byte setzt (Datei
+  `marke` neben dem Skript, ihre Änderungszeit), nicht ab Beginn des Falls. Die Obergrenze wird nur als obere Schranke mit drei Fristen Abstand
+  geprüft. Ein Fall darf 30 s dauern, bevor der Test ihn als hängend abbricht.
+- **Kein Test wird schwächer:** Die Gegenproben bleiben je rot. `stillstand_gruen` endet an der Obergrenze, 6 s nach der Marke statt unter 3 s;
+  `obergrenze_fehlt` endet nie, und der Test bricht nach 30 s ab.

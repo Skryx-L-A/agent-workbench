@@ -1,13 +1,22 @@
 # Exclusions of the mutation gate for the crate anmelden (gates.sh, gate mutants, reads every mutants/*.liste).
 # Format and rules: mutants/README.md. One entry per line: <list> <kind> <pattern>.
+# The entries of `seam` are anchored by function, not by line (decision of the operator, 29.11.2026): a moved line no longer
+# makes them useless. Each pattern matches exactly one mutant (measured with `cargo mutants --list -p anmelden` on 29.11.2026:
+# 467 mutants, 464 with the three entries of this file). Should a second `==` come into `seam`, the first pattern leaves it
+# out as well; then anchor it by line and column again. `seam` stays in this list because its body stands behind
+# `cfg(feature = "pruefbau")`: the seam rule of the gate never counts its mutants as caught.
 
 # anmelden, `seam`: the comparison with `WB_TESTUMGEBUNG` stands in the block behind the feature.
-erster re crates/anmelden/src/main.rs:212:70: replace == with != in unix::seam
+erster re crates/anmelden/src/main.rs:[0-9]+:[0-9]+: replace == with != in unix::seam$
 
 # Equivalent in the delivered build (decision of 25.11.2026, way a); each one the second run catches, measured.
 # anmelden, `seam` -> None: without the feature `seam` already returns None.
-erster re crates/anmelden/src/main.rs:201:9: replace unix::seam -> Option<PathBuf> with None
+erster re crates/anmelden/src/main.rs:[0-9]+:[0-9]+: replace unix::seam -> Option<PathBuf> with None$
 
 # Equivalent in the delivered build as well (same decision, caught by the second run).
 # anmelden, `lauf`: the block of the probe runs only when `seam` returns a value, that is only with the feature.
-erster re crates/anmelden/src/main.rs:54:60: replace == with != in unix::lauf
+# Anchored by line and column: `lauf` has two mutants `replace == with !=` (lines 59 and 133 on 29.11.2026), so a pattern by
+# function would leave out the second one too. Moved from line 54 to 59 (the change of `main.rs` for Windows, 29.11.2026).
+# Should the line move again, the seam rule of the gate counts the mutant as caught when the second run catches it (`lauf`
+# itself stands behind no cfg of the feature).
+erster re crates/anmelden/src/main.rs:59:60: replace == with != in unix::lauf

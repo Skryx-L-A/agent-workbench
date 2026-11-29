@@ -25,6 +25,7 @@ mod abschirmung;
 mod dienst;
 mod fehler;
 mod form;
+mod fristen;
 mod programm;
 mod pruefung;
 #[cfg_attr(windows, path = "rechte_windows.rs")]
@@ -41,6 +42,7 @@ mod verbindung;
 mod pruefstand;
 #[cfg(all(test, unix))]
 mod tests_bruecke;
+// The reproductions of `EINTR` stop the own process, so they live in a test program of their own: `tests/frist.rs`.
 
 pub use abschirmung::{KERNABBILD_CODE, abschirmen};
 pub use fehler::{Abgelehnt, Antwort, StartFehler};
