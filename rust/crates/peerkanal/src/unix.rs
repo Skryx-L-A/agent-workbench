@@ -161,17 +161,16 @@ pub(crate) fn erlaubt(liste: &[Erlaubnis], uid: u32, gid: Option<u32>) -> Result
 }
 
 /// Reads the hello within the deadline: `Ok` for exactly `pk1` LF, `pk.hallo_falsch` as soon as the bytes cannot begin it,
-/// `pk.hallo_fehlt` at the end of the connection or the deadline before four fitting bytes.
+/// `pk.hallo_fehlt` at the end of the connection or the deadline before four fitting bytes. The reads go through
+/// [`frist::Strom`]: each gets the time left as its limit, and one that `EINTR` interrupted (a child of another thread
+/// that ended) is tried again while time is left.
 pub(crate) fn hallo_lesen(strom: &mut UnixStream, frist: Duration) -> Result<(), Grund> {
-    let ende = Instant::now() + frist;
+    let mut strom = frist::Strom::mit_frist(&*strom, frist);
     let mut da = 0usize;
     let mut puffer = [0u8; 4];
     while da < HALLO.len() {
-        let rest = ende.saturating_duration_since(Instant::now());
-        if rest.is_zero() || strom.set_read_timeout(Some(rest)).is_err() {
-            return Err(Grund::HalloFehlt);
-        }
-        // the end of the connection and any error, an interrupted call too, end the wait (fail closed)
+        // the end of the connection, the end of the time (`TimedOut` of `frist`, `WouldBlock` of the socket) and any
+        // other error end the wait (fail closed)
         let n = strom.read(&mut puffer[da..]).unwrap_or(0);
         if n == 0 {
             return Err(Grund::HalloFehlt);
@@ -182,6 +181,21 @@ pub(crate) fn hallo_lesen(strom: &mut UnixStream, frist: Duration) -> Result<(),
         da += n;
     }
     Ok(())
+}
+
+/// The error of a read of a connection ([`Verbindung::lesen`]): a deadline that passes is `TimedOut`, an interrupted read
+/// keeps the kind `Interrupted`, any other error is `pk.io` with `os_fehler`.
+fn lesefehler(e: &io::Error) -> io::Error {
+    // a blocking socket gives `EAGAIN` only when a deadline is set
+    if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) {
+        io::Error::new(ErrorKind::TimedOut, Fehler::neu(Code::Io))
+    } else if e.kind() == ErrorKind::Interrupted {
+        // a signal (SIGCHLD of a child that another thread started) ended the read early: `read_exact` and the other
+        // readers of `std` read again on this kind, a `pk.io` would end them
+        io::Error::new(ErrorKind::Interrupted, Fehler::neu(Code::Io))
+    } else {
+        io::Error::other(Fehler::os(Code::Io, e.raw_os_error().unwrap_or(0)))
+    }
 }
 
 /// A stream socket that is closed on `exec`: under Linux in one call, under macOS (no `SOCK_CLOEXEC`) right after it.
@@ -433,17 +447,11 @@ impl Verbindung {
             .set_read_timeout(frist.map(|f| f.max(Duration::from_micros(1))));
     }
 
-    /// A deadline that passes is `TimedOut` (Unix gives `EAGAIN`), as on the pipe side; any other error is `pk.io` with
-    /// `os_fehler`. The end of the other side stays a read of 0 bytes.
+    /// A deadline that passes is `TimedOut` (Unix gives `EAGAIN`), as on the pipe side; an interrupted read (`EINTR`)
+    /// keeps the kind `Interrupted`, so that the caller reads again; any other error is `pk.io` with `os_fehler`. The
+    /// end of the other side stays a read of 0 bytes.
     pub(crate) fn lesen(&mut self, puffer: &mut [u8]) -> io::Result<usize> {
-        self.strom.read(puffer).map_err(|e| {
-            // a blocking socket gives `EAGAIN` only when a deadline is set
-            if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) {
-                io::Error::new(ErrorKind::TimedOut, Fehler::neu(Code::Io))
-            } else {
-                io::Error::other(Fehler::os(Code::Io, e.raw_os_error().unwrap_or(0)))
-            }
-        })
+        self.strom.read(puffer).map_err(|e| lesefehler(&e))
     }
 
     pub(crate) fn schreiben(&mut self, daten: &[u8]) -> io::Result<usize> {
@@ -604,10 +612,7 @@ mod tests {
                 assert_eq!(v.prozess().map(|p| p.pid), Some(std::process::id()));
                 v.schreiben(b"ping").expect("write");
                 let mut b = [0u8; 4];
-                let mut da = 0;
-                while da < 4 {
-                    da += v.lesen(&mut b[da..]).expect("read");
-                }
+                voll_lesen(&mut v, &mut b);
                 assert_eq!(&b, b"pong");
             });
             let Annahme::Vorlaeufig(vl) = s.annehmen().expect("accept") else {
@@ -632,10 +637,7 @@ mod tests {
             let mut v = vl.bestaetigen().expect("hello");
             assert_eq!(v.prozess().map(|p| p.pid), Some(std::process::id()));
             let mut b = [0u8; 4];
-            let mut da = 0;
-            while da < 4 {
-                da += v.lesen(&mut b[da..]).expect("read");
-            }
+            voll_lesen(&mut v, &mut b);
             assert_eq!(&b, b"ping");
             v.schreiben(b"pong").expect("write");
             c.join().expect("client");
@@ -908,6 +910,19 @@ mod tests {
         assert_eq!(startzeit_aus_stat("17 (a) 1 2"), None);
     }
 
+    /// Reads until `b` is full: an interrupted read (EINTR) reads again, an end before that is an error of the test.
+    fn voll_lesen(v: &mut Verbindung, b: &mut [u8]) {
+        let mut da = 0;
+        while da < b.len() {
+            match v.lesen(&mut b[da..]) {
+                Ok(0) => panic!("the connection ended after {da} bytes"),
+                Ok(n) => da += n,
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) => panic!("read: {e}"),
+            }
+        }
+    }
+
     #[test]
     fn die_lesefrist_endet_das_warten_mit_timed_out() {
         let (a, mut b) = UnixStream::pair().expect("pair");
@@ -938,5 +953,20 @@ mod tests {
             .and_then(|f| f.downcast_ref::<Fehler>())
             .copied();
         assert_eq!(f.map(|f| f.code), Some(Code::Io));
+    }
+
+    #[test]
+    fn der_lesefehler_behaelt_die_art_nur_beim_unterbrechen() {
+        let art = |k: ErrorKind| lesefehler(&io::Error::from(k)).kind();
+        assert_eq!(art(ErrorKind::Interrupted), ErrorKind::Interrupted);
+        assert_eq!(art(ErrorKind::WouldBlock), ErrorKind::TimedOut);
+        assert_eq!(art(ErrorKind::TimedOut), ErrorKind::TimedOut);
+        assert_eq!(art(ErrorKind::ConnectionReset), ErrorKind::Other);
+        let f = lesefehler(&io::Error::from_raw_os_error(104));
+        let code = f
+            .get_ref()
+            .and_then(|f| f.downcast_ref::<Fehler>())
+            .copied();
+        assert_eq!(code.map(|f| f.code), Some(Code::Io));
     }
 }

@@ -1,8 +1,8 @@
 //! Randomness of the start identifier (contract `seite` SE6 point 6, contract `dienst`, addendum "Start-Kennung"): 16 bytes of
 //! the system for the 32 lower-case hex characters of [`ansicht::startkennung`]. Under Unix the window reads `/dev/urandom`,
 //! the source of randomness of the system, without a package; under Windows it asks the system through `getrandom`
-//! (`ProcessPrng`). Elsewhere it has no source; there [`zufall16`] gives `None`, and a start goes out without an identifier, as
-//! the browser view does without randomness (SE6 point 6, rule 4).
+//! (`ProcessPrng`). Elsewhere it has no source; there [`zufall16`] gives `None`, and no start goes out: the window shows
+//! `Kern::kein_zufall` like the browser view (contract `seite`, Nachtrag "Die Start-Kennung ist Pflicht").
 
 /// 16 random bytes of the system, `None` without them.
 #[must_use]

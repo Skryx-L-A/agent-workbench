@@ -464,8 +464,9 @@ fn abhaengigkeiten<'a>(manifest: &'a str, kopf: &str) -> Vec<&'a str> {
 }
 
 /// Until 23.11.2026 this test was `the_manifest_names_serde_json_as_the_only_dependency` and read only `[dependencies]`; a
-/// dependency in a target section went unseen (review B13). Now every dependency section counts: `serde_json` on every system,
-/// `nix` only under macOS, `peerkanal` and `dllsuche` (the first step of `main`) only under Windows, nothing else.
+/// dependency in a target section went unseen (review B13). Now every dependency section counts: `serde_json` and `frist` (the
+/// time limit of the socket, since 29.11.2026) on every system, `nix` only under macOS, `peerkanal` and `dllsuche` (the first
+/// step of `main`) only under Windows, nothing else; for the tests under Unix `frist` with its test help.
 #[test]
 fn the_manifest_names_serde_json_everywhere_nix_only_under_macos_and_peerkanal_only_under_windows()
 {
@@ -473,7 +474,7 @@ fn the_manifest_names_serde_json_everywhere_nix_only_under_macos_and_peerkanal_o
         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")).expect("read");
     assert_eq!(
         abhaengigkeiten(&manifest, "\n[dependencies]"),
-        ["serde_json"]
+        ["serde_json", "frist"]
     );
     assert_eq!(
         abhaengigkeiten(
@@ -486,6 +487,10 @@ fn the_manifest_names_serde_json_everywhere_nix_only_under_macos_and_peerkanal_o
         abhaengigkeiten(&manifest, "\n[target.'cfg(windows)'.dependencies]"),
         ["dllsuche", "peerkanal"]
     );
+    assert_eq!(
+        abhaengigkeiten(&manifest, "\n[target.'cfg(unix)'.dev-dependencies]"),
+        ["frist"]
+    );
     let abschnitte: Vec<&str> = manifest
         .lines()
         .filter(|z| z.starts_with('[') && z.contains("dependencies"))
@@ -495,7 +500,8 @@ fn the_manifest_names_serde_json_everywhere_nix_only_under_macos_and_peerkanal_o
         [
             "[dependencies]",
             "[target.'cfg(target_os = \"macos\")'.dependencies]",
-            "[target.'cfg(windows)'.dependencies]"
+            "[target.'cfg(windows)'.dependencies]",
+            "[target.'cfg(unix)'.dev-dependencies]"
         ],
         "no other dependency section"
     );

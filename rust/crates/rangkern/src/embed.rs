@@ -78,16 +78,6 @@ pub(crate) fn grund_des_fehlers(kind: io::ErrorKind) -> Grund {
     }
 }
 
-/// The reason when the socket refuses the timeout `left`: a zero rest is the end of the deadline, anything else an
-/// invalid answer.
-pub(crate) fn grund_der_frist(left: Duration) -> Grund {
-    if left.is_zero() {
-        Grund::Frist
-    } else {
-        Grund::AntwortUngueltig
-    }
-}
-
 /// One try failed, with its reason.
 struct Failed(Grund);
 
@@ -98,14 +88,6 @@ impl From<io::Error> for Failed {
     fn from(error: io::Error) -> Self {
         Failed(grund_des_fehlers(error.kind()))
     }
-}
-
-/// Sets the timeout `left` with `set`; a refusal counts by [`grund_der_frist`].
-fn frist_setzen(
-    left: Duration,
-    set: impl FnOnce(Option<Duration>) -> io::Result<()>,
-) -> Result<(), Failed> {
-    set(Some(left)).map_err(|_| Failed(grund_der_frist(left)))
 }
 
 /// The loopback address of the call: where to connect (in this order) and what to write as `Host`.
@@ -219,10 +201,12 @@ pub(crate) fn connect_limit(left: Duration) -> Duration {
     left.min(Duration::from_millis(CONNECT_MS))
 }
 
-/// The answer being read: what has come in, and how much of it is used.
+/// The answer being read: what has come in, and how much of it is used. The connection goes through [`frist::Strom`]
+/// with the end of the try: each read and write gets the time left as its limit, and one that `EINTR` interrupted (a child
+/// of another thread that ended) is tried again while time is left. When the time is up the call ends with `TimedOut`
+/// ([`Grund::Frist`]); a socket that refuses the limit gives its own error ([`Grund::AntwortUngueltig`]).
 struct Wire {
-    stream: TcpStream,
-    deadline: Deadline,
+    stream: frist::Strom<TcpStream>,
     buf: Vec<u8>,
     used: usize,
 }
@@ -231,9 +215,6 @@ impl Wire {
     /// Reads what is there into the buffer; `Ok(false)` at the end of the stream.
     fn fill(&mut self) -> Result<bool, Failed> {
         let mut chunk = [0_u8; 8192];
-        frist_setzen(self.deadline.left(), |left| {
-            self.stream.set_read_timeout(left)
-        })?;
         let count = self.stream.read(&mut chunk)?;
         self.buf.extend_from_slice(&chunk[..count]);
         Ok(count > 0)
@@ -447,12 +428,10 @@ impl Embedder {
             body.len()
         );
         let mut wire = Wire {
-            stream,
-            deadline,
+            stream: frist::Strom::neu(stream, deadline.0),
             buf: Vec::new(),
             used: 0,
         };
-        frist_setzen(deadline.left(), |left| wire.stream.set_write_timeout(left))?;
         wire.stream.write_all(request.as_bytes())?;
         // The connection is closed when `wire` goes out of scope, after every answer and every failure.
         read_head(&mut wire).and_then(|head| read_body(&mut wire, &head))

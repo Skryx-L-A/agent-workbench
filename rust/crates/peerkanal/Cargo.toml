@@ -32,6 +32,14 @@ serde_json = "1"
 # package; both under `MIT OR Apache-2.0` (rustix) and MIT (nix).
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "=1.1.6", features = ["std", "fs", "net", "process"] }
+# frist (path, leaf crate of the workspace; no new package, no unsafe): the hello is read through `frist::Strom`, so that
+# EINTR (a child of another thread that ended) does not end the wait early (rule of the crate frist, 29.11.2026).
+frist = { path = "../frist" }
+
+# frist with its test help (Unix tests only): the lock of the tests with children and the stop and go on of the process,
+# which ends every read with a time limit with EINTR (tests/eintr.rs).
+[target.'cfg(unix)'.dev-dependencies]
+frist = { path = "../frist", features = ["testhilfe"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 nix = { version = "0.28", default-features = false, features = ["socket"] }

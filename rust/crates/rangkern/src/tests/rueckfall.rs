@@ -10,7 +10,7 @@ use std::thread;
 use std::time::Duration;
 
 use super::guarded;
-use crate::embed::{Embedder, Grund, grund_der_frist, grund_des_fehlers};
+use crate::embed::{Embedder, Grund, grund_des_fehlers};
 
 /// What the stand-in does with one connection.
 #[derive(Clone, Copy)]
@@ -76,6 +76,8 @@ fn anfrage_lesen(strom: &mut TcpStream) {
             }
         }
         match strom.read(&mut stueck) {
+            // an interrupted read (EINTR from a child of another thread) is no end of the request
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
             Ok(0) | Err(_) => return,
             Ok(n) => gelesen.extend_from_slice(&stueck[..n]),
         }
@@ -137,15 +139,6 @@ fn a_timeout_of_the_socket_is_the_deadline_and_every_other_error_an_invalid_answ
     ] {
         assert_eq!(grund_des_fehlers(kind), Grund::AntwortUngueltig, "{kind:?}");
     }
-}
-
-#[test]
-fn a_refused_timeout_is_the_deadline_only_when_nothing_is_left() {
-    assert_eq!(grund_der_frist(Duration::ZERO), Grund::Frist);
-    assert_eq!(
-        grund_der_frist(Duration::from_millis(1)),
-        Grund::AntwortUngueltig
-    );
 }
 
 #[test]

@@ -106,7 +106,12 @@ fn read_request(stream: &mut TcpStream, stop: &AtomicBool) -> Option<(String, St
         match stream.read(&mut chunk) {
             Ok(0) => return None,
             Ok(n) => data.extend_from_slice(&chunk[..n]),
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            // an interrupted read (EINTR from a child of another thread) is no end of the call
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
+                ) => {}
             Err(_) => return None,
         }
     };
@@ -123,7 +128,12 @@ fn read_request(stream: &mut TcpStream, stop: &AtomicBool) -> Option<(String, St
         match stream.read(&mut chunk) {
             Ok(0) => return None,
             Ok(n) => data.extend_from_slice(&chunk[..n]),
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            // an interrupted read (EINTR from a child of another thread) is no end of the call
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
+                ) => {}
             Err(_) => return None,
         }
     }
@@ -435,10 +445,21 @@ impl Fake {
                 // listener, and no other test program had bound the port). A listener, or a copy of its
                 // descriptor in another process, keeps the connection open and silent; a closed port
                 // ends or resets it. So the port is open only if the connection stays.
-                let _ = stream.set_read_timeout(Some(Duration::from_millis(300)));
-                let open = match stream.read(&mut [0_u8; 1]) {
-                    Ok(count) => count > 0,
-                    Err(e) => matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut),
+                // An interrupted read (EINTR from a child of another thread) says nothing: read again with the time left.
+                let until = Instant::now() + Duration::from_millis(300);
+                let open = loop {
+                    let left = until.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        break true;
+                    }
+                    let _ = stream.set_read_timeout(Some(left));
+                    match stream.read(&mut [0_u8; 1]) {
+                        Ok(count) => break count > 0,
+                        Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                        Err(e) => {
+                            break matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut);
+                        }
+                    }
                 };
                 // The listener that keeps it open may be one of another program, which got the port from `bind 0`
                 // after the stand-in gave it back: only a listener of this program or of a program it started counts
@@ -811,7 +832,7 @@ fn bind_free(ip: IpAddr) -> Option<(TcpListener, Claim)> {
 /// listener of `std` sets `SO_REUSEADDR`, this socket does not, so its `bind` fails. Unix only.
 #[cfg(unix)]
 struct Refusing {
-    _fd: std::os::fd::OwnedFd,
+    fd: std::os::fd::OwnedFd,
 }
 
 /// A [`Refusing`] socket on this address, close-on-exec. The caller holds `no_program_starts`
@@ -828,7 +849,20 @@ fn refusing(addr: SocketAddr) -> rustix::io::Result<Refusing> {
     let fd = socket(family, SocketType::STREAM, None)?;
     fcntl_setfd(&fd, FdFlags::CLOEXEC)?;
     bind(&fd, &addr)?;
-    Ok(Refusing { _fd: fd })
+    Ok(Refusing { fd })
+}
+
+/// A [`Refusing`] socket on 127.0.0.1 at a port the system picks (port 0), and that port. Without
+/// `SO_REUSEADDR` the system picks no port that a socket in any state (also TIME-WAIT) holds on this
+/// address. The caller holds `no_program_starts`.
+#[cfg(unix)]
+fn refusing_free_v4() -> rustix::io::Result<(Refusing, u16)> {
+    let held = refusing(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))?;
+    let at = rustix::net::getsockname(&held.fd)?;
+    let port = std::net::SocketAddrV4::try_from(at)
+        .map_err(|_| rustix::io::Errno::AFNOSUPPORT)?
+        .port();
+    Ok((held, port))
 }
 
 /// The machine has no IPv6 loopback address: binding `[::1]` cannot work at all.
@@ -897,35 +931,62 @@ fn closed_port() -> ClosedPort {
 /// With `collide`, a foreign stand-in that answers 500 listens on 127.0.0.1 at the port of the
 /// first stand-in tried (the forced collision of 21.11.2026). That port is then not used; it is
 /// returned so that a test can show that nothing reached it.
+///
+/// The order is 127.0.0.1 first, then `[::1]`: the [`Refusing`] socket binds 127.0.0.1 at port 0
+/// without `SO_REUSEADDR`, so the system picks a port that no socket in any state holds there, and
+/// the stand-in then listens on `[::1]` at that port. The other order (stand-in first, then
+/// 127.0.0.1 at its port) failed under load (29.11.2026): a connection in TIME-WAIT on 127.0.0.1 at
+/// the port of the stand-in made the bind of the refusing socket fail with `EADDRINUSE`, on every try.
 #[cfg(unix)]
 fn only_on_ipv6(collide: bool) -> Option<(Fake, Refusing, Option<Fake>)> {
-    let mut foreign = None;
+    let foreign = if collide { Some(collision()?) } else { None };
     for _ in 0..200 {
-        let fake = Fake::start_at(IpAddr::V6(Ipv6Addr::LOCALHOST), vec![Act::Vector])?;
-        let first = SocketAddr::from((Ipv4Addr::LOCALHOST, fake.addr.port()));
-        if collide && foreign.is_none() {
-            let bound = {
-                let _no_start = no_program_starts();
-                TcpListener::bind(first)
-            };
-            let Ok(listener) = bound else {
-                continue;
-            };
-            foreign = Some(Fake::on(
+        let (held, port) = {
+            let _no_start = no_program_starts();
+            refusing_free_v4().expect("a refusing socket on 127.0.0.1")
+        };
+        let Some(claim) = claim(port) else {
+            continue;
+        };
+        let bound = {
+            let _no_start = no_program_starts();
+            TcpListener::bind((Ipv6Addr::LOCALHOST, port))
+        };
+        match bound {
+            Ok(listener) => {
+                let fake = Fake::on(listener, Some(claim), vec![Act::Vector]);
+                return Some((fake, held, foreign));
+            }
+            Err(e) if rustix::io::Errno::from_io_error(&e).is_some_and(no_ipv6) => return None,
+            Err(_) => {}
+        }
+    }
+    panic!("no port whose IPv4 loopback address could be held");
+}
+
+/// The forced collision of 21.11.2026: a stand-in on `[::1]` gets a port, and a foreign stand-in
+/// that answers 500 takes 127.0.0.1 at that port. The first stand-in gives its port up; the stand-in
+/// of [`only_on_ipv6`] never gets it, as its 127.0.0.1 is taken. `None` without an IPv6 loopback.
+#[cfg(unix)]
+fn collision() -> Option<Fake> {
+    for _ in 0..200 {
+        let first = Fake::start_at(IpAddr::V6(Ipv6Addr::LOCALHOST), vec![Act::Vector])?;
+        let at = SocketAddr::from((Ipv4Addr::LOCALHOST, first.addr.port()));
+        let bound = {
+            let _no_start = no_program_starts();
+            TcpListener::bind(at)
+        };
+        if let Ok(listener) = bound {
+            return Some(Fake::on(
                 listener,
                 None,
                 vec![Act::Status(500, "{}".into())],
             ));
         }
-        let held = {
-            let _no_start = no_program_starts();
-            refusing(first)
-        };
-        if let Ok(held) = held {
-            return Some((fake, held, foreign));
-        }
     }
-    panic!("no port whose IPv4 loopback address could be held");
+    panic!(
+        "no port of a stand-in on [::1] whose IPv4 loopback address another listener could take"
+    );
 }
 
 /// How long a test may make no progress before the test program ends.

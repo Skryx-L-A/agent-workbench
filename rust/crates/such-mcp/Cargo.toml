@@ -14,11 +14,14 @@ name = "such-mcp"
 path = "src/main.rs"
 
 # serde_json: reads the JSON-RPC line and the arguments of the call, writes the escaped strings of the answer.
-# No other dependency on every system: the socket is std::os::unix::net, the deadline is std::sync::mpsc. Under macOS `nix`
+# Besides `frist` no other dependency on every system: the socket is std::os::unix::net, the deadline is std::sync::mpsc. Under macOS `nix`
 # comes in (below), under Windows `peerkanal`, nothing else (test
 # `the_manifest_names_serde_json_everywhere_nix_only_under_macos_and_peerkanal_only_under_windows`).
 [dependencies]
 serde_json = "1"
+# frist (path, leaf crate of the workspace; no new package, no dependency, no unsafe): the write and the read of the socket
+# get the time left as their limit and are tried again after EINTR (rule of the crate frist, 29.11.2026).
+frist = { path = "../frist" }
 
 # nix (macOS only; `socket` and `user` carry `getpeereid` and `geteuid`): the check of the server after `connect` under
 # macOS (addendum to contract 4, section 6). No FFI of our own: `unsafe_code` is forbidden.
@@ -31,6 +34,11 @@ nix = { version = "0.28", default-features = false, features = ["socket", "user"
 [target.'cfg(windows)'.dependencies]
 dllsuche = { path = "../dllsuche" }
 peerkanal = { path = "../peerkanal" }
+
+# frist with its test help (Linux tests only, tests/eintr.rs): the lock of the tests with children and the stop and go on of
+# the process, which ends every read with a time limit with EINTR.
+[target.'cfg(unix)'.dev-dependencies]
+frist = { path = "../frist", features = ["testhilfe"] }
 
 [lints]
 workspace = true

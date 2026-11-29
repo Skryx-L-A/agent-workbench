@@ -1252,6 +1252,41 @@ fn the_error_field_says_no_answer_after_frame_0x08() {
     assert_eq!(fehlerfeld(&l), soll, "nach dem Ende der Verbindung");
 }
 
+/// Contract `seite`, Nachtrag "Die Start-Kennung ist Pflicht", point 4 and "App-Fenster": without randomness of the system no
+/// start goes out; the error field shows the refusal of the view itself from the view core (`Kern::kein_zufall`) under
+/// "Nicht gestartet", and the announcement says it. With randomness again the next start is an ordinary one.
+#[test]
+fn without_randomness_no_start_goes_out() {
+    let mut l = Lauf::neu(Form::Ziel, |_| {});
+    l.f.zufall = || None;
+    l.klick(l.mit_kennung("B08"), "B08");
+    ordner_tippen(&mut l, "/heim/beispiel/eins");
+    l.klick(l.mit_kennung("sitzung-start"), "Starten");
+    assert_eq!(starts(&l).len(), 0, "kein Start ohne Zufall");
+    assert_eq!(
+        fehlerfeld(&l),
+        [
+            ansicht::woerter::NICHT_GESTARTET,
+            ansicht::woerter::NICHT_GESTARTET,
+            ansicht::woerter::KEIN_ZUFALL,
+            ansicht::woerter::KEIN_ZUFALL_CODE
+        ]
+    );
+    assert_eq!(
+        l.f.ansage(),
+        format!(
+            "{}: {}",
+            ansicht::woerter::NICHT_GESTARTET,
+            ansicht::woerter::KEIN_ZUFALL
+        )
+    );
+    l.f.zufall = || Some([7; 16]);
+    l.klick(l.mit_kennung("sitzung-start"), "Starten");
+    let s = starts(&l);
+    assert_eq!(s.len(), 1, "mit Zufall ein Start");
+    assert_eq!(s[0]["kennung"], "07070707070707070707070707070707");
+}
+
 /// Types `text` into the field "Arbeitsordner" after what stands there.
 fn ordner_tippen(l: &mut Lauf, text: &str) {
     l.aktion(

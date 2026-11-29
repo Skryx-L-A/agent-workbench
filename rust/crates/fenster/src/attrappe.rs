@@ -675,6 +675,17 @@ impl Stand {
                 let n = self.sitzungen.len() + 1;
                 let id = format!("s-{n}");
                 let feld = |k: &str| e.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
+                // without `kennung` the service refuses before every stage (contract `dienst`, Nachtrag "Die Start-Kennung ist
+                // Pflicht", points 1 and 2)
+                if e.get("kennung").and_then(Value::as_str).is_none() {
+                    self.ausgang.push_back(Rahmen {
+                        art: ABLEHNUNG,
+                        nutz: json!({"code": "kennung_fehlt", "text": "Start ohne Kennung"})
+                            .to_string()
+                            .into_bytes(),
+                    });
+                    return;
+                }
                 let ordner = feld("arbeitsordner");
                 if ordner.is_empty() {
                     self.ausgang.push_back(Rahmen {
@@ -978,6 +989,28 @@ mod tests {
             .filter(|r| r.art == ABLEHNUNG)
             .map(|r| String::from_utf8_lossy(&r.nutz).into_owned())
             .collect()
+    }
+
+    /// Contract `dienst`, Nachtrag "Die Start-Kennung ist Pflicht", points 1 and 2: a start without `kennung` is refused with
+    /// `kennung_fehlt` before the folder is looked at, and no session comes; with `kennung` the folder rule follows as before.
+    #[test]
+    fn a_start_without_identifier_is_refused() {
+        let (mut a, _griff) = Attrappe::neu(Form::Ziel);
+        a.abholen();
+        let vorher = a.stand.borrow().sitzungen.len();
+        a.senden(&json!({"art": "Starten", "arbeitsordner": "/heim/beispiel/eins"}));
+        let ohne = ablehnungen(&mut a);
+        assert_eq!(ohne.len(), 1, "{ohne:?}");
+        let j: Value = serde_json::from_str(&ohne[0]).expect("json");
+        assert_eq!(
+            j,
+            json!({"code": "kennung_fehlt", "text": "Start ohne Kennung"})
+        );
+        assert_eq!(a.stand.borrow().sitzungen.len(), vorher, "keine Sitzung");
+        a.senden(&json!({"art": "Starten", "arbeitsordner": "", "kennung": "0123456789abcdef0123456789abcdef"}));
+        let leer = ablehnungen(&mut a);
+        assert_eq!(leer.len(), 1, "{leer:?}");
+        assert!(leer[0].contains("start.arbeitsordner_fehlt"), "{leer:?}");
     }
 
     /// R-L6 point 1: without `entscheidung` nothing is released; with it the request leaves the list and enters the history.

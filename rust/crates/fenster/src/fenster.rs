@@ -300,6 +300,8 @@ pub struct Fenster {
     pub system_dunkel: Option<bool>,
     /// The accent colour of the system for the frame of the active tile (macOS; `None`: the accent token).
     pub system_akzent: Option<Color32>,
+    /// The randomness of the start identifier ([`crate::zufall::zufall16`]; a test sets a source without randomness).
+    pub zufall: fn() -> Option<[u8; 16]>,
     /// Where the focus came from: window and keyboard.
     eingabe: Eingabe,
     wahl: Wahl,
@@ -1296,6 +1298,7 @@ impl Fenster {
             jetzt: 0.0,
             system_dunkel: None,
             system_akzent: crate::akzent::system(),
+            zufall: crate::zufall::zufall16,
             eingabe: Eingabe {
                 hatte_fokus: true,
                 tastatur: false,
@@ -4168,11 +4171,16 @@ impl Fenster {
                 // the key `kennung` beside `art`, the same rule as the browser view (`ansicht::startkennung`). It stays while
                 // the start has no decided answer, so sending the same start again repeats it and the service gives its
                 // answer instead of a second session; after `Gestartet` or a rejection, and for a changed start, it is new.
-                // Without randomness of the system the start goes without it.
-                if let Some(kennung) = self.kern.start.kennung.fuer(&s, crate::zufall::zufall16) {
+                // Without randomness of the system no start goes out: the error field shows the refusal of the view itself
+                // from the view core, as in the browser view (contract `seite`, Nachtrag "Die Start-Kennung ist Pflicht",
+                // point 4 and "App-Fenster"; `Kern::kein_zufall`). alt: the start went without it.
+                if let Some(kennung) = self.kern.start.kennung.fuer(&s, self.zufall) {
                     s["kennung"] = json!(kennung);
+                    self.senden(&s);
+                } else {
+                    let w = self.kern.kein_zufall();
+                    self.wirkungen(w);
                 }
-                self.senden(&s);
             }
             if let Some((code, text)) = &self.kern.fehler
                 && self.zeigt("B71")

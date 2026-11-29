@@ -133,6 +133,8 @@ fn server_starten(pfad: &Path, antwort: &'static str) -> mpsc::Receiver<Vec<u8>>
         let mut stueck = [0u8; 256];
         loop {
             match strom.read(&mut stueck) {
+                // an interrupted read (EINTR from a child of another thread) is no end of the request
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
                 Ok(0) | Err(_) => break,
                 Ok(n) => {
                     gelesen.extend_from_slice(&stueck[..n]);

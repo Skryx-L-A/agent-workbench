@@ -107,10 +107,42 @@ impl Befrager for UnixSocket {
 mod tausch {
     use super::Unerreichbar;
     use crate::mac::Serverpruefung;
-    use std::io::{Read, Write};
+    use std::io::{self, Read, Write};
     use std::os::unix::net::UnixStream;
     use std::path::Path;
     use std::time::{Duration, Instant};
+
+    /// The socket for [`frist::Strom`], which ignores a refused time limit. macOS refuses `setsockopt` (EINVAL) once the
+    /// peer has closed its end, even when its answer still waits in the buffer: a closed peer cannot hold a read up, and
+    /// the caller's own deadline (`recv_timeout` in `frage`) covers the whole exchange in any case.
+    struct Nachsichtig<'a>(&'a UnixStream);
+
+    impl Read for Nachsichtig<'_> {
+        fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
+            (&*self.0).read(b)
+        }
+    }
+
+    impl Write for Nachsichtig<'_> {
+        fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+            (&*self.0).write(b)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            (&*self.0).flush()
+        }
+    }
+
+    impl frist::Sockel for Nachsichtig<'_> {
+        fn frist_setzen(&self, lesen: bool, d: Duration) -> io::Result<()> {
+            let _ = if lesen {
+                self.0.set_read_timeout(Some(d))
+            } else {
+                self.0.set_write_timeout(Some(d))
+            };
+            Ok(())
+        }
+    }
 
     pub fn austausch(
         pfad: &Path,
@@ -120,24 +152,22 @@ mod tausch {
         server: &Serverpruefung,
     ) -> Result<String, Unerreichbar> {
         let ende = Instant::now() + frist;
-        let mut strom = UnixStream::connect(pfad).map_err(|_| Unerreichbar)?;
+        let strom = UnixStream::connect(pfad).map_err(|_| Unerreichbar)?;
         // After `connect` and before the first byte: a server that is not ours (macOS) gets nothing.
         if !server.erlaubt(&strom) {
             return Err(Unerreichbar);
         }
-        // macOS refuses `setsockopt` (EINVAL) once the peer has closed its end, even when its answer still waits in
-        // the buffer. So a failed timeout call is ignored: a closed peer cannot hold a read up, and the caller's
-        // own deadline (`recv_timeout` in `frage`) covers the whole exchange in any case.
-        let _ = strom.set_write_timeout(Some(rest(ende)?));
+        // Each write and read gets the time left until `ende` as its limit and is tried again after EINTR (a child of
+        // another thread that ended); when the time is up it ends with `TimedOut` (rule of the crate frist, 29.11.2026).
+        let mut s = frist::Strom::neu(Nachsichtig(&strom), ende);
         let mut anfrage = Vec::with_capacity(zeile.len() + 1);
         anfrage.extend_from_slice(zeile.as_bytes());
         anfrage.push(b'\n');
-        strom.write_all(&anfrage).map_err(|_| Unerreichbar)?;
+        s.write_all(&anfrage).map_err(|_| Unerreichbar)?;
         let mut antwort: Vec<u8> = Vec::new();
         let mut stueck = [0u8; 8192];
         loop {
-            let _ = strom.set_read_timeout(Some(rest(ende)?));
-            let n = match strom.read(&mut stueck) {
+            let n = match s.read(&mut stueck) {
                 Ok(0) | Err(_) => return Err(Unerreichbar),
                 Ok(n) => n,
             };
@@ -154,12 +184,5 @@ mod tausch {
             return Err(Unerreichbar);
         }
         String::from_utf8(antwort).map_err(|_| Unerreichbar)
-    }
-
-    /// The time left until `ende`; none left is an error (a zero timeout would mean no timeout).
-    fn rest(ende: Instant) -> Result<Duration, Unerreichbar> {
-        ende.checked_duration_since(Instant::now())
-            .filter(|d| !d.is_zero())
-            .ok_or(Unerreichbar)
     }
 }

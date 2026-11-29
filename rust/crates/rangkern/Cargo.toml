@@ -39,6 +39,9 @@ path = "src/main.rs"
 datentor = { path = "../datentor" }
 einstellungen = { path = "../einstellungen" }
 formate = { path = "../formate" }
+# frist (path, leaf crate of the workspace; no new package): every read and write of the embedding gets the time left as
+# its limit and is tried again after EINTR (rule of the crate frist, 29.11.2026).
+frist = { path = "../frist" }
 kernabbild = { path = "../kernabbild" }
 notiz-kern = { path = "../notiz-kern" }
 regex = "1"
@@ -68,6 +71,10 @@ nix = { version = "0.28", default-features = false, features = ["socket", "user"
 # feature adds no crate, and the program itself is built without it.
 [target.'cfg(unix)'.dev-dependencies]
 rustix = { version = "1", default-features = false, features = ["std", "net"] }
+
+# frist with its test help: the lock of the tests with children and the stop and go on of the process (deterministic EINTR).
+[dev-dependencies]
+frist = { path = "../frist", features = ["testhilfe"] }
 
 [lints]
 workspace = true
