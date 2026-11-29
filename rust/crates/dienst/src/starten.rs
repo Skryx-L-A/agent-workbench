@@ -79,6 +79,8 @@ pub(crate) fn text_zu(grund: &str) -> &'static str {
         "meldung_kanal" => "Meldekanal der Sitzung nicht anlegbar",
         // Nachtrag 29.11.2026 (start identifier, `startkennung.rs`)
         "starts_voll" => "Zu viele Starts in kurzer Zeit",
+        // Nachtrag 29.11.2026 "Die Start-Kennung ist Pflicht"
+        "kennung_fehlt" => "Start ohne Kennung",
         // Nachtrag 26.11.2026 (DI-L1, DI-L3)
         "orchestrator_unbekannt" => "Orchestrator unbekannt",
         "orchestrator_beendet" => "Orchestrator ist beendet",
@@ -849,6 +851,7 @@ mod tests {
             ),
             ("worker_ohne_modell", "Worker braucht ein Modell"),
             ("starts_voll", "Zu viele Starts in kurzer Zeit"),
+            ("kennung_fehlt", "Start ohne Kennung"),
             ("fortsetzen_form", "Fortsetzen hat falsche Form"),
             ("wiederbeleben_form", "Wiederbeleben hat falsche Form"),
             ("sitzung_unbekannt", "Sitzung unbekannt"),
@@ -901,6 +904,7 @@ mod tests {
             start_frist_ms: None,
             modellwahl_heim: None,
             start_kennungen_max: crate::startkennung::MAX,
+            start_kennungen_frist_ms: 300_000,
         }
     }
 

@@ -20,6 +20,8 @@ path = "src/main.rs"
 pruefbau = []
 
 # All dependencies are already in Cargo.lock; none adds a package to the graph.
+# frist (path, a leaf crate of the workspace without dependencies): each read and write of the socket to a target with
+#   its limit, again after `EINTR`, below TLS (`frist::Strom`).
 # formate (path): RFC 8785 (`kette::kanonisch`), sha256 and the chain of the protocol (contract 5, source `halter`).
 # kernabbild (path): step 0, the shielding against a core image (`PR_SET_DUMPABLE` 0, `RLIMIT_CORE` 1/1).
 # serde (no default features but std): the visitor of the strict reader that refuses a duplicate key.
@@ -30,12 +32,18 @@ pruefbau = []
 # signal-hook (flag module only): SIGTERM and SIGINT end the accept loop, so the own socket is removed.
 [dependencies]
 formate = { path = "../formate" }
+frist = { path = "../frist" }
 kernabbild = { path = "../kernabbild" }
 serde = { version = "1", default-features = false, features = ["std"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 rustix = { version = "1", features = ["fs", "process", "net", "event", "time", "std"] }
 native-tls = "0.2"
 signal-hook = "0.4"
+
+# frist with its test help (feature `testhilfe`, never in the delivered build): the reproductions of `EINTR` in
+# `tests/eintr.rs` stop the own process and let it go on (Linux only).
+[dev-dependencies]
+frist = { path = "../frist", features = ["testhilfe"] }
 
 [lints]
 workspace = true

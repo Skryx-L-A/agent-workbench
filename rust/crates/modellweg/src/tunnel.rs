@@ -113,11 +113,11 @@ impl Ende {
 
 impl Server for Tunnel {
     fn bediene(&self, harness: UnixStream) {
-        let _ = harness.set_read_timeout(Some(HARNESS_FRIST));
         let Some(anmeldung) = self.betrieb.anmelden(&harness) else {
             return;
         };
         let mut huelle = anmeldung.abbruch.huelle(harness);
+        let _ = huelle.lesefrist(Some(HARNESS_FRIST));
         self.tunnel(&mut huelle, &anmeldung.abbruch);
         let _ = huelle.shutdown(std::net::Shutdown::Both);
         drop(anmeldung);
@@ -403,7 +403,7 @@ impl Tunnel {
                 return Ende::weiter(101, meldung, false);
             }
             lesefrist(Some(TAKT));
-            let _ = tls.get_ref().set_read_timeout(Some(TAKT));
+            let _ = tls.get_ref().lesefrist(Some(TAKT));
             // The lock on the payload of the frames (W3 to W5), not on the raw bytes. In the trial run the frames of the
             // harness are read and counted too (section 9, Z1 to Z3); without it that way stays unchecked (W6).
             let hin = self.probelauf.as_ref().map(Zaehlrahmen::neu);
@@ -496,7 +496,7 @@ impl Tunnel {
             if tls.write_all(&antwortkopf).is_err() {
                 return Ende::weiter(101, meldung, false);
             }
-            let _ = tls.get_ref().set_read_timeout(Some(TAKT));
+            let _ = tls.get_ref().lesefrist(Some(TAKT));
             if klient.frist(Some(TAKT)).is_err() {
                 return Ende::spaet("mw.halter_fehler", 101, meldung);
             }

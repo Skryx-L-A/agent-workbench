@@ -57,7 +57,7 @@ fn gut() -> Value {
 /// Sends `Starten` and waits for `Gestartet`; returns the identifier.
 fn starten(v: &mut Probe) -> String {
     let vorher = v.nachrichten.len();
-    v.ereignis(&json!({"art": "Starten", "start": gut()}));
+    v.ereignis(&json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut()}));
     assert!(
         v.warte(Duration::from_secs(10), |p| p.nachrichten[vorher..]
             .iter()

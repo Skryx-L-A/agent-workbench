@@ -128,7 +128,7 @@ fn start2(harness: &str, modell: &Value, route: &str, effort: &Value) -> Value {
 /// Sends `Starten` and returns the identifier of `Gestartet` or the whole refusal.
 fn starten(p: &mut Probe, start: &Value, extra: &Value) -> Result<String, Value> {
     let (n, a) = (p.nachrichten.len(), p.ablehnungen_voll.len());
-    let mut e = json!({"art": "Starten", "start": start});
+    let mut e = json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": start});
     for (k, v) in extra.as_object().into_iter().flatten() {
         e[k] = v.clone();
     }

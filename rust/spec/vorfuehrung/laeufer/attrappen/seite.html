@@ -41,8 +41,8 @@ let aktuell = null;
 let keinSelbstwechsel = false;  // Schalter `attrappe.kein_selbstwechsel`: wie die echte Seite wechselt die Seite nicht selbst in eine neue Sitzung
 const bekannt = new Set();
 
-async function api(methode, pfad, body) {
-  const r = await fetch(pfad, { method: methode, headers: kopf, body: body === undefined ? undefined : JSON.stringify(body) });
+async function api(methode, pfad, body, extra) {
+  const r = await fetch(pfad, { method: methode, headers: { ...kopf, ...(extra || {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { status: r.status, daten: await r.json().catch(() => ({})) };
 }
 
@@ -99,7 +99,11 @@ q("sitzung-start").addEventListener("click", async () => {
   const start = { fassung: 1, harness: q("harness-wahl").value, modell: q("modell-wahl").value,
                   kunde: q("kunde-wahl").value === "" ? null : q("kunde-wahl").value, arbeitsordner: q("arbeitsordner-eingabe").value };
   if (q("route-wahl").value !== "") start.route = q("route-wahl").value;  // ohne Auswahl fehlt das Feld
-  const { status, daten } = await api("POST", "/starten", start);
+  // je Start eine eigene Kennung (Vertrag bruecke, Abschnitte 19 und 20; die Attrappe lehnt ohne sie ab)
+  const zufall = new Uint8Array(16);
+  crypto.getRandomValues(zufall);
+  const kennung = Array.from(zufall, (x) => x.toString(16).padStart(2, "0")).join("");
+  const { status, daten } = await api("POST", "/starten", start, { "X-Start-Kennung": kennung });
   if (status === 200) { eintrag(daten.sitzung); if (!keinSelbstwechsel) aktuell = daten.sitzung; return; }
   q("fehler-code").textContent = daten.code || String(status);
   q("fehler-text").textContent = daten.text || "";

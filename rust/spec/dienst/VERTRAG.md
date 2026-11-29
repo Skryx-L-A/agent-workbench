@@ -2248,6 +2248,15 @@ Pflicht baut; bis dahin gilt Punkt 5 des Nachtrags „Start-Kennung“ unveränd
    `di12_starten_kennung_voll` wird der Start ohne Kennung von `Gestartet` zu `kennung_fehlt` (Liste im Antrag zur Änderung bestehender Fälle).
 8. **Gegenprobe** `ohne_kennung_gestartet`: Der Dienst startet ohne Kennung wie vor diesem Nachtrag. Rot werden müssen der Einheitstest
    der fehlenden Kennung und der Fall `di12_starten_ohne_kennung`.
+9. **In Kraft** (Nachtrag 29.11.2026, Zug der Pflicht): Der Dienst lehnt jetzt ab; Punkt 1 gilt. Der Einheitstest heißt
+   `ohne_kennung_startet_nichts` (`tests/mehrere.rs`); die Referenz hat den Mutanten `ohne_kennung_gestartet`.
+   alt (Inkrafttreten oben): „Der Dienst lehnt erst mit dem nächsten Zug ab, der die Pflicht baut; bis dahin gilt Punkt 5 des Nachtrags
+   „Start-Kennung“ unverändert, und ein `Starten` ohne Kennung ist ein eigener Start.“
+10. **Prüfschlüssel `lauf.start_kennungen_frist_ms`** (ganze Zahl 1 bis 300 000, **nur mit `pruefmodus`**, sonst Exitcode 2): kürzt die Zeit, die
+    der Dienst eine Kennung hält (Vorgabe 300 000 ms, Punkt 2 des Nachtrags „Start-Kennung“). Grund: Mit der Pflicht trägt jeder Start eine Kennung,
+    und mehr als 256 Starts binnen 300 s sind `starts_voll` (fail closed). Zwei Tests brauchen mehr als 256 Starts in kurzer Zeit
+    (`liste_grenze.rs` `nach_257_beendeten_fehlt_die_aelteste_und_256_bleiben_mit_code`, `mehrere.rs` `mehr_als_255_starts_in_einem_lauf`); sie
+    setzen 1 ms. Gemessen ohne den Schlüssel: beide rot mit `starts_voll`. Die Referenz kennt den Schlüssel ebenso.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

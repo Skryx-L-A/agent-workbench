@@ -519,13 +519,22 @@ fn sigint_ends_too() {
     assert!(!l.socket().exists());
 }
 
+/// A port of the loopback that the test holds and on which nobody listens: a socket bound to it without `listen`.
+/// A connection to it is refused, and while the socket lives no other test gets the port. A port that was bound and
+/// given back could go to a stand-in of a test that runs at the same time, which then answers.
+fn gehaltener_port() -> (rustix::fd::OwnedFd, u16) {
+    use rustix::net::{AddressFamily, SocketType, bind, getsockname, socket};
+    let s = socket(AddressFamily::INET, SocketType::STREAM, None).expect("socket");
+    bind(&s, &SocketAddr::from(([127, 0, 0, 1], 0))).expect("bind");
+    let port = SocketAddr::try_from(getsockname(&s).expect("address"))
+        .expect("an address of the internet")
+        .port();
+    (s, port)
+}
+
 #[test]
 fn a_target_that_cannot_be_reached_or_answers_late() {
-    let frei = TcpListener::bind("127.0.0.1:0")
-        .expect("bind")
-        .local_addr()
-        .expect("addr")
-        .port();
+    let (_gehalten, frei) = gehaltener_port();
     let l = Lauf::start(&format!("http://127.0.0.1:{frei}/v1"));
     let ant = Antwort::lies(&l.sende(&post(&koerper("x"), "")));
     assert_eq!(

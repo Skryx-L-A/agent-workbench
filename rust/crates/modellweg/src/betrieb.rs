@@ -56,9 +56,11 @@ impl Abbruch {
 
     /// The stream of the harness in the sheath that this tear-down locks.
     pub(crate) fn huelle(&self, strom: UnixStream) -> Huelle {
+        let lesefrist = Arc::new(Mutex::new(strom.read_timeout().ok().flatten()));
         Huelle {
             strom,
             gerissen: Arc::clone(&self.gerissen),
+            lesefrist,
         }
     }
 
@@ -74,9 +76,17 @@ impl Abbruch {
 /// The stream of the harness: after the tear-down every read and write is refused with `BrokenPipe`, so the lock does
 /// not depend on what `shutdown` does on the system. Every write place of a connection goes through it, also the TLS
 /// stream over it in mode 2.
+///
+/// Each read has its own limit ([`Huelle::lesefrist`]) and runs through [`frist::Strom`] with it: a read that a signal
+/// interrupted (`EINTR`) is tried again while its limit lasts, and a limit that ran out is `WouldBlock` as before. A
+/// socket with a time limit gives `EINTR` on a signal even under `SA_RESTART` (signal(7)); under Linux a child that another
+/// thread starts is enough. The TLS stream of mode 2 lies on top of the sheath, so its handshake never sees it either.
+/// The writes keep no limit, as before.
 pub(crate) struct Huelle {
     strom: UnixStream,
     gerissen: Arc<AtomicBool>,
+    /// The limit of each read, shared by every handle on the same stream (as the limit of the socket is).
+    lesefrist: Arc<Mutex<Option<Duration>>>,
 }
 
 impl Huelle {
@@ -94,6 +104,7 @@ impl Huelle {
         Ok(Self {
             strom: self.strom.try_clone()?,
             gerissen: Arc::clone(&self.gerissen),
+            lesefrist: Arc::clone(&self.lesefrist),
         })
     }
 
@@ -102,9 +113,25 @@ impl Huelle {
         self.strom.shutdown(wie)
     }
 
-    #[cfg(target_os = "linux")]
-    pub(crate) fn set_read_timeout(&self, frist: Option<Duration>) -> io::Result<()> {
-        self.strom.set_read_timeout(frist)
+    /// Sets the limit of each read, `None` for none; it holds for every handle on the same stream.
+    ///
+    /// # Errors
+    /// `InvalidInput` for a limit of zero, as `set_read_timeout`; the error of the socket for `None`.
+    pub(crate) fn lesefrist(&self, frist: Option<Duration>) -> io::Result<()> {
+        if frist.is_some_and(|d| d.is_zero()) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "a limit of zero",
+            ));
+        }
+        if frist.is_none() {
+            self.strom.set_read_timeout(None)?;
+        }
+        *self
+            .lesefrist
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = frist;
+        Ok(())
     }
 }
 
@@ -113,7 +140,14 @@ impl Read for Huelle {
     /// and the system reports that as an end of the stream or a passed deadline. It is neither, so the read fails.
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         self.pruefen()?;
-        let gelesen = self.strom.read(buf);
+        let frist = *self
+            .lesefrist
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let gelesen = match frist {
+            Some(d) => frist::Strom::mit_frist(&self.strom, d).read(buf),
+            None => (&self.strom).read(buf),
+        };
         self.pruefen()?;
         gelesen
     }
@@ -326,6 +360,43 @@ mod tests {
         assert!(b.platz(PARALLEL_MAX).is_none());
         drop(acht);
         assert!(b.platz(TUNNEL_MAX).is_some());
+    }
+
+    /// The limit of the reads of the sheath: zero is refused, as by std; a read with a limit sets it on the socket, and
+    /// a limit that ran out is `WouldBlock`; `None` clears it on the socket itself; a second handle shares it; a sheath
+    /// keeps the limit its socket had before.
+    #[test]
+    fn the_limit_of_the_reads_of_the_sheath() {
+        let betrieb = Betrieb::neu(Box::new(|| 0));
+        let (nah, mut fern) = UnixStream::pair().expect("pair");
+        let anm = betrieb.anmelden(&nah).expect("registered");
+        let mut huelle = anm.abbruch.huelle(nah.try_clone().expect("clone"));
+        assert_eq!(
+            huelle.lesefrist(Some(Duration::ZERO)).map_err(|e| e.kind()),
+            Err(std::io::ErrorKind::InvalidInput)
+        );
+        let zweite = huelle.try_clone().expect("clone");
+        zweite
+            .lesefrist(Some(Duration::from_millis(50)))
+            .expect("limit");
+        let mut b = [0_u8; 4];
+        assert_eq!(
+            huelle.read(&mut b).map_err(|e| e.kind()),
+            Err(std::io::ErrorKind::WouldBlock)
+        );
+        assert!(nah.read_timeout().expect("limit").is_some());
+        zweite.lesefrist(None).expect("none");
+        assert_eq!(nah.read_timeout().expect("limit"), None);
+        fern.write_all(b"x").expect("write");
+        assert_eq!(huelle.read(&mut b).expect("read without a limit"), 1);
+        nah.set_read_timeout(Some(Duration::from_secs(3)))
+            .expect("limit");
+        let dritte = anm.abbruch.huelle(nah.try_clone().expect("clone"));
+        assert_eq!(
+            *dritte.lesefrist.lock().expect("lock"),
+            Some(Duration::from_secs(3))
+        );
+        drop((huelle, zweite, dritte, anm, nah));
     }
 
     #[test]

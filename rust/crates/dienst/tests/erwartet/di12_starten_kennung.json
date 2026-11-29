@@ -53,12 +53,10 @@
     "ok": true
    },
    {
-    "ok": true
-   },
-   {
     "abbild": null,
     "abbild_fehler": [],
     "ablehnungen": [
+     "kennung_fehlt",
      "start_pruefung",
      "start_pruefung",
      "start_form",
@@ -66,6 +64,11 @@
      "start_form"
     ],
     "ablehnungen_voll": [
+     {
+      "code": "kennung_fehlt",
+      "grund": "kennung_fehlt",
+      "text": "Start ohne Kennung"
+     },
      {
       "code": "start.schluessel_fehlt",
       "grund": "start_pruefung",
@@ -104,12 +107,11 @@
         "warteschlange": 0
        }
       },
-      "gestartet": 3,
-      "kernbau": 4,
+      "gestartet": 2,
+      "kernbau": 3,
       "nummern": {
        "s-1": 1,
-       "s-2": 2,
-       "s-3": 3
+       "s-2": 2
       }
      },
      "kern": {
@@ -152,18 +154,6 @@
          14
         ],
         "id": "s-2",
-        "invers": false,
-        "letzte_eingabe": null,
-        "titel": ""
-       },
-       {
-        "bracketed_paste": false,
-        "dialog": null,
-        "groesse": [
-         120,
-         14
-        ],
-        "id": "s-3",
         "invers": false,
         "letzte_eingabe": null,
         "titel": ""
@@ -432,51 +422,6 @@
      {
       "art": "Gestartet",
       "sitzung": "s-2"
-     },
-     {
-      "art": "Sitzungsliste",
-      "sitzungen": [
-       {
-        "harness": "claude",
-        "id": "s-1",
-        "kunde": "k-beispiel",
-        "modell": "claude-sonnet-5-5",
-        "name": "",
-        "nr": 1,
-        "ordner": "/home/beispiel/pröjekt",
-        "projekt": "pröjekt",
-        "route": "cloud-beispiel",
-        "zustand": "laeuft"
-       },
-       {
-        "harness": "claude",
-        "id": "s-2",
-        "kunde": "k-beispiel",
-        "modell": "claude-sonnet-5-5",
-        "name": "",
-        "nr": 2,
-        "ordner": "/home/beispiel/pröjekt",
-        "projekt": "pröjekt",
-        "route": "cloud-beispiel",
-        "zustand": "laeuft"
-       },
-       {
-        "harness": "claude",
-        "id": "s-3",
-        "kunde": "k-beispiel",
-        "modell": "claude-sonnet-5-5",
-        "name": "",
-        "nr": 3,
-        "ordner": "/home/beispiel/pröjekt",
-        "projekt": "pröjekt",
-        "route": "cloud-beispiel",
-        "zustand": "laeuft"
-       }
-      ]
-     },
-     {
-      "art": "Gestartet",
-      "sitzung": "s-3"
      }
     ],
     "ok": true
@@ -497,12 +442,11 @@
         "warteschlange": 0
        }
       },
-      "gestartet": 3,
-      "kernbau": 4,
+      "gestartet": 2,
+      "kernbau": 3,
       "nummern": {
        "s-1": 1,
-       "s-2": 2,
-       "s-3": 3
+       "s-2": 2
       }
      },
      "kern": {
@@ -545,18 +489,6 @@
          14
         ],
         "id": "s-2",
-        "invers": false,
-        "letzte_eingabe": null,
-        "titel": ""
-       },
-       {
-        "bracketed_paste": false,
-        "dialog": null,
-        "groesse": [
-         120,
-         14
-        ],
-        "id": "s-3",
         "invers": false,
         "letzte_eingabe": null,
         "titel": ""
@@ -811,47 +743,6 @@
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 2,
-        "ordner": "/home/beispiel/pröjekt",
-        "projekt": "pröjekt",
-        "route": "cloud-beispiel",
-        "zustand": "laeuft"
-       }
-      ]
-     },
-     {
-      "art": "Sitzungsliste",
-      "sitzungen": [
-       {
-        "harness": "claude",
-        "id": "s-1",
-        "kunde": "k-beispiel",
-        "modell": "claude-sonnet-5-5",
-        "name": "",
-        "nr": 1,
-        "ordner": "/home/beispiel/pröjekt",
-        "projekt": "pröjekt",
-        "route": "cloud-beispiel",
-        "zustand": "laeuft"
-       },
-       {
-        "harness": "claude",
-        "id": "s-2",
-        "kunde": "k-beispiel",
-        "modell": "claude-sonnet-5-5",
-        "name": "",
-        "nr": 2,
-        "ordner": "/home/beispiel/pröjekt",
-        "projekt": "pröjekt",
-        "route": "cloud-beispiel",
-        "zustand": "laeuft"
-       },
-       {
-        "harness": "claude",
-        "id": "s-3",
-        "kunde": "k-beispiel",
-        "modell": "claude-sonnet-5-5",
-        "name": "",
-        "nr": 3,
         "ordner": "/home/beispiel/pröjekt",
         "projekt": "pröjekt",
         "route": "cloud-beispiel",

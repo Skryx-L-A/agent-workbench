@@ -16,6 +16,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "90c5822c75cd133a585ec27c3d5533fc",
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,

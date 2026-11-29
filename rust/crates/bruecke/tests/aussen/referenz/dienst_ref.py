@@ -46,6 +46,8 @@ MUT = os.environ.get("REF_GEGENPROBE", "")
 MUTANTEN = [
     # Nachtrag 29.11.2026 (start identifier): the same identifier starts twice; the repeat gets another answer
     "kennung_zweiter_start", "kennung_andere_antwort", "einstellungen_vom_raumkern",
+    # Nachtrag 29.11.2026 (the start identifier is mandatory): a start without identifier starts as before
+    "ohne_kennung_gestartet",
     # Nachtrag 27.11.2026 (Aufsicht): the old connect set, Startwahl before Schutzstand and Fristen
     "startwahl_vor_schutzstand",
     # Nachtrag 26.11.2026: DI-L1, DI-L3, DI-L5, DI-L11
@@ -225,6 +227,7 @@ HARNESS_TABELLE = [{"name": "claude", "art": "cloud", "routenart": "cloud"}, {"n
 HARNESS_ART = {h["name"]: h["routenart"] for h in HARNESS_TABELLE}
 TEXTE = {"start_form": "Start hat falsche Form", "einst_unlesbar": "Einstellungsdatei nicht lesbar", "zu_viele_sitzungen": "Zu viele Sitzungen",
          "starts_voll": "Zu viele Starts in kurzer Zeit",      # Nachtrag 29.11.2026 (start identifier)
+         "kennung_fehlt": "Start ohne Kennung",               # Nachtrag 29.11.2026 (the start identifier is mandatory)
          "nummern_erschoepft": "Keine Sitzungsnummer frei", "start_ordner": "Ordner der Sitzung nicht anlegbar", "programm_nicht_startbar": "Programm nicht startbar",
          # Nachtrag 26.11.2026 (DI-L1, DI-L3)
          "orchestrator_unbekannt": "Orchestrator unbekannt", "orchestrator_beendet": "Orchestrator ist beendet",
@@ -321,7 +324,8 @@ def start_pruefen(o):
         if not isinstance(L, dict):
             bad("lauf")
         fremd = set(L) - LAUF_SCHLUESSEL - {"nummer_max", "rahmen_max", "sitzungen", "ziellisten", "laufzeit", "marker_datei", "marker_ordner",
-                                            "bestand", "stelle", "gespraeche", "firmenvorgabe", "vorgabe_helfer", "start_kennungen_max"}
+                                            "bestand", "stelle", "gespraeche", "firmenvorgabe", "vorgabe_helfer", "start_kennungen_max",
+                                            "start_kennungen_frist_ms"}
         pflicht = LAUF_SCHLUESSEL - ({"einstellungen"} if m("lauf_einstellungen_nicht_pflicht") else set())
         if (fremd and not m("lauf_unbekannter_schluessel_ok")) or not pflicht <= set(L):
             bad("lauf")
@@ -380,6 +384,10 @@ def start_pruefen(o):
             km = L["start_kennungen_max"]
             if not (ganz(km) and 1 <= km <= START_KENNUNGEN_MAX and o.get("pruefmodus") is True):
                 bad("lauf.start_kennungen_max")
+        if "start_kennungen_frist_ms" in L:      # Nachtrag "Die Start-Kennung ist Pflicht": only to check, shortens the time an identifier is kept
+            kf = L["start_kennungen_frist_ms"]
+            if not (ganz(kf) and 1 <= kf <= int(KENNUNG_FRIST * 1000) and o.get("pruefmodus") is True):
+                bad("lauf.start_kennungen_frist_ms")
         if "rahmen_max" in L:      # Nachtrag P25: nur zum Pruefen, senkt die Zahl der Rasternummern der Sitzungen von Starten (Vorgabe NUMMER_MAX)
             rm = L["rahmen_max"]
             if not (ganz(rm) and 1 <= rm <= NUMMER_MAX and o.get("pruefmodus") is True):
@@ -398,6 +406,7 @@ def start_pruefen(o):
             bad("lauf.groesse hat weniger als %d Spalten" % KLEINSTE_SPALTEN)
         lauf = {"programm": pg, "env": dict(L["env"]), "groesse": list(lg), "einstellungen": L.get("einstellungen"), **({"nummer_max": L["nummer_max"]} if "nummer_max" in L else {}),
                 "start_kennungen_max": L.get("start_kennungen_max", START_KENNUNGEN_MAX),
+                "start_kennungen_frist": L.get("start_kennungen_frist_ms", int(KENNUNG_FRIST * 1000)) / 1000.0,
                 **({"rahmen_max": L["rahmen_max"]} if "rahmen_max" in L else {}),
                 **({"sitzungen": L["sitzungen"]} if "sitzungen" in L else {}),
                 **({"ziellisten": L["ziellisten"]} if "ziellisten" in L else {}),
@@ -2191,10 +2200,14 @@ class Dienst:
     def starten_kennung(self, c, o):
         """Nachtrag 29.11.2026: Starten with `kennung`. The same identifier starts once within KENNUNG_FRIST; a repeat gets the same answer
         (Gestartet with the same session, or the same refusal) and starts nothing. A wrong form is start_form; a new identifier beyond
-        lauf.start_kennungen_max is starts_voll (fail closed). Without `kennung` Starten is as before. The reference starts synchronously, so a
-        repeat never meets a start that still runs."""
+        lauf.start_kennungen_max is starts_voll (fail closed). Without `kennung` Starten is refused with kennung_fehlt after the form of the
+        event (Nachtrag "Die Start-Kennung ist Pflicht"). The reference starts synchronously, so a repeat never meets a start that still runs."""
         if "kennung" not in o:
-            return self.starten(c, o)
+            if m("ohne_kennung_gestartet"):
+                return self.starten(c, o)
+            if set(o) - START_EREIGNIS - START_WORKER or "start" not in o:
+                return self.ablehnen_start(c, "start_form")
+            return self.ablehnen_start(c, "kennung_fehlt")
         # the form of the event first, as in the build (`starten_form`): such a refusal is not kept
         if set(o) - START_EREIGNIS - START_WORKER - {"kennung"} or "start" not in o:
             return self.ablehnen_start(c, "start_form")
@@ -2203,7 +2216,8 @@ class Dienst:
             return self.ablehnen_start(c, "start_form")
         jetzt = time.monotonic()
         merk = self.__dict__.setdefault("start_kennungen", {})
-        for alt in [x for x, (seit, _) in merk.items() if jetzt - seit >= KENNUNG_FRIST]:
+        frist = self.lauf.get("start_kennungen_frist", KENNUNG_FRIST)
+        for alt in [x for x, (seit, _) in merk.items() if jetzt - seit >= frist]:
             del merk[alt]
         if k in merk and not m("kennung_zweiter_start"):
             art, wert = merk[k][1]

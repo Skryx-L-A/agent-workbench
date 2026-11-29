@@ -61,7 +61,7 @@ fn takt(p: &mut Probe) {
 
 fn starten(p: &mut Probe) -> String {
     let n = p.nachrichten.len();
-    p.ereignis(&json!({"art": "Starten", "start": gut()}));
+    p.ereignis(&json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut()}));
     assert!(
         p.warte(Duration::from_secs(30), |p| p.nachrichten[n..]
             .iter()
@@ -140,7 +140,10 @@ fn ein_ende(v: &mut Probe, abo_bleibt: bool) -> String {
 #[test]
 fn nach_257_beendeten_fehlt_die_aelteste_und_256_bleiben_mit_code() {
     let wurf = Wegwerf::neu("liste-grenze-257");
-    let mut dienst = Prozess::starten(&wurf, &lauf_start(&wurf, None));
+    let mut start = lauf_start(&wurf, None);
+    // more than 256 starts in a short time: the start identifiers run out after 1 ms (test mode; Nachtrag "Die Start-Kennung ist Pflicht")
+    start["lauf"]["start_kennungen_frist_ms"] = json!(1);
+    let mut dienst = Prozess::starten(&wurf, &start);
     let mut probe = Probe::neu(&wurf.socket(), false);
     let mut alle = Vec::new();
     for _ in 0..256 {

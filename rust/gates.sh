@@ -720,6 +720,14 @@ MUTANTS_TIMEOUT_BEGRUENDET=(
   # feature (results of the halter mutant run, section "TIMEOUT mit Grund"); the line is that of the list at the state of
   # 25.11.2026.
   'crates/halter/src/dienst.rs:378:9: replace Dienst::anfrage -> bool with true'
+  # halter, `Dienst::eigenabfrage_bei -> Option<String>` with None, Some(String::new()) and Some("xyzzy".into()): the
+  # service then never finds the target of its own query, so no query comes; the loop tests (`eigenabfrage_*` in
+  # tests/dienst.rs) wait up to HAENGEGRENZE (60 s) for one, and the test process outlives the timeout of the run after 8
+  # failed tests. Measured in the run over the diff of the rule after nicht_berechtigt (29.11.2026): 3 TIMEOUT with 8 failed
+  # tests in each log, and with --timeout 180 all three caught.
+  'crates/halter/src/dienst.rs:476:9: replace Dienst::eigenabfrage_bei -> Option<String> with None'
+  'crates/halter/src/dienst.rs:476:9: replace Dienst::eigenabfrage_bei -> Option<String> with Some(String::new())'
+  'crates/halter/src/dienst.rs:476:9: replace Dienst::eigenabfrage_bei -> Option<String> with Some("xyzzy".into())'
 )
 
 # argv: cargo metadata (JSON), then `alle` or a file with the changed paths (relative to this folder), then

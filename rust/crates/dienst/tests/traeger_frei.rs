@@ -62,7 +62,7 @@ fn takt(p: &mut Probe) {
 
 fn starten(p: &mut Probe) -> String {
     let n = p.nachrichten.len();
-    p.ereignis(&json!({"art": "Starten", "start": gut()}));
+    p.ereignis(&json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut()}));
     assert!(
         p.warte(Duration::from_secs(30), |p| p.nachrichten[n..]
             .iter()

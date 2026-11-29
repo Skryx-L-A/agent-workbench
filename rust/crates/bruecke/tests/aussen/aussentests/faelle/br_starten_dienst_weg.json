@@ -9,6 +9,12 @@
  "schritte": [
   {
    "anfrage": {
+    "koepfe": [
+     [
+      "X-Start-Kennung",
+      "e0c8f94a42361dd5bf32112cfb660fa0"
+     ]
+    ],
     "koerper": {
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,

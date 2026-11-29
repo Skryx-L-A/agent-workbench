@@ -595,7 +595,7 @@ fn spielen(w: &Wegwerf, modus: &str, zeile: &[u8], code: i32) {
 fn starten(c: &mut Probe) -> String {
     let n = c.nachrichten.len();
     c.ereignis(
-        &json!({"art": "Starten", "start": {"fassung": 1, "harness": "claude", "modell": "m",
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": {"fassung": 1, "harness": "claude", "modell": "m",
         "route": "cloud-beispiel", "kunde": "k-beispiel", "arbeitsordner": "/tmp"}}),
     );
     assert!(

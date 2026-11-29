@@ -33,3 +33,8 @@ gleichwertig re crates/modellweg/src/start.rs:796:5: replace todessignal_setzen 
 # modellweg, `socket_binden_mit` outside Linux: not compiled under Linux; on the Mac only reached when `fchdir` back fails: not testable without a
 # seam; derived, no Mac mutant run.
 gleichwertig re crates/modellweg/src/start.rs:685:30: replace == with != in socket_binden_mit
+
+# modellweg, `<impl Write for Zielsockel>::flush`: the body is `(&self.s).flush()` of a `TcpStream`, and std flushes a TCP
+# socket as `Ok(())` without a call, so `Ok(())` is the same (measured: the mutant is missed in the run over the diff of
+# the change to frist, every other mutant of the wrapper is caught).
+gleichwertig re crates/modellweg/src/ziel.rs:108:9: replace <impl Write for Zielsockel>::flush -> io::Result<[(][)]> with Ok[(][(][)][)]

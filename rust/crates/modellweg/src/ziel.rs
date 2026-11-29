@@ -11,6 +11,104 @@ use crate::tls::Tls;
 pub trait LeseSchreib: Read + Write + Send {}
 impl<T: Read + Write + Send> LeseSchreib for T {}
 
+/// The limits of each read and each write of a [`Zielsockel`], shared by its handles.
+#[derive(Debug, Clone, Copy, Default)]
+struct Je {
+    lesen: Option<Duration>,
+    schreiben: Option<Duration>,
+}
+
+/// The TCP socket of a connection to the target. Each read and each write has its own limit, as `set_read_timeout`
+/// and `set_write_timeout` set it, and runs through [`frist::Strom`] with that limit: a call that a signal interrupted
+/// (`EINTR`) is tried again while its limit lasts, and a limit that ran out is `WouldBlock` as before. A socket with a
+/// time limit gives `EINTR` on a signal even under `SA_RESTART` (signal(7)); under Linux a child that another thread
+/// starts is enough. TLS lies on top of this socket, so the handshake and the TLS stream never see it.
+#[derive(Debug)]
+pub struct Zielsockel {
+    s: TcpStream,
+    je: std::sync::Arc<std::sync::Mutex<Je>>,
+}
+
+impl Zielsockel {
+    /// `s` without limits.
+    fn neu(s: TcpStream) -> Self {
+        Self {
+            s,
+            je: std::sync::Arc::default(),
+        }
+    }
+
+    /// A second handle on the same socket with the same limits.
+    fn try_clone(&self) -> io::Result<Self> {
+        Ok(Self {
+            s: self.s.try_clone()?,
+            je: std::sync::Arc::clone(&self.je),
+        })
+    }
+
+    fn je(&self) -> std::sync::MutexGuard<'_, Je> {
+        self.je
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Sets the limit of each read, `None` for none; it holds for every handle.
+    fn lesefrist(&self, frist: Option<Duration>) -> io::Result<()> {
+        null_abweisen(frist)?;
+        if frist.is_none() {
+            self.s.set_read_timeout(None)?;
+        }
+        self.je().lesen = frist;
+        Ok(())
+    }
+
+    /// Sets the limit of each write, `None` for none; it holds for every handle.
+    fn schreibfrist(&self, frist: Option<Duration>) -> io::Result<()> {
+        null_abweisen(frist)?;
+        if frist.is_none() {
+            self.s.set_write_timeout(None)?;
+        }
+        self.je().schreiben = frist;
+        Ok(())
+    }
+}
+
+/// A limit of zero is `InvalidInput`, as at `set_read_timeout`.
+fn null_abweisen(frist: Option<Duration>) -> io::Result<()> {
+    if frist.is_some_and(|d| d.is_zero()) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "a limit of zero",
+        ));
+    }
+    Ok(())
+}
+
+impl Read for Zielsockel {
+    fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
+        // the lock is free again before the read, so a limit can change while it waits
+        let frist = self.je().lesen;
+        match frist {
+            Some(d) => frist::Strom::mit_frist(&self.s, d).read(b),
+            None => (&self.s).read(b),
+        }
+    }
+}
+
+impl Write for Zielsockel {
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        let frist = self.je().schreiben;
+        match frist {
+            Some(d) => frist::Strom::mit_frist(&self.s, d).write(b),
+            None => (&self.s).write(b),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        (&self.s).flush()
+    }
+}
+
 /// The base address of a target, `https://<host>[:<port>][<praefix>]/v1` or `http://127.0.0.1…/v1` and `http://[::1]…/v1`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ziel {
@@ -317,24 +415,25 @@ impl Verbinder for NetzVerbinder {
             .adressen
             .iter()
             .find_map(|adresse| TcpStream::connect_timeout(adresse, rest()?).ok())?;
+        let tcp = Zielsockel::neu(tcp);
         let frist = rest()?;
-        tcp.set_read_timeout(Some(frist)).ok()?;
-        tcp.set_write_timeout(Some(frist)).ok()?;
+        tcp.lesefrist(Some(frist)).ok()?;
+        tcp.schreibfrist(Some(frist)).ok()?;
         let griff = tcp.try_clone().ok()?;
         let fristgriff = tcp.try_clone().ok()?;
         let strom: Box<dyn LeseSchreib> = match &self.tls {
             Some(tls) => tls.umhuellen(tcp, &self.host).ok()?,
             None => Box::new(tcp),
         };
-        griff.set_read_timeout(Some(self.fristen.kopf)).ok()?;
-        griff.set_write_timeout(Some(self.fristen.kopf)).ok()?;
+        griff.lesefrist(Some(self.fristen.kopf)).ok()?;
+        griff.schreibfrist(Some(self.fristen.kopf)).ok()?;
         Some(Verbindung {
             strom,
             abreissen: Box::new(move || {
-                let _ = griff.shutdown(Shutdown::Both);
+                let _ = griff.s.shutdown(Shutdown::Both);
             }),
             lesefrist: Box::new(move |frist| {
-                let _ = fristgriff.set_read_timeout(frist);
+                let _ = fristgriff.lesefrist(frist);
             }),
         })
     }
@@ -342,9 +441,57 @@ impl Verbinder for NetzVerbinder {
 
 #[cfg(test)]
 mod tests {
-    use super::{Ziel, aufloesen, hostname_ok, port_lies, praefix_ok};
-    use std::io;
-    use std::net::SocketAddr;
+    use super::{Ziel, Zielsockel, aufloesen, hostname_ok, port_lies, praefix_ok};
+    use std::io::{self, Read, Write};
+    use std::net::{SocketAddr, TcpListener, TcpStream};
+    use std::time::Duration;
+
+    /// The limits of the socket of a target: zero is refused, as by std; a read and a write with a limit set it on the
+    /// socket, and a limit that ran out is `WouldBlock`; `None` clears it on the socket itself; a second handle shares
+    /// the limits (the tunnel sets its round on one handle and reads through the other).
+    #[test]
+    fn the_limits_of_the_socket_of_a_target() {
+        let horcher = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let mut sockel = Zielsockel::neu(
+            TcpStream::connect(horcher.local_addr().expect("addr")).expect("connect"),
+        );
+        let (mut gegen, _) = horcher.accept().expect("accept");
+        let art = |r: io::Result<()>| r.map_err(|e| e.kind());
+        let null = Some(Duration::ZERO);
+        assert_eq!(
+            art(sockel.lesefrist(null)),
+            Err(io::ErrorKind::InvalidInput)
+        );
+        assert_eq!(
+            art(sockel.schreibfrist(null)),
+            Err(io::ErrorKind::InvalidInput)
+        );
+        let griff = sockel.try_clone().expect("clone");
+        griff
+            .lesefrist(Some(Duration::from_millis(50)))
+            .expect("limit");
+        let mut puf = [0_u8; 4];
+        assert_eq!(
+            sockel.read(&mut puf).map_err(|e| e.kind()),
+            Err(io::ErrorKind::WouldBlock)
+        );
+        assert!(sockel.s.read_timeout().expect("limit").is_some());
+        griff.lesefrist(None).expect("none");
+        assert_eq!(sockel.s.read_timeout().expect("limit"), None);
+        griff
+            .schreibfrist(Some(Duration::from_secs(5)))
+            .expect("limit");
+        sockel.write_all(b"ab").expect("write");
+        sockel.flush().expect("flush");
+        assert!(sockel.s.write_timeout().expect("limit").is_some());
+        griff.schreibfrist(None).expect("none");
+        assert_eq!(sockel.s.write_timeout().expect("limit"), None);
+        let mut gelesen = [0_u8; 2];
+        gegen.read_exact(&mut gelesen).expect("read");
+        assert_eq!(&gelesen, b"ab");
+        gegen.write_all(b"x").expect("write");
+        assert_eq!(sockel.read(&mut puf).expect("read without a limit"), 1);
+    }
 
     #[test]
     fn a_target_is_read_into_its_parts() {

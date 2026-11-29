@@ -440,9 +440,7 @@ fn post_text(st: &Stand, ziel: &str, laenge: usize, extra: &[(&str, &str)]) -> V
         st.origin(),
         st.token
     );
-    for (n, w) in extra {
-        kopf.push_str(&format!("{n}: {w}\r\n"));
-    }
+    kopf.push_str(&crate::pruefstand::koepfe("POST", ziel, extra));
     kopf.push_str("\r\n");
     kopf.into_bytes()
 }
@@ -699,7 +697,10 @@ fn start_answers_200_422_or_400_and_checks_the_post_in_order() {
                 let k = s.read(&mut buf).unwrap_or(0);
                 // the event is not parsed: the deep test structure is beyond the parser's own depth limit
                 let text = String::from_utf8_lossy(&buf[5..k]).into_owned();
-                assert!(text.starts_with(r#"{"art":"Starten","start":"#), "{text}");
+                assert!(
+                    text.starts_with(r#"{"art":"Starten","kennung":""#),
+                    "{text}"
+                );
                 let antwort = if text.contains(r#""nein":true"#) {
                     rahmen(7, br#"{"grund":"nein","code":"start.nein","text":"Nein."}"#)
                 } else {
@@ -801,8 +802,17 @@ fn the_start_structure_is_written_anew_not_pasted_as_text() {
         !nutz.contains(' ') && !nutz.contains('\n'),
         "compact: {nutz}"
     );
+    let mut v = serde_json::from_str::<Value>(nutz).expect("json");
+    // the start identifier of the request goes on (contract section 19 point 2)
+    let kennung = v
+        .as_object_mut()
+        .and_then(|o| o.remove("kennung"))
+        .expect("kennung");
+    assert!(crate::startkennung::form_gut(
+        kennung.as_str().expect("text").as_bytes()
+    ));
     assert_eq!(
-        serde_json::from_str::<Value>(nutz).expect("json"),
+        v,
         json!({"art": "Starten", "start": {"a": [true, null], "b": 1}})
     );
 }
@@ -868,10 +878,7 @@ fn zaehlender_dienst(
 }
 
 fn start_mit(st: &Stand, kennung: Option<&str>) -> Gelesen {
-    let extra: Vec<(&str, &str)> = kennung
-        .map(|k| ("X-Start-Kennung", k))
-        .into_iter()
-        .collect();
+    let extra = [kennung.map_or(crate::pruefstand::OHNE_KENNUNG, |k| ("X-Start-Kennung", k))];
     st.senden(&st.text("POST", "/starten", &extra, Some(br#"{"a": 1}"#)))
 }
 
@@ -888,15 +895,15 @@ fn the_same_start_identifier_starts_once_and_gets_the_same_answer() {
         json!({"sitzung": "s-1"})
     );
     assert_eq!(d.verbindungen(), 1, "the repeat reaches the service never");
-    // another identifier, and a start without one, are new starts
+    // another identifier is a new start; a start without one is 400 and reaches the service never (contract section 20)
     let dritte = start_mit(&st, Some(K2));
     assert_eq!(
         serde_json::from_slice::<Value>(&dritte.koerper).expect("json"),
         json!({"sitzung": "s-2"})
     );
-    assert_eq!(start_mit(&st, None).status, 200);
-    assert_eq!(start_mit(&st, None).status, 200);
-    assert_eq!(d.verbindungen(), 4);
+    leer(&start_mit(&st, None), 400);
+    leer(&start_mit(&st, None), 400);
+    assert_eq!(d.verbindungen(), 2);
     let ereignisse = gesehen.lock().expect("lock").clone();
     assert_eq!(
         ereignisse[0],
@@ -906,8 +913,8 @@ fn the_same_start_identifier_starts_once_and_gets_the_same_answer() {
         ereignisse[1],
         json!({"art": "Starten", "start": {"a": 1}, "kennung": K2})
     );
-    assert_eq!(ereignisse[2], json!({"art": "Starten", "start": {"a": 1}}));
-    assert!(st.zeilen().is_empty());
+    assert_eq!(ereignisse.len(), 2);
+    assert_eq!(st.zeilen(), ["start_kennung_fehlt", "start_kennung_fehlt"]);
 }
 
 #[test]
@@ -973,14 +980,49 @@ fn a_bad_start_identifier_is_400_and_the_full_list_is_503() {
     assert_eq!(start_mit(&st, Some(K1)).status, 200);
     leer(&start_mit(&st, Some(K2)), 503);
     assert_eq!(start_mit(&st, Some(K1)).status, 200);
-    assert_eq!(start_mit(&st, None).status, 200);
-    assert_eq!(d.verbindungen(), 2);
+    // without an identifier: 400 even with a full list, before the list (contract section 20)
+    leer(&start_mit(&st, None), 400);
+    assert_eq!(d.verbindungen(), 1);
     let z = st.zeilen();
     assert_eq!(z.iter().filter(|g| *g == "start_kennung").count(), 5);
     assert_eq!(
         &z[5..],
-        ["anfrage_form", "start_kennungen"],
+        ["anfrage_form", "start_kennungen", "start_kennung_fehlt"],
         "the doubled head is a form error"
+    );
+}
+
+/// Contract section 20: a start without `X-Start-Kennung` is 400 `start_kennung_fehlt` after the check of the JSON body and never
+/// reaches the service; a body that is no JSON stays 400 `json`; the next start with an identifier goes on.
+#[test]
+fn a_start_without_an_identifier_is_400_and_reaches_the_service_never() {
+    let (dienst, gesehen) = zaehlender_dienst(Duration::ZERO);
+    let (st, d) = Stand::mit_dienst(dienst, |_| {});
+    leer(&start_mit(&st, None), 400);
+    let ohne = st.text(
+        "POST",
+        "/starten",
+        &[crate::pruefstand::OHNE_KENNUNG],
+        Some(b"{}"),
+    );
+    leer(&st.senden(&ohne), 400);
+    let kein_json = st.text(
+        "POST",
+        "/starten",
+        &[crate::pruefstand::OHNE_KENNUNG],
+        Some(b"{"),
+    );
+    leer(&st.senden(&kein_json), 400);
+    assert_eq!(d.verbindungen(), 0);
+    assert_eq!(
+        st.zeilen(),
+        ["start_kennung_fehlt", "start_kennung_fehlt", "json"]
+    );
+    assert_eq!(start_mit(&st, Some(K1)).status, 200);
+    assert_eq!(d.verbindungen(), 1);
+    assert_eq!(
+        gesehen.lock().expect("lock").clone(),
+        [json!({"art": "Starten", "start": {"a": 1}, "kennung": K1})]
     );
 }
 

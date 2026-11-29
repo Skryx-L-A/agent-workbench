@@ -17,6 +17,12 @@
  "schritte": [
   {
    "anfrage": {
+    "koepfe": [
+     [
+      "X-Start-Kennung",
+      "8595920e517622199c355726770bc1db"
+     ]
+    ],
     "koerper": "{}",
     "koerper_laenge": 16384,
     "methode": "POST",

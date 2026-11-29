@@ -492,7 +492,7 @@ impl Dienst {
         if let Ok(mut p) = self.eigen_plan.lock() {
             p.entry(name.to_owned())
                 .or_default()
-                .ergebnis(geschrieben && ergebnis == eigenabfrage::GEMESSEN);
+                .ergebnis(eigenabfrage::Ende::aus(geschrieben, ergebnis));
         }
         let zeile = eigenabfrage::zeile(anlass, name, ergebnis, status);
         let _ = io::stderr().write_all(zeile.as_bytes());
@@ -534,8 +534,8 @@ impl Dienst {
             return ohne(modellwahl::NICHT_ERREICHBAR, None);
         };
         let gesendet = l
-            .tcp()
-            .set_write_timeout(Some(FRIST_KOPF))
+            .sockel()
+            .schreibfrist(Some(FRIST_KOPF))
             .and_then(|()| l.write_all(anfrage.bytes()));
         drop(anfrage);
         if gesendet.is_err() {
@@ -914,8 +914,8 @@ impl Dienst {
         // one result for both steps (a failed write would also fail the head that follows, so `||` against `&&` could
         // never be seen)
         let gesendet = l
-            .tcp()
-            .set_write_timeout(Some(FRIST_KOPF))
+            .sockel()
+            .schreibfrist(Some(FRIST_KOPF))
             .and_then(|()| l.write_all(anfrage.bytes()));
         if gesendet.is_err() {
             return senden(strom, &antwort::fehler(Some(&g.id), Code::ZielFehler)).is_ok();

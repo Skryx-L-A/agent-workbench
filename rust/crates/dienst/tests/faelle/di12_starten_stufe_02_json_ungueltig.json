@@ -15,6 +15,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "555995ffd59c6499d69b8ffdb6bd8b30",
     "start": [
      1,
      2
@@ -26,6 +27,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "44f44f7d652216fa34b3fe8269c040b7",
     "start": "text"
    }
   },
@@ -34,6 +36,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "414d0fe3eca0359c3c7581b565fff988",
     "start": 7
    }
   },
@@ -42,6 +45,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "64e240f50a6b9a5a8aad111e415bbd30",
     "start": null
    }
   },
@@ -50,6 +54,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "a44a8df3c754b7a2ce871747d2a08501",
     "start": true
    }
   },
@@ -58,6 +63,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "366b1bc39984d0ba06d024a6dbc059d8",
     "start": []
    }
   },

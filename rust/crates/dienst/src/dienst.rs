@@ -468,6 +468,9 @@ impl Dienst {
             .lauf
             .as_ref()
             .map_or(crate::startkennung::MAX, |l| l.start_kennungen_max);
+        let cfg_lauf_kennungen_frist = cfg.lauf.as_ref().map_or(crate::startkennung::FRIST, |l| {
+            Duration::from_millis(l.start_kennungen_frist_ms)
+        });
         // the ends of the sessions of the Bestand come first in the order of the ends
         let enden = sitzungen
             .iter()
@@ -517,7 +520,8 @@ impl Dienst {
             ebenen_warten: VecDeque::new(),
             ebenen_im_flug: None,
             schutz: crate::schutz::Schutz::default(),
-            starts: crate::startkennung::Starts::neu(cfg_lauf_kennungen),
+            starts: crate::startkennung::Starts::neu(cfg_lauf_kennungen)
+                .mit_frist(cfg_lauf_kennungen_frist),
         };
         dienst.vorgabe_faden = dienst
             .cfg
@@ -1989,8 +1993,9 @@ impl Dienst {
             Err(a) => return self.start_ablehnen(nr, &a),
         };
         // Nachtrag 29.11.2026 (`startkennung.rs`): the same identifier starts once; a repeat gets the same answer
+        // Nachtrag "Die Start-Kennung ist Pflicht": without `kennung` nothing starts (`kennung_fehlt`)
         let kennung = match ereignis.get("kennung") {
-            None => None,
+            None => return self.start_ablehnen(nr, &Abgelehnt::fest("kennung_fehlt")),
             Some(k) if crate::startkennung::form_gut(k) => k.as_str().map(str::to_owned),
             Some(_) => return self.start_ablehnen(nr, &Abgelehnt::fest("start_form")),
         };

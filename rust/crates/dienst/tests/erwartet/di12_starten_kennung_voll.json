@@ -26,19 +26,22 @@
     "ok": true
    },
    {
-    "ok": true
-   },
-   {
     "abbild": null,
     "abbild_fehler": [],
     "ablehnungen": [
-     "starts_voll"
+     "starts_voll",
+     "kennung_fehlt"
     ],
     "ablehnungen_voll": [
      {
       "code": "starts_voll",
       "grund": "starts_voll",
       "text": "Zu viele Starts in kurzer Zeit"
+     },
+     {
+      "code": "kennung_fehlt",
+      "grund": "kennung_fehlt",
+      "text": "Start ohne Kennung"
      }
     ],
     "antwort": {
@@ -49,11 +52,10 @@
         "warteschlange": 0
        }
       },
-      "gestartet": 2,
-      "kernbau": 3,
+      "gestartet": 1,
+      "kernbau": 2,
       "nummern": {
-       "s-1": 1,
-       "s-2": 2
+       "s-1": 1
       }
      },
      "kern": {
@@ -76,18 +78,6 @@
          14
         ],
         "id": "s-1",
-        "invers": false,
-        "letzte_eingabe": null,
-        "titel": ""
-       },
-       {
-        "bracketed_paste": false,
-        "dialog": null,
-        "groesse": [
-         120,
-         14
-        ],
-        "id": "s-2",
         "invers": false,
         "letzte_eingabe": null,
         "titel": ""
@@ -323,39 +313,6 @@
      {
       "art": "Gestartet",
       "sitzung": "s-1"
-     },
-     {
-      "art": "Sitzungsliste",
-      "sitzungen": [
-       {
-        "harness": "claude",
-        "id": "s-1",
-        "kunde": "k-beispiel",
-        "modell": "claude-sonnet-5-5",
-        "name": "",
-        "nr": 1,
-        "ordner": "/home/beispiel/pröjekt",
-        "projekt": "pröjekt",
-        "route": "cloud-beispiel",
-        "zustand": "laeuft"
-       },
-       {
-        "harness": "claude",
-        "id": "s-2",
-        "kunde": "k-beispiel",
-        "modell": "claude-sonnet-5-5",
-        "name": "",
-        "nr": 2,
-        "ordner": "/home/beispiel/pröjekt",
-        "projekt": "pröjekt",
-        "route": "cloud-beispiel",
-        "zustand": "laeuft"
-       }
-      ]
-     },
-     {
-      "art": "Gestartet",
-      "sitzung": "s-2"
      }
     ],
     "ok": true

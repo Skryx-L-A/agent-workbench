@@ -178,7 +178,7 @@ fn agenten(v: &Probe) -> Vec<Value> {
 }
 
 fn worker(orchestrator: &str) -> Value {
-    json!({"art": "Starten", "start": gut("/tmp"), "orchestrator": orchestrator})
+    json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp"), "orchestrator": orchestrator})
 }
 
 /// DI-L1: a worker names its orchestrator; the service sends its own `Agenten` right after the list of the same change, and only when
@@ -200,7 +200,7 @@ fn worker_mit_orchestrator_und_eigene_agenten() {
         &w,
         &mut wache,
         &mut v,
-        &json!({"art": "Starten", "start": gut("/tmp")}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp")}),
     );
     assert_eq!(
         agenten(&v).len(),
@@ -224,7 +224,7 @@ fn worker_mit_orchestrator_und_eigene_agenten() {
         &w,
         &mut wache,
         &mut v,
-        &json!({"art": "Starten", "start": gut("/tmp"), "orchestrator": o, "rolle": "pruefer"}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp"), "orchestrator": o, "rolle": "pruefer"}),
     );
     assert_eq!(
         agenten(&v)
@@ -255,11 +255,11 @@ fn worker_mit_orchestrator_und_eigene_agenten() {
         "Kunde weicht vom Orchestrator ab",
     );
     for falsch in [
-        json!({"art": "Starten", "start": gut("/tmp"), "rolle": "worker"}),
-        json!({"art": "Starten", "start": gut("/tmp"), "orchestrator": "S-1"}),
-        json!({"art": "Starten", "start": gut("/tmp"), "orchestrator": 1}),
-        json!({"art": "Starten", "start": gut("/tmp"), "orchestrator": o, "rolle": "Pruefer"}),
-        json!({"art": "Starten", "start": gut("/tmp"), "orchestrator": o, "rolle": null}),
+        json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp"), "rolle": "worker"}),
+        json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp"), "orchestrator": "S-1"}),
+        json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp"), "orchestrator": 1}),
+        json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp"), "orchestrator": o, "rolle": "Pruefer"}),
+        json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp"), "orchestrator": o, "rolle": null}),
     ] {
         start_abgelehnt(&mut v, &falsch, "start_form", "Start hat falsche Form");
     }
@@ -312,14 +312,14 @@ fn worker_ohne_modell() {
         &w,
         &mut wache,
         &mut v,
-        &json!({"art": "Starten", "start": gut("/tmp")}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp")}),
     );
     let ohne = json!({"fassung": 1, "harness": "copilot", "modell": null, "route": "cloud-beispiel", "kunde": "k-beispiel",
         "arbeitsordner": "/tmp"});
     let (zeilen, vorher) = (liste(&mut v).len(), kinder(&w));
     start_abgelehnt(
         &mut v,
-        &json!({"art": "Starten", "start": ohne, "orchestrator": o, "rolle": "worker"}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": ohne, "orchestrator": o, "rolle": "worker"}),
         "worker_ohne_modell",
         "Worker braucht ein Modell",
     );
@@ -335,7 +335,7 @@ fn worker_ohne_modell() {
         &w,
         &mut wache,
         &mut v,
-        &json!({"art": "Starten", "start": ohne}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": ohne}),
     );
     let datei = w.0.join(format!("start-{s3}.json"));
     warte_datei(&datei);
@@ -365,7 +365,7 @@ fn liste_umbenennen_und_absturz() {
         &w,
         &mut wache,
         &mut v,
-        &json!({"art": "Starten", "start": gut("/home/a/kunde-x")}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/home/a/kunde-x")}),
     );
     let e = eintrag(&mut v, &s1).expect("entry");
     assert_eq!(
@@ -444,7 +444,7 @@ fn liste_umbenennen_und_absturz() {
         &w,
         &mut wache,
         &mut v,
-        &json!({"art": "Starten", "start": gut("/x")}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/x")}),
     );
     let e = eintrag(&mut v, &s2).expect("entry");
     assert_eq!((&e["ordner"], &e["projekt"]), (&json!("/x"), &json!("x")));
@@ -454,7 +454,7 @@ fn liste_umbenennen_und_absturz() {
         &w,
         &mut wache,
         &mut v,
-        &json!({"art": "Starten", "start": gut("/tmp")}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp")}),
     );
     warte_datei(&w.0.join(format!("pid-{s3}")));
     v.ereignis(&json!({"art": "Beenden", "sitzung": s3}));
@@ -490,7 +490,7 @@ fn fortsetzen_und_wiederbeleben() {
         &w,
         &mut wache,
         &mut v,
-        &json!({"art": "Starten", "start": gut2("/tmp")}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut2("/tmp")}),
     );
     assert_eq!(
         grund(
@@ -591,7 +591,7 @@ fn fortsetzen_und_wiederbeleben() {
         &w,
         &mut wache,
         &mut v,
-        &json!({"art": "Starten", "start": gut("/tmp")}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp")}),
     );
     ende(&w, &mut v, &s4, 9);
     let vorher = liste(&mut v).len();
@@ -608,7 +608,7 @@ fn fortsetzen_und_wiederbeleben() {
         &w,
         &mut wache,
         &mut v,
-        &json!({"art": "Starten", "start": gut2("/tmp")}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut2("/tmp")}),
     );
     assert_eq!(s5, "s-5", "no number was used");
     ende(&w, &mut v, &s5, 0);
@@ -629,7 +629,7 @@ fn loeschen_mit_bestaetigung() {
         &w,
         &mut wache,
         &mut v,
-        &json!({"art": "Starten", "start": gut("/tmp")}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp")}),
     );
     let lo = |s: &str, b: Value| json!({"art": "Loeschen", "sitzung": s, "bestaetigung": b});
     assert_eq!(
@@ -641,7 +641,7 @@ fn loeschen_mit_bestaetigung() {
         &w,
         &mut wache,
         &mut v,
-        &json!({"art": "Starten", "start": gut("/tmp")}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp")}),
     );
     ende(&w, &mut v, &o, 0);
     assert_eq!(
@@ -701,13 +701,13 @@ fn loeschen_mit_bestaetigung() {
         &w,
         &mut wache,
         &mut v,
-        &json!({"art": "Starten", "start": gut("/tmp")}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp")}),
     );
     let s5 = starten(
         &w,
         &mut wache,
         &mut v,
-        &json!({"art": "Starten", "start": gut("/tmp")}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp")}),
     );
     assert_eq!(
         (s4.as_str(), s5.as_str()),
@@ -718,7 +718,7 @@ fn loeschen_mit_bestaetigung() {
     assert_eq!(nummern, vec![json!(3), json!(1), json!(2)]);
     start_abgelehnt(
         &mut v,
-        &json!({"art": "Starten", "start": gut("/tmp")}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp")}),
         "nummern_erschoepft",
         "Keine Sitzungsnummer frei",
     );
@@ -806,7 +806,7 @@ fn bestand_ueber_den_neustart() {
         &w,
         &mut wache,
         &mut v,
-        &json!({"art": "Starten", "start": gut("/home/a/proj")}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/home/a/proj")}),
     );
     v.zustand();
     let b = lesen(&datei);
@@ -841,7 +841,7 @@ fn bestand_ueber_den_neustart() {
         &w,
         &mut wache,
         &mut v,
-        &json!({"art": "Starten", "start": gut("/x")}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/x")}),
     );
     let s3 = starten(&w, &mut wache, &mut v, &worker(&s2));
     warte_datei(&w.0.join(format!("pid-{s3}")));
@@ -969,7 +969,7 @@ fn bestand_ueber_den_neustart() {
         &w,
         &mut wache,
         &mut v,
-        &json!({"art": "Starten", "start": gut("/tmp")}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp")}),
     );
     assert_eq!(s4, "s-4");
     ende(&w, &mut v, &s4, 0);
@@ -1091,7 +1091,7 @@ fn wegfall_nach_p26() {
         &w,
         &mut wache,
         &mut v,
-        &json!({"art": "Starten", "start": gut("/tmp")}),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp")}),
     );
     let w1 = starten(&w, &mut wache, &mut v, &worker(&o));
     let w2 = starten(&w, &mut wache, &mut v, &worker(&o));

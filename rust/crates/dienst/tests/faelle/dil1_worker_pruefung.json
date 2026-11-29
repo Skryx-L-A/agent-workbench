@@ -15,6 +15,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "e2322658ec349841e19f83f018ec91e7",
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
@@ -54,6 +55,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "a0f5205e82579d66d6f567dcb76abd8b",
     "orchestrator": "S-1",
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",
@@ -70,6 +72,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "4e244cfb0eabf06886c810be68a51742",
     "rolle": "worker",
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",
@@ -86,6 +89,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "e1f9a6f731469dc5ee9c6d3b3810a1aa",
     "orchestrator": "s-1",
     "rolle": 5,
     "start": {
@@ -103,6 +107,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "4b6a1a30d8c7bd649095f7ec8df3138d",
     "orchestrator": "s-9",
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",
@@ -119,6 +124,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "ee3a62b78470c3d991f50598474d83e4",
     "orchestrator": "s-1",
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",
@@ -135,6 +141,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "f80ec8ef37552969940e9e0702fe50c6",
     "orchestrator": "s-1",
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",
@@ -163,6 +170,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "1144fea1926a41c4f8d6277d30c50c58",
     "orchestrator": "s-2",
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",
@@ -199,6 +207,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "ad60a30244ae2051e94e9e2d9db3e342",
     "orchestrator": "s-1",
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",

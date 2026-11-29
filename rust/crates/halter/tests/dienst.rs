@@ -3429,47 +3429,153 @@ fn eigenabfrage_fehler_mit_rueckzug() {
 }
 
 /// An answer 401 or 403 of the own query is `nicht_berechtigt` in the journal line and in the list (decision of the
-/// operator, 29.11.2026; measured in the run with an account of 29.11.2026); 500 stays `antwort_ungueltig`. Each counts as
-/// an error of the plan: 10 min after the first, 20 min after the second.
+/// operator, 29.11.2026; measured in the run with an account of 29.11.2026); 500 stays `antwort_ungueltig`. After
+/// `nicht_berechtigt` the holder asks the target no more with the same token, also long after every backoff and without
+/// a journal line (decision of the operator, 29.11.2026); the counter-check 500 is asked again after 10 min.
 #[test]
 fn eigenabfrage_401_und_403_heissen_nicht_berechtigt() {
+    let json_kopf = "content-type: application/json\r\n";
+    for (status, antwort, grund) in [
+        (
+            401,
+            http("401 Unauthorized", json_kopf, b"{}"),
+            "nicht_berechtigt",
+        ),
+        (
+            403,
+            http("403 Forbidden", json_kopf, br#"{"error":"x"}"#),
+            "nicht_berechtigt",
+        ),
+        (
+            500,
+            http(
+                "500 Internal Server Error",
+                json_kopf,
+                br#"{"error":{"code":"x"}}"#,
+            ),
+            "antwort_ungueltig",
+        ),
+    ] {
+        // one static clock for every round of the loop (one expansion of the macro): back to the start
+        let (u, uhr) = eigene_uhr!();
+        u.store(JETZT, Ordering::Relaxed);
+        let a = attrappe(vec![vec![antwort.clone()], vec![antwort]]);
+        let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+        let d = dienst_modellhost(&heim, a.port, uhr);
+        let zeile = eigen_zeile("liste", grund, Some(status));
+        assert_eq!(eins(&d).as_deref(), Some(zeile.as_str()), "{status}");
+        let (l, _, _) = modellwahl_lesen(&heim, "copilot-copilot.json");
+        assert_eq!(
+            l,
+            halter::modellwahl::ohne_messung(grund, Some(JETZT)),
+            "{status}"
+        );
+        u.store(JETZT + 10 * MIN - 1, Ordering::Relaxed);
+        assert_eq!(eins(&d), None, "inside the gap after {status}");
+        u.store(JETZT + 10 * MIN, Ordering::Relaxed);
+        if status == 500 {
+            assert_eq!(
+                eins(&d).as_deref(),
+                Some(zeile.as_str()),
+                "500 keeps the backoff"
+            );
+            assert_eq!(zahl_anfragen(&a), 2);
+            continue;
+        }
+        for t in [10, 30, 6 * 60, 25 * 60, 7 * 24 * 60] {
+            u.store(JETZT + t * MIN, Ordering::Relaxed);
+            assert_eq!(eins(&d), None, "{status}, same token, {t} min");
+        }
+        assert_eq!(zahl_anfragen(&a), 1, "{status}");
+        assert_eq!(
+            d.eigenabfrage_zahl(),
+            1,
+            "no line for a target that is not asked"
+        );
+        ohne_werte(&heim, &d);
+    }
+}
+
+/// After `nicht_berechtigt` the real loop of the holder (decision of the operator, 29.11.2026) asks that target no more
+/// until a new token, while the other target keeps its backoff after 500 and is asked again; the new token is a login at
+/// both. No journal line for the target that is not asked.
+#[test]
+fn eigenabfrage_schleife_nach_nicht_berechtigt_erst_nach_anmeldung() {
     let (u, uhr) = eigene_uhr!();
     let json_kopf = "content-type: application/json\r\n";
     let a = attrappe(vec![
-        vec![http("401 Unauthorized", json_kopf, b"{}")],
-        vec![http("403 Forbidden", json_kopf, br#"{"error":"x"}"#)],
         vec![http(
             "500 Internal Server Error",
             json_kopf,
             br#"{"error":{"code":"x"}}"#,
         )],
+        vec![http("200 OK", json_kopf, &echte_form())],
+        vec![http("200 OK", json_kopf, &echte_form())],
     ]);
+    let b = attrappe(vec![
+        vec![http("401 Unauthorized", json_kopf, b"{}")],
+        vec![http("200 OK", json_kopf, &echte_form())],
+    ]);
+    let (ia, ib) = (
+        "api.individual.githubcopilot.com",
+        "api.business.githubcopilot.com",
+    );
     let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
-    let d = dienst_modellhost(&heim, a.port, uhr);
-    for (t, status, grund) in [
-        (0, 401, "nicht_berechtigt"),
-        (10, 403, "nicht_berechtigt"),
-        (30, 500, "antwort_ungueltig"),
-    ] {
-        u.store(JETZT + t * MIN - 1, Ordering::Relaxed);
-        if t > 0 {
-            assert_eq!(eins(&d), None, "inside the gap before {status}");
+    let d = dienst_eigen(
+        &heim,
+        &json!({ia: ziel_wert(a.port, "anmeldung.copilot", &ERSTSTART),
+            ib: ziel_wert(b.port, "anmeldung.copilot", &ERSTSTART)}),
+        uhr,
+    );
+    let halt = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (d2, halt2) = (Arc::clone(&d), Arc::clone(&halt));
+    let faden = std::thread::spawn(move || {
+        halter::dienst::eigenabfrage_schleife(&d2, &halt2, Duration::from_millis(10));
+    });
+    let warte = |zahl: u64| {
+        let ende = std::time::Instant::now() + HAENGEGRENZE;
+        while d.eigenabfrage_zahl() < zahl {
+            assert!(
+                std::time::Instant::now() < ende,
+                "not {zahl} queries within {HAENGEGRENZE:?} (bound against a hang)"
+            );
+            std::thread::sleep(TAKT);
         }
-        u.store(JETZT + t * MIN, Ordering::Relaxed);
-        assert_eq!(
-            eins(&d).as_deref(),
-            Some(eigen_zeile("liste", grund, Some(status)).as_str()),
-            "{status}"
-        );
-        let (l, _, _) = modellwahl_lesen(&heim, "copilot-copilot.json");
-        assert_eq!(
-            l,
-            halter::modellwahl::ohne_messung(grund, Some(JETZT + t * MIN)),
-            "{status}"
-        );
-    }
-    assert_eq!(zahl_anfragen(&a), 3);
+    };
+    // the first look asks both: 401 at business, 500 at individual
+    warte(2);
+    // 7 h later every backoff is over: individual is asked again, business is not
+    u.store(JETZT + 7 * 60 * MIN, Ordering::Relaxed);
+    warte(3);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!((zahl_anfragen(&a), zahl_anfragen(&b)), (2, 1));
+    assert_eq!(
+        d.eigenabfrage_zahl(),
+        3,
+        "no line for the target that is not asked"
+    );
+    assert_eq!(
+        d.eigenabfrage_letzte().as_deref(),
+        Some(eigen_zeile_bei(ia, "liste", "gemessen", Some(200)).as_str())
+    );
+    let (lb, _, _) = modellwahl_lesen(&heim, &format!("copilot-{ib}.json"));
+    assert_eq!(
+        lb,
+        halter::modellwahl::ohne_messung("nicht_berechtigt", Some(JETZT))
+    );
+    // a new token after the least gap: a login at both targets
+    u.store(JETZT + 7 * 60 * MIN + 10 * MIN, Ordering::Relaxed);
+    token_ablegen(&heim, "hgx1-neuer-wert-0456");
+    warte(5);
+    std::thread::sleep(Duration::from_millis(300));
+    halt.store(true, Ordering::Relaxed);
+    faden.join().expect("loop");
+    assert_eq!((zahl_anfragen(&a), zahl_anfragen(&b)), (3, 2));
+    assert_eq!(d.eigenabfrage_zahl(), 5);
+    let (lb, _, _) = modellwahl_lesen(&heim, &format!("copilot-{ib}.json"));
+    assert_eq!(lb["stand"], "gemessen");
     ohne_werte(&heim, &d);
+    assert_eq!(zaehlen(&modellwahl_text(&heim), b"hgx1-neuer-wert-0456"), 0);
 }
 
 /// A failed write of the list counts as an error of the query: the backoff grows, and the journal has the line of the
@@ -3601,8 +3707,8 @@ fn eigenabfrage_nur_an_zielen_von_copilot() {
 }
 
 /// Two targets with `anmeldung.copilot` (decision of the operator, 29.11.2026): each is asked itself, each gets its own
-/// list `copilot-<ziel>.json` and its own journal line, and each has its own plan: an error at one target lengthens only
-/// its gap, a valid list of one target does not hold the query of the other back.
+/// list `copilot-<ziel>.json` and its own journal line, and each has its own plan: `nicht_berechtigt` at one target stops
+/// only that target until a new token, a valid list of one target does not hold the query of the other back.
 #[test]
 fn eigenabfrage_fragt_jedes_ziel_selbst() {
     const GPT41: &[u8] =
@@ -3615,7 +3721,6 @@ fn eigenabfrage_fragt_jedes_ziel_selbst() {
     ]);
     let b = attrappe(vec![
         vec![http("401 Unauthorized", json_kopf, b"{}")],
-        vec![http("200 OK", json_kopf, GPT41)],
         vec![http("200 OK", json_kopf, GPT41)],
     ]);
     let (ia, ib) = (
@@ -3660,19 +3765,13 @@ fn eigenabfrage_fragt_jedes_ziel_selbst() {
         [format!("copilot-{ib}.json"), format!("copilot-{ia}.json")],
         "two lists, no shared file, no file copilot-copilot.json"
     );
-    // 10 min later: the valid list of the individual host holds its query back, the business host asks again after its
-    // first error (least gap 10 min) and gets its own list
+    // 10 min later: the valid list of the individual host holds its query back, and the business host is not asked
+    // after `nicht_berechtigt` with the same token (decision of the operator, 29.11.2026; alt: it asked again after the
+    // least gap of 10 min)
     u.store(JETZT + 10 * MIN, Ordering::Relaxed);
-    assert_eq!(
-        d.eigenabfrage(),
-        [eigen_zeile_bei(ib, "liste", "gemessen", Some(200))]
-    );
-    assert_eq!((zahl_anfragen(&a), zahl_anfragen(&b)), (1, 2));
-    let (lb, _, _) = modellwahl_lesen(&heim, &format!("copilot-{ib}.json"));
-    assert_eq!(lb["modelle"][0]["modell"], "gpt-4.1");
-    let (la2, _, _) = modellwahl_lesen(&heim, &format!("copilot-{ia}.json"));
-    assert_eq!(la2, la, "the other list stays");
-    // a new token is a login at each target
+    assert_eq!(d.eigenabfrage(), Vec::<String>::new());
+    assert_eq!((zahl_anfragen(&a), zahl_anfragen(&b)), (1, 1));
+    // a new token is a login at each target; the business host gets its own list
     token_ablegen(&heim, "hgx1-neuer-wert-0456");
     u.store(JETZT + 20 * MIN, Ordering::Relaxed);
     let zeilen = d.eigenabfrage();
@@ -3683,8 +3782,10 @@ fn eigenabfrage_fragt_jedes_ziel_selbst() {
             .all(|z| z.contains("\"anlass\":\"anmeldung\"")),
         "{zeilen:?}"
     );
-    assert_eq!((zahl_anfragen(&a), zahl_anfragen(&b)), (2, 3));
-    assert_eq!(d.eigenabfrage_zahl(), 5);
+    assert_eq!((zahl_anfragen(&a), zahl_anfragen(&b)), (2, 2));
+    assert_eq!(d.eigenabfrage_zahl(), 4);
+    let (lb, _, _) = modellwahl_lesen(&heim, &format!("copilot-{ib}.json"));
+    assert_eq!(lb["modelle"][0]["modell"], "gpt-4.1");
     assert_eq!(kette_text(&heim), "", "no refusal, no chain line");
     ohne_werte(&heim, &d);
     assert_eq!(zaehlen(&modellwahl_text(&heim), b"hgx1-neuer-wert-0456"), 0);

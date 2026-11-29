@@ -15,6 +15,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "e72a684bafd3b1de643f8b1b079b639d",
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",
      "harness": "claude",
@@ -29,6 +30,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "ac215ccc99245564abfe602c426eb206",
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
@@ -43,6 +45,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "a2b30add658fbda83e0d65821fc287ed",
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
@@ -57,6 +60,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "c0bc4766b2259d2da6f8022afab31141",
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
@@ -71,6 +75,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "24a5b202befeaf38b93ec59663b158f6",
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
@@ -85,6 +90,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "c3c880493477ed6fb7d7ba8321b153e5",
     "start": {
      "fassung": 1,
      "harness": "claude",
@@ -99,6 +105,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "25d6da3a4b6d852d509e883587fd08cd",
     "start": {}
    }
   },
@@ -107,6 +114,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "f6efedca1e4239d915b035de55c98c1d",
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,

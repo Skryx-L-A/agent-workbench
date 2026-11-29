@@ -1,5 +1,5 @@
 {
- "beschreibung": "Starten mit kennung bei voller Liste (lauf.start_kennungen_max 1, nur im Pruefmodus): eine neue Kennung ist Ablehnung starts_voll und startet nichts, die bekannte bekommt weiter dasselbe Gestartet, ein Start ohne Kennung geht",
+ "beschreibung": "Starten mit kennung bei voller Liste (lauf.start_kennungen_max 1, nur im Pruefmodus): eine neue Kennung ist Ablehnung starts_voll und startet nichts, die bekannte bekommt weiter dasselbe Gestartet, ein Start ohne Kennung ist Ablehnung kennung_fehlt (Pflicht)",
  "datensatz": "A",
  "name": "di12_starten_kennung_voll",
  "regeln": [
@@ -84,18 +84,6 @@
      "route": "cloud-beispiel"
     }
    }
-  },
-  {
-   "art": "Warte",
-   "betrachter": "c1",
-   "bis": {
-    "nachricht": {
-     "art": "Gestartet",
-     "sitzung": "s-2"
-    }
-   },
-   "frist": 30,
-   "takt": 16
   },
   {
    "ablehnungen_voll": true,

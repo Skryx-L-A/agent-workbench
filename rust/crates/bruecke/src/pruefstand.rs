@@ -50,6 +50,31 @@ impl Drop for Ordner {
     }
 }
 
+/// An entry of `extra` that writes no head: the start goes without `X-Start-Kennung` (contract section 20).
+pub(crate) const OHNE_KENNUNG: (&str, &str) = ("", "");
+
+/// A start identifier of its own for each start of the tests: 32 lower-case hex characters from a counter.
+pub(crate) fn neue_kennung() -> String {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    format!("{:032x}", N.fetch_add(1, Ordering::Relaxed) + 1)
+}
+
+/// The extra heads of a request: `extra` without [`OHNE_KENNUNG`]; every `POST /starten` without its own `X-Start-Kennung` and without
+/// [`OHNE_KENNUNG`] carries a new start identifier (contract section 19 and 20).
+pub(crate) fn koepfe(methode: &str, ziel: &str, extra: &[(&str, &str)]) -> String {
+    let mut t = String::new();
+    for (n, w) in extra.iter().filter(|e| **e != OHNE_KENNUNG) {
+        t.push_str(&format!("{n}: {w}\r\n"));
+    }
+    let eigene = extra
+        .iter()
+        .any(|(n, _)| n.is_empty() || n.eq_ignore_ascii_case("x-start-kennung"));
+    if methode == "POST" && ziel == "/starten" && !eigene {
+        t.push_str(&format!("X-Start-Kennung: {}\r\n", neue_kennung()));
+    }
+    t
+}
+
 /// A Unix socket server that hands every connection to `f` (with the number of the connection, from 0), each in a thread.
 pub(crate) struct FakeDienst {
     pfad: String,
@@ -234,9 +259,7 @@ impl Stand {
             self.origin(),
             self.token
         );
-        for (n, w) in extra {
-            t.push_str(&format!("{n}: {w}\r\n"));
-        }
+        t.push_str(&koepfe(methode, ziel, extra));
         let mut aus = Vec::new();
         if let Some(k) = koerper {
             t.push_str(&format!(

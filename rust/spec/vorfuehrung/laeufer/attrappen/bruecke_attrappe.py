@@ -1212,6 +1212,9 @@ def handler_fabrik(kern, token):
                 k = self._koerper(16384)
                 if k is None:
                     return
+                # wie die echte Bruecke (Vertrag bruecke, Abschnitte 19 und 20): nach dem JSON die Kennung; ohne oder in falscher Form 400
+                if not re.fullmatch(r"[0-9a-f]{32}", self.headers.get("X-Start-Kennung") or ""):
+                    return self._leer(400)
                 code, obj = kern.starten(k[0])
                 return self._senden(code, obj)
             if self.path == "/eingabe":

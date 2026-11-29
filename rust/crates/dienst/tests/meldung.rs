@@ -129,7 +129,10 @@ fn anlegen(ort: &Wegwerf, n: &str) {
 
 /// Sends `Starten` and returns the identifier of `Gestartet`.
 fn starten(proz: &mut Probe) -> String {
-    gestartet(proz, &json!({"art": "Starten", "start": gut()}))
+    gestartet(
+        proz,
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut()}),
+    )
 }
 
 /// Sends `e` (`Starten` or `Fortsetzen`) and returns the identifier of `Gestartet`.
@@ -292,7 +295,10 @@ fn die_codes_des_fortsetzens_von_lauf_sind_das_ende_der_neuen_sitzung() {
         (73, "lauf.sitzung_belegt"),
     ] {
         spielen(&ort, "zeile", b"0 lauf.ende\n", 0);
-        let alt = gestartet(&mut ans, &json!({"art": "Starten", "start": f2}));
+        let alt = gestartet(
+            &mut ans,
+            &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": f2}),
+        );
         warte_beendet(&mut ans, &alt);
         spielen(&ort, "zeile", format!("{code} {grund}\n").as_bytes(), 1);
         let neu = gestartet(&mut ans, &json!({"art": "Fortsetzen", "sitzung": alt}));
@@ -328,7 +334,10 @@ fn ohne_gueltige_zeile_bleibt_die_alte_sitzung_fortgesetzt() {
         ("exec", &b""[..], 3),
     ] {
         spielen(&ort, "zeile", b"0 lauf.ende\n", 0);
-        let alt = gestartet(&mut ans, &json!({"art": "Starten", "start": f2}));
+        let alt = gestartet(
+            &mut ans,
+            &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": f2}),
+        );
         warte_beendet(&mut ans, &alt);
         spielen(&ort, modus, zeile, code);
         let neu = gestartet(&mut ans, &json!({"art": "Fortsetzen", "sitzung": alt}));
@@ -547,7 +556,7 @@ fn ein_zu_langer_pfad_lehnt_den_start_ab_und_laesst_nichts_zurueck() {
     spielen(&ort, "still", b"", 0);
     let mut ans = Probe::neu(&sock, false);
     let n = ans.ablehnungen.len();
-    ans.ereignis(&json!({"art": "Starten", "start": gut()}));
+    ans.ereignis(&json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut()}));
     assert!(
         ans.warte(Duration::from_secs(10), |proz| proz.ablehnungen.len() > n),
         "no refusal"

@@ -212,13 +212,23 @@ mod kreuz {
         datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);
     }
 
+    /// A start identifier of its own for each start (contract `dienst`, Nachtrag "Die Start-Kennung ist Pflicht"): 32 lower-case
+    /// hex characters from the process number and a counter.
+    fn start_kennung() -> String {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        format!("{:016x}{n:016x}", std::process::id())
+    }
+
     /// `Starten` with the local start of the world (`pi` on `lokal-beispiel`); returns the identifier of `Gestartet`.
     fn starten(b: &mut Betrachter, w: &Welt) -> String {
         let arbeit = w.wurzel.join("home/beispiel/projekt");
         let n = b.nachrichten.len();
-        b.ereignis(&json!({"art": "Starten", "start": {
+        b.ereignis(
+            &json!({"art": "Starten", "kennung": start_kennung(), "start": {
             "fassung": 1, "harness": "pi", "modell": "qwen3:8b", "route": "lokal-beispiel",
-            "kunde": "k-beispiel", "arbeitsordner": arbeit.to_string_lossy()}}));
+            "kunde": "k-beispiel", "arbeitsordner": arbeit.to_string_lossy()}}),
+        );
         let ende = Instant::now() + Duration::from_secs(10);
         loop {
             if let Some(id) = b.nachrichten[n..]
@@ -238,7 +248,7 @@ mod kreuz {
     fn starten_cloud(b: &mut Betrachter, w: &Welt) -> Result<String, String> {
         let arbeit = w.wurzel.join("home/beispiel/projekt");
         let (n, a) = (b.nachrichten.len(), b.ablehnungen.len());
-        b.ereignis(&json!({"art": "Starten", "start": {
+        b.ereignis(&json!({"art": "Starten", "kennung": start_kennung(), "start": {
             "fassung": 1, "harness": "copilot", "modell": "claude-sonnet-5.5", "route": "cloud-beispiel",
             "kunde": "k-beispiel", "arbeitsordner": arbeit.to_string_lossy()}}));
         let ende = Instant::now() + Duration::from_secs(10);

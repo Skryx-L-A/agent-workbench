@@ -2114,10 +2114,13 @@ mod dienst_tests {
         });
         let mut dienst =
             Dienst::neu(crate::startdatei::pruefen(&start).expect("start file")).expect("service");
-        let ereignis = json!({"art": "Starten", "start": {"fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": "k-beispiel", "arbeitsordner": "/Windows"}});
-        let ereignis = ereignis.as_object().expect("object");
+        // each start carries an identifier of its own (contract `dienst`, Nachtrag "Die Start-Kennung ist Pflicht"): the second
+        // start is a new start, not a repeat of the refused first
+        let start = json!({"fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": "k-beispiel", "arbeitsordner": "/Windows"});
+        let erstes = json!({"art": "Starten", "kennung": "1".repeat(32), "start": start});
+        let zweites = json!({"art": "Starten", "kennung": "2".repeat(32), "start": start});
         verweigern(true);
-        dienst.starten(1, ereignis);
+        dienst.starten(1, erstes.as_object().expect("object"));
         verweigern(false);
         assert_eq!(dienst.sitzungen.len(), 1, "only the room core");
         assert_eq!(dienst.naechste, 0, "no identifier is taken");
@@ -2126,7 +2129,7 @@ mod dienst_tests {
             "the folder of the session is removed"
         );
         assert!(warte_auf(&marke, 0), "the child has ended");
-        dienst.starten(1, ereignis);
+        dienst.starten(1, zweites.as_object().expect("object"));
         assert_eq!(dienst.sitzungen.len(), 2, "the session s-1 runs");
         assert!(p.join("s-1").exists(), "its folder is there");
         assert!(warte_auf(&marke, 1), "the child runs");

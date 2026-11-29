@@ -118,7 +118,7 @@ fn anfrage_bytes() {
 }
 
 /// Connects to a stand-in that sends `antwort` and closes; returns the client end.
-fn mit_antwort(antwort: Vec<u8>) -> TcpStream {
+fn mit_antwort(antwort: Vec<u8>) -> ziel::Tcp {
     let l = TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = l.local_addr().expect("addr").port();
     std::thread::spawn(move || {
@@ -129,7 +129,7 @@ fn mit_antwort(antwort: Vec<u8>) -> TcpStream {
     let s = TcpStream::connect(("127.0.0.1", port)).expect("connect");
     s.set_read_timeout(Some(Duration::from_secs(3)))
         .expect("timeout");
-    s
+    ziel::Tcp::neu(s)
 }
 
 fn lesen(antwort: &[u8], methode: &str) -> Result<(u16, Vec<u8>), Code> {

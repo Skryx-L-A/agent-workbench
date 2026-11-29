@@ -1,5 +1,5 @@
 {
- "beschreibung": "Starten mit kennung (Nachtrag 29.11.2026): dieselbe Kennung startet einmal; die Wiederholung, auch von einem anderen Betrachter, bekommt dasselbe Gestartet; eine andere Kennung und ein Start ohne Kennung starten neu; eine Ablehnung wird wiederholt, auch mit einer anderen Start-Struktur; eine Kennung falscher Form ist Ablehnung start_form",
+ "beschreibung": "Starten mit kennung (Nachtrag 29.11.2026): dieselbe Kennung startet einmal; die Wiederholung, auch von einem anderen Betrachter, bekommt dasselbe Gestartet; eine andere Kennung startet neu, ein Start ohne Kennung ist Ablehnung kennung_fehlt (Pflicht); eine Ablehnung wird wiederholt, auch mit einer anderen Start-Struktur; eine Kennung falscher Form ist Ablehnung start_form",
  "datensatz": "A",
  "name": "di12_starten_kennung",
  "regeln": [
@@ -128,18 +128,6 @@
      "route": "cloud-beispiel"
     }
    }
-  },
-  {
-   "art": "Warte",
-   "betrachter": "c1",
-   "bis": {
-    "nachricht": {
-     "art": "Gestartet",
-     "sitzung": "s-3"
-    }
-   },
-   "frist": 30,
-   "takt": 16
   },
   {
    "art": "Ereignis",

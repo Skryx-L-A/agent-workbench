@@ -1960,6 +1960,7 @@ version = "0.1.0"
 dependencies = [
  "dllsuche",
  "formate",
+ "frist",
  "kernabbild",
  "native-tls",
  "rustix 1.1.6",
@@ -2437,6 +2438,7 @@ version = "0.1.0"
 dependencies = [
  "dllsuche",
  "formate",
+ "frist",
  "halter",
  "kernabbild",
  "native-tls",

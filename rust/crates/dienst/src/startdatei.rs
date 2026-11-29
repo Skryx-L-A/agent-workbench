@@ -106,6 +106,9 @@ pub struct Lauf {
     /// The most start identifiers the service keeps at once (Nachtrag 29.11.2026, `startkennung.rs`); 256 unless the start file
     /// lowers it (test mode only, 1 to 256).
     pub start_kennungen_max: usize,
+    /// How long the service keeps a start identifier in milliseconds (Nachtrag "Die Start-Kennung ist Pflicht"); 300 000 unless the
+    /// start file shortens it (test mode only, 1 to 300 000): a test with more than 256 starts lets the identifiers run out.
+    pub start_kennungen_frist_ms: u64,
 }
 
 /// What the start file says, checked.
@@ -422,6 +425,7 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
                 "firmendatei",
                 "modellwahl",
                 "start_kennungen_max",
+                "start_kennungen_frist_ms",
             ]
             .contains(&k.as_str())
             // Nachtrag "Modellwahl beim Start", point 2: a shorter deadline in the test build only
@@ -475,6 +479,15 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
     ) else {
         return ungueltig("lauf.start_kennungen_max");
     };
+    let frist_max = crate::startkennung::FRIST.as_millis();
+    let Some(start_kennungen_frist_ms) = testgrenze(
+        karte.get("start_kennungen_frist_ms"),
+        usize::try_from(frist_max).unwrap_or(usize::MAX),
+        pruefmodus,
+    )
+    .and_then(|n| u64::try_from(n).ok()) else {
+        return ungueltig("lauf.start_kennungen_frist_ms");
+    };
     let Ok(groesse) = groesse_lesen(&karte["groesse"]) else {
         return ungueltig("lauf.groesse");
     };
@@ -518,6 +531,7 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
         start_frist_ms,
         modellwahl_heim,
         start_kennungen_max,
+        start_kennungen_frist_ms,
     })
 }
 
@@ -1615,6 +1629,28 @@ mod tests {
             assert!(mit_max(Some(falsch), true).is_err());
         }
         assert!(mit_max(Some(json!(2)), false).is_err());
+    }
+
+    #[test]
+    fn lauf_start_kennungen_frist_ms_nur_im_pruefmodus_von_1_bis_300000() {
+        let mit_frist = |n: Option<Value>, pruefmodus: bool| {
+            ohne_kind(|o| {
+                o.insert("pruefmodus".into(), json!(pruefmodus));
+                let mut l = lauf_gut();
+                if let Some(n) = n {
+                    l["start_kennungen_frist_ms"] = n;
+                }
+                o.insert("lauf".into(), l);
+            })
+            .map(|s| s.lauf.expect("l").start_kennungen_frist_ms)
+        };
+        assert_eq!(mit_frist(None, false).expect("ohne"), 300_000);
+        assert_eq!(mit_frist(Some(json!(1)), true).expect("1"), 1);
+        assert_eq!(mit_frist(Some(json!(300_000)), true).expect("max"), 300_000);
+        for falsch in [json!(0), json!(300_001), json!("2"), json!(1.5)] {
+            assert!(mit_frist(Some(falsch), true).is_err());
+        }
+        assert!(mit_frist(Some(json!(2)), false).is_err());
     }
 
     #[test]

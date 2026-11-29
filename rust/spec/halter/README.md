@@ -828,9 +828,26 @@ das Feld; `werkbank-pruefen` soll ein gesetztes Feld als Befund melden (OPEN 24)
       eingeschlossen (Vertrag `modellwahl`, Abschnitt 3). Sonst liegt keine gültige Liste vor: Die Datei fehlt, ist falsch, ist
       `nicht_geprueft` oder älter als 24 h.
     - **Begrenzung** (je Ziel). Zwischen zwei eigenen Abfragen eines Ziels liegen mindestens 10 min, auch für ein neues Token. Nach dem n-ten Fehler in
-      Folge wartet der Halter 10 min · 2^(n−1), höchstens 6 h. Fehler sind eine Liste `nicht_geprueft` (jeder Grund, auch `nicht_berechtigt`) und ein gescheitertes Ablegen.
+      Folge wartet der Halter 10 min · 2^(n−1), höchstens 6 h. Fehler sind eine Liste `nicht_geprueft` mit `antwort_ungueltig`
+      oder `quelle_nicht_erreichbar` (auch nach der Leck-Sperre) und ein gescheitertes Ablegen.
       Ein Erfolg setzt den Zähler zurück, ein neues Token ebenso. Springt die Uhr zurück, beginnt der Abstand neu. Grund: keine
       Schleife und keine Last am Ziel; nach einem Erfolg fragt der Halter erst wieder, wenn die Liste älter als 24 h ist.
+      alt (bis 29.11.2026): „Fehler sind eine Liste `nicht_geprueft` (jeder Grund, auch `nicht_berechtigt`) und ein gescheitertes
+      Ablegen.“
+    - **Nach `nicht_berechtigt`** (je Ziel; Entscheid des Betreibers, 29.11.2026). Endet die eigene Abfrage eines Ziels mit
+      `nicht_berechtigt` (401 oder 403 mit vollständigem Körper, Punkt „Jede Messung ersetzt die Liste ihres Ziels“), fragt der
+      Halter genau dieses Ziel nicht mehr, bis er ein neues Token sieht (Punkt „Anmeldung“), auch nach jedem Rückzug und ohne
+      gültige Liste. Das gilt auch, wenn das Ablegen der Liste scheiterte; `nicht_berechtigt` ist die Antwort des Ziels. Mit dem
+      neuen Token gilt die Begrenzung wie oben: Die Abfrage ist eine Anmeldung, frühestens 10 min nach der letzten eigenen
+      Abfrage des Ziels. Andere Ziele behalten ihren Plan. Ohne Schlüssel gibt es keinen zweiten Versuch; die erste 401 ist das
+      Ergebnis. Grund: Ein Konto ohne Business bekommt am Modell-Host von business mit demselben Token immer 401 (gemessen im Lauf
+      mit Konto vom 29.11.2026); der Rückzug fragte es danach weiter, höchstens alle 6 h, ohne Aussicht auf eine andere Antwort.
+      alt: `nicht_berechtigt` zählte als Fehler des Rückzugs.
+      - **Nur im Speicher.** Die Sperre liegt wie der ganze Plan nur im Speicher des Halters. Nach einem Neustart fragt der Halter
+        ein gesperrtes Ziel darum einmal neu, weil der erste Blick nicht als neues Token zählt und eine Liste `nicht_geprueft` keine
+        gültige Liste ist; antwortet es wieder mit 401 oder 403, gilt die Sperre wieder. Grund: Keine Datei, kein Ordner und kein
+        Recht kommen hinzu, und der Halter schreibt nur die Dateien des Punkts „Ort und Rechte“. Ein Neustart
+        kostet höchstens ein `GET /models`, das nur liest. Ändert sich die Berechtigung des Kontos ohne neues Token (etwa ein Business-Platz für dasselbe Konto), sieht der Halter das so spätestens beim nächsten Start.
     - **Anfrage.** Genau `GET <praefix>/models`, ohne Abfrageteil, ohne Körper und ohne Köpfe aus einer Anfrage. Methode und Pfad
       sind feste Werte des Baus; ein anderer Pfad und ein Chat-Aufruf sind dort nicht erreichbar. Der Halter baut die Zeilen wie bei
       jedem Aufruf: `host`, `accept-encoding: identity`, der Kopf des Ziels mit dem Wert von `anmeldung.copilot`, `connection:
@@ -841,15 +858,20 @@ das Feld; `werkbank-pruefen` soll ein gesetztes Feld als Befund melden (OPEN 24)
       denselben Schreiber ab (Punkt „Schreiben“, „Fail closed“). Die Namen ersetzen die Liste im Speicher für das Ziel (Punkt
       „Modell der Anfrage“). „Zuletzt angefragt“ bleibt unverändert. Eine Zeile `halter.antwortform` schreibt die eigene Abfrage
       nie, auch mit Schalter.
-    - **Journal.** Je eigener Abfrage genau eine Zeile `halter.eigenabfrage` mit dem Namen des Ziels (Abschnitt 9).
+    - **Journal.** Je eigener Abfrage genau eine Zeile `halter.eigenabfrage` mit dem Namen des Ziels (Abschnitt 9). Ein Ziel, das
+      der Plan nicht fragt (Abstand, Rückzug oder Sperre nach `nicht_berechtigt`), gibt keine Zeile, wie schon beim Rückzug:
+      Die Zeile der Abfrage mit `nicht_berechtigt` steht schon im Journal, und eine Zeile je Nachsehen wäre eine Zeile je Minute.
     - **Abweichungen von der Prüfreihenfolge** stehen in Abschnitt 7.
     - **Fälle.** Wie beim Punkt „Fälle“ kennt das Fallformat keine Antwort des Ziels und keine Uhr. Die Regeln prüfen die Tests im
       Bau: `eigenabfrage::tests` (`gueltige_liste_mit_grenzen`, `abstand_verdoppelt_bis_sechs_stunden`,
       `erster_blick_und_ohne_token`, `anmeldung_einmal_auch_mit_gueltiger_liste`, `anmeldung_wartet_den_abstand_ab`,
-      `rueckzug_nach_fehlern`, `uhr_rueckwaerts`, `zeile_ohne_pfad_und_wert`), `modellwahl::tests::datei::lesen_nur_nach_der_regel_der_leser`
+      `rueckzug_nach_fehlern`, `nicht_berechtigt_sperrt_bis_zur_anmeldung`,
+      `nicht_berechtigt_nur_am_eigenen_ziel_500_behaelt_den_rueckzug`, `nicht_berechtigt_nur_im_speicher`,
+      `ende_aus_ergebnis_und_ablegen`, `uhr_rueckwaerts`, `zeile_ohne_pfad_und_wert`), `modellwahl::tests::datei::lesen_nur_nach_der_regel_der_leser`
       und `tests/dienst.rs` `eigenabfrage_nach_anmeldung_genau_einmal`, `eigenabfrage_nur_ohne_gueltige_liste`,
       `eigenabfrage_bei_liste_nicht_geprueft_oder_falschen_rechten`, `eigenabfrage_fehler_mit_rueckzug`,
-      `eigenabfrage_401_und_403_heissen_nicht_berechtigt` (401 und 403, Gegenprobe 500),
+      `eigenabfrage_401_und_403_heissen_nicht_berechtigt` (401 und 403, danach keine Abfrage mit demselben Token, Gegenprobe 500),
+      `eigenabfrage_schleife_nach_nicht_berechtigt_erst_nach_anmeldung` (die echte Schleife mit zwei Zielen),
       `eigenabfrage_gescheitertes_ablegen_ist_ein_fehler`, `eigenabfrage_leck_kompression_und_abbruch`,
       `eigenabfrage_nur_an_zielen_von_copilot`, `eigenabfrage_fragt_jedes_ziel_selbst` und
       `eigenabfrage_schleife_fragt_sofort_und_endet`.
@@ -1532,7 +1554,8 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     Halters gibt es nicht; sie wäre ein neuer Entscheid.“ Offen bleibt die Messung mit Konto: ob das echte Ziel ohne die Köpfe der
     CLI mit 200 antwortet (die Köpfe der CLI bei `GET /models` sind nicht gemessen) und dass die eigene Abfrage keine Einheit
     kostet. Antwortet es mit 400 oder 401, bleibt die Liste `nicht_geprueft` (`antwort_ungueltig`, bei 401 `nicht_berechtigt`), und die
-    Begrenzung hält die Last klein. Gemessen im Lauf mit Konto vom 29.11.2026 (the test account): Der Modell-Host von business antwortete
+    Begrenzung hält die Last klein; nach 401 oder 403 fragt der Halter das Ziel bis zum nächsten neuen Token nicht mehr
+    (Entscheid des Betreibers, 29.11.2026; Abschnitt 4, Punkt „Nach `nicht_berechtigt`“). Gemessen im Lauf mit Konto vom 29.11.2026 (the test account): Der Modell-Host von business antwortete
     der eigenen Abfrage mit 401; seit dem Entscheid des Betreibers vom 29.11.2026 heißt das `nicht_berechtigt`. (b) Der Leser ist im Crate `modellwahl` gebaut (Vertrag 1, Schritt 4b); der Teil des Dienstes nicht (Vertrag `dienst`). alt: „Der
     Leser (Vertrag 1, Schritt 4b; Vertrag `dienst`) ist nicht gebaut.“ (c) Ort und Rechte in Schritt II sind ein
     Vorschlag ohne Messung. (d) **aufgelöst** (Entscheid des Betreibers, 29.11.2026): Jedes Ziel hat seine eigene Liste, und der

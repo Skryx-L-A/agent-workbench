@@ -17,6 +17,17 @@ use serde_json::{Value, json};
 /// The built program.
 pub const DIENST: &str = env!("CARGO_BIN_EXE_wb-dienst");
 
+/// A start identifier of its own for each start (contract `dienst`, Nachtrag "Die Start-Kennung ist Pflicht"): 32 lower-case hex
+/// characters, the process number and a counter, so no two starts of one test program share one.
+pub fn start_kennung() -> String {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    format!(
+        "{:016x}{:016x}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
 const ART_EREIGNIS: u8 = 0x01;
 const ART_UHR: u8 = 0x10;
 const ART_STUMM: u8 = 0x11;

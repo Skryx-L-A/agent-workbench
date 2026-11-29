@@ -121,11 +121,11 @@ impl Dienst {
 
     /// Serves one connection of the harness: one request, one answer, one line, then the connection is closed.
     pub fn bediene(&self, harness: UnixStream) {
-        let _ = harness.set_read_timeout(Some(HARNESS_FRIST));
         let Some(anmeldung) = self.betrieb.anmelden(&harness) else {
             return;
         };
         let mut huelle = anmeldung.abbruch.huelle(harness);
+        let _ = huelle.lesefrist(Some(HARNESS_FRIST));
         let mut pfad = None;
         if let Some(ausgang) = self.verarbeite(&mut huelle, &anmeldung.abbruch, &mut pfad) {
             self.zeile(ausgang, pfad);

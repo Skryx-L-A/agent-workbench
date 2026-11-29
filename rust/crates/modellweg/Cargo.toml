@@ -24,8 +24,11 @@ path = "src/main.rs"
 #   the licences of its graph are listed in the commit that adds it.
 # kernabbild (path, crate of the workspace; no new package): step 1 shields the memory from core images (`PR_SET_DUMPABLE` 0 under Linux,
 #   `RLIMIT_CORE` 1/1), fail closed with exit 5 (`mw.kernabbild`).
+# frist (path, a leaf crate of the workspace without dependencies): each read and write of the harness and of the target
+#   with its limit, again after `EINTR`, below TLS (`frist::Strom`).
 [dependencies]
 formate = { path = "../formate" }
+frist = { path = "../frist" }
 kernabbild = { path = "../kernabbild" }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 serde = { version = "1", default-features = false, features = ["std"] }
@@ -40,8 +43,11 @@ native-tls = "0.2"
 [target.'cfg(target_os = "linux")'.dependencies]
 openssl = "0.10"
 
+# frist with its test help (feature `testhilfe`, never in the delivered build): the reproductions of `EINTR` stop the
+# own process and let it go on (Linux only).
 [dev-dependencies]
 rustix = { version = "1", features = ["fs", "process", "std"] }
+frist = { path = "../frist", features = ["testhilfe"] }
 
 # halter (path, crate of the workspace; no new package, every dependency of it is already in the lock): the holder path
 # of mode 2 is checked against the real holder, not only against a stand-in of him (`tests/halterweg.rs`). He runs in

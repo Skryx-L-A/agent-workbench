@@ -8,3 +8,8 @@ erster re crates/halter/src/main.rs:52:9: replace linux::orte -> Orte with Defau
 # halter, `Sammler::neu`: its body is `Sammler::default()`, so `Default::default()` is the same call (measured: the
 # struct derives `Default`, and `neu` adds nothing to it).
 gleichwertig re crates/halter/src/antwortform.rs:308:9: replace Sammler::neu -> Self with Default::default\(\)
+
+# halter, `<impl Write for Tcp>::flush`: the body is `(&self.s).flush()` of a `TcpStream`, and std flushes a TCP
+# socket as `Ok(())` without a call, so `Ok(())` is the same (measured: the mutant is missed in the run over the diff of
+# the change to frist, every other mutant of the wrapper is caught).
+gleichwertig re crates/halter/src/ziel.rs:111:9: replace <impl Write for Tcp>::flush -> io::Result<[(][)]> with Ok[(][(][)][)]

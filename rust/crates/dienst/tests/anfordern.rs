@@ -334,7 +334,7 @@ fn warte_datei(weg: &Wegwerf, name: &str) -> Vec<u8> {
 /// Sends `Starten` and returns the identifier of `Gestartet`, or the refusal.
 fn starten(p: &mut Probe, start: &Value, extra: &Value) -> Result<String, Value> {
     let (n, a) = (p.nachrichten.len(), p.ablehnungen_voll.len());
-    let mut e = json!({"art": "Starten", "start": start});
+    let mut e = json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": start});
     for (k, v) in extra.as_object().into_iter().flatten() {
         e[k] = v.clone();
     }
@@ -816,7 +816,7 @@ fn ein_start_wartet_auf_die_stelle_und_zaehlt_zu_den_acht() {
     stelle.halten.store(true, Ordering::SeqCst);
     let n = p.nachrichten.len();
     for _ in 0..8 {
-        p.ereignis(&json!({"art": "Starten", "start": orchestrator("cloud-beispiel", &json!("k-beispiel"))}));
+        p.ereignis(&json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": orchestrator("cloud-beispiel", &json!("k-beispiel"))}));
     }
     let bis = Instant::now() + Duration::from_secs(10);
     while stelle.vorgaenge("sitzung.starten").is_empty() {
@@ -954,7 +954,7 @@ fn laufend_zaehlt_den_wartenden_start_eines_workers() {
     warte_datei(&weg, "verbunden-s-1");
     stelle.halten.store(true, Ordering::SeqCst);
     p.ereignis(
-        &json!({"art": "Starten", "start": orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": orchestrator("cloud-beispiel", &json!("k-beispiel")),
                        "orchestrator": "s-1", "rolle": "hand"}),
     );
     warte_auf(|| stelle.starten_fuer("s-2").is_some(), "s-2 waits");
@@ -1084,7 +1084,7 @@ fn eine_kennung_bleibt_verbraucht_auch_hinter_einem_gelungenen_start() {
     stelle.halten.store(true, Ordering::SeqCst);
     let (n, a) = (p.nachrichten.len(), p.ablehnungen_voll.len());
     for _ in 0..2 {
-        p.ereignis(&json!({"art": "Starten", "start": orchestrator("cloud-beispiel", &json!("k-beispiel"))}));
+        p.ereignis(&json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": orchestrator("cloud-beispiel", &json!("k-beispiel"))}));
     }
     warte_auf(|| stelle.starten_fuer("s-1").is_some(), "s-1 waits");
     std::thread::sleep(Duration::from_millis(200));

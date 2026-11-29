@@ -4,8 +4,8 @@
 //! list, its own plan and its own journal line (decision of the operator, 29.11.2026). The request is only `GET /models`,
 //! never another path and never a chat call; it reads only and costs no unit of the account.
 //!
-//! This module holds the pure parts: the plan of one target (when a query is due, with the least gap and the backoff
-//! after errors), the rule "valid list" of the trigger and the journal line. The way to the target is the one of every
+//! This module holds the pure parts: the plan of one target (when a query is due, with the least gap, the backoff after
+//! errors and the stop after `nicht_berechtigt` until a new token), the rule "valid list" of the trigger and the journal line. The way to the target is the one of every
 //! call of the holder ([`crate::dienst`], under Linux).
 
 use std::time::Duration;
@@ -76,8 +76,45 @@ pub fn abstand_ms(fehler: u32) -> i64 {
     (ABSTAND_MS << stufe).min(RUECKZUG_MAX_MS)
 }
 
-/// The state of the own query of one target in one run of the holder. It lives only in memory; the fingerprint of the
-/// token is its SHA-512 and never leaves the holder.
+/// The end of one own query for its plan (decision of the operator, 29.11.2026: after `nicht_berechtigt` the holder
+/// asks this target no more until the next login).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ende {
+    /// The list is `gemessen` and laid down.
+    Erfolg,
+    /// The target answered 401 or 403 with a full body (`nicht_berechtigt`): the target is not asked again until a new
+    /// token is seen.
+    NichtBerechtigt,
+    /// Every other end (`antwort_ungueltig`, `quelle_nicht_erreichbar`, the leak lock, a failed write): one more error
+    /// of the backoff.
+    Fehler,
+}
+
+impl Ende {
+    /// The end of a query with the result `ergebnis` of its journal line and whether its list was laid down.
+    /// `nicht_berechtigt` is the answer of the target and counts also when the write failed.
+    #[must_use]
+    pub fn aus(geschrieben: bool, ergebnis: &str) -> Ende {
+        if ergebnis == crate::modellwahl::NICHT_BERECHTIGT {
+            Ende::NichtBerechtigt
+        } else if geschrieben && ergebnis == GEMESSEN {
+            Ende::Erfolg
+        } else {
+            Ende::Fehler
+        }
+    }
+}
+
+impl From<bool> for Ende {
+    /// `true` is a success, `false` an error of the backoff.
+    fn from(erfolg: bool) -> Ende {
+        if erfolg { Ende::Erfolg } else { Ende::Fehler }
+    }
+}
+
+/// The state of the own query of one target in one run of the holder. It lives only in memory, also the stop after
+/// `nicht_berechtigt`: after a restart the holder asks such a target once anew. The fingerprint of the token is its
+/// SHA-512 and never leaves the holder.
 #[derive(Debug, Default)]
 pub struct Plan {
     /// The first look of the run is made.
@@ -90,12 +127,15 @@ pub struct Plan {
     letzte_ms: Option<i64>,
     /// Failed own queries in a row.
     fehler: u32,
+    /// The last own query ended with `nicht_berechtigt`; nothing is due until a new token.
+    gesperrt: bool,
 }
 
 impl Plan {
     /// One look at `jetzt_ms` with the fingerprint `token` of the held token (`None` without one) and whether a valid
     /// list is there. A fingerprint other than the one seen before (not at the first look of the run) marks a login,
-    /// which waits until a query runs and sets the errors back. Without a token nothing is due. A login, else a missing
+    /// which waits until a query runs and sets the errors and the stop after `nicht_berechtigt` back. Without a token
+    /// and while stopped nothing is due. A login, else a missing
     /// valid list, is due once the gap of [`abstand_ms`] since the last own query has passed; a clock that went back
     /// starts the gap anew. `Some` takes the query as made at `jetzt_ms`.
     pub fn anlass(
@@ -107,10 +147,14 @@ impl Plan {
         if self.gesehen && token.is_some() && self.abdruck != token {
             self.neu = true;
             self.fehler = 0;
+            self.gesperrt = false;
         }
         self.gesehen = true;
         self.abdruck = token;
         token?;
+        if self.gesperrt {
+            return None;
+        }
         let anlass = if self.neu {
             Anlass::Anmeldung
         } else if liste_gilt {
@@ -132,13 +176,13 @@ impl Plan {
     }
 
     /// The end of the query that [`Plan::anlass`] gave: a success (list `gemessen` and laid down) sets the errors to 0,
-    /// every other end counts one more.
-    pub fn ergebnis(&mut self, erfolg: bool) {
-        self.fehler = if erfolg {
-            0
-        } else {
-            self.fehler.saturating_add(1)
-        };
+    /// `nicht_berechtigt` stops the target until a new token, every other end counts one more error.
+    pub fn ergebnis(&mut self, ende: impl Into<Ende>) {
+        match ende.into() {
+            Ende::Erfolg => self.fehler = 0,
+            Ende::NichtBerechtigt => self.gesperrt = true,
+            Ende::Fehler => self.fehler = self.fehler.saturating_add(1),
+        }
     }
 }
 
@@ -279,6 +323,105 @@ mod tests {
             Some(Anlass::Liste),
             "10 min after a success"
         );
+    }
+
+    /// After `nicht_berechtigt` the target is asked no more, also long after every backoff and without a valid list,
+    /// until a new token is seen; then the least gap holds (decision of the operator, 29.11.2026). A token that goes and
+    /// comes again is a login too.
+    #[test]
+    fn nicht_berechtigt_sperrt_bis_zur_anmeldung() {
+        let mut p = Plan::default();
+        assert_eq!(p.anlass(A, false, T), Some(Anlass::Liste));
+        p.ergebnis(Ende::NichtBerechtigt);
+        for t in [
+            ABSTAND_MS,
+            2 * ABSTAND_MS,
+            RUECKZUG_MAX_MS,
+            100 * RUECKZUG_MAX_MS,
+        ] {
+            assert_eq!(p.anlass(A, false, T + t), None, "same token, {t} ms");
+        }
+        // a new token inside the least gap waits for it, then the target is asked again
+        let mut p = Plan::default();
+        assert_eq!(p.anlass(A, false, T), Some(Anlass::Liste));
+        p.ergebnis(Ende::NichtBerechtigt);
+        assert_eq!(
+            p.anlass(B, false, T + ABSTAND_MS - 1),
+            None,
+            "inside the gap"
+        );
+        assert_eq!(p.anlass(B, false, T + ABSTAND_MS), Some(Anlass::Anmeldung));
+        p.ergebnis(Ende::Fehler);
+        assert_eq!(
+            p.anlass(B, false, T + 2 * ABSTAND_MS),
+            Some(Anlass::Liste),
+            "the stop went with the login, the backoff holds again"
+        );
+        p.ergebnis(Ende::NichtBerechtigt);
+        assert_eq!(p.anlass(B, false, T + 10 * RUECKZUG_MAX_MS), None);
+        // the token goes and the same comes again: a login
+        assert_eq!(p.anlass(None, false, T + 11 * RUECKZUG_MAX_MS), None);
+        assert_eq!(
+            p.anlass(B, false, T + 12 * RUECKZUG_MAX_MS),
+            Some(Anlass::Anmeldung)
+        );
+    }
+
+    /// The stop holds only the plan of its target; another target with the same token keeps its plan, and an error
+    /// other than `nicht_berechtigt` keeps the backoff.
+    #[test]
+    fn nicht_berechtigt_nur_am_eigenen_ziel_500_behaelt_den_rueckzug() {
+        let (mut p, mut q) = (Plan::default(), Plan::default());
+        assert_eq!(p.anlass(A, false, T), Some(Anlass::Liste));
+        assert_eq!(q.anlass(A, false, T), Some(Anlass::Liste));
+        p.ergebnis(Ende::NichtBerechtigt);
+        q.ergebnis(Ende::Fehler);
+        assert_eq!(p.anlass(A, false, T + ABSTAND_MS), None);
+        assert_eq!(q.anlass(A, false, T + ABSTAND_MS - 1), None);
+        assert_eq!(q.anlass(A, false, T + ABSTAND_MS), Some(Anlass::Liste));
+        q.ergebnis(Ende::Fehler);
+        assert_eq!(q.anlass(A, false, T + 3 * ABSTAND_MS - 1), None, "20 min");
+        assert_eq!(q.anlass(A, false, T + 3 * ABSTAND_MS), Some(Anlass::Liste));
+        assert_eq!(p.anlass(A, false, T + 3 * ABSTAND_MS), None);
+    }
+
+    /// The stop lives only in memory: a new plan (a restart of the holder) asks once anew, because the first look is no
+    /// login and the list `nicht_geprueft` is no valid list.
+    #[test]
+    fn nicht_berechtigt_nur_im_speicher() {
+        let mut p = Plan::default();
+        assert_eq!(p.anlass(A, false, T), Some(Anlass::Liste));
+        p.ergebnis(Ende::NichtBerechtigt);
+        assert_eq!(p.anlass(A, false, T + ABSTAND_MS), None);
+        let mut neu = Plan::default();
+        assert_eq!(neu.anlass(A, false, T + ABSTAND_MS), Some(Anlass::Liste));
+        neu.ergebnis(Ende::NichtBerechtigt);
+        assert_eq!(neu.anlass(A, false, T + 2 * ABSTAND_MS), None);
+    }
+
+    /// `nicht_berechtigt` is the answer of the target and counts also after a failed write; `gemessen` is a success only
+    /// when laid down; every other result is an error.
+    #[test]
+    fn ende_aus_ergebnis_und_ablegen() {
+        use crate::modellwahl::{NICHT_BERECHTIGT, NICHT_ERREICHBAR, UNGUELTIG};
+        for (geschrieben, ergebnis, ende) in [
+            (true, GEMESSEN, Ende::Erfolg),
+            (false, GEMESSEN, Ende::Fehler),
+            (true, NICHT_BERECHTIGT, Ende::NichtBerechtigt),
+            (false, NICHT_BERECHTIGT, Ende::NichtBerechtigt),
+            (true, UNGUELTIG, Ende::Fehler),
+            (false, UNGUELTIG, Ende::Fehler),
+            (true, NICHT_ERREICHBAR, Ende::Fehler),
+            (true, LECK, Ende::Fehler),
+        ] {
+            assert_eq!(
+                Ende::aus(geschrieben, ergebnis),
+                ende,
+                "{geschrieben} {ergebnis}"
+            );
+        }
+        assert_eq!(Ende::from(true), Ende::Erfolg);
+        assert_eq!(Ende::from(false), Ende::Fehler);
     }
 
     /// A clock that goes back starts the gap anew instead of asking.

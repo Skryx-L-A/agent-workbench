@@ -69,6 +69,12 @@ impl Starts {
         }
     }
 
+    /// The same list with another time an identifier is kept (`lauf.start_kennungen_frist_ms`, test mode only).
+    pub(crate) fn mit_frist(mut self, frist: Duration) -> Self {
+        self.frist = frist;
+        self
+    }
+
     /// `Starten` with the identifier `k` from viewer `nr` at `jetzt`.
     pub(crate) fn annehmen(&mut self, k: &str, nr: u64, jetzt: Instant) -> Annahme {
         let frist = self.frist;

@@ -292,7 +292,7 @@ fn starten_ueber_den_lokalen_weg() {
                      "arbeitsordner": "/tmp"});
     c1.rahmen(
         0x01,
-        json!({"art": "Starten", "start": gut})
+        json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut})
             .to_string()
             .as_bytes(),
     );
@@ -304,7 +304,7 @@ fn starten_ueber_den_lokalen_weg() {
     falsch["harness"] = json!("unbekannt-x");
     c1.rahmen(
         0x01,
-        json!({"art": "Starten", "start": falsch})
+        json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": falsch})
             .to_string()
             .as_bytes(),
     );

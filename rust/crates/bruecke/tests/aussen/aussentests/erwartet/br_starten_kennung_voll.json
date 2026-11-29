@@ -4,7 +4,8 @@
   "ende": {
    "exitcode": 0,
    "protokoll": [
-    "start_kennungen"
+    "start_kennungen",
+    "start_kennung_fehlt"
    ],
    "stderr_fremd": 0,
    "token_datei_entfernt": true,
@@ -51,22 +52,18 @@
     "close": true,
     "cookie": false,
     "cors": false,
-    "json": {
-     "sitzung": "s-2"
-    },
+    "koerper_laenge": 0,
     "laenge_stimmt": true,
     "no_store": true,
     "nosniff": true,
-    "status": 200,
-    "typ": "application/json"
+    "status": 400
    },
    {
     "betrachter": 0,
     "sitzungen": [
-     "s-1",
-     "s-2"
+     "s-1"
     ],
-    "verbindungen": 2
+    "verbindungen": 1
    }
   ],
   "start": {

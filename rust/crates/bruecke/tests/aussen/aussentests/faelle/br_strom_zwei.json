@@ -26,6 +26,12 @@
   },
   {
    "anfrage": {
+    "koepfe": [
+     [
+      "X-Start-Kennung",
+      "f00acb53ea6ebbf1470de27bac6e8293"
+     ]
+    ],
     "koerper": {
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,

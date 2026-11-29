@@ -3,7 +3,9 @@
   "datensatz": "A",
   "ende": {
    "exitcode": 0,
-   "protokoll": [],
+   "protokoll": [
+    "start_kennung_fehlt"
+   ],
    "stderr_fremd": 0,
    "token_datei_entfernt": true,
    "token_nicht_in_ausgabe": true
@@ -52,14 +54,11 @@
     "close": true,
     "cookie": false,
     "cors": false,
-    "json": {
-     "sitzung": "s-3"
-    },
+    "koerper_laenge": 0,
     "laenge_stimmt": true,
     "no_store": true,
     "nosniff": true,
-    "status": 200,
-    "typ": "application/json"
+    "status": 400
    },
    {
     "close": true,
@@ -78,10 +77,9 @@
     "betrachter": 0,
     "sitzungen": [
      "s-1",
-     "s-2",
-     "s-3"
+     "s-2"
     ],
-    "verbindungen": 3
+    "verbindungen": 2
    }
   ],
   "start": {

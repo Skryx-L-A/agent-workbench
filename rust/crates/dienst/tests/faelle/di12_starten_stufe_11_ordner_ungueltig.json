@@ -15,6 +15,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "f5ce2db1c2b040d3c05f6cbf4678652f",
     "start": {
      "arbeitsordner": "relativ/x",
      "fassung": 1,
@@ -30,6 +31,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "c051da6144f2a7de704c42a2c580dc86",
     "start": {
      "arbeitsordner": "/",
      "fassung": 1,
@@ -45,6 +47,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "dc7ae92c3ee9cae5a509567061239609",
     "start": {
      "arbeitsordner": "/a/",
      "fassung": 1,
@@ -60,6 +63,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "4aedcd1278079575beb0b7024db01802",
     "start": {
      "arbeitsordner": "/a//b",
      "fassung": 1,
@@ -75,6 +79,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "12ffcec9203916f813596ebb921f4480",
     "start": {
      "arbeitsordner": "/a/./b",
      "fassung": 1,
@@ -90,6 +95,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "ba24f1f82d2da32d9ef0a525648f627e",
     "start": {
      "arbeitsordner": "/a/../b",
      "fassung": 1,
@@ -105,6 +111,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "ac370aa5e4ed7beed2fe26752a19638f",
     "start": {
      "arbeitsordner": "/a\nb",
      "fassung": 1,
@@ -120,6 +127,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "b9af692c72f359e1fb20d32191496332",
     "start": {
      "arbeitsordner": "/a",
      "fassung": 1,
@@ -135,6 +143,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "ec01a129a960c38e845f2636d208d4e6",
     "start": {
      "arbeitsordner": "/a",
      "fassung": 1,
@@ -150,6 +159,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "e0827095fbb2071368a4e77e843b50e4",
     "start": {
      "arbeitsordner": "/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/abcx",
      "fassung": 1,
@@ -165,6 +175,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "e385040fa797170b20908a85ee4a90dc",
     "start": {
      "arbeitsordner": "",
      "fassung": 1,
@@ -180,6 +191,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "6d50223e369c062101bd1c94b06ad1f7",
     "start": {
      "arbeitsordner": "rel",
      "fassung": 1,

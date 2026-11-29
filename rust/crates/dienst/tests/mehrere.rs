@@ -71,7 +71,7 @@ fn gut() -> Value {
 /// Sends `Starten` and waits for `Gestartet` or an refusal; returns the identifier or the refusal reason.
 fn starten(p: &mut Probe, start: &Value) -> Result<String, Value> {
     let (n_nachrichten, n_ablehnungen) = (p.nachrichten.len(), p.ablehnungen.len());
-    p.ereignis(&json!({"art": "Starten", "start": start}));
+    p.ereignis(&json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": start}));
     let fertig = p.warte(Duration::from_secs(10), |p| {
         p.ablehnungen.len() > n_ablehnungen
             || p.nachrichten[n_nachrichten..]
@@ -176,7 +176,7 @@ fn nummern_und_kennungen_nie_wieder_und_grenze() {
     warte_zustand(&mut v, "s-1", "beendet");
     assert_eq!(starten(&mut v, &gut()).as_deref(), Ok("s-3"));
     // the numbers are used up (`nummer_max` 3): the refusal carries grund, code and text
-    v.ereignis(&json!({"art": "Starten", "start": gut()}));
+    v.ereignis(&json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut()}));
     assert!(v.warte(Duration::from_secs(10), |p| {
         p.ablehnungen
             .last()
@@ -193,6 +193,48 @@ fn nummern_und_kennungen_nie_wieder_und_grenze() {
         json!({"s-1": 1, "s-2": 2, "s-3": 3})
     );
     assert_eq!(z["dienst"]["gestartet"], json!(3));
+    p.signal("TERM");
+    assert_eq!(p.warte_ende(Duration::from_secs(15)), Some(0));
+}
+
+/// Nachtrag "Die Start-Kennung ist Pflicht": `Starten` without `kennung` is `kennung_fehlt` with code and fixed text, starts nothing and
+/// uses no number; an event without `start` stays `start_form` (the form comes first); the next start with an identifier is `s-1`.
+#[test]
+fn ohne_kennung_startet_nichts() {
+    let w = Wegwerf::neu("ohne-kennung");
+    let start = lauf_start(
+        &w,
+        &json!({"*": {"modus": "marke", "text": "x", "sek": 60}}),
+        &json!({}),
+    );
+    let mut p = Prozess::starten(&w, &start);
+    let mut v = Probe::neu(&w.socket(), false);
+    for (ereignis, grund) in [
+        (json!({"art": "Starten", "start": gut()}), "kennung_fehlt"),
+        (json!({"art": "Starten"}), "start_form"),
+    ] {
+        let n = v.ablehnungen_voll.len();
+        v.ereignis(&ereignis);
+        assert!(
+            v.warte(Duration::from_secs(10), |p| p.ablehnungen_voll.len() > n),
+            "{ereignis}"
+        );
+        let text = if grund == "kennung_fehlt" {
+            "Start ohne Kennung"
+        } else {
+            "Start hat falsche Form"
+        };
+        assert_eq!(
+            v.ablehnungen_voll[n],
+            json!({"grund": grund, "code": grund, "text": text})
+        );
+    }
+    assert!(
+        !v.nachrichten.iter().any(|m| m["art"] == "Gestartet"),
+        "no start"
+    );
+    assert_eq!(v.zustand()["dienst"]["gestartet"], json!(0));
+    assert_eq!(starten(&mut v, &gut()).as_deref(), Ok("s-1"));
     p.signal("TERM");
     assert_eq!(p.warte_ende(Duration::from_secs(15)), Some(0));
 }
@@ -714,7 +756,12 @@ fn nr_in_liste(v: &mut Probe, id: &str) -> Value {
 #[test]
 fn mehr_als_255_starts_in_einem_lauf() {
     let w = Wegwerf::neu("nummern-256");
-    let start = lauf_start(&w, &json!({"*": {"modus": "ende", "code": 0}}), &json!({}));
+    // more than 256 starts in a short time: the start identifiers run out after 1 ms (test mode; Nachtrag "Die Start-Kennung ist Pflicht")
+    let start = lauf_start(
+        &w,
+        &json!({"*": {"modus": "ende", "code": 0}}),
+        &json!({"lauf": {"start_kennungen_frist_ms": 1}}),
+    );
     let mut p = Prozess::starten(&w, &start);
     let mut v = Probe::neu(&w.socket(), false);
     for k in 1..=257_u32 {

@@ -100,7 +100,7 @@ fn ende(mut prozess: Prozess, w: &Wegwerf) {
 
 /// The start of pi on the slow local route.
 fn starten_ereignis() -> Value {
-    json!({"art": "Starten", "start": {"fassung": 2, "harness": "pi", "modell": "qwen3:8b", "route": "lokal-langsam",
+    json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": {"fassung": 2, "harness": "pi", "modell": "qwen3:8b", "route": "lokal-langsam",
            "kunde": "k-beispiel", "arbeitsordner": "/tmp", "effort": null, "name": null}})
 }
 

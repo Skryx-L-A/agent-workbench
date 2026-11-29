@@ -3,17 +3,17 @@
 //! change without touching the way to the target.
 
 use std::io;
-use std::net::TcpStream;
 
-use crate::ziel::LeseSchreib;
+use crate::ziel::{LeseSchreib, Zielsockel};
 
 /// Wraps an open TCP connection into TLS for a host.
 pub trait Tls: Send + Sync {
-    /// The handshake on `tcp` with the name `host` (SNI, check of name and chain).
+    /// The handshake on `tcp` with the name `host` (SNI, check of name and chain). The limits of `tcp` hold for each
+    /// read and write of the handshake and of the stream on top of it.
     ///
     /// # Errors
     /// Any failure of the handshake or of the check.
-    fn umhuellen(&self, tcp: TcpStream, host: &str) -> io::Result<Box<dyn LeseSchreib>>;
+    fn umhuellen(&self, tcp: Zielsockel, host: &str) -> io::Result<Box<dyn LeseSchreib>>;
 }
 
 /// TLS of the system through `native-tls`: OpenSSL with its default trust paths on Linux, Security.framework on macOS.
@@ -36,7 +36,7 @@ impl SystemTls {
 }
 
 impl Tls for SystemTls {
-    fn umhuellen(&self, tcp: TcpStream, host: &str) -> io::Result<Box<dyn LeseSchreib>> {
+    fn umhuellen(&self, tcp: Zielsockel, host: &str) -> io::Result<Box<dyn LeseSchreib>> {
         match self.verbinder.connect(host, tcp) {
             Ok(strom) => Ok(Box::new(strom)),
             Err(_) => Err(io::Error::other("tls")),

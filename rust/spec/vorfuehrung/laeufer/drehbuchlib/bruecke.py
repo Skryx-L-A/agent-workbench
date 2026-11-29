@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+import secrets
 import socket
 import threading
 import time
@@ -594,7 +595,8 @@ class Bruecke:
         roh = start if isinstance(start, bytes) else json.dumps(start).encode("utf-8")
         st = None if ohne_token else self._offen()  # der Strom steht vor dem Start, damit keine Sitzungsliste verloren geht
         t0 = time.monotonic()
-        code, antw = self._anfrage("POST", "/starten", roh, ohne_token)
+        # je Start eine eigene Kennung (Vertrag bruecke, Abschnitte 19 und 20: ohne Kopf X-Start-Kennung lehnt die Bruecke mit 400 ab)
+        code, antw = self._anfrage("POST", "/starten", roh, ohne_token, koepfe={"X-Start-Kennung": secrets.token_hex(16)})
         if st is not None and code == 200 and isinstance(antw, dict) and isinstance(antw.get("sitzung"), str):
             self._abonniere(st, antw["sitzung"])
         return code, antw, t0

@@ -4,10 +4,12 @@
 //! Deadlines (section 3, addendum B05): connection and TLS within 10 s, the head of the answer within 600 s after the
 //! request is sent, then no deadline while bytes flow. A broken deadline is `halter.ziel_fehler`.
 
+use std::cell::Cell;
 use std::io::{self, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
+use frist::Strom;
 use serde_json::{Map, Value};
 
 use crate::antwort::ANTWORTKOPF_VERBOTEN;
@@ -22,20 +24,113 @@ pub const FRIST_KOPF: Duration = Duration::from_secs(600);
 /// Largest head of an answer in bytes.
 pub const KOPF_BYTES_MAX: usize = 1 << 20;
 
-/// A connection to a target: the bytes and the TCP socket below them (for deadlines and polling).
-pub trait Leitung: Read + Write + Send {
-    /// The TCP socket.
-    fn tcp(&self) -> &TcpStream;
+/// The TCP socket of a connection to a target. Each read and each write has its own limit, as `set_read_timeout` and
+/// `set_write_timeout` set it, and runs through [`frist::Strom`] with that limit: a call that a signal interrupted
+/// (`EINTR`) is tried again while its limit lasts, and a limit that ran out is `WouldBlock` or `TimedOut` as before.
+/// A socket with a time limit gives `EINTR` on a signal even under `SA_RESTART` (signal(7)); under Linux a child that
+/// another thread starts is enough. TLS lies on top of this socket, so the handshake and the TLS stream never see it.
+#[derive(Debug)]
+pub struct Tcp {
+    s: TcpStream,
+    lesen: Cell<Option<Duration>>,
+    schreiben: Cell<Option<Duration>>,
 }
 
-impl Leitung for TcpStream {
+impl Tcp {
+    /// `s` with the limits it has now.
+    #[must_use]
+    pub fn neu(s: TcpStream) -> Tcp {
+        let lesen = Cell::new(s.read_timeout().ok().flatten());
+        let schreiben = Cell::new(s.write_timeout().ok().flatten());
+        Tcp {
+            s,
+            lesen,
+            schreiben,
+        }
+    }
+
+    /// The socket itself, for polling, the blocking mode and the shutdown; a read or write on it has no limit of this
+    /// socket and no protection against `EINTR`.
+    #[must_use]
+    pub fn tcp(&self) -> &TcpStream {
+        &self.s
+    }
+
+    /// Sets the limit of each read, `None` for none.
+    ///
+    /// # Errors
+    /// `InvalidInput` for a limit of zero, as `set_read_timeout`; the error of the socket for `None`.
+    pub fn lesefrist(&self, frist: Option<Duration>) -> io::Result<()> {
+        if frist.is_none() {
+            self.s.set_read_timeout(None)?;
+        }
+        setzen(&self.lesen, frist)
+    }
+
+    /// Sets the limit of each write, `None` for none.
+    ///
+    /// # Errors
+    /// `InvalidInput` for a limit of zero, as `set_write_timeout`; the error of the socket for `None`.
+    pub fn schreibfrist(&self, frist: Option<Duration>) -> io::Result<()> {
+        if frist.is_none() {
+            self.s.set_write_timeout(None)?;
+        }
+        setzen(&self.schreiben, frist)
+    }
+}
+
+fn setzen(zelle: &Cell<Option<Duration>>, frist: Option<Duration>) -> io::Result<()> {
+    if frist.is_some_and(|d| d.is_zero()) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "a limit of zero",
+        ));
+    }
+    zelle.set(frist);
+    Ok(())
+}
+
+impl Read for Tcp {
+    fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
+        match self.lesen.get() {
+            Some(d) => Strom::mit_frist(&self.s, d).read(b),
+            None => (&self.s).read(b),
+        }
+    }
+}
+
+impl Write for Tcp {
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        match self.schreiben.get() {
+            Some(d) => Strom::mit_frist(&self.s, d).write(b),
+            None => (&self.s).write(b),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        (&self.s).flush()
+    }
+}
+
+/// A connection to a target: the bytes and the TCP socket below them (for limits and polling).
+pub trait Leitung: Read + Write + Send {
+    /// The TCP socket below with its limits.
+    fn sockel(&self) -> &Tcp;
+
+    /// The TCP socket itself (see [`Tcp::tcp`]).
     fn tcp(&self) -> &TcpStream {
+        self.sockel().tcp()
+    }
+}
+
+impl Leitung for Tcp {
+    fn sockel(&self) -> &Tcp {
         self
     }
 }
 
-impl Leitung for native_tls::TlsStream<TcpStream> {
-    fn tcp(&self) -> &TcpStream {
+impl Leitung for native_tls::TlsStream<Tcp> {
+    fn sockel(&self) -> &Tcp {
         self.get_ref()
     }
 }
@@ -60,15 +155,13 @@ pub fn verbinden(a: &Adresse) -> Result<Box<dyn Leitung>, Code> {
             break;
         }
     }
-    let tcp = tcp.ok_or(Code::ZielFehler)?;
+    let tcp = Tcp::neu(tcp.ok_or(Code::ZielFehler)?);
     let rest = FRIST_VERBINDEN
         .saturating_sub(beginn.elapsed())
         .max(Duration::from_millis(1));
-    tcp.set_read_timeout(Some(rest))
-        .map_err(|_| Code::ZielFehler)?;
-    tcp.set_write_timeout(Some(rest))
-        .map_err(|_| Code::ZielFehler)?;
-    let _ = tcp.set_nodelay(true);
+    tcp.lesefrist(Some(rest)).map_err(|_| Code::ZielFehler)?;
+    tcp.schreibfrist(Some(rest)).map_err(|_| Code::ZielFehler)?;
+    let _ = tcp.tcp().set_nodelay(true);
     if !a.tls {
         return Ok(Box::new(tcp));
     }
@@ -224,9 +317,10 @@ pub fn kopf_lesen(l: &mut dyn Leitung, frist: Duration) -> Result<(Antwortkopf, 
         if rest.is_zero() {
             return Err(Code::ZielFehler);
         }
-        l.tcp()
-            .set_read_timeout(Some(rest))
+        l.sockel()
+            .lesefrist(Some(rest))
             .map_err(|_| Code::ZielFehler)?;
+        // the socket below tries a read again that a signal interrupted, so an error here is the end or a fault
         match l.read(&mut buf) {
             Ok(0) | Err(_) => return Err(Code::ZielFehler),
             Ok(n) => b.extend_from_slice(&buf[..n]),
@@ -315,8 +409,8 @@ impl<'a> Koerper<'a> {
         };
         // no deadline while bytes flow
         leitung
-            .tcp()
-            .set_read_timeout(None)
+            .sockel()
+            .lesefrist(None)
             .map_err(|_| Code::ZielFehler)?;
         Ok(Koerper {
             leitung,
@@ -467,7 +561,7 @@ mod tests {
 
     /// A way to a target with given reads (a real socket only for the deadlines): the parts in order, then the end.
     struct Schein {
-        tcp: TcpStream,
+        tcp: Tcp,
         _gegen: TcpStream,
         teile: VecDeque<io::Result<Vec<u8>>>,
     }
@@ -478,7 +572,7 @@ mod tests {
             let tcp = TcpStream::connect(l.local_addr().expect("addr")).expect("connect");
             let (gegen, _) = l.accept().expect("accept");
             Schein {
-                tcp,
+                tcp: Tcp::neu(tcp),
                 _gegen: gegen,
                 teile: teile.into(),
             }
@@ -512,7 +606,7 @@ mod tests {
     }
 
     impl Leitung for Schein {
-        fn tcp(&self) -> &TcpStream {
+        fn sockel(&self) -> &Tcp {
             &self.tcp
         }
     }
@@ -529,6 +623,61 @@ mod tests {
             alles.extend_from_slice(&b);
         }
         Ok(alles)
+    }
+
+    /// The limits of the socket below TLS: a limit of zero is refused, as by std; a read and a write with a limit set
+    /// it on the socket, and a limit that ran out is `WouldBlock`; `None` clears it on the socket itself (a body has no
+    /// deadline); a socket keeps the limits it had before.
+    #[test]
+    fn die_fristen_des_sockels() {
+        let horcher = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let mut sockel =
+            Tcp::neu(TcpStream::connect(horcher.local_addr().expect("addr")).expect("connect"));
+        let (mut gegen, _) = horcher.accept().expect("accept");
+        let art = |r: io::Result<()>| r.map_err(|e| e.kind());
+        let null = Some(Duration::ZERO);
+        assert_eq!(
+            art(sockel.lesefrist(null)),
+            Err(io::ErrorKind::InvalidInput)
+        );
+        assert_eq!(
+            art(sockel.schreibfrist(null)),
+            Err(io::ErrorKind::InvalidInput)
+        );
+        sockel
+            .lesefrist(Some(Duration::from_millis(50)))
+            .expect("limit");
+        let mut puf = [0_u8; 4];
+        assert_eq!(
+            sockel.read(&mut puf).map_err(|e| e.kind()),
+            Err(io::ErrorKind::WouldBlock)
+        );
+        assert!(sockel.tcp().read_timeout().expect("limit").is_some());
+        sockel.lesefrist(None).expect("none");
+        assert_eq!(sockel.tcp().read_timeout().expect("limit"), None);
+        sockel
+            .schreibfrist(Some(Duration::from_secs(5)))
+            .expect("limit");
+        sockel.write_all(b"ab").expect("write");
+        sockel.flush().expect("flush");
+        assert!(sockel.tcp().write_timeout().expect("limit").is_some());
+        sockel.schreibfrist(None).expect("none");
+        assert_eq!(sockel.tcp().write_timeout().expect("limit"), None);
+        let mut gelesen = [0_u8; 2];
+        gegen.read_exact(&mut gelesen).expect("read");
+        assert_eq!(&gelesen, b"ab");
+        gegen.write_all(b"x").expect("write");
+        assert_eq!(sockel.read(&mut puf).expect("read without a limit"), 1);
+        let roh = TcpStream::connect(horcher.local_addr().expect("addr")).expect("connect");
+        roh.set_read_timeout(Some(Duration::from_secs(3)))
+            .expect("limit");
+        roh.set_write_timeout(Some(Duration::from_secs(4)))
+            .expect("limit");
+        let sockel = Tcp::neu(roh);
+        assert_eq!(
+            (sockel.lesen.get(), sockel.schreiben.get()),
+            (Some(Duration::from_secs(3)), Some(Duration::from_secs(4)))
+        );
     }
 
     #[test]

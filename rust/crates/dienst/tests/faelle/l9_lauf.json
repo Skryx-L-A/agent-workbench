@@ -59,6 +59,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "c0a14399cf2ce6e8075852c3ad9c9df2",
     "start": {
      "arbeitsordner": "/srv/beispiel/projekt",
      "fassung": 1,

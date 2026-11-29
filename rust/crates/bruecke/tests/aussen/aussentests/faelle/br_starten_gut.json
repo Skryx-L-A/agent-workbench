@@ -18,6 +18,12 @@
  "schritte": [
   {
    "anfrage": {
+    "koepfe": [
+     [
+      "X-Start-Kennung",
+      "b894430ffea0d13b5052aa9c9d9e0225"
+     ]
+    ],
     "koerper": {
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
@@ -36,6 +42,12 @@
   {
    "anfrage": {
     "inhalt_typ": "application/json; charset=utf-8",
+    "koepfe": [
+     [
+      "X-Start-Kennung",
+      "4666908bae1d6d804156d5ae8e663be0"
+     ]
+    ],
     "koerper": {
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
@@ -54,6 +66,12 @@
   {
    "anfrage": {
     "inhalt_typ": "Application/JSON",
+    "koepfe": [
+     [
+      "X-Start-Kennung",
+      "3638089739f702ea0916cbbc19e28128"
+     ]
+    ],
     "koerper": {
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,

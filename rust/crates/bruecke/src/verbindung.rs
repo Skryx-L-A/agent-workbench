@@ -170,12 +170,17 @@ fn json_fehler() -> Abgelehnt {
     }
 }
 
-/// `POST /starten`: the body must be JSON; the structure is written anew into the event, never as text. With the head
-/// `X-Start-Kennung` the bridge takes the same identifier only once (contract section 19, `startkennung.rs`).
+/// `POST /starten`: the body must be JSON; the structure is written anew into the event, never as text. The head
+/// `X-Start-Kennung` is mandatory (contract section 20): without it 400 `start_kennung_fehlt`, and nothing reaches the service. The
+/// bridge takes the same identifier only once (contract section 19, `startkennung.rs`).
 fn starten(g: &Gemeinsam, a: &Anfrage, koerper: &[u8]) -> Result<Antwort, Abbruch> {
     let start: Value = serde_json::from_slice(koerper).map_err(|_| json_fehler())?;
     let Some(roh) = a.kopf("x-start-kennung") else {
-        return Ok(dienst::starten(&g.cfg.dienst, &start, None)?);
+        return Err(Abgelehnt {
+            status: 400,
+            grund: "start_kennung_fehlt",
+        }
+        .into());
     };
     let kennung = std::str::from_utf8(roh)
         .ok()

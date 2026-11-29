@@ -110,8 +110,8 @@ pub fn aufrufen(
         false,
     );
     let mut l = ziel::verbinden(&s.adresse)?;
-    l.tcp()
-        .set_write_timeout(Some(FRIST_KOPF))
+    l.sockel()
+        .schreibfrist(Some(FRIST_KOPF))
         .map_err(|_| Code::ZielFehler)?;
     std::io::Write::write_all(&mut l, &anfrage).map_err(|_| Code::ZielFehler)?;
     drop(anfrage);

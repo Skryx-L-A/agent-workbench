@@ -601,3 +601,7 @@ bis dahin gilt Abschnitt 19 Punkt 2 unverändert, und ein Start ohne Kopf geht w
    `start_kennung_fehlt` (Liste im Antrag zur Änderung bestehender Fälle).
 7. **Gegenprobe** `ohne_kennung_angenommen`: Die Brücke reicht einen Start ohne Kopf wie vor diesem Nachtrag weiter. Rot werden müssen der
    Einheitstest des fehlenden Kopfes und der Fall `br_starten_ohne_kennung`.
+8. **In Kraft** (Nachtrag 29.11.2026, Zug der Pflicht): Die Brücke lehnt jetzt ab; Punkt 1 gilt. Der Einheitstest heißt
+   `a_start_without_an_identifier_is_400_and_reaches_the_service_never` (`src/tests_bruecke.rs`).
+   alt (Inkrafttreten oben): „Die Brücke lehnt erst mit dem nächsten Zug ab, der die Pflicht baut; bis dahin gilt Abschnitt 19 Punkt 2
+   unverändert, und ein Start ohne Kopf geht weiter.“

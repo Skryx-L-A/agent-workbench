@@ -194,7 +194,7 @@ fn aufbau(w: &Wegwerf, eigenes_konto: bool) -> (Prozess, Probe, Gesehen) {
     let mut p = Probe::neu(&w.socket(), false);
     let n = p.nachrichten.len();
     p.ereignis(
-        &json!({"art": "Starten", "start": {"fassung": 1, "harness": "claude", "modell": "m",
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": {"fassung": 1, "harness": "claude", "modell": "m",
         "route": "cloud-beispiel", "kunde": "k-beispiel", "arbeitsordner": "/tmp"}}),
     );
     assert!(

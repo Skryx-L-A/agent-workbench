@@ -15,6 +15,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "ef7068331064b38a05ecd5b5bd5ac3a4",
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
@@ -113,6 +114,7 @@
    "betrachter": "c1",
    "ereignis": {
     "art": "Starten",
+    "kennung": "b256ad46bfc9b497ea392d0de0d446c2",
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
