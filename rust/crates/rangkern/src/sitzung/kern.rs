@@ -11,8 +11,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use formate::kette::{
-    Abgewiesen, Gesperrt, Probelauf, anhaengen_abgewiesen, anhaengen_gesperrt_in,
-    anhaengen_probelauf, anhaengen_zeile,
+    Abgewiesen, Gesperrt, Probelauf, Rueckfall, anhaengen_abgewiesen, anhaengen_gesperrt_in,
+    anhaengen_probelauf, anhaengen_rueckfall,
 };
 use serde_json::{Value, json};
 
@@ -268,18 +268,13 @@ impl Sitzung {
     /// `--embed` failed. A call of its own after the lines of the blocked hits. A failure is dropped: no second try, no
     /// buffer, no text on the error output, no field in the answer (contract 4, "Rückfall der Einbettung").
     fn rueckfall(&self, grund: Grund) {
-        let _ = anhaengen_zeile(
-            &self.protokoll,
-            "brain",
-            jetzt_ms(),
-            &json!({
-                "aktionsname": "suche.rueckfall",
-                "ergebnis": "lexikalisch",
-                "grund": grund.text(),
-                "route": self.route,
-                "sitzung": self.kennung,
-            }),
-        );
+        let zeile = Rueckfall {
+            zeit_ms: jetzt_ms(),
+            grund: grund.text().to_owned(),
+            route: self.route.clone(),
+            sitzung: self.kennung.clone(),
+        };
+        let _ = anhaengen_rueckfall(&self.protokoll, "brain", &zeile);
     }
 
     /// The log line `kanal.abgewiesen` for a connection turned away: channel `such`, route and session from the start, no uid.

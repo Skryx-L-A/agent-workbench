@@ -560,7 +560,7 @@ Bis zu diesem Nachtrag rief kein Programm `sitzung.starten`; nur Tests taten es.
   7. `harness` nicht in `harness`: `stelle.harness_nicht_erlaubt`.
   8. `modell` nicht in `modelle`: `stelle.modell_nicht_erlaubt`.
   9. `effort` nicht in `effort`: `stelle.effort_nicht_erlaubt`.
-  10. `laufend` nicht kleiner als `hoechstzahl`: `stelle.worker_hoechstzahl`.
+  10. `laufend` nicht kleiner als `hoechstzahl`: `stelle.worker_hoechstzahl`. `laufend` zählt nur Worker, die laufen; ein abgebrochener oder nie gestarteter Worker-Start zählt nicht, und eine nicht eingelöste Zusage belegt keinen Platz. Den Wert `laufend` zählt der Dienst, die Stelle prüft nur die Zahl.
   11. Der Zähler der Zusagen steht bei 9 999 999 999: `stelle.zusagen_erschoepft` (wie `stelle.anfragen_erschoepft` in Abschnitt 4; nur in der Bibliothek geprüft, kein Fall).
   12. Sonst `frei`. Die Zusage bekommt die Kennung `zs-<laden_ms>-<n>`; n zählt ab 1, nur ausgestellte Zusagen zählen. Sie gilt bis `jetzt_ms + 30 000` (V). Der Zustand speichert Orchestrator, `harness`, `modell`, `effort`, `route` und `kunde`.
 - `frei` schreibt weiter keine Zeile; jede Ablehnung schreibt `vorgang.abgelehnt` mit `anfrage: null`.

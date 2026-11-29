@@ -169,3 +169,67 @@ fn the_last_promise_keeps_its_form_and_every_later_request_is_refused() {
         zeilen[0]
     );
 }
+
+#[test]
+fn a_request_counter_above_the_limit_refuses_as_well() {
+    // A loaded counter above the limit refuses like one that stands on it: the check is `>=`, so no request takes
+    // an identifier with eleven digits.
+    let mut z = gestartet();
+    z.zaehler = ANFRAGE_MAX + 7;
+    let r = schritt(
+        &z,
+        Aufrufer::Hub,
+        "mcp.anfragen",
+        anfrage("tickets", "update"),
+    );
+    assert_eq!(code(&r), Some("stelle.anfragen_erschoepft"));
+    assert_eq!(r.zustand.zaehler, ANFRAGE_MAX + 7, "the counter stays");
+    assert_eq!(
+        r.zustand.abbild()["anfragen"],
+        z.abbild()["anfragen"],
+        "no new request"
+    );
+    assert!(!form::anfrage(&format!("mf-{LADEN}-{}", ANFRAGE_MAX + 8)));
+    let zeilen = r.zeilen_texte(formate::kette::NULL_HASH).expect("lines");
+    assert_eq!(zeilen.len(), 1, "{zeilen:?}");
+    assert!(
+        zeilen[0].contains("\"aktionsname\":\"vorgang.abgelehnt\"")
+            && zeilen[0].contains("\"grund\":\"stelle.anfragen_erschoepft\""),
+        "{}",
+        zeilen[0]
+    );
+}
+
+#[test]
+fn a_promise_counter_above_the_limit_refuses_as_well() {
+    // A loaded counter above the limit refuses like one that stands on it, although every earlier check passes.
+    let mut z = gestartet();
+    z.worker = worker_regeln_lesen(
+        br#"{"fassung":1,"worker":{"hoechstzahl":4,"harness":["claude"],"modelle":["m"],"effort":["low"]}}"#,
+    );
+    z.zusage_zaehler = ZUSAGE_MAX + 7;
+    let anfordern = json!({"sitzung": "s-1", "rolle": "pruefer", "harness": "claude", "modell": "m", "effort": "low",
+                           "laufend": 0, "route": "cloud-beispiel", "kunde": null});
+    let r = schritt(&z, Aufrufer::Kern, "worker.anfordern", anfordern);
+    assert_eq!(code(&r), Some("stelle.zusagen_erschoepft"));
+    assert_eq!(
+        r.zustand.zusage_zaehler,
+        ZUSAGE_MAX + 7,
+        "the counter stays"
+    );
+    assert_eq!(
+        r.zustand.abbild()["zusagen"],
+        z.abbild()["zusagen"],
+        "no promise in the state"
+    );
+    assert!(!form::zusage(&format!("zs-{LADEN}-{}", ZUSAGE_MAX + 7)));
+    let zeilen = r.zeilen_texte(formate::kette::NULL_HASH).expect("lines");
+    assert_eq!(zeilen.len(), 1, "{zeilen:?}");
+    assert!(
+        zeilen[0].contains("\"vorgang\":\"worker.anfordern\"")
+            && zeilen[0].contains("\"grund\":\"stelle.zusagen_erschoepft\"")
+            && zeilen[0].contains("\"anfrage\":null"),
+        "{}",
+        zeilen[0]
+    );
+}
