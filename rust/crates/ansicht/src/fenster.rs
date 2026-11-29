@@ -224,16 +224,21 @@ pub(crate) fn sitzungen(a: A) -> Element {
                             fehler_in_blick(a, vorher);
                             return;
                         }
-                        // SE6.6 (Nachtrag 29.11.2026): the same start without a decided answer keeps its identifier
-                        let (start, kennung) = {
-                            let mut k = a.kern;
-                            let mut w = k.write();
-                            let s = w.start.struktur();
-                            let id = w.start.kennung.fuer(&s, netz::zufall16);
-                            (s, id)
+                        // SE6.6 (Nachtrag 29.11.2026): the same start without a decided answer keeps its identifier; without
+                        // randomness no start goes out, the error field says why (Nachtrag "Die Start-Kennung ist Pflicht")
+                        let mut k = a.kern;
+                        let vorher = k.peek().fehler_nr();
+                        let vorbereitet = k.write().start_vorbereiten(netz::zufall16);
+                        let (start, kennung) = match vorbereitet {
+                            Ok(v) => v,
+                            Err(w) => {
+                                wirken(a, w);
+                                fehler_in_blick(a, vorher);
+                                return;
+                            }
                         };
                         spawn(async move {
-                            let (status, antwort) = netz::starten(&t, &start, kennung.as_deref()).await;
+                            let (status, antwort) = netz::starten(&t, &start, Some(&kennung)).await;
                             let mut k = a.kern;
                             k.write().start.kennung.antwort(status);
                             let vorher = k.peek().fehler_nr();

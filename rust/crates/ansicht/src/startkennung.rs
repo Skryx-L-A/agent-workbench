@@ -24,7 +24,8 @@ pub fn hex(bytes: &[u8; 16]) -> String {
 
 impl Startkennung {
     /// The identifier for submitting `start`: the open one when the start structure is the same, else a new one from `zufall`.
-    /// `None` when the browser gives no randomness: the start then goes without the head, as before the addendum.
+    /// `None` when the browser gives no randomness: then no start goes out ([`crate::kern::Kern::start_vorbereiten`], contract `seite`,
+    /// Nachtrag 29.11.2026 "Die Start-Kennung ist Pflicht").
     pub fn fuer(
         &mut self,
         start: &Value,

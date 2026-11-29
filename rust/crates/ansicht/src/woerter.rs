@@ -20,6 +20,11 @@ pub const MODELL: &str = "Modell";
 pub const KEIN_MODELL: &str = "kein Modell";
 /// The text of the error field when submitting without a waehlbar model; no start goes out (SE6.4, Nachtrag 29.11.2026).
 pub const KEIN_MODELL_WAEHLBAR: &str = "Für diese Route ist gerade kein Modell wählbar";
+/// The text of the error field when the system gives no randomness for the start identifier; no start goes out (SE6 point 6.4,
+/// contract `seite`, Nachtrag 29.11.2026 "Die Start-Kennung ist Pflicht"). The browser view and the app window use it.
+pub const KEIN_ZUFALL: &str = "Kein Zufall für die Start-Kennung";
+/// The code of the error field beside [`KEIN_ZUFALL`].
+pub const KEIN_ZUFALL_CODE: &str = "start_kennung.kein_zufall";
 /// The heading of the error field when the service answered: a rejection (answer 422 of `/starten`, frame 0x07), and a picture
 /// of the stream that cannot be read (B71). The announcement of a rejection is `Abgelehnt: <text>` (contract `seite`, SE3 point 3).
 pub const ABGELEHNT: &str = "Abgelehnt";

@@ -571,3 +571,33 @@ Rot (gemessen 29.11.2026 unter Linux, je eigener Bau): `zweiter_start` macht 4 E
 
 Die Referenz des Dienstes (`tests/aussen/referenz/dienst_ref.py`) lernt die Kennung nach dem Nachtrag des Vertrags `dienst`; die Fälle laufen gegen
 sie und gegen den echten `wb-dienst` (Abschnitt 18). Die vier neuen Fälle geben mit beiden Gegenseiten Byte für Byte dieselbe Ausgabe (gemessen).
+
+## 20. Nachtrag 29.11.2026: Die Start-Kennung ist Pflicht
+
+**Lage.** Seit dem Nachtrag in Abschnitt 19 senden die Seite (`rust/crates/ansicht`) und das App-Fenster (`rust/crates/fenster`) eine Kennung je
+Start. Ein Start ohne Kennung kann zweimal ankommen. Projektentscheid vom 29.11.2026: Die Kennung wird Pflicht. Das ändert Abschnitt 19 so.
+**Inkrafttreten:** Status, Wort und Reihenfolge stehen ab diesem Nachtrag fest. Die Brücke lehnt erst mit dem nächsten Zug ab, der die Pflicht baut;
+bis dahin gilt Abschnitt 19 Punkt 2 unverändert, und ein Start ohne Kopf geht weiter.
+
+1. **Ohne Kopf keine Weitergabe.** Ein `POST /starten` ohne `X-Start-Kennung` bekommt **400** ohne Inhalt mit dem Wort `start_kennung_fehlt`
+   und erreicht den Dienst nicht. Die Prüfung steht an derselben Stelle wie die Form der Kennung: nach der JSON-Prüfung des Körpers
+   (Abschnitt 4, Schritt 6), vor der Liste der Kennungen und vor dem Weiterreichen. Ein Start ohne Kennung belegt also keinen Platz in der Liste.
+   Was vorher scheitert (401, 403, 405, 411, 413, 415, 400 `json`), scheitert wie bisher.
+   alt (Abschnitt 19 Punkt 2): „Ohne Kopf bleibt alles wie bisher: `{"art": "Starten", "start": <der Wert>}`, und jeder POST ist ein eigener Start.“
+   alt (Abschnitt 19 Punkt 4): „Eine bekannte Kennung bekommt weiter ihre Antwort, ein Start ohne Kennung geht weiter.“
+   neu: Eine bekannte Kennung bekommt weiter ihre Antwort; ein Start ohne Kennung ist 400 `start_kennung_fehlt`.
+2. **Weitergabe.** Die Brücke sendet nur noch `{"art": "Starten", "start": <der Wert>, "kennung": "<kennung>"}`.
+3. **Warum ein eigenes Wort.** `start_kennung` heißt „Kennung mit falscher Form“. Ein fehlender Kopf kommt von einem alten Client; das
+   Protokoll soll beides unterscheiden. Der Status ist in beiden Fällen 400, weil die Anfrage nicht dem Vertrag entspricht.
+4. **Absender.** Seite und App-Fenster senden die Kennung immer; ohne Zufall starten sie nicht (Vertrag `seite`, Nachtrag „Die Start-Kennung
+   ist Pflicht“, gilt ab diesem Nachtrag). Der Läufer der Vorführung (`rust/spec/vorfuehrung/laeufer/drehbuchlib/bruecke.py`) sendet je Start eine neue Kennung; seine
+   Attrappe der Brücke lehnt einen Start ohne Kennung ebenso ab. Die alte Seite `rust/seite/` sendet keine Kennung; sie wird nicht mehr
+   ausgeliefert (siehe `rust/README.md`) und bliebe ohne Start, wenn sie wieder ausgeliefert würde.
+5. **Protokoll.** Neues Wort: `start_kennung_fehlt` (400).
+6. **Fälle** (mit dem Zug der Pflicht). Neu (eigene Datei): `br_starten_ohne_kennung`. Ein Start ohne Kopf mit guter Start-Struktur, einer mit `{}` und einer mit
+   falschem JSON: 400 `start_kennung_fehlt`, 400 `start_kennung_fehlt` und 400 (JSON vor der Kennung); danach ein Start mit Kennung `s-1`; der Dienst sah
+   genau eine Verbindung. Geändert: Die bestehenden Fälle, deren Start den Dienst erreicht, tragen jetzt den Kopf (je Start eine eigene
+   Kennung); ihre Erwartungen bleiben gleich. In `br_starten_kennung` und `br_starten_kennung_voll` wird der Start ohne Kopf von 200 zu 400
+   `start_kennung_fehlt` (Liste im Antrag zur Änderung bestehender Fälle).
+7. **Gegenprobe** `ohne_kennung_angenommen`: Die Brücke reicht einen Start ohne Kopf wie vor diesem Nachtrag weiter. Rot werden müssen der
+   Einheitstest des fehlenden Kopfes und der Fall `br_starten_ohne_kennung`.

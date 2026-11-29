@@ -2218,6 +2218,37 @@ Grundlage: Vertrag `bruecke`, Abschnitt 19, und Vertrag `seite`, SE6 Punkt 6. Ei
    (`di12_starten_kennung_voll: $.ergebnisse[7].nachrichten[10].sitzung: "s-0" statt "s-1"`). Die Einheitstests von `startkennung.rs` prüfen die
    Liste allein und bleiben bei diesen Mutanten grün.
 
+## Nachtrag: Die Start-Kennung ist Pflicht (29.11.2026)
+
+Grundlage: Nachtrag „Start-Kennung“ (oben), Vertrag `bruecke` Abschnitt 20, Vertrag `seite` Nachtrag „Die Start-Kennung ist Pflicht“.
+Projektentscheid vom 29.11.2026: Seite, App-Fenster und Läufer senden die Kennung; ohne Kennung lehnt der Dienst ab. Das ändert Punkt 5 des
+Nachtrags „Start-Kennung“ und den offenen Punkt in Abschnitt 10 so.
+**Inkrafttreten:** Grund, Code, Text und Reihenfolge stehen ab diesem Nachtrag fest. Der Dienst lehnt erst mit dem nächsten Zug ab, der die
+Pflicht baut; bis dahin gilt Punkt 5 des Nachtrags „Start-Kennung“ unverändert, und ein `Starten` ohne Kennung ist ein eigener Start.
+
+1. **Ohne Kennung kein Start.** Ein `Starten` ohne den Schlüssel `kennung` ist `Ablehnung kennung_fehlt` mit `code` `kennung_fehlt` und dem
+   festen Text „Start ohne Kennung“. Nichts startet, keine Nummer wird verbraucht, der Dienst merkt sich nichts.
+   alt (Nachtrag „Start-Kennung“, Punkt 5): „**Ohne Kennung** bleibt `Starten` wie bisher: jedes Ereignis ist ein eigener Start. Das bleibt so, bis
+   jeder Client (Seite, App-Fenster, Werkzeuge) die Kennung sendet; die Pflicht der Kennung ist ein offener Punkt (Abschnitt 10).“
+   neu: Ohne Kennung lehnt der Dienst mit `kennung_fehlt` ab. `Fortsetzen` und `Wiederbeleben` tragen weiter keine Kennung.
+2. **Reihenfolge.** Zuerst die Form des Ereignisses (ein fremder Schlüssel oder kein `start`: `start_form`), dann die Form einer vorhandenen
+   Kennung (`start_form`), dann ihr Fehlen (`kennung_fehlt`), dann die Liste der Kennungen (`starts_voll`) und danach die Stufen von DI12 Punkt 3.
+   Ein Ereignis ohne `start` und ohne `kennung` bleibt also `start_form`.
+3. **Warum ein neuer Grund und nicht `start_form`.** Jeder feste Grund hat genau einen festen Text (`text_zu` in `starten.rs`); `start_form`
+   mit einem zweiten Text bräche diese Regel. Ein fehlender Schlüssel ist auch keine falsche Form, sondern ein Client, der die Pflicht nicht
+   kennt; der eigene Grund macht ihn in Antwort und Protokoll sichtbar. Neuer fester Grund: `kennung_fehlt`.
+4. **Abschnitt 10.** alt: „**Pflicht der Start-Kennung** (Nachtrag „Start-Kennung“, 29.11.2026): Ohne `kennung` bleibt `Starten` ein eigener
+   Start je Ereignis. Ob die Kennung Pflicht wird, entscheidet das Projekt, sobald jeder Client sie sendet.“ neu: entschieden, siehe diesen Nachtrag.
+5. **Absender.** Die Brücke reicht nur Starts mit Kennung weiter (Vertrag `bruecke` Abschnitt 20). Das App-Fenster sendet `kennung` neben `art`.
+   Die Tests der Crates `dienst` und `lauf` senden je Start eine eigene Kennung.
+6. **Referenz.** `rust/crates/bruecke/tests/aussen/referenz/dienst_ref.py` lehnt ebenso mit `kennung_fehlt` ab.
+7. **Fälle** (mit dem Zug der Pflicht). Neu (eigene Datei): `di12_starten_ohne_kennung`. Ein Start ohne Kennung: `kennung_fehlt`, kein `Gestartet`, keine Sitzung;
+   ein Ereignis ohne `start` und ohne Kennung: `start_form`; danach ein Start mit Kennung `s-1` (die Nummer ist unverbraucht). Geändert: die
+   bestehenden Fälle mit `Starten` tragen je Start eine eigene Kennung, ihre Erwartungen bleiben gleich; in `di12_starten_kennung` und
+   `di12_starten_kennung_voll` wird der Start ohne Kennung von `Gestartet` zu `kennung_fehlt` (Liste im Antrag zur Änderung bestehender Fälle).
+8. **Gegenprobe** `ohne_kennung_gestartet`: Der Dienst startet ohne Kennung wie vor diesem Nachtrag. Rot werden müssen der Einheitstest
+   der fehlenden Kennung und der Fall `di12_starten_ohne_kennung`.
+
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen

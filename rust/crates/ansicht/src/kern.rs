@@ -877,6 +877,39 @@ impl Kern {
         ))]
     }
 
+    /// No randomness for the start identifier (SE6 point 6.4, contract `seite`, Nachtrag 29.11.2026 "Die Start-Kennung ist Pflicht"): no
+    /// `POST /starten`; the error field shows [`crate::woerter::KEIN_ZUFALL_CODE`] with [`crate::woerter::KEIN_ZUFALL`] under the heading
+    /// [`crate::woerter::NICHT_GESTARTET`], like [`Kern::kein_modell`], and `Nicht gestartet: <text>` is announced. The app window
+    /// calls it, too.
+    pub fn kein_zufall(&mut self) -> Vec<Wirkung> {
+        let text = crate::woerter::KEIN_ZUFALL.to_owned();
+        self.fehler_zeigen(
+            crate::woerter::KEIN_ZUFALL_CODE.to_owned(),
+            text.clone(),
+            crate::woerter::NICHT_GESTARTET,
+        );
+        vec![Wirkung::Ansage(format!(
+            "{}: {text}",
+            crate::woerter::NICHT_GESTARTET
+        ))]
+    }
+
+    /// Submitting the start form (SE6 point 6): the start structure and its identifier from `zufall`, or, without randomness, no
+    /// start and the effects of [`Kern::kein_zufall`].
+    ///
+    /// # Errors
+    /// The effects of [`Kern::kein_zufall`] when `zufall` gives nothing.
+    pub fn start_vorbereiten(
+        &mut self,
+        zufall: impl FnOnce() -> Option<[u8; 16]>,
+    ) -> Result<(Value, String), Vec<Wirkung>> {
+        let s = self.start.struktur();
+        match self.start.kennung.fuer(&s, zufall) {
+            Some(k) => Ok((s, k)),
+            None => Err(self.kein_zufall()),
+        }
+    }
+
     /// No connection at the start (`netz`), another status of `/starten` (`http_<n>`) or frame 0x08 with the code `code`: nobody
     /// refused, and no answer says whether the start arrived. The error field shows the code under the heading
     /// [`crate::woerter::KEINE_ANTWORT`] with the text [`crate::woerter::OB_DER_START_ANKAM`], neither "Abgelehnt" nor "Nicht
@@ -1187,6 +1220,36 @@ mod tests {
         assert_eq!(k.fehler_marke(), "Nicht gestartet");
         // like a rejection the error field comes into sight (B71)
         assert_eq!(k.fehler_nr(), 1);
+    }
+
+    /// SE6 point 6.4 (Nachtrag 29.11.2026 "Die Start-Kennung ist Pflicht"): without randomness there is no start, the error field
+    /// says why under "Nicht gestartet".
+    #[test]
+    fn without_randomness_there_is_no_start() {
+        let mut k = Kern::default();
+        assert_eq!(
+            k.start_vorbereiten(|| None),
+            Err(vec![Wirkung::Ansage(
+                "Nicht gestartet: Kein Zufall für die Start-Kennung".into()
+            )])
+        );
+        assert_eq!(
+            k.fehler,
+            Some((
+                "start_kennung.kein_zufall".into(),
+                "Kein Zufall für die Start-Kennung".into()
+            ))
+        );
+        assert_eq!(k.fehler_marke(), "Nicht gestartet");
+        assert_eq!(k.fehler_nr(), 1);
+        assert_eq!(
+            k.start.kennung,
+            crate::startkennung::Startkennung::default()
+        );
+        // with randomness later the next start is an ordinary start with its identifier
+        let (s, kennung) = k.start_vorbereiten(|| Some([7; 16])).expect("start");
+        assert_eq!(s, k.start.struktur());
+        assert_eq!(kennung, "07".repeat(16));
     }
 
     #[test]

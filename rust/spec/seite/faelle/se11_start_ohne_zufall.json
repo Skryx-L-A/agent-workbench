@@ -1,0 +1,144 @@
+{
+ "beschreibung": "Ohne Zufall des Browsers (crypto.getRandomValues wirft) geht kein POST /starten hinaus, auch nicht ohne Kopf (Nachtrag 29.11.2026, Die Start-Kennung ist Pflicht): das Fehlerfeld zeigt Nicht gestartet mit start_kennung.kein_zufall und dem Text, die Ansage nennt ihn; beim zweiten Klick ebenso",
+ "datensatz": "A",
+ "fenster": {
+  "beruehrung": false,
+  "breite": 1024,
+  "hoehe": 768,
+  "mobil": false
+ },
+ "name": "se11_start_ohne_zufall",
+ "ohne_zufall": true,
+ "regeln": [
+  "SE6"
+ ],
+ "schritte": [
+  {
+   "art": "Laden"
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Sitzungsliste",
+    "sitzungen": []
+   }
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "Neue Sitzung",
+    "rolle": "button"
+   }
+  },
+  {
+   "art": "Waehle",
+   "testid": "harness-wahl",
+   "wert": "claude"
+  },
+  {
+   "art": "Waehle",
+   "testid": "modell-wahl",
+   "wert": "cloud-beispiel"
+  },
+  {
+   "art": "Waehle",
+   "testid": "route-wahl",
+   "wert": "cloud"
+  },
+  {
+   "art": "Waehle",
+   "testid": "kunde-wahl",
+   "wert": "k-beispiel"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "arbeitsordner-eingabe"
+   }
+  },
+  {
+   "art": "Einsetzen",
+   "text": "/srv/projekt-eins"
+  },
+  {
+   "art": "Ansagen"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Starts",
+   "erwartet": []
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Nicht gestartet: Kein Zufall für die Start-Kennung"
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "start_kennung.kein_zufall"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-text",
+   "text": "Kein Zufall für die Start-Kennung"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-marke",
+   "text": "Nicht gestartet"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Starts",
+   "erwartet": []
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Nicht gestartet: Kein Zufall für die Start-Kennung"
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "start_kennung.kein_zufall"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-text",
+   "text": "Kein Zufall für die Start-Kennung"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-marke",
+   "text": "Nicht gestartet"
+  },
+  {
+   "art": "StartKennungen",
+   "erwartet": []
+  }
+ ],
+ "starten": []
+}

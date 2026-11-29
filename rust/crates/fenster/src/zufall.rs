@@ -1,7 +1,8 @@
 //! Randomness of the start identifier (contract `seite` SE6 point 6, contract `dienst`, addendum "Start-Kennung"): 16 bytes of
-//! the system for the 32 lower-case hex characters of [`ansicht::startkennung`]. The window brings no package for it: under Unix
-//! it reads `/dev/urandom`, the source of randomness of the system. Elsewhere it has no source yet; there [`zufall16`] gives
-//! `None`, and a start goes out without an identifier, as the browser view does without randomness (SE6 point 6, rule 4).
+//! the system for the 32 lower-case hex characters of [`ansicht::startkennung`]. Under Unix the window reads `/dev/urandom`,
+//! the source of randomness of the system, without a package; under Windows it asks the system through `getrandom`
+//! (`ProcessPrng`). Elsewhere it has no source; there [`zufall16`] gives `None`, and a start goes out without an identifier, as
+//! the browser view does without randomness (SE6 point 6, rule 4).
 
 /// 16 random bytes of the system, `None` without them.
 #[must_use]
@@ -19,7 +20,14 @@ fn lesen() -> Option<[u8; 16]> {
     Some(b)
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn lesen() -> Option<[u8; 16]> {
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).ok()?;
+    Some(b)
+}
+
+#[cfg(not(any(unix, windows)))]
 fn lesen() -> Option<[u8; 16]> {
     None
 }
@@ -28,7 +36,7 @@ fn lesen() -> Option<[u8; 16]> {
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     #[test]
     fn two_draws_differ_and_give_32_lower_case_hex() {
         let a = zufall16().expect("Zufall des Systems");

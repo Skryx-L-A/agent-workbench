@@ -833,3 +833,33 @@ Rot (gemessen 29.11.2026): `kennung_neu_je_klick` macht den Einheitstest `withou
 `se11_start_kennung` Schritt 41 („Start 2: Marke a hat eine neue Kennung; Start 3: Marke a hat eine neue Kennung; Start 7: Marke d hat eine neue
 Kennung“); `kennung_bleibt` denselben Einheitstest und Schritt 41 („Start 4: dieselbe Kennung wie Marke a statt einer neuen (b)“). Die Attrappe:
 `Gegenprobe: 69 Mutanten, 0 ueberlebt, 0 Aufbaufehler`.
+
+## Nachtrag 29.11.2026: Die Start-Kennung ist Pflicht (SE6 Punkt 6)
+
+Grundlage: Vertrag `bruecke` Abschnitt 20 und Vertrag `dienst`, Nachtrag „Die Start-Kennung ist Pflicht“. Projektentscheid vom 29.11.2026: Ohne
+Kennung lehnen Brücke und Dienst den Start ab (mit dem Zug der Pflicht, Vertrag `bruecke` Abschnitt 20). Die Seite startet ohne Zufall schon ab
+diesem Nachtrag nicht mehr. Das ändert SE6 Punkt 6, Unterpunkt 4:
+
+- alt: „4. Gibt der Browser keinen Zufall, geht der Start ohne Kopf hinaus, wie vor dem Nachtrag.“
+- neu: 4. Gibt der Browser keinen Zufall (`crypto.getRandomValues` fehlt oder wirft), geht **kein** `POST /starten` hinaus. Das Fehlerfeld zeigt
+  unter der Überschrift „Nicht gestartet“ den Code `start_kennung.kein_zufall` mit dem Text „Kein Zufall für die Start-Kennung“, und angesagt
+  wird „Nicht gestartet: Kein Zufall für die Start-Kennung“. Das Fehlerfeld kommt in den Blick wie bei einer Ablehnung (B71). Die Seite merkt sich
+  keine Kennung; gibt der Browser später Zufall, ist der nächste Start ein gewöhnlicher Start.
+- **Bau.** Die öffentliche Methode `Kern::kein_zufall` (`rust/crates/ansicht/src/kern.rs`, nach dem Vorbild von `Kern::kein_modell`) füllt das
+  Fehlerfeld und gibt die Ansage; Code und Text sind `ansicht::woerter::KEIN_ZUFALL_CODE` und `ansicht::woerter::KEIN_ZUFALL`.
+- **App-Fenster.** Das App-Fenster (`rust/crates/fenster`) verhält sich ohne Zufall des Systems ebenso und nimmt dieselbe Methode und dieselben
+  Wörter. alt (Kommentar in `rust/crates/fenster/src/fenster.rs`): „Without randomness of the system the start goes without it.“
+
+**Läufer.** Neuer Schlüssel des Falls: `ohne_zufall` (`true`): Vor dem Laden der Seite ersetzt der Läufer `crypto.getRandomValues` durch eine
+Funktion, die wirft. Dass kein Start kam, prüfen die bestehenden Schritte `Starts` mit `erwartet` `[]` und `StartKennungen` mit `[]`.
+
+**Neuer Fall** (die bestehenden Fälle bleiben Byte für Byte gleich):
+
+| Fall | Prüfung | Regel |
+|---|---|---|
+| `se11_start_ohne_zufall` | ohne Zufall zweimal „Starten“: kein `POST /starten`, das Fehlerfeld zeigt „Nicht gestartet“ mit `start_kennung.kein_zufall` und dem Text, die Ansage nennt ihn | SE6 |
+
+Fassung B (verdeckt) prüft dasselbe bei 390 × 844 mit Berührung.
+
+**Gegenprobe** `ohne_zufall_gestartet` (Mutant der Ansicht und gleichnamiger Mutant der Attrappe): Ohne Zufall geht der Start trotzdem hinaus,
+mit oder ohne Kopf. Rot werden müssen der Einheitstest `without_randomness_there_is_no_start` und `se11_start_ohne_zufall`.
