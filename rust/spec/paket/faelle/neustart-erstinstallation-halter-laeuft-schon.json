@@ -1,0 +1,34 @@
+{
+ "beschreibung": "Projektentscheid, 29.11.2026: der Halter läuft schon (etwa nach purge und neuer Installation mit Linger): try-restart wie bisher, kein zweiter Start",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure"
+ ],
+ "umgebung": {
+  "SUDO_USER": "wb"
+ },
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": [
+   "werkbank-kern.service",
+   "werkbank-bruecke.service",
+   "wb-halter.service"
+  ]
+ },
+ "scheitert": {},
+ "notiz": null,
+ "halter_fuer": "wb"
+}

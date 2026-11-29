@@ -419,3 +419,33 @@ fn huelle_laesst_shell_weg_ausser_sie_ist_gewollt() {
     assert_eq!(ohne("ohne-shell"), vec!["A=1"]);
     assert_eq!(ohne("mit-shell"), vec!["A=1", "SHELL=/bin/sh"]);
 }
+
+/// The variable of CoreFoundation (macOS sets it in every process that loads CoreFoundation, the service too): without the mark
+/// `,mit-cf` the child does not get it (above), with the mark it keeps the value of the start file. The value is the one
+/// CoreFoundation itself would keep (a valid value of the own user), so the test reads the same on macOS and elsewhere.
+#[test]
+fn huelle_laesst_die_variable_von_corefoundation_nur_mit_marke() {
+    let wert = format!("0x{:X}:0x8000100:0x0", rustix::process::getuid().as_raw());
+    let lauf = |flag: &str| {
+        let aus = Command::new(DIENST)
+            .args(["--exec", flag, "/usr/bin/env"])
+            .env_clear()
+            .env("A", "1")
+            .env("__CF_USER_TEXT_ENCODING", &wert)
+            .env("SHELL", "/bin/sh")
+            .output()
+            .expect("runs");
+        let mut zeilen: Vec<String> = text(&aus.stdout).lines().map(str::to_owned).collect();
+        zeilen.sort();
+        zeilen
+    };
+    let cf = format!("__CF_USER_TEXT_ENCODING={wert}");
+    assert_eq!(
+        lauf("ohne-shell,mit-cf"),
+        vec!["A=1".to_owned(), cf.clone()]
+    );
+    assert_eq!(
+        lauf("mit-shell,mit-cf"),
+        vec!["A=1".to_owned(), "SHELL=/bin/sh".to_owned(), cf]
+    );
+}

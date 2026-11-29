@@ -51,6 +51,8 @@ pub(crate) struct Angaben {
     pub(crate) beendet_von_uns: bool,
     /// The end has no code (an entry of the Bestand that still ran, DI-L5 point 4).
     pub(crate) ohne_code: bool,
+    /// The fallback the service took for this start by the human (Nachtrag "Modellwahl beim Start", point 3); `None` without one.
+    pub(crate) modellwahl: Option<crate::rueckfall::Hinweis>,
 }
 
 /// `true` for a text in the form of an identifier of contract 2: `^[a-z0-9][a-z0-9._-]{0,63}$`.
@@ -134,6 +136,10 @@ impl Sitzung {
         }
         if let Some(v) = &a.fortgesetzt_als {
             x["fortgesetzt_als"] = json!(v);
+        }
+        // Nachtrag "Modellwahl beim Start", point 3: only an entry whose start took the fallback has the field
+        if let Some(h) = a.modellwahl {
+            x["modellwahl"] = h.feld();
         }
     }
 }

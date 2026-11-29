@@ -2050,6 +2050,47 @@ fall_neustart("alte-notiz-und-gescheitert", "Entscheid des Betreibers, 28.11.202
               [RL("wb"), "wb start " + KERN, "wb reset-failed " + HALTER, "wb start " + HALTER],
               [neu_zeile("wb", [KERN]), GESCHEITERT + "wb: " + HALTER],
               umgebung={"SUDO_USER": "wb"}, notiz="wb werkbank-kern.service", aktiv={"wb": []}, gescheitert={"wb": [KERN, HALTER]})
+# Projektentscheid, 29.11.2026 (Abschnitt „Start der Dienste ohne Neuanmeldung“): nach einer Erstinstallation (`configure` ohne frühere
+# Version) startet der Halter des Nutzers von halter.json (`halter_fuer`, Schritt 2c) einmal, wenn sein Nutzer-Manager läuft; Kern und
+# Brücke bleiben, wie sie sind; nach einem Upgrade bleibt ein gestoppter Halter aus.
+ERST = "werkbank: Start des Halters von "
+ERST_ENDE = " nach der Erstinstallation: " + HALTER
+fall_neustart("erstinstallation-halter-startet", "Projektentscheid, 29.11.2026: Erstinstallation mit angemeldetem Nutzer (`configure` ohne Version): der "
+              "Halter des Nutzers von halter.json startet einmal mit start, Kern und Brücke bleiben aus",
+              [RL("wb"), "wb start " + HALTER], [ERST + "wb" + ERST_ENDE], argumente=("configure",), aktiv={"wb": []}, halter_fuer="wb",
+              umgebung={"SUDO_USER": "wb"})
+fall_neustart("erstinstallation-leere-version", "Projektentscheid, 29.11.2026: dpkg gibt bei der Erstinstallation eine leere Version: derselbe Start",
+              [RL("wb"), "wb start " + HALTER], [ERST + "wb" + ERST_ENDE], argumente=("configure", ""), aktiv={"wb": []}, halter_fuer="wb",
+              umgebung={"SUDO_USER": "wb"})
+fall_neustart("erstinstallation-ohne-halter-json", "Projektentscheid, 29.11.2026: halter.json wurde nicht geschrieben (kein sudo-Nutzer oder Fehler in "
+              "Schritt 2c): kein Start, denn der Halter endete ohne seine Konfiguration mit 78",
+              [RL("wb")], argumente=("configure",), aktiv={"wb": []}, halter_fuer=None)
+fall_neustart("erstinstallation-nur-der-nutzer-von-halter-json", "Projektentscheid, 29.11.2026: zwei Nutzer mit laufendem Nutzer-Manager: nur der "
+              "Halter des Nutzers von halter.json startet; halter.json nennt nur dessen uid",
+              [RL("wb"), "wb start " + HALTER, RL("anna")], [ERST + "wb" + ERST_ENDE], argumente=("configure",),
+              loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": [], "anna": []}, halter_fuer="wb",
+              umgebung={"SUDO_USER": "wb"})
+fall_neustart("erstinstallation-ohne-manager", "Projektentscheid, 29.11.2026: der Nutzer-Manager läuft nicht: kein Aufruf; der Halter startet mit "
+              "der nächsten Anmeldung über default.target", [], argumente=("configure",), manager=[], aktiv={"wb": []}, halter_fuer="wb",
+              umgebung={"SUDO_USER": "wb"})
+fall_neustart("erstinstallation-halter-laeuft-schon", "Projektentscheid, 29.11.2026: der Halter läuft schon (etwa nach purge und neuer Installation "
+              "mit Linger): try-restart wie bisher, kein zweiter Start",
+              [RL("wb"), "wb try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)], argumente=("configure",), halter_fuer="wb",
+              umgebung={"SUDO_USER": "wb"})
+fall_neustart("erstinstallation-halter-gescheitert", "Projektentscheid, 29.11.2026: der Halter ist failed: reset-failed und ein start, kein zweiter Start",
+              [RL("wb"), "wb reset-failed " + HALTER, "wb start " + HALTER], [GESCHEITERT + "wb: " + HALTER], argumente=("configure",),
+              aktiv={"wb": []}, gescheitert={"wb": [HALTER]}, halter_fuer="wb", umgebung={"SUDO_USER": "wb"})
+fall_neustart("erstinstallation-start-scheitert", "Projektentscheid, 29.11.2026: der Start des Halters scheitert: postinst nennt die Einheit, endet "
+              "aber mit 0",
+              [RL("wb"), "wb start " + HALTER],
+              [ERST + "wb" + ERST_ENDE,
+               f"werkbank: Einheit {HALTER} von wb laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status {HALTER}"],
+              argumente=("configure",), aktiv={"wb": []}, scheitert={"wb": [HALTER]}, halter_fuer="wb", umgebung={"SUDO_USER": "wb"})
+fall_neustart("upgrade-gestoppter-halter-bleibt-aus", "Projektentscheid, 29.11.2026, Gegenfall: nach einem Upgrade bleibt der gestoppte Halter aus, "
+              "auch mit halter.json für den Nutzer (Entscheid des Betreibers, 28.11.2026)",
+              [RL("wb")], aktiv={"wb": []}, halter_fuer="wb", umgebung={"SUDO_USER": "wb"})
+fall_neustart("erstinstallation-reconfigure", "Projektentscheid, 29.11.2026: dpkg-reconfigure startet nichts, auch ohne Version", [],
+              argumente=("configure",), aktiv={"wb": []}, halter_fuer="wb", umgebung={"SUDO_USER": "wb", "DEBCONF_RECONFIGURE": "1"})
 fall_neustart("remove-alle-nutzer", "remove: prerm hält die drei Einheiten jedes Nutzers mit laufendem Nutzer-Manager an, Halter zuerst",
               [f"{n} stop {e}" for n in ("wb", "anna") for e in (HALTER, BRUECKE, KERN)], skript="prerm", argumente=("remove",),
               loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": list(DREI), "anna": []})

@@ -22,14 +22,19 @@ use serde_json::{Value, json};
 /// A promise in the form of contract `stelle` section 15.3.
 const ZS: &str = "zs-1795179540000-1";
 
-/// The play of `lauf`, per session (the identifier comes from `sitzung` of the start file, its copy goes to `start-<sid>.json`).
+/// The play of `lauf`, per session (the identifier comes from `sitzung` of the start file, the last argument; its copy goes to
+/// `start-<sid>.json`, the arguments after the program as a JSON list to `argv-<sid>`).
 /// The file `modus-<sid>` names it, else `modus`, else `still`. `still`: connects, sends `laeuft`, waits for `weiter-<sid>` or
 /// `weiter`. `anfordern`: as `still`, but first for each line `<hex> <n>` of `schritte-<sid>` sends the bytes and reads `n` answer
 /// lines, all of them into `antworten-<sid>`. After `laeuft` every mode says `verbunden-<sid>`. `kurz`: connects, sends `laeuft` and the bytes of `schritte-<sid>`, says `gesendet-<sid>`
 /// and ends at once with 0. `anfordern-los` is `anfordern` after the file `los-<sid>`; `warten` sends the steps after `los-<sid>`
-/// without reading an answer, says `gesendet-<sid>` and waits as `still`.
+/// without reading an answer, says `gesendet-<sid>` and waits as `still`. `anfordern` also writes the time of the last answer to
+/// `antwort-zeit-<sid>`; `anfordern-rest` is `anfordern`, then after the file `rest-<sid>` it reads for 1 s what else comes into
+/// `rest-antworten-<sid>`. Modes without `laeuft` first (Nachtrag "Modellwahl beim Start", point 2): `code <n> <grund>` sends the
+/// code line and ends with `n`; `weg` ends with 64 without a connection; `stumm` connects, says `verbunden-<sid>` and sends nothing,
+/// but on SIGHUP sends `laeuft` and says `hup-<sid>`; `spaet <ms>` sends `laeuft` only after `ms`, its time to `laeuft-zeit-<sid>`.
 const LAUF: &str = r#"#!/usr/bin/python3 -I
-import json, os, socket, sys, time
+import json, os, signal, socket, sys, time
 d = os.environ["M_ORDNER"]
 def warte(*namen):
     ende = time.time() + 60
@@ -38,16 +43,33 @@ def warte(*namen):
 def schreiben(name, daten):
     open(d + "/" + name + ".tmp", "wb").write(daten)
     os.rename(d + "/" + name + ".tmp", d + "/" + name)
-roh = open(sys.argv[3], "rb").read()
+roh = open(sys.argv[-1], "rb").read()
 sid = json.loads(roh)["sitzung"]
+schreiben("argv-" + sid, json.dumps(sys.argv[1:]).encode())
 schreiben("start-" + sid + ".json", roh)
 modus = "still"
 for n in ("modus-" + sid, "modus"):
     if os.path.exists(d + "/" + n):
         modus = open(d + "/" + n).read().strip()
         break
+if modus == "weg":
+    sys.exit(64)
 strom = socket.socket(socket.AF_UNIX)
 strom.connect(sys.argv[2])
+if modus.startswith("code "):
+    strom.sendall(modus[5:].encode() + b"\n")
+    sys.exit(int(modus.split(" ")[1]))
+if modus == "stumm":
+    def hup(*_):
+        strom.sendall(b"laeuft\n")
+        schreiben("hup-" + sid, b"")
+    signal.signal(signal.SIGHUP, hup)
+    schreiben("verbunden-" + sid, b"")
+    warte("weiter-" + sid, "weiter")
+    sys.exit(0)
+if modus.startswith("spaet "):
+    time.sleep(int(modus.split(" ")[1]) / 1000)
+    schreiben("laeuft-zeit-" + sid, repr(time.time()).encode())
 strom.sendall(b"laeuft\n")
 schreiben("verbunden-" + sid, b"")
 schritte = []
@@ -61,7 +83,7 @@ if modus in ("kurz", "warten"):
     schreiben("gesendet-" + sid, b"")
     if modus == "kurz":
         sys.exit(0)
-if modus in ("anfordern", "anfordern-los"):
+if modus in ("anfordern", "anfordern-los", "anfordern-rest"):
     strom.settimeout(30)
     leser = strom.makefile("rb")
     antworten = b""
@@ -69,7 +91,21 @@ if modus in ("anfordern", "anfordern-los"):
         strom.sendall(bytes.fromhex(teil))
         for _ in range(int(n)):
             antworten += leser.readline()
+    schreiben("antwort-zeit-" + sid, repr(time.time()).encode())
     schreiben("antworten-" + sid, antworten)
+    if modus == "anfordern-rest":
+        warte("rest-" + sid)
+        strom.settimeout(1)
+        rest = b""
+        try:
+            while True:
+                teil = strom.recv(256)
+                if not teil:
+                    break
+                rest += teil
+        except OSError:
+            pass
+        schreiben("rest-antworten-" + sid, rest)
 warte("weiter-" + sid, "weiter")
 sys.exit(0)
 "#;
@@ -218,6 +254,15 @@ impl Stelle {
 
 /// The service with `lauf.stelle` (or without it), the stand-in and one viewer.
 fn dienst(weg: &Wegwerf, mit_stelle: bool) -> (Prozess, Probe, Option<Stelle>) {
+    dienst_mit(weg, mit_stelle, &json!({}))
+}
+
+/// [`dienst`] with more keys of `lauf`.
+fn dienst_mit(
+    weg: &Wegwerf,
+    mit_stelle: bool,
+    lauf_zusatz: &Value,
+) -> (Prozess, Probe, Option<Stelle>) {
     let programm = weg.0.join("lauf.py");
     std::fs::write(&programm, LAUF).expect("script");
     std::fs::set_permissions(&programm, std::fs::Permissions::from_mode(0o700)).expect("mode");
@@ -242,6 +287,9 @@ fn dienst(weg: &Wegwerf, mit_stelle: bool) -> (Prozess, Probe, Option<Stelle>) {
     if mit_stelle {
         start["lauf"]["stelle"] =
             json!({"ordner": ordner.to_string_lossy(), "erwartet": {"uid": uid}});
+    }
+    for (k, v) in lauf_zusatz.as_object().into_iter().flatten() {
+        start["lauf"][k] = v.clone();
     }
     let prozess = Prozess::starten(weg, &start);
     let probe = Probe::neu(&weg.socket(), false);
@@ -1062,4 +1110,218 @@ fn warte_auf(bedingung: impl Fn() -> bool, was: &str) {
         assert!(Instant::now() < bis, "{was}");
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+/// The arguments of `lauf` of the session `sid` after the program.
+fn argv(weg: &Wegwerf, sid: &str) -> Vec<String> {
+    serde_json::from_slice(&warte_datei(weg, &format!("argv-{sid}"))).expect("argv")
+}
+
+/// Nachtrag "Modellwahl beim Start", point 1: a worker gets `--worker` right after the path of the report, both after a request on the
+/// report path and with `orchestrator` from a viewer (DI-L1); the orchestrator, a start without `orchestrator`, never gets it. Counter
+/// proofs `worker_ohne_merkmal` (the option is missing at the worker) and `merkmal_beim_menschen` (it stands at a start without
+/// `orchestrator`).
+#[test]
+fn nur_ein_worker_bekommt_die_option_worker() {
+    let weg = Wegwerf::neu("anf-worker");
+    let (prozess, mut p, _stelle) = dienst(&weg, true);
+    spielen(
+        &weg,
+        "s-1",
+        "anfordern",
+        &[(b"anfordern pruefer claude m low\n", 1)],
+    );
+    let o = starten(
+        &mut p,
+        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &json!({}),
+    )
+    .expect("s-1");
+    assert_eq!(warte_datei(&weg, "antworten-s-1"), b"frei s-2\n");
+    let ordner = weg.socket().parent().expect("folder").to_path_buf();
+    let pfad = |sid: &str, name: &str| ordner.join(sid).join(name).to_string_lossy().into_owned();
+    assert_eq!(
+        argv(&weg, &o),
+        [
+            String::from("--meldung"),
+            pfad("s-1", "meldung.sock"),
+            pfad("s-1", "start.json")
+        ]
+    );
+    assert_eq!(
+        argv(&weg, "s-2"),
+        [
+            String::from("--meldung"),
+            pfad("s-2", "meldung.sock"),
+            String::from("--worker"),
+            pfad("s-2", "start.json")
+        ]
+    );
+    ende(prozess, &weg);
+    // without the authority: a worker that a viewer starts with `orchestrator` (DI-L1) is a worker too
+    let weg = Wegwerf::neu("anf-worker-dil1");
+    let (prozess, mut p, _) = dienst(&weg, false);
+    let o = starten(
+        &mut p,
+        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &json!({}),
+    )
+    .expect("s-1");
+    let w = starten(
+        &mut p,
+        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &json!({"orchestrator": o, "rolle": "pruefer"}),
+    )
+    .expect("s-2");
+    let ordner = weg.socket().parent().expect("folder").to_path_buf();
+    let pfad = |sid: &str, name: &str| ordner.join(sid).join(name).to_string_lossy().into_owned();
+    assert_eq!(
+        argv(&weg, &o),
+        [
+            String::from("--meldung"),
+            pfad("s-1", "meldung.sock"),
+            pfad("s-1", "start.json")
+        ]
+    );
+    assert_eq!(
+        argv(&weg, &w),
+        [
+            String::from("--meldung"),
+            pfad("s-2", "meldung.sock"),
+            String::from("--worker"),
+            pfad("s-2", "start.json")
+        ]
+    );
+    ende(prozess, &weg);
+}
+
+fn zeit(weg: &Wegwerf, name: &str) -> f64 {
+    String::from_utf8(warte_datei(weg, name))
+        .expect("text")
+        .parse()
+        .expect("time")
+}
+
+/// Nachtrag "Modellwahl beim Start", point 2: the run of the orchestrator gets `frei <sitzung>` only after `laeuft` of the worker; a
+/// code line gives `abgelehnt <grund>` with the reason unchanged, a line out of form `abgelehnt lauf.meldung_ungueltig`; a worker that
+/// ends without a line gets `abgelehnt start_frist` at its end, since no line can come any more. Counter proofs `frei_vor_laeuft`
+/// (`frei` right after the start of the child) and `codezeile_verschluckt` (the code line is not handed on).
+#[test]
+fn frei_erst_nach_laeuft_und_eine_codezeile_als_ablehnung() {
+    let weg = Wegwerf::neu("anf-laeuft");
+    let (prozess, mut p, _stelle) = dienst(&weg, true);
+    let zeile: &[u8] = b"anfordern pruefer claude m low\n";
+    spielen(
+        &weg,
+        "s-1",
+        "anfordern",
+        &[(zeile, 1), (zeile, 1), (zeile, 1), (zeile, 1)],
+    );
+    std::fs::write(weg.0.join("modus-s-2"), "spaet 800").expect("modus");
+    std::fs::write(
+        weg.0.join("modus-s-3"),
+        "code 69 lauf.modell_nicht_waehlbar",
+    )
+    .expect("modus");
+    std::fs::write(weg.0.join("modus-s-4"), "code 69 Lauf.modell").expect("modus");
+    std::fs::write(weg.0.join("modus-s-5"), "weg").expect("modus");
+    starten(
+        &mut p,
+        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &json!({}),
+    )
+    .expect("s-1");
+    assert_eq!(
+        String::from_utf8(warte_datei(&weg, "antworten-s-1")).expect("text"),
+        "frei s-2\nabgelehnt lauf.modell_nicht_waehlbar\nabgelehnt lauf.meldung_ungueltig\nabgelehnt start_frist\n"
+    );
+    // the answer of s-2 came after its `laeuft`, which came 800 ms after its start
+    let laeuft = zeit(&weg, "laeuft-zeit-s-2");
+    assert!(
+        warte_datei(&weg, "start-s-3.json").len() > 2,
+        "s-3 started after the answer of s-2"
+    );
+    let s3 = std::fs::metadata(weg.0.join("start-s-3.json"))
+        .expect("s-3")
+        .modified()
+        .expect("time");
+    let s3 = s3
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("epoch")
+        .as_secs_f64();
+    assert!(
+        s3 >= laeuft,
+        "s-3 ({s3}) began before the laeuft of s-2 ({laeuft})"
+    );
+    // the workers with a line or without one ended by themselves, with their code and reason in the list
+    let l = liste(&mut p);
+    let e = |sid: &str| {
+        l.iter()
+            .find(|e| e["id"] == sid)
+            .cloned()
+            .unwrap_or_default()
+    };
+    assert_eq!(
+        (&e("s-3")["code"], &e("s-3")["grund"]),
+        (&json!(69), &json!("lauf.modell_nicht_waehlbar"))
+    );
+    assert_eq!(e("s-4")["grund"], "lauf.meldung_ungueltig");
+    assert_eq!(e("s-2")["zustand"], "laeuft");
+    std::fs::write(weg.0.join("weiter-s-1"), "").expect("weiter");
+    ende(prozess, &weg);
+}
+
+/// Nachtrag "Modellwahl beim Start", point 2: without `laeuft` and without a code line until the deadline (in the test build
+/// `lauf.start_frist_ms`) the run gets `abgelehnt start_frist`, and the service ends the session of the worker; the `laeuft` the
+/// worker sends on SIGHUP after the deadline changes nothing. Counter proof `frist_ohne_ende` (the session of the worker is not
+/// ended).
+#[cfg(feature = "pruefbau")]
+#[test]
+fn ohne_zeile_bis_zur_frist_endet_der_worker_und_eine_spaete_zeile_aendert_nichts() {
+    let weg = Wegwerf::neu("anf-frist");
+    let (prozess, mut p, _stelle) = dienst_mit(&weg, true, &json!({"start_frist_ms": 1500}));
+    spielen(
+        &weg,
+        "s-1",
+        "anfordern-rest",
+        &[(b"anfordern pruefer claude m low\n", 1)],
+    );
+    std::fs::write(weg.0.join("modus-s-2"), "stumm").expect("modus");
+    starten(
+        &mut p,
+        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &json!({}),
+    )
+    .expect("s-1");
+    warte_datei(&weg, "verbunden-s-2");
+    let verbunden = Instant::now();
+    assert_eq!(
+        warte_datei(&weg, "antworten-s-1"),
+        b"abgelehnt start_frist\n"
+    );
+    assert!(
+        verbunden.elapsed() >= Duration::from_millis(1000),
+        "the answer came before the deadline"
+    );
+    // the service ends the worker: SIGHUP (the worker sends `laeuft` now), then SIGKILL after 1 s
+    warte_datei(&weg, "hup-s-2");
+    let bis = Instant::now() + Duration::from_secs(15);
+    loop {
+        let l = liste(&mut p);
+        if l.iter()
+            .any(|e| e["id"] == "s-2" && e["zustand"] == "beendet")
+        {
+            break;
+        }
+        assert!(Instant::now() < bis, "s-2 was not ended: {l:?}");
+        p.lesen(Duration::from_millis(50));
+    }
+    std::fs::write(weg.0.join("rest-s-1"), "").expect("rest");
+    assert_eq!(
+        warte_datei(&weg, "rest-antworten-s-1"),
+        b"",
+        "a later line gave a second answer"
+    );
+    std::fs::write(weg.0.join("weiter-s-1"), "").expect("weiter");
+    ende(prozess, &weg);
 }

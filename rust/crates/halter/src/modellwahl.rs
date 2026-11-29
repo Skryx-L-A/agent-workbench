@@ -145,6 +145,22 @@ pub fn liste(antwort: &Antwort<'_>, gemessen_ms: i64) -> Value {
     })
 }
 
+/// The list of [`liste`] for what the holder read of the copy of one answer of `GET /models` with `status`
+/// ([`crate::antwortform::Sammler::lesen`]), the same for a measurement of the CLI and the own query: `verworfen` starts
+/// with the values the holder dropped and every double name.
+#[must_use]
+pub fn liste_aus(g: &crate::antwortform::Gelesen, status: u16, gemessen_ms: i64) -> Value {
+    let w = &g.werte;
+    let antwort = Antwort {
+        status,
+        form: g.form,
+        modelle: &w.modelle,
+        verworfen: w.verworfen + w.doppelt,
+        abgeschnitten: w.abgeschnitten,
+    };
+    liste(&antwort, gemessen_ms)
+}
+
 /// The file "zuletzt angefragt": `modell` is an entry of the measured list or [`crate::antwortform::ANDERER`] (contract `halter`, section 4,
 /// "Modell der Anfrage"), never a text of the request.
 #[must_use]
@@ -185,12 +201,24 @@ pub fn ordner_ok(modus: rustix::fs::RawMode, eigner: u32, uid: u32) -> bool {
         && modus & 0o7777 == 0o700
 }
 
+/// The rule of a file of the readers after `fstat` (section 4, "Leser"): a regular file of `uid` with exactly 0600.
+#[cfg(unix)]
+#[must_use]
+pub fn datei_ok(modus: rustix::fs::RawMode, eigner: u32, uid: u32) -> bool {
+    rustix::fs::FileType::from_raw_mode(modus) == rustix::fs::FileType::RegularFile
+        && eigner == uid
+        && modus & 0o7777 == 0o600
+}
+
+/// Most bytes the holder reads of a file of the list (a list of 200 entries has about 50 KB).
+pub const LESEN_MAX: usize = 262_144;
+
 #[cfg(unix)]
 pub use ablage::Ablage;
 
 #[cfg(unix)]
 mod ablage {
-    use std::io::Write;
+    use std::io::{Read, Write};
     use std::path::{Path, PathBuf};
     use std::sync::Mutex;
 
@@ -200,7 +228,7 @@ mod ablage {
     };
     use rustix::io::Errno;
 
-    use super::{ORDNER, ordner_ok};
+    use super::{LESEN_MAX, ORDNER, datei_ok, ordner_ok};
 
     /// The class of a failed write: the folder is missing, a link, of another owner or of another mode.
     pub const ORDNER_FEHLT: &str = "ordner";
@@ -294,6 +322,34 @@ mod ablage {
                 return Err(EIN_AUSGABE);
             }
             fsync(&d).map_err(|_| EIN_AUSGABE)
+        }
+
+        /// The bytes of `name` by the rule of the readers (section 4, "Leser"): the folder passes [`ordner_ok`] and is
+        /// no link, the file is no link and passes [`datei_ok`], at most [`LESEN_MAX`] bytes. Else `None`; the folder is
+        /// never made.
+        #[must_use]
+        pub fn lesen(&self, name: &str) -> Option<Vec<u8>> {
+            let d = self.oeffnen(false).ok()?;
+            let fd = openat(
+                &d,
+                name,
+                OFlags::RDONLY
+                    .union(OFlags::NOFOLLOW)
+                    .union(OFlags::CLOEXEC)
+                    .union(OFlags::NONBLOCK),
+                Mode::empty(),
+            )
+            .ok()?;
+            let st = fstat(&fd).ok()?;
+            if !datei_ok(st.st_mode, st.st_uid, self.uid) {
+                return None;
+            }
+            let mut b = Vec::new();
+            std::fs::File::from(fd)
+                .take(LESEN_MAX as u64 + 1)
+                .read_to_end(&mut b)
+                .ok()?;
+            (b.len() <= LESEN_MAX).then_some(b)
         }
 
         /// Removes `name` after a failed write, so that no older file stays valid; only in a folder that passes the
@@ -653,6 +709,50 @@ mod tests {
             assert_eq!(ohne.schreiben(LISTE, b"x\n"), Err("ordner"));
             let fehlt = Ablage::neben(&w.join("fehlt").join("protokoll"), uid());
             assert_eq!(fehlt.schreiben(LISTE, b"x\n"), Err("ordner"));
+            let _ = std::fs::remove_dir_all(&w);
+        }
+
+        /// The reader of the own query takes a file only by the rule of the readers: own folder 0700 without link, a
+        /// regular own file 0600 without link, at most `LESEN_MAX` bytes; it never makes the folder.
+        #[test]
+        fn lesen_nur_nach_der_regel_der_leser() {
+            let w = wurzel("lesen");
+            let a = Ablage::neben(&w.join("protokoll"), uid());
+            assert_eq!(a.lesen(LISTE), None, "no folder");
+            assert!(
+                !w.join(ORDNER).exists(),
+                "the reader never makes the folder"
+            );
+            a.schreiben(LISTE, b"eins\n").expect("write");
+            assert_eq!(a.lesen(LISTE).as_deref(), Some(&b"eins\n"[..]));
+            assert_eq!(a.lesen(ZULETZT), None, "no file");
+            let datei = w.join(ORDNER).join(LISTE);
+            for m in [0o644, 0o400, 0o640, 0o700, 0o4600] {
+                std::fs::set_permissions(&datei, std::fs::Permissions::from_mode(m)).expect("mode");
+                assert_eq!(a.lesen(LISTE), None, "{m:o}");
+            }
+            std::fs::set_permissions(&datei, std::fs::Permissions::from_mode(0o600)).expect("mode");
+            std::fs::set_permissions(w.join(ORDNER), std::fs::Permissions::from_mode(0o755))
+                .expect("mode");
+            assert_eq!(a.lesen(LISTE), None, "folder 0755");
+            std::fs::set_permissions(w.join(ORDNER), std::fs::Permissions::from_mode(0o700))
+                .expect("mode");
+            // a link in place of the file
+            std::fs::rename(&datei, w.join(ORDNER).join("echt")).expect("move");
+            std::os::unix::fs::symlink(w.join(ORDNER).join("echt"), &datei).expect("link");
+            assert_eq!(a.lesen(LISTE), None, "link");
+            std::fs::remove_file(&datei).expect("rm link");
+            // the border of the size
+            a.schreiben(LISTE, &vec![b'x'; LESEN_MAX]).expect("write");
+            assert_eq!(a.lesen(LISTE).map(|b| b.len()), Some(LESEN_MAX));
+            a.schreiben(LISTE, &vec![b'x'; LESEN_MAX + 1])
+                .expect("write");
+            assert_eq!(a.lesen(LISTE), None, "one byte too many");
+            assert!(datei_ok(0o100_600, 7, 7));
+            assert!(!datei_ok(0o100_600, 8, 7));
+            assert!(!datei_ok(0o040_600, 7, 7));
+            assert!(!datei_ok(0o120_600, 7, 7));
+            assert!(!datei_ok(0o100_644, 7, 7));
             let _ = std::fs::remove_dir_all(&w);
         }
     }

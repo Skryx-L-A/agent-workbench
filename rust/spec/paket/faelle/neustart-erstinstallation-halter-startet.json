@@ -1,0 +1,30 @@
+{
+ "beschreibung": "Projektentscheid, 29.11.2026: Erstinstallation mit angemeldetem Nutzer (`configure` ohne Version): der Halter des Nutzers von halter.json startet einmal mit start, Kern und Brücke bleiben aus",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure"
+ ],
+ "umgebung": {
+  "SUDO_USER": "wb"
+ },
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": []
+ },
+ "scheitert": {},
+ "notiz": null,
+ "halter_fuer": "wb"
+}

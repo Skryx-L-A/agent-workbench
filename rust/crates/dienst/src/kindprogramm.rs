@@ -210,10 +210,16 @@ fn handeln(name: &str, a: &[String]) -> i32 {
     0
 }
 
-/// The arguments without the pair `--meldung <pfad>` that follows the program (section 18).
+/// The arguments without the pair `--meldung <pfad>` that follows the program (section 18), and without `--worker` right after it
+/// (Nachtrag "Modellwahl beim Start", point 1): both forms of the service read the same.
 fn ohne_meldung(a: &[String]) -> Vec<String> {
     if a.get(1).map(String::as_str) == Some("--meldung") && a.len() >= 3 {
-        a[..1].iter().chain(&a[3..]).cloned().collect()
+        let rest = &a[3..];
+        let rest = match rest.first() {
+            Some(w) if w == crate::sitzung::WORKER && rest.len() >= 2 => &rest[1..],
+            _ => rest,
+        };
+        a[..1].iter().chain(rest).cloned().collect()
     } else {
         a.to_vec()
     }
@@ -744,6 +750,21 @@ mod tests {
         assert_eq!(
             ohne_meldung(&v(&["--meldung", "x", "y", "z"])),
             v(&["--meldung", "x", "y", "z"])
+        );
+        // the form of a worker reads the same; `--worker` alone after the path is no start file and stays
+        assert_eq!(
+            ohne_meldung(&v(&[
+                "p",
+                "--meldung",
+                "/s/meldung.sock",
+                "--worker",
+                "/s/start.json"
+            ])),
+            v(&["p", "/s/start.json"])
+        );
+        assert_eq!(
+            ohne_meldung(&v(&["p", "--meldung", "/s/meldung.sock", "--worker"])),
+            v(&["p", "--worker"])
         );
     }
 

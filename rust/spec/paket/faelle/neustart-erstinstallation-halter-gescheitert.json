@@ -1,0 +1,35 @@
+{
+ "beschreibung": "Projektentscheid, 29.11.2026: der Halter ist failed: reset-failed und ein start, kein zweiter Start",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure"
+ ],
+ "umgebung": {
+  "SUDO_USER": "wb"
+ },
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": []
+ },
+ "scheitert": {},
+ "notiz": null,
+ "gescheitert": {
+  "wb": [
+   "wb-halter.service"
+  ]
+ },
+ "halter_fuer": "wb"
+}

@@ -1,0 +1,36 @@
+{
+ "beschreibung": "Projektentscheid, 29.11.2026: zwei Nutzer mit laufendem Nutzer-Manager: nur der Halter des Nutzers von halter.json startet; halter.json nennt nur dessen uid",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure"
+ ],
+ "umgebung": {
+  "SUDO_USER": "wb"
+ },
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ],
+  [
+   "1001",
+   "anna"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000",
+  "1001"
+ ],
+ "aktiv": {
+  "wb": [],
+  "anna": []
+ },
+ "scheitert": {},
+ "notiz": null,
+ "halter_fuer": "wb"
+}

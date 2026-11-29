@@ -1491,6 +1491,7 @@ def vorgabe_block_code(text):
 
 EINHEITEN_START = ("werkbank-kern.service", "werkbank-bruecke.service", "wb-halter.service")
 EINHEITEN_STOPP = ("wb-halter.service", "werkbank-bruecke.service", "werkbank-kern.service")
+HALTER = "wb-halter.service"
 NUTZERNAME = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
 
 
@@ -1550,13 +1551,19 @@ def neustart_ablauf(fall):
         # Entscheid des Betreibers, 28.11.2026: eine Einheit im Zustand failed, die in keiner Liste steht, bekommt reset-failed und einen start;
         # eine Einheit im Zustand inactive bleibt aus
         kaputt = [e for e in EINHEITEN_START if e not in liste and e in fall.get("gescheitert", {}).get(n, [])]
+        # Projektentscheid, 29.11.2026: nach einer Erstinstallation (kein zweites Argument) startet der Halter des Nutzers von halter.json
+        # (`halter_fuer`) einmal, wenn er weder läuft noch failed ist; nach einem Upgrade bleibt eine gestoppte Einheit aus
+        erst = ([HALTER] if not (argumente[1:] and argumente[1]) and fall.get("halter_fuer") == n and HALTER not in liste + kaputt else [])
         if liste:
             zeilen.append(f"werkbank: Neustart der Dienste von {n}: {' '.join(liste)}; laufende Sitzungen enden, wartende und erteilte Freigaben verfallen")
             aufrufe.append(f"{n} {art} {' '.join(liste)}")
         if kaputt:
             zeilen.append(f"werkbank: Start der gescheiterten Dienste von {n}: {' '.join(kaputt)}")
             aufrufe += [f"{n} reset-failed {' '.join(kaputt)}", f"{n} start {' '.join(kaputt)}"]
-        for e in liste + kaputt:
+        if erst:
+            zeilen.append(f"werkbank: Start des Halters von {n} nach der Erstinstallation: {HALTER}")
+            aufrufe.append(f"{n} start {HALTER}")
+        for e in liste + kaputt + erst:
             if e in fall.get("scheitert", {}).get(n, []):
                 zeilen.append(f"werkbank: Einheit {e} von {n} laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status {e}")
     return {"aufrufe": aufrufe, "ausgabe": zeilen, "rc": 0}

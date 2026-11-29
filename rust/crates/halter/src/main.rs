@@ -109,6 +109,12 @@ mod linux {
             bereit.kette,
             dienst::jetzt_ms,
         ));
+        // the own query of `GET /models` in a thread of its own (section 4, "Eigene Abfrage"); without the thread the
+        // holder still serves, and the list comes from the next start of the CLI
+        let (d2, halt2) = (Arc::clone(&d), Arc::clone(&halt));
+        let _ = std::thread::Builder::new().spawn(move || {
+            dienst::eigenabfrage_schleife(&d2, &halt2, halter::eigenabfrage::TAKT);
+        });
         dienst::annehmen(&d, &bereit.hoerer, &halt, dienst::VERBINDUNGEN_MAX);
         start::socket_entfernen(&bereit.ordner, bereit.socket_id);
         ExitCode::SUCCESS

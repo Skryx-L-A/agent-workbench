@@ -767,8 +767,11 @@ halter_json() {
     return 1
 }
 # --- halter.json end
+# halter_fuer: the user of step 1 when halter.json was written for that user in this run; step 4b starts the holder of that user
+# after a first install (project decision, 29.11.2026). Empty otherwise: a holder without its halter.json would end with exit 78.
+halter_fuer=""
 if [ -n "$nutzer" ]; then
-    if halter_json; then ss_halter; else log "werkbank: halter.json nicht geschrieben"; fi
+    if halter_json; then ss_halter; halter_fuer=$nutzer; else log "werkbank: halter.json nicht geschrieben"; fi
 else
     log "werkbank: kein sudo-Nutzer, halter.json nicht geschrieben"
 fi
@@ -1043,8 +1046,15 @@ nutzer_liste() {
 # The note /run/werkbank-paket-neustart comes only from the prerm of an earlier package (it stopped the units of SUDO_USER and noted the ones
 # that ran): for the user of the note, if that user passes nutzer_liste, exactly the noted units of the three start again; the note is removed in
 # every case. `dpkg-reconfigure` (DEBCONF_RECONFIGURE=1) replaces no file and restarts nothing.
+# First install (project decision, 29.11.2026; contract "Start der Dienste ohne Neuanmeldung"): `postinst configure` without an earlier
+# version. Then the holder of the user of halter.json (halter_fuer) starts once with `start` when that user has a running user manager and
+# the unit neither runs nor failed: `systemctl --global enable` reaches a running manager only at its next start, and werkbank-anmelden
+# only writes the key file, so without this start the own query of the holder never sees the login. The holder runs without a key and
+# waits. Core and bridge stay as they are; after an upgrade nothing starts that is stopped.
 NEUSTART=/run/werkbank-paket-neustart
 EINHEITEN_ORDNER=/usr/lib/systemd/user
+erstinstallation=""
+[ -z "${2:-}" ] && erstinstallation=1
 notiz=""
 if [ -f "$NEUSTART" ] && [ ! -L "$NEUSTART" ]; then
     notiz=$(head -n 1 "$NEUSTART" 2>/dev/null) || notiz=""
@@ -1093,7 +1103,15 @@ if [ "${DEBCONF_RECONFIGURE:-}" != 1 ] && command -v systemctl >/dev/null 2>&1; 
                 kaputt="$kaputt $e"
             fi
         done
-        [ -n "$liste$kaputt" ] || continue
+        # the holder after a first install: only the user of halter.json, only a unit in no list (it neither runs nor failed)
+        erst=""
+        if [ -n "$erstinstallation" ] && [ -n "$halter_fuer" ] && [ "$n" = "$halter_fuer" ] && [ -f "$EINHEITEN_ORDNER/wb-halter.service" ]; then
+            case " $liste $kaputt " in
+                *" wb-halter.service "*) ;;
+                *) erst=wb-halter.service ;;
+            esac
+        fi
+        [ -n "$liste$kaputt$erst" ] || continue
         if [ -n "$liste" ]; then
             echo "werkbank: Neustart der Dienste von $n:$liste; laufende Sitzungen enden, wartende und erteilte Freigaben verfallen"
             # shellcheck disable=SC2086
@@ -1108,7 +1126,11 @@ if [ "${DEBCONF_RECONFIGURE:-}" != 1 ] && command -v systemctl >/dev/null 2>&1; 
             # shellcheck disable=SC2086
             systemctl --user --machine="$n@" start $kaputt >/dev/null 2>&1 || true
         fi
-        for e in $liste $kaputt; do
+        if [ -n "$erst" ]; then
+            echo "werkbank: Start des Halters von $n nach der Erstinstallation: $erst"
+            systemctl --user --machine="$n@" start "$erst" >/dev/null 2>&1 || true
+        fi
+        for e in $liste $kaputt $erst; do
             if ! systemctl --user --machine="$n@" is-active --quiet "$e" >/dev/null 2>&1; then
                 echo "werkbank: Einheit $e von $n laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status $e"
                 log "werkbank: Einheit nicht neu gestartet"

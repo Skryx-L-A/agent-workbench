@@ -52,6 +52,7 @@ mod meldung;
 mod rahmen;
 #[cfg_attr(windows, path = "rechte_windows.rs")]
 mod rechte;
+mod rueckfall;
 mod schutz;
 mod sitzung;
 mod startdatei;

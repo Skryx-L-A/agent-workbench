@@ -1,0 +1,28 @@
+{
+ "beschreibung": "Projektentscheid, 29.11.2026: der Nutzer-Manager läuft nicht: kein Aufruf; der Halter startet mit der nächsten Anmeldung über default.target",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure"
+ ],
+ "umgebung": {
+  "SUDO_USER": "wb"
+ },
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [],
+ "aktiv": {
+  "wb": []
+ },
+ "scheitert": {},
+ "notiz": null,
+ "halter_fuer": "wb"
+}

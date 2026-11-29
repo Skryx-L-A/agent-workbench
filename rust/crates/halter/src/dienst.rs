@@ -18,6 +18,7 @@ use crate::antwort;
 use crate::antwortform::{self, Sammler};
 use crate::b64;
 use crate::code::Code;
+use crate::eigenabfrage;
 use crate::form::Op;
 use crate::geheim::Geheim;
 use crate::kette;
@@ -81,6 +82,12 @@ pub struct Dienst {
     modellwahl_fehler_zahl: AtomicU64,
     /// The last of them.
     modellwahl_fehler_letzte: Mutex<Option<String>>,
+    /// The plan of the own query of `GET /models` (section 4, "Eigene Abfrage").
+    eigen_plan: Mutex<eigenabfrage::Plan>,
+    /// How many own queries ran in this run (one journal line each).
+    eigen_zahl: AtomicU64,
+    /// The journal line of the last of them.
+    eigen_letzte: Mutex<Option<String>>,
 }
 
 enum Zeile {
@@ -208,6 +215,9 @@ impl Dienst {
             modellwahl,
             modellwahl_fehler_zahl: AtomicU64::new(0),
             modellwahl_fehler_letzte: Mutex::new(None),
+            eigen_plan: Mutex::new(eigenabfrage::Plan::default()),
+            eigen_zahl: AtomicU64::new(0),
+            eigen_letzte: Mutex::new(None),
         }
     }
 
@@ -215,15 +225,20 @@ impl Dienst {
     /// in the chain (section 9), counted. The chain line names only the op and the target (`ziel` or `server` from
     /// `halter.json`), never a value or a part of the hit.
     fn leck(&self, g: &Geprueft) {
-        self.leck_treffer.fetch_add(1, Ordering::Relaxed);
-        kette::leck_gesperrt(&mut io::stderr());
         let o = &g.anfrage;
         let ziel = o
             .get("ziel")
             .or_else(|| o.get("server"))
             .and_then(Value::as_str)
             .unwrap_or("");
-        if let Err(k) = kette::leck_zeile(&self.kette, (self.uhr)(), s(o, "op"), ziel) {
+        self.leck_bei(s(o, "op"), ziel);
+    }
+
+    /// A hit of the leak lock at `op` and `ziel`: the journal line, the chain line, counted.
+    fn leck_bei(&self, op: &str, ziel: &str) {
+        self.leck_treffer.fetch_add(1, Ordering::Relaxed);
+        kette::leck_gesperrt(&mut io::stderr());
+        if let Err(k) = kette::leck_zeile(&self.kette, (self.uhr)(), op, ziel) {
             self.kette_fehler("halter.leck_gesperrt", k);
         }
     }
@@ -361,10 +376,10 @@ impl Dienst {
 
     /// Lays `wert` down as the file `name` (`datei` is `liste` or `zuletzt`). A failed write removes the old file, so
     /// that the readers see `nicht_geprueft`, and gives one journal line `halter.modellwahl_fehler` with the class; the
-    /// holder goes on and the request stays unchanged (fail closed).
-    fn modellwahl_ablegen(&self, datei: &str, name: &str, wert: &Value) {
+    /// holder goes on and the request stays unchanged (fail closed). `true` if the file was written.
+    fn modellwahl_ablegen(&self, datei: &str, name: &str, wert: &Value) -> bool {
         let Err(klasse) = self.modellwahl.schreiben(name, &modellwahl::inhalt(wert)) else {
-            return;
+            return true;
         };
         let _ = self.modellwahl.entfernen(name);
         let zeile = modellwahl::fehler_zeile(datei, klasse);
@@ -374,6 +389,151 @@ impl Dienst {
         if let Ok(mut z) = self.modellwahl_fehler_letzte.lock() {
             *z = Some(zeile);
         }
+        false
+    }
+
+    /// How many own queries ran in this run (section 4, "Eigene Abfrage").
+    #[must_use]
+    pub fn eigenabfrage_zahl(&self) -> u64 {
+        self.eigen_zahl.load(Ordering::Relaxed)
+    }
+
+    /// The journal line of the last own query of this run, `None` before the first.
+    #[must_use]
+    pub fn eigenabfrage_letzte(&self) -> Option<String> {
+        self.eigen_letzte.lock().ok().and_then(|z| z.clone())
+    }
+
+    /// The target of the own query: the one target of `halter.json` that holds [`modellwahl::SCHLUESSEL`] and has a rule
+    /// for `GET /models` (as stage 15). None, or more than one, gives `None`: then the holder never asks itself.
+    fn eigenes_ziel(&self) -> Option<(&str, &Ziel)> {
+        let mut passend = self.konfig.ziele.iter().filter(|(_, z)| {
+            z.regel.schluessel == modellwahl::SCHLUESSEL
+                && z.regel
+                    .pfade
+                    .iter()
+                    .any(|r| pruefung::regel_passt(r, eigenabfrage::METHODE, eigenabfrage::PFAD))
+        });
+        let (Some((name, z)), None) = (passend.next(), passend.next()) else {
+            return None;
+        };
+        Some((name.as_str(), z))
+    }
+
+    /// One look of the own query (section 4, "Eigene Abfrage"): with the target of [`Dienst::eigenes_ziel`], the token
+    /// read anew from the store and the list read by the rule of the readers, the plan decides; when due, the holder
+    /// sends exactly `GET /models`, lays the list down through the same writer as for a measurement of the CLI and writes
+    /// one journal line `halter.eigenabfrage`, which it also returns. `None` if nothing was due.
+    pub fn eigenabfrage(&self) -> Option<String> {
+        let (name, z) = self.eigenes_ziel()?;
+        let token = self.ablage.lesen(modellwahl::SCHLUESSEL);
+        let abdruck = token.as_ref().map(|t| crate::sha512::sha512(&[t.bytes()]));
+        let jetzt = (self.uhr)();
+        let gilt = self
+            .modellwahl
+            .lesen(modellwahl::LISTE)
+            .is_some_and(|b| eigenabfrage::liste_gilt(&b, jetzt));
+        let anlass = self.eigen_plan.lock().ok()?.anlass(abdruck, gilt, jetzt)?;
+        let token = token?;
+        let werte: Vec<Geheim> = self.ablage.alle().into_iter().map(|(_, w)| w).collect();
+        let (liste, ergebnis, status) = self.eigen_messen(name, z, &token, &werte);
+        drop(token);
+        let geschrieben = self.modellwahl_ablegen("liste", modellwahl::LISTE, &liste);
+        if let Ok(mut p) = self.eigen_plan.lock() {
+            p.ergebnis(geschrieben && ergebnis == eigenabfrage::GEMESSEN);
+        }
+        let zeile = eigenabfrage::zeile(anlass, ergebnis, status);
+        let _ = io::stderr().write_all(zeile.as_bytes());
+        self.eigen_zahl.fetch_add(1, Ordering::Relaxed);
+        if let Ok(mut z) = self.eigen_letzte.lock() {
+            *z = Some(zeile.clone());
+        }
+        Some(zeile)
+    }
+
+    /// `GET /models` at `z` (named `name` in `halter.json`) with `token`, the way of every call: the request of
+    /// [`ziel::anfrage`] without own heads, query or body, the deadlines to the target, the leak lock on every head and
+    /// every piece of the body (a hit gives the journal line and the chain line with `op` `modell.aufruf`), the copy read
+    /// as in the measurement of the CLI. Returns the list, the result for the journal line and the status of the target.
+    fn eigen_messen(
+        &self,
+        name: &str,
+        z: &Ziel,
+        token: &Geheim,
+        werte: &[Geheim],
+    ) -> (Value, &'static str, Option<u16>) {
+        let ohne = |grund: &'static str, status: Option<u16>| {
+            (
+                modellwahl::ohne_messung(grund, Some((self.uhr)())),
+                grund,
+                status,
+            )
+        };
+        let anfrage = Geheim::neu(ziel::anfrage(
+            eigenabfrage::METHODE,
+            &format!("{}{}", z.praefix, eigenabfrage::PFAD),
+            &z.adresse,
+            &Map::new(),
+            token.bytes(),
+            None,
+            false,
+        ));
+        let Ok(mut l) = ziel::verbinden(&z.adresse) else {
+            return ohne(modellwahl::NICHT_ERREICHBAR, None);
+        };
+        let gesendet = l
+            .tcp()
+            .set_write_timeout(Some(FRIST_KOPF))
+            .and_then(|()| l.write_all(anfrage.bytes()));
+        drop(anfrage);
+        if gesendet.is_err() {
+            return ohne(modellwahl::NICHT_ERREICHBAR, None);
+        }
+        let Ok((k, vorrat)) = ziel::kopf_lesen(l.as_mut(), FRIST_KOPF) else {
+            return ohne(modellwahl::NICHT_ERREICHBAR, None);
+        };
+        let status = Some(k.status);
+        if k.zeilen
+            .iter()
+            .any(|(n, w)| leck::trifft(werte, n.as_bytes()) || leck::trifft(werte, w.as_bytes()))
+        {
+            self.leck_bei("modell.aufruf", name);
+            let (liste, _, st) = ohne(modellwahl::UNGUELTIG, status);
+            return (liste, eigenabfrage::LECK, st);
+        }
+        if k.komprimiert() {
+            return ohne(modellwahl::UNGUELTIG, status);
+        }
+        let Ok(mut koerper) = Koerper::neu(l.as_mut(), &k, vorrat, eigenabfrage::METHODE) else {
+            return ohne(modellwahl::UNGUELTIG, status);
+        };
+        let mut kopie = Sammler::neu();
+        let mut sperre = Sperre::neu(werte);
+        loop {
+            match koerper.naechstes() {
+                Ok(Some(b)) => {
+                    kopie.schieben(&b);
+                    if sperre.schieben(&b).is_err() {
+                        self.leck_bei("modell.aufruf", name);
+                        let (liste, _, st) = ohne(modellwahl::UNGUELTIG, status);
+                        return (liste, eigenabfrage::LECK, st);
+                    }
+                }
+                Ok(None) => break,
+                Err(_) => return ohne(modellwahl::UNGUELTIG, status),
+            }
+        }
+        let gelesen = kopie.lesen(werte, true, k.status);
+        if let Ok(mut m) = self.modelllisten.lock() {
+            m.insert(name.to_owned(), gelesen.werte.ids.clone());
+        }
+        let liste = modellwahl::liste_aus(&gelesen, k.status, (self.uhr)());
+        let ergebnis = if liste["stand"] == eigenabfrage::GEMESSEN {
+            eigenabfrage::GEMESSEN
+        } else {
+            modellwahl::UNGUELTIG
+        };
+        (liste, ergebnis, status)
     }
 
     /// How many lines `halter.kette_fehler` were written in this run.
@@ -799,15 +959,7 @@ impl Dienst {
                             m.insert(ziel.to_owned(), gelesen.werte.ids.clone());
                         }
                         if offen.take().is_some() {
-                            let w = &gelesen.werte;
-                            let antwort = modellwahl::Antwort {
-                                status,
-                                form: gelesen.form,
-                                modelle: &w.modelle,
-                                verworfen: w.verworfen + w.doppelt,
-                                abgeschnitten: w.abgeschnitten,
-                            };
-                            let liste = modellwahl::liste(&antwort, (self.uhr)());
+                            let liste = modellwahl::liste_aus(&gelesen, status, (self.uhr)());
                             self.modellwahl_ablegen("liste", modellwahl::LISTE, &liste);
                         }
                     }
@@ -1043,6 +1195,15 @@ pub fn annehmen(d: &Arc<Dienst>, hoerer: &UnixListener, halt: &AtomicBool, max: 
                 Pause::Ruhe => std::thread::sleep(Duration::from_millis(50)),
             },
         }
+    }
+}
+
+/// The loop of the own query (section 4, "Eigene Abfrage"): one look at once, then one after each `takt`, until `halt` is
+/// set. The holder runs it in a thread of its own, so that a slow target never holds the accept loop.
+pub fn eigenabfrage_schleife(d: &Dienst, halt: &AtomicBool, takt: Duration) {
+    while !halt.load(Ordering::Relaxed) {
+        let _ = d.eigenabfrage();
+        std::thread::sleep(takt);
     }
 }
 

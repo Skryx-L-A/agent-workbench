@@ -889,6 +889,7 @@ version = "0.1.0"
 dependencies = [
  "einstellungen",
  "kernabbild",
+ "modellwahl",
  "nix",
  "peerkanal",
  "rasterauszug",

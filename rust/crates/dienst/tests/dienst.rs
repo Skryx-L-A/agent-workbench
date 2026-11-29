@@ -659,11 +659,12 @@ fn faden_ende(faden: std::thread::JoinHandle<i32>) -> i32 {
 #[test]
 fn ende_des_dienstes_gibt_dem_kind_zeit_und_beendet_notfalls_hart() {
     // a child that ends by itself after SIGHUP, but only after 0.3 s: the file shows that it got the time
+    // (it also ends when its parent is gone, so a killed test leaves no child behind)
     let w = Wegwerf::neu("sanft");
     let fertig = w.0.join("fertig");
     let gestartet = w.0.join("gestartet");
     let skript = format!(
-        "trap 'sleep 0.3; echo ok > {}; exit 0' HUP; echo ok > {}; while true; do sleep 0.05; done",
+        "trap 'sleep 0.3; echo ok > {}; exit 0' HUP; echo ok > {}; while kill -0 $PPID 2>/dev/null; do sleep 0.05; done",
         fertig.display(),
         gestartet.display()
     );

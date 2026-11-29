@@ -12,11 +12,13 @@
 #[cfg(unix)]
 use std::os::fd::AsFd;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use start::Startanfrage;
 
 use crate::dienst::Dienst;
+use crate::sitzung::Sitzung;
 use crate::starten::{Abgelehnt, meta_von, startdatei_inhalt, text_zu};
 use crate::stelle::{Anforderung, Auftrag, Fehlschlag, Fuer};
 
@@ -42,6 +44,29 @@ pub(crate) struct Wartestart {
     pub(crate) start: Value,
     pub(crate) worker: Option<(String, String)>,
     pub(crate) alt: Option<String>,
+    /// The note of the fallback of a start by the human (Nachtrag "Modellwahl beim Start", point 3), for the list.
+    pub(crate) rueckfall: Option<crate::rueckfall::Hinweis>,
+}
+
+/// The deadline of the answer to a worker start (Nachtrag "Modellwahl beim Start", point 2; contract 1, "Frist des Dienstes fuer einen
+/// Worker-Start", decision of the operator, 28.11.2026): from the start of the child to `laeuft` or a code line. Only the test build may
+/// set a shorter one (`lauf.start_frist_ms`).
+pub(crate) const START_FRIST: Duration = Duration::from_secs(330);
+/// The answer `abgelehnt start_frist`: no line within [`START_FRIST`].
+pub(crate) const START_FRIST_GRUND: &str = "start_frist";
+
+/// The answer to the orchestrator of a worker that ends before its answer was given (Nachtrag "Modellwahl beim Start", point 2):
+/// `frei <sitzung>` when `laeuft` came (also read only at the end), `abgelehnt <grund>` with the reason of the code line unchanged
+/// (also `lauf.meldung_ungueltig` for a line out of form), and `abgelehnt start_frist` without either line: none can come any more.
+/// `None` when the session is no such worker or the answer was given.
+pub(crate) fn antwort_am_ende(s: &mut Sitzung, laeuft: bool) -> Option<(String, Vec<u8>)> {
+    let (orchestrator, _) = s.antwort_an.take()?;
+    let zeile = match (laeuft, s.sid.as_deref(), s.grund.as_deref()) {
+        (true, Some(sid), _) => format!("frei {sid}\n").into_bytes(),
+        (_, _, Some(grund)) => abgelehnt_zeile(grund),
+        _ => abgelehnt_zeile(START_FRIST_GRUND),
+    };
+    Some((orchestrator, zeile))
 }
 
 /// The reason of a refusal by the authority.
@@ -116,6 +141,61 @@ impl Dienst {
             .and_then(|k| self.sitzungen[k].meldung.as_mut())
         {
             m.antworten(zeile);
+        }
+    }
+
+    /// The deadline of the answer to a worker start: [`START_FRIST`], or `lauf.start_frist_ms` when it is set (only the test build
+    /// reads that key, `startdatei.rs`; the delivered build refuses it, so there it is always [`START_FRIST`]).
+    pub(crate) fn start_frist(&self) -> Duration {
+        self.cfg
+            .lauf
+            .as_ref()
+            .and_then(|l| l.start_frist_ms)
+            .map_or(START_FRIST, Duration::from_millis)
+    }
+
+    /// `frei <sitzung>` to the orchestrator of each worker whose `lauf` sent `laeuft` as its first line (Nachtrag "Modellwahl beim
+    /// Start", point 2). Once per worker.
+    pub(crate) fn startantworten_laeuft(&mut self) {
+        let frei: Vec<(String, String)> = self
+            .sitzungen
+            .iter_mut()
+            .filter(|s| {
+                s.meldung
+                    .as_ref()
+                    .is_some_and(crate::meldung::Meldeweg::laeuft)
+            })
+            .filter_map(|s| {
+                let sid = s.sid.clone()?;
+                Some((s.antwort_an.take()?.0, sid))
+            })
+            .collect();
+        for (orchestrator, sid) in frei {
+            self.meldung_antworten(&orchestrator, format!("frei {sid}\n").as_bytes());
+        }
+    }
+
+    /// A worker without `laeuft` and without a code line at the end of its deadline (Nachtrag "Modellwahl beim Start", point 2): the
+    /// orchestrator gets `abgelehnt start_frist`, and the service ends the session of the worker as `Beenden` does (SIGHUP, up to 1 s,
+    /// SIGKILL). The answer is given, so a later line changes nothing.
+    pub(crate) fn startfristen_pruefen(&mut self) {
+        let jetzt = Instant::now();
+        let mut abgelaufen = Vec::new();
+        for s in &mut self.sitzungen {
+            // due at `bis` itself; the rest of the deadline, not a comparison, decides (no border of `<` and `<=` to tell apart)
+            let offen =
+                |(_, bis): &(String, Instant)| !bis.saturating_duration_since(jetzt).is_zero();
+            if s.ist_beendet() || s.antwort_an.as_ref().is_none_or(offen) {
+                continue;
+            }
+            if let Some((orchestrator, _)) = s.antwort_an.take() {
+                abgelaufen.push(orchestrator);
+            }
+            s.angaben.beendet_von_uns = true;
+            s.beenden_anstossen();
+        }
+        for orchestrator in abgelaufen {
+            self.meldung_antworten(&orchestrator, &abgelehnt_zeile(START_FRIST_GRUND));
         }
     }
 
@@ -294,6 +374,58 @@ mod tests {
             modell: "qwen3:8b".to_owned(),
             effort: "low".to_owned(),
         }
+    }
+
+    /// Nachtrag "Modellwahl beim Start", point 2: the answer at the end of a worker before its answer: `frei` after `laeuft` (also
+    /// with a reason), the reason of the code line, else `start_frist`; once only, and none for a session without an orchestrator.
+    #[test]
+    fn die_antwort_am_ende_des_workers() {
+        let neu = |grund: Option<&str>| {
+            let kern = zustandskern::Sitzungskern::neu(
+                &json!({"personen": {"anna": {}}, "sitzungen": []}),
+            )
+            .expect("core");
+            let mut s = Sitzung::raum(kern);
+            s.sid = Some("s-2".to_owned());
+            s.grund = grund.map(str::to_owned);
+            s.antwort_an = Some(("s-1".to_owned(), Instant::now()));
+            s
+        };
+        let zeile = |s: &mut Sitzung, laeuft: bool| antwort_am_ende(s, laeuft);
+        let mut s = neu(None);
+        assert_eq!(
+            zeile(&mut s, true),
+            Some(("s-1".to_owned(), b"frei s-2\n".to_vec()))
+        );
+        assert_eq!(zeile(&mut s, true), None, "once only");
+        let mut s = neu(Some("lauf.harness_fehlt"));
+        assert_eq!(
+            zeile(&mut s, true).map(|x| x.1),
+            Some(b"frei s-2\n".to_vec())
+        );
+        let mut s = neu(Some("lauf.modell_nicht_waehlbar"));
+        assert_eq!(
+            zeile(&mut s, false).map(|x| x.1),
+            Some(b"abgelehnt lauf.modell_nicht_waehlbar\n".to_vec())
+        );
+        let mut s = neu(None);
+        assert_eq!(
+            zeile(&mut s, false).map(|x| x.1),
+            Some(b"abgelehnt start_frist\n".to_vec())
+        );
+        let mut s = neu(None);
+        s.antwort_an = None;
+        assert_eq!(zeile(&mut s, true), None);
+    }
+
+    /// Nachtrag "Modellwahl beim Start", point 2: the deadline is the fixed number of contract 1, the reason a fixed word.
+    #[test]
+    fn die_frist_ist_fest_330_s() {
+        assert_eq!(START_FRIST, Duration::from_secs(330));
+        assert_eq!(
+            abgelehnt_zeile(START_FRIST_GRUND),
+            b"abgelehnt start_frist\n"
+        );
     }
 
     #[test]

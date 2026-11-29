@@ -1,0 +1,11 @@
+{
+ "aufrufe": [
+  "wb daemon-reload",
+  "wb start wb-halter.service"
+ ],
+ "ausgabe": [
+  "werkbank: Start des Halters von wb nach der Erstinstallation: wb-halter.service",
+  "werkbank: Einheit wb-halter.service von wb laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status wb-halter.service"
+ ],
+ "rc": 0
+}

@@ -1,0 +1,11 @@
+{
+ "aufrufe": [
+  "wb daemon-reload",
+  "wb reset-failed wb-halter.service",
+  "wb start wb-halter.service"
+ ],
+ "ausgabe": [
+  "werkbank: Start der gescheiterten Dienste von wb: wb-halter.service"
+ ],
+ "rc": 0
+}

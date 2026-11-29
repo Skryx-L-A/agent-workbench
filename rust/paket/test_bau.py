@@ -2500,8 +2500,10 @@ systemctl() {
                 text = text.split("\n", 1)[1]
             else:
                 text = postinst if postinst is not None else lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+                # halter_fuer comes from step 2c (the user of step 1 when halter.json was written); the case gives it or null
                 text = ('log() { logger -t werkbank-installation "$1"; return 0; }\n'
                         'EINHEITEN="werkbank-kern.service werkbank-bruecke.service wb-halter.service"\n'
+                        + "halter_fuer=" + shlex.quote(fall.get("halter_fuer") or "") + "\n"
                         + text[text.index("# --- nutzerliste begin"):text.index("# --- neustart end")])
             for alt, neu in ersetzen:
                 text = text.replace(alt, neu)
@@ -2623,8 +2625,12 @@ systemctl() {
                         geprueft += 1
                         if not (fall["notiz"] or "").startswith(n + " ") or e not in fall["notiz"].split():
                             self.assertIn((n, e), zurueck)
+                erst = not (fall["argumente"][1:] and fall["argumente"][1])
                 for n, liste in fall["aktiv"].items():
                     for e in set(EINHEITEN_DREI) - set(liste) - set(fall.get("gescheitert", {}).get(n, [])):
+                        # project decision, 29.11.2026: the one start of the holder of halter.json after a first install
+                        if erst and e == "wb-halter.service" and fall.get("halter_fuer") == n:
+                            continue
                         if not (fall["notiz"] or "").startswith(n + " "):
                             self.assertNotIn((n, e), starts)
         self.assertGreaterEqual(geprueft, 6)
@@ -2647,7 +2653,51 @@ systemctl() {
             if self.lauf(fall, postinst=text) != erw:
                 rot.add(name[:-5])
         self.assertEqual(rot, {"neustart-gescheitert-startet", "neustart-gescheitert-neben-laufenden", "neustart-inaktiv-bleibt-aus",
-                               "neustart-gescheitert-start-scheitert", "neustart-alte-notiz-und-gescheitert"})
+                               "neustart-gescheitert-start-scheitert", "neustart-alte-notiz-und-gescheitert",
+                               "neustart-erstinstallation-halter-gescheitert"})
+
+    def rot_mit(self, alt, neu):
+        """The names of the postinst cases that turn red when `alt` (once in postinst) becomes `neu`."""
+        text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        self.assertEqual(text.count(alt), 1, alt)
+        text = text.replace(alt, neu)
+        rot = set()
+        for name in self.namen:
+            with open(os.path.join(self.faelle, name), encoding="utf-8") as d:
+                fall = json.load(d)
+            if fall["skript"] != "postinst":
+                continue
+            with open(os.path.join(self.erwartet, name), encoding="utf-8") as d:
+                erw = json.load(d)
+            if self.lauf(fall, postinst=text) != erw:
+                rot.add(name[:-5])
+        return rot
+
+    def test_the_holder_of_halter_json_starts_once_after_a_first_install(self):
+        """Project decision, 29.11.2026 (contract "Start der Dienste ohne Neuanmeldung", cases `neustart-erstinstallation-*`): after a first
+        install step 4b starts the holder of the user of halter.json once, when its user manager runs and the unit neither runs nor failed.
+        halter_fuer is set only after step 2c wrote halter.json."""
+        postinst = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        self.assertIn('    if halter_json; then ss_halter; halter_fuer=$nutzer; else log "werkbank: halter.json nicht geschrieben"; fi\n', postinst)
+        self.assertLess(postinst.index('halter_fuer=""\n'), postinst.index("halter_fuer=$nutzer"))
+        self.assertEqual(postinst.count("halter_fuer="), 2)
+        block = _block("postinst", "neustart")
+        self.assertIn('[ -z "${2:-}" ] && erstinstallation=1\n', block)
+        self.assertEqual(block.count('systemctl --user --machine="$n@" start "$erst"'), 1)
+        self.assertLess(block.index('start $kaputt'), block.index('start "$erst"'))
+        erst = {n[:-5] for n in self.namen if n.startswith("neustart-erstinstallation-")}
+        self.assertGreaterEqual(len(erst), 9)
+        # counter tests: without the start, with the start after every configure, and for every user of the list
+        self.assertEqual(self.rot_mit('[ -z "${2:-}" ] && erstinstallation=1\n', ":\n"),
+                         {"neustart-erstinstallation-halter-startet", "neustart-erstinstallation-leere-version",
+                          "neustart-erstinstallation-nur-der-nutzer-von-halter-json", "neustart-erstinstallation-start-scheitert"})
+        self.assertEqual(self.rot_mit('[ -z "${2:-}" ] && erstinstallation=1\n', "erstinstallation=1\n"),
+                         {"neustart-upgrade-gestoppter-halter-bleibt-aus"})
+        self.assertEqual(self.rot_mit('[ -n "$halter_fuer" ] && [ "$n" = "$halter_fuer" ]', "true"),
+                         {"neustart-erstinstallation-ohne-halter-json", "neustart-erstinstallation-nur-der-nutzer-von-halter-json"})
+        # a unit in a list never gets the second start
+        self.assertEqual(self.rot_mit('*" wb-halter.service "*) ;;', "*\"never\"*) ;;"),
+                         {"neustart-erstinstallation-halter-laeuft-schon", "neustart-erstinstallation-halter-gescheitert"})
 
 
 EINHEITEN_DREI = ("werkbank-kern.service", "werkbank-bruecke.service", "wb-halter.service")
@@ -3174,7 +3224,8 @@ class Schutzstand(unittest.TestCase):
 
     def test_postinst_calls_the_functions_at_their_steps(self):
         text = self.text
-        self.assertIn('    if halter_json; then ss_halter; else log "werkbank: halter.json nicht geschrieben"; fi\n', text, "the date of the holder only after halter.json was written")
+        self.assertIn('    if halter_json; then ss_halter; halter_fuer=$nutzer; else log "werkbank: halter.json nicht geschrieben"; fi\n', text,
+                      "the date of the holder (and the user of the start after a first install) only after halter.json was written")
         self.assertIn('vorgabe_json || log "werkbank: vorgabe.json nicht geschrieben"\nss_firmendatei\n', text)
         self.assertIn('    echo "werkbank-einschluss: Probelauf gruen"\n    ss_einschluss\n    return 0\n}\neinschluss\n', text, "the date only after the green trial run")
         nach = text.index("\n}\neinschluss\n")

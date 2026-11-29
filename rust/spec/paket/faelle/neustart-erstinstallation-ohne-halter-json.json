@@ -1,0 +1,28 @@
+{
+ "beschreibung": "Projektentscheid, 29.11.2026: halter.json wurde nicht geschrieben (kein sudo-Nutzer oder Fehler in Schritt 2c): kein Start, denn der Halter endete ohne seine Konfiguration mit 78",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure"
+ ],
+ "umgebung": {},
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": []
+ },
+ "scheitert": {},
+ "notiz": null,
+ "halter_fuer": null
+}

@@ -241,6 +241,12 @@ fn nach_dem_neustart_keine_kennung_deren_ordner_besteht() {
     let mut v = Probe::neu(&w.socket(), false);
     assert_eq!(starten(&mut v, &gut()).as_deref(), Ok("s-2"));
     warte_zustand(&mut v, "s-2", "laeuft");
+    // as in the first run: the child makes its folder only after its start, so the end of the service waits for it
+    let ende = Instant::now() + Duration::from_secs(10);
+    while !sitzungen.join("s-2").is_dir() {
+        assert!(Instant::now() < ende, "the child made no folder s-2");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     assert_eq!(v.zustand()["dienst"]["gestartet"], json!(2));
     drop(v);
     p.signal("TERM");

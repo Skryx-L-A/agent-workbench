@@ -654,6 +654,7 @@ impl Dienst {
             self.flush_alle();
             self.takt_pruefen();
             self.kill_pruefen();
+            self.startfristen_pruefen();
             self.waisen_pruefen();
             self.entfernte_wegnehmen();
             if self.fatal {
@@ -934,12 +935,15 @@ impl Dienst {
         let mut frei_von = None;
         // `lauf` of the session sent the line `laeuft` (the service may have read it only at the end of the child)
         let mut laeuft_am_ende = false;
+        // Nachtrag "Modellwahl beim Start", point 2: the answer to the orchestrator of a worker that ends before it was given
+        let mut antwort = None;
         match x {
             Ereignis::Invers { an, .. } => s.invers = *an,
             Ereignis::KlammerPaste { an } => s.bracketed_paste = *an,
             Ereignis::Kindende { code } => {
                 let (code, laeuft) = s.ende_auswerten(*code);
                 laeuft_am_ende = laeuft;
+                antwort = crate::anfordern::antwort_am_ende(s, laeuft);
                 gemeldet = Some(Ereignis::Kindende { code });
                 if s.lauf_endete_vor_dem_kind() {
                     frei_von.clone_from(&s.angaben.fortsetzung_von);
@@ -965,6 +969,9 @@ impl Dienst {
         let x = gemeldet.as_ref().unwrap_or(x);
         let sid = s.sid.clone();
         self.fortsetzung_freigeben(frei_von.as_deref(), sid.as_deref());
+        if let Some((orchestrator, zeile)) = antwort {
+            self.meldung_antworten(&orchestrator, &zeile);
+        }
         let mut e = x.zu_json();
         e["t"] = json!(self.jetzt());
         e["sitzung"] = json!(sid);
@@ -1211,6 +1218,8 @@ impl Dienst {
         if gestartet {
             self.schutz_gestartet();
         }
+        // Nachtrag "Modellwahl beim Start", point 2: `frei <sitzung>` to the orchestrator once its worker sent `laeuft`
+        self.startantworten_laeuft();
         self.anforderungen_abholen();
     }
 
@@ -1978,6 +1987,12 @@ impl Dienst {
             return self.ziel_ablehnen(&ziel, &Abgelehnt::fest("einst_unlesbar"));
         };
         self.startwahl_aus(&einst, None, true);
+        // Nachtrag "Modellwahl beim Start", point 3: a start without the mark of a worker takes the fallback before the start file is
+        // written; the start in that form goes through stages 1 to 18 again, and a refusal there is the answer
+        let (anfrage, rueckfall) = match self.rueckfall(&anfrage, start, &einst, worker.is_some()) {
+            Ok(x) => x,
+            Err(a) => return self.ziel_ablehnen(&ziel, &a),
+        };
         if let Err(a) = start_pruefen(&anfrage, &einst) {
             return self.ziel_ablehnen(&ziel, &a);
         }
@@ -2049,6 +2064,7 @@ impl Dienst {
             start: start.clone(),
             worker,
             alt: alt.map(str::to_owned),
+            rueckfall,
         };
         if self.stelle.is_some() {
             return self.stelle_fragen(w, zusage);
@@ -2072,9 +2088,12 @@ impl Dienst {
             start,
             worker,
             alt,
+            rueckfall,
         } = w;
         let alt = alt.as_deref();
-        let (kind, meldung) = match self.lauf_starten(&kennung, &ordner, &datei) {
+        // point 1 of the Nachtrag "Modellwahl beim Start": a start with `orchestrator` (DI-L1, also after a request on the report
+        // path) is a worker, and only it gets `--worker`
+        let (kind, meldung) = match self.lauf_starten(&kennung, &ordner, &datei, worker.is_some()) {
             Ok(x) => x,
             Err(a) => return self.ziel_ablehnen(&ziel, &a),
         };
@@ -2109,6 +2128,7 @@ impl Dienst {
         );
         sitzung.arbeitsordner = Some(PathBuf::from(arbeitsordner_von(&anfrage)));
         angaben_setzen(&mut sitzung, &anfrage, &start, worker);
+        sitzung.angaben.modellwahl = rueckfall;
         // DI-L3 point 2: the new session names the old one and takes its name; the old one names the new one once it is in the list
         let vorher = alt.and_then(|a| self.finde(a));
         if let (Some(a), Some(v)) = (alt, vorher) {
@@ -2119,7 +2139,12 @@ impl Dienst {
                 .clone_from(&self.sitzungen[v].angaben.name);
         }
         let Ziel::Betrachter(nr) = ziel else {
-            // the run of an orchestrator has no viewer: the list goes to everyone, `frei <kennung>` to the run
+            // the run of an orchestrator has no viewer: the list goes to everyone, `frei <kennung>` to the run once the worker sent
+            // `laeuft` (Nachtrag "Modellwahl beim Start", point 2; the deadline counts from the start of the child)
+            if let Ziel::Meldung(orchestrator) = &ziel {
+                sitzung.antwort_an =
+                    Some((orchestrator.clone(), Instant::now() + self.start_frist()));
+            }
             if !self.gestartet_aufnehmen(sitzung, u64::MAX, n, nummer) {
                 // Windows: the child had no job and is ended (section 21a point 4); the refusal went to no viewer
                 return self.ziel_ablehnen(&ziel, &Abgelehnt::fest("programm_nicht_startbar"));
@@ -2136,7 +2161,8 @@ impl Dienst {
     }
 
     /// The new session is in the list: the cores learn the viewers, the list goes to everyone (with `Agenten` behind it when the
-    /// workers changed, DI-L1 point 4), then `Gestartet` to the sender alone (DI12 point 3.7) or `frei <kennung>` to the run.
+    /// workers changed, DI-L1 point 4), then `Gestartet` to the sender alone (DI12 point 3.7). The run of an orchestrator gets its
+    /// answer later, after the first line of the worker (Nachtrag "Modellwahl beim Start", point 2, `anfordern.rs`).
     fn gestartet_melden(&mut self, ziel: &Ziel, kennung: &str) {
         let k = self.sitzungen.len() - 1;
         let t = self.jetzt();
@@ -2151,9 +2177,7 @@ impl Dienst {
                 let gestartet = json!({"t": self.jetzt(), "art": "Gestartet", "sitzung": kennung});
                 self.nachricht_an(*nr, &gestartet, None);
             }
-            Ziel::Meldung(orchestrator) => {
-                self.meldung_antworten(orchestrator, format!("frei {kennung}\n").as_bytes());
-            }
+            Ziel::Meldung(_) => {}
         }
     }
 
@@ -2207,13 +2231,14 @@ impl Dienst {
         kennung: &str,
         ordner: &Path,
         datei: &Path,
+        worker: bool,
     ) -> Result<(traeger::Kind, Meldeweg), Abgelehnt> {
         let meldung_pfad = ordner.join(SOCKET_NAME);
         let Ok(mut meldung) = Meldeweg::binden(&meldung_pfad) else {
             crate::loeschen::sitzung_entfernen(self.wurzel.as_fd(), kennung);
             return Err(Abgelehnt::fest("meldung_kanal"));
         };
-        let kind = KindStart::von_lauf(&self.cfg, datei, &meldung_pfad)
+        let kind = KindStart::von_lauf(&self.cfg, datei, &meldung_pfad, worker)
             .ok_or(())
             .and_then(|ks| kind_starten(&ks, self.huelle.as_deref()).map_err(|_| ()));
         let Ok(kind) = kind else {

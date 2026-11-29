@@ -66,6 +66,12 @@ Diese Werte werden nie abgeschrieben: Jeder wird auf eine feste Liste abgebildet
 „der Halter speichert sie nicht“ entfällt. Es ändern sich die Abschnitte 2.3, 4, 9 und 14; kein Fall der Formen `anfrage`,
 `antwort` und `konfig` ändert sich.
 
+**Nachtrag Eigene Abfrage (Entscheid des Betreibers, 29.11.2026; Vertrag `modellwahl`, Abschnitt 3):** Die erste Messung der Liste
+darf nicht an einem Start der CLI hängen. Der Halter fragt darum `GET /models` selbst ab, nach einer Anmeldung und wenn keine
+gültige Liste vorliegt, mit einer Begrenzung gegen Schleife und Last (Abschnitt 4, Punkt „Eigene Abfrage“). Der Satz „Der Halter
+fragt nie selbst ab“ entfällt. Es ändern sich die Abschnitte 4, 7, 9 und 14 (OPEN 26 (a)); kein Fall der Formen `anfrage`,
+`antwort` und `konfig` ändert sich.
+
 Der Vertrag steht vor dem Code. Dieser Stand enthält die sichtbaren Fälle. Verdeckte Fälle und Mutanten folgen mit dem
 Bau. Was nur auf einem System prüfbar ist, steht als Außentest in Abschnitt 11: W für die Windows-VM, L für den Linux-Baurechner, M für
 den Mac.
@@ -721,10 +727,12 @@ das Feld; `werkbank-pruefen` soll ein gesetztes Feld als Befund melden (OPEN 24)
   `GET /models` des Ziels von copilot immer, nicht nur hinter dem Schalter, und legt die Liste des Vertrags `modellwahl` als Datei ab.
   Die Zeile `halter.antwortform` bleibt hinter dem Schalter; ohne ihn steht keine Diagnose im Journal.
   - **Wann.** Bei jedem `modell.aufruf` mit genau `GET /models` an einem Ziel, dessen `schluessel` `anmeldung.copilot` ist. Andere
-    Ziele, andere Pfade und `modell.strom` messen nie. Der Halter fragt nie selbst ab: Die Copilot CLI ruft `GET /models` bei jedem
-    Start über die Brücke (gemessen in einem früheren Lauf mit Konto, CLI 1.0.88); eine eigene Abfrage wäre eine Anfrage ohne Aufrufer außerhalb der
-    Prüfreihenfolge (Abschnitt 7), mit dem gehaltenen Token. Die Pfadprüfung (Stufe 15) läuft vorher unverändert; ohne Regel
-    `GET /models` in `pfade` erreicht keine Anfrage das Ziel, und es gibt keine Messung.
+    Ziele, andere Pfade und `modell.strom` messen nie. Die Copilot CLI ruft `GET /models` bei jedem Start über die Brücke (gemessen
+    in einem früheren Lauf mit Konto, CLI 1.0.88). Dazu fragt der Halter nach einer Anmeldung und ohne gültige Liste selbst ab
+    (Punkt „Eigene Abfrage“). Die Pfadprüfung (Stufe 15) läuft vorher unverändert; ohne Regel `GET /models` in `pfade` erreicht
+    keine Anfrage das Ziel, und es gibt keine Messung. alt (bis 29.11.2026): „Der Halter fragt nie selbst ab; eine eigene Abfrage
+    wäre eine Anfrage ohne Aufrufer außerhalb der Prüfreihenfolge (Abschnitt 7), mit dem gehaltenen Token.“ Grund: Die erste
+    Messung darf nicht an einem Start der CLI hängen (Entscheid des Betreibers, 29.11.2026).
   - **Liste.** Nach dem vollständigen Körper liest der Halter die Kopie wie im Punkt „Werte“ und „Effort und Modellliste“: Tokenmuster
     zuerst, dann das Wortmuster, je Name die Werte des ersten Elements. Daraus bildet er die Liste nach Vertrag `modellwahl`,
     Abschnitt 3 „copilot“: dort die Abbildung und die Gründe, die Namensregel (Abschnitt 2) noch einmal, höchstens 200 Einträge.
@@ -768,6 +776,46 @@ das Feld; `werkbank-pruefen` soll ein gesetztes Feld als Befund melden (OPEN 24)
   - **Keine Geheimnisse.** Die Dateien tragen nur Namen, die der Halter nach Punkt „Werte“ durchließ, und Werte fester Listen.
     Ein gehaltenes Geheimnis im Körper stoppt die Leck-Sperre (Abschnitt 8), bevor eine Liste entsteht; die Liste ist dann
     `nicht_geprueft`. Kein Kopf, kein Token, kein Text der Antwort außer den Namen.
+  - **Eigene Abfrage (Entscheid des Betreibers, 29.11.2026; Vertrag `modellwahl`, Abschnitt 3).** Der Halter fragt `GET /models`
+    selbst ab, wenn das gehaltene Token neu ist oder keine gültige Liste vorliegt. Die Abfrage liest nur und sendet keine
+    Chat-Anfrage; im Lauf mit Konto vom 28.11.2026 kostete ein `GET /models` der CLI gemessen 0 Einheiten (chat 199/200 vorher und
+    nachher). Die eigene Abfrage selbst ist mit Konto noch nicht gemessen.
+    - **Auslöser.** Ein eigener Faden des Halters sieht sofort nach dem Start nach, danach alle 60 s. Grund: Die Annahmeschleife
+      bleibt frei, auch wenn das Ziel bis zur Frist (Abschnitt 3) nicht antwortet. Kein Port, kein Recht, kein Ordner kommt hinzu.
+    - **Ziel.** Genau das eine Ziel aus `halter.json`, dessen `schluessel` `anmeldung.copilot` ist und dessen `pfade` eine Regel
+      haben, die `GET /models` deckt (wie Stufe 15). Gibt es keines oder mehr als eines, fragt der Halter nie selbst ab.
+    - **Anmeldung.** Der Halter liest `anmeldung.copilot` bei jedem Nachsehen neu aus der Ablage. Er merkt sich nur den SHA-512 des
+      Werts, nur im Speicher. Weicht er vom zuletzt gesehenen ab, gilt das Token als neu; der erste Blick nach dem Start zählt nicht
+      als neu. Ein neues Token bleibt vorgemerkt, bis eine eigene Abfrage lief. Ohne Token fragt der Halter nicht. Grund:
+      `werkbank-anmelden` legt nur die Datei ab (Abschnitt 2.3) und meldet dem Halter nichts.
+    - **Gültige Liste.** Die Datei `copilot-copilot.json` besteht die Regel der Leser (Punkt „Leser“, höchstens 262144 Byte), ist
+      ein JSON-Objekt mit `fassung` 1 und `stand` `gemessen`, und `gemessen_ms` liegt in `[jetzt − 86400000, jetzt]`, die Grenze
+      eingeschlossen (Vertrag `modellwahl`, Abschnitt 3). Sonst liegt keine gültige Liste vor: Die Datei fehlt, ist falsch, ist
+      `nicht_geprueft` oder älter als 24 h.
+    - **Begrenzung.** Zwischen zwei eigenen Abfragen liegen mindestens 10 min, auch für ein neues Token. Nach dem n-ten Fehler in
+      Folge wartet der Halter 10 min · 2^(n−1), höchstens 6 h. Fehler sind eine Liste `nicht_geprueft` und ein gescheitertes Ablegen.
+      Ein Erfolg setzt den Zähler zurück, ein neues Token ebenso. Springt die Uhr zurück, beginnt der Abstand neu. Grund: keine
+      Schleife und keine Last am Ziel; nach einem Erfolg fragt der Halter erst wieder, wenn die Liste älter als 24 h ist.
+    - **Anfrage.** Genau `GET <praefix>/models`, ohne Abfrageteil, ohne Körper und ohne Köpfe aus einer Anfrage. Methode und Pfad
+      sind feste Werte des Baus; ein anderer Pfad und ein Chat-Aufruf sind dort nicht erreichbar. Der Halter baut die Zeilen wie bei
+      jedem Aufruf: `host`, `accept-encoding: identity`, der Kopf des Ziels mit dem Wert von `anmeldung.copilot`, `connection:
+      close`. Es gelten die Fristen zum Ziel (Abschnitt 3).
+    - **Antwort.** Die Antwort geht an niemanden. Ein gehaltenes Geheimnis in einem Kopf oder im Körper stoppt sie an der Leck-Sperre
+      (Abschnitt 8, Journalzeile und Kettenzeile nach Abschnitt 9). Eine komprimierte Antwort und ein abgebrochener Körper geben
+      `antwort_ungueltig`. Sonst liest der Halter die Kopie wie bei der Messung durch die CLI (Punkt „Liste“) und legt die Liste über
+      denselben Schreiber ab (Punkt „Schreiben“, „Fail closed“). Die Namen ersetzen die Liste im Speicher für das Ziel (Punkt
+      „Modell der Anfrage“). „Zuletzt angefragt“ bleibt unverändert. Eine Zeile `halter.antwortform` schreibt die eigene Abfrage
+      nie, auch mit Schalter.
+    - **Journal.** Je eigener Abfrage genau eine Zeile `halter.eigenabfrage` (Abschnitt 9).
+    - **Abweichungen von der Prüfreihenfolge** stehen in Abschnitt 7.
+    - **Fälle.** Wie beim Punkt „Fälle“ kennt das Fallformat keine Antwort des Ziels und keine Uhr. Die Regeln prüfen die Tests im
+      Bau: `eigenabfrage::tests` (`gueltige_liste_mit_grenzen`, `abstand_verdoppelt_bis_sechs_stunden`,
+      `erster_blick_und_ohne_token`, `anmeldung_einmal_auch_mit_gueltiger_liste`, `anmeldung_wartet_den_abstand_ab`,
+      `rueckzug_nach_fehlern`, `uhr_rueckwaerts`, `zeile_ohne_pfad_und_wert`), `modellwahl::tests::datei::lesen_nur_nach_der_regel_der_leser`
+      und `tests/dienst.rs` `eigenabfrage_nach_anmeldung_genau_einmal`, `eigenabfrage_nur_ohne_gueltige_liste`,
+      `eigenabfrage_bei_liste_nicht_geprueft_oder_falschen_rechten`, `eigenabfrage_fehler_mit_rueckzug`,
+      `eigenabfrage_gescheitertes_ablegen_ist_ein_fehler`, `eigenabfrage_leck_kompression_und_abbruch`,
+      `eigenabfrage_nur_am_einen_ziel_von_copilot` und `eigenabfrage_schleife_fragt_sofort_und_endet`.
   - **Schritt II (Vorschlag, nicht gebaut).** Unter dem Systemnutzer `wb-halter` liest die Person `/var/lib/wb-halter/` nicht
     (`StateDirectoryMode=0700`, Paketvertrag Teil A2). Vorschlag: eigener Ordner `/var/lib/wb-halter-modellwahl/`
     (`wb-halter:wb-halter`, 0755, Dateien 0644) aus `tmpfiles.d`; dann liest die Person und schreibt nicht. Entscheidet der Bau von
@@ -1094,6 +1142,23 @@ Brücke reichen nur den Code weiter.
 Stufen 1 bis 27 laufen, bevor irgendetwas das Ziel erreicht. Ab Stufe 28 ist der Aufruf gesendet; bei `mcp.aufruf` mit
 Schein ist der Schein dann verbraucht. Client-seitig gibt es dazu `halter.dienst_unecht` (Abschnitt 2.1).
 
+**Eigene Abfrage (Entscheid des Betreibers, 29.11.2026; Abschnitt 4, Punkt „Eigene Abfrage“).** Die eigene Abfrage von
+`GET /models` hat keine Zeile und keinen Aufrufer. Sie weicht so von der Reihenfolge ab:
+
+- Stufen 1 und 3 bis 13 entfallen. Es gibt keine Zeile; Methode, Pfad, Abfrageteil, Köpfe und Körper sind feste Werte des Baus.
+- Stufen 2 und 7 entfallen. Es gibt keinen Peer und keine Rolle; der Halter selbst löst aus. Grund: Außer `halter.json` (root-eigen,
+  Abschnitt 2.3) und der eigenen Ablage bestimmt nichts von außen die Anfrage.
+- Stufe 14: Der Halter wählt das Ziel nach Schlüssel und Regel, nicht nach einem Namen. Kein oder mehr als ein passendes Ziel heißt
+  keine Abfrage.
+- Stufe 15 gilt unverändert über dieselbe Regel. Ohne passende Regel fragt der Halter nicht; eine Kettenzeile
+  `halter.pfad_verboten` gibt es dann nicht, weil nichts abgelehnt wird.
+- Stufen 16 und 17: Das Token ist `anmeldung.copilot` der eigenen Ablage, also der Kennung des Halters (in Schritt I die Person).
+  Ohne Token keine Abfrage und keine Zeile.
+- Stufen 18 bis 27 entfallen wie bei jedem `modell.aufruf`.
+- Stufen 28 bis 31 gelten. Statt einer Fehlerantwort an die Brücke steht das Ergebnis in der Liste und in der Zeile
+  `halter.eigenabfrage` (Abschnitt 9). Ein Treffer der Leck-Sperre schreibt die Kettenzeile `halter.leck_gesperrt` mit `op`
+  `modell.aufruf` und dem Namen des Ziels.
+
 ## 8. Was nie herausgeht (A14, A93, A106)
 
 - Kein Wert eines Geheimnisses in einer Antwort, einem Fehlertext, einer Protokollzeile, dem Ereignisprotokoll, argv oder
@@ -1181,6 +1246,17 @@ der Gruppe), in Schritt II `/var/lib/wb-halter/`.
 **Modellliste (Entscheid des Betreibers, 28.11.2026).** Ein gescheitertes Ablegen der Modellliste oder von „zuletzt angefragt“ gibt je
 Fehler genau eine Journalzeile `halter.modellwahl_fehler` mit `datei` und `klasse` (Abschnitt 4, Punkt „Modellliste ablegen“), nie eine
 Kettenzeile. Die Dateien selbst liegen in `halter/modellwahl/` neben der Kette.
+
+**Eigene Abfrage (Entscheid des Betreibers, 29.11.2026).** Jede eigene Abfrage von `GET /models` (Abschnitt 4, Punkt „Eigene
+Abfrage“) schreibt ins Journal genau eine Zeile: `halter.eigenabfrage: ` und das kanonische JSON-Objekt (RFC 8785) mit genau
+`anlass` (`anmeldung` oder `liste`), `ergebnis` (`gemessen`, `quelle_nicht_erreichbar`, `antwort_ungueltig` oder
+`leck_gesperrt`) und `status` (HTTP-Status des Ziels, `null` vor seinem Kopf), dann LF. Kein Pfad, kein Kopf, kein Name, kein
+Wert, kein Token. `ergebnis` nennt die Messung; ein gescheitertes Ablegen meldet daneben `halter.modellwahl_fehler`. Die Zeile
+steht nicht in der Kette; es gibt keine neue Art im Register von Vertrag 5. Beispiel:
+
+```
+halter.eigenabfrage: {"anlass":"anmeldung","ergebnis":"gemessen","status":200}
+```
 
 ## 10. Was der Halter vom Einschluss annimmt
 
@@ -1409,9 +1485,12 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
 25. **Antwortform eines Stroms (Nachtrag Erststart).** `GET /responses` ist ein WebSocket (`modell.strom`); die Diagnose liest nur
     Körper von `modell.aufruf`. Wie die Form der Nachrichten eines Stroms gemessen wird (je Textrahmen, Vereinigung der Namen), ist
     nicht festgelegt. Bis dahin bleibt `GET /responses` zu.
-26. **Modellliste (Entscheid des Betreibers, 28.11.2026).** (a) Ohne Lauf von copilot in 24 h ist die Liste „nicht geprüft“, und ein
-    Worker bricht ab (Vertrag `modellwahl`, Abschnitt 5). Eine eigene Abfrage des Halters gibt es nicht; sie wäre ein neuer
-    Entscheid. (b) Der Leser (Vertrag 1, Schritt 4b; Vertrag `dienst`) ist nicht gebaut. (c) Ort und Rechte in Schritt II sind ein
+26. **Modellliste (Entscheid des Betreibers, 28.11.2026).** (a) **aufgelöst** (Entscheid des Betreibers, 29.11.2026): Der Halter
+    fragt nach einer Anmeldung und ohne gültige Liste selbst ab (Abschnitt 4, Punkt „Eigene Abfrage“). alt: „Ohne Lauf von copilot
+    in 24 h ist die Liste ‚nicht geprüft‘, und ein Worker bricht ab (Vertrag `modellwahl`, Abschnitt 5). Eine eigene Abfrage des
+    Halters gibt es nicht; sie wäre ein neuer Entscheid.“ Offen bleibt die Messung mit Konto: ob das echte Ziel ohne die Köpfe der
+    CLI mit 200 antwortet (die Köpfe der CLI bei `GET /models` sind nicht gemessen) und dass die eigene Abfrage keine Einheit
+    kostet. Antwortet es mit 400 oder 401, bleibt die Liste `antwort_ungueltig`, und die Begrenzung hält die Last klein. (b) Der Leser (Vertrag 1, Schritt 4b; Vertrag `dienst`) ist nicht gebaut. (c) Ort und Rechte in Schritt II sind ein
     Vorschlag ohne Messung. (d) Zwei Ziele mit `anmeldung.copilot` und Regel `GET /models` schrieben in dieselbe Datei. Nach
     Abschnitt 4 trägt nur der Modell-Host die Regel `GET /models` (hergeleitet aus dem Vertragstext, nicht am Paket gemessen).
 

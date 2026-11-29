@@ -123,22 +123,28 @@ Anfrage“). Der Halter kennt keine Sitzung; die Ansicht zeigt den Wert darum al
 
 ### copilot
 
-- **Quelle.** Die Antwort auf `GET /models` am Modell-Host des Ziels `copilot`, die die Copilot CLI bei jedem Start selbst abruft.
-  Nur der Halter sieht sie, denn nur er hält das Token. Er schreibt heute je gemessene Antwort eine Zeile `halter.antwortform` mit
+- **Quelle.** Die Antwort auf `GET /models` am Modell-Host des Ziels `copilot`, die die Copilot CLI bei jedem Start selbst abruft
+  oder der Halter selbst abfragt (Punkt „Schreiber“). Nur der Halter sieht sie, denn nur er hält das Token. Er schreibt heute je gemessene Antwort eine Zeile `halter.antwortform` mit
   `modelle` (je Name `policy.state`, `model_picker_enabled`, `capabilities.supports.reasoning_effort`; Vertrag `halter`, Abschnitt
   4, Punkt „Modellliste“; `rust/crates/halter/src/antwortform.rs`, `Modell` und `modelle_json`).
 - **Abbildung.** `verfuegbar` ist `ja` genau bei `policy.state` gleich `enabled` und `model_picker_enabled` gleich `true`. Die
   übrigen Fälle stehen in der Tabelle der Gründe. `efforts`: die Stufen des Halters (`none`, `low`, `medium`, `high`, `xhigh`, `max`)
   aus `capabilities.supports.reasoning_effort`; fehlt das Feld, `[]`; hat es eine andere Form, `null`.
-- **Wann gemessen.** Nur während eines Laufs von copilot, denn erst die CLI ruft `GET /models`. Vor dem ersten Start gibt es keine
-  Messung: `stand` ist `nicht_geprueft`, `grund` `keine_messung`.
+- **Wann gemessen.** Während jedes Laufs von copilot, denn die CLI ruft `GET /models` bei jedem Start. Dazu fragt der Halter selbst
+  ab: nach einer Anmeldung (das gehaltene Token ist neu) und wenn keine gültige Liste vorliegt (fehlt, `nicht_geprueft` oder älter
+  als die Höchstdauer), höchstens einmal je 10 min und nach Fehlern mit wachsendem Abstand bis 6 h (Entscheid des Betreibers,
+  29.11.2026; Vertrag `halter`, Abschnitt 4, Punkt „Eigene Abfrage“). Ohne Token gibt es keine Messung: `stand` ist
+  `nicht_geprueft`, `grund` `keine_messung`. alt: „Nur während eines Laufs von copilot, denn erst die CLI ruft `GET /models`. Vor
+  dem ersten Start gibt es keine Messung.“
 - **Schreiber: der Halter** (Entscheid des Betreibers, 28.11.2026). Er misst `GET /models` des Ziels `copilot` immer, nicht nur hinter
   dem Schalter `erststart_antwortform`, und legt die Liste nach Abschnitt 1 ab. Gebaut (Vertrag `halter`, Abschnitt 4, Punkt
   „Modellliste ablegen“): Gemessen wird jedes `GET /models` an einem Ziel mit dem Schlüssel `anmeldung.copilot`; jede Messung ersetzt
   die Liste, eine gescheiterte mit `nicht_geprueft` (`antwort_ungueltig`, vor dem Kopf des Ziels `quelle_nicht_erreichbar`). Der
-  Halter fragt nie selbst ab. Die Einträge stehen in Bytefolge der Namen, der Reihenfolge der Zeile des Halters. `verworfen` zählt
-  auch die Namen, die der Halter schon verwarf, und jeden doppelten. alt: „Heute misst er nur hinter dem Schalter und hält die Liste
-  nur bis zum Ende seines Laufs; beides ändert der Bau.“
+  Halter fragt auch selbst ab, nur mit genau `GET /models` und nie mit einem Chat-Aufruf (Entscheid des Betreibers, 29.11.2026;
+  Vertrag `halter`, Abschnitt 4, Punkt „Eigene Abfrage“); die Liste geht über denselben Schreiber. alt (bis 29.11.2026): „Der
+  Halter fragt nie selbst ab.“ Grund: Die erste Messung darf nicht an einem Start der CLI hängen. Die Einträge stehen in Bytefolge
+  der Namen, der Reihenfolge der Zeile des Halters. `verworfen` zählt auch die Namen, die der Halter schon verwarf, und jeden
+  doppelten. alt: „Heute misst er nur hinter dem Schalter und hält die Liste nur bis zum Ende seines Laufs; beides ändert der Bau.“
 - **Höchstdauer: 24 Stunden** (86 400 000 ms) ab `gemessen_ms`, an der Grenze einschließlich (Entscheid des Betreibers,
   28.11.2026). Danach, und wenn `gemessen_ms` nach dem Zeitpunkt der Wahl liegt, gilt sie als `nicht_geprueft`. Grund: Die Freigabe
   eines Modells (`policy`) kann sich jederzeit ändern, und jeder Lauf von copilot misst neu.
@@ -387,7 +393,7 @@ Folgen der Messung:
 | Vertrag | Bedarf |
 |---|---|
 | `start` (Vertrag 1) | Schritt 4b, die Codes, `worker_ohne_modell` und die Option `--worker` stehen dort. Startform `pi`: `"reasoning": true`, wenn die Liste für das Modell `thinking` meldet (Abschnitt 3). Gebaut: `--worker`, Schritt 4b und `reasoning` beim Worker; nicht gebaut: `worker_ohne_modell` (Dienst). |
-| `halter` | gebaut: `GET /models` des Ziels `copilot` immer messen, nicht nur hinter `erststart_antwortform`; die Liste und „zuletzt angefragt“ nach Abschnitt 1 dauerhaft ablegen (Vertrag `halter`, Abschnitt 4, Punkt „Modellliste ablegen“). |
+| `halter` | gebaut: `GET /models` des Ziels `copilot` immer messen, nicht nur hinter `erststart_antwortform`; die Liste und „zuletzt angefragt“ nach Abschnitt 1 dauerhaft ablegen (Vertrag `halter`, Abschnitt 4, Punkt „Modellliste ablegen“). Gebaut: nach einer Anmeldung und ohne gültige Liste `GET /models` selbst abfragen, mit Begrenzung (Vertrag `halter`, Abschnitt 4, Punkt „Eigene Abfrage“; Entscheid des Betreibers, 29.11.2026). |
 | `dienst` | `--worker` setzen; Rückfall vor dem Schreiben der Startdatei entscheiden; Hinweis und „zuletzt angefragt“ in der Sitzungsliste; Frist und Antwort an den Orchestrator (Vertrag 1). Nicht gebaut. Der Leser bietet dafür `modellwahl::liste_fuer(harness, route, heim, uid, jetzt_ms)`, `modellwahl::lage(liste, harness, modell, effort, jetzt_ms)` und `modellwahl::entscheiden(lage, worker, modell, route_modell, grenze)` mit `Entscheid::Rueckfall { weg, modell, hinweis }`. |
 | `einstellungen` | keiner; die Grenze bleibt, wie sie ist. |
 | `halter` (Lage 1, Abschnitt 5) | eigene Abfrage `GET /models` des Ziels `copilot`, nur lesend und ohne Chat-Anfrage. Auslöser: nach der Anmeldung und immer, wenn keine gültige Liste vorliegt (keine, ungültig, `nicht_geprueft`, älter als die Höchstdauer). Das Ergebnis legt er wie jede Messung nach Abschnitt 1 ab. Ob der Dienst die Abfrage vor einem Start anstößt und wie lange er darauf wartet, legt Vertrag `halter` fest; auf eine Messung durch die CLI wartet kein Start. |

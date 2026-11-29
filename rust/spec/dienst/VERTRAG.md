@@ -1899,6 +1899,127 @@ Grundlage: Projektentscheid vom 27.11.2026 (Einen Worker startet der Orchestrato
     - `frei_nach_ende_des_orchestrators`: Der Dienst prüft nach `frei` und nach `gestartet` nicht, ob der Orchestrator noch läuft.
     Die gemessenen Ergebnisse stehen im Ergebnis des Baus, nicht in diesem Vertrag.
 
+## Nachtrag: Modellwahl beim Start (28.11.2026)
+
+Grundlage: Vertrag 1 (`rust/spec/start/README.md`), Abschnitt „Modell oder Effort beim Worker nicht wählbar“ (Option `--worker`, Frist
+des Dienstes für einen Worker-Start), und Vertrag `modellwahl` (`rust/spec/modellwahl/README.md`), Abschnitt 5 und die Zeile `dienst`
+der Bedarfstabelle, Entscheide des Betreibers vom 28.11.2026. Dieser Nachtrag ändert DI12 Punkt 3, Abschnitt 18 Punkt 2 und Punkt 2 des
+Nachtrags „Worker-Start durch den Orchestrator (Stufe 2)“ an den unten genannten Stellen; sonst gilt alles unverändert. Die Regeln stehen in
+`rust/crates/dienst/src/sitzung.rs` (`KindStart::von_lauf`), `src/anfordern.rs` (Antwort und Frist), `src/rueckfall.rs` (Rückfall) und
+in deren Anbindung (`dienst.rs`, `startdatei.rs`, `verwaltung.rs`). `worker_ohne_modell` (DI-L1 Punkt 2) ist schon gebaut und bleibt
+unverändert; dieser Nachtrag baut es nicht noch einmal.
+
+1. **`--worker` im Aufruf.** Ein Start mit `orchestrator` (DI-L1), auch der Start nach `frei` über den Meldeweg, ist ein Worker. Sein Kind
+   bekommt `argv = [lauf.programm, "--meldung", <pfad von meldung.sock>, "--worker", <pfad der start.json>]` (genau fünf Einträge).
+   Jeder andere Start behält die vier Einträge von Abschnitt 18 Punkt 2. Jeder Start von `lauf` trägt `--meldung` (Abschnitt 18 gilt für
+   jede Sitzung aus `Starten`); einen Worker-Start ohne `--meldung` gibt es darum nicht. Das feste Kindprogramm `wb-dienst --kind lauf`
+   (Abschnitt 18 Punkt 7) lässt `--worker` direkt nach dem Paar `--meldung <pfad>` ebenfalls weg und liest beide Formen gleich; die
+   Fälle und Erwartungen bleiben unverändert.
+2. **Antwort an den Orchestrator und Frist.** Dieser Punkt ersetzt im Nachtrag „Worker-Start durch den Orchestrator (Stufe 2)“, Punkt 2,
+   den Satz „Gelingt der Start, bekommt der Lauf `frei <sitzung>`“. Nach dem Start des Kindes eines Workers aus dem Meldeweg antwortet der
+   Dienst dem Lauf des Orchestrators erst nach dem Ergebnis von „Lauf starten“:
+   - `laeuft` als erste Zeile auf der Verbindung des Workers: `frei <sitzung>`, mit der Kennung des Workers. Auch ein `laeuft`, das der
+     Dienst erst beim Kindende liest, gibt `frei`.
+   - eine Code-Zeile (Abschnitt 18 Punkt 4): `abgelehnt <grund>` mit dem Grund unverändert, etwa `abgelehnt lauf.modell_nicht_waehlbar`.
+     Der Dienst wertet die Zeile beim Kindende wie bisher (Abschnitt 18 Punkt 5); eine Zeile außer Form gibt `abgelehnt
+     lauf.meldung_ungueltig`.
+   - keine der beiden Zeilen binnen **330 s** nach dem Start des Kindes: `abgelehnt start_frist`. Der Dienst beendet dann die Sitzung des
+     Workers wie `Beenden` (SIGHUP, bis 1 s, SIGKILL; DI12 Punkt 6, Art des Endes `Beenden`). Die Antwort ist damit gegeben; eine spätere
+     Zeile ändert nichts mehr.
+   - Endet der Worker vor der Frist ohne `laeuft` und ohne Code-Zeile (etwa `lauf` endet vor dem `connect`), kann keine Zeile mehr kommen:
+     Der Dienst antwortet sofort `abgelehnt start_frist` (Festlegung dieses Baus, zu bestätigen; der Orchestrator wartet nicht 330 s
+     auf einen beendeten Lauf).
+   Die 330 s stehen fest im Code (`START_FRIST`). Nur der Prüfbau (Merkmal `pruefbau`) liest den Schlüssel `lauf.start_frist_ms` der
+   Startdatei (ganze Zahl von 1 bis 330000) und setzt damit eine kürzere Frist für die Tests; der ausgelieferte Bau lehnt den Schlüssel
+   als unbekannt ab (Startdatei ungültig, Exitcode 2). Die Anforderung bleibt bis zur Antwort offen (Abschnitt 18, Nachtrag Stufe 1,
+   Punkt 3): Eine zweite gültige Anforderung davor bekommt `abgelehnt anfordern_offen`. Ein Worker, den ein Betrachter mit
+   `orchestrator` startet, hat keinen Meldeweg-Auftraggeber: Für ihn gilt `Gestartet` an den Sender wie bisher, ohne Frist.
+3. **Rückfall beim Menschen.** Ein Start ohne Merkmal Worker (ohne `orchestrator`; auch `Fortsetzen` und `Wiederbeleben` einer solchen
+   Sitzung) entscheidet der Dienst vor dem Schreiben der Startdatei, nach dem Laden der Einstellungen und vor den Stufen 14 bis 18:
+   - Mit `modellwahl::liste_fuer` (bei `copilot` die Datei des Halters unter `lauf.modellwahl.heim` mit der Leser-Regel für die eigene uid,
+     bei `pi` und `opencode` auf einer lokalen Route die Messung des Ziels der Route), `modellwahl::lage` (mit dem weitergegebenen Effort,
+     `start::effort`) und `modellwahl::entscheiden` (ohne Merkmal Worker, mit dem Modell der Route und der Grenze).
+   - In den Lagen 1 bis 4 nimmt er den ersten tragfähigen Weg der Regel „tragfähig“ (Punkt 3a) und schreibt die Startdatei gleich in
+     dessen Form. Weg (a): `modell` ist das Modell der Route, sonst das des Starts. Der Effort folgt dem Weg: `ohne_effort` bei `copilot` den Wert `weglassen` (Vertrag 1, „Effort weglassen“: kein
+     `--reasoning-effort`), bei `pi` und `opencode` `null`; `neutraler_effort` (ein Eintrag der Grenze passt zu Harness und Klasse der
+     Route, gleich welches `modell` er nennt) bei `copilot` `none`, bei `pi` `off`, bei `opencode` `null`. Eine Start-Struktur der
+     Fassung 1 hat kein Feld `effort`: Dort ändert sich nur `modell`, und „Lauf starten“ gibt seinen eigenen Effort weiter (`copilot`:
+     `none`, die CLI sendet dann kein Feld).
+   - Nie der Weg ohne Modell, nie `auto`: Ein Start ohne Modell (Nachtrag zum Start ohne Modell) wird nicht geprüft und bleibt, wie er
+     kam; ergäbe der Rückfall `auto`, bleibt der Start ebenso, wie er kam, und die Prüfung von Vertrag 1 entscheidet.
+   - Die Start-Struktur in der Form des Rückfalls durchläuft danach die Stufen 1 bis 13 und 14 bis 18 unverändert. Eine Ablehnung dort
+     gilt, etwa `start.effort_grenze`, wenn die Grenze `none` nicht erlaubt.
+   - In Lage 5 bleibt der Start, wie er kam, ohne Hinweis.
+3a. **Regel „tragfähig“** (Nachtrag 2, 29.11.2026; Quelle: Vertrag `modellwahl`, Abschnitt 5, „Regel „tragfähig““, Entscheide des
+   Betreibers vom 28.11.2026 und 29.11.2026). `modellwahl::entscheiden` liefert beim Menschen in allen vier Lagen einen Rückfall; die Regel
+   setzt der Dienst um (`rueckfall.rs`, `a_tragfaehig` und `werkbank_wahl`), nicht der Leser. Reihenfolge:
+   1. **Weg (a)** gilt nach der festen Tabelle je Harness: `copilot` nein, `pi` ja, `opencode` ja. Keine Messung beim Start.
+   2. **Weg (b), Wahl der Werkbank:** nicht in Lage 1 und nur mit einer gültigen Liste. Der Dienst nimmt den ersten Eintrag in der
+      Reihenfolge der Liste, der `verfuegbar` `ja` hat, mit dem Effort des Rückfalls nach Abschnitt 4 von Vertrag `modellwahl` wählbar ist
+      (beim Weg `ohne_effort` und `copilot` zählt für `weglassen` der Effort `medium`, sonst der weitergegebene Effort, `start::effort`)
+      und mit dem die Start-Struktur die Prüfung von Vertrag 1 besteht (Stufen 14 bis 18, darunter Stufe 18). Trägt die Route ein festes
+      Modell, zählt nur der Eintrag dieses Modells. Die Startdatei trägt das Modell des Eintrags und den Effort des Wegs.
+   3. **Sonst endet der Start fail closed:** Ablehnung `{"grund": <Hinweis der Lage>, "code": "modellwahl.kein_waehlbares_modell", "text":
+      "kein waehlbares Modell"}` an den Sender, etwa mit `grund` gleich `modellwahl.nicht_geprueft`. Der Dienst schreibt keine Startdatei,
+      legt keinen Ordner der Sitzung an und verbraucht keine Kennung; die Ablehnung kommt vor Stufe 14 und vor der Suche der Kennung. Der
+      Text steht in `text_zu`. Den Hinweis der Lage trägt das Feld `grund`, weil er sagt, ob die Liste fehlt oder kein Modell passt.
+   - Folge: `copilot` endet in Lage 1 (keine, eine alte oder eine ungültige Liste) und in Lage 2 immer, in den Lagen 3 und 4, wenn die
+     Liste keinen passenden Eintrag hat. `pi` und `opencode` nehmen immer Weg (a).
+   - Das Feld `modellwahl` der Liste (Punkt 5) trägt nach Weg (b) zusätzlich `"wahl": "werkbank"`.
+   - Der Rückfall läuft nur mit dem Schlüssel `lauf.modellwahl` und nur für einen Harness mit Liste (`copilot`, `pi`, `opencode`;
+     `modellwahl::anbieter`). Ohne den Schlüssel bleibt jeder Start, wie er kam (alter Stand); so messen die bestehenden Fälle nichts und
+     fragen keinen lokalen Server. Ein Harness ohne Liste (etwa `claude`) bekommt keinen Rückfall und keinen Hinweis (Festlegung dieses
+     Baus, zu bestätigen: Nach Vertrag `modellwahl` Abschnitt 4 wäre er immer Lage 1, und jeder seiner Starts verlöre den Effort).
+   - Die Messung eines lokalen Servers läuft in der Schleife des Dienstes und hält sie je Start höchstens zweimal 2 s an (Vertrag
+     `modellwahl`, Abschnitt 3). Ein Faden dafür ist nicht gebaut.
+   - In den Angaben der Sitzung behält der Dienst die Start-Struktur, wie sie kam; so entscheidet `Fortsetzen` oder
+     `Wiederbeleben` den Rückfall mit der dann gültigen Liste neu. Die Bytes an `sitzung.starten` (Stufe 2, Punkt 3) sind die der
+     geschriebenen Startdatei in der Form des Rückfalls.
+4. **Schlüssel `lauf.modellwahl`** der Startdatei des Dienstes: wahlweise, genau `{"heim": <absoluter Pfad>}`, das Heim des Nutzers,
+   unter dem der Halter die Liste von `copilot` ablegt. Jede andere Form ist ungültig (Exitcode 2, Grund `lauf.modellwahl`).
+5. **Neues Feld der `Sitzungsliste`** (DI12 Punkt 5, DI-L5 Punkt 1): `modellwahl`, nur am Eintrag einer Sitzung, deren Start den Rückfall
+   nahm: `{"hinweis": <Hinweis>, "weg": "ohne_effort" | "neutraler_effort"}`. Nach Weg (b) (Punkt 3a) kommt `"wahl":
+   "werkbank"` hinzu. `hinweis` ist einer der vier Hinweise von Vertrag `modellwahl`, Abschnitt 5 (`modellwahl.nicht_geprueft`, `modellwahl.keine_waehlbar`, `modellwahl.modell_nicht_waehlbar`,
+   `modellwahl.effort_nicht_waehlbar`). Ohne Rückfall fehlt das Feld; jede bestehende Liste bleibt Byte für Byte gleich. Der Bestand
+   (DI-L5 Punkt 3) speichert das Feld nicht; eine Sitzung aus dem Bestand hat es nicht. „Zuletzt angefragt“ des Halters zeigt die Liste
+   noch nicht (offen).
+6. **Bedarf an andere Verträge.**
+   - Vertrag `seite`: Die Ansicht zeigt den Hinweis aus dem Feld `modellwahl` an der Sitzung (Form oben). Gebaut ist das nicht.
+   - Paket: Die Startdatei des Kern-Dienstes trägt `lauf.modellwahl` mit `heim` gleich dem Heim aus `lauf.json` von „Lauf starten“.
+     Ohne den Schlüssel nimmt kein Start des Menschen den Rückfall.
+   - Vertrag 1: Die Abschnitte „Modell oder Effort beim Worker nicht wählbar“ und „Frist des Dienstes“ können „nicht gebaut“ für das
+     Setzen der Option und die Frist auf „gebaut“ ändern.
+   - Vertrag `modellwahl`: die Zeile `dienst` der Bedarfstabelle; die Lesart „nur ein Harness mit Liste“ (Punkt 3) und der Rückfall
+     der Fassung 1 sind zu bestätigen.
+7. **Gegenproben.** Jede muss mindestens einen der genannten Tests rot machen; die gemessenen Ergebnisse stehen im Ergebnis des Baus.
+
+| Gegenprobe | Punkt | Mutant | Test |
+|---|---|---|---|
+| `worker_ohne_merkmal` | 1 | ein Worker bekommt `--worker` nicht | `tests/anfordern.rs`, `nur_ein_worker_bekommt_die_option_worker` |
+| `merkmal_beim_menschen` | 1 | ein Start ohne `orchestrator` bekommt `--worker` | `tests/anfordern.rs`, `nur_ein_worker_bekommt_die_option_worker` |
+| `frei_vor_laeuft` | 2 | `frei` gleich nach dem Start des Kindes, ohne auf `laeuft` zu warten | `tests/anfordern.rs`, `frei_erst_nach_laeuft_und_eine_codezeile_als_ablehnung` |
+| `codezeile_verschluckt` | 2 | eine Code-Zeile gibt `abgelehnt start_frist` statt des Grundes | `tests/anfordern.rs`, `frei_erst_nach_laeuft_und_eine_codezeile_als_ablehnung` |
+| `frist_ohne_ende` | 2 | nach der Frist bleibt die Sitzung des Workers laufen | `tests/anfordern.rs`, `ohne_zeile_bis_zur_frist_endet_der_worker_und_eine_spaete_zeile_aendert_nichts` (nur Prüfbau) |
+| `rueckfall_ohne_modell` | 3 | der Rückfall nimmt den Weg ohne Modell | `tests/modellwahl.rs`, `copilot_endet_ohne_tragfaehigen_rueckfall_und_nimmt_sonst_die_wahl_der_werkbank` |
+| `rueckfall_uebergeht_route` | 3 | der Rückfall übergeht das feste Modell der Route | `tests/modellwahl.rs`, `rueckfall_nimmt_das_feste_modell_der_route` |
+| `rueckfall_beim_worker` | 3 | ein Worker bekommt den Rückfall statt `--worker` | `tests/modellwahl.rs`, `ein_worker_bekommt_keinen_rueckfall_sondern_worker` |
+| `copilot_a_tragfaehig` | 3a | Weg (a) gilt bei `copilot` als tragfähig | `tests/modellwahl.rs`, `copilot_endet_ohne_tragfaehigen_rueckfall_und_nimmt_sonst_die_wahl_der_werkbank` |
+| `ende_mit_startdatei` | 3a | beim Ende entsteht doch eine Startdatei (der Start geht, wie er kam) | `tests/modellwahl.rs`, `copilot_endet_ohne_tragfaehigen_rueckfall_und_nimmt_sonst_die_wahl_der_werkbank` |
+| `b_uebergeht_route` | 3a | Weg (b) nimmt ein anderes Modell als das feste der Route (die Bedingung des festen Modells verkehrt) | `tests/modellwahl.rs`, `rueckfall_nimmt_das_feste_modell_der_route` |
+
+8. **Prüfmittel.** `rust/crates/dienst/tests/anfordern.rs` (das Skript, das `lauf` spielt, liest die Startdatei jetzt aus dem letzten
+   Argument statt aus dem dritten und schreibt seine Argumente nach `argv-<sid>`; neue Arten `code <n> <grund>`, `weg`, `stumm`,
+   `spaet <ms>` und `anfordern-rest`): `nur_ein_worker_bekommt_die_option_worker`, `frei_erst_nach_laeuft_und_eine_codezeile_als_ablehnung`,
+   `ohne_zeile_bis_zur_frist_endet_der_worker_und_eine_spaete_zeile_aendert_nichts`. `rust/crates/dienst/tests/modellwahl.rs` (ein
+   Shell-Skript als Kind, die Liste von `copilot` in einem Heim des Tests, ein lokales Ziel ohne Server): die Tests der Tabelle und
+   `mit_grenze_der_neutrale_effort_und_die_pruefung_danach_gilt`. Einheitstests: `kind_von_lauf_hat_vier_argumente_und_wurzel`
+   (`sitzung.rs`, jetzt auch die Form mit `--worker`), `die_meldung_vor_der_startdatei_wird_weggelassen` (`kindprogramm.rs`, auch
+   `--worker`), `die_frist_ist_fest_330_s` und `die_antwort_am_ende_des_workers` (`anfordern.rs`), `die_frist_des_worker_starts_setzt_nur_der_pruefbau` und
+   `modellwahl_ist_wahlweise_genau_ein_absolutes_heim` (`startdatei.rs`), `a_ist_tragfaehig_nach_der_tabelle`,
+   `der_effort_des_rueckfalls_je_harness_und_weg` und `das_feld_der_liste` (`rueckfall.rs`), `die_texte_der_neuen_gruende` (`starten.rs`,
+   auch `modellwahl.kein_waehlbares_modell`). Kein Fall unter `tests/faelle/` und keine Erwartung unter `tests/erwartet/` ändert sich: Kein
+   Fall setzt `lauf.modellwahl`, und das feste Kindprogramm liest beide Formen des Aufrufs.
+
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen

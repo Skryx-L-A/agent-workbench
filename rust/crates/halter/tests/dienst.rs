@@ -3023,3 +3023,449 @@ fn annahme_bedient_haelt_die_grenze_und_endet_mit_halt() {
     schleife.join().expect("loop");
     let _ = std::fs::remove_dir_all(&o);
 }
+
+// ---- own query of `GET /models` (section 4, "Eigene Abfrage"; decision of the operator, 29.11.2026)
+
+/// A clock of its own for one test of the own query: the tests run side by side, each needs its own time. Gives the
+/// cell and the clock for [`Dienst::neu`].
+macro_rules! eigene_uhr {
+    () => {{
+        static U: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(JETZT);
+        fn lesen() -> i64 {
+            U.load(Ordering::Relaxed)
+        }
+        (&U, lesen as fn() -> i64)
+    }};
+}
+
+const MIN: i64 = 60_000;
+
+/// A target of `halter.json` at `port` on the loopback.
+fn ziel_wert(port: u16, schluessel: &str, pfade: &[&str]) -> Value {
+    json!({"host": "127.0.0.1", "port": port, "tls": false, "praefix": "", "kopf": "authorization",
+        "vorsatz": "Bearer ", "schluessel": schluessel, "pfade": pfade})
+}
+
+/// A server with the targets `ziele` and the clock `uhr` (no connection is made: the tests call one look at a time).
+fn dienst_eigen(heim: &Path, ziele: &Value, uhr: fn() -> i64) -> Arc<Dienst> {
+    let k = json!({"fassung": 1, "konten": {uid().to_string(): {"person": PERSON}}, "rollen": {"bruecke": "wb-test"},
+        "ziele": ziele, "server": {}, "kids": {}});
+    let konfig = konfig::lesen(k.to_string().as_bytes()).expect("konfig");
+    let kette = heim.join("kette");
+    std::fs::create_dir_all(&kette).expect("chain folder");
+    Arc::new(Dienst::neu(
+        konfig,
+        Ablage::neu(heim, uid()),
+        uid(),
+        START,
+        eigene_gid_als("bruecke"),
+        kette,
+        uhr,
+    ))
+}
+
+/// The model host of the first start at `port`: `GET /models` and `POST /chat/completions`.
+fn dienst_modellhost(heim: &Path, port: u16, uhr: fn() -> i64) -> Arc<Dienst> {
+    dienst_eigen(
+        heim,
+        &json!({"copilot": ziel_wert(port, "anmeldung.copilot", &ERSTSTART)}),
+        uhr,
+    )
+}
+
+/// `werkbank-anmelden` lays a token down: the file `anmeldung.copilot` (0600) in the store below `heim`.
+fn token_ablegen(heim: &Path, wert: &str) {
+    let mut g = heim.to_path_buf();
+    for e in halter::ablage::EBENEN {
+        g = g.join(e);
+    }
+    let p = g.join("anmeldung.copilot");
+    std::fs::write(&p, format!("{wert}\n")).expect("token");
+    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600)).expect("mode");
+}
+
+/// A list of the CLI at `gemessen_ms`, laid down by the writer of the holder.
+fn liste_ablegen(heim: &Path, gemessen_ms: i64) {
+    let mut l = echte_liste();
+    l["gemessen_ms"] = json!(gemessen_ms);
+    halter::modellwahl::Ablage::neben(&heim.join("kette"), uid())
+        .schreiben(halter::modellwahl::LISTE, &halter::modellwahl::inhalt(&l))
+        .expect("list");
+}
+
+fn zahl_anfragen(a: &Attrappe) -> usize {
+    a.anfragen.lock().expect("lock").len()
+}
+
+/// The journal line of one own query.
+fn eigen_zeile(anlass: &str, ergebnis: &str, status: Option<u16>) -> String {
+    format!(
+        "halter.eigenabfrage: {}\n",
+        halter::json::kanonisch(&json!({"anlass": anlass, "ergebnis": ergebnis, "status": status}))
+            .expect("canonical")
+    )
+}
+
+/// No value of the answer and no token in the files of the list, the journal lines and the chain.
+fn ohne_werte(heim: &Path, d: &Dienst) {
+    let mut alles = modellwahl_text(heim);
+    alles.extend(kette_text(heim).into_bytes());
+    alles.extend(d.eigenabfrage_letzte().unwrap_or_default().into_bytes());
+    alles.extend(
+        d.modellwahl_fehler_letzte()
+            .unwrap_or_default()
+            .into_bytes(),
+    );
+    for fremd in [
+        "anzeige-wert",
+        "anbieter-wert",
+        "bedingungen-wert",
+        "versatile",
+        MARKE,
+    ] {
+        assert_eq!(zaehlen(&alles, fremd.as_bytes()), 0, "{fremd}");
+    }
+}
+
+/// Case 4 of the order: after a login the holder asks once, with exactly `GET /models` (no query, no body, no other path,
+/// never the chat path of the rules), and lays the list of the contract down; then the list is valid and the same token
+/// gives no further query. Before the login (no token) nothing goes out.
+#[test]
+fn eigenabfrage_nach_anmeldung_genau_einmal() {
+    let (u, uhr) = eigene_uhr!();
+    let json_kopf = "content-type: application/json\r\n";
+    let a = attrappe(vec![vec![http("200 OK", json_kopf, &echte_form())]]);
+    let heim = heim_mit(&[]);
+    let d = dienst_modellhost(&heim, a.port, uhr);
+    assert_eq!(d.eigenabfrage(), None, "no token, no query");
+    u.store(JETZT + MIN, Ordering::Relaxed);
+    assert_eq!(d.eigenabfrage(), None);
+    assert_eq!(zahl_anfragen(&a), 0);
+    assert!(!heim.join("modellwahl").exists());
+    token_ablegen(&heim, MARKE);
+    u.store(JETZT + 2 * MIN, Ordering::Relaxed);
+    let zeile = d.eigenabfrage().expect("the login gives a query");
+    assert_eq!(zeile, eigen_zeile("anmeldung", "gemessen", Some(200)));
+    assert_eq!(d.eigenabfrage_letzte().as_deref(), Some(zeile.as_str()));
+    assert_eq!(d.eigenabfrage_zahl(), 1);
+    let anfragen = a.anfragen.lock().expect("lock").clone();
+    assert_eq!(anfragen.len(), 1);
+    let text = String::from_utf8(anfragen[0].clone()).expect("ascii");
+    assert!(text.starts_with("GET /models HTTP/1.1\r\n"), "{text}");
+    assert!(text.ends_with("\r\n\r\n"), "no body");
+    assert!(text.contains(&format!("\r\nauthorization: Bearer {MARKE}\r\n")));
+    assert!(text.contains("\r\naccept-encoding: identity\r\n"));
+    assert!(!text.to_ascii_lowercase().contains("content-length"));
+    let (l, modus, _) = modellwahl_lesen(&heim, "copilot-copilot.json");
+    assert_eq!(modus, 0o600);
+    let mut erwartet = echte_liste();
+    erwartet["gemessen_ms"] = json!(JETZT + 2 * MIN);
+    assert_eq!(l, erwartet);
+    assert_eq!(d.modellwahl_fehler_zahl(), 0);
+    assert_eq!(d.antwortform_zahl(), 0, "no line of the answer form");
+    // valid list, same token: no further query, also long after the least gap
+    for t in [3, 13, 60, 23 * 60] {
+        u.store(JETZT + t * MIN, Ordering::Relaxed);
+        assert_eq!(d.eigenabfrage(), None, "{t} min");
+    }
+    assert_eq!(zahl_anfragen(&a), 1);
+    assert_eq!(d.eigenabfrage_zahl(), 1);
+    assert_eq!(
+        zaehlen(kette_text(&heim).as_bytes(), b"\n"),
+        0,
+        "a call without a refusal writes no chain line"
+    );
+    ohne_werte(&heim, &d);
+}
+
+/// Case 4: a valid list of the CLI is there, so the first look after the start asks nothing, up to and with the border of
+/// 24 h; one ms later the list is too old and the holder asks once.
+#[test]
+fn eigenabfrage_nur_ohne_gueltige_liste() {
+    let (u, uhr) = eigene_uhr!();
+    let json_kopf = "content-type: application/json\r\n";
+    let a = attrappe(vec![vec![http("200 OK", json_kopf, &echte_form())]]);
+    let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+    liste_ablegen(&heim, JETZT - 60 * MIN);
+    let d = dienst_modellhost(&heim, a.port, uhr);
+    assert_eq!(d.eigenabfrage(), None, "valid list at the start");
+    u.store(JETZT - 60 * MIN + 86_400_000, Ordering::Relaxed);
+    assert_eq!(d.eigenabfrage(), None, "the border of 24 h counts");
+    assert_eq!(zahl_anfragen(&a), 0);
+    let alt = JETZT - 60 * MIN + 86_400_001;
+    u.store(alt, Ordering::Relaxed);
+    assert_eq!(
+        d.eigenabfrage().as_deref(),
+        Some(eigen_zeile("liste", "gemessen", Some(200)).as_str())
+    );
+    assert_eq!(zahl_anfragen(&a), 1);
+    let (l, _, _) = modellwahl_lesen(&heim, "copilot-copilot.json");
+    assert_eq!(l["gemessen_ms"], alt);
+    assert_eq!(l["stand"], "gemessen");
+    u.store(alt + 11 * MIN, Ordering::Relaxed);
+    assert_eq!(d.eigenabfrage(), None, "the new list is valid");
+    ohne_werte(&heim, &d);
+}
+
+/// Case 4: a list `nicht_geprueft` and a list the readers may not take (0644) are no valid list; nor is a list with
+/// `gemessen_ms` after now.
+#[test]
+fn eigenabfrage_bei_liste_nicht_geprueft_oder_falschen_rechten() {
+    let json_kopf = "content-type: application/json\r\n";
+    for fall in ["nicht_geprueft", "0644", "zukunft"] {
+        let (_, uhr) = eigene_uhr!();
+        let a = attrappe(vec![vec![http("200 OK", json_kopf, &echte_form())]]);
+        let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+        let datei = modellwahl_datei(&heim, "copilot-copilot.json");
+        match fall {
+            "nicht_geprueft" => {
+                liste_ablegen(&heim, JETZT);
+                let l = halter::modellwahl::ohne_messung("antwort_ungueltig", Some(JETZT));
+                std::fs::write(&datei, halter::modellwahl::inhalt(&l)).expect("write");
+            }
+            "0644" => {
+                liste_ablegen(&heim, JETZT);
+                std::fs::set_permissions(&datei, std::fs::Permissions::from_mode(0o644))
+                    .expect("mode");
+            }
+            _ => liste_ablegen(&heim, JETZT + 1),
+        }
+        let d = dienst_modellhost(&heim, a.port, uhr);
+        assert_eq!(
+            d.eigenabfrage().as_deref(),
+            Some(eigen_zeile("liste", "gemessen", Some(200)).as_str()),
+            "{fall}"
+        );
+        assert_eq!(zahl_anfragen(&a), 1, "{fall}");
+        let (l, modus, _) = modellwahl_lesen(&heim, "copilot-copilot.json");
+        assert_eq!(
+            (l["stand"].clone(), modus),
+            (json!("gemessen"), 0o600),
+            "{fall}"
+        );
+    }
+}
+
+/// Case 4: an error of the target gives the list `nicht_geprueft` and a limited backoff: 10 min after the first error,
+/// 20 min after the second; a success sets it back. A closed port gives `quelle_nicht_erreichbar` without a status.
+#[test]
+fn eigenabfrage_fehler_mit_rueckzug() {
+    let (u, uhr) = eigene_uhr!();
+    let json_kopf = "content-type: application/json\r\n";
+    let fehler = || {
+        vec![http(
+            "500 Internal Server Error",
+            json_kopf,
+            br#"{"error":{"code":"x"}}"#,
+        )]
+    };
+    let a = attrappe(vec![
+        fehler(),
+        fehler(),
+        vec![http("200 OK", json_kopf, &echte_form())],
+    ]);
+    let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+    let d = dienst_modellhost(&heim, a.port, uhr);
+    let ungueltig = eigen_zeile("liste", "antwort_ungueltig", Some(500));
+    assert_eq!(d.eigenabfrage().as_deref(), Some(ungueltig.as_str()));
+    let (l, _, _) = modellwahl_lesen(&heim, "copilot-copilot.json");
+    assert_eq!(
+        l,
+        halter::modellwahl::ohne_messung("antwort_ungueltig", Some(JETZT))
+    );
+    u.store(JETZT + 10 * MIN - 1, Ordering::Relaxed);
+    assert_eq!(d.eigenabfrage(), None, "inside 10 min");
+    u.store(JETZT + 10 * MIN, Ordering::Relaxed);
+    assert_eq!(d.eigenabfrage().as_deref(), Some(ungueltig.as_str()));
+    u.store(JETZT + 30 * MIN - 1, Ordering::Relaxed);
+    assert_eq!(d.eigenabfrage(), None, "20 min after the second error");
+    assert_eq!(zahl_anfragen(&a), 2);
+    u.store(JETZT + 30 * MIN, Ordering::Relaxed);
+    assert_eq!(
+        d.eigenabfrage().as_deref(),
+        Some(eigen_zeile("liste", "gemessen", Some(200)).as_str())
+    );
+    assert_eq!(zahl_anfragen(&a), 3);
+    assert_eq!(d.eigenabfrage_zahl(), 3);
+    u.store(JETZT + 40 * MIN, Ordering::Relaxed);
+    assert_eq!(d.eigenabfrage(), None, "valid list after the success");
+    ohne_werte(&heim, &d);
+    // a closed port
+    let frei = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = frei.local_addr().expect("addr").port();
+    drop(frei);
+    let (_, uhr) = eigene_uhr!();
+    let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+    let d = dienst_modellhost(&heim, port, uhr);
+    assert_eq!(
+        d.eigenabfrage().as_deref(),
+        Some(eigen_zeile("liste", "quelle_nicht_erreichbar", None).as_str())
+    );
+    let (l, _, _) = modellwahl_lesen(&heim, "copilot-copilot.json");
+    assert_eq!(
+        l,
+        halter::modellwahl::ohne_messung("quelle_nicht_erreichbar", Some(JETZT))
+    );
+}
+
+/// A failed write of the list counts as an error of the query: the backoff grows, and the journal has the line of the
+/// failed write next to the line of the query.
+#[test]
+fn eigenabfrage_gescheitertes_ablegen_ist_ein_fehler() {
+    let (u, uhr) = eigene_uhr!();
+    let json_kopf = "content-type: application/json\r\n";
+    let a = attrappe(vec![
+        vec![http("200 OK", json_kopf, &echte_form())],
+        vec![http("200 OK", json_kopf, &echte_form())],
+    ]);
+    let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+    std::fs::create_dir(heim.join("modellwahl")).expect("folder");
+    std::fs::set_permissions(
+        heim.join("modellwahl"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .expect("mode");
+    let d = dienst_modellhost(&heim, a.port, uhr);
+    let gemessen = eigen_zeile("liste", "gemessen", Some(200));
+    assert_eq!(d.eigenabfrage().as_deref(), Some(gemessen.as_str()));
+    assert_eq!(d.modellwahl_fehler_zahl(), 1);
+    u.store(JETZT + 10 * MIN, Ordering::Relaxed);
+    assert_eq!(d.eigenabfrage().as_deref(), Some(gemessen.as_str()));
+    assert_eq!(d.modellwahl_fehler_zahl(), 2);
+    u.store(JETZT + 30 * MIN - 1, Ordering::Relaxed);
+    assert_eq!(d.eigenabfrage(), None, "two failed writes: 20 min");
+    assert_eq!(zahl_anfragen(&a), 2);
+}
+
+/// Grenzen for secrets: a held secret in a head or in the body stops the query at the leak lock (journal line, chain line
+/// `halter.leck_gesperrt` with `op` `modell.aufruf`, list `antwort_ungueltig`); a compressed answer and a broken body
+/// give `antwort_ungueltig`. The secret stands in no file and no line.
+#[test]
+fn eigenabfrage_leck_kompression_und_abbruch() {
+    let json_kopf = "content-type: application/json\r\n";
+    let echt = echte_form();
+    let leck_body = format!(r#"{{"data":[{{"id":"gpt-6-luna","x":"{MARKE}"}}]}}"#);
+    let leck_kopf = format!("x-wert: {MARKE}\r\n");
+    let mut kurz = http("200 OK", json_kopf, &echt);
+    kurz.truncate(kurz.len() - 10);
+    let faelle: Vec<(&str, Vec<u8>, &str)> = vec![
+        (
+            "leck im koerper",
+            http("200 OK", json_kopf, leck_body.as_bytes()),
+            "leck_gesperrt",
+        ),
+        (
+            "leck im kopf",
+            http("200 OK", &leck_kopf, &echt),
+            "leck_gesperrt",
+        ),
+        (
+            "komprimiert",
+            http("200 OK", "content-encoding: gzip\r\n", &echt),
+            "antwort_ungueltig",
+        ),
+        ("abgebrochen", kurz, "antwort_ungueltig"),
+    ];
+    for (fall, antwort, ergebnis) in faelle {
+        let (_, uhr) = eigene_uhr!();
+        let a = attrappe(vec![vec![antwort]]);
+        let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+        let d = dienst_modellhost(&heim, a.port, uhr);
+        assert_eq!(
+            d.eigenabfrage().as_deref(),
+            Some(eigen_zeile("liste", ergebnis, Some(200)).as_str()),
+            "{fall}"
+        );
+        let (l, _, _) = modellwahl_lesen(&heim, "copilot-copilot.json");
+        assert_eq!(
+            l,
+            halter::modellwahl::ohne_messung("antwort_ungueltig", Some(JETZT)),
+            "{fall}"
+        );
+        let leck = ergebnis == "leck_gesperrt";
+        assert_eq!(d.leck_treffer(), u64::from(leck), "{fall}");
+        let k = kette_text(&heim);
+        assert_eq!(
+            zaehlen(k.as_bytes(), b"\"aktionsname\":\"halter.leck_gesperrt\""),
+            usize::from(leck),
+            "{fall}"
+        );
+        if leck {
+            assert!(k.contains("\"op\":\"modell.aufruf\""), "{fall}");
+            assert!(k.contains("\"ziel\":\"copilot\""), "{fall}");
+        }
+        ohne_werte(&heim, &d);
+    }
+}
+
+/// The holder asks only at the one target that holds `anmeldung.copilot` and has a rule for `GET /models`: none at a
+/// target without that rule, none at a target with another key, none when two targets qualify.
+#[test]
+fn eigenabfrage_nur_am_einen_ziel_von_copilot() {
+    let json_kopf = "content-type: application/json\r\n";
+    let a = attrappe(vec![vec![http("200 OK", json_kopf, &echte_form())]]);
+    let p = a.port;
+    let ziele = [
+        json!({"copilot": ziel_wert(p, "anmeldung.copilot", &["GET /copilot_internal/user", "POST /chat/completions"])}),
+        json!({"anderes": ziel_wert(p, "modell.anderes", &["GET /models"])}),
+        json!({"copilot": ziel_wert(p, "anmeldung.copilot", &["GET /models"]),
+            "zweites": ziel_wert(p, "anmeldung.copilot", &["GET /*"])}),
+    ];
+    for z in ziele {
+        let (_, uhr) = eigene_uhr!();
+        let heim = heim_mit(&[("anmeldung.copilot", MARKE), ("modell.anderes", MARKE)]);
+        let d = dienst_eigen(&heim, &z, uhr);
+        assert_eq!(d.eigenabfrage(), None, "{z}");
+        assert!(!heim.join("modellwahl").exists(), "{z}");
+    }
+    assert_eq!(zahl_anfragen(&a), 0);
+    // a rule of a subtree covers `GET /models` as in stage 15
+    let (_, uhr) = eigene_uhr!();
+    let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+    let d = dienst_eigen(
+        &heim,
+        &json!({"copilot": ziel_wert(p, "anmeldung.copilot", &["GET /*"])}),
+        uhr,
+    );
+    assert_eq!(
+        d.eigenabfrage().as_deref(),
+        Some(eigen_zeile("liste", "gemessen", Some(200)).as_str())
+    );
+    assert_eq!(zahl_anfragen(&a), 1);
+}
+
+/// The loop looks at once and then after each beat until the stop flag; within the least gap it asks only once.
+#[test]
+fn eigenabfrage_schleife_fragt_sofort_und_endet() {
+    let (_, uhr) = eigene_uhr!();
+    let json_kopf = "content-type: application/json\r\n";
+    let a = attrappe(vec![
+        vec![http("200 OK", json_kopf, &echte_form())],
+        vec![http("200 OK", json_kopf, &echte_form())],
+    ]);
+    let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+    let d = dienst_modellhost(&heim, a.port, uhr);
+    let halt = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (d2, halt2) = (Arc::clone(&d), Arc::clone(&halt));
+    let faden = std::thread::spawn(move || {
+        halter::dienst::eigenabfrage_schleife(&d2, &halt2, Duration::from_millis(10));
+    });
+    let ende = std::time::Instant::now() + HAENGEGRENZE;
+    while d.eigenabfrage_zahl() == 0 {
+        assert!(
+            std::time::Instant::now() < ende,
+            "no query within {HAENGEGRENZE:?} (bound against a hang)"
+        );
+        std::thread::sleep(TAKT);
+    }
+    // many beats with the same clock: the plan holds the second query back
+    std::thread::sleep(Duration::from_millis(300));
+    halt.store(true, Ordering::Relaxed);
+    faden.join().expect("loop");
+    assert_eq!(d.eigenabfrage_zahl(), 1);
+    assert_eq!(zahl_anfragen(&a), 1);
+    assert_eq!(
+        modellwahl_lesen(&heim, "copilot-copilot.json").0["stand"],
+        "gemessen"
+    );
+}

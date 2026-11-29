@@ -1,0 +1,31 @@
+{
+ "beschreibung": "Projektentscheid, 29.11.2026, Gegenfall: nach einem Upgrade bleibt der gestoppte Halter aus, auch mit halter.json für den Nutzer (Entscheid des Betreibers, 28.11.2026)",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure",
+  "0.1.0"
+ ],
+ "umgebung": {
+  "SUDO_USER": "wb"
+ },
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": []
+ },
+ "scheitert": {},
+ "notiz": null,
+ "halter_fuer": "wb"
+}

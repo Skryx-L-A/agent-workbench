@@ -1,0 +1,34 @@
+{
+ "beschreibung": "Projektentscheid, 29.11.2026: der Start des Halters scheitert: postinst nennt die Einheit, endet aber mit 0",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure"
+ ],
+ "umgebung": {
+  "SUDO_USER": "wb"
+ },
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": []
+ },
+ "scheitert": {
+  "wb": [
+   "wb-halter.service"
+  ]
+ },
+ "notiz": null,
+ "halter_fuer": "wb"
+}

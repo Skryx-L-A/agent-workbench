@@ -14,11 +14,13 @@ use gemeinsam::{DIENST, KindWaechter, Probe, Prozess, Wegwerf, lebt, startdatei}
 use serde_json::{Value, json};
 
 /// The child: a shell script. It writes its pid into `pid-<number>` next to itself (the number is the identifier of its start file, so
-/// two sessions do not meet), then waits in short steps. `falle` is the line that sets the trap on SIGHUP.
+/// two sessions do not meet), then waits in short steps while its parent lives. `falle` is the line that sets the trap on SIGHUP.
+/// The parent check ends a child that outlives a killed test: [`KindWaechter`] cleans up only in `Drop`, and a test killed by SIGKILL
+/// (the deadline of a mutation run) runs no `Drop`, so a child that ignores SIGHUP would run on below PID 1.
 fn programm(w: &Wegwerf, falle: &str) -> String {
     let pfad = w.0.join("kind.sh");
     let skript = format!(
-        "#!/bin/sh\n{falle}\necho $$ > \"{}/pid-$$\"\nwhile :; do sleep 0.05; done\n",
+        "#!/bin/sh\n{falle}\necho $$ > \"{}/pid-$$\"\nwhile kill -0 $PPID 2>/dev/null; do sleep 0.05; done\n",
         w.0.display()
     );
     std::fs::write(&pfad, skript).expect("script");

@@ -1,0 +1,31 @@
+{
+ "beschreibung": "Projektentscheid, 29.11.2026: dpkg-reconfigure startet nichts, auch ohne Version",
+ "form": "neustart",
+ "skript": "postinst",
+ "argumente": [
+  "configure"
+ ],
+ "umgebung": {
+  "SUDO_USER": "wb",
+  "DEBCONF_RECONFIGURE": "1"
+ },
+ "loginctl": [
+  [
+   "1000",
+   "wb"
+  ]
+ ],
+ "passwd": {
+  "wb": 1000,
+  "anna": 1001
+ },
+ "manager": [
+  "1000"
+ ],
+ "aktiv": {
+  "wb": []
+ },
+ "scheitert": {},
+ "notiz": null,
+ "halter_fuer": "wb"
+}

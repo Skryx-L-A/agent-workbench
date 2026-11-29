@@ -95,6 +95,14 @@ pub struct Lauf {
     pub halter_eingerichtet: Option<String>,
     /// The company file of contract 2 for the network targets of the origin `firma` (optional, absolute path).
     pub firmendatei: Option<String>,
+    /// The deadline of the answer to a worker start in ms (Nachtrag "Modellwahl beim Start", point 2): only the test build (feature
+    /// `pruefbau`) reads the key `start_frist_ms` (1 to 330000); the delivered build refuses it, and without it the deadline is the
+    /// fixed `START_FRIST` of the service.
+    pub start_frist_ms: Option<u64>,
+    /// The home of the user whose holder lays down the list of `copilot` (`lauf.modellwahl.heim`, optional, absolute path; Nachtrag
+    /// "Modellwahl beim Start", point 3). With it the service decides the fallback of a start by the human; without it every start
+    /// goes as it came.
+    pub modellwahl_heim: Option<String>,
 }
 
 /// What the start file says, checked.
@@ -409,8 +417,11 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
                 "einschluss_probelauf",
                 "halter_eingerichtet",
                 "firmendatei",
+                "modellwahl",
             ]
             .contains(&k.as_str())
+            // Nachtrag "Modellwahl beim Start", point 2: a shorter deadline in the test build only
+            && (!cfg!(feature = "pruefbau") || k != "start_frist_ms")
     }) || !pflicht.iter().all(|k| karte.contains_key(*k))
     {
         return ungueltig("lauf");
@@ -457,6 +468,21 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
         return ungueltig("lauf.groesse");
     };
     let stelle = stelle_lesen(karte.get("stelle"))?;
+    let start_frist_ms = match karte.get("start_frist_ms") {
+        None => None,
+        Some(w) => match w.as_u64() {
+            Some(ms) if (1..=START_FRIST_MS_MAX).contains(&ms) => Some(ms),
+            _ => return ungueltig("lauf.start_frist_ms"),
+        },
+    };
+    let modellwahl_heim = match karte.get("modellwahl") {
+        None => None,
+        Some(Value::Object(m)) if m.len() == 1 => match lauf_pfad(m.get("heim")) {
+            Some(heim) => Some(heim),
+            None => return ungueltig("lauf.modellwahl"),
+        },
+        Some(_) => return ungueltig("lauf.modellwahl"),
+    };
     Ok(Lauf {
         programm,
         env,
@@ -478,8 +504,13 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
         einschluss_probelauf,
         halter_eingerichtet,
         firmendatei,
+        start_frist_ms,
+        modellwahl_heim,
     })
 }
+
+/// The longest deadline the test build may set (`lauf.start_frist_ms`): the fixed deadline of 330 s.
+const START_FRIST_MS_MAX: u64 = 330_000;
 
 /// `lauf.stelle` (addendum "Kanal zur Stelle (L6, Nr. 98)"): optional; `erwartet` is mandatory, so there is no channel
 /// without the expected identity of the point and no fallback to whoever sits at the socket.
@@ -1690,5 +1721,73 @@ mod tests {
         // without `lauf` the identifier is free
         assert!(mit(|o| o["anfang"]["sitzungen"][0]["id"] = json!("s-1")).is_ok());
         assert!(ist_start_kennung("s-5") && !ist_start_kennung("s-") && !ist_start_kennung("s-5x"));
+    }
+
+    /// Nachtrag "Modellwahl beim Start", point 2: only the test build reads `lauf.start_frist_ms` (1 to 330000 ms); the delivered
+    /// build refuses the key, and without it there is no value (the fixed deadline of the service holds).
+    #[test]
+    fn die_frist_des_worker_starts_setzt_nur_der_pruefbau() {
+        let mit_frist = |w: Option<Value>| {
+            ohne_kind(|o| {
+                let mut l = lauf_gut();
+                if let Some(w) = &w {
+                    l["start_frist_ms"] = w.clone();
+                }
+                o.insert("lauf".into(), l);
+            })
+        };
+        let ohne = mit_frist(None).expect("ok").lauf.expect("lauf");
+        assert_eq!(ohne.start_frist_ms, None);
+        for ms in [1_u64, 1500, 330_000] {
+            let r = mit_frist(Some(json!(ms)));
+            if cfg!(feature = "pruefbau") {
+                assert_eq!(r.expect("ok").lauf.expect("lauf").start_frist_ms, Some(ms));
+            } else {
+                assert!(r.is_err(), "{ms}");
+            }
+        }
+        for schlecht in [
+            json!(0),
+            json!(330_001),
+            json!(-1),
+            json!(1.5),
+            json!("1500"),
+            json!(null),
+        ] {
+            assert!(mit_frist(Some(schlecht.clone())).is_err(), "{schlecht}");
+        }
+    }
+
+    /// Nachtrag "Modellwahl beim Start", point 3: `lauf.modellwahl` is optional and exactly `{"heim": <absolute path>}`.
+    #[test]
+    fn modellwahl_ist_wahlweise_genau_ein_absolutes_heim() {
+        let mit = |w: Option<Value>| {
+            ohne_kind(|o| {
+                let mut l = lauf_gut();
+                if let Some(w) = &w {
+                    l["modellwahl"] = w.clone();
+                }
+                o.insert("lauf".into(), l);
+            })
+        };
+        assert_eq!(
+            mit(None).expect("ok").lauf.expect("lauf").modellwahl_heim,
+            None
+        );
+        let l = mit(Some(json!({"heim": "/home/beispiel"})))
+            .expect("ok")
+            .lauf
+            .expect("lauf");
+        assert_eq!(l.modellwahl_heim.as_deref(), Some("/home/beispiel"));
+        for schlecht in [
+            json!({}),
+            json!({"heim": "heim"}),
+            json!({"heim": 1}),
+            json!({"heim": "/h", "x": 1}),
+            json!("/h"),
+            json!(null),
+        ] {
+            assert!(mit(Some(schlecht.clone())).is_err(), "{schlecht}");
+        }
     }
 }

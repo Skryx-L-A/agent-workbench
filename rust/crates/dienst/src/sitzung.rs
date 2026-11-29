@@ -117,6 +117,10 @@ pub(crate) fn eintrag_fuer(
            "kundenraum": raum, "person": person, "groesse": [groesse.0, groesse.1]})
 }
 
+/// The option of `lauf` that marks a worker (contract 1, "Modell oder Effort beim Worker nicht waehlbar"): right after the path of
+/// the report, before the start file.
+pub(crate) const WORKER: &str = "--worker";
+
 /// What the carrier needs to start a child.
 pub(crate) struct KindStart {
     pub(crate) argv: Vec<String>,
@@ -139,16 +143,27 @@ impl KindStart {
     }
 
     /// The child of a session of `Starten` (DI12, section 18): `argv` is exactly `[lauf.programm, "--meldung", <meldung>, <start.json>]`
-    /// (the paths are absolute), the environment exactly `lauf.env`, the working directory `/`.
-    pub(crate) fn von_lauf(start: &Startdatei, datei: &Path, meldung: &Path) -> Option<Self> {
+    /// (the paths are absolute), the environment exactly `lauf.env`, the working directory `/`. A worker (`worker`: a start with
+    /// `orchestrator`, DI-L1, also after a request on the report path) gets `--worker` right after the path of the report
+    /// (Nachtrag "Modellwahl beim Start", point 1; contract 1, "Modell oder Effort beim Worker nicht waehlbar"); no other start does.
+    pub(crate) fn von_lauf(
+        start: &Startdatei,
+        datei: &Path,
+        meldung: &Path,
+        worker: bool,
+    ) -> Option<Self> {
         let l = start.lauf.as_ref()?;
+        let mut argv = vec![
+            l.programm.clone(),
+            "--meldung".to_owned(),
+            meldung.to_string_lossy().into_owned(),
+        ];
+        if worker {
+            argv.push(WORKER.to_owned());
+        }
+        argv.push(datei.to_string_lossy().into_owned());
         Some(Self {
-            argv: vec![
-                l.programm.clone(),
-                "--meldung".to_owned(),
-                meldung.to_string_lossy().into_owned(),
-                datei.to_string_lossy().into_owned(),
-            ],
+            argv,
             env: l.env.clone(),
             cwd: "/".to_owned(),
             groesse: l.groesse,
@@ -184,11 +199,15 @@ pub(crate) fn kind_vorpruefen(start: &KindStart) -> Result<(), StartFehler> {
 #[cfg(unix)]
 pub(crate) fn kind_argv(start: &KindStart, huelle: &str) -> Vec<String> {
     let mit_shell = start.env.iter().any(|(n, _)| n == "SHELL");
-    let mut argv = vec![
-        huelle.to_owned(),
-        "--exec".to_owned(),
-        if mit_shell { "mit-shell" } else { "ohne-shell" }.to_owned(),
-    ];
+    let mut flag = if mit_shell { "mit-shell" } else { "ohne-shell" }.to_owned();
+    if start
+        .env
+        .iter()
+        .any(|(n, _)| n == crate::huelle::CF_VARIABLE)
+    {
+        flag.push_str(crate::huelle::MIT_CF);
+    }
+    let mut argv = vec![huelle.to_owned(), "--exec".to_owned(), flag];
     argv.extend(start.argv.iter().cloned());
     argv
 }
@@ -277,6 +296,10 @@ pub(crate) struct Sitzung {
     pub(crate) zuletzt: i64,
     /// Name, start structure, orchestrator, continuation and the kind of the end (Nachtrag 26.11.2026, DI-L1, DI-L3, DI-L5).
     pub(crate) angaben: crate::verwaltung::Angaben,
+    /// A worker started after a request on the report path (Nachtrag "Modellwahl beim Start", point 2): the run of its orchestrator
+    /// and the end of the deadline of the answer. `frei <sitzung>` after `laeuft`, `abgelehnt <grund>` after a code line,
+    /// `abgelehnt start_frist` without either; `None` once the answer is given (a later line changes nothing).
+    pub(crate) antwort_an: Option<(String, Instant)>,
 }
 
 impl Sitzung {
@@ -355,6 +378,7 @@ impl Sitzung {
             invers: false,
             zuletzt: 0,
             angaben: crate::verwaltung::Angaben::default(),
+            antwort_an: None,
         }
     }
 
@@ -603,6 +627,22 @@ mod tests {
         );
         let name_aehnlich = kind_argv(&start_mit_env(&json!({"MYSHELL": "x"})), "h");
         assert_eq!(name_aehnlich[2], "ohne-shell");
+        // the start file names the variable of CoreFoundation: the flag carries the mark, so the cover keeps it on macOS
+        let cf = kind_argv(
+            &start_mit_env(&json!({"__CF_USER_TEXT_ENCODING": "0x0:0x0:0x0"})),
+            "h",
+        );
+        assert_eq!(cf[2], "ohne-shell,mit-cf");
+        let cf_shell = kind_argv(
+            &start_mit_env(&json!({"SHELL": "/bin/sh", "__CF_USER_TEXT_ENCODING": "0x0:0x0:0x0"})),
+            "h",
+        );
+        assert_eq!(cf_shell[2], "mit-shell,mit-cf");
+        let cf_aehnlich = kind_argv(
+            &start_mit_env(&json!({"__CF_USER_TEXT_ENCODINGX": "x"})),
+            "h",
+        );
+        assert_eq!(cf_aehnlich[2], "ohne-shell");
     }
 
     #[test]
@@ -672,7 +712,7 @@ mod tests {
         .expect("start file");
         let datei = Path::new("/tmp/x/s-1/start.json");
         let sock = Path::new("/tmp/x/s-1/meldung.sock");
-        let k = KindStart::von_lauf(&start, datei, sock).expect("lauf");
+        let k = KindStart::von_lauf(&start, datei, sock, false).expect("lauf");
         assert_eq!(
             k.argv,
             [
@@ -684,8 +724,21 @@ mod tests {
         );
         assert_eq!(k.env, [("A".to_owned(), "1".to_owned())]);
         assert_eq!((k.cwd.as_str(), k.groesse), ("/", (30, 9)));
+        // a worker: `--worker` right after the path of the report, before the start file; the rest is the same
+        let w = KindStart::von_lauf(&start, datei, sock, true).expect("lauf");
+        assert_eq!(
+            w.argv,
+            [
+                "/bin/echo",
+                "--meldung",
+                "/tmp/x/s-1/meldung.sock",
+                "--worker",
+                "/tmp/x/s-1/start.json"
+            ]
+        );
+        assert_eq!((w.env, w.cwd, w.groesse), (k.env, k.cwd, k.groesse));
         start.lauf = None;
-        assert!(KindStart::von_lauf(&start, Path::new("/x"), Path::new("/y")).is_none());
+        assert!(KindStart::von_lauf(&start, Path::new("/x"), Path::new("/y"), false).is_none());
     }
 
     #[test]

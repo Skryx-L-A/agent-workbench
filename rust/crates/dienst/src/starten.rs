@@ -95,6 +95,8 @@ pub(crate) fn text_zu(grund: &str) -> &'static str {
         "stelle_abgelehnt" => "Stelle lehnt ab",
         crate::weiche::STELLE_NICHT_ERREICHBAR => "Stelle nicht erreichbar",
         "stelle_antwort_ungueltig" => "Antwort der Stelle ungueltig",
+        // Nachtrag "Modellwahl beim Start", point 5 (rule "tragfaehig")
+        "modellwahl.kein_waehlbares_modell" => "kein waehlbares Modell",
         _ => "",
     }
 }
@@ -843,6 +845,10 @@ mod tests {
             ("schon_fortgesetzt", "Sitzung ist schon fortgesetzt"),
             ("nicht_fortsetzbar", "Sitzung lässt sich nicht fortsetzen"),
             ("nicht_abgestuerzt", "Sitzung ist nicht abgestürzt"),
+            (
+                "modellwahl.kein_waehlbares_modell",
+                "kein waehlbares Modell",
+            ),
         ] {
             assert_eq!(text_zu(grund), text, "{grund}");
             assert_eq!(
@@ -881,6 +887,8 @@ mod tests {
             einschluss_probelauf: None,
             halter_eingerichtet: None,
             firmendatei: None,
+            start_frist_ms: None,
+            modellwahl_heim: None,
         }
     }
 
