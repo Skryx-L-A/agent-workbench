@@ -172,7 +172,16 @@ durch. Gegenprobe gemessen: Mit der alten Liste meldet `pruefen.py` 7 Fehler.
 ### Erststart-Profil (Entscheid der Leitung, 25.11.2026)
 
 **Die Leitung hat für den ersten echten Start mit Token entschieden: Am gebundenen Ziel `api.individual.githubcopilot.com`
-gelten zuerst nur `GET /models` und `POST /chat/completions`, und das Modell ist fest gewählt, nie `auto`.** Grund: „Gemessen“
+gelten zuerst nur `GET /models` und `POST /chat/completions`, und das Modell ist fest gewählt, nie `auto`.**
+
+**„Fest gewählt“ heißt ab dem Entscheid des Betreibers, 29.11.2026: Die Werkbank übergibt immer ein bestimmtes Modell mit
+`--model <id>`, aus der Liste des Halters (Vertrag `modellwahl`).** Die Route `copilot` des Profils trägt dafür kein festes
+`modell` mehr; das Modell ist der erste wählbare Eintrag der Liste, so wie das Konto es erlaubt. Der Kern vom 25.11.2026 bleibt:
+nie `auto`, weil `POST /auto` der CLI ein `access_token` gibt. Auch kein Eintrag der Liste, dessen Name `auto` als eigenes
+Glied führt (etwa `gpt-5.6-luna-free-auto`), ist wählbar (Vertrag `modellwahl`, Abschnitt 4, Nachtrag 2). alt: „fest gewählt“ hieß das feste Modell `gpt-6-luna` an der Route `copilot`. Grund des
+Wechsels: Mit einem Konto, das `gpt-6-luna` sperrt, endete der Probelauf mit `modellwahl.modell_nicht_waehlbar`.
+
+Grund für die zwei Pfade: „Gemessen“
 heißt bei den sieben Pfaden des Nachtrags N1 nur, dass die CLI sie ruft, nicht, dass ihre Antwort kein Token trägt. Die übrigen
 fünf Pfade (`GET /responses`, `POST /auto`, `POST /models/session`, `POST /models/session/intent`, `POST /agents/sessions`) sind
 beim ersten Start nicht freigeschaltet. Eine Anfrage der CLI dorthin endet beim Halter mit `halter.pfad_verboten` und steht mit
@@ -183,39 +192,51 @@ die Form der Antwort (Halter-Vertrag, Abschnitt 4, „Antwortform im Erststart�
 **Wer das Profil einsetzt (Entscheid der Leitung, 25.11.2026): das Paket.** Das deb liefert `erststart.json` als
 `/usr/share/werkbank/probelauf/erststart.json` neben der Vorführ-Vorlage. `postinst` baut daraus `/etc/werkbank/halter.json`
 (Schritt 2c: zwei Pfade am Modell-Host und der Schalter `erststart_antwortform` des Halters für genau diese zwei) und kopiert daraus
-die Arbeitskopie der Einstellungen, aus der „Lauf starten“ Route und Modell nimmt (Paketvertrag `rust/spec/paket/README.md`,
+die Arbeitskopie der Einstellungen, aus der „Lauf starten“ die Route nimmt (alt: „Route und Modell“; Paketvertrag `rust/spec/paket/README.md`,
 Nachtrag Erststart und Abschnitt „halter.json“). Die Vorführdatei bleibt unverändert. Der Läufer setzt nichts ein.
 
 Das Profil ist die eigene Datei `erststart.json` neben `vorfuehrung.json`, ein Datensatz der Fassung 2 ohne neues Feld. Sie
-entsteht in `bau-faelle.py` (`ERSTSTARTDATEI`) aus der Vorführdatei und ändert genau zwei Stellen an der Route `copilot` und
-fügt den Block `effort` hinzu:
+entsteht in `bau-faelle.py` (`ERSTSTARTDATEI`) aus der Vorführdatei, ändert genau eine Stelle an der Route `copilot` und
+fügt den Block `effort` hinzu (alt: „ändert genau zwei Stellen“, mit `modell`):
 
 | Stelle | Vorführdatei | Erststart-Profil |
 |---|---|---|
 | `pfade` am Ziel `api.individual.githubcopilot.com` | die sieben Pfade des Nachtrags N1 | nur `GET /models` und `POST /chat/completions` |
-| `modell` der Route | fehlt (der Harness wählt, im Start `auto`) | `gpt-6-luna` |
+| `modell` der Route | fehlt | fehlt (Entscheid des Betreibers, 29.11.2026; alt: `gpt-6-luna`); das Modell kommt aus der Liste des Halters |
 | Block `effort` | fehlt (kein Effort wählbar) | eine Grenze: `copilot`, Klasse `internal`, Modell `gpt-6-luna`, erlaubt `none` und `low` |
 
-Herkunft des Blocks `effort` (Entscheid des Betreibers, 28.11.2026): Ohne Option sendet die Copilot CLI 1.0.88 mit
+Herkunft der Grenze im Block `effort` (Entscheid des Betreibers, 28.11.2026): Ohne Option sendet die Copilot CLI 1.0.88 mit
 `gpt-6-luna` das Feld `reasoning_effort` mit `medium`; mit `--reasoning-effort none` fehlt das Feld (gemessen am 27.11.2026
 ohne Konto, über den Halter). Der Block hat keine Vorgabe: Ein Start ohne `effort` bleibt gültig, und „Lauf starten“ gibt dann
 `--reasoning-effort none` weiter (Nachtrag 28.11.2026, Vertrag 1, Abschnitt „Effort immer ausdrücklich“; alt: „setzt dann keine
 Option“). Ein Start mit `effort` `none` oder `low` geht durch; jeder andere Wert endet mit `start.effort_grenze` (Vertrag 1).
 
-Herkunft des Modellnamens: Die Copilot CLI 1.0.88 wählte mit `--model auto --auto-tier efficiency` das Modell `gpt-6-luna`
-und verbrauchte eine Chat-Einheit, kein Premium-Modell (gemessen am 20.11.2026, Vertrag 1, `rust/spec/start/README.md`,
-Abschnitt zu `copilot`; ebenso der Läufer der Vorführung, `rust/spec/vorfuehrung/laeufer/README.md`). Mit `modell` an der
-Route legt Vertrag 1 das Modell fest: Der Start muss `modell` gleich `gpt-6-luna` tragen (`start.modell_route`), und „Lauf
-starten“ hängt `--model gpt-6-luna` an, nie `--model auto`. Dass der Plan des Kontos beim ersten Start dieses Modell
-anbietet, ist nicht gemessen; fehlt es, scheitert der Modellaufruf sichtbar am Ziel. Alle anderen Ziele (`api.github.com` mit
+Herkunft des Modellnamens der Grenze: Die Copilot CLI 1.0.88 wählte mit `--model auto --auto-tier efficiency` das Modell
+`gpt-6-luna` und verbrauchte eine Chat-Einheit, kein Premium-Modell (gemessen am 20.11.2026, Vertrag 1,
+`rust/spec/start/README.md`, Abschnitt zu `copilot`). Die Grenze bleibt nach dem Entscheid vom 29.11.2026 unverändert und greift
+nur, wenn die Wahl `gpt-6-luna` trifft. Grund: Für `gpt-6-luna` ist gemessen, dass die CLI ohne Option `medium` sendet und mit
+`none` kein Feld; diese Grenze hält den Effort dort bei `none` oder `low`. Für ein anderes Modell gilt keine Grenze: Die Wahl
+nimmt keinen Effort aus der Grenze, und „Lauf starten“ gibt den Rückfall `none` weiter (Vertrag 1, „Effort immer ausdrücklich“;
+Läufer, `rust/spec/vorfuehrung/laeufer/README.md`, Punkt „Effort“). Die Grenze behält darum ihr `modell`: Eine Grenze ohne
+`modell` lehnt einen Start ohne Modell mit `start.effort_grenze` ab (gemessen, Vertrag `modellwahl`, Abschnitt 5, Punkt „Grenze“).
+alt: „Herkunft des Modellnamens“ begründete das feste Modell der Route. Mit `modell` an der Route legte Vertrag 1 das Modell
+fest: Der Start musste `modell` gleich `gpt-6-luna` tragen (`start.modell_route`), und „Lauf starten“ hängte
+`--model gpt-6-luna` an, nie `--model auto`. Dass der Plan des Kontos dieses Modell anbietet, war nicht gemessen.
+
+Ohne `modell` an der Route prüft Stufe 15 von Vertrag 1 nicht mehr; das Modell des Starts setzt der Läufer oder der Dienst aus
+der Liste (Vertrag `modellwahl`, Abschnitt 5, Weg (b); Läufer, Punkt „Wahl“). Die Vorgabe der Firma (`vorgabe.json`, eine Kopie
+des Profils) legt damit auch kein Modell fest (Abschnitt „Vorgabe der Firma für die Netzziele“, Punkt `modell`). Alle anderen Ziele (`api.github.com` mit
 den zwei genauen Pfaden, `api.githubcopilot.com`, Telemetrie, `exp`), Klassen, Kunden und der Block `harness` sind wie in der
 Vorführdatei.
 
 Fall: `gueltig-erststart` (gültig). `pruefen.py` prüft zusätzlich (`erststart_pruefen`): Schema, genau die zwei Pfade am
-Modell-Host, jeder der fünf übrigen Pfade geht nicht durch, `modell` ist ein Text und nicht `auto`, der Block `effort` ist genau
-der oben genannte, und außer diesen drei Stellen gleicht die Datei `vorfuehrung.json`. Die Erwartung des Falls nennt unter
-`efforts` für `copilot` mit `gpt-6-luna` an der Route `copilot` genau `none` und `low`, für `auto` und für `pi` keinen Wert. Gegenprobe gemessen: Mit `modell: auto`, einem zusätzlichen `POST /auto` und
-einer geänderten Kundenfreigabe meldet `pruefen.py` 4 Fehler. Dass jeder der fünf Pfade im Halter `halter.pfad_verboten` mit
+Modell-Host, jeder der fünf übrigen Pfade geht nicht durch, die Route `copilot` trägt kein `modell` (alt: „`modell` ist ein
+Text und nicht `auto`“), der Block `effort` ist genau der oben genannte, und außer den Pfaden und dem Block gleicht die Datei
+`vorfuehrung.json`. Bei jedem Lauf prüft `pruefen.py` als Gegenprobe dasselbe Profil mit `modell: gpt-6-luna` und mit
+`modell: auto` an der Route; beide müssen durchfallen. Die Erwartung des Falls nennt unter `efforts` für `copilot` mit
+`gpt-6-luna` an der Route `copilot` genau `none` und `low`, für `gpt-4.1`, für `auto` und für `pi` keinen Wert (alt: ohne
+`gpt-4.1`). Gegenprobe gemessen (Fassung vom 25.11.2026): Mit `modell: auto`, einem zusätzlichen `POST /auto` und einer
+geänderten Kundenfreigabe meldete `pruefen.py` 4 Fehler. Dass jeder der fünf Pfade im Halter `halter.pfad_verboten` mit
 Kettenzeile ergibt, prüfen die Halter-Fälle `s15-erststart-*` und der Test
 `tests/dienst.rs` `erststart_sperrt_die_fuenf_pfade_mit_kettenzeile` im Crate `halter`.
 
@@ -554,6 +575,15 @@ ergänzen, eine Route in eine höhere Klasse heben oder das Ziel einer lokalen R
   - `modell`: Legt die Vorgabe ein Modell fest, muss die Route genau dieses tragen; ein anderes oder keines ist
     `lauf.vorgabe_route_abweichend`. Legt die Vorgabe keines fest, wählt der Nutzer frei. Eine lokale Route hat nach Stufe 18 immer ein
     Modell; dort ist es also immer fest.
+  - **Modell mit `auto`-Glied (Entscheid des Betreibers, 29.11.2026).** Legt eine Route der Vorgabe ein Modell fest, das `auto`
+    als eigenes Glied führt (Glieder zwischen `.`, `-`, `_`, `:`, `/`, `@`, `+`, jede Schreibweise; `modellwahl::fuehrt_auto`),
+    ist die ganze Vorgabe ungültig: `lauf.vorgabe_kaputt` (78), vor jedem Kind, auch wenn der Nutzer diese Route streicht (fail
+    closed). `autopilot` ist kein solches Glied. Grund: `--model auto` lässt die CLI `POST /auto` rufen, und das gibt ihr ein
+    `access_token`; eine Vorgabe der Firma kann so nie `auto` erzwingen. Wählt die Arbeitskopie bei einer Vorgabe ohne Modell
+    selbst ein Modell mit `auto`-Glied, sperrt es „Lauf starten“ (Vertrag 1, Abschnitt „Sperre `auto`“, `lauf.modell_auto`).
+    Fälle: Vertrag 1, `aufruf-vorgabe-modell-auto` und Gegenprobe `aufruf-vorgabe-modell-autopilot`; Test im Bau:
+    `ziele::vorgabe::tests::a_default_with_a_model_that_carries_auto_is_invalid`. alt: Die Vorgabe galt mit jedem Modellnamen
+    nach Vertrag 2.
   - `eingeschraenktes_token` muss gleich der Vorgabe sein, in beiden Richtungen; ein fehlendes Feld gilt als `false`. Sonst endet der
     Start mit `lauf.vorgabe_schalter` (`Schalter eingeschraenktes_token weicht von der Vorgabe der Firma ab`). Grund: Der Halter liest
     den Schalter aus der root-eigenen `halter.json`, nie aus dieser Datei; ein abweichender Wert würde sonst still übergangen.
@@ -689,7 +719,8 @@ python3 -I rust/spec/einstellungen/bau-faelle.py            # Fälle neu erzeuge
    weitere Pfade braucht; die Leitung entscheidet jede fehlende Regel einzeln anhand der Kette. alt: „`GET /*` und `POST /*`
    bleiben, bis jemand entscheidet“. Für einen anderen Plan ist der Plan im Namen nicht gemessen. Für den ersten echten
    Start gilt das Erststart-Profil (`erststart.json`, Entscheid der Leitung, 25.11.2026): nur `GET /models` und
-   `POST /chat/completions`, Modell `gpt-6-luna`. Offen: welche der fünf übrigen Pfade nach der Messung ihrer Antwortform
+   `POST /chat/completions`, ohne festes Modell an der Route (Entscheid des Betreibers, 29.11.2026; alt: Modell `gpt-6-luna`).
+   Offen: welche der fünf übrigen Pfade nach der Messung ihrer Antwortform
    freigeschaltet werden; das entscheidet die Leitung je Pfad. Entschieden (Leitung, 25.11.2026): Das Paket setzt
    `erststart.json` ein (Abschnitt „Erststart-Profil“). alt: „Offen ist auch, wer `erststart.json` beim ersten Start statt
    `vorfuehrung.json` einsetzt (Paket oder Läufer); dieser Vertrag legt nur die Datei fest.“

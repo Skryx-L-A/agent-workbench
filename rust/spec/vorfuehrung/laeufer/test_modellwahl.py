@@ -2,8 +2,8 @@
 
 Nur Standardbibliothek. Aufruf: python3 -I -B -m unittest discover -s <laeufer> -p test_modellwahl.py
 
-- Alle 74 Faelle des Vertrags `rust/spec/modellwahl` laufen durch den Leser, wie im Rust-Test
-  `the_74_cases_of_the_contract_run_through_the_reader` des Crates `modellwahl`. Der Vertrag bleibt die einzige Quelle; weicht der Leser
+- Alle 89 Faelle des Vertrags `rust/spec/modellwahl` laufen durch den Leser, wie im Rust-Test
+  `the_89_cases_of_the_contract_run_through_the_reader` des Crates `modellwahl`. Der Vertrag bleibt die einzige Quelle; weicht der Leser
   ab, wird der Test rot.
 - Dateiregeln der Liste von copilot mit Temp-Ordnern (Ordner 0700 der eigenen Kennung, kein Verweis; Datei 0600, regulaer).
 - Die Wahl: festes Modell der Route, sonst der erste Eintrag mit `ja`; Effort der erste erlaubte Wert aus `efforts`, sonst `none`;
@@ -44,11 +44,20 @@ def wahl_ist(fall):
     return e
 
 
+def werkbankwahl_ist(fall):
+    """Das Ergebnis eines Falls der Art `werkbankwahl` (Weg (b)) in den Worten von `erwartet/` (wie `werkbankwahl` im Rust-Test)."""
+    liste = None if fall["liste"] is None else mw.aus_wert(fall["liste"])
+    m = mw.wahl_der_werkbank(liste, fall["harness"], fall["route_modell"], fall["effort"], fall["jetzt_ms"])
+    if m is None:
+        return {"ergebnis": "kein_waehlbares_modell", "code": "modellwahl.kein_waehlbares_modell"}
+    return {"ergebnis": "modell", "modell": m}
+
+
 class VertragsFaelle(unittest.TestCase):
-    def test_die_74_faelle_des_vertrags_laufen_durch_den_leser(self):
+    def test_die_89_faelle_des_vertrags_laufen_durch_den_leser(self):
         namen = sorted(os.listdir(os.path.join(SPEC, "faelle")))
         self.assertEqual(sorted(os.listdir(os.path.join(SPEC, "erwartet"))), namen, "Paarung faelle/erwartet")
-        zahl = {"liste": 0, "messung": 0, "copilot": 0, "wahl": 0}
+        zahl = {"liste": 0, "messung": 0, "copilot": 0, "wahl": 0, "werkbankwahl": 0}
         fehler = []
         for name in namen:
             fall = json_datei(os.path.join(SPEC, "faelle", name))
@@ -77,10 +86,15 @@ class VertragsFaelle(unittest.TestCase):
                 ist = wahl_ist(fall)
                 if ist != soll:
                     fehler.append("%s: %r != %r" % (name, ist, soll))
+            elif art == "werkbankwahl":
+                zahl["werkbankwahl"] += 1
+                ist = werkbankwahl_ist(fall)
+                if ist != soll:
+                    fehler.append("%s: %r != %r" % (name, ist, soll))
             else:
                 fehler.append("%s: Art %r" % (name, art))
         self.assertEqual(fehler, [])
-        self.assertEqual((len(namen), zahl["liste"], zahl["messung"], zahl["copilot"], zahl["wahl"]), (74, 18, 15, 7, 41))
+        self.assertEqual((len(namen), zahl["liste"], zahl["messung"], zahl["copilot"], zahl["wahl"], zahl["werkbankwahl"]), (89, 18, 15, 7, 46, 10))
 
     def test_gegenprobe_ein_abweichender_leser_wird_rot(self):
         """Ein Leser, der die Hoechstdauer um 1 ms verschiebt, faellt im Falltest auf: Der Vertrag haelt die Grenze in einem Fall fest."""
@@ -88,7 +102,7 @@ class VertragsFaelle(unittest.TestCase):
         try:
             mw.HOECHSTDAUER_MS = alt - 1
             with self.assertRaises(AssertionError):
-                self.test_die_74_faelle_des_vertrags_laufen_durch_den_leser()
+                self.test_die_89_faelle_des_vertrags_laufen_durch_den_leser()
         finally:
             mw.HOECHSTDAUER_MS = alt
 
@@ -428,6 +442,42 @@ class Wahl(unittest.TestCase):
             self.assertNotIn("gpt", s.lower())
             self.assertNotIn("token", s.lower())
             self.assertTrue(s.endswith("."))
+
+
+class Auto(unittest.TestCase):
+    """`auto` als eigenes Glied ist nie waehlbar (Entscheid des Betreibers, 29.11.2026), Fall fuer Fall wie
+    `a_name_with_auto_as_a_part_is_never_waehlbar` (Rust); dazu die Wahl des Laeufers."""
+
+    def test_glieder(self):
+        for n in ("auto", "AUTO", "Auto", "gpt-5.6-luna-free-auto", "auto-x", "a.auto.b", "x_auto", "x:auto", "x/auto", "x@auto", "x+auto",
+                  "-auto"):
+            self.assertTrue(mw.fuehrt_auto(n), n)
+        for n in ("autopilot", "gpt-auton", "automat-1", "x-autox", "gpt-6-luna", ""):
+            self.assertFalse(mw.fuehrt_auto(n), n)
+
+    def w(self, liste, e=None):
+        return mw.waehle(liste, e or einst(), "copilot", JETZT + 1000)
+
+    def test_der_laeufer_ueberspringt_auto(self):
+        r = self.w(L(eintrag("auto"), eintrag("gpt-5.6-luna-free-auto"), eintrag("Auto"), eintrag("gpt-6-luna")))
+        self.assertEqual((r["code"], r["lage"], r["modell"], r["quelle"], r["eintrag"]), (None, 5, "gpt-6-luna", "liste", 4))
+
+    def test_nur_auto_ist_lage_2(self):
+        r = self.w(L(eintrag("auto"), eintrag("x-AUTO"), eintrag("b", "nein")))
+        self.assertEqual((r["code"], r["lage"]), ("modellwahl.keine_waehlbar", 2))
+
+    def test_festes_modell_auto_ist_lage_3(self):
+        for m in ("auto", "gpt-5.6-luna-free-auto"):
+            r = self.w(L(eintrag(m), eintrag("gpt-6-luna")), einst(m))
+            self.assertEqual((r["code"], r["lage"], r["modell"]), ("modellwahl.modell_nicht_waehlbar", 3, None), m)
+
+    def test_weg_b(self):
+        liste = L(eintrag("auto"), eintrag("a", efforts=["none"]), eintrag("b", efforts=["none", "low"]))
+        self.assertEqual(mw.wahl_der_werkbank(liste, "copilot", None, "low", JETZT), "b", "der erste mit dem Effort")
+        self.assertEqual(mw.wahl_der_werkbank(liste, "copilot", None, None, JETZT), "a")
+        self.assertEqual(mw.wahl_der_werkbank(liste, "copilot", "a", "low", JETZT), None, "festes Modell ohne den Effort")
+        self.assertEqual(mw.wahl_der_werkbank(liste, "copilot", "auto", None, JETZT), None, "nie auto")
+        self.assertEqual(mw.wahl_der_werkbank(None, "copilot", None, None, JETZT), None)
 
 
 class Hosts(unittest.TestCase):

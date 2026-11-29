@@ -186,14 +186,38 @@ def wahl(fall, schema_pruefer):
     if (lst is None or liste_fehler(lst, schema_pruefer) is not None or lst["harness"] != h
             or lst["stand"] != "gemessen" or lst["gemessen_ms"] > jetzt or jetzt - lst["gemessen_ms"] > HOECHSTDAUER_MS):
         return schlecht("nicht_geprueft")
-    if not any(e["verfuegbar"] == "ja" for e in lst["modelle"]):
+    if not any(traegt(e) for e in lst["modelle"]):
         return schlecht("keine_waehlbar")
     e = next((e for e in lst["modelle"] if e["modell"] == modell), None)
-    if e is None or e["verfuegbar"] != "ja":
+    if e is None or not traegt(e):
         return schlecht("modell_nicht_waehlbar")
     if effort is not None and effort != NEUTRAL.get(h) and (e["efforts"] is None or effort not in e["efforts"]):
         return schlecht("effort_nicht_waehlbar")
     return {"ergebnis": "start", "modell": modell, "effort": effort}
+
+
+def traegt(e):
+    """Ein Eintrag ist wählbar mit `ja` und nie, wenn sein Name `auto` als eigenes Glied führt (Abschnitt 4)."""
+    return e["verfuegbar"] == "ja" and not fuehrt_auto(e["modell"])
+
+
+def fuehrt_auto(modell):
+    """`auto` als eigenes Glied, in jeder Schreibweise; Glieder trennt TRENNER (Entscheid des Betreibers, 29.11.2026)."""
+    return any(t.lower() == "auto" for t in TRENNER.split(modell))
+
+
+def werkbankwahl(fall, schema_pruefer):
+    """Weg (b): der erste Eintrag in der Reihenfolge der Liste, dessen Start nach Abschnitt 4 wählbar ist; mit Modell der
+    Route zählt nur dieses. Sonst kein wählbares Modell."""
+    lst = fall["liste"]
+    for e in (lst or {}).get("modelle", []) if isinstance(lst, dict) else []:
+        if fall["route_modell"] is not None and e["modell"] != fall["route_modell"]:
+            continue
+        start = {"harness": fall["harness"], "modell": e["modell"], "effort": fall["effort"], "worker": True,
+                 "route_modell": fall["route_modell"], "grenze": False}
+        if wahl({"liste": lst, "jetzt_ms": fall["jetzt_ms"], "start": start}, schema_pruefer)["ergebnis"] == "start":
+            return {"ergebnis": "modell", "modell": e["modell"]}
+    return {"ergebnis": "kein_waehlbares_modell", "code": "modellwahl.kein_waehlbares_modell"}
 
 
 def main():
@@ -232,6 +256,12 @@ def main():
                 fehler.append(f"{name}: nachgerechnet {ist} ({f})")
         elif art == "wahl":
             ist = wahl(fall, pruefer)
+            if ist != erw:
+                fehler.append(f"{name}: nachgerechnet {ist}")
+        elif art == "werkbankwahl":
+            if fall["liste"] is not None and liste_fehler(fall["liste"], pruefer) is not None:
+                fehler.append(f"{name}: Liste ungültig")
+            ist = werkbankwahl(fall, pruefer)
             if ist != erw:
                 fehler.append(f"{name}: nachgerechnet {ist}")
         else:

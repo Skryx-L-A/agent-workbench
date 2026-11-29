@@ -269,6 +269,34 @@ fn the_same_table_holds() {
     assert_eq!(schnitt(str::to_owned), Ok(()));
 }
 
+/// A default that fixes a model with `auto` as a part of its own is invalid as a whole (decision of the operator,
+/// 29.11.2026), also when the user strikes that route; `autopilot` is no such part.
+#[test]
+fn a_default_with_a_model_that_carries_auto_is_invalid() {
+    for modell in ["auto", "gpt-5.6-luna-free-auto", "a.auto.b", "AUTO"] {
+        let vorgabe = VORGABE.replacen(r#""modell":"m1""#, &format!(r#""modell":"{modell}""#), 1);
+        let nutzer = vorgabe.clone();
+        assert_eq!(
+            tabelle(&vorgabe, &nutzer),
+            Err(Fehler::VorgabeKaputt),
+            "{modell}"
+        );
+        let gestrichen = vorgabe.replacen(
+            &format!(r#",{{"schluessel":"leer","art":"cloud","klasse":"a","netzziele":[],"modell":"{modell}"}}"#),
+            "",
+            1,
+        );
+        assert_ne!(gestrichen, vorgabe);
+        assert_eq!(
+            tabelle(&vorgabe, &gestrichen),
+            Err(Fehler::VorgabeKaputt),
+            "{modell}: struck"
+        );
+    }
+    let frei = VORGABE.replacen(r#""modell":"m1""#, r#""modell":"autopilot""#, 1);
+    assert_eq!(tabelle(&frei, &frei), Ok(()), "counter check: autopilot");
+}
+
 #[test]
 fn striking_a_target_or_a_path_holds() {
     let ohne_telemetrie = ersetzt(

@@ -558,7 +558,12 @@ Organisationskontos. alt: „`start.cloud` hat `modell` `gpt-6-luna` und kein Fe
     Die Regel „wählbar“ nach Abschnitt 4 gilt mit Höchstdauer 24 h, an der Grenze einschließlich; eine Liste aus der Zukunft gilt als
     nicht geprüft.
 - **Wahl.** Trägt die Route `routen.cloud` (`copilot`) in der Einstellungsdatei ein festes `modell`, gilt nur dieses. Es muss nach
-  Lage 5 wählbar sein. Sonst nimmt der Läufer den ersten Eintrag mit `verfuegbar` `ja`, in der Reihenfolge der Liste.
+  Lage 5 wählbar sein. Sonst nimmt der Läufer nach Weg (b) den ersten wählbaren Eintrag in der Reihenfolge der Liste
+  (`wahl_der_werkbank`, wie im Crate `modellwahl`).
+  - Ein Name mit `auto` als eigenem Glied ist nie wählbar, in jeder Schreibweise: `auto`, `Auto`, `gpt-5.6-luna-free-auto`, aber
+    nicht `autopilot`. Glieder trennen `.`, `_`, `:`, `/`, `@`, `+` und `-`. Er zählt nicht für Lage 2 und ist als festes Modell der
+    Route Lage 3 (Vertrag `modellwahl`, Abschnitt 4; Entscheid des Betreibers, 29.11.2026). alt: „den ersten Eintrag mit
+    `verfuegbar` `ja`“.
 - **Effort.** Der Läufer nimmt den ersten Wert aus `efforts` des Eintrags, den die Grenze erlaubt (Vertrag 2, Block `effort`, Harness
   `copilot`, Klasse der Route, Modell). Ohne passenden Wert gilt `none`.
   - Passt kein Eintrag der Grenze, steht in der Startdatei `effort` `null`. „Lauf starten“ gibt dann den Rückfall `none` weiter
@@ -602,7 +607,7 @@ Organisationskontos. alt: „`start.cloud` hat `modell` `gpt-6-luna` und kein Fe
   steht für den Halter. Ihr erster Eintrag ist `nein`,
   der zweite `attrappe-liste` mit `ja`. Die Attrappe der Brücke nimmt Fassung 2 an und schreibt `modell` und `effort` in die Startdatei
   der Sitzung.
-- **Tests:** `test_modellwahl.py` (alle 74 Fälle des Vertrags, Dateiregeln mit Temp-Ordnern, Namensregel und Ziel der Route Fall für
+- **Tests:** `test_modellwahl.py` (alle 89 Fälle des Vertrags, Dateiregeln mit Temp-Ordnern, Namensregel und Ziel der Route Fall für
   Fall wie die Rust-Tests `the_name_of_a_target_in_a_file_name`, `the_list_of_the_target_of_the_route` und
   `the_targets_of_the_route_copilot_of_the_package`, Wahl, Lage 4 nie, strenges JSON),
   `test_modellwahl_lauf.py` (Lagen 1, 2, 3 und 5 ganz durch `drehbuch.py probelauf`).

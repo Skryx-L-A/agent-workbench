@@ -17,8 +17,9 @@ Dieser Vertrag legt fest: die Form der erkannten Liste, die Regeln der Messung j
 Start und was der Einstellungs-Teil liest. Er legt keine Ansicht fest. Gebaut ist der Schreiber der Liste von `copilot` im Halter
 (Abschnitt 3); die Fälle `messung-copilot-*` rechnet dort `modellwahl::tests::faelle_messung_copilot` nach. Gebaut ist auch der
 gemeinsame Leser im Crate `rust/crates/modellwahl` (Abschnitte 1, 2, 3 für `pi` und `opencode`, 4 und der Entscheid von Abschnitt 5)
-und mit ihm Schritt 4b von „Lauf starten“ (Vertrag 1). Alle 74 Fälle laufen durch den Leser
-(`tests::the_74_cases_of_the_contract_run_through_the_reader`): die Listen und die Wahlen nachgerechnet, die lokalen Messungen
+und mit ihm Schritt 4b von „Lauf starten“ (Vertrag 1). Alle 89 Fälle laufen durch den Leser
+(`tests::the_89_cases_of_the_contract_run_through_the_reader`; alt: 74 Fälle, `the_74_cases_…`): die Listen, die Wahlen und
+die Wahlen der Werkbank (`modellwahl::wahl_der_werkbank`) nachgerechnet, die lokalen Messungen
 nachgerechnet, bei `messung-copilot-*` die erwartete Liste gelesen (die Rechnung ist die des Halters). Gebaut ist auch der Teil des
 Dienstes (Rückfall, Hinweis, `--worker` setzen; Abschnitt 9, Zeilen `dienst`); nicht gebaut ist dort nur „zuletzt
 angefragt“ in der Sitzungsliste. alt: „Nicht gebaut ist der Teil des Dienstes (Rückfall, Hinweis, `--worker` setzen).“ `pruefen.py` prüft die Fälle weiter mit einer eigenen Umsetzung der Regeln. alt: „Alles
@@ -257,14 +258,30 @@ ausdrücklich“) prüft der Leser in dieser Reihenfolge:
 
 1. **nicht geprüft**: Es gibt keine Liste für `h` und den Anbieter, oder sie ist ungültig, hat `stand` `nicht_geprueft`, ist älter
    als die Höchstdauer oder stammt aus der Zukunft.
-2. **keine wählbar**: Kein Eintrag hat `verfuegbar` `ja`.
-3. **Modell nicht wählbar**: Kein Eintrag heißt genau `m`, oder sein `verfuegbar` ist nicht `ja` (auch `nicht_geprueft`).
+2. **keine wählbar**: Kein Eintrag außer einem Eintrag `auto` hat `verfuegbar` `ja`. alt: „Kein Eintrag hat `verfuegbar` `ja`.“
+3. **Modell nicht wählbar**: Kein Eintrag heißt genau `m`, sein `verfuegbar` ist nicht `ja` (auch `nicht_geprueft`), oder `m`
+   ist `auto`. alt: ohne „oder `m` ist `auto`“.
 4. **Effort nicht wählbar**: `e` ist gesetzt, nicht der neutrale Effort des Harness und steht nicht in `efforts` des Eintrags (auch
    bei `efforts: null`). Neutral ist bei `copilot` `none` (die CLI sendet dann kein Feld, Vertrag 1, gemessen am 27.11.2026) und bei
    `pi` `off`; `opencode` hat keinen neutralen Effort, denn er sendet jeden Wert als `reasoning_effort` (Vertrag 2).
 5. Sonst ist der Start wählbar.
 
 Die Grenze der Admins (Vertrag 1, Stufe 18) gilt daneben unverändert. Wählbar heißt nicht erlaubt; ein Start muss beides bestehen.
+
+**`auto` ist nie wählbar** (Entscheid des Betreibers, 29.11.2026). Ein Eintrag mit dem Namen `auto` ist nie wählbar, auch wenn
+die Liste ihn mit `verfuegbar` `ja` führt, und auch nicht als festes Modell einer Route. Er zählt auch für Lage 2 nicht: Eine Liste,
+in der nur `auto` `ja` hat, ist „keine wählbar“. Grund: `--model auto` lässt die CLI `POST /auto` rufen, und das gibt ihr ein
+`access_token` (Vertrag `halter`, Abschnitt 4; Abschnitt 5 (c)). Die Regel gilt für jede Schreibweise (`auto`, `Auto`, `AUTO`;
+Projektentscheid, 29.11.2026). Grund: Ob die CLI den Namen ohne Rücksicht auf die Schreibweise liest, ist nicht gemessen; fail closed.
+**Nachtrag 2 (Entscheid des Betreibers, 29.11.2026):** Nie wählbar ist jeder Name, der `auto` als eigenes Glied führt; Glieder
+sind die Teile zwischen `.`, `-`, `_`, `:`, `/`, `@` und `+`. `auto`, `gpt-5.6-luna-free-auto` (am 29.11.2026 in der
+gemessenen Liste von individual), `auto-x` und `a.auto.b` sind nie wählbar; `autopilot` und `gpt-auton` bleiben möglich. Grund:
+Ob hinter solchen Namen eine Auswahl durch den Dienst steckt, ist nicht bekannt (fail closed). alt (Nachtrag 1): nur der Name
+`auto` in jeder Schreibweise. Gebaut: `modellwahl::fuehrt_auto`, Test `a_name_with_auto_as_a_part_is_never_waehlbar`.
+Fälle: `wahl-worker-auto`, `wahl-worker-auto-gross`, `wahl-mensch-nur-auto`, `wahl-worker-glied-auto`, `wahl-worker-autopilot`,
+`werkbankwahl-auto-zuerst`, `werkbankwahl-auto-gross-zuerst`, `werkbankwahl-nur-auto`, `werkbankwahl-route-auto`,
+`werkbankwahl-glied-auto-zuerst`, `werkbankwahl-route-glied-auto`. alt: Die Regel kannte `auto` nicht; ein
+Eintrag `auto` mit `ja` war wählbar wie jeder andere.
 
 Gebaut (`modellwahl::lage`): Lage 1 gilt auch für eine Liste eines anderen Anbieters als dem des Harness (`copilot` für `copilot`,
 `wb-lokal` für `pi` und `opencode`); ein Start ohne Modell trifft keinen Eintrag (Lage 3). Die Höchstdauer rechnet ohne Überlauf.
@@ -305,7 +322,10 @@ model could be resolved.“. Die Wege des Rückfalls sind, in dieser Reihenfolge
   `"effort": "weglassen"`, argv `--model gpt-6-luna` ohne `--reasoning-effort`): Die CLI fiel auf `gpt-4o-mini` zurück, sandte selbst
   `reasoning_effort: medium` und bekam 400 `invalid_reasoning_effort`. Bei `copilot` ist (a) darum nicht tragfähig.
 - **(b) Wahl der Werkbank.** Der Dienst nimmt ein Modell mit `verfuegbar` `ja` aus der Liste des Halters (Abschnitt 3) und zeigt den
-  Hinweis „Wahl der Werkbank“. Gemessen mit demselben Konto am 28.11.2026: Die Liste hatte 46 Modelle, davon 0 mit `verfuegbar` `ja`.
+  Hinweis „Wahl der Werkbank“. Die Wahl ergibt nie `auto` (Abschnitt 4, „`auto` ist nie wählbar“). Der Leser bietet sie als
+  `modellwahl::wahl_der_werkbank(liste, harness, route_modell, effort, jetzt_ms)`: der erste Eintrag der Liste, der nach Abschnitt 4
+  wählbar ist, mit festem Modell der Route nur dieses; `None` ist „kein waehlbares Modell“. Die Prüfung nach Stufe 18 von Vertrag 1
+  bleibt beim Dienst. Gemessen mit demselben Konto am 28.11.2026: Die Liste hatte 46 Modelle, davon 0 mit `verfuegbar` `ja`.
   Mit diesem Konto findet (b) also kein Modell. Eine Erweiterung auf Einträge mit `picker_aus` gibt es nur nach dem Wort des
   Betreibers (OPEN M12).
 - **(c) `auto` bleibt gesperrt.** `--model auto` und `POST /auto` sind nie ein Rückfall (Vertrag `halter`, `POST /auto` trägt ein
@@ -398,13 +418,14 @@ Liste: Gespeichert wird sie als Vorgabe des Nutzers (Vertrag `regelebenen`), und
 
 ## 7. Fälle
 
-Drei Arten, je Fall `faelle/<name>.json` und `erwartet/<name>.json`:
+Vier Arten (alt: drei), je Fall `faelle/<name>.json` und `erwartet/<name>.json`:
 
 | Art | Eingabe | Erwartet | Fälle |
 |---|---|---|---|
 | `messung` | copilot: `antwort` mit `status`, `form` und `modelle` wie in der Zeile des Halters; lokal: `v1_models` und `api_tags` mit `status` und `koerper` | `liste` | `messung-*` (15) |
 | `liste` | `liste` | `gueltig`, sonst `code` `modellwahl.liste_ungueltig` | `liste-*` (18) |
-| `wahl` | `liste` (oder `null`), `jetzt_ms`, `start` mit `harness`, `modell`, `effort` (weitergegeben), `worker`, `arbeitsordner`, `route_modell` (Modell der Route oder `null`), `grenze` (ein Eintrag der Grenze passt zu Harness und Klasse) | `start`, `abbruch` mit `exit` und `code`, oder `rueckfall` mit `weg` (`ohne_effort`, `neutraler_effort`), `modell` und `hinweis` | `wahl-*` (41) |
+| `wahl` | `liste` (oder `null`), `jetzt_ms`, `start` mit `harness`, `modell`, `effort` (weitergegeben), `worker`, `arbeitsordner`, `route_modell` (Modell der Route oder `null`), `grenze` (ein Eintrag der Grenze passt zu Harness und Klasse) | `start`, `abbruch` mit `exit` und `code`, oder `rueckfall` mit `weg` (`ohne_effort`, `neutraler_effort`), `modell` und `hinweis` | `wahl-*` (46; alt: 41) |
+| `werkbankwahl` | `liste` (oder `null`), `jetzt_ms`, `harness`, `route_modell` (oder `null`), `effort` (der Effort des Rückfalls) | `ergebnis` `modell` mit `modell`, oder `ergebnis` `kein_waehlbares_modell` mit `code` `modellwahl.kein_waehlbares_modell` | `werkbankwahl-*` (10) |
 
 Die Zeitpunkte sind neutrale Zahlen (`1000000000`), keine Daten. Prüfweg wie bei den anderen Verträgen (`rust/gates.sh vertraege`):
 
@@ -452,7 +473,7 @@ Folgen der Messung:
 |---|---|
 | `start` (Vertrag 1) | Schritt 4b, die Codes, `worker_ohne_modell` und die Option `--worker` stehen dort. Startform `pi`: `"reasoning": true`, wenn die Liste für das Modell `thinking` meldet (Abschnitt 3). Gebaut: `--worker`, Schritt 4b und `reasoning` beim Worker; Gebaut im Dienst: `worker_ohne_modell` (Vertrag `dienst`, DI-L1 Punkt 2). alt: „nicht gebaut: `worker_ohne_modell` (Dienst).“ |
 | `halter` | gebaut: `GET /models` des Ziels `copilot` immer messen, nicht nur hinter `erststart_antwortform`; die Liste und „zuletzt angefragt“ nach Abschnitt 1 dauerhaft ablegen (Vertrag `halter`, Abschnitt 4, Punkt „Modellliste ablegen“). Gebaut: nach einer Anmeldung und ohne gültige Liste `GET /models` selbst abfragen, mit Begrenzung (Vertrag `halter`, Abschnitt 4, Punkt „Eigene Abfrage“; Entscheid des Betreibers, 29.11.2026). Gebaut: je Ziel eine Liste und „zuletzt angefragt“, jedes Ziel selbst abgefragt, je Ziel mit eigenem Plan; Namensregel für den Namen des Ziels (Abschnitt 1, „Ort“; Entscheid des Betreibers, 29.11.2026). |
-| `dienst` | `--worker` setzen; Rückfall vor dem Schreiben der Startdatei entscheiden; Hinweis und „zuletzt angefragt“ in der Sitzungsliste; Frist und Antwort an den Orchestrator (Vertrag 1). Gebaut (Vertrag `dienst`, Nachtrag „Modellwahl beim Start“, Punkte 1 bis 3; `rust/crates/dienst/src/sitzung.rs`, `anfordern.rs`, `rueckfall.rs`): `--worker` setzen, der Rückfall vor dem Schreiben der Startdatei, der Hinweis im Feld `modellwahl` der Sitzungsliste, Frist und Antwort an den Orchestrator. Nicht gebaut: „zuletzt angefragt“ in der Sitzungsliste. alt: „Nicht gebaut.“ Der Leser bietet dafür `modellwahl::liste_fuer(harness, route, heim, uid, jetzt_ms)` (bei `copilot` die Liste des Ziels der Route, Abschnitt 1, „Ort“), `modellwahl::lage(liste, harness, modell, effort, jetzt_ms)` und `modellwahl::entscheiden(lage, worker, modell, route_modell, grenze)` mit `Entscheid::Rueckfall { weg, modell, hinweis }`. |
+| `dienst` | `--worker` setzen; Rückfall vor dem Schreiben der Startdatei entscheiden; Hinweis und „zuletzt angefragt“ in der Sitzungsliste; Frist und Antwort an den Orchestrator (Vertrag 1). Gebaut (Vertrag `dienst`, Nachtrag „Modellwahl beim Start“, Punkte 1 bis 3; `rust/crates/dienst/src/sitzung.rs`, `anfordern.rs`, `rueckfall.rs`): `--worker` setzen, der Rückfall vor dem Schreiben der Startdatei, der Hinweis im Feld `modellwahl` der Sitzungsliste, Frist und Antwort an den Orchestrator. Nicht gebaut: „zuletzt angefragt“ in der Sitzungsliste. alt: „Nicht gebaut.“ Der Leser bietet dafür `modellwahl::liste_fuer(harness, route, heim, uid, schluessel, jetzt_ms)` (alt: ohne `schluessel`) (bei `copilot` die Liste des Ziels der Route, Abschnitt 1, „Ort“), `modellwahl::lage(liste, harness, modell, effort, jetzt_ms)` und `modellwahl::entscheiden(lage, worker, modell, route_modell, grenze)` mit `Entscheid::Rueckfall { weg, modell, hinweis }`. |
 | `einstellungen` | keiner; die Grenze bleibt, wie sie ist. |
 | `halter` (Lage 1, Abschnitt 5) | eigene Abfrage `GET /models` des Ziels `copilot`, nur lesend und ohne Chat-Anfrage. Auslöser: nach der Anmeldung und immer, wenn keine gültige Liste vorliegt (keine, ungültig, `nicht_geprueft`, älter als die Höchstdauer). Das Ergebnis legt er wie jede Messung nach Abschnitt 1 ab. Ob der Dienst die Abfrage vor einem Start anstößt und wie lange er darauf wartet, legt Vertrag `halter` fest; auf eine Messung durch die CLI wartet kein Start. |
 | `dienst` (Rückfall beim Menschen, Abschnitt 5) | die Regel „tragfähig“: Tabelle für (a), Prüfung für (b), sonst Ende `modellwahl.kein_waehlbares_modell` mit dem Text „kein waehlbares Modell“, ohne Startdatei und mit dem Hinweis der Lage als Grund. Bei (b) die Startdatei mit dem gewählten Modell und dem Hinweis „Wahl der Werkbank“. Gebaut im Dienst (Vertrag `dienst`, Nachtrag „Modellwahl beim Start“, Punkt 3a; `rueckfall.rs`, `a_tragfaehig` und `werkbank_wahl`). Der Leser `modellwahl::entscheiden` und die Fälle `wahl-*` kennen heute nur den Rückfall (a) in allen vier Lagen (OPEN M13). |
@@ -473,6 +494,7 @@ Folgen der Messung:
 | Echtes Modell | „zuletzt angefragt“ je Ziel neben der Liste | Abschnitt 1 |
 | pi | `"reasoning": true` nach der Liste | Abschnitt 3 |
 | opencode | wählbar `low`, `medium`, `high`, bis gemessen | Abschnitt 3 |
+| `auto` in der Liste (29.11.) | ein Eintrag, dessen Name `auto` als eigenes Glied führt, ist nie wählbar, auch nicht als festes Modell einer Route; die Wahl der Werkbank ergibt nie einen solchen Namen (Nachtrag 2: Glied statt genauer Name) | Abschnitt 4, Abschnitt 5 (b) |
 | Lokaler Server mit Schlüssel (29.11.) | die Messung nimmt den Schlüssel der Route auf demselben Weg wie der Modellweg; er erscheint nie in Liste, Journal oder Fehlertext | Abschnitt 3, pi |
 
 ## OPEN
@@ -502,6 +524,12 @@ Folgen der Messung:
   „Schlüssel der Route“). Verlangt ein Server den Schlüssel auch dort, fehlen die Fähigkeiten: `quelle` ist `lokal-v1-models`, `efforts`
   ist `null`, und ein Worker ist nur mit dem neutralen Effort wählbar. Ob der Schlüssel auch an `/api/tags` am selben Host und Port gehen
   darf, entscheidet der Betreiber.
+- **M16 `auto` beim Läufer und beim Dienst.** Der Läufer des Probelaufs wählt mit einer eigenen Umsetzung
+  (`rust/spec/vorfuehrung/laeufer/drehbuchlib/konfig.py`, `waehle` und `lage`), nicht mit dem Leser. Er nimmt ohne festes Modell den
+  ersten Eintrag mit `ja` und schließt `auto` nicht aus; sein Test `test_modellwahl.py` rechnet die Fälle dieses Vertrags nach und
+  ist mit den Fällen zu `auto` und `werkbankwahl-*` rot, bis der Läufer nachzieht. Der Dienst (Weg (b), `werkbank_wahl` in
+  `rust/crates/dienst/src/rueckfall.rs`) ruft je Eintrag `modellwahl::lage` und schließt `auto` damit über den Leser aus;
+  `wahl_der_werkbank` kann seine eigene Schleife ersetzen.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

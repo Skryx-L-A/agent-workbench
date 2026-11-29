@@ -27,7 +27,9 @@ Rollengruppe mit Mitglied, Passwort oder falscher Form und ein Rollenprogramm oh
 neben der Vorführ-Vorlage `einstellungen.json`. `postinst` baut aus ihm `/etc/werkbank/halter.json` (Schritt 2c): am Modell-Host
 `api.individual.githubcopilot.com` genau die zwei Pfade `GET /models` und `POST /chat/completions` und der Schalter
 `erststart_antwortform` des Halters für genau diese zwei (Halter-Vertrag 2.3a und 4). Aus demselben Profil kopiert `postinst` die
-Arbeitskopie der Einstellungen (Schritt 2); so tragen Route, Modell (`gpt-6-luna`, nie `auto`) und Pfade dieselbe Vorlage. Grund des
+Arbeitskopie der Einstellungen (Schritt 2); so tragen Route und Pfade dieselbe Vorlage. Die Route `copilot` trägt kein festes
+Modell; das Modell kommt aus der Liste des Halters, nie `auto` (Entscheid des Betreibers, 29.11.2026; alt: „Route, Modell
+(`gpt-6-luna`, nie `auto`) und Pfade“). Grund des
 Paketwegs: In Schritt I ändert niemand `halter.json` (Abschnitt „Welche Felder der Admin setzt“); ein Weg von Hand widerspräche dem.
 Die Vorführ-Vorlage bleibt mit der Quelle `vorfuehrung.json` im Paket (Prüfung 5, `paket.vorfuehrung_einstellung`, Annahme 9).
 
@@ -2074,9 +2076,11 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     Modellwegs, der ihn mit eigener Umgebung und eigenen Argumenten startet.
 32. **Nachtrag Erststart, offen.** (a) `usr/share/werkbank/probelauf/erststart.json` ist keine Pflichtdatei des Manifests; die Liste
     der Pflichtdateien liegt im Prüfbefehl (`werkbank-pruefen`, Folgezug Code). (b) Die Konfiguration des Läufers
-    (`konfig.probelauf.json`) startet die Cloud-Sitzung mit `start.cloud.modell` `auto`; die Arbeitskopie aus dem Profil trägt an der
-    Route `copilot` das Modell `gpt-6-luna`, und der Start endet dann mit `start.modell_route` (Vertrag 1). Der Läufer muss
-    `gpt-6-luna` wählen (Folgezug Vorführung, hergeleitet, nicht gemessen). (c) Eine Arbeitskopie aus einem früheren Paket bleibt
+    (`konfig.probelauf.json`) trägt kein Modell der Cloud-Route; der Läufer wählt es aus der Liste des Halters (Läufer-Vertrag,
+    Abschnitt „Modellwahl, Modell-Hosts und Halter“). Seit dem Entscheid des Betreibers, 29.11.2026, trägt die Arbeitskopie aus
+    dem Profil an der Route `copilot` kein festes Modell. alt: „startet die Cloud-Sitzung mit `start.cloud.modell` `auto`; die
+    Arbeitskopie aus dem Profil trägt an der Route `copilot` das Modell `gpt-6-luna`, und der Start endet dann mit
+    `start.modell_route` (Vertrag 1). Der Läufer muss `gpt-6-luna` wählen (Folgezug Vorführung, hergeleitet, nicht gemessen).“ (c) Eine Arbeitskopie aus einem früheren Paket bleibt
     bei einem Update liegen (Schritt 2 überschreibt nie); sie trägt dann die Vorführ-Einstellungen. (d) Wann der Schalter
     `erststart_antwortform` wieder wegfällt, entscheidet die Leitung; `werkbank-pruefen` meldet ihn noch nicht als Befund
     (Halter-Vertrag OPEN 24).

@@ -168,9 +168,10 @@ def vorgabe_fuer_tor(einst):
 # - `copilot_liste` ist die Liste der Route (`modellwahl::copilot_liste`): Ziele der Route sind ihre gebundenen Netzziele (`route_ziele`).
 #   Mit genau einem Ziel dessen Datei; mit mehreren die eine Liste unter ihnen, die `gemessen` und frisch ist. Kein Ziel, oder bei mehreren
 #   keine oder mehr als eine solche Liste, ist `None` ("nicht geprueft").
-# - `lage` ist die Regel "waehlbar" (Abschnitt 4) mit der Hoechstdauer 24 h und einer Liste aus der Zukunft; `entscheiden` ist
-#   Abschnitt 5 (nur fuer den Falltest; der Laeufer bricht in jeder Lage ausser 5 ab).
-# - `waehle` ist die Wahl des Laeufers: festes Modell der Route, sonst der erste Eintrag mit `verfuegbar` `ja`; Effort der erste Wert
+# - `lage` ist die Regel "waehlbar" (Abschnitt 4) mit der Hoechstdauer 24 h und einer Liste aus der Zukunft; ein Name mit `auto` als
+#   eigenem Glied ist nie waehlbar (`fuehrt_auto`, Entscheid des Betreibers, 29.11.2026). `entscheiden` ist Abschnitt 5 (nur fuer den
+#   Falltest; der Laeufer bricht in jeder Lage ausser 5 ab), `wahl_der_werkbank` ist Weg (b).
+# - `waehle` ist die Wahl des Laeufers: festes Modell der Route, sonst Weg (b), der erste waehlbare Eintrag; Effort der erste Wert
 #   aus `efforts`, den die Grenze erlaubt, sonst `none`.
 # - `modell_hosts` liest die Modell-Hosts aus `/etc/werkbank/halter.json`: die Ziele mit `erststart_antwortform`.
 
@@ -184,6 +185,7 @@ TOKEN_PRAEFIXE = ("gho_", "ghu_", "ghp_", "ghs_", "ghr_", "github_pat_", "sk-")
 WOERTER = ("token", "secret", "key", "session", "credential")
 ANBIETER_COPILOT = "copilot"
 ANBIETER_LOKAL = "wb-lokal"
+MODELL_AUTO = "auto"  # ueberlaesst die Wahl der CLI (`--model auto`, `POST /auto`); kein Name mit ihm als Glied ist waehlbar
 CODE_UNGUELTIG = "modellwahl.liste_ungueltig"
 TIEFE_MAX = 127
 ZEIT_MAX = 9_007_199_254_740_991
@@ -519,14 +521,35 @@ def lage(liste, harness, modell, effort, jetzt_ms):
         return NICHT_GEPRUEFT
     if not frisch(liste, jetzt_ms):
         return NICHT_GEPRUEFT
-    if not any(e["verfuegbar"] == "ja" for e in liste["modelle"]):
+    if not any(traegt(e) for e in liste["modelle"]):
         return KEINE_WAEHLBAR
     e = eintrag(liste, modell) if modell is not None else None
-    if e is None or e["verfuegbar"] != "ja":
+    if e is None or not traegt(e):
         return MODELL_NICHT_WAEHLBAR
     if effort is not None and effort != NEUTRAL.get(harness) and (e["efforts"] is None or effort not in e["efforts"]):
         return EFFORT_NICHT_WAEHLBAR
     return WAEHLBAR
+
+
+def fuehrt_auto(modell):
+    """Wahr, wenn `modell` MODELL_AUTO als eigenes Glied fuehrt, in jeder Schreibweise (wie `modellwahl::fuehrt_auto`): ein Glied ist der
+    Text zwischen zwei Trennern aus TRENNER oder an einem Ende. `auto`, `gpt-5.6-luna-free-auto`, `a.auto.b` fuehren es; `autopilot` nicht
+    (Vertrag modellwahl, Abschnitt 4; Entscheid des Betreibers, 29.11.2026)."""
+    return any(t.lower() == MODELL_AUTO for t in TRENNER_MUSTER.split(modell))
+
+
+def traegt(e):
+    """Wahr, wenn der Eintrag `e` gewaehlt werden kann: `verfuegbar` `ja` und sein Name fuehrt MODELL_AUTO nicht (Abschnitt 4)."""
+    return e["verfuegbar"] == "ja" and not fuehrt_auto(e["modell"])
+
+
+def wahl_der_werkbank(liste, harness, route_modell, effort, jetzt_ms):
+    """Weg (b) von Abschnitt 5 (wie `modellwahl::wahl_der_werkbank`): der erste Eintrag der Liste, dessen Start mit `harness` und `effort`
+    zu `jetzt_ms` waehlbar ist; mit `route_modell` zaehlt nur dieses. None heisst "kein waehlbares Modell". Nie ein Name mit `auto`."""
+    if liste is None:
+        return None
+    return next((e["modell"] for e in liste["modelle"] if (route_modell is None or route_modell == e["modell"])
+                 and lage(liste, harness, e["modell"], effort, jetzt_ms) == WAEHLBAR), None)
 
 
 WORKER_CODE = {NICHT_GEPRUEFT: "lauf.modellwahl_nicht_geprueft", KEINE_WAEHLBAR: "lauf.modell_nicht_waehlbar",
@@ -593,7 +616,8 @@ def waehle(liste, einst, route, jetzt_ms):
         l_ = lage(liste, "copilot", None, None, jetzt_ms)
         if l_ in (NICHT_GEPRUEFT, KEINE_WAEHLBAR):
             return dict(aus, code="modellwahl." + l_, lage=LAGE_NUMMER[l_])
-        modell, aus["quelle"] = next(e["modell"] for e in liste["modelle"] if e["verfuegbar"] == "ja"), "liste"
+        # Weg (b): der erste waehlbare Eintrag, nie ein Name mit `auto` (nach Lage 2 gibt es einen)
+        modell, aus["quelle"] = wahl_der_werkbank(liste, "copilot", None, None, jetzt_ms), "liste"
     e = eintrag(liste, modell)
     erlaubt = erlaubte_efforts(einst, "copilot", klasse, modell)
     if erlaubt is None:

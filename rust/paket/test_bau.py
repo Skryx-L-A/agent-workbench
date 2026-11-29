@@ -3392,7 +3392,9 @@ class KernModellwahl(unittest.TestCase):
 class ErststartEffort(unittest.TestCase):
     """Decision of the operator, 28.11.2026: the first-start profile the package ships allows for copilot with gpt-6-luna on its
     route exactly the efforts none and low, without a default. Checked with the reference of contract 1 (start, stage 18) against
-    the profile and against the expectation of the case gueltig-erststart (written by bau-faelle.py of contract 2)."""
+    the profile and against the expectation of the case gueltig-erststart (written by bau-faelle.py of contract 2). Decision of
+    the operator, 29.11.2026: the route copilot of the profile carries no fixed model; the model comes from the list of the
+    holder, and the limit holds only when the choice is gpt-6-luna."""
 
     @classmethod
     def setUpClass(cls):
@@ -3408,8 +3410,8 @@ class ErststartEffort(unittest.TestCase):
             cls.erwartet = json.load(d)
         cls.liste = lesen(os.path.join(HIER, PLATTFORM, "lieferumfang.txt"))
 
-    def anfrage(self, effort, profil=None):
-        start = {"fassung": 2, "harness": "copilot", "modell": "gpt-6-luna", "route": "copilot", "kunde": None,
+    def anfrage(self, effort, profil=None, modell="gpt-6-luna"):
+        start = {"fassung": 2, "harness": "copilot", "modell": modell, "route": "copilot", "kunde": None,
                  "arbeitsordner": "/srv/beispiel/projekt", "effort": effort, "name": None}
         return self.start.code_f2(start, self.profil if profil is None else profil, form=self.start.A)
 
@@ -3430,6 +3432,16 @@ class ErststartEffort(unittest.TestCase):
         for e in efforts:
             with self.subTest(eintrag=e):
                 self.assertEqual(self.start.erlaubte_efforts(self.profil, e["harness"], e["route"], e["modell"]), e["erlaubt"])
+
+    def test_the_route_copilot_carries_no_fixed_model(self):
+        route = next(r for r in self.profil["routen"] if r["schluessel"] == "copilot")
+        self.assertNotIn("modell", route)
+        # another model of the list passes stage 15 (no start.modell_route); the limit of gpt-6-luna does not apply to it
+        self.assertIsNone(self.anfrage(None, modell="gpt-4.1"))
+        self.assertEqual(self.start.erlaubte_efforts(self.profil, "copilot", "copilot", "gpt-4.1"), [])
+        mit = json.loads(json.dumps(self.profil))
+        next(r for r in mit["routen"] if r["schluessel"] == "copilot")["modell"] = "gpt-6-luna"
+        self.assertEqual(self.anfrage(None, mit, modell="gpt-4.1"), "start.modell_route", "counter check: a fixed model binds")
 
     def test_counter_check_without_the_block_none_ends_with_the_effort_limit(self):
         ohne = json.loads(json.dumps(self.profil))

@@ -11,6 +11,16 @@ use einstellungen::lesen as lesen_einstellungen;
 use serde_json::Value;
 use start::{copilot_argv, effort, ist_marken_kennung, lesen_datei};
 
+/// `true` if `modell` carries `auto` as a part of its own, in any case; a part is the text between the separators
+/// `._:/@+-` or at an end. The same rule as `modellwahl::fuehrt_auto` (contract `modellwahl`, section 4), written out here
+/// because the crate `start` depends only on `einstellungen`: a dependency on `modellwahl` for one test would change
+/// the dependency graph and `Cargo.lock`, which this change leaves alone.
+fn fuehrt_auto(modell: &str) -> bool {
+    modell
+        .split(|c| "._:/@+-".contains(c))
+        .any(|t| t.eq_ignore_ascii_case("auto"))
+}
+
 fn faelle() -> Vec<(String, Value, Value)> {
     let base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../spec/start");
     let mut namen: Vec<PathBuf> = fs::read_dir(base.join("faelle"))
@@ -43,7 +53,22 @@ fn faelle() -> Vec<(String, Value, Value)> {
 fn the_argument_list_of_copilot_matches_every_program_case_that_states_it() {
     let mut geprueft = 0;
     let mut mit_werkzeugen = 0;
-    let mut mit_auto = 0;
+    // contract 1, "Sperre auto" (decision of the operator, 29.11.2026): no program case that starts a harness (`exec`) has
+    // a model with auto as a part of its own, of any harness and any version; such a start ends with lauf.modell_auto
+    let mit_auto: Vec<String> = faelle()
+        .into_iter()
+        .filter(|(_, fall, erwartet)| {
+            !erwartet["exec"].is_null()
+                && fall["lage"]["start"]["modell"]
+                    .as_str()
+                    .is_some_and(fuehrt_auto)
+        })
+        .map(|(name, _, _)| name)
+        .collect();
+    assert!(
+        mit_auto.is_empty(),
+        "program cases start a model with auto as a part: {mit_auto:?}"
+    );
     for (name, fall, erwartet) in faelle() {
         if erwartet["exec"].as_str() != Some("copilot") || erwartet["harness_argv"].is_null() {
             continue;
@@ -97,14 +122,34 @@ fn the_argument_list_of_copilot_matches_every_program_case_that_states_it() {
         assert_eq!(argv, erwartet_argv, "{name}");
         geprueft += 1;
         mit_werkzeugen += usize::from(!einst.copilot_ohne_rueckfrage().is_empty());
-        mit_auto += usize::from(modell == "auto");
     }
     assert!(geprueft >= 8, "only {geprueft} cases checked");
     assert!(
         mit_werkzeugen >= 4,
         "only {mit_werkzeugen} cases with tools"
     );
-    assert!(mit_auto >= 2, "only {mit_auto} cases with auto");
+}
+
+/// The rule of the count above: `auto` as a part in any case, `autopilot` and `gpt-auton` not.
+#[test]
+fn the_rule_of_the_count_of_auto_is_the_part_rule() {
+    for ja in [
+        "auto",
+        "Auto",
+        "gpt-5.6-luna-free-auto",
+        "auto-x",
+        "a.auto.b",
+        "x_auto",
+        "x:auto",
+        "x/auto",
+        "x@auto",
+        "x+auto",
+    ] {
+        assert!(fuehrt_auto(ja), "{ja}");
+    }
+    for nein in ["autopilot", "gpt-auton", "x-autox", "claude-sonnet-5.5", ""] {
+        assert!(!fuehrt_auto(nein), "{nein}");
+    }
 }
 
 #[test]

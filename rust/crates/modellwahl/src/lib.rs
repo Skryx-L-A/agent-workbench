@@ -13,8 +13,14 @@
 //! - [`lage`] is the rule "waehlbar" of section 4 with the longest age of 24 h and a time from the future; [`entscheiden`]
 //!   turns its result into the abort of a worker or the fallback of a start by the human (section 5).
 //!
+//! - [`wahl_der_werkbank`] is the choice of way (b) of section 5: the first entry of the list that is waehlbar, with a
+//!   fixed model of the route only that one.
+//!
 //! Every fault of reading, measuring or checking ends in [`Lage::NichtGeprueft`]; no path leads to "waehlbar" without a
-//! valid list that names the model.
+//! valid list that names the model. An entry whose name carries [`MODELL_AUTO`] as a part of its own ([`fuehrt_auto`])
+//! is never waehlbar, also not as the fixed model of a route (section 4; decisions of the operator, 29.11.2026):
+//! `--model auto` lets the CLI call `POST /auto`, which hands it an `access_token`, and behind a name like
+//! `gpt-5.6-luna-free-auto` a choice by the service is not ruled out.
 
 use einstellungen::json::{Wert, feld};
 
@@ -52,6 +58,9 @@ pub const ANBIETER_LOKAL: &str = "wb-lokal";
 pub const CODE_UNGUELTIG: &str = "modellwahl.liste_ungueltig";
 /// The exit code of an abort at step 4b (`EX_UNAVAILABLE`).
 pub const EXIT_ABBRUCH: u8 = 69;
+/// The name that leaves the choice to the CLI (`--model auto`, `POST /auto`). No name that carries it as a part of its
+/// own is waehlbar ([`fuehrt_auto`]).
+pub const MODELL_AUTO: &str = "auto";
 
 const ZEIT_MAX: i64 = 9_007_199_254_740_991;
 const VERWORFEN_MAX: i64 = 1_000_000;
@@ -494,9 +503,9 @@ fn grund_passt(harness: &str, v: Verfuegbar, grund: Option<&str>) -> bool {
 pub enum Lage {
     /// 1: no list, an invalid one, `nicht_geprueft`, older than the longest age or from the future.
     NichtGeprueft,
-    /// 2: no entry has `verfuegbar` `ja`.
+    /// 2: no entry except one whose name carries [`MODELL_AUTO`] ([`fuehrt_auto`]) has `verfuegbar` `ja`.
     KeineWaehlbar,
-    /// 3: no entry is named exactly like the model, or it is not `ja`.
+    /// 3: no entry is named exactly like the model, it is not `ja`, or the model carries [`MODELL_AUTO`] ([`fuehrt_auto`]).
     ModellNichtWaehlbar,
     /// 4: the effort is set, not neutral and not among the efforts of the entry.
     EffortNichtWaehlbar,
@@ -551,13 +560,10 @@ pub fn lage(
     if !frisch(l, jetzt_ms) {
         return Lage::NichtGeprueft;
     }
-    if !l.modelle.iter().any(|e| e.verfuegbar == Verfuegbar::Ja) {
+    if !l.modelle.iter().any(traegt) {
         return Lage::KeineWaehlbar;
     }
-    let Some(e) = modell
-        .and_then(|m| l.eintrag(m))
-        .filter(|e| e.verfuegbar == Verfuegbar::Ja)
-    else {
+    let Some(e) = modell.and_then(|m| l.eintrag(m)).filter(|e| traegt(e)) else {
         return Lage::ModellNichtWaehlbar;
     };
     if let Some(x) = effort
@@ -567,6 +573,42 @@ pub fn lage(
         return Lage::EffortNichtWaehlbar;
     }
     Lage::Waehlbar
+}
+
+/// `true` if the entry `e` can be chosen: `verfuegbar` `ja` and its name does not carry [`MODELL_AUTO`] (section 4).
+fn traegt(e: &Eintrag) -> bool {
+    e.verfuegbar == Verfuegbar::Ja && !fuehrt_auto(&e.modell)
+}
+
+/// `true` if `modell` carries [`MODELL_AUTO`] as a part of its own, in any case: a part is the text between two
+/// separators of [`TRENNER`] (`.`, `_`, `:`, `/`, `@`, `+`, `-`) or at an end. `auto`, `gpt-5.6-luna-free-auto`,
+/// `auto-x` and `a.auto.b` carry it; `autopilot` and `gpt-auton` do not (section 4; decision of the operator, 29.11.2026).
+#[must_use]
+pub fn fuehrt_auto(modell: &str) -> bool {
+    modell
+        .as_bytes()
+        .split(|b| TRENNER.contains(b))
+        .any(|t| t.eq_ignore_ascii_case(MODELL_AUTO.as_bytes()))
+}
+
+/// The choice of way (b) of section 5 (the rule "tragfaehig", point 2, without the check of contract 1): the first entry of
+/// `liste` in its order whose start with `harness` and `effort` is waehlbar at `jetzt_ms` ([`lage`]); with `route_modell`, the
+/// fixed model of the route, only that one counts. `None` is "kein waehlbares Modell" (fail closed). Never a name that
+/// carries [`MODELL_AUTO`].
+#[must_use]
+pub fn wahl_der_werkbank<'a>(
+    liste: Option<&'a Liste>,
+    harness: &str,
+    route_modell: Option<&str>,
+    effort: Option<&str>,
+    jetzt_ms: i64,
+) -> Option<&'a str> {
+    let l = liste?;
+    l.modelle
+        .iter()
+        .map(|e| e.modell.as_str())
+        .filter(|m| route_modell.is_none_or(|r| r == *m))
+        .find(|m| lage(Some(l), harness, Some(m), effort, jetzt_ms) == Lage::Waehlbar)
 }
 
 /// `true` if `l` was measured at most [`HOECHSTDAUER_MS`] before `jetzt_ms` and not after it (without overflow).

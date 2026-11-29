@@ -1,0 +1,20 @@
+{
+ "exec": "copilot",
+ "harness_argv": [
+  "copilot",
+  "--model",
+  "autopilot",
+  "--reasoning-effort",
+  "none",
+  "--disable-builtin-mcps",
+  "--additional-mcp-config",
+  "@<heim>/.copilot/wb-mcp.json",
+  "--allow-tool",
+  "shell"
+ ],
+ "eltern_ist_programm": true,
+ "suche_gestartet": true,
+ "argv_ohne": [
+  "--auto-tier"
+ ]
+}

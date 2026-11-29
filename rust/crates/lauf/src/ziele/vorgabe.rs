@@ -200,12 +200,22 @@ fn innerhalb(nutzer: &Netzziel, vorgabe: &Netzziel) -> bool {
 /// default. Striking a route, a target, a path or a key binding holds.
 ///
 /// # Errors
-/// `lauf.vorgabe_route_fremd` when the default has no route of a key of the user; `lauf.vorgabe_route_abweichend` when
+/// `lauf.vorgabe_kaputt` when a route of the default fixes a model that carries `auto` as a part of its own
+/// (`modellwahl::fuehrt_auto`; contract 2, "Vorgabe der Firma"; decision of the operator, 29.11.2026): such a default is
+/// invalid as a whole, also when the user strikes that route (fail closed). `lauf.vorgabe_route_fremd` when the default
+/// has no route of a key of the user; `lauf.vorgabe_route_abweichend` when
 /// kind, class (its name or its rank in `klassen`) or target differ, or the default fixes a model the user does not
 /// keep; `lauf.vorgabe_schalter` when the switch `eingeschraenktes_token` differs; `lauf.vorgabe_erweitert` when a
 /// target of the user is missing at that route of the default, has another kind of access, binds the key where the
 /// default does not, or has a method and path pair the default target lacks.
 pub fn pruefen(vorgabe: &Einstellungen, nutzer: &Einstellungen) -> Result<(), Fehler> {
+    if vorgabe
+        .routen()
+        .iter()
+        .any(|r| r.modell().is_some_and(modellwahl::fuehrt_auto))
+    {
+        return Err(Fehler::VorgabeKaputt);
+    }
     for route in nutzer.routen() {
         let v = vorgabe
             .route(route.schluessel())

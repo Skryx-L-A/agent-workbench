@@ -905,6 +905,53 @@ fn steps_1_to_5c_pass_a_valid_start_and_refuse_a_missing_folder() {
     }
 }
 
+/// Step 4, lock of auto: a model that carries auto as a part of its own ends the start with 69 before step 4a, so before
+/// the default is read, the folder is marked or any file or child exists; `autopilot` passes.
+#[test]
+fn step_4_locks_every_model_with_auto_as_a_part_before_any_child() {
+    for (modell, soll) in [
+        ("auto", Err(Fehler::ModellAuto)),
+        ("gpt-5.6-luna-free-auto", Err(Fehler::ModellAuto)),
+        ("Auto", Err(Fehler::ModellAuto)),
+        ("autopilot", Ok(())),
+    ] {
+        let o = crate::testhilfe::Ordner::neu("sperre-auto");
+        let w = &o.0;
+        let konfig = welt(w);
+        let start = w.join("start/start.json");
+        let text = start_text(w, "copilot", "cloud-beispiel", None).replacen(
+            "claude-sonnet-5.5",
+            modell,
+            1,
+        );
+        schreiben(&start, &text, 0o600);
+        let gelesen = std::cell::Cell::new(false);
+        let l = pruefen_mit(
+            &[start.into_os_string()],
+            || Some(konfig.clone()),
+            || {
+                gelesen.set(true);
+                Ok(vorgabe_gleich())
+            },
+        )
+        .map(|_| ());
+        assert_eq!(l, soll, "{modell}");
+        assert_eq!(
+            gelesen.get(),
+            soll.is_ok(),
+            "{modell}: the default is read only after the lock"
+        );
+        assert_eq!(
+            markiert(w),
+            soll.is_ok(),
+            "{modell}: no folder mark before the lock"
+        );
+        for name in SESSIONSDATEIEN {
+            assert!(!w.join("start").join(name).exists(), "{modell}: {name}");
+        }
+    }
+}
+
 /// The text of a start file of version 2 of the world `w` with the given `fortsetzung_von` (JSON text).
 fn start_text_f2(w: &Path, fortsetzung_von: &str) -> String {
     format!(

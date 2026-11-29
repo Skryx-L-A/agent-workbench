@@ -333,6 +333,13 @@ fn pruefen_mit_wahl(
     // step 4
     let start = start::lesen_datei(&bytes).map_err(Fehler::Start)?;
     let art = start::pruefen(&start, &einst).map_err(Fehler::Start)?;
+    // step 4, lock of auto (contract 1, "Sperre auto"; decision of the operator, 29.11.2026): this program builds the argv
+    // of every harness, so no model that carries auto as a part of its own reaches it, whether it came from the start, the
+    // settings (stage 15 makes a model of the route the model of the start), the page or the service; before step 4a, so
+    // no child and no file exist yet
+    if modellwahl::fuehrt_auto(start.modell()) {
+        return Err(Fehler::ModellAuto);
+    }
     let route = einst.route(start.route()).ok_or(Fehler::Intern)?;
     // step 4a: the settings give a local route both or neither (stage 18 of contract 2), so one check of the pair
     if art == Routenart::Lokal && route.ziel().zip(route.modell()).is_none() {

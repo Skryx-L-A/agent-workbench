@@ -1,0 +1,78 @@
+{
+ "art": "wahl",
+ "liste": {
+  "fassung": 1,
+  "harness": "copilot",
+  "anbieter": "copilot",
+  "quelle": "halter-get-models",
+  "stand": "gemessen",
+  "grund": null,
+  "gemessen_ms": 1000000000,
+  "verworfen": 0,
+  "abgeschnitten": false,
+  "modelle": [
+   {
+    "modell": "gpt-5.6-luna-free-auto",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": [
+     "none",
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max"
+    ]
+   },
+   {
+    "modell": "a.auto.b",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": [
+     "none",
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max"
+    ]
+   },
+   {
+    "modell": "autopilot",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": [
+     "none",
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max"
+    ]
+   },
+   {
+    "modell": "gpt-6-luna",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": [
+     "none",
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max"
+    ]
+   }
+  ]
+ },
+ "jetzt_ms": 1000001000,
+ "start": {
+  "harness": "copilot",
+  "modell": "autopilot",
+  "effort": "none",
+  "worker": true,
+  "arbeitsordner": "/heim/beispiel/projekt",
+  "route_modell": null,
+  "grenze": false
+ }
+}

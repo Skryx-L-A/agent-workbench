@@ -1,4 +1,4 @@
-//! The 74 cases of the contract `modellwahl` through the reader, the reader rule of the file of `copilot` and the
+//! The 89 cases of the contract `modellwahl` through the reader, the reader rule of the file of `copilot` and the
 //! measurement of a local server against a stand-in.
 
 use std::path::{Path, PathBuf};
@@ -85,6 +85,28 @@ fn wahl(fall: &Wert) -> Vec<(String, Option<String>)> {
     }
 }
 
+/// The result of a case of the kind `werkbankwahl` (way (b), [`wahl_der_werkbank`]) in the words of `erwartet/`.
+fn werkbankwahl(fall: &Wert) -> Vec<(String, Option<String>)> {
+    let liste = match f(fall, "liste") {
+        Wert::Null => None,
+        w => Some(aus_wert(w).expect("valid list")),
+    };
+    let o = |x: &str| Some(x.to_owned());
+    match wahl_der_werkbank(
+        liste.as_ref(),
+        text(f(fall, "harness")).expect("harness"),
+        text(f(fall, "route_modell")),
+        text(f(fall, "effort")),
+        zahl(f(fall, "jetzt_ms")).expect("jetzt"),
+    ) {
+        Some(m) => vec![("ergebnis".into(), o("modell")), ("modell".into(), o(m))],
+        None => vec![
+            ("ergebnis".into(), o("kein_waehlbares_modell")),
+            ("code".into(), o("modellwahl.kein_waehlbares_modell")),
+        ],
+    }
+}
+
 /// The expected object of a case in the same words: every field, a text, a number or `null`.
 fn erwartet_worte(w: &Wert) -> Vec<(String, Option<String>)> {
     let Wert::Objekt(o) = w else {
@@ -108,13 +130,13 @@ fn sortiert(mut v: Vec<(String, Option<String>)>) -> Vec<(String, Option<String>
 }
 
 #[test]
-fn the_74_cases_of_the_contract_run_through_the_reader() {
+fn the_89_cases_of_the_contract_run_through_the_reader() {
     let mut namen: Vec<PathBuf> = std::fs::read_dir(Path::new(SPEC).join("faelle"))
         .expect("faelle")
         .map(|e| e.expect("entry").path())
         .collect();
     namen.sort();
-    let (mut listen, mut messungen, mut copilot, mut wahlen) = (0, 0, 0, 0);
+    let (mut listen, mut messungen, mut copilot, mut wahlen, mut werkbank) = (0, 0, 0, 0, 0);
     let mut fehler = Vec::new();
     for pfad in &namen {
         let name = pfad
@@ -175,13 +197,21 @@ fn the_74_cases_of_the_contract_run_through_the_reader() {
                     fehler.push(format!("{name}: {ist:?} != {erw:?}"));
                 }
             }
+            Some("werkbankwahl") => {
+                werkbank += 1;
+                let ist = sortiert(werkbankwahl(&fall));
+                let erw = sortiert(erwartet_worte(&soll));
+                if ist != erw {
+                    fehler.push(format!("{name}: {ist:?} != {erw:?}"));
+                }
+            }
             andere => fehler.push(format!("{name}: kind {andere:?}")),
         }
     }
     assert!(fehler.is_empty(), "{fehler:#?}");
     assert_eq!(
-        (namen.len(), listen, messungen, copilot, wahlen),
-        (74, 18, 15, 7, 41)
+        (namen.len(), listen, messungen, copilot, wahlen, werkbank),
+        (89, 18, 15, 7, 46, 10)
     );
 }
 
@@ -198,6 +228,38 @@ fn liste_text(harness: &str, gemessen_ms: i64, modelle: &str) -> String {
 }
 
 const LUNA: &str = "{\"modell\":\"gpt-6-luna\",\"verfuegbar\":\"ja\",\"grund\":null,\"efforts\":[\"none\",\"low\",\"medium\"]}";
+
+/// A name that carries `auto` as a part of its own is never waehlbar; a part is the text between two separators (decision of
+/// the operator, 29.11.2026). `autopilot` and `gpt-auton` stay possible.
+#[test]
+fn a_name_with_auto_as_a_part_is_never_waehlbar() {
+    for traegt_auto in [
+        "auto",
+        "AUTO",
+        "Auto",
+        "gpt-5.6-luna-free-auto",
+        "auto-x",
+        "a.auto.b",
+        "x_auto",
+        "x:auto",
+        "x/auto",
+        "x@auto",
+        "x+auto",
+        "-auto",
+    ] {
+        assert!(fuehrt_auto(traegt_auto), "{traegt_auto}");
+    }
+    for frei in [
+        "autopilot",
+        "gpt-auton",
+        "automat-1",
+        "x-autox",
+        "gpt-6-luna",
+        "",
+    ] {
+        assert!(!fuehrt_auto(frei), "{frei}");
+    }
+}
 
 #[test]
 fn every_part_of_the_schema_is_checked() {
@@ -1037,6 +1099,35 @@ mod datei_regel {
             "both model hosts measured: no unique target"
         );
         let _ = std::fs::remove_dir_all(&h);
+    }
+
+    /// The route `copilot` of the first-start profile carries no fixed model (decision of the operator, 29.11.2026): the
+    /// choice of way (b) takes the first waehlbar entry of the list as the account allows it, never `auto`. With the fixed
+    /// model `gpt-6-luna` of before, a list that blocks it chose nothing.
+    #[test]
+    fn the_route_copilot_of_the_package_has_no_fixed_model_and_takes_the_list() {
+        const T: i64 = 1_000_000_000;
+        let profil = std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/einstellungen/erststart.json"),
+        )
+        .expect("profile");
+        let einst = einstellungen::lesen(&profil).expect("settings");
+        let route = einst.route("copilot").expect("route");
+        assert_eq!(route.modell(), None, "no fixed model at the route copilot");
+        let gesperrt = r#"{"modell":"auto","verfuegbar":"ja","grund":null,"efforts":["none","low"]},
+            {"modell":"gpt-6-luna","verfuegbar":"nein","grund":"policy_disabled","efforts":["none","low"]},
+            {"modell":"gpt-4.1","verfuegbar":"ja","grund":null,"efforts":null}"#;
+        let l = lesen(liste_text("copilot", T, gesperrt).as_bytes()).expect("list");
+        assert_eq!(
+            wahl_der_werkbank(Some(&l), "copilot", route.modell(), Some("none"), T),
+            Some("gpt-4.1"),
+            "the first waehlbar entry, not auto and not the blocked gpt-6-luna"
+        );
+        assert_eq!(
+            wahl_der_werkbank(Some(&l), "copilot", Some("gpt-6-luna"), Some("none"), T),
+            None,
+            "counter check: the fixed model of before chooses nothing with this account"
+        );
     }
 
     #[test]

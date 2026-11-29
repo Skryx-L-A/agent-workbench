@@ -659,6 +659,10 @@ def argv_cop(modell_args=("--model", "claude-sonnet-5.5"), werte=(), effort="non
             "@<heim>/.copilot/wb-mcp.json", *zusatz]
 
 
+SPERRE_AUTO = {"exit": 69, "stderr": "lauf.modell_auto: Modell mit auto im Namen gesperrt", "suche_gestartet": False,
+               "modellweg_gestartet": False, "ohne_marke": True}
+
+
 def ok_cop(argv):
     return {"exec": "copilot", "harness_argv": argv, "eltern_ist_programm": True, "suche_gestartet": True}
 
@@ -681,13 +685,42 @@ AUFRUFE_N2 = [
      {"start": datei(LOKAL, "s-2"), "einstellungen": einst_werkzeuge(["shell", "write", "such-mcp"])},
      {"exec": "pi", "harness_argv": ["pi", "--provider", "wb-lokal", "--model", "qwen3:8b"],
       "argv_ohne": ["--allow-tool"]}),
-    ("aufruf-copilot-auto", "Route ohne modell, Start mit modell auto: --model auto --auto-tier efficiency",
+    # Sperre auto (Entscheid des Betreibers, 29.11.2026): Ein Modell mit auto als eigenem Glied endet vor jedem Kind mit
+    # lauf.modell_auto (69). alt: Start mit --model auto --auto-tier efficiency.
+    ("aufruf-copilot-auto", "Route ohne modell, Start mit modell auto: Sperre auto, 69, kein Kind",
      {"start": mit(datei(COPILOT, "s-3"), lambda o: o.update(modell="auto")), "einstellungen": EINSTELLUNGEN_2},
-     ok_cop(argv_cop(("--model", "auto", "--auto-tier", "efficiency")))),
-    ("aufruf-copilot-auto-mit-werkzeugen", "auto und Werkzeuge zugleich: erst das Modell, am Ende die Werte",
+     SPERRE_AUTO),
+    ("aufruf-copilot-auto-mit-werkzeugen", "auto und Werkzeuge zugleich: Sperre auto, 69, kein Kind",
      {"start": mit(datei(COPILOT, "s-3"), lambda o: o.update(modell="auto")),
       "einstellungen": einst_werkzeuge(["shell"])},
-     ok_cop(argv_cop(("--model", "auto", "--auto-tier", "efficiency"), ["shell"]))),
+     SPERRE_AUTO),
+    ("aufruf-copilot-glied-auto", "Modell mit auto als eigenem Glied (gpt-5.6-luna-free-auto): Sperre auto, 69, kein Kind",
+     {"start": mit(datei(COPILOT, "s-3"), lambda o: o.update(modell="gpt-5.6-luna-free-auto")),
+      "einstellungen": EINSTELLUNGEN_2},
+     SPERRE_AUTO),
+    ("aufruf-copilot-route-modell-auto", "die Arbeitskopie fixiert auto an der Route, der Start trägt es: Sperre auto, 69",
+     {"start": mit(datei(COPILOT, "s-3"), lambda o: o.update(modell="Auto")),
+      "einstellungen": mit(EINSTELLUNGEN_2, lambda e: e["routen"][0].update(modell="Auto")),
+      "vorgabe": EINSTELLUNGEN_2},
+     SPERRE_AUTO),
+    ("aufruf-copilot-autopilot", "Gegenprobe: autopilot führt auto nicht als Glied und startet mit --model autopilot",
+     {"start": mit(datei(COPILOT, "s-3"), lambda o: o.update(modell="autopilot")), "einstellungen": EINSTELLUNGEN_2},
+     {**ok_cop(argv_cop(("--model", "autopilot"))), "argv_ohne": ["--auto-tier"]}),
+    ("aufruf-copilot-autopilot-mit-werkzeugen", "Gegenprobe mit Werkzeugen: autopilot und shell, erst das Modell, am Ende die Werte",
+     {"start": mit(datei(COPILOT, "s-3"), lambda o: o.update(modell="autopilot")),
+      "einstellungen": einst_werkzeuge(["shell"])},
+     {**ok_cop(argv_cop(("--model", "autopilot"), ["shell"])), "argv_ohne": ["--auto-tier"]}),
+    ("aufruf-vorgabe-modell-auto", "die Vorgabe der Firma fixiert an einer weiteren Route ein Modell mit auto-Glied: ungültig, 78",
+     {"start": datei(COPILOT, "s-3"), "einstellungen": EINSTELLUNGEN_2,
+      "vorgabe": mit(EINSTELLUNGEN_2, lambda e: e["routen"].append(
+          {"schluessel": "cloud-auto", "art": "cloud", "klasse": "intern", "modell": "x.auto", "netzziele": []}))},
+     {"exit": 78, "stderr": "lauf.vorgabe_kaputt: Vorgabe der Firma ungueltig", "suche_gestartet": False,
+      "modellweg_gestartet": False, "ohne_marke": True}),
+    ("aufruf-vorgabe-modell-autopilot", "Gegenprobe: dieselbe Vorgabe mit autopilot ist gültig, der Start läuft",
+     {"start": datei(COPILOT, "s-3"), "einstellungen": EINSTELLUNGEN_2,
+      "vorgabe": mit(EINSTELLUNGEN_2, lambda e: e["routen"].append(
+          {"schluessel": "cloud-auto", "art": "cloud", "klasse": "intern", "modell": "autopilot", "netzziele": []}))},
+     ok_cop(argv_cop())),
     ("aufruf-copilot-festes-modell-ohne-auto-tier", "festes Modell: kein --auto-tier",
      {"start": datei(COPILOT, "s-3"), "einstellungen": EINSTELLUNGEN_2},
      {**ok_cop(argv_cop()), "argv_ohne": ["--auto-tier"]}),

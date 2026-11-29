@@ -329,7 +329,11 @@ fn aufbauen_und_laufen(name: &str, lage: &Value) -> (Welt, gemeinsam::Lauf, Opti
         );
     }
     datei(&w.einstellungen, einst.as_bytes(), 0o600);
-    w.vorgabe_schreiben(&einst);
+    // a case may carry a default of its own (`vorgabe`, settings of contract 2); otherwise the default is the settings
+    match lage.get("vorgabe") {
+        Some(v) => w.vorgabe_schreiben(&text(&w, v)),
+        None => w.vorgabe_schreiben(&einst),
+    }
     // own configuration; a missing enclosure is a bwrap that does not exist
     let mut w = w;
     if lage["einschluss"] == Value::Bool(false) {

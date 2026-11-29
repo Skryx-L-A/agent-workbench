@@ -23,6 +23,8 @@ pub enum Fehler {
     Einst(einstellungen::Fehler),
     /// Step 4: the start file breaks contract 1 (`start.*`).
     Start(start::Fehler),
+    /// Step 4, lock of `auto`: the model of the start carries `auto` as a part of its own (`modellwahl::fuehrt_auto`).
+    ModellAuto,
     /// Step 4a: a local route without `ziel` or `modell`.
     ZielFehlt,
     /// Step 4b: the default of the firm for the route table does not exist (also a folder above it).
@@ -139,6 +141,7 @@ impl Fehler {
             Fehler::VorgabeSchalter => "lauf.vorgabe_schalter",
             Fehler::ModellwahlNichtGeprueft => "lauf.modellwahl_nicht_geprueft",
             Fehler::ModellNichtWaehlbar => "lauf.modell_nicht_waehlbar",
+            Fehler::ModellAuto => "lauf.modell_auto",
             Fehler::EffortNichtWaehlbar => "lauf.effort_nicht_waehlbar",
             Fehler::OrdnerFehlt => "lauf.ordner_fehlt",
             Fehler::MarkerOrdner => "lauf.marker_ordner",
@@ -196,6 +199,7 @@ impl Fehler {
             }
             Fehler::ModellwahlNichtGeprueft => "Modellliste nicht geprueft",
             Fehler::ModellNichtWaehlbar => "Modell nicht waehlbar",
+            Fehler::ModellAuto => "Modell mit auto im Namen gesperrt",
             Fehler::EffortNichtWaehlbar => "Effort fuer dieses Modell nicht waehlbar",
             Fehler::OrdnerFehlt => "Arbeitsordner fehlt oder ist kein Ordner",
             Fehler::MarkerOrdner => "Zaehlordner fehlt, ist fremd, nicht 0700 oder ein Verweis",
@@ -250,6 +254,7 @@ impl Fehler {
             | Fehler::FortsetzungUnmoeglich
             | Fehler::ModellwahlNichtGeprueft
             | Fehler::ModellNichtWaehlbar
+            | Fehler::ModellAuto
             | Fehler::EffortNichtWaehlbar => 69,
             Fehler::Intern => 70,
             Fehler::MarkerOrdner
@@ -479,6 +484,21 @@ mod tests {
             assert!(f.zeile().is_ascii() && f.zeile().len() <= 200);
             assert_eq!(f.teil_zeile(), None);
         }
+    }
+
+    #[test]
+    fn the_lock_of_auto_ends_with_69_and_names_no_model() {
+        let f = Fehler::ModellAuto;
+        assert_eq!(
+            (f.exitcode(), f.zeile().as_str()),
+            (
+                69,
+                "lauf.modell_auto: Modell mit auto im Namen gesperrt
+"
+            )
+        );
+        assert!(f.zeile().is_ascii() && f.zeile().len() <= 200);
+        assert_eq!(f.teil_zeile(), None);
     }
 
     #[test]

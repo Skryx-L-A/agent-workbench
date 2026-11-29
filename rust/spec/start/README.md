@@ -78,7 +78,7 @@ allein ist ungültig. Namen wie `.versteckt` oder `...x` sind gewöhnliche Segme
 | harness | Art | erlaubte Routenart | Startbefehl im Einschluss | in der Vorführung | Fortsetzen (Fassung 2, Nachtrag 27.11.2026) |
 |---|---|---|---|---|---|
 | `claude` | Cloud-Harness | nur `cloud` | `claude --model <modell>` | nein, bleibt als Eintrag | `--resume <uuid>` |
-| `copilot` | Cloud-Harness | nur `cloud` | `copilot --model <modell>` (bei `modell` gleich `auto`: `copilot --model auto --auto-tier efficiency`; ohne `modell`: nur `copilot`, Abschnitt „copilot ohne Modell“) `--disable-builtin-mcps --additional-mcp-config @<heim>/.copilot/wb-mcp.json` und je Wert aus `harness.copilot.werkzeuge_ohne_rueckfrage` (Vertrag 2) `--allow-tool <wert>` | ja, Cloud-Route | `--resume=<uuid>` |
+| `copilot` | Cloud-Harness | nur `cloud` | `copilot --model <modell>` (ein Modell mit `auto` als eigenem Glied endet vor jedem Kind mit `lauf.modell_auto`, Abschnitt „Sperre `auto`“; alt: „bei `modell` gleich `auto`: `copilot --model auto --auto-tier efficiency`“; ohne `modell`: nur `copilot`, Abschnitt „copilot ohne Modell“) `--disable-builtin-mcps --additional-mcp-config @<heim>/.copilot/wb-mcp.json` und je Wert aus `harness.copilot.werkzeuge_ohne_rueckfrage` (Vertrag 2) `--allow-tool <wert>` | ja, Cloud-Route | `--resume=<uuid>` |
 | `pi` | lokaler Harness | nur `lokal` | `pi --provider wb-lokal --model <modell>` | ja, lokale Route | `--session <uuid>` |
 | `opencode` | lokaler Harness (Entscheid des Betreibers, 27.11.2026) | nur `lokal` | `opencode --model wb-lokal/<modell>` | ja, lokale Route (Pilot) | keine (Abschnitt „opencode“) |
 
@@ -143,11 +143,18 @@ des Wirts bleibt außerhalb.
   Dazu kommen die Optionen `--disable-builtin-mcps` (der eingebaute GitHub-MCP entfällt) und
   `--additional-mcp-config @<heim>/.copilot/wb-mcp.json`. Diese Datei schreibt das Programm vor dem exec, Modus 0600.
   Sie nennt als einzigen MCP-Server die Wissenssuche nach Vertrag 4.
-  **Modell `auto` (Abstimmung, 20.11.2026).** Fehlt `modell` an der Cloud-Route (Vertrag 2), wählt die
-  Seite `auto`, und der Start trägt `modell` gleich `auto`; Stufe 15 prüft dann nicht, weil die Route kein `modell` trägt.
-  Bei `modell` gleich `auto` hängt das Programm für `copilot` genau `--model auto --auto-tier efficiency` an, sonst
-  `--model <modell>`. Grund (gemessen mit 1.0.88 am 20.11.): Diese Form wählte `gpt-6-luna` und verbrauchte eine
-  Chat-Einheit, kein Premium-Modell. Fälle: `aufruf-copilot-auto` und `aufruf-gueltig-copilot` (festes Modell).
+  **Modell `auto` (Entscheid des Betreibers, 29.11.2026; ersetzt die Abstimmung vom 20.11.2026).** Fehlt `modell` an der
+  Cloud-Route (Vertrag 2), füllt die Seite nicht `auto` ein. Der Dienst behandelt einen Start mit `auto` oder mit einem Namen,
+  der `auto` als eigenes Glied führt (`modellwahl::fuehrt_auto`, Vertrag `modellwahl`, Abschnitt 4), wie einen Start ohne
+  wählbares Modell: Weg (b) mit `modellwahl::wahl_der_werkbank`, sonst Ende mit `modellwahl.kein_waehlbares_modell` (Vertrag
+  `modellwahl`, Abschnitt 5). Seite und Dienst baut eine eigene Spur dagegen. Kommt ein solcher Start trotzdem bei „Lauf starten“
+  an, endet er vor jedem Kind mit `lauf.modell_auto` (Abschnitt „Sperre `auto`“). Grund: `--model auto` lässt die CLI
+  `POST /auto` rufen, und das gibt ihr ein `access_token` (Vertrag `halter`). Fälle: `aufruf-copilot-auto`,
+  `aufruf-copilot-auto-mit-werkzeugen` (beide jetzt `lauf.modell_auto`) und `aufruf-gueltig-copilot` (festes Modell).
+  alt: „Fehlt `modell` an der Cloud-Route (Vertrag 2), wählt die Seite `auto`, und der Start trägt `modell` gleich `auto`;
+  Stufe 15 prüft dann nicht, weil die Route kein `modell` trägt. Bei `modell` gleich `auto` hängt das Programm für `copilot`
+  genau `--model auto --auto-tier efficiency` an, sonst `--model <modell>`. Grund (gemessen mit 1.0.88 am 20.11.): Diese Form
+  wählte `gpt-6-luna` und verbrauchte eine Chat-Einheit, kein Premium-Modell.“
   **Rückfrage vor Werkzeugen (Projektentscheid, 20.11.2026).** Die Copilot CLI fragt vor Werkzeugen zurück; das bleibt die
   Vorgabe. Nur Vertrag 2, Block `harness`, schaltet die Rückfrage ab, und nur für Läufe im Einschluss (Cloud-Route; ein
   Lauf von `copilot` außerhalb des Einschlusses gibt es nicht). Das Programm hängt für jeden Wert der Liste
@@ -387,8 +394,8 @@ Denkstufe ausdrücklich weg. Was die CLI dann sendet, ist seit dem 28.11.2026 ge
   keinen Nutzen.
 - **Startform.** Mit Modell ist der argv von `copilot` `copilot --model <modell> --disable-builtin-mcps --additional-mcp-config
   @<heim>/.copilot/wb-mcp.json`, dazu die `--allow-tool`-Paare und die Sitzungsoption wie sonst. Es gibt kein `--reasoning-effort`:
-  weder den Rückfall `none` noch die Vorgabe der Admins. Das Modell darf aus der Route kommen (Stufe 15 wie sonst). `auto` behält
-  `--auto-tier efficiency`.
+  weder den Rückfall `none` noch die Vorgabe der Admins. Das Modell darf aus der Route kommen (Stufe 15 wie sonst). Ein Modell mit
+  `auto`-Glied erreicht diese Form nie (Abschnitt „Sperre `auto`“). alt: „`auto` behält `--auto-tier efficiency`.“
 - **Stufe 18 (Entscheid des Betreibers, 28.11.2026).** Die Grenze prüft, was gesendet wird. `weglassen` zählt darum als `medium`, den
   die CLI ohne `--reasoning-effort` selbst sendet. Die Form gilt nur, wenn kein Effort wählbar ist (kein Block, keine passende
   Grenze, leere Schnittmenge) oder die passende Grenze `medium` erlaubt. Sonst `start.effort_grenze`, auch wenn die Grenze `none`
@@ -901,6 +908,7 @@ Entwurf E8 (Außentest, unten).
 | 2 | Startdatei mit `O_NOFOLLOW` öffnen: reguläre Datei, Eigentümer ist die eigene Kennung, Modus genau 0600 | 66, `lauf.datei_modus`; nicht lesbar: 66, `lauf.datei_unlesbar` |
 | 3 | zuerst die eigene Konfiguration lesen (siehe „Eigene Konfiguration“), dann die Einstellungsdatei lesen und nach Vertrag 2 prüfen | 78, `lauf.konfig_fehlt` oder `lauf.konfig_kaputt`; dann 78, `lauf.einst_unlesbar` oder der `einst.*`-Code |
 | 4 | Startdatei mit `lesen_datei` und `pruefen` prüfen (zweite Linie) | 65, der `start.*`-Code |
+| 4 (Sperre `auto`) | das Modell des Starts führt `auto` nicht als eigenes Glied (`modellwahl::fuehrt_auto`, jede Schreibweise); direkt nach Schritt 4, vor 4a, vor der Vorgabe der Firma, vor jeder Datei und jedem Kind (Abschnitt „Sperre `auto`“; Entscheid des Betreibers, 29.11.2026) | 69, `lauf.modell_auto` |
 | 4a | lokale Route: Die Route hat `ziel` und `modell` (fehlen bei Einstellungen der Fassung 1) | 78, `lauf.ziel_fehlt` |
 | 4b | nur Worker: Modell und weitergegebener Effort sind nach Vertrag `modellwahl` wählbar (nur mit `--worker`; Abschnitt „Modell oder Effort beim Worker nicht wählbar“; gebaut, nach der Prüfung der Vorgabe der Firma und vor Schritt 5; alt: „nicht gebaut“) | 69, `lauf.modellwahl_nicht_geprueft`, `lauf.modell_nicht_waehlbar` oder `lauf.effort_nicht_waehlbar` |
 | 5 | Arbeitsordner existiert und ist ein Ordner | 65, `lauf.ordner_fehlt` |
@@ -942,6 +950,7 @@ verbietet den Start), 78 `EX_CONFIG` (auch die eigene Konfiguration fehlt oder i
 | `lauf.modellwahl_nicht_geprueft` | `Modellliste nicht geprueft` |
 | `lauf.modell_nicht_waehlbar` | `Modell nicht waehlbar` |
 | `lauf.effort_nicht_waehlbar` | `Effort fuer dieses Modell nicht waehlbar` |
+| `lauf.modell_auto` | `Modell mit auto im Namen gesperrt` |
 | `lauf.ordner_fehlt` | `Arbeitsordner fehlt oder ist kein Ordner` |
 | `lauf.marker_ordner` | `Zaehlordner fehlt, ist fremd, nicht 0700 oder ein Verweis` |
 | `lauf.ordner_marke_kaputt` | `Ordnermarke unlesbar oder beschaedigt` |
@@ -968,6 +977,32 @@ verbietet den Start), 78 `EX_CONFIG` (auch die eigene Konfiguration fehlt oder i
 | `lauf.protokoll` | `Protokollzeile nicht schreibbar` |
 | `lauf.meldung_fehlt` | `Meldung an den Dienst nicht moeglich` |
 | `lauf.intern` | `interner Fehler` |
+
+### Sperre `auto` (Entscheid des Betreibers, 29.11.2026)
+
+„Lauf starten“ ist die eine Stelle, die den argv jedes Harness baut. Darum sperrt es dort jedes Modell, dessen Name `auto` als
+eigenes Glied führt. Glieder sind die Teile zwischen `.`, `-`, `_`, `:`, `/`, `@` und `+`, in jeder Schreibweise; die Regel
+ist genau `modellwahl::fuehrt_auto` (Vertrag `modellwahl`, Abschnitt 4). `auto`, `Auto`, `gpt-5.6-luna-free-auto` und
+`a.auto.b` sind gesperrt; `autopilot` und `gpt-auton` nicht.
+
+- **Wo.** Direkt nach Schritt 4, vor Schritt 4a. Davor gibt es keine Datei, keine Ordnermarke und kein Kind; auch die Vorgabe der
+  Firma wird erst danach gelesen. Geprüft wird das Modell des Starts, denn nur dieses kommt in den argv. Ein Modell aus der
+  Arbeitskopie (Route), aus `vorgabe.json`, von der Seite oder vom Dienst ist nach Stufe 15 dasselbe Modell; ein anderes endet
+  schon dort mit `start.modell_route`. Ein Modell mit `auto`-Glied in `vorgabe.json` macht die Vorgabe ungültig (Vertrag 2,
+  Abschnitt „Vorgabe der Firma für die Netzziele“, `lauf.vorgabe_kaputt`), auch an einer Route, die der Nutzer gestrichen hat.
+- **Für jeden Harness.** Die Sperre gilt nicht nur für `copilot`. Grund: Hinter einem solchen Namen ist eine Auswahl durch den
+  Dienst nicht ausgeschlossen, und eine Regel für alle ist ohne Zustand prüfbar (fail closed). Ein Start ohne Modell (nur
+  `copilot`, Abschnitt „copilot ohne Modell“) führt kein Glied und bleibt unverändert.
+- **Code und Exit.** `lauf.modell_auto` mit Exit 69 (`EX_UNAVAILABLE`), wie die Codes von Schritt 4b. Grund: Das Modell ist nicht
+  nutzbar, nicht die Startdatei kaputt (65) und nicht die Konfiguration (78); der Dienst und die Stelle geben 69 mit dem Code
+  unverändert an den Orchestrator weiter (Abschnitt „Modell oder Effort beim Worker nicht wählbar“). Ein eigener Code statt
+  `lauf.modell_nicht_waehlbar`: Die Sperre gilt auch ohne `--worker` und ohne Liste, und der Grund ist ein anderer.
+- **Fälle.** `aufruf-copilot-auto`, `aufruf-copilot-auto-mit-werkzeugen`, `aufruf-copilot-glied-auto`,
+  `aufruf-copilot-route-modell-auto` (Route der Arbeitskopie mit `Auto`), jeweils 69, kein Such-Prozess, kein Modellweg, keine
+  Ordnermarke; Gegenproben `aufruf-copilot-autopilot` und `aufruf-copilot-autopilot-mit-werkzeugen` starten. Zur Vorgabe: `aufruf-vorgabe-modell-auto` (78,
+  `lauf.vorgabe_kaputt`) und die Gegenprobe `aufruf-vorgabe-modell-autopilot`. Test im Bau:
+  `ablauf::tests::step_4_locks_every_model_with_auto_as_a_part_before_any_child`. Die Form `anfrage-gueltig-copilot-auto` bleibt
+  gültig: Die Startdatei selbst ist nach den Stufen von `pruefen` in Ordnung, gesperrt wird sie in „Lauf starten“.
 
 ### Eigene Konfiguration (Schritt 3)
 

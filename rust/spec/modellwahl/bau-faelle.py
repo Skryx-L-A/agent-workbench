@@ -2,10 +2,11 @@
 """Erzeugt die sichtbaren Fälle des Vertrags Modellwahl (faelle/, erwartet/).
 
 Aufruf: python3 -I rust/spec/modellwahl/bau-faelle.py
-Drei Arten (README.md, Abschnitt „Fälle“):
+Vier Arten (README.md, Abschnitt „Fälle“):
 - `messung`: eine Antwort der Quelle wird zur erkannten Liste;
 - `liste`: eine Liste ist gültig oder nicht;
-- `wahl`: Liste, Zeitpunkt und Start ergeben Start, Abbruch (Worker) oder Rückfall (vom Menschen gestartet).
+- `wahl`: Liste, Zeitpunkt und Start ergeben Start, Abbruch (Worker) oder Rückfall (vom Menschen gestartet);
+- `werkbankwahl`: Liste, Zeitpunkt, Modell der Route und Effort ergeben das Modell von Weg (b) oder kein wählbares Modell.
 Die erwarteten Werte stehen hier von Hand; pruefen.py rechnet sie mit einer eigenen Umsetzung der Regeln nach.
 """
 import json
@@ -302,6 +303,55 @@ fall("wahl-mensch-grenze-gueltig", wahl(COPILOT_JA, "copilot", "gpt-6-luna", "hi
      start("gpt-6-luna", "high"))
 fall("wahl-mensch-pi-grenze", wahl(PI_LISTE, "pi", "granite4:micro", "low", False, grenze=True),
      rueckfall("neutraler_effort", "granite4:micro", "effort_nicht_waehlbar"))
+
+# `auto` ist nie wählbar, in keiner Schreibweise (Abschnitt 4; Entscheid des Betreibers, 29.11.2026): --model auto lässt die
+# CLI POST /auto rufen, und das gibt ihr ein access_token. Ein Eintrag `auto` mit `ja` zählt auch für Lage 2 nicht.
+AUTO_ZUERST = liste("copilot", [eintrag("auto", "ja", None, STUFEN_HALTER), eintrag("gpt-6-luna", "ja", None, STUFEN_HALTER)])
+NUR_AUTO = liste("copilot", [eintrag("auto", "ja", None, STUFEN_HALTER),
+                             eintrag("gpt-6-luna", "nein", "policy_disabled", STUFEN_HALTER)])
+fall("wahl-worker-auto", wahl(AUTO_ZUERST, "copilot", "auto", "none", True), abbruch("modell_nicht_waehlbar"))
+fall("wahl-worker-auto-gross", wahl(liste("copilot", [eintrag("AUTO", "ja", None, STUFEN_HALTER)]), "copilot", "AUTO", "none",
+                                    True), abbruch("modell_nicht_waehlbar"))
+fall("wahl-mensch-nur-auto", wahl(NUR_AUTO, "copilot", "gpt-6-luna", "low", False),
+     rueckfall("ohne_effort", "gpt-6-luna", "keine_waehlbar"))
+
+
+# ---- werkbankwahl: Weg (b) des Rückfalls, die Wahl der Werkbank aus der Liste (Abschnitt 5, Regel „tragfähig“ Punkt 2) ---
+
+def werkbankwahl(lst, harness, effort, route_modell=None, jetzt=T + 1000):
+    return {"art": "werkbankwahl", "liste": lst, "jetzt_ms": jetzt, "harness": harness, "route_modell": route_modell,
+            "effort": effort}
+
+
+def gewaehlt(modell):
+    return {"ergebnis": "modell", "modell": modell}
+
+
+KEIN_WAEHLBARES = {"ergebnis": "kein_waehlbares_modell", "code": "modellwahl.kein_waehlbares_modell"}
+
+fall("werkbankwahl-gueltig", werkbankwahl(COPILOT_JA, "copilot", "low"), gewaehlt("gpt-6-luna"))
+fall("werkbankwahl-route-modell", werkbankwahl(COPILOT_JA, "copilot", "none", route_modell="modell-b"), gewaehlt("modell-b"))
+fall("werkbankwahl-effort", werkbankwahl(COPILOT_JA, "copilot", "minimal"), KEIN_WAEHLBARES)
+fall("werkbankwahl-keine-liste", werkbankwahl(None, "copilot", "none"), KEIN_WAEHLBARES)
+fall("werkbankwahl-auto-zuerst", werkbankwahl(AUTO_ZUERST, "copilot", "none"), gewaehlt("gpt-6-luna"))
+fall("werkbankwahl-auto-gross-zuerst", werkbankwahl(liste("copilot", [eintrag("Auto", "ja", None, STUFEN_HALTER),
+                                                                       eintrag("gpt-6-luna", "ja", None, STUFEN_HALTER)]),
+                                                    "copilot", "none"), gewaehlt("gpt-6-luna"))
+fall("werkbankwahl-nur-auto", werkbankwahl(NUR_AUTO, "copilot", "none"), KEIN_WAEHLBARES)
+fall("werkbankwahl-route-auto", werkbankwahl(AUTO_ZUERST, "copilot", "none", route_modell="auto"), KEIN_WAEHLBARES)
+
+# Nachtrag 2 (Entscheid des Betreibers, 29.11.2026): nie wählbar ist jeder Name mit `auto` als eigenem Glied (Glieder trennen
+# . - _ : / @ +); gpt-5.6-luna-free-auto stand am 29.11.2026 in der gemessenen Liste von individual. autopilot bleibt möglich.
+GLIED_AUTO_ZUERST = liste("copilot", [eintrag("gpt-5.6-luna-free-auto", "ja", None, STUFEN_HALTER),
+                                      eintrag("a.auto.b", "ja", None, STUFEN_HALTER),
+                                      eintrag("autopilot", "ja", None, STUFEN_HALTER),
+                                      eintrag("gpt-6-luna", "ja", None, STUFEN_HALTER)])
+fall("werkbankwahl-glied-auto-zuerst", werkbankwahl(GLIED_AUTO_ZUERST, "copilot", "none"), gewaehlt("autopilot"))
+fall("werkbankwahl-route-glied-auto", werkbankwahl(GLIED_AUTO_ZUERST, "copilot", "none",
+                                                    route_modell="gpt-5.6-luna-free-auto"), KEIN_WAEHLBARES)
+fall("wahl-worker-glied-auto", wahl(GLIED_AUTO_ZUERST, "copilot", "gpt-5.6-luna-free-auto", "none", True),
+     abbruch("modell_nicht_waehlbar"))
+fall("wahl-worker-autopilot", wahl(GLIED_AUTO_ZUERST, "copilot", "autopilot", "none", True), start("autopilot", "none"))
 
 
 

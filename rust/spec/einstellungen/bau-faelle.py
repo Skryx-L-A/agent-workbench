@@ -98,21 +98,23 @@ for _z in VORFUEHRDATEI["routen"][0]["netzziele"]:
 VORFUEHRDATEI_MIT_WERKZEUGEN = {**VORFUEHRDATEI, "harness": {"copilot": {"werkzeuge_ohne_rueckfrage": ["shell", "write", "such-mcp"]}}}
 
 # Erststart-Profil (Entscheid der Leitung, 25.11.2026): beim ersten echten Start am Modell-Host nur GET /models und
-# POST /chat/completions, das Modell fest gewählt (kein auto). Die übrigen fünf gemessenen Pfade der Vorführdatei sind nicht
-# freigeschaltet; ihre Anfragen enden beim Halter mit halter.pfad_verboten und stehen in der Kette. Alles andere wie in der
-# Vorführdatei. Das Modell gpt-6-luna wählte die Copilot CLI 1.0.88 mit `--model auto --auto-tier efficiency` (gemessen am
-# 20.11., Vertrag 1, rust/spec/start/README.md); es verbrauchte eine Chat-Einheit, kein Premium-Modell.
-ERSTSTART_MODELL = "gpt-6-luna"
+# POST /chat/completions, nie auto. Die übrigen fünf gemessenen Pfade der Vorführdatei sind nicht freigeschaltet; ihre Anfragen
+# enden beim Halter mit halter.pfad_verboten und stehen in der Kette. Alles andere wie in der Vorführdatei.
+# Entscheid des Betreibers, 29.11.2026: Die Route copilot trägt kein festes Modell. Das Modell kommt aus der Liste des Halters
+# (der erste wählbare Eintrag, so wie das Konto es erlaubt), und die Werkbank übergibt es immer mit --model <id>.
+# alt: Die Route trug das feste Modell gpt-6-luna (ERSTSTART_MODELL).
+ERSTSTART_GRENZE_MODELL = "gpt-6-luna"
 ERSTSTART_PFADE = [{"methode": "GET", "pfad": "/models"}, {"methode": "POST", "pfad": "/chat/completions"}]
 ERSTSTARTDATEI = copy.deepcopy(VORFUEHRDATEI_MIT_WERKZEUGEN)
-ERSTSTARTDATEI["routen"][0]["modell"] = ERSTSTART_MODELL
+assert "modell" not in ERSTSTARTDATEI["routen"][0]
 for _z in ERSTSTARTDATEI["routen"][0]["netzziele"]:
     if _z["host"] in MODELL_HOSTS:
         _z["pfade"] = copy.deepcopy(ERSTSTART_PFADE)
 # Block effort des Erststart-Profils (Entscheid des Betreibers, 28.11.2026): für copilot an der Route des Profils (Klasse
 # internal) mit gpt-6-luna genau none und low, ohne Vorgabe. Ein Start ohne effort bekommt none (Nachtrag 28.11.2026); mit none lässt die
 # Copilot CLI 1.0.88 das Feld reasoning_effort weg (gemessen 27.11.2026, ohne Option sendet sie medium).
-ERSTSTART_EFFORT = {"grenzen": [{"harness": "copilot", "klasse": "internal", "modell": ERSTSTART_MODELL,
+# Der Block bleibt nach dem Entscheid vom 29.11.2026 und greift nur, wenn die Wahl gpt-6-luna trifft (Vertrag 2, Erststart-Profil).
+ERSTSTART_EFFORT = {"grenzen": [{"harness": "copilot", "klasse": "internal", "modell": ERSTSTART_GRENZE_MODELL,
                                  "erlaubt": ["none", "low"]}]}
 ERSTSTARTDATEI["effort"] = copy.deepcopy(ERSTSTART_EFFORT)
 
@@ -864,9 +866,10 @@ fall_effort("gueltig-effort", "Grenzen für copilot allgemein, für copilot mit 
             (("pi", "lokal-beispiel", "qwen3:8b"), ["off", "low"]),
             (("claude", "cloud-beispiel", "claude-sonnet-5-5"), [])])
 fall_effort("gueltig-erststart",
-             "Erststart-Profil: am Modell-Host nur GET /models und POST /chat/completions, Modell fest gpt-6-luna, "
+             "Erststart-Profil: am Modell-Host nur GET /models und POST /chat/completions, Route copilot ohne festes Modell, "
              "Effort für copilot mit gpt-6-luna nur none und low", ERSTSTARTDATEI, None,
              [(("copilot", "copilot", "gpt-6-luna"), ["none", "low"]),
+              (("copilot", "copilot", "gpt-4.1"), []),
               (("copilot", "copilot", "auto"), []),
               (("pi", "lokal", "qwen3:8b"), [])])
 fall_effort("gueltig-effort-leer", "leere Liste: gültig, kein Harness bekommt einen Effort", eff([]), None,

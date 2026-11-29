@@ -150,7 +150,8 @@ def vorfuehrung_pruefen(pruefer, fehler):
 
 
 # Erststart-Profil (Entscheid der Leitung, 25.11.2026): am Modell-Host genau diese zwei Pfade, die fünf übrigen gemessenen
-# Pfade gesperrt, das Modell fest gewählt.
+# Pfade gesperrt. Entscheid des Betreibers, 29.11.2026: Die Route copilot trägt kein festes Modell; das Modell kommt aus der
+# Liste des Halters. alt: das Modell fest gewählt.
 ERSTSTART_FREI = [("GET", "/models"), ("POST", "/chat/completions")]
 # Block effort des Erststart-Profils (Entscheid des Betreibers, 28.11.2026): copilot mit gpt-6-luna an der Route copilot nur none und low
 ERSTSTART_EFFORT = {"grenzen": [{"harness": "copilot", "klasse": "internal", "modell": "gpt-6-luna", "erlaubt": ["none", "low"]}]}
@@ -159,11 +160,24 @@ ERSTSTART_GESPERRT = [("GET", "/responses"), ("POST", "/auto"), ("POST", "/model
 
 
 def erststart_pruefen(pruefer, fehler):
-    """erststart.json besteht das Schema, lässt am Modell-Host genau GET /models und POST /chat/completions zu, sperrt die
-    fünf übrigen gemessenen Pfade, legt an der Route copilot ein festes Modell fest (nicht auto), trägt genau den Block effort
-    ERSTSTART_EFFORT und gleicht sonst der Vorführdatei."""
+    """erststart.json besteht die Prüfung von erststart_fehler. Gegenprobe bei jedem Lauf: dasselbe Profil mit einem festen
+    Modell an der Route copilot (gpt-6-luna, auto) fällt durch."""
     obj = json.loads((HIER / "erststart.json").read_text(encoding="utf-8"))
     vor = json.loads((HIER / "vorfuehrung.json").read_text(encoding="utf-8"))
+    fehler.extend(erststart_fehler(obj, vor, pruefer))
+    for modell in ("gpt-6-luna", "auto"):
+        gegen = json.loads(json.dumps(obj))
+        next(r for r in gegen["routen"] if r["schluessel"] == "copilot")["modell"] = modell
+        if not any("Route copilot mit festem Modell" in f for f in erststart_fehler(gegen, vor, pruefer)):
+            fehler.append(f"erststart.json: Gegenprobe mit modell {modell!r} an der Route copilot fällt nicht durch")
+
+
+def erststart_fehler(obj, vor, pruefer):
+    """Die Fehler des Erststart-Profils obj: Es besteht das Schema, lässt am Modell-Host genau GET /models und
+    POST /chat/completions zu, sperrt die fünf übrigen gemessenen Pfade, trägt an der Route copilot kein modell (Entscheid des
+    Betreibers, 29.11.2026; alt: ein festes Modell, nicht auto), trägt genau den Block effort ERSTSTART_EFFORT und gleicht sonst
+    der Vorführdatei vor."""
+    fehler = []
     if pruefer is not None and not pruefer.is_valid(obj):
         fehler.append(f"erststart.json: Schema lehnt ab: {next(pruefer.iter_errors(obj)).message}")
     route = next(r for r in obj["routen"] if r["schluessel"] == "copilot")
@@ -183,22 +197,22 @@ def erststart_pruefen(pruefer, fehler):
             if not zugelassen(methode, pfad):
                 fehler.append(f"erststart.json: {methode} {pfad} an {modell} nicht zugelassen")
     plaene_pruefen("erststart.json", obj, fehler)
-    m = route.get("modell")
-    if not isinstance(m, str) or m == "auto":
-        fehler.append(f"erststart.json: Route copilot ohne festes Modell ({m!r})")
+    if "modell" in route:
+        fehler.append(f"erststart.json: Route copilot mit festem Modell ({route['modell']!r}), erwartet ohne modell")
     if obj.get("effort") != ERSTSTART_EFFORT:
         fehler.append(f"erststart.json: Block effort {obj.get('effort')!r}, erwartet genau {ERSTSTART_EFFORT!r}")
     # sonst wie die Vorführdatei: dieselben Ziele außer den Pfaden am Modell-Host, keine weitere Änderung
     gleich = json.loads(json.dumps(obj))
     r = next(r for r in gleich["routen"] if r["schluessel"] == "copilot")
-    del r["modell"]
+    r.pop("modell", None)
     gleich.pop("effort", None)
     for z in r["netzziele"]:
         if z["host"] in MODELL_HOSTS:
             z["pfade"] = next(y for x in vor["routen"] if x["schluessel"] == "copilot"
                               for y in [z2["pfade"] for z2 in x["netzziele"] if z2["host"] == z["host"]])
     if gleich != vor:
-        fehler.append("erststart.json: weicht außer Modell und Pfaden am Modell-Host von vorfuehrung.json ab")
+        fehler.append("erststart.json: weicht außer Block effort und Pfaden am Modell-Host von vorfuehrung.json ab")
+    return fehler
 
 
 def main():
