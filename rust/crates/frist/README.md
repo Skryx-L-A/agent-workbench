@@ -31,7 +31,12 @@ A reader that counts `Interrupted` as the end, a fault or a reason gives a wrong
 3. A call that gives `ErrorKind::Interrupted` is tried again with the new rest, while time is left.
 4. When the time is up before a try, the call ends with `ErrorKind::TimedOut` and the socket is not called.
 5. Every other result comes back at once and unchanged. The end of the limit inside the socket is such a result:
-   `WouldBlock` under Unix, `TimedOut` under Windows. A fault of `frist_setzen` comes back without the call.
+   `WouldBlock` under Unix, `TimedOut` under Windows. A fault of `frist_setzen` comes back without the call, with one
+   exception: `EINVAL` of the system (macOS refuses `SO_RCVTIMEO` on a Unix socket whose other side has closed; measured,
+   while a TCP socket and a datagram socket take the limit then). The call is made all the same and returns at once
+   (`Ok(0)`, the end), so no crate needs a wrapper of its own for it (decision of the operator, 29.11.2026). An error a
+   wrapper builds itself has no number of the system and still comes back without the call. alt: "A fault of
+   `frist_setzen` comes back without the call."
 6. TLS goes on top of `Strom`, never below it: then the handshake and the TLS stream never see `EINTR` either.
 
 ### Interface

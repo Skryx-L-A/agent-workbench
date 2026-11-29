@@ -7,18 +7,72 @@
 //! change is taken, that the request has the form of DI-E1 point 4, and the code, the line and the message of every step.
 
 use std::collections::BTreeMap;
-use std::fs;
-use std::path::PathBuf;
 
 use regelebenen::vorgabe;
 use serde_json::{Map, Value, json};
 
 use super::{Ausgang, Ebenen, Ersetzen, Schritt};
 
-fn ordner(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../spec/regelebenen")
-        .join(name)
+/// One case of `faelle-schreiben/` with its expectation in `erwartet-schreiben/`: (name, case, expectation).
+macro_rules! fall {
+    ($n:literal) => {
+        (
+            $n,
+            include_str!(concat!(
+                "../../../../spec/regelebenen/faelle-schreiben/",
+                $n,
+                ".json"
+            )),
+            include_str!(concat!(
+                "../../../../spec/regelebenen/erwartet-schreiben/",
+                $n,
+                ".json"
+            )),
+        )
+    };
+}
+
+/// The cases with the prefix `schreiben-` or `konto-`, built into the tests so that they run without the source folder (the test
+/// program alone in the VM of Windows). [`faelle_schreiben_teil_des_dienstes`] holds the list equal to the cases of this prefix that
+/// the generator `bau-faelle.py` writes (the gate `vertraege` holds the folder equal to the generator).
+const FAELLE: [(&str, &str, &str); 26] = [
+    fall!("konto-admin-sieht"),
+    fall!("konto-nutzer-sieht-keins"),
+    fall!("konto-zeile-ohne-konto"),
+    fall!("schreiben-admin-erfolgreich"),
+    fall!("schreiben-antwort-fehlt"),
+    fall!("schreiben-datei-andere-schreibbar"),
+    fall!("schreiben-datei-fremder-eigentuemer"),
+    fall!("schreiben-datei-gruppe-schreibbar"),
+    fall!("schreiben-datei-root-eigen"),
+    fall!("schreiben-datei-verweis"),
+    fall!("schreiben-eltern-nicht-root"),
+    fall!("schreiben-eltern-schreibbar"),
+    fall!("schreiben-fsync-scheitert"),
+    fall!("schreiben-helfer-nicht-erreichbar"),
+    fall!("schreiben-nach-fehler-erfolgreich"),
+    fall!("schreiben-nichtadmin"),
+    fall!("schreiben-ordner-fremder-eigentuemer"),
+    fall!("schreiben-ordner-fsync-scheitert"),
+    fall!("schreiben-ordner-schreibbar"),
+    fall!("schreiben-ordner-verweis"),
+    fall!("schreiben-rename-scheitert"),
+    fall!("schreiben-rueckweg-scheitert"),
+    fall!("schreiben-sperre-bis-neuladen"),
+    fall!("schreiben-temp-scheitert"),
+    fall!("schreiben-veraltet"),
+    fall!("schreiben-wert-ungueltig"),
+];
+
+/// The generator of the cases, read for their names.
+const GENERATOR: &str = include_str!("../../../../spec/regelebenen/bau-faelle.py");
+
+/// The text of the case `name` and of its expectation.
+fn fall_text(name: &str) -> (&'static str, &'static str) {
+    FAELLE
+        .iter()
+        .find(|f| f.0 == name)
+        .map_or_else(|| panic!("{name} is no case"), |f| (f.1, f.2))
 }
 
 /// The bytes of a content as the helper writes them: sorted keys, indent 1, one line end (15.12.2).
@@ -170,9 +224,9 @@ fn vom_dienst(code: Option<&str>, gesperrt: bool) -> bool {
 }
 
 fn fall_laufen(name: &str) {
-    let text = |o: &str| fs::read_to_string(ordner(o).join(name)).expect("case");
-    let f: Value = serde_json::from_str(&text("faelle-schreiben")).expect("json");
-    let erw: Value = serde_json::from_str(&text("erwartet-schreiben")).expect("json");
+    let (fall_json, erwartet_json) = fall_text(name);
+    let f: Value = serde_json::from_str(fall_json).expect("json");
+    let erw: Value = serde_json::from_str(erwartet_json).expect("json");
     let fall = Fall::neu(&f);
     let mut datei = f["firmenvorgabe"]["inhalt"].clone();
     let mut eb = fall.ebenen(&datei);
@@ -258,17 +312,19 @@ fn fall_laufen(name: &str) {
 
 #[test]
 fn faelle_schreiben_teil_des_dienstes() {
-    let mut namen: Vec<String> = fs::read_dir(ordner("faelle-schreiben"))
-        .expect("folder")
-        .map(|x| x.expect("entry").file_name().to_string_lossy().into_owned())
-        .filter(|n| {
-            std::path::Path::new(n)
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("json"))
-                && (n.starts_with("schreiben-") || n.starts_with("konto-"))
+    let mut aus_generator: Vec<&str> = ["fall_w(\"", "unsicher(\""]
+        .iter()
+        .flat_map(|m| {
+            GENERATOR
+                .match_indices(m)
+                .filter_map(|(i, _)| GENERATOR[i + m.len()..].split('"').next())
         })
+        .filter(|n| n.starts_with("schreiben-") || n.starts_with("konto-"))
         .collect();
-    namen.sort();
+    aus_generator.sort_unstable();
+    let mut namen: Vec<&str> = FAELLE.iter().map(|f| f.0).collect();
+    namen.sort_unstable();
+    assert_eq!(namen, aus_generator, "the cases are those of bau-faelle.py");
     assert_eq!(
         namen.len(),
         26,
@@ -281,11 +337,8 @@ fn faelle_schreiben_teil_des_dienstes() {
 
 #[test]
 fn sperre_bleibt_und_der_helfer_wird_nicht_gefragt() {
-    let fall_json: Value = serde_json::from_str(
-        &fs::read_to_string(ordner("faelle-schreiben").join("schreiben-admin-erfolgreich.json"))
-            .expect("case"),
-    )
-    .expect("json");
+    let fall_json: Value =
+        serde_json::from_str(fall_text("schreiben-admin-erfolgreich").0).expect("json");
     let fall = Fall::neu(&fall_json);
     let mut eb = fall.ebenen(&fall_json["firmenvorgabe"]["inhalt"]);
     let wer = fall.ps("konto-admin");

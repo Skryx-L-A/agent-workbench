@@ -6,15 +6,13 @@
 //! SECURITY (fail closed):
 //! - `pfad` is relative to the working folder of the session and is checked as text first ([`glieder`]): no absolute path, no member
 //!   `..` or `.`, no empty member, no NUL, no backslash, no drive letter. The text check is not the lock: the file system part
-//!   (`arbeitsordner_fs.rs`) opens the root once and every member relative to the open folder without following a link.
+//!   (`arbeitsordner_fs.rs`, under Windows the module `l9` of `sys/windows.rs`) opens the root once and every member relative to the
+//!   open folder without following a link (under Windows: a reparse point).
 //! - There is no way in the service to learn the data class of a session or what a viewer may read ([`klasse_lesbar`]): every read
 //!   and every search is refused with `klasse_gesperrt` until the contract names a source.
 //! - Every limit stands in [`GRENZEN`]. A limit that is reached marks the answer (`abgeschnitten`) or refuses it (`grenze`); nothing
 //!   is left out without a mark. An error while reading is a refusal or `abgeschnitten`, never an empty list without a mark.
 //! - Nothing of a path, a name, a pattern or a hit goes to the log (stderr).
-
-// Windows refuses before the file system part (`sys/windows.rs`), so the parts only it uses are unused there.
-#![cfg_attr(windows, allow(dead_code))]
 
 use std::path::Path;
 
@@ -43,8 +41,13 @@ pub(crate) const KLASSE_GESPERRT: &str = "klasse_gesperrt";
 pub(crate) const PFAD_AUSSERHALB: &str = "pfad_ausserhalb";
 /// The folder cannot be opened or listed: it is missing, it is no folder, or there are no rights.
 pub(crate) const NICHT_LESBAR: &str = "nicht_lesbar";
-/// The system has no safe way to open the members relative to a held folder (Windows, for now).
-#[cfg_attr(unix, allow(dead_code))]
+/// The system has no safe way to open the members relative to a held folder. No system gives it today (Unix since L9, Windows since
+/// the addendum "L9 unter Windows"); the word stays because the contract keeps it among the reasons (section 8 point 21, the order
+/// of L9 point 3), for a system without such a way.
+#[allow(
+    dead_code,
+    reason = "a fixed reason of the contract that no system gives today"
+)]
 pub(crate) const PLATTFORM_GESPERRT: &str = "plattform_gesperrt";
 
 /// The limits of reading and searching, all in one place (the values stand in the contract).

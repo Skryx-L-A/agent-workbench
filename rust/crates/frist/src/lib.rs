@@ -173,13 +173,26 @@ impl<S: Sockel> Strom<S> {
     ) -> io::Result<T> {
         loop {
             let r = rest(self.ende).ok_or(io::ErrorKind::TimedOut)?;
-            self.s.frist_setzen(lesen, r)?;
+            match self.s.frist_setzen(lesen, r) {
+                Ok(()) => {}
+                // macOS refuses a limit with EINVAL once the other side has closed; the call then returns at once
+                Err(e) if frist_abgelehnt(&e) => {}
+                Err(e) => return Err(e),
+            }
             match f(&mut self.s) {
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
                 x => return x,
             }
         }
     }
+}
+
+/// Whether the system refused a limit with `EINVAL` (22 under Linux, macOS and the BSDs). macOS does that for
+/// `SO_RCVTIMEO` on a Unix socket once the other side has closed (measured; a TCP and a datagram socket take the limit
+/// then); a read or write then returns at once, so [`Strom`] makes the call all the same. Only an error of the system counts: an error that a
+/// wrapper builds itself (`InvalidInput` for a limit of zero) has no number and still comes back without the call.
+fn frist_abgelehnt(e: &io::Error) -> bool {
+    cfg!(unix) && e.raw_os_error() == Some(22)
 }
 
 impl<S: Sockel> Read for Strom<S> {
@@ -229,6 +242,8 @@ mod tests {
         noch: usize,
         fehler: Option<io::ErrorKind>,
         setzfehler: Option<io::ErrorKind>,
+        /// A setting of a limit gives this error of the system (its number) when it is set.
+        setz_os: Option<i32>,
         daten: Vec<u8>,
         geschrieben: Vec<u8>,
         geleert: usize,
@@ -245,6 +260,7 @@ mod tests {
                 noch: je,
                 fehler: None,
                 setzfehler: None,
+                setz_os: None,
                 daten: daten.to_vec(),
                 geschrieben: Vec::new(),
                 geleert: 0,
@@ -298,6 +314,9 @@ mod tests {
         fn frist_setzen(&self, lesen: bool, d: Duration) -> io::Result<()> {
             if let Some(k) = self.setzfehler {
                 return Err(k.into());
+            }
+            if let Some(n) = self.setz_os {
+                return Err(io::Error::from_raw_os_error(n));
             }
             // a real socket refuses a limit of zero as well
             if d.is_zero() {
@@ -419,6 +438,47 @@ mod tests {
         let g = s.zerlegen();
         assert_eq!(g.aufrufe, 0);
         assert_eq!(g.geschrieben, b"");
+    }
+
+    /// `EINVAL` of the system when the limit is set (macOS after the other side closed): the call is made all the same,
+    /// once; any other error of the system, and an error a wrapper builds, still comes back without the call.
+    #[test]
+    fn a_limit_the_system_refuses_with_einval_does_not_stop_the_call() {
+        let mut g = Gestoert::neu(0, b"antwort");
+        g.setz_os = Some(22);
+        let mut s = Strom::mit_frist(g, Duration::from_secs(2));
+        let mut b = [0_u8; 16];
+        assert_eq!(s.read(&mut b).expect("read"), 7);
+        assert_eq!(&b[..7], b"antwort");
+        assert_eq!(s.write(b"frage").expect("write"), 5);
+        let g = s.zerlegen();
+        assert_eq!(g.geschrieben, b"frage");
+        for n in [9, 13, 38, 57] {
+            let mut g = Gestoert::neu(0, b"antwort");
+            g.setz_os = Some(n);
+            let mut s = Strom::mit_frist(g, Duration::from_secs(2));
+            let fehler = s.read(&mut [0_u8; 8]).expect_err("another error");
+            assert_eq!(fehler.raw_os_error(), Some(n));
+            assert_eq!(s.zerlegen().aufrufe, 0, "error {n}");
+        }
+    }
+
+    /// The other side closed (contract, point 5 of `Strom`): a read through the adapter gives `Ok(0)`, the end, on every
+    /// system, also where the system refuses the limit then (macOS).
+    #[cfg(unix)]
+    #[test]
+    fn after_the_other_side_closed_a_read_gives_its_end() {
+        let (s, drin) = UnixStream::pair().expect("pair");
+        drop(drin);
+        let mut strom = Strom::mit_frist(&s, Duration::from_secs(2));
+        assert_eq!(strom.read(&mut [0_u8; 8]).expect("unix: the end"), 0);
+        let (s, drin) = paar();
+        drop(drin);
+        let mut strom = Strom::mit_frist(&s, Duration::from_secs(2));
+        match strom.read(&mut [0_u8; 8]) {
+            Ok(n) => assert_eq!(n, 0, "tcp: the end"),
+            Err(e) => assert_eq!(e.kind(), io::ErrorKind::ConnectionReset, "tcp: {e:?}"),
+        }
     }
 
     #[test]

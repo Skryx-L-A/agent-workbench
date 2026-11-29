@@ -365,10 +365,9 @@ mod tests {
     }
 
     /// DI-E5 point 7: no other file of the crate names `ERLAUBT`, a fixed reason of the switch or builds an `Ereignisliste`. The
-    /// files are read at test time from the source folder of the crate.
+    /// files are the sources built into the tests (`betrachter::tests::QUELLEN`, equal to the module tree of the crate).
     #[test]
     fn nur_hier_wird_gewiesen() {
-        let ordner = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let verboten = [
             "\"art_nicht_erlaubt\"",
             "\"nicht_im_lauf\"",
@@ -377,29 +376,14 @@ mod tests {
             "\"Ereignisliste\"",
         ];
         let mut gesehen = 0;
-        let mut stapel = vec![ordner];
-        while let Some(o) = stapel.pop() {
-            for e in std::fs::read_dir(&o).expect("src") {
-                let pfad = e.expect("entry").path();
-                if pfad.is_dir() {
-                    stapel.push(pfad);
-                    continue;
-                }
-                let name = pfad.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                let rust = pfad.extension().and_then(|e| e.to_str()) == Some("rs");
-                if !rust || name == "weiche.rs" {
-                    continue;
-                }
-                gesehen += 1;
-                let text = std::fs::read_to_string(&pfad).expect("read");
-                assert!(
-                    !als_wort(&text, "ERLAUBT"),
-                    "{} names ERLAUBT",
-                    pfad.display()
-                );
-                for v in verboten {
-                    assert!(!text.contains(v), "{} names {v}", pfad.display());
-                }
+        for (pfad, text) in crate::betrachter::tests::QUELLEN {
+            if pfad.rsplit('/').next() == Some("weiche.rs") {
+                continue;
+            }
+            gesehen += 1;
+            assert!(!als_wort(text, "ERLAUBT"), "{pfad} names ERLAUBT");
+            for v in verboten {
+                assert!(!text.contains(v), "{pfad} names {v}");
             }
         }
         assert!(gesehen > 5, "only {gesehen} files seen");

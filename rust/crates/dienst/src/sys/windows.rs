@@ -1979,25 +1979,25 @@ pub(crate) fn mitschrift_eingabe(k: usize, bytes: &[u8]) {
 // The cases of section 21a point 4 (moved from `dienst.rs` with the rule of section 21, point 17): test code of the Windows build.
 /// Section 21a point 4 under Windows (fail closed): a child whose job cannot be made is ended, and its start is refused. The test
 /// build reaches the error through `JOB_VERWEIGERN`; each case also runs without it, so the same start goes through there.
-/// Reading the working folder of a session (contract `dienst`, "Nachtrag 26.11.2026: Ordner lesen und durchsuchen (L9)"): refused
-/// under Windows. SECURITY: `std` opens a file only by its whole path, and the walk member by member relative to a held handle (with
-/// `FILE_FLAG_OPEN_REPARSE_POINT` and a check for a reparse point at every member) is not built yet. There is no fallback by path.
+/// Reading the working folder of a session (contract `dienst`, "Nachtrag 26.11.2026: Ordner lesen und durchsuchen (L9)" and
+/// "Nachtrag 29.11.2026: L9 unter Windows"). SECURITY: member by member relative to the held handle of the folder before, never
+/// through a reparse point ([`l9`]).
 pub(crate) fn ordner_lesen(
-    _wurzel: &Path,
-    _glieder: &[&str],
-    _g: &crate::arbeitsordner::Grenzen,
+    wurzel: &Path,
+    glieder: &[&str],
+    g: &crate::arbeitsordner::Grenzen,
 ) -> Result<crate::arbeitsordner::Inhalt, &'static str> {
-    Err(crate::arbeitsordner::PLATTFORM_GESPERRT)
+    l9::ordner_lesen_mit(wurzel, glieder, g, &mut |_| {})
 }
 
-/// Searching the working folder of a session: refused under Windows, as [`ordner_lesen`].
+/// Searching the working folder of a session, with the same walk as [`ordner_lesen`] ([`l9`]).
 pub(crate) fn inhalt_suchen(
-    _wurzel: &Path,
-    _muster: &str,
-    _g: &crate::arbeitsordner::Grenzen,
-    _uhr: &mut dyn FnMut() -> u64,
+    wurzel: &Path,
+    muster: &str,
+    g: &crate::arbeitsordner::Grenzen,
+    uhr: &mut dyn FnMut() -> u64,
 ) -> Result<crate::arbeitsordner::Suche, &'static str> {
-    Err(crate::arbeitsordner::PLATTFORM_GESPERRT)
+    l9::inhalt_suchen_mit(wurzel, muster, g, uhr, &mut |_| {})
 }
 
 #[cfg(all(test, feature = "pruefbau"))]
@@ -2281,5 +2281,1603 @@ mod tests {
         assert_eq!(a.peer_pid().expect("peer"), std::process::id());
         drop((c, a, h));
         let _ = std::fs::remove_dir_all(&o);
+    }
+}
+
+/// Reading and searching the working folder under Windows (contract `dienst`, "Nachtrag 29.11.2026: L9 unter Windows"), with the
+/// same answers, reasons and limits as `arbeitsordner_fs.rs` under Unix.
+///
+/// SECURITY: only handles, never a path put together from text. The working folder is opened once by its path with
+/// `FILE_FLAG_OPEN_REPARSE_POINT` (a reparse point at its last member is refused) and opened again relative to that handle without
+/// backup intent, so the list of the folder decides and never a backup privilege. Every member below it is opened with `NtCreateFile`
+/// relative to the handle of the folder before (`RootDirectory`), with `FILE_OPEN_REPARSE_POINT`, and the opened handle must not be a
+/// reparse point (a symbolic link, a junction, a mount point, an `AF_UNIX` entry): no member is ever followed, and a folder swapped
+/// for a junction after it was opened is not followed (the handle still names the folder that was opened). A member is one plain
+/// name: no `\` (it would be several steps of which only the last is not followed), no `:` (a stream), no `.` or space at its end
+/// and no device name. A file of the search is read only when its handle is no reparse point and no folder, has one link (a hard
+/// link to a file outside is the same file) and has the volume and file id the listing of its folder named; a folder of the search
+/// is entered only under the same check of volume and id. Only the unnamed data stream of a file is read.
+mod l9 {
+    use std::ffi::c_void;
+    use std::fs::{File, OpenOptions};
+    use std::io::{self, Read};
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use std::path::Path;
+
+    use super::{
+        FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS,
+        FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE,
+        FILE_SHARE_READ, FILE_SHARE_WRITE, GetFileInformationByHandleEx, SYNCHRONIZE,
+    };
+    use crate::arbeitsordner::{
+        Art, Eintrag, Grenzen, Inhalt, NICHT_LESBAR, PFAD_AUSSERHALB, PFAD_UNGUELTIG, Suche,
+        Treffer, auszug, treffer_bytes,
+    };
+
+    const FILE_READ_DATA: u32 = 0x0001;
+    const FILE_TRAVERSE: u32 = 0x0020;
+    const TEILEN: u32 = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+    /// `CreateDisposition` of `NtCreateFile`: open what exists, never make anything.
+    const FILE_OPEN: u32 = 1;
+    const FILE_DIRECTORY_FILE: u32 = 0x0000_0001;
+    const FILE_SYNCHRONOUS_IO_NONALERT: u32 = 0x0000_0020;
+    const FILE_NON_DIRECTORY_FILE: u32 = 0x0000_0040;
+    const FILE_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    const OBJ_CASE_INSENSITIVE: u32 = 0x40;
+    const FILE_ATTRIBUTE_DEVICE: u32 = 0x40;
+    /// `FileIdBothDirectoryInfo` and `FileIdBothDirectoryRestartInfo` of `GetFileInformationByHandleEx`.
+    const VERZEICHNIS_WEITER: i32 = 10;
+    const VERZEICHNIS_ANFANG: i32 = 11;
+    const ERROR_NO_MORE_FILES: i32 = 18;
+    /// The offsets in `FILE_ID_BOTH_DIR_INFO` (x64).
+    const AB_GROESSE: usize = 40;
+    const AB_ATTRIBUTE: usize = 56;
+    const AB_NAMENLAENGE: usize = 60;
+    const AB_KENNUNG: usize = 96;
+    const AB_NAME: usize = 104;
+    /// The listing buffer: 64 KiB, aligned to 8 bytes.
+    const PUFFER_WORTE: usize = 8192;
+    /// What a folder of the walk is opened with: list, pass and read its attributes.
+    const ORDNER_ZUGRIFF: u32 = FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES;
+    /// Device names of Win32 (also with an extension): never a member.
+    const GERAETE: [&str; 32] = [
+        "CON",
+        "PRN",
+        "AUX",
+        "NUL",
+        "CONIN$",
+        "CONOUT$",
+        "COM0",
+        "COM1",
+        "COM2",
+        "COM3",
+        "COM4",
+        "COM5",
+        "COM6",
+        "COM7",
+        "COM8",
+        "COM9",
+        "COM\u{b9}",
+        "COM\u{b2}",
+        "COM\u{b3}",
+        "LPT0",
+        "LPT1",
+        "LPT2",
+        "LPT3",
+        "LPT4",
+        "LPT5",
+        "LPT6",
+        "LPT7",
+        "LPT8",
+        "LPT9",
+        "LPT\u{b9}",
+        "LPT\u{b2}",
+        "LPT\u{b3}",
+    ];
+
+    /// `UNICODE_STRING`.
+    #[repr(C)]
+    struct NameNt {
+        laenge: u16,
+        max: u16,
+        puffer: *const u16,
+    }
+
+    /// `OBJECT_ATTRIBUTES`.
+    #[repr(C)]
+    struct ObjektAttribute {
+        laenge: u32,
+        wurzel: *mut c_void,
+        name: *const NameNt,
+        attribute: u32,
+        sicherheit: *const c_void,
+        qos: *const c_void,
+    }
+
+    /// `IO_STATUS_BLOCK`.
+    #[repr(C)]
+    struct IoStatus {
+        status: usize,
+        information: usize,
+    }
+
+    /// `BY_HANDLE_FILE_INFORMATION`.
+    #[repr(C)]
+    #[derive(Default, Clone, Copy)]
+    struct DateiInfo {
+        attribute: u32,
+        zeiten: [u32; 6],
+        volume: u32,
+        groesse_hoch: u32,
+        groesse_tief: u32,
+        links: u32,
+        index_hoch: u32,
+        index_tief: u32,
+    }
+
+    impl DateiInfo {
+        fn reparse(&self) -> bool {
+            self.attribute & FILE_ATTRIBUTE_REPARSE_POINT != 0
+        }
+
+        fn ordner(&self) -> bool {
+            self.attribute & FILE_ATTRIBUTE_DIRECTORY != 0
+        }
+
+        fn kennung(&self) -> u64 {
+            (u64::from(self.index_hoch) << 32) | u64::from(self.index_tief)
+        }
+    }
+
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn NtCreateFile(
+            griff: *mut *mut c_void,
+            zugriff: u32,
+            attribute: *const ObjektAttribute,
+            status: *mut IoStatus,
+            groesse: *const i64,
+            datei_attribute: u32,
+            teilen: u32,
+            anlage: u32,
+            optionen: u32,
+            ea: *const c_void,
+            ea_laenge: u32,
+        ) -> i32;
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetFileInformationByHandle(griff: *mut c_void, info: *mut DateiInfo) -> i32;
+        #[cfg(test)]
+        fn GetShortPathNameW(lang: *const u16, kurz: *mut u16, laenge: u32) -> u32;
+        #[cfg(test)]
+        fn DeviceIoControl(
+            griff: *mut c_void,
+            code: u32,
+            ein: *const c_void,
+            ein_laenge: u32,
+            aus: *mut c_void,
+            aus_laenge: u32,
+            zurueck: *mut u32,
+            overlapped: *mut c_void,
+        ) -> i32;
+    }
+
+    /// An open folder of the walk with what the system says of it.
+    struct Griff {
+        h: OwnedHandle,
+        info: DateiInfo,
+    }
+
+    fn info_von(h: &OwnedHandle) -> Option<DateiInfo> {
+        let mut info = DateiInfo::default();
+        // SAFETY: `h` is a valid handle with FILE_READ_ATTRIBUTES; `info` has the layout of `BY_HANDLE_FILE_INFORMATION` and lives
+        // for the call.
+        let ok = unsafe { GetFileInformationByHandle(h.as_raw_handle(), &raw mut info) };
+        (ok != 0).then_some(info)
+    }
+
+    /// Opens the one member `name` (UTF-16; empty: `wurzel` itself once more) relative to the handle `wurzel`, never through a
+    /// reparse point at the member. `None` when the system refuses.
+    fn oeffnen(
+        wurzel: &OwnedHandle,
+        name: &[u16],
+        zugriff: u32,
+        optionen: u32,
+    ) -> Option<OwnedHandle> {
+        let laenge = u16::try_from(name.len().checked_mul(2)?).ok()?;
+        let text = NameNt {
+            laenge,
+            max: laenge,
+            puffer: name.as_ptr(),
+        };
+        let attribute = ObjektAttribute {
+            laenge: u32::try_from(size_of::<ObjektAttribute>()).ok()?,
+            wurzel: wurzel.as_raw_handle(),
+            name: &raw const text,
+            attribute: OBJ_CASE_INSENSITIVE,
+            sicherheit: std::ptr::null(),
+            qos: std::ptr::null(),
+        };
+        let mut griff: *mut c_void = std::ptr::null_mut();
+        let mut status = IoStatus {
+            status: 0,
+            information: 0,
+        };
+        // SAFETY: `attribute` names the valid handle `wurzel` and `text`, whose buffer holds `laenge` bytes of `name`; all of them,
+        // `griff` and `status` live for the call. FILE_OPEN never makes a file; no extended attributes are passed.
+        let rc = unsafe {
+            NtCreateFile(
+                &raw mut griff,
+                zugriff | SYNCHRONIZE,
+                &raw const attribute,
+                &raw mut status,
+                std::ptr::null(),
+                0,
+                TEILEN,
+                FILE_OPEN,
+                optionen | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT,
+                std::ptr::null(),
+                0,
+            )
+        };
+        if !ist_griff(rc, griff) {
+            return None;
+        }
+        // SAFETY: `NtCreateFile` succeeded and returned a new handle that nothing else owns or closes.
+        Some(unsafe { OwnedHandle::from_raw_handle(griff) })
+    }
+
+    /// Whether a call of `NtCreateFile` that ended with the status `rc` gave the handle `griff`: only a success (`NT_SUCCESS`, status
+    /// 0 or above, also an informational one) with a handle. An error or a warning is never a handle, even when the variable holds
+    /// one.
+    fn ist_griff(rc: i32, griff: *mut c_void) -> bool {
+        rc >= 0 && !griff.is_null()
+    }
+
+    /// The member check of the file part under Windows: one plain name (`loeschen::name_gut`), and no `\`, no `:`, no `.` or space
+    /// at the end and no device name (`CON`, `NUL`, `COM1` and the others, also with an extension).
+    fn glied_gut(glied: &str) -> bool {
+        if !crate::loeschen::name_gut(glied)
+            || glied.contains(['\\', ':'])
+            || glied.ends_with(['.', ' '])
+        {
+            return false;
+        }
+        let stamm = glied
+            .split('.')
+            .next()
+            .unwrap_or(glied)
+            .trim_end_matches(' ');
+        !GERAETE.iter().any(|g| g.eq_ignore_ascii_case(stamm))
+    }
+
+    /// The working folder, opened once by its path without following a reparse point at its last member, then opened again relative
+    /// to that handle without backup intent.
+    fn wurzel_oeffnen(wurzel: &Path) -> Result<Griff, &'static str> {
+        let erst: OwnedHandle = OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+            .share_mode(TEILEN)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(wurzel)
+            .map_err(|_| NICHT_LESBAR)?
+            .into();
+        let info = info_von(&erst).ok_or(NICHT_LESBAR)?;
+        if info.reparse() || !info.ordner() {
+            return Err(NICHT_LESBAR);
+        }
+        // the same folder as `erst`, which was checked above
+        let h = oeffnen(&erst, &[], ORDNER_ZUGRIFF, FILE_DIRECTORY_FILE).ok_or(NICHT_LESBAR)?;
+        let info = info_von(&h).ok_or(NICHT_LESBAR)?;
+        Ok(Griff { h, info })
+    }
+
+    /// The member `name` of `dir` as a folder: a reparse point is [`PFAD_AUSSERHALB`], anything else that does not open as a folder
+    /// [`NICHT_LESBAR`].
+    fn glied_oeffnen(dir: &Griff, name: &[u16]) -> Result<Griff, &'static str> {
+        let Some(h) = oeffnen(&dir.h, name, ORDNER_ZUGRIFF, FILE_DIRECTORY_FILE) else {
+            return Err(warum(dir, name));
+        };
+        let info = info_von(&h).ok_or(NICHT_LESBAR)?;
+        if info.reparse() {
+            return Err(PFAD_AUSSERHALB);
+        }
+        if !info.ordner() {
+            return Err(NICHT_LESBAR);
+        }
+        Ok(Griff { h, info })
+    }
+
+    /// Why a member did not open as a folder: a reparse point is [`PFAD_AUSSERHALB`], everything else [`NICHT_LESBAR`]. Only its
+    /// attributes are read.
+    fn warum(dir: &Griff, name: &[u16]) -> &'static str {
+        match oeffnen(&dir.h, name, FILE_READ_ATTRIBUTES, 0).and_then(|h| info_von(&h)) {
+            Some(i) if i.reparse() => PFAD_AUSSERHALB,
+            _ => NICHT_LESBAR,
+        }
+    }
+
+    /// Opens the members one after the other, each relative to the folder opened before and never through a reparse point.
+    fn absteigen(
+        wurzel: &Path,
+        glieder: &[&str],
+        zwischen: &mut dyn FnMut(usize),
+    ) -> Result<Griff, &'static str> {
+        let mut dir = wurzel_oeffnen(wurzel)?;
+        for (i, glied) in glieder.iter().enumerate() {
+            zwischen(i);
+            if !glied_gut(glied) {
+                return Err(PFAD_UNGUELTIG);
+            }
+            let name: Vec<u16> = glied.encode_utf16().collect();
+            dir = glied_oeffnen(&dir, &name)?;
+        }
+        Ok(dir)
+    }
+
+    /// One entry of a listing: the name as the system gives it, as text when it is valid UTF-16, its kind, size and file id.
+    struct Name {
+        breit: Vec<u16>,
+        text: Option<String>,
+        art: Art,
+        groesse: Option<u64>,
+        kennung: u64,
+    }
+
+    fn u32_bei(b: &[u8], i: usize) -> Option<u32> {
+        Some(u32::from_le_bytes(
+            b.get(i..i.checked_add(4)?)?.try_into().ok()?,
+        ))
+    }
+
+    fn u64_bei(b: &[u8], i: usize) -> Option<u64> {
+        Some(u64::from_le_bytes(
+            b.get(i..i.checked_add(8)?)?.try_into().ok()?,
+        ))
+    }
+
+    /// The entry at `pos` of a filled buffer and the offset of the next one (0: the last). `None`: the buffer is malformed.
+    fn eintrag_bei(b: &[u8], pos: usize) -> Option<(Name, usize)> {
+        let weiter = usize::try_from(u32_bei(b, pos)?).ok()?;
+        let groesse = u64_bei(b, pos.checked_add(AB_GROESSE)?)?;
+        let attribute = u32_bei(b, pos.checked_add(AB_ATTRIBUTE)?)?;
+        let laenge = usize::try_from(u32_bei(b, pos.checked_add(AB_NAMENLAENGE)?)?).ok()?;
+        let kennung = u64_bei(b, pos.checked_add(AB_KENNUNG)?)?;
+        let anfang = pos.checked_add(AB_NAME)?;
+        let roh = b.get(anfang..anfang.checked_add(laenge)?)?;
+        if laenge % 2 != 0 {
+            return None;
+        }
+        let breit: Vec<u16> = roh
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u16::from_le_bytes(*c))
+            .collect();
+        let art = if attribute & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE) != 0 {
+            Art::Anderes
+        } else if attribute & FILE_ATTRIBUTE_DIRECTORY != 0 {
+            Art::Ordner
+        } else {
+            Art::Datei
+        };
+        let name = Name {
+            text: String::from_utf16(&breit).ok(),
+            breit,
+            art,
+            // a size above i64::MAX does not exist; it is `null`, never a made-up number
+            groesse: (art == Art::Datei)
+                .then(|| {
+                    i64::try_from(groesse)
+                        .ok()
+                        .and_then(|g| u64::try_from(g).ok())
+                })
+                .flatten(),
+            kennung,
+        };
+        Some((name, weiter))
+    }
+
+    /// At most `max` entries of the folder in byte order of their names, without `.` and `..`; `true` when there are more or the
+    /// listing broke off. `None`: the folder cannot be listed at all.
+    fn namen_lesen(dir: &Griff, max: usize) -> Option<(Vec<Name>, bool)> {
+        let mut puffer = vec![0_u64; PUFFER_WORTE];
+        let laenge = u32::try_from(size_of_val(puffer.as_slice())).ok()?;
+        let mut namen = Vec::new();
+        let mut voll = false;
+        let mut klasse = VERZEICHNIS_ANFANG;
+        'liste: loop {
+            // SAFETY: `dir.h` is a folder handle with FILE_LIST_DIRECTORY for synchronous I/O; the buffer is 8 byte aligned, holds
+            // `laenge` bytes and lives for the call.
+            let ok = unsafe {
+                GetFileInformationByHandleEx(
+                    dir.h.as_raw_handle(),
+                    klasse,
+                    puffer.as_mut_ptr().cast(),
+                    laenge,
+                )
+            };
+            if ok == 0 {
+                if io::Error::last_os_error().raw_os_error() == Some(ERROR_NO_MORE_FILES) {
+                    break;
+                }
+                if klasse == VERZEICHNIS_ANFANG {
+                    return None;
+                }
+                voll = true;
+                break;
+            }
+            klasse = VERZEICHNIS_WEITER;
+            let bytes: Vec<u8> = puffer.iter().flat_map(|w| w.to_le_bytes()).collect();
+            let mut pos = 0;
+            loop {
+                let Some((name, weiter)) = eintrag_bei(&bytes, pos) else {
+                    voll = true;
+                    break 'liste;
+                };
+                if !matches!(name.breit.as_slice(), [0x2E] | [0x2E, 0x2E]) {
+                    if namen.len() >= max {
+                        voll = true;
+                        break 'liste;
+                    }
+                    namen.push(name);
+                }
+                if weiter == 0 {
+                    break;
+                }
+                pos += weiter;
+            }
+        }
+        namen.sort_by(|a, b| a.text.cmp(&b.text));
+        Some((namen, voll))
+    }
+
+    /// Lists the folder `glieder` below `wurzel`, with a step between the members (a case swaps a folder there).
+    pub(super) fn ordner_lesen_mit(
+        wurzel: &Path,
+        glieder: &[&str],
+        g: &Grenzen,
+        zwischen: &mut dyn FnMut(usize),
+    ) -> Result<Inhalt, &'static str> {
+        let dir = absteigen(wurzel, glieder, zwischen)?;
+        let (namen, voll) = namen_lesen(&dir, g.eintraege).ok_or(NICHT_LESBAR)?;
+        let mut inhalt = Inhalt {
+            eintraege: Vec::new(),
+            abgeschnitten: voll,
+        };
+        for n in namen {
+            // a name that is no valid UTF-16 cannot be named in a later `pfad`: it is not shown, and the answer says so
+            let Some(text) = n.text else {
+                inhalt.abgeschnitten = true;
+                continue;
+            };
+            inhalt.eintraege.push(Eintrag {
+                name: text,
+                art: n.art,
+                groesse: n.groesse,
+            });
+        }
+        Ok(inhalt)
+    }
+
+    /// Searches `muster` in every regular file below `wurzel`, with a step between the listing of an entry and its opening (a case
+    /// swaps the entry there).
+    pub(super) fn inhalt_suchen_mit(
+        wurzel: &Path,
+        muster: &str,
+        g: &Grenzen,
+        uhr: &mut dyn FnMut() -> u64,
+        zwischen: &mut dyn FnMut(&str),
+    ) -> Result<Suche, &'static str> {
+        let dir = wurzel_oeffnen(wurzel)?;
+        let (namen, voll) = namen_lesen(&dir, g.eintraege).ok_or(NICHT_LESBAR)?;
+        let beginn = uhr();
+        let mut lauf = Lauf {
+            g,
+            muster: muster.as_bytes(),
+            uhr,
+            zwischen,
+            beginn,
+            dateien: 0,
+            bytes: 0,
+            antwort: 0,
+            ende: false,
+            suche: Suche {
+                treffer: Vec::new(),
+                abgeschnitten: voll,
+            },
+        };
+        lauf.namen(&dir, &namen, "", 0);
+        Ok(lauf.suche)
+    }
+
+    /// The state of one search.
+    struct Lauf<'a> {
+        g: &'a Grenzen,
+        muster: &'a [u8],
+        uhr: &'a mut dyn FnMut() -> u64,
+        /// The step between the listing of an entry and its opening, with its path.
+        zwischen: &'a mut dyn FnMut(&str),
+        beginn: u64,
+        dateien: usize,
+        bytes: usize,
+        /// The bytes the hits take in the answer so far ([`treffer_bytes`]).
+        antwort: usize,
+        /// A limit of the whole search was reached: nothing more is read.
+        ende: bool,
+        suche: Suche,
+    }
+
+    impl Lauf<'_> {
+        /// Marks the result as cut off and, with `ganz`, ends the search.
+        fn schnitt(&mut self, ganz: bool) {
+            self.suche.abgeschnitten = true;
+            self.ende |= ganz;
+        }
+
+        /// The entries `namen` of the folder `dir` (at depth `tiefe`, path `vorn`).
+        fn namen(&mut self, dir: &Griff, namen: &[Name], vorn: &str, tiefe: usize) {
+            for n in namen {
+                if self.ende {
+                    return;
+                }
+                let Some(text) = &n.text else {
+                    self.schnitt(false);
+                    continue;
+                };
+                let pfad = if vorn.is_empty() {
+                    text.clone()
+                } else {
+                    format!("{vorn}/{text}")
+                };
+                (self.zwischen)(&pfad);
+                match n.art {
+                    Art::Ordner => self.ordner(dir, n, &pfad, tiefe + 1),
+                    Art::Datei => self.datei(dir, n, &pfad),
+                    // reparse points are no content of the folder: never opened, never followed
+                    Art::Anderes => {}
+                }
+            }
+        }
+
+        fn ordner(&mut self, dir: &Griff, n: &Name, pfad: &str, tiefe: usize) {
+            if tiefe > self.g.tiefe {
+                return self.schnitt(false);
+            }
+            let Some(h) = oeffnen(&dir.h, &n.breit, ORDNER_ZUGRIFF, FILE_DIRECTORY_FILE) else {
+                return self.schnitt(false);
+            };
+            let Some(info) = info_von(&h) else {
+                return self.schnitt(false);
+            };
+            if info.reparse() || !info.ordner() || !gleich(&info, dir, n) {
+                return self.schnitt(false);
+            }
+            let sub = Griff { h, info };
+            let Some((namen, voll)) = namen_lesen(&sub, self.g.eintraege) else {
+                return self.schnitt(false);
+            };
+            if voll {
+                self.schnitt(false);
+            }
+            self.namen(&sub, &namen, pfad, tiefe);
+        }
+
+        fn datei(&mut self, dir: &Griff, n: &Name, pfad: &str) {
+            if (self.uhr)().saturating_sub(self.beginn) >= self.g.laufzeit_ms
+                || self.dateien >= self.g.dateien
+                || self.bytes >= self.g.gesamt_bytes
+            {
+                return self.schnitt(true);
+            }
+            self.dateien += 1;
+            let Some(h) = oeffnen(
+                &dir.h,
+                &n.breit,
+                FILE_READ_DATA | FILE_READ_ATTRIBUTES,
+                FILE_NON_DIRECTORY_FILE,
+            ) else {
+                return self.schnitt(false);
+            };
+            let Some(info) = info_von(&h) else {
+                return self.schnitt(false);
+            };
+            if info.reparse() || info.ordner() || info.links != 1 || !gleich(&info, dir, n) {
+                return self.schnitt(false);
+            }
+            let max = self.g.datei_bytes.min(self.g.gesamt_bytes - self.bytes);
+            let (daten, ganz) = lesen(File::from(h), max);
+            self.bytes += daten.len();
+            if !ganz {
+                self.schnitt(false);
+            }
+            self.zeilen(&daten, pfad);
+        }
+
+        /// The hits of one file.
+        fn zeilen(&mut self, daten: &[u8], pfad: &str) {
+            let m = self.muster;
+            for (i, zeile) in daten.split(|&b| b == b'\n').enumerate() {
+                if !zeile.windows(m.len()).any(|w| w == m) {
+                    continue;
+                }
+                let auszug = auszug(zeile, self.g.auszug_bytes);
+                let groesse = treffer_bytes(pfad, &auszug);
+                if self.suche.treffer.len() >= self.g.treffer
+                    || self.antwort + groesse > self.g.antwort_bytes
+                {
+                    return self.schnitt(true);
+                }
+                self.antwort += groesse;
+                self.suche.treffer.push(Treffer {
+                    pfad: pfad.to_owned(),
+                    zeile: u64::try_from(i).map_or(u64::MAX, |z| z + 1),
+                    auszug,
+                });
+            }
+        }
+    }
+
+    /// Whether the opened entry is the one the listing of `dir` named: the volume of the folder and the file id of the listing.
+    fn gleich(info: &DateiInfo, dir: &Griff, n: &Name) -> bool {
+        info.volume == dir.info.volume && info.kennung() == n.kennung
+    }
+
+    /// At most `max` bytes of the file; `true` when that was the whole file (no error, no byte more).
+    fn lesen(quelle: File, max: usize) -> (Vec<u8>, bool) {
+        let mut daten = Vec::new();
+        let grenze = u64::try_from(max).map_or(u64::MAX, |m| m.saturating_add(1));
+        let ok = quelle.take(grenze).read_to_end(&mut daten).is_ok();
+        let ganz = ok && daten.len() <= max;
+        daten.truncate(max);
+        (daten, ganz)
+    }
+
+    // The cases of L9 under Windows (Nachtrag 29.11.2026 "L9 unter Windows"; test code stays in this file, section 21 point 17). They
+    // need a volume with NTFS and a session that may make symbolic links and mount points (an elevated account, as in the test VM).
+    // test code: short names for folder, path and result read better here
+    #[cfg(test)]
+    #[allow(clippy::many_single_char_names)]
+    mod tests {
+        use super::*;
+        use crate::arbeitsordner::{GRENZEN, glieder};
+        use std::ffi::{OsStr, OsString};
+        use std::fs;
+        use std::os::windows::ffi::{OsStrExt, OsStringExt};
+        use std::os::windows::fs::{symlink_dir, symlink_file};
+        use std::path::PathBuf;
+        use std::process::Command;
+
+        /// A folder of the test below `TEMP` with the working folder `w` and a folder `draussen` beside it; removed at the end.
+        struct Probe(PathBuf);
+
+        impl Probe {
+            fn neu(name: &str) -> Self {
+                let p = std::env::temp_dir().join(format!("ao-{}-{name}", std::process::id()));
+                let _ = fs::remove_dir_all(&p);
+                fs::create_dir_all(p.join("w")).expect("dir");
+                fs::create_dir_all(p.join("draussen")).expect("dir");
+                fs::write(p.join("draussen/geheim.txt"), "GEHEIM zeile\n").expect("file");
+                Self(p)
+            }
+
+            fn w(&self) -> PathBuf {
+                self.0.join("w")
+            }
+
+            fn draussen(&self) -> PathBuf {
+                self.0.join("draussen")
+            }
+        }
+
+        impl Drop for Probe {
+            fn drop(&mut self) {
+                let _ = Command::new("icacls")
+                    .arg(&self.0)
+                    .args(["/reset", "/t", "/c", "/q"])
+                    .output();
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        fn befehl(programm: &str, a: &[&OsStr]) -> bool {
+            Command::new(programm)
+                .args(a)
+                .output()
+                .is_ok_and(|x| x.status.success())
+        }
+
+        fn junction(link: &Path, ziel: &Path) {
+            assert!(
+                befehl(
+                    "cmd",
+                    &[
+                        OsStr::new("/c"),
+                        OsStr::new("mklink"),
+                        OsStr::new("/J"),
+                        link.as_os_str(),
+                        ziel.as_os_str()
+                    ]
+                ),
+                "mklink /J"
+            );
+        }
+
+        fn nutzer() -> String {
+            std::env::var("USERNAME").expect("USERNAME")
+        }
+
+        fn icacls(p: &Path, a: &[&str]) {
+            let mut v: Vec<&OsStr> = vec![p.as_os_str()];
+            v.extend(a.iter().map(OsStr::new));
+            assert!(befehl("icacls", &v), "icacls {a:?}");
+        }
+
+        /// The short name (8.3) of the last member of `p`; one is set with `fsutil` when the volume made none.
+        fn kurzname(p: &Path, wunsch: &str) -> String {
+            let lang: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect();
+            let lesen = || {
+                let mut kurz = vec![0_u16; 1024];
+                // SAFETY: `lang` ends with NUL; `kurz` holds 1024 characters, its length is passed.
+                let n = unsafe { GetShortPathNameW(lang.as_ptr(), kurz.as_mut_ptr(), 1024) };
+                kurz.truncate(usize::try_from(n).unwrap_or(0));
+                let text = String::from_utf16(&kurz).expect("utf16");
+                text.rsplit('\\').next().unwrap_or("").to_owned()
+            };
+            let lang_name = p.file_name().and_then(|n| n.to_str()).expect("name");
+            let k = lesen();
+            if !k.is_empty() && k != lang_name {
+                return k;
+            }
+            assert!(
+                befehl(
+                    "fsutil",
+                    &[
+                        OsStr::new("file"),
+                        OsStr::new("setshortname"),
+                        p.as_os_str(),
+                        OsStr::new(wunsch)
+                    ]
+                ),
+                "fsutil file setshortname"
+            );
+            let k = lesen();
+            assert_ne!(k, lang_name, "the volume gives no short name");
+            k
+        }
+
+        fn lesen_text(w: &Path, pfad: &str) -> Result<Inhalt, &'static str> {
+            let g = glieder(pfad, &GRENZEN)?;
+            super::super::ordner_lesen(w, &g, &GRENZEN)
+        }
+
+        fn namen(i: &Inhalt) -> Vec<(&str, Art, Option<u64>)> {
+            i.eintraege
+                .iter()
+                .map(|e| (e.name.as_str(), e.art, e.groesse))
+                .collect()
+        }
+
+        fn suchen(w: &Path, muster: &str, g: &Grenzen) -> Result<Suche, &'static str> {
+            super::super::inhalt_suchen(w, muster, g, &mut || 0)
+        }
+
+        fn treffer(s: &Suche) -> Vec<(&str, u64, &str)> {
+            s.treffer
+                .iter()
+                .map(|t| (t.pfad.as_str(), t.zeile, t.auszug.as_str()))
+                .collect()
+        }
+
+        #[test]
+        fn gutes_lesen() {
+            let p = Probe::neu("gut");
+            let w = p.w();
+            fs::create_dir_all(w.join("b/c")).expect("dir");
+            fs::write(w.join("a.txt"), "abc").expect("file");
+            fs::write(w.join("b/d.txt"), "12345").expect("file");
+            symlink_dir(p.draussen(), w.join("z-link")).expect("link");
+            let i = lesen_text(&w, "").expect("root");
+            assert_eq!(
+                namen(&i),
+                vec![
+                    ("a.txt", Art::Datei, Some(3)),
+                    ("b", Art::Ordner, None),
+                    ("z-link", Art::Anderes, None)
+                ]
+            );
+            assert!(!i.abgeschnitten);
+            let i = lesen_text(&w, "b").expect("b");
+            assert_eq!(
+                namen(&i),
+                vec![("c", Art::Ordner, None), ("d.txt", Art::Datei, Some(5))]
+            );
+            let i = lesen_text(&w, "b/c").expect("b/c");
+            assert_eq!(i, Inhalt::default());
+        }
+
+        #[test]
+        fn eine_junction_ist_ausserhalb_auch_in_der_mitte_und_in_der_suche() {
+            let p = Probe::neu("junction");
+            let w = p.w();
+            fs::create_dir_all(w.join("a")).expect("dir");
+            fs::create_dir_all(p.draussen().join("tief")).expect("dir");
+            junction(&w.join("j"), &p.draussen());
+            junction(&w.join("a").join("m"), &p.draussen());
+            assert_eq!(lesen_text(&w, "j"), Err(PFAD_AUSSERHALB));
+            assert_eq!(lesen_text(&w, "a/m"), Err(PFAD_AUSSERHALB));
+            assert_eq!(lesen_text(&w, "a/m/tief"), Err(PFAD_AUSSERHALB));
+            let i = lesen_text(&w, "").expect("root");
+            assert_eq!(
+                namen(&i),
+                vec![("a", Art::Ordner, None), ("j", Art::Anderes, None)]
+            );
+            let s = suchen(&w, "GEHEIM", &GRENZEN).expect("search");
+            assert_eq!(s, Suche::default());
+        }
+
+        #[test]
+        fn ein_link_auf_einen_ordner_draussen_ist_ausserhalb() {
+            let p = Probe::neu("link-ordner");
+            let w = p.w();
+            symlink_dir(p.draussen(), w.join("l")).expect("link");
+            assert_eq!(lesen_text(&w, "l"), Err(PFAD_AUSSERHALB));
+            let s = suchen(&w, "GEHEIM", &GRENZEN).expect("search");
+            assert_eq!(s, Suche::default());
+        }
+
+        #[test]
+        fn ein_link_auf_eine_datei_draussen_wird_nie_gelesen() {
+            let p = Probe::neu("link-datei");
+            let w = p.w();
+            symlink_file(p.draussen().join("geheim.txt"), w.join("l.txt")).expect("link");
+            assert_eq!(lesen_text(&w, "l.txt"), Err(PFAD_AUSSERHALB));
+            let s = suchen(&w, "GEHEIM", &GRENZEN).expect("search");
+            assert_eq!(s, Suche::default());
+            let i = lesen_text(&w, "").expect("root");
+            assert_eq!(namen(&i), vec![("l.txt", Art::Anderes, None)]);
+        }
+
+        /// A volume mount point (the volume of the test folder mounted below the working folder) is a reparse point like a junction.
+        /// It is set with `FSCTL_SET_REPARSE_POINT` (tag `IO_REPARSE_TAG_MOUNT_POINT`, target `\??\Volume{…}\`), the reparse point
+        /// that `mountvol` writes, so that an account without admin rights sets it too; `mountvol` itself needs admin rights. That it
+        /// leads to the volume is checked by following it once outside the walk.
+        #[test]
+        fn ein_einhaengepunkt_ist_ausserhalb() {
+            let p = Probe::neu("einhaengen");
+            let w = p.w();
+            let m = w.join("m");
+            fs::create_dir_all(&m).expect("dir");
+            let laufwerk: PathBuf = w.components().take(2).collect();
+            let aus = Command::new("mountvol")
+                .arg(&laufwerk)
+                .arg("/L")
+                .output()
+                .expect("mountvol /L");
+            let volume = String::from_utf8_lossy(&aus.stdout).trim().to_owned();
+            let ziel = volume
+                .strip_prefix("\\\\?\\")
+                .filter(|v| v.starts_with("Volume{") && v.ends_with('\\'))
+                .unwrap_or_else(|| panic!("volume {volume:?}"));
+            reparse_setzen(&m, true, Path::new(ziel));
+            let oben = w.components().nth(2).expect("first folder below the root");
+            assert!(m.join(oben).exists(), "the mount point leads to the volume");
+            let ergebnis = (
+                lesen_text(&w, "m"),
+                lesen_text(&w, "").map(|i| namen(&i).iter().map(|e| e.1).collect::<Vec<_>>()),
+                suchen(&w, "GEHEIM", &GRENZEN),
+            );
+            fs::remove_dir(&m).expect("remove the mount point");
+            assert_eq!(ergebnis.0, Err(PFAD_AUSSERHALB));
+            assert_eq!(ergebnis.1, Ok(vec![Art::Anderes]));
+            assert_eq!(ergebnis.2, Ok(Suche::default()));
+        }
+
+        #[test]
+        fn die_wurzel_als_link_oder_junction_wird_nicht_geoeffnet() {
+            let p = Probe::neu("wurzel-link");
+            let l = p.0.join("wl");
+            symlink_dir(p.draussen(), &l).expect("link");
+            assert_eq!(
+                ordner_lesen_mit(&l, &[], &GRENZEN, &mut |_| {}),
+                Err(NICHT_LESBAR)
+            );
+            assert_eq!(suchen(&l, "GEHEIM", &GRENZEN), Err(NICHT_LESBAR));
+            let j = p.0.join("wj");
+            junction(&j, &p.draussen());
+            assert_eq!(
+                ordner_lesen_mit(&j, &[], &GRENZEN, &mut |_| {}),
+                Err(NICHT_LESBAR)
+            );
+            assert_eq!(suchen(&j, "GEHEIM", &GRENZEN), Err(NICHT_LESBAR));
+        }
+
+        #[test]
+        fn fehlendes_datei_und_nul_sind_nicht_lesbar() {
+            let p = Probe::neu("fehlt");
+            let w = p.w();
+            fs::write(w.join("f"), "x").expect("file");
+            assert_eq!(lesen_text(&w, "nicht"), Err(NICHT_LESBAR));
+            assert_eq!(lesen_text(&w, "f"), Err(NICHT_LESBAR));
+            assert_eq!(lesen_text(&w, "f/x"), Err(NICHT_LESBAR));
+            assert_eq!(
+                ordner_lesen_mit(&w, &["a\0b"], &GRENZEN, &mut |_| {}),
+                Err(PFAD_UNGUELTIG)
+            );
+            assert_eq!(
+                ordner_lesen_mit(&p.0.join("nirgends"), &[], &GRENZEN, &mut |_| {}),
+                Err(NICHT_LESBAR)
+            );
+            assert_eq!(
+                suchen(&p.0.join("nirgends"), "x", &GRENZEN),
+                Err(NICHT_LESBAR)
+            );
+            assert_eq!(suchen(&w.join("f"), "x", &GRENZEN), Err(NICHT_LESBAR));
+        }
+
+        /// The file part refuses a member that is not one plain name, also when the text check is passed by: also `\`, `:`, a `.` or a
+        /// space at the end and device names.
+        #[test]
+        fn der_dateiteil_nimmt_nur_einfache_glieder() {
+            let p = Probe::neu("glieder");
+            let w = p.w();
+            fs::create_dir_all(w.join("a/b")).expect("dir");
+            for g in [
+                "..",
+                ".",
+                "",
+                "a/b",
+                "/",
+                "a\0b",
+                "a\\b",
+                "\\a",
+                "C:",
+                "a:b",
+                "a.",
+                "a ",
+                "a. ",
+                "CON",
+                "con",
+                "NUL",
+                "nul.txt",
+                "COM1",
+                "LPT9.log",
+                "AUX",
+                "PRN",
+                "CONIN$",
+                "COM\u{b9}",
+                "CON .txt",
+            ] {
+                assert_eq!(
+                    ordner_lesen_mit(&w, &[g], &GRENZEN, &mut |_| {}),
+                    Err(PFAD_UNGUELTIG),
+                    "{g:?}"
+                );
+            }
+            assert_eq!(
+                ordner_lesen_mit(&w, &["a", ".."], &GRENZEN, &mut |_| {}),
+                Err(PFAD_UNGUELTIG)
+            );
+            assert!(ordner_lesen_mit(&w, &["a", "b"], &GRENZEN, &mut |_| {}).is_ok());
+            for g in ["CONS", "COM10", "a.b", "con-x", ".a"] {
+                assert!(glied_gut(g), "{g:?}");
+            }
+        }
+
+        /// `a.` and `a ` never name `a` (no Win32 normalization); `CON` and `NUL` never name a device. A file whose name is a device
+        /// name (made with a `\\?\` path) is a plain entry of the listing and of the search.
+        #[test]
+        fn punkt_leerzeichen_und_geraetenamen() {
+            let p = Probe::neu("namen");
+            let w = p.w();
+            fs::create_dir_all(w.join("a")).expect("dir");
+            fs::write(w.join("a/x.txt"), "x").expect("file");
+            assert_eq!(lesen_text(&w, "a."), Err(PFAD_UNGUELTIG));
+            assert_eq!(lesen_text(&w, "a "), Err(PFAD_UNGUELTIG));
+            assert_eq!(lesen_text(&w, "CON"), Err(PFAD_UNGUELTIG));
+            assert_eq!(lesen_text(&w, "a/NUL"), Err(PFAD_UNGUELTIG));
+            assert_eq!(lesen_text(&w, "COM1"), Err(PFAD_UNGUELTIG));
+            let mut wortlich = OsString::from("\\\\?\\");
+            wortlich.push(w.as_os_str());
+            let wortlich = PathBuf::from(wortlich);
+            fs::write(wortlich.join("CON"), "geraet\n").expect("file CON");
+            fs::write(wortlich.join("b."), "punkt\n").expect("file b.");
+            let i = lesen_text(&w, "").expect("root");
+            assert_eq!(
+                namen(&i),
+                vec![
+                    ("CON", Art::Datei, Some(7)),
+                    ("a", Art::Ordner, None),
+                    ("b.", Art::Datei, Some(6))
+                ]
+            );
+            let s = suchen(&w, "e", &GRENZEN).expect("search");
+            assert_eq!(treffer(&s), vec![("CON", 1, "geraet")]);
+            assert!(!s.abgeschnitten);
+        }
+
+        /// A short name names the same entry of the same folder: a folder is read through it, a junction stays outside.
+        #[test]
+        fn ein_kurzname_bleibt_im_ordner() {
+            let p = Probe::neu("kurz");
+            let w = p.w();
+            let lang = w.join("langer ordnername");
+            fs::create_dir_all(&lang).expect("dir");
+            fs::write(lang.join("innen.txt"), "x").expect("file");
+            let j = w.join("verbindung nach draussen");
+            junction(&j, &p.draussen());
+            let k = kurzname(&lang, "LANGER~1");
+            let kj = kurzname(&j, "VERBIN~1");
+            assert_eq!(lesen_text(&w, &kj), Err(PFAD_AUSSERHALB), "{kj}");
+            let i = lesen_text(&w, &k).expect("short name");
+            assert_eq!(namen(&i), vec![("innen.txt", Art::Datei, Some(1))]);
+            let s = suchen(&w, "GEHEIM", &GRENZEN).expect("search");
+            assert_eq!(s, Suche::default());
+        }
+
+        /// No stream: a member with `:` is refused before any open, also the index stream of a folder; the search reads only the
+        /// unnamed stream of a file.
+        #[test]
+        fn kein_alternativer_datenstrom() {
+            let p = Probe::neu("strom");
+            let w = p.w();
+            fs::create_dir_all(w.join("dd")).expect("dir");
+            fs::write(w.join("dd/x.txt"), "x").expect("file");
+            fs::write(w.join("f.txt"), "offen").expect("file");
+            fs::write(w.join("f.txt:geheim"), "GEHEIM\n").expect("stream of a file");
+            fs::write(w.join("dd:geheim"), "GEHEIM\n").expect("stream of a folder");
+            assert_eq!(
+                fs::read(w.join("f.txt:geheim")).expect("stream"),
+                b"GEHEIM\n"
+            );
+            // the index stream names the folder itself: without the check of `:` it would be listed
+            assert_eq!(
+                lesen_text(&w, "dd:$I30:$INDEX_ALLOCATION"),
+                Err(PFAD_UNGUELTIG)
+            );
+            assert_eq!(lesen_text(&w, "f.txt:geheim"), Err(PFAD_UNGUELTIG));
+            assert_eq!(lesen_text(&w, "dd:geheim"), Err(PFAD_UNGUELTIG));
+            assert_eq!(lesen_text(&w, "dd::$DATA"), Err(PFAD_UNGUELTIG));
+            let i = lesen_text(&w, "").expect("root");
+            assert_eq!(
+                namen(&i),
+                vec![("dd", Art::Ordner, None), ("f.txt", Art::Datei, Some(5))]
+            );
+            let s = suchen(&w, "GEHEIM", &GRENZEN).expect("search");
+            assert_eq!(s, Suche::default());
+        }
+
+        #[test]
+        fn rennen_ein_ordner_wird_zwischen_zwei_schritten_zur_junction() {
+            let p = Probe::neu("rennen");
+            let w = p.w();
+            fs::create_dir_all(w.join("a/b")).expect("dir");
+            fs::write(w.join("a/b/innen.txt"), "x").expect("file");
+            fs::create_dir_all(p.draussen().join("b")).expect("dir");
+            fs::write(p.draussen().join("b/draussen.txt"), "x").expect("file");
+            let a = w.join("a");
+            let alt = p.0.join("a-alt");
+            let draussen = p.draussen();
+            // after `a` is opened (before member 1, `b`), `a` is moved away and a junction to the outside takes its place; the
+            // open folder stays readable and movable for everyone else
+            let mut tausch = |i: usize| {
+                if i == 1 {
+                    assert_eq!(fs::read_dir(&a).expect("listed by another").count(), 1);
+                    fs::rename(&a, &alt).expect("move");
+                    junction(&a, &draussen);
+                }
+            };
+            let i = ordner_lesen_mit(&w, &["a", "b"], &GRENZEN, &mut tausch).expect("read");
+            assert_eq!(namen(&i), vec![("innen.txt", Art::Datei, Some(1))]);
+            assert_eq!(lesen_text(&w, "a/b"), Err(PFAD_AUSSERHALB));
+        }
+
+        #[test]
+        fn gute_suche() {
+            let p = Probe::neu("suche");
+            let w = p.w();
+            fs::create_dir_all(w.join("b")).expect("dir");
+            fs::write(w.join("a.txt"), "eins\nzwei ei\r\ndrei\n").expect("file");
+            fs::write(w.join("b/c.txt"), "keins").expect("file");
+            fs::write(w.join("b/d.txt"), "nichts").expect("file");
+            let s = suchen(&w, "ei", &GRENZEN).expect("search");
+            assert_eq!(
+                treffer(&s),
+                vec![
+                    ("a.txt", 1, "eins"),
+                    ("a.txt", 2, "zwei ei"),
+                    ("a.txt", 3, "drei"),
+                    ("b/c.txt", 1, "keins")
+                ]
+            );
+            assert!(!s.abgeschnitten);
+            let s = suchen(&w, "zwei ei", &GRENZEN).expect("search");
+            assert_eq!(treffer(&s), vec![("a.txt", 2, "zwei ei")]);
+            let s = suchen(&w, "nirgends", &GRENZEN).expect("search");
+            assert_eq!(s, Suche::default());
+        }
+
+        #[test]
+        fn die_suche_oeffnet_keinen_harten_link_auf_eine_datei_draussen() {
+            let p = Probe::neu("hardlink");
+            let w = p.w();
+            fs::hard_link(p.draussen().join("geheim.txt"), w.join("h.txt")).expect("hard link");
+            let i = lesen_text(&w, "").expect("root");
+            assert_eq!(namen(&i), vec![("h.txt", Art::Datei, Some(13))]);
+            let s = suchen(&w, "GEHEIM", &GRENZEN).expect("search");
+            assert_eq!(s.treffer, Vec::<Treffer>::new());
+            assert!(
+                s.abgeschnitten,
+                "a file that is not searched marks the answer"
+            );
+        }
+
+        #[test]
+        fn grenzen_des_ordners() {
+            let p = Probe::neu("g-ordner");
+            let w = p.w();
+            for n in ["a", "b", "c"] {
+                fs::write(w.join(n), "x").expect("file");
+            }
+            let g3 = Grenzen {
+                eintraege: 3,
+                ..GRENZEN
+            };
+            let i = ordner_lesen_mit(&w, &[], &g3, &mut |_| {}).expect("read");
+            assert_eq!(i.eintraege.len(), 3);
+            assert!(!i.abgeschnitten);
+            let g2 = Grenzen {
+                eintraege: 2,
+                ..GRENZEN
+            };
+            let i = ordner_lesen_mit(&w, &[], &g2, &mut |_| {}).expect("read");
+            assert_eq!(i.eintraege.len(), 2);
+            assert!(i.abgeschnitten);
+            let s = suchen(&w, "x", &g2).expect("search");
+            assert_eq!(s.treffer.len(), 2);
+            assert!(s.abgeschnitten);
+            let s = suchen(&w, "x", &g3).expect("search");
+            assert_eq!(s.treffer.len(), 3);
+            assert!(!s.abgeschnitten);
+            fs::create_dir_all(w.join("d")).expect("dir");
+            for n in ["e", "f", "g"] {
+                fs::write(w.join("d").join(n), "x").expect("file");
+            }
+            let g4 = Grenzen {
+                eintraege: 4,
+                ..GRENZEN
+            };
+            let s = suchen(&w, "x", &g4).expect("search");
+            assert_eq!(s.treffer.len(), 6);
+            assert!(!s.abgeschnitten);
+            let s = suchen(&w, "x", &Grenzen { eintraege: 2, ..g4 }).expect("search");
+            assert!(s.abgeschnitten);
+        }
+
+        /// More entries than one listing buffer holds (64 KiB): the listing goes on with the next call.
+        #[test]
+        fn viele_eintraege_ueber_mehrere_puffer() {
+            let p = Probe::neu("viele");
+            let w = p.w();
+            for n in 0..900 {
+                fs::write(
+                    w.join(format!("eine-lange-datei-{n:04}-{}.txt", "x".repeat(60))),
+                    "",
+                )
+                .expect("file");
+            }
+            let i = ordner_lesen_mit(&w, &[], &GRENZEN, &mut |_| {}).expect("read");
+            assert_eq!(i.eintraege.len(), 900);
+            assert!(!i.abgeschnitten);
+            assert!(i.eintraege.windows(2).all(|e| e[0].name < e[1].name));
+        }
+
+        #[test]
+        fn grenzen_der_treffer_und_dateien() {
+            let p = Probe::neu("g-treffer");
+            let w = p.w();
+            fs::write(w.join("a"), "x\nx\nx\n").expect("file");
+            fs::write(w.join("b"), "x\n").expect("file");
+            let g = |treffer, dateien| Grenzen {
+                treffer,
+                dateien,
+                ..GRENZEN
+            };
+            let s = suchen(&w, "x", &g(4, 2)).expect("search");
+            assert_eq!(s.treffer.len(), 4);
+            assert!(!s.abgeschnitten);
+            let s = suchen(&w, "x", &g(3, 2)).expect("search");
+            assert_eq!(s.treffer.len(), 3);
+            assert!(s.abgeschnitten);
+            let s = suchen(&w, "x", &g(10, 1)).expect("search");
+            assert_eq!(treffer(&s).len(), 3);
+            assert!(s.abgeschnitten);
+            let mut blicke = 0;
+            let s = super::super::inhalt_suchen(&w, "x", &g(1, 2), &mut || {
+                blicke += 1;
+                0
+            })
+            .expect("search");
+            assert_eq!(treffer(&s), vec![("a", 1, "x")]);
+            assert!(s.abgeschnitten);
+            assert_eq!(blicke, 2);
+            let mut blicke = 0;
+            let s = super::super::inhalt_suchen(&w, "x", &g(10, 2), &mut || {
+                blicke += 1;
+                0
+            })
+            .expect("search");
+            assert_eq!(treffer(&s).len(), 4);
+            assert_eq!(blicke, 3);
+        }
+
+        #[test]
+        fn rennen_ein_eintrag_wird_zwischen_liste_und_oeffnen_getauscht() {
+            let p = Probe::neu("rennen-suche");
+            let w = p.w();
+            fs::create_dir_all(w.join("d")).expect("dir");
+            fs::write(w.join("d/innen.txt"), "alt").expect("file");
+            fs::write(w.join("e.txt"), "alt").expect("file");
+            let ablage = p.0.join("ablage");
+            fs::create_dir_all(&ablage).expect("dir");
+            let mut tausch = |pfad: &str| match pfad {
+                "d" => {
+                    fs::rename(w.join("d"), ablage.join("d")).expect("move");
+                    fs::create_dir_all(w.join("d")).expect("dir");
+                    fs::write(w.join("d/neu.txt"), "NEU").expect("file");
+                }
+                "e.txt" => {
+                    fs::rename(w.join("e.txt"), ablage.join("e.txt")).expect("move");
+                    fs::write(w.join("e.txt"), "NEU").expect("file");
+                }
+                _ => {}
+            };
+            let s = inhalt_suchen_mit(&w, "NEU", &GRENZEN, &mut || 0, &mut tausch).expect("search");
+            assert_eq!(s.treffer, Vec::<Treffer>::new());
+            assert!(s.abgeschnitten);
+            let s = suchen(&w, "NEU", &GRENZEN).expect("search");
+            assert_eq!(
+                treffer(&s),
+                vec![("d/neu.txt", 1, "NEU"), ("e.txt", 1, "NEU")]
+            );
+            assert!(!s.abgeschnitten);
+        }
+
+        #[test]
+        fn grenze_der_antwort() {
+            let p = Probe::neu("g-antwort");
+            let w = p.w();
+            fs::write(w.join("a"), "x\nx\n").expect("file");
+            let g = |antwort_bytes| Grenzen {
+                antwort_bytes,
+                ..GRENZEN
+            };
+            let s = suchen(&w, "x", &g(152)).expect("search");
+            assert_eq!(s.treffer.len(), 2);
+            assert!(!s.abgeschnitten);
+            let s = suchen(&w, "x", &g(151)).expect("search");
+            assert_eq!(s.treffer.len(), 1);
+            assert!(s.abgeschnitten);
+        }
+
+        #[test]
+        fn grenzen_der_tiefe() {
+            let p = Probe::neu("g-tiefe");
+            let w = p.w();
+            fs::create_dir_all(w.join("1/2")).expect("dir");
+            fs::write(w.join("1/a"), "x").expect("file");
+            fs::write(w.join("1/2/b"), "x").expect("file");
+            let g = |tiefe| Grenzen { tiefe, ..GRENZEN };
+            let s = suchen(&w, "x", &g(2)).expect("search");
+            assert_eq!(treffer(&s), vec![("1/2/b", 1, "x"), ("1/a", 1, "x")]);
+            assert!(!s.abgeschnitten);
+            let s = suchen(&w, "x", &g(1)).expect("search");
+            assert_eq!(treffer(&s), vec![("1/a", 1, "x")]);
+            assert!(s.abgeschnitten);
+        }
+
+        #[test]
+        fn grenzen_der_bytes() {
+            let p = Probe::neu("g-bytes");
+            let w = p.w();
+            fs::write(w.join("a"), "abcx").expect("file");
+            fs::write(w.join("b"), "x").expect("file");
+            let g = |datei_bytes, gesamt_bytes| Grenzen {
+                datei_bytes,
+                gesamt_bytes,
+                ..GRENZEN
+            };
+            let s = suchen(&w, "x", &g(4, 5)).expect("search");
+            assert_eq!(treffer(&s), vec![("a", 1, "abcx"), ("b", 1, "x")]);
+            assert!(!s.abgeschnitten);
+            let s = suchen(&w, "x", &g(3, 100)).expect("search");
+            assert_eq!(treffer(&s), vec![("b", 1, "x")]);
+            assert!(s.abgeschnitten);
+            let s = suchen(&w, "x", &g(4, 4)).expect("search");
+            assert_eq!(treffer(&s), vec![("a", 1, "abcx")]);
+            assert!(s.abgeschnitten);
+            let s = suchen(&w, "x", &g(4, 3)).expect("search");
+            assert_eq!(s.treffer, Vec::<Treffer>::new());
+            assert!(s.abgeschnitten);
+            let s = suchen(&w, "ab", &g(4, 3)).expect("search");
+            assert_eq!(treffer(&s), vec![("a", 1, "abc")]);
+            assert!(s.abgeschnitten);
+            fs::write(w.join("b"), "xyz").expect("file");
+            let s = suchen(&w, "y", &g(4, 6)).expect("search");
+            assert_eq!(treffer(&s), vec![("b", 1, "xy")]);
+            assert!(s.abgeschnitten);
+            let s = suchen(&w, "y", &g(4, 7)).expect("search");
+            assert_eq!(treffer(&s), vec![("b", 1, "xyz")]);
+            assert!(!s.abgeschnitten);
+        }
+
+        #[test]
+        fn grenze_der_laufzeit_mit_der_uhr_des_dienstes() {
+            let probe = Probe::neu("g-zeit");
+            let w = probe.w();
+            for n in ["a", "b", "c"] {
+                fs::write(w.join(n), "x").expect("file");
+            }
+            let g = Grenzen {
+                laufzeit_ms: 10,
+                ..GRENZEN
+            };
+            let mut zeit = 0;
+            let mut uhr = || {
+                let jetzt = zeit;
+                zeit += 4;
+                jetzt
+            };
+            let s = super::super::inhalt_suchen(&w, "x", &g, &mut uhr).expect("search");
+            assert_eq!(treffer(&s), vec![("a", 1, "x"), ("b", 1, "x")]);
+            assert!(s.abgeschnitten);
+            let s = super::super::inhalt_suchen(&w, "x", &g, &mut || 7).expect("search");
+            assert_eq!(s.treffer.len(), 3);
+            assert!(!s.abgeschnitten);
+            let mut z = 100;
+            let mut zurueck = || {
+                z -= 1;
+                z
+            };
+            let s = super::super::inhalt_suchen(&w, "x", &g, &mut zurueck).expect("search");
+            assert_eq!(s.treffer.len(), 3);
+        }
+
+        /// Entries without rights: the list decides, also for an elevated account with a backup privilege (no open has backup
+        /// intent below the first open of the root).
+        #[test]
+        fn unlesbare_eintraege_markieren_die_antwort() {
+            let p = Probe::neu("rechte");
+            let w = p.w();
+            fs::create_dir_all(w.join("zu")).expect("dir");
+            fs::write(w.join("zu/x"), "x").expect("file");
+            fs::write(w.join("f"), "x").expect("file");
+            fs::write(w.join("g"), "x").expect("file");
+            let n = nutzer();
+            icacls(&w.join("zu"), &["/deny", &format!("{n}:(RD)")]);
+            icacls(&w.join("g"), &["/deny", &format!("{n}:(RD)")]);
+            let s = suchen(&w, "x", &GRENZEN).expect("search");
+            assert_eq!(treffer(&s), vec![("f", 1, "x")]);
+            assert!(s.abgeschnitten);
+            assert_eq!(lesen_text(&w, "zu"), Err(NICHT_LESBAR));
+            let i = lesen_text(&w, "").expect("root");
+            assert_eq!(i.eintraege.len(), 3);
+            assert!(!i.abgeschnitten);
+            icacls(&w.join("zu"), &["/remove:d", &n]);
+            icacls(&w, &["/deny", &format!("{n}:(RD)")]);
+            assert_eq!(
+                ordner_lesen_mit(&w, &[], &GRENZEN, &mut |_| {}),
+                Err(NICHT_LESBAR)
+            );
+            assert_eq!(suchen(&w, "x", &GRENZEN), Err(NICHT_LESBAR));
+            icacls(&w, &["/remove:d", &n]);
+            assert!(lesen_text(&w, "").is_ok());
+        }
+
+        #[test]
+        fn nur_lesen_liest_bis_zur_grenze() {
+            let p = Probe::neu("lesen");
+            let f = p.w().join("f");
+            fs::write(&f, "abcd").expect("file");
+            let offen = |pfad: &Path| File::open(pfad).expect("open");
+            assert_eq!(lesen(offen(&f), 4), (b"abcd".to_vec(), true));
+            assert_eq!(lesen(offen(&f), 5), (b"abcd".to_vec(), true));
+            assert_eq!(lesen(offen(&f), 3), (b"abc".to_vec(), false));
+            assert_eq!(lesen(offen(&f), 0), (Vec::new(), false));
+        }
+
+        /// A name that is no valid UTF-16 (a lone surrogate, which NTFS keeps) is left out with a mark.
+        #[test]
+        fn namen_ohne_gueltiges_utf16_fehlen_mit_merkmal() {
+            let p = Probe::neu("utf16");
+            let w = p.w();
+            fs::write(w.join(OsString::from_wide(&[0x61, 0xD800])), "x").expect("file");
+            fs::write(w.join("b"), "x").expect("file");
+            let i = lesen_text(&w, "").expect("root");
+            assert_eq!(namen(&i), vec![("b", Art::Datei, Some(1))]);
+            assert!(i.abgeschnitten);
+            let s = suchen(&w, "x", &GRENZEN).expect("search");
+            assert_eq!(treffer(&s), vec![("b", 1, "x")]);
+            assert!(s.abgeschnitten);
+        }
+
+        /// Makes the existing folder (empty) or file `p` a reparse point in place, keeping its file id (`FSCTL_SET_REPARSE_POINT`): a
+        /// folder becomes a junction to `ziel`, a file gets a reparse point of a tag outside Microsoft (`REPARSE_GUID_DATA_BUFFER`),
+        /// which the walk refuses like any other tag.
+        fn reparse_setzen(p: &Path, ordner: bool, ziel: &Path) {
+            let mut puffer: Vec<u8> = Vec::new();
+            if ordner {
+                let mut sub: Vec<u16> = "\\??\\".encode_utf16().collect();
+                sub.extend(ziel.as_os_str().encode_wide());
+                let druck: Vec<u16> = ziel.as_os_str().encode_wide().collect();
+                let laenge = |n: usize| u16::try_from(n * 2).expect("length");
+                let mut daten: Vec<u8> = Vec::new();
+                for z in [
+                    0,
+                    laenge(sub.len()),
+                    laenge(sub.len() + 1),
+                    laenge(druck.len()),
+                ] {
+                    daten.extend(z.to_le_bytes());
+                }
+                for c in sub.iter().chain([&0]).chain(druck.iter()).chain([&0]) {
+                    daten.extend(c.to_le_bytes());
+                }
+                puffer.extend(0xA000_0003_u32.to_le_bytes());
+                puffer.extend(u16::try_from(daten.len()).expect("length").to_le_bytes());
+                puffer.extend(0_u16.to_le_bytes());
+                puffer.extend(daten);
+            } else {
+                puffer.extend(0x0000_4C39_u32.to_le_bytes());
+                puffer.extend(4_u16.to_le_bytes());
+                puffer.extend(0_u16.to_le_bytes());
+                puffer.extend([
+                    0x4C, 0x39, 0x57, 0x49, 0x4E, 0x2D, 0x41, 0x4F, 0x9A, 0x1B, 0x2C, 0x3D, 0x4E,
+                    0x5F, 0x60, 0x71,
+                ]);
+                puffer.extend(*b"L9W!");
+            }
+            let griff = OpenOptions::new()
+                .write(true)
+                .share_mode(TEILEN)
+                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+                .open(p)
+                .expect("open for the reparse point");
+            let mut zurueck = 0_u32;
+            // SAFETY: valid handle with write access; the buffer holds a `REPARSE_DATA_BUFFER` of its own length and lives for the
+            // call; there is no output buffer and no overlapped I/O.
+            let ok = unsafe {
+                DeviceIoControl(
+                    griff.as_raw_handle(),
+                    0x0009_00A4,
+                    puffer.as_ptr().cast(),
+                    u32::try_from(puffer.len()).expect("length"),
+                    std::ptr::null_mut(),
+                    0,
+                    &raw mut zurueck,
+                    std::ptr::null_mut(),
+                )
+            };
+            assert_ne!(
+                ok,
+                0,
+                "FSCTL_SET_REPARSE_POINT: {}",
+                io::Error::last_os_error()
+            );
+        }
+
+        /// A folder that becomes a junction in place between the listing and the open keeps its file id: only the check of the
+        /// handle keeps the search out of it.
+        #[test]
+        fn ein_ordner_wird_an_ort_und_stelle_zur_junction() {
+            let p = Probe::neu("vorort-ordner");
+            let w = p.w();
+            fs::create_dir_all(w.join("d")).expect("dir");
+            let ziel = p.draussen();
+            let mut tausch = |pfad: &str| {
+                if pfad == "d" {
+                    reparse_setzen(&w.join("d"), true, &ziel);
+                }
+            };
+            let s =
+                inhalt_suchen_mit(&w, "GEHEIM", &GRENZEN, &mut || 0, &mut tausch).expect("search");
+            assert_eq!(s.treffer, Vec::<Treffer>::new());
+            assert!(s.abgeschnitten, "the folder that changed marks the answer");
+            let i = lesen_text(&w, "").expect("root");
+            assert_eq!(namen(&i), vec![("d", Art::Anderes, None)]);
+            assert_eq!(lesen_text(&w, "d"), Err(PFAD_AUSSERHALB));
+        }
+
+        /// A file that becomes a reparse point in place between the listing and the open keeps its file id: only the check of the
+        /// handle keeps the search from reading it.
+        #[test]
+        fn eine_datei_wird_an_ort_und_stelle_zum_reparse_punkt() {
+            let p = Probe::neu("vorort-datei");
+            let w = p.w();
+            fs::write(w.join("f.txt"), "NEU\n").expect("file");
+            let ziel = p.draussen().join("geheim.txt");
+            let mut tausch = |pfad: &str| {
+                if pfad == "f.txt" {
+                    reparse_setzen(&w.join("f.txt"), false, &ziel);
+                }
+            };
+            let s = inhalt_suchen_mit(&w, "E", &GRENZEN, &mut || 0, &mut tausch).expect("search");
+            assert_eq!(s.treffer, Vec::<Treffer>::new());
+            assert!(s.abgeschnitten, "the file that changed marks the answer");
+            let i = lesen_text(&w, "").expect("root");
+            assert_eq!(namen(&i), vec![("f.txt", Art::Anderes, None)]);
+        }
+
+        /// A handle that is no folder cannot be listed: that is `None`, never an empty list.
+        #[test]
+        fn eine_datei_laesst_sich_nicht_auflisten() {
+            let p = Probe::neu("datei-liste");
+            let w = p.w();
+            fs::write(w.join("f"), "x").expect("file");
+            let wurzel = wurzel_oeffnen(&w).expect("root");
+            let name: Vec<u16> = "f".encode_utf16().collect();
+            let h = oeffnen(
+                &wurzel.h,
+                &name,
+                FILE_READ_DATA | FILE_READ_ATTRIBUTES,
+                FILE_NON_DIRECTORY_FILE,
+            )
+            .expect("file");
+            let info = info_von(&h).expect("info");
+            assert!(namen_lesen(&Griff { h, info }, 10).is_none());
+        }
+
+        /// A malformed listing buffer is never read past its end.
+        #[test]
+        fn ein_kaputter_puffer_endet_ohne_eintrag() {
+            assert!(eintrag_bei(&[0_u8; 100], 0).is_none());
+            let mut b = vec![0_u8; 120];
+            b[AB_NAMENLAENGE] = 40;
+            assert!(eintrag_bei(&b, 0).is_none(), "the name runs past the end");
+            b[AB_NAMENLAENGE] = 3;
+            assert!(eintrag_bei(&b, 0).is_none(), "an odd length");
+            b[AB_NAMENLAENGE] = 2;
+            b[AB_NAME] = b'a';
+            let (n, weiter) = eintrag_bei(&b, 0).expect("entry");
+            assert_eq!(
+                (n.text.as_deref(), weiter, n.art),
+                (Some("a"), 0, Art::Datei)
+            );
+            assert!(eintrag_bei(&b, usize::MAX - 2).is_none());
+        }
+
+        /// The status of `NtCreateFile` as `oeffnen` reads it (`NT_SUCCESS`): an error or a warning is never a handle, even when the
+        /// variable holds one; a success (also an informational one) with a handle is that handle; a success without one is none.
+        #[test]
+        fn nur_ein_erfolg_mit_griff_ist_ein_griff() {
+            let griff = std::ptr::dangling_mut::<c_void>();
+            // STATUS_ACCESS_DENIED, STATUS_OBJECT_NAME_NOT_FOUND, STATUS_BUFFER_OVERFLOW (a warning), STATUS_SUCCESS and
+            // STATUS_OPLOCK_BREAK_IN_PROGRESS (informational)
+            let status: [u32; 5] = [0xC000_0022, 0xC000_0034, 0x8000_0005, 0, 0x0000_0108];
+            let gesehen: Vec<(u32, bool)> = status
+                .iter()
+                .map(|&s| (s, ist_griff(i32::from_ne_bytes(s.to_ne_bytes()), griff)))
+                .collect();
+            assert_eq!(
+                gesehen,
+                vec![
+                    (0xC000_0022, false),
+                    (0xC000_0034, false),
+                    (0x8000_0005, false),
+                    (0, true),
+                    (0x0000_0108, true)
+                ]
+            );
+            assert!(
+                !ist_griff(0, std::ptr::null_mut()),
+                "a success without a handle"
+            );
+            assert!(
+                !ist_griff(-1, std::ptr::null_mut()),
+                "an error without a handle"
+            );
+        }
     }
 }

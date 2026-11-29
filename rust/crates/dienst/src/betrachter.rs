@@ -207,7 +207,7 @@ impl Betrachter {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn paar() -> Betrachter {
@@ -466,33 +466,141 @@ mod tests {
         );
     }
 
+    /// Every source file of the crate (path below `src/`, text), built into the tests so that the checks of the sources run without
+    /// the source folder (the test program alone in the VM of Windows). [`die_quellen_sind_der_modulbaum`] holds the list equal to
+    /// the module tree of the crate: a new module without an entry here, or an entry that no module names, is red. Every new module
+    /// of the crate is entered here; the test demands it and names the missing module.
+    pub(crate) const QUELLEN: [(&str, &str); 48] = [
+        ("abschirmung.rs", include_str!("abschirmung.rs")),
+        ("anfordern.rs", include_str!("anfordern.rs")),
+        ("arbeitsordner.rs", include_str!("arbeitsordner.rs")),
+        ("arbeitsordner_fs.rs", include_str!("arbeitsordner_fs.rs")),
+        ("aufraeumen.rs", include_str!("aufraeumen.rs")),
+        ("bereit.rs", include_str!("bereit.rs")),
+        ("bestand.rs", include_str!("bestand.rs")),
+        ("bestand_datei.rs", include_str!("bestand_datei.rs")),
+        ("betrachter.rs", include_str!("betrachter.rs")),
+        ("dienst.rs", include_str!("dienst.rs")),
+        ("ebenen.rs", include_str!("ebenen.rs")),
+        ("ebenen/tests.rs", include_str!("ebenen/tests.rs")),
+        ("einstellen.rs", include_str!("einstellen.rs")),
+        ("fehler.rs", include_str!("fehler.rs")),
+        ("firmenvorgabe.rs", include_str!("firmenvorgabe.rs")),
+        ("fristen.rs", include_str!("fristen.rs")),
+        ("gespraeche.rs", include_str!("gespraeche.rs")),
+        ("huelle.rs", include_str!("huelle.rs")),
+        ("json.rs", include_str!("json.rs")),
+        ("kindprogramm.rs", include_str!("kindprogramm.rs")),
+        ("lib.rs", include_str!("lib.rs")),
+        ("loeschen.rs", include_str!("loeschen.rs")),
+        ("loeschen_windows.rs", include_str!("loeschen_windows.rs")),
+        ("lokal.rs", include_str!("lokal.rs")),
+        ("main.rs", include_str!("main.rs")),
+        ("markerdatei.rs", include_str!("markerdatei.rs")),
+        ("meldung.rs", include_str!("meldung.rs")),
+        ("messung.rs", include_str!("messung.rs")),
+        ("pruefmittel.rs", include_str!("pruefmittel.rs")),
+        ("rahmen.rs", include_str!("rahmen.rs")),
+        ("rechte.rs", include_str!("rechte.rs")),
+        ("rechte_windows.rs", include_str!("rechte_windows.rs")),
+        ("rueckfall.rs", include_str!("rueckfall.rs")),
+        ("schutz.rs", include_str!("schutz.rs")),
+        ("sitzung.rs", include_str!("sitzung.rs")),
+        ("startdatei.rs", include_str!("startdatei.rs")),
+        ("starten.rs", include_str!("starten.rs")),
+        ("startkennung.rs", include_str!("startkennung.rs")),
+        ("stelle.rs", include_str!("stelle.rs")),
+        ("stelle/tests.rs", include_str!("stelle/tests.rs")),
+        ("sys/macos.rs", include_str!("sys/macos.rs")),
+        ("sys/mod.rs", include_str!("sys/mod.rs")),
+        ("sys/windows.rs", include_str!("sys/windows.rs")),
+        ("systemd.rs", include_str!("systemd.rs")),
+        ("verwaltung.rs", include_str!("verwaltung.rs")),
+        ("waisen.rs", include_str!("waisen.rs")),
+        ("weck.rs", include_str!("weck.rs")),
+        ("weiche.rs", include_str!("weiche.rs")),
+    ];
+
+    /// The module files that a source declares with `mod name;`: `name.rs` or `name/mod.rs` in the folder of its child modules,
+    /// and every `path = "..."` of an attribute relative to the folder of the file.
+    fn kinder(datei: &str, text: &str) -> Vec<(String, String)> {
+        let (ordner, eigen) = match datei.rsplit_once('/') {
+            Some((o, n)) => (format!("{o}/"), n),
+            None => (String::new(), datei),
+        };
+        let unten = if matches!(eigen, "lib.rs" | "main.rs" | "mod.rs") {
+            ordner.clone()
+        } else {
+            format!("{ordner}{}/", eigen.trim_end_matches(".rs"))
+        };
+        let mut v = Vec::new();
+        for zeile in text.lines().map(str::trim) {
+            if zeile.starts_with("//") {
+                continue;
+            }
+            let ohne = zeile
+                .strip_prefix("pub(crate) ")
+                .or_else(|| zeile.strip_prefix("pub(super) "))
+                .or_else(|| zeile.strip_prefix("pub "))
+                .unwrap_or(zeile);
+            if let Some(name) = ohne.strip_prefix("mod ").and_then(|r| r.strip_suffix(';')) {
+                v.push((format!("{unten}{name}.rs"), format!("{unten}{name}/mod.rs")));
+            }
+            if let Some((_, rest)) = zeile.split_once("path = \"")
+                && let Some((p, _)) = rest.split_once('"')
+            {
+                v.push((format!("{ordner}{p}"), format!("{ordner}{p}")));
+            }
+        }
+        v
+    }
+
+    /// [`QUELLEN`] is the module tree of the crate from `lib.rs` and `main.rs`: every declared module file has an entry, every entry
+    /// is declared (the texts are the built-in ones, so the check needs no source folder either).
+    #[test]
+    fn die_quellen_sind_der_modulbaum() {
+        let text = |d: &str| QUELLEN.iter().find(|q| q.0 == d).map(|q| q.1);
+        let mut gesehen = std::collections::BTreeSet::new();
+        let mut offen = vec!["lib.rs".to_owned(), "main.rs".to_owned()];
+        while let Some(d) = offen.pop() {
+            let t = text(&d)
+                .unwrap_or_else(|| panic!("{d} is a module of the crate but not in QUELLEN"));
+            if !gesehen.insert(d.clone()) {
+                continue;
+            }
+            for (a, b) in kinder(&d, t) {
+                let k = if text(&a).is_some() || text(&b).is_none() {
+                    a
+                } else {
+                    b
+                };
+                offen.push(k);
+            }
+        }
+        let alle: std::collections::BTreeSet<String> =
+            QUELLEN.iter().map(|q| q.0.to_owned()).collect();
+        assert_eq!(
+            gesehen, alle,
+            "QUELLEN holds a file that no module declares"
+        );
+        assert!(gesehen.len() > 30, "only {} files", gesehen.len());
+    }
+
     /// No JSON frame goes out past [`json_rahmen`]: no other file of the crate calls `json::bytes` (outside its tests a call would
-    /// build a JSON frame without the bound). The files are read at test time from the source folder of the crate.
+    /// build a JSON frame without the bound). The files are the built-in [`QUELLEN`].
     #[test]
     fn nur_hier_wird_json_gerahmt() {
-        let ordner = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut gesehen = 0;
-        let mut stapel = vec![ordner];
-        while let Some(o) = stapel.pop() {
-            for e in std::fs::read_dir(&o).expect("src") {
-                let pfad = e.expect("entry").path();
-                if pfad.is_dir() {
-                    stapel.push(pfad);
-                    continue;
-                }
-                let name = pfad.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                let rust = pfad.extension().and_then(|e| e.to_str()) == Some("rs");
-                if !rust || name == "json.rs" || name == "betrachter.rs" {
-                    continue;
-                }
-                gesehen += 1;
-                let text = std::fs::read_to_string(&pfad).expect("read");
-                assert!(
-                    !text.contains("json::bytes"),
-                    "{} builds JSON past json_rahmen",
-                    pfad.display()
-                );
+        for (pfad, text) in QUELLEN {
+            let name = pfad.rsplit('/').next().unwrap_or(pfad);
+            if name == "json.rs" || name == "betrachter.rs" {
+                continue;
             }
+            gesehen += 1;
+            assert!(
+                !text.contains("json::bytes"),
+                "{pfad} builds JSON past json_rahmen"
+            );
         }
         assert!(gesehen > 5, "only {gesehen} files seen");
     }
