@@ -697,6 +697,55 @@ pub(crate) fn startknopf(r: &Rollen, gesperrt: bool) -> egui::Button<'static> {
     k.corner_radius(gestalt::radius(MASSE.radius_knopf))
 }
 
+/// The error field under "Starten" (B71) in the shape of the browser view (`ansicht::oberflaeche::fehlerfeld`, `.fehler`
+/// of `ansicht.css`): on the ground `fehlergrund` in the ink `schlecht` the heading `marke` in bold, the text, and the code
+/// in the small monospaced font at the right; a long text wraps. The heading is the one the view core chose
+/// ([`Kern::fehler_marke`]): "Nicht gestartet", "Abgelehnt" or "Keine Antwort". The field is an alert named by its
+/// heading; the heading itself is hidden from the reader like `fehler-marke` of the browser view, so it is not read twice.
+fn fehlerfeld(ui: &mut Ui, r: &Rollen, marke: &str, text: &str, code: &str) {
+    let (quer, hoch, luecke) = MASSE.fehlerfeld;
+    let schrift = |t: &str| {
+        RichText::new(t)
+            .size(MASSE.schrift_fehler)
+            .color(r.schlecht)
+    };
+    Frame::new()
+        .fill(r.fehlergrund)
+        // 8, the `--r-mittel` of the browser view
+        .corner_radius(gestalt::radius(MASSE.radius_wahl))
+        .inner_margin(Margin::symmetric(quer, hoch))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            behaelter(ui, Role::Alert, marke, Some("B71"));
+            ui.ctx()
+                .accesskit_node_builder(ui.unique_id(), |n| n.set_class_name("fehler"));
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = luecke;
+                let m = ui.label(schrift(marke).fett());
+                ui.ctx().accesskit_node_builder(m.id, |n| {
+                    n.set_class_name("fehler-marke");
+                    n.set_hidden();
+                });
+                // the code at the right, the text in the space between heading and code
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let c = ui.label(
+                        RichText::new(code)
+                            .monospace()
+                            .size(MASSE.schrift_klein)
+                            .color(r.schlecht),
+                    );
+                    ui.ctx()
+                        .accesskit_node_builder(c.id, |n| n.set_class_name("fehler-code"));
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        let t = ui.add(egui::Label::new(schrift(text)).wrap());
+                        ui.ctx()
+                            .accesskit_node_builder(t.id, |n| n.set_class_name("fehler-text"));
+                    });
+                });
+            });
+        });
+}
+
 /// The place a row of the sidebar is dragged to (B19): the rows of the project have the heights `hoehen` (a row with the
 /// hint of the choice of model is one line higher), the dragged one stands at `pos`, the pointer `dy` points below its
 /// top. The pointer is counted in rows from the top of row `pos` and rounded, as with rows of one height.
@@ -1386,6 +1435,8 @@ impl Fenster {
             {
                 self.zusatz.nachricht(&j);
                 if j.get("art").and_then(Value::as_str) == Some("Gestartet") {
+                    // a decided answer: the start identifier is used up (SE6 point 6, rule 2)
+                    self.kern.start.kennung.antwort(200);
                     let w = self.kern.start_antwort(200, Some(&j));
                     self.wirkungen(w);
                     self.b.sitzungen = None;
@@ -1393,6 +1444,11 @@ impl Fenster {
                 if j.get("art").and_then(Value::as_str) == Some("Einstellungen") {
                     self.wahl_aus_einstellungen();
                 }
+            }
+            if r.art == ansicht::kern::ART_ABLEHNUNG {
+                // the service answers `Starten` with `Gestartet` or with a rejection, which is decided as the answer 422 of
+                // the browser view; frame 0x08 and the end of the stream are no answer and keep the identifier
+                self.kern.start.kennung.antwort(422);
             }
             let w = self.kern.rahmen(r.art, &r.nutz, self.jetzt, self.groesse);
             self.wirkungen(w);
@@ -3968,9 +4024,13 @@ impl Fenster {
                     );
                     self.modal_halte_neu.extend(ids);
                     if let Some(h) = h {
-                        self.kern.start.harness.wert = h;
+                        // the choosable names of a route without a model are per program (`routen[].modelle`): the
+                        // field `Modell` follows the program, as in the browser view
+                        self.kern.start.harness_waehlen(&h);
                     }
-                    // never `auto` and never a name with `auto` as a part, not even as the default of the choice
+                    // the names of the field `Modell` of the view core: the model of the route, or for a route without
+                    // one exactly its names of `routen[].modelle` for the chosen program (contract `dienst`, DI12 point
+                    // 10); never `auto` and never a name with `auto` as a part, not even as the default of the choice
                     // (contract `modellwahl`, section 4); without a choosable name the row says so instead of a choice
                     match startmodell(&self.kern.start.modell) {
                         Some(vorgabe) => {
@@ -4104,22 +4164,21 @@ impl Fenster {
                     s["name"] = json!(f.name);
                     s["effort"] = json!(f.effort);
                 }
+                // the start identifier (contract `dienst`, addendum "Start-Kennung", point 1; contract `seite` SE6 point 6):
+                // the key `kennung` beside `art`, the same rule as the browser view (`ansicht::startkennung`). It stays while
+                // the start has no decided answer, so sending the same start again repeats it and the service gives its
+                // answer instead of a second session; after `Gestartet` or a rejection, and for a changed start, it is new.
+                // Without randomness of the system the start goes without it.
+                if let Some(kennung) = self.kern.start.kennung.fuer(&s, crate::zufall::zufall16) {
+                    s["kennung"] = json!(kennung);
+                }
                 self.senden(&s);
             }
             if let Some((code, text)) = &self.kern.fehler
                 && self.zeigt("B71")
             {
-                let l = ui
-                    .horizontal(|ui| {
-                        punkt(ui, r.tot, true);
-                        ui.label(RichText::new(format!("{text} ({code})")).color(r.schrift))
-                    })
-                    .inner;
-                ui.ctx().accesskit_node_builder(l.id, |n| {
-                    n.set_role(Role::Alert);
-                    n.set_author_id("B71".to_owned());
-                    n.set_class_name("fehler");
-                });
+                ui.add_space(MASSE.abstand);
+                fehlerfeld(ui, r, self.kern.fehler_marke(), text, code);
             }
         });
     }
@@ -5417,7 +5476,18 @@ mod tests {
 
     #[test]
     fn the_start_model_is_never_auto_not_even_as_the_default() {
-        // the view core fills `auto` for a route without a model: no choice, no start
+        // the view core never fills `auto`: for a route without a choosable name its field `Modell` holds the one entry
+        // „kein Modell“ with the empty value (`Startform::modell_fuellen`), and that gives no choice and no start
+        let kein = ansicht::start::Wahlfeld {
+            eintraege: vec![ansicht::start::Eintrag {
+                wert: String::new(),
+                text: ansicht::start::KEIN_MODELL.to_owned(),
+            }],
+            wert: String::new(),
+        };
+        assert_eq!(modellwahlen(&kein), Vec::<(String, String)>::new());
+        assert_eq!(startmodell(&kein), None);
+        // `MODELL_AUTO` stays only as the name to check against: a field that carries it anyway gives no choice and no start
         let ohne = feld(&[ansicht::start::MODELL_AUTO], ansicht::start::MODELL_AUTO);
         assert_eq!(modellwahlen(&ohne), Vec::<(String, String)>::new());
         assert_eq!(startmodell(&ohne), None);
@@ -5676,5 +5746,308 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    /// The error field (B71) as the accessibility tree shows it after `lage` changed the view core of a window with the
+    /// window "Sitzungen" open: the name and role of the alert, then heading (with whether it is hidden), text and code.
+    fn fehlerfeld_knoten(
+        lage: impl FnOnce(&mut Kern),
+    ) -> (String, Role, (String, bool), String, String) {
+        use egui::accesskit::Node;
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        crate::einrichten(&ctx);
+        let (mut f, _griff) = crate::mit_attrappe(crate::attrappe::Form::Ziel);
+        f.system_dunkel = Some(true);
+        let mut baum = std::collections::BTreeMap::new();
+        let mut bild = |f: &mut Fenster, zeit: f64| {
+            let eingabe = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0))),
+                time: Some(zeit),
+                focused: true,
+                ..egui::RawInput::default()
+            };
+            let mut aus = ctx.run_ui(eingabe, |ui| f.zeichnen(ui));
+            aus.textures_delta.clear();
+            if let Some(u) = aus.platform_output.accesskit_update {
+                baum = u
+                    .nodes
+                    .into_iter()
+                    .collect::<std::collections::BTreeMap<_, _>>();
+            }
+        };
+        for i in 0..3 {
+            bild(&mut f, f64::from(i) * 0.05);
+        }
+        f.szene(&Szene::SitzungenLeer);
+        lage(&mut f.kern);
+        for i in 3..6 {
+            bild(&mut f, f64::from(i) * 0.05);
+        }
+        let mit = |k: &str| -> &Node {
+            baum.values()
+                .find(|n| n.author_id() == Some(k) || n.class_name() == Some(k))
+                .unwrap_or_else(|| panic!("kein Knoten {k}"))
+        };
+        let wert = |n: &Node| n.value().or(n.label()).unwrap_or_default().to_owned();
+        let feld = mit("B71");
+        assert_eq!(feld.class_name(), Some("fehler"));
+        let marke = mit("fehler-marke");
+        (
+            feld.label().unwrap_or_default().to_owned(),
+            feld.role(),
+            (wert(marke), marke.is_hidden()),
+            wert(mit("fehler-text")),
+            wert(mit("fehler-code")),
+        )
+    }
+
+    /// Nachtrag 29.11.2026 (contract `seite`, "Nicht gestartet"): when the view itself refuses a start, the error field
+    /// carries the heading "Nicht gestartet" of the view core above its reason, like the browser view. The window locks
+    /// "Starten" without a choosable model, so no click reaches the refusal; the test takes the path of the view core the
+    /// browser view takes ([`Kern::kein_modell`]).
+    #[test]
+    fn the_error_field_says_not_started_for_a_refusal_of_the_view_itself() {
+        let (name, rolle, marke, text, code) = fehlerfeld_knoten(|k| {
+            k.kein_modell();
+        });
+        assert_eq!(rolle, Role::Alert);
+        assert_eq!(name, ansicht::woerter::NICHT_GESTARTET);
+        assert_eq!(marke, ("Nicht gestartet".to_owned(), true));
+        assert_eq!(text, ansicht::woerter::KEIN_MODELL_WAEHLBAR);
+        assert_eq!(code, "modellwahl.kein_waehlbares_modell");
+    }
+
+    /// The heading is the one of the view core for every way into the field, never a word of the window: an answer of the
+    /// service is "Abgelehnt", no answer is "Keine Antwort" with the sentence of the shared words.
+    #[test]
+    fn the_heading_of_the_error_field_is_the_choice_of_the_view_core() {
+        use ansicht::kern::{ART_ABLEHNUNG, ART_FEHLER};
+        let ablehnung = fehlerfeld_knoten(|k| {
+            k.rahmen(
+                ART_ABLEHNUNG,
+                br#"{"code": "start.arbeitsordner_fehlt", "text": "Der Arbeitsordner fehlt"}"#,
+                0.0,
+                (80, 24),
+            );
+        });
+        assert_eq!(
+            ablehnung,
+            (
+                "Abgelehnt".to_owned(),
+                Role::Alert,
+                ("Abgelehnt".to_owned(), true),
+                "Der Arbeitsordner fehlt".to_owned(),
+                "start.arbeitsordner_fehlt".to_owned()
+            )
+        );
+        let keine = fehlerfeld_knoten(|k| {
+            k.rahmen(ART_FEHLER, br#"{"fehler": "raster_luecke"}"#, 0.0, (80, 24));
+        });
+        assert_eq!(
+            keine,
+            (
+                ansicht::woerter::KEINE_ANTWORT.to_owned(),
+                Role::Alert,
+                ("Keine Antwort".to_owned(), true),
+                ansicht::woerter::OB_DER_START_ANKAM.to_owned(),
+                "raster_luecke".to_owned()
+            )
+        );
+        // a refusal of the view itself after an answer: the heading follows the view core again
+        let wieder = fehlerfeld_knoten(|k| {
+            k.rahmen(
+                ART_ABLEHNUNG,
+                br#"{"grund": "art_nicht_erlaubt"}"#,
+                0.0,
+                (80, 24),
+            );
+            k.kein_modell();
+        });
+        assert_eq!(wieder.0, "Nicht gestartet");
+    }
+
+    /// One picture of the window "Sitzungen" with the error field, painted without a window (`bild::aufnehmen`, like the
+    /// pictures of OF13), with the tree of its last frame.
+    struct Fehlerbild {
+        lw: crate::bild::Leinwand,
+        baum: std::collections::BTreeMap<egui::accesskit::NodeId, egui::accesskit::Node>,
+    }
+
+    impl Fehlerbild {
+        fn neu(
+            vorher: impl FnOnce(&crate::attrappe::Griff),
+            lage: impl FnOnce(&mut Kern),
+            dunkel: bool,
+        ) -> Fehlerbild {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            crate::einrichten(&ctx);
+            let (mut f, g) = crate::mit_attrappe(crate::attrappe::Form::Ziel);
+            vorher(&g);
+            let mut lw = crate::bild::Leinwand::neu(1280, 800, Color32::BLACK);
+            crate::bild::aufnehmen(&ctx, &mut f, &mut lw, 3, dunkel);
+            f.szene(&Szene::SitzungenLeer);
+            lage(&mut f.kern);
+            crate::bild::aufnehmen(&ctx, &mut f, &mut lw, 16, dunkel);
+            // one more frame of the same state for the places of the nodes
+            let eingabe = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0))),
+                time: Some(ctx.input(|i| i.time) + 0.05),
+                system_theme: Some(if dunkel {
+                    egui::Theme::Dark
+                } else {
+                    egui::Theme::Light
+                }),
+                ..egui::RawInput::default()
+            };
+            let mut aus = ctx.run_ui(eingabe, |ui| f.zeichnen(ui));
+            aus.textures_delta.clear();
+            let baum = aus
+                .platform_output
+                .accesskit_update
+                .map(|u| u.nodes.into_iter().collect())
+                .unwrap_or_default();
+            Fehlerbild { lw, baum }
+        }
+
+        /// The place of the node with the class `klasse`.
+        fn lage(&self, klasse: &str) -> Rect {
+            let b = self
+                .baum
+                .values()
+                .find(|n| n.class_name() == Some(klasse))
+                .and_then(egui::accesskit::Node::bounds)
+                .unwrap_or_else(|| panic!("kein Knoten {klasse}"));
+            #[allow(clippy::cast_possible_truncation)]
+            Rect::from_min_max(
+                pos2(b.x0 as f32, b.y0 as f32),
+                pos2(b.x1 as f32, b.y1 as f32),
+            )
+        }
+
+        /// The colour of the pixel at `x`, `y` (one pixel per point).
+        fn farbe(&self, x: f32, y: f32) -> Color32 {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let p = self.lw.pixel[y as usize * self.lw.breite + x as usize];
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let k = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+            Color32::from_rgb(k(p[0]), k(p[1]), k(p[2]))
+        }
+
+        /// The number of pixels in `r` that differ from `grund`, and the strongest contrast of one of them against it.
+        fn tinte(&self, r: Rect, grund: Color32) -> (usize, f64) {
+            let (mut n, mut k) = (0, 1.0_f64);
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            for y in (r.top() as usize)..(r.bottom() as usize) {
+                for x in (r.left() as usize)..(r.right() as usize) {
+                    #[allow(clippy::cast_precision_loss)]
+                    let c = self.farbe(x as f32, y as f32);
+                    if c != grund {
+                        n += 1;
+                        k = k.max(gestalt::kontrast(c, grund));
+                    }
+                }
+            }
+            (n, k)
+        }
+    }
+
+    /// The pictures of the three kinds of the error field, light and dark (contract `seite`, Nachträge 29.11.2026). The
+    /// test measures the shape of the browser view: the ground `fehlergrund` around heading and code, the ink `schlecht` on
+    /// it, the heading in front of the text and the code after it, and a heading of its own per kind. With
+    /// `FENSTER_BILDER=<ordner>` it writes them as `fehlerfeld-<kind>-<hell|dunkel>.png` for the acceptance by eye.
+    #[test]
+    fn the_pictures_of_the_error_field_show_heading_reason_and_code() {
+        use ansicht::kern::{ART_ABLEHNUNG, ART_FEHLER};
+        let ordner = std::env::var_os("FENSTER_BILDER").map(PathBuf::from);
+        if let Some(o) = &ordner {
+            std::fs::create_dir_all(o).expect("Ordner der Bilder");
+        }
+        // the own refusal stands beside the hint of a route without a choosable model, where the browser view refuses
+        let ohne_modell = |g: &crate::attrappe::Griff| {
+            g.borrow_mut().startwahl_routen(json!([
+                {"schluessel": "cloud", "art": "cloud", "klasse": "intern", "modell": null},
+                {"schluessel": "lokal", "art": "lokal", "klasse": "intern", "modell": "qwen3-coder"}
+            ]));
+        };
+        for dunkel in [false, true] {
+            let thema = if dunkel { "dunkel" } else { "hell" };
+            let r = Wahl::default().rollen(dunkel);
+            let bilder = [
+                (
+                    "nicht-gestartet",
+                    Fehlerbild::neu(
+                        ohne_modell,
+                        |k| {
+                            k.kein_modell();
+                        },
+                        dunkel,
+                    ),
+                ),
+                (
+                    "abgelehnt",
+                    Fehlerbild::neu(
+                        |_| {},
+                        |k| {
+                            k.rahmen(
+                                ART_ABLEHNUNG,
+                                br#"{"code": "start.arbeitsordner_fehlt", "text": "Der Arbeitsordner fehlt"}"#,
+                                0.0,
+                                (80, 24),
+                            );
+                        },
+                        dunkel,
+                    ),
+                ),
+                (
+                    "keine-antwort",
+                    Fehlerbild::neu(
+                        |_| {},
+                        |k| {
+                            k.rahmen(ART_FEHLER, br#"{"fehler": "raster_luecke"}"#, 0.0, (80, 24));
+                        },
+                        dunkel,
+                    ),
+                ),
+            ];
+            let mut koepfe = Vec::new();
+            for (name, b) in &bilder {
+                if let Some(o) = &ordner {
+                    std::fs::write(o.join(format!("fehlerfeld-{name}-{thema}.png")), b.lw.png())
+                        .expect("Bild schreiben");
+                }
+                let marke = b.lage("fehler-marke");
+                let text = b.lage("fehler-text");
+                let code = b.lage("fehler-code");
+                let was = format!("{name} {thema}: Marke {marke:?}, Text {text:?}, Code {code:?}");
+                // the ground of the field in its margin, left of the heading and right of the code
+                let y = marke.center().y;
+                assert_eq!(b.farbe(marke.left() - 6.0, y), r.fehlergrund, "{was}");
+                assert_eq!(
+                    b.farbe(code.right() + 6.0, code.center().y),
+                    r.fehlergrund,
+                    "{was}"
+                );
+                // heading, text and code in a row: the heading first, the code after the text
+                assert!(
+                    marke.right() <= text.left() && text.right() <= code.left(),
+                    "{was}"
+                );
+                assert!((marke.center().y - text.center().y).abs() < 3.0, "{was}");
+                // the ink of each part is `schlecht` on that ground (4.5:1 or more, OF3 point 5)
+                for (teil, rect) in [("Marke", marke), ("Text", text), ("Code", code)] {
+                    let (n, k) = b.tinte(rect, r.fehlergrund);
+                    assert!(n > 20, "{was}: {teil} ohne Schrift ({n} Pixel)");
+                    assert!(k >= 4.5, "{was}: {teil} Tinte {k:.2}");
+                }
+                koepfe.push(b.tinte(marke, r.fehlergrund).0);
+            }
+            // each kind has a heading of its own: three headings of different lengths
+            assert!(
+                koepfe[0] != koepfe[1] && koepfe[1] != koepfe[2] && koepfe[0] != koepfe[2],
+                "{thema}: {koepfe:?}"
+            );
+        }
     }
 }

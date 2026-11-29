@@ -132,6 +132,11 @@ pub struct Masse {
     pub einstellungsrand: f32,
     /// Side of the symbol in the head of a page of the settings (`.einst-gross`).
     pub einstellungskopf: f32,
+    /// Inner margin of the error field (B71) across and down, and the space between its parts, as in the browser view
+    /// (`.fehler`: `padding: 7px 12px`, `gap: 8px`).
+    pub fehlerfeld: (i8, i8, f32),
+    /// Font size of heading and text of the error field (`.fehler`: 12.5 px); its code has [`Masse::schrift_klein`].
+    pub schrift_fehler: f32,
 }
 
 /// The measures (OF2 point 2), measured at the reference pictures.
@@ -193,6 +198,8 @@ pub const MASSE: Masse = Masse {
     dialog_rand: 8.0,
     einstellungsrand: 28.0,
     einstellungskopf: 40.0,
+    fehlerfeld: (12, 7, 8.0),
+    schrift_fehler: 12.5,
 };
 
 /// The role colours of one colour set (OF3 point 1).
@@ -246,6 +253,10 @@ pub struct Rollen {
     pub fertig: Color32,
     /// State dead or rejected.
     pub tot: Color32,
+    /// The ground of the error field (B71), as in the browser view (`--fehlergrund`).
+    pub fehlergrund: Color32,
+    /// The ink of the error field on [`Rollen::fehlergrund`], as in the browser view (`--schlecht`).
+    pub schlecht: Color32,
     /// Whether the set is dark.
     pub dunkel: bool,
 }
@@ -276,6 +287,8 @@ pub const HELL: Rollen = Rollen {
     wartet_tinte: rgb(0x1a, 0x13, 0x00),
     fertig: rgb(0x4d, 0x89, 0x5c),
     tot: rgb(0xb5, 0x61, 0x5e),
+    fehlergrund: rgb(0xfd, 0xf0, 0xef),
+    schlecht: rgb(0xb3, 0x26, 0x1e),
     dunkel: false,
 };
 
@@ -307,6 +320,8 @@ pub const GRAU_DUNKEL: Rollen = Rollen {
     wartet_tinte: rgb(0x1a, 0x13, 0x00),
     fertig: rgb(0x5d, 0xa4, 0x6f),
     tot: rgb(0xc6, 0x85, 0x83),
+    fehlergrund: rgb(0x3a, 0x25, 0x26),
+    schlecht: rgb(0xe0, 0x7a, 0x7a),
     dunkel: true,
 };
 
@@ -339,6 +354,9 @@ pub const BLAUSCHWARZ: Rollen = Rollen {
     wartet_tinte: rgb(0x1a, 0x13, 0x00),
     fertig: rgb(0x3f, 0xa6, 0x6a),
     tot: rgb(0xcd, 0x79, 0x79),
+    // the browser view keeps the error field of grey dark in blue-black
+    fehlergrund: rgb(0x3a, 0x25, 0x26),
+    schlecht: rgb(0xe0, 0x7a, 0x7a),
     dunkel: true,
 };
 
@@ -728,6 +746,13 @@ pub fn kontrastpaare(r: &Rollen, t: &Terminalfarben) -> Vec<Kontrastpaar> {
         "wartet_tinte/wartet_flaeche".to_owned(),
         r.wartet_tinte,
         r.wartet_flaeche,
+        4.5,
+        true,
+    ));
+    v.push((
+        "schlecht/fehlergrund".to_owned(),
+        r.schlecht,
+        r.fehlergrund,
         4.5,
         true,
     ));

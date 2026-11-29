@@ -693,7 +693,8 @@ und der Grund; „Abgelehnt“ bleibt für Antworten des Dienstes. Dazu der Befu
    Lücke. Passt eine Reihe nicht, bricht sie zwischen zwei Knöpfen um. Nichts ist quer scrollbar, kein Text ragt aus seinem Knopf. Bei 1280 px bleibt
    der Fuß, wie er ist. Die Regel steht in `rust/ansicht/ansicht.css` (`.fenster-fuss` in der Regel für Handybreite).
 5. Die Wörter stehen in `rust/crates/ansicht/src/woerter.rs` (`ABGELEHNT`, `NICHT_GESTARTET`), die Wahl der Überschrift in `Kern::fehler_marke`
-   (`rust/crates/ansicht/src/kern.rs`). Das App-Fenster zeigt keine Überschrift und bleibt, wie es ist.
+   (`rust/crates/ansicht/src/kern.rs`). Das App-Fenster zeigt dieselbe Überschrift aus `Kern::fehler_marke` vor Text und Code. alt: „Das
+   App-Fenster zeigt keine Überschrift und bleibt, wie es ist.“
 
 **Texte (wörtlich).**
 
@@ -748,8 +749,9 @@ und B71 in `rust/spec/VERTRAEGE.md`; sonst gilt alles unverändert. Der offene P
    führte dort in die Irre, und es kam etwas an, nur nicht lesbar; „Keine Antwort“ wäre ebenso ungenau wie „Abgelehnt“. Eine eigene Überschrift
    dafür ist eine neue Frage (Abschnitt 8, Punkt 12).
 4. Die Wörter stehen in `rust/crates/ansicht/src/woerter.rs` (`KEINE_ANTWORT`, `OB_DER_START_ANKAM`), der Weg in `Kern::keine_antwort`
-   (`rust/crates/ansicht/src/kern.rs`, aus `Kern::start_antwort` und dem Rahmen 0x08). Das App-Fenster zeigt keine Überschrift; es zeigt den neuen Text
-   mit dem Code wie bisher („{text} ({code})“).
+   (`rust/crates/ansicht/src/kern.rs`, aus `Kern::start_antwort` und dem Rahmen 0x08). Das App-Fenster zeigt dieselbe Überschrift aus
+   `Kern::fehler_marke` vor Text und Code. alt: „Das App-Fenster zeigt keine Überschrift; es zeigt den neuen Text mit dem Code wie bisher
+   („{text} ({code})“).“
 
 **Texte (wörtlich).**
 

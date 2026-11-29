@@ -26,6 +26,7 @@ use crate::weg::{Rahmen, Weg};
 const RASTER: u8 = 5;
 const NACHRICHT: u8 = 6;
 const ABLEHNUNG: u8 = 7;
+const FEHLER: u8 = 8;
 
 /// Which messages the mock-up sends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +84,8 @@ pub struct Stand {
     einstellungen: Vec<(String, Value, String, bool, Option<String>)>,
     /// The routes of `Startwahl` set by a situation, sent as they are; `None`: the two routes of the mock-up.
     routen: Option<Value>,
+    /// Whether `Starten` stays without an answer, as when the answer is lost on the way.
+    start_ohne_antwort: bool,
 }
 
 /// A handle on the state of a mock-up (for the runner and the pictures).
@@ -372,6 +375,7 @@ impl Attrappe {
             admin: false,
             einstellungen,
             routen: None,
+            start_ohne_antwort: false,
         };
         let griff = Rc::new(RefCell::new(stand));
         {
@@ -666,6 +670,7 @@ impl Stand {
                 }
                 self.liste();
             }
+            "Starten" if self.start_ohne_antwort => {}
             "Starten" => {
                 let n = self.sitzungen.len() + 1;
                 let id = format!("s-{n}");
@@ -806,6 +811,21 @@ impl Stand {
     /// Ends the stream (B05).
     pub fn trennen(&mut self) {
         self.offen = false;
+    }
+
+    /// Whether `Starten` stays without an answer from now on (no `Gestartet`, no `Ablehnung`), as when the answer of the
+    /// service is lost on the way; the event is still recorded.
+    pub fn start_ohne_antwort(&mut self, ja: bool) {
+        self.start_ohne_antwort = ja;
+    }
+
+    /// Sends the frame 0x08 `Fehler` with the code `code` (contract `dienst`, section 5: `{"fehler": "<code>"}`). The service
+    /// ends the connection after it; here [`Stand::trennen`] does that, so the frame still goes out.
+    pub fn fehler(&mut self, code: &str) {
+        self.ausgang.push_back(Rahmen {
+            art: FEHLER,
+            nutz: json!({ "fehler": code }).to_string().into_bytes(),
+        });
     }
 
     /// Opens a dialog of a harness in session `sitzung` (B42).

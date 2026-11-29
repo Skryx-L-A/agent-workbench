@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use egui::accesskit::{Action, ActionRequest, Node, NodeId, Role, TreeId};
+use egui::accesskit::{Action, ActionRequest, Node, NodeId, Role, Toggled, TreeId};
 use egui::{Event, Key, Modifiers, Pos2, RawInput, Rect, vec2};
 use fenster::attrappe::{Form, Griff};
 use fenster::bedienwege::{self, BEDIENWEGE, FEHLT, Luecken, Umfang};
@@ -1073,4 +1073,266 @@ fn plus_empties_the_start_form() {
             json!("")
         ]
     );
+}
+
+/// The names the drop-down `Modell` offers, in order, with the chosen one marked: opened when it is closed, then read. In
+/// this runner a list opened over AccessKit stays open after a click (measured), so it is read as it stands.
+fn modellnamen(l: &mut Lauf) -> Vec<(String, bool)> {
+    let eintraege = |l: &Lauf| -> Vec<(String, bool)> {
+        l.reihe()
+            .into_iter()
+            .filter_map(|id| l.baum.get(&id))
+            .filter(|n| n.author_id() == Some("modell-wahl") && n.role() != Role::ComboBox)
+            .map(|n| {
+                (
+                    n.label().or(n.value()).unwrap_or_default().to_owned(),
+                    n.toggled() == Some(Toggled::True),
+                )
+            })
+            .collect()
+    };
+    // as in `waehle`: the first click on a drop-down after a choice may leave it closed
+    for _ in 0..2 {
+        if eintraege(l).is_empty() {
+            l.klick(l.mit_kennung("modell-wahl"), "modell-wahl");
+        }
+    }
+    eintraege(l)
+}
+
+/// The expected names of [`modellnamen`]: the first one chosen.
+fn erste_gewaehlt(namen: &[&str]) -> Vec<(String, bool)> {
+    namen
+        .iter()
+        .enumerate()
+        .map(|(i, n)| ((*n).to_owned(), i == 0))
+        .collect()
+}
+
+/// Contract `dienst`, DI12 point 10 (`routen[].modelle`): a route without a model offers exactly its names for the chosen
+/// program. The field `Modell` follows the program like the browser view (`Startform::harness_waehlen`), a name with `auto`
+/// as a part is never offered, the start carries the chosen name, and a program without names gives no start but the hint.
+#[test]
+fn a_route_without_a_model_offers_exactly_its_names_per_program() {
+    for form in [Form::Ziel, Form::Heute] {
+        let mut r = route("frei", "cloud", None);
+        r["modelle"] = json!([
+            {"harness": "copilot", "namen": ["gpt-5.6", "claude-sonnet-5.5", "gpt-auto"]},
+            {"harness": "pi", "namen": ["qwen3-coder"]},
+            {"harness": "opencode", "namen": []},
+        ]);
+        let mut l = Lauf::neu(form, |g| g.borrow_mut().startwahl_routen(json!([r])));
+        l.klick(l.mit_kennung("B08"), "B08");
+        // the first program `copilot`: its names without `gpt-auto`, the first one is the default
+        assert_eq!(
+            modellnamen(&mut l),
+            erste_gewaehlt(&["gpt-5.6", "claude-sonnet-5.5"]),
+            "{form:?}"
+        );
+        l.klick(l.mit_kennung("sitzung-start"), "Starten");
+        waehle(&mut l, "modell-wahl", "claude-sonnet-5.5");
+        l.klick(l.mit_kennung("sitzung-start"), "Starten");
+        // the program `pi`: only its name
+        waehle(&mut l, "harness-wahl", "pi");
+        assert_eq!(
+            modellnamen(&mut l),
+            erste_gewaehlt(&["qwen3-coder"]),
+            "{form:?}"
+        );
+        l.klick(l.mit_kennung("sitzung-start"), "Starten");
+        let s = starts(&l);
+        let gesendet: Vec<(&str, &str)> = s
+            .iter()
+            .map(|e| {
+                (
+                    e["harness"].as_str().unwrap_or_default(),
+                    e["modell"].as_str().unwrap_or_default(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            gesendet,
+            [
+                ("copilot", "gpt-5.6"),
+                ("copilot", "claude-sonnet-5.5"),
+                ("pi", "qwen3-coder")
+            ],
+            "{form:?}"
+        );
+        // the program `opencode` has no name: no choice, the hint, "Starten" locked, no start
+        waehle(&mut l, "harness-wahl", "opencode");
+        assert!(l.mit_kennung("modell-wahl").is_none(), "{form:?}");
+        assert_eq!(
+            name_und_beschreibung(&l, "modell-hinweis").0,
+            KEIN_MODELL,
+            "{form:?}"
+        );
+        l.klick(l.mit_kennung("sitzung-start"), "Starten");
+        assert_eq!(starts(&l).len(), 3, "{form:?}: kein Start ohne Namen");
+        // back to `copilot`: its names again, and no `auto` anywhere
+        waehle(&mut l, "harness-wahl", "copilot");
+        assert_eq!(
+            modellnamen(&mut l),
+            erste_gewaehlt(&["gpt-5.6", "claude-sonnet-5.5"]),
+            "{form:?}"
+        );
+        let auto: Vec<String> = alle_texte(&l).into_iter().filter(|t| mit_auto(t)).collect();
+        assert!(auto.is_empty(), "{form:?}: auto im Baum: {auto:?}");
+    }
+}
+
+/// The error field (B71) of the run: the name of the alert, then heading, text and code. The field is an alert; its
+/// heading is hidden from the reader like `fehler-marke` of the browser view, because the alert carries it as its name.
+fn fehlerfeld(l: &Lauf) -> [String; 4] {
+    let knoten = |k: &str| {
+        l.mit_kennung(k)
+            .and_then(|id| l.baum.get(&id))
+            .unwrap_or_else(|| panic!("kein Knoten {k}"))
+    };
+    let wert = |k: &str| {
+        let n = knoten(k);
+        n.value().or(n.label()).unwrap_or_default().to_owned()
+    };
+    let feld = knoten("B71");
+    assert_eq!(feld.role(), Role::Alert, "B71 ist eine Meldung");
+    assert!(knoten("fehler-marke").is_hidden(), "Überschrift verborgen");
+    [
+        feld.label().unwrap_or_default().to_owned(),
+        wert("fehler-marke"),
+        wert("fehler-text"),
+        wert("fehler-code"),
+    ]
+}
+
+/// Contract `seite`, Nachtrag 29.11.2026 "Nicht gestartet", rule 1: an answer of the service (frame 0x07) carries the
+/// heading "Abgelehnt" above its text, as in the browser view; the announcement is `Abgelehnt: <text>`.
+#[test]
+fn the_error_field_says_rejected_for_an_answer_of_the_service() {
+    let mut l = Lauf::neu(Form::Ziel, |_| {});
+    l.klick(l.mit_kennung("B08"), "B08");
+    assert!(l.mit_kennung("B71").is_none(), "vorher kein Fehlerfeld");
+    // without a folder the mock-up refuses the start as the service does
+    l.klick(l.mit_kennung("sitzung-start"), "Starten");
+    assert_eq!(starts(&l).len(), 1, "der Start ging hinaus");
+    assert_eq!(
+        fehlerfeld(&l),
+        [
+            "Abgelehnt",
+            "Abgelehnt",
+            "Der Arbeitsordner fehlt",
+            "start.arbeitsordner_fehlt"
+        ]
+    );
+    assert_eq!(l.f.ansage(), "Abgelehnt: Der Arbeitsordner fehlt");
+}
+
+/// Contract `seite`, Nachtrag 29.11.2026 "Keine Antwort", rule 1: after frame 0x08 nobody refused, and no answer says
+/// whether a start arrived. The error field carries the heading "Keine Antwort", the sentence about the list of the
+/// sessions and the code; the announcement says both. The field stays when the connection ends after the frame.
+#[test]
+fn the_error_field_says_no_answer_after_frame_0x08() {
+    let mut l = Lauf::neu(Form::Ziel, |_| {});
+    l.klick(l.mit_kennung("B08"), "B08");
+    assert!(l.mit_kennung("B71").is_none(), "vorher kein Fehlerfeld");
+    l.g.borrow_mut().fehler("raster_luecke");
+    l.bilder(2);
+    let soll = [
+        "Keine Antwort",
+        "Keine Antwort",
+        "Ob der Start ankam, zeigt die Liste der Sitzungen.",
+        "raster_luecke",
+    ];
+    assert_eq!(fehlerfeld(&l), soll);
+    assert_eq!(
+        l.f.ansage(),
+        "Keine Antwort: Ob der Start ankam, zeigt die Liste der Sitzungen."
+    );
+    l.g.borrow_mut().trennen();
+    l.bilder(2);
+    assert_eq!(fehlerfeld(&l), soll, "nach dem Ende der Verbindung");
+}
+
+/// Types `text` into the field "Arbeitsordner" after what stands there.
+fn ordner_tippen(l: &mut Lauf, text: &str) {
+    l.aktion(
+        l.mit_kennung("arbeitsordner-eingabe"),
+        Action::Focus,
+        "Arbeitsordner",
+    );
+    l.bild(vec![Event::Text(text.into())]);
+    l.bilder(1);
+}
+
+/// Contract `dienst`, addendum "Start-Kennung", point 1, and contract `seite` SE6 point 6: every start of the window carries the
+/// key `kennung`, 32 lower-case hex characters. It stays while the start has no decided answer, so pressing "Starten" again for
+/// the same start repeats it with the same identifier; after `Gestartet` or a rejection, and for a changed start, it is new.
+/// Pattern of the seven starts: `a b c c d d e`.
+#[test]
+fn every_start_carries_its_identifier_and_a_repetition_keeps_it() {
+    let mut l = Lauf::neu(Form::Ziel, |_| {});
+    l.klick(l.mit_kennung("B08"), "B08");
+    // 1 and 2: without a folder the mock-up refuses each start, a decided answer: two presses, two identifiers
+    l.klick(l.mit_kennung("sitzung-start"), "Starten");
+    l.klick(l.mit_kennung("sitzung-start"), "Starten");
+    // 3 and 4: the answer gets lost; the same start again is a repetition with the same identifier
+    l.g.borrow_mut().start_ohne_antwort(true);
+    ordner_tippen(&mut l, "/heim/beispiel/eins");
+    l.klick(l.mit_kennung("sitzung-start"), "Starten");
+    l.klick(l.mit_kennung("sitzung-start"), "Starten");
+    // 5: a changed start gets a new one, 6: its repetition the same, and this time the start arrives (`Gestartet`)
+    ordner_tippen(&mut l, "-zwei");
+    l.klick(l.mit_kennung("sitzung-start"), "Starten");
+    l.g.borrow_mut().start_ohne_antwort(false);
+    l.klick(l.mit_kennung("sitzung-start"), "Starten");
+    assert!(l.mit_kennung("B68").is_none(), "gestartet: Fenster zu");
+    // 7: the same start once more after `Gestartet` is a new start with a new identifier
+    l.klick(l.mit_kennung("B08"), "B08");
+    ordner_tippen(&mut l, "/heim/beispiel/eins-zwei");
+    l.klick(l.mit_kennung("sitzung-start"), "Starten");
+    let s = starts(&l);
+    let ordner: Vec<&str> = s
+        .iter()
+        .map(|e| e["arbeitsordner"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(
+        ordner,
+        [
+            "",
+            "",
+            "/heim/beispiel/eins",
+            "/heim/beispiel/eins",
+            "/heim/beispiel/eins-zwei",
+            "/heim/beispiel/eins-zwei",
+            "/heim/beispiel/eins-zwei"
+        ]
+    );
+    let kennungen: Vec<&str> = s
+        .iter()
+        .map(|e| {
+            e["kennung"]
+                .as_str()
+                .unwrap_or_else(|| panic!("Start ohne kennung: {e}"))
+        })
+        .collect();
+    for k in &kennungen {
+        assert!(
+            k.len() == 32 && k.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f')),
+            "Form der Kennung: {k}"
+        );
+    }
+    // the pattern: equal marks are equal identifiers, different marks different ones
+    let muster = ['a', 'b', 'c', 'c', 'd', 'd', 'e'];
+    for i in 0..muster.len() {
+        for j in 0..i {
+            assert_eq!(
+                kennungen[i] == kennungen[j],
+                muster[i] == muster[j],
+                "Start {} ({}) gegen Start {} ({}): {kennungen:?}",
+                i + 1,
+                muster[i],
+                j + 1,
+                muster[j]
+            );
+        }
+    }
 }

@@ -7,7 +7,7 @@
 //! - [`gestalt`]: every measure and role colour (OF2, OF3). [`merken`]: what the window keeps per device (L8).
 //! - [`akzent`]: the accent colour of the system under macOS for the frame of the active tile.
 //! - [`tasten`], [`terminal`]: keyboard and terminal picture. [`ziel`]: the fields of the gaps, read only for the mock-up.
-//! - [`bild`]: pictures without a window (OF13).
+//! - [`bild`]: pictures without a window (OF13). [`zufall`]: the randomness of the start identifier.
 //!
 //! The logic of the sessions lives in the view core of the crate `ansicht` ([`ansicht::kern::Kern`]), the same the
 //! browser view uses; the window has no second copy of it.
@@ -27,6 +27,7 @@ pub mod tasten;
 pub mod terminal;
 pub mod weg;
 pub mod ziel;
+pub mod zufall;
 
 use std::sync::Arc;
 
