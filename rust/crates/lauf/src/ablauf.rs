@@ -54,6 +54,9 @@ struct Lage {
     ordner: PathBuf,
     /// Step 5d: the conversation of the predecessor, when the start continues one.
     fortsetzung: Option<gespraech::Fortsetzung>,
+    /// Step 4b: the measured list names more than `off` for the model of the start (contract 1, "Startform `pi` mit
+    /// `reasoning`"). Only with `--worker`; without it there is no measurement and the value is `false`.
+    denkt: bool,
 }
 
 impl Lage {
@@ -124,7 +127,7 @@ pub fn lauf(args: &[OsString], umgebung: &Umgebung) -> Fehler {
         return Fehler::TlsUmgebung;
     }
     // step 1: the arguments, before any file or connection
-    let (meldung_pfad, startdatei) = match aufruf_lesen(args) {
+    let (meldung_pfad, worker, startdatei) = match aufruf_lesen(args) {
         Ok(a) => a,
         Err(f) => return f,
     };
@@ -144,24 +147,39 @@ pub fn lauf(args: &[OsString], umgebung: &Umgebung) -> Fehler {
     let fehler = if meldung.aktiv() && !meldung.vier_da() {
         Fehler::MeldungFehlt
     } else {
-        pruefen_und_starten(startdatei, umgebung, &mut platz, &mut meldung)
+        pruefen_und_starten(startdatei, worker, umgebung, &mut platz, &mut meldung)
     };
     // a start that reached the starter has ended this process already; every fault here is one before the start
     meldung.melden(&fehler);
     fehler
 }
 
-/// Step 1: `<startdatei>` or `--meldung <pfad> <startdatei>` with an absolute `<pfad>` (the form the core service
-/// uses). Returns the path of the socket of the service, if given, and the start file.
+/// Step 1: `<startdatei>`, `--meldung <pfad> <startdatei>` with an absolute `<pfad>` (the form the core service
+/// uses), or `--meldung <pfad> --worker <startdatei>` (decision of the operator, 28.11.2026: only the service sets the
+/// option, for a worker). Returns the path of the socket of the service, if given, whether the start is a worker, and the
+/// start file.
 ///
 /// # Errors
-/// `lauf.aufruf` for every other form: the option after the start file, a relative path, the option without a path
-/// (also alone).
-pub fn aufruf_lesen(args: &[OsString]) -> Result<(Option<&Path>, &OsString), Fehler> {
+/// `lauf.aufruf` for every other form: an option after the start file, a relative path, an option without a path (also
+/// alone), `--worker` without `--meldung`, at another place or twice.
+pub fn aufruf_lesen(args: &[OsString]) -> Result<(Option<&Path>, bool, &OsString), Fehler> {
+    let keine_option = |a: &OsString| a != MELDUNG_OPTION && a != WORKER_OPTION;
     match args {
-        [startdatei] if startdatei != MELDUNG_OPTION => Ok((None, startdatei)),
-        [option, pfad, startdatei] if option == MELDUNG_OPTION && Path::new(pfad).is_absolute() => {
-            Ok((Some(Path::new(pfad)), startdatei))
+        [startdatei] if keine_option(startdatei) => Ok((None, false, startdatei)),
+        [option, pfad, startdatei]
+            if option == MELDUNG_OPTION
+                && Path::new(pfad).is_absolute()
+                && startdatei != WORKER_OPTION =>
+        {
+            Ok((Some(Path::new(pfad)), false, startdatei))
+        }
+        [option, pfad, worker, startdatei]
+            if option == MELDUNG_OPTION
+                && Path::new(pfad).is_absolute()
+                && worker == WORKER_OPTION
+                && keine_option(startdatei) =>
+        {
+            Ok((Some(Path::new(pfad)), true, startdatei))
         }
         _ => Err(Fehler::Aufruf),
     }
@@ -170,14 +188,19 @@ pub fn aufruf_lesen(args: &[OsString]) -> Result<(Option<&Path>, &OsString), Feh
 /// The option of the report (contract 1, "Meldung an den Dienst").
 pub const MELDUNG_OPTION: &str = "--meldung";
 
+/// The option of a worker (contract 1, "Modell oder Effort beim Worker nicht waehlbar"): step 4b checks the model and the
+/// effort against the list of contract `modellwahl`.
+pub const WORKER_OPTION: &str = "--worker";
+
 /// Steps 2 to 8 and the clean-up after a fault.
 fn pruefen_und_starten(
     startdatei: &OsString,
+    worker: bool,
     umgebung: &Umgebung,
     platz: &mut Platz,
     meldung: &mut Meldung,
 ) -> Fehler {
-    let lage = match pruefen(std::slice::from_ref(startdatei)) {
+    let lage = match pruefen(std::slice::from_ref(startdatei), worker) {
         Ok(lage) => lage,
         Err(f) => return f,
     };
@@ -201,19 +224,96 @@ fn pruefen_und_starten(
     fehler
 }
 
-/// Steps 1 to 5b with the configuration of this build.
-fn pruefen(args: &[OsString]) -> Result<Lage, Fehler> {
-    pruefen_mit(args, crate::konfig::pfad, crate::ziele::vorgabe::lesen)
+/// Steps 1 to 5b with the configuration of this build; with `worker` step 4b of the model list reads the list of the
+/// harness ([`modellliste`]).
+fn pruefen(args: &[OsString], worker: bool) -> Result<Lage, Fehler> {
+    pruefen_mit_wahl(
+        args,
+        crate::konfig::pfad,
+        crate::ziele::vorgabe::lesen,
+        worker.then_some(&modellliste),
+    )
 }
 
-/// Steps 1 to 5d. `konfig_pfad` names the configuration; it is asked for at step 3, after the start file was read. The
-/// unit tests pass a configuration of their own (the delivered build reads a fixed path below `/etc`). `vorgabe` reads
-/// the default of the firm at step 4b, for every route; the unit tests pass a default of their own. Step 5d comes after
-/// steps 4b and 5c.
+/// The source of the list of step 4b: the start, its route, the configuration and the time of the choice.
+type Quelle<'a> = &'a dyn Fn(&Startdatei, &Route, &Konfig, i64) -> Option<modellwahl::Liste>;
+
+/// The list of the harness of the start (contract `modellwahl`, sections 1 and 3): for `copilot` the file of the holder
+/// below the home of the configuration, read with the reader rule for the own uid; for `pi` and `opencode` the
+/// measurement of the target of the local route.
+fn modellliste(
+    start: &Startdatei,
+    route: &Route,
+    konfig: &Konfig,
+    jetzt_ms: i64,
+) -> Option<modellwahl::Liste> {
+    modellwahl::liste_fuer(
+        start.harness(),
+        route,
+        &konfig.heim,
+        rustix::process::geteuid().as_raw(),
+        jetzt_ms,
+    )
+}
+
+/// Steps 1 to 5d without a worker (the unit tests of the other steps).
+#[cfg(test)]
 fn pruefen_mit(
     args: &[OsString],
     konfig_pfad: impl FnOnce() -> Option<PathBuf>,
     vorgabe: impl FnOnce() -> Result<Einstellungen, Fehler>,
+) -> Result<Lage, Fehler> {
+    pruefen_mit_wahl(args, konfig_pfad, vorgabe, None)
+}
+
+/// Step 4b of the model list (contract 1, "Modell oder Effort beim Worker nicht waehlbar"; contract `modellwahl`, section
+/// 4): the rule "waehlbar" for the model of the start and the effort passed on, at `jetzt_ms` (`None`: the clock is
+/// unusable, so nothing is checked). Returns whether the model thinks ([`modellwahl::Eintrag::denkt`]). No fallback, no
+/// other model or effort; no child and no file.
+///
+/// # Errors
+/// 69, `lauf.modellwahl_nicht_geprueft`, `lauf.modell_nicht_waehlbar` or `lauf.effort_nicht_waehlbar`.
+fn modellwahl_pruefen(
+    start: &Startdatei,
+    einst: &Einstellungen,
+    route: &Route,
+    konfig: &Konfig,
+    jetzt_ms: Option<i64>,
+    quelle: Quelle<'_>,
+) -> Result<bool, Fehler> {
+    let jetzt = jetzt_ms.ok_or(Fehler::ModellwahlNichtGeprueft)?;
+    let liste = quelle(start, route, konfig, jetzt);
+    let modell = Some(start.modell()).filter(|m| !m.is_empty());
+    match modellwahl::lage(
+        liste.as_ref(),
+        start.harness(),
+        modell,
+        start::effort(start, einst),
+        jetzt,
+    ) {
+        modellwahl::Lage::Waehlbar => Ok(liste
+            .as_ref()
+            .zip(modell)
+            .and_then(|(l, m)| l.eintrag(m))
+            .is_some_and(modellwahl::Eintrag::denkt)),
+        modellwahl::Lage::NichtGeprueft => Err(Fehler::ModellwahlNichtGeprueft),
+        modellwahl::Lage::KeineWaehlbar | modellwahl::Lage::ModellNichtWaehlbar => {
+            Err(Fehler::ModellNichtWaehlbar)
+        }
+        modellwahl::Lage::EffortNichtWaehlbar => Err(Fehler::EffortNichtWaehlbar),
+    }
+}
+
+/// Steps 1 to 5d. `konfig_pfad` names the configuration; it is asked for at step 3, after the start file was read. The
+/// unit tests pass a configuration of their own (the delivered build reads a fixed path below `/etc`). `vorgabe` reads
+/// the default of the firm, for every route; the unit tests pass a default of their own. `wahl` is the source of the
+/// list of step 4b, only for a worker (`None` without `--worker`: no check of the model list). Step 5d comes after
+/// steps 4b and 5c.
+fn pruefen_mit_wahl(
+    args: &[OsString],
+    konfig_pfad: impl FnOnce() -> Option<PathBuf>,
+    vorgabe: impl FnOnce() -> Result<Einstellungen, Fehler>,
+    wahl: Option<Quelle<'_>>,
 ) -> Result<Lage, Fehler> {
     // step 1
     let [pfad] = args else {
@@ -233,8 +333,14 @@ fn pruefen_mit(
     if art == Routenart::Lokal && route.ziel().zip(route.modell()).is_none() {
         return Err(Fehler::ZielFehlt);
     }
-    // step 4b: the route table only from the default of the firm; the user may strike, never add or change (A45)
+    // the route table only from the default of the firm; the user may strike, never add or change (A45)
     crate::ziele::vorgabe::pruefen(&vorgabe()?, &einst)?;
+    // step 4b, only for a worker: the model and the effort passed on are waehlbar after the list of contract modellwahl;
+    // before step 5, so no child and no file exist yet and the folder mark stays untouched
+    let denkt = match wahl {
+        Some(quelle) => modellwahl_pruefen(&start, &einst, route, &konfig, jetzt_ms(), quelle)?,
+        None => false,
+    };
     // step 5
     let arbeit = Path::new(start.arbeitsordner());
     if !arbeit.is_dir() {
@@ -274,6 +380,7 @@ fn pruefen_mit(
         startordner,
         ordner,
         fortsetzung,
+        denkt,
     })
 }
 
@@ -1012,6 +1119,7 @@ fn beschreibung_bauen(
             lage.start.modell(),
             &k.programme.such_mcp,
             start::effort(&lage.start, &lage.einst),
+            lage.denkt,
         ),
     ) {
         dateien::ordner_neu(&konfig_ordner).map_err(intern)?;

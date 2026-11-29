@@ -54,6 +54,10 @@ rustix = { version = "1", features = ["fs", "process", "pipe", "event", "std", "
 #   first two on and ends by the signal of the starter (contract 1, "Lebensdauer"). `std` has no signal handler and
 #   `unsafe` is forbidden. Already in Cargo.lock as a direct dependency of dienst, same version.
 signal-hook = "=0.4.6"
+# modellwahl (path, crate of the workspace; every dependency of it is already in the lock): step 4b of a worker reads the
+#   model list of contract modellwahl (the file of the holder for copilot, the measurement of the local server for pi and
+#   opencode) and judges the start by the rule "waehlbar"; the core service uses the same reader for its fallback.
+modellwahl = { path = "../modellwahl" }
 
 # openssl 0.10 (Apache-2.0): the throw-away CA of a cloud session with name constraints (contract 1, contract 8
 # section 12). Already in the graph on Linux below modellweg and native-tls, so no new dependency; the CA exists on

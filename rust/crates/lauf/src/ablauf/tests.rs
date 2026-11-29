@@ -167,10 +167,11 @@ fn a_start_folder_is_free_only_without_a_pid_file_or_a_link_of_that_name() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn step_1_takes_the_start_file_alone_or_after_the_option_of_the_report() {
     let os = |w: &[&str]| -> Vec<OsString> { w.iter().map(OsString::from).collect() };
     let eins = os(&["/srv/beispiel/start.json"]);
-    assert_eq!(aufruf_lesen(&eins), Ok((None, &eins[0])));
+    assert_eq!(aufruf_lesen(&eins), Ok((None, false, &eins[0])));
     let drei = os(&[
         "--meldung",
         "/srv/beispiel/m.sock",
@@ -178,8 +179,78 @@ fn step_1_takes_the_start_file_alone_or_after_the_option_of_the_report() {
     ]);
     assert_eq!(
         aufruf_lesen(&drei),
-        Ok((Some(Path::new("/srv/beispiel/m.sock")), &drei[2]))
+        Ok((Some(Path::new("/srv/beispiel/m.sock")), false, &drei[2]))
     );
+    // a worker: --worker right after the path of the report (decision of the operator, 28.11.2026)
+    let vier = os(&[
+        "--meldung",
+        "/srv/beispiel/m.sock",
+        "--worker",
+        "/srv/beispiel/start.json",
+    ]);
+    assert_eq!(
+        aufruf_lesen(&vier),
+        Ok((Some(Path::new("/srv/beispiel/m.sock")), true, &vier[3]))
+    );
+    for schlecht in [
+        &["--worker"][..],
+        &["--worker", "/srv/beispiel/start.json"][..],
+        &["/srv/beispiel/start.json", "--worker"][..],
+        &["--meldung", "/srv/beispiel/m.sock", "--worker"][..],
+        &["--meldung", "--worker", "/srv/beispiel/start.json"][..],
+        &[
+            "--worker",
+            "--meldung",
+            "/srv/beispiel/m.sock",
+            "/srv/beispiel/start.json",
+        ][..],
+        &[
+            "--meldung",
+            "/srv/beispiel/m.sock",
+            "/srv/beispiel/start.json",
+            "--worker",
+        ][..],
+        &["--meldung", "/srv/beispiel/m.sock", "--worker", "--worker"][..],
+        &["--meldung", "/srv/beispiel/m.sock", "--worker", "--meldung"][..],
+        &[
+            "--meldung",
+            "/srv/beispiel/m.sock",
+            "--worker",
+            "--worker",
+            "/srv/beispiel/start.json",
+        ][..],
+        &[
+            "--meldung",
+            "m.sock",
+            "--worker",
+            "/srv/beispiel/start.json",
+        ][..],
+        &[
+            "--meldung",
+            "/srv/beispiel/m.sock",
+            "--Worker",
+            "/srv/beispiel/start.json",
+        ][..],
+        &[
+            "--meldung",
+            "/srv/beispiel/m.sock",
+            "--worker=1",
+            "/srv/beispiel/start.json",
+        ][..],
+        &[
+            "--melden",
+            "/srv/beispiel/m.sock",
+            "--worker",
+            "/srv/beispiel/start.json",
+        ][..],
+        &["--meldung"][..],
+    ] {
+        assert_eq!(
+            aufruf_lesen(&os(schlecht)),
+            Err(Fehler::Aufruf),
+            "{schlecht:?}"
+        );
+    }
     for schlecht in [
         &[][..],
         &["--meldung"][..],
@@ -339,6 +410,7 @@ fn lage(w: &Path, harness: &str, route: &str, marker: Option<&Path>) -> Lage {
         startordner: w.join("start"),
         ordner: w.join("arbeit"),
         fortsetzung: None,
+        denkt: false,
     }
 }
 
@@ -1602,4 +1674,259 @@ fn the_clock_of_the_line_is_now_in_milliseconds() {
         .as_millis();
     let ist = u128::try_from(ist).expect("positive");
     assert!(vorher <= ist && ist <= nachher, "{vorher} {ist} {nachher}");
+}
+
+// ---- step 4b of a worker: the model list (contract modellwahl) ------------------------------------------------------
+
+/// A valid list of `harness` measured now with the entries `modelle` (JSON text of the contract).
+fn liste_jetzt(harness: &str, modelle: &str, alter_ms: i64) -> modellwahl::Liste {
+    let (anbieter, quelle) = if harness == "copilot" {
+        ("copilot", "halter-get-models")
+    } else {
+        ("wb-lokal", "lokal-api-tags")
+    };
+    let zeit = jetzt_ms().expect("clock") - alter_ms;
+    modellwahl::lesen(
+        format!(
+            r#"{{"fassung":1,"harness":"{harness}","anbieter":"{anbieter}","quelle":"{quelle}","stand":"gemessen","grund":null,"gemessen_ms":{zeit},"verworfen":0,"abgeschnitten":false,"modelle":[{modelle}]}}"#
+        )
+        .as_bytes(),
+    )
+    .expect("valid list")
+}
+
+const SONNET_JA: &str =
+    r#"{"modell":"claude-sonnet-5.5","verfuegbar":"ja","grund":null,"efforts":["none","low"]}"#;
+const SONNET_NEIN: &str = r#"{"modell":"claude-sonnet-5.5","verfuegbar":"nein","grund":"picker_aus","efforts":["none","low"]}"#;
+const ANDERES_JA: &str =
+    r#"{"modell":"gpt-6-luna","verfuegbar":"ja","grund":null,"efforts":["none","low"]}"#;
+const QWEN_DENKT: &str = r#"{"modell":"qwen3:8b","verfuegbar":"ja","grund":null,"efforts":["off","minimal","low","medium","high"]}"#;
+const QWEN_OFF: &str = r#"{"modell":"qwen3:8b","verfuegbar":"ja","grund":null,"efforts":["off"]}"#;
+
+/// Steps 1 to 5d of a worker with the list `liste` in the world `w` for `harness` on `route`; the second value is whether
+/// the source was asked.
+fn als_worker(
+    w: &Path,
+    start_text: &str,
+    liste: Option<&modellwahl::Liste>,
+    einst: &str,
+) -> (Result<Lage, Fehler>, bool) {
+    let konfig = welt(w);
+    schreiben(&w.join("einst/e.json"), einst, 0o600);
+    let start = w.join("start/start.json");
+    schreiben(&start, start_text, 0o600);
+    let args = [start.into_os_string()];
+    let gefragt = std::cell::Cell::new(false);
+    let quelle = |s: &Startdatei, r: &Route, k: &Konfig, jetzt: i64| {
+        gefragt.set(true);
+        // the source gets the start, its route, the own configuration and the clock of now
+        assert_eq!(r.schluessel(), s.route());
+        assert_eq!(k.heim, w.join("heim"));
+        let d = jetzt_ms().expect("clock") - jetzt;
+        assert!((0..60_000).contains(&d), "{d}");
+        liste.cloned()
+    };
+    let l = pruefen_mit_wahl(
+        &args,
+        || Some(konfig.clone()),
+        || Ok(vorgabe_gleich()),
+        Some(&quelle),
+    );
+    (l, gefragt.get())
+}
+
+/// The folder mark of step 5b exists after the check.
+fn markiert(w: &Path) -> bool {
+    std::fs::read_to_string(w.join("zustand/ordnermarken.json"))
+        .is_ok_and(|t| t.contains(&w.join("arbeit").display().to_string()))
+}
+
+#[test]
+fn step_4b_lets_a_worker_pass_only_with_a_waehlbar_model_and_effort() {
+    let fall = |name: &str, harness: &str, route: &str, liste: Option<modellwahl::Liste>| {
+        let o = crate::testhilfe::Ordner::neu(name);
+        let w = o.0.clone();
+        let (l, gefragt) = als_worker(
+            &w,
+            &start_text(&w, harness, route, None),
+            liste.as_ref(),
+            EINST,
+        );
+        assert!(gefragt, "{name}: the source is asked");
+        let ergebnis = l.map(|l| l.denkt);
+        (ergebnis, markiert(&w), o)
+    };
+    // copilot: the model is waehlbar, the fallback effort none is neutral
+    let (e, mark, _o) = fall(
+        "w-gut",
+        "copilot",
+        "cloud-beispiel",
+        Some(liste_jetzt("copilot", SONNET_JA, 0)),
+    );
+    assert_eq!((e, mark), (Ok(true), true));
+    // no list, a list too old, a list from the future: nicht geprueft; no folder mark (step 5b is after 4b)
+    for (name, liste) in [
+        ("w-keine", None),
+        (
+            "w-alt",
+            Some(liste_jetzt(
+                "copilot",
+                SONNET_JA,
+                modellwahl::HOECHSTDAUER_MS + 60_000,
+            )),
+        ),
+        (
+            "w-zukunft",
+            Some(liste_jetzt("copilot", SONNET_JA, -60_000)),
+        ),
+        ("w-fremd", Some(liste_jetzt("pi", QWEN_DENKT, 0))),
+    ] {
+        let (e, mark, _o) = fall(name, "copilot", "cloud-beispiel", liste);
+        assert_eq!(
+            (e, mark),
+            (Err(Fehler::ModellwahlNichtGeprueft), false),
+            "{name}"
+        );
+    }
+    // the model is not available, or not in the list, or no entry is waehlbar
+    for (name, modelle) in [
+        ("w-nein", format!("{SONNET_NEIN},{ANDERES_JA}")),
+        ("w-fehlt", ANDERES_JA.to_owned()),
+        ("w-keine-waehlbar", SONNET_NEIN.to_owned()),
+    ] {
+        let (e, mark, _o) = fall(
+            name,
+            "copilot",
+            "cloud-beispiel",
+            Some(liste_jetzt("copilot", &modelle, 0)),
+        );
+        assert_eq!(
+            (e, mark),
+            (Err(Fehler::ModellNichtWaehlbar), false),
+            "{name}"
+        );
+    }
+    // pi: a model that thinks gives the provider file "reasoning": true, one with off alone does not
+    let (e, mark, _o) = fall(
+        "w-pi-denkt",
+        "pi",
+        "lokal-beispiel",
+        Some(liste_jetzt("pi", QWEN_DENKT, 0)),
+    );
+    assert_eq!((e, mark), (Ok(true), true));
+    let (e, _, _o) = fall(
+        "w-pi-off",
+        "pi",
+        "lokal-beispiel",
+        Some(liste_jetzt("pi", QWEN_OFF, 0)),
+    );
+    assert_eq!(e, Ok(false));
+}
+
+#[test]
+fn step_4b_checks_the_effort_after_the_model() {
+    let o = crate::testhilfe::Ordner::neu("w-effort");
+    let w = o.0.clone();
+    let text = format!(
+        r#"{{"fassung":2,"sitzung":"s-4","fortsetzung_von":null,"harness":"pi","modell":"qwen3:8b","route":"lokal-beispiel","kunde":"k-beispiel","arbeitsordner":"{}","effort":"low","name":null}}"#,
+        w.join("arbeit").display()
+    );
+    // the limit allows low for pi, so stage 18 of contract 1 passes and step 4b decides
+    let einst = EINST.replacen(
+        r#""kundendaten_an_cloud""#,
+        r#""effort":{"grenzen":[{"harness":"pi","erlaubt":["off","low"]}]},"kundendaten_an_cloud""#,
+        1,
+    );
+    let (l, _) = als_worker(&w, &text, Some(&liste_jetzt("pi", QWEN_OFF, 0)), &einst);
+    assert_eq!(l.map(|_| ()), Err(Fehler::EffortNichtWaehlbar));
+    assert!(!markiert(&w));
+    let (l, _) = als_worker(&w, &text, Some(&liste_jetzt("pi", QWEN_DENKT, 0)), &einst);
+    assert_eq!(l.map(|l| l.denkt), Ok(true));
+    // the model before the effort: a model that is not waehlbar with an effort that is not either
+    let ohne = r#"{"modell":"qwen3:8b","verfuegbar":"nein","grund":"kein_chat","efforts":["off"]}"#;
+    let anderes = r#"{"modell":"granite4:micro","verfuegbar":"ja","grund":null,"efforts":["off"]}"#;
+    let o2 = crate::testhilfe::Ordner::neu("w-effort-2");
+    let w2 = o2.0.clone();
+    let text2 = text.replace(
+        &w.join("arbeit").display().to_string(),
+        &w2.join("arbeit").display().to_string(),
+    );
+    let (l, _) = als_worker(
+        &w2,
+        &text2,
+        Some(&liste_jetzt("pi", &format!("{ohne},{anderes}"), 0)),
+        &einst,
+    );
+    assert_eq!(l.map(|_| ()), Err(Fehler::ModellNichtWaehlbar));
+}
+
+#[test]
+fn without_worker_step_4b_does_not_run() {
+    let o = crate::testhilfe::Ordner::neu("ohne-worker");
+    let w = &o.0;
+    let konfig = welt(w);
+    let start = w.join("start/start.json");
+    schreiben(
+        &start,
+        &start_text(w, "copilot", "cloud-beispiel", None),
+        0o600,
+    );
+    // no list anywhere: the start passes as before and nothing thinks
+    let l = pruefen_mit(
+        &[start.into_os_string()],
+        || Some(konfig.clone()),
+        || Ok(vorgabe_gleich()),
+    )
+    .expect("valid");
+    assert!(!l.denkt);
+    assert!(markiert(w));
+}
+
+#[test]
+fn a_clock_that_cannot_be_read_is_nicht_geprueft() {
+    let o = crate::testhilfe::Ordner::neu("w-uhr");
+    let w = &o.0;
+    let l = lage(w, "copilot", "cloud-beispiel", None);
+    let route = l.route().expect("route");
+    let liste = liste_jetzt("copilot", SONNET_JA, 0);
+    let quelle = |_: &Startdatei, _: &Route, _: &Konfig, _: i64| Some(liste.clone());
+    assert_eq!(
+        modellwahl_pruefen(&l.start, &l.einst, route, &l.konfig, None, &quelle),
+        Err(Fehler::ModellwahlNichtGeprueft)
+    );
+    assert_eq!(
+        modellwahl_pruefen(&l.start, &l.einst, route, &l.konfig, jetzt_ms(), &quelle),
+        Ok(true)
+    );
+}
+
+#[test]
+fn the_list_of_copilot_is_the_file_of_the_holder_below_the_own_home() {
+    use std::os::unix::fs::PermissionsExt;
+    let o = crate::testhilfe::Ordner::neu("w-datei");
+    let w = &o.0;
+    let l = lage(w, "copilot", "cloud-beispiel", None);
+    let route = l.route().expect("route");
+    let jetzt = jetzt_ms().expect("clock");
+    assert_eq!(
+        modellliste(&l.start, route, &l.konfig, jetzt),
+        None,
+        "no file"
+    );
+    let datei = modellwahl::datei::copilot_pfad(&l.konfig.heim);
+    let ordner = datei.parent().expect("folder");
+    std::fs::create_dir_all(ordner).expect("folder");
+    std::fs::set_permissions(ordner, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    let inhalt = format!(
+        r#"{{"fassung":1,"harness":"copilot","anbieter":"copilot","quelle":"halter-get-models","stand":"gemessen","grund":null,"gemessen_ms":{jetzt},"verworfen":0,"abgeschnitten":false,"modelle":[{SONNET_JA}]}}"#
+    );
+    schreiben(&datei, &inhalt, 0o600);
+    let liste = modellliste(&l.start, route, &l.konfig, jetzt).expect("list");
+    assert!(liste.eintrag("claude-sonnet-5.5").is_some());
+    std::fs::set_permissions(ordner, std::fs::Permissions::from_mode(0o755)).expect("mode");
+    assert_eq!(
+        modellliste(&l.start, route, &l.konfig, jetzt),
+        None,
+        "folder 0755"
+    );
 }

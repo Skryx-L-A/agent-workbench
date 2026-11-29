@@ -902,7 +902,7 @@ Entwurf E8 (Außentest, unten).
 | 3 | zuerst die eigene Konfiguration lesen (siehe „Eigene Konfiguration“), dann die Einstellungsdatei lesen und nach Vertrag 2 prüfen | 78, `lauf.konfig_fehlt` oder `lauf.konfig_kaputt`; dann 78, `lauf.einst_unlesbar` oder der `einst.*`-Code |
 | 4 | Startdatei mit `lesen_datei` und `pruefen` prüfen (zweite Linie) | 65, der `start.*`-Code |
 | 4a | lokale Route: Die Route hat `ziel` und `modell` (fehlen bei Einstellungen der Fassung 1) | 78, `lauf.ziel_fehlt` |
-| 4b | nur Worker: Modell und weitergegebener Effort sind nach Vertrag `modellwahl` wählbar (nur mit `--worker`; Abschnitt „Modell oder Effort beim Worker nicht wählbar“; nicht gebaut) | 69, `lauf.modellwahl_nicht_geprueft`, `lauf.modell_nicht_waehlbar` oder `lauf.effort_nicht_waehlbar` |
+| 4b | nur Worker: Modell und weitergegebener Effort sind nach Vertrag `modellwahl` wählbar (nur mit `--worker`; Abschnitt „Modell oder Effort beim Worker nicht wählbar“; gebaut, nach der Prüfung der Vorgabe der Firma und vor Schritt 5; alt: „nicht gebaut“) | 69, `lauf.modellwahl_nicht_geprueft`, `lauf.modell_nicht_waehlbar` oder `lauf.effort_nicht_waehlbar` |
 | 5 | Arbeitsordner existiert und ist ein Ordner | 65, `lauf.ordner_fehlt` |
 | 5a | nur mit `marker`: Zählordner mit `O_NOFOLLOW` öffnen; er existiert, ist ein Ordner, gehört der eigenen Kennung und hat Modus genau 0700 | 73, `lauf.marker_ordner` |
 | 5b | Ordnermarke prüfen und schreiben (siehe „Ordnermarke“) | 78, `lauf.ordner_marke_kaputt` (auch die weiteren Wege unter „Prüfung in Schritt 5b“); 78, `lauf.ordner_marke_kennung`; 77, `lauf.ordner_anderer_kunde`; 77, `lauf.ordner_hoeher_markiert` |
@@ -939,6 +939,9 @@ verbietet den Start), 78 `EX_CONFIG` (auch die eigene Konfiguration fehlt oder i
 | `lauf.konfig_kaputt` | `Konfigurationsdatei nicht lesbar oder ungueltig` |
 | `lauf.einst_unlesbar` | `Einstellungsdatei nicht lesbar` |
 | `lauf.ziel_fehlt` | `Route ohne Ziel` |
+| `lauf.modellwahl_nicht_geprueft` | `Modellliste nicht geprueft` |
+| `lauf.modell_nicht_waehlbar` | `Modell nicht waehlbar` |
+| `lauf.effort_nicht_waehlbar` | `Effort fuer dieses Modell nicht waehlbar` |
 | `lauf.ordner_fehlt` | `Arbeitsordner fehlt oder ist kein Ordner` |
 | `lauf.marker_ordner` | `Zaehlordner fehlt, ist fremd, nicht 0700 oder ein Verweis` |
 | `lauf.ordner_marke_kaputt` | `Ordnermarke unlesbar oder beschaedigt` |
@@ -1176,7 +1179,10 @@ Anforderung kommt beim Stellvertreter des Dienstes an und die Antwort beim Agent
 Herkunft: Entscheid des Betreibers, 28.11.2026: „Bei einem Worker soll das Starten nicht funktionieren. Da bekommt der Orchestrator
 dann einen Fehler zurück.“ Welche Modelle und Efforts wählbar sind, legt der Vertrag `modellwahl` fest (`rust/spec/modellwahl/README.md`).
 Dieser Abschnitt legt fest: die Option `--worker`, Schritt 4b von „Lauf starten“ mit drei Codes, einen Code des Dienstes für einen
-Worker ohne Modell und die Frist, mit der der Dienst auf das Ergebnis eines Worker-Starts wartet. Gebaut ist davon nichts.
+Worker ohne Modell und die Frist, mit der der Dienst auf das Ergebnis eines Worker-Starts wartet. Gebaut sind die Option `--worker`,
+Schritt 4b und die Startform `pi` mit `reasoning` in „Lauf starten“ (`rust/crates/lauf/src/ablauf.rs`, `aufruf_lesen` und
+`modellwahl_pruefen`) mit dem gemeinsamen Leser `rust/crates/modellwahl`. Nicht gebaut sind `worker_ohne_modell`, das Setzen der Option
+durch den Dienst und die Frist des Dienstes. alt: „Gebaut ist davon nichts.“
 
 **Option `--worker`** (Entscheid des Betreibers, 28.11.2026). Bis heute erkennt „Lauf starten“ keinen Worker; nur der Dienst kennt ihn
 (Vertrag `stelle`, Abschnitt 15.2; Vertrag `dienst`, DI-L1 Punkt 1). Die Start-Struktur bleibt so; das Merkmal steht im Aufruf:
@@ -1191,7 +1197,11 @@ Worker ohne Modell und die Frist, mit der der Dienst auf das Ergebnis eines Work
 
 **Startform `pi` mit `reasoning`** (Entscheid des Betreibers, 28.11.2026; Bedarf an die Startform von `pi`): Die Anbieter-Datei trägt am
 Modell `"reasoning": true`, wenn die Liste nach Vertrag `modellwahl` für dieses Modell `thinking` meldet. Ohne das bietet pi nur `off`
-an (gemessen mit pi 1.7.0, Vertrag `modellwahl`, Abschnitt 8). Gebaut ist das nicht.
+an (gemessen mit pi 1.7.0, Vertrag `modellwahl`, Abschnitt 8). Gebaut (`harness::pi_anbieter`): Mit `--worker` trägt das Modell
+`"reasoning": true`, wenn der Eintrag des Modells in der gemessenen Liste mehr als `off` nennt (`modellwahl::Eintrag::denkt`); sonst
+fehlt der Schlüssel wie bisher. alt: „Gebaut ist das nicht.“ Ohne `--worker` gilt es nicht: Dort misst „Lauf starten“ nichts, und ohne
+die Option ändert sich nichts (Option nur strenger). Eine eigene Messung beim Start des Menschen brächte einen Netzabruf und eine neue
+Fehlerquelle in jeden Start; ob der Dienst das Merkmal dafür künftig mitgibt, ist offen (OPEN 46).
 
 **Schritt 4b** (nach Schritt 4a, vor Schritt 5; nur für einen Worker). Das Programm liest die erkannte Liste des Harness nach Vertrag
 `modellwahl` und prüft zuerst `modell` des Starts, dann den weitergegebenen Effort (Abschnitt „Effort immer ausdrücklich“). Es gibt
@@ -1210,6 +1220,21 @@ Datei geschrieben; die Ordnermarke (Schritt 5b) bleibt unberührt.
   (Stufe 18 hat sie schon geprüft).
 - Die stderr-Zeile und die Code-Zeile auf der Verbindung folgen „stderr-Zeile und Kindende“ und „Meldung an den Dienst“, etwa
   `69 lauf.modell_nicht_waehlbar`. Die Zeilen nennen weder das Modell noch den Effort.
+- **Gebaut** (Entscheid des Betreibers, 28.11.2026). Die Liste kommt aus dem Leser `rust/crates/modellwahl` (`liste_fuer`): bei
+  `copilot` die Datei des Halters unter `heim` der eigenen Konfiguration mit der Leser-Regel (Vertrag `modellwahl`, Abschnitt 1, „Ort“),
+  bei `pi` und `opencode` auf einer lokalen Route die Messung des Ziels der Route (`GET <ziel>/models` und `GET /api/tags`, je 2 s,
+  ohne Schlüssel, ohne Faden; Vertrag `modellwahl`, Abschnitt 3). Ein anderer Harness (auch `claude`) und `pi` oder `opencode` auf einer
+  Cloud-Route haben keine Liste und enden mit `lauf.modellwahl_nicht_geprueft`. Eine Uhr vor 1970 gilt ebenso als „nicht geprüft“. Das
+  Modell eines Starts ohne Modell zählt als fehlend. Die Prüfung steht nach der Prüfung der Vorgabe der Firma (Code `lauf.vorgabe_*`,
+  im Code ebenfalls „step 4b“ genannt) und vor Schritt 5.
+- **Fälle** (`faelle/`, `erwartet/`, Läufer `rust/crates/lauf/tests/faelle.rs` mit `<meldung>` im argv, `modellliste` und
+  `lokaler_server` in `lage`, `meldung` und `ohne_marke` in `erwartet`): `aufruf-worker-ohne-meldung`, `aufruf-worker-allein`,
+  `aufruf-worker-nach-startdatei`, `aufruf-worker-vor-meldung`, `aufruf-worker-doppelt`, `aufruf-worker-als-startdatei` (je 64
+  `lauf.aufruf`); `aufruf-worker-copilot-waehlbar` (Start); `aufruf-worker-copilot-keine-liste`, `-zu-alt`, `-zukunft`, `-ordner-0755`,
+  `-datei-0644`, `-verweis` (je `lauf.modellwahl_nicht_geprueft`); `aufruf-worker-copilot-modell-nein`, `-modell-fehlt`
+  (`lauf.modell_nicht_waehlbar`); `aufruf-worker-copilot-effort` (`lauf.effort_nicht_waehlbar`); `aufruf-worker-pi-denkt` (Anbieter-Datei
+  mit `"reasoning": true`); `aufruf-worker-pi-server-aus` (`lauf.modellwahl_nicht_geprueft`); Gegenproben ohne `--worker`:
+  `aufruf-ohne-worker-copilot-keine-liste` (Start wie bisher) und `aufruf-ohne-worker-pi-denkt` (Anbieter-Datei ohne `reasoning`).
 - Ohne Merkmal Worker (vom Menschen gestartete Sitzung, auch ein Orchestrator) läuft Schritt 4b nicht. Den Rückfall entscheidet der
   Dienst vor dem Schreiben der Startdatei (Vertrag `modellwahl`, Abschnitt 5): das Modell der Route, sonst das des Starts, ohne Effort,
   mit passender Grenze der neutrale Effort. Der Weg ohne Modell des Nachtrags zum Start ohne Modell ist nicht der Rückfall (Entscheid
@@ -2121,6 +2146,13 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
 ```
 
 ## OPEN
+46. **Schritt 4b: offene Grenzen (28.11.2026).** (a) `reasoning` ohne `--worker`: Beim Start des Menschen misst „Lauf starten“ nichts,
+    die Anbieter-Datei bleibt ohne `reasoning`, und ein `--thinking` über `off` bleibt dort ohne Wirkung (Vertrag `modellwahl`, Abschnitt
+    8). Ob der Dienst dafür die Messung oder ein Merkmal mitgibt, ist eine Entscheidung des Betreibers. (b) Ein lokaler Server, der für
+    `GET /models` einen Schlüssel verlangt, antwortet ohne Schlüssel nicht mit 200; ein Worker endet dann mit
+    `lauf.modellwahl_nicht_geprueft`. Der Leser sendet bewusst keinen Schlüssel. (c) Ein Ziel mit `https` ist gebaut (Truststore des
+    Systems), aber nur der Fehlweg ist gemessen. (d) Die Auflösung eines Namens hat keine eigene Frist; ein Ziel `127.0.0.1` löst ohne
+    Abfrage auf. (e) Ein Worker mit `claude` endet immer mit `lauf.modellwahl_nicht_geprueft`, denn `claude` hat keine Liste.
 2. **Eigentümer des Socket-Ordners.** Vertrag 4 (Stand vom 20.11.2026) sagt, der Ordner „gehört nicht der Kennung des
    Agenten“. In Fassung 1 haben Programm, Such-Prozess und Agent dieselbe Kennung; der Ordner gehört ihr zwangsläufig.
    Ihn schützt dann allein, dass er außerhalb des Einschlusses liegt und nie eingebunden wird. Der Satz in Vertrag 4

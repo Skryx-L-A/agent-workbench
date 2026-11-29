@@ -1,0 +1,50 @@
+{
+ "exec": "pi",
+ "harness_argv": [
+  "pi",
+  "--provider",
+  "wb-lokal",
+  "--model",
+  "qwen3:8b",
+  "--session-id",
+  "<harness-kennung>"
+ ],
+ "stderr": "",
+ "suche_gestartet": true,
+ "gespraeche_danach": {
+  "s-2": {
+   "fassung": 1,
+   "harness": "pi",
+   "arbeitsordner": "/heim/beispiel/projekt",
+   "route": "lokal-beispiel",
+   "kunde": "k-beispiel",
+   "kennung": "<harness-kennung>"
+  }
+ },
+ "zustandsordner_beim_start": "leer",
+ "harness_zeile": {
+  "aktionsname": "lauf.harness",
+  "argv": "pi --provider --model qwen3:8b --session-id",
+  "effort": null,
+  "ergebnis": "vor_uebergabe",
+  "fassung": 2,
+  "harness": "pi",
+  "modell": "qwen3:8b",
+  "route": "lokal-beispiel",
+  "sitzung": "s-2"
+ },
+ "anbieter": {
+  "providers": {
+   "wb-lokal": {
+    "baseUrl": "http://127.0.0.1:11434/v1",
+    "api": "openai-completions",
+    "apiKey": "wb-ohne-schluessel",
+    "models": [
+     {
+      "id": "qwen3:8b"
+     }
+    ]
+   }
+  }
+ }
+}

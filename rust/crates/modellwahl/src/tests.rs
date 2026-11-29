@@ -1,0 +1,1061 @@
+//! The 74 cases of the contract `modellwahl` through the reader, the reader rule of the file of `copilot` and the
+//! measurement of a local server against a stand-in.
+
+use std::path::{Path, PathBuf};
+
+use einstellungen::json::{Wert, feld};
+
+use super::*;
+use crate::lokal::{Abruf, Lokal};
+
+const SPEC: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/modellwahl");
+
+fn json(p: &Path) -> Wert {
+    einstellungen::json::lesen(&std::fs::read(p).expect("read")).expect("json")
+}
+
+fn f<'a>(w: &'a Wert, name: &str) -> &'a Wert {
+    match w {
+        Wert::Objekt(o) => feld(o, name).unwrap_or_else(|| panic!("field {name}")),
+        _ => panic!("no object at {name}"),
+    }
+}
+
+fn text(w: &Wert) -> Option<&str> {
+    match w {
+        Wert::Text(t) => Some(t),
+        _ => None,
+    }
+}
+
+fn zahl(w: &Wert) -> Option<i64> {
+    match w {
+        Wert::Ganzzahl(t) => t.parse().ok(),
+        _ => None,
+    }
+}
+
+/// One call of a case: `status` `null` is a server that is not reachable.
+fn abruf(w: &Wert) -> Abruf {
+    match zahl(f(w, "status")) {
+        None => Abruf::NichtErreichbar,
+        Some(s) => Abruf::Antwort {
+            status: u16::try_from(s).expect("status"),
+            koerper: Some(f(w, "koerper").clone()),
+        },
+    }
+}
+
+/// The result of a case of the kind `wahl` in the words of `erwartet/`.
+fn wahl(fall: &Wert) -> Vec<(String, Option<String>)> {
+    let liste = match f(fall, "liste") {
+        Wert::Null => None,
+        w => aus_wert(w),
+    };
+    let s = f(fall, "start");
+    let harness = text(f(s, "harness")).expect("harness");
+    let modell = text(f(s, "modell"));
+    let effort = text(f(s, "effort"));
+    let worker = matches!(f(s, "worker"), Wert::Bool(true));
+    let grenze = matches!(f(s, "grenze"), Wert::Bool(true));
+    let jetzt = zahl(f(fall, "jetzt_ms")).expect("jetzt");
+    let l = lage(liste.as_ref(), harness, modell, effort, jetzt);
+    let o = |x: &str| Some(x.to_owned());
+    match entscheiden(l, worker, modell, text(f(s, "route_modell")), grenze) {
+        Entscheid::Start => vec![
+            ("ergebnis".into(), o("start")),
+            ("modell".into(), modell.map(str::to_owned)),
+            ("effort".into(), effort.map(str::to_owned)),
+        ],
+        Entscheid::Abbruch(code) => vec![
+            ("ergebnis".into(), o("abbruch")),
+            ("exit".into(), Some(EXIT_ABBRUCH.to_string())),
+            ("code".into(), o(code)),
+        ],
+        Entscheid::Rueckfall {
+            weg,
+            modell,
+            hinweis,
+        } => vec![
+            ("ergebnis".into(), o("rueckfall")),
+            ("weg".into(), o(weg.wort())),
+            ("modell".into(), Some(modell)),
+            ("hinweis".into(), o(hinweis)),
+        ],
+    }
+}
+
+/// The expected object of a case in the same words: every field, a text, a number or `null`.
+fn erwartet_worte(w: &Wert) -> Vec<(String, Option<String>)> {
+    let Wert::Objekt(o) = w else {
+        panic!("expected object");
+    };
+    o.iter()
+        .map(|(k, v)| {
+            let wert = match v {
+                Wert::Null => None,
+                Wert::Text(t) | Wert::Ganzzahl(t) => Some(t.clone()),
+                andere => panic!("value {andere:?}"),
+            };
+            (k.clone(), wert)
+        })
+        .collect()
+}
+
+fn sortiert(mut v: Vec<(String, Option<String>)>) -> Vec<(String, Option<String>)> {
+    v.sort();
+    v
+}
+
+#[test]
+fn the_74_cases_of_the_contract_run_through_the_reader() {
+    let mut namen: Vec<PathBuf> = std::fs::read_dir(Path::new(SPEC).join("faelle"))
+        .expect("faelle")
+        .map(|e| e.expect("entry").path())
+        .collect();
+    namen.sort();
+    let (mut listen, mut messungen, mut copilot, mut wahlen) = (0, 0, 0, 0);
+    let mut fehler = Vec::new();
+    for pfad in &namen {
+        let name = pfad
+            .file_name()
+            .expect("name")
+            .to_string_lossy()
+            .into_owned();
+        let fall = json(pfad);
+        let soll = json(&Path::new(SPEC).join("erwartet").join(&name));
+        match text(f(&fall, "art")) {
+            Some("liste") => {
+                listen += 1;
+                let gilt = aus_wert(f(&fall, "liste")).is_some();
+                let soll_gilt = matches!(f(&soll, "gueltig"), Wert::Bool(true));
+                if !soll_gilt {
+                    assert_eq!(text(f(&soll, "code")), Some(CODE_UNGUELTIG), "{name}");
+                }
+                if gilt != soll_gilt {
+                    fehler.push(format!("{name}: gueltig {gilt}"));
+                }
+            }
+            Some("messung") => {
+                messungen += 1;
+                let Some(erw) = aus_wert(f(&soll, "liste")) else {
+                    fehler.push(format!("{name}: expected list invalid for the reader"));
+                    continue;
+                };
+                let harness = text(f(&fall, "harness")).expect("harness");
+                if harness == "copilot" {
+                    // the measurement of copilot is the writer of the holder (`halter::modellwahl::liste`, checked by
+                    // `modellwahl::tests::faelle_messung_copilot` of the crate halter); the reader takes its list
+                    copilot += 1;
+                    if erw.harness() != "copilot" || erw.anbieter() != ANBIETER_COPILOT {
+                        fehler.push(format!("{name}: provider"));
+                    }
+                    continue;
+                }
+                let lokal = Lokal::aus(harness).expect("local harness");
+                let tags = match f(&fall, "api_tags") {
+                    Wert::Null => None,
+                    w => Some(abruf(w)),
+                };
+                let ist = lokal::liste(
+                    lokal,
+                    &abruf(f(&fall, "v1_models")),
+                    tags.as_ref(),
+                    zahl(f(&fall, "gemessen_ms")).expect("time"),
+                );
+                if ist != erw {
+                    fehler.push(format!("{name}: {ist:?}"));
+                }
+            }
+            Some("wahl") => {
+                wahlen += 1;
+                let ist = sortiert(wahl(&fall));
+                let erw = sortiert(erwartet_worte(&soll));
+                if ist != erw {
+                    fehler.push(format!("{name}: {ist:?} != {erw:?}"));
+                }
+            }
+            andere => fehler.push(format!("{name}: kind {andere:?}")),
+        }
+    }
+    assert!(fehler.is_empty(), "{fehler:#?}");
+    assert_eq!(
+        (namen.len(), listen, messungen, copilot, wahlen),
+        (74, 18, 15, 7, 41)
+    );
+}
+
+/// A valid list of `harness` with the given entries as JSON text.
+fn liste_text(harness: &str, gemessen_ms: i64, modelle: &str) -> String {
+    let (anbieter, quelle) = if harness == "copilot" {
+        ("copilot", "halter-get-models")
+    } else {
+        ("wb-lokal", "lokal-api-tags")
+    };
+    format!(
+        "{{\"fassung\":1,\"harness\":\"{harness}\",\"anbieter\":\"{anbieter}\",\"quelle\":\"{quelle}\",\"stand\":\"gemessen\",\"grund\":null,\"gemessen_ms\":{gemessen_ms},\"verworfen\":0,\"abgeschnitten\":false,\"modelle\":[{modelle}]}}"
+    )
+}
+
+const LUNA: &str = "{\"modell\":\"gpt-6-luna\",\"verfuegbar\":\"ja\",\"grund\":null,\"efforts\":[\"none\",\"low\",\"medium\"]}";
+
+#[test]
+fn every_part_of_the_schema_is_checked() {
+    let gut = liste_text("copilot", 1000, LUNA);
+    assert!(lesen(gut.as_bytes()).is_ok());
+    // the provider at its limits: 64 characters, digits and separators after the first one; all seven efforts
+    for gilt in [
+        gut.replace(
+            "\"anbieter\":\"copilot\"",
+            &format!("\"anbieter\":\"{}\"", "a".repeat(64)),
+        ),
+        gut.replace("\"anbieter\":\"copilot\"", "\"anbieter\":\"0a._-9\""),
+        gut.replace(
+            "\"efforts\":[\"none\",\"low\",\"medium\"]",
+            "\"efforts\":[\"none\",\"minimal\",\"low\",\"medium\",\"high\",\"xhigh\",\"max\"]",
+        ),
+    ] {
+        assert!(lesen(gilt.as_bytes()).is_ok(), "{gilt}");
+    }
+    let schlecht = [
+        gut.replace("\"anbieter\":\"copilot\"", "\"anbieter\":\"coPilot\""),
+        gut.replace("\"anbieter\":\"copilot\"", "\"anbieter\":\"co pilot\""),
+        gut.replace("\"anbieter\":\"copilot\"", "\"anbieter\":\"-copilot\""),
+        gut.replace("\"fassung\":1", "\"fassung\":2"),
+        gut.replace("\"fassung\":1", "\"fassung\":1.0"),
+        gut.replace("\"fassung\":1", "\"fassung\":\"1\""),
+        gut.replace("\"harness\":\"copilot\"", "\"harness\":\"claude\""),
+        gut.replace("\"anbieter\":\"copilot\"", "\"anbieter\":\"Copilot\""),
+        gut.replace("\"anbieter\":\"copilot\"", "\"anbieter\":\".copilot\""),
+        gut.replace("\"anbieter\":\"copilot\"", &format!("\"anbieter\":\"{}\"", "a".repeat(65))),
+        gut.replace("\"anbieter\":\"copilot\"", "\"anbieter\":\"\""),
+        gut.replace("\"anbieter\":\"copilot\"", "\"anbieter\":1"),
+        gut.replace("\"quelle\":\"halter-get-models\"", "\"quelle\":\"lokal-api-tags\""),
+        gut.replace("\"quelle\":\"halter-get-models\"", "\"quelle\":\"andere\""),
+        gut.replace("\"stand\":\"gemessen\"", "\"stand\":\"geprueft\""),
+        gut.replace("\"grund\":null,\"gemessen_ms\"", "\"grund\":\"keine_messung\",\"gemessen_ms\""),
+        gut.replace("\"grund\":null,\"gemessen_ms\"", "\"grund\":\"anders\",\"gemessen_ms\""),
+        gut.replace("\"gemessen_ms\":1000", "\"gemessen_ms\":-1"),
+        gut.replace("\"gemessen_ms\":1000", "\"gemessen_ms\":9007199254740992"),
+        gut.replace("\"gemessen_ms\":1000", "\"gemessen_ms\":null"),
+        gut.replace("\"gemessen_ms\":1000", "\"gemessen_ms\":\"1000\""),
+        gut.replace("\"verworfen\":0", "\"verworfen\":-1"),
+        gut.replace("\"verworfen\":0", "\"verworfen\":1000001"),
+        gut.replace("\"abgeschnitten\":false", "\"abgeschnitten\":0"),
+        format!("{}}}", gut.replace("\"modelle\":[", "\"modelle\":{\"a\":[")),
+        gut.replace(",\"modelle\"", ",\"mehr\":1,\"modelle\""),
+        gut.replace("\"verworfen\":0,", ""),
+        gut.replace("\"verfuegbar\":\"ja\"", "\"verfuegbar\":\"vielleicht\""),
+        gut.replace("\"verfuegbar\":\"ja\",\"grund\":null", "\"verfuegbar\":\"ja\",\"grund\":\"picker_aus\""),
+        gut.replace("\"efforts\":[\"none\",\"low\",\"medium\"]", "\"efforts\":[\"low\",\"none\"]"),
+        gut.replace("\"efforts\":[\"none\",\"low\",\"medium\"]", "\"efforts\":[\"low\",\"low\"]"),
+        gut.replace("\"efforts\":[\"none\",\"low\",\"medium\"]", "\"efforts\":[\"off\"]"),
+        gut.replace("\"efforts\":[\"none\",\"low\",\"medium\"]", "\"efforts\":[\"turbo\"]"),
+        gut.replace("\"efforts\":[\"none\",\"low\",\"medium\"]", "\"efforts\":\"low\""),
+        gut.replace("\"efforts\":[\"none\",\"low\",\"medium\"]", "\"efforts\":[\"none\",\"minimal\",\"low\",\"medium\",\"high\",\"xhigh\",\"max\",\"off\"]"),
+        gut.replace(",\"efforts\"", ",\"mehr\":1,\"efforts\""),
+        gut.replace("\"modell\":\"gpt-6-luna\"", "\"modell\":\"gpt-6-luna\",\"modell\":\"b\""),
+        gut.replace("\"modell\":\"gpt-6-luna\"", "\"modell\":\"\""),
+        gut.replace("\"modell\":\"gpt-6-luna\"", "\"modell\":1"),
+        gut.replace("\"modell\":\"gpt-6-luna\"", "\"modell\":\"ghp_abcdef\""),
+        liste_text("copilot", 1000, &format!("{LUNA},{LUNA}")),
+        format!("{gut} x"),
+        format!("\u{feff}{gut}"),
+        "[]".to_owned(),
+    ];
+    for s in &schlecht {
+        assert_eq!(lesen(s.as_bytes()), Err(Ungueltig), "{s}");
+    }
+    // 200 entries are valid, 201 are not
+    let eintraege = |n: usize| {
+        (0..n)
+            .map(|i| {
+                format!(
+                    "{{\"modell\":\"m{i}\",\"verfuegbar\":\"ja\",\"grund\":null,\"efforts\":[]}}"
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    assert!(lesen(liste_text("pi", 1, &eintraege(200)).as_bytes()).is_ok());
+    assert!(lesen(liste_text("pi", 1, &eintraege(201)).as_bytes()).is_err());
+}
+
+#[test]
+fn the_rules_of_state_and_reason() {
+    let leer = |stand: &str, grund: &str, zeit: &str, modelle: &str| {
+        format!(
+            "{{\"fassung\":1,\"harness\":\"pi\",\"anbieter\":\"wb-lokal\",\"quelle\":\"lokal-v1-models\",\"stand\":\"{stand}\",\"grund\":{grund},\"gemessen_ms\":{zeit},\"verworfen\":0,\"abgeschnitten\":false,\"modelle\":[{modelle}]}}"
+        )
+    };
+    let m = "{\"modell\":\"qwen3:8b\",\"verfuegbar\":\"ja\",\"grund\":null,\"efforts\":null}";
+    assert!(lesen(leer("nicht_geprueft", "\"keine_messung\"", "null", "").as_bytes()).is_ok());
+    assert!(lesen(leer("nicht_geprueft", "\"antwort_ungueltig\"", "5", "").as_bytes()).is_ok());
+    assert!(
+        lesen(leer("nicht_geprueft", "\"quelle_nicht_erreichbar\"", "5", "").as_bytes()).is_ok()
+    );
+    assert!(lesen(leer("gemessen", "null", "5", m).as_bytes()).is_ok());
+    for s in [
+        leer("nicht_geprueft", "\"keine_messung\"", "5", ""),
+        leer("nicht_geprueft", "\"antwort_ungueltig\"", "null", ""),
+        leer("nicht_geprueft", "null", "5", ""),
+        leer("nicht_geprueft", "\"antwort_ungueltig\"", "5", m),
+        leer("gemessen", "\"antwort_ungueltig\"", "5", m),
+        leer("gemessen", "null", "null", m),
+    ] {
+        assert!(lesen(s.as_bytes()).is_err(), "{s}");
+    }
+    // the reasons of the table per harness
+    let e = |v: &str, g: &str| {
+        format!("{{\"modell\":\"m\",\"verfuegbar\":\"{v}\",\"grund\":{g},\"efforts\":null}}")
+    };
+    for (h, v, g, gilt) in [
+        ("copilot", "nein", "\"policy_disabled\"", true),
+        ("copilot", "nein", "\"policy_anderer\"", true),
+        ("copilot", "nein", "\"picker_aus\"", true),
+        ("copilot", "nicht_geprueft", "\"policy_fehlt\"", true),
+        ("copilot", "nicht_geprueft", "\"picker_fehlt\"", true),
+        ("copilot", "nein", "\"kein_chat\"", false),
+        ("copilot", "nein", "null", false),
+        ("copilot", "nicht_geprueft", "\"picker_aus\"", false),
+        ("copilot", "nein", "\"picker_fehlt\"", false),
+        ("pi", "nein", "\"kein_chat\"", true),
+        ("opencode", "nein", "\"kein_chat\"", true),
+        ("pi", "nein", "\"picker_aus\"", false),
+        ("pi", "nicht_geprueft", "\"policy_fehlt\"", false),
+        ("pi", "nicht_geprueft", "\"kein_chat\"", false),
+        ("pi", "ja", "\"kein_chat\"", false),
+    ] {
+        assert_eq!(
+            lesen(liste_text(h, 1, &e(v, g)).as_bytes()).is_ok(),
+            gilt,
+            "{h} {v} {g}"
+        );
+    }
+    // the efforts of opencode never hold off; those of pi never none
+    let ef = |h: &str, x: &str| {
+        lesen(
+            liste_text(
+                h,
+                1,
+                &format!(
+                    "{{\"modell\":\"m\",\"verfuegbar\":\"ja\",\"grund\":null,\"efforts\":[{x}]}}"
+                ),
+            )
+            .as_bytes(),
+        )
+        .is_ok()
+    };
+    assert!(ef("pi", "\"off\",\"minimal\""));
+    assert!(!ef("pi", "\"none\""));
+    assert!(ef("opencode", "\"none\",\"low\""));
+    assert!(!ef("opencode", "\"off\""));
+}
+
+#[test]
+fn the_name_rule() {
+    for gut in [
+        "gpt-6-luna",
+        "qwen3:8b",
+        "huihui_ai/qwen3-abliterated:4b",
+        "a",
+        &"a".repeat(19),
+    ] {
+        assert!(name_gilt(gut), "{gut}");
+    }
+    let lang = format!("{}b", vec!["a".repeat(15); 8].join("."));
+    assert!(name_gilt(&lang) && lang.len() == 128);
+    for schlecht in [
+        "",
+        "qwen3 8b",
+        "Ghp_abc",
+        "sk-abc",
+        "GITHUB_PAT_x",
+        "my-token",
+        "SECRET",
+        "apikey",
+        "session-1",
+        "credentials",
+        "modell\u{e4}",
+        &"a".repeat(20),
+        &format!("x.{}", "a".repeat(20)),
+        &format!("{lang}c"),
+    ] {
+        assert!(!name_gilt(schlecht), "{schlecht}");
+    }
+}
+
+fn gueltige(harness: &str, zeit: i64, modelle: &str) -> Liste {
+    lesen(liste_text(harness, zeit, modelle).as_bytes()).expect("valid")
+}
+
+#[test]
+fn the_rule_waehlbar_in_its_order() {
+    let ja_ohne = "{\"modell\":\"b\",\"verfuegbar\":\"ja\",\"grund\":null,\"efforts\":null}";
+    let nein =
+        "{\"modell\":\"n\",\"verfuegbar\":\"nein\",\"grund\":\"picker_aus\",\"efforts\":[\"low\"]}";
+    let l = gueltige("copilot", 1_000, &format!("{LUNA},{ja_ohne},{nein}"));
+    let c = |m: Option<&str>, e: Option<&str>, jetzt: i64| lage(Some(&l), "copilot", m, e, jetzt);
+    assert_eq!(c(Some("gpt-6-luna"), Some("low"), 1_000), Lage::Waehlbar);
+    assert_eq!(c(Some("gpt-6-luna"), None, 1_000), Lage::Waehlbar);
+    assert_eq!(c(Some("gpt-6-luna"), Some("none"), 1_000), Lage::Waehlbar);
+    // the neutral effort passes also without efforts; any other needs the list
+    assert_eq!(c(Some("b"), Some("none"), 1_000), Lage::Waehlbar);
+    assert_eq!(c(Some("b"), Some("low"), 1_000), Lage::EffortNichtWaehlbar);
+    assert_eq!(
+        c(Some("gpt-6-luna"), Some("high"), 1_000),
+        Lage::EffortNichtWaehlbar
+    );
+    // model before effort, exact names
+    assert_eq!(c(Some("n"), Some("high"), 1_000), Lage::ModellNichtWaehlbar);
+    assert_eq!(
+        c(Some("GPT-6-LUNA"), None, 1_000),
+        Lage::ModellNichtWaehlbar
+    );
+    assert_eq!(c(None, None, 1_000), Lage::ModellNichtWaehlbar);
+    // the longest age, inclusive at the border, and a time from the future
+    assert_eq!(
+        c(Some("gpt-6-luna"), None, 1_000 + HOECHSTDAUER_MS),
+        Lage::Waehlbar
+    );
+    assert_eq!(
+        c(Some("gpt-6-luna"), None, 1_001 + HOECHSTDAUER_MS),
+        Lage::NichtGeprueft
+    );
+    assert_eq!(c(Some("gpt-6-luna"), None, 999), Lage::NichtGeprueft);
+    assert_eq!(c(Some("gpt-6-luna"), None, i64::MIN), Lage::NichtGeprueft);
+    // another harness or no list
+    assert_eq!(
+        lage(Some(&l), "pi", Some("gpt-6-luna"), None, 1_000),
+        Lage::NichtGeprueft
+    );
+    assert_eq!(
+        lage(None, "copilot", Some("gpt-6-luna"), None, 1_000),
+        Lage::NichtGeprueft
+    );
+    // no entry with ja
+    let keine = gueltige("copilot", 1_000, nein);
+    assert_eq!(
+        lage(Some(&keine), "copilot", Some("n"), None, 1_000),
+        Lage::KeineWaehlbar
+    );
+    // a list of another provider is not the list of the harness
+    let fremd = lesen(
+        liste_text("copilot", 1_000, LUNA)
+            .replace("\"anbieter\":\"copilot\"", "\"anbieter\":\"anderer\"")
+            .as_bytes(),
+    )
+    .expect("valid");
+    assert_eq!(
+        lage(Some(&fremd), "copilot", Some("gpt-6-luna"), None, 1_000),
+        Lage::NichtGeprueft
+    );
+    // a list nicht_geprueft
+    let ng = lesen(
+        b"{\"fassung\":1,\"harness\":\"copilot\",\"anbieter\":\"copilot\",\"quelle\":\"halter-get-models\",\"stand\":\"nicht_geprueft\",\"grund\":\"antwort_ungueltig\",\"gemessen_ms\":1000,\"verworfen\":0,\"abgeschnitten\":false,\"modelle\":[]}",
+    )
+    .expect("valid");
+    assert_eq!(
+        lage(Some(&ng), "copilot", Some("gpt-6-luna"), None, 1_000),
+        Lage::NichtGeprueft
+    );
+    // pi: off is neutral; opencode has no neutral effort
+    let pi = gueltige(
+        "pi",
+        1_000,
+        "{\"modell\":\"q\",\"verfuegbar\":\"ja\",\"grund\":null,\"efforts\":[]}",
+    );
+    assert_eq!(
+        lage(Some(&pi), "pi", Some("q"), Some("off"), 1_000),
+        Lage::Waehlbar
+    );
+    assert_eq!(
+        lage(Some(&pi), "pi", Some("q"), Some("low"), 1_000),
+        Lage::EffortNichtWaehlbar
+    );
+    let oc = gueltige(
+        "opencode",
+        1_000,
+        "{\"modell\":\"q\",\"verfuegbar\":\"ja\",\"grund\":null,\"efforts\":[]}",
+    );
+    assert_eq!(
+        lage(Some(&oc), "opencode", Some("q"), Some("none"), 1_000),
+        Lage::EffortNichtWaehlbar
+    );
+    assert_eq!(
+        lage(Some(&oc), "opencode", Some("q"), None, 1_000),
+        Lage::Waehlbar
+    );
+}
+
+#[test]
+fn codes_notes_and_the_fallback() {
+    let alle = [
+        Lage::NichtGeprueft,
+        Lage::KeineWaehlbar,
+        Lage::ModellNichtWaehlbar,
+        Lage::EffortNichtWaehlbar,
+        Lage::Waehlbar,
+    ];
+    let codes: Vec<_> = alle.iter().map(|l| l.worker_code()).collect();
+    assert_eq!(
+        codes,
+        [
+            Some("lauf.modellwahl_nicht_geprueft"),
+            Some("lauf.modell_nicht_waehlbar"),
+            Some("lauf.modell_nicht_waehlbar"),
+            Some("lauf.effort_nicht_waehlbar"),
+            None
+        ]
+    );
+    let hinweise: Vec<_> = alle.iter().map(|l| l.hinweis()).collect();
+    assert_eq!(
+        hinweise,
+        [
+            Some("modellwahl.nicht_geprueft"),
+            Some("modellwahl.keine_waehlbar"),
+            Some("modellwahl.modell_nicht_waehlbar"),
+            Some("modellwahl.effort_nicht_waehlbar"),
+            None
+        ]
+    );
+    assert_eq!(
+        entscheiden(Lage::NichtGeprueft, true, None, Some("r"), true),
+        Entscheid::Abbruch("lauf.modellwahl_nicht_geprueft")
+    );
+    assert_eq!(
+        entscheiden(Lage::Waehlbar, true, Some("m"), None, false),
+        Entscheid::Start
+    );
+    assert_eq!(
+        entscheiden(Lage::NichtGeprueft, false, None, Some("r"), true),
+        Entscheid::Start
+    );
+    assert_eq!(
+        entscheiden(Lage::Waehlbar, false, Some("m"), Some("r"), true),
+        Entscheid::Start
+    );
+    assert_eq!(
+        entscheiden(Lage::EffortNichtWaehlbar, false, Some("m"), None, false),
+        Entscheid::Rueckfall {
+            weg: Weg::OhneEffort,
+            modell: "m".into(),
+            hinweis: "modellwahl.effort_nicht_waehlbar"
+        }
+    );
+    assert_eq!(
+        entscheiden(Lage::KeineWaehlbar, false, Some("m"), Some("r"), true),
+        Entscheid::Rueckfall {
+            weg: Weg::NeutralerEffort,
+            modell: "r".into(),
+            hinweis: "modellwahl.keine_waehlbar"
+        }
+    );
+    assert_eq!(Weg::OhneEffort.wort(), "ohne_effort");
+    assert_eq!(Weg::NeutralerEffort.wort(), "neutraler_effort");
+    assert_eq!(
+        (
+            neutraler_effort("copilot"),
+            neutraler_effort("pi"),
+            neutraler_effort("opencode")
+        ),
+        (Some("none"), Some("off"), None)
+    );
+    assert_eq!(
+        (
+            anbieter("copilot"),
+            anbieter("pi"),
+            anbieter("opencode"),
+            anbieter("claude")
+        ),
+        (Some("copilot"), Some("wb-lokal"), Some("wb-lokal"), None)
+    );
+    assert_eq!(werte("claude"), &[] as &[&str]);
+}
+
+#[test]
+fn an_entry_thinks_with_more_than_off() {
+    let e = |ef: Option<Vec<&'static str>>| Eintrag {
+        modell: "q".into(),
+        verfuegbar: Verfuegbar::Ja,
+        grund: None,
+        efforts: ef,
+    };
+    assert!(e(Some(vec!["off", "minimal"])).denkt());
+    assert!(e(Some(vec!["low"])).denkt());
+    assert!(!e(Some(vec!["off"])).denkt());
+    assert!(!e(Some(vec![])).denkt());
+    assert!(!e(None).denkt());
+    let l = gueltige(
+        "pi",
+        1,
+        "{\"modell\":\"q\",\"verfuegbar\":\"ja\",\"grund\":null,\"efforts\":[\"off\",\"low\"]}",
+    );
+    let q = l.eintrag("q").expect("entry");
+    assert_eq!(
+        (q.modell(), q.verfuegbar(), q.grund(), q.efforts()),
+        ("q", Verfuegbar::Ja, None, Some(&["off", "low"][..]))
+    );
+    assert_eq!(
+        (
+            l.harness(),
+            l.anbieter(),
+            l.quelle(),
+            l.stand(),
+            l.grund(),
+            l.gemessen_ms(),
+            l.verworfen(),
+            l.abgeschnitten(),
+            l.modelle().len()
+        ),
+        (
+            "pi",
+            "wb-lokal",
+            "lokal-api-tags",
+            Stand::Gemessen,
+            None,
+            Some(1),
+            0,
+            false,
+            1
+        )
+    );
+}
+
+#[cfg(unix)]
+mod datei_regel {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    use super::*;
+    use crate::datei::{DATEI, DATEI_MAX, copilot_lesen, copilot_pfad, datei_gilt, ordner_gilt};
+
+    fn heim(name: &str) -> PathBuf {
+        let h = std::env::temp_dir().join(format!("modellwahl-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&h);
+        std::fs::create_dir_all(&h).expect("home");
+        h
+    }
+
+    fn uid() -> u32 {
+        rustix::process::geteuid().as_raw()
+    }
+
+    fn modus(p: &Path, m: u32) {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).expect("mode");
+    }
+
+    /// The folder and the file as the holder lays them down.
+    fn ablegen(h: &Path, inhalt: &str) -> PathBuf {
+        let datei = copilot_pfad(h);
+        let ordner = datei.parent().expect("folder");
+        std::fs::create_dir_all(ordner).expect("folder");
+        modus(ordner, 0o700);
+        std::fs::write(&datei, inhalt).expect("write");
+        modus(&datei, 0o600);
+        datei
+    }
+
+    #[test]
+    fn the_path_is_the_one_of_the_holder() {
+        assert_eq!(
+            copilot_pfad(Path::new("/heim/beispiel")),
+            Path::new(
+                "/heim/beispiel/.local/state/agent-workbench/halter/modellwahl/copilot-copilot.json"
+            )
+        );
+    }
+
+    #[test]
+    fn only_an_own_folder_0700_and_an_own_file_0600_count() {
+        let h = heim("regel");
+        assert_eq!(copilot_lesen(&h, uid()), None, "missing");
+        let datei = ablegen(&h, &liste_text("copilot", 5, LUNA));
+        let ordner = datei.parent().expect("folder").to_path_buf();
+        let l = copilot_lesen(&h, uid()).expect("valid");
+        assert_eq!(
+            l.eintrag("gpt-6-luna").map(Eintrag::modell),
+            Some("gpt-6-luna")
+        );
+        // another uid owns neither
+        assert_eq!(copilot_lesen(&h, uid().wrapping_add(1)), None);
+        for m in [0o755, 0o750, 0o701, 0o1700, 0o500] {
+            modus(&ordner, m);
+            assert_eq!(copilot_lesen(&h, uid()), None, "folder {m:o}");
+        }
+        modus(&ordner, 0o700);
+        for m in [0o644, 0o640, 0o400, 0o700, 0o4600] {
+            modus(&datei, m);
+            assert_eq!(copilot_lesen(&h, uid()), None, "file {m:o}");
+        }
+        modus(&datei, 0o600);
+        assert!(copilot_lesen(&h, uid()).is_some());
+        let _ = std::fs::remove_dir_all(&h);
+    }
+
+    #[test]
+    fn a_link_is_never_followed() {
+        let h = heim("verweis");
+        let datei = ablegen(&h, &liste_text("copilot", 5, LUNA));
+        let ordner = datei.parent().expect("folder").to_path_buf();
+        // the file as a link to a valid file
+        let echt = ordner.join("echt.json");
+        std::fs::rename(&datei, &echt).expect("rename");
+        symlink(&echt, &datei).expect("link");
+        assert_eq!(copilot_lesen(&h, uid()), None, "file link");
+        std::fs::remove_file(&datei).expect("remove");
+        std::fs::rename(&echt, &datei).expect("rename");
+        assert!(copilot_lesen(&h, uid()).is_some());
+        // the folder as a link to a valid folder
+        let echt_ordner = h.join("echt-ordner");
+        std::fs::rename(&ordner, &echt_ordner).expect("rename");
+        symlink(&echt_ordner, &ordner).expect("link");
+        assert_eq!(copilot_lesen(&h, uid()), None, "folder link");
+        let _ = std::fs::remove_dir_all(&h);
+    }
+
+    #[test]
+    fn a_fifo_a_folder_a_large_or_an_invalid_file_are_not_checked() {
+        let h = heim("art");
+        let datei = ablegen(&h, &liste_text("copilot", 5, LUNA));
+        std::fs::remove_file(&datei).expect("remove");
+        let rc = std::process::Command::new("mkfifo")
+            .arg(&datei)
+            .status()
+            .expect("mkfifo");
+        assert!(rc.success());
+        modus(&datei, 0o600);
+        // the open does not block on a FIFO without a writer
+        assert_eq!(copilot_lesen(&h, uid()), None, "fifo");
+        std::fs::remove_file(&datei).expect("remove");
+        std::fs::create_dir(&datei).expect("folder");
+        modus(&datei, 0o600);
+        assert_eq!(copilot_lesen(&h, uid()), None, "folder");
+        modus(&datei, 0o700);
+        std::fs::remove_dir(&datei).expect("remove");
+        let gut = liste_text("copilot", 5, LUNA);
+        let gross = format!(
+            "{gut}{}",
+            " ".repeat(usize::try_from(DATEI_MAX).expect("size") - gut.len() + 1)
+        );
+        ablegen(&h, &gross);
+        assert_eq!(copilot_lesen(&h, uid()), None, "too large");
+        ablegen(&h, &gross[..usize::try_from(DATEI_MAX).expect("size")]);
+        assert!(copilot_lesen(&h, uid()).is_some(), "at the limit");
+        ablegen(&h, "{");
+        assert_eq!(copilot_lesen(&h, uid()), None, "broken");
+        // a valid list of another harness in the place of copilot
+        ablegen(
+            &h,
+            &liste_text("pi", 5, LUNA.replace("\"none\",", "").as_str()),
+        );
+        assert_eq!(copilot_lesen(&h, uid()), None, "pi list");
+        assert_eq!(DATEI, "copilot-copilot.json");
+        let _ = std::fs::remove_dir_all(&h);
+    }
+
+    #[test]
+    fn the_list_of_a_route_by_harness() {
+        // copilot reads the file; claude has no list
+        let h = heim("route");
+        ablegen(&h, &liste_text("copilot", 5, LUNA));
+        let einst = einstellungen::lesen(EINST.as_bytes()).expect("settings");
+        let cloud = einst.route("cloud-beispiel").expect("route");
+        let lokal = einst.route("lokal-beispiel").expect("route");
+        assert!(liste_fuer("copilot", cloud, &h, uid(), 6).is_some());
+        assert_eq!(liste_fuer("claude", cloud, &h, uid(), 6), None);
+        // pi on a cloud route has no list; on the local route it measures (a closed port here)
+        assert_eq!(liste_fuer("pi", cloud, &h, uid(), 6), None);
+        let l = liste_fuer("pi", lokal, &h, uid(), 6).expect("measured");
+        assert_eq!(
+            (l.stand(), l.grund(), l.gemessen_ms()),
+            (
+                Stand::NichtGeprueft,
+                Some("quelle_nicht_erreichbar"),
+                Some(6)
+            )
+        );
+        // the target of the route with http is measured without TLS: a stand-in at the port of the route answers
+        let (port, _rx) = messung::attrappe(vec![
+            (
+                "/v1/models",
+                Some(messung::json_antwort("200 OK", messung::V1)),
+            ),
+            (
+                "/api/tags",
+                Some(messung::json_antwort("200 OK", messung::TAGS)),
+            ),
+        ]);
+        let einst = einstellungen::lesen(
+            EINST
+                .replace("127.0.0.1:1/v1", &format!("127.0.0.1:{port}/v1"))
+                .as_bytes(),
+        )
+        .expect("settings");
+        let lokal = einst.route("lokal-beispiel").expect("route");
+        let l = liste_fuer("opencode", lokal, &h, uid(), 7).expect("measured");
+        assert_eq!(
+            (l.harness(), l.stand(), l.quelle()),
+            ("opencode", Stand::Gemessen, "lokal-api-tags")
+        );
+        assert!(l.eintrag("qwen3:8b").is_some_and(Eintrag::denkt));
+        let _ = std::fs::remove_dir_all(&h);
+    }
+
+    #[test]
+    fn the_rules_of_folder_and_file_on_the_raw_fields() {
+        let u = 1000;
+        assert!(ordner_gilt(0o040_700, u, u));
+        assert!(!ordner_gilt(0o040_700, u, u + 1));
+        assert!(!ordner_gilt(0o040_750, u, u));
+        assert!(!ordner_gilt(0o041_700, u, u));
+        assert!(
+            !ordner_gilt(0o100_700, u, u),
+            "a file with 0700 is no folder"
+        );
+        assert!(datei_gilt(0o100_600, u, u));
+        assert!(!datei_gilt(0o100_600, u + 1, u));
+        assert!(!datei_gilt(0o100_640, u, u));
+        assert!(!datei_gilt(0o104_600, u, u));
+        assert!(!datei_gilt(0o010_600, u, u), "a FIFO with 0600 is no file");
+        assert!(
+            !datei_gilt(0o040_600, u, u),
+            "a folder with 0600 is no file"
+        );
+    }
+
+    #[test]
+    fn a_list_of_another_provider_in_the_place_of_copilot_is_not_checked() {
+        let h = heim("anbieter");
+        ablegen(
+            &h,
+            &liste_text("copilot", 5, LUNA)
+                .replace("\"anbieter\":\"copilot\"", "\"anbieter\":\"anderer\""),
+        );
+        assert_eq!(copilot_lesen(&h, uid()), None);
+        let _ = std::fs::remove_dir_all(&h);
+    }
+
+    /// Settings of version 2 with a local route at a closed port (1) and a cloud route.
+    const EINST: &str = r#"{"fassung": 2, "klassen": ["oeffentlich", "intern", "kundendaten"], "vorgabestufe": "kundendaten", "routen": [{"schluessel": "cloud-beispiel", "art": "cloud", "klasse": "intern", "netzziele": [{"host": "api.cloud.example", "port": 443, "zugriff": "kopf-einsetzen", "schluessel": true, "pfade": [{"methode": "GET", "pfad": "/copilot_internal/*"}]}]}, {"schluessel": "lokal-beispiel", "art": "lokal", "klasse": "kundendaten", "ziel": "http://127.0.0.1:1/v1", "modell": "qwen3:8b", "netzziele": []}], "kunden": [{"schluessel": "k-beispiel", "erlaubt": ["lokal-beispiel"], "verboten": []}], "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": []}}"#;
+}
+
+mod messung {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::mpsc;
+
+    use super::*;
+    use crate::lokal::messen_an;
+
+    /// A stand-in of the local server: answers each request by its path from `antworten` (`None`: closes without an
+    /// answer) and sends the head of each request back.
+    pub(super) fn attrappe(
+        antworten: Vec<(&'static str, Option<String>)>,
+    ) -> (u16, mpsc::Receiver<String>) {
+        let hoerer = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = hoerer.local_addr().expect("addr").port();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            for strom in hoerer.incoming().take(antworten.len()) {
+                let Ok(mut s) = strom else { return };
+                let mut kopf = Vec::new();
+                let mut b = [0_u8; 1];
+                while !kopf.ends_with(b"\r\n\r\n") && s.read(&mut b).unwrap_or(0) == 1 {
+                    kopf.push(b[0]);
+                }
+                let kopf = String::from_utf8_lossy(&kopf).into_owned();
+                let pfad = kopf.split(' ').nth(1).unwrap_or("").to_owned();
+                let _ = tx.send(kopf);
+                if let Some((_, Some(a))) = antworten.iter().find(|(p, _)| *p == pfad) {
+                    let _ = s.write_all(a.as_bytes());
+                }
+            }
+        });
+        (port, rx)
+    }
+
+    pub(super) fn json_antwort(status: &str, koerper: &str) -> String {
+        format!(
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{koerper}",
+            koerper.len()
+        )
+    }
+
+    pub(super) const V1: &str = r#"{"object":"list","data":[{"id":"qwen3:8b","object":"model"},{"id":"granite4:micro","object":"model"},{"id":"embeddinggemma:latest","object":"model"}]}"#;
+    pub(super) const TAGS: &str = r#"{"models":[{"name":"qwen3:8b","capabilities":["completion","tools","thinking"]},{"name":"granite4:micro","capabilities":["completion","tools"]},{"name":"embeddinggemma:latest","capabilities":["embedding"]}]}"#;
+
+    #[test]
+    fn names_from_v1_and_capabilities_from_the_tags() {
+        let (port, rx) = attrappe(vec![
+            ("/v1/models", Some(json_antwort("200 OK", V1))),
+            ("/api/tags", Some(json_antwort("200 OK", TAGS))),
+        ]);
+        let l = messen_an(Lokal::Pi, false, "127.0.0.1", port, "/v1", 42);
+        assert_eq!(
+            (l.stand(), l.quelle(), l.gemessen_ms()),
+            (Stand::Gemessen, "lokal-api-tags", Some(42))
+        );
+        let q = l.eintrag("qwen3:8b").expect("entry");
+        assert!(q.denkt());
+        assert_eq!(
+            q.efforts(),
+            Some(&["off", "minimal", "low", "medium", "high"][..])
+        );
+        assert!(!l.eintrag("granite4:micro").expect("entry").denkt());
+        assert_eq!(
+            l.eintrag("embeddinggemma:latest").map(Eintrag::grund),
+            Some(Some("kein_chat"))
+        );
+        // two plain GETs without a key, in this order
+        let koepfe: Vec<String> = rx.iter().take(2).collect();
+        assert!(
+            koepfe[0].starts_with("GET /v1/models HTTP/1.1\r\n"),
+            "{}",
+            koepfe[0]
+        );
+        assert!(
+            koepfe[1].starts_with("GET /api/tags HTTP/1.1\r\n"),
+            "{}",
+            koepfe[1]
+        );
+        for k in &koepfe {
+            let klein = k.to_ascii_lowercase();
+            assert!(
+                !klein.contains("authorization")
+                    && !klein.contains("cookie")
+                    && !klein.contains("key"),
+                "{k}"
+            );
+            assert!(
+                klein.contains(&format!("host: 127.0.0.1:{port}\r\n")),
+                "{k}"
+            );
+        }
+        // opencode: the three levels with thinking, none without
+        let (port, _rx) = attrappe(vec![
+            ("/v1/models", Some(json_antwort("200 OK", V1))),
+            ("/api/tags", Some(json_antwort("200 OK", TAGS))),
+        ]);
+        let l = messen_an(Lokal::Opencode, false, "127.0.0.1", port, "/v1", 42);
+        assert_eq!(
+            l.eintrag("qwen3:8b").and_then(Eintrag::efforts),
+            Some(&["low", "medium", "high"][..])
+        );
+        assert_eq!(
+            l.eintrag("granite4:micro").and_then(Eintrag::efforts),
+            Some(&[][..])
+        );
+    }
+
+    #[test]
+    fn without_tags_the_names_stay_and_efforts_are_not_checked() {
+        let (port, _rx) = attrappe(vec![
+            ("/v1/models", Some(json_antwort("200 OK", V1))),
+            ("/api/tags", Some(json_antwort("404 Not Found", "{}"))),
+        ]);
+        let l = messen_an(Lokal::Pi, false, "127.0.0.1", port, "/v1", 1);
+        assert_eq!(
+            (l.stand(), l.quelle(), l.modelle().len()),
+            (Stand::Gemessen, "lokal-v1-models", 3)
+        );
+        assert_eq!(l.eintrag("qwen3:8b").and_then(Eintrag::efforts), None);
+        assert!(!l.eintrag("qwen3:8b").expect("entry").denkt());
+        // the tags close without an answer
+        let (port, _rx) = attrappe(vec![
+            ("/v1/models", Some(json_antwort("200 OK", V1))),
+            ("/api/tags", None),
+        ]);
+        let l = messen_an(Lokal::Pi, false, "127.0.0.1", port, "/v1", 1);
+        assert_eq!(
+            (l.stand(), l.quelle()),
+            (Stand::Gemessen, "lokal-v1-models")
+        );
+    }
+
+    #[test]
+    fn a_broken_or_missing_server_is_not_checked() {
+        for (antwort, grund) in [
+            (Some(json_antwort("500 Internal Server Error", V1)), "antwort_ungueltig"),
+            (Some(json_antwort("200 OK", "{\"data\":{}}")), "antwort_ungueltig"),
+            (Some(json_antwort("200 OK", "[1]")), "antwort_ungueltig"),
+            (Some("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n{\"da".to_owned()), "antwort_ungueltig"),
+            (Some("HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:1/\r\nContent-Length: 0\r\n\r\n".to_owned()), "antwort_ungueltig"),
+            (Some("kein http\r\n\r\n".to_owned()), "quelle_nicht_erreichbar"),
+            (None, "quelle_nicht_erreichbar"),
+        ] {
+            let (port, rx) = attrappe(vec![("/v1/models", antwort)]);
+            let l = messen_an(Lokal::Pi, false, "127.0.0.1", port, "/v1", 7);
+            assert_eq!((l.stand(), l.grund(), l.gemessen_ms(), l.modelle().len()), (Stand::NichtGeprueft, Some(grund), Some(7), 0), "{grund}");
+            // no second call after a failed first one
+            assert_eq!(rx.iter().count(), 1);
+            assert_eq!(lage(Some(&l), "pi", Some("qwen3:8b"), None, 7), Lage::NichtGeprueft);
+        }
+        // TLS against a server without TLS: the handshake waits for an answer that never comes and ends at the limit of
+        // the call; a watcher of 5 s makes a reader without a limit red, not hang
+        let (port, _rx) = attrappe(vec![("/v1/models", Some(json_antwort("200 OK", V1)))]);
+        let (tx, ergebnis) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(messen_an(Lokal::Pi, true, "127.0.0.1", port, "/v1", 7));
+        });
+        let l = ergebnis
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("the reader ends within its limit");
+        assert_eq!(
+            (l.stand(), l.grund()),
+            (Stand::NichtGeprueft, Some("quelle_nicht_erreichbar"))
+        );
+    }
+
+    #[test]
+    fn the_mapping_counts_drops_and_cuts_at_200() {
+        let mut daten: Vec<String> = (0..202).map(|i| format!("{{\"id\":\"m{i}\"}}")).collect();
+        daten.insert(0, "{\"id\":\"m0\"}".to_owned());
+        daten.insert(1, "{\"id\":\"my-token\"}".to_owned());
+        daten.insert(2, "{\"id\":1}".to_owned());
+        daten.insert(3, "\"m9\"".to_owned());
+        let koerper =
+            einstellungen::json::lesen(format!("{{\"data\":[{}]}}", daten.join(",")).as_bytes())
+                .expect("json");
+        let l = lokal::liste(
+            Lokal::Pi,
+            &Abruf::Antwort {
+                status: 200,
+                koerper: Some(koerper),
+            },
+            None,
+            3,
+        );
+        assert_eq!(
+            (l.modelle().len(), l.verworfen(), l.abgeschnitten()),
+            (200, 4, true)
+        );
+        assert_eq!(l.modelle()[0].modell(), "m0");
+        // the last entry of a name in the tags counts
+        let v1 = einstellungen::json::lesen(br#"{"data":[{"id":"q"}]}"#).expect("json");
+        let tags = einstellungen::json::lesen(
+            br#"{"models":[{"name":"q","capabilities":["embedding"]},{"name":"q","capabilities":["completion"]},{"name":"x"},"y"]}"#,
+        )
+        .expect("json");
+        let l = lokal::liste(
+            Lokal::Pi,
+            &Abruf::Antwort {
+                status: 200,
+                koerper: Some(v1),
+            },
+            Some(&Abruf::Antwort {
+                status: 200,
+                koerper: Some(tags),
+            }),
+            3,
+        );
+        assert_eq!(
+            l.eintrag("q").map(Eintrag::verfuegbar),
+            Some(Verfuegbar::Ja)
+        );
+        assert_eq!(Lokal::aus("copilot"), None);
+        assert_eq!(
+            (Lokal::Pi.name(), Lokal::Opencode.name()),
+            ("pi", "opencode")
+        );
+    }
+}

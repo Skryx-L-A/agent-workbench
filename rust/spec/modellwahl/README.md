@@ -15,8 +15,13 @@ gilt für jeden Harness des Pilots: `copilot`, `pi` und `opencode`.
 
 Dieser Vertrag legt fest: die Form der erkannten Liste, die Regeln der Messung je Harness, die Regel „wählbar“, das Verhalten beim
 Start und was der Einstellungs-Teil liest. Er legt keine Ansicht fest. Gebaut ist der Schreiber der Liste von `copilot` im Halter
-(Abschnitt 3); die Fälle `messung-copilot-*` rechnet dort `modellwahl::tests::faelle_messung_copilot` nach. Alles andere ist nicht
-gebaut; die Fälle prüft `pruefen.py` mit einer eigenen Umsetzung der Regeln.
+(Abschnitt 3); die Fälle `messung-copilot-*` rechnet dort `modellwahl::tests::faelle_messung_copilot` nach. Gebaut ist auch der
+gemeinsame Leser im Crate `rust/crates/modellwahl` (Abschnitte 1, 2, 3 für `pi` und `opencode`, 4 und der Entscheid von Abschnitt 5)
+und mit ihm Schritt 4b von „Lauf starten“ (Vertrag 1). Alle 74 Fälle laufen durch den Leser
+(`tests::the_74_cases_of_the_contract_run_through_the_reader`): die Listen und die Wahlen nachgerechnet, die lokalen Messungen
+nachgerechnet, bei `messung-copilot-*` die erwartete Liste gelesen (die Rechnung ist die des Halters). Nicht gebaut ist der Teil des
+Dienstes (Rückfall, Hinweis, `--worker` setzen). `pruefen.py` prüft die Fälle weiter mit einer eigenen Umsetzung der Regeln. alt: „Alles
+andere ist nicht gebaut; die Fälle prüft `pruefen.py` mit einer eigenen Umsetzung der Regeln.“
 
 ## Dateien
 
@@ -83,8 +88,10 @@ etwa `/heim/beispiel/.local/state/agent-workbench/halter/modellwahl/copilot-copi
 Person. alt: „im Zustandsordner der Installation (Vertrag 1), etwa `/heim/beispiel/zustand/modellwahl/copilot-copilot.json`“. Grund: Der
 Halter schreibt nur in seinen eigenen Ordner, den der Einschluss sperrt; in Schritt II (Systemnutzer) erreicht er den Zustandsordner der
 Person nicht. Ein Leser nimmt die Datei nur, wenn der Ordner ein Ordner der eigenen Kennung mit genau 0700 und kein Verweis ist und die
-Datei eine reguläre Datei der eigenen Kennung mit 0600; sonst gilt „nicht geprüft“. Für `pi` und `opencode` misst der Leser selbst
-(Abschnitt 3); einen Ort dafür gibt es noch nicht (OPEN M4).
+Datei eine reguläre Datei der eigenen Kennung mit 0600; sonst gilt „nicht geprüft“. Gebaut (`modellwahl::datei::copilot_lesen`): Der
+Leser öffnet den Ordner und die Datei ohne Verweis zu folgen, die Datei auch ohne zu blockieren (ein FIFO an ihrer Stelle hält ihn nicht
+auf), prüft beides mit `fstat` und nimmt höchstens 262 144 Byte; eine größere oder ungültige Datei und eine Liste eines anderen Harness
+gelten als „nicht geprüft“. Für `pi` und `opencode` misst der Leser selbst (Abschnitt 3); einen Ort dafür gibt es noch nicht (OPEN M4).
 
 **Zuletzt angefragt** (Entscheid des Betreibers, 28.11.2026). Neben der Liste von copilot liegt eine zweite Datei mit dem Modell der
 letzten Anfrage je Ziel, etwa `/heim/beispiel/.local/state/agent-workbench/halter/modellwahl/copilot-copilot.zuletzt.json`:
@@ -153,10 +160,18 @@ Anfrage“). Der Halter kennt keine Sitzung; die Ansicht zeigt den Wert darum al
   sonst nur `off`. Die Stufen sind die, die pi 1.7.0 für ein Modell mit `"reasoning": true` anbietet (gemessen, Abschnitt 8).
 - **Anbieter-Datei mit `reasoning`** (Entscheid des Betreibers, 28.11.2026). „Lauf starten“ schreibt `"reasoning": true` an das
   Modell der Anbieter-Datei, wenn die Liste für dieses Modell `thinking` meldet (`efforts` mehr als `off`). Ohne das bietet pi nur
-  `off` an, und ein `--thinking` hätte keine Wirkung (Abschnitt 8). Gebaut ist das nicht.
-- **Wann gemessen.** Vorschlag: der Leser misst bei jedem Start selbst, mit einer Frist von 2 s je Abruf: der Dienst vor dem
-  Schreiben der Startdatei (Abschnitt 5) und „Lauf starten“ beim Worker vor Schritt 4b (Vertrag 1). Die Ansicht misst für die
-  Einstellungen ebenso (OPEN M4). Damit ist eine lokale Liste nie älter als der Start.
+  `off` an, und ein `--thinking` hätte keine Wirkung (Abschnitt 8). Gebaut für den Worker (`harness::pi_anbieter`, Vertrag 1, „Startform
+  `pi` mit `reasoning`“); ohne `--worker` misst „Lauf starten“ nicht und schreibt `reasoning` nicht (Vertrag 1, OPEN 46). alt: „Gebaut ist
+  das nicht.“
+- **Wann gemessen.** Der Leser misst bei jedem Start selbst, mit einer Frist von 2 s je Abruf: „Lauf starten“ beim Worker in Schritt 4b
+  (Vertrag 1; gebaut, `modellwahl::lokal::messen`) und, noch nicht gebaut, der Dienst vor dem Schreiben der Startdatei (Abschnitt 5). Die
+  Ansicht misst für die Einstellungen ebenso (OPEN M4). Damit ist eine lokale Liste nie älter als der Start. alt: „Vorschlag: der Leser
+  misst bei jedem Start selbst, mit einer Frist von 2 s je Abruf: der Dienst vor dem Schreiben der Startdatei (Abschnitt 5) und „Lauf
+  starten“ beim Worker vor Schritt 4b (Vertrag 1).“
+- **Abruf, gebaut.** `GET` mit HTTP/1.1 und `Connection: close`, ohne Schlüssel, ohne Cookie, ohne Weiterleitung; eine Frist für den
+  ganzen Abruf; höchstens 1 MiB Körper, `Content-Length` oder `chunked`; ein Ziel mit `https` mit dem Truststore des Systems. Den
+  zweiten Abruf (`GET /api/tags`) gibt es nur nach einer brauchbaren ersten Antwort (Status 200, ein Objekt). Kein Faden: „Lauf starten“
+  bleibt vor seinen Kindern einfädig. Ohne Statuszeile gilt der Server als nicht erreichbar (`quelle_nicht_erreichbar`).
 - **Andere Anbieter.** Im Pilot hat `pi` nur den Anbieter `wb-lokal` (Vertrag 1). Mit leerem `HOME` nennt pi keine Modelle („No
   models available“). Jeder andere Anbieter ist `nicht_geprueft` und für einen Worker nie wählbar.
 
@@ -186,6 +201,9 @@ ausdrücklich“) prüft der Leser in dieser Reihenfolge:
 5. Sonst ist der Start wählbar.
 
 Die Grenze der Admins (Vertrag 1, Stufe 18) gilt daneben unverändert. Wählbar heißt nicht erlaubt; ein Start muss beides bestehen.
+
+Gebaut (`modellwahl::lage`): Lage 1 gilt auch für eine Liste eines anderen Anbieters als dem des Harness (`copilot` für `copilot`,
+`wb-lokal` für `pi` und `opencode`); ein Start ohne Modell trifft keinen Eintrag (Lage 3). Die Höchstdauer rechnet ohne Überlauf.
 
 ## 5. Verhalten beim Start
 
@@ -368,9 +386,9 @@ Folgen der Messung:
 
 | Vertrag | Bedarf |
 |---|---|
-| `start` (Vertrag 1) | Schritt 4b, die Codes, `worker_ohne_modell` und die Option `--worker` stehen dort. Startform `pi`: `"reasoning": true`, wenn die Liste für das Modell `thinking` meldet (Abschnitt 3). |
+| `start` (Vertrag 1) | Schritt 4b, die Codes, `worker_ohne_modell` und die Option `--worker` stehen dort. Startform `pi`: `"reasoning": true`, wenn die Liste für das Modell `thinking` meldet (Abschnitt 3). Gebaut: `--worker`, Schritt 4b und `reasoning` beim Worker; nicht gebaut: `worker_ohne_modell` (Dienst). |
 | `halter` | gebaut: `GET /models` des Ziels `copilot` immer messen, nicht nur hinter `erststart_antwortform`; die Liste und „zuletzt angefragt“ nach Abschnitt 1 dauerhaft ablegen (Vertrag `halter`, Abschnitt 4, Punkt „Modellliste ablegen“). |
-| `dienst` | `--worker` setzen; Rückfall vor dem Schreiben der Startdatei entscheiden; Hinweis und „zuletzt angefragt“ in der Sitzungsliste; Frist und Antwort an den Orchestrator (Vertrag 1). |
+| `dienst` | `--worker` setzen; Rückfall vor dem Schreiben der Startdatei entscheiden; Hinweis und „zuletzt angefragt“ in der Sitzungsliste; Frist und Antwort an den Orchestrator (Vertrag 1). Nicht gebaut. Der Leser bietet dafür `modellwahl::liste_fuer(harness, route, heim, uid, jetzt_ms)`, `modellwahl::lage(liste, harness, modell, effort, jetzt_ms)` und `modellwahl::entscheiden(lage, worker, modell, route_modell, grenze)` mit `Entscheid::Rueckfall { weg, modell, hinweis }`. |
 | `einstellungen` | keiner; die Grenze bleibt, wie sie ist. |
 | `halter` (Lage 1, Abschnitt 5) | eigene Abfrage `GET /models` des Ziels `copilot`, nur lesend und ohne Chat-Anfrage. Auslöser: nach der Anmeldung und immer, wenn keine gültige Liste vorliegt (keine, ungültig, `nicht_geprueft`, älter als die Höchstdauer). Das Ergebnis legt er wie jede Messung nach Abschnitt 1 ab. Ob der Dienst die Abfrage vor einem Start anstößt und wie lange er darauf wartet, legt Vertrag `halter` fest; auf eine Messung durch die CLI wartet kein Start. |
 | `dienst` (Rückfall beim Menschen, Abschnitt 5) | die Regel „tragfähig“: Tabelle für (a), Prüfung für (b), sonst Ende `modellwahl.kein_waehlbares_modell` mit dem Text „kein waehlbares Modell“, ohne Startdatei und mit dem Hinweis der Lage als Grund. Bei (b) die Startdatei mit dem gewählten Modell und dem Hinweis „Wahl der Werkbank“. Der Leser `modellwahl::entscheiden` und die Fälle `wahl-*` kennen heute nur den Rückfall (a) in allen vier Lagen (OPEN M13). |

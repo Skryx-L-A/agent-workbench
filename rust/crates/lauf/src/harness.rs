@@ -174,12 +174,15 @@ pub fn zeile(
     })
 }
 
-/// The provider file of `pi`: the guest point of the model path and the one model of the route.
+/// The provider file of `pi`: the guest point of the model path and the one model of the route. With `denkt` the model
+/// carries `"reasoning": true` (contract 1, "Startform `pi` mit `reasoning`"; decision of the operator, 28.11.2026): the
+/// measured list names more than `off` for it, so pi offers its thinking levels. Without it pi offers only `off`.
 #[must_use]
-pub fn pi_anbieter(modell: &str) -> String {
+pub fn pi_anbieter(modell: &str, denkt: bool) -> String {
     format!(
-        "{{\"providers\":{{\"{PI_ANBIETER}\":{{\"baseUrl\":\"{LOKAL_BASIS}\",\"api\":\"openai-completions\",\"apiKey\":\"{PI_PLATZHALTER}\",\"models\":[{{\"id\":{}}}]}}}}}}\n",
-        text_schreiben(modell)
+        "{{\"providers\":{{\"{PI_ANBIETER}\":{{\"baseUrl\":\"{LOKAL_BASIS}\",\"api\":\"openai-completions\",\"apiKey\":\"{PI_PLATZHALTER}\",\"models\":[{{\"id\":{}{}}}]}}}}}}\n",
+        text_schreiben(modell),
+        if denkt { ",\"reasoning\":true" } else { "" }
     )
 }
 
@@ -207,16 +210,18 @@ pub fn copilot_mcp(such_mcp: &Path) -> String {
     )
 }
 
-/// The text of the configuration file of the harness, if it has one. `effort` matters only for `opencode`.
+/// The text of the configuration file of the harness, if it has one. `effort` matters only for `opencode`, `denkt` only
+/// for `pi` ([`pi_anbieter`]).
 #[must_use]
 pub fn datei_text(
     harness: &str,
     modell: &str,
     such_mcp: &Path,
     effort: Option<&str>,
+    denkt: bool,
 ) -> Option<String> {
     match harness {
-        "pi" => Some(pi_anbieter(modell)),
+        "pi" => Some(pi_anbieter(modell, denkt)),
         "copilot" => Some(copilot_mcp(such_mcp)),
         "opencode" => Some(opencode_konfig(modell, effort)),
         _ => None,

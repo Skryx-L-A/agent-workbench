@@ -87,6 +87,20 @@ fn stderr_zeilen(w: &Wegwerf) -> Vec<String> {
         .collect()
 }
 
+/// The lines of standard error once the first whole line is there; at most 10 s. A `connect` works as soon as the socket is
+/// bound, but the service writes the line of a failed readiness message only after it tried to send, so reading at once races.
+/// At the deadline the lines read so far come back and the assertion of the caller fails.
+fn stderr_zeilen_abwarten(w: &Wegwerf) -> Vec<String> {
+    let ende = Instant::now() + Duration::from_secs(10);
+    loop {
+        let text = std::fs::read_to_string(w.0.join("stderr.txt")).unwrap_or_default();
+        if text.ends_with('\n') || Instant::now() >= ende {
+            return text.lines().map(str::to_owned).collect();
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// Waits until the socket accepts a connection (the service is running); at most 10 s.
 fn verbindet_bald(w: &Wegwerf) -> bool {
     let ende = Instant::now() + Duration::from_secs(10);
@@ -138,7 +152,7 @@ fn unerreichbares_ziel_startet_trotzdem_und_schreibt_eine_feste_zeile() {
     assert!(verbindet_bald(&w), "the service runs and accepts");
     // one fixed line: no path, no text of the system
     assert_eq!(
-        stderr_zeilen(&w),
+        stderr_zeilen_abwarten(&w),
         ["wb-dienst: bereitschaft: senden gescheitert"]
     );
     beenden(dienst);
@@ -150,7 +164,7 @@ fn ungueltige_form_startet_trotzdem() {
     let dienst = starten(&w, &["/bin/cat"], Some("relativ/notify.sock".as_ref()));
     assert!(verbindet_bald(&w), "the service runs and accepts");
     assert_eq!(
-        stderr_zeilen(&w),
+        stderr_zeilen_abwarten(&w),
         ["wb-dienst: bereitschaft: senden gescheitert"]
     );
     beenden(dienst);

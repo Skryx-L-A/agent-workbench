@@ -1,0 +1,25 @@
+[package]
+name = "modellwahl"
+version = "0.1.0"
+description = "Reader of the model list (contract rust/spec/modellwahl): reads and checks the list, measures the local server of a route and judges a start by the rule \"waehlbar\"; shared by \"Lauf starten\" and the core service."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# All dependencies are already in Cargo.lock; none adds a package to the graph.
+# einstellungen (path, a leaf crate of the workspace): the strict JSON reader of the contract files (it refuses a duplicate
+#   key) and the type `Ziel` of a local route.
+# rustix (features fs, process, std): open the list of copilot with O_NOFOLLOW below a folder opened with O_NOFOLLOW, fstat
+#   and the own uid, without `unsafe` (the workspace forbids it); same version as lauf and halter.
+# native-tls: TLS with the truststore of the system for a local target with `https` (contract 2 allows `https` for
+#   `localhost` and private addresses), as the model path does.
+[dependencies]
+einstellungen = { path = "../einstellungen" }
+rustix = { version = "1", features = ["fs", "process", "std"] }
+native-tls = "0.2"
+
+[lints]
+workspace = true

@@ -1,0 +1,663 @@
+//! The reader of the model list (contract `rust/spec/modellwahl`, sections 1, 2 and 4; decision of the operator,
+//! 28.11.2026), shared by "Lauf starten" (step 4b with `--worker`, contract 1) and the core service (the fallback of a
+//! start by the human, contract `modellwahl`, section 5).
+//!
+//! - [`lesen`] reads one list and checks the schema and the rules of section 1 and 2. A list that breaks either is
+//!   invalid; whoever reads it treats it as `nicht_geprueft` (fail closed).
+//! - [`datei::copilot_lesen`] reads the list the holder lays down for `copilot`, with the reader rule (own folder 0700, no
+//!   link; own regular file 0600); any other state is `None`, that is "nicht geprueft".
+//! - [`lokal::messen`] measures the local server of a route for `pi` and `opencode` itself (section 3): `GET <ziel>/models`
+//!   and `GET /api/tags`, each within 2 s, read only, no key, no thread. The list stays in memory.
+//! - [`lage`] is the rule "waehlbar" of section 4 with the longest age of 24 h and a time from the future; [`entscheiden`]
+//!   turns its result into the abort of a worker or the fallback of a start by the human (section 5).
+//!
+//! Every fault of reading, measuring or checking ends in [`Lage::NichtGeprueft`]; no path leads to "waehlbar" without a
+//! valid list that names the model.
+
+use einstellungen::json::{Wert, feld};
+
+#[cfg(unix)]
+pub mod datei;
+mod http;
+pub mod lokal;
+
+#[cfg(test)]
+mod tests;
+
+/// The version of the list form.
+pub const FASSUNG: i64 = 1;
+/// The longest age of a list in ms (24 h, inclusive at the border; contract `modellwahl`, section 3).
+pub const HOECHSTDAUER_MS: i64 = 86_400_000;
+/// Most entries of a list.
+pub const MODELLE_MAX: usize = 200;
+/// Most bytes of a name (the form of `modell` in contract 1).
+pub const NAME_MAX: usize = 128;
+/// Longest part of a name between two separators.
+pub const TEIL_MAX: usize = 19;
+/// The separators of a name besides letters and digits.
+pub const TRENNER: &[u8] = b"._:/@+-";
+/// Starts of a name that make it token-like (any case).
+pub const TOKEN_PRAEFIXE: [&str; 7] =
+    ["gho_", "ghu_", "ghp_", "ghs_", "ghr_", "github_pat_", "sk-"];
+/// Words that make a name token-like (any case, also as a part).
+pub const WOERTER: [&str; 5] = ["token", "secret", "key", "session", "credential"];
+/// The provider of the list of `copilot` (the target of the holder).
+pub const ANBIETER_COPILOT: &str = "copilot";
+/// The provider of `pi` and `opencode` (the local server of the route, contract 1).
+pub const ANBIETER_LOKAL: &str = "wb-lokal";
+/// The code of an invalid list.
+pub const CODE_UNGUELTIG: &str = "modellwahl.liste_ungueltig";
+/// The exit code of an abort at step 4b (`EX_UNAVAILABLE`).
+pub const EXIT_ABBRUCH: u8 = 69;
+
+const ZEIT_MAX: i64 = 9_007_199_254_740_991;
+const VERWORFEN_MAX: i64 = 1_000_000;
+const SCHLUESSEL: [&str; 10] = [
+    "fassung",
+    "harness",
+    "anbieter",
+    "quelle",
+    "stand",
+    "grund",
+    "gemessen_ms",
+    "verworfen",
+    "abgeschnitten",
+    "modelle",
+];
+const SCHLUESSEL_EINTRAG: [&str; 4] = ["modell", "verfuegbar", "grund", "efforts"];
+const HARNESSE: [&str; 3] = ["copilot", "pi", "opencode"];
+const QUELLE_HALTER: &str = "halter-get-models";
+/// The source of a local list from `GET <ziel>/models` alone.
+pub(crate) const QUELLE_V1: &str = "lokal-v1-models";
+/// The source of a local list with the capabilities of `GET /api/tags`.
+pub(crate) const QUELLE_TAGS: &str = "lokal-api-tags";
+const QUELLEN: [&str; 3] = [QUELLE_HALTER, QUELLE_V1, QUELLE_TAGS];
+const GRUENDE_LISTE: [&str; 3] = [
+    "keine_messung",
+    "quelle_nicht_erreichbar",
+    "antwort_ungueltig",
+];
+const GRUENDE_EINTRAG: [&str; 6] = [
+    "policy_fehlt",
+    "policy_disabled",
+    "policy_anderer",
+    "picker_aus",
+    "picker_fehlt",
+    "kein_chat",
+];
+const EFFORT_WERTE: [&str; 8] = [
+    "none", "off", "minimal", "low", "medium", "high", "xhigh", "max",
+];
+const WERTE_COPILOT: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+const WERTE_PI: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+/// The effort values of `harness` in their order (contract 2, "Werte je Harness"); empty for a harness without a list.
+#[must_use]
+pub fn werte(harness: &str) -> &'static [&'static str] {
+    match harness {
+        "copilot" | "opencode" => &WERTE_COPILOT,
+        "pi" => &WERTE_PI,
+        _ => &[],
+    }
+}
+
+/// The neutral effort of `harness` (section 4): `none` for `copilot`, `off` for `pi`; `opencode` has none.
+#[must_use]
+pub fn neutraler_effort(harness: &str) -> Option<&'static str> {
+    match harness {
+        "copilot" => Some("none"),
+        "pi" => Some("off"),
+        _ => None,
+    }
+}
+
+/// The provider of the list of `harness` in the pilot; `None` for a harness without a list.
+#[must_use]
+pub fn anbieter(harness: &str) -> Option<&'static str> {
+    match harness {
+        "copilot" => Some(ANBIETER_COPILOT),
+        "pi" | "opencode" => Some(ANBIETER_LOKAL),
+        _ => None,
+    }
+}
+
+/// `true` if `name` passes the name rule of section 2: 1 to [`NAME_MAX`] bytes of `[A-Za-z0-9._:/@+-]`, no start of
+/// [`TOKEN_PRAEFIXE`] and no word of [`WOERTER`] (any case), no part between two separators longer than [`TEIL_MAX`].
+#[must_use]
+pub fn name_gilt(name: &str) -> bool {
+    let klein = name.to_ascii_lowercase();
+    (1..=NAME_MAX).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || TRENNER.contains(&b))
+        && !TOKEN_PRAEFIXE.iter().any(|p| klein.starts_with(p))
+        && !WOERTER.iter().any(|w| klein.contains(w))
+        && name
+            .as_bytes()
+            .split(|b| TRENNER.contains(b))
+            .all(|t| t.len() <= TEIL_MAX)
+}
+
+/// Whether a list holds a usable measurement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stand {
+    /// `gemessen`.
+    Gemessen,
+    /// `nicht_geprueft`.
+    NichtGeprueft,
+}
+
+/// The result of the measurement for one model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verfuegbar {
+    /// `ja`.
+    Ja,
+    /// `nein`.
+    Nein,
+    /// `nicht_geprueft`.
+    NichtGeprueft,
+}
+
+/// One entry of `modelle`. Every value except the name is a word of a fixed list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Eintrag {
+    pub(crate) modell: String,
+    pub(crate) verfuegbar: Verfuegbar,
+    pub(crate) grund: Option<&'static str>,
+    pub(crate) efforts: Option<Vec<&'static str>>,
+}
+
+impl Eintrag {
+    /// The name of the model.
+    #[must_use]
+    pub fn modell(&self) -> &str {
+        &self.modell
+    }
+
+    /// The result of the measurement.
+    #[must_use]
+    pub fn verfuegbar(&self) -> Verfuegbar {
+        self.verfuegbar
+    }
+
+    /// The reason, `None` exactly at [`Verfuegbar::Ja`].
+    #[must_use]
+    pub fn grund(&self) -> Option<&'static str> {
+        self.grund
+    }
+
+    /// The measured efforts; `None` is "nicht geprueft", an empty list "no effort".
+    #[must_use]
+    pub fn efforts(&self) -> Option<&[&'static str]> {
+        self.efforts.as_deref()
+    }
+
+    /// The model thinks: its efforts name more than `off` (contract 1, "Startform `pi` mit `reasoning`"). `false` for
+    /// efforts that are not checked.
+    #[must_use]
+    pub fn denkt(&self) -> bool {
+        self.efforts
+            .as_ref()
+            .is_some_and(|e| e.iter().any(|x| *x != "off"))
+    }
+}
+
+/// A valid list of section 1. It exists only through [`lesen`] or a measurement, so every list is valid.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Liste {
+    pub(crate) harness: &'static str,
+    pub(crate) anbieter: String,
+    pub(crate) quelle: &'static str,
+    pub(crate) stand: Stand,
+    pub(crate) grund: Option<&'static str>,
+    pub(crate) gemessen_ms: Option<i64>,
+    pub(crate) verworfen: u64,
+    pub(crate) abgeschnitten: bool,
+    pub(crate) modelle: Vec<Eintrag>,
+}
+
+impl Liste {
+    /// The harness.
+    #[must_use]
+    pub fn harness(&self) -> &'static str {
+        self.harness
+    }
+
+    /// The provider.
+    #[must_use]
+    pub fn anbieter(&self) -> &str {
+        &self.anbieter
+    }
+
+    /// The source.
+    #[must_use]
+    pub fn quelle(&self) -> &'static str {
+        self.quelle
+    }
+
+    /// The state.
+    #[must_use]
+    pub fn stand(&self) -> Stand {
+        self.stand
+    }
+
+    /// The reason of a list `nicht_geprueft`.
+    #[must_use]
+    pub fn grund(&self) -> Option<&'static str> {
+        self.grund
+    }
+
+    /// The time of the measurement in Unix ms.
+    #[must_use]
+    pub fn gemessen_ms(&self) -> Option<i64> {
+        self.gemessen_ms
+    }
+
+    /// Names the name rule dropped, doubles included.
+    #[must_use]
+    pub fn verworfen(&self) -> u64 {
+        self.verworfen
+    }
+
+    /// The source had more than 200 valid names.
+    #[must_use]
+    pub fn abgeschnitten(&self) -> bool {
+        self.abgeschnitten
+    }
+
+    /// The entries in the order of the source.
+    #[must_use]
+    pub fn modelle(&self) -> &[Eintrag] {
+        &self.modelle
+    }
+
+    /// The entry named exactly `modell` (byte for byte).
+    #[must_use]
+    pub fn eintrag(&self, modell: &str) -> Option<&Eintrag> {
+        self.modelle.iter().find(|e| e.modell == modell)
+    }
+
+    /// A list `nicht_geprueft` with `grund` at `gemessen_ms`.
+    pub(crate) fn leer(
+        harness: &'static str,
+        quelle: &'static str,
+        grund: &'static str,
+        gemessen_ms: Option<i64>,
+    ) -> Liste {
+        Liste {
+            harness,
+            anbieter: anbieter(harness).unwrap_or(ANBIETER_LOKAL).to_owned(),
+            quelle,
+            stand: Stand::NichtGeprueft,
+            grund: Some(grund),
+            gemessen_ms,
+            verworfen: 0,
+            abgeschnitten: false,
+            modelle: Vec::new(),
+        }
+    }
+}
+
+/// The list breaks the schema or a rule of section 1 or 2 ([`CODE_UNGUELTIG`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ungueltig;
+
+/// Reads one list from its bytes (strict JSON: no duplicate key, nothing after the value) and checks the schema and the
+/// rules of sections 1 and 2.
+///
+/// # Errors
+/// [`Ungueltig`] for every fault; the reader then treats the list as `nicht_geprueft`.
+pub fn lesen(bytes: &[u8]) -> Result<Liste, Ungueltig> {
+    let wert = einstellungen::json::lesen(bytes).map_err(|_| Ungueltig)?;
+    aus_wert(&wert).ok_or(Ungueltig)
+}
+
+/// The list of a JSON value, `None` if it breaks the schema or a rule.
+#[must_use]
+pub fn aus_wert(wert: &Wert) -> Option<Liste> {
+    let f = genau(wert, &SCHLUESSEL)?;
+    if ganzzahl(feld(f, "fassung")?)? != FASSUNG {
+        return None;
+    }
+    let harness = fest(feld(f, "harness")?, &HARNESSE)?;
+    let Wert::Text(anbieter) = feld(f, "anbieter")? else {
+        return None;
+    };
+    if !anbieter_gilt(anbieter) {
+        return None;
+    }
+    let quelle = fest(feld(f, "quelle")?, &QUELLEN)?;
+    let stand = match fest(feld(f, "stand")?, &["gemessen", "nicht_geprueft"])? {
+        "gemessen" => Stand::Gemessen,
+        _ => Stand::NichtGeprueft,
+    };
+    let grund = fest_oder_null(feld(f, "grund")?, &GRUENDE_LISTE)?;
+    let gemessen_ms = match feld(f, "gemessen_ms")? {
+        Wert::Null => None,
+        w => Some(ganzzahl(w).filter(|n| (0..=ZEIT_MAX).contains(n))?),
+    };
+    let verworfen = ganzzahl(feld(f, "verworfen")?)
+        .filter(|n| (0..=VERWORFEN_MAX).contains(n))
+        .and_then(|n| u64::try_from(n).ok())?;
+    let Wert::Bool(abgeschnitten) = feld(f, "abgeschnitten")? else {
+        return None;
+    };
+    let Wert::Liste(roh) = feld(f, "modelle")? else {
+        return None;
+    };
+    if roh.len() > MODELLE_MAX {
+        return None;
+    }
+    let modelle = roh.iter().map(eintrag).collect::<Option<Vec<_>>>()?;
+    let liste = Liste {
+        harness,
+        anbieter: anbieter.clone(),
+        quelle,
+        stand,
+        grund,
+        gemessen_ms,
+        verworfen,
+        abgeschnitten: *abgeschnitten,
+        modelle,
+    };
+    regeln_gelten(&liste).then_some(liste)
+}
+
+/// The fields of an object with no key outside `namen`. A missing key ends the reading at its `feld`, and the reader
+/// refuses a duplicate key, so together the object has exactly these keys.
+fn genau<'a>(wert: &'a Wert, namen: &[&str]) -> Option<&'a [(String, Wert)]> {
+    let Wert::Objekt(f) = wert else {
+        return None;
+    };
+    f.iter()
+        .all(|(k, _)| namen.contains(&k.as_str()))
+        .then_some(f.as_slice())
+}
+
+fn ganzzahl(wert: &Wert) -> Option<i64> {
+    match wert {
+        Wert::Ganzzahl(t) => t.parse().ok(),
+        _ => None,
+    }
+}
+
+/// The word of `liste` the value names; only a text of the list counts.
+fn fest(wert: &Wert, liste: &[&'static str]) -> Option<&'static str> {
+    match wert {
+        Wert::Text(t) => liste.iter().copied().find(|w| w == t),
+        _ => None,
+    }
+}
+
+/// `Some(None)` for `null`, `Some(Some(word))` for a word of `liste`, `None` otherwise (the value is invalid).
+#[allow(clippy::option_option)]
+fn fest_oder_null(wert: &Wert, liste: &[&'static str]) -> Option<Option<&'static str>> {
+    match wert {
+        Wert::Null => Some(None),
+        w => fest(w, liste).map(Some),
+    }
+}
+
+/// The pattern `^[a-z0-9][a-z0-9._-]{0,63}$`.
+fn anbieter_gilt(t: &str) -> bool {
+    let b = t.as_bytes();
+    (1..=64).contains(&b.len())
+        && b.iter().enumerate().all(|(i, c)| {
+            c.is_ascii_lowercase() || c.is_ascii_digit() || (i > 0 && b"._-".contains(c))
+        })
+}
+
+/// One entry of `modelle` after the schema; the name rule and the rest follow in [`regeln_gelten`].
+fn eintrag(wert: &Wert) -> Option<Eintrag> {
+    let f = genau(wert, &SCHLUESSEL_EINTRAG)?;
+    let Wert::Text(modell) = feld(f, "modell")? else {
+        return None;
+    };
+    let verfuegbar = match fest(feld(f, "verfuegbar")?, &["ja", "nein", "nicht_geprueft"])? {
+        "ja" => Verfuegbar::Ja,
+        "nein" => Verfuegbar::Nein,
+        _ => Verfuegbar::NichtGeprueft,
+    };
+    let grund = fest_oder_null(feld(f, "grund")?, &GRUENDE_EINTRAG)?;
+    let efforts = match feld(f, "efforts")? {
+        Wert::Null => None,
+        // no own limit of 7 entries (`maxItems`): the strict order over the at most 7 values of a harness in
+        // `regeln_gelten` refuses every longer list
+        Wert::Liste(l) => {
+            let e = l
+                .iter()
+                .map(|x| fest(x, &EFFORT_WERTE))
+                .collect::<Option<Vec<_>>>()?;
+            Some(e)
+        }
+        _ => return None,
+    };
+    Some(Eintrag {
+        modell: modell.clone(),
+        verfuegbar,
+        grund,
+        efforts,
+    })
+}
+
+/// The rules of section 1 beside the schema: the source fits the harness; `gemessen` has no reason and a time;
+/// `nicht_geprueft` has a reason and no models, and a time exactly when the reason is not `keine_messung`; each name
+/// passes the name rule once; the reason fits `verfuegbar` and the harness; the efforts are values of the harness in its
+/// order, each once (strictly in the order, so also `uniqueItems` of the schema).
+fn regeln_gelten(l: &Liste) -> bool {
+    let quelle_passt = if l.harness == "copilot" {
+        l.quelle == QUELLE_HALTER
+    } else {
+        l.quelle != QUELLE_HALTER
+    };
+    let stand_passt = match l.stand {
+        Stand::Gemessen => l.grund.is_none() && l.gemessen_ms.is_some(),
+        Stand::NichtGeprueft => {
+            l.modelle.is_empty()
+                && l.grund
+                    .is_some_and(|g| (g == "keine_messung") == l.gemessen_ms.is_none())
+        }
+    };
+    let werte = werte(l.harness);
+    let eintraege_passen = l.modelle.iter().enumerate().all(|(i, e)| {
+        name_gilt(&e.modell)
+            && !l.modelle[..i].iter().any(|v| v.modell == e.modell)
+            && grund_passt(l.harness, e.verfuegbar, e.grund)
+            && e.efforts.as_ref().is_none_or(|ef| {
+                let stellen: Option<Vec<usize>> = ef
+                    .iter()
+                    .map(|x| werte.iter().position(|w| w == x))
+                    .collect();
+                stellen.is_some_and(|s| s.windows(2).all(|p| p[0] < p[1]))
+            })
+    });
+    quelle_passt && stand_passt && eintraege_passen
+}
+
+/// The table of reasons of section 1.
+fn grund_passt(harness: &str, v: Verfuegbar, grund: Option<&str>) -> bool {
+    let copilot = harness == "copilot";
+    match (v, grund) {
+        (Verfuegbar::Ja, g) => g.is_none(),
+        (Verfuegbar::Nein, Some("policy_disabled" | "policy_anderer" | "picker_aus"))
+        | (Verfuegbar::NichtGeprueft, Some("policy_fehlt" | "picker_fehlt")) => copilot,
+        (Verfuegbar::Nein, Some("kein_chat")) => !copilot,
+        _ => false,
+    }
+}
+
+/// The result of the rule "waehlbar" (section 4), in the order of the rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lage {
+    /// 1: no list, an invalid one, `nicht_geprueft`, older than the longest age or from the future.
+    NichtGeprueft,
+    /// 2: no entry has `verfuegbar` `ja`.
+    KeineWaehlbar,
+    /// 3: no entry is named exactly like the model, or it is not `ja`.
+    ModellNichtWaehlbar,
+    /// 4: the effort is set, not neutral and not among the efforts of the entry.
+    EffortNichtWaehlbar,
+    /// 5: the start is waehlbar.
+    Waehlbar,
+}
+
+impl Lage {
+    /// The code of "Lauf starten" for a worker (contract 1, step 4b): lage 1 `lauf.modellwahl_nicht_geprueft`, 2 and 3
+    /// `lauf.modell_nicht_waehlbar`, 4 `lauf.effort_nicht_waehlbar`; `None` for [`Lage::Waehlbar`].
+    #[must_use]
+    pub fn worker_code(self) -> Option<&'static str> {
+        match self {
+            Lage::NichtGeprueft => Some("lauf.modellwahl_nicht_geprueft"),
+            Lage::KeineWaehlbar | Lage::ModellNichtWaehlbar => Some("lauf.modell_nicht_waehlbar"),
+            Lage::EffortNichtWaehlbar => Some("lauf.effort_nicht_waehlbar"),
+            Lage::Waehlbar => None,
+        }
+    }
+
+    /// The note of the fallback of a start by the human (section 5); `None` for [`Lage::Waehlbar`].
+    #[must_use]
+    pub fn hinweis(self) -> Option<&'static str> {
+        match self {
+            Lage::NichtGeprueft => Some("modellwahl.nicht_geprueft"),
+            Lage::KeineWaehlbar => Some("modellwahl.keine_waehlbar"),
+            Lage::ModellNichtWaehlbar => Some("modellwahl.modell_nicht_waehlbar"),
+            Lage::EffortNichtWaehlbar => Some("modellwahl.effort_nicht_waehlbar"),
+            Lage::Waehlbar => None,
+        }
+    }
+}
+
+/// The rule "waehlbar" (section 4) for a start with `harness`, `modell` (`None` without a model) and the effort passed on
+/// (`None` without one) at `jetzt_ms`. `liste` is the list of the harness, `None` without one. The list must be of the
+/// harness and of its provider, `gemessen`, and measured at most [`HOECHSTDAUER_MS`] before `jetzt_ms` and not after it.
+#[must_use]
+pub fn lage(
+    liste: Option<&Liste>,
+    harness: &str,
+    modell: Option<&str>,
+    effort: Option<&str>,
+    jetzt_ms: i64,
+) -> Lage {
+    let Some(l) = liste.filter(|l| {
+        l.harness == harness
+            && anbieter(harness) == Some(l.anbieter.as_str())
+            && l.stand == Stand::Gemessen
+    }) else {
+        return Lage::NichtGeprueft;
+    };
+    let frisch = l.gemessen_ms.is_some_and(|t| {
+        t <= jetzt_ms
+            && jetzt_ms
+                .checked_sub(t)
+                .is_some_and(|alter| alter <= HOECHSTDAUER_MS)
+    });
+    if !frisch {
+        return Lage::NichtGeprueft;
+    }
+    if !l.modelle.iter().any(|e| e.verfuegbar == Verfuegbar::Ja) {
+        return Lage::KeineWaehlbar;
+    }
+    let Some(e) = modell
+        .and_then(|m| l.eintrag(m))
+        .filter(|e| e.verfuegbar == Verfuegbar::Ja)
+    else {
+        return Lage::ModellNichtWaehlbar;
+    };
+    if let Some(x) = effort
+        && Some(x) != neutraler_effort(harness)
+        && !e.efforts.as_ref().is_some_and(|ef| ef.contains(&x))
+    {
+        return Lage::EffortNichtWaehlbar;
+    }
+    Lage::Waehlbar
+}
+
+/// The way of the fallback (section 5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Weg {
+    /// `ohne_effort`: the model, no effort option.
+    OhneEffort,
+    /// `neutraler_effort`: a matching entry of the limit gives the neutral effort explicitly.
+    NeutralerEffort,
+}
+
+impl Weg {
+    /// The word of the contract.
+    #[must_use]
+    pub fn wort(self) -> &'static str {
+        match self {
+            Weg::OhneEffort => "ohne_effort",
+            Weg::NeutralerEffort => "neutraler_effort",
+        }
+    }
+}
+
+/// What a start does after the rule (section 5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Entscheid {
+    /// The start runs as given.
+    Start,
+    /// A worker ends with [`EXIT_ABBRUCH`] and the code.
+    Abbruch(&'static str),
+    /// A start by the human takes the fallback and shows the note.
+    Rueckfall {
+        /// The way.
+        weg: Weg,
+        /// The model of the route, else the one of the start.
+        modell: String,
+        /// The note.
+        hinweis: &'static str,
+    },
+}
+
+/// Section 5: a worker (`worker`) ends at every `lage` but 5 ([`Lage::worker_code`]); a start by the human without a model
+/// is not checked; any other start by the human takes the fallback (a): the model of the route (`route_modell`), else the
+/// one of the start, without an effort, or with the neutral effort when an entry of the limit matches (`grenze`).
+#[must_use]
+pub fn entscheiden(
+    lage: Lage,
+    worker: bool,
+    modell: Option<&str>,
+    route_modell: Option<&str>,
+    grenze: bool,
+) -> Entscheid {
+    if worker {
+        return lage
+            .worker_code()
+            .map_or(Entscheid::Start, Entscheid::Abbruch);
+    }
+    match (modell, lage.hinweis()) {
+        (Some(m), Some(hinweis)) => Entscheid::Rueckfall {
+            weg: if grenze {
+                Weg::NeutralerEffort
+            } else {
+                Weg::OhneEffort
+            },
+            modell: route_modell.unwrap_or(m).to_owned(),
+            hinweis,
+        },
+        _ => Entscheid::Start,
+    }
+}
+
+/// The list of `harness` for a start on `route`: for `copilot` the file of the holder below `heim` with the reader rule
+/// for `uid` ([`datei::copilot_lesen`]); for `pi` and `opencode` on a local route the measurement of its target at
+/// `jetzt_ms` ([`lokal::messen`]); otherwise none (another harness, or `pi` and `opencode` on a cloud route: no list).
+#[cfg(unix)]
+#[must_use]
+pub fn liste_fuer(
+    harness: &str,
+    route: &einstellungen::Route,
+    heim: &std::path::Path,
+    uid: u32,
+    jetzt_ms: i64,
+) -> Option<Liste> {
+    if harness == "copilot" {
+        return datei::copilot_lesen(heim, uid);
+    }
+    let lokal = lokal::Lokal::aus(harness)?;
+    if route.art() != einstellungen::Routenart::Lokal {
+        return None;
+    }
+    route.ziel().map(|z| lokal::messen(lokal, z, jetzt_ms))
+}

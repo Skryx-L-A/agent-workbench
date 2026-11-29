@@ -1,0 +1,479 @@
+//! One read-only `GET` at the local server of a route (contract `modellwahl`, section 3): HTTP/1.1 with
+//! `Connection: close`, no key, no cookie, no redirect, one time limit for the whole call, at most [`KOERPER_MAX`]
+//! bytes of body, `Content-Length` or `chunked`. No thread: "Lauf starten" must stay single-threaded before its
+//! children. The resolution of a name has no own limit (std has none); a target of the form `127.0.0.1` resolves without
+//! a lookup.
+
+use std::io::{Read, Write};
+use std::net::{TcpStream, ToSocketAddrs};
+use std::time::{Duration, Instant};
+
+use crate::lokal::Abruf;
+
+/// Most bytes of a body.
+pub const KOERPER_MAX: usize = 1 << 20;
+/// Most bytes of the head.
+const KOPF_MAX: usize = 16 * 1024;
+/// Most bytes of an answer that are read.
+const ROH_MAX: usize = KOPF_MAX + KOERPER_MAX;
+
+/// The time left until `ende`, `None` when it is up.
+fn rest(ende: Instant) -> Option<Duration> {
+    ende.checked_duration_since(Instant::now())
+        .filter(|d| !d.is_zero())
+}
+
+/// `GET <pfad>` at `host:port` (with TLS when `tls`), within `frist`.
+pub(crate) fn holen(tls: bool, host: &str, port: u16, pfad: &str, frist: Duration) -> Abruf {
+    let ende = Instant::now() + frist;
+    let Some((roh, ganz)) = roh_holen(tls, host, port, pfad, ende) else {
+        return Abruf::NichtErreichbar;
+    };
+    antwort(&roh, ganz)
+}
+
+/// The bytes of the answer and whether the server closed the connection (all bytes are there). The limits of the time
+/// are set on the TCP socket itself, so they hold for the TLS stream on top of it as well.
+fn roh_holen(
+    tls: bool,
+    host: &str,
+    port: u16,
+    pfad: &str,
+    ende: Instant,
+) -> Option<(Vec<u8>, bool)> {
+    let mut strom = None;
+    for a in (host, port).to_socket_addrs().ok()? {
+        if let Ok(s) = TcpStream::connect_timeout(&a, rest(ende)?) {
+            strom = Some(s);
+            break;
+        }
+    }
+    let strom = strom?;
+    let sockel = strom.try_clone().ok()?;
+    frist(&sockel, ende)?;
+    let anfrage = format!(
+        "GET {pfad} HTTP/1.1\r\nHost: {host}:{port}\r\nAccept: application/json\r\nUser-Agent: werkbank-modellwahl/1\r\nConnection: close\r\n\r\n"
+    );
+    if tls {
+        let tls = native_tls::TlsConnector::new()
+            .ok()?
+            .connect(host, strom)
+            .ok()?;
+        lesen(tls, &sockel, anfrage.as_bytes(), ende)
+    } else {
+        lesen(strom, &sockel, anfrage.as_bytes(), ende)
+    }
+}
+
+/// Sets the read and the write limit of `sockel` to the time left; `None` when it is up or the socket refuses.
+fn frist(sockel: &TcpStream, ende: Instant) -> Option<()> {
+    let r = rest(ende)?;
+    sockel.set_read_timeout(Some(r)).ok()?;
+    sockel.set_write_timeout(Some(r)).ok()
+}
+
+/// Sends `anfrage` on `s` and reads until the end of the connection, the time is up, a fault or more than the limit
+/// came. `sockel` is the TCP socket below `s`; its limits follow the time left.
+fn lesen(
+    mut s: impl Read + Write,
+    sockel: &TcpStream,
+    anfrage: &[u8],
+    ende: Instant,
+) -> Option<(Vec<u8>, bool)> {
+    frist(sockel, ende)?;
+    s.write_all(anfrage).ok()?;
+    s.flush().ok()?;
+    Some(sammeln(&mut s, || frist(sockel, ende).is_some()))
+}
+
+/// Reads `s` until its end (`true`), a fault, more than [`ROH_MAX`] bytes or `zeit` says the time is up (`false`);
+/// `zeit` runs before each read and sets the limit of the next one.
+fn sammeln(s: &mut impl Read, mut zeit: impl FnMut() -> bool) -> (Vec<u8>, bool) {
+    let mut roh = Vec::new();
+    let mut puffer = [0_u8; 8192];
+    loop {
+        if !zeit() {
+            return (roh, false);
+        }
+        match s.read(&mut puffer) {
+            Ok(0) => return (roh, true),
+            Ok(n) => {
+                roh.extend_from_slice(&puffer[..n]);
+                if roh.len() > ROH_MAX {
+                    return (roh, false);
+                }
+            }
+            Err(_) => return (roh, false),
+        }
+    }
+}
+
+/// The answer of the bytes: the status of the status line and the body as strict JSON when it is complete. Without a
+/// status line the server is taken as not reachable.
+pub(crate) fn antwort(roh: &[u8], ganz: bool) -> Abruf {
+    let Some(status) = status(roh) else {
+        return Abruf::NichtErreichbar;
+    };
+    let koerper = koerper(roh, ganz).and_then(|k| einstellungen::json::lesen(&k).ok());
+    Abruf::Antwort { status, koerper }
+}
+
+/// `HTTP/1.0` or `HTTP/1.1`, a space and three digits, then a space or the end of the line.
+fn status(roh: &[u8]) -> Option<u16> {
+    let rest = roh
+        .strip_prefix(b"HTTP/1.1 ")
+        .or_else(|| roh.strip_prefix(b"HTTP/1.0 "))?;
+    let ziffern = rest.get(..3)?;
+    if !ziffern.iter().all(u8::is_ascii_digit) || !matches!(rest.get(3), Some(b' ' | b'\r')) {
+        return None;
+    }
+    std::str::from_utf8(ziffern).ok()?.parse().ok()
+}
+
+/// The body after the head: `chunked`, else exactly `Content-Length` bytes, else all bytes after a closed connection.
+fn koerper(roh: &[u8], ganz: bool) -> Option<Vec<u8>> {
+    let kopf_ende = roh.windows(4).position(|w| w == b"\r\n\r\n")?;
+    if kopf_ende > KOPF_MAX {
+        return None;
+    }
+    let kopf = std::str::from_utf8(&roh[..kopf_ende]).ok()?;
+    let rest = &roh[kopf_ende + 4..];
+    let mut laenge = None;
+    let mut stueckweise = false;
+    for zeile in kopf.split("\r\n").skip(1) {
+        let (name, wert) = zeile.split_once(':')?;
+        let wert = wert.trim();
+        if name.eq_ignore_ascii_case("content-length") {
+            if laenge.is_some() {
+                return None;
+            }
+            laenge = Some(wert.parse::<usize>().ok()?);
+        } else if name.eq_ignore_ascii_case("transfer-encoding") {
+            stueckweise = wert.eq_ignore_ascii_case("chunked");
+            if !stueckweise {
+                return None;
+            }
+        }
+    }
+    let k = if stueckweise {
+        entstuecken(rest)?
+    } else if let Some(n) = laenge {
+        rest.get(..n)?.to_vec()
+    } else if ganz {
+        rest.to_vec()
+    } else {
+        return None;
+    };
+    (k.len() <= KOERPER_MAX).then_some(k)
+}
+
+/// The data of a `chunked` body up to the chunk of size 0; `None` for a broken or incomplete one.
+fn entstuecken(mut rest: &[u8]) -> Option<Vec<u8>> {
+    let mut aus = Vec::new();
+    loop {
+        let zeile_ende = rest.windows(2).position(|w| w == b"\r\n")?;
+        let zeile = std::str::from_utf8(&rest[..zeile_ende]).ok()?;
+        let groesse = zeile.split(';').next()?.trim();
+        let n = usize::from_str_radix(groesse, 16).ok()?;
+        rest = &rest[zeile_ende + 2..];
+        if n == 0 {
+            return Some(aus);
+        }
+        if n > KOERPER_MAX || aus.len() + n > KOERPER_MAX {
+            return None;
+        }
+        aus.extend_from_slice(rest.get(..n)?);
+        rest = rest.get(n..)?.strip_prefix(b"\r\n")?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use einstellungen::json::Wert;
+
+    fn objekt(a: &Abruf) -> bool {
+        matches!(
+            a,
+            Abruf::Antwort {
+                status: 200,
+                koerper: Some(Wert::Objekt(_))
+            }
+        )
+    }
+
+    #[test]
+    fn a_body_with_its_length_or_in_chunks_or_until_the_end() {
+        let laenge = b"HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n{\"data\":[]}";
+        assert!(objekt(&antwort(laenge, false)));
+        let stuecke = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4;x=y\r\n{\"da\r\n7\r\nta\":[]}\r\n0\r\n\r\n";
+        assert!(objekt(&antwort(stuecke, false)));
+        let bis_ende = b"HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{\"data\":[]}";
+        assert!(objekt(&antwort(bis_ende, true)));
+        // without the end of the connection a body without a length is incomplete
+        assert_eq!(
+            antwort(bis_ende, false),
+            Abruf::Antwort {
+                status: 200,
+                koerper: None
+            }
+        );
+    }
+
+    #[test]
+    fn a_broken_answer_never_gives_a_body() {
+        for roh in [
+            &b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n{\"data\":[]}"[..],
+            b"HTTP/1.1 200 OK\r\nContent-Length: 11\r\nContent-Length: 11\r\n\r\n{\"data\":[]}",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\n{\"data\":[]}",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\n{\"da\r\n",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n{}\r\n0\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}xx0\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\nKaputt\r\n\r\n{}",
+            b"HTTP/1.1 200 OK\r\nContent-Length: 2",
+            b"HTTP/1.1 200 OK\r\nContent-Length: 13\r\n\r\n{\"a\":1,\"a\":2}",
+        ] {
+            assert_eq!(
+                antwort(roh, true),
+                Abruf::Antwort {
+                    status: 200,
+                    koerper: None
+                },
+                "{}",
+                String::from_utf8_lossy(roh)
+            );
+        }
+        let gross = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{}",
+            KOERPER_MAX + 1,
+            " ".repeat(KOERPER_MAX + 1)
+        );
+        assert_eq!(
+            antwort(gross.as_bytes(), true),
+            Abruf::Antwort {
+                status: 200,
+                koerper: None
+            }
+        );
+        let kopf = format!("HTTP/1.1 200 OK\r\nX: {}\r\n\r\n{{}}", "a".repeat(KOPF_MAX));
+        assert_eq!(
+            antwort(kopf.as_bytes(), true),
+            Abruf::Antwort {
+                status: 200,
+                koerper: None
+            }
+        );
+        let stuecke = format!(
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{}\r\n0\r\n\r\n",
+            KOERPER_MAX + 1,
+            " ".repeat(KOERPER_MAX + 1)
+        );
+        assert_eq!(
+            antwort(stuecke.as_bytes(), true),
+            Abruf::Antwort {
+                status: 200,
+                koerper: None
+            }
+        );
+    }
+
+    #[test]
+    fn only_a_status_line_of_http_1_counts() {
+        assert_eq!(status(b"HTTP/1.1 404 Not Found\r\n"), Some(404));
+        assert_eq!(status(b"HTTP/1.0 200\r\n"), Some(200));
+        for roh in [
+            &b"HTTP/2 200 OK\r\n"[..],
+            b"HTTP/1.1 20 OK\r\n",
+            b"HTTP/1.1 2000 OK\r\n",
+            b"HTTP/1.1 2a0 OK\r\n",
+            b"HTTP/1.1 +20 OK\r\n",
+            b"HTTP/1.1 200x\r\n",
+            b"HTTP/1.1 200",
+            b"",
+            b"SSH-2.0-x\r\n",
+        ] {
+            assert_eq!(status(roh), None, "{}", String::from_utf8_lossy(roh));
+            assert_eq!(antwort(roh, true), Abruf::NichtErreichbar);
+        }
+    }
+
+    #[test]
+    fn a_closed_port_is_not_reachable_within_the_limit() {
+        // a port that was free a moment ago: bound, read and closed again
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|l| l.local_addr())
+            .map(|a| a.port())
+            .expect("port");
+        let t = Instant::now();
+        assert_eq!(
+            holen(
+                false,
+                "127.0.0.1",
+                port,
+                "/v1/models",
+                Duration::from_secs(2)
+            ),
+            Abruf::NichtErreichbar
+        );
+        assert!(t.elapsed() < Duration::from_secs(3));
+    }
+
+    #[test]
+    fn a_silent_server_ends_at_the_limit() {
+        let hoerer = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = hoerer.local_addr().expect("addr").port();
+        let t = Instant::now();
+        // the server accepts (backlog) and never answers; a watcher of 5 s makes a reader without a limit red, not hang
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(holen(
+                false,
+                "127.0.0.1",
+                port,
+                "/v1/models",
+                Duration::from_millis(300),
+            ));
+        });
+        let a = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the reader ends within its limit");
+        assert_eq!(a, Abruf::NichtErreichbar);
+        let dauer = t.elapsed();
+        assert!(
+            dauer >= Duration::from_millis(290) && dauer < Duration::from_secs(2),
+            "{dauer:?}"
+        );
+        drop(hoerer);
+    }
+
+    /// A connected pair on the loopback: the side of the reader and the side of the server.
+    fn paar() -> (TcpStream, TcpStream) {
+        let hoerer = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = hoerer.local_addr().expect("addr").port();
+        let s = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+        let (drin, _) = hoerer.accept().expect("accept");
+        (s, drin)
+    }
+
+    #[test]
+    fn the_request_is_a_plain_get_without_a_key() {
+        let (s, mut drin) = paar();
+        let ende = Instant::now() + Duration::from_secs(2);
+        let antwort_von_drin = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}";
+        drin.write_all(antwort_von_drin).expect("write");
+        drin.shutdown(std::net::Shutdown::Write).expect("shutdown");
+        let sockel = s.try_clone().expect("clone");
+        let (roh, ganz) =
+            lesen(s, &sockel, b"GET /v1/models HTTP/1.1\r\n\r\n", ende).expect("read");
+        assert!(ganz);
+        assert_eq!(roh, antwort_von_drin);
+        let mut gesehen = [0_u8; 64];
+        let n = drin.read(&mut gesehen).expect("read");
+        assert_eq!(&gesehen[..n], b"GET /v1/models HTTP/1.1\r\n\r\n");
+    }
+
+    /// A source of `n` bytes, then a fault (`zu` false: the server keeps the connection open) or the end (`zu`).
+    struct Quelle {
+        rest: usize,
+        zu: bool,
+        lesungen: usize,
+    }
+
+    impl Read for Quelle {
+        fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
+            self.lesungen += 1;
+            if self.rest == 0 {
+                return if self.zu {
+                    Ok(0)
+                } else {
+                    Err(std::io::ErrorKind::TimedOut.into())
+                };
+            }
+            let n = self.rest.min(b.len());
+            b[..n].fill(b'x');
+            self.rest -= n;
+            Ok(n)
+        }
+    }
+
+    fn quelle(rest: usize, zu: bool) -> Quelle {
+        Quelle {
+            rest,
+            zu,
+            lesungen: 0,
+        }
+    }
+
+    #[test]
+    fn the_reader_stops_right_after_the_limit_and_not_before() {
+        // exactly the limit and the end: all of it, complete
+        let (roh, ganz) = sammeln(&mut quelle(ROH_MAX, true), || true);
+        assert_eq!((roh.len(), ganz), (ROH_MAX, true));
+        // one byte more and the end: the reader stops at the byte after the limit, incomplete
+        let mut q = quelle(ROH_MAX + 1, true);
+        let (roh, ganz) = sammeln(&mut q, || true);
+        assert_eq!((roh.len(), ganz, q.lesungen), (ROH_MAX + 1, false, 131));
+        // a fault after the data: incomplete
+        let (roh, ganz) = sammeln(&mut quelle(10, false), || true);
+        assert_eq!((roh.len(), ganz), (10, false));
+        // the time is up before the second read
+        let mut mal = 0;
+        let mut q = quelle(100_000, true);
+        let (roh, ganz) = sammeln(&mut q, || {
+            mal += 1;
+            mal < 2
+        });
+        assert_eq!((roh.len(), ganz, q.lesungen), (8192, false, 1));
+    }
+
+    #[test]
+    fn the_head_and_the_body_at_their_limits() {
+        // a head of exactly KOPF_MAX bytes before the empty line counts; one byte more does not
+        let kopf = |laenge: usize| {
+            let anfang = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nX: ";
+            format!("{anfang}{}\r\n\r\n{{}}", "a".repeat(laenge - anfang.len()))
+        };
+        assert_eq!(
+            koerper(kopf(KOPF_MAX).as_bytes(), true),
+            Some(b"{}".to_vec())
+        );
+        assert_eq!(koerper(kopf(KOPF_MAX + 1).as_bytes(), true), None);
+        // a body of exactly KOERPER_MAX bytes counts, by length and up to the end; one byte more does not
+        for n in [KOERPER_MAX, KOERPER_MAX + 1] {
+            let k = " ".repeat(n);
+            let mit_laenge = format!("HTTP/1.1 200 OK\r\nContent-Length: {n}\r\n\r\n{k}");
+            let bis_ende = format!("HTTP/1.1 200 OK\r\n\r\n{k}");
+            let soll = (n == KOERPER_MAX).then(|| k.clone().into_bytes());
+            assert_eq!(koerper(mit_laenge.as_bytes(), true), soll, "{n}");
+            assert_eq!(koerper(bis_ende.as_bytes(), true), soll, "{n}");
+        }
+    }
+
+    #[test]
+    fn chunks_up_to_the_limit_and_their_sum() {
+        let stuecke = |groessen: &[usize]| {
+            let mut t = String::new();
+            for g in groessen {
+                let groesse = format!("{g:x}");
+                t.push_str(&groesse);
+                t.push_str("\r\n");
+                t.push_str(&"a".repeat(*g));
+                t.push_str("\r\n");
+            }
+            t.push_str("0\r\n\r\n");
+            t.into_bytes()
+        };
+        assert_eq!(
+            entstuecken(&stuecke(&[KOERPER_MAX])).map(|k| k.len()),
+            Some(KOERPER_MAX)
+        );
+        assert_eq!(entstuecken(&stuecke(&[KOERPER_MAX + 1])), None);
+        assert_eq!(
+            entstuecken(&stuecke(&[KOERPER_MAX - 1, 1])).map(|k| k.len()),
+            Some(KOERPER_MAX)
+        );
+        assert_eq!(entstuecken(&stuecke(&[KOERPER_MAX, 1])), None);
+        assert_eq!(entstuecken(&stuecke(&[3, 4])), Some(b"aaaaaaa".to_vec()));
+        assert_eq!(entstuecken(&stuecke(&[])), Some(Vec::new()));
+    }
+}

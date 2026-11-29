@@ -1658,6 +1658,95 @@ AUFRUFE.append(("aufruf-f1-gespraech-ohne-kennung",
                  "gespraeche_danach": {"s-2": {"fassung": 1, "harness": "pi", "arbeitsordner": heim(LOKAL)["arbeitsordner"],
                                                "route": "lokal-beispiel", "kunde": "k-beispiel", "kennung": None}}}))
 
+# Option --worker und Schritt 4b (Entscheid des Betreibers, 28.11.2026; Abschnitt „Modell oder Effort beim Worker nicht wählbar“,
+# Vertrag modellwahl): Nur mit --worker direkt nach dem Pfad von --meldung prüft „Lauf starten“ Modell und Effort gegen die Liste
+# des Harness; jede andere Form ist 64 lauf.aufruf. Die Liste von copilot legt der Läufer an, wie der Halter sie schreibt
+# (`modellliste`, gemessen `alter_ms` vor jetzt); den lokalen Server von pi spielt er an einem eigenen Port (`lokaler_server`).
+# Vor Schritt 5 kein Kind und keine Ordnermarke; die Code-Zeile geht auch an den Dienst (`meldung`).
+WORKER_ARGV = ["<programm>", "--meldung", "<meldung>", "--worker", "<start>"]
+SONNET_JA = {"modell": COPILOT["modell"], "verfuegbar": "ja", "grund": None, "efforts": ["none", "low"]}
+SONNET_NUR_NONE = dict(SONNET_JA, efforts=["none"])
+SONNET_NEIN = dict(SONNET_JA, verfuegbar="nein", grund="picker_aus")
+LUNA_JA = {"modell": "gpt-6-luna", "verfuegbar": "ja", "grund": None, "efforts": ["none", "low"]}
+SERVER_DENKT = {"v1_models": {"object": "list", "data": [{"id": "qwen3:8b", "object": "model"}]},
+                "api_tags": {"models": [{"name": "qwen3:8b", "capabilities": ["completion", "tools", "thinking"]}]}}
+ANBIETER_PI = {"providers": {"wb-lokal": {"baseUrl": "http://127.0.0.1:11434/v1", "api": "openai-completions",
+                                          "apiKey": "wb-ohne-schluessel", "models": [{"id": "qwen3:8b"}]}}}
+ANBIETER_PI_DENKT = copy.deepcopy(ANBIETER_PI)
+ANBIETER_PI_DENKT["providers"]["wb-lokal"]["models"][0]["reasoning"] = True
+GRUENDE_4B = {"lauf.modellwahl_nicht_geprueft": "Modellliste nicht geprueft", "lauf.modell_nicht_waehlbar": "Modell nicht waehlbar",
+              "lauf.effort_nicht_waehlbar": "Effort fuer dieses Modell nicht waehlbar"}
+
+
+def _vorlage(name):
+    for n, e, erw in FAELLE:
+        if n == name:
+            return copy.deepcopy(e), copy.deepcopy(erw)
+    raise SystemExit(f"FEHLER: Vorlage {name} fehlt")
+
+
+def aufruf_worker(name, beschreibung, vorlage, lage_mehr, soll_code=None, argv=WORKER_ARGV, anbieter=None):
+    """Ein Start aus `vorlage` mit `argv`; mit soll_code endet er in Schritt 4b mit 69, sonst läuft er wie die Vorlage."""
+    eintrag, erwartet = _vorlage(vorlage)
+    eintrag["beschreibung"] = beschreibung
+    eintrag["lage"].update({"argv": argv, **lage_mehr})
+    if soll_code is not None:
+        erwartet = {"exit": 69, "stderr": f"{soll_code}: {GRUENDE_4B[soll_code]}", "suche_gestartet": False,
+                    "modellweg_gestartet": False, "ohne_marke": True, "meldung": f"69 {soll_code}"}
+    elif anbieter is not None:
+        erwartet["anbieter"] = anbieter
+    FAELLE.append((name, eintrag, erwartet))
+
+
+for _name, _beschreibung, _argv in (
+        ("aufruf-worker-ohne-meldung", "--worker ohne --meldung: 64", ["<programm>", "--worker", "<start>"]),
+        ("aufruf-worker-allein", "--worker allein: 64, keine Startdatei namens --worker", ["<programm>", "--worker"]),
+        ("aufruf-worker-nach-startdatei", "--worker nach der Startdatei: 64",
+         ["<programm>", "--meldung", "<meldung>", "<start>", "--worker"]),
+        ("aufruf-worker-vor-meldung", "--worker vor --meldung: 64",
+         ["<programm>", "--worker", "--meldung", "<meldung>", "<start>"]),
+        ("aufruf-worker-doppelt", "--worker doppelt: 64",
+         ["<programm>", "--meldung", "<meldung>", "--worker", "--worker", "<start>"]),
+        ("aufruf-worker-als-startdatei", "--worker an der Stelle der Startdatei: 64",
+         ["<programm>", "--meldung", "<meldung>", "--worker"])):
+    _eintrag, _ = _vorlage("aufruf-effort-copilot-ausdruecklich")
+    _eintrag["beschreibung"] = _beschreibung
+    _eintrag["lage"].update({"argv": _argv, "modellliste": {"modelle": [SONNET_JA]}})
+    FAELLE.append((_name, _eintrag, {"exit": 64, "stderr": "lauf.aufruf: genau ein Pfad erwartet", "suche_gestartet": False,
+                                     "modellweg_gestartet": False, "ohne_marke": True}))
+
+_COP = "aufruf-effort-copilot-ausdruecklich"
+aufruf_worker("aufruf-worker-copilot-waehlbar", "Worker, copilot: Modell ja, Effort low in efforts: Schritt 5 und der Start wie ohne --worker",
+              _COP, {"modellliste": {"modelle": [SONNET_JA, LUNA_JA]}})
+aufruf_worker("aufruf-worker-copilot-keine-liste", "Worker, copilot ohne Liste des Halters: nicht geprüft, 69, kein Kind", _COP, {},
+              "lauf.modellwahl_nicht_geprueft")
+aufruf_worker("aufruf-worker-copilot-modell-nein", "Worker, copilot: das Modell ist nicht verfügbar (picker_aus): 69", _COP,
+              {"modellliste": {"modelle": [SONNET_NEIN, LUNA_JA]}}, "lauf.modell_nicht_waehlbar")
+aufruf_worker("aufruf-worker-copilot-modell-fehlt", "Worker, copilot: das Modell steht nicht in der Liste: 69", _COP,
+              {"modellliste": {"modelle": [LUNA_JA]}}, "lauf.modell_nicht_waehlbar")
+aufruf_worker("aufruf-worker-copilot-effort", "Worker, copilot: Modell ja, Effort low nicht in efforts: 69", _COP,
+              {"modellliste": {"modelle": [SONNET_NUR_NONE]}}, "lauf.effort_nicht_waehlbar")
+aufruf_worker("aufruf-worker-copilot-zu-alt", "Worker, copilot: Liste älter als 24 h: nicht geprüft", _COP,
+              {"modellliste": {"modelle": [SONNET_JA], "alter_ms": 86_400_000 + 60_000}}, "lauf.modellwahl_nicht_geprueft")
+aufruf_worker("aufruf-worker-copilot-zukunft", "Worker, copilot: Liste aus der Zukunft: nicht geprüft", _COP,
+              {"modellliste": {"modelle": [SONNET_JA], "alter_ms": -600_000}}, "lauf.modellwahl_nicht_geprueft")
+aufruf_worker("aufruf-worker-copilot-ordner-0755", "Worker, copilot: Ordner der Liste 0755: nicht geprüft", _COP,
+              {"modellliste": {"modelle": [SONNET_JA], "ordner_modus": "0755"}}, "lauf.modellwahl_nicht_geprueft")
+aufruf_worker("aufruf-worker-copilot-datei-0644", "Worker, copilot: Datei der Liste 0644: nicht geprüft", _COP,
+              {"modellliste": {"modelle": [SONNET_JA], "datei_modus": "0644"}}, "lauf.modellwahl_nicht_geprueft")
+aufruf_worker("aufruf-worker-copilot-verweis", "Worker, copilot: die Liste ist ein Verweis auf eine gültige Datei: nicht geprüft", _COP,
+              {"modellliste": {"modelle": [SONNET_JA], "art": "verweis"}}, "lauf.modellwahl_nicht_geprueft")
+aufruf_worker("aufruf-ohne-worker-copilot-keine-liste", "ohne --worker: ohne Liste startet copilot wie bisher", _COP, {},
+              argv=["<programm>", "<start>"])
+_PI = "aufruf-effort-pi-ohne-vorgabe"
+aufruf_worker("aufruf-worker-pi-denkt", "Worker, pi: der lokale Server meldet thinking: Anbieter-Datei mit \"reasoning\": true", _PI,
+              {"lokaler_server": SERVER_DENKT}, anbieter=ANBIETER_PI_DENKT)
+aufruf_worker("aufruf-worker-pi-server-aus", "Worker, pi: der lokale Server ist nicht erreichbar: nicht geprüft", _PI,
+              {"lokaler_server": "aus"}, "lauf.modellwahl_nicht_geprueft")
+aufruf_worker("aufruf-ohne-worker-pi-denkt", "ohne --worker: keine Messung, die Anbieter-Datei bleibt ohne reasoning", _PI,
+              {"lokaler_server": SERVER_DENKT}, argv=["<programm>", "<start>"], anbieter=ANBIETER_PI)
+
+
 def main():
     for teil in ("faelle", "erwartet"):
         ordner = HIER / teil

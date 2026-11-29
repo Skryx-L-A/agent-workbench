@@ -238,11 +238,95 @@ fn gespraeche_pruefen(
     neu
 }
 
-/// Builds the world of one case and runs the program. Returns the world, the run and the PID-file folder.
-fn aufbauen_und_laufen(name: &str, lage: &Value) -> (Welt, gemeinsam::Lauf) {
+/// The local server of the route for step 4b of a worker (`lokaler_server`): `"aus"` is a port that was free a moment
+/// ago and is closed; an object is a stand-in that answers `GET /v1/models` with `v1_models` and `GET /api/tags` with
+/// `api_tags` (each a JSON body with status 200; a missing key answers 404). Returns the port.
+fn lokaler_server(v: &Value) -> u16 {
+    use std::io::{Read, Write};
+    let hoerer = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = hoerer.local_addr().expect("addr").port();
+    if v == "aus" {
+        return port;
+    }
+    let antworten: Vec<(&str, Option<String>)> =
+        [("/v1/models", "v1_models"), ("/api/tags", "api_tags")]
+            .into_iter()
+            .map(|(pfad, schluessel)| (pfad, v.get(schluessel).map(Value::to_string)))
+            .collect();
+    std::thread::spawn(move || {
+        for strom in hoerer.incoming() {
+            let Ok(mut s) = strom else { return };
+            let mut kopf = Vec::new();
+            let mut b = [0_u8; 1];
+            while !kopf.ends_with(b"\r\n\r\n") && s.read(&mut b).unwrap_or(0) == 1 {
+                kopf.push(b[0]);
+            }
+            let kopf = String::from_utf8_lossy(&kopf).into_owned();
+            let pfad = kopf.split(' ').nth(1).unwrap_or("");
+            let antwort = match antworten.iter().find(|(p, _)| *p == pfad) {
+                Some((_, Some(k))) => format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{k}",
+                    k.len()
+                ),
+                _ => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".to_owned(),
+            };
+            let _ = s.write_all(antwort.as_bytes());
+        }
+    });
+    port
+}
+
+/// The list of copilot as the holder lays it down (`modellliste`): below the home of the world, the folder with
+/// `ordner_modus` (0700), the file with `datei_modus` (0600) or, with `art` `verweis`, a link to a valid file; measured
+/// `alter_ms` before now, with the entries `modelle`.
+fn modellliste_legen(w: &Welt, m: &Value) {
+    use std::os::unix::fs::PermissionsExt;
+    let modus = |schluessel: &str, vorgabe: u32| {
+        m.get(schluessel)
+            .and_then(Value::as_str)
+            .map_or(vorgabe, |t| u32::from_str_radix(t, 8).expect("octal"))
+    };
+    let pfad = modellwahl::datei::copilot_pfad(&w.heim);
+    let ordner = pfad.parent().expect("folder");
+    fs::create_dir_all(ordner).expect("folder");
+    let jetzt = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_millis();
+    let jetzt = i64::try_from(jetzt).expect("ms");
+    let liste = serde_json::json!({
+        "fassung": 1, "harness": "copilot", "anbieter": "copilot", "quelle": "halter-get-models", "stand": "gemessen",
+        "grund": null, "gemessen_ms": jetzt - m["alter_ms"].as_i64().unwrap_or(0), "verworfen": 0, "abgeschnitten": false,
+        "modelle": m["modelle"],
+    })
+    .to_string();
+    if m.get("art").and_then(Value::as_str) == Some("verweis") {
+        let echt = ordner.join("echt.json");
+        datei(&echt, liste.as_bytes(), 0o600);
+        std::os::unix::fs::symlink(&echt, &pfad).expect("link");
+    } else {
+        datei(&pfad, liste.as_bytes(), modus("datei_modus", 0o600));
+    }
+    fs::set_permissions(
+        ordner,
+        fs::Permissions::from_mode(modus("ordner_modus", 0o700)),
+    )
+    .expect("mode");
+}
+
+/// Builds the world of one case and runs the program. Returns the world, the run and the line of the report, when the
+/// argv has `<meldung>` (the socket of the service, played by the runner).
+fn aufbauen_und_laufen(name: &str, lage: &Value) -> (Welt, gemeinsam::Lauf, Option<String>) {
     let w = Welt::neu();
-    // settings; the default of the firm carries the same targets, so the cases of contract 1 keep their codes
-    let einst = text(&w, &lage["einstellungen"]);
+    // settings; the default of the firm carries the same targets, so the cases of contract 1 keep their codes. The
+    // local server of a case of step 4b stands at a port of its own.
+    let mut einst = text(&w, &lage["einstellungen"]);
+    if let Some(v) = lage.get("lokaler_server") {
+        einst = einst.replace(
+            "127.0.0.1:11434",
+            &format!("127.0.0.1:{}", lokaler_server(v)),
+        );
+    }
     datei(&w.einstellungen, einst.as_bytes(), 0o600);
     w.vorgabe_schreiben(&einst);
     // own configuration; a missing enclosure is a bwrap that does not exist
@@ -256,6 +340,9 @@ fn aufbauen_und_laufen(name: &str, lage: &Value) -> (Welt, gemeinsam::Lauf) {
     }
     w.konfig_schreiben("zugelassen");
     gespraeche_legen(&w, lage);
+    if let Some(m) = lage.get("modellliste") {
+        modellliste_legen(&w, m);
+    }
     if let Some(art) = lage.get("konfig").and_then(Value::as_str) {
         konfig_verderben(&w, art);
     }
@@ -381,6 +468,7 @@ fn aufbauen_und_laufen(name: &str, lage: &Value) -> (Welt, gemeinsam::Lauf) {
         .skip(1)
         .map(|a| match a.as_str() {
             Some("<start>") => start.to_string_lossy().into_owned(),
+            Some("<meldung>") => s_text(&w.wurzel.join("m.sock")),
             Some(andere) => w.abb(andere).replace(['<', '>'], ""),
             None => String::new(),
         })
@@ -415,13 +503,33 @@ fn aufbauen_und_laufen(name: &str, lage: &Value) -> (Welt, gemeinsam::Lauf) {
         fs::remove_dir_all(&w.protokoll).expect("remove");
         datei(&w.protokoll, b"KEIN-ORDNER\n", 0o600);
     }
+    // the service of a case with the report: a socket in the root of the world, read after the run
+    let dienst = lage["argv"]
+        .as_array()
+        .is_some_and(|a| a.iter().any(|x| x == "<meldung>"))
+        .then(|| {
+            let h = std::os::unix::net::UnixListener::bind(w.wurzel.join("m.sock")).expect("bind");
+            h.set_nonblocking(true).expect("nonblocking");
+            h
+        });
     let lauf = if befehl {
         w.programm_lauf("werkbank-ordnermarke", &argv, &env)
     } else {
         w.lauf(&argv, &env)
     };
+    let meldung = dienst.map(|h| {
+        use std::io::Read;
+        let mut zeile = String::new();
+        if let Ok((mut s, _)) = h.accept() {
+            s.set_nonblocking(false).expect("blocking");
+            s.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .expect("timeout");
+            let _ = s.read_to_string(&mut zeile);
+        }
+        zeile
+    });
     let _ = name;
-    (w, lauf)
+    (w, lauf, meldung)
 }
 
 /// The arguments after the `--` of the final `bwrap` call, without the anchor and the forwarder in front of the
@@ -567,7 +675,7 @@ fn harness_zeile_pruefen(w: &Welt, soll: &Value, gleich: &mut impl FnMut(&str, S
 
 fn pruefen(name: &str, fall: &Value, soll: &Value) -> Result<(), String> {
     let lage = &fall["lage"];
-    let (w, lauf) = aufbauen_und_laufen(name, lage);
+    let (w, lauf, meldung) = aufbauen_und_laufen(name, lage);
     let mut fehler = Vec::new();
     let mut gleich = |was: &str, ist: String, soll: String| {
         if ist != soll {
@@ -578,6 +686,22 @@ fn pruefen(name: &str, fall: &Value, soll: &Value) -> Result<(), String> {
     let modellweg = w.pid_von("modellweg");
     if let Some(e) = soll.get("exit") {
         gleich("exit", format!("{:?}", lauf.exit()), format!("Some({e})"));
+    }
+    // the line of the report to the service (contract 1, "Meldung an den Dienst"): `<exit> <code>`
+    if let Some(m) = soll.get("meldung").and_then(Value::as_str) {
+        gleich(
+            "meldung",
+            meldung.clone().unwrap_or_default(),
+            format!("{m}\n"),
+        );
+    }
+    // step 4b ends before step 5b: the folder mark stays untouched
+    if soll.get("ohne_marke") == Some(&Value::Bool(true)) {
+        gleich(
+            "ohne_marke",
+            w.zustand.join("ordnermarken.json").exists().to_string(),
+            "false".to_owned(),
+        );
     }
     if let Some(z) = soll.get("stderr").and_then(Value::as_str) {
         let ist = lauf.stderr();

@@ -2613,6 +2613,81 @@ fn nur_das_ziel_copilot_misst() {
     );
 }
 
+/// Measures, without a change to the holder: two targets that both hold `anmeldung.copilot` and both pass `GET /models`
+/// lay their measurements into the same file `copilot-copilot.json`; the later one replaces the earlier one, whatever
+/// target it came from. The test asserts what the build does today; the finding goes to the contract (OPEN).
+#[test]
+fn zwei_ziele_mit_anmeldung_copilot_teilen_die_liste() {
+    let json_kopf = "content-type: application/json\r\n";
+    let a = attrappe(vec![vec![http(
+        "200 OK",
+        json_kopf,
+        br#"{"data":[{"id":"gpt-6-luna","model_picker_enabled":true,"policy":{"state":"enabled"}}]}"#,
+    )]]);
+    let b = attrappe(vec![vec![http(
+        "200 OK",
+        json_kopf,
+        br#"{"data":[{"id":"gpt-4.1","policy":{"state":"disabled"}}]}"#,
+    )]]);
+    let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+    let ziel = |port: u16| {
+        json!({"host": "127.0.0.1", "port": port, "tls": false, "praefix": "", "kopf": "authorization",
+            "vorsatz": "Bearer ", "schluessel": "anmeldung.copilot", "pfade": ["GET /models"]})
+    };
+    let k = json!({"fassung": 1, "konten": {uid().to_string(): {"person": PERSON}}, "rollen": {"bruecke": "wb-test"},
+        "ziele": {"copilot": ziel(a.port), "zweites": ziel(b.port)}, "server": {}, "kids": {}});
+    // the configuration takes two targets with the same secret
+    let konfig = konfig::lesen(k.to_string().as_bytes())
+        .expect("two targets with anmeldung.copilot are valid");
+    let kette = heim.join("kette");
+    std::fs::create_dir_all(&kette).expect("chain folder");
+    let d = Arc::new(Dienst::neu(
+        konfig,
+        Ablage::neu(&heim, uid()),
+        uid(),
+        START,
+        eigene_gid_als("bruecke"),
+        kette,
+        uhr,
+    ));
+    let namen = |l: &Value| -> Vec<String> {
+        l["modelle"]
+            .as_array()
+            .expect("list")
+            .iter()
+            .map(|e| e["modell"].as_str().unwrap_or("").to_owned())
+            .collect()
+    };
+    let mut c = verbinden(&d);
+    c.senden(&aufruf("GET", "/models", b""));
+    assert_eq!(c.bis_schluss().last().expect("end")["ok"], json!(true));
+    let (erste, _, ino_erste) = modellwahl_lesen(&heim, "copilot-copilot.json");
+    assert_eq!(namen(&erste), ["gpt-6-luna"]);
+    let mut zweite_anfrage = aufruf("GET", "/models", b"");
+    zweite_anfrage["ziel"] = json!("zweites");
+    c.senden(&zweite_anfrage);
+    assert_eq!(c.bis_schluss().last().expect("end")["ok"], json!(true));
+    let (zweite, _, ino_zweite) = modellwahl_lesen(&heim, "copilot-copilot.json");
+    // the finding: the measurement of the second target replaced the list of the first one in the same file, and the
+    // list does not name the target (harness and provider stay copilot)
+    assert_ne!(ino_erste, ino_zweite, "the file was replaced");
+    assert_eq!(namen(&zweite), ["gpt-4.1"]);
+    assert_eq!(
+        (&zweite["harness"], &zweite["anbieter"]),
+        (&json!("copilot"), &json!("copilot"))
+    );
+    let dateien: Vec<String> = std::fs::read_dir(heim.join("modellwahl"))
+        .expect("folder")
+        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        dateien,
+        ["copilot-copilot.json"],
+        "one file for both targets"
+    );
+    assert_eq!(d.modellwahl_fehler_zahl(), 0);
+}
+
 #[test]
 fn w4_einmal_einloesung() {
     // (a) the same ticket twice: ok, then benutzt; (d) a changed argument: digest

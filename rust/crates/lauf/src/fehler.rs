@@ -40,6 +40,13 @@ pub enum Fehler {
     VorgabeRouteAbweichend,
     /// Step 4b: the switch `eingeschraenktes_token` of a route of the user differs from the default.
     VorgabeSchalter,
+    /// Step 4b, only with `--worker`: the list of contract `modellwahl` is missing, invalid, `nicht_geprueft`, too old or
+    /// from the future (lage 1).
+    ModellwahlNichtGeprueft,
+    /// Step 4b, only with `--worker`: the model is not in the list or not available there (lage 2 and 3).
+    ModellNichtWaehlbar,
+    /// Step 4b, only with `--worker`: the effort passed on is not among the efforts of the model (lage 4).
+    EffortNichtWaehlbar,
     /// Step 5: the working folder is missing or no folder.
     OrdnerFehlt,
     /// Step 5a: the counting folder is missing, foreign, not 0700 or a link.
@@ -130,6 +137,9 @@ impl Fehler {
             Fehler::VorgabeRouteFremd => "lauf.vorgabe_route_fremd",
             Fehler::VorgabeRouteAbweichend => "lauf.vorgabe_route_abweichend",
             Fehler::VorgabeSchalter => "lauf.vorgabe_schalter",
+            Fehler::ModellwahlNichtGeprueft => "lauf.modellwahl_nicht_geprueft",
+            Fehler::ModellNichtWaehlbar => "lauf.modell_nicht_waehlbar",
+            Fehler::EffortNichtWaehlbar => "lauf.effort_nicht_waehlbar",
             Fehler::OrdnerFehlt => "lauf.ordner_fehlt",
             Fehler::MarkerOrdner => "lauf.marker_ordner",
             Fehler::OrdnerMarkeKaputt => "lauf.ordner_marke_kaputt",
@@ -184,6 +194,9 @@ impl Fehler {
             Fehler::VorgabeSchalter => {
                 "Schalter eingeschraenktes_token weicht von der Vorgabe der Firma ab"
             }
+            Fehler::ModellwahlNichtGeprueft => "Modellliste nicht geprueft",
+            Fehler::ModellNichtWaehlbar => "Modell nicht waehlbar",
+            Fehler::EffortNichtWaehlbar => "Effort fuer dieses Modell nicht waehlbar",
             Fehler::OrdnerFehlt => "Arbeitsordner fehlt oder ist kein Ordner",
             Fehler::MarkerOrdner => "Zaehlordner fehlt, ist fremd, nicht 0700 oder ein Verweis",
             Fehler::OrdnerMarkeKaputt => "Ordnermarke unlesbar oder beschaedigt",
@@ -234,7 +247,10 @@ impl Fehler {
             | Fehler::PaketEntpacken { .. }
             | Fehler::HarnessFehlt
             | Fehler::MeldungFehlt
-            | Fehler::FortsetzungUnmoeglich => 69,
+            | Fehler::FortsetzungUnmoeglich
+            | Fehler::ModellwahlNichtGeprueft
+            | Fehler::ModellNichtWaehlbar
+            | Fehler::EffortNichtWaehlbar => 69,
             Fehler::Intern => 70,
             Fehler::MarkerOrdner
             | Fehler::Zielliste
@@ -437,6 +453,29 @@ mod tests {
         ];
         for (f, zeile) in alle.iter().zip(soll) {
             assert_eq!((f.exitcode(), f.zeile().as_str()), (78, zeile));
+            assert!(f.zeile().is_ascii() && f.zeile().len() <= 200);
+            assert_eq!(f.teil_zeile(), None);
+        }
+    }
+
+    #[test]
+    fn the_codes_of_step_4b_of_a_worker_end_with_69_and_name_neither_model_nor_effort() {
+        let soll: [(Fehler, &str); 3] = [
+            (
+                Fehler::ModellwahlNichtGeprueft,
+                "lauf.modellwahl_nicht_geprueft: Modellliste nicht geprueft\n",
+            ),
+            (
+                Fehler::ModellNichtWaehlbar,
+                "lauf.modell_nicht_waehlbar: Modell nicht waehlbar\n",
+            ),
+            (
+                Fehler::EffortNichtWaehlbar,
+                "lauf.effort_nicht_waehlbar: Effort fuer dieses Modell nicht waehlbar\n",
+            ),
+        ];
+        for (f, zeile) in soll {
+            assert_eq!((f.exitcode(), f.zeile().as_str()), (69, zeile));
             assert!(f.zeile().is_ascii() && f.zeile().len() <= 200);
             assert_eq!(f.teil_zeile(), None);
         }

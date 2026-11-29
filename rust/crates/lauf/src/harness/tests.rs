@@ -128,7 +128,7 @@ fn each_harness_gets_the_argv_of_the_table() {
 
 #[test]
 fn the_files_are_the_provider_of_pi_and_the_mcp_file_of_copilot() {
-    let anbieter = pi_anbieter("qwen3:8b");
+    let anbieter = pi_anbieter("qwen3:8b", false);
     assert_eq!(
         anbieter,
         "{\"providers\":{\"wb-lokal\":{\"baseUrl\":\"http://127.0.0.1:11434/v1\",\"api\":\"openai-completions\",\"apiKey\":\"wb-ohne-schluessel\",\"models\":[{\"id\":\"qwen3:8b\"}]}}}\n"
@@ -140,19 +140,30 @@ fn the_files_are_the_provider_of_pi_and_the_mcp_file_of_copilot() {
         "{\"mcpServers\":{\"such-mcp\":{\"type\":\"local\",\"command\":\"/usr/lib/werkbank/such-mcp\",\"args\":[],\"tools\":[\"*\"]}}}\n"
     );
     assert!(
-        einstellungen::json::lesen(pi_anbieter("a\"b").as_bytes()).is_ok(),
+        einstellungen::json::lesen(pi_anbieter("a\"b", true).as_bytes()).is_ok(),
         "escaped"
     );
-    assert_eq!(datei_text("claude", "m", Path::new("/x"), None), None);
+    assert_eq!(datei_text("claude", "m", Path::new("/x"), None, true), None);
     assert_eq!(datei_ziel("claude"), None);
     assert_eq!(datei_ziel("pi"), Some(".pi/agent/models.json"));
     assert_eq!(datei_ziel("copilot"), Some(".copilot/wb-mcp.json"));
     assert_eq!(
-        datei_text("pi", "m", Path::new("/x"), None),
-        Some(pi_anbieter("m"))
+        datei_text("pi", "m", Path::new("/x"), None, false),
+        Some(pi_anbieter("m", false))
+    );
+    // a model that thinks after the measured list carries "reasoning": true (contract 1, "Startform pi mit reasoning")
+    let denkt = pi_anbieter("qwen3:8b", true);
+    assert_eq!(
+        denkt,
+        "{\"providers\":{\"wb-lokal\":{\"baseUrl\":\"http://127.0.0.1:11434/v1\",\"api\":\"openai-completions\",\"apiKey\":\"wb-ohne-schluessel\",\"models\":[{\"id\":\"qwen3:8b\",\"reasoning\":true}]}}}\n"
+    );
+    assert!(einstellungen::json::lesen(denkt.as_bytes()).is_ok());
+    assert_eq!(
+        datei_text("pi", "m", Path::new("/x"), None, true),
+        Some(pi_anbieter("m", true))
     );
     assert_eq!(
-        datei_text("copilot", "m", Path::new("/x"), None),
+        datei_text("copilot", "m", Path::new("/x"), None, true),
         Some(copilot_mcp(Path::new("/x")))
     );
     for (h, n) in [
@@ -300,7 +311,7 @@ fn opencode_gets_its_model_of_the_provider_and_its_effort_only_in_its_file() {
         "{\"autoupdate\":false,\"share\":\"disabled\",\"model\":\"wb-lokal/qwen3:8b\",\"provider\":{\"wb-lokal\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"wb-lokal\",\"options\":{\"baseURL\":\"http://127.0.0.1:11434/v1\"},\"models\":{\"qwen3:8b\":{\"name\":\"qwen3:8b\",\"tool_call\":true,\"options\":{\"reasoningEffort\":\"low\"}}}}}}\n"
     );
     assert_eq!(
-        datei_text("opencode", "m", Path::new("/x"), Some("max")),
+        datei_text("opencode", "m", Path::new("/x"), Some("max"), true),
         Some(opencode_konfig("m", Some("max")))
     );
     for text in [
