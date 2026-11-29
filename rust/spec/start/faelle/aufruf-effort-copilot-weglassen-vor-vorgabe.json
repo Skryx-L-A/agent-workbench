@@ -1,5 +1,5 @@
 {
- "beschreibung": "Effort weggelassen bei Vorgabe low: auch die Vorgabe kommt nicht ins argv",
+ "beschreibung": "Vorgabe low, die Grenze erlaubt medium nicht: weglassen endet mit 65, kein Kind",
  "form": "aufruf",
  "lage": {
   "argv": [

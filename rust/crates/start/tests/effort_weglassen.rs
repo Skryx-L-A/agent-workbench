@@ -2,12 +2,13 @@
 //!
 //! Only `copilot` with a model may leave out the effort. Then the effort passed on is none at all, not the fallback
 //! `none` and not a default of the admins, and the line `lauf.harness` shows `weglassen`. Stage 18 takes the form where
-//! the fallback would be valid. Every other harness refuses the value in stage 13a; without a model it is stage 13b.
+//! the effort the CLI then sends (`medium`) would be valid. Every other harness refuses the value in stage 13a; without a
+//! model it is stage 13b.
 
 use einstellungen::lesen as lesen_einstellungen;
 use start::{
-    COPILOT_RUECKFALL, EFFORT_WEGLASSEN, Startform, effort, effort_angabe, lesen_anfrage,
-    lesen_datei, pruefen, schreiben,
+    COPILOT_OHNE_OPTION, COPILOT_RUECKFALL, EFFORT_WEGLASSEN, Startform, effort, effort_angabe,
+    lesen_anfrage, lesen_datei, pruefen, schreiben,
 };
 
 const OHNE_BLOCK: &str = r#"{"fassung":2,"klassen":["oeffentlich","intern","kundendaten"],"vorgabestufe":"kundendaten",
@@ -94,13 +95,17 @@ fn without_the_form_everything_stays_as_it_was() {
 }
 
 #[test]
-fn the_form_stands_where_the_fallback_is_valid() {
+fn the_form_is_checked_as_the_effort_the_cli_sends() {
+    // measured with CLI 1.0.88: without `--reasoning-effort` the CLI sends `medium` itself
+    assert_eq!(COPILOT_OHNE_OPTION, "medium");
     let start = weglassen();
-    // the limit allows `none`: valid, also with a default of the admins, which the form leaves out
+    // nothing can be chosen, or the limit allows `medium`: valid, also with a default of the admins, which the form
+    // leaves out
     for grenzen in [
-        r#"{"harness":"copilot","erlaubt":["none","low"]}"#,
-        r#"{"harness":"copilot","modell":"gpt-6-luna","erlaubt":["none","low"],"vorgabe":"low"}"#,
-        r#"{"harness":"copilot","modell":"gpt-6-luna","erlaubt":["none"]}"#,
+        r#"{"harness":"copilot","erlaubt":["none","low","medium"]}"#,
+        r#"{"harness":"copilot","erlaubt":["low","medium"]}"#,
+        r#"{"harness":"copilot","modell":"gpt-6-luna","erlaubt":["medium"],"vorgabe":"medium"}"#,
+        r#"{"harness":"copilot","modell":"gpt-6-luna","erlaubt":["none","low","medium"],"vorgabe":"low"}"#,
         // a limit of another harness or another model does not match: nothing can be chosen
         r#"{"harness":"pi","erlaubt":["off"]}"#,
         r#"{"harness":"copilot","modell":"gpt-4.1","erlaubt":["low"]}"#,
@@ -116,10 +121,13 @@ fn the_form_stands_where_the_fallback_is_valid() {
             "{grenzen}"
         );
     }
-    // a limit with efforts but without `none` asks for an explicit effort
+    // a limit with efforts but without `medium` refuses the form, also when it allows `none` (decision of the operator,
+    // 28.11.2026): the limit checks what is sent
     for grenzen in [
-        r#"{"harness":"copilot","erlaubt":["low","medium"]}"#,
-        r#"{"harness":"copilot","modell":"gpt-6-luna","erlaubt":["medium"],"vorgabe":"medium"}"#,
+        r#"{"harness":"copilot","erlaubt":["none","low"]}"#,
+        r#"{"harness":"copilot","modell":"gpt-6-luna","erlaubt":["none"]}"#,
+        r#"{"harness":"copilot","modell":"gpt-6-luna","erlaubt":["none","low"],"vorgabe":"low"}"#,
+        r#"{"harness":"copilot","erlaubt":["low","high"]}"#,
     ] {
         let einst = mit_grenzen(grenzen);
         assert_eq!(

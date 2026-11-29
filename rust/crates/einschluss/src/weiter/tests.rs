@@ -3,8 +3,9 @@ use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::Duration;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use super::*;
 
@@ -95,6 +96,54 @@ fn a_request_goes_to_the_socket_and_the_answer_comes_back_after_a_half_close() {
     assert_eq!(frage(port, b"hallo"), b"HALLO|ende");
 }
 
+/// How long no byte may move in either direction before the transfer counts as stuck.
+const STILLE: Duration = Duration::from_secs(20);
+/// The upper limit for the whole transfer, far above the time it takes on a loaded machine.
+const GESAMT: Duration = Duration::from_secs(300);
+
+/// Reads to the end of the answer and judges the progress, not the total time: a loaded machine may take longer than
+/// `STILLE` for the whole round trip (measured 28.11.2026 on the Mac: the read ended after 20.06 s with `WouldBlock`),
+/// but a forwarder that hangs moves no byte. A byte counts when the writer sent it or the reader got it. The read
+/// timeout of the socket is short; macOS reports it as `WouldBlock`, Linux as `TimedOut`.
+fn lesen_mit_fortschritt(c: &mut TcpStream, geschrieben: &AtomicUsize) -> Vec<u8> {
+    let anfang = Instant::now();
+    let mut zuletzt = Instant::now();
+    let mut stand = 0usize;
+    let mut antwort = Vec::new();
+    let mut puffer = vec![0u8; 64 * 1024];
+    loop {
+        match c.read(&mut puffer) {
+            Ok(0) => return antwort,
+            Ok(n) => antwort.extend_from_slice(&puffer[..n]),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::TimedOut
+                        | io::ErrorKind::Interrupted
+                ) => {}
+            Err(e) => panic!("read: {e:?}"),
+        }
+        let jetzt = geschrieben.load(Ordering::SeqCst) + antwort.len();
+        if jetzt != stand {
+            stand = jetzt;
+            zuletzt = Instant::now();
+        }
+        assert!(
+            zuletzt.elapsed() < STILLE,
+            "no byte moved for {STILLE:?}: written {}, read {}",
+            geschrieben.load(Ordering::SeqCst),
+            antwort.len()
+        );
+        assert!(
+            anfang.elapsed() < GESAMT,
+            "the transfer took longer than {GESAMT:?}: written {}, read {}",
+            geschrieben.load(Ordering::SeqCst),
+            antwort.len()
+        );
+    }
+}
+
 #[test]
 fn a_large_request_passes_in_both_directions_unchanged() {
     let o = Ordner::neu();
@@ -107,16 +156,20 @@ fn a_large_request_passes_in_both_directions_unchanged() {
     let antwort = {
         // the request is written from a thread: the answer cannot start before the request ends
         let mut c = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).expect("connect");
-        c.set_read_timeout(Some(Duration::from_secs(20)))
+        c.set_read_timeout(Some(Duration::from_secs(1)))
             .expect("timeout");
         let mut schreiber = c.try_clone().expect("clone");
         let senden = daten.clone();
+        let geschrieben = Arc::new(AtomicUsize::new(0));
+        let zaehler = Arc::clone(&geschrieben);
         let faden = thread::spawn(move || {
-            schreiber.write_all(&senden).expect("write");
+            for stueck in senden.chunks(64 * 1024) {
+                schreiber.write_all(stueck).expect("write");
+                zaehler.fetch_add(stueck.len(), Ordering::SeqCst);
+            }
             schreiber.shutdown(Shutdown::Write).expect("half close");
         });
-        let mut antwort = Vec::new();
-        c.read_to_end(&mut antwort).expect("read");
+        let antwort = lesen_mit_fortschritt(&mut c, &geschrieben);
         faden.join().expect("writer");
         antwort
     };

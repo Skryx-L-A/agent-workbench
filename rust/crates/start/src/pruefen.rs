@@ -35,8 +35,8 @@ pub fn pruefen<S: Startform>(
     let in_grenze = match gewaehlt(start, einstellungen) {
         // without a model the CLI sends its own effort: valid only while no effort can be chosen
         _ if start.modell_waehlt_cli() => erlaubt.is_empty(),
-        // a left-out effort stands where the fallback stands: valid while no effort can be chosen or `none` is allowed
-        Some(EFFORT_WEGLASSEN) => erlaubt.is_empty() || erlaubt.contains(&COPILOT_RUECKFALL),
+        // a left-out effort is checked as what the CLI then sends: valid while no effort can be chosen or that one is allowed
+        Some(EFFORT_WEGLASSEN) => erlaubt.is_empty() || erlaubt.contains(&COPILOT_OHNE_OPTION),
         Some(effort) => erlaubt.contains(&effort),
         // the fallback stands for a start without an effort: valid while no effort can be chosen
         None => rueckfall(start.harness())
@@ -95,3 +95,8 @@ pub const COPILOT_RUECKFALL: &str = "none";
 /// 28.11.2026): only for `copilot` with a model; the argv then carries `--model <modell>` and no `--reasoning-effort`.
 /// It is no effort value of any harness, so stage 13a refuses it for every other harness.
 pub const EFFORT_WEGLASSEN: &str = "weglassen";
+
+/// The effort the Copilot CLI sends itself without `--reasoning-effort` (contract 1, "Effort weglassen"; decision of the
+/// operator, 28.11.2026): `medium`, measured with CLI 1.0.88 and an account (request `reasoning_effort: medium`). Stage 18
+/// checks [`EFFORT_WEGLASSEN`] as this value; a new measurement changes it here and in `spec/start/bau-faelle.py`.
+pub const COPILOT_OHNE_OPTION: &str = "medium";

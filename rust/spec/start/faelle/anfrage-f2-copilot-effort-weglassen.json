@@ -1,5 +1,5 @@
 {
- "beschreibung": "copilot mit Modell der Route und effort weglassen: die Grenze erlaubt none",
+ "beschreibung": "copilot mit Modell der Route und effort weglassen: die Grenze erlaubt none und low, nicht medium, also außerhalb",
  "form": "anfrage",
  "text": "{\n \"fassung\": 2,\n \"harness\": \"copilot\",\n \"modell\": \"gpt-6-luna\",\n \"route\": \"cloud-beispiel\",\n \"kunde\": \"k-beispiel\",\n \"arbeitsordner\": \"/heim/beispiel/projekt\",\n \"effort\": \"weglassen\",\n \"name\": null\n}\n",
  "einstellungen": {

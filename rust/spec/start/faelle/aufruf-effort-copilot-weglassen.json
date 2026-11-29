@@ -1,5 +1,5 @@
 {
- "beschreibung": "Route mit Modell, Effort weggelassen: --model gpt-6-luna und kein --reasoning-effort",
+ "beschreibung": "die Grenze erlaubt none und low, nicht medium: weglassen endet mit 65, kein Kind",
  "form": "aufruf",
  "lage": {
   "argv": [

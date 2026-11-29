@@ -254,7 +254,7 @@ Ansicht durch.
 | 11b | `start.effort_form` | `effort` ist ein Text, aber nicht `^[a-z]{1,16}$` | `Effort hat falsche Form` |
 | 13a | `start.effort_unbekannt` | `effort` ist kein Wert des Harness (Vertrag 2, Block `effort`, Werte je Harness); bei `copilot` ist auch `weglassen` gültig (Nachtrag 28.11.2026, Abschnitt „Effort weglassen“) | `Effort fuer diesen Harness unbekannt` |
 | 13b | `start.effort_ohne_modell` | `copilot` ohne `modell` (fehlend oder `null`), aber `effort` ist ein Text (Nachtrag 28.11.2026, Abschnitt „copilot ohne Modell“) | `Effort ohne Modell` |
-| 18 | `start.effort_grenze` | der weitergegebene Effort (`effort`, sonst die Vorgabe der Admins, sonst bei `copilot` `none`; Abschnitt „Effort immer ausdrücklich“) steht nicht unter den erlaubten Efforts für Harness, Route und Modell (Vertrag 2, Block `effort`); `weglassen` gilt, wo der Rückfall `none` gilt (Abschnitt „Effort weglassen“) | `Effort ausserhalb der Grenze` |
+| 18 | `start.effort_grenze` | der weitergegebene Effort (`effort`, sonst die Vorgabe der Admins, sonst bei `copilot` `none`; Abschnitt „Effort immer ausdrücklich“) steht nicht unter den erlaubten Efforts für Harness, Route und Modell (Vertrag 2, Block `effort`); `weglassen` zählt als `medium`, den die CLI ohne Option sendet: gültig ohne wählbaren Effort oder wenn die Grenze `medium` erlaubt (Entscheid des Betreibers, 28.11.2026; Abschnitt „Effort weglassen“) | `Effort ausserhalb der Grenze` |
 
 Nachtrag 27.11.2026 (`fortsetzung_von`, Abschnitt „Fassung 2: `fortsetzung_von` und Fortsetzen“):
 
@@ -375,7 +375,7 @@ später). Für einen Worker gilt das nicht: Sein Start scheitert, und der Orches
 Herkunft: Entscheid des Betreibers, 28.11.2026. Grund (gemessen am 28.11.2026, vor diesem Nachtrag): Mit `--model <modell> --reasoning-effort low`
 fiel die Copilot CLI 1.0.88 auf ein Modell ohne Denkstufen zurück, und der Chat endete mit 400 `invalid_reasoning_effort`. Ohne
 `--model` fand sie kein Modell und schickte keinen Chat-Aufruf. Für die nächste Messung nennt die Startdatei ein Modell und lässt die
-Denkstufe ausdrücklich weg. Was die CLI dann sendet (`model`, `reasoning_effort`, Status), ist noch nicht gemessen.
+Denkstufe ausdrücklich weg. Was die CLI dann sendet, ist seit dem 28.11.2026 gemessen (Punkt „Stufe 18“).
 
 - **Form.** In Fassung 2 trägt `effort` den Text `weglassen`. Ein Text bleibt im Schema (Text oder `null`), unterscheidet sich von
   `null` (Vorgabe der Admins, sonst Rückfall `none`) und ist kein Wert eines Harness (Vertrag 2, Werte je Harness). Fassung 1 kennt
@@ -389,11 +389,16 @@ Denkstufe ausdrücklich weg. Was die CLI dann sendet (`model`, `reasoning_effort
   @<heim>/.copilot/wb-mcp.json`, dazu die `--allow-tool`-Paare und die Sitzungsoption wie sonst. Es gibt kein `--reasoning-effort`:
   weder den Rückfall `none` noch die Vorgabe der Admins. Das Modell darf aus der Route kommen (Stufe 15 wie sonst). `auto` behält
   `--auto-tier efficiency`.
-- **Stufe 18.** `weglassen` gilt genau dort, wo der Rückfall `none` gilt: kein Effort wählbar (kein Block, keine passende Grenze,
-  leere Schnittmenge) oder `none` erlaubt. Sonst `start.effort_grenze`. Grund: Der Entscheid ordnet die Form dem Rückfall und dem
-  Modell ohne Denkstufen zu; eine Grenze ohne `none` verlangt weiter einen ausdrücklichen Effort. Eine Vorgabe der Admins ändert das
-  nicht, denn ein Effort des Starts geht ihr immer vor. Diese Lesart ist hergeleitet, nicht gemessen: Mit `gpt-6-luna` sandte die CLI
-  ohne Option am 27.11.2026 selbst `medium`.
+- **Stufe 18 (Entscheid des Betreibers, 28.11.2026).** Die Grenze prüft, was gesendet wird. `weglassen` zählt darum als `medium`, den
+  die CLI ohne `--reasoning-effort` selbst sendet. Die Form gilt nur, wenn kein Effort wählbar ist (kein Block, keine passende
+  Grenze, leere Schnittmenge) oder die passende Grenze `medium` erlaubt. Sonst `start.effort_grenze`, auch wenn die Grenze `none`
+  erlaubt; die Grenze des Erststart-Profils (`none`, `low`) lehnt die Form also ab. Eine Vorgabe der Admins ändert das nicht, denn
+  ein Effort des Starts geht ihr immer vor. Messwert (mit Konto, 28.11.2026, CLI 1.0.88): Startdatei `"modell": "gpt-6-luna"`,
+  `"effort": "weglassen"`, argv `--model gpt-6-luna` ohne `--reasoning-effort`; die CLI fiel auf `gpt-4o-mini` zurück und sandte
+  `reasoning_effort: medium`, die Antwort war 400 `invalid_reasoning_effort`. Der Wert `medium` steht als
+  `start::COPILOT_OHNE_OPTION` in `rust/crates/start/src/pruefen.rs` und als `COPILOT_OHNE_OPTION` in `bau-faelle.py`; eine neue
+  Messung ändert ihn dort. alt: „`weglassen` gilt genau dort, wo der Rückfall `none` gilt: kein Effort wählbar oder `none`
+  erlaubt“ (hergeleitet, nicht gemessen).
 - **Protokoll.** Die Zeile `lauf.harness` (Vertrag 5, Abschnitt 6.9) trägt `"effort": "weglassen"`, das Modell als Text und im
   Auszug des argv kein `--reasoning-effort`.
 - **Schnittstelle (Crate `start`).** `start::EFFORT_WEGLASSEN` ist `weglassen`. `start::effort` gibt dafür `None`;
@@ -401,10 +406,14 @@ Denkstufe ausdrücklich weg. Was die CLI dann sendet (`model`, `reasoning_effort
   `start::effort` für argv und Konfigurationsdatei und `start::effort_angabe` für die Zeile (`rust/crates/lauf/src/ablauf.rs`).
 - Ohne `weglassen` bleibt alles wie bisher: `null` mit Modell bekommt bei `copilot` die Vorgabe, sonst `none`.
 - Fälle: `*-f2-copilot-effort-weglassen*`, `anfrage-f2-pi-effort-weglassen`, `anfrage-f2-opencode-effort-weglassen`,
-  `anfrage-f2-claude-effort-weglassen`, `anfrage-f1-effort-weglassen`, `aufruf-effort-copilot-weglassen` (Route mit Modell
-  `gpt-6-luna`, argv mit `--model` und ohne `--reasoning-effort`), `aufruf-effort-copilot-weglassen-vor-vorgabe`,
-  `aufruf-effort-copilot-weglassen-ohne-block`, `aufruf-effort-copilot-weglassen-ohne-none` und `aufruf-effort-pi-weglassen`
-  (beide Exit 65, kein Kind).
+  `anfrage-f2-claude-effort-weglassen`, `anfrage-f1-effort-weglassen`; mit argv `--model` und ohne `--reasoning-effort`:
+  `aufruf-effort-copilot-weglassen-mit-medium` (Route mit Modell `gpt-6-luna`, Grenze `none`, `low`, `medium`),
+  `aufruf-effort-copilot-weglassen-ohne-none` (Grenze `low`, `medium`) und `aufruf-effort-copilot-weglassen-ohne-block`; mit
+  Exit 65 und ohne Kind: `aufruf-effort-copilot-weglassen` (Grenze `none`, `low`), `aufruf-effort-copilot-weglassen-vor-vorgabe` und
+  `aufruf-effort-pi-weglassen`. Die Regel vom 28.11.2026 kehrte das Ergebnis von acht Fällen um: `anfrage-`, `datei-f2-copilot-effort-weglassen`,
+  `anfrage-f2-copilot-effort-weglassen-vor-vorgabe` und die beiden Aufrufe mit Grenze `none`, `low` enden jetzt mit
+  `start.effort_grenze`; `anfrage-`, `datei-f2-copilot-effort-weglassen-ohne-none` und `aufruf-effort-copilot-weglassen-ohne-none`
+  gelten jetzt.
 
 ### Feld `name`
 

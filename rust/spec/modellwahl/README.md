@@ -204,34 +204,61 @@ nicht bis zu dieser Prüfung: Ihn lehnt schon der Dienst mit `worker_ohne_modell
 
 ### Vom Menschen gestartet
 
-Ein Start ohne Merkmal Worker (auch ein Orchestrator, den ein Mensch startet) endet in den Lagen 1 bis 4 nicht, sondern nimmt einen
-Rückfall und zeigt einen Hinweis. **Der Dienst entscheidet den Rückfall** vor dem Schreiben der Startdatei, mit den Regeln dieses
-Vertrags, und zeigt den Hinweis (Entscheid des Betreibers, 28.11.2026). Er schreibt die Startdatei gleich in der Form des Rückfalls;
-„Lauf starten“ prüft ohne `--worker` keine Modellwahl und braucht keine neue Meldezeile.
+Ein Start ohne Merkmal Worker (auch ein Orchestrator, den ein Mensch startet) nimmt in den Lagen 1 bis 4 einen Rückfall, wenn es
+einen tragfähigen gibt, und zeigt einen Hinweis. Gibt es keinen, endet er fail closed (Regel „tragfähig“ unten). **Der Dienst
+entscheidet den Rückfall** vor dem Schreiben der Startdatei, mit den Regeln dieses Vertrags, und zeigt den Hinweis (Entscheid des
+Betreibers, 28.11.2026). Er schreibt die Startdatei gleich in der Form des Rückfalls; „Lauf starten“ prüft ohne `--worker` keine
+Modellwahl und braucht keine neue Meldezeile.
 
 Grundsatz (Wortlaut des Betreibers, Herkunft oben): die Vorgabe der CLI ohne Effort, das Modell, das die CLI wählt, und ein Hinweis.
 
 **Der Weg ohne Modell ist nicht der Rückfall** (Entscheid des Betreibers, 28.11.2026). Den Weg ohne Modell und ohne Effort beschreibt
-Vertrag 1 (Nachtrag zum Start ohne Modell, nur `copilot`). Er ist gebaut, aber er ist nicht der Rückfall, bis (a) oder (b) gemessen ist.
-Grund, gemessen mit Konto am 28.11.2026 (CLI 1.0.88): Ohne `--model` schickt die CLI keinen Chat-Aufruf; ihr Log meldet „Auto-mode
-unavailable and no fallback model could be resolved.“. Der Rückfall ist darum, in dieser Reihenfolge:
+Vertrag 1 (Nachtrag zum Start ohne Modell, nur `copilot`). Er ist gebaut, aber er ist kein Rückfall. Grund, gemessen mit Konto am
+28.11.2026 (CLI 1.0.88): Ohne `--model` schickt die CLI keinen Chat-Aufruf; ihr Log meldet „Auto-mode unavailable and no fallback
+model could be resolved.“. Die Wege des Rückfalls sind, in dieser Reihenfolge:
 
-- **(a) Modell, ohne Effort** (gilt jetzt; Messung mit Konto folgt, OPEN M11). Der Start trägt `--model` mit dem Modell der Route,
-  sonst dem Modell des Starts, und keinen Effort: bei `copilot` kein `--reasoning-effort`, bei `pi` kein `--thinking`, bei `opencode`
-  kein `options.reasoningEffort`. Ist das Modell nicht verfügbar, wählt die CLI ihren eigenen Rückfall (gemessen mit Konto: „Model
-  'gpt-6-luna' from CLI argument is not available. Falling back to next option“). Weg `ohne_effort`.
-- **(b) Wahl der Werkbank** (erst, wenn (a) gemessen mit 400 scheitert). Der Dienst nimmt ein Modell mit `verfuegbar` `ja` aus der
-  Liste des Halters (Abschnitt 3) und zeigt den Hinweis „Wahl der Werkbank“. Welches, legt der Vertrag fest, sobald (b) gilt; bis
-  dahin gibt es diesen Weg nicht.
+- **(a) Modell, ohne Effort.** Der Start trägt `--model` mit dem Modell der Route, sonst dem Modell des Starts, und keinen Effort: bei
+  `copilot` kein `--reasoning-effort` (die Form `weglassen` von Vertrag 1), bei `pi` kein `--thinking`, bei `opencode` kein
+  `options.reasoningEffort`. Weg `ohne_effort`. Gemessen mit Konto am 28.11.2026 (CLI 1.0.88, Startdatei `"modell": "gpt-6-luna"`,
+  `"effort": "weglassen"`, argv `--model gpt-6-luna` ohne `--reasoning-effort`): Die CLI fiel auf `gpt-4o-mini` zurück, sandte selbst
+  `reasoning_effort: medium` und bekam 400 `invalid_reasoning_effort`. Bei `copilot` ist (a) darum nicht tragfähig.
+- **(b) Wahl der Werkbank.** Der Dienst nimmt ein Modell mit `verfuegbar` `ja` aus der Liste des Halters (Abschnitt 3) und zeigt den
+  Hinweis „Wahl der Werkbank“. Gemessen mit demselben Konto am 28.11.2026: Die Liste hatte 46 Modelle, davon 0 mit `verfuegbar` `ja`.
+  Mit diesem Konto findet (b) also kein Modell. Eine Erweiterung auf Einträge mit `picker_aus` gibt es nur nach dem Wort des
+  Betreibers (OPEN M12).
 - **(c) `auto` bleibt gesperrt.** `--model auto` und `POST /auto` sind nie ein Rückfall (Vertrag `halter`, `POST /auto` trägt ein
   `access_token`).
 
+**Regel „tragfähig“** (Entscheid des Betreibers, 28.11.2026 und 29.11.2026). Der Dienst prüft die Wege in dieser Reihenfolge und nimmt
+den ersten tragfähigen:
+
+1. **(a) ist tragfähig nach einer festen Tabelle je Harness**, nicht nach einer Messung beim Start: `copilot` nein (gemessen 400 mit
+   CLI 1.0.88), `pi` ja, `opencode` ja. Erst eine in Abschnitt 8 eingetragene Messung mit Konto und Antwort 200 ändert die Zeile von
+   `copilot`. Grund: Der Dienst sieht die Antwort eines Laufs nicht, und ein Wert je Harness ist ohne Zustand prüfbar.
+2. **(b) ist tragfähig**, wenn die Liste gültig ist und nicht Lage 1 gilt, ein Eintrag `verfuegbar` `ja` hat und mit dem Effort des
+   Rückfalls nach Abschnitt 4 wählbar ist (beim Weg `ohne_effort` und `copilot` zählt `medium`, Vertrag 1, Stufe 18) und der Start mit
+   ihm Stufe 18 von Vertrag 1 besteht. Der Dienst nimmt den ersten solchen Eintrag in der Reihenfolge der Liste. Trägt die Route ein
+   festes Modell, zählt nur dieses.
+3. **Sonst endet der Start fail closed** mit `modellwahl.kein_waehlbares_modell` und dem Text „kein waehlbares Modell“. Der Dienst
+   schreibt keine Startdatei. Er zeigt den Hinweis der Lage als Grund daneben (etwa `modellwahl.nicht_geprueft`). Grund für den einen
+   Code: Der Mensch sieht ein Ende, und der Grund sagt, ob die Liste fehlt oder kein Modell passt; ein zweiter Endcode für „Liste
+   noch nicht gemessen“ trüge nichts, was der Hinweis der Lage nicht schon trägt.
+
+**Lage 1 bei `copilot`** (Entscheid des Betreibers, 29.11.2026). Der Start bleibt fail closed, solange kein Modell wählbar ist. Er
+wartet nicht auf eine Messung durch die CLI, denn ohne Startdatei gibt es keinen Lauf, der `GET /models` abriefe. Die erste Messung
+ist darum ein eigener Schritt: Der Halter fragt `GET /models` selbst ab, nach der Anmeldung und immer, wenn keine gültige Liste
+vorliegt (Bedarf an Vertrag `halter`, Abschnitt 9). Diese Abfrage ist nur lesend und sendet keine Chat-Anfrage (mit Konto am
+28.11.2026 gemessen: 0 Einheiten). Ist danach kein Modell wählbar, endet der Start mit „kein waehlbares Modell“.
+
 | Lage | Weg | Hinweis |
 |---|---|---|
-| 1 nicht geprüft | `ohne_effort`, mit passender Grenze `neutraler_effort` | `modellwahl.nicht_geprueft` |
-| 2 keine wählbar | wie 1 | `modellwahl.keine_waehlbar` |
-| 3 Modell nicht wählbar | wie 1 | `modellwahl.modell_nicht_waehlbar` |
-| 4 Effort nicht wählbar | wie 1 | `modellwahl.effort_nicht_waehlbar` |
+| 1 nicht geprüft | (a) nach der Tabelle, mit passender Grenze `neutraler_effort`; bei `copilot` Ende `modellwahl.kein_waehlbares_modell` | `modellwahl.nicht_geprueft` |
+| 2 keine wählbar | (a) nach der Tabelle; bei `copilot` Ende `modellwahl.kein_waehlbares_modell`, denn (b) hat keinen Eintrag | `modellwahl.keine_waehlbar` |
+| 3 Modell nicht wählbar | (a) nach der Tabelle, sonst (b), sonst Ende `modellwahl.kein_waehlbares_modell` | `modellwahl.modell_nicht_waehlbar` |
+| 4 Effort nicht wählbar | wie 3 | `modellwahl.effort_nicht_waehlbar` |
+
+alt: In allen vier Lagen „`ohne_effort`, mit passender Grenze `neutraler_effort`“; (a) galt ungemessen, (b) gab es erst nach einer
+Messung von (a) mit 400.
 
 **Route, festes Modell und Grenze beim Rückfall (Projektentscheid, 28.11.2026, Lesart zu bestätigen: OPEN M10).** Die Vorgabe der
 Firma hebt der Rückfall nie still aus:
@@ -249,8 +276,9 @@ Firma hebt der Rückfall nie still aus:
    Vertrag 1), endet auch der Start des Menschen mit `start.effort_grenze`: Die feste Vorgabe gilt. Der Rückfall übergeht nie die Route,
    das Modell der Route, die Grenze oder die Vorgabe der Firma (`lauf.vorgabe_route_abweichend`).
 
-- Ohne Grenze weicht `ohne_effort` bei `copilot` von „Effort immer ausdrücklich“ (Vertrag 1, Rückfall `none`) ab: Das ist der Wortlaut
-  des Betreibers für den Rückfall; Vertrag 1 übernimmt die Ausnahme mit dem Bau.
+- Bei `copilot` ist (a) ohne Grenze die Form `weglassen` von Vertrag 1 (gebaut); Stufe 18 prüft sie als `medium`. Nach der
+  Tabelle ist (a) bei `copilot` nicht tragfähig. alt: „Ohne Grenze weicht `ohne_effort` bei `copilot` von ‚Effort immer
+  ausdrücklich‘ ab; Vertrag 1 übernimmt die Ausnahme mit dem Bau.“
 - Ein Start, der schon ohne Modell kommt (`modell` fehlt), wird nicht geprüft (Vertrag 1, Nachtrag zum Start ohne Modell).
 - **Hinweis und echtes Modell.** Der Dienst zeigt den Hinweis an der Sitzung und, sobald gemessen, das echte Modell: bei copilot den
   Wert „zuletzt angefragt“ des Halters (Abschnitt 1), bei `pi` und `opencode` das Modell der Route.
@@ -259,15 +287,19 @@ Firma hebt der Rückfall nie still aus:
 
 | Fall | Worker | vom Menschen gestartet |
 |---|---|---|
-| copilot vor dem ersten Lauf (keine Messung) | Abbruch `lauf.modellwahl_nicht_geprueft` | Rückfall (a), Hinweis `modellwahl.nicht_geprueft`; dieser Lauf misst die Liste |
-| copilot, Liste älter als 24 h | Abbruch `lauf.modellwahl_nicht_geprueft` | Rückfall (a), Hinweis |
-| copilot, Antwort ungültig (Status, Form) | Abbruch `lauf.modellwahl_nicht_geprueft` | Rückfall (a), Hinweis |
+| copilot vor der ersten Messung (keine Liste) | Abbruch `lauf.modellwahl_nicht_geprueft` | Ende `modellwahl.kein_waehlbares_modell`, Grund `modellwahl.nicht_geprueft`; die eigene Abfrage des Halters legt die Liste |
+| copilot, Liste älter als 24 h | Abbruch `lauf.modellwahl_nicht_geprueft` | wie oben; der Halter fragt neu ab, denn es liegt keine gültige Liste vor |
+| copilot, Antwort ungültig (Status, Form) | Abbruch `lauf.modellwahl_nicht_geprueft` | wie oben |
 | lokaler Server nicht erreichbar oder Antwort ungültig | Abbruch `lauf.modellwahl_nicht_geprueft` | Rückfall (a), Hinweis; der Harness scheitert dann selbst an der ersten Anfrage |
-| Eintrag `nicht_geprueft` (etwa `picker_fehlt`) | Abbruch `lauf.modell_nicht_waehlbar` | Rückfall (a), Hinweis `modellwahl.modell_nicht_waehlbar` |
-| `efforts: null` und ein Effort außer dem neutralen | Abbruch `lauf.effort_nicht_waehlbar` | Rückfall (a), Hinweis |
+| Eintrag `nicht_geprueft` (etwa `picker_fehlt`) | Abbruch `lauf.modell_nicht_waehlbar` | copilot: (b), sonst Ende `modellwahl.kein_waehlbares_modell`; `pi`, `opencode`: Rückfall (a); Hinweis `modellwahl.modell_nicht_waehlbar` |
+| `efforts: null` und ein Effort außer dem neutralen | Abbruch `lauf.effort_nicht_waehlbar` | copilot: (b), sonst Ende; `pi`, `opencode`: Rückfall (a); Hinweis |
+
+alt: In der Spalte des Menschen überall „Rückfall (a), Hinweis“, bei copilot vor dem ersten Lauf mit „dieser Lauf misst die Liste“.
 
 Grund für den Abbruch bei „nicht geprüft“: Für einen Worker gibt es kein Ausweichen, und ein ungeprüftes Modell kann unverfügbar sein.
-Grund für den Rückfall beim Menschen: Vor der ersten Messung gibt es in den Einstellungen nichts zu wählen; der erste Lauf misst.
+Grund für das Ende beim Menschen (copilot): (a) scheitert gemessen mit 400, und ohne gültige Liste hat (b) kein Modell. Ein Start, der
+sicher mit 400 scheitert, kostet eine Chat-Anfrage; die eigene Abfrage des Halters misst dieselbe Liste ohne Chat-Anfrage. Bei `pi` und `opencode` misst der
+Leser selbst bei jedem Start (Abschnitt 3); (a) bleibt dort tragfähig.
 
 ## 6. Was der Einstellungs-Teil liest
 
@@ -340,14 +372,18 @@ Folgen der Messung:
 | `halter` | gebaut: `GET /models` des Ziels `copilot` immer messen, nicht nur hinter `erststart_antwortform`; die Liste und „zuletzt angefragt“ nach Abschnitt 1 dauerhaft ablegen (Vertrag `halter`, Abschnitt 4, Punkt „Modellliste ablegen“). |
 | `dienst` | `--worker` setzen; Rückfall vor dem Schreiben der Startdatei entscheiden; Hinweis und „zuletzt angefragt“ in der Sitzungsliste; Frist und Antwort an den Orchestrator (Vertrag 1). |
 | `einstellungen` | keiner; die Grenze bleibt, wie sie ist. |
+| `halter` (Lage 1, Abschnitt 5) | eigene Abfrage `GET /models` des Ziels `copilot`, nur lesend und ohne Chat-Anfrage. Auslöser: nach der Anmeldung und immer, wenn keine gültige Liste vorliegt (keine, ungültig, `nicht_geprueft`, älter als die Höchstdauer). Das Ergebnis legt er wie jede Messung nach Abschnitt 1 ab. Ob der Dienst die Abfrage vor einem Start anstößt und wie lange er darauf wartet, legt Vertrag `halter` fest; auf eine Messung durch die CLI wartet kein Start. |
+| `dienst` (Rückfall beim Menschen, Abschnitt 5) | die Regel „tragfähig“: Tabelle für (a), Prüfung für (b), sonst Ende `modellwahl.kein_waehlbares_modell` mit dem Text „kein waehlbares Modell“, ohne Startdatei und mit dem Hinweis der Lage als Grund. Bei (b) die Startdatei mit dem gewählten Modell und dem Hinweis „Wahl der Werkbank“. Der Leser `modellwahl::entscheiden` und die Fälle `wahl-*` kennen heute nur den Rückfall (a) in allen vier Lagen (OPEN M13). |
 
-## Entscheide des Betreibers (28.11.2026)
+## Entscheide des Betreibers (28. und 29.11.2026)
 
 | Frage | Entscheid | Ort in diesem Vertrag |
 |---|---|---|
 | Merkmal Worker | Option `--worker`, nur vom Dienst gesetzt; sie macht „Lauf starten“ nur strenger | Abschnitt 5, Worker |
 | Rückfall beim Menschen | der Dienst entscheidet vor dem Schreiben der Startdatei und zeigt den Hinweis | Abschnitt 5 |
-| Weg des Rückfalls | nicht ohne Modell; (a) Modell der Route ohne Effort, (b) Wahl der Werkbank erst nach Messung von (a) mit 400, (c) `auto` bleibt gesperrt | Abschnitt 5 |
+| Weg des Rückfalls | nicht ohne Modell; (a) Modell der Route ohne Effort, (b) Wahl der Werkbank, (c) `auto` bleibt gesperrt; (a) bei `copilot` gemessen mit 400 (28.11.) | Abschnitt 5 |
+| Ohne tragfähigen Rückfall (28.11.) | fail closed mit `modellwahl.kein_waehlbares_modell`; (b) ohne Einträge mit `picker_aus` | Abschnitt 5, Regel „tragfähig“ |
+| Lage 1 bei `copilot` (29.11.) | der Start bleibt fail closed; die erste Messung ist die eigene Abfrage des Halters, nicht ein Start | Abschnitt 5, Abschnitt 9 |
 | „nicht geprüft“ beim Worker | Abbruch | Abschnitt 5 |
 | Messung copilot | der Halter misst immer und legt die Liste ab; Ort und Rechte legt der Bau mit Messung fest | Abschnitte 1 und 3 |
 | Höchstdauer | 24 h | Abschnitt 3 |
@@ -368,9 +404,13 @@ Folgen der Messung:
 - **M10 Grenze beim Rückfall.** Zu bestätigen: Jeder Eintrag der Grenze, der zu Harness und Klasse passt, auch einer mit `modell`,
   führt zum Weg `neutraler_effort` (Abschnitt 5). Das feste Modell der Route nimmt der Rückfall immer; ein Weg, der es übergeht, gibt es
   nicht (er höbe die feste Vorgabe der Firma still aus).
-- **M11 Rückfall (a) messen.** Ein Lauf mit Konto misst `--model <Modell der Route>` ohne `--reasoning-effort`: welchen Rückfall die
-  CLI wählt, welchen Effort sie sendet und ob die Antwort 200 oder 400 ist. Scheitert (a) mit 400, gilt (b) „Wahl der Werkbank“, und
-  dieser Vertrag legt dann fest, welches Modell der Liste der Dienst nimmt.
+- **M11 Rückfall (a) messen.** Geschlossen am 28.11.2026: Mit Konto und CLI 1.0.88 fiel die CLI auf `gpt-4o-mini` zurück, sandte
+  `reasoning_effort: medium` und bekam 400 `invalid_reasoning_effort`. Die Folgen stehen in Abschnitt 5 (Regel „tragfähig“).
+- **M12 (b) mit `picker_aus`.** Ob die Wahl der Werkbank auch Einträge mit `picker_aus` nimmt, entscheidet nur das Wort des
+  Betreibers. Bis dahin nimmt (b) nur Einträge mit `verfuegbar` `ja`.
+- **M13 Leser und Fälle der Wahl.** `modellwahl::entscheiden` und die Fälle `wahl-*` (`bau-faelle.py`, `pruefen.py`) bilden beim
+  Menschen noch den Rückfall (a) in allen vier Lagen ab. Nach der Regel „tragfähig“ endet copilot ohne Liste und ohne Eintrag mit
+  `ja` mit `modellwahl.kein_waehlbares_modell`. Leser und Fälle sind nachzuziehen.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

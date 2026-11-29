@@ -1015,6 +1015,10 @@ def erlaubte_efforts(einst, harness, route, modell):
 COPILOT_RUECKFALL = "none"
 # Effort weglassen (Entscheid des Betreibers, 28.11.2026): nur copilot mit Modell; argv mit --model, ohne --reasoning-effort.
 EFFORT_WEGLASSEN = "weglassen"
+# Der Effort, den die Copilot CLI ohne --reasoning-effort selbst sendet (gemessen mit CLI 1.0.88 und Konto, 28.11.2026). Stufe 18
+# prüft weglassen als diesen Wert (Entscheid des Betreibers, 28.11.2026); eine neue Messung ändert ihn hier und in
+# crates/start/src/pruefen.rs (COPILOT_OHNE_OPTION).
+COPILOT_OHNE_OPTION = "medium"
 
 
 def effort_vorgabe(einst, harness, route, modell):
@@ -1100,8 +1104,8 @@ def code_f2(start, einst, form=None):
         # ohne Modell sendet die CLI ihre eigene Vorgabe; gültig nur, solange keine Grenze einen Effort wählbar macht
         return "start.effort_grenze" if erlaubt else None
     if weglassen:
-        # die Form steht, wo der Rückfall steht: gültig, solange kein Effort wählbar ist oder none erlaubt ist
-        return "start.effort_grenze" if erlaubt and COPILOT_RUECKFALL not in erlaubt else None
+        # die Form zählt als der Effort, den die CLI dann sendet: gültig, solange kein Effort wählbar ist oder medium erlaubt ist
+        return "start.effort_grenze" if erlaubt and COPILOT_OHNE_OPTION not in erlaubt else None
     g = effort_gewaehlt(start, einst)
     if g is not None and g not in erlaubt:
         return "start.effort_grenze"
@@ -1563,9 +1567,10 @@ FAELLE.append(("aufruf-effort-copilot-ohne-modell",
 
 
 # Effort weglassen (Entscheid des Betreibers, 28.11.2026; Abschnitt „Effort weglassen“): copilot mit Modell und effort weglassen
-# bekommt --model <modell> und kein --reasoning-effort, weder den Rückfall none noch eine Vorgabe. Stufe 18 nimmt die Form, wo der
-# Rückfall gültig ist (kein Effort wählbar oder none erlaubt). pi, opencode und claude kennen den Wert nicht (Stufe 13a); ohne Modell
-# ist es Stufe 13b. Das Modell kommt hier aus der Route (gpt-6-luna) mit der Grenze des Erststart-Profils.
+# bekommt --model <modell> und kein --reasoning-effort, weder den Rückfall none noch eine Vorgabe. Stufe 18 prüft die Form als den
+# Effort, den die CLI dann sendet (medium; Entscheid des Betreibers, 28.11.2026): gültig, wenn kein Effort wählbar ist oder die
+# Grenze medium erlaubt. pi, opencode und claude kennen den Wert nicht (Stufe 13a); ohne Modell ist es Stufe 13b. Das Modell kommt
+# hier aus der Route (gpt-6-luna); die Grenze des Erststart-Profils (none und low) lehnt die Form ab.
 LUNA = "gpt-6-luna"
 EINST_LUNA = einst_vorgabe({"harness": "copilot", "modell": LUNA, "erlaubt": ["none", "low"]})
 EINST_LUNA["routen"][0]["modell"] = LUNA
@@ -1573,19 +1578,34 @@ EINST_LUNA_VORGABE = copy.deepcopy(EINST_LUNA)
 EINST_LUNA_VORGABE["effort"]["grenzen"][0]["vorgabe"] = "low"
 EINST_LUNA_OHNE_NONE = copy.deepcopy(EINST_LUNA)
 EINST_LUNA_OHNE_NONE["effort"]["grenzen"][0]["erlaubt"] = ["low", "medium"]
+EINST_LUNA_MEDIUM = copy.deepcopy(EINST_LUNA)
+EINST_LUNA_MEDIUM["effort"]["grenzen"][0]["erlaubt"] = ["none", "low", "medium"]
+EINST_LUNA_LEER = copy.deepcopy(EINST_LUNA)
+EINST_LUNA_LEER["effort"]["grenzen"] = [{"harness": "copilot", "modell": LUNA, "erlaubt": ["low"]},
+                                        {"harness": "copilot", "klasse": "intern", "erlaubt": ["high"]}]
 COP2_WEG = dict(COP2, modell=LUNA, effort=EFFORT_WEGLASSEN, name=None)
-ausstehend("anfrage-f2-copilot-effort-weglassen", A, "copilot mit Modell der Route und effort weglassen: die Grenze erlaubt none",
-           COP2_WEG, None, einst=EINST_LUNA)
-ausstehend("datei-f2-copilot-effort-weglassen", D, "Startdatei: copilot mit Modell der Route und effort weglassen", COP2_WEG, None,
-           einst=EINST_LUNA)
+ausstehend("anfrage-f2-copilot-effort-weglassen", A,
+           "copilot mit Modell der Route und effort weglassen: die Grenze erlaubt none und low, nicht medium, also außerhalb",
+           COP2_WEG, "start.effort_grenze", einst=EINST_LUNA)
+ausstehend("datei-f2-copilot-effort-weglassen", D, "Startdatei: effort weglassen, die Grenze erlaubt none und low, nicht medium",
+           COP2_WEG, "start.effort_grenze", einst=EINST_LUNA)
 ausstehend("anfrage-f2-copilot-effort-weglassen-ohne-block", A, "effort weglassen ohne Block effort: kein Effort wählbar",
            dict(COP2_WEG, modell="claude-sonnet-5.5"), None, einst=EINSTELLUNGEN_2)
-ausstehend("anfrage-f2-copilot-effort-weglassen-vor-vorgabe", A, "effort weglassen bei Vorgabe low: die Form lässt die Vorgabe aus",
-           COP2_WEG, None, einst=EINST_LUNA_VORGABE)
-ausstehend("anfrage-f2-copilot-effort-weglassen-ohne-none", A, "die Grenze erlaubt low und medium, nicht none: weglassen ist außerhalb",
-           COP2_WEG, "start.effort_grenze", einst=EINST_LUNA_OHNE_NONE)
-ausstehend("datei-f2-copilot-effort-weglassen-ohne-none", D, "Startdatei: weglassen, die Grenze erlaubt none nicht", COP2_WEG,
-           "start.effort_grenze", einst=EINST_LUNA_OHNE_NONE)
+ausstehend("anfrage-f2-copilot-effort-weglassen-vor-vorgabe", A,
+           "effort weglassen bei Vorgabe low: die Grenze erlaubt medium nicht, die Vorgabe ändert das nicht",
+           COP2_WEG, "start.effort_grenze", einst=EINST_LUNA_VORGABE)
+ausstehend("anfrage-f2-copilot-effort-weglassen-ohne-none", A,
+           "die Grenze erlaubt low und medium, nicht none: weglassen gilt, denn die CLI sendet medium",
+           COP2_WEG, None, einst=EINST_LUNA_OHNE_NONE)
+ausstehend("datei-f2-copilot-effort-weglassen-ohne-none", D, "Startdatei: weglassen, die Grenze erlaubt medium, nicht none",
+           COP2_WEG, None, einst=EINST_LUNA_OHNE_NONE)
+ausstehend("anfrage-f2-copilot-effort-weglassen-mit-medium", A, "die Grenze erlaubt none, low und medium: weglassen gilt",
+           COP2_WEG, None, einst=EINST_LUNA_MEDIUM)
+ausstehend("datei-f2-copilot-effort-weglassen-mit-medium", D, "Startdatei: weglassen, die Grenze erlaubt none, low und medium",
+           COP2_WEG, None, einst=EINST_LUNA_MEDIUM)
+ausstehend("anfrage-f2-copilot-effort-weglassen-leere-schnittmenge", A,
+           "zwei passende Grenzen ohne gemeinsamen Effort: kein Effort wählbar, weglassen gilt", COP2_WEG, None,
+           einst=EINST_LUNA_LEER)
 ausstehend("anfrage-f2-copilot-effort-weglassen-ohne-modell", A, "effort weglassen mit modell null: ohne Modell gibt es keinen Effort",
            dict(COP2_LEER, effort=EFFORT_WEGLASSEN), "start.effort_ohne_modell", einst=EINSTELLUNGEN_2)
 ausstehend("anfrage-f2-copilot-effort-weglassen-gross", A, "Weglassen groß geschrieben ist keine Form", dict(COP2_WEG, effort="Weglassen"),
@@ -1599,10 +1619,10 @@ ausstehend("anfrage-f2-claude-effort-weglassen", A, "claude kennt weglassen nich
 ausstehend("anfrage-f1-effort-weglassen", A, "Fassung 1 kennt effort nicht, auch nicht weglassen",
            dict(COPILOT, effort=EFFORT_WEGLASSEN), "start.schluessel_unbekannt")
 for _name, _start, _einst, _beschreibung in (
-        ("aufruf-effort-copilot-weglassen", COP2_WEG, EINST_LUNA,
-         "Route mit Modell, Effort weggelassen: --model gpt-6-luna und kein --reasoning-effort"),
-        ("aufruf-effort-copilot-weglassen-vor-vorgabe", COP2_WEG, EINST_LUNA_VORGABE,
-         "Effort weggelassen bei Vorgabe low: auch die Vorgabe kommt nicht ins argv"),
+        ("aufruf-effort-copilot-weglassen-mit-medium", COP2_WEG, EINST_LUNA_MEDIUM,
+         "Route mit Modell, Effort weggelassen, die Grenze erlaubt medium: --model gpt-6-luna und kein --reasoning-effort"),
+        ("aufruf-effort-copilot-weglassen-ohne-none", COP2_WEG, EINST_LUNA_OHNE_NONE,
+         "Effort weggelassen, die Grenze erlaubt low und medium: --model gpt-6-luna und kein --reasoning-effort"),
         ("aufruf-effort-copilot-weglassen-ohne-block", dict(COP2_WEG, modell="claude-sonnet-5.5"), EINSTELLUNGEN_2,
          "Effort weggelassen ohne Block: --model und kein --reasoning-effort")):
     aufruf_effort(_name, _beschreibung, _start, _einst)
@@ -1612,8 +1632,11 @@ for _name, _start, _einst, _beschreibung in (
             or any(a.startswith("--reasoning-effort") for a in _erwartet["harness_argv"]) \
             or _erwartet["harness_zeile"]["effort"] != EFFORT_WEGLASSEN:
         raise SystemExit(f"FEHLER {_name}: argv oder Zeile")
-aufruf_effort("aufruf-effort-copilot-weglassen-ohne-none", "die Grenze erlaubt none nicht: weglassen endet mit 65, kein Kind",
-              COP2_WEG, EINST_LUNA_OHNE_NONE, "start.effort_grenze")
+aufruf_effort("aufruf-effort-copilot-weglassen", "die Grenze erlaubt none und low, nicht medium: weglassen endet mit 65, kein Kind",
+              COP2_WEG, EINST_LUNA, "start.effort_grenze")
+aufruf_effort("aufruf-effort-copilot-weglassen-vor-vorgabe",
+              "Vorgabe low, die Grenze erlaubt medium nicht: weglassen endet mit 65, kein Kind",
+              COP2_WEG, EINST_LUNA_VORGABE, "start.effort_grenze")
 _inhalt = {"fassung": 2, "sitzung": "s-2", **{k: v for k, v in heim(dict(PI2, effort=EFFORT_WEGLASSEN, fortsetzung_von=None)).items()
                                               if k != "fassung"}}
 if code_f2(_inhalt, EINSTELLUNGEN_2, D) != "start.effort_unbekannt":

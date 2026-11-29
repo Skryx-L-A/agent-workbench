@@ -1,5 +1,5 @@
 {
- "beschreibung": "die Grenze erlaubt none nicht: weglassen endet mit 65, kein Kind",
+ "beschreibung": "Effort weggelassen, die Grenze erlaubt low und medium: --model gpt-6-luna und kein --reasoning-effort",
  "form": "aufruf",
  "lage": {
   "argv": [

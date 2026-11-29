@@ -1,5 +1,5 @@
 {
- "beschreibung": "die Grenze erlaubt low und medium, nicht none: weglassen ist außerhalb",
+ "beschreibung": "die Grenze erlaubt low und medium, nicht none: weglassen gilt, denn die CLI sendet medium",
  "form": "anfrage",
  "text": "{\n \"fassung\": 2,\n \"harness\": \"copilot\",\n \"modell\": \"gpt-6-luna\",\n \"route\": \"cloud-beispiel\",\n \"kunde\": \"k-beispiel\",\n \"arbeitsordner\": \"/heim/beispiel/projekt\",\n \"effort\": \"weglassen\",\n \"name\": null\n}\n",
  "einstellungen": {

@@ -508,10 +508,11 @@ fn copilot_with_a_left_out_effort_keeps_the_model_without_an_effort_option() {
     let einst = einstellungen::lesen(
         br#"{"fassung":2,"klassen":["oeffentlich","intern"],"vorgabestufe":"intern",
 "routen":[{"schluessel":"cloud-beispiel","art":"cloud","klasse":"intern","modell":"gpt-6-luna","netzziele":[]}],"kunden":[],
-"effort":{"grenzen":[{"harness":"copilot","modell":"gpt-6-luna","erlaubt":["none","low"],"vorgabe":"low"}]},
+"effort":{"grenzen":[{"harness":"copilot","modell":"gpt-6-luna","erlaubt":["none","low","medium"],"vorgabe":"low"}]},
 "kundendaten_an_cloud":{"vorgabe":"nie","freigaben":[]}}"#,
     )
     .expect("settings");
+    // stage 18 checks the left-out effort as `medium`, which the CLI then sends, so the limit allows it
     let start = start::lesen_datei(
         br#"{"fassung":2,"sitzung":"s-2","harness":"copilot","modell":"gpt-6-luna","route":"cloud-beispiel","kunde":null,"arbeitsordner":"/heim/beispiel/p","effort":"weglassen","name":null,"fortsetzung_von":null}"#,
     )
