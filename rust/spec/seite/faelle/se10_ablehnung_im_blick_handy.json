@@ -1,0 +1,175 @@
+{
+ "beschreibung": "Bei Handybreite liegt das Fehlerfeld nach jeder Ablehnung eines Starts ganz im Blick, ohne dass der Mensch scrollt; nach dem Schließen des Fensters ebenso das Fehlerfeld der Bühne nach einer Ablehnung im Strom.",
+ "datensatz": "A",
+ "fenster": {
+  "beruehrung": true,
+  "breite": 375,
+  "hoehe": 667,
+  "mobil": true
+ },
+ "name": "se10_ablehnung_im_blick_handy",
+ "regeln": [
+  "SE3",
+  "SE5",
+  "SE7"
+ ],
+ "schritte": [
+  {
+   "art": "Laden"
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Sitzungsliste",
+    "sitzungen": []
+   }
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "Neue Sitzung",
+    "rolle": "button"
+   }
+  },
+  {
+   "art": "Testid",
+   "sichtbar": false,
+   "testid": "fehler"
+  },
+  {
+   "art": "Waehle",
+   "testid": "harness-wahl",
+   "wert": "claude"
+  },
+  {
+   "art": "Waehle",
+   "testid": "modell-wahl",
+   "wert": "cloud-beispiel"
+  },
+  {
+   "art": "Waehle",
+   "testid": "route-wahl",
+   "wert": "cloud"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Abgelehnt: Kein Modell wählbar: Die Werkbank konnte die Modelle noch nicht prüfen. Bitte später noch einmal starten."
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-text",
+   "text": "Kein Modell wählbar: Die Werkbank konnte die Modelle noch nicht prüfen. Bitte später noch einmal starten."
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "modellwahl.kein_waehlbares_modell"
+  },
+  {
+   "art": "ImBlick",
+   "testid": "fehler"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "arbeitsordner-eingabe"
+   }
+  },
+  {
+   "art": "Taste",
+   "code": "Enter",
+   "key": "Enter",
+   "umschalter": []
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Abgelehnt: Der Harness ist unbekannt."
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-text",
+   "text": "Der Harness ist unbekannt."
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "start.harness_unbekannt"
+  },
+  {
+   "art": "ImBlick",
+   "testid": "fehler"
+  },
+  {
+   "art": "Taste",
+   "code": "Escape",
+   "key": "Escape",
+   "umschalter": []
+  },
+  {
+   "art": "Ablehnung",
+   "grund": "taste_unbekannt"
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Abgelehnt: Taste nicht belegt"
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-text",
+   "text": "Taste nicht belegt"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "taste_unbekannt"
+  },
+  {
+   "art": "ImBlick",
+   "testid": "fehler"
+  }
+ ],
+ "starten": [
+  {
+   "antwort": {
+    "code": "modellwahl.kein_waehlbares_modell",
+    "grund": "modellwahl.nicht_geprueft",
+    "text": "kein waehlbares Modell"
+   },
+   "status": 422
+  },
+  {
+   "antwort": {
+    "grund": "start.harness_unbekannt",
+    "text": "Der Harness ist unbekannt."
+   },
+   "status": 422
+  }
+ ]
+}

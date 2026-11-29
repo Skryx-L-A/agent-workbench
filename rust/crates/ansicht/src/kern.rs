@@ -9,6 +9,7 @@ use rasterauszug::{Bild, Empfang, Fehler as RasterFehler};
 use serde_json::{Value, json};
 
 use crate::ansagen::{Ansager, Ausgabe};
+use crate::modellwahl::{self, Modellwahl};
 use crate::start::Startform;
 use crate::tasten::Deutung;
 use crate::zeile;
@@ -209,6 +210,9 @@ pub struct Kern {
     gemeldet: HashMap<String, (usize, usize)>,
     /// The error field: code and text of the last rejection (SE7 point 5).
     pub fehler: Option<(String, String)>,
+    /// Counts the rejections of a start or a frame 7 that filled the error field; the view brings the field into sight once
+    /// per step of it, also when the same rejection comes again ([`Kern::fehler_nr`]).
+    fehler_nr: u64,
     /// The connection.
     pub verbindung: Verbindung,
     /// The start form.
@@ -252,6 +256,9 @@ pub struct Kern {
     pub schutz: Option<ziel::Schutzstand>,
     /// The deadlines per MCP server (message `Fristen`); `None` until the service sends it.
     pub fristen: Option<Vec<ziel::Frist>>,
+    /// The field `modellwahl` per session of the last list (contract `dienst`, addendum „Modellwahl beim Start“, point 5); a
+    /// session without the field has no entry. It stands beside [`Sitzung`], so the form of a session stays as it is.
+    pub modellwahl: HashMap<String, Modellwahl>,
 }
 
 impl Default for Kern {
@@ -263,6 +270,7 @@ impl Default for Kern {
             aktiv: None,
             gemeldet: HashMap::new(),
             fehler: None,
+            fehler_nr: 0,
             verbindung: Verbindung::Warte,
             start: Startform::default(),
             empfang: None,
@@ -285,6 +293,7 @@ impl Default for Kern {
             ereignisse: None,
             schutz: None,
             fristen: None,
+            modellwahl: HashMap::new(),
         }
     }
 }
@@ -622,6 +631,18 @@ impl Kern {
     fn sitzungsliste(&mut self, n: &Value, groesse: (usize, usize)) -> Vec<Wirkung> {
         let mut w = Vec::new();
         let alt = std::mem::take(&mut self.sitzungen);
+        self.modellwahl = n
+            .get("sitzungen")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|s| {
+                        let id = s.get("id").and_then(Value::as_str)?;
+                        Some((id.to_owned(), Modellwahl::lesen(s)?))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         self.sitzungen = n
             .get("sitzungen")
             .and_then(Value::as_array)
@@ -812,11 +833,18 @@ impl Kern {
             .or_else(|| j.get("grund").and_then(Value::as_str))
             .unwrap_or("")
             .to_owned();
-        let text = j
-            .get("text")
-            .and_then(Value::as_str)
-            .filter(|t| !t.is_empty())
-            .map(str::to_owned)
+        // the start without a viable fallback: a plain text per hint of the situation in `grund`, not the text of the service
+        let kein_modell = (code == modellwahl::CODE_KEIN_MODELL).then(|| {
+            let grund = j.get("grund").and_then(Value::as_str).unwrap_or("");
+            modellwahl::ablehnung_text(grund).to_owned()
+        });
+        let text = kein_modell
+            .or_else(|| {
+                j.get("text")
+                    .and_then(Value::as_str)
+                    .filter(|t| !t.is_empty())
+                    .map(str::to_owned)
+            })
             .or_else(|| {
                 TEXTE
                     .iter()
@@ -824,8 +852,21 @@ impl Kern {
                     .map(|(_, t)| (*t).to_owned())
             })
             .unwrap_or_else(|| code.clone());
-        self.fehler = Some((code, text.clone()));
+        self.fehler_zeigen(code, text.clone());
         vec![Wirkung::Ansage(format!("Abgelehnt: {text}"))]
+    }
+
+    /// Fills the error field with a rejection and asks the view to bring it into sight.
+    fn fehler_zeigen(&mut self, code: String, text: String) {
+        self.fehler = Some((code, text));
+        self.fehler_nr += 1;
+    }
+
+    /// The number of rejections so far: when it grew, the view scrolls the error field into sight with the smallest
+    /// movement (B71), so the person sees the whole field without scrolling.
+    #[must_use]
+    pub fn fehler_nr(&self) -> u64 {
+        self.fehler_nr
     }
 
     /// The answer of `POST /starten` (SE6 point 3): status 0 is no connection.
@@ -846,7 +887,7 @@ impl Kern {
                 } else {
                     format!("http_{status}")
                 };
-                self.fehler = Some((code, "Start gescheitert".to_owned()));
+                self.fehler_zeigen(code, "Start gescheitert".to_owned());
                 vec![Wirkung::Ansage("Start gescheitert".into())]
             }
         }
@@ -1104,6 +1145,109 @@ mod tests {
         assert_eq!(
             k.fehler,
             Some(("zu".into(), "Verbindung mit Fehler beendet".into()))
+        );
+    }
+
+    #[test]
+    fn the_field_modellwahl_stands_per_session_and_a_list_without_it_clears_it() {
+        let mut k = Kern::default();
+        liste(
+            &mut k,
+            &json!({"art": "Sitzungsliste", "sitzungen": [
+                {"id": "s-1", "zustand": "laeuft", "nr": 1},
+                {"id": "s-2", "zustand": "laeuft", "nr": 2,
+                 "modellwahl": {"hinweis": "modellwahl.nicht_geprueft", "weg": "ohne_effort"}},
+                {"id": "s-3", "zustand": "laeuft", "nr": 3, "modellwahl": "modellwahl.nicht_geprueft"}]}),
+        );
+        assert_eq!(k.modellwahl.len(), 1);
+        assert_eq!(k.modellwahl.get("s-1"), None);
+        assert_eq!(k.modellwahl.get("s-3"), None);
+        let m = k.modellwahl.get("s-2").expect("s-2");
+        assert_eq!(m.kurz(), "Von der Werkbank angepasst");
+        assert_eq!(
+            m.grund(),
+            "Die Werkbank konnte die Modelle noch nicht prüfen. Die Denkstufe ist die Vorgabe des Programms."
+        );
+        // the sessions themselves are the same as without the field
+        assert_eq!(k.sitzungen.len(), 3);
+        liste(
+            &mut k,
+            &json!({"art": "Sitzungsliste", "sitzungen": [{"id": "s-2", "zustand": "laeuft", "nr": 2}]}),
+        );
+        assert!(k.modellwahl.is_empty());
+    }
+
+    #[test]
+    fn every_rejection_of_a_start_asks_to_bring_the_error_field_into_sight() {
+        let mut k = Kern::default();
+        assert_eq!(k.fehler_nr(), 0);
+        // answer 422 of `/starten`, the rejection without a choosable model as any other
+        k.start_antwort(
+            422,
+            Some(&json!({"grund": "modellwahl.nicht_geprueft", "code": "modellwahl.kein_waehlbares_modell"})),
+        );
+        assert_eq!(k.fehler_nr(), 1);
+        k.start_antwort(422, Some(&json!({"grund": "start_form"})));
+        assert_eq!(k.fehler_nr(), 2);
+        // the same rejection again: the person may have scrolled away, the field comes into sight once more
+        k.start_antwort(422, Some(&json!({"grund": "start_form"})));
+        assert_eq!(k.fehler_nr(), 3);
+        // no connection and another status
+        k.start_antwort(0, None);
+        k.start_antwort(500, None);
+        assert_eq!(k.fehler_nr(), 5);
+        // frame 7
+        k.rahmen(
+            ART_ABLEHNUNG,
+            br#"{"grund":"taste_unbekannt"}"#,
+            0.0,
+            (2, 1),
+        );
+        assert_eq!(k.fehler_nr(), 6);
+        // a start that worked empties the field and asks for nothing
+        k.start_antwort(200, Some(&json!({"sitzung": "s-4"})));
+        assert_eq!((k.fehler_nr(), k.fehler.is_none()), (6, true));
+    }
+
+    #[test]
+    fn the_rejection_without_a_choosable_model_has_a_text_per_reason() {
+        let mut k = Kern::default();
+        assert_eq!(
+            k.ablehnung(&json!({"grund": "modellwahl.nicht_geprueft",
+                "code": "modellwahl.kein_waehlbares_modell", "text": "kein waehlbares Modell"})),
+            vec![Wirkung::Ansage(
+                "Abgelehnt: Kein Modell wählbar: Die Werkbank konnte die Modelle noch nicht prüfen. Bitte später noch einmal starten."
+                    .into()
+            )]
+        );
+        assert_eq!(
+            k.fehler,
+            Some((
+                "modellwahl.kein_waehlbares_modell".into(),
+                "Kein Modell wählbar: Die Werkbank konnte die Modelle noch nicht prüfen. Bitte später noch einmal starten."
+                    .into()
+            ))
+        );
+        // the answer 422 of `/starten` takes the same way
+        k.start_antwort(
+            422,
+            Some(&json!({"grund": "modellwahl.effort_nicht_waehlbar",
+                "code": "modellwahl.kein_waehlbares_modell", "text": "kein waehlbares Modell"})),
+        );
+        assert_eq!(
+            k.fehler.as_ref().map(|f| f.1.as_str()),
+            Some("Kein Modell wählbar: Kein Modell passt zur gewählten Denkstufe.")
+        );
+        // an unknown reason: the general text, never the code or the text of the service
+        let w = k.ablehnung(
+            &json!({"grund": "neu_x", "code": "modellwahl.kein_waehlbares_modell",
+            "text": "kein waehlbares Modell"}),
+        );
+        assert_eq!(
+            w,
+            vec![Wirkung::Ansage(
+                "Abgelehnt: Kein Modell wählbar. Die Sitzung wurde nicht gestartet.".into()
+            )]
         );
     }
 

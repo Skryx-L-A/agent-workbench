@@ -16,8 +16,8 @@ use crate::aussehen::{FARBSAETZE, SCHRIFTGROESSEN, TERMINALS, THEMEN};
 use crate::kern::Sitzung;
 use crate::netz;
 use crate::oberflaeche::{
-    A, Ueber, element, falle, fehlerfeld, fokus, nach_schliessen, punkt_klasse, senden,
-    symbol_kreuz, symbol_schild, token, wirken,
+    A, Ueber, element, falle, fehler_in_blick, fehlerfeld, fokus, nach_schliessen, punkt_klasse,
+    senden, symbol_kreuz, symbol_schild, token, wirken,
 };
 use crate::start::Wahlfeld;
 use crate::woerter::{self, TRENNER};
@@ -92,8 +92,14 @@ pub(crate) fn sitzungen(a: A) -> Element {
     let sitzungen = k.sitzungen.clone();
     let fehler = k.fehler.clone();
     let verwaltung = k.zeigt("B11");
+    let modellwahl = k.modellwahl.clone();
     drop(k);
     let gewaehlt_id = a.fensterwahl.read().clone();
+    // the reason of the choice of model of the chosen session, in plain words (field `modellwahl` of the list)
+    let modellgrund = gewaehlt_id
+        .as_ref()
+        .and_then(|g| modellwahl.get(g))
+        .map(crate::modellwahl::Modellwahl::grund);
     let gewaehlt = gewaehlt_id
         .as_ref()
         .and_then(|g| sitzungen.iter().find(|s| s.id == *g).cloned());
@@ -186,6 +192,9 @@ pub(crate) fn sitzungen(a: A) -> Element {
                                                         span { class: "option-name", "{s.anzeigename()}" }
                                                         if let Some(k) = kennung { " " span { class: "option-id", "{k}" } }
                                                         span { class: "option-zustand", "{TRENNER}{zustand}" }
+                                                        if let Some(m) = modellwahl.get(&s.id) {
+                                                            span { class: "option-zustand", "{TRENNER}{m.kurz()}" }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -196,6 +205,10 @@ pub(crate) fn sitzungen(a: A) -> Element {
                         }
                     }
                     if ids2.is_empty() { p { class: "fenster-hinweis", {woerter::KEINE_SITZUNG_BEKANNT} } }
+                    if let Some(g) = modellgrund {
+                        p { class: "fenster-hinweis", "data-testid": "sitzung-modellgrund",
+                            b { {woerter::MODELLWAHL_GRUND_TITEL} } " {g}" }
+                    }
                 }
                 form { class: "fenster-spalte form-spalte", id: "start", "aria-label": "Sitzung starten",
                     onsubmit: move |e: FormEvent| {
@@ -205,8 +218,10 @@ pub(crate) fn sitzungen(a: A) -> Element {
                         spawn(async move {
                             let (status, antwort) = netz::starten(&t, &start).await;
                             let mut k = a.kern;
+                            let vorher = k.peek().fehler_nr();
                             let w = k.write().start_antwort(status, antwort.as_ref());
                             wirken(a, w);
+                            fehler_in_blick(a, vorher);
                         });
                     },
                     h3 { class: "gruppe-titel", "Ordner" }

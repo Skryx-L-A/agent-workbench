@@ -1,0 +1,95 @@
+{
+ "beschreibung": "Unbekannte Werte von hinweis, weg und wahl: der allgemeine Satz, kein Satz zum Weg, nie ein roher Wert.",
+ "datensatz": "A",
+ "name": "se10_modellwahl_unbekannt",
+ "regeln": [
+  "SE3",
+  "SE7"
+ ],
+ "schritte": [
+  {
+   "art": "Laden"
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Sitzungsliste",
+    "sitzungen": [
+     {
+      "harness": "copilot",
+      "id": "s-1",
+      "kunde": "",
+      "modell": "gpt-beispiel",
+      "modellwahl": {
+       "hinweis": "modellwahl.neu_x",
+       "wahl": "neu_z",
+       "weg": "neu_y"
+      },
+      "nr": 1,
+      "route": "cloud",
+      "zustand": "laeuft"
+     }
+    ]
+   }
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "sitzung-hinweis-s-1",
+   "text": "Von der Werkbank angepasst"
+  },
+  {
+   "art": "Testid",
+   "attribute": {
+    "aria-label": "s-1 copilot gpt-beispiel, läuft, Von der Werkbank angepasst",
+    "data-zustand": "laeuft",
+    "title": "Die Werkbank hat Modell oder Denkstufe angepasst."
+   },
+   "testid": "sitzung-s-1"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "neu_x"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "neu_y"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "neu_z"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "Neue Sitzung",
+    "rolle": "button"
+   }
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "s-1 · läuft · Von der Werkbank angepasst",
+    "rolle": "option"
+   }
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "sitzung-modellgrund",
+   "text": "Start angepasst: Die Werkbank hat Modell oder Denkstufe angepasst."
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "neu_x"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "neu_y"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "neu_z"
+  }
+ ]
+}

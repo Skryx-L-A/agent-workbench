@@ -93,6 +93,7 @@ An einem Schritt nennt es den Bedienweg (etwa `"B37"`): Der Läufer überspringt
 | `Attribut` | `ziel`, `attribut`, `wert` | ein Attribut eines Elements |
 | `Testid` | `testid`, `anzahl` (Vorgabe 1), `text`, `sichtbar`, `attribute` `{name: wert oder null}`, `optionen_enthaelt`, `wert` (Nachtrag 26.11.2026) | genau `anzahl` Elemente mit diesem `data-testid`; beim ersten Text (ohne Leerraum am Rand), Sichtbarkeit, Attribute (`null` heißt: fehlt), Optionen, Wert des Feldes; wartet höchstens 3 s |
 | `Bedienwege` | `fehlen`, `kein_text` (Nachtrag 26.11.2026, OF7, OF8) | kein Element mit `data-bw` aus `fehlen`; der Text `kein_text` steht weder im Text der Seite noch in `title`, `aria-label` oder `placeholder` |
+| `ImBlick` | `testid`, `frist` (ms, Vorgabe 3000; Nachtrag 29.11.2026, B71) | das erste Element mit diesem `data-testid` ist sichtbar und liegt ganz im Fenster und ganz in jeder Fläche davor, die abschneidet oder scrollt (Toleranz 1 px); der Läufer scrollt dafür nicht; wartet höchstens `frist` |
 
 **Nach jedem Fall** prüft der Läufer immer (Netzregel, SE6): nur die Anfragen `GET /`, `GET /seite.js`, `GET /strom`, `POST /eingabe`, `POST /starten`,
 ohne Abfrage im Ziel, keine Anfrage an eine andere Adresse, das Token nur im Kopf; genau ein Strom je `Laden` mit Token; jeder POST mit `Origin` und
@@ -181,6 +182,7 @@ Gilt, solange der Fokus im Terminal steht und eine Sitzung abonniert ist. `s` is
 1. **Rollen und Namen** (gemessen im Barrierebaum von Chromium, `Accessibility.getFullAXTree`):
    - Sitzungsliste: Rolle `list` mit Namen `Sitzungen`, je Sitzung ein `listitem` mit einem `button`, dessen Name die Kennung und den Zustand nennt
      (`läuft` oder `beendet · Code <n>`).
+     (29.11.) Trägt der Eintrag das Feld `modellwahl`, endet der Name mit dem ruhigen Hinweis (Nachtrag 29.11.2026); ohne das Feld bleibt er, wie er ist.
    - (26.11.) Fenster „Sitzungen“: Rolle `dialog` mit Namen `Sitzungen`, modal. Darin die Liste aller bekannten Sitzungen (Rolle `listbox`, Name
      `Bekannte Sitzungen`) und das Startformular: Rolle `form` mit Namen `Sitzung starten`. `Name` (ab L10) und `Arbeitsordner` sind `textbox`, `Harness`,
      `Modell`, `Effort` (ab L10), `Route` und `Kunde` sind Auswahlfelder (Rolle `combobox`); der Knopf heißt `Starten`. Der Knopf „+“ heißt `Neue Sitzung`.
@@ -200,6 +202,8 @@ Gilt, solange der Fokus im Terminal steht und eine Sitzung abonniert ist. `s` is
      Prüfstelle, `start.*`, `DI` DI12 Punkt 4), ist das der Text. Sonst: `taste_unbekannt` „Taste nicht belegt“, `sitzung_beendet` „Sitzung beendet“,
      `kein_abo` „kein Abo“, `pane_busy` „Dialog offen“, `steuerzeichen_im_text` „Steuerzeichen im Text“; jeder andere Grund mit seinem Code.
      Derselbe Code und Text stehen im Fehlerfeld (SE7).
+     (29.11.) Ausnahme: Bei `code` `modellwahl.kein_waehlbares_modell` ist der Text der Klartext je `grund` aus dem Nachtrag 29.11.2026, nicht das Feld
+     `text` des Dienstes.
    - **Sitzung beendet:** beim Übergang einer Sitzung von `laeuft` auf `beendet` in der `Sitzungsliste`, einmal je Übergang: `Sitzung <id> beendet, Code <code>`.
      Die erste Liste nach dem Laden sagt nichts an.
    - **Verbindung getrennt:** wenn der Strom endet.
@@ -275,6 +279,8 @@ Jedes `data-testid` steht **genau einmal** auf der Seite, ist unabhängig von Sp
    (27.11.) `name-eingabe` steht ab einer `Startwahl` mit `fassung: 2`, gleich welche Route gewählt ist; `effort-wahl` steht nur, solange die gewählte Route Efforts trägt, und fehlt bei einer Route ohne Efforts.
    Weitere neue Kennungen (26.11.): `inspektor` (der Bereich, nur wenn offen), `inspektor-umschalter`, `ansicht-umschalter` (Orchestrator/Worker),
    `worker-liste` (Blase), `freigaben-blatt`, `ordner-blatt`, `einstellungen` und `admin-einstellungen` (nur für Admins).
+   (29.11.) `sitzung-hinweis-<kennung>` (der ruhige Hinweis in der Zeile, nur mit dem Feld `modellwahl`) und `sitzung-modellgrund` (der Grund im
+   Fenster „Sitzungen“, nur solange die gewählte Sitzung das Feld trägt).
 3. `terminal-raster`: das Raster als Text im DOM (kein Canvas), mit `data-cursor="<zeile>,<spalte>,<sichtbar>"` (V: `sichtbar` als `true` oder `false`;
    ohne Cursor im Abbild `0,0,false`), darin je Zeile `terminal-zeile-<n>`, n ab 0 in Zeilenfolge, genau so viele wie das Raster Zeilen hat.
 4. `eingabe` (Feld der Eingabezeile) und `eingabe-senden` (Knopf). (26.11.) Ruhen mit der Eingabezeile bis nach dem Pilot.
@@ -512,3 +518,114 @@ kommen vier Fälle dazu, die Mutanten stehen in Abschnitt 6.
 
 Die Rückfrage beim Löschen sagt: „Die Sitzung verschwindet aus der Liste. Dein Gespräch wird mit gelöscht. Arbeitsordner und Protokoll bleiben
 erhalten.“ (Vertrag `dienst` DI-E4).
+
+## Nachtrag 29.11.2026: Modellwahl beim Start
+
+Grundlage: Vertrag `dienst`, Nachtrag „Modellwahl beim Start (28.11.2026)“, Punkte 3, 3a und 5, und Vertrag `modellwahl`, Abschnitt 5. Der Dienst
+entscheidet beim Start eines Menschen den Rückfall und trägt ihn an der Sitzung in die `Sitzungsliste` ein. Kein bestehender Fall und keine bestehende
+Erwartung ändert sich; die neuen Fälle heißen `se10_modellwahl_*`.
+
+**Regel.**
+
+1. **Feld der Liste.** Ein Eintrag der `Sitzungsliste` kann `modellwahl: {"hinweis": <Hinweis>, "weg": "ohne_effort" | "neutraler_effort"}` tragen,
+   nach der Wahl der Werkbank dazu `"wahl": "werkbank"`. Ohne das Feld, und wenn es kein Objekt ist, zeigt die Seite die Sitzung wie bisher: kein Hinweis,
+   kein `title`, derselbe Name.
+2. **Ruhiger Hinweis.** Mit dem Feld trägt die Zeile der Sitzung (B10) eine dritte, gedämpfte Zeile `sitzung-hinweis-<kennung>` mit dem kurzen Hinweis.
+   Der Name des Knopfs endet mit `, <kurzer Hinweis>`. Keine neue Fläche, keine Ansage und keine Kurzmeldung.
+3. **Grund auf Nachfrage.** Der Grund im Klartext steht als `title` am Knopf der Zeile (Tooltip; im Barrierebaum die Beschreibung) und im Fenster
+   „Sitzungen“ (B68): Ist dort eine Sitzung mit dem Feld gewählt, steht unter der Liste `sitzung-modellgrund` mit „Start angepasst: <Grund>“. Die Option
+   der Sitzung in der Liste endet mit ` · <kurzer Hinweis>`.
+4. **Grund.** Der Grund besteht aus dem Satz des Hinweises (unbekannt: der allgemeine Satz), nach der Wahl der Werkbank dem Satz
+   „Modell von der Werkbank gewählt.“ und dem Satz des Wegs (unbekannt: keiner), getrennt durch ein Leerzeichen.
+5. **Ablehnung.** Die Ablehnung `{"grund": <Hinweis>, "code": "modellwahl.kein_waehlbares_modell", "text": "kein waehlbares Modell"}` (Antwort 422 auf
+   `/starten` oder Rahmen 0x07) erscheint wie jede Ablehnung nach SE3 Punkt 3 und SE7 Punkt 5: Ansage `Abgelehnt: <Text>`, Fehlerfeld sichtbar,
+   `fehler-code` der Code unverändert. Der Text ist der Klartext je `grund`; ein unbekannter oder fehlender `grund` gibt den allgemeinen Text.
+6. **Nie ein roher Wert.** Weder ein Hinweis noch ein Weg noch der `text` des Dienstes erscheinen als Text, `title` oder Name. Nur `fehler-code` trägt
+   den Code der Ablehnung, wie bei jeder Ablehnung.
+7. Die Wörter stehen in `rust/crates/ansicht/src/woerter.rs`, die Regel in `rust/crates/ansicht/src/modellwahl.rs`. Das App-Fenster liest dieselben
+   Wörter; ob und wo es den Hinweis zeigt, ist offen (Bedarf an das Crate `fenster`).
+
+**Texte (wörtlich).**
+
+| Lage | Text |
+|---|---|
+| kurzer Hinweis | „Von der Werkbank angepasst“ |
+| kurzer Hinweis mit `wahl: werkbank` | „Modell von der Werkbank gewählt“ |
+| Überschrift im Fenster | „Start angepasst:“ |
+| `modellwahl.nicht_geprueft` | „Die Werkbank konnte die Modelle noch nicht prüfen.“ |
+| `modellwahl.keine_waehlbar` | „Gerade ist kein Modell wählbar.“ |
+| `modellwahl.modell_nicht_waehlbar` | „Das gewählte Modell ist nicht wählbar.“ |
+| `modellwahl.effort_nicht_waehlbar` | „Die gewählte Denkstufe ist bei diesem Modell nicht wählbar.“ |
+| unbekannter Hinweis | „Die Werkbank hat Modell oder Denkstufe angepasst.“ |
+| `wahl: werkbank` | „Modell von der Werkbank gewählt.“ |
+| Weg `ohne_effort` | „Die Denkstufe ist die Vorgabe des Programms.“ |
+| Weg `neutraler_effort` | „Die Denkstufe ist aus.“ |
+| Ablehnung, `grund` `modellwahl.nicht_geprueft` | „Kein Modell wählbar: Die Werkbank konnte die Modelle noch nicht prüfen. Bitte später noch einmal starten.“ |
+| Ablehnung, `grund` `modellwahl.keine_waehlbar` | „Kein Modell wählbar: Für dieses Programm ist gerade keines verfügbar.“ |
+| Ablehnung, `grund` `modellwahl.modell_nicht_waehlbar` | „Kein Modell wählbar: Das gewählte Modell ist nicht wählbar, und kein anderes passt.“ |
+| Ablehnung, `grund` `modellwahl.effort_nicht_waehlbar` | „Kein Modell wählbar: Kein Modell passt zur gewählten Denkstufe.“ |
+| Ablehnung, anderer oder fehlender `grund` | „Kein Modell wählbar. Die Sitzung wurde nicht gestartet.“ |
+
+Beispiel: `{"hinweis": "modellwahl.modell_nicht_waehlbar", "weg": "ohne_effort", "wahl": "werkbank"}` gibt den Grund „Das gewählte Modell ist nicht
+wählbar. Modell von der Werkbank gewählt. Die Denkstufe ist die Vorgabe des Programms.“
+
+**Fälle** (sichtbarer Satz; seit Teil 2 steht je Fall eine Fassung mit Datensatz B im verdeckten Satz des Vertragspakets):
+
+| Fall | Prüfung | Regel |
+|---|---|---|
+| `se10_modellwahl_nicht_geprueft` | Hinweis `modellwahl.nicht_geprueft`, Weg `ohne_effort`: kurzer Hinweis, `title`, Name, Grund im Fenster; kein roher Wert | SE3, SE7 |
+| `se10_modellwahl_keine_waehlbar` | Hinweis `modellwahl.keine_waehlbar`, Weg `neutraler_effort`, ebenso | SE3, SE7 |
+| `se10_modellwahl_modell_nicht_waehlbar` | Hinweis `modellwahl.modell_nicht_waehlbar`, Weg `ohne_effort`, ebenso | SE3, SE7 |
+| `se10_modellwahl_effort_nicht_waehlbar` | Hinweis `modellwahl.effort_nicht_waehlbar`, Weg `neutraler_effort`, ebenso | SE3, SE7 |
+| `se10_modellwahl_wege` | beide Wege mit demselben Hinweis an zwei Sitzungen, je ein eigener Satz | SE3, SE7 |
+| `se10_modellwahl_werkbank` | `wahl: werkbank`: kurzer Hinweis „Modell von der Werkbank gewählt“, der Grund nennt die Wahl | SE3, SE7 |
+| `se10_modellwahl_unbekannt` | unbekannte Werte: allgemeiner Satz, kein Satz zum Weg, kein roher Wert | SE3, SE7 |
+| `se10_modellwahl_ohne_feld` | ohne Feld wie bisher (kein Hinweis, kein `title`, Name gleich); ein Feld, das kein Objekt ist, bleibt still; eine spätere Liste ohne Feld nimmt den Hinweis weg | SE3, SE7 |
+| `se10_modellwahl_kein_modell` | die Ablehnung je `grund` (vier Hinweise und ein unbekannter): Ansage, Fehlerfeld, `fehler-code` unverändert, Klartext; weder `grund` noch der Text des Dienstes erscheinen | SE3, SE7 |
+
+**Gegenproben** (Mutanten der Ansicht, nicht der Attrappe; je eine Kopie des Crates `ansicht`, gebaut nach `rust/ansicht/bauen.sh --aus`). Jeder Mutant
+macht Einheitstests des Crates und Fälle `se10_*` rot; die gemessenen Zeilen stehen im Ergebnis des Baus.
+
+| Mutant | Regel | Änderung | rot (gemessen 29.11.2026) |
+|---|---|---|---|
+| `hinweis_verschluckt` | Punkt 1 bis 3 | das Feld `modellwahl` wird nicht gelesen, die Seite zeigt nichts | 3 Einheitstests (`the_field_modellwahl_stands_per_session_and_a_list_without_it_clears_it`, `each_hint_and_way_has_its_own_sentence`, `the_choice_of_the_workbench_has_its_own_hint`); 8 von 9 Fällen `se10_*`, je Schritt 3 „`sitzung-hinweis-…`: 0 Elemente statt 1“ |
+| `roher_code` | Punkt 5, 6 | die Ablehnung zeigt den `grund` als Text, der Grund an der Sitzung den Hinweis als Code | 4 Einheitstests, darunter `the_rejection_without_a_choosable_model_has_a_text_per_reason`; 8 von 9 Fällen `se10_*`, etwa `se10_modellwahl_kein_modell` Schritt 9 (Ansage `Abgelehnt: modellwahl.nicht_geprueft`) |
+| `ablehnung_still` | Punkt 5 | die Ablehnung `modellwahl.kein_waehlbares_modell` erscheint nicht (keine Ansage, kein Fehlerfeld) | 1 Einheitstest (`the_rejection_without_a_choosable_model_has_a_text_per_reason`); `se10_modellwahl_kein_modell` Schritt 9 (Ansagen leer) |
+
+Seit Teil 2 kennt die Attrappe der Seite (Vertragspaket, außerhalb des Repos) das Feld und die Ablehnung. Sie besteht die Fälle `se10_*` in beiden Sätzen;
+dieselben drei Mutanten stehen dort auch als Mutanten der Attrappe (`gegenprobe.sh`).
+
+### Teil 2: Fehlerfeld im Blick
+
+**Regel.**
+
+8. **Ganz im Blick.** Nach jeder Ablehnung eines Starts (Antwort 422 auf `/starten`, jeder Code, auch `modellwahl.kein_waehlbares_modell`), nach einem
+   gescheiterten Start (keine Verbindung, anderer Status) und nach einer Ablehnung im Strom (Rahmen 0x07) liegt das Fehlerfeld `fehler` ganz im Blick,
+   ohne dass der Mensch scrollt: im Fenster und in jeder Fläche davor, die abschneidet oder scrollt. Das gilt im Fenster „Sitzungen“ (B68, B71) und auf
+   der Bühne, bei 1280 × 800 und bei Handybreite.
+9. **Kleinste Bewegung.** Die Seite holt das Feld selbst in den Blick (`scrollIntoView` mit `block: nearest` und `inline: nearest`, ohne Animation).
+   Ein schon sichtbares Feld bewegt sich nicht. Kommt dieselbe Ablehnung noch einmal, holt die Seite das Feld wieder in den Blick.
+10. **Entscheidung.** Das Feld bleibt unter „Starten“. Begründung: Das hält Gestalt und Selektoren und wirkt auch nach Enter in einem oberen Feld, wo eine
+    Meldung über „Starten“ selbst außer Sicht läge.
+11. Im Crate zählt `Kern::fehler_nr` die Ablehnungen; die Oberfläche scrollt, wenn die Zahl nach einem Schritt gewachsen ist. `Wirkung` bleibt, wie sie ist,
+    weil das Crate `fenster` sie vollständig abgleicht.
+
+Der Läufer prüft das mit dem Schritt `ImBlick` (Abschnitt Schritte); er scrollt dafür selbst nicht.
+
+**Fälle:**
+
+| Fall | Prüfung | Regel |
+|---|---|---|
+| `se10_ablehnung_im_blick_breit` | 1280 × 800, Fenster „Sitzungen“: nach „Starten“ die Ablehnung `modellwahl.kein_waehlbares_modell`, nach Enter im Feld „Arbeitsordner“ die Ablehnung `start.harness_unbekannt`; je Ansage, Fehlerfeld, Code und Text, `ImBlick` | SE3, SE7 |
+| `se10_ablehnung_im_blick_handy` | dasselbe bei 375 × 667 mit Berührung; danach Escape und eine Ablehnung im Strom (`taste_unbekannt`), das Fehlerfeld der Bühne `ImBlick` | SE3, SE5, SE7 |
+
+**Gegenproben:**
+
+| Mutant | Regel | Änderung | rot (gemessen 29.11.2026) |
+|---|---|---|---|
+| `ablehnung_ausser_sicht` | Punkt 8, 9 | `Kern::fehler_nr` wächst nicht, die Seite scrollt nach einer Ablehnung nicht | 1 Einheitstest (`every_rejection_of_a_start_asks_to_bring_the_error_field_into_sight`); `se10_ablehnung_im_blick_breit` Schritt 11 („ImBlick fehler: unten 13 px ausser Sicht (form#start.fenster-spalte.form-spalte)“) und `se10_ablehnung_im_blick_handy` Schritt 13 (unten 18 px außer Sicht im Fenster, 104 px in der Formularspalte) |
+| `ablehnung_ausser_sicht_ansicht` | Punkt 9 | dasselbe allein in der Oberfläche: der Kern zählt, die Seite scrollt nie | keine Einheitstests (die Regel liegt im DOM); dieselben zwei Fälle, dieselben Schritte |
+
+Als Mutant der Attrappe heißt `ablehnung_ausser_sicht`: Die Attrappe scrollt das Fehlerfeld nicht in den Blick. Er macht
+`se10_ablehnung_im_blick_handy` Schritt 27 rot (das Fehlerfeld der Bühne nach der Ablehnung im Strom liegt unten 189 px außer Sicht); im Fenster der
+Attrappe passt das Feld auch ohne Scrollen in den Blick.

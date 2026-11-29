@@ -75,6 +75,65 @@ pub const CODE: &str = "Code";
 /// The separator between the parts of one line.
 pub const TRENNER: &str = " · ";
 
+// ---- choice of model at the start (field `modellwahl` of the list, rejection `modellwahl.kein_waehlbares_modell`) ----
+
+/// The quiet hint at a session whose start the workbench adjusted (model or thinking level).
+pub const MODELLWAHL_ANGEPASST: &str = "Von der Werkbank angepasst";
+/// The quiet hint at a session whose model the workbench chose (`wahl: werkbank`), and its sentence in the reason.
+pub const MODELLWAHL_WERKBANK: &str = "Modell von der Werkbank gewählt";
+/// The first sentence of the reason, per hint of the contract `modellwahl` (section 5); never shown raw.
+pub const MODELLWAHL_HINWEISE: [(&str, &str); 4] = [
+    (
+        "modellwahl.nicht_geprueft",
+        "Die Werkbank konnte die Modelle noch nicht prüfen.",
+    ),
+    (
+        "modellwahl.keine_waehlbar",
+        "Gerade ist kein Modell wählbar.",
+    ),
+    (
+        "modellwahl.modell_nicht_waehlbar",
+        "Das gewählte Modell ist nicht wählbar.",
+    ),
+    (
+        "modellwahl.effort_nicht_waehlbar",
+        "Die gewählte Denkstufe ist bei diesem Modell nicht wählbar.",
+    ),
+];
+/// The first sentence of the reason for a hint this view does not know.
+pub const MODELLWAHL_ALLGEMEIN: &str = "Die Werkbank hat Modell oder Denkstufe angepasst.";
+/// The sentence of the way, per way; a way this view does not know adds none.
+pub const MODELLWAHL_WEGE: [(&str, &str); 2] = [
+    (
+        "ohne_effort",
+        "Die Denkstufe ist die Vorgabe des Programms.",
+    ),
+    ("neutraler_effort", "Die Denkstufe ist aus."),
+];
+/// The heading of the reason in the window "Sitzungen", before the reason of the chosen session.
+pub const MODELLWAHL_GRUND_TITEL: &str = "Start angepasst:";
+/// The text of the rejection `modellwahl.kein_waehlbares_modell`, per hint of the field `grund`.
+pub const KEIN_MODELL_TEXTE: [(&str, &str); 4] = [
+    (
+        "modellwahl.nicht_geprueft",
+        "Kein Modell wählbar: Die Werkbank konnte die Modelle noch nicht prüfen. Bitte später noch einmal starten.",
+    ),
+    (
+        "modellwahl.keine_waehlbar",
+        "Kein Modell wählbar: Für dieses Programm ist gerade keines verfügbar.",
+    ),
+    (
+        "modellwahl.modell_nicht_waehlbar",
+        "Kein Modell wählbar: Das gewählte Modell ist nicht wählbar, und kein anderes passt.",
+    ),
+    (
+        "modellwahl.effort_nicht_waehlbar",
+        "Kein Modell wählbar: Kein Modell passt zur gewählten Denkstufe.",
+    ),
+];
+/// The text of the rejection `modellwahl.kein_waehlbares_modell` with a reason this view does not know.
+pub const KEIN_MODELL_ALLGEMEIN: &str = "Kein Modell wählbar. Die Sitzung wurde nicht gestartet.";
+
 // ---- settings: frame ----
 
 /// The heading of the user area.

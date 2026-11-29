@@ -5,6 +5,7 @@
 //! - [`tasten`], [`start`], [`ansagen`], [`zeile`]: keyboard, start form, announcements, look of a run.
 //! - [`netz`]: the three routes of the bridge; [`oberflaeche`] and [`fenster`]: the components; [`aussehen`]: the look and
 //!   what the view remembers per device.
+//! - [`modellwahl`]: the hint of the choice of model at a session and the text of its rejection.
 //! - [`ziel`]: the target protocol for the gaps L1 to L11 at one place; [`bedienwege`]: the table of section 2 and the rule
 //!   which operating path shows; [`woerter`]: the words both views share.
 //!
@@ -15,6 +16,7 @@ pub mod aussehen;
 pub mod bedienwege;
 pub mod fenster;
 pub mod kern;
+pub mod modellwahl;
 pub mod netz;
 pub mod oberflaeche;
 pub mod start;

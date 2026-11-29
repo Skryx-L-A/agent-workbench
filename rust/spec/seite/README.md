@@ -8,7 +8,7 @@ ausliefert (Entscheide des Betreibers vom 26.11.2026, `rust/spec/VERTRAEGE.md` F
 |---|---|
 | `rust/spec/VERTRAEGE.md` | Verhalten der Seite: Tastatur, Fokus, Vorleser, gleicher Text, Handy-Browser, Netz und Start, feste Selektoren (SE1 bis SE7). Kopie des Vertragspakets; nur die Verweise auf Ordner außerhalb des Repos sind Repo-Pfade oder „außerhalb des Repos“. |
 | `rust/spec/VERTRAEGE.md` | Aussehen und Bedienwege nach der heutigen Mac-App: Aufbau, flächig, Farbwahl, Breiten, Einstellungen von Nutzer und Admin, 69 Bedienwege mit Umfang Pilot, nach dem Pilot oder entfällt, App-Fenster (OF1 bis OF14), dazu die Lücken in Kern und Dienst (L1 bis L11). |
-| `faelle/` | Sichtbarer Fallsatz des Vertrags `seite` (Datensatz A, 44 Fälle `se1_*` bis `se7_*`, einer davon ruht). |
+| `faelle/` | Sichtbarer Fallsatz des Vertrags `seite` (Datensatz A, 61 Fälle `se1_*` bis `se10_*`, einer davon ruht ganz und einer zum Teil). Die Fälle `se10_modellwahl_*` (29.11.2026) prüfen das Feld `modellwahl` der Sitzungsliste und die Ablehnung `modellwahl.kein_waehlbares_modell`; die Fälle `se10_ablehnung_im_blick_*` (29.11.2026, Teil 2), dass das Fehlerfeld nach jeder Ablehnung ganz im Blick liegt. |
 
 ## Anforderungen
 
@@ -27,11 +27,12 @@ Nicht aufgenommen, weil keine Regel sie trägt: A28, A37, A59, A90, A103, A105, 
 
 ## Wo was liegt
 
-- **Sichtbare Fälle:** `rust/spec/seite/faelle/` (44 Dateien). Vorher lagen sie nur im Vertragspaket; im Repo gab es sie nicht.
+- **Sichtbare Fälle:** `rust/spec/seite/faelle/` (59 Dateien). Vorher lagen sie nur im Vertragspaket; im Repo gab es sie nicht.
 - **Läufer:** `laeufer/se_lauf.mjs` liegt nicht im Repo, sondern im Vertragspaket (außerhalb des Repos). Ebenso die Attrappe der Seite,
   der Fallbau, die Gegenprobe und der verdeckte Satz.
 - **Kanonisches Werkzeug des Vertrags:** Fallbau, verdeckter Satz, Attrappe, Läufer und Gegenprobe liegen außerhalb des Repos. Es dient der Abnahme, die Tore nutzen es nicht.
 - **Gegenstand:** `rust/crates/ansicht/src/oberflaeche.rs` (Komponenten, `data-bw`), `rust/crates/ansicht/src/kern.rs` (Regeln ohne DOM),
+  `rust/crates/ansicht/src/modellwahl.rs` (Hinweis der Modellwahl und Text ihrer Ablehnung, Nachtrag 29.11.2026),
   `rust/ansicht/ansicht.css` (Maße und Farben), `rust/ansicht/ausgabe/` (ausgelieferte Dateien).
 - Die alte Seite `rust/seite/` wird nicht mehr ausgeliefert. Ihr README nennt den Läufer noch mit `rust/seite/ausgabe`.
 

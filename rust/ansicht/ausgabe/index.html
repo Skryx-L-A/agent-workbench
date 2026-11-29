@@ -239,11 +239,14 @@ h2, h3, p { margin: 0; }
 }
 
 /* Fehlerfeld (SE7 Punkt 5, B71) und Kurzmeldung (B67) */
-.fehler { display: flex; align-items: baseline; gap: 8px; margin: 8px 12px; padding: 7px 12px; border-radius: var(--r-mittel);
+/* At phone width a long code goes to a line of its own and may break, instead of pressing the text to one word per line;
+   at 1280 px the field stays on one line. */
+.fehler { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 8px 12px; padding: 7px 12px; border-radius: var(--r-mittel);
   background: var(--fehlergrund); color: var(--schlecht); font-size: 12.5px; }
 .fehler[hidden] { display: none; }
 .fehler-marke { font-weight: 600; }
-.fehler-code { font-family: var(--mono); font-size: 11px; margin-left: auto; }
+.fehler-text { flex: 1 1 12em; min-width: 0; }
+.fehler-code { font-family: var(--mono); font-size: 11px; margin-left: auto; min-width: 0; overflow-wrap: anywhere; }
 .notiz-anker { position: relative; flex: 0 0 auto; height: 0; }
 #notiz { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 25; max-width: 80%; width: max-content; padding: 6px 14px;
   border-radius: 14px; background: var(--erhoben); color: var(--schrift); font-size: 12.5px; box-shadow: 0 4px 14px var(--schatten); }

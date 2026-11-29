@@ -1,0 +1,87 @@
+{
+ "beschreibung": "Nach der Wahl der Werkbank (wahl: werkbank): der Hinweis heißt „Modell von der Werkbank gewählt“, der Grund nennt die Wahl.",
+ "datensatz": "A",
+ "name": "se10_modellwahl_werkbank",
+ "regeln": [
+  "SE3",
+  "SE7"
+ ],
+ "schritte": [
+  {
+   "art": "Laden"
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Sitzungsliste",
+    "sitzungen": [
+     {
+      "harness": "copilot",
+      "id": "s-1",
+      "kunde": "",
+      "modell": "gpt-beispiel",
+      "modellwahl": {
+       "hinweis": "modellwahl.modell_nicht_waehlbar",
+       "wahl": "werkbank",
+       "weg": "ohne_effort"
+      },
+      "nr": 1,
+      "route": "cloud",
+      "zustand": "laeuft"
+     }
+    ]
+   }
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "sitzung-hinweis-s-1",
+   "text": "Modell von der Werkbank gewählt"
+  },
+  {
+   "art": "Testid",
+   "attribute": {
+    "aria-label": "s-1 copilot gpt-beispiel, läuft, Modell von der Werkbank gewählt",
+    "data-zustand": "laeuft",
+    "title": "Das gewählte Modell ist nicht wählbar. Modell von der Werkbank gewählt. Die Denkstufe ist die Vorgabe des Programms."
+   },
+   "testid": "sitzung-s-1"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "modellwahl."
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "ohne_effort"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "Neue Sitzung",
+    "rolle": "button"
+   }
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "s-1 · läuft · Modell von der Werkbank gewählt",
+    "rolle": "option"
+   }
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "sitzung-modellgrund",
+   "text": "Start angepasst: Das gewählte Modell ist nicht wählbar. Modell von der Werkbank gewählt. Die Denkstufe ist die Vorgabe des Programms."
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "modellwahl."
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "ohne_effort"
+  }
+ ]
+}

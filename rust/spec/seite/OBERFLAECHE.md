@@ -228,7 +228,7 @@ braucht, fehlen bis dahin, etwa die Worker-Zahl in B10 oder der Ordner in B02. B
 | B07 | Meldung „Freigabe erteilt/abgelehnt“ | P | Zeile im Guard-Verlauf des Reiters Freigaben | L6 | – | G4 |
 | B08 | Kopf der Leiste mit „+“ | P | öffnet das Fenster „Sitzungen“ mit leerem Formular | – | ja | F1 |
 | B09 | Projektzeile | P | Projektname als kleine graue Überschrift, Zahl der Sitzungen rechts | L5 | – | G8 |
-| B10 | Sitzungszeile | P | Punkt, Name, darunter „N Worker · Zustand“; gewählte Zeile grau; Klick schickt `Abo` | L1, L5 | ja | G8 |
+| B10 | Sitzungszeile | P | Punkt, Name, darunter „N Worker · Zustand“; gewählte Zeile grau; Klick schickt `Abo`; (29.11.) mit dem Feld `modellwahl` eine dritte, gedämpfte Zeile mit dem ruhigen Hinweis und der Grund als Tooltip (`rust/spec/VERTRAEGE.md`, Nachtrag 29.11.2026) | L1, L5 | ja | G8 |
 | B11 | „Fortsetzen“ | P | Kontextmenü und Fenster „Sitzungen“; nur bei beendeter Sitzung; nie für eine Sitzung mit opencode, im Fenster dann gesperrt mit Grund (Projektentscheid, 27.11.2026) | L3 | – | Pilot-Tabelle |
 | B12 | „Namen ändern …“ | P | Kontextmenü; Name auch im Formular beim Start | L3 | – | Pilot-Tabelle |
 | B14 | „Ordner im Finder zeigen“ | N | – | – | – | Pilot-Tabelle |
@@ -276,10 +276,10 @@ braucht, fehlen bis dahin, etwa die Worker-Zahl in B10 oder der Ordner in B02. B
 | B64 | Editor ein- und ausklappen | N | – | – | – | Pilot-Tabelle |
 | B66 | Meldung „Ergebnis da“ | N | – | – | – | Pilot-Tabelle |
 | B67 | Kurzmeldung | P | unten mittig über dem Terminal, 4 s; Ansage über die Live-Region | – | – | – |
-| B68 | Fenster „Sitzungen“ | P | wie heute, als Fenster in der Oberfläche: Liste aller bekannten Sitzungen nach Ordner, auch der beendeten; Formular mit Name und Effort (beide ab L10), Arbeitsordner, Harness, Modell, Route, Kunde und „Starten“; unten „Beenden“ und „Fortsetzen“ für die gewählte Sitzung | L3, L5, L10 | ja | F1 |
+| B68 | Fenster „Sitzungen“ | P | wie heute, als Fenster in der Oberfläche: Liste aller bekannten Sitzungen nach Ordner, auch der beendeten; Formular mit Name und Effort (beide ab L10), Arbeitsordner, Harness, Modell, Route, Kunde und „Starten“; unten „Beenden“ und „Fortsetzen“ für die gewählte Sitzung; (29.11.) trägt die gewählte Sitzung das Feld `modellwahl`, steht unter der Liste „Start angepasst:“ mit dem Grund | L3, L5, L10 | ja | F1 |
 | B69 | Modell und Effort beim Start | P | Modelle je Route aus `Startwahl`; Effort innerhalb der Grenzen der Admins, vorbelegt mit der Vorgabe des Nutzers; erlaubt die Route keinen Effort, steht statt des Felds der Grund „Bei dieser Route nicht wählbar“ (Projektentscheid, 27.11.2026); Kontextfenster nach dem Pilot | L10 | ja | E2 |
 | B70 | Frühere Sitzungen | E | geht in B68 auf; „Modell wechseln“ nach dem Pilot | – | – | F1 |
-| B71 | Meldung bei abgelehntem Start | P | `fehler`, `fehler-code`, `fehler-text`, Ansage; im Fenster „Sitzungen“ unter „Starten“ | – | ja | – |
+| B71 | Meldung bei abgelehntem Start | P | `fehler`, `fehler-code`, `fehler-text`, Ansage; im Fenster „Sitzungen“ unter „Starten“; (29.11.) `modellwahl.kein_waehlbares_modell` mit einem Klartext je `grund` (`rust/spec/VERTRAEGE.md`, Nachtrag 29.11.2026); nach jeder Ablehnung holt die Seite das Feld mit der kleinsten Bewegung ganz in den Blick (`block: nearest`, Nachtrag 29.11.2026, Teil 2) | – | ja | – |
 | B72 | Einstellungen des Nutzers | P | OF9 Punkt 3, 5, 6 | L4 | ja | F2, E2, E3 |
 | B73 | Verbrauchsansicht | N | neu nach F4 und E4: Verlauf als Grafik mit Hochrechnung, je Konto und Grenze, je Sitzung und Worker mit Modell und Effort, Kosten je Modell, sortierbar, über mehr als 30 Tage | – | – | F4, E4 |
 | B75 | Anwendungsmenü | P | im App-Fenster das Menü des Systems; in der Browser-Ansicht kein eigener Knopf | – | – | G3 |
@@ -331,3 +331,24 @@ dem Pilot (Projektentscheid, 26.11.2026). Bis dahin zeigt der echte Lauf die bet
 2. Die Fälle des Vertrags `seite`, die sich mit dieser Fassung ändern, nennt `rust/spec/VERTRAEGE.md` im Nachtrag vom 26.11.2026. Kein Fall wird gelöscht. Fälle
    für Bedienwege mit Umfang N bleiben erhalten und laufen erst wieder, wenn ihr Bedienweg kommt.
 3. Die offenen Entscheidungen der Fassung vom 23.11.2026 (Abschnitt 4 a und b) sind entschieden: F1 und G8.
+
+## Nachtrag 29.11.2026: Modellwahl beim Start
+
+Der Dienst trägt an einer Sitzung, deren Start er angepasst hat, das Feld `modellwahl` in die `Sitzungsliste` ein (Vertrag `dienst`, Nachtrag
+„Modellwahl beim Start (28.11.2026)“, Punkt 5). Ohne tragfähigen Rückfall lehnt er den Start mit `modellwahl.kein_waehlbares_modell` ab (Punkt 3a).
+Die Seite zeigt beides ohne neue Fläche: in der Sitzungszeile (B10), im Fenster „Sitzungen“ (B68) und im Fehlerfeld (B71). Regel, Texte, Fälle und
+Gegenproben stehen in `rust/spec/VERTRAEGE.md`, Nachtrag 29.11.2026.
+
+- **Felder eines Eintrags der `Sitzungsliste`, die die Seite liest:** `id`, `harness`, `modell`, `route`, `kunde`, `zustand`, `code`, `nr` und mit L5
+  `name`, `ordner`, `projekt`, `abgestuerzt`, `fortsetzung_von`, `fortgesetzt_als`; dazu (29.11.) `modellwahl` mit `hinweis`, `weg` und `wahl`.
+- **Gestalt:** Der Hinweis ist eine dritte Zeile in der Schrift und Farbe der zweiten (gedämpft, 11,5 px), ohne Farbe einer Warnung. Er kürzt sich mit
+  „…“ wie die zweite Zeile, die Leiste behält ihre Breite. Im Fenster „Sitzungen“ steht der Grund in der Schrift des Hinweises unter der Liste
+  (`fenster-hinweis`) und bricht um. Hell und dunkel folgen den bestehenden Farben. Das Fehlerfeld (B71) bricht bei Handybreite um: Ein langer
+  Code wie `modellwahl.kein_waehlbares_modell` steht dann in einer eigenen Zeile rechts, der Text behält die Breite; bei 1280 px bleibt alles in einer
+  Zeile wie bisher. Die Regel steht in `rust/ansicht/ansicht.css` (`.fehler`, `.fehler-text`, `.fehler-code`), nicht als Inline-Stil.
+- **Fehlerfeld im Blick (Teil 2):** Nach jeder Ablehnung eines Starts und nach einer Ablehnung im Strom scrollt die Seite das Fehlerfeld selbst in den
+  Blick, mit der kleinsten Bewegung (`scrollIntoView` mit `block: nearest`). Im Fenster „Sitzungen“ scrollt dabei die Formularspalte; ein schon
+  sichtbares Feld bewegt sich nicht. Das Feld bleibt unter „Starten“. Begründung: Das hält Gestalt und Selektoren und wirkt auch nach Enter in einem
+  oberen Feld, wo eine Meldung über „Starten“ selbst außer Sicht läge.
+- **Ablehnungen, die die Seite mit eigenem Text zeigt:** `taste_unbekannt`, `sitzung_beendet`, `kein_abo`, `pane_busy`, `steuerzeichen_im_text`
+  (SE3 Punkt 3) und (29.11.) `modellwahl.kein_waehlbares_modell` mit einem Text je `grund`. Jede andere Ablehnung mit `text` zeigt diesen, sonst ihren Code.

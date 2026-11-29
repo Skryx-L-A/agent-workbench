@@ -1,0 +1,265 @@
+{
+ "beschreibung": "Die Ablehnung modellwahl.kein_waehlbares_modell erscheint wie jede Ablehnung (Ansage, Fehlerfeld mit Code), mit einem Klartext je grund statt des Textes des Dienstes; ein unbekannter grund gibt den allgemeinen Satz, nie den Code des Grundes.",
+ "datensatz": "A",
+ "name": "se10_modellwahl_kein_modell",
+ "regeln": [
+  "SE3",
+  "SE7"
+ ],
+ "schritte": [
+  {
+   "art": "Laden"
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Sitzungsliste",
+    "sitzungen": []
+   }
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "Neue Sitzung",
+    "rolle": "button"
+   }
+  },
+  {
+   "art": "Testid",
+   "sichtbar": false,
+   "testid": "fehler"
+  },
+  {
+   "art": "Waehle",
+   "testid": "harness-wahl",
+   "wert": "claude"
+  },
+  {
+   "art": "Waehle",
+   "testid": "modell-wahl",
+   "wert": "cloud-beispiel"
+  },
+  {
+   "art": "Waehle",
+   "testid": "route-wahl",
+   "wert": "cloud"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Abgelehnt: Kein Modell wählbar: Die Werkbank konnte die Modelle noch nicht prüfen. Bitte später noch einmal starten."
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-text",
+   "text": "Kein Modell wählbar: Die Werkbank konnte die Modelle noch nicht prüfen. Bitte später noch einmal starten."
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "modellwahl.kein_waehlbares_modell"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "modellwahl.nicht_geprueft"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "kein waehlbares Modell"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Abgelehnt: Kein Modell wählbar: Für dieses Programm ist gerade keines verfügbar."
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-text",
+   "text": "Kein Modell wählbar: Für dieses Programm ist gerade keines verfügbar."
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "modellwahl.kein_waehlbares_modell"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "modellwahl.keine_waehlbar"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "kein waehlbares Modell"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Abgelehnt: Kein Modell wählbar: Das gewählte Modell ist nicht wählbar, und kein anderes passt."
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-text",
+   "text": "Kein Modell wählbar: Das gewählte Modell ist nicht wählbar, und kein anderes passt."
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "modellwahl.kein_waehlbares_modell"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "modellwahl.modell_nicht_waehlbar"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "kein waehlbares Modell"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Abgelehnt: Kein Modell wählbar: Kein Modell passt zur gewählten Denkstufe."
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-text",
+   "text": "Kein Modell wählbar: Kein Modell passt zur gewählten Denkstufe."
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "modellwahl.kein_waehlbares_modell"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "modellwahl.effort_nicht_waehlbar"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "kein waehlbares Modell"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Abgelehnt: Kein Modell wählbar. Die Sitzung wurde nicht gestartet."
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-text",
+   "text": "Kein Modell wählbar. Die Sitzung wurde nicht gestartet."
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "modellwahl.kein_waehlbares_modell"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "neu_x"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "kein waehlbares Modell"
+  }
+ ],
+ "starten": [
+  {
+   "antwort": {
+    "code": "modellwahl.kein_waehlbares_modell",
+    "grund": "modellwahl.nicht_geprueft",
+    "text": "kein waehlbares Modell"
+   },
+   "status": 422
+  },
+  {
+   "antwort": {
+    "code": "modellwahl.kein_waehlbares_modell",
+    "grund": "modellwahl.keine_waehlbar",
+    "text": "kein waehlbares Modell"
+   },
+   "status": 422
+  },
+  {
+   "antwort": {
+    "code": "modellwahl.kein_waehlbares_modell",
+    "grund": "modellwahl.modell_nicht_waehlbar",
+    "text": "kein waehlbares Modell"
+   },
+   "status": 422
+  },
+  {
+   "antwort": {
+    "code": "modellwahl.kein_waehlbares_modell",
+    "grund": "modellwahl.effort_nicht_waehlbar",
+    "text": "kein waehlbares Modell"
+   },
+   "status": 422
+  },
+  {
+   "antwort": {
+    "code": "modellwahl.kein_waehlbares_modell",
+    "grund": "neu_x",
+    "text": "kein waehlbares Modell"
+   },
+   "status": 422
+  }
+ ]
+}

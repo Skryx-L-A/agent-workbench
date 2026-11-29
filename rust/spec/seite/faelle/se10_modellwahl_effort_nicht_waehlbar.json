@@ -1,0 +1,94 @@
+{
+ "beschreibung": "Eine Sitzung mit dem Hinweis modellwahl.effort_nicht_waehlbar und dem Weg neutraler_effort: ruhiger Hinweis in der Zeile, der Grund im Klartext als Tooltip und im Fenster „Sitzungen“; nie der Code.",
+ "datensatz": "A",
+ "name": "se10_modellwahl_effort_nicht_waehlbar",
+ "regeln": [
+  "SE3",
+  "SE7"
+ ],
+ "schritte": [
+  {
+   "art": "Laden"
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Sitzungsliste",
+    "sitzungen": [
+     {
+      "harness": "copilot",
+      "id": "s-1",
+      "kunde": "",
+      "modell": "gpt-beispiel",
+      "modellwahl": {
+       "hinweis": "modellwahl.effort_nicht_waehlbar",
+       "weg": "neutraler_effort"
+      },
+      "nr": 1,
+      "route": "cloud",
+      "zustand": "laeuft"
+     }
+    ]
+   }
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "sitzung-hinweis-s-1",
+   "text": "Von der Werkbank angepasst"
+  },
+  {
+   "art": "Testid",
+   "attribute": {
+    "aria-label": "s-1 copilot gpt-beispiel, läuft, Von der Werkbank angepasst",
+    "data-zustand": "laeuft",
+    "title": "Die gewählte Denkstufe ist bei diesem Modell nicht wählbar. Die Denkstufe ist aus."
+   },
+   "testid": "sitzung-s-1"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "modellwahl.effort_nicht_waehlbar"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "neutraler_effort"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "modellwahl."
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "Neue Sitzung",
+    "rolle": "button"
+   }
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "s-1 · läuft · Von der Werkbank angepasst",
+    "rolle": "option"
+   }
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "sitzung-modellgrund",
+   "text": "Start angepasst: Die gewählte Denkstufe ist bei diesem Modell nicht wählbar. Die Denkstufe ist aus."
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "modellwahl.effort_nicht_waehlbar"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "neutraler_effort"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "modellwahl."
+  }
+ ]
+}

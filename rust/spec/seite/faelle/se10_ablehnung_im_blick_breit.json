@@ -1,0 +1,235 @@
+{
+ "beschreibung": "Nach jeder Ablehnung eines Starts liegt das Fehlerfeld im Fenster „Sitzungen“ ganz im Blick, ohne dass der Mensch scrollt (1280 x 800, Startwahl der Fassung 2 mit Name und Denkstufe): nach dem Knopf „Starten“ und nach Enter im obersten Feld.",
+ "datensatz": "A",
+ "fenster": {
+  "breite": 1280,
+  "hoehe": 800
+ },
+ "name": "se10_ablehnung_im_blick_breit",
+ "regeln": [
+  "SE3",
+  "SE7"
+ ],
+ "schritte": [
+  {
+   "art": "Laden"
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Sitzungsliste",
+    "sitzungen": []
+   }
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Startwahl",
+    "fassung": 2,
+    "harness": [
+     {
+      "art": "claude",
+      "name": "claude",
+      "routenart": "cloud"
+     },
+     {
+      "art": "pi",
+      "name": "pi",
+      "routenart": "cloud"
+     },
+     {
+      "art": "hermes",
+      "name": "hermes",
+      "routenart": "cloud"
+     }
+    ],
+    "kunden": [
+     "k-beispiel",
+     "k-zwei",
+     null
+    ],
+    "routen": [
+     {
+      "art": "cloud",
+      "efforts": [
+       {
+        "erlaubt": [
+         "low",
+         "medium",
+         "high"
+        ],
+        "harness": "claude",
+        "modell": "cloud-modell-a",
+        "vorgabe": "medium"
+       },
+       {
+        "erlaubt": [],
+        "harness": "pi",
+        "modell": "cloud-modell-a",
+        "vorgabe": null
+       },
+       {
+        "erlaubt": [],
+        "harness": "hermes",
+        "modell": "cloud-modell-a",
+        "vorgabe": null
+       }
+      ],
+      "klasse": "extern",
+      "modell": "cloud-modell-a",
+      "schluessel": "cloud"
+     },
+     {
+      "art": "cloud",
+      "efforts": [
+       {
+        "erlaubt": [],
+        "harness": "claude",
+        "modell": "auto",
+        "vorgabe": null
+       },
+       {
+        "erlaubt": [],
+        "harness": "pi",
+        "modell": "auto",
+        "vorgabe": null
+       },
+       {
+        "erlaubt": [],
+        "harness": "hermes",
+        "modell": "auto",
+        "vorgabe": null
+       }
+      ],
+      "klasse": "extern",
+      "modell": null,
+      "schluessel": "offen"
+     },
+     {
+      "art": "lokal",
+      "efforts": [
+       {
+        "erlaubt": [],
+        "harness": "claude",
+        "modell": "lokal-modell-b",
+        "vorgabe": null
+       },
+       {
+        "erlaubt": [],
+        "harness": "pi",
+        "modell": "lokal-modell-b",
+        "vorgabe": null
+       },
+       {
+        "erlaubt": [],
+        "harness": "hermes",
+        "modell": "lokal-modell-b",
+        "vorgabe": null
+       }
+      ],
+      "klasse": "intern",
+      "modell": "lokal-modell-b",
+      "schluessel": "lokal"
+     }
+    ]
+   }
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "Neue Sitzung",
+    "rolle": "button"
+   }
+  },
+  {
+   "art": "Testid",
+   "sichtbar": false,
+   "testid": "fehler"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Abgelehnt: Kein Modell wählbar: Die Werkbank konnte die Modelle noch nicht prüfen. Bitte später noch einmal starten."
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-text",
+   "text": "Kein Modell wählbar: Die Werkbank konnte die Modelle noch nicht prüfen. Bitte später noch einmal starten."
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "modellwahl.kein_waehlbares_modell"
+  },
+  {
+   "art": "ImBlick",
+   "testid": "fehler"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "arbeitsordner-eingabe"
+   }
+  },
+  {
+   "art": "Taste",
+   "code": "Enter",
+   "key": "Enter",
+   "umschalter": []
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Abgelehnt: Der Harness ist unbekannt."
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-text",
+   "text": "Der Harness ist unbekannt."
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "start.harness_unbekannt"
+  },
+  {
+   "art": "ImBlick",
+   "testid": "fehler"
+  }
+ ],
+ "starten": [
+  {
+   "antwort": {
+    "code": "modellwahl.kein_waehlbares_modell",
+    "grund": "modellwahl.nicht_geprueft",
+    "text": "kein waehlbares Modell"
+   },
+   "status": 422
+  },
+  {
+   "antwort": {
+    "grund": "start.harness_unbekannt",
+    "text": "Der Harness ist unbekannt."
+   },
+   "status": 422
+  }
+ ]
+}

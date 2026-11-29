@@ -253,6 +253,7 @@ danach schließt der Dienst die Verbindung ohne Antwort. Der Dienst bedient mehr
 |---|---|---|---|---|
 | `projekt_neu` | `ordner` | Starter | SID bilden; dauerhafte Sperre V4 und V6 im eigenen Sublayer; dann Helfer `SETZE` | `{"ok":true,"sid":"S-1-15-2-…"}` |
 | `lauf_start` | `ordner`, `sitzung`, `pid`, `ports` | Starter | Besitzer der Ports prüfen; Job anlegen, angehaltenen Prozess zuweisen, dynamische Erlaubnis je Port auf `127.0.0.1` und `[::1]` für diesen Lauf | `{"ok":true}` |
+| `lauf_zustand` | `sitzung` | Starter | nur lesen: Zustand des Sicherheits-Jobs dieses Laufs (Nachtrag 29.11.2026 unten) | `{"ok":true,"zustand":"offen"}`, `"leer"` oder `"geschlossen"` |
 | `lauf_ende` | `sitzung` | Starter | Job schließen (der Baum endet); die Erlaubnisse dieses Laufs entfernen; die Sperre bleibt | `{"ok":true}` |
 | `projekt_loeschen` | `ordner` | `einschluss-loeschen` | nur ohne lebenden Lauf: Erlaubnis weg, Helfer `ENTFERNE`, aus der Liste nachweisen, dann Sperre und Sublayer löschen | `{"ok":true}` |
 | `peer` | genau eines von `tcp` (`lokal`, `fern`) und `pid` | Modellweg, Such-Prozess | Prozess sofort öffnen, Startzeit, AppContainer-SID und Job lesen | `{"ok":true,"pid":…,"start":…,"sid":…,"sitzung":…}` |
@@ -261,7 +262,22 @@ danach schließt der Dienst die Verbindung ohne Antwort. Der Dienst bedient mehr
 `fern` Ganzzahlen von 1 bis 65 535. `ports` ist eine Liste von 1 bis 4 verschiedenen Ganzzahlen von 1 bis 65 535: die
 Sitzungsports dieses Laufs. `start` ist die Startzeit als FILETIME-Ganzzahl. `peer` beantwortet nur Prozesse, deren
 Nutzer-SID gleich der des Aufrufers ist. Ein Fehler kommt als `{"ok":false,"code":"dienst.<code>"}`. `lauf_ende` sendet
-der Starter ausdrücklich; leert sich ein Job ohne `lauf_ende`, räumt der Dienst ihn ebenso ab.
+der Starter ausdrücklich; leert sich ein Job ohne `lauf_ende`, räumt der Dienst ihn ebenso ab, nach der Frist des Nachtrags
+unten.
+
+**Nachtrag 29.11.2026: Ende je Lauf bis `lauf_ende` (Entscheid des Betreibers, 29.11.2026; Gegenstück zu Vertrag `dienst`,
+Abschnitt 21a Punkt 4, Punkt 9).** Ein Lauf, den das Schließen des Sicherheits-Jobs beendet hat, darf beim Dienst nie als
+normales Ende mit 0 erscheinen (gemessen: der Agent trägt dann den Exitcode 0). Darum merkt sich der Plattformdienst je
+Lauf, wie sein Job endete, und gibt es mit `lauf_zustand` heraus:
+- `offen`: Der Job hat noch einen Prozess.
+- `leer`: Der Job hat sich geleert, weil seine Prozesse von selbst endeten, und der Plattformdienst hat ihn nicht geschlossen.
+- `geschlossen`: Der Plattformdienst hat den Job selbst geschlossen oder beendet (aus einem anderen Grund als `lauf_ende`).
+Einen geleerten oder selbst geschlossenen Job hält er als Eintrag dieses Laufs bis `lauf_ende`, höchstens 60 s nach dem
+Leeren oder Schließen; die Erlaubnisse des Laufs entfernt er sofort. Erst danach räumt er den Eintrag ab. `lauf_zustand` für
+eine Sitzung ohne Eintrag ist `dienst.sitzung_unbekannt` (Stufe 11). Endet der Plattformdienst selbst, antwortet die Pipe
+nicht; der Starter wertet das als Abbruch (fail closed, Vertrag `dienst`). Stand: nicht gebaut. Die Fälle (Schema `op_lauf_zustand` in `bau-faelle.py`, je ein Fall für `offen`, `leer`, `geschlossen` und
+`sitzung_unbekannt`, und `aufruf-gelingt` mit `lauf_zustand` vor `lauf_ende` in `dienst_ops`) entstehen mit dem Bau; bis dahin
+bleiben die heutigen Fälle unverändert. alt: „leert sich ein Job ohne `lauf_ende`, räumt der Dienst ihn ebenso ab.“
 
 `lauf_start` prüft den Prozess: Er ist angehalten, trägt die AppContainer-SID des Projekts, gehört der Nutzer-SID des
 Aufrufers, und sein Elternprozess ist der Aufrufer. Sonst `dienst.prozess_falsch`; der Dienst weist dann nichts zu, und der
@@ -281,7 +297,7 @@ Starter beendet den Agenten, bevor er je läuft.
 | 8 | `dienst.grenze` | `pid`, `lokal`, `fern` oder ein Port außerhalb der Grenzen; `ports` leer, mit mehr als 4 Einträgen oder mit einem Port doppelt |
 | 9 | `dienst.projekt_unbekannt` | kein `projekt_neu` für diesen Ordner und diese Person |
 | 10 | `dienst.sitzung_besteht` | `lauf_start` für eine Sitzung, die schon läuft |
-| 11 | `dienst.sitzung_unbekannt` | `lauf_ende` für eine Sitzung ohne Lauf |
+| 11 | `dienst.sitzung_unbekannt` | `lauf_ende` oder `lauf_zustand` für eine Sitzung ohne Lauf (alt: nur `lauf_ende`, Nachtrag 29.11.2026) |
 | 12 | `dienst.prozess_falsch` | der Prozess erfüllt die Prüfung von `lauf_start` nicht |
 | 13 | `dienst.port_fremd` | ein Port hat nicht auf `127.0.0.1` und `[::1]` je einen Hörer eines Weiterleiters des Aufrufers (Abschnitt „Weiterleiter und Sitzungsports“, Regel 4), oder er ist schon für einen anderen Lauf erlaubt |
 | 14 | `dienst.lauf_lebt` | `projekt_loeschen`, solange ein Job der SID einen Prozess hat |

@@ -1,0 +1,166 @@
+{
+ "beschreibung": "Ein Eintrag ohne das Feld modellwahl bleibt wie heute (kein Hinweis, kein Tooltip, Name unverändert); ein Feld, das kein Objekt ist, bleibt still; eine spätere Liste ohne das Feld nimmt den Hinweis weg.",
+ "datensatz": "A",
+ "name": "se10_modellwahl_ohne_feld",
+ "regeln": [
+  "SE3",
+  "SE7"
+ ],
+ "schritte": [
+  {
+   "art": "Laden"
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Sitzungsliste",
+    "sitzungen": [
+     {
+      "harness": "claude",
+      "id": "s-1",
+      "kunde": "",
+      "modell": "cloud-beispiel",
+      "nr": 1,
+      "route": "cloud",
+      "zustand": "laeuft"
+     },
+     {
+      "harness": "copilot",
+      "id": "s-2",
+      "kunde": "",
+      "modell": "gpt-beispiel",
+      "modellwahl": {
+       "hinweis": "modellwahl.nicht_geprueft",
+       "weg": "ohne_effort"
+      },
+      "nr": 2,
+      "route": "cloud",
+      "zustand": "laeuft"
+     },
+     {
+      "harness": "copilot",
+      "id": "s-3",
+      "kunde": "",
+      "modell": "gpt-beispiel",
+      "modellwahl": "modellwahl.nicht_geprueft",
+      "nr": 3,
+      "route": "cloud",
+      "zustand": "laeuft"
+     }
+    ]
+   }
+  },
+  {
+   "art": "Testid",
+   "testid": "sitzung-hinweis-s-2",
+   "text": "Von der Werkbank angepasst"
+  },
+  {
+   "anzahl": 0,
+   "art": "Testid",
+   "testid": "sitzung-hinweis-s-1"
+  },
+  {
+   "anzahl": 0,
+   "art": "Testid",
+   "testid": "sitzung-hinweis-s-3"
+  },
+  {
+   "art": "Testid",
+   "attribute": {
+    "aria-label": "s-1 claude cloud-beispiel, läuft",
+    "data-zustand": "laeuft",
+    "title": null
+   },
+   "testid": "sitzung-s-1"
+  },
+  {
+   "art": "Testid",
+   "attribute": {
+    "aria-label": "s-3 copilot gpt-beispiel, läuft",
+    "title": null
+   },
+   "testid": "sitzung-s-3"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "Neue Sitzung",
+    "rolle": "button"
+   }
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "s-1 · läuft",
+    "rolle": "option"
+   }
+  },
+  {
+   "anzahl": 0,
+   "art": "Testid",
+   "testid": "sitzung-modellgrund"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "s-3 · läuft",
+    "rolle": "option"
+   }
+  },
+  {
+   "anzahl": 0,
+   "art": "Testid",
+   "testid": "sitzung-modellgrund"
+  },
+  {
+   "art": "Taste",
+   "code": "Escape",
+   "key": "Escape",
+   "umschalter": []
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Sitzungsliste",
+    "sitzungen": [
+     {
+      "harness": "claude",
+      "id": "s-1",
+      "kunde": "",
+      "modell": "cloud-beispiel",
+      "nr": 1,
+      "route": "cloud",
+      "zustand": "laeuft"
+     },
+     {
+      "harness": "copilot",
+      "id": "s-2",
+      "kunde": "",
+      "modell": "gpt-beispiel",
+      "nr": 2,
+      "route": "cloud",
+      "zustand": "laeuft"
+     }
+    ]
+   }
+  },
+  {
+   "anzahl": 0,
+   "art": "Testid",
+   "testid": "sitzung-hinweis-s-2"
+  },
+  {
+   "art": "Testid",
+   "attribute": {
+    "aria-label": "s-2 copilot gpt-beispiel, läuft",
+    "title": null
+   },
+   "testid": "sitzung-s-2"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "modellwahl."
+  }
+ ]
+}

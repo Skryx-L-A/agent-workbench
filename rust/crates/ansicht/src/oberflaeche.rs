@@ -190,6 +190,30 @@ fn eingabeart_verfolgen() {
     taste.forget();
 }
 
+/// After a rejection (B71): the error field comes into sight with the smallest movement (`block: nearest`), in the window
+/// "Sitzungen" under "Starten" as on the stage, at every width. It waits one turn, so the field is drawn and no longer hidden;
+/// a field already in sight does not move. `vorher` is [`crate::kern::Kern::fehler_nr`] before the step.
+pub(crate) fn fehler_in_blick(a: A, vorher: u64) {
+    if a.kern.peek().fehler_nr() == vorher {
+        return;
+    }
+    spawn(async move {
+        netz::warten(0.0).await;
+        let Some(e) = element("fehler") else {
+            return;
+        };
+        let o = js_sys::Object::new();
+        for k in ["block", "inline"] {
+            let _ = js_sys::Reflect::set(&o, &k.into(), &"nearest".into());
+        }
+        if let Ok(f) = js_sys::Reflect::get(e.as_ref(), &"scrollIntoView".into())
+            && let Some(f) = f.dyn_ref::<js_sys::Function>()
+        {
+            let _ = f.call1(e.as_ref(), &o);
+        }
+    });
+}
+
 fn fokus_auf(e: &HtmlElement) {
     let o = web_sys::FocusOptions::new();
     o.set_prevent_scroll(true);
@@ -477,8 +501,10 @@ async fn strom_lauf(a: A, token: String) {
             } else {
                 (2, 1)
             };
+            let vorher = k.peek().fehler_nr();
             let w = k.write().rahmen(art, &nutz, netz::jetzt(), g);
             wirken(a, w);
+            fehler_in_blick(a, vorher);
         }
         if BEENDET.with(Cell::get) {
             break;
@@ -913,6 +939,16 @@ fn sitzungszeile(a: A, s: &Sitzung, aktiv: Option<&str>, agenten: Option<&[Agent
     } else {
         label
     };
+    // the choice of model at the start (field `modellwahl`): a quiet third line, the reason as tooltip and description
+    let modellwahl = a.kern.read().modellwahl.get(&s.id).cloned();
+    let label = match &modellwahl {
+        Some(m) => format!("{label}, {}", m.kurz()),
+        None => label,
+    };
+    let grund = modellwahl
+        .as_ref()
+        .map(crate::modellwahl::Modellwahl::grund);
+    let hinweis_testid = format!("sitzung-hinweis-{}", s.id);
     // second line: "N Worker · läuft" with L1, else the state alone
     let zusatz = if let Some(ag) = agenten {
         let n = ag
@@ -952,7 +988,7 @@ fn sitzungszeile(a: A, s: &Sitzung, aktiv: Option<&str>, agenten: Option<&[Agent
             button { r#type: "button", class: if gewaehlt { "sitzung gewaehlt" } else { "sitzung" }, "data-testid": "{testid}",
                 "data-zustand": datenzustand, "data-code": code, "aria-label": "{label}",
                 "aria-current": if gewaehlt { "true" } else { "false" }, "aria-haspopup": "menu", "data-bw": "B19",
-                id: "zeile-{s.id}",
+                id: "zeile-{s.id}", title: grund,
                 onclick: move |_| waehle(a, &id_klick),
                 oncontextmenu: move |e: MouseEvent| {
                     e.prevent_default();
@@ -973,6 +1009,9 @@ fn sitzungszeile(a: A, s: &Sitzung, aktiv: Option<&str>, agenten: Option<&[Agent
                 span { class: "sitzung-leib",
                     span { class: "sitzung-name", "{name}" }
                     span { class: "sitzung-zusatz", "{zusatz}" }
+                    if let Some(m) = &modellwahl {
+                        span { class: "sitzung-zusatz sitzung-hinweis", "data-testid": "{hinweis_testid}", "{m.kurz()}" }
+                    }
                 }
             }
         }
@@ -1102,6 +1141,8 @@ fn mitte(a: A, zeilenhoehe: usize) -> Element {
 /// The error field (SE7 point 5); it stands in the window "Sitzungen" under "Starten" while the window is open (B71).
 pub(crate) fn fehlerfeld(fehler: Option<&(String, String)>) -> Element {
     rsx! {
+        // At phone width a long code (such as `modellwahl.kein_waehlbares_modell`) goes to a line of its own and may break,
+        // instead of pressing the text to one word per line; at 1280 px everything stays on one line (`ansicht.css`, `.fehler`).
         div { class: "fehler", id: "fehler", "data-testid": "fehler", "data-bw": "B71", hidden: fehler.is_none(),
             span { class: "fehler-marke", "aria-hidden": "true", "Abgelehnt" }
             span { class: "fehler-text", id: "fehler-text", "data-testid": "fehler-text",

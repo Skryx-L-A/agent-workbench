@@ -1,0 +1,111 @@
+{
+ "beschreibung": "Zwei Sitzungen mit demselben Hinweis und den beiden Wegen ohne_effort und neutraler_effort: je ein eigener Satz zur Denkstufe.",
+ "datensatz": "A",
+ "name": "se10_modellwahl_wege",
+ "regeln": [
+  "SE3",
+  "SE7"
+ ],
+ "schritte": [
+  {
+   "art": "Laden"
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Sitzungsliste",
+    "sitzungen": [
+     {
+      "harness": "copilot",
+      "id": "s-1",
+      "kunde": "",
+      "modell": "gpt-beispiel",
+      "modellwahl": {
+       "hinweis": "modellwahl.modell_nicht_waehlbar",
+       "weg": "ohne_effort"
+      },
+      "nr": 1,
+      "route": "cloud",
+      "zustand": "laeuft"
+     },
+     {
+      "harness": "pi",
+      "id": "s-2",
+      "kunde": "",
+      "modell": "lokal-beispiel",
+      "modellwahl": {
+       "hinweis": "modellwahl.modell_nicht_waehlbar",
+       "weg": "neutraler_effort"
+      },
+      "nr": 2,
+      "route": "cloud",
+      "zustand": "laeuft"
+     }
+    ]
+   }
+  },
+  {
+   "art": "Testid",
+   "testid": "sitzung-hinweis-s-1",
+   "text": "Von der Werkbank angepasst"
+  },
+  {
+   "art": "Testid",
+   "testid": "sitzung-hinweis-s-2",
+   "text": "Von der Werkbank angepasst"
+  },
+  {
+   "art": "Testid",
+   "attribute": {
+    "title": "Das gewählte Modell ist nicht wählbar. Die Denkstufe ist die Vorgabe des Programms."
+   },
+   "testid": "sitzung-s-1"
+  },
+  {
+   "art": "Testid",
+   "attribute": {
+    "title": "Das gewählte Modell ist nicht wählbar. Die Denkstufe ist aus."
+   },
+   "testid": "sitzung-s-2"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "Neue Sitzung",
+    "rolle": "button"
+   }
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "s-1 · läuft · Von der Werkbank angepasst",
+    "rolle": "option"
+   }
+  },
+  {
+   "art": "Testid",
+   "testid": "sitzung-modellgrund",
+   "text": "Start angepasst: Das gewählte Modell ist nicht wählbar. Die Denkstufe ist die Vorgabe des Programms."
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "s-2 · läuft · Von der Werkbank angepasst",
+    "rolle": "option"
+   }
+  },
+  {
+   "art": "Testid",
+   "testid": "sitzung-modellgrund",
+   "text": "Start angepasst: Das gewählte Modell ist nicht wählbar. Die Denkstufe ist aus."
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "ohne_effort"
+  },
+  {
+   "art": "Bedienwege",
+   "kein_text": "neutraler_effort"
+  }
+ ]
+}
