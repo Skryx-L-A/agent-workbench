@@ -821,6 +821,7 @@ class NurCloudExit(unittest.TestCase):
         vers = {n: "1.0" for n in ("paket", "laeufer", "copilot_cli", "ubuntu", "kernel")}
         with mock.patch.object(probelauf, "versionen", return_value=vers), \
                 mock.patch.object(probelauf, "voraussetzungen", return_value=voraus), \
+                    mock.patch.object(ablauf, "modellwahl_vorbereiten", return_value=None), \
                 mock.patch.object(ablauf, "fuehre_aus", return_value=(self.gruen(), list(meldungen), info)):
             return probelauf.lauf(self.k, self.arbeit, os.path.join(self.arbeit, "e.json"), HIER)
 
@@ -883,6 +884,7 @@ class MarkerDatei(unittest.TestCase):
             return [], [], {"starts": 0, "browser": "pruefclient"}
         try:
             with self.umgebung(), mock.patch.object(probelauf, "voraussetzungen", return_value=voraus), \
+                    mock.patch.object(ablauf, "modellwahl_vorbereiten", return_value=None), \
                     mock.patch.object(ablauf, "fuehre_aus", side_effect=mitte_):
                 if sitzungen == "echt":
                     return probelauf.lauf(k, arbeit, os.path.join(arbeit, "e.json"), HIER), mitte

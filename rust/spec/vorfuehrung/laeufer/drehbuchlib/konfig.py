@@ -6,10 +6,13 @@ import getpass
 import json
 import os
 import pwd
+import re
+import stat
 import sys
+import time
 
 PFLICHT = ("ziel", "bruecke", "modell", "fremd", "einstellungen", "protokoll", "kette_befehl", "datentor_befehl", "vault",
-           "routen", "routen_klassen", "klassen", "harness", "kunde", "kunde2", "gateway", "erwartet", "start", "marker", "notiz_nk", "frage", "befehle", "prompts", "grenzen", "such_prozess")
+           "routen", "routen_klassen", "klassen", "harness", "kunde", "kunde2", "gateway", "erwartet", "start", "marker", "notiz_nk", "frage", "befehle", "prompts", "grenzen", "such_prozess", "modellwahl")
 
 
 # Zug 2 des knappen Cloud-Laufs (das Buendel): Eingaben mit diesem Zeichen am Anfang fuehrt die CLI selbst in ihrer Shell aus, ohne Anfrage
@@ -50,6 +53,13 @@ def lade(pfad, hier, arbeit, nutzer=None):
         raise KonfigFehler("Schluessel fehlen: " + ", ".join(fehlt))
     if k["ziel"] not in ("attrappe", "echt"):
         raise KonfigFehler("ziel muss attrappe oder echt sein")
+    if not isinstance(k["start"].get("cloud"), dict) or "modell" in k["start"]["cloud"]:
+        # Entscheid des Betreibers, 29.11.2026: Modell und Effort der Cloud-Route kommen aus der Modellliste des Halters
+        # (Abschnitt Modellliste unten, `ablauf.modellwahl_vorbereiten`), nie aus der Konfiguration.
+        raise KonfigFehler("start.cloud.modell: das Modell der Cloud-Route waehlt der Laeufer aus der Modellliste des Halters")
+    mk = k["modellwahl"]
+    if not isinstance(mk, dict) or not isinstance(mk.get("heim"), str) or not os.path.isabs(mk["heim"]):
+        raise KonfigFehler("modellwahl.heim fehlt oder ist kein absoluter Pfad")
     bv = k["prompts"].get("buendel")
     if bv is not None and not (isinstance(bv, str) and bv.startswith(SHELL_EINGABE)):
         # Zug 2 des knappen Cloud-Laufs ist eine Shell-Eingabe der CLI: Das Buendel geht nie als Auftrag an das Modell.
@@ -74,7 +84,9 @@ def _grundstellung(k):
     cloud_route = {"schluessel": cloud, "art": "cloud", "klasse": k["routen_klassen"]["cloud"]}
     if k["ziel"] == "attrappe" and k["gateway"].get("url"):  # Ziel und Modell der Route (Vertrag 2): die Pruefinstanz liest sie hier
         lokale_route.update({"ziel": k["gateway"]["url"] + "/v1", "modell": k["start"]["lokal"]["modell"]})
-    if k["ziel"] == "attrappe":  # Startwahl der Seite nennt das Modell jeder Route; ohne Eintrag bietet die Seite nur "auto"
+    if k["ziel"] == "attrappe" and k["start"]["cloud"].get("modell"):
+        # Startwahl der Seite nennt das Modell jeder Route; ohne Eintrag bietet die Seite nur "auto". Seit dem 29.11.2026 ist es das Modell
+        # der Modellwahl (`ablauf.modellwahl_vorbereiten`), nicht mehr ein Wert der Konfiguration.
         cloud_route["modell"] = k["start"]["cloud"]["modell"]
     return {
         "fassung": 1,
@@ -133,3 +145,461 @@ def pruefe_aufbau(k, d):
 def vorgabe_fuer_tor(einst):
     """Einstellungsdatei als Vorgabe des Tors (Vertrag 3, Abschnitt 2): ohne das Feld `fassung`."""
     return {k: v for k, v in einst.items() if k != "fassung"}
+
+# === Modellliste des Halters und Modell-Hosts (Entscheid des Betreibers, 29.11.2026) ==================================
+# Der Leser steht in diesem Modul, weil das Paket nur die Module aus rust/paket/ubuntu-26.04-x64/lieferumfang.txt liefert.
+# Modellwahl der Cloud-Route im Laeufer (Entscheid des Betreibers, 29.11.2026) und die Modell-Hosts des Halters.
+#
+# Der Leser setzt die Regeln des Vertrags `rust/spec/modellwahl` um, wie der gemeinsame Leser des Crates `modellwahl` (`lib.rs`,
+# `datei.rs`). Der Vertrag bleibt die einzige Quelle; `test_modellwahl.py` laesst alle Faelle von `rust/spec/modellwahl/faelle/` durch
+# diesen Leser laufen und vergleicht mit `erwartet/`. Nur Standardbibliothek.
+#
+# - `lesen` liest eine Liste aus Bytes (strenges JSON: kein doppelter Schluessel, nichts nach dem Wert, keine Kommazahl als Ganzzahl,
+#   kein BOM, Tiefe hoechstens 127) und prueft Schema und Regeln der Abschnitte 1 und 2. Eine ungueltige Liste ist `None`.
+# - `copilot_lesen` liest die Liste, die der Halter ablegt: `<heim>/.local/state/agent-workbench/halter/modellwahl/copilot-copilot.json`.
+#   Der Ordner `modellwahl` ist ein Ordner der eigenen Kennung mit genau 0700 und kein Verweis; die Datei ist eine regulaere Datei der
+#   eigenen Kennung mit genau 0600, geoeffnet ohne einem Verweis zu folgen und ohne zu blockieren. Jeder andere Zustand ist `None`.
+# - `lage` ist die Regel "waehlbar" (Abschnitt 4) mit der Hoechstdauer 24 h und einer Liste aus der Zukunft; `entscheiden` ist
+#   Abschnitt 5 (nur fuer den Falltest; der Laeufer bricht in jeder Lage ausser 5 ab).
+# - `waehle` ist die Wahl des Laeufers: festes Modell der Route, sonst der erste Eintrag mit `verfuegbar` `ja`; Effort der erste Wert
+#   aus `efforts`, den die Grenze erlaubt, sonst `none`.
+# - `modell_hosts` liest die Modell-Hosts aus `/etc/werkbank/halter.json`: die Ziele mit `erststart_antwortform`.
+
+LISTE_FASSUNG = 1  # Fassung der Modellliste (Vertrag modellwahl)
+HOECHSTDAUER_MS = 86_400_000
+MODELLE_MAX = 200
+NAME_MAX = 128
+TEIL_MAX = 19
+TRENNER = "._:/@+-"
+TOKEN_PRAEFIXE = ("gho_", "ghu_", "ghp_", "ghs_", "ghr_", "github_pat_", "sk-")
+WOERTER = ("token", "secret", "key", "session", "credential")
+ANBIETER_COPILOT = "copilot"
+ANBIETER_LOKAL = "wb-lokal"
+CODE_UNGUELTIG = "modellwahl.liste_ungueltig"
+TIEFE_MAX = 127
+ZEIT_MAX = 9_007_199_254_740_991
+VERWORFEN_MAX = 1_000_000
+SCHLUESSEL = ("fassung", "harness", "anbieter", "quelle", "stand", "grund", "gemessen_ms", "verworfen", "abgeschnitten", "modelle")
+SCHLUESSEL_EINTRAG = ("modell", "verfuegbar", "grund", "efforts")
+HARNESSE = ("copilot", "pi", "opencode")
+QUELLE_HALTER = "halter-get-models"
+QUELLEN = (QUELLE_HALTER, "lokal-v1-models", "lokal-api-tags")
+GRUENDE_LISTE = ("keine_messung", "quelle_nicht_erreichbar", "antwort_ungueltig")
+GRUENDE_EINTRAG = ("policy_fehlt", "policy_disabled", "policy_anderer", "picker_aus", "picker_fehlt", "kein_chat")
+EFFORT_WERTE = ("none", "off", "minimal", "low", "medium", "high", "xhigh", "max")
+WERTE = {"copilot": ("none", "minimal", "low", "medium", "high", "xhigh", "max"),
+         "opencode": ("none", "minimal", "low", "medium", "high", "xhigh", "max"),
+         "pi": ("off", "minimal", "low", "medium", "high", "xhigh", "max")}
+NEUTRAL = {"copilot": "none", "pi": "off"}
+ANBIETER = {"copilot": ANBIETER_COPILOT, "pi": ANBIETER_LOKAL, "opencode": ANBIETER_LOKAL}
+ANBIETER_MUSTER = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+NAME_MUSTER = re.compile(r"[A-Za-z0-9._:/@+-]{1,128}")
+TRENNER_MUSTER = re.compile(r"[._:/@+-]")
+
+# Ort der Liste von copilot (datei.rs): Ebenen unter dem Heim, die letzte ist der Ordner der Listen
+ORDNER = (".local", "state", "agent-workbench", "halter", "modellwahl")
+DATEI = "copilot-copilot.json"
+DATEI_MAX = 262_144
+
+# Lagen der Regel "waehlbar" (Abschnitt 4), in der Reihenfolge der Regel
+NICHT_GEPRUEFT, KEINE_WAEHLBAR, MODELL_NICHT_WAEHLBAR, EFFORT_NICHT_WAEHLBAR, WAEHLBAR = (
+    "nicht_geprueft", "keine_waehlbar", "modell_nicht_waehlbar", "effort_nicht_waehlbar", "waehlbar")
+LAGE_NUMMER = {NICHT_GEPRUEFT: 1, KEINE_WAEHLBAR: 2, MODELL_NICHT_WAEHLBAR: 3, EFFORT_NICHT_WAEHLBAR: 4, WAEHLBAR: 5}
+
+# Codes des Laeufers (Voraussetzung, Exit 3) und ihre festen Saetze: ohne Modellnamen, ohne Pfad, ohne Konto, ohne Token
+CODE_NICHT_GEPRUEFT = "modellwahl.nicht_geprueft"
+CODE_KEINE_WAEHLBAR = "modellwahl.keine_waehlbar"
+CODE_MODELL_NICHT_WAEHLBAR = "modellwahl.modell_nicht_waehlbar"
+CODES = (CODE_NICHT_GEPRUEFT, CODE_KEINE_WAEHLBAR, CODE_MODELL_NICHT_WAEHLBAR)
+SAETZE = {
+    CODE_NICHT_GEPRUEFT: "Die Modellliste fehlt oder gilt als nicht geprueft. Der Halter misst sie nach der Anmeldung; danach den "
+                         "Probelauf erneut starten.",
+    CODE_KEINE_WAEHLBAR: "Das Konto bietet kein waehlbares Modell. Ein Konto mit einem freigeschalteten Modell nutzen; danach den "
+                         "Probelauf erneut starten.",
+    CODE_MODELL_NICHT_WAEHLBAR: "Das feste Modell der Cloud-Route ist mit diesem Konto nicht waehlbar. Ein Konto nutzen, das dieses "
+                                "Modell freischaltet, oder das Modell der Route von den Admins aendern lassen.",
+}
+
+
+# --- strenges JSON ------------------------------------------------------------------------------------------------------
+class _Kommazahl(float):
+    """Eine Zahl mit Punkt oder Exponent: nie eine Ganzzahl (der Leser des Crates `einstellungen` haelt `1` und `1.0` auseinander)."""
+
+
+def _doppelt(paare):
+    d = {}
+    for k, v in paare:
+        if k in d:
+            raise ValueError("doppelter Schluessel")
+        d[k] = v
+    return d
+
+
+def _kein_wert(_text):
+    raise ValueError("kein JSON-Wert")
+
+
+def _tiefe_gilt(w, tiefe=0):
+    """Wahr, wenn Listen und Objekte hoechstens TIEFE_MAX tief geschachtelt sind (wie `einstellungen::json`)."""
+    stapel = [(w, tiefe)]
+    while stapel:
+        x, t = stapel.pop()
+        if isinstance(x, (dict, list)):
+            if t >= TIEFE_MAX:
+                return False
+            stapel.extend((y, t + 1) for y in (x.values() if isinstance(x, dict) else x))
+    return True
+
+
+def json_lesen(roh):
+    """Ein JSON-Wert aus Bytes nach den Regeln des strengen Lesers, sonst ValueError."""
+    if roh.startswith(b"\xef\xbb\xbf"):
+        raise ValueError("BOM")
+    w = json.loads(roh.decode("utf-8"), object_pairs_hook=_doppelt, parse_float=_Kommazahl, parse_constant=_kein_wert)
+    if not _tiefe_gilt(w):
+        raise ValueError("zu tief")
+    return w
+
+
+def _ganzzahl(w):
+    """Die Ganzzahl eines Werts oder None (kein Wahrheitswert, keine Kommazahl, nur i64)."""
+    if isinstance(w, bool) or not isinstance(w, int) or isinstance(w, _Kommazahl):
+        return None
+    return w if -(2 ** 63) <= w < 2 ** 63 else None
+
+
+# --- Liste (Abschnitte 1 und 2) ---------------------------------------------------------------------------------------
+def name_gilt(name):
+    """Namensregel (Abschnitt 2): Form von `modell` (Vertrag 1), kein Token-Anfang, keines der Woerter, kein Teil ueber 19 Zeichen."""
+    if not isinstance(name, str) or not NAME_MUSTER.fullmatch(name):
+        return False
+    klein = name.lower()
+    if klein.startswith(TOKEN_PRAEFIXE) or any(w in klein for w in WOERTER):
+        return False
+    return all(len(t) <= TEIL_MAX for t in TRENNER_MUSTER.split(name))
+
+
+def _genau(w, namen):
+    """Das Objekt, wenn es genau die Schluessel `namen` hat, sonst None."""
+    return w if isinstance(w, dict) and set(w) == set(namen) else None
+
+
+def _fest(w, liste):
+    return w if isinstance(w, str) and w in liste else None
+
+
+def _grund_passt(harness, verfuegbar, grund):
+    copilot = harness == "copilot"
+    if verfuegbar == "ja":
+        return grund is None
+    if verfuegbar == "nein" and grund in ("policy_disabled", "policy_anderer", "picker_aus"):
+        return copilot
+    if verfuegbar == "nicht_geprueft" and grund in ("policy_fehlt", "picker_fehlt"):
+        return copilot
+    if verfuegbar == "nein" and grund == "kein_chat":
+        return not copilot
+    return False
+
+
+def _eintrag(w):
+    e = _genau(w, SCHLUESSEL_EINTRAG)
+    if e is None or not isinstance(e["modell"], str) or _fest(e["verfuegbar"], ("ja", "nein", "nicht_geprueft")) is None:
+        return None
+    if e["grund"] is not None and _fest(e["grund"], GRUENDE_EINTRAG) is None:
+        return None
+    ef = e["efforts"]
+    if ef is not None and (not isinstance(ef, list) or any(_fest(x, EFFORT_WERTE) is None for x in ef)):
+        return None
+    return {"modell": e["modell"], "verfuegbar": e["verfuegbar"], "grund": e["grund"], "efforts": None if ef is None else list(ef)}
+
+
+def aus_wert(w):
+    """Die Liste eines JSON-Werts als Dict, oder None, wenn sie Schema oder Regeln verletzt (`modellwahl.liste_ungueltig`)."""
+    f = _genau(w, SCHLUESSEL)
+    if f is None or _ganzzahl(f["fassung"]) != LISTE_FASSUNG:
+        return None
+    harness = _fest(f["harness"], HARNESSE)
+    anbieter = f["anbieter"]
+    quelle = _fest(f["quelle"], QUELLEN)
+    stand = _fest(f["stand"], ("gemessen", "nicht_geprueft"))
+    if harness is None or not isinstance(anbieter, str) or not ANBIETER_MUSTER.fullmatch(anbieter) or quelle is None or stand is None:
+        return None
+    grund = f["grund"]
+    if grund is not None and _fest(grund, GRUENDE_LISTE) is None:
+        return None
+    gemessen = f["gemessen_ms"]
+    if gemessen is not None:
+        gemessen = _ganzzahl(gemessen)
+        if gemessen is None or not 0 <= gemessen <= ZEIT_MAX:
+            return None
+    verworfen = _ganzzahl(f["verworfen"])
+    if verworfen is None or not 0 <= verworfen <= VERWORFEN_MAX:
+        return None
+    if not isinstance(f["abgeschnitten"], bool) or not isinstance(f["modelle"], list) or len(f["modelle"]) > MODELLE_MAX:
+        return None
+    modelle = [_eintrag(x) for x in f["modelle"]]
+    if any(e is None for e in modelle):
+        return None
+    liste = {"harness": harness, "anbieter": anbieter, "quelle": quelle, "stand": stand, "grund": grund, "gemessen_ms": gemessen,
+             "verworfen": verworfen, "abgeschnitten": f["abgeschnitten"], "modelle": modelle}
+    return liste if _regeln_gelten(liste) else None
+
+
+def _regeln_gelten(l_):
+    """Die Regeln von Abschnitt 1 neben dem Schema (wie `regeln_gelten` des Crates)."""
+    h = l_["harness"]
+    if (l_["quelle"] == QUELLE_HALTER) != (h == "copilot"):
+        return False
+    if l_["stand"] == "gemessen":
+        if l_["grund"] is not None or l_["gemessen_ms"] is None:
+            return False
+    elif l_["modelle"] or l_["grund"] is None or (l_["grund"] == "keine_messung") != (l_["gemessen_ms"] is None):
+        return False
+    werte = WERTE[h]
+    gesehen = set()
+    for e in l_["modelle"]:
+        if not name_gilt(e["modell"]) or e["modell"] in gesehen or not _grund_passt(h, e["verfuegbar"], e["grund"]):
+            return False
+        gesehen.add(e["modell"])
+        if e["efforts"] is not None:
+            if any(x not in werte for x in e["efforts"]):
+                return False
+            stellen = [werte.index(x) for x in e["efforts"]]
+            if any(a >= b for a, b in zip(stellen, stellen[1:])):
+                return False
+    return True
+
+
+def lesen(roh):
+    """Eine Liste aus Bytes, oder None fuer jede Abweichung (fail closed: der Leser behandelt sie wie `nicht_geprueft`)."""
+    try:
+        return aus_wert(json_lesen(roh))
+    except (ValueError, UnicodeDecodeError, RecursionError):
+        return None
+
+
+# --- Datei des Halters (datei.rs) --------------------------------------------------------------------------------------
+def copilot_pfad(heim):
+    return os.path.join(heim, *ORDNER, DATEI)
+
+
+def ordner_gilt(st, uid):
+    return stat.S_ISDIR(st.st_mode) and st.st_uid == uid and stat.S_IMODE(st.st_mode) == 0o700
+
+
+def datei_gilt(st, uid):
+    return stat.S_ISREG(st.st_mode) and st.st_uid == uid and stat.S_IMODE(st.st_mode) == 0o600
+
+
+def copilot_lesen(heim, uid=None):
+    """Die Liste von copilot unter `heim` fuer die Kennung `uid` (Vorgabe: die eigene), oder None fuer "nicht geprueft"."""
+    uid = os.getuid() if uid is None else uid
+    oflags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_CLOEXEC", 0)
+    try:
+        oben = os.open(os.path.join(heim, *ORDNER[:4]), oflags)
+    except OSError:
+        return None
+    try:
+        try:
+            d = os.open(ORDNER[4], oflags | os.O_NOFOLLOW, dir_fd=oben)
+        except OSError:
+            return None
+        try:
+            if not ordner_gilt(os.fstat(d), uid):
+                return None
+            try:
+                fd = os.open(DATEI, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_NOCTTY", 0) | getattr(os, "O_CLOEXEC", 0),
+                             dir_fd=d)
+            except OSError:
+                return None
+            try:
+                if not datei_gilt(os.fstat(fd), uid):
+                    return None
+                teile, n = [], 0
+                while n <= DATEI_MAX:
+                    b = os.read(fd, DATEI_MAX + 1 - n)
+                    if not b:
+                        break
+                    teile.append(b)
+                    n += len(b)
+            except OSError:
+                return None
+            finally:
+                os.close(fd)
+        finally:
+            os.close(d)
+    finally:
+        os.close(oben)
+    if n > DATEI_MAX:
+        return None
+    liste = lesen(b"".join(teile))
+    if liste is None or liste["harness"] != "copilot" or liste["anbieter"] != ANBIETER_COPILOT:
+        return None
+    return liste
+
+
+# --- Regel "waehlbar" (Abschnitt 4) und Abschnitt 5 -------------------------------------------------------------------
+def eintrag(liste, modell):
+    return next((e for e in liste["modelle"] if e["modell"] == modell), None)
+
+
+def lage(liste, harness, modell, effort, jetzt_ms):
+    """Die Lage nach Abschnitt 4 fuer einen Start mit `harness`, `modell` (None ohne Modell) und dem weitergegebenen `effort`."""
+    if liste is None or liste["harness"] != harness or ANBIETER.get(harness) != liste["anbieter"] or liste["stand"] != "gemessen":
+        return NICHT_GEPRUEFT
+    t = liste["gemessen_ms"]
+    if t is None or t > jetzt_ms or jetzt_ms - t > HOECHSTDAUER_MS:
+        return NICHT_GEPRUEFT
+    if not any(e["verfuegbar"] == "ja" for e in liste["modelle"]):
+        return KEINE_WAEHLBAR
+    e = eintrag(liste, modell) if modell is not None else None
+    if e is None or e["verfuegbar"] != "ja":
+        return MODELL_NICHT_WAEHLBAR
+    if effort is not None and effort != NEUTRAL.get(harness) and (e["efforts"] is None or effort not in e["efforts"]):
+        return EFFORT_NICHT_WAEHLBAR
+    return WAEHLBAR
+
+
+WORKER_CODE = {NICHT_GEPRUEFT: "lauf.modellwahl_nicht_geprueft", KEINE_WAEHLBAR: "lauf.modell_nicht_waehlbar",
+               MODELL_NICHT_WAEHLBAR: "lauf.modell_nicht_waehlbar", EFFORT_NICHT_WAEHLBAR: "lauf.effort_nicht_waehlbar"}
+
+
+def entscheiden(lage_, worker, modell, route_modell, grenze):
+    """Abschnitt 5 in den Worten von `erwartet/`; nur der Falltest braucht ihn (der Laeufer startet nie mit einem Rueckfall)."""
+    if worker:
+        if lage_ == WAEHLBAR:
+            return {"ergebnis": "start"}
+        return {"ergebnis": "abbruch", "exit": 69, "code": WORKER_CODE[lage_]}
+    if modell is None or lage_ == WAEHLBAR:
+        return {"ergebnis": "start"}
+    return {"ergebnis": "rueckfall", "weg": "neutraler_effort" if grenze else "ohne_effort",
+            "modell": route_modell if route_modell is not None else modell, "hinweis": "modellwahl." + lage_}
+
+
+# --- Wahl des Laeufers --------------------------------------------------------------------------------------------------
+def erlaubte_efforts(einst, harness, klasse, modell):
+    """Die erlaubten Efforts nach Vertrag 2, Block `effort`: None, wenn kein Eintrag passt (kein Effort waehlbar); sonst die Werte des
+    Harness, die in jedem passenden Eintrag stehen, in der Reihenfolge des Harness."""
+    grenzen = ((einst or {}).get("effort") or {}).get("grenzen") if isinstance(einst, dict) else None
+    if not isinstance(grenzen, list):
+        return None
+    passend = []
+    for g in grenzen:
+        if not isinstance(g, dict) or g.get("harness") != harness:
+            continue
+        if "klasse" in g and g["klasse"] != klasse:
+            continue
+        if "modell" in g and g["modell"] != modell:
+            continue
+        if modell == "auto" and "modell" in g and g["modell"] != "auto":
+            continue
+        passend.append(g)
+    if not passend:
+        return None
+    return [w for w in WERTE.get(harness, ()) if all(isinstance(g.get("erlaubt"), list) and w in g["erlaubt"] for g in passend)]
+
+
+def route_lesen(einst, schluessel):
+    """(festes Modell oder None, Klasse oder None) der Route `schluessel` aus der Einstellungsdatei."""
+    for r in (einst or {}).get("routen", []) if isinstance(einst, dict) else []:
+        if isinstance(r, dict) and r.get("schluessel") == schluessel:
+            m = r.get("modell")
+            return (m if isinstance(m, str) else None), r.get("klasse")
+    return None, None
+
+
+def waehle(liste, einst, route, jetzt_ms):
+    """Die Wahl fuer die Cloud-Route `route` (Harness copilot). Gibt ein Dict: `code` (None oder ein Code aus CODES), `lage` (1 bis 5),
+    `modell`, `effort` (der gewaehlte Wert, nie None bei Erfolg), `effort_start` (der Wert fuer das Feld `effort` der Startdatei: None, wenn
+    keine Grenze passt; "Lauf starten" gibt dann den Rueckfall `none` weiter, Vertrag 1), `quelle` (`route` oder `liste`), `eintrag`
+    (Stelle in der Liste, ab 1)."""
+    route_modell, klasse = route_lesen(einst, route)
+    aus = {"code": None, "lage": None, "modell": None, "effort": None, "effort_start": None, "quelle": None, "eintrag": None}
+    if route_modell is not None:
+        l_ = lage(liste, "copilot", route_modell, None, jetzt_ms)
+        if l_ != WAEHLBAR:
+            return dict(aus, code="modellwahl." + l_, lage=LAGE_NUMMER[l_])
+        modell, aus["quelle"] = route_modell, "route"
+    else:
+        l_ = lage(liste, "copilot", None, None, jetzt_ms)
+        if l_ in (NICHT_GEPRUEFT, KEINE_WAEHLBAR):
+            return dict(aus, code="modellwahl." + l_, lage=LAGE_NUMMER[l_])
+        modell, aus["quelle"] = next(e["modell"] for e in liste["modelle"] if e["verfuegbar"] == "ja"), "liste"
+    e = eintrag(liste, modell)
+    erlaubt = erlaubte_efforts(einst, "copilot", klasse, modell)
+    if erlaubt is None:
+        effort, effort_start = NEUTRAL["copilot"], None
+    else:
+        effort = next((x for x in (e["efforts"] or []) if x in erlaubt), NEUTRAL["copilot"])
+        effort_start = effort
+    l_ = lage(liste, "copilot", modell, effort, jetzt_ms)
+    if l_ != WAEHLBAR:  # nach der Regel oben nie: `none` ist neutral, jeder andere Wert steht in `efforts` (Test: Lage 4 tritt nie ein)
+        return dict(aus, code="modellwahl." + l_, lage=LAGE_NUMMER[l_])
+    return dict(aus, lage=5, modell=modell, effort=effort, effort_start=effort_start, eintrag=liste["modelle"].index(e) + 1)
+
+
+def jetzt_ms():
+    return int(time.time() * 1000)
+
+
+# --- Modell-Hosts des Halters (Teil 2) --------------------------------------------------------------------------------
+HOSTS_FEST = ("api.business.githubcopilot.com", "api.individual.githubcopilot.com")
+HOST_MUSTER = re.compile(r"[A-Za-z0-9.:-]{1,253}")
+HALTER_KONFIG_MAX = 1_048_576
+
+
+def modell_hosts(pfad, fest=HOSTS_FEST):
+    """(Hosts, Quelle): die Hosts der Ziele in `halter.json` mit gesetztem `erststart_antwortform` (dieselbe Schalterlogik wie der
+    Halter, Vertrag `halter` 2.3a), in der Reihenfolge der Datei, ohne Doppel; Quelle `halter`. Ist die Datei nicht lesbar, kein
+    gueltiges JSON, nicht Fassung 1, ohne Objekt `ziele`, mit einem Ziel ohne gueltigen Host oder ohne ein Ziel mit Schalter, gilt die
+    feste Liste `fest`; Quelle `fest`."""
+    rueck = (list(fest), "fest")
+    if not pfad:
+        return rueck
+    try:
+        fd = os.open(pfad, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOCTTY", 0))
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                return rueck
+            roh = os.read(fd, HALTER_KONFIG_MAX + 1)
+        finally:
+            os.close(fd)
+        if len(roh) > HALTER_KONFIG_MAX:
+            return rueck
+        d = json_lesen(roh)
+    except (OSError, ValueError, UnicodeDecodeError, RecursionError):
+        return rueck
+    if not isinstance(d, dict) or _ganzzahl(d.get("fassung")) != 1 or not isinstance(d.get("ziele"), dict):
+        return rueck
+    hosts = []
+    for z in d["ziele"].values():
+        if not isinstance(z, dict) or not isinstance(z.get("host"), str) or not HOST_MUSTER.fullmatch(z["host"]):
+            return rueck
+        schalter = z.get("erststart_antwortform")
+        if schalter is None:
+            continue
+        if not isinstance(schalter, list) or not schalter:
+            return rueck
+        if z["host"] not in hosts:
+            hosts.append(z["host"])
+    return (hosts, "halter") if hosts else rueck
+
+
+# --- Testinstallation: Liste der Attrappe -----------------------------------------------------------------------------
+def attrappe_liste_legen(heim, vorlage, jetzt):
+    """Legt gegen die Attrappe die Liste der Vorlage mit `gemessen_ms` = `jetzt` an den Ort des Halters, wenn dort noch keine Datei liegt
+    (Ordner 0700, Datei 0600; die Attrappe steht fuer den Halter, der nach der Anmeldung misst). Gibt wahr, wenn sie gelegt wurde."""
+    ziel = copilot_pfad(heim)
+    if os.path.lexists(ziel):
+        return False
+    with open(vorlage, "rb") as f:
+        d = json_lesen(f.read())
+    d["gemessen_ms"] = jetzt
+    ordner = os.path.dirname(ziel)
+    os.makedirs(ordner, mode=0o700, exist_ok=True)
+    os.chmod(ordner, 0o700)
+    fd = os.open(ziel, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(d, f)
+    os.chmod(ziel, 0o600)
+    return True

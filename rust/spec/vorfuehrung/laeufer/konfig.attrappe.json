@@ -1,6 +1,10 @@
 {
  "ziel": "attrappe",
  "testwurzel": "$ARBEIT",
+ "modellwahl": {
+  "heim": "$ARBEIT/heim",
+  "attrappe_liste": "$HIER/attrappen/modellliste.copilot.json"
+ },
  "bruecke": {
   "url": "auto",
   "token": "auto",
@@ -85,7 +89,6 @@
  "start": {
   "cloud": {
    "harness": "copilot",
-   "modell": "attrappe-cloud",
    "kunde": null,
    "arbeitsordner": "$ARBEIT/ordner/b/o2"
   },
@@ -243,7 +246,10 @@
   },
   "ziel_url": null,
   "weiterreicher_url": null,
-  "netzziel": "api.cloud.example"
+  "halter_konfig": null,
+  "hosts_fest": [
+   "api.cloud.example"
+  ]
  },
  "ca": {
   "fehlermuster": [

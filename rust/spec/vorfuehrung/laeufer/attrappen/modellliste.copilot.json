@@ -1,0 +1,5 @@
+{"fassung": 1, "harness": "copilot", "anbieter": "copilot", "quelle": "halter-get-models", "stand": "gemessen", "grund": null,
+ "gemessen_ms": 0, "verworfen": 0, "abgeschnitten": false,
+ "modelle": [{"modell": "attrappe-gesperrt", "verfuegbar": "nein", "grund": "picker_aus", "efforts": ["none", "low"]},
+             {"modell": "attrappe-liste", "verfuegbar": "ja", "grund": null, "efforts": ["none", "low", "medium"]},
+             {"modell": "attrappe-zweit", "verfuegbar": "ja", "grund": null, "efforts": []}]}

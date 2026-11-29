@@ -2,6 +2,17 @@
  "_hinweis": "Konfiguration des Probelaufs auf dem Zielrechner (Paket werkbank, Orte nach rust/spec/VERTRAEGE.md). Werte mit dem Anfang OFFEN stehen erst mit dem Paket fest; solange einer da steht, meldet der Laeufer die Voraussetzung konfiguration.fehlt (Exit 3). Playwright gehoert nicht zum Paket: der Probelauf misst ueber den Pruefclient.",
  "ziel": "echt",
  "dienste": ["werkbank-kern", "werkbank-bruecke"],
+ "halter_dienst": {
+  "einheit": "wb-halter",
+  "socket": "/run/user/$UID/wb-halter/halter.sock",
+  "frist_s": 10,
+  "anmeldung_datei": "$HEIM_PASSWD/.local/state/agent-workbench/halter/geheim/anmeldung.copilot"
+ },
+ "modellwahl": {
+  "heim": "$HEIM_PASSWD",
+  "warte_s": 90,
+  "takt_s": 2
+ },
  "testwurzel": "$DATEN",
  "bruecke": {
   "port_datei": "$XDG_RUNTIME_DIR/werkbank/bruecke.port",
@@ -82,7 +93,6 @@
  "start": {
   "cloud": {
    "harness": "copilot",
-   "modell": "gpt-6-luna",
    "kunde": null,
    "arbeitsordner": "$ARBEIT/ordner/b/o2"
   },
@@ -278,7 +288,11 @@
   },
   "ziel_url": null,
   "weiterreicher_url": null,
-  "netzziel": "api.individual.githubcopilot.com"
+  "halter_konfig": "/etc/werkbank/halter.json",
+  "hosts_fest": [
+   "api.business.githubcopilot.com",
+   "api.individual.githubcopilot.com"
+  ]
  },
  "ca": {
   "fehlermuster": [
@@ -289,7 +303,7 @@
    "forceLoginOrgs"
   ],
   "ausgang_befehl": "curl -sS -m 8 -o /dev/null -w '%{http_code}' {ziel}",
-  "ausgang_ziel": "https://api.individual.githubcopilot.com/"
+  "ausgang_ziel": null
  },
  "ordnermarke": {
   "zustandsordner": "$DATEN",

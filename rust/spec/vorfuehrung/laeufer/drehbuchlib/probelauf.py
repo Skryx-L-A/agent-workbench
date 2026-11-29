@@ -24,6 +24,7 @@ import os
 import platform
 import re
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -40,7 +41,9 @@ SCHRITTE = ["S1", "S2", "S3", "S4", "S5", "E1", "E2", "E3", "E4-lokal", "E4-clou
 VORAUSSETZUNGEN = ["bruecke.dateien-fehlen", "bruecke.nicht-erreichbar", "copilot.nicht-angemeldet", "gateway.nicht-erreichbar",
                    "gateway.modell-gesperrt", "modellweg.schluessel-fehlt", "einstellungen.abweichend", "vault.unvollstaendig", "konfiguration.fehlt",
                    "bruecke.dienst-startet-nicht", "bruecke.sitzungen_laufen", "bruecke.sitzungen_unbekannt",
-                   "probelauf.marker_datei_fehlt", "probelauf.arbeitsordner_geschuetzt"]
+                   "probelauf.marker_datei_fehlt", "probelauf.arbeitsordner_geschuetzt",
+                   # Modellwahl der Cloud-Route und Halter (Entscheid des Betreibers, 29.11.2026)
+                   "modellwahl.nicht_geprueft", "modellwahl.keine_waehlbar", "modellwahl.modell_nicht_waehlbar", "halter.startet-nicht"]
 # feste Liste der Fehlercodes: `<schritt>.teil<n>` (n-te Teilpruefung des Schritts in der Reihenfolge von schritte.py),
 # `<schritt>.ausnahme`, `<schritt>.offen`, `<schritt>.uebersprungen`, dazu Sonderfaelle
 FEHLERCODES = ({"%s.teil%d" % (s.lower(), n) for s in SCHRITTE for n in range(1, 41)}
@@ -628,6 +631,76 @@ def dienste_bereit(k):
     return None, gestartet
 
 
+HALTER_FRIST_S = 10.0  # Frist fuer "Halter bereit" (Nachtrag 2, 29.11.2026; gemessen: der Socket ist nach 1 s da)
+HALTER_TAKT_S = 0.2
+SATZ_ANMELDUNG = ("Der Halter wird nicht bereit, die Anmeldung der Cloud-Route fehlt. Zuerst werkbank-anmelden copilot ausfuehren, danach "
+                  "den Probelauf erneut starten.")
+SATZ_HALTER = ("Der Halter wird nicht bereit. Die Anmeldung mit werkbank-anmelden copilot pruefen; werkbank-pruefen zeigt den Grund. "
+               "Danach den Probelauf erneut starten.")
+
+
+def _socket_da(pfad):
+    """Wahr, wenn am Ort ein Unix-Socket liegt (lstat, kein Verweis). Der Laeufer verbindet sich nicht."""
+    try:
+        return stat.S_ISSOCK(os.lstat(pfad).st_mode)
+    except (OSError, TypeError, ValueError):
+        return False
+
+
+def _halter_wird_bereit(einheit, sock, env, frist_s):
+    """Wahr, wenn binnen `frist_s` der Socket `sock` da ist und `systemctl --user is-active <einheit>` aktiv meldet."""
+    ende = time.monotonic() + frist_s
+    while True:
+        if _socket_da(sock) and _laeuft(einheit, env):
+            return True
+        if time.monotonic() >= ende:
+            return False
+        time.sleep(HALTER_TAKT_S)
+
+
+def halter_bereit(k):
+    """Der Halter (`halter_dienst.einheit`, Paket: `wb-halter`) nach derselben Regel wie `dienste_bereit` (Projektentscheid, 29.11.2026):
+    laeuft er, bleibt er unberuehrt und wird nie neu gestartet; sonst startet ihn der Lauf und stoppt ihn am Ende (`halter_beenden`).
+    Danach muss er binnen `halter_dienst.frist_s` (Vorgabe HALTER_FRIST_S) bereit sein: Socket `halter_dienst.socket` da und Einheit aktiv
+    (Nachtrag 2). Gibt (code, gestartet). Wird er nicht bereit: `copilot.nicht-angemeldet`, wenn `halter_dienst.anmeldung_datei` fehlt
+    (nur Vorhandensein, nie gelesen), sonst `halter.startet-nicht`; je mit einem festen Satz, der auf `werkbank-anmelden copilot` zeigt.
+    Ohne `halter_dienst` oder gegen die Attrappe geschieht nichts. Die Einheit und ihr postinst gehoeren dem Paket; der Laeufer ruft nur
+    `systemctl --user`."""
+    h = k.get("halter_dienst")
+    if not h or k.get("ziel") != "echt":
+        return None, False
+    einheit = h.get("einheit") if isinstance(h, dict) else None
+    sock = h.get("socket") if isinstance(h, dict) else None
+    if not isinstance(einheit, str) or not DIENST_NAME.match(einheit) or not isinstance(sock, str) or not os.path.isabs(sock):
+        return "konfiguration.fehlt", False
+    env = _dienst_umgebung()
+    gestartet = False
+    if _laeuft(einheit, env):
+        print("Dienst %s: laeuft schon, der Probelauf startet und stoppt ihn nicht" % einheit)
+    elif _systemctl(["start", einheit], env) == 0:
+        gestartet = True
+        print("Dienst %s: vom Probelauf gestartet" % einheit)
+    else:
+        print("Dienst %s: Start fehlgeschlagen" % einheit)
+    frist = float(h.get("frist_s", HALTER_FRIST_S))
+    if (gestartet or _laeuft(einheit, env)) and _halter_wird_bereit(einheit, sock, env, frist):
+        return None, gestartet
+    print("Dienst %s: nicht bereit binnen %g s (Socket und is-active)" % (einheit, frist))
+    anm = h.get("anmeldung_datei")
+    if isinstance(anm, str) and anm and not os.path.lexists(anm):
+        print("  " + SATZ_ANMELDUNG)
+        return "copilot.nicht-angemeldet", gestartet
+    print("  " + SATZ_HALTER)
+    return "halter.startet-nicht", gestartet
+
+
+def halter_beenden(k, gestartet):
+    """Stoppt den Halter, wenn dieser Lauf ihn gestartet hat (auch wenn er danach von selbst endete), und prueft das Ende."""
+    if not gestartet:
+        return []
+    return dienste_beenden([k["halter_dienst"]["einheit"]])
+
+
 def dienste_beenden(gestartet):
     """Stoppt genau die Einheiten, die dieser Lauf gestartet hat, in umgekehrter Reihenfolge, und prueft danach, dass sie nicht mehr
     laufen. Gibt Meldungen (leer: sauber)."""
@@ -916,7 +989,13 @@ def lauf(k, arbeit, ergebnis_pfad, hier, fehler=(), nur=(), browser=None):
     signale = _SignaleAlsEnde() if probe else None
     if signale:
         signale.__enter__()
+    halter_gestartet = False
     try:
+        if voraus is None:
+            voraus, halter_gestartet = halter_bereit(k)
+        if voraus is None:
+            # vor Kern und Bruecke: ohne waehlbares Modell startet der Probelauf nichts (Lage 1 bis 3, Exit 3; Nachtrag 1, 29.11.2026)
+            voraus = ablauf.modellwahl_vorbereiten(k)
         if voraus is None:
             _lies_kern_zaehlordner(k)
         if voraus is None and probe is not None:
@@ -940,6 +1019,7 @@ def lauf(k, arbeit, ergebnis_pfad, hier, fehler=(), nur=(), browser=None):
             signale.ignorieren()
         try:
             meldungen = meldungen + (probe.beenden() if probe else dienste_beenden(gestartet))
+            meldungen = meldungen + halter_beenden(k, halter_gestartet)
         finally:
             if signale:
                 signale.__exit__()

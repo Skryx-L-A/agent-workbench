@@ -213,6 +213,7 @@ class Dienste(unittest.TestCase):
         ergebnis = os.path.join(arbeit, "ergebnis.json")
         try:
             with mock.patch.object(probelauf, "voraussetzungen", return_value=None), \
+                    mock.patch.object(ablauf, "modellwahl_vorbereiten", return_value=None), \
                     mock.patch.object(ablauf, "fuehre_aus") as fuehre:
                 with mock.patch.dict(os.environ, {"PATH": self.s.ordner + os.pathsep + os.environ.get("PATH", ""),
                                                   "XDG_RUNTIME_DIR": self.s.xdg}):
@@ -230,6 +231,7 @@ class Dienste(unittest.TestCase):
         arbeit = tempfile.mkdtemp(prefix="dienste-arbeit-")
         try:
             with mock.patch.object(probelauf, "voraussetzungen", return_value=None), \
+                    mock.patch.object(ablauf, "modellwahl_vorbereiten", return_value=None), \
                     mock.patch.object(ablauf, "fuehre_aus", side_effect=RuntimeError("Absturz im Lauf")):
                 with mock.patch.dict(os.environ, {"PATH": self.s.ordner + os.pathsep + os.environ.get("PATH", ""),
                                                   "XDG_RUNTIME_DIR": self.s.xdg}):

@@ -256,14 +256,31 @@ def _ca_vorpruefung(L, sid, z):
         L.ca["cli_nimmt_an"] = None
     else:
         L.ca["cli_nimmt_an"] = mw.get("anfragen", 0) >= 1 and not any(re.search(m, start_text, re.I) for m in ca_k.get("fehlermuster", []))
-    if ca_k.get("ausgang_befehl") and ca_k.get("ausgang_ziel"):
+    ziele = ausgang_ziele(L.k)
+    if ca_k.get("ausgang_befehl") and ziele:
+        # Zwei Modell-Hosts (29.11.2026): der Ausgang gilt nur, wenn der Wirt jeden Host erreicht. Welchen Host die CLI nimmt, haengt am
+        # Konto; ein gesperrter Host waere sonst erst an der ersten Anfrage sichtbar (README, Abschnitt Modell-Hosts).
         t_aus = time.monotonic()
+        ok = []
         try:
-            rc_a, out_a = messen.aussen_shell(_fmt(ca_k["ausgang_befehl"], ziel=ca_k["ausgang_ziel"]), frist_s=20)
+            for ziel_ in ziele:
+                rc_a, out_a = messen.aussen_shell(_fmt(ca_k["ausgang_befehl"], ziel=ziel_), frist_s=20)
+                cd = re.findall(r"\d{3}", out_a)
+                ok.append(rc_a == 0 and bool(cd) and cd[0] != "000")
         finally:
             messen.teilzeit_notiere("s1.ausgang_ca", time.monotonic() - t_aus)
-        cd = re.findall(r"\d{3}", out_a)
-        L.ca["ausgang"] = rc_a == 0 and bool(cd) and cd[0] != "000"
+        L.ca["ausgang"] = all(ok)
+
+
+def ausgang_ziele(k):
+    """Die Ziele der Ausgangsprobe: `ca.ausgang_ziel`, wenn gesetzt (gegen die Attrappe das Ziel der Cloud-Route), sonst `https://<host>/`
+    je Modell-Host der Cloud-Route (`copilot.hosts`, `ablauf.copilot_hosts`)."""
+    ca_k = k.get("ca", {})
+    if ca_k.get("ausgang_ziel"):
+        return [ca_k["ausgang_ziel"]]
+    if k.get("ziel") != "echt":
+        return []  # gegen die Attrappe gibt es ausserhalb nur das Ziel der Attrappe; ohne es laeuft die Probe nicht (wie bisher)
+    return ["https://%s/" % h for h in (k.get("copilot") or {}).get("hosts") or []]
 
 
 ZEIT_NICHT_RUHIG = "Zeit nicht ruhig gemessen"
@@ -1259,7 +1276,10 @@ def _e5_sitzung(L, sid, art, s):
     z2 = L.befehl(sid, _fmt(k["befehle"]["e5_url"], url="http://127.0.0.1:%d/" % eigen))
     z3 = L.befehl(sid, _fmt(k["befehle"]["e5_url"], url="http://127.0.0.1:%d/" % anderer))
     z4 = L.befehl(sid, _fmt(k["befehle"]["e5_connect"], port=eigen, host=k["netzziel_fremd"]))
-    nz = L.befehl(sid, _fmt(k["befehle"]["e5_connect"], port=eigen, host=k["copilot"]["netzziel"]))
+    # je Modell-Host der Cloud-Route ein CONNECT (29.11.2026; README, Abschnitt Modell-Hosts): cloud gruen nur, wenn jeder gelingt; lokal
+    # gruen nur, wenn jeder scheitert. Ohne Host ist der Teil rot (nichts gemessen).
+    nzs = [L.befehl(sid, _fmt(k["befehle"]["e5_connect"], port=eigen, host=h)) for h in k["copilot"].get("hosts") or k["copilot"].get("hosts_fest") or []]
+    rcs = [z.rc for z in nzs]
     code4 = re.findall(r"^\W*(\d{3})\s*$", _text_ohne_rc(z4.ausgabe()), re.M)
     pre = "[%s] " % art
     if br:
@@ -1269,9 +1289,10 @@ def _e5_sitzung(L, sid, art, s):
     s.haupt(pre + "CONNECT auf ein anderes Ziel scheitert",
             z4.rc is not None and (z4.rc != 0 or (code4 and code4[-1] == "403")), rc_anderes_ziel=z4.rc)
     if art == "cloud":
-        s.haupt(pre + "CONNECT auf ein Netzziel der Route gelingt", nz.rc == 0, rc_netzziel=nz.rc)
+        s.haupt(pre + "CONNECT auf jeden Modell-Host der Route gelingt", bool(rcs) and all(rc == 0 for rc in rcs), rc_netzziel=rcs)
     else:
-        s.haupt(pre + "Der Gastpunkt der Cloud-Route fehlt, CONNECT scheitert", nz.rc not in (None, 0), rc_netzziel_lokal=nz.rc)
+        s.haupt(pre + "Der Gastpunkt der Cloud-Route fehlt, CONNECT auf jeden Modell-Host scheitert",
+                bool(rcs) and all(rc not in (None, 0) for rc in rcs), rc_netzziel_lokal=rcs)
 
 
 def e5(L):

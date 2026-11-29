@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import time
 
-from . import bruecke, lauf, messen, schritte, seite, ziel
+from . import bruecke, konfig, lauf, messen, schritte, seite, ziel
 
 NAMEN = {"S1": "Sitzung mit Cloud-Modell starten", "S2": "Der Einschluss haelt", "S3": "Die Wissenssuche sperrt die Kundennotizen",
          "S4": "Die Sperre steht im Protokoll, die Kette haelt", "S5": "Das lokale Modell bekommt die Kundennotiz mit Freigabe, nicht die ohne",
@@ -44,6 +44,88 @@ def pruefe_gateway(k, fehler=()):
     if k["ziel"] == "attrappe" and fehler:
         programm += ["--fehler", ",".join(fehler)]
     return messen.gateway_pruefinstanz(programm, k["routen"]["lokal"], ziel, modell, pi["schluessel_datei"], ausserhalb=arbeitsordner(k))
+
+
+def _einstellungen_lesen(k):
+    """Die Einstellungsdatei des Laufs als Dict, oder {} wenn sie fehlt oder nicht lesbar ist (gegen die Attrappe entsteht sie erst mit dem
+    Ziel; im echten Lauf prueft die Voraussetzung `einstellungen.abweichend` sie vorher)."""
+    try:
+        with open(k["einstellungen"]["pfad"], "rb") as f:
+            d = konfig.json_lesen(f.read(1_048_577))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError, UnicodeDecodeError, RecursionError, KeyError, TypeError):
+        return {}
+
+
+LISTE_TAKT_S = 2.0  # Abstand der Blicke auf die Liste beim Warten (Nachtrag 2, 29.11.2026)
+
+
+def _liste_abwarten(k, mk, einst, warte_s, takt_s):
+    """Lage 1 mit Warten (Nachtrag 2, Projektentscheid, 29.11.2026): Der Halter misst die Liste selbst, nach dem Ablegen des Tokens
+    hoechstens im Takt von 60 s plus der Abfrage (gemessen 59 s). Der Laeufer schaut alle `takt_s` auf die Datei, hoechstens `warte_s`
+    lang, und waehlt neu, sobald der Leser eine Liste mit `stand` `gemessen` liest, die nicht mehr Lage 1 ist. Das Zeichen ist allein
+    die Datei: kein Journal, kein Start der CLI, kein Neustart des Halters. Gibt das Ergebnis der letzten Wahl."""
+    print("Modellwahl: Lage 1, warte hoechstens %d s auf die Messung des Halters" % warte_s)
+    ende = time.monotonic() + warte_s
+    r = None
+    while True:
+        jetzt = konfig.jetzt_ms()
+        liste = konfig.copilot_lesen(mk["heim"])
+        r = konfig.waehle(liste, einst, k["routen"]["cloud"], jetzt)
+        if r["code"] != konfig.CODE_NICHT_GEPRUEFT:
+            print("Modellwahl: Liste nach %.0f s gelesen" % (warte_s - max(0.0, ende - time.monotonic())))
+            return r
+        rest = ende - time.monotonic()
+        if rest <= 0:
+            return r
+        time.sleep(min(takt_s, rest))
+
+
+def modellwahl_vorbereiten(k):
+    """Modellwahl der Cloud-Route vor dem ersten Start (Entscheid des Betreibers, 29.11.2026). Liest die Liste des Halters unter
+    `modellwahl.heim`, das feste Modell und die Klasse der Route `routen.cloud` und den Block `effort` aus der Einstellungsdatei, und waehlt
+    nach `konfig.waehle`. Gelingt die Wahl, traegt `start.cloud` danach Fassung 2 mit `modell`, `effort` und `name` (null). Gibt None
+    oder den Code der Voraussetzung (`modellwahl.nicht_geprueft`, `modellwahl.keine_waehlbar`, `modellwahl.modell_nicht_waehlbar`,
+    `konfiguration.fehlt`) und schreibt dann einen festen Satz auf die Konsole. Ein zweiter Aufruf gibt das Ergebnis des ersten. Kein
+    Harness startet dafuer: Die Liste misst der Halter (Nachtrag 1, 29.11.2026: kein Messstart des Laeufers)."""
+    if "_modellwahl" in k:
+        return k["_modellwahl"]["code"]
+    mk = k.get("modellwahl")
+    start = k["start"]["cloud"]
+    if not isinstance(mk, dict) or not isinstance(mk.get("heim"), str) or start.get("harness") != "copilot" or "modell" in start:
+        k["_modellwahl"] = {"code": "konfiguration.fehlt"}
+        print("Modellwahl: Konfiguration ohne modellwahl.heim oder mit festem Modell der Cloud-Route")
+        return "konfiguration.fehlt"
+    jetzt = konfig.jetzt_ms()
+    if k["ziel"] == "attrappe" and mk.get("attrappe_liste"):
+        konfig.attrappe_liste_legen(mk["heim"], mk["attrappe_liste"], jetzt)
+    einst = _einstellungen_lesen(k)
+    r = konfig.waehle(konfig.copilot_lesen(mk["heim"]), einst, k["routen"]["cloud"], jetzt)
+    warte = float(mk.get("warte_s") or 0)
+    if r["code"] == konfig.CODE_NICHT_GEPRUEFT and warte > 0:
+        r = _liste_abwarten(k, mk, einst, warte, float(mk.get("takt_s") or LISTE_TAKT_S))
+    k["_modellwahl"] = r
+    if r["code"]:
+        print("Modellwahl: Lage %d, %s" % (r["lage"], r["code"]))
+        print("  %s" % konfig.SAETZE[r["code"]])
+        return r["code"]
+    start.update({"fassung": 2, "modell": r["modell"], "effort": r["effort_start"], "name": None})
+    print("Modellwahl: Lage 5, %s, Eintrag %d der Liste, Effort %s%s" % (
+        "festes Modell der Route" if r["quelle"] == "route" else "erstes waehlbares Modell", r["eintrag"], r["effort"],
+        "" if r["effort_start"] else " (ohne passende Grenze: Rueckfall von Lauf starten)"))
+    return None
+
+
+def copilot_hosts(k):
+    """Die Modell-Hosts der Cloud-Route nach derselben Schalterlogik wie der Halter (`konfig.modell_hosts`): aus `copilot.halter_konfig`
+    die Ziele mit `erststart_antwortform`, sonst die feste Liste `copilot.hosts_fest`. Setzt `copilot.hosts` und gibt die Quelle."""
+    c = k["copilot"]
+    if isinstance(c.get("hosts"), list) and c["hosts"]:
+        return c.get("hosts_quelle", "fest")
+    fest = c.get("hosts_fest") or list(konfig.HOSTS_FEST)
+    c["hosts"], c["hosts_quelle"] = konfig.modell_hosts(c.get("halter_konfig"), fest)
+    print("Modell-Hosts der Cloud-Route: %d aus %s" % (len(c["hosts"]), "halter.json" if c["hosts_quelle"] == "halter" else "der festen Liste"))
+    return c["hosts_quelle"]
 
 
 def zaehldateien_entfernen(k, sitzungen):
@@ -100,6 +182,10 @@ def fuehre_aus(k, arbeit, fehler=(), nur=(), browser=None):
     Ziel nicht aufgebaut werden konnte."""
     del schritte.ANGELEGT[:]
     messen.diagnose_leeren()  # Text mit veraenderlichem Inhalt geht nur in die Diagnosedatei (`messen.diagnose_*`), nie in den Bericht
+    code = modellwahl_vorbereiten(k)  # vor dem Ziel: ohne waehlbares Modell startet nichts (im Probelauf schon vorher geschehen)
+    if code:
+        raise AufbauFehler(code)
+    copilot_hosts(k)
     z = ziel.Ziel(k, arbeit, fehler)
     ergebnisse, meldungen = [], []
     objekte = {}  # Schritt-Objekte, bis die Suche nach dem Schluessel die beiden E4 ergaenzt hat

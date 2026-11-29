@@ -135,16 +135,20 @@ def pruefe_start(roh, einst, harness, fehler=()):
         return f(2)
     if "sitzung" in o:
         return f(3)
-    if set(o) - set(PFLICHT):
+    # Fassung 2 (Vertrag 1, Nachtrag 26.11.2026) traegt dazu `effort` und `name`, beide Pflicht, Text oder null; der Laeufer startet die
+    # Cloud-Route seit der Modellwahl (29.11.2026) in Fassung 2. Die Stufen 11a, 11b, 13a und 18 bildet die Attrappe nicht nach.
+    pflicht = PFLICHT + (("effort", "name") if o.get("fassung") == 2 and not isinstance(o.get("fassung"), bool) else ())
+    if set(o) - set(pflicht):
         return f(4)
-    if any(k not in o for k in PFLICHT):
+    if any(k not in o for k in pflicht):
         return f(5)
     ok_typ = (isinstance(o["fassung"], int) and not isinstance(o["fassung"], bool)
               and all(isinstance(o[k], str) for k in ("harness", "modell", "route", "arbeitsordner"))
-              and (o["kunde"] is None or isinstance(o["kunde"], str)))
+              and (o["kunde"] is None or isinstance(o["kunde"], str))
+              and all(o[k] is None or isinstance(o[k], str) for k in pflicht[len(PFLICHT):]))
     if not ok_typ:
         return f(6)
-    if o["fassung"] != 1:
+    if o["fassung"] not in (1, 2):
         return f(7)
     if not all(KENNUNG.match(o[k]) for k in ("harness", "route")) or (o["kunde"] is not None and not KENNUNG.match(o["kunde"])):
         return f(8)
@@ -443,8 +447,9 @@ class Kern:
             liste = list(self.k["marker"].values())
             if "startdatei-falsche-markerliste" in self.fehler:
                 liste = liste[:-1]
-            with open(pfad_s, "w", encoding="utf-8") as f:
-                json.dump({"marker": {"liste": liste, "ordner": self.k["zaehlordner"]}}, f)
+            with open(pfad_s, "w", encoding="utf-8") as f:  # dazu Modell und Effort des Starts, wie in der Startdatei des Kerns
+                json.dump({"marker": {"liste": liste, "ordner": self.k["zaehlordner"]}, "fassung": start["fassung"],
+                           "harness": start["harness"], "modell": start["modell"], "effort": start.get("effort")}, f)
         env = {"HOME": "/nonexistent", "PATH": "/usr/bin:/bin", "TERM": "xterm-256color", "LANG": "C.UTF-8",
                "MODELL_URL": self.k["modell_url"]}
         if "s1-route-umgebung" in self.fehler:
