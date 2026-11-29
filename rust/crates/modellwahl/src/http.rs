@@ -6,10 +6,11 @@
 //! own limit (std has none); a target of the form `127.0.0.1` resolves without a lookup.
 
 use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
+use std::net::{SocketAddr, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
 use einstellungen::json::Wert;
+use frist::rest;
 
 use crate::lokal::Abruf;
 use crate::schluessel::{Geheim, loeschen};
@@ -52,12 +53,6 @@ pub const KOERPER_MAX: usize = 1 << 20;
 const KOPF_MAX: usize = 16 * 1024;
 /// Most bytes of an answer that are read.
 const ROH_MAX: usize = KOPF_MAX + KOERPER_MAX;
-
-/// The time left until `ende`, `None` when it is up.
-fn rest(ende: Instant) -> Option<Duration> {
-    ende.checked_duration_since(Instant::now())
-        .filter(|d| !d.is_zero())
-}
 
 /// `GET <pfad>` at `ort` within `frist`, with `schluessel` in the head when it is given. The answer to a call with the
 /// key passes the leak lock of the model path (contract 8, section 7): if its bytes or a text of its body hold the key,
@@ -121,16 +116,11 @@ fn wert_enthaelt(w: &Wert, k: &[u8]) -> bool {
 }
 
 /// The bytes of the answer and whether the server closed the connection (all bytes are there). The limits of the time
-/// are set on the TCP socket itself ([`Strom`]), so they hold for the TLS stream on top of it as well.
+/// are set on the TCP socket itself ([`frist::Strom`]): each read and write has the time left until `ende` as its limit,
+/// and one that a signal interrupted (`EINTR`) is tried again while time is left. They hold for the TLS stream on top of
+/// it as well, its handshake included.
 fn roh_holen(ort: &Ort<'_>, anfrage: &[u8], ende: Instant) -> Option<(Vec<u8>, bool)> {
-    let mut strom = None;
-    for a in &ort.adressen {
-        if let Ok(s) = TcpStream::connect_timeout(a, rest(ende)?) {
-            strom = Some(s);
-            break;
-        }
-    }
-    let strom = Strom { s: strom?, ende };
+    let strom = frist::verbinden(&ort.adressen, ende).ok()?;
     if ort.tls {
         let tls = native_tls::TlsConnector::new()
             .ok()?
@@ -142,69 +132,8 @@ fn roh_holen(ort: &Ort<'_>, anfrage: &[u8], ende: Instant) -> Option<(Vec<u8>, b
     }
 }
 
-/// A socket whose reads and writes take a time limit.
-trait Sockel: Read + Write {
-    /// Sets the limit of the reads (`lesen`) or of the writes to `d`.
-    fn frist_setzen(&self, lesen: bool, d: Duration) -> std::io::Result<()>;
-}
-
-impl Sockel for TcpStream {
-    fn frist_setzen(&self, lesen: bool, d: Duration) -> std::io::Result<()> {
-        if lesen {
-            self.set_read_timeout(Some(d))
-        } else {
-            self.set_write_timeout(Some(d))
-        }
-    }
-}
-
-/// The TCP socket of one call. Each read and each write has the time left until `ende` as its limit, and one that a
-/// signal interrupted (`EINTR`) is tried again while time is left; when the time is up it is `TimedOut`. A socket with
-/// a time limit gives `EINTR` on a signal even under `SA_RESTART` (signal(7)); under Linux a child that another thread
-/// of the process starts and waits for is enough (measured). The socket lies below TLS, so the handshake and the TLS
-/// stream never see `EINTR` either.
-#[derive(Debug)]
-struct Strom<S> {
-    s: S,
-    ende: Instant,
-}
-
-impl<S: Sockel> Strom<S> {
-    /// `f` on the socket with the time left as the limit of the reads (`lesen`) or of the writes, again after `EINTR`.
-    fn versuchen<T>(
-        &mut self,
-        lesen: bool,
-        mut f: impl FnMut(&mut S) -> std::io::Result<T>,
-    ) -> std::io::Result<T> {
-        loop {
-            let r = rest(self.ende).ok_or(std::io::ErrorKind::TimedOut)?;
-            self.s.frist_setzen(lesen, r)?;
-            match f(&mut self.s) {
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-                x => return x,
-            }
-        }
-    }
-}
-
-impl<S: Sockel> Read for Strom<S> {
-    fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
-        self.versuchen(true, |s| s.read(b))
-    }
-}
-
-impl<S: Sockel> Write for Strom<S> {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.versuchen(false, |s| s.write(b))
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.versuchen(false, Write::flush)
-    }
-}
-
 /// Sends `anfrage` on `s` and reads until the end of the connection, the time is up (`ende`), a fault or more than the
-/// limit came. The socket below `s` sets the limit of each read and write ([`Strom`]).
+/// limit came. The socket below `s` sets the limit of each read and write ([`frist::Strom`]).
 fn lesen(mut s: impl Read + Write, anfrage: &[u8], ende: Instant) -> Option<(Vec<u8>, bool)> {
     s.write_all(anfrage).ok()?;
     s.flush().ok()?;
@@ -316,6 +245,8 @@ fn entstuecken(mut rest: &[u8]) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
     use einstellungen::json::Wert;
+    use frist::{Sockel, Strom};
+    use std::net::TcpStream;
 
     fn objekt(a: &Abruf) -> bool {
         matches!(
@@ -481,8 +412,12 @@ mod tests {
         let antwort_von_drin = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}";
         drin.write_all(antwort_von_drin).expect("write");
         drin.shutdown(std::net::Shutdown::Write).expect("shutdown");
-        let (roh, ganz) =
-            lesen(Strom { s, ende }, b"GET /v1/models HTTP/1.1\r\n\r\n", ende).expect("read");
+        let (roh, ganz) = lesen(
+            Strom::neu(s, ende),
+            b"GET /v1/models HTTP/1.1\r\n\r\n",
+            ende,
+        )
+        .expect("read");
         assert!(ganz);
         assert_eq!(roh, antwort_von_drin);
         let mut gesehen = [0_u8; 64];
@@ -574,15 +509,12 @@ mod tests {
     fn a_signal_never_ends_a_read_or_a_write_while_time_is_left() {
         let antwort_von_drin = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}";
         let ende = Instant::now() + Duration::from_secs(2);
-        let mut s = Strom {
-            s: Gestoert::neu(3, antwort_von_drin),
-            ende,
-        };
+        let mut s = Strom::neu(Gestoert::neu(3, antwort_von_drin), ende);
         let (roh, ganz) = lesen(&mut s, b"GET /v1/models HTTP/1.1\r\n\r\n", ende).expect("read");
         assert!(ganz);
         assert_eq!(roh, antwort_von_drin);
         assert!(objekt(&antwort(&roh, ganz)));
-        let g = &s.s;
+        let g = s.innen();
         assert_eq!(g.geschrieben, b"GET /v1/models HTTP/1.1\r\n\r\n");
         assert_eq!(g.geleert, 1);
         // each try sets the limit again: a write and a flush, a read of the data and a read of the end, 4 tries each
@@ -594,10 +526,10 @@ mod tests {
     #[test]
     fn a_signal_after_the_limit_ends_the_call_with_timed_out() {
         let t = Instant::now();
-        let mut s = Strom {
-            s: Gestoert::neu(usize::MAX, b"HTTP/1.1 200 OK\r\n\r\n"),
-            ende: t + Duration::from_millis(50),
-        };
+        let mut s = Strom::neu(
+            Gestoert::neu(usize::MAX, b"HTTP/1.1 200 OK\r\n\r\n"),
+            t + Duration::from_millis(50),
+        );
         let fehler = s.read(&mut [0_u8; 8]).expect_err("no time left");
         assert_eq!(fehler.kind(), std::io::ErrorKind::TimedOut);
         let fehler = s.write(b"GET").expect_err("no time left");
@@ -607,23 +539,20 @@ mod tests {
             dauer >= Duration::from_millis(50) && dauer < Duration::from_secs(2),
             "{dauer:?}"
         );
-        assert!(s.s.groesste.get() <= Duration::from_millis(50));
+        assert!(s.innen().groesste.get() <= Duration::from_millis(50));
         // another fault comes back at once, after the interruptions before it
         let t = Instant::now();
         let mut kaputt = Gestoert::neu(2, b"");
         kaputt.fehler = Some(std::io::ErrorKind::ConnectionReset);
-        let mut k = Strom {
-            s: kaputt,
-            ende: t + Duration::from_secs(2),
-        };
+        let mut k = Strom::neu(kaputt, t + Duration::from_secs(2));
         let fehler = k.read(&mut [0_u8; 8]).expect_err("reset");
         assert_eq!(fehler.kind(), std::io::ErrorKind::ConnectionReset);
-        assert_eq!(k.s.lesefristen.get(), 3);
+        assert_eq!(k.innen().lesefristen.get(), 3);
         assert!(t.elapsed() < Duration::from_secs(1));
         // a socket whose time is up is never asked again
-        let vorher = s.s.lesefristen.get();
+        let vorher = s.innen().lesefristen.get();
         assert!(s.read(&mut [0_u8; 8]).is_err());
-        assert_eq!(s.s.lesefristen.get(), vorher);
+        assert_eq!(s.innen().lesefristen.get(), vorher);
     }
 
     fn ort(tls: bool, host: &'static str) -> Ort<'static> {

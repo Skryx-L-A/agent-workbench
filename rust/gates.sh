@@ -703,7 +703,9 @@ gate_notices() {
 #   Report crates run only when they changed against a base.
 # - Windows code is left out in .cargo/mutants.toml; its mutants run on the Windows test machine, before every delivery
 #   under Windows.
-MUTANTS_PFLICHT="anmelden einschluss stelle datentor modellweg halter dienst peerkanal werkbank-pruefen lauf vorgabe-helfer"
+# frist is in the list because the security crates read and write their sockets with a time limit through it, and a run
+# of `cargo mutants -p <crate>` does not mutate a crate it depends on (decision of 29.11.2026).
+MUTANTS_PFLICHT="anmelden einschluss stelle datentor modellweg halter dienst peerkanal werkbank-pruefen lauf vorgabe-helfer frist"
 
 # The merge base of HEAD and WB_MUTANTS_BASIS, set by mutants_plan; empty means every run is a full run.
 MUTANTS_GABEL=""

@@ -1,0 +1,22 @@
+[package]
+name = "frist"
+version = "0.1.0"
+description = "A socket with a time limit that a signal never ends early: each read and write gets the time left until the end as its limit, and one that EINTR interrupted is tried again while time is left. TCP and Unix sockets; no dependency, no thread, no unsafe."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# The test help (module testhilfe): a bounded source of children and the lock of the tests with children. Off in every
+# delivered build; a crate takes it as a dev-dependency with this feature, and this crate takes itself that way for its own
+# tests (tests/kinder.rs), so a plain `cargo test -p frist` runs them.
+[features]
+testhilfe = []
+
+[dev-dependencies]
+frist = { path = ".", features = ["testhilfe"] }
+
+[lints]
+workspace = true

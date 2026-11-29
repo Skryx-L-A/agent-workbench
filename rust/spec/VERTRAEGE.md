@@ -36,5 +36,6 @@ it refers to the contract listed here.
 | – | `schreibtor` | Every write into the knowledge store goes through one gate. | `rust/spec/schreibtor/` | none yet |
 | – | `paket` | Package build, delivery list and the check command of the installed package. | `rust/spec/paket/` | `werkbank-pruefen` |
 | – | `vorfuehrung` | The demonstration as outside tests: steps, runner and its configuration. | `rust/spec/vorfuehrung/` | none (runner in Python) |
+| – | `frist` | Every reader and writer of a socket with a time limit goes through one adapter: each call gets the time left as its limit, and one that `EINTR` interrupted is tried again while time is left (contract in `rust/crates/frist/README.md`). | crate tests | `frist` |
 
 "none yet" means that the cases exist and no crate of this workspace implements the contract so far.
