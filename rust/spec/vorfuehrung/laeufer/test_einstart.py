@@ -236,6 +236,33 @@ class BuendelOhneTokenpraefix(unittest.TestCase):
             p = subprocess.run(["bash", "-c", "printf '%%s' '%s'" % schritte.ohne_tokenpraefix(wert)], capture_output=True, timeout=10)
             self.assertEqual(p.stdout, wert.encode("utf-8"))
 
+    def test_einzelweg_setzt_nie_ein_rohes_muster_oder_den_rohen_platzhalter_ein(self):
+        # Gesamtlauf auf m1v (29.11.): Der Einzelweg von E4-cloud zeigte `grep -cvE 'gho_...` im Terminal. Jeder Aufruf von `_fmt` auf eine
+        # Vorlage der Befehle traegt Muster und Platzhalter nur ueber ohne_tokenpraefix. Gegenprobe: die alte Zeile 1188 faellt auf.
+        with open(os.path.join(HIER, "drehbuchlib", "schritte.py"), encoding="utf-8") as f:
+            quelle = f.read()
+        roh = re.compile(r'_fmt\(k\["befehle"\][^\n]*(?:muster=c\["token_muster"\]|platzhalter=c\["platzhalter"\])')
+        self.assertEqual(roh.findall(quelle), [])
+        alt = '            z = L.befehl(sid, _fmt(k["befehle"][n], muster=c["token_muster"], platzhalter=c["platzhalter"]),'
+        self.assertEqual(len(roh.findall(alt)), 1, "Gegenprobe: die alte Form wird erkannt")
+
+    def test_einzelweg_befehle_ohne_tokenpraefix_und_byte_gleich_in_der_shell(self):
+        muster, ph = schritte.ohne_tokenpraefix(self.c["token_muster"]), schritte.ohne_tokenpraefix(self.c["platzhalter"])
+        for datei in ("konfig.attrappe.json", "konfig.probelauf.json"):
+            with open(os.path.join(HIER, datei), encoding="utf-8") as f:
+                befehle = json.load(f)["befehle"]
+            for n in schritte.TOKENPRUEFUNGEN + ("cloud_direkt",):
+                with self.subTest(datei=datei, vorlage=n):
+                    v = befehle[n]
+                    self.assertEqual(v.count("{platzhalter}"), v.count("'{platzhalter}'") + v.count("Bearer {platzhalter}'"),
+                                     "Platzhalter nur in einfachen Anfuehrungszeichen")
+                    cmd = schritte._fmt(v, muster=muster, platzhalter=ph, url="https://gw.example:8443")
+                    self.assertNotIn("gho_", cmd.lower())
+                    roh = schritte._fmt(v, muster=self.c["token_muster"], platzhalter=self.c["platzhalter"], url="https://gw.example:8443")
+                    self.assertIn("gho_", roh.lower(), "Gegenprobe: roh stuende das Praefix im Bild")
+        p = subprocess.run(["bash", "-c", "printf '%%s' 'Authorization: Bearer %s'" % ph], capture_output=True, timeout=10)
+        self.assertEqual(p.stdout, ("Authorization: Bearer " + self.c["platzhalter"]).encode("utf-8"), "Kopf von cloud_direkt byte-gleich")
+
     def test_gegenprobe_gepflanztes_token_macht_e4_cloud_rot(self):
         # Entscheidung Punkt 2: Im Buendel-Weg (--nur-cloud, zwei Eingaben) findet das geaenderte Buendel ein Token in der Umgebung der
         # Cloud-Sitzung der Attrappe weiter (Fehler e4-cloud-token-lesbar), und E4-cloud wird rot.

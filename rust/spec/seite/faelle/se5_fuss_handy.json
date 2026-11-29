@@ -1,0 +1,133 @@
+{
+ "beschreibung": "Mit der Ereignisliste des Dienstes (Fortsetzen ist da) stehen bei Handybreite „Beenden“, „Fortsetzen“ und „Schließen“ im Fuß des Fensters „Sitzungen“ in voller Breite mit mindestens 4 px Lücke, ohne gewählte Sitzung und mit einer gewählten, die läuft; kein Text ragt aus seinem Knopf, nichts ist quer scrollbar, auch bei 360 px.",
+ "datensatz": "A",
+ "fenster": {
+  "beruehrung": true,
+  "breite": 375,
+  "hoehe": 667,
+  "mobil": true
+ },
+ "name": "se5_fuss_handy",
+ "regeln": [
+  "SE5",
+  "SE7"
+ ],
+ "schritte": [
+  {
+   "art": "Laden"
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Ereignisliste",
+    "ereignisse": [
+     "Abo",
+     "Antwort",
+     "Beenden",
+     "Einfuegen",
+     "Fortsetzen",
+     "Groesse",
+     "InhaltSuchen",
+     "Loeschen",
+     "OrdnerLesen",
+     "RouteWaehlen",
+     "Starten",
+     "Taste",
+     "Text",
+     "Umbenennen",
+     "Wiederbeleben"
+    ],
+    "fassung": 1
+   }
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Sitzungsliste",
+    "sitzungen": [
+     {
+      "harness": "claude",
+      "id": "s-1",
+      "kunde": "",
+      "modell": "cloud-beispiel",
+      "nr": 1,
+      "route": "cloud",
+      "zustand": "laeuft"
+     },
+     {
+      "code": 0,
+      "harness": "claude",
+      "id": "s-2",
+      "kunde": "",
+      "modell": "cloud-beispiel",
+      "nr": 2,
+      "route": "cloud",
+      "zustand": "beendet"
+     }
+    ]
+   }
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "Neue Sitzung",
+    "rolle": "button"
+   }
+  },
+  {
+   "art": "Testid",
+   "testid": "sitzungen-fenster"
+  },
+  {
+   "art": "Luecke",
+   "mindestens": 4,
+   "testids": [
+    "sitzung-beenden",
+    "sitzung-fortsetzen",
+    "sitzungen-schliessen"
+   ]
+  },
+  {
+   "art": "Layout",
+   "kein_waagerecht": true
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "s-1 · läuft",
+    "rolle": "option"
+   }
+  },
+  {
+   "art": "Luecke",
+   "mindestens": 4,
+   "testids": [
+    "sitzung-beenden",
+    "sitzung-fortsetzen",
+    "sitzungen-schliessen"
+   ]
+  },
+  {
+   "art": "Layout",
+   "kein_waagerecht": true
+  },
+  {
+   "art": "Fenster",
+   "breite": 360,
+   "hoehe": 640
+  },
+  {
+   "art": "Luecke",
+   "mindestens": 4,
+   "testids": [
+    "sitzung-beenden",
+    "sitzung-fortsetzen",
+    "sitzungen-schliessen"
+   ]
+  },
+  {
+   "art": "Layout",
+   "kein_waagerecht": true
+  }
+ ]
+}

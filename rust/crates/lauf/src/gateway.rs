@@ -16,6 +16,16 @@
 //! A new file comes as a temporary file in the same open folder (`O_CREAT|O_EXCL|O_NOFOLLOW`, owner and mode of the old file,
 //! `fsync`) and reaches its name by `renameat` relative to that folder. No step opens a path text that the user could
 //! redirect. The default is written first, the working copy second; when the second fails, the old default comes back.
+//!
+//! `raeumen` (postinst after step 2d, only at an upgrade; decision of the operator, 29.11.2026) takes the old fixed model
+//! [`ALTMODELL`] of the route [`ALT_ROUTE`] out of the working copy, the same way: only when the default carries no model
+//! on that route and the copy carries exactly the old value of the package; any other model stays. Only the bytes of that
+//! one field (with the comma before it) go.
+//!
+//! Two calls of `setzen`, `erneuern` or `raeumen` exclude each other (decision of the operator, 29.11.2026): each takes an exclusive
+//! `flock` on [`SPERRE`] before it reads a file, and holds it until its last write. The second call waits at most
+//! [`FRIST`] and then ends with [`Code::Belegt`] without writing. `zeigen` takes no lock: each file is replaced atomically,
+//! so it reads either the old or the new state of a file.
 
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -23,10 +33,12 @@ use std::io::{Read, Write};
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use einstellungen::json::{self, Wert};
 use einstellungen::{Einstellungen, Routenart};
-use rustix::fs::{AtFlags, FileType, Mode, OFlags};
+use rustix::fs::{AtFlags, FileType, FlockOperation, Mode, OFlags};
+use rustix::io::Errno;
 
 use crate::dateien::modus_von;
 use crate::fehler::Fehler;
@@ -39,11 +51,26 @@ pub const ROUTE: &str = "lokal";
 /// The folder of the data of the package (contract paket): the folder of the user is `<DATEN>/<nutzer>`.
 pub const DATEN: &str = "/var/lib/werkbank";
 
+/// The route whose old fixed model `raeumen` takes out of the working copy (decision of the operator, 29.11.2026).
+pub const ALT_ROUTE: &str = "copilot";
+
+/// The fixed model that the first-start profile of the old package gave the route [`ALT_ROUTE`].
+pub const ALTMODELL: &str = "gpt-6-luna";
+
 /// The first-start profile, the template of the default (postinst step 2d).
 pub const VORLAGE: &str = "/usr/share/werkbank/probelauf/erststart.json";
 
 /// The name of the working copy in the folder of the user.
 const KOPIE_NAME: &str = "einstellungen.json";
+
+/// The lock file of `setzen` and `erneuern`, next to the default: `root:root` 0600, made without following a link.
+pub const SPERRE: &str = "/etc/werkbank/gateway.lock";
+
+/// How long a second call waits for the lock before it ends with [`Code::Belegt`] (as the lock of the folder marks).
+pub const FRIST: Duration = Duration::from_secs(5);
+
+/// The pause between two tries of the lock.
+const TAKT: Duration = Duration::from_millis(100);
 
 /// The largest file in bytes (the limit of contract 2).
 const DATEI_MAX: u64 = 65_536;
@@ -66,6 +93,9 @@ pub enum Code {
     Unsicher,
     /// 74: writing failed; everything is as before.
     Schreiben,
+    /// 75: another call of `setzen`, `erneuern` or `raeumen` held the lock longer than [`FRIST`]; nothing read, nothing written
+    /// (`EX_TEMPFAIL` of sysexits: a passing state, the call may be repeated).
+    Belegt,
     /// 77: not root.
     KeinRoot,
     /// 78: the working copy would not pass the check of `lauf` with the new value either (another deviation).
@@ -84,6 +114,7 @@ impl Code {
             Code::Halb => 70,
             Code::Unsicher => 72,
             Code::Schreiben => 74,
+            Code::Belegt => 75,
             Code::KeinRoot => 77,
             Code::Abweichend => 78,
         }
@@ -94,7 +125,7 @@ impl Code {
     pub fn satz(self) -> &'static str {
         match self {
             Code::Aufruf => {
-                "Aufruf: werkbank-gateway setzen [--nutzer <name>] <adresse> [<modell>] | zeigen | erneuern"
+                "Aufruf: werkbank-gateway setzen [--nutzer <name>] <adresse> [<modell>] | zeigen | erneuern | raeumen"
             }
             Code::Form => {
                 "Adresse oder Modell haben nicht die Form der Route lokal (Vertrag 2); nichts geaendert"
@@ -112,6 +143,9 @@ impl Code {
                 "eine Datei oder ein Ordner ist ein Verweis, gehoert einem anderen, ist fuer andere schreibbar oder nicht lesbar; nichts geaendert"
             }
             Code::Schreiben => "Schreiben gescheitert; nichts geaendert",
+            Code::Belegt => {
+                "ein anderer Aufruf von werkbank-gateway haelt die Sperre; nichts geaendert, bitte wiederholen"
+            }
             Code::KeinRoot => "nur als root (sudo werkbank-gateway ...); nichts geaendert",
             Code::Abweichend => {
                 "die Arbeitskopie weicht von der Vorgabe ab (Pruefung von lauf); nichts geaendert"
@@ -139,6 +173,10 @@ pub struct Orte {
     pub zweiter: Option<u32>,
     /// Owner and group of a default that `erneuern` makes new (root:root in the delivered build).
     pub neu_eigner: (u32, u32),
+    /// The lock file of `setzen` and `erneuern` ([`SPERRE`] in the delivered build).
+    pub sperre: PathBuf,
+    /// How long a call waits for the lock ([`FRIST`] in the delivered build).
+    pub frist: Duration,
 }
 
 impl Orte {
@@ -153,6 +191,8 @@ impl Orte {
             vorlage: PathBuf::from(VORLAGE),
             zweiter: None,
             neu_eigner: (0, 0),
+            sperre: PathBuf::from(SPERRE),
+            frist: FRIST,
         }
     }
 }
@@ -205,8 +245,8 @@ fn teile(pfad: &Path) -> Result<(Vec<&OsStr>, &OsStr), Code> {
     Ok((ordner.to_vec(), name))
 }
 
-fn fehler_von(e: rustix::io::Errno) -> Code {
-    if e == rustix::io::Errno::NOENT {
+fn fehler_von(e: Errno) -> Code {
+    if e == Errno::NOENT {
         Code::Fehlt
     } else {
         Code::Unsicher
@@ -383,6 +423,61 @@ pub fn kopie_gut(art: FileType, eigner: u32, modus: u32, uid: u32) -> bool {
     art == FileType::RegularFile && eigner == uid && modus & 0o022 == 0
 }
 
+/// The rule for the lock file: a regular file of root (or of the second owner of a test) that neither the group nor others
+/// may read or write. A lock file that others may open would let them hold the lock and stop every call of the admin.
+#[must_use]
+pub fn sperre_gut(art: FileType, eigner: u32, modus: u32, zweiter: Option<u32>) -> bool {
+    let fuer_andere = modus & 0o077 != 0;
+    vorgabe::datei_gut(art, eigner, modus, zweiter) && !fuer_andere
+}
+
+/// The held lock of `setzen` and `erneuern`: the open lock file with its `flock`. It holds as long as the value lives; it is
+/// neither `Clone` nor `Copy`. Every function that reads or writes under the lock takes `&Sperre`, so the lock cannot be
+/// let go before the last write without the call failing to build.
+#[derive(Debug)]
+struct Sperre {
+    _fd: OwnedFd,
+}
+
+/// Takes the exclusive lock of `setzen` and `erneuern`. The folder of [`Orte::sperre`] is opened by the rule of a folder
+/// above the default; the lock file in it with `O_CREAT|O_NOFOLLOW` and mode 0600 (a link in its place ends the open, its
+/// target is never made or touched), then checked by [`sperre_gut`]. `flock` is tried every [`TAKT`] until
+/// [`Orte::frist`] is over.
+///
+/// # Errors
+/// [`Code::Belegt`] when another call holds the lock past the time; [`Code::Unsicher`] for a link, another kind, owner or
+/// mode; [`Code::Fehlt`] when the folder is missing; [`Code::Schreiben`] when `flock` fails in another way.
+fn sperren(orte: &Orte) -> Result<Sperre, Code> {
+    let (ordner_teile, name) = teile(&orte.sperre)?;
+    let ordner = ordner_gehen(&orte.wurzel, &ordner_teile, orte.zweiter)?;
+    let fd = rustix::fs::openat(
+        &ordner,
+        name,
+        OFlags::RDONLY
+            .union(OFlags::CREATE)
+            .union(OFlags::NOFOLLOW)
+            .union(OFlags::CLOEXEC)
+            .union(OFlags::NONBLOCK),
+        Mode::from_raw_mode(0o600),
+    )
+    .map_err(fehler_von)?;
+    let (art, eigner, _, modus) = art_von(&fd)?;
+    if !sperre_gut(art, eigner, modus, orte.zweiter) {
+        return Err(Code::Unsicher);
+    }
+    let ende = Instant::now() + orte.frist;
+    loop {
+        // the rest of the time, not a comparison of two instants (as the lock of the folder marks)
+        let offen = !ende.saturating_duration_since(Instant::now()).is_zero();
+        match rustix::fs::flock(&fd, FlockOperation::NonBlockingLockExclusive) {
+            Ok(()) => return Ok(Sperre { _fd: fd }),
+            Err(Errno::WOULDBLOCK | Errno::INTR) if offen => std::thread::sleep(TAKT),
+            Err(Errno::WOULDBLOCK) => return Err(Code::Belegt),
+            Err(_) => return Err(Code::Schreiben),
+        }
+    }
+}
+
 /// Reads the working copy of `nutzer` (uid `uid`) through descriptors: the folders down to `daten` by the rule of the
 /// default, then the folder of the user (owned by `uid`, not writable by group or others), then the file (regular, owned
 /// by `uid`, not writable by group or others).
@@ -401,6 +496,11 @@ fn kopie_lesen(orte: &Orte, nutzer: &str, uid: u32) -> Result<Offen, Code> {
 
 /// The fields of the route `lokal` in the value tree of a settings file.
 fn lokal_felder(wert: &mut Wert) -> Option<&mut Vec<(String, Wert)>> {
+    route_felder(wert, ROUTE)
+}
+
+/// The fields of the route with `schluessel` `route` in the value tree of a settings file.
+fn route_felder<'a>(wert: &'a mut Wert, route: &str) -> Option<&'a mut Vec<(String, Wert)>> {
     let Wert::Objekt(felder) = wert else {
         return None;
     };
@@ -408,7 +508,7 @@ fn lokal_felder(wert: &mut Wert) -> Option<&mut Vec<(String, Wert)>> {
         return None;
     };
     routen.iter_mut().find_map(|r| match r {
-        Wert::Objekt(f) if json::feld(f, "schluessel") == Some(&Wert::Text(ROUTE.into())) => {
+        Wert::Objekt(f) if json::feld(f, "schluessel") == Some(&Wert::Text(route.into())) => {
             Some(f)
         }
         _ => None,
@@ -469,6 +569,82 @@ pub fn ersetzt(text: &[u8], ziel: &str, modell: Option<&str>) -> Result<Vec<u8>,
     match modell {
         Some(m) => feld_ersetzt(&text, "modell", m),
         None => Ok(text),
+    }
+}
+
+/// The text `text` without the field `feld` (with the text value `alt`) of the route `route`, and nothing else changed: the
+/// field goes with the comma before it and the whitespace between. Each place of the field is tried, and exactly one must
+/// give the old value tree without this field. A field without a comma before it (the first of its object) is not found.
+fn feld_entfernt(text: &[u8], route: &str, feld: &str, alt: &str) -> Result<Vec<u8>, Code> {
+    let mut wert = json::lesen(text).map_err(|_| Code::Fehlt)?;
+    let felder = route_felder(&mut wert, route).ok_or(Code::Fehlt)?;
+    let Some(i) = felder
+        .iter()
+        .position(|(n, w)| n == feld && *w == Wert::Text(alt.into()))
+    else {
+        return Err(Code::Fehlt);
+    };
+    felder.remove(i);
+    let schluessel = json::text_schreiben(feld);
+    let wert_text = json::text_schreiben(alt);
+    let leer = |z: &u8| matches!(z, b' ' | b'\t' | b'\n' | b'\r');
+    let mut treffer = Vec::new();
+    for start in 0..text.len() {
+        if !text[start..].starts_with(schluessel.as_bytes()) {
+            continue;
+        }
+        let rest = &text[start + schluessel.len()..];
+        let rest = &rest[rest.iter().take_while(|z| leer(z)).count()..];
+        let Some(rest) = rest.strip_prefix(b":") else {
+            continue;
+        };
+        let rest = &rest[rest.iter().take_while(|z| leer(z)).count()..];
+        if !rest.starts_with(wert_text.as_bytes()) {
+            continue;
+        }
+        let ende = text.len() - rest.len() + wert_text.len();
+        let davor = text[..start].iter().rev().take_while(|z| leer(z)).count();
+        let Some(komma) = (start - davor).checked_sub(1) else {
+            continue;
+        };
+        if text[komma] != b',' {
+            continue;
+        }
+        let mut kandidat = text[..komma].to_vec();
+        kandidat.extend_from_slice(&text[ende..]);
+        if json::lesen(&kandidat).as_ref() == Ok(&wert) {
+            treffer.push(kandidat);
+        }
+    }
+    if treffer.len() == 1 {
+        Ok(treffer.remove(0))
+    } else {
+        Err(Code::Fehlt)
+    }
+}
+
+/// The new working copy without the old fixed model, or `None` when the situation is another one (decision of the operator,
+/// 29.11.2026). Only when the route [`ALT_ROUTE`] of the default carries no `modell` and that of the working copy carries
+/// exactly [`ALTMODELL`]: then only this field goes, and the new copy must pass the check of `lauf` against the default.
+/// Any other model stays, someone set it.
+///
+/// # Errors
+/// [`Code::Fehlt`] when a file breaks contract 2 or the field is not at exactly one place with a comma before it;
+/// [`Code::Form`] when the default carries a model with `auto`; [`Code::Abweichend`] when the new copy still deviates.
+pub fn ohne_altmodell(vorgabe_text: &[u8], kopie_text: &[u8]) -> Result<Option<Vec<u8>>, Code> {
+    let ev = einstellungen::lesen(vorgabe_text).map_err(|_| Code::Fehlt)?;
+    let ek = einstellungen::lesen(kopie_text).map_err(|_| Code::Fehlt)?;
+    let vorgabe_ohne = ev.route(ALT_ROUTE).is_some_and(|r| r.modell().is_none());
+    let kopie_alt = ek.route(ALT_ROUTE).and_then(|r| r.modell()) == Some(ALTMODELL);
+    if !vorgabe_ohne || !kopie_alt {
+        return Ok(None);
+    }
+    let neu = feld_entfernt(kopie_text, ALT_ROUTE, "modell", ALTMODELL)?;
+    let en = einstellungen::lesen(&neu).map_err(|_| Code::Fehlt)?;
+    match vorgabe::pruefen(&ev, &en) {
+        Ok(()) => Ok(Some(neu)),
+        Err(Fehler::VorgabeKaputt) => Err(Code::Form),
+        Err(_) => Err(Code::Abweichend),
     }
 }
 
@@ -560,8 +736,9 @@ fn umbenennen(ordner: &OwnedFd, tmp: &OsStr, name: &OsStr) -> Result<(), Code> {
 }
 
 /// Writes the new default and the new working copy (only those whose bytes change): default first, then the working copy;
-/// when the second fails, the old default comes back.
+/// when the second fails, the old default comes back. Only under the lock.
 fn paar_schreiben(
+    _sperre: &Sperre,
     vorgabe_alt: &Offen,
     vorgabe_neu: &[u8],
     kopie_alt: &Offen,
@@ -637,11 +814,25 @@ fn paar_schreiben(
 }
 
 /// The command `setzen`: target (and model) of the route `lokal` in the default and in the working copy of the user of
-/// `lauf.json`, both the same. The caller checks root first.
+/// `lauf.json`, both the same. The caller checks root first. The lock ([`sperren`]) comes before the first read and holds
+/// until the end of the call.
 ///
 /// # Errors
 /// The codes of [`Code`].
 pub fn setzen(
+    orte: &Orte,
+    angabe: Option<&str>,
+    sudo: Option<&str>,
+    ziel: &str,
+    modell: Option<&str>,
+) -> Result<Ausgang, Code> {
+    let sperre = sperren(orte)?;
+    setzen_gesperrt(&sperre, orte, angabe, sudo, ziel, modell)
+}
+
+/// `setzen` under the lock: every read and the write.
+fn setzen_gesperrt(
+    sperre: &Sperre,
     orte: &Orte,
     angabe: Option<&str>,
     sudo: Option<&str>,
@@ -658,7 +849,7 @@ pub fn setzen(
         return Ok(Ausgang::Unveraendert);
     }
     let (ziel_alt, modell_alt) = lokal_werte(&vorgabe_alt.bytes).ok_or(Code::Fehlt)?;
-    paar_schreiben(&vorgabe_alt, &vorgabe_neu, &kopie_alt, &kopie_neu)?;
+    paar_schreiben(sperre, &vorgabe_alt, &vorgabe_neu, &kopie_alt, &kopie_neu)?;
     Ok(Ausgang::Gesetzt {
         ziel_alt,
         modell_alt,
@@ -703,12 +894,31 @@ pub enum Erneuert {
 }
 
 /// The command `erneuern` (postinst step 2d): writes the template as the default and keeps target and model of the route
-/// `lokal` of the old default, when it has valid ones that the template takes.
+/// `lokal` of the old default, when it has valid ones that the template takes. Under the lock of `setzen` ([`sperren`]).
 ///
 /// # Errors
-/// [`Code::Fehlt`] when the template is missing or broken; [`Code::Unsicher`] when the template, the old default or a
-/// folder above breaks the rules; [`Code::Schreiben`] when writing fails.
+/// [`Code::Fehlt`] when the template is missing or broken; [`Code::Unsicher`] when the template, the old default, the lock
+/// file or a folder above breaks the rules; [`Code::Schreiben`] when writing fails; [`Code::Belegt`] when another call
+/// holds the lock.
 pub fn erneuern(orte: &Orte) -> Result<Erneuert, Code> {
+    let sperre = sperren(orte)?;
+    erneuern_gesperrt(&sperre, orte)
+}
+
+/// Writes `neu` as the default `name` in the open folder (`root:root` 0644 in the delivered build). Only under the lock.
+fn vorgabe_ersetzen(
+    _sperre: &Sperre,
+    ordner: &OwnedFd,
+    name: &OsStr,
+    neu: &[u8],
+    eigner: (u32, u32),
+) -> Result<(), Code> {
+    let tmp = temp_schreiben(ordner, name, neu, eigner, 0o644)?;
+    umbenennen(ordner, &tmp, name).inspect_err(|_| weg(ordner, &tmp))
+}
+
+/// `erneuern` under the lock: the read of the template and the old default, and the write.
+fn erneuern_gesperrt(sperre: &Sperre, orte: &Orte) -> Result<Erneuert, Code> {
     let vorlage = root_datei(&orte.wurzel, &orte.vorlage, orte.zweiter)?;
     mit_lokal(&vorlage.bytes)?;
     let (ordner_teile, name) = teile(&orte.vorgabe)?;
@@ -740,21 +950,63 @@ pub fn erneuern(orte: &Orte) -> Result<Erneuert, Code> {
     match alt {
         Some(o) if o.bytes == neu => Ok(Erneuert::Unveraendert),
         Some(o) => {
-            let tmp = temp_schreiben(&o.ordner, &o.name, &neu, orte.neu_eigner, 0o644)?;
-            umbenennen(&o.ordner, &tmp, &o.name).inspect_err(|_| weg(&o.ordner, &tmp))?;
+            vorgabe_ersetzen(sperre, &o.ordner, &o.name, &neu, orte.neu_eigner)?;
             Ok(art)
         }
         None => {
             let ordner = ordner_gehen(&orte.wurzel, &ordner_teile, orte.zweiter)?;
-            let tmp = temp_schreiben(&ordner, name, &neu, orte.neu_eigner, 0o644)?;
-            umbenennen(&ordner, &tmp, name).inspect_err(|_| weg(&ordner, &tmp))?;
+            vorgabe_ersetzen(sperre, &ordner, name, &neu, orte.neu_eigner)?;
             Ok(art)
         }
     }
 }
 
+/// What `raeumen` did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Geraeumt {
+    /// The field `modell` of the route [`ALT_ROUTE`] is out of the working copy.
+    Entfernt,
+    /// Another situation: nothing written.
+    Belassen,
+}
+
+/// The command `raeumen` (postinst after step 2d, only at an upgrade; decision of the operator, 29.11.2026): takes the old
+/// fixed model of the route [`ALT_ROUTE`] out of the working copy of the user of `lauf.json` ([`ohne_altmodell`]). Under the
+/// lock of `setzen` ([`sperren`]), through descriptors, with owner, group and mode of the old file. The caller checks root
+/// first.
+///
+/// # Errors
+/// The codes of [`Code`]; every code means: nothing written.
+pub fn raeumen(orte: &Orte, sudo: Option<&str>) -> Result<Geraeumt, Code> {
+    let sperre = sperren(orte)?;
+    raeumen_gesperrt(&sperre, orte, sudo)
+}
+
+/// `raeumen` under the lock: every read and the write.
+fn raeumen_gesperrt(sperre: &Sperre, orte: &Orte, sudo: Option<&str>) -> Result<Geraeumt, Code> {
+    let konfig = konfig_lesen(orte)?;
+    let (nutzer, uid) = nutzer_aus(&konfig, &orte.daten)?;
+    nutzer_waehlen(&nutzer, None, sudo)?;
+    let v = root_datei(&orte.wurzel, &orte.vorgabe, orte.zweiter)?;
+    let k = kopie_lesen(orte, &nutzer, uid)?;
+    match ohne_altmodell(&v.bytes, &k.bytes)? {
+        Some(neu) => {
+            kopie_ersetzen(sperre, &k, &neu)?;
+            Ok(Geraeumt::Entfernt)
+        }
+        None => Ok(Geraeumt::Belassen),
+    }
+}
+
+/// Writes `neu` as the working copy `alt` in its open folder, with its owner, group and mode. Only under the lock.
+fn kopie_ersetzen(_sperre: &Sperre, alt: &Offen, neu: &[u8]) -> Result<(), Code> {
+    let tmp = temp_schreiben(&alt.ordner, &alt.name, neu, (alt.uid, alt.gid), alt.modus)?;
+    umbenennen(&alt.ordner, &tmp, &alt.name).inspect_err(|_| weg(&alt.ordner, &tmp))
+}
+
 /// One call of the command: `args` without the program name, `euid` the effective uid, `sudo` the value of `SUDO_USER`.
-/// Usage (64) comes before the check of root (77), as with `werkbank-ca-zulassung`; `zeigen` needs no root. The text goes
+/// Usage (64) comes before the check of root (77), as with `werkbank-ca-zulassung`; `zeigen` needs no root and takes no
+/// lock. The text goes
 /// to standard output, also with a code: `zeigen` prints its four lines when the pairs differ (78).
 pub fn befehl(
     args: &[OsString],
@@ -803,6 +1055,18 @@ fn befehl_text(
                 Erneuert::Unveraendert => "vorgabe.json unveraendert\n",
             }
             .to_string();
+            Ok(())
+        }
+        ["raeumen"] => {
+            if euid != 0 {
+                return Err(Code::KeinRoot);
+            }
+            *aus = match raeumen(orte, sudo)? {
+                Geraeumt::Entfernt => format!(
+                    "werkbank-gateway: altes Modell {ALTMODELL} der Route {ALT_ROUTE} aus der Arbeitskopie entfernt\n"
+                ),
+                Geraeumt::Belassen => "werkbank-gateway: Arbeitskopie belassen\n".to_string(),
+            };
             Ok(())
         }
         ["setzen", rest @ ..] => {

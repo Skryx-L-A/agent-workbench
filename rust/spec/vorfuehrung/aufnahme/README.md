@@ -24,4 +24,5 @@ Fassung.
 | 6 | Größe des Rasters (Zeilen) hat sich geändert |
 | 8 | Größe der Sitzung nicht lesbar: Das Raster zeigte nie Zeilen. Das gilt auch bei einer kurzen Sitzung mit gesendeter Gegenprobe; die Aufnahme zeigt die Sitzung dann nicht |
 
-- **Test:** `python3 -I -B test_aufnahme_urteil.py`. Er prüft `urteil` ohne Playwright, auch den Fall der kurzen Sitzung (rc 10).
+- **Raster lesen** (Entscheid des Betreibers, 29.11.2026): Der Rekorder liest die Zeilen über die vertraglichen Merkmale des Vertrags `seite` (SE7): `[data-testid="terminal-raster"] [data-testid^="terminal-zeile-"]`, Text je Zeile ist `textContent`. alt: „`#raster-inhalt .raster-zeile`“. Grund: Seit dem Umbau der Ansicht vom 26.11.2026 ist `raster-inhalt` nur eine Klasse; in den Gesamtläufen auf m1u und m1v fand der Rekorder darum 0 Zeilen und endete mit rc 8.
+- **Test:** `python3 -I -B test_aufnahme_urteil.py` und `test_aufnahme_merkmale.py`. Der erste prüft `urteil` ohne Playwright, auch den Fall der kurzen Sitzung (rc 10). Der zweite liest die Merkmale aus den Quellen der Ansicht und aus dem Vertrag.

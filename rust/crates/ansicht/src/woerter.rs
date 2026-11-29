@@ -20,6 +20,18 @@ pub const MODELL: &str = "Modell";
 pub const KEIN_MODELL: &str = "kein Modell";
 /// The text of the error field when submitting without a waehlbar model; no start goes out (SE6.4, Nachtrag 29.11.2026).
 pub const KEIN_MODELL_WAEHLBAR: &str = "Für diese Route ist gerade kein Modell wählbar";
+/// The heading of the error field when the service answered: a rejection (answer 422 of `/starten`, frame 0x07), and a picture
+/// of the stream that cannot be read (B71). The announcement of a rejection is `Abgelehnt: <text>` (contract `seite`, SE3 point 3).
+pub const ABGELEHNT: &str = "Abgelehnt";
+/// The heading of the error field when the view itself refused a start and nothing went to the service, today submitting
+/// without a waehlbar model; the announcement is `Nicht gestartet: <reason>` (B71, contract `seite`, Nachtrag 29.11.2026).
+pub const NICHT_GESTARTET: &str = "Nicht gestartet";
+/// The heading of the error field when nobody refused and no answer says whether a start arrived: no connection at the start
+/// (`netz`), another status of `/starten` (`http_<n>`) and frame 0x08; the text is [`OB_DER_START_ANKAM`], the announcement
+/// `Keine Antwort: <text>` (B71, contract `seite`, Nachtrag 29.11.2026 "Keine Antwort").
+pub const KEINE_ANTWORT: &str = "Keine Antwort";
+/// The text of the error field under [`KEINE_ANTWORT`]: the list of the sessions is where the person sees whether the start arrived.
+pub const OB_DER_START_ANKAM: &str = "Ob der Start ankam, zeigt die Liste der Sitzungen.";
 /// The thinking level of a new session in the window "Sitzungen" (today `gruppe.effort`).
 pub const DENKSTUFE: &str = "Denkstufe";
 /// The effort in the settings of the admins (limits); today's app has no word for them.

@@ -35,11 +35,12 @@ const DATEI: [&str; 4] = ["pfad", "groesse", "sha256", "art"];
 const RESERVIERT: [&str; 4] = ["con", "prn", "aux", "nul"];
 
 /// The files every Ubuntu manifest must list, with their kind.
-pub const PFLICHT: [(&str, &str); 33] = [
+pub const PFLICHT: [(&str, &str); 34] = [
     ("usr/bin/werkbank-probelauf", "programm"),
     ("usr/bin/werkbank-pruefen", "programm"),
     ("usr/bin/werkbank-ordnermarke", "programm"),
     ("usr/bin/werkbank-ca-zulassung", "programm"),
+    ("usr/bin/werkbank-gateway", "programm"),
     ("usr/lib/werkbank/werkbank-lauf", "programm"),
     ("usr/lib/werkbank/werkbank-lauf-kind", "programm"),
     ("usr/lib/werkbank/werkbank-kern", "dienst"),

@@ -91,6 +91,7 @@ pub(crate) fn sitzungen(a: A) -> Element {
     let f = k.start.clone();
     let sitzungen = k.sitzungen.clone();
     let fehler = k.fehler.clone();
+    let fehler_marke = k.fehler_marke();
     let verwaltung = k.zeigt("B11");
     let modellwahl = k.modellwahl.clone();
     drop(k);
@@ -274,7 +275,7 @@ pub(crate) fn sitzungen(a: A) -> Element {
                     div { class: "form-fuss",
                         button { class: "knopf-voll", r#type: "submit", "data-testid": "sitzung-start", "Starten" }
                     }
-                    {fehlerfeld(fehler.as_ref())}
+                    {fehlerfeld(fehler.as_ref(), fehler_marke)}
                 }
             }
             div { class: "fenster-fuss",

@@ -111,7 +111,7 @@
   {
    "art": "Ansagen",
    "erwartet": [
-    "Für diese Route ist gerade kein Modell wählbar"
+    "Nicht gestartet: Für diese Route ist gerade kein Modell wählbar"
    ]
   },
   {
@@ -128,6 +128,11 @@
    "art": "Testid",
    "testid": "fehler-text",
    "text": "Für diese Route ist gerade kein Modell wählbar"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-marke",
+   "text": "Nicht gestartet"
   },
   {
    "art": "Waehle",

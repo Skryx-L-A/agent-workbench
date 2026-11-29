@@ -213,6 +213,8 @@ pub struct Kern {
     /// Counts the rejections of a start or a frame 7 that filled the error field; the view brings the field into sight once
     /// per step of it, also when the same rejection comes again ([`Kern::fehler_nr`]).
     fehler_nr: u64,
+    /// The heading of the error field ([`Kern::fehler_marke`]).
+    fehler_marke: &'static str,
     /// The connection.
     pub verbindung: Verbindung,
     /// The start form.
@@ -271,6 +273,7 @@ impl Default for Kern {
             gemeldet: HashMap::new(),
             fehler: None,
             fehler_nr: 0,
+            fehler_marke: crate::woerter::ABGELEHNT,
             verbindung: Verbindung::Warte,
             start: Startform::default(),
             empfang: None,
@@ -372,13 +375,10 @@ impl Kern {
         match art {
             ART_NACHRICHT => self.nachricht(&j, groesse),
             ART_ABLEHNUNG => self.ablehnung(&j),
-            ART_FEHLER => {
-                if let Some(code) = j.get("fehler").and_then(Value::as_str) {
-                    self.fehler =
-                        Some((code.to_owned(), "Verbindung mit Fehler beendet".to_owned()));
-                }
-                Vec::new()
-            }
+            ART_FEHLER => match j.get("fehler").and_then(Value::as_str) {
+                Some(code) => self.keine_antwort(code.to_owned()),
+                None => Vec::new(),
+            },
             _ => Vec::new(),
         }
     }
@@ -397,6 +397,7 @@ impl Kern {
                     e.code().to_owned(),
                     "Bild der Verbindung nicht lesbar".to_owned(),
                 ));
+                self.fehler_marke = crate::woerter::ABGELEHNT;
                 return vec![Wirkung::StromZu];
             }
             // an invalid frame changes nothing (RA10)
@@ -852,23 +853,56 @@ impl Kern {
                     .map(|(_, t)| (*t).to_owned())
             })
             .unwrap_or_else(|| code.clone());
-        self.fehler_zeigen(code, text.clone());
-        vec![Wirkung::Ansage(format!("Abgelehnt: {text}"))]
+        self.fehler_zeigen(code, text.clone(), crate::woerter::ABGELEHNT);
+        vec![Wirkung::Ansage(format!(
+            "{}: {text}",
+            crate::woerter::ABGELEHNT
+        ))]
     }
 
     /// Submitting without a waehlbar model (SE6.4, Nachtrag 29.11.2026): no `POST /starten`; the error field shows the code
-    /// `modellwahl.kein_waehlbares_modell` of the service with [`crate::woerter::KEIN_MODELL_WAEHLBAR`] and comes into sight like a
-    /// rejection (B71), and the text is announced.
+    /// `modellwahl.kein_waehlbares_modell` of the service with [`crate::woerter::KEIN_MODELL_WAEHLBAR`] under the heading
+    /// [`crate::woerter::NICHT_GESTARTET`], not "Abgelehnt", because no service refused (B71, Nachtrag 29.11.2026). It comes into
+    /// sight like a rejection, and `Nicht gestartet: <text>` is announced.
     pub fn kein_modell(&mut self) -> Vec<Wirkung> {
         let text = crate::woerter::KEIN_MODELL_WAEHLBAR.to_owned();
-        self.fehler_zeigen("modellwahl.kein_waehlbares_modell".to_owned(), text.clone());
-        vec![Wirkung::Ansage(text)]
+        self.fehler_zeigen(
+            "modellwahl.kein_waehlbares_modell".to_owned(),
+            text.clone(),
+            crate::woerter::NICHT_GESTARTET,
+        );
+        vec![Wirkung::Ansage(format!(
+            "{}: {text}",
+            crate::woerter::NICHT_GESTARTET
+        ))]
     }
 
-    /// Fills the error field with a rejection and asks the view to bring it into sight.
-    fn fehler_zeigen(&mut self, code: String, text: String) {
+    /// No connection at the start (`netz`), another status of `/starten` (`http_<n>`) or frame 0x08 with the code `code`: nobody
+    /// refused, and no answer says whether the start arrived. The error field shows the code under the heading
+    /// [`crate::woerter::KEINE_ANTWORT`] with the text [`crate::woerter::OB_DER_START_ANKAM`], neither "Abgelehnt" nor "Nicht
+    /// gestartet"; it comes into sight like a rejection, and `Keine Antwort: <text>` is announced (B71, Nachtrag 29.11.2026).
+    fn keine_antwort(&mut self, code: String) -> Vec<Wirkung> {
+        let text = crate::woerter::OB_DER_START_ANKAM;
+        self.fehler_zeigen(code, text.to_owned(), crate::woerter::KEINE_ANTWORT);
+        vec![Wirkung::Ansage(format!(
+            "{}: {text}",
+            crate::woerter::KEINE_ANTWORT
+        ))]
+    }
+
+    /// Fills the error field with a rejection under the heading `marke` and asks the view to bring it into sight.
+    fn fehler_zeigen(&mut self, code: String, text: String, marke: &'static str) {
         self.fehler = Some((code, text));
+        self.fehler_marke = marke;
         self.fehler_nr += 1;
+    }
+
+    /// The heading of the error field (B71): [`crate::woerter::NICHT_GESTARTET`] when the view itself refused the start and the
+    /// service never answered, [`crate::woerter::KEINE_ANTWORT`] when no answer says whether a start arrived ([`Kern::start_antwort`]
+    /// without 200 or 422, frame 0x08), else [`crate::woerter::ABGELEHNT`].
+    #[must_use]
+    pub fn fehler_marke(&self) -> &'static str {
+        self.fehler_marke
     }
 
     /// The number of rejections so far: when it grew, the view scrolls the error field into sight with the smallest
@@ -896,8 +930,7 @@ impl Kern {
                 } else {
                     format!("http_{status}")
                 };
-                self.fehler_zeigen(code, "Start gescheitert".to_owned());
-                vec![Wirkung::Ansage("Start gescheitert".into())]
+                self.keine_antwort(code)
             }
         }
     }
@@ -1139,7 +1172,9 @@ mod tests {
         let mut k = Kern::default();
         assert_eq!(
             k.kein_modell(),
-            vec![Wirkung::Ansage(crate::woerter::KEIN_MODELL_WAEHLBAR.into())]
+            vec![Wirkung::Ansage(
+                "Nicht gestartet: Für diese Route ist gerade kein Modell wählbar".into()
+            )]
         );
         assert_eq!(
             k.fehler,
@@ -1148,8 +1183,67 @@ mod tests {
                 "Für diese Route ist gerade kein Modell wählbar".into()
             ))
         );
+        // no service refused: the heading is "Nicht gestartet" (B71, Nachtrag 29.11.2026)
+        assert_eq!(k.fehler_marke(), "Nicht gestartet");
         // like a rejection the error field comes into sight (B71)
         assert_eq!(k.fehler_nr(), 1);
+    }
+
+    #[test]
+    fn only_a_refusal_of_the_view_itself_is_not_started_every_answer_of_the_service_is_rejected() {
+        type Fall = (fn(&mut Kern), &'static str);
+        let mut k = Kern::default();
+        assert_eq!(k.fehler_marke(), "Abgelehnt");
+        k.kein_modell();
+        assert_eq!(k.fehler_marke(), "Nicht gestartet");
+        // an answer 422 of the service after it: "Abgelehnt" again, also for the same code
+        let w = k.start_antwort(
+            422,
+            Some(&json!({"grund": "modellwahl.keine_waehlbar", "code": "modellwahl.kein_waehlbares_modell"})),
+        );
+        assert_eq!(k.fehler_marke(), "Abgelehnt");
+        assert!(matches!(&w[..], [Wirkung::Ansage(t)] if t.starts_with("Abgelehnt: ")));
+        // frame 7 is an answer of the service; another status, no connection and frame 8 are no answer (Nachtrag "Keine Antwort")
+        let fremd: [Fall; 4] = [
+            (
+                |k| {
+                    k.rahmen(
+                        ART_ABLEHNUNG,
+                        br#"{"grund":"taste_unbekannt"}"#,
+                        0.0,
+                        (2, 1),
+                    );
+                },
+                "Abgelehnt",
+            ),
+            (
+                |k| {
+                    k.start_antwort(500, None);
+                },
+                "Keine Antwort",
+            ),
+            (
+                |k| {
+                    k.start_antwort(0, None);
+                },
+                "Keine Antwort",
+            ),
+            (
+                |k| {
+                    k.rahmen(ART_FEHLER, br#"{"fehler":"zu"}"#, 0.0, (2, 1));
+                },
+                "Keine Antwort",
+            ),
+        ];
+        for (f, marke) in fremd {
+            k.kein_modell();
+            f(&mut k);
+            assert_eq!(k.fehler_marke(), marke);
+        }
+        // a start that worked: the next refusal of the view says "Nicht gestartet" again
+        k.start_antwort(200, Some(&json!({"sitzung": "s-1"})));
+        k.kein_modell();
+        assert_eq!(k.fehler_marke(), "Nicht gestartet");
     }
 
     #[test]
@@ -1168,12 +1262,66 @@ mod tests {
         k.start_antwort(200, Some(&json!({"sitzung": "s-4"})));
         assert_eq!(k.fehler, None);
         k.start_antwort(0, None);
-        assert_eq!(k.fehler, Some(("netz".into(), "Start gescheitert".into())));
+        assert_eq!(
+            k.fehler,
+            Some((
+                "netz".into(),
+                "Ob der Start ankam, zeigt die Liste der Sitzungen.".into()
+            ))
+        );
         k.rahmen(ART_FEHLER, br#"{"fehler":"zu"}"#, 0.0, (2, 1));
         assert_eq!(
             k.fehler,
-            Some(("zu".into(), "Verbindung mit Fehler beendet".into()))
+            Some((
+                "zu".into(),
+                "Ob der Start ankam, zeigt die Liste der Sitzungen.".into()
+            ))
         );
+    }
+
+    /// Nachtrag 29.11.2026 "Keine Antwort": no connection, another status and frame 0x08 show the code under "Keine Antwort"
+    /// with the sentence on the list of the sessions, announce it and bring the field into sight; nobody refused.
+    #[test]
+    fn without_an_answer_the_error_field_says_keine_antwort_and_points_to_the_list() {
+        let satz = "Ob der Start ankam, zeigt die Liste der Sitzungen.";
+        let ansage = vec![Wirkung::Ansage(format!("Keine Antwort: {satz}"))];
+        let mut k = Kern::default();
+        assert_eq!(k.start_antwort(0, None), ansage);
+        assert_eq!(k.fehler, Some(("netz".into(), satz.into())));
+        assert_eq!(k.fehler_marke(), "Keine Antwort");
+        assert_eq!(k.fehler_nr(), 1);
+        assert_eq!(k.start_antwort(502, Some(&json!({"text": "x"}))), ansage);
+        assert_eq!(k.fehler, Some(("http_502".into(), satz.into())));
+        assert_eq!(k.fehler_marke(), "Keine Antwort");
+        assert_eq!(k.fehler_nr(), 2);
+        assert_eq!(
+            k.rahmen(ART_FEHLER, br#"{"fehler":"dienst_fehler_a"}"#, 0.0, (2, 1)),
+            ansage
+        );
+        assert_eq!(k.fehler, Some(("dienst_fehler_a".into(), satz.into())));
+        assert_eq!(k.fehler_marke(), "Keine Antwort");
+        assert_eq!(k.fehler_nr(), 3);
+        // a frame 0x08 without a code changes nothing
+        assert_eq!(k.rahmen(ART_FEHLER, br#"{"x":1}"#, 0.0, (2, 1)), Vec::new());
+        assert_eq!(k.fehler_nr(), 3);
+        // an answer of the service after it is "Abgelehnt" again
+        k.start_antwort(422, Some(&json!({"grund": "start_form"})));
+        assert_eq!(k.fehler_marke(), "Abgelehnt");
+        // a picture that cannot be read is no answer to a start and keeps "Abgelehnt" with its own text
+        k.start_antwort(0, None);
+        k.offen(true);
+        assert_eq!(
+            k.rahmen(ART_RASTER, &[0xff], 0.0, (2, 1)),
+            vec![Wirkung::StromZu]
+        );
+        assert_eq!(
+            k.fehler,
+            Some((
+                "inflate_fehler".into(),
+                "Bild der Verbindung nicht lesbar".into()
+            ))
+        );
+        assert_eq!(k.fehler_marke(), "Abgelehnt");
     }
 
     #[test]

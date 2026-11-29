@@ -47,6 +47,7 @@ PFLICHTDATEIEN = {
     ),
     "ubuntu-26.04-x64": (
         ("usr/bin/werkbank-probelauf", "programm"), ("usr/bin/werkbank-pruefen", "programm"), ("usr/bin/werkbank-ordnermarke", "programm"), ("usr/bin/werkbank-ca-zulassung", "programm"),
+        ("usr/bin/werkbank-gateway", "programm"),
         ("usr/lib/werkbank/werkbank-lauf", "programm"), ("usr/lib/werkbank/werkbank-lauf-kind", "programm"), ("usr/lib/werkbank/werkbank-kern", "dienst"), ("usr/lib/werkbank/werkbank-bruecke", "dienst"),
         ("usr/lib/werkbank/werkbank-modellweg", "dienst"), ("usr/lib/werkbank/werkbank-halter", "dienst"), ("usr/lib/werkbank/rangkern", "programm"),
         ("usr/lib/werkbank/kette", "programm"), ("usr/lib/werkbank/such-mcp", "programm"), ("usr/lib/werkbank/probelauf/drehbuch.py", "programm"),

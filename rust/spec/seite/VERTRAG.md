@@ -94,6 +94,7 @@ An einem Schritt nennt es den Bedienweg (etwa `"B37"`): Der Läufer überspringt
 | `Testid` | `testid`, `anzahl` (Vorgabe 1), `text`, `sichtbar`, `attribute` `{name: wert oder null}`, `optionen_enthaelt`, `wert` (Nachtrag 26.11.2026) | genau `anzahl` Elemente mit diesem `data-testid`; beim ersten Text (ohne Leerraum am Rand), Sichtbarkeit, Attribute (`null` heißt: fehlt), Optionen, Wert des Feldes; wartet höchstens 3 s |
 | `Bedienwege` | `fehlen`, `kein_text` (Nachtrag 26.11.2026, OF7, OF8) | kein Element mit `data-bw` aus `fehlen`; der Text `kein_text` steht weder im Text der Seite noch in `title`, `aria-label` oder `placeholder` |
 | `ImBlick` | `testid`, `frist` (ms, Vorgabe 3000; Nachtrag 29.11.2026, B71) | das erste Element mit diesem `data-testid` ist sichtbar und liegt ganz im Fenster und ganz in jeder Fläche davor, die abschneidet oder scrollt (Toleranz 1 px); der Läufer scrollt dafür nicht; wartet höchstens `frist` |
+| `Luecke` | `testids`, `mindestens` (px; Nachtrag 29.11.2026 „Nicht gestartet“, B68) | jedes genannte Element ist da und sichtbar, sein Text ragt nicht aus ihm hinaus (Toleranz 1 px); zwei Elemente in derselben Reihe (sie überlappen sich senkrecht) haben waagerecht mindestens `mindestens` px Abstand, Kasten und Text zusammen gemessen; Elemente in verschiedenen Reihen überlappen sich nicht; wartet höchstens 3 s |
 
 **Nach jedem Fall** prüft der Läufer immer (Netzregel, SE6): nur die Anfragen `GET /`, `GET /seite.js`, `GET /strom`, `POST /eingabe`, `POST /starten`,
 ohne Abfrage im Ziel, keine Anfrage an eine andere Adresse, das Token nur im Kopf; genau ein Strom je `Laden` mit Token; jeder POST mit `Origin` und
@@ -208,6 +209,8 @@ Gilt, solange der Fokus im Terminal steht und eine Sitzung abonniert ist. `s` is
      Die erste Liste nach dem Laden sagt nichts an.
    - **Verbindung getrennt:** wenn der Strom endet.
    - **Start:** Antwort 200 auf `/starten`: `Sitzung <id> gestartet`.
+     (29.11.) Kein Anschluss beim Start, ein anderer Status als 200 und 422 und der Rahmen 0x08: `Keine Antwort: Ob der Start ankam, zeigt die Liste der
+     Sitzungen.` (Nachtrag „Keine Antwort“).
    - **Zwischenablage:** Nachricht `Hinweis` mit `hinweis` `osc52_geschrieben`: genau einmal `Das Programm hat in die Zwischenablage geschrieben`. Andere
      Hinweise (Titel) sagen nichts an.
    - **Zu groß (Nachtrag 23.11.2026):** Der Dienst lässt eine zu große Nachricht nicht hinaus und schickt statt ihrer einen `Hinweis`
@@ -285,7 +288,8 @@ Jedes `data-testid` steht **genau einmal** auf der Seite, ist unabhängig von Sp
    ohne Cursor im Abbild `0,0,false`), darin je Zeile `terminal-zeile-<n>`, n ab 0 in Zeilenfolge, genau so viele wie das Raster Zeilen hat.
 4. `eingabe` (Feld der Eingabezeile) und `eingabe-senden` (Knopf). (26.11.) Ruhen mit der Eingabezeile bis nach dem Pilot.
 5. `fehler` mit den Kindern `fehler-code` (Code der Ablehnung, unverändert) und `fehler-text` (Text nach SE3 Punkt 3). Der Rahmen 0x08 `Fehler` `{"fehler": "<code>"}` setzt das Fehlerfeld ebenso: Code unverändert, Text
-   „Verbindung mit Fehler beendet“. Vor der ersten Ablehnung ist
+   „Verbindung mit Fehler beendet“ (29.11.: Text „Ob der Start ankam, zeigt die Liste der Sitzungen.“ unter der Überschrift „Keine Antwort“, Nachtrag
+   „Keine Antwort“). Vor der ersten Ablehnung ist
    `fehler` da, aber nicht sichtbar; nach einer Ablehnung sichtbar mit Code und Text der letzten.
 
 ## 5. Festgelegt im Vertrag
@@ -659,3 +663,129 @@ alles unverändert.
    Modell“ und schickt damit einen Start mit `auto`. alt: „`modell_ohne_auto` | SE6.4 | eine Route ohne Modell ergibt einen leeren Eintrag
    statt `auto`“. Neu: `leer_sendet` (Absenden ohne wählbares Modell schickt doch einen Start) und `modelle_ignoriert` (die Seite liest
    `routen[].modelle` nicht). Kein Mutant fällt weg.
+
+## Nachtrag 29.11.2026: „Nicht gestartet“ und der Fuß des Fensters bei Handybreite
+
+Grundlage: Entscheid des Betreibers vom 29.11.2026: Lehnt die Seite selbst ab, steht im Fehlerfeld nicht „Abgelehnt“, sondern „Nicht gestartet“
+und der Grund; „Abgelehnt“ bleibt für Antworten des Dienstes. Dazu der Befund, dass bei 375 px im Fuß des Fensters „Sitzungen“ die Texte von
+„Beenden“, „Fortsetzen“ und „Schließen“ aus ihren Knöpfen ragen und ohne Lücke aneinanderstoßen. Dieser Nachtrag ändert SE3 Punkt 3, den Nachtrag
+„Kein `auto` im Feld „Modell“ (SE6.4)“ Punkt 2 und B68, B71 in `rust/spec/VERTRAEGE.md`; sonst gilt alles unverändert.
+
+**Regel.**
+
+1. **Überschrift des Fehlerfelds.** Das Fehlerfeld `fehler` trägt vor Code und Text eine Überschrift `fehler-marke` (für den Vorleser verborgen, wie
+   bisher). Sie heißt „Abgelehnt“, wenn der Dienst geantwortet hat: Antwort 422 auf `/starten` (jeder Code, auch
+   `modellwahl.kein_waehlbares_modell`), Rahmen 0x07, jede andere Antwort und jedes andere Ende, das bisher das Fehlerfeld füllt. Sie heißt
+   „Nicht gestartet“, wenn die Seite den Start selbst ablehnt und nichts an den Dienst geht.
+2. **Eigene Ablehnungen der Seite.** Heute gibt es genau eine: Absenden, wenn im Feld „Modell“ nur „kein Modell“ steht (SE6.4, Punkt 2 des Nachtrags
+   „Kein `auto`“). Das Fehlerfeld zeigt „Nicht gestartet“, den Grund „Für diese Route ist gerade kein Modell wählbar“ und den Code
+   `modellwahl.kein_waehlbares_modell`; die Ansage ist `Nicht gestartet: Für diese Route ist gerade kein Modell wählbar`. Das Feld kommt wie bisher
+   ganz in den Blick (B71, Regel 8 und 9).
+   alt (Nachtrag „Kein `auto`“, Punkt 2): „die Ansage sagt den Text“, also `Für diese Route ist gerade kein Modell wählbar` ohne Vorsatz, unter der
+   Überschrift „Abgelehnt“.
+3. **Was keine eigene Ablehnung ist.** Gesucht im Code der Seite nach jedem Weg ins Fehlerfeld ohne Antwort 422 und ohne Rahmen 0x07: kein
+   Anschluss beim Start (Code `netz`, Text „Start gescheitert“), ein anderer Status (`http_<n>`), Rahmen 0x08 („Verbindung mit Fehler beendet“) und ein
+   nicht lesbares Bild (`inflate_fehler`, `rahmen_zu_gross`, SE6 Punkt 5). Keiner davon lehnt einen Start der Seite ab: Bei `netz` kann der Dienst den
+   Start schon erhalten haben, die übrigen betreffen eine laufende Verbindung. Sie behalten Überschrift, Text und Ansage wie bisher; ob sie eine eigene
+   Überschrift bekommen, ist offen (Abschnitt 8, Punkt 11).
+4. **Fuß des Fensters „Sitzungen“ bei Handybreite** (bis 900 px, B68). Die Zeile der gewählten Sitzung (`fenster-info`) steht allein in der ersten
+   Reihe und kürzt sich mit „…“. „Beenden“, „Fortsetzen“ und „Schließen“ stehen darunter rechts, jeder in der vollen Breite seines Textes, mit 8 px
+   Lücke. Passt eine Reihe nicht, bricht sie zwischen zwei Knöpfen um. Nichts ist quer scrollbar, kein Text ragt aus seinem Knopf. Bei 1280 px bleibt
+   der Fuß, wie er ist. Die Regel steht in `rust/ansicht/ansicht.css` (`.fenster-fuss` in der Regel für Handybreite).
+5. Die Wörter stehen in `rust/crates/ansicht/src/woerter.rs` (`ABGELEHNT`, `NICHT_GESTARTET`), die Wahl der Überschrift in `Kern::fehler_marke`
+   (`rust/crates/ansicht/src/kern.rs`). Das App-Fenster zeigt keine Überschrift und bleibt, wie es ist.
+
+**Texte (wörtlich).**
+
+| Lage | Überschrift `fehler-marke` | Ansage |
+|---|---|---|
+| Antwort des Dienstes (422, Rahmen 0x07) | „Abgelehnt“ | `Abgelehnt: <Text>` (unverändert) |
+| Absenden ohne wählbares Modell | „Nicht gestartet“ | `Nicht gestartet: Für diese Route ist gerade kein Modell wählbar` |
+
+**Geänderter Fall** (Grund: Entscheid des Betreibers vom 29.11.2026, eigene Ablehnung heißt „Nicht gestartet“):
+
+- `se6_kein_modell_sendet_nichts`, Schritt 13 (`Ansagen`): alt `["Für diese Route ist gerade kein Modell wählbar"]`, neu
+  `["Nicht gestartet: Für diese Route ist gerade kein Modell wählbar"]`. Neu ist Schritt 17 (`Testid` `fehler-marke` mit dem Text „Nicht gestartet“);
+  die Schritte danach rücken um eins. Name und Beschreibung bleiben. Alle anderen Fälle bleiben Byte für Byte gleich.
+
+**Neue Fälle** (je Satz):
+
+| Fall | Prüfung | Regel |
+|---|---|---|
+| `se10_nicht_gestartet_oder_abgelehnt` | eigene Ablehnung („Nicht gestartet“, Ansage, kein Start, `ImBlick`), danach eine Antwort 422 des Dienstes mit demselben Code („Abgelehnt“), wieder die eigene Ablehnung, ein Rahmen 0x07 („Abgelehnt“) und ein Erfolg, der das Feld ausblendet | SE3, SE6, SE7 |
+| `se5_fuss_handy` | 375 × 667 mit Berührung und der Ereignisliste des Dienstes (damit „Fortsetzen“ da ist): Fuß des Fensters ohne gewählte Sitzung und mit einer laufenden, danach bei 360 px; je `Luecke` (mindestens 4 px) und `Layout` ohne Querscrollen | SE5, SE7 |
+
+**Gegenproben** (Mutanten der Ansicht, je ein eigener Bau nach `rust/ansicht/bauen.sh --aus`, und gleichnamige Mutanten der Attrappe):
+
+| Mutant | Regel | Änderung | rot (gemessen 29.11.2026) |
+|---|---|---|---|
+| `selbst_abgelehnt` | Punkt 1, 2 | die Seite zeigt „Abgelehnt“ für die eigene Ablehnung (Überschrift und Ansage) | 2 Einheitstests (`without_a_model_the_error_field_says_so`, `only_a_refusal_of_the_view_itself_is_not_started_every_answer_of_the_service_is_rejected`); `se6_kein_modell_sendet_nichts` Schritt 13 und `se10_nicht_gestartet_oder_abgelehnt` Schritt 12 (Ansage `Abgelehnt: Für diese Route ist gerade kein Modell wählbar`) |
+| `dienst_nicht_gestartet` | Punkt 1 | eine Antwort des Dienstes zeigt „Nicht gestartet“ | 1 Einheitstest (`only_a_refusal_of_the_view_itself_is_not_started_every_answer_of_the_service_is_rejected`); `se10_nicht_gestartet_oder_abgelehnt` Schritt 22 („`fehler-marke`: Text „Nicht gestartet“ statt „Abgelehnt““) |
+| `fuss_ohne_luecke` | Punkt 4 | der Fuß ohne die Regel für Handybreite (Ansicht) oder mit schrumpfenden Knöpfen ohne Lücke (Attrappe) | keine Einheitstests (die Regel liegt im CSS); `se5_fuss_handy` Schritt 6 (die Texte der drei Knöpfe ragen 20, 27 und 24 px hinaus, Abstand −12 und −19 px statt mindestens 4 px) |
+
+Offener Punkt 11 (Abschnitt 8, hier geführt): Überschrift für `netz`, `http_<n>`, Rahmen 0x08 und ein nicht lesbares Bild. Heute „Abgelehnt“, obwohl
+dort kein Dienst einen Start ablehnt; „Nicht gestartet“ wäre bei `netz` womöglich falsch, weil der Start den Dienst erreicht haben kann.
+
+## Nachtrag 29.11.2026: „Keine Antwort“
+
+Grundlage: Entscheid des Betreibers vom 29.11.2026 zum offenen Punkt 11: Bei einem Netzfehler beim Start (`netz`, Status 0), bei `http_<n>` und beim
+Rahmen 0x08 steht im Fehlerfeld weder „Abgelehnt“ noch „Nicht gestartet“, denn niemand hat abgelehnt. Dort steht „Keine Antwort“ mit dem Satz, dass
+die Liste der Sitzungen zeigt, ob der Start ankam. Dieser Nachtrag ändert SE3 Punkt 3, SE7 Punkt 5, Punkt 1 und 3 des Nachtrags „Nicht gestartet“
+und B71 in `rust/spec/VERTRAEGE.md`; sonst gilt alles unverändert. Der offene Punkt 11 ist damit entschieden.
+
+**Regel.**
+
+1. **Keine Antwort.** Kein Anschluss beim Start (`fetch` scheitert, Code `netz`), ein anderer Status von `/starten` als 200 und 422 (Code `http_<n>`)
+   und der Rahmen 0x08 `Fehler` (Code aus `fehler`) zeigen im Fehlerfeld die Überschrift `fehler-marke` „Keine Antwort“, den Code unverändert und den
+   Text „Ob der Start ankam, zeigt die Liste der Sitzungen.“ Die Ansage ist `Keine Antwort: Ob der Start ankam, zeigt die Liste der Sitzungen.` Das
+   Feld kommt wie nach einer Ablehnung ganz in den Blick (B71, `Kern::fehler_nr`), auch nach dem Rahmen 0x08.
+   alt: Text „Start gescheitert“ und Ansage `Start gescheitert` (`netz`, `http_<n>`); beim Rahmen 0x08 Text „Verbindung mit Fehler beendet“ ohne Ansage
+   und ohne Bewegung ins Blickfeld; Überschrift in allen drei Fällen „Abgelehnt“.
+2. **Antworten des Dienstes** (422 auf `/starten`, Rahmen 0x07) bleiben „Abgelehnt“ mit Ansage `Abgelehnt: <Text>`; die eigene Ablehnung der Seite
+   bleibt „Nicht gestartet“. Ein Rahmen 0x08 ohne Feld `fehler` ändert nichts.
+3. **Nicht lesbares Bild** (`inflate_fehler`, `rahmen_zu_gross`, SE6 Punkt 5): unverändert. Überschrift „Abgelehnt“, Text „Bild der Verbindung nicht
+   lesbar“, der Strom bricht ab, Ansage „Verbindung getrennt“. Grund: Das Bild ist keine Antwort auf einen Start. Der Satz zur Liste der Sitzungen
+   führte dort in die Irre, und es kam etwas an, nur nicht lesbar; „Keine Antwort“ wäre ebenso ungenau wie „Abgelehnt“. Eine eigene Überschrift
+   dafür ist eine neue Frage (Abschnitt 8, Punkt 12).
+4. Die Wörter stehen in `rust/crates/ansicht/src/woerter.rs` (`KEINE_ANTWORT`, `OB_DER_START_ANKAM`), der Weg in `Kern::keine_antwort`
+   (`rust/crates/ansicht/src/kern.rs`, aus `Kern::start_antwort` und dem Rahmen 0x08). Das App-Fenster zeigt keine Überschrift; es zeigt den neuen Text
+   mit dem Code wie bisher („{text} ({code})“).
+
+**Texte (wörtlich).**
+
+| Lage | Überschrift `fehler-marke` | Text `fehler-text` | Ansage |
+|---|---|---|---|
+| kein Anschluss beim Start (`netz`), anderer Status (`http_<n>`), Rahmen 0x08 | „Keine Antwort“ | „Ob der Start ankam, zeigt die Liste der Sitzungen.“ | `Keine Antwort: Ob der Start ankam, zeigt die Liste der Sitzungen.` |
+| Antwort des Dienstes (422, Rahmen 0x07) | „Abgelehnt“ | Text der Ablehnung (SE3 Punkt 3) | `Abgelehnt: <Text>` (unverändert) |
+| Absenden ohne wählbares Modell | „Nicht gestartet“ | „Für diese Route ist gerade kein Modell wählbar“ | `Nicht gestartet: Für diese Route ist gerade kein Modell wählbar` (unverändert) |
+| nicht lesbares Bild | „Abgelehnt“ | „Bild der Verbindung nicht lesbar“ | `Verbindung getrennt` (unverändert) |
+
+**Läufer.** Ein Eintrag `{"status": 0}` in `starten` bricht die Verbindung von `POST /starten` ohne Antwort ab; die Seite sieht einen Netzfehler.
+Der Start zählt in `Starts`, weil er den Dienst erreicht hat.
+
+**Geänderter Fall** (Grund: Entscheid des Betreibers vom 29.11.2026, der Rahmen 0x08 heißt „Keine Antwort“):
+
+- `se3_fehler_rahmen`: Schritt 7 (`Testid` `fehler-text`) alt „Verbindung mit Fehler beendet“, neu „Ob der Start ankam, zeigt die Liste der
+  Sitzungen.“. Neu sind Schritt 8 (`Testid` `fehler-marke` „Keine Antwort“), Schritt 9 (`Ansagen` `["Keine Antwort: Ob der Start ankam, zeigt die
+  Liste der Sitzungen."]`) und Schritt 10 (`ImBlick` `fehler`); `StromEnde` und die Ansage „Verbindung getrennt“ rücken auf 11 und 12. Die
+  Beschreibung nennt Überschrift und Ansage. Alle anderen Fälle bleiben Byte für Byte gleich; kein anderer Fall prüft `netz`, `http_<n>` oder den
+  Rahmen 0x08.
+
+**Neue Fälle** (je Satz):
+
+| Fall | Prüfung | Regel |
+|---|---|---|
+| `se10_keine_antwort_netz` | bei 375 × 667 mit Berührung: ein Start, dessen Verbindung ohne Antwort abbricht (der Start ging hinaus; „Keine Antwort“, Code `netz`, Satz, Ansage, `ImBlick`), danach eine Antwort 422 („Abgelehnt“) und ein Erfolg, der das Feld ausblendet | SE3, SE6, SE7 |
+| `se10_keine_antwort_http` | ein Start mit Status 503 („Keine Antwort“, Code `http_503`, Satz, Ansage, `ImBlick`), nach dem Schließen des Fensters ein Rahmen 0x07 („Abgelehnt“) und ein Rahmen 0x08 („Keine Antwort“ mit seinem Code, Satz, Ansage, `ImBlick`) | SE3, SE6, SE7 |
+
+**Gegenproben** (Mutanten der Ansicht, je ein eigener Bau nach `rust/ansicht/bauen.sh --aus`, und gleichnamige Mutanten der Attrappe):
+
+| Mutant | Regel | Änderung | rot (gemessen 29.11.2026) |
+|---|---|---|---|
+| `netz_abgelehnt` | Punkt 1 | ein Netzfehler (und jede andere fehlende Antwort) zeigt „Abgelehnt“, Überschrift und Ansage | 2 Einheitstests (`without_an_answer_the_error_field_says_keine_antwort_and_points_to_the_list`, `only_a_refusal_of_the_view_itself_is_not_started_every_answer_of_the_service_is_rejected`); `se10_keine_antwort_netz` Schritt 12 und `se10_keine_antwort_http` Schritt 11 (Ansage `Abgelehnt: Ob der Start ankam, zeigt die Liste der Sitzungen.`), `se3_fehler_rahmen` Schritt 8 („`fehler-marke`: Text „Abgelehnt“ statt „Keine Antwort““) |
+| `antwort_keine_antwort` | Punkt 2 | eine Antwort des Dienstes zeigt „Keine Antwort“ | dieselben 2 Einheitstests; `se10_keine_antwort_netz` Schritt 21, `se10_keine_antwort_http` Schritt 20 und `se10_nicht_gestartet_oder_abgelehnt` Schritt 22 („`fehler-marke`: Text „Keine Antwort“ statt „Abgelehnt““) |
+
+Die bestehenden Mutanten `fehler_rahmen_ignoriert` und `fehler_rahmen_ohne_text` der Attrappe gelten weiter; sie werden in
+`se3_fehler_rahmen` und `se10_keine_antwort_http` rot.
+
+Offener Punkt 12 (Abschnitt 8, hier geführt): eigene Überschrift für ein nicht lesbares Bild (`inflate_fehler`, `rahmen_zu_gross`); heute „Abgelehnt“.

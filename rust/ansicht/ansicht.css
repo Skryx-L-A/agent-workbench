@@ -416,5 +416,10 @@ h2, h3, p { margin: 0; }
   .fenster.sitzungen, .fenster.einstellungen { flex-direction: column; height: calc(100% - 20px); width: calc(100% - 20px); }
   .fenster-leib { flex-direction: column; overflow-y: auto; }
   .liste-spalte, .einst-seiten { flex: 0 0 auto; border-right: 0; }
+  /* Fuss des Fensters "Sitzungen": die Zeile der Sitzung steht allein oben, die Knoepfe darunter rechts in ihrer vollen Breite
+     mit 8 px Luecke; passt eine Reihe nicht, bricht sie ganz um (B68, Nachtrag 29.11.2026) */
+  .fenster-fuss { flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
+  .fenster-fuss .fenster-info { flex: 1 0 100%; margin-right: 0; }
+  .fenster-fuss button { flex: 0 0 auto; }
 }
 /*PALETTE*/

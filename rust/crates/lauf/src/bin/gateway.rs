@@ -1,10 +1,15 @@
-//! `werkbank-gateway setzen [--nutzer <name>] <adresse> [<modell>] | zeigen | erneuern`: the admin sets the gateway of the
-//! route `lokal` in the default of the firm and in the working copy alike (contract paket, "werkbank-gateway"). See
-//! `lauf::gateway`.
+//! `werkbank-gateway setzen [--nutzer <name>] <adresse> [<modell>] | zeigen | erneuern | raeumen`: the admin sets the
+//! gateway of the route `lokal` in the default of the firm and in the working copy alike (contract paket,
+//! "werkbank-gateway"). See `lauf::gateway`.
 
 /// One `main` with a `cfg` on its body, as `werkbank-ordnermarke`. Outside Unix the program is not available.
 fn main() -> std::process::ExitCode {
     use std::io::Write;
+    // Windows: libraries named without a path come from System32 only (exit code 5 when that cannot be set)
+    #[cfg(windows)]
+    if let Some(code) = dllsuche::haerten("werkbank-gateway") {
+        return std::process::ExitCode::from(code);
+    }
     #[cfg(not(unix))]
     let code = {
         let _ = std::io::stderr()
@@ -21,7 +26,10 @@ fn main() -> std::process::ExitCode {
         let _ = std::io::stdout().write_all(text.as_bytes());
         match ergebnis {
             Ok(()) => {
-                if text.contains("gesetzt") || text.contains("erneuert") {
+                if text.contains("gesetzt")
+                    || text.contains("erneuert")
+                    || text.contains("entfernt")
+                {
                     protokoll(text.trim_end(), euid);
                 }
                 std::process::ExitCode::SUCCESS

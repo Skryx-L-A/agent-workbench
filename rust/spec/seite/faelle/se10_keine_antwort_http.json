@@ -1,0 +1,169 @@
+{
+ "beschreibung": "Antwortet /starten mit einem anderen Status als 200 oder 422 (Code http_<n>), steht im Fehlerfeld „Keine Antwort“ mit dem Satz zur Liste der Sitzungen, ganz im Blick und angesagt. Ein Rahmen 0x07 danach ist „Abgelehnt“, ein Rahmen 0x08 wieder „Keine Antwort“, auch nach dem Schließen des Fensters.",
+ "datensatz": "A",
+ "name": "se10_keine_antwort_http",
+ "regeln": [
+  "SE3",
+  "SE6",
+  "SE7"
+ ],
+ "schritte": [
+  {
+   "art": "Laden"
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Sitzungsliste",
+    "sitzungen": []
+   }
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "Neue Sitzung",
+    "rolle": "button"
+   }
+  },
+  {
+   "art": "Waehle",
+   "testid": "harness-wahl",
+   "wert": "claude"
+  },
+  {
+   "art": "Waehle",
+   "testid": "modell-wahl",
+   "wert": "cloud-beispiel"
+  },
+  {
+   "art": "Waehle",
+   "testid": "route-wahl",
+   "wert": "cloud"
+  },
+  {
+   "art": "Waehle",
+   "testid": "kunde-wahl",
+   "wert": "ohne Kunde"
+  },
+  {
+   "art": "Ansagen"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Starts",
+   "erwartet": [
+    {
+     "arbeitsordner": "",
+     "fassung": 1,
+     "harness": "claude",
+     "kunde": null,
+     "modell": "cloud-beispiel",
+     "route": "cloud"
+    }
+   ]
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Keine Antwort: Ob der Start ankam, zeigt die Liste der Sitzungen."
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-marke",
+   "text": "Keine Antwort"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "http_503"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-text",
+   "text": "Ob der Start ankam, zeigt die Liste der Sitzungen."
+  },
+  {
+   "art": "ImBlick",
+   "testid": "fehler"
+  },
+  {
+   "art": "Taste",
+   "code": "Escape",
+   "key": "Escape",
+   "umschalter": []
+  },
+  {
+   "art": "Ablehnung",
+   "grund": "taste_unbekannt"
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Abgelehnt: Taste nicht belegt"
+   ]
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-marke",
+   "text": "Abgelehnt"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "taste_unbekannt"
+  },
+  {
+   "art": "Fehler",
+   "fehler": "dienst_fehler_c"
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Keine Antwort: Ob der Start ankam, zeigt die Liste der Sitzungen."
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-marke",
+   "text": "Keine Antwort"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "dienst_fehler_c"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-text",
+   "text": "Ob der Start ankam, zeigt die Liste der Sitzungen."
+  },
+  {
+   "art": "ImBlick",
+   "testid": "fehler"
+  }
+ ],
+ "starten": [
+  {
+   "antwort": {
+    "text": "Dienst nicht bereit"
+   },
+   "status": 503
+  }
+ ]
+}

@@ -2167,6 +2167,17 @@ class VorgabeJson(unittest.TestCase):
             self.assertEqual((rc, inhalt, modus), (0, self.profil, 0o644), gw)
             self.assertEqual(self.aufruf, None if gw in (None, "fehlt") else "erneuern\n", gw)
 
+    def test_when_another_call_holds_the_lock_of_the_gateway_command_no_copy_follows(self):
+        # 75: `werkbank-gateway setzen` holds the lock; a copy would write past it, so the old default stays and rc is 1 (journal line)
+        alt = self.profil.replace("http://127.0.0.1:11434/v1", "https://gw.example:8443/v1")
+        rc, inhalt, modus = self.schreiben(gateway=75, vorher=alt)
+        self.assertEqual((rc, inhalt, modus, self.aufruf), (1, alt, 0o644, "erneuern\n"))
+        # without an old default the same: no file
+        self.assertEqual(self.schreiben(gateway=75), (1, None, None))
+        # the codes next to it still give the copy
+        for gw in (74, 76):
+            self.assertEqual(self.schreiben(gateway=gw, vorher=alt)[:2], (0, self.profil), gw)
+
     def test_the_gateway_command_is_the_one_of_the_package(self):
         text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
         self.assertIn("\nGATEWAY=/usr/bin/werkbank-gateway\n", text)
@@ -2174,7 +2185,7 @@ class VorgabeJson(unittest.TestCase):
         positiv = lesen(os.path.join(HIER, PLATTFORM, "lieferumfang.txt"))
         self.assertIn("\nprogramm usr/bin/werkbank-gateway bin:lauf:werkbank-gateway\n", positiv)
         # the command is never called with a user, a path or a value from postinst
-        self.assertEqual(re.findall(r'"\$GATEWAY" [a-z][^\n]*', self.block), ['"$GATEWAY" erneuern >/dev/null 2>&1; then'])
+        self.assertEqual(re.findall(r'"\$GATEWAY" [a-z][^\n]*', self.block), ['"$GATEWAY" erneuern >/dev/null 2>&1 || vj_rc=$?'])
 
     def test_the_default_is_the_profile_with_mode_0644(self):
         rc, inhalt, modus = self.schreiben()
@@ -2190,6 +2201,68 @@ class VorgabeJson(unittest.TestCase):
 
     def test_purge_removes_the_default(self):
         self.assertIn("/etc/werkbank/vorgabe.json", lesen(os.path.join(HIER, PLATTFORM, "postrm")))
+
+    def test_purge_removes_the_lock_file_of_the_gateway_command_before_the_folder(self):
+        text = lesen(os.path.join(HIER, PLATTFORM, "postrm"))
+        zeile = next(z for z in text.splitlines() if z.strip().startswith("rm -f /etc/werkbank/lauf.json"))
+        self.assertIn(" /etc/werkbank/gateway.lock", zeile)
+        self.assertLess(text.index(zeile), text.index("rmdir /etc/werkbank 2>/dev/null"))
+
+
+class Altmodell(unittest.TestCase):
+    """Decision of the operator, 29.11.2026: at an upgrade postinst calls `werkbank-gateway raeumen` after step 2d, which takes the
+    old fixed model gpt-6-luna of the route copilot out of the working copy; never at the first install."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        cls.block = cls.text[cls.text.index("# --- altmodell begin"):cls.text.index("# --- altmodell end")]
+
+    def lauf(self, vorher, gateway=None):
+        """vorher: the second argument of `postinst configure` ("" at the first install). gateway: None (GATEWAY not set),
+        "fehlt" (a path without a file) or the exit code of a stand-in that notes its arguments. The journal: the lines of `log`."""
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            aufruf, journal = os.path.join(t, "aufruf"), os.path.join(t, "journal")
+            kopf = f'log() {{ printf "%s\\n" "$1" >> {shlex.quote(journal)}; return 0; }}\n'
+            if gateway == "fehlt":
+                kopf += f"GATEWAY={shlex.quote(os.path.join(t, 'kein-gateway'))}\n"
+            elif gateway is not None:
+                gw = os.path.join(t, "werkbank-gateway")
+                with open(gw, "w", encoding="utf-8") as d:
+                    d.write(f'#!/bin/sh\nprintf "%s\\n" "$*" >> {shlex.quote(aufruf)}\necho text\nexit {int(gateway)}\n')
+                os.chmod(gw, 0o755)
+                kopf += f"GATEWAY={shlex.quote(gw)}\n"
+            r = subprocess.run(["sh", "-c", kopf + self.block + 'altmodell "$1"', "postinst", vorher], capture_output=True,
+                               text=True, check=False, env={"PATH": "/usr/bin:/bin"})
+            return (r.returncode, r.stdout, lesen(aufruf) if os.path.exists(aufruf) else None,
+                    lesen(journal).splitlines() if os.path.exists(journal) else [])
+
+    def test_at_an_upgrade_the_command_clears_and_postinst_adds_no_line(self):
+        # the command writes its own journal line when it clears; rc 0 also when the situation is another one
+        self.assertEqual(self.lauf("0.1.0", gateway=0), (0, "", "raeumen\n", []))
+
+    def test_at_the_first_install_nothing_is_called(self):
+        for gw in (0, 66, "fehlt", None):
+            self.assertEqual(self.lauf("", gateway=gw), (0, "", None, []), gw)
+
+    def test_a_situation_the_command_cannot_check_is_one_fixed_line_and_never_stops(self):
+        for code in (1, 64, 66, 67, 72, 74, 75, 77, 78):
+            self.assertEqual(self.lauf("0.1.0", gateway=code),
+                             (0, "", "raeumen\n", ["werkbank: altes Modell der Route copilot nicht geprueft, Code %d" % code]), code)
+        for gw in ("fehlt", None):
+            self.assertEqual(self.lauf("0.1.0", gateway=gw), (0, "", None, ["werkbank: altes Modell der Route copilot nicht geprueft"]), gw)
+
+    def test_the_call_follows_step_2d_and_names_no_user_path_or_value(self):
+        self.assertEqual(re.findall(r'"\$GATEWAY" [a-z][^\n]*', self.block), ['"$GATEWAY" raeumen >/dev/null 2>&1 || am_rc=$?'])
+        # once, with the second argument of postinst, after the default of step 2d and before the restart of step 4b
+        aufrufe = [z for z in self.text.splitlines() if z.startswith("altmodell ")]
+        self.assertEqual(aufrufe, ['altmodell "${2:-}"'])
+        stelle = self.text.index('\naltmodell "${2:-}"\n')
+        self.assertLess(self.text.index('\nvorgabe_json || log "werkbank: vorgabe.json nicht geschrieben"\n'), stelle)
+        self.assertLess(stelle, self.text.index('[ -z "${2:-}" ] && erstinstallation=1'))
+        for zeile in re.findall(r'log "([^"]*)"', self.block):
+            self.assertNotIn("/", zeile)
 
 
 class Rollengruppe(unittest.TestCase):

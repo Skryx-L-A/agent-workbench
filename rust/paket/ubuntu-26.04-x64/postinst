@@ -821,13 +821,18 @@ fi
 # only strike targets of it. Without the profile no file: werkbank-lauf ends every cloud start with lauf.vorgabe_fehlt (fail closed).
 # The gateway of the admin stays (decision of the operator, 29.11.2026): `werkbank-gateway erneuern` writes the profile and keeps
 # `ziel` and `modell` of the route `lokal` of the old vorgabe.json (set with `werkbank-gateway setzen`). Only when the command is
-# missing or fails does the plain copy below follow; the working copy then differs and lauf refuses (fail closed).
+# missing or fails does the plain copy below follow; the working copy then differs and lauf refuses (fail closed). Code 75 (another
+# call holds the lock of werkbank-gateway) writes no copy: it would race past the lock; the old file stays and the journal line follows.
 # --- vorgabe.json begin
 vorgabe_json() {
     [ -f "$VORLAGE/erststart.json" ] || return 1
     install -d -m 0755 -o root -g root "$ETCW" || return 1
-    if [ -n "${GATEWAY:-}" ] && [ -x "$GATEWAY" ] && "$GATEWAY" erneuern >/dev/null 2>&1; then
-        return 0
+    if [ -n "${GATEWAY:-}" ] && [ -x "$GATEWAY" ]; then
+        vj_rc=0
+        "$GATEWAY" erneuern >/dev/null 2>&1 || vj_rc=$?
+        [ "$vj_rc" -eq 0 ] && return 0
+        # 75: a call of `werkbank-gateway setzen` holds the lock; a copy now would write past it. The old default stays.
+        [ "$vj_rc" -eq 75 ] && return 1
     fi
     vj_tmp=$(mktemp "$ETCW/.vorgabe.json.XXXXXX") || return 1
     if cat "$VORLAGE/erststart.json" >"$vj_tmp" && chmod 0644 "$vj_tmp" && chown root:root "$vj_tmp" && mv -f "$vj_tmp" "$ETCW/vorgabe.json"; then
@@ -839,6 +844,28 @@ vorgabe_json() {
 # --- vorgabe.json end
 vorgabe_json || log "werkbank: vorgabe.json nicht geschrieben"
 ss_firmendatei
+
+# Step 2d, upgrade only (decision of the operator, 29.11.2026): the old package gave the route copilot the fixed model gpt-6-luna,
+# so the working copy of an older install still carries it, while the new vorgabe.json carries none; a start with auto then ends
+# with start.modell_route. `werkbank-gateway raeumen` takes exactly this field out of the working copy (through descriptors, under
+# the lock, owner and mode as before), only when the route copilot of the copy carries exactly gpt-6-luna and that of vorgabe.json
+# carries no model; any other model stays, someone set it. Not at the first install (`$2` empty, as step 4b): the copy then comes
+# from the new profile. The command writes its own journal line when it clears. A code other than 0, or a missing command, is one
+# fixed journal line here (fail safe: nothing changed). postinst gives the command no user, no path and no value.
+# --- altmodell begin
+altmodell() {
+    [ -n "${1:-}" ] || return 0
+    if [ -z "${GATEWAY:-}" ] || [ ! -x "$GATEWAY" ]; then
+        log "werkbank: altes Modell der Route copilot nicht geprueft"
+        return 0
+    fi
+    am_rc=0
+    "$GATEWAY" raeumen >/dev/null 2>&1 || am_rc=$?
+    [ "$am_rc" -eq 0 ] || log "werkbank: altes Modell der Route copilot nicht geprueft, Code $am_rc"
+    return 0
+}
+# --- altmodell end
+altmodell "${2:-}"
 
 # Step 2e (part A3, "Erstausstattung" and "Erster Admin"): the folder of the write helper and the company default with the first admin,
 # then its socket. Never stops the installation; a deviation is one fixed journal line without path and without name.

@@ -1084,6 +1084,7 @@ fn mitte(a: A, zeilenhoehe: usize) -> Element {
     let aktiv = k.aktiv.clone();
     let bild = k.bild.clone();
     let fehler = k.fehler.clone();
+    let fehler_marke = k.fehler_marke();
     let worker = k.worker_der_sitzung().filter(|_| k.zeigt("B27"));
     let dialog = aktiv
         .as_ref()
@@ -1132,19 +1133,21 @@ fn mitte(a: A, zeilenhoehe: usize) -> Element {
             }
             div { class: "notiz-anker", {notiz_teil(a)} }
             if !fenster_offen {
-                {fehlerfeld(fehler.as_ref())}
+                {fehlerfeld(fehler.as_ref(), fehler_marke)}
             }
         }
     }
 }
 
 /// The error field (SE7 point 5); it stands in the window "Sitzungen" under "Starten" while the window is open (B71).
-pub(crate) fn fehlerfeld(fehler: Option<&(String, String)>) -> Element {
+/// `marke` is the heading, [`Kern::fehler_marke`]: "Abgelehnt" for an answer of the service, "Nicht gestartet" for a refusal of
+/// the view itself, "Keine Antwort" when no answer says whether a start arrived (Nachträge 29.11.2026).
+pub(crate) fn fehlerfeld(fehler: Option<&(String, String)>, marke: &str) -> Element {
     rsx! {
         // At phone width a long code (such as `modellwahl.kein_waehlbares_modell`) goes to a line of its own and may break,
         // instead of pressing the text to one word per line; at 1280 px everything stays on one line (`ansicht.css`, `.fehler`).
         div { class: "fehler", id: "fehler", "data-testid": "fehler", "data-bw": "B71", hidden: fehler.is_none(),
-            span { class: "fehler-marke", "aria-hidden": "true", "Abgelehnt" }
+            span { class: "fehler-marke", "data-testid": "fehler-marke", "aria-hidden": "true", "{marke}" }
             span { class: "fehler-text", id: "fehler-text", "data-testid": "fehler-text",
                 {fehler.map(|f| f.1.clone()).unwrap_or_default()} }
             code { class: "fehler-code", id: "fehler-code", "data-testid": "fehler-code",

@@ -10,7 +10,7 @@ bei jeder Art ausser "Groesse", die nur genannt wird). Der Rekorder klickt nur d
 art "Text"; erwartet: geblockt, gezaehlt, das Raster laeuft weiter. --schluss-text (mehrfach): Zeile oben auf der Schlussseite.
 Beleg der Groesse (Berichtigung nach Probe 1, 21.11.): Die Sitzungsliste des Dienstes traegt keine Groesse (dienst.rs
 liste_nachricht), und das Raster kommt als Binaerrahmen. Gemessen wird darum die Zahl der Rasterzeilen im DOM
-(#raster-inhalt .raster-zeile, je Zeile des Abbilds ein Element, seite-terminal.js zeige) bei jeder Runde; sie steht in
+(ZEILEN: die vertraglichen Merkmale terminal-raster und terminal-zeile-<n>, Vertrag seite SE7; alt: #raster-inhalt .raster-zeile, seit dem Umbau der Ansicht vom 26.11.2026 ohne Treffer) bei jeder Runde; sie steht in
 groessen.txt und muss vom ersten Raster bis zum Ende gleich bleiben (rc 6). Die Spaltenzahl zeigt das DOM nicht; aufnahme.json
 nennt dazu die Spalten und Zeilen, die das eigene Abo verlangt hat ("abo"). Bleibt das Raster nach der Wahl der Sitzung 30 s
 leer, endet der Rekorder sofort mit rc 8 und der Zeile "aufnahme: Groesse der Sitzung nicht lesbar".
@@ -93,6 +93,9 @@ pre{font-size:17px;line-height:1.35;margin:0 32px 16px;white-space:pre-wrap;word
 # Eintrag der Sitzungsliste in der Ansicht 2a: button.orch-zeile mit data-testid "sitzung-<id>" und data-zustand "laeuft" oder
 # "beendet" in ul#liste (oberflaeche.rs sitzungszeile); so waehlt auch der Laeufer (testid "sitzung-{id}"). Der Eintrag
 # "sitzung-start" (Knopf Starten) und die Liste selbst ("sitzung-liste") liegen nicht in #liste als button.
+RASTER = '[data-testid="terminal-raster"]'  # Container des Hauptterminals (Vertrag seite SE7)
+ZEILEN = RASTER + ' [data-testid^="terminal-zeile-"]'  # je Zeile des Rasters ein Element, Text = textContent
+
 LISTE_LAEUFT = '#liste button[data-testid^="sitzung-"][data-zustand="laeuft"]'
 
 # Gegenprobe des Filters: genau ein Text-Ereignis aus der Seite; der Filter muss es abbrechen (fetch scheitert).
@@ -248,7 +251,7 @@ def main():
                         rc = 3
                         break
                     seite.goto("http://127.0.0.1:%d/#t=%s" % (p, stand[1]), wait_until="load", timeout=15000)
-                    seite.wait_for_selector("#raster", timeout=15000)
+                    seite.wait_for_selector(RASTER, state="attached", timeout=15000)
                     aktuell, gewaehlt = stand, None
                     print("VERBUNDEN %d" % p, flush=True)
                 if aktuell is not None:
@@ -273,12 +276,12 @@ def main():
                             beendet = True
                             print("BEENDET", flush=True)
                     # je Rasterzeile eine Textzeile: pruefen.py braucht das Zeilenende (umgebrochene Token)
-                    text = seite.eval_on_selector_all("#raster-inhalt .raster-zeile",
+                    text = seite.eval_on_selector_all(ZEILEN,
                                                       "e => e.map(d => d.textContent).join('\\n')") or ""
                     raster.write("=== %.1f\n%s\n" % (jetzt - beginn, text))
                     raster.flush()
                     if gewaehlt is not None:
-                        n = seite.eval_on_selector_all("#raster-inhalt .raster-zeile", "e => e.length") or 0
+                        n = seite.eval_on_selector_all(ZEILEN, "e => e.length") or 0
                         if n > 0:
                             groessen_je.setdefault(gewaehlt[len("sitzung-"):], set()).add(n)
                             if n != zeilen_alt:

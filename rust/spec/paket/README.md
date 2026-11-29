@@ -151,6 +151,8 @@ Zwei Programme des deb sind **statisch gelinkt** (`-C target-feature=+crt-static
 
 `usr/bin/werkbank-ca-zulassung` (Shell-Skript, `root`, 0755; Quelle `datei:paket/ubuntu-26.04-x64/werkbank-ca-zulassung`) ist ebenfalls **Pflichtdatei des Manifests** (Projektentscheid, 21.11.2026, Nachtrag 1 Punkt 3): Ohne ihn hat der Admin den zweiten Weg zur Zulassung der CA nicht, und die Meldungen des Pakets verweisen auf ihn. Ein Manifest ohne die Datei oder mit anderer `art` als `programm` endet mit `paket.pflichtdatei_fehlt`; `werkbank-pruefen` prüft sie mit (Pflichtdateien des Manifests: jetzt 31 statt 30 für Ubuntu; seit dem Nachtrag Halter 33 mit `werkbank-halter` und `wb-halter.service`). Fälle `manifest-pflichtdatei-linux-ca-zulassung` und `…-andere-art`.
 
+`usr/bin/werkbank-gateway` (Rust, `root`, 0755; Quelle `bin:lauf:werkbank-gateway`) ist **Pflichtdatei des Manifests** (Entscheid des Betreibers, 29.11.2026): Ohne ihn kann der Admin die Adresse des Gateways nicht in beiden Dateien gleich setzen, und Schritt 2d fällt auf die Kopie des Profils zurück. Ein Manifest ohne die Datei oder mit anderer `art` als `programm` endet mit `paket.pflichtdatei_fehlt`; `werkbank-pruefen` prüft sie mit (Pflichtdateien des Manifests für Ubuntu: jetzt 34 statt 33). Fälle `manifest-pflichtdatei-linux-gateway` und `…-andere-art`. alt: „`werkbank-gateway` ist keine Pflichtdatei des Manifests; fehlt der Befehl, fällt `postinst` auf die Kopie zurück.“
+
 | Code | Verletzung | Grund (fest) |
 |---|---|---|
 | `paket.programm_nicht_statisch` | ein Programm der Tabelle hat `PT_INTERP` oder `DT_NEEDED` | `Programm ist nicht statisch gelinkt` |
@@ -233,7 +235,7 @@ Alle Dateien und Ordner des Pakets gehören `root:root`; Ordner und Programme ha
 | Pfad | Modus | Inhalt | Wer legt an |
 |---|---|---|---|
 | `/var/lib/werkbank/<nutzer>/` | 0700 | der Ordner des Nutzers | `postinst` |
-| `/var/lib/werkbank/<nutzer>/einstellungen.json` | 0600 | Arbeitskopie des Erststart-Profils (Nachtrag Erststart; alt: der Vorführ-Einstellungen), danach mit der Gateway-Adresse | `postinst` (Kopie), `werkbank-gateway setzen` (Adresse und Modell der Route `lokal`, gleich wie in `vorgabe.json`; Entscheid des Betreibers, 29.11.2026; alt: „Läufer (Adresse; Annahme 11)“) |
+| `/var/lib/werkbank/<nutzer>/einstellungen.json` | 0600 | Arbeitskopie des Erststart-Profils (Nachtrag Erststart; alt: der Vorführ-Einstellungen), danach mit der Gateway-Adresse | `postinst` (Kopie), `werkbank-gateway setzen` (Adresse und Modell der Route `lokal`, gleich wie in `vorgabe.json`; Entscheid des Betreibers, 29.11.2026; alt: „Läufer (Adresse; Annahme 11)“), `werkbank-gateway raeumen` beim Upgrade (nur das alte Modell `gpt-6-luna` der Route `copilot`; Entscheid des Betreibers, 29.11.2026) |
 | `/var/lib/werkbank/<nutzer>/modellweg.schluessel` | 0600 | der Schlüssel der Organisation; **nie im Paket** | Läufer, erster Aufruf |
 | `/var/lib/werkbank/<nutzer>/copilot.schluessel` | 0600 | **entfällt (Nachtrag Halter).** Das frühere Ziel der Anmeldung; kein Programm des Pakets schreibt oder liest es mehr. Liegt die Datei nach einem Update noch da, meldet `werkbank-pruefen` sie (`pruef.copilot_alter_ort`); `purge` löscht sie mit dem Ordner. alt: „die Anmeldung der Route `copilot` (Vertrag 8, `rust/spec/modellweg/README.md`, Abschnitt 5): genau eine Zeile `^[\x21-\x7e]{1,4096}$`, mit oder ohne LF; **nie im Paket**; der Läufer liest daraus ‚angemeldet‘ oder `copilot.nicht-angemeldet`. Wie der Schlüssel nach `copilot login` in die Datei kommt, regelt dieser Vertrag nicht (offen beim Projekt)“ | niemand |
 | `/var/lib/werkbank/<nutzer>/vorfuehr-vault/` | 0700 (Ordner), 0600 (Dateien) | Kopie der Vorlage, außerhalb von `~` | `postinst` |
@@ -493,7 +495,10 @@ Sitzung, auch keine lokale (`lauf.vorgabe_fehlt`, `lauf.vorgabe_unsicher`). Fehl
 **Das Gateway des Admins bleibt (Entscheid des Betreibers, 29.11.2026).** Schritt 2d ruft zuerst `/usr/bin/werkbank-gateway erneuern`
 (Variable `GATEWAY` am Kopf von `postinst`). Der Befehl schreibt das Profil als Vorgabe und übernimmt dabei `ziel` und `modell` der Route
 `lokal` aus der alten `vorgabe.json`, wenn sie gültig ist und das Profil die Werte nimmt (Abschnitt „werkbank-gateway“). Nur wenn der Befehl
-fehlt oder mit einem Code ungleich 0 endet, folgt die Kopie wie oben. Grund: Ein Update schriebe sonst das Profil über die Adresse, die der
+fehlt oder mit einem Code ungleich 0 und ungleich 75 endet, folgt die Kopie wie oben. Bei 75 hält ein Aufruf von `werkbank-gateway setzen`
+die Sperre (Entscheid des Betreibers, 29.11.2026): Eine Kopie schriebe an der Sperre vorbei. Die alte Datei bleibt, und das Journal bekommt
+die Zeile `werkbank: vorgabe.json nicht geschrieben`; das nächste Update oder `erneuern` holt das Profil nach. alt: „Nur wenn der Befehl
+fehlt oder mit einem Code ungleich 0 endet, folgt die Kopie wie oben.“ Grund: Ein Update schriebe sonst das Profil über die Adresse, die der
 Admin mit `werkbank-gateway setzen` gesetzt hat; die Arbeitskopie behielte sie, und „Lauf starten“ lehnte danach jeden Start ab. Der Rückfall
 auf die Kopie ist fail closed: Weicht die Arbeitskopie danach ab, endet jeder Start mit `lauf.vorgabe_route_abweichend`, bis der Admin den
 Befehl erneut aufruft. `postinst` gibt dem Befehl nie einen Nutzer, einen Pfad oder einen Wert. alt: „ein Update schreibt sie neu“ als
@@ -511,6 +516,7 @@ ein Agent den lokalen Weg umlenken. Der Admin setzt die Adresse darum mit einem 
 | `werkbank-gateway setzen [--nutzer <name>] <adresse> [<modell>]` | nur root | setzt `ziel` (und `modell`, wenn angegeben) der Route mit `schluessel` `lokal` in `/etc/werkbank/vorgabe.json` und in der Arbeitskopie gleich, sonst nichts |
 | `werkbank-gateway zeigen` | jeder; die Arbeitskopie nur, wenn der Aufrufer sie lesen darf | vier Zeilen `vorgabe ziel <wert>`, `vorgabe modell <wert>`, `arbeitskopie ziel <wert>`, `arbeitskopie modell <wert>`; Exit 0 nur, wenn beide Paare gleich sind, sonst 78 |
 | `werkbank-gateway erneuern` | nur root; nur für `postinst` Schritt 2d | schreibt das Erststart-Profil als `vorgabe.json` (`root:root`, 0644) und übernimmt `ziel` und `modell` der Route `lokal` aus der alten Datei, wenn sie gültig ist und das Profil die Werte nimmt; sonst das Profil allein |
+| `werkbank-gateway raeumen` | nur root; nur für `postinst` nach Schritt 2d beim Upgrade (Entscheid des Betreibers, 29.11.2026; neu) | entfernt das Feld `modell` der Route `copilot` aus der Arbeitskopie, wenn es genau `gpt-6-luna` ist und die Route `copilot` von `vorgabe.json` kein `modell` hat; sonst nichts |
 
 - **Programm:** `/usr/bin/werkbank-gateway`, Rust, ein `[[bin]]` des Crates `lauf` (`crates/lauf/src/bin/gateway.rs`, Logik in
   `crates/lauf/src/gateway.rs`). Grund für Rust statt Shell: Der Befehl schreibt in einen Ordner der Person und braucht dafür
@@ -537,31 +543,71 @@ ein Agent den lokalen Weg umlenken. Der Admin setzt die Adresse darum mit einem 
   gleich bleiben, wird nicht geschrieben. Scheitert die Arbeitskopie, legt der Befehl die alte `vorgabe.json` auf dieselbe Weise zurück
   (Exit 74). Zwei Dateien zugleich atomar zu ersetzen geht nicht; nur wenn auch das Zurücklegen scheitert, bleibt ein halber Stand (Exit 70),
   und „Lauf starten“ lehnt dann jeden Start mit `lauf.vorgabe_route_abweichend` ab (fail closed).
+- **Sperre (Entscheid des Betreibers, 29.11.2026):** Zwei Aufrufe von `setzen`, `erneuern` oder `raeumen` schließen sich aus. Jeder nimmt vor dem
+  ersten Lesen ein exklusives `flock` auf `/etc/werkbank/gateway.lock` und hält es bis nach dem letzten Schreiben. Die Sperrdatei entsteht
+  beim ersten Aufruf: der Ordner über Deskriptoren nach der Regel der Vorgabe, die Datei mit `O_CREAT|O_NOFOLLOW`, Modus 0600, als root
+  also `root:root` 0600, leer. Ein Verweis an ihrer Stelle endet mit 72; sein Ziel wird nie angelegt oder berührt. Ebenso 72: keine reguläre
+  Datei, ein anderer Eigentümer als root, oder ein Recht für Gruppe oder andere (`sperre_gut`; eine Datei, die andere öffnen dürfen,
+  ließe sie die Sperre halten und jeden Aufruf des Admins blockieren). Ist die Sperre belegt, versucht der Aufruf es alle 100 ms, höchstens
+  5 Sekunden lang (fest, wie die Sperre der Ordnermarken). Danach endet er mit 75, ohne eine Datei gelesen oder geschrieben zu haben.
+  `zeigen` sperrt nicht: Jede Datei wird für sich atomar ersetzt, `zeigen` liest also je Datei den alten oder den neuen Stand. Die Sperre
+  schützt nur Aufrufe dieses Befehls; ein Admin, der die Dateien von Hand ändert, umgeht sie. Im Code ist die gehaltene Sperre ein
+  eigener Typ (`Sperre`, weder `Clone` noch `Copy`); jede Funktion, die unter ihr liest oder schreibt (`setzen_gesperrt`,
+  `paar_schreiben`, `erneuern_gesperrt`, `vorgabe_ersetzen`, `raeumen_gesperrt`, `kopie_ersetzen`), verlangt `&Sperre`. Ein Aufruf, der die Sperre vor dem letzten Schreiben
+  freigäbe, baut darum nicht. Das `flock` gehört der offenen Dateibeschreibung: Ein Kind, das der Prozess startet, während er die Sperre
+  hält, behält eine Kopie des Deskriptors bis zu seinem `exec` (auch mit `O_CLOEXEC`) und hält so lange die Sperre. Darum startet
+  `werkbank-gateway` sein einziges Kind (`logger` für die Journalzeile) erst nach dem Ende des Aufrufs. Die Tests laufen dagegen in einem
+  Prozess mit Tests, die Kinder starten; ihr eigener Halter wartet darum höchstens 5 Sekunden auf eine Sperre, die kein Aufruf mehr hält. alt: „Zwei gleichzeitige Aufrufe von
+  `setzen` sind nicht gegeneinander gesperrt“ (Ergebnis der ersten Fassung, OPEN 5).
+- **Das alte Modell des Pakets (Entscheid des Betreibers, 29.11.2026; neu):** Das Erststart-Profil älterer Pakete gab der Route `copilot`
+  das feste Modell `gpt-6-luna`. Die Arbeitskopie einer älteren Installation trägt es darum weiter, auch wenn die neue `vorgabe.json` keines
+  hat; ein Start mit `auto` endete dann mit `start.modell_route` (65) statt `lauf.modell_auto` (69). Die Arbeitskopie trägt den Wert nur,
+  weil das alte Paket ihn vorgab, nicht durch eine Wahl der Person. `raeumen` entfernt ihn darum, aber nur in genau dieser Lage: Die Route
+  `copilot` der Arbeitskopie trägt genau `"modell": "gpt-6-luna"`, und die Route `copilot` von `vorgabe.json` gibt es und sie hat kein
+  `modell`. Ein anderes Modell bleibt, denn das hat jemand gesetzt; ebenso bleibt alles, wenn die Vorgabe ein Modell hat. Entfernt werden
+  nur die Bytes des Felds mit dem Komma davor und dem Leerraum dazwischen; genau eine Stelle muss den alten Wertebaum ohne dieses Feld
+  ergeben (die Grenze unter `effort` mit demselben Text bleibt). Steht das Feld als erstes seines Objekts (ohne Komma davor), endet der
+  Befehl mit 66. Die neue Arbeitskopie muss die Prüfung von `lauf` gegen die Vorgabe bestehen, sonst 78. Lesen, Sperre und Schreiben wie
+  bei `setzen` (nur die Arbeitskopie, Eigentümer, Gruppe und Modus der alten Datei, `renameat`); `vorgabe.json` bleibt unberührt. Steht
+  das Feld nicht so, endet der Befehl mit 0 und schreibt nichts (Ausgabe `werkbank-gateway: Arbeitskopie belassen`). Nach dem Räumen eine
+  Journalzeile `werkbank-gateway: altes Modell gpt-6-luna der Route copilot aus der Arbeitskopie entfernt` mit uid und `sudo_uid`, ohne
+  Pfad. `postinst` ruft den Befehl direkt nach Schritt 2d, nur wenn `$2` nicht leer ist (kein Erstinstall, dieselbe Grenze wie Schritt 4b;
+  auch bei `dpkg-reconfigure`, dort ist die Lage dieselbe). Endet er mit einem Code ungleich 0 oder fehlt er, schreibt `postinst` die feste
+  Zeile `werkbank: altes Modell der Route copilot nicht geprueft, Code <n>` (ohne Befehl ohne `, Code <n>`) und fährt fort (fail safe:
+  nichts geändert). Fälle: `crates/lauf/src/gateway/tests.rs` (`the_old_model_of_the_package_leaves_the_working_copy_and_lauf_takes_it`,
+  `another_model_of_the_copy_stays`, `a_default_with_a_model_keeps_the_copy`, `a_situation_that_cannot_be_checked_changes_nothing`,
+  `another_deviation_or_a_field_at_another_place_changes_nothing`, `the_removal_takes_only_the_bytes_of_the_field`,
+  `the_call_of_raeumen_needs_root_and_names_no_path`, Sperre in `a_second_call_waits_for_the_lock_and_then_ends_without_writing`) und
+  `test_bau.py`, Klasse `Altmodell`.
 - **Journal:** Nach einem Schreiben eine Zeile `logger -t werkbank-installation` mit neuem und altem Wert, uid und `sudo_uid`. Adresse und
   Modell sind kein Geheimnis; ein Schlüssel steht nie in diesen Dateien (Vertrag 2).
 - **dpkg:** `vorgabe.json` und die Arbeitskopie gehören nicht zum Archiv (kein `conffile`, `postinst` schreibt sie). `dpkg -V werkbank`
-  sieht sie darum nicht; der Befehl ändert keine Datei des Pakets.
+  sieht sie darum nicht; der Befehl ändert keine Datei des Pakets. Dasselbe gilt für `/etc/werkbank/gateway.lock`: `remove` lässt sie
+  liegen, `purge` löscht sie mit den anderen Dateien in `/etc/werkbank` (sonst bliebe der Ordner nach `purge` stehen).
 
 **Exitcodes.** Jeder Code außer 0 und 70 heißt: keine Datei geändert, auch nicht halb. Eine Zeile `werkbank-gateway: <fester Satz>` auf
 der Fehlerausgabe, ASCII, ohne Inhalt der Dateien.
 
 | Exit | Bedeutung |
 |---|---|
-| 0 | gesetzt, oder die Werte standen schon so (`setzen`); erneuert oder unverändert (`erneuern`); beide Paare gleich (`zeigen`) |
+| 0 | gesetzt, oder die Werte standen schon so (`setzen`); erneuert oder unverändert (`erneuern`); entfernt oder belassen (`raeumen`); beide Paare gleich (`zeigen`) |
 | 64 | Aufruf falsch: Zahl der Argumente, unbekannter Unterbefehl oder eine Option an falscher Stelle; vor der Prüfung auf root |
 | 65 | Adresse oder Modell haben nicht die Form der Route `lokal` nach Vertrag 2 (Fassung 2, `ziel` und `modell`), oder das Modell führt `auto` als eigenes Glied (`lauf.vorgabe_kaputt` der neuen Vorgabe) |
 | 66 | `lauf.json`, `vorgabe.json`, das Profil oder die Arbeitskopie fehlt oder ist kaputt, oder eine der Einstellungsdateien hat keine Route `lokal` mit `art: lokal`, oder der alte Wert steht nicht an genau einer Stelle |
 | 67 | Nutzer unklar: `lauf.json` nennt keinen Nutzer in der Form des Pakets, oder `SUDO_USER` oder `--nutzer` nennt einen anderen |
 | 70 | Schreiben und Zurücklegen gescheitert: `vorgabe.json` ist neu, die Arbeitskopie alt; „Lauf starten“ lehnt ab, bis ein Aufruf mit 0 endet |
 | 72 | unsicher: ein Verweis, keine reguläre Datei oder kein Ordner, ein fremder Eigentümer, für Gruppe oder andere schreibbar, oder nicht lesbar |
-| 74 | Schreiben gescheitert; alles wie vorher |
-| 77 | nicht root (`setzen`, `erneuern`) |
+| 74 | Schreiben gescheitert; alles wie vorher; auch ein `flock`, das anders als mit „belegt“ scheitert |
+| 75 | ein anderer Aufruf von `setzen`, `erneuern` oder `raeumen` hält die Sperre länger als 5 Sekunden; nichts gelesen, nichts geschrieben; der Aufruf darf wiederholt werden (Entscheid des Betreibers, 29.11.2026; neu) |
+| 77 | nicht root (`setzen`, `erneuern`, `raeumen`) |
 | 78 | die Arbeitskopie bestünde auch mit dem neuen Wert die Prüfung von `lauf` nicht (eine andere Abweichung von der Vorgabe); bei `zeigen`: die Paare sind ungleich |
 
 Fälle: die Tests `crates/lauf/src/gateway/tests.rs` (Schreiben beider Dateien und Prüfung von `lauf` danach, nur zwei Werte, gleiche Werte,
 falsche Form, fehlende oder kaputte Datei, Verweis an Stelle der Arbeitskopie, des Nutzerordners und der Vorgabe mit unverändertem Ziel,
 fremder Eigentümer, schreibbare Datei oder Ordner, Nutzer aus `lauf.json` und Widerspruch, eine andere Abweichung, Zurücklegen nach einem
-gescheiterten zweiten Schreiben, `erneuern`, Aufruf vor root) und `test_bau.py`, Klasse `VorgabeJson` (Schritt 2d). Gegenprobe: Nur die
+gescheiterten zweiten Schreiben, `erneuern`, Aufruf vor root; Sperre: ein zweiter Aufruf bei gehaltener Sperre endet nach der Frist mit
+75 und ändert nichts, nach dem Freigeben gelingt er, `zeigen` wartet nicht, Verweis an Stelle der Sperrdatei mit unverändertem Ziel,
+Sperrdatei mit anderer Art oder anderem Modus, Ordner der Sperrdatei) und `test_bau.py`, Klasse `VorgabeJson` (Schritt 2d). Gegenprobe: Nur die
 Arbeitskopie geändert, lehnt `lauf` mit `lauf.vorgabe_route_abweichend` ab (Test `only_the_working_copy_changed_is_refused_by_lauf`).
 Eine Referenz in `referenz.py` gibt es nicht: Sie wäre eine zweite Quelle der Regel neben dem Leser von Vertrag 2.
 
@@ -1673,7 +1719,7 @@ Der Mac für die Messung ist offen; das Projekt legt ihn fest. Der Vertrag start
 **Pflichtdateien** (Annahme 1: die Namen legen die Bausteine fest; eine Pflichtdatei mit anderer `art` gilt als fehlend):
 
 - `windows-x64`: `bin/wb.exe` (`programm`), `bin/wb-halter.exe` und `bin/wb-plattform.exe` (`dienst`), `lizenzen/sbom.cdx.json` (`daten`).
-- `ubuntu-26.04-x64`: `usr/bin/werkbank-probelauf`, `usr/bin/werkbank-pruefen`, `usr/lib/werkbank/werkbank-lauf`, `usr/lib/werkbank/werkbank-lauf-kind` (Nachtrag 21.11.2026: das Trampolin; ohne es startet `werkbank-lauf` kein Kind; Fälle `manifest-pflichtdatei-linux-lauf-kind*`), `usr/lib/werkbank/rangkern`, `usr/lib/werkbank/kette`, `usr/lib/werkbank/such-mcp`, `usr/lib/werkbank/probelauf/drehbuch.py` und die 13 Module `usr/lib/werkbank/probelauf/drehbuchlib/<modul>.py` (alle `programm`; die Module nennt die Zeile „Bibliothek des Läufers“ der Bestandteile), `usr/lib/werkbank/werkbank-kern`, `usr/lib/werkbank/werkbank-bruecke` (Nachtrag 21.11.2026, Fall `manifest-pflichtdatei-linux-bruecke`), `usr/lib/werkbank/werkbank-modellweg` und `usr/lib/werkbank/werkbank-halter` (Nachtrag Halter, Fall `manifest-pflichtdatei-linux-halter`) (`dienst`), dazu als `daten` die Vorlage `usr/share/werkbank/probelauf/einstellungen.json`, `usr/share/werkbank/probelauf/konfig.json`, `usr/lib/systemd/user/werkbank-kern.service`, `usr/lib/systemd/user/werkbank-bruecke.service` (Fall `manifest-pflichtdatei-linux-einheit-bruecke`), `usr/lib/systemd/user/wb-halter.service` (Nachtrag Halter, Fall `manifest-pflichtdatei-linux-einheit-halter`) und `usr/share/werkbank/sbom.cdx.json`. `/etc/werkbank/halter.json` ist keine Pflichtdatei; `postinst` schreibt sie. `usr/share/werkbank/probelauf/erststart.json` (Nachtrag Erststart) steht in der Positivliste, ist aber noch keine Pflichtdatei des Manifests (OPEN 32). Die Einheit `werkbank-modellweg.service` ist **keine** Pflichtdatei und nicht im Paket. **Zusätzlich** mindestens eine vollständige Profilform: A `etc/apparmor.d/usr.lib.werkbank.werkbank-einschluss` (`daten`) **und** der Starter `usr/lib/werkbank/werkbank-einschluss` (`programm`) oder B `etc/apparmor.d/usr.lib.werkbank.bwrap` (je `daten`); das alte `etc/apparmor.d/werkbank-einschluss-bwrap` zählt nicht (Fall `manifest-pflichtdatei-linux-profil-altname`), ebenso nicht das Profil am Pfad von `werkbank-lauf` (Fall `manifest-pflichtdatei-linux-profil-altname-lauf`); fehlt der Starter, fehlt Form A (Fall `manifest-pflichtdatei-linux-starter`).
+- `ubuntu-26.04-x64`: `usr/bin/werkbank-probelauf`, `usr/bin/werkbank-pruefen`, `usr/bin/werkbank-gateway` (Entscheid des Betreibers, 29.11.2026; Fälle `manifest-pflichtdatei-linux-gateway*`), `usr/lib/werkbank/werkbank-lauf`, `usr/lib/werkbank/werkbank-lauf-kind` (Nachtrag 21.11.2026: das Trampolin; ohne es startet `werkbank-lauf` kein Kind; Fälle `manifest-pflichtdatei-linux-lauf-kind*`), `usr/lib/werkbank/rangkern`, `usr/lib/werkbank/kette`, `usr/lib/werkbank/such-mcp`, `usr/lib/werkbank/probelauf/drehbuch.py` und die 13 Module `usr/lib/werkbank/probelauf/drehbuchlib/<modul>.py` (alle `programm`; die Module nennt die Zeile „Bibliothek des Läufers“ der Bestandteile), `usr/lib/werkbank/werkbank-kern`, `usr/lib/werkbank/werkbank-bruecke` (Nachtrag 21.11.2026, Fall `manifest-pflichtdatei-linux-bruecke`), `usr/lib/werkbank/werkbank-modellweg` und `usr/lib/werkbank/werkbank-halter` (Nachtrag Halter, Fall `manifest-pflichtdatei-linux-halter`) (`dienst`), dazu als `daten` die Vorlage `usr/share/werkbank/probelauf/einstellungen.json`, `usr/share/werkbank/probelauf/konfig.json`, `usr/lib/systemd/user/werkbank-kern.service`, `usr/lib/systemd/user/werkbank-bruecke.service` (Fall `manifest-pflichtdatei-linux-einheit-bruecke`), `usr/lib/systemd/user/wb-halter.service` (Nachtrag Halter, Fall `manifest-pflichtdatei-linux-einheit-halter`) und `usr/share/werkbank/sbom.cdx.json`. `/etc/werkbank/halter.json` ist keine Pflichtdatei; `postinst` schreibt sie. `usr/share/werkbank/probelauf/erststart.json` (Nachtrag Erststart) steht in der Positivliste, ist aber noch keine Pflichtdatei des Manifests (OPEN 32). Die Einheit `werkbank-modellweg.service` ist **keine** Pflichtdatei und nicht im Paket. **Zusätzlich** mindestens eine vollständige Profilform: A `etc/apparmor.d/usr.lib.werkbank.werkbank-einschluss` (`daten`) **und** der Starter `usr/lib/werkbank/werkbank-einschluss` (`programm`) oder B `etc/apparmor.d/usr.lib.werkbank.bwrap` (je `daten`); das alte `etc/apparmor.d/werkbank-einschluss-bwrap` zählt nicht (Fall `manifest-pflichtdatei-linux-profil-altname`), ebenso nicht das Profil am Pfad von `werkbank-lauf` (Fall `manifest-pflichtdatei-linux-profil-altname-lauf`); fehlt der Starter, fehlt Form A (Fall `manifest-pflichtdatei-linux-starter`).
 - `macos-arm64`: `Library/Werkbank/bin/werkbank-einrichten`, `Library/Werkbank/bin/werkbank-pruefen`, `Library/Werkbank/lib/werkbank-lauf` (`programm`), `Library/Werkbank/lib/werkbank-halter` (`dienst`), `Library/LaunchDaemons/werkbank.halter.plist` und `Library/Werkbank/sbom.cdx.json` (`daten`).
 
 **Fehlercodes und Prüfreihenfolge.** Die Prüfung meldet genau einen Code: den der ersten verletzten Stufe. Die Codes und Gründe sind feste Texte (ASCII).

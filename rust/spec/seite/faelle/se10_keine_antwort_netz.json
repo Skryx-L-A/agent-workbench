@@ -1,0 +1,200 @@
+{
+ "beschreibung": "Bricht beim Start die Verbindung ohne Antwort ab (Code netz), steht im Fehlerfeld weder „Abgelehnt“ noch „Nicht gestartet“, sondern „Keine Antwort“ mit dem Satz, dass die Liste der Sitzungen zeigt, ob der Start ankam; es liegt ganz im Blick und wird angesagt. Eine Antwort 422 danach ist wieder „Abgelehnt“, ein Erfolg blendet das Feld aus.",
+ "datensatz": "A",
+ "fenster": {
+  "beruehrung": true,
+  "breite": 375,
+  "hoehe": 667,
+  "mobil": true
+ },
+ "name": "se10_keine_antwort_netz",
+ "regeln": [
+  "SE3",
+  "SE6",
+  "SE7"
+ ],
+ "schritte": [
+  {
+   "art": "Laden"
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Sitzungsliste",
+    "sitzungen": []
+   }
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "Neue Sitzung",
+    "rolle": "button"
+   }
+  },
+  {
+   "art": "Testid",
+   "sichtbar": false,
+   "testid": "fehler"
+  },
+  {
+   "art": "Waehle",
+   "testid": "harness-wahl",
+   "wert": "claude"
+  },
+  {
+   "art": "Waehle",
+   "testid": "modell-wahl",
+   "wert": "cloud-beispiel"
+  },
+  {
+   "art": "Waehle",
+   "testid": "route-wahl",
+   "wert": "cloud"
+  },
+  {
+   "art": "Waehle",
+   "testid": "kunde-wahl",
+   "wert": "ohne Kunde"
+  },
+  {
+   "art": "Ansagen"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Starts",
+   "erwartet": [
+    {
+     "arbeitsordner": "",
+     "fassung": 1,
+     "harness": "claude",
+     "kunde": null,
+     "modell": "cloud-beispiel",
+     "route": "cloud"
+    }
+   ]
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Keine Antwort: Ob der Start ankam, zeigt die Liste der Sitzungen."
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-marke",
+   "text": "Keine Antwort"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "netz"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-text",
+   "text": "Ob der Start ankam, zeigt die Liste der Sitzungen."
+  },
+  {
+   "art": "ImBlick",
+   "testid": "fehler"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Starts",
+   "erwartet": [
+    {
+     "arbeitsordner": "",
+     "fassung": 1,
+     "harness": "claude",
+     "kunde": null,
+     "modell": "cloud-beispiel",
+     "route": "cloud"
+    }
+   ]
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Abgelehnt: Der Harness ist unbekannt."
+   ]
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-marke",
+   "text": "Abgelehnt"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "start.harness_unbekannt"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-text",
+   "text": "Der Harness ist unbekannt."
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Starts",
+   "erwartet": [
+    {
+     "arbeitsordner": "",
+     "fassung": 1,
+     "harness": "claude",
+     "kunde": null,
+     "modell": "cloud-beispiel",
+     "route": "cloud"
+    }
+   ]
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Sitzung s-5 gestartet"
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": false,
+   "testid": "fehler"
+  }
+ ],
+ "starten": [
+  {
+   "status": 0
+  },
+  {
+   "antwort": {
+    "grund": "start.harness_unbekannt",
+    "text": "Der Harness ist unbekannt."
+   },
+   "status": 422
+  },
+  {
+   "antwort": {
+    "sitzung": "s-5"
+   },
+   "status": 200
+  }
+ ]
+}

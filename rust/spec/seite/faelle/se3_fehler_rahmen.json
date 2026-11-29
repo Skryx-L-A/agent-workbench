@@ -1,5 +1,5 @@
 {
- "beschreibung": "Der Rahmen Fehler setzt das Fehlerfeld (Code und fester Text); das Ende des Stroms wird angesagt.",
+ "beschreibung": "Der Rahmen Fehler setzt das Fehlerfeld (Code, Überschrift „Keine Antwort“ und der Satz zur Liste der Sitzungen) und sagt es an; das Ende des Stroms wird angesagt.",
  "datensatz": "A",
  "name": "se3_fehler_rahmen",
  "regeln": [
@@ -39,7 +39,22 @@
   {
    "art": "Testid",
    "testid": "fehler-text",
-   "text": "Verbindung mit Fehler beendet"
+   "text": "Ob der Start ankam, zeigt die Liste der Sitzungen."
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-marke",
+   "text": "Keine Antwort"
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Keine Antwort: Ob der Start ankam, zeigt die Liste der Sitzungen."
+   ]
+  },
+  {
+   "art": "ImBlick",
+   "testid": "fehler"
   },
   {
    "art": "StromEnde"

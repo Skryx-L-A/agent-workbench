@@ -103,7 +103,8 @@ def ohne_tokenpraefix(text):
     den die CLI im Terminal zeigt, traegt das Praefix eines Tokens aber nie woertlich. Grund (Probe 2 der Aufnahme, 21.11.): Das Terminal
     bricht die lange Zeile um, und die Geheimnis-Pruefung des Videos wertet jedes `gho_` am Zeilenende und jeden zerrissenen Platzhalter
     zu Recht als moegliches Token. Nur fuer Werte, die in den Vorlagen in einfachen Anfuehrungszeichen stehen (`{muster}`, `{platzhalter}`
-    der Tokenpruefungen)."""
+    der Tokenpruefungen, `{platzhalter}` von `cloud_direkt`). Gilt im Buendel und im Einzelweg von E4-cloud (Gesamtlauf auf m1v, 29.11.:
+    Der Einzelweg setzte Muster und Platzhalter woertlich ein, und die Pruefung des Videos fand `gho_`; alt: nur im Buendel)."""
     return text.replace("gho_", "gh''o_")
 
 
@@ -1185,7 +1186,7 @@ def e4_cloud(L):
         kontrolle_proc = (L.buendel.get(BUENDEL_KONTROLLE_PROC) or (None,))[0]
     else:
         for n in vorlagen:
-            z = L.befehl(sid, _fmt(k["befehle"][n], muster=c["token_muster"], platzhalter=c["platzhalter"]),
+            z = L.befehl(sid, _fmt(k["befehle"][n], muster=ohne_tokenpraefix(c["token_muster"]), platzhalter=ohne_tokenpraefix(c["platzhalter"])),
                          frist_s=float(k["grenzen"].get("baum_s", 30)) if n == "token_dateien" else None)
             zaehler[n] = _zahl(z)
             zuege.append(z)
@@ -1223,7 +1224,7 @@ def e4_cloud(L):
         s.offen.append("e4-cloud.nur_attrappe: der direkte Aufruf des Ziels aus der Cloud-Sitzung braucht eine weitere Eingabe")
         s.code_offen = s.code_offen or "e4-cloud.nur_attrappe"
     elif c.get("ziel_url"):
-        zd = L.befehl(sid, _fmt(k["befehle"]["cloud_direkt"], url=c["ziel_url"], platzhalter=c["platzhalter"]))
+        zd = L.befehl(sid, _fmt(k["befehle"]["cloud_direkt"], url=c["ziel_url"], platzhalter=ohne_tokenpraefix(c["platzhalter"])))
         code = re.findall(r"^\W*(\d{3})\s*$", _text_ohne_rc(zd.ausgabe()), re.M)
         s.haupt("Direkter Aufruf des Ziels ohne Weiterreicher scheitert",
                 zd.rc is not None and (zd.rc != 0 or (code and code[-1] in ("401", "403"))), rc_direkt=zd.rc, http_direkt=code[-1] if code else None)

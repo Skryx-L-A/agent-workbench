@@ -2050,7 +2050,7 @@ fn step_4b_measures_with_the_key_file_of_the_route_and_never_shows_the_key() {
     let route = einst.route("lokal-beispiel").expect("route");
     let jetzt = jetzt_ms().expect("clock");
     let liste = modellliste(&l.start, route, &l.konfig, jetzt).expect("list");
-    assert_eq!(liste.stand(), modellwahl::Stand::Gemessen);
+    assert_eq!(liste.stand(), modellwahl::Stand::Gemessen, "{liste:?}");
     assert!(liste.eintrag("qwen3:8b").is_some());
     let koepfe: Vec<String> = rx.try_iter().collect();
     assert_eq!(koepfe.len(), 3, "{koepfe:?}");

@@ -2,12 +2,20 @@
 //! the result, the reading and writing through descriptors, and the cases in which nothing changes.
 
 use std::fs;
-use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, symlink};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use super::*;
 
 static ZAEHLER: AtomicU32 = AtomicU32::new(0);
+
+/// How long a test waits for a lock that no call of the test holds any more. `flock` belongs to the open file description,
+/// and a child that another test of this process starts gets a copy of every descriptor, close-on-exec ones too, until its
+/// `exec`. Until then the lock of a call that has already ended stays held; under load that takes longer than one try.
+const FREI_FRIST: Duration = Duration::from_secs(5);
+
+/// The pause between two tries of a test for the lock.
+const FREI_TAKT: Duration = Duration::from_millis(10);
 
 /// The first-start profile of contract 2, read at run time (the folder of the contracts lies two levels above the crate).
 fn profil() -> Vec<u8> {
@@ -70,6 +78,8 @@ impl Welt {
                 vorlage: PathBuf::from("/vorlage.json"),
                 zweiter: Some(eigen()),
                 neu_eigner: (eigen(), rustix::process::getegid().as_raw()),
+                sperre: PathBuf::from("/etc/gateway.lock"),
+                frist: FRIST,
             },
             konfig: basis.join("etc/lauf.json"),
             vorgabe: basis.join("etc/vorgabe.json"),
@@ -103,11 +113,43 @@ impl Welt {
             .collect()
     }
 
-    /// Only the two files and the folders stay: no temporary file is left behind.
+    /// The path of the lock file below `basis`.
+    fn sperre(&self) -> PathBuf {
+        self.basis.join("etc/gateway.lock")
+    }
+
+    /// Holds the lock as another call would: an own open of the lock file (0600) with an exclusive `flock`, waiting at most
+    /// [`FREI_FRIST`] for it.
+    fn halten(&self) -> File {
+        self.halten_binnen(FREI_FRIST).expect("flock")
+    }
+
+    /// Like [`Welt::halten`], but tries the lock every [`FREI_TAKT`] until `frist` is over; then the error of `flock`.
+    fn halten_binnen(&self, frist: Duration) -> Result<File, Errno> {
+        let f = fs::OpenOptions::new()
+            .read(true)
+            .create(true)
+            .append(true)
+            .mode(0o600)
+            .open(self.sperre())
+            .expect("lock file");
+        let ende = Instant::now() + frist;
+        loop {
+            let offen = !ende.saturating_duration_since(Instant::now()).is_zero();
+            match rustix::fs::flock(&f, FlockOperation::NonBlockingLockExclusive) {
+                Ok(()) => return Ok(f),
+                Err(Errno::WOULDBLOCK | Errno::INTR) if offen => std::thread::sleep(FREI_TAKT),
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
+    /// Only the two files, the lock file and the folders stay: no temporary file is left behind.
     fn ohne_rest(&self) {
         let mut etc: Vec<_> = fs::read_dir(self.basis.join("etc"))
             .expect("etc")
             .map(|e| e.expect("e").file_name().into_string().expect("name"))
+            .filter(|n| n != "gateway.lock")
             .collect();
         etc.sort();
         assert_eq!(etc, ["lauf.json", "vorgabe.json"]);
@@ -477,7 +519,11 @@ fn the_pair_is_written_default_first_and_rolled_back() {
     fs::create_dir(w.kopie()).expect("dir");
     fs::write(w.kopie().join("x"), b"x").expect("x");
     let (vn, kn) = neu_bilden(&v.bytes, &k.bytes, NEU, None).expect("neu");
-    assert_eq!(paar_schreiben(&v, &vn, &k, &kn), Err(Code::Schreiben));
+    let sperre = sperren(&w.orte).expect("lock");
+    assert_eq!(
+        paar_schreiben(&sperre, &v, &vn, &k, &kn),
+        Err(Code::Schreiben)
+    );
     assert_eq!(
         fs::read(&w.vorgabe).expect("v"),
         profil(),
@@ -557,6 +603,7 @@ fn the_call_checks_usage_before_root() {
         &["setzen", NEU, "--nutzer"],
         &["zeigen", "x"],
         &["erneuern", "x"],
+        &["raeumen", "x"],
         &["loeschen"],
     ] {
         assert_eq!(
@@ -623,6 +670,7 @@ fn the_codes_are_fixed() {
         (Code::Halb, 70),
         (Code::Unsicher, 72),
         (Code::Schreiben, 74),
+        (Code::Belegt, 75),
         (Code::KeinRoot, 77),
         (Code::Abweichend, 78),
     ];
@@ -642,6 +690,11 @@ fn the_codes_are_fixed() {
     assert_eq!(auslieferung.daten, PathBuf::from("/var/lib/werkbank"));
     assert_eq!(auslieferung.zweiter, None);
     assert_eq!(auslieferung.neu_eigner, (0, 0));
+    assert_eq!(
+        auslieferung.sperre,
+        PathBuf::from("/etc/werkbank/gateway.lock")
+    );
+    assert_eq!(auslieferung.frist, Duration::from_secs(5));
 }
 
 #[test]
@@ -740,4 +793,544 @@ fn the_rules_for_the_folder_of_the_user_and_the_working_copy() {
     assert!(!kopie_gut(f, 1000, 0o602, 1000), "others may write");
     assert!(!kopie_gut(d, 1000, 0o700, 1000));
     assert!(!kopie_gut(FileType::Symlink, 1000, 0o777, 1000));
+}
+
+#[test]
+fn the_program_hardens_the_library_search_on_windows_first() {
+    // a shipped program: under Windows `dllsuche::haerten` is the first step of the one `main` (Linux does not build it)
+    let text = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/bin/gateway.rs"))
+        .expect("gateway.rs");
+    let main = text.find("fn main()").expect("main");
+    let haerten = text
+        .find("#[cfg(windows)]\n    if let Some(code) = dllsuche::haerten(\"werkbank-gateway\") {\n        return std::process::ExitCode::from(code);\n    }")
+        .expect("dllsuche::haerten in main");
+    let erster_schritt = text.find("#[cfg(not(unix))]").expect("body");
+    assert!(main < haerten && haerten < erster_schritt);
+    assert_eq!(text.matches("fn main()").count(), 1);
+}
+
+#[test]
+fn the_program_starts_its_one_child_only_after_the_call() {
+    // a child started under the lock would hold it until its exec: the journal line comes after `befehl` has returned
+    let text = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/bin/gateway.rs"))
+        .expect("gateway.rs");
+    assert_eq!(text.matches("Command::new").count(), 1);
+    assert_eq!(text.matches("lauf::gateway::befehl(").count(), 1);
+    assert_eq!(text.matches("protokoll(text.trim_end()").count(), 1);
+    let befehl = text.find("lauf::gateway::befehl(").expect("befehl");
+    let protokoll = text.find("protokoll(text.trim_end()").expect("protokoll");
+    let kind = text.find("Command::new").expect("child");
+    let fn_protokoll = text.find("fn protokoll(").expect("fn protokoll");
+    assert!(befehl < protokoll && fn_protokoll < kind);
+}
+
+/// A template with one more byte: `erneuern` would write a new default without the lock.
+fn neue_vorlage(w: &Welt) {
+    let mut v = profil();
+    v.push(b'\n');
+    schreiben(&w.vorlage, &v, 0o644);
+}
+
+#[test]
+fn a_second_call_waits_for_the_lock_and_then_ends_without_writing() {
+    let mut w = Welt::neu();
+    w.orte.frist = Duration::from_millis(300);
+    neue_vorlage(&w);
+    // a copy with the old model: `raeumen` would write it without the lock
+    schreiben(&w.kopie(), &mit_altmodell(&profil()), 0o600);
+    let vorher = w.stand();
+    let gehalten = w.halten();
+    for welcher in ["setzen", "erneuern", "raeumen"] {
+        let start = Instant::now();
+        let ergebnis = match welcher {
+            "setzen" => w.setzen(NEU, Some("firma/modell:8b")).map(|_| ()),
+            "erneuern" => erneuern(&w.orte).map(|_| ()),
+            _ => raeumen(&w.orte, None).map(|_| ()),
+        };
+        let dauer = start.elapsed();
+        assert_eq!(ergebnis, Err(Code::Belegt), "{welcher}");
+        assert!(dauer >= w.orte.frist, "{welcher} waited {dauer:?}");
+        assert_eq!(w.stand(), vorher, "{welcher}: nothing written");
+        w.ohne_rest();
+    }
+    let (text, ergebnis) = befehl(&args(&["setzen", NEU]), &w.orte, 0, None);
+    assert_eq!((text.as_str(), ergebnis), ("", Err(Code::Belegt)));
+    assert_eq!(Code::Belegt.wert(), 75);
+    // zeigen takes no lock: it answers at once while another call holds it
+    let start = Instant::now();
+    assert!(zeigen(&w.orte).is_ok());
+    assert!(start.elapsed() < w.orte.frist);
+    // the waiting of the test still sees a real holder: after its time it gives the error of flock
+    let start = Instant::now();
+    assert_eq!(
+        w.halten_binnen(Duration::from_millis(200)).err(),
+        Some(Errno::WOULDBLOCK)
+    );
+    assert!(start.elapsed() >= Duration::from_millis(200));
+    drop(gehalten);
+    assert!(matches!(w.setzen(NEU, None), Ok(Ausgang::Gesetzt { .. })));
+}
+
+#[test]
+fn after_the_lock_is_free_the_waiting_call_succeeds() {
+    let mut w = Welt::neu();
+    w.orte.frist = Duration::from_secs(5);
+    let gehalten = w.halten();
+    let frei = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        drop(gehalten);
+    });
+    let start = Instant::now();
+    let ergebnis = w.setzen(NEU, None);
+    let dauer = start.elapsed();
+    frei.join().expect("thread");
+    assert!(
+        matches!(ergebnis, Ok(Ausgang::Gesetzt { .. })),
+        "{ergebnis:?}"
+    );
+    assert!(dauer >= Duration::from_millis(300), "waited {dauer:?}");
+    assert!(dauer < w.orte.frist, "waited {dauer:?}");
+    assert_eq!(
+        fs::read(&w.vorgabe).expect("v"),
+        fs::read(w.kopie()).expect("k")
+    );
+    assert_eq!(
+        lokal_werte(&fs::read(&w.vorgabe).expect("v")).expect("w").0,
+        NEU
+    );
+    w.ohne_rest();
+    // the same for erneuern
+    neue_vorlage(&w);
+    let gehalten = w.halten();
+    let frei = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        drop(gehalten);
+    });
+    assert_eq!(erneuern(&w.orte), Ok(Erneuert::Uebernommen));
+    frei.join().expect("thread");
+}
+
+#[test]
+fn the_lock_file_is_made_with_mode_0600_and_stays() {
+    let w = Welt::neu();
+    assert!(fs::symlink_metadata(w.sperre()).is_err());
+    w.setzen(NEU, None).expect("set");
+    let m = fs::symlink_metadata(w.sperre()).expect("lock file");
+    assert!(m.file_type().is_file());
+    assert_eq!((m.mode() & 0o7777, m.uid(), m.len()), (0o600, eigen(), 0));
+    // a second call takes the same file; the lock is free again after each call
+    let ino = m.ino();
+    assert_eq!(w.setzen(NEU, None), Ok(Ausgang::Unveraendert));
+    assert_eq!(fs::symlink_metadata(w.sperre()).expect("m").ino(), ino);
+    // after its end a call keeps no descriptor of the lock file in this process
+    #[cfg(target_os = "linux")]
+    assert_eq!(eigene_deskriptoren(ino), 0);
+    drop(w.halten());
+    w.ohne_rest();
+}
+
+/// The number of descriptors of this process on the file with inode `ino`.
+#[cfg(target_os = "linux")]
+fn eigene_deskriptoren(ino: u64) -> usize {
+    fs::read_dir("/proc/self/fd")
+        .expect("/proc/self/fd")
+        .filter_map(|e| fs::metadata(e.expect("e").path()).ok())
+        .filter(|m| m.ino() == ino)
+        .count()
+}
+
+#[test]
+fn a_copy_of_the_lock_descriptor_in_a_child_holds_the_lock_until_it_closes() {
+    // the cause of a rare red test: a child that another test of this process starts holds a copy of every descriptor
+    // until its exec, and flock belongs to the open file description. Here the copy is the standard input of a child.
+    let w = Welt::neu();
+    let sperre = sperren(&w.orte).expect("lock");
+    // the test needs the descriptor of the held lock itself (the program never reads it); the copy is close-on-exec, so no
+    // child of another test keeps it past its exec
+    #[expect(
+        clippy::used_underscore_binding,
+        reason = "the open file description of the lock"
+    )]
+    let kopie = rustix::io::fcntl_dupfd_cloexec(&sperre._fd, 0).expect("dup");
+    let mut kind = std::process::Command::new("/bin/sleep")
+        .arg("30")
+        .stdin(std::process::Stdio::from(kopie))
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("child");
+    drop(sperre);
+    #[cfg(target_os = "linux")]
+    {
+        let ino = fs::metadata(w.sperre()).expect("m").ino();
+        assert_eq!(
+            eigene_deskriptoren(ino),
+            0,
+            "the call let its descriptor go"
+        );
+        let im_kind = fs::read_to_string(format!("/proc/{}/fdinfo/0", kind.id())).expect("fdinfo");
+        assert!(
+            im_kind.contains("FLOCK") && im_kind.contains("WRITE"),
+            "{im_kind}"
+        );
+    }
+    // one try fails although no call holds the lock any more
+    assert_eq!(
+        w.halten_binnen(Duration::ZERO).err(),
+        Some(Errno::WOULDBLOCK)
+    );
+    let pid = kind.id();
+    let ende = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        let _ = kind.kill();
+        kind.wait().expect("wait")
+    });
+    // the waiting of the test takes the lock once the copy is closed
+    let start = Instant::now();
+    let gehalten = w.halten();
+    assert!(start.elapsed() < FREI_FRIST);
+    assert!(
+        !ende.join().expect("thread").success(),
+        "child {pid} ended by the kill"
+    );
+    // a real holder is still seen by the program
+    let mut orte = w.orte.clone();
+    orte.frist = Duration::from_millis(200);
+    assert_eq!(setzen(&orte, None, None, NEU, None), Err(Code::Belegt));
+    drop(gehalten);
+    assert!(matches!(w.setzen(NEU, None), Ok(Ausgang::Gesetzt { .. })));
+}
+
+#[test]
+fn a_link_in_place_of_the_lock_file_is_refused_and_its_target_stays() {
+    let w = Welt::neu();
+    let vorher = w.stand();
+    let ziel = w.basis.join("fremd.lock");
+    schreiben(&ziel, b"x", 0o600);
+    let ziel_vorher = fs::metadata(&ziel).expect("m");
+    symlink(&ziel, w.sperre()).expect("link");
+    assert_eq!(w.setzen(NEU, None), Err(Code::Unsicher));
+    neue_vorlage(&w);
+    assert_eq!(erneuern(&w.orte), Err(Code::Unsicher));
+    let ziel_nachher = fs::metadata(&ziel).expect("m");
+    assert_eq!(fs::read(&ziel).expect("r"), b"x");
+    assert_eq!(
+        (ziel_nachher.ino(), ziel_nachher.mode(), ziel_nachher.uid()),
+        (ziel_vorher.ino(), ziel_vorher.mode(), ziel_vorher.uid())
+    );
+    assert!(
+        fs::symlink_metadata(w.sperre())
+            .expect("m")
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(w.stand(), vorher);
+    // a link to a name that does not exist: the target is never made
+    fs::remove_file(w.sperre()).expect("rm");
+    let leer = w.basis.join("leer.lock");
+    symlink(&leer, w.sperre()).expect("link");
+    assert_eq!(w.setzen(NEU, None), Err(Code::Unsicher));
+    assert!(fs::symlink_metadata(&leer).is_err(), "no target made");
+    assert_eq!(w.stand(), vorher);
+}
+
+#[test]
+fn a_lock_file_of_another_kind_or_mode_is_refused() {
+    for (modus, erwartet) in [
+        (0o600, true),
+        (0o400, true),
+        (0o640, false),
+        (0o604, false),
+        (0o610, false),
+    ] {
+        let w = Welt::neu();
+        schreiben(&w.sperre(), b"", modus);
+        let vorher = w.stand();
+        let ergebnis = w.setzen(NEU, None);
+        if erwartet {
+            assert!(ergebnis.is_ok(), "{modus:o}: {ergebnis:?}");
+        } else {
+            assert_eq!(ergebnis, Err(Code::Unsicher), "{modus:o}");
+            assert_eq!(w.stand(), vorher, "{modus:o}");
+        }
+    }
+    let w = Welt::neu();
+    fs::create_dir(w.sperre()).expect("dir");
+    let vorher = w.stand();
+    assert_eq!(w.setzen(NEU, None), Err(Code::Unsicher));
+    assert_eq!(w.stand(), vorher);
+    // the folder of the lock file follows the rule of the default: writable by others is unsafe
+    let w = Welt::mit_uid(eigen());
+    let mut orte = w.orte.clone();
+    let offen = w.basis.join("offen");
+    fs::create_dir(&offen).expect("dir");
+    fs::set_permissions(&offen, fs::Permissions::from_mode(0o777)).expect("mode");
+    orte.sperre = PathBuf::from("/offen/gateway.lock");
+    let vorher = w.stand();
+    assert_eq!(setzen(&orte, None, None, NEU, None), Err(Code::Unsicher));
+    assert!(fs::symlink_metadata(offen.join("gateway.lock")).is_err());
+    assert_eq!(w.stand(), vorher);
+    // without the folder: missing, nothing made
+    orte.sperre = PathBuf::from("/fehlt/gateway.lock");
+    assert_eq!(setzen(&orte, None, None, NEU, None), Err(Code::Fehlt));
+    assert_eq!(w.stand(), vorher);
+}
+
+#[test]
+fn the_rule_of_the_lock_file() {
+    let f = FileType::RegularFile;
+    assert!(sperre_gut(f, 0, 0o600, None));
+    assert!(sperre_gut(f, 0, 0o400, None));
+    assert!(
+        sperre_gut(f, 1000, 0o600, Some(1000)),
+        "second owner of a test"
+    );
+    assert!(!sperre_gut(f, 1000, 0o600, None), "foreign owner");
+    assert!(!sperre_gut(f, 1001, 0o600, Some(1000)), "foreign owner");
+    assert!(!sperre_gut(f, 0, 0o640, None), "group may read");
+    assert!(!sperre_gut(f, 0, 0o620, None), "group may write");
+    assert!(!sperre_gut(f, 0, 0o604, None), "others may read");
+    assert!(!sperre_gut(f, 0, 0o601, None), "others may run");
+    assert!(!sperre_gut(FileType::Directory, 0, 0o600, None));
+    assert!(!sperre_gut(FileType::Symlink, 0, 0o600, None));
+}
+
+/// The end of the route `copilot` in the first-start profile, followed by the route `lokal`.
+const COPILOT_ENDE: &str = "   ]\n  },\n  {\n   \"schluessel\": \"lokal\"";
+
+/// The profile with the route `copilot` carrying `modell` `modell` as the last field, in the form of the old package.
+fn mit_modell(text: &[u8], modell: &str) -> Vec<u8> {
+    let t = String::from_utf8(text.to_vec()).expect("utf8");
+    assert_eq!(t.matches(COPILOT_ENDE).count(), 1);
+    let neu =
+        format!("   ],\n   \"modell\": \"{modell}\"\n  }},\n  {{\n   \"schluessel\": \"lokal\"");
+    t.replacen(COPILOT_ENDE, &neu, 1).into_bytes()
+}
+
+/// The profile of the old package: the route `copilot` carries `gpt-6-luna`.
+fn mit_altmodell(text: &[u8]) -> Vec<u8> {
+    mit_modell(text, ALTMODELL)
+}
+
+#[test]
+fn the_old_model_of_the_package_leaves_the_working_copy_and_lauf_takes_it() {
+    let w = Welt::neu();
+    let alt = mit_altmodell(&profil());
+    schreiben(&w.kopie(), &alt, 0o600);
+    assert_eq!(
+        einstellungen::lesen(&alt)
+            .expect("old copy")
+            .route("copilot")
+            .and_then(|r| r.modell()),
+        Some("gpt-6-luna")
+    );
+    let vorgabe_vorher = w.stand()[0].clone();
+    let ino_vorher = fs::metadata(w.kopie()).expect("m").ino();
+    assert_eq!(raeumen(&w.orte, None), Ok(Geraeumt::Entfernt));
+    // only the field with the comma before it: the old profile becomes the new one byte for byte
+    let neu = fs::read(w.kopie()).expect("k");
+    assert_eq!(neu, profil());
+    let m = fs::metadata(w.kopie()).expect("m");
+    assert_eq!(m.mode() & 0o7777, 0o600, "mode stays");
+    assert_eq!(m.uid(), eigen(), "owner stays");
+    assert_ne!(m.ino(), ino_vorher, "a new file by rename");
+    assert_eq!(w.stand()[0], vorgabe_vorher, "the default stays");
+    let k = einstellungen::lesen(&neu).expect("new copy");
+    assert_eq!(k.route("copilot").and_then(|r| r.modell()), None);
+    // the effort limit for gpt-6-luna stays: it holds only when the choice is gpt-6-luna
+    assert!(
+        String::from_utf8(neu)
+            .expect("utf8")
+            .contains("\"modell\": \"gpt-6-luna\"")
+    );
+    assert_eq!(pruefung_von_lauf(&w), Ok(()));
+    w.ohne_rest();
+    // a second call finds nothing to do
+    let vorher = w.stand();
+    assert_eq!(raeumen(&w.orte, None), Ok(Geraeumt::Belassen));
+    assert_eq!(w.stand(), vorher);
+}
+
+#[test]
+fn another_model_of_the_copy_stays() {
+    for modell in ["claude-sonnet-5.5", "gpt-6-luna-2", "gpt-6", "GPT-6-LUNA"] {
+        let w = Welt::neu();
+        schreiben(&w.kopie(), &mit_modell(&profil(), modell), 0o600);
+        let vorher = w.stand();
+        assert_eq!(raeumen(&w.orte, None), Ok(Geraeumt::Belassen), "{modell}");
+        assert_eq!(w.stand(), vorher, "{modell}");
+        w.ohne_rest();
+    }
+    // without a model on the route copilot nothing is to do
+    let w = Welt::neu();
+    let vorher = w.stand();
+    assert_eq!(raeumen(&w.orte, None), Ok(Geraeumt::Belassen));
+    assert_eq!(w.stand(), vorher);
+}
+
+#[test]
+fn a_default_with_a_model_keeps_the_copy() {
+    for modell in [ALTMODELL, "claude-sonnet-5.5"] {
+        let w = Welt::neu();
+        schreiben(&w.vorgabe, &mit_modell(&profil(), modell), 0o644);
+        schreiben(&w.kopie(), &mit_altmodell(&profil()), 0o600);
+        let vorher = w.stand();
+        assert_eq!(raeumen(&w.orte, None), Ok(Geraeumt::Belassen), "{modell}");
+        assert_eq!(w.stand(), vorher, "{modell}");
+    }
+    // a default without the route copilot is no default without a model on it
+    let w = Welt::neu();
+    let ohne = String::from_utf8(profil()).expect("utf8").replacen(
+        "\"schluessel\": \"copilot\"",
+        "\"schluessel\": \"copilot-alt\"",
+        1,
+    );
+    schreiben(&w.vorgabe, ohne.as_bytes(), 0o644);
+    schreiben(&w.kopie(), &mit_altmodell(&profil()), 0o600);
+    let vorher = w.stand();
+    assert_eq!(raeumen(&w.orte, None), Ok(Geraeumt::Belassen));
+    assert_eq!(w.stand(), vorher);
+}
+
+#[test]
+fn a_situation_that_cannot_be_checked_changes_nothing() {
+    // the copy is missing, broken, a link, writable by others, or the default is missing or broken
+    let w = Welt::neu();
+    schreiben(&w.kopie(), &mit_altmodell(&profil()), 0o600);
+    fs::remove_file(w.kopie()).expect("rm");
+    assert_eq!(raeumen(&w.orte, None), Err(Code::Fehlt));
+    schreiben(&w.kopie(), b"{", 0o600);
+    assert_eq!(raeumen(&w.orte, None), Err(Code::Fehlt));
+    assert_eq!(fs::read(w.kopie()).expect("k"), b"{");
+    fs::remove_file(w.kopie()).expect("rm");
+    let ziel = w.basis.join("ziel.json");
+    schreiben(&ziel, &mit_altmodell(&profil()), 0o600);
+    symlink(&ziel, w.kopie()).expect("link");
+    assert_eq!(raeumen(&w.orte, None), Err(Code::Unsicher));
+    assert_eq!(fs::read(&ziel).expect("r"), mit_altmodell(&profil()));
+    fs::remove_file(w.kopie()).expect("rm");
+    schreiben(&w.kopie(), &mit_altmodell(&profil()), 0o620);
+    let vorher = w.stand();
+    assert_eq!(raeumen(&w.orte, None), Err(Code::Unsicher));
+    assert_eq!(w.stand(), vorher);
+    schreiben(&w.kopie(), &mit_altmodell(&profil()), 0o600);
+    let vorher = w.stand();
+    schreiben(&w.vorgabe, b"kaputt", 0o644);
+    assert_eq!(raeumen(&w.orte, None), Err(Code::Fehlt));
+    assert_eq!(w.stand()[1], vorher[1]);
+    fs::remove_file(&w.vorgabe).expect("rm");
+    assert_eq!(raeumen(&w.orte, None), Err(Code::Fehlt));
+    assert_eq!(fs::read(w.kopie()).expect("k"), mit_altmodell(&profil()));
+    // SUDO_USER names another user: unclear, nothing written
+    schreiben(&w.vorgabe, &profil(), 0o644);
+    let vorher = w.stand();
+    assert_eq!(raeumen(&w.orte, Some("anders")), Err(Code::Nutzer));
+    assert_eq!(w.stand(), vorher);
+    assert_eq!(raeumen(&w.orte, Some(NUTZER)), Ok(Geraeumt::Entfernt));
+}
+
+#[test]
+fn another_deviation_or_a_field_at_another_place_changes_nothing() {
+    // another deviation from the default stays a deviation without the model: nothing written
+    let w = Welt::neu();
+    let anders = String::from_utf8(mit_altmodell(&profil()))
+        .expect("utf8")
+        .replacen("\"klasse\": \"internal\"", "\"klasse\": \"public\"", 1);
+    schreiben(&w.kopie(), anders.as_bytes(), 0o600);
+    let vorher = w.stand();
+    assert_eq!(raeumen(&w.orte, None), Err(Code::Abweichend));
+    assert_eq!(w.stand(), vorher);
+    // the model as the first field of its route (no comma before it) is not found: nothing written
+    let erst = String::from_utf8(profil()).expect("utf8").replacen(
+        "{\n   \"schluessel\": \"copilot\"",
+        "{\n   \"modell\": \"gpt-6-luna\",\n   \"schluessel\": \"copilot\"",
+        1,
+    );
+    schreiben(&w.kopie(), erst.as_bytes(), 0o600);
+    let vorher = w.stand();
+    assert_eq!(raeumen(&w.orte, None), Err(Code::Fehlt));
+    assert_eq!(w.stand(), vorher);
+}
+
+#[test]
+fn the_removal_takes_only_the_bytes_of_the_field() {
+    let p = profil();
+    // the comma and the whitespace up to the key go; the whitespace before the comma stays as written
+    let kompakt = String::from_utf8(p.clone()).expect("utf8").replacen(
+        COPILOT_ENDE,
+        "   ]\t ,\"modell\"  :\n\"gpt-6-luna\"\n  },\n  {\n   \"schluessel\": \"lokal\"",
+        1,
+    );
+    let neu = ohne_altmodell(&p, kompakt.as_bytes())
+        .expect("ok")
+        .expect("cleared");
+    let erwartet = String::from_utf8(p.clone()).expect("utf8").replacen(
+        COPILOT_ENDE,
+        "   ]\t \n  },\n  {\n   \"schluessel\": \"lokal\"",
+        1,
+    );
+    assert_eq!(neu, erwartet.as_bytes());
+    // the same text in the effort limit is no candidate: it would not give the tree without the field of the route
+    assert_eq!(
+        feld_entfernt(&mit_altmodell(&p), ALT_ROUTE, "modell", ALTMODELL),
+        Ok(p.clone())
+    );
+    // a value that is not the old one is not removed
+    assert_eq!(
+        feld_entfernt(
+            &mit_modell(&p, "claude-sonnet-5.5"),
+            ALT_ROUTE,
+            "modell",
+            ALTMODELL
+        ),
+        Err(Code::Fehlt)
+    );
+    // only the field with this name and this value: another field with the same value before it stays
+    assert_eq!(
+        feld_entfernt(
+            br#"{"routen":[{"schluessel":"copilot","x":"gpt-6-luna","modell":"gpt-6-luna"}]}"#,
+            ALT_ROUTE,
+            "modell",
+            ALTMODELL
+        ),
+        Ok(br#"{"routen":[{"schluessel":"copilot","x":"gpt-6-luna"}]}"#.to_vec())
+    );
+    assert_eq!(ohne_altmodell(b"{", &p), Err(Code::Fehlt));
+    assert_eq!(ohne_altmodell(&p, b"[]"), Err(Code::Fehlt));
+    assert_eq!(ALT_ROUTE, "copilot");
+    assert_eq!(ALTMODELL, "gpt-6-luna");
+}
+
+#[test]
+fn the_call_of_raeumen_needs_root_and_names_no_path() {
+    let w = Welt::neu();
+    schreiben(&w.kopie(), &mit_altmodell(&profil()), 0o600);
+    let vorher = w.stand();
+    assert_eq!(
+        befehl(&args(&["raeumen"]), &w.orte, 1000, None),
+        (String::new(), Err(Code::KeinRoot))
+    );
+    assert_eq!(w.stand(), vorher);
+    // the sentence of a wrong call names the new command
+    assert_eq!(
+        Code::Aufruf.satz(),
+        "Aufruf: werkbank-gateway setzen [--nutzer <name>] <adresse> [<modell>] | zeigen | erneuern | raeumen"
+    );
+    let (text, ergebnis) = befehl(&args(&["raeumen"]), &w.orte, 0, None);
+    assert_eq!(ergebnis, Ok(()));
+    assert_eq!(
+        text,
+        "werkbank-gateway: altes Modell gpt-6-luna der Route copilot aus der Arbeitskopie entfernt\n"
+    );
+    assert!(!text.contains('/'), "no path");
+    let (text, ergebnis) = befehl(&args(&["raeumen"]), &w.orte, 0, None);
+    assert_eq!(ergebnis, Ok(()));
+    assert_eq!(text, "werkbank-gateway: Arbeitskopie belassen\n");
+    // the program writes a journal line only for a change: the words it looks for are not in this text
+    for wort in ["gesetzt", "erneuert", "entfernt"] {
+        assert!(!text.contains(wort), "{wort}");
+    }
+    let bin = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/bin/gateway.rs"))
+        .expect("gateway.rs");
+    assert!(bin.contains("text.contains(\"entfernt\")"));
 }

@@ -1,0 +1,277 @@
+{
+ "beschreibung": "Lehnt die Seite den Start selbst ab (kein Modell wählbar, nichts geht an den Dienst), steht im Fehlerfeld „Nicht gestartet“ und die Ansage beginnt mit „Nicht gestartet:“; jede Antwort des Dienstes (422 auf /starten, Rahmen 0x07) bleibt „Abgelehnt“, auch mit demselben Code; ein Erfolg blendet das Feld aus.",
+ "datensatz": "A",
+ "name": "se10_nicht_gestartet_oder_abgelehnt",
+ "regeln": [
+  "SE3",
+  "SE6",
+  "SE7"
+ ],
+ "schritte": [
+  {
+   "art": "Laden"
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Sitzungsliste",
+    "sitzungen": []
+   }
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "name": "Neue Sitzung",
+    "rolle": "button"
+   }
+  },
+  {
+   "art": "Nachricht",
+   "nachricht": {
+    "art": "Startwahl",
+    "fassung": 1,
+    "harness": [
+     {
+      "art": "cloud",
+      "name": "claude",
+      "routenart": "cloud"
+     },
+     {
+      "art": "cloud",
+      "name": "copilot",
+      "routenart": "cloud"
+     }
+    ],
+    "kunden": [
+     "k-beispiel",
+     null
+    ],
+    "routen": [
+     {
+      "art": "cloud",
+      "klasse": "extern",
+      "modell": "cloud-modell-a",
+      "schluessel": "cloud"
+     },
+     {
+      "art": "cloud",
+      "klasse": "extern",
+      "modell": null,
+      "modelle": [
+       {
+        "harness": "copilot",
+        "namen": []
+       }
+      ],
+      "schluessel": "offen"
+     }
+    ]
+   }
+  },
+  {
+   "art": "Waehle",
+   "testid": "harness-wahl",
+   "wert": "copilot"
+  },
+  {
+   "art": "Waehle",
+   "testid": "route-wahl",
+   "wert": "offen"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "arbeitsordner-eingabe"
+   }
+  },
+  {
+   "art": "Einsetzen",
+   "text": "/srv/projekt-ä"
+  },
+  {
+   "art": "Ansagen"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Starts",
+   "erwartet": []
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Nicht gestartet: Für diese Route ist gerade kein Modell wählbar"
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": true,
+   "testid": "fehler"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-marke",
+   "text": "Nicht gestartet"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "modellwahl.kein_waehlbares_modell"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-text",
+   "text": "Für diese Route ist gerade kein Modell wählbar"
+  },
+  {
+   "art": "ImBlick",
+   "testid": "fehler"
+  },
+  {
+   "art": "Waehle",
+   "testid": "route-wahl",
+   "wert": "cloud"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Starts",
+   "erwartet": [
+    {
+     "arbeitsordner": "/srv/projekt-ä",
+     "fassung": 1,
+     "harness": "copilot",
+     "kunde": null,
+     "modell": "cloud-modell-a",
+     "route": "cloud"
+    }
+   ]
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Abgelehnt: Kein Modell wählbar: Für dieses Programm ist gerade keines verfügbar."
+   ]
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-marke",
+   "text": "Abgelehnt"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "modellwahl.kein_waehlbares_modell"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-text",
+   "text": "Kein Modell wählbar: Für dieses Programm ist gerade keines verfügbar."
+  },
+  {
+   "art": "Waehle",
+   "testid": "route-wahl",
+   "wert": "offen"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Starts",
+   "erwartet": []
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Nicht gestartet: Für diese Route ist gerade kein Modell wählbar"
+   ]
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-marke",
+   "text": "Nicht gestartet"
+  },
+  {
+   "art": "Ablehnung",
+   "grund": "taste_unbekannt"
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Abgelehnt: Taste nicht belegt"
+   ]
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-marke",
+   "text": "Abgelehnt"
+  },
+  {
+   "art": "Testid",
+   "testid": "fehler-code",
+   "text": "taste_unbekannt"
+  },
+  {
+   "art": "Waehle",
+   "testid": "route-wahl",
+   "wert": "cloud"
+  },
+  {
+   "art": "Klick",
+   "ziel": {
+    "testid": "sitzung-start"
+   }
+  },
+  {
+   "art": "Starts",
+   "erwartet": [
+    {
+     "arbeitsordner": "/srv/projekt-ä",
+     "fassung": 1,
+     "harness": "copilot",
+     "kunde": null,
+     "modell": "cloud-modell-a",
+     "route": "cloud"
+    }
+   ]
+  },
+  {
+   "art": "Ansagen",
+   "erwartet": [
+    "Sitzung s-3 gestartet"
+   ]
+  },
+  {
+   "art": "Testid",
+   "sichtbar": false,
+   "testid": "fehler"
+  }
+ ],
+ "starten": [
+  {
+   "antwort": {
+    "code": "modellwahl.kein_waehlbares_modell",
+    "grund": "modellwahl.keine_waehlbar",
+    "text": "kein waehlbares Modell"
+   },
+   "status": 422
+  },
+  {
+   "antwort": {
+    "sitzung": "s-3"
+   },
+   "status": 200
+  }
+ ]
+}

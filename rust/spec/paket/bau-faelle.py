@@ -80,6 +80,7 @@ def fall_manifest(name, beschreibung, inhalt, code=None):
 fall_manifest("gueltig-windows", "Windows-Manifest mit den Pflichtdateien", MANIFEST)
 LINUX_DATEIEN = [
     datei("usr/bin/werkbank-probelauf", "programm", 1000), datei("usr/bin/werkbank-pruefen", "programm", 1000), datei("usr/bin/werkbank-ordnermarke", "programm", 1200000), datei("usr/bin/werkbank-ca-zulassung", "programm", 4000),
+    datei("usr/bin/werkbank-gateway", "programm", 1100000),
     datei("usr/lib/werkbank/werkbank-lauf", "programm", 5000000), datei("usr/lib/werkbank/werkbank-lauf-kind", "programm", 900000), datei("usr/lib/werkbank/werkbank-kern", "dienst", 4200000), datei("usr/lib/werkbank/werkbank-bruecke", "dienst", 3100000),
     datei("usr/lib/werkbank/werkbank-modellweg", "dienst", 2900000), datei("usr/lib/werkbank/werkbank-halter", "dienst", 2500000), datei("usr/lib/werkbank/rangkern", "programm", 6000000),
     datei("usr/lib/werkbank/kette", "programm", 900000), datei("usr/lib/werkbank/such-mcp", "programm", 1500000), datei("usr/lib/werkbank/probelauf/drehbuch.py", "programm", 90000),
@@ -236,6 +237,9 @@ fall_manifest("pflichtdatei-linux-ordnermarke-andere-art", "der Befehl `werkbank
 fall_manifest("pflichtdatei-linux-ca-zulassung", "der Befehl `werkbank-ca-zulassung` fehlt (Pflichtdatei seit der Entscheidung vom 21.11.2026)", linux(ohne_datei("usr/bin/werkbank-ca-zulassung")), "pflichtdatei_fehlt")
 fall_manifest("pflichtdatei-linux-ca-zulassung-andere-art", "der Befehl `werkbank-ca-zulassung` ist als `daten` eingetragen: eine Pflichtdatei mit anderer `art` gilt als fehlend",
               linux(lambda o: [d.update(art="daten") for d in o["dateien"] if d["pfad"] == "usr/bin/werkbank-ca-zulassung"]), "pflichtdatei_fehlt")
+fall_manifest("pflichtdatei-linux-gateway", "der Befehl `werkbank-gateway` fehlt (Pflichtdatei, Entscheid des Betreibers, 29.11.2026)", linux(ohne_datei("usr/bin/werkbank-gateway")), "pflichtdatei_fehlt")
+fall_manifest("pflichtdatei-linux-gateway-andere-art", "der Befehl `werkbank-gateway` ist als `daten` eingetragen: eine Pflichtdatei mit anderer `art` gilt als fehlend",
+              linux(lambda o: [d.update(art="daten") for d in o["dateien"] if d["pfad"] == "usr/bin/werkbank-gateway"]), "pflichtdatei_fehlt")
 fall_manifest("pflichtdatei-linux-suche", "die Suche (`rangkern`) fehlt", linux(ohne_datei("usr/lib/werkbank/rangkern")), "pflichtdatei_fehlt")
 fall_manifest("pfad-form-manifest-linux", "`usr/share/werkbank/manifest.json` steht nie in der eigenen Liste (Linux)",
               linux(lambda o: o["dateien"].append(datei("usr/share/werkbank/manifest.json", "daten"))), "pfad_form")
