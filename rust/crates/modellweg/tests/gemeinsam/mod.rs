@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use modellweg::betrieb::Server;
@@ -160,6 +160,33 @@ pub const MODELL: &str = "lokal-beispiel/modell-a";
 pub const ZEIT: i64 = 1_795_186_800_000;
 /// Deadline of every wait in a test, so that a wrong program fails the test instead of hanging it.
 pub const FRIST: Duration = Duration::from_secs(10);
+
+/// Held while a test makes a socket pair or starts a child. macOS has no `SOCK_CLOEXEC`: std makes the pair and marks
+/// both ends close-on-exec in a second step, and so it does with the pipes of a child. A child that another test of the
+/// same program starts in between inherits the descriptor and keeps it open until it ends. After the harness shut its
+/// writing half down, `shutdown` of the service does not end the read of the harness on macOS; only the close of every
+/// copy does. So the harness of a torn-down request waited for the end of a foreign child (measured: the service done
+/// after 7 ms, the end at the harness only when the copy closed after 2517 ms). Under Linux both steps are one.
+static ERBSPERRE: Mutex<()> = Mutex::new(());
+
+/// Runs `f` while no descriptor of a test is half made and no child is being started.
+pub fn ohne_erben<T>(f: impl FnOnce() -> T) -> T {
+    let _sperre = ERBSPERRE.lock().unwrap_or_else(PoisonError::into_inner);
+    f()
+}
+
+/// A socket pair whose ends no child of another test inherits.
+pub fn paar() -> (UnixStream, UnixStream) {
+    ohne_erben(|| UnixStream::pair().expect("pair"))
+}
+
+/// Starts `cmd` while no descriptor of another test is half made.
+///
+/// # Errors
+/// The error of `spawn`.
+pub fn starte(cmd: &mut Command) -> io::Result<Child> {
+    ohne_erben(|| cmd.spawn())
+}
 
 /// A folder below the resolved `/tmp` (short, so a socket path fits into 107 bytes), removed when dropped. The base is
 /// resolved (`canonicalize`), because step 7 of the contract refuses a socket path with a link in any of its parts and
@@ -475,7 +502,7 @@ where
     D: std::ops::Deref<Target = T>,
     T: Server + ?Sized,
 {
-    let (mut harness, modellweg) = UnixStream::pair().expect("pair");
+    let (mut harness, modellweg) = paar();
     harness.set_read_timeout(Some(FRIST)).expect("timeout");
     let roh = roh.to_vec();
     let schreiber = std::thread::spawn(move || {
@@ -705,14 +732,15 @@ pub fn programm() -> &'static str {
 
 /// Runs the program to its end and returns exit code, stdout and stderr (for failures before readiness).
 pub fn lauf_bis_ende(args: &[OsString]) -> (i32, Vec<u8>, Vec<u8>) {
-    let mut kind = Command::new(programm())
-        .args(args)
-        .env_clear()
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("start the program");
+    let mut kind = starte(
+        Command::new(programm())
+            .args(args)
+            .env_clear()
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+    )
+    .expect("start the program");
     let ende = Instant::now() + FRIST;
     loop {
         if let Some(status) = kind.try_wait().expect("wait") {
@@ -751,7 +779,7 @@ impl Prozess {
         for (k, v) in env {
             cmd.env(k, v);
         }
-        let mut kind = cmd.spawn().expect("start the program");
+        let mut kind = starte(&mut cmd).expect("start the program");
         let stdout = kind.stdout.take().expect("stdout");
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {

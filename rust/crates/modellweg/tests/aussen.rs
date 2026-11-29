@@ -1196,7 +1196,7 @@ fn a_half_closed_request_is_not_served_after_the_tear_down() {
         SCHLUESSEL,
         Box::new(Skript::ok()),
     );
-    let (mut harness, modellweg) = UnixStream::pair().expect("pair");
+    let (mut harness, modellweg) = gemeinsam::paar();
     harness.set_read_timeout(Some(FRIST)).expect("timeout");
     harness
         .write_all(&post(&koerper("x"), ""))
@@ -1270,6 +1270,44 @@ fn a_finished_request_does_not_take_others_out_of_the_tear_down() {
         );
     }
     assert_eq!(zeilen(&w.protokoll()).len(), 3);
+}
+
+/// A child that a test starts through [`gemeinsam::starte`] never inherits a descriptor that another thread is just
+/// making. The thread holds the state between `socketpair` and the close-on-exec mark of std on macOS for 300 ms; the
+/// child is started meanwhile. Had it inherited the end, the other side would see no end until the child ends (3 s), so
+/// the read of 1 s ran out. Without the lock in `starte` this test is red.
+#[test]
+fn a_child_does_not_inherit_a_descriptor_in_the_making() {
+    use rustix::io::{FdFlags, fcntl_setfd};
+    let (bereit_tx, bereit_rx) = std::sync::mpsc::channel();
+    let macher = std::thread::spawn(move || {
+        gemeinsam::ohne_erben(|| {
+            let (nah, fern) = UnixStream::pair().expect("pair");
+            fcntl_setfd(&nah, FdFlags::empty()).expect("inheritable");
+            bereit_tx.send(()).expect("ready");
+            std::thread::sleep(Duration::from_millis(300));
+            fcntl_setfd(&nah, FdFlags::CLOEXEC).expect("close-on-exec");
+            (nah, fern)
+        })
+    });
+    bereit_rx.recv_timeout(FRIST).expect("ready");
+    let mut kind = gemeinsam::starte(
+        std::process::Command::new("sleep")
+            .arg("3")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null()),
+    )
+    .expect("sleep");
+    let (nah, mut fern) = macher.join().expect("thread");
+    // before the close: macOS refuses the limit once the other side has closed
+    fern.set_read_timeout(Some(Duration::from_secs(1)))
+        .expect("timeout");
+    drop(nah);
+    let gelesen = fern.read(&mut [0_u8; 1]).map_err(|e| e.kind());
+    let _ = kind.kill();
+    let _ = kind.wait();
+    assert_eq!(gelesen, Ok(0), "the child holds the other end");
 }
 
 #[test]
