@@ -60,7 +60,7 @@ const DIENST: Abgelehnt = Abgelehnt {
 fn lesen_bis(s: &mut TcpStream, puffer: &mut [u8], ende: Instant) -> Result<usize, Abbruch> {
     // through `frist`: `EINTR` is tried again until `ende`, the end of the time is `TimedOut`; a refused timeout is no reason to
     // stop (the read gives the data or the end)
-    match frist::Strom::neu(crate::fristen::Nachsichtig(s), ende).read(puffer) {
+    match frist::Strom::neu(s, ende).read(puffer) {
         Ok(0) => Err(Abbruch::Stumm),
         Ok(n) => Ok(n),
         Err(e) => match e.kind() {

@@ -366,6 +366,24 @@ impl Write for UnixStream {
     }
 }
 
+/// The socket to the service with a time limit through `frist::Strom`: the limit of the reads (`SO_RCVTIMEO`) or of the
+/// writes (`SO_SNDTIMEO`).
+///
+/// Lenient until it is measured: a limit that the system refuses is dropped and the call is made all the same, as the
+/// bridge has always done under Windows. This stays so until the measurement in the next block of the Windows virtual
+/// machine; after it the socket behaves like the sockets of `frist` (an error of the system other than the refusal that
+/// `frist` knows comes back without the call).
+impl frist::Sockel for UnixStream {
+    fn frist_setzen(&self, lesen: bool, d: Duration) -> io::Result<()> {
+        let _ = if lesen {
+            self.set_read_timeout(Some(d))
+        } else {
+            self.set_write_timeout(Some(d))
+        };
+        Ok(())
+    }
+}
+
 /// A timeout of `SO_RCVTIMEO` is `WSAETIMEDOUT` (10060); `std` reports it as `TimedOut`, Unix as `WouldBlock`. The bridge treats
 /// both alike; the kind of Unix keeps the code of the bridge the same on both systems.
 fn zeit_als_wouldblock(e: io::Error) -> io::Error {

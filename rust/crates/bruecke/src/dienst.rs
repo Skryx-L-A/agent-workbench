@@ -97,7 +97,7 @@ pub(crate) fn starten_mit_frist(
     let ende = Instant::now() + frist;
     let mut buf: Vec<u8> = Vec::new();
     // every read through `frist` until `ende`, again after `EINTR`; the end of the time is `TimedOut`
-    let mut leser = frist::Strom::neu(crate::fristen::Nachsichtig(&mut d), ende);
+    let mut leser = frist::Strom::neu(&mut d, ende);
     let antwort = loop {
         loop {
             let vorher = buf.len();

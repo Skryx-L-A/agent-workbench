@@ -25,7 +25,6 @@ mod abschirmung;
 mod dienst;
 mod fehler;
 mod form;
-mod fristen;
 mod programm;
 mod pruefung;
 #[cfg_attr(windows, path = "rechte_windows.rs")]

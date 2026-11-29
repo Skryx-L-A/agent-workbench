@@ -195,12 +195,9 @@ fn the_end_removes_both_files_and_closes_connections() {
     assert!(!std::path::Path::new(&t).exists() && !std::path::Path::new(&p).exists());
     let mut b = [0u8; 8];
     assert_eq!(
-        frist::Strom::mit_frist(
-            crate::fristen::Nachsichtig(&mut offen),
-            Duration::from_secs(5)
-        )
-        .read(&mut b)
-        .unwrap_or(0),
+        frist::Strom::mit_frist(&mut offen, Duration::from_secs(5))
+            .read(&mut b)
+            .unwrap_or(0),
         0,
         "the held connection is closed"
     );
@@ -391,12 +388,7 @@ fn a_head_that_never_ends_is_408_within_the_time() {
         }
         getropft += 1;
         // through `frist`: the read waits its 100 ms also when a signal comes
-        match frist::Strom::mit_frist(
-            crate::fristen::Nachsichtig(&mut s),
-            Duration::from_millis(100),
-        )
-        .read(&mut stueck)
-        {
+        match frist::Strom::mit_frist(&mut s, Duration::from_millis(100)).read(&mut stueck) {
             Ok(0) => break,
             Ok(n) => {
                 alles.extend_from_slice(&stueck[..n]);
@@ -1055,10 +1047,9 @@ fn strom_oeffnen(st: &Stand) -> StromTest {
     let mut alles = Vec::new();
     let mut buf = [0u8; 4096];
     loop {
-        let n =
-            frist::Strom::mit_frist(crate::fristen::Nachsichtig(&mut s), Duration::from_secs(5))
-                .read(&mut buf)
-                .expect("read the head");
+        let n = frist::Strom::mit_frist(&mut s, Duration::from_secs(5))
+            .read(&mut buf)
+            .expect("read the head");
         assert!(n > 0, "stream ended before the head");
         alles.extend_from_slice(&buf[..n]);
         if let Some((g, n)) = kopf_zerlegen(&alles) {
@@ -1075,12 +1066,9 @@ impl StromTest {
     fn lesen(&mut self, n: usize) -> Vec<u8> {
         let mut buf = [0u8; 4096];
         while self.rest.len() < n {
-            let k = frist::Strom::mit_frist(
-                crate::fristen::Nachsichtig(&mut self.s),
-                Duration::from_secs(5),
-            )
-            .read(&mut buf)
-            .expect("read");
+            let k = frist::Strom::mit_frist(&mut self.s, Duration::from_secs(5))
+                .read(&mut buf)
+                .expect("read");
             assert!(k > 0, "stream ended");
             self.rest.extend_from_slice(&buf[..k]);
         }
@@ -1097,11 +1085,7 @@ impl StromTest {
     fn ende(&mut self) -> bool {
         let mut buf = [0u8; 16];
         matches!(
-            frist::Strom::mit_frist(
-                crate::fristen::Nachsichtig(&mut self.s),
-                Duration::from_secs(5)
-            )
-            .read(&mut buf),
+            frist::Strom::mit_frist(&mut self.s, Duration::from_secs(5)).read(&mut buf),
             Ok(0) | Err(_)
         )
     }

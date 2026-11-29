@@ -910,10 +910,7 @@ mod tests {
         }
         let mut b = [0_u8; 4];
         // through `frist`: `EINTR` is no end of the connection
-        let mut leser = frist::Strom::mit_frist(
-            crate::fristen::Nachsichtig(&fremd),
-            std::time::Duration::from_secs(5),
-        );
+        let mut leser = frist::Strom::mit_frist(&fremd, std::time::Duration::from_secs(5));
         assert!(
             matches!(leser.read(&mut b), Ok(0) | Err(_)),
             "closed by the service"
@@ -947,10 +944,7 @@ mod tests {
             }
             let mut b = [0_u8; 1];
             // through `frist`: `EINTR` is no answer of the service
-            let mut leser = frist::Strom::mit_frist(
-                crate::fristen::Nachsichtig(&zweite),
-                std::time::Duration::from_secs(10),
-            );
+            let mut leser = frist::Strom::mit_frist(&zweite, std::time::Duration::from_secs(10));
             match leser.read(&mut b) {
                 Ok(0) => {}
                 Err(e) => assert!(

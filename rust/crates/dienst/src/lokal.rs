@@ -1012,10 +1012,7 @@ mod tests {
             let mut n = 0;
             let mut p = vec![0_u8; 65536];
             // through `frist`: a signal to the process never ends the read early
-            let mut lesen = frist::Strom::mit_frist(
-                crate::fristen::Nachsichtig(&schleife),
-                Duration::from_secs(30),
-            );
+            let mut lesen = frist::Strom::mit_frist(&schleife, Duration::from_secs(30));
             while n < VIEL {
                 match lesen.read(&mut p) {
                     Ok(0) | Err(_) => break,
@@ -1056,12 +1053,7 @@ mod tests {
         let mut antwort = Vec::new();
         let mut p = [0_u8; 4];
         while antwort.len() < 4 {
-            match frist::Strom::mit_frist(
-                crate::fristen::Nachsichtig(&*strom),
-                Duration::from_secs(5),
-            )
-            .read(&mut p)
-            {
+            match frist::Strom::mit_frist(&*strom, Duration::from_secs(5)).read(&mut p) {
                 Ok(0) | Err(_) => break,
                 Ok(n) => antwort.extend_from_slice(&p[..n]),
             }

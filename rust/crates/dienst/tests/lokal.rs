@@ -14,7 +14,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use gemeinsam::{Nachsichtig, Probe, Prozess, Wegwerf, startdatei};
+use gemeinsam::{Probe, Prozess, Wegwerf, startdatei};
 use serde_json::{Value, json};
 
 /// The output of `id <arg>` (the account of this process as the system says it, not as the service measures it).
@@ -43,7 +43,7 @@ impl Lokal {
         let mut antwort = Vec::new();
         let mut p = [0_u8; 4];
         while antwort.len() < 4 {
-            match frist::Strom::mit_frist(Nachsichtig(&strom), Duration::from_secs(5))
+            match frist::Strom::mit_frist(&strom, Duration::from_secs(5))
                 .read(&mut p[..4 - antwort.len()])
             {
                 Ok(0) | Err(_) => break,
@@ -92,9 +92,7 @@ impl Lokal {
                     return Some(wert);
                 }
             }
-            match frist::Strom::mit_frist(Nachsichtig(&self.strom), Duration::from_secs(5))
-                .read(&mut p)
-            {
+            match frist::Strom::mit_frist(&self.strom, Duration::from_secs(5)).read(&mut p) {
                 Ok(0) | Err(_) => return None,
                 Ok(n) => self.puffer.extend_from_slice(&p[..n]),
             }
@@ -107,9 +105,7 @@ impl Lokal {
         let mut p = [0_u8; 4096];
         let ende = Instant::now() + Duration::from_secs(5);
         while Instant::now() < ende {
-            match frist::Strom::mit_frist(Nachsichtig(&self.strom), Duration::from_secs(5))
-                .read(&mut p)
-            {
+            match frist::Strom::mit_frist(&self.strom, Duration::from_secs(5)).read(&mut p) {
                 Ok(0) => return true,
                 Ok(_) => {}
                 Err(_) => return false,
