@@ -86,3 +86,24 @@ Gegenproben: fünf Mutanten des Läufertextes, je für `dienst` und `bruecke`. J
   Außenfälle aus diesem Paket.
 - Der Paketbauer prüft die Ersetzungen, nicht ihre Wirkung unter Windows. Die Wirkung zeigt erst ein Lauf in der
   Windows-Prüfmaschine; dessen Ergebnis steht in Abschnitt 21d des Vertrags.
+
+## Fälle des Starters (Abschnitt 21a Punkte 5 und 9)
+
+Die Fälle des Starters sind Einheitstests des Prüfbaus in `rust/crates/dienst/src/sys/windows.rs` (Modul `dienst_tests`), keine
+Außenfälle. So laufen sie auf der Windows-Prüfmaschine:
+
+1. Auf dem Bauhost: `cargo build --release --target x86_64-pc-windows-gnu -p dienst --features dienst/pruefbau` und
+   `cargo test --release --no-run --target x86_64-pc-windows-gnu -p dienst --lib --features dienst/pruefbau`.
+2. Das Testprogramm (`target/x86_64-pc-windows-gnu/release/deps/dienst-<hash>.exe`) und `wb-dienst.exe` in denselben Ordner kopieren.
+   Die Fälle starten jedes Kind über diesen `wb-dienst.exe` als Starter.
+3. `dienst-<hash>.exe sys::windows`. Die Tests mit Kindern laufen über eine gemeinsame Sperre nacheinander. Die Fälle legen ein
+   AppContainer-Profil an und löschen es am Ende wieder.
+
+Schalter über die Umgebung des Testprogramms:
+
+| Variable | Wirkung |
+|---|---|
+| `WB_S2_FAELLE` | nur diese Fälle, durch `,` getrennt (Namen wie `PlattformEndet`); ein unbekannter Name lässt alle aus |
+| `WB_S2_LAEUFE` | danach so viele Läufe der Fälle mit Zeugen im Wechsel (Abnahme: 50 allein und 50 unter Last) |
+| `WB_S2_GEGENPROBE` | eine Gegenprobe des Starters: `ohne_pruefung`, `fortsetzen_vor_ok` oder `ohne_jobwarten`; der Fall muss rot werden |
+| `WB_S2_DIREKT` | Diagnose: der Agent startet den Zeugen direkt mit `cmd /c` (im AppContainer gemessen rot: „Access is denied.“) |

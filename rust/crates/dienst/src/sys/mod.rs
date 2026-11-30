@@ -25,6 +25,10 @@ pub(crate) fn euid() -> u32 {
     rustix::process::geteuid().as_raw()
 }
 
+/// Unix has no enclosure of the child of `kind` (`kind.einschluss`, section 21a point 5): a start file that asks for one is refused.
+#[cfg(unix)]
+pub(crate) const EINSCHLUSS: bool = false;
+
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod windows;
@@ -49,6 +53,10 @@ pub(crate) use windows::{
     kinder_beenden, laufen, lokal_einschluss, lokal_erlaubnis, lokal_konto, lokal_ort,
     marker_lesen, meldung_binden, mit_job, nanosekunden, ordner_anlegen, ordner_lesen,
     ordner_oeffnen, programm_urteil, sitzung_mit_job, socket_binden,
+};
+#[cfg(windows)]
+pub(crate) use windows::{
+    EINSCHLUSS, einschluss_ende, einschluss_merken, jobs_nach_starterende, starter,
 };
 #[cfg(windows)]
 pub use windows::{Signale, signale_anmelden};

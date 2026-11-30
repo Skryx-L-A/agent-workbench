@@ -438,6 +438,9 @@ impl Dienst {
             };
             let mut sitzung = Sitzung::neu(cfg.sid.clone(), kern, kind);
             sitzung.arbeitsordner = Some(PathBuf::from(&cfg.cwd));
+            // Windows (section 21a point 9): the job of the session knows that its agent runs in the enclosure
+            #[cfg(windows)]
+            crate::sys::einschluss_merken(&mut sitzung.job, &cfg.einschluss);
             sitzungen.push(mit_job(sitzung)?);
         }
         let aus_bestand = sitzungen.len();
@@ -668,30 +671,7 @@ impl Dienst {
     pub fn schleife(&mut self) -> i32 {
         let mut puffer = vec![0_u8; LESE_GROESSE];
         while !self.halt.load(Ordering::SeqCst) {
-            self.runden.fetch_add(1, Ordering::Relaxed);
-            let bis = self.bis_frist();
-            let frist = warte_dauer(hat_rueckstand(&self.betrachter), bis);
-            // the keys that are ready in the order of their readiness (a viewer number, or the key of the wake socket or the
-            // listener, which no viewer has: `lesen_von` ignores it, the listener is accepted from below)
-            for nr in self.bereit.warten(frist) {
-                if nr == SCHLUESSEL_WECK {
-                    self.post_abholen();
-                } else {
-                    self.lesen_von(nr, &mut puffer);
-                }
-            }
-            self.annehmen();
-            self.meldungen_abfragen();
-            self.stelle_runde();
-            self.ebenen_runde();
-            self.kinder_lesen();
-            self.flush_alle();
-            self.takt_pruefen();
-            self.startwahl_pruefen();
-            self.kill_pruefen();
-            self.startfristen_pruefen();
-            self.waisen_pruefen();
-            self.entfernte_wegnehmen();
+            self.runde(&mut puffer);
             if self.fatal {
                 self.aufraeumen();
                 return 1;
@@ -699,6 +679,35 @@ impl Dienst {
         }
         self.aufraeumen();
         0
+    }
+
+    /// One turn of the loop: wait for what is ready (at most the beat or the next timer), read it, then every step of the turn in its
+    /// fixed order. A test that drives the service itself calls it in its own loop.
+    pub(crate) fn runde(&mut self, puffer: &mut [u8]) {
+        self.runden.fetch_add(1, Ordering::Relaxed);
+        let bis = self.bis_frist();
+        let frist = warte_dauer(hat_rueckstand(&self.betrachter), bis);
+        // the keys that are ready in the order of their readiness (a viewer number, or the key of the wake socket or the
+        // listener, which no viewer has: `lesen_von` ignores it, the listener is accepted from below)
+        for nr in self.bereit.warten(frist) {
+            if nr == SCHLUESSEL_WECK {
+                self.post_abholen();
+            } else {
+                self.lesen_von(nr, puffer);
+            }
+        }
+        self.annehmen();
+        self.meldungen_abfragen();
+        self.stelle_runde();
+        self.ebenen_runde();
+        self.kinder_lesen();
+        self.flush_alle();
+        self.takt_pruefen();
+        self.startwahl_pruefen();
+        self.kill_pruefen();
+        self.startfristen_pruefen();
+        self.waisen_pruefen();
+        self.entfernte_wegnehmen();
     }
 
     /// The messages of the threads (`weck.rs`), each handed on by its kind.
@@ -978,6 +987,9 @@ impl Dienst {
             Ereignis::KlammerPaste { an } => s.bracketed_paste = *an,
             Ereignis::Kindende { code } => {
                 let (code, laeuft) = s.ende_auswerten(*code);
+                // Windows (section 21a point 9): a run in the enclosure whose starter ended with 125 ends as `beendet_einschluss`
+                #[cfg(windows)]
+                let code = crate::sys::einschluss_ende(&s.job, &mut s.grund, x, code);
                 laeuft_am_ende = laeuft;
                 antwort = crate::anfordern::antwort_am_ende(s, laeuft);
                 gemeldet = Some(Ereignis::Kindende { code });
@@ -1263,6 +1275,9 @@ impl Dienst {
     /// turn. The turn of a child ends when a read brought neither data nor an event ([`lesen_endet`]); a piece of data without an
     /// event goes on (the rest comes with the next turn).
     fn kinder_lesen(&mut self) {
+        // Windows (section 21a point 5): once the starter of a session has ended, its clean-up job ends what is left at its console
+        #[cfg(windows)]
+        crate::sys::jobs_nach_starterende(&mut self.sitzungen);
         for k in 0..self.sitzungen.len() {
             for _ in 0..KIND_LESEN_MAX {
                 let Some(kind) = self.sitzungen.get_mut(k).and_then(|s| s.kind.as_mut()) else {

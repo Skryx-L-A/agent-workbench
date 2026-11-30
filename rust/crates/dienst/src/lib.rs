@@ -107,6 +107,12 @@ pub fn programm(args: &[OsString]) -> i32 {
     if let Some(code) = sys::dll_suche_haerten() {
         return code;
     }
+    // Windows (section 21a point 5): `wb-dienst --starter ..` is the starter of every child in its pseudo console; it ends the process
+    // itself with the code of the program
+    #[cfg(windows)]
+    if let Some(code) = sys::starter(args) {
+        return code;
+    }
     #[cfg(unix)]
     if args.first().is_some_and(|a| a == "--exec") {
         let rest: Vec<String> = args[1..]

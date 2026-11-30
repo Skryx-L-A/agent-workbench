@@ -34,6 +34,7 @@ use crate::fehler::StartFehler;
 use crate::markerdatei::{DATEI_MAX, inhalt_lesen, ungueltig};
 use crate::meldung::Meldung;
 use crate::sitzung::{KindStart, Sitzung};
+use crate::startdatei::Einschluss;
 use crate::startdatei::{Lauf, SOCKET_PFAD_MAX};
 use crate::starten::{Abgelehnt, eintraege_der_nummer, zielliste_name};
 use crate::waisen::{kinder_verwerfen, start_verwerfen};
@@ -263,6 +264,61 @@ unsafe extern "system" {
         laenge: u32,
     ) -> i32;
     fn AssignProcessToJobObject(job: *mut c_void, prozess: *mut c_void) -> i32;
+    fn TerminateJobObject(job: *mut c_void, code: u32) -> i32;
+    fn GetProcessId(prozess: *mut c_void) -> u32;
+    fn CreateIoCompletionPort(
+        datei: *mut c_void,
+        port: *mut c_void,
+        schluessel: usize,
+        faeden: u32,
+    ) -> *mut c_void;
+    fn GetQueuedCompletionStatus(
+        port: *mut c_void,
+        bytes: *mut u32,
+        schluessel: *mut usize,
+        ueberlappt: *mut *mut c_void,
+        frist_ms: u32,
+    ) -> i32;
+    fn IsProcessInJob(prozess: *mut c_void, job: *mut c_void, ergebnis: *mut i32) -> i32;
+    fn QueryInformationJobObject(
+        job: *mut c_void,
+        klasse: i32,
+        info: *mut c_void,
+        laenge: u32,
+        zurueck: *mut u32,
+    ) -> i32;
+    fn CreateProcessW(
+        programm: *const u16,
+        zeile: *mut u16,
+        prozess_sicherheit: *const c_void,
+        faden_sicherheit: *const c_void,
+        erben: i32,
+        flags: u32,
+        umgebung: *const c_void,
+        ordner: *const u16,
+        start: *const c_void,
+        info: *mut ProzessInfo,
+    ) -> i32;
+    fn InitializeProcThreadAttributeList(
+        liste: *mut c_void,
+        anzahl: u32,
+        flags: u32,
+        groesse: *mut usize,
+    ) -> i32;
+    fn UpdateProcThreadAttribute(
+        liste: *mut c_void,
+        flags: u32,
+        attribut: usize,
+        wert: *const c_void,
+        groesse: usize,
+        alt: *mut c_void,
+        rueck: *mut usize,
+    ) -> i32;
+    fn DeleteProcThreadAttributeList(liste: *mut c_void);
+    fn ResumeThread(faden: *mut c_void) -> u32;
+    fn TerminateProcess(prozess: *mut c_void, code: u32) -> i32;
+    fn WaitForSingleObject(griff: *mut c_void, ms: u32) -> u32;
+    fn GetExitCodeProcess(prozess: *mut c_void, code: *mut u32) -> i32;
     fn SetDefaultDllDirectories(verzeichnisse: u32) -> i32;
     fn CloseHandle(griff: *mut c_void) -> i32;
     fn LocalFree(speicher: *mut c_void) -> *mut c_void;
@@ -313,18 +369,60 @@ thread_local! {
     pub(crate) static JOB_VERWEIGERN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+#[cfg(feature = "pruefbau")]
+thread_local! {
+    /// Test build: the milliseconds the carrier of a new child reads in this thread before the child joins its job. It widens the gap
+    /// between the start of the starter and its job, so that a starter that does not wait for the job is seen (section 21a point 5).
+    pub(crate) static JOB_VERZOEGERN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// `JobObjectAssociateCompletionPortInformation` of `SetInformationJobObject`.
+const JOB_OBJECT_ASSOCIATE_COMPLETION_PORT_INFORMATION: i32 = 7;
+/// The message of the completion port of a job for a process that came into the job; its overlapped value is the pid.
+const JOB_OBJECT_MSG_NEW_PROCESS: u32 = 6;
+
+/// `JOBOBJECT_ASSOCIATE_COMPLETION_PORT`.
+#[repr(C)]
+struct JobPort {
+    schluessel: *mut c_void,
+    port: *mut c_void,
+}
+
+/// What the service saw of the job of one session, by the pid of its child (the starter): the completion port of the job and every pid
+/// that came into the job so far. `Meldung` takes a peer only if its pid is one of them (section 21a point 5); a pid stays in the set
+/// after the end of its process, so that a line that `lauf` wrote just before its end is not lost (section 18 point 5).
+struct JobBlick {
+    port: usize,
+    pids: std::collections::HashSet<u32>,
+}
+
+/// The views of the jobs of all sessions, by the pid of the child of the session.
+static JOB_BLICKE: std::sync::Mutex<Option<std::collections::HashMap<u32, JobBlick>>> =
+    std::sync::Mutex::new(None);
+
 /// The job object of one session (Nachtrag 25.11.2026, contract `dienst`, section 21): it holds the child, and every process the
 /// child starts after it joined is in it too. With `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` the system ends all of them when the handle
 /// closes: on drop (the end of the session or of the service) and when the service ends in any other way, because the system closes
 /// the handles of an ended process. The handle is not inheritable (no security attributes), so no child holds the job open. It is
-/// kept as a number (a kernel handle is valid in every thread), so the value is `Send` like the rest of the session.
-pub(crate) struct Job(usize);
+/// kept as a number (a kernel handle is valid in every thread), so the value is `Send` like the rest of the session. Since 29.11.2026
+/// (section 21a point 5) this is the clean-up job of a session: the child is the starter, a completion port of the job names every
+/// process that comes into it, and `einschluss` says that the agent of the session runs in the enclosure.
+pub(crate) struct Job {
+    griff: usize,
+    port: usize,
+    /// The pid of the child that joined ([`Job::aufnehmen`]); 0 before.
+    kind: std::sync::atomic::AtomicU32,
+    /// The agent of the session runs in the enclosure (section 21a point 9): set by [`einschluss_merken`].
+    pub(crate) einschluss: bool,
+    /// [`Job::beenden`] has ended the processes of the job.
+    beendet: bool,
+}
 
 impl Job {
-    /// A new job that ends its processes when it closes, still empty.
+    /// A new job that ends its processes when it closes, still empty, with its completion port.
     ///
     /// # Errors
-    /// The job could not be made or set (in the test build also while `JOB_VERWEIGERN` is set in this thread).
+    /// The job or its port could not be made or set (in the test build also while `JOB_VERWEIGERN` is set in this thread).
     pub(crate) fn neu() -> io::Result<Self> {
         #[cfg(feature = "pruefbau")]
         if JOB_VERWEIGERN.with(std::cell::Cell::get) {
@@ -335,8 +433,14 @@ impl Job {
         if roh.is_null() {
             return Err(io::Error::last_os_error());
         }
-        // from here on, `Drop` closes the handle on every way out
-        let job = Self(roh.expose_provenance());
+        // from here on, `Drop` closes the handles on every way out
+        let mut job = Self {
+            griff: roh.expose_provenance(),
+            port: 0,
+            kind: std::sync::atomic::AtomicU32::new(0),
+            einschluss: false,
+            beendet: false,
+        };
         let mut grenzen = JobGrenzenErweitert::default();
         grenzen.grundlage.flags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         // SAFETY: `job` holds the valid job from above; `grenzen` has the layout of `JOBOBJECT_EXTENDED_LIMIT_INFORMATION`, its size
@@ -352,10 +456,39 @@ impl Job {
         if gesetzt == 0 {
             return Err(io::Error::last_os_error());
         }
+        // SAFETY: `INVALID_HANDLE_VALUE` with no existing port makes a new port (one thread at a time); the result is checked.
+        let port = unsafe {
+            CreateIoCompletionPort(
+                std::ptr::without_provenance_mut(usize::MAX),
+                std::ptr::null_mut(),
+                0,
+                1,
+            )
+        };
+        if port.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        job.port = port.expose_provenance();
+        let verbindung = JobPort {
+            schluessel: std::ptr::null_mut(),
+            port,
+        };
+        // SAFETY: valid job and port; `verbindung` has the layout of `JOBOBJECT_ASSOCIATE_COMPLETION_PORT` and lives for the call.
+        let verbunden = unsafe {
+            SetInformationJobObject(
+                job.griff(),
+                JOB_OBJECT_ASSOCIATE_COMPLETION_PORT_INFORMATION,
+                (&raw const verbindung).cast(),
+                u32::try_from(size_of::<JobPort>()).unwrap_or(u32::MAX),
+            )
+        };
+        if verbunden == 0 {
+            return Err(io::Error::last_os_error());
+        }
         Ok(job)
     }
 
-    /// Puts the process of `griff` into the job.
+    /// Puts the process of `griff` into the job; from then on [`gegenseite_gut`] finds the job by the pid of that process.
     ///
     /// # Errors
     /// The process could not join (for example because it has ended already).
@@ -363,6 +496,21 @@ impl Job {
         // SAFETY: `self` holds the valid job; `griff` is the handle of the child that the carrier holds open while the caller borrows it.
         if unsafe { AssignProcessToJobObject(self.griff(), griff.cast()) } == 0 {
             return Err(io::Error::last_os_error());
+        }
+        // SAFETY: `griff` is a valid process handle (see above); the call only reads its id.
+        let pid = unsafe { GetProcessId(griff.cast()) };
+        if pid != 0 {
+            self.kind.store(pid, Ordering::SeqCst);
+            let mut blicke = JOB_BLICKE
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            blicke.get_or_insert_with(Default::default).insert(
+                pid,
+                JobBlick {
+                    port: self.port,
+                    pids: std::collections::HashSet::from([pid]),
+                },
+            );
         }
         Ok(())
     }
@@ -378,20 +526,78 @@ impl Job {
         Ok(job)
     }
 
+    /// Ends every process in the job with the code 1 (the code of `TerminateProcess` of `portable-pty`, which the carrier reads as an
+    /// asked end), once.
+    fn beenden(&mut self) {
+        if !self.beendet {
+            self.beendet = true;
+            // SAFETY: `self` holds the valid job; the call takes a code and changes nothing else.
+            unsafe { TerminateJobObject(self.griff(), 1) };
+        }
+    }
+
     /// The handle of the job.
     fn griff(&self) -> *mut c_void {
-        std::ptr::with_exposed_provenance_mut(self.0)
+        std::ptr::with_exposed_provenance_mut(self.griff)
     }
 }
 
 impl Drop for Job {
-    /// Closes the job: the system ends every process still in it.
+    /// Closes the job: the system ends every process still in it. The view of the job goes first, so no check uses the port after it.
     fn drop(&mut self) {
-        // SAFETY: the handle came from `CreateJobObjectW`, belongs to this value alone and is closed once.
+        let kind = self.kind.load(Ordering::SeqCst);
+        if kind != 0 {
+            let mut blicke = JOB_BLICKE
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(b) = blicke.as_mut() {
+                b.remove(&kind);
+            }
+        }
+        // SAFETY: both handles came from `CreateJobObjectW` and `CreateIoCompletionPort` (0: none), belong to this value alone and are
+        // closed once.
         unsafe {
             CloseHandle(self.griff());
+            if self.port != 0 {
+                CloseHandle(std::ptr::with_exposed_provenance_mut(self.port));
+            }
         }
     }
+}
+
+/// Section 21a point 5: `true` when the process `peer` came into the job of the session whose child is `kind` (the clean-up job). The
+/// messages of the completion port are read without waiting first. A session without a job has no such process (fail closed).
+fn im_job_der_sitzung(kind: u32, peer: u32) -> bool {
+    let mut blicke = JOB_BLICKE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(blick) = blicke.as_mut().and_then(|b| b.get_mut(&kind)) else {
+        return false;
+    };
+    loop {
+        let mut nachricht: u32 = 0;
+        let mut schluessel: usize = 0;
+        let mut wert: *mut c_void = std::ptr::null_mut();
+        // SAFETY: the port of a job that lives (its view is removed under this lock before the port is closed); the out values live for
+        // the call; a timeout of 0 never waits.
+        let ok = unsafe {
+            GetQueuedCompletionStatus(
+                std::ptr::with_exposed_provenance_mut(blick.port),
+                &raw mut nachricht,
+                &raw mut schluessel,
+                &raw mut wert,
+                0,
+            )
+        };
+        if ok == 0 {
+            break;
+        }
+        if nachricht == JOB_OBJECT_MSG_NEW_PROCESS {
+            // the overlapped value of this message is the pid of the new process
+            blick.pids.insert(u32::try_from(wert.addr()).unwrap_or(0));
+        }
+    }
+    blick.pids.contains(&peer)
 }
 
 /// `WSAStartup` once per process (version 2.2). `std` starts Winsock only for its own sockets.
@@ -1439,6 +1645,998 @@ fn konto_name(sid: &str) -> Option<String> {
     })
 }
 
+// ---- The starter (section 21a point 5, Nachtrag 29.11.2026) -----------------------------------------------------------
+//
+// `portable-pty` starts every child in its pseudo console not suspended and with no job, so a process the child started before the
+// service put it into the job of the session was outside the job. Now `portable-pty` starts `wb-dienst` itself as the starter, in the
+// fixed form `<wb-dienst> --starter <pid of the service> [--einschluss <appcontainer> <ordner> <sitzung> <ports>] -- <program> <args>`.
+// The service puts the starter into the clean-up job of the session as before. The starter waits until it is in that job, makes the
+// program suspended (in the AppContainer when the start file names an enclosure), lets it run, waits for its end and ends with its
+// exit code. Every process of the program is in the clean-up job from its first moment, because it inherits the job of the starter.
+
+/// Windows has the enclosure of the child of `kind` (`kind.einschluss`, section 21a point 5).
+pub(crate) const EINSCHLUSS: bool = true;
+
+/// The first argument of the starter.
+const STARTER: &str = "--starter";
+/// The argument in front of the four fields of the enclosure.
+const STARTER_EINSCHLUSS: &str = "--einschluss";
+/// The argument in front of the program.
+const STARTER_ENDE: &str = "--";
+/// The exit code of a call of the starter out of its form (the code of the cover under Unix for its usage).
+const STARTER_AUFRUF: i32 = 64;
+/// The fixed exit code when the starter does not see itself in the clean-up job within [`JOB_FRIST`]: the program never runs.
+pub(crate) const STARTER_OHNE_JOB: u32 = 124;
+/// The fixed exit code of a run in the enclosure that the enclosure ended (section 21a point 9).
+pub(crate) const CODE_EINSCHLUSS: u32 = 125;
+/// The exit code when the program cannot be made (the code of the cover under Unix when `exec` fails).
+const STARTER_NICHT_STARTBAR: u32 = 127;
+/// The exit code when the enclosure is not there (contract 1, `lauf.einschluss_fehlt`; contract `windows-einschluss`, steps 8a and 8b).
+pub(crate) const EINSCHLUSS_FEHLT: u32 = 69;
+/// The one line of that end (contract `windows-einschluss`, "Ablauf in Lauf starten unter Windows").
+const EINSCHLUSS_ZEILE: &[u8] = b"lauf.einschluss_fehlt: Einschluss nicht verfuegbar\n";
+/// The reason of a session whose run the enclosure ended (section 21a point 9).
+pub(crate) const GRUND_EINSCHLUSS: &str = "beendet_einschluss";
+/// How long the starter waits for its job.
+const JOB_FRIST: Duration = Duration::from_secs(10);
+/// The control pipe of the platform service (contract `windows-einschluss`, `steuer`).
+const STEUER_PIPE: &str = r"\\.\pipe\wb-plattform";
+/// The deadline of one answer of the control pipe (its reading deadline per line).
+const STEUER_FRIST: Duration = Duration::from_secs(3);
+/// The longest answer line of the control pipe without its LF.
+const STEUER_ZEILE_MAX: usize = 4096;
+/// The account of the platform service: the owner of its pipe, and the only other account with rights on the suspended agent.
+const PLATTFORM_KONTO: &str = r"NT SERVICE\wb-plattform";
+/// `ERROR_PIPE_BUSY`: every instance of the pipe is taken; the starter tries again within the deadline.
+const ERROR_PIPE_BUSY: i32 = 231;
+/// `ERROR_MORE_DATA` of `QueryInformationJobObject` for a list that does not fit.
+const ERROR_MORE_DATA: i32 = 234;
+/// `SECURITY_IDENTIFICATION` of `CreateFile` on a pipe: the server may identify the starter, never act as it.
+const SECURITY_IDENTIFICATION: u32 = 0x0001_0000;
+/// `JobObjectBasicProcessIdList` of `QueryInformationJobObject`.
+const JOB_OBJECT_BASIC_PROCESS_ID_LIST: i32 = 3;
+/// `CREATE_SUSPENDED` of `CreateProcessW`.
+const CREATE_SUSPENDED: u32 = 0x4;
+/// `EXTENDED_STARTUPINFO_PRESENT` of `CreateProcessW`.
+const EXTENDED_STARTUPINFO_PRESENT: u32 = 0x0008_0000;
+/// `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES`.
+const ATTRIBUT_SICHERHEIT: usize = 0x0002_0009;
+/// `INFINITE` of `WaitForSingleObject`.
+const UNENDLICH: u32 = 0xFFFF_FFFF;
+/// How long the starter waits for the end of a program it ended (in ms); past it, the clean-up job ends the program after the
+/// starter (section 21a point 5).
+const BEENDEN_FRIST_MS: u32 = 5000;
+/// The line of a program that cannot be made or set running (exit code [`STARTER_NICHT_STARTBAR`]).
+const NICHT_STARTBAR_ZEILE: &[u8] = b"wb-dienst: Starter: Programm nicht startbar\n";
+/// `SDDL_REVISION_1`.
+const SDDL_REVISION: u32 = 1;
+
+/// `PROCESS_INFORMATION`.
+#[repr(C)]
+pub(crate) struct ProzessInfo {
+    prozess: *mut c_void,
+    faden: *mut c_void,
+    pid: u32,
+    faden_id: u32,
+}
+
+/// `STARTUPINFOW` (104 bytes on 64 bit).
+#[repr(C)]
+struct StartInfo {
+    cb: u32,
+    reserviert: *mut u16,
+    desktop: *mut u16,
+    titel: *mut u16,
+    x: u32,
+    y: u32,
+    breite: u32,
+    hoehe: u32,
+    spalten: u32,
+    zeilen: u32,
+    farbe: u32,
+    flags: u32,
+    fenster: u16,
+    reserviert2_laenge: u16,
+    reserviert2: *mut u8,
+    eingabe: *mut c_void,
+    ausgabe: *mut c_void,
+    fehler: *mut c_void,
+}
+
+/// `STARTUPINFOEXW`.
+#[repr(C)]
+struct StartInfoEx {
+    start: StartInfo,
+    liste: *mut c_void,
+}
+
+/// `SECURITY_CAPABILITIES` without capabilities (contract `windows-einschluss`, step 8a).
+#[repr(C)]
+struct Faehigkeiten {
+    appcontainer: *mut c_void,
+    liste: *mut c_void,
+    anzahl: u32,
+    reserviert: u32,
+}
+
+/// `SECURITY_ATTRIBUTES`.
+#[repr(C)]
+struct SicherheitsAttribute {
+    laenge: u32,
+    beschreibung: *mut c_void,
+    erben: i32,
+}
+
+#[link(name = "advapi32")]
+unsafe extern "system" {
+    fn ConvertSidToStringSidW(sid: *const c_void, text: *mut *mut u16) -> i32;
+    fn ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        text: *const u16,
+        revision: u32,
+        beschreibung: *mut *mut c_void,
+        laenge: *mut u32,
+    ) -> i32;
+    fn LookupAccountNameW(
+        system: *const u16,
+        name: *const u16,
+        sid: *mut c_void,
+        sid_laenge: *mut u32,
+        domaene: *mut u16,
+        domaene_laenge: *mut u32,
+        art: *mut i32,
+    ) -> i32;
+    fn FreeSid(sid: *mut c_void) -> *mut c_void;
+}
+
+#[link(name = "userenv")]
+unsafe extern "system" {
+    fn DeriveAppContainerSidFromAppContainerName(name: *const u16, sid: *mut *mut c_void) -> i32;
+}
+
+/// `text` as UTF-16 with a closing NUL.
+fn breit(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Windows (section 21a point 5): the argv of the carrier is the starter in its fixed form, with the fields of the enclosure when the
+/// start file names one (`kind.einschluss`), and the program of the start file with its arguments as they are.
+pub(crate) fn kind_argv(start: &KindStart, huelle: &str) -> Vec<String> {
+    let mut argv = vec![
+        huelle.to_owned(),
+        STARTER.to_owned(),
+        std::process::id().to_string(),
+    ];
+    if let Some((sitzung, e)) = &start.einschluss {
+        let ports: Vec<String> = e.ports.iter().map(u16::to_string).collect();
+        argv.extend([
+            STARTER_EINSCHLUSS.to_owned(),
+            e.appcontainer.clone(),
+            e.ordner.clone(),
+            sitzung.clone(),
+            ports.join(","),
+        ]);
+    }
+    argv.push(STARTER_ENDE.to_owned());
+    argv.extend(start.argv.iter().cloned());
+    argv
+}
+
+/// The fields of `lauf_start` that the starter gets from the service.
+#[derive(Debug, PartialEq, Eq)]
+struct StarterLauf {
+    appcontainer: String,
+    ordner: String,
+    sitzung: String,
+    ports: Vec<u16>,
+}
+
+/// A call of the starter in its fixed form.
+#[derive(Debug, PartialEq, Eq)]
+struct Aufruf {
+    /// The pid of the service; it is never in the clean-up job.
+    dienst: u32,
+    einschluss: Option<StarterLauf>,
+    /// The program and its arguments.
+    argv: Vec<String>,
+}
+
+/// The arguments after `--starter`, or `None` out of the form.
+fn aufruf_lesen(woerter: &[String]) -> Option<Aufruf> {
+    let (dienst, rest) = woerter.split_first()?;
+    let dienst = dienst.parse::<u32>().ok().filter(|p| *p != 0)?;
+    let (einschluss, rest) = match rest {
+        [e, appcontainer, ordner, sitzung, ports, rest @ ..] if e == STARTER_EINSCHLUSS => {
+            let ports: Vec<u16> = ports
+                .split(',')
+                .map(|p| p.parse::<u16>().ok().filter(|n| *n != 0))
+                .collect::<Option<_>>()?;
+            let lauf = StarterLauf {
+                appcontainer: appcontainer.clone(),
+                ordner: ordner.clone(),
+                sitzung: sitzung.clone(),
+                ports,
+            };
+            (Some(lauf), rest)
+        }
+        _ => (None, rest),
+    };
+    let (trenner, argv) = rest.split_first()?;
+    (trenner == STARTER_ENDE && !argv.is_empty()).then(|| Aufruf {
+        dienst,
+        einschluss,
+        argv: argv.to_vec(),
+    })
+}
+
+/// The switches of the test build for the counter checks of section 21a points 5 and 9 (environment `WB_PRUEF_STARTER`, a list
+/// with `,`), and the name of the control pipe of the dummy platform service (`WB_PRUEF_STEUER_PIPE`). The delivered build has none.
+// the switches of the test build are independent of each other
+#[allow(clippy::struct_excessive_bools)]
+#[derive(Default)]
+struct Schalter {
+    /// The end of the agent is not checked with `lauf_zustand` (counter check of point 9).
+    ohne_pruefung: bool,
+    /// The agent runs before `{"ok":true}` (counter check of step 5 of point 3).
+    fortsetzen_vor_ok: bool,
+    /// The starter does not wait for its job (counter check of point 5).
+    ohne_jobwarten: bool,
+    /// The agent gets the security descriptor of its token instead of the one of step 8a (a diagnosis of the app container).
+    ohne_beschreibung: bool,
+    /// `ResumeThread` gets no thread and fails (the failed resume of the review, H1).
+    fortsetzen_scheitert: bool,
+    /// `TerminateProcess` gets no process and fails (the failed end of the review, H1).
+    beenden_scheitert: bool,
+    /// Another control pipe, owned by the own user (the dummy of the tests).
+    pipe: Option<String>,
+}
+
+impl Schalter {
+    #[cfg(feature = "pruefbau")]
+    fn lesen() -> Self {
+        let liste = std::env::var("WB_PRUEF_STARTER").unwrap_or_default();
+        let an = |name: &str| liste.split(',').any(|x| x == name);
+        Self {
+            ohne_pruefung: an("ohne_pruefung"),
+            fortsetzen_vor_ok: an("fortsetzen_vor_ok"),
+            ohne_jobwarten: an("ohne_jobwarten"),
+            ohne_beschreibung: an("ohne_beschreibung"),
+            fortsetzen_scheitert: an("fortsetzen_scheitert"),
+            beenden_scheitert: an("beenden_scheitert"),
+            pipe: std::env::var("WB_PRUEF_STEUER_PIPE").ok(),
+        }
+    }
+
+    #[cfg(not(feature = "pruefbau"))]
+    fn lesen() -> Self {
+        Self::default()
+    }
+}
+
+/// Section 21a point 5: `wb-dienst --starter ..` (see above). `None` for any other call; `Some(64)` with one line on stderr for a call of
+/// the starter out of its form. Otherwise the process ends here with the exit code of the program, or with a fixed code when a step
+/// fails before the program runs (fail closed): 124 without the job, 127 when the program cannot be made, 69 without the enclosure,
+/// 125 when the enclosure ended the run.
+pub(crate) fn starter(args: &[std::ffi::OsString]) -> Option<i32> {
+    if args.first().is_none_or(|a| a != STARTER) {
+        return None;
+    }
+    let texte: Option<Vec<String>> = args[1..]
+        .iter()
+        .map(|a| a.to_str().map(str::to_owned))
+        .collect();
+    let Some(aufruf) = texte.as_deref().and_then(aufruf_lesen) else {
+        let _ = io::stderr().write_all(b"wb-dienst: Starter: Aufruf\n");
+        return Some(STARTER_AUFRUF);
+    };
+    // a console event (Ctrl+C typed into a program with processed input) reaches every process of the console: the starter catches
+    // it and goes on, the program decides for itself
+    let _signale = signale_anmelden();
+    let code = starten_im_job(&aufruf, &Schalter::lesen());
+    // the starter ends at once with its code: `GetExitCodeProcess` gives the code already while `ExitProcess` runs, the carrier then
+    // closes the pseudo console, and its close event ended a starter that was still in `ExitProcess` with `0xC000013A` instead of its
+    // code (measured 29.11.2026, 2 of about 100 runs in the enclosure)
+    // SAFETY: the pseudo handle of this process; nothing runs after the call.
+    unsafe { TerminateProcess(GetCurrentProcess(), code) };
+    std::process::exit(i32::from_ne_bytes(code.to_ne_bytes()));
+}
+
+/// The steps of the starter after the call; returns its exit code.
+fn starten_im_job(aufruf: &Aufruf, schalter: &Schalter) -> u32 {
+    if !schalter.ohne_jobwarten && !im_aufraeum_job_warten(aufruf.dienst) {
+        let _ = io::stderr().write_all(b"wb-dienst: Starter: kein Job\n");
+        return STARTER_OHNE_JOB;
+    }
+    let Some(lauf) = &aufruf.einschluss else {
+        let Ok(programm) = Angehalten::erzeugen(&aufruf.argv, None) else {
+            let _ = io::stderr().write_all(NICHT_STARTBAR_ZEILE);
+            return STARTER_NICHT_STARTBAR;
+        };
+        if !programm.fortsetzen(schalter) {
+            // the program never ran: it ends, and the starter with the code of a program that cannot be made
+            programm.beenden(STARTER_NICHT_STARTBAR, schalter);
+            let _ = io::stderr().write_all(NICHT_STARTBAR_ZEILE);
+            return STARTER_NICHT_STARTBAR;
+        }
+        return programm.warten();
+    };
+    einschluss_lauf(lauf, &aufruf.argv, schalter)
+}
+
+/// Steps 4 to 6 of section 21a point 3 and the check of point 9 for a run in the enclosure.
+fn einschluss_lauf(lauf: &StarterLauf, argv: &[String], schalter: &Schalter) -> u32 {
+    let fehlt = || {
+        let _ = io::stderr().write_all(EINSCHLUSS_ZEILE);
+        EINSCHLUSS_FEHLT
+    };
+    let pipe = schalter.pipe.as_deref().unwrap_or(STEUER_PIPE);
+    let plattform = match plattform_sid(schalter) {
+        Ok(p) => p,
+        Err(e) => {
+            diagnose("plattform_sid", &e);
+            return fehlt();
+        }
+    };
+    let agent = match Angehalten::erzeugen(
+        argv,
+        Some((&lauf.appcontainer, &plattform, !schalter.ohne_beschreibung)),
+    ) {
+        Ok(a) => a,
+        Err(e) => {
+            diagnose("erzeugen", &e);
+            return fehlt();
+        }
+    };
+    if schalter.fortsetzen_vor_ok {
+        let _ = agent.fortsetzen(schalter);
+    }
+    let start = serde_json::json!({"op": "lauf_start", "ordner": lauf.ordner, "sitzung": lauf.sitzung,
+                                   "pid": agent.pid, "ports": lauf.ports});
+    let antwort = steuer(pipe, &plattform, &start);
+    diagnose("lauf_start", &antwort);
+    if antwort != Some(serde_json::json!({"ok": true})) {
+        // SECURITY (step 5): without `{"ok":true}` the agent ends before it ever ran
+        agent.beenden(EINSCHLUSS_FEHLT, schalter);
+        return fehlt();
+    }
+    if !agent.fortsetzen(schalter) {
+        // the agent never ran: it ends, the platform service closes the run, and the starter ends as for a program that cannot be made
+        agent.beenden(STARTER_NICHT_STARTBAR, schalter);
+        let _ = steuer(
+            pipe,
+            &plattform,
+            &serde_json::json!({"op": "lauf_ende", "sitzung": lauf.sitzung}),
+        );
+        let _ = io::stderr().write_all(NICHT_STARTBAR_ZEILE);
+        return STARTER_NICHT_STARTBAR;
+    }
+    let code = agent.warten();
+    // point 9: only a job that emptied by itself while it was open is a normal end; anything else, also no answer, is 125
+    let zustand = steuer(
+        pipe,
+        &plattform,
+        &serde_json::json!({"op": "lauf_zustand", "sitzung": lauf.sitzung}),
+    );
+    diagnose("lauf_zustand", &zustand);
+    let leer = zustand == Some(serde_json::json!({"ok": true, "zustand": "leer"}));
+    let _ = steuer(
+        pipe,
+        &plattform,
+        &serde_json::json!({"op": "lauf_ende", "sitzung": lauf.sitzung}),
+    );
+    if leer || schalter.ohne_pruefung {
+        code
+    } else {
+        CODE_EINSCHLUSS
+    }
+}
+
+/// Test build: one line on stderr with the step and its outcome (the record of the cases); the delivered build writes nothing.
+#[cfg_attr(not(feature = "pruefbau"), allow(unused_variables))]
+fn diagnose(schritt: &str, was: &dyn std::fmt::Debug) {
+    #[cfg(feature = "pruefbau")]
+    {
+        let _ = writeln!(io::stderr(), "wb-dienst: Starter: {schritt}: {was:?}");
+    }
+}
+
+/// The SID of the platform service (the account [`PLATTFORM_KONTO`]); with the pipe of the test build the own user.
+fn plattform_sid(schalter: &Schalter) -> io::Result<Vec<u8>> {
+    if schalter.pipe.is_some() {
+        return eigene_sid();
+    }
+    konto_sid(PLATTFORM_KONTO)
+}
+
+/// The SID of the account `konto` (`LookupAccountNameW` on this machine).
+fn konto_sid(konto: &str) -> io::Result<Vec<u8>> {
+    let name = breit(konto);
+    let mut sid = vec![0_u64; 16];
+    let mut laenge = u32::try_from(sid.len() * 8).unwrap_or(0);
+    let mut domaene = vec![0_u16; 256];
+    let mut domaene_laenge = u32::try_from(domaene.len()).unwrap_or(0);
+    let mut art: i32 = 0;
+    // SAFETY: `name` ends with NUL; `sid` (128 bytes, the largest SID is 68) and `domaene` are as long as their lengths say and live
+    // for the call.
+    let ok = unsafe {
+        LookupAccountNameW(
+            std::ptr::null(),
+            name.as_ptr(),
+            sid.as_mut_ptr().cast(),
+            &raw mut laenge,
+            domaene.as_mut_ptr(),
+            &raw mut domaene_laenge,
+            &raw mut art,
+        )
+    };
+    if ok == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    sid_kopie(sid.as_ptr().cast())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid SID"))
+}
+
+/// The SID in its text form (`S-1-..`).
+fn sid_text(sid: *const c_void) -> io::Result<String> {
+    let mut text: *mut u16 = std::ptr::null_mut();
+    // SAFETY: `sid` is a valid SID of the caller; `text` receives a string that is freed below with `LocalFree`.
+    if unsafe { ConvertSidToStringSidW(sid, &raw mut text) } == 0 || text.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the string from the system ends with NUL; it is read up to there and freed once.
+    let aus = unsafe {
+        let mut n = 0;
+        while *text.add(n) != 0 {
+            n += 1;
+        }
+        let aus = String::from_utf16_lossy(std::slice::from_raw_parts(text, n));
+        LocalFree(text.cast());
+        aus
+    };
+    Ok(aus)
+}
+
+/// The SID of an app container from its name (`DeriveAppContainerSidFromAppContainerName`), freed on drop.
+struct ContainerSid(*mut c_void);
+
+impl ContainerSid {
+    fn von(name: &str) -> io::Result<Self> {
+        let name = breit(name);
+        let mut sid: *mut c_void = std::ptr::null_mut();
+        // SAFETY: `name` ends with NUL; `sid` receives a SID that `Drop` frees with `FreeSid`.
+        let hr = unsafe { DeriveAppContainerSidFromAppContainerName(name.as_ptr(), &raw mut sid) };
+        if hr != 0 || sid.is_null() {
+            return Err(io::Error::other("no AppContainer SID"));
+        }
+        Ok(Self(sid))
+    }
+}
+
+impl Drop for ContainerSid {
+    fn drop(&mut self) {
+        // SAFETY: the SID came from `DeriveAppContainerSidFromAppContainerName` and is freed once.
+        unsafe { FreeSid(self.0) };
+    }
+}
+
+/// A security descriptor from its SDDL text, freed on drop.
+struct Beschreibung(*mut c_void);
+
+impl Beschreibung {
+    fn von(sddl: &str) -> io::Result<Self> {
+        let text = breit(sddl);
+        let mut b: *mut c_void = std::ptr::null_mut();
+        // SAFETY: `text` ends with NUL; `b` receives a descriptor that `Drop` frees with `LocalFree`.
+        let ok = unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                text.as_ptr(),
+                SDDL_REVISION,
+                &raw mut b,
+                std::ptr::null_mut(),
+            )
+        };
+        if ok == 0 || b.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(Self(b))
+    }
+}
+
+impl Beschreibung {
+    /// The descriptor (the pipe of the dummy of the tests).
+    #[cfg_attr(not(all(test, feature = "pruefbau")), allow(dead_code))]
+    fn zeiger(&self) -> *mut c_void {
+        self.0
+    }
+}
+
+impl Drop for Beschreibung {
+    fn drop(&mut self) {
+        // SAFETY: the descriptor came from `ConvertStringSecurityDescriptorToSecurityDescriptorW` and is freed once.
+        unsafe { LocalFree(self.0) };
+    }
+}
+
+/// The command line of `argv` by the rules of the C runtime of Windows (`CommandLineToArgvW`), the same as `portable-pty` 0.9.0: an
+/// argument with a space, a tab, a line feed, a vertical tab or a quote, and an empty one, stands in quotes; backslashes in front of a
+/// quote are doubled. The program stands with a backslash instead of `/`.
+fn befehlszeile(argv: &[String]) -> Vec<u16> {
+    let mut zeile = String::new();
+    for (i, arg) in argv.iter().enumerate() {
+        // the program with `\` (the start file names it with `/`): `cmd.exe` ends the name of the program at a `/` and takes the rest
+        // for switches (measured 29.11.2026: `/Windows/System32/cmd.exe /k rem x` gives "The syntax of the command is incorrect.")
+        let windows_pfad;
+        let arg = if i == 0 {
+            windows_pfad = arg.replace('/', "\\");
+            &windows_pfad
+        } else {
+            zeile.push(' ');
+            arg
+        };
+        if !arg.is_empty() && !arg.contains([' ', '\t', '\n', '\u{b}', '"']) {
+            zeile.push_str(arg);
+            continue;
+        }
+        zeile.push('"');
+        let mut schraeg = 0;
+        for c in arg.chars() {
+            match c {
+                '\\' => schraeg += 1,
+                '"' => {
+                    zeile.extend(std::iter::repeat_n('\\', 2 * schraeg + 1));
+                    zeile.push('"');
+                    schraeg = 0;
+                }
+                _ => {
+                    zeile.extend(std::iter::repeat_n('\\', schraeg));
+                    zeile.push(c);
+                    schraeg = 0;
+                }
+            }
+        }
+        zeile.extend(std::iter::repeat_n('\\', 2 * schraeg));
+        zeile.push('"');
+    }
+    breit(&zeile)
+}
+
+/// The program, made suspended by the starter; it inherits the console and the clean-up job of the starter. The handles are closed on
+/// drop.
+struct Angehalten {
+    prozess: *mut c_void,
+    faden: *mut c_void,
+    pid: u32,
+}
+
+impl Angehalten {
+    /// Makes `argv` suspended. With `einschluss` (the name of the app container and the SID of the platform service) the process runs in
+    /// that app container without capabilities, and its security descriptor allows the own user, `SYSTEM` and the app container all and the
+    /// platform service only `0x101` (`PROCESS_SET_QUOTA`, `PROCESS_TERMINATE`; contract `windows-einschluss`, step 8a).
+    // the parts of the enclosure must live until `CreateProcessW` returns, so they stand in one function
+    #[allow(clippy::too_many_lines)]
+    fn erzeugen(argv: &[String], einschluss: Option<(&str, &[u8], bool)>) -> io::Result<Self> {
+        let programm = breit(argv.first().map_or("", String::as_str));
+        let mut zeile = befehlszeile(argv);
+        // SAFETY: an all-zero `STARTUPINFOW`/`STARTUPINFOEXW` is valid (null pointers, no flags); `cb` is set right after.
+        let mut start: StartInfoEx = unsafe { std::mem::zeroed() };
+        start.start.cb = u32::try_from(size_of::<StartInfo>()).unwrap_or(0);
+        let mut flags = CREATE_SUSPENDED;
+        // the parts of the enclosure live until `CreateProcessW` has returned
+        let mut liste: Vec<u64> = Vec::new();
+        let mut _sid = None;
+        let mut _beschreibung = None;
+        let mut faehigkeiten = Faehigkeiten {
+            appcontainer: std::ptr::null_mut(),
+            liste: std::ptr::null_mut(),
+            anzahl: 0,
+            reserviert: 0,
+        };
+        let mut attribute = SicherheitsAttribute {
+            laenge: u32::try_from(size_of::<SicherheitsAttribute>()).unwrap_or(0),
+            beschreibung: std::ptr::null_mut(),
+            erben: 0,
+        };
+        let mut mit_liste = false;
+        if let Some((name, plattform, mit_beschreibung)) = einschluss {
+            let sid = ContainerSid::von(name)?;
+            let mit = |schritt: &'static str| {
+                move |e: io::Error| io::Error::new(e.kind(), format!("{schritt}: {e}"))
+            };
+            let sddl = format!(
+                "D:P(A;;GA;;;{})(A;;GA;;;SY)(A;;GA;;;{})(A;;0x101;;;{})",
+                sid_text(eigene_sid()?.as_ptr().cast())?,
+                sid_text(sid.0)?,
+                sid_text(plattform.as_ptr().cast())?
+            );
+            let beschreibung = Beschreibung::von(&sddl).map_err(mit("Beschreibung"))?;
+            if mit_beschreibung {
+                attribute.beschreibung = beschreibung.0;
+            }
+            faehigkeiten.appcontainer = sid.0;
+            let mut groesse: usize = 0;
+            // SAFETY: the first call with a null list only asks for the size (it fails with `ERROR_INSUFFICIENT_BUFFER`).
+            unsafe {
+                InitializeProcThreadAttributeList(std::ptr::null_mut(), 1, 0, &raw mut groesse)
+            };
+            liste = vec![0_u64; groesse.div_ceil(8).max(1)];
+            // SAFETY: `liste` has at least `groesse` bytes, aligned to 8, and lives until after `DeleteProcThreadAttributeList`.
+            if unsafe {
+                InitializeProcThreadAttributeList(liste.as_mut_ptr().cast(), 1, 0, &raw mut groesse)
+            } == 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            mit_liste = true;
+            // SAFETY: the list is initialised for one attribute; `faehigkeiten` has the layout of `SECURITY_CAPABILITIES` and lives
+            // until after `CreateProcessW` (the list keeps only its address).
+            let gesetzt = unsafe {
+                UpdateProcThreadAttribute(
+                    liste.as_mut_ptr().cast(),
+                    0,
+                    ATTRIBUT_SICHERHEIT,
+                    (&raw const faehigkeiten).cast(),
+                    size_of::<Faehigkeiten>(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                )
+            };
+            if gesetzt == 0 {
+                let fehler = io::Error::last_os_error();
+                // SAFETY: the list was initialised above and is deleted once.
+                unsafe { DeleteProcThreadAttributeList(liste.as_mut_ptr().cast()) };
+                return Err(fehler);
+            }
+            start.liste = liste.as_mut_ptr().cast();
+            start.start.cb = u32::try_from(size_of::<StartInfoEx>()).unwrap_or(0);
+            flags |= EXTENDED_STARTUPINFO_PRESENT;
+            _sid = Some(sid);
+            _beschreibung = Some(beschreibung);
+        }
+        let mut info = ProzessInfo {
+            prozess: std::ptr::null_mut(),
+            faden: std::ptr::null_mut(),
+            pid: 0,
+            faden_id: 0,
+        };
+        let sicherheit: *const c_void = if attribute.beschreibung.is_null() {
+            std::ptr::null()
+        } else {
+            (&raw const attribute).cast()
+        };
+        // SAFETY: `programm` and `zeile` end with NUL and `zeile` is writable; `start` has the layout of `STARTUPINFOEXW` with `cb` of
+        // the form in use; the descriptor, the SID and the list live until after the call; no handle is inherited, the environment and
+        // the folder are those of the starter; `info` lives for the call.
+        let ok = unsafe {
+            CreateProcessW(
+                programm.as_ptr(),
+                zeile.as_mut_ptr(),
+                sicherheit,
+                std::ptr::null(),
+                0,
+                flags,
+                std::ptr::null(),
+                std::ptr::null(),
+                (&raw const start).cast(),
+                &raw mut info,
+            )
+        };
+        let fehler = io::Error::last_os_error();
+        if mit_liste {
+            // SAFETY: the list was initialised above and is deleted once, after the call that used it.
+            unsafe { DeleteProcThreadAttributeList(liste.as_mut_ptr().cast()) };
+        }
+        if ok == 0 {
+            return Err(io::Error::new(
+                fehler.kind(),
+                format!("CreateProcessW: {fehler}"),
+            ));
+        }
+        Ok(Self {
+            prozess: info.prozess,
+            faden: info.faden,
+            pid: info.pid,
+        })
+    }
+
+    /// Lets the program run; `false` when `ResumeThread` fails ("the return value is (DWORD) -1"), then the program never ran.
+    fn fortsetzen(&self, schalter: &Schalter) -> bool {
+        let faden = if schalter.fortsetzen_scheitert {
+            std::ptr::null_mut()
+        } else {
+            self.faden
+        };
+        // SAFETY: the thread handle of the program from `CreateProcessW`, open until drop, or null for the switch of the test build
+        // (the call then fails).
+        let vorher = unsafe { ResumeThread(faden) };
+        if vorher == u32::MAX {
+            diagnose("fortsetzen", &io::Error::last_os_error());
+            return false;
+        }
+        true
+    }
+
+    /// Ends the program with `code` and waits for its end at most [`BEENDEN_FRIST_MS`]: `TerminateProcess` returns at once, and when
+    /// it fails the program (suspended or not) stays in the clean-up job, which the service ends after the starter.
+    fn beenden(&self, code: u32, schalter: &Schalter) {
+        let prozess = if schalter.beenden_scheitert {
+            std::ptr::null_mut()
+        } else {
+            self.prozess
+        };
+        // SAFETY: the process handle of the program from `CreateProcessW`, open until drop, or null for the switch of the test build
+        // (the call then fails).
+        if unsafe { TerminateProcess(prozess, code) } == 0 {
+            diagnose("beenden", &io::Error::last_os_error());
+        }
+        // SAFETY: the process handle of the program from `CreateProcessW`, open until drop.
+        unsafe { WaitForSingleObject(self.prozess, BEENDEN_FRIST_MS) };
+    }
+
+    /// Waits for the end of the program; its exit code.
+    fn warten(&self) -> u32 {
+        let mut code: u32 = 0;
+        // SAFETY: the process handle of the program from `CreateProcessW`, open until drop; `code` lives for the call.
+        unsafe {
+            WaitForSingleObject(self.prozess, UNENDLICH);
+            GetExitCodeProcess(self.prozess, &raw mut code);
+        }
+        code
+    }
+}
+
+impl Drop for Angehalten {
+    fn drop(&mut self) {
+        // SAFETY: both handles came from `CreateProcessW`, belong to this value alone and are closed once.
+        unsafe {
+            CloseHandle(self.faden);
+            CloseHandle(self.prozess);
+        }
+    }
+}
+
+/// Section 21a point 5: the starter waits up to [`JOB_FRIST`] until it is in the clean-up job of its session.
+fn im_aufraeum_job_warten(dienst: u32) -> bool {
+    let frist = Instant::now() + JOB_FRIST;
+    loop {
+        if im_aufraeum_job(dienst) {
+            return true;
+        }
+        if Instant::now() > frist {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+/// `true` when the innermost job of this process is a clean-up job of the service `dienst`: the process is in a job, the job ends its
+/// processes when it closes, this process is in it and the service is not (the service never joins the job of a session, while a job
+/// the starter inherited from the service holds the service too).
+fn im_aufraeum_job(dienst: u32) -> bool {
+    let mut drin: i32 = 0;
+    // SAFETY: the pseudo handle of this process and a null job (any job); `drin` lives for the call.
+    if unsafe { IsProcessInJob(GetCurrentProcess(), std::ptr::null_mut(), &raw mut drin) } == 0
+        || drin == 0
+    {
+        return false;
+    }
+    let mut grenzen = JobGrenzenErweitert::default();
+    // SAFETY: a null job is the innermost job of this process; `grenzen` has the layout of the class and its size is passed.
+    let ok = unsafe {
+        QueryInformationJobObject(
+            std::ptr::null_mut(),
+            JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
+            (&raw mut grenzen).cast(),
+            u32::try_from(size_of::<JobGrenzenErweitert>()).unwrap_or(0),
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 || grenzen.grundlage.flags & JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE == 0 {
+        return false;
+    }
+    let Some(liste) = prozessliste(|puffer| {
+        // SAFETY: a null job as above; `puffer` is as long as its size says and lives for the call.
+        let ok = unsafe {
+            QueryInformationJobObject(
+                std::ptr::null_mut(),
+                JOB_OBJECT_BASIC_PROCESS_ID_LIST,
+                puffer.as_mut_ptr().cast(),
+                u32::try_from(size_of_val(puffer)).unwrap_or(0),
+                std::ptr::null_mut(),
+            )
+        };
+        if ok != 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error().raw_os_error())
+        }
+    }) else {
+        return false;
+    };
+    let Some(pids) = pids_der_liste(&liste) else {
+        return false;
+    };
+    let eigen = usize::try_from(std::process::id()).unwrap_or(0);
+    let dienst = usize::try_from(dienst).unwrap_or(0);
+    pids.contains(&eigen) && !pids.contains(&dienst)
+}
+
+/// The whole `JOBOBJECT_BASIC_PROCESS_ID_LIST` of a job through `abfrage`, one call of `QueryInformationJobObject` into the buffer
+/// (`Err` with its error code when it fails). A cut list is a failed call with `ERROR_MORE_DATA` (measured, not documented) or, as
+/// documented, a successful call with fewer ids in the list than processes assigned ([`pids_der_liste`]): both grow the buffer by four
+/// and ask again, up to 262144 words. `None` for any other error and past that limit: never a part of the list.
+fn prozessliste(
+    mut abfrage: impl FnMut(&mut [usize]) -> Result<(), Option<i32>>,
+) -> Option<Vec<usize>> {
+    // two `u32` (assigned, in the list) in the first word, then one word per pid
+    let mut liste = vec![0_usize; 64];
+    loop {
+        match abfrage(&mut liste) {
+            Ok(()) if pids_der_liste(&liste).is_some() => return Some(liste),
+            Ok(()) | Err(Some(ERROR_MORE_DATA)) => {}
+            Err(_) => return None,
+        }
+        if liste.len() > 1 << 16 {
+            return None;
+        }
+        liste.resize(liste.len() * 4, 0);
+    }
+}
+
+/// The ids of a whole `JOBOBJECT_BASIC_PROCESS_ID_LIST` in `liste` (first word: `NumberOfAssignedProcesses` in the low and
+/// `NumberOfProcessIdsInList` in the high `u32`, then one word per id); `None` when the list is cut, that is when it holds fewer ids
+/// than processes assigned ("If this number is less than `NumberOfAssignedProcesses`, increase the size of the buffer", page
+/// `JOBOBJECT_BASIC_PROCESS_ID_LIST`, member `NumberOfProcessIdsInList`), or when the buffer cannot hold the ids it names.
+fn pids_der_liste(liste: &[usize]) -> Option<&[usize]> {
+    let wort = *liste.first()?;
+    let zugewiesen = wort & 0xFFFF_FFFF;
+    let in_liste = wort >> 32;
+    if in_liste < zugewiesen || in_liste >= liste.len() {
+        return None;
+    }
+    Some(&liste[1..=in_liste])
+}
+
+/// One request at the control pipe `pipe` (contract `windows-einschluss`, `steuer`): a new connection, the pipe must belong to
+/// `besitzer`, one line out, one line back within [`STEUER_FRIST`]. `None` when the pipe cannot be opened, belongs to another
+/// account, gives no line in time or a line that is not JSON (fail closed: the caller takes `None` as a failure).
+fn steuer(pipe: &str, besitzer: &[u8], anfrage: &serde_json::Value) -> Option<serde_json::Value> {
+    let frist = Instant::now() + STEUER_FRIST;
+    let datei = loop {
+        match OpenOptions::new()
+            .read(true)
+            .write(true)
+            .security_qos_flags(SECURITY_IDENTIFICATION)
+            .open(pipe)
+        {
+            Ok(d) => break d,
+            Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) && Instant::now() < frist => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(e) => {
+                diagnose("pipe", &e);
+                return None;
+            }
+        }
+    };
+    let gehoert = pipe_besitzer(&datei);
+    if gehoert.as_deref().ok() != Some(besitzer) {
+        diagnose("pipe_besitzer", &gehoert.map(|b| b.len()));
+        return None;
+    }
+    let mut zeile = serde_json::to_vec(anfrage).ok()?;
+    zeile.push(b'\n');
+    (&datei).write_all(&zeile).ok()?;
+    let (senden, empfangen) = std::sync::mpsc::channel();
+    // the reading thread may block past the deadline; the starter does not wait for it
+    std::thread::spawn(move || {
+        let _ = senden.send(zeile_lesen(&datei));
+    });
+    let antwort = empfangen
+        .recv_timeout(frist.saturating_duration_since(Instant::now()))
+        .ok()??;
+    serde_json::from_slice(&antwort).ok()
+}
+
+/// One line up to its LF (without it), at most [`STEUER_ZEILE_MAX`] bytes; `None` at the end of the connection before the LF, past the
+/// limit, or with bytes after the LF.
+fn zeile_lesen(mut datei: &File) -> Option<Vec<u8>> {
+    let mut aus = Vec::new();
+    let mut stueck = [0_u8; 512];
+    loop {
+        let n = datei.read(&mut stueck).ok()?;
+        if n == 0 {
+            return None;
+        }
+        aus.extend_from_slice(&stueck[..n]);
+        if let Some(i) = aus.iter().position(|b| *b == b'\n') {
+            // the limit holds for the line itself, also when its LF comes in the same piece as its last bytes
+            if i + 1 != aus.len() || i > STEUER_ZEILE_MAX {
+                return None;
+            }
+            aus.truncate(i);
+            return Some(aus);
+        }
+        if aus.len() > STEUER_ZEILE_MAX {
+            return None;
+        }
+    }
+}
+
+/// `SE_KERNEL_OBJECT` of `GetSecurityInfo`.
+const SE_KERNEL_OBJECT: i32 = 6;
+
+/// The owner of the pipe of `datei` (its SID).
+fn pipe_besitzer(datei: &File) -> io::Result<Vec<u8>> {
+    let mut besitzer: *mut c_void = std::ptr::null_mut();
+    let mut beschreibung: *mut c_void = std::ptr::null_mut();
+    // SAFETY: valid handle with `READ_CONTROL` (`GENERIC_READ`); the out pointers live for the call; `beschreibung` is freed below and
+    // `besitzer` points into it.
+    let rc = unsafe {
+        GetSecurityInfo(
+            datei.as_raw_handle(),
+            SE_KERNEL_OBJECT,
+            OWNER_SECURITY_INFORMATION,
+            &raw mut besitzer,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &raw mut beschreibung,
+        )
+    };
+    if rc != 0 {
+        return Err(io::Error::from_raw_os_error(i32::try_from(rc).unwrap_or(0)));
+    }
+    let sid = sid_kopie(besitzer);
+    // SAFETY: `beschreibung` came from `GetSecurityInfo` and is freed once; `sid` is a copy.
+    unsafe { LocalFree(beschreibung) };
+    sid.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "no owner"))
+}
+
+/// Section 21a point 5: once the starter of a session has ended, the clean-up job ends every process that is left in it. Under `ConPTY`
+/// the carrier closes the pseudo console after the end of the starter and reports `Kindende` only when the output has ended; a program or
+/// a witness that still holds the console could keep the output open, and the job would only close at `Kindende` (measured 29.11.2026:
+/// under load a session ended by `Beenden` did not end in 30 s, in the fourth run of that case). Every process of the session ends with the starter, as at
+/// `Kindende`, and `Beenden` thereby ends the clean-up job (Nachtrag 29.11.2026 to point 4, point 4 there).
+pub(crate) fn jobs_nach_starterende(sitzungen: &mut [Sitzung]) {
+    for s in sitzungen {
+        // the handle is signalled only once the process is gone; `GetExitCodeProcess` gives the code already while `ExitProcess`
+        // runs, and a job ended then would give the starter the code 1 instead of its own (measured 29.11.2026: 125 became 1)
+        if let (Some(griff), Ok(Some(job))) = (s.kind.as_ref().and_then(Kind::prozess_griff), s.job.as_mut())
+            && !job.beendet
+            // SAFETY: the handle of the child that the carrier holds open while the session holds the carrier; a timeout of 0 never waits.
+            && unsafe { WaitForSingleObject(griff.cast(), 0) } == 0
+        {
+            job.beenden();
+        }
+    }
+}
+
+/// Section 21a point 9: the job of the session of `kind` knows whether its agent runs in the enclosure (`kind.einschluss`).
+// the caller in `dienst.rs` passes the field as it is (the rule of section 21 point 17 allows no method call there)
+#[allow(clippy::ref_option)]
+pub(crate) fn einschluss_merken(job: &mut JobStand, einschluss: &Option<Einschluss>) {
+    if let Ok(Some(j)) = job {
+        j.einschluss = einschluss.is_some();
+    }
+}
+
+/// Section 21a point 9: the code of the end of a session. When its agent runs in the enclosure and the starter ended with 125, the
+/// session ends with 125 and the reason `beendet_einschluss`, also after a valid line of `lauf`; otherwise `code` stays.
+pub(crate) fn einschluss_ende(
+    job: &JobStand,
+    grund: &mut Option<String>,
+    ereignis: &traeger::Ereignis,
+    code: u32,
+) -> u32 {
+    let im_einschluss = matches!(job, Ok(Some(j)) if j.einschluss);
+    match ereignis {
+        traeger::Ereignis::Kindende { code: roh } if im_einschluss && *roh == CODE_EINSCHLUSS => {
+            *grund = Some(GRUND_EINSCHLUSS.to_owned());
+            CODE_EINSCHLUSS
+        }
+        _ => code,
+    }
+}
+
 // ---- Moved here from the other modules (decision of 25.11.2026) -------------------------------------------------------
 //
 // The other modules of the crate hold no Windows logic: where Windows needs another body than Unix, the body stands here and the
@@ -1511,17 +2709,19 @@ pub(crate) fn programm_urteil(programm: &str) -> Option<Result<(), StartFehler>>
     })
 }
 
-/// Windows (section 21): the argv of the start file as it is. `portable-pty` adds `SHELL` only under Unix, and the carrier clears
-/// the environment, so the child gets exactly `kind.env` without the cover; the process of the carrier is the program itself, as
-/// after `exec` under Unix.
-pub(crate) fn kind_argv(start: &KindStart, _huelle: &str) -> Vec<String> {
-    start.argv.clone()
-}
-
 /// The job of a new child. `Ok(None)`: the child had ended before it could join, so no process of it is left to hold (the session
 /// runs without a job and reports the end as usual). `Err`: the job could not be made or set, or a running child could not join.
 fn job_fuer(kind: &mut Kind) -> JobStand {
     let job = Job::neu().map_err(drop)?;
+    // test build: the carrier reads (and answers the prelude of `ConPTY`, so the starter runs) for the delay before the child joins
+    #[cfg(feature = "pruefbau")]
+    {
+        let ende =
+            Instant::now() + Duration::from_millis(JOB_VERZOEGERN.with(std::cell::Cell::get));
+        while Instant::now() < ende {
+            let _ = kind.lies(Duration::from_millis(10));
+        }
+    }
     let griff = kind.prozess_griff().ok_or(())?;
     match job.aufnehmen(griff) {
         Ok(()) => Ok(Some(job)),
@@ -1652,11 +2852,14 @@ pub(crate) fn meldung_binden(pfad: &Path) -> Result<Meldung, ()> {
     })
 }
 
-/// The process of the peer must be the child of the session; the user is checked by the list of the socket (only the own user may
+/// The process of the peer must be the child of the session or a process that came into its clean-up job (section 21a point 5: the
+/// child is the starter, the program that reports is its child); the user is checked by the list of the socket (only the own user may
 /// connect). A failed query refuses the connection (fail closed).
 pub(crate) fn gegenseite_gut(strom: &UnixStream, pid: u32, euid: u32) -> bool {
     let _ = euid;
-    strom.peer_pid().is_ok_and(|p| p == pid)
+    strom
+        .peer_pid()
+        .is_ok_and(|p| p == pid || im_job_der_sitzung(pid, p))
 }
 
 /// The same steps as under Unix with access lists. The folder must be a folder of the own user whose protected list allows only it and
@@ -2033,6 +3236,34 @@ mod dienst_tests {
             .expect("a number")
     }
 
+    /// The text of the screen of the session.
+    fn bildschirm(dienst: &Dienst) -> String {
+        dienst.sitzungen[0]
+            .kind
+            .as_ref()
+            .map(|k| k.raster().zeilen().join("\n"))
+            .unwrap_or_default()
+    }
+
+    /// Drives the service (its carriers answer the prelude of `ConPTY`, so the starter runs) until `prozesse_mit(marke)` is `anzahl`,
+    /// up to 10 s.
+    fn warte_mit(dienst: &mut Dienst, marke: &str, anzahl: usize) -> bool {
+        let mut puffer = vec![0_u8; 65536];
+        let frist = Instant::now() + Duration::from_secs(10);
+        loop {
+            let bis = Instant::now() + Duration::from_millis(200);
+            while Instant::now() < bis {
+                dienst.runde(&mut puffer);
+            }
+            if prozesse_mit(marke) == anzahl {
+                return true;
+            }
+            if Instant::now() > frist {
+                return false;
+            }
+        }
+    }
+
     /// Waits up to 10 s until `prozesse_mit(marke)` is `anzahl`.
     fn warte_auf(marke: &str, anzahl: usize) -> bool {
         let frist = Instant::now() + Duration::from_secs(10);
@@ -2061,10 +3292,1059 @@ mod dienst_tests {
         JOB_VERWEIGERN.with(|v| v.set(an));
     }
 
+    /// One test of this module at a time starts children (at most three at once: starter, agent and witness), also without
+    /// `--test-threads=1`: the tests count processes by their mark and must not see the children of another test.
+    static KINDER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn kinder_sperre() -> std::sync::MutexGuard<'static, ()> {
+        KINDER
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The options of a service in this process: the built `wb-dienst.exe` is the starter of every child (section 21a point 5); it
+    /// lies next to the test program or one folder above it (`target/<ziel>/debug/deps` and `target/<ziel>/debug`).
+    fn optionen() -> crate::Optionen {
+        let exe = std::env::current_exe().expect("test program");
+        let ordner = exe.parent().expect("folder of the test program");
+        let huelle = [Some(ordner), ordner.parent()]
+            .into_iter()
+            .flatten()
+            .map(|o| o.join("wb-dienst.exe"))
+            .find(|p| p.is_file())
+            .expect("wb-dienst.exe next to the test program");
+        crate::Optionen {
+            huelle: Some(huelle),
+            kern_grenze: None,
+        }
+    }
+
+    // ---- The cases of section 21a points 5 and 9 (Nachtrag 29.11.2026): the starter, the dummy of the platform service ----
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreateNamedPipeW(
+            name: *const u16,
+            offen: u32,
+            art: u32,
+            instanzen: u32,
+            aus: u32,
+            ein: u32,
+            frist: u32,
+            sicherheit: *const c_void,
+        ) -> *mut c_void;
+        fn ConnectNamedPipe(pipe: *mut c_void, ueberlappt: *mut c_void) -> i32;
+        fn OpenProcess(zugriff: u32, erben: i32, pid: u32) -> *mut c_void;
+    }
+
+    #[link(name = "userenv")]
+    unsafe extern "system" {
+        fn CreateAppContainerProfile(
+            name: *const u16,
+            anzeige: *const u16,
+            beschreibung: *const u16,
+            faehigkeiten: *const c_void,
+            anzahl: u32,
+            sid: *mut *mut c_void,
+        ) -> i32;
+        fn DeleteAppContainerProfile(name: *const u16) -> i32;
+    }
+
+    /// `JobObjectBasicAccountingInformation`: the number of active processes is the seventh field.
+    #[repr(C)]
+    #[derive(Default)]
+    struct Abrechnung {
+        zeiten: [i64; 4],
+        seitenfehler: u32,
+        prozesse: u32,
+        aktiv: u32,
+        beendet: u32,
+    }
+
+    /// How the dummy answers (contract `windows-einschluss`, control pipe; the switches of point 3 of the order of this build).
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Modus {
+        /// `lauf_start` makes the security job, `lauf_zustand` measures it, `lauf_ende` closes it.
+        Normal,
+        /// `lauf_start` refuses (`dienst.prozess_falsch`) after 500 ms.
+        StartFehler,
+        /// It reads every request and never answers.
+        Stumm,
+        /// `lauf_zustand` answers this state.
+        Zustand(&'static str),
+        /// `lauf_zustand` answers `dienst.sitzung_unbekannt`.
+        Fehler,
+    }
+
+    // SAFETY: the descriptor of the pipe of the dummy is plain memory from `LocalAlloc`; the thread of the dummy alone uses it.
+    unsafe impl Send for Beschreibung {}
+
+    /// The access masks of the allowing entries of the list of the process `p`.
+    fn prozess_masken(p: *mut c_void) -> Vec<u32> {
+        let mut dacl: *mut c_void = std::ptr::null_mut();
+        let mut beschreibung: *mut c_void = std::ptr::null_mut();
+        // SAFETY: a process handle with READ_CONTROL (the dummy opens it with the rights of the owner); the out pointers live for the
+        // call and `beschreibung` is freed by `sicherheit_aus`'s caller below.
+        let rc = unsafe {
+            GetSecurityInfo(
+                p,
+                SE_KERNEL_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &raw mut dacl,
+                std::ptr::null_mut(),
+                &raw mut beschreibung,
+            )
+        };
+        if rc != 0 {
+            return Vec::new();
+        }
+        let s = sicherheit_aus(std::ptr::null_mut(), dacl, beschreibung);
+        // SAFETY: allocated by `GetSecurityInfo`, freed once.
+        unsafe { LocalFree(beschreibung) };
+        s.eintraege
+            .unwrap_or_default()
+            .iter()
+            .filter(|e| e.typ == ACCESS_ALLOWED_ACE_TYPE)
+            .map(|e| e.maske)
+            .collect()
+    }
+
+    /// What the dummy holds: the security job of the run (only it holds the handle) and whether it closed the job itself.
+    struct Stand {
+        job: Option<Job>,
+        geschlossen: bool,
+        gelesen: Vec<Value>,
+        stumm: Vec<File>,
+        /// Handles of every process seen in the security job (agent and witnesses), so their end is checked after the run.
+        gehalten: Vec<(u32, File)>,
+        /// The access masks of the allowing entries of the list of the agent at `lauf_start` (step 8a).
+        masken: Vec<u32>,
+    }
+
+    impl Stand {
+        /// Opens a handle to every process now in the security job that is not held yet; returns how many processes are in it.
+        fn festhalten(&mut self) -> usize {
+            let Some(job) = &self.job else {
+                return 0;
+            };
+            let mut liste = vec![0_usize; 64];
+            // SAFETY: the valid job of the dummy; `liste` is as long as its size says.
+            let ok = unsafe {
+                QueryInformationJobObject(
+                    job.griff(),
+                    JOB_OBJECT_BASIC_PROCESS_ID_LIST,
+                    liste.as_mut_ptr().cast(),
+                    u32::try_from(liste.len() * size_of::<usize>()).unwrap_or(0),
+                    std::ptr::null_mut(),
+                )
+            };
+            if ok == 0 {
+                return 0;
+            }
+            let n = (liste[0] >> 32).min(liste.len() - 1);
+            for pid in liste[1..=n].iter().filter_map(|p| u32::try_from(*p).ok()) {
+                if self.gehalten.iter().any(|(p, _)| *p == pid) {
+                    continue;
+                }
+                // SAFETY: plain values; SYNCHRONIZE and PROCESS_QUERY_LIMITED_INFORMATION; the handle is owned by the file below.
+                let h = unsafe { OpenProcess(0x0010_0000 | 0x1000, 0, pid) };
+                if !h.is_null() {
+                    // SAFETY: a new handle that nothing else owns.
+                    let f = unsafe {
+                        <File as std::os::windows::io::FromRawHandle>::from_raw_handle(h.cast())
+                    };
+                    self.gehalten.push((pid, f));
+                }
+            }
+            n
+        }
+
+        /// The held processes that have not ended within 10 s.
+        fn ueberlebende(&self) -> Vec<u32> {
+            let ende = Instant::now() + Duration::from_secs(10);
+            self.gehalten
+                .iter()
+                .filter(|(_, f)| {
+                    let rest =
+                        u32::try_from(ende.saturating_duration_since(Instant::now()).as_millis())
+                            .unwrap_or(0);
+                    // SAFETY: an open process handle with SYNCHRONIZE.
+                    unsafe { WaitForSingleObject(f.as_raw_handle().cast(), rest) != 0 }
+                })
+                .map(|(p, _)| *p)
+                .collect()
+        }
+    }
+
+    /// The dummy of the platform service: a named pipe owned by the own user, served by one thread (test build only).
+    struct Attrappe {
+        name: String,
+        stand: Arc<std::sync::Mutex<Stand>>,
+        halt: Arc<AtomicBool>,
+        faden: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl Attrappe {
+        fn neu(name: &str, modus: Modus) -> Self {
+            let stand = Arc::new(std::sync::Mutex::new(Stand {
+                job: None,
+                geschlossen: false,
+                gelesen: Vec::new(),
+                stumm: Vec::new(),
+                gehalten: Vec::new(),
+                masken: Vec::new(),
+            }));
+            let halt = Arc::new(AtomicBool::new(false));
+            let eigen = sid_text(eigene_sid().expect("own SID").as_ptr().cast()).expect("SID");
+            let beschreibung = Beschreibung::von(&format!("O:{eigen}D:P(A;;GA;;;{eigen})"))
+                .expect("descriptor of the pipe");
+            let breit_name = breit(name);
+            let erste = AtomicBool::new(true);
+            let mach = move || {
+                let attribute = SicherheitsAttribute {
+                    laenge: u32::try_from(size_of::<SicherheitsAttribute>()).unwrap_or(0),
+                    beschreibung: beschreibung.zeiger(),
+                    erben: 0,
+                };
+                // FILE_FLAG_FIRST_PIPE_INSTANCE for the first instance, PIPE_ACCESS_DUPLEX, byte mode, waiting
+                let erste_flagge = if erste.swap(false, Ordering::SeqCst) {
+                    0x0008_0000
+                } else {
+                    0
+                };
+                // SAFETY: the name ends with NUL, `attribute` and the descriptor live for the call; the result is checked by the caller.
+                unsafe {
+                    CreateNamedPipeW(
+                        breit_name.as_ptr(),
+                        0x3 | erste_flagge,
+                        0,
+                        255,
+                        4096,
+                        4096,
+                        0,
+                        (&raw const attribute).cast(),
+                    )
+                }
+                .expose_provenance()
+            };
+            // the first instance exists before `neu` returns, so a starter never misses the pipe
+            let erste_instanz = mach();
+            assert_ne!(erste_instanz, usize::MAX, "the pipe of the dummy");
+            let (s, h) = (Arc::clone(&stand), Arc::clone(&halt));
+            let faden = std::thread::spawn(move || {
+                let mut instanz = erste_instanz;
+                while !h.load(Ordering::SeqCst) {
+                    let griff: *mut c_void = std::ptr::with_exposed_provenance_mut(instanz);
+                    // SAFETY: a valid pipe instance of this thread; a client that came first gives `ERROR_PIPE_CONNECTED`, which is fine.
+                    let ok = unsafe { ConnectNamedPipe(griff, std::ptr::null_mut()) } != 0
+                        || io::Error::last_os_error().raw_os_error() == Some(535);
+                    // SAFETY: the handle belongs to this thread alone and is owned by the file from here on.
+                    let datei = unsafe {
+                        <File as std::os::windows::io::FromRawHandle>::from_raw_handle(griff)
+                    };
+                    if ok && !h.load(Ordering::SeqCst) {
+                        Self::bedienen(&s, modus, datei);
+                    }
+                    instanz = mach();
+                    if instanz == usize::MAX {
+                        return;
+                    }
+                }
+                // SAFETY: the last instance was made above and is closed once.
+                unsafe { CloseHandle(std::ptr::with_exposed_provenance_mut(instanz)) };
+            });
+            Self {
+                name: name.to_owned(),
+                stand,
+                halt,
+                faden: Some(faden),
+            }
+        }
+
+        /// One request of one connection.
+        fn bedienen(stand: &std::sync::Mutex<Stand>, modus: Modus, mut datei: File) {
+            let Some(zeile) = zeile_lesen(&datei) else {
+                return;
+            };
+            let Ok(anfrage) = serde_json::from_slice::<Value>(&zeile) else {
+                return;
+            };
+            let mut st = stand.lock().expect("state of the dummy");
+            st.gelesen.push(anfrage.clone());
+            if modus == Modus::Stumm {
+                st.stumm.push(datei);
+                return;
+            }
+            let antwort = match (anfrage["op"].as_str(), modus) {
+                (Some("lauf_start"), Modus::StartFehler) => {
+                    drop(st);
+                    std::thread::sleep(Duration::from_millis(500));
+                    json!({"ok": false, "code": "dienst.prozess_falsch"})
+                }
+                (Some("lauf_start"), _) => {
+                    let pid = anfrage["pid"]
+                        .as_u64()
+                        .and_then(|p| u32::try_from(p).ok())
+                        .unwrap_or(0);
+                    // SAFETY: plain values; the handle is checked and closed below.
+                    let p = unsafe { OpenProcess(0x0101 | 0x1000 | READ_CONTROL, 0, pid) };
+                    let job = Job::neu().expect("security job");
+                    let zugewiesen = !p.is_null() && job.aufnehmen(p.cast()).is_ok();
+                    if !p.is_null() {
+                        st.masken = prozess_masken(p);
+                    }
+                    if !p.is_null() {
+                        // SAFETY: the handle from `OpenProcess`, closed once.
+                        unsafe { CloseHandle(p) };
+                    }
+                    if zugewiesen {
+                        st.job = Some(job);
+                        json!({"ok": true})
+                    } else {
+                        json!({"ok": false, "code": "dienst.prozess_falsch"})
+                    }
+                }
+                (Some("lauf_zustand"), Modus::Zustand(z)) => json!({"ok": true, "zustand": z}),
+                (Some("lauf_zustand"), Modus::Fehler) => {
+                    json!({"ok": false, "code": "dienst.sitzung_unbekannt"})
+                }
+                (Some("lauf_zustand"), _) => match (
+                    {
+                        st.festhalten();
+                        &st.job
+                    },
+                    st.geschlossen,
+                ) {
+                    (_, true) => json!({"ok": true, "zustand": "geschlossen"}),
+                    (Some(job), false) => {
+                        // the count of active processes may still hold the agent just after its handle was signalled (measured: 3
+                        // of about 85 runs gave `offen` for an agent that had ended): the dummy asks again for up to 1 s
+                        let bis = Instant::now() + Duration::from_secs(1);
+                        let aktiv = loop {
+                            let mut a = Abrechnung::default();
+                            // SAFETY: the valid job of the dummy; `a` has the layout of the class and its size is passed.
+                            unsafe {
+                                QueryInformationJobObject(
+                                    job.griff(),
+                                    1,
+                                    (&raw mut a).cast(),
+                                    u32::try_from(size_of::<Abrechnung>()).unwrap_or(0),
+                                    std::ptr::null_mut(),
+                                );
+                            }
+                            if a.aktiv == 0 || Instant::now() > bis {
+                                break a.aktiv;
+                            }
+                            std::thread::sleep(Duration::from_millis(10));
+                        };
+                        json!({"ok": true, "zustand": if aktiv > 0 { "offen" } else { "leer" }})
+                    }
+                    (None, false) => json!({"ok": false, "code": "dienst.sitzung_unbekannt"}),
+                },
+                (Some("lauf_ende"), _) => {
+                    st.job = None;
+                    json!({"ok": true})
+                }
+                _ => json!({"ok": false, "code": "dienst.op_unbekannt"}),
+            };
+            let mut text = antwort.to_string().into_bytes();
+            text.push(b'\n');
+            let _ = datei.write_all(&text);
+        }
+
+        /// The platform service closes the security job itself: every process in it ends, `lauf_zustand` says `geschlossen`.
+        fn job_schliessen(&self) {
+            let mut st = self.stand.lock().expect("state of the dummy");
+            st.job = None;
+            st.geschlossen = true;
+        }
+
+        /// The platform service ends: the system closes its handle of the security job, the pipe answers no more.
+        fn beenden(&mut self) {
+            self.halt.store(true, Ordering::SeqCst);
+            // a connection wakes the thread from `ConnectNamedPipe`; then it closes its instance
+            let _ = OpenOptions::new().read(true).write(true).open(&self.name);
+            if let Some(f) = self.faden.take() {
+                let _ = f.join();
+            }
+            let mut st = self.stand.lock().expect("state of the dummy");
+            st.job = None;
+            st.stumm.clear();
+        }
+
+        /// The ops the dummy read so far.
+        fn festhalten(&self) -> usize {
+            self.stand.lock().expect("state of the dummy").festhalten()
+        }
+
+        fn ueberlebende(&self) -> Vec<u32> {
+            self.stand
+                .lock()
+                .expect("state of the dummy")
+                .ueberlebende()
+        }
+
+        fn masken(&self) -> Vec<u32> {
+            self.stand
+                .lock()
+                .expect("state of the dummy")
+                .masken
+                .clone()
+        }
+
+        fn ops(&self) -> Vec<String> {
+            let st = self.stand.lock().expect("state of the dummy");
+            st.gelesen
+                .iter()
+                .filter_map(|a| a["op"].as_str().map(str::to_owned))
+                .collect()
+        }
+    }
+
+    impl Drop for Attrappe {
+        fn drop(&mut self) {
+            self.beenden();
+        }
+    }
+
+    /// An app container profile for the cases (`wb.` and 32 hex characters), deleted on drop.
+    struct Profil(String);
+
+    impl Profil {
+        fn neu() -> Self {
+            let name = format!(
+                "wb.{:032x}",
+                (0x5e2_u128 << 64) | u128::from(std::process::id())
+            );
+            let breit_name = breit(&name);
+            let mut sid: *mut c_void = std::ptr::null_mut();
+            // SAFETY: the texts end with NUL; no capabilities; the SID is freed right after.
+            let hr = unsafe {
+                CreateAppContainerProfile(
+                    breit_name.as_ptr(),
+                    breit_name.as_ptr(),
+                    breit_name.as_ptr(),
+                    std::ptr::null(),
+                    0,
+                    &raw mut sid,
+                )
+            };
+            if !sid.is_null() {
+                // SAFETY: the SID from `CreateAppContainerProfile`, freed once.
+                unsafe { FreeSid(sid) };
+            }
+            // 0x800700B7: the profile exists already (a run before that did not end)
+            assert!(
+                hr == 0 || hr == -2_147_024_713,
+                "AppContainer profile: {hr:#x}"
+            );
+            Self(name)
+        }
+    }
+
+    impl Drop for Profil {
+        fn drop(&mut self) {
+            let name = breit(&self.0);
+            // SAFETY: the name ends with NUL. A failure shows in the check of the run (the profile is listed after it), never as a
+            // panic during the unwinding of a failed case.
+            unsafe { DeleteAppContainerProfile(name.as_ptr()) };
+        }
+    }
+
+    /// The counter check of this run (`WB_S2_GEGENPROBE`): a switch of the starter, or `ohne_jobwarten`; the cases then must fail.
+    fn gegenprobe() -> String {
+        std::env::var("WB_S2_GEGENPROBE").unwrap_or_default()
+    }
+
+    /// A case of section 21a points 5 and 9.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Fall {
+        /// In the enclosure; the platform service ends during the run → 125 `beendet_einschluss`.
+        PlattformEndet,
+        /// In the enclosure; the platform service closes the security job → 125 `beendet_einschluss`.
+        JobGeschlossen,
+        /// In the enclosure; the agent ends by itself with 0 → 0 without a reason.
+        AgentNull,
+        /// In the enclosure; the agent ends by itself with 3 → 3 without a reason.
+        AgentDrei,
+        /// In the enclosure; `Beenden` → 129 without a reason, nothing survives.
+        Beenden,
+        /// Without the enclosure; the agent starts a grandchild in its first milliseconds and ends with 0 → 0; the grandchild ends with
+        /// the clean-up job (the job joins 500 ms late, so a starter that did not wait is seen).
+        EnkelOhneEinschluss,
+        /// In the enclosure; the agent starts a grandchild in its first milliseconds and ends with 0: the security job is not empty
+        /// (`offen`) → 125 `beendet_einschluss`; the grandchild ends with the clean-up job.
+        EnkelImEinschluss,
+        /// In the enclosure; `lauf_start` fails → 69, the agent never ran.
+        StartScheitert,
+        /// In the enclosure; no control pipe → 69, the agent never ran.
+        PipeFehlt,
+        /// In the enclosure; the control pipe never answers → 69 after its deadline.
+        PipeStumm,
+        /// In the enclosure; `lauf_zustand` gives `offen` / `geschlossen` / an error after an end by itself with 0 → 125.
+        ZustandOffen,
+        ZustandGeschlossen,
+        ZustandFehler,
+        /// Without the enclosure; the agent `cmd /k` reads the line `exit 4` that the test types → 4 (its console reaches the program).
+        Eingabe,
+        /// Without the enclosure; `ResumeThread` fails (switch `fortsetzen_scheitert`) → 127, the program never ran (review H1).
+        FortsetzenScheitert,
+        /// In the enclosure; `ResumeThread` fails after `{"ok":true}` → 127, the agent never ran, the run is closed with `lauf_ende`.
+        FortsetzenScheitertImEinschluss,
+        /// In the enclosure; `lauf_start` fails and `TerminateProcess` fails too (switch `beenden_scheitert`) → 69 within the deadline
+        /// of the end, not never; the suspended agent ends with the clean-up job (review H1).
+        BeendenScheitert,
+    }
+
+    /// The program of a case and whether it leaves a witness: `cmd.exe` of `System32` (the app container may run it); the witness is a
+    /// second `cmd.exe` in its own console (it does not end with the pseudo console), both with `marke` on the command line.
+    fn programm(fall: Fall, marke: &str) -> (Vec<String>, bool) {
+        let cmd = "/Windows/System32/cmd.exe";
+        // without the enclosure the witness has its own console (it does not end with the pseudo console, so only the job ends it);
+        // in the app container a new console does not start (measured 29.11.2026), there the witness shares the console of the agent
+        let eigene_konsole = fall == Fall::EnkelOhneEinschluss;
+        // in the app container a `cmd.exe /k` at the shared console did not stay reliably (measured 29.11.2026); the witness there is a
+        // `cmd.exe` in a loop that does not read the console
+        let zeuge: Vec<&str> = if eigene_konsole {
+            vec![
+                "start",
+                "/min",
+                r"C:\Windows\System32\cmd.exe",
+                "/d",
+                "/k",
+                "rem",
+                marke,
+            ]
+        } else {
+            vec![
+                "start",
+                "/b",
+                r"C:\Windows\System32\cmd.exe",
+                "/d",
+                "/c",
+                "for",
+                "/l",
+                "%i",
+                "in",
+                "(1,1,2000000000)",
+                "do",
+                "@rem",
+            ]
+        };
+        let text = |a: &[&str]| -> Vec<String> {
+            std::iter::once(cmd)
+                .chain(a.iter().copied())
+                .map(str::to_owned)
+                .collect()
+        };
+        match fall {
+            // the agent stays at its prompt after `start /b` started the witness; a child that `cmd /c` starts directly ended with
+            // "Access is denied." in the app container (measured 29.11.2026)
+            // diagnosis (`WB_S2_DIREKT`): the agent starts the witness directly with `cmd /c`
+            Fall::PlattformEndet | Fall::JobGeschlossen | Fall::Beenden
+                if std::env::var_os("WB_S2_DIREKT").is_some() =>
+            {
+                (
+                    text(&[
+                        "/d",
+                        "/c",
+                        r"C:\Windows\System32\cmd.exe",
+                        "/d",
+                        "/c",
+                        "for",
+                        "/l",
+                        "%i",
+                        "in",
+                        "(1,1,2000000000)",
+                        "do",
+                        "@rem",
+                    ]),
+                    true,
+                )
+            }
+            Fall::PlattformEndet | Fall::JobGeschlossen | Fall::Beenden => {
+                (text(&[&["/d", "/k"][..], &zeuge[..]].concat()), true)
+            }
+            // the witness first, then the agent ends with 0
+            Fall::EnkelOhneEinschluss | Fall::EnkelImEinschluss => (
+                text(
+                    &[
+                        &["/d", "/c"][..],
+                        &zeuge[..],
+                        &["&", "echo", "LAEUFT", "&", "exit", "0"][..],
+                    ]
+                    .concat(),
+                ),
+                true,
+            ),
+            Fall::Eingabe => (text(&["/d", "/k"]), true),
+            Fall::AgentDrei => (
+                text(&["/d", "/c", "echo", "LAEUFT", "&", "exit", "3"]),
+                false,
+            ),
+            _ => (
+                text(&["/d", "/c", "echo", "LAEUFT", "&", "exit", "0"]),
+                false,
+            ),
+        }
+    }
+
+    /// The command line of the witness at the shared console: a `cmd.exe` in a loop that does not read the console.
+    fn zeuge_zeile() -> &'static str {
+        r"start /b C:\Windows\System32\cmd.exe /d /c for /l %i in (1,1,2000000000) do @rem"
+    }
+
+    /// Drives the service until `bis` holds or `frist` has passed; `true` if it held.
+    fn treiben(
+        dienst: &mut Dienst,
+        frist: Duration,
+        mut bis: impl FnMut(&mut Dienst) -> bool,
+    ) -> bool {
+        let mut puffer = vec![0_u8; 65536];
+        let ende = Instant::now() + frist;
+        loop {
+            dienst.runde(&mut puffer);
+            if bis(dienst) {
+                return true;
+            }
+            if Instant::now() > ende {
+                return false;
+            }
+        }
+    }
+
+    /// One run of `fall` with the number `n`; panics with the first deviation. The end of every run: no process with the mark.
+    // one case reads from its start to its check in one place
+    #[allow(clippy::too_many_lines)]
+    fn fall_laufen(fall: Fall, n: usize, profil: &Profil) {
+        let einschluss = !matches!(
+            fall,
+            Fall::EnkelOhneEinschluss | Fall::Eingabe | Fall::FortsetzenScheitert
+        );
+        let (p, ordner) = wegwerf(&format!("s2-{n}"));
+        let marke = format!("wbds2{}x{n}", std::process::id());
+        let pipe = format!(r"\\.\pipe\wbd-s2-{}-{n}", std::process::id());
+        let modus = match fall {
+            Fall::StartScheitert | Fall::BeendenScheitert => Some(Modus::StartFehler),
+            Fall::PipeFehlt => None,
+            Fall::PipeStumm => Some(Modus::Stumm),
+            Fall::ZustandOffen => Some(Modus::Zustand("offen")),
+            Fall::ZustandGeschlossen => Some(Modus::Zustand("geschlossen")),
+            Fall::ZustandFehler => Some(Modus::Fehler),
+            _ => Some(Modus::Normal),
+        };
+        let mut attrappe = modus.map(|m| Attrappe::neu(&pipe, m));
+        let (argv, mit_zeuge) = programm(fall, &marke);
+        let probe = gegenprobe();
+        let mut env = json!({"SystemRoot": "C:\\Windows", "WB_PRUEF_STEUER_PIPE": pipe});
+        // `CreateProcessW` with an app container needs the profile variables (without them error 203, measured 29.11.2026)
+        for name in [
+            "USERPROFILE",
+            "LOCALAPPDATA",
+            "APPDATA",
+            "SystemDrive",
+            "TEMP",
+            "TMP",
+        ] {
+            if let Ok(wert) = std::env::var(name) {
+                env[name] = json!(wert);
+            }
+        }
+        let schalter = match fall {
+            Fall::FortsetzenScheitert | Fall::FortsetzenScheitertImEinschluss => {
+                "fortsetzen_scheitert"
+            }
+            Fall::BeendenScheitert => "beenden_scheitert",
+            _ => "",
+        };
+        let schalter: Vec<&str> = [probe.as_str(), schalter]
+            .into_iter()
+            .filter(|x| !x.is_empty())
+            .collect();
+        if !schalter.is_empty() {
+            env["WB_PRUEF_STARTER"] = json!(schalter.join(","));
+        }
+        let mut start = grundlage(&ordner);
+        start["pruefmodus"] = json!(false);
+        start["kind"] = json!({"argv": argv, "env": env, "cwd": "/Windows"});
+        if einschluss {
+            start["kind"]["einschluss"] =
+                json!({"appcontainer": profil.0, "ordner": "ab".repeat(32), "ports": [4242]});
+        }
+        start["groesse"] = json!([60, 10]);
+        start["anfang"]["sitzungen"] = json!([{"id": "s-alpha", "kundenraum": "raum-nord", "person": "anna", "route": "r1", "titel": "Alpha"}]);
+        let cfg = crate::startdatei::pruefen(&start).expect("start file");
+        let verzoegern = fall == Fall::EnkelOhneEinschluss;
+        JOB_VERZOEGERN.with(|v| v.set(if verzoegern { 500 } else { 0 }));
+        let dienst = Dienst::neu_mit(cfg, &optionen());
+        JOB_VERZOEGERN.with(|v| v.set(0));
+        let mut dienst = dienst.expect("the service starts");
+        let ende_da = |d: &mut Dienst| d.sitzungen[0].kind_ende.is_some();
+        match fall {
+            Fall::Eingabe => {
+                let prompt = |d: &mut Dienst| bildschirm(d).contains(r"C:\Windows>");
+                assert!(
+                    treiben(&mut dienst, Duration::from_secs(10), prompt),
+                    "{fall:?} {n}: the prompt of the agent (screen {:?})",
+                    bildschirm(&dienst)
+                );
+                if let Some(k) = dienst.sitzungen[0].kind.as_mut() {
+                    k.schreibe(b"exit 4\r").expect("input");
+                }
+            }
+            Fall::PlattformEndet | Fall::JobGeschlossen | Fall::Beenden => {
+                // agent and witness are in the security job of the dummy (the command line of a process in an app container is not
+                // read by `Get-CimInstance`, measured 29.11.2026)
+                // `start /b` in the app container did not start the witness in 1 of 41 runs (measured 29.11.2026): the test types
+                // the same line at the prompt of the agent once more, at most twice, and counts it
+                let mut da = false;
+                for versuch in 0..3 {
+                    let im_job =
+                        |_: &mut Dienst| attrappe.as_ref().is_some_and(|a| a.festhalten() >= 2);
+                    if treiben(&mut dienst, Duration::from_secs(5), im_job) {
+                        da = true;
+                        break;
+                    }
+                    if versuch < 2 {
+                        #[allow(clippy::print_stderr)]
+                        {
+                            eprintln!("ZEUGE-WIEDERHOLT {fall:?} {n}");
+                        }
+                        let zeile = format!("{}\r", zeuge_zeile());
+                        if let Some(k) = dienst.sitzungen[0].kind.as_mut() {
+                            let _ = k.schreibe(zeile.as_bytes());
+                        }
+                    }
+                }
+                assert!(
+                    da,
+                    "{fall:?} {n}: agent and witness run in the security job (screen {:?})",
+                    bildschirm(&dienst)
+                );
+                assert!(!ende_da(&mut dienst), "{fall:?} {n}: the session runs");
+                match fall {
+                    Fall::PlattformEndet => attrappe.as_mut().expect("dummy").beenden(),
+                    Fall::JobGeschlossen => attrappe.as_ref().expect("dummy").job_schliessen(),
+                    _ => dienst.sitzungen[0].beenden_anstossen(),
+                }
+            }
+            _ => {}
+        }
+        assert!(
+            treiben(&mut dienst, Duration::from_secs(30), ende_da),
+            "{fall:?} {n}: the session ends"
+        );
+        let s = &dienst.sitzungen[0];
+        let ende = (s.kind_ende, s.grund.clone());
+        let lief = bildschirm(&dienst).contains("LAEUFT");
+        let ops = attrappe.as_ref().map(Attrappe::ops).unwrap_or_default();
+        let einschluss_grund = Some(GRUND_EINSCHLUSS.to_owned());
+        let erwartet = match fall {
+            Fall::PlattformEndet
+            | Fall::JobGeschlossen
+            | Fall::EnkelImEinschluss
+            | Fall::ZustandOffen
+            | Fall::ZustandGeschlossen
+            | Fall::ZustandFehler => (Some(125), einschluss_grund),
+            Fall::AgentNull | Fall::EnkelOhneEinschluss => (Some(0), None),
+            Fall::Eingabe => (Some(4), None),
+            Fall::AgentDrei => (Some(3), None),
+            Fall::Beenden => (Some(129), None),
+            Fall::StartScheitert | Fall::PipeFehlt | Fall::PipeStumm | Fall::BeendenScheitert => {
+                (Some(EINSCHLUSS_FEHLT), None)
+            }
+            Fall::FortsetzenScheitert | Fall::FortsetzenScheitertImEinschluss => {
+                (Some(STARTER_NICHT_STARTBAR), None)
+            }
+        };
+        assert_eq!(
+            ende,
+            erwartet,
+            "{fall:?} {n}: code and reason (ops {ops:?}, screen {:?})",
+            bildschirm(&dienst)
+        );
+        if matches!(
+            fall,
+            Fall::StartScheitert
+                | Fall::PipeFehlt
+                | Fall::PipeStumm
+                | Fall::FortsetzenScheitert
+                | Fall::FortsetzenScheitertImEinschluss
+                | Fall::BeendenScheitert
+        ) {
+            assert!(
+                !lief,
+                "{fall:?} {n}: the agent never ran (screen {:?})",
+                bildschirm(&dienst)
+            );
+        } else {
+            assert!(lief || mit_zeuge, "{fall:?} {n}: the agent ran");
+        }
+        // step 8a: the list of the agent allows the platform service exactly 0x101
+        if matches!(
+            fall,
+            Fall::AgentNull | Fall::AgentDrei | Fall::JobGeschlossen | Fall::Beenden
+        ) {
+            let masken = attrappe.as_ref().map(Attrappe::masken).unwrap_or_default();
+            assert!(
+                masken.contains(&0x101),
+                "{fall:?} {n}: the list of the agent ({masken:x?})"
+            );
+        }
+        if matches!(
+            fall,
+            Fall::AgentNull | Fall::AgentDrei | Fall::JobGeschlossen
+        ) {
+            assert_eq!(
+                ops,
+                ["lauf_start", "lauf_zustand", "lauf_ende"],
+                "{fall:?} {n}: the ops of the run"
+            );
+        }
+        if fall == Fall::FortsetzenScheitertImEinschluss {
+            assert_eq!(
+                ops,
+                ["lauf_start", "lauf_ende"],
+                "{fall:?} {n}: the ops of the run"
+            );
+        }
+        drop(dienst);
+        if let Some(a) = attrappe.as_mut() {
+            a.beenden();
+            assert_eq!(
+                a.ueberlebende(),
+                Vec::<u32>::new(),
+                "{fall:?} {n}: no process of the security job survives"
+            );
+        }
+        drop(attrappe);
+        assert!(
+            warte_auf(&marke, 0),
+            "{fall:?} {n}: no process with the mark survives"
+        );
+        let _ = std::fs::remove_dir_all(&p);
+    }
+
+    const ALLE: [Fall; 17] = [
+        Fall::PlattformEndet,
+        Fall::JobGeschlossen,
+        Fall::AgentNull,
+        Fall::AgentDrei,
+        Fall::Beenden,
+        Fall::EnkelOhneEinschluss,
+        Fall::EnkelImEinschluss,
+        Fall::StartScheitert,
+        Fall::PipeFehlt,
+        Fall::PipeStumm,
+        Fall::ZustandOffen,
+        Fall::ZustandGeschlossen,
+        Fall::ZustandFehler,
+        Fall::Eingabe,
+        Fall::FortsetzenScheitert,
+        Fall::FortsetzenScheitertImEinschluss,
+        Fall::BeendenScheitert,
+    ];
+
+    /// Section 21a points 5 and 9: every case once (`WB_S2_FAELLE` names a part, separated by `,`). With `WB_S2_LAEUFE=<n>` the cases
+    /// with a witness run `n` times in turn, and no process with the mark of a run may be left (acceptance: 50 runs).
+    #[test]
+    fn die_faelle_des_starters_im_einschluss_und_ohne() {
+        let _sperre = kinder_sperre();
+        let profil = Profil::neu();
+        let nur = std::env::var("WB_S2_FAELLE").unwrap_or_default();
+        let faelle: Vec<Fall> = ALLE
+            .into_iter()
+            .filter(|f| nur.is_empty() || nur.split(',').any(|n| n == format!("{f:?}")))
+            .collect();
+        for (n, fall) in faelle.iter().enumerate() {
+            fall_laufen(*fall, n, &profil);
+        }
+        let laeufe: usize = std::env::var("WB_S2_LAEUFE")
+            .ok()
+            .and_then(|x| x.parse().ok())
+            .unwrap_or(0);
+        let mit_zeugen = [
+            Fall::PlattformEndet,
+            Fall::JobGeschlossen,
+            Fall::Beenden,
+            Fall::EnkelOhneEinschluss,
+            Fall::EnkelImEinschluss,
+        ];
+        for n in 0..laeufe {
+            fall_laufen(mit_zeugen[n % mit_zeugen.len()], 100 + n, &profil);
+        }
+    }
+
+    /// Starts `wb-dienst --starter <this test> -- cmd /c exit 7`, calls `nach_start` with the starter and returns its exit code once it
+    /// has ended and whether it waited for its deadline of 10 s.
+    fn starter_ohne_aufraeum_job(
+        nach_start: impl FnOnce(&std::process::Child),
+    ) -> (Option<i32>, bool) {
+        let _sperre = kinder_sperre();
+        let huelle = optionen().huelle.expect("wb-dienst.exe");
+        let anfang = Instant::now();
+        let mut starter = std::process::Command::new(huelle)
+            .args([
+                "--starter",
+                &std::process::id().to_string(),
+                "--",
+                r"C:\Windows\System32\cmd.exe",
+                "/d",
+                "/c",
+                "exit",
+                "7",
+            ])
+            .spawn()
+            .expect("the starter starts");
+        nach_start(&starter);
+        let frist = Instant::now() + Duration::from_secs(30);
+        let code = loop {
+            if let Some(c) = starter.try_wait().expect("asked") {
+                break c.code();
+            }
+            assert!(
+                Instant::now() < frist,
+                "the starter waits past its deadline"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        (code, anfang.elapsed() >= Duration::from_secs(9))
+    }
+
+    /// Section 21a point 5: a starter that never sees itself in a clean-up job ends with 124 after its deadline, and the program never
+    /// starts (the service named is this test, which is in any job the starter inherits from it).
+    #[test]
+    fn ein_starter_ohne_aufraeum_job_endet_mit_124() {
+        assert_eq!(starter_ohne_aufraeum_job(|_| ()), (Some(124), true));
+    }
+
+    /// Section 21a point 5: a job of its own without `KILL_ON_JOB_CLOSE` (it holds the starter, not the service) is no clean-up job
+    /// either: the starter in it ends with 124 after its deadline.
+    #[test]
+    fn ein_job_ohne_kill_on_job_close_ist_kein_aufraeum_job() {
+        // SAFETY: no security attributes and no name; the handle is checked and closed below, once.
+        let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+        assert!(!job.is_null(), "the job exists");
+        let ergebnis = starter_ohne_aufraeum_job(|starter| {
+            // SAFETY: `job` is the handle from above and the handle of `starter` is valid while the child value lives.
+            let ok = unsafe { AssignProcessToJobObject(job, starter.as_raw_handle().cast()) };
+            assert_ne!(ok, 0, "the starter joins the job");
+        });
+        // SAFETY: the handle from `CreateJobObjectW` above, closed once; the job has no limit, closing it ends nothing.
+        unsafe { CloseHandle(job) };
+        assert_eq!(ergebnis, (Some(124), true));
+    }
+
+    /// The control pipe: while every instance is taken, the starter tries again within its deadline and then gets the answer; a pipe
+    /// that does not exist is no answer at once.
+    #[test]
+    fn die_steuer_pipe_wartet_auf_eine_freie_instanz() {
+        let pipe = format!(r"\\.\pipe\wbd-s2-belegt-{}", std::process::id());
+        let attrappe = Attrappe::neu(&pipe, Modus::Zustand("leer"));
+        let besitzer = eigene_sid().expect("own SID");
+        let belegt = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&pipe)
+            .expect("the one instance");
+        let frei = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(800));
+            drop(belegt);
+        });
+        let antwort = steuer(
+            &pipe,
+            &besitzer,
+            &json!({"op": "lauf_zustand", "sitzung": "s-alpha"}),
+        );
+        frei.join().expect("thread");
+        assert_eq!(antwort, Some(json!({"ok": true, "zustand": "leer"})));
+        drop(attrappe);
+        // a name that never existed: the one above may stay taken for a moment after the dummy ends
+        let fehlt = format!(r"\\.\pipe\wbd-s2-fehlt-{}", std::process::id());
+        let anfang = Instant::now();
+        assert_eq!(
+            steuer(
+                &fehlt,
+                &besitzer,
+                &json!({"op": "lauf_zustand", "sitzung": "s"})
+            ),
+            None
+        );
+        // a taken pipe is tried again until the deadline of `steuer`: a missing one ends before it (the bound of 1 s failed in 3 of 31
+        // runs with two test programs and their busy witnesses side by side)
+        assert!(
+            anfang.elapsed() < STEUER_FRIST,
+            "a missing pipe is no answer at once"
+        );
+    }
+
+    /// Section 21a point 5: once the starter has ended, `jobs_nach_starterende` ends what is left in the clean-up job with the code 1;
+    /// while the starter runs, it ends nothing.
+    #[test]
+    fn nach_dem_ende_des_starters_endet_der_aufraeum_job() {
+        let _sperre = kinder_sperre();
+        let (p, ordner) = wegwerf("starterende");
+        let mut start = grundlage(&ordner);
+        start["pruefmodus"] = json!(false);
+        start["kind"] = json!({"argv": ["/Windows/System32/cmd.exe", "/d", "/k"], "env": {"SystemRoot": "C:\\Windows"}, "cwd": "/Windows"});
+        start["groesse"] = json!([60, 10]);
+        start["anfang"]["sitzungen"] = json!([{"id": "s-alpha", "kundenraum": "raum-nord", "person": "anna", "route": "r1", "titel": "Alpha"}]);
+        let mut dienst = Dienst::neu_mit(
+            crate::startdatei::pruefen(&start).expect("start file"),
+            &optionen(),
+        )
+        .expect("the service starts");
+        let mut zeuge = std::process::Command::new("cmd.exe")
+            .args(["/d", "/c", "ping -n 600 127.0.0.1 >NUL"])
+            .spawn()
+            .expect("witness");
+        match &dienst.sitzungen[0].job {
+            Ok(Some(job)) => job
+                .aufnehmen(zeuge.as_raw_handle())
+                .expect("the witness joins"),
+            _ => panic!("the session has its job"),
+        }
+        jobs_nach_starterende(&mut dienst.sitzungen);
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(
+            zeuge.try_wait().expect("asked").is_none(),
+            "the starter runs: the witness runs"
+        );
+        let griff = {
+            let kind = dienst.sitzungen[0].kind.as_mut().expect("child");
+            kind.beenden().expect("end");
+            kind.prozess_griff().expect("handle")
+        };
+        // SAFETY: the handle of the starter, held by the carrier of the session.
+        assert_eq!(
+            unsafe { WaitForSingleObject(griff.cast(), 10_000) },
+            0,
+            "the starter has ended"
+        );
+        jobs_nach_starterende(&mut dienst.sitzungen);
+        let frist = Instant::now() + Duration::from_secs(10);
+        let code = loop {
+            if let Some(c) = zeuge.try_wait().expect("asked") {
+                break c.code();
+            }
+            assert!(
+                Instant::now() < frist,
+                "the clean-up job did not end the witness"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        assert_eq!(code, Some(1));
+        drop(dienst);
+        let _ = std::fs::remove_dir_all(&p);
+    }
+
     /// The session of `kind`: without a job the service does not start (exit code 4, DI8), the child is ended and no socket is
     /// left. Without the error the same start file starts the service with the child running.
     #[test]
     fn ohne_job_startet_der_dienst_nicht_und_das_kind_endet() {
+        let _sperre = kinder_sperre();
         let (p, ordner) = wegwerf("kind");
         let marke = format!("wbdjob{}kind", std::process::id());
         let mut start = grundlage(&ordner);
@@ -2077,14 +4357,22 @@ mod dienst_tests {
         start["anfang"]["sitzungen"] = json!([{"id": "s-alpha", "kundenraum": "raum-nord", "person": "anna", "route": "r1", "titel": "Alpha"}]);
         let cfg = || crate::startdatei::pruefen(&start).expect("start file");
         verweigern(true);
-        let fehler = Dienst::neu(cfg()).err().expect("refused without a job");
+        let fehler = Dienst::neu_mit(cfg(), &optionen())
+            .err()
+            .expect("refused without a job");
         verweigern(false);
         assert_eq!(fehler.code, 4, "{}", fehler.text);
         assert!(!p.join("dienst.sock").exists(), "no socket is left");
         assert!(warte_auf(&marke, 0), "the child has ended");
-        let dienst = Dienst::neu(cfg()).expect("the service starts with a job");
+        let mut dienst =
+            Dienst::neu_mit(cfg(), &optionen()).expect("the service starts with a job");
         assert!(p.join("dienst.sock").exists(), "the socket is there");
-        assert!(warte_auf(&marke, 1), "the child runs");
+        assert!(
+            warte_mit(&mut dienst, &marke, 2),
+            "the starter and the child run ({} processes, screen {:?})",
+            prozesse_mit(&marke),
+            bildschirm(&dienst)
+        );
         drop(dienst);
         assert!(
             warte_auf(&marke, 0),
@@ -2097,6 +4385,7 @@ mod dienst_tests {
     /// folder removed; no session and no number are taken. Without the error the same start makes the session `s-1`.
     #[test]
     fn ohne_job_lehnt_der_dienst_starten_ab_und_das_kind_endet() {
+        let _sperre = kinder_sperre();
         let (p, ordner) = wegwerf("lauf");
         let marke = format!("wbd-job-{}-lauf", std::process::id());
         let einst = p.join("einst.json");
@@ -2112,8 +4401,11 @@ mod dienst_tests {
             "groesse": [40, 10],
             "einstellungen": format!("{ordner}/einst.json"),
         });
-        let mut dienst =
-            Dienst::neu(crate::startdatei::pruefen(&start).expect("start file")).expect("service");
+        let mut dienst = Dienst::neu_mit(
+            crate::startdatei::pruefen(&start).expect("start file"),
+            &optionen(),
+        )
+        .expect("service");
         // each start carries an identifier of its own (contract `dienst`, Nachtrag "Die Start-Kennung ist Pflicht"): the second
         // start is a new start, not a repeat of the refused first
         let start = json!({"fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": "k-beispiel", "arbeitsordner": "/Windows"});
@@ -2132,7 +4424,12 @@ mod dienst_tests {
         dienst.starten(1, zweites.as_object().expect("object"));
         assert_eq!(dienst.sitzungen.len(), 2, "the session s-1 runs");
         assert!(p.join("s-1").exists(), "its folder is there");
-        assert!(warte_auf(&marke, 1), "the child runs");
+        assert!(
+            warte_mit(&mut dienst, &marke, 2),
+            "the starter and the child run ({} processes, screen {:?})",
+            prozesse_mit(&marke),
+            bildschirm(&dienst)
+        );
         drop(dienst);
         assert!(
             warte_auf(&marke, 0),
@@ -2147,6 +4444,303 @@ mod dienst_tests {
 #[allow(clippy::many_single_char_names)]
 mod tests {
     use super::*;
+
+    /// Section 21a point 5: the fixed form of the starter. The service builds it from the start file, the starter reads only it; every
+    /// other form is out of it (`None`, exit code 64).
+    #[test]
+    fn der_starter_hat_eine_feste_form() {
+        let t = |a: &[&str]| a.iter().map(|x| (*x).to_owned()).collect::<Vec<String>>();
+        let mut start = KindStart {
+            argv: t(&["/a/b.exe", "x y", ""]),
+            env: Vec::new(),
+            cwd: "/".to_owned(),
+            groesse: (10, 5),
+            ruecklauf: 0,
+            einschluss: None,
+        };
+        let pid = std::process::id().to_string();
+        assert_eq!(
+            kind_argv(&start, "/d/wb-dienst.exe"),
+            t(&[
+                "/d/wb-dienst.exe",
+                "--starter",
+                &pid,
+                "--",
+                "/a/b.exe",
+                "x y",
+                ""
+            ])
+        );
+        start.einschluss = Some((
+            "s-alpha".to_owned(),
+            Einschluss {
+                appcontainer: "wb.n".to_owned(),
+                ordner: "o".to_owned(),
+                ports: vec![1, 65535],
+            },
+        ));
+        let argv = kind_argv(&start, "/d/wb-dienst.exe");
+        assert_eq!(
+            argv,
+            t(&[
+                "/d/wb-dienst.exe",
+                "--starter",
+                &pid,
+                "--einschluss",
+                "wb.n",
+                "o",
+                "s-alpha",
+                "1,65535",
+                "--",
+                "/a/b.exe",
+                "x y",
+                ""
+            ])
+        );
+        let gelesen = aufruf_lesen(&argv[2..]).expect("the own form");
+        assert_eq!(
+            gelesen,
+            Aufruf {
+                dienst: std::process::id(),
+                einschluss: Some(StarterLauf {
+                    appcontainer: "wb.n".to_owned(),
+                    ordner: "o".to_owned(),
+                    sitzung: "s-alpha".to_owned(),
+                    ports: vec![1, 65535],
+                }),
+                argv: t(&["/a/b.exe", "x y", ""]),
+            }
+        );
+        assert_eq!(
+            aufruf_lesen(&t(&["7", "--", "p"])).map(|a| (a.dienst, a.einschluss, a.argv)),
+            Some((7, None, t(&["p"])))
+        );
+        for falsch in [
+            t(&[]),
+            t(&["7"]),
+            t(&["7", "--"]),
+            t(&["0", "--", "p"]),
+            t(&["x", "--", "p"]),
+            t(&["7", "p"]),
+            t(&["7", "-", "p"]),
+            t(&["7", "--einschluss", "n", "o", "s", "1", "p"]),
+            t(&["7", "--einschluss", "n", "o", "s", "0", "--", "p"]),
+            t(&["7", "--einschluss", "n", "o", "s", "65536", "--", "p"]),
+            t(&["7", "--einschluss", "n", "o", "s", "1,,2", "--", "p"]),
+            t(&["7", "--einschluss", "n", "o", "s", "", "--", "p"]),
+        ] {
+            assert_eq!(aufruf_lesen(&falsch), None, "{falsch:?}");
+        }
+        let fremd: Vec<std::ffi::OsString> = vec!["--kind".into(), "x".into()];
+        assert_eq!(starter(&fremd), None, "another call is no starter");
+        assert_eq!(starter(&["--starter".into(), "x".into()]), Some(64));
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetHandleInformation(griff: *mut c_void, flags: *mut u32) -> i32;
+    }
+
+    /// `Job::beenden` ends every process of the job with the code 1, once; the view of a job knows the processes that came into it,
+    /// and dropping the job removes the view and closes its completion port.
+    #[test]
+    fn der_job_beendet_seine_prozesse_und_kennt_sie() {
+        let mut kind = std::process::Command::new("cmd.exe")
+            .args([
+                "/d",
+                "/c",
+                "start /b ping -n 600 127.0.0.1 >NUL & ping -n 600 127.0.0.1 >NUL",
+            ])
+            .spawn()
+            .expect("cmd starts");
+        let pid = kind.id();
+        let mut job = Job::fuer(kind.as_raw_handle()).expect("the child joins");
+        assert!(im_job_der_sitzung(pid, pid), "the child itself");
+        // the child starts two `ping`: they come into the job as new processes
+        let frist = Instant::now() + Duration::from_secs(10);
+        let neue = loop {
+            assert!(!im_job_der_sitzung(pid, 0), "no process has the pid 0");
+            let n = JOB_BLICKE
+                .lock()
+                .expect("views")
+                .as_ref()
+                .and_then(|b| b.get(&pid))
+                .map_or(0, |b| b.pids.len());
+            if n >= 3 || Instant::now() > frist {
+                break n;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        assert!(neue >= 3, "the child and its two processes ({neue})");
+        let port = job.port;
+        job.beenden();
+        job.beenden();
+        let frist = Instant::now() + Duration::from_secs(10);
+        let code = loop {
+            if let Some(c) = kind.try_wait().expect("asked") {
+                break c.code();
+            }
+            assert!(Instant::now() < frist, "the job did not end the child");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        assert_eq!(code, Some(1));
+        drop(job);
+        assert!(
+            !im_job_der_sitzung(pid, pid),
+            "the view is gone with the job"
+        );
+        let mut flags = 0_u32;
+        // SAFETY: a plain query; a closed handle gives an error.
+        let offen = unsafe {
+            GetHandleInformation(std::ptr::with_exposed_provenance_mut(port), &raw mut flags)
+        };
+        assert_eq!(offen, 0, "the completion port is closed");
+    }
+
+    /// One line of the control pipe: up to its LF, at most 4096 bytes before it, nothing after it.
+    #[test]
+    fn eine_zeile_der_steuer_pipe() {
+        let o = wegwerf("zeile");
+        std::fs::create_dir_all(&o).expect("folder");
+        let lies = |inhalt: &[u8]| {
+            let p = o.join("z");
+            std::fs::write(&p, inhalt).expect("file");
+            zeile_lesen(&File::open(&p).expect("open"))
+        };
+        let lang = |n: usize| [vec![b'a'; n], b"\n".to_vec()].concat();
+        assert_eq!(
+            lies(&lang(600)),
+            Some(vec![b'a'; 600]),
+            "a line longer than one piece"
+        );
+        assert_eq!(
+            lies(&lang(4096)),
+            Some(vec![b'a'; 4096]),
+            "exactly the limit"
+        );
+        assert_eq!(lies(&lang(4097)), None, "past the limit");
+        assert_eq!(lies(b"ab\ncd"), None, "bytes after the LF");
+        assert_eq!(lies(b"ab"), None, "no LF");
+        let _ = std::fs::remove_dir_all(&o);
+    }
+
+    /// `Meldung` takes the child of the session or a process of its job, never another process of the own user.
+    #[test]
+    fn die_gegenseite_der_meldung_ist_das_kind_oder_im_job() {
+        let (a, _b) = UnixStream::pair().expect("pair");
+        let eigen = std::process::id();
+        assert!(gegenseite_gut(&a, eigen, 0), "the child itself");
+        assert!(
+            !gegenseite_gut(&a, 4, 0),
+            "another process without a view of a job"
+        );
+    }
+
+    /// The SID of an account: `SYSTEM` is `S-1-5-18`, the own account its own SID (a longer one); an unknown account is an error.
+    /// Review finding 1: a cut process list (fewer ids in it than processes assigned) is never taken as the whole list, also when
+    /// the call succeeded; a dummy of the list, because a job with more than 63 processes is out of reach of the cases.
+    /// Review finding 1: the growth of the buffer, with a dummy of `QueryInformationJobObject` that needs `noetig` words (a job with
+    /// more than 63 processes is out of reach of the cases); `fehler` is the answer while the buffer is too small, `kurz` gives a
+    /// successful but cut list instead.
+    fn liste_mit(noetig: usize, fehler: Option<i32>, kurz: bool) -> (Option<Vec<usize>>, usize) {
+        let mut aufrufe = 0;
+        let liste = prozessliste(|puffer| {
+            aufrufe += 1;
+            let ids = noetig - 1;
+            if puffer.len() >= noetig {
+                puffer[0] = ids | (ids << 32);
+                for (i, p) in puffer[1..noetig].iter_mut().enumerate() {
+                    *p = 1000 + i;
+                }
+                return Ok(());
+            }
+            if kurz {
+                let passen = puffer.len() - 1;
+                puffer[0] = ids | (passen << 32);
+                return Ok(());
+            }
+            Err(fehler)
+        });
+        (liste, aufrufe)
+    }
+
+    /// Review finding 1: the buffer grows while the list does not fit, by `ERROR_MORE_DATA` or by a cut list, up to its limit; any
+    /// other error ends at once; past the limit there is no list.
+    #[test]
+    fn die_prozessliste_waechst_bis_sie_ganz_ist() {
+        let mehr = Some(ERROR_MORE_DATA);
+        let (l, n) = liste_mit(3, mehr, false);
+        assert_eq!(
+            (l.map(|l| l[..3].to_vec()), n),
+            (Some(vec![2 | (2 << 32), 1000, 1001]), 1)
+        );
+        let (l, n) = liste_mit(100, mehr, false);
+        assert_eq!(
+            (l.map(|l| l.len()), n),
+            (Some(256), 2),
+            "ERROR_MORE_DATA grows"
+        );
+        let (l, n) = liste_mit(100, None, true);
+        assert_eq!((l.map(|l| l.len()), n), (Some(256), 2), "a cut list grows");
+        let (l, n) = liste_mit(100_001, mehr, false);
+        assert_eq!(
+            (l.map(|l| l.len()), n),
+            (Some(262_144), 7),
+            "up to the limit"
+        );
+        let (l, n) = liste_mit(300_000, mehr, false);
+        assert_eq!((l, n), (None, 7), "past the limit there is no list");
+        let (l, n) = liste_mit(300_000, None, true);
+        assert_eq!((l, n), (None, 7), "a list cut at the limit is no list");
+        let (l, n) = liste_mit(100, Some(5), false);
+        assert_eq!((l, n), (None, 1), "another error ends at once");
+    }
+
+    #[test]
+    fn eine_verkuerzte_prozessliste_gilt_nie_als_ganze() {
+        let kopf = |zugewiesen: usize, in_liste: usize| zugewiesen | (in_liste << 32);
+        let mut ganz = vec![0_usize; 64];
+        ganz[0] = kopf(2, 2);
+        ganz[1] = 11;
+        ganz[2] = 22;
+        assert_eq!(pids_der_liste(&ganz), Some(&[11_usize, 22][..]));
+        let mut kurz: Vec<usize> = (0..64).collect();
+        kurz[0] = kopf(70, 63);
+        assert_eq!(pids_der_liste(&kurz), None, "63 of 70 ids are cut");
+        let mut zu_viel = vec![0_usize; 3];
+        zu_viel[0] = kopf(5, 5);
+        assert_eq!(pids_der_liste(&zu_viel), None, "the buffer holds 2, not 5");
+        assert_eq!(pids_der_liste(&[]), None);
+        assert_eq!(pids_der_liste(&[kopf(0, 0)]), Some(&[][..]));
+    }
+
+    #[test]
+    fn die_sid_eines_kontos() {
+        assert_eq!(konto_sid("SYSTEM").expect("SYSTEM"), SID_SYSTEM.to_vec());
+        let name = std::env::var("USERNAME").expect("USERNAME");
+        assert_eq!(
+            konto_sid(&name).expect("own account"),
+            eigene_sid().expect("own SID")
+        );
+        assert!(konto_sid("wb-kein-konto-dieses-namens").is_err());
+    }
+
+    /// The command line of the program follows the rules of `CommandLineToArgvW`.
+    #[test]
+    fn die_befehlszeile_des_programms() {
+        let zeile = |a: &[&str]| {
+            let z = befehlszeile(&a.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>());
+            String::from_utf16(&z[..z.len() - 1]).expect("UTF-16")
+        };
+        assert_eq!(zeile(&["/a/b.exe", "x", "/k"]), r"\a\b.exe x /k");
+        assert_eq!(zeile(&["/a b/c.exe", "/d"]), r#""\a b\c.exe" /d"#);
+        assert_eq!(zeile(&["p", "x y", ""]), r#"p "x y" """#);
+        assert_eq!(zeile(&["p", r#"a"b"#]), r#"p "a\"b""#);
+        assert_eq!(zeile(&["p", r"a\ b\"]), r#"p "a\ b\\""#);
+        assert_eq!(zeile(&["p", r#"a\"b"#]), r#"p "a\\\"b""#);
+        assert_eq!(zeile(&["p", "c\tb"]), "p \"c\tb\"");
+        assert_eq!(zeile(&["p", r"a\b"]), r"p a\b");
+    }
 
     /// Contract, section 21e: the search for libraries is narrowed once the call succeeds; a failed call ends the program with 5 and
     /// exactly one line, and the call itself succeeds in this process.

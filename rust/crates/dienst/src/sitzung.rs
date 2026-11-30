@@ -128,6 +128,10 @@ pub(crate) struct KindStart {
     pub(crate) cwd: String,
     pub(crate) groesse: (usize, usize),
     pub(crate) ruecklauf: usize,
+    /// The identifier of the session and its enclosure under Windows (`kind.einschluss`, section 21a point 5); `None` without one.
+    /// Only the argv of the carrier under Windows reads it; under Unix a start file with an enclosure is refused before.
+    #[cfg_attr(unix, allow(dead_code))]
+    pub(crate) einschluss: Option<(String, crate::startdatei::Einschluss)>,
 }
 
 impl KindStart {
@@ -139,6 +143,7 @@ impl KindStart {
             cwd: start.cwd.clone(),
             groesse: start.groesse,
             ruecklauf: start.ruecklauf,
+            einschluss: start.einschluss.clone().map(|e| (start.sid.clone(), e)),
         }
     }
 
@@ -168,6 +173,7 @@ impl KindStart {
             cwd: "/".to_owned(),
             groesse: l.groesse,
             ruecklauf: start.ruecklauf,
+            einschluss: None,
         })
     }
 }

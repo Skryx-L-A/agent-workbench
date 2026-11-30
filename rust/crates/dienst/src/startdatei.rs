@@ -154,6 +154,72 @@ pub struct Startdatei {
     /// The channel name of the key `lokal` (DI-L11 point 1): the local way for viewers without the bridge, the Unix socket
     /// `ordner/<kanal>.sock` (Windows: the named pipe `\\.\pipe\<kanal>`). `None`: no local way.
     pub lokal: Option<String>,
+    /// The key `kind.einschluss` (contract, section 21a point 5, Nachtrag 29.11.2026): the child of `kind` runs as an agent in the
+    /// enclosure of Windows. `None`: no enclosure.
+    pub einschluss: Option<Einschluss>,
+}
+
+/// The enclosure of the child of `kind` under Windows (contract `dienst`, section 21a point 5, Nachtrag 29.11.2026; contract
+/// `windows-einschluss`): the app container the agent starts in and the fields of `lauf_start` at the control pipe of the platform
+/// service. The identifier of the run is the identifier of the session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Einschluss {
+    /// The name of the app container: `wb.` and 32 small hex characters.
+    pub appcontainer: String,
+    /// The folder key: 64 small hex characters.
+    pub ordner: String,
+    /// The session ports of the run: 1 to 4 different numbers from 1 to 65535.
+    pub ports: Vec<u16>,
+}
+
+/// `true` when `text` is exactly `laenge` small hex characters.
+fn hex_klein(text: &str, laenge: usize) -> bool {
+    text.len() == laenge
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// The key `kind.einschluss`: exactly `appcontainer`, `ordner` and `ports` in their forms. Valid on every system; only Windows starts
+/// a child with it (the caller refuses it elsewhere).
+fn einschluss_lesen(wert: &Value) -> Result<Einschluss, StartFehler> {
+    let falsch = || ungueltig("kind.einschluss");
+    let Some(karte) = wert.as_object().filter(|k| {
+        k.len() == 3
+            && ["appcontainer", "ordner", "ports"]
+                .iter()
+                .all(|n| k.contains_key(*n))
+    }) else {
+        return falsch();
+    };
+    let appcontainer = karte["appcontainer"].as_str().unwrap_or_default();
+    let name_gut = appcontainer
+        .strip_prefix("wb.")
+        .is_some_and(|rest| hex_klein(rest, 32));
+    let ordner = karte["ordner"].as_str().unwrap_or_default();
+    let ports: Option<Vec<u16>> = karte["ports"].as_array().and_then(|liste| {
+        liste
+            .iter()
+            .map(|p| {
+                ganz(p)
+                    .and_then(|n| u16::try_from(n).ok())
+                    .filter(|n| *n > 0)
+            })
+            .collect()
+    });
+    let Some(ports) = ports.filter(|l| {
+        (1..=4).contains(&l.len()) && l.iter().enumerate().all(|(i, p)| !l[..i].contains(p))
+    }) else {
+        return falsch();
+    };
+    if !name_gut || !hex_klein(ordner, 64) {
+        return falsch();
+    }
+    Ok(Einschluss {
+        appcontainer: appcontainer.to_owned(),
+        ordner: ordner.to_owned(),
+        ports,
+    })
 }
 
 fn ungueltig<T>(grund: &str) -> Result<T, StartFehler> {
@@ -283,9 +349,9 @@ pub fn pruefen(o: &Value) -> Result<Startdatei, StartFehler> {
         Some(l) => Some(lokal_lesen(l, &ordner, &name)?),
     };
     let (person, raum, ansicht) = betrachter_lesen(&o["betrachter"])?;
-    let (argv, env, cwd) = match o.get("kind") {
+    let (argv, env, cwd, einschluss) = match o.get("kind") {
         Some(k) => kind_lesen(k)?,
-        None => (Vec::new(), Vec::new(), String::new()),
+        None => (Vec::new(), Vec::new(), String::new(), None),
     };
     let groesse = match o.get("groesse") {
         Some(g) => groesse_lesen(g)?,
@@ -337,6 +403,7 @@ pub fn pruefen(o: &Value) -> Result<Startdatei, StartFehler> {
         mit_kind,
         lauf,
         lokal,
+        einschluss,
     })
 }
 
@@ -646,7 +713,12 @@ fn betrachter_lesen(wert: &Value) -> Result<(String, String, String), StartFehle
     }
 }
 
-type KindFelder = (Vec<String>, Vec<(String, String)>, String);
+type KindFelder = (
+    Vec<String>,
+    Vec<(String, String)>,
+    String,
+    Option<Einschluss>,
+);
 
 fn kind_lesen(wert: &Value) -> Result<KindFelder, StartFehler> {
     let Some(karte) = wert.as_object() else {
@@ -654,7 +726,7 @@ fn kind_lesen(wert: &Value) -> Result<KindFelder, StartFehler> {
     };
     if karte
         .keys()
-        .any(|k| !["argv", "env", "cwd"].contains(&k.as_str()))
+        .any(|k| !["argv", "env", "cwd", "einschluss"].contains(&k.as_str()))
         || !karte.contains_key("argv")
         || !karte.contains_key("env")
     {
@@ -684,7 +756,15 @@ fn kind_lesen(wert: &Value) -> Result<KindFelder, StartFehler> {
         Some(Value::String(c)) if c.starts_with('/') && !c.contains('\0') => c.as_str(),
         Some(_) => return ungueltig("kind.cwd"),
     };
-    Ok((argv, env, cwd.to_owned()))
+    let einschluss = match karte.get("einschluss") {
+        None => None,
+        Some(e) => Some(einschluss_lesen(e)?),
+    };
+    // the enclosure exists under Windows only (section 21a point 5): elsewhere a start file that asks for it is refused (fail closed)
+    if einschluss.is_some() && !crate::sys::EINSCHLUSS {
+        return ungueltig("kind.einschluss nur unter Windows");
+    }
+    Ok((argv, env, cwd.to_owned(), einschluss))
 }
 
 fn groesse_lesen(wert: &Value) -> Result<(usize, usize), StartFehler> {
@@ -1058,6 +1138,93 @@ mod tests {
         ));
     }
 
+    /// Section 21a point 5 (Nachtrag 29.11.2026): `kind.einschluss` has exactly three keys in their forms; under Unix a valid one is
+    /// refused with its own reason, under Windows it is taken.
+    #[test]
+    fn kind_einschluss() {
+        let name = format!("wb.{}", "0a".repeat(16));
+        let ordner = "f9".repeat(32);
+        let k = |e: Value| {
+            mit(move |o| {
+                o.insert(
+                    "kind".into(),
+                    json!({"argv": ["/a"], "env": {}, "einschluss": e}),
+                );
+            })
+        };
+        let gut = json!({"appcontainer": name, "ordner": ordner, "ports": [1, 65535, 4242, 7]});
+        let text = |r: Result<Startdatei, StartFehler>| r.err().map(|f| f.text);
+        let gesperrt = Some("Startdatei ungueltig: kind.einschluss nur unter Windows".to_owned());
+        if crate::sys::EINSCHLUSS {
+            let s = k(gut.clone()).expect("valid under Windows");
+            assert_eq!(
+                s.einschluss,
+                Some(Einschluss {
+                    appcontainer: name.clone(),
+                    ordner: ordner.clone(),
+                    ports: vec![1, 65535, 4242, 7]
+                })
+            );
+        } else {
+            assert_eq!(text(k(gut.clone())), gesperrt);
+        }
+        let falsch = Some("Startdatei ungueltig: kind.einschluss".to_owned());
+        let mit_feld = |n: &str, v: Value| {
+            let mut e = gut.clone();
+            e[n] = v;
+            e
+        };
+        for e in [
+            json!([]),
+            json!({"appcontainer": name, "ordner": ordner}),
+            json!({"appcontainer": name, "ordner": ordner, "ports": [1], "x": 1}),
+            json!({"appcontainer": name, "ports": [1], "x": 1}),
+            mit_feld("appcontainer", json!(format!("wb.{}", "0a".repeat(15)))),
+            mit_feld("appcontainer", json!(format!("wb.{}0", "0a".repeat(16)))),
+            mit_feld("appcontainer", json!(format!("wb.{}", "0A".repeat(16)))),
+            mit_feld("appcontainer", json!(format!("wb.{}g", "0".repeat(31)))),
+            mit_feld("appcontainer", json!(format!("wc.{}", "0a".repeat(16)))),
+            mit_feld("appcontainer", json!(format!("wb{}", "0a".repeat(16)))),
+            mit_feld("appcontainer", json!(1)),
+            mit_feld("ordner", json!("f9".repeat(31))),
+            mit_feld("ordner", json!(format!("{}f", "f9".repeat(32)))),
+            mit_feld("ordner", json!("F9".repeat(32))),
+            mit_feld("ordner", json!(format!("{}`", "0".repeat(63)))),
+            mit_feld("ordner", json!(format!("{}/", "0".repeat(63)))),
+            mit_feld("ordner", json!(format!("{}:", "0".repeat(63)))),
+            mit_feld("ordner", json!(null)),
+            mit_feld("ports", json!([])),
+            mit_feld("ports", json!([1, 2, 3, 4, 5])),
+            mit_feld("ports", json!([0])),
+            mit_feld("ports", json!([65536])),
+            mit_feld("ports", json!([-1])),
+            mit_feld("ports", json!([1, 2, 1])),
+            mit_feld("ports", json!([2, 2])),
+            mit_feld("ports", json!(["1"])),
+            mit_feld("ports", json!([1.0])),
+            mit_feld("ports", json!(1)),
+        ] {
+            assert_eq!(text(k(e.clone())), falsch, "{e}");
+        }
+        for e in [
+            mit_feld("ports", json!([1])),
+            mit_feld("ports", json!([9, 8, 7, 6])),
+            mit_feld("ordner", json!(format!("{}a", "0".repeat(63)))),
+            mit_feld("ordner", json!("0123456789abcdef".repeat(4))),
+            mit_feld("appcontainer", json!(format!("wb.{}", "9f".repeat(16)))),
+        ] {
+            if crate::sys::EINSCHLUSS {
+                assert!(k(e.clone()).is_ok(), "{e}");
+            } else {
+                assert_eq!(text(k(e.clone())), gesperrt, "{e}");
+            }
+        }
+        let ohne = mit(|o| {
+            o.insert("kind".into(), json!({"argv": ["/a"], "env": {}}));
+        })
+        .expect("valid");
+        assert_eq!(ohne.einschluss, None);
+    }
     #[test]
     fn umgebung() {
         let e = |v: Value| {
