@@ -65,3 +65,7 @@ testhilfe re crates/dienst/src/firmenvorgabe.rs:214:13: replace tests::<impl Dro
 # dienst, `ebenen.rs`, `helfer_unix`: with `&&` the first time to read is not set before `shutdown`; the loop sets the remaining time
 # before every read, which Linux allows after `shutdown`. Under macOS that call fails after `shutdown`; that is why the time is set first.
 gleichwertig re crates/dienst/src/ebenen.rs:461:9: replace [|][|] with && in helfer_unix
+
+# dienst, startdatei/eigner.rs: the seam `ueberlauf` names the feature pruefbau (contract DI1a point 2a); without it the function
+# returns None, so the mutant "with None" is equivalent in the first run. The run with the feature catches it.
+erster re crates/dienst/src/startdatei/eigner.rs:[0-9]+:[0-9]+: replace ueberlauf -> Option<u32> with None$

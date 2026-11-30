@@ -145,7 +145,9 @@ class Betrachter:
 class Lauf:
     def __init__(self, fall):
         self.fall = fall
-        self.base = tempfile.mkdtemp(prefix="di-", dir=os.environ.get("DI_TMP") or "/tmp")
+        # contract dienst DI1a: the real path, without a link on the way (at the Mac /tmp is a link to /private/tmp), so the parents of
+        # the start file count as they are
+        self.base = os.path.realpath(tempfile.mkdtemp(prefix="di-", dir=os.environ.get("DI_TMP") or "/tmp"))
         self.o = os.path.join(self.base, "o")
         self.proc = None
         self.viewer = {}
@@ -430,6 +432,12 @@ class Lauf:
         daten += b" " * int(self.fall.get("start_auffuellen", 0))
         with open(f, "wb") as h:
             h.write(daten)
+        os.chmod(f, 0o600)  # contract dienst DI1a: no write for group or others, whatever the umask
+        # DI1a, case fields `start_modus` and `start_ordner_modus` (octal text): the mode of the start file and of its folder <base>
+        if "start_modus" in self.fall:
+            os.chmod(f, int(self.fall["start_modus"], 8))
+        if "start_ordner_modus" in self.fall:
+            os.chmod(self.base, int(self.fall["start_ordner_modus"], 8))
         return f
 
     # ---------- start

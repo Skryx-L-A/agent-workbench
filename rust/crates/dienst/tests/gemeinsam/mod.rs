@@ -34,13 +34,15 @@ const ART_STUMM: u8 = 0x11;
 const ART_ZUSTAND: u8 = 0x12;
 const ART_KERNFEHLER: u8 = 0x13;
 
-/// A throw-away folder below `/tmp` (mode 0700), removed at the end. The socket folder `o` inside has mode 0700 too.
+/// A throw-away folder below the real path of `/tmp` (mode 0700), removed at the end. The socket folder `o` inside has mode 0700 too.
+/// The real path holds no link (at the Mac `/tmp` is a link to `/private/tmp`), so the parents of the start file count as they are
+/// (contract, `DI1a`).
 pub struct Wegwerf(pub PathBuf);
 
 impl Wegwerf {
     pub fn neu(name: &str) -> Self {
         static ZAEHLER: AtomicUsize = AtomicUsize::new(0);
-        let pfad = Path::new("/tmp").join(format!(
+        let pfad = std::fs::canonicalize("/tmp").expect("/tmp").join(format!(
             "dt-{}-{}-{name}",
             std::process::id(),
             ZAEHLER.fetch_add(1, Ordering::Relaxed)
@@ -97,6 +99,8 @@ pub fn startdatei(w: &Wegwerf, argv: &[&str], zusatz: &Value) -> Value {
 pub fn datei_schreiben(w: &Wegwerf, start: &Value) -> PathBuf {
     let pfad = w.0.join("start.json");
     std::fs::write(&pfad, start.to_string()).expect("write start file");
+    // `DI1a`: no write for group or others, whatever the umask
+    std::fs::set_permissions(&pfad, std::fs::Permissions::from_mode(0o600)).expect("mode");
     pfad
 }
 

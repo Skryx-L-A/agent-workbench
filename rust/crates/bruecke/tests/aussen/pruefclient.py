@@ -146,7 +146,9 @@ class Strom:
 class Lauf:
     def __init__(self, fall):
         self.fall = fall
-        self.base = tempfile.mkdtemp(prefix="br-", dir=os.environ.get("BR_TMP") or "/tmp")
+        # contract dienst DI1a: the real path, without a link on the way (at the Mac /tmp is a link to /private/tmp), so the parents of
+        # the start file of the service count as they are
+        self.base = os.path.realpath(tempfile.mkdtemp(prefix="br-", dir=os.environ.get("BR_TMP") or "/tmp"))
         self.ds = os.path.join(self.base, "ds")
         self.tk = os.path.join(self.base, "tk")
         self.proc = None

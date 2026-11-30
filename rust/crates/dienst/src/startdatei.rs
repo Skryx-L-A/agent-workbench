@@ -1,6 +1,8 @@
 //! The start file (contract section 3, DI1): one JSON object that says everything the service needs. Every error is an exit
-//! code 2 with one line on stderr; nothing is started and nothing is left behind.
+//! code 2 with one line on stderr; nothing is started and nothing is left behind. Under Linux and macOS a start file that others could
+//! write is exit code 6 (`DI1a`, `eigner.rs`).
 
+#[cfg(not(unix))]
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
@@ -9,6 +11,9 @@ use serde_json::{Map, Value};
 use zustandskern::Sitzungskern;
 
 use crate::fehler::StartFehler;
+
+#[cfg(unix)]
+pub(crate) mod eigner;
 
 /// The most bytes of the start file.
 pub const MAX_START: usize = 1_048_576;
@@ -270,16 +275,38 @@ fn text_ok(wert: &Value, laenge_max: usize) -> Option<&str> {
     (!t.is_empty() && t.len() <= laenge_max && !t.contains('\0')).then_some(t)
 }
 
-/// Reads and checks the start file (exit code 2 on every error).
+/// Reads and checks the start file (exit code 2 on every error of section 3, exit code 6 when it is not safe, `DI1a`).
 ///
 /// # Errors
-/// The file is missing, unreadable, larger than [`MAX_START`] bytes, not UTF-8, not JSON, deeper than 128 levels or invalid.
+/// The file is missing, unreadable, larger than [`MAX_START`] bytes, not UTF-8, not JSON, deeper than 128 levels or invalid (2); a
+/// link, not a regular file, or file, folder or a parent not safe by [`eigner::sicher`] (6, Linux and macOS).
 pub fn lesen(pfad: &Path) -> Result<Startdatei, StartFehler> {
-    let nicht_lesbar =
-        |e: &std::io::Error| StartFehler::neu(2, &format!("Startdatei nicht lesbar: {}", e.kind()));
-    let datei = File::open(pfad).map_err(|e| nicht_lesbar(&e))?;
+    #[cfg(unix)]
+    {
+        // DI1a: file and folder are checked at their descriptors before one byte is read; the parents count outside the test mode,
+        // which the checked content says
+        let offen = eigner::oeffnen(pfad, crate::sys::euid())?;
+        let start = inhalt_lesen(&offen.datei)?;
+        if !start.pruefmodus {
+            offen.eltern_pruefen()?;
+        }
+        Ok(start)
+    }
+    #[cfg(not(unix))]
+    {
+        let datei = File::open(pfad).map_err(|e| nicht_lesbar(&e))?;
+        inhalt_lesen(&datei)
+    }
+}
+
+fn nicht_lesbar(e: &std::io::Error) -> StartFehler {
+    StartFehler::neu(2, &format!("Startdatei nicht lesbar: {}", e.kind()))
+}
+
+/// Section 3 for the bytes of `datei`: at most [`MAX_START`] bytes, UTF-8, JSON, depth and every rule (exit code 2).
+fn inhalt_lesen(mut datei: impl Read) -> Result<Startdatei, StartFehler> {
     let mut roh = Vec::new();
-    datei
+    (&mut datei)
         .take(MAX_START as u64 + 1)
         .read_to_end(&mut roh)
         .map_err(|e| nicht_lesbar(&e))?;
@@ -1382,22 +1409,37 @@ mod tests {
         assert_eq!(tiefe(&json!({"a": [1, {"b": 2}]})), 4);
     }
 
+    /// The start file in a folder of its own (0700) below the real temporary folder, mode 0600 (`DI1a`: without the test mode the
+    /// parents count, so the path holds no link).
     fn datei(inhalt: &[u8]) -> std::path::PathBuf {
         use std::sync::atomic::{AtomicUsize, Ordering};
         static ZAEHLER: AtomicUsize = AtomicUsize::new(0);
-        let pfad = std::env::temp_dir().join(format!(
-            "dienst-start-{}-{}.json",
-            std::process::id(),
-            ZAEHLER.fetch_add(1, Ordering::Relaxed)
-        ));
+        let ordner = std::fs::canonicalize(std::env::temp_dir())
+            .expect("temporary folder")
+            .join(format!(
+                "dienst-start-{}-{}",
+                std::process::id(),
+                ZAEHLER.fetch_add(1, Ordering::Relaxed)
+            ));
+        std::fs::create_dir(&ordner).expect("folder");
+        let pfad = ordner.join("start.json");
         std::fs::write(&pfad, inhalt).expect("write start file");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o700))
+                .expect("mode");
+            std::fs::set_permissions(&pfad, std::fs::Permissions::from_mode(0o600)).expect("mode");
+        }
         pfad
     }
 
     fn gelesen(inhalt: &[u8]) -> Result<Startdatei, StartFehler> {
         let pfad = datei(inhalt);
         let r = lesen(&pfad);
-        let _ = std::fs::remove_file(&pfad);
+        if let Some(o) = pfad.parent() {
+            let _ = std::fs::remove_dir_all(o);
+        }
         r
     }
 
@@ -1414,6 +1456,42 @@ mod tests {
         rot(&gelesen(nan.as_bytes()));
         rot(&lesen(Path::new("/nicht/da/start.json")));
         rot(&lesen(Path::new("/")));
+    }
+
+    /// `DI1a` point 4: the parents count without the test mode only; file and folder always (exit code 6, before the content).
+    #[cfg(unix)]
+    #[test]
+    fn eltern_zaehlen_nur_ohne_pruefmodus() {
+        use std::os::unix::fs::PermissionsExt;
+        let setze = |p: &Path, m: u32| {
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).expect("mode");
+        };
+        let mut pm = gut();
+        pm["pruefmodus"] = json!(true);
+        let pfad = datei(gut().to_string().as_bytes());
+        let ordner = pfad.parent().expect("folder").to_path_buf();
+        let unten = ordner.join("unten");
+        std::fs::create_dir(&unten).expect("folder");
+        setze(&unten, 0o700);
+        let d = unten.join("start.json");
+        for (inhalt, ok) in [(gut(), false), (pm, true)] {
+            std::fs::write(&d, inhalt.to_string()).expect("file");
+            setze(&d, 0o600);
+            setze(&ordner, 0o777);
+            let r = lesen(&d);
+            setze(&ordner, 0o700);
+            assert_eq!(r.is_ok(), ok, "{r:?}");
+            if !ok {
+                assert_eq!(r.err().map(|f| f.code), Some(eigner::CODE));
+            }
+            assert!(lesen(&d).is_ok(), "safe parents");
+        }
+        // a file that others may write is refused before the content counts, also in the test mode and also when it is no JSON
+        setze(&d, 0o666);
+        assert_eq!(lesen(&d).err().map(|f| f.code), Some(eigner::CODE));
+        std::fs::write(&d, b"{").expect("file");
+        assert_eq!(lesen(&d).err().map(|f| f.code), Some(eigner::CODE));
+        let _ = std::fs::remove_dir_all(&ordner);
     }
 
     #[test]

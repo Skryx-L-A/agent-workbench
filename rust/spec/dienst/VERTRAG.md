@@ -2360,6 +2360,83 @@ Pflicht baut; bis dahin gilt Punkt 5 des Nachtrags „Start-Kennung“ unveränd
     (`liste_grenze.rs` `nach_257_beendeten_fehlt_die_aelteste_und_256_bleiben_mit_code`, `mehrere.rs` `mehr_als_255_starts_in_einem_lauf`); sie
     setzen 1 ms. Gemessen ohne den Schlüssel: beide rot mit `starts_voll`. Die Referenz kennt den Schlüssel ebenso.
 
+## Nachtrag 30.11.2026: Eigner der Startdatei (DI1a)
+
+Grundlage: Entscheid des Betreibers vom 30.11.2026. Linux ist Pilotsystem; die Eignerprüfung der Startdatei gilt unter Linux und macOS. Bisher
+prüfte `startdatei::lesen` Größe, UTF-8, JSON, Tiefe und Schema, aber nicht, wer die Datei schreiben kann; DI2 prüft den Ordner des Sockets und
+den Ordner von `lauf.bestand`, nicht die Startdatei. Die Startdatei bestimmt Kind, Programm von `lauf`, Einstellungen und Prüfmodus. Wer sie
+schreiben kann, bestimmt, was der Dienst startet. Bisher war „die Startdatei gehört root“ nur eine Zusage des Pakets.
+
+1. **Datei und eigener Ordner, vor dem ersten Byte.** Der Dienst macht den Pfad absolut (ein relativer Pfad hängt am aktuellen Ordner). Ein
+   Bestandteil `..` ist unsicher. Er öffnet den Ordner der Datei mit `O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC` und die Datei relativ
+   dazu mit `O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC`. Art, Besitzer und Modus kommen aus `fstat` beider Griffe:
+   - Der Ordner ist ein Ordner, sein Besitzer ist root oder der effektive Nutzer des Dienstes, und weder Gruppe noch andere dürfen schreiben
+     (`st_mode & 022` ist 0).
+   - Die Datei ist eine reguläre Datei (kein Verweis, kein Ordner, keine Röhre), ihr Besitzer ist root oder der effektive Nutzer, und
+     `st_mode & 022` ist 0.
+   - `lstat` des Ordnerpfads nennt dasselbe Gerät und denselben Inode wie `fstat` des Griffs (wie `rechte::ordner_oeffnen`); sonst ist der
+     Ordner getauscht.
+   Erst danach liest der Dienst die Bytes, und zwar nur aus diesem Griff. Wer die Datei nach der Prüfung am Pfad ersetzt, ändert nicht, was
+   der Dienst liest.
+2. **Eltern bis `/`.** Jeder weitere Elternordner des Ordners bis `/`, mit `lstat` am wörtlichen Pfad, ist ein Ordner (kein Verweis), sein
+   Besitzer ist root oder der effektive Nutzer, und `st_mode & 022` ist 0. **Sticky-Bit:** Ein Elternordner, der root gehört und das Sticky-Bit
+   trägt (`/tmp`, `/var/tmp`, 1777), gilt als sicher. In einem solchen Ordner darf nur der Besitzer eines Eintrags, der Besitzer des Ordners oder
+   root den Eintrag umbenennen oder entfernen (`unlink(2)`, `rename(2)`, macOS `sticky(7)`). Der Ordner darunter gehört nach dieser Regel root
+   oder dem Nutzer, also kann ihn kein anderer tauschen. Ein vorab angelegter fremder Ordner scheitert am Besitzer. Ein Sticky-Ordner, der nicht
+   root gehört, ist unsicher. Die Datei und ihr eigener Ordner bekommen die Ausnahme nie.
+   **Warum anders als die Firmenvorgabe.** Die Firmenvorgabe (DI-E2 Punkt 1, `regelebenen` H3) verlangt Eltern von root ohne Sticky-Ausnahme,
+   denn ihr Ort ist fest (`/etc`) und gehört dem Paket. Die Startdatei legt dagegen jeder Starter ab, auch Tests und Prüfclient unter `/tmp`; die
+   Ausnahme ist dort so sicher wie die Regel ohne sie, und der Besitzer darf auch der Nutzer selbst sein, weil der Dienst als dieser Nutzer läuft
+   (Abschnitt 4 Punkt 9).
+   **Kein Rennen.** Die Eltern prüft der Dienst nach dem Öffnen. Das ist sicher, weil jeder Elternordner nach dieser Regel nur von root oder dem
+   Nutzer geändert werden kann, von `/` an abwärts: Ein anderer kann keinen Bestandteil des Weges tauschen, weder vor noch nach der Prüfung.
+   **2a. Prüfbau (Naht, nur mit dem Feature `pruefbau`, nie im ausgelieferten Bau).** Der Prüfbau behandelt einen Elternordner des
+   Überlaufkontos wie einen von root, mit allen übrigen Bedingungen von Punkt 2 (kein `& 022` außer der Sticky-Regel, kein Verweis). Die
+   Überlauf-uid liest er aus `/proc/sys/kernel/overflowuid`, keine feste Zahl; ohne die Datei gibt es keine Ausnahme. Grund: Der Prüfclient
+   startet den Dienst unter Linux im eigenen Nutzer-Namensraum (`unshare -Ur`, Abschnitt 16), und dort gehören `/` und jeder Ordner eines
+   Kontos außerhalb des Namensraums dieser uid. Die Datei und ihr eigener Ordner bekommen die Ausnahme nie. Im ausgelieferten Bau steht die uid
+   für jedes nicht abgebildete Konto und bleibt unsicher (Einheitstest `ueberlauf_ist_im_ausgelieferten_bau_unsicher`, ohne `pruefbau`;
+   Gegenprobe `naht_im_ausgelieferten_bau`: die Naht wirkt ohne `pruefbau`).
+3. **Die Regel steht an einer Stelle:** `eigner::sicher` in `rust/crates/dienst/src/startdatei/eigner.rs`. Punkt 1 und Punkt 2 rufen nur sie.
+4. **Prüfmodus** (wie `firmenvorgabe::Eigner::pruefmodus`, DI-E2): Mit `pruefmodus` true zählen die Eltern nicht; Datei und eigener Ordner
+   zählen immer. Der Prüfmodus steht im Inhalt der Datei. Darum gilt diese Reihenfolge: Punkt 1, dann der Inhalt nach Abschnitt 3, dann Punkt 2,
+   nur ohne Prüfmodus. Ein Inhalt, den Abschnitt 3 ablehnt, bleibt Exitcode 2, auch ohne Prüfmodus und mit unsicheren Eltern; dann startet nichts.
+   Grenze: Wer einen Elternordner schreiben kann, kann im Prüfmodus eine andere Datei des Nutzers oder von root unterschieben. Der Prüfmodus ist
+   für Prüfläufe (DI9), und eine solche Datei schreibt nur der Nutzer oder root.
+5. **Exitcode 6, fail closed.** Jede Verletzung von Punkt 1 oder 2 endet den Start mit **Exitcode 6** und genau einer Zeile
+   `wb-dienst: Startdatei unsicher: <Grund>` auf stderr, ohne Pfad und Inhalt. Feste Gründe: `Verweis`, `Pfad mit ..`, `Ordner ist kein Ordner`,
+   `Ordner gehoert nicht root oder dem Dienst oder ist fuer andere schreibbar`, `keine regulaere Datei`,
+   `Datei gehoert nicht root oder dem Dienst oder ist fuer andere schreibbar`, `Ordner getauscht`, `ein Elternordner ist nicht sicher`.
+   Ein Pfad, der sich nicht öffnen lässt (fehlt, kein Recht, kein Ordner auf dem Weg, `/`), bleibt Exitcode 2 mit „Startdatei nicht lesbar“
+   (Abschnitt 3); `O_NOFOLLOW` an einem Verweis (`ELOOP`) ist Exitcode 6. Es entsteht kein Socket und kein Kind.
+   Abschnitt 2, alt: „Exitcodes beim Start (Reihenfolge der Prüfung: 2, dann 3, dann Kind, dann Bind)“. Neu: Reihenfolge 6 (Punkt 1), 2,
+   6 (Punkt 2), 3, Kind, Bind; **6** heißt: Startdatei unsicher (DI1a).
+6. **Windows:** unverändert. Die Datei wird wie bisher gelesen; das Gegenstück (DACL der Datei und ihrer Ordner) gehört zum Planpunkt
+   „lauf unter Windows“.
+7. **Absender.** Das Paket schreibt `/etc/werkbank/kern.json` mit root:root 0644 in `/etc/werkbank` (root 0755); das erfüllt die Regel.
+   Tests, Prüfclient des Dienstes und Prüfclient der Brücke legen die Datei mit 0600 in einen eigenen Ordner mit 0700 und lösen ihre Basis mit
+   `realpath` auf, denn am Mac ist `/tmp` ein Verweis auf `/private/tmp`. Bestehende Fälle und ihre Erwartungen bleiben Byte für Byte gleich.
+8. **Prüfung.** Ein Fall kann keine Datei eines anderen Kontos anlegen. Darum prüft der Bau die Regel mit Einheitstests
+   (`startdatei::eigner::tests`, `startdatei::tests::eltern_zaehlen_nur_ohne_pruefmodus`): fremde Datei, fremder eigener Ordner (auch als
+   gespielte andere euid an einer echten Datei), Datei mit 0620, 0602, 0664, 0666, eigener Ordner mit 0770, 0707, 0777, 1777, Elternordner mit
+   0777 ohne Sticky, Elternordner der euid mit 0770 oder 0707, Sticky-Ordner der euid, Sticky-Ordner von root (sicher), Verweis als Datei, als
+   Ordner und als Elternordner, Tausch der Datei nach der Prüfung, Tausch des Ordners, Prüfmodus ohne und mit unsicheren Eltern.
+   **Fälle** (neue Dateien; die bestehenden Fälle und ihre Erwartungen bleiben Byte für Byte gleich): `di1a_start_schreibbar` (Datei 0664) und
+   `di1a_start_ordner_offen` (Ordner der Datei 0770), je mit Prüfmodus: Exitcode 6, eine Zeile auf stderr, kein Socket. **Prüfmittel:** Der
+   Prüfclient schreibt die Startdatei mit 0600 und kennt die Fall-Felder `start_modus` und `start_ordner_modus` (Oktaltext): Modus der
+   Startdatei und ihres Ordners `<base>`. Ob die beiden Fälle unter Windows nicht anwendbar sind (Abschnitt 21d Punkt 3), entscheidet das Projekt.
+9. **Gegenproben** (Mutanten des Baus, je einzeln): `fremde_startdatei_gelesen` (der Besitzer der Datei zählt nicht),
+   `schreibbar_fuer_andere_gelesen` (`& 022` der Datei zählt nicht), `eltern_nicht_geprueft` (Punkt 2 entfällt), dazu zum Sticky-Bit
+   `eltern_gruppe_andere` (ein Elternordner darf für Gruppe und andere schreibbar sein), `ordner_fremd` (der Besitzer des eigenen Ordners zählt
+   nicht) und `sticky_jeder_besitzer` (die Ausnahme gilt für jeden Besitzer). Gemessen am 30.11.2026 unter macOS, je eigener Bau, Einheitstests
+   von `startdatei`: alle sechs rot. `fremde_startdatei_gelesen`: `fremde_startdatei_und_fremder_ordner_sind_unsicher` und
+   `die_regel_an_einer_stelle`. `schreibbar_fuer_andere_gelesen`: `schreibbar_fuer_gruppe_oder_andere_ist_unsicher` („file 620“, 0 statt 6),
+   `die_regel_an_einer_stelle`, `eltern_zaehlen_nur_ohne_pruefmodus`. `eltern_nicht_geprueft`: `eltern_zaehlen_nur_ohne_pruefmodus` (Start ohne
+   Prüfmodus unter einem Elternordner 0777 angenommen). `eltern_gruppe_andere`: `die_regel_an_einer_stelle` (Elternordner der euid mit 0770),
+   `eltern_zaehlen_mit_der_sticky_regel`, `eltern_zaehlen_nur_ohne_pruefmodus`. `ordner_fremd`: `fremde_startdatei_und_fremder_ordner_sind_unsicher`
+   („foreign own folder“), `die_regel_an_einer_stelle`. `sticky_jeder_besitzer`: `eltern_zaehlen_mit_der_sticky_regel` („parent 1777“),
+   `die_regel_an_einer_stelle`.
+
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
