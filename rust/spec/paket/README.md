@@ -559,7 +559,7 @@ ein Agent den lokalen Weg umlenken. Der Admin setzt die Adresse darum mit einem 
   `werkbank-gateway` sein einziges Kind (`logger` für die Journalzeile) erst nach dem Ende des Aufrufs. Die Tests laufen dagegen in einem
   Prozess mit Tests, die Kinder starten; ihr eigener Halter wartet darum höchstens 5 Sekunden auf eine Sperre, die kein Aufruf mehr hält. alt: „Zwei gleichzeitige Aufrufe von
   `setzen` sind nicht gegeneinander gesperrt“ (Ergebnis der ersten Fassung, OPEN 5).
-- **Die Route `lokal` ohne `modell` (Entscheid des Betreibers, 30.11.2026; neu):** Eine lokale Route der Fassung 2 darf `ziel` ohne `modell` tragen
+- **Die Route `lokal` ohne `modell` (Entscheid des Orchestrators, 30.11.2026; neu):** Eine lokale Route der Fassung 2 darf `ziel` ohne `modell` tragen
   (Vertrag 2, Stufe 18). Der Befehl verlangt an der Route `lokal` darum nur `ziel`; `modell` ist frei. Für eine Route ohne `modell` gilt:
   - `setzen <adresse>` ohne Modell ändert nur `ziel`; die Route bleibt ohne `modell`, und die Ausgabe nennt das Modell nicht als geändert.
   - `setzen <adresse> <modell>` auf einer Route ohne `modell` endet mit 66, ohne eine Datei zu ändern. Grund: Der Abschnitt „Nur zwei Werte“

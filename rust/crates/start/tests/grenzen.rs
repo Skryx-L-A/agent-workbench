@@ -5,7 +5,17 @@
 
 use einstellungen::lesen as lesen_einstellungen;
 use serde_json::{Value, json};
-use start::{Fehler, Marker, Routenart, Startform, lesen_anfrage, lesen_datei, pruefen, schreiben};
+use start::{Fehler, Marker, Routenart, Startform, pruefen, schreiben};
+
+/// The cases of this file use POSIX paths: the rule is named, so the tests do not depend on the system they run on.
+fn posix_anfrage(bytes: &[u8]) -> Result<start::Startanfrage, Fehler> {
+    start::lesen_anfrage_nach(bytes, start::Pfadform::Posix)
+}
+
+/// The cases of this file use POSIX paths: the rule is named, so the tests do not depend on the system they run on.
+fn posix_datei(bytes: &[u8]) -> Result<start::Startdatei, Fehler> {
+    start::lesen_datei_nach(bytes, start::Pfadform::Posix)
+}
 
 fn einst_zwei() -> Value {
     json!({
@@ -43,21 +53,21 @@ fn start_datei(harness: &str, modell: &str, route: &str, kunde: Value) -> Value 
 
 fn pruef_code(einst: &Value, start: &Value) -> String {
     let einst = lesen_einstellungen(einst.to_string().as_bytes()).expect("settings valid");
-    match lesen_datei(start.to_string().as_bytes()).and_then(|datei| pruefen(&datei, &einst)) {
+    match posix_datei(start.to_string().as_bytes()).and_then(|datei| pruefen(&datei, &einst)) {
         Ok(art) => format!("ok:{}", art.kennung()),
         Err(fehler) => fehler.code().to_owned(),
     }
 }
 
 fn datei_code(wert: &Value) -> &'static str {
-    match lesen_datei(wert.to_string().as_bytes()) {
+    match posix_datei(wert.to_string().as_bytes()) {
         Ok(_) => "ok",
         Err(fehler) => fehler.code(),
     }
 }
 
 fn anfrage_code(wert: &Value) -> &'static str {
-    match lesen_anfrage(wert.to_string().as_bytes()) {
+    match posix_anfrage(wert.to_string().as_bytes()) {
         Ok(_) => "ok",
         Err(fehler) => fehler.code(),
     }
@@ -72,7 +82,7 @@ fn mit_marker(marker: Value) -> &'static str {
 #[test]
 fn nesting_beyond_127_levels_is_refused_as_invalid_json() {
     let tief = |ebenen: usize| format!("{{\"x\":{}{}}}", "[".repeat(ebenen), "]".repeat(ebenen));
-    let code = |text: &str| lesen_datei(text.as_bytes()).map_or_else(|f| f.code(), |_| "ok");
+    let code = |text: &str| posix_datei(text.as_bytes()).map_or_else(|f| f.code(), |_| "ok");
     assert_eq!(code(&tief(126)), "start.schluessel_unbekannt");
     assert_eq!(code(&tief(127)), "start.json_ungueltig");
     assert_eq!(code(&tief(1000)), "start.json_ungueltig");
@@ -225,7 +235,7 @@ fn the_stages_14_to_17_run_in_the_order_of_the_contract() {
     let anfrage = json!({"fassung": 1, "harness": "pi", "modell": "x", "route": "lokal", "kunde": null,
         "arbeitsordner": "/srv/beispiel/projekt"});
     let einst = lesen_lokal(&einst);
-    let gelesen = lesen_anfrage(anfrage.to_string().as_bytes()).expect("request valid");
+    let gelesen = posix_anfrage(anfrage.to_string().as_bytes()).expect("request valid");
     assert_eq!(
         pruefen(&gelesen, &einst).map(Routenart::kennung),
         Err(Fehler::ModellRoute)
@@ -364,7 +374,7 @@ fn a_request_with_a_marker_or_a_session_is_refused() {
 fn the_service_sets_the_session_and_the_markers() {
     let anfrage = json!({"fassung": 1, "harness": "copilot", "modell": "m", "route": "r", "kunde": "k",
         "arbeitsordner": "/srv/beispiel/projekt"});
-    let lesen = || lesen_anfrage(anfrage.to_string().as_bytes()).expect("request valid");
+    let lesen = || posix_anfrage(anfrage.to_string().as_bytes()).expect("request valid");
     let ohne = lesen().mit_sitzung("s-7", None).expect("session valid");
     assert_eq!(ohne.sitzung(), "s-7");
     assert!(ohne.marker().is_none());
@@ -407,7 +417,7 @@ fn a_written_start_file_with_markers_reads_back_unchanged() {
         "/srv/beispiel/zaehlung",
     )
     .expect("form");
-    let datei = lesen_anfrage(anfrage.to_string().as_bytes())
+    let datei = posix_anfrage(anfrage.to_string().as_bytes())
         .expect("request valid")
         .mit_sitzung("s-2", Some(marker))
         .expect("session valid");
@@ -417,21 +427,21 @@ fn a_written_start_file_with_markers_reads_back_unchanged() {
         text.contains("\"marker\":{\"liste\":[\"A\",\"B\"],\"ordner\":\"/srv/beispiel/zaehlung\"}"),
         "{text}"
     );
-    assert_eq!(lesen_datei(&bytes), Ok(datei.clone()));
-    let ohne = lesen_anfrage(anfrage.to_string().as_bytes())
+    assert_eq!(posix_datei(&bytes), Ok(datei.clone()));
+    let ohne = posix_anfrage(anfrage.to_string().as_bytes())
         .expect("request valid")
         .mit_sitzung("s-3", None)
         .expect("session valid");
     let text = String::from_utf8(schreiben(&ohne)).expect("UTF-8");
     assert!(!text.contains("marker"), "{text}");
-    assert_eq!(lesen_datei(text.as_bytes()), Ok(ohne));
+    assert_eq!(posix_datei(text.as_bytes()), Ok(ohne));
 }
 
 #[test]
 fn the_request_gives_read_access_to_every_part() {
     let anfrage = json!({"fassung": 1, "harness": "pi", "modell": "qwen3:8b", "route": "lokal", "kunde": "k",
         "arbeitsordner": "/srv/beispiel/projekt"});
-    let gelesen = lesen_anfrage(anfrage.to_string().as_bytes()).expect("request valid");
+    let gelesen = posix_anfrage(anfrage.to_string().as_bytes()).expect("request valid");
     assert_eq!(gelesen.harness(), "pi");
     assert_eq!(gelesen.modell(), "qwen3:8b");
     assert_eq!(gelesen.route(), "lokal");

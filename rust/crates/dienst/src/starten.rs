@@ -184,8 +184,13 @@ pub(crate) fn einstellungen_roh(pfad: &str) -> Option<Vec<u8>> {
 /// The pieces of `Startwahl`: `fassung`, `harness`, `routen` (only `schluessel`, `art`, `klasse` and `modell`, the text of the route or `null`: no target,
 /// no network target, no key, no path) and `kunden` (the keys, `null` last). With `heim` (`lauf.modellwahl`) a route without a model also
 /// carries `modelle`, the names that are waehlbar now (`rueckfall::modelle_der_route`, Nachtrag 29.11.2026); a route with a model and every
-/// route without `heim` have no such field, so every `Startwahl` of before stays the same byte for byte.
-pub(crate) fn startwahl_von(einst: &Einstellungen, heim: Option<&Path>) -> Value {
+/// route without `heim` have no such field, so every `Startwahl` of before stays the same byte for byte. `namen` holds the finished
+/// measurements of the open local routes (Nachtrag 30.11.2026); the build never asks a server.
+pub(crate) fn startwahl_von(
+    einst: &Einstellungen,
+    heim: Option<&Path>,
+    namen: &crate::namen::Namen,
+) -> Value {
     let harness: Vec<Value> = HARNESS
         .iter()
         .map(|(name, art, routenart)| json!({"name": name, "art": art, "routenart": routenart.kennung()}))
@@ -196,7 +201,7 @@ pub(crate) fn startwahl_von(einst: &Einstellungen, heim: Option<&Path>) -> Value
         .map(|r| {
             let mut v = json!({"schluessel": r.schluessel(), "art": r.art().kennung(), "klasse": r.klasse(), "modell": r.modell()});
             if let (Some(h), None) = (heim, r.modell()) {
-                v["modelle"] = crate::rueckfall::modelle_der_route(r, h);
+                v["modelle"] = crate::rueckfall::modelle_der_route(r, h, namen);
             }
             v
         })
@@ -665,7 +670,7 @@ mod tests {
 
     #[test]
     fn startwahl_has_four_texts_per_route_and_no_target() {
-        let w = startwahl_von(&einst(EINST_2), None);
+        let w = startwahl_von(&einst(EINST_2), None, &crate::namen::Namen::default());
         assert_eq!(
             w["routen"],
             json!([
@@ -695,7 +700,7 @@ mod tests {
         ] {
             assert!(!text.contains(geheim), "{geheim}");
         }
-        let v1 = startwahl_von(&einst(EINST_1), None);
+        let v1 = startwahl_von(&einst(EINST_1), None, &crate::namen::Namen::default());
         assert!(
             v1["routen"]
                 .as_array()
@@ -1164,7 +1169,7 @@ mod tests {
         for _ in 0..100 {
             let anfang = std::time::Instant::now();
             let einst_neu = einstellungen_laden(pfad).expect("settings");
-            wahl = startwahl_von(&einst_neu, Some(&heim));
+            wahl = startwahl_von(&einst_neu, Some(&heim), &crate::namen::Namen::default());
             dauern.push(anfang.elapsed());
         }
         dauern.sort();

@@ -1374,6 +1374,7 @@ name = "einschluss"
 version = "0.1.0"
 dependencies = [
  "dllsuche",
+ "einstellungen",
 ]
 
 [[package]]
@@ -3926,6 +3927,7 @@ dependencies = [
 name = "start"
 version = "0.1.0"
 dependencies = [
+ "einschluss",
  "einstellungen",
  "serde_json",
 ]

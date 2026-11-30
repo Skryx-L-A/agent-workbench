@@ -4,7 +4,9 @@
   python3 -I -B paket.py --pruefe     applies every replacement in memory and checks nicht_anwendbar.json; writes nothing
 
 The sources stay unchanged: `rust/crates/bruecke/tests/aussen/` (check client, runner, references, settings, cases and expectations).
-The package holds byte-for-byte copies of the cases, the expectations, the references and the settings, the Windows copies
+The package holds byte-for-byte copies of the references and the settings, the cases and the expectations with every working
+folder in Windows form (`rust/spec/dienst/windows/pfadform.py`, contract `dienst` section 21 point 18; every other case byte for
+byte), the Windows copies
 `pruefclient_win.py` and `test_aussen_win.py` made by the replacements below, `nicht_anwendbar.json` and `lauf.ps1` from this
 folder, and `win_anpassung.py` from `rust/spec/dienst/windows/`. The counterpart is the real `wb-dienst.exe` (test build, `BR_DIENST`)
 instead of the Python reference, which needs a Unix PTY. Exit 0 done, 1 a replacement or the list does not fit, 2 call error.
@@ -17,6 +19,7 @@ from pathlib import Path
 HIER = Path(__file__).resolve().parent
 DIENST_WINDOWS = HIER.parent.parent / "dienst" / "windows"
 sys.path.insert(0, str(DIENST_WINDOWS))
+import pfadform  # noqa: E402
 import winpaket  # noqa: E402
 
 AUSSEN = HIER.parent.parent.parent / "crates" / "bruecke" / "tests" / "aussen"
@@ -38,7 +41,8 @@ r('''        if self.laufkind is None:
             self.laufkind = os.path.join(self.base, "laufkind")
             dienst = os.path.abspath(os.environ.get("BR_DIENST") or os.path.join(REFDIR, "dienst_ref.py"))
             with open(self.laufkind, "w") as h:
-                h.write("#!/usr/bin/python3 -I\\nimport os, sys\\nos.execv(%r, [%r, \\"--kind\\", \\"lauf\\"] + sys.argv)\\n" % (dienst, dienst))
+                a = aufruf(dienst)
+                h.write("#!/usr/bin/python3 -I\\nimport os, sys\\nos.execv(%r, %r + [\\"--kind\\", \\"lauf\\"] + sys.argv)\\n" % (a[0], a))
             win.chmod(self.laufkind, 0o755)
         return self.laufkind''', '''        # Windows: no exec; a copy of wb-dienst.exe named laufkind.exe is the fixed child `lauf` (test build)
         if self.laufkind is None:
@@ -63,7 +67,7 @@ r('''        st = {"socket": {"ordner": self.ds}''', '''        einst = win.u(ei
         st = {"socket": {"ordner": win.unix_pfad(self.ds)}''')
 r('''        dienst = os.environ.get("BR_DIENST") or os.path.join(REFDIR, "dienst_ref.py")
         self.dlog = open(os.path.join(self.base, "dienst.err"), "wb")
-        self.dproc = subprocess.Popen([dienst, f], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=self.dlog, cwd=self.base)''',
+        self.dproc = subprocess.Popen([*aufruf(dienst), f], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=self.dlog, cwd=self.base)''',
   '''        dienst = os.environ["BR_DIENST"]
         self.dlog = open(os.path.join(self.base, "dienst.err"), "wb")
         self.dproc = subprocess.Popen([dienst, f], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=self.dlog, cwd=self.base,
@@ -117,12 +121,13 @@ def bauen(ziel: Path | None) -> int:
         pc = pruefclient_windows((AUSSEN / "pruefclient.py").read_text(encoding="utf-8"))
         ta = winpaket.laeufer_windows((AUSSEN / "test_aussen.py").read_text(encoding="utf-8"), "BR", "bl-")
         na = winpaket.liste_pruefen(HIER / "nicht_anwendbar.json", AUSSEN / "aussentests" / "faelle")
+        pf = pfadform.satz_abbilden(AUSSEN / "aussentests", None, False)
     except winpaket.Passt as e:
         print("paket.py: passt nicht: %s" % e, file=sys.stderr)
         return 1
     faelle = sorted(p.stem for p in (AUSSEN / "aussentests" / "faelle").glob("*.json"))
     if ziel is None:
-        print("paket.py --pruefe: %d Faelle, davon %d nicht anwendbar; alle Ersetzungen passen" % (len(faelle), len(na)))
+        print("paket.py --pruefe: %d Faelle, davon %d nicht anwendbar; alle Ersetzungen passen; %s" % (len(faelle), len(na), pfadform.zeile(pf)))
         return 0
     ziel.mkdir(parents=True)
     winpaket.schreiben(ziel, "pruefclient_win.py", pc)
@@ -133,7 +138,8 @@ def bauen(ziel: Path | None) -> int:
     n = winpaket.kopieren(AUSSEN / "referenz", ziel / "referenz")
     n += winpaket.kopieren(AUSSEN / "einstellungen", ziel / "einstellungen")
     n += winpaket.kopieren(AUSSEN / "aussentests", ziel / "aussentests")
-    print("paket.py: %s: %d Faelle, davon %d nicht anwendbar, %d Dateien kopiert" % (ziel, len(faelle), len(na), n))
+    pfadform.satz_abbilden(AUSSEN / "aussentests", ziel / "aussentests", False)
+    print("paket.py: %s: %d Faelle, davon %d nicht anwendbar, %d Dateien kopiert; %s" % (ziel, len(faelle), len(na), n, pfadform.zeile(pf)))
     return 0
 
 

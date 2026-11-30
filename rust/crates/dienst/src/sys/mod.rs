@@ -46,6 +46,8 @@ pub(crate) use macos::sandkasten;
 // Windows (decision of 25.11.2026): every line of Windows code of the crate stands in `windows.rs`, which the mutation gate leaves
 // out; the other modules only call what is named here (checked by `tests/sys_regel.rs`).
 #[cfg(windows)]
+pub(crate) use windows::projekt_von;
+#[cfg(windows)]
 pub(crate) use windows::{
     AsFd, BorrowedFd, JobStand, Ordner, OwnedFd, UnixListener, UnixStream, alte_zielliste_raeumen,
     dll_suche_haerten, eintrag_durchsuchbar, euid, gegenseite_gut, gleiche_datei, gruppe_beenden,

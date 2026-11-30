@@ -12,7 +12,7 @@
 
 use einstellungen::Einstellungen;
 use serde_json::Value;
-use start::Startanfrage;
+use start::{Startanfrage, Startform};
 
 use crate::anfordern::Ziel;
 use crate::dienst::{Dienst, sendbar};
@@ -68,6 +68,22 @@ impl Dienst {
                 return;
             };
             m.ziel = ziel;
+        }
+        // Nachtrag 30.11.2026, point 5: the measurement of a start at an open local route replaces the list of its pair
+        if let Some(route) = m
+            .einst
+            .route(m.anfrage.route())
+            .filter(|r| crate::namen::offen(r))
+            && crate::namen::lokal_gemessen(m.anfrage.harness())
+            && let Some(z) = route.ziel()
+        {
+            let paar = (
+                route.schluessel().to_owned(),
+                m.anfrage.harness().to_owned(),
+            );
+            if self.namen.ersetzen(paar, z.clone(), gemessen.clone()) {
+                self.startwahl_senden(None, true);
+            }
         }
         if let Err(a) = self.noch_startbar_fuer(m.worker.as_ref(), &m.anfrage, m.alt.as_deref()) {
             return self.ziel_ablehnen(&m.ziel, &a);

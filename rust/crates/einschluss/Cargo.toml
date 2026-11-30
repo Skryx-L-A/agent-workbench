@@ -31,8 +31,12 @@ path = "src/bin/werkbank_einschluss.rs"
 [features]
 attrappe = []
 
-# No dependency: the argument list is plain text, the checks use `std` only (`unsafe` is forbidden in this workspace).
+# The argument list is plain text and the checks use `std` only (`unsafe` is forbidden in this workspace). The one
+# dependency is a crate of the workspace without a dependency of its own: einstellungen, whose strict JSON reader
+# `konfig_windows` uses for the enclosure file (the own reader of this crate knows no `true`, no `false` and no sign,
+# so a wrong type would show as a syntax error: stages 2 and 5 of the contract would blur).
 [dependencies]
+einstellungen = { path = "../einstellungen" }
 
 [lints]
 workspace = true

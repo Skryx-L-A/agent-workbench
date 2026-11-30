@@ -51,6 +51,7 @@ mod lokal;
 mod markerdatei;
 mod meldung;
 mod messung;
+mod namen;
 mod rahmen;
 #[cfg_attr(windows, path = "rechte_windows.rs")]
 mod rechte;

@@ -588,7 +588,7 @@ ergänzen, eine Route in eine höhere Klasse heben oder das Ziel einer lokalen R
   Vorgabe gibt es nicht: Die Person oder ein Agent könnte sonst den lokalen Weg umlenken. Ein Update des Pakets behält die Werte des
   Admins (`werkbank-gateway erneuern` in Schritt 2d). alt: Die Vorgabe war bis zum nächsten Update eine reine Kopie des Profils, und
   kein Weg setzte das Ziel in beiden Dateien.
-  **Eine Route `lokal` ohne `modell` (Entscheid des Betreibers, 30.11.2026):** Der Befehl verlangt an der Route `lokal` nur `ziel`; `modell` ist
+  **Eine Route `lokal` ohne `modell` (Entscheid des Orchestrators, 30.11.2026):** Der Befehl verlangt an der Route `lokal` nur `ziel`; `modell` ist
   frei, wie Stufe 18 es für die Fassung 2 sagt. `setzen <adresse>` ohne Modell lässt eine Route ohne `modell` ohne `modell`;
   `setzen <adresse> <modell>` auf einer Route ohne `modell` fügt kein Feld ein und endet mit 66 (der Befehl ersetzt nur die Bytes eines alten
   Werts); `zeigen` schreibt für das fehlende Modell das feste Wort `(kein)`; `erneuern` übernimmt das Modell der alten Vorgabe, auch wenn sie

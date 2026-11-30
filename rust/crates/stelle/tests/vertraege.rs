@@ -76,7 +76,7 @@ fn vertrag_1_start() {
         };
         let einst = serde_json::to_vec(&fall["einstellungen"]).expect("settings");
         let einst = einstellungen::lesen(&einst).expect(&name);
-        match start::pruefen(&bytes(&fall), form, &einst) {
+        match start::pruefen_nach(&bytes(&fall), form, &einst, ::start::Pfadform::Posix) {
             Ok(s) => {
                 assert_eq!(erwartet["gueltig"], true, "{name}");
                 assert_eq!(erwartet["route_art"], s.route_art.kennung(), "{name}");

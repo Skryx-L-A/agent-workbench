@@ -1,0 +1,97 @@
+{
+ "beschreibung": "Startwahl mit lauf.modellwahl und einer lokalen Route mit ziel ohne modell, deren Ziel nirgends lauscht: die Route traegt modelle je Harness pi und opencode mit leeren namen (keine fertige Messung, ein nicht erreichbarer Server), nie auto",
+ "datensatz": "A",
+ "einstellungen_inhalt": {
+  "fassung": 2,
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "kunden": [
+   {
+    "erlaubt": [
+     "lokal-offen"
+    ],
+    "schluessel": "k-beispiel",
+    "verboten": []
+   }
+  ],
+  "kundendaten_an_cloud": {
+   "freigaben": [],
+   "vorgabe": "nie"
+  },
+  "routen": [
+   {
+    "art": "lokal",
+    "klasse": "kundendaten",
+    "netzziele": [],
+    "schluessel": "lokal-offen",
+    "ziel": "http://127.0.0.1:9/v1"
+   }
+  ],
+  "vorgabestufe": "kundendaten"
+ },
+ "name": "di12_startwahl_lokal_ohne_messung",
+ "regeln": [
+  "DI12"
+ ],
+ "schritte": [
+  {
+   "art": "Verbinden",
+   "betrachter": "c1"
+  },
+  {
+   "art": "Warte",
+   "betrachter": "c1",
+   "bis": {
+    "nachricht": {
+     "art": "Startwahl"
+    }
+   },
+   "frist": 20,
+   "takt": 16
+  },
+  {
+   "art": "Zustand",
+   "betrachter": "c1"
+  }
+ ],
+ "start": {
+  "anfang": {
+   "personen": {
+    "anna": {
+     "art": "mensch",
+     "rolle": "nutzer"
+    }
+   }
+  },
+  "betrachter": {
+   "ansicht": "fenster",
+   "person": "anna",
+   "raum": "raum-nord"
+  },
+  "deflate": false,
+  "lauf": {
+   "einstellungen": "@einstellungen",
+   "env": {
+    "KIND_PLAN": "{\"*\": {\"modus\": \"marke\", \"sek\": 40, \"text\": \"EINS\"}}",
+    "LC_ALL": "C.UTF-8",
+    "PATH": "/usr/bin:/bin",
+    "TERM": "xterm-256color"
+   },
+   "groesse": [
+    120,
+    14
+   ],
+   "modellwahl": {
+    "heim": "@ordner/heim"
+   },
+   "programm": "@laufkind"
+  },
+  "pruefmodus": true,
+  "socket": {
+   "ordner": "@ordner"
+  }
+ }
+}

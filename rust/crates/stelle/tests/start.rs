@@ -5,6 +5,14 @@ use serde_json::{Value, json};
 use stelle::einstellungen::{self, Einstellungen};
 use stelle::start::{self, Form};
 
+/// A working folder of the kind that the check of the start takes on this system (contract 1, OPEN 5: POSIX paths under
+/// Linux and macOS, Windows paths under Windows). The tests here mean any valid folder, not a particular one.
+const ARBEITSORDNER: &str = if cfg!(windows) {
+    "C:\\srv\\beispiel\\projekt"
+} else {
+    "/srv/beispiel/projekt"
+};
+
 fn einstellungen() -> Einstellungen {
     let d = json!({
         "fassung": 2, "klassen": ["oeffentlich", "intern", "kundendaten"], "vorgabestufe": "kundendaten",
@@ -21,7 +29,7 @@ fn einstellungen() -> Einstellungen {
 
 fn datei() -> Value {
     json!({"fassung": 1, "sitzung": "s-1", "harness": "pi", "modell": "qwen3:8b", "route": "lokal-beispiel",
-           "kunde": "k-beispiel", "arbeitsordner": "/srv/beispiel/projekt",
+           "kunde": "k-beispiel", "arbeitsordner": ARBEITSORDNER,
            "marker": {"liste": ["MK-1", "MK-2"], "ordner": "/srv/beispiel/zaehlung"}})
 }
 
@@ -232,7 +240,8 @@ fn copilot_und_modell_der_route() {
 fn die_werte_einer_abgelehnten_datei_gelten_bis_4096_bytes() {
     let rumpf = |fuell: usize| {
         format!(
-            "{{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"pi\",\"modell\":\"qwen3:8b\",\"route\":\"lokal-beispiel\",\"kunde\":null,\"arbeitsordner\":\"/srv/beispiel/projekt\",\"x\":\"{}\"}}",
+            "{{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"pi\",\"modell\":\"qwen3:8b\",\"route\":\"lokal-beispiel\",\"kunde\":null,\"arbeitsordner\":{},\"x\":\"{}\"}}",
+            json!(ARBEITSORDNER),
             "a".repeat(fuell)
         )
     };
@@ -294,8 +303,11 @@ fn jede_ablehnung_behaelt_code_und_grund_des_crates() {
 /// the request of the view, which the crate reads with its own function.
 #[test]
 fn groesse_max_haengt_an_der_grenze_des_crates_start_auch_fuer_die_anfrage() {
-    const KOPF: &str = r#"{"fassung":1,"harness":"pi","modell":"qwen3:8b","route":"lokal-beispiel","kunde":"k-beispiel","arbeitsordner":"/srv/beispiel/projekt","unbekannt":""#;
-    let text = |n: usize| format!("{KOPF}{}\"}}", "x".repeat(n - KOPF.len() - 2));
+    let kopf = format!(
+        r#"{{"fassung":1,"harness":"pi","modell":"qwen3:8b","route":"lokal-beispiel","kunde":"k-beispiel","arbeitsordner":{},"unbekannt":""#,
+        json!(ARBEITSORDNER)
+    );
+    let text = |n: usize| format!("{kopf}{}\"}}", "x".repeat(n - kopf.len() - 2));
     assert_eq!(text(4096).len(), 4096);
     assert_eq!(text(4097).len(), 4097);
 
@@ -311,4 +323,63 @@ fn groesse_max_haengt_an_der_grenze_des_crates_start_auch_fuer_die_anfrage() {
         .expect_err("a start above the limit is refused");
     assert_eq!(ueber.code.code(), "start.zu_gross");
     assert_eq!(*ueber.sicht, start::Sicht::default());
+}
+
+/// The path rule of `arbeitsordner` is an input of `pruefen_nach` (contract 1, OPEN 5): each kind of path passes under its own
+/// rule and is `start.ordner_ungueltig` under the other, for the file and for the request.
+#[test]
+fn pruefen_nach_nimmt_die_regel_des_arbeitsordners_als_eingabe() {
+    use ::start::Pfadform;
+    const POSIX: &str = "/srv/beispiel/projekt";
+    const WINDOWS: &str = "C:\\srv\\beispiel\\projekt";
+    let mit_ordner = |ordner: &str, form: Form| {
+        let mut d = mit(datei(), &["arbeitsordner"], Some(json!(ordner)));
+        if form == Form::Anfrage {
+            d = mit(d, &["sitzung"], None);
+            d = mit(d, &["marker"], None);
+        }
+        d.to_string()
+    };
+    for form in [Form::Datei, Form::Anfrage] {
+        for (regel, gut, schlecht) in [
+            (Pfadform::Posix, POSIX, WINDOWS),
+            (Pfadform::Windows, WINDOWS, POSIX),
+        ] {
+            let ok = start::pruefen_nach(
+                mit_ordner(gut, form).as_bytes(),
+                form,
+                &einstellungen(),
+                regel,
+            );
+            assert!(ok.is_ok(), "{form:?} {regel:?} {gut}");
+            let nein = start::pruefen_nach(
+                mit_ordner(schlecht, form).as_bytes(),
+                form,
+                &einstellungen(),
+                regel,
+            )
+            .expect_err("the other kind of path is refused");
+            assert_eq!(
+                nein.code.code(),
+                "start.ordner_ungueltig",
+                "{form:?} {regel:?}"
+            );
+        }
+        // `pruefen` is `pruefen_nach` with the rule of this system
+        for ordner in [POSIX, WINDOWS] {
+            let bytes = mit_ordner(ordner, form);
+            let alt = start::pruefen(bytes.as_bytes(), form, &einstellungen());
+            let neu = start::pruefen_nach(
+                bytes.as_bytes(),
+                form,
+                &einstellungen(),
+                Pfadform::dieses_system(),
+            );
+            assert_eq!(
+                alt.map(|s| s.route),
+                neu.map(|s| s.route),
+                "{form:?} {ordner}"
+            );
+        }
+    }
 }

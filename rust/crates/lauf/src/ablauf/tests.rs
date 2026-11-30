@@ -403,8 +403,11 @@ fn start_text(w: &Path, harness: &str, route: &str, marker: Option<&Path>) -> St
 fn lage(w: &Path, harness: &str, route: &str, marker: Option<&Path>) -> Lage {
     let konfig = crate::konfig::lesen_datei(&welt(w)).expect("configuration");
     Lage {
-        start: start::lesen_datei(start_text(w, harness, route, marker).as_bytes())
-            .expect("start file"),
+        start: start::lesen_datei_nach(
+            start_text(w, harness, route, marker).as_bytes(),
+            start::Pfadform::Posix,
+        )
+        .expect("start file"),
         einst: einstellungen::lesen(EINST.as_bytes()).expect("settings"),
         konfig,
         startordner: w.join("start"),
@@ -1665,8 +1668,9 @@ fn a_left_out_effort_shows_in_the_line() {
     let o = crate::testhilfe::Ordner::neu("argv-zeile-weglassen");
     let w = &o.0;
     let mut l = lage(w, "copilot", "cloud-beispiel", None);
-    l.start = start::lesen_datei(
+    l.start = start::lesen_datei_nach(
         br#"{"fassung":2,"sitzung":"s-1","harness":"copilot","modell":"gpt-6-luna","route":"cloud-beispiel","kunde":"k-beispiel","arbeitsordner":"/heim/beispiel/arbeit","effort":"weglassen","name":null,"fortsetzung_von":null}"#,
+        start::Pfadform::Posix,
     )
     .expect("start file");
     assert_eq!(start::effort(&l.start, &l.einst), None);

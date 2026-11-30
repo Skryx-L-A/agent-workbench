@@ -3,12 +3,20 @@
 
 use einstellungen::lesen as lesen_einstellungen;
 use serde_json::{Value, json};
-use start::{
-    Fehler, Marker, Startanfrage, Startform, lesen_anfrage, lesen_datei, pruefen, schreiben,
-};
+use start::{Fehler, Marker, Startanfrage, Startform, pruefen, schreiben};
+
+/// The cases of this file use POSIX paths: the rule is named, so the tests do not depend on the system they run on.
+fn posix_anfrage(bytes: &[u8]) -> Result<Startanfrage, Fehler> {
+    start::lesen_anfrage_nach(bytes, start::Pfadform::Posix)
+}
+
+/// The cases of this file use POSIX paths: the rule is named, so the tests do not depend on the system they run on.
+fn posix_datei(bytes: &[u8]) -> Result<start::Startdatei, Fehler> {
+    start::lesen_datei_nach(bytes, start::Pfadform::Posix)
+}
 
 fn anfrage(wert: &Value) -> Startanfrage {
-    lesen_anfrage(wert.to_string().as_bytes()).expect("request valid")
+    posix_anfrage(wert.to_string().as_bytes()).expect("request valid")
 }
 
 fn zwei() -> Value {
@@ -37,7 +45,7 @@ fn mit_sitzung_of_version_2_writes_fortsetzung_von_as_null() {
          \"kunde\":null,\"arbeitsordner\":\"/heim/beispiel/projekt\",\"effort\":\"medium\",\
          \"name\":\"Auswertung \u{c4}\",\"fortsetzung_von\":null}"
     );
-    assert_eq!(lesen_datei(text.as_bytes()), Ok(datei));
+    assert_eq!(posix_datei(text.as_bytes()), Ok(datei));
 }
 
 #[test]
@@ -55,7 +63,7 @@ fn mit_fortsetzung_writes_the_old_key_and_reads_back() {
         ),
         "{text}"
     );
-    assert_eq!(lesen_datei(text.as_bytes()), Ok(datei));
+    assert_eq!(posix_datei(text.as_bytes()), Ok(datei));
 }
 
 #[test]
@@ -125,7 +133,7 @@ fn version_2_with_null_fields_is_written_with_null() {
         text.ends_with(",\"effort\":null,\"name\":null,\"fortsetzung_von\":null}"),
         "{text}"
     );
-    assert_eq!(lesen_datei(text.as_bytes()), Ok(datei));
+    assert_eq!(posix_datei(text.as_bytes()), Ok(datei));
 }
 
 #[test]
@@ -146,7 +154,7 @@ fn the_limit_of_stage_18_follows_the_settings_file() {
     let code = |aendern: &dyn Fn(&mut Value)| {
         let mut wert = zwei();
         aendern(&mut wert);
-        match lesen_anfrage(wert.to_string().as_bytes()).and_then(|a| pruefen(&a, &einst)) {
+        match posix_anfrage(wert.to_string().as_bytes()).and_then(|a| pruefen(&a, &einst)) {
             Ok(art) => art.kennung().to_owned(),
             Err(fehler) => fehler.code().to_owned(),
         }
@@ -190,13 +198,13 @@ fn fassung_2_as_a_number_with_a_fraction_is_a_wrong_type() {
     let mut wert = zwei();
     wert["fassung"] = json!(2.0);
     assert_eq!(
-        lesen_anfrage(wert.to_string().as_bytes()).err(),
+        posix_anfrage(wert.to_string().as_bytes()).err(),
         Some(Fehler::SchluesselUnbekannt)
     );
     let mut ohne = eins();
     ohne["fassung"] = json!(2.0);
     assert_eq!(
-        lesen_anfrage(ohne.to_string().as_bytes()).err(),
+        posix_anfrage(ohne.to_string().as_bytes()).err(),
         Some(Fehler::TypFalsch)
     );
 }

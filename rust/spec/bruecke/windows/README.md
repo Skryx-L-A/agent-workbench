@@ -1,11 +1,13 @@
 # Prüfmittel des Vertrags `bruecke` unter Windows (Abschnitt 17)
 
-Stand 29.11.2026. Dieser Ordner macht den Windows-Lauf der Außenfälle von `bruecke` aus dem Repo wiederholbar. Er ergänzt
+Stand 30.11.2026. Dieser Ordner macht den Windows-Lauf der Außenfälle von `bruecke` aus dem Repo wiederholbar. Er ergänzt
 Abschnitt 17 des Vertrags (`rust/spec/VERTRAEGE.md`), vor allem Punkt 9 (Prüfmittel). Er folgt den Prüfmitteln des Dienstes unter
 `rust/spec/dienst/windows/` und nutzt deren gemeinsamen Teil `winpaket.py` und `win_anpassung.py`.
 
 Die Quellen bleiben unverändert: Prüfclient, Läufer, Referenzen, Einstellungen, Fälle und Erwartungen unter
-`rust/crates/bruecke/tests/aussen/`.
+`rust/crates/bruecke/tests/aussen/`. In den Kopien der Fälle steht jeder `arbeitsordner` (Körper von `POST /starten`) in
+Windows-Form (`rust/spec/dienst/windows/pfadform.py`, Vertrag `dienst` Abschnitt 21 Punkt 18); die Erwartungen nennen keinen
+Ordner und bleiben Byte für Byte gleich.
 
 ## Dateien
 

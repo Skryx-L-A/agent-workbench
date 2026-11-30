@@ -1,6 +1,6 @@
 # Prüfmittel des Vertrags `dienst` unter Windows (Abschnitt 21d)
 
-Stand 29.11.2026. Dieser Ordner macht den Windows-Lauf der Außenfälle von `dienst` aus dem Repo wiederholbar. Er ergänzt
+Stand 30.11.2026. Dieser Ordner macht den Windows-Lauf der Außenfälle von `dienst` aus dem Repo wiederholbar. Er ergänzt
 Abschnitt 21 des Vertrags (`rust/spec/VERTRAEGE.md`), vor allem Punkt 13 (Prüfmittel) und den Nachtrag 21d (Systeme der Fälle).
 
 Die Quellen bleiben unverändert: der Prüfclient, der Läufer, der Decoder und die Einstellungen unter
@@ -14,9 +14,11 @@ Kopien eines Vertragspakets und teils gehasht. Die Windows-Kopien entstehen beim
 | `paket.py` | Paketbauer. `python3 -I -B paket.py <ziel>` legt das Paket an; `--pruefe` wendet alle Ersetzungen nur im Speicher an und prüft die Liste |
 | `winpaket.py` | gemeinsamer Teil der Paketbauer von `dienst` und `bruecke`: Ersetzungen mit fester Trefferzahl, Windows-Kopie des Läufers |
 | `win_anpassung.py` | Windows-Teile des Prüfclients: `AF_UNIX` über `ctypes`, Modi als Zugriffslisten, `lebt`, `netstat`, Pfade der Startdatei |
-| `nicht_anwendbar.json` | sieben Fälle, die unter Windows nicht anwendbar sind, je mit Grund und Stelle im Vertrag; drei davon DI-L5 nach Projektentscheid 29.11.2026 |
+| `nicht_anwendbar.json` | neun Fälle, die unter Windows nicht anwendbar sind, je mit Grund und Stelle im Vertrag; drei davon DI-L5 nach Projektentscheid 29.11.2026, zwei DI1a (Eigner der Startdatei, Nachtrag 30.11.2026 Punkt 6) |
 | `lauf.ps1` | Aufruf des Läufers unter Windows (PowerShell) |
 | `selbsttest.py` | Selbsttest der beiden Windows-Läufer ohne Windows, mit Gegenproben |
+| `pfadform.py` | Arbeitsordner in Windows-Form für die Kopien der Fälle und Erwartungen (Abschnitt 21 Punkt 18); auch für `bruecke` |
+| `selbsttest_pfadform.py` | Selbsttest von `pfadform.py` ohne Windows, mit Gegenproben |
 
 ## Ablauf
 
@@ -36,7 +38,7 @@ Das Paket enthält:
 |---|---|
 | `pruefclient_win.py` | `tests/werkzeug/pruefclient.py` mit den Ersetzungen aus `paket.py` |
 | `test_aussen_win.py` | `tests/werkzeug/test_aussen.py` mit den Ersetzungen aus `winpaket.laeufer_windows` |
-| `aussentests/faelle/`, `aussentests/erwartet/` | Byte für Byte `tests/faelle/` und `tests/erwartet/` |
+| `aussentests/faelle/`, `aussentests/erwartet/` | `tests/faelle/` und `tests/erwartet/`, jeder Arbeitsordner in Windows-Form (`pfadform.py`); jede andere Datei Byte für Byte |
 | `referenz/`, `einstellungen/` | Byte für Byte aus `tests/werkzeug/` |
 | `win_anpassung.py`, `nicht_anwendbar.json`, `lauf.ps1` | aus diesem Ordner |
 
@@ -61,6 +63,34 @@ Die Punkte stehen in Abschnitt 21 Punkt 13 und in Abschnitt 21b. Dazu kommen sei
 - DI-L5: Der Bestand nennt Pfade in der Form der Startdatei; sein Modus ist der der Zugriffsliste.
 - DI-L3: Den Modus von `lauf.gespraeche`, den der Fall gesetzt hat, nimmt der Schritt `GespraechAnlegen` aus dem Fall, weil
   `st_mode` unter Windows keinen Unix-Modus trägt.
+
+## Arbeitsordner in Windows-Form (Abschnitt 21 Punkt 18)
+
+Unter Windows ist `arbeitsordner` ein Windows-Pfad; ein POSIX-Pfad ist `start.ordner_ungueltig`. Die Fälle im Repo nennen
+POSIX-Pfade und bleiben Byte für Byte gleich. `pfadform.py` setzt in den Kopien des Pakets die Windows-Form desselben Ordners
+ein, damit jeder Fall unter Windows dasselbe prüft:
+
+- `/a/b` wird `C:\a\b`. Ein relativer Text behält seine Form mit `\` statt `/` (`relativ/x` wird `relativ\x`), der leere
+  Text bleibt leer. Ein Text über 1022 Byte verliert die zwei Byte nach dem ersten `/`; so behalten die Fälle an der Grenze von
+  1024 Byte ihre Byte-Zahl (`di12_starten_stufen_gueltig`, `di12_starten_stufe_11_ordner_ungueltig`, `di12_starten_groesste`).
+- Im Fall: jeder Text unter `arbeitsordner` (Ereignis `Starten`, Bestand vor dem Start) und `ordner` der Sitzungen des Bestands.
+- In der Erwartung: dieselben Texte, `ordner` der Sitzungen in den Nachrichten und im Bestand am Ende, und die Zeile
+  `START=<Startdatei>` des festen Kindes in den Bildern (`zeilen`) und in den Zeilen des Trägers (`traeger_zeilen`). Der Bauer
+  liest die Startdatei aus der Zeile, setzt den Ordner ein und bricht die Zeile bei der Breite des Bildes neu um. Hat das Bild
+  gerollt, ergänzt er den verdeckten Anfang aus dem Ordner des Falls. Der Cursor folgt, im Bild und im Zustand des Kerns
+  (`antwort.kern.sitzungen[].cursor`).
+- Der Fall `di12_starten_ordner_fremde_form` nennt den Ordner im Repo als Windows-Pfad (`C:\…`, `D:\…`); unter Linux und macOS
+  ist das `start.ordner_ungueltig`. Das Paket setzt dafür die POSIX-Form ein, unter Windows ebenso ungültig.
+
+Jede Abbildung prüft sich selbst: Das alte Bild muss aus demselben Modell wieder entstehen, und kein POSIX-Ordner eines Starts
+bleibt in der Erwartung. Sonst endet der Bauer mit Exit 1. `--pruefe` nennt die Zahl der geänderten Fälle, Erwartungen, Werte
+und Bilder. `python3 -I -B rust/spec/dienst/windows/selbsttest_pfadform.py` prüft die Abbildung mit zehn Gegenproben; jede muss
+eine Prüfung rot machen.
+
+Zwei Stellen außerhalb des Pakets hängen an der Windows-Form. (1) `projekt` in der Sitzungsliste und im Bestand ist unter Windows
+der Teil nach dem letzten `\` oder `/` (DI-L5 Punkt 1, `projekt_von` in `rust/crates/dienst/src/sys/windows.rs`); die Erwartungen
+nennen `pröjekt` und bleiben so. (2) Die Windows-Regel des Vertrags `windows-einschluss` lehnt wie Vertrag 1 die C1-Steuerzeichen
+(U+0080 bis U+009F) ab; davon hängt der Teilfall `/a` mit U+0080 in `di12_starten_stufe_11_ordner_ungueltig` ab.
 
 ## Selbsttest und Gegenprobe
 

@@ -9,6 +9,14 @@ use crate::{
     laden, worker_regeln_lesen,
 };
 
+/// A working folder of the kind that the check of the start takes on this system (contract 1, OPEN 5: POSIX paths under
+/// Linux and macOS, Windows paths under Windows). The tests here mean any valid folder, not a particular one.
+const ARBEITSORDNER: &str = if cfg!(windows) {
+    "C:\\srv\\beispiel\\projekt"
+} else {
+    "/srv/beispiel/projekt"
+};
+
 const LADEN: i64 = 1_795_179_540_000;
 const T0: i64 = LADEN + 60_000;
 
@@ -49,7 +57,7 @@ fn schritt(z: &Zustand, aufrufer: Aufrufer, vorgang: &str, eingabe: Value) -> Er
 fn gestartet() -> Zustand {
     let z = laden(einstellungen().as_bytes(), LADEN, Box::new(Echo)).expect("load");
     let start = json!({"fassung": 1, "sitzung": "s-1", "harness": "claude", "modell": "m", "route": "cloud-beispiel",
-                       "kunde": null, "arbeitsordner": "/a"});
+                       "kunde": null, "arbeitsordner": ARBEITSORDNER});
     let r = schritt(
         &z,
         Aufrufer::Kern,

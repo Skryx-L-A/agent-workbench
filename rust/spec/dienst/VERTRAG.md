@@ -952,6 +952,12 @@ Stand des Baus: abgenommen 25.11.2026. `wb-dienst` läuft unter Windows 11 (Buil
 15. **Offen: Windows Error Reporting (Projektentscheid, 25.11.2026).** Vor jeder Auslieferung unter Windows wird Windows Error Reporting für die Programme ausgeschlossen.
 16. **Offen: Mutanten der Windows-Stellen (Projektentscheid, 25.11.2026).** Das Tor `mutants` lässt `src/sys/windows.rs` aus (`rust/.cargo/mutants.toml`, `exclude_globs`), weil es hinter `cfg(windows)` steht und unter Linux nie übersetzt wird. Vor jeder Auslieferung unter Windows laufen die Mutanten dieser Stellen in der Windows-Prüfmaschine; überlebt einer, ist die Auslieferung gesperrt.
 17. **Windows-Code nur in `src/sys/windows.rs` (Projektentscheid, 25.11.2026).** Aller Windows-Code des Crates `dienst` steht in `src/sys/windows.rs`. Die Zweige `cfg(windows)` der übrigen Module rufen nur eine Funktion von dort auf oder importieren sie, ohne eigene Logik, Vergleiche oder Rechnungen; unter Unix ändert sich kein Code. Grund: Das Tor `mutants` nimmt `crates/*/src/sys/windows.rs` aus (Punkt 16), und `cargo-mutants` wertet `cfg` nicht aus. Ein Mutant hinter `cfg(windows)` in einer anderen Datei überlebt unter Linux und macht das Tor rot. Auch ein Testmodul für Windows zählt dazu: `cargo-mutants` überspringt `cfg(all(test, windows, ..))` nicht und mutiert seine Hilfsfunktionen; darum stehen die Fälle von 21a Punkt 4 in `src/sys/windows.rs`. Erlaubt außerhalb von `src/sys/` sind nur diese Ausnahmen: die beiden ganzen Dateien `rechte_windows.rs` und `loeschen_windows.rs`, die `lib.rs` mit `cfg_attr(windows, path = ..)` einsetzt (gemessen: `cargo mutants --list` führt keinen ihrer Mutanten, weil es `cfg_attr` nicht auswertet und für das Modul die Unix-Datei liest), und der Ausdruck `cfg!(windows)` in `socket_lesen` von `startdatei.rs` (Punkt 10; Linux übersetzt ihn, der Fall `socketname_mit_backslash_oder_doppelpunkt_nur_unter_windows_ungueltig` fängt ihn) samt diesem Fall. **Prüfung:** `rust/crates/dienst/tests/sys_regel.rs` liest die Quellen und meldet jede Stelle außerhalb von `src/sys/`, die nicht eine der festen kurzen Formen hat (ein `use` aus `sys`, ein Aufruf `sys::name(..)` mit Namen als Argumenten, ein Block oder eine Funktion mit genau diesem Aufruf, ein Feld vom Typ aus `sys`; die Regel steht im Kopf der Datei). Gegenprobe: Der Test baut aus den echten Quellen Fassungen mit einer eingesetzten Zeile mit Logik (Vergleich, Verzweigung, Rechnung, zweiter Aufruf, Closure, ein fremdes `use`, ein Testmodul mit Logik) und verlangt je einen Fund; in `starten.rs` eingesetzt macht die Zeile `#[cfg(windows)] const X: bool = 1 > 0;` den Test rot.
+18. **Arbeitsordner unter Windows (Nachtrag 30.11.2026, Projektentscheid, 30.11.2026).** Punkt 10 gilt für die Startdatei des Dienstes unverändert. Dieser Punkt regelt nur `arbeitsordner` und die Pfade der Start-Struktur.
+    - **Regel.** Unter Windows ist `arbeitsordner` ein Windows-Pfad nach der Regel des Vertrags `windows-einschluss` (Abschnitt „Windows-Pfad in der Startdatei“): Laufwerksbuchstabe, Doppelpunkt, `\` und mindestens ein Segment, höchstens 1024 Byte. Jedes Laufwerk ist erlaubt (`C:\…`, `D:\…`). Die Regel gilt für jede Start-Struktur, die durch `start_form` geht: das Ereignis `Starten` (Fassungen 1 und 2), die Start-Struktur eines Workers aus `anfordern` und die Start-Struktur eines Rückfalls.
+    - **Ablehnung.** Ein POSIX-Pfad (`/…`) unter Windows ist ungültig. Der Dienst lehnt den Start in `start_form` ab: Grund `start_pruefung`, Code `start.ordner_ungueltig`, Text `Arbeitsordner ungueltig` (Vertrag 1, Stufe 11). Unter Linux und macOS gilt weiter die POSIX-Regel; dort ist ein Windows-Pfad `start.ordner_ungueltig`.
+    - **Andere Pfade der Start-Struktur.** Die Start-Struktur hat außer `arbeitsordner` keinen Pfad. `marker.ordner` steht nur in der Startdatei einer Sitzung (`<kennung>/start.json`); das Crate `start` prüft ihn weiter nach der POSIX-Regel.
+    - **Startdatei des Dienstes und Startdatei der Sitzung.** Die Pfade der Startdatei des Dienstes (`socket.ordner`, `kind.argv[0]`, `kind.cwd`, `lauf.programm`, `lauf.einstellungen` und die übrigen `lauf.*`) behalten die Form `/…` nach Punkt 10. Grund: Der Dienst liest sie selbst auf dem Laufwerk seines Arbeitsordners, sie gehen nicht durch `start_form`, und dieser Entscheid ändert sie nicht. In `<kennung>/start.json` übernimmt der Dienst `arbeitsordner` unverändert aus der Start-Struktur, unter Windows also in Windows-Form; `marker.ordner` bleibt in der Form `/…`.
+    - **Fälle.** Die Fälle im Repo bleiben Byte für Byte gleich und nennen POSIX-Pfade. Das Windows-Paket setzt in seinen Kopien die Windows-Form desselben Ordners ein, auch in den Erwartungen (`rust/spec/dienst/windows/pfadform.py`, Kopf der Datei). Der Fall `di12_starten_ordner_fremde_form` nennt den Ordner in der Form des anderen Systems: im Repo `C:\…` und `D:\…`, unter Linux und macOS ungültig; das Windows-Paket setzt dafür die POSIX-Form ein, unter Windows ungültig.
 
 ### 21a. Nachtrag 25.11.2026: `Beenden`, Kindcode und Job-Objekt unter Windows
 
@@ -1312,6 +1318,7 @@ dahinter `Agenten`, wenn sich die Liste der Worker geändert hat (DI-L1 Punkt 4)
    - `name`: der Name aus `Umbenennen`, sonst der Name aus der Start-Struktur, sobald der Vertrag `start` ihn führt (L10), sonst `""`.
    - `ordner`: `arbeitsordner` der Start-Struktur; `""` für die Sitzung aus `kind`.
    - `projekt`: der Anzeigename, der letzte Bestandteil von `ordner` (`/home/a/kunde-x` ergibt `kunde-x`); `""`, wenn `ordner` leer oder `/` ist.
+     **Nachtrag 30.11.2026 (Projektentscheid, 30.11.2026), Windows:** Unter Windows trennen `\` und `/` die Bestandteile; ein Trenner am Ende zählt nicht (`C:\home\a\kunde-x\` ergibt `kunde-x`, `C:\a/b` ergibt `b`, `D:\p` ergibt `p`). Ein Ordner nur aus Laufwerk und Trenner (`C:\`) ergibt `""` wie `/`. Unter Linux und macOS trennt nur `/`; `\` bleibt ein Zeichen des Namens (`/home/a\b` ergibt `a\b`). Der Code für Windows steht in `src/sys/windows.rs` (Abschnitt 21 Punkt 17).
    - `abgestuerzt` (Wahrheitswert): nur bei `beendet`, Regel in Punkt 2.
    - `fortsetzung_von` und `fortgesetzt_als` (Kennungen): nur, wenn sie bestehen (DI-L3).
    Die Reihenfolge der Einträge bleibt die des Starts; Einträge aus dem Bestand stehen vorn in ihrer gespeicherten Reihenfolge.
@@ -2436,6 +2443,91 @@ schreiben kann, bestimmt, was der Dienst startet. Bisher war „die Startdatei g
    `eltern_zaehlen_mit_der_sticky_regel`, `eltern_zaehlen_nur_ohne_pruefmodus`. `ordner_fremd`: `fremde_startdatei_und_fremder_ordner_sind_unsicher`
    („foreign own folder“), `die_regel_an_einer_stelle`. `sticky_jeder_besitzer`: `eltern_zaehlen_mit_der_sticky_regel` („parent 1777“),
    `die_regel_an_einer_stelle`.
+
+## Nachtrag 30.11.2026: Namen der lokalen Messung in der `Startwahl`
+
+Grundlage: Vertrag 2 (`rust/spec/einstellungen/README.md`, Abschnitt „Lokale Route ohne Modell“, Stufe 18) erlaubt in Fassung 2 eine lokale
+Route mit `ziel` ohne `modell`; Vertrag 1 (`rust/spec/start/README.md`, Schritt 4a und Abschnitt „Lokale Route ohne Modell“) nimmt dann das
+Modell des Starts. Ohne `--worker` prüft „Lauf starten“ dieses Modell nicht gegen die Messung. Die Prüfung im Dienst ist darum die einzige
+Stelle; sie ist Pflicht und fail closed. Dieser Nachtrag ändert Punkt 3 des Nachtrags „Kein Modell mit `auto` als Glied und wählbare Modelle
+in der `Startwahl` (29.11.2026)“ und Punkt 3a des Nachtrags „Modellwahl beim Start (28.11.2026)“ an den unten genannten Stellen; sonst gilt
+alles unverändert. Die Regeln stehen in `rust/crates/dienst/src/namen.rs` (Speicher und Fällige), `src/rueckfall.rs`
+(`modelle_der_route`, `entscheiden`, `ohne_messung_gesperrt`) und in deren Anbindung (`dienst.rs`: `startwahl_pruefen`, `namen_da`; die Post
+`Botschaft::Namen` in `weck.rs`; `messung.rs`: `messung_da`).
+
+Eine **offene lokale Route** ist eine Route der Art `lokal` mit `ziel` und ohne `modell`. Ein **Paar** ist eine offene lokale Route mit
+einem der Harnesses `pi` oder `opencode`.
+
+1. **Quelle.** Für jedes Paar misst der Dienst das Ziel der Route mit `modellwahl::liste_fuer`, dieselbe Messung wie beim Start
+   (`GET <ziel>/models`, Namen aus `data[].id`, danach `GET /api/tags` am selben Host und Port, je Schritt 2 s; ohne Schlüssel der Route).
+   Er misst in einem eigenen Faden wie im Nachtrag „Messung im eigenen Faden (29.11.2026)“; das Ergebnis kommt als `Botschaft::Namen` über
+   den Wecksocket. Er misst nur mit dem Schlüssel `lauf.modellwahl` und nur, solange mindestens ein Betrachter verbunden ist, und zwar beim
+   Neubau der `Startwahl` (höchstens alle 2 s, `STARTWAHL_TAKT`). Je Paar läuft höchstens eine Messung zugleich. Eine neue Messung
+   eines Paars beginnt frühestens 10 s nach dem Ende seiner letzten (`NAMEN_PAUSE`). Höchstens 8 solcher Messungen laufen zugleich
+   (`NAMEN_MESSUNGEN_MAX`); ein Paar darüber wartet auf den nächsten Neubau. Diese Messungen zählen nicht zu den 8 Messungen der Starts.
+   Lässt sich kein Faden anlegen, gilt die Messung als beendet, ohne Ergebnis. Der Neubau selbst fragt nie einen Server.
+2. **Namen.** Das Feld `modelle` einer offenen lokalen Route trägt je Harness `pi` und `opencode` einen Eintrag
+   `{"harness": <name>, "namen": [<modell>…]}`, in der Reihenfolge der Harness-Tabelle (`pi`, dann `opencode`). `namen` sind die Einträge
+   der letzten fertigen Messung des Paars, die jetzt wählbar sind (`modellwahl::lage` gleich Lage 5, ohne Effort), in der Reihenfolge von
+   `data`. Die Grenzen sind die des Lesers (Vertrag `modellwahl`, Abschnitt 3): höchstens 200 Einträge, je Name 1 bis 128 Bytes aus
+   `[A-Za-z0-9._:/@+-]` ohne Token-Präfix, Doppelte verworfen. Ein Name mit `auto` als eigenem Glied (`modellwahl::fuehrt_auto`) steht nie
+   dort, und nur Einträge mit `verfuegbar` `ja` zählen.
+3. **Fail closed.** `namen` ist leer ohne fertige Messung, bei einem nicht erreichbaren Server, bei 401 oder 403, bei einer ungültigen
+   Antwort, bei einer leeren Liste, ohne wählbaren Eintrag und bei einer Messung, die mehr als 24 h zurückliegt (Lage 1). Die Seite zeigt
+   dann „kein Modell“ und sendet keinen Start. Nie steht dort `auto`, nie `null`.
+4. **Änderung.** Jede fertige Messung ersetzt die Liste ihres Paars ganz, wenn sie nicht früher begann als die gespeicherte. Das gilt auch
+   für die Messung eines Starts (Punkt 5). Eine Messung, deren Ziel nicht mehr das Ziel der Route ist, zählt nicht; eine Route, die in den
+   Einstellungen fehlt oder ein Modell bekommen hat, verliert ihre Messungen beim nächsten Neubau. Die `Startwahl` geht wie bisher nur bei
+   Änderung hinaus; nach einer fertigen Messung baut die Schleife sie sofort neu.
+5. **Start.** Ein Start ohne Merkmal Worker von `pi` oder `opencode` auf einer offenen lokalen Route nimmt nur ein Modell, das in der
+   Messung dieses Starts wählbar ist (Nachtrag „Messung im eigenen Faden“: der Start misst selbst, er nimmt nicht die Liste der
+   `Startwahl`). Die Lagen folgen `modellwahl::lage` mit dem weitergegebenen Effort:
+   - Lage 5: Der Start bleibt, wie er kam.
+   - Lage 4 (das Modell steht in der Liste, nur der Effort passt nicht): Weg (a), das Modell des Starts ohne Effort.
+   - Lagen 1 bis 3: nur Weg (b), die Wahl der Werkbank aus dieser Messung (Punkt 3a.2 des Nachtrags „Modellwahl beim Start“). Ein Name,
+     der nicht in der Liste steht, kommt so nie in die Startdatei.
+   - Sonst endet der Start mit `{"grund": <Hinweis der Lage>, "code": "modellwahl.kein_waehlbares_modell", "text": "kein waehlbares
+     Modell"}`, ohne Startdatei, ohne Ordner und ohne Kennung.
+   Die fertige Messung des Starts ersetzt danach die Liste des Paars nach Punkt 4. Die Prüfung liegt im Dienst, nicht nur in der Seite.
+   **Hinweis an den Menschen.** Nach Weg (a) oder (b) trägt der Eintrag der Sitzung in der `Sitzungsliste` das Feld `modellwahl` wie beim
+   Rückfall von `copilot` (Punkt 5 des Nachtrags „Modellwahl beim Start“), nach Weg (b) mit `"wahl": "werkbank"`, etwa
+   `{"hinweis": "modellwahl.modell_nicht_waehlbar", "weg": "ohne_effort", "wahl": "werkbank"}` für einen fremden Namen. Die Seite zeigt
+   daraus an der Sitzung „Modell von der Werkbank gewählt“ und auf Anfrage den Grund (Vertrag `seite`, Nachtrag vom 29.11.2026); die
+   Zeile der Sitzung nennt das Modell, das läuft. Ein Start mit einem Namen der Liste in Lage 5 hat kein Feld.
+   **Worker.** Ein Start mit Merkmal Worker bekommt keinen Rückfall, auch nicht auf einer offenen lokalen Route (Entscheid des Betreibers
+   vom 28.11.2026: Der Start eines Workers ohne wählbares Modell scheitert, und sein Orchestrator erhält den Fehler). Seine Startdatei behält den
+   Namen, er bekommt kein Feld `modellwahl`, und sein Kind bekommt `--worker`. „Lauf starten“ misst dann in Schritt 4b das Ziel und endet
+   bei einem Namen außerhalb der Liste mit Exitcode 69 `lauf.modell_nicht_waehlbar`, vor jeder Marke (Vertrag 1, Schritt 4b).
+   alt (Punkt 3a, „Folge“): „`pi` und `opencode` nehmen immer Weg (a).“ Das gilt jetzt nur für eine Route mit Modell.
+6. **Ohne `lauf.modellwahl`.** Ohne den Schlüssel gibt es keine Messung und keine Prüfung. Ein Start ohne Merkmal Worker von `pi` oder
+   `opencode` auf einer offenen lokalen Route endet darum sofort mit `{"grund": "modellwahl.nicht_geprueft", "code":
+   "modellwahl.kein_waehlbares_modell", "text": "kein waehlbares Modell"}`, vor der Prüfung von Vertrag 1, ohne Startdatei
+   (`ohne_messung_gesperrt`). Festlegung dieses Baus. Grund: Sonst ließe der Modellweg jedes Modell durch. Ein Worker bleibt, wie er kam;
+   „Lauf starten“ prüft ihn in Schritt 4b. Ohne den Schlüssel trägt keine Route das Feld `modelle`.
+   alt (Punkt 3a): „Ohne den Schlüssel bleibt jeder Start, wie er kam (alter Stand)“; das gilt jetzt nicht für eine offene lokale Route.
+7. **Unverändert.** Eine Route mit Modell bleibt, wie sie ist: kein Feld, keine Messung, Weg (a) wie bisher. Eine offene lokale Route gab es
+   vor dem 30.11.2026 nicht (Stufe 18 `einst.ziel_art`); kein bestehender Fall und keine bestehende Erwartung ändert sich. Die Seite
+   braucht keine Änderung: `modell_fuellen` liest jeden Harness aus `modelle`.
+   alt (Nachtrag 29.11.2026, Punkt 3): „Einen lokalen Server fragt die `Startwahl` nie: `pi` und `opencode` haben an jeder lokalen Route der
+   Fassung 2 ein festes Modell.“ Neu: Nur der Faden von Punkt 1 fragt den Server, der Neubau nie.
+8. **Gegenproben.** Jede macht den genannten Test rot; die gemessenen roten Zeilen stehen im Ergebnis des Baus.
+
+| Gegenprobe | Punkt | Mutant | Test |
+|---|---|---|---|
+| `fremdes_modell_angenommen` | 5 | `pi` nimmt auf einer offenen lokalen Route in jeder Lage Weg (a); ein fremder Name startet | `tests/lokale_namen.rs`, `ein_start_nimmt_nur_ein_gemessenes_modell` |
+| `ohne_messung_namen` | 1, 3 | der Neubau misst selbst; Namen stehen vor der ersten fertigen Messung in der `Startwahl` | `tests/lokale_namen.rs`, `die_startwahl_traegt_die_gemessenen_namen` |
+| `auto_zurueck` | 3 | eine offene lokale Route ohne Liste bekommt `auto` | Fall `di12_startwahl_lokal_ohne_messung`, `tests/lokale_namen.rs`, `die_startwahl_traegt_die_gemessenen_namen` |
+| `worker_mit_ersatz` | 5 | ein Worker bekommt den Rückfall; ein fremder Name wird ersetzt | `tests/lokale_namen.rs`, `ein_worker_mit_fremdem_namen_bekommt_keinen_ersatz` |
+
+9. **Prüfmittel.** `rust/crates/dienst/tests/lokale_namen.rs`: ein eigener `TcpListener` auf 127.0.0.1, Port 0, in OpenAI-Form
+   (`GET /v1/models` mit `data[].id`, `GET /api/tags` 404), der erst nach 1 s antwortet. `die_startwahl_traegt_die_gemessenen_namen`: die
+   erste `Startwahl` mit leeren `namen`, dann die gemessenen Namen ohne `auto`-Glied, dann eine geänderte Liste des Servers ohne Start.
+   `ein_start_nimmt_nur_ein_gemessenes_modell`: ein Name der Liste startet, wie er kam; ein fremder Name bekommt die Wahl der Werkbank;
+   ohne wählbaren Eintrag endet der Start mit `modellwahl.kein_waehlbares_modell`; dazu das Feld `modellwahl` der `Sitzungsliste` je Fall.
+   `ein_worker_mit_fremdem_namen_bekommt_keinen_ersatz`: der Worker von Punkt 5; Schritt 4b selbst prüft
+   `crates/lauf/src/ablauf/tests.rs`, `step_4b_checks_the_model_of_the_start_at_a_route_without_a_model`. `ohne_modellwahl_kein_start`: Punkt 6. Einheitstests in
+   `namen.rs`. Fälle (neue Dateien): `di12_startwahl_lokal_ohne_messung` (Ziel ohne Server, `namen` leer) und
+   `di12_starten_lokal_ohne_messung` (ein Start von `pi` auf dieser Route endet mit `modellwahl.kein_waehlbares_modell`).
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

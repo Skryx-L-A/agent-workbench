@@ -4,7 +4,17 @@
 //! nor `--reasoning-effort`, not even the fallback `none`. Every other harness keeps the model as a required field.
 
 use einstellungen::lesen as lesen_einstellungen;
-use start::{Startform, copilot_argv, effort, lesen_anfrage, lesen_datei, pruefen, schreiben};
+use start::{Startform, copilot_argv, effort, pruefen, schreiben};
+
+/// The cases of this file use POSIX paths: the rule is named, so the tests do not depend on the system they run on.
+fn posix_anfrage(bytes: &[u8]) -> Result<start::Startanfrage, start::Fehler> {
+    start::lesen_anfrage_nach(bytes, start::Pfadform::Posix)
+}
+
+/// The cases of this file use POSIX paths: the rule is named, so the tests do not depend on the system they run on.
+fn posix_datei(bytes: &[u8]) -> Result<start::Startdatei, start::Fehler> {
+    start::lesen_datei_nach(bytes, start::Pfadform::Posix)
+}
 
 const OHNE_BLOCK: &str = r#"{"fassung":2,"klassen":["oeffentlich","intern","kundendaten"],"vorgabestufe":"kundendaten",
 "routen":[{"schluessel":"cloud-beispiel","art":"cloud","klasse":"intern","netzziele":[]},
@@ -27,7 +37,7 @@ fn datei(harness: &str, modell: Option<&str>, effort: &str) -> String {
 }
 
 fn code(text: &str) -> &'static str {
-    match lesen_datei(text.as_bytes()) {
+    match posix_datei(text.as_bytes()) {
         Ok(_) => "gueltig",
         Err(f) => f.code(),
     }
@@ -38,7 +48,7 @@ fn copilot_without_a_model_and_without_an_effort_gets_neither_option() {
     let einst = lesen_einstellungen(OHNE_BLOCK.as_bytes()).expect("settings");
     for modell in [Some("null"), None] {
         let text = datei("copilot", modell, "null");
-        let start = lesen_datei(text.as_bytes()).unwrap_or_else(|f| panic!("{text}: {f}"));
+        let start = posix_datei(text.as_bytes()).unwrap_or_else(|f| panic!("{text}: {f}"));
         assert_eq!(start.modell(), "", "{text}");
         assert_eq!(effort(&start, &einst), None, "{text}");
         pruefen(&start, &einst).unwrap_or_else(|f| panic!("{text}: {f}"));
@@ -61,11 +71,11 @@ fn copilot_without_a_model_and_without_an_effort_gets_neither_option() {
         let geschrieben = schreiben(&start);
         let zurueck = String::from_utf8(geschrieben.clone()).expect("UTF-8");
         assert!(zurueck.contains("\"modell\":null"), "{zurueck}");
-        assert_eq!(lesen_datei(&geschrieben), Ok(start));
+        assert_eq!(posix_datei(&geschrieben), Ok(start));
     }
     // with a model the fallback `none` stays
     let text = datei("copilot", Some("\"gpt-6-luna\""), "null");
-    let start = lesen_datei(text.as_bytes()).expect("start");
+    let start = posix_datei(text.as_bytes()).expect("start");
     assert_eq!(effort(&start, &einst), Some("none"));
     assert_eq!(
         copilot_argv(start.modell(), &[], "/x")[..3],
@@ -80,7 +90,7 @@ fn a_request_of_copilot_may_leave_out_the_model_in_both_versions() {
         r#"{"fassung":1,"harness":"copilot","route":"cloud-beispiel","kunde":null,"arbeitsordner":"/heim/beispiel/p"}"#,
         r#"{"fassung":2,"harness":"copilot","route":"cloud-beispiel","kunde":null,"arbeitsordner":"/heim/beispiel/p","effort":null,"name":null}"#,
     ] {
-        let anfrage = lesen_anfrage(text.as_bytes()).unwrap_or_else(|f| panic!("{text}: {f}"));
+        let anfrage = posix_anfrage(text.as_bytes()).unwrap_or_else(|f| panic!("{text}: {f}"));
         assert_eq!(anfrage.modell(), "", "{text}");
     }
 }
@@ -107,7 +117,7 @@ fn only_copilot_may_leave_out_the_model_and_only_without_an_effort() {
         "start.effort_form"
     );
     assert_eq!(
-        lesen_datei(datei("copilot", None, "\"low\"").as_bytes()).map_err(|f| f.to_string()),
+        posix_datei(datei("copilot", None, "\"low\"").as_bytes()).map_err(|f| f.to_string()),
         Err("start.effort_ohne_modell: Effort ohne Modell".to_owned())
     );
     // every other harness keeps the model as a required field
@@ -147,7 +157,7 @@ fn without_a_model_a_limit_that_makes_an_effort_choosable_refuses_the_start() {
         1,
     );
     let einst = lesen_einstellungen(mit_grenze.as_bytes()).expect("settings");
-    let start = lesen_datei(datei("copilot", None, "null").as_bytes()).expect("start");
+    let start = posix_datei(datei("copilot", None, "null").as_bytes()).expect("start");
     assert_eq!(
         pruefen(&start, &einst).map_err(|f| f.code()),
         Err("start.effort_grenze")

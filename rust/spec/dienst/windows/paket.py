@@ -4,8 +4,9 @@
   python3 -I -B paket.py --pruefe     applies every replacement in memory and checks nicht_anwendbar.json; writes nothing
 
 The sources stay unchanged: `rust/crates/dienst/tests/werkzeug/` (check client, runner, reference decoder, settings) and the cases
-`tests/faelle/` with `tests/erwartet/`. The package holds byte-for-byte copies of the cases, the expectations, the decoder and the
-settings, and the Windows copies `pruefclient_win.py` and `test_aussen_win.py` made by the replacements below, together with
+`tests/faelle/` with `tests/erwartet/`. The package holds byte-for-byte copies of the decoder and the settings, the cases and the
+expectations with every working folder in Windows form (`pfadform.py`, contract section 21 point 18; every other case byte for byte),
+and the Windows copies `pruefclient_win.py` and `test_aussen_win.py` made by the replacements below, together with
 `win_anpassung.py`, `nicht_anwendbar.json` and `lauf.ps1` from this folder. Exit 0 done, 1 a replacement or the list does not fit,
 2 call error.
 """
@@ -16,6 +17,7 @@ from pathlib import Path
 
 HIER = Path(__file__).resolve().parent
 sys.path.insert(0, str(HIER))
+import pfadform  # noqa: E402
 import winpaket  # noqa: E402
 
 CRATE_TESTS = HIER.parent.parent.parent / "crates" / "dienst" / "tests"
@@ -158,12 +160,13 @@ def bauen(ziel: Path | None) -> int:
         pc = pruefclient_windows((WERKZEUG / "pruefclient.py").read_text(encoding="utf-8"))
         ta = winpaket.laeufer_windows((WERKZEUG / "test_aussen.py").read_text(encoding="utf-8"), "DI", "dl-")
         na = winpaket.liste_pruefen(HIER / "nicht_anwendbar.json", CRATE_TESTS / "faelle")
+        pf = pfadform.satz_abbilden(CRATE_TESTS, None, True)
     except winpaket.Passt as e:
         print("paket.py: passt nicht: %s" % e, file=sys.stderr)
         return 1
     faelle = sorted(p.stem for p in (CRATE_TESTS / "faelle").glob("*.json"))
     if ziel is None:
-        print("paket.py --pruefe: %d Faelle, davon %d nicht anwendbar; alle Ersetzungen passen" % (len(faelle), len(na)))
+        print("paket.py --pruefe: %d Faelle, davon %d nicht anwendbar; alle Ersetzungen passen; %s" % (len(faelle), len(na), pfadform.zeile(pf)))
         return 0
     ziel.mkdir(parents=True)
     winpaket.schreiben(ziel, "pruefclient_win.py", pc)
@@ -174,7 +177,8 @@ def bauen(ziel: Path | None) -> int:
     n += winpaket.kopieren(WERKZEUG / "einstellungen", ziel / "einstellungen")
     n += winpaket.kopieren(CRATE_TESTS / "faelle", ziel / "aussentests" / "faelle")
     n += winpaket.kopieren(CRATE_TESTS / "erwartet", ziel / "aussentests" / "erwartet")
-    print("paket.py: %s: %d Faelle, davon %d nicht anwendbar, %d Dateien kopiert" % (ziel, len(faelle), len(na), n))
+    pfadform.satz_abbilden(CRATE_TESTS, ziel / "aussentests", True)
+    print("paket.py: %s: %d Faelle, davon %d nicht anwendbar, %d Dateien kopiert; %s" % (ziel, len(faelle), len(na), n, pfadform.zeile(pf)))
     return 0
 
 

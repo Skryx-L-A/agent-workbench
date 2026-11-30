@@ -458,7 +458,8 @@ fn copilot_without_a_model_gets_neither_the_model_nor_an_effort() {
         r#"{"fassung":2,"sitzung":"s-2","harness":"copilot","route":"cloud-beispiel","kunde":null,"arbeitsordner":"/heim/beispiel/p","effort":null,"name":null,"fortsetzung_von":null}"#,
         r#"{"fassung":1,"sitzung":"s-2","harness":"copilot","route":"cloud-beispiel","kunde":null,"arbeitsordner":"/heim/beispiel/p"}"#,
     ] {
-        let start = start::lesen_datei(text.as_bytes()).unwrap_or_else(|f| panic!("{text}: {f}"));
+        let start = start::lesen_datei_nach(text.as_bytes(), start::Pfadform::Posix)
+            .unwrap_or_else(|f| panic!("{text}: {f}"));
         let effort = start::effort(&start, &einst);
         assert_eq!(effort, None, "{text}");
         let a = argv(
@@ -524,8 +525,9 @@ fn copilot_with_a_left_out_effort_keeps_the_model_without_an_effort_option() {
     )
     .expect("settings");
     // stage 18 checks the left-out effort as `medium`, which the CLI then sends, so the limit allows it
-    let start = start::lesen_datei(
+    let start = start::lesen_datei_nach(
         br#"{"fassung":2,"sitzung":"s-2","harness":"copilot","modell":"gpt-6-luna","route":"cloud-beispiel","kunde":null,"arbeitsordner":"/heim/beispiel/p","effort":"weglassen","name":null,"fortsetzung_von":null}"#,
+        start::Pfadform::Posix,
     )
     .expect("start");
     start::pruefen(&start, &einst).expect("valid");

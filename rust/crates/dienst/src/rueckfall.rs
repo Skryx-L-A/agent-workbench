@@ -93,18 +93,27 @@ fn liste(
 /// The field `modelle` of a route without a model in `Startwahl` (contract `dienst`, DI12 point 10, Nachtrag 29.11.2026): per harness
 /// of the kind of the route whose list is read without a measurement (`copilot`, the file of the holder below `heim`), the names
 /// of its list that are waehlbar now (`modellwahl::lage`, lage 5, without an effort), in the order of the list. Never a name with
-/// `auto` as a part of its own (the reader never calls one waehlbar). A local server is never asked here: the loop sends
-/// `Startwahl`, and `pi` and `opencode` have a fixed model on every local route of version 2.
-pub(crate) fn modelle_der_route(route: &einstellungen::Route, heim: &std::path::Path) -> Value {
+/// `auto` as a part of its own (the reader never calls one waehlbar). A local server is never asked here: at an open local route
+/// (`namen::offen`) `pi` and `opencode` take the names of the last finished measurement of their pair from `gemessen` (Nachtrag
+/// 30.11.2026, points 2 and 3); at any other route they have no entry.
+pub(crate) fn modelle_der_route(
+    route: &einstellungen::Route,
+    heim: &std::path::Path,
+    gemessen: &crate::namen::Namen,
+) -> Value {
     let jetzt = jetzt_ms();
+    let offen = crate::namen::offen(route);
     let eintraege: Vec<Value> = crate::starten::HARNESS
         .iter()
         .filter(|(h, _, art)| {
             *art == route.art()
                 && modellwahl::anbieter(h).is_some()
-                && modellwahl::lokal::Lokal::aus(h).is_none()
+                && (offen || !crate::namen::lokal_gemessen(h))
         })
         .map(|(h, _, _)| {
+            if crate::namen::lokal_gemessen(h) {
+                return json!({"harness": h, "namen": gemessen.namen(route, h, jetzt)});
+            }
             let l = liste(h, route, heim, jetzt);
             let namen: Vec<&str> = l
                 .as_ref()
@@ -125,7 +134,7 @@ pub(crate) fn modelle_der_route(route: &einstellungen::Route, heim: &std::path::
 }
 
 /// The list of a start and the time of the rule it was read at (the time of the start of a measurement).
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Gemessen {
     pub(crate) liste: Option<modellwahl::Liste>,
     pub(crate) jetzt: i64,
@@ -143,6 +152,23 @@ pub(crate) struct Messung {
 }
 
 impl Messung {
+    /// The measurement of `harness` at `route` for the names of `Startwahl` (Nachtrag 30.11.2026, point 1), with the time of the
+    /// rule now; `None` for a harness without a local measurement or a route without a target.
+    pub(crate) fn neu(
+        harness: &str,
+        route: &einstellungen::Route,
+        heim: &std::path::Path,
+    ) -> Option<Messung> {
+        modellwahl::lokal::Lokal::aus(harness)?;
+        route.ziel()?;
+        Some(Messung {
+            harness: harness.to_owned(),
+            route: route.clone(),
+            heim: heim.to_path_buf(),
+            jetzt: jetzt_ms(),
+        })
+    }
+
     /// Measures (`modellwahl::liste_fuer`, up to 2 s per step, two steps).
     pub(crate) fn messen(&self) -> Gemessen {
         Gemessen {
@@ -307,7 +333,10 @@ pub(crate) fn entscheiden(
         weg,
         werkbank,
     };
-    if a_tragfaehig(harness) && !ohne_wahl {
+    // SECURITY, fail closed (Nachtrag 30.11.2026, point 5): at an open local route "Lauf starten" passes the model of the start
+    // without a check, so way (a) holds there only in lage 4 (the model is in the measurement, only the effort does not fit)
+    let a_hier = !crate::namen::offen(route) || lage == Lage::EffortNichtWaehlbar;
+    if a_tragfaehig(harness) && !ohne_wahl && a_hier {
         return Ok(Some((
             in_form(start, fassung, harness, &modell, weg),
             hinweis_von(false),
@@ -333,6 +362,15 @@ pub(crate) fn entscheiden(
             text: text_zu(KEIN_WAEHLBARES_MODELL).to_owned(),
         }),
     }
+}
+
+/// Whether a start by the human ends without `lauf.modellwahl` (Nachtrag 30.11.2026, point 6): `pi` or `opencode` on an open local
+/// route. Without the key there is no measurement and no check, and "Lauf starten" would pass any model of the start (fail closed).
+pub(crate) fn ohne_messung_gesperrt(anfrage: &Startanfrage, einst: &Einstellungen) -> bool {
+    crate::namen::lokal_gemessen(anfrage.harness())
+        && einst
+            .route(anfrage.route())
+            .is_some_and(crate::namen::offen)
 }
 
 /// The result of the fallback for the way of `Starten`: the decision, or the measurement it waits for.
@@ -362,6 +400,13 @@ impl crate::dienst::Dienst {
             .lauf
             .as_ref()
             .and_then(|l| l.modellwahl_heim.as_deref());
+        if heim.is_none() && !worker && ohne_messung_gesperrt(anfrage, einst) {
+            return Vorlauf::Fertig(Err(Abgelehnt {
+                grund: "modellwahl.nicht_geprueft".to_owned(),
+                code: KEIN_WAEHLBARES_MODELL.to_owned(),
+                text: text_zu(KEIN_WAEHLBARES_MODELL).to_owned(),
+            }));
+        }
         let (Some(heim), false) = (heim, worker) else {
             return Vorlauf::Fertig(Ok((anfrage.clone(), None)));
         };

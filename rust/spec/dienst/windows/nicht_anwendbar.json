@@ -35,6 +35,16 @@
       "fall": "dil5_bestand_modus_offen",
       "grund": "nutzt lauf.bestand, das der Dienst unter Windows mit 'wb-dienst: lauf.bestand nur unter Unix' ablehnt",
       "quelle": "Abschnitt 21d Punkt 6 (b), Projektentscheid 29.11.2026"
+    },
+    {
+      "fall": "di1a_start_schreibbar",
+      "grund": "Eigner der Startdatei unter Windows: DACL-Pruefung im Planpunkt lauf unter Windows (Vertrag DI1a Punkt 6)",
+      "quelle": "Nachtrag 30.11.2026 DI1a Punkt 6"
+    },
+    {
+      "fall": "di1a_start_ordner_offen",
+      "grund": "Eigner der Startdatei unter Windows: DACL-Pruefung im Planpunkt lauf unter Windows (Vertrag DI1a Punkt 6)",
+      "quelle": "Nachtrag 30.11.2026 DI1a Punkt 6"
     }
   ]
 }

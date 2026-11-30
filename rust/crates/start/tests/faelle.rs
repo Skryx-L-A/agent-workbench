@@ -10,7 +10,17 @@ use std::path::{Path, PathBuf};
 
 use einstellungen::lesen as lesen_einstellungen;
 use serde_json::Value;
-use start::{lesen_anfrage, lesen_datei, pruefen, schreiben};
+use start::{pruefen, schreiben};
+
+/// The cases of this file use POSIX paths: the rule is named, so the tests do not depend on the system they run on.
+fn posix_anfrage(bytes: &[u8]) -> Result<start::Startanfrage, start::Fehler> {
+    start::lesen_anfrage_nach(bytes, start::Pfadform::Posix)
+}
+
+/// The cases of this file use POSIX paths: the rule is named, so the tests do not depend on the system they run on.
+fn posix_datei(bytes: &[u8]) -> Result<start::Startdatei, start::Fehler> {
+    start::lesen_datei_nach(bytes, start::Pfadform::Posix)
+}
 
 /// Decodes standard base 64; padding ends the input.
 fn base64_decode(text: &str) -> Vec<u8> {
@@ -76,9 +86,9 @@ fn check_case(case_path: &Path, expected_path: &Path) -> Option<String> {
     let bytes = case_bytes(&case);
     let ergebnis = match case["form"].as_str() {
         Some("anfrage") => {
-            lesen_anfrage(&bytes).and_then(|anfrage| pruefen(&anfrage, &einstellungen))
+            posix_anfrage(&bytes).and_then(|anfrage| pruefen(&anfrage, &einstellungen))
         }
-        Some("datei") => lesen_datei(&bytes).and_then(|datei| pruefen(&datei, &einstellungen)),
+        Some("datei") => posix_datei(&bytes).and_then(|datei| pruefen(&datei, &einstellungen)),
         other => return Some(format!("unknown form {other:?}")),
     };
     match (expected["gueltig"].as_bool(), ergebnis) {
@@ -146,11 +156,11 @@ fn a_written_start_file_reads_back_unchanged() {
         if case["form"].as_str() != Some("datei") {
             continue;
         }
-        let Ok(datei) = lesen_datei(&case_bytes(&case)) else {
+        let Ok(datei) = posix_datei(&case_bytes(&case)) else {
             continue;
         };
         let geschrieben = schreiben(&datei);
-        let wieder = lesen_datei(&geschrieben)
+        let wieder = posix_datei(&geschrieben)
             .unwrap_or_else(|fehler| panic!("written file rejected: {fehler}"));
         assert_eq!(wieder, datei, "{}", case_path.display());
         assert_eq!(wieder.sitzung(), datei.sitzung());

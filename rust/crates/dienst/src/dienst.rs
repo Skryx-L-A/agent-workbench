@@ -273,6 +273,8 @@ pub struct Dienst {
     pub(crate) messend: BTreeMap<u64, crate::messung::Messstart>,
     /// The numbers of the measurements handed out so far.
     pub(crate) messung_folge: u64,
+    /// The measurements of the open local routes for `Startwahl` (`namen.rs`).
+    pub(crate) namen: crate::namen::Namen,
     /// What the service knows of the requests of the point.
     stelle_stand: crate::stelle::Stand,
     halt: Arc<AtomicBool>,
@@ -492,6 +494,7 @@ impl Dienst {
             wartend: BTreeMap::new(),
             messend: BTreeMap::new(),
             messung_folge: 0,
+            namen: crate::namen::Namen::default(),
             stelle_stand: crate::stelle::Stand::default(),
             halt: Arc::new(AtomicBool::new(false)),
             runden: Arc::new(AtomicU64::new(0)),
@@ -716,6 +719,7 @@ impl Dienst {
             match botschaft {
                 Botschaft::Lokal(neu) => self.lokal_aufnehmen(neu),
                 Botschaft::Messung(nr, gemessen) => self.messung_da(nr, *gemessen),
+                Botschaft::Namen(paar, ziel, gemessen) => self.namen_da(paar, *ziel, *gemessen),
             }
         }
     }
@@ -1930,7 +1934,7 @@ impl Dienst {
     /// The message `Startwahl` (DI12 point 10): what the page needs for the start form, read from `lauf.einstellungen`. `nur` is
     /// the viewer that just connected; if the content differs from the last one that went out, every viewer gets it. With
     /// `nur_geaendert` nothing goes out when the content is the same. A file that cannot be read gives no message.
-    fn startwahl_senden(&mut self, nur: Option<u64>, nur_geaendert: bool) {
+    pub(crate) fn startwahl_senden(&mut self, nur: Option<u64>, nur_geaendert: bool) {
         let Some(lauf) = &self.cfg.lauf else {
             return;
         };
@@ -1942,14 +1946,16 @@ impl Dienst {
 
     /// With `lauf.modellwahl` and a viewer: at most every [`STARTWAHL_TAKT`] the loop builds `Startwahl` again and sends it when it
     /// changed, so a new list of the holder reaches the page (DI12 point 10, Nachtrag 29.11.2026). It reads two files, the settings and
-    /// the list of `copilot`; it never asks a server.
+    /// the list of `copilot`; it never asks a server. It starts the measurements of the open local routes that are due, each in a
+    /// thread of its own (Nachtrag 30.11.2026, point 1).
     fn startwahl_pruefen(&mut self) {
-        let mit_heim = self
-            .cfg
-            .lauf
-            .as_ref()
-            .is_some_and(|l| l.modellwahl_heim.is_some());
-        if !mit_heim || self.betrachter.is_empty() {
+        let Some(lauf) = &self.cfg.lauf else {
+            return;
+        };
+        let Some(heim) = lauf.modellwahl_heim.clone() else {
+            return;
+        };
+        if self.betrachter.is_empty() {
             return;
         }
         let jetzt = Instant::now();
@@ -1957,7 +1963,47 @@ impl Dienst {
             return;
         }
         self.startwahl_geprueft = Some(jetzt);
-        self.startwahl_senden(None, true);
+        let Some(einst) = einstellungen_laden(&lauf.einstellungen) else {
+            return;
+        };
+        self.namen_messen(&einst, Path::new(&heim), jetzt);
+        self.startwahl_aus(&einst, None, true);
+    }
+
+    /// Starts each measurement of a pair that is due (`namen::Namen::faellige`) in a thread; its result comes back as
+    /// [`Botschaft::Namen`]. A thread that cannot be made ends the measurement without a result.
+    fn namen_messen(&mut self, einst: &Einstellungen, heim: &Path, jetzt: Instant) {
+        for (paar, ziel, messung) in self.namen.faellige(einst, heim, jetzt) {
+            let wecker = self.wecker.clone();
+            let p = paar.clone();
+            let faden = std::thread::Builder::new()
+                .name("namen".to_owned())
+                .spawn(move || {
+                    // the loop is gone (the end of the service): the result goes nowhere
+                    let _ = wecker.senden(Botschaft::Namen(
+                        p,
+                        Box::new(ziel),
+                        Box::new(messung.messen()),
+                    ));
+                });
+            if faden.is_err() {
+                self.namen.beendet(&paar, Instant::now());
+            }
+        }
+    }
+
+    /// The result of the measurement of `paar` (Nachtrag 30.11.2026, point 4): it replaces the stored one unless it began earlier,
+    /// and `Startwahl` goes out at once when its content changed.
+    fn namen_da(
+        &mut self,
+        paar: crate::namen::Paar,
+        ziel: einstellungen::Ziel,
+        gemessen: crate::rueckfall::Gemessen,
+    ) {
+        self.namen.beendet(&paar, Instant::now());
+        if self.namen.ersetzen(paar, ziel, gemessen) {
+            self.startwahl_senden(None, true);
+        }
     }
 
     /// `Startwahl` from settings that are read already (see `startwahl_senden`).
@@ -1968,7 +2014,7 @@ impl Dienst {
             .as_ref()
             .and_then(|l| l.modellwahl_heim.as_deref())
             .map(Path::new);
-        let inhalt = startwahl_von(einst, heim);
+        let inhalt = startwahl_von(einst, heim, &self.namen);
         let gleich = self.startwahl_letzt.as_ref() == Some(&inhalt);
         if nur_geaendert && gleich {
             return;

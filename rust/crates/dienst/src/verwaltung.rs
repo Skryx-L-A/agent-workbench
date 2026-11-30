@@ -70,8 +70,13 @@ pub(crate) fn name_gueltig(name: &str) -> bool {
     (1..=NAME_MAX).contains(&zahl) && !name.chars().any(steuer) && name.trim() == name
 }
 
-/// DI-L5 point 1: the display name is the last part of the working folder; `""` for `""` and `/`.
+/// DI-L5 point 1: the display name is the last part of the working folder; `""` for `""` and `/`. Under Linux and macOS only `/`
+/// separates and `\` is a character of the name; under Windows `\` and `/` separate (`crate::sys::projekt_von`).
 pub(crate) fn projekt_von(ordner: &str) -> &str {
+    #[cfg(windows)]
+    if let Some(projekt) = crate::sys::projekt_von(ordner) {
+        return projekt;
+    }
     let ohne = ordner.trim_end_matches('/');
     ohne.rsplit('/').next().unwrap_or("")
 }
@@ -417,6 +422,13 @@ mod tests {
         assert_eq!(projekt_von("/"), "");
         assert_eq!(projekt_von(""), "");
         assert_eq!(projekt_von("/x"), "x");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unter_unix_ist_der_backslash_ein_zeichen_des_namens() {
+        assert_eq!(projekt_von("/home/a\\b"), "a\\b");
+        assert_eq!(projekt_von("C:\\home\\a"), "C:\\home\\a");
     }
 
     fn karte(wert: &Value) -> Map<String, Value> {

@@ -4408,7 +4408,7 @@ mod dienst_tests {
         .expect("service");
         // each start carries an identifier of its own (contract `dienst`, Nachtrag "Die Start-Kennung ist Pflicht"): the second
         // start is a new start, not a repeat of the refused first
-        let start = json!({"fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": "k-beispiel", "arbeitsordner": "/Windows"});
+        let start = json!({"fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": "k-beispiel", "arbeitsordner": "C:\\Windows"});
         let erstes = json!({"art": "Starten", "kennung": "1".repeat(32), "start": start});
         let zweites = json!({"art": "Starten", "kennung": "2".repeat(32), "start": start});
         verweigern(true);
@@ -6473,5 +6473,39 @@ mod l9 {
                 "an error without a handle"
             );
         }
+    }
+}
+
+/// DI-L5 point 1 under Windows (contract `dienst`): the display name is the last part of the working folder, where `\` and `/`
+/// separate and separators at the end do not count; a drive alone (`C:\`) gives `""` like `/`. Always `Some`; the `Option`
+/// keeps the Unix code of `verwaltung::projekt_von` reachable.
+// the caller in `verwaltung.rs` takes `Some` as the name and falls through to the Unix code on `None`; Windows always has a name
+#[allow(clippy::unnecessary_wraps)]
+pub(crate) fn projekt_von(ordner: &str) -> Option<&str> {
+    let trenner = |c: char| c == '\\' || c == '/';
+    let ohne = ordner.trim_end_matches(trenner);
+    let name = ohne.rsplit(trenner).next().unwrap_or("");
+    let laufwerk = name.len() == ohne.len()
+        && name.len() == 2
+        && name.ends_with(':')
+        && name.starts_with(|c: char| c.is_ascii_alphabetic());
+    Some(if laufwerk { "" } else { name })
+}
+
+#[cfg(test)]
+mod projekt_tests {
+    use super::projekt_von;
+
+    #[test]
+    fn das_projekt_trennt_unter_windows_an_backslash_und_schraegstrich() {
+        assert_eq!(projekt_von("C:\\home\\a\\kunde-x"), Some("kunde-x"));
+        assert_eq!(projekt_von("C:\\home\\a\\kunde-x\\"), Some("kunde-x"));
+        assert_eq!(projekt_von("D:\\p"), Some("p"));
+        assert_eq!(projekt_von("C:\\"), Some(""));
+        assert_eq!(projekt_von("C:\\a/b"), Some("b"));
+        assert_eq!(projekt_von("/home/a/kunde-x"), Some("kunde-x"));
+        assert_eq!(projekt_von("/"), Some(""));
+        assert_eq!(projekt_von(""), Some(""));
+        assert_eq!(projekt_von("x\\C:"), Some("C:"));
     }
 }

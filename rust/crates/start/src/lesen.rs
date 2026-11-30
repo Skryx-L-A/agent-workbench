@@ -3,6 +3,7 @@
 //!
 //! As in the settings reader, every check records its violation and the lowest stage wins.
 
+use einschluss::konfig_windows::windows_pfad::ist_windows_pfad;
 use einstellungen::json::{self, Wert, feld};
 
 use crate::form::{Felder, harness_art, ist_marker_liste};
@@ -58,21 +59,70 @@ const NAME_MAX: usize = 64;
 const COPILOT_OHNE_MODELL: &str = "copilot";
 const EFFORT_MAX: usize = 16;
 
-/// Reads a request of the view. The bytes must not carry `sitzung`.
+/// The rule for the path of `arbeitsordner`: the rule of the system that reads the start. Contract 1 knows POSIX paths;
+/// under Windows the rule of the contract `windows-einschluss` for Windows paths holds instead, and a POSIX path under
+/// Windows and a Windows path under Linux or macOS break stage 11 (`start.ordner_ungueltig`). The rule is a value, so
+/// that both sides are tested on every system; only [`Pfadform::dieses_system`] depends on the build target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pfadform {
+    /// An absolute, normalized POSIX path (Linux and macOS).
+    Posix,
+    /// A Windows path as `einschluss::konfig_windows::windows_pfad::ist_windows_pfad` defines it.
+    Windows,
+}
+
+impl Pfadform {
+    /// The rule of the system this program is built for.
+    #[must_use]
+    pub const fn dieses_system() -> Self {
+        if cfg!(windows) {
+            Self::Windows
+        } else {
+            Self::Posix
+        }
+    }
+
+    fn ist_ordner(self, text: &str) -> bool {
+        match self {
+            Self::Posix => ist_ordner(text),
+            Self::Windows => ist_windows_pfad(text),
+        }
+    }
+}
+
+/// Reads a request of the view. The bytes must not carry `sitzung`. `arbeitsordner` follows the path rule of this system
+/// ([`Pfadform::dieses_system`]).
 ///
 /// # Errors
 /// Returns the [`Fehler`] of the lowest stage of contract 1 that the request violates.
 pub fn lesen_anfrage(bytes: &[u8]) -> Result<Startanfrage, Fehler> {
-    let roh = lesen(bytes, false)?;
+    lesen_anfrage_nach(bytes, Pfadform::dieses_system())
+}
+
+/// Like [`lesen_anfrage`], with the path rule as an argument.
+///
+/// # Errors
+/// Returns the [`Fehler`] of the lowest stage of contract 1 that the request violates.
+pub fn lesen_anfrage_nach(bytes: &[u8], pfadform: Pfadform) -> Result<Startanfrage, Fehler> {
+    let roh = lesen(bytes, false, pfadform)?;
     Ok(Startanfrage { felder: roh.felder })
 }
 
-/// Reads a start file of the service. The bytes must carry `sitzung`.
+/// Reads a start file of the service. The bytes must carry `sitzung`. `arbeitsordner` follows the path rule of this
+/// system ([`Pfadform::dieses_system`]).
 ///
 /// # Errors
 /// Returns the [`Fehler`] of the lowest stage of contract 1 that the file violates.
 pub fn lesen_datei(bytes: &[u8]) -> Result<Startdatei, Fehler> {
-    let roh = lesen(bytes, true)?;
+    lesen_datei_nach(bytes, Pfadform::dieses_system())
+}
+
+/// Like [`lesen_datei`], with the path rule as an argument.
+///
+/// # Errors
+/// Returns the [`Fehler`] of the lowest stage of contract 1 that the file violates.
+pub fn lesen_datei_nach(bytes: &[u8], pfadform: Pfadform) -> Result<Startdatei, Fehler> {
+    let roh = lesen(bytes, true, pfadform)?;
     Ok(Startdatei {
         sitzung: roh.sitzung,
         felder: roh.felder,
@@ -89,7 +139,7 @@ struct Roh {
     fortsetzung_von: Option<String>,
 }
 
-fn lesen(bytes: &[u8], datei: bool) -> Result<Roh, Fehler> {
+fn lesen(bytes: &[u8], datei: bool, pfadform: Pfadform) -> Result<Roh, Fehler> {
     if bytes.len() > GROESSE_MAX {
         return Err(Fehler::ZuGross);
     }
@@ -98,7 +148,7 @@ fn lesen(bytes: &[u8], datei: bool) -> Result<Roh, Fehler> {
         return Err(Fehler::JsonUngueltig);
     };
     let mut befund = Befund::default();
-    let roh = formlesen(&felder, datei, &mut befund);
+    let roh = formlesen(&felder, datei, pfadform, &mut befund);
     befund.ergebnis()?;
     Ok(roh)
 }
@@ -121,7 +171,12 @@ impl Befund {
     }
 }
 
-fn formlesen(felder: &[(String, Wert)], datei: bool, befund: &mut Befund) -> Roh {
+fn formlesen(
+    felder: &[(String, Wert)],
+    datei: bool,
+    pfadform: Pfadform,
+    befund: &mut Befund,
+) -> Roh {
     if !datei && feld(felder, "sitzung").is_some() {
         befund.melde(Fehler::SitzungNichtErlaubt);
     }
@@ -159,7 +214,7 @@ fn formlesen(felder: &[(String, Wert)], datei: bool, befund: &mut Befund) -> Roh
     let route = kennung(felder, "route", befund).unwrap_or_default();
     let kunde = kunde(felder, befund);
     let modell = modell(felder, harness, befund).unwrap_or_default();
-    let arbeitsordner = ordner(felder, befund).unwrap_or_default();
+    let arbeitsordner = ordner(felder, pfadform, befund).unwrap_or_default();
     let marker = if datei { marker(felder, befund) } else { None };
     let mut fortsetzung_von = None;
     let mut effort = None;
@@ -324,9 +379,13 @@ fn modell<'a>(felder: &'a [(String, Wert)], harness: &str, befund: &mut Befund) 
     Some(t)
 }
 
-fn ordner<'a>(felder: &'a [(String, Wert)], befund: &mut Befund) -> Option<&'a str> {
+fn ordner<'a>(
+    felder: &'a [(String, Wert)],
+    pfadform: Pfadform,
+    befund: &mut Befund,
+) -> Option<&'a str> {
     let t = text(felder, "arbeitsordner", befund)?;
-    if !ist_ordner(t) {
+    if !pfadform.ist_ordner(t) {
         befund.melde(Fehler::OrdnerUngueltig);
     }
     Some(t)

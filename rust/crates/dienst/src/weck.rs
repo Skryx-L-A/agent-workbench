@@ -18,6 +18,12 @@ pub(crate) enum Botschaft {
     Lokal(crate::lokal::Neu),
     /// The thread of a measurement (`messung.rs`): the number of the start that waits for it and the list it measured.
     Messung(u64, Box<crate::rueckfall::Gemessen>),
+    /// The thread of a measurement of a pair for `Startwahl` (`namen.rs`): the pair, the target it measured and the list.
+    Namen(
+        crate::namen::Paar,
+        Box<einstellungen::Ziel>,
+        Box<crate::rueckfall::Gemessen>,
+    ),
 }
 
 /// The sending side: any thread may hold a copy.

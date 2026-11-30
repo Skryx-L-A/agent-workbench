@@ -3,7 +3,12 @@
 
 use einstellungen::{Einstellungen, lesen as lesen_einstellungen};
 use serde_json::{Value, json};
-use start::{COPILOT_RUECKFALL, effort, lesen_anfrage, pruefen};
+use start::{COPILOT_RUECKFALL, effort, pruefen};
+
+/// The cases of this file use POSIX paths: the rule is named, so the tests do not depend on the system they run on.
+fn posix_anfrage(bytes: &[u8]) -> Result<start::Startanfrage, start::Fehler> {
+    start::lesen_anfrage_nach(bytes, start::Pfadform::Posix)
+}
 
 /// Settings of version 2 with a cloud route `cloud` (class `a`) and a local route `lokal` (class `b`), and the limits
 /// `grenzen` (no block when `None`).
@@ -32,7 +37,7 @@ fn start(harness: &str, effort: Option<&str>) -> Value {
 
 /// The effort passed on and the result of the check (`Ok` or the code).
 fn lauf(start: &Value, einst: &Einstellungen) -> (Option<String>, Result<(), &'static str>) {
-    let a = lesen_anfrage(start.to_string().as_bytes()).expect("request valid");
+    let a = posix_anfrage(start.to_string().as_bytes()).expect("request valid");
     (
         effort(&a, einst).map(str::to_owned),
         pruefen(&a, einst).map(|_| ()).map_err(|f| f.code()),

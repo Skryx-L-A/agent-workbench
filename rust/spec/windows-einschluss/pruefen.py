@@ -9,6 +9,7 @@ brauchen, sowie alle Fälle der Formen aufruf und vm. Ohne jsonschema endet es m
 Exit 0, wenn jeder prüfbare Punkt stimmt.
 """
 import base64
+import hashlib
 import json
 import re
 import sys
@@ -72,6 +73,141 @@ def helfer_referenz(roh):
                 return "ABGELEHNT sid_form"
             return None
     return "ABGELEHNT anfrage_unbekannt"
+
+
+FALLREGEL = "fallregel.txt"
+UNZULAESSIG = set('<>:"/\\|?*')
+GERAETE = re.compile(r"(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])")
+SCHLUESSEL_RE = re.compile(r"[0-9a-f]{64}")
+
+
+def pfad_form_fehler(pfad):
+    """Regel „Windows-Pfad“ des Vertrags; None, wenn der Pfad sie erfüllt, sonst der Grund."""
+    try:
+        if len(pfad.encode("utf-8")) > 1024:
+            return "mehr als 1024 Byte"
+    except UnicodeEncodeError:
+        return "kein gültiges Unicode-Zeichen"
+    if len(pfad) < 4 or not ("A" <= pfad[0] <= "Z" or "a" <= pfad[0] <= "z") or pfad[1:3] != ":\\":
+        return "kein Laufwerk, Doppelpunkt und Segment"
+    for seg in pfad[3:].split("\\"):
+        if not seg:
+            return "leeres Segment"
+        if any(z in UNZULAESSIG for z in seg):
+            return "unzulässiges Zeichen im Segment"
+        if any(ord(z) < 0x20 or ord(z) == 0x7F for z in seg):
+            return "Steuerzeichen im Segment"
+        if seg[-1] in ". ":
+            return "Segment endet auf Punkt oder Leerzeichen"
+        stamm = seg.split(".")[0].rstrip(" ")
+        stamm = "".join(chr(ord(z) - 32) if "a" <= z <= "z" else z for z in stamm)
+        if GERAETE.fullmatch(stamm):
+            return "Gerätename"
+    return None
+
+
+def schluessel_von(pfad):
+    return hashlib.sha256(pfad.encode("utf-16-le")).hexdigest()
+
+
+def fallregel_zeilen_pruefen(roh):
+    """Prüft den Inhalt von fallregel.txt; gibt die Liste der Fehler zurück (leer = in Ordnung)."""
+    fehler = []
+    if not roh.endswith(b"\n") or b"\r" in roh:
+        fehler.append("Zeilenende: jede Zeile endet auf genau ein LF, kein CR")
+    if any(b > 0x7E or (b < 0x20 and b != 0x0A) for b in roh):
+        fehler.append("Zeichen außerhalb von ASCII (oder Steuerzeichen) stehen roh in der Datei; erlaubt ist nur \\uXXXX")
+    pfade, schluessel_zu_pfad, abgelehnt = {}, {}, set()
+    for nr, text in enumerate(roh.decode("ascii", errors="replace").split("\n")[:-1], 1):
+        try:
+            obj = streng_lesen(text.encode("ascii", errors="replace"))
+        except ValueError as art:
+            fehler.append(f"Zeile {nr}: JSON ungültig ({art})")
+            continue
+        if set(obj) not in ({"pfad", "erwartet"}, {"pfad", "schluessel"}):
+            fehler.append(f"Zeile {nr}: Schlüssel {sorted(obj)}, erwartet pfad mit genau einem von erwartet und schluessel")
+            continue
+        pfad = obj["pfad"]
+        if not isinstance(pfad, str):
+            fehler.append(f"Zeile {nr}: pfad ist kein Text")
+            continue
+        if pfad in pfade:
+            fehler.append(f"Zeile {nr}: pfad doppelt (Zeile {pfade[pfad]})")
+        pfade[pfad] = nr
+        grund = pfad_form_fehler(pfad)
+        if "erwartet" in obj:
+            if obj["erwartet"] != "abgelehnt":
+                fehler.append(f"Zeile {nr}: erwartet ist {obj['erwartet']!r}, nur \"abgelehnt\" ist erlaubt")
+            elif grund is None:
+                fehler.append(f"Zeile {nr}: als abgelehnt eingestuft, die Pfadform ist aber in Ordnung")
+            abgelehnt.add(pfad)
+            continue
+        if grund is not None:
+            fehler.append(f"Zeile {nr}: Pfadform verletzt ({grund}), eingestuft ist ein Schlüssel statt abgelehnt")
+            continue
+        if not isinstance(obj["schluessel"], str) or not SCHLUESSEL_RE.fullmatch(obj["schluessel"]):
+            fehler.append(f"Zeile {nr}: schluessel ist keine Folge von 64 kleinen Hex-Zeichen")
+            continue
+        if obj["schluessel"] != schluessel_von(pfad):
+            fehler.append(f"Zeile {nr}: Schlüssel falsch, gerechnet {schluessel_von(pfad)}")
+        if schluessel_zu_pfad.setdefault(obj["schluessel"], pfad) != pfad:
+            fehler.append(f"Zeile {nr}: derselbe Schlüssel für zwei verschiedene Pfade")
+    # Pflichtinhalt (Nachtrag, Absatz „Testvektor“): jede Forderung als Paar von Pfaden, die vorkommen müssen.
+    pfad_k = "C:\\Users\\beispiel\\"
+    pflicht_verschieden = [
+        ("C:\\Users\\beispiel\\Projekt", "C:\\Users\\beispiel\\projekt"),
+        (pfad_k + "k", pfad_k + "\u212a"),
+        (pfad_k + "\U00010400", pfad_k + "\U00010428"),
+    ]
+    pflicht_vorhanden = [pfad_k + "Stra\u00dfe", pfad_k + "\u00dcbung", pfad_k + "\u9879\u76ee"]
+    for a, b in pflicht_verschieden:
+        for p in (a, b):
+            if p not in pfade or p in abgelehnt:
+                fehler.append(f"Pflichtfall fehlt oder ist abgelehnt: {p.encode('unicode_escape').decode()}")
+        if a in pfade and b in pfade and a not in abgelehnt and b not in abgelehnt:
+            if schluessel_von(a) == schluessel_von(b):
+                fehler.append("Pflichtfall: zwei Schreibungen ergeben denselben Schlüssel")
+    for p in pflicht_vorhanden:
+        if p not in pfade or p in abgelehnt:
+            fehler.append(f"Pflichtfall fehlt oder ist abgelehnt: {p.encode('unicode_escape').decode()}")
+    if not any(":" in p[3:] for p in abgelehnt) or not any(p.startswith("\\\\?\\") for p in abgelehnt):
+        fehler.append("Pflichtfall fehlt: abgelehnt mit Doppelpunkt im Segment und mit \\\\?\\")
+    return fehler
+
+
+def fallregel_pruefen(fehler):
+    """Prüft fallregel.txt und die Gegenprobe; hängt Fehler an `fehler`; gibt (Zeilenzahl, Gegenproben) zurück."""
+    pfad = HIER / FALLREGEL
+    if not pfad.is_file():
+        fehler.append(f"{FALLREGEL}: fehlt")
+        return 0, 0
+    roh = pfad.read_bytes()
+    for f in fallregel_zeilen_pruefen(roh):
+        fehler.append(f"{FALLREGEL}: {f}")
+    zeilen = roh.decode("ascii", errors="replace").split("\n")[:-1]
+    # Gegenprobe: eine falsche Einstufung und ein falscher Schlüssel müssen je mindestens einen Fehler ergeben.
+    proben = 0
+    k = next((i for i, z in enumerate(zeilen) if '"schluessel"' in z), None)
+    a = next((i for i, z in enumerate(zeilen) if '"abgelehnt"' in z), None)
+    muster = []
+    if k is not None:
+        alt = json.loads(zeilen[k])["schluessel"]
+        falsch = ("0" if alt[0] != "0" else "1") + alt[1:]
+        muster.append(("falscher Schlüssel", k, zeilen[k].replace(alt, falsch)))
+        muster.append(("gültiger Pfad als abgelehnt", k, json.dumps({"pfad": json.loads(zeilen[k])["pfad"], "erwartet": "abgelehnt"})))
+    if a is not None:
+        p = json.loads(zeilen[a])["pfad"]
+        muster.append(("verletzter Pfad mit Schlüssel", a, json.dumps({"pfad": p, "schluessel": schluessel_von(p)})))
+    for name, i, neu in muster:
+        probe = list(zeilen)
+        probe[i] = neu
+        if fallregel_zeilen_pruefen(("\n".join(probe) + "\n").encode("ascii", errors="replace")):
+            proben += 1
+        else:
+            fehler.append(f"{FALLREGEL}: Gegenprobe '{name}' ergab keinen Fehler")
+    if len(muster) != 3:
+        fehler.append(f"{FALLREGEL}: Gegenprobe nicht möglich (braucht eine Zeile mit Schlüssel und eine abgelehnte)")
+    return len(zeilen), proben
 
 
 def main():
@@ -183,7 +319,9 @@ def main():
     for (w, art), namen in gesehen.items():
         if len(namen) != 1:
             fehler.append(f"{w}: {len(namen)} Fälle der Art {art}, erwartet genau 1")
+    fall_zeilen, fall_proben = fallregel_pruefen(fehler)
     print(f"{zahl} Fälle, {len(fehler)} Fehler, Schema {'geprüft' if pruefer else 'NICHT geprüft (--ohne-schema, jsonschema fehlt)'}")
+    print(f"  {FALLREGEL}: {fall_zeilen} Zeilen, Gegenprobe {fall_proben} von 3")
     for zeile in nur_bau:
         print(f"  erst mit dem Bau prüfbar: {zeile}")
     for zeile in fehler:

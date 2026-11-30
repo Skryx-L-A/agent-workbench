@@ -9,7 +9,12 @@ use std::path::PathBuf;
 
 use einstellungen::lesen as lesen_einstellungen;
 use serde_json::Value;
-use start::{copilot_argv, effort, ist_marken_kennung, lesen_datei};
+use start::{copilot_argv, effort, ist_marken_kennung};
+
+/// The cases of this file use POSIX paths: the rule is named, so the tests do not depend on the system they run on.
+fn posix_datei(bytes: &[u8]) -> Result<start::Startdatei, start::Fehler> {
+    start::lesen_datei_nach(bytes, start::Pfadform::Posix)
+}
 
 /// `true` if `modell` carries `auto` as a part of its own, in any case; a part is the text between the separators
 /// `._:/@+-` or at an end. The same rule as `modellwahl::fuehrt_auto` (contract `modellwahl`, section 4), written out here
@@ -99,7 +104,7 @@ fn the_argument_list_of_copilot_matches_every_program_case_that_states_it() {
             .collect();
         // "Lauf starten" adds the effort it passes on right after the model (contract 1, "Effort immer ausdruecklich"):
         // for copilot always, here the fallback of a start of version 1
-        let datei = lesen_datei(
+        let datei = posix_datei(
             serde_json::to_vec(&lage["start"])
                 .expect("serializes")
                 .as_slice(),

@@ -3,7 +3,7 @@
 //! The crate `start` reads the request and the start file and checks them against the settings. This module
 //! maps the result to the code of the point and builds the values that may stand in a line.
 
-use ::start::{Startform, lesen_anfrage, lesen_datei};
+use ::start::{Pfadform, Startform, lesen_anfrage_nach, lesen_datei_nach};
 use serde_json::{Map, Value};
 
 use crate::einstellungen::Einstellungen;
@@ -117,11 +117,25 @@ fn gegen_einstellungen<S: Startform>(
 /// The code and the reason of the crate for the first violated stage, with the readable values ([`Abgelehnt`]).
 /// A violation that this version of the point does not know is refused as well and keeps its code.
 pub fn pruefen(bytes: &[u8], art: Form, einstellungen: &Einstellungen) -> Result<Start, Abgelehnt> {
+    pruefen_nach(bytes, art, einstellungen, Pfadform::dieses_system())
+}
+
+/// Like [`pruefen`], with the path rule of `arbeitsordner` as an argument (contract 1, OPEN 5): [`pruefen`] takes the rule of the
+/// system the point runs on ([`Pfadform::dieses_system`]).
+///
+/// # Errors
+/// As [`pruefen`].
+pub fn pruefen_nach(
+    bytes: &[u8],
+    art: Form,
+    einstellungen: &Einstellungen,
+    pfadform: Pfadform,
+) -> Result<Start, Abgelehnt> {
     let ergebnis = match art {
-        Form::Anfrage => lesen_anfrage(bytes)
+        Form::Anfrage => lesen_anfrage_nach(bytes, pfadform)
             .map_err(Code::from)
             .and_then(|start| gegen_einstellungen(&start, None, einstellungen)),
-        Form::Datei => lesen_datei(bytes)
+        Form::Datei => lesen_datei_nach(bytes, pfadform)
             .map_err(Code::from)
             .and_then(|start| gegen_einstellungen(&start, Some(start.sitzung()), einstellungen)),
     };

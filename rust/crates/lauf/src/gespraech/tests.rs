@@ -31,11 +31,12 @@ fn start_f2(fortsetzung_von: &str) -> Startdatei {
 
 /// The start file of [`start_f2`] with the customer `kunde` (a JSON value).
 fn start_mit(fortsetzung_von: &str, kunde: &str) -> Startdatei {
-    start::lesen_datei(
+    start::lesen_datei_nach(
         format!(
             r#"{{"fassung":2,"sitzung":"s-4","fortsetzung_von":{fortsetzung_von},"harness":"pi","modell":"qwen3:8b","route":"lokal-beispiel","kunde":{kunde},"arbeitsordner":"/heim/beispiel/projekt","effort":null,"name":null}}"#
         )
         .as_bytes(),
+        start::Pfadform::Posix,
     )
     .expect("start file")
 }

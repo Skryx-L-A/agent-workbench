@@ -18,8 +18,8 @@ KENNUNG = r"^[a-z0-9][a-z0-9._-]{0,63}$"
 # Ein Segment eines Windows-Pfads: keine reservierten Zeichen, kein Steuerzeichen, kein Gerätename,
 # endet nicht auf Punkt oder Leerzeichen (damit sind auch "." und ".." ausgeschlossen).
 _GERAET = r"(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][0-9]|[lL][pP][tT][0-9])"
-_ZEICHEN = r'[^<>:"/\\|?*\x00-\x1f\x7f]'
-SEGMENT = r"(?!" + _GERAET + r"(?:\.|\\|$))" + _ZEICHEN + r"*" + r'[^<>:"/\\|?*\x00-\x1f\x7f. ]'
+_ZEICHEN = r'[^<>:"/\\|?*\x00-\x1f\x7f-\x9f]'
+SEGMENT = r"(?!" + _GERAET + r"(?:\.|\\|$))" + _ZEICHEN + r"*" + r'[^<>:"/\\|?*\x00-\x1f\x7f-\x9f. ]'
 WINPFAD = r"^[A-Za-z]:(?:\\" + SEGMENT + r")+$"
 ORDNER = r"^[0-9a-f]{64}$"
 
@@ -176,6 +176,10 @@ for name, pfad, beschr in [
     ("pfad-stern", "C:\\Projekte\\*", "Platzhalter"),
 ]:
     k(name, beschr, mit(KONFIG, lambda o, p=pfad: o.__setitem__("projektwurzeln", [p])), code="pfad_form")
+# C1-Steuerzeichen (U+0080 bis U+009F) wie in Vertrag 1; die Bytes stehen in der Datei als UTF-8, nicht als \u-Schreibweise
+k("pfad-c1", "C1-Steuerzeichen U+0085 im Segment",
+  roh=text(mit(KONFIG, lambda o: o.__setitem__("projektwurzeln", ["C:\\Projekte\\a\u0085b"]))).encode(),
+  code="pfad_form")
 k("pfad-zu-lang", "1025 Zeichen", mit(KONFIG, lambda o: o.__setitem__(
     "projektwurzeln", ["C:\\" + "\\".join(["a" * 100] * 10) + "\\" + "b" * 12])), code="pfad_form")
 k("shell-bash", "Git Bash ist nicht erlaubt (A117)", mit(KONFIG, lambda o: o.__setitem__("shell", "bash")),

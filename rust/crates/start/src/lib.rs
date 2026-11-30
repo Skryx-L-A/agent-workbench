@@ -18,7 +18,7 @@ pub use einstellungen::Routenart;
 pub use einstellungen::Werkzeug;
 pub use fehler::Fehler;
 pub use form::{Marker, Startanfrage, Startdatei, Startform};
-pub use lesen::{lesen_anfrage, lesen_datei};
+pub use lesen::{Pfadform, lesen_anfrage, lesen_anfrage_nach, lesen_datei, lesen_datei_nach};
 pub use pruefen::{
     COPILOT_OHNE_OPTION, COPILOT_RUECKFALL, EFFORT_WEGLASSEN, effort, effort_angabe, pruefen,
 };

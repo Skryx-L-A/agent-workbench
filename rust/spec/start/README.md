@@ -2238,6 +2238,14 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
    Prozesses) legt das Projekt mit der Umsetzung fest.
 5. **Pfade unter Windows** (Variante B Windows) folgen in einer späteren Fassung; Fassung 1 kennt nur absolute
    POSIX-Pfade.
+   Nachtrag 30.11.2026: Unter Windows gilt für `arbeitsordner` die Regel für Windows-Pfade des Vertrags
+   `rust/spec/windows-einschluss` (Abschnitt „Windows-Pfad in der Startdatei“, Regel „Windows-Pfad“ unter „Einschlussdatei“);
+   ein POSIX-Pfad unter Windows und ein Windows-Pfad unter Linux oder macOS ergeben `start.ordner_ungueltig` (Stufe 11). Gebaut
+   in `rust/crates/start/src/lesen.rs` (`Pfadform`, Zeile 67; die Regel wählt nur das Zielsystem, die Funktionen
+   `lesen_anfrage_nach` und `lesen_datei_nach` nehmen sie als Eingabe, beide Richtungen sind auf jedem System geprüft in
+   `rust/crates/start/tests/pfadform.rs`). Die Regel selbst steht an einer Stelle:
+   `rust/crates/einschluss/src/konfig_windows/windows_pfad.rs`. Unter Linux und macOS ändert sich nichts. Das Feld `ordner` von
+   `marker` behält die POSIX-Regel; für Windows ist es nicht geregelt. alt: „Fassung 1 kennt nur absolute POSIX-Pfade.“
 6. **Grenzen.** 4096 Byte sind gesetzt. Die Zeichenregel von `modell` ist gegen 47 echte Namen gemessen (siehe
    „Startform“); die Länge 128 ist nicht ausgereizt, der längste gemessene Name hat 34 Zeichen.
 7. **Startform von copilot.** Option (a) ist entschieden. Die Optionen und die Umgebung folgen der Messung zum

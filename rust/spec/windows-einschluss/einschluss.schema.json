@@ -11,7 +11,7 @@
    "type": "string",
    "minLength": 4,
    "maxLength": 1024,
-   "pattern": "^[A-Za-z]:(?:\\\\(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][0-9]|[lL][pP][tT][0-9])(?:\\.|\\\\|$))[^<>:\"/\\\\|?*\\x00-\\x1f\\x7f]*[^<>:\"/\\\\|?*\\x00-\\x1f\\x7f. ])+$"
+   "pattern": "^[A-Za-z]:(?:\\\\(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][0-9]|[lL][pP][tT][0-9])(?:\\.|\\\\|$))[^<>:\"/\\\\|?*\\x00-\\x1f\\x7f-\\x9f]*[^<>:\"/\\\\|?*\\x00-\\x1f\\x7f-\\x9f. ])+$"
   },
   "ordner": {
    "type": "string",

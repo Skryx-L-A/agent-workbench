@@ -28,6 +28,7 @@ mod eingabe;
 pub mod erweiterung;
 mod fehler;
 mod json;
+pub mod konfig_windows;
 pub mod paket;
 pub mod pfad;
 mod profil;

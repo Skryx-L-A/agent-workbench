@@ -37,7 +37,7 @@ Dieser Vertrag legt fest, was unter Windows in den Schritten 6 bis 8 von Vertrag
 |---|---|
 | Person | das angemeldete Windows-Konto, das die Werkbank benutzt; ohne Adminrechte |
 | Projekt | ein kanonischer Arbeitsordner einer Person. Zwei Sitzungen auf demselben Ordner gehören zum selben Projekt |
-| Ordner-Schlüssel | 64 kleine Hex-Zeichen: SHA-256 über den kanonischen Arbeitsordner, klein geschrieben, als UTF-16LE |
+| Ordner-Schlüssel | 64 kleine Hex-Zeichen: SHA-256 über den Endpfad des Arbeitsordners in der Schreibung des Datenträgers, als UTF-16LE, ohne jede Umwandlung der Schreibung (Nachtrag 30.11.2026 unten). alt: „SHA-256 über den kanonischen Arbeitsordner, klein geschrieben, als UTF-16LE“ |
 | AppContainer-Name | `wb.` und die ersten 32 Hex-Zeichen von SHA-256 über `<Nutzer-SID der Person>` LF `<Ordner-Schlüssel>`, als UTF-8; 35 Zeichen |
 | AppContainer-SID | die SID zu diesem Namen (`DeriveAppContainerSidFromAppContainerName`), Form `S-1-15-2-` und sieben Zahlen |
 | Plattformdienst | Windows-Dienst unter `NT SERVICE\wb-plattform`, kein Administrator. Er hält Jobs und Filter und misst Peers. Er entscheidet nichts (Grundsatz 8) |
@@ -101,7 +101,7 @@ Schlüssel.
 Kein Port steht in dieser Datei. Die Sitzungsports entstehen je Sitzung neu (siehe „Weiterleiter und Sitzungsports“).
 
 **Windows-Pfad:** Laufwerksbuchstabe, Doppelpunkt und mindestens ein Segment, getrennt durch `\`, höchstens 1024 Byte
-UTF-8. Ein Segment ist nicht leer, enthält keines von `< > : " / \ | ? *`, kein Steuerzeichen (U+0000 bis U+001F, U+007F)
+UTF-8. Ein Segment ist nicht leer, enthält keines von `< > : " / \ | ? *`, kein Steuerzeichen (U+0000 bis U+001F, U+007F bis U+009F, wie Vertrag 1; Änderung 30.11.2026, alt: „U+0000 bis U+001F, U+007F“)
 und endet nicht auf Punkt oder Leerzeichen; damit sind `.` und `..` ausgeschlossen. Ein Segment ist kein Gerätename
 (`CON`, `PRN`, `AUX`, `NUL`, `COM0` bis `COM9`, `LPT0` bis `LPT9`, gleich welche Schreibweise, auch mit Endung). Nicht
 erlaubt sind die Laufwerkswurzel allein, UNC-Pfade und Gerätepfade (`\\?\`, `\\.\`). Vergleiche zwischen Pfaden
@@ -147,7 +147,7 @@ Sonst Exit 66, `lauf.datei_modus`. Schritte 6 bis 8 sind unter Windows:
 | Schritt | Handlung | bei Fehler |
 |---|---|---|
 | 6a | Einschlussdatei lesen und prüfen (Stufen 1 bis 13) | 69, `lauf.einschluss_fehlt` |
-| 6b | Arbeitsordner kanonisch prüfen: vorhanden, nicht umgelenkt, echt unter einer Projektwurzel | 69, `lauf.einschluss_fehlt` |
+| 6b | Arbeitsordner kanonisch prüfen: vorhanden, nicht umgelenkt, echt unter einer Projektwurzel; den Ordner-Schlüssel aus dem Endpfad bilden (Nachtrag 30.11.2026 unten: „nicht umgelenkt“ vergleicht ohne Rücksicht auf die Schreibung mit der Tabelle des Systems, der Schlüssel nimmt die Schreibung des Datenträgers). alt: „Arbeitsordner kanonisch prüfen: vorhanden, nicht umgelenkt, echt unter einer Projektwurzel“ | 69, `lauf.einschluss_fehlt` |
 | 6c | Steuer-Pipe `\\.\pipe\wb-plattform` öffnen; Besitzer der Pipe-Instanz ist die Dienst-SID (A115) | 69, `lauf.einschluss_fehlt` |
 | 6d | `projekt_neu` an den Dienst (wirkungsgleich, wenn das Projekt besteht); AppContainer-Profil anlegen oder öffnen; Freigaben setzen | 69, `lauf.einschluss_fehlt` |
 | 7a | Such-Prozess starten (siehe „Such-Pipe“) und auf `{"bereit":true}` warten, Frist 10 s | 69, wie Vertrag 1 |
@@ -378,6 +378,74 @@ der Einschluss des Projekts. Ablauf: `projekt_loeschen`; nur bei `{"ok":true}` F
 stderr wie in Vertrag 1: eine Zeile `<code>: <grund>`. Abräumen gibt es nur hier, nie beim Dienststart (gemessen, Frage 11:
 Abräumen beim Start entfernte Ausnahme und Sperre eines ruhenden Projekts).
 
+## Nachtrag 30.11.2026: Ordner-Schlüssel aus der Schreibung des Datenträgers
+
+Entscheid des Orchestrators, 30.11.2026, nach einem Review. Anlass: Ein Review fand, dass der Ordner-Schlüssel den Pfad zuerst klein schrieb. Die
+Kleinschreibung von Rust und die Tabelle von NTFS stimmen nicht überein. U+212A (KELVIN SIGN) und `k` sind auf NTFS zwei
+Ordner, ergäben aber denselben Schlüssel und dieselbe AppContainer-SID (hergeleitet). Eine Regel, die solche Zeichen im
+Arbeitsordner ablehnt, würde dagegen Ordner wie `Straße` oder ein Profil `C:\Users\Weiß` ausschließen. Darum gilt:
+
+1. **Ordner-Schlüssel.** SHA-256 über die UTF-16LE-Bytes des Endpfads vom Griff des Arbeitsordners, ohne jede Umwandlung
+   der Schreibung. Den Endpfad liefert `GetFinalPathNameByHandleW` mit `FILE_NAME_NORMALIZED | VOLUME_NAME_DOS`, ohne das
+   Präfix `\\?\`. Grund: NTFS speichert jeden Namen in einer festen Schreibung. Zwei verschiedene Ordner haben
+   verschiedene Endpfade und damit verschiedene Schlüssel. Derselbe Ordner gibt denselben Schlüssel, gleich in welcher
+   Schreibung ihn jemand nennt. alt: Schlüssel über den klein geschriebenen kanonischen Pfad (Begriffe, Zeile
+   „Ordner-Schlüssel“).
+2. **„Nicht umgelenkt“ (Schritt 6b, Stufe 13).** Der Vergleich von verlangtem Pfad und Endpfad geht über
+   `CompareStringOrdinal` mit `bIgnoreCase` gleich TRUE, also mit der Großschreibtabelle des Systems. Zeichen wie `ß`,
+   Umlaute, `ı` und `İ` sind im Arbeitsordner erlaubt. Eine Regel, die Zeichen mit mehrdeutiger Groß- oder Kleinform ablehnt,
+   gibt es nicht.
+3. **Abgelehnt wird nur über die Pfadform** (Regel „Windows-Pfad“ oben), etwa ein Pfad mit `:` in einem Segment oder mit
+   dem Präfix `\\?\`. Die Schreibung allein lehnt nie ab.
+4. **Der Plattformdienst bildet den Schlüssel nicht.** `projekt_neu` und die übrigen Operationen bekommen den Schlüssel
+   fertig (Feld `ordner`, 64 kleine Hex-Zeichen). Der Dienst sieht nie einen Pfad und braucht den Testvektor nicht. Darum
+   gibt es keinen neuen Code der Steuer-Pipe: Ein Wert, der keine 64 kleinen Hex-Zeichen hat, ergibt wie bisher
+   `dienst.form`. Beide Umsetzungen des Starters (winsys und der Starter des Plattformdienstes) bilden den Schlüssel
+   selbst und prüfen gegen denselben Testvektor.
+
+5. **Wer den Endpfad holt.** Den Endpfad und den Schlüssel bildet der Starter als Person, in „Lauf starten“ (winsys), vor
+   Schritt 6d; nie der Agent im Container. Der Agent bildet keinen Schlüssel und braucht keinen Endpfad. Grund (gemessen,
+   Vorprobe V1 Block 3, Abschnitt h): `GetFinalPathNameByHandleW` scheitert im AppContainer überall mit Fehler 5, auch im
+   Ordner des AppContainers und auch mit RX. Eine Umsetzung, die den Schlüssel im Container bilden wollte, liefe nie.
+   Nicht gemessen ist `GetFinalPathNameByHandleW` mit `VOLUME_NAME_NT` oder `VOLUME_NAME_NONE` im Container; das ändert die
+   Regel nicht, weil der Schlüssel auch dann als Person entsteht.
+
+Hinweis zur Umsetzung: Der Schlüssel nimmt den Endpfad, nicht den Pfad, den die Person oder der Starter nennt. Wer den
+verlangten Pfad hasht, bekommt für `c:\users\beispiel\projekt` und `C:\Users\beispiel\Projekt` zwei Schlüssel, obwohl es
+ein Ordner ist; erst der Endpfad vom Griff macht beide gleich.
+
+### Testvektor `fallregel.txt`
+
+Die Datei endet auf `.txt`, nicht auf `.jsonl`, weil die Ausfuhr des Repos jede Datei `*.jsonl` als mögliches Protokoll abweist.
+Je Zeile ein JSON-Objekt, UTF-8, LF, keine Zeichen außerhalb von ASCII in der Datei (Zeichen außerhalb von ASCII stehen
+als `\uXXXX`, außerhalb der BMP als Ersatzpaar):
+
+- `{"pfad": "<Windows-Pfad>", "schluessel": "<64 kleine Hex>"}`: Der Pfad erfüllt die Regel „Windows-Pfad“. Der Schlüssel
+  ist SHA-256 über die UTF-16LE-Bytes der genauen Zeichenfolge von `pfad`, ohne Umwandlung. Die Zeile sagt nichts darüber,
+  ob der Pfad ein Endpfad ist; sie legt nur fest, welchen Schlüssel jede Zeichenfolge ergibt.
+- `{"pfad": "…", "erwartet": "abgelehnt"}`: Der Pfad verletzt die Regel „Windows-Pfad“. Eine Zeile mit `abgelehnt` gibt es nur
+  für die Pfadform, nie für die Schreibung.
+
+Enthalten sind mindestens: `Projekt` und `projekt` mit verschiedenen Schlüsseln, `k` und U+212A verschieden, `ß`, `Übung`, ein
+CJK-Name, U+10400 gegen U+10428 verschieden, U+1F600 (ohne Fall), ein Pfad mit `:` in einem Segment und ein Pfad mit `\\?\`.
+Eine Umsetzung liest die Datei, bildet den Schlüssel jeder Zeile aus der Zeichenfolge und stuft jeden Pfad nach der Pfadform
+ein; beides muss mit der Zeile übereinstimmen. Erzeuger ist `bau-fallregel.py`, Prüfer `pruefen.py`.
+
+### Außentests in der VM (Nachtrag)
+
+Diese Fälle laufen nur in der Windows-VM, nach den Regeln der geteilten VM. Sie sind nicht gemessen und noch keine Fälle der
+Form `vm` (die Eigenschaften W1 bis W14 behalten je einen Fall und eine Gegenprobe):
+
+- (a) Öffnen eines Ordners in anderer Schreibung als der gespeicherten (zum Beispiel `c:\users\beispiel\projekt` für
+  `C:\Users\beispiel\Projekt`) gibt den Endpfad in der gespeicherten Schreibung und denselben Schlüssel.
+- (b) Die Ordner `k` und U+212A nebeneinander im selben Elternordner geben zwei Endpfade und zwei Schlüssel.
+- (c) Ein Arbeitsordner mit `ß` besteht „nicht umgelenkt“ und bekommt einen Schlüssel.
+
+OPEN: Dass `GetFinalPathNameByHandleW` für jeden Namen die gespeicherte Schreibung liefert und dass `CompareStringOrdinal`
+mit `bIgnoreCase` genau die Tabelle von NTFS nutzt (und nicht eine neuere des Systems), ist hergeleitet, nicht gemessen. Weicht
+die Tabelle von der des Datenträgers ab, lehnt Schritt 6b einen Ordner ab, dessen Endpfad der Vergleich als verschieden sieht
+(fail closed); er nimmt nie einen umgelenkten Ordner an, weil Stufe 13 nur bei Gleichheit besteht.
+
 ## Sicherheitszusagen (Eigenschaften)
 
 Jede Eigenschaft hat einen Außentest `vm-w<n>-fall` und eine Gegenprobe `vm-w<n>-gegenprobe`. Die Gegenprobe baut die
@@ -411,6 +479,15 @@ Rückkehr, nur `frisch-installiert` bleibt).
 Helferzeilen gegen eine Referenz der Stufen 2 bis 5 und je Eigenschaft W1 bis W14 genau einen Fall und eine Gegenprobe. Erst mit dem
 Bau prüfbar sind die Stufen 10 bis 13 der Einschlussdatei, 9 bis 18 der Steuer-Pipe, die Stufen 1 und 6 des Helfers, die
 Reihenfolge der Stufen, alle `aufruf`-Fälle und alle `vm`-Fälle.
+
+**Stand des Baus (30.11.2026).** Die Stufen 1 bis 9 der Einschlussdatei sind gebaut: der Leser
+`rust/crates/einschluss/src/konfig_windows.rs:122` (`lesen`, rein, ohne Dateisystem, auf jedem System gebaut) und die Regel für
+Windows-Pfade `rust/crates/einschluss/src/konfig_windows/windows_pfad.rs:21` (`ist_windows_pfad`). Stufe 8 und `arbeitsordner`
+der Startdatei unter Windows (`rust/crates/start/src/lesen.rs:88`) nutzen diese eine Funktion. Jeder Fall der Form `konfig` mit
+einem Code der Stufen 1 bis 9 oder mit `gueltig` läuft dagegen (`rust/crates/einschluss/tests/konfig_windows.rs`). Die Stufen 10
+bis 13 sind offen bis zum Bau des Crates `winsys`: Bis dahin lehnt `dateisystem_pruefen`
+(`rust/crates/einschluss/src/konfig_windows.rs:213`) jede Datei ab (fail closed), und der Test zählt die Fälle mit diesen Codes
+getrennt. alt: „Erst mit dem Bau prüfbar sind die Stufen 10 bis 13 der Einschlussdatei, …“ gilt unverändert für die Stufen 10 bis 13.
 
 ```sh
 python3 -I rust/spec/windows-einschluss/bau-faelle.py            # Schema und Fälle neu erzeugen

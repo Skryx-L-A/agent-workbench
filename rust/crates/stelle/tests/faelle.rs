@@ -77,6 +77,25 @@ fn laden_fall(fall: &Value, laden_ms: i64) -> Result<Zustand, stelle::Code> {
     .map(|z| z.mit_worker_regeln(regeln))
 }
 
+/// The cases carry the working folder as a POSIX path inside the text of the start. The check of the start follows the system
+/// (contract 1, OPEN 5), so under Windows the same folder is written as a Windows path; the input stays as it is elsewhere.
+fn fuer_dieses_system(wert: &Value) -> Value {
+    match wert {
+        Value::String(text) if cfg!(windows) => Value::String(text.replace(
+            r#""arbeitsordner":"/home/beispiel/projekt""#,
+            r#""arbeitsordner":"C:\\home\\beispiel\\projekt""#,
+        )),
+        Value::Array(liste) => Value::Array(liste.iter().map(fuer_dieses_system).collect()),
+        Value::Object(felder) => Value::Object(
+            felder
+                .iter()
+                .map(|(name, inhalt)| (name.clone(), fuer_dieses_system(inhalt)))
+                .collect(),
+        ),
+        anderes => anderes.clone(),
+    }
+}
+
 struct Zahl {
     faelle: usize,
     schritte: usize,
@@ -116,7 +135,7 @@ fn fall_pruefen(name: &str, fall: &Value, zahl: &mut Zahl) {
         }
         let vorgang = Vorgang::aus_name(
             schritt["vorgang"].as_str().expect("operation"),
-            schritt["eingabe"].clone(),
+            fuer_dieses_system(&schritt["eingabe"]),
         )
         .expect("known operation");
         let ereignis = Ereignis {

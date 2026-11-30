@@ -8,8 +8,18 @@
 use einstellungen::lesen as lesen_einstellungen;
 use start::{
     COPILOT_OHNE_OPTION, COPILOT_RUECKFALL, EFFORT_WEGLASSEN, Startform, effort, effort_angabe,
-    lesen_anfrage, lesen_datei, pruefen, schreiben,
+    pruefen, schreiben,
 };
+
+/// The cases of this file use POSIX paths: the rule is named, so the tests do not depend on the system they run on.
+fn posix_anfrage(bytes: &[u8]) -> Result<start::Startanfrage, start::Fehler> {
+    start::lesen_anfrage_nach(bytes, start::Pfadform::Posix)
+}
+
+/// The cases of this file use POSIX paths: the rule is named, so the tests do not depend on the system they run on.
+fn posix_datei(bytes: &[u8]) -> Result<start::Startdatei, start::Fehler> {
+    start::lesen_datei_nach(bytes, start::Pfadform::Posix)
+}
 
 const OHNE_BLOCK: &str = r#"{"fassung":2,"klassen":["oeffentlich","intern","kundendaten"],"vorgabestufe":"kundendaten",
 "routen":[{"schluessel":"cloud-beispiel","art":"cloud","klasse":"intern","modell":"gpt-6-luna","netzziele":[]},
@@ -41,7 +51,7 @@ fn datei(harness: &str, modell: &str, effort: &str) -> String {
 }
 
 fn code(text: &str) -> &'static str {
-    match lesen_datei(text.as_bytes()) {
+    match posix_datei(text.as_bytes()) {
         Ok(_) => "gueltig",
         Err(f) => f.code(),
     }
@@ -49,7 +59,7 @@ fn code(text: &str) -> &'static str {
 
 fn weglassen() -> start::Startdatei {
     let text = datei("copilot", "\"gpt-6-luna\"", "\"weglassen\"");
-    lesen_datei(text.as_bytes()).unwrap_or_else(|f| panic!("{text}: {f}"))
+    posix_datei(text.as_bytes()).unwrap_or_else(|f| panic!("{text}: {f}"))
 }
 
 #[test]
@@ -68,9 +78,9 @@ fn copilot_with_a_model_may_leave_out_the_effort() {
     let geschrieben = schreiben(&start);
     let zurueck = String::from_utf8(geschrieben.clone()).expect("UTF-8");
     assert!(zurueck.contains("\"effort\":\"weglassen\""), "{zurueck}");
-    assert_eq!(lesen_datei(&geschrieben), Ok(start));
+    assert_eq!(posix_datei(&geschrieben), Ok(start));
     // the request of the view takes the same form
-    let anfrage = lesen_anfrage(
+    let anfrage = posix_anfrage(
         br#"{"fassung":2,"harness":"copilot","modell":"gpt-6-luna","route":"cloud-beispiel","kunde":null,"arbeitsordner":"/heim/beispiel/p","effort":"weglassen","name":null}"#,
     )
     .expect("request");
@@ -80,16 +90,16 @@ fn copilot_with_a_model_may_leave_out_the_effort() {
 #[test]
 fn without_the_form_everything_stays_as_it_was() {
     let einst = lesen_einstellungen(OHNE_BLOCK.as_bytes()).expect("settings");
-    let start = lesen_datei(datei("copilot", "\"gpt-6-luna\"", "null").as_bytes()).expect("start");
+    let start = posix_datei(datei("copilot", "\"gpt-6-luna\"", "null").as_bytes()).expect("start");
     assert_eq!(effort(&start, &einst), Some(COPILOT_RUECKFALL));
     assert_eq!(effort_angabe(&start, &einst), Some("none"));
-    let low = lesen_datei(datei("copilot", "\"gpt-6-luna\"", "\"low\"").as_bytes()).expect("start");
+    let low = posix_datei(datei("copilot", "\"gpt-6-luna\"", "\"low\"").as_bytes()).expect("start");
     let einst = mit_grenzen(r#"{"harness":"copilot","erlaubt":["none","low"]}"#);
     assert_eq!(effort(&low, &einst), Some("low"));
     assert_eq!(effort_angabe(&low, &einst), Some("low"));
     // without a model there is no effort, and the line has none either
     let ohne =
-        lesen_datei(datei("copilot", "null", "null").as_bytes()).expect("start without a model");
+        posix_datei(datei("copilot", "null", "null").as_bytes()).expect("start without a model");
     assert_eq!(effort(&ohne, &einst), None);
     assert_eq!(effort_angabe(&ohne, &einst), None);
 }
