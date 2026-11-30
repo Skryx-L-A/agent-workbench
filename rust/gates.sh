@@ -721,7 +721,10 @@ gate_notices() {
 #   under Windows.
 # frist is in the list because the security crates read and write their sockets with a time limit through it, and a run
 # of `cargo mutants -p <crate>` does not mutate a crate it depends on (decision of 29.11.2026).
-MUTANTS_PFLICHT="anmelden einschluss stelle datentor modellweg halter dienst peerkanal werkbank-pruefen lauf vorgabe-helfer frist"
+# plattform and plattform-helfer are in the list because they are the security boundary of the Windows enclosure: the
+# platform service and its helper parse every request line and decide which run a caller may start (decision of
+# 30.11.2026).
+MUTANTS_PFLICHT="anmelden einschluss stelle datentor modellweg halter dienst peerkanal werkbank-pruefen lauf vorgabe-helfer frist plattform plattform-helfer"
 
 # The merge base of HEAD and WB_MUTANTS_BASIS, set by mutants_plan; empty means every run is a full run.
 MUTANTS_GABEL=""
