@@ -85,6 +85,21 @@ def beobacht_praefix():
     return NS_PRAEFIX
 
 
+def aufruf(programm):
+    """The command that starts `programm` as the kernel would by its `#!` line, without its execute bit: a copy of the tree may drop
+    the bit (measured 30.11.2026: cargo-mutants 27.1.0 copies by reflink on btrfs and leaves the reference at mode 0644). Without a
+    `#!` line the program itself."""
+    try:
+        with open(programm, "rb") as h:
+            kopf = h.readline(256)
+    except OSError:
+        return [programm]
+    if not kopf.startswith(b"#!"):
+        return [programm]
+    teile = kopf[2:].strip().decode("utf-8").split(None, 1)
+    return teile + [programm]
+
+
 def lsof_zeilen(pid, *args):
     """The lines of `lsof -nP -a -p <pid> <args>` without the head line."""
     try:
@@ -152,7 +167,8 @@ class Lauf:
             self.laufkind = os.path.join(self.base, "laufkind")
             dienst = os.path.abspath(os.environ.get("BR_DIENST") or os.path.join(REFDIR, "dienst_ref.py"))
             with open(self.laufkind, "w") as h:
-                h.write("#!/usr/bin/python3 -I\nimport os, sys\nos.execv(%r, [%r, \"--kind\", \"lauf\"] + sys.argv)\n" % (dienst, dienst))
+                a = aufruf(dienst)
+                h.write("#!/usr/bin/python3 -I\nimport os, sys\nos.execv(%r, %r + [\"--kind\", \"lauf\"] + sys.argv)\n" % (a[0], a))
             os.chmod(self.laufkind, 0o755)
         return self.laufkind
 
@@ -193,7 +209,7 @@ class Lauf:
             json.dump(st, h)
         dienst = os.environ.get("BR_DIENST") or os.path.join(REFDIR, "dienst_ref.py")
         self.dlog = open(os.path.join(self.base, "dienst.err"), "wb")
-        self.dproc = subprocess.Popen([dienst, f], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=self.dlog, cwd=self.base)
+        self.dproc = subprocess.Popen([*aufruf(dienst), f], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=self.dlog, cwd=self.base)
         t0 = time.monotonic()
         while time.monotonic() - t0 < 10:
             try:

@@ -179,7 +179,7 @@ mod unix {
 #[cfg(all(test, unix))]
 mod tests {
     use std::fs;
-    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
     use std::path::{Path, PathBuf};
 
     use regelebenen::vorgabe::{Angabe, Art, Vorgabefehler};
@@ -324,14 +324,17 @@ mod tests {
         assert_eq!(e.len(), 3, "/a/b, /a, /");
         let wurzel = unix::eltern(Path::new("/etc"));
         assert_eq!(wurzel.len(), 1);
-        assert!(matches!(
+        // The owner of `/` as this process sees it: 0 on a normal system, the overflow uid in a user namespace that does not
+        // map root (an enclosure without privileges). The parent is `/` itself, read with its owner and bits.
+        let echt = fs::symlink_metadata("/").expect("lstat of /");
+        assert_eq!(
             wurzel[0],
             Some(Angabe {
                 art: Art::Ordner,
-                uid: 0,
-                ..
+                uid: echt.uid(),
+                modus: echt.mode() & 0o7777,
             })
-        ));
+        );
     }
 
     #[test]

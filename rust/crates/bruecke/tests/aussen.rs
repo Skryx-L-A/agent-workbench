@@ -89,7 +89,8 @@ fn fahren(lauf: &Lauf) -> Urteile {
         PathBuf::from("/tmp").join(format!("wbbr-aussen-{}-{}", std::process::id(), lauf.name));
     fs::create_dir_all(&basis).expect("a base folder for the runs");
     // The check client keeps REF_GEGENPROBE from the service (`pruefclient.py`), so a mutant of the reference needs a program of
-    // its own as the other side: it sets the mutant and becomes the reference.
+    // its own as the other side: it sets the mutant and becomes the reference. It starts the reference through its interpreter with
+    // the flag of its `#!` line, because a copy of the tree may drop the execute bit of the reference (cargo-mutants on btrfs).
     let dienst = lauf.mutant.map_or_else(
         || lauf.dienst.map(Path::to_path_buf),
         |m| {
@@ -98,7 +99,7 @@ fn fahren(lauf: &Lauf) -> Urteile {
             fs::write(
                 &p,
                 format!(
-                    "#!/usr/bin/python3 -I\nimport os, sys\nos.environ[\"REF_GEGENPROBE\"] = {m:?}\nos.execv({r:?}, [{r:?}] + sys.argv[1:])\n",
+                    "#!/usr/bin/python3 -I\nimport os, sys\nos.environ[\"REF_GEGENPROBE\"] = {m:?}\nos.execv(sys.executable, [sys.executable, \"-I\", {r:?}] + sys.argv[1:])\n",
                     r = referenz.display().to_string()
                 ),
             )
