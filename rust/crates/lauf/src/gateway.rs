@@ -204,8 +204,8 @@ pub enum Ausgang {
     Gesetzt {
         /// The old target of the route `lokal` in the default.
         ziel_alt: String,
-        /// The old model of the route `lokal` in the default.
-        modell_alt: String,
+        /// The old model of the route `lokal` in the default; `None` when the route carries none.
+        modell_alt: Option<String>,
     },
     /// The values stood so already; nothing written.
     Unveraendert,
@@ -515,19 +515,34 @@ fn route_felder<'a>(wert: &'a mut Wert, route: &str) -> Option<&'a mut Vec<(Stri
     })
 }
 
-/// `ziel` and `modell` of the route `lokal` as written in the file, when both are texts.
+/// `ziel` and `modell` of the route `lokal` as written in the file: `ziel` is a text, `modell` is a text or absent (contract 2,
+/// stage 18: a route of kind `lokal` may carry `ziel` without `modell`). A `modell` that is no text gives `None`.
 #[must_use]
-pub fn lokal_werte(bytes: &[u8]) -> Option<(String, String)> {
+pub fn lokal_werte(bytes: &[u8]) -> Option<(String, Option<String>)> {
     let mut wert = json::lesen(bytes).ok()?;
     let felder = lokal_felder(&mut wert)?;
-    match (json::feld(felder, "ziel"), json::feld(felder, "modell")) {
-        (Some(Wert::Text(z)), Some(Wert::Text(m))) => Some((z.clone(), m.clone())),
-        _ => None,
+    let Some(Wert::Text(z)) = json::feld(felder, "ziel") else {
+        return None;
+    };
+    match json::feld(felder, "modell") {
+        Some(Wert::Text(m)) => Some((z.clone(), Some(m.clone()))),
+        None => Some((z.clone(), None)),
+        Some(_) => None,
     }
 }
 
+/// The fixed text that `zeigen` and the journal line print for a route without `modell`. Its brackets are no character of a
+/// model name (contract 2, stage 23), so it cannot be taken for one.
+pub const KEIN_MODELL: &str = "(kein)";
+
+/// The model as the lines of `zeigen` and of the journal show it: the name, or [`KEIN_MODELL`].
+fn modell_text(modell: Option<&str>) -> &str {
+    modell.unwrap_or(KEIN_MODELL)
+}
+
 /// The text `text` with field `feld` of the route `lokal` set to `neu`, and nothing else changed: each place of the old
-/// value is tried, and exactly one must give the old value tree with only this field changed.
+/// value is tried, and exactly one must give the old value tree with only this field changed. A field that the route does
+/// not carry is not added (only the bytes of an old value change): that ends with [`Code::Fehlt`].
 fn feld_ersetzt(text: &[u8], feld: &str, neu: &str) -> Result<Vec<u8>, Code> {
     let mut wert = json::lesen(text).map_err(|_| Code::Fehlt)?;
     let felder = lokal_felder(&mut wert).ok_or(Code::Fehlt)?;
@@ -562,8 +577,8 @@ fn feld_ersetzt(text: &[u8], feld: &str, neu: &str) -> Result<Vec<u8>, Code> {
 /// The text `text` with `ziel` and, when given, `modell` of the route `lokal` set.
 ///
 /// # Errors
-/// [`Code::Fehlt`] when the file is no JSON, has no route `lokal` with both fields as text, or the old value cannot be
-/// found at exactly one place.
+/// [`Code::Fehlt`] when the file is no JSON, has no route `lokal` with `ziel` as text (and with `modell` as text, when one is
+/// given: a route without `modell` takes none), or the old value cannot be found at exactly one place.
 pub fn ersetzt(text: &[u8], ziel: &str, modell: Option<&str>) -> Result<Vec<u8>, Code> {
     let text = feld_ersetzt(text, "ziel", ziel)?;
     match modell {
@@ -620,6 +635,18 @@ fn feld_entfernt(text: &[u8], route: &str, feld: &str, alt: &str) -> Result<Vec<
         Ok(treffer.remove(0))
     } else {
         Err(Code::Fehlt)
+    }
+}
+
+/// The template `vorlage` with `ziel` of the route `lokal` set and without its `modell`, for an old default that carries no
+/// model: `erneuern` takes over what the old default says, and a model that only the template carries would make the
+/// working copy (without one) deviate from the new default. `None` when the template cannot give that (the field is the
+/// first of its object, or not at exactly one place): the template then comes alone.
+fn ohne_modell_ersetzt(vorlage: &[u8], ziel: &str) -> Option<Vec<u8>> {
+    let neu = ersetzt(vorlage, ziel, None).ok()?;
+    match lokal_werte(&neu)?.1 {
+        None => Some(neu),
+        Some(m) => feld_entfernt(&neu, ROUTE, "modell", &m).ok(),
     }
 }
 
@@ -859,10 +886,10 @@ fn setzen_gesperrt(
 /// What `zeigen` reads: target and model of the route `lokal` in the default and in the working copy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stand {
-    /// Target and model of the default.
-    pub vorgabe: (String, String),
-    /// Target and model of the working copy.
-    pub kopie: (String, String),
+    /// Target and model of the default (`None`: the route carries no model).
+    pub vorgabe: (String, Option<String>),
+    /// Target and model of the working copy (`None`: the route carries no model).
+    pub kopie: (String, Option<String>),
 }
 
 /// The command `zeigen`: reads only.
@@ -935,7 +962,10 @@ fn erneuern_gesperrt(sperre: &Sperre, orte: &Orte) -> Result<Erneuert, Code> {
         .filter(|o| mit_lokal(&o.bytes).is_ok())
         .and_then(|o| lokal_werte(&o.bytes));
     let uebernommen = werte.and_then(|(z, m)| {
-        let neu = ersetzt(&vorlage.bytes, &z, Some(&m)).ok()?;
+        let neu = match m {
+            Some(m) => ersetzt(&vorlage.bytes, &z, Some(&m)).ok()?,
+            None => ohne_modell_ersetzt(&vorlage.bytes, &z)?,
+        };
         let e = mit_lokal(&neu).ok()?;
         let ohne_auto = !e
             .routen()
@@ -1035,7 +1065,10 @@ fn befehl_text(
             let s = zeigen(orte)?;
             *aus = format!(
                 "vorgabe ziel {}\nvorgabe modell {}\narbeitskopie ziel {}\narbeitskopie modell {}\n",
-                s.vorgabe.0, s.vorgabe.1, s.kopie.0, s.kopie.1
+                s.vorgabe.0,
+                modell_text(s.vorgabe.1.as_deref()),
+                s.kopie.0,
+                modell_text(s.kopie.1.as_deref())
             );
             if s.vorgabe == s.kopie {
                 Ok(())
@@ -1087,8 +1120,9 @@ fn befehl_text(
                     ziel_alt,
                     modell_alt,
                 } => format!(
-                    "werkbank-gateway: Route lokal gesetzt: ziel {ziel} (vorher {ziel_alt}), modell {} (vorher {modell_alt}); vorgabe.json und Arbeitskopie gleich\n",
-                    modell.unwrap_or(&modell_alt)
+                    "werkbank-gateway: Route lokal gesetzt: ziel {ziel} (vorher {ziel_alt}), modell {} (vorher {}); vorgabe.json und Arbeitskopie gleich\n",
+                    modell_text(modell.or(modell_alt.as_deref())),
+                    modell_text(modell_alt.as_deref())
                 ),
                 Ausgang::Unveraendert => {
                     "werkbank-gateway: die Werte stehen schon so; nichts geaendert\n".to_string()

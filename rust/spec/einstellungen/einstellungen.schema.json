@@ -294,7 +294,7 @@
      }
     },
     "modell": {
-     "description": "Modell, das der Weiterreicher allein durchlässt (wie modell in Vertrag 1).",
+     "description": "Modell, das der Weiterreicher allein durchlässt (wie modell in Vertrag 1). An einer lokalen Route optional: fehlt es, kommt das Modell aus dem Start (Stufe 18, Entscheid 30.11.2026).",
      "type": "string",
      "pattern": "^[A-Za-z0-9._:/@+-]{1,128}$"
     },
@@ -317,8 +317,7 @@
      },
      "then": {
       "required": [
-       "ziel",
-       "modell"
+       "ziel"
       ],
       "properties": {
        "netzziele": {

@@ -257,7 +257,15 @@ fn a_target_needs_a_local_route_and_a_cloud_route_has_none() {
         .as_object_mut()
         .expect("object")
         .remove("modell");
-    assert_eq!(code(&ohne_modell), "einst.ziel_art");
+    // a local route without a model is valid: the model comes from the start (contract 2, "Lokale Route ohne Modell";
+    // alt: einst.ziel_art)
+    assert_eq!(code(&ohne_modell), "ok");
+    let mut ohne_beides = ohne_modell.clone();
+    ohne_beides["routen"][1]
+        .as_object_mut()
+        .expect("object")
+        .remove("ziel");
+    assert_eq!(code(&ohne_beides), "einst.ziel_art");
     let mut cloud_mit_ziel = basis();
     cloud_mit_ziel["routen"][0]["ziel"] = json!("http://127.0.0.1:11434/v1");
     assert_eq!(code(&cloud_mit_ziel), "einst.ziel_art");

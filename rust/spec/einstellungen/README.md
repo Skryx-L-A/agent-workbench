@@ -285,7 +285,8 @@ Erststart-Profil gelten an beiden genau die zwei Pfade.
 
 **Entscheidung: neue Fassung statt Erweiterung der Fassung 1.** Fassung 1 bleibt unverändert gültig; eine Datei mit
 `fassung: 1` kennt `ziel`, `modell` und `netzziele` an einer Route nicht (`einst.schluessel_unbekannt`). Fassung 2 macht
-`netzziele` an jeder Route zur Pflicht und `ziel` und `modell` an jeder lokalen Route. Gründe: Die Crates `einstellungen` und `start` werden gerade
+`netzziele` an jeder Route zur Pflicht und `ziel` an jeder lokalen Route; `modell` ist an jeder Route optional (Abschnitt
+„Lokale Route ohne Modell“; alt: `ziel` und `modell` an jeder lokalen Route). Gründe: Die Crates `einstellungen` und `start` werden gerade
 nach Fassung 1 gebaut; ihre Fälle und Codes bleiben gleich, Fassung 2 kommt als Zusatz dazu. Optionale Felder in
 Fassung 1 hätten eine fehlende Liste mehrdeutig gemacht („vergessen“ oder „nichts erlaubt“). In Fassung 2 steht die
 Netzgrenze immer ausdrücklich in der Datei. Eine Leserin der Fassung 1 lehnt eine Datei der Fassung 2 mit
@@ -300,9 +301,19 @@ Vertrag 1).
 | Feld | Typ | Grenzen | Bedeutung |
 |---|---|---|---|
 | `ziel` | Text | nur bei `art: lokal`, dort Pflicht; bei `art: cloud` verboten | Basisadresse des Modells im OpenAI-Sinn, mit `/v1` am Ende; der Modellweg (Vertrag 1, `rust/spec/modellweg/`) ruft `<ziel>/chat/completions` auf. Siehe unten |
-| `modell` | Text | bei `art: lokal` Pflicht, bei `art: cloud` optional; 1 bis 128 Zeichen aus `[A-Za-z0-9._:/@+-]` wie `modell` in Vertrag 1 | lokal: das einzige Modell, das der Modellweg durchlässt. Cloud: fehlt das Feld, wählt der Harness das Modell (Copilot); steht es, legt die Route das Modell fest. In beiden Fällen muss `modell` im Start gleich sein (Vertrag 1, `start.modell_route`) |
+| `modell` | Text | optional (alt: bei `art: lokal` Pflicht); 1 bis 128 Zeichen aus `[A-Za-z0-9._:/@+-]` wie `modell` in Vertrag 1 | lokal: steht es, das einzige Modell, das der Modellweg durchlässt; fehlt es, kommt das Modell aus dem Start (Abschnitt „Lokale Route ohne Modell“). Cloud: fehlt das Feld, wählt der Harness das Modell (Copilot); steht es, legt die Route das Modell fest. Steht `modell` an der Route, muss `modell` im Start gleich sein (Vertrag 1, `start.modell_route`) |
 | `netzziele` | Liste von Netzzielen | Pflicht, 0 bis 64, ohne Doppel; bei `art: lokal` genau 0 | Ziele, die der Agent der Route außerhalb des Rechners erreichen darf |
 | `eingeschraenktes_token` | Wahrheitswert, optional, Vorgabe `false` | `true` nur an einer Route mit mindestens einem Ziel mit `schluessel: true` (Stufe 37) | Admin-Schalter (Nachtrag Business, Abschnitt „Admin-Schalter `eingeschraenktes_token`“) |
+
+**Lokale Route ohne Modell (Entscheid der Leitung, 30.11.2026).** Eine lokale Route der Fassung 2 darf `ziel` ohne
+`modell` tragen. Das Modell kommt dann aus dem Start: Vertrag 1 Schritt 4a verlangt nur `ziel`, und der Aufruf gibt das
+Modell des Starts an den Modellweg und an den Harness. Welche Modelle ein Start dort nennen darf, regelt der Vertrag
+`modellwahl` („wählbar“); den Rückfall und die Liste der Startwahl baut der Dienst. Ein Start ohne Modell endet auf einer
+solchen Route vor jedem Kind (Vertrag 1, Schritt 4a). Ohne `ziel` bleibt eine lokale Route ungültig, mit oder ohne
+`modell` (Stufe 18, `einst.ziel_art`). Grund: Ein Server mit mehreren Modellen braucht eine Route, an der der Nutzer das
+Modell wählt; nur Fassung 2 kennt ein Ziel und die Netzgrenze. Fälle: `modell-fehlt-lokal` (gültig), `ziel-fehlt-lokal`
+und `ziel-fehlt-lokal-ohne-modell` (je `einst.ziel_art`). alt: `modell` war an einer lokalen Route Pflicht, und
+`modell-fehlt-lokal` erwartete `einst.ziel_art`.
 
 **Netzziel:** `{"host": <Text>, "port": <Ganzzahl>, "zugriff": <Text>, "schluessel": <bool>, "pfade": [...]}`.
 `host`, `port` und `zugriff` sind Pflicht; `schluessel` und `pfade` stehen genau bei `zugriff: kopf-einsetzen` und sind
@@ -577,6 +588,12 @@ ergänzen, eine Route in eine höhere Klasse heben oder das Ziel einer lokalen R
   Vorgabe gibt es nicht: Die Person oder ein Agent könnte sonst den lokalen Weg umlenken. Ein Update des Pakets behält die Werte des
   Admins (`werkbank-gateway erneuern` in Schritt 2d). alt: Die Vorgabe war bis zum nächsten Update eine reine Kopie des Profils, und
   kein Weg setzte das Ziel in beiden Dateien.
+  **Eine Route `lokal` ohne `modell` (Entscheid des Betreibers, 30.11.2026):** Der Befehl verlangt an der Route `lokal` nur `ziel`; `modell` ist
+  frei, wie Stufe 18 es für die Fassung 2 sagt. `setzen <adresse>` ohne Modell lässt eine Route ohne `modell` ohne `modell`;
+  `setzen <adresse> <modell>` auf einer Route ohne `modell` fügt kein Feld ein und endet mit 66 (der Befehl ersetzt nur die Bytes eines alten
+  Werts); `zeigen` schreibt für das fehlende Modell das feste Wort `(kein)`; `erneuern` übernimmt das Modell der alten Vorgabe, auch wenn sie
+  keines trägt. Einzelheiten und Gründe stehen im Paketvertrag, Abschnitt „werkbank-gateway“, Punkt „Die Route `lokal` ohne `modell`“.
+  alt: Der Befehl verlangte `modell` an der Route `lokal`; `setzen`, `zeigen` und `erneuern` endeten ohne Modell mit 66.
 - **Schritt 4b von „Lauf starten“ (Vertrag 1), bei jedem Start, auch einem lokalen:** Jede Route in der Datei des Nutzers wird über
   ihren `schluessel` in der Vorgabe gesucht.
   - Fehlt sie dort, endet der Start mit `lauf.vorgabe_route_fremd` (`Route nicht in der Vorgabe der Firma`). Das gilt auch für
@@ -586,8 +603,8 @@ ergänzen, eine Route in eine höhere Klasse heben oder das Ziel einer lokalen R
     Umordnen von `klassen` eine Route sonst höher stellt, obwohl ihr Klassenname gleich bleibt. Streicht ein Nutzer eine ungenutzte
     Klasse vor einer genutzten, ist das darum auch eine Ablehnung (fail closed).
   - `modell`: Legt die Vorgabe ein Modell fest, muss die Route genau dieses tragen; ein anderes oder keines ist
-    `lauf.vorgabe_route_abweichend`. Legt die Vorgabe keines fest, wählt der Nutzer frei. Eine lokale Route hat nach Stufe 18 immer ein
-    Modell; dort ist es also immer fest.
+    `lauf.vorgabe_route_abweichend`. Legt die Vorgabe keines fest, wählt der Nutzer frei; das gilt auch für eine lokale Route (Abschnitt „Lokale Route
+    ohne Modell“). alt: „Eine lokale Route hat nach Stufe 18 immer ein Modell; dort ist es also immer fest.“
   - **Modell mit `auto`-Glied (Entscheid des Betreibers, 29.11.2026).** Legt eine Route der Vorgabe ein Modell fest, das `auto`
     als eigenes Glied führt (Glieder zwischen `.`, `-`, `_`, `:`, `/`, `@`, `+`, jede Schreibweise; `modellwahl::fuehrt_auto`),
     ist die ganze Vorgabe ungültig: `lauf.vorgabe_kaputt` (78), vor jedem Kind, auch wenn der Nutzer diese Route streicht (fail
@@ -649,7 +666,7 @@ sie unverändert an die Ansicht durch.
 | 15 | `einst.kunde_unbekannt` | eine Freigabe nennt einen Kunden, der nicht in `kunden` steht | `Kunde unbekannt` |
 | 16 | `einst.vorgabe_wert` | `kundendaten_an_cloud.vorgabe` ist ein Text, aber nicht `nie` | `Vorgabe nicht nie` |
 | 17 | `einst.freigabe_route_lokal` | eine Freigabe nennt eine Route der Art `lokal` | `Freigabe fuer lokale Route` |
-| 18 | `einst.ziel_art` | Fassung 2: eine lokale Route ohne `ziel` oder ohne `modell`, oder eine Cloud-Route mit `ziel` | `Ziel oder Modell passt nicht zur Routenart` |
+| 18 | `einst.ziel_art` | Fassung 2: eine lokale Route ohne `ziel`, oder eine Cloud-Route mit `ziel` (alt: auch eine lokale Route ohne `modell`; Abschnitt „Lokale Route ohne Modell“) | `Ziel oder Modell passt nicht zur Routenart` |
 | 19 | `einst.ziel_schema` | das Schema des Ziels ist nicht `http` oder `https` (auch `HTTP`, auch ohne `://`) | `Ziel mit falschem Schema` |
 | 20 | `einst.ziel_form` | das Ziel verletzt die Form (Host, Port fehlt oder mit führender Null, Pfad, `/v1` fehlt am Ende, Nutzerteil, Anfrage, Länge) | `Ziel hat falsche Form` |
 | 21 | `einst.ziel_port` | der Port des Ziels ist 0 oder größer als 65535 | `Port des Ziels ausserhalb 1 bis 65535` |

@@ -112,8 +112,9 @@ fn faelle() -> Vec<(String, Vec<u8>, Option<Code>)> {
 #[test]
 fn die_faelle_steuer_stufen_1_bis_8() {
     let faelle = faelle();
-    // 56 cases of the contract and the 3 of the addendum of 30.11.2026 to rule 4
-    assert_eq!(faelle.len(), 59);
+    // 56 cases of the contract, the 3 of the addendum of 30.11.2026 to rule 4 and the 2 at the limit of stage 1
+    // (exactly 4096 and 4097 bytes before the LF)
+    assert_eq!(faelle.len(), 61);
     let mut ruhend = BTreeMap::new();
     let mut stufen = BTreeMap::new();
     for (name, roh, code) in &faelle {

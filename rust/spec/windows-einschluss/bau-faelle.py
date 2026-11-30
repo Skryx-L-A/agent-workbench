@@ -231,6 +231,18 @@ s("peer-tcp", "Peer einer Loopback-Verbindung", PEER_TCP,
 s("peer-pid", "Peer über die PID (Such-Pipe)", PEER_PID,
   antwort={"ok": True, "pid": 4242, "start": "<FILETIME>", "sid": "<S-1-15-2-...>", "sitzung": "s-1"})
 s("zu-gross", "mehr als 4096 Byte", roh=(json.dumps(NEU)[:-1] + " " * 4096 + "}\n").encode(), code="zu_gross")
+
+
+def an_der_grenze(n):
+    """Die Anfrage op_unbekannt, mit Leerzeichen im Objekt auf genau n Byte vor dem LF gebracht."""
+    kern = json.dumps({"op": "setze_ausnahme", "ordner": O})[:-1]
+    return (kern + " " * (n - len(kern) - 1) + "}\n").encode()
+
+
+s("grenze-zeile-4096", "genau 4096 Byte vor dem LF bestehen Stufe 1; die erste verletzte Stufe ist 3",
+  roh=an_der_grenze(4096), code="op_unbekannt")
+s("zu-gross-4097", "4097 Byte vor dem LF sind zu groß, auch wenn das LF folgt", roh=an_der_grenze(4097),
+  code="zu_gross")
 s("json-syntax", "Syntaxfehler", roh=b'{"op": "projekt_neu",\n', code="json_ungueltig")
 s("json-doppelt", "doppelter Schlüssel op",
   roh=('{"op": "peer", "op": "projekt_neu", "ordner": "' + O + '"}\n').encode(), code="json_ungueltig")

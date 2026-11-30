@@ -382,8 +382,10 @@ fall("ziel-form-anderer-pfad", "Pfad endet nicht auf /v1", ziel("http://127.0.0.
 
 fall("gueltig-modell-gateway-name", "Modellname eines Gateways mit /, : und .",
      f2(lambda o: o["routen"][1].update(modell="beispiel-ollama/qwen3.8:27b")))
-fall("modell-fehlt-lokal", "Fassung 2: lokale Route ohne modell", f2(lambda o: o["routen"][1].pop("modell")),
-     "einst.ziel_art")
+# Entscheid der Leitung, 30.11.2026: Eine lokale Route der Fassung 2 darf ziel ohne modell tragen; das Modell kommt aus
+# dem Start. alt: Der Fall erwartete einst.ziel_art.
+fall("modell-fehlt-lokal", "Fassung 2: lokale Route mit ziel ohne modell ist gültig (Entscheid 30.11.2026): das Modell "
+     "kommt aus dem Start (Vertrag 1, Schritt 4a und Aufruf); alt: einst.ziel_art", f2(lambda o: o["routen"][1].pop("modell")))
 fall("gueltig-cloud-mit-modell", "Cloud-Route mit modell: erlaubt, die Route legt dann das Modell fest",
      f2(lambda o: o["routen"][0].update(modell="claude-sonnet-5.5")))
 fall("modell-form-leerzeichen", "Modell mit Leerzeichen und Option",
@@ -420,6 +422,9 @@ fall("doppelt-netzziel", "dasselbe Paar host und port zweimal",
      "einst.kennung_doppelt")
 
 fall("ziel-fehlt-lokal", "Fassung 2: lokale Route ohne ziel", f2(lambda o: o["routen"][1].pop("ziel")),
+     "einst.ziel_art")
+fall("ziel-fehlt-lokal-ohne-modell", "Fassung 2: lokale Route ohne ziel und ohne modell bleibt ungültig: ohne modell "
+     "verlangt Stufe 18 weiter das ziel", f2(lambda o: (o["routen"][1].pop("ziel"), o["routen"][1].pop("modell"))),
      "einst.ziel_art")
 fall("ziel-bei-cloud", "Cloud-Route mit ziel",
      f2(lambda o: o["routen"][0].update(ziel="https://api.cloud.example:443")), "einst.ziel_art")

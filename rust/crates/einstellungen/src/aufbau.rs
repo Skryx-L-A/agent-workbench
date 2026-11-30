@@ -403,7 +403,9 @@ fn ziel_und_netz(felder: &[(String, Wert)], route: &mut Route, befund: &mut Befu
     route.ziel = ziel;
     match route.art {
         Routenart::Lokal => {
-            if feld(felder, "ziel").is_none() || feld(felder, "modell").is_none() {
+            // stage 18: a local route needs `ziel`; without `modell` the model comes from the start (contract 2, decision
+            // of 30.11.2026; alt: `ziel` and `modell`)
+            if feld(felder, "ziel").is_none() {
                 befund.melde(Fehler::ZielArt);
             }
             if !route.netzziele.is_empty() {

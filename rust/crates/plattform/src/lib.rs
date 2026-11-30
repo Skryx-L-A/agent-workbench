@@ -6,12 +6,20 @@
 //! table of the runs with the states `offen`, `leer` and `geschlossen` and the hold time of 60 s ([`tabelle`]), and the
 //! answers and codes as values ([`antwort`]). The stages 9 to 18 need the service; they come with its system part.
 //!
-//! The crate has no `unsafe` and no call of the system; it builds and tests on every system.
+//! The control pipe itself ([`steuerpipe`]: name, access list, instances, the course of one connection) is pure as well. The
+//! service frame and the pipe under Windows stand in [`sys`], whose submodule `windows` is the only place of the crate with
+//! `unsafe`; under other systems the program `wb-plattform` ends with exit code 69.
 
 pub mod antwort;
 pub mod form;
+pub mod steuerpipe;
+pub mod sys;
 pub mod tabelle;
 pub mod zeile;
+
+use std::ffi::OsString;
+use std::io::Write as _;
+use std::process::ExitCode;
 
 pub use antwort::{Antwort, Code, Zustand};
 pub use form::{Anfrage, Ordner, Peer, Sitzung};
@@ -27,4 +35,21 @@ pub fn anfrage(roh: &[u8]) -> Option<Result<Anfrage, Code>> {
         zeile::Zeile::Unvollstaendig => None,
         zeile::Zeile::Fehler(code) => Some(Err(code)),
     }
+}
+
+/// The exit code of a call with an argument (`EX_USAGE`).
+pub const AUFRUF: u8 = 64;
+
+/// The program `wb-plattform`: without an argument the service ([`sys::starten`]); any argument is a usage error (64), since the
+/// service control manager starts the program without one.
+#[must_use]
+pub fn programm(mut argumente: impl Iterator<Item = OsString>) -> ExitCode {
+    if argumente.next().is_some() {
+        let _ = writeln!(
+            std::io::stderr(),
+            "wb-plattform: kein Argument erlaubt; der Dienststeuerungs-Manager startet das Programm ohne Argumente"
+        );
+        return ExitCode::from(AUFRUF);
+    }
+    sys::starten()
 }

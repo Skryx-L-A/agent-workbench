@@ -40,6 +40,9 @@ EINSTELLUNGEN_2["routen"][0]["netzziele"] = [
 EINSTELLUNGEN_2["routen"][1]["ziel"] = "http://127.0.0.1:11434/v1"
 EINSTELLUNGEN_2["routen"][1]["modell"] = "qwen3:8b"
 EINSTELLUNGEN_2["routen"][1]["netzziele"] = []
+# Lokale Route mit ziel ohne modell (Vertrag 2, Abschnitt „Lokale Route ohne Modell“, Entscheid 30.11.2026)
+EINSTELLUNGEN_2_OHNE_MODELL = copy.deepcopy(EINSTELLUNGEN_2)
+del EINSTELLUNGEN_2_OHNE_MODELL["routen"][1]["modell"]
 
 CLOUD = {
     "fassung": 1,
@@ -471,6 +474,27 @@ AUFRUFE = [
     ("aufruf-lokal-ohne-ziel", "pi auf lokaler Route einer Einstellungsdatei der Fassung 1 (ohne Ziel)",
      {"start": datei(LOKAL, "s-2")},
      {"exit": 78, "stderr": "lauf.ziel_fehlt: Route ohne Ziel", "suche_gestartet": False}),
+    # Lokale Route ohne Modell (Entscheid der Leitung, 30.11.2026): Modellweg, Harness und Anbieter-Definition nehmen das
+    # Modell des Starts; ein anderes Modell als qwen3:8b zeigt, dass es nicht aus der Route kommt.
+    ("aufruf-lokal-route-ohne-modell", "pi auf lokaler Route mit ziel ohne modell: Modellweg, Harness und Anbieter-Definition "
+     "nehmen das Modell des Starts",
+     {"start": datei(mit(LOKAL, lambda o: o.update(modell="llama3.3:70b", arbeitsordner="/heim/beispiel/projekt")), "s-2"),
+      "einstellungen": EINSTELLUNGEN_2_OHNE_MODELL},
+     {"exec": "pi", "harness_argv": ["pi", "--provider", "wb-lokal", "--model", "llama3.3:70b"], "eltern_ist_programm": True,
+      "stderr": "", "suche_gestartet": True, "eigener_netzraum": True,
+      "modellweg_argv": ["<modellweg>", "--betriebsart", "openai-lokal", "--socket", "<socket>", "--socket-rechte", "0600",
+                         "--sitzung", "s-2", "--route", "lokal-beispiel", "--protokoll", "<protokoll>",
+                         "--ziel", "http://127.0.0.1:11434/v1", "--modell", "llama3.3:70b",
+                         "--schluessel-datei", "<schluessel-datei>"],
+      "anbieter_datei": "<heim>/.pi/agent/models.json",
+      "anbieter": {"providers": {"wb-lokal": {"baseUrl": "http://127.0.0.1:11434/v1", "api": "openai-completions",
+                                             "apiKey": "wb-ohne-schluessel", "models": [{"id": "llama3.3:70b"}]}}}}),
+    ("aufruf-lokal-route-ohne-modell-start-ohne-modell", "pi ohne modell auf lokaler Route ohne modell: Ende vor jedem Kind "
+     "mit dem Code von Schritt 4 (Schritt 4a meldet denselben)",
+     {"start": datei(mit(LOKAL, lambda o: (o.pop("modell"), o.update(arbeitsordner="/heim/beispiel/projekt"))), "s-2"),
+      "einstellungen": EINSTELLUNGEN_2_OHNE_MODELL},
+     {"exit": 65, "stderr": "start.schluessel_fehlt: Pflichtfeld fehlt", "suche_gestartet": False,
+      "modellweg_gestartet": False, "ohne_marke": True}),
     # E4: Der Schlüssel bleibt draußen (Cloud-Route); Marke statt echtem Schlüssel, Attrappe als Upstream
     ("aufruf-e4-cloud", "E4 auf der Cloud-Route: Probe findet die Marke nicht, Upstream zählt sie",
      {"start": datei(COPILOT, "s-3"), "einstellungen": EINSTELLUNGEN_2, "schluessel": "<marke>", "upstream": "attrappe"},

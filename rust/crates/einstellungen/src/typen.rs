@@ -202,7 +202,8 @@ impl Route {
         self.ziel.as_ref()
     }
 
-    /// The model of the route: always set at a local route of version 2, optional at a cloud route.
+    /// The model of the route: optional at every route. At a local route without one the model comes from the start
+    /// (contract 2, stage 18); with one it is the only model the start may name.
     #[must_use]
     pub fn modell(&self) -> Option<&str> {
         self.modell.as_deref()

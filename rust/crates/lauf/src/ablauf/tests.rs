@@ -2114,3 +2114,211 @@ fn step_4b_measures_with_the_key_file_of_the_route_and_never_shows_the_key() {
     );
     assert_eq!(rx.try_iter().count(), 1);
 }
+
+// ---- local route without a model (contract 1, "Lokale Route ohne Modell") -----------------------------------------
+
+/// The settings of the tests with the local route without `modell` (contract 2, stage 18).
+fn einst_route_without_a_model() -> String {
+    let ohne = EINST.replacen(r#","modell":"qwen3:8b""#, "", 1);
+    assert_ne!(ohne, EINST, "the local route carried a model");
+    ohne
+}
+
+/// Settings of version 1: the local route has no target.
+const EINST_F1: &str = r#"{"fassung":1,"klassen":["oeffentlich","intern","kundendaten"],"vorgabestufe":"kundendaten","routen":[{"schluessel":"cloud-beispiel","art":"cloud","klasse":"intern"},{"schluessel":"lokal-beispiel","art":"lokal","klasse":"kundendaten"}],"kunden":[{"schluessel":"k-beispiel","erlaubt":["lokal-beispiel"],"verboten":[]}],"kundendaten_an_cloud":{"vorgabe":"nie","freigaben":[]}}"#;
+
+/// A start of the world `w` with the model `modell` (`None`: without the key `modell`).
+fn start_text_route_without_a_model(w: &Path, harness: &str, modell: Option<&str>) -> String {
+    let basis = start_text(w, harness, "lokal-beispiel", None);
+    let alt = if harness == "copilot" {
+        "claude-sonnet-5.5"
+    } else {
+        "qwen3:8b"
+    };
+    match modell {
+        Some(m) => basis.replacen(alt, m, 1),
+        None => basis.replacen(&format!(r#""modell":"{alt}","#), "", 1),
+    }
+}
+
+#[test]
+fn step_4a_takes_the_model_of_the_start_at_a_local_route_without_a_model() {
+    let ohne = einstellungen::lesen(einst_route_without_a_model().as_bytes()).expect("settings");
+    let mit = vorgabe_gleich();
+    let f1 = einstellungen::lesen(EINST_F1.as_bytes()).expect("settings of version 1");
+    let r_ohne = ohne.route("lokal-beispiel").expect("route");
+    let r_mit = mit.route("lokal-beispiel").expect("route");
+    let r_f1 = f1.route("lokal-beispiel").expect("route");
+    assert_eq!(r_ohne.modell(), None);
+    let teile = |r: &Route, m: &str| lokal_teile(r, m).map(|(z, m)| (ziel_text(z), m.to_owned()));
+    let ziel = "http://127.0.0.1:11434/v1".to_owned();
+    // route without a model: the model of the start; without one 65 start.schluessel_fehlt
+    assert_eq!(
+        teile(r_ohne, "llama3.3:70b"),
+        Ok((ziel.clone(), "llama3.3:70b".to_owned()))
+    );
+    let ohne_modell = Err(Fehler::Start(start::Fehler::SchluesselFehlt));
+    assert_eq!(teile(r_ohne, ""), ohne_modell);
+    assert_eq!(
+        ziel_pruefen(Routenart::Lokal, r_ohne, "llama3.3:70b"),
+        Ok(())
+    );
+    assert_eq!(
+        ziel_pruefen(Routenart::Lokal, r_ohne, ""),
+        Err(Fehler::Start(start::Fehler::SchluesselFehlt))
+    );
+    // route with a model: unchanged, the model of the route
+    assert_eq!(
+        teile(r_mit, "qwen3:8b"),
+        Ok((ziel.clone(), "qwen3:8b".to_owned()))
+    );
+    assert_eq!(teile(r_mit, ""), Ok((ziel, "qwen3:8b".to_owned())));
+    assert_eq!(ziel_pruefen(Routenart::Lokal, r_mit, "qwen3:8b"), Ok(()));
+    // no target (settings of version 1): 78 lauf.ziel_fehlt, before the model
+    for m in ["qwen3:8b", ""] {
+        assert_eq!(
+            ziel_pruefen(Routenart::Lokal, r_f1, m),
+            Err(Fehler::ZielFehlt),
+            "{m:?}"
+        );
+    }
+    // a cloud route has no step 4a
+    let cloud = ohne.route("cloud-beispiel").expect("route");
+    assert_eq!(ziel_pruefen(Routenart::Cloud, cloud, ""), Ok(()));
+    assert_eq!(ziel_pruefen(Routenart::Cloud, r_f1, ""), Ok(()));
+}
+
+#[test]
+fn steps_1_to_5d_pass_a_start_with_a_model_on_a_local_route_without_a_model() {
+    let einst = einst_route_without_a_model();
+    let lauf = |name: &str, modell: Option<&str>| {
+        let o = crate::testhilfe::Ordner::neu(name);
+        let w = o.0.clone();
+        let konfig = welt(&w);
+        schreiben(&w.join("einst/e.json"), &einst, 0o600);
+        let start = w.join("start/start.json");
+        schreiben(
+            &start,
+            &start_text_route_without_a_model(&w, "pi", modell),
+            0o600,
+        );
+        let l = pruefen_mit(
+            &[start.into_os_string()],
+            || Some(konfig.clone()),
+            || Ok(einstellungen::lesen(einst.as_bytes()).expect("default")),
+        );
+        (l, markiert(&w), o)
+    };
+    let (l, mark, _o) = lauf("ohne-modell-gut", Some("llama3.3:70b"));
+    let l = l.expect("start with a model");
+    assert!(mark);
+    assert_eq!(l.start.modell(), "llama3.3:70b");
+    let r = l.einst.route("lokal-beispiel").expect("route");
+    assert_eq!(r.modell(), None);
+    assert_eq!(
+        lokal_teile(r, l.start.modell()).map(|(_, m)| m),
+        Ok("llama3.3:70b")
+    );
+    // without a model in the start: the same code as step 4a, before the folder mark and any file
+    let (l, mark, o) = lauf("ohne-modell-leer", None);
+    assert_eq!(
+        l.map(|_| ()),
+        Err(Fehler::Start(start::Fehler::SchluesselFehlt))
+    );
+    assert!(!mark);
+    for name in SESSIONSDATEIEN {
+        assert!(!o.0.join("start").join(name).exists(), "{name}");
+    }
+}
+
+/// A checked start of the world `w` on the local route without a model, built without the checks of steps 2 to 5.
+fn lage_route_without_a_model(w: &Path, harness: &str, modell: Option<&str>) -> Lage {
+    let konfig = crate::konfig::lesen_datei(&welt(w)).expect("configuration");
+    Lage {
+        start: start::lesen_datei(start_text_route_without_a_model(w, harness, modell).as_bytes())
+            .expect("start file"),
+        einst: einstellungen::lesen(einst_route_without_a_model().as_bytes()).expect("settings"),
+        konfig,
+        startordner: w.join("start"),
+        ordner: w.join("arbeit"),
+        fortsetzung: None,
+        denkt: false,
+    }
+}
+
+/// Step 7a without a model: no model path at all (fail closed). Only `copilot` may leave the model out; step 4 never lets
+/// it reach a local route, so the call is the second line.
+#[test]
+fn step_7a_starts_no_model_path_at_a_route_without_a_model_and_a_start_without_one() {
+    let basis = crate::testhilfe::Ordner::neu("modellweg-ohne-modell");
+    let w = &basis.0;
+    let l = lage_route_without_a_model(w, "copilot", None);
+    assert_eq!(l.start.modell(), "");
+    let r = l.einst.route("lokal-beispiel").expect("route");
+    let mut spuren = Spuren::default();
+    assert_eq!(
+        modellweg_starten(&l, r, &w.join("m.sock"), &mut spuren).map(|_| ()),
+        Err(Fehler::Start(start::Fehler::SchluesselFehlt))
+    );
+    assert!(!w.join("bin/modellweg.args").exists(), "no child");
+}
+
+/// Step 7a at a local route without a model: the model path gets the model of the start.
+#[cfg(target_os = "linux")]
+#[test]
+fn step_7a_passes_the_model_of_the_start_at_a_route_without_a_model() {
+    let basis = crate::testhilfe::Ordner::neu("modellweg-route-ohne-modell");
+    let w = &basis.0;
+    let sock = w.join("m.sock");
+    let l = lage_route_without_a_model(w, "pi", Some("llama3.3:70b"));
+    let mut spuren = Spuren::default();
+    let (k, cloud) =
+        modellweg_starten(&l, route(&l, "lokal-beispiel"), &sock, &mut spuren).expect("local");
+    assert!(cloud.is_none());
+    let args = std::fs::read_to_string(w.join("bin/modellweg.args")).expect("arguments");
+    let mut erwartet = modellweg_basis(&l, "openai-lokal", &sock);
+    erwartet.extend(strings(&[
+        "--ziel",
+        "http://127.0.0.1:11434/v1",
+        "--modell",
+        "llama3.3:70b",
+        "--schluessel-datei",
+    ]));
+    erwartet.push(w.join("k/lokal").display().to_string());
+    assert_eq!(args.lines().collect::<Vec<_>>(), erwartet);
+    k.beenden();
+    spuren.loeschen();
+}
+
+/// Step 4b of a worker at a local route without a model: the model of the start is checked against the list of the
+/// target; one outside the list never starts.
+#[test]
+fn step_4b_checks_the_model_of_the_start_at_a_route_without_a_model() {
+    let einst = einst_route_without_a_model();
+    let fall = |name: &str, modell: &str| {
+        let o = crate::testhilfe::Ordner::neu(name);
+        let w = o.0.clone();
+        let konfig = welt(&w);
+        schreiben(&w.join("einst/e.json"), &einst, 0o600);
+        let start = w.join("start/start.json");
+        schreiben(
+            &start,
+            &start_text_route_without_a_model(&w, "pi", Some(modell)),
+            0o600,
+        );
+        let liste = liste_jetzt("pi", QWEN_OFF, 0);
+        let quelle = |_: &Startdatei, _: &Route, _: &Konfig, _: i64| Some(liste.clone());
+        let l = pruefen_mit_wahl(
+            &[start.into_os_string()],
+            || Some(konfig.clone()),
+            || Ok(einstellungen::lesen(einst.as_bytes()).expect("default")),
+            Some(&quelle),
+        );
+        (l.map(|_| ()), markiert(&w))
+    };
+    assert_eq!(fall("w-ohne-modell-gut", "qwen3:8b"), (Ok(()), true));
+    assert_eq!(
+        fall("w-ohne-modell-fremd", "llama3.3:70b"),
+        (Err(Fehler::ModellNichtWaehlbar), false)
+    );
+}

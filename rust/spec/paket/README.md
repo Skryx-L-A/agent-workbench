@@ -513,8 +513,8 @@ ein Agent den lokalen Weg umlenken. Der Admin setzt die Adresse darum mit einem 
 
 | Aufruf | Rechte | Wirkung |
 |---|---|---|
-| `werkbank-gateway setzen [--nutzer <name>] <adresse> [<modell>]` | nur root | setzt `ziel` (und `modell`, wenn angegeben) der Route mit `schluessel` `lokal` in `/etc/werkbank/vorgabe.json` und in der Arbeitskopie gleich, sonst nichts |
-| `werkbank-gateway zeigen` | jeder; die Arbeitskopie nur, wenn der Aufrufer sie lesen darf | vier Zeilen `vorgabe ziel <wert>`, `vorgabe modell <wert>`, `arbeitskopie ziel <wert>`, `arbeitskopie modell <wert>`; Exit 0 nur, wenn beide Paare gleich sind, sonst 78 |
+| `werkbank-gateway setzen [--nutzer <name>] <adresse> [<modell>]` | nur root | setzt `ziel` (und `modell`, wenn angegeben) der Route mit `schluessel` `lokal` in `/etc/werkbank/vorgabe.json` und in der Arbeitskopie gleich, sonst nichts; eine Route ohne `modell` bleibt ohne (Punkt „Die Route `lokal` ohne `modell`“) |
+| `werkbank-gateway zeigen` | jeder; die Arbeitskopie nur, wenn der Aufrufer sie lesen darf | vier Zeilen `vorgabe ziel <wert>`, `vorgabe modell <wert>`, `arbeitskopie ziel <wert>`, `arbeitskopie modell <wert>`; ein fehlendes Modell steht als `(kein)`; Exit 0 nur, wenn beide Paare gleich sind, sonst 78 |
 | `werkbank-gateway erneuern` | nur root; nur für `postinst` Schritt 2d | schreibt das Erststart-Profil als `vorgabe.json` (`root:root`, 0644) und übernimmt `ziel` und `modell` der Route `lokal` aus der alten Datei, wenn sie gültig ist und das Profil die Werte nimmt; sonst das Profil allein |
 | `werkbank-gateway raeumen` | nur root; nur für `postinst` nach Schritt 2d beim Upgrade (Entscheid des Betreibers, 29.11.2026; neu) | entfernt das Feld `modell` der Route `copilot` aus der Arbeitskopie, wenn es genau `gpt-6-luna` ist und die Route `copilot` von `vorgabe.json` kein `modell` hat; sonst nichts |
 
@@ -559,6 +559,33 @@ ein Agent den lokalen Weg umlenken. Der Admin setzt die Adresse darum mit einem 
   `werkbank-gateway` sein einziges Kind (`logger` für die Journalzeile) erst nach dem Ende des Aufrufs. Die Tests laufen dagegen in einem
   Prozess mit Tests, die Kinder starten; ihr eigener Halter wartet darum höchstens 5 Sekunden auf eine Sperre, die kein Aufruf mehr hält. alt: „Zwei gleichzeitige Aufrufe von
   `setzen` sind nicht gegeneinander gesperrt“ (Ergebnis der ersten Fassung, OPEN 5).
+- **Die Route `lokal` ohne `modell` (Entscheid des Betreibers, 30.11.2026; neu):** Eine lokale Route der Fassung 2 darf `ziel` ohne `modell` tragen
+  (Vertrag 2, Stufe 18). Der Befehl verlangt an der Route `lokal` darum nur `ziel`; `modell` ist frei. Für eine Route ohne `modell` gilt:
+  - `setzen <adresse>` ohne Modell ändert nur `ziel`; die Route bleibt ohne `modell`, und die Ausgabe nennt das Modell nicht als geändert.
+  - `setzen <adresse> <modell>` auf einer Route ohne `modell` endet mit 66, ohne eine Datei zu ändern. Grund: Der Abschnitt „Nur zwei Werte“
+    erlaubt nur, die Bytes eines alten Werts zu ersetzen; ein Feld, das die Route nicht trägt, würde ein neues Feld einfügen, und die Regel
+    „genau eine Stelle ergibt den alten Wertebaum mit nur diesem geänderten Feld“ kennt dafür keine Stelle. Der Admin, der der Route ein
+    Modell geben will, ändert beide Dateien von Hand (Vertrag 2) und prüft sie mit `zeigen`. Dasselbe gilt, wenn nur eine der beiden Dateien
+    das Feld trägt: Ein Modell, das eine Datei nicht ersetzen kann, schreibt keine der beiden.
+  - `zeigen` schreibt für ein fehlendes Modell das feste Wort `(kein)`: `vorgabe modell (kein)`, `arbeitskopie modell (kein)`. Die Klammern
+    kommen in keinem Modellnamen vor (Vertrag 2, Stufe 23: `A-Za-z0-9._:/@+-`), das Wort kann also nie ein Modell sein, und die Zeile bleibt
+    vier Wörter lang (leer ließe zwei Leerzeichen am Zeilenende, ein Wort wie `kein` wäre ein gültiger Modellname). Die Paare sind gleich,
+    wenn beide Dateien dasselbe sagen: beide ohne Modell, oder beide mit demselben Modell; eine Datei ohne und eine mit Modell sind
+    ungleich (Exit 78, die vier Zeilen stehen trotzdem auf der Ausgabe).
+  - Die Zeile von `setzen` (Ausgabe und Journal, `logger -t werkbank-installation`) behält ihre Form
+    `werkbank-gateway: Route lokal gesetzt: ziel <neu> (vorher <alt>), modell <wert> (vorher <alt>); …`; ein fehlendes Modell steht dort als
+    `(kein)`.
+  - `erneuern` übernimmt das Modell der alten Vorgabe so, wie es dort steht: Trägt sie keines, trägt die neue Vorgabe auch keines, auch wenn
+    das Erststart-Profil eines hat (nur die Bytes des Felds mit dem Komma davor gehen). Sonst bekäme die Vorgabe ein Modell, das die
+    Arbeitskopie ohne Modell nicht trägt, und jeder Start endete mit `lauf.vorgabe_route_abweichend`. Kann das Profil das Feld so nicht
+    abgeben (es ist das erste seines Objekts oder nicht an genau einer Stelle), kommt das Profil allein, wie bei jedem Wert, den es nicht nimmt.
+  - `raeumen` ändert sich nicht. Exit 65 (Form von Adresse oder Modell) und alle anderen Codes bleiben.
+
+  Fälle: `crates/lauf/src/gateway/tests.rs` (`setting_the_target_on_a_route_without_a_model_keeps_it_without_one`,
+  `a_model_is_not_added_to_a_route_without_one`, `showing_a_route_without_a_model_prints_the_fixed_word`,
+  `the_line_of_setzen_shows_a_missing_model_in_the_fixed_form`,
+  `renewing_a_default_without_a_model_takes_over_no_model_even_from_a_template_with_one`). alt: „`setzen`, `zeigen` und `erneuern` verlangen
+  `modell` an der Route `lokal`; eine Vorgabe ohne Modell endet mit 66.“
 - **Das alte Modell des Pakets (Entscheid des Betreibers, 29.11.2026; neu):** Das Erststart-Profil älterer Pakete gab der Route `copilot`
   das feste Modell `gpt-6-luna`. Die Arbeitskopie einer älteren Installation trägt es darum weiter, auch wenn die neue `vorgabe.json` keines
   hat; ein Start mit `auto` endete dann mit `start.modell_route` (65) statt `lauf.modell_auto` (69). Die Arbeitskopie trägt den Wert nur,
@@ -593,7 +620,7 @@ der Fehlerausgabe, ASCII, ohne Inhalt der Dateien.
 | 0 | gesetzt, oder die Werte standen schon so (`setzen`); erneuert oder unverändert (`erneuern`); entfernt oder belassen (`raeumen`); beide Paare gleich (`zeigen`) |
 | 64 | Aufruf falsch: Zahl der Argumente, unbekannter Unterbefehl oder eine Option an falscher Stelle; vor der Prüfung auf root |
 | 65 | Adresse oder Modell haben nicht die Form der Route `lokal` nach Vertrag 2 (Fassung 2, `ziel` und `modell`), oder das Modell führt `auto` als eigenes Glied (`lauf.vorgabe_kaputt` der neuen Vorgabe) |
-| 66 | `lauf.json`, `vorgabe.json`, das Profil oder die Arbeitskopie fehlt oder ist kaputt, oder eine der Einstellungsdateien hat keine Route `lokal` mit `art: lokal`, oder der alte Wert steht nicht an genau einer Stelle |
+| 66 | `lauf.json`, `vorgabe.json`, das Profil oder die Arbeitskopie fehlt oder ist kaputt, oder eine der Einstellungsdateien hat keine Route `lokal` mit `art: lokal`, oder der alte Wert steht nicht an genau einer Stelle (auch: ein angegebenes Modell, und die Route trägt keines) |
 | 67 | Nutzer unklar: `lauf.json` nennt keinen Nutzer in der Form des Pakets, oder `SUDO_USER` oder `--nutzer` nennt einen anderen |
 | 70 | Schreiben und Zurücklegen gescheitert: `vorgabe.json` ist neu, die Arbeitskopie alt; „Lauf starten“ lehnt ab, bis ein Aufruf mit 0 endet |
 | 72 | unsicher: ein Verweis, keine reguläre Datei oder kein Ordner, ein fremder Eigentümer, für Gruppe oder andere schreibbar, oder nicht lesbar |

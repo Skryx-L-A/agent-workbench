@@ -107,8 +107,9 @@ des Wirts bleibt außerhalb.
    "apiKey": "wb-ohne-schluessel", "models": [{"id": "<modell>"}]}}}
   ```
 
-  `baseUrl` ist immer der Gastpunkt des Modellwegs im Einschluss (E5), nie das Ziel der Route. `<modell>` muss
-  gleich `modell` der Route sein (Stufe 15). `apiKey` ist ein fester Text und kein Schlüssel. Dazu setzt das
+  `baseUrl` ist immer der Gastpunkt des Modellwegs im Einschluss (E5), nie das Ziel der Route. `<modell>` ist das
+  Modell des Starts; trägt die Route ein Modell, ist es nach Stufe 15 gleich diesem (Abschnitt „Lokale Route ohne Modell“;
+  alt: „muss gleich `modell` der Route sein“). `apiKey` ist ein fester Text und kein Schlüssel. Dazu setzt das
   Programm `PI_OFFLINE=1` und `PI_TELEMETRY=0`. Die Feldnamen stammen aus einer vorhandenen pi-Konfiguration auf dem
   Entwicklungsrechner (gelesen, ohne Schlüssel); ein Start damit ist noch nicht gemessen (OPEN 8).
 - **opencode** (Entscheid des Betreibers, 27.11.2026; feste Fassung `opencode-ai` 1.19.5, Programm `opencode-linux-x64` 1.19.5 mit
@@ -920,7 +921,7 @@ Windows war der Crate leer, und das Programm endete vor Schritt 0 mit Exit 2.
 | 3 | zuerst die eigene Konfiguration lesen (siehe „Eigene Konfiguration“), dann die Einstellungsdatei lesen und nach Vertrag 2 prüfen | 78, `lauf.konfig_fehlt` oder `lauf.konfig_kaputt`; dann 78, `lauf.einst_unlesbar` oder der `einst.*`-Code |
 | 4 | Startdatei mit `lesen_datei` und `pruefen` prüfen (zweite Linie) | 65, der `start.*`-Code |
 | 4 (Sperre `auto`) | das Modell des Starts führt `auto` nicht als eigenes Glied (`modellwahl::fuehrt_auto`, jede Schreibweise); direkt nach Schritt 4, vor 4a, vor der Vorgabe der Firma, vor jeder Datei und jedem Kind (Abschnitt „Sperre `auto`“; Entscheid des Betreibers, 29.11.2026) | 69, `lauf.modell_auto` |
-| 4a | lokale Route: Die Route hat `ziel` und `modell` (fehlen bei Einstellungen der Fassung 1) | 78, `lauf.ziel_fehlt` |
+| 4a | lokale Route: Die Route hat `ziel` (fehlt bei Einstellungen der Fassung 1); trägt sie kein `modell`, hat der Start ein Modell (Abschnitt „Lokale Route ohne Modell“; alt: „Die Route hat `ziel` und `modell`“) | 78, `lauf.ziel_fehlt`; Start ohne Modell: 65, `start.schluessel_fehlt` |
 | 4b | nur Worker: Modell und weitergegebener Effort sind nach Vertrag `modellwahl` wählbar (nur mit `--worker`; Abschnitt „Modell oder Effort beim Worker nicht wählbar“; gebaut, nach der Prüfung der Vorgabe der Firma und vor Schritt 5; alt: „nicht gebaut“) | 69, `lauf.modellwahl_nicht_geprueft`, `lauf.modell_nicht_waehlbar` oder `lauf.effort_nicht_waehlbar` |
 | 5 | Arbeitsordner existiert und ist ein Ordner | 65, `lauf.ordner_fehlt` |
 | 5a | nur mit `marker`: Zählordner mit `O_NOFOLLOW` öffnen; er existiert, ist ein Ordner, gehört der eigenen Kennung und hat Modus genau 0700 | 73, `lauf.marker_ordner` |
@@ -1014,6 +1015,29 @@ ist genau `modellwahl::fuehrt_auto` (Vertrag `modellwahl`, Abschnitt 4). `auto`,
   `lauf.vorgabe_kaputt`) und die Gegenprobe `aufruf-vorgabe-modell-autopilot`. Test im Bau:
   `ablauf::tests::step_4_locks_every_model_with_auto_as_a_part_before_any_child`. Die Form `anfrage-gueltig-copilot-auto` bleibt
   gültig: Die Startdatei selbst ist nach den Stufen von `pruefen` in Ordnung, gesperrt wird sie in „Lauf starten“.
+
+### Lokale Route ohne Modell (Entscheid der Leitung, 30.11.2026)
+
+Vertrag 2 erlaubt in Fassung 2 eine lokale Route mit `ziel` ohne `modell` (Vertrag 2, Abschnitt „Lokale Route ohne Modell“).
+Das Modell kommt dann aus dem Start.
+
+- **Schritt 4a** verlangt an einer lokalen Route nur `ziel`. Fehlt es (Einstellungen der Fassung 1), endet der Start wie bisher mit
+  78, `lauf.ziel_fehlt`. alt: „Die Route hat `ziel` und `modell`“.
+- **Aufruf.** Der Modellweg bekommt als `--modell` das Modell der Route; trägt die Route keines, das Modell des Starts. Harness-argv
+  und Anbieter-Definition von `pi` und `opencode` nehmen schon immer das Modell des Starts; mit Modell an der Route ist es nach
+  Stufe 15 dasselbe. Eine Route mit Modell bleibt also unverändert.
+- **Start ohne Modell** auf einer lokalen Route ohne Modell endet in Schritt 4a vor jeder Datei und jedem Kind mit 65,
+  `start.schluessel_fehlt` (`Pflichtfeld fehlt`); auch Schritt 7a gibt ohne Modell keinen Modellweg (fail closed). Kein neuer Code.
+  Grund: Ein Start von `pi` oder `opencode` ohne Modell endet schon in Schritt 4 mit genau diesem Code (Fall
+  `anfrage-f2-pi-ohne-modell-fehlt`). Nur `copilot` darf das Modell weglassen, und `copilot` passt nach Stufe 17 nie zu einer
+  lokalen Route. Schritt 4a ist darum die zweite Linie und meldet denselben Code wie die erste.
+- **Wählbar.** Mit `--worker` prüft Schritt 4b das Modell des Starts gegen die Messung des Ziels der Route (Vertrag `modellwahl`,
+  `liste_fuer` misst `ziel`, nicht `modell`). Ohne `--worker` prüft „Lauf starten“ das Modell nicht: Der Modellweg lässt dann das
+  Modell durch, das der Start nennt. Die Auswahl der Seite und die Prüfung beim Start des Menschen gehören dem Dienst (Vertrag
+  `modellwahl`, Abschnitt 5); offen, bis der Dienst sie baut.
+- **Fälle:** `aufruf-lokal-route-ohne-modell` (Modellweg, Harness und Anbieter-Definition mit dem Modell des Starts) und
+  `aufruf-lokal-route-ohne-modell-start-ohne-modell` (65, `start.schluessel_fehlt`, kein Such-Prozess, kein Modellweg, keine
+  Ordnermarke). Tests im Bau: `ablauf::tests` (Funktionen mit `route_without_a_model` im Namen).
 
 ### Eigene Konfiguration (Schritt 3)
 
@@ -1430,7 +1454,7 @@ Startdatei und nie in die Einstellungsdatei.
 
 | Route | Betriebsart (Vertrag 8) | Gastpunkt im Einschluss | Harness spricht ihn über |
 |---|---|---|---|
-| lokal | `openai-lokal`: genau `<ziel>/chat/completions`, genau `modell` der Route, Schlüssel als `Authorization: Bearer` | `127.0.0.1:11434` | `baseUrl` `http://127.0.0.1:11434/v1` (pi) |
+| lokal | `openai-lokal`: genau `<ziel>/chat/completions`, genau das Modell des Aufrufs (`modell` der Route, ohne eines das Modell des Starts), Schlüssel als `Authorization: Bearer` | `127.0.0.1:11434` | `baseUrl` `http://127.0.0.1:11434/v1` (pi) |
 | cloud | `kopf-einsetzen`: HTTP-Proxy mit den Netzzielen der Route und ihrer Zugriffsart (Vertrag 2) | `127.0.0.1:8402` | `HTTPS_PROXY` (copilot) |
 
 **Aufruf** (Vertrag 8, Abschnitt 4):
@@ -1440,8 +1464,9 @@ Startdatei und nie in die Einstellungsdatei.
 <modellweg> --betriebsart kopf-einsetzen --socket <pfad> --socket-rechte 0600 --sitzung <sitzung> --route <route> --protokoll <ordner> <Optionen der Betriebsart>
 ```
 
-- `<ziel>` und `<modell>` sind `ziel` und `modell` der Route (Vertrag 2, Fassung 2). `<sitzung>` und `<route>`
-  kommen aus der geprüften Startdatei. Socket-Pfad, Schlüsseldatei und Protokollordner nimmt das Programm aus seiner
+- `<ziel>` ist `ziel` der Route (Vertrag 2, Fassung 2). `<modell>` ist `modell` der Route, und trägt die Route keines,
+  das Modell des Starts (Abschnitt „Lokale Route ohne Modell“; alt: „`<ziel>` und `<modell>` sind `ziel` und `modell` der
+  Route“). `<sitzung>` und `<route>` kommen aus der geprüften Startdatei. Socket-Pfad, Schlüsseldatei und Protokollordner nimmt das Programm aus seiner
   eigenen Konfiguration.
 - Die Optionen von `kopf-einsetzen` legt Vertrag 8 Teil C fest; dort ist die Betriebsart beschrieben und unter Linux gebaut
   (`rust/crates/modellweg/src/betriebsart.rs`). Das Programm übergibt `--zielliste`, `--ca-schluessel` und `--ca-zertifikat` (`ablauf.rs:772-779`). Inhaltlich übergibt das Programm die Netzziele der Route, die Schlüsseldatei der

@@ -30,6 +30,13 @@ SID_TEIL = r"(?:0|[1-9][0-9]{0,9})"
 SID_RE = re.compile(r"S-1-15-2(?:-" + SID_TEIL + r"){7}")
 
 
+def groesse_stufe_1(form, roh):
+    """Die Bytes, die Stufe 1 zählt: bei konfig die ganze Datei, bei steuer die Bytes vor dem ersten LF (ohne LF alle)."""
+    if form == "steuer" and b"\n" in roh:
+        return roh.index(b"\n")
+    return len(roh)
+
+
 def streng_lesen(roh):
     if roh.startswith(b"\xef\xbb\xbf"):
         raise ValueError("BOM")
@@ -143,12 +150,13 @@ def main():
             fehler.append(f"{name}: Code ohne Präfix {pre}")
             continue
         code = code.removeprefix(pre) if code else None
-        if len(roh) > GRENZE:
+        groesse = groesse_stufe_1(form, roh)
+        if groesse > GRENZE:
             if code != "zu_gross":
-                fehler.append(f"{name}: {len(roh)} Byte, erwartet aber {erw}")
+                fehler.append(f"{name}: {groesse} Byte, erwartet aber {erw}")
             continue
         if code == "zu_gross":
-            fehler.append(f"{name}: erwartet zu_gross bei {len(roh)} Byte")
+            fehler.append(f"{name}: erwartet zu_gross bei {groesse} Byte")
             continue
         try:
             obj = streng_lesen(roh)

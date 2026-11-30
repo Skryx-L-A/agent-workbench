@@ -1,0 +1,31 @@
+//! The system part of the platform service. Windows: the submodule `windows`, the only place of the crate with `unsafe`; it
+//! declares the few Win32 calls itself (`advapi32`, `kernel32`, which every Windows build of `std` links already), so the crate
+//! needs no new package. Other systems: the program ends with a clear line and exit code [`NICHT_WINDOWS`].
+
+#[cfg(not(windows))]
+use std::process::ExitCode;
+
+/// The exit code of the program outside Windows, and under Windows when the service control manager did not start it
+/// (`EX_UNAVAILABLE`).
+pub const NICHT_WINDOWS: u8 = 69;
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod windows;
+
+/// Runs the service: under Windows through the service control manager (`StartServiceCtrlDispatcherW`). The function stands in
+/// `windows.rs`, so that this file holds no code that the Linux build does not compile.
+#[cfg(windows)]
+pub use windows::starten;
+
+/// Outside Windows there is no service: one line on stderr, exit code [`NICHT_WINDOWS`].
+#[cfg(not(windows))]
+#[must_use]
+pub fn starten() -> ExitCode {
+    use std::io::Write as _;
+    let _ = writeln!(
+        std::io::stderr(),
+        "wb-plattform: der Plattformdienst läuft nur unter Windows (als Dienst wb-plattform)"
+    );
+    ExitCode::from(NICHT_WINDOWS)
+}

@@ -849,7 +849,9 @@ fn modell_und_art_der_route() {
             mit(&["routen", "0", "modell"], Some(json!("a b"))),
             Err("einst.modell_form"),
         ),
-        (mit(&["routen", "1", "modell"], None), Err("einst.ziel_art")),
+        // contract 2, stage 18 (addendum of 30.11.2026): a local route with `ziel` and without `modell` is valid, the model comes
+        // from the start; without `ziel` it stays `einst.ziel_art` (next row). Before: `Err("einst.ziel_art")`.
+        (mit(&["routen", "1", "modell"], None), Ok(())),
         (mit(&["routen", "1", "ziel"], None), Err("einst.ziel_art")),
         (
             mit(

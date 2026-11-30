@@ -193,7 +193,7 @@ fn setting_writes_both_files_alike_and_lauf_takes_them() {
         w.setzen(NEU, Some("firma/modell:8b")),
         Ok(Ausgang::Gesetzt {
             ziel_alt: ALT.into(),
-            modell_alt: "qwen3:8b".into()
+            modell_alt: Some("qwen3:8b".into())
         })
     );
     let nachher = w.stand();
@@ -212,8 +212,8 @@ fn setting_writes_both_files_alike_and_lauf_takes_them() {
     assert_eq!(
         zeigen(&w.orte),
         Ok(Stand {
-            vorgabe: (NEU.into(), "firma/modell:8b".into()),
-            kopie: (NEU.into(), "firma/modell:8b".into()),
+            vorgabe: (NEU.into(), Some("firma/modell:8b".into())),
+            kopie: (NEU.into(), Some("firma/modell:8b".into())),
         })
     );
 }
@@ -223,7 +223,7 @@ fn without_a_model_only_the_target_changes() {
     let w = Welt::neu();
     assert!(matches!(w.setzen(NEU, None), Ok(Ausgang::Gesetzt { .. })));
     let s = zeigen(&w.orte).expect("stand");
-    assert_eq!(s.vorgabe, (NEU.to_string(), "qwen3:8b".to_string()));
+    assert_eq!(s.vorgabe, (NEU.to_string(), Some("qwen3:8b".to_string())));
     assert_eq!(s.vorgabe, s.kopie);
 }
 
@@ -557,7 +557,7 @@ fn renewing_keeps_the_gateway_of_the_admin() {
     assert_ne!(v, gesetzt);
     assert_eq!(
         lokal_werte(&v),
-        Some((NEU.to_string(), "firma/modell:8b".to_string()))
+        Some((NEU.to_string(), Some("firma/modell:8b".to_string())))
     );
     assert_eq!(fs::metadata(&w.vorgabe).expect("m").mode() & 0o7777, 0o644);
     assert_eq!(pruefung_von_lauf(&w), Ok(()));
@@ -634,7 +634,7 @@ fn the_call_checks_usage_before_root() {
     assert_eq!(ergebnis, Ok(()), "{text}");
     assert_eq!(
         zeigen(&w.orte).expect("s").vorgabe,
-        (NEU.to_string(), "firma/modell:8b".to_string())
+        (NEU.to_string(), Some("firma/modell:8b".to_string()))
     );
     let (_, ergebnis) = befehl(&args(&["setzen", ALT, "qwen3:8b"]), &w.orte, 0, None);
     assert_eq!(ergebnis, Ok(()));
@@ -1333,4 +1333,171 @@ fn the_call_of_raeumen_needs_root_and_names_no_path() {
     let bin = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/bin/gateway.rs"))
         .expect("gateway.rs");
     assert!(bin.contains("text.contains(\"entfernt\")"));
+}
+
+/// The route `lokal` of the profile without its `modell` (contract 2, stage 18: `ziel` without `modell` is valid).
+const LOKAL_MIT_MODELL: &str =
+    "\"ziel\": \"http://127.0.0.1:11434/v1\",\n   \"modell\": \"qwen3:8b\",\n";
+const LOKAL_OHNE_MODELL: &str = "\"ziel\": \"http://127.0.0.1:11434/v1\",\n";
+
+fn ohne_lokal_modell(text: &[u8]) -> Vec<u8> {
+    let t = String::from_utf8(text.to_vec()).expect("utf8");
+    assert_eq!(t.matches(LOKAL_MIT_MODELL).count(), 1);
+    t.replacen(LOKAL_MIT_MODELL, LOKAL_OHNE_MODELL, 1)
+        .into_bytes()
+}
+
+/// A world whose default, working copy and template carry a route `lokal` with `ziel` and without `modell`.
+fn welt_ohne_modell() -> Welt {
+    let w = Welt::neu();
+    let ohne = ohne_lokal_modell(&profil());
+    schreiben(&w.vorgabe, &ohne, 0o644);
+    schreiben(&w.kopie(), &ohne, 0o600);
+    schreiben(&w.vorlage, &ohne, 0o644);
+    w
+}
+
+#[test]
+fn setting_the_target_on_a_route_without_a_model_keeps_it_without_one() {
+    let w = welt_ohne_modell();
+    let vorher = w.stand();
+    assert_eq!(
+        lokal_werte(&vorher[0].0),
+        Some((ALT.to_string(), None)),
+        "the route carries no model"
+    );
+    assert_eq!(
+        w.setzen(NEU, None),
+        Ok(Ausgang::Gesetzt {
+            ziel_alt: ALT.into(),
+            modell_alt: None
+        })
+    );
+    let nachher = w.stand();
+    for ((alt, modus_alt, _), (neu, modus_neu, _)) in vorher.iter().zip(&nachher) {
+        assert_eq!(modus_alt, modus_neu, "mode stays");
+        // only the bytes of the target differ: no `modell` appears
+        let erwartet = String::from_utf8(alt.clone())
+            .expect("utf8")
+            .replacen(ALT, NEU, 1);
+        assert_eq!(neu, erwartet.as_bytes());
+        assert_eq!(lokal_werte(neu), Some((NEU.to_string(), None)));
+    }
+    assert_eq!(pruefung_von_lauf(&w), Ok(()));
+    w.ohne_rest();
+    // the same target again changes nothing
+    let jetzt = w.stand();
+    assert_eq!(w.setzen(NEU, None), Ok(Ausgang::Unveraendert));
+    assert_eq!(w.stand(), jetzt, "same bytes, mode and inode");
+}
+
+#[test]
+fn a_model_is_not_added_to_a_route_without_one() {
+    // contract paket, "werkbank-gateway", "Nur zwei Werte": only the bytes of an old value change, so a model that the route
+    // does not carry is not written; the call ends with 66 and changes nothing
+    let w = welt_ohne_modell();
+    let vorher = w.stand();
+    assert_eq!(w.setzen(NEU, Some("firma/modell:8b")), Err(Code::Fehlt));
+    assert_eq!(w.stand(), vorher);
+    let (text, ergebnis) = befehl(&args(&["setzen", NEU, "firma/modell:8b"]), &w.orte, 0, None);
+    assert_eq!((text.as_str(), ergebnis), ("", Err(Code::Fehlt)));
+    assert_eq!(Code::Fehlt.wert(), 66);
+    assert_eq!(w.stand(), vorher);
+    // the default carries a model and the copy none: the copy cannot take the model either, so nothing is written
+    let w = welt_ohne_modell();
+    schreiben(&w.vorgabe, &profil(), 0o644);
+    let vorher = w.stand();
+    assert_eq!(w.setzen(NEU, Some("firma/modell:8b")), Err(Code::Fehlt));
+    assert_eq!(w.stand(), vorher);
+}
+
+#[test]
+fn showing_a_route_without_a_model_prints_the_fixed_word() {
+    let w = welt_ohne_modell();
+    assert_eq!(KEIN_MODELL, "(kein)");
+    // the brackets are no character of a model name (contract 2, stage 23), so the word cannot be a model
+    assert!(einstellungen::lesen(&mit_modell_lokal(&profil(), KEIN_MODELL)).is_err());
+    let (text, ergebnis) = befehl(&args(&["zeigen"]), &w.orte, 1000, None);
+    assert_eq!(ergebnis, Ok(()));
+    assert_eq!(
+        text,
+        format!(
+            "vorgabe ziel {ALT}\nvorgabe modell (kein)\narbeitskopie ziel {ALT}\narbeitskopie modell (kein)\n"
+        )
+    );
+    // the default without a model and the copy with one differ, and the lines say which
+    schreiben(&w.kopie(), &profil(), 0o600);
+    let (text, ergebnis) = befehl(&args(&["zeigen"]), &w.orte, 1000, None);
+    assert_eq!(ergebnis, Err(Code::Abweichend));
+    assert_eq!(
+        text,
+        format!(
+            "vorgabe ziel {ALT}\nvorgabe modell (kein)\narbeitskopie ziel {ALT}\narbeitskopie modell qwen3:8b\n"
+        )
+    );
+}
+
+/// The profile with the model of the route `lokal` replaced.
+fn mit_modell_lokal(text: &[u8], modell: &str) -> Vec<u8> {
+    String::from_utf8(text.to_vec())
+        .expect("utf8")
+        .replacen("\"qwen3:8b\"", &format!("\"{modell}\""), 1)
+        .into_bytes()
+}
+
+#[test]
+fn the_line_of_setzen_shows_a_missing_model_in_the_fixed_form() {
+    let w = welt_ohne_modell();
+    let (text, ergebnis) = befehl(&args(&["setzen", NEU]), &w.orte, 0, None);
+    assert_eq!(ergebnis, Ok(()), "{text}");
+    assert_eq!(
+        text,
+        format!(
+            "werkbank-gateway: Route lokal gesetzt: ziel {NEU} (vorher {ALT}), modell (kein) (vorher (kein)); vorgabe.json und Arbeitskopie gleich\n"
+        )
+    );
+    let (text, ergebnis) = befehl(&args(&["zeigen"]), &w.orte, 1000, None);
+    assert_eq!(ergebnis, Ok(()));
+    assert!(text.contains("vorgabe modell (kein)\n"), "{text}");
+    // the same call again
+    let (text, ergebnis) = befehl(&args(&["setzen", NEU]), &w.orte, 0, None);
+    assert_eq!(ergebnis, Ok(()));
+    assert_eq!(
+        text,
+        "werkbank-gateway: die Werte stehen schon so; nichts geaendert\n"
+    );
+}
+
+#[test]
+fn renewing_a_default_without_a_model_takes_over_no_model_even_from_a_template_with_one() {
+    // the old default of the admin carries ziel without modell, and so does the copy; the template carries a model
+    let w = welt_ohne_modell();
+    assert!(matches!(w.setzen(NEU, None), Ok(Ausgang::Gesetzt { .. })));
+    let gesetzt = fs::read(&w.vorgabe).expect("v");
+    schreiben(&w.vorlage, &profil(), 0o644);
+    assert_eq!(erneuern(&w.orte), Ok(Erneuert::Unveraendert));
+    // a new template (one more byte) with a model: the new default takes the target and carries no model
+    let mut neu_vorlage = profil();
+    neu_vorlage.push(b'\n');
+    schreiben(&w.vorlage, &neu_vorlage, 0o644);
+    assert_eq!(erneuern(&w.orte), Ok(Erneuert::Uebernommen));
+    let v = fs::read(&w.vorgabe).expect("v");
+    assert_eq!(lokal_werte(&v), Some((NEU.to_string(), None)));
+    let mut erwartet = gesetzt.clone();
+    erwartet.push(b'\n');
+    assert_eq!(
+        v, erwartet,
+        "the template without the model of its route lokal, with the target of the admin"
+    );
+    assert_eq!(fs::metadata(&w.vorgabe).expect("m").mode() & 0o7777, 0o644);
+    assert_eq!(pruefung_von_lauf(&w), Ok(()));
+    w.ohne_rest();
+    // a template without a model takes the target as well
+    schreiben(&w.vorlage, &ohne_lokal_modell(&profil()), 0o644);
+    assert_eq!(erneuern(&w.orte), Ok(Erneuert::Uebernommen));
+    assert_eq!(
+        lokal_werte(&fs::read(&w.vorgabe).expect("v")),
+        Some((NEU.to_string(), None))
+    );
+    assert_eq!(pruefung_von_lauf(&w), Ok(()));
 }

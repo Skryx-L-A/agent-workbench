@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use einstellungen::{Einstellungen, Route, Routenart, Schema};
+use einstellungen::{Einstellungen, Route, Routenart, Schema, Ziel};
 use start::{Startdatei, Startform};
 
 pub use crate::aufruf::{MELDUNG_OPTION, WORKER_OPTION, aufruf_lesen};
@@ -272,6 +272,33 @@ fn modellwahl_pruefen(
     }
 }
 
+/// The model of the call at a local route (contract 1, "Lokale Route ohne Modell"; decision of 30.11.2026): the model of
+/// the route, and at a route without one the model of the start. `None` when neither names a model: the empty text of a
+/// start without a model is no model.
+fn lokales_modell<'a>(route: &'a Route, start_modell: &'a str) -> Option<&'a str> {
+    route
+        .modell()
+        .or_else(|| Some(start_modell).filter(|m| !m.is_empty()))
+}
+
+/// Step 4a: a local route has `ziel` (stage 18 of contract 2; without it, settings of version 1, 78 `lauf.ziel_fehlt`),
+/// and the call has a model ([`lokales_modell`]; without one 65 `start.schluessel_fehlt`, the code step 4 gives a start of
+/// `pi` or `opencode` without a model). A cloud route passes. alt: the route had both `ziel` and `modell`.
+fn ziel_pruefen(art: Routenart, route: &Route, start_modell: &str) -> Result<(), Fehler> {
+    if art != Routenart::Lokal {
+        return Ok(());
+    }
+    lokal_teile(route, start_modell).map(|_| ())
+}
+
+/// Target and model of the call at a local route, or the error of step 4a ([`ziel_pruefen`]).
+fn lokal_teile<'a>(route: &'a Route, start_modell: &'a str) -> Result<(&'a Ziel, &'a str), Fehler> {
+    let ziel = route.ziel().ok_or(Fehler::ZielFehlt)?;
+    let modell =
+        lokales_modell(route, start_modell).ok_or(Fehler::Start(start::Fehler::SchluesselFehlt))?;
+    Ok((ziel, modell))
+}
+
 /// Steps 1 to 5d. `konfig_pfad` names the configuration; it is asked for at step 3, after the start file was read. The
 /// unit tests pass a configuration of their own (the delivered build reads a fixed path below `/etc`). `vorgabe` reads
 /// the default of the firm, for every route; the unit tests pass a default of their own. `wahl` is the source of the
@@ -304,10 +331,8 @@ fn pruefen_mit_wahl(
         return Err(Fehler::ModellAuto);
     }
     let route = einst.route(start.route()).ok_or(Fehler::Intern)?;
-    // step 4a: the settings give a local route both or neither (stage 18 of contract 2), so one check of the pair
-    if art == Routenart::Lokal && route.ziel().zip(route.modell()).is_none() {
-        return Err(Fehler::ZielFehlt);
-    }
+    // step 4a
+    ziel_pruefen(art, route, start.modell())?;
     // the route table only from the default of the firm; the user may strike, never add or change (A45)
     crate::ziele::vorgabe::pruefen(&vorgabe()?, &einst)?;
     // step 4b, only for a worker: the model and the effort passed on are waehlbar after the list of contract modellwahl;
@@ -815,7 +840,7 @@ fn such_starten(lage: &Lage, sockel: &Path) -> Result<Kind, Fehler> {
 
 /// The base address of the local route, as `--ziel` of the model path takes it.
 #[must_use]
-pub fn ziel_text(ziel: &einstellungen::Ziel) -> String {
+pub fn ziel_text(ziel: &Ziel) -> String {
     let schema = match ziel.schema() {
         Schema::Http => "http",
         Schema::Https => "https",
@@ -856,9 +881,9 @@ fn modellweg_starten(
 ) -> Result<(Kind, Option<CloudTeile>), Fehler> {
     let (mut args, cloud) = match route.art() {
         Routenart::Lokal => {
-            let (Some(ziel), Some(modell)) = (route.ziel(), route.modell()) else {
-                return Err(Fehler::ZielFehlt);
-            };
+            // the model of the route, and at a route without one the model of the start (contract 1, "Lokale Route
+            // ohne Modell"); the same check as step 4a, so no model path without target and model (fail closed)
+            let (ziel, modell) = lokal_teile(route, lage.start.modell())?;
             let schluessel = lage
                 .konfig
                 .schluessel
