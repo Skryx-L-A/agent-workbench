@@ -1,0 +1,16 @@
+{
+ "beschreibung": "zweiter Lauf derselben Person in einem anderen Projekt: kein neuer Eintrag der Capability",
+ "form": "aufruf",
+ "lage": {
+  "start": {
+   "fassung": 1,
+   "sitzung": "s-1",
+   "harness": "claude",
+   "modell": "claude-sonnet-5-5",
+   "route": "cloud-beispiel",
+   "kunde": "k-beispiel",
+   "arbeitsordner": "C:\\Users\\beispiel\\Projekte\\projekt"
+  },
+  "rechte": "nach rechte-erster-lauf; zweites Projekt unter derselben Projektwurzel"
+ }
+}

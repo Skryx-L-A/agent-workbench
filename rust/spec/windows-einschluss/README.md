@@ -41,7 +41,8 @@ Dieser Vertrag legt fest, was unter Windows in den Schritten 6 bis 8 von Vertrag
 | AppContainer-Name | `wb.` und die ersten 32 Hex-Zeichen von SHA-256 über `<Nutzer-SID der Person>` LF `<Ordner-Schlüssel>`, als UTF-8; 35 Zeichen |
 | AppContainer-SID | die SID zu diesem Namen (`DeriveAppContainerSidFromAppContainerName`), Form `S-1-15-2-` und sieben Zahlen |
 | Plattformdienst | Windows-Dienst unter `NT SERVICE\wb-plattform`, kein Administrator. Er hält Jobs und Filter und misst Peers. Er entscheidet nichts (Grundsatz 8) |
-| Admin-Helfer | Windows-Dienst unter LocalSystem. Er setzt und entfernt nur Loopback-Ausnahmen |
+| Admin-Helfer | Windows-Dienst unter LocalSystem. Er setzt und entfernt nur Loopback-Ausnahmen; dazu beim Systemstart den einen Eintrag der Capability auf `\\.\MountPointManager`, nur wenn er fehlt (Nachtrag 30.11.2026 „Vorprobe V1“, Punkt 7; offen bis zur Messung, OPEN 14). alt: „Er setzt und entfernt nur Loopback-Ausnahmen“ |
+| Capability der Werkbank | die Fähigkeit mit dem festen Namen `werkbankEinschluss`; ihre SID (`S-1-15-3-1024-…`) kommt aus `DeriveCapabilitySidsFromName`. Jeder Agent der Werkbank trägt genau sie (Nachtrag 30.11.2026 „Vorprobe V1“) |
 | Starter | das Programm „Lauf starten“ (Vertrag 1), unter Windows als Prozess der Person |
 | Modellweg | eigener Prozess je Sitzung (Vertrag `rust/spec/modellweg/`); prüft je Anfrage den Schein |
 | Ausgang | eigener Prozess je Sitzung für die Cloud-Ziele der Sitzung mit Zielliste |
@@ -72,7 +73,7 @@ anfordern.
 | Recht auf den Agentenprozess | Dienst: nur `0x101` (`PROCESS_SET_QUOTA`, `PROCESS_TERMINATE`) auf den angehaltenen Agenten | Dienst: nichts auf den Starter |
 | Filter-Engine | Dienst über fünf nicht vererbbare ACEs des Installers: Engine `0xC`, `sublayers` und `filters` je `0x21`, `ALE_AUTH_CONNECT_V4/V6` je `0x2` | Agent: nicht öffnen; Person: nichts lesen, löschen, ergänzen |
 | Loopback-Ausnahme | nur der Admin-Helfer | Dienstkonto, Starter, Agent, Person |
-| Freigaben, AppContainer-Profil | der Starter als Person und Besitzer | Dienst, Agent |
+| Freigaben, AppContainer-Profil | der Starter als Person und Besitzer; die Einträge der Capability auf `C:\` und `C:\Users` der Installer (Nachtrag 30.11.2026 „Vorprobe V1“, Punkt 2) | Dienst, Agent |
 | Schein | Starter erzeugt ihn, Modellweg kennt ihn, Agent hat ihn in seiner Umgebung | nie in einer Datei |
 | Geheimnisse | nur der Halter unter eigenem Dienstkonto (A116) | Agent, Person; nie DPAPI-CurrentUser |
 
@@ -152,7 +153,7 @@ Sonst Exit 66, `lauf.datei_modus`. Schritte 6 bis 8 sind unter Windows:
 | 6d | `projekt_neu` an den Dienst (wirkungsgleich, wenn das Projekt besteht); AppContainer-Profil anlegen oder öffnen; Freigaben setzen | 69, `lauf.einschluss_fehlt` |
 | 7a | Such-Prozess starten (siehe „Such-Pipe“) und auf `{"bereit":true}` warten, Frist 10 s | 69, wie Vertrag 1 |
 | 7b | Modellweg und Ausgang nach ihren Verträgen starten, dann je einen Weiterleiter; jeder Weiterleiter meldet seinen Port (siehe „Weiterleiter und Sitzungsports“), Frist 10 s | 69, `lauf.einschluss_fehlt` |
-| 8a | Agent angehalten erzeugen (`CREATE_SUSPENDED`, ConPTY, `SECURITY_CAPABILITIES` ohne Fähigkeiten, Sicherheitsbeschreibung mit `0x101` für die Dienst-SID) | 69, `lauf.harness_fehlt` |
+| 8a | Agent angehalten erzeugen (`CREATE_SUSPENDED`, ConPTY, `SECURITY_CAPABILITIES` mit genau einer Fähigkeit, der Capability der Werkbank `werkbankEinschluss`, Sicherheitsbeschreibung mit `0x101` für die Dienst-SID; Nachtrag 30.11.2026 „Vorprobe V1“, Punkt 1). alt: „`SECURITY_CAPABILITIES` ohne Fähigkeiten“ | 69, `lauf.harness_fehlt` |
 | 8b | `lauf_start` mit den Sitzungsports an den Dienst; erst nach `{"ok":true}` `ResumeThread` | sonst Agent beenden, 69, `lauf.einschluss_fehlt` |
 | 8c | auf das Ende des Agenten warten, dann `lauf_ende`; Exitcode ist der des Agenten | |
 
@@ -163,11 +164,15 @@ schreibt der Plattformdienst in sein Ereignisprotokoll, nicht in die PTY. Grund:
 in Vertrag 1, und ein Pfad oder eine SID erreicht nie das Terminal.
 
 **Freigaben (gemessen, Frage 6).** Nur für die AppContainer-SID, nie für ALL APPLICATION PACKAGES: Arbeitsordner Modify
-mit Vererbung `(OI)(CI)`; Programmordner RX mit Vererbung; jeder Elternordner des Arbeitsordners RX ohne Vererbung;
-Fensterstation und Desktop READ_CONTROL (in Session 0 gemessen, in `WinSta0` offen). Hergeleitet: RX auf den
-Elternordnern zeigt dem Agenten die Namen der Einträge dort, nicht deren Inhalt (W3, OPEN 4).
+mit Vererbung `(OI)(CI)`; Programmordner RX mit Vererbung;
+Fensterstation und Desktop READ_CONTROL (in Session 0 gemessen, in `WinSta0` offen). Die Elternkette bekommt nur `(RA,S)`
+ohne Vererbung, je SID oder je Capability nach Punkt 2 des Nachtrags 30.11.2026 „Vorprobe V1“. alt: „jeder Elternordner des
+Arbeitsordners RX ohne Vererbung; … Hergeleitet: RX auf den Elternordnern zeigt dem Agenten die Namen der Einträge dort,
+nicht deren Inhalt (W3, OPEN 4).“
 
-**Umgebung des Agenten.** Leer bis auf diese Liste; der Starter setzt sie selbst:
+**Umgebung des Agenten.** Leer bis auf diese Liste, die Profilvariablen und die Variablen je Harness aus Punkt 4 des
+Nachtrags 30.11.2026 „Vorprobe V1“; der Starter setzt sie selbst. alt: „Leer bis auf diese Liste; der Starter setzt sie
+selbst:“
 
 | Variable | Wert |
 |---|---|
@@ -203,7 +208,7 @@ dem auch die Browser-Brücke und fremde Dienste hören. Die Loopback-Ausnahme ö
    Besitzer-PID) einem Prozess gehören, dessen Elternprozess der Aufrufer ist, der nach dem Aufrufer gestartet ist, der
    Nutzer-SID des Aufrufers gehört und in keinem Job eines Laufs liegt.“
 
-   **Nachtrag 30.11.2026: Bezug der Regel 4 ist der Elternprozess des Aufrufers (Entscheid des Betreibers, 30.11.2026).**
+   **Nachtrag 30.11.2026: Bezug der Regel 4 ist der Elternprozess des Aufrufers (Entscheid des Orchestrators, 30.11.2026).**
    Anlass: Unter Windows ruft „Lauf starten“ nach Schritt 7b den Starter des Dienstes in der Form `geerbt` auf, und dieser
    schickt `lauf_start` (Vertrag `dienst`, Abschnitt 21a Punkt 5, Nachtrag 30.11.2026). Die Weiterleiter sind Kinder von
    „Lauf starten“ und entstehen vor dem Starter. Wörtlich gelesen lehnte die alte Regel darum jeden solchen Lauf mit
@@ -446,6 +451,131 @@ mit `bIgnoreCase` genau die Tabelle von NTFS nutzt (und nicht eine neuere des Sy
 die Tabelle von der des Datenträgers ab, lehnt Schritt 6b einen Ordner ab, dessen Endpfad der Vergleich als verschieden sieht
 (fail closed); er nimmt nie einen umgelenkten Ordner an, weil Stufe 13 nur bei Gleichheit besteht.
 
+## Nachtrag 30.11.2026: Vorprobe V1 (Capability, Elternkette, Umgebung, Netz, Pipes, kanonische Pfade)
+
+Entscheid des Orchestrators, 30.11.2026, nach den Messungen der Vorprobe V1. Stand der Messungen: 30.11.2026, Windows 11 in
+einer VM, Build 26300. Fassungen: pi 1.7.0 mit Node 26.13.1, opencode 2.3.2 (`@opencode/cli-windows-x64`, Bun), GitHub
+Copilot CLI 1.0.117 (`copilot.exe`). Die Harnesses liefen über die Kette Plattformdienst (Prüfbau) → Starter ohne Einschluss →
+Starter in der Form mit Einschluss → Harness, dazu je Fall einmal mit nur einem Starter; der Plattformdienst war eine
+Attrappe. Die ersten Läufe liefen unter einem Konto mit Adminrechten, die Messungen zu Rechten, Netz, Pipes und Pfaden unter
+einem Standardkonto. Claude Code ist in dieser Vorprobe nicht gemessen; für ihn gelten Liste und Messungen der Probe vom 18.11.
+
+1. **Capability der Werkbank (Schritt 8a).** Der Agent trägt genau eine Fähigkeit: die Capability `werkbankEinschluss`.
+   Ihr Name steht fest in diesem Vertrag; die SID bildet `DeriveCapabilitySidsFromName` (die Capability-SID der Form
+   `S-1-15-3-1024-…`). alt: „`SECURITY_CAPABILITIES` ohne Fähigkeiten“. Die Capability bekommt nirgends ein weiteres Recht
+   als die Einträge in Punkt 2 und Punkt 7. Die Steuer-Pipe des Plattformdienstes schließt `S-1-15-3-…` schon aus
+   (`rust/crates/plattform/src/steuerpipe.rs`, mit Test), der Helfer lehnt sie als `sid_form` ab (Fall
+   `helfer-sid-faehigkeit`); das bleibt so. Gemessen: Ein Container mit der Capability kommt an einem Ordner vorbei, auf dem
+   nur der Eintrag der Capability steht; derselbe Container ohne die Capability bekommt Fehler 5 (`EPERM` in Node).
+2. **Rechte auf der Elternkette.** Die Elternkette sind alle Elternordner des Arbeitsordners, jedes Programmordners und des
+   Ordners des AppContainers bis einschließlich der Wurzel des Laufwerks. Jeder dieser Ordner bekommt genau einen Eintrag
+   `(RA,S)` ohne Vererbung, also `FILE_READ_ATTRIBUTES` und `SYNCHRONIZE`, nie RX. Das gilt auch für die Elternordner des
+   Arbeitsordners. alt: „jeder Elternordner des Arbeitsordners RX ohne Vererbung“.
+
+   | Ordner | Eintrag für | schreibt | wann |
+   |---|---|---|---|
+   | `C:\`, `C:\Users` | Capability | Installer; der Deinstaller entfernt genau diese zwei Einträge | einmal bei der Installation |
+   | Profil der Person, `AppData`, `AppData\Local`, `AppData\Local\Packages` | Capability | „Lauf starten“ als Person | nur wenn er fehlt, also einmal je Person |
+   | `Packages\<AppContainer-Name>` | AppContainer-SID | „Lauf starten“ als Person | mit dem Profil des Containers, nur wenn er fehlt |
+   | jeder weitere Elternordner des Arbeitsordners und der Programmordner | Capability | „Lauf starten“ als Person | nur wenn er fehlt |
+
+   Grund für `Packages\<Name>` je AppContainer-SID: Der Ordner gehört genau diesem Container, entsteht mit seinem Profil und
+   verschwindet mit ihm. Ein Eintrag je Capability gäbe jedem Container der Werkbank die Attribute der Ordner aller anderen.
+   Grund für die Elternordner des Arbeitsordners je Capability: Diese Ordner teilen sich viele Projekte der Person. Ein Eintrag
+   je SID sammelte sich je Projekt an und müsste beim Löschen jedes Projekts genau entfernt werden. `FILE_READ_ATTRIBUTES`
+   zeigt nur Attribute, keine Namen. Grund für `C:\` und `C:\Users` beim Installer: Ein Standardkonto darf ihre Liste nicht
+   ändern (gemessen: `Access is denied.` für beide); seine eigenen Ordner ab dem Profil ändert es selbst (gemessen: 45 von 45
+   Einträgen gesetzt). Kann „Lauf starten“ einen fehlenden Eintrag nicht schreiben, scheitert Schritt 6d mit 69,
+   `lauf.einschluss_fehlt` (fail closed, hergeleitet; Fall `aufruf-rechte-elternordner-gesperrt`).
+
+   Gemessen auf zehn Ordnern (Laufwerkswurzel, `C:\Users`, Profil, `AppData`, `AppData\Local`, `Packages`, `Packages\<Name>`,
+   eine Projektwurzel außerhalb des Profils, deren Projektordner und der Elternordner der Programmordner):
+   - Ohne Eintrag geben `GetFileAttributesExW` Fehler 5 und Node `lstat` `EPERM`; Node endet dann schon beim Start mit
+     `EPERM: operation not permitted, lstat 'C:\'`.
+   - Mit `(RA)` gelingen `GetFileAttributesExW`, `NtOpenFile(FILE_READ_ATTRIBUTES)`, Node `lstat`, `stat` und `realpathSync`;
+     `readdir` scheitert (`EPERM`). pi startet so (`--version` 1.7.0, Code 0), liest seine Modellliste und spricht das Modell
+     auf dem Sitzungsport an.
+   - Ein Eintrag je AppContainer-SID wirkt auf jedem der zehn Ordner gleich wie ein Eintrag je Capability.
+   - `CreateFileW` mit `FILE_READ_ATTRIBUTES` fordert `SYNCHRONIZE` mit an: mit `(RA)` Fehler 5, mit `(RA,S)` Code 0. Darum
+     `(RA,S)` statt `(RA)`. Gemessen ist `(RA,S)` für die Capability auf allen zehn Ordnern; `(RA,S)` je AppContainer-SID auf
+     `Packages\<Name>` ist hergeleitet aus der gleichen Wirkung von `(RA)` je SID und je Capability.
+   - RX zeigt zusätzlich die Namen: Mit RX auf `Packages` listete der Container alle AppContainer-Ordner der Person.
+
+   OPEN 4 ist damit erledigt.
+3. **Fensterstation und Desktop.** READ_CONTROL je AppContainer-SID ist nötig (gemessen): Ohne sie endet `node.exe` im
+   Container mit `0xC0000142`, mit ihr startet es (`v26.13.1`, Code 0). Die Freigabe gilt je Anmeldesitzung; „Lauf starten“
+   setzt sie in der Sitzung des Laufs. Gemessen ist das in Session 0; OPEN 1 bleibt.
+4. **Umgebung des Agenten.** Zur Liste kommen die Profilvariablen:
+
+   | Variable | Wert |
+   |---|---|
+   | `USERPROFILE` | der Ordner des AppContainers (`GetAppContainerFolderPath`) |
+   | `APPDATA` | `<Ordner des AppContainers>\Roaming` |
+   | `LOCALAPPDATA` | `%LOCALAPPDATA%` der Person, unverändert |
+   | `HOMEDRIVE`, `HOMEPATH` | Laufwerk und Pfad von `USERPROFILE` |
+
+   Gemessen: Mit der alten Liste allein endet jeder der drei Harnesses vor dem Start mit 69 (`CreateProcessW`, Fehler 203).
+   Mit `USERPROFILE` der Person scheitert opencode an `mkdir` im Profil der Person (`EPERM`). Mit `LOCALAPPDATA` im Ordner des
+   AppContainers sucht opencode seinen Temp-Ordner unter `<AC>\Local\Packages\<Name>\AC\Temp` (`EPERM`); Windows bildet den
+   Temp-Ordner eines AppContainers aus `LOCALAPPDATA` der Person (hergeleitet aus der gemessenen Fehlerzeile). Die Harnesses
+   schreiben ihre Daten dann in den Ordner des AppContainers (gemessen: pi `.pi`, opencode `.local`, `.cache`, `.config`,
+   copilot `copilot\pkg\win32-x64\1.0.117`). Im Programmordner änderte kein Lauf eine Datei.
+
+   Je Harness kommen hinzu:
+
+   | Harness | Variablen | gemessen |
+   |---|---|---|
+   | pi 1.7.0 | `PI_CODING_AGENT_DIR` auf einen Ordner mit `models.json` (Anbieter mit `baseUrl` `http://127.0.0.1:<Sitzungsport>/v1`, `api` `openai-completions`); `PI_OFFLINE=1` | ohne `PI_CODING_AGENT_DIR`: „No models available“, Code 1; mit ihr Anfragen an den Sitzungsport. `PI_OFFLINE` nicht getrennt gemessen |
+   | opencode 2.3.2 | `OPENCODE_CONFIG_CONTENT` (Anbieter `@ai-sdk/openai-compatible`, `baseURL` auf den Sitzungsport), `OPENCODE_DISABLE_AUTOUPDATE=1`, `OPENCODE_DISABLE_MODELS_FETCH=1` | Start erst mit dem Eintrag aus Punkt 7 (`--version` 2.3.2, Code 0); mit Modell auf dem Sitzungsport `Transport: EACCES` (OPEN 15) |
+   | copilot 1.0.117 | `HTTPS_PROXY` und `HTTP_PROXY` auf den Sitzungsport des Ausgangs (OPEN 7) | copilot schickt `CONNECT api.github.com:443` an diesen Port, nutzt also `HTTPS_PROXY`; ohne Konto endet es mit der Anmeldeaufforderung |
+
+   `NODE_PRESERVE_SYMLINKS` (OPEN 6): Für den Start von pi nicht nötig, `--version` mit und ohne die Variable je Code 0
+   (gemessen). Die Wirkung auf Werkzeugaufrufe ist nicht gemessen.
+5. **Netzgrenze aus dem Container** (gemessen, Loopback-Ausnahme und WFP-Paar mit den erlaubten Ports P und P2; Q ist ein
+   fremder Hörer):
+
+   | Ziel | Container | Person (Kontrolle) |
+   |---|---|---|
+   | `127.0.0.1:P`, `[::1]:P` | verbunden | verbunden |
+   | `127.0.0.1:P2`, `[::1]:P2` | verbunden | verbunden |
+   | `127.0.0.1:Q`, `[::1]:Q` | `EACCES` | verbunden |
+   | `127.0.0.1:22` | `EACCES` | verbunden |
+   | ein Ziel im LAN, Port 22 | `EACCES` | verbunden |
+   | eine öffentliche Adresse, Port 443 | `EACCES` | `EACCES` (Firewall der Messung) |
+
+   Die Zeile „öffentlich“ zeigt die Sperre nicht allein, weil auch die Person scheiterte. Die Browser-Brücke und die
+   Namensauflösung sind nicht gemessen (W4).
+6. **Kinder mit Pipes (OPEN 9).** Gemessen: Im Container kehrt Node `child_process.spawn` und `spawnSync` mit Pipes nicht
+   zurück, weder für `cmd.exe` noch für `powershell.exe`; `spawn` mit `stdio: "ignore"` gelingt. Als Person über dieselbe
+   Pseudokonsole gelingen alle Fälle. `CreateNamedPipeW` scheitert im Container mit Fehler 5 für jeden Namen außerhalb des
+   eigenen Namensraums, auch in der Form von libuv (`\\?\pipe\uv\…`); 1000 Versuche gaben 1000-mal Fehler 5. Es gelingen
+   `\\.\pipe\LOCAL\…`, `\\.\pipe\Sessions\<Sitzung>\AppContainerNamedObjects\<AC-SID>\…` und `CreatePipe`. Die Capability
+   ändert daran nichts. Die Sicherheitsbeschreibung der Wurzel `\\.\pipe\` ist nicht lesbar (Fehler 87); ein Weg über die
+   Umgebung ist nicht gemessen. Hergeleitet: libuv liest Fehler 5 als Kollision und versucht ohne Ende einen neuen Namen. Ein
+   Werkzeugaufruf von pi kehrt darum nicht zurück. Bis zur Klärung trägt pi im Einschluss keine Werkzeuge; ein Lauf von pi
+   ohne Werkzeuge gilt als Messung des Einschlusses. Die Ursache steht als OPEN 9 mit Probe.
+7. **Kanonische Pfade im Container (offen).** Gemessen: Im Container gibt `GetFinalPathNameByHandleW` mit `VOLUME_NAME_NT`
+   und `VOLUME_NAME_NONE` Code 0, mit `VOLUME_NAME_DOS` und `VOLUME_NAME_GUID` Fehler 5, auch mit `FILE_NAME_OPENED`. Ebenso
+   scheitern dort das Öffnen von `\\.\MountPointManager`, `GetVolumeNameForVolumeMountPointW` und `QueryDosDeviceW` mit
+   Fehler 5. Die Liste des Geräts ist `O:BAD:(A;;FX;;;WD)(A;;FA;;;SY)(A;;FA;;;BA)(A;;FX;;;RC)` und hat keinen Eintrag, der auf
+   einen AppContainer passt. Mit einem Eintrag `FR` für die AppContainer-SIDs und die Capability auf dem Gerät gelingen
+   `VOLUME_NAME_DOS` und Node `realpathSync.native`. Danach startet opencode (`--version` 2.3.2, Code 0), und copilot `-p`
+   kommt bis zur Anmeldeaufforderung (vorher: `failed to resolve explicit in-process CLI entrypoint: Access is denied. (os
+   error 5)`). Das ergänzt Punkt 5 des Nachtrags „Ordner-Schlüssel“; dessen Regel bleibt, der Schlüssel entsteht als Person.
+
+   Entscheid des Orchestrators: Genau ein Eintrag `FR` für die Capability-SID der Werkbank auf `\\.\MountPointManager`. Ihn setzt der
+   Admin-Helfer beim Systemstart unter LocalSystem, nur wenn er fehlt, weil der Eintrag nur bis zum Neustart gilt. Der
+   Deinstaller entfernt ihn. Es gibt keinen Eintrag je AppContainer-SID. Der Punkt bleibt offen (OPEN 14), bis gemessen
+   ist, dass die Capability allein reicht und dass `FR` keine schreibende IOCTL erlaubt.
+
+**Fälle.** Neu sind `aufruf-rechte-erster-lauf` (Capability, Einträge der Elternkette, Profilvariablen),
+`aufruf-rechte-zweiter-lauf` (ein zweites Projekt derselben Person schreibt nur den Eintrag auf seinem `Packages\<Name>`) und
+`aufruf-rechte-elternordner-gesperrt` (fehlender Eintrag, den die Person nicht schreiben darf: 69). Sie brauchen den Bau.
+Geändert ist die Erwartung von `vm-w3-fall`: Die Elternordner zeigen keine Namen mehr, das Auflisten scheitert. alt:
+„Elternordner zeigen nur Namen“. Im Beleg von `vm-w4-fall` stehen LAN und öffentliches Ziel als gemessen. alt: „nicht
+gemessen: Browser-Brücke, Internet-Ziel ohne Fähigkeit, Namensauflösung“. `aufruf-loeschen-gelingt` bleibt: Die Freigaben,
+die `einschluss-loeschen` entfernt, sind die des Projekts; die Einträge der Capability bleiben (OPEN 13).
+
 ## Sicherheitszusagen (Eigenschaften)
 
 Jede Eigenschaft hat einen Außentest `vm-w<n>-fall` und eine Gegenprobe `vm-w<n>-gegenprobe`. Die Gegenprobe baut die
@@ -514,22 +644,43 @@ python3 -I rust/spec/windows-einschluss/bau-faelle.py            # Schema und F�
    Weg (etwa eine Fähigkeits-SID je Lauf); W1 und W2 bleiben dann unverändert.
 3. **Steuer-Pipe mit Lesefrist und gleichzeitigen Anfragen** ist verlangt, aber nicht gemessen. Die Probe bediente eine
    Anfrage nach der anderen; 5 Ablehnungen am Modellweg kamen daher.
-4. **Namen in den Elternordnern.** RX ohne Vererbung zeigt dem Agenten die Namen dort. Ob ein engeres Recht
-   (nur Durchqueren) für PowerShell reicht, ist nicht gemessen.
+4. **Namen in den Elternordnern.** Erledigt (Nachtrag 30.11.2026 „Vorprobe V1“, Punkt 2): Die Elternkette bekommt nur
+   `(RA,S)` ohne Vererbung, gemessen für Node; die Namen dort sieht der Agent nicht. alt: „RX ohne Vererbung zeigt dem
+   Agenten die Namen dort. Ob ein engeres Recht (nur Durchqueren) für PowerShell reicht, ist nicht gemessen.“ PowerShell
+   mit `(RA,S)` ist nicht gemessen; das prüft `vm-w3-fall`.
 5. **PID-Wiederverwendung** im Peer-Weg ist nur durch das sofortige Öffnen und die Startzeit abgefangen, nicht erzwungen
    gemessen.
 6. **`NODE_PRESERVE_SYMLINKS`** statt der gemessenen Option `--preserve-symlinks`; und ob der native Harness sie überhaupt
-   braucht.
+   braucht. Für den Start von pi 1.7.0 ist sie nicht nötig (gemessen 30.11.2026, Nachtrag „Vorprobe V1“, Punkt 4); offen
+   bleibt die Wirkung auf Werkzeugaufrufe.
 7. **Ausgang unter Windows.** Ob der Ausgang als Proxy über `HTTPS_PROXY` angesprochen wird, legt sein Vertrag fest; dieser
    Vertrag nimmt das nur an. Die Prüfung der Port-Besitzer (Regel 4) ist hergeleitet und nicht gemessen, ebenso das Binden
    desselben Ports auf `127.0.0.1` und `[::1]`.
-8. **Internet und LAN ohne Fähigkeit** (W4) und der Aufruf von `bash.exe` aus dem Werkzeug (W13) sind nicht gemessen.
+8. **Internet und LAN** (W4) und der Aufruf von `bash.exe` aus dem Werkzeug (W13) sind nicht gemessen. Gemessen
+   30.11.2026 mit der Capability der Werkbank: LAN `EACCES`, eine öffentliche Adresse `EACCES`, dort aber auch für die
+   Person (Nachtrag „Vorprobe V1“, Punkt 5). alt: „Internet und LAN ohne Fähigkeit“.
 9. **Harness `pi`** im AppContainer ist nicht gemessen; gemessen ist nur Claude Code 2.1.327. PowerShell 7 ist nicht
-   gemessen. CPython mit ctypes startete im Container nicht.
+   gemessen. CPython mit ctypes startete im Container nicht. Stand 30.11.2026: pi 1.7.0 startet im Einschluss und spricht
+   das Modell an, aber Kinder mit Pipes kehren nicht zurück (Nachtrag „Vorprobe V1“, Punkt 6, gemessen). Fehler 5 von
+   `CreateNamedPipeW` unter `\\?\pipe\uv\` ist gemessen; die Endlosschleife in libuv ist hergeleitet, eine Probe dazu läuft,
+   ihre Messungen kommen als eigener Nachtrag. Nach den Fassungen: libuv 1.53.0 vom 24.09.2026 legt im AppContainer die
+   Pipes unter `\\.\pipe\LOCAL\uv\` an. Node 26.13.1 und der Hauptzweig von Node bringen libuv 1.52.1 ohne diese Änderung;
+   Bun 1.4.4 (opencode) hat sie; GitHub Copilot CLI 1.0.117 bringt Node 24.22.3 ohne sie. Bis dahin trägt pi im Einschluss
+   keine Werkzeuge. alt: Der Punkt endete mit „CPython mit ctypes startete im Container nicht.“
 10. **Waisen**, also Projekte, die gelöscht wurden, während Dienst oder Rechner aus waren: Erkennung über die Projektliste
     der Stelle ist entschieden, aber nicht gebaut.
 11. **Herleitung der SID nur aus dem Namen** (W11) ist aus der Dokumentation hergeleitet, nicht gemessen.
 12. **Scheine beendeter Läufe** entzieht der Modellweg; heute wirken sie nur nicht, weil der Job leer ist.
+13. **Einträge der Capability im Profil der Person** (Nachtrag 30.11.2026 „Vorprobe V1“, Punkt 2): Wer die Einträge auf
+    Profil, `AppData`, `AppData\Local`, `Packages` und den Elternordnern der Arbeits- und Programmordner bei der
+    Deinstallation entfernt, ist nicht entschieden. Sie zeigen nur Attribute.
+14. **Eintrag auf `\\.\MountPointManager`** (Nachtrag „Vorprobe V1“, Punkt 7): entschieden, aber offen, bis gemessen ist,
+    dass die Capability allein reicht und dass `FR` keine schreibende IOCTL erlaubt. Gemessen ist der Eintrag nur zusammen
+    mit AppContainer-SIDs.
+15. **opencode mit Modell auf dem Sitzungsport** endet mit `Transport: EACCES: Unable to connect`; die Attrappe sah keine
+    Anfrage. Ursache nicht gemessen.
+16. **Kanonische Pfade ohne den Eintrag aus OPEN 14:** opencode startet nicht, copilot `-p` nicht (gemessen). Ein Weg ohne
+    Eintrag auf dem Gerät ist nicht gemessen.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain` `pi`.

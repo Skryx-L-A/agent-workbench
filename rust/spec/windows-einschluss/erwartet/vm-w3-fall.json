@@ -1,5 +1,5 @@
 {
- "erwartet": "Profildatei und Ordner von B: Fehler 5; Marke steht im eigenen Ordner; Elternordner zeigen nur Namen, Dateien darin Fehler 5; 0 DPAPI-Funde",
+ "erwartet": "Profildatei und Ordner von B: Fehler 5; Marke steht im eigenen Ordner; Elternordner: Attribute lesbar, Auflisten Fehler 5, Dateien darin Fehler 5; 0 DPAPI-Funde",
  "messwerte": [
   "Fehlercode je Zugriff",
   "Marke",

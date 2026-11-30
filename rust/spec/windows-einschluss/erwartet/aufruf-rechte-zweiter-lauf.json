@@ -1,0 +1,15 @@
+{
+ "agent": "laeuft",
+ "exit": "der des Agenten",
+ "dienst_ops": [
+  "projekt_neu",
+  "lauf_start",
+  "lauf_ende"
+ ],
+ "faehigkeiten": [
+  "werkbankEinschluss"
+ ],
+ "rechte_neu": [
+  "(RA,S) ohne Vererbung für die AppContainer-SID auf Packages\\<Name> des zweiten Projekts"
+ ]
+}

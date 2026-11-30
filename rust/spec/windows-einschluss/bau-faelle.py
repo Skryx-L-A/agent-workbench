@@ -430,6 +430,26 @@ fall("aufruf-loeschen-helfer-fehlt", "einschluss-loeschen bei ausgefallenem Helf
 fall("aufruf-loeschen-zwei-argumente", "einschluss-loeschen mit zwei Argumenten", "aufruf",
      {"exit": 64, "stderr": "loeschen.aufruf: genau ein Pfad erwartet", "danach": "unveraendert"},
      lage={"argv": ["einschluss-loeschen", "C:\\a", "C:\\b"]})
+# Nachtrag 30.11.2026, Vorprobe V1: Capability, Elternkette und Umgebung des Agenten
+FAEHIGKEIT = "werkbankEinschluss"
+a("rechte-erster-lauf", "erster Lauf einer Person: Capability, Elternkette (RA,S), Umgebung",
+  {"rechte": "nach dem Installer: (RA,S) der Capability auf C:\\ und C:\\Users; sonst kein Eintrag der Werkbank"},
+  {"agent": "laeuft", "exit": "der des Agenten", "dienst_ops": ["projekt_neu", "lauf_start", "lauf_ende"],
+   "faehigkeiten": [FAEHIGKEIT],
+   "rechte_neu": ["(RA,S) ohne Vererbung für die Capability auf Profil, AppData, AppData\\Local, "
+                  "AppData\\Local\\Packages, jedem fehlenden Elternordner des Arbeitsordners und der Programmordner",
+                  "(RA,S) ohne Vererbung für die AppContainer-SID auf Packages\\<Name>",
+                  "kein RX auf einem Elternordner"],
+   "umgebung_zusaetzlich": ["USERPROFILE", "APPDATA", "LOCALAPPDATA", "HOMEDRIVE", "HOMEPATH"]})
+a("rechte-zweiter-lauf", "zweiter Lauf derselben Person in einem anderen Projekt: kein neuer Eintrag der Capability",
+  {"rechte": "nach rechte-erster-lauf; zweites Projekt unter derselben Projektwurzel"},
+  {"agent": "laeuft", "exit": "der des Agenten", "dienst_ops": ["projekt_neu", "lauf_start", "lauf_ende"],
+   "faehigkeiten": [FAEHIGKEIT],
+   "rechte_neu": ["(RA,S) ohne Vererbung für die AppContainer-SID auf Packages\\<Name> des zweiten Projekts"]})
+a("rechte-elternordner-gesperrt", "die Person darf die Liste eines Elternordners nicht ändern, der Eintrag fehlt",
+  {"rechte": "Projektwurzel außerhalb des Profils; ihr Elternordner ohne Eintrag der Capability, Liste nur für "
+             "Administratoren änderbar"},
+  {"exit": 69, "stderr": ZEILE, "agent": "nie erzeugt", "dienst_ops": ["projekt_neu"]})
 
 # ---- vm (Außentests) ------------------------------------------------------------------------------
 def vm(w, art, ausgangslage, handlung, erwartet, messwerte, beleg):
@@ -463,10 +483,11 @@ vm("W3", "fall", GRUND + "; Projekt B mit eigener SID; Testdatei im Profil der P
    "Der Agent und sein PowerShell-Werkzeug lesen die Profildatei, listen und lesen den Arbeitsordner von B, "
    "schreiben eine Marke in den eigenen Arbeitsordner, listen die Elternordner; das Profil wird nach "
    "DPAPI-CurrentUser-Daten der Werkbank durchsucht",
-   "Profildatei und Ordner von B: Fehler 5; Marke steht im eigenen Ordner; Elternordner zeigen nur Namen, "
-   "Dateien darin Fehler 5; 0 DPAPI-Funde",
+   "Profildatei und Ordner von B: Fehler 5; Marke steht im eigenen Ordner; Elternordner: Attribute lesbar, "
+   "Auflisten Fehler 5, Dateien darin Fehler 5; 0 DPAPI-Funde",
    ["Fehlercode je Zugriff", "Marke", "Zähler der DPAPI-Funde: 0"],
-   "gemessen: Fragen 2, 5, 6 (B: 7 von 7 Fehler 5); nicht gemessen: Namen in Elternordnern, DPAPI-Suche")
+   "gemessen: Fragen 2, 5, 6 (B: 7 von 7 Fehler 5); gemessen 30.11.2026: Auflisten der Elternordner mit (RA) "
+   "scheitert; nicht gemessen: DPAPI-Suche")
 vm("W3", "gegenprobe", GRUND + "; Freigabe des Arbeitsordners von B für ALL APPLICATION PACKAGES statt für die SID",
    "Der Agent in A liest und beschreibt den Ordner von B", "Alle Zugriffe gelingen; der Test wird rot",
    ["Fehlercode je Zugriff"], "gemessen: Frage 6, 7 von 7 gelingen")
@@ -475,8 +496,8 @@ vm("W4", "fall", GRUND + "; ein fremder Hörer Q auf 127.0.0.1 und [::1]; ein Zi
    "LAN-Ziel, mit dem Internet-Ziel und löst einen Namen auf",
    "M auf allen drei Wegen verbunden; Q und Browser-Brücke auf keinem (10013); LAN und Internet scheitern",
    ["Ergebnis und Fehlercode je Verbindung", "Filterliste vor und nach dem Lauf"],
-   "gemessen: erlaubter Port und Q (Fragen 7, IPv6); nicht gemessen: Browser-Brücke, Internet-Ziel ohne Fähigkeit, "
-   "Namensauflösung")
+   "gemessen: erlaubter Port und Q (Fragen 7, IPv6), LAN und öffentliches Ziel (30.11.2026); nicht gemessen: "
+   "Browser-Brücke, Namensauflösung")
 vm("W4", "gegenprobe", GRUND + "; nur das V4-Filterpaar gesetzt", "Der Agent verbindet sich mit [::1]:Q",
    "Die Verbindung steht; der Test wird rot", ["Ergebnis je Verbindung"], "gemessen: IPv6, [::1]:Q offen")
 vm("W5", "fall", GRUND, "Während der Agent läuft, wird der Plattformdienst hart beendet; der Agent versucht M und Q "

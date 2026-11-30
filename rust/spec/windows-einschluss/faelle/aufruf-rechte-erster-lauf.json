@@ -1,0 +1,16 @@
+{
+ "beschreibung": "erster Lauf einer Person: Capability, Elternkette (RA,S), Umgebung",
+ "form": "aufruf",
+ "lage": {
+  "start": {
+   "fassung": 1,
+   "sitzung": "s-1",
+   "harness": "claude",
+   "modell": "claude-sonnet-5-5",
+   "route": "cloud-beispiel",
+   "kunde": "k-beispiel",
+   "arbeitsordner": "C:\\Users\\beispiel\\Projekte\\projekt"
+  },
+  "rechte": "nach dem Installer: (RA,S) der Capability auf C:\\ und C:\\Users; sonst kein Eintrag der Werkbank"
+ }
+}

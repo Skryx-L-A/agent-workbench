@@ -1,0 +1,24 @@
+{
+ "agent": "laeuft",
+ "exit": "der des Agenten",
+ "dienst_ops": [
+  "projekt_neu",
+  "lauf_start",
+  "lauf_ende"
+ ],
+ "faehigkeiten": [
+  "werkbankEinschluss"
+ ],
+ "rechte_neu": [
+  "(RA,S) ohne Vererbung für die Capability auf Profil, AppData, AppData\\Local, AppData\\Local\\Packages, jedem fehlenden Elternordner des Arbeitsordners und der Programmordner",
+  "(RA,S) ohne Vererbung für die AppContainer-SID auf Packages\\<Name>",
+  "kein RX auf einem Elternordner"
+ ],
+ "umgebung_zusaetzlich": [
+  "USERPROFILE",
+  "APPDATA",
+  "LOCALAPPDATA",
+  "HOMEDRIVE",
+  "HOMEPATH"
+ ]
+}
