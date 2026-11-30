@@ -39,7 +39,12 @@ fn main() -> ExitCode {
 }
 
 /// Not available: the program runs on Unix systems and Windows only (the crate is empty elsewhere).
+///
+/// Left out of the mutation run: no built target compiles this function, so no test can fail for a change in it, and its
+/// mutant was reported as missed in every Linux run. The attribute needs no dependency, as the item is removed by `cfg`
+/// before attributes are resolved; cargo-mutants reads it from the source.
 #[cfg(not(any(unix, windows)))]
+#[mutants::skip]
 fn main() -> std::process::ExitCode {
     use std::io::Write;
     let _ = std::io::stderr().write_all(b"wb-bruecke: nicht verfuegbar: only on Unix systems\n");

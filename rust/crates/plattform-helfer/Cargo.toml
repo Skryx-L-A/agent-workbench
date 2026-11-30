@@ -1,0 +1,34 @@
+[package]
+name = "plattform-helfer"
+version = "0.1.0"
+description = "Admin helper of the platform service under Windows (contract `windows-einschluss`): the check of the helper line, stages 2 to 5, as the smallest reader without serde."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# No dependency: the helper runs as LocalSystem and keeps the smallest reader (contract, section "Admin-Helfer").
+[dependencies]
+
+# serde_json (in the graph already, no new package), for the tests only: they read the cases of the contract. The delivered
+# helper holds no serde.
+[dev-dependencies]
+serde_json = "1"
+
+# The lints of the workspace, with one change (the pattern of the crate `dienst`): `unsafe_code` is `deny` instead of `forbid`,
+# so that a later module `src/sys/windows.rs` alone can allow it. The line check in this crate has no `unsafe` at all.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+unused_qualifications = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+print_stdout = "warn"
+print_stderr = "warn"

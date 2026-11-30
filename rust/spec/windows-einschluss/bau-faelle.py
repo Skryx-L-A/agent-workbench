@@ -292,6 +292,21 @@ s("port-fremd-anderer-lauf", "Port ist schon für einen anderen Lauf erlaubt", m
   "ports", [50201])), code="port_fremd", lage={"50201": "Sitzungsport von s-2", "laeufe": ["s-2"]})
 s("port-fremd-kein-hoerer", "auf dem Port hört niemand", mit(START, lambda o: o.__setitem__("ports", [50999])),
   code="port_fremd", lage={"50999": "frei"})
+# Regel 4 mit dem Elternprozess des Aufrufers als Bezug (Nachtrag 30.11.2026 im README, Abschnitt "Weiterleiter und Sitzungsports").
+GEERBT = {"aufrufer": "Starter in der Form geerbt, Kind von Lauf starten, im Aufräum-Job von Lauf starten",
+          "eltern": "Lauf starten"}
+s("lauf-start-geerbt", "Regel 4 mit dem Elternprozess des Aufrufers: die Weiterleiter sind Kinder von Lauf starten "
+  "und vor dem Aufrufer gestartet", START,
+  lage=dict(GEERBT, **{"50101": "Weiterleiter, Kind von Lauf starten, nach ihm gestartet, auf 127.0.0.1 und [::1]",
+                       "50102": "Weiterleiter, Kind von Lauf starten, nach ihm gestartet, auf 127.0.0.1 und [::1]"}))
+s("port-fremd-aufrufer-ausser-job", "der Aufrufer hat Lauf starten als Elternprozess, liegt aber nicht in dessen "
+  "Aufräum-Job", START, code="port_fremd",
+  lage=dict(GEERBT, **{"aufrufer": "Kind von Lauf starten, außerhalb des Aufräum-Jobs von Lauf starten",
+                       "50101": "Weiterleiter, Kind von Lauf starten, nach ihm gestartet, auf 127.0.0.1 und [::1]",
+                       "50102": "Weiterleiter, Kind von Lauf starten, nach ihm gestartet, auf 127.0.0.1 und [::1]"}))
+s("port-fremd-hoerer-vor-eltern", "ein Hörer ist Kind von Lauf starten, aber vor ihm gestartet (wiederverwendete PID)",
+  mit(START, lambda o: o.__setitem__("ports", [50101])), code="port_fremd",
+  lage=dict(GEERBT, **{"50101": "Hörer, dessen Elternprozess-PID die von Lauf starten ist, gestartet vor Lauf starten"}))
 s("lauf-lebt", "Löschen mit lebendem Lauf", LOESCHEN, code="lauf_lebt", lage={"laeufe": ["s-1"]})
 s("ausnahme-bleibt", "Löschen bei ausgefallenem Helfer: Sperre bleibt", LOESCHEN, code="ausnahme_bleibt",
   lage={"laeufe": [], "helfer": "gestoppt"})

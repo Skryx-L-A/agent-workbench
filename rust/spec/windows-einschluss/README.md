@@ -194,11 +194,34 @@ dem auch die Browser-Brücke und fremde Dienste hören. Die Loopback-Ausnahme ö
 3. Jeder Weiterleiter bindet Port 0 auf `127.0.0.1` und auf `[::1]` mit demselben Port (sonst neu versuchen, höchstens
    5 Mal) und schreibt danach genau eine Zeile `{"bereit":true,"port":<n>}` und LF auf stdout. Der Starter sammelt die
    Ports; höchstens 4 je Sitzung.
-4. Der Starter schickt die Ports mit `lauf_start`. Der Dienst nimmt sie nicht blind: Für jeden Port müssen beide Hörer
-   (`GetExtendedTcpTable`, Besitzer-PID) einem Prozess gehören, dessen Elternprozess der Aufrufer ist, der nach dem
-   Aufrufer gestartet ist, der Nutzer-SID des Aufrufers gehört und in keinem Job eines Laufs liegt. Sonst
-   `dienst.port_fremd`, und kein Filter ändert sich. Grund: Der Starter läuft als Person. Ohne diese Prüfung könnte er den
-   Port der Browser-Brücke oder eines fremden Dienstes freigeben lassen (W14).
+4. Der Starter schickt die Ports mit `lauf_start`. Der Dienst nimmt sie nicht blind. Bezug ist der Elternprozess des
+   Aufrufers von `lauf_start`, also „Lauf starten“ (Nachtrag 30.11.2026 unten). Für jeden Port müssen beide Hörer
+   (`GetExtendedTcpTable`, Besitzer-PID) einem Prozess gehören, der ein Kind dieses Elternprozesses ist, nach ihm
+   gestartet ist, der Nutzer-SID des Aufrufers gehört und in keinem Job eines Laufs liegt. Sonst `dienst.port_fremd`, und
+   kein Filter ändert sich. Grund: Der Starter läuft als Person. Ohne diese Prüfung könnte er den Port der Browser-Brücke
+   oder eines fremden Dienstes freigeben lassen (W14). alt: „Für jeden Port müssen beide Hörer (`GetExtendedTcpTable`,
+   Besitzer-PID) einem Prozess gehören, dessen Elternprozess der Aufrufer ist, der nach dem Aufrufer gestartet ist, der
+   Nutzer-SID des Aufrufers gehört und in keinem Job eines Laufs liegt.“
+
+   **Nachtrag 30.11.2026: Bezug der Regel 4 ist der Elternprozess des Aufrufers (Entscheid des Betreibers, 30.11.2026).**
+   Anlass: Unter Windows ruft „Lauf starten“ nach Schritt 7b den Starter des Dienstes in der Form `geerbt` auf, und dieser
+   schickt `lauf_start` (Vertrag `dienst`, Abschnitt 21a Punkt 5, Nachtrag 30.11.2026). Die Weiterleiter sind Kinder von
+   „Lauf starten“ und entstehen vor dem Starter. Wörtlich gelesen lehnte die alte Regel darum jeden solchen Lauf mit
+   `dienst.port_fremd` ab (hergeleitet).
+   - (a) **Der Aufrufer.** Der Aufrufer von `lauf_start` muss selbst ein Kind von „Lauf starten“ sein und mit ihm im selben
+     Aufräum-Job liegen. Sonst gäbe ein beliebiger Prozess der Person seinen Elternprozess als Bürgen an. Erfüllt der
+     Aufrufer das nicht, antwortet der Dienst `dienst.port_fremd`, und kein Filter ändert sich.
+   - (b) **Die Hörer.** Sie gehören einem Kind dieses Elternprozesses, sind nach ihm gestartet, gehören der Nutzer-SID des
+     Aufrufers und liegen in keinem Job eines Laufs. Ein Hörer, der vor dem Elternprozess gestartet ist, zählt nicht.
+   - (c) **Was bleibt.** Die Prüfung des Agenten durch `lauf_start` gilt unverändert: Sein Elternprozess ist der Aufrufer,
+     denn der Agent ist das Kind des Starters. Die Stufen und Codes der Steuer-Pipe ändern sich nicht.
+   - (d) **Fälle.** `steuer-lauf-start-geerbt` (Aufrufer und Hörer nach (a) und (b): `{"ok":true}`),
+     `steuer-port-fremd-aufrufer-ausser-job` (Gegenprobe: der Aufrufer hat „Lauf starten“ als Elternprozess, liegt aber
+     nicht in dessen Aufräum-Job: `dienst.port_fremd`) und `steuer-port-fremd-hoerer-vor-eltern` (ein Hörer ist vor
+     „Lauf starten“ gestartet: `dienst.port_fremd`). Die drei Fälle brauchen den Dienst (Stufe 13); `pruefen.py` prüft
+     von ihnen nur die Zeile.
+   - (e) **Stand.** Nur Vertrag, nicht gebaut; die Prüfung entsteht mit dem Schritt G3 des Plattformdienstes. Der Bezug
+     ist Teil des unabhängigen Reviews der Abnahme.
 5. Die Erlaubnis gilt je Lauf. `lauf_ende` und das Jobende entfernen genau die Erlaubnisse dieses Laufs; die Sperre bleibt.
 
 **Entscheidung: TCP für Modellweg und Ausgang, Named Pipe für die Suche.** Claude Code erreicht sein Modell nur über eine

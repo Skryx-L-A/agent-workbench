@@ -1,0 +1,10 @@
+{
+ "beschreibung": "ein Hörer ist Kind von Lauf starten, aber vor ihm gestartet (wiederverwendete PID)",
+ "form": "steuer",
+ "text": "{\"op\": \"lauf_start\", \"ordner\": \"3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f\", \"sitzung\": \"s-1\", \"pid\": 4242, \"ports\": [50101]}\n",
+ "lage": {
+  "aufrufer": "Starter in der Form geerbt, Kind von Lauf starten, im Aufräum-Job von Lauf starten",
+  "eltern": "Lauf starten",
+  "50101": "Hörer, dessen Elternprozess-PID die von Lauf starten ist, gestartet vor Lauf starten"
+ }
+}

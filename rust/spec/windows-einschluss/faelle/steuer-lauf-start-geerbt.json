@@ -1,0 +1,11 @@
+{
+ "beschreibung": "Regel 4 mit dem Elternprozess des Aufrufers: die Weiterleiter sind Kinder von Lauf starten und vor dem Aufrufer gestartet",
+ "form": "steuer",
+ "text": "{\"op\": \"lauf_start\", \"ordner\": \"3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f\", \"sitzung\": \"s-1\", \"pid\": 4242, \"ports\": [50101, 50102]}\n",
+ "lage": {
+  "aufrufer": "Starter in der Form geerbt, Kind von Lauf starten, im Aufräum-Job von Lauf starten",
+  "eltern": "Lauf starten",
+  "50101": "Weiterleiter, Kind von Lauf starten, nach ihm gestartet, auf 127.0.0.1 und [::1]",
+  "50102": "Weiterleiter, Kind von Lauf starten, nach ihm gestartet, auf 127.0.0.1 und [::1]"
+ }
+}

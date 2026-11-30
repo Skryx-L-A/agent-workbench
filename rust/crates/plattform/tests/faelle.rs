@@ -1,0 +1,153 @@
+//! The cases of the form `steuer` of the contract `rust/spec/windows-einschluss/` as tests.
+//!
+//! Stages 1 to 8 need only the line and are checked here against the expected code. The other cases need the service
+//! (stages 9 to 18, or a valid request whose answer depends on the state); they rest, each named in [`RUHEND`] with its
+//! stage, and of them only this holds here: the line passes the stages 1 to 8.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use plattform::{Code, anfrage};
+use serde_json::Value;
+
+/// The resting cases: name and the stage they wait for (`0`: valid, the answer needs the service).
+const RUHEND: &[(&str, u8)] = &[
+    ("steuer-aufrufer-peer-fremd", 15),
+    ("steuer-ausnahme-bleibt", 17),
+    ("steuer-helfer-fehlt-neu", 16),
+    ("steuer-lauf-ende-anderer-lebt", 0),
+    ("steuer-lauf-ende", 0),
+    ("steuer-lauf-lebt", 14),
+    ("steuer-lauf-start-ein-port", 0),
+    ("steuer-lauf-start-geerbt", 0),
+    ("steuer-lauf-start", 0),
+    ("steuer-peer-ohne-job", 15),
+    ("steuer-peer-pid", 0),
+    ("steuer-peer-tcp", 0),
+    ("steuer-peer-unbekannt", 15),
+    ("steuer-port-fremd-anderer-lauf", 13),
+    ("steuer-port-fremd-aufrufer-ausser-job", 13),
+    ("steuer-port-fremd-bruecke", 13),
+    ("steuer-port-fremd-dienst", 13),
+    ("steuer-port-fremd-hoerer-vor-eltern", 13),
+    ("steuer-port-fremd-kein-hoerer", 13),
+    ("steuer-port-fremd-nur-v4", 13),
+    ("steuer-projekt-loeschen-wiederholt", 0),
+    ("steuer-projekt-loeschen", 0),
+    ("steuer-projekt-neu-wiederholt", 0),
+    ("steuer-projekt-neu", 0),
+    ("steuer-projekt-unbekannt", 9),
+    ("steuer-prozess-anderer-eltern", 12),
+    ("steuer-prozess-anderes-projekt", 12),
+    ("steuer-prozess-laeuft", 12),
+    ("steuer-prozess-ohne-container", 12),
+    ("steuer-sitzung-besteht", 10),
+    ("steuer-sitzung-unbekannt", 11),
+];
+
+fn ordner() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../spec/windows-einschluss")
+}
+
+fn json(pfad: &PathBuf) -> Value {
+    let text = std::fs::read_to_string(pfad).expect("Datei");
+    serde_json::from_str(&text).expect("JSON")
+}
+
+/// Standard base64 with padding (the field `b64` of a case).
+fn b64(s: &str) -> Vec<u8> {
+    const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut aus = Vec::new();
+    let (mut puffer, mut bits) = (0_u32, 0);
+    for c in s.bytes().filter(|c| *c != b'=') {
+        let i = A.iter().position(|a| *a == c).expect("base64");
+        puffer = (puffer << 6) | u32::try_from(i).expect("6 Bit");
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            aus.push(u8::try_from((puffer >> bits) & 0xff).expect("8 Bit"));
+        }
+    }
+    aus
+}
+
+/// Every case of the form `steuer`: name, bytes, expected code (`None`: valid).
+fn faelle() -> Vec<(String, Vec<u8>, Option<Code>)> {
+    let mut aus = Vec::new();
+    let mut namen: Vec<_> = std::fs::read_dir(ordner().join("faelle"))
+        .expect("faelle/")
+        .map(|e| e.expect("Eintrag").file_name().into_string().expect("Name"))
+        .filter(|n| {
+            n.starts_with("steuer-") && Path::new(n).extension().is_some_and(|e| e == "json")
+        })
+        .collect();
+    namen.sort();
+    for datei in namen {
+        let fall = json(&ordner().join("faelle").join(&datei));
+        let erw = json(&ordner().join("erwartet").join(&datei));
+        assert_eq!(fall["form"], "steuer", "{datei}");
+        let roh = match (fall["text"].as_str(), fall["b64"].as_str()) {
+            (Some(t), None) => t.as_bytes().to_vec(),
+            (None, Some(b)) => b64(b),
+            _ => panic!("{datei}: text oder b64"),
+        };
+        let code = match erw["gueltig"].as_bool() {
+            Some(true) => None,
+            Some(false) => {
+                let text = erw["code"].as_str().expect("code");
+                Some(
+                    *Code::ALLE
+                        .iter()
+                        .find(|c| c.text() == text)
+                        .unwrap_or_else(|| panic!("{datei}: Code {text}")),
+                )
+            }
+            None => panic!("{datei}: gueltig"),
+        };
+        aus.push((datei.trim_end_matches(".json").to_owned(), roh, code));
+    }
+    aus
+}
+
+#[test]
+fn die_faelle_steuer_stufen_1_bis_8() {
+    let faelle = faelle();
+    // 56 cases of the contract and the 3 of the addendum of 30.11.2026 to rule 4
+    assert_eq!(faelle.len(), 59);
+    let mut ruhend = BTreeMap::new();
+    let mut stufen = BTreeMap::new();
+    for (name, roh, code) in &faelle {
+        let ist = anfrage(roh);
+        match code {
+            Some(c) if c.stufe() <= 8 => {
+                assert_eq!(ist.map(|r| r.map(|_| ())), Some(Err(*c)), "{name}");
+                *stufen.entry(c.stufe()).or_insert(0) += 1;
+            }
+            _ => {
+                assert!(
+                    matches!(ist, Some(Ok(_))),
+                    "{name}: die Zeile muss die Stufen 1 bis 8 bestehen, ist {ist:?}"
+                );
+                ruhend.insert(name.as_str(), code.map_or(0, Code::stufe));
+            }
+        }
+    }
+    let soll: BTreeMap<&str, u8> = RUHEND.iter().copied().collect();
+    assert_eq!(ruhend, soll, "die ruhenden Fälle");
+    // every stage from 1 to 8 has at least one case
+    assert_eq!(
+        stufen.keys().copied().collect::<Vec<_>>(),
+        (1..=8).collect::<Vec<u8>>(),
+        "{stufen:?}"
+    );
+    assert_eq!(stufen.values().sum::<usize>() + ruhend.len(), faelle.len());
+}
+
+#[test]
+fn der_base64_leser_der_faelle() {
+    assert_eq!(
+        b64("eyJvcCI6ICJwcm9qZWt0X25ldSIsCg=="),
+        b"{\"op\": \"projekt_neu\",\n"
+    );
+    assert_eq!(b64(""), b"");
+}

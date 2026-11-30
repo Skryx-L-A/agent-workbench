@@ -891,13 +891,24 @@ seiner **eigenen** Konfiguration, nie aus der Startdatei, nie aus der Umgebung u
 
 ### Plattformen in Fassung 1
 
-Fassung 1 läuft nur auf Linux mit Variante A. Unter macOS und jedem anderen System laufen die Schritte 0 bis 5c (in Fassung 2 auch 5d); Schritt 6
-endet immer mit 69, `lauf.einschluss_fehlt` (`ablauf.rs:430`). Schritt 5b hat dann die Ordnermarke schon geschrieben, und sie
+Fassung 1 läuft nur auf Linux mit Variante A. Unter macOS laufen die Schritte 0 bis 5c (in Fassung 2 auch 5d); Schritt 6
+endet immer mit 69, `lauf.einschluss_fehlt` (`ablauf.rs:623`, alt: `ablauf.rs:660`, davor `ablauf.rs:430`). Schritt 5b hat dann die Ordnermarke schon geschrieben, und sie
 bleibt (E6). Es gibt dort weder Wächter (`kind.rs:129-135`) noch Subreaper noch Trampolin noch die Meldung über Deskriptor 4
-(`uebergabe.rs`, `kind.rs`: Linux). Das Modul `ca` gibt es nur unter Linux (`lib.rs:16`). Die Eigenschaften E3 und E5, `bwrap`,
+(`uebergabe.rs`, `kind.rs`: Linux). Das Modul `ca` gibt es nur unter Linux (`lib.rs:24-25`, alt: `lib.rs:16`). Die Eigenschaften E3 und E5, `bwrap`,
 AppArmor und `pidfd` sind Linux-Merkmale. Die Aufruf-Fälle und `tests/meldung.rs` laufen nur unter Linux
-(`rust/crates/lauf/tests/faelle.rs:12`). Unter macOS gilt für `sun_path` 104 Byte; der Code nutzt höchstens 103 (`ablauf.rs:18`).
+(`rust/crates/lauf/tests/faelle.rs:12`). Unter macOS gilt für `sun_path` 104 Byte; der Code nutzt höchstens 103 (`ablauf.rs:19`, alt: `ablauf.rs:18`).
 Entwurf E8 (Außentest, unten).
+
+**Windows (Nachtrag 30.11.2026, Schritt L1 des Planpunkts „lauf unter Windows“).** Unter Windows laufen nur die Schritte 0 und 1
+(`rust/crates/lauf/src/sys/windows.rs`). Danach endet das Programm am ersten Schritt, dessen Windows-Form fehlt
+(`plattform::luecke`, `plattform.rs:25-31`). Mit `--meldung` endet Schritt 1 mit 69, `lauf.meldung_fehlt`, denn der Client für den
+AF_UNIX-Socket des Dienstes fehlt. Ohne `--meldung` endet Schritt 2 mit 66, `lauf.datei_modus`, denn die Prüfung der Startdatei
+(eigene DACL statt Modus 0600) fehlt. Das Programm öffnet die Startdatei dabei nicht. Es schreibt keine Datei, keine Ordnermarke
+und keine Zeile über eine Verbindung und startet kein Kind; die Zeile steht nur auf stderr. Ein absoluter Pfad braucht unter
+Windows ein Laufwerk oder die UNC-Form (`Path::is_absolute`; OPEN 5). Die Windows-Formen der Schritte 2, 5a und 5d sowie der Client
+der Meldung kommen mit dem Crate `winsys` (Schritt L3). Die Zeile `werkbank-lauf: nicht verfuegbar: …` mit Exit 2 gilt nur noch auf
+einem System, das weder Unix noch Windows ist. alt: „Unter macOS und jedem anderen System laufen die Schritte 0 bis 5c“; unter
+Windows war der Crate leer, und das Programm endete vor Schritt 0 mit Exit 2.
 
 ### Ablauf vor dem exec
 
@@ -916,7 +927,7 @@ Entwurf E8 (Außentest, unten).
 | 5b | Ordnermarke prüfen und schreiben (siehe „Ordnermarke“) | 78, `lauf.ordner_marke_kaputt` (auch die weiteren Wege unter „Prüfung in Schritt 5b“); 78, `lauf.ordner_marke_kennung`; 77, `lauf.ordner_anderer_kunde`; 77, `lauf.ordner_hoeher_markiert` |
 | 5c | neben der Startdatei liegt weder `suche.pid` noch `modellweg.pid` (auch kein Verweis dieses Namens): Das Programm schreibt nie über eine Datei, und ein Ordner, den mehrere Sitzungen teilen (etwa das Heim), kann noch Dateien eines früheren Laufs tragen; kein Kind ist gestartet, die Datei bleibt | 73, `lauf.startordner_belegt` |
 | 5d | nur Fassung 2 mit `fortsetzung_von` nicht `null`: Option zum Fortsetzen, Gespräch der Vorgängersitzung (siehe „Fassung 2: `fortsetzung_von` und Fortsetzen“) | 69, `lauf.fortsetzung_unmoeglich`; 66, `lauf.fortsetzung_fehlt`; 65, `lauf.fortsetzung_kaputt`; 65, `lauf.fortsetzung_fremd`; 73, `lauf.sitzung_belegt` |
-| 6 | Einschluss ist verfügbar (Variante A oder B). Der Code (`ablauf.rs:424-460`) prüft fünf Bedingungen: das System ist Linux; der Starter (im Prüfbau `bwrap`) ist ausführbar; Deskriptor 3 ist reservierbar; kein Deskriptor außer den eigenen der Meldung ist geerbt; bei `copilot` auf einer Cloud-Route ist die Verteilung bekannt, also der Ort des System-Bundles | 69, `lauf.einschluss_fehlt` |
+| 6 | Einschluss ist verfügbar (Variante A oder B). Der Code (`ablauf.rs:424-460`) prüft fünf Bedingungen: das System ist Linux; der Starter (im Prüfbau `bwrap`) ist ausführbar; Deskriptor 3 ist reservierbar; kein Deskriptor außer den eigenen der Meldung ist geerbt; bei `copilot` auf einer Cloud-Route ist die Verteilung bekannt, also der Ort des System-Bundles. Unter Windows gelten fuer die Schritte 6 bis 8 die Schritte 6a bis 8c des Vertrags windows-einschluss; bis sie gebaut sind, endet Schritt 6 ausserhalb von Linux mit 69 (ablauf.rs einschluss_pruefen). Unter Windows erreicht der heutige Stand Schritt 6 nie: Er endet in Schritt 1 (mit `--meldung`, 69 `lauf.meldung_fehlt`) oder in Schritt 2 (ohne, 66 `lauf.datei_modus`), siehe „Plattformen in Fassung 1“; auch so startet er keinen Agenten. Mit `winsys` (L3) rückt das Ende auf diesen Schritt 6. alt: „Unter Windows ist der Crate `lauf` heute leer (`lib.rs:16`, `#![cfg(unix)]`): Das Programm erreicht Schritt 0 nicht und endet mit Exit 2“. Nachtrag 30.11.2026; Zeilen neu gemessen am 30.11.2026: `ablauf.rs:616-645`, alt: `ablauf.rs:653-682`, davor `ablauf.rs:424-460` | 69, `lauf.einschluss_fehlt` |
 | 6a | nur Harness `copilot`: Paket der CLI bereitstellen (siehe „Paket der Copilot CLI“): Form lesen, Cache-Ordner prüfen, unter Sperre prüfen und nötigenfalls im kleinen Einschluss vorentpacken; vor jedem Kind. Ist `harness.copilot` kein ausführbares Programm, überspringt der Schritt und Schritt 8 meldet `lauf.harness_fehlt` wie bisher (Quelle 1, siehe Schritt 8) | 78, `lauf.paket_form`; 73, `lauf.paket_cache`; 69, `lauf.paket_entpacken` |
 | 7 | Socket-Ordner 0700 anlegen, Such-Prozess starten (siehe unten) und auf `{"bereit":true}` warten, Frist 10 s | 69, `lauf.suche_fehlt` (Start scheitert) oder `lauf.suche_nicht_bereit` (Frist verstrichen) |
 | 7a0 | nur Cloud-Route: Zielliste des Modellwegs schreiben (siehe „Zustandsordner der Installation“), vor dem Start des Modellwegs; hat die Route kein Netzziel, das die Liste tragen kann, oder mehr als 16 (Vertrag 8, Abschnitt 12: `ziele[]` hat 1 bis 16 Einträge), oder hat sie ein Netzziel mit `zugriff` gleich `kopf-einsetzen` in der Unterdomänen-Form `*.name` (die Liste kennt kein `*`), endet der Schritt mit demselben Fehler, bevor eine Zielliste oder eine Wegwerf-CA entsteht; das Programm startet nie still ohne ein solches Ziel | 73, `lauf.zielliste` |

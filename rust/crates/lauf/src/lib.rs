@@ -11,29 +11,44 @@
 //! --beschreibung-fd 3`) and hands the description over a pipe on descriptor 3. The test build (feature `pruefbau`)
 //! calls `bwrap` directly instead; the delivered build has no way to do that.
 
-// Unix only: the product runs on Linux; the code uses Unix sockets, permissions and signals. On another system the crate
-// is empty and the program says that it is not available.
-#![cfg(unix)]
-
+// The modules behind `cfg(unix)` use Unix sockets, descriptors, modes and signals. Under Windows the program runs steps 0
+// and 1 and ends fail closed at the first step whose Windows form is missing ([`plattform`], `sys::windows`): no file, no
+// child, no connection. On another system the program says that it is not available.
+#[cfg(unix)]
 pub mod ablauf;
+#[cfg(unix)]
 pub mod anfordern;
+pub mod aufruf;
+#[cfg(unix)]
 pub mod befehl;
 #[cfg(target_os = "linux")]
 pub mod ca;
+#[cfg(unix)]
 pub mod dateien;
 pub mod fehler;
+#[cfg(unix)]
 pub mod gateway;
+#[cfg(unix)]
 pub mod gespraech;
 pub mod harness;
+#[cfg(unix)]
 pub mod kind;
+#[cfg(unix)]
 pub mod konfig;
+#[cfg(unix)]
 pub mod marke;
+#[cfg(unix)]
 pub mod meldung;
+#[cfg(unix)]
 pub mod paket;
+pub mod plattform;
+#[cfg(windows)]
+pub mod sys;
+#[cfg(unix)]
 pub mod uebergabe;
 pub mod ziele;
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod testhilfe;
 
 pub use fehler::Fehler;

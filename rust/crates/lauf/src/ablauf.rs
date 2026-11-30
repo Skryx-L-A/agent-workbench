@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use einstellungen::{Einstellungen, Route, Routenart, Schema};
 use start::{Startdatei, Startform};
 
+pub use crate::aufruf::{MELDUNG_OPTION, WORKER_OPTION, aufruf_lesen};
 use crate::fehler::Fehler;
 use crate::kind::{Ausfall, BEREIT_FRIST, Kind};
 use crate::konfig::Konfig;
@@ -153,44 +154,6 @@ pub fn lauf(args: &[OsString], umgebung: &Umgebung) -> Fehler {
     meldung.melden(&fehler);
     fehler
 }
-
-/// Step 1: `<startdatei>`, `--meldung <pfad> <startdatei>` with an absolute `<pfad>` (the form the core service
-/// uses), or `--meldung <pfad> --worker <startdatei>` (decision of the operator, 28.11.2026: only the service sets the
-/// option, for a worker). Returns the path of the socket of the service, if given, whether the start is a worker, and the
-/// start file.
-///
-/// # Errors
-/// `lauf.aufruf` for every other form: an option after the start file, a relative path, an option without a path (also
-/// alone), `--worker` without `--meldung`, at another place or twice.
-pub fn aufruf_lesen(args: &[OsString]) -> Result<(Option<&Path>, bool, &OsString), Fehler> {
-    let keine_option = |a: &OsString| a != MELDUNG_OPTION && a != WORKER_OPTION;
-    match args {
-        [startdatei] if keine_option(startdatei) => Ok((None, false, startdatei)),
-        [option, pfad, startdatei]
-            if option == MELDUNG_OPTION
-                && Path::new(pfad).is_absolute()
-                && startdatei != WORKER_OPTION =>
-        {
-            Ok((Some(Path::new(pfad)), false, startdatei))
-        }
-        [option, pfad, worker, startdatei]
-            if option == MELDUNG_OPTION
-                && Path::new(pfad).is_absolute()
-                && worker == WORKER_OPTION
-                && keine_option(startdatei) =>
-        {
-            Ok((Some(Path::new(pfad)), true, startdatei))
-        }
-        _ => Err(Fehler::Aufruf),
-    }
-}
-
-/// The option of the report (contract 1, "Meldung an den Dienst").
-pub const MELDUNG_OPTION: &str = "--meldung";
-
-/// The option of a worker (contract 1, "Modell oder Effort beim Worker nicht waehlbar"): step 4b checks the model and the
-/// effort against the list of contract `modellwahl`.
-pub const WORKER_OPTION: &str = "--worker";
 
 /// Steps 2 to 8 and the clean-up after a fault.
 fn pruefen_und_starten(
