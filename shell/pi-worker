@@ -661,7 +661,10 @@ case "${WT_DIR:-}" in
     WORKTREE_HAUPTBAUM="$(git -C "$ORIG_WORKDIR" worktree list --porcelain 2>/dev/null \
       | awk '/^worktree /{sub(/^worktree /,""); print; exit}')"
     if [ -n "$WORKTREE_HAUPTBAUM" ]; then
-      VORSPANN="[Arbeitsverzeichnis] Dieser Auftrag laeuft in einem eigenen Worktree: $WORKDIR (Zweig wb/$NAME). Jeder Pfad, den Du liest oder schreibst, liegt darunter. Der Hauptbaum $WORKTREE_HAUPTBAUM ist tabu — fasse ihn nicht an, auch wenn der Auftragstext ihn nennt.
+      # Codex nahm "jeder Pfad, den Du liest oder schreibst" woertlich und las den Auftrag unter results/ nicht weiter,
+      # schrieb keine Ergebnisdatei und endete mit einer Rueckfrage (gemessen 29.11.2026 im Rollout). Darum nennt der
+      # Vorspann die erlaubten Pfade ausserhalb des Worktrees ausdruecklich.
+      VORSPANN="[Arbeitsverzeichnis] Dieser Auftrag laeuft in einem eigenen Worktree: $WORKDIR (Zweig wb/$NAME). Jede Aenderung am Repo machst Du dort. Ausserhalb des Worktrees darfst Du lesen und schreiben, was der Auftrag unter $HOME/.pi-workers/results/ nennt (Auftrag, Ergebnisdatei, Belege), und Regeldateien lesen, die der Auftrag nennt. Der Hauptbaum $WORKTREE_HAUPTBAUM ist tabu — fasse ihn nicht an, auch wenn der Auftragstext ihn nennt.
 
 "
     fi

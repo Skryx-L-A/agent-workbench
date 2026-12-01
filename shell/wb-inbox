@@ -395,6 +395,7 @@ import stat
 import subprocess
 import sys
 import time
+import urllib.parse
 
 # Heimat fuer den Menschen-Nachweis (18.10.2026, Befund pathklasse-sicher OPEN 2): wb-mensch kommt
 # aus der Heimat laut Benutzerdatenbank und laeuft mit HOME=<diese Heimat>, nie aus $HOME. Ein
@@ -1448,6 +1449,20 @@ def datei_senden(d, text, klasse, h=None):
 # ── codex ───────────────────────────────────────────────────────────────────
 
 
+def _codex_nur_lesen(db):
+    """Eine nur lesende Verbindung zu einem Speicher von Codex (state_*.sqlite, queue_*.sqlite), die nie schreibt und
+    nie eine Datei von Codex anlegt. Die Speicher laufen im WAL-Modus. Haelt Codex sie gerade nicht offen, fehlen -wal
+    und -shm; eine Verbindung mit mode=ro kann die -shm dann nicht anlegen und scheitert mit "unable to open database
+    file" (gemessen 29.11.2026, auch mit einem frischen WAL-Speicher ohne -wal und -shm). Ohne -wal steht alles in der
+    Hauptdatei: dann liest immutable=1 sie ohne -shm und ohne Sperre. Mit -wal bleibt es bei mode=ro (dann gibt es die
+    -shm, Codex haelt sie). Grenze: Legt Codex genau zwischen Pruefung und Lesen eine -wal an, sieht diese Lesung den
+    Stand der Hauptdatei, also hoechstens den Zug davor."""
+    uri = "file:%s?mode=ro" % urllib.parse.quote(db, safe="/")
+    if not os.path.exists(db + "-wal"):
+        uri += "&immutable=1"
+    return sqlite3.connect(uri, uri=True, timeout=5)
+
+
 def _umgebung_von(pid):
     """Die Umgebung eines eigenen Prozesses laut `ps eww` (nur KEY=wert-Woerter)."""
     try:
@@ -1525,7 +1540,7 @@ def codex_empfaenger(pane_pid, block):
                           pid, "kein Zustandsspeicher unter %s" % codex_home if not dbs
                           else "Arbeitsverzeichnis nicht lesbar"))
     try:
-        con = sqlite3.connect("file:%s?mode=ro" % dbs[-1], uri=True, timeout=5)
+        con = _codex_nur_lesen(dbs[-1])
         zeilen = con.execute(
             "SELECT id, rollout_path, COALESCE(updated_at_ms, updated_at*1000) FROM threads "
             "WHERE cwd = ? AND archived = 0 "
@@ -1607,7 +1622,7 @@ def _codex_gereiht(codex_home, thread, eintrag=None):
     if not db:
         return None
     try:
-        con = sqlite3.connect("file:%s?mode=ro" % db, uri=True, timeout=5)
+        con = _codex_nur_lesen(db)
         if eintrag:
             n = con.execute("SELECT COUNT(*) FROM queued_items WHERE id = ?", (eintrag,)).fetchone()[0]
         else:
