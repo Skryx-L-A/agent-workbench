@@ -14,11 +14,11 @@
 # names `wb pruefen` (last step of the MSI) and `wb lizenzen` (bill of materials). Which crate holds it? Until a crate with the program
 # `wb` exists there is no line for it, and a package built from this list does not pass the check of the mandatory files.
 #
-# Question 2, mandatory file `bin/wb-halter.exe` (kind dienst): the crate halter (program werkbank-halter) builds for Windows, but the
-# program ends there at once ("version 1 is built for Linux step I only; macOS and Windows follow", crates/halter/src/main.rs). It belongs
-# to the route copilot (cloud route) and is no working Windows program yet, so it is not listed. When it is, the line is
-#   dienst bin/wb-halter.exe bin:halter:werkbank-halter
-# and the same line makes the crate halter part of the cross-build gate.
+# Question 2, mandatory file `bin/wb-halter.exe` (kind dienst): the program of the holder stands in `lib/`, not in `bin/` (contract
+# rust/spec/paket, addendum W10; the person never starts it, the service manager does). Its line below makes the crate halter part of
+# the cross-build gate. Under Windows the program runs the start steps 0 to 4 (holder contract, section 2.2a); the server over the pipe
+# and the frame of the service follow (plan "Halter unter Windows", steps H-W4 and H-W2), so it ends after step 4 with exit 70 for now.
+# The mandatory file of the manifest still names `bin/wb-halter.exe` until the package step of the holder (H-W8) moves it.
 #
 # Question 3, folder of the helper programs: the deb puts the programs that the start chain runs (such-mcp, rangkern, kette, the model
 # path) in `usr/lib/werkbank/`, not in `usr/bin/`. The contract of the MSI names only `bin/` and `lizenzen/`. All programs stand in
@@ -58,6 +58,7 @@ dienst bin/wb-plattform.exe bin:plattform:wb-plattform
 programm bin/wb-dienst.exe bin:dienst:wb-dienst
 programm bin/wb-bruecke.exe bin:bruecke:wb-bruecke
 programm bin/werkbank-lauf.exe bin:lauf:werkbank-lauf
+dienst lib/wb-halter.exe bin:halter:werkbank-halter
 programm bin/modellweg.exe bin:modellweg:modellweg
 programm bin/such-mcp.exe bin:such-mcp:such-mcp
 programm bin/rangkern.exe bin:rangkern:rangkern

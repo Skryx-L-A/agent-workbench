@@ -1,4 +1,5 @@
-//! `werkbank-halter`: the process shell of the holder (section 2.1, start steps 0 to 4, then the accept loop).
+//! `werkbank-halter`: the process shell of the holder (section 2.1, start steps 0 to 4, then the accept loop; under Windows steps 0 to
+//! 4 of section 2.2a, without the accept loop yet).
 //!
 //! Seams for tests (`WB_HALTER_KONFIG`, `WB_HALTER_KONFIG_EIGNER`, `WB_HALTER_PASSWD`, `WB_HALTER_GROUP`,
 //! `WB_HALTER_NSSWITCH`, `WB_HALTER_LAUFZEIT`) exist only in the test build (feature `pruefbau`) and count there
@@ -23,8 +24,11 @@ fn main() -> ExitCode {
     }
     #[cfg(target_os = "linux")]
     let code = linux::lauf();
-    // version 1 is built for Linux step I only; macOS (keychain) and Windows (service, pipe) follow (OPEN)
-    #[cfg(not(target_os = "linux"))]
+    // Windows: steps 0 to 4 (section 2.2a); the server over the pipe follows (plan "Halter unter Windows", step H-W4)
+    #[cfg(windows)]
+    let code = windows::lauf();
+    // macOS (keychain) follows (OPEN)
+    #[cfg(not(any(target_os = "linux", windows)))]
     let code = {
         let f = halter::code::Startfehler::Intern;
         zeile(&f.zeile());
@@ -123,5 +127,67 @@ mod linux {
         dienst::annehmen(&d, &bereit.hoerer, &halt, dienst::VERBINDUNGEN_MAX);
         start::socket_entfernen(&bereit.ordner, bereit.socket_id);
         ExitCode::SUCCESS
+    }
+}
+
+#[cfg(windows)]
+mod windows {
+    use std::process::ExitCode;
+
+    use halter::code::Startfehler;
+    use halter::start_windows::{self, Bereit, Echt, Orte};
+
+    use super::zeile;
+
+    fn ende(f: Startfehler) -> ExitCode {
+        zeile(&f.zeile());
+        ExitCode::from(f.teile().0)
+    }
+
+    /// Step 4: the pipe `\\.\pipe\wb-halter` over `peerkanal`, the first instance with `FILE_FLAG_FIRST_PIPE_INSTANCE`, 64
+    /// instances, the persons of `konten` and the services of the roles, each without an app container (section 2.2).
+    fn pipe(b: &Bereit) -> Result<peerkanal::Server, Startfehler> {
+        let name =
+            peerkanal::Kanalname::neu(start_windows::PIPE).map_err(|_| Startfehler::Intern)?;
+        let mut erlaubt = Vec::new();
+        for sid in start_windows::erlaubte_sids(b) {
+            let sid = peerkanal::Sid::neu(&sid).map_err(|_| Startfehler::Intern)?;
+            erlaubt.push(peerkanal::Erlaubnis::Windows {
+                sid,
+                appcontainer_sid: None,
+            });
+        }
+        let v = peerkanal::ServerVorgabe::neu(name, erlaubt, start_windows::INSTANZEN);
+        peerkanal::Server::anlegen(v).map_err(|e| start_windows::pipe_fehler(&e.code.to_string()))
+    }
+
+    pub fn lauf() -> ExitCode {
+        // step 0, before any read: the core image step of winsys (exclusion from Windows Error Reporting, DumpCount 0 under
+        // LocalDumps\wb-halter.exe; section 2.2a, "Speicherabbild")
+        if winsys::kernabbild_abschirmen().is_err() {
+            return ende(Startfehler::Kernabbild);
+        }
+        // step 1: no argument besides the name of the program
+        if std::env::args_os().len() != 1 {
+            return ende(Startfehler::Aufruf);
+        }
+        // %ProgramData% as the system names it, never from the environment
+        let Ok(programmdaten) = winsys::programmdaten() else {
+            return ende(Startfehler::Intern);
+        };
+        // steps 2 and 3
+        let bereit = match start_windows::starten(&Echt, &Orte::unter(&programmdaten)) {
+            Ok(b) => b,
+            Err(f) => return ende(f),
+        };
+        // step 4
+        let server = match pipe(&bereit) {
+            Ok(s) => s,
+            Err(f) => return ende(f),
+        };
+        // The server over the pipe (step H-W4) and the frame of the service (step H-W2) are not built: the holder may not stand
+        // ready without them, so it ends fail closed after step 4 and gives the pipe back.
+        drop(server);
+        ende(Startfehler::Intern)
     }
 }

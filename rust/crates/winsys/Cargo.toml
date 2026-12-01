@@ -1,7 +1,7 @@
 [package]
 name = "winsys"
 version = "0.1.0"
-description = "Windows forms of the checks of the starter (contract windows-einschluss, contract 1 steps 2, 5a, 5d): own access lists on an open handle, the canonical path, an AF_UNIX client, the client of the control pipe, the AppContainer profile and its grants, the job of the helper processes and the core image step (exclusion from Windows Error Reporting, key LocalDumps). Elsewhere every function returns a fixed error."
+description = "Windows forms of the checks of the starter (contract windows-einschluss, contract 1 steps 2, 5a, 5d): own access lists on an open handle, the canonical path, an AF_UNIX client, the client of the control pipe, the AppContainer profile and its grants, the job of the helper processes, the checks of the entries of the holder kept by the administrators, the folder ProgramData and the core image step (exclusion from Windows Error Reporting, key LocalDumps). Elsewhere every function returns a fixed error."
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
@@ -28,6 +28,7 @@ windows-sys = { version = "=0.61.2", features = [
     "Win32_Security_Authorization",
     "Win32_Security_Isolation",
     "Win32_Storage_FileSystem",
+    "Win32_System_Com",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_IO",
     "Win32_System_JobObjects",
@@ -37,6 +38,7 @@ windows-sys = { version = "=0.61.2", features = [
     "Win32_System_RemoteDesktop",
     "Win32_System_StationsAndDesktops",
     "Win32_System_Threading",
+    "Win32_UI_Shell",
 ] }
 
 # The lints of the workspace, with one change: `unsafe_code` is `deny` instead of `forbid`, so that the module `sys::windows`

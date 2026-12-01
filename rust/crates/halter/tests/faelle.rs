@@ -1,5 +1,6 @@
 //! The visible cases of the contract (`rust/spec/halter/faelle/` and `erwartet/`): every request runs through the order
-//! of checks against the `lage` of its case, every answer through the closed form of the answer lines. No case and no
+//! of checks against the `lage` of its case, every answer through the closed form of the answer lines, every `halter.json`
+//! through step 2 of its system (Linux section 2.3a, Windows section 2.2a). No case and no
 //! expectation is changed here; a case that does not fit fails this test.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -196,17 +197,28 @@ fn alle_faelle() {
         let ist = if fall["form"] == "antwort" {
             (!antwort::gueltig(&roh)).then(|| "antwort.form".to_owned())
         } else if fall["form"] == "konfig" {
-            // section 2.3a: halter.json with the environment of the start (own uid, /etc/group, /etc/passwd)
             let u = &fall["umgebung"];
-            let uid = u32::try_from(u["uid"].as_u64().expect("uid")).expect("u32");
-            konfig::fuer_start(
-                &roh,
-                uid,
-                u["group"].as_str().expect("group"),
-                u["passwd"].as_str().expect("passwd"),
-            )
-            .err()
-            .map(|_| "halter.konfig".to_owned())
+            if u["plattform"] == "windows" {
+                // section 2.2a: halter.json under Windows with the SIDs the system gives for the names of the services
+                let dienste = u["dienste"].as_object().expect("dienste");
+                let eigen = dienste[r"NT SERVICE\wb-halter"].as_str().expect("own SID");
+                konfig::fuer_start_windows(&roh, eigen, |name| {
+                    dienste.get(name).and_then(Value::as_str).map(str::to_owned)
+                })
+                .err()
+                .map(|_| "halter.konfig".to_owned())
+            } else {
+                // section 2.3a: halter.json with the environment of the start (own uid, /etc/group, /etc/passwd)
+                let uid = u32::try_from(u["uid"].as_u64().expect("uid")).expect("u32");
+                konfig::fuer_start(
+                    &roh,
+                    uid,
+                    u["group"].as_str().expect("group"),
+                    u["passwd"].as_str().expect("passwd"),
+                )
+                .err()
+                .map(|_| "halter.konfig".to_owned())
+            }
         } else {
             match pruefung::pruefen(&roh, &sicht(&fall["lage"])) {
                 Ok(_) => None,
@@ -239,11 +251,16 @@ fn alle_faelle() {
             fehler.push(format!("{name}: {ist:?}, expected {soll:?}"));
         }
     }
-    assert_eq!(namen.len(), 202, "number of cases");
+    assert_eq!(namen.len(), 217, "number of cases");
     assert_eq!(
         namen.iter().filter(|n| n.starts_with("k-")).count(),
         36,
-        "cases of the form konfig"
+        "cases of the form konfig under Linux"
+    );
+    assert_eq!(
+        namen.iter().filter(|n| n.starts_with("kw-")).count(),
+        15,
+        "cases of the form konfig under Windows"
     );
     assert!(
         fehler.is_empty(),

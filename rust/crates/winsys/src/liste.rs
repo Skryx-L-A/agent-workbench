@@ -320,6 +320,123 @@ pub(crate) fn geschuetzte_beschreibung(eigen: &Sid, eintraege: &[Vec<u8>]) -> Ve
     sd
 }
 
+/// `FILE_WRITE_DATA` (file) or `FILE_ADD_FILE` (folder).
+const SCHREIBEN_DATEN: u32 = 0x0002;
+/// `FILE_APPEND_DATA` (file) or `FILE_ADD_SUBDIRECTORY` (folder).
+const ANHAENGEN_UNTERORDNER: u32 = 0x0004;
+/// `FILE_WRITE_EA`.
+const SCHREIBEN_EA: u32 = 0x0010;
+/// `FILE_DELETE_CHILD`.
+const LOESCHEN_KIND: u32 = 0x0040;
+/// `FILE_WRITE_ATTRIBUTES`.
+const SCHREIBEN_ATTRIBUTE: u32 = 0x0100;
+/// `DELETE`.
+const LOESCHEN: u32 = 0x0001_0000;
+/// `WRITE_DAC`.
+const LISTE_SCHREIBEN: u32 = 0x0004_0000;
+/// `WRITE_OWNER`.
+const BESITZER_SCHREIBEN: u32 = 0x0008_0000;
+/// `ACCESS_SYSTEM_SECURITY`.
+const SYSTEMSICHERHEIT: u32 = 0x0100_0000;
+/// `MAXIMUM_ALLOWED`.
+const HOECHSTES: u32 = 0x0200_0000;
+/// `GENERIC_ALL`.
+const GENERISCH_ALLES: u32 = 0x1000_0000;
+/// `GENERIC_WRITE`.
+const GENERISCH_SCHREIBEN: u32 = 0x4000_0000;
+
+/// What the reader of an entry kept by the administrators must not hold (holder contract, section 2.2a: "das Dienstkonto hat kein
+/// Recht zu schreiben, zu löschen oder die Liste zu ändern"). A folder may grant `FILE_ADD_SUBDIRECTORY`: the reader makes its own
+/// folders inside (mask `0x1200ad` of section 2.2a); a file may not grant the same bit, which is `FILE_APPEND_DATA` there.
+fn verboten_fuer_leser(art: Art) -> u32 {
+    let gemeinsam = SCHREIBEN_DATEN
+        | SCHREIBEN_EA
+        | LOESCHEN_KIND
+        | SCHREIBEN_ATTRIBUTE
+        | LOESCHEN
+        | LISTE_SCHREIBEN
+        | BESITZER_SCHREIBEN
+        | SYSTEMSICHERHEIT
+        | HOECHSTES
+        | GENERISCH_ALLES
+        | GENERISCH_SCHREIBEN;
+    match art {
+        Art::Datei => gemeinsam | ANHAENGEN_UNTERORDNER,
+        Art::Ordner => gemeinsam,
+    }
+}
+
+/// What no account but the administrators and `SYSTEM` may hold on the parent of a managed folder: the rights to remove or
+/// rename what lies inside, or to change list or owner (holder contract, section 2.2a, "Ebene darüber").
+const ELTERN_VERBOTEN: u32 =
+    LOESCHEN | LOESCHEN_KIND | LISTE_SCHREIBEN | BESITZER_SCHREIBEN | GENERISCH_ALLES | HOECHSTES;
+
+/// Whether `sid` is the group of the administrators or `SYSTEM`.
+fn verwaltung(sid: &Sid) -> bool {
+    *sid == Sid::administratoren() || *sid == Sid::system()
+}
+
+/// The check "kept by the administrators" of an open file or folder (holder contract, section 2.2a, step 2 for `halter.json` and its
+/// folder): the owner is the group of the administrators or `SYSTEM`; the list exists and is protected; no entry is inherited; every
+/// entry is an allowing or denying one; every allowing entry names the administrators, `SYSTEM` or `leser`; and no entry of `leser`
+/// holds a right of [`verboten_fuer_leser`], also not one that is only handed down. A denying entry only takes away and may name
+/// anyone.
+///
+/// # Errors
+/// [`Fehler::Fremd`] for another owner (also none), [`Fehler::Offen`] for every other breach.
+pub(crate) fn verwaltet_pruefen(s: &Sicherheit, leser: &Sid, art: Art) -> Result<(), Fehler> {
+    if !s.besitzer.as_ref().is_some_and(verwaltung) {
+        return Err(Fehler::Fremd);
+    }
+    let liste = s.liste.as_ref().ok_or(Fehler::Offen)?;
+    if !s.geschuetzt() {
+        return Err(Fehler::Offen);
+    }
+    let verboten = verboten_fuer_leser(art);
+    let jeder_gut = liste.eintraege.iter().all(|e| {
+        e.flags & GEERBT == 0
+            && match (e.typ, e.sid.as_ref()) {
+                (VERBOTEN, Some(_)) => true,
+                (ERLAUBT, Some(sid)) if sid == leser => e.maske & verboten == 0,
+                (ERLAUBT, Some(sid)) => verwaltung(sid),
+                _ => false,
+            }
+    });
+    if jeder_gut {
+        Ok(())
+    } else {
+        Err(Fehler::Offen)
+    }
+}
+
+/// The check of the parent of a managed folder (holder contract, section 2.2a: `%ProgramData%\agent-workbench`): the owner is the
+/// group of the administrators or `SYSTEM`; the list exists; and no allowing entry that counts for the folder itself gives an
+/// account other than these two a right of [`ELTERN_VERBOTEN`]. An entry that is only handed down (`INHERIT_ONLY_ACE`) does not
+/// count, nor does a denying one; an inherited entry counts like an own one. An entry of another type that counts for the folder is
+/// refused (fail closed).
+///
+/// # Errors
+/// [`Fehler::Fremd`] for another owner (also none), [`Fehler::Offen`] for every other breach.
+pub(crate) fn eltern_pruefen(s: &Sicherheit) -> Result<(), Fehler> {
+    if !s.besitzer.as_ref().is_some_and(verwaltung) {
+        return Err(Fehler::Fremd);
+    }
+    let liste = s.liste.as_ref().ok_or(Fehler::Offen)?;
+    let jeder_gut = liste.eintraege.iter().all(|e| {
+        e.flags & NUR_VERERBEN != 0
+            || match (e.typ, e.sid.as_ref()) {
+                (VERBOTEN, Some(_)) => true,
+                (ERLAUBT, Some(sid)) => verwaltung(sid) || e.maske & ELTERN_VERBOTEN == 0,
+                _ => false,
+            }
+    });
+    if jeder_gut {
+        Ok(())
+    } else {
+        Err(Fehler::Offen)
+    }
+}
+
 /// `SE_DACL_AUTO_INHERITED`: the list was made by the rules of automatic inheritance.
 const SE_DACL_AUTO_INHERITED: u16 = 0x0400;
 
@@ -659,6 +776,222 @@ pub(crate) mod tests {
         let nur_schutz =
             beschreibung_lesen(&listen_beschreibung(&a, SE_DACL_PROTECTED)).expect("form");
         assert_eq!(nur_schutz.steuerung, 0x8000 | 0x0004 | 0x1000);
+    }
+
+    /// The SID of a service account of the tests (`NT SERVICE\wb-halter`).
+    fn dienst() -> Sid {
+        Sid::aus_text("S-1-5-80-286258773-1510758352-1102737213-2997315986-225928801")
+            .expect("form")
+    }
+
+    fn verwaltet(
+        besitzer: &Sid,
+        steuerung: u16,
+        eintraege: &[Vec<u8>],
+        art: Art,
+    ) -> Result<(), Fehler> {
+        let b = sd(Some(besitzer), steuerung, Some(&acl(eintraege)));
+        verwaltet_pruefen(&beschreibung_lesen(&b)?, &dienst(), art)
+    }
+
+    /// The two descriptors of section 2.2a of the holder contract pass: the folder
+    /// `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;<halter>)` and the file `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<halter>)`;
+    /// so do the owner `SYSTEM`, a denying entry of anyone and a reader without any entry.
+    #[test]
+    fn verwaltete_beschreibungen_bestehen() {
+        let (ba, sy, d) = (Sid::administratoren(), Sid::system(), dienst());
+        assert_eq!(ba.text(), "S-1-5-32-544");
+        let ordner = [
+            eintrag(ERLAUBT, 0, ALLES, &ba),
+            eintrag(ERLAUBT, 0, ALLES, &sy),
+            eintrag(ERLAUBT, 0, 0x0012_00AD, &d),
+        ];
+        assert_eq!(
+            verwaltet(&ba, SE_DACL_PROTECTED, &ordner, Art::Ordner),
+            Ok(())
+        );
+        let datei = [
+            eintrag(ERLAUBT, 0, ALLES, &ba),
+            eintrag(ERLAUBT, 0, ALLES, &sy),
+            eintrag(ERLAUBT, 0, 0x0012_0089, &d),
+        ];
+        assert_eq!(
+            verwaltet(&ba, SE_DACL_PROTECTED, &datei, Art::Datei),
+            Ok(())
+        );
+        assert_eq!(
+            verwaltet(&sy, SE_DACL_PROTECTED, &datei, Art::Datei),
+            Ok(())
+        );
+        let welt = Sid::aus_text("S-1-1-0").expect("form");
+        let mit_verbot = [
+            eintrag(VERBOTEN, 0, ALLES, &welt),
+            eintrag(ERLAUBT, 0, ALLES, &ba),
+        ];
+        assert_eq!(
+            verwaltet(&ba, SE_DACL_PROTECTED, &mit_verbot, Art::Datei),
+            Ok(())
+        );
+        assert_eq!(
+            verwaltet(&ba, SE_DACL_PROTECTED, &mit_verbot, Art::Ordner),
+            Ok(())
+        );
+    }
+
+    /// Counter probes of the managed check: another owner (the service, a person, none), an unprotected list, no list, an inherited
+    /// entry, an allowing entry of a person or of everyone, an unknown entry, and each right the reader must not hold; the folder
+    /// mask may not be the mask of a file.
+    #[test]
+    fn verwaltet_gegenproben() {
+        let (ba, sy, d) = (Sid::administratoren(), Sid::system(), dienst());
+        let gut = [
+            eintrag(ERLAUBT, 0, ALLES, &ba),
+            eintrag(ERLAUBT, 0, 0x0012_0089, &d),
+        ];
+        for besitzer in [d.clone(), nutzer()] {
+            assert_eq!(
+                verwaltet(&besitzer, SE_DACL_PROTECTED, &gut, Art::Datei),
+                Err(Fehler::Fremd)
+            );
+        }
+        let ohne_besitzer = sd(None, SE_DACL_PROTECTED, Some(&acl(&gut)));
+        assert_eq!(
+            verwaltet_pruefen(
+                &beschreibung_lesen(&ohne_besitzer).expect("form"),
+                &d,
+                Art::Datei
+            ),
+            Err(Fehler::Fremd)
+        );
+        assert_eq!(verwaltet(&ba, 0, &gut, Art::Datei), Err(Fehler::Offen));
+        let ohne_liste = sd(Some(&ba), SE_DACL_PROTECTED, None);
+        assert_eq!(
+            verwaltet_pruefen(
+                &beschreibung_lesen(&ohne_liste).expect("form"),
+                &d,
+                Art::Datei
+            ),
+            Err(Fehler::Offen)
+        );
+        let welt = Sid::aus_text("S-1-1-0").expect("form");
+        let falsch: [Vec<u8>; 5] = [
+            eintrag(ERLAUBT, GEERBT, ALLES, &sy),
+            eintrag(ERLAUBT, 0, 0x0012_0089, &nutzer()),
+            eintrag(ERLAUBT, 0, 0x0012_0089, &welt),
+            eintrag(0x11, 0, 0, &ba),
+            eintrag(VERBOTEN, GEERBT, ALLES, &welt),
+        ];
+        for (i, e) in falsch.iter().enumerate() {
+            let liste = [eintrag(ERLAUBT, 0, ALLES, &ba), e.clone()];
+            assert_eq!(
+                verwaltet(&ba, SE_DACL_PROTECTED, &liste, Art::Datei),
+                Err(Fehler::Offen),
+                "case {i}"
+            );
+        }
+        for bit in [
+            0x0002_u32,
+            0x0010,
+            0x0040,
+            0x0100,
+            0x0001_0000,
+            0x0004_0000,
+            0x0008_0000,
+            0x0100_0000,
+            0x0200_0000,
+            0x1000_0000,
+            0x4000_0000,
+        ] {
+            for art in [Art::Datei, Art::Ordner] {
+                let liste = [
+                    eintrag(ERLAUBT, 0, ALLES, &ba),
+                    eintrag(ERLAUBT, 0, 0x0012_0089 | bit, &d),
+                ];
+                assert_eq!(
+                    verwaltet(&ba, SE_DACL_PROTECTED, &liste, art),
+                    Err(Fehler::Offen),
+                    "{bit:#x} {art:?}"
+                );
+                let vererbt = [
+                    eintrag(ERLAUBT, 0, ALLES, &ba),
+                    eintrag(ERLAUBT, VERERBEN | NUR_VERERBEN, bit, &d),
+                ];
+                assert_eq!(
+                    verwaltet(&ba, SE_DACL_PROTECTED, &vererbt, art),
+                    Err(Fehler::Offen),
+                    "{bit:#x} {art:?}"
+                );
+            }
+        }
+        let ordnermaske = [
+            eintrag(ERLAUBT, 0, ALLES, &ba),
+            eintrag(ERLAUBT, 0, 0x0012_00AD, &d),
+        ];
+        assert_eq!(
+            verwaltet(&ba, SE_DACL_PROTECTED, &ordnermaske, Art::Datei),
+            Err(Fehler::Offen)
+        );
+        assert_eq!(
+            verwaltet(&ba, SE_DACL_PROTECTED, &ordnermaske, Art::Ordner),
+            Ok(())
+        );
+    }
+
+    fn eltern(besitzer: &Sid, eintraege: &[Vec<u8>]) -> Result<(), Fehler> {
+        let b = sd(Some(besitzer), 0, Some(&acl(eintraege)));
+        eltern_pruefen(&beschreibung_lesen(&b)?)
+    }
+
+    /// The parent: the list a folder made by the installer below `%ProgramData%` inherits passes (users may read and add, the creator
+    /// owner holds all only for what is handed down); every right to remove, rename or change list or owner for anyone else fails, as
+    /// does another owner and a missing list.
+    #[test]
+    fn eltern_regel() {
+        let (ba, sy) = (Sid::administratoren(), Sid::system());
+        let nutzer_gruppe = Sid::aus_text("S-1-5-32-545").expect("form");
+        let ersteller = Sid::aus_text("S-1-3-0").expect("form");
+        let erbe = [
+            eintrag(ERLAUBT, GEERBT, ALLES, &sy),
+            eintrag(ERLAUBT, GEERBT, ALLES, &ba),
+            eintrag(
+                ERLAUBT,
+                GEERBT | VERERBEN | NUR_VERERBEN,
+                GENERISCH_ALLES,
+                &ersteller,
+            ),
+            eintrag(ERLAUBT, GEERBT | VERERBEN, 0x0012_00A9, &nutzer_gruppe),
+            eintrag(ERLAUBT, GEERBT | 0x02, 0x0010_0116, &nutzer_gruppe),
+            eintrag(VERBOTEN, 0, ALLES, &nutzer()),
+        ];
+        assert_eq!(eltern(&ba, &erbe), Ok(()));
+        assert_eq!(eltern(&sy, &erbe), Ok(()));
+        assert_eq!(eltern(&nutzer(), &erbe), Err(Fehler::Fremd));
+        for bit in [
+            LOESCHEN,
+            LOESCHEN_KIND,
+            LISTE_SCHREIBEN,
+            BESITZER_SCHREIBEN,
+            GENERISCH_ALLES,
+            HOECHSTES,
+        ] {
+            for flags in [0, GEERBT] {
+                let mit = [
+                    eintrag(ERLAUBT, 0, ALLES, &ba),
+                    eintrag(ERLAUBT, flags, bit, &nutzer()),
+                ];
+                assert_eq!(eltern(&ba, &mit), Err(Fehler::Offen), "{bit:#x}");
+            }
+        }
+        let unbekannt = [
+            eintrag(ERLAUBT, 0, ALLES, &ba),
+            eintrag(0x11, 0, 0, &nutzer()),
+        ];
+        assert_eq!(eltern(&ba, &unbekannt), Err(Fehler::Offen));
+        let ohne_liste = sd(Some(&ba), 0, None);
+        assert_eq!(
+            eltern_pruefen(&beschreibung_lesen(&ohne_liste).expect("form")),
+            Err(Fehler::Offen)
+        );
     }
 
     /// A list of more than 65 535 bytes cannot be built.

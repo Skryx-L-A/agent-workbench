@@ -14,7 +14,7 @@ pub const LOCALDUMPS: &str = r"SOFTWARE\Microsoft\Windows\Windows Error Reportin
 pub const DUMPCOUNT: &str = "DumpCount";
 
 /// The type `REG_DWORD` of a value of the registry.
-pub(crate) const REG_DWORD: u32 = 4;
+pub const REG_DWORD: u32 = 4;
 
 /// The exit code of a program whose core image step refuses (the code of the shield at the start).
 pub const KERNABBILD_EXIT: u8 = 5;
@@ -80,9 +80,7 @@ pub fn localdumps_schluessel(datei: &str) -> String {
 ///
 /// # Errors
 /// [`Kernabbildfehler::LocaldumpsFehlt`], [`Kernabbildfehler::LocaldumpsTyp`] or [`Kernabbildfehler::LocaldumpsWert`].
-pub(crate) fn dumpcount_urteil(
-    gelesen: Result<(u32, Vec<u8>), u32>,
-) -> Result<(), Kernabbildfehler> {
+pub fn dumpcount_urteil(gelesen: Result<(u32, Vec<u8>), u32>) -> Result<(), Kernabbildfehler> {
     match gelesen {
         Err(_) => Err(Kernabbildfehler::LocaldumpsFehlt),
         Ok((typ, _)) if typ != REG_DWORD => Err(Kernabbildfehler::LocaldumpsTyp),

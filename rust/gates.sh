@@ -26,7 +26,7 @@
 #                         (`--in-diff`); without it every security crate runs, in full
 #   ./gates.sh paket      the checker of the delivered foreign files (`paket/bau.py fremd`) for every platform below paket/ whose
 #                         positive list has a line with a foreign source (`fremd:` or `fremd-ordner:`); red if one check is red or
-#                         if a positive list cannot be read; green with a note if no platform has such a line. Not part of `all`.
+#                         if a positive list cannot be read; green with a note if no platform has such a line. Part of `all`, after `vertraege`.
 #   ./gates.sh mutants-plan  not a gate: prints which crates `mutants` would run, starts no cargo-mutants
 #   ./gates.sh mutants-list  not a gate: `cargo mutants --list` for each run of the plan, with its count
 #   ./gates.sh all        every gate in this order; prints one line per gate
@@ -49,6 +49,8 @@ cd "$HERE" || exit 64
 GATES="fmt clippy test licenses notices mutants"
 # The gate `vertraege` follows `mutants` in `all`; it is added in its own line, so the line above keeps its form.
 GATES="$GATES vertraege"
+# The gate `paket` follows `vertraege` in `all` (decision of the orchestrator, 01.12.2026); its own line, as above.
+GATES="$GATES paket"
 
 # ---- tool place -----------------------------------------------------------
 # The gates run only with the tools of one fixed folder, never with a cargo found in PATH (Homebrew, mise,

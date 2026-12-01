@@ -1,5 +1,5 @@
 {
- "beschreibung": "Windows: keine Person und keine Rolle; der Start gelingt, niemand bekommt eine Rolle",
+ "beschreibung": "Windows: kein Konto (ein Halter ohne Konto bedient niemanden; Exit 78)",
  "form": "konfig",
  "text": "{\n \"fassung\": 1,\n \"konten\": {},\n \"rollen\": {},\n \"ziele\": {\n  \"copilot\": {\n   \"host\": \"api.githubcopilot.example\",\n   \"port\": 443,\n   \"tls\": true,\n   \"praefix\": \"\",\n   \"kopf\": \"authorization\",\n   \"vorsatz\": \"Bearer \",\n   \"schluessel\": \"anmeldung.copilot\",\n   \"pfade\": [\n    \"GET /copilot_internal/*\",\n    \"GET /responses\",\n    \"POST /chat/completions\",\n    \"GET /models\"\n   ]\n  }\n },\n \"server\": {},\n \"kids\": {}\n}",
  "umgebung": {

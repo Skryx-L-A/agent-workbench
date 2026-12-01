@@ -13,7 +13,7 @@ use std::os::windows::io::{
     AsRawHandle, AsRawSocket, FromRawHandle, FromRawSocket, OwnedHandle, OwnedSocket, RawHandle,
 };
 use std::os::windows::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::ptr;
 use std::sync::OnceLock;
@@ -58,6 +58,7 @@ use windows_sys::Win32::Storage::FileSystem::{
     SECURITY_SQOS_PRESENT, SYNCHRONIZE, SetFileInformationByHandle, VOLUME_NAME_DOS, WRITE_DAC,
     WriteFile,
 };
+use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
 };
@@ -85,6 +86,9 @@ use windows_sys::Win32::System::Threading::{
     GetCurrentThreadId, OpenProcessToken, OpenThread, ReleaseMutex, ResumeThread,
     THREAD_SUSPEND_RESUME, WaitForSingleObject,
 };
+
+use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramData, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+use windows_sys::core::PWSTR;
 
 use crate::freigabe::{self, Freigabe};
 use crate::kernabbild::{self, Kernabbildfehler};
@@ -391,6 +395,78 @@ pub(crate) fn eigen_anlegen(pfad: &Path, art: Art) -> Result<File, Fehler> {
         return Err(e);
     }
     Ok(datei)
+}
+
+// ---- Entries kept by the administrators (holder contract, section 2.2a) ------------------------------------------------------
+
+/// Opens `pfad` without following a reparse point, checks its art and that it is not redirected, and judges its owner and list with
+/// `urteil`. A file is opened to read its data.
+fn verwaltet_mit(
+    pfad: &Path,
+    art: Art,
+    urteil: impl FnOnce(&Sicherheit) -> Result<(), Fehler>,
+) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    let lesen = if art == Art::Datei {
+        FILE_GENERIC_READ
+    } else {
+        0
+    };
+    let datei = OpenOptions::new()
+        .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES | SYNCHRONIZE | lesen)
+        .share_mode(FILE_SHARE_READ)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .security_qos_flags(SECURITY_IDENTIFICATION)
+        .open(pfad)
+        .map_err(|e| io(&e))?;
+    let (attribute, platte) = art_lesen(&datei)?;
+    liste::art_pruefen(attribute, platte, art)?;
+    nicht_umgelenkt(pfad, &datei)?;
+    urteil(&sicherheit(roh(&datei), SE_FILE_OBJECT)?)?;
+    Ok(datei)
+}
+
+pub(crate) fn verwaltet_oeffnen(pfad: &Path, art: Art, leser: &Sid) -> Result<File, Fehler> {
+    verwaltet_mit(pfad, art, |s| liste::verwaltet_pruefen(s, leser, art))
+}
+
+pub(crate) fn eltern_oeffnen(pfad: &Path) -> Result<File, Fehler> {
+    verwaltet_mit(pfad, Art::Ordner, liste::eltern_pruefen)
+}
+
+// `KF_FLAG_DEFAULT` is the 0 passed below.
+const _: () = assert!(KF_FLAG_DEFAULT == 0);
+
+pub(crate) fn programmdaten() -> Result<PathBuf, Fehler> {
+    let ordner = FOLDERID_ProgramData;
+    let mut text: PWSTR = ptr::null_mut();
+    // SAFETY: the GUID is a local copy of the constant and lives for the call; no token (the folder is the same for every user); `text`
+    // receives a buffer of the system that is freed below exactly once with CoTaskMemFree, also on failure.
+    let hr = unsafe { SHGetKnownFolderPath(&raw const ordner, 0, ptr::null_mut(), &raw mut text) };
+    if text.is_null() {
+        return Err(if hr < 0 { Fehler::Os(hr) } else { Fehler::Form });
+    }
+    // SAFETY: on success `text` is a text of the system that ends with NUL; it is read up to the NUL, copied and freed once. On
+    // failure only the free runs.
+    let gelesen = unsafe {
+        let gelesen = if hr < 0 {
+            None
+        } else {
+            let mut n = 0_usize;
+            while *text.add(n) != 0 {
+                n += 1;
+            }
+            Some(String::from_utf16(std::slice::from_raw_parts(text, n)))
+        };
+        CoTaskMemFree(text.cast_const().cast());
+        gelesen
+    };
+    let pfad = match gelesen {
+        None => return Err(Fehler::Os(hr)),
+        Some(t) => PathBuf::from(t.map_err(|_| Fehler::Form)?),
+    };
+    pfad::form(&pfad)?;
+    Ok(pfad)
 }
 
 // ---- Canonical path ----------------------------------------------------------------------------------------------------------
@@ -1616,7 +1692,7 @@ fn eigener_dateiname() -> Option<String> {
 
 /// `WerAddExcludedApplication(<file name of the own program>, FALSE)` (the key of the person, no administrator); `false` when the
 /// name, the library, the function or the call fails. `wer.dll` and its dependencies come from `System32` only.
-fn wer_ausschliessen() -> bool {
+pub(crate) fn wer_ausschliessen() -> bool {
     let Some(name) = eigener_dateiname().and_then(|n| breit(&n).ok()) else {
         return false;
     };
@@ -1654,7 +1730,7 @@ fn wer_ausschliessen() -> bool {
 /// The value `DumpCount` of `HKLM\...\LocalDumps\<file name of the own program>`: its type and at most 16 of its bytes, or the
 /// Win32 error (a missing key or value is `ERROR_FILE_NOT_FOUND`; a name that cannot be read is `ERROR_FILE_NOT_FOUND` too).
 /// Reading needs no administrator.
-fn localdumps_lesen() -> Result<(u32, Vec<u8>), u32> {
+pub(crate) fn localdumps_lesen() -> Result<(u32, Vec<u8>), u32> {
     let programm = eigener_dateiname().ok_or(ERROR_FILE_NOT_FOUND)?;
     let unter =
         breit(&kernabbild::localdumps_schluessel(&programm)).map_err(|_| ERROR_FILE_NOT_FOUND)?;

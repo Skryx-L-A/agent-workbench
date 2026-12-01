@@ -90,8 +90,14 @@ ihre Anmeldung über die neue Op `anmeldung.uebergeben` (W2). Die Pipe hat 64 In
 einer Person (W4). Neu ist Abschnitt 2.2a mit Form und Rechten von `halter.json`, Ablage, Kette, Modellliste, Ereignisprotokoll,
 Dienstrahmen, Speicherabbild (W7), Entfernen (W8) und DACL statt DPAPI (W9). Es ändern sich die Abschnitte 2.1, 2.2, 3, 4, 5, 7, 9,
 11, 12, 13 und die OPEN 6, 17 und 19; neu sind die Stufen 2a und 15a mit den Codes `halter.zu_viele` und `halter.vertreter`, die
-OPEN 27 bis 36, das Schema `$defs/konfig_windows`, das Feld `konto` und die Fälle in `faelle-ausstehend/` (Abschnitt 12). Gebaut ist
-davon nichts; die Fälle liest erst der Bau unter Windows.
+OPEN 27 bis 36, das Schema `$defs/konfig_windows`, das Feld `konto` und die Fälle in `faelle-ausstehend/` (Abschnitt 12). alt: „Gebaut ist
+davon nichts; die Fälle liest erst der Bau unter Windows.“ neu: Gebaut ist der Start (Nachtrag Start unter Windows, nächster Absatz).
+
+**Nachtrag Start unter Windows (01.12.2026; Entscheid des Orchestrators, 01.12.2026, zu OPEN 31; Plan „Halter unter Windows“, Schritt
+H-W3):** Der Halter baut für Windows und prüft dort die Schritte 0 bis 4 des Starts (Abschnitt 2.2a, „Stand des Baus“). Die 14 Fälle der
+Form `konfig` unter Windows (`kw-*`) liegen jetzt in `faelle/` (Abschnitt 12). Abschnitt 2.2 nennt für die Ablage einen Eintrag des
+Dienstkontos statt zweier (OPEN 31, geschlossen). Neu sind OPEN 37 bis 40. Server, Rollen aus SIDs, Ereignisprotokoll und Dienstrahmen
+sind nicht gebaut.
 
 Der Vertrag steht vor dem Code. Dieser Stand enthält die sichtbaren Fälle. Verdeckte Fälle und Mutanten folgen mit dem
 Bau. Was nur auf einem System prüfbar ist, steht als Außentest in Abschnitt 11: W für die Windows-VM, L für den Linux-Baurechner, M für
@@ -105,7 +111,7 @@ andere ist festgelegt oder hergeleitet.
 |---|---|
 | `README.md` | dieser Vertragstext |
 | `halter.schema.json` | Form als JSON Schema 2020-12: `$defs/anfrage`, `$defs/antwort`, `$defs/schein`, `$defs/konfig` (`halter.json` unter Linux, Nachtrag Rolle aus der Gruppe), `$defs/konfig_windows` (`halter.json` unter Windows, Abschnitt 2.2a) |
-| `faelle-ausstehend/<name>.json`, `erwartet-ausstehend/<name>.json` | Fälle in derselben Form für Teile, die noch nicht gebaut sind (Nachtrag Halter unter Windows): `halter.json` unter Windows, `anmeldung.uebergeben` und die Vertreter-Regel. `pruefen.py` prüft sie; `rust/crates/halter/tests/faelle.rs` liest nur `faelle/`. Mit dem Bau wandern sie nach `faelle/` |
+| `faelle-ausstehend/<name>.json`, `erwartet-ausstehend/<name>.json` | Fälle in derselben Form für Teile, die noch nicht gebaut sind (Nachtrag Halter unter Windows): `anmeldung.uebergeben` und die Vertreter-Regel (alt: auch `halter.json` unter Windows; diese Fälle liegen seit dem Nachtrag Start unter Windows in `faelle/`). `pruefen.py` prüft sie; `rust/crates/halter/tests/faelle.rs` liest nur `faelle/`. Mit dem Bau wandern sie nach `faelle/` |
 | `faelle/<name>.json` | `beschreibung`, `form` (`anfrage`, `antwort` oder `konfig`), die Zeile als `text` (UTF-8), `b64` (rohe Bytes) oder `erzeugt` (lange Zeile aus Füllbytes); bei `anfrage` die Lage des Halters als `lage`; bei `konfig` der Text von `halter.json` als `text` und die `umgebung` des Starts (`uid`, `group`, `passwd`, Abschnitt 2.3a) |
 | `erwartet/<name>.json` | `{"gueltig": true}` oder `{"gueltig": false, "code": "halter.<code>"}`; bei Antworten `antwort.form` für eine Zeile, die der Halter nie senden darf; bei `konfig` nur `halter.konfig` (Start Schritt 2, Exit 78) |
 | `bau-faelle.py` | erzeugt `faelle/` und `erwartet/` |
@@ -283,8 +289,16 @@ Scheitert das, sendet er nichts und meldet `halter.dienst_unecht`.
   braucht `SeImpersonatePrivilege` (gemessen, Frage 1: ohne dieses Recht scheitert die Peer-Messung). Es hat keine
   Adminrechte.
 - Ablage: `%ProgramData%\agent-workbench\halter\geheim\`, je Geheimnis eine Datei. Besitzer ist die SID des Dienstkontos.
-  Die DACL hat genau zwei ACEs, beide nicht vererbt: Dienstkonto Vollzugriff, `SYSTEM` Vollzugriff. Die Vererbung vom
-  Elternordner ist abgeschaltet.
+  Die DACL ist geschützt (die Vererbung vom Elternordner ist abgeschaltet) und hat einen nicht vererbten Eintrag: Dienstkonto
+  Vollzugriff. Ein nicht vererbter Eintrag für `SYSTEM` ist erlaubt, aber nicht verlangt; jeder andere erlaubende Eintrag ist ein
+  Fehler. So legt der Halter Ordner und Dateien mit `winsys::eigen_anlegen` an (ein Eintrag, Ordner mit `(OI)(CI)`), und so prüft
+  `winsys::eigen_oeffnen` sie. Eine Datei, die der Installer ablegt, hat als Besitzer die Dienst-SID (Entscheid des Orchestrators,
+  01.12.2026, zu OPEN 31) und darf einen Eintrag für `SYSTEM` tragen. alt: „Die DACL hat genau zwei ACEs, beide nicht vererbt:
+  Dienstkonto Vollzugriff, `SYSTEM` Vollzugriff. Die Vererbung vom Elternordner ist abgeschaltet.“ Grund (Entscheid des Orchestrators,
+  01.12.2026, zu OPEN 31: „eine ACE für den Dienst, SYSTEM nur, wo 2.2 es nennt“; die Wahl zwischen den beiden Wegen traf der Bau): Ein
+  Eintrag für `SYSTEM` schützt nichts, denn `SYSTEM` kann mit seinen Rechten (Besitz übernehmen, Sichern) jede Datei ohnehin lesen
+  (hergeleitet). Eine zweite Form in `winsys::eigen_anlegen` hätte die Zusage dieser Funktion für jeden anderen Aufrufer geändert
+  (Starter, Ordner der Person).
 - Kein Geheimnis der Werkbank liegt in DPAPI-CurrentUser der Person (gemessen, Frage 3: jeder Prozess der Person
   entschlüsselt es, auch im AppContainer). Gemessen ist ebenso: Eine Datei mit dieser DACL liest die Person nicht (Fehler 5),
   auch ein Administrator ohne Besitzübernahme nicht (Fehler 5); der Dienst liest sie.
@@ -357,7 +371,8 @@ Herkunft: Entscheide des Orchestrators, 01.12.2026 (W1, W1b, W2, W4, W5, W7, W8,
 Dienstrahmen), auf Grundlage des Plans „Halter unter Windows“, Variante D. Gegenstück zu Abschnitt 2.3a. Das Schema ist
 `$defs/konfig_windows` in `halter.schema.json`. Die Fälle der Form `konfig` mit `umgebung.plattform` `windows` liegen in
 `faelle-ausstehend/` (Abschnitt 12). Jeder Verstoß gegen diesen Abschnitt endet den Start in Schritt 2 mit Exit 78 und der Zeile
-`halter.konfig: Konfiguration ungueltig`. Gebaut ist nichts davon; was nicht „gemessen“ trägt, ist festgelegt oder hergeleitet.
+`halter.konfig: Konfiguration ungueltig`. Gebaut ist der Start (Schritte 0 bis 4, „Stand des Baus“ am Ende dieses Abschnitts; alt:
+„Gebaut ist nichts davon“); was nicht „gemessen“ trägt, ist festgelegt oder hergeleitet.
 
 **Ordner und Datei.** Der Ordner ist `%ProgramData%\agent-workbench\halter`, die Datei `halter.json` darin. Beide legt der Installer
 an, mit geschützter Liste (D:P) und ohne vererbte Einträge. Sicherheitsbeschreibung (SDDL; `<halter>` ist die SID von
@@ -388,14 +403,14 @@ in 2.3a (UTF-8 ohne BOM, kein doppelter Schlüssel, kein Rest nach dem Wert, nic
 | Feld | Typ | Grenzen |
 |---|---|---|
 | `fassung` | Ganzzahl | genau `1` |
-| `konten` | Objekt | Schlüssel: SID einer Person, `^S-1-5-21-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}$` (lokales Konto oder Domäne) oder `^S-1-12-1-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}$` (Konto aus Entra ID), keine Teilzahl mit führender Null außer `0`, keine Teilzahl über 4294967295; höchstens 64 Einträge; Wert: Objekt mit genau `person` wie in 2.3a. Leeres Objekt erlaubt: Dann bekommt keine Person die Rolle `oberflaeche`, und der Vertreter nimmt kein Konto an. |
+| `konten` | Objekt | Schlüssel: SID einer Person, `^S-1-5-21-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}$` (lokales Konto oder Domäne) oder `^S-1-12-1-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}$` (Konto aus Entra ID), keine Teilzahl mit führender Null außer `0`, keine Teilzahl über 4294967295; mindestens 1 und höchstens 62 Einträge (Entscheid des Orchestrators, 01.12.2026; alt: „höchstens 64 Einträge; […] Leeres Objekt erlaubt: Dann bekommt keine Person die Rolle `oberflaeche`, und der Vertreter nimmt kein Konto an.“); ein leeres Objekt oder mehr als 62 Einträge sind Exit 78 `halter.konfig` (Schritt 2); Wert: Objekt mit genau `person` wie in 2.3a. |
 | `rollen` | Objekt | Schlüssel nur `hub` und `bruecke`; Wert: Name eines virtuellen Dienstkontos, `^NT SERVICE\\wb-[a-z0-9-]{1,32}$` (im JSON-Text mit doppeltem Rückstrich). Leeres Objekt erlaubt. Die Rolle `oberflaeche` hat keinen Schlüssel: Sie folgt aus einer SID in `konten` (Abschnitt 2.2). |
 | `ziele`, `server`, `kids` | wie 2.3a | wie 2.3a, mit einer Ausnahme: `lokal: true` an einem Server ist unter Windows erlaubt (Abschnitt 2.2: ein lokaler MCP-Server läuft als Kind des Halters unter dem Dienstkonto). |
 
 alt (2.3a): „Windows und macOS bekommen ihre Form mit ihrem Bau.“ neu: Windows hat diese Form; macOS bleibt offen. Grund für SIDs
 statt uid und Gruppen: Unter Windows folgen Konto und Rolle aus der SID (Abschnitt 2.2). Grund für die Form der SIDs (hergeleitet):
 `S-1-5-21-…` sind die Konten von Rechner und Domäne, `S-1-12-1-…` die Konten aus Entra ID; ob ein Rechner der Firma ein anderes Präfix
-zeigt, ist nicht gemessen (OPEN 29). Grund für 64 Konten: Jedes Konto ist eine ACE an der Pipe.
+zeigt, ist nicht gemessen (OPEN 29). Grund für 62 Konten: Jedes Konto ist eine Erlaubnis an der Pipe, `peerkanal` nimmt 1 bis 64, und die zwei Dienstkonten aus `rollen` brauchen zwei davon; ein Halter ohne Konto bedient niemanden (alt: „Grund für 64 Konten: Jedes Konto ist eine ACE an der Pipe.“).
 
 **Dienstnamen beim Start (Schritt 2).** Der Halter löst jeden Wert aus `rollen` mit `winsys::konto_sid` (`LookupAccountNameW`) zu
 einer SID auf und hält danach nur die Zuordnung SID → Rolle. Exit 78, wenn für eine Rolle gilt:
@@ -434,8 +449,8 @@ angenommen mit „Der Plan gilt so“ im Entscheid des Orchestrators, 01.12.2026
 | `halter\modellwahl\` | erstes Schreiben, nicht beim Start | Liste je Ziel und „zuletzt angefragt“ nach Abschnitt 4, Punkt „Modellliste ablegen“, mit `winsys` statt Modus 0700 und 0600. Ein falscher Ordner hält den Start nicht an. | Zeile `halter.modellwahl_fehler` |
 
 alt: „Ort der Kette: unter Linux …“ ohne Windows; „Der Vertrag nannte für Windows keinen Ort“ für Kette und Modellliste. Offen sind
-zwei Folgen: Die Leser der Modellliste laufen als Person und lesen einen Ordner nur des Dienstkontos nicht (OPEN 30), und `winsys`
-legt eine Liste mit einer ACE an, wo Abschnitt 2.2 zwei nennt (OPEN 31).
+eine Folge: Die Leser der Modellliste laufen als Person und lesen einen Ordner nur des Dienstkontos nicht (OPEN 30). alt: „und `winsys`
+legt eine Liste mit einer ACE an, wo Abschnitt 2.2 zwei nennt (OPEN 31)“; Abschnitt 2.2 nennt jetzt einen Eintrag (OPEN 31, geschlossen).
 
 **Übergabe in die Ablage.** `anmeldung.uebergeben` (Abschnitt 4) schreibt `geheim\<SID>\<name>` atomar: neue Datei `.<name>.neu` mit
 `winsys::eigen_anlegen` im Ordner des Kontos (ein Rest geht vorher), Inhalt, Schreiben auf den Datenträger, Umbenennen über den alten
@@ -491,6 +506,31 @@ Annahme (Entscheid des Orchestrators, 01.12.2026, W9): Gegen das Lesen der ausge
 Vertrag nimmt an, dass Rechner mit dem Halter mit BitLocker verschlüsselt sind. Nicht gemessen und nicht geprüft. Grund: DPAPI unter dem
 Dienstkonto schützt nur vor dem Lesen der ausgeschalteten Platte, und das deckt BitLocker; DPAPI bände die Ablage an das Profil des
 Dienstes. OPEN 6 ist damit für Windows geschlossen.
+
+**Stand des Baus (Nachtrag Start unter Windows, 01.12.2026).** Gebaut und am Mac sowie im Kreuzbau für `x86_64-pc-windows-gnu` geprüft,
+nicht in der Windows-VM gemessen. Das Programm ist `werkbank-halter` (`rust/crates/halter/src/main.rs`, Modul `windows`); die Reihenfolge
+der Schritte 2 und 3 steht in `rust/crates/halter/src/start_windows.rs` und läuft gegen eine Schicht des Systems (`System`, unter Windows
+die Aufrufe von `winsys`, in den Tests eine Attrappe). Jeder Aufruf des Systems geht über `winsys`; der Halter hat kein `unsafe`.
+
+| Schritt | gebaut | Fehler |
+|---|---|---|
+| vor 0 | `dllsuche::haerten("werkbank-halter")` als erste Anweisung von `main` (Bibliotheken nur aus `System32`) | 5 |
+| 0 | `winsys::kernabbild_abschirmen`: Ausschluss aus der Fehlerberichterstattung, dann `DumpCount` `REG_DWORD` 0 unter `LocalDumps\werkbank-halter.exe` (der Dateiname des eigenen Programms, OPEN 37) | 5 `halter.kernabbild` |
+| 1 | kein Argument außer dem Namen des Programms | 64 `halter.aufruf` |
+| — | `%ProgramData%` vom System (`winsys::programmdaten`, `SHGetKnownFolderPath`), nie aus der Umgebung; die eigene SID (`winsys::eigene_sid`) | 70 `halter.intern` |
+| 2 | `agent-workbench` mit `winsys::eltern_oeffnen` (Besitzer Administratoren oder `SYSTEM`, kein anderes Konto mit `DELETE`, `FILE_DELETE_CHILD`, `WRITE_DAC`, `WRITE_OWNER`, `GENERIC_ALL` oder `MAXIMUM_ALLOWED` in einem Eintrag, der für den Ordner selbst gilt); `halter` und `halter.json` mit `winsys::verwaltet_oeffnen` und der eigenen SID als Leser (Regel dieses Abschnitts; der Ordner darf dem Dienstkonto `FILE_ADD_SUBDIRECTORY` geben, die Datei kein Schreibrecht); höchstens 1048576 Byte; Form `$defs/konfig_windows` (`konfig::lesen_als`); Dienstnamen mit `winsys::konto_sid` und den Regeln 1 bis 5 (`konfig::dienstrollen`) | 78 `halter.konfig` |
+| 3 | `geheim` mit `winsys::eigen_oeffnen` und `winsys::nicht_umgelenkt`; fehlt er, `winsys::eigen_anlegen` | 78 `halter.ablage_rechte` |
+| 3 (Kette) | `protokoll` wie `geheim`; ein Rest von `.halter-schreibprobe` geht, die Probe entsteht mit `winsys::eigen_anlegen` und geht wieder; jede Datei `halter*.jsonl` (ohne Rücksicht auf Groß- und Kleinschreibung, NTFS unterscheidet sie nicht) mit `winsys::eigen_oeffnen` | 78 `halter.kette_rechte` |
+| 4 | `peerkanal::Server::anlegen` mit Name `wb-halter`, 64 Instanzen und je einer Erlaubnis ohne App-Container für jede SID aus `konten` und jede Dienst-SID der Rollen; `pk.name_belegt` und `pk.anlegen_fehlgeschlagen` | 74 `halter.pipe_belegt` |
+| 4 | eine Vorgabe, die `peerkanal` abweist (keine oder mehr als 64 Erlaubnisse, OPEN 38) | 70 `halter.intern` |
+| nach 4 | Server über die Pipe (Plan, H-W4) und Dienstrahmen (H-W2) fehlen: Der Halter gibt die Pipe zurück und endet mit 70 `halter.intern` (fail closed), bis der Server gebaut ist | 70 |
+
+Die Zeile `<code>: <grund>` geht bis zum Dienstrahmen auf die Fehlerausgabe, nicht ins Ereignisprotokoll (OPEN 34, OPEN 39). Tests im
+Bau: `start_windows::tests` (Reihenfolge, jede Gegenprobe je Schritt, Ordner zwischendurch angelegt, Namen der Kettendateien, Schritt 4
+ohne System), `konfig::tests` (`windows_form_gut`, `windows_form_gegenproben`, `sid_einer_person`, `name_eines_dienstes`,
+`dienstnamen_regeln`, `lokaler_server_unter_windows`), die Fälle `kw-*` in `tests/faelle.rs`, und in `winsys` `liste::tests`
+(`verwaltete_beschreibungen_bestehen`, `verwaltet_gegenproben`, `eltern_regel`). Was nur Windows zeigt (die Aufrufe von `winsys` am echten
+System, die Pipe), misst die Windows-VM (Außentest W11 und der Block zusammen mit dem Server).
 
 ### 2.3 Linux (Fassung 1, Projektentscheid, 20.11.2026)
 
@@ -1688,7 +1728,7 @@ sechs mit Code, Abschnitt 4); keiner der bestehenden Fälle und keine Erwartung 
 für `bruecke`) und Stufe 14 (`ziel` in `halter.json`); welcher Code bei beiden oder keinem Feld fällt (Stufe 8 oder 9), prüft der
 Bau, weil das Schema die Stufen nicht trennt. Dazu kommen vier Fälle des Nachtrags N1 (zwei gültig, zwei mit
 `halter.pfad_verboten`, Abschnitt 4). Der Nachtrag Erststart bringt sieben Anfragen dazu (fünf mit `halter.pfad_verboten`, zwei
-gültig, Abschnitt 4). Heute sind es 202 Fälle (alt: 188).
+gültig, Abschnitt 4). Mit den 15 Fällen `kw-*` (Nachtrag Start unter Windows; OPEN 38) sind es heute 217 Fälle (alt: 216, davor 202, davor 188).
 
 **Fälle der Form `konfig` (Nachtrag Rolle aus der Gruppe).** 36 Fälle `k-*` (8 gültig, 28 mit `halter.konfig`; alt: 29, davon 7
 gültig; neu sind die sieben Fälle zu `erststart_antwortform`, Nachtrag Erststart) prüfen
@@ -1700,19 +1740,26 @@ Erwartung ändert sich. Den Bau prüft `rust/crates/halter/tests/faelle.rs` gege
 
 **Ausstehende Fälle (Nachtrag Halter unter Windows).** Die Fälle für Teile, die noch nicht gebaut sind, liegen in
 `faelle-ausstehend/` und `erwartet-ausstehend/`, in derselben Form wie `faelle/` und `erwartet/`. Grund: `rust/crates/halter/tests/faelle.rs`
-liest `faelle/` mit fester Zahl (202, davon 36 `k-*`); ein Fall für ungebauten Code machte die Tore rot. `pruefen.py` prüft beide Paare
-gleich und zählt sie getrennt. Mit dem Bau unter Windows wandern sie nach `faelle/`, und der Test zählt sie mit. Heute sind es:
+liest `faelle/` mit fester Zahl (217, davon 36 `k-*` und 15 `kw-*`; alt: 216 mit 14 `kw-*`, davor 202, davon 36 `k-*`); ein Fall für ungebauten Code machte die
+Tore rot. `pruefen.py` prüft beide Paare gleich und zählt sie getrennt. Mit dem Bau unter Windows wandern sie nach `faelle/`, und der
+Test zählt sie mit.
 
-- 14 Fälle der Form `konfig` mit `umgebung` `{"plattform": "windows", "dienste": {<Dienstname>: <SID>}}` (`kw-*`, 3 gültig, 11 mit
-  `halter.konfig`): `dienste` nennt, was `winsys::konto_sid` auf dem Rechner auflöst; ein Name, der dort fehlt, ist nicht eingetragen.
-  `pruefen.py` prüft `$defs/konfig_windows`, die Grenzen der Teilzahlen und die fünf Regeln der Dienstnamen aus 2.2a. Die Rechte von
-  Ordner und Datei prüft nur der Bau und Außentest W11, weil das Fallformat keine Sicherheitsbeschreibung kennt.
+**Fälle der Form `konfig` unter Windows (Nachtrag Start unter Windows, gebaut).** 15 Fälle (alt: 14) mit `umgebung`
+`{"plattform": "windows", "dienste": {<Dienstname>: <SID>}}` (`kw-*`, 3 gültig, 11 mit `halter.konfig`) liegen in `faelle/` (alt: in
+`faelle-ausstehend/`): `dienste` nennt, was `winsys::konto_sid` auf dem Rechner auflöst; ein Name, der dort fehlt, ist nicht eingetragen;
+der Eintrag `NT SERVICE\wb-halter` ist die eigene SID. `pruefen.py` prüft `$defs/konfig_windows`, die Grenzen der Teilzahlen und die fünf
+Regeln der Dienstnamen aus 2.2a; der Bau prüft sie mit `konfig::fuer_start_windows`. Die Rechte von Ordner und Datei prüft nur der Bau
+(`winsys`, Abschnitt 2.2a, „Stand des Baus“) und Außentest W11, weil das Fallformat keine Sicherheitsbeschreibung kennt. Der Fall
+`kw-konten-leer` (kein Konto) ist ungültig und endet in Schritt 2 mit 78; `kw-gut-62-konten` ist gültig, `kw-zu-viele-konten` hat 63 Konten (OPEN 38 geschlossen). alt: „`kw-gut-leer` ist als Form gültig; der Start endet damit heute in Schritt 4 (OPEN 38).“
+
+Heute ausstehend sind (alt: dazu die 14 Fälle `kw-*`):
+
 - 10 Anfragen zu `anmeldung.uebergeben` (Abschnitt 4, 2 gültig, 8 mit Code).
 - 9 Anfragen zur Vertreter-Regel (Abschnitt 2.1, `v-*`: 3 gültig, 6 mit Code), mit `lage.aufrufer.vertreter` `true`, Rolle
   `bruecke` und `lage.konfig.konten` (Liste der SIDs aus `konten`). Ohne `lage.konfig.konten` gilt eine leere Liste.
 
 `pruefen.py` kennt dafür die Op `anmeldung.uebergeben`, die Stufen 2a (nur als Code), 7 mit `konto`, 13 für die Übergabe und 15a.
-Keiner der 202 Fälle in `faelle/` und keine Erwartung ändert sich.
+Keiner der übrigen Fälle in `faelle/` und keine Erwartung ändert sich (alt: „Keiner der 202 Fälle“).
 
 ```sh
 python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
@@ -1869,11 +1916,12 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     `konten`, und die Leser prüfen Besitzer Dienst-SID und kein Schreibrecht für andere. Die Dateien tragen kein Geheimnis
     (Abschnitt 4). Dazu: Unter Windows gibt es je Ziel mehrere Anmeldungen, eine je Konto; ob die Liste je Ziel und Konto liegt, ist
     offen. Vorschlag: Liste je Ziel und Konto. Entscheid vor dem Bau des Servers (Plan, H-W4).
-31. **Liste der Ablage und Geheimnisse des Installers.** Abschnitt 2.2 nennt für die Ablage genau zwei ACEs (Dienstkonto, `SYSTEM`);
-    `winsys::eigen_anlegen` legt eine an (nur die eigene SID), `winsys::eigen_oeffnen` nimmt beides an. Und Geheimnisse im Bereich
-    `maschine` legt nach 2.2 der Installer als Administrator in die Ablage; ihr Besitzer wäre dann nicht die Dienst-SID, und
-    `eigen_oeffnen` wiese sie ab. Vorschlag: 2.2 sagt „Dienstkonto Vollzugriff, höchstens dazu `SYSTEM`“; der Installer setzt den
-    Besitzer einer solchen Datei auf die Dienst-SID. Entscheid mit dem Start unter Windows (Plan, H-W3).
+31. **Liste der Ablage und Geheimnisse des Installers: geschlossen** (Entscheid des Orchestrators, 01.12.2026; Nachtrag Start unter
+    Windows). Abschnitt 2.2 nennt jetzt einen Eintrag des Dienstkontos, `SYSTEM` erlaubt, nicht verlangt; `winsys::eigen_anlegen` bleibt
+    unverändert, `winsys::eigen_oeffnen` prüft so. Der Installer setzt den Besitzer abgelegter Geheimnisse auf die Dienst-SID. alt: „Abschnitt
+    2.2 nennt für die Ablage genau zwei ACEs (Dienstkonto, `SYSTEM`); `winsys::eigen_anlegen` legt eine an (nur die eigene SID),
+    `winsys::eigen_oeffnen` nimmt beides an. […] Vorschlag: 2.2 sagt „Dienstkonto Vollzugriff, höchstens dazu `SYSTEM`“; der Installer setzt
+    den Besitzer einer solchen Datei auf die Dienst-SID. Entscheid mit dem Start unter Windows (Plan, H-W3).“
 32. **Grenze je Person und Brücke.** Mit 64 Instanzen und 16 je Person bleiben bei drei Personen mit je 16 Verbindungen nur 16
     Instanzen für Hub und Brücke, weniger als die 32 aus Abschnitt 3. Auf der Maschine einer Person (Normalfall) gilt das nicht.
     Vorschlag: so lassen und in W12 messen; reicht es nicht, eine Grenze für alle Personen zusammen (etwa 24).
@@ -1890,6 +1938,23 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     führt die Art in der Gruppe „in anderen Verträgen festgelegt“, `formate` in `REGISTER_FREMD`, mit Fall und Gegenprobe. alt: „Die
     Zeile aus Abschnitt 9 braucht einen Eintrag in `REGISTER_FREMD` (`formate`). Bis dahin nimmt der Bau keine Übergabe an (Abschnitt 4,
     „Kettenzeile vor der Wirkung“).“
+37. **Name des Programms und Schlüssel `LocalDumps` (Nachtrag Start unter Windows).** Abschnitt 2.2a nennt `LocalDumps\wb-halter.exe`;
+    `winsys::kernabbild_abschirmen` liest den Schlüssel unter dem Dateinamen des eigenen Programms. Das Crate baut `werkbank-halter.exe`, die
+    Positivliste des Pakets legt es als `lib/wb-halter.exe` ab. Stimmt der Name im Paket nicht mit dem Schlüssel des Installers überein,
+    endet der Start mit Exit 5. Vorschlag: Der Paketschritt (Plan, H-W8) setzt den Schlüssel unter dem Namen der gelieferten Datei
+    (`wb-halter.exe`) und prüft im Tor des MSI-Baus, dass Schlüssel und Dateiname gleich sind.
+38. **Zahl der Erlaubnisse an der Pipe (Nachtrag Start unter Windows). Geschlossen am 01.12.2026 (Entscheid des Orchestrators).**
+    `konten` hat unter Windows 1 bis 62 Einträge (64 Erlaubnisse von `peerkanal` minus die zwei Dienstkonten); ein leeres `konten`
+    ist ein Fehler der Konfiguration, Exit 78 `halter.konfig`; `peerkanal` bleibt bei 1 bis 64. Fälle: `kw-konten-leer` (78),
+    `kw-gut-62-konten` (gültig), `kw-zu-viele-konten` (63, ungültig). alt: „**Zahl der Erlaubnisse an der Pipe (Nachtrag Start unter Windows).** `peerkanal` nimmt 1 bis 64 Erlaubnisse (`rust/crates/peerkanal/src/vorgabe.rs`). Abschnitt 2.2a erlaubt bis zu 64 Konten und zwei Rollen, also bis zu 66, und ein leeres `konten` mit leerem `rollen` (Fall `kw-gut-leer`: „der Start gelingt“). Der Bau endet in beiden Fällen in Schritt 4 mit 70 `halter.intern` (fail closed). Vorschlag: `konten` unter Windows auf 62 begrenzen (Schritt 2, Exit 78) und für den leeren Fall in `peerkanal` null Erlaubnisse zulassen (dann nimmt die Pipe niemanden an) oder den Fall `kw-gut-leer` als Start mit 78 umschreiben.“
+39. **Kettendateien unter Windows (Nachtrag Start unter Windows).** Schritt 3 verlangt für jede Datei `halter*.jsonl` die eigene Liste ohne
+    vererbten Eintrag (`winsys::eigen_oeffnen`). Eine Datei, die ein Schreiber mit `CreateFileW` ohne eigene Beschreibung im Ordner
+    `protokoll` anlegt, erbt den Eintrag `(OI)(CI)` des Ordners und fiele beim nächsten Start durch (hergeleitet aus der Vererbung unter
+    NTFS). Vorschlag: Der Schreiber der Kette unter Windows (Plan, H-W4) legt jede neue Datei mit `winsys::eigen_anlegen` an. Dazu kommt die
+    Zeile im Ereignisprotokoll: Bis zum Dienstrahmen (H-W2) schreibt der Halter die Zeile eines Abbruchs auf die Fehlerausgabe.
+40. **Stand nach Schritt 4 (Nachtrag Start unter Windows).** Ohne Server endet der Halter unter Windows nach Schritt 4 mit 70
+    `halter.intern`. Ein Abbruch in einem früheren Schritt mit 70 (eigene SID, `%ProgramData%`) ist davon in der Zeile nicht zu unterscheiden.
+    Vorschlag: so lassen; der Server (H-W4) ersetzt das Ende nach Schritt 4.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench`.

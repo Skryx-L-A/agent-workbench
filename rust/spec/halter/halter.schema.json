@@ -1326,7 +1326,8 @@
               }
             }
           },
-          "maxProperties": 64
+          "minProperties": 1,
+          "maxProperties": 62
         },
         "rollen": {
           "type": "object",

@@ -66,7 +66,8 @@ use std::time::Duration;
 
 pub use fehler::Fehler;
 pub use kernabbild::{
-    DUMPCOUNT, KERNABBILD_EXIT, Kernabbildfehler, LOCALDUMPS, localdumps_schluessel,
+    DUMPCOUNT, KERNABBILD_EXIT, Kernabbildfehler, LOCALDUMPS, REG_DWORD, dumpcount_urteil,
+    localdumps_schluessel,
 };
 pub use liste::Art;
 pub use name::{appcontainer_name, ordner_schluessel};
@@ -87,6 +88,62 @@ pub use zeile::{PLATTFORM_KONTO, STEUER_PIPE, ZEILE_MAX};
 /// [`Kernabbildfehler::LocaldumpsTyp`] or [`Kernabbildfehler::LocaldumpsWert`] for the key.
 pub fn kernabbild_abschirmen() -> Result<(), Kernabbildfehler> {
     sys::kernabbild_abschirmen()
+}
+
+/// The first part of [`kernabbild_abschirmen`] alone: `WerAddExcludedApplication(<file name of the own program>, FALSE)` with
+/// `wer.dll` from `System32` only. `true` when the call succeeded; `false` when the name, the library, the function or the call
+/// failed, and always outside Windows (fail closed). For a caller that runs the two parts one by one (the switches of a test build);
+/// [`kernabbild_abschirmen`] stays the one call of a delivered program.
+#[must_use]
+pub fn wer_ausschliessen() -> bool {
+    sys::wer_ausschliessen()
+}
+
+/// The second part of [`kernabbild_abschirmen`] alone: the value [`DUMPCOUNT`] of `HKLM\` [`LOCALDUMPS`] `<file name of the own
+/// program>` as read, its type and at most 16 of its bytes. [`dumpcount_urteil`] judges what was read; only `REG_DWORD` 0 passes.
+///
+/// # Errors
+/// The Win32 error of the reading; a missing key or value, a name that cannot be read and every system but Windows give 2
+/// (`ERROR_FILE_NOT_FOUND`), which [`dumpcount_urteil`] judges as [`Kernabbildfehler::LocaldumpsFehlt`] (fail closed).
+pub fn localdumps_lesen() -> Result<(u32, Vec<u8>), u32> {
+    sys::localdumps_lesen()
+}
+
+/// The folder `%ProgramData%` of this machine as the system names it (`SHGetKnownFolderPath(FOLDERID_ProgramData)`), never from the
+/// environment. The path has the form of [`windows_pfad`].
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Os`] with the `HRESULT`; [`Fehler::Form`] for a path without that form.
+pub fn programmdaten() -> Result<std::path::PathBuf, Fehler> {
+    sys::programmdaten()
+}
+
+/// Opens a file or folder that the administrators keep and `leser` only reads (holder contract, section 2.2a, step 2: `halter.json`
+/// and its folder): no reparse point is followed and the entry is none, it has the art `art`, its path is not redirected
+/// ([`nicht_umgelenkt`]), its owner is the group of the administrators or `SYSTEM`, its list is protected and holds no inherited
+/// entry and no unknown entry, every allowing entry names the administrators, `SYSTEM` or `leser`, and no entry of `leser` gives a
+/// right to write, delete, change the list or the owner (a folder may give `FILE_ADD_SUBDIRECTORY`). A denying entry may name anyone.
+/// A file is opened to read its data. The handle does not share writing or deletion.
+///
+/// # Errors
+/// [`Fehler::Form`] for a path without the form of [`windows_pfad`] (on every system); [`Fehler::System`] outside Windows;
+/// [`Fehler::Fehlt`]; [`Fehler::Umgelenkt`]; [`Fehler::Art`]; [`Fehler::Fremd`] for another owner; [`Fehler::Offen`];
+/// [`Fehler::Os`].
+pub fn verwaltet_oeffnen(pfad: &Path, art: Art, leser: &Sid) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    sys::verwaltet_oeffnen(pfad, art, leser)
+}
+
+/// Opens the folder above a folder that the administrators keep (holder contract, section 2.2a: `%ProgramData%\agent-workbench`) and
+/// checks it: no reparse point, not redirected, the owner is the group of the administrators or `SYSTEM`, a list exists, and no
+/// allowing entry that counts for the folder itself gives another account `DELETE`, `FILE_DELETE_CHILD`, `WRITE_DAC`, `WRITE_OWNER`,
+/// `GENERIC_ALL` or `MAXIMUM_ALLOWED`. Inherited entries count; entries that are only handed down do not.
+///
+/// # Errors
+/// As [`verwaltet_oeffnen`].
+pub fn eltern_oeffnen(pfad: &Path) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    sys::eltern_oeffnen(pfad)
 }
 
 /// The SID of the account `konto` on this machine (`LookupAccountNameW`), such as [`PLATTFORM_KONTO`].
@@ -361,6 +418,71 @@ pub fn nicht_umgelenkt_oeffnen(pfad: &Path, art: Art) -> Result<File, Fehler> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The managed checks refuse a path without the form before the first system call, on every system; outside Windows a path
+    /// with the form gives `System`, and the folder `ProgramData` is `System` too.
+    #[test]
+    fn verwaltet_und_eltern_verlangen_die_pfadform() {
+        let leser = Sid::system();
+        for p in [
+            r"C:\ProgramData\x:strom",
+            r"\\server\share\x",
+            r"\\?\C:\x",
+            "",
+        ] {
+            let p = Path::new(p);
+            assert_eq!(
+                verwaltet_oeffnen(p, Art::Datei, &leser).err(),
+                Some(Fehler::Form),
+                "{p:?}"
+            );
+            assert_eq!(
+                verwaltet_oeffnen(p, Art::Ordner, &leser).err(),
+                Some(Fehler::Form),
+                "{p:?}"
+            );
+            assert_eq!(eltern_oeffnen(p).err(), Some(Fehler::Form), "{p:?}");
+        }
+        #[cfg(not(windows))]
+        {
+            let gut = Path::new(r"C:\ProgramData\agent-workbench\halter\halter.json");
+            assert_eq!(
+                verwaltet_oeffnen(gut, Art::Datei, &leser).err(),
+                Some(Fehler::System)
+            );
+            assert_eq!(eltern_oeffnen(gut).err(), Some(Fehler::System));
+            assert_eq!(programmdaten().err(), Some(Fehler::System));
+        }
+    }
+
+    /// The two parts of the core image step refuse outside Windows (fail closed), and the judgement of the public parts gives the
+    /// codes of `wb-dienst` and `wb-bruecke`.
+    #[test]
+    fn teile_des_kernabbild_schritts() {
+        #[cfg(not(windows))]
+        {
+            assert!(!wer_ausschliessen());
+            assert_eq!(localdumps_lesen(), Err(2));
+            assert_eq!(
+                dumpcount_urteil(localdumps_lesen()).map_err(Kernabbildfehler::code),
+                Err("kernabbild.localdumps_fehlt")
+            );
+            assert_eq!(
+                kernabbild_abschirmen().map_err(Kernabbildfehler::code),
+                Err("kernabbild.wer_ausschluss")
+            );
+        }
+        assert_eq!(dumpcount_urteil(Ok((REG_DWORD, vec![0; 4]))), Ok(()));
+        assert_eq!(
+            dumpcount_urteil(Ok((REG_DWORD, vec![1, 0, 0, 0]))).map_err(Kernabbildfehler::code),
+            Err("kernabbild.localdumps_wert")
+        );
+        assert_eq!(
+            dumpcount_urteil(Ok((1, vec![0; 4]))).map_err(Kernabbildfehler::code),
+            Err("kernabbild.localdumps_typ")
+        );
+        assert_eq!(REG_DWORD, 4);
+    }
 
     /// A path without the form is refused before the first system call, on every system: outside Windows the error is `Form`,
     /// not the fixed `System`. Counter probe: a path with the form reaches the system (`System` outside Windows).

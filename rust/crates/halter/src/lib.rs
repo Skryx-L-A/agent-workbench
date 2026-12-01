@@ -6,7 +6,9 @@
 //! stream ([`rahmen`]), the diagnosis of the answer form of the first start ([`antwortform`]), the model list of each
 //! target with `anmeldung.copilot` ([`modellwahl`]) and the plan of its own query ([`eigenabfrage`]), the way to a target
 //! ([`ziel`], [`mcp`]) and, under Unix, the store ([`ablage`]) and the
-//! search ([`suche`]); under Linux the peer check ([`peer`]), the start ([`start`]) and the server ([`dienst`]).
+//! search ([`suche`]); under Linux the peer check ([`peer`]), the start ([`start`]) and the server ([`dienst`]). The start under
+//! Windows, steps 2 and 3 with the form of `halter.json` of section 2.2a, is [`start_windows`]; it runs on every system against a
+//! stand-in, and under Windows against `winsys`. The server under Windows follows (plan "Halter unter Windows", step H-W4).
 
 #[cfg(unix)]
 pub mod ablage;
@@ -33,6 +35,7 @@ pub mod rahmen;
 pub mod sha512;
 #[cfg(target_os = "linux")]
 pub mod start;
+pub mod start_windows;
 #[cfg(unix)]
 pub mod suche;
 pub mod ziel;

@@ -1995,7 +1995,7 @@ grün; MPL-2.0 als `offen` ergibt fünf rote Teile; ohne die vier Archive der Cr
 **Tor und Bau (Entscheid des Orchestrators, 01.12.2026, vorläufig bis zur ersten Auslieferung).** Der Prüfer hängt an zwei Stellen, beide
 schließen bei einem Befund (fail closed): (1) `./gates.sh paket` ruft ihn für jede Plattform unter `rust/paket/`, deren Positivliste eine
 Zeile mit Quelle `fremd:` oder `fremd-ordner:` hat; ein Befund oder eine nicht lesbare Positivliste macht das Tor rot; ohne solche Zeile
-meldet es das und ist grün. Das Tor gehört noch nicht zu `./gates.sh all` (Entscheidung des Orchestrators offen). (2) Der Befehl `stufen`
+meldet es das und ist grün. Das Tor gehört zu `./gates.sh all`, nach `vertraege` (Entscheid des Orchestrators, 01.12.2026). alt: „Das Tor gehört noch nicht zu `./gates.sh all` (Entscheidung des Orchestrators offen).“ (2) Der Befehl `stufen`
 von `rust/paket/bau.py` ruft den Prüfer vor allem anderen, sobald die Positivliste eine solche Zeile hat; bei einem Befund endet er
 mit Exit 65 und `paket.fremd_<code>` (der Code des ersten Befunds, danach bis zu 20 Zeilen `<code>: <Grund>: <Fundstelle>`), ohne etwas zu
 stufen oder zu schreiben. Besteht der Prüfer, geht der Bau zur Referenz weiter, die die Form `fremd:` noch nicht kennt und mit
@@ -2645,7 +2645,7 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     Verzeichnis, die Texte, die Bedingungen für LGPL und MPL-2.0, die Quellarchive und die Ordnerlisten (Bedingung 1); er hängt in
     `./gates.sh paket` und im Befehl `stufen` (fail closed, Abschnitt „Tor und Bau“). **Offen:** der Bau muss zusätzlich die sha256 der
     Datei im Vorrat mit der Zeile vergleichen, jede Datei eines Ordners mit der Ordnerliste und die sha256 der Archive in `quellen\`;
-    `./gates.sh paket` gehört noch nicht zu `./gates.sh all` (Entscheidung des Orchestrators). `./gates.sh licenses` prüft weiter nur
+    `./gates.sh paket` gehört seit dem 01.12.2026 zu `./gates.sh all` (Entscheid des Orchestrators; alt: „gehört noch nicht zu `./gates.sh all`“). `./gates.sh licenses` prüft weiter nur
     Crates über `deny.toml`, `./gates.sh notices` nur übernommenen Code in Crates. (d) Die Ausschlussliste des Windows-Pakets
     (`ausschluss.txt` im Ordner `windows-x64` der Paketlisten) fehlt noch; sie braucht das Muster `*.js` und, sobald pi aufgenommen wird, die Ausnahme
     `!lib/pi/dist/bundle/` (Abschnitt „Quellenform `fremd-ordner:`“). Die Referenz kennt die Zeile mit `!` und die Quellenformen `fremd:` und

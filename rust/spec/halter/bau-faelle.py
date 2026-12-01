@@ -621,7 +621,7 @@ def konfig_faelle():
                 '"ziele":{},"server":{},"kids":{}}', gueltig=False)
 
 
-# ---------- Nachtrag Halter unter Windows (Abschnitte 2.1, 2.2a und 4; Fälle für noch nicht gebauten Code) ----------
+# ---------- Nachtrag Halter unter Windows (Abschnitte 2.1, 2.2a und 4; die Form konfig ist gebaut, der Rest steht noch aus) ----------
 
 def dienst_sid(name):
     """SID eines virtuellen Dienstkontos aus dem Dienstnamen: S-1-5-80- und die fünf Teilzahlen des SHA-1 über den Namen in
@@ -649,7 +649,8 @@ def konfig_windows(name, beschreibung, wert, *, dienste=None, gueltig=True):
          "umgebung": {"plattform": "windows", "dienste": dict(KW_DIENSTE if dienste is None else dienste)}}
     erw = {"gueltig": True} if gueltig else {"gueltig": False, "code": "halter.konfig"}
     assert name not in FAELLE and name not in AUSSTEHEND, name
-    AUSSTEHEND[name] = (f, erw)
+    # gebaut (Start unter Windows, Schritt 2): die Fälle stehen in faelle/ und erwartet/
+    FAELLE[name] = (f, erw)
 
 
 def konfig_windows_faelle():
@@ -659,8 +660,10 @@ def konfig_windows_faelle():
                    kw_wert(konten={SID_A: {"person": PERSON_A}, SID_ENTRA: {"person": None}},
                            rollen={"bruecke": "NT SERVICE\\wb-modellweg"},
                            server={"tickets": dict(K_SERVER, host="127.0.0.1", tls=False, lokal=True)}))
-    konfig_windows("kw-gut-leer", "Windows: keine Person und keine Rolle; der Start gelingt, niemand bekommt eine Rolle",
-                   kw_wert(konten={}, rollen={}))
+    konfig_windows("kw-konten-leer", "Windows: kein Konto (ein Halter ohne Konto bedient niemanden; Exit 78)",
+                   kw_wert(konten={}, rollen={}), gueltig=False)
+    konfig_windows("kw-gut-62-konten", "62 Konten und zwei Rollen (64 Erlaubnisse an der Pipe)",
+                   kw_wert(konten={f"S-1-5-21-1000-1000-1000-{2000 + i}": {"person": None} for i in range(62)}))
     konfig_windows("kw-sid-form", "Konto ist keine SID einer Person (Gruppe der Administratoren)",
                    kw_wert(konten={"S-1-5-32-544": {"person": None}}), gueltig=False)
     konfig_windows("kw-sid-fuehrende-null", "Teilzahl der SID mit fuehrender Null",
@@ -681,8 +684,8 @@ def konfig_windows_faelle():
                    kw_wert(rollen={"bruecke": "wb-bruecke"}), gueltig=False)
     konfig_windows("kw-linux-konto", "Linux-Form: uid statt SID in konten", kw_wert(konten={"1000": {"person": None}}),
                    gueltig=False)
-    konfig_windows("kw-zu-viele-konten", "65 Konten (hoechstens 64, je Konto eine ACE an der Pipe)",
-                   kw_wert(konten={f"S-1-5-21-1000-1000-1000-{2000 + i}": {"person": None} for i in range(65)}), gueltig=False)
+    konfig_windows("kw-zu-viele-konten", "63 Konten (hoechstens 62: je Konto eine Erlaubnis an der Pipe, zwei fuer die Dienste)",
+                   kw_wert(konten={f"S-1-5-21-1000-1000-1000-{2000 + i}": {"person": None} for i in range(63)}), gueltig=False)
 
 
 def uebergeben(**zusatz):

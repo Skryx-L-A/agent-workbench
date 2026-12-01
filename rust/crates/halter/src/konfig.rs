@@ -68,6 +68,9 @@ pub struct Server {
     pub pfad: String,
     /// Secret, release option and classes.
     pub regel: ServerRegel,
+    /// A local server with a token in its environment (`lokal: true`): refused under Linux and macOS, allowed under Windows
+    /// (section 2.2a), where it runs as a child of the holder under the service account.
+    pub lokal: bool,
 }
 
 /// The configuration.
@@ -249,12 +252,10 @@ fn server(v: &Value) -> Result<Server, Fehler> {
         ],
     )
     .ok_or(Fehler::Form)?;
-    if o.get("lokal")
+    let lokal = o
+        .get("lokal")
         .and_then(Value::as_bool)
-        .ok_or(Fehler::Form)?
-    {
-        return Err(Fehler::Lokal);
-    }
+        .ok_or(Fehler::Form)?;
     let pfad = text(o, "pfad").ok_or(Fehler::Form)?;
     let schluessel = text(o, "schluessel").ok_or(Fehler::Form)?;
     let freigabe = o
@@ -289,6 +290,7 @@ fn server(v: &Value) -> Result<Server, Fehler> {
             freigabe,
             werkzeuge,
         },
+        lokal,
     })
 }
 
@@ -368,11 +370,71 @@ pub fn fuer_start(
     Ok((k, gruppen))
 }
 
-/// Reads the bytes of `halter.json`.
+/// The form of `halter.json`: Linux (section 2.3a, schema `$defs/konfig`) or Windows (section 2.2a, schema `$defs/konfig_windows`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Plattform {
+    /// Keys of `konten` are uids, `rollen` names groups for `hub`, `bruecke` and `oberflaeche`, a local server is refused.
+    Linux,
+    /// Keys of `konten` are SIDs of persons (at most [`KONTEN_MAX_WINDOWS`]), `rollen` names virtual service accounts for `hub` and
+    /// `bruecke` only, a local server is allowed.
+    Windows,
+}
+
+/// Most entries of `konten` under Windows (section 2.2a): each account is one permission of the pipe, which takes at most 64, and the
+/// two service accounts of `rollen` take two of them.
+pub const KONTEN_MAX_WINDOWS: usize = 62;
+
+/// Reads the bytes of `halter.json` in the Linux form (section 2.3a).
 ///
 /// # Errors
 /// [`Fehler`] for any break of the closed form.
 pub fn lesen(bytes: &[u8]) -> Result<Konfig, Fehler> {
+    lesen_als(bytes, Plattform::Linux)
+}
+
+/// A key of `konten` under Linux: a uid as decimal text without a leading zero (but `0`), at most `u32::MAX`.
+fn uid_text(k: &str) -> bool {
+    // at most 10 digits follows from the rest: without a leading zero, 11 digits are above u32::MAX (10 digits), so a rule
+    // of its own could never refuse a key the others let pass
+    !k.is_empty()
+        && k.bytes().all(|c| c.is_ascii_digit())
+        && !(k.len() > 1 && k.starts_with('0'))
+        && k.parse::<u32>().is_ok()
+}
+
+/// One number of a SID of a person: 1 to 10 digits, no leading zero but `0` alone, at most 4294967295.
+fn teilzahl(t: &str) -> bool {
+    uid_text(t)
+}
+
+/// A key of `konten` under Windows (section 2.2a): `S-1-5-21-` (a local or a domain account) or `S-1-12-1-` (an account of Entra
+/// ID), then exactly four numbers of [`teilzahl`].
+#[must_use]
+pub fn personen_sid(k: &str) -> bool {
+    let rest = k
+        .strip_prefix("S-1-5-21-")
+        .or_else(|| k.strip_prefix("S-1-12-1-"));
+    rest.is_some_and(|r| {
+        let teile: Vec<&str> = r.split('-').collect();
+        teile.len() == 4 && teile.iter().all(|t| teilzahl(t))
+    })
+}
+
+/// A value of `rollen` under Windows (section 2.2a): the name of a virtual service account, `^NT SERVICE\\wb-[a-z0-9-]{1,32}$`.
+#[must_use]
+pub fn dienstname(n: &str) -> bool {
+    n.strip_prefix("NT SERVICE\\wb-").is_some_and(|r| {
+        (1..=32).contains(&r.len())
+            && r.bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+    })
+}
+
+/// Reads the bytes of `halter.json` in the form of `plattform`.
+///
+/// # Errors
+/// [`Fehler`] for any break of the closed form; [`Fehler::Lokal`] for a local server under Linux.
+pub fn lesen_als(bytes: &[u8], plattform: Plattform) -> Result<Konfig, Fehler> {
     if bytes.len() > GROESSE_MAX {
         return Err(Fehler::Form);
     }
@@ -385,8 +447,14 @@ pub fn lesen(bytes: &[u8]) -> Result<Konfig, Fehler> {
     if o.get("fassung").and_then(Value::as_u64) != Some(1) || !o["fassung"].is_u64() {
         return Err(Fehler::Form);
     }
+    let windows = plattform == Plattform::Windows;
     let mut konten = BTreeMap::new();
-    for (k, v) in o["konten"].as_object().ok_or(Fehler::Form)? {
+    let alle_konten = o["konten"].as_object().ok_or(Fehler::Form)?;
+    // under Windows an empty `konten` is a fault of the configuration: a holder without an account serves nobody (section 2.2a)
+    if windows && (alle_konten.is_empty() || alle_konten.len() > KONTEN_MAX_WINDOWS) {
+        return Err(Fehler::Form);
+    }
+    for (k, v) in alle_konten {
         let e = obj(v, &["person"]).ok_or(Fehler::Form)?;
         let person = match &e["person"] {
             Value::Null => None,
@@ -401,28 +469,31 @@ pub fn lesen(bytes: &[u8]) -> Result<Konfig, Fehler> {
             }
             _ => return Err(Fehler::Form),
         };
-        // at most 10 digits follows from the rest: without a leading zero, 11 digits are above u32::MAX (10 digits),
-        // so a rule of its own could never refuse a key the others let pass
-        if k.is_empty()
-            || !k.bytes().all(|c| c.is_ascii_digit())
-            || (k.len() > 1 && k.starts_with('0'))
-            || k.parse::<u32>().is_err()
-        {
+        let form = if windows {
+            personen_sid(k)
+        } else {
+            uid_text(k)
+        };
+        if !form {
             return Err(Fehler::Form);
         }
         konten.insert(k.clone(), person);
     }
     let mut rollen = BTreeMap::new();
-    for (r, gruppe) in o["rollen"].as_object().ok_or(Fehler::Form)? {
+    for (r, name) in o["rollen"].as_object().ok_or(Fehler::Form)? {
         let rolle = Rolle::aus_text(r).ok_or(Fehler::Form)?;
-        let gruppe = gruppe
-            .as_str()
-            .filter(|g| gruppenname(g))
-            .ok_or(Fehler::Form)?;
-        if rollen.values().any(|g| g == gruppe) {
+        let name = name.as_str().ok_or(Fehler::Form)?;
+        // under Windows the role `oberflaeche` follows from `konten` and has no key (section 2.2a); two roles at one service are
+        // refused when their names resolve (rule 3 of "Dienstnamen beim Start")
+        let gut = if windows {
+            rolle != Rolle::Oberflaeche && dienstname(name)
+        } else {
+            gruppenname(name) && !rollen.values().any(|g| g == name)
+        };
+        if !gut {
             return Err(Fehler::Form);
         }
-        rollen.insert(rolle, gruppe.to_owned());
+        rollen.insert(rolle, name.to_owned());
     }
     let mut ziele = BTreeMap::new();
     for (n, v) in o["ziele"].as_object().ok_or(Fehler::Form)? {
@@ -437,13 +508,9 @@ pub fn lesen(bytes: &[u8]) -> Result<Konfig, Fehler> {
         if !ist_kennung(n) {
             return Err(Fehler::Form);
         }
-        match server(v) {
-            Ok(s) => {
-                alle_server.insert(n.clone(), s);
-            }
-            Err(Fehler::Lokal) => lokal = true,
-            Err(e) => return Err(e),
-        }
+        let s = server(v)?;
+        lokal |= s.lokal;
+        alle_server.insert(n.clone(), s);
     }
     let mut kids = BTreeMap::new();
     for (k, v) in o["kids"].as_object().ok_or(Fehler::Form)? {
@@ -456,7 +523,7 @@ pub fn lesen(bytes: &[u8]) -> Result<Konfig, Fehler> {
             <[u8; 32]>::try_from(b).map_err(|_| Fehler::Form)?,
         );
     }
-    if lokal {
+    if lokal && !windows {
         return Err(Fehler::Lokal);
     }
     Ok(Konfig {
@@ -466,6 +533,50 @@ pub fn lesen(bytes: &[u8]) -> Result<Konfig, Fehler> {
         server: alle_server,
         kids,
     })
+}
+
+/// The prefix of the SID of every virtual service account.
+const DIENST_PRAEFIX: &str = "S-1-5-80-";
+
+/// Section 2.2a, "Dienstnamen beim Start": each value of `rollen` resolves with `aufloesen` (under Windows `winsys::konto_sid`,
+/// `LookupAccountNameW`) to the text of a SID. Refused (rules 1 to 5): a name that does not resolve, a SID without `S-1-5-80-`, two
+/// roles at one SID, the own SID `eigen` of the holder, a SID of `konten`. The result maps the SID to the role; nothing else of the
+/// name is kept.
+///
+/// # Errors
+/// [`Fehler::Form`] for the first broken rule.
+pub fn dienstrollen(
+    k: &Konfig,
+    eigen: &str,
+    aufloesen: impl Fn(&str) -> Option<String>,
+) -> Result<BTreeMap<String, Rolle>, Fehler> {
+    let mut sids = BTreeMap::new();
+    for (rolle, name) in &k.rollen {
+        let sid = aufloesen(name).ok_or(Fehler::Form)?;
+        if !sid.starts_with(DIENST_PRAEFIX)
+            || sid == eigen
+            || k.konten.contains_key(&sid)
+            || sids.insert(sid, *rolle).is_some()
+        {
+            return Err(Fehler::Form);
+        }
+    }
+    Ok(sids)
+}
+
+/// Step 2 of the start under Windows without the checks of file and folders: the bytes of `halter.json` have the Windows form
+/// (section 2.2a), and the names of the roles resolve after [`dienstrollen`] against the own SID `eigen`.
+///
+/// # Errors
+/// [`Fehler`] of [`lesen_als`] or [`dienstrollen`].
+pub fn fuer_start_windows(
+    bytes: &[u8],
+    eigen: &str,
+    aufloesen: impl Fn(&str) -> Option<String>,
+) -> Result<(Konfig, BTreeMap<String, Rolle>), Fehler> {
+    let k = lesen_als(bytes, Plattform::Windows)?;
+    let rollen = dienstrollen(&k, eigen, aufloesen)?;
+    Ok((k, rollen))
 }
 
 #[cfg(test)]
@@ -861,6 +972,224 @@ mod tests {
         );
         assert_eq!(
             fuer_start(b"{}", 1000, GROUP, PASSWD).map(|_| ()),
+            Err(Fehler::Form)
+        );
+    }
+
+    const W_HALTER: &str = "S-1-5-80-286258773-1510758352-1102737213-2997315986-225928801";
+    const W_HUB: &str = "S-1-5-80-2503549882-1562915473-1525734050-821470894-2025607611";
+    const W_MW: &str = "S-1-5-80-3182365524-4227432959-46960747-2518925901-3894446873";
+    const W_PERSON: &str = "S-1-5-21-1000-1000-1000-1001";
+
+    fn w_text(konten: &str, rollen: &str) -> String {
+        format!(
+            r#"{{"fassung":1,"konten":{{{konten}}},"rollen":{{{rollen}}},"ziele":{{}},"server":{{}},"kids":{{}}}}"#
+        )
+    }
+
+    fn w_gut() -> String {
+        w_text(
+            &format!(r#""{W_PERSON}":{{"person":null}}"#),
+            r#""hub":"NT SERVICE\\wb-hub","bruecke":"NT SERVICE\\wb-modellweg""#,
+        )
+    }
+
+    fn aufloesen(n: &str) -> Option<String> {
+        match n {
+            r"NT SERVICE\wb-halter" => Some(W_HALTER.to_owned()),
+            r"NT SERVICE\wb-hub" => Some(W_HUB.to_owned()),
+            r"NT SERVICE\wb-modellweg" => Some(W_MW.to_owned()),
+            r"NT SERVICE\wb-person" => Some(W_PERSON.to_owned()),
+            r"NT SERVICE\wb-lokal" => Some("S-1-5-19".to_owned()),
+            _ => None,
+        }
+    }
+
+    /// The Windows form: SIDs of persons as keys, names of services for hub and bridge; the names resolve to the SIDs of the
+    /// services, and the result holds only SID to role.
+    #[test]
+    fn windows_form_gut() {
+        let (k, rollen) =
+            fuer_start_windows(w_gut().as_bytes(), W_HALTER, aufloesen).expect("valid");
+        assert_eq!(k.konten.len(), 1);
+        assert_eq!(
+            rollen.into_iter().collect::<Vec<_>>(),
+            [
+                (W_HUB.to_owned(), Rolle::Hub),
+                (W_MW.to_owned(), Rolle::Bruecke)
+            ]
+        );
+        // a person without a role of a service is valid; an empty konten is not (a holder without an account serves nobody)
+        let ohne_rollen = w_text(&format!(r#""{W_PERSON}":{{"person":null}}"#), "");
+        let (k, rollen) =
+            fuer_start_windows(ohne_rollen.as_bytes(), W_HALTER, aufloesen).expect("no roles");
+        assert!(k.konten.len() == 1 && rollen.is_empty());
+        let leer = w_text("", "");
+        assert_eq!(
+            fuer_start_windows(leer.as_bytes(), W_HALTER, aufloesen).map(|_| ()),
+            Err(Fehler::Form)
+        );
+        // the Linux form of the same file is refused, and the Windows form under Linux too
+        assert_eq!(lesen(w_gut().as_bytes()).map(|_| ()), Err(Fehler::Form));
+        assert_eq!(
+            lesen_als(GUT.as_bytes(), Plattform::Windows).map(|_| ()),
+            Err(Fehler::Form)
+        );
+    }
+
+    /// A local server is allowed under Windows and kept with its flag; under Linux it stays the error of its own.
+    #[test]
+    fn lokaler_server_unter_windows() {
+        let s = r#""server":{"x":{"host":"127.0.0.1","port":9,"tls":false,"pfad":"/mcp","kopf":"authorization","vorsatz":"Bearer ","schluessel":"mcp.x","freigabe":true,"werkzeuge":{},"lokal":true}}"#;
+        let t = w_gut().replacen(r#""server":{}"#, s, 1);
+        let k = lesen_als(t.as_bytes(), Plattform::Windows).expect("valid");
+        assert!(k.server["x"].lokal);
+        let ohne = t.replacen(r#""lokal":true"#, r#""lokal":false"#, 1);
+        assert!(
+            !lesen_als(ohne.as_bytes(), Plattform::Windows)
+                .expect("valid")
+                .server["x"]
+                .lokal
+        );
+        let linux = GUT.replacen(r#""server":{}"#, s, 1);
+        assert_eq!(lesen(linux.as_bytes()).map(|_| ()), Err(Fehler::Lokal));
+    }
+
+    /// The SIDs of persons: both prefixes, the borders of a number, and each counter probe.
+    #[test]
+    fn sid_einer_person() {
+        for gut in [
+            "S-1-5-21-1000-1000-1000-1001",
+            "S-1-12-1-1-2-3-4",
+            "S-1-5-21-0-0-0-0",
+            "S-1-5-21-4294967295-1-1-1",
+        ] {
+            assert!(personen_sid(gut), "{gut}");
+        }
+        for schlecht in [
+            "S-1-5-32-544",
+            "S-1-5-21-1-2-3",
+            "S-1-5-21-1-2-3-4-5",
+            "S-1-5-21-01-2-3-4",
+            "S-1-5-21-4294967296-1-1-1",
+            "S-1-5-21-1-2-3-",
+            "S-1-5-21--2-3-4",
+            "S-1-5-21-1-2-3-+4",
+            "S-1-12-2-1-2-3-4",
+            "S-1-5-80-1-2-3-4",
+            "s-1-5-21-1-2-3-4",
+            "1000",
+            "",
+        ] {
+            assert!(!personen_sid(schlecht), "{schlecht}");
+        }
+    }
+
+    /// The names of services: the prefix, the length 1 to 32 and the characters.
+    #[test]
+    fn name_eines_dienstes() {
+        assert!(dienstname(r"NT SERVICE\wb-hub"));
+        assert!(dienstname(&format!(r"NT SERVICE\wb-{}", "a".repeat(32))));
+        assert!(dienstname(r"NT SERVICE\wb-0-9"));
+        for schlecht in [
+            r"NT SERVICE\wb-".to_owned(),
+            format!(r"NT SERVICE\wb-{}", "a".repeat(33)),
+            r"NT SERVICE\wb-Hub".to_owned(),
+            r"NT SERVICE\wb_hub".to_owned(),
+            r"NT SERVICE\hub".to_owned(),
+            r"nt service\wb-hub".to_owned(),
+            r"NT SERVICE\wb-hub ".to_owned(),
+            "wb-hub".to_owned(),
+        ] {
+            assert!(!dienstname(&schlecht), "{schlecht}");
+        }
+    }
+
+    /// Each rule of the form under Windows refuses: no account, too many accounts, a uid as key, the role `oberflaeche`, a group as
+    /// name.
+    #[test]
+    fn windows_form_gegenproben() {
+        let konten = |n: usize| {
+            (0..n)
+                .map(|i| {
+                    format!(
+                        r#""S-1-5-21-1000-1000-1000-{}":{{"person":null}}"#,
+                        2000 + i
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let gut62 = w_text(&konten(62), "");
+        assert!(lesen_als(gut62.as_bytes(), Plattform::Windows).is_ok());
+        for n in [0, 63] {
+            let t = w_text(&konten(n), "");
+            assert_eq!(
+                lesen_als(t.as_bytes(), Plattform::Windows).map(|_| ()),
+                Err(Fehler::Form),
+                "{n} accounts"
+            );
+        }
+        let eine = konten(1);
+        for (konto, rolle) in [
+            (r#""1000":{"person":null}"#, ""),
+            (eine.as_str(), r#""oberflaeche":"NT SERVICE\\wb-hub""#),
+            (eine.as_str(), r#""bruecke":"wb-bruecke""#),
+            (eine.as_str(), r#""fremd":"NT SERVICE\\wb-hub""#),
+            (eine.as_str(), r#""hub":1"#),
+        ] {
+            let t = w_text(konto, rolle);
+            assert_eq!(
+                lesen_als(t.as_bytes(), Plattform::Windows).map(|_| ()),
+                Err(Fehler::Form),
+                "{t}"
+            );
+        }
+    }
+
+    /// Rules 1 to 5 of the names at the start, each with its counter probe.
+    #[test]
+    fn dienstnamen_regeln() {
+        let mit = |rollen: &str| {
+            let t = w_text(&format!(r#""{W_PERSON}":{{"person":null}}"#), rollen);
+            fuer_start_windows(t.as_bytes(), W_HALTER, aufloesen).map(|_| ())
+        };
+        assert_eq!(mit(r#""bruecke":"NT SERVICE\\wb-modellweg""#), Ok(()));
+        for rollen in [
+            r#""bruecke":"NT SERVICE\\wb-fehlt""#,
+            r#""hub":"NT SERVICE\\wb-lokal""#,
+            r#""hub":"NT SERVICE\\wb-modellweg","bruecke":"NT SERVICE\\wb-modellweg""#,
+            r#""bruecke":"NT SERVICE\\wb-halter""#,
+            r#""hub":"NT SERVICE\\wb-person""#,
+        ] {
+            assert_eq!(mit(rollen), Err(Fehler::Form), "{rollen}");
+        }
+        // rule 5 counts a SID of konten only: the same name is fine when the person is not in konten
+        let ohne_person = w_text(
+            r#""S-1-5-21-1000-1000-1000-1002":{"person":null}"#,
+            r#""hub":"NT SERVICE\\wb-person""#,
+        );
+        let schlecht_praefix = fuer_start_windows(ohne_person.as_bytes(), W_HALTER, aufloesen);
+        assert_eq!(
+            schlecht_praefix.map(|_| ()),
+            Err(Fehler::Form),
+            "S-1-5-21- is no service SID"
+        );
+        let k = lesen_als(ohne_person.as_bytes(), Plattform::Windows).expect("form");
+        let r =
+            dienstrollen(&k, W_HALTER, |_| Some("S-1-5-80-1-2-3-4-5".to_owned())).expect("valid");
+        assert_eq!(r.len(), 1);
+        // rule 5 alone: the form of konten never holds a service SID, so the rule is tested on a value made by hand
+        let mut k5 = k.clone();
+        k5.konten.insert("S-1-5-80-1-2-3-4-5".to_owned(), None);
+        assert_eq!(
+            dienstrollen(&k5, W_HALTER, |_| Some("S-1-5-80-1-2-3-4-5".to_owned())),
+            Err(Fehler::Form)
+        );
+        assert_eq!(
+            dienstrollen(&k, "S-1-5-80-1-2-3-4-5", |_| Some(
+                "S-1-5-80-1-2-3-4-5".to_owned()
+            )),
             Err(Fehler::Form)
         );
     }

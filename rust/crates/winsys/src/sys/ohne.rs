@@ -13,6 +13,28 @@ pub(crate) fn kernabbild_abschirmen() -> Result<(), Kernabbildfehler> {
     Err(Kernabbildfehler::WerAusschluss)
 }
 
+/// No Windows Error Reporting: the exclusion fails (fail closed).
+pub(crate) fn wer_ausschliessen() -> bool {
+    false
+}
+
+/// No registry: the value is missing, `ERROR_FILE_NOT_FOUND` (fail closed).
+pub(crate) fn localdumps_lesen() -> Result<(u32, Vec<u8>), u32> {
+    Err(2)
+}
+
+pub(crate) fn verwaltet_oeffnen(_pfad: &Path, _art: Art, _leser: &Sid) -> Result<File, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn eltern_oeffnen(_pfad: &Path) -> Result<File, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn programmdaten() -> Result<std::path::PathBuf, Fehler> {
+    Err(Fehler::System)
+}
+
 pub(crate) fn eigene_sid() -> Result<Sid, Fehler> {
     Err(Fehler::System)
 }

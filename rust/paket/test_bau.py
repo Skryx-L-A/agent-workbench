@@ -4777,11 +4777,11 @@ class PaketTor(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("paket: windows-x64 RED", r.stdout)
 
-    def test_the_gate_is_no_part_of_all_yet(self):
+    def test_the_gate_is_part_of_all_after_vertraege(self):
         text = lesen(self.GATES)
         self.assertRegex(text, r'(?m)^GATES="fmt clippy test licenses notices mutants"$')
-        self.assertRegex(text, r'(?m)^GATES="\$GATES vertraege"$')
-        self.assertNotIn('GATES="$GATES paket"', text)
+        self.assertRegex(text, r'(?m)^GATES="\$GATES vertraege"\n(#[^\n]*\n)*GATES="\$GATES paket"$')
+        self.assertEqual(text.count('GATES="$GATES paket"'), 1)
 
 
 class BunVorrat(unittest.TestCase):

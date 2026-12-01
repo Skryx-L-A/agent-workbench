@@ -1,7 +1,7 @@
 [package]
 name = "halter"
 version = "0.1.0"
-description = "werkbank-halter (contract rust/spec/halter, version 1, Linux step I): holds keys and tokens outside every agent session and only uses them for a model call, a stream or a search; no operation gives a value out."
+description = "werkbank-halter (contract rust/spec/halter, version 1, Linux step I; under Windows the start steps 0 to 4): holds keys and tokens outside every agent session and only uses them for a model call, a stream or a search; no operation gives a value out."
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
@@ -23,21 +23,29 @@ pruefbau = []
 # frist (path, a leaf crate of the workspace without dependencies): each read and write of the socket to a target with
 #   its limit, again after `EINTR`, below TLS (`frist::Strom`).
 # formate (path): RFC 8785 (`kette::kanonisch`), sha256 and the chain of the protocol (contract 5, source `halter`).
-# kernabbild (path): step 0, the shielding against a core image (`PR_SET_DUMPABLE` 0, `RLIMIT_CORE` 1/1).
 # serde (no default features but std): the visitor of the strict reader that refuses a duplicate key.
 # serde_json (feature `float_roundtrip`, as formate): JSON values of requests, answers and `halter.json`.
-# rustix (features fs, process, net, event, time, std): `O_NOFOLLOW` and `openat` along the store, `SO_PEERCRED`, `pidfd_open`,
-#   `poll` on the pidfd, the own uid, all without `unsafe` (the workspace forbids it).
 # native-tls: TLS to a model target or a remote MCP server with the truststore of the system (as modellweg).
-# signal-hook (flag module only): SIGTERM and SIGINT end the accept loop, so the own socket is removed.
+# winsys (path, workspace crate): the start under Windows (section 2.2a): the SID type, the folder ProgramData, the checks of
+#   `halter.json` and its folders, the own folders of the store and the chain, the name of a service to its SID and the core
+#   image step. On every system, so that the order of the start is tested with a stand-in of the system on any machine; outside
+#   Windows each call of the system refuses (fail closed).
 [dependencies]
 formate = { path = "../formate" }
 frist = { path = "../frist" }
-kernabbild = { path = "../kernabbild" }
 serde = { version = "1", default-features = false, features = ["std"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
-rustix = { version = "1", features = ["fs", "process", "net", "event", "time", "std"] }
 native-tls = "0.2"
+winsys = { path = "../winsys" }
+
+# Unix only, so that the crate builds for Windows:
+# kernabbild (path): step 0, the shielding against a core image (`PR_SET_DUMPABLE` 0, `RLIMIT_CORE` 1/1).
+# rustix (features fs, process, net, event, time, std): `O_NOFOLLOW` and `openat` along the store, `SO_PEERCRED`, `pidfd_open`,
+#   `poll` on the pidfd, the own uid, all without `unsafe` (the workspace forbids it).
+# signal-hook (flag module only): SIGTERM and SIGINT end the accept loop, so the own socket is removed.
+[target.'cfg(unix)'.dependencies]
+kernabbild = { path = "../kernabbild" }
+rustix = { version = "1", features = ["fs", "process", "net", "event", "time", "std"] }
 signal-hook = "0.4"
 
 # frist with its test help (feature `testhilfe`, never in the delivered build): the reproductions of `EINTR` in
@@ -48,5 +56,8 @@ frist = { path = "../frist", features = ["testhilfe"] }
 [lints]
 workspace = true
 
+# Windows only: dllsuche (path), libraries named without a path from System32 only, the first statement of `main`; peerkanal (path),
+# step 4, the pipe `\\.\pipe\wb-halter` with `FILE_FLAG_FIRST_PIPE_INSTANCE` (section 2.2).
 [target.'cfg(windows)'.dependencies]
 dllsuche = { path = "../dllsuche" }
+peerkanal = { path = "../peerkanal" }

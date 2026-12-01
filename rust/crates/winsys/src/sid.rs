@@ -22,6 +22,12 @@ impl Sid {
         Self(vec![1, 1, 0, 0, 0, 0, 0, 5, 18, 0, 0, 0])
     }
 
+    /// `S-1-5-32-544`, the group of the administrators (`BUILTIN\Administrators`, `BA` in SDDL).
+    #[must_use]
+    pub fn administratoren() -> Self {
+        Self(vec![1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0, 0x20, 0x02, 0, 0])
+    }
+
     /// The SID at the start of `bytes`, with the length its head names; the bytes after it are not read. `None` when the bytes do
     /// not hold a whole SID of revision 1 with at most 15 sub-authorities.
     #[must_use]
