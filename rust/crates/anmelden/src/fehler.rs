@@ -32,9 +32,18 @@ pub enum Fehler {
     /// `--uebernehmen`: `config.json` cannot be written anew or changed meanwhile.
     QuelleNichtSchreibbar,
     /// The process or the child `copilot login` cannot be protected against a core image (crate `kernabbild`: `RLIMIT_CORE` 1/1, under Linux
-    /// `PR_SET_DUMPABLE` 0).
+    /// `PR_SET_DUMPABLE` 0; under Windows `DumpCount` 0 in the key `LocalDumps` of the program, contract 9, section 3d).
     Abschirmung,
+    /// Windows only (contract 9, section 3d): the pipe of the holder is missing, busy or owned by another account than
+    /// `NT SERVICE\wb-halter`.
+    HalterFehlt,
+    /// Windows only (contract 9, section 3d): the holder answered `schluessel.vorhanden` or `anmeldung.uebergeben` with a code, or
+    /// the exchange broke off.
+    HalterAbgelehnt,
 }
+
+/// The exit code of a start that cannot shield the memory of the process from core images (default of the Werkbank, 21.11.2026).
+pub const EXIT_ABSCHIRMUNG: u8 = 5;
 
 impl Fehler {
     /// The code of the error as it appears in the line on stderr.
@@ -56,11 +65,13 @@ impl Fehler {
             Fehler::QuelleUnsicher => "anmelden.quelle_unsicher",
             Fehler::QuelleNichtSchreibbar => "anmelden.quelle_nicht_schreibbar",
             Fehler::Abschirmung => "anmelden.abschirmung",
+            Fehler::HalterFehlt => "anmelden.halter_fehlt",
+            Fehler::HalterAbgelehnt => "anmelden.halter_abgelehnt",
         }
     }
 
     /// The exit code: 64 for a wrong call, 5 for a missing protection against a core image (default of the Werkbank), 10 to 21 for the
-    /// others (18: a left-over that cannot be deleted; 19 to 21: the source of `--uebernehmen`), 128 + signal number for a signal.
+    /// others (18: a left-over that cannot be deleted; 19 to 21: the source of `--uebernehmen`; 22 and 23: the holder under Windows), 128 + signal number for a signal.
     #[must_use]
     pub fn exit(self) -> u8 {
         match self {
@@ -78,7 +89,9 @@ impl Fehler {
             Fehler::QuelleOhneToken => 19,
             Fehler::QuelleUnsicher => 20,
             Fehler::QuelleNichtSchreibbar => 21,
-            Fehler::Abschirmung => crate::schutz::EXIT_ABSCHIRMUNG,
+            Fehler::Abschirmung => EXIT_ABSCHIRMUNG,
+            Fehler::HalterFehlt => 22,
+            Fehler::HalterAbgelehnt => 23,
         }
     }
 
@@ -109,6 +122,8 @@ impl Fehler {
                 "Die Konfiguration der Copilot CLI ist nicht neu schreibbar."
             }
             Fehler::Abschirmung => "Der Schutz vor einem Kernabbild ist nicht setzbar.",
+            Fehler::HalterFehlt => "Der Halter ist nicht erreichbar.",
+            Fehler::HalterAbgelehnt => "Der Halter hat die Anmeldung nicht angenommen.",
         }
     }
 

@@ -33,6 +33,9 @@
 
 #![deny(unsafe_code)]
 
+// Part D (the sign-in under Windows): the pure decisions of the delete of a tree and of a living process.
+#[cfg_attr(not(windows), allow(dead_code))]
+mod aufraeumen;
 mod fehler;
 // The pure checks are used by `sys::windows` only; elsewhere their tests use them.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -413,6 +416,61 @@ pub fn nicht_umgelenkt(pfad: &Path, griff: &File) -> Result<(), Fehler> {
 /// [`Fehler::Os`].
 pub fn nicht_umgelenkt_oeffnen(pfad: &Path, art: Art) -> Result<File, Fehler> {
     sys::nicht_umgelenkt_oeffnen(pfad, art)
+}
+
+// ---- Part D: the sign-in under Windows (contract 9, section 3d; `werkbank-anmelden`) -----------------------------------------
+
+/// The folder `%LOCALAPPDATA%` of the user of this process as the system names it (`SHGetKnownFolderPath(FOLDERID_LocalAppData)`),
+/// never from the environment. The path has the form of [`windows_pfad`].
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Os`] with the `HRESULT`; [`Fehler::Form`] for a path without that form.
+pub fn lokale_appdaten() -> Result<std::path::PathBuf, Fehler> {
+    sys::lokale_appdaten()
+}
+
+/// Deletes the own folder `pfad` with everything below it, only through handles. The folder is opened without following a
+/// reparse point and checked as [`eigen_oeffnen`] checks an own folder (owner the own user, protected list of the own user and
+/// `SYSTEM`); its path must not be redirected ([`nicht_umgelenkt`]). Each entry below is opened by its name in its held parent
+/// folder without following a reparse point and marked for deletion on its handle (`FileDispositionInfoEx` with POSIX semantics
+/// and without regard to the read-only attribute; where the volume does not know it, `FileDispositionInfo`). A folder that is no
+/// reparse point is emptied first and must not be redirected either; a reparse point goes as itself, its target stays. Every held
+/// folder does not share deletion, so no folder on the way can be renamed or replaced while the delete runs.
+///
+/// # Errors
+/// [`Fehler::Form`] for a path without the form of [`windows_pfad`] (on every system, before the first system call; so also an
+/// entry below whose name breaks the form); [`Fehler::System`] outside Windows; [`Fehler::Fehlt`]; [`Fehler::Umgelenkt`] when the
+/// folder itself is a reparse point or a folder is redirected; [`Fehler::Art`]; [`Fehler::Fremd`]; [`Fehler::Offen`];
+/// [`Fehler::Os`] when an entry cannot be opened or deleted. A failure leaves what was not deleted yet.
+pub fn eigen_loeschen(pfad: &Path) -> Result<(), Fehler> {
+    pfad::form(pfad)?;
+    sys::eigen_loeschen(pfad)
+}
+
+/// Whether the process `pid` lives (`OpenProcess` with `PROCESS_QUERY_LIMITED_INFORMATION`, `GetExitCodeProcess`): `Some(true)` for
+/// a running process; `Some(false)` for an ended one, for an id without a process and for a process the user may not open (it is
+/// not the user's); `None` for every other answer (the caller counts it as living). Outside Windows always `None`.
+#[must_use]
+pub fn prozess_lebt(pid: u32) -> Option<bool> {
+    sys::prozess_lebt(pid)
+}
+
+/// Takes the three console events `CTRL_C_EVENT` (0), `CTRL_BREAK_EVENT` (1) and `CTRL_CLOSE_EVENT` (2) for this process
+/// (`SetConsoleCtrlHandler`): the handler notes the first event for [`konsolenereignis`] and keeps the process running. For
+/// `CTRL_CLOSE_EVENT` it waits up to 4.5 s before it returns, because the system ends the process when the handler returns; the
+/// process uses the time to end its child and delete what it made, and ends itself. Other events are left to the system.
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Os`] when the handler cannot be set.
+pub fn konsolenereignisse_fangen() -> Result<(), Fehler> {
+    sys::konsolenereignisse_fangen()
+}
+
+/// The first console event taken by [`konsolenereignisse_fangen`] (0, 1 or 2), or `None` while none came. Outside Windows always
+/// `None`.
+#[must_use]
+pub fn konsolenereignis() -> Option<u32> {
+    sys::konsolenereignis()
 }
 
 #[cfg(test)]

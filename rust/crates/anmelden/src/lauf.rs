@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::fehler::Fehler;
-use crate::form::{CONFIG_GRENZE, Fund, config_hat_anmeldung, token_aus_config, token_form_ok};
+use crate::form::{CONFIG_GRENZE, config_hat_anmeldung};
 
 /// Name of the key file in the store of the holder: the secret `anmeldung.copilot` (contract of the holder, section 4).
 pub const SCHLUESSELDATEI: &str = "anmeldung.copilot";
@@ -614,16 +614,7 @@ fn token_lesen(wegwerf: &Wegwerf) -> Result<crate::form::Token, Fehler> {
     File::open(wegwerf.copilot_heim().join("config.json"))
         .and_then(|f| f.take(CONFIG_GRENZE).read_to_end(&mut text))
         .map_err(|_| Fehler::KeinToken)?;
-    match token_aus_config(&text) {
-        Fund::Eins(token) => {
-            if token_form_ok(token.as_str()) {
-                Ok(token)
-            } else {
-                Err(Fehler::FormFalsch)
-            }
-        }
-        _ => Err(Fehler::KeinToken),
-    }
+    crate::halterweg::token_aus(&text)
 }
 
 /// Step 9: temp file `.anmeldung.copilot.<pid>.tmp` (0600, `O_EXCL`, synced) in the open store, then rename (`--neu`)

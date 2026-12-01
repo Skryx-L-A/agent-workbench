@@ -195,9 +195,11 @@ version = "0.1.0"
 dependencies = [
  "dllsuche",
  "kernabbild",
+ "peerkanal",
  "rustix 1.1.6",
  "serde_json",
  "signal-hook",
+ "winsys",
 ]
 
 [[package]]

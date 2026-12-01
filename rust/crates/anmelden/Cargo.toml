@@ -34,5 +34,11 @@ rustix = { version = "1", default-features = false, features = ["std", "process"
 [lints]
 workspace = true
 
+# Windows (contract 9, section 3d): dllsuche, the first step of `main`; winsys (path, crate of the workspace) for the core image step,
+# the own folders of the throw-away home, their delete through handles, the console events and the check of a living process;
+# peerkanal (path, crate of the workspace) for the client of the pipe `wb-halter` with the check of its owner. No new package; this
+# crate itself keeps `unsafe_code = "forbid"`.
 [target.'cfg(windows)'.dependencies]
 dllsuche = { path = "../dllsuche" }
+winsys = { path = "../winsys" }
+peerkanal = { path = "../peerkanal" }

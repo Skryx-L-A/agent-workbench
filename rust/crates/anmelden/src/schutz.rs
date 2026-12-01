@@ -5,8 +5,9 @@
 
 use crate::fehler::Fehler;
 
-/// The exit code of a start that cannot shield the memory of the process from core images (default of the Werkbank, 21.11.2026).
-pub const EXIT_ABSCHIRMUNG: u8 = 5;
+/// The exit code of a start that cannot shield the memory of the process from core images (default of the Werkbank, 21.11.2026). The
+/// value stands in `fehler`, which is built on every system.
+pub const EXIT_ABSCHIRMUNG: u8 = crate::fehler::EXIT_ABSCHIRMUNG;
 
 /// Shields this process through `kernabbild::abschirmen`: under Linux `PR_SET_DUMPABLE` 0, on every system `RLIMIT_CORE` soft 1 and hard 1;
 /// with an inherited hard limit 0 the core pattern decides (see the crate). `Ok(Some(_))` is the note for the error output.

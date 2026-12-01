@@ -25,7 +25,6 @@
 # `bin/` here; does the MSI want a second folder (for example `lib/`)?
 #
 # Not listed, with the reason (checked on the source of each crate):
-#   anmelden (werkbank-anmelden)            the sign-in of the route copilot; the library is `cfg(unix)` and empty under Windows.
 #   einschluss (einschluss-weiter, werkbank-einschluss)
 #                                           the Linux enclosure (bwrap profile, forwarder on a Unix socket); under Windows the
 #                                           enclosure is the AppContainer of the platform service and of the starter in wb-dienst.
@@ -63,6 +62,7 @@ programm bin/modellweg.exe bin:modellweg:modellweg
 programm bin/such-mcp.exe bin:such-mcp:such-mcp
 programm bin/rangkern.exe bin:rangkern:rangkern
 programm bin/kette.exe bin:formate:kette
+programm bin/werkbank-anmelden.exe bin:anmelden:werkbank-anmelden
 daten lizenzen/sbom.cdx.json erzeugt:sbom
 #
 # Delivered foreign files (contract rust/spec/paket, "Gelieferte Laufzeit Bun fuer pi (Windows)"). Source form

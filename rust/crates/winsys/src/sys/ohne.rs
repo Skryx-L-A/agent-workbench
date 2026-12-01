@@ -122,3 +122,27 @@ impl UnixKlient {
         Err(Fehler::System)
     }
 }
+
+// ---- Part D: the sign-in under Windows ------------------------------------------------------------------------------------------
+
+pub(crate) fn lokale_appdaten() -> Result<std::path::PathBuf, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn eigen_loeschen(_pfad: &Path) -> Result<(), Fehler> {
+    Err(Fehler::System)
+}
+
+/// No process of Windows to ask: unclear.
+pub(crate) fn prozess_lebt(_pid: u32) -> Option<bool> {
+    None
+}
+
+pub(crate) fn konsolenereignisse_fangen() -> Result<(), Fehler> {
+    Err(Fehler::System)
+}
+
+/// No console events: none came.
+pub(crate) fn konsolenereignis() -> Option<u32> {
+    None
+}

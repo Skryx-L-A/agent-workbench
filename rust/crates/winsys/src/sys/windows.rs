@@ -1765,6 +1765,214 @@ pub(crate) fn kernabbild_abschirmen() -> Result<(), Kernabbildfehler> {
     kernabbild::schritt(wer_ausschliessen(), localdumps_lesen)
 }
 
+// ---- Part D: the sign-in under Windows (contract 9, section 3d) ---------------------------------------------------------------
+// The names of this block are written in full, so that the lists of names at the top of the module stay as they are.
+
+pub(crate) fn lokale_appdaten() -> Result<PathBuf, Fehler> {
+    let ordner = windows_sys::Win32::UI::Shell::FOLDERID_LocalAppData;
+    let mut text: PWSTR = ptr::null_mut();
+    // SAFETY: the GUID is a local copy of the constant and lives for the call; no token (the user of this process); `text` receives
+    // a buffer of the system that is freed below exactly once with CoTaskMemFree, also on failure.
+    let hr = unsafe { SHGetKnownFolderPath(&raw const ordner, 0, ptr::null_mut(), &raw mut text) };
+    if text.is_null() {
+        return Err(if hr < 0 { Fehler::Os(hr) } else { Fehler::Form });
+    }
+    // SAFETY: on success `text` is a text of the system that ends with NUL; it is read up to the NUL, copied and freed once. On
+    // failure only the free runs.
+    let gelesen = unsafe {
+        let gelesen = if hr < 0 {
+            None
+        } else {
+            let mut n = 0_usize;
+            while *text.add(n) != 0 {
+                n += 1;
+            }
+            Some(String::from_utf16(std::slice::from_raw_parts(text, n)))
+        };
+        CoTaskMemFree(text.cast_const().cast());
+        gelesen
+    };
+    let pfad = match gelesen {
+        None => return Err(Fehler::Os(hr)),
+        Some(t) => PathBuf::from(t.map_err(|_| Fehler::Form)?),
+    };
+    pfad::form(&pfad)?;
+    Ok(pfad)
+}
+
+/// Opens the entry `pfad` to delete it: no reparse point is followed; the handle may delete, read the attributes and the
+/// descriptor and list a folder (`FILE_LIST_DIRECTORY`, for a file the same bit reads its data). It shares reading and writing,
+/// never deletion, so the entry cannot be renamed while it is held.
+fn loeschbar_oeffnen(pfad: &Path) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    OpenOptions::new()
+        .access_mode(
+            DELETE | READ_CONTROL | FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY | SYNCHRONIZE,
+        )
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .security_qos_flags(SECURITY_IDENTIFICATION)
+        .open(pfad)
+        .map_err(|e| io(&e))
+}
+
+/// Marks the entry of the open handle for deletion: first with POSIX semantics and without regard to the read-only attribute (the
+/// name goes at once), else as `FileDispositionInfo` (the entry goes when its last handle closes).
+fn entfernen(datei: &File) -> Result<(), Fehler> {
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_DISPOSITION_FLAG_DELETE, FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE,
+        FILE_DISPOSITION_FLAG_POSIX_SEMANTICS, FILE_DISPOSITION_INFO_EX, FileDispositionInfoEx,
+    };
+    let ex = FILE_DISPOSITION_INFO_EX {
+        Flags: FILE_DISPOSITION_FLAG_DELETE
+            | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS
+            | FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE,
+    };
+    // SAFETY: valid handle opened with DELETE; `ex` has the layout of FILE_DISPOSITION_INFO_EX, its size is passed, and it lives for
+    // the call.
+    let ok = unsafe {
+        SetFileInformationByHandle(
+            roh(datei),
+            FileDispositionInfoEx,
+            (&raw const ex).cast(),
+            u32::try_from(size_of::<FILE_DISPOSITION_INFO_EX>()).unwrap_or(0),
+        )
+    } != 0;
+    if ok {
+        return Ok(());
+    }
+    let info = FILE_DISPOSITION_INFO { DeleteFile: true };
+    // SAFETY: as above, with the layout of FILE_DISPOSITION_INFO.
+    let ok = unsafe {
+        SetFileInformationByHandle(
+            roh(datei),
+            FileDispositionInfo,
+            (&raw const info).cast(),
+            u32::try_from(size_of::<FILE_DISPOSITION_INFO>()).unwrap_or(0),
+        )
+    } != 0;
+    if ok { Ok(()) } else { Err(letzter()) }
+}
+
+/// The names and attributes of the entries of the open folder `ordner`, read on its handle (`FileFullDirectoryRestartInfo`, then
+/// `FileFullDirectoryInfo` until `ERROR_NO_MORE_FILES`), never through a path.
+fn eintraege(ordner: &File) -> Result<Vec<(String, u32)>, Fehler> {
+    use windows_sys::Win32::Foundation::ERROR_NO_MORE_FILES;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FileFullDirectoryInfo, FileFullDirectoryRestartInfo,
+    };
+    // 64 KiB, aligned to 8 bytes as the records are
+    let mut puffer = vec![0_u64; 8192];
+    let groesse = u32::try_from(puffer.len() * 8).unwrap_or(0);
+    let mut alle = Vec::new();
+    let mut klasse = FileFullDirectoryRestartInfo;
+    loop {
+        // SAFETY: valid handle opened with FILE_LIST_DIRECTORY and without FILE_FLAG_OVERLAPPED; the buffer has `groesse` bytes, is
+        // aligned to 8 and lives for the call; the system writes only into it.
+        let ok = unsafe {
+            GetFileInformationByHandleEx(roh(ordner), klasse, puffer.as_mut_ptr().cast(), groesse)
+        } != 0;
+        if !ok {
+            // SAFETY: `GetLastError` has no preconditions.
+            let e = unsafe { GetLastError() };
+            if e == ERROR_NO_MORE_FILES {
+                return Ok(alle);
+            }
+            return Err(os(e));
+        }
+        let bytes: Vec<u8> = puffer.iter().flat_map(|w| w.to_le_bytes()).collect();
+        alle.extend(crate::aufraeumen::namen_lesen(&bytes).ok_or(Fehler::Form)?);
+        klasse = FileFullDirectoryInfo;
+    }
+}
+
+/// Deletes every entry below the held folder `ordner` at `pfad`: each one is opened by its name in that folder without following a
+/// reparse point; a folder that is no reparse point must not be redirected and is emptied first.
+fn leeren(pfad: &Path, ordner: &File) -> Result<(), Fehler> {
+    for (name, _) in eintraege(ordner)? {
+        let kind = pfad.join(&name);
+        let griff = loeschbar_oeffnen(&kind)?;
+        let (attribute, _) = art_lesen(&griff)?;
+        if crate::aufraeumen::eintrag(attribute) == crate::aufraeumen::Eintrag::Absteigen {
+            nicht_umgelenkt(&kind, &griff)?;
+            leeren(&kind, &griff)?;
+        }
+        entfernen(&griff)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn eigen_loeschen(pfad: &Path) -> Result<(), Fehler> {
+    let griff = loeschbar_oeffnen(pfad)?;
+    eigen_pruefen(&griff, Art::Ordner)?;
+    nicht_umgelenkt(pfad, &griff)?;
+    leeren(pfad, &griff)?;
+    entfernen(&griff)
+}
+
+pub(crate) fn prozess_lebt(pid: u32) -> Option<bool> {
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    // SAFETY: no pointer; the returned handle goes into an OwnedHandle at once.
+    let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    let gelesen = match besitzen(h) {
+        None => {
+            // SAFETY: `GetLastError` has no preconditions.
+            Err(unsafe { GetLastError() })
+        }
+        Some(prozess) => {
+            let mut code = 0_u32;
+            // SAFETY: valid process handle with PROCESS_QUERY_LIMITED_INFORMATION; `code` lives for the call.
+            if unsafe { GetExitCodeProcess(prozess.as_raw_handle().cast(), &raw mut code) } == 0 {
+                // SAFETY: `GetLastError` has no preconditions.
+                Err(unsafe { GetLastError() })
+            } else {
+                Ok(code)
+            }
+        }
+    };
+    crate::aufraeumen::lebt_urteil(gelesen)
+}
+
+/// The first console event, or `u32::MAX` while none came.
+static KONSOLE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
+
+/// How long the handler holds `CTRL_CLOSE_EVENT` (the system gives about 5 s before it ends the process).
+const SCHLIESSEN_NACHFRIST: Duration = Duration::from_millis(4500);
+
+extern "system" fn konsole_halter(art: u32) -> windows_sys::core::BOOL {
+    use std::sync::atomic::Ordering;
+    use windows_sys::Win32::System::Console::{CTRL_BREAK_EVENT, CTRL_C_EVENT, CTRL_CLOSE_EVENT};
+    if art != CTRL_C_EVENT && art != CTRL_BREAK_EVENT && art != CTRL_CLOSE_EVENT {
+        return 0;
+    }
+    let _ = KONSOLE.compare_exchange(u32::MAX, art, Ordering::SeqCst, Ordering::SeqCst);
+    if art == CTRL_CLOSE_EVENT {
+        // the process ends itself after its clean-up; this thread only keeps the system from ending it earlier
+        std::thread::sleep(SCHLIESSEN_NACHFRIST);
+    }
+    1
+}
+
+pub(crate) fn konsolenereignisse_fangen() -> Result<(), Fehler> {
+    // SAFETY: the handler is a function of this module that lives as long as the process; it touches only an atomic and sleeps.
+    if unsafe {
+        windows_sys::Win32::System::Console::SetConsoleCtrlHandler(Some(konsole_halter), 1)
+    } == 0
+    {
+        return Err(letzter());
+    }
+    Ok(())
+}
+
+pub(crate) fn konsolenereignis() -> Option<u32> {
+    match KONSOLE.load(std::sync::atomic::Ordering::SeqCst) {
+        u32::MAX => None,
+        art => Some(art),
+    }
+}
+
 // ---- Tests (Windows only; they run in the Windows VM) --------------------------------------------------------------------------
 
 #[cfg(test)]

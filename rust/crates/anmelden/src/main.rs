@@ -16,7 +16,10 @@ fn main() -> std::process::ExitCode {
     }
     #[cfg(unix)]
     let code = unix::lauf();
-    #[cfg(not(unix))]
+    // Windows: the hand-over to the holder (contract 9, section 3d)
+    #[cfg(windows)]
+    let code = anmelden::sys::lauf();
+    #[cfg(not(any(unix, windows)))]
     let code = std::process::ExitCode::from(64);
     code
 }
@@ -66,17 +69,10 @@ mod unix {
             );
         }
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let (uebernahme, neu) = match args
-            .iter()
-            .map(String::as_str)
-            .collect::<Vec<_>>()
-            .as_slice()
-        {
-            ["copilot"] => (false, false),
-            ["copilot", "--neu"] => (false, true),
-            ["copilot", "--uebernehmen"] => (true, false),
-            ["copilot", "--uebernehmen", "--neu"] => (true, true),
-            _ => return fehler_ausgeben(Fehler::Aufruf),
+        let teile: Vec<&str> = args.iter().map(String::as_str).collect();
+        let (uebernahme, neu) = match anmelden::halterweg::aufruf_lesen(&teile) {
+            Ok(form) => form,
+            Err(fehler) => return fehler_ausgeben(fehler),
         };
         let signal = Arc::new(AtomicUsize::new(0));
         for sig in [
