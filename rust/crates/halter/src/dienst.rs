@@ -1,18 +1,25 @@
-//! The server under Linux: one thread per connection, one request after the other on a connection (section 3), the
-//! peer check before the first line (section 2.3), the order of checks of [`crate::pruefung`] and the execution of
-//! stages 28 to 31 with the leak lock (section 8). The tickets redeemed are held for all connections under one lock.
+//! The server: one thread per connection, one request after the other on a connection (section 3), the order of checks of
+//! [`crate::pruefung`] and the execution of stages 28 to 31 with the leak lock (section 8). The tickets redeemed are held for
+//! all connections under one lock. The stream of a connection is a [`Strom`]: under Linux the socket after the peer check of
+//! section 2.3 ([`Dienst::verbindung`], [`annehmen`]); under Windows a connection of the pipe after the role from the SID of
+//! section 2.2 ([`crate::pipe`]). What lies on the disk is a [`Speicher`].
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Read, Write};
+#[cfg(target_os = "linux")]
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+#[cfg(target_os = "linux")]
+use std::sync::{Arc, atomic::AtomicUsize};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+#[cfg(target_os = "linux")]
 use rustix::event::{PollFd, PollFlags, poll};
 use serde_json::{Map, Value, json};
 
+#[cfg(unix)]
 use crate::ablage::Ablage;
 use crate::antwort;
 use crate::antwortform::{self, Sammler};
@@ -26,9 +33,13 @@ use crate::konfig::{Konfig, Ziel};
 use crate::leck::{self, Sperre};
 use crate::mcp;
 use crate::modellwahl;
+#[cfg(target_os = "linux")]
 use crate::peer;
 use crate::pruefung::{self, Aufrufer, Eintrag, Geprueft, Rolle, Sicht, ZEILE_MAX};
 use crate::rahmen::Rahmenleser;
+use crate::speicher::{Gehalten, Speicher};
+use crate::strom::{Strom, Warten};
+#[cfg(unix)]
 use crate::suche;
 use crate::ziel::{self, FRIST_KOPF, Koerper, Leitung};
 
@@ -51,13 +62,13 @@ pub fn jetzt_ms() -> i64 {
 pub struct Dienst {
     /// `halter.json`.
     pub konfig: Konfig,
-    /// The store.
-    pub ablage: Ablage,
-    /// The own uid.
+    /// The disk: the store, the files of the chain and the model list.
+    speicher: Box<dyn Speicher>,
+    /// The own uid (Unix; 0 under Windows, where the account of a caller is its SID).
     pub konto: u32,
     /// End of step 4.
     pub start_ms: i64,
-    /// The role groups: effective gid of a peer to its role (section 2.3a).
+    /// The role groups: effective gid of a peer to its role (section 2.3a; empty under Windows).
     pub rollen: BTreeMap<u32, Rolle>,
     /// Folder of the chain; the start checked it (`start::kette_pruefen`), the holder never runs without it.
     pub kette: PathBuf,
@@ -73,17 +84,15 @@ pub struct Dienst {
     antwortform_zahl: AtomicU64,
     /// The last of them.
     antwortform_letzte: Mutex<Option<String>>,
-    /// Per target: the model list of the last measured answer of `GET /models` in this run (answer form, section 4).
-    modelllisten: Mutex<BTreeMap<String, Vec<String>>>,
-    /// The folder of the model list of contract `modellwahl`, next to the folder of the chain (section 4, "Modellliste
-    /// ablegen").
-    modellwahl: modellwahl::Ablage,
+    /// Per account of the list ([`Dienst::listenkonto`]) and target: the model list of the last measured answer of
+    /// `GET /models` in this run (answer form, section 4).
+    modelllisten: Mutex<BTreeMap<(String, String), Vec<String>>>,
     /// How many lines `halter.modellwahl_fehler` were written in this run (one per failed write).
     modellwahl_fehler_zahl: AtomicU64,
     /// The last of them.
     modellwahl_fehler_letzte: Mutex<Option<String>>,
-    /// The plans of the own query of `GET /models` (section 4, "Eigene Abfrage"), one per target by its name.
-    eigen_plan: Mutex<BTreeMap<String, eigenabfrage::Plan>>,
+    /// The plans of the own query of `GET /models` (section 4, "Eigene Abfrage"), one per account of the list and target.
+    eigen_plan: Mutex<BTreeMap<(String, String), eigenabfrage::Plan>>,
     /// How many own queries ran in this run (one journal line each).
     eigen_zahl: AtomicU64,
     /// The journal line of the last of them.
@@ -132,13 +141,13 @@ impl Leser {
         (self.vorrat.len() > ZEILE_MAX).then_some(Zeile::ZuGross)
     }
 
-    /// The next line from `strom` within `frist`; `setzen` sets the deadline of one read on `strom` (for a socket
-    /// `UnixStream::set_read_timeout`, which refuses a zero deadline).
+    /// The next line from `strom` within `frist`; `setzen` sets the deadline of one read on `strom` ([`Strom::lesefrist`],
+    /// which refuses a zero deadline as `UnixStream::set_read_timeout` does).
     fn naechste<Q: Read>(
         &mut self,
         strom: &mut Q,
         frist: Duration,
-        setzen: impl Fn(&Q, Option<Duration>) -> io::Result<()>,
+        setzen: impl Fn(&mut Q, Option<Duration>) -> io::Result<()>,
     ) -> Zeile {
         let ende = Instant::now() + frist;
         let mut buf = vec![0u8; 65_536];
@@ -160,11 +169,11 @@ impl Leser {
     }
 }
 
-fn senden(strom: &mut UnixStream, wert: &Value) -> io::Result<()> {
+fn senden<S: Write>(strom: &mut S, wert: &Value) -> io::Result<()> {
     strom.write_all(&antwort::zeile(wert))
 }
 
-fn teile_senden(strom: &mut UnixStream, id: &Value, daten: &[u8]) -> io::Result<()> {
+fn teile_senden<S: Write>(strom: &mut S, id: &Value, daten: &[u8]) -> io::Result<()> {
     for t in daten.chunks(TEIL_MAX) {
         senden(strom, &antwort::teil(id, t))?;
     }
@@ -185,7 +194,8 @@ fn s<'a>(o: &'a Map<String, Value>, k: &str) -> &'a str {
 }
 
 impl Dienst {
-    /// The state after step 4.
+    /// The state after step 4 under Unix: the store `ablage` of the uid `konto` and the model list next to the chain.
+    #[cfg(unix)]
     #[must_use]
     pub fn neu(
         konfig: Konfig,
@@ -196,13 +206,29 @@ impl Dienst {
         kette: PathBuf,
         uhr: fn() -> i64,
     ) -> Self {
-        let modellwahl = modellwahl::Ablage::neben(&kette, konto);
+        let speicher = Box::new(crate::speicher::Unix::neu(ablage, &kette, konto));
+        let mut d = Self::mit_speicher(konfig, speicher, start_ms, kette, uhr);
+        d.konto = konto;
+        d.rollen = rollen;
+        d
+    }
+
+    /// The state after step 4 on the disk `speicher` (under Windows [`crate::ablage_windows::Windows`]); the role of a caller
+    /// comes from outside ([`crate::pipe`]).
+    #[must_use]
+    pub fn mit_speicher(
+        konfig: Konfig,
+        speicher: Box<dyn Speicher>,
+        start_ms: i64,
+        kette: PathBuf,
+        uhr: fn() -> i64,
+    ) -> Self {
         Dienst {
             konfig,
-            ablage,
-            konto,
+            speicher,
+            konto: 0,
             start_ms,
-            rollen,
+            rollen: BTreeMap::new(),
             kette,
             uhr,
             benutzt: Mutex::new(BTreeMap::new()),
@@ -212,7 +238,6 @@ impl Dienst {
             antwortform_zahl: AtomicU64::new(0),
             antwortform_letzte: Mutex::new(None),
             modelllisten: Mutex::new(BTreeMap::new()),
-            modellwahl,
             modellwahl_fehler_zahl: AtomicU64::new(0),
             modellwahl_fehler_letzte: Mutex::new(None),
             eigen_plan: Mutex::new(BTreeMap::new()),
@@ -238,7 +263,8 @@ impl Dienst {
     fn leck_bei(&self, op: &str, ziel: &str) {
         self.leck_treffer.fetch_add(1, Ordering::Relaxed);
         kette::leck_gesperrt(&mut io::stderr());
-        if let Err(k) = kette::leck_zeile(&self.kette, (self.uhr)(), op, ziel) {
+        let zeit = self.kette_zeit();
+        if let Err(k) = kette::leck_zeile(&self.kette, zeit, op, ziel) {
             self.kette_fehler("halter.leck_gesperrt", k);
         }
     }
@@ -249,31 +275,43 @@ impl Dienst {
         self.leck_treffer.load(Ordering::Relaxed)
     }
 
+    #[cfg(target_os = "linux")]
     fn eigenes_konto(&self) -> String {
         self.konto.to_string()
     }
 
-    /// The secrets with their values, read anew, and the entries of the view.
-    fn geheimnisse(&self) -> (Vec<Eintrag>, Vec<(String, Geheim)>) {
-        let alle = self.ablage.alle();
-        let konto = self.eigenes_konto();
-        let person = self.konfig.konten.get(&konto).cloned().flatten();
+    /// The clock for a line of the chain, after the files the writer may make are prepared ([`Speicher::kette_vorbereiten`]).
+    fn kette_zeit(&self) -> i64 {
+        let zeit = (self.uhr)();
+        self.speicher.kette_vorbereiten(&self.kette, zeit);
+        zeit
+    }
+
+    /// The secrets with their values, read anew, and the entries of the view: each with its account and, for `mcp.*` and
+    /// `mail.*`, the pseudonym of that account in `konten`.
+    fn geheimnisse(&self) -> (Vec<Eintrag>, Vec<Gehalten>) {
+        let alle = self.speicher.alle();
         let eintraege = alle
             .iter()
-            .map(|(n, _)| {
-                let maschine = n.starts_with("modell.");
-                Eintrag {
-                    name: n.clone(),
-                    konto: (!maschine).then(|| konto.clone()),
-                    person: if n.starts_with("mcp.") || n.starts_with("mail.") {
-                        person.clone()
-                    } else {
-                        None
-                    },
-                }
+            .map(|g| Eintrag {
+                name: g.name.clone(),
+                konto: g.konto.clone(),
+                person: if g.name.starts_with("mcp.") || g.name.starts_with("mail.") {
+                    g.konto
+                        .as_ref()
+                        .and_then(|k| self.konfig.konten.get(k).cloned().flatten())
+                } else {
+                    None
+                },
             })
             .collect();
         (eintraege, alle)
+    }
+
+    /// The account of the model list: the account a deputy named or the caller where the disk keeps a list per account
+    /// ([`Speicher::je_konto`], Windows), else none (one list per target, Unix).
+    fn listenkonto(&self, konto: &str) -> Option<String> {
+        self.speicher.je_konto().then(|| konto.to_owned())
     }
 
     fn sicht(&self, aufrufer: &Aufrufer, eintraege: Vec<Eintrag>, strom: Option<&Value>) -> Sicht {
@@ -304,6 +342,7 @@ impl Dienst {
                 .collect(),
             geheimnisse: eintraege,
             strom: strom.cloned(),
+            konten: self.konfig.konten.keys().cloned().collect(),
         }
     }
 
@@ -334,13 +373,21 @@ impl Dienst {
         self.antwortform_letzte.lock().ok().and_then(|z| z.clone())
     }
 
-    /// The model list of the last measured answer of `GET /models` of `ziel` in this run, empty before the first.
-    fn modellliste(&self, ziel: &str) -> Vec<String> {
+    /// The model list of the last measured answer of `GET /models` of `ziel` (for the account of the list `konto`) in this
+    /// run, empty before the first.
+    fn modellliste(&self, konto: Option<&str>, ziel: &str) -> Vec<String> {
         self.modelllisten
             .lock()
             .ok()
-            .and_then(|m| m.get(ziel).cloned())
+            .and_then(|m| m.get(&schluessel(konto, ziel)).cloned())
             .unwrap_or_default()
+    }
+
+    /// Keeps `ids` as the model list of `ziel` for the account of the list `konto`.
+    fn modellliste_setzen(&self, konto: Option<&str>, ziel: &str, ids: Vec<String>) {
+        if let Ok(mut m) = self.modelllisten.lock() {
+            m.insert(schluessel(konto, ziel), ids);
+        }
     }
 
     /// Writes the journal line of the answer form to stderr, counts it and keeps it as the last one.
@@ -356,7 +403,7 @@ impl Dienst {
     /// The folder of the model list (`modellwahl` next to the folder of the chain), `None` if the chain has no parent.
     #[must_use]
     pub fn modellwahl_ordner(&self) -> Option<PathBuf> {
-        self.modellwahl.ordner()
+        self.speicher.liste_ordner()
     }
 
     /// How many lines `halter.modellwahl_fehler` were written in this run.
@@ -388,19 +435,29 @@ impl Dienst {
     }
 
     /// Lays `wert` down as the file `datei` (`liste` or `zuletzt`) of the target `ziel` (decision of the orchestrator,
-    /// 29.11.2026: one list per target). A failed write removes the old file, so that the readers see `nicht_geprueft`,
+    /// 29.11.2026: one list per target; under Windows per target and account `konto`, decision of the orchestrator, 01.12.2026,
+    /// to OPEN 30). A failed write removes the old file, so that the readers see `nicht_geprueft`,
     /// and gives one journal line `halter.modellwahl_fehler` with the class; a name without a file
     /// ([`Dienst::modellwahl_datei`]) gives the class [`modellwahl::NAME_UNGUELTIG`] and writes nothing. The holder goes on
     /// and the request stays unchanged (fail closed). `true` if the file was written.
-    fn modellwahl_ablegen(&self, datei: &str, ziel: &str, werte: &[Geheim], wert: &Value) -> bool {
+    fn modellwahl_ablegen(
+        &self,
+        konto: Option<&str>,
+        datei: &str,
+        ziel: &str,
+        werte: &[Geheim],
+        wert: &Value,
+    ) -> bool {
         let klasse = match Self::modellwahl_datei(datei, ziel, werte) {
             None => modellwahl::NAME_UNGUELTIG,
             Some(name) => {
-                let Err(klasse) = self.modellwahl.schreiben(&name, &modellwahl::inhalt(wert))
+                let Err(klasse) =
+                    self.speicher
+                        .liste_schreiben(konto, &name, &modellwahl::inhalt(wert))
                 else {
                     return true;
                 };
-                let _ = self.modellwahl.entfernen(&name);
+                let _ = self.speicher.liste_entfernen(konto, &name);
                 klasse
             }
         };
@@ -449,24 +506,50 @@ impl Dienst {
     /// of the target decides; when due, the holder sends exactly `GET /models` to it, lays its list down through the same
     /// writer as for a measurement of the CLI and writes one journal line `halter.eigenabfrage` for it. Returns these
     /// lines in the order of the targets, empty if nothing was due.
+    ///
+    /// Where the disk keeps a list per account (Windows), the look runs for each account of `konten` with the token of that
+    /// account, and the plan, the list and the line belong to the target and the account (decision of the orchestrator,
+    /// 01.12.2026, to OPEN 35: an own query per account, else none).
     pub fn eigenabfrage(&self) -> Vec<String> {
-        let token = self.ablage.lesen(modellwahl::SCHLUESSEL);
-        let abdruck = token.as_ref().map(|t| crate::sha512::sha512(&[t.bytes()]));
-        let werte: Vec<Geheim> = self.ablage.alle().into_iter().map(|(_, w)| w).collect();
+        let alle = self.speicher.alle();
+        let werte: Vec<Geheim> = alle
+            .iter()
+            .map(|g| Geheim::neu(g.wert.bytes().to_vec()))
+            .collect();
         let mut zeilen = Vec::new();
-        for (name, z) in self.eigene_ziele(&werte) {
-            if let Some(zeile) = self.eigenabfrage_bei(name, z, abdruck, token.as_ref(), &werte) {
-                zeilen.push(zeile);
+        for konto in self.eigene_konten() {
+            let token = alle
+                .iter()
+                .find(|g| g.name == modellwahl::SCHLUESSEL && (konto.is_none() || g.konto == konto))
+                .map(|g| &g.wert);
+            let abdruck = token.map(|t| crate::sha512::sha512(&[t.bytes()]));
+            for (name, z) in self.eigene_ziele(&werte) {
+                if let Some(zeile) =
+                    self.eigenabfrage_bei(konto.as_deref(), name, z, abdruck, token, &werte)
+                {
+                    zeilen.push(zeile);
+                }
             }
         }
         zeilen
     }
 
-    /// The look of [`Dienst::eigenabfrage`] at the target `z` named `name` with the held `token` (`None` without one) and
-    /// its fingerprint `abdruck`: the plan of the target, the query, the list of the target, the journal line. `None` if
-    /// nothing was due.
+    /// The accounts of the own query: each account of `konten` where the disk keeps a list per account, else the one
+    /// account of the store (`None`).
+    fn eigene_konten(&self) -> Vec<Option<String>> {
+        if self.speicher.je_konto() {
+            self.konfig.konten.keys().cloned().map(Some).collect()
+        } else {
+            vec![None]
+        }
+    }
+
+    /// The look of [`Dienst::eigenabfrage`] at the target `z` named `name` for the account of the list `konto` with the held
+    /// `token` (`None` without one) and its fingerprint `abdruck`: the plan of the target, the query, the list of the target,
+    /// the journal line. `None` if nothing was due.
     fn eigenabfrage_bei(
         &self,
+        konto: Option<&str>,
         name: &str,
         z: &Ziel,
         abdruck: Option<[u8; 64]>,
@@ -476,21 +559,21 @@ impl Dienst {
         let datei = Self::modellwahl_datei("liste", name, werte)?;
         let jetzt = (self.uhr)();
         let gilt = self
-            .modellwahl
-            .lesen(&datei)
+            .speicher
+            .liste_lesen(konto, &datei)
             .is_some_and(|b| eigenabfrage::liste_gilt(&b, jetzt));
         let anlass = self
             .eigen_plan
             .lock()
             .ok()?
-            .entry(name.to_owned())
+            .entry(schluessel(konto, name))
             .or_default()
             .anlass(abdruck, gilt, jetzt)?;
         let token = token?;
-        let (liste, ergebnis, status) = self.eigen_messen(name, z, token, werte);
-        let geschrieben = self.modellwahl_ablegen("liste", name, werte, &liste);
+        let (liste, ergebnis, status) = self.eigen_messen(konto, name, z, token, werte);
+        let geschrieben = self.modellwahl_ablegen(konto, "liste", name, werte, &liste);
         if let Ok(mut p) = self.eigen_plan.lock() {
-            p.entry(name.to_owned())
+            p.entry(schluessel(konto, name))
                 .or_default()
                 .ergebnis(eigenabfrage::Ende::aus(geschrieben, ergebnis));
         }
@@ -509,6 +592,7 @@ impl Dienst {
     /// as in the measurement of the CLI. Returns the list, the result for the journal line and the status of the target.
     fn eigen_messen(
         &self,
+        konto: Option<&str>,
         name: &str,
         z: &Ziel,
         token: &Geheim,
@@ -576,9 +660,7 @@ impl Dienst {
             }
         }
         let gelesen = kopie.lesen(werte, true, k.status);
-        if let Ok(mut m) = self.modelllisten.lock() {
-            m.insert(name.to_owned(), gelesen.werte.ids.clone());
-        }
+        self.modellliste_setzen(konto, name, gelesen.werte.ids.clone());
         let liste = modellwahl::liste_aus(&gelesen, k.status, (self.uhr)());
         let ergebnis = if liste["stand"] == eigenabfrage::GEMESSEN {
             eigenabfrage::GEMESSEN
@@ -614,7 +696,7 @@ impl Dienst {
 
     /// Writes the line of a refused ticket to the chain; a failed append gives `halter.kette_fehler`.
     fn kette_schreiben(&self, code: Code, sch: &pruefung::ScheinAbgelehnt) {
-        if let Err(k) = kette::schein_abgelehnt(&self.kette, (self.uhr)(), code, sch) {
+        if let Err(k) = kette::schein_abgelehnt(&self.kette, self.kette_zeit(), code, sch) {
             self.kette_fehler("mcp.schein_abgelehnt", k);
         }
     }
@@ -622,12 +704,13 @@ impl Dienst {
     /// Writes the line `halter.pfad_verboten` of a refused path to the chain (section 9); a failed append gives
     /// `halter.kette_fehler`.
     fn pfad_schreiben(&self, p: &pruefung::PfadAbgelehnt) {
-        if let Err(k) = kette::pfad_zeile(&self.kette, (self.uhr)(), p) {
+        if let Err(k) = kette::pfad_zeile(&self.kette, self.kette_zeit(), p) {
             self.kette_fehler("halter.pfad_verboten", k);
         }
     }
 
     /// The role of the peer of `strom` (stage 2).
+    #[cfg(target_os = "linux")]
     #[must_use]
     pub fn aufrufer(&self, strom: &UnixStream) -> Aufrufer {
         let konto = self.eigenes_konto();
@@ -644,16 +727,23 @@ impl Dienst {
         }
     }
 
-    /// Serves one connection until it ends.
-    pub fn verbindung(&self, mut strom: UnixStream) {
+    /// Serves one connection of the socket until it ends (the role from the peer, section 2.3).
+    #[cfg(target_os = "linux")]
+    pub fn verbindung(&self, strom: UnixStream) {
         let aufrufer = self.aufrufer(&strom);
+        self.bedienen(strom, &aufrufer);
+    }
+
+    /// Serves the connection `strom` of the measured `aufrufer` until it ends: line after line, the first within
+    /// [`FRIST_ERSTE`], every further one within [`FRIST_WEITERE`] after the last answer (section 3).
+    pub fn bedienen<S: Strom>(&self, mut strom: S, aufrufer: &Aufrufer) {
         let mut leser = Leser {
             vorrat: Vec::new(),
             ohne_lf: 0,
         };
         let mut frist = FRIST_ERSTE;
         loop {
-            let zeile = match leser.naechste(&mut strom, frist, UnixStream::set_read_timeout) {
+            let zeile = match leser.naechste(&mut strom, frist, S::lesefrist) {
                 Zeile::Da(z) => z,
                 Zeile::ZuGross => {
                     let _ = senden(&mut strom, &antwort::fehler(None, Code::ZuGross));
@@ -661,7 +751,7 @@ impl Dienst {
                 }
                 Zeile::Ende => return,
             };
-            if !self.anfrage(&mut strom, &mut leser, &aufrufer, &zeile) {
+            if !self.anfrage(&mut strom, &mut leser, aufrufer, &zeile) {
                 return;
             }
             frist = FRIST_WEITERE;
@@ -669,9 +759,9 @@ impl Dienst {
     }
 
     /// One request; `false` ends the connection.
-    fn anfrage(
+    fn anfrage<S: Strom>(
         &self,
-        strom: &mut UnixStream,
+        strom: &mut S,
         leser: &mut Leser,
         aufrufer: &Aufrufer,
         zeile: &[u8],
@@ -693,9 +783,27 @@ impl Dienst {
         };
         let werte: Vec<Geheim> = alle
             .iter()
-            .map(|(_, w)| Geheim::neu(w.bytes().to_vec()))
+            .map(|h| Geheim::neu(h.wert.bytes().to_vec()))
             .collect();
-        let wert_von = |name: &str| alle.iter().find(|(n, _)| n == name).map(|(_, w)| w);
+        // the account of the caller in stages 16 and 17: the account a deputy of the role `bruecke` named, else its own
+        let konto = g.konto.as_deref().unwrap_or(aufrufer.konto.as_str());
+        let wert_von = |name: &str, konto: Option<&str>| {
+            alle.iter()
+                .find(|h| h.name == name && h.konto.as_deref() == konto)
+                .map(|h| &h.wert)
+        };
+        // a model secret: `modell.*` in the area `maschine` (no account), `anmeldung.*` of the account
+        let modell_wert =
+            |name: &str| wert_von(name, (!name.starts_with("modell.")).then_some(konto));
+        // an MCP secret: by name and pseudonym (stage 16), of the account that holds it
+        let mcp_wert = |name: &str, person: &str| {
+            sicht
+                .geheimnisse
+                .iter()
+                .rev()
+                .find(|e| e.name == name && e.person.as_deref() == Some(person))
+                .and_then(|e| wert_von(name, e.konto.as_deref()))
+        };
         let o = &g.anfrage;
         match g.op {
             Op::Vorhanden => {
@@ -713,6 +821,12 @@ impl Dienst {
                         .geheimnisse
                         .iter()
                         .any(|e| e.name == name && e.konto.is_none())
+                } else if let Some(k) = g.konto.as_deref() {
+                    // the deputy of the role `bruecke` asks for the account it named (section 2.1, rule 3)
+                    sicht
+                        .geheimnisse
+                        .iter()
+                        .any(|e| e.name == name && e.konto.as_deref() == Some(k))
                 } else {
                     !aufrufer.vertreter
                         && sicht.geheimnisse.iter().any(|e| {
@@ -725,37 +839,24 @@ impl Dienst {
                 let Some(z) = self.konfig.ziele.get(s(o, "ziel")) else {
                     return senden(strom, &antwort::fehler(Some(&g.id), Code::Intern)).is_ok();
                 };
-                let Some(wert) = wert_von(&z.regel.schluessel) else {
+                let Some(wert) = modell_wert(&z.regel.schluessel) else {
                     return senden(strom, &antwort::fehler(Some(&g.id), Code::KeinSchluessel))
                         .is_ok();
                 };
-                let pfade: Vec<PathBuf> = o
-                    .get("pfade")
-                    .and_then(Value::as_array)
-                    .map(|l| {
-                        l.iter()
-                            .filter_map(Value::as_str)
-                            .map(PathBuf::from)
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let wurzeln: Vec<&Path> = pfade.iter().map(PathBuf::as_path).collect();
-                let e = suche::durchsuchen(wert.bytes(), &wurzeln, suche::PUFFER);
-                let feld = json!({"dateien": e.dateien, "nicht_lesbar": e.nicht_lesbar,
-                    "treffer": e.treffer, "uebersprungen": e.uebersprungen});
-                senden(strom, &antwort::ok(&g.id, Some(("suche", feld)))).is_ok()
+                suche_senden(strom, &g, wert)
             }
-            Op::McpAufruf => self.mcp(strom, &g, &werte, &wert_von),
+            Op::McpAufruf => self.mcp(strom, &g, &werte, &mcp_wert),
             Op::ModellAufruf | Op::ModellStrom => {
                 let Some(z) = self.konfig.ziele.get(s(o, "ziel")) else {
                     return senden(strom, &antwort::fehler(Some(&g.id), Code::Intern)).is_ok();
                 };
-                let Some(wert) = wert_von(&z.regel.schluessel) else {
+                let Some(wert) = modell_wert(&z.regel.schluessel) else {
                     return senden(strom, &antwort::fehler(Some(&g.id), Code::KeinSchluessel))
                         .is_ok();
                 };
                 self.modell(strom, leser, aufrufer, &g, z, wert, &werte)
             }
+            Op::AnmeldungUebergeben => self.uebergeben(strom, &g, aufrufer),
             // setzen and loeschen never pass stage 27 (no valid proof, OPEN 1); strom.teil and strom.ende never pass
             // stage 7a without an open stream
             Op::Setzen | Op::Loeschen | Op::StromTeil | Op::StromEnde => {
@@ -764,18 +865,83 @@ impl Dienst {
         }
     }
 
-    fn mcp<'a>(
+    /// `anmeldung.uebergeben` (section 4; Windows): the line `halter.anmeldung_uebergeben` in the chain before the effect, then
+    /// the value laid down under the measured account of the caller, never another. A line that cannot be appended lays nothing
+    /// down and answers `halter.intern` after the journal line `halter.kette_fehler`; a store that takes no handing over (Unix,
+    /// where `werkbank-anmelden` writes the file itself) answers `halter.intern` without a line.
+    fn uebergeben<S: Write>(&self, strom: &mut S, g: &Geprueft, aufrufer: &Aufrufer) -> bool {
+        let intern =
+            |strom: &mut S| senden(strom, &antwort::fehler(Some(&g.id), Code::Intern)).is_ok();
+        let o = &g.anfrage;
+        let name = s(o, "name");
+        let Some(wert) = b64::dekodieren(s(o, "wert_b64")).map(Geheim::neu) else {
+            return intern(strom);
+        };
+        if !self.speicher.nimmt_uebergabe() {
+            return intern(strom);
+        }
+        let zeit = self.kette_zeit();
+        if let Err(k) = kette::uebergeben_zeile(&self.kette, zeit, &aufrufer.konto, name) {
+            self.kette_fehler("halter.anmeldung_uebergeben", k);
+            return intern(strom);
+        }
+        if self
+            .speicher
+            .uebergeben(&aufrufer.konto, name, wert.bytes())
+            .is_err()
+        {
+            return intern(strom);
+        }
+        senden(strom, &antwort::ok(&g.id, None)).is_ok()
+    }
+}
+
+/// The key of a model list and of a plan of the own query: the account of the list (empty for none) and the target.
+fn schluessel(konto: Option<&str>, ziel: &str) -> (String, String) {
+    (konto.unwrap_or("").to_owned(), ziel.to_owned())
+}
+
+/// `modell.suche` with the value `wert` (section 4): the search of the paths of the request, the counts in the answer.
+#[cfg(unix)]
+fn suche_senden<S: Write>(strom: &mut S, g: &Geprueft, wert: &Geheim) -> bool {
+    let pfade: Vec<PathBuf> = g
+        .anfrage
+        .get("pfade")
+        .and_then(Value::as_array)
+        .map(|l| {
+            l.iter()
+                .filter_map(Value::as_str)
+                .map(PathBuf::from)
+                .collect()
+        })
+        .unwrap_or_default();
+    let wurzeln: Vec<&std::path::Path> = pfade.iter().map(PathBuf::as_path).collect();
+    let e = suche::durchsuchen(wert.bytes(), &wurzeln, suche::PUFFER);
+    let feld = json!({"dateien": e.dateien, "nicht_lesbar": e.nicht_lesbar,
+        "treffer": e.treffer, "uebersprungen": e.uebersprungen});
+    senden(strom, &antwort::ok(&g.id, Some(("suche", feld)))).is_ok()
+}
+
+/// `modell.suche` under Windows: the holder as `NT SERVICE\wb-halter` reads no file of the person, and the paths of the form
+/// are paths of Unix; the answer is `halter.intern` until OPEN 27 is decided.
+#[cfg(not(unix))]
+fn suche_senden<S: Write>(strom: &mut S, g: &Geprueft, _wert: &Geheim) -> bool {
+    senden(strom, &antwort::fehler(Some(&g.id), Code::Intern)).is_ok()
+}
+
+impl Dienst {
+    fn mcp<'a, S: Write>(
         &self,
-        strom: &mut UnixStream,
+        strom: &mut S,
         g: &Geprueft,
         werte: &[Geheim],
-        wert_von: &dyn Fn(&str) -> Option<&'a Geheim>,
+        wert_von: &dyn Fn(&str, &str) -> Option<&'a Geheim>,
     ) -> bool {
         let o = &g.anfrage;
         let Some(server) = self.konfig.server.get(s(o, "server")) else {
             return senden(strom, &antwort::fehler(Some(&g.id), Code::Intern)).is_ok();
         };
-        let Some(token) = wert_von(&server.regel.schluessel) else {
+        let Some(token) = wert_von(&server.regel.schluessel, s(o, "person")) else {
             return senden(strom, &antwort::fehler(Some(&g.id), Code::KeinSchluessel)).is_ok();
         };
         if let Some((einmal, ablauf)) = &g.einloesen
@@ -817,9 +983,9 @@ impl Dienst {
         clippy::too_many_arguments,
         reason = "one call carries the connection, its reader and the checked request"
     )]
-    fn modell(
+    fn modell<S: Strom>(
         &self,
-        strom: &mut UnixStream,
+        strom: &mut S,
         leser: &mut Leser,
         aufrufer: &Aufrufer,
         g: &Geprueft,
@@ -836,7 +1002,8 @@ impl Dienst {
         let weiter = self.modell_weg(strom, leser, aufrufer, g, z, wert, werte, &mut offen);
         if let Some(grund) = offen {
             let liste = modellwahl::ohne_messung(grund, Some((self.uhr)()));
-            self.modellwahl_ablegen("liste", s(o, "ziel"), werte, &liste);
+            let lk = self.listenkonto(g.konto.as_deref().unwrap_or(&aufrufer.konto));
+            self.modellwahl_ablegen(lk.as_deref(), "liste", s(o, "ziel"), werte, &liste);
         }
         weiter
     }
@@ -848,9 +1015,9 @@ impl Dienst {
         clippy::similar_names,
         reason = "one call carries the connection, its reader and the checked request"
     )]
-    fn modell_weg(
+    fn modell_weg<S: Strom>(
         &self,
-        strom: &mut UnixStream,
+        strom: &mut S,
         leser: &mut Leser,
         aufrufer: &Aufrufer,
         g: &Geprueft,
@@ -880,8 +1047,10 @@ impl Dienst {
         let regel = format!("{methode} {}", s(o, "pfad"));
         let schalter = z.antwortform.contains(&regel);
         let copilot = z.regel.schluessel == modellwahl::SCHLUESSEL;
+        let lk = self.listenkonto(g.konto.as_deref().unwrap_or(&aufrufer.konto));
+        let lk = lk.as_deref();
         let gelesen = (schalter || copilot).then(|| {
-            let liste = self.modellliste(s(o, "ziel"));
+            let liste = self.modellliste(lk, s(o, "ziel"));
             koerper
                 .as_deref()
                 .map(|k| antwortform::anfrage_mit(k, &liste, werte))
@@ -891,7 +1060,7 @@ impl Dienst {
         if copilot && let Some(m) = gelesen.as_ref().and_then(|a| a.modell.as_deref()) {
             let ziel = s(o, "ziel");
             let datei = modellwahl::zuletzt(ziel, m, (self.uhr)());
-            self.modellwahl_ablegen("zuletzt", ziel, werte, &datei);
+            self.modellwahl_ablegen(lk, "zuletzt", ziel, werte, &datei);
         }
         let form = (schalter || offen.is_some())
             .then(|| (Sammler::mit_anfrage(gelesen.unwrap_or_default()), schalter));
@@ -928,9 +1097,8 @@ impl Dienst {
         if offen.is_some() {
             *offen = Some(modellwahl::UNGUELTIG);
         }
-        let geschlossen = |strom: &mut UnixStream, c: Code| {
-            senden(strom, &antwort::fehler(Some(&g.id), c)).is_ok()
-        };
+        let geschlossen =
+            |strom: &mut S, c: Code| senden(strom, &antwort::fehler(Some(&g.id), c)).is_ok();
         if k.komprimiert() {
             return geschlossen(strom, Code::ZielKomprimiert);
         }
@@ -960,7 +1128,7 @@ impl Dienst {
         };
         // with the switch a copy of the body for the answer form (section 4); the answer itself goes on through the
         // leak lock
-        self.koerper_senden(strom, g, &mut koerper, werte, form, k.status, offen)
+        self.koerper_senden(strom, g, lk, &mut koerper, werte, form, k.status, offen)
     }
 
     /// The body of an answer after `beginn`: every piece through the leak lock to the bridge, then `ende`. With `form`
@@ -971,10 +1139,11 @@ impl Dienst {
         clippy::too_many_arguments,
         reason = "the body needs the connection, the request, the copy and the open measurement"
     )]
-    fn koerper_senden(
+    fn koerper_senden<S: Write>(
         &self,
-        strom: &mut UnixStream,
+        strom: &mut S,
         g: &Geprueft,
+        lk: Option<&str>,
         koerper: &mut Koerper<'_>,
         werte: &[Geheim],
         mut form: Option<(Sammler, bool)>,
@@ -1009,12 +1178,12 @@ impl Dienst {
                                 f.zeile_aus(&gelesen, ziel, methode, pfad, status),
                             );
                         }
-                        if modelle && let Ok(mut m) = self.modelllisten.lock() {
-                            m.insert(ziel.to_owned(), gelesen.werte.ids.clone());
+                        if modelle {
+                            self.modellliste_setzen(lk, ziel, gelesen.werte.ids.clone());
                         }
                         if offen.take().is_some() {
                             let liste = modellwahl::liste_aus(&gelesen, status, (self.uhr)());
-                            self.modellwahl_ablegen("liste", ziel, werte, &liste);
+                            self.modellwahl_ablegen(lk, "liste", ziel, werte, &liste);
                         }
                     }
                     let rest = sperre.ende();
@@ -1031,9 +1200,9 @@ impl Dienst {
         clippy::too_many_arguments,
         reason = "the stream needs the connection, its reader, the caller and the target"
     )]
-    fn strom_offen(
+    fn strom_offen<S: Strom>(
         &self,
-        strom: &mut UnixStream,
+        strom: &mut S,
         leser: &mut Leser,
         aufrufer: &Aufrufer,
         g: &Geprueft,
@@ -1043,7 +1212,7 @@ impl Dienst {
     ) -> bool {
         let id = &g.id;
         let mut rahmen = Rahmenleser::neu(werte);
-        let abriss = |strom: &mut UnixStream, c: Code| {
+        let abriss = |strom: &mut S, c: Code| {
             if c == Code::LeckGesperrt {
                 self.leck(g);
             }
@@ -1057,15 +1226,15 @@ impl Dienst {
             }
             Err(a) => return abriss(strom, a.code()),
         }
-        if l.tcp()
-            .set_nonblocking(true)
-            .and_then(|()| strom.set_nonblocking(true))
+        if S::WARTEN
+            .ziel_offen(l.as_ref(), true)
+            .and_then(|()| strom.offen(true))
             .is_err()
         {
             return abriss(strom, Code::Intern);
         }
         let ergebnis = self.strom_schleife(strom, leser, aufrufer, id, l.as_mut(), &mut rahmen);
-        let _ = strom.set_nonblocking(false);
+        let _ = strom.offen(false);
         let _ = l.tcp().shutdown(std::net::Shutdown::Both);
         match ergebnis {
             Schluss::Ende => match rahmen.ende() {
@@ -1080,9 +1249,9 @@ impl Dienst {
         }
     }
 
-    fn strom_schleife(
+    fn strom_schleife<S: Strom>(
         &self,
-        strom: &mut UnixStream,
+        strom: &mut S,
         leser: &mut Leser,
         aufrufer: &Aufrufer,
         id: &Value,
@@ -1104,7 +1273,7 @@ impl Dienst {
                         Err(a) => return Schluss::Abriss(a.code()),
                     },
                     Err(e) => {
-                        if nur_warten(e.kind()) {
+                        if S::WARTEN.nur_warten(e.kind()) {
                             break;
                         }
                         return Schluss::Abriss(Code::ZielFehler);
@@ -1130,29 +1299,21 @@ impl Dienst {
                     Ok(0) => return Schluss::Weg,
                     Ok(n) => leser.vorrat.extend_from_slice(&buf[..n]),
                     Err(e) => {
-                        if nur_warten(e.kind()) {
+                        if S::WARTEN.nur_warten(e.kind()) {
                             break;
                         }
                         return Schluss::Weg;
                     }
                 }
             }
-            let mut fds = [
-                PollFd::new(l.tcp(), PollFlags::IN),
-                PollFd::new(&*strom, PollFlags::IN),
-            ];
-            let warte = rustix::time::Timespec {
-                tv_sec: 1,
-                tv_nsec: 0,
-            };
-            let _ = poll(&mut fds, Some(&warte));
+            strom.warten(l.tcp());
         }
     }
 
     /// One line of the bridge while the stream is open: `strom.teil`, `strom.ende` or a refused request.
-    fn strom_zeile(
+    fn strom_zeile<S: Strom>(
         &self,
-        strom: &mut UnixStream,
+        strom: &mut S,
         aufrufer: &Aufrufer,
         id: &Value,
         l: &mut dyn Leitung,
@@ -1162,10 +1323,10 @@ impl Dienst {
         match pruefung::pruefen(z, &sicht) {
             Ok(g) if g.op == Op::StromTeil => {
                 let daten = b64::dekodieren(s(&g.anfrage, "daten_b64"))?;
-                if l.tcp().set_nonblocking(false).is_err() || l.write_all(&daten).is_err() {
+                if S::WARTEN.ziel_offen(l, false).is_err() || l.write_all(&daten).is_err() {
                     return Some(Schluss::Abriss(Code::ZielFehler));
                 }
-                if l.tcp().set_nonblocking(true).is_err() {
+                if S::WARTEN.ziel_offen(l, true).is_err() {
                     return Some(Schluss::Abriss(Code::Intern));
                 }
                 None
@@ -1218,6 +1379,7 @@ pub fn pause_nach(art: io::ErrorKind) -> Pause {
 
 /// The accept loop of the holder on the non-blocking `hoerer`: one thread per connection, at most `max` at once (a
 /// connection above that is closed unanswered), until `halt` is set.
+#[cfg(target_os = "linux")]
 pub fn annehmen(d: &Arc<Dienst>, hoerer: &UnixListener, halt: &AtomicBool, max: usize) {
     let offen = Arc::new(AtomicUsize::new(0));
     while !halt.load(Ordering::Relaxed) {
@@ -1262,19 +1424,20 @@ pub fn eigenabfrage_schleife(d: &Dienst, halt: &AtomicBool, takt: Duration) {
 }
 
 /// `true` for a read on a non-blocking socket that only has nothing yet (`WouldBlock`) or was interrupted: the open
-/// stream waits in `poll`; every other error ends it. A pure function, so that a test can give every kind of error.
+/// stream waits in `poll`; every other error ends it. A pure function, so that a test can give every kind of error (the rule
+/// of [`Warten::Poll`]).
 #[must_use]
 pub fn nur_warten(art: io::ErrorKind) -> bool {
-    matches!(art, io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted)
+    Warten::Poll.nur_warten(art)
 }
 
-fn blockierend(
-    strom: &mut UnixStream,
-    f: impl FnOnce(&mut UnixStream) -> io::Result<()>,
+fn blockierend<S: Strom>(
+    strom: &mut S,
+    f: impl FnOnce(&mut S) -> io::Result<()>,
 ) -> io::Result<()> {
-    strom.set_nonblocking(false)?;
+    strom.offen(false)?;
     let r = f(strom);
-    strom.set_nonblocking(true)?;
+    strom.offen(true)?;
     r
 }
 
@@ -1433,7 +1596,8 @@ mod tests {
             br#"{"fassung":1,"konten":{"1000":{"person":null}},"rollen":{},"ziele":{},"server":{},"kids":{}}"#,
         )
         .expect("konfig");
-        super::Dienst::neu(
+        #[cfg(unix)]
+        let d = super::Dienst::neu(
             k,
             crate::ablage::Ablage::neu(std::path::Path::new("/srv/beispiel/heim"), 1000),
             1000,
@@ -1441,7 +1605,22 @@ mod tests {
             std::collections::BTreeMap::new(),
             std::path::PathBuf::from("/srv/beispiel/heim/kette-fehlt"),
             uhr,
-        )
+        );
+        // without the store of Unix: the disk of Windows over paths `winsys` refuses (no file is ever read)
+        #[cfg(not(unix))]
+        let d = super::Dienst::mit_speicher(
+            k,
+            Box::new(crate::ablage_windows::Windows::neu(
+                crate::start_windows::Echt,
+                std::path::PathBuf::from("/srv/beispiel/heim/geheim"),
+                std::path::PathBuf::from("/srv/beispiel/heim/modellwahl"),
+                std::collections::BTreeSet::new(),
+            )),
+            0,
+            std::path::PathBuf::from("/srv/beispiel/heim/kette-fehlt"),
+            uhr,
+        );
+        d
     }
 
     /// A redeemed `einmal` is kept while its `ablauf` lies after now: at `ablauf` itself it is gone.

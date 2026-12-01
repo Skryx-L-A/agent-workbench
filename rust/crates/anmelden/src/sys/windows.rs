@@ -6,11 +6,11 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitCode};
+use std::process::{Command, ExitCode};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use peerkanal::{ClientVorgabe, Code, Erwartet, Kanalname, Sid};
-use winsys::Art;
+use winsys::{Art, HilfsJob};
 
 use crate::fehler::Fehler;
 use crate::form::{CONFIG_GRENZE, config_hat_anmeldung};
@@ -169,17 +169,23 @@ fn datei_anlegen(pfad: &Path, inhalt: &[u8]) -> Option<()> {
     datei.sync_all().ok()
 }
 
-/// Waits up to the grace time for the CLI (it got the console event itself), then ends it; always reaped.
-fn beenden(kind: &mut Child) {
+/// Waits up to the grace time for the CLI (it got the console event itself), then ends it; always reaped. The job of the CLI
+/// closes with `job`, and with it every process the CLI started (a `copilot.cmd` runs `node` below `cmd.exe`, and `kill` reaches
+/// `cmd.exe` only).
+fn beenden(mut job: HilfsJob) {
     let ende = Instant::now() + NACHSPIELZEIT;
-    while ende.checked_duration_since(Instant::now()).is_some() {
-        if matches!(kind.try_wait(), Ok(Some(_))) {
-            return;
+    let mut beendet = false;
+    while !beendet && ende.checked_duration_since(Instant::now()).is_some() {
+        beendet = matches!(job.kind().try_wait(), Ok(Some(_)));
+        if !beendet {
+            std::thread::sleep(TAKT);
         }
-        std::thread::sleep(TAKT);
     }
-    let _ = kind.kill();
-    let _ = kind.wait();
+    if !beendet {
+        let _ = job.kind().kill();
+        let _ = job.kind().wait();
+    }
+    drop(job);
 }
 
 fn lesen_bis(pfad: &Path) -> std::io::Result<Vec<u8>> {
@@ -292,27 +298,31 @@ impl Welt for Fenster {
             system_root: self.system_root.clone(),
             pathext: self.pathext.clone(),
         });
-        let mut kind = Command::new(cli)
+        let mut befehl = Command::new(cli);
+        befehl
             .args(["login", "--device-code"])
             .env_clear()
             .envs(umgebung)
-            .current_dir(&heim)
-            .spawn()
-            .map_err(|_| Fehler::LoginAbgebrochen)?;
+            .current_dir(&heim);
+        // The CLI and every process it starts run in a job of their own with KILL_ON_JOB_CLOSE (decision of the orchestrator,
+        // 01.12.2026): the job closes when `job` is dropped, also by a hard end of this process.
+        let mut job = winsys::im_job_starten(&mut befehl).map_err(|_| Fehler::LoginAbgebrochen)?;
         let status = loop {
             if let Some(n) = self.signal() {
-                beenden(&mut kind);
+                beenden(job);
                 return Err(Fehler::Signal(n));
             }
-            match kind.try_wait() {
+            match job.kind().try_wait() {
                 Ok(Some(status)) => break status,
                 Ok(None) => std::thread::sleep(TAKT),
                 Err(_) => {
-                    beenden(&mut kind);
+                    beenden(job);
                     return Err(Fehler::LoginAbgebrochen);
                 }
             }
         };
+        // The CLI has ended; whatever it left running ends with its job, before the token is read.
+        drop(job);
         if let Some(n) = self.signal() {
             return Err(Fehler::Signal(n));
         }

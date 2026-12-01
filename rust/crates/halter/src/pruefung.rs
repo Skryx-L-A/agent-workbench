@@ -56,7 +56,10 @@ impl Rolle {
                     | Op::StromEnde
                     | Op::ModellSuche
             ),
-            Rolle::Oberflaeche => matches!(op, Op::Vorhanden | Op::Setzen | Op::Loeschen),
+            Rolle::Oberflaeche => matches!(
+                op,
+                Op::Vorhanden | Op::Setzen | Op::Loeschen | Op::AnmeldungUebergeben
+            ),
         }
     }
 }
@@ -68,7 +71,7 @@ pub struct Aufrufer {
     pub rolle: Option<Rolle>,
     /// The account (uid under Unix, SID under Windows).
     pub konto: String,
-    /// A deputy acts for the person it names (Windows hub only).
+    /// A deputy acts for the person it names (under Windows the hub and, with the field `konto`, the bridge; section 2.1).
     pub vertreter: bool,
 }
 
@@ -135,6 +138,8 @@ pub struct Sicht {
     pub geheimnisse: Vec<Eintrag>,
     /// The `id` of the open stream of this connection.
     pub strom: Option<Value>,
+    /// The keys of `konten` of `halter.json`: the accounts a deputy of the role `bruecke` may name (stage 15a, Windows).
+    pub konten: BTreeSet<String>,
 }
 
 /// A request that passed stages 1 to 27.
@@ -150,6 +155,9 @@ pub struct Geprueft {
     pub einloesen: Option<(String, i64)>,
     /// For `mcp.aufruf`: the own `digest`.
     pub digest: Option<String>,
+    /// For a deputy of the role `bruecke`: the account it named (`konto`), checked against `konten` in stage 15a; it counts as
+    /// the account of the caller in stages 16 and 17. `None` for every other caller.
+    pub konto: Option<String>,
 }
 
 /// A refused ticket, for the protocol line (section 9).
@@ -252,12 +260,13 @@ fn i(o: &Map<String, Value>, k: &str) -> i64 {
     o.get(k).and_then(Value::as_i64).unwrap_or(0)
 }
 
-/// The model secret of a target: `modell.*` in the area `maschine` (no account), `anmeldung.*` of the caller's account.
-fn modell_geheimnis(sicht: &Sicht, name: &str) -> bool {
+/// The model secret of a target: `modell.*` in the area `maschine` (no account), `anmeldung.*` of the account `konto` (the
+/// caller, or the account a deputy named).
+fn modell_geheimnis(sicht: &Sicht, name: &str, konto: &str) -> bool {
     let konto = if name.starts_with("modell.") {
         None
     } else {
-        Some(sicht.aufrufer.konto.as_str())
+        Some(konto)
     };
     sicht
         .geheimnisse
@@ -310,6 +319,57 @@ fn schein_stufen(
     Ok((einmal.to_owned(), ablauf))
 }
 
+/// What stages 16 to 26 of `mcp.aufruf` give: `einmal` and `ablauf` to redeem, and the own `digest`.
+type McpGeprueft = (Option<(String, i64)>, Option<String>);
+
+/// Stages 16 to 26 of `mcp.aufruf`.
+fn mcp_stufen(
+    o: &Map<String, Value>,
+    sicht: &Sicht,
+) -> Result<McpGeprueft, (Code, Option<ScheinAbgelehnt>)> {
+    let server = sicht
+        .server
+        .get(s(o, "server"))
+        .ok_or((Code::ZielUnbekannt, None))?;
+    let eintrag = sicht
+        .geheimnisse
+        .iter()
+        .rev()
+        .find(|g| g.name == server.schluessel && g.person.as_deref() == Some(s(o, "person")))
+        .ok_or((Code::KeinSchluessel, None))?;
+    if eintrag.konto.as_deref() != Some(sicht.aufrufer.konto.as_str()) && !sicht.aufrufer.vertreter
+    {
+        return Err((Code::Person, None));
+    }
+    let eigen = digest(o).ok_or((Code::Intern, None))?;
+    let abgelehnt = || ScheinAbgelehnt {
+        digest: eigen.clone(),
+        lauf: s(o, "lauf").to_owned(),
+        server: s(o, "server").to_owned(),
+        werkzeug: s(o, "werkzeug").to_owned(),
+    };
+    let klasse = server
+        .werkzeuge
+        .get(s(o, "werkzeug"))
+        .copied()
+        .unwrap_or(Klasse::Schreibend);
+    let braucht = klasse == Klasse::Schreibend && server.freigabe;
+    let hat = o.contains_key("schein");
+    if braucht && !hat {
+        return Err((Code::ScheinFehlt, Some(abgelehnt())));
+    }
+    if !braucht && hat {
+        return Err((Code::ScheinUnerwartet, Some(abgelehnt())));
+    }
+    if !braucht {
+        return Ok((None, Some(eigen)));
+    }
+    match schein_stufen(o, sicht, &eigen) {
+        Ok(e) => Ok((Some(e), Some(eigen))),
+        Err(c) => Err((c, Some(abgelehnt()))),
+    }
+}
+
 /// Stages 13 to 27 for a request in its closed form.
 fn nach_form(
     op: Op,
@@ -317,14 +377,43 @@ fn nach_form(
     sicht: &Sicht,
 ) -> Result<Geprueft, (Code, Option<ScheinAbgelehnt>)> {
     let id = o.get("id").cloned().unwrap_or(Value::Null);
+    // stage 15a runs for the deputy of the role `bruecke` only (section 2.1, "Bruecke als Vertreter unter Windows")
+    let vertreter = sicht.aufrufer.vertreter && sicht.aufrufer.rolle == Some(Rolle::Bruecke);
+    let benannt = if vertreter {
+        Some(
+            o.get("konto")
+                .and_then(Value::as_str)
+                .filter(|k| sicht.konten.contains(*k))
+                .map(str::to_owned),
+        )
+    } else {
+        None
+    };
+    let konto = match &benannt {
+        Some(Some(k)) => k.as_str(),
+        _ => sicht.aufrufer.konto.as_str(),
+    };
+    let stufe_15a = || match &benannt {
+        Some(None) => Err((Code::Vertreter, None)),
+        _ => Ok(()),
+    };
     let fertig = |einloesen, digest| Geprueft {
         op,
         anfrage: o.clone(),
         id: id.clone(),
         einloesen,
         digest,
+        konto: benannt.clone().flatten(),
     };
     match op {
+        // stage 13 only; stages 14 to 27 do not run for the handing over (section 7)
+        Op::AnmeldungUebergeben => {
+            if s(o, "name").starts_with("anmeldung.") {
+                Ok(fertig(None, None))
+            } else {
+                Err((Code::Bereich, None))
+            }
+        }
         Op::Setzen | Op::Loeschen => {
             if s(o, "name").starts_with("modell.") {
                 return Err((Code::Bereich, None));
@@ -338,7 +427,10 @@ fn nach_form(
             Some(z) if !sicht.ziele.contains_key(z.as_str().unwrap_or("")) => {
                 Err((Code::ZielUnbekannt, None))
             }
-            _ => Ok(fertig(None, None)),
+            _ => {
+                stufe_15a()?;
+                Ok(fertig(None, None))
+            }
         },
         Op::StromTeil | Op::StromEnde => Ok(fertig(None, None)),
         Op::ModellAufruf | Op::ModellStrom | Op::ModellSuche => {
@@ -358,57 +450,13 @@ fn nach_form(
                     return Err((Code::PfadVerboten, None));
                 }
             }
-            if !modell_geheimnis(sicht, &ziel.schluessel) {
+            stufe_15a()?;
+            if !modell_geheimnis(sicht, &ziel.schluessel, konto) {
                 return Err((Code::KeinSchluessel, None));
             }
             Ok(fertig(None, None))
         }
-        Op::McpAufruf => {
-            let server = sicht
-                .server
-                .get(s(o, "server"))
-                .ok_or((Code::ZielUnbekannt, None))?;
-            let eintrag = sicht
-                .geheimnisse
-                .iter()
-                .rev()
-                .find(|g| {
-                    g.name == server.schluessel && g.person.as_deref() == Some(s(o, "person"))
-                })
-                .ok_or((Code::KeinSchluessel, None))?;
-            if eintrag.konto.as_deref() != Some(sicht.aufrufer.konto.as_str())
-                && !sicht.aufrufer.vertreter
-            {
-                return Err((Code::Person, None));
-            }
-            let eigen = digest(o).ok_or((Code::Intern, None))?;
-            let abgelehnt = || ScheinAbgelehnt {
-                digest: eigen.clone(),
-                lauf: s(o, "lauf").to_owned(),
-                server: s(o, "server").to_owned(),
-                werkzeug: s(o, "werkzeug").to_owned(),
-            };
-            let klasse = server
-                .werkzeuge
-                .get(s(o, "werkzeug"))
-                .copied()
-                .unwrap_or(Klasse::Schreibend);
-            let braucht = klasse == Klasse::Schreibend && server.freigabe;
-            let hat = o.contains_key("schein");
-            if braucht && !hat {
-                return Err((Code::ScheinFehlt, Some(abgelehnt())));
-            }
-            if !braucht && hat {
-                return Err((Code::ScheinUnerwartet, Some(abgelehnt())));
-            }
-            if !braucht {
-                return Ok(fertig(None, Some(eigen)));
-            }
-            match schein_stufen(o, sicht, &eigen) {
-                Ok(e) => Ok(fertig(Some(e), Some(eigen))),
-                Err(c) => Err((c, Some(abgelehnt()))),
-            }
-        }
+        Op::McpAufruf => mcp_stufen(o, sicht).map(|(e, d)| fertig(e, d)),
     }
 }
 
@@ -443,9 +491,11 @@ pub fn pruefen(zeile: &[u8], sicht: &Sicht) -> Result<Geprueft, Abgelehnt> {
     let Some(op) = o.get("op").and_then(Value::as_str).and_then(Op::aus_text) else {
         return Err(ab(Code::OpUnbekannt, id));
     };
-    // `schluessel.vorhanden` by `ziel` is for the role `bruecke` only (section 4)
+    // `schluessel.vorhanden` by `ziel` is for the role `bruecke` only (section 4); `konto` only for the deputy of the role
+    // `bruecke` (Windows addendum)
     if !rolle.erlaubt(op)
         || (op == Op::Vorhanden && o.contains_key("ziel") && rolle != Rolle::Bruecke)
+        || (o.contains_key("konto") && !(rolle == Rolle::Bruecke && sicht.aufrufer.vertreter))
     {
         return Err(ab(Code::Rolle, id));
     }

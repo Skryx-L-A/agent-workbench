@@ -696,7 +696,7 @@ def uebergeben(**zusatz):
 
 
 def uebergeben_faelle():
-    aus = AUSSTEHEND
+    aus = FAELLE  # gebaut mit dem Server unter Windows (Plan, H-W4); alt: AUSSTEHEND
     ober = lage("oberflaeche")
     fall("a-uebergeben-eigenes-konto", "die Person uebergibt ihre eigene Anmeldung (W2)", zeile(uebergeben()), lage_=ober,
          sammlung=aus)
@@ -735,7 +735,7 @@ def lage_vertreter(vertreter=True):
 
 
 def vertreter_faelle():
-    aus = AUSSTEHEND
+    aus = FAELLE  # gebaut mit dem Server unter Windows (Plan, H-W4); alt: AUSSTEHEND
 
     def vorhanden_ziel(**zusatz):
         return ohne(vorhanden(id="v-3", ziel=KONTO_ZIEL, **zusatz), "name")
@@ -764,7 +764,8 @@ def schreiben(sammlung, f_ordner, e_ordner):
         ziel = HIER / ordner
         if ziel.exists():
             shutil.rmtree(ziel)  # frei herstellbar aus diesem Skript
-        ziel.mkdir()
+        if sammlung:  # Git fuehrt keine leeren Ordner; eine leere Sammlung hat keinen Ordner
+            ziel.mkdir()
     for name, (f, erw) in sorted(sammlung.items()):
         (HIER / f_ordner / f"{name}.json").write_text(json.dumps(f, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         (HIER / e_ordner / f"{name}.json").write_text(json.dumps(erw, ensure_ascii=False) + "\n", encoding="utf-8")

@@ -318,7 +318,7 @@ eigenen Kontos, nur schreiben, nie zurücklesen, mit Kettenzeile beim Halter. al
 | 2 Datei schon da | `anmeldung.copilot` liegt in der Ablage | `schluessel.vorhanden` mit `name` `anmeldung.copilot` beim Halter (Rolle `oberflaeche`, eigenes Konto); `true` ohne `--neu` ist `anmelden.datei_da`. Die Zeile ist genau `{"fassung":1,"id":1,"name":"anmeldung.copilot","op":"schluessel.vorhanden"}` und LF. Erfolg ist nur eine Antwort mit genau `art` `antwort`, `fassung` 1, `id` 1, `ok` `true` und einem bool `vorhanden`; jede andere ist `anmelden.halter_abgelehnt`. |
 | 3 Ablage prüfen | Ebenen der Ablage prüfen und anlegen | entfällt; statt dessen prüft `peerkanal::verbinden` die Gegenseite: Besitzer der Instanz von `\\.\pipe\wb-halter` gleich der SID von `NT SERVICE\wb-halter` (`peerkanal::Sid::dienst`, Halter-Vertrag, Abschnitt 2.2), vor dem ersten Byte, mit 5 s für das Verbinden und den Gruß `pk1`. Jede Anfrage hat eine eigene Verbindung; die Antwortzeile hat höchstens 4096 Byte und 30 s Frist. Scheitert das Verbinden: `anmelden.halter_fehlt`; weist der Halter den Gruß ab (`pk.abgewiesen`, etwa eine SID außerhalb von `konten`): `anmelden.halter_abgelehnt`. |
 | 5 Wegwerf-Heim | Ordner im Ordner des Halters | `%LOCALAPPDATA%\agent-workbench\anmelden\wb-anmelden-<pid>-<nanos>`. `%LOCALAPPDATA%` nennt das System (`SHGetKnownFolderPath(FOLDERID_LocalAppData)`, `winsys::lokale_appdaten`), nie die Umgebung. `agent-workbench` darf nicht umgelenkt sein und entsteht, wenn er fehlt, mit `winsys::eigen_anlegen`. `anmelden` ist ein eigener Ordner mit geschützter Liste nur der Person (`winsys::eigen_oeffnen`) und entsteht ebenso. Der Ordner des Laufs, `heim`, `heim\.copilot` und `heim\.copilot\settings.json` (genau `{"storeTokenPlaintext":true}` und LF) entstehen mit `winsys::eigen_anlegen`: Besitzer die Person, geschützte Liste mit genau ihrem Eintrag. Der Griff des Laufordners teilt kein Löschen, solange der Lauf ihn hält. Die geschützte Liste hält vererbte Freigaben des Einschlusses fern (OPEN 12 e). alt: „der genaue Ort folgt mit dem Bau (Vorschlag: `%LOCALAPPDATA%\agent-workbench\anmelden\`)“. |
-| 6 Login | Umgebung nach Abschnitt 3, Schritt 6 | leere Umgebung außer: die Variablen der Liste von Schritt 6, die der Aufrufer gesetzt hat; dann fest `HOME` und `USERPROFILE` auf `heim\`, `COPILOT_HOME` auf `heim\.copilot\`, `PATH` des Aufrufers ohne jeden Ordner mit einem `gh` (je Endung aus `PATHEXT`), `NODE_USE_SYSTEM_CA` `1`, dazu `SystemRoot` und `PATHEXT` aus der Umgebung des Aufrufers, wenn gesetzt. Arbeitsordner ist `heim\`. Die CLI sucht der Befehl in den Ordnern von `PATH` (Trenner `;`, Anführungszeichen entfernt) mit den Endungen von `PATHEXT` (fehlt es: `.COM;.EXE;.BAT;.CMD`); ein Name ohne Endung zählt nicht. `NODE_EXTRA_CA_CERTS` des Aufrufers geht weiter wie unter Linux; der Befehl setzt selbst keine CA (W5: der Zertifikatspeicher bleibt unverändert). alt: „`SystemRoot` und `PATHEXT` des Systems“. |
+| 6 Login | Umgebung nach Abschnitt 3, Schritt 6 | leere Umgebung außer: die Variablen der Liste von Schritt 6, die der Aufrufer gesetzt hat; dann fest `HOME` und `USERPROFILE` auf `heim\`, `COPILOT_HOME` auf `heim\.copilot\`, `PATH` des Aufrufers ohne jeden Ordner mit einem `gh` (je Endung aus `PATHEXT`), `NODE_USE_SYSTEM_CA` `1`, dazu `SystemRoot` und `PATHEXT` aus der Umgebung des Aufrufers, wenn gesetzt. Arbeitsordner ist `heim\`. Die CLI sucht der Befehl in den Ordnern von `PATH` (Trenner `;`, Anführungszeichen entfernt) mit den Endungen von `PATHEXT` (fehlt es: `.COM;.EXE;.BAT;.CMD`); ein Name ohne Endung zählt nicht. `NODE_EXTRA_CA_CERTS` des Aufrufers geht weiter wie unter Linux; der Befehl setzt selbst keine CA (W5: der Zertifikatspeicher bleibt unverändert). alt: „`SystemRoot` und `PATHEXT` des Systems“. Die CLI startet angehalten in einem eigenen Job mit `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` und ohne `BREAKAWAY_OK` (`winsys::im_job_starten`); erst im Job läuft ihr Faden weiter. Grund: Über `PATHEXT` findet der Befehl meist `copilot.cmd`; dann läuft `node` unter `cmd.exe`, und das Beenden eines Prozesses erreicht nur `cmd.exe`. Der Befehl schließt den Job, sobald die CLI endet oder er sie beendet, und vor dem Lesen von `config.json`; ein harter Abbruch des Befehls schließt ihn ebenso. Damit endet jeder Prozess, den die CLI gestartet hat, und kein Prozess hält das Token oder den Laufordner nach Schritt 6 (Herkunft: Entscheid des Orchestrators, 01.12.2026). alt: „die CLI startet als Kind ohne Job“. |
 | 9 Schreiben | Temp-Datei, Hardlink oder rename in der Ablage | `anmeldung.uebergeben`, genau `{"fassung":1,"id":2,"name":"anmeldung.copilot","op":"anmeldung.uebergeben","wert_b64":"<Base64>"}` und LF; `wert_b64` ist das Token ohne LF in Base64 mit Auffüllung (RFC 4648). Nur `art` `antwort`, `fassung` 1, `id` 2, `ok` `true` ohne weiteres Feld ist Erfolg; jede andere Antwort und ein Abbruch der Verbindung sind `anmelden.halter_abgelehnt`. Mit `--neu` ersetzt der Halter einen vorhandenen Wert; ohne `--neu` hat Schritt 2 schon abgebrochen. Vor der Übergabe prüft der Befehl ein letztes Mal auf ein Konsolenereignis. |
 | 10 Wegwerf-Heim löschen | Abschnitt 3a, über Deskriptoren | `winsys::eigen_loeschen`: der Laufordner wird ohne Folgen eines Analysepunkts geöffnet und als eigener Ordner geprüft, sein Pfad darf nicht umgelenkt sein. Die Einträge liest der Befehl am Griff (`FileFullDirectoryInfo`), öffnet jeden über seinen Namen im gehaltenen Ordner ohne Folgen eines Analysepunkts und löscht ihn am Griff (`FileDispositionInfoEx` mit POSIX-Semantik und ohne Rücksicht auf das Schreibschutz-Attribut, sonst `FileDispositionInfo`). Ein Ordner ohne Analysepunkt wird erst geleert und darf nicht umgelenkt sein; ein Analysepunkt geht als er selbst, sein Ziel bleibt. Das geschieht auf jedem Weg nach Schritt 5, auch bei einer Panik. Scheitert es, bleibt ein Rest für Schritt 1a des nächsten Laufs (wie unter Linux). |
 | 11 Echtes Heim | `~/.copilot/config.json` | `config.json` in `COPILOT_HOME`, sonst `%USERPROFILE%\.copilot\`, mit der Lesart von Abschnitt 4. Fehlen beide Variablen, endet der Befehl vor Schritt 1a mit `anmelden.ziel_nicht_schreibbar` (wie unter Linux ohne `HOME`). Die Anmeldeinformationsverwaltung fragt der Befehl nicht (nicht gemessen, ob copilot sie nutzt); er schreibt darum den festen Hinweis von Abschnitt 4 über den nicht geprüften Schlüsselbund. |
@@ -345,10 +345,10 @@ Schritt 10 löscht. Signale: An die Stelle von SIGINT, SIGTERM und SIGHUP treten
 `CTRL_CLOSE_EVENT` (`winsys::konsolenereignisse_fangen`, vor Schritt 1a). Der Bau legt die Exitcodes nach dem Signal gleicher Bedeutung fest
 und nutzt `anmelden.signal`: `CTRL_C_EVENT` wie SIGINT (130), `CTRL_BREAK_EVENT` wie SIGTERM (143), `CTRL_CLOSE_EVENT` wie SIGHUP (129). Das
 erste Ereignis zählt. Bei einem Ereignis während des Logins wartet der Befehl bis zu 2 Sekunden auf die CLI (sie bekommt das Ereignis
-selbst), beendet sie dann (`TerminateProcess`), löscht das Wegwerf-Heim und übergibt nichts; ein Ereignis nach dem Login und vor Schritt 9
+selbst), beendet sie dann (`TerminateProcess`) und schließt ihren Job (Schritt 6), löscht das Wegwerf-Heim und übergibt nichts; ein Ereignis nach dem Login und vor Schritt 9
 endet ebenso ohne Übergabe. Für `CTRL_CLOSE_EVENT` hält der Halter des Ereignisses das System bis zu 4,5 s auf, damit das Aufräumen fertig
 wird. Lässt sich der Halter nicht setzen: `anmelden.heim_nicht_anlegbar` (wie unter Linux beim Registrieren der Signale). alt: „die
-Exitcodes dafür legt der Bau fest“.
+Exitcodes dafür legt der Bau fest“; alt: „beendet sie dann (`TerminateProcess`), löscht das Wegwerf-Heim“.
 
 **Nicht gemessen** (Messweg: VM-Block ohne Konto bis zur Aufforderung, Übergabe mit Attrappen-Token; der Lauf mit Konto gehört zur
 Abnahme, Plan H-W9): wo copilot 1.0.117 unter Windows das Token ablegt; ob `storeTokenPlaintext` dort wirkt; ob `--uebernehmen` unter
@@ -357,7 +357,8 @@ Windows aus `%USERPROFILE%\.copilot\config.json` übernehmen kann (Abschnitt 3b 
 Scheitert der Login daran, endet der Befehl sichtbar mit `anmelden.login_abgebrochen`.
 
 **Fälle.** Die Fälle der Seite des Halters (`anmeldung.uebergeben`: eigenes Konto, fremdes Konto, anderer Schlüsselname, Rolle
-`bruecke` oder `hub`) stehen im Halter-Vertrag (`rust/spec/halter/faelle-ausstehend/`, Abschnitt 4). Dieser Befehl hat unter Windows keine
+`bruecke` oder `hub`) stehen im Halter-Vertrag (`rust/spec/halter/faelle/`, Abschnitt 4; seit dem Server des Halters unter Windows
+gebaut, alt: „`faelle-ausstehend/`“ im Ordner des Halter-Vertrags). Dieser Befehl hat unter Windows keine
 Fälle in `faelle/`: Die Fälle dort starten das Programm unter Linux. Die Schritte unter Windows prüft
 `rust/crates/anmelden/tests/halterweg.rs` mit einer Attrappe des Systems und des Halters auf jedem System: Reihenfolge, Abbruch bei jedem
 Schritt, Löschen des Wegwerf-Heims nach Schritt 5 auf jedem Weg, keine Übergabe nach einem Fehler oder Ereignis, die beiden Zeilen Byte für
@@ -561,19 +562,28 @@ Der fremde Eigentümer von Ordner, `config.json` und Zielordner wird mit einer u
     `COPILOT_HOME` ist der dokumentierte Ort der CLI für ein abweichendes Heim. Wieder aufnehmen, wenn `werkbank-anmelden` je mit
     mehr Recht als die Person läuft (etwa unter dem Systemnutzer des Halters, Halter-Vertrag OPEN 18).
 12. **Windows (Abschnitt 3d).** (a) (entschieden, Entscheid des Orchestrators, 01.12.2026, Punkt 7) `werkbank-anmelden.exe` kommt in
-    die Liste des Paketschritts mit `DumpCount` 0 und Startprüfung (Exit 5); gebaut ist die Startprüfung. Offen bleibt das Kind
-    `copilot.exe` des Logins: Es hält das Token, und sein Schlüssel unter `LocalDumps` setzt niemand. Vorschlag: Der Paketschritt setzt
-    `DumpCount` 0 auch für `copilot.exe`. (b) Die Ablage des Tokens durch copilot unter Windows und `storeTokenPlaintext` sind nicht
+    die Liste des Paketschritts mit `DumpCount` 0 und Startprüfung (Exit 5); gebaut ist die Startprüfung. Offen bleibt
+    das Programm des Logins, das bei copilot 1.0.117 für win32-x64 das Token hält: Sein Schlüssel unter `LocalDumps` setzt niemand.
+    Entschieden (Entscheid des Orchestrators, 01.12.2026): Den Namen misst die VM ohne Konto (Installation und Prozessbaum von
+    `copilot --version`, kein Login). Ist es ein eigenes Programm von copilot, kommt es in die Liste des Paketschritts mit `DumpCount` 0
+    und ohne Startprüfung; ist es `node.exe`, entscheidet der Orchestrator neu, weil ein Schlüssel für `node.exe` für jedes `node.exe` der
+    Maschine gilt. alt: „Vorschlag: Der Paketschritt setzt `DumpCount` 0 auch für `copilot.exe`.“
+    (b) Die Ablage des Tokens durch copilot unter Windows und `storeTokenPlaintext` sind nicht
     gemessen. (c) (erledigt mit dem Bau, 01.12.2026) Ort des Wegwerf-Heims und Exitcodes der Konsolenereignisse stehen in Abschnitt 3d.
-    (d) `--uebernehmen` unter Windows endet mit `anmelden.aufruf`, bis gemessen ist, wo copilot unter Windows das Token ablegt.
-    Empfehlung: nach dem VM-Block mit Konto (Plan, Abnahme) Abschnitt 3b für Windows nachtragen oder den Weg ausdrücklich ausschließen.
-    (e) Der Windows-Einschluss (`rust/spec/windows-einschluss/`) kennt keine Sperre für `%LOCALAPPDATA%\agent-workbench\anmelden` als
-    Arbeitsordner oder dessen Elternordner. Die geschützte Liste der Wegwerf-Heime hält vererbte Freigaben fern; ein Arbeitsordner, der
-    genau ein Wegwerf-Heim oder einen Ordner darin nennt, bekäme aber eine direkte Freigabe. Empfehlung: den Ordner in die Liste der
-    verbotenen Arbeitsordner des Windows-Einschlusses aufnehmen (Gegenstück zu `ANMELDE_ORDNER` unter Linux). (f) Der Paketvertrag nennt
-    `%LOCALAPPDATA%\Werkbank\` als Nutzerdaten im Profil; dieser Bau nutzt `%LOCALAPPDATA%\agent-workbench\` wie der Halter
-    `%ProgramData%\agent-workbench\`. Empfehlung: den Paketvertrag auf `agent-workbench` ziehen oder den Ort hier ändern, bevor die MSI
-    entsteht. (g) Die Op `anmeldung.uebergeben` baut der Halter erst mit seinem Server über die Pipe; bis dahin endet der Befehl unter
+    (d) (entschieden, Entscheid des Orchestrators, 01.12.2026) `--uebernehmen` bleibt unter Windows ausgeschlossen
+    (`anmelden.aufruf`, Exit 64), bis die Tokenablage von copilot unter Windows in der Firma mit Konto gemessen ist; danach entscheidet
+    der Orchestrator neu. Der Ausschluss schließt sicher und ist umkehrbar. alt: „Empfehlung: nach dem VM-Block mit Konto (Plan,
+    Abnahme) Abschnitt 3b für Windows nachtragen oder den Weg ausdrücklich ausschließen.“
+    (e) (entschieden, Entscheid des Orchestrators, 01.12.2026) Kein Arbeitsordner darf gleich `%LOCALAPPDATA%\agent-workbench` oder
+    `%ProgramData%\agent-workbench` sein oder darunter liegen. Die Regel gehört in den Windows-Einschluss (`rust/spec/windows-einschluss/`,
+    Schritt 6b von „Lauf starten“) und kommt mit dessen Nachtrag; bis dahin gilt die Lücke: Die geschützte Liste der Wegwerf-Heime hält
+    vererbte Freigaben fern, ein Arbeitsordner, der genau ein Wegwerf-Heim oder einen Ordner darin nennt, bekäme aber eine direkte
+    Freigabe. alt: „Empfehlung: den Ordner in die Liste der verbotenen Arbeitsordner des Windows-Einschlusses aufnehmen (Gegenstück zu
+    `ANMELDE_ORDNER` unter Linux).“
+    (f) (entschieden, Entscheid des Orchestrators, 01.12.2026) Es gilt `%LOCALAPPDATA%\agent-workbench\anmelden\`, wie gebaut, passend zu
+    `%ProgramData%\agent-workbench\` des Halters. Der Paketvertrag nennt noch `%LOCALAPPDATA%\Werkbank\` und wird mit dem Paketschritt
+    darauf gezogen. alt: „Empfehlung: den Paketvertrag auf `agent-workbench` ziehen oder den Ort hier ändern, bevor die MSI entsteht.“
+    (g) Die Op `anmeldung.uebergeben` baut der Halter erst mit seinem Server über die Pipe; bis dahin endet der Befehl unter
     Windows nach Schritt 1a mit `anmelden.halter_fehlt` (die Pipe fehlt).
 
 <!-- vom Bauvorgang angefuegt -->

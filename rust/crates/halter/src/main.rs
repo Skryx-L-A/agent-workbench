@@ -1,5 +1,5 @@
 //! `werkbank-halter`: the process shell of the holder (section 2.1, start steps 0 to 4, then the accept loop; under Windows steps 0 to
-//! 4 of section 2.2a, without the accept loop yet).
+//! 4 of section 2.2a, then the server over the pipe).
 //!
 //! Seams for tests (`WB_HALTER_KONFIG`, `WB_HALTER_KONFIG_EIGNER`, `WB_HALTER_PASSWD`, `WB_HALTER_GROUP`,
 //! `WB_HALTER_NSSWITCH`, `WB_HALTER_LAUFZEIT`) exist only in the test build (feature `pruefbau`) and count there
@@ -24,7 +24,7 @@ fn main() -> ExitCode {
     }
     #[cfg(target_os = "linux")]
     let code = linux::lauf();
-    // Windows: steps 0 to 4 (section 2.2a); the server over the pipe follows (plan "Halter unter Windows", step H-W4)
+    // Windows: steps 0 to 4 (section 2.2a), then the server over the pipe
     #[cfg(windows)]
     let code = windows::lauf();
     // macOS (keychain) follows (OPEN)
@@ -132,9 +132,15 @@ mod linux {
 
 #[cfg(windows)]
 mod windows {
+    use std::collections::BTreeSet;
     use std::process::ExitCode;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
 
+    use halter::ablage_windows;
     use halter::code::Startfehler;
+    use halter::dienst::{self, Dienst};
+    use halter::pipe::{self, Haltesignal, Pipe, SidRollen};
     use halter::start_windows::{self, Bereit, Echt, Orte};
 
     use super::zeile;
@@ -185,9 +191,35 @@ mod windows {
             Ok(s) => s,
             Err(f) => return ende(f),
         };
-        // The server over the pipe (step H-W4) and the frame of the service (step H-W2) are not built: the holder may not stand
-        // ready without them, so it ends fail closed after step 4 and gives the pipe back.
-        drop(server);
-        ende(Startfehler::Intern)
+        let orte = Orte::unter(&programmdaten);
+        let Bereit { konfig, rollen, .. } = bereit;
+        let konten: BTreeSet<String> = konfig.konten.keys().cloned().collect();
+        let speicher =
+            ablage_windows::Windows::neu(Echt, orte.geheim(), orte.modellwahl(), konten.clone());
+        let d = Arc::new(Dienst::mit_speicher(
+            konfig,
+            Box::new(speicher),
+            dienst::jetzt_ms(),
+            orte.protokoll(),
+            dienst::jetzt_ms,
+        ));
+        let rollen = Arc::new(SidRollen::neu(konten, rollen));
+        // The signal to stop: the frame of the service (plan step H-W2) sets it on Stop and Shutdown. It is not built; until then
+        // nothing sets the flag, and the holder ends with its process (OPEN in section 2.2a of the contract).
+        let halt = Arc::new(AtomicBool::new(false));
+        // the own query of `GET /models` in a thread of its own, per account (section 4, "Eigene Abfrage")
+        let (d2, halt2) = (Arc::clone(&d), Arc::clone(&halt));
+        let _ = std::thread::Builder::new().spawn(move || {
+            dienst::eigenabfrage_schleife(&d2, &halt2, halter::eigenabfrage::TAKT);
+        });
+        let signal: Arc<dyn Haltesignal> = halt;
+        pipe::annehmen_pipe(
+            &d,
+            &Arc::new(Pipe(server)),
+            &rollen,
+            &signal,
+            usize::from(start_windows::INSTANZEN),
+        );
+        ExitCode::SUCCESS
     }
 }

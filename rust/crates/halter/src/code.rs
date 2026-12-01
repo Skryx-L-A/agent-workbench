@@ -8,6 +8,8 @@ pub enum Code {
     ZuGross,
     /// Stage 2.
     Peer,
+    /// Stage 2a, Windows only: the 17th open connection of the same SID of a person.
+    ZuViele,
     /// Stage 3.
     JsonUngueltig,
     /// Stage 4.
@@ -36,6 +38,8 @@ pub enum Code {
     ZielUnbekannt,
     /// Stage 15.
     PfadVerboten,
+    /// Stage 15a, Windows only: the deputy of the role `bruecke` names no `konto` or one outside `konten`.
+    Vertreter,
     /// Stage 16.
     KeinSchluessel,
     /// Stage 17.
@@ -81,6 +85,7 @@ impl Code {
         match self {
             Self::ZuGross => ("halter.zu_gross", "Zeile zu gross"),
             Self::Peer => ("halter.peer", "Aufrufer nicht zugelassen"),
+            Self::ZuViele => ("halter.zu_viele", "zu viele Verbindungen"),
             Self::JsonUngueltig => ("halter.json_ungueltig", "kein gueltiges JSON"),
             Self::NichtKanonisch => ("halter.nicht_kanonisch", "nicht kanonisch"),
             Self::FassungUnbekannt => ("halter.fassung_unbekannt", "Fassung unbekannt"),
@@ -95,6 +100,7 @@ impl Code {
             Self::Bereich => ("halter.bereich", "Bereich nicht erlaubt"),
             Self::ZielUnbekannt => ("halter.ziel_unbekannt", "Ziel unbekannt"),
             Self::PfadVerboten => ("halter.pfad_verboten", "Pfad nicht erlaubt"),
+            Self::Vertreter => ("halter.vertreter", "Vertreter ohne gueltiges Konto"),
             Self::KeinSchluessel => ("halter.kein_schluessel", "kein Schluessel hinterlegt"),
             Self::Person => ("halter.person", "Person passt nicht"),
             Self::ScheinFehlt => ("halter.schein_fehlt", "Schein fehlt"),
@@ -151,9 +157,10 @@ mod tests {
     /// The contract with the tables of section 2.1 ("Start und Exitcodes") and section 7.
     const VERTRAG: &str = include_str!("../../../spec/halter/README.md");
 
-    const ALLE: [Code; 34] = [
+    const ALLE: [Code; 36] = [
         Code::ZuGross,
         Code::Peer,
+        Code::ZuViele,
         Code::JsonUngueltig,
         Code::NichtKanonisch,
         Code::FassungUnbekannt,
@@ -168,6 +175,7 @@ mod tests {
         Code::Bereich,
         Code::ZielUnbekannt,
         Code::PfadVerboten,
+        Code::Vertreter,
         Code::KeinSchluessel,
         Code::Person,
         Code::ScheinFehlt,

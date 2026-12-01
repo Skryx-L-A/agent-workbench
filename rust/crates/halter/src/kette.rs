@@ -124,9 +124,92 @@ pub fn pfad_zeile(ordner: &Path, zeit_ms: i64, p: &PfadAbgelehnt) -> Result<(), 
     }
 }
 
+/// The line `halter.anmeldung_uebergeben` of a handing over (section 9; Windows addendum): exactly `aktionsname`, `ergebnis`
+/// (`angenommen`), `konto` (the measured SID of the caller) and `name` (the name of the secret); `fassung`, `vorher` and `zeit`
+/// come from `formate`. Never the value, its length, a hash, an `id` or a pseudonym.
+#[must_use]
+pub fn uebergeben_wert(konto: &str, name: &str) -> serde_json::Value {
+    json!({
+        "aktionsname": "halter.anmeldung_uebergeben",
+        "ergebnis": "angenommen",
+        "konto": konto,
+        "name": name,
+    })
+}
+
+/// Appends [`uebergeben_wert`] to the chain before the value is laid down (the kind is in the register of contract 5,
+/// `REGISTER_FREMD`).
+///
+/// # Errors
+/// The class of [`klasse`] when the chain cannot be continued.
+pub fn uebergeben_zeile(
+    ordner: &Path,
+    zeit_ms: i64,
+    konto: &str,
+    name: &str,
+) -> Result<(), &'static str> {
+    match formate::kette::anhaengen_zeile(ordner, "halter", zeit_ms, &uebergeben_wert(konto, name))
+    {
+        Ok(_) => Ok(()),
+        Err(e) => Err(klasse(&e)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The line of a handing over carries exactly the fields of section 9, and the check of `formate` takes the chain as
+    /// whole; a folder that is missing gives the class `ein_ausgabe`.
+    #[test]
+    fn die_zeile_der_uebergabe() {
+        let o = std::env::temp_dir().join(format!("halter-uebergabe-kette-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&o);
+        std::fs::create_dir_all(&o).expect("folder");
+        let sid = "S-1-5-21-1000-1000-1000-1001";
+        assert_eq!(
+            uebergeben_zeile(&o, 1_795_000_000_000, sid, "anmeldung.copilot"),
+            Ok(())
+        );
+        let text = std::fs::read_to_string(o.join("halter-2026-11.jsonl")).expect("chain file");
+        let zeile: serde_json::Value = serde_json::from_str(text.trim_end()).expect("line");
+        let mut felder: Vec<&str> = zeile
+            .as_object()
+            .expect("object")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        felder.sort_unstable();
+        assert_eq!(
+            felder,
+            [
+                "aktionsname",
+                "ergebnis",
+                "fassung",
+                "konto",
+                "name",
+                "vorher",
+                "zeit"
+            ]
+        );
+        assert_eq!(zeile["aktionsname"], "halter.anmeldung_uebergeben");
+        assert_eq!(zeile["ergebnis"], "angenommen");
+        assert_eq!(zeile["konto"], sid);
+        assert_eq!(zeile["name"], "anmeldung.copilot");
+        let p = formate::kette::pruefe_quelle(&o, "halter", &"0".repeat(64), None).expect("source");
+        assert!(p.ok(), "{p:?}");
+        assert_eq!(p.zeilen, 1);
+        assert_eq!(
+            uebergeben_zeile(
+                &o.join("fehlt"),
+                1_795_000_000_000,
+                sid,
+                "anmeldung.copilot"
+            ),
+            Err("ein_ausgabe")
+        );
+        let _ = std::fs::remove_dir_all(&o);
+    }
 
     /// N1: the chain line of a refused path carries the op, the target, the method and the path, and nothing else.
     #[test]

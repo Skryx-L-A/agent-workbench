@@ -124,6 +124,16 @@ fn sicht(lage: &Value) -> Sicht {
             })
             .collect(),
         strom: lage.get("strom").filter(|s| !s.is_null()).cloned(),
+        // the accounts a deputy of the role `bruecke` may name (stage 15a); a case without them names none
+        konten: konfig
+            .get("konten")
+            .and_then(Value::as_array)
+            .map(|l| {
+                l.iter()
+                    .map(|k| k.as_str().expect("konto").to_owned())
+                    .collect()
+            })
+            .unwrap_or_default(),
     }
 }
 
@@ -251,7 +261,17 @@ fn alle_faelle() {
             fehler.push(format!("{name}: {ist:?}, expected {soll:?}"));
         }
     }
-    assert_eq!(namen.len(), 217, "number of cases");
+    assert_eq!(namen.len(), 236, "number of cases");
+    assert_eq!(
+        namen.iter().filter(|n| n.contains("uebergeben")).count(),
+        10,
+        "cases of anmeldung.uebergeben"
+    );
+    assert_eq!(
+        namen.iter().filter(|n| n.starts_with("v-")).count(),
+        9,
+        "cases of the deputy of the role bruecke"
+    );
     assert_eq!(
         namen.iter().filter(|n| n.starts_with("k-")).count(),
         36,

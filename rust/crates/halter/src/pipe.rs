@@ -1,0 +1,374 @@
+//! The server over the pipe under Windows (section 2.2; plan "Halter unter Windows", step H-W4): the role from the SID of the
+//! caller, the limit of connections per SID of a person (stage 2a), the threads that accept, and the stop through a signal.
+//!
+//! Everything here runs against two seams, so that it is tested on every system: [`Annehmer`] gives the accepted connections
+//! (under Windows `peerkanal::Server` in `main.rs`, in the tests a channel of sockets that behave like a pipe), and
+//! [`Haltesignal`] says when to stop (today a flag that nothing sets in the delivered build; the frame of the service, plan step
+//! H-W2, sets it on Stop and Shutdown).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use crate::antwort;
+use crate::code::Code;
+use crate::dienst::Dienst;
+use crate::pruefung::{Aufrufer, Rolle};
+use crate::strom::Strom;
+
+/// Most open connections of one SID of a person (role `oberflaeche`; decision of the orchestrator, 01.12.2026, W4).
+pub const JE_PERSON: usize = 16;
+/// How long the stop waits for open calls before the holder ends (answer to the frame of the service, taken over in the
+/// decision of the orchestrator, 01.12.2026).
+pub const STOP_FRIST: Duration = Duration::from_millis(8000);
+/// How often the main thread looks at the stop signal.
+pub const HALT_TAKT: Duration = Duration::from_millis(100);
+/// The rest of a thread after an error of the system while it waited for a client.
+pub const RUHE: Duration = Duration::from_millis(50);
+
+/// The measured caller of a connection of the pipe, as far as the holder reads it (section 2.1, table of the peer).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Gemessen {
+    /// `TokenUser` of the impersonated token.
+    pub sid: Option<String>,
+    /// `TokenAppContainerSid`, `None` outside a container.
+    pub appcontainer_sid: Option<String>,
+    /// The token carries restricting SIDs.
+    pub eingeschraenkt: Option<bool>,
+}
+
+/// The roles from the SID (section 2.2): the persons of `konten` and the SIDs of the services of `rollen`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SidRollen {
+    konten: BTreeSet<String>,
+    dienste: BTreeMap<String, Rolle>,
+}
+
+impl SidRollen {
+    /// The keys of `konten` and the SIDs of the services to their role (from step 2, `start_windows::Bereit::rollen`).
+    #[must_use]
+    pub fn neu(konten: BTreeSet<String>, dienste: BTreeMap<String, Rolle>) -> Self {
+        SidRollen { konten, dienste }
+    }
+
+    /// The caller of the measurement `m` (stage 2): without SID, inside an app container or with restricting SIDs no role; the
+    /// SID of the service of `hub` or `bruecke` gives that role as a deputy (section 2.1); a SID of `konten` gives `oberflaeche`;
+    /// every other SID no role. The account is the SID.
+    #[must_use]
+    pub fn aufrufer(&self, m: &Gemessen) -> Aufrufer {
+        let konto = m.sid.clone().unwrap_or_default();
+        let ohne = |konto: String| Aufrufer {
+            rolle: None,
+            konto,
+            vertreter: false,
+        };
+        let Some(sid) = m.sid.as_deref() else {
+            return ohne(konto);
+        };
+        if m.appcontainer_sid.is_some() || m.eingeschraenkt != Some(false) {
+            return ohne(konto);
+        }
+        if let Some(rolle) = self.dienste.get(sid) {
+            return Aufrufer {
+                rolle: Some(*rolle),
+                konto,
+                vertreter: true,
+            };
+        }
+        if self.konten.contains(sid) {
+            return Aufrufer {
+                rolle: Some(Rolle::Oberflaeche),
+                konto,
+                vertreter: false,
+            };
+        }
+        ohne(konto)
+    }
+}
+
+/// The limit of open connections per SID of a person (stage 2a).
+#[derive(Debug)]
+pub struct Grenze {
+    max: usize,
+    offen: Mutex<BTreeMap<String, usize>>,
+}
+
+/// One taken place of [`Grenze`]; dropped, it is free again.
+#[derive(Debug)]
+pub struct Platz<'a> {
+    grenze: &'a Grenze,
+    sid: String,
+}
+
+impl Grenze {
+    /// At most `max` open connections per SID.
+    #[must_use]
+    pub fn neu(max: usize) -> Self {
+        Grenze {
+            max,
+            offen: Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    /// A place for one more connection of `sid`, `None` when `sid` holds `max` already.
+    pub fn nehmen(&self, sid: &str) -> Option<Platz<'_>> {
+        let mut o = self.offen.lock().ok()?;
+        let n = o.entry(sid.to_owned()).or_insert(0);
+        if *n >= self.max {
+            return None;
+        }
+        *n += 1;
+        Some(Platz {
+            grenze: self,
+            sid: sid.to_owned(),
+        })
+    }
+
+    /// The open connections of `sid`.
+    #[must_use]
+    pub fn offen(&self, sid: &str) -> usize {
+        self.offen
+            .lock()
+            .ok()
+            .and_then(|o| o.get(sid).copied())
+            .unwrap_or(0)
+    }
+}
+
+impl Drop for Platz<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut o) = self.grenze.offen.lock()
+            && let Some(n) = o.get_mut(&self.sid)
+        {
+            *n = n.saturating_sub(1);
+            if *n == 0 {
+                o.remove(&self.sid);
+            }
+        }
+    }
+}
+
+/// One accepted connection: the measured caller and its stream, before the first line.
+pub struct Angenommen<S> {
+    /// The measurement.
+    pub gemessen: Gemessen,
+    /// The stream.
+    pub strom: S,
+}
+
+/// An error of the system while a thread waited for a client.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Wartefehler;
+
+/// The source of connections of the pipe.
+pub trait Annehmer: Send + Sync + 'static {
+    /// The stream of one connection.
+    type Strom: Strom + Send + 'static;
+
+    /// Blocks until a client connects. `Ok(None)` for a client the channel refused itself (it wrote its event), `Err` for an
+    /// error of the system while waiting.
+    ///
+    /// # Errors
+    /// [`Wartefehler`] for an error of the system; the caller rests [`RUHE`] and waits again.
+    fn annehmen(&self) -> Result<Option<Angenommen<Self::Strom>>, Wartefehler>;
+}
+
+/// The signal to stop (the seam for the frame of the service).
+pub trait Haltesignal: Send + Sync {
+    /// `true` once the holder shall stop.
+    fn gesetzt(&self) -> bool;
+}
+
+impl Haltesignal for AtomicBool {
+    fn gesetzt(&self) -> bool {
+        self.load(Ordering::Relaxed)
+    }
+}
+
+impl Dienst {
+    /// Serves one connection of the pipe of the measured `aufrufer`: a person (role `oberflaeche`) takes a place of `grenze`
+    /// first; the 17th open connection of the same SID gets `halter.zu_viele` with `id` `null` before any line is read and is
+    /// closed (stage 2a). Hub and bridge have no limit.
+    pub fn pipe_verbindung<S: Strom>(&self, mut strom: S, aufrufer: &Aufrufer, grenze: &Grenze) {
+        if aufrufer.rolle == Some(Rolle::Oberflaeche) {
+            let Some(platz) = grenze.nehmen(&aufrufer.konto) else {
+                let _ = strom.write_all(&antwort::zeile(&antwort::fehler(None, Code::ZuViele)));
+                return;
+            };
+            self.bedienen(strom, aufrufer);
+            drop(platz);
+        } else {
+            self.bedienen(strom, aufrufer);
+        }
+    }
+}
+
+/// The server over the pipe: `faeden` threads, each waits in [`Annehmer::annehmen`] and serves the connection it got; the main
+/// thread looks at `halt` every [`HALT_TAKT`]. Once `halt` is set, no thread takes a new connection (one accepted afterwards is
+/// closed unanswered), the open calls get up to [`STOP_FRIST`], and the function returns. A thread still waiting for a client
+/// ends with the process.
+pub fn annehmen_pipe<A: Annehmer>(
+    d: &Arc<Dienst>,
+    a: &Arc<A>,
+    rollen: &Arc<SidRollen>,
+    halt: &Arc<dyn Haltesignal>,
+    faeden: usize,
+) {
+    let offen = Arc::new(AtomicUsize::new(0));
+    let grenze = Arc::new(Grenze::neu(JE_PERSON));
+    for _ in 0..faeden {
+        let (d, a, rollen, halt, offen, grenze) = (
+            Arc::clone(d),
+            Arc::clone(a),
+            Arc::clone(rollen),
+            Arc::clone(halt),
+            Arc::clone(&offen),
+            Arc::clone(&grenze),
+        );
+        let _ = std::thread::Builder::new().spawn(move || {
+            while !halt.gesetzt() {
+                match a.annehmen() {
+                    Ok(Some(an)) => {
+                        if halt.gesetzt() {
+                            return; // closed unanswered
+                        }
+                        offen.fetch_add(1, Ordering::SeqCst);
+                        let aufrufer = rollen.aufrufer(&an.gemessen);
+                        d.pipe_verbindung(an.strom, &aufrufer, &grenze);
+                        offen.fetch_sub(1, Ordering::SeqCst);
+                    }
+                    Ok(None) => {}
+                    Err(Wartefehler) => std::thread::sleep(RUHE),
+                }
+            }
+        });
+    }
+    while !halt.gesetzt() {
+        std::thread::sleep(HALT_TAKT);
+    }
+    let ende = Instant::now() + STOP_FRIST;
+    while offen.load(Ordering::SeqCst) > 0 && Instant::now() < ende {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// The pipe of step 4 as the source of connections of the server: each client the list of `peerkanal` let through is
+/// confirmed (the hello goes back) and handed over with its SID; a refused client gives `None` (the library wrote its event to
+/// the hook, OPEN in section 9 of the contract: no chain line for it yet).
+#[cfg(windows)]
+pub struct Pipe(pub peerkanal::Server);
+
+#[cfg(windows)]
+impl Annehmer for Pipe {
+    type Strom = crate::strom::Takt<peerkanal::Verbindung>;
+
+    fn annehmen(&self) -> Result<Option<Angenommen<Self::Strom>>, Wartefehler> {
+        match self.0.annehmen() {
+            Err(_) => Err(Wartefehler),
+            Ok(peerkanal::Annahme::Abgewiesen(_)) => Ok(None),
+            Ok(peerkanal::Annahme::Vorlaeufig(v)) => {
+                let p = v.peer();
+                let gemessen = Gemessen {
+                    sid: p.sid.clone(),
+                    appcontainer_sid: p.appcontainer_sid.clone(),
+                    eingeschraenkt: p.eingeschraenkt,
+                };
+                Ok(v.bestaetigen().ok().map(|verbindung| Angenommen {
+                    gemessen,
+                    strom: crate::strom::Takt(verbindung),
+                }))
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SID_A: &str = "S-1-5-21-1000-1000-1000-1001";
+    const SID_B: &str = "S-1-5-21-1000-1000-1000-1002";
+    const HUB: &str = "S-1-5-80-1000-1000-1000-1000-1001";
+    const BRUECKE: &str = "S-1-5-80-1000-1000-1000-1000-1002";
+
+    fn rollen() -> SidRollen {
+        SidRollen::neu(
+            BTreeSet::from([SID_A.to_owned(), SID_B.to_owned()]),
+            BTreeMap::from([
+                (HUB.to_owned(), Rolle::Hub),
+                (BRUECKE.to_owned(), Rolle::Bruecke),
+            ]),
+        )
+    }
+
+    fn gemessen(sid: Option<&str>) -> Gemessen {
+        Gemessen {
+            sid: sid.map(str::to_owned),
+            appcontainer_sid: None,
+            eingeschraenkt: Some(false),
+        }
+    }
+
+    /// W1 in the build: the role follows from the SID alone; the services are deputies; an app container, restricting SIDs,
+    /// a missing measurement and a SID outside the list give no role.
+    #[test]
+    fn rolle_aus_der_sid() {
+        let rl = rollen();
+        let person = rl.aufrufer(&gemessen(Some(SID_A)));
+        assert_eq!(
+            person,
+            Aufrufer {
+                rolle: Some(Rolle::Oberflaeche),
+                konto: SID_A.to_owned(),
+                vertreter: false
+            }
+        );
+        let hub = rl.aufrufer(&gemessen(Some(HUB)));
+        assert_eq!((hub.rolle, hub.vertreter), (Some(Rolle::Hub), true));
+        let bruecke = rl.aufrufer(&gemessen(Some(BRUECKE)));
+        assert_eq!(
+            (bruecke.rolle, bruecke.vertreter, bruecke.konto.as_str()),
+            (Some(Rolle::Bruecke), true, BRUECKE)
+        );
+        assert_eq!(rl.aufrufer(&gemessen(Some("S-1-5-21-1-2-3-4"))).rolle, None);
+        assert_eq!(rl.aufrufer(&gemessen(None)).rolle, None);
+        let mut agent = gemessen(Some(SID_A));
+        agent.appcontainer_sid = Some("S-1-15-2-1".to_owned());
+        assert_eq!(rl.aufrufer(&agent).rolle, None);
+        let mut beschraenkt = gemessen(Some(BRUECKE));
+        beschraenkt.eingeschraenkt = Some(true);
+        assert_eq!(rl.aufrufer(&beschraenkt).rolle, None);
+        beschraenkt.eingeschraenkt = None;
+        assert_eq!(rl.aufrufer(&beschraenkt).rolle, None);
+    }
+
+    /// Stage 2a in the build: 16 places per SID, the 17th refused, a place dropped is free again, another SID counts apart.
+    #[test]
+    fn grenze_je_sid() {
+        let g = Grenze::neu(JE_PERSON);
+        let plaetze: Vec<Platz<'_>> = (0..JE_PERSON)
+            .map(|_| g.nehmen(SID_A).expect("place"))
+            .collect();
+        assert_eq!(g.offen(SID_A), 16);
+        assert!(g.nehmen(SID_A).is_none());
+        let b = g.nehmen(SID_B).expect("another person");
+        assert_eq!(g.offen(SID_B), 1);
+        drop(b);
+        assert_eq!(g.offen(SID_B), 0);
+        let mut plaetze = plaetze;
+        plaetze.pop();
+        assert_eq!(g.offen(SID_A), 15);
+        assert!(g.nehmen(SID_A).is_some());
+        drop(plaetze);
+        assert_eq!(g.offen(SID_A), 0);
+    }
+
+    #[test]
+    fn das_signal_ist_die_flagge() {
+        let f = AtomicBool::new(false);
+        assert!(!Haltesignal::gesetzt(&f));
+        f.store(true, Ordering::Relaxed);
+        assert!(Haltesignal::gesetzt(&f));
+    }
+}

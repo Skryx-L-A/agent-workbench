@@ -77,6 +77,8 @@ pub enum Op {
     Setzen,
     /// `schluessel.loeschen`
     Loeschen,
+    /// `anmeldung.uebergeben` (section 4, Windows addendum)
+    AnmeldungUebergeben,
 }
 
 impl Op {
@@ -93,6 +95,7 @@ impl Op {
             "mcp.aufruf" => Op::McpAufruf,
             "schluessel.setzen" => Op::Setzen,
             "schluessel.loeschen" => Op::Loeschen,
+            "anmeldung.uebergeben" => Op::AnmeldungUebergeben,
             _ => return None,
         })
     }
@@ -299,6 +302,26 @@ fn p_wert(v: &Value) -> Result<(), Code> {
     b64_mit(v, 4, 16384)
 }
 
+/// Longest value of a file of the store without its LF (section 2.3): 12288 characters.
+pub const DATEIWERT_MAX: usize = 12_288;
+
+/// The decoded value of `anmeldung.uebergeben` has the form of a file of the store without the LF: 1 to 12288 characters
+/// `\x21` to `\x7e` (section 4).
+#[must_use]
+pub fn dateiwert_form(w: &[u8]) -> bool {
+    (1..=DATEIWERT_MAX).contains(&w.len()) && w.iter().all(|c| (0x21..=0x7e).contains(c))
+}
+
+fn p_wert_datei(v: &Value) -> Result<(), Code> {
+    p_wert(v)?;
+    form(b64::dekodieren(text(v)?).is_some_and(|w| dateiwert_form(&w)))
+}
+
+/// The field `konto` (Windows addendum): the SID of a person in the form of the keys of `konten` (section 2.2a).
+fn p_konto(v: &Value) -> Result<(), Code> {
+    form(crate::konfig::personen_sid(text(v)?))
+}
+
 /// One search path: `^/[^\x00-\x1f]{0,4095}$` and no segment `.` or `..`.
 fn suchpfad_form(t: &str) -> bool {
     t.starts_with('/')
@@ -436,7 +459,7 @@ pub fn pruefen(o: &Map<String, Value>, op: Op) -> Result<(), Code> {
                 (false, false) => Err(Code::SchluesselFehlt),
                 _ => Ok(()),
             };
-            let felder = mit_kopf(&[("name", p_name), ("ziel", p_kennung)]);
+            let felder = mit_kopf(&[("name", p_name), ("ziel", p_kennung), ("konto", p_konto)]);
             return match (eines, objekt(o, &felder, &["id"])) {
                 (Err(a), Err(b)) => Err(a.min(b)),
                 (Err(a), Ok(())) | (Ok(()), Err(a)) => Err(a),
@@ -451,6 +474,7 @@ pub fn pruefen(o: &Map<String, Value>, op: Op) -> Result<(), Code> {
                 ("abfrage", p_abfrage),
                 ("kopf", p_kopf),
                 ("koerper_b64", p_koerper),
+                ("konto", p_konto),
             ]),
             &[
                 "id",
@@ -468,13 +492,14 @@ pub fn pruefen(o: &Map<String, Value>, op: Op) -> Result<(), Code> {
                 ("pfad", p_pfad),
                 ("abfrage", p_abfrage),
                 ("kopf", p_kopf),
+                ("konto", p_konto),
             ]),
             &["id", "ziel", "pfad", "abfrage", "kopf"],
         ),
         Op::StromTeil => (mit_kopf(&[("daten_b64", p_teil)]), &["id", "daten_b64"]),
         Op::StromEnde => (mit_kopf(&[]), &["id"]),
         Op::ModellSuche => (
-            mit_kopf(&[("ziel", p_kennung), ("pfade", p_pfade)]),
+            mit_kopf(&[("ziel", p_kennung), ("pfade", p_pfade), ("konto", p_konto)]),
             &["id", "ziel", "pfade"],
         ),
         Op::McpAufruf => (
@@ -508,6 +533,10 @@ pub fn pruefen(o: &Map<String, Value>, op: Op) -> Result<(), Code> {
         Op::Loeschen => (
             mit_kopf(&[("name", p_name), ("nachweis", p_nachweis)]),
             &["id", "name", "nachweis"],
+        ),
+        Op::AnmeldungUebergeben => (
+            mit_kopf(&[("name", p_name), ("wert_b64", p_wert_datei)]),
+            &["id", "name", "wert_b64"],
         ),
     };
     objekt(o, &felder, pflicht)

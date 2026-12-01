@@ -99,6 +99,15 @@ Form `konfig` unter Windows (`kw-*`) liegen jetzt in `faelle/` (Abschnitt 12). A
 Dienstkontos statt zweier (OPEN 31, geschlossen). Neu sind OPEN 37 bis 40. Server, Rollen aus SIDs, Ereignisprotokoll und Dienstrahmen
 sind nicht gebaut.
 
+**Nachtrag Server unter Windows (01.12.2026; Entscheide des Orchestrators, 01.12.2026, zu OPEN 30, 35, 39 und 40; Plan „Halter unter
+Windows“, Schritt H-W4):** Nach Schritt 4 läuft unter Windows der Server über die Pipe (OPEN 40 geschlossen). Gebaut sind die Rolle aus der
+SID mit `appcontainer_sid` `null`, die Vertreter-Regel (Stufe 15a, Feld `konto`), die Grenze von 16 Verbindungen je SID einer Person
+(Stufe 2a), `anmeldung.uebergeben` mit der Kettenzeile `halter.anmeldung_uebergeben`, die Ablage je Konto, die Kettendateien mit eigener
+Liste (OPEN 39 geschlossen), die Modellliste je Ziel und Konto und die eigene Abfrage je Konto (OPEN 35 geschlossen; OPEN 30 zum Teil).
+Die 19 Fälle aus `faelle-ausstehend/` liegen jetzt in `faelle/` (Abschnitt 12). Ereignisprotokoll und Dienstrahmen sind weiter nicht
+gebaut; die Zeilen gehen auf die Fehlerausgabe (OPEN 34), das Haltesignal ist eine Naht ohne Auslöser (OPEN 41). Neu sind OPEN 41 bis 44.
+Stand des Baus: Abschnitt 2.2a.
+
 Der Vertrag steht vor dem Code. Dieser Stand enthält die sichtbaren Fälle. Verdeckte Fälle und Mutanten folgen mit dem
 Bau. Was nur auf einem System prüfbar ist, steht als Außentest in Abschnitt 11: W für die Windows-VM, L für den Linux-Baurechner, M für
 den Mac.
@@ -111,7 +120,7 @@ andere ist festgelegt oder hergeleitet.
 |---|---|
 | `README.md` | dieser Vertragstext |
 | `halter.schema.json` | Form als JSON Schema 2020-12: `$defs/anfrage`, `$defs/antwort`, `$defs/schein`, `$defs/konfig` (`halter.json` unter Linux, Nachtrag Rolle aus der Gruppe), `$defs/konfig_windows` (`halter.json` unter Windows, Abschnitt 2.2a) |
-| `faelle-ausstehend/<name>.json`, `erwartet-ausstehend/<name>.json` | Fälle in derselben Form für Teile, die noch nicht gebaut sind (Nachtrag Halter unter Windows): `anmeldung.uebergeben` und die Vertreter-Regel (alt: auch `halter.json` unter Windows; diese Fälle liegen seit dem Nachtrag Start unter Windows in `faelle/`). `pruefen.py` prüft sie; `rust/crates/halter/tests/faelle.rs` liest nur `faelle/`. Mit dem Bau wandern sie nach `faelle/` |
+| `faelle-ausstehend/<name>.json`, `erwartet-ausstehend/<name>.json` | Fälle in derselben Form für Teile, die noch nicht gebaut sind (Nachtrag Halter unter Windows): `anmeldung.uebergeben` und die Vertreter-Regel (alt: auch `halter.json` unter Windows; diese Fälle liegen seit dem Nachtrag Start unter Windows in `faelle/`). `pruefen.py` prüft sie; `rust/crates/halter/tests/faelle.rs` liest nur `faelle/`. Mit dem Bau wandern sie nach `faelle/`. Heute leer: Alle Fälle liegen seit dem Nachtrag Server unter Windows in `faelle/` |
 | `faelle/<name>.json` | `beschreibung`, `form` (`anfrage`, `antwort` oder `konfig`), die Zeile als `text` (UTF-8), `b64` (rohe Bytes) oder `erzeugt` (lange Zeile aus Füllbytes); bei `anfrage` die Lage des Halters als `lage`; bei `konfig` der Text von `halter.json` als `text` und die `umgebung` des Starts (`uid`, `group`, `passwd`, Abschnitt 2.3a) |
 | `erwartet/<name>.json` | `{"gueltig": true}` oder `{"gueltig": false, "code": "halter.<code>"}`; bei Antworten `antwort.form` für eine Zeile, die der Halter nie senden darf; bei `konfig` nur `halter.konfig` (Start Schritt 2, Exit 78) |
 | `bau-faelle.py` | erzeugt `faelle/` und `erwartet/` |
@@ -467,7 +476,8 @@ Abschnitt 3 (OPEN 32).
 `halter.kette_fehler`, `halter.modellwahl_fehler`, `halter.eigenabfrage`, `halter.antwortform`), schreibt der Halter unter Windows mit
 demselben Wortlaut als Text eines Ereignisses der Quelle `wb-halter` ins Protokoll „Application“ (Antwort zum Dienstrahmen, übernommen). Die
 Quelle trägt der Installer ein. Vorschlag: eine Ereignis-ID für alle Zeilen, Typ Fehler beim Abbruch des Starts, sonst Warnung
-(OPEN 34).
+(OPEN 34). Stand des Baus: Bis zum Dienstrahmen gehen diese Zeilen mit demselben Wortlaut auf die Fehlerausgabe (Nachtrag Server unter
+Windows).
 
 **Dienstrahmen (Antworten zum Dienstrahmen, übernommen im Entscheid des Orchestrators, 01.12.2026).**
 
@@ -523,14 +533,42 @@ die Aufrufe von `winsys`, in den Tests eine Attrappe). Jeder Aufruf des Systems 
 | 3 (Kette) | `protokoll` wie `geheim`; ein Rest von `.halter-schreibprobe` geht, die Probe entsteht mit `winsys::eigen_anlegen` und geht wieder; jede Datei `halter*.jsonl` (ohne Rücksicht auf Groß- und Kleinschreibung, NTFS unterscheidet sie nicht) mit `winsys::eigen_oeffnen` | 78 `halter.kette_rechte` |
 | 4 | `peerkanal::Server::anlegen` mit Name `wb-halter`, 64 Instanzen und je einer Erlaubnis ohne App-Container für jede SID aus `konten` und jede Dienst-SID der Rollen; `pk.name_belegt` und `pk.anlegen_fehlgeschlagen` | 74 `halter.pipe_belegt` |
 | 4 | eine Vorgabe, die `peerkanal` abweist (keine oder mehr als 64 Erlaubnisse, OPEN 38) | 70 `halter.intern` |
-| nach 4 | Server über die Pipe (Plan, H-W4) und Dienstrahmen (H-W2) fehlen: Der Halter gibt die Pipe zurück und endet mit 70 `halter.intern` (fail closed), bis der Server gebaut ist | 70 |
+| nach 4 | der Server über die Pipe (Nachtrag Server unter Windows, unten); alt: „Server über die Pipe (Plan, H-W4) und Dienstrahmen (H-W2) fehlen: Der Halter gibt die Pipe zurück und endet mit 70 `halter.intern` (fail closed), bis der Server gebaut ist“ | — |
 
-Die Zeile `<code>: <grund>` geht bis zum Dienstrahmen auf die Fehlerausgabe, nicht ins Ereignisprotokoll (OPEN 34, OPEN 39). Tests im
+Die Zeile `<code>: <grund>` geht bis zum Dienstrahmen auf die Fehlerausgabe, nicht ins Ereignisprotokoll (OPEN 34). Tests im
 Bau: `start_windows::tests` (Reihenfolge, jede Gegenprobe je Schritt, Ordner zwischendurch angelegt, Namen der Kettendateien, Schritt 4
 ohne System), `konfig::tests` (`windows_form_gut`, `windows_form_gegenproben`, `sid_einer_person`, `name_eines_dienstes`,
 `dienstnamen_regeln`, `lokaler_server_unter_windows`), die Fälle `kw-*` in `tests/faelle.rs`, und in `winsys` `liste::tests`
 (`verwaltete_beschreibungen_bestehen`, `verwaltet_gegenproben`, `eltern_regel`). Was nur Windows zeigt (die Aufrufe von `winsys` am echten
 System, die Pipe), misst die Windows-VM (Außentest W11 und der Block zusammen mit dem Server).
+
+**Stand des Baus: Server unter Windows (Nachtrag Server unter Windows, 01.12.2026).** Gebaut, am Mac über die Nähte und im Kreuzbau
+für `x86_64-pc-windows-gnu` geprüft, nicht in der Windows-VM gemessen. Der Server ist derselbe wie unter Linux (`rust/crates/halter/src/dienst.rs`);
+er arbeitet auf einem Strom mit Lesefrist (`strom.rs`: unter Linux der Socket, unter Windows `peerkanal::Verbindung` mit `lesefrist`) und auf
+einer Schicht der Platte (`speicher.rs`: unter Linux die Ablage der Person, unter Windows `ablage_windows.rs` mit `winsys`). Unter Linux ändert
+sich kein Verhalten; die Linux-Suite `tests/dienst.rs` besteht unverändert.
+
+| Teil | gebaut | Code |
+|---|---|---|
+| Annehmen | 64 Fäden warten je in `peerkanal::Server::annehmen` (`pipe::annehmen_pipe`, Quelle `pipe::Pipe`); ein Client, den die Liste durchlässt, bekommt das Hallo und wird mit seiner SID übergeben; einen abgewiesenen Client meldet `peerkanal` nur an seinen Haken (OPEN 42) | — |
+| Rolle (Stufe 2) | `pipe::SidRollen`: ohne SID, mit `appcontainer_sid`, mit `eingeschraenkt` nicht genau `false` (auch unmessbar) keine Rolle; Dienst-SID von `hub` oder `bruecke` diese Rolle als Vertreter; SID aus `konten` `oberflaeche`; jede andere SID keine Rolle | `halter.peer` |
+| Grenze (Stufe 2a) | `pipe::Grenze`: 16 offene Verbindungen je SID der Rolle `oberflaeche`, ab der Rolle und vor der ersten Zeile; die 17. bekommt die Zeile mit `id` `null` und wird geschlossen; Hub und Brücke ohne Grenze | `halter.zu_viele` |
+| Vertreter (Stufe 7, 15a) | `konto` nur vom Vertreter der Rolle `bruecke`, sonst Stufe 7; beim Vertreter fehlt es oder steht nicht in `konten`: Stufe 15a; danach gilt `konto` in den Stufen 16 und 17 und für `schluessel.vorhanden` | `halter.rolle`, `halter.vertreter` |
+| Übergabe | Kettenzeile `halter.anmeldung_uebergeben` vor der Wirkung (Dateien der Kette vorher mit eigener Liste, unten), dann `geheim\<SID>\.<name>.neu` mit `winsys::eigen_anlegen`, Inhalt mit LF, `FlushFileBuffers`, Umbenennen über den alten Namen; der Ordner des Kontos entsteht bei der ersten Übergabe mit `winsys::eigen_anlegen`; eine Kette, die sich nicht fortsetzen lässt, legt nichts ab | `halter.intern` |
+| Ablage lesen | bei jedem Einsatz neu: `modell.*` direkt in `geheim`, die übrigen Arten in `geheim\<SID>` je Konto aus `konten`; jede Datei mit `winsys::eigen_oeffnen` und `winsys::nicht_umgelenkt`, Form wie 2.3 | — |
+| Kette | vor jeder Zeile legt der Halter die Monatsdatei und `halter.anker.jsonl` mit `winsys::eigen_anlegen` an, wenn sie fehlen; der Schreiber von `formate` hängt dann an eine Datei mit eigener Liste an, und Schritt 3 nimmt sie beim nächsten Start an (OPEN 39, geschlossen) | `halter.kette_fehler` |
+| Modellliste | je Ziel und Konto in `modellwahl\<SID>\` (Entscheid des Orchestrators, 01.12.2026, zu OPEN 30), Ordner mit `winsys::eigen_anlegen` beim ersten Schreiben, Datei atomar wie die Übergabe; die Lese-ACE für die Konten ist nicht gebaut (OPEN 30) | `halter.modellwahl_fehler` |
+| Eigene Abfrage | je Konto aus `konten` mit dessen `anmeldung.copilot`, eigener Plan je Ziel und Konto; ohne Anmeldung keine Abfrage (Entscheid des Orchestrators, 01.12.2026, zu OPEN 35) | `halter.eigenabfrage` |
+| Offener Strom | beide Seiten lesen mit der Frist von 20 ms nacheinander (`strom::Warten::Takt`), weil die Pipe kein `poll` hat; unter Linux unverändert `poll` (OPEN 44) | wie Abschnitt 4 |
+| `modell.suche` | nicht gebaut: der Dienst liest keine Datei der Person, und die Pfade der Form sind Pfade von Unix (OPEN 27) | `halter.intern` |
+| Stop | `pipe::Haltesignal`; nach dem Signal nimmt kein Faden eine neue Verbindung, offene Aufrufe bekommen höchstens 8000 ms; ausgelöst wird es erst vom Dienstrahmen (OPEN 41) | Exit 0 |
+| Zeilen des Journals | auf die Fehlerausgabe mit dem Wortlaut von Linux, bis der Dienstrahmen das Ereignisprotokoll bringt (OPEN 34) | — |
+
+Tests im Bau: `tests/pipe.rs` (der Server über die Nähte auf jedem Unix-System: zwei Personen und die Grenze, Übergabe und Vertreter,
+Übergabe ohne Kette, Modellaufruf mit dem Token des genannten Kontos, offener Strom über den Weg der Pipe, Stop), `pipe::tests`,
+`ablage_windows::tests` (Übergabe, Gegenproben, Lesen nach Bereich und Konto, Kette besteht den nächsten Start, Modellliste je Konto),
+`strom::tests`, `kette::tests::die_zeile_der_uebergabe` und die 19 Fälle in `tests/faelle.rs`. Für die VM: `tests/pipe_windows.rs` (echte
+Pipe, `winsys` unter dem Konto der Person) und die Außentests W1, W12 und W13.
 
 ### 2.3 Linux (Fassung 1, Projektentscheid, 20.11.2026)
 
@@ -1728,7 +1766,8 @@ sechs mit Code, Abschnitt 4); keiner der bestehenden Fälle und keine Erwartung 
 für `bruecke`) und Stufe 14 (`ziel` in `halter.json`); welcher Code bei beiden oder keinem Feld fällt (Stufe 8 oder 9), prüft der
 Bau, weil das Schema die Stufen nicht trennt. Dazu kommen vier Fälle des Nachtrags N1 (zwei gültig, zwei mit
 `halter.pfad_verboten`, Abschnitt 4). Der Nachtrag Erststart bringt sieben Anfragen dazu (fünf mit `halter.pfad_verboten`, zwei
-gültig, Abschnitt 4). Mit den 15 Fällen `kw-*` (Nachtrag Start unter Windows; OPEN 38) sind es heute 217 Fälle (alt: 216, davor 202, davor 188).
+gültig, Abschnitt 4). Mit den 15 Fällen `kw-*` (Nachtrag Start unter Windows; OPEN 38) und den 19 Fällen der Übergabe und des Vertreters (Nachtrag Server
+unter Windows) sind es heute 236 Fälle (alt: 217, davor 216, davor 202, davor 188).
 
 **Fälle der Form `konfig` (Nachtrag Rolle aus der Gruppe).** 36 Fälle `k-*` (8 gültig, 28 mit `halter.konfig`; alt: 29, davon 7
 gültig; neu sind die sieben Fälle zu `erststart_antwortform`, Nachtrag Erststart) prüfen
@@ -1740,7 +1779,7 @@ Erwartung ändert sich. Den Bau prüft `rust/crates/halter/tests/faelle.rs` gege
 
 **Ausstehende Fälle (Nachtrag Halter unter Windows).** Die Fälle für Teile, die noch nicht gebaut sind, liegen in
 `faelle-ausstehend/` und `erwartet-ausstehend/`, in derselben Form wie `faelle/` und `erwartet/`. Grund: `rust/crates/halter/tests/faelle.rs`
-liest `faelle/` mit fester Zahl (217, davon 36 `k-*` und 15 `kw-*`; alt: 216 mit 14 `kw-*`, davor 202, davon 36 `k-*`); ein Fall für ungebauten Code machte die
+liest `faelle/` mit fester Zahl (236, davon 36 `k-*`, 15 `kw-*`, 10 der Übergabe und 9 `v-*`; alt: 217, davor 216 mit 14 `kw-*`, davor 202, davon 36 `k-*`); ein Fall für ungebauten Code machte die
 Tore rot. `pruefen.py` prüft beide Paare gleich und zählt sie getrennt. Mit dem Bau unter Windows wandern sie nach `faelle/`, und der
 Test zählt sie mit.
 
@@ -1752,11 +1791,13 @@ Regeln der Dienstnamen aus 2.2a; der Bau prüft sie mit `konfig::fuer_start_wind
 (`winsys`, Abschnitt 2.2a, „Stand des Baus“) und Außentest W11, weil das Fallformat keine Sicherheitsbeschreibung kennt. Der Fall
 `kw-konten-leer` (kein Konto) ist ungültig und endet in Schritt 2 mit 78; `kw-gut-62-konten` ist gültig, `kw-zu-viele-konten` hat 63 Konten (OPEN 38 geschlossen). alt: „`kw-gut-leer` ist als Form gültig; der Start endet damit heute in Schritt 4 (OPEN 38).“
 
-Heute ausstehend sind (alt: dazu die 14 Fälle `kw-*`):
+Heute ist kein Fall ausstehend (Nachtrag Server unter Windows). Mit dem Bau nach `faelle/` gewandert sind (alt: „Heute ausstehend sind“,
+davor dazu die 14 Fälle `kw-*`):
 
 - 10 Anfragen zu `anmeldung.uebergeben` (Abschnitt 4, 2 gültig, 8 mit Code).
 - 9 Anfragen zur Vertreter-Regel (Abschnitt 2.1, `v-*`: 3 gültig, 6 mit Code), mit `lage.aufrufer.vertreter` `true`, Rolle
-  `bruecke` und `lage.konfig.konten` (Liste der SIDs aus `konten`). Ohne `lage.konfig.konten` gilt eine leere Liste.
+  `bruecke` und `lage.konfig.konten` (Liste der SIDs aus `konten`). Ohne `lage.konfig.konten` gilt eine leere Liste; der Bau liest
+  sie in `tests/faelle.rs` als `Sicht::konten`.
 
 `pruefen.py` kennt dafür die Op `anmeldung.uebergeben`, die Stufen 2a (nur als Code), 7 mit `konto`, 13 für die Übergabe und 15a.
 Keiner der übrigen Fälle in `faelle/` und keine Erwartung ändert sich (alt: „Keiner der 202 Fälle“).
@@ -1911,7 +1952,14 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     nie an einem Ordner, den eine Person vorher angelegt hat. Bis dahin endet ein solcher Start fail closed mit Exit 78.
 29. **Form der SIDs auf Rechnern der Firma.** Die Muster `S-1-5-21-…` und `S-1-12-1-…` (Abschnitt 2.2a) sind hergeleitet. Messweg:
     `whoami /user` auf einem Rechner der Firma, nur das Präfix und die Zahl der Teilzahlen.
-30. **Leser der Modellliste unter Windows.** „Lauf starten“ und der Dienst lesen die Liste als Person; der Ordner `modellwahl\` hat
+30. **Leser der Modellliste unter Windows.** Entschieden am 01.12.2026 (Entscheid des Orchestrators: „Lese-ACE für die Konten aus
+    konten, Liste je Ziel und Konto. Ja.“). Gebaut ist die Liste je Ziel und Konto in `modellwahl\<SID>\` (Nachtrag Server unter
+    Windows). Nicht gebaut ist die Lese-ACE: `winsys` hat keine Funktion, die einen eigenen Ordner mit einem weiteren lesenden Eintrag
+    anlegt, und eine solche braucht `unsafe` im Teil von `winsys` für Windows und dessen eigene Prüfung. Bis dahin liest die Person die
+    Liste nicht. Vorschlag: `winsys::eigen_anlegen_mit_leser(pfad, art, leser)` (Besitzer die eigene SID, geschützt, Vollzugriff eigen,
+    Lesen und Durchqueren für `leser`, nicht vererbt auf Dateien außer Lesen) als eigener Schritt mit eigener Prüfung von `winsys`; der Halter legt damit
+    `modellwahl\<SID>\` an, und die Leser prüfen Besitzer Dienst-SID und kein Schreibrecht für andere. alt: „**Leser der Modellliste unter
+    Windows.** „Lauf starten“ und der Dienst lesen die Liste als Person; der Ordner `modellwahl\` hat
     nach 2.2a nur das Dienstkonto. Vorschlag: Der Halter legt `modellwahl\` mit einer zweiten ACE an, Lesen für jedes Konto aus
     `konten`, und die Leser prüfen Besitzer Dienst-SID und kein Schreibrecht für andere. Die Dateien tragen kein Geheimnis
     (Abschnitt 4). Dazu: Unter Windows gibt es je Ziel mehrere Anmeldungen, eine je Konto; ob die Liste je Ziel und Konto liegt, ist
@@ -1931,7 +1979,9 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     es in Fassung 1 nicht“ (Abschnitt 2.1, mit `alt:`); B1 bis B4 bleiben. Vorschlag: so bestätigen.
 34. **Ereignis-ID und Typ.** Abschnitt 2.2a schlägt eine Ereignis-ID für alle Zeilen vor, Typ Fehler beim Abbruch des Starts, sonst
     Warnung. Entscheid mit dem Dienstrahmen (Plan, H-W2).
-35. **Eigene Abfrage und Token unter Windows.** Abschnitt 4, „Eigene Abfrage“, liest `anmeldung.copilot` der eigenen Ablage, also der
+35. **Eigene Abfrage und Token unter Windows. Geschlossen am 01.12.2026** (Entscheid des Orchestrators: „Eigene Abfrage je Konto, sonst
+    nicht abfragen. Ja.“; gebaut im Nachtrag Server unter Windows: je Konto aus `konten` mit dessen `anmeldung.copilot`, eigener Plan je
+    Ziel und Konto, Liste je Ziel und Konto). alt: „Abschnitt 4, „Eigene Abfrage“, liest `anmeldung.copilot` der eigenen Ablage, also der
     Kennung des Halters. Unter Windows hat das Dienstkonto keine eigene Anmeldung, sondern es gibt eine je Person. Vorschlag: eigene
     Abfrage je Konto mit dessen Anmeldung, zusammen mit OPEN 30; bis zum Entscheid fragt der Halter unter Windows nicht selbst ab.
 36. **Art `halter.anmeldung_uebergeben` im Register von Vertrag 5.** Erledigt am 01.12.2026 (Entscheid des Orchestrators): Vertrag 5
@@ -1947,14 +1997,37 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     `konten` hat unter Windows 1 bis 62 Einträge (64 Erlaubnisse von `peerkanal` minus die zwei Dienstkonten); ein leeres `konten`
     ist ein Fehler der Konfiguration, Exit 78 `halter.konfig`; `peerkanal` bleibt bei 1 bis 64. Fälle: `kw-konten-leer` (78),
     `kw-gut-62-konten` (gültig), `kw-zu-viele-konten` (63, ungültig). alt: „**Zahl der Erlaubnisse an der Pipe (Nachtrag Start unter Windows).** `peerkanal` nimmt 1 bis 64 Erlaubnisse (`rust/crates/peerkanal/src/vorgabe.rs`). Abschnitt 2.2a erlaubt bis zu 64 Konten und zwei Rollen, also bis zu 66, und ein leeres `konten` mit leerem `rollen` (Fall `kw-gut-leer`: „der Start gelingt“). Der Bau endet in beiden Fällen in Schritt 4 mit 70 `halter.intern` (fail closed). Vorschlag: `konten` unter Windows auf 62 begrenzen (Schritt 2, Exit 78) und für den leeren Fall in `peerkanal` null Erlaubnisse zulassen (dann nimmt die Pipe niemanden an) oder den Fall `kw-gut-leer` als Start mit 78 umschreiben.“
-39. **Kettendateien unter Windows (Nachtrag Start unter Windows).** Schritt 3 verlangt für jede Datei `halter*.jsonl` die eigene Liste ohne
+39. **Kettendateien unter Windows (Nachtrag Start unter Windows). Geschlossen am 01.12.2026** (Entscheid des Orchestrators: „wie
+    beschrieben in H-W4“; gebaut im Nachtrag Server unter Windows): Vor jeder Zeile legt der Halter die Monatsdatei und
+    `halter.anker.jsonl` mit `winsys::eigen_anlegen` an, wenn sie fehlen; der Schreiber von `formate` öffnet dann eine vorhandene Datei mit
+    eigener Liste. Test im Bau: `ablage_windows::tests::die_kette_besteht_den_naechsten_start` (mit Gegenprobe ohne Vorbereitung); in der
+    VM `tests/pipe_windows.rs` und Außentest der Liste (VM-Block H-W3/H-W4). Die Zeile im Ereignisprotokoll bleibt bei OPEN 34. alt:
+    „Schritt 3 verlangt für jede Datei `halter*.jsonl` die eigene Liste ohne
     vererbten Eintrag (`winsys::eigen_oeffnen`). Eine Datei, die ein Schreiber mit `CreateFileW` ohne eigene Beschreibung im Ordner
     `protokoll` anlegt, erbt den Eintrag `(OI)(CI)` des Ordners und fiele beim nächsten Start durch (hergeleitet aus der Vererbung unter
     NTFS). Vorschlag: Der Schreiber der Kette unter Windows (Plan, H-W4) legt jede neue Datei mit `winsys::eigen_anlegen` an. Dazu kommt die
     Zeile im Ereignisprotokoll: Bis zum Dienstrahmen (H-W2) schreibt der Halter die Zeile eines Abbruchs auf die Fehlerausgabe.
-40. **Stand nach Schritt 4 (Nachtrag Start unter Windows).** Ohne Server endet der Halter unter Windows nach Schritt 4 mit 70
+40. **Stand nach Schritt 4 (Nachtrag Start unter Windows). Geschlossen am 01.12.2026** (Entscheid des Orchestrators: „wie beschrieben in
+    H-W4“): Nach Schritt 4 läuft der Server über die Pipe (Nachtrag Server unter Windows). alt: „Ohne Server endet der Halter unter Windows nach Schritt 4 mit 70
     `halter.intern`. Ein Abbruch in einem früheren Schritt mit 70 (eigene SID, `%ProgramData%`) ist davon in der Zeile nicht zu unterscheiden.
     Vorschlag: so lassen; der Server (H-W4) ersetzt das Ende nach Schritt 4.
+41. **Haltesignal unter Windows (Nachtrag Server unter Windows).** Der Server hält über die Naht `pipe::Haltesignal`: Nach dem Signal nimmt
+    kein Faden eine neue Verbindung, offene Aufrufe bekommen höchstens 8000 ms, dann endet der Halter mit Exit 0. Ausgelöst wird das Signal
+    erst vom Dienstrahmen (Plan, Schritt H-W2) bei Stop und Shutdown; bis dahin setzt im ausgelieferten Bau nichts die Flagge, und
+    der Halter endet mit seinem Prozess. Vorschlag: Der Dienstrahmen ruft `annehmen_pipe` in seinem Dienstfaden und setzt die Flagge in
+    seinem Handler; `SERVICE_RUNNING` meldet er vor dem Aufruf.
+42. **Abgewiesene Clients der Pipe (Nachtrag Server unter Windows).** Einen Client, den die Liste von `peerkanal` abweist (etwa ein Agent
+    im App-Container), meldet die Bibliothek als Ereignis an ihren Haken; der Halter schreibt dafür heute keine Zeile, weder in die Kette
+    noch ins Ereignisprotokoll. Vorschlag: mit dem Dienstrahmen eine Zeile im Ereignisprotokoll (Quelle `wb-halter`) mit dem Grund des
+    Ereignisses, ohne SID; eine Kettenzeile nur, wenn Vertrag 5 eine Art dafür führt.
+43. **`anmeldung.uebergeben` unter Linux und macOS (Nachtrag Server unter Windows).** Die Op gehört zur gemeinsamen Schnittstelle; der Bau
+    prüft sie auf jedem System nach Abschnitt 7 und legt sie nur unter Windows ab. Unter Linux antwortet eine gültige Übergabe der
+    Oberfläche darum `halter.intern` ohne Kettenzeile (alt, vor diesem Bau: `halter.op_unbekannt`). Vorschlag: so lassen, bis OPEN 18
+    entscheidet, ob Schritt II die Op nutzt.
+44. **Offener Strom über die Pipe (Nachtrag Server unter Windows).** Die Pipe hat kein `poll`. Darum lesen beide Seiten eines offenen
+    Stroms nacheinander mit einer Frist von 20 ms; ein Byte wartet so höchstens etwa 40 ms, und ein ruhender Strom weckt den Faden alle
+    20 ms (hergeleitet, nicht gemessen). Vorschlag: in der VM Latenz und Last bei 32 offenen Strömen messen; reicht es nicht, ein Faden je
+    Richtung mit überlappendem Lesen in `peerkanal`.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench`.
