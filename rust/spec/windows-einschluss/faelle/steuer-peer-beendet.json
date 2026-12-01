@@ -1,0 +1,8 @@
+{
+ "beschreibung": "der Prozess ist beendet, sein Objekt besteht noch",
+ "form": "steuer",
+ "text": "{\"op\": \"peer\", \"pid\": 4242}\n",
+ "lage": {
+  "peer": "beendet, Exitcode nicht STILL_ACTIVE"
+ }
+}

@@ -1,0 +1,8 @@
+{
+ "beschreibung": "pid eines Prozesses im Job des Laufs einer anderen Person",
+ "form": "steuer",
+ "text": "{\"op\": \"peer\", \"pid\": 4242}\n",
+ "lage": {
+  "peer": "Prozess im Job eines Laufs einer anderen Person"
+ }
+}

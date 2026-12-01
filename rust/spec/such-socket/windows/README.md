@@ -177,6 +177,9 @@ die Pipe, mit dem Job als entscheidendem Teil:
 - Statt `PR_SET_DUMPABLE` gilt: Der Such-Prozess läuft als Person mit mittlerer Integrität außerhalb des AppContainers.
   Ein Prozess im AppContainer öffnet ihn nicht (`OpenProcess` scheitert mit Fehler 5; hergeleitet, W1).
   Vault, Einstellungsdatei und Protokoll liegen außerhalb der Freigaben des Containers.
+- **Keine Abschirmung gegen Kernabbilder.** Die Regel „Abschirmung über `kernabbild`“ aus Vertrag 4 gilt unter Windows
+  nicht: `kernabbild` hat dort keinen Bau, und `rangkern sitzung` ruft den Schritt nicht auf. Ein Absturzabbild des
+  Such-Prozesses (Windows-Fehlerberichterstattung) kann damit Teile des Vault enthalten. Siehe Offen 6.
 
 ## 6. `such-mcp` unter Windows
 
@@ -295,6 +298,10 @@ der braucht einen echten Lauf.
    baut das Projekt.
 5. Unter Linux und macOS spricht der Such-Prozess heute ohne Hallo. Nutzt er dort `peerkanal`, ändern sich Vertrag 4 und
    seine Fälle (Hallo vor der ersten Zeile). Das entscheidet Vault mit dem Bau.
+6. **Kernabbilder unter Windows.** Der Such-Prozess hat unter Windows keine Abschirmung gegen Absturzabbilder
+   (Abschnitt 5). Vertrag `dienst`, Abschnitt 16, nennt den Ausschluss aus der Windows-Fehlerberichterstattung offen; die
+   Regel gehört in den Vertrag `windows-einschluss`. Sobald sie steht, gilt sie auch für `rangkern sitzung`, als erster
+   Schritt wie unter Linux und macOS. Bis dahin gilt die Zusage „kein Kernabbild“ nur unter Linux und macOS.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain`.

@@ -1,0 +1,8 @@
+{
+ "beschreibung": "die zweite Abfrage der Tabelle nennt einen anderen Besitzer",
+ "form": "steuer",
+ "text": "{\"op\": \"peer\", \"tcp\": {\"lokal\": 41001, \"fern\": 50123}}\n",
+ "lage": {
+  "verbindung": "erste Abfrage 4242, zweite Abfrage 4243"
+ }
+}

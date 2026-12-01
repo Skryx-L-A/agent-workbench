@@ -17,9 +17,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use crate::antwort::{Antwort, Code, Zustand};
-use crate::form::{Anfrage, Ordner, Sitzung};
+use crate::form::{Anfrage, Ordner, Peer, Sitzung};
 use crate::steuerpipe::{Aufrufer, Bediener};
-use crate::tabelle::{Schluessel, Tabelle, Uhr};
+use crate::tabelle::{Schluessel, Tabelle};
 
 /// How long `lauf_zustand` waits for the confirmation of `leer` while the run is `offen` (contract `dienst`, 21a point 13 (k)).
 pub const ZUSTAND_WARTEN: Duration = Duration::from_secs(1);
@@ -36,6 +36,13 @@ pub const JOB_GRENZEN: u32 = 0x0000_2000;
 /// The bits a limit of the security job must never have: `BREAKAWAY_OK` and `SILENT_BREAKAWAY_OK`.
 pub const JOB_VERBOTEN: u32 = 0x0000_0800 + 0x0000_1000;
 
+/// The most projects of one person (finding K2, decision of the orchestrator, 01.12.2026). Every project holds a lasting block
+/// of its SID and an entry in the loopback list of the whole machine, which the helper reads and writes whole on every change;
+/// without a limit any interactive user could make the list grow without end. A person works on a few dozen projects at most
+/// (derived, not measured); a further project needs `projekt_loeschen` of an old one first. A request over the limit is
+/// `dienst.grenze`, and nothing changes.
+pub const PROJEKTE_JE_PERSON: usize = 32;
+
 /// The name of the one capability of the agent (decision of the orchestrator, 30.11.2026): its SID comes from
 /// `DeriveCapabilitySidsFromName`. The agent carries exactly this capability and no other.
 pub const FAEHIGKEIT: &str = "werkbankEinschluss";
@@ -46,6 +53,11 @@ pub const RECHTE_AGENT: u32 = 0x0000_1101;
 /// The rights of the service on the caller of `lauf_start` (the starter of the form `geerbt`): `SYNCHRONIZE` (its end ends the
 /// run) and `PROCESS_QUERY_LIMITED_INFORMATION`.
 pub const RECHTE_AUFRUFER: u32 = 0x0010_1000;
+/// The rights of the service on a peer (stage 15): `PROCESS_QUERY_LIMITED_INFORMATION` only, enough for the exit code, the start
+/// time, `IsProcessInJob` and the token. It must lie within the rights the list of the agent gives the service
+/// ([`RECHTE_AGENT`]); `SYNCHRONIZE` is not among them (measured in the Windows VM, 01.12.2026: with `0x101000` the service
+/// could not open the agent, and every `peer` was `dienst.peer_unbekannt`). Never more (`RECHTE_VERBOTEN`).
+pub const RECHTE_PEER: u32 = 0x0000_1000;
 /// Rights the service never asks for on a process of the person: `PROCESS_QUERY_INFORMATION` (`0x400`), `PROCESS_VM_READ`
 /// (`0x10`) and `PROCESS_DUP_HANDLE` (`0x40`).
 pub const RECHTE_VERBOTEN: u32 = 0x0400 + 0x0010 + 0x0040;
@@ -73,6 +85,8 @@ pub struct Prozessdaten {
     pub start: u64,
     /// Whether the process lies in a job.
     pub im_job: bool,
+    /// Whether it still runs (exit code `STILL_ACTIVE`).
+    pub lebt: bool,
 }
 
 /// What the token of an opened process says (`OpenProcessToken` with `TOKEN_QUERY`). Only the token of the agent is read: the
@@ -117,6 +131,12 @@ pub trait System {
     fn hoerer(&self, port: u16) -> Option<Hoerer>;
     /// The processes in `job`; `None` if the list cannot be read.
     fn job_pids(&self, job: &Self::Job) -> Option<Vec<u32>>;
+    /// The owners of the TCP connections on the loopback in the state `ESTABLISHED` from the local port `quelle` to the remote
+    /// port `ziel`, both ends on `127.0.0.1` (V4) or both on `::1` (V6), from the tables V4 and V6 together; `None` if a table
+    /// cannot be read. Each call reads the tables anew.
+    fn verbindung(&self, quelle: u16, ziel: u16) -> Option<Vec<u32>>;
+    /// Whether the opened process lies in `job` (`IsProcessInJob`); `None` if the question fails.
+    fn im_job(&self, griff: &Self::Griff, job: &Self::Job) -> Option<bool>;
     /// Makes a security job with [`JOB_GRENZEN`], assigns the agent to it, reports its emptying with the key `id`
     /// ([`Kern::null_gemeldet`]) and the end of the caller ([`Kern::aufrufer_beendet`]).
     fn job(&self, agent: Self::Griff, aufrufer: Self::Griff, id: u64) -> Option<Self::Job>;
@@ -129,19 +149,31 @@ pub trait System {
 }
 
 /// The state behind the lock.
-struct Stand<U: Uhr, J> {
+struct Stand<J> {
     /// The projects: the person and the folder key, with the `AppContainer` SID.
     projekte: BTreeMap<(String, Ordner), String>,
-    tabelle: Tabelle<U, J>,
+    tabelle: Tabelle<J>,
     naechste: u64,
 }
 
 /// The core of the service: the system and the state.
-pub struct Kern<S: System, U: Uhr> {
+pub struct Kern<S: System> {
     system: S,
-    stand: Mutex<Stand<U, S::Job>>,
+    stand: Mutex<Stand<S::Job>>,
     /// Decision EP3: only the test build (feature `ohne_filter`) answers `projekt_neu` with success without the network limit.
     ohne_filter: bool,
+}
+
+/// The one owner of a connection ([`System::verbindung`]): `None` without an owner or with two different ones.
+#[must_use]
+pub fn einziger(besitzer: &[u32]) -> Option<u32> {
+    let erster = *besitzer.first()?;
+    besitzer.iter().all(|p| *p == erster).then_some(erster)
+}
+
+/// The number of projects of the person `nutzer`.
+fn projekte_der_person(projekte: &BTreeMap<(String, Ordner), String>, nutzer: &str) -> usize {
+    projekte.keys().filter(|(n, _)| n == nutzer).count()
 }
 
 /// The check of the agent (stage 12): suspended, with the `AppContainer` SID of the project and exactly the capability
@@ -202,14 +234,24 @@ pub fn port_passt(h: &Hoerer, mut passt: impl FnMut(u32) -> bool) -> bool {
     !h.v4.is_empty() && !h.v6.is_empty() && h.v4.iter().chain(&h.v6).all(|p| passt(*p))
 }
 
-impl<S: System, U: Uhr> Kern<S, U> {
-    /// A core with the system `system`, the clock `uhr` and the decision EP3 (`ohne_filter`: the test build).
-    pub fn neu(system: S, uhr: U, ohne_filter: bool) -> Self {
+/// The key of a run in the table: the user SID of the caller and the session (finding K1, decision of the orchestrator): a
+/// caller never reaches the run of another person, and the same session name of two persons gives two runs.
+#[must_use]
+pub fn schluessel(aufrufer: &Aufrufer, sitzung: &Sitzung) -> Schluessel {
+    Schluessel {
+        nutzer: aufrufer.sid.clone(),
+        sitzung: sitzung.clone(),
+    }
+}
+
+impl<S: System> Kern<S> {
+    /// A core with the system `system` and the decision EP3 (`ohne_filter`: the test build).
+    pub fn neu(system: S, ohne_filter: bool) -> Self {
         Self {
             system,
             stand: Mutex::new(Stand {
                 projekte: BTreeMap::new(),
-                tabelle: Tabelle::neu(uhr),
+                tabelle: Tabelle::neu(),
                 naechste: 1,
             }),
             ohne_filter,
@@ -242,7 +284,7 @@ impl<S: System, U: Uhr> Kern<S, U> {
     }
 
     /// The lock of the state; a thread that panicked with it leaves a state that is still whole (each change is one call).
-    fn stand(&self) -> MutexGuard<'_, Stand<U, S::Job>> {
+    fn stand(&self) -> MutexGuard<'_, Stand<S::Job>> {
         self.stand
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -257,10 +299,31 @@ impl<S: System, U: Uhr> Kern<S, U> {
             .system
             .projekt_sid(&aufrufer.sid, ordner)
             .ok_or(Code::Intern)?;
-        self.stand()
-            .projekte
-            .insert((aufrufer.sid.clone(), ordner.clone()), sid.clone());
+        let schluessel = (aufrufer.sid.clone(), ordner.clone());
+        let mut st = self.stand();
+        // K2: a project the person has already is no new one; a new one only below the limit of the person
+        if !st.projekte.contains_key(&schluessel)
+            && projekte_der_person(&st.projekte, &aufrufer.sid) >= PROJEKTE_JE_PERSON
+        {
+            return Err(Code::Grenze);
+        }
+        st.projekte.insert(schluessel, sid.clone());
         Ok(Antwort::Projekt { sid })
+    }
+
+    /// `projekt_loeschen` (finding K2): only the project of the caller under its own user SID, found by the raw folder key; a
+    /// key of another person, or a project that is gone, changes nothing and is success (repeatable). Stage 14 while a run of
+    /// this person in this folder is `offen`. The delivered build has no helper yet (step N2) and stays fail closed.
+    fn projekt_loeschen(&self, ordner: &Ordner, aufrufer: &Aufrufer) -> Result<Antwort, Code> {
+        if !self.ohne_filter {
+            return Err(Code::Intern);
+        }
+        let mut st = self.stand();
+        if st.tabelle.lauf_lebt(&aufrufer.sid, ordner) {
+            return Err(Code::LaufLebt);
+        }
+        st.projekte.remove(&(aufrufer.sid.clone(), ordner.clone()));
+        Ok(Antwort::Ok)
     }
 
     fn lauf_start(
@@ -271,12 +334,9 @@ impl<S: System, U: Uhr> Kern<S, U> {
         ports: &[u16],
         aufrufer: &Aufrufer,
     ) -> Result<Antwort, Code> {
-        let schluessel = Schluessel {
-            nutzer: aufrufer.sid.clone(),
-            sitzung: sitzung.clone(),
-        };
+        let schluessel = schluessel(aufrufer, sitzung);
         let (projekt, jobs) = {
-            let mut st = self.stand();
+            let st = self.stand();
             let projekt = st
                 .projekte
                 .get(&(aufrufer.sid.clone(), ordner.clone()))
@@ -284,6 +344,10 @@ impl<S: System, U: Uhr> Kern<S, U> {
                 .ok_or(Code::ProjektUnbekannt)?;
             if st.tabelle.besteht(&schluessel) {
                 return Err(Code::SitzungBesteht);
+            }
+            // W6: an entry lives until `lauf_ende` or the end of its caller; a person holds a limited number of them
+            if st.tabelle.person_voll(&aufrufer.sid) {
+                return Err(Code::Grenze);
             }
             (projekt, st.tabelle.offene_jobs())
         };
@@ -344,17 +408,19 @@ impl<S: System, U: Uhr> Kern<S, U> {
         };
         let job = Arc::new(self.system.job(g_griff, a_griff, id).ok_or(Code::Intern)?);
         // the change: a session or a port taken meanwhile refuses it, and the job ends with the agent
-        self.stand()
-            .tabelle
-            .eintragen(schluessel, ordner.clone(), ports.to_vec(), id, job)?;
+        self.stand().tabelle.eintragen(
+            schluessel,
+            ordner.clone(),
+            ports.to_vec(),
+            id,
+            agent.start,
+            job,
+        )?;
         Ok(Antwort::Ok)
     }
 
     fn lauf_zustand(&self, sitzung: &Sitzung, aufrufer: &Aufrufer) -> Result<Antwort, Code> {
-        let schluessel = Schluessel {
-            nutzer: aufrufer.sid.clone(),
-            sitzung: sitzung.clone(),
-        };
+        let schluessel = schluessel(aufrufer, sitzung);
         let mut gewartet = Duration::ZERO;
         loop {
             let faellig = self.stand().tabelle.zu_bestaetigen(&schluessel);
@@ -398,14 +464,74 @@ impl<S: System, U: Uhr> Kern<S, U> {
     }
 
     fn lauf_ende(&self, sitzung: &Sitzung, aufrufer: &Aufrufer) -> Result<Antwort, Code> {
-        let schluessel = Schluessel {
-            nutzer: aufrufer.sid.clone(),
-            sitzung: sitzung.clone(),
-        };
+        let schluessel = schluessel(aufrufer, sitzung);
         let (_, job) = self.stand().tabelle.beenden(&schluessel)?;
         // outside the lock: every process of the job ends, and the job closes when its last clone goes
         self.system.beenden(&job);
         Ok(Antwort::Ok)
+    }
+
+    /// `peer` (stage 15, Nachtrag 01.12.2026): only reading, and the lock of the state only to copy the open runs of the caller,
+    /// never during a call of the system (risk R-P1). With `tcp`, `lokal` is the port of the caller and `fern` the port of the
+    /// other side: the peer owns the connection from `fern` to `lokal`. The tables are read once before and once after the
+    /// process is opened, with the same one owner (against a pid freed and given anew in between). The peer still runs, lies in
+    /// the job of exactly one open run of the person of the caller, started not before its agent, and its token carries the
+    /// `AppContainer` SID of the project of that run and the user SID of the caller. Anything else is `dienst.peer_unbekannt`.
+    fn peer(&self, frage: Peer, aufrufer: &Aufrufer) -> Result<Antwort, Code> {
+        let unbekannt = Code::PeerUnbekannt;
+        let besitzer = |lokal: u16, fern: u16| -> Result<Option<u32>, Code> {
+            let b = self.system.verbindung(fern, lokal).ok_or(Code::Intern)?;
+            Ok(einziger(&b))
+        };
+        let pid = match frage {
+            Peer::Tcp { lokal, fern } => besitzer(lokal, fern)?.ok_or(unbekannt)?,
+            Peer::Pid(pid) => pid,
+        };
+        let (griff, daten) = self.system.oeffnen(pid, RECHTE_PEER).ok_or(unbekannt)?;
+        if let Peer::Tcp { lokal, fern } = frage {
+            // the second table, with the process held: it must still own the connection
+            if besitzer(lokal, fern)? != Some(pid) {
+                return Err(unbekannt);
+            }
+        }
+        if !daten.lebt {
+            return Err(unbekannt);
+        }
+        // the copy of the open runs of this person; the lock goes before the system is asked
+        let laeufe: Vec<_> = {
+            let st = self.stand();
+            st.tabelle
+                .offene_laeufe(&aufrufer.sid)
+                .into_iter()
+                .filter_map(|l| {
+                    let sid = st.projekte.get(&(l.nutzer.clone(), l.ordner.clone()))?;
+                    Some((l, sid.clone()))
+                })
+                .collect()
+        };
+        let mut treffer = None;
+        for (lauf, sid) in laeufe {
+            if self.system.im_job(&griff, &lauf.job).ok_or(Code::Intern)? {
+                if treffer.is_some() {
+                    return Err(unbekannt);
+                }
+                treffer = Some((lauf, sid));
+            }
+        }
+        let (lauf, sid) = treffer.ok_or(unbekannt)?;
+        let token = self.system.token(&griff).ok_or(unbekannt)?;
+        if daten.start < lauf.start
+            || token.appcontainer.as_deref() != Some(sid.as_str())
+            || token.nutzer != aufrufer.sid
+        {
+            return Err(unbekannt);
+        }
+        Ok(Antwort::Peer {
+            pid,
+            start: daten.start,
+            sid,
+            sitzung: lauf.sitzung.as_str().to_owned(),
+        })
     }
 
     /// The completion port of the job of the run `id` reported that it has no active process (`JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO`).
@@ -417,13 +543,18 @@ impl<S: System, U: Uhr> Kern<S, U> {
     }
 
     /// The caller of `lauf_start` of the run `id` ended: the service ends the run (the job closes, its processes end, the
-    /// permissions go), whatever its checks said (decision of the orchestrator, 30.11.2026). A run that is `leer` stays `leer`.
+    /// permissions go), whatever its checks said (decision of the orchestrator, 30.11.2026), and removes its entry in any
+    /// state, since nobody asks for it any more (finding W6, decision of the orchestrator, 01.12.2026).
     pub fn aufrufer_beendet(&self, id: u64) {
-        self.schliessen(id);
+        let weg = self.stand().tabelle.aufrufer_weg(id);
+        if let Some((Zustand::Offen, job)) = weg {
+            // outside the lock: every process of the job ends, and the job closes with its last clone
+            self.system.beenden(&job);
+        }
     }
 }
 
-impl<S: System, U: Uhr> Bediener for Kern<S, U> {
+impl<S: System> Bediener for Kern<S> {
     fn antworten(&self, anfrage: &Anfrage, aufrufer: &Aufrufer) -> Antwort {
         let aus = match anfrage {
             Anfrage::ProjektNeu { ordner } => self.projekt_neu(ordner, aufrufer),
@@ -435,8 +566,8 @@ impl<S: System, U: Uhr> Bediener for Kern<S, U> {
             } => self.lauf_start(ordner, sitzung, *pid, ports, aufrufer),
             Anfrage::LaufZustand { sitzung } => self.lauf_zustand(sitzung, aufrufer),
             Anfrage::LaufEnde { sitzung } => self.lauf_ende(sitzung, aufrufer),
-            // `projekt_loeschen` comes with the helper (step N2), `peer` with step G4: until then fail closed
-            Anfrage::ProjektLoeschen { .. } | Anfrage::Peer(_) => Err(Code::Intern),
+            Anfrage::ProjektLoeschen { ordner } => self.projekt_loeschen(ordner, aufrufer),
+            Anfrage::Peer(frage) => self.peer(*frage, aufrufer),
         };
         aus.unwrap_or_else(Antwort::Fehler)
     }

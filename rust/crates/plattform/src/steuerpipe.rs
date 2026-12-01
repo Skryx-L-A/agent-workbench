@@ -120,6 +120,8 @@ pub enum Ausgang {
     },
     /// No line within [`LESEFRIST`]: closed without an answer.
     Frist,
+    /// The person of the caller holds its share of the places ([`VERBINDUNGEN_JE_PERSON`]): closed without an answer.
+    Person,
     /// The client closed before the LF, or a read failed: closed without an answer.
     Abbruch,
 }
@@ -135,10 +137,25 @@ pub trait Bediener {
 /// one person with silent connections holds at most these places, and another session is still served.
 pub const VERBINDUNGEN_JE_SITZUNG: usize = 16;
 
-/// The places of the connections: at most [`VERBINDUNGEN_MAX`] in all and [`VERBINDUNGEN_JE_SITZUNG`] per session of clients.
+/// The most connections of one person that are served at the same time after their line was read (finding W5, decision of the
+/// orchestrator, 01.12.2026): the user SID of the caller is known only after the read (the impersonation needs a read before),
+/// so this limit holds from then on, until the connection ends. A person whose requests are slow (`lauf_zustand` waits up to
+/// 1 s) thus holds at most 8 of the 64 places, also over several sessions of clients.
+pub const VERBINDUNGEN_JE_PERSON: usize = 8;
+
+/// The places of the connections: at most [`VERBINDUNGEN_MAX`] in all and [`VERBINDUNGEN_JE_SITZUNG`] per session of clients,
+/// and after the read at most [`VERBINDUNGEN_JE_PERSON`] per user SID.
 #[derive(Debug, Default)]
 pub struct Plaetze {
     belegt: std::sync::Mutex<std::collections::BTreeMap<u32, usize>>,
+    personen: std::sync::Mutex<std::collections::BTreeMap<String, usize>>,
+}
+
+/// One place of a person taken after the read; it is given back when dropped.
+#[derive(Debug)]
+pub struct PersonPlatz<'a> {
+    plaetze: &'a Plaetze,
+    sid: String,
 }
 
 /// One taken place; it is given back when dropped (also when the thread of the connection panics).
@@ -165,6 +182,27 @@ impl Plaetze {
     #[must_use]
     pub fn sitzung_voll(&self, sitzung: u32) -> bool {
         self.belegt().get(&sitzung).copied().unwrap_or(0) >= VERBINDUNGEN_JE_SITZUNG
+    }
+
+    fn personen(&self) -> std::sync::MutexGuard<'_, std::collections::BTreeMap<String, usize>> {
+        self.personen
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Takes a place of the person `sid` for a connection whose line was read; `None` when the person holds its share.
+    #[must_use]
+    pub fn person_nehmen(&self, sid: &str) -> Option<PersonPlatz<'_>> {
+        let mut b = self.personen();
+        let eigene = b.get(sid).copied().unwrap_or(0);
+        if eigene >= VERBINDUNGEN_JE_PERSON {
+            return None;
+        }
+        b.insert(sid.to_owned(), eigene + 1);
+        Some(PersonPlatz {
+            plaetze: self,
+            sid: sid.to_owned(),
+        })
     }
 
     /// Takes a place for a connection of the session `sitzung`; `None` when the session holds its share or all are taken.
@@ -196,16 +234,30 @@ impl Drop for Platz<'_> {
     }
 }
 
+impl Drop for PersonPlatz<'_> {
+    fn drop(&mut self) {
+        let mut b = self.plaetze.personen();
+        if let Some(n) = b.get_mut(&self.sid) {
+            *n -= 1;
+            if *n == 0 {
+                b.remove(&self.sid);
+            }
+        }
+    }
+}
+
 /// Serves one connection: reads one line within [`LESEFRIST`], then measures the caller, then answers once.
 ///
 /// The order is fixed: the caller is measured only after the bytes of the request are read (under Windows the impersonation
 /// fails before, error 1368). A line that breaks stage 1 or 2 while it is read is answered with its code as well; the caller is
 /// measured first in that case too, so every answer comes after the measurement. Without a byte, or without a LF before the end
-/// of the connection or the deadline, there is no answer.
+/// of the connection or the deadline, there is no answer. A caller whose person holds [`VERBINDUNGEN_JE_PERSON`] places of
+/// `plaetze` gets no answer either (finding W5); its place is held until the answer is written.
 pub fn bedienen<V: Verbindung, B: Bediener + ?Sized>(
     v: &mut V,
     bediener: &B,
     beginn: Instant,
+    plaetze: &Plaetze,
 ) -> Ausgang {
     let bis = beginn + LESEFRIST;
     let mut leser = Leser::neu();
@@ -222,6 +274,13 @@ pub fn bedienen<V: Verbindung, B: Bediener + ?Sized>(
         }
     };
     let aufrufer = v.aufrufer().ok();
+    let _platz = match &aufrufer {
+        Some(a) => match plaetze.person_nehmen(&a.sid) {
+            Some(p) => Some(p),
+            None => return Ausgang::Person,
+        },
+        None => None,
+    };
     let antwort = match (&aufrufer, gelesen) {
         (None, _) => Antwort::Fehler(Code::Intern),
         (Some(_), Err(code)) => Antwort::Fehler(code),
@@ -381,7 +440,7 @@ mod tests {
     #[test]
     fn erst_lesen_dann_der_aufrufer() {
         let mut v = Attrappe::neu(&[b"{\"op\":\"lauf_ende\",", b"\"sitzung\":\"s-1\"}\n"]);
-        let aus = bedienen(&mut v, &Intern, jetzt());
+        let aus = bedienen(&mut v, &Intern, jetzt(), &Plaetze::default());
         assert_eq!(v.schritte, ["lesen", "lesen", "aufrufer", "schreiben"]);
         assert_eq!(
             aus,
@@ -413,7 +472,7 @@ mod tests {
             (b"{\"op\":\"peer\"}\n{}", "dienst.json_ungueltig"),
         ] {
             let mut v = Attrappe::neu(&[roh]);
-            bedienen(&mut v, &Intern, jetzt());
+            bedienen(&mut v, &Intern, jetzt(), &Plaetze::default());
             let soll = format!("{{\"ok\":false,\"code\":\"{code}\"}}\n");
             assert_eq!(String::from_utf8_lossy(&v.geschrieben), soll);
             assert_eq!(v.schritte, ["lesen", "aufrufer", "schreiben"]);
@@ -424,7 +483,7 @@ mod tests {
     fn eine_zu_lange_zeile_endet_ohne_auf_das_lf_zu_warten() {
         let stueck = [b' '; 1000];
         let mut v = Attrappe::neu(&[&stueck, &stueck, &stueck, &stueck, &stueck, &stueck]);
-        bedienen(&mut v, &Intern, jetzt());
+        bedienen(&mut v, &Intern, jetzt(), &Plaetze::default());
         assert_eq!(
             v.geschrieben,
             b"{\"ok\":false,\"code\":\"dienst.zu_gross\"}\n"
@@ -452,7 +511,7 @@ mod tests {
         assert_eq!(zeile.len(), 4097);
         let stuecke: Vec<&[u8]> = zeile.chunks(1000).collect();
         let mut v = Attrappe::neu(&stuecke);
-        bedienen(&mut v, &Intern, jetzt());
+        bedienen(&mut v, &Intern, jetzt(), &Plaetze::default());
         assert_eq!(
             v.geschrieben,
             b"{\"ok\":false,\"code\":\"dienst.op_unbekannt\"}\n"
@@ -463,7 +522,7 @@ mod tests {
     fn ohne_zeile_keine_antwort_und_kein_aufrufer() {
         for ende in [Lesen::Frist, Lesen::Ende, Lesen::Fehler] {
             let mut v = Attrappe::neu(&[]).mit_ende(ende);
-            let aus = bedienen(&mut v, &Intern, jetzt());
+            let aus = bedienen(&mut v, &Intern, jetzt(), &Plaetze::default());
             assert_eq!(
                 aus,
                 if ende == Lesen::Frist {
@@ -477,7 +536,10 @@ mod tests {
         }
         // a part of a line, then the deadline: still no answer
         let mut v = Attrappe::neu(&[b"{\"op\":"]).mit_ende(Lesen::Frist);
-        assert_eq!(bedienen(&mut v, &Intern, jetzt()), Ausgang::Frist);
+        assert_eq!(
+            bedienen(&mut v, &Intern, jetzt(), &Plaetze::default()),
+            Ausgang::Frist
+        );
         assert_eq!(v.schritte, ["lesen", "lesen"]);
         assert_eq!(v.geschrieben, Vec::<u8>::new());
     }
@@ -486,7 +548,7 @@ mod tests {
     fn ohne_aufrufer_fail_closed() {
         let mut v = Attrappe::neu(&[b"{\"op\":\"peer\",\"pid\":7}\n"]);
         v.aufrufer_fehlt = true;
-        let aus = bedienen(&mut v, &Intern, jetzt());
+        let aus = bedienen(&mut v, &Intern, jetzt(), &Plaetze::default());
         assert_eq!(
             v.geschrieben,
             b"{\"ok\":false,\"code\":\"dienst.intern\"}\n"
@@ -495,7 +557,7 @@ mod tests {
         // also a line with an early code: without the caller the service answers nothing but dienst.intern
         let mut v = Attrappe::neu(&[b"{\"op\":\"setze\"}\n"]);
         v.aufrufer_fehlt = true;
-        bedienen(&mut v, &Intern, jetzt());
+        bedienen(&mut v, &Intern, jetzt(), &Plaetze::default());
         assert_eq!(
             v.geschrieben,
             b"{\"ok\":false,\"code\":\"dienst.intern\"}\n"
@@ -523,7 +585,10 @@ mod tests {
         }
         let beginn = jetzt();
         let mut v = Uhrprobe(Vec::new());
-        assert_eq!(bedienen(&mut v, &Intern, beginn), Ausgang::Frist);
+        assert_eq!(
+            bedienen(&mut v, &Intern, beginn, &Plaetze::default()),
+            Ausgang::Frist
+        );
         // every read waits until the same end: 3 s after the beginning of the connection, not 3 s per piece
         assert_eq!(v.0, vec![beginn + LESEFRIST; 3]);
     }
@@ -539,11 +604,11 @@ mod tests {
             }
         }
         let mut v = Attrappe::neu(&[b"{\"op\":\"lauf_ende\",\"sitzung\":\"s-1\"}\n"]);
-        bedienen(&mut v, &Echo, jetzt());
+        bedienen(&mut v, &Echo, jetzt(), &Plaetze::default());
         assert_eq!(v.geschrieben, b"{\"ok\":true}\n");
         // a request that breaks a stage 1 to 8 never reaches it
         let mut v = Attrappe::neu(&[b"{\"op\":\"lauf_ende\"}\n"]);
-        bedienen(&mut v, &Echo, jetzt());
+        bedienen(&mut v, &Echo, jetzt(), &Plaetze::default());
         assert_eq!(
             v.geschrieben,
             b"{\"ok\":false,\"code\":\"dienst.schluessel_fehlt\"}\n"
@@ -593,5 +658,38 @@ mod tests {
         assert!(still.len() < VERBINDUNGEN_MAX, "{}", still.len());
         assert_eq!(still.len(), 16);
         assert!(p.nehmen(2).is_some());
+    }
+
+    /// Counter check `person_haelt_alle_plaetze` (finding W5): after the read one person holds at most
+    /// `VERBINDUNGEN_JE_PERSON` places; its next connection ends without an answer, another person is still served, and a place
+    /// given back is free again.
+    #[test]
+    fn person_haelt_alle_plaetze() {
+        let p = Plaetze::default();
+        let a = "S-1-5-21-1-2-3-1001";
+        let mut gehalten = Vec::new();
+        while let Some(platz) = p.person_nehmen(a) {
+            gehalten.push(platz);
+            assert!(gehalten.len() <= VERBINDUNGEN_MAX);
+        }
+        // the number of the contract (Nachtrag 01.12.2026, W5), below the share of one session
+        assert_eq!(gehalten.len(), 8);
+        // the caller of the dummy is the person `a`: no answer, nothing written
+        let mut v = Attrappe::neu(&[b"{\"op\":\"peer\",\"pid\":1}\n"]);
+        assert_eq!(bedienen(&mut v, &Intern, jetzt(), &p), Ausgang::Person);
+        assert_eq!(v.geschrieben, Vec::<u8>::new());
+        assert_eq!(v.schritte, ["lesen", "aufrufer"]);
+        // another person is served
+        assert!(p.person_nehmen("S-1-5-21-1-2-3-1002").is_some());
+        gehalten.pop();
+        let mut v = Attrappe::neu(&[b"{\"op\":\"peer\",\"pid\":1}\n"]);
+        assert!(matches!(
+            bedienen(&mut v, &Intern, jetzt(), &p),
+            Ausgang::Beantwortet { .. }
+        ));
+        // the place of that connection went back when it ended
+        let wieder = p.person_nehmen(a);
+        assert!(wieder.is_some());
+        assert!(p.person_nehmen(a).is_none());
     }
 }

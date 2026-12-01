@@ -1,0 +1,9 @@
+{
+ "beschreibung": "Peer einer Loopback-Verbindung auf [::1]",
+ "form": "steuer",
+ "text": "{\"op\": \"peer\", \"tcp\": {\"lokal\": 41001, \"fern\": 50123}}\n",
+ "lage": {
+  "verbindung": "[::1]:50123 -> [::1]:41001, Besitzer 4242 im Job von s-1",
+  "v4": "keine Zeile"
+ }
+}

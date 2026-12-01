@@ -1,0 +1,9 @@
+{
+ "beschreibung": "lokal und fern vertauscht: die Zeile des Aufrufers selbst gehört keinem Lauf",
+ "form": "steuer",
+ "text": "{\"op\": \"peer\", \"tcp\": {\"lokal\": 50123, \"fern\": 41001}}\n",
+ "lage": {
+  "verbindung": "127.0.0.1:50123 -> 127.0.0.1:41001, Besitzer 4242 im Job von s-1",
+  "aufrufer": "hört auf 41001"
+ }
+}

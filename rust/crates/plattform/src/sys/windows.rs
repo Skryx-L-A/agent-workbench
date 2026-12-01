@@ -15,7 +15,8 @@
 //!   a connection is handed on, so the name never disappears while the service runs. Right after the connection the service
 //!   reads the session id of the client (`GetNamedPipeClientSessionId`, no impersonation) and takes a place of
 //!   [`steuerpipe::Plaetze`]; a session that holds its share gets its connection closed at once, without an answer. The thread
-//!   runs [`steuerpipe::bedienen`]; every wait of it (read, write, the time after the answer) ends at the stop event.
+//!   runs [`steuerpipe::bedienen`], which after the read also takes a place of the person (user SID); every wait of it (read,
+//!   write, the time after the answer) ends at the stop event.
 
 use std::ffi::c_void;
 use std::io::{self, Write as _};
@@ -29,7 +30,6 @@ use crate::form::Ordner;
 use crate::kern::{self, Eintrag, Hoerer, Kern, Prozessdaten, System, Token};
 use crate::steuerpipe::{self, Aufrufer, Ausgang, Bediener, Lesen, OhneAufrufer, Verbindung};
 use crate::systemdaten;
-use crate::tabelle::Systemuhr;
 
 type Handle = *mut c_void;
 
@@ -370,11 +370,8 @@ fn dienen() -> io::Result<()> {
     let system = WinSystem::neu()?;
     let port = system.port.as_raw_handle();
     // EP3: only the test build answers `projekt_neu` with success while the network limit does not exist
-    let kern: &'static Kern<WinSystem, Systemuhr> = Box::leak(Box::new(Kern::neu(
-        system,
-        Systemuhr,
-        cfg!(feature = "ohne_filter"),
-    )));
+    let kern: &'static Kern<WinSystem> =
+        Box::leak(Box::new(Kern::neu(system, cfg!(feature = "ohne_filter"))));
     let _ = KERN.set(kern);
     // the completion port lives in the core until the end of the process; the thread ends at the stop
     let port_faden = port as usize;
@@ -525,7 +522,7 @@ impl Server {
     /// Accepts connections until the stop event; each connection gets a thread with a place of [`steuerpipe::Plaetze`]. Waits
     /// for every thread at the end; each of them ends at the stop event.
     fn laufen<B: Bediener + Sync>(&self, erste: OwnedHandle, stop: Handle, bediener: &B) {
-        let plaetze = steuerpipe::Plaetze::default();
+        let plaetze = &steuerpipe::Plaetze::default();
         std::thread::scope(|s| {
             let mut aktuell = erste;
             loop {
@@ -555,7 +552,7 @@ impl Server {
                         };
                         let _ = std::thread::Builder::new().spawn_scoped(s, move || {
                             let _platz = platz;
-                            bedienen(verbindung, bediener);
+                            bedienen(verbindung, bediener, plaetze);
                         });
                     }
                     Warten::Fehler => {
@@ -775,14 +772,14 @@ impl Verbindung for WinVerbindung {
 }
 
 /// The thread of one connection: [`steuerpipe::bedienen`], then the end of the connection.
-fn bedienen<B: Bediener>(pipe: OwnedHandle, bediener: &B) {
+fn bedienen<B: Bediener>(pipe: OwnedHandle, bediener: &B, plaetze: &steuerpipe::Plaetze) {
     let Ok(ereignis) = ereignis() else {
         return;
     };
     let mut v = WinVerbindung { pipe, ereignis };
     if let Ausgang::Beantwortet {
         geschrieben: true, ..
-    } = steuerpipe::bedienen(&mut v, bediener, Instant::now())
+    } = steuerpipe::bedienen(&mut v, bediener, Instant::now(), plaetze)
     {
         v.nachlauf();
     }
@@ -860,6 +857,7 @@ unsafe extern "system" {
         nutzer: *mut u64,
     ) -> i32;
     fn IsProcessInJob(prozess: Handle, job: Handle, ergebnis: *mut i32) -> i32;
+    fn GetExitCodeProcess(prozess: Handle, code: *mut u32) -> i32;
     fn CreateJobObjectW(sicherheit: *const c_void, name: *const u16) -> Handle;
     fn SetInformationJobObject(job: Handle, klasse: i32, info: *const c_void, laenge: u32) -> i32;
     fn QueryInformationJobObject(
@@ -893,8 +891,11 @@ const STATUS_INFO_LENGTH_MISMATCH: i32 = 0xC000_0004_u32.cast_signed();
 /// `AF_INET`, `AF_INET6`.
 const AF_INET: u32 = 2;
 const AF_INET6: u32 = 23;
-/// `TCP_TABLE_OWNER_PID_LISTENER`.
+/// `TCP_TABLE_OWNER_PID_LISTENER`, `TCP_TABLE_OWNER_PID_ALL`.
 const TCP_TABLE_OWNER_PID_LISTENER: i32 = 3;
+const TCP_TABLE_OWNER_PID_ALL: i32 = 5;
+/// `STILL_ACTIVE`, the exit code of a process that runs.
+const STILL_ACTIVE: u32 = 259;
 /// `ERROR_INSUFFICIENT_BUFFER`, `ERROR_MORE_DATA`.
 const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
 const ERROR_MORE_DATA: u32 = 234;
@@ -925,7 +926,7 @@ struct Abschlussport {
 
 /// The core of the running service: set once in [`dienen`], read by the thread of the completion port and the watchers of
 /// the callers. It lives until the end of the process.
-static KERN: OnceLock<&'static Kern<WinSystem, Systemuhr>> = OnceLock::new();
+static KERN: OnceLock<&'static Kern<WinSystem>> = OnceLock::new();
 
 /// The system part under Windows; it holds the completion port of all security jobs.
 struct WinSystem {
@@ -944,8 +945,8 @@ impl WinSystem {
         })
     }
 
-    /// One listener table of `familie` (`GetExtendedTcpTable`), the buffer grown until it fits.
-    fn tcp_tabelle(familie: u32) -> Option<Vec<u8>> {
+    /// One table of `familie` and `klasse` (`GetExtendedTcpTable`), the buffer grown until it fits.
+    fn tcp_tabelle(familie: u32, klasse: i32) -> Option<Vec<u8>> {
         let mut groesse = 4096_u32;
         for _ in 0..8 {
             let mut puffer = vec![0_u64; usize::try_from(groesse).ok()?.div_ceil(8)];
@@ -957,7 +958,7 @@ impl WinSystem {
                     &raw mut n,
                     0,
                     familie,
-                    TCP_TABLE_OWNER_PID_LISTENER,
+                    klasse,
                     0,
                 )
             };
@@ -1090,7 +1091,7 @@ fn token_faehigkeiten(t: &OwnedHandle) -> Option<Vec<String>> {
         .collect()
 }
 
-/// The start time of an opened process and whether it lies in a job (`PROCESS_QUERY_LIMITED_INFORMATION`).
+/// The start time of an opened process, whether it lies in a job and whether it still runs (`PROCESS_QUERY_LIMITED_INFORMATION`).
 fn daten_lesen(prozess: &OwnedHandle) -> Option<Prozessdaten> {
     let (mut start, mut ende, mut k, mut u) = (0_u64, 0_u64, 0_u64, 0_u64);
     // SAFETY: a process handle with `PROCESS_QUERY_LIMITED_INFORMATION`; four FILETIME fields of the stack.
@@ -1118,9 +1119,19 @@ fn daten_lesen(prozess: &OwnedHandle) -> Option<Prozessdaten> {
     {
         return None;
     }
+    let mut code = 0_u32;
+    // SAFETY: as above; the exit code goes into a field of the stack.
+    if unsafe { GetExitCodeProcess(prozess.as_raw_handle(), &raw mut code) } == 0 {
+        return None;
+    }
+    // a process that ended with the code 259 is told apart by its signalled handle where the handle has `SYNCHRONIZE` (the
+    // caller of `lauf_start`); without it (a peer, `kern::RECHTE_PEER`) the wait fails, and only the exit code counts
+    // SAFETY: as above; a wait of 0 ms.
+    let warten = unsafe { WaitForSingleObject(prozess.as_raw_handle(), 0) };
     Some(Prozessdaten {
         start,
         im_job: im_job != 0,
+        lebt: code == STILL_ACTIVE && warten != WAIT_OBJECT_0,
     })
 }
 
@@ -1191,8 +1202,8 @@ impl System for WinSystem {
     }
 
     fn oeffnen(&self, pid: u32, rechte: u32) -> Option<(OwnedHandle, Prozessdaten)> {
-        // SAFETY: opens the process `pid` with `rechte` (never more than `kern::RECHTE_AGENT` or `kern::RECHTE_AUFRUFER`); the
-        // handle goes into an `OwnedHandle` at once.
+        // SAFETY: opens the process `pid` with `rechte` (never more than `kern::RECHTE_AGENT`, `kern::RECHTE_AUFRUFER` or
+        // `kern::RECHTE_PEER`); the handle goes into an `OwnedHandle` at once.
         let h = besitzen(unsafe { OpenProcess(rechte, 0, pid) })?;
         let d = daten_lesen(&h)?;
         Some((h, d))
@@ -1242,9 +1253,38 @@ impl System for WinSystem {
 
     fn hoerer(&self, port: u16) -> Option<Hoerer> {
         Some(Hoerer {
-            v4: systemdaten::hoerer_v4(&Self::tcp_tabelle(AF_INET)?, port)?,
-            v6: systemdaten::hoerer_v6(&Self::tcp_tabelle(AF_INET6)?, port)?,
+            v4: systemdaten::hoerer_v4(
+                &Self::tcp_tabelle(AF_INET, TCP_TABLE_OWNER_PID_LISTENER)?,
+                port,
+            )?,
+            v6: systemdaten::hoerer_v6(
+                &Self::tcp_tabelle(AF_INET6, TCP_TABLE_OWNER_PID_LISTENER)?,
+                port,
+            )?,
         })
+    }
+
+    fn verbindung(&self, quelle: u16, ziel: u16) -> Option<Vec<u32>> {
+        let mut aus = systemdaten::verbindungen_v4(
+            &Self::tcp_tabelle(AF_INET, TCP_TABLE_OWNER_PID_ALL)?,
+            quelle,
+            ziel,
+        )?;
+        aus.extend(systemdaten::verbindungen_v6(
+            &Self::tcp_tabelle(AF_INET6, TCP_TABLE_OWNER_PID_ALL)?,
+            quelle,
+            ziel,
+        )?);
+        Some(aus)
+    }
+
+    fn im_job(&self, griff: &OwnedHandle, job: &WinJob) -> Option<bool> {
+        let mut drin = 0_i32;
+        // SAFETY: a process handle with `PROCESS_QUERY_LIMITED_INFORMATION` and a valid job handle of the service; the result
+        // goes into a field of the stack.
+        (unsafe { IsProcessInJob(griff.as_raw_handle(), job.0.as_raw_handle(), &raw mut drin) }
+            != 0)
+            .then_some(drin != 0)
     }
 
     fn job_pids(&self, job: &WinJob) -> Option<Vec<u32>> {

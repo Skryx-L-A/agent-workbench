@@ -1,0 +1,8 @@
+{
+ "beschreibung": "keine Verbindung mit diesen Ports in den Tabellen V4 und V6",
+ "form": "steuer",
+ "text": "{\"op\": \"peer\", \"tcp\": {\"lokal\": 41001, \"fern\": 50123}}\n",
+ "lage": {
+  "verbindung": "keine"
+ }
+}

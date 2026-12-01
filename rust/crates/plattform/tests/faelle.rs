@@ -54,6 +54,19 @@ const RUHEND: &[(&str, u8)] = &[
     ("steuer-sitzung-besteht-leer", 10),
     ("steuer-sitzung-besteht-geschlossen", 10),
     ("steuer-lauf-start-nach-haltefrist", 0),
+    // finding W6 (Nachtrag 01.12.2026)
+    ("steuer-lauf-zustand-leer-ohne-frist", 0),
+    ("steuer-lauf-zustand-nach-aufrufer-ende", 11),
+    ("steuer-lauf-start-nach-aufrufer-ende", 0),
+    // `peer` (Nachtrag 01.12.2026)
+    ("steuer-peer-tcp-v6", 0),
+    ("steuer-peer-zweiter-lauf", 0),
+    ("steuer-peer-seiten-vertauscht", 15),
+    ("steuer-peer-kein-eintrag", 15),
+    ("steuer-peer-zweite-abfrage-anders", 15),
+    ("steuer-peer-ohne-lauf", 15),
+    ("steuer-peer-fremde-person-pid", 15),
+    ("steuer-peer-beendet", 15),
     ("steuer-projekt-unbekannt-fremde-person", 9),
     ("steuer-stufe-10-vor-12", 10),
     ("steuer-stufe-12-vor-13", 12),
@@ -128,8 +141,9 @@ fn faelle() -> Vec<(String, Vec<u8>, Option<Code>)> {
 fn die_faelle_steuer_stufen_1_bis_8() {
     let faelle = faelle();
     // 56 cases of the contract, the 3 of the addendum of 30.11.2026 to rule 4, the 2 at the limit of stage 1 (exactly 4096
-    // and 4097 bytes before the LF) and the 15 of the addendum of 30.11.2026 on `lauf_zustand`, the hold time and the person
-    assert_eq!(faelle.len(), 76);
+    // and 4097 bytes before the LF), the 15 of the addendum of 30.11.2026 on `lauf_zustand`, the hold time and the person, and
+    // the 3 of finding W6 and the 11 of `peer` (Nachtrag 01.12.2026)
+    assert_eq!(faelle.len(), 90);
     let mut ruhend = BTreeMap::new();
     let mut stufen = BTreeMap::new();
     for (name, roh, code) in &faelle {

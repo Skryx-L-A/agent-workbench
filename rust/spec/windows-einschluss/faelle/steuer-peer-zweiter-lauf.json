@@ -1,0 +1,12 @@
+{
+ "beschreibung": "Peer im Job eines zweiten Laufs derselben Person im selben Projekt: die andere Sitzung",
+ "form": "steuer",
+ "text": "{\"op\": \"peer\", \"tcp\": {\"lokal\": 41001, \"fern\": 50123}}\n",
+ "lage": {
+  "laeufe": [
+   "s-1",
+   "s-2"
+  ],
+  "verbindung": "127.0.0.1:50123 -> 127.0.0.1:41001, Besitzer 201 im Job von s-2"
+ }
+}

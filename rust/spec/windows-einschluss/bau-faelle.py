@@ -337,6 +337,29 @@ s("peer-unbekannt", "Verbindung keinem Prozess zuzuordnen", PEER_TCP, code="peer
   lage={"peer": "Client endete vor der Abfrage"})
 s("peer-ohne-job", "Prozess mit SID des Projekts, aber in keinem Job des Dienstes", PEER_PID, code="peer_unbekannt",
   lage={"peer": "AppContainer des Projekts ausserhalb jedes Laufs"})
+# peer (Nachtrag 01.12.2026 im README, Schritt G4): lokal ist der Port des Aufrufers, fern der Port der Gegenseite.
+PEER_OK = {"ok": True, "pid": 4242, "start": "<FILETIME>", "sid": "<S-1-15-2-...>", "sitzung": "s-1"}
+s("peer-tcp-v6", "Peer einer Loopback-Verbindung auf [::1]", PEER_TCP, antwort=PEER_OK,
+  lage={"verbindung": "[::1]:50123 -> [::1]:41001, Besitzer 4242 im Job von s-1", "v4": "keine Zeile"})
+s("peer-zweiter-lauf", "Peer im Job eines zweiten Laufs derselben Person im selben Projekt: die andere Sitzung", PEER_TCP,
+  antwort=dict(PEER_OK, pid=201, sitzung="s-2"),
+  lage={"laeufe": ["s-1", "s-2"], "verbindung": "127.0.0.1:50123 -> 127.0.0.1:41001, Besitzer 201 im Job von s-2"})
+s("peer-seiten-vertauscht", "lokal und fern vertauscht: die Zeile des Aufrufers selbst gehört keinem Lauf",
+  {"op": "peer", "tcp": {"lokal": 50123, "fern": 41001}}, code="peer_unbekannt",
+  lage={"verbindung": "127.0.0.1:50123 -> 127.0.0.1:41001, Besitzer 4242 im Job von s-1", "aufrufer": "hört auf 41001"})
+s("peer-kein-eintrag", "keine Verbindung mit diesen Ports in den Tabellen V4 und V6", PEER_TCP, code="peer_unbekannt",
+  lage={"verbindung": "keine"})
+s("peer-zweite-abfrage-anders", "die zweite Abfrage der Tabelle nennt einen anderen Besitzer", PEER_TCP,
+  code="peer_unbekannt", lage={"verbindung": "erste Abfrage 4242, zweite Abfrage 4243"})
+s("peer-ohne-lauf", "Prozess der Person in keinem Job eines Laufs", PEER_PID, code="peer_unbekannt",
+  lage={"peer": "Prozess der Person ausserhalb jedes Laufs"})
+s("peer-fremde-person-pid", "pid eines Prozesses im Job des Laufs einer anderen Person", PEER_PID, code="peer_unbekannt",
+  lage={"peer": "Prozess im Job eines Laufs einer anderen Person"})
+s("peer-beendet", "der Prozess ist beendet, sein Objekt besteht noch", PEER_PID, code="peer_unbekannt",
+  lage={"peer": "beendet, Exitcode nicht STILL_ACTIVE"})
+s("peer-grenze-pid-null", "peer mit pid 0", {"op": "peer", "pid": 0}, code="grenze")
+s("peer-grenze-pid-gross", "peer mit pid über 2^32-1", {"op": "peer", "pid": 4294967296}, code="grenze")
+s("peer-grenze-fern-null", "peer mit fern 0", {"op": "peer", "tcp": {"lokal": 41001, "fern": 0}}, code="grenze")
 # lauf_zustand, Haltefrist und Person je Eintrag (Nachtrag 30.11.2026 im README, Abschnitt "Steuer-Pipe des Plattformdienstes").
 ZUSTAND = {"op": "lauf_zustand", "sitzung": "s-1"}
 s("lauf-zustand-offen", "lauf_zustand eines Laufs, dessen Job noch einen Prozess hat", ZUSTAND,
@@ -362,6 +385,14 @@ s("sitzung-besteht-geschlossen", "lauf_start für eine Sitzung im Zustand geschl
   code="sitzung_besteht", lage={"projekt": "besteht", "laeufe": ["s-1"], "s-1": "geschlossen seit 59 s"})
 s("lauf-start-nach-haltefrist", "lauf_start für dieselbe Sitzung nach dem Ende der Haltefrist", START,
   antwort={"ok": True}, lage={"projekt": "besteht", "laeufe": ["s-1"], "s-1": "leer seit 60 s"})
+# Fund W6 (Nachtrag 01.12.2026): keine Haltefrist mehr; der Eintrag bleibt bis lauf_ende oder bis zum Ende des Aufrufers.
+# Diese drei Fälle ersetzen lauf-zustand-nach-haltefrist und lauf-start-nach-haltefrist; bei einem Widerspruch gelten sie.
+s("lauf-zustand-leer-ohne-frist", "lauf_zustand lange nach dem Leeren, der Aufrufer lebt: der Eintrag bleibt", ZUSTAND,
+  antwort={"ok": True, "zustand": "leer"}, lage={"laeufe": ["s-1"], "s-1": "leer seit 600 s, Aufrufer lebt"})
+s("lauf-zustand-nach-aufrufer-ende", "lauf_zustand nach dem Ende des Aufrufers von lauf_start: der Eintrag ist weg", ZUSTAND,
+  code="sitzung_unbekannt", lage={"laeufe": ["s-1"], "s-1": "leer, danach endete der Aufrufer"})
+s("lauf-start-nach-aufrufer-ende", "lauf_start für dieselbe Sitzung nach dem Ende des Aufrufers des alten Laufs", START,
+  antwort={"ok": True}, lage={"projekt": "besteht", "laeufe": ["s-1"], "s-1": "leer, danach endete der Aufrufer"})
 s("projekt-unbekannt-fremde-person", "lauf_start für ein Projekt, das nur eine andere Person angelegt hat", START,
   code="projekt_unbekannt", lage={"projekt": "nur von einer anderen Person angelegt"})
 s("stufe-10-vor-12", "die Sitzung besteht und der Prozess ist falsch: die frühere Stufe zählt", START,

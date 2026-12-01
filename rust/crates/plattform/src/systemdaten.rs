@@ -1,6 +1,6 @@
 //! The buffers of the system part read and written without the system: the list of the processes of
-//! `NtQuerySystemInformation`, the listener tables of `GetExtendedTcpTable`, the process list and the accounting of a job,
-//! the limits of a job, and the name of the `AppContainer` of a project (contract, section "Begriffe").
+//! `NtQuerySystemInformation`, the listener and connection tables of `GetExtendedTcpTable`, the process list and the
+//! accounting of a job, the limits of a job, and the name of the `AppContainer` of a project (contract, section "Begriffe").
 //!
 //! The layouts are those of 64-bit Windows (the only target of the service, `x86_64-pc-windows-gnu`); every offset below names
 //! its field. A buffer that is shorter than its own counts say gives `None` (fail closed), never a part of a list.
@@ -157,6 +157,58 @@ pub fn hoerer_v6(b: &[u8], ziel: u16) -> Option<Vec<u32>> {
         let z = 4 + r * 56;
         let adresse = b.get(z..z + 16)?;
         if port(u32_bei(b, z + 20)?) == ziel && (adresse == schleife || adresse == [0; 16]) {
+            aus.extend([u32_bei(b, z + 52)?]);
+        }
+    }
+    Some(aus)
+}
+
+/// `MIB_TCP_STATE_ESTAB`: the state of an established connection.
+pub const VERBUNDEN: u32 = 5;
+
+/// The owners of the rows of a `MIB_TCPTABLE_OWNER_PID` (all states) that are established connections from `127.0.0.1` port
+/// `quelle` to `127.0.0.1` port `ziel` (stage 15, `peer`).
+#[must_use]
+pub fn verbindungen_v4(b: &[u8], quelle: u16, ziel: u16) -> Option<Vec<u32>> {
+    let n = usize::try_from(u32_bei(b, 0)?).ok()?;
+    if n.checked_mul(24)?.checked_add(4)? > b.len() {
+        return None;
+    }
+    let schleife = [127, 0, 0, 1];
+    let mut aus = Vec::new();
+    for r in 0..n {
+        let z = 4 + r * 24;
+        if u32_bei(b, z)? == VERBUNDEN
+            && u32_bei(b, z + 4)?.to_le_bytes() == schleife
+            && port(u32_bei(b, z + 8)?) == quelle
+            && u32_bei(b, z + 12)?.to_le_bytes() == schleife
+            && port(u32_bei(b, z + 16)?) == ziel
+        {
+            aus.extend([u32_bei(b, z + 20)?]);
+        }
+    }
+    Some(aus)
+}
+
+/// The owners of the rows of a `MIB_TCP6TABLE_OWNER_PID` (all states) that are established connections from `[::1]` port
+/// `quelle` to `[::1]` port `ziel` (stage 15, `peer`). Remote address at 24, remote port at 44, state at 48.
+#[must_use]
+pub fn verbindungen_v6(b: &[u8], quelle: u16, ziel: u16) -> Option<Vec<u32>> {
+    let n = usize::try_from(u32_bei(b, 0)?).ok()?;
+    if n.checked_mul(56)?.checked_add(4)? > b.len() {
+        return None;
+    }
+    let mut schleife = [0_u8; 16];
+    schleife[15] = 1;
+    let mut aus = Vec::new();
+    for r in 0..n {
+        let z = 4 + r * 56;
+        if u32_bei(b, z + 48)? == VERBUNDEN
+            && b.get(z..z + 16)? == schleife
+            && port(u32_bei(b, z + 20)?) == quelle
+            && b.get(z + 24..z + 40)? == schleife
+            && port(u32_bei(b, z + 44)?) == ziel
+        {
             aus.extend([u32_bei(b, z + 52)?]);
         }
     }
@@ -423,6 +475,68 @@ mod tests {
         assert_eq!(hoerer_v4(&b, 50103), Some(vec![]));
         assert_eq!(hoerer_v4(&b[..b.len() - 1], 50101), None);
         assert_eq!(hoerer_v4(&[], 50101), None);
+    }
+
+    fn verbindung4(zustand: u32, von: ([u8; 4], u16), nach: ([u8; 4], u16), pid: u32) -> Vec<u8> {
+        let mut z = vec![0_u8; 24];
+        setze32(&mut z, 0, zustand);
+        z[4..8].copy_from_slice(&von.0);
+        z[8..10].copy_from_slice(&von.1.to_be_bytes());
+        z[12..16].copy_from_slice(&nach.0);
+        z[16..18].copy_from_slice(&nach.1.to_be_bytes());
+        setze32(&mut z, 20, pid);
+        z
+    }
+
+    fn verbindung6(zustand: u32, von: ([u8; 16], u16), nach: ([u8; 16], u16), pid: u32) -> Vec<u8> {
+        let mut z = vec![0_u8; 56];
+        z[..16].copy_from_slice(&von.0);
+        z[20..22].copy_from_slice(&von.1.to_be_bytes());
+        z[24..40].copy_from_slice(&nach.0);
+        z[44..46].copy_from_slice(&nach.1.to_be_bytes());
+        setze32(&mut z, 48, zustand);
+        setze32(&mut z, 52, pid);
+        z
+    }
+
+    #[test]
+    fn die_verbindungen_auf_v4() {
+        let l = [127, 0, 0, 1];
+        let b = tabelle(&[
+            verbindung4(VERBUNDEN, (l, 50123), (l, 41001), 4242),
+            // the other end of the same connection: the listener side of the caller
+            verbindung4(VERBUNDEN, (l, 41001), (l, 50123), 500),
+            // another state, another address, another port
+            verbindung4(2, (l, 50123), (l, 41001), 60),
+            verbindung4(VERBUNDEN, ([127, 0, 0, 2], 50123), (l, 41001), 61),
+            verbindung4(VERBUNDEN, (l, 50123), ([10, 0, 0, 1], 41001), 62),
+            verbindung4(VERBUNDEN, (l, 50124), (l, 41001), 63),
+            verbindung4(VERBUNDEN, (l, 50123), (l, 41002), 64),
+        ]);
+        assert_eq!(verbindungen_v4(&b, 50123, 41001), Some(vec![4242]));
+        assert_eq!(verbindungen_v4(&b, 41001, 50123), Some(vec![500]));
+        assert_eq!(verbindungen_v4(&b, 50125, 41001), Some(vec![]));
+        assert_eq!(verbindungen_v4(&b[..b.len() - 1], 50123, 41001), None);
+        assert_eq!(verbindungen_v4(&[], 50123, 41001), None);
+    }
+
+    #[test]
+    fn die_verbindungen_auf_v6() {
+        let mut l = [0_u8; 16];
+        l[15] = 1;
+        let mut anders = l;
+        anders[0] = 0xfe;
+        let b = tabelle(&[
+            verbindung6(VERBUNDEN, (l, 50123), (l, 41001), 4242),
+            verbindung6(VERBUNDEN, (l, 41001), (l, 50123), 500),
+            verbindung6(2, (l, 50123), (l, 41001), 60),
+            verbindung6(VERBUNDEN, (anders, 50123), (l, 41001), 61),
+            verbindung6(VERBUNDEN, (l, 50123), (anders, 41001), 62),
+            verbindung6(VERBUNDEN, ([0; 16], 50123), (l, 41001), 63),
+        ]);
+        assert_eq!(verbindungen_v6(&b, 50123, 41001), Some(vec![4242]));
+        assert_eq!(verbindungen_v6(&b, 41001, 50123), Some(vec![500]));
+        assert_eq!(verbindungen_v6(&b[..b.len() - 1], 50123, 41001), None);
     }
 
     #[test]

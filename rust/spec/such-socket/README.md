@@ -40,10 +40,11 @@ steht höchstens einmal und nur in voller Schreibweise.
 **Abschirmung über `kernabbild`** (Projektentscheid, 21.11.2026; Vertrag `dienst`, Abschnitt 16, „Kernabbild-Grenze 1/1“). Als Erstes, vor dem
 Lesen der übrigen Argumente, vor dem ersten Faden und vor jedem Socket, ruft der Prozess `kernabbild::abschirmen()` auf, in `main`
 nach der Wahl des Unterbefehls. Das gilt für `rangkern sitzung` und `rangkern serve`; `search`, `tokens`, `snippet` und `--licenses`
-nehmen den Schritt nicht. Der Schritt setzt auf jedem System `RLIMIT_CORE` weich 1 und hart 1 und unter Linux dazu
+nehmen den Schritt nicht. Der Schritt setzt unter Linux und macOS `RLIMIT_CORE` weich 1 und hart 1 und unter Linux dazu
 `prctl(PR_SET_DUMPABLE, 0)`. Dann kann ein Prozess derselben Kennung ihn weder mit ptrace untersuchen noch seine Einträge unter
 `/proc/<pid>` lesen; diese gehören danach root (gemessen auf dem Linux-Baurechner am 20.11.). Unter macOS gibt es `PR_SET_DUMPABLE` nicht; dort gilt
-allein die Grenze 1/1 (Nachtrag macOS, Abschnitt 5). Ist die harte Grenze beim Start schon 0, lässt sich 1 nicht erreichen; dann
+allein die Grenze 1/1 (Nachtrag macOS, Abschnitt 5). Unter Windows gibt es den Schritt nicht: `kernabbild` steht dort
+nicht im Bau, und eine Abschirmung gegen Kernabbilder fehlt (Nachtrag Windows, Abschnitt 5 und Offen 6). Ist die harte Grenze beim Start schon 0, lässt sich 1 nicht erreichen; dann
 gilt die Falltabelle von Vertrag `dienst`, Abschnitt 16, Punkt 4:
 
 | harte Grenze | `core_pattern` | Entscheidung |

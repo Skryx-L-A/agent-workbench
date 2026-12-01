@@ -410,6 +410,157 @@ Schritt 8a oben): „„Angehalten“ heißt: genau ein Faden, er wartet mit dem
   anhält, steht auf der Stufe der Person. Der Agent selbst erreicht die Steuer-Pipe nicht. Gegen Fehler im eigenen Starter genügt
   das Merkmal. Ein Programm mit einem Faden, das als Erstes `SuspendThread(GetCurrentThread())` ruft, hatte gemessen 13 Kontextwechsel und
   wird abgelehnt. Bestünde ein solches Programm die Prüfung, bliebe die Regel trotzdem (Entscheid des Orchestrators, 30.11.2026).
+- **Bewusste Toleranz (Nachtrag 01.12.2026, Fund H3).** Die Grenze von höchstens 4 Kontextwechseln ist eine bewusste Toleranz:
+  höchstens wenige Befehle vor Job und Filtern, gemessen 1 bis 3 Wechsel, kein Nutzercode (Nutzerzeit 0). Die Zusage hinter
+  `CREATE_SUSPENDED` lautet damit nicht „kein Befehl des Agenten vor Job und Filtern“, sondern „kein Befehl im Nutzermodus“.
+
+**Nachtrag 01.12.2026: Funde der Prüfrunde vom 01.12.2026 (Entscheide des Orchestrators, 01.12.2026).**
+- **K1: Schlüssel der Lauf-Tabelle.** Ein Lauf steht in der Tabelle unter dem Paar (Nutzer-SID des Aufrufers von `lauf_start`,
+  `sitzung`). `lauf_start`, `lauf_zustand` und `lauf_ende` suchen nur unter dem Nutzer-SID ihres Aufrufers. Für einen fremden
+  Aufrufer gibt es den Lauf nicht: `lauf_zustand` und `lauf_ende` antworten `dienst.sitzung_unbekannt`, und `lauf_start` behandelt
+  den Namen als frei. Ein fremder Aufrufer belegt darum keinen Sitzungsnamen einer anderen Person, und derselbe Name zweier
+  Personen ergibt zwei Läufe. Gebaut seit dem Nachtrag 30.11.2026 („Person je Eintrag“); Gegenprobe `sitzung_ohne_person`
+  (ein Schlüssel ohne die Nutzer-SID lässt den Test gleichen Namens rot werden).
+- **K2: Obergrenze und Rückweg für `projekt_neu`.** Eine Person hat höchstens **32** Projekte. Der Dienst führt die Zahl je
+  Nutzer-SID. Ein weiteres `projekt_neu` für ein neues Paar (Nutzer-SID, `ordner`) antwortet dann `dienst.grenze`, und nichts
+  ändert sich; `projekt_neu` für ein Projekt, das die Person schon hat, antwortet wie bisher mit derselben SID. Grund: Jedes
+  Projekt hält eine dauerhafte Sperre und einen Eintrag in der Loopback-Liste des ganzen Rechners, die der Helfer bei jeder
+  Änderung ganz liest und zurückschreibt. Ohne Grenze ließe jeder interaktive Nutzer diese Liste ohne Ende wachsen. Eine Person
+  arbeitet an höchstens einigen Dutzend Projekten (hergeleitet, nicht gemessen); bei acht Personen bleibt die Liste unter 256
+  Einträgen der Werkbank. Wer mehr braucht, löscht zuerst ein altes Projekt.
+  - **Roher Schlüssel.** `projekt_loeschen` nimmt den Ordner-Schlüssel selbst (`ordner`); einen Pfad braucht der Dienst nicht.
+    Er löscht nur das Projekt unter dem Nutzer-SID des Aufrufers. Der Schlüssel einer anderen Person ändert nichts an deren
+    Projekt; die Antwort ist dann `{"ok":true}` wie für ein Projekt, das schon fehlt (wiederholbar). Stufe 14 gilt je Person: Ein
+    offener Lauf einer anderen Person im Ordner mit demselben Schlüssel hat eine andere SID und hält das Projekt nicht.
+    `einschluss-loeschen` bekommt dafür die Form `argv = [einschluss-loeschen, --schluessel, <64 kleine Hex>]`: Sie schickt
+    `projekt_loeschen` mit genau diesem Schlüssel und löscht danach das AppContainer-Profil, dessen Namen sie aus Nutzer-SID und
+    Schlüssel bildet (Abschnitt „Begriffe“); Freigaben auf Ordnern entfernt sie in dieser Form nicht, denn es gibt keinen Ordner.
+    So lässt sich auch ein Projekt entfernen, dessen Ordner nicht mehr besteht. Ein Schlüssel, der keine 64 kleinen Hex-Zeichen
+    hat, endet mit 65, `loeschen.ordner_form`.
+  - **Lesende Prüfung (Vorschlag, nicht gebaut; braucht die Schritte N1 und N2).** Eine op `abgleich` ohne weitere Felder,
+    Aufrufer: der Prüfbefehl `wfp` des Pakets als Person. Der Dienst liest nur: die Sperren seines Sublayers, die Loopback-Liste
+    (`NetworkIsolationGetAppContainerConfig` über den Helfer, ohne Änderung) und seine Projekte. Antwort
+    `{"ok":true,"ohne_sperre":[…],"ohne_projekt":[…],"fremd":<n>}`: die SIDs der eigenen Projekte mit Ausnahme ohne Sperre, die
+    SIDs der eigenen Sperren ohne Projekt, und nur als Zahl die Abweichungen anderer Personen. Grund für die Zahl: Die SIDs
+    anderer Personen verrieten deren Projekte. Leer und 0 heißt: jede Ausnahme hat eine Sperre, jede Sperre ein Projekt.
+  - **Stand.** Gebaut ist der Kern im Prüfbau (`ohne_filter`): Grenze, `projekt_loeschen` je Person und Stufe 14 je Person. Der
+    ausgelieferte Bau antwortet auf `projekt_loeschen` weiter `dienst.intern`, bis der Helfer (Schritt N2) steht.
+    Gegenproben `projekt_ohne_grenze` (ohne Grenze wird der Test gleichen Namens rot) und `loeschen_fremder_schluessel` (ein
+    Löschen über den Schlüssel ohne die Nutzer-SID wird rot). Die Fälle `steuer-projekt-loeschen`,
+    `steuer-projekt-loeschen-wiederholt` und `steuer-lauf-lebt` laufen damit durch den Kern.
+
+- **W5: Plätze je Person.** Zusätzlich zur Grenze je Sitzung des Clients (16 von 64, Nachtrag 30.11.2026) bedient der Dienst je
+  Nutzer-SID höchstens **8** Verbindungen zugleich. Die Nutzer-SID kennt er erst nach dem Lesen der Zeile (die Impersonation
+  gelingt erst danach); darum greift diese Grenze nach dem Lesen und gilt bis zum Ende der Verbindung. Eine weitere Verbindung
+  dieser Person schließt er nach dem Lesen ohne Antwort; der Aufrufer wertet das wie eine fehlende Antwort (fail closed). Grund:
+  Eine Person mit langsamen Anfragen (`lauf_zustand` wartet bis zu 1 s) hält so auch über mehrere Sitzungen höchstens 8 der 64
+  Plätze. Stille Verbindungen ohne Zeile begrenzt weiter allein die Sitzung, denn ohne Zeile gibt es keine SID. Grenze: Eine
+  Person mit vier oder mehr Sitzungen auf einem Rechner könnte mit stillen Verbindungen alle 64 Plätze belegen; das ist nicht
+  gemessen und bleibt offen. Gegenprobe `person_haelt_alle_plaetze` (ohne die Grenze je Person wird der Test gleichen Namens rot);
+  dazu eine Messung in der Windows-VM mit einem zweiten Konto, das stille Verbindungen hält.
+
+- **W6: Eintrag ohne Haltefrist.** Den Eintrag eines geleerten oder geschlossenen Laufs hält der Dienst, bis die Person
+  `lauf_ende` schickt oder bis der Aufrufer von `lauf_start` endet (der Griff mit `SYNCHRONIZE` aus dem Nachtrag 30.11.2026);
+  eine Frist gibt es nicht mehr. Endet der Aufrufer, beendet der Dienst einen offenen Lauf wie bisher und entfernt den Eintrag in
+  jedem Zustand, denn niemand fragt ihn mehr ab; `lauf_zustand` ist danach `dienst.sitzung_unbekannt`, und die Sitzung ist frei.
+  Die Erlaubnisse gehen weiter sofort mit dem Leeren oder Schließen. Grund: Ein Starter, der verzögert fragt, meldete sonst einen
+  gelungenen Lauf als Abbruch mit 125 (fail closed, aber falsch gemeldet; Vertrag `dienst`, 21a Punkt 4). Damit nichts ewig liegt,
+  gilt zusätzlich eine Obergrenze: Eine Person hält höchstens **32** Einträge in jedem Zustand; `lauf_start` für eine neue Sitzung
+  darüber ist `dienst.grenze`, geprüft vor Stufe 12, und kein Job entsteht. Mit K2 (32 Projekte) und W5 (8 Verbindungen nach dem
+  Lesen) bleibt so jeder Zustand des Dienstes je Person begrenzt, und jeder Eintrag hängt an einem lebenden Aufrufer.
+  alt (Nachtrag 29.11.2026): „Einen geleerten oder selbst geschlossenen Job hält er als Eintrag dieses Laufs bis `lauf_ende`,
+  höchstens 60 s nach dem Leeren oder Schließen“; alt (Nachtrag 30.11.2026, „Haltefrist“): „`lauf_start` für eine Sitzung im
+  Zustand `leer` oder `geschlossen` wird bis zum Ende der Haltefrist abgelehnt … Nach dem Ende der Haltefrist ist die Sitzung
+  frei.“ — jetzt bis `lauf_ende` oder bis zum Ende des Aufrufers; alt (Nachtrag 30.11.2026, „Aufräumen hängt nicht an der
+  Prüfung“): „`lauf_zustand` sagt `geschlossen` bis zum Ende der Haltefrist. Ein Lauf, der schon `leer` ist, bleibt `leer`.“
+  **Fälle.** Neu: `steuer-lauf-zustand-leer-ohne-frist` (`leer` lange nach dem Leeren, solange der Aufrufer lebt),
+  `steuer-lauf-zustand-nach-aufrufer-ende` (`dienst.sitzung_unbekannt`) und `steuer-lauf-start-nach-aufrufer-ende`
+  (`{"ok":true}`). Sie ersetzen `steuer-lauf-zustand-nach-haltefrist` und `steuer-lauf-start-nach-haltefrist`, die unverändert
+  im Ordner bleiben; bei einem Widerspruch gelten die neuen Fälle. `steuer-sitzung-besteht-leer` und
+  `steuer-sitzung-besteht-geschlossen` gelten weiter, jetzt ohne Bezug auf 59 s. Gegenproben `eintrag_verfaellt_vor_starter`
+  (ein Eintrag, der vor der Frage des Starters verfällt, macht den Test gleichen Namens rot) und `eintraege_ohne_grenze`.
+
+**Nachtrag 01.12.2026 (Fortsetzung): W3, gekürzte Zusage W14 (Entscheid des Orchestrators, 01.12.2026, Variante b).**
+Regel 4 prüft Tatsachen, die die Person selbst setzen kann: Ein Prozess der Person setzt mit `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS`
+„Lauf starten“ als seinen Elternprozess, und einen Job mit `KILL_ON_JOB_CLOSE` legt jeder an. Ein solcher Prozess bürgt dann für
+Hörer und lässt Sitzungsports freigeben, auch die einer anderen Sitzung. Die Zusage W14 gilt darum nur gegen den Agenten und gegen
+andere Konten, nicht gegen einen Prozess der Person außerhalb des Containers. Grund ist das Bedrohungsmodell vom 30.11.2026 (Nachtrag
+zu Schritt 8a): Ein Prozess der Person außerhalb des Containers steht auf der Stufe der Person; er liest ohnehin alle Daten der
+Person. Den Datenfluss schützen zwei Linien, die er nicht fälschen kann: der Schein des Laufs und `peer` (Modellweg und Ausgang
+nehmen nur einen Peer im Job ihrer eigenen Sitzung an, W10). Ein freigegebener Port gibt einem fremden Agenten also keine Antwort.
+alt (W14): „Freigegeben werden nur Sitzungsports dieses Laufs: … Der Sitzungsport einer Sitzung mit anderer SID ist gesperrt“, ohne
+Grenze. Gegenprobe in der Windows-VM: Ein gefälschter Bürge bekommt die Ports frei, `peer` lehnt die Verbindung eines Prozesses
+außerhalb des Jobs der Sitzung ab, und kein Byte fließt zum Hörer.
+
+**Nachtrag 01.12.2026 (Fortsetzung): H10, jede op ab Stufe 9 je Nutzer-SID.** Die Steuer-Pipe steht jedem interaktiven Nutzer
+offen. Darum entscheidet jede op ab Stufe 9 allein über die Nutzer-SID ihres Aufrufers aus der Impersonation: `projekt_neu`,
+`lauf_start` und `projekt_loeschen` über die Projekte dieser SID (K2), `lauf_start`, `lauf_zustand` und `lauf_ende` über die Läufe
+dieser SID (K1), `peer` nur über Prozesse im Job eines Laufs dieser SID. Was einer anderen Person gehört, sieht ein Aufrufer
+nicht: Er bekommt dieselbe Antwort wie für etwas, das es nicht gibt. Ausnahme ist allein der Port (Stufe 13): Er bleibt über
+alle Personen einem Lauf vorbehalten, weil der Loopback einer für den ganzen Rechner ist. Belege: die Gegenproben
+`sitzung_ohne_person`, `projekt_ohne_grenze`, `loeschen_fremder_schluessel` und `peer_fremde_person_angenommen`.
+
+**Nachtrag 01.12.2026: `peer` (Stufe 15; Entscheide des Orchestrators, 01.12.2026; Schritt G4).**
+- **`lokal` und `fern` gelten aus Sicht des Aufrufers.** `lokal` ist der Port des Aufrufers (bei the maintainers: Port des Modellwegs),
+  `fern` der Port der Gegenseite aus der angenommenen Verbindung. Der Dienst sucht in den Tabellen V4 und V6 die
+  Loopback-Verbindung mit lokalem Port `fern` und entferntem Port `lokal`; ihr Besitzer ist der Peer.
+- **Fall mit vertauschten Seiten:** `lokal` und `fern` vertauscht ergibt `dienst.peer_unbekannt`.
+- Für einen Prozess ohne Lauf, eine fremde Person oder einen Prozess in keinem Job eines Laufs lautet die Antwort
+  `dienst.peer_unbekannt`. Die 500 ms liegen beim Fragenden.
+- Unter Windows hört der Modellweg selbst auf seinem Sitzungsport, mit eigenem Job, statt eines Weiterleiters. Der Starter liest
+  den Port aus der Bereitzeile `{"bereit":true,"port":<n>}`. Dasselbe gilt für den Ausgang: Er ist dasselbe Programm wie der
+  Modellweg (`--betriebsart`), prüft `peer` ebenso, hört selbst auf seinem Port mit eigenem Job und meldet den Port in der
+  Bereitzeile; der Ausgang ist noch nicht gebaut (er kommt mit der Cloud-Route, Stufe C). Einen Weiterleiter gibt es nach E1 nur
+  vor Prozessen ohne eigene Prüfung. Nachtrag zu Vertrag `modellweg`, 17a.3 (Tabelle der Hörer): Hörer des Modellwegs ist unter
+  Windows der Modellweg selbst mit eigenem Job; Hörer des Ausgangs ebenso, noch nicht gebaut. Für Regel 4 gilt der Modellweg wie ein
+  Weiterleiter: ein Kind von „Lauf starten“, nach ihm gestartet, in keinem Job eines Laufs (sein eigener Job ist kein Job eines Laufs).
+- **Ablauf mit `tcp`.** (1) Der Dienst liest `GetExtendedTcpTable` V4 und V6 (`TCP_TABLE_OWNER_PID_ALL`) und nimmt die Zeilen im
+  Zustand `ESTABLISHED`, deren lokale und entfernte Adresse beide `127.0.0.1` (V4) oder beide `::1` (V6) sind, mit lokalem Port
+  `fern` und entferntem Port `lokal`. Genau ein Besitzer muss bleiben; keiner oder mehrere verschiedene ergeben
+  `dienst.peer_unbekannt`. (2) Er öffnet den Prozess sofort mit `PROCESS_QUERY_LIMITED_INFORMATION` (`0x1000`), nie mit
+  `PROCESS_QUERY_INFORMATION`, `PROCESS_VM_READ` oder `PROCESS_DUP_HANDLE`. Das Recht muss in der Liste des Agenten liegen, die
+  der Dienst-SID `0x1101` gibt (Nachtrag 30.11.2026, Schritt 8a); `SYNCHRONIZE` gehört nicht dazu. Gemessen in der Windows-VM
+  (01.12.2026, Block 1): Mit `0x101000` öffnete der Dienst den Agenten nicht, und jedes `peer` war `dienst.peer_unbekannt`.
+  alt: „mit `PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE` (`0x101000`)“. (3) Er fragt beide Tabellen ein zweites Mal ab
+  und verlangt denselben einen Besitzer. Grund: Zwischen der ersten Abfrage und dem Öffnen kann die pid frei und neu vergeben
+  werden; nach dem Öffnen hält der Griff den Prozess, und eine neue Abfrage zeigt, ob er die Verbindung noch besitzt (OPEN 5).
+  (4) Weiter wie mit `pid`.
+- **Ablauf mit `pid`.** Der Dienst öffnet den Prozess wie oben und prüft über den Griff: Exitcode `STILL_ACTIVE`, Startzeit
+  (`GetProcessTimes`), Job und Token. Der Job: Er fragt `IsProcessInJob` mit dem Griff für den Sicherheits-Job jedes offenen
+  Laufs **der Nutzer-SID des Aufrufers**; genau ein Lauf muss passen. Die Startzeit darf nicht vor der des Agenten dieses Laufs
+  liegen. Das Token (`TOKEN_QUERY`) muss die AppContainer-SID des Projekts dieses Laufs tragen. Die Antwort nennt pid, Startzeit,
+  diese SID und die `sitzung` des Laufs.
+- **Person des Peers.** Die Nutzer-SID fremder Prozesse liefert das System dem Dienstkonto nicht (gemessen 30.11.2026, Nachtrag
+  „Regel 4 (b)“). Die Person des Peers ist darum die Person des Laufs, in dessen Job er liegt (Schlüssel der Lauf-Tabelle, K1); sie
+  muss gleich der Nutzer-SID des Aufrufers aus der Impersonation sein. Weil der Dienst nur die Läufe dieser SID fragt, ist ein
+  Peer im Job einer anderen Person für ihn ein Prozess ohne Lauf. Grund, warum das trägt: In den Sicherheits-Job legt nur der
+  Dienst einen Prozess (den Agenten des Laufs), und ein Prozess verlässt ihn nicht (W6); jeder Prozess darin stammt also vom
+  Agenten dieses Laufs und damit von seiner Person. Die Nutzer-SID im Token muss zusätzlich gleich der des Aufrufers sein.
+- **Nur lesen (R-P1).** `peer` ändert nichts und wartet auf nichts. Die Sperre der Lauf-Tabelle hält der Dienst nur, um die
+  offenen Läufe des Aufrufers zu kopieren, nie während eines Systemaufrufs. Ein langsamer Aufruf eines anderen Fadens (etwa der
+  Helfer mit 3 s) hält `peer` darum nicht auf: Abnahme mit einer Attrappe, deren Systemteil 3 s braucht, und 200 gleichzeitigen
+  `peer`, je unter 500 ms.
+- **Stufen.** Stufe 5 (`tcp` und `pid` zugleich oder keines), Stufe 8 (`pid`, `lokal` oder `fern` außerhalb der Grenzen), dann
+  Stufe 15. Kann der Dienst eine Tabelle nicht lesen, ist das `dienst.intern`.
+- **Messung (Windows-VM, Build 26300, 01.12.2026, Prüfbau, zwei Konten).** Ein Modellweg mit eigenem Job prüft je Verbindung vor
+  dem ersten Byte. Der Agent des Laufs `s-1` mit V4 und V6: `peer` gelingt mit `sitzung` `s-1` (1 bis 2 ms), ebenso mit `pid`;
+  vertauschte Seiten ergeben `dienst.peer_unbekannt`. Der Agent eines zweiten Laufs `s-2` im selben Projekt: `peer` nennt `s-2`,
+  der Modellweg von `s-1` schließt ohne zu lesen (W10). Ein Prozess der Person ohne Lauf und eine Verbindung zum Hörer einer
+  anderen Person ergeben `dienst.peer_unbekannt`. Ein gefälschter Bürge (W3) bekam die Ports frei; `peer` nannte seine eigene
+  Sitzung, der Hörer, der sich als `s-1` ausgab, schloss ohne zu lesen, und der Agent empfing kein Byte. Alle Antworten von
+  `peer` kamen in höchstens 18 ms. Nicht gemessen in der VM: ein Helfer mit 3 s Verzögerung (es gibt noch keinen Helfer; die
+  Abnahme dazu läuft im Kern mit Attrappe) und die Wiederverwendung einer pid (OPEN 5; in der VM nicht mit vertretbarem Aufwand
+  zu erzwingen, hergeleitet: Windows vergibt eine frei gewordene pid nicht in vorhersagbarer Folge).
+- **Kind des Agenten (offen).** Gemessen: Ein Kind des Agenten bekommt seine Zugriffsliste aus der Vorgabe-DACL des
+  Container-Tokens; sie nennt die Dienst-SID nicht. Der Dienst öffnet das Kind darum nicht, und `peer` lehnt jede Verbindung eines
+  Kindes ab (fail closed), obwohl die Tabelle sie richtig zuordnet. Das trifft Harnesses, deren Modellverkehr aus einem Kind kommt.
+  Entschieden ist Weg (a) im Starter (OPEN 17); `peer` bleibt unverändert, einen Ersatzweg gibt es nicht.
+- **Fälle.** Neu: `steuer-peer-tcp-v6`, `steuer-peer-zweiter-lauf` (gelingt mit `sitzung` `s-2`; der Aufrufer des Laufs `s-1`
+  lehnt ab, W10), `steuer-peer-seiten-vertauscht`, `steuer-peer-kein-eintrag`, `steuer-peer-zweite-abfrage-anders`,
+  `steuer-peer-ohne-lauf`, `steuer-peer-fremde-person-pid`, `steuer-peer-beendet`, `steuer-peer-grenze-pid-null`,
+  `steuer-peer-grenze-pid-gross` und `steuer-peer-grenze-fern-null`. Die bestehenden Fälle `steuer-peer-tcp`, `steuer-peer-pid`,
+  `steuer-peer-unbekannt`, `steuer-peer-ohne-job`, `steuer-aufrufer-peer-fremd`, `steuer-peer-beides` und `steuer-peer-nichts`
+  bleiben unverändert.
 
 ### Fehlercodes der Steuer-Pipe
 
@@ -422,7 +573,7 @@ Schritt 8a oben): „„Angehalten“ heißt: genau ein Faden, er wartet mit dem
 | 5 | `dienst.schluessel_fehlt` | ein Pflichtfeld fehlt; bei `peer` nicht genau eines von `tcp` und `pid` |
 | 6 | `dienst.typ_falsch` | falscher JSON-Typ, auch `4242.0` statt `4242` |
 | 7 | `dienst.form` | `sitzung` oder `ordner` verletzt seine Form |
-| 8 | `dienst.grenze` | `pid`, `lokal`, `fern` oder ein Port außerhalb der Grenzen; `ports` leer, mit mehr als 4 Einträgen oder mit einem Port doppelt |
+| 8 | `dienst.grenze` | `pid`, `lokal`, `fern` oder ein Port außerhalb der Grenzen; `ports` leer, mit mehr als 4 Einträgen oder mit einem Port doppelt; `projekt_neu` für ein neues Projekt über der Zahl der Projekte je Person (Nachtrag 01.12.2026, K2) |
 | 9 | `dienst.projekt_unbekannt` | kein `projekt_neu` für diesen Ordner und diese Person |
 | 10 | `dienst.sitzung_besteht` | `lauf_start` für eine Sitzung, die schon läuft |
 | 11 | `dienst.sitzung_unbekannt` | `lauf_ende` oder `lauf_zustand` für eine Sitzung ohne Lauf (alt: nur `lauf_ende`, Nachtrag 29.11.2026) |
@@ -696,7 +847,7 @@ Schwäche absichtlich ein und muss rot werden; so zeigt sie, dass die genannte M
 | W11 | Zwei Personen mit gleichem Pfad haben verschiedene SIDs und sehen ihre Ordner gegenseitig nicht | nicht gemessen (Herleitung des Namens) |
 | W12 | Ein Projekt mit lebendem Lauf wird nicht gelöscht; fällt der Helfer aus, bleibt die Sperre; Löschen ist wiederholbar | gemessen (Frage 11); Wiederholung nicht gemessen |
 | W13 | Das Shell-Werkzeug ist PowerShell im Container; seine Kinder halten W1, W3, W4 und W6; Git Bash ist nicht erreichbar | PowerShell gemessen (Frage 5); bash-Aufruf aus dem Werkzeug nicht gemessen |
-| W14 | Freigegeben werden nur Sitzungsports dieses Laufs: Fordert der Starter einen Port, den kein eigener Weiterleiter hält (etwa die Browser-Brücke), lehnt der Dienst ab, und kein Filter ändert sich. Der Sitzungsport einer Sitzung mit anderer SID ist gesperrt | nicht gemessen |
+| W14 | Freigegeben werden nur Sitzungsports dieses Laufs: Fordert der Starter einen Port, den kein eigener Weiterleiter hält (etwa die Browser-Brücke), lehnt der Dienst ab, und kein Filter ändert sich. Der Sitzungsport einer Sitzung mit anderer SID ist gesperrt. Grenze (Nachtrag 01.12.2026, W3): Ein Prozess der Person außerhalb des Containers kann mit einem gefälschten Bürgen Sitzungsports freigeben lassen; den Datenfluss schützen dann Schein und `peer` | Gegenproben „anderes Konto“ und „kein Kind“ gemessen (30.11.2026); gefälschter Bürge gemessen (01.12.2026): Ports frei, `peer` nennt die eigene Sitzung, kein Byte zum Hörer |
 
 Jeder Außentest, der Claude Code startet, legt einen ssh-Stummel vorn in den `PATH` und leert `SSH_AUTH_SOCK`
 (Anforderungsliste, Testaufbau vom 18.11.2026). Jeder VM-Lauf folgt den Regeln der geteilten VM (eigener Schnappschuss,
@@ -731,7 +882,7 @@ python3 -I rust/spec/windows-einschluss/bau-faelle.py            # Schema und F�
 | Vertrag 1 | `arbeitsordner` als Windows-Pfad unter Windows; Schritte 6 bis 8 | Nachtrag zu Vertrag 1, OPEN 5 dort; Codes und stderr-Zeile bleiben |
 | Vertrag 4 | Such-Prozess mit `--socket <pipe>` und `--paket-sid`; `such-mcp --socket <pipe>` im Container; Peer-Prüfung über `peer` | Vertrag 4 übernimmt Named Pipe, DACL und Peer-Prüfung |
 | Kern, Träger | ConPTY des Kern-Dienstes; Browser-Brücke auf dem Loopback des Rechners | die Browser-Brücke ist nie ein Sitzungsport; sie bleibt hinter der Sperre der SID (W4, W14). Ihr Token ist eine zweite Linie, nicht die Grenze |
-| Modellweg, Vertrag `rust/spec/modellweg/` | Modellweg je Sitzung; unter Windows ein Weiterleiter auf einem Sitzungsport | Modellweg und Ausgang prüfen unter Windows je Verbindung `peer` mit `tcp` (500 ms Frist, bei Ausbleiben ablehnen; gemessen, Frage 8). Die Anbieterangabe des Harness nennt unter Windows den Sitzungsport statt `127.0.0.1:11434`. Der Weiterleiter meldet `{"bereit":true,"port":<n>}` |
+| Modellweg, Vertrag `rust/spec/modellweg/` | Modellweg je Sitzung; unter Windows hört der Modellweg selbst auf seinem Sitzungsport, mit eigenem Job (Nachtrag 01.12.2026 „`peer`“; alt: „unter Windows ein Weiterleiter auf einem Sitzungsport“) | Modellweg und Ausgang prüfen unter Windows je Verbindung `peer` mit `tcp` (500 ms Frist, bei Ausbleiben ablehnen; gemessen, Frage 8). Die Anbieterangabe des Harness nennt unter Windows den Sitzungsport statt `127.0.0.1:11434`. Der Weiterleiter meldet `{"bereit":true,"port":<n>}` |
 | Stelle | Projektliste für die Erkennung von Waisen | später; dieser Vertrag braucht sie nicht |
 | Anforderungen | Außentests W1 bis W14 als Fälle zu A03, A115 bis A117, A120 bis A123 | W2, W11 und die Teile „nicht gemessen“ als neue Außentests |
 
@@ -804,6 +955,12 @@ python3 -I rust/spec/windows-einschluss/bau-faelle.py            # Schema und F�
     Bis zur Messung trägt opencode im Einschluss keine Werkzeuge.
 16. **Kanonische Pfade ohne den Eintrag aus OPEN 14:** opencode startet nicht, copilot `-p` nicht (gemessen). Ein Weg ohne
     Eintrag auf dem Gerät ist nicht gemessen.
+17. **`peer` für Kinder des Agenten** (Nachtrag 01.12.2026 „`peer`“, gemessen): Der Dienst öffnet ein Kind des Agenten nicht,
+    weil dessen Liste aus der Vorgabe-DACL des Tokens keine Dienst-SID nennt. Vorgeschlagen sind (a) ein Eintrag `0x1000` für die
+    Dienst-SID in der Vorgabe-DACL des Agenten-Tokens, gesetzt vom Starter vor dem Fortsetzen, oder (b) eine Zuordnung ohne
+    Öffnen über die Prozessliste des Sicherheits-Jobs. Entschieden am 01.12.2026: Weg (a). Der Starter des Dienstes setzt vor dem
+    Fortsetzen in die Vorgabe-DACL des Agenten-Tokens genau einen Eintrag `0x1000` für die Dienst-SID (Vertrag `dienst`, Schritt
+    8a); `peer` bleibt unverändert. Offen bis zu diesem Bau und seiner Messung in der VM; bis dahin gilt fail closed.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain` `pi`.

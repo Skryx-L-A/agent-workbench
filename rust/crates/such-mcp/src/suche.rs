@@ -107,42 +107,10 @@ impl Befrager for UnixSocket {
 mod tausch {
     use super::Unerreichbar;
     use crate::mac::Serverpruefung;
-    use std::io::{self, Read, Write};
+    use std::io::{Read, Write};
     use std::os::unix::net::UnixStream;
     use std::path::Path;
     use std::time::{Duration, Instant};
-
-    /// The socket for [`frist::Strom`], which ignores a refused time limit. macOS refuses `setsockopt` (EINVAL) once the
-    /// peer has closed its end, even when its answer still waits in the buffer: a closed peer cannot hold a read up, and
-    /// the caller's own deadline (`recv_timeout` in `frage`) covers the whole exchange in any case.
-    struct Nachsichtig<'a>(&'a UnixStream);
-
-    impl Read for Nachsichtig<'_> {
-        fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
-            (&*self.0).read(b)
-        }
-    }
-
-    impl Write for Nachsichtig<'_> {
-        fn write(&mut self, b: &[u8]) -> io::Result<usize> {
-            (&*self.0).write(b)
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            (&*self.0).flush()
-        }
-    }
-
-    impl frist::Sockel for Nachsichtig<'_> {
-        fn frist_setzen(&self, lesen: bool, d: Duration) -> io::Result<()> {
-            let _ = if lesen {
-                self.0.set_read_timeout(Some(d))
-            } else {
-                self.0.set_write_timeout(Some(d))
-            };
-            Ok(())
-        }
-    }
 
     pub fn austausch(
         pfad: &Path,
@@ -159,7 +127,9 @@ mod tausch {
         }
         // Each write and read gets the time left until `ende` as its limit and is tried again after EINTR (a child of
         // another thread that ended); when the time is up it ends with `TimedOut` (rule of the crate frist, 29.11.2026).
-        let mut s = frist::Strom::neu(Nachsichtig(&strom), ende);
+        // A limit the system refuses with EINVAL (macOS, once the peer has closed its end) is passed over by frist itself;
+        // any other refusal ends the exchange (fail closed, 01.12.2026).
+        let mut s = frist::Strom::neu(&strom, ende);
         let mut anfrage = Vec::with_capacity(zeile.len() + 1);
         anfrage.extend_from_slice(zeile.as_bytes());
         anfrage.push(b'\n');
