@@ -66,7 +66,16 @@ fn ausgelieferte(liste: &str) -> Vec<Programm> {
         .collect()
 }
 
-/// A function is active under Windows unless the attributes above it say `cfg(unix)` or `cfg(not(windows))`.
+/// The attributes that switch a function off under Windows, exactly in this form. Any other `cfg` counts as active (the
+/// check then looks at the function, the strict side).
+const AUS_UNTER_WINDOWS: [&str; 4] = [
+    "#[cfg(unix)]",
+    "#[cfg(not(windows))]",
+    "#[cfg(not(any(unix, windows)))]",
+    "#[cfg(not(any(windows, unix)))]",
+];
+
+/// A function is active under Windows unless an attribute above it is one of [`AUS_UNTER_WINDOWS`].
 fn unter_windows_aktiv(zeilen: &[&str], i: usize) -> bool {
     let mut j = i;
     while j > 0 {
@@ -78,7 +87,7 @@ fn unter_windows_aktiv(zeilen: &[&str], i: usize) -> bool {
         if !z.starts_with("#[") {
             break;
         }
-        if z == "#[cfg(unix)]" || z == "#[cfg(not(windows))]" {
+        if AUS_UNTER_WINDOWS.contains(&z) {
             return false;
         }
     }
@@ -291,4 +300,29 @@ fn gegenprobe_falscher_name_ist_rot() {
         rot.contains("dllsuche::haerten(\"lauf\")"),
         "Gegenprobe: der falsche Name fehlt in der Meldung: {rot}"
     );
+}
+
+#[test]
+fn ein_ersatz_main_fuer_andere_systeme_zaehlt_nicht_unter_windows() {
+    // the form of an own main for Unix and Windows plus a stand-in for every other system
+    let richtig = "#[cfg(any(unix, windows))]\nfn main() {\n    #[cfg(windows)]\n    if let Some(code) = dllsuche::haerten(\"p\") {\n        return;\n    }\n}\n\n#[cfg(not(any(unix, windows)))]\nfn main() {\n    let _ = 2;\n}\n";
+    let erwartet = "if let Some(code) = dllsuche::haerten(\"p\") {";
+    assert_eq!(pruefe_quelltext(richtig, "fn main(", erwartet), Ok(()));
+    // counter-case: the main for Unix and Windows without the first step is red
+    let ohne = richtig.replacen(
+        "    #[cfg(windows)]\n",
+        "    let _vorab = 1;\n    #[cfg(windows)]\n",
+        1,
+    );
+    let Err(rot) = pruefe_quelltext(&ohne, "fn main(", erwartet) else {
+        panic!("Gegenprobe: main fuer Unix und Windows ohne ersten Schritt nicht rot");
+    };
+    assert!(rot.contains("let _vorab = 1;"), "{rot}");
+    // counter-case: any other cfg in front of a main counts as active
+    let andere = richtig.replacen(
+        "#[cfg(not(any(unix, windows)))]",
+        "#[cfg(not(any(unix, target_os = \"none\")))]",
+        1,
+    );
+    assert!(pruefe_quelltext(&andere, "fn main(", erwartet).is_err());
 }

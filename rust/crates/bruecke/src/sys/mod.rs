@@ -13,6 +13,8 @@ pub(crate) use std::os::unix::net::UnixStream;
 mod windows;
 
 #[cfg(windows)]
+pub use windows::kernabbild_abschirmen;
+#[cfg(windows)]
 pub(crate) use windows::{
     Datei, OrdnerFehler, UnixStream, datei_anlegen, dll_suche_haerten, ordner_pruefen, zufall,
 };

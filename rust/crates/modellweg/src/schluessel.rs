@@ -2,11 +2,15 @@
 //! one line of printable ASCII. The key stays in the own memory; no `Debug`, no `Display`, zeroed on drop.
 
 use std::fmt;
+#[cfg(any(unix, windows))]
 use std::fs::File;
+#[cfg(any(unix, windows))]
 use std::io::Read;
+#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
+#[cfg(unix)]
 use rustix::fs::{Mode, OFlags};
 
 /// Largest content of the file in bytes (4096 bytes of key and a line feed).
@@ -69,6 +73,7 @@ fn loeschen(bytes: &mut [u8]) {
 ///
 /// # Errors
 /// [`Schluesselfehler`].
+#[cfg(unix)]
 pub fn lies(pfad: &Path, eigene_uid: u32) -> Result<Schluessel, Schluesselfehler> {
     // Read only; a link is refused; a FIFO does not block the start.
     let flags = OFlags::NOFOLLOW
@@ -80,15 +85,87 @@ pub fn lies(pfad: &Path, eigene_uid: u32) -> Result<Schluessel, Schluesselfehler
     if !datei_ok(meta.is_file(), meta.uid(), meta.mode(), eigene_uid) {
         return Err(Schluesselfehler::Datei);
     }
+    inhalt_lesen(&mut datei)
+}
+
+/// Reads the content of an opened key file with the limit of [`INHALT_MAX`] and checks its form. The read buffer is
+/// overwritten before it is freed.
+#[cfg(any(unix, windows))]
+fn inhalt_lesen(quelle: &mut impl Read) -> Result<Schluessel, Schluesselfehler> {
     let mut inhalt = Vec::new();
     let grenze = u64::try_from(INHALT_MAX + 1).unwrap_or(u64::MAX);
-    let gelesen = (&mut datei).take(grenze).read_to_end(&mut inhalt);
+    let gelesen = quelle.take(grenze).read_to_end(&mut inhalt);
     let schluessel = match gelesen {
         Ok(_) => form(&inhalt).map(|k| Schluessel(k.to_vec())),
         Err(_) => Err(Schluesselfehler::Datei),
     };
     loeschen(&mut inhalt);
     schluessel
+}
+
+/// Reads the key file at `pfad` under Windows (contract 8, section 17a.7), the counterpart of "own file, mode 0600, no
+/// link": `winsys::eigen_oeffnen` opens the file itself (no reparse point followed) and checks on the open handle that it is
+/// a file on a disk, owned by the own user, with a protected list without inherited or unknown entries that allows only the
+/// own user and `SYSTEM`; `winsys::nicht_umgelenkt` checks on the same handle that no link, junction or short name lies on the
+/// way. Both checks are needed (the first covers the entry, the second the parents). Then the content is read with the limit
+/// and the form rules of Unix.
+///
+/// # Errors
+/// [`Schluesselfehler`]; every error of `winsys` is [`Schluesselfehler::Datei`] ([`abbilden`]).
+#[cfg(windows)]
+pub fn lies(pfad: &Path) -> Result<Schluessel, Schluesselfehler> {
+    lies_geprueft(pfad, winsys_oeffnen, winsys::nicht_umgelenkt)
+}
+
+/// The own file with the read right, as step 3 wants it.
+#[cfg(windows)]
+fn winsys_oeffnen(pfad: &Path) -> Result<File, winsys::Fehler> {
+    winsys::eigen_oeffnen(pfad, winsys::Art::Datei, true)
+}
+
+/// The order of the Windows read with its two checks given in, so that the order and the mapping are tested on every system:
+/// first open with the check of owner and list, then the check against a redirection at the same handle, then read. An error
+/// of the first stops before the second; an error of either stops before the first byte is read.
+#[cfg(any(windows, test))]
+fn lies_geprueft<O, U>(
+    pfad: &Path,
+    oeffnen: O,
+    umlenkung: U,
+) -> Result<Schluessel, Schluesselfehler>
+where
+    O: FnOnce(&Path) -> Result<File, winsys::Fehler>,
+    U: FnOnce(&Path, &File) -> Result<(), winsys::Fehler>,
+{
+    let mut datei = oeffnen(pfad).map_err(abbilden)?;
+    umlenkung(pfad, &datei).map_err(abbilden)?;
+    inhalt_lesen(&mut datei)
+}
+
+/// The error code of a refusal of `winsys` at the key file. Every one is `mw.schluessel_datei` (exit 78): a missing file
+/// (`Fehlt`), a redirection (`Umgelenkt`), another kind than a file (`Art`), another owner (`Fremd`), a list that is not
+/// only own, not protected or inherited (`Offen`), and every other error of the system. No text of `winsys` reaches the
+/// start line, because the agent could read it. The match has no `_` arm: a new error of `winsys` must be placed here.
+#[cfg(any(windows, test))]
+fn abbilden(f: winsys::Fehler) -> Schluesselfehler {
+    use winsys::Fehler as F;
+    match f {
+        F::System
+        | F::Fehlt
+        | F::Besteht
+        | F::Umgelenkt
+        | F::Art
+        | F::Fremd
+        | F::Offen
+        | F::Zurueckgelesen
+        | F::Form
+        | F::Frist
+        | F::ZuLang
+        | F::Ende
+        | F::Besitzer
+        | F::Unbrauchbar
+        | F::Job
+        | F::Os(_) => Schluesselfehler::Datei,
+    }
 }
 
 /// A regular file of the own user with the permission bits exactly 0600 (no setuid, setgid or sticky bit either).
@@ -115,7 +192,7 @@ pub fn form(inhalt: &[u8]) -> Result<&[u8], Schluesselfehler> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::{GELOESCHT, Schluessel, Schluesselfehler, datei_ok, form, lies, loeschen};
     use std::os::unix::fs::PermissionsExt;
@@ -211,5 +288,119 @@ mod tests {
         let k = Schluessel(b"geheim".to_vec());
         assert_eq!(format!("{k:?}"), "Schluessel(..)");
         assert_eq!(k.bytes(), b"geheim");
+    }
+}
+
+/// The Windows read with its two checks, run on every system with the checks given in (the real ones need Windows and run in
+/// the VM; their cases are in section 17a.7 of the contract).
+#[cfg(test)]
+mod windows_form {
+    use super::{Schluessel, Schluesselfehler, abbilden, lies_geprueft};
+    use std::cell::Cell;
+    use std::path::{Path, PathBuf};
+    use winsys::Fehler;
+
+    const ALLE: [Fehler; 16] = [
+        Fehler::System,
+        Fehler::Fehlt,
+        Fehler::Besteht,
+        Fehler::Umgelenkt,
+        Fehler::Art,
+        Fehler::Fremd,
+        Fehler::Offen,
+        Fehler::Zurueckgelesen,
+        Fehler::Form,
+        Fehler::Frist,
+        Fehler::ZuLang,
+        Fehler::Ende,
+        Fehler::Besitzer,
+        Fehler::Unbrauchbar,
+        Fehler::Job,
+        Fehler::Os(5),
+    ];
+
+    fn datei(name: &str, inhalt: &[u8]) -> PathBuf {
+        let p = std::env::temp_dir().join(format!("mw-unit-sw-{}-{name}", std::process::id()));
+        std::fs::write(&p, inhalt).expect("write");
+        p
+    }
+
+    fn oeffnen(p: &Path) -> Result<std::fs::File, Fehler> {
+        std::fs::File::open(p).map_err(|_| Fehler::Fehlt)
+    }
+
+    fn lies_mit(
+        name: &str,
+        inhalt: &[u8],
+        erste: Option<Fehler>,
+        zweite: Option<Fehler>,
+    ) -> (Result<Schluessel, Schluesselfehler>, bool, bool) {
+        let p = datei(name, inhalt);
+        let (a, b) = (Cell::new(false), Cell::new(false));
+        let ergebnis = lies_geprueft(
+            &p,
+            |p| {
+                a.set(true);
+                erste.map_or_else(|| oeffnen(p), Err)
+            },
+            |_, _| {
+                b.set(true);
+                zweite.map_or(Ok(()), Err)
+            },
+        );
+        std::fs::remove_file(&p).expect("remove");
+        (ergebnis, a.get(), b.get())
+    }
+
+    #[test]
+    fn every_refusal_of_winsys_is_the_code_of_the_file() {
+        for f in ALLE {
+            assert_eq!(abbilden(f), Schluesselfehler::Datei, "{f:?}");
+        }
+    }
+
+    #[test]
+    fn an_own_protected_file_is_read_like_under_unix() {
+        let (k, a, b) = lies_mit("gut", b"geheim\n", None, None);
+        assert_eq!(k.map(|k| k.bytes().to_vec()), Ok(b"geheim".to_vec()));
+        assert!(a && b);
+    }
+
+    #[test]
+    fn a_foreign_list_an_inherited_list_and_another_owner_stop_at_the_open() {
+        // `Offen`: a list that allows another user or is not protected or holds an inherited entry; `Fremd`: another owner.
+        for f in [Fehler::Offen, Fehler::Fremd, Fehler::Fehlt, Fehler::Art] {
+            let (k, a, b) = lies_mit("offen", b"geheim\n", Some(f), None);
+            assert_eq!(k.err(), Some(Schluesselfehler::Datei), "{f:?}");
+            assert!(
+                a && !b,
+                "the redirection check must not run after a refusal: {f:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_redirection_stops_after_the_open_before_the_read() {
+        let (k, a, b) = lies_mit("umlenkung", b"geheim\n", None, Some(Fehler::Umgelenkt));
+        assert_eq!(k.err(), Some(Schluesselfehler::Datei));
+        assert!(a && b);
+    }
+
+    #[test]
+    fn the_limits_and_the_form_of_unix_hold() {
+        let (k, ..) = lies_mit("leer", b"", None, None);
+        assert_eq!(k.err(), Some(Schluesselfehler::Form));
+        let (k, ..) = lies_mit("leerzeichen", b"a b\n", None, None);
+        assert_eq!(k.err(), Some(Schluesselfehler::Form));
+        let (k, ..) = lies_mit("crlf", b"a\r\n", None, None);
+        assert_eq!(k.err(), Some(Schluesselfehler::Form));
+        let mut lang = vec![b'a'; 4096];
+        let (k, ..) = lies_mit("lang", &lang, None, None);
+        assert_eq!(k.map(|k| k.bytes().len()), Ok(4096));
+        lang.extend_from_slice(b"\nb");
+        let (k, ..) = lies_mit("zu-lang", &lang, None, None);
+        assert_eq!(k.err(), Some(Schluesselfehler::Form));
+        let (k, ..) = lies_mit("viel", &vec![b'a'; 100_000], None, None);
+        assert_eq!(k.err(), Some(Schluesselfehler::Form));
     }
 }

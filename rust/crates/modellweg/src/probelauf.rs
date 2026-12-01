@@ -2,12 +2,15 @@
 //! often each marker occurs byte for byte in the body it sends to the target, and rewrites the count file atomically
 //! (0600). No content is ever written: only the numbers.
 
-use std::io::{self, Write};
+use std::io;
+#[cfg(unix)]
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use serde_json::{Map, Value};
 
+#[cfg(unix)]
 use crate::loeschen::{Kennung, Ordner};
 
 /// The count of one session.
@@ -157,6 +160,7 @@ fn weiter(rest: &[u8], neu: &[u8], marker: &[u8]) -> (u64, Vec<u8>) {
 /// (no link at its last part); the new file is made, written and renamed relative to it. On a failure the new file is
 /// deleted again, but only if its name still shows the file this call made. A leftover of that name that this call did
 /// not make is not touched: the write then fails.
+#[cfg(unix)]
 fn schreibe_atomar(ziel: &Path, inhalt: &[u8]) -> io::Result<()> {
     let (ordner, name) = Ordner::von(ziel)?;
     let mut neu_name = name.clone();
@@ -175,7 +179,15 @@ fn schreibe_atomar(ziel: &Path, inhalt: &[u8]) -> io::Result<()> {
     ergebnis
 }
 
-#[cfg(test)]
+/// Under Windows the count file is not built (contract 8, section 17a.3, addendum E1): the atomic replacement through an open
+/// folder exists only for Unix here. Every write fails, so a trial run ends in step 5 with exit 74 `mw.zaehlung_fehler`, and
+/// nothing is written (fail closed).
+#[cfg(windows)]
+fn schreibe_atomar(_ziel: &Path, _inhalt: &[u8]) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(all(test, unix))]
 mod tests {
     #[cfg(target_os = "linux")]
     use super::{Zaehlung, weiter};

@@ -275,7 +275,8 @@ fn antworten_cases() {
     let f = fall_datei("antworten.json");
     let schluessel = text(&f["schluessel"]);
     let faelle = f["faelle"].as_array().expect("cases");
-    assert_eq!(faelle.len(), 11);
+    // 11 cases and 10 for the forms of the key (section 7, amendment of 01.12.2026)
+    assert_eq!(faelle.len(), 21);
     for fall in faelle {
         let name = text(&fall["name"]);
         let ziel = &fall["ziel"];

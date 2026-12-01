@@ -1,0 +1,9 @@
+{
+ "beschreibung": "W15 gegenprobe",
+ "form": "vm",
+ "eigenschaft": "W15",
+ "art": "gegenprobe",
+ "ausgangslage": "Windows-VM; Prüfbau von wb-dienst; Windows Error Reporting eingeschaltet, nach außen gesperrt; LocalDumps für alle Programme mit DumpType 2 gesetzt; CrashDumps, WER und ReportQueue vorher leer; kein Schlüssel je Programm",
+ "handlung": "wie im Fall",
+ "beleg": "gemessen: 01.12.2026, Kanarienwert, Fall 2k"
+}

@@ -14,10 +14,14 @@ fn main() -> ExitCode {
         .skip(1)
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
-    // the first step: the memory of the process is shielded from core images (exit code 5 when it cannot be); Unix only,
-    // `kernabbild` has no shield under Windows (a deviation of the contract, section of the platforms)
+    // the first step: the memory of the process is shielded from core images (exit code 5 when it cannot be); Unix: `kernabbild`,
+    // Windows: the exclusion from Windows Error Reporting (Nachtrag 01.12.2026, contract, section of the platforms)
     #[cfg(unix)]
     if let Some(code) = bruecke::abschirmen(kernabbild::abschirmen(), &mut std::io::stderr()) {
+        return ExitCode::from(code);
+    }
+    #[cfg(windows)]
+    if let Some(code) = bruecke::abschirmen_windows(&mut std::io::stderr()) {
         return ExitCode::from(code);
     }
     let halt = Arc::new(Halt::neu());

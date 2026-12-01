@@ -377,7 +377,8 @@ mod tests {
             aus.extend(l.schieben(s).expect("ok"));
         }
         assert_eq!(aus, ping, "a complete control frame goes out at once");
-        let daten = rahmen(true, 0x2, &[b'q'; 80]);
+        // longer than the hold-back of the lock (three times the hex form of the secret, minus one)
+        let daten = rahmen(true, 0x2, &[b'q'; 200]);
         aus.extend(l.schieben(&daten).expect("ok"));
         assert_eq!(
             aus.len(),

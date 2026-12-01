@@ -2,14 +2,13 @@
 //! to the target, the answer with the leak lock, and one line per request.
 
 use std::io::{Read, Write};
-use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use crate::Betriebsart;
-use crate::betrieb::{Abbruch, Betrieb, Faden, Huelle, Platz, Server};
+use crate::betrieb::{Abbruch, Betrieb, Faden, Harness, Huelle, Platz, Server};
 pub use crate::betrieb::{FAEDEN_MAX, PARALLEL_MAX, TUNNEL_MAX, Uhr};
 use crate::betriebsart::Regeln;
 use crate::betriebsart::openai_lokal::{OpenaiLokal, Optionen};
@@ -19,7 +18,7 @@ use crate::pfad::pfad_feld;
 use crate::probelauf::Zaehlung;
 use crate::protokoll::{self, Modellweg};
 use crate::schluessel::Schluessel;
-use crate::sperre::{Sperre, enthaelt};
+use crate::sperre::{Formen, Sperre};
 use crate::ziel::{Verbinder, Ziel};
 
 /// Largest `Content-Length` of a request (stage 8).
@@ -77,7 +76,7 @@ pub struct Dienst {
 }
 
 impl Server for Dienst {
-    fn bediene(&self, harness: UnixStream) {
+    fn bediene(&self, harness: Harness) {
         Dienst::bediene(self, harness);
     }
 
@@ -120,7 +119,7 @@ impl Dienst {
     }
 
     /// Serves one connection of the harness: one request, one answer, one line, then the connection is closed.
-    pub fn bediene(&self, harness: UnixStream) {
+    pub fn bediene(&self, harness: Harness) {
         let Some(anmeldung) = self.betrieb.anmelden(&harness) else {
             return;
         };
@@ -214,7 +213,7 @@ impl Dienst {
         };
         let schluessel = self.lage.schluessel.bytes();
         let inhaltstyp = kopf.inhaltstyp();
-        if inhaltstyp.is_some_and(|t| enthaelt(t, schluessel)) {
+        if inhaltstyp.is_some_and(|t| Formen::neu(&[schluessel]).fund(t)) {
             return ablehnen(h, Code::LeckGesperrt);
         }
         let antwortkopf = harness_kopf(kopf.status, inhaltstyp);
@@ -272,6 +271,15 @@ impl Dienst {
                     return weiter(zaehler.ende());
                 }
             }
+        }
+    }
+
+    /// A connection that the entrance closed before its first byte (section 17a.3, addendum E1): no byte goes to the harness,
+    /// and the chain gets one line with the fixed code. Only the codes of the entrance ([`Code::ohne_antwort`]) come here;
+    /// any other code is ignored, so this way never writes the line of a request that was not refused at the entrance.
+    pub fn abweisen(&self, code: Code) {
+        if code.ohne_antwort() {
+            self.zeile(Ausgang::eigen(code), None);
         }
     }
 
@@ -337,6 +345,7 @@ fn harness_kopf(status: u16, inhaltstyp: Option<&[u8]>) -> Vec<u8> {
 mod tests {
     use super::{Dienst, FAEDEN_MAX, Lage, PARALLEL_MAX, harness_kopf, lies_koerper};
     use crate::betriebsart::openai_lokal::Optionen;
+    use crate::codes::Code;
     use crate::schluessel::Schluessel;
     use crate::ziel::{Verbinder, Verbindung, Ziel};
     use std::path::PathBuf;
@@ -353,6 +362,10 @@ mod tests {
     }
 
     fn dienst() -> Arc<Dienst> {
+        dienst_in(PathBuf::from("/nicht/da"))
+    }
+
+    fn dienst_in(protokoll: PathBuf) -> Arc<Dienst> {
         let lage = Lage {
             art: Optionen {
                 ziel: Ziel::lies("http://127.0.0.1:9/v1").expect("target"),
@@ -361,7 +374,7 @@ mod tests {
             },
             sitzung: "s".to_owned(),
             route: "r".to_owned(),
-            protokoll: PathBuf::from("/nicht/da"),
+            protokoll,
             schluessel: Schluessel::fuer_test(b"k"),
             probelauf: None,
             pfad_voll: false,
@@ -428,6 +441,38 @@ mod tests {
             lies_koerper(&mut &b"bcdEXTRA"[..], b"a".to_vec(), 4),
             Some(b"abcd".to_vec())
         );
+    }
+
+    /// A refusal at the entrance (section 17a.3, addendum E1) writes exactly one line with its code, status 403 and no path;
+    /// a code that does not belong to the entrance writes nothing on this way.
+    #[test]
+    fn a_refusal_at_the_entrance_writes_one_line() {
+        let ordner = std::env::temp_dir().join(format!("mw-unit-abweisen-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ordner);
+        std::fs::create_dir(&ordner).expect("folder");
+        let d = dienst_in(ordner.clone());
+        d.abweisen(Code::PeerFremdeSitzung);
+        d.abweisen(Code::ModellNichtErlaubt);
+        let mut zeilen = Vec::new();
+        for eintrag in std::fs::read_dir(&ordner).expect("read") {
+            let pfad = eintrag.expect("entry").path();
+            let name = pfad.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if name.starts_with("gateway-")
+                && pfad
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("jsonl"))
+            {
+                let text = std::fs::read_to_string(&pfad).expect("lines");
+                zeilen.extend(text.lines().map(str::to_owned));
+            }
+        }
+        std::fs::remove_dir_all(&ordner).expect("remove");
+        assert_eq!(zeilen.len(), 1, "{zeilen:?}");
+        let z = &zeilen[0];
+        assert!(z.contains("\"grund\":\"mw.peer_fremde_sitzung\""), "{z}");
+        assert!(z.contains("\"ergebnis\":\"abgelehnt\""), "{z}");
+        assert!(z.contains("\"status\":403"), "{z}");
+        assert!(z.contains("\"pfad\":null"), "{z}");
     }
 
     #[test]

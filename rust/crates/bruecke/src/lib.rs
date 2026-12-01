@@ -43,6 +43,8 @@ mod pruefstand;
 mod tests_bruecke;
 // The reproductions of `EINTR` stop the own process, so they live in a test program of their own: `tests/frist.rs`.
 
+#[cfg(windows)]
+pub use abschirmung::abschirmen_windows;
 pub use abschirmung::{KERNABBILD_CODE, abschirmen};
 pub use fehler::{Abgelehnt, Antwort, StartFehler};
 pub use programm::{lauf, signale_anmelden};

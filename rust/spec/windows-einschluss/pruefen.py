@@ -4,7 +4,7 @@
 Aufruf: <python mit jsonschema> -I rust/spec/windows-einschluss/pruefen.py
 Geprüft wird: Paarung faelle/erwartet, Pflichtfelder je Form, Größe und JSON-Lesen, das Schema gegen die Fälle
 der Formen konfig und steuer, die Helferzeilen gegen eine Referenz der Stufen 2 bis 5 und je Eigenschaft W1 bis
-W14 ein Fall und eine Gegenprobe. Erst mit dem Bau prüfbar: Stufen, die Dateisystem, Person, Dienst oder Lage
+W15 ein Fall und eine Gegenprobe. Erst mit dem Bau prüfbar: Stufen, die Dateisystem, Person, Dienst oder Lage
 brauchen, sowie alle Fälle der Formen aufruf und vm. Ohne jsonschema endet es mit Exit 2 und einer Zeile auf stderr; mit --ohne-schema meldet es das Schema in der Ausgabe als nicht geprüft.
 Exit 0, wenn jeder prüfbare Punkt stimmt.
 """
@@ -17,7 +17,7 @@ from pathlib import Path
 
 HIER = Path(__file__).resolve().parent
 GRENZE = 4096
-EIGENSCHAFTEN = [f"W{i}" for i in range(1, 15)]
+EIGENSCHAFTEN = [f"W{i}" for i in range(1, 16)]
 # Codes, die das Schema allein erkennt; die übrigen prüft erst die Umsetzung.
 SCHEMA_CODES = {
     "konfig": {"schluessel_unbekannt", "schluessel_fehlt", "typ_falsch", "fassung_unbekannt", "liste_grenze",

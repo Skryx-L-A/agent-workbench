@@ -10,6 +10,7 @@
 //! themselves ([`modell_aufruf`] and the others) and the reading of an answer ([`Zeile`]) hold no I/O, so they are
 //! checked on every system; the connection with the check of the counterparty is Linux, like mode 2 itself.
 
+#[cfg(unix)]
 use std::io::{self, Read, Write};
 #[cfg(target_os = "linux")]
 use std::path::Path;
@@ -242,6 +243,7 @@ impl From<&'static str> for Absage {
 /// `mw.halter_kein_schluessel` for `{"vorhanden": false}` and for `halter.ziel_unbekannt`; every other code of the
 /// holder after [`auf_mw`]; `mw.halter_frist` if no answer came before `bis`; `mw.halter_fehler` for a torn
 /// connection, a line outside the closed form or an answer without `vorhanden`.
+#[cfg(unix)]
 pub fn schluessel_da(
     k: &mut Klient,
     ziel: &str,
@@ -256,6 +258,7 @@ pub fn schluessel_da(
 ///
 /// # Errors
 /// As [`schluessel_da`].
+#[cfg(unix)]
 pub fn schluessel_da_mit_code(
     k: &mut Klient,
     ziel: &str,
@@ -414,6 +417,7 @@ impl Zeile {
 
 /// One connection to the holder. On a connection one request runs at a time: the next line goes out only after the
 /// last line of the answer before it (contract 8, section 5.1). A stream keeps its connection until `ende`.
+#[cfg(unix)]
 pub struct Klient {
     strom: std::os::unix::net::UnixStream,
     vorrat: Vec<u8>,
@@ -427,6 +431,7 @@ pub struct Klient {
     lesefrist: std::cell::Cell<Option<Duration>>,
 }
 
+#[cfg(unix)]
 impl Klient {
     /// A client on an open connection. The check of the counterparty belongs to `Klient::verbinde` (Linux), which is the
     /// only way the program itself takes.
@@ -547,6 +552,7 @@ impl Klient {
     }
 }
 
+#[cfg(unix)]
 impl Klient {
     /// Reads the next line of the holder and takes a passed deadline as a failure of the holder.
     ///
@@ -558,6 +564,7 @@ impl Klient {
 }
 
 /// Whether a read ended because its deadline passed.
+#[cfg(unix)]
 fn frist_vorbei(e: &io::Error) -> bool {
     matches!(
         e.kind(),
@@ -566,6 +573,7 @@ fn frist_vorbei(e: &io::Error) -> bool {
 }
 
 /// What a failed read means for the reader of a line.
+#[cfg(unix)]
 #[derive(Debug, PartialEq, Eq)]
 enum Lesefolge {
     /// The deadline passed; no line came, and the caller decides whether it waits again.
@@ -578,6 +586,7 @@ enum Lesefolge {
 
 /// Reads the meaning of a failed read. It stands apart from the loop so that every one of the three ways is pinned by
 /// a test: a read error other than a deadline is not producible on a Unix socket of a test.
+#[cfg(unix)]
 fn lesefolge(e: &io::Error) -> Lesefolge {
     if frist_vorbei(e) {
         Lesefolge::Nichts
@@ -588,7 +597,7 @@ fn lesefolge(e: &io::Error) -> Lesefolge {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use std::io;
     use std::time::Duration;

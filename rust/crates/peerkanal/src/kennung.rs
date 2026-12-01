@@ -56,7 +56,11 @@ pub(crate) fn ist_kennung(text: &str) -> bool {
 /// The SID of an account or a service as text: a local or domain account (`S-1-5-21-a-b-c-rid`), Entra ID
 /// (`S-1-12-1-a-b-c-d`), a virtual service account (`S-1-5-80-a-b-c-d-e`) or SYSTEM (`S-1-5-18`).
 ///
-/// Group SIDs are no identity: Everyone, Authenticated Users, Users, ALL APPLICATION PACKAGES and the like do not have this form.
+/// Group SIDs are no identity. The well-known groups (Everyone, Authenticated Users, Users, ALL APPLICATION PACKAGES and the
+/// like) do not have this form, but a group of a domain or of the machine does (`S-1-5-21-a-b-c-rid`, Domain Users with
+/// rid 513, an own local group with a rid from 1000): the form alone does not tell an account from such a group. A group in
+/// `erlaubt` gets its members only as far as the pipe; step 6 compares the `TokenUser` SID of the peer, which is never a
+/// group, and turns them away.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Sid(String);
 

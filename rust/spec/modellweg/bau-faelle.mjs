@@ -48,7 +48,8 @@ const ABLEHNUNG = {
 };
 const GRUENDE = {
   weitergereicht: [null],
-  abgelehnt: ['mw.anfrage_unlesbar', 'mw.ausgelastet', 'mw.pfad_unbekannt', 'mw.methode_falsch', 'mw.chunked_nicht_unterstuetzt', 'mw.laenge_fehlt', 'mw.koerper_zu_gross', 'mw.json_ungueltig', 'mw.modell_nicht_erlaubt', 'mw.zaehlung_fehler'],
+  abgelehnt: ['mw.anfrage_unlesbar', 'mw.ausgelastet', 'mw.pfad_unbekannt', 'mw.methode_falsch', 'mw.chunked_nicht_unterstuetzt', 'mw.laenge_fehlt', 'mw.koerper_zu_gross', 'mw.json_ungueltig', 'mw.modell_nicht_erlaubt', 'mw.zaehlung_fehler',
+    'mw.peer_fremde_sitzung', 'mw.peer_frist', 'mw.peer_fehler'],
   ziel_fehler: ['mw.ziel_nicht_erreichbar', 'mw.ziel_frist'],
   leck_gesperrt: ['mw.leck_gesperrt'],
 };
@@ -199,16 +200,44 @@ function pruefeAnfrage(lage, roh) {
 
 // --- Abschnitt 5: Antwort des Ziels durchreichen mit Leck-Sperre ---
 
+// Formen des Schluessels (Abschnitt 7, Nachtrag 01.12.2026): die Bytes, Base64 und Base64url an jedem der drei Versaetze
+// (nur die Zeichen, die allein Bytes des Schluessels bestimmen, also mit und ohne Auffuellung), Hex in jeder Schreibweise;
+// jede davon auch prozentkodiert. Zurueckgehalten werden 3 x Laenge der laengsten Form - 1 Bytes; die laengste ist Hex.
+function leckFormen(key) {
+  const f = [key];
+  for (let v = 0; v < 3; v++) {
+    const roh = Buffer.concat([Buffer.alloc(v), key]);
+    const erstes = Math.ceil((8 * v) / 6); const ende = Math.floor((8 * (v + key.length)) / 6);
+    if (ende <= erstes) continue;
+    const b64 = roh.toString('base64').replace(/=+$/, '');
+    for (const text of [b64, b64.replace(/\+/g, '-').replace(/\//g, '_')]) f.push(Buffer.from(text.slice(erstes, ende), 'latin1'));
+  }
+  return f;
+}
+function prozentDekodiert(b) {
+  const aus = []; const hex = (c) => /^[0-9A-Fa-f]$/.test(String.fromCharCode(c));
+  for (let i = 0; i < b.length; i++) {
+    if (b[i] === 0x25 && i + 2 < b.length && hex(b[i + 1]) && hex(b[i + 2])) { aus.push(parseInt(String.fromCharCode(b[i + 1], b[i + 2]), 16)); i += 2; } else aus.push(b[i]);
+  }
+  return Buffer.from(aus);
+}
+function leckFund(key, b) {
+  const formen = leckFormen(key); const hex = key.toString('hex');
+  const sichten = b.includes(0x25) ? [b, prozentDekodiert(b)] : [b];
+  return sichten.some((s) => formen.some((f) => s.includes(f)) || s.toString('latin1').replace(/[A-F]/g, (c) => c.toLowerCase()).includes(hex));
+}
+const leckHalten = (key) => 3 * 2 * key.length - 1;
+
 function antwortDurch(lage, ziel) {
   const key = Buffer.from(lage.schluessel, 'latin1');
-  const k1 = key.length - 1;
+  const k1 = leckHalten(key);
   const ct = ziel.kopf.filter(([k]) => k.toLowerCase() === 'content-type').map(([, v]) => v);
   const kopf = ct.length === 1 && /^[\x20-\x7e]{1,256}$/.test(ct[0]) ? [['content-type', ct[0]]] : [];
-  if (kopf.length && Buffer.from(kopf[0][1], 'latin1').includes(key)) return { art: 'ersetzt', status: 502, kopf: [['content-type', 'application/json']], koerper: fehlerKoerper('mw.leck_gesperrt') };
+  if (kopf.length && leckFund(key, Buffer.from(kopf[0][1], 'latin1'))) return { art: 'ersetzt', status: 502, kopf: [['content-type', 'application/json']], koerper: fehlerKoerper('mw.leck_gesperrt') };
   let puffer = Buffer.alloc(0); let gesendet = Buffer.alloc(0); let kopfGesendet = false;
   for (const t of ziel.teile) {
     puffer = Buffer.concat([puffer, Buffer.from(t, 'latin1')]);
-    if (puffer.includes(key)) {
+    if (leckFund(key, puffer)) {
       return kopfGesendet ? { art: 'abgerissen', status: ziel.status, kopf, gesendet: gesendet.toString('latin1') }
         : { art: 'ersetzt', status: 502, kopf: [['content-type', 'application/json']], koerper: fehlerKoerper('mw.leck_gesperrt') };
     }
@@ -447,6 +476,24 @@ const SSE = ['data: {"id":"c1","choices":[{"delta":{"reasoning":"Ich denke"}}]}\
   'data: {"id":"c1","choices":[],"usage":{"prompt_tokens":11,"completion_tokens":4,"total_tokens":15}}\n\n', 'data: [DONE]\n\n'];
 const MIT_REASONING = '{"id":"c2","choices":[{"message":{"role":"assistant","content":"Hallo","reasoning":"Der Nutzer gruesst."}}],"usage":{"prompt_tokens":9,"completion_tokens":3}}';
 const POLICY = '{"error":{"message":"model lokal-beispiel/modell-b is not allowed for this key","type":"policy_model_blocked","code":403}}';
+const HALTEN = leckHalten(Buffer.from(SCHL, 'latin1'));
+const SSE_LANG = `data: {"id":"c1","choices":[{"delta":{"content":"${'Hallo, das ist ein langer Teil. '.repeat(8)}"}}]}\n\n`;
+const HEX_SCHL = Buffer.from(SCHL, 'latin1').toString('hex');
+const B64_SCHL = Buffer.from(SCHL, 'latin1').toString('base64');
+const prozent = (t) => [...Buffer.from(t, 'latin1')].map((b) => '%' + b.toString(16).toUpperCase().padStart(2, '0')).join('');
+const LECK_FORMEN = [
+  ['base64', B64_SCHL],
+  ['base64_versatz_1_ohne_auffuellung', Buffer.from('v' + SCHL, 'latin1').toString('base64').replace(/=+$/, '')],
+  ['base64url_versatz_2', Buffer.from('vv' + SCHL + 'h', 'latin1').toString('base64').replace(/\+/g, '-').replace(/\//g, '_')],
+  ['prozentkodiert', prozent(SCHL)],
+  ['prozentkodiert_klein_gemischt', SCHL.slice(0, 3) + prozent(SCHL.slice(3, 9)).toLowerCase() + SCHL.slice(9)],
+  ['hex_klein', HEX_SCHL],
+  ['hex_gross', HEX_SCHL.toUpperCase()],
+  ['hex_gemischt', [...HEX_SCHL].map((c, i) => (i % 3 === 0 ? c.toUpperCase() : c)).join('')],
+];
+// anders im ersten Zeichen: Base64 bildet die letzten Bits des letzten Bytes nicht in jeder Form ab (Abschnitt 7, Nachtrag 01.12.2026)
+const AEHNLICH_SCHL = (SCHL[0] === 'n' ? 'o' : 'n') + SCHL.slice(1);
+const AEHNLICH = JSON.stringify({ roh: AEHNLICH_SCHL, b64: Buffer.from(AEHNLICH_SCHL, 'latin1').toString('base64'), hex: Buffer.from(AEHNLICH_SCHL, 'latin1').toString('hex'), praefix: HEX_SCHL.slice(0, -2) });
 const ANTWORTEN = [
   ['reasoning_unveraendert', 'Antwort mit Feld reasoning geht Byte fuer Byte durch; Tokens aus usage', { status: 200, kopf: [['Content-Type', 'application/json'], ['Set-Cookie', 's=1']], teile: [MIT_REASONING] },
     { art: 'antwort', status: 200, kopf: [['content-type', 'application/json']], koerper: MIT_REASONING }, { token_aus: 3, token_ein: 9 }, 'weitergereicht'],
@@ -464,8 +511,15 @@ const ANTWORTEN = [
     { art: 'ersetzt', status: 502, kopf: [['content-type', 'application/json']], koerper: fehlerKoerper('mw.leck_gesperrt') }, { token_aus: null, token_ein: null }, 'leck_gesperrt'],
   ['leck_ueber_teilgrenze', 'der Schluessel ist auf zwei Teile verteilt', { status: 200, kopf: [['Content-Type', 'application/json']], teile: [`{"x":"${SCHL.slice(0, 10)}`, `${SCHL.slice(10)}"}`] },
     { art: 'ersetzt', status: 502, kopf: [['content-type', 'application/json']], koerper: fehlerKoerper('mw.leck_gesperrt') }, { token_aus: null, token_ein: null }, 'leck_gesperrt'],
-  ['leck_spaet_im_strom', 'der Schluessel kommt erst nach 2 Ereignissen: die Verbindung zum Harness reisst ab', { status: 200, kopf: [['Content-Type', 'text/event-stream']], teile: [SSE[0], SSE[1], `data: {"k":"${SCHL}"}\n\n`] },
-    { art: 'abgerissen', status: 200, kopf: [['content-type', 'text/event-stream']], gesendet: (SSE[0] + SSE[1]).slice(0, (SSE[0] + SSE[1]).length - (SCHL.length - 1)) }, { token_aus: null, token_ein: null }, 'leck_gesperrt'],
+  ['leck_spaet_im_strom', 'der Schluessel kommt erst nach 3 Ereignissen, die laenger sind als der Rueckhalt: die Verbindung zum Harness reisst ab', { status: 200, kopf: [['Content-Type', 'text/event-stream']], teile: [SSE[0], SSE[1], SSE_LANG, `data: {"k":"${SCHL}"}\n\n`] },
+    { art: 'abgerissen', status: 200, kopf: [['content-type', 'text/event-stream']], gesendet: (SSE[0] + SSE[1] + SSE_LANG).slice(0, (SSE[0] + SSE[1] + SSE_LANG).length - HALTEN) }, { token_aus: null, token_ein: null }, 'leck_gesperrt'],
+  // Formen des Schluessels (Abschnitt 7, Nachtrag 01.12.2026): je Form eine Antwort, die ihn traegt; dazu eine Form ueber zwei Teile und ein guter Fall
+  ...LECK_FORMEN.map(([form, text]) => [`leck_form_${form}`, `der Schluessel steht als ${form} im Koerper: ersetzt, bevor ein Byte zum Harness geht`, { status: 200, kopf: [['Content-Type', 'application/json']], teile: [`{"x":"${text}"}`] },
+    { art: 'ersetzt', status: 502, kopf: [['content-type', 'application/json']], koerper: fehlerKoerper('mw.leck_gesperrt') }, { token_aus: null, token_ein: null }, 'leck_gesperrt']),
+  ['leck_form_hex_ueber_teilgrenze', 'die Hex-Form des Schluessels ist auf zwei Teile verteilt', { status: 200, kopf: [['Content-Type', 'application/json']], teile: [`{"x":"${HEX_SCHL.slice(0, 30)}`, `${HEX_SCHL.slice(30)}"}`] },
+    { art: 'ersetzt', status: 502, kopf: [['content-type', 'application/json']], koerper: fehlerKoerper('mw.leck_gesperrt') }, { token_aus: null, token_ein: null }, 'leck_gesperrt'],
+  ['leck_aehnlich_ohne_fehlalarm', 'ein Schluessel, der sich im ersten Zeichen unterscheidet, roh, als Base64 und als Hex, und das Praefix der Hex-Form: alles geht unveraendert durch', { status: 200, kopf: [['Content-Type', 'application/json']], teile: [AEHNLICH] },
+    { art: 'antwort', status: 200, kopf: [['content-type', 'application/json']], koerper: AEHNLICH }, { token_aus: null, token_ein: null }, 'weitergereicht'],
   ['leck_im_kopf', 'der Schluessel steht im Content-Type des Ziels', { status: 200, kopf: [['Content-Type', `text/plain; x=${SCHL}`]], teile: ['ok'] },
     { art: 'ersetzt', status: 502, kopf: [['content-type', 'application/json']], koerper: fehlerKoerper('mw.leck_gesperrt') }, { token_aus: null, token_ein: null }, 'leck_gesperrt'],
   ['teil_kuerzer_als_schluessel', 'viele kurze Teile ohne Schluessel kommen vollstaendig und in Reihenfolge an', { status: 200, kopf: [['Content-Type', 'text/event-stream']], teile: ['da', 'ta: ', '{}', '\n\n'] },
@@ -479,7 +533,7 @@ function baueAntworten() {
     if (jcs(ist) !== jcs(soll)) abbruch(`antwort ${name}: Modell ${jcs(ist)} gegen Absicht ${jcs(soll)}`);
     const tok = ist.art === 'antwort' ? tokensAus(ist.koerper) : { token_aus: null, token_ein: null };
     if (jcs(tok) !== jcs(tokSoll)) abbruch(`antwort ${name}: Tokens ${jcs(tok)} gegen ${jcs(tokSoll)}`);
-    for (const teil of [ist.koerper ?? '', ist.gesendet ?? '', ...ist.kopf.map(([, v]) => v)]) if (teil.includes(SCHL)) abbruch(`antwort ${name}: Schluessel geht zum Harness`);
+    for (const teil of [ist.koerper ?? '', ist.gesendet ?? '', ...ist.kopf.map(([, v]) => v)]) if (leckFund(Buffer.from(SCHL, 'latin1'), Buffer.from(teil, 'latin1'))) abbruch(`antwort ${name}: eine Form des Schluessels geht zum Harness`);
     if (ist.art === 'antwort' && ist.koerper !== ziel.teile.join('')) abbruch(`antwort ${name}: Koerper nicht unveraendert`);
     const ergErw = ist.art === 'antwort' ? 'weitergereicht' : 'leck_gesperrt';
     if (ergErw !== ergebnis) abbruch(`antwort ${name}: Ergebnis ${ergErw}`);
@@ -583,6 +637,10 @@ function baueZeile() {
     ['tokens_max', 'Tokens 4294967295', { ...B, token_ein: U32, token_aus: U32 }, sha('x'), null],
     ['pfad_bei_ablehnung', 'eigene Ablehnung: der begrenzte Pfad der Anfrage steht in der Zeile', { ...B, ergebnis: 'abgelehnt', grund: 'mw.pfad_unbekannt', status: 404, token_ein: null, token_aus: null, pfad: '/v1/models' }, NULL64, null],
     ['pfad_stern', 'ein Segment ausserhalb der Zeichenform steht als Stern', { ...B, ergebnis: 'abgelehnt', grund: 'mw.pfad_unbekannt', status: 404, token_ein: null, token_aus: null, pfad: '/*' }, NULL64, null],
+    ['eingang_fremde_sitzung', 'Eingang ueber TCP (Abschnitt 17a.3, Nachtrag E1): Peer aus fremder Sitzung, Verbindung ohne Antwort geschlossen, Status 403 und kein Pfad', { ...B, ergebnis: 'abgelehnt', grund: 'mw.peer_fremde_sitzung', status: 403, token_ein: null, token_aus: null }, NULL64, null],
+    ['eingang_frist', 'Eingang ueber TCP: der Plattformdienst antwortet nicht binnen 500 ms', { ...B, ergebnis: 'abgelehnt', grund: 'mw.peer_frist', status: 403, token_ein: null, token_aus: null }, NULL64, null],
+    ['eingang_fehler', 'Eingang ueber TCP: die Frage peer scheitert', { ...B, ergebnis: 'abgelehnt', grund: 'mw.peer_fehler', status: 403, token_ein: null, token_aus: null }, NULL64, null],
+    ['eingang_als_zielfehler', 'ein Code des Eingangs passt nur zu abgelehnt', { ...B, ergebnis: 'ziel_fehler', grund: 'mw.peer_frist', status: 403, token_ein: null, token_aus: null }, NULL64, 'feld_ungueltig:grund'],
     ['pfad_bei_weiter', 'weitergereicht mit Pfad: in dieser Betriebsart traegt nur eine Ablehnung einen Pfad', { ...B, pfad: '/v1/chat' }, NULL64, 'feld_ungueltig:pfad'],
     ['pfad_mit_abfrage', 'ein roher Pfad mit Abfrage im Feld pfad', { ...B, ergebnis: 'abgelehnt', grund: 'mw.pfad_unbekannt', status: 404, token_ein: null, token_aus: null, pfad: '/v1/models?a=b' }, NULL64, 'feld_ungueltig:pfad'],
     ['host_gesetzt', 'host in Betriebsart 1 ist immer null', { ...B, host: 'api.beispiel.invalid' }, NULL64, 'feld_ungueltig:host'],

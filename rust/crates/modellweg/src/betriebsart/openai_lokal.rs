@@ -121,10 +121,16 @@ impl Regeln for OpenaiLokal {
 #[cfg(test)]
 mod tests {
     use super::{OpenaiLokal, Regeln};
+    // The request to the target needs a key read under Unix modes (0600, own uid); under Windows the key file has its own
+    // check (`schluessel::lies` with the access list), so the helpers and the test of the request are Unix only.
+    #[cfg(unix)]
     use crate::http::Anfragekopf;
+    #[cfg(unix)]
     use crate::schluessel;
+    #[cfg(unix)]
     use crate::ziel::Ziel;
 
+    #[cfg(unix)]
     fn kopf(accept: &[&str]) -> Anfragekopf {
         Anfragekopf {
             methode: "POST".to_owned(),
@@ -136,6 +142,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     fn an_ziel(accept: &[&str]) -> String {
         let regeln = OpenaiLokal::neu("m".to_owned());
         let ziel = Ziel::lies("https://h:8/p/v1").expect("valid");
@@ -150,6 +157,7 @@ mod tests {
         String::from_utf8(regeln.an_ziel(&kopf(accept), b"{}", &ziel, &k)).expect("ascii")
     }
 
+    #[cfg(unix)]
     #[test]
     fn accept_goes_out_only_alone_and_known() {
         let ohne = "POST /p/v1/chat/completions HTTP/1.1\r\nHost: h:8\r\nAuthorization: Bearer K\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";

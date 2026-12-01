@@ -656,6 +656,21 @@ vm("W13", "gegenprobe", GRUND + "; Starter setzt CLAUDE_CODE_USE_POWERSHELL_TOOL
    "(Prüfling)", "wie im Fall", "Das Werkzeug bricht ab (0xC0000022); der Test wird rot",
    ["Mitschrift der Attrappe"], "gemessen: Nachmessung, Git Bash 0xC0000022")
 
+# W15 (Nachtrag 01.12.2026, Kernabbild unter Windows, Entscheid des Orchestrators E5)
+KERNABBILD = ("Windows-VM; Prüfbau von wb-dienst; Windows Error Reporting eingeschaltet, nach außen gesperrt; LocalDumps "
+              "für alle Programme mit DumpType 2 gesetzt; CrashDumps, WER und ReportQueue vorher leer")
+vm("W15", "fall", KERNABBILD + "; Schlüssel LocalDumps\\wb-dienst.exe mit DumpCount 0 (REG_DWORD)",
+   "wb-dienst startet mit WB_PRUEF_KERNABBILD=kanarie,absturz,ohne_ausschluss,ohne_schluessel_pruefung und endet mit "
+   "einem Zugriffsfehler",
+   "Kein Abbild entsteht; keine Datei unter CrashDumps, WER und ReportQueue enthält den Kanarienwert",
+   ["Exitcode des Absturzes", "Dateien mit Größe und Treffern des Kanarienwerts"],
+   "gemessen: 01.12.2026, Kanarienwert, Fall 2a")
+vm("W15", "gegenprobe", KERNABBILD + "; kein Schlüssel je Programm",
+   "wie im Fall",
+   "Ein volles Abbild mit dem Kanarienwert entsteht; der Test wird rot",
+   ["Exitcode des Absturzes", "Dateien mit Größe und Treffern des Kanarienwerts"],
+   "gemessen: 01.12.2026, Kanarienwert, Fall 2k")
+
 
 def main():
     (HIER / "einschluss.schema.json").write_text(json.dumps(SCHEMA, ensure_ascii=False, indent=1) + "\n",

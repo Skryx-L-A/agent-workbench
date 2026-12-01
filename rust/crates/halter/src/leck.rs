@@ -1,107 +1,21 @@
 //! The leak lock (section 8): before a byte goes out, the holder looks for every secret it holds, in each form a
 //! target may give it back in: the bytes themselves, Base64 and Base64url (with or without padding, at each of the three
-//! offsets in the text) and percent encoding (upper or lower case hex, also mixed with plain bytes). In a stream it keeps
+//! offsets in the text), hex with two digits per byte in any case, and percent encoding of each (upper or lower case
+//! hex, also mixed with plain bytes). In a stream it keeps
 //! the last [`Sperre::rueckhalt`] bytes back until the next part covers them; at the end of the stream the kept bytes go
 //! out, because they cannot hold a whole form of a secret.
 
 use crate::geheim::Geheim;
+// The forms and their search live in `formate::leckformen`, the one place for the holder and the model path.
+pub use formate::leckformen::{enthaelt, formen, prozent_dekodiert};
+use formate::leckformen::{hexform, trifft as trifft_alle};
 
-const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const B64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
-/// `true` if `nadel` stands in `heu`.
-#[must_use]
-pub fn enthaelt(heu: &[u8], nadel: &[u8]) -> bool {
-    !nadel.is_empty() && nadel.len() <= heu.len() && heu.windows(nadel.len()).any(|f| f == nadel)
-}
-
-/// The Base64 characters of `bytes` in `alphabet`, without padding; the last character may hold bits of zero.
-fn zeichen(bytes: &[u8], alphabet: &[u8; 64]) -> Vec<u8> {
-    let bits = bytes.len() * 8;
-    (0..bits.div_ceil(6))
-        .map(|i| {
-            let mut n = 0usize;
-            for b in i * 6..i * 6 + 6 {
-                let bit = bytes.get(b / 8).map_or(0, |x| (x >> (7 - b % 8)) & 1);
-                n = n * 2 + usize::from(bit);
-            }
-            alphabet[n]
-        })
-        .collect()
-}
-
-/// The forms of `wert` the lock looks for: the bytes themselves and, for each offset (0, 1 or 2 bytes before it in the
-/// encoded text) and both alphabets, the Base64 characters that only bytes of `wert` determine. Padding and the bytes
-/// around the secret change only the characters at both ends, so the form holds with and without padding.
-#[must_use]
-pub fn formen(wert: &[u8]) -> Vec<Vec<u8>> {
-    let mut f = vec![wert.to_vec()];
-    for versatz in 0..3 {
-        let mut roh = vec![0u8; versatz];
-        roh.extend_from_slice(wert);
-        let erstes = (8 * versatz).div_ceil(6);
-        let ende = 8 * (versatz + wert.len()) / 6;
-        if ende <= erstes {
-            continue;
-        }
-        for alphabet in [B64, B64URL] {
-            let form = zeichen(&roh, alphabet)[erstes..ende].to_vec();
-            if !f.contains(&form) {
-                f.push(form);
-            }
-        }
-    }
-    f
-}
-
-fn hex(c: u8) -> Option<u8> {
-    match c {
-        b'0'..=b'9' => Some(c - b'0'),
-        b'a'..=b'f' => Some(c - b'a' + 10),
-        b'A'..=b'F' => Some(c - b'A' + 10),
-        _ => None,
-    }
-}
-
-/// `daten` with every `%XX` (upper or lower case hex) replaced by its byte; `None` if there is no `%`.
-#[must_use]
-pub fn prozent_dekodiert(daten: &[u8]) -> Option<Vec<u8>> {
-    if !daten.contains(&b'%') {
-        return None;
-    }
-    let mut aus = Vec::with_capacity(daten.len());
-    // walk along the rest instead of an index: a changed step of an index would only hang the loop
-    let mut rest = daten;
-    while let Some((&c, nach)) = rest.split_first() {
-        if c == b'%'
-            && let [h, l, ..] = nach
-            && let (Some(h), Some(l)) = (hex(*h), hex(*l))
-        {
-            aus.push(h * 16 + l);
-            rest = &nach[2..];
-        } else {
-            aus.push(c);
-            rest = nach;
-        }
-    }
-    Some(aus)
-}
-
-/// `true` if one of `formen` stands in `daten` or in `daten` with its percent encoding undone.
-fn trifft_formen(formen: &[Vec<u8>], daten: &[u8]) -> bool {
-    let dekodiert = prozent_dekodiert(daten);
-    let sichten = std::iter::once(daten).chain(dekodiert.as_deref());
-    sichten
-        .into_iter()
-        .any(|s| formen.iter().any(|f| enthaelt(s, f)))
-}
-
-/// `true` if any of `werte` stands in `daten`, in any form of [`formen`], also percent encoded.
+/// `true` if any of `werte` stands in `daten`, in any form of [`formen`] or as hex in any case, also percent encoded.
 #[must_use]
 pub fn trifft(werte: &[Geheim], daten: &[u8]) -> bool {
     werte
         .iter()
-        .any(|w| trifft_formen(&formen(w.bytes()), daten))
+        .any(|w| trifft_alle(&formen(w.bytes()), &[hexform(w.bytes())], daten))
 }
 
 /// A secret was found in the bytes.
@@ -112,6 +26,7 @@ pub struct Treffer;
 pub struct Sperre<'a> {
     _werte: &'a [Geheim],
     formen: Vec<Vec<u8>>,
+    hexformen: Vec<Vec<u8>>,
     rueckhalt: usize,
     puffer: Vec<u8>,
     gesehen: u64,
@@ -123,10 +38,17 @@ impl<'a> Sperre<'a> {
     #[must_use]
     pub fn neu(werte: &'a [Geheim]) -> Self {
         let formen: Vec<Vec<u8>> = werte.iter().flat_map(|w| formen(w.bytes())).collect();
-        let laengste = formen.iter().map(Vec::len).max().unwrap_or(0);
+        let hexformen: Vec<Vec<u8>> = werte.iter().map(|w| hexform(w.bytes())).collect();
+        let laengste = formen
+            .iter()
+            .chain(&hexformen)
+            .map(Vec::len)
+            .max()
+            .unwrap_or(0);
         Sperre {
             _werte: werte,
             formen,
+            hexformen,
             // a form with each byte percent encoded takes three bytes per byte
             rueckhalt: (3 * laengste).saturating_sub(1),
             puffer: Vec::new(),
@@ -148,7 +70,7 @@ impl<'a> Sperre<'a> {
     pub fn schieben(&mut self, daten: &[u8]) -> Result<Vec<u8>, Treffer> {
         self.puffer.extend_from_slice(daten);
         self.gesehen += daten.len() as u64;
-        if trifft_formen(&self.formen, &self.puffer) {
+        if trifft_alle(&self.formen, &self.hexformen, &self.puffer) {
             self.puffer.clear();
             return Err(Treffer);
         }
@@ -211,40 +133,12 @@ mod tests {
     fn treffer_ueber_teilgrenze() {
         let w = [g(WERT)];
         let mut s = Sperre::neu(&w);
-        assert_eq!(s.rueckhalt(), 59, "3 x 20 (Base64 of 15 bytes) - 1");
-        let vorne = [b"0123456789".repeat(7), b"vorne hgx1-ge".to_vec()].concat();
+        assert_eq!(s.rueckhalt(), 89, "3 x 30 (hex of 15 bytes) - 1");
+        let vorne = [b"0123456789".repeat(10), b"vorne hgx1-ge".to_vec()].concat();
         let a = s.schieben(&vorne).expect("no hit yet");
-        // 83 bytes in, 59 kept back
+        // 113 bytes in, 89 kept back
         assert_eq!(a, &vorne[..24]);
         assert_eq!(s.schieben(b"heimwert hinten"), Err(Treffer));
-    }
-
-    #[test]
-    fn zeichen_wie_rfc_4648() {
-        assert_eq!(zeichen(b"Man", B64), b"TWFu");
-        assert_eq!(zeichen(b"Ma", B64), b"TWE");
-        assert_eq!(zeichen(b"M", B64), b"TQ");
-        assert_eq!(zeichen(&[0xfb, 0xff], B64), b"+/8");
-        assert_eq!(zeichen(&[0xfb, 0xff], B64URL), b"-_8");
-        assert_eq!(zeichen(b"", B64), b"");
-    }
-
-    #[test]
-    fn formen_eines_werts() {
-        let f = formen(b"Man");
-        assert_eq!(f[0], b"Man");
-        assert!(f.contains(&b"TWFu".to_vec()), "offset 0");
-        // offset 1: x M a n -> only the characters of bits 12..30
-        assert!(
-            f.contains(&zeichen(b"\0Man", B64)[2..5].to_vec()),
-            "offset 1"
-        );
-        assert!(
-            f.contains(&zeichen(b"\0\0Man", B64)[3..6].to_vec()),
-            "offset 2"
-        );
-        assert_eq!(f.len(), 4, "the alphabets agree here, no form twice");
-        assert_eq!(formen(b"").len(), 1, "an empty value has only itself");
     }
 
     #[test]
@@ -288,20 +182,6 @@ mod tests {
     }
 
     #[test]
-    fn prozent_dekodiert_jede_schreibweise() {
-        assert_eq!(prozent_dekodiert(b"abc"), None);
-        assert_eq!(
-            prozent_dekodiert(b"%4a%4A%Ff%09%af%AF%zz%4").expect("%"),
-            b"JJ\xff\x09\xaf\xaf%zz%4"
-        );
-        assert_eq!(prozent_dekodiert(b"%g0%0g%").expect("%"), b"%g0%0g%");
-        assert_eq!(
-            prozent_dekodiert(b"%30%39%41%46%61%66").expect("%"),
-            b"09AFaf"
-        );
-    }
-
-    #[test]
     fn kodiert_ueber_teilgrenze() {
         let w = [g(WERT)];
         for form in [b64(WERT), url(&b64(WERT)), prozent(WERT, true)] {
@@ -313,6 +193,58 @@ mod tests {
             assert_eq!(s.schieben(b), Err(Treffer), "{form}");
             aus.extend(s.ende());
             assert!(!enthaelt(&aus, a), "the first half stayed back: {form}");
+        }
+    }
+
+    fn hex_klein(bytes: &[u8]) -> String {
+        use std::fmt::Write;
+        bytes.iter().fold(String::new(), |mut s, b| {
+            let _ = write!(s, "{b:02x}");
+            s
+        })
+    }
+
+    #[test]
+    fn hex_in_gross_und_klein_wird_gesperrt() {
+        let w = [g(WERT)];
+        let klein = hex_klein(WERT);
+        let gross = klein.to_uppercase();
+        for form in [
+            klein.clone(),
+            gross.clone(),
+            format!("{}{}", &klein[..10], &gross[10..]),
+        ] {
+            let daten = format!("{{\"t\":\"{form}\"}}");
+            assert!(trifft(&w, daten.as_bytes()), "{form}");
+            let mut s = Sperre::neu(&w);
+            let (a, b) = form.as_bytes().split_at(form.len() / 2);
+            let mut aus = s
+                .schieben(&[b"x".repeat(100), a.to_vec()].concat())
+                .expect("half");
+            assert_eq!(s.schieben(b), Err(Treffer), "{form}");
+            aus.extend(s.ende());
+            assert!(!enthaelt(&aus, a), "the first half stayed back: {form}");
+        }
+        assert!(
+            trifft(&w, prozent(gross.as_bytes(), false).as_bytes()),
+            "hex, percent encoded"
+        );
+    }
+
+    #[test]
+    fn gegenprobe_hex_ohne_schluessel_geht_durch() {
+        let w = [g(WERT)];
+        let anderes = hex_klein(b"hgx1-geheimwerT");
+        for text in [
+            anderes.clone().into_bytes(),
+            anderes.to_uppercase().into_bytes(),
+            b"deadbeef 0123456789abcdef".to_vec(),
+        ] {
+            assert!(!trifft(&w, &text), "{}", String::from_utf8_lossy(&text));
+            let mut s = Sperre::neu(&w);
+            let mut aus = s.schieben(&text).expect("no hit");
+            aus.extend(s.ende());
+            assert_eq!(aus, text);
         }
     }
 

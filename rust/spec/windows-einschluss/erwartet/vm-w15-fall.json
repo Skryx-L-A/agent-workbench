@@ -1,0 +1,7 @@
+{
+ "erwartet": "Kein Abbild entsteht; keine Datei unter CrashDumps, WER und ReportQueue enthält den Kanarienwert",
+ "messwerte": [
+  "Exitcode des Absturzes",
+  "Dateien mit Größe und Treffern des Kanarienwerts"
+ ]
+}

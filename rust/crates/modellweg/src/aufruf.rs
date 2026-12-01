@@ -8,13 +8,24 @@ use std::path::PathBuf;
 use crate::betriebsart::{self, ArtOptionen, Betriebsart};
 
 /// The options for every mode, except `--betriebsart`.
-pub const GEMEINSAM: [&str; 5] = [
-    "--socket",
-    "--socket-rechte",
-    "--sitzung",
-    "--route",
-    "--protokoll",
-];
+#[cfg(unix)]
+pub const GEMEINSAM: [&str; 5] = [SOCKET, SOCKET_RECHTE, SITZUNG, ROUTE, PROTOKOLL];
+/// The options for every mode, except `--betriebsart`. Under Windows there is no `--socket` and no `--socket-rechte`: the
+/// process binds its own session port and names it in its ready line (section 17a.3, addendum E1), so either option is
+/// unknown there (`mw.aufruf`).
+#[cfg(windows)]
+pub const GEMEINSAM: [&str; 3] = [SITZUNG, ROUTE, PROTOKOLL];
+
+/// The socket of the entrance (Unix only).
+pub const SOCKET: &str = "--socket";
+/// The mode of that socket, exactly `0600` (Unix only).
+pub const SOCKET_RECHTE: &str = "--socket-rechte";
+/// The session from the checked start file.
+pub const SITZUNG: &str = "--sitzung";
+/// The route from the checked start file.
+pub const ROUTE: &str = "--route";
+/// The folder of the chain.
+pub const PROTOKOLL: &str = "--protokoll";
 
 /// The option that chooses the mode; without it the mode is `openai-lokal`.
 pub const BETRIEBSART: &str = "--betriebsart";
@@ -62,7 +73,8 @@ pub struct Probelauf {
 pub struct Aufruf {
     /// The mode of the process.
     pub betriebsart: Betriebsart,
-    /// Path of the socket.
+    /// Path of the socket (Unix only; under Windows the process binds its own session port).
+    #[cfg(unix)]
     pub socket: PathBuf,
     /// Session from the checked start file.
     pub sitzung: String,
@@ -96,34 +108,34 @@ pub fn lies(args: &[OsString]) -> Result<Aufruf, Aufruffehler> {
         werte.remove(MARKER),
         werte.remove(MARKER_ZAEHLUNG),
     )?;
-    let [socket, rechte, sitzung, route, protokoll] = GEMEINSAM.map(|name| werte.remove(name));
+    let [sitzung, route, protokoll] = [SITZUNG, ROUTE, PROTOKOLL].map(|name| werte.remove(name));
+    #[cfg(unix)]
+    let eingang = [SOCKET, SOCKET_RECHTE].map(|name| werte.remove(name));
     let art_optionen = betriebsart::optionen_lesen(art, &mut werte);
     if !werte.is_empty() {
         // An option of another mode.
         return Err(Aufruffehler::Aufruf);
     }
-    let (
-        Some(socket),
-        Some(rechte),
-        Some(sitzung),
-        Some(route),
-        Some(protokoll),
-        Some(art_optionen),
-    ) = (socket, rechte, sitzung, route, protokoll, art_optionen)
+    let (Some(sitzung), Some(route), Some(protokoll), Some(art_optionen)) =
+        (sitzung, route, protokoll, art_optionen)
     else {
         return Err(Aufruffehler::Aufruf);
     };
-    let gut = pfad_ok(&socket, SOCKET_MAX)
-        && rechte == "0600"
-        && kennung_ok(&sitzung)
-        && kennung_ok(&route)
-        && pfad_ok(&protokoll, PFAD_MAX);
+    #[cfg(unix)]
+    let socket = match eingang {
+        [Some(socket), Some(rechte)] if pfad_ok(&socket, SOCKET_MAX) && rechte == "0600" => {
+            PathBuf::from(socket)
+        }
+        _ => return Err(Aufruffehler::Aufruf),
+    };
+    let gut = kennung_ok(&sitzung) && kennung_ok(&route) && pfad_ok(&protokoll, PFAD_MAX);
     if !gut {
         return Err(Aufruffehler::Aufruf);
     }
     Ok(Aufruf {
         betriebsart: art,
-        socket: PathBuf::from(socket),
+        #[cfg(unix)]
+        socket,
         sitzung,
         route,
         protokoll: PathBuf::from(protokoll),
@@ -205,10 +217,32 @@ fn optionen_lesen(args: &[OsString]) -> Option<(BTreeMap<String, String>, Vec<&'
     Some((werte, gesetzt))
 }
 
+/// A path of the call in the form of this system: [`pfad_ok_unix`] under Unix.
+#[cfg(unix)]
+#[must_use]
+pub fn pfad_ok(pfad: &str, max: usize) -> bool {
+    pfad_ok_unix(pfad, max)
+}
+
+/// A path of the call in the form of this system: [`pfad_ok_windows`] under Windows.
+#[cfg(windows)]
+#[must_use]
+pub fn pfad_ok(pfad: &str, max: usize) -> bool {
+    pfad_ok_windows(pfad, max)
+}
+
+/// A Windows path of the call (section 17a.3, addendum E1): the form of `winsys::windows_pfad` (drive letter, colon,
+/// backslash, segments without `< > : " / \ | ? *`, control characters, a dot or space at the end and device names; no UNC
+/// and no device path), not the drive root alone, at most `max` bytes. It stands on every system, so the Mac tests it.
+#[must_use]
+pub fn pfad_ok_windows(pfad: &str, max: usize) -> bool {
+    pfad.len() <= max && pfad.len() > 3 && winsys::windows_pfad(pfad)
+}
+
 /// An absolute path without a segment `.` or `..`, without an empty segment and without a control character
 /// (U+0000 to U+001F, U+007F to U+009F), at most `max` bytes.
 #[must_use]
-pub fn pfad_ok(pfad: &str, max: usize) -> bool {
+pub fn pfad_ok_unix(pfad: &str, max: usize) -> bool {
     pfad.len() <= max
         && pfad.strip_prefix('/').is_some_and(|rest| {
             rest.split('/').all(|teil| {
@@ -241,7 +275,24 @@ pub fn modell_ok(s: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{kennung_ok, marker_ok, modell_ok, pfad_ok};
+    use super::{kennung_ok, marker_ok, modell_ok, pfad_ok_unix, pfad_ok_windows};
+
+    /// The Windows form of a path (section 17a.3, addendum E1), checked on every system.
+    #[test]
+    fn a_windows_path_has_limits() {
+        assert!(pfad_ok_windows(r"C:\heim\protokoll", 1024));
+        assert!(pfad_ok_windows(r"d:\a", 4));
+        assert!(!pfad_ok_windows(r"d:\ab", 4));
+        assert!(!pfad_ok_windows(r"C:\", 1024));
+        assert!(!pfad_ok_windows("/heim/beispiel/protokoll", 1024));
+        assert!(!pfad_ok_windows(r"\\server\freigabe\a", 1024));
+        assert!(!pfad_ok_windows(r"\\?\C:\a", 1024));
+        assert!(!pfad_ok_windows(r"C:\a\..\b", 1024));
+        assert!(!pfad_ok_windows(r"C:\a\b:strom", 1024));
+        assert!(!pfad_ok_windows(r"C:\a\NUL", 1024));
+        assert!(!pfad_ok_windows("C:\\a\u{1f}", 1024));
+        assert!(!pfad_ok_windows(r"C:\a\", 1024));
+    }
 
     #[test]
     fn a_marker_has_limits() {
@@ -256,22 +307,22 @@ mod tests {
 
     #[test]
     fn a_path_has_limits() {
-        assert!(pfad_ok("/a", 2));
-        assert!(!pfad_ok("/ab", 2));
-        assert!(pfad_ok(&format!("/{}", "a".repeat(106)), 107));
-        assert!(!pfad_ok(&format!("/{}", "a".repeat(107)), 107));
-        assert!(!pfad_ok("/", 9));
-        assert!(!pfad_ok("a/b", 9));
-        assert!(!pfad_ok("/a//b", 9));
-        assert!(!pfad_ok("/a/", 9));
-        assert!(!pfad_ok("/a/./b", 9));
-        assert!(!pfad_ok("/a/../b", 9));
-        assert!(pfad_ok("/a/.b/..c", 9));
-        assert!(!pfad_ok("/a\u{1f}", 9));
-        assert!(!pfad_ok("/a\u{0}", 9));
-        assert!(!pfad_ok("/a\u{7f}", 9));
-        assert!(!pfad_ok("/a\u{9f}", 9));
-        assert!(pfad_ok("/a\u{a0} b", 9));
+        assert!(pfad_ok_unix("/a", 2));
+        assert!(!pfad_ok_unix("/ab", 2));
+        assert!(pfad_ok_unix(&format!("/{}", "a".repeat(106)), 107));
+        assert!(!pfad_ok_unix(&format!("/{}", "a".repeat(107)), 107));
+        assert!(!pfad_ok_unix("/", 9));
+        assert!(!pfad_ok_unix("a/b", 9));
+        assert!(!pfad_ok_unix("/a//b", 9));
+        assert!(!pfad_ok_unix("/a/", 9));
+        assert!(!pfad_ok_unix("/a/./b", 9));
+        assert!(!pfad_ok_unix("/a/../b", 9));
+        assert!(pfad_ok_unix("/a/.b/..c", 9));
+        assert!(!pfad_ok_unix("/a\u{1f}", 9));
+        assert!(!pfad_ok_unix("/a\u{0}", 9));
+        assert!(!pfad_ok_unix("/a\u{7f}", 9));
+        assert!(!pfad_ok_unix("/a\u{9f}", 9));
+        assert!(pfad_ok_unix("/a\u{a0} b", 9));
     }
 
     #[test]

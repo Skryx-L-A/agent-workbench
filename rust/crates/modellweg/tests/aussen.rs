@@ -239,7 +239,12 @@ fn m5_a_key_late_in_a_stream_tears_the_connection_down() {
     let a = Attrappe::neu(Box::new(|e| {
         vec![
             b"HTTP/1.1 200 X\r\nContent-Type: text/event-stream\r\n\r\n".to_vec(),
-            b"data: {\"choices\":[{\"delta\":{\"content\":\"Hallo, das ist ein langer Teil\"}}]}\n\n".to_vec(),
+            // longer than what the lock holds back (3 x the hex form of the key - 1), so the first part goes out
+            format!(
+                "data: {{\"choices\":[{{\"delta\":{{\"content\":\"{}\"}}}}]}}\n\n",
+                "Hallo, das ist ein langer Teil. ".repeat(8)
+            )
+            .into_bytes(),
             format!("data: {{\"k\":\"{}\"}}\n\n", bearer(e)).into_bytes(),
             b"data: [DONE]\n\n".to_vec(),
         ]
@@ -481,8 +486,12 @@ fn the_end_tears_running_answers_down_writes_their_lines_and_deletes_the_socket(
     let a = Attrappe::neu(Box::new(|_| {
         vec![
             b"HTTP/1.1 200 X\r\nContent-Type: text/event-stream\r\n\r\n".to_vec(),
-            b"data: {\"choices\":[{\"delta\":{\"content\":\"ein erster Teil, lang genug\"}}]}\n\n"
-                .to_vec(),
+            // longer than what the lock holds back (3 x the hex form of the key - 1), so the first part goes out
+            format!(
+                "data: {{\"choices\":[{{\"delta\":{{\"content\":\"{}\"}}}}]}}\n\n",
+                "ein erster Teil, lang genug. ".repeat(8)
+            )
+            .into_bytes(),
             Vec::new(),
             b"data: [DONE]\n\n".to_vec(),
         ]
@@ -1361,7 +1370,7 @@ fn a_broken_answer_keeps_its_head_and_drops_the_held_bytes() {
 
     let w = Wegwerf::neu("bruch2");
     let mut lang = b"data: ".to_vec();
-    lang.resize(100, b'x');
+    lang.resize(400, b'x');
     let skript = Skript {
         abbruch_am_ende: true,
         ..Skript::antwortet(vec![
@@ -1380,7 +1389,8 @@ fn a_broken_answer_keeps_its_head_and_drops_the_held_bytes() {
     let a = Antwort::lies(&roh);
     assert_eq!(
         a.koerper,
-        lang[..lang.len() - (SCHLUESSEL.len() - 1)].to_vec()
+        // the lock holds back 3 x the longest form (hex, two digits per byte) - 1
+        lang[..lang.len() - (3 * 2 * SCHLUESSEL.len() - 1)].to_vec()
     );
     assert_eq!(roh.windows(8).filter(|w| *w == b"HTTP/1.1").count(), 1);
 }

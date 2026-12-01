@@ -314,7 +314,7 @@
   },
   {
    "name": "leck_spaet_im_strom",
-   "beschreibung": "der Schluessel kommt erst nach 2 Ereignissen: die Verbindung zum Harness reisst ab",
+   "beschreibung": "der Schluessel kommt erst nach 3 Ereignissen, die laenger sind als der Rueckhalt: die Verbindung zum Harness reisst ab",
    "ziel": {
     "status": 200,
     "kopf": [
@@ -326,6 +326,7 @@
     "teile": [
      "data: {\"id\":\"c1\",\"choices\":[{\"delta\":{\"reasoning\":\"Ich denke\"}}]}\n\n",
      "data: {\"id\":\"c1\",\"choices\":[{\"delta\":{\"content\":\"Hallo\"}}]}\n\n",
+     "data: {\"id\":\"c1\",\"choices\":[{\"delta\":{\"content\":\"Hallo, das ist ein langer Teil. Hallo, das ist ein langer Teil. Hallo, das ist ein langer Teil. Hallo, das ist ein langer Teil. Hallo, das ist ein langer Teil. Hallo, das ist ein langer Teil. Hallo, das ist ein langer Teil. Hallo, das ist ein langer Teil. \"}}]}\n\n",
      "data: {\"k\":\"mw-testschluessel-7f3a9c0e5b2d4618\"}\n\n"
     ]
    },
@@ -339,11 +340,392 @@
        "text/event-stream"
       ]
      ],
-     "gesendet": "data: {\"id\":\"c1\",\"choices\":[{\"delta\":{\"reasoning\":\"Ich denke\"}}]}\n\ndata: {\"id\":\"c1\",\"choices\":["
+     "gesendet": "data: {\"id\":\"c1\",\"choices\":[{\"delta\":{\"reasoning\":\"Ich denke\"}}]}\n\ndata: {\"id\":\"c1\",\"choices\":[{\"delta\":{\"content\":\"Hallo\"}}]}\n\ndata: {\"id\":\"c1\",\"choices\":[{\"delta\":{\"content\":\"Hallo, das ist ein langer Teil. Hallo, das ist ein langer Te"
     },
     "zeile": {
      "ergebnis": "leck_gesperrt",
      "grund": "mw.leck_gesperrt",
+     "status": 200,
+     "token_aus": null,
+     "token_ein": null,
+     "pfad": null,
+     "host": null
+    }
+   }
+  },
+  {
+   "name": "leck_form_base64",
+   "beschreibung": "der Schluessel steht als base64 im Koerper: ersetzt, bevor ein Byte zum Harness geht",
+   "ziel": {
+    "status": 200,
+    "kopf": [
+     [
+      "Content-Type",
+      "application/json"
+     ]
+    ],
+    "teile": [
+     "{\"x\":\"bXctdGVzdHNjaGx1ZXNzZWwtN2YzYTljMGU1YjJkNDYxOA==\"}"
+    ]
+   },
+   "erwartet": {
+    "an_harness": {
+     "art": "ersetzt",
+     "status": 502,
+     "kopf": [
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "koerper": "{\"error\":{\"code\":\"mw.leck_gesperrt\",\"message\":\"Antwort des Ziels gesperrt\"}}"
+    },
+    "zeile": {
+     "ergebnis": "leck_gesperrt",
+     "grund": "mw.leck_gesperrt",
+     "status": 502,
+     "token_aus": null,
+     "token_ein": null,
+     "pfad": null,
+     "host": null
+    }
+   }
+  },
+  {
+   "name": "leck_form_base64_versatz_1_ohne_auffuellung",
+   "beschreibung": "der Schluessel steht als base64_versatz_1_ohne_auffuellung im Koerper: ersetzt, bevor ein Byte zum Harness geht",
+   "ziel": {
+    "status": 200,
+    "kopf": [
+     [
+      "Content-Type",
+      "application/json"
+     ]
+    ],
+    "teile": [
+     "{\"x\":\"dm13LXRlc3RzY2hsdWVzc2VsLTdmM2E5YzBlNWIyZDQ2MTg\"}"
+    ]
+   },
+   "erwartet": {
+    "an_harness": {
+     "art": "ersetzt",
+     "status": 502,
+     "kopf": [
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "koerper": "{\"error\":{\"code\":\"mw.leck_gesperrt\",\"message\":\"Antwort des Ziels gesperrt\"}}"
+    },
+    "zeile": {
+     "ergebnis": "leck_gesperrt",
+     "grund": "mw.leck_gesperrt",
+     "status": 502,
+     "token_aus": null,
+     "token_ein": null,
+     "pfad": null,
+     "host": null
+    }
+   }
+  },
+  {
+   "name": "leck_form_base64url_versatz_2",
+   "beschreibung": "der Schluessel steht als base64url_versatz_2 im Koerper: ersetzt, bevor ein Byte zum Harness geht",
+   "ziel": {
+    "status": 200,
+    "kopf": [
+     [
+      "Content-Type",
+      "application/json"
+     ]
+    ],
+    "teile": [
+     "{\"x\":\"dnZtdy10ZXN0c2NobHVlc3NlbC03ZjNhOWMwZTViMmQ0NjE4aA==\"}"
+    ]
+   },
+   "erwartet": {
+    "an_harness": {
+     "art": "ersetzt",
+     "status": 502,
+     "kopf": [
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "koerper": "{\"error\":{\"code\":\"mw.leck_gesperrt\",\"message\":\"Antwort des Ziels gesperrt\"}}"
+    },
+    "zeile": {
+     "ergebnis": "leck_gesperrt",
+     "grund": "mw.leck_gesperrt",
+     "status": 502,
+     "token_aus": null,
+     "token_ein": null,
+     "pfad": null,
+     "host": null
+    }
+   }
+  },
+  {
+   "name": "leck_form_prozentkodiert",
+   "beschreibung": "der Schluessel steht als prozentkodiert im Koerper: ersetzt, bevor ein Byte zum Harness geht",
+   "ziel": {
+    "status": 200,
+    "kopf": [
+     [
+      "Content-Type",
+      "application/json"
+     ]
+    ],
+    "teile": [
+     "{\"x\":\"%6D%77%2D%74%65%73%74%73%63%68%6C%75%65%73%73%65%6C%2D%37%66%33%61%39%63%30%65%35%62%32%64%34%36%31%38\"}"
+    ]
+   },
+   "erwartet": {
+    "an_harness": {
+     "art": "ersetzt",
+     "status": 502,
+     "kopf": [
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "koerper": "{\"error\":{\"code\":\"mw.leck_gesperrt\",\"message\":\"Antwort des Ziels gesperrt\"}}"
+    },
+    "zeile": {
+     "ergebnis": "leck_gesperrt",
+     "grund": "mw.leck_gesperrt",
+     "status": 502,
+     "token_aus": null,
+     "token_ein": null,
+     "pfad": null,
+     "host": null
+    }
+   }
+  },
+  {
+   "name": "leck_form_prozentkodiert_klein_gemischt",
+   "beschreibung": "der Schluessel steht als prozentkodiert_klein_gemischt im Koerper: ersetzt, bevor ein Byte zum Harness geht",
+   "ziel": {
+    "status": 200,
+    "kopf": [
+     [
+      "Content-Type",
+      "application/json"
+     ]
+    ],
+    "teile": [
+     "{\"x\":\"mw-%74%65%73%74%73%63hluessel-7f3a9c0e5b2d4618\"}"
+    ]
+   },
+   "erwartet": {
+    "an_harness": {
+     "art": "ersetzt",
+     "status": 502,
+     "kopf": [
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "koerper": "{\"error\":{\"code\":\"mw.leck_gesperrt\",\"message\":\"Antwort des Ziels gesperrt\"}}"
+    },
+    "zeile": {
+     "ergebnis": "leck_gesperrt",
+     "grund": "mw.leck_gesperrt",
+     "status": 502,
+     "token_aus": null,
+     "token_ein": null,
+     "pfad": null,
+     "host": null
+    }
+   }
+  },
+  {
+   "name": "leck_form_hex_klein",
+   "beschreibung": "der Schluessel steht als hex_klein im Koerper: ersetzt, bevor ein Byte zum Harness geht",
+   "ziel": {
+    "status": 200,
+    "kopf": [
+     [
+      "Content-Type",
+      "application/json"
+     ]
+    ],
+    "teile": [
+     "{\"x\":\"6d772d746573747363686c75657373656c2d37663361396330653562326434363138\"}"
+    ]
+   },
+   "erwartet": {
+    "an_harness": {
+     "art": "ersetzt",
+     "status": 502,
+     "kopf": [
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "koerper": "{\"error\":{\"code\":\"mw.leck_gesperrt\",\"message\":\"Antwort des Ziels gesperrt\"}}"
+    },
+    "zeile": {
+     "ergebnis": "leck_gesperrt",
+     "grund": "mw.leck_gesperrt",
+     "status": 502,
+     "token_aus": null,
+     "token_ein": null,
+     "pfad": null,
+     "host": null
+    }
+   }
+  },
+  {
+   "name": "leck_form_hex_gross",
+   "beschreibung": "der Schluessel steht als hex_gross im Koerper: ersetzt, bevor ein Byte zum Harness geht",
+   "ziel": {
+    "status": 200,
+    "kopf": [
+     [
+      "Content-Type",
+      "application/json"
+     ]
+    ],
+    "teile": [
+     "{\"x\":\"6D772D746573747363686C75657373656C2D37663361396330653562326434363138\"}"
+    ]
+   },
+   "erwartet": {
+    "an_harness": {
+     "art": "ersetzt",
+     "status": 502,
+     "kopf": [
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "koerper": "{\"error\":{\"code\":\"mw.leck_gesperrt\",\"message\":\"Antwort des Ziels gesperrt\"}}"
+    },
+    "zeile": {
+     "ergebnis": "leck_gesperrt",
+     "grund": "mw.leck_gesperrt",
+     "status": 502,
+     "token_aus": null,
+     "token_ein": null,
+     "pfad": null,
+     "host": null
+    }
+   }
+  },
+  {
+   "name": "leck_form_hex_gemischt",
+   "beschreibung": "der Schluessel steht als hex_gemischt im Koerper: ersetzt, bevor ein Byte zum Harness geht",
+   "ziel": {
+    "status": 200,
+    "kopf": [
+     [
+      "Content-Type",
+      "application/json"
+     ]
+    ],
+    "teile": [
+     "{\"x\":\"6d772d746573747363686C75657373656C2d37663361396330653562326434363138\"}"
+    ]
+   },
+   "erwartet": {
+    "an_harness": {
+     "art": "ersetzt",
+     "status": 502,
+     "kopf": [
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "koerper": "{\"error\":{\"code\":\"mw.leck_gesperrt\",\"message\":\"Antwort des Ziels gesperrt\"}}"
+    },
+    "zeile": {
+     "ergebnis": "leck_gesperrt",
+     "grund": "mw.leck_gesperrt",
+     "status": 502,
+     "token_aus": null,
+     "token_ein": null,
+     "pfad": null,
+     "host": null
+    }
+   }
+  },
+  {
+   "name": "leck_form_hex_ueber_teilgrenze",
+   "beschreibung": "die Hex-Form des Schluessels ist auf zwei Teile verteilt",
+   "ziel": {
+    "status": 200,
+    "kopf": [
+     [
+      "Content-Type",
+      "application/json"
+     ]
+    ],
+    "teile": [
+     "{\"x\":\"6d772d746573747363686c75657373",
+     "656c2d37663361396330653562326434363138\"}"
+    ]
+   },
+   "erwartet": {
+    "an_harness": {
+     "art": "ersetzt",
+     "status": 502,
+     "kopf": [
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "koerper": "{\"error\":{\"code\":\"mw.leck_gesperrt\",\"message\":\"Antwort des Ziels gesperrt\"}}"
+    },
+    "zeile": {
+     "ergebnis": "leck_gesperrt",
+     "grund": "mw.leck_gesperrt",
+     "status": 502,
+     "token_aus": null,
+     "token_ein": null,
+     "pfad": null,
+     "host": null
+    }
+   }
+  },
+  {
+   "name": "leck_aehnlich_ohne_fehlalarm",
+   "beschreibung": "ein Schluessel, der sich im ersten Zeichen unterscheidet, roh, als Base64 und als Hex, und das Praefix der Hex-Form: alles geht unveraendert durch",
+   "ziel": {
+    "status": 200,
+    "kopf": [
+     [
+      "Content-Type",
+      "application/json"
+     ]
+    ],
+    "teile": [
+     "{\"roh\":\"nw-testschluessel-7f3a9c0e5b2d4618\",\"b64\":\"bnctdGVzdHNjaGx1ZXNzZWwtN2YzYTljMGU1YjJkNDYxOA==\",\"hex\":\"6e772d746573747363686c75657373656c2d37663361396330653562326434363138\",\"praefix\":\"6d772d746573747363686c75657373656c2d376633613963306535623264343631\"}"
+    ]
+   },
+   "erwartet": {
+    "an_harness": {
+     "art": "antwort",
+     "status": 200,
+     "kopf": [
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "koerper": "{\"roh\":\"nw-testschluessel-7f3a9c0e5b2d4618\",\"b64\":\"bnctdGVzdHNjaGx1ZXNzZWwtN2YzYTljMGU1YjJkNDYxOA==\",\"hex\":\"6e772d746573747363686c75657373656c2d37663361396330653562326434363138\",\"praefix\":\"6d772d746573747363686c75657373656c2d376633613963306535623264343631\"}"
+    },
+    "zeile": {
+     "ergebnis": "weitergereicht",
+     "grund": null,
      "status": 200,
      "token_aus": null,
      "token_ein": null,

@@ -1,6 +1,6 @@
 //! Model path (contract 8, `rust/spec/modellweg/README.md`): a forwarder outside the enclosure. It takes requests of the
-//! harness on a Unix socket, lets through only what a rule allows and hands the answer back byte for byte. Every
-//! request leaves one line in the chain of contract 5 (source `gateway`).
+//! harness on a Unix socket (under Windows on its own session port, [`eingang`]), lets through only what a rule allows
+//! and hands the answer back byte for byte. Every request leaves one line in the chain of contract 5 (source `gateway`).
 //!
 //! Where the key lies depends on the way. In mode 1 (`openai-lokal`) the forwarder reads it from a file of the person
 //! and runs its own lock against a mirrored key ([`schluessel`], [`dienst`]). For a **bound** target of mode 2 it
@@ -11,11 +11,12 @@
 //! and the answer), [`protokoll`] and [`start`]. The rules of a mode (part B, `openai-lokal`) live in their own module
 //! below `betriebsart`; [`Betriebsart`] chooses one. Mode 2 (`kopf-einsetzen`) is `tunnel` with `ca` and
 //! [`halter`], under Linux only (both modules exist there).
+//!
+//! Systems: Linux and macOS build everything but mode 2 as before. Windows builds mode 1 with the entrance over TCP
+//! (contract 8, section 17a.3, addendum E1): the modules with Unix sockets, permissions, signals and descriptors
+//! (`os`, `loeschen`, `suche`, the client of the holder) stand under `cfg(unix)`, and [`start`] has a form of its own there.
 
-// Unix only: the product runs on Linux; the code uses Unix sockets, permissions and signals. On another system the crate
-// is empty and the program says that it is not available.
-#![cfg(unix)]
-
+pub mod anlauf;
 pub mod aufruf;
 pub mod b64;
 pub mod betrieb;
@@ -26,17 +27,25 @@ pub mod codes;
 #[cfg(target_os = "linux")]
 mod der;
 pub mod dienst;
+pub mod eingang;
 pub mod halter;
 mod http;
 mod json;
+#[cfg(unix)]
 mod loeschen;
+#[cfg(unix)]
 mod os;
 pub mod pfad;
 pub mod probelauf;
 pub mod protokoll;
 pub mod schluessel;
 mod sperre;
+#[cfg(unix)]
 pub mod start;
+#[cfg(windows)]
+#[path = "start_windows.rs"]
+pub mod start;
+#[cfg(unix)]
 pub mod suche;
 pub mod tls;
 mod tokens;

@@ -24,6 +24,7 @@ folgen mit dem Bau. Die Fälle der Form `vm` laufen nur in der Windows-VM; sie s
 Unter Windows läuft der Agent einer Sitzung in einem **AppContainer** mit einem **Job-Objekt**. Ein **WFP-Filterpaar je
 AppContainer-SID** begrenzt sein Netz auf die Sitzungsports, also die Ports der Weiterleiter seiner eigenen Sitzung.
 Jeder andere Hörer auf dem Loopback des Rechners bleibt gesperrt, ausdrücklich auch die Browser-Brücke des Kern-Dienstes.
+(Verweis auf OPEN 15, Loopback im selben Einschluss: Bis N1 gebaut und gemessen ist, gilt die Sperre unverändert; danach nur in der Form von OPEN 15, mit Prüfung beider Enden.)
 **Freigaben je SID** geben ihm den Arbeitsordner und die
 Programmordner. Sein Shell-Werkzeug ist das Werkzeug PowerShell von Claude Code (A117).
 
@@ -41,7 +42,7 @@ Dieser Vertrag legt fest, was unter Windows in den Schritten 6 bis 8 von Vertrag
 | AppContainer-Name | `wb.` und die ersten 32 Hex-Zeichen von SHA-256 über `<Nutzer-SID der Person>` LF `<Ordner-Schlüssel>`, als UTF-8; 35 Zeichen |
 | AppContainer-SID | die SID zu diesem Namen (`DeriveAppContainerSidFromAppContainerName`), Form `S-1-15-2-` und sieben Zahlen |
 | Plattformdienst | Windows-Dienst unter `NT SERVICE\wb-plattform`, kein Administrator. Er hält Jobs und Filter und misst Peers. Er entscheidet nichts (Grundsatz 8) |
-| Admin-Helfer | Windows-Dienst unter LocalSystem. Er setzt und entfernt nur Loopback-Ausnahmen; dazu beim Systemstart den einen Eintrag der Capability auf `\\.\MountPointManager`, nur wenn er fehlt (Nachtrag 30.11.2026 „Vorprobe V1“, Punkt 7; offen bis zur Messung, OPEN 14). alt: „Er setzt und entfernt nur Loopback-Ausnahmen“ |
+| Admin-Helfer | Windows-Dienst unter LocalSystem. Er setzt und entfernt nur Loopback-Ausnahmen; dazu beim Systemstart den einen Eintrag der Capability auf `\\.\MountPointManager`, nur wenn er fehlt (Nachtrag 30.11.2026 „Vorprobe V1“, Punkt 7; erledigt und gemessen am 30.11.2026, OPEN 14: ein Eintrag `FR` für die Capability reicht, schreibende IOCTLs scheitern im Container mit Fehler 5; alt: „offen bis zur Messung, OPEN 14“). alt: „Er setzt und entfernt nur Loopback-Ausnahmen“ |
 | Capability der Werkbank | die Fähigkeit mit dem festen Namen `werkbankEinschluss`; ihre SID (`S-1-15-3-1024-…`) kommt aus `DeriveCapabilitySidsFromName`. Jeder Agent der Werkbank trägt genau sie (Nachtrag 30.11.2026 „Vorprobe V1“) |
 | Starter | das Programm „Lauf starten“ (Vertrag 1), unter Windows als Prozess der Person |
 | Modellweg | eigener Prozess je Sitzung (Vertrag `rust/spec/modellweg/`); prüft je Anfrage den Schein |
@@ -70,7 +71,7 @@ anfordern.
 | Gegenstand | hält oder darf | darf nicht |
 |---|---|---|
 | Job-Handle | nur der Plattformdienst (`KILL_ON_JOB_CLOSE`, ohne `BREAKAWAY_OK`) | Starter, Agent, Modellweg |
-| Recht auf den Agentenprozess | Dienst: nur `0x101` (`PROCESS_SET_QUOTA`, `PROCESS_TERMINATE`) auf den angehaltenen Agenten | Dienst: nichts auf den Starter |
+| Recht auf den Agentenprozess | Dienst: nur `0x101` (`PROCESS_SET_QUOTA`, `PROCESS_TERMINATE`) auf den angehaltenen Agenten. alt; es gilt `0x1101` und ein Eintrag `TOKEN_QUERY` auf dem Token (Nachtrag 30.11.2026 „Rechte, Prüfung von `lauf_start`“) | Dienst: nichts auf den Starter |
 | Filter-Engine | Dienst über fünf nicht vererbbare ACEs des Installers: Engine `0xC`, `sublayers` und `filters` je `0x21`, `ALE_AUTH_CONNECT_V4/V6` je `0x2` | Agent: nicht öffnen; Person: nichts lesen, löschen, ergänzen |
 | Loopback-Ausnahme | nur der Admin-Helfer | Dienstkonto, Starter, Agent, Person |
 | Freigaben, AppContainer-Profil | der Starter als Person und Besitzer; die Einträge der Capability auf `C:\` und `C:\Users` der Installer (Nachtrag 30.11.2026 „Vorprobe V1“, Punkt 2) | Dienst, Agent |
@@ -153,7 +154,7 @@ Sonst Exit 66, `lauf.datei_modus`. Schritte 6 bis 8 sind unter Windows:
 | 6d | `projekt_neu` an den Dienst (wirkungsgleich, wenn das Projekt besteht); AppContainer-Profil anlegen oder öffnen; Freigaben setzen | 69, `lauf.einschluss_fehlt` |
 | 7a | Such-Prozess starten (siehe „Such-Pipe“) und auf `{"bereit":true}` warten, Frist 10 s | 69, wie Vertrag 1 |
 | 7b | Modellweg und Ausgang nach ihren Verträgen starten, dann je einen Weiterleiter; jeder Weiterleiter meldet seinen Port (siehe „Weiterleiter und Sitzungsports“), Frist 10 s | 69, `lauf.einschluss_fehlt` |
-| 8a | Agent angehalten erzeugen (`CREATE_SUSPENDED`, ConPTY, `SECURITY_CAPABILITIES` mit genau einer Fähigkeit, der Capability der Werkbank `werkbankEinschluss`, Sicherheitsbeschreibung mit `0x101` für die Dienst-SID; Nachtrag 30.11.2026 „Vorprobe V1“, Punkt 1). alt: „`SECURITY_CAPABILITIES` ohne Fähigkeiten“ | 69, `lauf.harness_fehlt` |
+| 8a | Agent angehalten erzeugen (`CREATE_SUSPENDED`, ConPTY, `SECURITY_CAPABILITIES` mit genau einer Fähigkeit, der Capability der Werkbank `werkbankEinschluss`, Sicherheitsbeschreibung mit `0x101` für die Dienst-SID (alt; es gilt `0x1101`, Nachtrag 30.11.2026 „Rechte, Prüfung von `lauf_start`“); Nachtrag 30.11.2026 „Vorprobe V1“, Punkt 1). alt: „`SECURITY_CAPABILITIES` ohne Fähigkeiten“ | 69, `lauf.harness_fehlt` |
 | 8b | `lauf_start` mit den Sitzungsports an den Dienst; erst nach `{"ok":true}` `ResumeThread` | sonst Agent beenden, 69, `lauf.einschluss_fehlt` |
 | 8c | auf das Ende des Agenten warten, dann `lauf_ende`; Exitcode ist der des Agenten | |
 
@@ -193,9 +194,11 @@ gehört nur dem Einschluss. Unter Windows gibt es keinen eigenen Namensraum: Der
 dem auch die Browser-Brücke und fremde Dienste hören. Die Loopback-Ausnahme öffnet ihm ohne Filter jeden dieser Hörer
 (gemessen, Frage 4). Darum gilt:
 
-1. Die dauerhafte Sperre der SID deckt `127.0.0.0/8` und `::1/128` ganz (gemessen, Fragen 7 und IPv6).
+1. Die dauerhafte Sperre der SID deckt `127.0.0.0/8` und `::1/128` ganz (gemessen, Fragen 7 und IPv6). Verweis auf OPEN 15:
+   Bis N1 gebaut und gemessen ist, gilt die Sperre unverändert; danach nur in der Form von OPEN 15, mit Prüfung beider Enden.
 2. Erlaubt werden je Lauf nur die Sitzungsports dieses Laufs, je auf `127.0.0.1` und `[::1]`; die v4-gemappte Form hängt
-   am V4-Paar (gemessen). Kein fester Port, kein Port eines anderen Dienstes, nie die Browser-Brücke.
+   am V4-Paar (gemessen). Kein fester Port, kein Port eines anderen Dienstes, nie die Browser-Brücke. Verweis auf OPEN 15:
+   Bis N1 gebaut und gemessen ist, gilt die Sperre unverändert; danach nur in der Form von OPEN 15, mit Prüfung beider Enden.
 3. Jeder Weiterleiter bindet Port 0 auf `127.0.0.1` und auf `[::1]` mit demselben Port (sonst neu versuchen, höchstens
    5 Mal) und schreibt danach genau eine Zeile `{"bereit":true,"port":<n>}` und LF auf stdout. Der Starter sammelt die
    Ports; höchstens 4 je Sitzung.
@@ -837,7 +840,7 @@ Schwäche absichtlich ein und muss rot werden; so zeigt sie, dass die genannte M
 | W1 | Der Agent erreicht Halter und Such-Prozess nur über ihren Kanal. Er öffnet die Halter-Pipe nicht und öffnet weder Halter, Such-Prozess noch Starter als Prozess | Halter-Pipe gemessen; OpenProcess nicht gemessen |
 | W2 | Der Agent erreicht nur die Suche seiner eigenen Sitzung, auch neben einem zweiten Lauf derselben SID | nicht gemessen |
 | W3 | Der Agent liest keine Daten der Person außerhalb der Freigaben: weder Profil noch Ordner anderer Projekte; die Werkbank legt nichts in DPAPI-CurrentUser | gemessen (Fragen 2, 5, 6); DPAPI-CurrentUser selbst entschlüsselt im Container (gemessen), darum die Regel A116 |
-| W4 | Der Agent hat kein Netz außer den Sitzungsports seines Laufs auf `127.0.0.1` und `[::1]` (auch v4-gemappt): kein anderer Hörer auf dem Loopback des Rechners, ausdrücklich nicht die Browser-Brücke, kein LAN, kein Internet | Sperre und ein erlaubter Port gemessen (Fragen 7, IPv6); Browser-Brücke, LAN und Internet nicht gemessen |
+| W4 | Der Agent hat kein Netz außer den Sitzungsports seines Laufs auf `127.0.0.1` und `[::1]` (auch v4-gemappt): kein anderer Hörer auf dem Loopback des Rechners, ausdrücklich nicht die Browser-Brücke, kein LAN, kein Internet. Verweis auf OPEN 15: Bis N1 gebaut und gemessen ist, gilt die Sperre unverändert; danach nur in der Form von OPEN 15, mit Prüfung beider Enden | Sperre und ein erlaubter Port gemessen (Fragen 7, IPv6); Browser-Brücke, LAN und Internet nicht gemessen |
 | W5 | Stirbt der Plattformdienst, endet der Job, oder der Agent erreicht nichts; nie Ausnahme ohne Sperre | gemessen (Fragen 9, 10a) |
 | W6 | Kein Prozess des Laufs verlässt den Job; nach dem Jobende lebt keiner und keine Erlaubnis der SID | gemessen (Fragen 2, 5) |
 | W7 | Nach einem Windows-Neustart stehen Sperre und Ausnahme, die Erlaubnis nicht; ein Prozess der SID erreicht nichts bis zum nächsten Lauf | gemessen (Frage 10b2) |
@@ -848,6 +851,7 @@ Schwäche absichtlich ein und muss rot werden; so zeigt sie, dass die genannte M
 | W12 | Ein Projekt mit lebendem Lauf wird nicht gelöscht; fällt der Helfer aus, bleibt die Sperre; Löschen ist wiederholbar | gemessen (Frage 11); Wiederholung nicht gemessen |
 | W13 | Das Shell-Werkzeug ist PowerShell im Container; seine Kinder halten W1, W3, W4 und W6; Git Bash ist nicht erreichbar | PowerShell gemessen (Frage 5); bash-Aufruf aus dem Werkzeug nicht gemessen |
 | W14 | Freigegeben werden nur Sitzungsports dieses Laufs: Fordert der Starter einen Port, den kein eigener Weiterleiter hält (etwa die Browser-Brücke), lehnt der Dienst ab, und kein Filter ändert sich. Der Sitzungsport einer Sitzung mit anderer SID ist gesperrt. Grenze (Nachtrag 01.12.2026, W3): Ein Prozess der Person außerhalb des Containers kann mit einem gefälschten Bürgen Sitzungsports freigeben lassen; den Datenfluss schützen dann Schein und `peer` | Gegenproben „anderes Konto“ und „kein Kind“ gemessen (30.11.2026); gefälschter Bürge gemessen (01.12.2026): Ports frei, `peer` nennt die eigene Sitzung, kein Byte zum Hörer |
+| W15 | Kein Abbild mit Geheimnis: Kein Programm der Werkbank, das ein Geheimnis hält (`wb-dienst`, `wb-bruecke`), hinterlässt unter Windows ein Abbild oder einen Bericht, der das Geheimnis enthält (Nachtrag 01.12.2026). Grenze: Ein Administrator kann den Schlüssel ändern; das liegt über der Person | gemessen für die Vorgabe und den Schlüssel je Programm (Kanarienwert, `wb-dienst`, 01.12.2026); Startprüfung des Schlüssels nicht gemessen |
 
 Jeder Außentest, der Claude Code startet, legt einen ssh-Stummel vorn in den `PATH` und leert `SSH_AUTH_SOCK`
 (Anforderungsliste, Testaufbau vom 18.11.2026). Jeder VM-Lauf folgt den Regeln der geteilten VM (eigener Schnappschuss,
@@ -885,6 +889,65 @@ python3 -I rust/spec/windows-einschluss/bau-faelle.py            # Schema und F�
 | Modellweg, Vertrag `rust/spec/modellweg/` | Modellweg je Sitzung; unter Windows hört der Modellweg selbst auf seinem Sitzungsport, mit eigenem Job (Nachtrag 01.12.2026 „`peer`“; alt: „unter Windows ein Weiterleiter auf einem Sitzungsport“) | Modellweg und Ausgang prüfen unter Windows je Verbindung `peer` mit `tcp` (500 ms Frist, bei Ausbleiben ablehnen; gemessen, Frage 8). Die Anbieterangabe des Harness nennt unter Windows den Sitzungsport statt `127.0.0.1:11434`. Der Weiterleiter meldet `{"bereit":true,"port":<n>}` |
 | Stelle | Projektliste für die Erkennung von Waisen | später; dieser Vertrag braucht sie nicht |
 | Anforderungen | Außentests W1 bis W14 als Fälle zu A03, A115 bis A117, A120 bis A123 | W2, W11 und die Teile „nicht gemessen“ als neue Außentests |
+
+## Nachtrag 01.12.2026: Funde der Prüfrunde (dienst, bruecke)
+
+Anlass: eine Sicherheitsprüfung der Verträge und des Baus unter Windows. Das Gegenstück im Vertrag `dienst` ist Abschnitt 21f.
+
+1. **Schritt 8a: Der AppContainer hat keine Rechte auf den Agenten.** Die Sicherheitsbeschreibung des Agenten erlaubt der Person
+   und `SYSTEM` alles und der Dienst-SID `0x1101`; die AppContainer-SID steht nicht darin. alt (Vertrag `dienst`, 21a Punkt 8):
+   „erlaubt der Person, `SYSTEM` und dem AppContainer alles“. Grund: Zwei Läufe desselben Projekts teilen die SID (Frage 11).
+   Ein Eintrag für sie gäbe dem Agenten des zweiten Laufs den Agenten des ersten mit allen Rechten, gegen W10. Ein Token im
+   Container trägt die Nutzer-SID, muss aber zusätzlich über seine Paket-SID oder eine Capability zugelassen sein; die
+   Beschreibung nennt keine davon.
+   Gemessen 01.12.2026 (Windows-VM, Standardkonto, zwei Läufe desselben Projekts): Mit dieser Beschreibung sieht der Agent von
+   Lauf 2 den Agenten von Lauf 1 nicht in der Prozessliste. Gegenprobe mit `GA` für die AppContainer-SID: Er sieht ihn und
+   öffnet ihn mit jeder der acht Masken, darunter `PROCESS_ALL_ACCESS`, `PROCESS_VM_READ` und `WRITE_DAC`.
+   Gemessen 01.12.2026 über die pid (VM-Test `vm_w1_lauf2_oeffnet_lauf1_nicht`, die pid des ersten Agenten aus einer Datei): Der
+   Agent von Lauf 2 öffnet den Agenten von Lauf 1 mit keiner der acht Masken (je Fehler 5); die Person öffnet ihn. Gegenprobe
+   `sddl_mit_container`: alle acht Masken öffnen.
+2. **Meldeweg von `wb-dienst` (Vertrag `dienst`, 21a Punkt 5 und 21f Punkt 2).** Der Dienst nimmt eine Meldung nur von einem
+   laufenden Prozess des Aufräum-Jobs an, dessen Griff er seit der Ankunft hält und dessen Startzeit gleich ist; das Ende entfernt
+   ihn. **Verbot:** Kein Eintrag für die AppContainer-SID auf dem Sitzungsordner oder auf `meldung.sock`, solange der Meldeweg
+   die Gegenseite nur über pid, Job und Zugriffsliste prüft. Der Agent liegt im Job der Sitzung; mit einem solchen Eintrag
+   erreichte er den Meldeweg und könnte den Code der Sitzung bestimmen.
+2a. **Token des Agenten in seiner eigenen Reichweite (Befund H2), gemessen 01.12.2026.** Die Zugriffsliste des Agenten-Tokens gibt
+   der AppContainer-SID alle Token-Rechte (`CCDCLCSWRPWPDTLOCRSDRCWDWO`, darunter `WRITE_DAC`, `WRITE_OWNER`,
+   `TOKEN_ADJUST_DEFAULT`) und der Dienst-SID `TOKEN_QUERY`. Der Agent öffnet sein Token mit `WRITE_DAC` und `WRITE_OWNER` und
+   schreibt die Liste zurück. Er kann also den Eintrag `TOKEN_QUERY` des Dienstes und den Eintrag der Vorgabe (Punkt 4)
+   entfernen. Dann liest `peer` das Token nicht und antwortet `dienst.peer_unbekannt` (fail closed); der Agent sperrt sich
+   damit nur selbst aus. Gemessen 01.12.2026 (VM-Test `vm_h2_token_des_agenten`, Prüfbau-Schalter `token_eng`): Verengt der
+   Starter den Eintrag der AppContainer-SID im Token auf `TOKEN_QUERY | TOKEN_QUERY_SOURCE | READ_CONTROL` (`0x20018`), öffnet
+   der Agent sein Token weder mit `WRITE_DAC` noch mit `WRITE_OWNER` noch mit `TOKEN_ADJUST_DEFAULT` (je Fehler 5) und kann den
+   Eintrag der Vorgabe nicht entfernen. Ohne die Verengung entfernt er ihn; ein Kind danach hat keinen Eintrag für die
+   Dienst-SID. Entscheid des Orchestrators, 01.12.2026: Die Verengung ist Pflicht im ausgelieferten Starter (Vertrag `dienst`,
+   21f Punkt 4): Der Starter liest die Liste zurück und endet sonst mit 69. Gegenprobe `ohne_token_eng`. Nicht gemessen: copilot
+   mit der Verengung (nächster VM-Block mit copilot) und der Weg des ausgelieferten Starters mit der Pflicht.
+3. **Kernabbild unter Windows (Entscheid des Orchestrators E5; Zusage W15).** `wb-dienst` und `wb-bruecke` schließen sich beim
+   Start über `WerAddExcludedApplication(<Dateiname>, FALSE)` aus Windows Error Reporting aus, im Schlüssel der Person und ohne
+   Administrator. Scheitert das, endet der Start mit Exitcode 5 (Vertrag `dienst`, Abschnitt 16 Punkt 10; Vertrag `bruecke`,
+   Abschnitt 17 Punkt 15). Das Paket (MSI) setzt den Schlüssel `LocalDumps\<Programm>` mit `DumpCount` 0; jedes Programm
+   prüft ihn beim Start lesend und endet sonst mit 5 (Entscheid des Orchestrators, 01.12.2026). Fall: `vm-w15-fall`,
+   Gegenprobe: `vm-w15-gegenprobe`.
+   Gemessen 01.12.2026 (Windows-VM, Standardkonto, `LocalDumps` mit `DumpType` 2 in `HKLM`): Mit gesetztem Ausschluss
+   (`wb-dienst.exe=1` im Schlüssel der Person) entstand beim Absturz des Prüfbaus ein volles Abbild (136660086 Byte) unter
+   `CrashDumps`. Der Ausschluss allein hält W15 also nicht.
+   Gemessen 01.12.2026 mit Kanarienwert (32 Byte auf dem Heap, Absturz mit 0xc0000005): Die Vorgabe ohne `LocalDumps` hinterließ
+   kein Abbild; der Bericht in `ReportQueue` entstand nur ohne Ausschluss und enthielt den Kanarienwert nicht. Der Schlüssel je
+   Programm mit `DumpCount` 0 verhinderte das Abbild auch bei globalem `DumpType` 2; das volle Abbild der Kontrolle enthielt den
+   Kanarienwert. `WerRegisterExcludedMemoryBlock` wirkte nicht auf `LocalDumps` und wird nicht gebaut. Grenze: Ein Administrator
+   kann den Schlüssel ändern; das liegt über der Person. Offen: Die Programme `modellweg.exe` und `wb-halter` brauchen dieselbe
+   Regel; das Paket setzt die Schlüssel noch nicht.
+4. **Vorgabe-Zugriffsliste des Agenten-Tokens (Entscheid des Orchestrators, 01.12.2026; Vertrag `dienst`, 21a Punkt 8).** In
+   Schritt 8a setzt der Starter vor `lauf_start` die Vorgabe-Zugriffsliste des Agenten-Tokens auf die bisherige Vorgabe plus
+   genau einen Eintrag `0x1000` für die Dienst-SID, liest sie zurück und endet sonst mit 69. Damit öffnet `peer` Kinder und
+   Enkel des Agenten. Bedingungen: genau `0x1000`, nie `GENERIC_*`, nie ein Speicherrecht auf Prozessen, auf Fäden nie mehr als
+   `0x1000`. Gemessen 01.12.2026 (VM-Test `vm_p8_vorgabe_fuer_kind_und_enkel`): Prozess und Faden von Kind und Enkel tragen
+   `(A;;0x1000;;;<Dienst-SID>)`. Das Token von Kind und Enkel trägt für die Dienst-SID einen Eintrag mit Maske 0: `0x1000` ist
+   auf Token unbelegt, der Dienst öffnet ein Kindtoken also nicht mit `TOKEN_QUERY`. Dasselbe gilt für eine neue Datei in einem
+   Ordner ohne vererbbare Einträge. Ein Kind mit eigener Beschreibung trägt keinen Eintrag für den Dienst; Section, Event und
+   Mutex haben keine Liste. Gegenprobe ohne Vorgabe: Kind und Enkel tragen keinen Eintrag für die Dienst-SID. Offen: Braucht
+   der Meldeweg das Token eines Kindes, ist das ein neuer Entscheid; die Maske bleibt genau `0x1000`.
 
 ## OPEN
 

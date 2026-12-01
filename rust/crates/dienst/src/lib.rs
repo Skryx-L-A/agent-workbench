@@ -142,9 +142,13 @@ pub fn programm(args: &[OsString]) -> i32 {
         return melden(&StartFehler::neu(2, "Aufruf: wb-dienst <startdatei.json>"));
     };
     // the first step: the memory of the process is shielded from core images before anything else happens (exit code 5 when it cannot be)
-    // (Unix; under Windows `kernabbild` has no shield, a deviation of contract section 21)
+    // (Unix: `kernabbild`; Windows: the exclusion from Windows Error Reporting, contract section 16, Nachtrag 01.12.2026)
     #[cfg(unix)]
     if let Some(code) = abschirmung::abschirmen(kernabbild::abschirmen(), &mut std::io::stderr()) {
+        return code;
+    }
+    #[cfg(windows)]
+    if let Some(code) = sys::kernabbild_abschirmen() {
         return code;
     }
     // Linux: the service becomes the child subreaper before its first child, so that every orphan below a session comes to it

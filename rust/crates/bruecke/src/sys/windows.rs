@@ -141,6 +141,15 @@ unsafe extern "system" {
     ) -> i32;
     fn GetAce(acl: *const c_void, index: u32, ace: *mut *mut c_void) -> i32;
     fn GetLengthSid(sid: *const c_void) -> u32;
+    fn RegGetValueW(
+        schluessel: *mut c_void,
+        unter: *const u16,
+        wert: *const u16,
+        flags: u32,
+        typ: *mut u32,
+        daten: *mut c_void,
+        laenge: *mut u32,
+    ) -> i32;
     fn IsValidSid(sid: *const c_void) -> i32;
     fn InitializeAcl(acl: *mut c_void, laenge: u32, revision: u32) -> i32;
     fn AddAccessAllowedAceEx(
@@ -226,6 +235,146 @@ fn dll_urteil(ok: bool, fehler: &mut impl Write) -> Option<u8> {
     }
     let _ = fehler.write_all(DLL_SUCHE_ZEILE);
     Some(DLL_SUCHE_CODE)
+}
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn LoadLibraryExW(name: *const u16, datei: *mut c_void, flags: u32) -> *mut c_void;
+    fn GetProcAddress(modul: *mut c_void, name: *const u8) -> *mut c_void;
+    fn FreeLibrary(modul: *mut c_void) -> i32;
+}
+
+/// `WerAddExcludedApplication` of `wer.dll`: the name of the program and whether for all users (`HRESULT`, 0 or more is success).
+type WerAusschluss = unsafe extern "system" fn(*const u16, i32) -> i32;
+
+/// The exit code of the shield (contract `dienst`, section 16) when Windows Error Reporting cannot exclude the program.
+const WER_CODE: u8 = 5;
+/// The one line on stderr for that end (the form of the shield).
+const WER_ZEILE: &[u8] = b"wb-bruecke: Kernabbild nicht abschirmbar: kernabbild.wer_ausschluss (Windows Error Reporting did not exclude \
+the program; the program must not run without it)\n";
+
+/// The shield under Windows (Nachtrag 01.12.2026, decision of the orchestrator E5; contract `dienst`, section 16): the first step of
+/// the program. `WerAddExcludedApplication` with the file name of the own program and `bAllUsers = FALSE` (the key of the person, no
+/// administrator), so that Windows Error Reporting keeps no report and no image of the bridge, which holds the token. `wer.dll` comes
+/// from `System32` only. `Some(5)` with one line into `fehler` when the library, the function or the call fails (fail closed). Then
+/// the start check of [`schluessel_urteil`] (decision of the orchestrator, 01.12.2026): the key `LocalDumps` of the own program
+/// must hold `DumpCount` 0, else `Some(5)` with one line.
+pub fn kernabbild_abschirmen(fehler: &mut impl Write) -> Option<u8> {
+    wer_urteil(wer_ausschliessen(), fehler).or_else(|| schluessel_urteil(fehler))
+}
+
+/// `HKEY_LOCAL_MACHINE`.
+const HKLM: usize = 0x8000_0002;
+/// `RRF_RT_ANY`: the type is checked by [`schluessel_entscheid`], not by the call.
+const RRF_RT_ANY: u32 = 0xFFFF;
+/// `REG_DWORD`.
+const REG_DWORD: u32 = 4;
+/// The key below which the installer sets one key per program (decision of the orchestrator, 01.12.2026).
+const LOCALDUMPS: &str = r"SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\";
+
+/// The text `t` as UTF-16 with a closing NUL.
+fn breit(t: &str) -> Vec<u16> {
+    t.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// The value `DumpCount` of `HKLM\...\LocalDumps\<file name of the own program>`: its type and bytes, or the Win32 error (a missing
+/// key or value is `ERROR_FILE_NOT_FOUND`). Reading needs no administrator.
+fn schluessel_lesen() -> Result<(u32, Vec<u8>), i32> {
+    let name = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().and_then(|n| n.to_str()).map(str::to_owned))
+        .ok_or(-1)?;
+    let unter = breit(&format!("{LOCALDUMPS}{name}"));
+    let wert = breit("DumpCount");
+    let mut typ: u32 = 0;
+    let mut daten = [0_u8; 16];
+    let mut laenge = u32::try_from(daten.len()).unwrap_or(0);
+    // SAFETY: the predefined key `HKEY_LOCAL_MACHINE`; both texts end with NUL and live for the call; `daten` holds `laenge` bytes
+    // and the out values live for the call.
+    let rc = unsafe {
+        RegGetValueW(
+            std::ptr::without_provenance_mut(HKLM),
+            unter.as_ptr(),
+            wert.as_ptr(),
+            RRF_RT_ANY,
+            &raw mut typ,
+            daten.as_mut_ptr().cast(),
+            &raw mut laenge,
+        )
+    };
+    if rc != 0 {
+        return Err(rc);
+    }
+    let n = usize::try_from(laenge).unwrap_or(0).min(daten.len());
+    Ok((typ, daten[..n].to_vec()))
+}
+
+/// Contract `dienst`, section 16 under Windows (decision of the orchestrator, 01.12.2026): the key of the own program must hold
+/// `DumpCount` as `REG_DWORD` 0. The reason of a refusal: the key or value is missing, it has another type, or another value.
+fn schluessel_entscheid(gelesen: Result<(u32, Vec<u8>), i32>) -> Result<(), &'static str> {
+    match gelesen {
+        Err(_) => Err("kernabbild.localdumps_fehlt"),
+        Ok((typ, _)) if typ != REG_DWORD => Err("kernabbild.localdumps_typ"),
+        Ok((_, daten)) if daten != [0, 0, 0, 0] => Err("kernabbild.localdumps_wert"),
+        Ok(_) => Ok(()),
+    }
+}
+
+/// [`schluessel_entscheid`] of the key of the own program; `Some(5)` with one line into `fehler` on a refusal (fail closed).
+fn schluessel_urteil(fehler: &mut impl Write) -> Option<u8> {
+    schluessel_meldung(schluessel_entscheid(schluessel_lesen()), fehler)
+}
+
+/// The behaviour for the decision `entscheid`: nothing, or one line of the shield and exit code 5.
+fn schluessel_meldung(entscheid: Result<(), &'static str>, fehler: &mut impl Write) -> Option<u8> {
+    let grund = entscheid.err()?;
+    let _ = writeln!(
+        fehler,
+        "wb-bruecke: Kernabbild nicht abschirmbar: {grund} (the key LocalDumps of the program with DumpCount 0 is missing; the installer sets it)"
+    );
+    Some(WER_CODE)
+}
+
+/// `WerAddExcludedApplication(<file name of the own program>, FALSE)`; `false` when the name, the library, the function or the call
+/// fails.
+fn wer_ausschliessen() -> bool {
+    let Some(name) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().and_then(|n| n.to_str()).map(breit))
+    else {
+        return false;
+    };
+    let bibliothek = breit("wer.dll");
+    // SAFETY: `bibliothek` and `name` end with NUL and live for the calls; `LOAD_LIBRARY_SEARCH_SYSTEM32` loads `wer.dll` and its
+    // dependencies from `System32` only; the address from `GetProcAddress` (checked for null) is the export
+    // `WerAddExcludedApplication` with the signature of `wer.h`, `HRESULT (PCWSTR, BOOL)`, called once while the library is loaded;
+    // the library is freed once after the call.
+    unsafe {
+        let modul = LoadLibraryExW(
+            bibliothek.as_ptr(),
+            std::ptr::null_mut(),
+            LOAD_LIBRARY_SEARCH_SYSTEM32,
+        );
+        if modul.is_null() {
+            return false;
+        }
+        let adresse = GetProcAddress(modul, c"WerAddExcludedApplication".as_ptr().cast());
+        let ok = !adresse.is_null() && {
+            let aufruf = std::mem::transmute::<*mut c_void, WerAusschluss>(adresse);
+            aufruf(name.as_ptr(), 0) >= 0
+        };
+        FreeLibrary(modul);
+        ok
+    }
+}
+
+/// The decision of [`kernabbild_abschirmen`] for the result `ok`, with the line into `fehler`.
+fn wer_urteil(ok: bool, fehler: &mut impl Write) -> Option<u8> {
+    if ok {
+        return None;
+    }
+    let _ = fehler.write_all(WER_ZEILE);
+    Some(WER_CODE)
 }
 
 /// `WSAStartup` once per process (version 2.2).
@@ -543,7 +692,9 @@ fn sicherheit_lesen(datei: &File) -> io::Result<Sicherheit> {
             let (maske, sid) = if typ == ACCESS_ALLOWED_ACE_TYPE || typ == ACCESS_DENIED_ACE_TYPE {
                 // SAFETY: as above; the mask is the 4 bytes after the head, read without alignment.
                 let maske = unsafe { ace.cast::<u8>().add(4).cast::<u32>().read_unaligned() };
-                (maske, sid_kopie(unsafe { ace.cast::<u8>().add(8) }.cast()))
+                // SAFETY: as above; the SID of an allowed or denied ACE starts 8 bytes after the start of the ACE, inside it.
+                let sid_zeiger = unsafe { ace.cast::<u8>().add(8) };
+                (maske, sid_kopie(sid_zeiger.cast()))
             } else {
                 (0, None)
             };
@@ -716,6 +867,52 @@ fn liste_setzen(f: &File, eigen: &[u8]) -> io::Result<()> {
 #[allow(clippy::many_single_char_names)]
 mod tests {
     use super::*;
+
+    /// The shield under Windows (Nachtrag 01.12.2026): a failed exclusion from Windows Error Reporting ends the program with 5 and
+    /// exactly one line, and the call itself succeeds in this process (a standard user, the key of the person).
+    #[test]
+    fn der_ausschluss_aus_windows_error_reporting_endet_fail_closed_und_gelingt_hier() {
+        let mut fehler = Vec::new();
+        assert_eq!(wer_urteil(true, &mut fehler), None);
+        assert!(fehler.is_empty(), "no line when the call succeeds");
+        assert_eq!(wer_urteil(false, &mut fehler), Some(5));
+        assert_eq!(fehler, WER_ZEILE);
+        assert!(wer_ausschliessen(), "the call succeeds as a standard user");
+    }
+
+    /// Contract `dienst`, section 16 under Windows (decision of the orchestrator, 01.12.2026): only `DumpCount` as `REG_DWORD` 0
+    /// lets the bridge start; counter checks: the key missing, another type, another value each end with 5 and one line.
+    #[test]
+    fn der_schluessel_localdumps_muss_dumpcount_0_tragen() {
+        assert_eq!(
+            schluessel_entscheid(Ok((REG_DWORD, vec![0, 0, 0, 0]))),
+            Ok(())
+        );
+        assert_eq!(
+            schluessel_entscheid(Err(2)),
+            Err("kernabbild.localdumps_fehlt")
+        );
+        assert_eq!(
+            schluessel_entscheid(Ok((1, b"0\0".to_vec()))),
+            Err("kernabbild.localdumps_typ")
+        );
+        assert_eq!(
+            schluessel_entscheid(Ok((REG_DWORD, vec![1, 0, 0, 0]))),
+            Err("kernabbild.localdumps_wert")
+        );
+        let mut fehler = Vec::new();
+        assert_eq!(schluessel_meldung(Ok(()), &mut fehler), None);
+        assert_eq!(fehler, Vec::<u8>::new());
+        assert_eq!(
+            schluessel_meldung(Err("kernabbild.localdumps_fehlt"), &mut fehler),
+            Some(5)
+        );
+        let zeile = String::from_utf8_lossy(&fehler);
+        assert!(zeile.starts_with(
+            "wb-bruecke: Kernabbild nicht abschirmbar: kernabbild.localdumps_fehlt ("
+        ));
+        assert_eq!(zeile.lines().count(), 1);
+    }
 
     /// Contract, section 17 point 13: a failed call ends the program with 5 and exactly one line; the call succeeds in this process.
     #[test]

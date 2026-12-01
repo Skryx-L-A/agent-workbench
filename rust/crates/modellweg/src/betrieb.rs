@@ -2,7 +2,6 @@
 //! the blocked protocol after a failed append, and the clock of the lines.
 
 use std::io::{self, Read, Write};
-use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -20,20 +19,29 @@ pub const FAEDEN_MAX: usize = 64;
 const _: () = assert!(PARALLEL_MAX < FAEDEN_MAX);
 const _: () = assert!(TUNNEL_MAX < FAEDEN_MAX);
 
+/// The stream of one connection of the harness: a Unix socket under Unix, a TCP connection on the own session port under
+/// Windows (contract 8, section 17a.3, addendum E1). Both have the methods this crate uses (`try_clone`, `shutdown`, the read
+/// limit, `Read` and `Write` on a reference, and `frist::Sockel`).
+#[cfg(unix)]
+pub type Harness = std::os::unix::net::UnixStream;
+/// The stream of one connection of the harness (see the Unix form).
+#[cfg(windows)]
+pub type Harness = std::net::TcpStream;
+
 /// A clock in milliseconds since 1970 (in production the system time).
 pub type Uhr = Box<dyn Fn() -> i64 + Send + Sync>;
 
 /// A service of one mode.
 pub trait Server: Send + Sync {
     /// Serves one connection of the harness up to its end.
-    fn bediene(&self, harness: UnixStream);
+    fn bediene(&self, harness: Harness);
     /// The common running part.
     fn betrieb(&self) -> &Betrieb;
 }
 
 /// Tears one connection down from another thread.
 pub(crate) struct Abbruch {
-    pub(crate) harness: UnixStream,
+    pub(crate) harness: Harness,
     /// Set before the shutdown: from then on the sheath refuses every read and write, whatever the system does with the
     /// shutdown (on macOS it has no effect on a stream whose other side already shut down its writing half).
     gerissen: Arc<AtomicBool>,
@@ -55,7 +63,7 @@ impl Abbruch {
     }
 
     /// The stream of the harness in the sheath that this tear-down locks.
-    pub(crate) fn huelle(&self, strom: UnixStream) -> Huelle {
+    pub(crate) fn huelle(&self, strom: Harness) -> Huelle {
         let lesefrist = Arc::new(Mutex::new(strom.read_timeout().ok().flatten()));
         Huelle {
             strom,
@@ -83,7 +91,7 @@ impl Abbruch {
 /// thread starts is enough. The TLS stream of mode 2 lies on top of the sheath, so its handshake never sees it either.
 /// The writes keep no limit, as before.
 pub(crate) struct Huelle {
-    strom: UnixStream,
+    strom: Harness,
     gerissen: Arc<AtomicBool>,
     /// The limit of each read, shared by every handle on the same stream (as the limit of the socket is).
     lesefrist: Arc<Mutex<Option<Duration>>>,
@@ -99,7 +107,7 @@ impl Huelle {
     }
 
     /// A second handle on the same stream, locked by the same tear-down.
-    #[cfg(any(target_os = "linux", test))]
+    #[cfg(any(target_os = "linux", all(test, unix)))]
     pub(crate) fn try_clone(&self) -> io::Result<Self> {
         Ok(Self {
             strom: self.strom.try_clone()?,
@@ -231,7 +239,7 @@ impl Betrieb {
     }
 
     /// Registers a connection for the tear-down; torn down at once after the end began.
-    pub(crate) fn anmelden(&self, harness: &UnixStream) -> Option<Anmeldung<'_>> {
+    pub(crate) fn anmelden(&self, harness: &Harness) -> Option<Anmeldung<'_>> {
         let abbruch = Arc::new(Abbruch {
             harness: harness.try_clone().ok()?,
             gerissen: Arc::new(AtomicBool::new(false)),
@@ -253,7 +261,7 @@ impl Betrieb {
     }
 
     /// How many connections are registered for the tear-down (for the tests of the registration).
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn angemeldet(&self) -> usize {
         self.abbrueche
             .lock()
@@ -312,7 +320,7 @@ impl Faden {
     }
 
     /// Serves one connection with the place of this thread, then frees the place.
-    pub fn bediene(self, harness: UnixStream) {
+    pub fn bediene(self, harness: Harness) {
         self.0.bediene(harness);
     }
 }
@@ -326,7 +334,7 @@ impl Drop for Faden {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::{Betrieb, FAEDEN_MAX, PARALLEL_MAX, TUNNEL_MAX};
     use std::io::{Read, Write};

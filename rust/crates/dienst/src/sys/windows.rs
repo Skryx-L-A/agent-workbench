@@ -19,7 +19,8 @@ use std::io::{self, Read, Write};
 use std::net::Shutdown;
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::{
-    AsRawHandle, AsRawSocket, AsSocket, BorrowedSocket, FromRawSocket, OwnedSocket,
+    AsRawHandle, AsRawSocket, AsSocket, BorrowedSocket, FromRawHandle, FromRawSocket, OwnedHandle,
+    OwnedSocket,
 };
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -233,6 +234,12 @@ unsafe extern "system" {
         laenge: u32,
         zurueck: *mut u32,
     ) -> i32;
+    fn SetTokenInformation(
+        token: *mut c_void,
+        klasse: i32,
+        info: *const c_void,
+        laenge: u32,
+    ) -> i32;
     fn ConvertStringSidToSidW(text: *const u16, sid: *mut *mut c_void) -> i32;
     fn LookupAccountSidW(
         system: *const u16,
@@ -280,6 +287,14 @@ unsafe extern "system" {
         frist_ms: u32,
     ) -> i32;
     fn IsProcessInJob(prozess: *mut c_void, job: *mut c_void, ergebnis: *mut i32) -> i32;
+    fn OpenProcess(zugriff: u32, erben: i32, pid: u32) -> *mut c_void;
+    fn GetProcessTimes(
+        prozess: *mut c_void,
+        erzeugt: *mut u64,
+        beendet: *mut u64,
+        kern: *mut u64,
+        nutzer: *mut u64,
+    ) -> i32;
     fn QueryInformationJobObject(
         job: *mut c_void,
         klasse: i32,
@@ -380,6 +395,13 @@ thread_local! {
 const JOB_OBJECT_ASSOCIATE_COMPLETION_PORT_INFORMATION: i32 = 7;
 /// The message of the completion port of a job for a process that came into the job; its overlapped value is the pid.
 const JOB_OBJECT_MSG_NEW_PROCESS: u32 = 6;
+/// The messages of the completion port of a job for a process of the job that ended, normally or not; the overlapped value is the pid.
+const JOB_OBJECT_MSG_EXIT_PROCESS: u32 = 7;
+const JOB_OBJECT_MSG_ABNORMAL_EXIT_PROCESS: u32 = 8;
+/// `SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION`: the handle the service holds on a process of the job of a session.
+const JOB_PROZESS_RECHTE: u32 = 0x0010_1000;
+/// `WAIT_TIMEOUT` of `WaitForSingleObject`: the process of the handle has not ended.
+const WARTEN_ABGELAUFEN: u32 = 0x102;
 
 /// `JOBOBJECT_ASSOCIATE_COMPLETION_PORT`.
 #[repr(C)]
@@ -388,12 +410,22 @@ struct JobPort {
     port: *mut c_void,
 }
 
-/// What the service saw of the job of one session, by the pid of its child (the starter): the completion port of the job and every pid
-/// that came into the job so far. `Meldung` takes a peer only if its pid is one of them (section 21a point 5); a pid stays in the set
-/// after the end of its process, so that a line that `lauf` wrote just before its end is not lost (section 18 point 5).
+/// A process that came into the job of a session (Nachtrag 01.12.2026, review finding H11): the service holds a handle on it from the
+/// message of its arrival on and keeps its start time. While the handle is open, its pid cannot go to another process; the message of
+/// its end removes it and closes the handle.
+struct JobProzess {
+    griff: OwnedHandle,
+    start: u64,
+}
+
+/// What the service saw of the job of one session, by the pid of its child (the starter): the completion port and the handle of the
+/// job, and every process of the job that has not ended (section 21a point 5, Nachtrag 01.12.2026). `Meldung` takes a peer only if its
+/// pid is one of them, the process still runs and its start time is the one seen at its arrival. Before 01.12.2026 a pid stayed in the
+/// set after the end of its process (alt: "so that a line that `lauf` wrote just before its end is not lost").
 struct JobBlick {
     port: usize,
-    pids: std::collections::HashSet<u32>,
+    job: usize,
+    pids: std::collections::HashMap<u32, JobProzess>,
 }
 
 /// The views of the jobs of all sessions, by the pid of the child of the session.
@@ -508,7 +540,8 @@ impl Job {
                 pid,
                 JobBlick {
                     port: self.port,
-                    pids: std::collections::HashSet::from([pid]),
+                    job: self.griff,
+                    pids: std::collections::HashMap::new(),
                 },
             );
         }
@@ -565,8 +598,10 @@ impl Drop for Job {
     }
 }
 
-/// Section 21a point 5: `true` when the process `peer` came into the job of the session whose child is `kind` (the clean-up job). The
-/// messages of the completion port are read without waiting first. A session without a job has no such process (fail closed).
+/// Section 21a point 5 (Nachtrag 01.12.2026): `true` when the process `peer` came into the job of the session whose child is `kind`
+/// (the clean-up job), has not ended, and has the start time seen at its arrival. The messages of the completion port are read without
+/// waiting first: an arrival holds the process (only when it is in this job), an end removes it. A session without a job has no such
+/// process (fail closed).
 fn im_job_der_sitzung(kind: u32, peer: u32) -> bool {
     let mut blicke = JOB_BLICKE
         .lock()
@@ -592,12 +627,95 @@ fn im_job_der_sitzung(kind: u32, peer: u32) -> bool {
         if ok == 0 {
             break;
         }
-        if nachricht == JOB_OBJECT_MSG_NEW_PROCESS {
-            // the overlapped value of this message is the pid of the new process
-            blick.pids.insert(u32::try_from(wert.addr()).unwrap_or(0));
+        // the overlapped value of these messages is the pid of the process
+        let pid = u32::try_from(wert.addr()).unwrap_or(0);
+        match nachricht {
+            JOB_OBJECT_MSG_NEW_PROCESS => {
+                match job_prozess_halten(std::ptr::with_exposed_provenance_mut(blick.job), pid) {
+                    Some(p) => blick.pids.insert(pid, p),
+                    None => blick.pids.remove(&pid),
+                };
+            }
+            JOB_OBJECT_MSG_EXIT_PROCESS | JOB_OBJECT_MSG_ABNORMAL_EXIT_PROCESS => {
+                blick.pids.remove(&pid);
+            }
+            _ => {}
         }
     }
-    blick.pids.contains(&peer)
+    let eintrag = blick
+        .pids
+        .get(&peer)
+        .map(|p| (prozess_lebt(p.griff.as_raw_handle().cast()), p.start));
+    job_peer_urteil(eintrag, startzeit_der_pid(peer))
+}
+
+/// The decision of [`im_job_der_sitzung`]: the entry of the peer (does its held process run, its start time at the arrival) and the
+/// start time of the process that has the pid now. Only a running process with the same start time is the peer; no entry, an ended
+/// process, another start time (the pid went to another process) or an unknown time refuse it.
+fn job_peer_urteil(eintrag: Option<(bool, u64)>, start_jetzt: Option<u64>) -> bool {
+    match (eintrag, start_jetzt) {
+        (Some((lebt, start)), Some(jetzt)) => lebt && start == jetzt,
+        _ => false,
+    }
+}
+
+/// Holds the process `pid` that came into the job `job`: a handle with [`JOB_PROZESS_RECHTE`], only when the process is in that job,
+/// and its start time. `None` when it cannot be opened (it ended already), is not in the job (its pid went to another process) or has
+/// no start time.
+fn job_prozess_halten(job: *mut c_void, pid: u32) -> Option<JobProzess> {
+    if pid == 0 {
+        return None;
+    }
+    // SAFETY: plain values; the handle is owned by `griff` right below.
+    let roh = unsafe { OpenProcess(JOB_PROZESS_RECHTE, 0, pid) };
+    if roh.is_null() {
+        return None;
+    }
+    // SAFETY: a new handle that nothing else owns; `OwnedHandle` closes it once.
+    let griff = unsafe { OwnedHandle::from_raw_handle(roh.cast()) };
+    let mut drin: i32 = 0;
+    // SAFETY: a valid process handle with `PROCESS_QUERY_LIMITED_INFORMATION`, the job of a view that lives (its view is removed under
+    // the lock of the caller before the job closes); `drin` lives for the call.
+    if unsafe { IsProcessInJob(roh, job, &raw mut drin) } == 0 || drin == 0 {
+        return None;
+    }
+    let start = startzeit(roh)?;
+    Some(JobProzess { griff, start })
+}
+
+/// The start time of the process of `griff` (a handle with `PROCESS_QUERY_LIMITED_INFORMATION`), in units of 100 ns.
+fn startzeit(griff: *mut c_void) -> Option<u64> {
+    let (mut erzeugt, mut beendet, mut kern, mut nutzer) = (0_u64, 0_u64, 0_u64, 0_u64);
+    // SAFETY: a valid process handle; the four out values have the size of `FILETIME` (8 bytes, aligned at least as needed) and live
+    // for the call.
+    let ok = unsafe {
+        GetProcessTimes(
+            griff,
+            &raw mut erzeugt,
+            &raw mut beendet,
+            &raw mut kern,
+            &raw mut nutzer,
+        )
+    };
+    (ok != 0).then_some(erzeugt)
+}
+
+/// The start time of the process that has the pid `pid` now; `None` when there is none or it cannot be read.
+fn startzeit_der_pid(pid: u32) -> Option<u64> {
+    // SAFETY: plain values; the handle is owned right below.
+    let roh = unsafe { OpenProcess(JOB_PROZESS_RECHTE, 0, pid) };
+    if roh.is_null() {
+        return None;
+    }
+    // SAFETY: a new handle that nothing else owns; `OwnedHandle` closes it once.
+    let griff = unsafe { OwnedHandle::from_raw_handle(roh.cast()) };
+    startzeit(griff.as_raw_handle().cast())
+}
+
+/// `true` while the process of `griff` (a handle with `SYNCHRONIZE`) runs.
+fn prozess_lebt(griff: *mut c_void) -> bool {
+    // SAFETY: a valid process handle; a timeout of 0 never waits.
+    unsafe { WaitForSingleObject(griff, 0) == WARTEN_ABGELAUFEN }
 }
 
 /// `WSAStartup` once per process (version 2.2). `std` starts Winsock only for its own sockets.
@@ -1046,10 +1164,19 @@ fn sicherheit_aus(
         GetSecurityDescriptorControl(beschreibung, &raw mut steuerung, &raw mut revision)
     } != 0
         && steuerung & SE_DACL_PROTECTED != 0;
-    let eintraege = if dacl.is_null() {
+    Sicherheit {
+        besitzer: sid_kopie(besitzer),
+        geschuetzt,
+        eintraege: liste_eintraege(dacl),
+    }
+}
+
+/// The entries of the access list `dacl` (a valid ACL or null); `None` for null (no list at all).
+fn liste_eintraege(dacl: *mut c_void) -> Option<Vec<Eintrag>> {
+    if dacl.is_null() {
         None
     } else {
-        // SAFETY: `dacl` is a valid ACL inside the descriptor; its head is read, and `GetAce` checks each index against it.
+        // SAFETY: `dacl` is a valid ACL; its head is read, and `GetAce` checks each index against it.
         let anzahl = unsafe { (*dacl.cast::<AclKopf>()).anzahl };
         let mut liste = Vec::new();
         for i in 0..u32::from(anzahl) {
@@ -1076,11 +1203,6 @@ fn sicherheit_aus(
             liste.push(Eintrag { typ, maske, sid });
         }
         Some(liste)
-    };
-    Sicherheit {
-        besitzer: sid_kopie(besitzer),
-        geschuetzt,
-        eintraege,
     }
 }
 
@@ -1672,6 +1794,15 @@ const RECHTE_FUER_PLATTFORM: u32 = 0x0010_1000;
 /// The rights of the platform service on the suspended agent: `PROCESS_SET_QUOTA | PROCESS_TERMINATE` (`0x101`, the assignment to
 /// the security job) and `PROCESS_QUERY_LIMITED_INFORMATION` (`0x1000`, the check). Decision of the orchestrator, 30.11.2026.
 const AGENT_RECHTE_PLATTFORM: u32 = 0x1101;
+/// The security descriptor of the suspended agent (step 8a; Nachtrag 01.12.2026, review findings W1 and H12): the own user (`eigen`)
+/// and `SYSTEM` all, the platform service (`plattform`) only [`AGENT_RECHTE_PLATTFORM`], and no entry for the app container. Two runs
+/// of one project share the SID of the app container; with an entry for it the agent of the second run would open the agent of the
+/// first with all rights. The own user keeps `GA`: it owns the object, so `READ_CONTROL` and `WRITE_DAC` are its rights anyway, and a
+/// process of the person outside the container stands on the level of the person (decision of the orchestrator, 30.11.2026).
+fn agent_sddl(eigen: &str, plattform: &str) -> String {
+    format!("D:P(A;;GA;;;{eigen})(A;;GA;;;SY)(A;;0x{AGENT_RECHTE_PLATTFORM:x};;;{plattform})")
+}
+
 /// The exit code of a call of the starter out of its form (the code of the cover under Unix for its usage).
 const STARTER_AUFRUF: i32 = 64;
 /// The fixed exit code when the starter does not see itself in the clean-up job within [`JOB_FRIST`]: the program never runs.
@@ -1952,6 +2083,12 @@ struct Schalter {
     ohne_token_ace: bool,
     /// The agent runs at once and suspends itself (counter check `selbst_anhalten`: a process that ran must be refused).
     selbst_anhalten: bool,
+    /// The default access list of the token of the agent stays without the entry for the platform service (counter check
+    /// `ohne_vorgabe_dacl`: `peer` must refuse a child of the agent).
+    ohne_vorgabe_dacl: bool,
+    /// The entry of the app container in the access list of the token of the agent stays as Windows sets it (counter check
+    /// `ohne_token_eng` of finding H2: the agent can then change its own token).
+    ohne_token_eng: bool,
     /// `ResumeThread` gets no thread and fails (the failed resume of the review, H1).
     fortsetzen_scheitert: bool,
     /// `TerminateProcess` gets no process and fails (the failed end of the review, H1).
@@ -1972,6 +2109,8 @@ impl Schalter {
             ohne_beschreibung: an("ohne_beschreibung"),
             ohne_token_ace: an("ohne_token_ace"),
             selbst_anhalten: an("selbst_anhalten"),
+            ohne_vorgabe_dacl: an("ohne_vorgabe_dacl"),
+            ohne_token_eng: an("ohne_token_eng"),
             fortsetzen_scheitert: an("fortsetzen_scheitert"),
             beenden_scheitert: an("beenden_scheitert"),
             pipe: std::env::var("WB_PRUEF_STEUER_PIPE").ok(),
@@ -2075,6 +2214,20 @@ fn einschluss_lauf(lauf: &StarterLauf, argv: &[String], schalter: &Schalter) -> 
         agent.beenden(EINSCHLUSS_FEHLT, schalter);
         return fehlt();
     }
+    if !schalter.ohne_vorgabe_dacl
+        && let Err(e) = vorgabe_freigeben(&agent, vorgabe_sid(schalter, &plattform))
+    {
+        diagnose("vorgabe_freigeben", &e);
+        agent.beenden(EINSCHLUSS_FEHLT, schalter);
+        return fehlt();
+    }
+    if !schalter.ohne_token_eng
+        && let Err(e) = token_verengen(&agent, &lauf.appcontainer)
+    {
+        diagnose("token_verengen", &e);
+        agent.beenden(EINSCHLUSS_FEHLT, schalter);
+        return fehlt();
+    }
     if schalter.fortsetzen_vor_ok {
         let _ = agent.fortsetzen(schalter);
     }
@@ -2158,6 +2311,8 @@ unsafe extern "system" {
 
 /// `GRANT_ACCESS` of `ACCESS_MODE`.
 const GRANT_ACCESS: i32 = 1;
+/// `SET_ACCESS` of `ACCESS_MODE`.
+const SET_ACCESS: i32 = 2;
 
 /// Adds to the access list of this process one entry for the platform service `plattform` with [`RECHTE_FUER_PLATTFORM`]; every
 /// other entry stays.
@@ -2191,8 +2346,216 @@ fn token_freigeben(agent: &Angehalten, plattform: &[u8]) -> io::Result<()> {
     aus
 }
 
+/// `TOKEN_QUERY | TOKEN_QUERY_SOURCE | READ_CONTROL`: the only rights of the app container on the token of its agent (finding H2).
+const TOKEN_RECHT_CONTAINER: u32 = 0x8 | 0x10 | READ_CONTROL;
+
+/// Section 21f point 4 (finding H2, decision of the orchestrator, 01.12.2026): the entry of the app container `name` in the access
+/// list of the token of the suspended agent becomes exactly [`TOKEN_RECHT_CONTAINER`] (`SET_ACCESS`); every other entry stays. The
+/// list is read back and must pass [`token_eng_gut`]; else an error (fail closed). Without it the agent opens its own token with
+/// `WRITE_DAC`, `WRITE_OWNER` and `TOKEN_ADJUST_DEFAULT` and removes the entry of point 8 from its default list (measured).
+fn token_verengen(agent: &Angehalten, name: &str) -> io::Result<()> {
+    let container = ContainerSid::von(name)?;
+    let sid =
+        sid_kopie(container.0).ok_or_else(|| io::Error::other("no SID of the app container"))?;
+    let mut token: *mut c_void = std::ptr::null_mut();
+    // SAFETY: the process handle of the suspended agent, which the starter holds with all rights; `token` receives a new handle,
+    // closed below.
+    if unsafe { OpenProcessToken(agent.prozess, TOKEN_LISTE_RECHTE, &raw mut token) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let aus = freigeben_mit(token, TOKEN_RECHT_CONTAINER, &sid, SET_ACCESS).and_then(|()| {
+        if token_eng_gut(token_eintraege(token).as_deref(), &sid) {
+            Ok(())
+        } else {
+            Err(io::Error::other(
+                "token of the agent without the narrowed entry of the app container",
+            ))
+        }
+    });
+    // SAFETY: the handle of the call above, closed once.
+    unsafe { CloseHandle(token) };
+    aus
+}
+
+/// The entries of the access list of the kernel object `griff` (opened with `READ_CONTROL`), or `None`.
+fn token_eintraege(griff: *mut c_void) -> Option<Vec<Eintrag>> {
+    let mut dacl: *mut c_void = std::ptr::null_mut();
+    let mut beschreibung: *mut c_void = std::ptr::null_mut();
+    // SAFETY: `griff` is valid with `READ_CONTROL`; `dacl` points into `beschreibung`, which is freed below.
+    let rc = unsafe {
+        GetSecurityInfo(
+            griff,
+            SE_KERNEL_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &raw mut dacl,
+            std::ptr::null_mut(),
+            &raw mut beschreibung,
+        )
+    };
+    let aus = if rc == 0 { liste_eintraege(dacl) } else { None };
+    // SAFETY: from `LocalAlloc` of the call above (a null pointer is allowed), freed once.
+    unsafe { LocalFree(beschreibung) };
+    aus
+}
+
+/// The access list of the token read back holds exactly one entry for the app container `container`, an allowing one with exactly
+/// [`TOKEN_RECHT_CONTAINER`]. No list at all is not good.
+fn token_eng_gut(eintraege: Option<&[Eintrag]>, container: &[u8]) -> bool {
+    let Some(eintraege) = eintraege else {
+        return false;
+    };
+    let eigen: Vec<&Eintrag> = eintraege
+        .iter()
+        .filter(|e| e.sid.as_deref() == Some(container))
+        .collect();
+    matches!(eigen.as_slice(), [e] if e.typ == ACCESS_ALLOWED_ACE_TYPE && e.maske == TOKEN_RECHT_CONTAINER)
+}
+
+/// `S-1-5-80-0` (`NT SERVICE\ALL SERVICES`) in the binary form of a SID: the trustee of the default access list (21a point 8) with
+/// the dummy of the platform service of the test build, whose SID is the own user's; an entry for the own user would merge with its
+/// `GA` entry, and [`vorgabe_gut`] would refuse it.
+const ALLE_DIENSTE_SID: [u8; 16] = [1, 2, 0, 0, 0, 0, 0, 5, 80, 0, 0, 0, 0, 0, 0, 0];
+
+/// The SID of the entry in the default access list: the platform service, or [`ALLE_DIENSTE_SID`] with the dummy of the test build.
+fn vorgabe_sid<'a>(schalter: &Schalter, plattform: &'a [u8]) -> &'a [u8] {
+    if schalter.pipe.is_some() {
+        &ALLE_DIENSTE_SID
+    } else {
+        plattform
+    }
+}
+
+/// `TOKEN_QUERY | TOKEN_ADJUST_DEFAULT`: the rights of the starter on the token of the agent to read and set its default access list.
+const TOKEN_VORGABE_RECHTE: u32 = 0x8 | 0x80;
+/// `TokenDefaultDacl` of `TOKEN_INFORMATION_CLASS`.
+const TOKEN_VORGABE_KLASSE: i32 = 6;
+/// The right of the platform service in the default access list of the agent: `PROCESS_QUERY_LIMITED_INFORMATION` (`0x1000`).
+const VORGABE_RECHT_PLATTFORM: u32 = 0x1000;
+
+/// Section 21a point 8 (Nachtrag 01.12.2026): the default access list of the token of the suspended agent becomes the old one plus
+/// exactly one entry [`VORGABE_RECHT_PLATTFORM`] for the platform service `plattform`, so that `peer` can open every child and
+/// grandchild of the agent, which take their access list from it. The list is read back; it must hold exactly that entry for the
+/// service ([`vorgabe_gut`]). A token without a default list, a failed call or a wrong list is an error (fail closed).
+fn vorgabe_freigeben(agent: &Angehalten, plattform: &[u8]) -> io::Result<()> {
+    let mut token: *mut c_void = std::ptr::null_mut();
+    // SAFETY: the process handle of the suspended agent, which the starter holds with all rights; `token` receives a new handle,
+    // closed below.
+    if unsafe { OpenProcessToken(agent.prozess, TOKEN_VORGABE_RECHTE, &raw mut token) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let aus = vorgabe_setzen(token, plattform);
+    // SAFETY: the handle of the call above, closed once.
+    unsafe { CloseHandle(token) };
+    aus
+}
+
+/// The default access list of `token` (`TokenDefaultDacl`) as the buffer that holds it and the list inside it (null: none).
+fn vorgabe_lesen(token: *mut c_void) -> io::Result<(Vec<u64>, *mut c_void)> {
+    let mut noetig: u32 = 0;
+    // SAFETY: a null buffer of length 0 only asks for the size (the call fails with `ERROR_INSUFFICIENT_BUFFER`).
+    unsafe {
+        GetTokenInformation(
+            token,
+            TOKEN_VORGABE_KLASSE,
+            std::ptr::null_mut(),
+            0,
+            &raw mut noetig,
+        )
+    };
+    let mut puffer = vec![0_u64; usize::try_from(noetig).unwrap_or(0).div_ceil(8).max(1)];
+    let laenge = u32::try_from(puffer.len() * 8).unwrap_or(0);
+    // SAFETY: `puffer` has `laenge` bytes, aligned to 8 (as `TOKEN_DEFAULT_DACL` with its pointer needs), and lives for the call.
+    if unsafe {
+        GetTokenInformation(
+            token,
+            TOKEN_VORGABE_KLASSE,
+            puffer.as_mut_ptr().cast(),
+            laenge,
+            &raw mut noetig,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    // `TOKEN_DEFAULT_DACL` is one pointer to the list, which lies in the same buffer
+    let dacl = std::ptr::with_exposed_provenance_mut(usize::try_from(puffer[0]).unwrap_or(0));
+    Ok((puffer, dacl))
+}
+
+/// The steps of [`vorgabe_freigeben`] on the open token.
+fn vorgabe_setzen(token: *mut c_void, plattform: &[u8]) -> io::Result<()> {
+    let (_puffer, dacl) = vorgabe_lesen(token)?;
+    if dacl.is_null() {
+        return Err(io::Error::other("token without a default access list"));
+    }
+    let freigabe = Freigabe {
+        rechte: VORGABE_RECHT_PLATTFORM,
+        art: GRANT_ACCESS,
+        erbe: 0,
+        mehrfach: std::ptr::null_mut(),
+        mehrfach_art: 0,
+        form: 0,
+        typ: 0,
+        name: plattform.as_ptr().cast_mut().cast(),
+    };
+    let mut neu: *mut c_void = std::ptr::null_mut();
+    // SAFETY: one entry whose SID lives in `plattform` for the call; `dacl` is valid while `_puffer` lives; `neu` receives memory of
+    // `LocalAlloc`, freed below.
+    let rc = unsafe { SetEntriesInAclW(1, &raw const freigabe, dacl, &raw mut neu) };
+    if rc != 0 {
+        return Err(io::Error::from_raw_os_error(
+            i32::try_from(rc).unwrap_or(-1),
+        ));
+    }
+    let neu_vorgabe: *mut c_void = neu;
+    // SAFETY: `TOKEN_DEFAULT_DACL` is one pointer, here to the new list, which lives until `LocalFree` below; the token has
+    // `TOKEN_ADJUST_DEFAULT`.
+    let ok = unsafe {
+        SetTokenInformation(
+            token,
+            TOKEN_VORGABE_KLASSE,
+            (&raw const neu_vorgabe).cast(),
+            u32::try_from(size_of::<*mut c_void>()).unwrap_or(0),
+        )
+    } != 0;
+    let fehler = io::Error::last_os_error();
+    // SAFETY: from `LocalAlloc` of `SetEntriesInAclW`, freed once; the token keeps its own copy.
+    unsafe { LocalFree(neu) };
+    if !ok {
+        return Err(fehler);
+    }
+    let (_zurueck, gelesen) = vorgabe_lesen(token)?;
+    if vorgabe_gut(liste_eintraege(gelesen).as_deref(), plattform) {
+        Ok(())
+    } else {
+        Err(io::Error::other(
+            "default access list without the entry of the service",
+        ))
+    }
+}
+
+/// The default access list read back holds exactly one entry for the platform service `plattform`, and it allows exactly
+/// [`VORGABE_RECHT_PLATTFORM`]. No list at all is not good.
+fn vorgabe_gut(eintraege: Option<&[Eintrag]>, plattform: &[u8]) -> bool {
+    let Some(eintraege) = eintraege else {
+        return false;
+    };
+    let dienst: Vec<&Eintrag> = eintraege
+        .iter()
+        .filter(|e| e.sid.as_deref() == Some(plattform))
+        .collect();
+    matches!(dienst.as_slice(), [e] if e.typ == ACCESS_ALLOWED_ACE_TYPE && e.maske == VORGABE_RECHT_PLATTFORM)
+}
+
 /// Adds to the access list of the kernel object `griff` one entry for the SID `sid` with `rechte`; every other entry stays.
 fn freigeben(griff: *mut c_void, rechte: u32, sid: &[u8]) -> io::Result<()> {
+    freigeben_mit(griff, rechte, sid, GRANT_ACCESS)
+}
+
+/// [`freigeben`] with the mode of `SetEntriesInAclW`: `GRANT_ACCESS` adds rights, `SET_ACCESS` replaces every allowing entry of the SID.
+fn freigeben_mit(griff: *mut c_void, rechte: u32, sid: &[u8], art: i32) -> io::Result<()> {
     let mut dacl: *mut c_void = std::ptr::null_mut();
     let mut beschreibung: *mut c_void = std::ptr::null_mut();
     // SAFETY: `griff` is valid with `READ_CONTROL`; `dacl` points into `beschreibung`, which is freed below.
@@ -2215,7 +2578,7 @@ fn freigeben(griff: *mut c_void, rechte: u32, sid: &[u8]) -> io::Result<()> {
     }
     let freigabe = Freigabe {
         rechte,
-        art: GRANT_ACCESS,
+        art,
         erbe: 0,
         mehrfach: std::ptr::null_mut(),
         mehrfach_art: 0,
@@ -2507,9 +2870,9 @@ struct Angehalten {
 
 impl Angehalten {
     /// Makes `argv` suspended. With `einschluss` (the name of the app container and the SID of the platform service) the process runs in
-    /// that app container without capabilities, and its security descriptor allows the own user, `SYSTEM` and the app container all and the
-    /// platform service only [`AGENT_RECHTE_PLATTFORM`] (`0x1101`: `PROCESS_SET_QUOTA`, `PROCESS_TERMINATE`,
-    /// `PROCESS_QUERY_LIMITED_INFORMATION`; contract `windows-einschluss`, step 8a, Nachtrag 30.11.2026).
+    /// that app container with the one capability of the workbench, and its security descriptor is [`agent_sddl`]: the own user and
+    /// `SYSTEM` all, the platform service only [`AGENT_RECHTE_PLATTFORM`], the app container nothing (contract `windows-einschluss`,
+    /// step 8a, Nachtrag 01.12.2026).
     // the parts of the enclosure must live until `CreateProcessW` returns, so they stand in one function
     #[allow(clippy::too_many_lines)]
     fn erzeugen(argv: &[String], einschluss: Option<(&str, &[u8], bool)>) -> io::Result<Self> {
@@ -2545,12 +2908,21 @@ impl Angehalten {
             let mit = |schritt: &'static str| {
                 move |e: io::Error| io::Error::new(e.kind(), format!("{schritt}: {e}"))
             };
-            let sddl = format!(
-                "D:P(A;;GA;;;{})(A;;GA;;;SY)(A;;GA;;;{})(A;;0x{AGENT_RECHTE_PLATTFORM:x};;;{})",
-                sid_text(eigene_sid()?.as_ptr().cast())?,
-                sid_text(sid.0)?,
-                sid_text(plattform.as_ptr().cast())?
+            let sddl = agent_sddl(
+                &sid_text(eigene_sid()?.as_ptr().cast())?,
+                &sid_text(plattform.as_ptr().cast())?,
             );
+            // VM test only: the counter check of W1 gives the app container `GA`, as before 01.12.2026
+            #[cfg(all(test, feature = "pruefbau"))]
+            let sddl = if vm_tests::sddl_mit_container() {
+                sddl.replacen(
+                    "(A;;GA;;;SY)",
+                    &format!("(A;;GA;;;SY)(A;;GA;;;{})", sid_text(sid.0)?),
+                    1,
+                )
+            } else {
+                sddl
+            };
             let beschreibung = Beschreibung::von(&sddl).map_err(mit("Beschreibung"))?;
             if mit_beschreibung {
                 attribute.beschreibung = beschreibung.0;
@@ -2984,6 +3356,205 @@ fn dll_urteil(ok: bool, fehler: &mut impl Write) -> Option<i32> {
     }
     let _ = fehler.write_all(DLL_SUCHE_ZEILE);
     Some(DLL_SUCHE_CODE)
+}
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn LoadLibraryExW(name: *const u16, datei: *mut c_void, flags: u32) -> *mut c_void;
+    fn GetProcAddress(modul: *mut c_void, name: *const u8) -> *mut c_void;
+    fn FreeLibrary(modul: *mut c_void) -> i32;
+}
+
+/// `WerAddExcludedApplication` of `wer.dll`: the name of the program and whether for all users (`HRESULT`, 0 or more is success).
+type WerAusschluss = unsafe extern "system" fn(*const u16, i32) -> i32;
+
+/// The exit code of section 16 when Windows Error Reporting cannot exclude the program (Nachtrag 01.12.2026).
+const WER_CODE: i32 = 5;
+/// The one line on stderr for that end (the form of section 16 point 5).
+const WER_ZEILE: &[u8] = b"wb-dienst: Kernabbild nicht abschirmbar: kernabbild.wer_ausschluss (Windows Error Reporting did not exclude \
+the program; the program must not run without it)\n";
+
+/// Section 16 under Windows (Nachtrag 01.12.2026, decision of the orchestrator E5): the first step of the service after the call
+/// check. `WerAddExcludedApplication` with the file name of the own program and `bAllUsers = FALSE` (the key of the person, no
+/// administrator), so that Windows Error Reporting keeps no report and no image of this program. `wer.dll` comes from `System32` only.
+/// `Some(5)` with one line on stderr when the library, the function or the call fails (fail closed). Then the start check of
+/// [`schluessel_urteil`] (decision of the orchestrator, 01.12.2026): the key `LocalDumps` of the own program must hold `DumpCount`
+/// 0, else `Some(5)` with one line. In the test build the variable `WB_PRUEF_KERNABBILD` may skip the call (`ohne_ausschluss`) or the
+/// start check (`ohne_schluessel_pruefung`), set up the canary of [`kernabbild_messbau`] and end the process
+/// with an access fault right after (`absturz`), for the measurement of section 16 under Windows.
+pub(crate) fn kernabbild_abschirmen() -> Option<i32> {
+    #[cfg(feature = "pruefbau")]
+    let liste = std::env::var("WB_PRUEF_KERNABBILD").unwrap_or_default();
+    #[cfg(feature = "pruefbau")]
+    let an = |name: &str| liste.split(',').any(|x| x == name);
+    #[cfg(not(feature = "pruefbau"))]
+    let an = |_: &str| false;
+    let ok = an("ohne_ausschluss") || wer_ausschliessen();
+    let urteil = wer_urteil(ok, &mut io::stderr()).or_else(|| {
+        if an("ohne_schluessel_pruefung") {
+            None
+        } else {
+            schluessel_urteil(&mut io::stderr())
+        }
+    });
+    #[cfg(feature = "pruefbau")]
+    kernabbild_messbau(&an);
+    if urteil.is_none() && an("absturz") {
+        // SAFETY: deliberately invalid: the test build reads the address 16, which is never mapped, and ends with an access fault, so
+        // that Windows Error Reporting sees a crash of this program. Only with the variable of the test build.
+        let _ = unsafe { std::ptr::with_exposed_provenance::<u8>(16).read_volatile() };
+    }
+    urteil
+}
+
+/// Test build only (measurement of section 16 under Windows, decision of the orchestrator, 01.12.2026): the fixed value whose bytes,
+/// each with `0xA5`, form the canary. The canary is made at run time, so the program file holds only this raw form.
+#[cfg(feature = "pruefbau")]
+const KANARIE_ROH: &[u8; 32] = b"WB-KANARIE-01.12.2026-MESSBAU-K1";
+
+/// Test build only: the part `kanarie` of `WB_PRUEF_KERNABBILD` for the measurement of section 16 under Windows: the canary
+/// (32 bytes) on the heap of the process, where the service keeps its keys, and one line `wb-dienst: messbau: ...` with its address.
+/// (`WerRegisterExcludedMemoryBlock` was measured with it on 01.12.2026 and is not built, decision of the orchestrator.)
+#[cfg(feature = "pruefbau")]
+fn kernabbild_messbau(an: &dyn Fn(&str) -> bool) {
+    let mut fehler = io::stderr();
+    if !an("kanarie") {
+        return;
+    }
+    let maske = std::hint::black_box(0xA5_u8);
+    // the canary comes into being in its block on the heap, never as a copy on the stack (a copy there would stay in an image)
+    let block: &'static mut [u8; 32] = Box::leak(Box::new(*KANARIE_ROH));
+    for b in block.iter_mut() {
+        *b ^= maske;
+    }
+    let kanarie: &'static [u8; 32] = block;
+    let _ = writeln!(
+        fehler,
+        "wb-dienst: messbau: kanarie adresse=0x{:x}",
+        kanarie.as_ptr().addr()
+    );
+}
+
+/// `HKEY_LOCAL_MACHINE`.
+const HKLM: usize = 0x8000_0002;
+/// `RRF_RT_ANY`: the type is checked by [`schluessel_entscheid`], not by the call.
+const RRF_RT_ANY: u32 = 0xFFFF;
+/// `REG_DWORD`.
+const REG_DWORD: u32 = 4;
+/// The key below which the installer sets one key per program (decision of the orchestrator, 01.12.2026).
+const LOCALDUMPS: &str = r"SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\";
+
+#[link(name = "advapi32")]
+unsafe extern "system" {
+    fn RegGetValueW(
+        schluessel: *mut c_void,
+        unter: *const u16,
+        wert: *const u16,
+        flags: u32,
+        typ: *mut u32,
+        daten: *mut c_void,
+        laenge: *mut u32,
+    ) -> i32;
+}
+
+/// The value `DumpCount` of `HKLM\...\LocalDumps\<file name of the own program>`: its type and bytes, or the Win32 error (a missing
+/// key or value is `ERROR_FILE_NOT_FOUND`). Reading needs no administrator.
+fn schluessel_lesen() -> Result<(u32, Vec<u8>), i32> {
+    let name = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().and_then(|n| n.to_str()).map(str::to_owned))
+        .ok_or(-1)?;
+    let unter = breit(&format!("{LOCALDUMPS}{name}"));
+    let wert = breit("DumpCount");
+    let mut typ: u32 = 0;
+    let mut daten = [0_u8; 16];
+    let mut laenge = u32::try_from(daten.len()).unwrap_or(0);
+    // SAFETY: the predefined key `HKEY_LOCAL_MACHINE`; both texts end with NUL and live for the call; `daten` holds `laenge` bytes
+    // and the out values live for the call.
+    let rc = unsafe {
+        RegGetValueW(
+            std::ptr::without_provenance_mut(HKLM),
+            unter.as_ptr(),
+            wert.as_ptr(),
+            RRF_RT_ANY,
+            &raw mut typ,
+            daten.as_mut_ptr().cast(),
+            &raw mut laenge,
+        )
+    };
+    if rc != 0 {
+        return Err(rc);
+    }
+    let n = usize::try_from(laenge).unwrap_or(0).min(daten.len());
+    Ok((typ, daten[..n].to_vec()))
+}
+
+/// Section 16 under Windows (decision of the orchestrator, 01.12.2026): the key of the own program must hold `DumpCount` as
+/// `REG_DWORD` 0. The reason of a refusal: the key or value is missing, it has another type, or another value.
+fn schluessel_entscheid(gelesen: Result<(u32, Vec<u8>), i32>) -> Result<(), &'static str> {
+    match gelesen {
+        Err(_) => Err("kernabbild.localdumps_fehlt"),
+        Ok((typ, _)) if typ != REG_DWORD => Err("kernabbild.localdumps_typ"),
+        Ok((_, daten)) if daten != [0, 0, 0, 0] => Err("kernabbild.localdumps_wert"),
+        Ok(_) => Ok(()),
+    }
+}
+
+/// [`schluessel_entscheid`] of the key of the own program; `Some(5)` with one line into `fehler` on a refusal (fail closed).
+fn schluessel_urteil(fehler: &mut impl Write) -> Option<i32> {
+    schluessel_meldung(schluessel_entscheid(schluessel_lesen()), fehler)
+}
+
+/// The behaviour for the decision `entscheid`: nothing, or the line of section 16 point 5 and exit code 5.
+fn schluessel_meldung(entscheid: Result<(), &'static str>, fehler: &mut impl Write) -> Option<i32> {
+    let grund = entscheid.err()?;
+    let _ = writeln!(
+        fehler,
+        "wb-dienst: Kernabbild nicht abschirmbar: {grund} (the key LocalDumps of the program with DumpCount 0 is missing; the installer sets it)"
+    );
+    Some(WER_CODE)
+}
+
+/// `WerAddExcludedApplication(<file name of the own program>, FALSE)`; `false` when the name, the library, the function or the call
+/// fails.
+fn wer_ausschliessen() -> bool {
+    let Some(name) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().and_then(|n| n.to_str()).map(breit))
+    else {
+        return false;
+    };
+    let bibliothek = breit("wer.dll");
+    // SAFETY: `bibliothek` and `name` end with NUL and live for the calls; `LOAD_LIBRARY_SEARCH_SYSTEM32` loads `wer.dll` and its
+    // dependencies from `System32` only; the address from `GetProcAddress` (checked for null) is the export
+    // `WerAddExcludedApplication` with the signature of `wer.h`, `HRESULT (PCWSTR, BOOL)`, called once while the library is loaded;
+    // the library is freed once after the call.
+    unsafe {
+        let modul = LoadLibraryExW(
+            bibliothek.as_ptr(),
+            std::ptr::null_mut(),
+            LOAD_LIBRARY_SEARCH_SYSTEM32,
+        );
+        if modul.is_null() {
+            return false;
+        }
+        let adresse = GetProcAddress(modul, c"WerAddExcludedApplication".as_ptr().cast());
+        let ok = !adresse.is_null() && {
+            let aufruf = std::mem::transmute::<*mut c_void, WerAusschluss>(adresse);
+            aufruf(name.as_ptr(), 0) >= 0
+        };
+        FreeLibrary(modul);
+        ok
+    }
+}
+
+/// The decision of [`kernabbild_abschirmen`] for the result `ok`, with the line into `fehler`.
+fn wer_urteil(ok: bool, fehler: &mut impl Write) -> Option<i32> {
+    if ok {
+        return None;
+    }
+    let _ = fehler.write_all(WER_ZEILE);
+    Some(WER_CODE)
 }
 
 /// Windows: no number of the user (the owner is a SID, see [`eigene_sid`]).
@@ -3764,9 +4335,7 @@ mod dienst_tests {
                 let h = unsafe { OpenProcess(0x0010_0000 | 0x1000, 0, pid) };
                 if !h.is_null() {
                     // SAFETY: a new handle that nothing else owns.
-                    let f = unsafe {
-                        <File as std::os::windows::io::FromRawHandle>::from_raw_handle(h.cast())
-                    };
+                    let f = unsafe { <File as FromRawHandle>::from_raw_handle(h.cast()) };
                     self.gehalten.push((pid, f));
                 }
             }
@@ -3853,9 +4422,7 @@ mod dienst_tests {
                     let ok = unsafe { ConnectNamedPipe(griff, std::ptr::null_mut()) } != 0
                         || io::Error::last_os_error().raw_os_error() == Some(535);
                     // SAFETY: the handle belongs to this thread alone and is owned by the file from here on.
-                    let datei = unsafe {
-                        <File as std::os::windows::io::FromRawHandle>::from_raw_handle(griff)
-                    };
+                    let datei = unsafe { <File as FromRawHandle>::from_raw_handle(griff) };
                     if ok && !h.load(Ordering::SeqCst) {
                         Self::bedienen(&s, modus, datei);
                     }
@@ -4404,6 +4971,12 @@ mod dienst_tests {
                 masken.contains(&0x1101),
                 "{fall:?} {n}: the list of the agent ({masken:x?})"
             );
+            // Nachtrag 01.12.2026: the own user, `SYSTEM` and the platform service, no entry for the app container
+            assert_eq!(
+                masken.len(),
+                3,
+                "{fall:?} {n}: the entries of the list of the agent ({masken:x?})"
+            );
         }
         if matches!(
             fall,
@@ -4757,6 +5330,19 @@ mod dienst_tests {
 mod tests {
     use super::*;
 
+    /// Step 8a (Nachtrag 01.12.2026): the descriptor of the agent names the own user, `SYSTEM` and the platform service, and never the
+    /// app container (a second run of the same project shares its SID).
+    #[test]
+    fn die_beschreibung_des_agenten_gibt_dem_container_nichts() {
+        let s = agent_sddl("S-1-5-21-1-2-3-1001", "S-1-5-80-9");
+        assert_eq!(
+            s,
+            "D:P(A;;GA;;;S-1-5-21-1-2-3-1001)(A;;GA;;;SY)(A;;0x1101;;;S-1-5-80-9)"
+        );
+        assert_eq!(s.matches("(A;").count(), 3, "three entries: {s}");
+        assert!(!s.contains("S-1-15-"), "no package SID: {s}");
+    }
+
     /// Section 21a point 5: the fixed form of the starter. The service builds it from the start file, the starter reads only it; every
     /// other form is out of it (`None`, exit code 64).
     #[test]
@@ -5023,6 +5609,159 @@ mod tests {
         );
     }
 
+    /// Section 21f point 4 (finding H2, decision of the orchestrator, 01.12.2026): the token list read back must give the app
+    /// container exactly `TOKEN_QUERY | TOKEN_QUERY_SOURCE | READ_CONTROL`. Counter check `ohne_token_eng`: the list as Windows sets
+    /// it (all rights `0xf01ff` for the app container, measured in the Windows VM) is refused.
+    #[test]
+    fn der_token_des_agenten_gibt_dem_container_nur_lesen() {
+        let container = vec![1_u8, 1, 0, 0, 0, 0, 0, 15, 2, 0, 0, 0];
+        let dienst = vec![1_u8, 1, 0, 0, 0, 0, 0, 5, 80, 0, 0, 0];
+        let e = |sid: &[u8], maske: u32, typ: u8| Eintrag {
+            typ,
+            maske,
+            sid: Some(sid.to_vec()),
+        };
+        assert!(
+            token_eng_gut(
+                Some(&[e(&container, 0x2_0018, 0), e(&dienst, 0x8, 0)]),
+                &container
+            ),
+            "the narrowed entry"
+        );
+        assert!(
+            !token_eng_gut(
+                Some(&[e(&dienst, 0x8, 0), e(&container, 0xF_01FF, 0)]),
+                &container
+            ),
+            "ohne_token_eng: all token rights for the app container"
+        );
+        assert!(!token_eng_gut(None, &container), "no list at all");
+        assert!(
+            !token_eng_gut(Some(&[e(&dienst, 0x8, 0)]), &container),
+            "no entry for the app container"
+        );
+        assert!(
+            !token_eng_gut(
+                Some(&[e(&container, 0x2_0018, 0), e(&container, 0x4_0000, 0)]),
+                &container
+            ),
+            "a second entry for the app container"
+        );
+        assert!(
+            !token_eng_gut(Some(&[e(&container, 0x2_0018, 1)]), &container),
+            "a denying entry only"
+        );
+    }
+
+    /// Section 21a point 8 (Nachtrag 01.12.2026): the default access list read back must hold exactly one entry for the platform
+    /// service with `0x1000`. Counter check `vorgabe_dacl_ohne_dienst`: a list without it is refused.
+    #[test]
+    fn die_vorgabe_des_agenten_traegt_den_dienst() {
+        let dienst = vec![1_u8, 1, 0, 0, 0, 0, 0, 5, 80, 0, 0, 0];
+        let person = vec![1_u8, 1, 0, 0, 0, 0, 0, 5, 21, 0, 0, 0];
+        let e = |sid: &[u8], maske: u32, typ: u8| Eintrag {
+            typ,
+            maske,
+            sid: Some(sid.to_vec()),
+        };
+        let gut = [e(&person, 0x1F_FFFF, 0), e(&dienst, 0x1000, 0)];
+        assert!(
+            vorgabe_gut(Some(&gut), &dienst),
+            "the old list plus the entry"
+        );
+        assert!(
+            !vorgabe_gut(Some(&gut[..1]), &dienst),
+            "vorgabe_dacl_ohne_dienst: no entry for the service"
+        );
+        assert!(!vorgabe_gut(None, &dienst), "no list at all");
+        assert!(
+            !vorgabe_gut(
+                Some(&[e(&person, 0x1F_FFFF, 0), e(&dienst, 0x1F_FFFF, 0)]),
+                &dienst
+            ),
+            "a wider right for the service"
+        );
+        assert!(
+            !vorgabe_gut(
+                Some(&[e(&dienst, 0x1000, 0), e(&dienst, 0x1000, 0)]),
+                &dienst
+            ),
+            "two entries for the service"
+        );
+        assert!(
+            !vorgabe_gut(Some(&[e(&dienst, 0x1000, 1)]), &dienst),
+            "a denying entry"
+        );
+    }
+
+    /// Nachtrag 01.12.2026 (review finding H11): a peer of the job counts only while its held process runs and has the start time seen
+    /// at its arrival. Counter checks `pid_nach_ende_angenommen` (an ended process) and `pid_wiederverwendet_angenommen` (the pid went
+    /// to a process with another start time).
+    #[test]
+    fn eine_gegenseite_des_jobs_ist_an_lauf_und_startzeit_gebunden() {
+        assert!(
+            job_peer_urteil(Some((true, 7)), Some(7)),
+            "the same process"
+        );
+        assert!(!job_peer_urteil(None, Some(7)), "never in the job");
+        assert!(
+            !job_peer_urteil(Some((false, 7)), Some(7)),
+            "pid_nach_ende_angenommen: the process ended"
+        );
+        assert!(
+            !job_peer_urteil(Some((true, 7)), Some(8)),
+            "pid_wiederverwendet_angenommen: another start time"
+        );
+        assert!(
+            !job_peer_urteil(Some((true, 7)), None),
+            "no process has the pid now"
+        );
+    }
+
+    /// Nachtrag 01.12.2026 (review finding H11): a process that came into the job of a session is a peer while it runs; after its end
+    /// the message of the completion port removes it (counter check `pid_nach_ende_angenommen`). A process outside the job never is.
+    #[test]
+    fn ein_beendeter_prozess_des_jobs_ist_keine_gegenseite() {
+        let warte = |s: u32| {
+            std::process::Command::new(r"C:\Windows\System32\cmd.exe")
+                .args(["/c", &format!("ping -n {s} 127.0.0.1 >nul")])
+                .spawn()
+                .expect("child")
+        };
+        let mut kind = warte(30);
+        let job = Job::neu().expect("job");
+        job.aufnehmen(kind.as_raw_handle())
+            .expect("child into the job");
+        let mut im_job = warte(3);
+        let draussen = warte(30);
+        // SAFETY: the valid job of `job` and the handle of a running child that `im_job` holds.
+        let rein = unsafe { AssignProcessToJobObject(job.griff(), im_job.as_raw_handle().cast()) };
+        assert_ne!(rein, 0, "second child into the job");
+        assert!(
+            im_job_der_sitzung(kind.id(), im_job.id()),
+            "a running process of the job"
+        );
+        assert!(
+            !im_job_der_sitzung(kind.id(), draussen.id()),
+            "a process outside the job"
+        );
+        let _ = im_job.wait();
+        // the message of the end may come a moment after the end itself
+        let bis = Instant::now() + Duration::from_secs(5);
+        while im_job_der_sitzung(kind.id(), im_job.id()) && Instant::now() < bis {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(
+            !im_job_der_sitzung(kind.id(), im_job.id()),
+            "pid_nach_ende_angenommen: an ended process of the job"
+        );
+        let mut draussen = draussen;
+        let _ = draussen.kill();
+        let _ = draussen.wait();
+        drop(job);
+        let _ = kind.wait();
+    }
+
     /// The SID of an account: `SYSTEM` is `S-1-5-18`, the own account its own SID (a longer one); an unknown account is an error.
     /// Review finding 1: a cut process list (fewer ids in it than processes assigned) is never taken as the whole list, also when
     /// the call succeeded; a dummy of the list, because a job with more than 63 processes is out of reach of the cases.
@@ -5127,6 +5866,58 @@ mod tests {
         assert_eq!(zeile(&["p", r#"a\"b"#]), r#"p "a\\\"b""#);
         assert_eq!(zeile(&["p", "c\tb"]), "p \"c\tb\"");
         assert_eq!(zeile(&["p", r"a\b"]), r"p a\b");
+    }
+
+    /// Section 16 under Windows (Nachtrag 01.12.2026): a failed exclusion from Windows Error Reporting ends the program with 5 and
+    /// exactly one line, and the call itself succeeds in this process (a standard user, the key of the person).
+    #[test]
+    fn der_ausschluss_aus_windows_error_reporting_endet_fail_closed_und_gelingt_hier() {
+        let mut fehler = Vec::new();
+        assert_eq!(wer_urteil(true, &mut fehler), None);
+        assert!(fehler.is_empty(), "no line when the call succeeds");
+        assert_eq!(wer_urteil(false, &mut fehler), Some(5));
+        assert_eq!(fehler, WER_ZEILE);
+        assert!(
+            String::from_utf8_lossy(WER_ZEILE).starts_with(
+                "wb-dienst: Kernabbild nicht abschirmbar: kernabbild.wer_ausschluss ("
+            ),
+            "the form of section 16 point 5"
+        );
+        assert!(wer_ausschliessen(), "the call succeeds as a standard user");
+    }
+
+    /// Section 16 under Windows (decision of the orchestrator, 01.12.2026): only `DumpCount` as `REG_DWORD` 0 lets the program start;
+    /// counter checks: the key missing, another type, another value each end with 5 and one line.
+    #[test]
+    fn der_schluessel_localdumps_muss_dumpcount_0_tragen() {
+        assert_eq!(
+            schluessel_entscheid(Ok((REG_DWORD, vec![0, 0, 0, 0]))),
+            Ok(())
+        );
+        assert_eq!(
+            schluessel_entscheid(Err(2)),
+            Err("kernabbild.localdumps_fehlt")
+        );
+        assert_eq!(
+            schluessel_entscheid(Ok((1, b"0\0".to_vec()))),
+            Err("kernabbild.localdumps_typ")
+        );
+        assert_eq!(
+            schluessel_entscheid(Ok((REG_DWORD, vec![1, 0, 0, 0]))),
+            Err("kernabbild.localdumps_wert")
+        );
+        let mut fehler = Vec::new();
+        assert_eq!(schluessel_meldung(Ok(()), &mut fehler), None);
+        assert_eq!(fehler, Vec::<u8>::new());
+        assert_eq!(
+            schluessel_meldung(Err("kernabbild.localdumps_fehlt"), &mut fehler),
+            Some(5)
+        );
+        assert!(
+            String::from_utf8_lossy(&fehler).starts_with(
+                "wb-dienst: Kernabbild nicht abschirmbar: kernabbild.localdumps_fehlt ("
+            )
+        );
     }
 
     /// Contract, section 21e: the search for libraries is narrowed once the call succeeds; a failed call ends the program with 5 and
@@ -6894,5 +7685,1342 @@ mod projekt_tests {
         assert_eq!(projekt_von("/"), Some(""));
         assert_eq!(projekt_von(""), Some(""));
         assert_eq!(projekt_von("x\\C:"), Some("C:"));
+    }
+}
+
+/// VM tests (Nachtrag 01.12.2026, decision of the orchestrator): measurements that need the Windows test machine, behind the feature
+/// `pruefbau` and `#[ignore]`; run there with `dienst-test.exe vm_ --ignored --test-threads=1 --nocapture`, after the setup script
+/// (state only). The agent of a case is this test program again, started by `Angehalten::erzeugen` in the app container, with its role
+/// in [`ROLLE`]; it writes its measured lines into a file of [`AUS`], which the test reads. Every test prints its lines `GEMESSEN ...`.
+#[cfg(all(test, feature = "pruefbau"))]
+#[allow(
+    clippy::print_stderr,
+    clippy::too_many_lines,
+    clippy::missing_panics_doc
+)]
+mod vm_tests {
+    use super::*;
+
+    /// The role of this program as the agent or one of its children (empty: the test itself).
+    const ROLLE: &str = "WB_VM_ROLLE";
+    /// The folder of the measured lines; the app container may change it (setup script).
+    const AUS: &str = "WB_VM_AUS";
+    /// The name of the file of one run in [`AUS`] (without `.txt`).
+    const LAUF: &str = "WB_VM_LAUF";
+    /// W1: the file with the pid of the first agent.
+    const PID_DATEI: &str = "WB_VM_PID";
+    /// The SID of the platform service in text form, for the agent of point 8.
+    const DIENST: &str = "WB_VM_DIENST";
+    /// A folder without inheritable entries that the app container may change (setup script).
+    const OHNE_VERERBUNG: &str = "WB_VM_OHNE_VERERBUNG";
+    /// The masks that a second run tries on the agent of the first (W1).
+    const MASKEN: [(u32, &str); 8] = [
+        (0x001F_FFFF, "PROCESS_ALL_ACCESS"),
+        (0x0000_1000, "PROCESS_QUERY_LIMITED_INFORMATION"),
+        (0x0000_0400, "PROCESS_QUERY_INFORMATION"),
+        (0x0000_0010, "PROCESS_VM_READ"),
+        (0x0000_0001, "PROCESS_TERMINATE"),
+        (0x0002_0000, "READ_CONTROL"),
+        (0x0004_0000, "WRITE_DAC"),
+        (0x0010_0000, "SYNCHRONIZE"),
+    ];
+    /// `REVOKE_ACCESS` of `ACCESS_MODE`.
+    const REVOKE_ACCESS: i32 = 4;
+
+    std::thread_local! {
+        /// Counter check of W1 (`sddl_mit_container`): the descriptor of the agent gives the app container `GA`, as before 01.12.2026.
+        static SDDL_MIT_CONTAINER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    /// `true` while the counter check of W1 is on in this thread.
+    pub(super) fn sddl_mit_container() -> bool {
+        SDDL_MIT_CONTAINER.with(std::cell::Cell::get)
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreateThread(
+            sicherheit: *const c_void,
+            stapel: usize,
+            start: unsafe extern "system" fn(*mut c_void) -> u32,
+            wert: *mut c_void,
+            flags: u32,
+            id: *mut u32,
+        ) -> *mut c_void;
+        fn CreateFileMappingW(
+            datei: *mut c_void,
+            sicherheit: *const c_void,
+            schutz: u32,
+            hoch: u32,
+            tief: u32,
+            name: *const u16,
+        ) -> *mut c_void;
+        fn CreateEventW(
+            sicherheit: *const c_void,
+            manuell: i32,
+            an: i32,
+            name: *const u16,
+        ) -> *mut c_void;
+        fn CreateMutexW(sicherheit: *const c_void, besitz: i32, name: *const u16) -> *mut c_void;
+        fn CreateNamedPipeW(
+            name: *const u16,
+            offen: u32,
+            art: u32,
+            instanzen: u32,
+            aus: u32,
+            ein: u32,
+            frist: u32,
+            sicherheit: *const c_void,
+        ) -> *mut c_void;
+        fn GetLastError() -> u32;
+    }
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetProcessWindowStation() -> *mut c_void;
+        fn GetThreadDesktop(faden: u32) -> *mut c_void;
+        fn GetUserObjectInformationW(
+            griff: *mut c_void,
+            index: i32,
+            info: *mut c_void,
+            laenge: u32,
+            noetig: *mut u32,
+        ) -> i32;
+        fn OpenWindowStationW(name: *const u16, erben: i32, zugriff: u32) -> *mut c_void;
+        fn OpenDesktopW(name: *const u16, flags: u32, erben: i32, zugriff: u32) -> *mut c_void;
+        fn CloseWindowStation(griff: *mut c_void) -> i32;
+        fn CloseDesktop(griff: *mut c_void) -> i32;
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentThreadId() -> u32;
+        fn GetCurrentProcessId() -> u32;
+        fn ProcessIdToSessionId(pid: u32, sitzung: *mut u32) -> i32;
+        fn OpenMutexW(zugriff: u32, erben: i32, name: *const u16) -> *mut c_void;
+    }
+
+    /// Point 9: the name of the mutex the agent tries.
+    const MUTEX: &str = "WB_VM_MUTEX";
+    /// `SYNCHRONIZE`: the right of `OpenMutexW`.
+    const MUTEX_OEFFNEN: u32 = 0x0010_0000;
+    /// `ERROR_ALREADY_EXISTS` after `CreateMutexW`.
+    const SCHON_DA: u32 = 183;
+
+    /// Owner, protection and access list of the kernel object `griff` as `besitzer=<SID> geschuetzt=<bool> liste=<entries>`.
+    fn objekt_sicherheit(griff: *mut c_void) -> String {
+        let (mut besitzer, mut dacl, mut beschreibung) = (
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        );
+        // SAFETY: `griff` is a valid handle with `READ_CONTROL`; owner and list point into `beschreibung`, freed below.
+        let rc = unsafe {
+            GetSecurityInfo(
+                griff,
+                SE_KERNEL_OBJECT,
+                OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                &raw mut besitzer,
+                std::ptr::null_mut(),
+                &raw mut dacl,
+                std::ptr::null_mut(),
+                &raw mut beschreibung,
+            )
+        };
+        if rc != 0 {
+            return format!("fehler={rc}");
+        }
+        let sicherheit = sicherheit_aus(besitzer, dacl, beschreibung);
+        let text = format!(
+            "besitzer={} geschuetzt={} liste={}",
+            sicherheit
+                .besitzer
+                .as_ref()
+                .and_then(|b| sid_text(b.as_ptr().cast()).ok())
+                .unwrap_or_default(),
+            sicherheit.geschuetzt,
+            liste(griff, SE_KERNEL_OBJECT)
+        );
+        // SAFETY: from `LocalAlloc` of the call above, freed once.
+        unsafe { LocalFree(beschreibung) };
+        text
+    }
+
+    /// `CreateMutexW` without a descriptor, not owned; the handle (null on failure) and `GetLastError` right after.
+    fn mutex_anlegen(name: &[u16]) -> (*mut c_void, u32) {
+        // SAFETY: `name` ends with NUL and lives for the call; the caller closes the handle.
+        unsafe {
+            let h = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
+            (h, GetLastError())
+        }
+    }
+
+    /// `SE_WINDOW_OBJECT` of `GetSecurityInfo`.
+    const SE_WINDOW_OBJECT: i32 = 7;
+    /// `UOI_NAME` of `GetUserObjectInformationW`.
+    const UOI_NAME: i32 = 2;
+    /// `READ_CONTROL`: the right a process in the app container needs on window station and desktop, or it ends with 0xC0000142.
+    const FENSTER_RECHT: u32 = 0x0002_0000;
+    /// `READ_CONTROL | WRITE_DAC`: the test opens window station and desktop with it.
+    const FENSTER_OEFFNEN: u32 = 0x0006_0000;
+
+    /// The name of a window station or desktop, with its closing NUL.
+    fn objekt_name(griff: *mut c_void) -> Vec<u16> {
+        let mut puffer = [0_u16; 256];
+        let mut noetig = 0_u32;
+        // SAFETY: `griff` is the window station or desktop of this process; `puffer` holds 512 bytes and lives for the call.
+        let ok = unsafe {
+            GetUserObjectInformationW(
+                griff,
+                UOI_NAME,
+                puffer.as_mut_ptr().cast(),
+                512,
+                &raw mut noetig,
+            )
+        };
+        assert!(ok != 0, "name: {}", io::Error::last_os_error());
+        let ende = puffer.iter().position(|&c| c == 0).expect("NUL");
+        puffer[..=ende].to_vec()
+    }
+
+    /// The test grant of step 6d of the start of a run: `READ_CONTROL` on the window station and the desktop of this process for the
+    /// SID of the app container and the capability SID (as the start of a run does it). On drop the saved lists come back.
+    struct Fensterfreigabe {
+        objekte: Vec<(*mut c_void, bool, *mut c_void, *mut c_void)>,
+    }
+
+    impl Fensterfreigabe {
+        fn setzen(name: &str) -> Self {
+            let container = ContainerSid::von(name).expect("SID of the app container");
+            let faehigkeit = Faehigkeit::von(FAEHIGKEIT).expect("capability SID");
+            // SAFETY: plain calls; the handles belong to this process and thread and are never closed here.
+            let (station, desktop) = unsafe {
+                (
+                    GetProcessWindowStation(),
+                    GetThreadDesktop(GetCurrentThreadId()),
+                )
+            };
+            let mut objekte = Vec::new();
+            for (eigen, ist_desktop) in [(station, false), (desktop, true)] {
+                let n = objekt_name(eigen);
+                // SAFETY: `n` ends with NUL and lives for the call; the handle is closed on drop.
+                let g = unsafe {
+                    if ist_desktop {
+                        OpenDesktopW(n.as_ptr(), 0, 0, FENSTER_OEFFNEN)
+                    } else {
+                        OpenWindowStationW(n.as_ptr(), 0, FENSTER_OEFFNEN)
+                    }
+                };
+                let text = String::from_utf16_lossy(&n[..n.len() - 1]);
+                assert!(!g.is_null(), "open {text}: {}", io::Error::last_os_error());
+                let (mut dacl, mut beschreibung) = (std::ptr::null_mut(), std::ptr::null_mut());
+                // SAFETY: `g` has `READ_CONTROL`; `dacl` points into `beschreibung`, which lives until drop.
+                let rc = unsafe {
+                    GetSecurityInfo(
+                        g,
+                        SE_WINDOW_OBJECT,
+                        DACL_SECURITY_INFORMATION,
+                        std::ptr::null_mut(),
+                        std::ptr::null_mut(),
+                        &raw mut dacl,
+                        std::ptr::null_mut(),
+                        &raw mut beschreibung,
+                    )
+                };
+                assert_eq!(rc, 0, "list of {text}");
+                let eintraege = [container.0, faehigkeit.0].map(|sid| Freigabe {
+                    rechte: FENSTER_RECHT,
+                    art: GRANT_ACCESS,
+                    erbe: 0,
+                    mehrfach: std::ptr::null_mut(),
+                    mehrfach_art: 0,
+                    form: 0,
+                    typ: 0,
+                    name: sid,
+                });
+                let mut neu: *mut c_void = std::ptr::null_mut();
+                // SAFETY: two entries whose SIDs live for the call; `dacl` lives in `beschreibung`; `neu` is freed below.
+                let rc = unsafe { SetEntriesInAclW(2, eintraege.as_ptr(), dacl, &raw mut neu) };
+                assert_eq!(rc, 0, "entries for {text}");
+                // SAFETY: `g` has `WRITE_DAC`; only the list changes; `neu` came from `LocalAlloc` and is freed once.
+                let rc = unsafe {
+                    let rc = SetSecurityInfo(
+                        g,
+                        SE_WINDOW_OBJECT,
+                        DACL_SECURITY_INFORMATION,
+                        std::ptr::null_mut(),
+                        std::ptr::null_mut(),
+                        neu,
+                        std::ptr::null(),
+                    );
+                    LocalFree(neu);
+                    rc
+                };
+                assert_eq!(rc, 0, "grant on {text}");
+                eprintln!(
+                    "vm: GEMESSEN fensterfreigabe {text} = {}",
+                    liste(g, SE_WINDOW_OBJECT)
+                );
+                objekte.push((g, ist_desktop, beschreibung, dacl));
+            }
+            Self { objekte }
+        }
+    }
+
+    impl Drop for Fensterfreigabe {
+        fn drop(&mut self) {
+            for &(g, ist_desktop, beschreibung, dacl) in &self.objekte {
+                // SAFETY: `g` was opened with `WRITE_DAC`; `dacl` is the saved list inside `beschreibung`; both are released once.
+                unsafe {
+                    let rc = SetSecurityInfo(
+                        g,
+                        SE_WINDOW_OBJECT,
+                        DACL_SECURITY_INFORMATION,
+                        std::ptr::null_mut(),
+                        std::ptr::null_mut(),
+                        dacl,
+                        std::ptr::null(),
+                    );
+                    eprintln!("vm: GEMESSEN fensterfreigabe zurueck rc={rc}");
+                    LocalFree(beschreibung);
+                    if ist_desktop {
+                        CloseDesktop(g);
+                    } else {
+                        CloseWindowStation(g);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The entries of the access list of `griff` (an object of `typ`, `SE_KERNEL_OBJECT` or `SE_FILE_OBJECT`) as
+    /// `(<type>;<mask>;<SID>)`, or the error.
+    fn liste(griff: *mut c_void, typ: i32) -> String {
+        let mut dacl: *mut c_void = std::ptr::null_mut();
+        let mut beschreibung: *mut c_void = std::ptr::null_mut();
+        // SAFETY: a valid handle with `READ_CONTROL`; `dacl` points into `beschreibung`, freed below.
+        let rc = unsafe {
+            GetSecurityInfo(
+                griff,
+                typ,
+                DACL_SECURITY_INFORMATION,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &raw mut dacl,
+                std::ptr::null_mut(),
+                &raw mut beschreibung,
+            )
+        };
+        if rc != 0 {
+            return format!("fehler={rc}");
+        }
+        let text = eintraege_text(liste_eintraege(dacl).as_deref());
+        // SAFETY: from `GetSecurityInfo`, freed once.
+        unsafe { LocalFree(beschreibung) };
+        text
+    }
+
+    fn eintraege_text(eintraege: Option<&[Eintrag]>) -> String {
+        let Some(eintraege) = eintraege else {
+            return "null".to_owned();
+        };
+        let mut text = String::new();
+        for e in eintraege {
+            let sid = e
+                .sid
+                .as_ref()
+                .and_then(|s| sid_text(s.as_ptr().cast()).ok())
+                .unwrap_or_default();
+            let _ = std::fmt::Write::write_fmt(
+                &mut text,
+                format_args!("({};{:x};{sid})", e.typ, e.maske),
+            );
+        }
+        text
+    }
+
+    /// The access list of the own primary token, or the error.
+    fn token_liste() -> String {
+        let mut token: *mut c_void = std::ptr::null_mut();
+        // SAFETY: the pseudo handle of the own process; `token` receives a new handle, closed below.
+        if unsafe { OpenProcessToken(GetCurrentProcess(), READ_CONTROL, &raw mut token) } == 0 {
+            // SAFETY: no argument.
+            return format!("fehler={}", unsafe { GetLastError() });
+        }
+        let text = liste(token, SE_KERNEL_OBJECT);
+        // SAFETY: the handle of the call above, closed once.
+        unsafe { CloseHandle(token) };
+        text
+    }
+
+    /// Appends `zeile` to the file of this run in [`AUS`].
+    fn schreiben(zeile: &str) {
+        let (Ok(aus), Ok(lauf)) = (std::env::var(AUS), std::env::var(LAUF)) else {
+            return;
+        };
+        if let Ok(mut f) = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(Path::new(&aus).join(format!("{lauf}.txt")))
+        {
+            let _ = writeln!(f, "{zeile}");
+        }
+    }
+
+    /// Starts this program as a child with `rolle` (inherits the default access list of the own token); waits for its end.
+    fn kind(rolle: &str) -> String {
+        let exe = std::env::current_exe().expect("own program");
+        match std::process::Command::new(exe)
+            .args(helfer_argumente())
+            .env(ROLLE, rolle)
+            .status()
+        {
+            Ok(s) => format!("{rolle} exit={:?}", s.code()),
+            Err(e) => format!("{rolle} startfehler={e}"),
+        }
+    }
+
+    /// Starts this program as a child with `rolle` and its own descriptor `sddl` (`lpProcessAttributes`); waits for its end.
+    fn kind_mit_beschreibung(rolle: &str, sddl: &str) -> String {
+        let beschreibung = Beschreibung::von(sddl).expect("descriptor");
+        let attribute = SicherheitsAttribute {
+            laenge: u32::try_from(size_of::<SicherheitsAttribute>()).unwrap_or(0),
+            beschreibung: beschreibung.zeiger(),
+            erben: 0,
+        };
+        let exe = std::env::current_exe().expect("own program");
+        let mut argv = vec![exe.to_string_lossy().into_owned()];
+        argv.extend(helfer_argumente());
+        let programm = breit(&argv[0]);
+        let mut zeile = befehlszeile(&argv);
+        // SAFETY: an all-zero `STARTUPINFOW` is valid; `cb` is set right after.
+        let mut start: StartInfo = unsafe { std::mem::zeroed() };
+        start.cb = u32::try_from(size_of::<StartInfo>()).unwrap_or(0);
+        let mut info = ProzessInfo {
+            prozess: std::ptr::null_mut(),
+            faden: std::ptr::null_mut(),
+            pid: 0,
+            faden_id: 0,
+        };
+        // SAFETY: test code: `std::env::set_var` while the agent runs one thread of its own (the role of the child goes through the
+        // environment of the child, which this process passes on).
+        unsafe { std::env::set_var(ROLLE, rolle) };
+        // SAFETY: the texts end with NUL and `zeile` is writable; `attribute` and the descriptor live for the call; `info` receives
+        // the handles, closed below.
+        let ok = unsafe {
+            CreateProcessW(
+                programm.as_ptr(),
+                zeile.as_mut_ptr(),
+                (&raw const attribute).cast(),
+                std::ptr::null(),
+                0,
+                0,
+                std::ptr::null(),
+                std::ptr::null(),
+                (&raw const start).cast(),
+                &raw mut info,
+            )
+        };
+        if ok == 0 {
+            return format!("{rolle} startfehler={}", io::Error::last_os_error());
+        }
+        let mut code: u32 = 0;
+        // SAFETY: the handles of the call above, waited for and closed once.
+        unsafe {
+            WaitForSingleObject(info.prozess, 30_000);
+            GetExitCodeProcess(info.prozess, &raw mut code);
+            CloseHandle(info.faden);
+            CloseHandle(info.prozess);
+        }
+        format!("{rolle} exit={code}")
+    }
+
+    /// The arguments of this test program that run only [`vm_helfer`].
+    fn helfer_argumente() -> Vec<String> {
+        let name = format!(
+            "{}::vm_helfer",
+            module_path!().split_once("::").map_or("", |t| t.1)
+        );
+        [
+            "--exact",
+            &name,
+            "--ignored",
+            "--test-threads=1",
+            "--nocapture",
+        ]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect()
+    }
+
+    /// The SID of the platform service of the test machine, or `NT SERVICE\ALL SERVICES` when the service is not set up.
+    fn dienst_sid() -> Vec<u8> {
+        konto_sid(PLATTFORM_KONTO).unwrap_or_else(|_| ALLE_DIENSTE_SID.to_vec())
+    }
+
+    /// Starts an agent of `rolle` in the app container `name` as the starter does in step 8a (entry `TOKEN_QUERY`, the default list
+    /// of point 8 when `vorgabe`, the narrowed token of finding H2 when `eng`), lets it run and returns it.
+    fn agent(rolle: &str, lauf: &str, name: &str, vorgabe: bool, eng: bool) -> Angehalten {
+        let dienst = dienst_sid();
+        // SAFETY: test code, run with `--test-threads=1`: the environment is read by the agent this thread makes right after.
+        unsafe {
+            std::env::set_var(ROLLE, rolle);
+            std::env::set_var(LAUF, lauf);
+            std::env::set_var(DIENST, sid_text(dienst.as_ptr().cast()).expect("SID"));
+        }
+        let exe = std::env::current_exe().expect("own program");
+        // the agent inherits the working folder; it must be one the app container may pass (the starter gives it the project folder)
+        std::env::set_current_dir(exe.parent().expect("folder of the program"))
+            .expect("working folder");
+        let mut argv = vec![exe.to_string_lossy().into_owned()];
+        argv.extend(helfer_argumente());
+        let a = Angehalten::erzeugen(&argv, Some((name, &dienst, true))).expect("agent");
+        token_freigeben(&a, &dienst).expect("entry TOKEN_QUERY");
+        if vorgabe {
+            vorgabe_freigeben(&a, &dienst).expect("default access list");
+        }
+        if eng {
+            token_verengen(&a, name).expect("narrowed token");
+        }
+        assert!(a.fortsetzen(&Schalter::default()), "resume");
+        a
+    }
+
+    /// Waits up to `ms` for the end of `a`; ends it after that. Prints and returns its exit code.
+    fn ende(a: &Angehalten, ms: u32) -> u32 {
+        // SAFETY: the process handle of the agent, open until drop.
+        if unsafe { WaitForSingleObject(a.prozess, ms) } != 0 {
+            a.beenden(1, &Schalter::default());
+        }
+        let mut code: u32 = 0;
+        // SAFETY: the process handle of the agent; `code` lives for the call.
+        unsafe { GetExitCodeProcess(a.prozess, &raw mut code) };
+        eprintln!("vm: GEMESSEN agent pid={} exit=0x{code:x}", a.pid);
+        code
+    }
+
+    /// Waits up to 10 s for the start line of `rolle` in the run `lauf`. Without it the case ends at once: the exit code of the agent
+    /// is the measured line.
+    fn startzeile(a: &Angehalten, lauf: &str, rolle: &str) {
+        let zeile = format!("start rolle={rolle} ");
+        let bis = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < bis {
+            if lesen(lauf).iter().any(|z| z.starts_with(&zeile)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let code = ende(a, 1);
+        panic!("vm: GEMESSEN keine Startzeile rolle={rolle} lauf={lauf} exit=0x{code:x}");
+    }
+
+    /// The lines of the run `lauf`.
+    fn lesen(lauf: &str) -> Vec<String> {
+        let aus = std::env::var(AUS).expect("WB_VM_AUS (setup script)");
+        std::fs::read_to_string(Path::new(&aus).join(format!("{lauf}.txt")))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn aufraeumen(lauf: &str) {
+        if let Ok(aus) = std::env::var(AUS) {
+            let _ = std::fs::remove_file(Path::new(&aus).join(format!("{lauf}.txt")));
+        }
+    }
+
+    /// The name of the app container of the VM tests (one profile for all of them).
+    fn profil() -> String {
+        let name = format!(
+            "wb.{:032x}",
+            0x766d_u128 << 64 | u128::from(std::process::id())
+        );
+        let breit_name = breit(&name);
+        let mut sid: *mut c_void = std::ptr::null_mut();
+        // SAFETY: the texts end with NUL; no capabilities; the SID is freed right after.
+        let hr = unsafe {
+            CreateAppContainerProfileVm(
+                breit_name.as_ptr(),
+                breit_name.as_ptr(),
+                breit_name.as_ptr(),
+                std::ptr::null(),
+                0,
+                &raw mut sid,
+            )
+        };
+        if !sid.is_null() {
+            // SAFETY: the SID from `CreateAppContainerProfile`, freed once.
+            unsafe { FreeSid(sid) };
+        }
+        assert!(
+            hr == 0 || hr == -2_147_024_713,
+            "AppContainer profile: {hr:#x}"
+        );
+        name
+    }
+
+    #[link(name = "userenv")]
+    unsafe extern "system" {
+        #[link_name = "CreateAppContainerProfile"]
+        fn CreateAppContainerProfileVm(
+            name: *const u16,
+            anzeige: *const u16,
+            beschreibung: *const u16,
+            faehigkeiten: *const c_void,
+            anzahl: u32,
+            sid: *mut *mut c_void,
+        ) -> i32;
+    }
+
+    unsafe extern "system" fn faden_schlafen(_wert: *mut c_void) -> u32 {
+        std::thread::sleep(Duration::from_secs(2));
+        0
+    }
+
+    /// The access lists of objects that the agent makes without a descriptor of its own (point 8, condition 3).
+    fn objekte() {
+        let mut griffe: Vec<(&str, *mut c_void)> = Vec::new();
+        // SAFETY: each call makes a new object with a null descriptor; every handle is closed below.
+        unsafe {
+            griffe.push((
+                "faden",
+                CreateThread(
+                    std::ptr::null(),
+                    0,
+                    faden_schlafen,
+                    std::ptr::null_mut(),
+                    0,
+                    std::ptr::null_mut(),
+                ),
+            ));
+            griffe.push((
+                "section",
+                CreateFileMappingW(
+                    std::ptr::without_provenance_mut(usize::MAX),
+                    std::ptr::null(),
+                    0x04,
+                    0,
+                    4096,
+                    std::ptr::null(),
+                ),
+            ));
+            griffe.push((
+                "event",
+                CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()),
+            ));
+            griffe.push(("mutex", CreateMutexW(std::ptr::null(), 0, std::ptr::null())));
+            let name = breit(&format!(r"\\.\pipe\LOCAL\wbvm-{}", std::process::id()));
+            griffe.push((
+                "pipe_local",
+                CreateNamedPipeW(name.as_ptr(), 0x3, 0, 1, 512, 512, 0, std::ptr::null()),
+            ));
+        }
+        for (art, g) in griffe {
+            if g.is_null() || g.addr() == usize::MAX {
+                // SAFETY: no argument.
+                schreiben(&format!("objekt art={art} fehler={}", unsafe {
+                    GetLastError()
+                }));
+                continue;
+            }
+            schreiben(&format!(
+                "objekt art={art} liste={}",
+                liste(g, SE_KERNEL_OBJECT)
+            ));
+            // SAFETY: a handle of the calls above, closed once.
+            unsafe { CloseHandle(g) };
+        }
+        if let Ok(o) = std::env::var(OHNE_VERERBUNG) {
+            let pfad = Path::new(&o).join(format!("datei-{}.txt", std::process::id()));
+            match File::create(&pfad) {
+                Ok(f) => schreiben(&format!(
+                    "objekt art=datei_ohne_vererbung liste={}",
+                    liste(f.as_raw_handle().cast(), SE_FILE_OBJECT)
+                )),
+                Err(e) => schreiben(&format!("objekt art=datei_ohne_vererbung fehler={e}")),
+            }
+        }
+    }
+
+    /// Removes every entry of the platform service from the default access list of the own token (counter check of point 8).
+    fn vorgabe_entfernen() -> String {
+        let Some(sid) = std::env::var(DIENST).ok().and_then(|t| sid_aus_text(&t)) else {
+            return "keine_dienst_sid".to_owned();
+        };
+        let mut token: *mut c_void = std::ptr::null_mut();
+        // SAFETY: the pseudo handle of the own process; `token` receives a new handle, closed below.
+        if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_VORGABE_RECHTE, &raw mut token) }
+            == 0
+        {
+            return format!("oeffnen fehler={}", io::Error::last_os_error());
+        }
+        let aus = (|| -> io::Result<String> {
+            let (_puffer, dacl) = vorgabe_lesen(token)?;
+            let freigabe = Freigabe {
+                rechte: 0,
+                art: REVOKE_ACCESS,
+                erbe: 0,
+                mehrfach: std::ptr::null_mut(),
+                mehrfach_art: 0,
+                form: 0,
+                typ: 0,
+                name: sid.as_ptr().cast_mut().cast(),
+            };
+            let mut neu: *mut c_void = std::ptr::null_mut();
+            // SAFETY: one entry whose SID lives in `sid`; `dacl` lives with `_puffer`; `neu` is freed below.
+            let rc = unsafe { SetEntriesInAclW(1, &raw const freigabe, dacl, &raw mut neu) };
+            if rc != 0 {
+                return Ok(format!("setentries rc={rc}"));
+            }
+            let neu_vorgabe = neu;
+            // SAFETY: one pointer to the new list, which lives until `LocalFree`; the token has `TOKEN_ADJUST_DEFAULT`.
+            let ok = unsafe {
+                SetTokenInformation(
+                    token,
+                    TOKEN_VORGABE_KLASSE,
+                    (&raw const neu_vorgabe).cast(),
+                    u32::try_from(size_of::<*mut c_void>()).unwrap_or(0),
+                )
+            };
+            // SAFETY: from `SetEntriesInAclW`, freed once.
+            unsafe { LocalFree(neu) };
+            let (_z, gelesen) = vorgabe_lesen(token)?;
+            Ok(format!(
+                "gesetzt={ok} vorgabe_danach={}",
+                eintraege_text(liste_eintraege(gelesen).as_deref())
+            ))
+        })();
+        // SAFETY: the handle of the call above, closed once.
+        unsafe { CloseHandle(token) };
+        aus.unwrap_or_else(|e| format!("fehler={e}"))
+    }
+
+    /// A SID in text form as bytes.
+    fn sid_aus_text(text: &str) -> Option<Vec<u8>> {
+        let breit_text = breit(text);
+        let mut roh: *mut c_void = std::ptr::null_mut();
+        // SAFETY: `breit_text` ends with NUL; `roh` is freed with `LocalFree` below.
+        if unsafe { ConvertStringSidToSidW(breit_text.as_ptr(), &raw mut roh) } == 0
+            || roh.is_null()
+        {
+            return None;
+        }
+        let sid = sid_kopie(roh);
+        // SAFETY: from `ConvertStringSidToSidW`, freed once.
+        unsafe { LocalFree(roh) };
+        sid
+    }
+
+    /// The program in a role (the agent or a child): its measured lines go to the file of the run. Without [`ROLLE`] nothing happens.
+    #[test]
+    #[ignore = "VM test: the helper process of the other VM tests"]
+    fn vm_helfer() {
+        let Ok(rolle) = std::env::var(ROLLE) else {
+            return;
+        };
+        let selbst = format!("pid={}", std::process::id());
+        schreiben(&format!("start rolle={rolle} {selbst}"));
+        // SAFETY: the pseudo handle of the own process.
+        let prozess = liste(unsafe { GetCurrentProcess() }, SE_KERNEL_OBJECT);
+        match rolle.as_str() {
+            "pid_schreiben" => {
+                if let Ok(d) = std::env::var(PID_DATEI) {
+                    let _ = std::fs::write(d, std::process::id().to_string());
+                }
+                schreiben(&format!("pid_schreiben {selbst}"));
+                std::thread::sleep(Duration::from_secs(30));
+            }
+            "oeffnen_pid" => {
+                let pid = std::env::var(PID_DATEI)
+                    .ok()
+                    .and_then(|d| std::fs::read_to_string(d).ok())
+                    .and_then(|t| t.trim().parse::<u32>().ok())
+                    .unwrap_or(0);
+                for (maske, text) in MASKEN {
+                    // SAFETY: plain values; the handle is closed right after.
+                    let h = unsafe { OpenProcess(maske, 0, pid) };
+                    if h.is_null() {
+                        // SAFETY: no argument.
+                        schreiben(&format!(
+                            "oeffnen pid={pid} maske={text} fehler={}",
+                            unsafe { GetLastError() }
+                        ));
+                    } else {
+                        schreiben(&format!("oeffnen pid={pid} maske={text} offen"));
+                        // SAFETY: the handle of the call above, closed once.
+                        unsafe { CloseHandle(h) };
+                    }
+                }
+            }
+            "token" => {
+                schreiben(&format!("token liste={}", token_liste()));
+                for (maske, text) in [
+                    (WRITE_DAC, "WRITE_DAC"),
+                    (WRITE_OWNER, "WRITE_OWNER"),
+                    (0x80, "TOKEN_ADJUST_DEFAULT"),
+                ] {
+                    let mut t: *mut c_void = std::ptr::null_mut();
+                    // SAFETY: the pseudo handle of the own process; `t` is closed right after.
+                    if unsafe { OpenProcessToken(GetCurrentProcess(), maske, &raw mut t) } == 0 {
+                        // SAFETY: no argument.
+                        schreiben(&format!("token maske={text} fehler={}", unsafe {
+                            GetLastError()
+                        }));
+                    } else {
+                        schreiben(&format!("token maske={text} offen"));
+                        // SAFETY: the handle of the call above, closed once.
+                        unsafe { CloseHandle(t) };
+                    }
+                }
+                schreiben(&format!("token vorgabe_entfernen {}", vorgabe_entfernen()));
+            }
+            "p8" => {
+                schreiben(&format!(
+                    "agent {selbst} prozess={prozess} token={}",
+                    token_liste()
+                ));
+                schreiben(&format!("start {}", kind("p8_kind")));
+                schreiben(&format!(
+                    "start {}",
+                    kind_mit_beschreibung("p8_kind_sd", "D:P(A;;GA;;;CO)(A;;GA;;;SY)")
+                ));
+                objekte();
+                schreiben(&format!("vorgabe_entfernen {}", vorgabe_entfernen()));
+                schreiben(&format!("start {}", kind("p8_kind_danach")));
+            }
+            "p8_kind" => {
+                schreiben(&format!(
+                    "p8_kind {selbst} prozess={prozess} token={}",
+                    token_liste()
+                ));
+                schreiben(&format!("start {}", kind("p8_enkel")));
+            }
+            "mutex" => {
+                let name = std::env::var(MUTEX).unwrap_or_default();
+                let breit_name = breit(&name);
+                // SAFETY: `breit_name` ends with NUL and lives for the call; the handle is closed right after.
+                let h = unsafe { OpenMutexW(MUTEX_OEFFNEN, 0, breit_name.as_ptr()) };
+                if h.is_null() {
+                    // SAFETY: no argument.
+                    let fehler = unsafe { GetLastError() };
+                    schreiben(&format!("mutex oeffnen name={name} fehler={fehler}"));
+                } else {
+                    schreiben(&format!("mutex oeffnen name={name} offen"));
+                    // SAFETY: the handle of the call above, closed once.
+                    unsafe { CloseHandle(h) };
+                }
+                let (h, fehler) = mutex_anlegen(&breit_name);
+                if h.is_null() {
+                    schreiben(&format!("mutex anlegen fehler={fehler}"));
+                } else {
+                    schreiben(&format!("mutex anlegen ok schon_da={}", fehler == SCHON_DA));
+                    schreiben(&format!("mutex objekt {}", objekt_sicherheit(h)));
+                    // the object of the agent stays while the person creates the name (the test ends the agent)
+                    std::thread::sleep(Duration::from_secs(30));
+                    // SAFETY: the handle of the call above, closed once.
+                    unsafe { CloseHandle(h) };
+                }
+            }
+            andere => schreiben(&format!(
+                "{andere} {selbst} prozess={prozess} token={}",
+                token_liste()
+            )),
+        }
+    }
+
+    /// The entries of a line `... prozess=<liste> token=<liste>` for one role.
+    fn zeile_von<'a>(zeilen: &'a [String], rolle: &str) -> &'a str {
+        zeilen
+            .iter()
+            .find(|z| z.starts_with(&format!("{rolle} ")))
+            .map_or("", String::as_str)
+    }
+
+    /// The part `prozess=...` of a line, up to ` token=`.
+    fn teil<'a>(zeile: &'a str, name: &str) -> &'a str {
+        let rest = zeile.split_once(&format!("{name}=")).map_or("", |t| t.1);
+        rest.split_once(' ').map_or(rest, |t| t.0)
+    }
+
+    /// Point 9 (decision of the orchestrator, 01.12.2026): the agent in the enclosure (with the grant of window station and desktop and
+    /// the narrowed token) tries `OpenMutexW` and `CreateMutexW` on `Local\winsys-fensterfreigabe-<session of the person>`, while the
+    /// person holds that mutex. Expected: opening fails (`ERROR_FILE_NOT_FOUND` or `ERROR_ACCESS_DENIED`; the measured value is
+    /// printed, 5 in the VM on 01.12.2026). The main check: the person closes its mutex and creates the name again while the object
+    /// of the agent lives, and gets a new object (no `ERROR_ALREADY_EXISTS`), so the agent cannot take the mutex of the session.
+    /// Owner, protection and list of both objects are printed as a measurement without an expectation: under the administrator
+    /// account of the VM the owner was the group of administrators; a standard account is not measured. Control: the person opens
+    /// its own mutex by the name.
+    #[test]
+    #[ignore = "VM test"]
+    fn vm_mutex_der_fensterfreigabe_im_container() {
+        let name = profil();
+        let _fenster = Fensterfreigabe::setzen(&name);
+        let mut sitzung: u32 = 0;
+        // SAFETY: plain values; `sitzung` lives for the call.
+        let ok = unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &raw mut sitzung) };
+        assert!(ok != 0, "session of the person");
+        let mname = format!(r"Local\winsys-fensterfreigabe-{sitzung}");
+        let breit_m = breit(&mname);
+        let (vorher, fehler_vorher) = mutex_anlegen(&breit_m);
+        assert!(!vorher.is_null(), "the person creates {mname}");
+        // SAFETY: `breit_m` ends with NUL and lives for the call; the handle is closed right after.
+        let offen = unsafe { OpenMutexW(MUTEX_OEFFNEN, 0, breit_m.as_ptr()) };
+        let kontrolle = !offen.is_null();
+        if kontrolle {
+            // SAFETY: the handle of the call above, closed once.
+            unsafe { CloseHandle(offen) };
+        }
+        eprintln!(
+            "vm_mutex: GEMESSEN person name={mname} anlegen_fehler={fehler_vorher} kontrolle_oeffnen={kontrolle}"
+        );
+        let lauf = "mutex";
+        aufraeumen(lauf);
+        // SAFETY: test code with one thread: read by the agent made below.
+        unsafe { std::env::set_var(MUTEX, &mname) };
+        let a = agent("mutex", lauf, &name, true, true);
+        startzeile(&a, lauf, "mutex");
+        let bis = Instant::now() + Duration::from_secs(10);
+        while !lesen(lauf).iter().any(|z| z.starts_with("mutex anlegen")) && Instant::now() < bis {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        // SAFETY: the handle of the person from above, closed once; the object of the agent still lives.
+        unsafe { CloseHandle(vorher) };
+        let (neu, fehler_neu) = mutex_anlegen(&breit_m);
+        let mut besitzer: *mut c_void = std::ptr::null_mut();
+        let mut beschreibung: *mut c_void = std::ptr::null_mut();
+        let rc = if neu.is_null() {
+            1
+        } else {
+            // SAFETY: `neu` is a valid mutex handle of the person; `besitzer` points into `beschreibung`, freed below.
+            unsafe {
+                GetSecurityInfo(
+                    neu,
+                    SE_KERNEL_OBJECT,
+                    OWNER_SECURITY_INFORMATION,
+                    &raw mut besitzer,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    &raw mut beschreibung,
+                )
+            }
+        };
+        let besitzer_text = if rc == 0 {
+            sid_text(besitzer).unwrap_or_default()
+        } else {
+            format!("fehler={rc}")
+        };
+        let objekt_person = if neu.is_null() {
+            String::new()
+        } else {
+            objekt_sicherheit(neu)
+        };
+        let person = sid_text(eigene_sid().expect("own SID").as_ptr().cast()).expect("SID");
+        // SAFETY: from `LocalAlloc` of the call (null allowed) and the handle of the person, each released once.
+        unsafe {
+            LocalFree(beschreibung);
+            if !neu.is_null() {
+                CloseHandle(neu);
+            }
+        }
+        ende(&a, 1);
+        let zeilen = lesen(lauf);
+        eprintln!(
+            "vm_mutex: GEMESSEN person_neu_fehler={fehler_neu} besitzer={besitzer_text} person={person} objekt_person=[{objekt_person}] :: {}",
+            zeilen.join(" | ")
+        );
+        assert!(kontrolle, "control: the person opens its mutex");
+        assert!(
+            zeilen.iter().any(|z| z.starts_with("mutex oeffnen")
+                && (z.ends_with(" fehler=2") || z.ends_with(" fehler=5"))),
+            "the agent does not open the mutex of the session: {zeilen:?}"
+        );
+        assert!(
+            zeilen
+                .iter()
+                .any(|z| z == "mutex anlegen ok schon_da=false"),
+            "the agent creates its own object: {zeilen:?}"
+        );
+        assert!(
+            !neu.is_null() && fehler_neu != SCHON_DA,
+            "the person gets a new object"
+        );
+    }
+
+    /// W1 and H12 (Nachtrag 01.12.2026): the agent of a second run of the same project opens the agent of the first with none of the
+    /// eight masks (error 5 each); the person can. Counter check `sddl_mit_container`: with `GA` for the app container the second
+    /// agent opens the first.
+    #[test]
+    #[ignore = "VM test"]
+    fn vm_w1_lauf2_oeffnet_lauf1_nicht() {
+        let name = profil();
+        let _fenster = Fensterfreigabe::setzen(&name);
+        let aus = std::env::var(AUS).expect("WB_VM_AUS (setup script)");
+        let pid_datei = Path::new(&aus).join("w1-pid.txt");
+        for gegenprobe in [false, true] {
+            let _ = std::fs::remove_file(&pid_datei);
+            let lauf = if gegenprobe { "w1-gp" } else { "w1" };
+            aufraeumen(lauf);
+            SDDL_MIT_CONTAINER.with(|c| c.set(gegenprobe));
+            // SAFETY: test code with one thread: read by the agents made below.
+            unsafe { std::env::set_var(PID_DATEI, &pid_datei) };
+            let erster = agent("pid_schreiben", lauf, &name, true, false);
+            startzeile(&erster, lauf, "pid_schreiben");
+            let bis = Instant::now() + Duration::from_secs(10);
+            while !pid_datei.exists() && Instant::now() < bis {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            let zweiter = agent("oeffnen_pid", lauf, &name, true, false);
+            startzeile(&zweiter, lauf, "oeffnen_pid");
+            ende(&zweiter, 30_000);
+            // the person (this test) opens the first agent: the control
+            // SAFETY: plain values; closed right after.
+            let h = unsafe { OpenProcess(0x001F_FFFF, 0, erster.pid) };
+            let person = !h.is_null();
+            if person {
+                // SAFETY: the handle of the call above, closed once.
+                unsafe { CloseHandle(h) };
+            }
+            ende(&erster, 1);
+            SDDL_MIT_CONTAINER.with(|c| c.set(false));
+            let zeilen = lesen(lauf);
+            eprintln!(
+                "vm_w1: GEMESSEN gegenprobe={gegenprobe} person_offen={person} :: {}",
+                zeilen.join(" | ")
+            );
+            let oeffnen: Vec<&String> = zeilen
+                .iter()
+                .filter(|z| z.starts_with("oeffnen "))
+                .collect();
+            assert_eq!(oeffnen.len(), 8, "eight masks tried: {zeilen:?}");
+            assert!(person, "control: the person opens the agent");
+            if gegenprobe {
+                assert!(
+                    oeffnen.iter().any(|z| z.ends_with(" offen")),
+                    "counter check: GA for the container opens: {zeilen:?}"
+                );
+            } else {
+                assert!(
+                    oeffnen.iter().all(|z| z.ends_with(" fehler=5")),
+                    "every mask refused with 5: {zeilen:?}"
+                );
+            }
+        }
+    }
+
+    /// Finding H2 (measurement): the rights of the agent on its own token, without and with the narrowed entry of the app container
+    /// (`token_eng`), and whether it can remove the entry of point 8 from its default access list.
+    #[test]
+    #[ignore = "VM test"]
+    fn vm_h2_token_des_agenten() {
+        let name = profil();
+        let _fenster = Fensterfreigabe::setzen(&name);
+        for eng in [false, true] {
+            let lauf = if eng { "h2-eng" } else { "h2" };
+            aufraeumen(lauf);
+            let a = agent("token", lauf, &name, true, eng);
+            startzeile(&a, lauf, "token");
+            ende(&a, 30_000);
+            let zeilen = lesen(lauf);
+            eprintln!("vm_h2: GEMESSEN token_eng={eng} :: {}", zeilen.join(" | "));
+            assert!(
+                zeilen.iter().any(|z| z.starts_with("token liste=")),
+                "the agent measured: {zeilen:?}"
+            );
+        }
+    }
+
+    /// Point 8 (decision of the orchestrator, 01.12.2026): the lists of agent, child and grandchild; a child with its own descriptor;
+    /// a child after the agent removed the entry; the objects without a descriptor; the token lists of child and grandchild (does the
+    /// service SID have an entry there, and which?). Counter check `ohne_vorgabe_dacl`: without the default list a child has no entry.
+    #[test]
+    #[ignore = "VM test"]
+    fn vm_p8_vorgabe_fuer_kind_und_enkel() {
+        let name = profil();
+        let _fenster = Fensterfreigabe::setzen(&name);
+        let dienst = sid_text(dienst_sid().as_ptr().cast()).expect("SID");
+        let eintrag = format!("(0;1000;{dienst})");
+        for vorgabe in [true, false] {
+            let lauf = if vorgabe { "p8" } else { "p8-gp" };
+            aufraeumen(lauf);
+            let a = agent("p8", lauf, &name, vorgabe, false);
+            startzeile(&a, lauf, "p8");
+            ende(&a, 60_000);
+            let zeilen = lesen(lauf);
+            for z in &zeilen {
+                eprintln!("vm_p8: GEMESSEN vorgabe={vorgabe} {z}");
+            }
+            let kind = teil(zeile_von(&zeilen, "p8_kind"), "prozess");
+            let enkel = teil(zeile_von(&zeilen, "p8_enkel"), "prozess");
+            let sd = teil(zeile_von(&zeilen, "p8_kind_sd"), "prozess");
+            let danach = teil(zeile_von(&zeilen, "p8_kind_danach"), "prozess");
+            eprintln!(
+                "vm_p8: GEMESSEN vorgabe={vorgabe} dienst={dienst} token_kind={} token_enkel={}",
+                teil(zeile_von(&zeilen, "p8_kind"), "token"),
+                teil(zeile_von(&zeilen, "p8_enkel"), "token")
+            );
+            assert!(
+                !kind.is_empty() && !enkel.is_empty(),
+                "child and grandchild measured: {zeilen:?}"
+            );
+            assert!(
+                !sd.contains(&dienst),
+                "a child with its own descriptor has no entry for the service: {sd}"
+            );
+            if vorgabe {
+                assert_eq!(
+                    kind.matches(&dienst).count(),
+                    1,
+                    "child: one entry for the service: {kind}"
+                );
+                assert!(kind.contains(&eintrag), "child: exactly 0x1000: {kind}");
+                assert!(
+                    enkel.contains(&eintrag),
+                    "grandchild: exactly 0x1000: {enkel}"
+                );
+                assert!(
+                    !danach.contains(&dienst),
+                    "after the agent removed the entry: {danach}"
+                );
+            } else {
+                assert!(
+                    !kind.contains(&dienst),
+                    "counter check ohne_vorgabe_dacl: no entry: {kind}"
+                );
+            }
+        }
+    }
+
+    /// The canary of the test build (`KANARIE_ROH` with `0xA5`), as the dumps hold it.
+    fn kanarie() -> Vec<u8> {
+        KANARIE_ROH.iter().map(|b| b ^ 0xA5).collect()
+    }
+
+    /// Every file below `ordner` (recursively) with the count of the canary in it; unreadable files are named.
+    fn suchen(ordner: &Path, k: &[u8], aus: &mut Vec<String>) {
+        let Ok(eintraege) = std::fs::read_dir(ordner) else {
+            return;
+        };
+        for e in eintraege.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                suchen(&p, k, aus);
+            } else {
+                match std::fs::read(&p) {
+                    Ok(d) => {
+                        let n = d.windows(k.len()).filter(|w| *w == k).count();
+                        aus.push(format!("{} groesse={} kanarie={n}", p.display(), d.len()));
+                    }
+                    Err(e) => aus.push(format!("{} lesefehler={e}", p.display())),
+                }
+            }
+        }
+    }
+
+    /// The places where Windows Error Reporting may leave a dump or a report of the own user and of the machine.
+    fn orte() -> Vec<PathBuf> {
+        let lokal = PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_default());
+        vec![
+            lokal.join("CrashDumps"),
+            lokal.join(r"Microsoft\Windows\WER"),
+            std::env::temp_dir(),
+            PathBuf::from(r"C:\ProgramData\Microsoft\Windows\WER"),
+            PathBuf::from(r"C:\g3vm\gesperrt"),
+        ]
+    }
+
+    fn reg(args: &[&str]) -> bool {
+        std::process::Command::new(r"C:\Windows\System32\reg.exe")
+            .args(args)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    const WER: &str = r"HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting";
+
+    /// One crash of `wb-dienst.exe` (the test build next to this program) with `schalter`; the files with the canary afterwards.
+    fn absturz(fall: &str, schalter: &str) -> (Option<i32>, Vec<String>) {
+        for o in orte() {
+            if let Ok(e) = std::fs::read_dir(&o) {
+                for e in e.flatten() {
+                    let _ = std::fs::remove_dir_all(e.path());
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
+        }
+        let exe = std::env::current_exe().expect("own program");
+        let dienst = [exe.parent(), exe.parent().and_then(Path::parent)]
+            .into_iter()
+            .flatten()
+            .map(|o| o.join("wb-dienst.exe"))
+            .find(|p| p.is_file())
+            .expect("wb-dienst.exe next to the test program");
+        let ausgabe = std::process::Command::new(&dienst)
+            .arg(r"C:\g3vm\x.json")
+            .env("WB_PRUEF_KERNABBILD", schalter)
+            .output()
+            .expect("wb-dienst.exe starts");
+        std::thread::sleep(Duration::from_secs(30));
+        let mut dateien = Vec::new();
+        for o in orte() {
+            suchen(&o, &kanarie(), &mut dateien);
+        }
+        eprintln!(
+            "vm_e5: GEMESSEN fall={fall} schalter={schalter} exit={:?} stderr={} dateien={}",
+            ausgabe.status.code(),
+            String::from_utf8_lossy(&ausgabe.stderr).replace('\n', " / "),
+            dateien.join(" | ")
+        );
+        (ausgabe.status.code(), dateien)
+    }
+
+    fn mit_kanarie(dateien: &[String]) -> usize {
+        dateien
+            .iter()
+            .filter(|z| !z.ends_with(" kanarie=0") && z.contains(" kanarie="))
+            .count()
+    }
+
+    /// Section 16 under Windows (decision of the orchestrator E5, measurement with a canary): the default without `LocalDumps`,
+    /// without and with the exclusion; the global full dump (control: the canary must be found there); one key per program with
+    /// `DumpCount` 0, with `DumpType` 0 and `CustomDumpFlags` 0, with a folder without the right to write. The start check of the
+    /// key is off in each case (`ohne_schluessel_pruefung`). Needs an elevated account (keys under
+    /// `HKLM`) and the setup script (firewall rules for the programs of Windows Error Reporting, consent 1, `C:\g3vm\gesperrt`).
+    #[test]
+    #[ignore = "VM test"]
+    fn vm_e5_kanarie_in_abbild_und_bericht() {
+        let ld = format!(r"{WER}\LocalDumps");
+        let je = format!(r"{ld}\wb-dienst.exe");
+        let _ = reg(&["delete", &ld, "/f"]);
+        absturz(
+            "1a-vorgabe-ohne-ausschluss",
+            "kanarie,absturz,ohne_ausschluss,ohne_schluessel_pruefung",
+        );
+        absturz(
+            "1b-vorgabe-mit-ausschluss",
+            "kanarie,absturz,ohne_schluessel_pruefung",
+        );
+        let _ = reg(&[
+            "delete",
+            r"HKCU\Software\Microsoft\Windows\Windows Error Reporting\ExcludedApplications",
+            "/v",
+            "wb-dienst.exe",
+            "/f",
+        ]);
+        assert!(
+            reg(&[
+                "add",
+                &ld,
+                "/v",
+                "DumpType",
+                "/t",
+                "REG_DWORD",
+                "/d",
+                "2",
+                "/f"
+            ]),
+            "LocalDumps (elevated account)"
+        );
+        let (_c, kontrolle) = absturz(
+            "2k-global-volles-abbild",
+            "kanarie,absturz,ohne_ausschluss,ohne_schluessel_pruefung",
+        );
+        assert!(
+            mit_kanarie(&kontrolle) > 0,
+            "control: the full dump holds the canary: {kontrolle:?}"
+        );
+        for (fall, werte) in [
+            (
+                "2a-jeprogramm-dumpcount-0",
+                vec![("DumpCount", "REG_DWORD", "0")],
+            ),
+            (
+                "2b-jeprogramm-dumptype-0",
+                vec![
+                    ("DumpType", "REG_DWORD", "0"),
+                    ("CustomDumpFlags", "REG_DWORD", "0"),
+                ],
+            ),
+            (
+                "2c-jeprogramm-ordner-gesperrt",
+                vec![("DumpFolder", "REG_EXPAND_SZ", r"C:\g3vm\gesperrt")],
+            ),
+        ] {
+            let _ = reg(&["delete", &je, "/f"]);
+            for (n, t, w) in werte {
+                assert!(
+                    reg(&["add", &je, "/v", n, "/t", t, "/d", w, "/f"]),
+                    "key per program"
+                );
+            }
+            absturz(
+                fall,
+                "kanarie,absturz,ohne_ausschluss,ohne_schluessel_pruefung",
+            );
+        }
+        let _ = reg(&["delete", &ld, "/f"]);
+    }
+
+    /// One start of `wb-dienst.exe` (the test build next to this program) without the exemption from the check of the key; its exit
+    /// code and stderr.
+    fn start_pruefen(fall: &str) -> (Option<i32>, String) {
+        let exe = std::env::current_exe().expect("own program");
+        let dienst = [exe.parent(), exe.parent().and_then(Path::parent)]
+            .into_iter()
+            .flatten()
+            .map(|o| o.join("wb-dienst.exe"))
+            .find(|p| p.is_file())
+            .expect("wb-dienst.exe next to the test program");
+        let ausgabe = std::process::Command::new(&dienst)
+            .arg(r"C:\g3vm\x.json")
+            .env_remove("WB_PRUEF_KERNABBILD")
+            .output()
+            .expect("wb-dienst.exe starts");
+        let fehler = String::from_utf8_lossy(&ausgabe.stderr).replace('\n', " / ");
+        eprintln!(
+            "vm_e5s: GEMESSEN fall={fall} exit={:?} stderr={fehler}",
+            ausgabe.status.code()
+        );
+        (ausgabe.status.code(), fehler)
+    }
+
+    /// Section 16 under Windows (decision of the orchestrator, 01.12.2026): the start check of the key per program. The key missing,
+    /// `DumpCount` 1 and `DumpCount` as `REG_SZ` each end with 5 and the reason; `DumpCount` 0 as `REG_DWORD` passes the check (the
+    /// program then ends with 2, the start file is missing). Needs an elevated account (keys under `HKLM`); the setup script runs the
+    /// last case once more under a standard account.
+    #[test]
+    #[ignore = "VM test"]
+    fn vm_e5_startpruefung_des_schluessels() {
+        let je = format!(r"{WER}\LocalDumps\wb-dienst.exe");
+        let _ = reg(&["delete", &je, "/f"]);
+        let mut befunde = Vec::new();
+        let (c, f) = start_pruefen("fehlt");
+        befunde.push((
+            "fehlt",
+            c == Some(5) && f.contains("kernabbild.localdumps_fehlt"),
+        ));
+        for (fall, t, w, grund) in [
+            ("wert-1", "REG_DWORD", "1", "kernabbild.localdumps_wert"),
+            ("typ-sz", "REG_SZ", "0", "kernabbild.localdumps_typ"),
+            ("gut-0", "REG_DWORD", "0", ""),
+        ] {
+            let _ = reg(&["delete", &je, "/f"]);
+            assert!(
+                reg(&["add", &je, "/v", "DumpCount", "/t", t, "/d", w, "/f"]),
+                "key per program (elevated account)"
+            );
+            let (c, f) = start_pruefen(fall);
+            let gut = if grund.is_empty() {
+                c == Some(2) && !f.contains("kernabbild.")
+            } else {
+                c == Some(5) && f.contains(grund)
+            };
+            befunde.push((fall, gut));
+        }
+        eprintln!("vm_e5s: GEMESSEN befunde={befunde:?}");
+        assert!(befunde.iter().all(|(_, g)| *g), "{befunde:?}");
     }
 }

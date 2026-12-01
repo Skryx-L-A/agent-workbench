@@ -32,9 +32,18 @@ frist = { path = "../frist" }
 kernabbild = { path = "../kernabbild" }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 serde = { version = "1", default-features = false, features = ["std"] }
+native-tls = "0.2"
+# winsys (path, crate of the workspace; no new package, its only dependency outside the workspace is windows-sys, which is
+#   already in the lock): under Windows the question `peer` to the platform service over the control pipe with the check of its
+#   owner, and the form of a Windows path. On every other system its functions return a fixed error, and its pure parts
+#   (path form, SID form) are tested on the Mac.
+winsys = { path = "../winsys" }
+
+# rustix and signal-hook exist only for Unix: the Windows build has no Unix socket, no umask and no signal of the end (the job of
+# the starter ends the process there, contract 8, section 17a.2).
+[target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["fs", "net", "process", "std"] }
 signal-hook = "0.4"
-native-tls = "0.2"
 
 # openssl 0.10 (Apache-2.0, already below native-tls on Linux): mode 2 needs a TLS server with an SNI callback and leaf
 # certificates signed by the throw-away CA (section 17 of contract 8); native-tls covers neither. Linux only, where
@@ -46,8 +55,10 @@ openssl = "0.10"
 # frist with its test help (feature `testhilfe`, never in the delivered build): the reproductions of `EINTR` stop the
 # own process and let it go on (Linux only).
 [dev-dependencies]
-rustix = { version = "1", features = ["fs", "process", "std"] }
 frist = { path = "../frist", features = ["testhilfe"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { version = "1", features = ["fs", "process", "std"] }
 
 # halter (path, crate of the workspace; no new package, every dependency of it is already in the lock): the holder path
 # of mode 2 is checked against the real holder, not only against a stand-in of him (`tests/halterweg.rs`). He runs in

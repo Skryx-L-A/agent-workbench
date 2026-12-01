@@ -1,0 +1,65 @@
+# Positive list of the MSI for Windows x64 (contract rust/spec/paket, part B, "Positivliste und Ausschlussliste").
+# One line per file: <kind> <target> <source>. The target is a path below the product folder (%ProgramFiles%\Werkbank\).
+#
+# This file is the single source of the Windows delivery: the cross-build gate takes its list of crates from here, not from a second list
+# (rust/paket/kreuzbau-crates.py windows-x64 prints the crates of the `bin:` sources and the workspace crates they depend on for
+# x86_64-pc-windows-gnu). A program that is built for Windows and shipped stands in a line below; a program that is not shipped, or that
+# does not work under Windows yet, stands in a comment with its reason. Add a line here when a program joins the package.
+#
+# Target names: the name of the built program with `.exe`, all below `bin/` (assumption until the MSI contract fixes more than the three
+# mandatory names; question 3). Kind `dienst` only where the MSI registers a Windows service (wb-plattform; wb-halter when it
+# builds). The other programs are started by the programs of the start chain, not by the service manager.
+#
+# Question 1, mandatory file `bin/wb.exe` (kind programm, contract part B, "Pflichtdateien"): no crate has a program `wb`. The contract
+# names `wb pruefen` (last step of the MSI) and `wb lizenzen` (bill of materials). Which crate holds it? Until a crate with the program
+# `wb` exists there is no line for it, and a package built from this list does not pass the check of the mandatory files.
+#
+# Question 2, mandatory file `bin/wb-halter.exe` (kind dienst): the crate halter (program werkbank-halter) builds for Windows, but the
+# program ends there at once ("version 1 is built for Linux step I only; macOS and Windows follow", crates/halter/src/main.rs). It belongs
+# to the route copilot (cloud route) and is no working Windows program yet, so it is not listed. When it is, the line is
+#   dienst bin/wb-halter.exe bin:halter:werkbank-halter
+# and the same line makes the crate halter part of the cross-build gate.
+#
+# Question 3, folder of the helper programs: the deb puts the programs that the start chain runs (such-mcp, rangkern, kette, the model
+# path) in `usr/lib/werkbank/`, not in `usr/bin/`. The contract of the MSI names only `bin/` and `lizenzen/`. All programs stand in
+# `bin/` here; does the MSI want a second folder (for example `lib/`)?
+#
+# Not listed, with the reason (checked on the source of each crate):
+#   anmelden (werkbank-anmelden)            the sign-in of the route copilot; the library is `cfg(unix)` and empty under Windows.
+#   einschluss (einschluss-weiter, werkbank-einschluss)
+#                                           the Linux enclosure (bwrap profile, forwarder on a Unix socket); under Windows the
+#                                           enclosure is the AppContainer of the platform service and of the starter in wb-dienst.
+#   lauf (werkbank-lauf-kind, werkbank-ordnermarke, werkbank-gateway)
+#                                           Unix only; each program says "nicht verfuegbar" and ends with 2 under Windows.
+#   lauf (lauf-attrappe), einschluss (einschluss-attrappe)
+#                                           stand-ins of the test builds (features pruefbau, attrappe); never in a package.
+#   werkbank-pruefen                        reads the state of a Linux machine; under Windows it ends with 2. The check under Windows is
+#                                           `wb pruefen` (question 1).
+#   stelle (werkbank-stelle)                the shell of the decision point is not built for Windows ("plattform_gesperrt", exit 78).
+#   vorgabe-helfer (werkbank-vorgabe)       the write helper of the company default under a system user of Linux; Linux only.
+#   plattform-helfer                        a library without a program (the check of the line of the admin helper). No listed program
+#                                           depends on it yet, so the cross-build gate does not reach it. The program of the admin
+#                                           helper gets its line here when it exists (question 4).
+#   libraries (winsys, dllsuche, peerkanal, frist, start, einstellungen, formate, ...)
+#                                           the gate reaches them as dependencies of the listed programs; no line is needed.
+#   fenster (werkbank-fenster), ansicht, traeger (tr), zustandskern (zk), notiz-kern, datentor, rasterauszug (ra), kernabbild-probe,
+#   kernsperre-probe, peerkanal-aussen
+#                                           as programs not in the deb either (a window, a browser view, or a tool for tests and the
+#                                           build); their libraries may still be reached as dependencies. Does the MSI want the window
+#                                           (fenster) or the browser view (ansicht, served by wb-bruecke)?
+#
+# Question 4, admin helper of the platform service (contract windows-einschluss, "Admin-Helfer"): the crate plattform-helfer holds only
+# the check of the line; the program that runs as LocalSystem does not exist yet. Which program name and target does the MSI give it?
+#
+# The route lokal is the one that works under Windows (programs: the service, the bridge, the platform service, the model path, the search
+# programs, the start program). The start program `werkbank-lauf` ends fail closed at the first step without a Windows form (exit 69);
+# the file stays right when those steps arrive, as the target does not change.
+dienst bin/wb-plattform.exe bin:plattform:wb-plattform
+programm bin/wb-dienst.exe bin:dienst:wb-dienst
+programm bin/wb-bruecke.exe bin:bruecke:wb-bruecke
+programm bin/werkbank-lauf.exe bin:lauf:werkbank-lauf
+programm bin/modellweg.exe bin:modellweg:modellweg
+programm bin/such-mcp.exe bin:such-mcp:such-mcp
+programm bin/rangkern.exe bin:rangkern:rangkern
+programm bin/kette.exe bin:formate:kette
+daten lizenzen/sbom.cdx.json erzeugt:sbom

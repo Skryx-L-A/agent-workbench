@@ -558,6 +558,14 @@ Die Zeile „nicht geprüft“ beim Worker ist der Entscheid des Betreibers; all
   Fälle dieses Vertrags nach und ist mit den Fällen zu `auto` und `werkbankwahl-*` rot, bis der Läufer nachzieht.“ Der Dienst (Weg (b), `werkbank_wahl` in
   `rust/crates/dienst/src/rueckfall.rs`) ruft je Eintrag `modellwahl::lage` und schließt `auto` damit über den Leser aus;
   `wahl_der_werkbank` kann seine eigene Schleife ersetzen.
+- **M17 copilot mit eigenem Modell-Ende (BYOK), gemessen 01.12.2026 (Probe unter Windows, copilot 1.0.117, ohne
+  Konto).** copilot nimmt über `COPILOT_PROVIDER_BASE_URL` ein eigenes, OpenAI-kompatibles Modell-Ende an.
+  GitHub-Anmeldung braucht es dafür nicht. Weitere Variablen laut Hilfetext von copilot: `COPILOT_PROVIDER_TYPE`
+  (Vorgabe `openai`), `COPILOT_PROVIDER_API_KEY`, `COPILOT_PROVIDER_MODEL_ID`, `COPILOT_PROVIDER_WIRE_API`,
+  `COPILOT_MODEL`, `COPILOT_OFFLINE`. Gemessen ist, dass copilot unter dieser Variable Anfragen mit Werkzeugen an eine
+  Attrappe schickt. Damit könnte copilot auch auf der lokalen Route laufen. Offen sind die Liste der Modelle für diesen
+  Weg, die Regel „wählbar“ und ob die Route das Modell-Ende stellt. Entscheid des Orchestrators: nicht jetzt bauen, nur
+  festhalten. Der Beleg der Messung liegt ausserhalb dieses Repos.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

@@ -1,0 +1,7 @@
+{
+ "erwartet": "Ein volles Abbild mit dem Kanarienwert entsteht; der Test wird rot",
+ "messwerte": [
+  "Exitcode des Absturzes",
+  "Dateien mit Größe und Treffern des Kanarienwerts"
+ ]
+}

@@ -32,6 +32,12 @@ pub fn abschirmen(
     }
 }
 
+// The shield under Windows (Nachtrag 01.12.2026, decision of the orchestrator E5): the exclusion from Windows Error Reporting,
+// `None` goes on, `Some(5)` ends the program with one line on `fehler` (the form of `abschirmen`). The body stands in
+// `sys/windows.rs`; here is only the name, so no function behind `cfg(windows)` reaches the mutation run under Linux.
+#[cfg(windows)]
+pub use crate::sys::kernabbild_abschirmen as abschirmen_windows;
+
 #[cfg(test)]
 mod tests {
     use super::*;

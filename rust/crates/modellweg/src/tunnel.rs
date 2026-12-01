@@ -19,7 +19,7 @@ use crate::halter;
 use crate::http::{self, Antwortkopf, KoerperLeser, Lesefehler, name_ok};
 use crate::probelauf::Zaehlung;
 use crate::protokoll::{self, KopfZeile};
-use crate::sperre::{Sperre, enthaelt};
+use crate::sperre::{Formen, Sperre};
 use crate::websocket::{Abriss, Filter, Rahmensperre, Zaehlrahmen};
 use crate::ziel::Verbinder;
 
@@ -383,10 +383,8 @@ impl Tunnel {
             return ablehnen(tls, "mw.antwort_komprimiert", meldung);
         }
         let felder = behaltene_felder(&kopf, umgestellt);
-        if felder
-            .iter()
-            .any(|(_, w)| schluessel.iter().any(|s| enthaelt(w, s)))
-        {
+        let formen = Formen::neu(&schluessel);
+        if felder.iter().any(|(_, w)| formen.fund(w)) {
             return ablehnen(tls, "mw.leck_gesperrt", meldung);
         }
         let laenge = kopf.rahmung();
@@ -978,7 +976,7 @@ fn stueckweise<R: Read>(
     }
 }
 
-/// The polling of [`bruecke_mit`] with the plain leak lock on the raw bytes ([`Sperre`]), for the tests of both ways.
+/// The polling of [`bruecke_mit`] with the plain leak lock over the whole bytes ([`Sperre`]), for the tests of both ways.
 /// `Err` when a key was found (the connection to the harness is then torn down).
 #[cfg(test)]
 fn bruecke<H: Read + Write, Z: Read + Write>(

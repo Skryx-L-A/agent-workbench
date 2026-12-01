@@ -3564,5 +3564,138 @@ class ErststartEffort(unittest.TestCase):
         self.assertIsNone(self.anfrage(None, ohne))
 
 
+class Kreuzbau(unittest.TestCase):
+    """The reader of the cross-build gate, rust/paket/kreuzbau-crates.py (contract paket, "Lieferumfang Windows und Kreuzbau-Tor").
+    It runs against a small synthetic workspace of path crates that `cargo metadata --offline --locked` reads for the target of
+    Windows. Needs `cargo` on the path (no network, no build). Every failure ends with an exit code other than 0 and an empty
+    standard output; the gate treats an empty output as red as well."""
+
+    LESER = os.path.join(HIER, "kreuzbau-crates.py")
+    LISTE = """# synthetic list
+programm bin/a.exe bin:a:a-prog
+dienst bin/e.exe bin:e:e-prog
+daten lizenzen/sbom.cdx.json erzeugt:sbom
+programm bin/x.exe datei:crates/a/NOTICE
+"""
+
+    @staticmethod
+    def crate(name, abhaengig="", binaer=None):
+        text = f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2021"\n[lib]\npath = "src/lib.rs"\n{abhaengig}'
+        if binaer:
+            text += f'[[bin]]\nname = "{binaer}"\npath = "src/main.rs"\n'
+        return text
+
+    def schreiben(self, pfad, text):
+        voll = os.path.join(self.rust, pfad)
+        os.makedirs(os.path.dirname(voll), exist_ok=True)
+        with open(voll, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def setUp(self):
+        self.wurzel = tempfile.mkdtemp(prefix="wb-kreuzbau-test-")
+        self.rust = os.path.join(self.wurzel, "rust")
+        self.schreiben("Cargo.toml", '[workspace]\nresolver = "2"\nmembers = ["crates/*"]\n')
+        # a: the program; needs b (normal) and w (only for Windows), dev-needs d, needs u only under Unix; b needs c
+        self.schreiben(os.path.join("crates", "a", "Cargo.toml"), self.crate(
+            "a", '[dependencies]\nb = { path = "../b" }\n[dev-dependencies]\nd = { path = "../d" }\n'
+                 "[target.'cfg(windows)'.dependencies]\nw = { path = \"../w\" }\n"
+                 "[target.'cfg(unix)'.dependencies]\nu = { path = \"../u\" }\n", "a-prog"))
+        self.schreiben(os.path.join("crates", "b", "Cargo.toml"), self.crate("b", '[dependencies]\nc = { path = "../c" }\n'))
+        self.schreiben(os.path.join("crates", "e", "Cargo.toml"), self.crate("e", '[build-dependencies]\nf = { path = "../f" }\n', "e-prog"))
+        for name in ("c", "d", "f", "u", "w", "z"):
+            self.schreiben(f"crates/{name}/Cargo.toml", self.crate(name))
+        for name in ("a", "b", "c", "d", "e", "f", "u", "w", "z"):
+            self.schreiben(f"crates/{name}/src/lib.rs", "")
+        self.schreiben(os.path.join("crates", "a", "src", "main.rs"), "fn main() {}\n")
+        self.schreiben(os.path.join("crates", "e", "src", "main.rs"), "fn main() {}\n")
+        self.schreiben("paket/windows-x64/lieferumfang.txt", self.LISTE)
+        shutil.copy(self.LESER, os.path.join(self.rust, "paket"))
+        lock = subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=self.rust, capture_output=True, check=False)
+        self.assertEqual(lock.returncode, 0, lock.stderr.decode())
+
+    def tearDown(self):
+        shutil.rmtree(self.wurzel, ignore_errors=True)
+
+    def lauf(self, *argumente, leser=None):
+        return subprocess.run([sys.executable, "-I", leser or os.path.join(self.rust, "paket", "kreuzbau-crates.py"), *argumente],
+                              capture_output=True, text=True, check=False)
+
+    def rot(self, ergebnis, teil=None):
+        self.assertNotEqual(ergebnis.returncode, 0)
+        self.assertEqual(ergebnis.stdout, "", "nothing on standard output unless the exit code is 0")
+        if teil:
+            self.assertIn(teil, ergebnis.stderr)
+
+    def test_output_is_the_sorted_closure_of_the_bin_sources(self):
+        ergebnis = self.lauf("windows-x64")
+        self.assertEqual(ergebnis.returncode, 0, ergebnis.stderr)
+        # a and e (the programs), b and c (normal dependencies), f (build dependency), w (dependency for Windows only); not d (dev),
+        # not u (Unix only), not z (nobody needs it)
+        self.assertEqual(ergebnis.stdout, "a\nb\nc\ne\nf\nw\n")
+        self.assertEqual(ergebnis.stderr, "")
+
+    def test_a_source_that_is_not_bin_adds_no_crate(self):
+        self.schreiben("paket/windows-x64/lieferumfang.txt", "programm bin/e.exe bin:e:e-prog\ndaten lizenzen/sbom.cdx.json erzeugt:sbom\n")
+        ergebnis = self.lauf("windows-x64")
+        self.assertEqual((ergebnis.returncode, ergebnis.stdout), (0, "e\nf\n"))
+
+    def test_the_real_list_and_its_crates_exist_in_the_tree(self):
+        sys.path.insert(0, os.path.join(RUST, "spec", "paket"))
+        try:
+            import referenz
+        finally:
+            sys.path.pop(0)
+        zeilen = referenz.liste_lesen(lesen(os.path.join(HIER, "windows-x64", "lieferumfang.txt")), "windows-x64")
+        self.assertTrue(zeilen)
+        for art, ziel, quelle in zeilen:
+            if quelle.startswith("bin:"):
+                _, crate, programm = quelle.split(":")
+                self.assertTrue(os.path.isfile(os.path.join(RUST, "crates", crate, "Cargo.toml")), quelle)
+                self.assertTrue(ziel.endswith(".exe"), ziel)
+        self.assertEqual(len({ziel for _, ziel, _ in zeilen}), len(zeilen), "no target twice")
+
+    def test_missing_list_is_red(self):
+        os.remove(os.path.join(self.rust, "paket", "windows-x64", "lieferumfang.txt"))
+        self.rot(self.lauf("windows-x64"), "nicht lesbar")
+
+    def test_empty_list_is_red(self):
+        for text in ("", "# only a comment\n\n", "daten lizenzen/sbom.cdx.json erzeugt:sbom\n"):
+            with self.subTest(text=text):
+                self.schreiben("paket/windows-x64/lieferumfang.txt", text)
+                self.rot(self.lauf("windows-x64"), "kein Programm")
+
+    def test_unknown_crate_in_a_source_is_red(self):
+        self.schreiben("paket/windows-x64/lieferumfang.txt", self.LISTE + "programm bin/q.exe bin:gibtsnicht:q\n")
+        self.rot(self.lauf("windows-x64"), "gibtsnicht")
+
+    def test_unknown_program_of_a_known_crate_is_red(self):
+        self.schreiben("paket/windows-x64/lieferumfang.txt", "programm bin/a.exe bin:a:anderes\n")
+        self.rot(self.lauf("windows-x64"), "kein Programm anderes")
+
+    def test_a_crate_that_is_no_member_of_the_workspace_is_red(self):
+        os.makedirs(os.path.join(self.rust, "fremd", "src"))
+        self.schreiben("fremd/Cargo.toml", self.crate("fremd", binaer="fremd"))
+        self.schreiben("fremd/src/main.rs", "fn main() {}\n")
+        self.schreiben("paket/windows-x64/lieferumfang.txt", "programm bin/f.exe bin:fremd:fremd\n")
+        self.rot(self.lauf("windows-x64"), "fremd")
+
+    def test_malformed_lines_are_red(self):
+        for zeile in ("programm bin/a.exe\n", "programm bin/a.exe bin:a:a-prog extra\n", "programm bin/a.exe quelle:a\n"):
+            with self.subTest(zeile=zeile):
+                self.schreiben("paket/windows-x64/lieferumfang.txt", zeile)
+                self.rot(self.lauf("windows-x64"))
+
+    def test_cargo_failure_is_red(self):
+        os.remove(os.path.join(self.rust, "Cargo.lock"))
+        ergebnis = self.lauf("windows-x64")
+        self.rot(ergebnis, "cargo metadata scheitert")
+        self.assertEqual(ergebnis.returncode, 70)
+
+    def test_wrong_call_is_red(self):
+        for argumente in ((), ("windows-x64", "extra"), ("macos-arm64",), ("../windows-x64",)):
+            with self.subTest(argumente=argumente):
+                self.rot(self.lauf(*argumente))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -7,7 +7,7 @@
 use std::collections::VecDeque;
 
 use crate::probelauf::{Folge, Zaehlung};
-use crate::sperre::enthaelt;
+use crate::sperre::Formen;
 
 /// The largest payload of one frame (section 13.3, as the largest body).
 pub(crate) const LAENGE_MAX: u64 = 33_554_432;
@@ -56,9 +56,9 @@ pub(crate) trait Filter {
     fn ende(self) -> Result<Vec<u8>, Abriss>;
 }
 
-/// The plain lock on raw bytes, for the tests of the polling of the bridge.
+/// The plain lock over the whole bytes, for the tests of the polling of the bridge.
 #[cfg(test)]
-impl Filter for crate::sperre::Sperre<'_> {
+impl Filter for crate::sperre::Sperre {
     fn teil(&mut self, teil: &[u8]) -> Result<Vec<u8>, Abriss> {
         crate::sperre::Sperre::teil(self, teil).ok_or(Abriss::Leck)
     }
@@ -134,9 +134,9 @@ fn kopf_lesen(e: &[u8], offen: bool, maskiert: bool) -> Result<Option<Kopf>, Kop
 }
 
 /// The lock on the frames of one switched connection.
-pub(crate) struct Rahmensperre<'a> {
-    schluessel: Vec<&'a [u8]>,
-    halten: usize,
+pub(crate) struct Rahmensperre {
+    /// The forms of the keys and how many payload bytes the lock carries over (`halten`).
+    formen: Formen,
     /// Bytes read that are not yet a whole frame.
     eingang: Vec<u8>,
     /// Checked bytes not yet sent: from the first held payload byte on.
@@ -149,13 +149,11 @@ pub(crate) struct Rahmensperre<'a> {
     offen: bool,
 }
 
-impl<'a> Rahmensperre<'a> {
+impl Rahmensperre {
     /// A lock for keys of at least one byte each.
-    pub(crate) fn neu(schluessel: &[&'a [u8]]) -> Self {
-        let laengste = schluessel.iter().map(|s| s.len()).max().unwrap_or(1);
+    pub(crate) fn neu(schluessel: &[&[u8]]) -> Self {
         Self {
-            schluessel: schluessel.to_vec(),
-            halten: laengste.saturating_sub(1),
+            formen: Formen::neu(schluessel),
             eingang: Vec::new(),
             wartend: Vec::new(),
             stellen: VecDeque::new(),
@@ -165,7 +163,7 @@ impl<'a> Rahmensperre<'a> {
     }
 
     fn fund(&self, heu: &[u8]) -> bool {
-        self.schluessel.iter().any(|s| enthaelt(heu, s))
+        self.formen.fund(heu)
     }
 
     /// The head at the start of `eingang` (frames of the service carry no mask).
@@ -191,7 +189,7 @@ impl<'a> Rahmensperre<'a> {
         if self.fund(&suche) {
             return Err(Abriss::Leck);
         }
-        let ab = suche.len().saturating_sub(self.halten);
+        let ab = suche.len().saturating_sub(self.formen.halten());
         Ok(Some(suche.split_off(ab)))
     }
 
@@ -203,7 +201,7 @@ impl<'a> Rahmensperre<'a> {
         if let Some(daten) = neu {
             self.daten = daten;
             self.stellen.extend(von..von + k.laenge);
-            let zuviel = self.stellen.len().saturating_sub(self.halten);
+            let zuviel = self.stellen.len().saturating_sub(self.formen.halten());
             self.stellen.drain(..zuviel);
             self.offen = !k.fin;
         }
@@ -220,7 +218,7 @@ impl<'a> Rahmensperre<'a> {
     }
 }
 
-impl Filter for Rahmensperre<'_> {
+impl Filter for Rahmensperre {
     fn teil(&mut self, teil: &[u8]) -> Result<Vec<u8>, Abriss> {
         self.eingang.extend_from_slice(teil);
         while let Some(k) = self.kopf()? {
@@ -307,6 +305,7 @@ impl<'a> Zaehlrahmen<'a> {
 #[cfg(test)]
 mod tests {
     use super::{Abriss, Filter, LAENGE_MAX, Rahmensperre, Zaehlrahmen};
+    use crate::sperre::Formen;
 
     const KEY: &[u8] = b"KEY";
 
@@ -326,8 +325,13 @@ mod tests {
         v
     }
 
-    fn sperre() -> Rahmensperre<'static> {
-        Rahmensperre::neu(&[KEY])
+    /// The lock for `KEY` with the old small carry (length of the key - 1): the tests of the frame bookkeeping keep their
+    /// bytes; what the forms hold back is checked in `the_longest_form_sets_what_is_held`.
+    fn sperre() -> Rahmensperre {
+        Rahmensperre {
+            formen: Formen::neu(&[KEY]).mit_halten(KEY.len() - 1),
+            ..Rahmensperre::neu(&[])
+        }
     }
 
     #[test]
@@ -572,18 +576,40 @@ mod tests {
     }
 
     #[test]
-    fn the_longest_key_sets_what_is_held_and_a_short_key_holds_nothing() {
+    fn the_longest_form_sets_what_is_held() {
+        // 3 x the hex form of the longest key - 1: KEYS -> 3 x 8 - 1 = 23
+        let nutz = [b'w'; 30];
+        let frei = [&b"\x81\x1e"[..], &[b'w'; 7]].concat();
         let mut s = Rahmensperre::neu(&[b"AB", b"KEYS"]);
-        assert_eq!(s.teil(&rahmen(0x81, b"wxyz")), Ok(b"\x81\x04w".to_vec()));
+        assert_eq!(s.teil(&rahmen(0x81, &nutz)), Ok(frei.clone()));
         assert_eq!(s.teil(&rahmen(0x89, b"AB")), Err(Abriss::Leck));
         let mut s = Rahmensperre::neu(&[b"KEYS", b"AB"]);
-        assert_eq!(s.teil(&rahmen(0x81, b"wxyz")), Ok(b"\x81\x04w".to_vec()));
+        assert_eq!(s.teil(&rahmen(0x81, &nutz)), Ok(frei));
+        // K: 3 x 2 - 1 = 5
         let mut s = Rahmensperre::neu(&[b"K"]);
-        assert_eq!(s.teil(&rahmen(0x81, b"ab")), Ok(b"\x81\x02ab".to_vec()));
-        assert_eq!(s.teil(&rahmen(0x89, b"p")), Ok(b"\x89\x01p".to_vec()));
+        assert_eq!(
+            s.teil(&rahmen(0x81, b"abcdefg")),
+            Ok(b"\x81\x07ab".to_vec())
+        );
         assert_eq!(s.teil(&rahmen(0x81, b"K")), Err(Abriss::Leck));
         let mut s = Rahmensperre::neu(&[]);
         assert_eq!(s.teil(&rahmen(0x81, b"ab")), Ok(b"\x81\x02ab".to_vec()));
+    }
+
+    #[test]
+    fn an_encoded_key_over_two_frames_tears_down() {
+        // KEY as Base64 (S0VZ), as hex in upper case and percent encoded, each cut over two frames of one message
+        for form in [&b"S0VZ"[..], b"4B4559", b"%4b%45%59"] {
+            let (a, b) = form.split_at(form.len() / 2);
+            let mut s = Rahmensperre::neu(&[KEY]);
+            assert!(s.teil(&rahmen(0x01, a)).is_ok());
+            assert_eq!(
+                s.teil(&rahmen(0x80, b)),
+                Err(Abriss::Leck),
+                "{}",
+                String::from_utf8_lossy(form)
+            );
+        }
     }
 
     #[test]

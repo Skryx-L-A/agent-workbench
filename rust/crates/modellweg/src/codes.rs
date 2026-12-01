@@ -31,6 +31,14 @@ pub enum Code {
     ZielFrist,
     /// The answer of the target carried the key.
     LeckGesperrt,
+    /// Entrance over TCP (section 17a.3, addendum E1): the platform service names another session for the peer of the
+    /// connection, or no run at all (`dienst.peer_unbekannt`). The connection is closed without an answer.
+    PeerFremdeSitzung,
+    /// Entrance over TCP: the platform service gave no answer to `peer` within 500 ms. Closed without an answer.
+    PeerFrist,
+    /// Entrance over TCP: the question `peer` failed (no pipe, a foreign owner, another error code, a line outside the
+    /// closed form, a peer that is no loopback address). Closed without an answer.
+    PeerFehler,
 }
 
 impl Code {
@@ -52,7 +60,20 @@ impl Code {
             Self::ZielNichtErreichbar => "mw.ziel_nicht_erreichbar",
             Self::ZielFrist => "mw.ziel_frist",
             Self::LeckGesperrt => "mw.leck_gesperrt",
+            Self::PeerFremdeSitzung => "mw.peer_fremde_sitzung",
+            Self::PeerFrist => "mw.peer_frist",
+            Self::PeerFehler => "mw.peer_fehler",
         }
+    }
+
+    /// Whether the entrance refuses with this code before the first byte, without any answer to the harness (section
+    /// 17a.3, addendum E1). The line then carries the status of the code, though no byte went out.
+    #[must_use]
+    pub fn ohne_antwort(self) -> bool {
+        matches!(
+            self,
+            Self::PeerFremdeSitzung | Self::PeerFrist | Self::PeerFehler
+        )
     }
 
     /// The HTTP status of the answer.
@@ -66,7 +87,10 @@ impl Code {
             Self::MethodeFalsch => 405,
             Self::ChunkedNichtUnterstuetzt | Self::LaengeFehlt => 411,
             Self::KoerperZuGross => 413,
-            Self::ModellNichtErlaubt => 403,
+            Self::ModellNichtErlaubt
+            | Self::PeerFremdeSitzung
+            | Self::PeerFrist
+            | Self::PeerFehler => 403,
             Self::ZielNichtErreichbar | Self::LeckGesperrt => 502,
             Self::ZielFrist => 504,
         }
@@ -92,6 +116,9 @@ impl Code {
             Self::ZielNichtErreichbar => "Ziel nicht erreichbar",
             Self::ZielFrist => "Ziel antwortet nicht",
             Self::LeckGesperrt => "Antwort des Ziels gesperrt",
+            Self::PeerFremdeSitzung => "Peer aus fremder Sitzung",
+            Self::PeerFrist => "Plattformdienst antwortet nicht",
+            Self::PeerFehler => "Peer nicht pruefbar",
         }
     }
 
@@ -151,5 +178,25 @@ mod tests {
         assert_eq!(Code::ZielFrist.text(), "Ziel antwortet nicht");
         assert_eq!(Code::ZielNichtErreichbar.status(), 502);
         assert_eq!(Code::ZielNichtErreichbar.text(), "Ziel nicht erreichbar");
+    }
+
+    /// The three codes of the entrance (section 17a.3, addendum E1): refusals with 403 in the line, no answer, fixed text.
+    #[test]
+    fn the_codes_of_the_entrance() {
+        let alle = [Code::PeerFremdeSitzung, Code::PeerFrist, Code::PeerFehler];
+        let namen: Vec<_> = alle.iter().map(|c| c.code()).collect();
+        assert_eq!(
+            namen,
+            ["mw.peer_fremde_sitzung", "mw.peer_frist", "mw.peer_fehler"]
+        );
+        for c in alle {
+            assert!(c.ohne_antwort());
+            assert_eq!(c.status(), 403);
+            assert_eq!(c.ergebnis(), "abgelehnt");
+            assert!(c.text().is_ascii());
+        }
+        assert_eq!(Code::PeerFremdeSitzung.text(), "Peer aus fremder Sitzung");
+        assert!(!Code::ModellNichtErlaubt.ohne_antwort());
+        assert!(!Code::Ausgelastet.ohne_antwort());
     }
 }
