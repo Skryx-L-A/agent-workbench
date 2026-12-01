@@ -98,7 +98,9 @@
 #      allein der Kontextwache: aus demselben Block liest auch die Chat-Ansicht (SPEC-V4 6.3).
 #      Die Wache zieht ihn nur heran, wenn via 'sessionFile' ist UND sie den Formatnamen kennt.
 #   Nothing readable at all: the pane is announced as BLIND once, on stdout, and skipped -- never
-#   silently ignored.
+#   silently ignored. Since 2026-12-01 (task) the announcement names the measured reason per
+#   source (status line, transcript search, process), and one finding per BLIND phase goes to the
+#   orchestrator over the inbox (nudge) and into the orchestrator-notified.log.
 # PRIVILEGIERTER MODUS (task, 18.11.2026). Die Wache laeuft immer als `/bin/bash -p <diese Datei> ...`:
 # -p liest weder BASH_ENV noch ENV und importiert keine Funktionen, SHELLOPTS, BASHOPTS, CDPATH oder GLOBIGNORE aus
 # der Umgebung. So kann eine geerbte Umgebung keinen Code in die Wache einschleusen. Jeder Startweg (--ensure, ein
@@ -1785,11 +1787,20 @@ tonum() {     # "109k" -> 109000 | "1.0M" -> 1000000 | "654" -> 654
 # both the figures and the bar (measured at 51 columns with a long project path). It does not care
 # about pane width -- but it is only used when the pane can be mapped to ONE session file without
 # guessing (see below), because a wrong number here is worse than none.
-transcript_load() {   # pane [name] -> "<percent> transcript" or nothing
+# DIAGNOSE (task, 01.12.2026): Mit CG_DIAG=1 schreibt transcript_load() statt
+# "nichts" eine Zeile "GRUND <text>" -- welcher Schritt der Suche gescheitert ist. Nur
+# announce_blind() setzt CG_DIAG; read_load() bleibt dadurch unveraendert. Anlass: am
+# 30.11./01.12. waren %4, %2 und %5 stundenlang BLIND, und das Protokoll nannte nur die
+# Pane-Groesse (200x49, also nicht die Ursache). Nach dem Neustart der Sitzungen war der
+# Grund nicht mehr messbar. Eine BLIND-Meldung nennt deshalb ab jetzt den gemessenen Grund.
+transcript_load() {   # pane [name] -> "<percent> transcript" or nothing (CG_DIAG=1: "GRUND <text>")
     local pid cwd name="${2:-}" wbpath=""
-    pid=$(tmux display -p -t "$1" '#{pane_pid}' 2>/dev/null) || return
-    cwd=$(tmux display -p -t "$1" '#{pane_current_path}' 2>/dev/null) || return
-    [[ -n "$pid" && -n "$cwd" ]] || return
+    pid=$(tmux display -p -t "$1" '#{pane_pid}' 2>/dev/null) || pid=""
+    cwd=$(tmux display -p -t "$1" '#{pane_current_path}' 2>/dev/null) || cwd=""
+    if [[ -z "$pid" || -z "$cwd" ]]; then
+        [[ "${CG_DIAG:-0}" == 1 ]] && echo "GRUND tmux nannte fuer $1 keine pane_pid ('$pid') oder kein pane_current_path ('$cwd')"
+        return
+    fi
     # DER SICHERE PFAD ZUERST (2026-08-19, Befund des Nutzers): pi-worker traegt
     # claudeSessionId + dir schon ein, sobald das Gespraech beginnt, und wb-state
     # loest daraus denselben Pfad auf, den announce_blind() unten laengst NENNT --
@@ -1799,12 +1810,19 @@ transcript_load() {   # pane [name] -> "<percent> transcript" or nothing
     # Gemessen: die Worker 'komm' und 'wache' galten deshalb als BLIND, obwohl die
     # Wache den Transkriptpfad in derselben Zeile schon nannte.
     [[ -n "$name" ]] && wbpath=$("$HOME/.local/bin/wb-state" worker-transcript "$name" 2>/dev/null)
-    /usr/bin/python3 - "$pid" "$cwd" "$HOME/.claude/projects" "$wbpath" "$1" "$HOME/.claude/sessions" <<'PY'
+    CG_DIAG="${CG_DIAG:-0}" /usr/bin/python3 - "$pid" "$cwd" "$HOME/.claude/projects" "$wbpath" "$1" "$HOME/.claude/sessions" <<'PY'
 import json, os, glob, re, subprocess, sys
 pane_pid, cwd, projects = sys.argv[1], sys.argv[2], sys.argv[3]
 explicit_path = sys.argv[4] if len(sys.argv) > 4 else ""
 pane_id = sys.argv[5] if len(sys.argv) > 5 else ""
 sessions_dir = sys.argv[6] if len(sys.argv) > 6 else ""
+diag = os.environ.get("CG_DIAG") == "1"
+
+def aus(grund):
+    # Ohne CG_DIAG bleibt die Ausgabe leer wie bisher; read_load() liest nur Zahlen.
+    if diag:
+        print("GRUND " + grund)
+    sys.exit(0)
 
 def cmdline(pid):
     try:
@@ -1900,16 +1918,38 @@ def sessions_json_session_id(pid, pane):
         for pfad in glob.glob(os.path.join(sessions_dir, "*.json")):
             d = lies(pfad)
             t = d.get("tmux") or ""
-            if t.endswith("." + pane) and d.get("sessionId"):
+            if t.endswith("." + pane) and d.get("sessionId") and lebt(d.get("pid")):
                 return d["sessionId"]
     return ""
 
-if not sid and cl:
-    sid = sessions_json_session_id(p, pane_id)
+# Eine liegengebliebene Datei einer beendeten Sitzung im selben Pane darf keine Zahl liefern
+# (task, 01.12.2026): seit dieser Abgleich auch ohne gefundenen Prozess laeuft, zaehlt
+# ueber das tmux-Feld nur eine Datei, deren pid noch lebt.
+def lebt(pid):
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 1:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+# task (01.12.2026): die Sitzungsdatei wird auch ohne gefundenen Claude-Prozess
+# gefragt. Ihr tmux-Feld nennt den Pane selbst; die Zuordnung haengt dann weder an der
+# Kommandozeile (ps) noch an der Prozesskette. Ohne Prozess gilt die PID des Panes.
+if not sid:
+    sid = sessions_json_session_id(p if cl else pane_pid, pane_id)
 if not sid and cl:
     sid = env_session_id(p)
 
 path = ""
+grund_pfad = ""
 if explicit_path and os.path.exists(explicit_path):
     path = explicit_path
 elif sid or cl:
@@ -1926,6 +1966,12 @@ elif sid or cl:
     proj = os.path.join(projects, re.sub(r"[^A-Za-z0-9-]", "-", cwd))
     if sid and os.path.exists(os.path.join(proj, sid + ".jsonl")):
         path = os.path.join(proj, sid + ".jsonl")           # --resume names the file exactly
+    elif sid and len(glob.glob(os.path.join(projects, "*", sid + ".jsonl"))) == 1:
+        # task (01.12.2026): die Sitzungskennung ist eindeutig, der Projektordner
+        # folgt aber dem cwd des PANES. Liegt die Datei unter einem anderen Ordner (Sitzung
+        # anderswo gestartet, Prozess-cwd gewechselt), findet sie die Kennung trotzdem.
+        # Genau ein Treffer zaehlt, sonst bleibt es bei der bisherigen Regel unten.
+        path = glob.glob(os.path.join(projects, "*", sid + ".jsonl"))[0]
     else:
         # No --resume: only safe when the folder holds exactly ONE session. Measured 2026-07-25:
         # four live workers shared one project folder, all files had the same mtime, and
@@ -1935,37 +1981,58 @@ elif sid or cl:
         cands = glob.glob(os.path.join(proj, "*.jsonl"))
         if len(cands) == 1:
             path = cands[0]
+        elif sid:
+            grund_pfad = ("Sitzungskennung %s gefunden, aber %s.jsonl liegt weder in %s noch genau einmal "
+                          "unter %s/*/" % (sid, sid, proj, projects))
+        else:
+            grund_pfad = ("keine Sitzungskennung (kein --resume in der Startzeile, keine Datei %s/<pid>.json "
+                          "und kein Eintrag mit tmux-Feld '*.%s') und %d .jsonl in %s, zwischen denen nicht "
+                          "geraten wird" % (sessions_dir, pane_id, len(cands), proj))
 if not path:
-    sys.exit(0)
+    if not grund_pfad:
+        grund_pfad = ("kein Claude-Prozess mit --model unter pane_pid %s (Startzeile '%s') und keine "
+                      "Sitzungskennung fuer %s" % (pane_pid, cmdline(pane_pid)[:120], pane_id))
+    aus(grund_pfad)
 
-# read from the END -- these files reach tens of megabytes
+# read from the END -- these files reach tens of megabytes.
+# task (01.12.2026): das Fenster waechst, bis ein usage-Eintrag darin steht. Gemessen
+# an den Transcripts von %2 und %5 am 01.12.: grosse attachment- und data-flow-records-Eintraege
+# fuellten die letzten 400000 Bytes mehrfach ganz (Abstand zur letzten usage 401132 bis 421048
+# Bytes), und die Quelle war dann stumm. Die Obergrenze 16 MB haelt einen Poll kurz.
+used = None
+rec_model = ""
+gelesen = 0
 try:
     size = os.path.getsize(path)
-    with open(path, "rb") as fh:
-        fh.seek(max(0, size - 400000))
-        chunk = fh.read().decode("utf-8", "replace")
-except Exception:
-    sys.exit(0)
-lines = chunk.split("\n")[1:] if size > 400000 else chunk.split("\n")
-
-used = None
-for line in reversed(lines):
-    line = line.strip()
-    if not line:
-        continue
-    try:
-        rec = json.loads(line)
-    except Exception:
-        continue
-    u = (rec.get("message") or {}).get("usage") or rec.get("usage")
-    if isinstance(u, dict) and (u.get("input_tokens") or u.get("cache_read_input_tokens")):
-        used = ((u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0)
-                + (u.get("cache_creation_input_tokens") or 0))
-        break
+    for fenster in (400000, 2000000, 8000000, 16000000):
+        with open(path, "rb") as fh:
+            fh.seek(max(0, size - fenster))
+            chunk = fh.read().decode("utf-8", "replace")
+        gelesen = min(size, fenster)
+        lines = chunk.split("\n")[1:] if size > fenster else chunk.split("\n")
+        for line in reversed(lines):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except Exception:
+                continue
+            u = (rec.get("message") or {}).get("usage") or rec.get("usage")
+            if isinstance(u, dict) and (u.get("input_tokens") or u.get("cache_read_input_tokens")):
+                used = ((u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0)
+                        + (u.get("cache_creation_input_tokens") or 0))
+                rec_model = str((rec.get("message") or {}).get("model") or "")
+                break
+        if used is not None or size <= fenster:
+            break
+except Exception as e:
+    aus("%s nicht lesbar (%s)" % (path, type(e).__name__))
 if used is None:
-    sys.exit(0)
+    aus("%s: kein usage-Eintrag in den letzten %d Bytes" % (path, gelesen))
 
-ctx = 200000 if "haiku" in model else 1000000
+# Ohne gefundenen Prozess fehlt das Modell der Startzeile; dann nennt es der Eintrag selbst.
+ctx = 200000 if "haiku" in (model or rec_model) else 1000000
 print("%d transcript" % (used * 100 // ctx))
 PY
 }
@@ -2378,7 +2445,7 @@ liste_ohne() {  # <liste> <element> -> Liste ohne genau dieses Element
 }
 
 announce_blind() {   # say it ONCE per pane instead of silently never warning
-    local pane="$1" label="$2" is_worker="${3:-0}" msg tpath groesse laeuft
+    local pane="$1" label="$2" is_worker="${3:-0}" msg tpath groesse laeuft grund befund
     liste_hat "$blind" "$pane" && return
     liste_hat "$kein_agent" "$pane" && return
     # KEIN AGENT, KEINE FRAGE (2026-08-26). Zwei Bedingungen zusammen, nicht eine:
@@ -2466,8 +2533,55 @@ announce_blind() {   # say it ONCE per pane instead of silently never warning
     if [ -n "$HSESS" ] && [ -z "$HWIN" ]; then
         msg="$msg Harness '$HID' hat eine lesbare Sitzungsquelle (session), aber das Modell dieses Panes kein contextWindow in der Registry — ohne Nenner wird aus der Tokenzahl KEINE Prozentzahl geraten. contextWindow am Modell nachtragen."
     fi
+    # DER GEMESSENE GRUND (task, 01.12.2026). Bis hierhin nennt die Meldung Schwellen
+    # und Wege, aber nicht, was DIESER Pane gerade zeigt. Am 30.11./01.12. standen %4, %2 und %5
+    # bei 200x49 stundenlang auf BLIND; nach dem Neustart der Sitzungen war nicht mehr zu messen,
+    # welche Quelle woran scheiterte. Deshalb steht hier je Quelle der Befund im Moment der Meldung.
+    grund="$(blind_gruende "$pane" "$label" "$is_worker")"
+    msg="$msg Gemessene Gruende: $grund"
     echo "$msg"
     blind="$(liste_mit "$blind" "$pane")"
+    # ALS BEFUND ZUSTELLEN, nicht nur ins Protokoll (task): ein blinder Pane bekommt bei
+    # 75 % keine Warnung, und das Protokoll liest niemand rechtzeitig. Der Weg ist derselbe wie fuer
+    # die anderen Befunde dieser Wache (nudge an den Orchestrator, weckend, dazu log_orch_notify).
+    # Einmal je BLIND-Phase: die Wiederholung alle BLIND_WIEDERHOLUNG Polls bleibt im Protokoll;
+    # neu zugestellt wird erst, wenn der Pane zwischendurch wieder lesbar war.
+    if ! liste_hat "$blind_gemeldet" "$pane"; then
+        blind_gemeldet="$(liste_mit "$blind_gemeldet" "$pane")"
+        # Ohne Zitat der Pane-Zeile: Pane-Inhalt ist fremder Text, und ein zitierter Befund oder eine
+        # zitierte Fertigmeldung erschiene im Orchestrator ein zweites Mal (gemessen in
+        # test-context-guard-fertigmeldung.sh und -postfach.sh). Das Zitat steht im Wachenprotokoll.
+        befund="KONTEXTWACHE BLIND (automatisch): $label ($pane, ${groesse:-Groesse unbekannt}) wird NICHT ueberwacht; bei $( [ "$is_worker" = 1 ] && echo "${WARN_PCT:-?}" || echo "${ORCH_PCT:-?}") % kommt fuer diesen Pane KEINE Warnung, bis eine Quelle wieder lesbar ist. Gemessen: $(printf '%s' "$grund" | sed -E "s/; letzte nichtleere Zeile: '.*'\. Transcript:/; die letzte nichtleere Zeile steht im Wachenprotokoll. Transcript:/") Die Wache hat nichts getippt."
+        log_orch_notify "$befund"
+        if (( ! WORKERS_ONLY )); then
+            nudge "$ORCH" "$befund" 1 >/dev/null \
+                || echo "$(date +%H:%M) context-guard: BLIND-Befund fuer $pane NICHT zugestellt; er steht in $ORCH_NOTIFY_LOG." >&2
+        fi
+    fi
+}
+
+blind_gruende() {   # <pane> <label> <is_worker> -> ein Satz je Quelle, gemessen im Moment des Aufrufs
+    local pane="$1" label="$2" is_worker="${3:-0}" cap letzte paar balken t ppid pcmd
+    cap="$(tmux capture-pane -p -t "$pane" 2>/dev/null)" || cap=""
+    if [[ -z "$cap" ]]; then
+        printf 'Statuszeile: capture-pane lieferte nichts.'
+    else
+        paar="$(printf '%s\n' "$cap" | tail -15 | grep -oE '[0-9]+(\.[0-9]+)?[kKmM]?/[0-9]+(\.[0-9]+)?[kKmM]' | tail -1)"
+        balken="$(printf '%s\n' "$cap" | tail -15 | grep -oE '[▓░]{6,12}' | tail -1)"
+        letzte="$(printf '%s\n' "$cap" | grep -v '^[[:space:]]*$' | tail -1 | LC_ALL=C tr -d '\000-\037\177' | sed -E 's/[[:space:]]+/ /g; s/^ //' | cut -c1-160)"
+        printf "Statuszeile: in den letzten 15 Zeilen %s Zahlenpaar und %s Balken; letzte nichtleere Zeile: '%s'." \
+            "$([[ -n "$paar" ]] && echo "ein ($paar, aber nicht in der Form der Statuszeile)" || echo kein)" \
+            "$([[ -n "$balken" ]] && echo ein || echo kein)" "$letzte"
+    fi
+    ppid="$(tmux display -p -t "$pane" '#{pane_pid}' 2>/dev/null)"
+    pcmd="$(tmux display -p -t "$pane" '#{pane_current_command}' 2>/dev/null)"
+    t="$(CG_DIAG=1 transcript_load "$pane" "$([[ "$is_worker" == 1 ]] && printf '%s' "$label")")"
+    case "$t" in
+        "GRUND "*) t="${t#GRUND }" ;;
+        "")        t="keine Auskunft der Suche" ;;
+        *)         t="liefert beim Nachmessen '$t' (die Quelle schwankt; der naechste Poll liest sie wieder)" ;;
+    esac
+    printf ' Transcript: %s. Prozess: pane_pid %s, Vordergrund %s.' "$t" "${ppid:-?}" "${pcmd:-?}"
 }
 
 announce_session_wartet() {  # Codex-Datei ist eindeutig, aber erster token_count fehlt noch
@@ -3405,6 +3519,30 @@ KONTO_FAELLIG="$HOME/.claude/workbench/konto-fortsetzung.faellig"
 KONTO_VORWECHSEL_MAX_S="${KONTO_VORWECHSEL_MAX_S:-3900}"
 [[ "$KONTO_VORWECHSEL_MAX_S" =~ ^[0-9]+$ ]] || KONTO_VORWECHSEL_MAX_S=3900
 konto_vorwechsel_marke() { printf '%s/%s.vorwechsel' "$KONTO_DIR" "$(sanitize_name "$1")"; }
+# DIE ANFORDERUNG AN DEN ORCHESTRATOR BLEIBT EINE FRAGE MIT ANTWORT (task, 01.12.2026).
+# Vorfall %4 (Vault): 13:49 "erst Kompaktierung angefordert", die Meldung lag nur in der Datei-Inbox
+# und weckte nicht. Die Sitzung setzte den Sentinel erst 14:49; im selben Poll antwortete wb-konto
+# "halt" (Frist 60 min), und `warned` hatte der Rearm bei 42 % Last laengst geleert. Ergebnis:
+# "Sentinel ohne eigene Warnung -- ignoriert", keine Kompaktierung, kein Wechsel. Diese Marke haelt
+# den Zeitpunkt der Anforderung fest. Ein Sentinel, der danach entsteht, zaehlt als Antwort, egal ob
+# `warned` noch steht, ob die Last lesbar ist (BLIND) und ob wb-konto inzwischen "halt" sagte.
+# Sie verfaellt nach KONTO_ANFRAGE_MAX_S (Vorgabe 8 h, wie die Vormerkung in wb-konto).
+KONTO_ANFRAGE_MAX_S="${KONTO_ANFRAGE_MAX_S:-28800}"
+[[ "$KONTO_ANFRAGE_MAX_S" =~ ^[0-9]+$ ]] || KONTO_ANFRAGE_MAX_S=28800
+konto_anfrage_marke() { printf '%s/orchestrator.kompakt-anfrage' "$KONTO_DIR"; }
+konto_anfrage_beantwortet() {   # <sentinelpfad> -> 0, wenn er nach einer offenen Anforderung von wb-konto entstand
+    local m seit
+    m="$(konto_anfrage_marke)"
+    [[ -f "$m" && -f "$1" ]] || return 1
+    seit="$(tr -dc '0-9' <"$m" 2>/dev/null | head -c 12)"
+    [[ -n "$seit" ]] || { rm -f "$m"; return 1; }
+    if (( $(date +%s) - seit > KONTO_ANFRAGE_MAX_S )); then
+        rm -f "$m"
+        echo "$(date +%H:%M) orchestrator ($ORCH): Kompaktierungsanforderung von wb-konto nach ${KONTO_ANFRAGE_MAX_S}s ohne Sentinel verfallen."
+        return 1
+    fi
+    (( $(mtime "$1") >= seit ))
+}
 konto_zustellung_marke() { printf '%s/%s.vorwechsel-zustellung' "$KONTO_DIR" "$(sanitize_name "$1")"; }
 konto_nachwechsel_offen() {   # <name> -> 0, solange nach einem Limitwechsel die Kompaktierung (oder ihre Zustellung) aussteht
     local z
@@ -3463,6 +3601,7 @@ konto_vorwechsel_starten() {   # <pane> <name> <text von wb-konto> [nach]
     if [[ "$pane" == "$ORCH" ]]; then
         nudge "$ORCH" "KONTOWECHSEL (automatisch, wb-konto): $text. $warum Sichere Dein Wissen wie bei der Kontextwarnung: (1) SESSION-STATE.md im Projekt aktualisieren. (2) Vault-Notiz im Projekt-Branch aktualisieren und committen. (3) DANN 'touch ${SENTINEL}' ausfuehren. Ich kompaktiere Dich danach und schicke den Weiterarbeiten-Prompt; $folgt." 1 >/dev/null || {
             konto_zustellung_vormerken "$pane" "$name" "$text" "${4:-vor}"; return 1; }
+        printf '%s\n' "$(date +%s)" >"$(konto_anfrage_marke)"
     else
         ziel="$(handoff_candidates "$pane" "$name" | head -1)"
         [[ -n "$ziel" ]] || ziel="$PROJECT/HANDOFF-${name}.md"
@@ -3507,6 +3646,7 @@ check_konto_budget() {   # <pane> <name> -> ruft wb-konto budget hoechstens alle
     case "$art" in
         gewechselt)
             rm -f "$(konto_vorwechsel_marke "${name:-$pane}")" "$(konto_zustellung_marke "${name:-$pane}")"
+            [[ "$pane" == "$ORCH" ]] && rm -f "$(konto_anfrage_marke)"
             echo "$(date +%H:%M) ${name:-$pane} ($pane) Zugende -> wb-konto budget: $antwort"
             log_orch_notify "KONTOWECHSEL (Budget): $text"
             ;;
@@ -3527,6 +3667,7 @@ check_konto_budget() {   # <pane> <name> -> ruft wb-konto budget hoechstens alle
             rm -f "$(konto_vorwechsel_marke "${name:-$pane}")" \
                   "$MAHNUNG_DIR/$(sanitize_name "$name")" "$MAHNUNG_DIR/$(sanitize_name "$name").still" \
                   "$(konto_zustellung_marke "${name:-$pane}")"
+            [[ "$pane" == "$ORCH" ]] && rm -f "$(konto_anfrage_marke)"
             echo "$(date +%H:%M) ${name:-$pane} ($pane) Zugende -> wb-konto budget: $antwort"
             log_orch_notify "KONTOWECHSEL fortgesetzt: $text"
             ;;
@@ -3980,6 +4121,7 @@ kompakt_karenz=0
 kompakt_vorher=-1
 kompakt_nachher=-1
 blind=""     # panes we cannot read at all -- announced once, never silently ignored
+blind_gemeldet=""   # BLIND-Befund zugestellt (task); geleert erst, wenn der Pane wieder lesbar ist
 # Eindeutiger Codex-Rollout vor seinem ersten abgeschlossenen Modellzug. Das ist
 # keine Messung und wird deshalb nicht als 0 % ausgegeben; die Wache liest ihn
 # weiter und nennt ihn auch nicht faelschlich BLIND.
@@ -4349,6 +4491,7 @@ while true; do
         if (( pct == -2 )); then announce_session_wartet "$pane" "$name"; continue; fi
         if (( pct < 0 )); then announce_blind "$pane" "$name" 1; continue; fi
         blind="$(liste_ohne "$blind" "$pane")"
+        blind_gemeldet="$(liste_ohne "$blind_gemeldet" "$pane")"
         wartet_session="$(liste_ohne "$wartet_session" "$pane")"
 
         # Anschluss nach dem Kompaktieren (2026-09-03, siehe ANSCHLUSS_DIR/Vorfall
@@ -4611,8 +4754,13 @@ while true; do
                 if [[ "$sentinel_hit" == "$SENTINEL_OLD" ]]; then
                     compact_orchestrator "Sentinel $sentinel_hit" "$SENTINEL_OLD"
                 else
-                    compact_orchestrator "Sentinel $sentinel_hit"
+                    compact_orchestrator "Sentinel $sentinel_hit" && rm -f "$(konto_anfrage_marke)"
                 fi
+            elif [[ "$sentinel_hit" == "$SENTINEL" ]] && konto_anfrage_beantwortet "$SENTINEL"; then
+                # Antwort auf die Kompaktierungsanforderung von wb-konto (siehe konto_anfrage_marke).
+                _cg_seit="$(tr -dc '0-9' <"$(konto_anfrage_marke)" | head -c 12)"
+                echo "$(date +%H:%M) orchestrator ($ORCH): Sentinel nach der Kompaktierungsanforderung von wb-konto ($(date -r "$_cg_seit" +%H:%M 2>/dev/null || date -d "@$_cg_seit" +%H:%M 2>/dev/null)) -- zaehlt als Antwort, auch ohne laufende Kontextwarnung (Last ${pct}% ${src})."
+                compact_orchestrator "Sentinel $sentinel_hit (Kontowechsel)" && rm -f "$(konto_anfrage_marke)"
             else
                 echo "$(date +%H:%M) orchestrator ($ORCH): Sentinel ohne eigene Warnung — ignoriert."
             fi
@@ -4622,6 +4770,7 @@ while true; do
             announce_blind "$ORCH" "orchestrator"
         else
             blind="$(liste_ohne "$blind" "$ORCH")"
+            blind_gemeldet="$(liste_ohne "$blind_gemeldet" "$ORCH")"
             wartet_session="$(liste_ohne "$wartet_session" "$ORCH")"
             if (( pct < ORCH_PCT - ORCH_REARM_GAP )); then
                 warned="$(liste_ohne "$warned" "$ORCH")"
