@@ -15,9 +15,10 @@ use crate::sid::Sid;
 /// handle; the starter does so as the person before step 6d, never the agent in the container.
 ///
 /// # Errors
-/// [`Fehler::Form`] when `endpfad` has not the form of a Windows path ([`windows_pfad`]) or is a drive root (no work folder).
+/// [`Fehler::Form`] when `endpfad` has not the form of a Windows path ([`windows_pfad`]); the form has no drive root alone (no
+/// work folder).
 pub fn ordner_schluessel(endpfad: &str) -> Result<String, Fehler> {
-    if !windows_pfad(endpfad) || endpfad.len() == 3 {
+    if !windows_pfad(endpfad) {
         return Err(Fehler::Form);
     }
     let bytes: Vec<u8> = endpfad.encode_utf16().flat_map(u16::to_le_bytes).collect();
@@ -148,8 +149,8 @@ mod tests {
     }
 
     /// The test vector of the contract (`rust/spec/windows-einschluss/fallregel.txt`): each line with a key gives exactly that
-    /// key; each refused line has no key and no path form. The one exception of the form is the drive root `C:\`, which
-    /// `windows_pfad` allows for the parents of a work folder; `ordner_schluessel` refuses it.
+    /// key; each refused line has no key and no path form, the drive root `C:\` included (the calls by path still open it as a
+    /// parent of a work folder, `pfad::pfad_oder_wurzel`).
     #[test]
     fn testvektor_des_vertrags() {
         const VEKTOR: &str = include_str!("../../../spec/windows-einschluss/fallregel.txt");
@@ -177,15 +178,11 @@ mod tests {
                     "line {}: {pfad:?}",
                     nr + 1
                 );
-                assert!(
-                    windows_pfad(&pfad) == (pfad == r"C:\"),
-                    "line {}: {pfad:?}",
-                    nr + 1
-                );
+                assert!(!windows_pfad(&pfad), "line {}: {pfad:?}", nr + 1);
                 ohne += 1;
             }
         }
-        assert_eq!((mit, ohne), (22, 10), "the lines of the vector");
+        assert_eq!((mit, ohne), (22, 16), "the lines of the vector");
     }
 
     /// The string value of the key `feld` of one JSON line of the vector (flat object, string values). Escapes: `\\`, `\"`,

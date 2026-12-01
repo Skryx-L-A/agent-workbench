@@ -297,7 +297,14 @@ pub(crate) fn liste_bauen<'a>(
 /// with full access (handed down for a folder), no group and no SACL (the system takes the primary group of the token).
 pub(crate) fn eigene_beschreibung(eigen: &Sid, art: Art) -> Vec<u8> {
     let eintrag = eintrag_bauen(eigen, ALLES, eigen_flags(art));
-    let acl = liste_bauen(ACL_REVISION, [eintrag.as_slice()]).unwrap_or_default();
+    geschuetzte_beschreibung(eigen, &[eintrag])
+}
+
+/// A self-relative descriptor with the owner `eigen` and a protected list of the entries `eintraege` (each already in its
+/// bytes), no group and no SACL. Entries past the size of an `ACL` give a descriptor without the body of its list, which the
+/// system refuses (fail closed).
+pub(crate) fn geschuetzte_beschreibung(eigen: &Sid, eintraege: &[Vec<u8>]) -> Vec<u8> {
+    let acl = liste_bauen(ACL_REVISION, eintraege.iter().map(Vec::as_slice)).unwrap_or_default();
     let besitzer = KOPF_SD;
     let dacl = KOPF_SD + eigen.bytes().len();
     let steuerung = SE_SELF_RELATIVE | SE_DACL_PRESENT | SE_DACL_PROTECTED;

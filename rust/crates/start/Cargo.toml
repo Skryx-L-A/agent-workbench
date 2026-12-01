@@ -10,12 +10,12 @@ publish.workspace = true
 path = "src/lib.rs"
 
 # einstellungen: the settings file, its typed view and the strict JSON reader (shared with contract 1).
-# einschluss: only the rule for a Windows path (`konfig_windows::windows_pfad`), so that the enclosure file and the start
-# file under Windows hold one rule (contract windows-einschluss, "Windows-Pfad in der Startdatei").
+# winpfad: only the rule for a Windows path (`ist_windows_pfad`), so that the enclosure file, the start file under Windows
+# and winsys hold one rule (contract windows-einschluss, "Windows-Pfad in der Startdatei" and "eine Stelle der Pfadregel").
 # serde_json is used only by the outside tests, which read the case files of rust/spec/start.
 [dependencies]
 einstellungen = { path = "../einstellungen" }
-einschluss = { path = "../einschluss" }
+winpfad = { path = "../winpfad" }
 
 [dev-dependencies]
 serde_json = "1"

@@ -6,6 +6,7 @@
 //! decision falls in those pure functions; this module only calls the system and copies.
 
 use std::fs::{File, OpenOptions};
+use std::net::{SocketAddr, TcpListener};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::{
@@ -19,20 +20,23 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{
-    ERROR_ALREADY_EXISTS, ERROR_BROKEN_PIPE, ERROR_FILE_EXISTS, ERROR_FILE_NOT_FOUND,
-    ERROR_INSUFFICIENT_BUFFER, ERROR_IO_PENDING, ERROR_MORE_DATA, ERROR_NO_DATA, ERROR_NOT_FOUND,
-    ERROR_PATH_NOT_FOUND, ERROR_PIPE_BUSY, ERROR_PIPE_NOT_CONNECTED, ERROR_UNTRUSTED_MOUNT_POINT,
-    GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE, INVALID_HANDLE_VALUE, LocalFree,
+    CompareObjectHandles, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_BROKEN_PIPE,
+    ERROR_FILE_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_HANDLE,
+    ERROR_IO_PENDING, ERROR_MORE_DATA, ERROR_NO_DATA, ERROR_NOT_FOUND, ERROR_PATH_NOT_FOUND,
+    ERROR_PIPE_BUSY, ERROR_PIPE_NOT_CONNECTED, ERROR_UNTRUSTED_MOUNT_POINT, GENERIC_READ,
+    GENERIC_WRITE, GetLastError, HANDLE, INVALID_HANDLE_VALUE, LocalFree, WAIT_ABANDONED,
     WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows_sys::Win32::Globalization::{CSTR_EQUAL, CompareStringOrdinal};
 use windows_sys::Win32::Networking::WinSock::{
-    AF_UNIX, INVALID_SOCKET, SD_BOTH, SO_RCVTIMEO, SO_SNDTIMEO, SOCK_STREAM, SOCKADDR_UN,
-    SOL_SOCKET, WSA_FLAG_NO_HANDLE_INHERIT, WSA_FLAG_OVERLAPPED, WSADATA, WSAETIMEDOUT,
-    WSAGetLastError, WSASocketW, WSAStartup, connect, recv, send, setsockopt, shutdown,
+    AF_INET, AF_INET6, AF_UNIX, IN_ADDR, IN_ADDR_0, IN6_ADDR, IN6_ADDR_0, INVALID_SOCKET,
+    IPPROTO_IPV6, IPPROTO_TCP, IPV6_V6ONLY, SD_BOTH, SO_EXCLUSIVEADDRUSE, SO_RCVTIMEO, SO_SNDTIMEO,
+    SOCK_STREAM, SOCKADDR, SOCKADDR_IN, SOCKADDR_IN6, SOCKADDR_IN6_0, SOCKADDR_UN, SOL_SOCKET,
+    WSA_FLAG_NO_HANDLE_INHERIT, WSA_FLAG_OVERLAPPED, WSADATA, WSAETIMEDOUT, WSAGetLastError,
+    WSASocketW, WSAStartup, bind, connect, getsockopt, listen, recv, send, setsockopt, shutdown,
 };
 use windows_sys::Win32::Security::Authorization::{
-    GetSecurityInfo, SE_FILE_OBJECT, SE_KERNEL_OBJECT, SetSecurityInfo,
+    GetSecurityInfo, SE_FILE_OBJECT, SE_KERNEL_OBJECT, SE_WINDOW_OBJECT, SetSecurityInfo,
 };
 use windows_sys::Win32::Security::Isolation::{
     CreateAppContainerProfile, DeleteAppContainerProfile, DeriveAppContainerSidFromAppContainerName,
@@ -41,7 +45,7 @@ use windows_sys::Win32::Security::{
     DACL_SECURITY_INFORMATION, FreeSid, GetLengthSid, GetSecurityDescriptorLength,
     GetTokenInformation, IsValidSid, LookupAccountNameW, OWNER_SECURITY_INFORMATION,
     PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES,
-    SID_NAME_USE, SetKernelObjectSecurity, TOKEN_QUERY, TokenUser,
+    SID_NAME_USE, SetKernelObjectSecurity, SetUserObjectSecurity, TOKEN_QUERY, TokenUser,
     UNPROTECTED_DACL_SECURITY_INFORMATION,
 };
 use windows_sys::Win32::Storage::FileSystem::{
@@ -64,15 +68,22 @@ use windows_sys::Win32::System::JobObjects::{
     QueryInformationJobObject, SetInformationJobObject,
 };
 use windows_sys::Win32::System::Pipes::WaitNamedPipeW;
+use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+use windows_sys::Win32::System::StationsAndDesktops::{
+    CloseDesktop, CloseWindowStation, DESKTOP_READOBJECTS, DESKTOP_WRITEOBJECTS,
+    GetProcessWindowStation, GetThreadDesktop, GetUserObjectInformationW, OpenDesktopW,
+    OpenWindowStationW, UOI_NAME,
+};
 use windows_sys::Win32::System::Threading::{
-    CREATE_SUSPENDED, CreateEventW, GetCurrentProcess, OpenProcessToken, OpenThread, ResumeThread,
+    CREATE_SUSPENDED, CreateEventW, CreateMutexW, GetCurrentProcess, GetCurrentProcessId,
+    GetCurrentThreadId, OpenProcessToken, OpenThread, ReleaseMutex, ResumeThread,
     THREAD_SUSPEND_RESUME, WaitForSingleObject,
 };
 
 use crate::freigabe::{self, Freigabe};
 use crate::liste::{self, Art, Sicherheit};
 use crate::{Fehler, Sid};
-use crate::{job, name, pfad, zeile, zeit};
+use crate::{job, name, pfad, sperre, zeile, zeit};
 
 // ---- Handles, errors, text ----------------------------------------------------------------------------------------------
 
@@ -90,6 +101,9 @@ fn os(code: u32) -> Fehler {
 // The codes of the translation are the codes of the system.
 const _: () = {
     use crate::fehler::win32;
+    assert!(win32::ERROR_ACCESS_DENIED == ERROR_ACCESS_DENIED);
+    assert!(win32::ERROR_INVALID_HANDLE == ERROR_INVALID_HANDLE);
+    assert!(win32::ERROR_INSUFFICIENT_BUFFER == ERROR_INSUFFICIENT_BUFFER);
     assert!(win32::ERROR_FILE_NOT_FOUND == ERROR_FILE_NOT_FOUND);
     assert!(win32::ERROR_PATH_NOT_FOUND == ERROR_PATH_NOT_FOUND);
     assert!(win32::ERROR_FILE_EXISTS == ERROR_FILE_EXISTS);
@@ -222,8 +236,16 @@ fn art_lesen(datei: &File) -> Result<(u32, bool), Fehler> {
     Ok((info.FileAttributes, platte))
 }
 
-/// Owner and access list of the open handle `datei`, read as a copy of its self-relative descriptor.
+/// Owner and access list of the open handle `datei`, read as a copy of its self-relative descriptor. Another writer can make the
+/// descriptor larger while the system reads it (`ERROR_INSUFFICIENT_BUFFER`, measured on the list of a window station); the
+/// read then runs anew, which takes the size anew, at most [`sperre::PUFFER_VERSUCHE`] times in all, and after that the error
+/// stays.
 pub(crate) fn sicherheit(griff: HANDLE, art: i32) -> Result<Sicherheit, Fehler> {
+    sperre::knapp_wiederholt(sperre::PUFFER_VERSUCHE, || sicherheit_einmal(griff, art))
+}
+
+/// One read of [`sicherheit`].
+fn sicherheit_einmal(griff: HANDLE, art: i32) -> Result<Sicherheit, Fehler> {
     let mut sd: PSECURITY_DESCRIPTOR = ptr::null_mut();
     // SAFETY: valid handle with READ_CONTROL; only the descriptor is asked for (owner and list lie inside it); it is freed
     // below with LocalFree, after its bytes are copied.
@@ -607,6 +629,175 @@ impl UnixKlient {
     }
 }
 
+// ---- Exclusive TCP listener -----------------------------------------------------------------------------------------------------
+
+/// A socket address in the form Winsock reads, built from a `SocketAddr` (no `unsafe`: unions are made, never read).
+enum Adresse {
+    V4(SOCKADDR_IN),
+    V6(SOCKADDR_IN6),
+}
+
+impl Adresse {
+    fn von(addr: &SocketAddr) -> Self {
+        match addr {
+            SocketAddr::V4(a) => Adresse::V4(SOCKADDR_IN {
+                sin_family: AF_INET,
+                sin_port: a.port().to_be(),
+                // the four bytes in network order, as they lie in memory
+                sin_addr: IN_ADDR {
+                    S_un: IN_ADDR_0 {
+                        S_addr: u32::from_ne_bytes(a.ip().octets()),
+                    },
+                },
+                sin_zero: [0; 8],
+            }),
+            SocketAddr::V6(a) => Adresse::V6(SOCKADDR_IN6 {
+                sin6_family: AF_INET6,
+                sin6_port: a.port().to_be(),
+                sin6_flowinfo: a.flowinfo(),
+                sin6_addr: IN6_ADDR {
+                    u: IN6_ADDR_0 {
+                        Byte: a.ip().octets(),
+                    },
+                },
+                Anonymous: SOCKADDR_IN6_0 {
+                    sin6_scope_id: a.scope_id(),
+                },
+            }),
+        }
+    }
+
+    fn familie(&self) -> i32 {
+        i32::from(match self {
+            Adresse::V4(_) => AF_INET,
+            Adresse::V6(_) => AF_INET6,
+        })
+    }
+
+    /// The pointer and the length in bytes of the whole structure, for `bind`.
+    fn roh(&self) -> (*const SOCKADDR, i32) {
+        match self {
+            Adresse::V4(a) => (
+                (&raw const *a).cast(),
+                i32::try_from(size_of::<SOCKADDR_IN>()).unwrap_or(0),
+            ),
+            Adresse::V6(a) => (
+                (&raw const *a).cast(),
+                i32::try_from(size_of::<SOCKADDR_IN6>()).unwrap_or(0),
+            ),
+        }
+    }
+}
+
+/// The raw value of a socket for the calls of Winsock.
+fn sockel_roh(s: &impl AsRawSocket) -> usize {
+    usize::try_from(s.as_raw_socket()).unwrap_or(INVALID_SOCKET)
+}
+
+/// A new TCP socket of the family `familie`, overlapped as `std` makes its sockets, and not inherited by children.
+fn tcp_sockel(familie: i32) -> Result<OwnedSocket, Fehler> {
+    winsock()?;
+    // SAFETY: plain values and a null protocol info: "If the lpProtocolInfo parameter is NULL, Winsock will utilize the first
+    // available transport-service provider that supports the requested combination of address family, socket type and protocol"
+    // (WSASocketW, learn.microsoft.com). The result is checked against INVALID_SOCKET before it is owned.
+    let s = unsafe {
+        WSASocketW(
+            familie,
+            SOCK_STREAM,
+            IPPROTO_TCP,
+            ptr::null(),
+            0,
+            WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT,
+        )
+    };
+    if s == INVALID_SOCKET {
+        return Err(Fehler::Os(wsa_fehler()));
+    }
+    // SAFETY: "If no error occurs, WSASocket returns a descriptor referencing the new socket" (WSASocketW,
+    // learn.microsoft.com): a new, valid socket that nothing else owns.
+    Ok(unsafe { OwnedSocket::from_raw_socket(s as u64) })
+}
+
+/// Sets the boolean option `name` of level `ebene` on `s`.
+fn schalter_setzen(s: &impl AsRawSocket, ebene: i32, name: i32, an: bool) -> Result<(), Fehler> {
+    let wert = i32::from(an).to_ne_bytes();
+    // SAFETY: valid socket; a BOOL as an int of 4 bytes that lives for the call: "To enable a Boolean option, the optval
+    // parameter points to a nonzero integer. ... The optlen parameter should be equal to sizeof(int) for Boolean options."
+    // (setsockopt, learn.microsoft.com).
+    if unsafe { setsockopt(sockel_roh(s), ebene, name, wert.as_ptr(), 4) } == 0 {
+        Ok(())
+    } else {
+        Err(Fehler::Os(wsa_fehler()))
+    }
+}
+
+/// Reads the boolean option `name` of level `ebene` of `s` back.
+fn schalter_lesen(s: &impl AsRawSocket, ebene: i32, name: i32) -> Result<bool, Fehler> {
+    let mut wert = [0_u8; 4];
+    let mut laenge: i32 = 4;
+    // SAFETY: valid socket; `wert` has 4 bytes and `laenge` says so; both live for the call: "The integer pointed to by optlen
+    // should originally contain the size of this buffer; on return, it will be set to the size of the value returned"
+    // (getsockopt, learn.microsoft.com).
+    if unsafe {
+        getsockopt(
+            sockel_roh(s),
+            ebene,
+            name,
+            wert.as_mut_ptr(),
+            &raw mut laenge,
+        )
+    } != 0
+    {
+        return Err(Fehler::Os(wsa_fehler()));
+    }
+    match laenge {
+        4 => Ok(i32::from_ne_bytes(wert) != 0),
+        1 => Ok(wert[0] != 0),
+        _ => Err(Fehler::Zurueckgelesen),
+    }
+}
+
+/// Binds `s` to `addr`.
+fn sockel_binden(s: &impl AsRawSocket, addr: &SocketAddr) -> Result<(), Fehler> {
+    let a = Adresse::von(addr);
+    let (zeiger, laenge) = a.roh();
+    // SAFETY: valid socket of the family of `a`; `zeiger` points at the whole structure of `laenge` bytes in `a`, which lives
+    // for the call: "Service providers are free to regard it as a pointer to a block of memory of size namelen" (bind,
+    // learn.microsoft.com).
+    if unsafe { bind(sockel_roh(s), zeiger, laenge) } == 0 {
+        Ok(())
+    } else {
+        Err(Fehler::Os(wsa_fehler()))
+    }
+}
+
+pub(crate) fn tcp_hoerer_exklusiv(addr: SocketAddr) -> Result<TcpListener, Fehler> {
+    crate::netz::loopback(&addr)?;
+    let s = tcp_sockel(Adresse::von(&addr).familie())?;
+    // "the optval parameter set to a boolean value of TRUE before the socket is bound" (Using SO_REUSEADDR and
+    // SO_EXCLUSIVEADDRUSE, learn.microsoft.com); read back, so that no bind runs without it
+    schalter_setzen(&s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, true)?;
+    if !schalter_lesen(&s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE)? {
+        return Err(Fehler::Zurueckgelesen);
+    }
+    if addr.is_ipv6() {
+        // `[::1]` only, never IPv4 through this socket (the default of Windows, set here all the same)
+        schalter_setzen(&s, IPPROTO_IPV6, IPV6_V6ONLY, true)?;
+        if !schalter_lesen(&s, IPPROTO_IPV6, IPV6_V6ONLY)? {
+            return Err(Fehler::Zurueckgelesen);
+        }
+    }
+    sockel_binden(&s, &addr)?;
+    // SAFETY: valid bound socket; a plain backlog (128, as `std` takes it).
+    if unsafe { listen(sockel_roh(&s), 128) } != 0 {
+        return Err(Fehler::Os(wsa_fehler()));
+    }
+    if !schalter_lesen(&s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE)? {
+        return Err(Fehler::Zurueckgelesen);
+    }
+    Ok(TcpListener::from(s))
+}
+
 // ---- Accounts ------------------------------------------------------------------------------------------------------------------
 
 /// A copy of the SID at `sid` (memory of the system), if it is valid.
@@ -660,9 +851,6 @@ pub(crate) fn konto_sid(konto: &str) -> Result<Sid, Fehler> {
 
 // ---- Control pipe ---------------------------------------------------------------------------------------------------------------
 
-/// The time limit of a line at the control pipe (contract windows-einschluss: "Lesefrist 3 s je Zeile").
-const STEUER_FRIST: Duration = Duration::from_secs(3);
-
 /// The owner of the kernel object of the open handle `griff`.
 fn besitzer_von(griff: HANDLE) -> Result<Option<Sid>, Fehler> {
     let mut sd: PSECURITY_DESCRIPTOR = ptr::null_mut();
@@ -696,31 +884,77 @@ fn besitzer_von(griff: HANDLE) -> Result<Option<Sid>, Fehler> {
     liste::beschreibung_lesen(&kopie).map(|s| s.besitzer)
 }
 
-/// One overlapped call on `h` and its end within `frist`. `start` starts the call with the given `OVERLAPPED`. When the limit
-/// passes, the call is cancelled and its end is still waited for, so that the `OVERLAPPED` and the buffer of the call are free
-/// when the function returns. `ERROR_MORE_DATA` (a message longer than the buffer) counts as data.
+/// How long the end of a cancelled call is still waited for, after its time limit has passed (review H7: before, this wait had
+/// no upper bound).
+const ABBRUCH_NACHFRIST: Duration = Duration::from_millis(200);
+
+/// An `OVERLAPPED` on the heap, from `Box::into_raw`. It is freed on drop; a value whose call may still be running is forgotten
+/// instead (`mem::forget`), so its memory stays for the system.
+struct Ueberlappung(*mut OVERLAPPED);
+
+impl Drop for Ueberlappung {
+    fn drop(&mut self) {
+        // SAFETY: the pointer came from `Box::into_raw` in `ueberlappt` and is freed only here, once. `ueberlappt` drops the
+        // value only when no call of the system uses it: the call did not start, or its event is set ("When the operation has
+        // completed, the handle is set to the signaled state", OVERLAPPED, learn.microsoft.com); otherwise it forgets it.
+        drop(unsafe { Box::from_raw(self.0) });
+    }
+}
+
+/// Whether an overlapped call writes the buffer out or reads into it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Richtung {
+    Schreiben,
+    Lesen,
+}
+
+/// One overlapped write or read on `h` with the buffer `puffer` and its end within `frist`; returns the bytes moved and the
+/// buffer. Buffer and `OVERLAPPED` lie on the heap and belong to the call. When the limit passes, the call is cancelled
+/// (`CancelIoEx`) and its end is waited for at most [`ABBRUCH_NACHFRIST`] more; the end is the event of the call, which the
+/// system sets only when the call has completed. Has it not ended then, buffer, `OVERLAPPED` and event are never freed
+/// (`mem::forget`), because the system may still write into them; the function returns all the same. So no wait of this function
+/// is without an upper bound. `ERROR_MORE_DATA` (a message longer than the buffer) counts as data.
 fn ueberlappt(
     h: HANDLE,
     frist: Duration,
-    start: impl FnOnce(*mut OVERLAPPED) -> i32,
-) -> Result<u32, Fehler> {
+    mut puffer: Vec<u8>,
+    richtung: Richtung,
+) -> Result<(u32, Vec<u8>), Fehler> {
+    let laenge = u32::try_from(puffer.len()).map_err(|_| Fehler::ZuLang)?;
     // SAFETY: an unnamed manual-reset event without security attributes; the handle goes into an OwnedHandle at once.
     let ereignis =
         besitzen(unsafe { CreateEventW(ptr::null(), 1, 0, ptr::null()) }).ok_or_else(letzter)?;
-    // SAFETY: OVERLAPPED is plain data; all zero is its initial state.
-    let mut ov: OVERLAPPED = unsafe { std::mem::zeroed() };
-    ov.hEvent = ereignis.as_raw_handle().cast();
-    let ovp = &raw mut ov;
-    if start(ovp) == 0 {
-        // SAFETY: no preconditions.
-        let e = unsafe { GetLastError() };
-        if e != ERROR_IO_PENDING {
-            return Err(ende_oder(e));
+    let e: HANDLE = ereignis.as_raw_handle().cast();
+    // all zero but the event: "Any unused members of this structure should always be initialized to zero before the structure
+    // is used in a function call" (OVERLAPPED, learn.microsoft.com); `Default` of windows-sys is all zero
+    let ov = Ueberlappung(Box::into_raw(Box::new(OVERLAPPED {
+        hEvent: e,
+        ..Default::default()
+    })));
+    let ovp = ov.0;
+    let gestartet = match richtung {
+        // SAFETY: `h` is a valid pipe handle opened with FILE_FLAG_OVERLAPPED; `puffer` holds `laenge` bytes on the heap and
+        // `ov` is a fresh OVERLAPPED on the heap with its own manual-reset event; both stay valid until the call has ended or
+        // are never freed (below): "The application must not free or reuse the OVERLAPPED structure associated with the
+        // canceled I/O operations until they have completed" (CancelIoEx, learn.microsoft.com).
+        Richtung::Schreiben => unsafe {
+            WriteFile(h, puffer.as_ptr(), laenge, ptr::null_mut(), ovp)
+        },
+        // SAFETY: as for the write; the system writes at most `laenge` bytes into `puffer`.
+        Richtung::Lesen => unsafe {
+            ReadFile(h, puffer.as_mut_ptr(), laenge, ptr::null_mut(), ovp)
+        },
+    };
+    if gestartet == 0 {
+        // SAFETY: no preconditions; read before any other call of this thread.
+        let code = unsafe { GetLastError() };
+        if code != ERROR_IO_PENDING {
+            // the call did not start, so nothing uses `ov` or `puffer`
+            return Err(ende_oder(code));
         }
     }
-    // SAFETY: waits on our own event.
-    let w = unsafe { WaitForSingleObject(ereignis.as_raw_handle().cast(), zeit::millis(frist)) };
-    let mut n = 0_u32;
+    // SAFETY: waits on our own event, which lives in `ereignis` for the call; the limit is at least 1 ms and never INFINITE.
+    let w = unsafe { WaitForSingleObject(e, zeit::millis(frist)) };
     if w != WAIT_OBJECT_0 {
         // the error of the wait, read before the calls below overwrite it
         let fehler = if w == WAIT_TIMEOUT {
@@ -728,22 +962,32 @@ fn ueberlappt(
         } else {
             letzter()
         };
-        // SAFETY: cancels our own pending call and waits for its end, so `ov` and the buffer are no longer used afterwards.
-        unsafe {
-            CancelIoEx(h, ovp);
-            GetOverlappedResult(h, ovp, &raw mut n, 1);
+        // SAFETY: `ovp` names our own pending call on `h`; the call only asks for its cancellation: "The CancelIoEx function does
+        // not wait for all canceled operations to complete" (CancelIoEx, learn.microsoft.com). A failure (ERROR_NOT_FOUND: it
+        // has ended already) changes nothing below, because the end is read from the event.
+        unsafe { CancelIoEx(h, ovp) };
+        // SAFETY: waits on our own event, bounded: "When the operation has completed, the handle is set to the signaled state"
+        // (OVERLAPPED, member hEvent, learn.microsoft.com).
+        let beendet =
+            unsafe { WaitForSingleObject(e, zeit::millis(ABBRUCH_NACHFRIST)) } == WAIT_OBJECT_0;
+        if !beendet {
+            // The call may still write into `puffer` and `ov` and set the event: all three stay allocated for good.
+            std::mem::forget(puffer);
+            std::mem::forget(ov);
+            std::mem::forget(ereignis);
         }
         return Err(fehler);
     }
-    // SAFETY: the call started with `ov` has ended (its event is set); this reads its result.
+    let mut n = 0_u32;
+    // SAFETY: the call started with `ov` has ended (its event is set); this reads its result without waiting (bWait FALSE).
     if unsafe { GetOverlappedResult(h, ovp, &raw mut n, 0) } == 0 {
         // SAFETY: no preconditions.
-        let e = unsafe { GetLastError() };
-        if e != ERROR_MORE_DATA {
-            return Err(ende_oder(e));
+        let code = unsafe { GetLastError() };
+        if code != ERROR_MORE_DATA {
+            return Err(ende_oder(code));
         }
     }
-    Ok(n)
+    Ok((n, puffer))
 }
 
 /// The end of the connection is [`Fehler::Ende`], every other error stays.
@@ -759,13 +1003,14 @@ pub(crate) fn steuer_anfrage(
     pipe: &str,
     besitzer: &Sid,
     anfrage: &[u8],
+    ende: Instant,
 ) -> Result<Vec<u8>, Fehler> {
     if !pfad::pipe_name_gut(pipe) {
         return Err(Fehler::Form);
     }
     let zeile = zeile::anfrage_zeile(anfrage)?;
     let name = breit(pipe)?;
-    let ende = Instant::now() + STEUER_FRIST;
+    zeit::rest(ende).ok_or(Fehler::Frist)?;
     let griff = loop {
         // SAFETY: `name` ends with NUL; no security attributes; with SECURITY_SQOS_PRESENT the server may only identify the
         // caller, never act as it. The handle goes into an OwnedHandle at once.
@@ -800,27 +1045,18 @@ pub(crate) fn steuer_anfrage(
     let mut rest = zeile.as_slice();
     while !rest.is_empty() {
         let bleibt = zeit::rest(ende).ok_or(Fehler::Frist)?;
-        let laenge = u32::try_from(rest.len()).unwrap_or(u32::MAX);
-        let daten = rest.as_ptr();
-        // SAFETY: the data outlive the call, because `ueberlappt` waits for its end.
-        let n = ueberlappt(h, bleibt, |ov| unsafe {
-            WriteFile(h, daten, laenge, ptr::null_mut(), ov)
-        })? as usize;
+        let (n, _) = ueberlappt(h, bleibt, rest.to_vec(), Richtung::Schreiben)?;
+        let n = n as usize;
         if n == 0 || n > rest.len() {
             return Err(Fehler::Ende);
         }
         rest = &rest[n..];
     }
     let mut leser = zeile::Leser::default();
-    let mut stueck = [0_u8; 512];
     loop {
         let bleibt = zeit::rest(ende).ok_or(Fehler::Frist)?;
-        let laenge = u32::try_from(stueck.len()).unwrap_or(0);
-        let ziel = stueck.as_mut_ptr();
-        // SAFETY: the buffer outlives the call, because `ueberlappt` waits for its end.
-        let n = ueberlappt(h, bleibt, |ov| unsafe {
-            ReadFile(h, ziel, laenge, ptr::null_mut(), ov)
-        })? as usize;
+        let (n, stueck) = ueberlappt(h, bleibt, vec![0_u8; 512], Richtung::Lesen)?;
+        let n = n as usize;
         if n == 0 || n > stueck.len() {
             return Err(Fehler::Ende);
         }
@@ -996,6 +1232,251 @@ pub(crate) fn freigaben(
     Ok(())
 }
 
+// ---- Lock of the window grant per session -----------------------------------------------------------------------------------
+
+/// The lock of the window grant, owned by the thread that took it. Dropping it releases the mutex and closes the handle, also
+/// on every error after it was taken. Not `Send`: only the owning thread can release a mutex.
+struct Sperre {
+    h: OwnedHandle,
+    _faden: std::marker::PhantomData<*const ()>,
+}
+
+impl Drop for Sperre {
+    fn drop(&mut self) {
+        // SAFETY: `h` is our valid mutex handle, and this thread owns the mutex once (a wait of `sperre_nehmen` returned
+        // WAIT_OBJECT_0 or WAIT_ABANDONED on it); the value is not `Send`, so it drops in that thread: "The ReleaseMutex function
+        // fails if the calling thread does not own the mutex object" and "to release its ownership, the thread must call
+        // ReleaseMutex one time for each time that it obtained ownership" (ReleaseMutex, learn.microsoft.com). A failure leaves
+        // the mutex owned until this thread ends; the handle closes after this body in either case.
+        unsafe { ReleaseMutex(self.h.as_raw_handle().cast()) };
+    }
+}
+
+/// The ID of the Remote Desktop Services session of this process.
+fn sitzung() -> Result<u32, Fehler> {
+    let mut id = 0_u32;
+    // SAFETY: the ID of this process, for which this process holds every right, and an out value that lives for the call:
+    // "Use the GetCurrentProcessId function to retrieve the process identifier for the current process" and "Callers must hold
+    // the PROCESS_QUERY_INFORMATION access right for the specified process" (ProcessIdToSessionId, learn.microsoft.com).
+    if unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &raw mut id) } == 0 {
+        return Err(letzter());
+    }
+    Ok(id)
+}
+
+/// Makes or opens the mutex of this session ([`sperre::name`]) and waits for it at most `frist`. A new mutex gets the descriptor
+/// of [`sperre::beschreibung`]; the object found under the name, new or old, must pass [`sperre::pruefen`] before the wait. A
+/// mutex whose last owner ended without releasing it (`WAIT_ABANDONED`) counts as taken: the cycle of the caller reads, writes
+/// and reads back the lists anyway.
+///
+/// # Errors
+/// [`Fehler::Fremd`] for a squatter (another owner; access denied to the object; an object of another type under the name);
+/// [`Fehler::Offen`] for a list beyond the own user and `SYSTEM`; [`Fehler::Frist`] when the limit passes; [`Fehler::Os`].
+fn sperre_nehmen(frist: Duration) -> Result<Sperre, Fehler> {
+    let eigen = eigene_sid()?;
+    let name = breit(&sperre::name(sitzung()?))?;
+    let mut sd = ausgerichtet(&sperre::beschreibung(&eigen));
+    let attribute = SECURITY_ATTRIBUTES {
+        nLength: u32::try_from(size_of::<SECURITY_ATTRIBUTES>()).unwrap_or(0),
+        lpSecurityDescriptor: sd.as_mut_ptr().cast(),
+        bInheritHandle: 0,
+    };
+    // SAFETY: `name` ends with NUL; `attribute` and the DWORD-aligned descriptor it points to live for the call; no initial
+    // ownership. "If lpName matches the name of an existing named mutex object, this function requests the MUTEX_ALL_ACCESS
+    // access right. [...] its security-descriptor member is ignored" and "If the function fails, the return value is NULL"
+    // (CreateMutexW, learn.microsoft.com). The handle goes into an OwnedHandle at once.
+    let h = unsafe { CreateMutexW(&raw const attribute, 0, name.as_ptr()) };
+    // SAFETY: no preconditions; read before any other call of this thread.
+    let code = unsafe { GetLastError() };
+    let griff = besitzen(h).ok_or_else(|| sperre::anlegen_fehler(code))?;
+    let roh_griff: HANDLE = griff.as_raw_handle().cast();
+    // the object under the name, new or found, is checked before the wait: a squatter never stands for our lock
+    sperre::pruefen(&sicherheit(roh_griff, SE_KERNEL_OBJECT)?, &eigen)?;
+    // SAFETY: our valid mutex handle with MUTEX_ALL_ACCESS, which holds SYNCHRONIZE, open for the whole wait; the limit is at
+    // least 1 ms and never INFINITE. "WAIT_ABANDONED [...] Ownership of the mutex object is granted to the calling thread"
+    // (WaitForSingleObject, learn.microsoft.com).
+    let w = unsafe { WaitForSingleObject(roh_griff, zeit::millis(frist)) };
+    match w {
+        WAIT_OBJECT_0 | WAIT_ABANDONED => Ok(Sperre {
+            h: griff,
+            _faden: std::marker::PhantomData,
+        }),
+        WAIT_TIMEOUT => Err(Fehler::Frist),
+        _ => Err(letzter()),
+    }
+}
+
+// ---- Window station and desktop ----------------------------------------------------------------------------------------------
+
+/// A window station or a desktop of this session, opened by its name. It is closed with its own call (`CloseWindowStation`,
+/// `CloseDesktop`), not with `CloseHandle`.
+struct Fensterobjekt {
+    h: HANDLE,
+    station: bool,
+}
+
+impl Drop for Fensterobjekt {
+    fn drop(&mut self) {
+        // SAFETY: `h` came from OpenWindowStationW or OpenDesktopW and is closed once, here: "After you are done with the handle,
+        // you must call CloseWindowStation to free the handle" (OpenWindowStationW) and "When you are finished using the handle,
+        // call the CloseDesktop function to close it" (OpenDesktopW, learn.microsoft.com). It is never the handle of
+        // GetProcessWindowStation or GetThreadDesktop, which must not be closed. A failure leaves only the handle open.
+        unsafe {
+            if self.station {
+                CloseWindowStation(self.h);
+            } else {
+                CloseDesktop(self.h);
+            }
+        }
+    }
+}
+
+/// The name of the window station or desktop `h` (`UOI_NAME`), without its closing NUL.
+fn objekt_name(h: HANDLE) -> Result<Vec<u16>, Fehler> {
+    let mut puffer = vec![0_u16; 256];
+    for _ in 0..2 {
+        let groesse = u32::try_from(puffer.len() * 2).map_err(|_| Fehler::Form)?;
+        let mut noetig = 0_u32;
+        // SAFETY: `h` is a valid window station or desktop handle; `puffer` holds `groesse` bytes and lives for the call, as does
+        // `noetig`: "If this variable's value is greater than the value of the nLength parameter when the function returns, the
+        // function returns FALSE, and none of the information is copied to the pvInfo buffer" (GetUserObjectInformationW,
+        // learn.microsoft.com).
+        let ok = unsafe {
+            GetUserObjectInformationW(
+                h,
+                UOI_NAME,
+                puffer.as_mut_ptr().cast(),
+                groesse,
+                &raw mut noetig,
+            )
+        } != 0;
+        if ok {
+            let n = puffer.iter().position(|&z| z == 0).unwrap_or(puffer.len());
+            if n == 0 || n == puffer.len() {
+                return Err(Fehler::Form);
+            }
+            puffer.truncate(n);
+            return Ok(puffer);
+        }
+        if noetig <= groesse {
+            return Err(letzter());
+        }
+        puffer = vec![0_u16; (noetig as usize).div_ceil(2)];
+    }
+    Err(os(ERROR_INSUFFICIENT_BUFFER))
+}
+
+/// Whether the handles `a` and `b` name the same kernel object. A failure of the call counts as two objects.
+fn dasselbe_objekt(a: HANDLE, b: HANDLE) -> bool {
+    // SAFETY: two valid handles of this process, only compared, never closed or kept: "Compares two object handles to determine
+    // if they refer to the same underlying kernel object" and "without imposing a requirement that specific access rights be
+    // granted to either handle in order to perform the comparison" (CompareObjectHandles, learn.microsoft.com). "TRUE if the
+    // same, otherwise FALSE": FALSE, also of an error, is read as different objects.
+    unsafe { CompareObjectHandles(a, b) != 0 }
+}
+
+/// Window station of this process and desktop of the calling thread, each opened by its name with `READ_CONTROL` and
+/// `WRITE_DAC`, in this order. A name can stand for another object of the same name (a station of another session, a desktop
+/// of another station); so each new handle must name the same object as the handle of `GetProcessWindowStation` or
+/// `GetThreadDesktop`, else the result is [`Fehler::Zurueckgelesen`], before any list changes.
+fn fensterobjekte_oeffnen() -> Result<[Fensterobjekt; 2], Fehler> {
+    // SAFETY: no argument; "Do not close the handle returned by this function" (GetProcessWindowStation, learn.microsoft.com):
+    // the handle is only read here, never owned.
+    let eigene_station = unsafe { GetProcessWindowStation() };
+    if eigene_station.is_null() {
+        return Err(letzter());
+    }
+    let mut name = objekt_name(eigene_station)?;
+    name.push(0);
+    // SAFETY: `name` ends with NUL; not inherited; "This window station must belong to the current session"
+    // (OpenWindowStationW, learn.microsoft.com): it is the station of this process. The handle goes into a Fensterobjekt at once.
+    let h = unsafe { OpenWindowStationW(name.as_ptr(), 0, READ_CONTROL | WRITE_DAC) };
+    if h.is_null() {
+        return Err(letzter());
+    }
+    let station = Fensterobjekt { h, station: true };
+    if !dasselbe_objekt(station.h, eigene_station) {
+        return Err(Fehler::Zurueckgelesen);
+    }
+    // SAFETY: plain value; "You do not need to call the CloseDesktop function to close the returned handle" (GetThreadDesktop,
+    // learn.microsoft.com): the handle is only read here, never owned.
+    let eigener_desktop = unsafe { GetThreadDesktop(GetCurrentThreadId()) };
+    if eigener_desktop.is_null() {
+        return Err(letzter());
+    }
+    let mut name = objekt_name(eigener_desktop)?;
+    name.push(0);
+    // "If the dwDesiredAccess parameter specifies the READ_CONTROL, WRITE_DAC, or WRITE_OWNER standard access rights, you must
+    // also request the DESKTOP_READOBJECTS and DESKTOP_WRITEOBJECTS access rights." (OpenDesktopW, learn.microsoft.com)
+    let zugriff = READ_CONTROL | WRITE_DAC | DESKTOP_READOBJECTS | DESKTOP_WRITEOBJECTS;
+    // SAFETY: `name` ends with NUL; no flags; not inherited; "This desktop must belong to the current window station"
+    // (OpenDesktopW, learn.microsoft.com): it is the desktop of this thread, which lies on the station of this process. The
+    // handle goes into a Fensterobjekt at once.
+    let h = unsafe { OpenDesktopW(name.as_ptr(), 0, 0, zugriff) };
+    if h.is_null() {
+        return Err(letzter());
+    }
+    let desktop = Fensterobjekt { h, station: false };
+    if !dasselbe_objekt(desktop.h, eigener_desktop) {
+        return Err(Fehler::Zurueckgelesen);
+    }
+    Ok([station, desktop])
+}
+
+/// Sets (`setzen`) or removes the grant [`freigabe::FENSTER`] of `sid` on the window station or desktop `h` and reads the list
+/// back: it must be exactly the list written, with the same protection.
+fn fenster_eine(h: HANDLE, sid: &Sid, setzen: bool) -> Result<(), Fehler> {
+    let f = freigabe::FENSTER;
+    let vorher = sicherheit(h, SE_WINDOW_OBJECT)?;
+    let liste = vorher.liste.as_ref().ok_or(Fehler::Offen)?;
+    let neu = if setzen {
+        freigabe::setzen(liste, sid, f)?
+    } else {
+        freigabe::entfernen(liste, sid, f)
+    };
+    let Some(neu) = neu else {
+        return Ok(());
+    };
+    let mut sd = ausgerichtet(&liste::listen_beschreibung(&neu, vorher.steuerung));
+    let was = DACL_SECURITY_INFORMATION;
+    // SAFETY: valid handle with WRITE_DAC; `was` and a whole self-relative descriptor in DWORD-aligned memory live for the call:
+    // "The handle specified by hObj must have WRITE_DAC access" and "This buffer must be aligned on a 4-byte boundary"
+    // (SetUserObjectSecurity, learn.microsoft.com).
+    if unsafe { SetUserObjectSecurity(h, &raw const was, sd.as_mut_ptr().cast()) } == 0 {
+        return Err(letzter());
+    }
+    let nachher = sicherheit(h, SE_WINDOW_OBJECT)?;
+    match nachher.liste {
+        Some(l)
+            if nachher.geschuetzt() == vorher.geschuetzt()
+                && freigabe::wie_geschrieben(&neu, &l)
+                && freigabe::hat(&l, sid, f) == setzen =>
+        {
+            Ok(())
+        }
+        _ => Err(Fehler::Zurueckgelesen),
+    }
+}
+
+pub(crate) fn fensterfreigabe(sid: &Sid, setzen: bool) -> Result<(), Fehler> {
+    if !sid.ist_appcontainer() {
+        return Err(Fehler::Form);
+    }
+    // the lock of the session comes first: without it no list is read or written (fail closed)
+    let _sperre = sperre_nehmen(sperre::FRIST)?;
+    // both objects are opened with WRITE_DAC, and checked to be the objects of this process and thread, before the first list
+    // changes
+    let objekte = fensterobjekte_oeffnen()?;
+    for o in &objekte {
+        // a writer outside the lock (not a run of winsys) may write the same list between our read and our read-back: read
+        // anew and write again
+        freigabe::wiederholt(freigabe::FENSTER_VERSUCHE, || {
+            fenster_eine(o.h, sid, setzen)
+        })?;
+    }
+    Ok(())
+}
+
 // ---- Job of a helper process --------------------------------------------------------------------------------------------------
 
 /// A helper process in a job of its own with `KILL_ON_JOB_CLOSE` and without a way out (no `BREAKAWAY_OK`). Only this value holds
@@ -1119,10 +1600,11 @@ pub(crate) fn im_job_starten(befehl: &mut Command) -> Result<HilfsJob, Fehler> {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
-    use std::process::Command;
+    use std::process::{Command, Stdio};
     use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::{Barrier, Mutex, PoisonError};
 
-    use windows_sys::Win32::Networking::WinSock::{accept, bind, listen};
+    use windows_sys::Win32::Networking::WinSock::{SO_REUSEADDR, WSAEACCES, WSAEADDRINUSE, accept};
 
     use super::*;
 
@@ -1798,7 +2280,7 @@ mod tests {
         let name = pipe_name();
         let (besitzer, s) = pipe_server(&name, Antwort::Senden(b"{\"ok\":true}\n".to_vec()));
         assert_eq!(
-            steuer_anfrage(&name, &besitzer, b"{\"op\":\"peer\"}"),
+            crate::steuer_anfrage(&name, &besitzer, b"{\"op\":\"peer\"}"),
             Ok(b"{\"ok\":true}".to_vec())
         );
         assert_eq!(s.join().expect("server"), b"{\"op\":\"peer\"}\n");
@@ -1807,7 +2289,7 @@ mod tests {
         let (besitzer, s) = pipe_server(&name, Antwort::Senden(b"{}\n".to_vec()));
         assert_ne!(besitzer, Sid::system());
         assert_eq!(
-            steuer_anfrage(&name, &Sid::system(), b"{}"),
+            crate::steuer_anfrage(&name, &Sid::system(), b"{}"),
             Err(Fehler::Besitzer)
         );
         assert_eq!(
@@ -1818,23 +2300,35 @@ mod tests {
 
         let name = pipe_name();
         let (besitzer, s) = pipe_server(&name, Antwort::Senden(vec![b'a'; 5000]));
-        assert_eq!(steuer_anfrage(&name, &besitzer, b"{}"), Err(Fehler::ZuLang));
+        assert_eq!(
+            crate::steuer_anfrage(&name, &besitzer, b"{}"),
+            Err(Fehler::ZuLang)
+        );
         let _ = s.join();
 
         let name = pipe_name();
         let (besitzer, s) = pipe_server(&name, Antwort::Senden(b"{}\n{}\n".to_vec()));
-        assert_eq!(steuer_anfrage(&name, &besitzer, b"{}"), Err(Fehler::ZuLang));
+        assert_eq!(
+            crate::steuer_anfrage(&name, &besitzer, b"{}"),
+            Err(Fehler::ZuLang)
+        );
         let _ = s.join();
 
         let name = pipe_name();
         let (besitzer, s) = pipe_server(&name, Antwort::Senden(b"{\"ok\":".to_vec()));
-        assert_eq!(steuer_anfrage(&name, &besitzer, b"{}"), Err(Fehler::Ende));
+        assert_eq!(
+            crate::steuer_anfrage(&name, &besitzer, b"{}"),
+            Err(Fehler::Ende)
+        );
         let _ = s.join();
 
         let name = pipe_name();
         let (besitzer, s) = pipe_server(&name, Antwort::Schweigen(Duration::from_secs(5)));
         let start = Instant::now();
-        assert_eq!(steuer_anfrage(&name, &besitzer, b"{}"), Err(Fehler::Frist));
+        assert_eq!(
+            crate::steuer_anfrage(&name, &besitzer, b"{}"),
+            Err(Fehler::Frist)
+        );
         let dauer = start.elapsed();
         assert!(
             dauer >= Duration::from_millis(2900) && dauer < Duration::from_secs(4),
@@ -1843,7 +2337,7 @@ mod tests {
         let _ = s.join();
 
         assert_eq!(
-            steuer_anfrage(
+            crate::steuer_anfrage(
                 &pipe_name(),
                 &Sid::system(),
                 &vec![b'a'; crate::ZEILE_MAX + 1]
@@ -1851,15 +2345,15 @@ mod tests {
             Err(Fehler::ZuLang)
         );
         assert_eq!(
-            steuer_anfrage(&pipe_name(), &Sid::system(), b"{}"),
+            crate::steuer_anfrage(&pipe_name(), &Sid::system(), b"{}"),
             Err(Fehler::Fehlt)
         );
         assert_eq!(
-            steuer_anfrage(r"C:\Windows\win.ini", &Sid::system(), b"{}"),
+            crate::steuer_anfrage(r"C:\Windows\win.ini", &Sid::system(), b"{}"),
             Err(Fehler::Form)
         );
         assert_eq!(
-            steuer_anfrage(&pipe_name(), &Sid::system(), b"{}\n"),
+            crate::steuer_anfrage(&pipe_name(), &Sid::system(), b"{}\n"),
             Err(Fehler::Form)
         );
     }
@@ -2188,5 +2682,662 @@ mod tests {
         let _ = ohne.wait();
         let mut fehlt = Command::new(r"C:\winsys-gibt-es-nicht\x.exe");
         assert_eq!(im_job_starten(&mut fehlt).err(), Some(Fehler::Fehlt));
+    }
+
+    // ---- Time limit of the caller, exclusive TCP listener, window station and desktop -----------------------------------------
+
+    /// The time limit of the caller holds for connecting, writing and reading together (review H5), and a cancelled read ends
+    /// within the limit plus [`ABBRUCH_NACHFRIST`] (review H7). Probes: an answer within a long limit; a silent service with a
+    /// short limit; a busy pipe whose one instance another client holds (the wait for the pipe ends with the limit); a limit of
+    /// zero.
+    #[test]
+    fn steuer_pipe_mit_eigener_frist() {
+        let name = pipe_name();
+        let (besitzer, s) = pipe_server(&name, Antwort::Senden(b"{}\n".to_vec()));
+        assert_eq!(
+            crate::steuer_anfrage_mit_frist(&name, &besitzer, b"{}", Duration::from_secs(10)),
+            Ok(b"{}".to_vec())
+        );
+        let _ = s.join();
+
+        let name = pipe_name();
+        let (besitzer, s) = pipe_server(&name, Antwort::Schweigen(Duration::from_secs(3)));
+        let start = Instant::now();
+        assert_eq!(
+            crate::steuer_anfrage_mit_frist(&name, &besitzer, b"{}", Duration::from_millis(500)),
+            Err(Fehler::Frist)
+        );
+        let dauer = start.elapsed();
+        assert!(
+            dauer >= Duration::from_millis(450)
+                && dauer < Duration::from_millis(800) + ABBRUCH_NACHFRIST,
+            "{dauer:?}"
+        );
+        let _ = s.join();
+
+        let name = pipe_name();
+        let (besitzer, s) = pipe_server(&name, Antwort::Schweigen(Duration::ZERO));
+        let erster = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&name)
+            .expect("the first client holds the one instance");
+        let start = Instant::now();
+        assert_eq!(
+            crate::steuer_anfrage_mit_frist(&name, &besitzer, b"{}", Duration::from_millis(400)),
+            Err(Fehler::Frist)
+        );
+        let dauer = start.elapsed();
+        assert!(
+            dauer >= Duration::from_millis(350) && dauer < Duration::from_millis(1500),
+            "{dauer:?}"
+        );
+        drop(erster);
+        let _ = s.join();
+
+        assert_eq!(
+            crate::steuer_anfrage_mit_frist(&pipe_name(), &Sid::system(), b"{}", Duration::ZERO),
+            Err(Fehler::Frist)
+        );
+    }
+
+    /// The environment variable that makes [`tcp_hoerer_gegen_zweiten_prozess`] the helper process: it binds the address in it
+    /// with `SO_REUSEADDR` and ends with [`HELFER_ERFOLG`] or the Winsock code of the failure.
+    const HELFER_ADRESSE: &str = "WINSYS_TEST_REUSEADDR_ADRESSE";
+    /// The exit code of the helper when its bind succeeded; never one of the test harness (0, 101) or of Winsock.
+    const HELFER_ERFOLG: i32 = 3;
+
+    /// A listener of the test with `SO_REUSEADDR` and without `SO_EXCLUSIVEADDRUSE` at `addr`: the attack of another socket of
+    /// the same person that takes the port over, and the control listener without the exclusive option.
+    fn mit_reuseaddr_hoeren(addr: &SocketAddr) -> Result<TcpListener, Fehler> {
+        test_hoeren(addr, true)
+    }
+
+    /// A listener of the test at `addr`, with `SO_REUSEADDR` when `reuseaddr`, else without any option.
+    fn test_hoeren(addr: &SocketAddr, reuseaddr: bool) -> Result<TcpListener, Fehler> {
+        let s = tcp_sockel(Adresse::von(addr).familie())?;
+        if reuseaddr {
+            schalter_setzen(&s, SOL_SOCKET, SO_REUSEADDR, true)?;
+        }
+        sockel_binden(&s, addr)?;
+        // SAFETY: valid bound socket; a plain backlog.
+        if unsafe { listen(sockel_roh(&s), 16) } != 0 {
+            return Err(Fehler::Os(wsa_fehler()));
+        }
+        Ok(TcpListener::from(s))
+    }
+
+    /// The Winsock code of a failed take-over; panics on a success or another error.
+    fn abgelehnt(r: Result<TcpListener, Fehler>) -> i32 {
+        match r {
+            Err(Fehler::Os(c)) => c,
+            Ok(h) => panic!("SO_REUSEADDR took the port over: {:?}", h.local_addr().ok()),
+            Err(e) => panic!("{e:?}"),
+        }
+    }
+
+    /// The name of [`tcp_hoerer_gegen_zweiten_prozess`] for the test harness.
+    fn zweiter_testname() -> String {
+        format!(
+            "{}::tcp_hoerer_gegen_zweiten_prozess",
+            module_path!().split_once("::").map_or("", |t| t.1)
+        )
+    }
+
+    /// A second process of the same person (this test program, running [`tcp_hoerer_gegen_zweiten_prozess`] as the helper)
+    /// binds `addr` with `SO_REUSEADDR`; its exit code is [`HELFER_ERFOLG`] or the Winsock code.
+    fn zweiter_prozess(addr: &SocketAddr) -> i32 {
+        let test = zweiter_testname();
+        let st = Command::new(std::env::current_exe().expect("test program"))
+            .args([test.as_str(), "--exact", "--nocapture", "--test-threads=1"])
+            .env(HELFER_ADRESSE, addr.to_string())
+            .status()
+            .expect("second process");
+        st.code().expect("exit code")
+    }
+
+    /// The environment variables that make [`tcp_hoerer_gegen_zweiten_prozess`] the holding helper: it binds the address in
+    /// [`HALTER_ADRESSE`] (with `SO_REUSEADDR` when [`HALTER_REUSEADDR`] is `1`, else without any option), listens, writes its
+    /// port into the file [`HALTER_DATEI`] and waits up to [`HALTER_DAUER`] for one connection. The port goes through a file in
+    /// the own folder of the test, not through stdout: with `--nocapture` the test harness writes `test ... ` without a line end
+    /// in front of it (measured in the VM, 01.12.2026).
+    const HALTER_ADRESSE: &str = "WINSYS_TEST_HALTER_ADRESSE";
+    const HALTER_REUSEADDR: &str = "WINSYS_TEST_HALTER_REUSEADDR";
+    const HALTER_DATEI: &str = "WINSYS_TEST_HALTER_DATEI";
+    const HALTER_DAUER: Duration = Duration::from_secs(5);
+    /// How long the test waits for the port file of the holding helper.
+    const HALTER_START: Duration = Duration::from_secs(10);
+    /// The exit code of the holding helper when it took a connection.
+    const HALTER_ANGENOMMEN: i32 = 4;
+    /// The exit code of the holding helper when no connection came within [`HALTER_DAUER`]; distinct from [`HELFER_ERFOLG`],
+    /// from [`HALTER_ANGENOMMEN`], from 1 (any other failure of the helper) and from the Winsock code of a failed bind.
+    const HALTER_OHNE_VERBINDUNG: i32 = 5;
+
+    /// The holding helper itself (see [`HALTER_ADRESSE`]); returns its exit code. The port file is written under another name
+    /// first and then renamed, so the test never reads half of it.
+    fn halten(addr: &SocketAddr, reuseaddr: bool, datei: &Path) -> i32 {
+        let h = match test_hoeren(addr, reuseaddr) {
+            Ok(h) => h,
+            Err(Fehler::Os(c)) => return c,
+            Err(_) => return 1,
+        };
+        let Ok(port) = h.local_addr().map(|a| a.port()) else {
+            return 1;
+        };
+        let neu = datei.with_extension("neu");
+        if std::fs::write(&neu, port.to_string()).is_err() || std::fs::rename(&neu, datei).is_err()
+        {
+            return 1;
+        }
+        if h.set_nonblocking(true).is_err() {
+            return 1;
+        }
+        let ende = Instant::now() + HALTER_DAUER;
+        while Instant::now() < ende {
+            match h.accept() {
+                Ok(_) => return HALTER_ANGENOMMEN,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(_) => return 1,
+            }
+        }
+        HALTER_OHNE_VERBINDUNG
+    }
+
+    /// Starts the holding helper at `addr` as a second process of the same person, with its port file in the own folder
+    /// `ordner`: the child and the port it holds, or the exit code of the child when it ended without a port file (a failed
+    /// bind gives the Winsock code). Panics when the helper neither writes the file nor ends within [`HALTER_START`].
+    fn halter_starten(
+        ordner: &Path,
+        addr: &SocketAddr,
+        reuseaddr: bool,
+    ) -> Result<(Child, u16), i32> {
+        static N: AtomicU32 = AtomicU32::new(0);
+        let datei = ordner.join(format!("halter-{}.port", N.fetch_add(1, Ordering::Relaxed)));
+        let test = zweiter_testname();
+        let mut kind = Command::new(std::env::current_exe().expect("test program"))
+            .args([test.as_str(), "--exact", "--test-threads=1"])
+            .env(HALTER_ADRESSE, addr.to_string())
+            .env(HALTER_REUSEADDR, if reuseaddr { "1" } else { "0" })
+            .env(HALTER_DATEI, &datei)
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("holding process");
+        let ende = Instant::now() + HALTER_START;
+        loop {
+            if let Ok(text) = std::fs::read_to_string(&datei) {
+                return Ok((kind, text.trim().parse().expect("port of the helper")));
+            }
+            if let Some(st) = kind.try_wait().expect("state of the helper") {
+                return Err(st.code().expect("exit code"));
+            }
+            assert!(
+                Instant::now() < ende,
+                "{addr}: the helper wrote no port within {HALTER_START:?}"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// Connects to `ziel` while `eigener` (when given) and the holding helper `kind` listen, and tells who took the connection,
+    /// and whether our listener took it: our listener accepted and the helper ended with [`HALTER_OHNE_VERBINDUNG`]. Any other
+    /// outcome (the helper took it, both or none did, the helper failed otherwise) is `false`. Waits for the end of the helper.
+    fn wer_nimmt_an(
+        eigener: Option<&TcpListener>,
+        ziel: SocketAddr,
+        kind: &mut Child,
+    ) -> (String, bool) {
+        let verbindung = std::net::TcpStream::connect_timeout(&ziel, Duration::from_secs(2));
+        let verbindung_ok = verbindung.is_ok();
+        let mut eigen = false;
+        if let (Ok(_), Some(h)) = (&verbindung, eigener) {
+            h.set_nonblocking(true).expect("non-blocking");
+            let ende = Instant::now() + Duration::from_secs(1);
+            while !eigen && Instant::now() < ende {
+                eigen = h.accept().is_ok();
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            h.set_nonblocking(false).expect("blocking again");
+        }
+        let code = kind
+            .wait()
+            .expect("end of the helper")
+            .code()
+            .expect("exit code");
+        let wer = match (&verbindung, eigen, code) {
+            (Err(e), _, _) => format!("keiner (connect: {e})"),
+            (Ok(_), true, HALTER_OHNE_VERBINDUNG) => "unser Hoerer".to_owned(),
+            (Ok(_), false, HALTER_ANGENOMMEN) => "der fremde Sockel".to_owned(),
+            (Ok(_), e, _) => format!("unklar (unser Hoerer: {e})"),
+        };
+        drop(verbindung);
+        let unser = verbindung_ok && eigen && code == HALTER_OHNE_VERBINDUNG;
+        (format!("{wer}, Helfer endete mit {code}"), unser)
+    }
+
+    /// Port 0 on `127.0.0.1`, then the same port on `[::1]`; both listen with the option set (read back) and take a connection.
+    /// Probes in this process: a second exclusive listener on each address gets `WSAEADDRINUSE`, a socket with `SO_REUSEADDR`
+    /// fails (`WSAEACCES` by the table of Microsoft); control: a listener with `SO_REUSEADDR` and without the exclusive option is
+    /// taken over by a second socket with `SO_REUSEADDR`. Measured only (stderr): a listener of `std` without any option against
+    /// `SO_REUSEADDR`. Addresses other than loopback are refused.
+    #[test]
+    #[allow(clippy::print_stderr)]
+    fn tcp_hoerer_exklusiv_mit_gegenproben() {
+        let v4 = crate::tcp_hoerer_exklusiv("127.0.0.1:0".parse().expect("address"))
+            .expect("listener on 127.0.0.1");
+        let a4 = v4.local_addr().expect("address");
+        assert!(a4.ip().is_loopback() && a4.port() != 0, "{a4}");
+        let a6: SocketAddr = format!("[::1]:{}", a4.port()).parse().expect("address");
+        let v6 = crate::tcp_hoerer_exklusiv(a6).expect("the same port on [::1]");
+        assert_eq!(v6.local_addr().expect("address"), a6);
+        for (h, a) in [(&v4, a4), (&v6, a6)] {
+            let k = std::net::TcpStream::connect(a).expect("connect");
+            let (s, fern) = h.accept().expect("accept");
+            assert_eq!(fern, k.local_addr().expect("address"));
+            drop((k, s));
+            assert_eq!(schalter_lesen(h, SOL_SOCKET, SO_EXCLUSIVEADDRUSE), Ok(true));
+        }
+        assert_eq!(schalter_lesen(&v6, IPPROTO_IPV6, IPV6_V6ONLY), Ok(true));
+        for a in [a4, a6] {
+            assert_eq!(
+                crate::tcp_hoerer_exklusiv(a).err(),
+                Some(Fehler::Os(WSAEADDRINUSE)),
+                "{a}"
+            );
+            let c = abgelehnt(mit_reuseaddr_hoeren(&a));
+            assert!(c == WSAEACCES || c == WSAEADDRINUSE, "{a}: {c}");
+            eprintln!(
+                "tcp_hoerer_exklusiv_mit_gegenproben: GEMESSEN {a}: SO_REUSEADDR im selben Prozess -> {c}"
+            );
+        }
+        // control: without the exclusive option the port is taken over
+        let offen = mit_reuseaddr_hoeren(&"127.0.0.1:0".parse().expect("address"))
+            .expect("control listener");
+        let ao = offen.local_addr().expect("address");
+        let zweiter = mit_reuseaddr_hoeren(&ao);
+        assert!(
+            zweiter.is_ok(),
+            "control: SO_REUSEADDR takes over a port without SO_EXCLUSIVEADDRUSE: {:?}",
+            zweiter.err()
+        );
+        // measured only: a listener of std, without any option
+        let einfach = TcpListener::bind("127.0.0.1:0").expect("listener of std");
+        let r = mit_reuseaddr_hoeren(&einfach.local_addr().expect("address"));
+        eprintln!(
+            "tcp_hoerer_exklusiv_mit_gegenproben: GEMESSEN std-Hoerer ohne Option gegen SO_REUSEADDR -> {:?}",
+            r.as_ref().map(|_| ()).map_err(|e| *e)
+        );
+        for a in ["0.0.0.0:0", "[::]:0", "[::ffff:127.0.0.1]:0"] {
+            assert_eq!(
+                crate::tcp_hoerer_exklusiv(a.parse().expect("address")).err(),
+                Some(Fehler::Form),
+                "{a}"
+            );
+        }
+        drop((v4, v6, offen, zweiter, einfach, r));
+    }
+
+    /// The counter probe of the decision of 01.12.2026: a second process of the same person binds the port with `SO_REUSEADDR`
+    /// and fails, on `127.0.0.1` and on `[::1]`. Control: the same second process takes over a listener without the exclusive
+    /// option. The promise is that no other process binds the loopback address and the port of our listener, and that a bound
+    /// wildcard address on the same port takes no connection to loopback. Six probes test it: after our listeners a second
+    /// process tries `0.0.0.0:P` and `[::]:P`, without and with `SO_REUSEADDR`; before our listener a second process holds
+    /// `0.0.0.0:P` (and `[::]:P`) with `SO_REUSEADDR` and our exclusive bind of the loopback address follows. In every probe
+    /// in which the second process holds the wildcard address, the connection to the loopback address of the listener must be
+    /// taken by our listener, and the second process takes none. Whether the wildcard bind itself succeeds is printed
+    /// (stderr, `GEMESSEN`) and not judged. With [`HELFER_ADRESSE`] or [`HALTER_ADRESSE`] set, this test is that second
+    /// process.
+    #[test]
+    #[allow(clippy::print_stderr)]
+    fn tcp_hoerer_gegen_zweiten_prozess() {
+        if let Ok(a) = std::env::var(HALTER_ADRESSE) {
+            let a: SocketAddr = a.parse().expect("address of the helper");
+            let reuseaddr = std::env::var(HALTER_REUSEADDR).is_ok_and(|w| w == "1");
+            let datei = std::env::var_os(HALTER_DATEI).expect("port file of the helper");
+            std::process::exit(halten(&a, reuseaddr, Path::new(&datei)));
+        }
+        if let Ok(a) = std::env::var(HELFER_ADRESSE) {
+            let a: SocketAddr = a.parse().expect("address of the helper");
+            let code = match mit_reuseaddr_hoeren(&a) {
+                Ok(_) => HELFER_ERFOLG,
+                Err(Fehler::Os(c)) => c,
+                Err(_) => 1,
+            };
+            std::process::exit(code);
+        }
+        let v4 = crate::tcp_hoerer_exklusiv("127.0.0.1:0".parse().expect("address"))
+            .expect("listener on 127.0.0.1");
+        let a4 = v4.local_addr().expect("address");
+        let a6: SocketAddr = format!("[::1]:{}", a4.port()).parse().expect("address");
+        let v6 = crate::tcp_hoerer_exklusiv(a6).expect("the same port on [::1]");
+        for a in [a4, a6] {
+            let c = zweiter_prozess(&a);
+            assert!(
+                c == WSAEACCES || c == WSAEADDRINUSE,
+                "{a}: the second process ended with {c}"
+            );
+            eprintln!(
+                "tcp_hoerer_gegen_zweiten_prozess: GEMESSEN {a}: SO_REUSEADDR im zweiten Prozess -> {c}"
+            );
+        }
+        let offen = mit_reuseaddr_hoeren(&"127.0.0.1:0".parse().expect("address"))
+            .expect("control listener");
+        assert_eq!(
+            zweiter_prozess(&offen.local_addr().expect("address")),
+            HELFER_ERFOLG,
+            "control: the second process takes over a port without SO_EXCLUSIVEADDRUSE"
+        );
+        drop(offen);
+
+        // after our listeners: can a second process bind the wildcard address of the same port, and who takes a connection?
+        let ordner = ordner();
+        let mut abweichungen = Vec::new();
+        for (eigen, eigener) in [(a4, &v4), (a6, &v6)] {
+            let platzhalter: SocketAddr = if eigen.is_ipv4() {
+                format!("0.0.0.0:{}", eigen.port())
+            } else {
+                format!("[::]:{}", eigen.port())
+            }
+            .parse()
+            .expect("address");
+            for reuseaddr in [false, true] {
+                let probe = format!(
+                    "nach unserem Hoerer {eigen}: zweiter Prozess {platzhalter} (SO_REUSEADDR {reuseaddr})"
+                );
+                match halter_starten(&ordner, &platzhalter, reuseaddr) {
+                    Err(c) => {
+                        eprintln!(
+                            "tcp_hoerer_gegen_zweiten_prozess: GEMESSEN {probe} -> nicht gebunden, {c}"
+                        );
+                        // a failed bind leaves nothing to take a connection; only a code that is no Winsock code is no result
+                        if c < 10000 {
+                            abweichungen.push(format!("{probe}: no Winsock code but {c}"));
+                        }
+                    }
+                    Ok((mut kind, _)) => {
+                        let (wer, unser) = wer_nimmt_an(Some(eigener), eigen, &mut kind);
+                        eprintln!(
+                            "tcp_hoerer_gegen_zweiten_prozess: GEMESSEN {probe} -> gebunden; die Verbindung nach {eigen} nahm an: {wer}"
+                        );
+                        if !unser {
+                            abweichungen.push(format!("{probe}: {wer}"));
+                        }
+                    }
+                }
+            }
+        }
+        drop((v4, v6));
+
+        vor_unserem_hoerer(&ordner, &mut abweichungen);
+        assert!(
+            abweichungen.is_empty(),
+            "probes of the wildcard address in which our listener did not take the connection: {abweichungen:?}"
+        );
+    }
+
+    /// The probes before our listener: a second process holds the wildcard address with `SO_REUSEADDR` first; our exclusive
+    /// bind of the loopback address must succeed and our listener must take the connection to it (what the helper binds and
+    /// the bind of ours are printed, stderr). A probe in which it does not goes into `abweichungen`.
+    #[allow(clippy::print_stderr)]
+    fn vor_unserem_hoerer(ordner: &Path, abweichungen: &mut Vec<String>) {
+        for (platzhalter, loopback) in [("0.0.0.0:0", "127.0.0.1"), ("[::]:0", "[::1]")] {
+            let p: SocketAddr = platzhalter.parse().expect("address");
+            let (mut kind, port) = match halter_starten(ordner, &p, true) {
+                Ok(k) => k,
+                Err(c) => {
+                    eprintln!(
+                        "tcp_hoerer_gegen_zweiten_prozess: GEMESSEN vor unserem Hoerer: zweiter Prozess {p} (SO_REUSEADDR) -> nicht gebunden, {c}"
+                    );
+                    abweichungen.push(format!(
+                        "vor unserem Hoerer {p}: the helper did not bind: {c}"
+                    ));
+                    continue;
+                }
+            };
+            let ziel: SocketAddr = format!("{loopback}:{port}").parse().expect("address");
+            let (gebunden, (wer, unser)) = match crate::tcp_hoerer_exklusiv(ziel) {
+                Ok(h) => (
+                    "gebunden".to_owned(),
+                    wer_nimmt_an(Some(&h), ziel, &mut kind),
+                ),
+                Err(e) => (format!("{e:?}"), wer_nimmt_an(None, ziel, &mut kind)),
+            };
+            eprintln!(
+                "tcp_hoerer_gegen_zweiten_prozess: GEMESSEN vor unserem Hoerer: zweiter Prozess haelt {p}:{port} (SO_REUSEADDR); unser exklusiver Hoerer auf {ziel} -> {gebunden}; die Verbindung nach {ziel} nahm an: {wer}"
+            );
+            if !unser {
+                abweichungen.push(format!(
+                    "vor unserem Hoerer {ziel}: our bind {gebunden}, {wer}"
+                ));
+            }
+        }
+    }
+
+    /// The tests of window station and desktop change the same two lists and compare them whole; they run one after the other.
+    static FENSTER_TESTS: Mutex<()> = Mutex::new(());
+
+    /// The lists of window station and desktop of this test, read through handles opened as `fensterfreigabe` opens them.
+    fn fensterlisten() -> Vec<liste::Liste> {
+        fensterobjekte_oeffnen()
+            .expect("window station and desktop with WRITE_DAC")
+            .iter()
+            .map(|o| {
+                sicherheit(o.h, SE_WINDOW_OBJECT)
+                    .expect("read")
+                    .liste
+                    .expect("a list")
+            })
+            .collect()
+    }
+
+    /// `READ_CONTROL` per SID on window station and desktop: set on both, once only, with every other entry kept; a second SID
+    /// beside it; removing one SID leaves the other; at the end exactly the old lists. Counter probes: `ALL APPLICATION
+    /// PACKAGES`, `SYSTEM` and the own SID are refused, and nothing changes.
+    #[test]
+    fn fensterfreigabe_mit_gegenproben() {
+        let _allein = FENSTER_TESTS.lock().unwrap_or_else(PoisonError::into_inner);
+        let f = freigabe::FENSTER;
+        let a = Sid::aus_text("S-1-15-2-11-22-33-44-55-66-80").expect("form");
+        let b = Sid::aus_text("S-1-15-2-11-22-33-44-55-66-81").expect("form");
+        let vorher = fensterlisten();
+        assert_eq!(vorher.len(), 2);
+        assert!(vorher.iter().all(|l| !freigabe::hat(l, &a, f)));
+        assert_eq!(crate::fensterfreigabe_setzen(&a), Ok(()));
+        let mit_a = fensterlisten();
+        for (v, n) in vorher.iter().zip(&mit_a) {
+            assert!(freigabe::hat(n, &a, f));
+            assert_eq!(n.eintraege.len(), v.eintraege.len() + 1);
+            assert!(
+                v.eintraege.iter().all(|e| n.eintraege.contains(e)),
+                "no entry lost"
+            );
+        }
+        assert_eq!(crate::fensterfreigabe_setzen(&a), Ok(()));
+        assert_eq!(fensterlisten(), mit_a, "idempotent");
+        assert_eq!(crate::fensterfreigabe_setzen(&b), Ok(()));
+        assert_eq!(crate::fensterfreigabe_entfernen(&a), Ok(()));
+        for l in &fensterlisten() {
+            assert!(!freigabe::hat(l, &a, f));
+            assert!(freigabe::hat(l, &b, f), "the other SID stays");
+        }
+        assert_eq!(crate::fensterfreigabe_entfernen(&a), Ok(()), "repeatable");
+        assert_eq!(crate::fensterfreigabe_entfernen(&b), Ok(()));
+        assert_eq!(fensterlisten(), vorher, "exactly the old lists");
+        let alle = Sid::aus_text("S-1-15-2-1").expect("form");
+        for falsch in [alle, Sid::system(), eigene_sid().expect("own SID")] {
+            assert_eq!(crate::fensterfreigabe_setzen(&falsch), Err(Fehler::Form));
+            assert_eq!(crate::fensterfreigabe_entfernen(&falsch), Err(Fehler::Form));
+        }
+        assert_eq!(fensterlisten(), vorher);
+    }
+
+    /// A mutex of this test under `name`, with the descriptor `sd` (DWORD-aligned) or the default one; the code of the
+    /// failure when the call fails.
+    fn mutex_anlegen(name: &[u16], sd: Option<&mut [u32]>) -> Result<OwnedHandle, u32> {
+        let attribute = sd.map(|sd| SECURITY_ATTRIBUTES {
+            nLength: u32::try_from(size_of::<SECURITY_ATTRIBUTES>()).unwrap_or(0),
+            lpSecurityDescriptor: sd.as_mut_ptr().cast(),
+            bInheritHandle: 0,
+        });
+        let zeiger = attribute.as_ref().map_or(ptr::null(), ptr::from_ref);
+        // SAFETY: `name` ends with NUL; `zeiger` is null or points at `attribute`, whose descriptor lives for the call; no
+        // initial ownership; "If lpMutexAttributes is NULL, the mutex gets a default security descriptor" (CreateMutexW,
+        // learn.microsoft.com). The handle goes into an OwnedHandle at once.
+        let h = unsafe { CreateMutexW(zeiger, 0, name.as_ptr()) };
+        // SAFETY: no preconditions; read before any other call of this thread.
+        let code = unsafe { GetLastError() };
+        besitzen(h).ok_or(code)
+    }
+
+    /// The lock of the window grant. The mutex of this session has the own user as owner and exactly the list of
+    /// `sperre::beschreibung`. While another thread holds it, a second taker gets `Frist`, and `fensterfreigabe_setzen` gets
+    /// `Frist` after the 5 s of the lock and changes no list. A lock abandoned by its ended thread counts as taken. Squatters
+    /// under the name, each without a change of a list: a mutex whose list grants only `SYSTEM` (access denied, `Fremd`), an
+    /// event (`Fremd`), and a mutex with the default descriptor (refused; measured on stderr whether `Fremd` or `Offen`).
+    #[test]
+    #[allow(clippy::print_stderr)]
+    fn fensterfreigabe_sperre_mit_gegenproben() {
+        let _allein = FENSTER_TESTS.lock().unwrap_or_else(PoisonError::into_inner);
+        let a = Sid::aus_text("S-1-15-2-11-22-33-44-55-66-84").expect("form");
+        let eigen = eigene_sid().expect("own SID");
+        let name = breit(&sperre::name(sitzung().expect("session"))).expect("name");
+        let vorher = fensterlisten();
+        {
+            let gehalten = sperre_nehmen(Duration::from_secs(1)).expect("the lock");
+            let s = sicherheit(gehalten.h.as_raw_handle().cast(), SE_KERNEL_OBJECT).expect("read");
+            let soll = liste::beschreibung_lesen(&sperre::beschreibung(&eigen)).expect("form");
+            assert_eq!(s.besitzer.as_ref(), Some(&eigen));
+            assert!(s.geschuetzt());
+            assert_eq!(s.liste, soll.liste, "exactly the list of the lock");
+            std::thread::scope(|t| {
+                let r = t
+                    .spawn(|| sperre_nehmen(Duration::from_millis(300)).map(|_| ()))
+                    .join()
+                    .expect("second taker");
+                assert_eq!(r, Err(Fehler::Frist));
+                let start = Instant::now();
+                let r = t
+                    .spawn(|| crate::fensterfreigabe_setzen(&a))
+                    .join()
+                    .expect("run without the lock");
+                let dauer = start.elapsed();
+                assert_eq!(r, Err(Fehler::Frist));
+                assert!(
+                    dauer >= sperre::FRIST.saturating_sub(Duration::from_millis(100))
+                        && dauer < sperre::FRIST + Duration::from_secs(2),
+                    "{dauer:?}"
+                );
+            });
+            assert_eq!(fensterlisten(), vorher, "no list changes without the lock");
+        }
+        // abandoned: a thread takes the lock and ends without releasing it; its handle stays open until the probe is done
+        let roh_griff = std::thread::spawn(|| {
+            let s = sperre_nehmen(Duration::from_secs(1)).expect("the lock");
+            let h = s.h.as_raw_handle() as usize;
+            std::mem::forget(s);
+            h
+        })
+        .join()
+        .expect("thread that abandons the lock");
+        assert_eq!(
+            crate::fensterfreigabe_setzen(&a),
+            Ok(()),
+            "an abandoned lock counts as taken"
+        );
+        assert_eq!(crate::fensterfreigabe_entfernen(&a), Ok(()));
+        // SAFETY: the handle of the forgotten lock above: valid, of this process, and owned by nobody else since its value was
+        // forgotten; it is closed here once.
+        drop(unsafe { OwnedHandle::from_raw_handle(roh_griff as RawHandle) });
+        assert_eq!(fensterlisten(), vorher);
+
+        // squatters under the name of the lock
+        let mut nur_system = ausgerichtet(&liste::geschuetzte_beschreibung(
+            &eigen,
+            &[liste::eintrag_bauen(&Sid::system(), sperre::MUTEX_ALLES, 0)],
+        ));
+        let eng = mutex_anlegen(&name, Some(&mut nur_system)).expect("mutex with a narrow list");
+        assert_eq!(
+            crate::fensterfreigabe_setzen(&a),
+            Err(Fehler::Fremd),
+            "narrow list"
+        );
+        drop(eng);
+        let standard = mutex_anlegen(&name, None).expect("mutex with the default descriptor");
+        let r = crate::fensterfreigabe_setzen(&a);
+        eprintln!(
+            "fensterfreigabe_sperre_mit_gegenproben: GEMESSEN Mutex mit Standardbeschreibung unter dem Namen -> {r:?}"
+        );
+        assert!(r == Err(Fehler::Fremd) || r == Err(Fehler::Offen), "{r:?}");
+        drop(standard);
+        // SAFETY: a manual-reset event under `name`, which ends with NUL; no security attributes: "If lpName matches the name
+        // of an existing event [...] the function fails" (CreateMutexW, learn.microsoft.com), the squatter of this probe. The
+        // handle goes
+        // into an OwnedHandle at once.
+        let ereignis = besitzen(unsafe { CreateEventW(ptr::null(), 1, 0, name.as_ptr()) })
+            .expect("event under the name");
+        assert_eq!(
+            crate::fensterfreigabe_setzen(&a),
+            Err(Fehler::Fremd),
+            "event"
+        );
+        drop(ereignis);
+        assert_eq!(fensterlisten(), vorher, "no squatter changed a list");
+        assert_eq!(
+            crate::fensterfreigabe_setzen(&a),
+            Ok(()),
+            "the name is free again"
+        );
+        assert_eq!(crate::fensterfreigabe_entfernen(&a), Ok(()));
+        assert_eq!(fensterlisten(), vorher);
+    }
+
+    /// Two runs of the session set their grant at the same moment: two threads, released by one barrier, each open window
+    /// station and desktop by themselves and set the grant of their own SID, in `RUNDEN` rounds. Under the lock of the session
+    /// no run fails and no entry is lost: 0 of 100 rounds (before the lock: 42 to 50 of 100 lost, measured in the VM). At the
+    /// end exactly the old lists. Measured (stderr): the rounds with a failed run and the rounds with a missing entry.
+    #[test]
+    #[allow(clippy::print_stderr)]
+    fn fensterfreigabe_zwei_gleichzeitige_laeufe() {
+        const RUNDEN: usize = 100;
+        let _allein = FENSTER_TESTS.lock().unwrap_or_else(PoisonError::into_inner);
+        let f = freigabe::FENSTER;
+        let a = Sid::aus_text("S-1-15-2-11-22-33-44-55-66-82").expect("form");
+        let b = Sid::aus_text("S-1-15-2-11-22-33-44-55-66-83").expect("form");
+        let vorher = fensterlisten();
+        let mut fehlgeschlagen = Vec::new();
+        let mut verloren = 0_usize;
+        for runde in 0..RUNDEN {
+            let tor = Barrier::new(2);
+            let (ra, rb) = std::thread::scope(|s| {
+                let ta = s.spawn(|| {
+                    tor.wait();
+                    crate::fensterfreigabe_setzen(&a)
+                });
+                let tb = s.spawn(|| {
+                    tor.wait();
+                    crate::fensterfreigabe_setzen(&b)
+                });
+                (ta.join().expect("run a"), tb.join().expect("run b"))
+            });
+            if ra.is_err() || rb.is_err() {
+                fehlgeschlagen.push((runde, ra, rb));
+            }
+            if !fensterlisten()
+                .iter()
+                .all(|l| freigabe::hat(l, &a, f) && freigabe::hat(l, &b, f))
+            {
+                verloren += 1;
+            }
+            assert_eq!(crate::fensterfreigabe_entfernen(&a), Ok(()));
+            assert_eq!(crate::fensterfreigabe_entfernen(&b), Ok(()));
+        }
+        eprintln!(
+            "fensterfreigabe_zwei_gleichzeitige_laeufe: GEMESSEN {RUNDEN} Runden: {} mit Fehler {fehlgeschlagen:?}, {verloren} mit fehlendem Eintrag",
+            fehlgeschlagen.len()
+        );
+        assert_eq!(fensterlisten(), vorher, "exactly the old lists");
+        assert!(fehlgeschlagen.is_empty(), "{fehlgeschlagen:?}");
+        assert_eq!(verloren, 0, "rounds with a missing entry");
     }
 }

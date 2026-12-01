@@ -11,12 +11,14 @@
 //!   connects only when the parent folder of the socket is an own folder like 0700 that is not redirected.
 //!
 //! Part B, steps 6c and 6d and the lifetime of the search process:
-//! - [`konto_sid`] and [`steuer_anfrage`]: one line to the control pipe and one line back, after the check of the owner of the
-//!   pipe instance (step 6c).
+//! - [`konto_sid`], [`steuer_anfrage`] and [`steuer_anfrage_mit_frist`]: one line to the control pipe and one line back, after
+//!   the check of the owner of the pipe instance (step 6c), within 3 s or the time limit of the caller.
 //! - [`ordner_schluessel`], [`ordner_schluessel_von`], [`appcontainer_name`], [`appcontainer_sid`], [`profil_anlegen`], [`profil_loeschen`]: the app container
 //!   of a project (step 6d).
 //! - [`freigaben_setzen`] and [`freigaben_entfernen`]: the grants per SID (step 6d; the counterpart for `einschluss-loeschen`).
-//!   Window station and desktop are not part of this crate (OPEN 1 of the contract).
+//! - [`fensterfreigabe_setzen`] and [`fensterfreigabe_entfernen`]: `READ_CONTROL` per SID on the window station and the desktop
+//!   of this process (addendum "Vorprobe V1", point 3; whether `WinSta0` needs it is OPEN 1 of the contract).
+//! - [`tcp_hoerer_exklusiv`]: a TCP listener on loopback with `SO_EXCLUSIVEADDRUSE` (the session ports of the forwarders).
 //! - [`im_job_starten`] and [`HilfsJob`]: a helper process in a job of its own with `KILL_ON_JOB_CLOSE`.
 //!
 //! Every function is built on every system. Outside Windows each one returns [`Fehler::System`] (fail closed); the types whose
@@ -39,8 +41,12 @@ mod liste;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod name;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod netz;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod pfad;
 mod sid;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod sperre;
 mod sys;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod zeile;
@@ -48,8 +54,10 @@ mod zeile;
 mod zeit;
 
 use std::fs::File;
+use std::net::{SocketAddr, TcpListener};
 use std::path::Path;
 use std::process::Command;
+use std::time::Duration;
 
 pub use fehler::Fehler;
 pub use liste::Art;
@@ -68,18 +76,95 @@ pub fn konto_sid(konto: &str) -> Result<Sid, Fehler> {
     sys::konto_sid(konto)
 }
 
+/// One request at a local pipe of the platform service (contract windows-einschluss, `steuer`; step 6c) with the time limit of
+/// 3 s for the whole exchange: [`steuer_anfrage_mit_frist`] with 3 s.
+///
+/// # Errors
+/// As [`steuer_anfrage_mit_frist`].
+pub fn steuer_anfrage(pipe: &str, besitzer: &Sid, anfrage: &[u8]) -> Result<Vec<u8>, Fehler> {
+    steuer_anfrage_mit_frist(pipe, besitzer, anfrage, STEUER_FRIST)
+}
+
+/// The time limit of [`steuer_anfrage`] (contract windows-einschluss: "Lesefrist 3 s je Zeile"; here for the whole exchange,
+/// which is stricter).
+pub const STEUER_FRIST: Duration = Duration::from_secs(3);
+
 /// One request at a local pipe of the platform service (contract windows-einschluss, `steuer`; step 6c): opens `pipe` with
 /// `SECURITY_IDENTIFICATION` (the server may identify the caller, never act as it), checks that the owner of the pipe instance is
 /// `besitzer` before the first byte goes out, sends `anfrage` with an LF and returns the answer line without its LF. Both lines
-/// have at most [`ZEILE_MAX`] bytes before the LF; nothing may follow the LF of the answer. A busy pipe is waited for. The whole
-/// exchange has 3 s; the request and the answer are never read or judged as JSON here.
+/// have at most [`ZEILE_MAX`] bytes before the LF; nothing may follow the LF of the answer. A busy pipe is waited for. The request
+/// and the answer are never read or judged as JSON here.
+///
+/// `frist` holds for connecting, writing and reading together, counted from the call. When it passes during a write or a read,
+/// that call is cancelled (`CancelIoEx`) and its end is waited for at most 200 ms more; so every wait of the function ends at the
+/// latest 200 ms after the limit, and no thread of this crate waits on after it has returned. Should the cancelled call still not have
+/// ended then, its buffer and its `OVERLAPPED` stay allocated for good (a few hundred bytes, never freed while the system may
+/// write into them), and the error is [`Fehler::Frist`] all the same.
 ///
 /// # Errors
-/// [`Fehler::System`] outside Windows; [`Fehler::Form`] for a name that is no local pipe or a request that is empty or holds an LF;
-/// [`Fehler::ZuLang`]; [`Fehler::Fehlt`] when the pipe does not exist; [`Fehler::Besitzer`]; [`Fehler::Frist`];
-/// [`Fehler::Ende`] when the service closes before the LF; [`Fehler::Os`].
-pub fn steuer_anfrage(pipe: &str, besitzer: &Sid, anfrage: &[u8]) -> Result<Vec<u8>, Fehler> {
-    sys::steuer_anfrage(pipe, besitzer, anfrage)
+/// [`Fehler::Frist`] for a limit of zero (before any system call, on every system) and when the limit passes;
+/// [`Fehler::Form`] for a limit too long to have an end (on every system), a name that is no local pipe, or a request that is
+/// empty or holds an LF; [`Fehler::System`] outside Windows; [`Fehler::ZuLang`]; [`Fehler::Fehlt`] when the pipe does not
+/// exist; [`Fehler::Besitzer`]; [`Fehler::Ende`] when the service closes before the LF; [`Fehler::Os`].
+pub fn steuer_anfrage_mit_frist(
+    pipe: &str,
+    besitzer: &Sid,
+    anfrage: &[u8],
+    frist: Duration,
+) -> Result<Vec<u8>, Fehler> {
+    let ende = zeit::ende(frist)?;
+    sys::steuer_anfrage(pipe, besitzer, anfrage, ende)
+}
+
+/// A TCP listener on the loopback address `addr`, bound for exclusive use (contract windows-einschluss, "Weiterleiter und
+/// Sitzungsports", addendum of 01.12.2026): a socket of the family of `addr` that is not inherited by children, with
+/// `SO_EXCLUSIVEADDRUSE` set and read back before `bind`, an IPv6 socket with `IPV6_V6ONLY`, then `bind` and `listen`. No other
+/// socket can then bind the same address and port, not even one of the same person with `SO_REUSEADDR`. Port 0 lets the system
+/// pick a port; [`TcpListener::local_addr`] tells it, and the same port can then be bound on the other loopback address
+/// (`127.0.0.1` and `[::1]`, rule 3 of the contract). The listener blocks, as one of `std` does.
+///
+/// # Errors
+/// [`Fehler::Form`] for an address other than `127.0.0.1` and `::1` without scope and flow information (also the rest of
+/// `127.0.0.0/8`), checked before the first system call, on every system; [`Fehler::System`] outside Windows;
+/// [`Fehler::Zurueckgelesen`] when the option does not read back as set; [`Fehler::Os`] with the Winsock code, such as 10048
+/// (`WSAEADDRINUSE`) or 10013 (`WSAEACCES`) when the address is taken.
+pub fn tcp_hoerer_exklusiv(addr: SocketAddr) -> Result<TcpListener, Fehler> {
+    netz::loopback(&addr)?;
+    sys::tcp_hoerer_exklusiv(addr)
+}
+
+/// Gives the app container SID `sid` `READ_CONTROL` on the window station of this process and on the desktop of the calling
+/// thread (contract windows-einschluss, addendum "Vorprobe V1", point 3: without it `node.exe` ends in the container with
+/// `0xC0000142`). A child started without its own desktop name gets that window station and desktop, so the starter calls this
+/// in the session of the run, before step 8a. Each object is opened by its name with `READ_CONTROL` and `WRITE_DAC`; the entry is
+/// one of its own (allowing, the SID, `READ_CONTROL`, nothing handed down), set behind the own entries and never twice; every
+/// other entry stays byte for byte. All of it runs under the lock of the session: a named mutex in `Local\` with the ID of the
+/// session in its name, owned by the person, with a list for the person and `SYSTEM` only, waited for at most 5 s and released
+/// on every way out; a mutex abandoned by an ended owner counts as taken. Without the lock no list is read or written. After each
+/// change the list is read back and must be exactly the list written; a writer outside the lock may write between, so the
+/// cycle of read, write and read-back runs at most three times. A handle opened by name
+/// must name the same object as the handle of the process or thread, else nothing changes. Both objects exist per session, so
+/// the grant holds per session; the contract says who takes it out and when (addendum of 01.12.2026).
+///
+/// A failure after the first change leaves the grant on the window station; [`fensterfreigabe_entfernen`] takes it out.
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Form`] for a SID that is no app container SID (also `ALL APPLICATION
+/// PACKAGES`); [`Fehler::Frist`] when the lock is not free within 5 s; [`Fehler::Fremd`] when another owns the name of the lock
+/// (or denies the person access to it, or an object of another type holds it); [`Fehler::Offen`] for an object without a list
+/// and for a lock whose list allows anyone but the person and `SYSTEM`; [`Fehler::Zurueckgelesen`]; [`Fehler::Os`] (such as 5
+/// when the person may not change the list).
+pub fn fensterfreigabe_setzen(sid: &Sid) -> Result<(), Fehler> {
+    sys::fensterfreigabe(sid, true)
+}
+
+/// Takes out exactly the entry of [`fensterfreigabe_setzen`] for `sid` on the window station of this process and the desktop of
+/// the calling thread; every other entry stays, also another entry of the same SID. A missing entry is a success (repeatable).
+///
+/// # Errors
+/// As [`fensterfreigabe_setzen`].
+pub fn fensterfreigabe_entfernen(sid: &Sid) -> Result<(), Fehler> {
+    sys::fensterfreigabe(sid, false)
 }
 
 /// The SID of the app container `name` (`DeriveAppContainerSidFromAppContainerName`); it depends on the name alone.
@@ -122,7 +207,8 @@ pub fn profil_loeschen(name: &str) -> Result<(), Fehler> {
 ///
 /// # Errors
 /// [`Fehler::System`] outside Windows; [`Fehler::Form`] for a SID that is no app container SID, a path without the form, a drive
-/// root as work or program folder, or a program folder equal to the work folder; the errors of [`nicht_umgelenkt_oeffnen`];
+/// root as work or program folder, or a program folder that may be the work folder ([`winpfad::pfad_gleich`]); the errors
+/// of [`nicht_umgelenkt_oeffnen`];
 /// [`Fehler::Offen`] for a folder without a list; [`Fehler::Zurueckgelesen`]; [`Fehler::Os`] (such as 5 for a folder whose list
 /// the person may not change).
 pub fn freigaben_setzen(
@@ -176,7 +262,8 @@ pub fn eigene_sid() -> Result<Sid, Fehler> {
 /// The check covers the entry itself, as `O_NOFOLLOW` does; a link among the parents is the business of [`nicht_umgelenkt`].
 ///
 /// # Errors
-/// `pfad` must have the form of [`windows_pfad`]; this is checked before the first system call, on every system. So no
+/// `pfad` must have the form of [`windows_pfad`] or be a drive root alone; this is checked before the first system call, on
+/// every system. So no
 /// alternate data stream (`datei:strom`), no UNC share (whose server would report owner and list) and no device path (`\\?\`)
 /// is opened.
 ///
@@ -194,7 +281,7 @@ pub fn eigen_oeffnen(pfad: &Path, art: Art, lesen: bool) -> Result<File, Fehler>
 /// made inside, `(OI)(CI)`). The descriptor is given to the creation itself, so the entry never exists with another list. Then the
 /// list is read back from the open handle; unless it is exactly that list, the new entry is removed again and the call fails.
 /// A file is returned open for reading and writing, a folder open for listing; neither shares deletion. `pfad` must have the form
-/// of [`windows_pfad`], checked before the first system call as in [`eigen_oeffnen`].
+/// of [`windows_pfad`] or be a drive root alone, checked before the first system call as in [`eigen_oeffnen`].
 ///
 /// # Errors
 /// [`Fehler::Form`] for a path without that form (on every system); [`Fehler::System`] outside Windows; [`Fehler::Besteht`] when
@@ -228,7 +315,8 @@ pub fn ordner_schluessel_von(griff: &File) -> Result<String, Fehler> {
 /// Whether the open handle `griff` is the entry at `pfad` without a redirection: its canonical path ([`kanonisch`]) without the
 /// prefix `\\?\` is equal to `pfad` by `CompareStringOrdinal` with `bIgnoreCase` TRUE (the upper-case table of the system, as
 /// NTFS uses it; `ß`, umlauts, `ı` and `İ` are allowed). A link, a junction or a mount point on the way, a short 8.3 name, a
-/// UNC path and a volume without a drive letter all differ. `pfad` must have the form of [`windows_pfad`].
+/// UNC path and a volume without a drive letter all differ. `pfad` must have the form of [`windows_pfad`] or be a drive root
+/// alone (a parent of a work folder).
 ///
 /// # Errors
 /// [`Fehler::System`] outside Windows; [`Fehler::Form`] when `pfad` has not that form; [`Fehler::Umgelenkt`]; the errors of
@@ -294,6 +382,32 @@ mod tests {
         }
     }
 
+    /// The time limit and the loopback address are checked before the first system call, on every system: a limit of zero is
+    /// `Frist`, an endless one `Form`, an address that is not loopback `Form`. Counter probes: under Windows the usual limit and
+    /// a loopback address reach the system (outside Windows `System`, in the test below).
+    #[test]
+    fn frist_und_adresse_vor_dem_system() {
+        assert_eq!(
+            steuer_anfrage_mit_frist(STEUER_PIPE, &Sid::system(), b"{}", Duration::ZERO),
+            Err(Fehler::Frist)
+        );
+        assert_eq!(
+            steuer_anfrage_mit_frist(STEUER_PIPE, &Sid::system(), b"{}", Duration::MAX),
+            Err(Fehler::Form)
+        );
+        assert_eq!(STEUER_FRIST, Duration::from_secs(3));
+        for a in [
+            "0.0.0.0:0",
+            "[::]:0",
+            "192.0.2.2:4242",
+            "[::ffff:127.0.0.1]:0",
+            "127.0.0.2:0",
+        ] {
+            let a: SocketAddr = a.parse().expect("address");
+            assert_eq!(tcp_hoerer_exklusiv(a).err(), Some(Fehler::Form), "{a}");
+        }
+    }
+
     /// Outside Windows every function refuses with the fixed error.
     #[cfg(not(windows))]
     #[test]
@@ -326,6 +440,16 @@ mod tests {
             steuer_anfrage(STEUER_PIPE, &Sid::system(), b"{}"),
             Err(Fehler::System)
         );
+        assert_eq!(
+            steuer_anfrage_mit_frist(STEUER_PIPE, &Sid::system(), b"{}", Duration::from_secs(1)),
+            Err(Fehler::System)
+        );
+        for a in ["127.0.0.1:0", "[::1]:0", "127.0.0.1:4242"] {
+            let a: SocketAddr = a.parse().expect("address");
+            assert_eq!(tcp_hoerer_exklusiv(a).err(), Some(Fehler::System), "{a}");
+        }
+        assert_eq!(fensterfreigabe_setzen(&sid), Err(Fehler::System));
+        assert_eq!(fensterfreigabe_entfernen(&sid), Err(Fehler::System));
         assert_eq!(appcontainer_sid(name), Err(Fehler::System));
         assert_eq!(profil_anlegen(name), Err(Fehler::System));
         assert_eq!(profil_loeschen(name), Err(Fehler::System));

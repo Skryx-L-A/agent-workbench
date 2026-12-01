@@ -3,32 +3,26 @@
 
 use crate::Fehler;
 
-/// The most bytes of a Windows path (UTF-8), as in contract windows-einschluss, section Einschlussdatei.
-pub(crate) const PFAD_MAX: usize = 1024;
-
 /// The length of `sun_path` in `sockaddr_un` of Windows (`afunix.h`), with the closing NUL.
 pub(crate) const SUN_PATH: usize = 108;
 
-/// Whether `pfad` has the form of a Windows path of this crate: drive letter, colon, backslash, then segments separated by `\`,
-/// at most [`PFAD_MAX`] bytes. A segment is not empty, holds none of `< > : " / \ | ? *` and no control character
-/// (U+0000 to U+001F and U+007F to U+009F, the rule of contract 1 that windows-einschluss takes over), does not end with a dot or a space (so `.` and `..` are out), and is no device name (`CON`,
-/// `PRN`, `AUX`, `NUL`, `COM0` to `COM9`, `LPT0` to `LPT9`, also with the digits `¹ ² ³`, in any case, also with an
-/// extension). The drive root `C:\` alone has the form; a backslash at the end of any other path does not. UNC paths and
-/// device paths (`\\?\`, `\\.\`) do not have it.
-///
-/// This is the rule of the contract for paths, with one difference: the drive root alone is allowed here, because the parents
-/// of a work folder end there (`elternordner`). Whether a root is allowed as a project root is the business of the caller.
+/// Whether `pfad` is a Windows path of the contract: the one rule of the crate `winpfad` ([`winpfad::ist_windows_pfad`]),
+/// with the device names `COM¹` to `COM³` and `LPT¹` to `LPT³` and without the drive root `C:\` alone. A work folder, a
+/// program folder and a socket path need this form.
 #[must_use]
 pub fn windows_pfad(pfad: &str) -> bool {
-    let b = pfad.as_bytes();
-    if b.len() > PFAD_MAX || b.len() < 3 || !b[0].is_ascii_alphabetic() || &b[1..3] != b":\\" {
-        return false;
-    }
-    let rest = &pfad[3..];
-    rest.is_empty() || rest.split('\\').all(segment_gut)
+    winpfad::ist_windows_pfad(pfad)
 }
 
-/// The text of `pfad` when it is UTF-8 and has the form of [`windows_pfad`]. Every call that opens or makes an entry by its
+/// Whether `pfad` is a Windows path ([`windows_pfad`]) or a drive root alone ([`winpfad::ist_laufwerkswurzel`]). Only the
+/// calls that open a folder by its path, check it or take its final path ask for this: the grants go to every parent of a
+/// work folder down to the drive root, so the root is opened and checked too. Whether a root is allowed as a work or program
+/// folder is the business of the caller, and none allows it.
+pub(crate) fn pfad_oder_wurzel(pfad: &str) -> bool {
+    windows_pfad(pfad) || winpfad::ist_laufwerkswurzel(pfad)
+}
+
+/// The text of `pfad` when it is UTF-8 and has the form of [`pfad_oder_wurzel`]. Every call that opens or makes an entry by its
 /// path asks for it before the first system call, so that no alternate data stream (`datei:strom`), no UNC share and no device
 /// path (`\\?\`, `\\.\`) is ever opened.
 ///
@@ -36,39 +30,13 @@ pub fn windows_pfad(pfad: &str) -> bool {
 /// [`Fehler::Form`] otherwise.
 pub(crate) fn form(pfad: &std::path::Path) -> Result<&str, Fehler> {
     pfad.to_str()
-        .filter(|t| windows_pfad(t))
+        .filter(|t| pfad_oder_wurzel(t))
         .ok_or(Fehler::Form)
-}
-
-fn segment_gut(s: &str) -> bool {
-    !s.is_empty()
-        && !s.ends_with(['.', ' '])
-        && !s.chars().any(|c| {
-            matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
-                || c <= '\u{1F}'
-                || ('\u{7F}'..='\u{9F}').contains(&c)
-        })
-        && !geraet(s)
-}
-
-/// Whether the segment names a device of Windows, with or without an extension.
-fn geraet(s: &str) -> bool {
-    let stamm = s.split('.').next().unwrap_or(s).trim_end_matches(' ');
-    let gross = stamm.to_ascii_uppercase();
-    if matches!(gross.as_str(), "CON" | "PRN" | "AUX" | "NUL") {
-        return true;
-    }
-    let mut z = gross.chars();
-    let vorn: String = z.by_ref().take(3).collect();
-    let ziffer = z.next();
-    (vorn == "COM" || vorn == "LPT")
-        && z.next().is_none()
-        && ziffer.is_some_and(|c| c.is_ascii_digit() || matches!(c, '¹' | '²' | '³'))
 }
 
 /// The final path `endgueltig` of an open handle, as `GetFinalPathNameByHandleW` gives it with
 /// `FILE_NAME_NORMALIZED | VOLUME_NAME_DOS`, without its prefix `\\?\` and without any other change (the spelling on the
-/// disk stays). The rest must have the form of [`windows_pfad`]: so a UNC share (`\\?\UNC\…`), a volume without a drive
+/// disk stays). The rest must have the form of [`pfad_oder_wurzel`]: so a UNC share (`\\?\UNC\…`), a volume without a drive
 /// letter (`\\?\Volume{…}\…`) and every path without the prefix are refused.
 ///
 /// # Errors
@@ -76,7 +44,7 @@ fn geraet(s: &str) -> bool {
 pub(crate) fn endpfad(endgueltig: &str) -> Result<&str, Fehler> {
     endgueltig
         .strip_prefix(r"\\?\")
-        .filter(|ohne| windows_pfad(ohne))
+        .filter(|ohne| pfad_oder_wurzel(ohne))
         .ok_or(Fehler::Umgelenkt)
 }
 
@@ -87,14 +55,14 @@ pub(crate) fn endpfad(endgueltig: &str) -> Result<&str, Fehler> {
 /// the normalized path holds the long names.
 ///
 /// # Errors
-/// [`Fehler::Form`] when `angegeben` has not the form of [`windows_pfad`]; [`Fehler::Umgelenkt`] when the final path has not
+/// [`Fehler::Form`] when `angegeben` has not the form of [`pfad_oder_wurzel`]; [`Fehler::Umgelenkt`] when the final path has not
 /// the form of [`endpfad`] or `gleich` says no.
 pub(crate) fn nicht_umgelenkt(
     angegeben: &str,
     endgueltig: &str,
     gleich: impl FnOnce(&str, &str) -> bool,
 ) -> Result<(), Fehler> {
-    if !windows_pfad(angegeben) {
+    if !pfad_oder_wurzel(angegeben) {
         return Err(Fehler::Form);
     }
     if gleich(angegeben, endpfad(endgueltig)?) {
@@ -122,10 +90,11 @@ pub(crate) fn socket_pruefen(pfad: &str) -> Result<([u8; SUN_PATH], &str), Fehle
     if !windows_pfad(pfad) {
         return Err(Fehler::Form);
     }
+    // the form has a drive, a colon, a backslash and a segment, so the last backslash stands at 2 or later
     match pfad.rfind('\\') {
-        Some(2) if pfad.len() > 3 => Ok((adresse, &pfad[..3])),
-        Some(i) if i > 2 => Ok((adresse, &pfad[..i])),
-        _ => Err(Fehler::Form),
+        Some(2) => Ok((adresse, &pfad[..3])),
+        Some(i) => Ok((adresse, &pfad[..i])),
+        None => Err(Fehler::Form),
     }
 }
 
@@ -151,7 +120,6 @@ mod tests {
     #[test]
     fn form_der_windows_pfade() {
         for gut in [
-            r"C:\",
             r"c:\x",
             r"C:\Users\beispiel\Projekte",
             r"Z:\a b\c.d\e",
@@ -165,9 +133,9 @@ mod tests {
         ] {
             assert!(windows_pfad(gut), "{gut}");
         }
-        let lang = format!(r"C:\{}", "a".repeat(PFAD_MAX - 3));
+        let lang = format!(r"C:\{}", "a".repeat(winpfad::PFAD_MAX - 3));
         assert!(windows_pfad(&lang));
-        let zu_lang = format!(r"C:\{}", "a".repeat(PFAD_MAX - 2));
+        let zu_lang = format!(r"C:\{}", "a".repeat(winpfad::PFAD_MAX - 2));
         assert!(!windows_pfad(&zu_lang));
         for schlecht in [
             "",
@@ -211,9 +179,34 @@ mod tests {
             r"C:\COM¹",
             r"C:\LPT³.txt",
             r"C:\NUL .txt",
+            r"C:\",
+            r"z:\",
         ] {
             assert!(!windows_pfad(schlecht), "{schlecht:?}");
         }
+    }
+
+    /// The drive root alone is no Windows path, but a folder that the calls by path open (the parents of a work folder).
+    #[test]
+    fn wurzel_nur_fuer_die_aufrufe_mit_pfad() {
+        for wurzel in [r"C:\", r"z:\"] {
+            assert!(pfad_oder_wurzel(wurzel), "{wurzel}");
+        }
+        assert!(pfad_oder_wurzel(r"C:\x\y"));
+        for schlecht in [
+            "",
+            "C:",
+            r"C:\\",
+            r"1:\",
+            "C:/",
+            r"C:\x\",
+            r"\\?\C:\",
+            r"C:\COM¹",
+        ] {
+            assert!(!pfad_oder_wurzel(schlecht), "{schlecht:?}");
+        }
+        assert_eq!(form(std::path::Path::new(r"C:\")), Ok(r"C:\"));
+        assert_eq!(form(std::path::Path::new(r"C:\a\LPT²")), Err(Fehler::Form));
     }
 
     /// A stand-in for `CompareStringOrdinal` in the pure tests: ASCII case only. Under Windows the system decides.

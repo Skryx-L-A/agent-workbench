@@ -35,8 +35,10 @@ attrappe = []
 # dependency is a crate of the workspace without a dependency of its own: einstellungen, whose strict JSON reader
 # `konfig_windows` uses for the enclosure file (the own reader of this crate knows no `true`, no `false` and no sign,
 # so a wrong type would show as a syntax error: stages 2 and 5 of the contract would blur).
+# winpfad (path, workspace crate without a dependency): the rule for a Windows path (stage 8), in its one place.
 [dependencies]
 einstellungen = { path = "../einstellungen" }
+winpfad = { path = "../winpfad" }
 
 [lints]
 workspace = true

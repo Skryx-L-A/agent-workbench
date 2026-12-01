@@ -3,8 +3,8 @@
 //!
 //! As in the settings reader, every check records its violation and the lowest stage wins.
 
-use einschluss::konfig_windows::windows_pfad::ist_windows_pfad;
 use einstellungen::json::{self, Wert, feld};
+use winpfad::ist_windows_pfad;
 
 use crate::form::{Felder, harness_art, ist_marker_liste};
 use crate::{EFFORT_WEGLASSEN, Fehler, Marker, Startanfrage, Startdatei};
@@ -67,7 +67,7 @@ const EFFORT_MAX: usize = 16;
 pub enum Pfadform {
     /// An absolute, normalized POSIX path (Linux and macOS).
     Posix,
-    /// A Windows path as `einschluss::konfig_windows::windows_pfad::ist_windows_pfad` defines it.
+    /// A Windows path as `winpfad::ist_windows_pfad` defines it.
     Windows,
 }
 

@@ -105,7 +105,9 @@ Kein Port steht in dieser Datei. Die Sitzungsports entstehen je Sitzung neu (sie
 **Windows-Pfad:** Laufwerksbuchstabe, Doppelpunkt und mindestens ein Segment, getrennt durch `\`, höchstens 1024 Byte
 UTF-8. Ein Segment ist nicht leer, enthält keines von `< > : " / \ | ? *`, kein Steuerzeichen (U+0000 bis U+001F, U+007F bis U+009F, wie Vertrag 1; Änderung 30.11.2026, alt: „U+0000 bis U+001F, U+007F“)
 und endet nicht auf Punkt oder Leerzeichen; damit sind `.` und `..` ausgeschlossen. Ein Segment ist kein Gerätename
-(`CON`, `PRN`, `AUX`, `NUL`, `COM0` bis `COM9`, `LPT0` bis `LPT9`, gleich welche Schreibweise, auch mit Endung). Nicht
+(`CON`, `PRN`, `AUX`, `NUL`, `COM0` bis `COM9`, `LPT0` bis `LPT9`, dazu `COM¹` bis `COM³` und `LPT¹` bis `LPT³`, gleich
+welche Schreibweise, auch mit Endung; Nachtrag 30.11.2026 „eine Stelle der Pfadregel“, alt: ohne die hochgestellten Ziffern;
+dazu `CONIN$` und `CONOUT$`, Nachtrag „eine Stelle der Pfadregel“, Punkt 6, alt: ohne die Konsolengeräte). Nicht
 erlaubt sind die Laufwerkswurzel allein, UNC-Pfade und Gerätepfade (`\\?\`, `\\.\`). Vergleiche zwischen Pfaden
 gelten ohne Rücksicht auf Groß- und Kleinschreibung.
 
@@ -557,7 +559,7 @@ alle Personen einem Lauf vorbehalten, weil der Loopback einer für den ganzen Re
 - **Kind des Agenten (offen).** Gemessen: Ein Kind des Agenten bekommt seine Zugriffsliste aus der Vorgabe-DACL des
   Container-Tokens; sie nennt die Dienst-SID nicht. Der Dienst öffnet das Kind darum nicht, und `peer` lehnt jede Verbindung eines
   Kindes ab (fail closed), obwohl die Tabelle sie richtig zuordnet. Das trifft Harnesses, deren Modellverkehr aus einem Kind kommt.
-  Entschieden ist Weg (a) im Starter (OPEN 17); `peer` bleibt unverändert, einen Ersatzweg gibt es nicht.
+  Entschieden ist Weg (a) im Starter (OPEN 19); `peer` bleibt unverändert, einen Ersatzweg gibt es nicht.
 - **Fälle.** Neu: `steuer-peer-tcp-v6`, `steuer-peer-zweiter-lauf` (gelingt mit `sitzung` `s-2`; der Aufrufer des Laufs `s-1`
   lehnt ab, W10), `steuer-peer-seiten-vertauscht`, `steuer-peer-kein-eintrag`, `steuer-peer-zweite-abfrage-anders`,
   `steuer-peer-ohne-lauf`, `steuer-peer-fremde-person-pid`, `steuer-peer-beendet`, `steuer-peer-grenze-pid-null`,
@@ -830,6 +832,236 @@ Geändert ist die Erwartung von `vm-w3-fall`: Die Elternordner zeigen keine Name
 gemessen: Browser-Brücke, Internet-Ziel ohne Fähigkeit, Namensauflösung“. `aufruf-loeschen-gelingt` bleibt: Die Freigaben,
 die `einschluss-loeschen` entfernt, sind die des Projekts; die Einträge der Capability bleiben (OPEN 13).
 
+## Nachtrag 30.11.2026: eine Stelle der Pfadregel
+
+Entscheid des Orchestrators, 30.11.2026. Anlass: Die Regel „Windows-Pfad“ stand zweimal im Code, im Leser der
+Einschlussdatei und in winsys, und die beiden Fassungen entschieden in zwei Punkten verschieden. Dazu fand ein
+unabhängiger Review von winsys (Hinweis H9), dass der Vergleich von Programmordner und Arbeitsordner nur ASCII ohne
+Rücksicht auf die Schreibung verglich. Darum gilt:
+
+1. **Ort.** Die Regel steht an genau einer Stelle, im Crate `winpfad` (`rust/crates/winpfad/src/lib.rs`): `ist_windows_pfad`
+   (die Regel „Windows-Pfad“), `ist_laufwerkswurzel`, `ist_geraet` und `pfad_gleich`. Das Crate ist ein Blatt ohne
+   Abhängigkeit und ohne `unsafe`. Die Einschlussdatei (Stufe 8, `einschluss::konfig_windows`), die Startdatei unter Windows
+   (`start::Pfadform`) und winsys nehmen die Regel von dort. Grund: winsys darf weder an `einschluss` noch an `einstellungen`
+   hängen, und `formate` zöge `serde_json` in `einschluss` und `start`. `winpfad` steht unter den Sicherheits-Crates des
+   Mutantentors, weil ein Lauf über winsys oder einschluss es nicht mutiert. alt: „die Regel für Windows-Pfade
+   die Datei `windows_pfad.rs` im Modul `konfig_windows` des Crates `einschluss`“ (seit dem Nachtrag entfernt) und eine zweite Fassung in `rust/crates/winsys/src/pfad.rs`.
+2. **Gerätenamen mit hochgestellter Ziffer.** `COM¹`, `COM²`, `COM³`, `LPT¹`, `LPT²` und `LPT³` sind Gerätenamen, gleich
+   welche Schreibweise der Buchstaben, auch mit Endung (`lpt³.txt`) und mit Leerzeichen vor dem Punkt. Quelle: Microsoft,
+   „Naming Files, Paths, and Namespaces“ (learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file, Stand der Seite
+   11.04.2025, geladen am 30.11.2026): „Do not use the following reserved names for the name of a file: CON, PRN, AUX, NUL,
+   COM1, COM2, COM3, COM4, COM5, COM6, COM7, COM8, COM9, COM¹, COM², COM³, LPT1, LPT2, LPT3, LPT4, LPT5, LPT6, LPT7, LPT8,
+   LPT9, LPT¹, LPT², and LPT³.“ und „Windows recognizes the 8-bit ISO/IEC 8859-1 superscript digits ¹, ², and ³ as digits
+   and treats them as valid parts of COM# and LPT# device names, making them reserved in every directory.“ Andere
+   hochgestellte Ziffern (`COM⁴`) und zwei Ziffern (`COM¹¹`) sind keine Gerätenamen. Der Leser der Einschlussdatei und die
+   Startdatei nehmen solche Pfade nicht mehr an; winsys lehnte sie schon ab. `fallregel.txt` trägt dazu vier neue
+   abgelehnte Zeilen (`COM¹`, `lpt³.txt`, `LPT²`, ein C1-Steuerzeichen), `pruefen.py` erkennt die Namen und die C1-Steuerzeichen
+   U+0080 bis U+009F und verlangt die ersten beiden Zeilen und die Wurzel als Pflichtfälle.
+3. **Laufwerkswurzel.** Die Wurzel allein (`C:\`) ist kein Windows-Pfad, wie die Regel oben und `fallregel.txt` sagen. Nur
+   die Aufrufe von winsys, die einen Ordner über seinen Pfad öffnen, prüfen oder dessen Endpfad nehmen, lassen zusätzlich die
+   Wurzel zu (`ist_laufwerkswurzel`, ausdrücklich beim Namen), weil die Elternkette eines Arbeitsordners bis zur Wurzel
+   Einträge bekommt (Nachtrag „Vorprobe V1“, Punkt 2). Als Arbeitsordner, Programmordner, Projektwurzel, Socketpfad und für
+   den Ordner-Schlüssel bleibt sie abgelehnt. alt: winsys nahm die Wurzel in seiner Regel selbst an und schloss sie an jeder
+   Aufrufstelle einzeln wieder aus.
+4. **Programmordner gleich Arbeitsordner (H9).** Ein Programmordner, der der Arbeitsordner sein kann, wird abgelehnt.
+   `pfad_gleich` zählt zwei Pfade als gleich, wenn sie nach der einfachen Großschreibung oder nach der einfachen
+   Kleinschreibung jedes Zeichens übereinstimmen, nicht nur bei ASCII. So gelten `C:\P\Ü` und `C:\P\ü` als derselbe Ordner;
+   sonst bekäme der Arbeitsordner zusätzlich RX mit Vererbung. Der genaue Vergleich reicht nicht: Die Pfade kommen vom
+   Aufrufer, nicht vom Griff, und können in anderer Schreibung als der des Datenträgers stehen. Der Vergleich neigt zu
+   „gleich“ (fail closed); er lehnt nur ab und bildet nie einen Schlüssel. Weicht er von der Tabelle des Systems ab, lehnt er
+   höchstens einen Plan zu viel ab, etwa `k` gegen U+212A. Dieselbe Funktion prüft die Listen der Einschlussdatei auf
+   Doppel. alt: „`eq_ignore_ascii_case`“ in winsys und in `einschluss` nur die einfache Großschreibung.
+5. **Was gleich bleibt.** Der Ordner-Schlüssel (Nachtrag „Ordner-Schlüssel“, Punkt 1) nimmt die Bytes des Endpfads ohne
+   jede Umwandlung; „nicht umgelenkt“ (Punkt 2 dort) vergleicht mit `CompareStringOrdinal` des Systems. `pfad_gleich` ändert
+   keines von beiden.
+6. **Konsolengeräte (Nachtrag 01.12.2026, Entscheid des Orchestrators).** `CONIN$` und `CONOUT$` sind Gerätenamen, gleich
+   welche Schreibweise der Buchstaben, auch mit Endung (`conout$.txt`) und mit Leerzeichen vor dem Punkt. Grund
+   (hergeleitet): Win32 öffnet diese Namen als Eingabe und Ausgabe der Konsole; die von Microsoft genannte Liste reservierter
+   Namen (Punkt 2) führt sie nicht, die Regel ist damit strenger als sie und endet fail closed. Andere Namen mit `$` (etwa
+   `CONERR$`) sind keine Gerätenamen. Der Dateiteil des Dienstes führte beide Namen schon in seiner eigenen Liste; die
+   gemeinsame Regel in `winpfad::ist_geraet` trägt sie jetzt für jeden Leser. `fallregel.txt` trägt dazu zwei neue
+   abgelehnte Zeilen (`CONIN$`, `conout$.txt`), `pruefen.py` erkennt beide Namen und verlangt die Zeilen als Pflichtfälle.
+
+## Nachtrag 01.12.2026: Frist der Steuer-Pipe, exklusiver TCP-Hörer, Fensterstation und Desktop
+
+Entscheid des Orchestrators, 01.12.2026: drei neue Teile in winsys, nämlich eine Steuer-Anfrage mit der Frist des
+Aufrufers, ein TCP-Hörer mit `SO_EXCLUSIVEADDRUSE` und die Freigabe von Fensterstation und Desktop (`READ_CONTROL` je SID).
+Für `SO_EXCLUSIVEADDRUSE` verlangt der Entscheid eine Gegenprobe in der VM: Ein zweiter Prozess derselben Person bindet den
+Port mit `SO_REUSEADDR` und scheitert. Danach folgt ein unabhängiger Sicherheits-Review aller neuen `unsafe`-Blöcke.
+
+1. **Steuer-Anfrage mit Frist** (`winsys::steuer_anfrage_mit_frist`). Die Frist des Aufrufers gilt für Verbinden, Schreiben
+   und Lesen zusammen, gezählt ab dem Aufruf. `steuer_anfrage` ruft sie mit 3 s (`STEUER_FRIST`). Eine Frist von 0 ist
+   `Frist`, eine Frist ohne darstellbares Ende ist `Form`; beides gilt vor dem ersten Systemaufruf, auf jedem System.
+   Läuft die Frist während eines Schreibens oder Lesens ab, bricht `CancelIoEx` diesen Aufruf ab. Danach wartet die
+   Funktion höchstens 200 ms auf sein Ende; das Ende zeigt das eigene Ereignis des Aufrufs. Damit hat kein Warten der
+   Funktion mehr eine offene obere Grenze; vorher wartete `GetOverlappedResult` mit `bWait` TRUE unbegrenzt (Review von
+   winsys, Hinweis H7). Ist der Aufruf nach den 200 ms noch nicht beendet, bleiben Puffer, `OVERLAPPED` und Ereignis für
+   immer belegt, weil das System noch hineinschreiben darf. Das sind wenige hundert Byte; der Fehler ist trotzdem `Frist`.
+   Puffer und `OVERLAPPED` liegen dafür auf dem Heap und gehören dem Aufruf. Kein Faden von winsys wartet nach der Rückkehr
+   weiter. Die Frist ersetzt die Lesefrist je Zeile nicht: Der Dienst behält seine 3 s je Zeile (Abschnitt „Steuer-Pipe“),
+   und eine Frist des Starters über 3 s ändert daran nichts. Hinweis H5 des Reviews (eine Frist für den ganzen Austausch
+   statt je Zeile) bleibt bewusst so: strenger als verlangt. Die Obergrenze „Frist plus 200 ms“ ist hergeleitet; gemessen
+   wird sie mit dem VM-Test `steuer_pipe_mit_eigener_frist`.
+2. **Exklusiver TCP-Hörer** (`winsys::tcp_hoerer_exklusiv`). Er nimmt nur die zwei Adressen der Regel 3 an: genau
+   `127.0.0.1` oder `::1` ohne Scope und ohne Flussangabe. Der Rest von `127.0.0.0/8` ist `Form`, etwa `127.0.0.2`:
+   Ein Hörer dort und ein Klient von `127.0.0.1` träfen verschiedene Sockel (Review dieses Nachtrags, Hinweis H5). alt: „Er nimmt
+   nur Loopback an: eine IPv4-Adresse aus `127.0.0.0/8` oder `::1` ohne Scope und ohne Flussangabe.“ Jede andere Adresse ist `Form`, geprüft vor dem ersten Systemaufruf, auf
+   jedem System; ausdrücklich auch `0.0.0.0`, `::` und `::ffff:127.0.0.1`. Der Socket wird nicht an Kinder vererbt
+   (`WSA_FLAG_NO_HANDLE_INHERIT`). `SO_EXCLUSIVEADDRUSE` wird vor `bind` gesetzt und zurückgelesen, nach `listen` ein
+   zweites Mal; ein IPv6-Socket bekommt `IPV6_V6ONLY`, ebenfalls zurückgelesen. Rückgabe ist ein `std::net::TcpListener`.
+   Port 0 auf `127.0.0.1` und danach derselbe Port auf `[::1]` ist die Form der Regel 3 (Abschnitt „Weiterleiter und
+   Sitzungsports“). Ein belegter Port kommt als `Os(10048)` (`WSAEADDRINUSE`) oder `Os(10013)` (`WSAEACCES`) zurück; den
+   Neuversuch (höchstens 5 Mal) macht der Weiterleiter. Der Weiterleiter des Modellwegs (`modellweg::eingang::binden`)
+   wird in einem eigenen Schritt umgestellt, nicht mit diesem Nachtrag.
+   Quelle: Microsoft, „Using SO_REUSEADDR and SO_EXCLUSIVEADDRUSE“
+   (learn.microsoft.com/en-us/windows/win32/winsock/using-so-reuseaddr-and-so-exclusiveaddruse, Stand der Seite 11.03.2025,
+   geladen am 01.12.2026): „All server applications must set SO_EXCLUSIVEADDRUSE for a strong level of socket security.“
+   Nach der Tabelle dieser Seite für Windows Server 2003 und später, beide Aufrufe unter demselben Konto, gilt bei einem
+   ersten Socket mit `SO_EXCLUSIVEADDRUSE` auf einer bestimmten Adresse: Ein zweiter Socket mit `SO_REUSEADDR` auf
+   derselben Adresse bekommt `WSAEACCES`, einer mit `SO_EXCLUSIVEADDRUSE` `WSAEADDRINUSE`. Ein erster Socket mit
+   `SO_REUSEADDR` lässt den zweiten Socket mit `SO_REUSEADDR` binden. Das ist die Kontrolle der Tests. Für einen ersten
+   Socket ohne jede Option nennt dieselbe Tabelle ebenfalls `WSAEACCES`. Der Text darüber nennt dagegen eine Ausnahme für
+   dasselbe Konto. Darum ist die Option Pflicht, und der VM-Test misst diesen Fall nur, ohne ihn zu entscheiden.
+   Microsoft verlangt außerdem: „A socket that is using the SO_EXCLUSIVEADDRUSE option must be shut down properly prior to
+   closing it.“ (Seite „SO_EXCLUSIVEADDRUSE“). Für den Umbau des Weiterleiters gilt darum: Er beendet angenommene
+   Verbindungen mit `shutdown`, bevor er sie schließt.
+   **Zusage des Hörers:** „Kein anderer Prozess bindet die Loopback-Adresse und den Port des Hörers; eine Bindung der
+   Platzhalteradresse auf demselben Port ist möglich, nimmt aber keine Verbindung nach Loopback an (gemessen 01.12.2026 in
+   beiden Konten, beide Reihenfolgen).“ Herkunft: Entscheid des Orchestrators, 01.12.2026, nach Messung in der Windows-VM.
+   alt: „Die Zusage ‚der Hörer ist der einzige Empfänger‘ gilt erst nach einer Messung in der VM (Review dieses Nachtrags,
+   Auflage A2). Nach derselben Tabelle darf ein zweiter Socket derselben Person die Platzhalteradresse `0.0.0.0:P` binden,
+   während unser Hörer `127.0.0.1:P` exklusiv hält, und unser exklusives `bind` gelingt auch, wenn ein Socket mit
+   `SO_REUSEADDR` schon `0.0.0.0:P` hält. Welcher Socket dann die Verbindung nach `127.0.0.1:P` annimmt, sagt die Seite
+   nicht. Der VM-Test `tcp_hoerer_gegen_zweiten_prozess` verlangt, dass ein zweiter Prozess nach unserem Hörer weder
+   `0.0.0.0:P` noch `[::]:P` binden kann, mit und ohne `SO_REUSEADDR`. Den umgekehrten Fall misst er nur: wer die
+   Verbindung annimmt, wenn der zweite Prozess die Platzhalteradresse zuerst hält. Nimmt der fremde Sockel sie an, ändert
+   sich diese Zusage, nicht der Test (OPEN 18).“
+   Der VM-Test `tcp_hoerer_gegen_zweiten_prozess` stellt sich auf diese Zusage. Er verlangt für alle sechs Proben, dass
+   unser Hörer die Verbindung nach Loopback annimmt: für die zwei Adressen nach unserem Hörer, jeweils mit und ohne
+   `SO_REUSEADDR` des zweiten Prozesses, und für die zwei Fälle, in denen der zweite Prozess die Platzhalteradresse zuerst
+   hält (dort muss auch unser exklusives `bind` gelingen). Ob die Bindung der Platzhalteradresse gelingt, gibt der Test als
+   `GEMESSEN` aus und beurteilt es nicht. Die Gegenprobe (`SO_REUSEADDR` auf genau unsere Adresse scheitert mit `WSAEACCES`
+   oder `WSAEADDRINUSE`) und die Kontrolle (ein Hörer ohne die Option wird übernommen) bleiben. Gemessen in der VM am
+   01.12.2026: In allen sechs Proben nahm unser Hörer die Verbindung an, in beiden Konten.
+3. **Fensterstation und Desktop** (`winsys::fensterfreigabe_setzen`, `winsys::fensterfreigabe_entfernen`). Sie setzen für
+   eine AppContainer-SID genau einen eigenen Eintrag: erlaubend, `READ_CONTROL` (`0x00020000`), ohne Vererbung. Das gilt
+   auf der Fensterstation des Prozesses und auf dem Desktop des aufrufenden Fadens. Ein Kind ohne eigenen Desktopnamen im
+   `STARTUPINFO` erbt genau diese beiden Objekte. Beide werden über ihren Namen mit `READ_CONTROL` und `WRITE_DAC` geöffnet,
+   bevor die erste Liste sich ändert. Der Desktop braucht dazu zusätzlich `DESKTOP_READOBJECTS` und `DESKTOP_WRITEOBJECTS`
+   (Vorgabe von `OpenDesktopW`). Ein Name kann ein anderes Objekt gleichen Namens treffen, etwa die Station einer anderen
+   Sitzung. Darum muss jeder neu geöffnete Griff dasselbe Objekt nennen wie der Griff von `GetProcessWindowStation` bzw.
+   `GetThreadDesktop` (`CompareObjectHandles`); sonst ist das Ergebnis `Zurueckgelesen`, vor dem ersten Schreiben (Review
+   dieses Nachtrags, Hinweis H8). Der Eintrag steht hinter den eigenen Einträgen und nie doppelt; jeder andere Eintrag
+   bleibt Byte für Byte, auch ein Eintrag derselben SID mit anderem Recht. Geschrieben wird mit `SetUserObjectSecurity`.
+   Danach wird die Liste zurückgelesen: Sie muss genau die geschriebene sein, mit demselben Schutzbit. Das ist strenger als
+   bei den Ordnern, weil diese Objekte nichts vererben. Beide Objekte gehören allen Läufen der Sitzung; ein anderer Lauf
+   kann zwischen unserem Lesen und unserem Rücklesen schreiben. Darum wiederholt die Funktion Lesen, Schreiben und Rücklesen
+   bei `Zurueckgelesen`, höchstens 3 Versuche insgesamt; danach bleibt `Zurueckgelesen` (Review dieses Nachtrags, Auflage A1).
+   Den Fall, dass Lauf A fertig zurückliest, bevor Lauf B seine ältere Liste schreibt, deckt die Wiederholung nicht: Beide
+   melden Erfolg, und der Eintrag von A fehlt (hergeleitet, OPEN 18). `ALL APPLICATION PACKAGES`, `SYSTEM` und jede Nicht-AppContainer-SID
+   sind `Form`. Ein Fehler nach der ersten Änderung lässt den Eintrag auf der Fensterstation stehen; `fensterfreigabe_entfernen`
+   nimmt ihn heraus, auch wiederholt.
+   **Wer entfernt wann (Entscheid des Orchestrators, 01.12.2026).** Die Fensterfreigabe bleibt bis zur Abmeldung stehen.
+   Grund: Entfernen am Laufende bräche einen zweiten Lauf desselben Projekts; der Preis ist ein kleines Informationsleck über
+   AppContainer-SIDs der Sitzung, kein Weg zu Fenstern oder Eingabe. Mit `READ_CONTROL` liest ein Container die Liste der
+   Station und damit die SIDs der anderen Projekte, die in dieser Sitzung gestartet wurden; Fenster aufzählen, Eingaben
+   senden oder die Liste ändern kann er damit nicht. alt: „Wer entfernt wann (Vorschlag mit Grund, nicht gebaut).“ Der
+   Code von „Lauf starten“ ist nicht gebaut. „Lauf starten“ setzt die Freigabe als Person in seiner
+   Sitzung, nach den Ordnerfreigaben in Schritt 6d und vor Schritt 8a, bei jedem Start; ein schon stehender Eintrag wird
+   nicht doppelt gesetzt. Am Ende eines Laufs entfernt „Lauf starten“ sie nicht. Grund: Zwei Läufe desselben Projekts teilen
+   die SID (W10) und in derselben Sitzung auch Fensterstation und Desktop. Entfernte der erste Lauf an seinem Ende den
+   Eintrag, endete jeder neue Prozess des zweiten Laufs mit `0xC0000142`. Ein Zähler je SID und Sitzung bräuchte einen
+   eigenen Zustand beim Dienst. Das Recht ist klein: Es zeigt nur die Sicherheitsbeschreibung der beiden Objekte. Beide
+   Objekte gehören zur Sitzung und vergehen mit ihr; so endet der Eintrag spätestens mit der Abmeldung. `einschluss-loeschen`
+   ruft `fensterfreigabe_entfernen` in seiner eigenen Sitzung auf, damit nach dem Löschen eines Projekts dort kein Eintrag
+   der SID bleibt. Ein Eintrag in einer anderen Sitzung derselben Person vergeht mit deren Abmeldung. Das ist dieselbe
+   Lebensdauer wie bei den Ordnerfreigaben, die je Projekt stehen bleiben. W6 („keine Erlaubnis der SID“ nach dem Jobende)
+   meint die Netzerlaubnis und bleibt unberührt.
+   **Faden des Starts (Review dieses Nachtrags, Hinweis H9).** Die Freigabe gilt für den Desktop des aufrufenden Fadens, und ein
+   Kind ohne `lpDesktop` im `STARTUPINFO` erbt den Desktop des startenden Fadens. Darum setzt der Starter die Freigabe im
+   selben Faden, der das Kind startet, oder er nennt `lpDesktop` ausdrücklich.
+   Gemessen ist die Wirkung nur in Session 0 (Nachtrag „Vorprobe V1“, Punkt 3). OPEN 1 (`WinSta0`) bleibt offen; der
+   VM-Test `fensterfreigabe_mit_gegenproben` prüft Setzen, Rücklesen und Entfernen in der Sitzung, in der er läuft, nicht die
+   Wirkung auf einen Prozess im Container.
+4. **`unsafe` in winsys.** Gezählt werden die Zeilen mit `unsafe {` in `rust/crates/winsys/src/sys/windows.rs`, getrennt
+   vor und ab `#[cfg(test)]`. Vorher: 59 im Code, 19 in den Tests, zusammen 78. Nachher: 73 im Code, 20 in den Tests,
+   zusammen 93. Neu im Code sind 18 Blöcke, 4 alte fallen weg (die beiden Startblöcke als Closure, das genullte
+   `OVERLAPPED` und der gemeinsame Block aus `CancelIoEx` und dem unbegrenzten `GetOverlappedResult`). Jeder neue Block hat
+   einen `SAFETY`-Kommentar mit einem Zitat aus der Doku von Microsoft. Außerhalb dieser Datei steht kein `unsafe`. Der
+   unabhängige Review dieser Blöcke steht noch aus.
+
+## Nachtrag 01.12.2026: Sperre der Fensterfreigabe
+
+Entscheid des Orchestrators, 01.12.2026: Der VM-Test `fensterfreigabe_zwei_gleichzeitige_laeufe` hat in 42 und 50 von 100
+Runden einen verlorenen Eintrag gemessen (zwei Konten), dazu in 2 von 100 Runden `Os(122)`. Darum laufen
+`fensterfreigabe_setzen` und `fensterfreigabe_entfernen` nur noch unter einer Sperre je Sitzung. Die Bedingungen des
+Entscheids: ein benannter Mutex unter `Local\`, Warten mit Frist, danach Fehler und kein Schreiben; `WAIT_ABANDONED` zählt als
+erhalten; ein fremd angelegter Mutex führt zum Fehler, nie zum Weiterlaufen ohne Sperre; `Os(122)` wird mit fester
+Höchstzahl neu geholt.
+
+1. **Name.** `Local\winsys-fensterfreigabe-<Sitzung>`, mit der Sitzungs-ID des Prozesses (`ProcessIdToSessionId`) als
+   Dezimalzahl. `Local\` ist der Namensraum der Sitzung; die ID im Namen macht die Sitzung zusätzlich sichtbar.
+2. **Anlegen und Prüfen.** `CreateMutexW` legt den Mutex an oder öffnet den vorhandenen, ohne ersten Besitz und ohne Vererbung
+   des Griffs. Ein neuer Mutex bekommt als Besitzer die Person und eine geschützte Liste mit genau zwei erlaubenden
+   Einträgen: die Person und `SYSTEM`, je `MUTEX_ALL_ACCESS` (`0x001F0001`). Beim Öffnen eines vorhandenen Mutex übergeht das
+   System diese Beschreibung. Darum prüft winsys das Objekt unter dem Namen immer, neu oder vorhanden, vor dem Warten: Der
+   Besitzer muss die Person sein, sonst `Fremd`. Die Liste muss da und geschützt sein, und jeder Eintrag muss erlaubend,
+   nicht geerbt und von der Person oder `SYSTEM` sein, sonst `Offen`.
+3. **Squatter.** Ein Objekt unter dem Namen, das nicht der Person gehört, ist `Fremd`. Ebenso `Fremd` sind ein verweigerter
+   Zugriff beim Öffnen (`ERROR_ACCESS_DENIED`, etwa ein fremder Mutex mit enger Liste) und ein Objekt anderer Art unter dem
+   Namen (`ERROR_INVALID_HANDLE`, etwa ein Ereignis). In keinem dieser Fälle wird eine Liste gelesen oder geschrieben.
+4. **Frist.** Gewartet wird höchstens 5 s (`WaitForSingleObject`). Danach ist das Ergebnis `Frist`, und keine Liste wird
+   gelesen oder geschrieben (fail closed). Der Starter meldet diesen Fehler wie jeden Fehler der Fensterfreigabe.
+5. **Abgelassener Mutex.** Endete der letzte Besitzer, ohne freizugeben, liefert das Warten `WAIT_ABANDONED`. Das zählt als
+   erhalten. Die Listen werden danach wie immer gelesen, geschrieben und zurückgelesen. Einen halben Schreibvorgang einer
+   Liste gibt es nicht, denn `SetUserObjectSecurity` ersetzt die Liste ganz: Die Listen bleiben ganz, und ein Eintrag des
+   toten Laufs bleibt stehen, bis `fensterfreigabe_entfernen` für seine SID läuft (Review, W2). alt: „ein halber
+   Schreibvorgang des früheren Besitzers fällt so beim Rücklesen auf oder wird überschrieben.“
+6. **Freigabe.** Ein Wächter gibt den Mutex frei und schließt den Griff, auf jedem Weg aus der Funktion, auch bei einem
+   Fehler. Er ist an den Faden gebunden, der den Mutex hält, weil nur dieser ihn freigeben kann.
+7. **Wiederholung.** Die drei Versuche bei `Zurueckgelesen` bleiben, jetzt innerhalb der Sperre. Sie fangen nur noch
+   Schreiber außerhalb von winsys ab.
+8. **`Os(122)`.** Liefert das Lesen einer Sicherheitsbeschreibung `ERROR_INSUFFICIENT_BUFFER` (122), holt winsys sie neu, mit
+   neu bestimmter Größe. Das geschieht höchstens 3 Mal insgesamt; danach bleibt `Os(122)`. Hergeleitet, nicht gemessen: Der
+   Fehler entsteht, wenn ein anderer Schreiber die Liste zwischen Größe und Kopie verlängert. Die Regel gilt für jedes
+   Lesen über `GetSecurityInfo` in winsys, nicht nur für Station und Desktop.
+9. **AppContainer.** Gemessen am 01.12.2026 in der Windows-VM (Admin-Konto, Sitzung 0, Name
+   `Local\winsys-fensterfreigabe-0`): Ein Prozess im AppContainer besetzt die Sperre der Sitzung nicht. Hält die Person
+   ihren Mutex, scheitert `OpenMutexW` aus dem Container mit Fehler 5, und `CreateMutexW` aus dem Container liefert ein
+   neues Objekt, nicht `ERROR_ALREADY_EXISTS`. Schließt die Person danach ihren Mutex und legt den Namen neu an, während
+   der Container sein Objekt hält, bekommt sie ein neues Objekt (Fehler 0). Das Objekt des Containers liegt also in dessen
+   eigenem Namensraum, nicht in `Local\` der Sitzung; `sperre::pruefen` bekommt es nie zu sehen. Microsoft schreibt dazu nur
+   allgemein: „Sandboxing the application kernel objects, the AppContainer environment prevents the application from
+   influencing, or being influenced by, other application processes.“ (AppContainer isolation, learn.microsoft.com, Stand
+   der Seite 08.07.2025, geladen am 01.12.2026). Die Herleitung des Reviews (W1), der Container lege den Mutex mit Besitzer
+   Person an und die Fensterfreigabe ende dann mit `Frist`, trifft nicht zu, weil das Anlegen im Namensraum des Containers
+   landet (Entscheid des Orchestrators, 01.12.2026, nach Messung in der Windows-VM). Nicht gemessen sind der Besitzer der
+   Objekte unter einem Standardkonto (unter dem Admin-Konto: Administratoren, `S-1-5-32-544`, Liste nicht geschützt;
+   erwartet unter einem Standardkonto die Person, hergeleitet) und der Grund für Fehler 5 statt 2 bei `OpenMutexW`.
+   alt: „Hergeleitet, nicht gemessen: Ein Prozess im AppContainer sieht `Local\` der Sitzung nicht, weil seine benannten
+   Objekte in einem eigenen Namensraum liegen. […] Ob ein AppContainer-Prozess den Mutex der Sitzung öffnen oder vorher
+   anlegen kann, misst ein eigener VM-Block (OPEN 18). Könnte er ihn vorher anlegen, gehörte das Objekt trotzdem der
+   Person: Ein Container-Token trägt die SID der Person als `TokenUser`, also kann der Container den Mutex mit Besitzer
+   Person und geschützter Liste anlegen, und das besteht `sperre::pruefen`. Hält er ihn dann, ist das Ergebnis der
+   Fensterfreigabe `Frist`, nicht `Fremd`; der Start scheitert fail closed. Der Container kann die Fensterfreigabe der
+   Sitzung so sperren, aber nie ohne Sperre durchlaufen lassen (Review, W1).“ Davor alt: „Könnte er ihn vorher anlegen,
+   hätte das Objekt nicht die Person als Besitzer. Dann wäre die Fensterfreigabe `Fremd`“.
+10. **Prüfung in der VM.** `fensterfreigabe_zwei_gleichzeitige_laeufe` verlangt jetzt 0 verlorene Einträge und 0
+    gescheiterte Läufe in 100 Runden. `fensterfreigabe_sperre_mit_gegenproben` prüft Besitzer und Liste des Mutex, die Frist
+    (ein zweiter Nehmer und ein Lauf, während ein anderer Faden die Sperre hält), den abgelassenen Mutex und drei Squatter
+    (Mutex mit enger Liste, Ereignis, Mutex mit Standardbeschreibung). Keiner dieser Fälle darf eine Liste ändern.
+11. **`unsafe`.** Regel wie in Punkt 4 des vorigen Nachtrags. Vorher: 74 im Code, 20 in den Tests, zusammen 94. Nachher: 79
+    im Code, 24 in den Tests, zusammen 103. Neu im Code: `ReleaseMutex` im Wächter, `ProcessIdToSessionId`,
+    `CreateMutexW`, `GetLastError` danach, `WaitForSingleObject`. Neu in den Tests: `CreateMutexW` und `GetLastError` der
+    Squatter, `CreateEventW`, das Schließen des Griffs eines absichtlich abgelassenen Mutex. Jeder neue Block hat einen
+    `SAFETY`-Kommentar mit einem Zitat aus der Doku von Microsoft. Der unabhängige Review steht aus.
+12. **Test der Platzhalteradresse.** Der Halter-Prozess von `tcp_hoerer_gegen_zweiten_prozess` meldet seinen Port über eine
+    Datei im eigenen Testordner, nicht über stdout, und endet ohne Verbindung mit 5, nicht mit 3 (3 ist der Erfolg des
+    anderen Helfers). Die Proben nach und vor unserem Hörer werden nur gemessen und ausgegeben; der Test verlangt, dass jede
+    der sechs Proben gemessen hat. Die Forderung aus Punkt 2 des vorigen Nachtrags, dass ein zweiter Prozess nach unserem
+    Hörer die Platzhalteradresse nicht binden kann, ruht bis zu dieser Messung (Entscheid des Orchestrators, 01.12.2026;
+    OPEN 18).
+
 ## Sicherheitszusagen (Eigenschaften)
 
 Jede Eigenschaft hat einen Außentest `vm-w<n>-fall` und eine Gegenprobe `vm-w<n>-gegenprobe`. Die Gegenprobe baut die
@@ -866,12 +1098,13 @@ Bau prüfbar sind die Stufen 10 bis 13 der Einschlussdatei, 9 bis 18 der Steuer-
 Reihenfolge der Stufen, alle `aufruf`-Fälle und alle `vm`-Fälle.
 
 **Stand des Baus (30.11.2026).** Die Stufen 1 bis 9 der Einschlussdatei sind gebaut: der Leser
-`rust/crates/einschluss/src/konfig_windows.rs:122` (`lesen`, rein, ohne Dateisystem, auf jedem System gebaut) und die Regel für
-Windows-Pfade `rust/crates/einschluss/src/konfig_windows/windows_pfad.rs:21` (`ist_windows_pfad`). Stufe 8 und `arbeitsordner`
-der Startdatei unter Windows (`rust/crates/start/src/lesen.rs:88`) nutzen diese eine Funktion. Jeder Fall der Form `konfig` mit
+`rust/crates/einschluss/src/konfig_windows.rs:120` (`lesen`, rein, ohne Dateisystem, auf jedem System gebaut) und die Regel für
+Windows-Pfade `rust/crates/winpfad/src/lib.rs:21` (`ist_windows_pfad`; Nachtrag 30.11.2026 „eine Stelle der Pfadregel“, alt:
+`windows_pfad.rs` im Modul `konfig_windows` von `einschluss`, Zeile 21, seit dem Nachtrag entfernt). Stufe 8, `arbeitsordner` der Startdatei unter Windows
+(`rust/crates/start/src/lesen.rs:88`) und winsys nutzen diese eine Funktion. Jeder Fall der Form `konfig` mit
 einem Code der Stufen 1 bis 9 oder mit `gueltig` läuft dagegen (`rust/crates/einschluss/tests/konfig_windows.rs`). Die Stufen 10
 bis 13 sind offen bis zum Bau des Crates `winsys`: Bis dahin lehnt `dateisystem_pruefen`
-(`rust/crates/einschluss/src/konfig_windows.rs:213`) jede Datei ab (fail closed), und der Test zählt die Fälle mit diesen Codes
+(`rust/crates/einschluss/src/konfig_windows.rs:211`) jede Datei ab (fail closed), und der Test zählt die Fälle mit diesen Codes
 getrennt. alt: „Erst mit dem Bau prüfbar sind die Stufen 10 bis 13 der Einschlussdatei, …“ gilt unverändert für die Stufen 10 bis 13.
 
 ```sh
@@ -1018,7 +1251,44 @@ Anlass: eine Sicherheitsprüfung der Verträge und des Baus unter Windows. Das G
     Bis zur Messung trägt opencode im Einschluss keine Werkzeuge.
 16. **Kanonische Pfade ohne den Eintrag aus OPEN 14:** opencode startet nicht, copilot `-p` nicht (gemessen). Ein Weg ohne
     Eintrag auf dem Gerät ist nicht gemessen.
-17. **`peer` für Kinder des Agenten** (Nachtrag 01.12.2026 „`peer`“, gemessen): Der Dienst öffnet ein Kind des Agenten nicht,
+17. **Hinweise des Reviews zum Nachtrag 01.12.2026** (Steuer-Pipe, TCP-Hörer, Fensterstation). Die Kürzel gehören zu
+    diesem Review, nicht zu älteren Reviews von winsys. Keiner ist eine Lücke; sie stehen hier, damit der Umbau sie
+    kennt.
+    - H1: Der Rückgabewert von `CancelIoEx` wird nicht gelesen. Das Ende des Aufrufs zeigt sein Ereignis; ein
+      `ERROR_NOT_FOUND` ändert daran nichts.
+    - H2: Läuft die Frist genau dann ab, wenn der Aufruf fertig wird, meldet `steuer_anfrage_mit_frist` `Frist`, obwohl
+      die Bytes übertragen sind. Für den Dienst zählt eine vollständig gesendete Zeile dann als Fehler.
+    - H3: Im Fall des Lecks (Punkt 1 des Nachtrags) wird der Pipe-Griff geschlossen, während der abgebrochene Aufruf noch
+      schwebt. Das ist erlaubt und der Grund, warum Puffer, `OVERLAPPED` und Ereignis belegt bleiben.
+    - H4: Die Frist deckt auch das Warten auf eine belegte Pipe (`WaitNamedPipeW`); `INFINITE` kann nie entstehen.
+      Die Obergrenze „Frist plus 200 ms“ ist hergeleitet, gemessen wird sie mit `steuer_pipe_mit_eigener_frist`.
+    - H7: Ein Sockel mit `SO_EXCLUSIVEADDRUSE` muss vor dem Schließen mit `shutdown` beendet werden. Das betrifft die
+      angenommenen Verbindungen im Umbau des Weiterleiters (Punkt 2 des Nachtrags), nicht den Hörer selbst.
+    - H10: `fensterfreigabe_entfernen` nimmt nur den genauen Eintrag heraus. Ein breiterer Eintrag derselben SID bleibt
+      stehen; das Entfernen ist damit kein vollständiges Aufräumen. Einen solchen Eintrag kann nur setzen, wer `WRITE_DAC`
+      auf der Station hat, also die Person selbst.
+    - H11: Die Liste der Station wächst je Projekt der Sitzung um etwa 44 Byte. Bei 65 535 Byte ist `setzen` `Offen`, der
+      Start scheitert also fail closed; das reicht für über tausend Projekte in einer Sitzung.
+18. **Zwei Zusagen der VM, beide geschlossen.** alt (Titel): „Zwei Zusagen warten auf die VM.“ Erstens der Wettlauf zweier
+    Läufe auf der Liste von Station und Desktop (Punkt 3 des Nachtrags vom 01.12.2026): Ohne Sperre fehlte in 42 und 50 von
+    100 Runden ein Eintrag. Die Sperre je Sitzung ist gebaut (Nachtrag „Sperre der Fensterfreigabe“). Gemessen am 01.12.2026
+    in der Windows-VM, in zwei Blöcken und je in beiden Konten: `fensterfreigabe_zwei_gleichzeitige_laeufe` „100 Runden: 0 mit
+    Fehler [], 0 mit fehlendem Eintrag“. Dieser Teil ist geschlossen (Entscheid des Orchestrators, 01.12.2026, nach Messung in
+    der Windows-VM). alt: „Die Sperre je Sitzung ist gebaut (Nachtrag „Sperre der Fensterfreigabe“); offen ist die VM-Messung
+    mit 0 von 100.“ Der Teil zum AppContainer
+    ist geschlossen (Punkt 9 des Nachtrags „Sperre der Fensterfreigabe“, gemessen am 01.12.2026): Der Container besetzt die Sperre der Sitzung nicht. Offen
+    bleiben dort nur der Besitzer unter einem Standardkonto und der Grund für Fehler 5 statt 2. alt: „offen ist die
+    VM-Messung mit 0 von 100 und die Messung, ob ein AppContainer-Prozess den Mutex der Sitzung öffnen oder vorher anlegen
+    kann, auch mit Besitzer Person (Review, W1; Teil der AppContainer-Probe in den VM-Tests des Dienstes).“ Davor alt: „Ist
+    die Zahl nicht 0, braucht der Starter eine Sperre je Sitzung.“ Zweitens die Platzhalteradresse beim exklusiven Hörer (Punkt 2 des Nachtrags): Dieser Teil ist
+    geschlossen (Entscheid des Orchestrators, 01.12.2026, nach Messung in der Windows-VM). In allen sechs Proben, in beiden
+    Konten und in beiden Reihenfolgen, nahm unser Hörer die Verbindung nach Loopback an; die Zusage steht im Wortlaut in
+    Punkt 2 des Nachtrags, und der Test `tcp_hoerer_gegen_zweiten_prozess` verlangt sie. alt: „Die Zeilen der ersten
+    VM-Messung gelten als nicht gemessen, weil der Halter seinen Port über stdout meldete und der Test ihn nicht fand. Der
+    Test liest den Port jetzt aus einer Datei und verlangt nur, dass jede Probe gemessen hat. Nach dieser Messung ändert
+    sich die Zusage ‚der Hörer ist der einzige Empfänger‘, falls ein fremder Sockel annimmt (Entscheid des Orchestrators,
+    01.12.2026); der Test wird dann auf die gemessene Zusage gestellt.“
+19. **`peer` für Kinder des Agenten** (Nachtrag 01.12.2026 „`peer`“, gemessen): Der Dienst öffnet ein Kind des Agenten nicht,
     weil dessen Liste aus der Vorgabe-DACL des Tokens keine Dienst-SID nennt. Vorgeschlagen sind (a) ein Eintrag `0x1000` für die
     Dienst-SID in der Vorgabe-DACL des Agenten-Tokens, gesetzt vom Starter vor dem Fortsetzen, oder (b) eine Zuordnung ohne
     Öffnen über die Prozessliste des Sicherheits-Jobs. Entschieden am 01.12.2026: Weg (a). Der Starter des Dienstes setzt vor dem

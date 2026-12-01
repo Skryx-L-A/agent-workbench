@@ -727,7 +727,10 @@ gate_notices() {
 # winsys is in the list because its pure parts make the security decisions of the Windows enclosure (own list, redirection,
 # owner of the control pipe, grants, limits of the helper job); its Win32 calls in src/sys/windows.rs are left out like
 # every Windows file (decision of 30.11.2026).
-MUTANTS_PFLICHT="anmelden einschluss stelle datentor modellweg halter dienst peerkanal werkbank-pruefen lauf vorgabe-helfer frist plattform plattform-helfer winsys"
+# winpfad is in the list because it holds the rule for a Windows path that winsys, einschluss and start take from it
+# (contract windows-einschluss, addendum "eine Stelle der Pfadregel"); a run of `cargo mutants -p winsys` or
+# `-p einschluss` does not mutate it (decision of the orchestrator, 30.11.2026).
+MUTANTS_PFLICHT="anmelden einschluss stelle datentor modellweg halter dienst peerkanal werkbank-pruefen lauf vorgabe-helfer frist plattform plattform-helfer winsys winpfad"
 
 # The merge base of HEAD and WB_MUTANTS_BASIS, set by mutants_plan; empty means every run is a full run.
 MUTANTS_GABEL=""

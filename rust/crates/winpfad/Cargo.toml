@@ -1,0 +1,16 @@
+[package]
+name = "winpfad"
+version = "0.1.0"
+description = "The rule for a Windows path of contract windows-einschluss, in one place: the form of a path, the drive root and the comparison of two paths without regard to case. Pure text, no dependency, no unsafe; winsys, einschluss and start use it."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# No dependency: winsys (which must not depend on einschluss or einstellungen) and einschluss both take this crate, so the
+# rule holds one place without a cycle and without new packages in Cargo.lock.
+
+[lints]
+workspace = true

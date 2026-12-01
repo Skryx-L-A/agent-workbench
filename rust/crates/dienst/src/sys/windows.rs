@@ -6112,41 +6112,6 @@ mod l9 {
     const PUFFER_WORTE: usize = 8192;
     /// What a folder of the walk is opened with: list, pass and read its attributes.
     const ORDNER_ZUGRIFF: u32 = FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES;
-    /// Device names of Win32 (also with an extension): never a member.
-    const GERAETE: [&str; 32] = [
-        "CON",
-        "PRN",
-        "AUX",
-        "NUL",
-        "CONIN$",
-        "CONOUT$",
-        "COM0",
-        "COM1",
-        "COM2",
-        "COM3",
-        "COM4",
-        "COM5",
-        "COM6",
-        "COM7",
-        "COM8",
-        "COM9",
-        "COM\u{b9}",
-        "COM\u{b2}",
-        "COM\u{b3}",
-        "LPT0",
-        "LPT1",
-        "LPT2",
-        "LPT3",
-        "LPT4",
-        "LPT5",
-        "LPT6",
-        "LPT7",
-        "LPT8",
-        "LPT9",
-        "LPT\u{b9}",
-        "LPT\u{b2}",
-        "LPT\u{b3}",
-    ];
 
     /// `UNICODE_STRING`.
     #[repr(C)]
@@ -6310,7 +6275,8 @@ mod l9 {
     }
 
     /// The member check of the file part under Windows: one plain name (`loeschen::name_gut`), and no `\`, no `:`, no `.` or space
-    /// at the end and no device name (`CON`, `NUL`, `COM1` and the others, also with an extension).
+    /// at the end and no device name after the shared rule `winpfad::ist_geraet` (`CON`, `NUL`, `COM1` to `COM9`, `COM¹` to
+    /// `COM³`, `CONIN$`, `CONOUT$` and the others, also with an extension).
     fn glied_gut(glied: &str) -> bool {
         if !crate::loeschen::name_gut(glied)
             || glied.contains(['\\', ':'])
@@ -6318,12 +6284,7 @@ mod l9 {
         {
             return false;
         }
-        let stamm = glied
-            .split('.')
-            .next()
-            .unwrap_or(glied)
-            .trim_end_matches(' ');
-        !GERAETE.iter().any(|g| g.eq_ignore_ascii_case(stamm))
+        !winpfad::ist_geraet(glied)
     }
 
     /// The working folder, opened once by its path without following a reparse point at its last member, then opened again relative
@@ -7035,6 +6996,16 @@ mod l9 {
             assert!(ordner_lesen_mit(&w, &["a", "b"], &GRENZEN, &mut |_| {}).is_ok());
             for g in ["CONS", "COM10", "a.b", "con-x", ".a"] {
                 assert!(glied_gut(g), "{g:?}");
+            }
+            // the shared rule winpfad::ist_geraet: superscript digits and the console devices are device names too
+            for g in [
+                "COM\u{b9}",
+                "lpt\u{b3}.txt",
+                "CONIN$",
+                "conout$.txt",
+                "COM0",
+            ] {
+                assert!(!glied_gut(g), "{g:?}");
             }
         }
 

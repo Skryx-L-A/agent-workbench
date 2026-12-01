@@ -7,8 +7,8 @@
 
 use std::fmt::Write as _;
 
-use einschluss::konfig_windows::windows_pfad::ist_windows_pfad;
 use start::{Fehler, Pfadform, lesen_anfrage, lesen_anfrage_nach, lesen_datei, lesen_datei_nach};
+use winpfad::ist_windows_pfad;
 
 /// A string as JSON text (the Debug form of Rust has escapes that JSON does not know).
 fn json_text(text: &str) -> String {
@@ -94,6 +94,9 @@ fn the_windows_side_holds_the_rule_of_the_enclosure_file_and_not_a_copy() {
         "C:\\a*b",
         "C:\\CON",
         "C:\\a\\com1.txt",
+        "C:\\COM\u{b9}",
+        "C:\\a\\lpt\u{b3}.txt",
+        "C:\\",
         "\\\\server\\share",
         "\\\\?\\C:\\a",
         "C:\\a\u{1}",

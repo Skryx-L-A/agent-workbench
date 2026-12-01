@@ -50,6 +50,12 @@ ABGELEHNT = [
     ("C:\\Users\\beispiel\\a\u0001b", "Steuerzeichen"),
     ("C:\\", "Laufwerkswurzel allein"),
     ("\\\\server\\freigabe\\ordner", "UNC-Pfad"),
+    ("C:\\Users\\beispiel\\COM\u00b9", "Gerätename mit hochgestellter Ziffer (Nachtrag „eine Stelle der Pfadregel“)"),
+    ("C:\\Users\\beispiel\\lpt\u00b3.txt", "Gerätename mit hochgestellter Ziffer und Endung, klein"),
+    ("C:\\Users\\beispiel\\LPT\u00b2", "LPT mit hochgestellter Zwei"),
+    ("C:\\Users\\beispiel\\a\u0085b", "C1-Steuerzeichen (U+0085)"),
+    ("C:\\Users\\beispiel\\CONIN$", "Konsolengerät (Nachtrag „Konsolengeräte“)"),
+    ("C:\\Users\\beispiel\\conout$.txt", "Konsolengerät mit Endung, klein"),
 ]
 
 

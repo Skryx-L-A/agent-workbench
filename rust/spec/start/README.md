@@ -2257,7 +2257,7 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
    in `rust/crates/start/src/lesen.rs` (`Pfadform`, Zeile 67; die Regel wählt nur das Zielsystem, die Funktionen
    `lesen_anfrage_nach` und `lesen_datei_nach` nehmen sie als Eingabe, beide Richtungen sind auf jedem System geprüft in
    `rust/crates/start/tests/pfadform.rs`). Die Regel selbst steht an einer Stelle:
-   `rust/crates/einschluss/src/konfig_windows/windows_pfad.rs`. Unter Linux und macOS ändert sich nichts. Das Feld `ordner` von
+   `rust/crates/winpfad/src/lib.rs` (alt: die Datei `windows_pfad.rs` im Modul `konfig_windows` des Crates `einschluss`, seit dem Nachtrag 30.11.2026 entfernt). Unter Linux und macOS ändert sich nichts. Das Feld `ordner` von
    `marker` behält die POSIX-Regel; für Windows ist es nicht geregelt. alt: „Fassung 1 kennt nur absolute POSIX-Pfade.“
 6. **Grenzen.** 4096 Byte sind gesetzt. Die Zeichenregel von `modell` ist gegen 47 echte Namen gemessen (siehe
    „Startform“); die Länge 128 ist nicht ausgereizt, der längste gemessene Name hat 34 Zeichen.

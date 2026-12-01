@@ -2,7 +2,9 @@
 //! no value here, so its methods are not needed and do not exist.
 
 use std::fs::File;
+use std::net::{SocketAddr, TcpListener};
 use std::path::Path;
+use std::time::Instant;
 
 use crate::{Art, Fehler, Sid};
 
@@ -38,7 +40,16 @@ pub(crate) fn steuer_anfrage(
     _pipe: &str,
     _besitzer: &Sid,
     _anfrage: &[u8],
+    _ende: Instant,
 ) -> Result<Vec<u8>, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn tcp_hoerer_exklusiv(_addr: SocketAddr) -> Result<TcpListener, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn fensterfreigabe(_sid: &Sid, _setzen: bool) -> Result<(), Fehler> {
     Err(Fehler::System)
 }
 

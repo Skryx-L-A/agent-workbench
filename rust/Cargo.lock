@@ -903,6 +903,7 @@ dependencies = [
  "start",
  "stelle",
  "traeger",
+ "winpfad",
  "zustandskern",
 ]
 
@@ -1375,6 +1376,7 @@ version = "0.1.0"
 dependencies = [
  "dllsuche",
  "einstellungen",
+ "winpfad",
 ]
 
 [[package]]
@@ -3928,9 +3930,9 @@ dependencies = [
 name = "start"
 version = "0.1.0"
 dependencies = [
- "einschluss",
  "einstellungen",
  "serde_json",
+ "winpfad",
 ]
 
 [[package]]
@@ -5041,6 +5043,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "winpfad"
+version = "0.1.0"
+
+[[package]]
 name = "winreg"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5055,6 +5061,7 @@ version = "0.1.0"
 dependencies = [
  "formate",
  "windows-sys 0.61.2",
+ "winpfad",
 ]
 
 [[package]]

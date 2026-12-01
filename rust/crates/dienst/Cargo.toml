@@ -86,6 +86,11 @@ nix = { version = "0.28", default-features = false, features = ["socket"] }
 # nix 0.28, feature `user` (Linux and macOS, the same version, no new package; the feature adds no dependency): the name of the account of
 # the other side of the local way, `getpwuid_r` through `User::from_uid` (DI-L11 point 4). `std` and `rustix` 1.1.6 have no call for it,
 # and `unsafe` is forbidden outside `src/sys`.
+# winpfad (path, leaf crate of the workspace without dependencies; no new package): the device names of Windows from one place,
+# the shared rule of contract windows-einschluss (decision of the orchestrator, 01.12.2026), instead of an own list in src/sys.
+[target.'cfg(windows)'.dependencies]
+winpfad = { path = "../winpfad" }
+
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.28", default-features = false, features = ["user"] }
 

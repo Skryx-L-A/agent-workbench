@@ -73,6 +73,13 @@ impl Fehler {
 /// checks at compile time that each one equals the constant of `windows-sys`.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) mod win32 {
+    /// `ERROR_ACCESS_DENIED`: "Access is denied."
+    pub(crate) const ERROR_ACCESS_DENIED: u32 = 5;
+    /// `ERROR_INVALID_HANDLE`: "The handle is invalid." `CreateMutexW` gives it when the name belongs to an object of another
+    /// type.
+    pub(crate) const ERROR_INVALID_HANDLE: u32 = 6;
+    /// `ERROR_INSUFFICIENT_BUFFER`: "The data area passed to a system call is too small."
+    pub(crate) const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
     /// `ERROR_FILE_NOT_FOUND`: "The system cannot find the file specified."
     pub(crate) const ERROR_FILE_NOT_FOUND: u32 = 2;
     /// `ERROR_PATH_NOT_FOUND`: "The system cannot find the path specified."
@@ -90,7 +97,9 @@ pub(crate) mod win32 {
 impl Fehler {
     /// A Win32 error code as an error of this crate, the one translation of Win32 codes: "not found" is [`Fehler::Fehlt`],
     /// "exists" is [`Fehler::Besteht`], an untrusted mount point on the way is [`Fehler::Umgelenkt`] (the path holds a mount
-    /// point, which is a redirection), every other code is [`Fehler::Os`].
+    /// point, which is a redirection), every other code is [`Fehler::Os`]. The mapping of the untrusted mount point holds for
+    /// every call, not only for those that open a path; that is right, because Windows gives this code only while it walks
+    /// a path.
     #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) fn aus_win32(code: u32) -> Fehler {
         match code {

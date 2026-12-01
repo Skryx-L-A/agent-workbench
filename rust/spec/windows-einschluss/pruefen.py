@@ -77,7 +77,9 @@ def helfer_referenz(roh):
 
 FALLREGEL = "fallregel.txt"
 UNZULAESSIG = set('<>:"/\\|?*')
-GERAETE = re.compile(r"(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])")
+# Gerätenamen nach Microsoft, „Naming Files, Paths, and Namespaces“: COM und LPT auch mit den hochgestellten Ziffern
+# ¹ ² ³ (U+00B9, U+00B2, U+00B3; Nachtrag 30.11.2026 „eine Stelle der Pfadregel“).
+GERAETE = re.compile("(?:CON|PRN|AUX|NUL|CONIN\\$|CONOUT\\$|COM[0-9\u00b9\u00b2\u00b3]|LPT[0-9\u00b9\u00b2\u00b3])")
 SCHLUESSEL_RE = re.compile(r"[0-9a-f]{64}")
 
 
@@ -95,7 +97,7 @@ def pfad_form_fehler(pfad):
             return "leeres Segment"
         if any(z in UNZULAESSIG for z in seg):
             return "unzulässiges Zeichen im Segment"
-        if any(ord(z) < 0x20 or ord(z) == 0x7F for z in seg):
+        if any(ord(z) < 0x20 or 0x7F <= ord(z) <= 0x9F for z in seg):
             return "Steuerzeichen im Segment"
         if seg[-1] in ". ":
             return "Segment endet auf Punkt oder Leerzeichen"
@@ -172,6 +174,11 @@ def fallregel_zeilen_pruefen(roh):
             fehler.append(f"Pflichtfall fehlt oder ist abgelehnt: {p.encode('unicode_escape').decode()}")
     if not any(":" in p[3:] for p in abgelehnt) or not any(p.startswith("\\\\?\\") for p in abgelehnt):
         fehler.append("Pflichtfall fehlt: abgelehnt mit Doppelpunkt im Segment und mit \\\\?\\")
+    # Nachtrag „eine Stelle der Pfadregel“: Gerätenamen mit hochgestellter Ziffer, mit und ohne Endung, und die Wurzel allein
+    # Nachtrag „Konsolengeräte“ (01.12.2026): CONIN$ und CONOUT$, mit und ohne Endung
+    for p in (pfad_k + "COM\u00b9", pfad_k + "lpt\u00b3.txt", "C:\\", pfad_k + "CONIN$", pfad_k + "conout$.txt"):
+        if p not in abgelehnt:
+            fehler.append(f"Pflichtfall fehlt: abgelehnt {p.encode('unicode_escape').decode()}")
     return fehler
 
 

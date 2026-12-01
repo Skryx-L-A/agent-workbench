@@ -6,13 +6,11 @@
 //! contract are. The stages 10 to 13 need the file system and the person; they are not built. [`dateisystem_pruefen`]
 //! is the one place for them and refuses every file until they are.
 
-pub mod windows_pfad;
-
 use std::fmt;
 
 use einstellungen::json::{self, Wert, feld};
 
-use self::windows_pfad::{ist_windows_pfad, pfad_gleich};
+use winpfad::{ist_windows_pfad, pfad_gleich};
 
 /// The largest enclosure file in bytes (stage 1).
 pub const GROESSE_MAX: usize = 4096;
