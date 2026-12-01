@@ -1044,7 +1044,8 @@ byte-gleich. Einzige Ausnahme ist `firmenvorgabe.zustand_unklar` (unten).
   `faelle-setzen/ohne-firmenvorgabe-keine-admins.json`.
 - Die IT ändert die Datei mit `sudo` und setzt danach `chown werkbank-vorgabe:werkbank-vorgabe` und `chmod 0644`. Bis dahin lehnt der
   Helfer mit `firmenvorgabe.datei_unsicher` ab (Fall `schreiben-datei-root-eigen`, OPEN 27).
-- Unter Windows liegt die Firmenvorgabe in `%ProgramData%\Werkbank\admin\` (Paket, Teil B). Ein Helfer dort fehlt noch (OPEN 26).
+- Unter Windows liegt die Firmenvorgabe in `%ProgramData%\agent-workbench\admin\` (Paket, Teil B). Herkunft: Entscheid des Orchestrators,
+  01.12.2026 (ein Name unter Windows, `agent-workbench`). alt: `%ProgramData%\Werkbank\admin\`. Ein Helfer dort fehlt noch (OPEN 26).
 - **Zwei Dateien, nicht eine (Projektentscheid, 27.11.2026).** Neben der Firmenvorgabe dieses Abschnitts schreibt das Paket
   `/etc/werkbank/vorgabe.json` (`root:root`, `0644`, Ordner `/etc/werkbank` `root:root` `0755`). Das ist eine Einstellungsdatei nach
   Vertrag 2 mit Routen und Netzzielen, eine Kopie des Erststart-Profils. `postinst` schreibt sie bei jedem `configure` neu, und `lauf`
@@ -1158,7 +1159,7 @@ Beispiel: Die Firmenvorgabe enthält `{"ebene": "nutzer", "wer": "konto-nutzer",
 | `konto-zeile-ohne-konto` | Ein Admin schreibt eine Liste mit Konten; `handelnd`, `alt` und `neu` der Zeile nennen nur Pseudonyme. |
 
 <!-- vom Bauvorgang angefuegt -->
-> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `pi`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
 > sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
 > *Named here, not shipped here.*

@@ -1657,45 +1657,19 @@ mod messung {
 
 /// The key of the route at a server that asks for it (decision of the orchestrator, 29.11.2026). Only a marker value, never a
 /// real key.
-#[cfg(unix)]
-mod mit_schluessel {
+/// The stand-in of a local server that wants a key, for the tests of the measurement with the key file on every system.
+mod standin {
     use std::io::{Read, Write};
     use std::net::TcpListener;
-    use std::os::unix::fs::{PermissionsExt, symlink};
     use std::sync::mpsc;
 
     use super::messung::{TAGS, V1, json_antwort};
-    use super::*;
-    use crate::lokal::messen_an;
 
     /// The marker value of the key in every test.
-    const MARKE: &str = "MARKE7q2x9w4";
-
-    fn uid() -> u32 {
-        rustix::process::geteuid().as_raw()
-    }
-
-    /// A folder of its own for the key files of one test.
-    fn ordner(name: &str) -> PathBuf {
-        let o = std::env::temp_dir().join(format!(
-            "modellwahl-schluessel-{}-{name}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&o);
-        std::fs::create_dir_all(&o).expect("folder");
-        o
-    }
-
-    /// A key file with `inhalt` and `modus`.
-    fn datei(o: &Path, name: &str, inhalt: &str, modus: u32) -> PathBuf {
-        let p = o.join(name);
-        std::fs::write(&p, inhalt).expect("write");
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(modus)).expect("mode");
-        p
-    }
+    pub(super) const MARKE: &str = "MARKE7q2x9w4";
 
     /// Whether a head of a request carries the key `k` in the form of the model path.
-    fn traegt(kopf: &str, k: &str) -> bool {
+    pub(super) fn traegt(kopf: &str, k: &str) -> bool {
         kopf.to_ascii_lowercase().contains(&format!(
             "authorization: bearer {}\r\n",
             k.to_ascii_lowercase()
@@ -1705,7 +1679,7 @@ mod mit_schluessel {
     /// A stand-in of a local server that wants the key `will`: each request gets the answer of its path, `mit` for a
     /// request with that key, `ohne` for any other (`None`: closes without an answer). Sends the head of each request
     /// back before it answers, so all heads are there when the measurement returns.
-    fn schloss(
+    pub(super) fn schloss(
         will: &'static str,
         antworten: Vec<(&'static str, Option<String>, Option<String>)>,
     ) -> (u16, mpsc::Receiver<String>) {
@@ -1736,12 +1710,12 @@ mod mit_schluessel {
         (port, rx)
     }
 
-    fn verweigert() -> String {
+    pub(super) fn verweigert() -> String {
         json_antwort("401 Unauthorized", r#"{"error":"unauthorized"}"#)
     }
 
     /// A server that wants `MARKE` for `GET /v1/models`; the tags are open.
-    fn gewoehnlich() -> (u16, mpsc::Receiver<String>) {
+    pub(super) fn gewoehnlich() -> (u16, mpsc::Receiver<String>) {
         schloss(
             MARKE,
             vec![
@@ -1757,6 +1731,275 @@ mod mit_schluessel {
                 ),
             ],
         )
+    }
+}
+
+/// The measurement with a reader of the key that is given in, so the order of the calls and the fail-closed rule hold on
+/// every system whatever the reader is (the reader of Unix and the one of Windows are tested apart).
+mod messung_mit_leser {
+    use std::cell::Cell;
+
+    use super::messung::{V1, json_antwort};
+    use super::standin::{MARKE, gewoehnlich, schloss, traegt};
+    use super::*;
+    use crate::lokal::messen_mit;
+    use crate::schluessel::Geheim;
+
+    fn geheim(k: &str) -> Geheim {
+        let mut g = Geheim::mit_kapazitaet(k.len());
+        g.anhaengen(k.as_bytes());
+        g
+    }
+
+    fn messen(host: &str, port: u16, leser: impl FnOnce() -> Option<Geheim>) -> Liste {
+        messen_mit(Lokal::Pi, false, host, port, "/v1", leser, 9)
+    }
+
+    #[test]
+    fn the_reader_is_asked_once_after_a_401_and_its_key_goes_in_the_second_call_only() {
+        let (port, rx) = gewoehnlich();
+        let gefragt = Cell::new(0);
+        let l = messen("127.0.0.1", port, || {
+            gefragt.set(gefragt.get() + 1);
+            Some(geheim(MARKE))
+        });
+        assert_eq!(
+            (l.stand(), l.quelle(), l.gemessen_ms()),
+            (Stand::Gemessen, "lokal-api-tags", Some(9))
+        );
+        assert_eq!(gefragt.get(), 1);
+        let koepfe: Vec<String> = rx.try_iter().collect();
+        assert_eq!(
+            koepfe.iter().map(|k| traegt(k, MARKE)).collect::<Vec<_>>(),
+            [false, true, false]
+        );
+    }
+
+    #[test]
+    fn a_reader_without_a_key_leaves_the_list_nicht_geprueft_after_one_call() {
+        let (port, rx) = gewoehnlich();
+        let l = messen("127.0.0.1", port, || None);
+        assert_eq!(
+            (l.stand(), l.grund()),
+            (Stand::NichtGeprueft, Some("nicht_berechtigt"))
+        );
+        let koepfe: Vec<String> = rx.try_iter().collect();
+        assert_eq!(koepfe.len(), 1, "{koepfe:?}");
+        assert!(!koepfe[0].to_ascii_lowercase().contains("authorization"));
+    }
+
+    #[test]
+    fn the_reader_is_not_asked_without_a_demand_for_the_key_or_where_it_may_not_go() {
+        // a server that needs no key: no call of the reader
+        let (port, _rx) = schloss(
+            MARKE,
+            vec![(
+                "/v1/models",
+                Some(json_antwort("200 OK", V1)),
+                Some(json_antwort("200 OK", V1)),
+            )],
+        );
+        let gefragt = Cell::new(false);
+        let l = messen("127.0.0.1", port, || {
+            gefragt.set(true);
+            None
+        });
+        assert_eq!(l.stand(), Stand::Gemessen);
+        assert!(!gefragt.get(), "no demand, no read");
+        // a name over http: the key never goes there, so the file is not read either
+        let (port, rx) = gewoehnlich();
+        let l = messen("localhost", port, || {
+            gefragt.set(true);
+            Some(geheim(MARKE))
+        });
+        assert_eq!(l.stand(), Stand::NichtGeprueft);
+        assert!(!gefragt.get(), "no place for the key, no read");
+        assert_eq!(rx.try_iter().count(), 1);
+    }
+}
+
+/// The key file of a local route under Windows with the real checks of the model path (`winsys::eigen_oeffnen`,
+/// `winsys::nicht_umgelenkt`). They need the system and run in the VM only, in the account of a person without elevated
+/// rights (a file of an elevated account belongs to the group of administrators, which the rule refuses as another owner),
+/// with a temporary folder in its long form (a short name on the way is a redirection to the rule).
+#[cfg(windows)]
+mod mit_schluessel_windows {
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    use super::standin::{MARKE, gewoehnlich, traegt};
+    use super::*;
+    use crate::lokal::messen_an;
+    use crate::schluessel::lesen;
+
+    /// A folder of its own for the key files of one test.
+    fn ordner(name: &str) -> PathBuf {
+        let o = std::env::temp_dir().join(format!(
+            "modellwahl-schluessel-{}-{name}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&o);
+        std::fs::create_dir_all(&o).expect("folder");
+        o
+    }
+
+    fn icacls(pfad: &Path, rest: &[&str]) {
+        let aus = Command::new("icacls")
+            .arg(pfad)
+            .args(rest)
+            .output()
+            .expect("icacls");
+        assert!(
+            aus.status.success(),
+            "icacls {rest:?}: {}",
+            String::from_utf8_lossy(&aus.stdout)
+        );
+    }
+
+    /// A file of the own user with `inhalt` and a protected list that allows only the own user (read, write) and `SYSTEM`.
+    fn eigene(o: &Path, name: &str, inhalt: &str) -> PathBuf {
+        let p = o.join(name);
+        std::fs::write(&p, inhalt).expect("write");
+        let eigen = format!("*{}:(R,W)", winsys::eigene_sid().expect("own sid").text());
+        icacls(&p, &["/inheritance:r"]);
+        icacls(&p, &["/grant:r", &eigen]);
+        icacls(&p, &["/grant:r", "*S-1-5-18:(F)"]);
+        p
+    }
+
+    fn messen(port: u16, schluessel: &Path) -> Liste {
+        messen_an(
+            Lokal::Pi,
+            false,
+            "127.0.0.1",
+            port,
+            "/v1",
+            Some(schluessel),
+            0,
+            9,
+        )
+    }
+
+    #[test]
+    fn an_own_protected_file_gives_the_key_and_the_measurement_sends_it_once() {
+        let o = ordner("vorhanden");
+        let p = eigene(&o, "lokal", &format!("{MARKE}\n"));
+        assert_eq!(
+            lesen(&p, 0).as_ref().map(schluessel::Geheim::bytes),
+            Some(MARKE.as_bytes())
+        );
+        let (port, rx) = gewoehnlich();
+        let l = messen(port, &p);
+        assert_eq!(
+            (l.stand(), l.quelle(), l.gemessen_ms()),
+            (Stand::Gemessen, "lokal-api-tags", Some(9))
+        );
+        let koepfe: Vec<String> = rx.try_iter().collect();
+        assert_eq!(
+            koepfe.iter().map(|k| traegt(k, MARKE)).collect::<Vec<_>>(),
+            [false, true, false]
+        );
+        let _ = std::fs::remove_dir_all(&o);
+    }
+
+    #[test]
+    fn every_fault_of_the_rule_is_none_and_the_server_never_gets_the_key() {
+        let o = ordner("fehler");
+        // a protected list that also allows everyone
+        let offen = eigene(&o, "offen", MARKE);
+        icacls(&offen, &["/grant", "*S-1-1-0:R"]);
+        // a list that inherits from the folder
+        let geerbt = o.join("geerbt");
+        std::fs::write(&geerbt, MARKE).expect("write");
+        // a file of another owner: the hosts file belongs to the system
+        let fremd = PathBuf::from(std::env::var_os("SystemRoot").expect("SystemRoot"))
+            .join(r"System32\drivers\etc\hosts");
+        // a junction on the way to a good file
+        let gut = eigene(&o, "gut", MARKE);
+        let verweis = std::env::temp_dir().join(format!(
+            "modellwahl-schluessel-{}-verweis",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir(&verweis);
+        let aus = Command::new("cmd")
+            .arg("/c")
+            .arg("mklink")
+            .arg("/J")
+            .arg(&verweis)
+            .arg(&o)
+            .output()
+            .expect("mklink");
+        assert!(
+            aus.status.success(),
+            "{}",
+            String::from_utf8_lossy(&aus.stdout)
+        );
+        let faelle: Vec<(&str, PathBuf)> = vec![
+            ("missing file", o.join("fehlt")),
+            ("a folder", o.clone()),
+            ("an open list", offen),
+            ("an inherited list", geerbt),
+            ("another owner", fremd),
+            ("a junction on the way", verweis.join("gut")),
+            ("empty", eigene(&o, "leer", "")),
+            ("two lines", eigene(&o, "zwei", &format!("{MARKE}\nx\n"))),
+            ("a space", eigene(&o, "leerzeichen", "MARKE 7q2x")),
+            ("too long", eigene(&o, "lang", &"a".repeat(4097))),
+        ];
+        for (fall, pfad) in &faelle {
+            assert!(lesen(pfad, 0).is_none(), "{fall}");
+            let (port, rx) = gewoehnlich();
+            let l = messen(port, pfad);
+            assert_eq!(
+                (l.stand(), l.grund()),
+                (Stand::NichtGeprueft, Some("nicht_berechtigt")),
+                "{fall}"
+            );
+            let koepfe: Vec<String> = rx.try_iter().collect();
+            assert_eq!(koepfe.len(), 1, "{fall}: {koepfe:?}");
+            assert!(
+                !koepfe[0].to_ascii_lowercase().contains("authorization"),
+                "{fall}"
+            );
+        }
+        // the control: the file behind the junction is good when it is opened without it
+        assert!(lesen(&gut, 0).is_some());
+        std::fs::remove_dir(&verweis).expect("remove the junction");
+        let _ = std::fs::remove_dir_all(&o);
+    }
+}
+
+#[cfg(unix)]
+mod mit_schluessel {
+    use std::net::TcpListener;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    use super::messung::{TAGS, V1, json_antwort};
+    use super::standin::{MARKE, gewoehnlich, schloss, traegt, verweigert};
+    use super::*;
+    use crate::lokal::messen_an;
+
+    fn uid() -> u32 {
+        rustix::process::geteuid().as_raw()
+    }
+
+    /// A folder of its own for the key files of one test.
+    fn ordner(name: &str) -> PathBuf {
+        let o = std::env::temp_dir().join(format!(
+            "modellwahl-schluessel-{}-{name}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&o);
+        std::fs::create_dir_all(&o).expect("folder");
+        o
+    }
+
+    /// A key file with `inhalt` and `modus`.
+    fn datei(o: &Path, name: &str, inhalt: &str, modus: u32) -> PathBuf {
+        let p = o.join(name);
+        std::fs::write(&p, inhalt).expect("write");
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(modus)).expect("mode");
+        p
     }
 
     /// The marker is in no list: not in its debug text and not in a name.

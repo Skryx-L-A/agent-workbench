@@ -909,10 +909,12 @@ und keine Zeile über eine Verbindung und startet kein Kind; die Zeile steht nur
 Windows ein Laufwerk oder die UNC-Form (`Path::is_absolute`; OPEN 5). Die Windows-Formen der Schritte 2, 5a und 5d sowie der Client
 der Meldung kommen mit dem Crate `winsys` (Schritt L3). Die Zeile `werkbank-lauf: nicht verfuegbar: …` mit Exit 2 gilt nur noch auf
 einem System, das weder Unix noch Windows ist. alt: „Unter macOS und jedem anderen System laufen die Schritte 0 bis 5c“; unter
-Windows war der Crate leer, und das Programm endete vor Schritt 0 mit Exit 2.
+Windows war der Crate leer, und das Programm endete vor Schritt 0 mit Exit 2. Den heutigen Stand unter Windows nennt der Nachtrag
+„Stand des Baus unter Windows“ unten (Entscheid des Orchestrators, 01.12.2026).
 
 **Stand des Baus unter Windows (Nachtrag 01.12.2026, Entscheid des Orchestrators, 01.12.2026).** Unter Windows laufen jetzt die
-Schritte 0, 1 und 2. Die Reihenfolge steht in `rust/crates/lauf/src/ablauf_win.rs` und läuft gegen das Trait `WinSystem`; die echten
+Schritte 0, 1, 2, 3, 4, die Sperre `auto`, 4a, 4b, 5 bis 5d, 6a und 6b (alt: „die Schritte 0, 1, 2, 3, 4, die Sperre `auto`, 4a
+und 4b“, davor „die Schritte 0, 1, 2 und 3“, davor „die Schritte 0, 1 und 2“). Die Reihenfolge steht in `rust/crates/lauf/src/ablauf_win.rs` und läuft gegen das Trait `WinSystem`; die echten
 Aufrufe stehen in `rust/crates/lauf/src/sys/windows.rs` (`Echt`) und gehen nur über den Crate `winsys`. Die Reihenfolge, die Codes und
 die Gegenproben prüfen Tests mit einer Attrappe des Traits auf jedem System.
 
@@ -924,14 +926,98 @@ die Gegenproben prüfen Tests mit einer Attrappe des Traits auf jedem System.
 - **Schritt 2, Startdatei.** Das Programm öffnet die Startdatei mit `winsys::eigen_oeffnen(…, Art::Datei, true)` und liest höchstens
   4097 Byte. Besitzer nicht die Person, Liste nicht nur eigen, Umlenkung, keine Datei oder ein Pfad ohne lokale Windows-Form ergeben
   66, `lauf.datei_modus`. Fehlt die Datei oder scheitert das Öffnen oder Lesen sonst, endet es mit 66, `lauf.datei_unlesbar`.
-- **Ende.** Danach endet das Programm in Schritt 3 mit 78, `lauf.konfig_fehlt` (`plattform::luecke`), denn Ort und Leser der eigenen
-  Konfiguration unter Windows fehlen noch. Mit `--meldung` geht dieselbe Zeile `78 lauf.konfig_fehlt` an den Dienst. Das Programm
-  schreibt keine eigene Datei und keine Ordnermarke und startet kein Kind.
+- **Schritt 3, eigene Konfiguration und Einstellungen (Fortschreibung 01.12.2026, Entscheid des Orchestrators, 01.12.2026, F1).**
+  Die eigenen Dateien einer Person liegen unter Windows in einem Ordner je Person:
+  `%ProgramData%\agent-workbench\lauf\<SID>\` mit `lauf.json` und `vorgabe.json`; die Einschlussdatei kommt mit Schritt 6a dazu.
+  Das MSI oder ein Admin-Werkzeug schreibt sie, nie der Agent; die Person liest sie nur. Ein Ordner je Person, damit keine Person
+  die Projektwurzeln einer anderen liest. Der Ort steht als eine Konstante in `rust/crates/lauf/src/konfig_form.rs`
+  (`ORDNER_WINDOWS`, `ordner_windows`); wer den Ordner je Person anlegt, legt der Paketvertrag fest (H-W8). `%ProgramData%` kommt
+  aus `winsys::programmdaten`, die SID aus `winsys::eigene_sid`, beide nie aus der Umgebung. Das Programm öffnet `lauf.json` mit
+  `winsys::verwaltet_oeffnen(…, Art::Datei, leser = eigene SID)` und liest höchstens 65536 Byte wie unter Unix. Die Schlüssel und
+  ihre Prüfung sind die der Unix-Form (Abschnitt „Eigene Konfiguration (Schritt 3)“); sie stehen für beide Systeme in
+  `konfig_form.rs`, und `konfig.rs` ruft sie unter Unix unverändert. Nur die Pfadregel unterscheidet sich: Unter Windows gilt
+  `winpfad::ist_windows_pfad` statt `ordner_form`. Fehlt die Datei oder ein Ordner davor, endet der Start mit 78,
+  `lauf.konfig_fehlt`; ebenso, wenn `%ProgramData%` oder die SID nicht zu bestimmen ist (wie unter Unix ein fehlender Ort). Jede
+  andere Ablehnung endet mit 78, `lauf.konfig_kaputt`: ein Besitzer außer den Administratoren und `SYSTEM` (auch die Person
+  selbst), ein Schreibrecht der Person, ein unbekannter Eintrag der Liste, ein Verweis oder eine Junction, keine Datei, ein Fehler
+  des Systems, mehr als 65536 Byte und jeder Verstoß gegen die Form. Anders als unter Unix genügt der eigene Besitz hier nicht. Die
+  Einstellungsdatei liest das Programm danach wie unter Unix von dem Pfad aus `einstellungen` (ohne Prüfung von Besitzer und Liste,
+  höchstens 65537 Byte); die Codes sind 78, `lauf.einst_unlesbar`, und die `einst.*`-Codes von Vertrag 2. Die Daten der Person
+  (Einstellungen, Zustand, Gespräche, Protokoll) liegen nach F1 unter `<LocalAppData>\agent-workbench\`; ihre Pfade nennt
+  `lauf.json`. Den Leser der Vorgabe der Firma (`vorgabe.json` im selben Ordner, mit `verwaltet_oeffnen`, höchstens 65536 Byte)
+  gibt es schon (`ablauf_win::vorgabe_lesen`); Schritt 4a ruft ihn (Punkt „Schritte 4 bis 4b“). Seine Codes sind die der
+  Unix-Form: 78 `lauf.vorgabe_fehlt`, `lauf.vorgabe_unsicher` und `lauf.vorgabe_kaputt`. alt: „Schritt 4a ruft ihn, sobald dessen
+  Windows-Form gebaut ist.“
+- **Schritte 4 bis 4b (Fortschreibung 01.12.2026).** Die Prüfungen von Schritt 4, der Sperre `auto`, Schritt 4a und Schritt 4b
+  stehen für beide Systeme an einer Stelle: `rust/crates/lauf/src/route_pruefung.rs` (`pruefen`) und die Schnittregel der Vorgabe
+  in `rust/crates/lauf/src/ziele/schnitt.rs`. Der Unix-Ablauf (`ablauf.rs`) ruft sie unverändert in derselben Reihenfolge; nur die
+  Leser der Vorgabe und die Quelle der Liste unterscheiden sich. Unter Windows liest Schritt 4 die Startdatei mit der Pfadregel von
+  Windows (`start::Pfadform::Windows`); ein POSIX-Pfad in `arbeitsordner` endet mit 65, `start.ordner_ungueltig`, die übrigen
+  Stufen mit ihrem `start.*`-Code. Die Sperre `auto` endet mit 69, `lauf.modell_auto`, vor der Vorgabe und vor der Liste.
+  Schritt 4a endet bei einer lokalen Route ohne `ziel` mit 78, `lauf.ziel_fehlt`, und bei einem Aufruf ohne Modell mit 65,
+  `start.schluessel_fehlt`. Danach liest Schritt 4a die Vorgabe mit `ablauf_win::vorgabe_lesen` und prüft sie mit derselben
+  Schnittregel wie unter Unix (`lauf.vorgabe_*`, 78). Schritt 4b läuft nur mit `--worker`: Die Liste kommt aus
+  `modellwahl::liste_fuer` in der Windows-Form (für `copilot` die Datei des Halters unter `%ProgramData%` für das eigene Konto, für
+  `pi` und `opencode` die Messung des lokalen Ziels; die Schlüsseldatei liest die Windows-Form nicht). Ist das Modell wählbar, geht
+  der Start weiter. Fehlt die Liste oder die Uhr, endet er mit 69, `lauf.modellwahl_nicht_geprueft`; die übrigen Codes sind
+  `lauf.modell_nicht_waehlbar` und `lauf.effort_nicht_waehlbar` (69). Ohne `--worker` liest das Programm keine Liste und fragt
+  keine Uhr. Keiner dieser Schritte schreibt eine Datei oder startet ein Kind.
+- **Schritte 5 bis 6b (Fortschreibung 01.12.2026).** Nach Schritt 4b ruft der Ablauf die Kette `ablauf_win::schritte_5_bis_6b`:
+  die Schritte 5 bis 5d (Punkt „Schritte 5 bis 5d unter Windows“ unten), Schritt 6a (die Einschlussdatei) und Schritt 6b (der
+  Arbeitsordner gegen die Projektwurzeln und die Datenordner) des Vertrags `windows-einschluss`. Der Ordner von Schritt 5c ist der
+  Elternordner der Startdatei nach der Pfadregel von Windows, ohne `canonicalize` (`ablauf_win::startordner`); hat die Startdatei
+  keinen, endet der Start mit 73, `lauf.startordner_belegt`. Die Codes sind die der Schritte: 65 `lauf.ordner_fehlt` in Schritt 5,
+  69 `lauf.einschluss_fehlt` für „nicht umgelenkt“ und für jeden Fehler von 6a und 6b, die übrigen wie im Punkt „Schritte 5 bis 5d
+  unter Windows“. Der erste Fehler beendet den Start, kein späterer Schritt läuft dann. Das Ergebnis der Kette mit dem Griff des
+  Arbeitsordners und den offenen Ordnern der Einschlussdatei lebt bis zum Ende.
+- **Ende.** Danach endet das Programm vor Schritt 6c mit 69, `lauf.einschluss_fehlt` (`plattform::luecke`), denn die Windows-Form
+  von Schritt 6c fehlt noch. Das ist ein Zwischenstand und fail closed, bis Schritt 6c gebaut ist (Entscheid des Orchestrators,
+  01.12.2026, F6: Rust-VM-Tests bis 6c). Mit `--meldung` geht dieselbe Zeile `69 lauf.einschluss_fehlt` an den Dienst. Das
+  Programm startet kein Kind; eigene Dateien sind nur die der Ordnermarke von Schritt 5b. alt: „Danach endet das Programm in
+  Schritt 5 mit 69, `lauf.einschluss_fehlt` (`plattform::luecke`), denn die Windows-Form der Schritte 5 bis 5d fehlt noch. Vertrag 1
+  kennt für Schritt 5 keinen Code einer fehlenden Form; 69 ist der Code, mit dem ein System ohne Einschluss endet (Schritt 6
+  außerhalb von Linux). Mit `--meldung` geht dieselbe Zeile `69 lauf.einschluss_fehlt` an den Dienst. Das Programm schreibt keine
+  eigene Datei und keine Ordnermarke und startet kein Kind.“ Davor: „Danach endet das Programm
+  in Schritt 4 mit 69, `lauf.einschluss_fehlt` (`plattform::luecke`), denn die Windows-Form der Schritte 4 bis 4b fehlt noch.
+  Vertrag 1 kennt für Schritt 4 keinen Code einer fehlenden Form“; noch davor: „Danach endet das Programm in Schritt 3 mit 78,
+  `lauf.konfig_fehlt` (`plattform::luecke`), denn Ort und Leser der eigenen Konfiguration unter Windows fehlen noch. Mit
+  `--meldung` geht dieselbe Zeile `78 lauf.konfig_fehlt` an den Dienst.“
 
 Dieser Nachtrag ersetzt für Windows die Sätze über das Ende in Schritt 1 und 2 im Nachtrag vom 30.11.2026 oben und in der Zeile von
 Schritt 6 der Tabelle „Ablauf vor dem exec“. alt: „Mit `--meldung` endet Schritt 1 mit 69, `lauf.meldung_fehlt`, denn der Client für
 den AF_UNIX-Socket des Dienstes fehlt. Ohne `--meldung` endet Schritt 2 mit 66, `lauf.datei_modus`, denn die Prüfung der Startdatei
 (eigene DACL statt Modus 0600) fehlt. Das Programm öffnet die Startdatei dabei nicht.“
+
+**Schritte 5 bis 5d unter Windows (Nachtrag 01.12.2026; Entscheide des Orchestrators F2, F3, F4 und F8, 01.12.2026).** Die
+Windows-Form der Schritte 5 bis 5d ist gebaut, als eigene Funktion `ordnerschritte::pruefen` in `rust/crates/lauf/src/ordnerschritte.rs`
+gegen das Trait `OrdnerSystem`; die echten Aufrufe stehen in `rust/crates/lauf/src/sys/windows.rs` und gehen nur über `winsys`. Der
+Ablauf ruft sie nach Schritt 4b über die Kette `schritte_5_bis_6b` (oben, „Schritte 5 bis 6b“). alt: „Der Ablauf erreicht sie noch
+nicht, denn die Schritte 3 und 4 fehlen unter Windows; das Ende bleibt in Schritt 3 (oben, „Ende“).“ Tests mit
+einer Attrappe prüfen Reihenfolge und Codes auf jedem System, die Marke mit echten Dateien über `std`. Die Reihenfolge:
+
+- **Schritt 5.** Das Programm öffnet den Arbeitsordner mit `winsys::ordner_oeffnen` (folgt Verweisen) und hält den Griff bis Schritt 6b
+  des Vertrags `windows-einschluss`; solange er offen ist, lässt sich der Ordner weder umbenennen noch löschen. Fehlt der Eintrag, ist er
+  kein Ordner oder hat der Pfad keine lokale Windows-Form, endet es mit 65, `lauf.ordner_fehlt`.
+- **Nicht umgelenkt (F8).** Direkt nach Schritt 5 prüft es am Griff `winsys::nicht_umgelenkt`: kein Verweis, keine Junction, kein
+  Einhängepunkt und kein 8.3-Name auf dem Weg. Sonst endet es mit 69, `lauf.einschluss_fehlt`, vor Schritt 5a. Ein umgelenkter Ordner
+  bekommt so nie eine Marke.
+- **Schritt 5a (F3).** Ein Start mit `marker` endet unter Windows mit 73, `lauf.marker_ordner` (fail closed), bis es eine Regel für den
+  Zählordner gibt.
+- **Schritt 5b (F2).** Die Marke nimmt den Endpfad vom Griff (`winsys::kanonisch` ohne `\\?\`). Hat der Rest keine lokale Windows-Form
+  (etwa eine Freigabe oder ein Laufwerk ohne Buchstaben), endet es mit 78, `lauf.ordner_marke_kaputt`. Datei, Sperrdatei, Form, Fristen
+  und Codes gelten wie unter Unix. Ein `ordner` der Datei ist ein Windows-Pfad nach `winpfad::ist_windows_pfad`. „Verwandt“ und „derselbe
+  Ordner“ vergleichen ganzteilig an `\` und ohne Rücksicht auf die Schreibung (`winpfad::pfad_gleich`); so lehnt ein Fehlgriff höchstens
+  mehr ab. Die Sperre ist `std::fs::File::try_lock` auf `ordnermarken.lock`, die neue Liste ersetzt die alte mit `std::fs::rename`. Den
+  Zustandsordner öffnet und hält das Programm mit `winsys::eigen_oeffnen`. Die Dateien darin öffnet es als eigene Dateien der Person
+  (`winsys::eigen_oeffnen`) und legt sie mit `winsys::eigen_anlegen` neu an. Die neue Kennung kommt aus `ProcessPrng` (über `getrandom`).
+  Einen `fsync` des Ordners nach dem `rename` gibt es unter Windows nicht. Die Regeln beider Schreibweisen stehen gemeinsam in
+  `rust/crates/lauf/src/marke_regel.rs`, die Reihenfolge unter der Sperre in `rust/crates/lauf/src/marke_win.rs`.
+- **Schritt 5c.** Unverändert wie unter Unix (`ordnerschritte::startordner_frei`, nur `std`); der Unix-Ablauf ruft dieselbe Funktion.
+- **Schritt 5d (F4).** Ein Start mit `fortsetzung_von` endet unter Windows mit 69, `lauf.fortsetzung_unmoeglich`. Das Fortsetzen kommt mit
+  einem eigenen Zug nach Schritt 6b.
+
+Dieser Nachtrag ersetzt für Windows den Satz über die Schritte 5a und 5d im Nachtrag vom 30.11.2026 oben. alt: „Die Windows-Formen der
+Schritte 2, 5a und 5d sowie der Client der Meldung kommen mit dem Crate `winsys` (Schritt L3).“
 
 **Hinweis zu copilot unter Windows (Nachtrag 30.11.2026, Entscheid des Orchestrators, 30.11.2026).** Bei der Harness `copilot`
 schreibt das Programm unter Windows in Schritt 8 genau eine Zeile mit LF auf stderr, direkt nach der Zeile `lauf.harness` und vor
@@ -984,7 +1070,7 @@ L5. Woher der Einstieg von pi unter Windows kommt, ist offen (Paketvertrag, OPEN
 | 5b | Ordnermarke prüfen und schreiben (siehe „Ordnermarke“) | 78, `lauf.ordner_marke_kaputt` (auch die weiteren Wege unter „Prüfung in Schritt 5b“); 78, `lauf.ordner_marke_kennung`; 77, `lauf.ordner_anderer_kunde`; 77, `lauf.ordner_hoeher_markiert` |
 | 5c | neben der Startdatei liegt weder `suche.pid` noch `modellweg.pid` (auch kein Verweis dieses Namens): Das Programm schreibt nie über eine Datei, und ein Ordner, den mehrere Sitzungen teilen (etwa das Heim), kann noch Dateien eines früheren Laufs tragen; kein Kind ist gestartet, die Datei bleibt | 73, `lauf.startordner_belegt` |
 | 5d | nur Fassung 2 mit `fortsetzung_von` nicht `null`: Option zum Fortsetzen, Gespräch der Vorgängersitzung (siehe „Fassung 2: `fortsetzung_von` und Fortsetzen“) | 69, `lauf.fortsetzung_unmoeglich`; 66, `lauf.fortsetzung_fehlt`; 65, `lauf.fortsetzung_kaputt`; 65, `lauf.fortsetzung_fremd`; 73, `lauf.sitzung_belegt` |
-| 6 | Einschluss ist verfügbar (Variante A oder B). Der Code (`ablauf.rs:424-460`) prüft fünf Bedingungen: das System ist Linux; der Starter (im Prüfbau `bwrap`) ist ausführbar; Deskriptor 3 ist reservierbar; kein Deskriptor außer den eigenen der Meldung ist geerbt; bei `copilot` auf einer Cloud-Route ist die Verteilung bekannt, also der Ort des System-Bundles. Unter Windows gelten fuer die Schritte 6 bis 8 die Schritte 6a bis 8c des Vertrags windows-einschluss; bis sie gebaut sind, endet Schritt 6 ausserhalb von Linux mit 69 (ablauf.rs einschluss_pruefen). Unter Windows erreicht der heutige Stand Schritt 6 nie: Er endet in Schritt 1 (mit `--meldung`, 69 `lauf.meldung_fehlt`) oder in Schritt 2 (ohne, 66 `lauf.datei_modus`), siehe „Plattformen in Fassung 1“; auch so startet er keinen Agenten. Mit `winsys` (L3) rückt das Ende auf diesen Schritt 6. alt: „Unter Windows ist der Crate `lauf` heute leer (`lib.rs:16`, `#![cfg(unix)]`): Das Programm erreicht Schritt 0 nicht und endet mit Exit 2“. Nachtrag 30.11.2026; Zeilen neu gemessen am 30.11.2026: `ablauf.rs:616-645`, alt: `ablauf.rs:653-682`, davor `ablauf.rs:424-460` | 69, `lauf.einschluss_fehlt` |
+| 6 | Einschluss ist verfügbar (Variante A oder B). Der Code (`ablauf.rs:424-460`) prüft fünf Bedingungen: das System ist Linux; der Starter (im Prüfbau `bwrap`) ist ausführbar; Deskriptor 3 ist reservierbar; kein Deskriptor außer den eigenen der Meldung ist geerbt; bei `copilot` auf einer Cloud-Route ist die Verteilung bekannt, also der Ort des System-Bundles. Unter Windows gelten fuer die Schritte 6 bis 8 die Schritte 6a bis 8c des Vertrags windows-einschluss; bis sie gebaut sind, endet Schritt 6 ausserhalb von Linux mit 69 (ablauf.rs einschluss_pruefen). Unter Windows erreicht der heutige Stand Schritt 6 nie: Er endet in Schritt 1 (mit `--meldung`, 69 `lauf.meldung_fehlt`) oder in Schritt 2 (ohne, 66 `lauf.datei_modus`), siehe „Plattformen in Fassung 1“; auch so startet er keinen Agenten. Mit `winsys` (L3) rückt das Ende auf diesen Schritt 6. alt: „Unter Windows ist der Crate `lauf` heute leer (`lib.rs:16`, `#![cfg(unix)]`): Das Programm erreicht Schritt 0 nicht und endet mit Exit 2“. Nachtrag 30.11.2026; Zeilen neu gemessen am 30.11.2026: `ablauf.rs:616-645`, alt: `ablauf.rs:653-682`, davor `ablauf.rs:424-460`. Den heutigen Stand unter Windows nennt der Nachtrag „Stand des Baus unter Windows“ unter „Plattformen in Fassung 1“ (Entscheid des Orchestrators, 01.12.2026) | 69, `lauf.einschluss_fehlt` |
 | 6a | nur Harness `copilot`: Paket der CLI bereitstellen (siehe „Paket der Copilot CLI“): Form lesen, Cache-Ordner prüfen, unter Sperre prüfen und nötigenfalls im kleinen Einschluss vorentpacken; vor jedem Kind. Ist `harness.copilot` kein ausführbares Programm, überspringt der Schritt und Schritt 8 meldet `lauf.harness_fehlt` wie bisher (Quelle 1, siehe Schritt 8) | 78, `lauf.paket_form`; 73, `lauf.paket_cache`; 69, `lauf.paket_entpacken` |
 | 7 | Socket-Ordner 0700 anlegen, Such-Prozess starten (siehe unten) und auf `{"bereit":true}` warten, Frist 10 s | 69, `lauf.suche_fehlt` (Start scheitert) oder `lauf.suche_nicht_bereit` (Frist verstrichen) |
 | 7a0 | nur Cloud-Route: Zielliste des Modellwegs schreiben (siehe „Zustandsordner der Installation“), vor dem Start des Modellwegs; hat die Route kein Netzziel, das die Liste tragen kann, oder mehr als 16 (Vertrag 8, Abschnitt 12: `ziele[]` hat 1 bis 16 Einträge), oder hat sie ein Netzziel mit `zugriff` gleich `kopf-einsetzen` in der Unterdomänen-Form `*.name` (die Liste kennt kein `*`), endet der Schritt mit demselben Fehler, bevor eine Zielliste oder eine Wegwerf-CA entsteht; das Programm startet nie still ohne ein solches Ziel | 73, `lauf.zielliste` |
@@ -1306,8 +1392,9 @@ Herkunft: Entscheid des Betreibers, 28.11.2026: „Bei einem Worker soll das Sta
 dann einen Fehler zurück.“ Welche Modelle und Efforts wählbar sind, legt der Vertrag `modellwahl` fest (`rust/spec/modellwahl/README.md`).
 Dieser Abschnitt legt fest: die Option `--worker`, Schritt 4b von „Lauf starten“ mit drei Codes, einen Code des Dienstes für einen
 Worker ohne Modell und die Frist, mit der der Dienst auf das Ergebnis eines Worker-Starts wartet. Gebaut sind die Option `--worker`,
-Schritt 4b und die Startform `pi` mit `reasoning` in „Lauf starten“ (`rust/crates/lauf/src/ablauf.rs`, `aufruf_lesen` und
-`modellwahl_pruefen`) mit dem gemeinsamen Leser `rust/crates/modellwahl`. Im Dienst gebaut sind `worker_ohne_modell` (Vertrag `dienst`,
+Schritt 4b und die Startform `pi` mit `reasoning` in „Lauf starten“ (`rust/crates/lauf/src/ablauf.rs`, `aufruf_lesen`;
+`rust/crates/lauf/src/route_pruefung.rs`, `modellwahl_pruefen`, für Unix und Windows) mit dem gemeinsamen Leser
+`rust/crates/modellwahl`. alt: „(`rust/crates/lauf/src/ablauf.rs`, `aufruf_lesen` und `modellwahl_pruefen`)“. Im Dienst gebaut sind `worker_ohne_modell` (Vertrag `dienst`,
 DI-L1 Punkt 2), das Setzen der Option und die Frist des Dienstes von 330 s mit der Antwort an den Orchestrator (Vertrag `dienst`,
 Nachtrag „Modellwahl beim Start“, Punkte 1 und 2; `rust/crates/dienst/src/sitzung.rs`, `src/anfordern.rs`). alt: „Nicht gebaut sind
 `worker_ohne_modell`, das Setzen der Option durch den Dienst und die Frist des Dienstes.“ alt: „Gebaut ist davon nichts.“

@@ -2276,7 +2276,7 @@ mod tests {
     }
 
     /// The owner of the file at `pfad`, read from a handle that follows no link.
-    fn besitzer_der_datei(pfad: &Path) -> Sid {
+    pub(super) fn besitzer_der_datei(pfad: &Path) -> Sid {
         let g = OpenOptions::new()
             .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES)
             .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
@@ -2335,7 +2335,7 @@ mod tests {
     }
 
     /// `BUILTIN\Administrators`.
-    fn administratoren() -> Sid {
+    pub(super) fn administratoren() -> Sid {
         Sid::aus_text("S-1-5-32-544").expect("form")
     }
 
@@ -3966,7 +3966,7 @@ mod tests {
 
 #[cfg(test)]
 mod tests_leser {
-    use super::tests::ordner;
+    use super::tests::{administratoren, besitzer_der_datei, ordner};
     use super::*;
 
     /// A reader of the tests: a user SID of no account on the machine. The list holds it all the same; that a real second
@@ -4085,9 +4085,24 @@ mod tests_leser {
         );
         let vererbt = mw.join("vererbt.json");
         std::fs::write(&vererbt, b"{}").expect("a file past the call");
+        // Under an elevated token std makes the file with the owner `BUILTIN\Administrators`, and the owner is checked first
+        // (`Fremd`, as in `besitzer_administratoren_ist_fremd`); with the own SID as owner the inherited list refuses (`Offen`).
+        // Each branch asks for exactly one code.
+        let besitzer = besitzer_der_datei(&vererbt);
+        let erwartet = if besitzer == administratoren() {
+            Fehler::Fremd
+        } else {
+            assert_eq!(
+                besitzer,
+                eigene_sid().expect("own SID"),
+                "the default owner without elevation"
+            );
+            Fehler::Offen
+        };
         assert_eq!(
             eigen_oeffnen_mit_leser(&vererbt, Art::Datei, true, &leser).err(),
-            Some(Fehler::Offen)
+            Some(erwartet),
+            "a file made past the call"
         );
         let jeder = basis.join("jeder");
         drop(eigen_anlegen_mit_leser(&jeder, Art::Ordner, &leser).expect("folder with a reader"));

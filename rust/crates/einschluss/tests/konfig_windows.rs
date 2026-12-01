@@ -1,15 +1,17 @@
 //! Outside tests of the enclosure file under Windows: the cases of the form `konfig` of the contract
-//! (`rust/spec/windows-einschluss`) and the order of the stages 1 to 9. The rule for a Windows path itself has its
+//! (`rust/spec/windows-einschluss`) and the order of the stages 1 to 13. The rule for a Windows path itself has its
 //! tests in the crate `winpfad`, its one place.
 //!
-//! The reader is pure, so all of this runs on every host.
+//! The reader and stages 10 and 11 are pure, and stages 12 and 13 run against a stand-in file system, so all of this runs
+//! on every host. The real stages 12 and 13 run in the VM.
 
+use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use einschluss::konfig_windows::{
-    DateisystemOffen, Einschlussdatei, FASSUNG, GROESSE_MAX, KonfigFehler, LISTE_MAX, Shell,
-    dateisystem_pruefen, lesen,
+    DateisystemFehler, Einschlussdatei, FASSUNG, GROESSE_MAX, KonfigFehler, LISTE_MAX, Ordner,
+    OrdnerFehler, Shell, Wurzeln, dateisystem_pruefen, lesen, liegt_unter, wurzeln_pruefen,
 };
 use einstellungen::json::{self, Wert, feld};
 
@@ -62,13 +64,55 @@ fn vertrag() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../spec/windows-einschluss")
 }
 
-/// The stages 10 to 13 of the contract: not built, so the reader of stages 1 to 9 must pass these cases.
-const STUFEN_OFFEN: [&str; 4] = [
-    "einschluss.pfad_ueberlappt",
-    "einschluss.pfad_geschuetzt",
-    "einschluss.pfad_fehlt",
-    "einschluss.pfad_umgelenkt",
-];
+/// The stages 10 and 11 of the contract: pure, with the protected folders of the example as input.
+const STUFEN_REIN: [&str; 2] = ["einschluss.pfad_ueberlappt", "einschluss.pfad_geschuetzt"];
+
+/// The stages 12 and 13 of the contract: they need the file system, so a case with one of these codes runs in the VM only.
+const STUFEN_VM: [&str; 2] = ["einschluss.pfad_fehlt", "einschluss.pfad_umgelenkt"];
+
+/// The protected folders of the cases: the person `beispiel` on drive `C:`.
+fn beispiel() -> Wurzeln {
+    Wurzeln {
+        profilordner: r"C:\Users\beispiel".to_owned(),
+        windows_ordner: r"C:\Windows".to_owned(),
+        programme_ordner: r"C:\Program Files".to_owned(),
+    }
+}
+
+/// A stand-in file system for stages 12 and 13: the paths in `fehlt` are missing, those in `umgelenkt` are redirected, every
+/// other path is a folder without a redirection. It writes down every call in order.
+#[derive(Default)]
+struct Dateisystem {
+    fehlt: Vec<&'static str>,
+    umgelenkt: Vec<&'static str>,
+    system: Vec<&'static str>,
+    spur: RefCell<Vec<String>>,
+}
+
+impl Ordner for Dateisystem {
+    type Griff = String;
+
+    fn oeffnen(&self, pfad: &str) -> Result<String, OrdnerFehler> {
+        self.spur.borrow_mut().push(format!("oeffnen {pfad}"));
+        if self.fehlt.contains(&pfad) {
+            Err(OrdnerFehler::Fehlt)
+        } else if self.system.contains(&pfad) {
+            Err(OrdnerFehler::System)
+        } else {
+            Ok(pfad.to_owned())
+        }
+    }
+
+    fn nicht_umgelenkt(&self, pfad: &str, griff: &String) -> Result<(), OrdnerFehler> {
+        self.spur.borrow_mut().push(format!("umgelenkt {pfad}"));
+        assert_eq!(pfad, griff, "the handle belongs to its path");
+        if self.umgelenkt.contains(&pfad) {
+            Err(OrdnerFehler::Umgelenkt)
+        } else {
+            Ok(())
+        }
+    }
+}
 
 #[test]
 #[allow(clippy::print_stderr)]
@@ -81,7 +125,8 @@ fn every_case_of_the_form_konfig_gives_the_expected_code_or_is_valid() {
         .filter(|p| p.extension().is_some_and(|e| e == "json"))
         .collect();
     namen.sort();
-    let (mut gesamt, mut gebaut_fehler, mut gebaut_gueltig, mut offen) = (0, 0, 0, 0);
+    let (mut gesamt, mut gebaut_fehler, mut gebaut_gueltig, mut rein, mut nur_vm) = (0, 0, 0, 0, 0);
+    let fs_gut = Dateisystem::default();
     let mut fehlschlaege = Vec::new();
     for pfad in &namen {
         let fall = read_json(pfad);
@@ -99,25 +144,34 @@ fn every_case_of_the_form_konfig_gives_the_expected_code_or_is_valid() {
         let name = pfad.display();
         match (feld(&soll, "gueltig"), text_of(&soll, "code")) {
             (Some(Wert::Bool(true)), None) => match ergebnis {
-                Ok(datei) => {
-                    gebaut_gueltig += 1;
-                    // valid for stages 1 to 9; stages 10 to 13 are not built and refuse
-                    if dateisystem_pruefen(&datei) != Err(DateisystemOffen) {
-                        fehlschlaege.push(format!("{name}: stages 10 to 13 did not refuse"));
+                Ok(datei) => match dateisystem_pruefen(&datei, &beispiel(), &fs_gut) {
+                    // valid through stage 13 with folders that exist and are not redirected
+                    Ok(_) => gebaut_gueltig += 1,
+                    Err(f) => {
+                        fehlschlaege.push(format!("{name}: stages 10 to 13 refused with {f}"));
                     }
-                }
+                },
                 Err(f) => fehlschlaege.push(format!("{name}: rejected with {f}, expected valid")),
             },
-            (Some(Wert::Bool(false)), Some(code)) if STUFEN_OFFEN.contains(&code) => {
-                // the violation lies in stages 10 to 13: the reader passes the file and the unbuilt stages refuse it
-                match ergebnis {
-                    Ok(datei) if dateisystem_pruefen(&datei) == Err(DateisystemOffen) => {
-                        offen += 1;
+            (Some(Wert::Bool(false)), Some(code)) if STUFEN_REIN.contains(&code) => {
+                // the violation lies in stages 10 or 11: the reader passes the file and the pure stages refuse it
+                match ergebnis.map(|d| dateisystem_pruefen(&d, &beispiel(), &fs_gut).map(|_| ())) {
+                    Ok(Err(f)) if f.code() == Some(code) => rein += 1,
+                    Ok(Err(f)) => fehlschlaege.push(format!("{name}: code {f}, expected {code}")),
+                    Ok(Ok(())) => fehlschlaege.push(format!("{name}: accepted, expected {code}")),
+                    Err(f) => {
+                        fehlschlaege.push(format!("{name}: rejected with {f}, expected {code}"));
                     }
-                    Ok(_) => fehlschlaege.push(format!("{name}: stages 10 to 13 did not refuse")),
-                    Err(f) => fehlschlaege.push(format!(
-                        "{name}: rejected with {f}, expected {code} (stages 10 to 13 are open)"
-                    )),
+                }
+            }
+            (Some(Wert::Bool(false)), Some(code)) if STUFEN_VM.contains(&code) => {
+                // stages 12 and 13 need the real file system: the file must pass stages 1 to 11
+                match ergebnis.map(|d| wurzeln_pruefen(&d, &beispiel())) {
+                    Ok(Ok(())) => nur_vm += 1,
+                    Ok(Err(f)) => fehlschlaege.push(format!("{name}: code {f}, expected {code}")),
+                    Err(f) => {
+                        fehlschlaege.push(format!("{name}: rejected with {f}, expected {code}"));
+                    }
                 }
             }
             (Some(Wert::Bool(false)), Some(code)) => match ergebnis {
@@ -129,17 +183,17 @@ fn every_case_of_the_form_konfig_gives_the_expected_code_or_is_valid() {
         }
     }
     eprintln!(
-        "enclosure file: {gesamt} cases of the form konfig: {} built (stages 1 to 9: {gebaut_fehler} with a code, {gebaut_gueltig} valid), {offen} refused by the unbuilt stages 10 to 13",
-        gebaut_fehler + gebaut_gueltig
+        "enclosure file: {gesamt} cases of the form konfig: {gebaut_fehler} with a code of stages 1 to 9, {rein} with a code of stages 10 and 11, {gebaut_gueltig} valid, {nur_vm} for stages 12 and 13 in the VM only"
     );
-    assert!(gesamt > 0, "no case of the form konfig");
-    assert_eq!(gesamt, gebaut_fehler + gebaut_gueltig + offen);
     assert!(
         fehlschlaege.is_empty(),
         "{} of {gesamt} cases failed:\n{}",
         fehlschlaege.len(),
         fehlschlaege.join("\n")
     );
+    assert!(gesamt > 0, "no case of the form konfig");
+    assert!(rein > 0, "no case of stages 10 and 11");
+    assert_eq!(gesamt, gebaut_fehler + gebaut_gueltig + rein + nur_vm);
 }
 
 #[test]
@@ -204,7 +258,7 @@ fn mit(schluessel: &str, roh: &str) -> String {
 }
 
 #[test]
-fn a_good_file_gives_its_four_fields_and_stages_10_to_13_refuse_it() {
+fn a_good_file_gives_its_four_fields_and_passes_stages_10_to_13() {
     let datei = lesen_text(GUT).expect("good file");
     assert_eq!(datei.fassung, FASSUNG);
     assert_eq!(datei.projektwurzeln, ["C:\\Users\\beispiel\\Projekte"]);
@@ -213,11 +267,260 @@ fn a_good_file_gives_its_four_fields_and_stages_10_to_13_refuse_it() {
         ["C:\\Users\\beispiel\\AppData\\Local\\Programs\\werkbank-harness"]
     );
     assert_eq!(datei.shell, Shell::Powershell);
-    assert_eq!(dateisystem_pruefen(&datei), Err(DateisystemOffen));
+    let fs = Dateisystem::default();
+    let offen = dateisystem_pruefen(&datei, &beispiel(), &fs).expect("stages 10 to 13 pass");
+    assert_eq!(offen.projektwurzeln, datei.projektwurzeln);
+    assert_eq!(offen.programmordner, datei.programmordner);
+    // stage 12 opens every folder before stage 13 checks any handle
     assert_eq!(
-        DateisystemOffen.to_string(),
-        "stages 10 to 13 of the enclosure file are not built"
+        *fs.spur.borrow(),
+        [
+            r"oeffnen C:\Users\beispiel\Projekte",
+            r"oeffnen C:\Users\beispiel\AppData\Local\Programs\werkbank-harness",
+            r"umgelenkt C:\Users\beispiel\Projekte",
+            r"umgelenkt C:\Users\beispiel\AppData\Local\Programs\werkbank-harness",
+        ]
     );
+}
+
+// ---- stages 10 to 13 ----------------------------------------------------------------------------------------------
+
+/// A file with the given project roots and program folders, through stages 1 to 9.
+fn datei(wurzeln: &[&str], programme: &[&str]) -> Einschlussdatei {
+    let liste = |l: &[&str]| -> String {
+        let teile: Vec<String> = l.iter().map(|p| json_text(p)).collect();
+        format!("[{}]", teile.join(","))
+    };
+    let text = format!(
+        r#"{{"fassung":1,"projektwurzeln":{},"programmordner":{},"shell":"powershell"}}"#,
+        liste(wurzeln),
+        liste(programme)
+    );
+    lesen_text(&text).expect("stages 1 to 9 pass")
+}
+
+fn stufen_10_11(wurzeln: &[&str], programme: &[&str]) -> Result<(), DateisystemFehler> {
+    wurzeln_pruefen(&datei(wurzeln, programme), &beispiel())
+}
+
+const WURZEL: &str = r"C:\heim\beispiel\Projekte";
+const PROGRAMM: &str = r"C:\heim\beispiel\Programme\harness";
+
+#[test]
+fn stage_10_equal_below_and_above_refuse_a_sibling_passes() {
+    for (programm, wie) in [
+        (r"C:\heim\beispiel\Projekte", "equal"),
+        (r"c:\HEIM\Beispiel\projekte", "equal in another spelling"),
+        (r"C:\heim\beispiel\Projekte\werkzeug", "below"),
+        (
+            r"C:\HEIM\beispiel\projekte\Werkzeug\bin",
+            "below in another spelling",
+        ),
+        (r"C:\heim\beispiel", "above"),
+        (r"C:\heim", "above, two levels"),
+    ] {
+        assert_eq!(
+            stufen_10_11(&[WURZEL], &[programm]),
+            Err(DateisystemFehler::Ueberlappt),
+            "{wie}: {programm}"
+        );
+    }
+    // a program folder in the second place against the second root
+    assert_eq!(
+        stufen_10_11(
+            &[r"C:\heim\a", WURZEL],
+            &[PROGRAMM, r"C:\heim\beispiel\Projekte\x"]
+        ),
+        Err(DateisystemFehler::Ueberlappt)
+    );
+    // counter probes: siblings and a common parent only
+    for programm in [
+        r"C:\heim\beispiel\Projekte2",
+        r"C:\heim\beispiel\Projekt",
+        r"C:\heim\beispiel\Projekte.alt\werkzeug",
+        PROGRAMM,
+        r"D:\heim\beispiel\Projekte",
+    ] {
+        assert_eq!(stufen_10_11(&[WURZEL], &[programm]), Ok(()), "{programm}");
+    }
+}
+
+#[test]
+fn stage_11_equal_and_above_a_protected_folder_refuse_below_passes() {
+    for (pfad, wie) in [
+        (r"C:\Users\beispiel", "the profile"),
+        (r"c:\users\BEISPIEL", "the profile in another spelling"),
+        (r"C:\Users", "above the profile"),
+        (r"C:\Windows", "the Windows folder"),
+        (r"C:\WINDOWS", "the Windows folder in another spelling"),
+        (r"C:\Program Files", "Program Files"),
+        (r"c:\program files", "Program Files in another spelling"),
+    ] {
+        // as a project root and as a program folder
+        assert_eq!(
+            stufen_10_11(&[pfad], &[PROGRAMM]),
+            Err(DateisystemFehler::Geschuetzt),
+            "root, {wie}: {pfad}"
+        );
+        assert_eq!(
+            stufen_10_11(&[WURZEL], &[pfad]),
+            Err(DateisystemFehler::Geschuetzt),
+            "program, {wie}: {pfad}"
+        );
+    }
+    // counter probes: below a protected folder, and siblings
+    for pfad in [
+        r"C:\Users\beispiel\Projekte",
+        r"C:\Users\beispiel2",
+        r"C:\Users2",
+        r"C:\Windows\System32",
+        r"C:\Windows.alt",
+        r"C:\Program Files\werkbank",
+        r"C:\Program Files (x86)",
+        r"D:\Users\beispiel",
+    ] {
+        assert_eq!(stufen_10_11(&[pfad], &[PROGRAMM]), Ok(()), "root {pfad}");
+        assert_eq!(stufen_10_11(&[WURZEL], &[pfad]), Ok(()), "program {pfad}");
+    }
+}
+
+#[test]
+fn stage_10_comes_before_stage_11() {
+    // the program folder is the profile (11) and lies above the root (10): 10 wins
+    assert_eq!(
+        stufen_10_11(&[r"C:\Users\beispiel\Projekte"], &[r"C:\Users\beispiel"]),
+        Err(DateisystemFehler::Ueberlappt)
+    );
+}
+
+#[test]
+fn a_protected_folder_with_a_backslash_at_its_end_counts_alike() {
+    let mut w = beispiel();
+    w.profilordner = r"C:\Users\beispiel\".to_owned();
+    let d = datei(&[r"C:\Users\beispiel"], &[PROGRAMM]);
+    assert_eq!(wurzeln_pruefen(&d, &w), Err(DateisystemFehler::Geschuetzt));
+    let d = datei(&[r"C:\Users"], &[PROGRAMM]);
+    assert_eq!(wurzeln_pruefen(&d, &w), Err(DateisystemFehler::Geschuetzt));
+}
+
+#[test]
+fn below_is_a_whole_segment() {
+    assert!(liegt_unter(r"C:\a\b", r"C:\a"));
+    assert!(liegt_unter(r"C:\A\b", r"c:\a\"));
+    assert!(!liegt_unter(r"C:\a", r"C:\a"));
+    assert!(!liegt_unter(r"C:\ab", r"C:\a"));
+    assert!(!liegt_unter(r"C:\a", r"C:\a\b"));
+    assert!(!liegt_unter(r"C:\a.b\c", r"C:\a"));
+    assert!(liegt_unter(r"C:\Straße\x", r"C:\STRAßE"));
+    assert!(liegt_unter("C:\\\u{212a}\\x", r"C:\k"));
+}
+
+#[test]
+fn stages_10_and_11_need_no_file_system() {
+    let fs = Dateisystem::default();
+    let d = datei(&[r"C:\Users"], &[PROGRAMM]);
+    assert_eq!(
+        dateisystem_pruefen(&d, &beispiel(), &fs).map(|_| ()),
+        Err(DateisystemFehler::Geschuetzt)
+    );
+    assert!(fs.spur.borrow().is_empty(), "no folder was opened");
+}
+
+#[test]
+fn stage_12_a_missing_folder_in_either_list() {
+    for fehlt in [WURZEL, PROGRAMM] {
+        let fs = Dateisystem {
+            fehlt: vec![fehlt],
+            ..Dateisystem::default()
+        };
+        let d = datei(&[WURZEL], &[PROGRAMM]);
+        assert_eq!(
+            dateisystem_pruefen(&d, &beispiel(), &fs).map(|_| ()),
+            Err(DateisystemFehler::Fehlt),
+            "{fehlt}"
+        );
+        assert!(
+            fs.spur.borrow().iter().all(|s| s.starts_with("oeffnen")),
+            "no handle is checked before every folder is open"
+        );
+    }
+}
+
+#[test]
+fn stage_12_comes_before_stage_13_over_all_paths() {
+    // the first path is redirected, the last one is missing: 12 wins
+    let fs = Dateisystem {
+        umgelenkt: vec![WURZEL],
+        fehlt: vec![PROGRAMM],
+        ..Dateisystem::default()
+    };
+    let d = datei(&[WURZEL], &[PROGRAMM]);
+    assert_eq!(
+        dateisystem_pruefen(&d, &beispiel(), &fs).map(|_| ()),
+        Err(DateisystemFehler::Fehlt)
+    );
+}
+
+#[test]
+fn stage_13_a_redirected_folder_in_either_list() {
+    for umgelenkt in [WURZEL, PROGRAMM] {
+        let fs = Dateisystem {
+            umgelenkt: vec![umgelenkt],
+            ..Dateisystem::default()
+        };
+        let d = datei(&[WURZEL], &[PROGRAMM]);
+        assert_eq!(
+            dateisystem_pruefen(&d, &beispiel(), &fs).map(|_| ()),
+            Err(DateisystemFehler::Umgelenkt),
+            "{umgelenkt}"
+        );
+    }
+}
+
+#[test]
+fn another_failure_of_the_system_refuses_too() {
+    let fs = Dateisystem {
+        system: vec![PROGRAMM],
+        ..Dateisystem::default()
+    };
+    let d = datei(&[WURZEL], &[PROGRAMM]);
+    assert_eq!(
+        dateisystem_pruefen(&d, &beispiel(), &fs).map(|_| ()),
+        Err(DateisystemFehler::System)
+    );
+}
+
+#[test]
+fn the_codes_and_stage_numbers_of_stages_10_to_13() {
+    for (f, stufe, code) in [
+        (
+            DateisystemFehler::Ueberlappt,
+            Some(10),
+            Some("einschluss.pfad_ueberlappt"),
+        ),
+        (
+            DateisystemFehler::Geschuetzt,
+            Some(11),
+            Some("einschluss.pfad_geschuetzt"),
+        ),
+        (
+            DateisystemFehler::Fehlt,
+            Some(12),
+            Some("einschluss.pfad_fehlt"),
+        ),
+        (
+            DateisystemFehler::Umgelenkt,
+            Some(13),
+            Some("einschluss.pfad_umgelenkt"),
+        ),
+        (DateisystemFehler::System, None, None),
+    ] {
+        assert_eq!(f.stufe(), stufe, "{f:?}");
+        assert_eq!(f.code(), code, "{f:?}");
+        if let Some(c) = code {
+            assert_eq!(f.to_string(), c);
+        }
+    }
 }
 
 #[test]

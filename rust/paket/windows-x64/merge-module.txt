@@ -1,0 +1,9 @@
+# Merge module of the C runtime that the MSI of Windows x64 merges unchanged (contract rust/spec/paket, part B, "C-Laufzeit dynamisch
+# mit Merge Module"). Its files go to the system folder of Windows, not below the product folder, so this is no line of the positive list.
+# Form of the one line: <name> <package id> <package version> <sha256 of the package> <path in the package> <sha256 of the msm>.
+# Origin: package manifest of Visual Studio 17.14.45 (build 17.14.37906.3), the package of the component
+# Microsoft.VisualStudio.Component.VC.Redist.MSM; the package is the payload Microsoft.VisualCpp.CRT.Redist.MSM.vsix at
+# https://download.visualstudio.microsoft.com/download/pr/45d3b8dd-bced-4b37-9974-142f748d710c/2c72df53c2d5e699052e7951aaf82eec47cbf0f5212fbad5728cb6f176f89925/Microsoft.VisualCpp.CRT.Redist.MSM.vsix
+# Every DLL in the merge module has the file version 14.44.35211.0; the build links against the CRT libraries of MSVC 14.44.35207.
+# `python3 -I rust/paket/bau.py lieferliste --rust rust` checks the form (gate `paket`).
+Microsoft_VC143_CRT_x64.msm Microsoft.VisualCpp.CRT.Redist.MSM 14.44.35211 2c72df53c2d5e699052e7951aaf82eec47cbf0f5212fbad5728cb6f176f89925 Contents/VC/Redist/MSVC/14.44.35112/MergeModules/Microsoft_VC143_CRT_x64.msm 4cbc264c91fca0b117e1e59d8d1af3012003eb94e8a0c1a385b08cc18bf81ada

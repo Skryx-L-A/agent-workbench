@@ -12,14 +12,14 @@ use crate::fehler::Fehler;
 use crate::kind::{Ausfall, BEREIT_FRIST, Kind};
 use crate::konfig::Konfig;
 use crate::meldung::Meldung;
+use crate::route_pruefung::{self, Quelle, lokal_teile};
+#[cfg(test)]
+use crate::route_pruefung::{modellwahl_pruefen, ziel_pruefen};
 use crate::uebergabe::Platz;
 use crate::{dateien, gespraech, harness, kind, marke, plattform, uebergabe};
 
 /// The longest host path of a socket in bytes, without the closing zero byte (`sun_path`: 108 on Linux, 104 on macOS).
 pub const SOCKET_MAX: usize = if cfg!(target_os = "linux") { 107 } else { 103 };
-
-/// The largest settings file that is read; a longer one is cut there and stage 1 of contract 2 refuses it.
-const EINST_LESEN_MAX: u64 = 65_537;
 
 /// What the start found in the own environment, read once at the start.
 #[derive(Debug, Clone)]
@@ -198,9 +198,6 @@ fn pruefen(args: &[OsString], worker: bool) -> Result<Lage, Fehler> {
     )
 }
 
-/// The source of the list of step 4b: the start, its route, the configuration and the time of the choice.
-type Quelle<'a> = &'a dyn Fn(&Startdatei, &Route, &Konfig, i64) -> Option<modellwahl::Liste>;
-
 /// The list of the harness of the start (contract `modellwahl`, sections 1 and 3): for `copilot` the file of the holder
 /// below the home of the configuration, read with the reader rule for the own uid; for `pi` and `opencode` the
 /// measurement of the target of the local route, with the key file of the route that step 7a gives the model path
@@ -234,71 +231,6 @@ fn pruefen_mit(
     pruefen_mit_wahl(args, konfig_pfad, vorgabe, None)
 }
 
-/// Step 4b of the model list (contract 1, "Modell oder Effort beim Worker nicht waehlbar"; contract `modellwahl`, section
-/// 4): the rule "waehlbar" for the model of the start and the effort passed on, at `jetzt_ms` (`None`: the clock is
-/// unusable, so nothing is checked). Returns whether the model thinks ([`modellwahl::Eintrag::denkt`]). No fallback, no
-/// other model or effort; no child and no file.
-///
-/// # Errors
-/// 69, `lauf.modellwahl_nicht_geprueft`, `lauf.modell_nicht_waehlbar` or `lauf.effort_nicht_waehlbar`.
-fn modellwahl_pruefen(
-    start: &Startdatei,
-    einst: &Einstellungen,
-    route: &Route,
-    konfig: &Konfig,
-    jetzt_ms: Option<i64>,
-    quelle: Quelle<'_>,
-) -> Result<bool, Fehler> {
-    let jetzt = jetzt_ms.ok_or(Fehler::ModellwahlNichtGeprueft)?;
-    let liste = quelle(start, route, konfig, jetzt);
-    let modell = Some(start.modell()).filter(|m| !m.is_empty());
-    match modellwahl::lage(
-        liste.as_ref(),
-        start.harness(),
-        modell,
-        start::effort(start, einst),
-        jetzt,
-    ) {
-        modellwahl::Lage::Waehlbar => Ok(liste
-            .as_ref()
-            .zip(modell)
-            .and_then(|(l, m)| l.eintrag(m))
-            .is_some_and(modellwahl::Eintrag::denkt)),
-        modellwahl::Lage::NichtGeprueft => Err(Fehler::ModellwahlNichtGeprueft),
-        modellwahl::Lage::KeineWaehlbar | modellwahl::Lage::ModellNichtWaehlbar => {
-            Err(Fehler::ModellNichtWaehlbar)
-        }
-        modellwahl::Lage::EffortNichtWaehlbar => Err(Fehler::EffortNichtWaehlbar),
-    }
-}
-
-/// The model of the call at a local route (contract 1, "Lokale Route ohne Modell"; decision of 30.11.2026): the model of
-/// the route, and at a route without one the model of the start. `None` when neither names a model: the empty text of a
-/// start without a model is no model.
-fn lokales_modell<'a>(route: &'a Route, start_modell: &'a str) -> Option<&'a str> {
-    route
-        .modell()
-        .or_else(|| Some(start_modell).filter(|m| !m.is_empty()))
-}
-
-/// Step 4a: a local route has `ziel` (stage 18 of contract 2; without it, settings of version 1, 78 `lauf.ziel_fehlt`),
-/// and the call has a model ([`lokales_modell`]; without one 65 `start.schluessel_fehlt`, the code step 4 gives a start of
-/// `pi` or `opencode` without a model). A cloud route passes. alt: the route had both `ziel` and `modell`.
-fn ziel_pruefen(art: Routenart, route: &Route, start_modell: &str) -> Result<(), Fehler> {
-    if art != Routenart::Lokal {
-        return Ok(());
-    }
-    lokal_teile(route, start_modell).map(|_| ())
-}
-
-/// Target and model of the call at a local route, or the error of step 4a ([`ziel_pruefen`]).
-fn lokal_teile<'a>(route: &'a Route, start_modell: &'a str) -> Result<(&'a Ziel, &'a str), Fehler> {
-    let ziel = route.ziel().ok_or(Fehler::ZielFehlt)?;
-    let modell =
-        lokales_modell(route, start_modell).ok_or(Fehler::Start(start::Fehler::SchluesselFehlt))?;
-    Ok((ziel, modell))
-}
-
 /// Steps 1 to 5d. `konfig_pfad` names the configuration; it is asked for at step 3, after the start file was read. The
 /// unit tests pass a configuration of their own (the delivered build reads a fixed path below `/etc`). `vorgabe` reads
 /// the default of the firm, for every route; the unit tests pass a default of their own. `wahl` is the source of the
@@ -320,27 +252,17 @@ fn pruefen_mit_wahl(
     // step 3
     let konfig = crate::konfig::lesen_datei(&konfig_pfad().ok_or(Fehler::KonfigFehlt)?)?;
     let einst = einstellungen_lesen(&konfig.einstellungen)?;
-    // step 4
-    let start = start::lesen_datei(&bytes).map_err(Fehler::Start)?;
-    let art = start::pruefen(&start, &einst).map_err(Fehler::Start)?;
-    // step 4, lock of auto (contract 1, "Sperre auto"; decision of the orchestrator, 29.11.2026): this program builds the argv
-    // of every harness, so no model that carries auto as a part of its own reaches it, whether it came from the start, the
-    // settings (stage 15 makes a model of the route the model of the start), the page or the service; before step 4a, so
-    // no child and no file exist yet
-    if modellwahl::fuehrt_auto(start.modell()) {
-        return Err(Fehler::ModellAuto);
-    }
+    // steps 4, the lock of auto, 4a and 4b: the checks of both systems, in their one place
+    let route_pruefung::Geprueft { start, denkt } = route_pruefung::pruefen(
+        &bytes,
+        start::Pfadform::dieses_system(),
+        &einst,
+        &konfig,
+        vorgabe,
+        wahl,
+        jetzt_ms,
+    )?;
     let route = einst.route(start.route()).ok_or(Fehler::Intern)?;
-    // step 4a
-    ziel_pruefen(art, route, start.modell())?;
-    // the route table only from the default of the firm; the user may strike, never add or change (A45)
-    crate::ziele::vorgabe::pruefen(&vorgabe()?, &einst)?;
-    // step 4b, only for a worker: the model and the effort passed on are waehlbar after the list of contract modellwahl;
-    // before step 5, so no child and no file exist yet and the folder mark stays untouched
-    let denkt = match wahl {
-        Some(quelle) => modellwahl_pruefen(&start, &einst, route, &konfig, jetzt_ms(), quelle)?,
-        None => false,
-    };
     // step 5
     let arbeit = Path::new(start.arbeitsordner());
     if !arbeit.is_dir() {
@@ -385,31 +307,14 @@ fn pruefen_mit_wahl(
 }
 
 pub(crate) fn einstellungen_lesen(pfad: &Path) -> Result<Einstellungen, Fehler> {
-    use std::io::Read;
     let datei = std::fs::File::open(pfad).map_err(|_| Fehler::EinstUnlesbar)?;
-    let mut text = Vec::new();
-    datei
-        .take(EINST_LESEN_MAX)
-        .read_to_end(&mut text)
-        .map_err(|_| Fehler::EinstUnlesbar)?;
-    einstellungen::lesen(&text).map_err(Fehler::Einst)
+    crate::konfig_form::einstellungen_aus(datei)
 }
 
-/// The two files every start writes next to the start file must not exist yet: the program never writes over a file, and
-/// a folder that several sessions share (the home folder, say) may still hold the files of an earlier run. The files of
-/// a cloud route are not checked here: an existing one ends the start at step 7a with the cleanup of the contract.
-fn startordner_frei(ordner: &Path) -> Result<(), Fehler> {
-    for name in SESSIONSDATEIEN {
-        match std::fs::symlink_metadata(ordner.join(name)) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            _ => return Err(Fehler::StartordnerBelegt),
-        }
-    }
-    Ok(())
-}
-
-/// The names of the PID files next to the start file.
-const SESSIONSDATEIEN: [&str; 2] = ["suche.pid", "modellweg.pid"];
+// step 5c and the names of the PID files: the same check under Windows, so it lives in the neutral module
+#[cfg(test)]
+use crate::ordnerschritte::SESSIONSDATEIEN;
+use crate::ordnerschritte::startordner_frei;
 
 fn startordner(pfad: &Path) -> Option<PathBuf> {
     let eltern = match pfad.parent() {

@@ -1,0 +1,48 @@
+Hinweis zur Visual-C++-Laufzeit von Microsoft (Microsoft_VC143_CRT_x64.msm)
+==========================================================================
+
+Was das ist
+
+  Die Programme von Werkbank fuer Windows binden die C-Laufzeit von Microsoft Visual C++ dynamisch
+  ein. Sie laden dazu vcruntime140.dll. Das Installationspaket (MSI) bringt diese Laufzeit als
+  Merge Module Microsoft_VC143_CRT_x64.msm von Microsoft mit. Werkbank aendert das Merge Module
+  nicht; es legt seine Dateien in den Systemordner von Windows.
+
+  Herkunft: Paket Microsoft.VisualCpp.CRT.Redist.MSM, Fassung 14.44.35211, aus dem Paketmanifest
+  von Visual Studio 17.14.45 (Build 17.14.37906.3).
+    sha256 des Pakets        2c72df53c2d5e699052e7951aaf82eec47cbf0f5212fbad5728cb6f176f89925
+    sha256 des Merge Modules 4cbc264c91fca0b117e1e59d8d1af3012003eb94e8a0c1a385b08cc18bf81ada
+  Jede DLL im Merge Module traegt die Dateifassung 14.44.35211.0.
+
+Lizenz
+
+  Die Laufzeit ist "vertreibbarer Code" nach den Lizenzbestimmungen von Microsoft Visual Studio
+  Community 2022, Abschnitt "VERTREIBBARER CODE". Die Verteilerliste von Visual Studio 2022
+  (https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution, Stand 11.11.2025)
+  nennt unter "Visual C++ Runtime Files" das Merge Module Microsoft_VC143_CRT_[arch].msm; es darf
+  unveraendert als Teil des Installationspakets eines Programms weitergegeben werden.
+
+  Fuer den vertriebenen Code gelten diese Bedingungen der Lizenz:
+  - Das Programm fuegt dem Code wesentliche primaere Funktionalitaet hinzu.
+  - Distributoren und externe Endbenutzer stimmen Bestimmungen zu, die den Code mindestens so
+    schuetzen wie die Lizenz von Microsoft.
+  - Keine Komponente, die als Vorschau, Vorabversion oder Beta gekennzeichnet ist.
+  - Keine Marke von Microsoft im Namen des Programms; kein Anschein, das Programm stamme von
+    Microsoft oder werde von Microsoft empfohlen.
+  - Der Code wird nicht so geaendert oder vertrieben, dass ein Teil einer ausgeschlossenen
+    Lizenz unterliegt (einer Lizenz, die Offenlegung des Quellcodes oder das Recht anderer zur
+    Aenderung verlangt).
+
+  Werkbank selbst steht unter der Apache License 2.0. Diese Lizenz gilt nicht fuer die Laufzeit
+  von Microsoft; fuer sie gelten allein die Bestimmungen von Microsoft.
+
+Belege (Texte der Lizenz, wie Werkbank sie geprueft hat)
+
+  vs2022-community-license_DEDE.txt   005738856e9ed0b5bf35cd7c7bc19793b1114f48e29fa91ec01762b75b7ad369
+  vs2022-community-license_DEDE.docx  47fa16291306a9f522bb1d999d4a72aead1ea3ef2223b7130cb6638c27ee5183
+  vs2022-buildtools-license_EN.txt    a1549bd49d2dcc813399203ea1e49a5c79942da615de6bf332cf905d3c1936df
+  vs2022-buildtools-license_EN.docx   2f66b86a00e8d9833789897ce23d05a4a2dbea370cf39c8c1098dbc17d0e7bdc
+  vs2022-redistribution.html          476af70cfdfc26a80338df8264bac5745a9e8b3a37dfd71decbaa56f301c9c22
+
+  Die Bestimmungen stehen bei Microsoft unter
+  https://visualstudio.microsoft.com/license-terms/vs2022-ga-community/ .

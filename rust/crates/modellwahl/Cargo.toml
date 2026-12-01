@@ -29,13 +29,19 @@ native-tls = "0.2"
 # winsys: the folder `%ProgramData%`, the own SID and the reader of an entry of a service (`fremd_oeffnen`, `fremd_lesen`); the
 #   only `unsafe` of that path lies in winsys.
 # peerkanal: the service SID of `NT SERVICE\wb-halter`, computed from the name without a system call (`Sid::dienst`).
+# modellweg (path, crate of the workspace; no new package, every dependency of it is already in the lock): the key file of a local
+#   route is read by the one function of the model path (`modellweg::schluessel::lies`: `winsys::eigen_oeffnen`,
+#   `winsys::nicht_umgelenkt`, the limit and the form), so the rule lies in one place (contract `modellwahl`, section 3).
 [target.'cfg(windows)'.dependencies]
 winsys = { path = "../winsys" }
 peerkanal = { path = "../peerkanal" }
+modellweg = { path = "../modellweg" }
 
 # peerkanal in the tests: the service SID of the holder on every system, compared with the value the holder contract measures.
+# modellweg in the tests: the limit and the form of the key of the Unix reader here are compared with the ones of the model path.
 [dev-dependencies]
 peerkanal = { path = "../peerkanal" }
+modellweg = { path = "../modellweg" }
 
 [lints]
 workspace = true

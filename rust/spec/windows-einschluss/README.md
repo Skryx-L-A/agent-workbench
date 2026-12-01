@@ -1280,8 +1280,10 @@ Arbeitsordners.
    steht in `rust/crates/lauf/src/datenordner.rs`. Der reine Teil (`lage`, `pruefen`) vergleicht gleich, darunter und darüber mit
    der Regel der Schreibung des Aufrufers und läuft auf jedem System; seine Tests lesen die zwölf Fälle unten. Der Systemteil
    (`datenordner`, nur unter Windows) nimmt die Wurzeln aus `winsys::lokale_appdaten` und `winsys::programmdaten`, öffnet sie und
-   nimmt den Endpfad vom Griff. Der Aufruf in Schritt 6b fehlt noch: `lauf` endet unter Windows nach Schritt 1, und `winsys` bietet
-   `CompareStringOrdinal` noch nicht öffentlich an. alt: „Sie ist noch nicht gebaut.“
+   nimmt den Endpfad vom Griff. Schritt 6b ruft den Baustein auf (Nachtrag „Stand des Baus (Schritt 6b)“ unten); der Ablauf ruft
+   Schritt 6b über die Kette nach Schritt 4b. alt: „der Ablauf erreicht Schritt 6b erst, wenn Schritt 4 seine Windows-Form hat.“;
+   davor: „Der Aufruf in Schritt 6b fehlt noch: `lauf` endet unter Windows nach Schritt 1, und `winsys` bietet
+   `CompareStringOrdinal` noch nicht öffentlich an.“; noch davor: „Sie ist noch nicht gebaut.“
 7. **Fälle** (Form `aufruf`, erst mit dem Bau prüfbar; Erzeuger `bau-faelle.py`): `aufruf-ordner-gleich-daten-lokal`,
    `aufruf-ordner-unter-daten-lokal`, `aufruf-ordner-gleich-daten-programmdaten` und `aufruf-ordner-unter-daten-programmdaten`
    erwarten 69 mit dem Grund `einschluss.pfad_geschuetzt`. Je eine Gegenprobe mit dem Geschwisterordner `agent-workbench2`
@@ -1291,6 +1293,90 @@ Arbeitsordners.
    Der zweite nimmt ein verlegtes `ProgramData` (`D:\Daten\ProgramData` unter der Projektwurzel `D:\Daten`), weil die
    Projektwurzel über `C:\ProgramData` die Laufwerkswurzel wäre, die schon die Pfadform abweist. Die Gegenproben nehmen einen
    Geschwisterordner des Elternordners (`AppData\LocalLow`, `D:\Daten\ProgramData2`).
+
+## Nachtrag 01.12.2026: Stand des Baus der Einschlussdatei (Schritt 6a)
+
+Herkunft: Entscheid des Orchestrators, 01.12.2026 (Ort der Einschlussdatei je Person; Ablehnungen der Stufen 10 und 11 mit
+`winpfad::pfad_gleich`). Dieser Nachtrag ersetzt für die Stufen 10 bis 13 den Satz im Abschnitt „Prüfbarkeit der Fälle“, Absatz
+„Stand des Baus (30.11.2026)“. alt: „Die Stufen 10 bis 13 sind offen bis zum Bau des Crates `winsys`: Bis dahin lehnt
+`dateisystem_pruefen` (`rust/crates/einschluss/src/konfig_windows.rs:211`) jede Datei ab (fail closed), und der Test zählt die
+Fälle mit diesen Codes getrennt.“
+
+1. **Ort.** Die Einschlussdatei liegt unter `%ProgramData%\agent-workbench\lauf\<eigene SID>\einschluss.json`. Den Pfad bildet
+   `rust/crates/lauf/src/einschlussdatei.rs:33` (`ort`) aus `winsys::programmdaten` und der Textform von `winsys::eigene_sid`.
+   Gelesen wird mit `winsys::verwaltet_oeffnen` (Art Datei, Leser die eigene SID), höchstens 4097 Byte; eine längere Datei
+   lehnt Stufe 1 ab.
+2. **Stufen 1 bis 9** bleiben `einschluss::konfig_windows::lesen` (`rust/crates/einschluss/src/konfig_windows.rs:121`).
+3. **Stufen 10 und 11** sind rein und auf jedem System gebaut: `wurzeln_pruefen` (`rust/crates/einschluss/src/konfig_windows.rs:305`).
+   Eingabe sind die geschützten Ordner `Wurzeln` (Profilordner, Windows-Ordner, `Program Files`). Unter Windows kommen sie aus
+   `winsys::profilordner`, `winsys::windows_ordner` und `winsys::programme_ordner`, nie aus der Umgebung. Gleich heißt gleich
+   nach `winpfad::pfad_gleich`, ein `\` am Ende zählt nicht. Darunter heißt: Die ersten Zeichen in der Länge des oberen Pfads
+   sind in diesem Sinn gleich, und das nächste Zeichen ist `\` (`liegt_unter`, Zeile 344). Ein Geschwisterordner wie
+   `Projekte2` liegt nicht darunter. Stufe 10 vergleicht jeden Programmordner mit jeder Projektwurzel, Stufe 11 jeden Pfad der
+   Datei mit den drei geschützten Ordnern.
+4. **Stufen 12 und 13** laufen in `dateisystem_pruefen` (`rust/crates/einschluss/src/konfig_windows.rs:362`) gegen das Trait
+   `Ordner`. Erst öffnet Stufe 12 jeden Ordner der Datei, dann prüft Stufe 13 jeden Griff. So gilt der Code der ersten
+   verletzten Stufe über alle Pfade. Unter Windows öffnet `winsys::ordner_oeffnen` den Ordner, und `winsys::nicht_umgelenkt`
+   prüft den Griff (`rust/crates/lauf/src/sys/windows.rs:80`). Ein fehlender Eintrag und ein Eintrag, der kein Ordner ist,
+   ergeben `einschluss.pfad_fehlt`; eine Umlenkung ergibt `einschluss.pfad_umgelenkt`. Jeder andere Fehler des Systems hat
+   keinen Code und lehnt ab (fail closed). Die Griffe bleiben in der Antwort offen. `einschluss` selbst ruft das System nicht auf.
+5. **Schritt 6a** ist `einschluss_lesen` (`rust/crates/lauf/src/ablauf_win.rs:153`) mit `einschlussdatei::pruefen`. Jeder Fehler
+   ergibt nach außen 69 und die Zeile `lauf.einschluss_fehlt: Einschluss nicht verfuegbar`. Der genaue Grund bleibt innen und
+   nennt nie einen Pfad oder eine SID. Der Ablauf erreicht den Schritt noch nicht, weil die Schritte 3 bis 5 ihre Windows-Form
+   noch nicht haben; das Ende bleibt bei `plattform::luecke`.
+6. **Fälle.** `rust/crates/einschluss/tests/konfig_windows.rs` prüft jeden Fall der Form `konfig` bis Stufe 11 mit den
+   geschützten Ordnern der Person `beispiel` auf `C:` und die Stufen 12 und 13 gegen eine Attrappe. Zwei Fälle verletzen die
+   Stufen 10 und 11 zugleich: `konfig-geschuetzt-profil` und `konfig-geschuetzt-ueber-profil`. Ihr Programmordner aus der
+   Grunddatei liegt unter dem Profil, das dort Projektwurzel ist oder darunter liegt. Nach der Regel „erste verletzte Stufe“
+   ergibt das `einschluss.pfad_ueberlappt`, erwartet ist `einschluss.pfad_geschuetzt`. Der Test prüft für beide, dass Stufe 10
+   verletzt ist und ohne den Programmordner Stufe 11 ablehnt. Offen ist, ob die Fälle oder die Reihenfolge der Stufen
+   nachgeben. Empfehlung: Die Reihenfolge bleibt, und `bau-faelle.py` gibt beiden Fällen einen Programmordner außerhalb des
+   Profils. Nach außen ändert das nichts, beide Codes enden mit 69.
+7. **VM-Testliste** (Rust-VM-Test auf Funktionsebene, nicht gemessen): ein Programmordner unter einer Projektwurzel ergibt
+   Stufe 10; eine Projektwurzel gleich dem Profil, `C:\Windows`, `C:\Program Files` oder gleich `C:\Users` ergibt Stufe 11; ein
+   fehlender Ordner ergibt Stufe 12; eine Junction und ein 8.3-Kurzname ergeben Stufe 13; jeder dieser Fälle endet mit 69. Dazu
+   eine Datei, die `verwaltet_oeffnen` ablehnt (Besitzer die Person, Liste mit Schreibrecht der Person), mit 69.
+
+## Nachtrag 01.12.2026: Stand des Baus (Schritt 6b)
+
+Herkunft: Entscheid des Orchestrators, 01.12.2026 (Annehmen nur mit `pfad_gleich_ordinal`, Ablehnungen mit `winpfad::pfad_gleich`;
+„nicht umgelenkt“ direkt nach Schritt 5). Dieser Nachtrag ersetzt Punkt 6 „Bau“ des Nachtrags „Sperre der Datenordner der
+Werkbank“ für den Aufruf in Schritt 6b und die Punkte 5 und 6 des Nachtrags „Stand des Baus der Einschlussdatei (Schritt 6a)“ für
+das Erreichen von 6a und die zwei Fälle mit zwei Stufen.
+
+1. **Eingaben.** Schritt 6b nimmt den offenen Griff des Arbeitsordners und seinen Endpfad ohne `\\?\` aus Schritt 5
+   (`rust/crates/lauf/src/ordnerschritte.rs`, `Ordner`) und die Projektwurzeln der Einschlussdatei aus Schritt 6a. „Vorhanden“ und
+   „nicht umgelenkt“ der Zeile 6b prüft schon Schritt 5 am selben Griff (65 `lauf.ordner_fehlt`, dann 69 `lauf.einschluss_fehlt`).
+2. **Reihenfolge** (`rust/crates/lauf/src/arbeitsordner_win.rs`, `pruefen`): (a) Der Endpfad liegt echt unter einer Projektwurzel.
+   Verglichen wird mit `datenordner::lage` und dem Vergleich des Systems (`winsys::pfad_gleich_ordinal`), nie mit
+   `winpfad::pfad_gleich`. Gleich einer Projektwurzel lehnt ab, auch wenn der Ordner zugleich unter einer anderen Wurzel liegt
+   (fail closed); darunter besteht; daneben, darüber oder ein gescheiterter Vergleich lehnt ab. (b) Die Sperre der Datenordner mit
+   `datenordner::datenordner` und `datenordner::pruefen`, verglichen mit `winpfad::pfad_gleich`. (c) Der Ordner-Schlüssel vom Griff
+   (`winsys::ordner_schluessel_von`). Der erste Fehler beendet den Schritt.
+3. **Fehler.** Jeder Fehler von 6b endet mit 69 und der Zeile `lauf.einschluss_fehlt: Einschluss nicht verfuegbar`. Der Grund bleibt
+   innen und nennt nie einen Pfad oder eine SID; nur eine Ablehnung durch die Sperre hat innen den Code `einschluss.pfad_geschuetzt`.
+4. **Kette.** `schritte_5_bis_6b` (`rust/crates/lauf/src/ablauf_win.rs`) ruft Schritt 5 bis 5d, Schritt 6a und Schritt 6b
+   nacheinander. Sie hält den Griff des Arbeitsordners und die offenen Ordner der Einschlussdatei in ihrem Ergebnis, weil 6c und 6d
+   sie brauchen. Der Ablauf ruft die Kette noch nicht auf, weil Schritt 4 seine Windows-Form noch nicht hat; das Ende bleibt bei
+   `plattform::luecke` mit 69. alt (Punkt 5 des Nachtrags zu 6a): „Der Ablauf erreicht den Schritt noch nicht, weil die Schritte 3 bis
+   5 ihre Windows-Form noch nicht haben; das Ende bleibt bei `plattform::luecke`.“ Fortschreibung 01.12.2026: Die Kette ist
+   eingehängt; `ablauf_win::pruefen` ruft sie nach Schritt 4b, und der Start endet danach vor Schritt 6c mit 69
+   (Vertrag 1, Nachtrag „Stand des Baus unter Windows“). alt: „Der Ablauf ruft die Kette noch nicht auf, weil Schritt 4 seine
+   Windows-Form noch nicht hat; das Ende bleibt bei `plattform::luecke` mit 69.“
+5. **Ein Ort für den Ordner der Person.** Den Ordner `agent-workbench\lauf\<SID>` bildet nur `konfig_form::ordner_windows`; der Ort
+   der Einschlussdatei hängt daran `\einschluss.json`. Ohne Textform einer SID gibt es keinen Ort, und 6a endet mit 69.
+6. **Zwei Fälle mit zwei Stufen.** `bau-faelle.py` gibt `konfig-geschuetzt-profil` und `konfig-geschuetzt-ueber-profil` den
+   Programmordner `C:\Program Files\werkbank-harness` außerhalb des Profils. Damit verletzen beide nur noch Stufe 11, und der Test
+   führt keine Sonderliste mehr. Nach außen ändert sich nichts, beide enden mit 69. alt (Punkt 6 des Nachtrags zu 6a): „Offen ist,
+   ob die Fälle oder die Reihenfolge der Stufen nachgeben. Empfehlung: Die Reihenfolge bleibt, und `bau-faelle.py` gibt beiden Fällen
+   einen Programmordner außerhalb des Profils.“
+7. **Prüfung am Mac** mit einer Attrappe (`rust/crates/lauf/src/arbeitsordner_win/tests.rs`): Reihenfolge und Codes; gleich der
+   Wurzel 69, darunter weiter; gleich, darunter und darüber einem Datenordner 69 mit je einer Gegenprobe; die zwölf Fälle
+   `aufruf-ordner-*-daten-*` durch den ganzen Schritt; der Testvektor `fallregel.txt` über `winsys::ordner_schluessel`; die Kette mit
+   ihren offenen Griffen.
+8. **VM-Testliste** (Rust-VM-Test auf Funktionsebene gegen `Echt`, nicht gemessen): die zwölf Datenordner-Fälle; aus dem Nachtrag vom
+   30.11.2026 (a) ein Ordner in anderer Schreibung gibt denselben Schlüssel, (b) die Ordner `k` und U+212A geben zwei Schlüssel, (c)
+   ein Arbeitsordner mit `ß` besteht; eine Junction und ein 8.3-Kurzname als Arbeitsordner enden mit 69.
 
 ## OPEN
 

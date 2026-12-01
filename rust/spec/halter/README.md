@@ -2008,7 +2008,10 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     Zahlen; dann braucht die Suche einen Weg, auf dem der Wert den Halter nicht verlässt (etwa Hash-Vergleich in Teilen). Alternative:
     Unter Windows entfällt `modell.suche`, und Vertrag 8 sucht nur nach dem Platzhalter. Entscheid mit dem Bau des Ausgangs (Plan,
     Schritt H-W6).
-28. **Nachzug im Paketvertrag (Nachtrag Halter unter Windows).** Teil B nennt in der Tabelle der Orte `%ProgramData%\Werkbank\halter\`
+28. **Nachzug im Paketvertrag (Nachtrag Halter unter Windows): zum Teil erledigt.** Der Ort ist nachgezogen: Der Paketvertrag nennt seit
+    seinem Nachtrag vom 01.12.2026 `%ProgramData%\agent-workbench\halter\` (ein Name unter Windows, Entscheid des Orchestrators,
+    01.12.2026). Offen bleiben SDDL, `DumpCount`, Ereignisquelle, Dienstrahmen und Entfernen; sie kommen mit dem MSI-Bau (Teil B). Bisher:
+    Teil B nennt in der Tabelle der Orte `%ProgramData%\Werkbank\halter\`
     mit „nur `NT SERVICE\wb-halter`“; dieser Vertrag nennt `%ProgramData%\agent-workbench\halter` mit Schreibrecht der Administratoren
     (Abschnitt 2.2a). Vorschlag: Der Paketschritt (Plan, H-W8) übernimmt Ort und SDDL aus 2.2a, dazu `DumpCount` 0, die Ereignisquelle,
     den Dienstrahmen und das Entfernen nach W8, und setzt auch auf `%ProgramData%\agent-workbench` eine geschützte Liste (Besitzer

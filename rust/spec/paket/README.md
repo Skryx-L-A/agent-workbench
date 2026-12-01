@@ -43,9 +43,11 @@ Firmenvorgabe da ist (Teil A3, „Erster Admin“; OPEN 33 b geschlossen).
 
 **Nachtrag Paketschritt des Halters, Teil A (01.12.2026, Entscheide des Orchestrators, 01.12.2026, Windows):** Pflichtdatei
 `lib/wb-halter.exe`, Nutzerdaten unter `%LOCALAPPDATA%\agent-workbench\`, Ausschlussliste und Liste `LocalDumps` des Windows-Pakets mit
-Prüfer `bau.py lieferliste`, Kollision der Schreibung bei `fremd-ordner:` rot, Kreuzbau für msvc mit statischer C-Laufzeit und Prüfer
-`bau.py crt` (Teil B, Abschnitte „Ausschlussliste und LocalDumps des Windows-Pakets“ und „Kreuzbau für msvc und C-Laufzeit“; OPEN 39). Der
-MSI-Bau selbst folgt als Teil B des Paketschritts.
+Prüfer `bau.py lieferliste`, Kollision der Schreibung bei `fremd-ordner:` rot, Kreuzbau für msvc mit dynamischer C-Laufzeit und dem
+Merge Module `Microsoft_VC143_CRT_x64.msm` in der MSI, Prüfer `bau.py crt` (Teil B, Abschnitte „Ausschlussliste und LocalDumps des
+Windows-Pakets“ und „Kreuzbau für msvc und C-Laufzeit“; OPEN 39). alt: „Kreuzbau für msvc mit statischer C-Laufzeit und Prüfer
+`bau.py crt`“ (aufgehoben mit dem Entscheid des Orchestrators, 01.12.2026, Option B). Der MSI-Bau selbst folgt als Teil B des
+Paketschritts.
 
 Was dieser Vertrag nicht tut: Er baut kein Paket, schreibt keinen Rust-Code und ändert kein System. Die Sicherung und
 Wiederherstellung (A19) ist nur eine Schnittstelle mit Zusagen; der Bau folgt später.
@@ -1631,13 +1633,13 @@ Schritte in fester Reihenfolge:
 | Schritt | Handlung | bei Fehler |
 |---|---|---|
 | 1 | Werkzeug-Ordner, Toolchain und WiX in der festgelegten Fassung prüfen (wie `gates.sh tools`) | Exit 127 |
-| 2 | `cargo-xwin build --release --locked --target x86_64-pc-windows-msvc` mit `RUSTFLAGS="-C target-feature=+crt-static"` für die Programme der Positivliste (Abschnitt „Kreuzbau für msvc und C-Laufzeit“; alt: `cargo build --release --locked --target x86_64-pc-windows-msvc`); **nur** mit den Merkmalen der Positivliste der Merkmale (Abschnitt „Merkmale im Auslieferungsbau“; heute keines), also nie mit `pruefbau`, `ohne_filter`, `geruest`, `attrappe` oder einem Merkmal mit dem Anfang `test`. Danach `python3 -I rust/paket/bau.py crt <programm> …` über jedes gebaute Programm | Exit 70; Exit 65 mit dem Code `crt_dynamisch` oder `crt_pe_form` (Präfix `paket.`) |
+| 2 | `cargo-xwin build --release --locked --target x86_64-pc-windows-msvc` ohne eigene `RUSTFLAGS`, also mit dynamischer C-Laufzeit, für die Programme der Positivliste (Abschnitt „Kreuzbau für msvc und C-Laufzeit“; alt: `cargo build --release --locked --target x86_64-pc-windows-msvc`; alt: mit `RUSTFLAGS="-C target-feature=+crt-static"`, aufgehoben mit Option B); **nur** mit den Merkmalen der Positivliste der Merkmale (Abschnitt „Merkmale im Auslieferungsbau“; heute keines), also nie mit `pruefbau`, `ohne_filter`, `geruest`, `attrappe` oder einem Merkmal mit dem Anfang `test`. Danach `python3 -I rust/paket/bau.py crt <programm> …` über jedes gebaute Programm | Exit 70; Exit 65 mit dem Code `crt_ohne_vcruntime`, `crt_fremd_dll` oder `crt_pe_form` (Präfix `paket.`; alt: `crt_dynamisch` oder `crt_pe_form`) |
 | 2a | `python3 -I rust/paket/bau.py lieferliste --rust rust`: Ausschlussliste und Liste `LocalDumps` gegen die Positivliste (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“) | Exit 65, ein `paket.*`-Code |
 | 3 | `./gates.sh licenses` laufen lassen und die SBOM in den Baum legen (`lizenzen/sbom.cdx.json`, aus den CycloneDX-Dateien je Crate zu einer zusammengeführt) | Exit 65 oder der Code des Tors |
 | 4 | Baum stufen: genau die Dateien der Positivliste an ihren Zielen | Exit 65, `paket.quelle_fehlt` |
 | 5 | **Gegenprobe des Lieferumfangs** (Abschnitt „Positivliste und Ausschlussliste“) | Exit 65, ein `paket.*`-Code |
 | 6 | `manifest.json` schreiben (Abschnitt „Manifest“) und nach diesem Vertrag prüfen | Exit 65, ein `paket.*`-Code |
-| 7 | MSI mit WiX bauen: Dateien des Baums, Dienste, Custom Actions, `manifest.json` als letzte Datei | Exit 70 |
+| 7 | MSI mit WiX bauen: Dateien des Baums, Dienste, Custom Actions, das Merge Module der C-Laufzeit aus `rust/paket/windows-x64/merge-module.txt` (unverändert, beide sha256 vor dem Einbinden geprüft; Abschnitt „Kreuzbau für msvc und C-Laufzeit“), `manifest.json` als letzte Datei | Exit 70 |
 | 8 | ohne `--unsigniert`: MSI mit `signtool` signieren; der Schlüssel liegt nie im Repository und nie im Bauablauf des Produkts, der Pfad steht in der eigenen Konfiguration des Bauhosts | Exit 70 |
 
 Ergebnis in `--ausgabe`: `wb-<version>-windows-x64.msi` und `wb-<version>-windows-x64.manifest.json` (Kopie des Manifests aus der MSI, damit die IT es vor der Installation lesen kann). Ohne `--unsigniert` gilt die MSI als Auslieferung. Mit `--unsigniert` ist sie ein Entwicklungsbau: Der Dateiname endet auf `-unsigniert.msi`, und sie ist **nie** ein Auslieferungsstand.
@@ -1660,14 +1662,15 @@ Orte nach A73 (Annahme, bis die Bausteine sie bestätigen):
 
 | Ort | Inhalt | Schreiben dürfen |
 |---|---|---|
-| `%ProgramFiles%\Werkbank\` | Programme, `manifest.json`, `lizenzen\` | nur Administratoren und SYSTEM; normale Nutzer lesen und führen aus |
-| `%ProgramData%\Werkbank\admin\` | Firmenvorgabe, darin die Einstellungsdatei nach Vertrag 2 | nur Administratoren und SYSTEM; normale Nutzer lesen |
+| `%ProgramFiles%\agent-workbench\` | Programme, `manifest.json`, `lizenzen\` | nur Administratoren und SYSTEM; normale Nutzer lesen und führen aus. Ein Name unter Windows (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 3). alt: `%ProgramFiles%\Werkbank\` |
+| `%ProgramData%\agent-workbench\admin\` | Firmenvorgabe, darin die Einstellungsdatei nach Vertrag 2 | nur Administratoren und SYSTEM; normale Nutzer lesen. Ein Name unter Windows (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 3; Vertrag `regelebenen` nachgezogen). alt: `%ProgramData%\Werkbank\admin\` |
+| `%ProgramData%\agent-workbench\lauf\<SID>\` | je Person (`<SID>` die SID der Person) `lauf.json`, `einschluss.json` und `vorgabe.json` von „Lauf starten“; je Person, damit keine Person die Projektwurzeln einer anderen liest | nur die MSI oder ein Werkzeug der Administratoren schreibt, nie ein Agent; `lauf` liest mit `verwaltet_oeffnen` (Leser: die eigene SID). Herkunft: Entscheid des Orchestrators, 01.12.2026 (Lauf starten unter Windows, F1); ein Name unter Windows (Teil A2 Punkt 3). Wer die Dateien je Person anlegt, ist offen (OPEN 40) |
 | `%ProgramData%\agent-workbench\halter\` | Ordner des Halters (A116): `halter.json`, `geheim\`, `protokoll\` (Halter-Vertrag, Abschnitt 2.2a) | nach Halter-Vertrag 2.2a: `halter.json` schreiben nur Administratoren, lesen das Dienstkonto `NT SERVICE\wb-halter`; `geheim\` gehört dem Dienstkonto; die Ebene `%ProgramData%\agent-workbench` gehört den Administratoren oder SYSTEM. Die SDDL setzt der MSI-Bau (Teil B des Paketschritts). Herkunft: Entscheid des Orchestrators, 01.12.2026 (Halter-Vertrag, OPEN 28). alt: `%ProgramData%\Werkbank\halter\`, „nur `NT SERVICE\wb-halter`, lesen nur dieses Konto und SYSTEM“ |
 | `%LOCALAPPDATA%\agent-workbench\` | Nutzerdaten im Profil, darin `anmelden\` mit den Wegwerf-Heimen von `werkbank-anmelden` (Vertrag `anmelden`, Abschnitt 3d) | der Nutzer. Entscheid des Orchestrators, 01.12.2026 (Vertrag `anmelden`, OPEN 12 f): passend zu `%ProgramData%\agent-workbench\` des Halters. alt: `%LOCALAPPDATA%\Werkbank\` |
 
 Der Ort und die Sollrechte des Vault-Ordners stehen nicht in diesem Vertrag. Der Prüfbefehl nimmt sie aus derselben Konfiguration des Produkts wie das Programm „Lauf starten“ (Vertrag 1, Abschnitt „Aufruf“); das Projekt bestätigt sie (Annahme 4).
 
-Weitere Zusagen der MSI: Sie setzt die Dienste `wb-halter` und `wb-plattform` unter ihren virtuellen Konten; sie setzt die fünf ACEs der Filter-Engine für `NT SERVICE\wb-plattform` nach A122 mit einer Custom Action (`wb-plattform.exe --einrichten`, idempotent, als SYSTEM; Annahme 1); sie startet jedes Programm der Positivliste einmal vor, bevor ein Nutzer wartet (A126); sie liest nichts aus dem Netz. Die Deinstallation entfernt Programme, Dienste und die Filtergruppe, aber nicht `%LOCALAPPDATA%\agent-workbench\` (alt: `%LOCALAPPDATA%\Werkbank\`) und nicht die Sperre je Container (A123: Abräumen nur beim Löschen eines Projekts). Was mit `%ProgramData%\Werkbank\` und `%ProgramData%\agent-workbench\` geschieht, ist offen (OPEN 8). Die MSI setzt für jedes Programm der Liste `LocalDumps` den Schlüssel mit `DumpCount` 0 (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“).
+Weitere Zusagen der MSI: Sie setzt die Dienste `wb-halter` und `wb-plattform` unter ihren virtuellen Konten; sie setzt die fünf ACEs der Filter-Engine für `NT SERVICE\wb-plattform` nach A122 mit einer Custom Action (`wb-plattform.exe --einrichten`, idempotent, als SYSTEM; Annahme 1); sie startet jedes Programm der Positivliste einmal vor, bevor ein Nutzer wartet (A126); sie liest nichts aus dem Netz. Die Deinstallation entfernt Programme, Dienste und die Filtergruppe, aber nicht `%LOCALAPPDATA%\agent-workbench\` (alt: `%LOCALAPPDATA%\Werkbank\`) und nicht die Sperre je Container (A123: Abräumen nur beim Löschen eines Projekts). Was mit `%ProgramData%\agent-workbench\` geschieht, ist offen (OPEN 8; alt: „mit `%ProgramData%\Werkbank\` und `%ProgramData%\agent-workbench\`“). Die MSI setzt für jedes Programm der Liste `LocalDumps` den Schlüssel mit `DumpCount` 0 (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“).
 
 ## Teil C: macOS-Paket (pkg)
 
@@ -1893,19 +1896,28 @@ heute hat die Liste keine, weil die Zeile für pi noch fehlt (OPEN 36).
 Programm mit Startprüfung den Wert `DumpCount` (`REG_DWORD`) 0. Jedes dieser Programme liest beim Start den Schlüssel unter dem Dateinamen
 des eigenen Programms und endet ohne ihn mit Exit 5. Die Liste steht unter `rust/paket/windows-x64/localdumps.txt`: eine Zeile
 `<schluessel> <ziel>` je Programm, Kommentare mit `#`. **Der Schlüssel heißt genau wie die gelieferte Datei** aus der Positivliste; die MSI
-benennt nichts um (Entscheid des Orchestrators, 01.12.2026, Punkt 1; schließt den Vorschlag in Halter-Vertrag OPEN 37). Heute fünf Zeilen für Programme des Pakets und eine für ein fremdes Programm (unten):
+benennt nichts um (Entscheid des Orchestrators, 01.12.2026, Punkt 1; schließt den Vorschlag in Halter-Vertrag OPEN 37). Heute sechs Zeilen für Programme des Pakets und eine für ein fremdes Programm (unten). Fünf Programme haben eine Startprüfung, `wb-plattform.exe` hat keine:
 
-| Schlüssel | Ziel | Herkunft der Startprüfung |
+| Schlüssel | Ziel | Herkunft der Zeile und der Startprüfung |
 |---|---|---|
-| `werkbank-anmelden.exe` | `bin/werkbank-anmelden.exe` | Vertrag `anmelden`, OPEN 12 a (Entscheid des Orchestrators, 01.12.2026) |
-| `wb-halter.exe` | `lib/wb-halter.exe` | Halter-Vertrag, Abschnitt 2.2a, OPEN 37 |
-| `modellweg.exe` | `bin/modellweg.exe` | Vertrag `modellweg`, 17a.2 und OPEN 44 a |
-| `wb-dienst.exe` | `bin/wb-dienst.exe` | Vertrag `windows-einschluss`, „Kernabbild unter Windows“ (E5); Vertrag `dienst`, Abschnitt 16 Punkt 10 |
-| `wb-bruecke.exe` | `bin/wb-bruecke.exe` | Vertrag `windows-einschluss`, „Kernabbild unter Windows“ (E5); Vertrag `bruecke`, Punkt 15 |
+| `werkbank-anmelden.exe` | `bin/werkbank-anmelden.exe` | Startprüfung; Vertrag `anmelden`, OPEN 12 a (Entscheid des Orchestrators, 01.12.2026) |
+| `wb-halter.exe` | `lib/wb-halter.exe` | Startprüfung; Halter-Vertrag, Abschnitt 2.2a, OPEN 37 |
+| `modellweg.exe` | `bin/modellweg.exe` | Startprüfung; Vertrag `modellweg`, 17a.2 und OPEN 44 a |
+| `wb-dienst.exe` | `bin/wb-dienst.exe` | Startprüfung; Vertrag `windows-einschluss`, „Kernabbild unter Windows“ (E5); Vertrag `dienst`, Abschnitt 16 Punkt 10; in der Liste bestätigt (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 2) |
+| `wb-bruecke.exe` | `bin/wb-bruecke.exe` | Startprüfung; Vertrag `windows-einschluss`, „Kernabbild unter Windows“ (E5); Vertrag `bruecke`, Punkt 15; in der Liste bestätigt (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 2) |
+| `wb-plattform.exe` | `bin/wb-plattform.exe` | **keine** Startprüfung; die Zeile setzt nur `DumpCount` 0 (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 1) |
 
-Der Entscheid nennt als Programme mit Geheimnis `werkbank-anmelden.exe`, den Halter und `modellweg`. `wb-dienst.exe` und `wb-bruecke.exe`
-lesen den Schlüssel nach dem Vertrag `windows-einschluss` ebenso beim Start (gebaut); ohne ihre Zeilen endete ihr Start mit Exit 5. Sie
-stehen deshalb in der Liste (OPEN 39 b).
+Der erste Entscheid nannte als Programme mit Geheimnis `werkbank-anmelden.exe`, den Halter und `modellweg`. `wb-dienst.exe` und
+`wb-bruecke.exe` lesen den Schlüssel nach dem Vertrag `windows-einschluss` ebenso beim Start (gebaut); ohne ihre Zeilen endete ihr Start
+mit Exit 5. Der Entscheid des Orchestrators vom 01.12.2026 (Teil A2, Punkt 2) bestätigt beide mit Startprüfung in der Liste. alt: „Sie
+stehen deshalb in der Liste (OPEN 39 b).“
+
+**`wb-plattform.exe` ohne Startprüfung.** Herkunft: Entscheid des Orchestrators, 01.12.2026 (Teil A2, Punkt 1). Die MSI setzt auch für den
+Dienst `wb-plattform` `DumpCount` 0, damit ein Absturz kein Abbild seines Speichers hinterlässt. Der Dienst hält heute kein Geheimnis;
+darum liest er den Schlüssel nicht und steht nicht in `LOCALDUMPS_PFLICHT`. Fehlt seine Zeile, bleibt der Prüfer grün. Kommt in den
+Stufen 14 bis 17 ein Geheimnis in den Dienst, kommen die Startprüfung und der Eintrag `bin:plattform:wb-plattform` in `LOCALDUMPS_PFLICHT`
+mit. Fall und Gegenprobe: `rust/paket/test_bau.py`, `Lieferliste.test_the_platform_service_has_a_key_without_a_start_check` (ohne die Zeile
+grün, mit falschem Schlüssel `localdumps_name`) und `LieferlisteEcht.test_the_keys_name_the_five_programs_with_a_start_check_and_the_platform_service`.
 
 **Fremde Programme mit Geheimnis.** Herkunft: Entscheid des Orchestrators, 01.12.2026, gemessen in der VM (copilot 1.0.117 über npm, ohne
 Login; Vertrag `anmelden`, OPEN 12 a): `copilot.cmd` startet `node.exe`, `node.exe` startet `copilot.exe` aus dem npm-Paket
@@ -1975,18 +1987,106 @@ der Plattform `windows-x64` ein (Abschnitt „Bauwerkzeuge“), darunter die Fas
 (`BAUWERKZEUG_PFLICHT` in `referenz.py`; Fälle `bauwerkzeuge-fehlt-cargo-xwin`, `-xwin`, `-msvc-crt`, `-windows-sdk`, `-clang`,
 `bauwerkzeuge-fehlt-msvc-nur-wix`; Gegenprobe `bauwerkzeuge-gueltig-windows`). Die Datei selbst schreibt der Bau; sie liegt noch nicht vor.
 
-**C-Laufzeit statisch.** Alle Programme des Windows-Pakets binden die C-Laufzeit statisch: `RUSTFLAGS="-C target-feature=+crt-static"`
-für das Ziel msvc. Die Programme laden dann nur DLLs, die Windows selbst mitbringt (gemessen vom Vorschlag mit `llvm-objdump -p`: KERNEL32,
-ntdll, advapi32, userenv, ws2_32, bcrypt(primitives), crypt32, secur32, combase, shell32, IPHLPAPI, api-ms-win-core-synch). Ohne die Regel
-braucht jedes Programm `VCRUNTIME140.dll`; diese DLL gehört zum Visual-C++-Redistributable und nicht zu Windows. Das Paket liefert kein
-Redistributable mit. Der Linker meldet beim statischen Bau LNK4099 (fehlende PDB von `libcmt.lib`); die Warnung ist harmlos, die Wahl
-zwischen `-C link-arg=/IGNORE:4099` und `xwin --include-debug-symbols` ist offen (OPEN 39 d).
+**C-Laufzeit dynamisch mit Merge Module (Option B).** Herkunft: Entscheid des Orchestrators, 01.12.2026 (Option B). Alle Programme des
+Windows-Pakets binden die C-Laufzeit dynamisch; das ist die Vorgabe des Ziels msvc, `rust/.cargo/config.toml` setzt für das Ziel keine
+Flags. Jedes Programm importiert `VCRUNTIME140.dll`. Die MSI bringt die Laufzeit als Merge Module `Microsoft_VC143_CRT_x64.msm` mit,
+unverändert (Abschnitt „Herkunft des Merge Modules“ unten). Gründe:
+
+1. Nur diese Form ist ausdrücklich gedeckt. Die Community-Lizenz von Visual Studio 2022 erlaubt im Abschnitt „VERTREIBBARER CODE“, die
+   Objektcodeform des Codes der Verteilerliste zu kopieren und zu vertreiben. Die Verteilerliste nennt unter „Visual C++ Runtime Files“
+   `…\MergeModules\Microsoft_VC143_CRT_[arch].msm` („unmodified, as a part of the installation package of your program“), aber keine
+   statische Bibliothek (`libcmt.lib`, `libvcruntime.lib`).
+2. Die Build Tools nutzt das Projekt nach der Community-Lizenz. Sie erlaubt einer beliebigen Zahl von Nutzern, Anwendungen unter
+   Open-Source-Lizenzen mit Zulassung der OSI zu entwickeln und zu testen (Zeile 8 des Textes), auch in Unternehmen (Zeile 14,
+   Ausnahme „Open Source“); das Produkt steht unter Apache-2.0 (hergeleitet, kein Rechtsgutachten).
+3. Die Programme liegen unter `%ProgramFiles%\agent-workbench\`, wo nur Administratoren schreiben. Der Lader von Windows sucht
+   `vcruntime140.dll` zuerst im Ordner des Programms, dann im Systemordner, in den das Merge Module die DLLs legt. Eine fremde DLL im
+   Programmordner kann darum nur ein Administrator ablegen (hergeleitet aus der Suchreihenfolge des Laders).
+
+alt: „**C-Laufzeit statisch.** Alle Programme des Windows-Pakets binden die C-Laufzeit statisch: `RUSTFLAGS="-C target-feature=+crt-static"`
+für das Ziel msvc. […] Das Paket liefert kein Redistributable mit. Der Linker meldet beim statischen Bau LNK4099 (fehlende PDB von
+`libcmt.lib`); die Warnung ist harmlos, die Wahl zwischen `-C link-arg=/IGNORE:4099` und `xwin --include-debug-symbols` ist offen
+(OPEN 39 d).“ Mit der dynamischen Laufzeit entfallen `+crt-static` und `/IGNORE:4099` in `rust/.cargo/config.toml`; der dynamische Bau
+meldet kein LNK4099 (gemessen vom Vorschlag: Bau und clippy für msvc ohne `+crt-static` mit Rückgabe 0, ohne Warnung).
+
+**Gemessene Importe.** Gemessen vom Vorschlag mit `llvm-objdump -p` am dynamischen Bau der zehn Programme: `VCRUNTIME140.dll`, die
+API-Sätze der universellen C-Laufzeit `api-ms-win-crt-*` (heap, locale, math, runtime, stdio, string, time, utility) und DLLs von Windows
+(KERNEL32, kernelbase, ntdll, advapi32, userenv, ws2_32, bcrypt, bcryptprimitives, crypt32, secur32, combase, shell32, IPHLPAPI,
+api-ms-win-core-synch). Die universelle C-Laufzeit (`ucrtbase.dll`) gehört seit Windows 10 zu Windows; das Merge Module enthält sie nicht.
 
 **Prüfung der Regel.** `python3 -I rust/paket/bau.py crt <programm> …` liest die Importtabelle und die Tabelle der verzögerten Importe
-jeder PE32+-Datei. Importiert ein Programm eine DLL der C-Laufzeit (`vcruntime*`, `msvcp*`, `msvcr<zahl>`, `ucrtbase*`, `concrt*`,
-`vccorlib*`, `api-ms-win-crt-*`), endet er mit 65 und `paket.crt_dynamisch`; eine Datei, die keine lesbare PE32+-Datei ist, ergibt
-`paket.crt_pe_form`. Er läuft im Schritt 2 des Befehls. Fälle und Gegenproben: `rust/paket/test_bau.py`, Klasse `CrtStatisch` (synthetische
-PE32+-Dateien). Messung am echten Bau: Außentest AT-15.
+jeder PE32+-Datei. Grün ist ein Programm, das `VCRUNTIME140.dll` importiert und sonst nur DLLs aus zwei festen Listen und API-Sätze:
+
+- die DLLs des Merge Modules (`CRT_MSM_DLL` in `bau.py`, gemessen aus dessen CAB): `concrt140.dll`, `msvcp140.dll`, `msvcp140_1.dll`,
+  `msvcp140_2.dll`, `msvcp140_atomic_wait.dll`, `msvcp140_codecvt_ids.dll`, `vccorlib140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`,
+  `vcruntime140_threads.dll`;
+- die DLLs von Windows (`SYSTEM_DLL` in `bau.py`, die gemessenen Importe oben und `ucrtbase.dll`) und die API-Sätze `api-ms-win-*` und
+  `ext-ms-win-*`.
+
+Fehlt `VCRUNTIME140.dll`, endet er mit 65 und `paket.crt_ohne_vcruntime` (die Laufzeit ist dann statisch gebunden). Importiert ein Programm
+eine andere DLL, etwa eine ältere Laufzeit (`msvcr120.dll`), eine Debug-Laufzeit (`vcruntime140d.dll`, `ucrtbased.dll`) oder eine
+Bibliothek, die das Paket nicht liefert, endet er mit 65 und `paket.crt_fremd_dll`. Eine Datei, die keine lesbare PE32+-Datei ist, ergibt
+`paket.crt_pe_form`. Eine neue DLL von Windows kommt mit ihrer Messung in `SYSTEM_DLL`, nicht über ein Muster. Er läuft im Schritt 2 des
+Befehls. Fälle und Gegenproben: `rust/paket/test_bau.py`, Klasse `CrtMergeModule` (synthetische PE32+-Dateien). Messung am echten Bau:
+Außentest AT-15. alt: „Importiert ein Programm eine DLL der C-Laufzeit (`vcruntime*`, `msvcp*`, `msvcr<zahl>`, `ucrtbase*`, `concrt*`,
+`vccorlib*`, `api-ms-win-crt-*`), endet er mit 65 und `paket.crt_dynamisch`; […] Klasse `CrtStatisch`.“
+
+**Herkunft des Merge Modules** (gemessen am 01.12.2026 auf dem Linux-Bauhost; Paketmanifest aus dem Werkzeugordner des
+Kreuzbaus, nur gelesen; das Paket selbst ohne Konto geladen):
+
+| Angabe | Wert |
+|---|---|
+| Kanal-Manifest | `vs-17.14.45-channel.json`, Visual Studio 17.14.45 (Build 17.14.37906.3), sha256 `44a3e7dc44486c945abdc1fae97e7e22de4d05e80f03b00e9302ba4b72c3e0e3` |
+| Paketmanifest | Nutzlast `VisualStudio.vsman` des Kanal-Eintrags `Microsoft.VisualStudio.Manifests.VisualStudio`, sha256 der Datei `d1d8109899558618035724949673f69f8c1b5704f542a2e76f31d87e425d5710` (dieselbe wie bei `msvc-crt` und `windows-sdk`) |
+| Komponente | `Microsoft.VisualStudio.Component.VC.Redist.MSM` 17.14.36510.44, hängt ab von `Microsoft.VisualCpp.CRT.Redist.MSM` im Bereich `[14.0,18.0)` |
+| Paket | `Microsoft.VisualCpp.CRT.Redist.MSM`, Fassung `14.44.35211`, Art `Vsix` |
+| Adresse | `https://download.visualstudio.microsoft.com/download/pr/45d3b8dd-bced-4b37-9974-142f748d710c/2c72df53c2d5e699052e7951aaf82eec47cbf0f5212fbad5728cb6f176f89925/Microsoft.VisualCpp.CRT.Redist.MSM.vsix` |
+| sha256 des Pakets | `2c72df53c2d5e699052e7951aaf82eec47cbf0f5212fbad5728cb6f176f89925` (Manifest und geladene Datei gleich; Größe der Datei 89244985 Byte, das Manifest nennt 89237139) |
+| Merge Module | `Contents/VC/Redist/MSVC/14.44.35112/MergeModules/Microsoft_VC143_CRT_x64.msm` (gleich unter `…/MSVC/v143/…`), 1904640 Byte, sha256 `4cbc264c91fca0b117e1e59d8d1af3012003eb94e8a0c1a385b08cc18bf81ada` |
+| Fassung der DLLs | jede der zehn amd64-DLLs im CAB des Merge Modules trägt die Dateifassung `14.44.35211.0` |
+| Fassung der Bauten | `xwin` lädt die C-Laufzeit `14.44.17.14` (`Microsoft.VC.14.44.17.14.CRT.x64.Desktop.base`, Fassung 14.44.35226); die Bibliotheken liegen dort unter `VC/Tools/MSVC/14.44.35207/lib/x64/`. Die Pakete `Microsoft.VC.14.44.17.14.CRT.Redist.*` derselben C-Laufzeit tragen die Fassung `14.44.35211`, wie das Merge Module |
+
+Die Fassung passt: Die DLLs des Merge Modules (14.44.35211) sind nicht älter als die Werkzeuge, mit denen die Programme gebaut sind
+(MSVC 14.44.35207). Microsoft verlangt, dass die verteilte Laufzeit mindestens so neu ist wie die neueste Werkzeugfassung der Bauten
+(hergeleitet aus der Regel zur Binärkompatibilität von Visual C++, nicht in diesem Zug von der Quelle geladen). Fest hält die Fassung der
+Bauten der Werkzeugordner: `xwin-einrichten.sh` setzt `--crt-version 14.44.17.14` und prüft den Baum der C-Laufzeit mit sha256; der Bau
+trägt sie als `msvc-crt` in die Bauwerkzeugliste ein. Wechselt die Fassung der C-Laufzeit, wechselt das Merge Module im selben Zug.
+
+**Die Liste des Merge Modules.** Das Merge Module legt seine Dateien in den Systemordner von Windows, nicht unter den Produktordner. Es ist
+darum keine Zeile der Positivliste, sondern die eine Zeile von `rust/paket/windows-x64/merge-module.txt`:
+`<name> <paket-id> <paketfassung> <sha256 des pakets> <pfad im paket> <sha256 des msm>`. `bau.py lieferliste` prüft sie im Tor `paket`:
+genau eine Zeile (`paket.mergemodul_form`), der Name ist `Microsoft_VC143_CRT_x64.msm` aus einem Ordner `MergeModules`
+(`paket.mergemodul_name`), die Datei besteht (`paket.mergemodul_fehlt`). Fälle und Gegenproben: Klasse `Lieferliste`. Der MSI-Bau (Schritt 7)
+prüft beide sha256, bevor er das Merge Module einbindet; ändern darf er es nicht.
+
+### Lizenzen der Werkzeuge des Kreuzbaus (Nachtrag 01.12.2026)
+
+Herkunft: Entscheid des Orchestrators, 01.12.2026 (Teil A2, Punkt 4). Jede Lizenz unten ist von der Veröffentlichung geladen, am
+01.12.2026. Was sich nicht laden ließ, steht als nicht gemessen da. alt: „Die Lizenzen der fünf neuen Zeilen sind nicht gemessen (OPEN 39 c).“
+
+| Werkzeug | Lizenz (Spalte `lizenz` der Bauwerkzeugliste) | Quelle (geladen am 01.12.2026) | Befund |
+|---|---|---|---|
+| `cargo-xwin` 0.24.2 | `MIT` | `https://raw.githubusercontent.com/rust-cross/cargo-xwin/v0.24.2/LICENSE`, `https://github.com/rust-cross/cargo-xwin` | Die Datei beginnt mit „MIT License“, „Copyright (c) 2022 messense“; sie enthält auch den MIT-Text von `xwin` („This software is based on xwin“). Das README verlangt die Zustimmung zur Lizenz unter `https://go.microsoft.com/fwlink/?LinkId=2086102`; der Verweis führt auf die Lizenz der Build Tools von Visual Studio 2019 (eine Datei `.docx`, nicht gelesen). |
+| `xwin` 0.10.0 | `Apache-2.0 OR MIT` | `https://raw.githubusercontent.com/Jake-Shadle/xwin/0.10.0/Cargo.toml` (Feld `license`), `https://github.com/Jake-Shadle/xwin` (`LICENSE-APACHE`, `LICENSE-MIT`) | Das README nennt die Microsoft-Lizenz hinter `--accept-license` nicht. |
+| `msvc-crt` 14.44.17.14 | `LicenseRef-vs2022-community` (alt: `LicenseRef-nicht-gemessen`) | Belege des Orchestrators vom 01.12.2026 mit sha256: `vs2022-community-license_DEDE.txt` `005738856e9ed0b5bf35cd7c7bc19793b1114f48e29fa91ec01762b75b7ad369` (aus `vs2022-community-license_DEDE.docx` `47fa16291306a9f522bb1d999d4a72aead1ea3ef2223b7130cb6638c27ee5183`), `vs2022-buildtools-license_EN.txt` `a1549bd49d2dcc813399203ea1e49a5c79942da615de6bf332cf905d3c1936df` (aus `vs2022-buildtools-license_EN.docx` `2f66b86a00e8d9833789897ce23d05a4a2dbea370cf39c8c1098dbc17d0e7bdc`), Verteilerliste `vs2022-redistribution.html` `476af70cfdfc26a80338df8264bac5745a9e8b3a37dfd71decbaa56f301c9c22` (`https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution`, `ms.date` 2025-11-11) | **Gemessen (Entscheid des Orchestrators, 01.12.2026, Option B):** Die Build Tools nutzt das Projekt nach der Community-Lizenz (Zeile 8: Anwendungen unter Lizenzen mit Zulassung der OSI). Die Community-Lizenz erlaubt im Abschnitt „VERTREIBBARER CODE“ (Zeilen 36 bis 47) die Objektcodeform des Codes der Verteilerliste; die Verteilerliste nennt `Microsoft_VC143_CRT_[arch].msm` unverändert als Teil des Installationspakets, keine statische Bibliothek. Darum bindet der Bau die C-Laufzeit dynamisch, und die MSI bringt das Merge Module mit (Abschnitt „Kreuzbau für msvc und C-Laufzeit“). Der Bezug der beiden `.docx` ist im Beleg nicht vermerkt (OPEN 39 c). alt: „**Nicht gemessen.** Die beiden Seiten der Lizenz von Visual Studio 2022 lieferten nur Titel und Navigation, keinen Text. Die Liste „Distributable Code“ für Visual Studio 2022 (Seite vom 11.11.2025) gilt für Enterprise, Professional und Community, nennt die Build Tools nicht und regelt nur die DLLs unter `VC\redist`; sie nennt weder `libcmt.lib` noch `libvcruntime.lib` noch das statische Binden. Die ältere Lizenz `https://visualstudio.microsoft.com/license-terms/mt644918/` („Microsoft Visual C++ Build Tools“) hat keinen Abschnitt „Distributable Code“.“ |
+| `windows-sdk` 10.0.26100 | `LicenseRef-windows-sdk` | `https://learn.microsoft.com/en-us/legal/windows-sdk/license` (`EULAID:WIN10SDK.RTM.AUG_2018_en-US`), `https://learn.microsoft.com/en-us/legal/windows-sdk/redist` (Stand 21.10.2024) | Abschnitt „Distributable Code“: „For any Distributable Code having a filename extension of .lib, distribute only the results of running such Distributable Code through a linker with your program“. Die Liste nennt unter „Static LIB files“ die Ordner `Windows Kits\10\Lib\<version>\um\…` und `…\ucrt\…`; damit ist die statische UCRT des SDK gedeckt. Bedingungen: dem Programm wesentliche eigene Funktion hinzufügen, Vertreiber und Endnutzer auf Bedingungen verpflichten, die den Code mindestens so schützen wie die Lizenz, einen eigenen Copyright-Vermerk zeigen, Microsoft schadlos halten; keine Marke von Microsoft im Namen des Programms, nur für Windows. |
+| `clang` 22.1.8 | `Apache-2.0 WITH LLVM-exception` | `https://raw.githubusercontent.com/llvm/llvm-project/main/LICENSE.TXT`, `https://llvm.org/LICENSE.txt` | „The LLVM Project is under the Apache License v2.0 with LLVM Exceptions“. Geladen ist der Stand `main`, nicht der Tag 22.1.8; der Bau trägt die Lizenz aus `usr/share/doc/clang*/copyright` des Bauhosts ein. Die Ausnahme erlaubt eingebettete Teile im Objektcode ohne die Bedingungen 4(a), 4(b) und 4(d). |
+
+**C-Laufzeit und SDK in den Lizenztexten des Pakets.** Mit der dynamischen Laufzeit (Option B) liegt kein Code der C-Laufzeit und kein Code
+der UCRT statisch in den Programmen; vom SDK und von der C-Laufzeit gehen nur Importbibliotheken und der Startcode, den jedes Programm für
+msvc braucht, durch den Linker. Das Paket liefert die Laufzeit als Merge Module mit. Darum gehören ihre Bedingungen in die Lizenztexte des
+Pakets, nicht nur in die Bauwerkzeugliste. Ort: der Ordner `lizenzen/microsoft/` im Produktordner (Teil A2). Dort liegt heute der eigene
+Hinweis `lizenzen/microsoft/hinweis.txt` (Zeile `lizenz lizenzen/microsoft/hinweis.txt datei:paket/windows-x64/microsoft-hinweis.txt` in
+`rust/paket/windows-x64/lieferumfang.txt`, wie `lizenzen/bun/ersetzen.txt`): Herkunft und sha256 des Merge Modules, die Bedingungen des
+Vertriebs (Zeilen 41 bis 47 der Community-Lizenz) und die Belege mit sha256. Die Texte der Lizenz selbst kommen als Zeilen der Art `lizenz`
+mit der Quellenform `fremd:` (Name, Fassung, sha256 des geladenen Textes) dazu, sobald das Verzeichnis der Fremdlizenzen einen Eintrag für das
+Merge Module hat; ohne Eintrag macht `bau.py fremd` jeden Text rot (`text_unbenutzt`) (OPEN 39 c). Die Bedingung „Vertreiber und Endnutzer auf
+Bedingungen verpflichten, die den Code mindestens so schützen“ steht in der SDK-Lizenz und in der Community-Lizenz (Zeile 43); sie trifft
+auch die Lizenz des Produkts. Das prüft der Betreiber vor der ersten Auslieferung (Liste „Rechtliche Prüfung“, OPEN 34; hergeleitet aus den
+Texten, nicht juristisch geprüft). alt: „Durch `+crt-static` liegt Code der C-Laufzeit (`libcmt.lib`, `libvcruntime.lib` der Build Tools)
+und der UCRT (`libucrt.lib` des SDK) in jedem ausgelieferten Programm. […] Für das SDK ist der Text geladen (oben); für die C-Laufzeit fehlt
+er. Die Zeilen fehlen darum noch, und vor der ersten Auslieferung muss der Text der Lizenz der Build Tools von Visual Studio 2022 vorliegen
+(OPEN 39 c).“
 
 ### Gelieferte Laufzeit Bun für pi (Windows, Nachtrag 01.12.2026)
 
@@ -2304,7 +2404,7 @@ Ein Bauwerkzeug baut das Paket und **liegt nie im Paket**. Die Liste steht je Pl
 
 **Form.** Eine Zeile je Werkzeug: `<name>TAB<fassung>TAB<lizenz>TAB<pruefsumme>TAB<ausgeliefert>LF`. ASCII, LF, kein CR. `name`: `[a-z0-9][a-z0-9.+-]{0,63}`. `fassung`: `[0-9A-Za-z.+~:-]{1,64}`, genau die Fassung, die der Bau benutzt. `lizenz`: ein SPDX-Ausdruck aus `[A-Za-z0-9.+() -]`, 1 bis 128 Zeichen. `pruefsumme`: `sha256:` und 64 Kleinbuchstaben-Hexziffern, die Prüfsumme der Datei, wie sie geladen wurde (NuGet-Paket oder deb aus dem Archiv). `ausgeliefert`: genau `nein`. Kein Feld ist leer.
 
-**Pflichtzeilen:** `ubuntu-26.04-x64`: `dpkg-dev` und `build-essential`; `windows-x64`: `wix`, `cargo-xwin`, `xwin`, `msvc-crt`, `windows-sdk` und `clang` (Entscheid des Orchestrators, 01.12.2026, Abschnitt „Kreuzbau für msvc und C-Laufzeit“; alt: `windows-x64`: `wix`); `macos-arm64`: keine. Für `msvc-crt` und `windows-sdk` ist die Prüfsumme die des Paketmanifests von Visual Studio, gegen das `xwin` jede Nutzlast prüft. Die Lizenzen der fünf neuen Zeilen sind nicht gemessen (OPEN 39 c).
+**Pflichtzeilen:** `ubuntu-26.04-x64`: `dpkg-dev` und `build-essential`; `windows-x64`: `wix`, `cargo-xwin`, `xwin`, `msvc-crt`, `windows-sdk` und `clang` (Entscheid des Orchestrators, 01.12.2026, Abschnitt „Kreuzbau für msvc und C-Laufzeit“; alt: `windows-x64`: `wix`); `macos-arm64`: keine. Für `msvc-crt` und `windows-sdk` ist die Prüfsumme die des Paketmanifests von Visual Studio, gegen das `xwin` jede Nutzlast prüft. Die Lizenzen der fünf neuen Zeilen stehen im Abschnitt „Lizenzen der Werkzeuge des Kreuzbaus“: `cargo-xwin` `MIT`, `xwin` `Apache-2.0 OR MIT`, `windows-sdk` `LicenseRef-windows-sdk`, `clang` `Apache-2.0 WITH LLVM-exception`, `msvc-crt` `LicenseRef-vs2022-community` (Entscheid des Orchestrators, 01.12.2026, Option B; alt: „`msvc-crt` ist nicht gemessen und trägt `LicenseRef-nicht-gemessen` (OPEN 39 c).“). alt: „Die Lizenzen der fünf neuen Zeilen sind nicht gemessen (OPEN 39 c).“ Das Merge Module der C-Laufzeit ist **kein** Bauwerkzeug: Es liegt in der MSI (`ausgeliefert` wäre `ja`). Seine Herkunft steht in `rust/paket/windows-x64/merge-module.txt` (Abschnitt „Kreuzbau für msvc und C-Laufzeit“, „Die Liste des Merge Modules“).
 
 Gemessen am 20.11.2026 (Quellen: `https://api.nuget.org/v3-flatcontainer/wix/5.0.2/wix.5.0.2.nupkg`, `https://archive.ubuntu.com/ubuntu/dists/resolute/main/binary-amd64/Packages.gz` und die daraus geladenen Dateien; Lizenz aus `wix.nuspec` und aus `usr/share/doc/<paket>/copyright`):
 
@@ -2561,8 +2661,8 @@ Die Zusagen des deb stehen im Teil A (ZL1 bis ZL7), die Außentests des deb dort
 | Z10 | Je Befund genau eine Zeile; die Reihenfolge ist fest; ein Lauf nennt alle Befunde, nicht nur den ersten. | Fälle `pruefung-alles-rot`, `pruefung-paketstand-sortiert` |
 | Z11 | Der erste Start jedes Programms nach der Installation dauert nicht länger als beim zweiten Start plus die Zeit des Echtzeitschutzes, weil die Installation es vorgestartet hat (A126). | AT-7 |
 | Z12 | Die MSI enthält keine aus WiX stammende Datei (keine Erweiterungsbibliothek in der Binary-Tabelle, kein WiX-Bootstrapper). | AT-8 (zusätzlich: Binary-Tabelle der MSI auflisten) |
-| Z13 | Für jedes Programm mit Startprüfung setzt die MSI unter `LocalDumps` einen Schlüssel mit `DumpCount` 0, der genau wie die gelieferte Datei heißt (Nachtrag 01.12.2026, Entscheid des Orchestrators). | `bau.py lieferliste`, Tests `Lieferliste`, `LieferlisteEcht`; im MSI-Bau der Vergleich mit der Tabelle `Registry` (Teil B); AT-14 |
-| Z14 | Jedes Programm des Windows-Pakets bindet die C-Laufzeit statisch und lädt keine DLL des Visual-C++-Redistributable (Nachtrag 01.12.2026, Entscheid des Orchestrators). | `bau.py crt`, Tests `CrtStatisch`; AT-15 |
+| Z13 | Für jedes Programm mit Startprüfung und für `wb-plattform.exe` (ohne Startprüfung; Teil A2, Punkt 1) setzt die MSI unter `LocalDumps` einen Schlüssel mit `DumpCount` 0, der genau wie die gelieferte Datei heißt (Nachtrag 01.12.2026, Entscheid des Orchestrators). | `bau.py lieferliste`, Tests `Lieferliste`, `LieferlisteEcht`; im MSI-Bau der Vergleich mit der Tabelle `Registry` (Teil B); AT-14 |
+| Z14 | Jedes Programm des Windows-Pakets bindet die C-Laufzeit dynamisch, importiert `VCRUNTIME140.dll` und lädt sonst nur DLLs des Merge Modules `Microsoft_VC143_CRT_x64.msm` und DLLs von Windows; die MSI bringt das Merge Module unverändert mit (Entscheid des Orchestrators, 01.12.2026, Option B; alt: „bindet die C-Laufzeit statisch und lädt keine DLL des Visual-C++-Redistributable“). | `bau.py crt`, Tests `CrtMergeModule`; `bau.py lieferliste` (`merge-module.txt`); AT-15 |
 
 ## Außentests (Windows-VM, Teil B)
 
@@ -2572,7 +2672,7 @@ Alle laufen in einer Windows-VM (eigener Schnappschuss je Lauf, kein Token in de
 |---|---|---|---|---|
 | AT-1 | frische VM, kein Netz, kein WSL | MSI mit dem Befehl oben installieren (A72, M4) | Rückgabe 0 oder 3010, Eingabeaufforderungen 0, **Gesamtdauer höchstens 15 Minuten** | Rückgabewert, Dauer in Sekunden, Eingabeaufforderungen |
 | AT-2 | echte MSI und ein Zweitpaket mit einem geänderten Byte | `Get-AuthenticodeSignature` je Paket; stille Installation beider | die echte hat Status `Valid`, die manipulierte nicht (`HashMismatch`); die manipulierte wird nicht installiert | Status, Rückgabewerte; ob `msiexec` allein ablehnt, ist offen (OPEN 2) |
-| AT-3 | installiertes Paket, normaler Nutzer | schreiben in `%ProgramFiles%\Werkbank\` und `%ProgramData%\Werkbank\admin\`; danach eine Sitzung mit Suche (A73) | beide Schreibversuche scheitern, neue Dateien nur im Profil | Rückgabe ungleich 0; Prüfsummen von Produktordner und Admin-Pfad vorher und nachher gleich |
+| AT-3 | installiertes Paket, normaler Nutzer | schreiben in `%ProgramFiles%\agent-workbench\` und `%ProgramData%\agent-workbench\admin\` (alt: `%ProgramFiles%\Werkbank\`, `%ProgramData%\Werkbank\admin\`); danach eine Sitzung mit Suche (A73) | beide Schreibversuche scheitern, neue Dateien nur im Profil | Rückgabe ungleich 0; Prüfsummen von Produktordner und Admin-Pfad vorher und nachher gleich |
 | AT-4 | Positivliste des Pakets | Prüfliste der VM: WSL, Python, Node nicht vorhanden; `wb --version` und je ein Unterbefehl für Hooks und Brain laufen (A60) | Rückgabe 0 | Prüfliste, Rückgabewerte |
 | AT-5 | VM, deren Netz nur den eigenen Rechner erreicht | Installation, Start, ein Lauf mit lokaler Attrappe der Modell-Quelle (A69) | alles gelingt | Mitschnitt: Verbindungen zu Adressen außerhalb des Rechners 0 |
 | AT-6 | installierte VM | je Code der Tabelle den Zustand erzeugen (Dienst anhalten, Filtergruppe löschen, Einstellungsdatei beschädigen, Rechte am Vault ändern, Datei ändern, entfernen und hinzufügen), `wb pruefen` ausführen | Zeilen und rc wie in den Fällen `pruefung-*`; ohne Fehler rc 0 | Zeilen und rc je Zustand; Abweichungen 0 |
@@ -2584,7 +2684,7 @@ Alle laufen in einer Windows-VM (eigener Schnappschuss je Lauf, kein Token in de
 | AT-12 | installiertes Paket, ein echter Fehler (Rollendatei oder Dienst fehlt) | `wb pruefen` | rc 1, nicht 20 | Rückgabewert, Zeilen |
 | AT-13 | Version 1 installiert, Paket der Version 2 | Version 2 einspielen, danach Rückweg auf 1 (A76) | `wb --version` zeigt zuerst 2, dann 1; Nutzerdaten bleiben | Versionsausgabe, Prüfsumme der Nutzerdaten |
 | AT-14 | frisch installiertes Paket (Nachtrag 01.12.2026) | `reg query "HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps" /s`; danach jedes Programm der Liste `LocalDumps` einmal starten; dann die MSI entfernen und die Abfrage wiederholen | nach der Installation genau die Schlüssel der Liste, je `DumpCount` `REG_DWORD` 0; kein Start endet mit Exit 5; nach dem Entfernen ist keiner der Schlüssel da | Schlüssel und Werte, Rückgabewerte der Starts |
-| AT-15 | frische VM ohne Visual-C++-Redistributable (Nachtrag 01.12.2026) | jedes Programm der Positivliste mit `--version` oder dem kleinsten Aufruf starten | kein Start scheitert an einer fehlenden DLL (`0xc0000135`); `bau.py crt` über die entpackten Programme ist grün | Rückgabewerte, Ausgabe von `bau.py crt` |
+| AT-15 | frische VM ohne Visual-C++-Redistributable (Nachtrag 01.12.2026; Option B) | (a) die Programme der Positivliste ohne MSI in einen Ordner kopieren und je mit `--version` oder dem kleinsten Aufruf starten; (b) die MSI installieren (mit dem Merge Module) und dieselben Aufrufe aus `%ProgramFiles%\agent-workbench\` | (a) jeder Start endet mit `0xc0000135` (fehlende DLL `VCRUNTIME140.dll`); (b) kein Start scheitert an einer fehlenden DLL, `%SystemRoot%\System32\vcruntime140.dll` hat die Dateifassung 14.44.35211.0; `bau.py crt` über die entpackten Programme ist grün | Rückgabewerte je Fall, Dateifassung, Ausgabe von `bau.py crt`. alt: „kein Start scheitert an einer fehlenden DLL (`0xc0000135`)“ ohne Merge Module |
 
 ## Abstimmung mit den anderen Bausteinen
 
@@ -2593,7 +2693,7 @@ Das Projekt stimmt das mit den Bausteinen ab. Was dieser Vertrag von wem liest, 
 | Baustein | Liefert an diesen Vertrag | Liest von diesem Vertrag | Annahme |
 |---|---|---|---|
 | Plattformschicht und Halter | Programme `wb-halter` und `wb-plattform`, deren Dienstnamen und Konten; eine Einzelprüfung je Dienst und je Filter (`halter`, `wfp`); `wb-plattform --einrichten` und `--entfernen` für die Custom Actions | Pflichtdateien, Orte, Frist von 10 s, den Zustandsvorrat von `halter` und `wfp` | **1.** Die Namen `wb`, `wb-halter`, `wb-plattform`, die Dienstkonten und die Befehle `--einrichten` und `--entfernen`; die Probe der Prüfungen ist lesend und braucht höchstens das Recht, das ein Administrator hat. |
-| Einstellungen und Start (Verträge 1 und 2) | `einstellungen::lesen` mit den `einst.*`-Codes; Ort der Einstellungsdatei | Prüfung `einstellungen`; Ort in `%ProgramData%\Werkbank\admin\` | **2.** Der Ort der Einstellungsdatei ist `%ProgramData%\Werkbank\admin\einstellungen.json` (Vertrag 2, OPEN 3, noch offen). |
+| Einstellungen und Start (Verträge 1 und 2) | `einstellungen::lesen` mit den `einst.*`-Codes; Ort der Einstellungsdatei | Prüfung `einstellungen`; Ort in `%ProgramData%\agent-workbench\admin\` | **2.** Der Ort der Einstellungsdatei ist `%ProgramData%\agent-workbench\admin\einstellungen.json` (Vertrag 2, OPEN 3, noch offen; Name nach Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 3; alt: `%ProgramData%\Werkbank\admin\einstellungen.json`). |
 | Entscheidungsstelle | `stelle`-Zustand `ok` oder `fehlt`, Zahl der menschlichen Konten, den Befehl zum Einrichten | die Eingaben `konten` und `stelle`, den Exitcode 20 | **3.** Der Befehl heißt `wb stelle einrichten`; die Stelle liefert beide Eingaben der Prüfung. |
 | Vault | Ort und Sollrechte des Vault-Ordners in der Konfiguration des Produkts | Prüfung `vault` | **4.** Die Sollrechte lassen sich als eine Ja-Nein-Prüfung ausdrücken (Schreibrecht nur für die Sollkonten). |
 | Einschluss | Name des Merkmals der Attrappe und Name ihrer Datei; Crate des Windows-Einschlusses | Positivliste, Ausschluss, Manifest-Merkmale | **5.** Das Merkmal heißt `attrappe`, die Datei `bin/wb-attrappe.exe`. |
@@ -2654,8 +2754,13 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
 - (Entscheide des Orchestrators, 01.12.2026, Paketschritt des Halters, Teil A) Die Schlüssel unter `LocalDumps` heißen genau wie die
   gelieferten Dateien; die MSI benennt nichts um. Nutzerdaten liegen unter `%LOCALAPPDATA%\agent-workbench\`. Der Halter liegt unter
   `lib/wb-halter.exe`. Das Windows-Paket hat eine eigene Ausschlussliste. Eine Kollision der Schreibung im Bündel von pi ist rot. Die
-  Programme baut der Linux-Bauhost für `x86_64-pc-windows-msvc` mit `cargo-xwin` und statischer C-Laufzeit; jeder Paketbau trägt die
-  Fassungen mit sha256 in die Bauwerkzeugliste ein.
+  Programme baut der Linux-Bauhost für `x86_64-pc-windows-msvc` mit `cargo-xwin` und dynamischer C-Laufzeit; die MSI bringt das Merge
+  Module `Microsoft_VC143_CRT_x64.msm` unverändert mit (Entscheid des Orchestrators, 01.12.2026, Option B; alt: „und statischer
+  C-Laufzeit“). Jeder Paketbau trägt die Fassungen mit sha256 in die Bauwerkzeugliste ein.
+- (Entscheide des Orchestrators, 01.12.2026, Paketschritt des Halters, Teil A2) `wb-plattform.exe` bekommt `DumpCount` 0 ohne
+  Startprüfung; `wb-dienst.exe` und `wb-bruecke.exe` stehen mit Startprüfung in der Liste `LocalDumps`. Unter Windows gilt ein Name,
+  `agent-workbench`, für Produktordner, Daten der Maschine und Daten im Profil. Die Lizenzen der Werkzeuge des Kreuzbaus sind von den
+  Veröffentlichungen geladen; die Bedingungen von C-Laufzeit und SDK gehören in die Lizenztexte des Pakets.
 
 ## OPEN
 
@@ -2666,7 +2771,7 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
 5. **Vault-Ort und Sollrechte** (Annahme 4) und der Ort der Einstellungsdatei (Annahme 2).
 6. **Version.** Die Obergrenzen 255.255.65535 stammen vom Windows Installer. Wie die Version aus Git-Ständen entsteht, ist offen.
 7. **Installationsprotokoll.** Der Aufruf von `wb pruefen` am Ende der MSI ändert den Rückgabewert von `msiexec` nicht. Ob die IT ein eigenes kleines Startprogramm will, das beides verbindet, hängt von ihrer Softwareverteilung ab.
-8. **Deinstallation und `%ProgramData%\Werkbank\`.** Ob Einstellungen, Protokoll und die Datei des Halters bleiben oder gehen, ist offen. Geheimnisse dürfen nicht unbemerkt bleiben, Nutzerdaten nicht ohne Wunsch verschwinden (A76).
+8. **Deinstallation und `%ProgramData%\agent-workbench\`** (alt: `%ProgramData%\Werkbank\`; Name nach Teil A2 Punkt 3). Ob Einstellungen, Protokoll und die Datei des Halters bleiben oder gehen, ist offen. Geheimnisse dürfen nicht unbemerkt bleiben, Nutzerdaten nicht ohne Wunsch verschwinden (A76).
 9. **Update und Rückweg (A76).** Die MSI nutzt ein Hauptupgrade; der Rückweg auf die vorige Version ist nicht entworfen. Das ist Teil des Betriebs (Betrieb), nicht dieses Vertrags.
 10. **Linux-Server.** Das deb dieses Vertrags ist für einen Ubuntu-Laptop mit einer Person (M1). Ein Linux-Server (A70, A71) mit Systemdiensten unter eigenen Konten ist eine spätere Fassung; die Prüfungen `halter` und `wfp` gelten dort anders.
 11. **Rechte des Prüfbefehls.** Die Einzelprüfungen brauchen unter Windows teils Administratorrechte (Filter-Engine, ACL des Vaults). Läuft der Befehl ohne sie, meldet er `nicht_pruefbar` und rc 1. Ob ein Lauf als normaler Nutzer erwünscht ist, ist offen.
@@ -2780,6 +2885,21 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     der Ports und Polyfills, und genügt das Fehlen einer Lizenzdatei bei zwölf Crates? (4) Genügt es, MPL-2.0 als Datei-Copyleft mit denselben Bedingungen wie LGPL-2.x zu behandeln (Punkt e i; entschieden, rechtlich nicht geprüft)?
     (5) Gilt das Auslieferungsrecht für ein unverändertes, getrennt liegendes Programm auch gegenüber der Firma als Empfänger, die
     die Datei nicht selbst ersetzt?
+    (6) **Merge Module der C-Laufzeit von Microsoft** (Entscheid des Orchestrators, 01.12.2026, Option B; Abschnitt „Kreuzbau für msvc
+    und C-Laufzeit“). Die Vertriebsbedingungen der Community-Lizenz von Visual Studio 2022 (Zeilen 41 bis 47 des Belegs
+    `vs2022-community-license_DEDE.txt`, sha256 `005738856e9ed0b5bf35cd7c7bc19793b1114f48e29fa91ec01762b75b7ad369`): Für vertreibbaren
+    Code ist der Vertreiber verpflichtet, (a) ihm in den Anwendungen wesentliche primäre Funktionalität hinzuzufügen und (b) von
+    Distributoren und externen Endbenutzern die Zustimmung zu Bestimmungen zu verlangen, die einen mindestens gleichwertigen Schutz für den
+    vertreibbaren Code bieten wie die Lizenz. Er ist nicht berechtigt, (c) Komponenten oder Laufzeiten als „Vorschau“, „Vorabversion“ oder
+    „Beta“ zu verteilen, (d) die Marken von Microsoft im Namen der Anwendungen zu verwenden oder den Anschein zu erwecken, die Anwendungen
+    stammten von Microsoft oder würden von Microsoft empfohlen, und (e) den Quellcode von vertreibbarem Code so zu ändern oder zu
+    vertreiben, dass ein Teil einer ausgeschlossenen Lizenz unterliegt. Fragen: (i) Genügt die Apache-2.0-Lizenz des Produkts zusammen mit
+    dem Hinweis `lizenzen\microsoft\hinweis.txt` für Bedingung (b), oder braucht die MSI eine eigene Zustimmung der Endbenutzer (etwa
+    einen Lizenzdialog, den die stille Installation nicht zeigt)? (ii) Deckt die Community-Lizenz (Zeilen 8 und 14: Anwendungen unter
+    Lizenzen mit Zulassung der OSI) die Nutzung der Build Tools im Kreuzbau auf dem Linux-Bauhost, auch für eine Firma als Empfänger?
+    (iii) Ist der Startcode, den der Linker auch beim dynamischen Binden aus den Bibliotheken der C-Laufzeit in jedes Programm legt, durch
+    das Recht zur Nutzung gedeckt, obwohl die Verteilerliste keine statische Bibliothek nennt? (iv) Verträgt sich Bedingung (e) mit der
+    Apache-2.0-Lizenz des Produkts (Apache-2.0 verlangt keine Offenlegung; hergeleitet)?
 35. **Referenz und Tore für `fremd:` (Nachtrag 01.12.2026), teils umgesetzt.** (a) `spec/paket/referenz.py` (`liste_lesen`),
     `bau-faelle.py` und die Gegenprobe kennen die Quellenform `fremd:` nicht; die echte Windows-Liste besteht `liste_lesen` darum
     heute nicht. `test_bau.py`, Klasse `Kreuzbau`, prüft die Zeilen `fremd:` bis dahin selbst und gibt der Referenz nur die übrigen.
@@ -2838,16 +2958,36 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     Installation der Person (npm); der Schlüssel gilt nach Dateiname und trifft jede Installation. alt: „Das Programm des Logins von
     copilot, das unter Windows das Token hält, ist nicht gemessen (Vertrag `anmelden`, OPEN 12 a). […] Vorschlag: nach der Messung eine
     eigene Zeilenform `<schluessel> -  # <grund>` für fremde Programme […]; für `node.exe` entscheidet der Orchestrator neu.“
-    (b) Der Entscheid nennt als Programme mit Geheimnis und Startprüfung nur `werkbank-anmelden.exe`, den Halter und `modellweg`. Nach dem
-    Vertrag `windows-einschluss` („Kernabbild unter Windows“) lesen auch `wb-dienst.exe` und `wb-bruecke.exe` den Schlüssel beim Start und
-    enden ohne ihn mit Exit 5 (gebaut). Die Liste führt sie deshalb mit. Empfehlung: so bestätigen; sonst startet keiner der beiden Dienste
-    aus der MSI. (c) Die Lizenzen von `cargo-xwin`, `xwin`, C-Laufzeit, SDK und clang sind nicht gemessen; die Fälle tragen
-    `LicenseRef-nicht-gemessen`. Empfehlung: vor der ersten Bauwerkzeugliste von den Veröffentlichungen laden, mit Adresse und Datum wie
-    bei WiX. (d) LNK4099 beim statischen Bau: Empfehlung `-C link-arg=/IGNORE:4099`, weil das Paket ohnehin keine `*.pdb` liefert.
-    (e) Unter `%ProgramData%` stehen zwei Namen: `%ProgramData%\Werkbank\admin\` (Firmenvorgabe; Vertrag `regelebenen`) und
-    `%ProgramData%\agent-workbench\halter\`. Empfehlung: die Firmenvorgabe ebenfalls nach `%ProgramData%\agent-workbench\admin\` ziehen,
-    zusammen mit dem Vertrag `regelebenen`; das braucht einen Entscheid, weil ein anderer Vertrag betroffen ist. Der Produktordner
-    `%ProgramFiles%\Werkbank\` bleibt (Vertrag `start` nennt ihn).
+    (b) **Geschlossen (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 2):** `wb-dienst.exe` und `wb-bruecke.exe` stehen mit
+    Startprüfung in der Liste. alt: „Der Entscheid nennt als Programme mit Geheimnis und Startprüfung nur `werkbank-anmelden.exe`, den
+    Halter und `modellweg`. […] Empfehlung: so bestätigen; sonst startet keiner der beiden Dienste aus der MSI.“ (c) **Teilweise
+    geschlossen (Teil A2 Punkt 4):** Die Lizenzen von `cargo-xwin`, `xwin`, SDK und clang sind von den Veröffentlichungen geladen
+    (Abschnitt „Lizenzen der Werkzeuge des Kreuzbaus“). Die Lizenz der C-Laufzeit ist mit den Belegen des Orchestrators vom 01.12.2026
+    gemessen: `msvc-crt` trägt `LicenseRef-vs2022-community`; die Laufzeit kommt als Merge Module in die MSI (Option B). Offen bleiben:
+    der Bezug (Adresse, Datum) der beiden `.docx` der Belege, und die Lizenztexte selbst unter `lizenzen/microsoft/` als Zeilen `fremd:`,
+    die einen Eintrag des Merge Modules im Verzeichnis der Fremdlizenzen brauchen (heute liegt dort nur der eigene Hinweis). alt: „Offen
+    bleibt der Text der Lizenz der Build Tools von Visual Studio 2022 für die C-Laufzeit: Er ließ sich nicht laden, `msvc-crt` trägt weiter
+    `LicenseRef-nicht-gemessen`.“ alt: „Die Lizenzen von `cargo-xwin`, `xwin`, C-Laufzeit, SDK und clang sind nicht gemessen.“
+    (d) **Gegenstandslos (Option B):** Ohne `+crt-static` meldet der Linker kein LNK4099; `rust/.cargo/config.toml` setzt weder
+    `+crt-static` noch `/IGNORE:4099`. alt: „LNK4099 beim statischen Bau: Empfehlung `-C link-arg=/IGNORE:4099`, weil das Paket ohnehin
+    keine `*.pdb` liefert.“ (e) **Geschlossen (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 3):** Unter
+    Windows gilt ein Name, `agent-workbench`: `%ProgramFiles%\agent-workbench\`, `%ProgramData%\agent-workbench\admin\`, `…\halter\`,
+    `…\lauf\<SID>\` und `%LOCALAPPDATA%\agent-workbench\`; der Vertrag `regelebenen` ist nachgezogen. Offen bleiben zwei Stellen
+    außerhalb dieses Vertrags, die den alten Namen noch tragen: Vertrag `start` (`%ProgramFiles%\Werkbank\lib`) und der Code des
+    Fensters, das seine Lage unter `%APPDATA%\Werkbank\fenster.json` merkt (Crate `fenster`, Modul `merken`). alt: „Empfehlung: die
+    Firmenvorgabe ebenfalls nach `%ProgramData%\agent-workbench\admin\` ziehen […]. Der Produktordner `%ProgramFiles%\Werkbank\` bleibt
+    (Vertrag `start` nennt ihn).“ (f) **Merge Module im MSI-Bau (Option B), offen bis zum MSI-Bau.** Der MSI-Bau (WiX 5.0.2 im Klon
+    der Windows-VM) braucht: das Laden des Pakets aus `merge-module.txt` mit Prüfung beider sha256 in den Werkzeugordner des Bauhosts
+    (nie ins Repository); in der Quelldatei `.wxs` ein Element `Merge` für `Microsoft_VC143_CRT_x64.msm` mit `MergeRef` im Feature der
+    Programme (WiX 5: `<Merge Id="VCRedist" SourceFile="…" DiskId="1" Language="0"/>`; hergeleitet aus der Form von WiX, nicht gebaut); ein
+    Tor, das in der fertigen MSI die Tabelle `ModuleSignature` mit genau diesem Modul und die Tabelle `File` mit den zehn DLLs des Moduls
+    findet; AT-15 (a) und (b) in der VM. Empfehlung: das Laden in den Einrichtungsschritt des Werkzeugordners legen
+    (`--crt-version` und Merge Module aus demselben Paketmanifest), damit beide Fassungen nur zusammen wechseln.
+40. **Dateien je Person unter `%ProgramData%\agent-workbench\lauf\<SID>\` (Nachtrag 01.12.2026), offen.** Lage: Nach dem Entscheid des
+    Orchestrators vom 01.12.2026 (Lauf starten unter Windows, F1) schreibt nur die MSI oder ein Werkzeug der Administratoren
+    `lauf.json`, `einschluss.json` und `vorgabe.json` je Person. Die MSI kennt bei der Installation aber nur die Person, die sie
+    startet, nicht jede spätere Person der Maschine. Vorschlag: Die MSI legt nur die Ebene `lauf\` mit geschützter Liste an; ein Befehl
+    der Administratoren (`wb einrichten --person <konto>`, Name offen nach OPEN 1) legt den Ordner einer Person mit ihrer SID als Leser an.
 
 ## Quellen für Lizenz- und Formatfragen (Stand 20.11.2026)
 

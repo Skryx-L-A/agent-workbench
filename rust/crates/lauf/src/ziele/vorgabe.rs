@@ -17,17 +17,15 @@ use std::io::Read;
 use std::os::fd::OwnedFd;
 use std::path::{Component, Path, PathBuf};
 
-use einstellungen::{Einstellungen, Netzziel, Route};
+use einstellungen::Einstellungen;
 use rustix::fs::{FileType, Mode, OFlags};
 
 use crate::dateien::modus_von;
 use crate::fehler::Fehler;
+use crate::konfig_form::VORGABE_MAX;
 
 /// The default of the delivered build: the one place of this path.
 pub const VORGABE_PFAD: &str = "/etc/werkbank/vorgabe.json";
-
-/// The largest default in bytes (the limit of contract 2).
-const VORGABE_MAX: u64 = 65_536;
 
 /// The path of the default in this build: [`VORGABE_PFAD`], in the test build (feature `pruefbau`) `vorgabe.json` next
 /// to the program, like the own configuration.
@@ -176,81 +174,8 @@ pub fn lesen() -> Result<Einstellungen, Fehler> {
     einstellungen::lesen(&bytes).map_err(|_| Fehler::VorgabeKaputt)
 }
 
-fn gleiches_ziel(nutzer: &Netzziel, vorgabe: &Netzziel) -> bool {
-    nutzer.host() == vorgabe.host()
-        && nutzer.ist_unterdomaene() == vorgabe.ist_unterdomaene()
-        && nutzer.port() == vorgabe.port()
-}
-
-/// Whether one target of the user stays inside its counterpart of the default: the same kind of access, a key only
-/// where the default binds one (striking the binding narrows the target), and every method and path pair of the user
-/// stands at the default target.
-fn innerhalb(nutzer: &Netzziel, vorgabe: &Netzziel) -> bool {
-    nutzer.zugriff() == vorgabe.zugriff()
-        && (!nutzer.schluessel() || vorgabe.schluessel())
-        && nutzer.pfade().iter().all(|p| {
-            vorgabe
-                .pfade()
-                .iter()
-                .any(|v| v.methode() == p.methode() && v.pfad() == p.pfad())
-        })
-}
-
-/// The intersection rule: every route of the settings of the user `nutzer` against the route with the same key in the
-/// default. Striking a route, a target, a path or a key binding holds.
-///
-/// # Errors
-/// `lauf.vorgabe_kaputt` when a route of the default fixes a model that carries `auto` as a part of its own
-/// (`modellwahl::fuehrt_auto`; contract 2, "Vorgabe der Firma"; decision of the orchestrator, 29.11.2026): such a default is
-/// invalid as a whole, also when the user strikes that route (fail closed). `lauf.vorgabe_route_fremd` when the default
-/// has no route of a key of the user; `lauf.vorgabe_route_abweichend` when
-/// kind, class (its name or its rank in `klassen`) or target differ, or the default fixes a model the user does not
-/// keep; `lauf.vorgabe_schalter` when the switch `eingeschraenktes_token` differs; `lauf.vorgabe_erweitert` when a
-/// target of the user is missing at that route of the default, has another kind of access, binds the key where the
-/// default does not, or has a method and path pair the default target lacks.
-pub fn pruefen(vorgabe: &Einstellungen, nutzer: &Einstellungen) -> Result<(), Fehler> {
-    if vorgabe
-        .routen()
-        .iter()
-        .any(|r| r.modell().is_some_and(modellwahl::fuehrt_auto))
-    {
-        return Err(Fehler::VorgabeKaputt);
-    }
-    for route in nutzer.routen() {
-        let v = vorgabe
-            .route(route.schluessel())
-            .ok_or(Fehler::VorgabeRouteFremd)?;
-        route_pruefen(v, route)?;
-    }
-    Ok(())
-}
-
-/// One route of the user `n` against its route `v` of the default.
-fn route_pruefen(v: &Route, n: &Route) -> Result<(), Fehler> {
-    let modell_gut = v.modell().is_none_or(|m| n.modell() == Some(m));
-    if n.art() != v.art()
-        || n.klasse() != v.klasse()
-        || n.rang() != v.rang()
-        || n.ziel() != v.ziel()
-        || !modell_gut
-    {
-        return Err(Fehler::VorgabeRouteAbweichend);
-    }
-    if n.eingeschraenktes_token() != v.eingeschraenktes_token() {
-        return Err(Fehler::VorgabeSchalter);
-    }
-    for z in n.netzziele() {
-        let gut = v
-            .netzziele()
-            .iter()
-            .find(|vz| gleiches_ziel(z, vz))
-            .is_some_and(|vz| innerhalb(z, vz));
-        if !gut {
-            return Err(Fehler::VorgabeErweitert);
-        }
-    }
-    Ok(())
-}
+/// The intersection rule, on every system in [`super::schnitt`]; the reader here and the one under Windows share it.
+pub use super::schnitt::pruefen;
 
 #[cfg(test)]
 mod tests;

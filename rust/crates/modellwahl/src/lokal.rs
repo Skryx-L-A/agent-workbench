@@ -204,8 +204,8 @@ fn faehigkeiten(tags: &Abruf) -> Option<Vec<(&String, &[Wert])>> {
 pub const STATUS_SCHLUESSEL: [u16; 2] = [401, 403];
 
 /// Measures the local server at `ziel` for `harness` at `gemessen_ms`: `GET <ziel>/models` and, after a usable answer,
-/// `GET /api/tags`, each within [`FRIST`], without a thread. `schluessel` is the key file of the route, read for the
-/// user `uid` only when the first answer is 401 or 403.
+/// `GET /api/tags`, each within [`FRIST`], without a thread. `schluessel` is the key file of the route, read only when the
+/// first answer is 401 or 403: under Unix for the user `uid`, under Windows by the rule of the model path without `uid`.
 #[must_use]
 pub fn messen(
     harness: Lokal,
@@ -231,7 +231,9 @@ pub fn messen(
 /// ([`crate::http::Ort::schluessel_erlaubt`]) the key file is read and `GET <ziel>/models` is asked once more with it.
 /// The key is zeroed right after that call, before `GET /api/tags`. Without a key file, with a file that breaks the
 /// rule, or with another answer than 200 the list stays `nicht_geprueft`: `nicht_berechtigt` if the last answer is 401
-/// or 403.
+/// or 403. The rule of the file is the one of the model path on every system: under Unix the user `uid` owns it with mode
+/// 0600, under Windows the open with the check of the owner and the list and the check against a redirection, and `uid`
+/// is not used ([`crate::schluessel::lesen`]).
 #[must_use]
 #[allow(clippy::too_many_arguments)]
 pub fn messen_an(
@@ -244,6 +246,29 @@ pub fn messen_an(
     uid: u32,
     gemessen_ms: i64,
 ) -> Liste {
+    messen_mit(
+        harness,
+        tls,
+        host,
+        port,
+        pfad,
+        || schluessel.and_then(|p| crate::schluessel::lesen(p, uid)),
+        gemessen_ms,
+    )
+}
+
+/// [`messen_an`] with the reader of the key given in: `lesen` is called at most once, only after 401 or 403 and only where a
+/// key may go, and its `None` (no file, a file that breaks the rule) leaves the list `nicht_geprueft`. The key it gives is
+/// zeroed right after the second call.
+pub(crate) fn messen_mit(
+    harness: Lokal,
+    tls: bool,
+    host: &str,
+    port: u16,
+    pfad: &str,
+    lesen: impl FnOnce() -> Option<crate::schluessel::Geheim>,
+    gemessen_ms: i64,
+) -> Liste {
     let Some(ort) = crate::http::Ort::neu(tls, host, port) else {
         return liste(harness, &Abruf::NichtErreichbar, None, gemessen_ms);
     };
@@ -253,7 +278,7 @@ pub fn messen_an(
         matches!(&v1, Abruf::Antwort { status, .. } if STATUS_SCHLUESSEL.contains(status));
     if verlangt
         && ort.schluessel_erlaubt()
-        && let Some(k) = schluessel.and_then(|p| crate::schluessel::lesen(p, uid))
+        && let Some(k) = lesen()
     {
         v1 = crate::http::holen(&ort, &models, FRIST, Some(k.bytes()));
     }

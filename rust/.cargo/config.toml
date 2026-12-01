@@ -1,6 +1,4 @@
-# Windows package (x86_64-pc-windows-msvc): link the C runtime statically, so every program loads only DLLs that Windows
-# itself ships and needs no Visual C++ Redistributable (VCRUNTIME140.dll); the package ships none. The static CRT libraries
-# come without their PDB files, so the linker reports LNK4099 for each of them; that warning has no effect on the program and
-# is ignored here. Only this target; every other target builds as before.
-[target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/IGNORE:4099"]
+# Windows package (x86_64-pc-windows-msvc): the programs bind the C runtime dynamically (the default of the target) and import
+# VCRUNTIME140.dll; the MSI brings the runtime as the unchanged merge module Microsoft_VC143_CRT_x64.msm (contract rust/spec/paket,
+# part B, "C-Laufzeit dynamisch mit Merge Module"). Therefore this file sets no flag for the target; every target builds with the
+# defaults of its toolchain.

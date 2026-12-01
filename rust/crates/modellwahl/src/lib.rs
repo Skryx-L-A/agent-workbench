@@ -864,8 +864,11 @@ pub fn aus_zielen(
 }
 
 /// [`liste_fuer`] under Windows (decision of the orchestrator, 01.12.2026): for `copilot` the list of the own account below
-/// `%ProgramData%` ([`copilot_liste`]); for `pi` and `opencode` on a local route the measurement of its target as under Unix, where
-/// the key file `schluessel` is not read (there is no key file of that form without Unix); otherwise none.
+/// `%ProgramData%` ([`copilot_liste`]); for `pi` and `opencode` on a local route the measurement of its target as under Unix
+/// ([`lokal::messen`]), with the key file `schluessel` of the route the model path gets, read only after a 401 or 403 by the rule of
+/// the model path under Windows (`modellweg::schluessel::lies`: the open with `winsys::eigen_oeffnen`, the check against a redirection,
+/// the limit and the form). Every fault of the file is "nicht geprueft" (fail closed); without a key file in the settings nothing is
+/// read. Otherwise none.
 #[cfg(windows)]
 #[must_use]
 pub fn liste_fuer(
@@ -881,7 +884,7 @@ pub fn liste_fuer(
     if route.art() != einstellungen::Routenart::Lokal {
         return None;
     }
-    // the uid is not used without Unix: the key file is never read there
+    // the rule of the key file under Windows needs no uid: the owner is the own user at the open handle
     route
         .ziel()
         .map(|z| lokal::messen(lokal, z, schluessel, 0, jetzt_ms))

@@ -199,10 +199,14 @@ k("ueberlappt-wurzel-unter-programm", "Projektwurzel unter einem Programmordner"
   code="pfad_ueberlappt")
 k("ueberlappt-gross-klein", "derselbe Ordner in anderer Schreibweise",
   mit(KONFIG, lambda o: o.__setitem__("programmordner", ["c:\\users\\BEISPIEL\\projekte"])), code="pfad_ueberlappt")
+# Der Programmordner liegt hier außerhalb des Profils, damit nur Stufe 11 verletzt ist und nicht zuerst Stufe 10.
+PROGRAMM_AUSSEN = ["C:\\Program Files\\werkbank-harness"]
 k("geschuetzt-profil", "Projektwurzel ist das Profil der Person",
-  mit(KONFIG, lambda o: o.__setitem__("projektwurzeln", ["C:\\Users\\beispiel"])), code="pfad_geschuetzt")
+  mit(KONFIG, lambda o: o.update(projektwurzeln=["C:\\Users\\beispiel"], programmordner=PROGRAMM_AUSSEN)),
+  code="pfad_geschuetzt")
 k("geschuetzt-ueber-profil", "Projektwurzel liegt über dem Profil",
-  mit(KONFIG, lambda o: o.__setitem__("projektwurzeln", ["C:\\Users"])), code="pfad_geschuetzt")
+  mit(KONFIG, lambda o: o.update(projektwurzeln=["C:\\Users"], programmordner=PROGRAMM_AUSSEN)),
+  code="pfad_geschuetzt")
 k("geschuetzt-windows", "Programmordner ist der Windows-Ordner",
   mit(KONFIG, lambda o: o.__setitem__("programmordner", ["C:\\Windows"])), code="pfad_geschuetzt")
 

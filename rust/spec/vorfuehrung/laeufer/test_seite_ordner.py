@@ -22,6 +22,8 @@ sys.path.insert(0, os.path.join(HIER, "attrappen"))
 
 import seitenordner  # noqa: E402
 
+BEREIT_FRIST = 15  # Sekunden bis zur Bereitschaft der Attrappe; grosszuegig fuer ein belastetes Tor
+
 KENNUNGEN = ["sitzung-start", "harness-wahl", "route-wahl", "modell-wahl", "kunde-wahl", "arbeitsordner-eingabe", "sitzung-liste", "sitzung-{id}",
              "terminal-raster", "terminal-zeile-{n}", "eingabe", "eingabe-senden", "fehler", "fehler-code", "fehler-text"]
 INDEX = ("<!doctype html><html><body>" + "".join('<div data-testid="%s"></div>' % k for k in KENNUNGEN)
@@ -53,13 +55,42 @@ class Attrappe:
             os.unlink(self.port)
         self.p = subprocess.Popen([sys.executable, "-I", "-B", os.path.join(HIER, "attrappen", "bruecke_attrappe.py"), "--konfig", self.kpfad,
                                    "--portdatei", self.port], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        ende = time.monotonic() + 5
-        while time.monotonic() < ende and not os.path.exists(self.port) and self.p.poll() is None:
+        self.nr = self._bereit(BEREIT_FRIST)
+
+    def _bereit(self, frist):
+        """Wartet, bis die Attrappe bereit ist: die Portdatei nennt eine ganze Zahl, und an diesem Port nimmt sie eine Verbindung an.
+
+        Endet der Prozess vorher (fester Abbruch beim Start), ist das Ergebnis None, und der Test liest den Grund aus stderr. Laeuft er nach
+        der Frist noch ohne Bereitschaft, bricht der Start laut ab. Vorher konnte der Test eine leere Portdatei lesen (Port None, also 0) und
+        bekam unter Last ConnectionRefusedError (Tor 01.12.2026). Nur der Start wartet; die Pruefung selbst laeuft genau einmal."""
+        ende = time.monotonic() + frist
+        nr, grund = None, "keine Portdatei"
+        while time.monotonic() < ende:
+            if self.p.poll() is not None:
+                return None
+            try:
+                with open(self.port) as f:
+                    text = f.read().strip()
+            except FileNotFoundError:
+                text = ""
+            if text.isdigit():
+                nr = int(text)
+                try:
+                    socket.create_connection(("127.0.0.1", nr), timeout=1).close()
+                    return nr
+                except OSError as e:
+                    grund = "Port %d nimmt nicht an: %s" % (nr, e)
+            elif text:
+                grund = "Portdatei ohne Zahl: %r" % text
             time.sleep(0.02)
-        self.nr = int(open(self.port).read()) if os.path.exists(self.port) and open(self.port).read().strip() else None
+        self.ende()
+        raise AssertionError("Attrappe nach %s s nicht bereit (%s)" % (frist, grund))
 
     def roh(self, pfad, token=True):
         """Roher GET (kein Normalisieren des Pfads); gibt (Status, Koepfe in Kleinschrift, Koerper)."""
+        if self.nr is None:  # die Attrappe endete beim Start; laut mit ihrem Grund statt einer Verbindung zu Port 0
+            err = self.p.stderr.read().decode(errors="replace") if self.p.stderr and not self.p.stderr.closed else ""
+            raise AssertionError("Attrappe nicht bereit (Ende %s): %s" % (self.p.poll(), err.strip() or "stderr leer"))
         s = socket.create_connection(("127.0.0.1", self.nr), timeout=5)
         kopf = "GET %s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nConnection: close\r\n" % (pfad, self.nr)
         if token:

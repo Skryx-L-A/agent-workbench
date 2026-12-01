@@ -1,8 +1,10 @@
 # Keys below HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\ that the MSI writes with DumpCount 0 (REG_DWORD)
 # (contract rust/spec/paket, part B, "LocalDumps je Programm"; decision of the orchestrator, 01.12.2026).
 # One line per program: <key> <target>. The key is exactly the file name of the delivered file of rust/paket/windows-x64/lieferumfang.txt;
-# the MSI renames nothing. Each of these programs reads its own key at start (the file name of the own program) and ends with exit 5
-# without it. The checker `python3 -I rust/paket/bau.py lieferliste --rust rust` refuses a key that differs from the file name of its
+# the MSI renames nothing. Each program of the list LOCALDUMPS_PFLICHT in bau.py reads its own key at start (the file name of the own
+# program) and ends with exit 5 without it. A program of the package without a start check may have a line too: wb-plattform.exe gets
+# DumpCount 0 without a start check, because the service holds no secret today (decision of the orchestrator, 01.12.2026; the start check
+# comes with the first secret of the service). The checker `python3 -I rust/paket/bau.py lieferliste --rust rust` refuses a key that differs from the file name of its
 # target, a target that is no line of kind programm or dienst in the positive list, a key twice, a key whose file name two delivered
 # files share, and a delivered program with a start check (list LOCALDUMPS_PFLICHT in bau.py) without its line. The gate of the MSI
 # build (part B) compares this file with the registry table of the MSI.
@@ -17,3 +19,4 @@ wb-bruecke.exe bin/wb-bruecke.exe
 wb-halter.exe lib/wb-halter.exe
 modellweg.exe bin/modellweg.exe
 werkbank-anmelden.exe bin/werkbank-anmelden.exe
+wb-plattform.exe bin/wb-plattform.exe

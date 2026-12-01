@@ -22,6 +22,8 @@ path = "src/main.rs"
 # serde_json: the messages of the stream and the file of the user (L8).
 # unicode-width 0.2.3 (MIT OR Apache-2.0, already in the graph through alacritty_terminal of traeger): the columns of a
 # character, with the same table as the grid, so that wide characters, marks and emoji stand in their raster cells.
+# winsys (path, crate of the workspace; no new package): the folder `%LOCALAPPDATA%` as the system names it (`SHGetKnownFolderPath`),
+# never from the environment, for the file of the user under Windows (`src/merken.rs`, decision of the orchestrator, 01.12.2026).
 # The bold cut (Ubuntu, Ubuntu-font-1.0) is a file of this crate, `schriften/`, with its notice in `NOTICE`.
 [dependencies]
 ansicht = { path = "../ansicht" }
@@ -31,6 +33,7 @@ flate2 = { version = "1.1.11", default-features = false, features = ["rust_backe
 rasterauszug = { path = "../rasterauszug" }
 serde_json = "1"
 unicode-width = "=0.2.3"
+winsys = { path = "../winsys" }
 
 [lints]
 workspace = true

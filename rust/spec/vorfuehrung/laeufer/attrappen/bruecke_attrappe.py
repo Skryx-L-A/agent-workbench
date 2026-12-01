@@ -1303,8 +1303,11 @@ def main():
         threading.Thread(target=srv.shutdown, daemon=True).start()
     signal.signal(signal.SIGTERM, ende)
     signal.signal(signal.SIGINT, ende)
-    with open(a.portdatei, "w") as f:
+    # Atomar (neue Datei, dann rename): wer die Portdatei sieht, liest die ganze Zahl, nie eine leere Datei. Der Server hoert hier
+    # schon (ThreadingHTTPServer bindet und hoert im Konstruktor).
+    with open(a.portdatei + ".neu", "w") as f:
         f.write(str(srv.server_address[1]))
+    os.replace(a.portdatei + ".neu", a.portdatei)
     srv.serve_forever()
     srv.server_close()
     return 0

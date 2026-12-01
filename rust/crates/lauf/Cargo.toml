@@ -57,6 +57,11 @@ serde_json = "1"
 #   model list of contract modellwahl (the file of the holder for copilot, the measurement of the local server for pi and
 #   opencode) and judges the start by the rule "waehlbar"; the core service uses the same reader for its fallback.
 modellwahl = { path = "../modellwahl" }
+# winpfad (path, leaf crate of the workspace without dependencies; no new package, already below start and winsys): the rule for
+#   a Windows path, in its one place, for the paths of the own configuration under Windows (`src/konfig_form.rs`), and the
+#   comparison without regard to case for the folder mark under Windows (`src/marke_regel.rs`). On every system, so that the
+#   Windows forms of steps 3 and 5 are tested on every machine.
+winpfad = { path = "../winpfad" }
 
 # The modules that use them stand behind `cfg(unix)` (Windows runs steps 0 to 2 only, see `src/plattform.rs`).
 # rustix: open with O_NOFOLLOW, fstat, flock, pipe, dup2, poll, getppid, setsid, kill and PR_SET_PDEATHSIG without
@@ -81,6 +86,10 @@ nix = { version = "0.28", default-features = false, features = ["fs", "socket"] 
 # serde_json (a dependency above) also reads the cases of contract 1 in the tests; modellweg checks the throw-away CA
 # and the target list with its own start checks (both workspace crates, already in the graph).
 [dev-dependencies]
+# winsys (path, crate of the workspace; no new package): the tests of step 6b (`src/arbeitsordner_win/tests.rs`) make the folder
+#   key of the stand-in with `winsys::ordner_schluessel`, the pure rule of the key, and check it against the test vector
+#   `fallregel.txt` of contract windows-einschluss on every system. The program takes winsys under Windows only (below).
+winsys = { path = "../winsys" }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 modellweg = { path = "../modellweg" }
@@ -102,6 +111,10 @@ workspace = true
 dllsuche = { path = "../dllsuche" }
 # winsys (path, crate of the workspace; no new package): steps 1 and 2 under Windows, the `AF_UNIX` client of the report and the
 #   check of the start file on the open handle (`src/sys/windows.rs`); step 6b takes the roots of the data folders of the
-#   workbench (SHGetKnownFolderPath) and the final path of an open handle from there (`src/datenordner.rs`). The order of the
+#   workbench (SHGetKnownFolderPath) and the final path of an open handle from there (`src/datenordner.rs`), and the comparison
+#   of the system and the folder key (`src/sys/windows.rs`, `ArbeitsordnerSystem`). The order of the
 #   steps (`src/ablauf_win.rs`) does not name it, so it stays a dependency of Windows only.
 winsys = { path = "../winsys" }
+# getrandom 0.3.4 (MIT OR Apache-2.0, already in the graph below fenster, same version): the 16 random bytes of the key of a new
+#   folder mark under Windows through ProcessPrng of the system (`src/sys/windows.rs`); Unix reads /dev/urandom (`src/marke.rs`).
+getrandom = { version = "=0.3.4", default-features = false }

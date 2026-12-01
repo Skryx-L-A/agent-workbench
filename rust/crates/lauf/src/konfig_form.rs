@@ -1,0 +1,277 @@
+//! The pure parts of step 3 of contract 1 ("Eigene Konfiguration"), on every system: the form of the own configuration, the
+//! limits of the three files of step 3 and step 4a, and the place of these files under Windows. Nothing here opens a file.
+//!
+//! The Unix reader ([`crate::konfig`]) and the Windows order ([`crate::ablauf_win`]) take the keys and their checks from here;
+//! the two differ only in the rule for a path: [`crate::ordner_form`] under Unix, `winpfad::ist_windows_pfad` under Windows.
+
+use std::collections::BTreeMap;
+use std::io::Read;
+use std::path::PathBuf;
+
+use einstellungen::Einstellungen;
+use einstellungen::json::{Wert, lesen};
+
+use crate::fehler::Fehler;
+
+/// The largest configuration file in bytes.
+pub const KONFIG_MAX: u64 = 65_536;
+
+/// The largest default of the firm in bytes (the limit of contract 2).
+pub const VORGABE_MAX: u64 = 65_536;
+
+/// The largest settings file that is read; a longer one is cut there and stage 1 of contract 2 refuses it.
+pub const EINST_LESEN_MAX: u64 = 65_537;
+
+/// The folder of the own files of a person under `%ProgramData%` (decision of the orchestrator, 01.12.2026, F1): below it one
+/// folder per person, named by the SID of the person, with `lauf.json`, `vorgabe.json` and the enclosure file. The package or an
+/// admin tool writes them, never the agent; the person only reads them. One folder per person, so that no person reads the
+/// project roots of another. The package contract fixes who makes the folder of a person.
+pub const ORDNER_WINDOWS: &str = r"agent-workbench\lauf";
+
+/// The name of the own configuration in the folder of the person under Windows.
+pub const KONFIG_NAME: &str = "lauf.json";
+
+/// The name of the default of the firm in the folder of the person under Windows.
+pub const VORGABE_NAME: &str = "vorgabe.json";
+
+/// The folder of the own files of the person with the SID `sid` under Windows: `<programmdaten>\agent-workbench\lauf\<sid>`.
+/// `programmdaten` is `%ProgramData%` as the system names it (`winsys::programmdaten`) and `sid` the text of the own SID
+/// (`winsys::eigene_sid`), never a value of the environment. `None` when `sid` has not the text form of a SID (`S-`, then only
+/// digits and `-`) or the folder has not the form of a Windows path.
+#[must_use]
+pub fn ordner_windows(programmdaten: &str, sid: &str) -> Option<String> {
+    let rest = sid.strip_prefix("S-")?;
+    if rest.is_empty() || !rest.bytes().all(|b| b.is_ascii_digit() || b == b'-') {
+        return None;
+    }
+    let ordner = format!("{programmdaten}\\{ORDNER_WINDOWS}\\{sid}");
+    winpfad::ist_windows_pfad(&ordner).then_some(ordner)
+}
+
+/// The file `name` in the folder `ordner` of [`ordner_windows`], with the separator of Windows on every system.
+#[must_use]
+pub fn datei_windows(ordner: &str, name: &str) -> PathBuf {
+    PathBuf::from(format!("{ordner}\\{name}"))
+}
+
+/// Reads at most `max` bytes of `quelle`. `None` when reading fails or the source holds more than `max` bytes.
+#[must_use]
+pub fn begrenzt_lesen(quelle: impl Read, max: u64) -> Option<Vec<u8>> {
+    let mut text = Vec::new();
+    quelle.take(max + 1).read_to_end(&mut text).ok()?;
+    (u64::try_from(text.len()).ok()? <= max).then_some(text)
+}
+
+/// Step 3, the settings file: reads at most [`EINST_LESEN_MAX`] bytes of the open file and checks them after contract 2.
+///
+/// # Errors
+/// `lauf.einst_unlesbar` when reading fails; the `einst.*` code of contract 2 otherwise.
+pub fn einstellungen_aus(datei: impl Read) -> Result<Einstellungen, Fehler> {
+    let mut text = Vec::new();
+    datei
+        .take(EINST_LESEN_MAX)
+        .read_to_end(&mut text)
+        .map_err(|_| Fehler::EinstUnlesbar)?;
+    einstellungen::lesen(&text).map_err(Fehler::Einst)
+}
+
+/// The programs of the session that run outside the enclosure, and the two that run inside.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Programme {
+    /// `rangkern` (the search process, contract 4).
+    pub rangkern: PathBuf,
+    /// The model path (contract 8).
+    pub modellweg: PathBuf,
+    /// The trampoline `werkbank-lauf-kind`.
+    pub kind: PathBuf,
+    /// `such-mcp`, the MCP tool inside the enclosure (copilot).
+    pub such_mcp: PathBuf,
+    /// `einschluss-weiter`, the forwarder inside the enclosure.
+    pub weiter: PathBuf,
+}
+
+/// The own configuration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Konfig {
+    /// The settings file (contract 2).
+    pub einstellungen: PathBuf,
+    /// The vault of the search process.
+    pub vault: PathBuf,
+    /// The log folder.
+    pub protokoll: PathBuf,
+    /// The folder of `ordnermarken.json` and `ordnermarken.lock`.
+    pub zustand: PathBuf,
+    /// The folder of the socket folders of the sessions.
+    pub laufzeit: PathBuf,
+    /// The folder of the session folders (state folder and configuration files of the harness).
+    pub sitzungen: PathBuf,
+    /// The folder of the conversations (contract 1, "Ablage des Gesprächs").
+    pub gespraeche: PathBuf,
+    /// The home of the user on the host.
+    pub heim: PathBuf,
+    /// `PATH` of the harness.
+    pub path: String,
+    /// The programs.
+    pub programme: Programme,
+    /// The program of each harness.
+    pub harness: BTreeMap<String, PathBuf>,
+    /// Read-only program folders.
+    pub programmordner: Vec<PathBuf>,
+    /// The key file of each route.
+    pub schluessel: BTreeMap<String, PathBuf>,
+    /// The answer of the firm on the local CA (contract 8, section 12).
+    pub ca_zulassung: String,
+    /// Test build only: the bwrap of the direct way.
+    pub bwrap: Option<PathBuf>,
+    /// Test build only: the harnesses taken as without an option to continue (column "Fortsetzen" with "keine").
+    pub ohne_fortsetzen: Vec<String>,
+}
+
+struct Felder {
+    werte: Vec<(String, Wert)>,
+    pfad_gut: fn(&str) -> bool,
+}
+
+impl Felder {
+    fn aus(wert: Wert, pfad_gut: fn(&str) -> bool) -> Option<Felder> {
+        match wert {
+            Wert::Objekt(werte) => Some(Felder { werte, pfad_gut }),
+            _ => None,
+        }
+    }
+
+    fn hat(&self, name: &str) -> bool {
+        self.werte.iter().any(|(n, _)| n == name)
+    }
+
+    fn nehmen(&mut self, name: &str) -> Option<Wert> {
+        let i = self.werte.iter().position(|(n, _)| n == name)?;
+        Some(self.werte.remove(i).1)
+    }
+
+    fn text(&mut self, name: &str) -> Option<String> {
+        match self.nehmen(name)? {
+            Wert::Text(t) => Some(t),
+            _ => None,
+        }
+    }
+
+    fn pfad(&mut self, name: &str) -> Option<PathBuf> {
+        let t = self.text(name)?;
+        (self.pfad_gut)(&t).then(|| PathBuf::from(t))
+    }
+
+    fn karte(&mut self, name: &str) -> Option<BTreeMap<String, PathBuf>> {
+        let pfad_gut = self.pfad_gut;
+        let Wert::Objekt(f) = self.nehmen(name)? else {
+            return None;
+        };
+        f.into_iter()
+            .map(|(k, w)| match w {
+                Wert::Text(t) if pfad_gut(&t) => Some((k, PathBuf::from(t))),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn fertig(self) -> Option<()> {
+        self.werte.is_empty().then_some(())
+    }
+}
+
+/// Reads the text of the configuration with the rule `pfad_gut` for every path. `None` for every fault: no JSON, an unknown
+/// or missing key, a wrong type, a path that breaks the rule, a harness outside the table, a route that is no key.
+#[must_use]
+pub fn lesen_text(bytes: &[u8], pfad_gut: fn(&str) -> bool) -> Option<Konfig> {
+    let mut f = Felder::aus(lesen(bytes).ok()?, pfad_gut)?;
+    if f.nehmen("fassung")? != Wert::Ganzzahl("1".to_owned()) {
+        return None;
+    }
+    let mut p = Felder::aus(f.nehmen("programme")?, pfad_gut)?;
+    let programme = Programme {
+        rangkern: p.pfad("rangkern")?,
+        modellweg: p.pfad("modellweg")?,
+        kind: p.pfad("kind")?,
+        such_mcp: p.pfad("such_mcp")?,
+        weiter: p.pfad("weiter")?,
+    };
+    p.fertig()?;
+    let harness = f.karte("harness")?;
+    if harness
+        .keys()
+        .any(|h| !matches!(h.as_str(), "claude" | "copilot" | "pi" | "opencode"))
+    {
+        return None;
+    }
+    let schluessel = f.karte("schluessel")?;
+    if !schluessel.keys().all(|r| einstellungen::ist_kennung(r)) {
+        return None;
+    }
+    let programmordner = match f.nehmen("programmordner")? {
+        Wert::Liste(l) => l
+            .into_iter()
+            .map(|w| match w {
+                Wert::Text(t) if pfad_gut(&t) => Some(PathBuf::from(t)),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?,
+        _ => return None,
+    };
+    let ca_zulassung = f.text("ca_zulassung")?;
+    if !matches!(ca_zulassung.as_str(), "zugelassen" | "offen" | "abgelehnt") {
+        return None;
+    }
+    let path = f.text("path")?;
+    if path.is_empty() || path.chars().any(char::is_control) {
+        return None;
+    }
+    let bwrap = if cfg!(feature = "pruefbau") && f.hat("bwrap") {
+        Some(f.pfad("bwrap")?)
+    } else {
+        None
+    };
+    let ohne_fortsetzen = if cfg!(feature = "pruefbau") && f.hat("ohne_fortsetzen") {
+        match f.nehmen("ohne_fortsetzen")? {
+            Wert::Liste(l) => l
+                .into_iter()
+                .map(|w| match w {
+                    Wert::Text(t) => Some(t),
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>()?,
+            _ => return None,
+        }
+    } else {
+        Vec::new()
+    };
+    let k = Konfig {
+        einstellungen: f.pfad("einstellungen")?,
+        vault: f.pfad("vault")?,
+        protokoll: f.pfad("protokoll")?,
+        zustand: f.pfad("zustand")?,
+        laufzeit: f.pfad("laufzeit")?,
+        sitzungen: f.pfad("sitzungen")?,
+        gespraeche: f.pfad("gespraeche")?,
+        heim: f.pfad("heim")?,
+        path,
+        programme,
+        harness,
+        programmordner,
+        schluessel,
+        ca_zulassung,
+        bwrap,
+        ohne_fortsetzen,
+    };
+    f.fertig()?;
+    Some(k)
+}
+
+/// Reads the text of the configuration under Windows: the keys and checks of [`lesen_text`], every path after
+/// `winpfad::ist_windows_pfad` (a drive letter, a colon, a backslash and at least one segment; no share, no device path).
+#[must_use]
+pub fn lesen_text_windows(bytes: &[u8]) -> Option<Konfig> {
+    lesen_text(bytes, winpfad::ist_windows_pfad)
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,10 +1,11 @@
 //! The enclosure file under Windows (contract `rust/spec/windows-einschluss`, "Einschlussdatei (`konfig`)"): the
-//! reader of its bytes, stages 1 to 9 of "Fehlercodes der Einschlussdatei".
+//! reader of its bytes, stages 1 to 9 of "Fehlercodes der Einschlussdatei", and the stages 10 to 13.
 //!
 //! The reader is pure: bytes in, the checked form or exactly one code out, the code of the first violated stage in the
 //! order of the contract. It does not touch the file system and is built and tested on every host, as the cases of the
-//! contract are. The stages 10 to 13 need the file system and the person; they are not built. [`dateisystem_pruefen`]
-//! is the one place for them and refuses every file until they are.
+//! contract are. Stages 10 and 11 are pure as well, with the protected folders of the system as input ([`Wurzeln`]).
+//! Stages 12 and 13 need the file system: [`dateisystem_pruefen`] runs them against the trait [`Ordner`], whose Windows
+//! form lives in the crate `lauf` and calls `winsys`; this crate makes no call of the system.
 
 use std::fmt;
 
@@ -187,27 +188,208 @@ fn liste_gut(liste: &[&str]) -> bool {
             .all(|(i, a)| liste[i + 1..].iter().all(|b| !pfad_gleich(a, b)))
 }
 
-/// The stages 10 to 13 are not built: the answer of [`dateisystem_pruefen`], for every file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DateisystemOffen;
+// ---- Stages 10 to 13: the folders against each other, the protected folders and the file system ------------------------
 
-impl fmt::Display for DateisystemOffen {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("stages 10 to 13 of the enclosure file are not built")
+/// The violation of one of the stages 10 to 13, or a call of the system that failed. Every one of them ends step 6a of "Lauf
+/// starten" with 69 `lauf.einschluss_fehlt`; the reason stays inside.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DateisystemFehler {
+    /// Stage 10: a program folder is equal to a project root, lies above it or below it.
+    Ueberlappt,
+    /// Stage 11: a path is equal to the profile folder of the person, the Windows folder or `Program Files`, or lies above
+    /// one of them.
+    Geschuetzt,
+    /// Stage 12: a path is no folder that exists.
+    Fehlt,
+    /// Stage 13: the canonical path of a folder differs from its path (junction, link, short 8.3 name).
+    Umgelenkt,
+    /// A call of the system failed in stage 12 or 13 for another reason. The contract has no code for it; fail closed.
+    System,
+}
+
+impl DateisystemFehler {
+    /// The code of the contract, such as `einschluss.pfad_ueberlappt`; `None` for [`DateisystemFehler::System`].
+    #[must_use]
+    pub const fn code(self) -> Option<&'static str> {
+        match self {
+            Self::Ueberlappt => Some("einschluss.pfad_ueberlappt"),
+            Self::Geschuetzt => Some("einschluss.pfad_geschuetzt"),
+            Self::Fehlt => Some("einschluss.pfad_fehlt"),
+            Self::Umgelenkt => Some("einschluss.pfad_umgelenkt"),
+            Self::System => None,
+        }
+    }
+
+    /// The number of the stage in the table of the contract, 10 to 13; `None` for [`DateisystemFehler::System`].
+    #[must_use]
+    pub const fn stufe(self) -> Option<u8> {
+        match self {
+            Self::Ueberlappt => Some(10),
+            Self::Geschuetzt => Some(11),
+            Self::Fehlt => Some(12),
+            Self::Umgelenkt => Some(13),
+            Self::System => None,
+        }
     }
 }
 
-impl std::error::Error for DateisystemOffen {}
+impl fmt::Display for DateisystemFehler {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(
+            self.code()
+                .unwrap_or("einschluss: call of the system failed"),
+        )
+    }
+}
 
-/// The stages 10 to 13 of the contract: the folders overlap (10), a folder is protected (11), a folder is missing (12), a
-/// path is redirected (13). They need the file system and the person. This function refuses every file until they are
-/// built: a caller that wants a checked enclosure file never gets one from here, so an unbuilt check cannot pass. It
-/// takes the file of [`lesen`] so that the place of the call stays the one it will keep.
-///
-/// kommt mit winsys (L3)
+impl std::error::Error for DateisystemFehler {}
+
+/// The protected folders of stage 11, as the system names them (under Windows `SHGetKnownFolderPath` by `winsys`, never from
+/// the environment or a file). A path equal to one of them or above one of them is refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wurzeln {
+    /// The profile folder of the person (`FOLDERID_Profile`).
+    pub profilordner: String,
+    /// The Windows folder (`FOLDERID_Windows`).
+    pub windows_ordner: String,
+    /// The folder `Program Files` (`FOLDERID_ProgramFiles`).
+    pub programme_ordner: String,
+}
+
+/// Why a folder of stage 12 or 13 failed (the answer of an [`Ordner`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrdnerFehler {
+    /// The entry is missing or is no folder (stage 12).
+    Fehlt,
+    /// The canonical path of the handle differs from the path (stage 13).
+    Umgelenkt,
+    /// Any other error of the system.
+    System,
+}
+
+/// The calls of the file system for stages 12 and 13. Under Windows `winsys::ordner_oeffnen` and `winsys::nicht_umgelenkt` at
+/// the handle; in the tests a stand-in.
+pub trait Ordner {
+    /// The open folder. It is held until the caller drops it, so the folder cannot be renamed or deleted meanwhile.
+    type Griff;
+
+    /// Stage 12: opens the folder `pfad`, following links, so that the canonical path of the handle shows them.
+    ///
+    /// # Errors
+    /// [`OrdnerFehler::Fehlt`] for a missing entry or one that is no folder; [`OrdnerFehler::System`] otherwise.
+    fn oeffnen(&self, pfad: &str) -> Result<Self::Griff, OrdnerFehler>;
+
+    /// Stage 13: whether the canonical path of `griff` is `pfad` without a redirection.
+    ///
+    /// # Errors
+    /// [`OrdnerFehler::Umgelenkt`]; [`OrdnerFehler::System`] when the canonical path cannot be read.
+    fn nicht_umgelenkt(&self, pfad: &str, griff: &Self::Griff) -> Result<(), OrdnerFehler>;
+}
+
+/// The folders of an enclosure file after stages 10 to 13, held open in the order of the file: first the project roots, then
+/// the program folders.
+#[derive(Debug)]
+pub struct Geoeffnet<G> {
+    /// The handles of `projektwurzeln`.
+    pub projektwurzeln: Vec<G>,
+    /// The handles of `programmordner`.
+    pub programmordner: Vec<G>,
+}
+
+/// Stages 10 and 11, pure: the paths of `datei` against each other and against `wurzeln`. Each refusal compares with
+/// `winpfad::pfad_gleich`, which counts more pairs as equal than the system does and so refuses more; it never decides an
+/// acceptance (decision of the orchestrator, 01.12.2026).
 ///
 /// # Errors
-/// Always [`DateisystemOffen`].
-pub fn dateisystem_pruefen(_datei: &Einschlussdatei) -> Result<(), DateisystemOffen> {
-    Err(DateisystemOffen)
+/// [`DateisystemFehler::Ueberlappt`] (stage 10) before [`DateisystemFehler::Geschuetzt`] (stage 11).
+pub fn wurzeln_pruefen(
+    datei: &Einschlussdatei,
+    wurzeln: &Wurzeln,
+) -> Result<(), DateisystemFehler> {
+    let ueberlappt = datei.programmordner.iter().any(|p| {
+        datei
+            .projektwurzeln
+            .iter()
+            .any(|w| gleich(p, w) || liegt_unter(p, w) || liegt_unter(w, p))
+    });
+    if ueberlappt {
+        return Err(DateisystemFehler::Ueberlappt);
+    }
+    let geschuetzt = [
+        &wurzeln.profilordner,
+        &wurzeln.windows_ordner,
+        &wurzeln.programme_ordner,
+    ];
+    let schuetzt = datei
+        .projektwurzeln
+        .iter()
+        .chain(&datei.programmordner)
+        .any(|p| geschuetzt.iter().any(|g| gleich(p, g) || liegt_unter(g, p)));
+    if schuetzt {
+        return Err(DateisystemFehler::Geschuetzt);
+    }
+    Ok(())
+}
+
+/// Whether two paths are equal by `winpfad::pfad_gleich`, a `\` at the end of either left out first (a protected folder of the
+/// system may carry one; a path of the file never does).
+fn gleich(a: &str, b: &str) -> bool {
+    pfad_gleich(a.trim_end_matches('\\'), b.trim_end_matches('\\'))
+}
+
+/// Whether `pfad` lies below `oben`: the first characters of `pfad` in the length of `oben` (a `\` at the end of either is
+/// left out first) are equal by `winpfad::pfad_gleich`, and the next character is `\`. A sibling such as `Projekte2` next to
+/// `Projekte` does not lie below it.
+#[must_use]
+pub fn liegt_unter(pfad: &str, oben: &str) -> bool {
+    let pfad = pfad.trim_end_matches('\\');
+    let oben = oben.trim_end_matches('\\');
+    let n = oben.chars().count();
+    let mut zeichen = pfad.char_indices().skip(n);
+    match zeichen.next() {
+        Some((i, '\\')) => pfad_gleich(&pfad[..i], oben),
+        _ => false,
+    }
+}
+
+/// The stages 10 to 13 of the contract in their order: the folders overlap (10), a folder is protected (11), a folder is
+/// missing (12), a path is redirected (13). Stages 10 and 11 are pure ([`wurzeln_pruefen`]). Stage 12 opens every folder of
+/// the file by `ordner` before stage 13 checks any handle, so the code is that of the first violated stage over all paths.
+/// The handles stay open in the answer.
+///
+/// # Errors
+/// The [`DateisystemFehler`] of the first violated stage; [`DateisystemFehler::System`] for another failure of `ordner`.
+pub fn dateisystem_pruefen<O: Ordner>(
+    datei: &Einschlussdatei,
+    wurzeln: &Wurzeln,
+    ordner: &O,
+) -> Result<Geoeffnet<O::Griff>, DateisystemFehler> {
+    wurzeln_pruefen(datei, wurzeln)?;
+    let oeffnen = |liste: &[String]| -> Result<Vec<O::Griff>, DateisystemFehler> {
+        liste
+            .iter()
+            .map(|p| {
+                ordner.oeffnen(p).map_err(|f| match f {
+                    OrdnerFehler::Fehlt => DateisystemFehler::Fehlt,
+                    OrdnerFehler::Umgelenkt | OrdnerFehler::System => DateisystemFehler::System,
+                })
+            })
+            .collect()
+    };
+    let geoeffnet = Geoeffnet {
+        projektwurzeln: oeffnen(&datei.projektwurzeln)?,
+        programmordner: oeffnen(&datei.programmordner)?,
+    };
+    let paare = datei
+        .projektwurzeln
+        .iter()
+        .zip(&geoeffnet.projektwurzeln)
+        .chain(datei.programmordner.iter().zip(&geoeffnet.programmordner));
+    for (pfad, griff) in paare {
+        ordner.nicht_umgelenkt(pfad, griff).map_err(|f| match f {
+            OrdnerFehler::Umgelenkt => DateisystemFehler::Umgelenkt,
+            OrdnerFehler::Fehlt | OrdnerFehler::System => DateisystemFehler::System,
+        })?;
+    }
+    Ok(geoeffnet)
 }

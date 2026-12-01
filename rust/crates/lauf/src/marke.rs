@@ -14,137 +14,30 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use einstellungen::json::{Wert, lesen, text_schreiben};
 use rustix::fs::{FlockOperation, Mode, OFlags};
 
 use crate::fehler::Fehler;
+#[cfg(test)]
+use crate::marke_regel::ANZAHL_MAX;
+pub use crate::marke_regel::{
+    Anfrage, MARKEN_DATEI, Marke, SPERR_DATEI, SPERR_FRIST, hex, schreiben_marken,
+};
+use crate::marke_regel::{MARKEN_MAX, Schreibung};
 
-/// The file of the marks.
-pub const MARKEN_DATEI: &str = "ordnermarken.json";
-/// The file of the lock.
-pub const SPERR_DATEI: &str = "ordnermarken.lock";
-/// The largest file of marks.
-const MARKEN_MAX: u64 = 1024 * 1024;
-/// The most marks.
-const ANZAHL_MAX: usize = 4096;
-/// How long a start waits for the lock before it gives up (fail closed).
-pub const SPERR_FRIST: Duration = Duration::from_secs(5);
-
-/// One mark: the resolved folder, its key, the customer (`None` is the value "no customer") and the highest class.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Marke {
-    /// The folder, already resolved (`realpath`).
-    pub ordner: String,
-    /// The key of the mark: 32 lower-case hex characters, drawn once, kept when the class rises.
-    pub kennung: String,
-    /// The customer, or `None` for "no customer".
-    pub kunde: Option<String>,
-    /// The highest class that worked in the folder, a name of `klassen`.
-    pub klasse_hoch: String,
-}
-
-/// What the start asks for: the resolved working folder, the customer of the start and the class of the route.
-#[derive(Debug, Clone, Copy)]
-pub struct Anfrage<'a> {
-    /// `realpath(arbeitsordner)`.
-    pub ordner: &'a str,
-    /// The customer of the start.
-    pub kunde: Option<&'a str>,
-    /// The class of the route.
-    pub klasse: &'a str,
-}
-
-/// `a` is `b` or lies below it, compared whole segments at `/`.
-fn innerhalb(a: &str, b: &str) -> bool {
-    Path::new(a).starts_with(b)
-}
-
-/// The mark is related to the folder: the same folder, an ancestor or a descendant.
+/// The mark is related to the folder: the same folder, an ancestor or a descendant, compared whole segments at `/`.
 #[must_use]
 pub fn verwandt(marke: &str, ordner: &str) -> bool {
-    innerhalb(ordner, marke) || innerhalb(marke, ordner)
+    Schreibung::Unix.verwandt(marke, ordner)
 }
 
-fn rang(klassen: &[String], klasse: &str) -> Option<usize> {
-    klassen.iter().position(|k| k == klasse)
-}
-
-/// Reads the text of the file.
+/// Reads the text of the file ([`crate::marke_regel::lesen_marken_mit`] in the Unix spelling).
 ///
 /// # Errors
 /// `lauf.ordner_marke_kaputt` for a broken file: not the closed form, a class the settings do not know, a folder twice,
 /// more than 4096 marks. Then, for a file of the right form, `lauf.ordner_marke_kennung` when any mark (related or not)
 /// has no key, a key of the wrong form, or the key of another entry.
 pub fn lesen_marken(bytes: &[u8], klassen: &[String]) -> Result<Vec<Marke>, Fehler> {
-    let kaputt = Fehler::OrdnerMarkeKaputt;
-    if u64::try_from(bytes.len()).map_err(|_| Fehler::OrdnerMarkeKaputt)? > MARKEN_MAX {
-        return Err(kaputt);
-    }
-    let Ok(Wert::Objekt(felder)) = lesen(bytes) else {
-        return Err(kaputt);
-    };
-    if felder.len() != 2
-        || einstellungen::json::feld(&felder, "fassung") != Some(&Wert::Ganzzahl("1".to_owned()))
-    {
-        return Err(kaputt);
-    }
-    let Some(Wert::Liste(liste)) = einstellungen::json::feld(&felder, "marken") else {
-        return Err(kaputt);
-    };
-    if liste.len() > ANZAHL_MAX {
-        return Err(kaputt);
-    }
-    let mut marken: Vec<Marke> = Vec::with_capacity(liste.len());
-    let mut kennung_falsch = false;
-    for eintrag in liste {
-        let Wert::Objekt(f) = eintrag else {
-            return Err(kaputt);
-        };
-        if f.iter()
-            .any(|(n, _)| !matches!(n.as_str(), "ordner" | "kennung" | "kunde" | "klasse_hoch"))
-        {
-            return Err(kaputt);
-        }
-        let (Some(Wert::Text(ordner)), Some(kunde_wert), Some(Wert::Text(klasse_hoch))) = (
-            einstellungen::json::feld(f, "ordner"),
-            einstellungen::json::feld(f, "kunde"),
-            einstellungen::json::feld(f, "klasse_hoch"),
-        ) else {
-            return Err(kaputt);
-        };
-        let kunde = match kunde_wert {
-            Wert::Null => None,
-            Wert::Text(k) if einstellungen::ist_kennung(k) => Some(k.clone()),
-            _ => return Err(kaputt),
-        };
-        if !crate::ordner_form(ordner)
-            || rang(klassen, klasse_hoch).is_none()
-            || marken.iter().any(|m| &m.ordner == ordner)
-        {
-            return Err(kaputt);
-        }
-        let kennung = match einstellungen::json::feld(f, "kennung") {
-            Some(Wert::Text(k)) if start::ist_marken_kennung(k) => k.clone(),
-            _ => {
-                kennung_falsch = true;
-                String::new()
-            }
-        };
-        marken.push(Marke {
-            ordner: ordner.clone(),
-            kennung,
-            kunde,
-            klasse_hoch: klasse_hoch.clone(),
-        });
-    }
-    let doppelt = marken
-        .iter()
-        .enumerate()
-        .any(|(i, m)| marken[i + 1..].iter().any(|n| n.kennung == m.kennung));
-    if kennung_falsch || doppelt {
-        return Err(Fehler::OrdnerMarkeKennung);
-    }
-    Ok(marken)
+    crate::marke_regel::lesen_marken_mit(bytes, klassen, Schreibung::Unix)
 }
 
 /// A new key from the randomness of the system: 16 bytes of `/dev/urandom` as lower-case hex.
@@ -157,99 +50,20 @@ pub fn zufall_kennung() -> Option<String> {
     Some(hex(&b))
 }
 
-/// Bytes as lower-case hex.
-#[must_use]
-pub fn hex(bytes: &[u8]) -> String {
-    const ZIFFERN: &[u8; 16] = b"0123456789abcdef";
-    let mut s = String::with_capacity(bytes.len() * 2);
-    for b in bytes {
-        s.push(char::from(ZIFFERN[usize::from(b >> 4)]));
-        s.push(char::from(ZIFFERN[usize::from(b & 0x0f)]));
-    }
-    s
-}
-
-/// How often a key is drawn before the start gives up (a clash of 128 random bits does not happen; a broken source of
-/// randomness does).
-const ZUEGE_MAX: usize = 16;
-
-/// The text of the file.
-#[must_use]
-pub fn schreiben_marken(marken: &[Marke]) -> String {
-    let mut s = String::from("{\"fassung\":1,\"marken\":[");
-    for (i, m) in marken.iter().enumerate() {
-        if i > 0 {
-            s.push(',');
-        }
-        s.push_str("{\"ordner\":");
-        s.push_str(&text_schreiben(&m.ordner));
-        s.push_str(",\"kennung\":");
-        s.push_str(&text_schreiben(&m.kennung));
-        s.push_str(",\"kunde\":");
-        match &m.kunde {
-            Some(k) => s.push_str(&text_schreiben(k)),
-            None => s.push_str("null"),
-        }
-        s.push_str(",\"klasse_hoch\":");
-        s.push_str(&text_schreiben(&m.klasse_hoch));
-        s.push('}');
-    }
-    s.push_str("]}\n");
-    s
-}
-
-/// The decision on the marks, without the file: the codes of steps 4 and 5, and the new list when it changed.
+/// The decision on the marks, without the file: the codes of steps 4 and 5, and the new list when it changed
+/// ([`crate::marke_regel::entscheiden_mit`] in the Unix spelling).
 ///
 /// # Errors
 /// `lauf.ordner_anderer_kunde`, `lauf.ordner_hoeher_markiert`, or `lauf.ordner_marke_kaputt` when the class of the
 /// route is unknown or the list is full; `lauf.intern` when `zufall` gives no new key. A new mark gets a key from
 /// `zufall`, drawn again while another mark of the file carries it.
 pub fn entscheiden(
-    mut marken: Vec<Marke>,
+    marken: Vec<Marke>,
     anfrage: Anfrage<'_>,
     klassen: &[String],
     zufall: &mut dyn FnMut() -> Option<String>,
 ) -> Result<Option<Vec<Marke>>, Fehler> {
-    let route = rang(klassen, anfrage.klasse).ok_or(Fehler::OrdnerMarkeKaputt)?;
-    let verwandte: Vec<&Marke> = marken
-        .iter()
-        .filter(|m| verwandt(&m.ordner, anfrage.ordner))
-        .collect();
-    if verwandte
-        .iter()
-        .any(|m| m.kunde.as_deref() != anfrage.kunde)
-    {
-        return Err(Fehler::OrdnerAndererKunde);
-    }
-    let hoechste = verwandte
-        .iter()
-        .filter_map(|m| rang(klassen, &m.klasse_hoch))
-        .max();
-    if hoechste.is_some_and(|h| route < h) {
-        return Err(Fehler::OrdnerHoeherMarkiert);
-    }
-    if let Some(m) = marken.iter_mut().find(|m| m.ordner == anfrage.ordner) {
-        let alt = rang(klassen, &m.klasse_hoch).ok_or(Fehler::OrdnerMarkeKaputt)?;
-        if route <= alt {
-            return Ok(None);
-        }
-        anfrage.klasse.clone_into(&mut m.klasse_hoch);
-        return Ok(Some(marken));
-    }
-    if marken.len() >= ANZAHL_MAX {
-        return Err(Fehler::OrdnerMarkeKaputt);
-    }
-    let kennung = (0..ZUEGE_MAX)
-        .filter_map(|_| zufall())
-        .find(|k| start::ist_marken_kennung(k) && marken.iter().all(|m| &m.kennung != k))
-        .ok_or(Fehler::Intern)?;
-    marken.push(Marke {
-        ordner: anfrage.ordner.to_owned(),
-        kennung,
-        kunde: anfrage.kunde.map(str::to_owned),
-        klasse_hoch: anfrage.klasse.to_owned(),
-    });
-    Ok(Some(marken))
+    crate::marke_regel::entscheiden_mit(marken, anfrage, klassen, zufall, Schreibung::Unix)
 }
 
 fn kaputt<T>(_: T) -> Fehler {

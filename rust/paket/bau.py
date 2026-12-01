@@ -12,7 +12,7 @@ Subcommands:
   stufen   --rust DIR --bindir DIR [--bindir-statisch DIR] --stufe DIR --ausgabe DIR --version A.B.C [--geruest] [--merkmal NAME ...]
   fremd    --rust DIR [--plattform P]        check the delivered foreign files (source `fremd:`) against the licence list and the register; exit 65 if red
   lieferliste --rust DIR [--plattform P]     check the exclusion list (and for windows-x64 the LocalDumps list) against the positive list; exit 65 if red
-  crt      FILE ...                          check that no Windows program imports a DLL of the C runtime (+crt-static); exit 65 if red
+  crt      FILE ...                          check that every Windows program imports VCRUNTIME140.dll and only DLLs of the CRT merge module or of Windows; exit 65 if red
   version  --version A.B.C [--geruest]       print the version of the file name: A.B.C, with --geruest A.B.C~geruest
            stage the tree, check the lists, the profiles, the bill of materials and the manifest, write the control file
 """
@@ -850,7 +850,9 @@ AUSSCHLUSS_PFLICHT = {"windows-x64": ("*.pdb", "*.py", "*.pyc", "*.sh", "*.js", 
                                       "*.rlib", "*.toml", "tests/", "wix/", "bin/wix.exe", "bin/wb-attrappe.exe")}
 # Programs with a start check of the key LocalDumps (exit 5 without DumpCount 0 under the file name of the own program): the source
 # `bin:<crate>:<program>` of the positive list. Contracts: anmelden (OPEN 12 a), halter (2.2a, OPEN 37), modellweg (17a.2),
-# windows-einschluss ("Kernabbild unter Windows": wb-dienst, wb-bruecke).
+# windows-einschluss ("Kernabbild unter Windows": wb-dienst, wb-bruecke; confirmed by the decision of the orchestrator, 01.12.2026).
+# bin:plattform:wb-plattform is not here: its line in localdumps.txt sets DumpCount 0 without a start check, because the service holds no
+# secret today (decision of the orchestrator, 01.12.2026); the start check, and this entry, come with its first secret.
 LOCALDUMPS_PFLICHT = ("bin:anmelden:werkbank-anmelden", "bin:halter:werkbank-halter", "bin:modellweg:modellweg", "bin:dienst:wb-dienst",
                       "bin:bruecke:wb-bruecke")
 LOCALDUMPS_ZEILE = re.compile(r"^([a-z0-9][a-z0-9._-]{0,63}\.exe) ([a-z0-9._-]+(?:/[a-z0-9._-]+)*)$")
@@ -859,6 +861,24 @@ LOCALDUMPS_ZEILE = re.compile(r"^([a-z0-9][a-z0-9._-]{0,63}\.exe) ([a-z0-9._-]+(
 # key: a key below LocalDumps holds for every program of that file name on the machine.
 LOCALDUMPS_EXTERN_PFLICHT = ("copilot.exe",)
 LOCALDUMPS_VERBOTEN = ("node.exe",)
+# The merge module of the C runtime (contract, part B, "C-Laufzeit dynamisch mit Merge Module"): the MSI merges it unchanged; its files go
+# to the system folder of Windows, not below the product folder, so it is no line of the positive list but the one line of
+# paket/windows-x64/merge-module.txt: <name> <package id> <package version> <sha256 of the package> <path in the package> <sha256 of the msm>.
+MERGE_MODUL_NAME = "Microsoft_VC143_CRT_x64.msm"
+MERGE_MODUL_ZEILE = re.compile(r"^(\S+) ([A-Za-z0-9.]+) ([0-9]+(?:\.[0-9]+){2,3}) ([0-9a-f]{64}) ((?:[A-Za-z0-9._-]+/)+(\S+)) ([0-9a-f]{64})$")
+
+
+def merge_modul_pruefen(text):
+    """Problems of the list of the merge module: (code, reason, detail); codes mergemodul_form, mergemodul_name."""
+    zeilen = [z for z in text.split("\n") if z.strip() and not z.startswith("#")]
+    if len(zeilen) != 1:
+        return [("mergemodul_form", "Die Liste des Merge Modules hat nicht genau eine Zeile", f"{len(zeilen)} Zeilen")]
+    m = MERGE_MODUL_ZEILE.match(zeilen[0])
+    if not m:
+        return [("mergemodul_form", "Zeile des Merge Modules hat falsche Form", zeilen[0])]
+    if m.group(1) != MERGE_MODUL_NAME or m.group(6) != MERGE_MODUL_NAME or not m.group(5).endswith("/MergeModules/" + MERGE_MODUL_NAME):
+        return [("mergemodul_name", f"Das Merge Module ist nicht {MERGE_MODUL_NAME} aus einem Ordner MergeModules", zeilen[0])]
+    return []
 
 
 def positiv_zeilen(text):
@@ -918,7 +938,8 @@ def localdumps_pruefen(text, positiv):
 def lieferliste_pruefen(rust, plattform="windows-x64"):
     """All problems of the exclusion list and of the LocalDumps list of a platform against its positive list. Empty: green.
     Codes: liste_fehlt, ausschluss_fehlt, ausschluss_form, ausnahme_ohne_ordner, ausschluss_pflicht, ausschluss_getroffen, localdumps_fehlt, localdumps_form,
-    localdumps_name, localdumps_ohne_ziel, localdumps_mehrdeutig, localdumps_doppelt, localdumps_pflicht, localdumps_extern, localdumps_verboten."""
+    localdumps_name, localdumps_ohne_ziel, localdumps_mehrdeutig, localdumps_doppelt, localdumps_pflicht, localdumps_extern, localdumps_verboten,
+    mergemodul_fehlt, mergemodul_form, mergemodul_name."""
     kern = os.path.join(rust, "paket", plattform)
     text = fremd_lesen_datei(os.path.join(kern, "lieferumfang.txt"))
     if text is None:
@@ -958,6 +979,11 @@ def lieferliste_pruefen(rust, plattform="windows-x64"):
             probleme.append(("localdumps_fehlt", "LocalDumps-Liste fehlt", f"paket/{plattform}/localdumps.txt"))
         else:
             probleme += localdumps_pruefen(l_text, positiv)
+        m_text = fremd_lesen_datei(os.path.join(kern, "merge-module.txt"))
+        if m_text is None:
+            probleme.append(("mergemodul_fehlt", "Liste des Merge Modules fehlt", f"paket/{plattform}/merge-module.txt"))
+        else:
+            probleme += merge_modul_pruefen(m_text)
     return probleme
 
 
@@ -975,10 +1001,23 @@ def befehl_lieferliste(a):
 
 
 # ---------------------------------------------------------------------------------------------------- C runtime of the Windows programs
-# Contract rust/spec/paket, part B, "C-Laufzeit statisch" (decision of the orchestrator, 01.12.2026): every program of the Windows package
-# is built with `-C target-feature=+crt-static` for x86_64-pc-windows-msvc and imports no DLL of the Visual C++ runtime or of the
-# dynamic universal CRT. The check reads the import table and the delay import table of a PE32+ file.
-CRT_DLL = re.compile(r"^(vcruntime[0-9_]*|msvcp[0-9_]*|msvcr[0-9]+|ucrtbase[a-z]*|concrt[0-9]+|vccorlib[0-9]+|api-ms-win-crt-[a-z0-9-]+)\.dll$")
+# Contract rust/spec/paket, part B, "C-Laufzeit dynamisch mit Merge Module" (decision of the orchestrator, 01.12.2026, option B): every
+# program of the Windows package binds the C runtime dynamically and imports VCRUNTIME140.dll; the MSI brings the runtime as the unchanged
+# merge module Microsoft_VC143_CRT_x64.msm. A program may import only the DLLs of that merge module and DLLs of Windows itself; any other
+# DLL is red. The check reads the import table and the delay import table of a PE32+ file.
+CRT_PFLICHT = "vcruntime140.dll"
+# the amd64 DLLs of Microsoft_VC143_CRT_x64.msm 14.44.35211 (measured from its CAB, contract: "Herkunft des Merge Modules")
+CRT_MSM_DLL = frozenset((
+    "concrt140.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_atomic_wait.dll", "msvcp140_codecvt_ids.dll",
+    "vccorlib140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcruntime140_threads.dll",
+))
+# DLLs of Windows itself that the programs import (measured on the msvc build with llvm-objdump -p); the universal CRT (ucrtbase.dll and
+# its API sets api-ms-win-crt-*) is part of Windows 10 and later. A new DLL comes into this list with its measurement, not by pattern.
+SYSTEM_DLL = frozenset((
+    "advapi32.dll", "bcrypt.dll", "bcryptprimitives.dll", "combase.dll", "crypt32.dll", "iphlpapi.dll", "kernel32.dll", "kernelbase.dll",
+    "ntdll.dll", "secur32.dll", "shell32.dll", "ucrtbase.dll", "userenv.dll", "ws2_32.dll",
+))
+API_SET = re.compile(r"^(api|ext)-ms-win-[a-z0-9-]+\.dll$")
 
 
 def pe_importe(roh):
@@ -1038,7 +1077,8 @@ def pe_importe(roh):
 
 
 def crt_pruefen(pfade):
-    """Problems of the C runtime of the programs `pfade`: crt_pe_form (no readable PE32+), crt_dynamisch (a DLL of the runtime)."""
+    """Problems of the C runtime of the programs `pfade`: crt_pe_form (no readable PE32+), crt_ohne_vcruntime (VCRUNTIME140.dll is not
+    imported, so the runtime is bound statically), crt_fremd_dll (a DLL neither of the merge module nor of Windows)."""
     probleme = []
     for pfad in pfade:
         try:
@@ -1047,9 +1087,12 @@ def crt_pruefen(pfade):
         except (OSError, ValueError) as e:
             probleme.append(("crt_pe_form", "Programm ist keine lesbare PE32+-Datei", f"{pfad}: {e}"))
             continue
+        if CRT_PFLICHT not in namen:
+            probleme.append(("crt_ohne_vcruntime", "Programm importiert VCRUNTIME140.dll nicht (C-Laufzeit statisch?)", pfad))
         for n in namen:
-            if CRT_DLL.match(n):
-                probleme.append(("crt_dynamisch", "Programm laedt die C-Laufzeit als DLL (+crt-static fehlt)", f"{pfad}: {n}"))
+            if n not in CRT_MSM_DLL and n not in SYSTEM_DLL and not API_SET.match(n):
+                probleme.append(("crt_fremd_dll", "Programm laedt eine DLL, die weder aus dem Merge Module noch aus Windows kommt",
+                                 f"{pfad}: {n}"))
     return probleme
 
 

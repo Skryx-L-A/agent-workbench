@@ -1,6 +1,7 @@
 //! "Lauf starten" under Windows (contract 1, "Plattformen in Fassung 1"): the order of [`crate::ablauf_win`] against the system
-//! [`Echt`], whose every call goes through `winsys`. Steps 0 to 2 run; the start ends at the first step whose Windows form is
-//! missing ([`crate::plattform::luecke`]). This program makes no file and no folder of its own and starts no child.
+//! [`Echt`], whose every call goes through `winsys` (step 4b through `modellwahl`). Steps 0 to 6b run; the start ends at the
+//! first step whose Windows form is missing, step 6c ([`crate::plattform::luecke`]). The only files of its own are those of the
+//! folder mark of step 5b; this program makes no folder of its own and starts no child.
 //!
 //! Each step lays its calls of the system into functions of its own below [`Echt`], in a section of its own before the tests,
 //! so that steps built side by side touch different places.
@@ -35,6 +36,36 @@ impl WinSystem for Echt {
 
     fn startdatei_oeffnen(&self, pfad: &Path) -> Result<std::fs::File, Oeffnen> {
         startdatei_oeffnen(pfad)
+    }
+
+    fn programmdaten(&self) -> Option<String> {
+        programmdaten()
+    }
+
+    fn eigene_sid(&self) -> Option<String> {
+        eigene_sid()
+    }
+
+    fn verwaltet_oeffnen(&self, pfad: &Path, leser: &str) -> Result<std::fs::File, Oeffnen> {
+        verwaltet_oeffnen(pfad, leser)
+    }
+
+    fn einstellungen_oeffnen(&self, pfad: &Path) -> Option<std::fs::File> {
+        einstellungen_oeffnen(pfad)
+    }
+
+    fn jetzt_ms(&self) -> Option<i64> {
+        jetzt_ms()
+    }
+
+    fn modellliste(
+        &self,
+        harness: &str,
+        route: &einstellungen::Route,
+        schluessel: Option<&Path>,
+        jetzt_ms: i64,
+    ) -> Option<modellwahl::Liste> {
+        modellliste(harness, route, schluessel, jetzt_ms)
     }
 }
 
@@ -72,6 +103,263 @@ fn oeffnen_von(f: winsys::Fehler) -> Oeffnen {
         winsys::Fehler::Form => Oeffnen::Form,
         winsys::Fehler::Fehlt => Oeffnen::Fehlt,
         _ => Oeffnen::Os,
+    }
+}
+
+// ---- Step 3: the own configuration, the settings file and the default of the firm ------------------------------------------
+
+/// Step 3: `%ProgramData%` from `SHGetKnownFolderPath` (`winsys::programmdaten`), never from the environment.
+fn programmdaten() -> Option<String> {
+    winsys::programmdaten()
+        .ok()?
+        .into_os_string()
+        .into_string()
+        .ok()
+}
+
+/// Step 3: the text of the own SID (`TokenUser` of the token of the process).
+fn eigene_sid() -> Option<String> {
+    winsys::eigene_sid().ok().map(|s| s.text())
+}
+
+/// Step 3 and step 4a: a file kept by the administrators that the person `leser` only reads (`winsys::verwaltet_oeffnen` with
+/// `Art::Datei`). A `leser` without the form of a SID is an error of the system.
+fn verwaltet_oeffnen(pfad: &Path, leser: &str) -> Result<std::fs::File, Oeffnen> {
+    let leser = winsys::Sid::aus_text(leser).map_err(|_| Oeffnen::Os)?;
+    winsys::verwaltet_oeffnen(pfad, winsys::Art::Datei, &leser).map_err(oeffnen_von)
+}
+
+/// Step 3: the settings file, opened like under Unix (`ablauf.rs`, `einstellungen_lesen`).
+fn einstellungen_oeffnen(pfad: &Path) -> Option<std::fs::File> {
+    std::fs::File::open(pfad).ok()
+}
+
+// ---- Step 4b: the clock and the model list of a worker ---------------------------------------------------------------------
+
+/// Step 4b: the system clock in milliseconds since 1970, as under Unix (`ablauf.rs`, `jetzt_ms`).
+fn jetzt_ms() -> Option<i64> {
+    let d = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    i64::try_from(d.as_millis()).ok()
+}
+
+/// Step 4b: the list of the harness in the Windows form of `modellwahl::liste_fuer` (for `copilot` the file of the holder below
+/// `%ProgramData%` with the reader rule of the own account; for `pi` and `opencode` the measurement of the local target).
+fn modellliste(
+    harness: &str,
+    route: &einstellungen::Route,
+    schluessel: Option<&Path>,
+    jetzt_ms: i64,
+) -> Option<modellwahl::Liste> {
+    modellwahl::liste_fuer(harness, route, schluessel, jetzt_ms)
+}
+
+// ---- Steps 5 to 5d: the working folder and the folder mark (`crate::ordnerschritte`, `crate::marke_win`) -----------------
+
+impl crate::ordnerschritte::OrdnerSystem for Echt {
+    type Griff = std::fs::File;
+    type Ablage = Ablage;
+
+    fn arbeitsordner_oeffnen(&self, pfad: &Path) -> Option<std::fs::File> {
+        winsys::ordner_oeffnen(pfad).ok()
+    }
+
+    fn nicht_umgelenkt(&self, pfad: &Path, griff: &std::fs::File) -> bool {
+        winsys::nicht_umgelenkt(pfad, griff).is_ok()
+    }
+
+    fn endpfad(&self, griff: &std::fs::File) -> Option<String> {
+        winsys::kanonisch(griff).ok()
+    }
+
+    fn ablage(&self, zustand: &Path) -> Option<Ablage> {
+        winsys::eigen_oeffnen(zustand, winsys::Art::Ordner, true)
+            .ok()
+            .map(|griff| Ablage {
+                ordner: zustand.to_path_buf(),
+                _griff: griff,
+            })
+    }
+
+    fn zufall(&self) -> Option<String> {
+        let mut b = [0u8; 16];
+        getrandom::fill(&mut b).ok()?;
+        Some(crate::marke_regel::hex(&b))
+    }
+}
+
+/// The state folder of the marks, held open by `winsys::eigen_oeffnen` (an own folder of the person, no reparse point); the
+/// handle shares no deletion, so the folder cannot be renamed or replaced while the mark is written. The files in it are own
+/// files of the person: opened with `winsys::eigen_oeffnen` and made with `winsys::eigen_anlegen` (a protected list of the
+/// person alone, never over an existing entry). A file that `std` made would take the entries of the folder and fail that
+/// check.
+#[derive(Debug)]
+pub struct Ablage {
+    ordner: std::path::PathBuf,
+    _griff: std::fs::File,
+}
+
+/// An error of `winsys` as an error of `std`: the order of the mark only tells "broken" from "missing" and "taken".
+fn io_von(f: winsys::Fehler) -> std::io::Error {
+    std::io::Error::other(f.text())
+}
+
+impl crate::marke_win::Ablage for Ablage {
+    fn sperrdatei(&self) -> std::io::Result<std::fs::File> {
+        let p = self.ordner.join(crate::marke_win::SPERR_DATEI);
+        match winsys::eigen_oeffnen(&p, winsys::Art::Datei, true) {
+            Err(winsys::Fehler::Fehlt) => match winsys::eigen_anlegen(&p, winsys::Art::Datei) {
+                // another start made it at the same moment
+                Err(winsys::Fehler::Besteht) => {
+                    winsys::eigen_oeffnen(&p, winsys::Art::Datei, true).map_err(io_von)
+                }
+                r => r.map_err(io_von),
+            },
+            r => r.map_err(io_von),
+        }
+    }
+
+    fn liste(&self) -> std::io::Result<Option<std::fs::File>> {
+        let p = self.ordner.join(crate::marke_win::MARKEN_DATEI);
+        match winsys::eigen_oeffnen(&p, winsys::Art::Datei, true) {
+            Ok(d) => Ok(Some(d)),
+            Err(winsys::Fehler::Fehlt) => Ok(None),
+            Err(f) => Err(io_von(f)),
+        }
+    }
+
+    fn anlegen(&self, name: &str) -> std::io::Result<Option<std::fs::File>> {
+        match winsys::eigen_anlegen(&self.ordner.join(name), winsys::Art::Datei) {
+            Ok(d) => Ok(Some(d)),
+            Err(winsys::Fehler::Besteht) => Ok(None),
+            Err(f) => Err(io_von(f)),
+        }
+    }
+
+    fn umbenennen(&self, name: &str) -> std::io::Result<()> {
+        std::fs::rename(
+            self.ordner.join(name),
+            self.ordner.join(crate::marke_win::MARKEN_DATEI),
+        )
+    }
+
+    fn weg(&self, name: &str) {
+        let _ = std::fs::remove_file(self.ordner.join(name));
+    }
+}
+
+// ---- Step 6a: the enclosure file -------------------------------------------------------------------------------------------
+
+impl einschluss::konfig_windows::Ordner for Echt {
+    type Griff = std::fs::File;
+
+    fn oeffnen(
+        &self,
+        pfad: &str,
+    ) -> Result<std::fs::File, einschluss::konfig_windows::OrdnerFehler> {
+        winsys::ordner_oeffnen(Path::new(pfad)).map_err(ordner_fehler_von)
+    }
+
+    fn nicht_umgelenkt(
+        &self,
+        pfad: &str,
+        griff: &std::fs::File,
+    ) -> Result<(), einschluss::konfig_windows::OrdnerFehler> {
+        winsys::nicht_umgelenkt(Path::new(pfad), griff).map_err(ordner_fehler_von)
+    }
+}
+
+impl crate::einschlussdatei::EinschlussSystem for Echt {
+    type Einschluss = std::fs::File;
+
+    fn einschluss_oeffnen(&self) -> Result<std::fs::File, crate::einschlussdatei::Grund> {
+        einschluss_oeffnen()
+    }
+
+    fn wurzeln(
+        &self,
+    ) -> Result<einschluss::konfig_windows::Wurzeln, crate::einschlussdatei::Grund> {
+        geschuetzte_wurzeln()
+    }
+}
+
+/// Stages 12 and 13 for an error of `winsys`: a missing entry or one that is no folder is stage 12, a redirection stage 13,
+/// every other error one of the system (fail closed).
+fn ordner_fehler_von(f: winsys::Fehler) -> einschluss::konfig_windows::OrdnerFehler {
+    use einschluss::konfig_windows::OrdnerFehler;
+    match f {
+        winsys::Fehler::Fehlt | winsys::Fehler::Art => OrdnerFehler::Fehlt,
+        winsys::Fehler::Umgelenkt => OrdnerFehler::Umgelenkt,
+        _ => OrdnerFehler::System,
+    }
+}
+
+/// Step 6a: the enclosure file of the person at `%ProgramData%\agent-workbench\lauf\<own SID>\einschluss.json` (F1), opened with
+/// `winsys::verwaltet_oeffnen` and the own SID as the reader: kept by the administrators, not redirected, the person reads only.
+fn einschluss_oeffnen() -> Result<std::fs::File, crate::einschlussdatei::Grund> {
+    use crate::einschlussdatei::Grund;
+    let programmdaten = winsys::programmdaten().map_err(|_| Grund::Ort)?;
+    let programmdaten = programmdaten.to_str().ok_or(Grund::Ort)?;
+    let sid = winsys::eigene_sid().map_err(|_| Grund::Ort)?;
+    let pfad = crate::einschlussdatei::ort(programmdaten, &sid.text()).ok_or(Grund::Ort)?;
+    winsys::verwaltet_oeffnen(Path::new(&pfad), winsys::Art::Datei, &sid)
+        .map_err(|_| Grund::Oeffnen)
+}
+
+/// The protected folders of stage 11 as the system names them (`SHGetKnownFolderPath` by `winsys`, never from the environment).
+fn geschuetzte_wurzeln()
+-> Result<einschluss::konfig_windows::Wurzeln, crate::einschlussdatei::Grund> {
+    let text = |p: Result<std::path::PathBuf, winsys::Fehler>| {
+        p.ok()
+            .and_then(|p| p.to_str().map(str::to_owned))
+            .ok_or(crate::einschlussdatei::Grund::Wurzeln)
+    };
+    Ok(einschluss::konfig_windows::Wurzeln {
+        profilordner: text(winsys::profilordner())?,
+        windows_ordner: text(winsys::windows_ordner())?,
+        programme_ordner: text(winsys::programme_ordner())?,
+    })
+}
+
+// ---- Step 6b: the working folder against the project roots and the data folders (`crate::arbeitsordner_win`) ------------
+
+impl crate::arbeitsordner_win::ArbeitsordnerSystem for Echt {
+    fn gleich_ordinal(&self, a: &str, b: &str) -> bool {
+        winsys::pfad_gleich_ordinal(a, b)
+    }
+
+    fn datenordner(&self) -> Result<[String; 2], crate::datenordner::DatenordnerFehler> {
+        crate::datenordner::datenordner()
+    }
+
+    fn schluessel(&self, griff: &std::fs::File) -> Option<String> {
+        winsys::ordner_schluessel_von(griff).ok()
+    }
+}
+
+#[cfg(test)]
+mod tests_6a {
+    use einschluss::konfig_windows::OrdnerFehler;
+
+    use super::ordner_fehler_von;
+
+    /// Every error of `winsys` has its answer for stages 12 and 13.
+    #[test]
+    fn every_error_of_winsys_has_its_stage() {
+        use winsys::Fehler as W;
+        for (w, o) in [
+            (W::Fehlt, OrdnerFehler::Fehlt),
+            (W::Art, OrdnerFehler::Fehlt),
+            (W::Umgelenkt, OrdnerFehler::Umgelenkt),
+            (W::Form, OrdnerFehler::System),
+            (W::Fremd, OrdnerFehler::System),
+            (W::Offen, OrdnerFehler::System),
+            (W::Os(5), OrdnerFehler::System),
+            (W::System, OrdnerFehler::System),
+        ] {
+            assert_eq!(ordner_fehler_von(w), o, "{w:?}");
+        }
     }
 }
 

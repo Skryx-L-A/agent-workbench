@@ -4816,9 +4816,11 @@ class Lieferliste(unittest.TestCase):
         shutil.copy(os.path.join(RUST, "spec", "paket", "referenz.py"), os.path.join(self.rust, "spec", "paket"))
         self.ausschluss = lesen(os.path.join(HIER, "windows-x64", "ausschluss.txt"))
         self.localdumps = lesen(os.path.join(HIER, "windows-x64", "localdumps.txt"))
+        self.merge_modul = lesen(os.path.join(HIER, "windows-x64", "merge-module.txt"))
         self.schreiben("lieferumfang.txt", self.LISTE)
         self.schreiben("ausschluss.txt", self.ausschluss)
         self.schreiben("localdumps.txt", self.localdumps)
+        self.schreiben("merge-module.txt", self.merge_modul)
 
     def tearDown(self):
         shutil.rmtree(self.wurzel, ignore_errors=True)
@@ -4830,16 +4832,34 @@ class Lieferliste(unittest.TestCase):
         self.schreiben("lieferumfang.txt", self.LISTE)
         self.schreiben("ausschluss.txt", self.ausschluss)
         self.schreiben("localdumps.txt", self.localdumps)
+        self.schreiben("merge-module.txt", self.merge_modul)
         self.assertEqual(self.bau.lieferliste_pruefen(self.rust), [], "counter-case: the start state")
 
     def test_the_start_state_is_green(self):
         self.assertEqual(self.bau.lieferliste_pruefen(self.rust), [])
 
     def test_missing_lists_are_red(self):
-        for name, code in (("ausschluss.txt", "ausschluss_fehlt"), ("localdumps.txt", "localdumps_fehlt"), ("lieferumfang.txt", "liste_fehlt")):
+        for name, code in (("ausschluss.txt", "ausschluss_fehlt"), ("localdumps.txt", "localdumps_fehlt"), ("lieferumfang.txt", "liste_fehlt"),
+                           ("merge-module.txt", "mergemodul_fehlt")):
             with self.subTest(name=name):
                 os.remove(os.path.join(self.rust, "paket", "windows-x64", name))
                 self.assertIn(code, self.codes())
+                self.gruen()
+
+    def test_the_list_of_the_merge_module_needs_one_line_of_the_crt_module(self):
+        zeile = next(z for z in self.merge_modul.split("\n") if z and not z.startswith("#"))
+        for text, code in (("# only a comment\n", "mergemodul_form"),
+                           (self.merge_modul + zeile + "\n", "mergemodul_form"),
+                           (self.merge_modul.replace(zeile, zeile.replace(" 14.44.35211 ", " neu ")), "mergemodul_form"),
+                           (self.merge_modul.replace(zeile, zeile[:-1]), "mergemodul_form"),
+                           (self.merge_modul.replace(zeile, zeile.replace(zeile.split()[3], zeile.split()[3].upper())), "mergemodul_form"),
+                           (self.merge_modul.replace("Microsoft_VC143_CRT_x64.msm", "Microsoft_VC143_MFC_x64.msm"), "mergemodul_name"),
+                           (self.merge_modul.replace("/MergeModules/", "/Andere/"), "mergemodul_name"),
+                           (self.merge_modul.replace(zeile, zeile.replace("Microsoft_VC143_CRT_x64.msm", "Microsoft_VC143_DebugCRT_x64.msm", 1)),
+                            "mergemodul_name")):
+            with self.subTest(text=text[-120:]):
+                self.schreiben("merge-module.txt", text)
+                self.assertEqual(self.codes(), [code])
                 self.gruen()
 
     def test_every_mandatory_pattern_is_needed(self):
@@ -4928,6 +4948,19 @@ class Lieferliste(unittest.TestCase):
                 self.assertEqual(self.codes(), ["localdumps_pflicht"])
         self.gruen()
 
+    def test_the_platform_service_has_a_key_without_a_start_check(self):
+        # decision of the orchestrator, 01.12.2026: wb-plattform.exe gets DumpCount 0, but no start check, because the service holds no
+        # secret today; its line is not mandatory, a wrong key for it is red like any other
+        self.assertNotIn("bin:plattform:wb-plattform", self.bau.LOCALDUMPS_PFLICHT)
+        self.assertIn("wb-plattform.exe bin/wb-plattform.exe\n", self.localdumps)
+        self.schreiben("localdumps.txt", self.localdumps.replace("wb-plattform.exe bin/wb-plattform.exe\n", ""))
+        self.assertEqual(self.codes(), [], "counter-case: without a start check its line is no duty")
+        for alt, neu in (("wb-plattform.exe bin/", "plattform.exe bin/"), ("wb-plattform.exe bin/wb-plattform.exe", "wb-plattform.exe bin/plattform.exe")):
+            with self.subTest(neu=neu):
+                self.schreiben("localdumps.txt", self.localdumps.replace(alt, neu))
+                self.assertIn("localdumps_name" if neu.startswith("plattform") else "localdumps_ohne_ziel", self.codes())
+        self.gruen()
+
     def test_the_program_of_copilot_that_holds_the_token_needs_its_extern_key(self):
         # OPEN 12 a of the contract anmelden, measured in the VM: copilot.cmd -> node.exe -> copilot.exe; copilot.exe holds the token
         self.schreiben("localdumps.txt", self.localdumps.replace("copilot.exe extern\n", ""))
@@ -4975,10 +5008,13 @@ class LieferlisteEcht(unittest.TestCase):
     def test_the_check_is_green_on_the_real_files(self):
         self.assertEqual(self.bau.lieferliste_pruefen(RUST), [])
 
-    def test_the_keys_name_the_five_programs_with_a_start_check(self):
+    def test_the_keys_name_the_five_programs_with_a_start_check_and_the_platform_service(self):
         zeilen = [z.split() for z in lesen(os.path.join(self.WINDOWS, "localdumps.txt")).split("\n") if z and not z.startswith("#")]
-        self.assertEqual(sorted(z[0] for z in zeilen), ["copilot.exe", "modellweg.exe", "wb-bruecke.exe", "wb-dienst.exe", "wb-halter.exe", "werkbank-anmelden.exe"])
+        self.assertEqual(sorted(z[0] for z in zeilen), ["copilot.exe", "modellweg.exe", "wb-bruecke.exe", "wb-dienst.exe", "wb-halter.exe",
+                                                        "wb-plattform.exe", "werkbank-anmelden.exe"])
         self.assertIn(["wb-halter.exe", "lib/wb-halter.exe"], zeilen)
+        self.assertIn(["wb-plattform.exe", "bin/wb-plattform.exe"], zeilen, "decision of the orchestrator, 01.12.2026: DumpCount 0, no start check")
+        self.assertEqual(len(self.bau.LOCALDUMPS_PFLICHT), 5)
         self.assertIn(["copilot.exe", "extern"], zeilen, "copilot.exe holds the token of copilot (measured in the VM); no start check")
         self.assertNotIn("node.exe", [z[0] for z in zeilen])
 
@@ -5031,12 +5067,19 @@ def pe(dlls=(), verzoegert=(), magie=0x20B):
     return kopf + bytes(roh_ort - len(kopf)) + daten
 
 
-class CrtStatisch(unittest.TestCase):
-    """The checker `bau.py crt` (contract paket, part B, "C-Laufzeit statisch"; decision of the orchestrator, 01.12.2026, item 6) on small
-    synthetic PE32+ files: a program that imports a DLL of the C runtime is red, one with only DLLs of Windows itself is green."""
+class CrtMergeModule(unittest.TestCase):
+    """The checker `bau.py crt` (contract paket, part B, "C-Laufzeit dynamisch mit Merge Module"; decision of the orchestrator,
+    01.12.2026, option B) on small synthetic PE32+ files: a program that imports VCRUNTIME140.dll and only DLLs of the merge module or of
+    Windows is green; one without VCRUNTIME140.dll (static runtime) or with any other DLL is red."""
 
     WINDOWS_EIGEN = ("KERNEL32.dll", "ntdll.dll", "ADVAPI32.dll", "USERENV.dll", "WS2_32.dll", "bcryptprimitives.dll", "CRYPT32.dll",
                      "api-ms-win-core-synch-l1-2-0.dll")
+    # the imports of the program wb-plattform of the measured msvc build (dynamic runtime)
+    GEMESSEN = ("ADVAPI32.dll", "IPHLPAPI.DLL", "KERNEL32.dll", "USERENV.dll", "VCRUNTIME140.dll", "api-ms-win-core-synch-l1-2-0.dll",
+                "api-ms-win-crt-heap-l1-1-0.dll", "api-ms-win-crt-locale-l1-1-0.dll", "api-ms-win-crt-math-l1-1-0.dll",
+                "api-ms-win-crt-runtime-l1-1-0.dll", "api-ms-win-crt-stdio-l1-1-0.dll", "api-ms-win-crt-string-l1-1-0.dll", "bcrypt.dll",
+                "kernelbase.dll", "ntdll.dll")
+    DYNAMISCH = WINDOWS_EIGEN + ("VCRUNTIME140.dll",)
 
     @classmethod
     def setUpClass(cls):
@@ -5058,15 +5101,39 @@ class CrtStatisch(unittest.TestCase):
         self.assertEqual(self.bau.pe_importe(pe(["KERNEL32.dll", "ntdll.dll"], ["SHELL32.dll"])), ["kernel32.dll", "ntdll.dll", "shell32.dll"])
         self.assertEqual(self.bau.pe_importe(pe()), [])
 
-    def test_only_dlls_of_windows_is_green(self):
-        self.assertEqual(self.bau.crt_pruefen([self.datei(pe(self.WINDOWS_EIGEN))]), [])
+    def test_vcruntime_with_dlls_of_windows_is_green(self):
+        self.assertEqual(self.bau.crt_pruefen([self.datei(pe(self.DYNAMISCH))]), [])
+        self.assertEqual(self.bau.crt_pruefen([self.datei(pe(self.GEMESSEN))]), [], "the measured imports of a real program")
 
-    def test_a_dll_of_the_c_runtime_is_red(self):
-        for dll in ("VCRUNTIME140.dll", "vcruntime140_1.dll", "MSVCP140.dll", "ucrtbase.dll", "api-ms-win-crt-runtime-l1-1-0.dll",
-                    "api-ms-win-crt-heap-l1-1-0.dll", "msvcr120.dll"):
+    def test_every_dll_of_the_merge_module_and_the_universal_crt_is_green(self):
+        for dll in ("vcruntime140_1.dll", "MSVCP140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_atomic_wait.dll",
+                    "msvcp140_codecvt_ids.dll", "concrt140.dll", "vccorlib140.dll", "vcruntime140_threads.dll", "ucrtbase.dll",
+                    "api-ms-win-crt-runtime-l1-1-0.dll", "api-ms-win-crt-time-l1-1-0.dll"):
             with self.subTest(dll=dll):
-                self.assertEqual([p[0] for p in self.bau.crt_pruefen([self.datei(pe(list(self.WINDOWS_EIGEN) + [dll]))])], ["crt_dynamisch"])
-                self.assertEqual([p[0] for p in self.bau.crt_pruefen([self.datei(pe(self.WINDOWS_EIGEN, [dll]))])], ["crt_dynamisch"], "delay import")
+                self.assertEqual(self.bau.crt_pruefen([self.datei(pe(self.DYNAMISCH + (dll,)))]), [])
+                self.assertEqual(self.bau.crt_pruefen([self.datei(pe(self.DYNAMISCH, [dll]))]), [], "delay import")
+
+    def test_only_dlls_of_windows_without_vcruntime_is_red(self):
+        # the static runtime (+crt-static, the old rule): no VCRUNTIME140.dll in the imports
+        self.assertEqual([p[0] for p in self.bau.crt_pruefen([self.datei(pe(self.WINDOWS_EIGEN))])], ["crt_ohne_vcruntime"])
+        self.assertEqual([p[0] for p in self.bau.crt_pruefen([self.datei(pe())])], ["crt_ohne_vcruntime"])
+        self.assertEqual(self.bau.crt_pruefen([self.datei(pe(self.WINDOWS_EIGEN, ["VCRUNTIME140.dll"]))]), [],
+                         "counter-case: as delay import it counts as well")
+
+    def test_a_dll_neither_of_the_merge_module_nor_of_windows_is_red(self):
+        for dll in ("msvcr120.dll", "msvcp120.dll", "vcruntime140d.dll", "ucrtbased.dll", "mfc140u.dll", "vcomp140.dll", "libssl-3-x64.dll",
+                    "sqlite3.dll", "kernel32x.dll", "api-ms-win.dll"):
+            with self.subTest(dll=dll):
+                self.assertEqual([p[0] for p in self.bau.crt_pruefen([self.datei(pe(self.DYNAMISCH + (dll,)))])], ["crt_fremd_dll"])
+                self.assertEqual([p[0] for p in self.bau.crt_pruefen([self.datei(pe(self.DYNAMISCH, [dll]))])], ["crt_fremd_dll"], "delay import")
+
+    def test_the_lists_hold_the_measured_merge_module_and_no_foreign_runtime(self):
+        self.assertEqual(len(self.bau.CRT_MSM_DLL), 10)
+        self.assertIn(self.bau.CRT_PFLICHT, self.bau.CRT_MSM_DLL)
+        self.assertFalse(self.bau.CRT_MSM_DLL & self.bau.SYSTEM_DLL)
+        for n in self.bau.CRT_MSM_DLL | self.bau.SYSTEM_DLL:
+            self.assertEqual(n, n.lower())
+            self.assertFalse(n.endswith("d.dll") and n[:-5] + ".dll" in self.bau.CRT_MSM_DLL, n)
 
     def test_a_file_that_is_no_pe32_plus_is_red(self):
         for roh in (b"\x7fELF" + bytes(200), pe(["KERNEL32.dll"], magie=0x10B), pe(["KERNEL32.dll"])[:0x210], b"MZ"):
@@ -5075,11 +5142,15 @@ class CrtStatisch(unittest.TestCase):
         self.assertEqual([p[0] for p in self.bau.crt_pruefen([os.path.join(self.ordner, "fehlt.exe")])], ["crt_pe_form"])
 
     def test_the_command_ends_with_65_or_0(self):
-        rot = self.datei(pe(["VCRUNTIME140.dll"]), "rot.exe")
-        gruen = self.datei(pe(["KERNEL32.dll"]), "gruen.exe")
+        rot = self.datei(pe(["KERNEL32.dll"]), "rot.exe")
+        fremd = self.datei(pe(["KERNEL32.dll", "VCRUNTIME140.dll", "msvcr120.dll"]), "fremd.exe")
+        gruen = self.datei(pe(["KERNEL32.dll", "VCRUNTIME140.dll"]), "gruen.exe")
         r = subprocess.run([sys.executable, "-I", "-B", BAU, "crt", gruen, rot], capture_output=True, text=True, check=False)
         self.assertEqual(r.returncode, 65)
-        self.assertTrue(r.stderr.startswith("paket.crt_dynamisch: "), r.stderr)
+        self.assertTrue(r.stderr.startswith("paket.crt_ohne_vcruntime: "), r.stderr)
+        r = subprocess.run([sys.executable, "-I", "-B", BAU, "crt", fremd, gruen], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 65)
+        self.assertTrue(r.stderr.startswith("paket.crt_fremd_dll: "), r.stderr)
         r = subprocess.run([sys.executable, "-I", "-B", BAU, "crt", gruen], capture_output=True, text=True, check=False)
         self.assertEqual((r.returncode, r.stdout), (0, "crt: gruen\n"), r.stderr)
 
@@ -5110,6 +5181,7 @@ class PaketTor(unittest.TestCase):
         # the checker `lieferliste` of the same gate: the real exclusion list, a LocalDumps list without lines (no program with a start
         # check in this list) and the reference of the contract
         shutil.copy(os.path.join(HIER, "windows-x64", "ausschluss.txt"), os.path.join(self.rust, "paket", "windows-x64"))
+        shutil.copy(os.path.join(HIER, "windows-x64", "merge-module.txt"), os.path.join(self.rust, "paket", "windows-x64"))
         self.schreiben("paket/windows-x64/localdumps.txt", "# no program of the workbench with a start check\ncopilot.exe extern\n")
         os.makedirs(os.path.join(self.rust, "spec", "paket"))
         shutil.copy(os.path.join(RUST, "spec", "paket", "referenz.py"), os.path.join(self.rust, "spec", "paket"))

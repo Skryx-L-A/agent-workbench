@@ -1,0 +1,315 @@
+//! Tests of the pure parts of step 3: the Windows form of the own configuration (every key, every path), the place under
+//! Windows and the limits.
+
+use std::io::Cursor;
+use std::path::PathBuf;
+
+use super::*;
+
+/// The keys of the own configuration with a valid Windows value each, in JSON.
+const FELDER: [(&str, &str); 15] = [
+    ("fassung", "1"),
+    (
+        "einstellungen",
+        r#""C:\\heim\\beispiel\\AppData\\Local\\agent-workbench\\einstellungen.json""#,
+    ),
+    ("vault", r#""C:\\heim\\beispiel\\vault""#),
+    (
+        "protokoll",
+        r#""C:\\heim\\beispiel\\AppData\\Local\\agent-workbench\\protokoll""#,
+    ),
+    (
+        "zustand",
+        r#""C:\\heim\\beispiel\\AppData\\Local\\agent-workbench\\zustand""#,
+    ),
+    (
+        "laufzeit",
+        r#""C:\\heim\\beispiel\\AppData\\Local\\agent-workbench\\laufzeit""#,
+    ),
+    (
+        "sitzungen",
+        r#""C:\\heim\\beispiel\\AppData\\Local\\agent-workbench\\sitzungen""#,
+    ),
+    (
+        "gespraeche",
+        r#""C:\\heim\\beispiel\\AppData\\Local\\agent-workbench\\gespraeche""#,
+    ),
+    ("heim", r#""C:\\heim\\beispiel""#),
+    ("path", r#""C:\\Windows\\System32;C:\\Windows""#),
+    (
+        "programme",
+        r#"{"rangkern":"C:\\Programme\\Werkbank\\rangkern.exe","modellweg":"C:\\Programme\\Werkbank\\werkbank-modellweg.exe","kind":"C:\\Programme\\Werkbank\\werkbank-lauf-kind.exe","such_mcp":"C:\\Programme\\Werkbank\\such-mcp.exe","weiter":"C:\\Programme\\Werkbank\\einschluss-weiter.exe"}"#,
+    ),
+    (
+        "harness",
+        r#"{"pi":"C:\\Programme\\Werkbank\\pi\\cli.js","copilot":"C:\\Programme\\Werkbank\\copilot.exe"}"#,
+    ),
+    ("programmordner", r#"["C:\\Programme\\Werkbank"]"#),
+    (
+        "schluessel",
+        r#"{"lokal":"C:\\heim\\beispiel\\AppData\\Local\\agent-workbench\\k\\lokal"}"#,
+    ),
+    ("ca_zulassung", r#""offen""#),
+];
+
+/// The text of [`FELDER`] without the key `ohne`, with the value of `ersatz` for its key and with the extra pair `dazu`.
+fn text(ohne: Option<&str>, ersatz: Option<(&str, &str)>, dazu: Option<(&str, &str)>) -> String {
+    let mut teile: Vec<String> = FELDER
+        .iter()
+        .filter(|(k, _)| Some(*k) != ohne)
+        .map(|(k, v)| {
+            let v = match ersatz {
+                Some((e, w)) if e == *k => w,
+                _ => v,
+            };
+            format!("\"{k}\":{v}")
+        })
+        .collect();
+    if let Some((k, v)) = dazu {
+        teile.push(format!("\"{k}\":{v}"));
+    }
+    format!("{{{}}}", teile.join(","))
+}
+
+fn gut() -> String {
+    text(None, None, None)
+}
+
+#[test]
+fn a_valid_windows_configuration_is_read_into_its_fields() {
+    let k = lesen_text_windows(gut().as_bytes()).expect("valid");
+    assert_eq!(
+        k.einstellungen,
+        PathBuf::from(r"C:\heim\beispiel\AppData\Local\agent-workbench\einstellungen.json")
+    );
+    assert_eq!(k.heim, PathBuf::from(r"C:\heim\beispiel"));
+    assert_eq!(
+        k.programme.kind,
+        PathBuf::from(r"C:\Programme\Werkbank\werkbank-lauf-kind.exe")
+    );
+    assert_eq!(k.harness.len(), 2);
+    assert_eq!(k.programmordner, [PathBuf::from(r"C:\Programme\Werkbank")]);
+    assert_eq!(
+        k.schluessel.get("lokal"),
+        Some(&PathBuf::from(
+            r"C:\heim\beispiel\AppData\Local\agent-workbench\k\lokal"
+        ))
+    );
+    assert_eq!(k.path, r"C:\Windows\System32;C:\Windows");
+    assert_eq!(k.ca_zulassung, "offen");
+    assert_eq!(k.bwrap, None);
+    assert_eq!(k.ohne_fortsetzen, Vec::<String>::new());
+}
+
+#[test]
+fn every_missing_key_is_refused() {
+    for (k, _) in FELDER {
+        let t = text(Some(k), None, None);
+        assert_eq!(lesen_text_windows(t.as_bytes()), None, "{k}");
+    }
+    for p in ["rangkern", "modellweg", "kind", "such_mcp", "weiter"] {
+        let t = gut().replacen(&format!("\"{p}\":"), "\"anders\":", 1);
+        assert_ne!(t, gut(), "{p}");
+        assert_eq!(lesen_text_windows(t.as_bytes()), None, "programme.{p}");
+    }
+}
+
+#[test]
+fn every_unknown_key_is_refused() {
+    for dazu in [
+        ("unbekannt", "1"),
+        ("bwrap", r#""C:\\Programme\\bwrap.exe""#),
+        ("ohne_fortsetzen", "[]"),
+    ] {
+        let t = text(None, None, Some(dazu));
+        // the two keys of the test build are known only there
+        let erwartet = cfg!(feature = "pruefbau") && dazu.0 != "unbekannt";
+        assert_eq!(
+            lesen_text_windows(t.as_bytes()).is_some(),
+            erwartet,
+            "{dazu:?}"
+        );
+    }
+    let t = gut().replacen("\"weiter\":", "\"neu\":\"C:\\\\x\",\"weiter\":", 1);
+    assert_eq!(lesen_text_windows(t.as_bytes()), None, "programme.neu");
+}
+
+/// A path without the Windows form, in every key that holds a path.
+const SCHLECHTE_PFADE: [&str; 9] = [
+    r#""/srv/beispiel/e.json""#,
+    r#""\\\\server\\freigabe\\e.json""#,
+    r#""\\\\?\\C:\\heim\\e.json""#,
+    r#""C:\\""#,
+    r#""C:heim""#,
+    r#""heim\\relativ""#,
+    r#""C:\\heim\\..\\e.json""#,
+    r#""C:\\heim\\datei:strom""#,
+    r#""C:\\heim\\""#,
+];
+
+#[test]
+fn every_path_without_the_windows_form_is_refused() {
+    let pfadschluessel = [
+        "einstellungen",
+        "vault",
+        "protokoll",
+        "zustand",
+        "laufzeit",
+        "sitzungen",
+        "gespraeche",
+        "heim",
+    ];
+    for k in pfadschluessel {
+        for p in SCHLECHTE_PFADE {
+            let t = text(None, Some((k, p)), None);
+            assert_eq!(lesen_text_windows(t.as_bytes()), None, "{k} {p}");
+        }
+    }
+    for p in SCHLECHTE_PFADE {
+        for (k, v) in [
+            (
+                "programme",
+                format!(
+                    r#"{{"rangkern":{p},"modellweg":"C:\\m","kind":"C:\\k","such_mcp":"C:\\s","weiter":"C:\\w"}}"#
+                ),
+            ),
+            ("harness", format!(r#"{{"pi":{p}}}"#)),
+            ("programmordner", format!("[{p}]")),
+            ("schluessel", format!(r#"{{"lokal":{p}}}"#)),
+        ] {
+            let t = text(None, Some((k, &v)), None);
+            assert_eq!(lesen_text_windows(t.as_bytes()), None, "{k} {p}");
+        }
+    }
+    // the counter probe: the same replacement with a Windows path is read
+    let t = text(None, Some(("programmordner", r#"["C:\\a","D:\\b"]"#)), None);
+    assert!(lesen_text_windows(t.as_bytes()).is_some());
+}
+
+#[test]
+fn every_wrong_value_is_refused() {
+    for (k, v) in [
+        ("fassung", "2"),
+        ("fassung", r#""1""#),
+        ("einstellungen", "1"),
+        ("path", r#""""#),
+        ("path", r#""C:\\a\nC:\\b""#),
+        ("path", "[]"),
+        ("programme", "[]"),
+        ("harness", r#"{"anderer":"C:\\x"}"#),
+        ("harness", r#"{"pi":1}"#),
+        ("programmordner", r#""C:\\x""#),
+        ("schluessel", r#"{"Kein Schluessel":"C:\\x"}"#),
+        ("ca_zulassung", r#""vielleicht""#),
+        ("ca_zulassung", "true"),
+    ] {
+        let t = text(None, Some((k, v)), None);
+        assert_eq!(lesen_text_windows(t.as_bytes()), None, "{k} {v}");
+    }
+    for schlecht in ["", "[]", "{", "null", "{\"fassung\":1}"] {
+        assert_eq!(
+            lesen_text_windows(schlecht.as_bytes()),
+            None,
+            "{schlecht:?}"
+        );
+    }
+}
+
+#[test]
+fn each_harness_of_the_table_is_read() {
+    for h in ["claude", "copilot", "pi", "opencode"] {
+        let t = text(
+            None,
+            Some(("harness", &format!(r#"{{"{h}":"C:\\x\\{h}.exe"}}"#))),
+            None,
+        );
+        assert!(lesen_text_windows(t.as_bytes()).is_some(), "{h}");
+    }
+}
+
+#[test]
+fn the_two_rules_of_a_path_do_not_mix() {
+    // the Windows text under the Unix rule, and a Unix text under the Windows rule
+    assert_eq!(lesen_text(gut().as_bytes(), crate::ordner_form), None);
+    let unix = text(None, Some(("heim", r#""/srv/beispiel/heim""#)), None);
+    assert_eq!(lesen_text_windows(unix.as_bytes()), None);
+    assert!(lesen_text(gut().as_bytes(), winpfad::ist_windows_pfad).is_some());
+}
+
+#[test]
+fn the_place_under_windows_is_one_folder_per_sid() {
+    let sid = "S-1-5-21-11-22-33-1001";
+    assert_eq!(
+        ordner_windows(r"C:\ProgramData", sid).as_deref(),
+        Some(r"C:\ProgramData\agent-workbench\lauf\S-1-5-21-11-22-33-1001")
+    );
+    assert_eq!(ORDNER_WINDOWS, r"agent-workbench\lauf");
+    assert_eq!(KONFIG_NAME, "lauf.json");
+    assert_eq!(VORGABE_NAME, "vorgabe.json");
+    assert_eq!(
+        datei_windows(r"C:\ProgramData\agent-workbench\lauf\S-1-5-18", KONFIG_NAME),
+        PathBuf::from(r"C:\ProgramData\agent-workbench\lauf\S-1-5-18\lauf.json")
+    );
+    for schlecht in [
+        "",
+        "S-",
+        "S-1-5-21-x",
+        "S-1-5\\..",
+        "s-1-5-18",
+        "S-1-5-18\\a",
+        "..",
+        "S-1-5-18 ",
+        "1-5-18",
+    ] {
+        assert_eq!(
+            ordner_windows(r"C:\ProgramData", schlecht),
+            None,
+            "{schlecht:?}"
+        );
+    }
+    for schlecht in [
+        "",
+        "/var/lib",
+        r"\\server\share",
+        r"C:\",
+        r"C:\ProgramData\",
+    ] {
+        assert_eq!(ordner_windows(schlecht, "S-1-5-18"), None, "{schlecht:?}");
+    }
+}
+
+#[test]
+fn reading_stops_at_the_limit() {
+    for (laenge, gut) in [(0, true), (9, true), (10, true), (11, false), (30, false)] {
+        let r = begrenzt_lesen(Cursor::new(vec![b'a'; laenge]), 10);
+        assert_eq!(r.map(|t| t.len()), gut.then_some(laenge), "{laenge}");
+    }
+    assert_eq!(KONFIG_MAX, 65_536);
+    assert_eq!(VORGABE_MAX, 65_536);
+    assert_eq!(EINST_LESEN_MAX, 65_537);
+}
+
+struct Kaputt;
+
+impl Read for Kaputt {
+    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("kaputt"))
+    }
+}
+
+#[test]
+fn a_source_that_fails_is_no_text() {
+    assert_eq!(begrenzt_lesen(Kaputt, 10), None);
+    assert_eq!(einstellungen_aus(Kaputt).err(), Some(Fehler::EinstUnlesbar));
+}
+
+#[test]
+fn the_settings_are_checked_after_contract_2() {
+    let f = einstellungen_aus(Cursor::new(b"{}".to_vec())).err();
+    assert!(matches!(f, Some(Fehler::Einst(_))), "{f:?}");
+    assert_eq!(f.as_ref().map(Fehler::exitcode), Some(78));
+    assert!(
+        f.as_ref().is_some_and(|f| f.code().starts_with("einst.")),
+        "{f:?}"
+    );
+}

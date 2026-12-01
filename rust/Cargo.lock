@@ -1586,6 +1586,7 @@ dependencies = [
  "rasterauszug",
  "serde_json",
  "unicode-width",
+ "winsys",
 ]
 
 [[package]]
@@ -2246,6 +2247,7 @@ dependencies = [
  "einschluss",
  "einstellungen",
  "formate",
+ "getrandom 0.3.4",
  "modellwahl",
  "modellweg",
  "nix",
@@ -2254,6 +2256,7 @@ dependencies = [
  "serde_json",
  "signal-hook",
  "start",
+ "winpfad",
  "winsys",
 ]
 
@@ -2438,6 +2441,7 @@ version = "0.1.0"
 dependencies = [
  "einstellungen",
  "frist",
+ "modellweg",
  "native-tls",
  "peerkanal",
  "rustix 1.1.6",

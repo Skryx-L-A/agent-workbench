@@ -9,6 +9,7 @@
 use einstellungen::json::text_schreiben;
 use einstellungen::{Route, Zugriff};
 
+pub mod schnitt;
 #[cfg(unix)]
 pub mod vorgabe;
 

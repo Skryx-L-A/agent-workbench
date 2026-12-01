@@ -626,7 +626,7 @@ mod tests {
     }
 
     /// The limits of the socket below TLS: a limit of zero is refused, as by std; a read and a write with a limit set
-    /// it on the socket, and a limit that ran out is `WouldBlock`; `None` clears it on the socket itself (a body has no
+    /// it on the socket, and a limit that ran out is `WouldBlock` (Unix) or `TimedOut` (Windows); `None` clears it on the socket itself (a body has no
     /// deadline); a socket keeps the limits it had before.
     #[test]
     fn die_fristen_des_sockels() {
@@ -648,9 +648,15 @@ mod tests {
             .lesefrist(Some(Duration::from_millis(50)))
             .expect("limit");
         let mut puf = [0_u8; 4];
-        assert_eq!(
-            sockel.read(&mut puf).map_err(|e| e.kind()),
-            Err(io::ErrorKind::WouldBlock)
+        // Unix reports a read limit that ran out as `WouldBlock`, Windows as `TimedOut` (WSAETIMEDOUT); both are the end
+        // of the limit, as the reader of the target takes them (module head).
+        let gelesen = sockel.read(&mut puf).map_err(|e| e.kind());
+        assert!(
+            matches!(
+                gelesen,
+                Err(io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut)
+            ),
+            "{gelesen:?}"
         );
         assert!(sockel.tcp().read_timeout().expect("limit").is_some());
         sockel.lesefrist(None).expect("none");

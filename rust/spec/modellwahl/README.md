@@ -147,8 +147,15 @@ eines anderen Harness gelten wie unter Unix als „nicht geprüft“. Die Regel 
 Gebaut: `modellwahl::copilot_liste(route, jetzt_ms)` und `modellwahl::liste_fuer(harness, route, schluessel, jetzt_ms)` unter Windows,
 `modellwahl::datei::copilot_lesen_windows`; rein und auf jedem System geprüft: `datei::windows_ordner`, `datei::windows_datei`,
 `datei::sid_gilt`, `datei::liste_aus`, `modellwahl::aus_zielen`. Für `pi` und `opencode` misst der Leser unter Windows wie unter Unix; die
-Schlüsseldatei liest er dort nicht. Den Aufrufer in „Lauf starten“ (Schritt 4b) gibt es unter Windows noch nicht (Vertrag `halter`,
-OPEN 30). Nicht in der Windows-VM gemessen; die Messung braucht ein zweites Konto oder den Halter als Dienst. alt: „Unter Windows
+Schlüsseldatei der Route liest er dort mit der Regel des Modellwegs unter Windows (Entscheid des Orchestrators, 01.12.2026; Vertrag 8,
+Abschnitt 17a.7): Er ruft dieselbe Funktion (`modellweg::schluessel::lies`), also dieselbe Öffnung mit `winsys::eigen_oeffnen` (eigener
+Besitzer, geschützte Liste nur für die eigene Kennung und `SYSTEM`), dieselbe Prüfung gegen eine Umlenkung mit
+`winsys::nicht_umgelenkt`, dieselbe Grenze von 4097 Byte und dieselbe Form von einer Zeile `^[\x21-\x7e]{1,4096}$`. Er liest sie nur
+nach einer Antwort 401 oder 403 und nur, wo der Schlüssel hingehen darf (Abschnitt 3); einen Ort legt er nicht fest, er nimmt den Pfad
+der Einstellungen, den der Modellweg als `--schluessel-datei` bekommt. Jeder Fehler (fehlende Datei, Umlenkung, falsche Art, fremder
+Besitzer, fremde oder geerbte Liste, falsche Form, zu lang, leer) heißt „nicht geprüft“, ohne Unterschied nach außen (fail closed);
+ohne Schlüsseldatei in den Einstellungen bleibt es unverändert. Den Aufrufer in „Lauf starten“ (Schritt 4b) gibt es unter Windows noch
+nicht (Vertrag `halter`, OPEN 30). alt: „die Schlüsseldatei liest er dort nicht.“ Nicht in der Windows-VM gemessen; die Messung braucht ein zweites Konto oder den Halter als Dienst. alt: „Unter Windows
 gibt es weder Ort noch Leseregel; `copilot_liste` und `liste_fuer` gibt es nur unter Unix.“
 
 **Zuletzt angefragt** (Entscheid des Orchestrators, 28.11.2026). Neben der Liste von copilot liegt eine zweite Datei mit dem Modell der

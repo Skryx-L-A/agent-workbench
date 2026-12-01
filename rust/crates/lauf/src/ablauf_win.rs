@@ -1,6 +1,9 @@
 //! "Lauf starten" under Windows (contract 1, "Plattformen in Fassung 1"; contract windows-einschluss, "Ablauf in „Lauf
-//! starten“ unter Windows"): step 0, step 1 with the report to the core service, step 2 with the start file, then the end at
-//! the first step whose Windows form is missing ([`crate::plattform::luecke`], step 3).
+//! starten“ unter Windows"): step 0, step 1 with the report to the core service, step 2 with the start file, step 3 with the
+//! own configuration and the settings file, steps 4 to 4b with the checks of [`crate::route_pruefung`] (the default of the firm
+//! from [`vorgabe_lesen`], the list of a worker from [`WinSystem::modellliste`]), steps 5 to 6b with the chain
+//! [`schritte_5_bis_6b`] (the working folder and its mark, the enclosure file, the working folder against the project roots and
+//! the data folders), then the end at the first step whose Windows form is missing ([`crate::plattform::luecke`], step 6c).
 //!
 //! The order runs against the trait [`WinSystem`]: under Windows `sys::windows::Echt` with the calls of `winsys`, in the tests a
 //! stand-in. So the order, the code of every refusal and each counter probe are tested on every machine. This module holds no
@@ -60,8 +63,13 @@ pub trait Meldeweg {
     fn schreiben(&mut self, zeile: &[u8]);
 }
 
-/// The calls of the system the start needs under Windows. Every error is a refusal.
-pub trait WinSystem {
+/// The calls of the system the start needs under Windows. Every error is a refusal. Steps 5 to 6b add the calls of their
+/// traits: [`crate::ordnerschritte::OrdnerSystem`] (through [`crate::arbeitsordner_win::ArbeitsordnerSystem`]) and
+/// [`crate::einschlussdatei::EinschlussSystem`] with `einschluss::konfig_windows::Ordner`. Both have a type `Griff` and a call
+/// `nicht_umgelenkt`, so the code of the order names them in full.
+pub trait WinSystem:
+    crate::arbeitsordner_win::ArbeitsordnerSystem + crate::einschlussdatei::EinschlussSystem
+{
     /// The connection of the report.
     type Klient: Meldeweg;
     /// The open start file.
@@ -77,6 +85,39 @@ pub trait WinSystem {
     /// # Errors
     /// The refusal as [`Oeffnen`].
     fn startdatei_oeffnen(&self, pfad: &Path) -> Result<Self::Datei, Oeffnen>;
+
+    /// Step 3: the folder `%ProgramData%` as the system names it (`winsys::programmdaten`), never from the environment. `None`
+    /// for every error.
+    fn programmdaten(&self) -> Option<String>;
+
+    /// Step 3: the text of the SID of the own user (`winsys::eigene_sid`). `None` for every error.
+    fn eigene_sid(&self) -> Option<String>;
+
+    /// Step 3 and step 4a: opens a file that the administrators keep and the person with the SID `leser` only reads
+    /// (`winsys::verwaltet_oeffnen` with `Art::Datei`): no redirection, owner the administrators or `SYSTEM`, a protected list
+    /// that gives `leser` no right to write.
+    ///
+    /// # Errors
+    /// The refusal as [`Oeffnen`]; a `leser` without the form of a SID is [`Oeffnen::Os`].
+    fn verwaltet_oeffnen(&self, pfad: &Path, leser: &str) -> Result<Self::Datei, Oeffnen>;
+
+    /// Step 3: opens the settings file for reading, as under Unix without a check of owner or list (`ablauf.rs`,
+    /// `einstellungen_lesen`). `None` for every error.
+    fn einstellungen_oeffnen(&self, pfad: &Path) -> Option<Self::Datei>;
+
+    /// Step 4b: the clock of the choice in milliseconds since 1970. `None` when it cannot be read (then nothing is checked).
+    fn jetzt_ms(&self) -> Option<i64>;
+
+    /// Step 4b, only with `--worker`: the list of the harness `harness` for `route` after contract `modellwahl`
+    /// (`modellwahl::liste_fuer` in its Windows form: for `copilot` the file of the holder below `%ProgramData%`, for `pi` and
+    /// `opencode` the measurement of the target of the local route with the key file `schluessel`). `None` when there is none.
+    fn modellliste(
+        &self,
+        harness: &str,
+        route: &einstellungen::Route,
+        schluessel: Option<&Path>,
+        jetzt_ms: i64,
+    ) -> Option<modellwahl::Liste>;
 }
 
 /// The whole program under Windows against the system `sys`. `args` are the arguments without the program name, `namen` the
@@ -95,7 +136,7 @@ where
         return Fehler::TlsUmgebung;
     }
     // step 1: the arguments, before any file or connection
-    let (meldung_pfad, _worker, startdatei) = match crate::aufruf::aufruf_lesen(args) {
+    let (meldung_pfad, worker, startdatei) = match crate::aufruf::aufruf_lesen(args) {
         Ok(a) => a,
         Err(f) => return f,
     };
@@ -107,7 +148,7 @@ where
             None => return Fehler::MeldungFehlt,
         },
     };
-    let fehler = pruefen(sys, Path::new(startdatei));
+    let fehler = pruefen(sys, Path::new(startdatei), worker);
     // no start reaches the starter yet: every fault here is one before the start
     if let Some(k) = klient.as_mut() {
         k.schreiben(crate::meldezeile::zeile(&fehler).as_bytes());
@@ -115,16 +156,79 @@ where
     fehler
 }
 
-/// Steps 2 and 3.
-fn pruefen<S: WinSystem>(sys: &S, startdatei: &Path) -> Fehler {
+/// Steps 2 to 6c; with `worker` step 4b reads the list of the harness ([`WinSystem::modellliste`]).
+fn pruefen<S: WinSystem>(sys: &S, startdatei: &Path, worker: bool) -> Fehler {
+    match bis_6b(sys, startdatei, worker) {
+        Err(f) => f,
+        Ok(bis) => {
+            // step 6c lacks its Windows form. Fail closed: a Windows form that is there one day changes `luecke`, never this
+            // fallback. The handles of steps 5 to 6b stay open up to here.
+            let f = luecke(System::Windows).unwrap_or(Fehler::Intern);
+            drop(bis);
+            f
+        }
+    }
+}
+
+/// Steps 2 to 6b in order: the start file, the own configuration and the settings file, steps 4 to 4b, then the chain
+/// [`schritte_5_bis_6b`] with the input of step 5 from the checked start.
+fn bis_6b<S: WinSystem>(
+    sys: &S,
+    startdatei: &Path,
+    worker: bool,
+) -> Result<
+    Bis6b<
+        <S as crate::ordnerschritte::OrdnerSystem>::Griff,
+        <S as einschluss::konfig_windows::Ordner>::Griff,
+    >,
+    Fehler,
+> {
+    use start::Startform;
     // step 2
-    let _text = match startdatei_lesen(sys, startdatei) {
-        Ok(t) => t,
-        Err(f) => return f,
+    let text = startdatei_lesen(sys, startdatei)?;
+    // step 3: first the own configuration, then the settings file, whose path stands in it
+    let (ort, konfig, einst) = konfig_und_einstellungen(sys)?;
+    // steps 4, the lock of auto, 4a and 4b
+    let geprueft = route_pruefen(sys, &text, &ort, &konfig, &einst, worker)?;
+    let start = &geprueft.start;
+    let route = einst.route(start.route()).ok_or(Fehler::Intern)?;
+    // the folder of step 5c: the parent folder of the start file, without `canonicalize`, since the path has the form of
+    // step 2; a start file without one fails the check of 5c (unreachable in practice: step 2 opens only a local file path)
+    let startordner = startordner(startdatei).ok_or(Fehler::StartordnerBelegt)?;
+    let startordner = startordner.as_path();
+    // steps 5 to 6b
+    schritte_5_bis_6b(
+        sys,
+        &crate::ordnerschritte::Eingabe {
+            arbeitsordner: start.arbeitsordner(),
+            marker: start.marker().is_some(),
+            kunde: start.kunde(),
+            klasse: route.klasse(),
+            klassen: einst.klassen(),
+            zustand: &konfig.zustand,
+            startordner,
+            fortsetzung: start.fortsetzung_von().is_some(),
+        },
+        crate::marke_win::SPERR_FRIST,
+    )
+}
+
+/// The folder of step 5c: the parent folder of the start file `startdatei` by the path rule of Windows, cut at the last `\`
+/// without `canonicalize` (a drive root keeps its `\`). The same on every system, since `Path::parent` knows `\` only under
+/// Windows. `None` when the start file has no parent folder of the form of a local Windows path.
+#[must_use]
+pub fn startordner(startdatei: &Path) -> Option<std::path::PathBuf> {
+    let (eltern, name) = startdatei.to_str()?.rsplit_once('\\')?;
+    if name.is_empty() {
+        return None;
+    }
+    let eltern = if eltern.len() == 2 && eltern.ends_with(':') {
+        format!("{eltern}\\")
+    } else {
+        eltern.to_owned()
     };
-    // step 3 lacks its Windows form; step 4 checks the text once step 3 is there. Fail closed: a Windows form that is there
-    // one day changes `luecke`, never this fallback.
-    luecke(System::Windows).unwrap_or(Fehler::Intern)
+    (winpfad::ist_windows_pfad(&eltern) || winpfad::ist_laufwerkswurzel(&eltern))
+        .then(|| std::path::PathBuf::from(eltern))
 }
 
 /// Step 2: opens the start file with the check of [`WinSystem::startdatei_oeffnen`] and reads at most
@@ -140,6 +244,241 @@ pub fn startdatei_lesen<S: WinSystem>(sys: &S, pfad: &Path) -> Result<Vec<u8>, F
         .read_to_end(&mut text)
         .map_err(|_| Fehler::DateiUnlesbar)?;
     Ok(text)
+}
+
+// ---- Step 3: the own configuration and the settings file; the reader of the default of the firm for step 4a ---------------
+
+/// The place of the own files of the person under Windows (decision of the orchestrator, 01.12.2026, F1): the folder
+/// `%ProgramData%\agent-workbench\lauf\<SID>` ([`crate::konfig_form::ordner_windows`]) and the SID that reads its files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ort {
+    /// The folder of `lauf.json` and `vorgabe.json`.
+    pub ordner: String,
+    /// The text of the own SID, the one reader of the files.
+    pub sid: String,
+}
+
+impl Ort {
+    /// The own configuration, `<ordner>\lauf.json`.
+    #[must_use]
+    pub fn konfig(&self) -> std::path::PathBuf {
+        crate::konfig_form::datei_windows(&self.ordner, crate::konfig_form::KONFIG_NAME)
+    }
+
+    /// The default of the firm, `<ordner>\vorgabe.json`.
+    #[must_use]
+    pub fn vorgabe(&self) -> std::path::PathBuf {
+        crate::konfig_form::datei_windows(&self.ordner, crate::konfig_form::VORGABE_NAME)
+    }
+}
+
+/// The place of the own files from the system: `%ProgramData%` and the own SID, never the environment. `None` when either
+/// call fails or the folder has no form of a Windows path.
+#[must_use]
+pub fn ort<S: WinSystem>(sys: &S) -> Option<Ort> {
+    let programmdaten = sys.programmdaten()?;
+    let sid = sys.eigene_sid()?;
+    let ordner = crate::konfig_form::ordner_windows(&programmdaten, &sid)?;
+    Some(Ort { ordner, sid })
+}
+
+/// Step 3, the own configuration: `lauf.json` in the folder of [`ort`], kept by the administrators and only read by the person,
+/// at most [`crate::konfig_form::KONFIG_MAX`] bytes, with the keys and checks of the Unix form and every path after
+/// `winpfad::ist_windows_pfad`.
+///
+/// # Errors
+/// `lauf.konfig_fehlt` (78) when the file or a folder above it is missing, and when the place cannot be known (as under Unix,
+/// where a missing place is `konfig_fehlt` too); `lauf.konfig_kaputt` (78) for every other refusal: an owner who is not the
+/// administrators or `SYSTEM` (also the person), a right of the person to write, an unknown entry of the list, a junction or link,
+/// no file, an error of the system, a file over the limit, a text that breaks the form.
+pub fn konfig_lesen<S: WinSystem>(
+    sys: &S,
+    ort: &Ort,
+) -> Result<crate::konfig_form::Konfig, Fehler> {
+    let datei = sys
+        .verwaltet_oeffnen(&ort.konfig(), &ort.sid)
+        .map_err(|e| match e {
+            Oeffnen::Fehlt => Fehler::KonfigFehlt,
+            _ => Fehler::KonfigKaputt,
+        })?;
+    let text = crate::konfig_form::begrenzt_lesen(datei, crate::konfig_form::KONFIG_MAX)
+        .ok_or(Fehler::KonfigKaputt)?;
+    crate::konfig_form::lesen_text_windows(&text).ok_or(Fehler::KonfigKaputt)
+}
+
+/// Step 3, the settings file named by the own configuration, read like under Unix (`ablauf.rs`, `einstellungen_lesen`).
+///
+/// # Errors
+/// `lauf.einst_unlesbar` (78) when it cannot be opened or read; the `einst.*` code of contract 2 otherwise.
+pub fn einstellungen_lesen<S: WinSystem>(
+    sys: &S,
+    pfad: &Path,
+) -> Result<einstellungen::Einstellungen, Fehler> {
+    let datei = sys
+        .einstellungen_oeffnen(pfad)
+        .ok_or(Fehler::EinstUnlesbar)?;
+    crate::konfig_form::einstellungen_aus(datei)
+}
+
+/// Step 3 as a whole: the place, the own configuration and the settings file.
+///
+/// # Errors
+/// As [`konfig_lesen`] and [`einstellungen_lesen`]; without a place `lauf.konfig_fehlt`.
+pub fn konfig_und_einstellungen<S: WinSystem>(
+    sys: &S,
+) -> Result<
+    (
+        Ort,
+        crate::konfig_form::Konfig,
+        einstellungen::Einstellungen,
+    ),
+    Fehler,
+> {
+    let ort = ort(sys).ok_or(Fehler::KonfigFehlt)?;
+    let konfig = konfig_lesen(sys, &ort)?;
+    let einst = einstellungen_lesen(sys, &konfig.einstellungen)?;
+    Ok((ort, konfig, einst))
+}
+
+/// The default of the firm under Windows for step 4a: `vorgabe.json` in the folder of [`ort`], kept by the administrators and
+/// only read by the person, at most [`crate::konfig_form::VORGABE_MAX`] bytes, as settings of contract 2. Step 4a calls it once
+/// its Windows form is there; the intersection rule (`ziele::vorgabe::pruefen`) is the same as under Unix.
+///
+/// # Errors
+/// `lauf.vorgabe_fehlt` (78) when the file or a folder above it is missing; `lauf.vorgabe_unsicher` (78) for every other
+/// refusal of the open (owner, list, redirection, no file, an error of the system) and for a file over the limit or one that
+/// cannot be read; `lauf.vorgabe_kaputt` (78) when the text breaks contract 2.
+pub fn vorgabe_lesen<S: WinSystem>(
+    sys: &S,
+    ort: &Ort,
+) -> Result<einstellungen::Einstellungen, Fehler> {
+    let datei = sys
+        .verwaltet_oeffnen(&ort.vorgabe(), &ort.sid)
+        .map_err(|e| match e {
+            Oeffnen::Fehlt => Fehler::VorgabeFehlt,
+            _ => Fehler::VorgabeUnsicher,
+        })?;
+    let text = crate::konfig_form::begrenzt_lesen(datei, crate::konfig_form::VORGABE_MAX)
+        .ok_or(Fehler::VorgabeUnsicher)?;
+    einstellungen::lesen(&text).map_err(|_| Fehler::VorgabeKaputt)
+}
+
+// ---- Steps 4, the lock of auto, 4a and 4b: the checks of `route_pruefung` with the readers of Windows -----------------------
+
+/// Steps 4 to 4b under Windows: the same checks in the same order as under Unix ([`crate::route_pruefung::pruefen`]), with the
+/// path rule of Windows for `arbeitsordner` (a POSIX path is 65 `start.ordner_ungueltig`), the default of the firm from
+/// [`vorgabe_lesen`] and, only with `worker`, the list of [`WinSystem::modellliste`] at the clock of [`WinSystem::jetzt_ms`].
+/// Without `worker` no list is read and the clock is not asked.
+///
+/// # Errors
+/// The codes of [`crate::route_pruefung::pruefen`] and of [`vorgabe_lesen`].
+pub fn route_pruefen<S: WinSystem>(
+    sys: &S,
+    text: &[u8],
+    ort: &Ort,
+    konfig: &crate::konfig_form::Konfig,
+    einst: &einstellungen::Einstellungen,
+    worker: bool,
+) -> Result<crate::route_pruefung::Geprueft, Fehler> {
+    let quelle = |start: &start::Startdatei,
+                  route: &einstellungen::Route,
+                  konfig: &crate::konfig_form::Konfig,
+                  jetzt: i64| {
+        use start::Startform;
+        let schluessel = konfig
+            .schluessel
+            .get(route.schluessel())
+            .map(std::path::PathBuf::as_path);
+        sys.modellliste(start.harness(), route, schluessel, jetzt)
+    };
+    crate::route_pruefung::pruefen(
+        text,
+        start::Pfadform::Windows,
+        einst,
+        konfig,
+        || vorgabe_lesen(sys, ort),
+        worker.then_some(&quelle),
+        || sys.jetzt_ms(),
+    )
+}
+
+// ---- Step 6a: the enclosure file -------------------------------------------------------------------------------------------
+
+/// Step 6a (contract windows-einschluss): the enclosure file of the person through stages 1 to 13 by
+/// [`crate::einschlussdatei::pruefen`]. [`schritte_5_bis_6b`] calls it right after step 5 and keeps the answer, whose open
+/// folders it holds until the enclosure stands.
+///
+/// # Errors
+/// `lauf.einschluss_fehlt` (69) for every fault; the reason ([`crate::einschlussdatei::Grund`]) is not shown.
+pub fn einschluss_lesen<S: crate::einschlussdatei::EinschlussSystem>(
+    sys: &S,
+) -> Result<crate::einschlussdatei::Einschluss<S::Griff>, Fehler> {
+    crate::einschlussdatei::pruefen(sys).map_err(crate::einschlussdatei::Grund::fehler)
+}
+
+// ---- Steps 5 to 6b: the working folder, the enclosure file and the working folder against the project roots ---------------
+
+/// Step 6b (contract windows-einschluss): the open working folder of step 5 against the project roots of step 6a and the data
+/// folders of the workbench, and its folder key, by [`crate::arbeitsordner_win::pruefen`].
+///
+/// # Errors
+/// `lauf.einschluss_fehlt` (69) for every fault; the reason ([`crate::arbeitsordner_win::Grund`]) is not shown.
+pub fn arbeitsordner_pruefen<S, W>(
+    sys: &S,
+    ordner: &crate::ordnerschritte::Ordner<<S as crate::ordnerschritte::OrdnerSystem>::Griff>,
+    wurzeln: &[W],
+) -> Result<String, Fehler>
+where
+    S: crate::arbeitsordner_win::ArbeitsordnerSystem,
+    W: AsRef<str>,
+{
+    crate::arbeitsordner_win::pruefen(sys, ordner, wurzeln)
+        .map_err(crate::arbeitsordner_win::Grund::fehler)
+}
+
+/// What steps 5 to 6b leave for steps 6c and 6d: the open working folder, the enclosure file with its open folders, and the
+/// folder key. The handles stay open as long as this value lives; 6d gives the program folders their rights through them.
+#[derive(Debug)]
+pub struct Bis6b<O, E> {
+    /// The open working folder of step 5 with its final path.
+    pub ordner: crate::ordnerschritte::Ordner<O>,
+    /// The checked enclosure file of step 6a, its folders held open.
+    pub einschluss: crate::einschlussdatei::Einschluss<E>,
+    /// The folder key of step 6b, 64 lower-case hex characters.
+    pub schluessel: String,
+}
+
+/// Steps 5 to 6b in order: steps 5 to 5d ([`crate::ordnerschritte::pruefen`] with the time limit `frist` of the lock of the
+/// mark), step 6a ([`einschluss_lesen`]) and step 6b ([`arbeitsordner_pruefen`]) with the project roots of 6a. The first fault
+/// ends the chain; the handles opened up to it are closed then.
+///
+/// After step 4b, the order calls it with the input of step 5 (`startordner`: the parent folder of the start file, without
+/// `canonicalize`, since the path has the form of step 2) and gets the start to step 6c.
+///
+/// # Errors
+/// The codes of [`crate::ordnerschritte::pruefen`]; `lauf.einschluss_fehlt` (69) for every fault of 6a and 6b.
+pub fn schritte_5_bis_6b<S>(
+    sys: &S,
+    eingabe: &crate::ordnerschritte::Eingabe<'_>,
+    frist: Duration,
+) -> Result<
+    Bis6b<
+        <S as crate::ordnerschritte::OrdnerSystem>::Griff,
+        <S as einschluss::konfig_windows::Ordner>::Griff,
+    >,
+    Fehler,
+>
+where
+    S: crate::arbeitsordner_win::ArbeitsordnerSystem + crate::einschlussdatei::EinschlussSystem,
+{
+    let ordner = crate::ordnerschritte::pruefen(sys, eingabe, frist)?;
+    let einschluss = einschluss_lesen(sys)?;
+    let schluessel = arbeitsordner_pruefen(sys, &ordner, &einschluss.datei.projektwurzeln)?;
+    Ok(Bis6b {
+        ordner,
+        einschluss,
+        schluessel,
+    })
 }
 
 #[cfg(test)]

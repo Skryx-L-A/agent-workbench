@@ -41,8 +41,16 @@ impl Default for Merken {
     }
 }
 
+/// The file of the user under Windows, below the folder `%LOCALAPPDATA%` that is given: `<folder>\agent-workbench\fenster.json`
+/// (decision of the orchestrator, 01.12.2026, beside the other data of the user of the package; before: `%APPDATA%\Werkbank\`).
+/// Only the path is built here; the folder comes from [`datei`].
+fn windows_datei(lokale_appdaten: &Path) -> PathBuf {
+    lokale_appdaten.join("agent-workbench").join("fenster.json")
+}
+
 /// The file of the user: `$XDG_CONFIG_HOME/werkbank/fenster.json` (else `~/.config/…`) under Linux,
-/// `%APPDATA%\Werkbank\fenster.json` under Windows, `~/Library/Application Support/Werkbank/fenster.json` under macOS.
+/// `%LOCALAPPDATA%\agent-workbench\fenster.json` under Windows (the folder as the system names it, `winsys::lokale_appdaten`,
+/// never from the environment; without it no file), `~/Library/Application Support/Werkbank/fenster.json` under macOS.
 #[must_use]
 pub fn datei() -> Option<PathBuf> {
     let var = |n: &str| {
@@ -51,7 +59,7 @@ pub fn datei() -> Option<PathBuf> {
             .map(PathBuf::from)
     };
     if cfg!(windows) {
-        var("APPDATA").map(|p| p.join("Werkbank").join("fenster.json"))
+        winsys::lokale_appdaten().ok().map(|p| windows_datei(&p))
     } else if cfg!(target_os = "macos") {
         var("HOME").map(|p| {
             p.join("Library")
@@ -231,6 +239,33 @@ mod tests {
         assert_eq!(
             zurueck.ordnen("werkbank", &["s-1".into(), "s-2".into(), "s-3".into()]),
             ["s-2", "s-1", "s-3"]
+        );
+    }
+
+    #[test]
+    fn the_file_under_windows_lies_in_agent_workbench_below_the_local_app_data() {
+        let lokal = Path::new("/heim/beispiel/AppData/Local");
+        let pfad = windows_datei(lokal);
+        let teile: Vec<_> = pfad
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect();
+        // the given folder, then exactly `agent-workbench`, then the file: nothing between, nothing of the old place
+        assert_eq!(
+            pfad.strip_prefix(lokal).ok().map(Path::to_path_buf),
+            Some(Path::new("agent-workbench").join("fenster.json"))
+        );
+        assert_eq!(
+            &teile[teile.len() - 2..],
+            ["agent-workbench", "fenster.json"]
+        );
+        assert!(!teile.iter().any(|t| t == "Werkbank" || t == "Roaming"));
+        // the counter case: the place before the change (`%APPDATA%\Werkbank\`) is another path
+        assert_ne!(
+            pfad,
+            Path::new("/heim/beispiel/AppData/Roaming")
+                .join("Werkbank")
+                .join("fenster.json")
         );
     }
 

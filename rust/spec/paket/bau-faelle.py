@@ -1546,15 +1546,16 @@ SUMME_DPKG_DEV = "507b526fd78f9dff89696bbc3085af3117059f37fd281542778ac8b97be446
 SUMME_BUILD_ESSENTIAL = "e4896a79cf1d2b62c6d5be654e34a84678cc8cad344c6468419d53b614e1af2b"
 BW_WIX = f"wix\t5.0.2\tMS-RL\tsha256:{SUMME_WIX}\tnein\n"
 # Kreuzbau für x86_64-pc-windows-msvc (Entscheid des Orchestrators, 01.12.2026): Fassungen und Prüfsummen des Vertrags (Teil B, Werkzeuge);
-# die Lizenzen sind dort nicht gemessen (OPEN 39), die Prüfsumme von clang trägt der Bau ein (hier Nullen als Form).
+# die Lizenzen stehen im Abschnitt „Lizenzen der Werkzeuge des Kreuzbaus“ (geladen am 01.12.2026; die der C-Laufzeit aus den Belegen des
+# Orchestrators vom 01.12.2026, Option B), die Prüfsumme von clang trägt der Bau ein (hier Nullen als Form).
 SUMME_CARGO_XWIN = "b17075336a26dbbb11e6ad02c91b198da175f2fab7e252ca60cce532ab61337d"
 SUMME_XWIN = "d870eb4b2f390878af6da1ccd3cf321d22fcb72720984853b4be732ae597fc88"
 SUMME_VS_PAKETE = "d1d8109899558618035724949673f69f8c1b5704f542a2e76f31d87e425d5710"
-BW_MSVC = (f"cargo-xwin\t0.24.2\tLicenseRef-nicht-gemessen\tsha256:{SUMME_CARGO_XWIN}\tnein\n"
-           f"xwin\t0.10.0\tLicenseRef-nicht-gemessen\tsha256:{SUMME_XWIN}\tnein\n"
-           f"msvc-crt\t14.44.17.14\tLicenseRef-nicht-gemessen\tsha256:{SUMME_VS_PAKETE}\tnein\n"
-           f"windows-sdk\t10.0.26100\tLicenseRef-nicht-gemessen\tsha256:{SUMME_VS_PAKETE}\tnein\n"
-           f"clang\t22.1.8\tLicenseRef-nicht-gemessen\tsha256:{'0' * 64}\tnein\n")
+BW_MSVC = (f"cargo-xwin\t0.24.2\tMIT\tsha256:{SUMME_CARGO_XWIN}\tnein\n"
+           f"xwin\t0.10.0\tApache-2.0 OR MIT\tsha256:{SUMME_XWIN}\tnein\n"
+           f"msvc-crt\t14.44.17.14\tLicenseRef-vs2022-community\tsha256:{SUMME_VS_PAKETE}\tnein\n"
+           f"windows-sdk\t10.0.26100\tLicenseRef-windows-sdk\tsha256:{SUMME_VS_PAKETE}\tnein\n"
+           f"clang\t22.1.8\tApache-2.0 WITH LLVM-exception\tsha256:{'0' * 64}\tnein\n")
 BW_WINDOWS = BW_WIX + BW_MSVC
 BW_LINUX = (f"build-essential\t12.12ubuntu2\tGPL-2.0-or-later\tsha256:{SUMME_BUILD_ESSENTIAL}\tnein\n"
             f"dpkg-dev\t1.23.7ubuntu1\tGPL-2.0-or-later\tsha256:{SUMME_DPKG_DEV}\tnein\n")

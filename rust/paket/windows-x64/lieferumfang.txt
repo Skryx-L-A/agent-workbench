@@ -67,6 +67,9 @@ programm bin/rangkern.exe bin:rangkern:rangkern
 programm bin/kette.exe bin:formate:kette
 programm bin/werkbank-anmelden.exe bin:anmelden:werkbank-anmelden
 daten lizenzen/sbom.cdx.json erzeugt:sbom
+# The note on the C runtime of Microsoft that the MSI brings as the merge module of rust/paket/windows-x64/merge-module.txt (contract
+# rust/spec/paket, part B, "C-Laufzeit dynamisch mit Merge Module"): origin, sha256, the conditions of distribution and the checked texts.
+lizenz lizenzen/microsoft/hinweis.txt datei:paket/windows-x64/microsoft-hinweis.txt
 #
 # Delivered foreign files (contract rust/spec/paket, "Gelieferte Laufzeit Bun fuer pi (Windows)"). Source form
 # `fremd:<name>:<version>:<sha256>`: the sha256 is that of the file as it lies in the package, not of the archive it comes from;

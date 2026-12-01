@@ -1,7 +1,9 @@
 //! The key of a local route for the measurement (contract `modellwahl`, section 3; decision of the orchestrator, 29.11.2026):
 //! the same file and the same rule as the model path (contract 8, section 5.2), read only when the server asked for a key.
 //! The file is opened with `O_NOFOLLOW`; it must be a regular file of the own user with mode exactly 0600 and hold one
-//! line of printable ASCII. The key has no `Debug` and no `Display`, and every buffer that held it is zeroed.
+//! line of printable ASCII. The key has no `Debug` and no `Display`, and every buffer that held it is zeroed. Under Windows
+//! the file is read by the function of the model path itself (`modellweg::schluessel::lies`; decision of the orchestrator,
+//! 01.12.2026), so there is one rule there: no second copy of the open, the check against a redirection, the limit or the form.
 
 use std::path::Path;
 
@@ -71,18 +73,44 @@ pub fn form(inhalt: &[u8]) -> Option<&[u8]> {
         .then_some(zeile)
 }
 
-/// Reads the key file at `pfad` for the user `eigene_uid`; `None` for every fault (the measurement then stays without a
-/// key, so "nicht geprueft"). Without Unix there is no key file of this form. One function with a `cfg` in its body, so
-/// the function a test of a Unix build runs is the one a mutation changes.
+/// Reads the key file at `pfad`; `None` for every fault (the measurement then stays without a key, so "nicht geprueft").
+/// Under Unix the file must be of the user `eigene_uid` with mode 0600 ([`lesen_unix`]). Under Windows the rule of the model
+/// path holds ([`lesen_windows`]) and `eigene_uid` is not used: the own user is the one the system reports at the open
+/// handle. On another system there is no key file of this form. One function with a `cfg` in its body, so the function a
+/// test of a Unix build runs is the one a mutation changes.
 pub(crate) fn lesen(pfad: &Path, eigene_uid: u32) -> Option<Geheim> {
-    #[cfg(not(unix))]
+    #[cfg(not(any(unix, windows)))]
     let k = {
         let _ = (pfad, eigene_uid);
         None
     };
     #[cfg(unix)]
     let k = lesen_unix(pfad, eigene_uid);
+    #[cfg(windows)]
+    let k = {
+        let _ = eigene_uid;
+        lesen_windows(pfad)
+    };
     k
+}
+
+/// [`lesen`] under Windows (contract `modellwahl`, section 3; decision of the orchestrator, 01.12.2026): the same file and the
+/// same rule as the model path under Windows, because it is the same function, `modellweg::schluessel::lies` (the open with
+/// `winsys::eigen_oeffnen`, the check against a redirection with `winsys::nicht_umgelenkt` at the same handle, at most
+/// [`INHALT_MAX`] bytes, one line of printable ASCII). Every fault of it, whatever its kind, is `None`, so "nicht geprueft".
+#[cfg(windows)]
+fn lesen_windows(pfad: &Path) -> Option<Geheim> {
+    let k = modellweg::schluessel::lies(pfad).ok()?;
+    Some(geheim_aus(k.bytes()))
+}
+
+/// The key `k` in a buffer of its own with the exact capacity, so nothing is copied while it is written. The buffer `k` comes
+/// from stays with the caller, who zeroes it.
+#[cfg(any(unix, windows, test))]
+fn geheim_aus(k: &[u8]) -> Geheim {
+    let mut g = Geheim::mit_kapazitaet(k.len());
+    g.anhaengen(k);
+    g
 }
 
 /// [`lesen`] under Unix.
@@ -114,11 +142,7 @@ fn lesen_unix(pfad: &Path, eigene_uid: u32) -> Option<Geheim> {
             Err(_) => break false,
         }
     };
-    let schluessel = form(&puffer[..n]).filter(|_| gelesen).map(|k| {
-        let mut g = Geheim::mit_kapazitaet(k.len());
-        g.anhaengen(k);
-        g
-    });
+    let schluessel = form(&puffer[..n]).filter(|_| gelesen).map(geheim_aus);
     loeschen(&mut puffer);
     schluessel
 }
@@ -170,6 +194,58 @@ mod tests {
         assert_eq!(form(&[b'a'; 4097]), None);
         mit_lf.push(b'\n');
         assert_eq!(form(&mit_lf), None);
+    }
+
+    #[test]
+    fn the_limit_and_the_form_are_the_ones_of_the_model_path() {
+        // The one rule is the one of the model path; the Unix reader here keeps its own copy of the pure part, and this test
+        // ties the copy to it: the same limit and the same answer for the cases at its edges, among them the empty file.
+        assert_eq!(INHALT_MAX, modellweg::schluessel::INHALT_MAX);
+        let mut faelle: Vec<Vec<u8>> = [
+            &b""[..],
+            b"\n",
+            b"\n\n",
+            b"a",
+            b"a\n",
+            b"a\n\n",
+            b"a\nb",
+            b"a b",
+            b"a\x7f",
+            b"a\r\n",
+            b"\x20",
+            b"\x21\x00",
+            b"!~",
+            b"~\n",
+        ]
+        .iter()
+        .map(|f| f.to_vec())
+        .collect();
+        for n in [4095, 4096, 4097, 4098, 100_000] {
+            faelle.push(vec![b'a'; n]);
+            let mut mit_lf = vec![b'a'; n];
+            mit_lf.push(b'\n');
+            faelle.push(mit_lf);
+        }
+        for f in &faelle {
+            assert_eq!(
+                form(f),
+                modellweg::schluessel::form(f).ok(),
+                "{} bytes: {:?}",
+                f.len(),
+                f.iter().take(8).collect::<Vec<_>>()
+            );
+        }
+    }
+
+    #[test]
+    fn a_key_is_copied_once_into_a_buffer_of_its_exact_size() {
+        let vorher = geloescht();
+        let g = geheim_aus(b"MARKE7q2x9w4");
+        assert_eq!(g.bytes(), b"MARKE7q2x9w4");
+        assert_eq!(g.kapazitaet(), 12);
+        drop(g);
+        assert_eq!(geloescht(), vorher + 1);
+        assert_eq!(geheim_aus(b"").bytes(), b"");
     }
 
     #[test]
