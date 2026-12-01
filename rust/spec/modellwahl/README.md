@@ -296,7 +296,8 @@ Die Namen der Regel stehen in `glieder.json`: `gesperrt` führt `auto` als eigen
 und prüfen Name für Name (Entscheid des Orchestrators, 29.11.2026): der Test des Lesers oben, das native Fenster mit seiner eigenen
 Fassung (`rust/crates/fenster`, Test `the_rule_of_the_window_holds_for_every_name_of_the_contract`) und `pruefen.py`. Zwei
 Fassungen einer Regel sind so gleich belegt. Ein neuer Name der Regel kommt in `bau-faelle.py` hinzu. Der Läufer des Probelaufs
-hat eine eigene Umsetzung und liest die Datei nicht (OPEN M16).
+hat eine eigene Umsetzung und liest die Datei nicht. Er schließt `auto` seit dem 29.11.2026 mit eigener Regel aus (`fuehrt_auto`, `rust/spec/vorfuehrung/laeufer/drehbuchlib/konfig.py`; OPEN M16).
+alt: „Der Läufer des Probelaufs hat eine eigene Umsetzung und liest die Datei nicht (OPEN M16).“
 Fälle: `wahl-worker-auto`, `wahl-worker-auto-gross`, `wahl-mensch-nur-auto`, `wahl-worker-glied-auto`, `wahl-worker-autopilot`,
 `werkbankwahl-auto-zuerst`, `werkbankwahl-auto-gross-zuerst`, `werkbankwahl-nur-auto`, `werkbankwahl-route-auto`,
 `werkbankwahl-glied-auto-zuerst`, `werkbankwahl-route-glied-auto`. alt: Die Regel kannte `auto` nicht; ein
@@ -550,9 +551,11 @@ Die Zeile „nicht geprüft“ beim Worker ist der Entscheid des Betreibers; all
   ist `null`, und ein Worker ist nur mit dem neutralen Effort wählbar. Ob der Schlüssel auch an `/api/tags` am selben Host und Port gehen
   darf, entscheidet der Betreiber.
 - **M16 `auto` beim Läufer und beim Dienst.** Der Läufer des Probelaufs wählt mit einer eigenen Umsetzung
-  (`rust/spec/vorfuehrung/laeufer/drehbuchlib/konfig.py`, `waehle` und `lage`), nicht mit dem Leser. Er nimmt ohne festes Modell den
-  ersten Eintrag mit `ja` und schließt `auto` nicht aus; sein Test `test_modellwahl.py` rechnet die Fälle dieses Vertrags nach und
-  ist mit den Fällen zu `auto` und `werkbankwahl-*` rot, bis der Läufer nachzieht. Der Dienst (Weg (b), `werkbank_wahl` in
+  (`rust/spec/vorfuehrung/laeufer/drehbuchlib/konfig.py`, `waehle` und `lage`), nicht mit dem Leser. Der Läufer schließt `auto` seit dem
+  29.11.2026 mit eigener Regel aus (`fuehrt_auto`, `traegt`); sein Test `test_modellwahl.py` rechnet die Fälle dieses
+  Vertrags nach und ist grün (43 Tests, gemessen am 01.12.2026).
+  alt: „Er nimmt ohne festes Modell den ersten Eintrag mit `ja` und schließt `auto` nicht aus; sein Test `test_modellwahl.py` rechnet die
+  Fälle dieses Vertrags nach und ist mit den Fällen zu `auto` und `werkbankwahl-*` rot, bis der Läufer nachzieht.“ Der Dienst (Weg (b), `werkbank_wahl` in
   `rust/crates/dienst/src/rueckfall.rs`) ruft je Eintrag `modellwahl::lage` und schließt `auto` damit über den Leser aus;
   `wahl_der_werkbank` kann seine eigene Schleife ersetzen.
 

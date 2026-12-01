@@ -1,0 +1,124 @@
+{
+ "exit": 0,
+ "ausgabe": {
+  "antworten": [
+   {
+    "darf": false,
+    "grund": "route-ohne-klasse",
+    "klasse": "intern",
+    "meldung": "Route r-conf hat keine Klasse",
+    "protokoll": {
+     "zone": "conf",
+     "grund": "local reicht fuer die Aufgabe nicht",
+     "ausnahme": null
+    }
+   },
+   {
+    "darf": false,
+    "grund": "route-ohne-klasse",
+    "klasse": null,
+    "meldung": "Route r-conf hat keine Klasse",
+    "protokoll": {
+     "zone": "conf",
+     "grund": "local reicht fuer die Aufgabe nicht",
+     "ausnahme": null
+    }
+   },
+   {
+    "darf": false,
+    "grund": "route-ohne-klasse",
+    "klasse": null,
+    "meldung": "Route r-unsafe hat keine Klasse",
+    "protokoll": {
+     "zone": "unsafe",
+     "grund": null,
+     "ausnahme": {
+      "zone": "unsafe",
+      "nutzer": [
+       "n-a"
+      ],
+      "gruppen": [],
+      "gesetzt_von": "admin-1",
+      "zweck": "Evaluierung Modell X",
+      "bis": 1800000000
+     }
+    }
+   },
+   {
+    "darf": false,
+    "grund": "route-ohne-klasse",
+    "klasse": "intern",
+    "meldung": "Route r-unsafe hat keine Klasse",
+    "protokoll": {
+     "zone": "unsafe",
+     "grund": null,
+     "ausnahme": {
+      "zone": "unsafe",
+      "nutzer": [
+       "n-a"
+      ],
+      "gruppen": [],
+      "gesetzt_von": "admin-1",
+      "zweck": "Evaluierung Modell X",
+      "bis": 1800000000
+     }
+    }
+   },
+   {
+    "darf": false,
+    "grund": "route-ohne-klasse",
+    "klasse": null,
+    "meldung": "Route r-unsafe hat keine Klasse",
+    "protokoll": {
+     "zone": "unsafe",
+     "grund": null,
+     "ausnahme": null
+    }
+   },
+   {
+    "darf": false,
+    "grund": "route-ohne-klasse",
+    "klasse": "oeffentlich",
+    "meldung": "Route r-public hat keine Klasse",
+    "protokoll": {
+     "zone": "public",
+     "grund": null,
+     "ausnahme": null
+    }
+   },
+   {
+    "darf": false,
+    "grund": "route-ohne-klasse",
+    "klasse": "intern",
+    "meldung": "Route r-local hat keine Klasse",
+    "protokoll": {
+     "zone": "local",
+     "grund": null,
+     "ausnahme": null
+    }
+   },
+   {
+    "darf": false,
+    "grund": "route-ohne-klasse",
+    "klasse": "intern",
+    "meldung": "Route r-local hat keine Klasse",
+    "protokoll": {
+     "zone": "local",
+     "grund": null,
+     "ausnahme": null
+    }
+   },
+   {
+    "darf": true,
+    "grund": "frei",
+    "klasse": "oeffentlich",
+    "meldung": "frei",
+    "protokoll": {
+     "zone": "local",
+     "grund": null,
+     "ausnahme": null
+    }
+   }
+  ]
+ }
+}

@@ -93,6 +93,7 @@ Die Prüfungen laufen in dieser Reihenfolge. Die erste zutreffende bestimmt den 
 | D2 | `route-fehlt` | Die Route fehlt oder ist leer. | `Anfrage ohne Route` | ja | A43 |
 | Z1 | `nutzer-fehlt` | `kontext.nutzer` fehlt, ist `null` oder leer. | `Anfrage ohne Nutzer` | ja | (V), fail closed: ohne Nutzer gilt keine Nutzerregel |
 | Z2 | `route-ohne-zone` | Die Route steht nicht in der Vorgabe oder in keiner Zone. | `Route {route} hat keine Zone` | ja | A127 |
+| D3 | `route-ohne-klasse` | wie Vertrag 3: Die Route hat keine Klasse. Die Zone ersetzt sie nicht. | `Route {route} hat keine Klasse` | ja | A42, Entscheid des Orchestrators, 01.12.2026 (Prüfrunde, Fund K1) |
 | D4 | `einheit-ohne-klasse` | wie Vertrag 3 | `Einheit ohne gültige Klasse` | nein | (V) |
 | Z3 | `zone-durch-regel-gesperrt` | Eine Regel des Nutzers oder einer seiner Gruppen sperrt die Zone. Eine Ausnahme hebt das nicht auf. | `Zone der Route {route} ist durch eine Regel gesperrt` | ja | A128, A26 |
 | Z4 | `zone-gesperrt` | Die Zone hat die Bedingung `gesperrt`, und keine Ausnahme gilt. | `Zone der Route {route} ist gesperrt` | ja | A128 |
@@ -107,7 +108,9 @@ Die Prüfungen laufen in dieser Reihenfolge. Die erste zutreffende bestimmt den 
 | D11 | `kundendaten-an-cloud` | Die Zone hat nicht die Bedingung `freigabe`, die Route hat die Art `cloud`, und es gibt keine Freigabe nach Vertrag 3 für Route und Kunde. | `Kundendaten an Cloud-Route {route} ohne Freigabe` | nein | A50, A52 |
 | D1 | `frei` | sonst | `frei` | ja | |
 
-D7 bis D10, Z7 und D11 gelten nur für Kundendaten, wie in Vertrag 3. D3 (`route-ohne-klasse`) gilt bei eingeschalteter Option nicht: Die Route bekommt ihre Klassen aus der Zone (A128).
+D7 bis D10, Z7 und D11 gelten nur für Kundendaten, wie in Vertrag 3. D3 (`route-ohne-klasse`) gilt auch bei eingeschalteter Option, in der Anfrage mit Einheit wie in der Laufprüfung. Eine Route ohne Klasse bleibt gesperrt, gleich welche Zone sie hat (fail closed, A42). Die Zone engt nur ein und gibt nie eine Klasse dazu (Z6, „der strengere Wert gilt“). D3 steht nach Z2, weil erst die Zone der Route feststeht, und vor D4, wie in Vertrag 3 (D2, D3, D4). Er geht damit Z3 bis Z5 voraus.
+Herkunft: Entscheid des Orchestrators, 01.12.2026 (Prüfrunde, Fund K1).
+alt: „D3 (`route-ohne-klasse`) gilt bei eingeschalteter Option nicht: Die Route bekommt ihre Klassen aus der Zone (A128).“
 
 - **D5, wirksame Klasse:** unverändert aus Vertrag 3. Eine Einheit mit Kunde hat die höchste Klasse.
 - **Grenze der Zone:** die niedrigste Position aus dem Klassensatz der Zone und den Klassensätzen aller Regeln, die für den Nutzer gelten. `alle` ist die Position der höchsten Klasse, `niedrigste` die Position 0, `keine` liegt unter jeder Klasse. Bei `keine` ist jede Einheit gesperrt.

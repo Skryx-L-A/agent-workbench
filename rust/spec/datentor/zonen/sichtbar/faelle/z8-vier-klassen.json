@@ -15,11 +15,13 @@
   "routen": [
    {
     "schluessel": "a",
-    "art": "lokal"
+    "art": "lokal",
+    "klasse": "s3"
    },
    {
     "schluessel": "b",
-    "art": "lokal"
+    "art": "lokal",
+    "klasse": "s3"
    }
   ],
   "kunden": [

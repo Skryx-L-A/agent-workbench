@@ -14,7 +14,8 @@
   "routen": [
    {
     "schluessel": "r-local",
-    "art": "lokal"
+    "art": "lokal",
+    "klasse": "kundendaten"
    },
    {
     "schluessel": "r-local2",
@@ -23,15 +24,18 @@
    },
    {
     "schluessel": "r-conf",
-    "art": "cloud"
+    "art": "cloud",
+    "klasse": "kundendaten"
    },
    {
     "schluessel": "r-appr",
-    "art": "cloud"
+    "art": "cloud",
+    "klasse": "kundendaten"
    },
    {
     "schluessel": "r-public",
-    "art": "cloud"
+    "art": "cloud",
+    "klasse": "kundendaten"
    },
    {
     "schluessel": "r-public-kd",
@@ -40,7 +44,8 @@
    },
    {
     "schluessel": "r-unsafe",
-    "art": "cloud"
+    "art": "cloud",
+    "klasse": "kundendaten"
    },
    {
     "schluessel": "r-ohne-zone",

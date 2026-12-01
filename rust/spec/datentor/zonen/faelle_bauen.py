@@ -47,13 +47,20 @@ LAUF = object()  # einheit null: the run check without a unit
 T = 1800000000  # the deadline of the evaluation exception in the cases (seconds since 1970-01-01 UTC)
 KX = {"nutzer": "n-a", "gruppen": ["g-team"], "jetzt": T - 100}
 
-ROUTEN_Z = [route("r-local", "lokal"), route("r-local2", "lokal", "oeffentlich"), route("r-conf", "cloud"),
-            route("r-appr", "cloud"), route("r-public", "cloud"), route("r-public-kd", "cloud", "kundendaten"),
-            route("r-unsafe", "cloud"), route("r-ohne-zone", "cloud", "intern")]
+# Routes without a class (A42) stay blocked with the option on as well (D3); they appear only in V_Z_OHNE below.
+ROUTEN_Z_OHNE = [route("r-local", "lokal"), route("r-local2", "lokal", "oeffentlich"), route("r-conf", "cloud"),
+                 route("r-appr", "cloud"), route("r-public", "cloud"), route("r-public-kd", "cloud", "kundendaten"),
+                 route("r-unsafe", "cloud"), route("r-ohne-zone", "cloud", "intern")]
+# Routes of the operation carry a class (contract 2 rejects a route without one): the highest class where the zone alone
+# sets the limit, so the zone is the stricter value (Z6).
+ROUTEN_Z = [r if "klasse" in r else dict(r, klasse=KL3[-1]) for r in ROUTEN_Z_OHNE]
 ALLE_ROUTEN = [r["schluessel"] for r in ROUTEN_Z]
 KUNDEN_Z = [kunde("k", erlaubt=ALLE_ROUTEN), kunde("k2", erlaubt=["r-appr", "r-local"]),
             kunde("k-v", erlaubt=["r-appr"], verboten=["r-appr"])]
 V_Z = {"klassen": KL3, "routen": ROUTEN_Z, "kunden": KUNDEN_Z}
+V_Z_OHNE = {"klassen": KL3, "routen": ROUTEN_Z_OHNE, "kunden": KUNDEN_Z}
+# A route without a class and without a zone, next to the routes without a class in zones.
+V_D3 = dict(V_Z_OHNE, routen=ROUTEN_Z_OHNE + [route("r-nz", "cloud")])
 V_Z_A50 = dict(V_Z, kundendaten_an_cloud=freigaben(("r-conf", "k"), ("r-appr", "k")))
 
 
@@ -264,7 +271,7 @@ FAELLE = [
      ]),
     ("z7-gegenprobe-aus", ["A127", "Z0"],
      "A127, Gegenprobe: Option aus. Dieselben Läufe gehen nach Vertrag 3; die Zonen und der Kontext zählen nicht.",
-     V_Z, MZ_AUS, [
+     V_Z_OHNE, MZ_AUS, [
          (za("intern", "r-ohne-zone"), ("frei", "intern", AUS)),
          (za(LAUF, "r-ohne-zone"), ("frei", None, AUS)),
          (za("intern", "r-local"), ("route-ohne-klasse", "intern", AUS)),
@@ -275,6 +282,49 @@ FAELLE = [
          (za(LAUF, None), ("route-fehlt", None, AUS)),
          (za(LAUF, "r-x"), ("route-ohne-klasse", None, AUS)),
          (za("intern", "r-x"), ("route-ohne-klasse", "intern", AUS)),
+     ]),
+    ("z1-d3-mit-option", ["D3", "A42", "A127", "Z9"],
+     "Fund K1: Option an. Eine Route ohne Klasse bleibt gesperrt, in jeder Zone und im Lauf ohne Einheit; D3 steht nach Z1 und Z2, vor D4 und Z3 bis Z7.",
+     V_D3, MZ, [
+         (za("intern", "r-local"), ("route-ohne-klasse", "intern", "local")),
+         (za("oeffentlich", "r-local"), ("route-ohne-klasse", "oeffentlich", "local")),
+         (za("kundendaten", "r-local", "k", "p1"), ("route-ohne-klasse", "kundendaten", "local")),
+         (za(LAUF, "r-local"), ("route-ohne-klasse", None, "local")),
+         (za("oeffentlich", "r-public"), ("route-ohne-klasse", "oeffentlich", "public")),
+         (za("intern", "r-public"), ("route-ohne-klasse", "intern", "public")),
+         (za(LAUF, "r-public"), ("route-ohne-klasse", None, "public")),
+         (za("intern", "r-appr"), ("route-ohne-klasse", "intern", "appr")),
+         (za("kundendaten", "r-appr", "k", "p1"), ("route-ohne-klasse", "kundendaten", "appr")),
+         (za(LAUF, "r-appr"), ("route-ohne-klasse", None, "appr")),
+         (za("intern", "r-conf", kontext=kx(grund=GRUND)), ("route-ohne-klasse", "intern", "conf"), {"grund": GRUND}),
+         (za(LAUF, "r-conf", kontext=kx(grund=GRUND)), ("route-ohne-klasse", None, "conf"), {"grund": GRUND}),
+         (za("intern", "r-conf"), ("route-ohne-klasse", "intern", "conf")),
+         (za(LAUF, "r-conf"), ("route-ohne-klasse", None, "conf")),
+         (za("intern", "r-unsafe"), ("route-ohne-klasse", "intern", "unsafe")),
+         (za(LAUF, "r-unsafe"), ("route-ohne-klasse", None, "unsafe")),
+         (za("geheim", "r-local"), ("route-ohne-klasse", None, "local")),
+         (za("oeffentlich", "r-local2"), ("frei", "oeffentlich", "local")),
+         (za("oeffentlich", "r-public-kd"), ("frei", "oeffentlich", "public")),
+         (za(LAUF, "r-local2"), ("frei", None, "local")),
+         (za("intern", "r-nz"), ("route-ohne-zone", "intern", None)),
+         (za(LAUF, "r-nz"), ("route-ohne-zone", None, None)),
+         (za("intern", "r-local", kontext=kx(nutzer=None)), ("nutzer-fehlt", "intern", "local")),
+         (za(LAUF, "r-local", kontext=kx(nutzer=None)), ("nutzer-fehlt", None, "local")),
+         (za("intern", ""), ("route-fehlt", "intern", None)),
+     ]),
+    ("z1-d3-vor-zonenregeln", ["D3", "A42", "Z3", "Z4", "Z6", "Z9"],
+     "Fund K1: D3 geht den Regeln und Sperren der Zone voraus; weder Nutzerregel noch Ausnahme noch Gruppenregel öffnen die Route.",
+     V_D3, MZ_REGELN, [
+         (za("intern", "r-conf", kontext=kx(grund=GRUND)), ("route-ohne-klasse", "intern", "conf"), {"grund": GRUND}),
+         (za(LAUF, "r-conf", kontext=kx(grund=GRUND)), ("route-ohne-klasse", None, "conf"), {"grund": GRUND}),
+         (za(LAUF, "r-unsafe"), ("route-ohne-klasse", None, "unsafe"), {"ausnahme": AUSN_N}),
+         (za("intern", "r-unsafe"), ("route-ohne-klasse", "intern", "unsafe"), {"ausnahme": AUSN_N}),
+         (za(LAUF, "r-unsafe", kontext=kx(nutzer="n-m")), ("route-ohne-klasse", None, "unsafe")),
+         (za("oeffentlich", "r-public", kontext=kx(gruppen=["g-streng"])), ("route-ohne-klasse", "oeffentlich", "public")),
+         (za("intern", "r-local", kontext=kx(nutzer="n-m", gruppen=["g-team", "g-intern"])),
+          ("route-ohne-klasse", "intern", "local")),
+         (za("intern", "r-local", kontext=kx(nutzer="n-m", gruppen=["g-intern"])), ("route-ohne-klasse", "intern", "local")),
+         (za("oeffentlich", "r-local2", kontext=kx(nutzer="n-m", gruppen=["g-intern"])), ("frei", "oeffentlich", "local")),
      ]),
     ("z8-reihenfolge", ["Z9", "Z1"], "Treffen mehrere Gründe zu, gilt der erste in der Reihenfolge der Tabelle.",
      V_Z, MZ_REGELN, [
@@ -292,7 +342,7 @@ FAELLE = [
          (za("intern", "r-local", ""), ("kunde-ohne-eintrag", "kundendaten", "local")),
      ]),
     ("z8-vier-klassen", ["Z6", "D5"], "Das Tor kennt keinen Klassennamen: niedrigste ist die erste Klasse, alle die letzte.",
-     {"klassen": ["s0", "s1", "s2", "s3"], "routen": [route("a", "lokal"), route("b", "lokal")],
+     {"klassen": ["s0", "s1", "s2", "s3"], "routen": [route("a", "lokal", "s3"), route("b", "lokal", "s3")],
       "kunden": [kunde("k", erlaubt=["a", "b"])]},
      mz(zonen=[zone("z-alle", "alle", "immer", ["a"]), zone("z-unten", "niedrigste", "immer", ["b"])]), [
          (za("s3", "a", "k"), ("frei", "s3", "z-alle")),
@@ -666,6 +716,8 @@ def referenz(v, m, a):
         return ergebnis("nutzer-fehlt")
     if z is None:
         return ergebnis("route-ohne-zone")
+    if routen[r_].get("klasse") is None:  # D3 holds with the option on: the zone gives no class (A42)
+        return ergebnis("route-ohne-klasse")
     if e is not None and eigene is None:
         return ergebnis("einheit-ohne-klasse")
     regeln = [x for x in m.get("regeln", []) if x["zone"] == z["schluessel"] and (

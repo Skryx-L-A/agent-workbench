@@ -37,17 +37,22 @@ fn vorgabe() -> Vorgabe {
         sv(&["a", "b", "c"]),
         None,
         vec![
-            route("l1", Art::Lokal, None),
+            route("l1", Art::Lokal, Some("c")),
             route("l2", Art::Lokal, Some("a")),
-            route("c1", Art::Cloud, None),
-            route("c2", Art::Cloud, None),
-            route("c3", Art::Cloud, None),
-            route("c4", Art::Cloud, None),
+            route("c1", Art::Cloud, Some("c")),
+            route("c2", Art::Cloud, Some("c")),
+            route("c3", Art::Cloud, Some("c")),
+            route("c4", Art::Cloud, Some("c")),
             route("cx", Art::Cloud, Some("b")),
             route("c5", Art::Cloud, Some("c")),
-            route("c6", Art::Cloud, None),
-            route("c7", Art::Cloud, None),
+            route("c6", Art::Cloud, Some("c")),
+            route("c7", Art::Cloud, Some("c")),
             route("l3", Art::Lokal, Some("c")),
+            // Routes without a class (A42): D3 holds, in every zone, with the option on as well.
+            route("x1", Art::Lokal, None),
+            route("x2", Art::Cloud, None),
+            route("x3", Art::Cloud, None),
+            route("x4", Art::Cloud, None),
         ],
         vec![
             Kunde {
@@ -100,12 +105,22 @@ fn zonen_liste() -> Vec<Zone> {
             "z1",
             Klassensatz::Alle,
             Bedingung::Immer,
-            &["l1", "l2", "c5", "l3"],
+            &["l1", "l2", "c5", "l3", "x1"],
         ),
-        zone("z2", Klassensatz::Alle, Bedingung::Nachrangig, &["c1"]),
-        zone("z3", Klassensatz::Alle, Bedingung::Freigabe, &["c2", "c6"]),
+        zone(
+            "z2",
+            Klassensatz::Alle,
+            Bedingung::Nachrangig,
+            &["c1", "x2"],
+        ),
+        zone(
+            "z3",
+            Klassensatz::Alle,
+            Bedingung::Freigabe,
+            &["c2", "c6", "x4"],
+        ),
         zone("z4", Klassensatz::Niedrigste, Bedingung::Immer, &["c3"]),
-        zone("z5", Klassensatz::Keine, Bedingung::Gesperrt, &["c4"]),
+        zone("z5", Klassensatz::Keine, Bedingung::Gesperrt, &["c4", "x3"]),
         zone("z6", Klassensatz::Alle, Bedingung::Gesperrt, &["c7"]),
     ]
 }
@@ -267,7 +282,9 @@ fn option_aus_laufpruefung_nur_d2_und_d3() {
         (None, Grund::RouteFehlt),
         (Some(""), Grund::RouteFehlt),
         (Some("q"), Grund::RouteOhneKlasse),
-        (Some("l1"), Grund::RouteOhneKlasse),
+        (Some("x1"), Grund::RouteOhneKlasse),
+        (Some("x3"), Grund::RouteOhneKlasse),
+        (Some("l1"), Grund::Frei),
         (Some("l2"), Grund::Frei),
         (Some("c5"), Grund::Frei),
     ] {
@@ -303,7 +320,13 @@ fn reihenfolge_route_nutzer_zone_einheit() {
     x.einheit = Some(Some("x"));
     assert_eq!(grund(&z, &x), G::Tor(Grund::EinheitOhneKlasse));
     assert_eq!(frage(&z, &x).klasse, None);
-    // D3 does not hold with the option on: l1 has no class but its zone admits all.
+    // D3 holds with the option on as well, before D4: x1 has no class and its zone admits all, the route stays blocked.
+    x.route = Some("x1");
+    assert_eq!(grund(&z, &x), G::Tor(Grund::RouteOhneKlasse));
+    x.einheit = Some(Some("a"));
+    assert_eq!(grund(&z, &x), G::Tor(Grund::RouteOhneKlasse));
+    assert_eq!(frage(&z, &x).klasse.as_deref(), Some("a"));
+    x.route = Some("l1");
     x.einheit = Some(Some("a"));
     assert_eq!(grund(&z, &x), G::Tor(Grund::Frei));
     assert_eq!(frage(&z, &x).klasse.as_deref(), Some("a"));
@@ -311,6 +334,56 @@ fn reihenfolge_route_nutzer_zone_einheit() {
     x.einheit = Some(None);
     assert_eq!(grund(&z, &x), G::Tor(Grund::KundeFehlt));
     assert_eq!(frage(&z, &x).klasse.as_deref(), Some("c"));
+}
+
+#[test]
+fn route_ohne_klasse_bleibt_in_jeder_zone_gesperrt() {
+    let z = zonen(true);
+    // The route has a zone but no class: with a unit and in the run check the answer is D3, never `frei`.
+    for route in ["x1", "x2", "x3", "x4"] {
+        for einheit in [
+            None,
+            Some(Some("a")),
+            Some(Some("c")),
+            Some(None),
+            Some(Some("x")),
+        ] {
+            let mut x = a("a", route);
+            x.einheit = einheit;
+            x.grund = Some("g");
+            x.kunde = Some("k");
+            x.projekt = Some("p1");
+            let ist = frage(&z, &x);
+            assert_eq!(
+                ist.grund,
+                G::Tor(Grund::RouteOhneKlasse),
+                "{route} {einheit:?}"
+            );
+            assert!(!ist.darf());
+            assert!(ist.protokoll.expect("log").zone.is_some());
+        }
+    }
+    // D3 comes after Z1 and Z2 ...
+    let mut x = a("a", "x1");
+    x.nutzer = None;
+    assert_eq!(grund(&z, &x), G::NutzerFehlt);
+    x.nutzer = Some("n1");
+    x.route = Some("q");
+    assert_eq!(grund(&z, &x), G::RouteOhneZone);
+    // ... and before Z3, Z4 and Z5: a rule, a blocked zone or a missing reason does not change the reason.
+    let mut x = a("a", "x1");
+    x.nutzer = Some("n2");
+    assert_eq!(grund(&z, &x), G::Tor(Grund::RouteOhneKlasse));
+    let mut x = a("a", "x3");
+    x.nutzer = Some("n3");
+    assert_eq!(grund(&z, &x), G::Tor(Grund::RouteOhneKlasse));
+    let mut x = a("a", "x2");
+    x.einheit = None;
+    assert_eq!(grund(&z, &x), G::Tor(Grund::RouteOhneKlasse));
+    // A route with a class in the same zone is not touched.
+    let mut x = a("a", "l1");
+    x.einheit = None;
+    assert_eq!(grund(&z, &x), G::Tor(Grund::Frei));
 }
 
 #[test]

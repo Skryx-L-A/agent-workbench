@@ -572,6 +572,10 @@ impl Pruefung<'_> {
         else {
             return ZonenGrund::RouteOhneZone;
         };
+        // D3 holds with the option on as well: the zone narrows, it never gives a class to the route.
+        let Some(route_klasse) = eintrag.klasse.as_deref() else {
+            return ZonenGrund::Tor(Grund::RouteOhneKlasse);
+        };
         if self.einheit.is_some() && self.wirksam.is_none() {
             return ZonenGrund::Tor(Grund::EinheitOhneKlasse);
         }
@@ -600,9 +604,7 @@ impl Pruefung<'_> {
         if Some(w) > grenze {
             return ZonenGrund::KlasseUeberZone;
         }
-        if let Some(rk) = eintrag.klasse.as_deref()
-            && self.v.rang(rk).is_none_or(|r| w > r)
-        {
+        if self.v.rang(route_klasse).is_none_or(|r| w > r) {
             return ZonenGrund::Tor(Grund::KlasseUeberRoute);
         }
         if self.kunde.is_none() && w != self.v.hoechste() {

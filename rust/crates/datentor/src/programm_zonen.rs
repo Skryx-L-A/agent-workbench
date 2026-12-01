@@ -282,7 +282,7 @@ mod tests {
 
     fn fall(jetzt: &str, bis: &str) -> String {
         format!(
-            r#"{{"vorgabe":{{"klassen":["a"],"routen":[{{"schluessel":"r","art":"lokal"}}],"kunden":[]}},"modellzonen":{{"an":true,"zonen":[{{"schluessel":"z","klassen":"alle","bedingung":"gesperrt","routen":["r"]}}],"ausnahmen":[{{"zone":"z","nutzer":["n"],"gesetzt_von":"a","zweck":"x","bis":{bis}}}]}},"anfragen":[{{"einheit":null,"route":"r","kontext":{{"nutzer":"n","jetzt":{jetzt}}}}}]}}"#
+            r#"{{"vorgabe":{{"klassen":["a"],"routen":[{{"schluessel":"r","art":"lokal","klasse":"a"}}],"kunden":[]}},"modellzonen":{{"an":true,"zonen":[{{"schluessel":"z","klassen":"alle","bedingung":"gesperrt","routen":["r"]}}],"ausnahmen":[{{"zone":"z","nutzer":["n"],"gesetzt_von":"a","zweck":"x","bis":{bis}}}]}},"anfragen":[{{"einheit":null,"route":"r","kontext":{{"nutzer":"n","jetzt":{jetzt}}}}}]}}"#
         )
     }
 
