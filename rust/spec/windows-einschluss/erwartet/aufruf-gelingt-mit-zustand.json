@@ -1,0 +1,10 @@
+{
+ "agent": "laeuft",
+ "exit": "der des Agenten",
+ "dienst_ops": [
+  "projekt_neu",
+  "lauf_start",
+  "lauf_zustand",
+  "lauf_ende"
+ ]
+}

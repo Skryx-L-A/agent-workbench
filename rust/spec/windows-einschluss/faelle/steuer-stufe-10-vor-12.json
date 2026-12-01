@@ -1,0 +1,12 @@
+{
+ "beschreibung": "die Sitzung besteht und der Prozess ist falsch: die frühere Stufe zählt",
+ "form": "steuer",
+ "text": "{\"op\": \"lauf_start\", \"ordner\": \"3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f\", \"sitzung\": \"s-1\", \"pid\": 4242, \"ports\": [50101, 50102]}\n",
+ "lage": {
+  "projekt": "besteht",
+  "laeufe": [
+   "s-1"
+  ],
+  "agent": "nicht angehalten"
+ }
+}

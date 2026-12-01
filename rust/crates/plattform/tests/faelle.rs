@@ -43,6 +43,21 @@ const RUHEND: &[(&str, u8)] = &[
     ("steuer-prozess-ohne-container", 12),
     ("steuer-sitzung-besteht", 10),
     ("steuer-sitzung-unbekannt", 11),
+    ("steuer-lauf-zustand-offen", 0),
+    ("steuer-lauf-zustand-leer", 0),
+    ("steuer-lauf-zustand-leer-nachricht-spaet", 0),
+    ("steuer-lauf-zustand-geschlossen", 0),
+    ("steuer-lauf-zustand-unbekannt", 11),
+    ("steuer-lauf-zustand-nach-haltefrist", 11),
+    ("steuer-lauf-zustand-fremde-person", 11),
+    ("steuer-lauf-ende-fremde-person", 11),
+    ("steuer-sitzung-besteht-leer", 10),
+    ("steuer-sitzung-besteht-geschlossen", 10),
+    ("steuer-lauf-start-nach-haltefrist", 0),
+    ("steuer-projekt-unbekannt-fremde-person", 9),
+    ("steuer-stufe-10-vor-12", 10),
+    ("steuer-stufe-12-vor-13", 12),
+    ("steuer-port-fremd-aufrufer-ohne-job", 13),
 ];
 
 fn ordner() -> PathBuf {
@@ -112,9 +127,9 @@ fn faelle() -> Vec<(String, Vec<u8>, Option<Code>)> {
 #[test]
 fn die_faelle_steuer_stufen_1_bis_8() {
     let faelle = faelle();
-    // 56 cases of the contract, the 3 of the addendum of 30.11.2026 to rule 4 and the 2 at the limit of stage 1
-    // (exactly 4096 and 4097 bytes before the LF)
-    assert_eq!(faelle.len(), 61);
+    // 56 cases of the contract, the 3 of the addendum of 30.11.2026 to rule 4, the 2 at the limit of stage 1 (exactly 4096
+    // and 4097 bytes before the LF) and the 15 of the addendum of 30.11.2026 on `lauf_zustand`, the hold time and the person
+    assert_eq!(faelle.len(), 76);
     let mut ruhend = BTreeMap::new();
     let mut stufen = BTreeMap::new();
     for (name, roh, code) in &faelle {

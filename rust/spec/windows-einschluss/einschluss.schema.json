@@ -62,6 +62,9 @@
      "$ref": "#/$defs/op_lauf_ende"
     },
     {
+     "$ref": "#/$defs/op_lauf_zustand"
+    },
+    {
      "$ref": "#/$defs/op_projekt_loeschen"
     },
     {
@@ -133,6 +136,22 @@
    "properties": {
     "op": {
      "const": "lauf_ende"
+    },
+    "sitzung": {
+     "$ref": "#/$defs/kennung"
+    }
+   }
+  },
+  "op_lauf_zustand": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "op",
+    "sitzung"
+   ],
+   "properties": {
+    "op": {
+     "const": "lauf_zustand"
     },
     "sitzung": {
      "$ref": "#/$defs/kennung"

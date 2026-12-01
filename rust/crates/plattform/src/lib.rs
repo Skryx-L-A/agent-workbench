@@ -4,7 +4,8 @@
 //! The service answers one request per line on the pipe `\\.\pipe\wb-plattform`. This crate holds the parts that need
 //! neither Windows nor a process: the line ([`zeile`], stage 1), the form of a request ([`form`], stages 2 to 8), the
 //! table of the runs with the states `offen`, `leer` and `geschlossen` and the hold time of 60 s ([`tabelle`]), and the
-//! answers and codes as values ([`antwort`]). The stages 9 to 18 need the service; they come with its system part.
+//! answers and codes as values ([`antwort`]). The stages 9 to 13 stand in [`kern`], which decides over facts its system part
+//! gathers (processes, tokens, listeners, jobs); the stages 14 to 17 come with later steps and answer `dienst.intern` until then.
 //!
 //! The control pipe itself ([`steuerpipe`]: name, access list, instances, the course of one connection) is pure as well. The
 //! service frame and the pipe under Windows stand in [`sys`], whose submodule `windows` is the only place of the crate with
@@ -12,8 +13,10 @@
 
 pub mod antwort;
 pub mod form;
+pub mod kern;
 pub mod steuerpipe;
 pub mod sys;
+pub mod systemdaten;
 pub mod tabelle;
 pub mod zeile;
 

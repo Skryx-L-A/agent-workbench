@@ -16,6 +16,11 @@ path = "src/main.rs"
 # serde and serde_json (both in the graph already, no new package): the strict reader of a request. `serde_json::Value` keeps
 # the last value of a repeated key; the visitor in `src/form.rs` refuses it instead (stage 2, `dienst.json_ungueltig`), the
 # pattern of the crate `datentor`. The answers are written by hand, so that `ok` stands first.
+# `ohne_filter`: the test build of decision EP3. Only with it the service answers `projekt_neu` with success while the network
+# limit (the lasting block of the SID) does not exist yet; the delivered build refuses `projekt_neu` with `dienst.intern`.
+[features]
+ohne_filter = []
+
 [dependencies]
 serde = "1"
 serde_json = "1"

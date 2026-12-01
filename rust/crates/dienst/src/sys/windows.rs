@@ -1663,6 +1663,15 @@ const STARTER: &str = "--starter";
 const STARTER_EINSCHLUSS: &str = "--einschluss";
 /// The argument in front of the program.
 const STARTER_ENDE: &str = "--";
+/// The word at the place of the pid of the service in the form `geerbt` (section 21a point 5, Nachtrag 30.11.2026): the starter
+/// called by "Lauf starten", which knows no pid of the service.
+const STARTER_GEERBT: &str = "geerbt";
+/// The rights the starter in the enclosure gives the platform service on itself: `SYNCHRONIZE` (its end ends the run) and
+/// `PROCESS_QUERY_LIMITED_INFORMATION` (the check of `lauf_start`). Decision of the orchestrator, 30.11.2026.
+const RECHTE_FUER_PLATTFORM: u32 = 0x0010_1000;
+/// The rights of the platform service on the suspended agent: `PROCESS_SET_QUOTA | PROCESS_TERMINATE` (`0x101`, the assignment to
+/// the security job) and `PROCESS_QUERY_LIMITED_INFORMATION` (`0x1000`, the check). Decision of the orchestrator, 30.11.2026.
+const AGENT_RECHTE_PLATTFORM: u32 = 0x1101;
 /// The exit code of a call of the starter out of its form (the code of the cover under Unix for its usage).
 const STARTER_AUFRUF: i32 = 64;
 /// The fixed exit code when the starter does not see itself in the clean-up job within [`JOB_FRIST`]: the program never runs.
@@ -1833,8 +1842,8 @@ struct StarterLauf {
 /// A call of the starter in its fixed form.
 #[derive(Debug, PartialEq, Eq)]
 struct Aufruf {
-    /// The pid of the service; it is never in the clean-up job.
-    dienst: u32,
+    /// The pid of the service; it is never in the clean-up job. `None` in the form `geerbt`.
+    dienst: Option<u32>,
     einschluss: Option<StarterLauf>,
     /// The program and its arguments.
     argv: Vec<String>,
@@ -1843,7 +1852,10 @@ struct Aufruf {
 /// The arguments after `--starter`, or `None` out of the form.
 fn aufruf_lesen(woerter: &[String]) -> Option<Aufruf> {
     let (dienst, rest) = woerter.split_first()?;
-    let dienst = dienst.parse::<u32>().ok().filter(|p| *p != 0)?;
+    if dienst == STARTER_GEERBT {
+        return geerbt_lesen(rest);
+    }
+    let dienst = Some(dienst.parse::<u32>().ok().filter(|p| *p != 0)?);
     let (einschluss, rest) = match rest {
         [e, appcontainer, ordner, sitzung, ports, rest @ ..] if e == STARTER_EINSCHLUSS => {
             let ports: Vec<u16> = ports
@@ -1868,6 +1880,60 @@ fn aufruf_lesen(woerter: &[String]) -> Option<Aufruf> {
     })
 }
 
+/// The form `geerbt` after its word (section 21a point 5, Nachtrag 30.11.2026, point 2): `--einschluss` is required, and the starter
+/// checks its fields itself, since they come from "Lauf starten" and not from the start file the service checked.
+fn geerbt_lesen(woerter: &[String]) -> Option<Aufruf> {
+    let [e, appcontainer, ordner, sitzung, ports, trenner, argv @ ..] = woerter else {
+        return None;
+    };
+    let klein_hex = |s: &str, n: usize| {
+        s.len() == n
+            && s.bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    };
+    let ports: Vec<u16> = ports
+        .split(',')
+        .map(|p| {
+            p.parse::<u16>()
+                .ok()
+                .filter(|n| *n != 0 && !p.starts_with('0') && !p.starts_with('+'))
+        })
+        .collect::<Option<_>>()?;
+    let verschieden = ports
+        .iter()
+        .enumerate()
+        .all(|(i, p)| !ports[..i].contains(p));
+    let ok = e == STARTER_EINSCHLUSS
+        && appcontainer
+            .strip_prefix("wb.")
+            .is_some_and(|h| klein_hex(h, 32))
+        && klein_hex(ordner, 64)
+        && kennung_ok(sitzung)
+        && (1..=4).contains(&ports.len())
+        && verschieden
+        && trenner == STARTER_ENDE
+        && !argv.is_empty();
+    ok.then(|| Aufruf {
+        dienst: None,
+        einschluss: Some(StarterLauf {
+            appcontainer: appcontainer.clone(),
+            ordner: ordner.clone(),
+            sitzung: sitzung.clone(),
+            ports,
+        }),
+        argv: argv.to_vec(),
+    })
+}
+
+/// A session name of the form `^[a-z0-9][a-z0-9._-]{0,63}$`.
+fn kennung_ok(s: &str) -> bool {
+    let b = s.as_bytes();
+    let anfang = |c: u8| c.is_ascii_digit() || c.is_ascii_lowercase();
+    (1..=64).contains(&b.len())
+        && anfang(b[0])
+        && b[1..].iter().all(|c| anfang(*c) || b"._-".contains(c))
+}
+
 /// The switches of the test build for the counter checks of section 21a points 5 and 9 (environment `WB_PRUEF_STARTER`, a list
 /// with `,`), and the name of the control pipe of the dummy platform service (`WB_PRUEF_STEUER_PIPE`). The delivered build has none.
 // the switches of the test build are independent of each other
@@ -1882,6 +1948,10 @@ struct Schalter {
     ohne_jobwarten: bool,
     /// The agent gets the security descriptor of its token instead of the one of step 8a (a diagnosis of the app container).
     ohne_beschreibung: bool,
+    /// The token of the agent gets no entry `TOKEN_QUERY` for the platform service (counter check `ohne_token_ace`).
+    ohne_token_ace: bool,
+    /// The agent runs at once and suspends itself (counter check `selbst_anhalten`: a process that ran must be refused).
+    selbst_anhalten: bool,
     /// `ResumeThread` gets no thread and fails (the failed resume of the review, H1).
     fortsetzen_scheitert: bool,
     /// `TerminateProcess` gets no process and fails (the failed end of the review, H1).
@@ -1900,6 +1970,8 @@ impl Schalter {
             fortsetzen_vor_ok: an("fortsetzen_vor_ok"),
             ohne_jobwarten: an("ohne_jobwarten"),
             ohne_beschreibung: an("ohne_beschreibung"),
+            ohne_token_ace: an("ohne_token_ace"),
+            selbst_anhalten: an("selbst_anhalten"),
             fortsetzen_scheitert: an("fortsetzen_scheitert"),
             beenden_scheitert: an("beenden_scheitert"),
             pipe: std::env::var("WB_PRUEF_STEUER_PIPE").ok(),
@@ -1942,7 +2014,12 @@ pub(crate) fn starter(args: &[std::ffi::OsString]) -> Option<i32> {
 
 /// The steps of the starter after the call; returns its exit code.
 fn starten_im_job(aufruf: &Aufruf, schalter: &Schalter) -> u32 {
-    if !schalter.ohne_jobwarten && !im_aufraeum_job_warten(aufruf.dienst) {
+    // the form with pid waits up to its deadline; the form `geerbt` checks once and at once (Nachtrag 30.11.2026, point 4)
+    let im_job = || match aufruf.dienst {
+        Some(dienst) => im_aufraeum_job_warten(dienst),
+        None => im_aufraeum_job(None),
+    };
+    if !schalter.ohne_jobwarten && !im_job() {
         let _ = io::stderr().write_all(b"wb-dienst: Starter: kein Job\n");
         return STARTER_OHNE_JOB;
     }
@@ -1976,6 +2053,11 @@ fn einschluss_lauf(lauf: &StarterLauf, argv: &[String], schalter: &Schalter) -> 
             return fehlt();
         }
     };
+    // the platform service sees the end of the starter and checks it (decision of the orchestrator, 30.11.2026)
+    if let Err(e) = selbst_freigeben(&plattform) {
+        diagnose("selbst_freigeben", &e);
+        return fehlt();
+    }
     let agent = match Angehalten::erzeugen(
         argv,
         Some((&lauf.appcontainer, &plattform, !schalter.ohne_beschreibung)),
@@ -1986,8 +2068,20 @@ fn einschluss_lauf(lauf: &StarterLauf, argv: &[String], schalter: &Schalter) -> 
             return fehlt();
         }
     };
+    if !schalter.ohne_token_ace
+        && let Err(e) = token_freigeben(&agent, &plattform)
+    {
+        diagnose("token_freigeben", &e);
+        agent.beenden(EINSCHLUSS_FEHLT, schalter);
+        return fehlt();
+    }
     if schalter.fortsetzen_vor_ok {
         let _ = agent.fortsetzen(schalter);
+    }
+    if schalter.selbst_anhalten {
+        // the agent runs before `lauf_start` and suspends itself; the platform service sees a suspended thread that ran
+        let _ = agent.fortsetzen(schalter);
+        std::thread::sleep(Duration::from_millis(300));
     }
     let start = serde_json::json!({"op": "lauf_start", "ordner": lauf.ordner, "sitzung": lauf.sitzung,
                                    "pid": agent.pid, "ports": lauf.ports});
@@ -2037,6 +2131,133 @@ fn diagnose(schritt: &str, was: &dyn std::fmt::Debug) {
     {
         let _ = writeln!(io::stderr(), "wb-dienst: Starter: {schritt}: {was:?}");
     }
+}
+
+/// `EXPLICIT_ACCESS_W` with a `TRUSTEE_W` of the form `TRUSTEE_IS_SID` (48 bytes on 64 bit).
+#[repr(C)]
+struct Freigabe {
+    rechte: u32,
+    art: i32,
+    erbe: u32,
+    mehrfach: *mut c_void,
+    mehrfach_art: i32,
+    form: i32,
+    typ: i32,
+    name: *mut c_void,
+}
+
+#[link(name = "advapi32")]
+unsafe extern "system" {
+    fn SetEntriesInAclW(
+        anzahl: u32,
+        liste: *const Freigabe,
+        alt: *const c_void,
+        neu: *mut *mut c_void,
+    ) -> u32;
+}
+
+/// `GRANT_ACCESS` of `ACCESS_MODE`.
+const GRANT_ACCESS: i32 = 1;
+
+/// Adds to the access list of this process one entry for the platform service `plattform` with [`RECHTE_FUER_PLATTFORM`]; every
+/// other entry stays.
+fn selbst_freigeben(plattform: &[u8]) -> io::Result<()> {
+    // SAFETY: the pseudo handle of this process, which has every right on itself.
+    freigeben(
+        unsafe { GetCurrentProcess() },
+        RECHTE_FUER_PLATTFORM,
+        plattform,
+    )
+}
+
+/// `TOKEN_QUERY`.
+const TOKEN_QUERY_RECHT: u32 = 0x8;
+/// `READ_CONTROL | WRITE_DAC`: the rights of the starter on the token of the agent to add one entry.
+const TOKEN_LISTE_RECHTE: u32 = 0x0002_0000 + 0x0004_0000;
+
+/// Adds to the access list of the primary token of the suspended agent one entry `TOKEN_QUERY` for the platform service
+/// `plattform`, so that it reads the user and the `AppContainer` SID of the agent (section 21a points 5 and 8, Nachtrag 30.11.2026,
+/// point 4); every other entry stays.
+fn token_freigeben(agent: &Angehalten, plattform: &[u8]) -> io::Result<()> {
+    let mut token: *mut c_void = std::ptr::null_mut();
+    // SAFETY: the process handle of the suspended agent, which the starter holds with all rights; `token` receives a new handle,
+    // closed below.
+    if unsafe { OpenProcessToken(agent.prozess, TOKEN_LISTE_RECHTE, &raw mut token) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let aus = freigeben(token, TOKEN_QUERY_RECHT, plattform);
+    // SAFETY: the handle of the call above, closed once.
+    unsafe { CloseHandle(token) };
+    aus
+}
+
+/// Adds to the access list of the kernel object `griff` one entry for the SID `sid` with `rechte`; every other entry stays.
+fn freigeben(griff: *mut c_void, rechte: u32, sid: &[u8]) -> io::Result<()> {
+    let mut dacl: *mut c_void = std::ptr::null_mut();
+    let mut beschreibung: *mut c_void = std::ptr::null_mut();
+    // SAFETY: `griff` is valid with `READ_CONTROL`; `dacl` points into `beschreibung`, which is freed below.
+    let rc = unsafe {
+        GetSecurityInfo(
+            griff,
+            SE_KERNEL_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &raw mut dacl,
+            std::ptr::null_mut(),
+            &raw mut beschreibung,
+        )
+    };
+    if rc != 0 {
+        return Err(io::Error::from_raw_os_error(
+            i32::try_from(rc).unwrap_or(-1),
+        ));
+    }
+    let freigabe = Freigabe {
+        rechte,
+        art: GRANT_ACCESS,
+        erbe: 0,
+        mehrfach: std::ptr::null_mut(),
+        mehrfach_art: 0,
+        form: 0,
+        typ: 0,
+        name: sid.as_ptr().cast_mut().cast(),
+    };
+    let mut neu: *mut c_void = std::ptr::null_mut();
+    // SAFETY: one entry whose SID lives in `sid` for the call; `dacl` is valid while `beschreibung` lives; `neu` receives
+    // memory of `LocalAlloc`, freed below.
+    let rc = unsafe { SetEntriesInAclW(1, &raw const freigabe, dacl, &raw mut neu) };
+    let aus = if rc == 0 {
+        // SAFETY: `griff` is valid with `WRITE_DAC`; the new list replaces the old one, owner, group and the system list stay.
+        let rc = unsafe {
+            SetSecurityInfo(
+                griff,
+                SE_KERNEL_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                neu,
+                std::ptr::null(),
+            )
+        };
+        if rc == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::from_raw_os_error(
+                i32::try_from(rc).unwrap_or(-1),
+            ))
+        }
+    } else {
+        Err(io::Error::from_raw_os_error(
+            i32::try_from(rc).unwrap_or(-1),
+        ))
+    };
+    // SAFETY: both came from `LocalAlloc` of the calls above (a null pointer is allowed) and are freed once.
+    unsafe {
+        LocalFree(neu);
+        LocalFree(beschreibung);
+    }
+    aus
 }
 
 /// The SID of the platform service (the account [`PLATTFORM_KONTO`]); with the pipe of the test build the own user.
@@ -2115,6 +2336,83 @@ impl Drop for ContainerSid {
     fn drop(&mut self) {
         // SAFETY: the SID came from `DeriveAppContainerSidFromAppContainerName` and is freed once.
         unsafe { FreeSid(self.0) };
+    }
+}
+
+/// The name of the one capability of the agent (section 21a points 5 and 8, Nachtrag 30.11.2026, point 8): the SID comes from
+/// `DeriveCapabilitySidsFromName`.
+const FAEHIGKEIT: &str = "werkbankEinschluss";
+/// `SE_GROUP_ENABLED`: the capability is on.
+const SE_GROUP_ENABLED: u32 = 0x4;
+
+/// `SID_AND_ATTRIBUTES`.
+#[repr(C)]
+struct SidUndAttribute {
+    sid: *mut c_void,
+    attribute: u32,
+}
+
+#[link(name = "kernelbase", kind = "raw-dylib")]
+unsafe extern "system" {
+    fn DeriveCapabilitySidsFromName(
+        name: *const u16,
+        gruppen: *mut *mut *mut c_void,
+        gruppen_zahl: *mut u32,
+        faehigkeiten: *mut *mut *mut c_void,
+        faehigkeiten_zahl: *mut u32,
+    ) -> i32;
+}
+
+/// The capability SID of a name, freed on drop with `LocalFree`.
+struct Faehigkeit(*mut c_void);
+
+impl Faehigkeit {
+    fn von(name: &str) -> io::Result<Self> {
+        let name = breit(name);
+        let (mut gruppen, mut gz, mut liste, mut fz) =
+            (std::ptr::null_mut(), 0_u32, std::ptr::null_mut(), 0_u32);
+        // SAFETY: `name` ends with NUL; the call fills two arrays of SIDs from `LocalAlloc`, freed below except the one kept.
+        let ok = unsafe {
+            DeriveCapabilitySidsFromName(
+                name.as_ptr(),
+                &raw mut gruppen,
+                &raw mut gz,
+                &raw mut liste,
+                &raw mut fz,
+            )
+        };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let mut behalten = std::ptr::null_mut();
+        for (feld, zahl, nehmen) in [(gruppen, gz, false), (liste, fz, true)] {
+            if feld.is_null() {
+                continue;
+            }
+            for i in 0..usize::try_from(zahl).unwrap_or(0) {
+                // SAFETY: `zahl` SIDs lie in `feld`.
+                let sid: *mut c_void = unsafe { feld.add(i).read() };
+                if nehmen && i == 0 && zahl == 1 {
+                    behalten = sid;
+                } else {
+                    // SAFETY: a SID of the call that is not kept, freed once.
+                    unsafe { LocalFree(sid) };
+                }
+            }
+            // SAFETY: the array of the call, freed once.
+            unsafe { LocalFree(feld.cast()) };
+        }
+        if behalten.is_null() {
+            return Err(io::Error::other("no capability SID"));
+        }
+        Ok(Self(behalten))
+    }
+}
+
+impl Drop for Faehigkeit {
+    fn drop(&mut self) {
+        // SAFETY: the SID came from `DeriveCapabilitySidsFromName` (`LocalAlloc`) and is freed once.
+        unsafe { LocalFree(self.0) };
     }
 }
 
@@ -2210,7 +2508,8 @@ struct Angehalten {
 impl Angehalten {
     /// Makes `argv` suspended. With `einschluss` (the name of the app container and the SID of the platform service) the process runs in
     /// that app container without capabilities, and its security descriptor allows the own user, `SYSTEM` and the app container all and the
-    /// platform service only `0x101` (`PROCESS_SET_QUOTA`, `PROCESS_TERMINATE`; contract `windows-einschluss`, step 8a).
+    /// platform service only [`AGENT_RECHTE_PLATTFORM`] (`0x1101`: `PROCESS_SET_QUOTA`, `PROCESS_TERMINATE`,
+    /// `PROCESS_QUERY_LIMITED_INFORMATION`; contract `windows-einschluss`, step 8a, Nachtrag 30.11.2026).
     // the parts of the enclosure must live until `CreateProcessW` returns, so they stand in one function
     #[allow(clippy::too_many_lines)]
     fn erzeugen(argv: &[String], einschluss: Option<(&str, &[u8], bool)>) -> io::Result<Self> {
@@ -2224,6 +2523,11 @@ impl Angehalten {
         let mut liste: Vec<u64> = Vec::new();
         let mut _sid = None;
         let mut _beschreibung = None;
+        let mut _faehigkeit = None;
+        let mut eintrag = SidUndAttribute {
+            sid: std::ptr::null_mut(),
+            attribute: 0,
+        };
         let mut faehigkeiten = Faehigkeiten {
             appcontainer: std::ptr::null_mut(),
             liste: std::ptr::null_mut(),
@@ -2242,7 +2546,7 @@ impl Angehalten {
                 move |e: io::Error| io::Error::new(e.kind(), format!("{schritt}: {e}"))
             };
             let sddl = format!(
-                "D:P(A;;GA;;;{})(A;;GA;;;SY)(A;;GA;;;{})(A;;0x101;;;{})",
+                "D:P(A;;GA;;;{})(A;;GA;;;SY)(A;;GA;;;{})(A;;0x{AGENT_RECHTE_PLATTFORM:x};;;{})",
                 sid_text(eigene_sid()?.as_ptr().cast())?,
                 sid_text(sid.0)?,
                 sid_text(plattform.as_ptr().cast())?
@@ -2252,6 +2556,13 @@ impl Angehalten {
                 attribute.beschreibung = beschreibung.0;
             }
             faehigkeiten.appcontainer = sid.0;
+            // exactly one capability, `werkbankEinschluss` (Nachtrag 30.11.2026, point 8); it lives until `CreateProcessW` returns
+            let faehigkeit = Faehigkeit::von(FAEHIGKEIT).map_err(mit("Faehigkeit"))?;
+            eintrag.sid = faehigkeit.0;
+            eintrag.attribute = SE_GROUP_ENABLED;
+            faehigkeiten.liste = (&raw mut eintrag).cast();
+            faehigkeiten.anzahl = 1;
+            _faehigkeit = Some(faehigkeit);
             let mut groesse: usize = 0;
             // SAFETY: the first call with a null list only asks for the size (it fails with `ERROR_INSUFFICIENT_BUFFER`).
             unsafe {
@@ -2397,7 +2708,7 @@ impl Drop for Angehalten {
 fn im_aufraeum_job_warten(dienst: u32) -> bool {
     let frist = Instant::now() + JOB_FRIST;
     loop {
-        if im_aufraeum_job(dienst) {
+        if im_aufraeum_job(Some(dienst)) {
             return true;
         }
         if Instant::now() > frist {
@@ -2410,7 +2721,7 @@ fn im_aufraeum_job_warten(dienst: u32) -> bool {
 /// `true` when the innermost job of this process is a clean-up job of the service `dienst`: the process is in a job, the job ends its
 /// processes when it closes, this process is in it and the service is not (the service never joins the job of a session, while a job
 /// the starter inherited from the service holds the service too).
-fn im_aufraeum_job(dienst: u32) -> bool {
+fn im_aufraeum_job(dienst: Option<u32>) -> bool {
     let mut drin: i32 = 0;
     // SAFETY: the pseudo handle of this process and a null job (any job); `drin` lives for the call.
     if unsafe { IsProcessInJob(GetCurrentProcess(), std::ptr::null_mut(), &raw mut drin) } == 0
@@ -2455,8 +2766,9 @@ fn im_aufraeum_job(dienst: u32) -> bool {
         return false;
     };
     let eigen = usize::try_from(std::process::id()).unwrap_or(0);
-    let dienst = usize::try_from(dienst).unwrap_or(0);
-    pids.contains(&eigen) && !pids.contains(&dienst)
+    // the form `geerbt` knows no pid of the service: it checks only that its job holds it (Nachtrag 30.11.2026, point 4)
+    let dienst = dienst.map(|d| usize::try_from(d).unwrap_or(0));
+    pids.contains(&eigen) && dienst.is_none_or(|d| !pids.contains(&d))
 }
 
 /// The whole `JOBOBJECT_BASIC_PROCESS_ID_LIST` of a job through `abfrage`, one call of `QueryInformationJobObject` into the buffer
@@ -4082,14 +4394,14 @@ mod dienst_tests {
         } else {
             assert!(lief || mit_zeuge, "{fall:?} {n}: the agent ran");
         }
-        // step 8a: the list of the agent allows the platform service exactly 0x101
+        // step 8a: the list of the agent allows the platform service exactly 0x1101 (Nachtrag 30.11.2026; before: 0x101)
         if matches!(
             fall,
             Fall::AgentNull | Fall::AgentDrei | Fall::JobGeschlossen | Fall::Beenden
         ) {
             let masken = attrappe.as_ref().map(Attrappe::masken).unwrap_or_default();
             assert!(
-                masken.contains(&0x101),
+                masken.contains(&0x1101),
                 "{fall:?} {n}: the list of the agent ({masken:x?})"
             );
         }
@@ -4501,7 +4813,7 @@ mod tests {
         assert_eq!(
             gelesen,
             Aufruf {
-                dienst: std::process::id(),
+                dienst: Some(std::process::id()),
                 einschluss: Some(StarterLauf {
                     appcontainer: "wb.n".to_owned(),
                     ordner: "o".to_owned(),
@@ -4513,7 +4825,7 @@ mod tests {
         );
         assert_eq!(
             aufruf_lesen(&t(&["7", "--", "p"])).map(|a| (a.dienst, a.einschluss, a.argv)),
-            Some((7, None, t(&["p"])))
+            Some((Some(7), None, t(&["p"])))
         );
         for falsch in [
             t(&[]),
@@ -4532,8 +4844,83 @@ mod tests {
             assert_eq!(aufruf_lesen(&falsch), None, "{falsch:?}");
         }
         let fremd: Vec<std::ffi::OsString> = vec!["--kind".into(), "x".into()];
+        assert_eq!(
+            starter(&["--starter".into(), "geerbt".into(), "--".into(), "p".into()]),
+            Some(64)
+        );
         assert_eq!(starter(&fremd), None, "another call is no starter");
         assert_eq!(starter(&["--starter".into(), "x".into()]), Some(64));
+    }
+
+    /// Section 21a point 5, Nachtrag 30.11.2026, point 2: the form `geerbt`. `--einschluss` is required, and every field has its
+    /// form; anything else is out of the form (64).
+    #[test]
+    fn die_form_geerbt() {
+        let t = |a: &[&str]| a.iter().map(|x| (*x).to_owned()).collect::<Vec<String>>();
+        let n = format!("wb.{}", "0a".repeat(16));
+        let o = "3f".repeat(32);
+        let mit = |name: &str, ordner: &str, sitzung: &str, ports: &str| {
+            t(&[
+                "geerbt",
+                "--einschluss",
+                name,
+                ordner,
+                sitzung,
+                ports,
+                "--",
+                "p",
+                "a b",
+            ])
+        };
+        assert_eq!(
+            aufruf_lesen(&mit(&n, &o, "s-1.x_y", "1,50101,65535,7")),
+            Some(Aufruf {
+                dienst: None,
+                einschluss: Some(StarterLauf {
+                    appcontainer: n.clone(),
+                    ordner: o.clone(),
+                    sitzung: "s-1.x_y".to_owned(),
+                    ports: vec![1, 50101, 65535, 7],
+                }),
+                argv: t(&["p", "a b"]),
+            })
+        );
+        let lang = "a".repeat(64);
+        assert!(aufruf_lesen(&mit(&n, &o, &lang, "1")).is_some());
+        let zu_lang = "a".repeat(65);
+        let gross = format!("wb.{}", "0A".repeat(16));
+        let kurz = format!("wb.{}", "0a".repeat(15));
+        let anders = format!("xb.{}", "0a".repeat(16));
+        for falsch in [
+            t(&["geerbt", "--", "p"]),
+            t(&["geerbt", "--einschluss", &n, &o, "s-1", "1", "--"]),
+            t(&["geerbt", "--einschluss", &n, &o, "s-1", "1", "p"]),
+            t(&["geerbt", "--einschluss", &n, &o, "s-1", "1"]),
+            t(&["geerbt", "--einschlus", &n, &o, "s-1", "1", "--", "p"]),
+            mit(&gross, &o, "s-1", "1"),
+            mit(&kurz, &o, "s-1", "1"),
+            mit(&anders, &o, "s-1", "1"),
+            mit(&n, &o[1..], "s-1", "1"),
+            mit(&n, &o.to_uppercase(), "s-1", "1"),
+            mit(&n, &format!("{}g", &o[1..]), "s-1", "1"),
+            mit(&n, &o, "S-1", "1"),
+            mit(&n, &o, "-s", "1"),
+            mit(&n, &o, "", "1"),
+            mit(&n, &o, &zu_lang, "1"),
+            mit(&n, &o, "s/1", "1"),
+            mit(&n, &o, "s-1", ""),
+            mit(&n, &o, "s-1", "0"),
+            mit(&n, &o, "s-1", "01"),
+            mit(&n, &o, "s-1", "+1"),
+            mit(&n, &o, "s-1", "65536"),
+            mit(&n, &o, "s-1", "1,1"),
+            mit(&n, &o, "s-1", "1,2,3,4,5"),
+            mit(&n, &o, "s-1", "1,,2"),
+        ] {
+            assert_eq!(aufruf_lesen(&falsch), None, "{falsch:?}");
+        }
+        assert!(kennung_ok("0"));
+        assert!(!kennung_ok("ä"));
     }
 
     #[link(name = "kernel32")]

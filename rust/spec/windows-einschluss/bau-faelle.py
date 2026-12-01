@@ -49,6 +49,7 @@ SCHEMA = {
                 {"$ref": "#/$defs/op_projekt_neu"},
                 {"$ref": "#/$defs/op_lauf_start"},
                 {"$ref": "#/$defs/op_lauf_ende"},
+                {"$ref": "#/$defs/op_lauf_zustand"},
                 {"$ref": "#/$defs/op_projekt_loeschen"},
                 {"$ref": "#/$defs/op_peer"},
             ]
@@ -68,6 +69,10 @@ SCHEMA = {
         "op_lauf_ende": {
             "type": "object", "additionalProperties": False, "required": ["op", "sitzung"],
             "properties": {"op": {"const": "lauf_ende"}, "sitzung": {"$ref": "#/$defs/kennung"}},
+        },
+        "op_lauf_zustand": {
+            "type": "object", "additionalProperties": False, "required": ["op", "sitzung"],
+            "properties": {"op": {"const": "lauf_zustand"}, "sitzung": {"$ref": "#/$defs/kennung"}},
         },
         "op_projekt_loeschen": {
             "type": "object", "additionalProperties": False, "required": ["op", "ordner"],
@@ -332,6 +337,43 @@ s("peer-unbekannt", "Verbindung keinem Prozess zuzuordnen", PEER_TCP, code="peer
   lage={"peer": "Client endete vor der Abfrage"})
 s("peer-ohne-job", "Prozess mit SID des Projekts, aber in keinem Job des Dienstes", PEER_PID, code="peer_unbekannt",
   lage={"peer": "AppContainer des Projekts ausserhalb jedes Laufs"})
+# lauf_zustand, Haltefrist und Person je Eintrag (Nachtrag 30.11.2026 im README, Abschnitt "Steuer-Pipe des Plattformdienstes").
+ZUSTAND = {"op": "lauf_zustand", "sitzung": "s-1"}
+s("lauf-zustand-offen", "lauf_zustand eines Laufs, dessen Job noch einen Prozess hat", ZUSTAND,
+  antwort={"ok": True, "zustand": "offen"}, lage={"laeufe": ["s-1"], "s-1": "Job mit einem Prozess"})
+s("lauf-zustand-leer", "lauf_zustand nach dem Ende des letzten Prozesses: Nachricht ACTIVE_PROCESS_ZERO und ActiveProcesses 0",
+  ZUSTAND, antwort={"ok": True, "zustand": "leer"},
+  lage={"laeufe": ["s-1"], "s-1": "Job geleert, Nachricht des Abschlussports da, ActiveProcesses 0"})
+s("lauf-zustand-leer-nachricht-spaet", "die Nachricht ACTIVE_PROCESS_ZERO kommt erst nach der Anfrage, binnen 1 s",
+  ZUSTAND, antwort={"ok": True, "zustand": "leer"},
+  lage={"laeufe": ["s-1"], "s-1": "letzter Prozess endet, Nachricht 200 ms nach der Anfrage"})
+s("lauf-zustand-geschlossen", "lauf_zustand eines Laufs, dessen Job der Dienst selbst geschlossen hat", ZUSTAND,
+  antwort={"ok": True, "zustand": "geschlossen"}, lage={"laeufe": ["s-1"], "s-1": "Job vom Dienst geschlossen"})
+s("lauf-zustand-unbekannt", "lauf_zustand ohne Lauf", ZUSTAND, code="sitzung_unbekannt", lage={"laeufe": []})
+s("lauf-zustand-nach-haltefrist", "lauf_zustand 60 s nach dem Leeren: der Eintrag ist abgeräumt", ZUSTAND,
+  code="sitzung_unbekannt", lage={"laeufe": ["s-1"], "s-1": "leer seit 60 s"})
+s("lauf-zustand-fremde-person", "lauf_zustand für den Lauf einer anderen Person", ZUSTAND, code="sitzung_unbekannt",
+  lage={"laeufe": ["s-1"], "s-1": "Lauf einer anderen Person"})
+s("lauf-ende-fremde-person", "lauf_ende für den Lauf einer anderen Person: ihr Job bleibt", ENDE, code="sitzung_unbekannt",
+  lage={"laeufe": ["s-1"], "s-1": "Lauf einer anderen Person", "danach": "Job und Erlaubnisse von s-1 stehen"})
+s("sitzung-besteht-leer", "lauf_start für eine Sitzung im Zustand leer vor dem Ende der Haltefrist", START,
+  code="sitzung_besteht", lage={"projekt": "besteht", "laeufe": ["s-1"], "s-1": "leer seit 59 s"})
+s("sitzung-besteht-geschlossen", "lauf_start für eine Sitzung im Zustand geschlossen vor dem Ende der Haltefrist", START,
+  code="sitzung_besteht", lage={"projekt": "besteht", "laeufe": ["s-1"], "s-1": "geschlossen seit 59 s"})
+s("lauf-start-nach-haltefrist", "lauf_start für dieselbe Sitzung nach dem Ende der Haltefrist", START,
+  antwort={"ok": True}, lage={"projekt": "besteht", "laeufe": ["s-1"], "s-1": "leer seit 60 s"})
+s("projekt-unbekannt-fremde-person", "lauf_start für ein Projekt, das nur eine andere Person angelegt hat", START,
+  code="projekt_unbekannt", lage={"projekt": "nur von einer anderen Person angelegt"})
+s("stufe-10-vor-12", "die Sitzung besteht und der Prozess ist falsch: die frühere Stufe zählt", START,
+  code="sitzung_besteht", lage={"projekt": "besteht", "laeufe": ["s-1"], "agent": "nicht angehalten"})
+s("stufe-12-vor-13", "der Prozess ist falsch und ein Port fremd: die frühere Stufe zählt",
+  mit(START, lambda o: o.__setitem__("ports", [5432])), code="prozess_falsch",
+  lage={"projekt": "besteht", "agent": "nicht angehalten", "5432": "Hörer eines fremden Dienstes"})
+s("port-fremd-aufrufer-ohne-job", "der Aufrufer hat Lauf starten als Elternprozess und liegt in keinem Job", START,
+  code="port_fremd",
+  lage=dict(GEERBT, **{"aufrufer": "Kind von Lauf starten, in keinem Job",
+                       "50101": "Weiterleiter, Kind von Lauf starten, nach ihm gestartet, auf 127.0.0.1 und [::1]",
+                       "50102": "Weiterleiter, Kind von Lauf starten, nach ihm gestartet, auf 127.0.0.1 und [::1]"}))
 
 # ---- helfer ---------------------------------------------------------------------------------------
 def h(name, beschr, roh, antwort, lage=None):
@@ -417,6 +459,9 @@ a("datei-dacl", "Startdatei mit ACE für ALL APPLICATION PACKAGES", {"start_dacl
    "dienst_ops": []})
 a("ordner-posix", "Startdatei mit POSIX-Pfad unter Windows", {"start_aendern": {"arbeitsordner": "/srv/beispiel/projekt"}},
   {"exit": 65, "stderr": "start.ordner_ungueltig: Arbeitsordner ungueltig", "agent": "nie erzeugt", "dienst_ops": []})
+a("gelingt-mit-zustand", "Einschluss gebaut, Agent läuft an und endet von selbst: lauf_zustand vor lauf_ende", {},
+  {"agent": "laeuft", "exit": "der des Agenten",
+   "dienst_ops": ["projekt_neu", "lauf_start", "lauf_zustand", "lauf_ende"]})
 fall("aufruf-loeschen-gelingt", "einschluss-loeschen ohne lebenden Lauf", "aufruf",
      {"exit": 0, "danach": "Ausnahme, Sperre, Sublayer, Freigaben, Profil weg; Arbeitsordner und Inhalt bleiben"},
      lage={"argv": ["einschluss-loeschen", "C:\\Users\\beispiel\\Projekte\\projekt"], "laeufe": []})

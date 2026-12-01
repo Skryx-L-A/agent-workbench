@@ -1,0 +1,12 @@
+{
+ "beschreibung": "lauf_ende für den Lauf einer anderen Person: ihr Job bleibt",
+ "form": "steuer",
+ "text": "{\"op\": \"lauf_ende\", \"sitzung\": \"s-1\"}\n",
+ "lage": {
+  "laeufe": [
+   "s-1"
+  ],
+  "s-1": "Lauf einer anderen Person",
+  "danach": "Job und Erlaubnisse von s-1 stehen"
+ }
+}

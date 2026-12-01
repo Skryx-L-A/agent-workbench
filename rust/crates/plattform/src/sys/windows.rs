@@ -12,18 +12,24 @@
 //!   ended it (for example 5 when the name of the pipe was taken before the start), otherwise 0.
 //! - The pipe: the first instance with `FILE_FLAG_FIRST_PIPE_INSTANCE`, each further one without it, all with the access list
 //!   of [`steuerpipe::sddl`] and owned by the account of the service. One thread per connection; the next instance exists before
-//!   a connection is handed on, so the name never disappears while the service runs. The thread runs [`steuerpipe::bedienen`].
+//!   a connection is handed on, so the name never disappears while the service runs. Right after the connection the service
+//!   reads the session id of the client (`GetNamedPipeClientSessionId`, no impersonation) and takes a place of
+//!   [`steuerpipe::Plaetze`]; a session that holds its share gets its connection closed at once, without an answer. The thread
+//!   runs [`steuerpipe::bedienen`]; every wait of it (read, write, the time after the answer) ends at the stop event.
 
 use std::ffi::c_void;
 use std::io::{self, Write as _};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::process::ExitCode;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicPtr, AtomicU32, AtomicUsize, Ordering};
-use std::thread::JoinHandle;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-use crate::steuerpipe::{self, Aufrufer, Ausgang, Lesen, OhneAufrufer, Verbindung};
+use crate::form::Ordner;
+use crate::kern::{self, Eintrag, Hoerer, Kern, Prozessdaten, System, Token};
+use crate::steuerpipe::{self, Aufrufer, Ausgang, Bediener, Lesen, OhneAufrufer, Verbindung};
+use crate::systemdaten;
+use crate::tabelle::Systemuhr;
 
 type Handle = *mut c_void;
 
@@ -125,6 +131,7 @@ unsafe extern "system" {
     ) -> Handle;
     fn ConnectNamedPipe(pipe: Handle, ov: *mut Ueberlappt) -> i32;
     fn GetNamedPipeClientProcessId(pipe: Handle, pid: *mut u32) -> i32;
+    fn GetNamedPipeClientSessionId(pipe: Handle, sitzung: *mut u32) -> i32;
     fn CreateEventW(
         sicherheit: *const c_void,
         manuell: i32,
@@ -197,7 +204,8 @@ const SDDL_REVISION_1: u32 = 1;
 const PIPE_UNLIMITED_INSTANCES: u32 = 255;
 /// The buffer sizes of an instance (advisory): one line of a request and one answer.
 const PUFFER: u32 = 8192;
-/// The longest wait of the state `STOP_PENDING`: the read limit of a connection and the time after the answer.
+/// The longest wait of the state `STOP_PENDING`. Every wait of a connection ends at the stop event, so a stop takes the time
+/// of the cancelled operations, not a read limit; this value is only the bound reported to the service control manager.
 const STOP_WARTEN_MS: u32 = 8000;
 /// How long a written answer waits for the client to close its end before the service closes the instance (closing at once
 /// could take the answer away from a client that has not read it yet).
@@ -359,8 +367,20 @@ fn dienen() -> io::Result<()> {
     STOP.store(stop_roh, Ordering::SeqCst);
     let server = Server::neu()?;
     let erste = server.instanz(true)?;
+    let system = WinSystem::neu()?;
+    let port = system.port.as_raw_handle();
+    // EP3: only the test build answers `projekt_neu` with success while the network limit does not exist
+    let kern: &'static Kern<WinSystem, Systemuhr> = Box::leak(Box::new(Kern::neu(
+        system,
+        Systemuhr,
+        cfg!(feature = "ohne_filter"),
+    )));
+    let _ = KERN.set(kern);
+    // the completion port lives in the core until the end of the process; the thread ends at the stop
+    let port_faden = port as usize;
+    std::thread::Builder::new().spawn(move || port_lesen(port_faden as Handle))?;
     melden(SERVICE_RUNNING, NO_ERROR, 0);
-    server.laufen(erste, stop_roh);
+    server.laufen(erste, stop_roh, kern);
     Ok(())
 }
 
@@ -502,71 +522,70 @@ impl Server {
         }
     }
 
-    /// Accepts connections until the stop event; each connection gets a thread. Waits for every thread at the end.
-    fn laufen(&self, erste: OwnedHandle, stop: Handle) {
-        let aktiv = Arc::new(AtomicUsize::new(0));
-        let mut faeden: Vec<JoinHandle<()>> = Vec::new();
-        let mut aktuell = erste;
-        loop {
-            faeden.retain(|f| !f.is_finished());
-            match verbinden(&aktuell, stop) {
-                Warten::Stop => break,
-                Warten::Verbunden => {
-                    // at most VERBINDUNGEN_MAX at a time; the connected instance waits and keeps the name taken
-                    while aktiv.load(Ordering::SeqCst) >= steuerpipe::VERBINDUNGEN_MAX {
+    /// Accepts connections until the stop event; each connection gets a thread with a place of [`steuerpipe::Plaetze`]. Waits
+    /// for every thread at the end; each of them ends at the stop event.
+    fn laufen<B: Bediener + Sync>(&self, erste: OwnedHandle, stop: Handle, bediener: &B) {
+        let plaetze = steuerpipe::Plaetze::default();
+        std::thread::scope(|s| {
+            let mut aktuell = erste;
+            loop {
+                match verbinden(&aktuell, stop) {
+                    Warten::Stop => break,
+                    Warten::Verbunden => {
+                        // the next instance first, so the name of the pipe stays taken
+                        let Some(naechste) = self.naechste(stop) else {
+                            break;
+                        };
+                        let verbindung = std::mem::replace(&mut aktuell, naechste);
+                        // without the session of the client, or when that session holds its share: closed without an answer
+                        let Some(sitzung) = client_sitzung(&verbindung) else {
+                            continue;
+                        };
+                        let platz = loop {
+                            if let Some(p) = plaetze.nehmen(sitzung) {
+                                break Some(p);
+                            }
+                            // all places taken by other sessions: the connection waits for a free one
+                            if plaetze.sitzung_voll(sitzung) || gestoppt(stop, 10) {
+                                break None;
+                            }
+                        };
+                        let Some(platz) = platz else {
+                            continue;
+                        };
+                        let _ = std::thread::Builder::new().spawn_scoped(s, move || {
+                            let _platz = platz;
+                            bedienen(verbindung, bediener);
+                        });
+                    }
+                    Warten::Fehler => {
+                        // the client went away before it was served; a fresh instance replaces this one (the new one first)
+                        let Some(naechste) = self.naechste(stop) else {
+                            break;
+                        };
+                        aktuell = naechste;
                         if gestoppt(stop, 10) {
-                            return warten_auf(faeden);
+                            break;
                         }
-                    }
-                    let Some(naechste) = self.naechste(stop) else {
-                        break;
-                    };
-                    let verbindung = std::mem::replace(&mut aktuell, naechste);
-                    let zaehler = Zaehler::neu(&aktiv);
-                    if let Ok(f) = std::thread::Builder::new().spawn(move || {
-                        let _zaehler = zaehler;
-                        bedienen(verbindung);
-                    }) {
-                        faeden.push(f);
-                    }
-                }
-                Warten::Fehler => {
-                    // the client went away before it was served; a fresh instance replaces this one (the new one first)
-                    let Some(naechste) = self.naechste(stop) else {
-                        break;
-                    };
-                    aktuell = naechste;
-                    if gestoppt(stop, 10) {
-                        break;
                     }
                 }
             }
-        }
-        drop(aktuell);
-        warten_auf(faeden);
+            drop(aktuell);
+        });
     }
 }
 
-fn warten_auf(faeden: Vec<JoinHandle<()>>) {
-    for f in faeden {
-        let _ = f.join();
-    }
+/// The session id of the client of a connected instance (`GetNamedPipeClientSessionId`); `None` if it cannot be read.
+fn client_sitzung(instanz: &OwnedHandle) -> Option<u32> {
+    let mut sitzung = 0_u32;
+    // SAFETY: the own instance with a connected client; `sitzung` receives the session id. No impersonation is needed.
+    (unsafe { GetNamedPipeClientSessionId(instanz.as_raw_handle(), &raw mut sitzung) } != 0)
+        .then_some(sitzung)
 }
 
-/// Counts a running connection from its start to the end of its thread, also when the thread panics.
-struct Zaehler(Arc<AtomicUsize>);
-
-impl Zaehler {
-    fn neu(aktiv: &Arc<AtomicUsize>) -> Self {
-        aktiv.fetch_add(1, Ordering::SeqCst);
-        Self(Arc::clone(aktiv))
-    }
-}
-
-impl Drop for Zaehler {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
-    }
+/// The stop event (never closed, see the rules of the module).
+fn stop() -> Handle {
+    STOP.load(Ordering::SeqCst)
 }
 
 /// Whether the stop event is signalled, waiting at most `ms`.
@@ -648,8 +667,10 @@ impl WinVerbindung {
             if e != ERROR_IO_PENDING {
                 return Io::Fehler(e);
             }
-            // SAFETY: the event of `ov`, valid while `self` lives.
-            if unsafe { WaitForSingleObject(self.ereignis.as_raw_handle(), ms_bis(bis)) }
+            let griffe = [self.ereignis.as_raw_handle(), stop()];
+            // SAFETY: the event of `ov`, valid while `self` lives, and the stop event, which is never closed; past the deadline
+            // and at the stop the operation is cancelled and waited for
+            if unsafe { WaitForMultipleObjects(2, griffe.as_ptr(), 0, ms_bis(bis)) }
                 != WAIT_OBJECT_0
             {
                 abbrechen(h, ov);
@@ -754,15 +775,589 @@ impl Verbindung for WinVerbindung {
 }
 
 /// The thread of one connection: [`steuerpipe::bedienen`], then the end of the connection.
-fn bedienen(pipe: OwnedHandle) {
+fn bedienen<B: Bediener>(pipe: OwnedHandle, bediener: &B) {
     let Ok(ereignis) = ereignis() else {
         return;
     };
     let mut v = WinVerbindung { pipe, ereignis };
     if let Ausgang::Beantwortet {
         geschrieben: true, ..
-    } = steuerpipe::bedienen(&mut v, Instant::now())
+    } = steuerpipe::bedienen(&mut v, bediener, Instant::now())
     {
         v.nachlauf();
+    }
+}
+
+// ---- the system part of the runs (stages 9 to 13) -----------------------------------------------------------------------
+
+#[link(name = "ntdll")]
+unsafe extern "system" {
+    fn NtQuerySystemInformation(
+        klasse: u32,
+        info: *mut c_void,
+        laenge: u32,
+        noetig: *mut u32,
+    ) -> i32;
+}
+
+#[link(name = "iphlpapi")]
+unsafe extern "system" {
+    fn GetExtendedTcpTable(
+        tabelle: *mut c_void,
+        groesse: *mut u32,
+        sortiert: i32,
+        familie: u32,
+        klasse: i32,
+        reserviert: u32,
+    ) -> u32;
+}
+
+#[link(name = "bcrypt")]
+unsafe extern "system" {
+    fn BCryptHash(
+        verfahren: Handle,
+        geheim: *const u8,
+        geheim_laenge: u32,
+        eingabe: *const u8,
+        eingabe_laenge: u32,
+        ausgabe: *mut u8,
+        ausgabe_laenge: u32,
+    ) -> i32;
+}
+
+#[link(name = "userenv")]
+unsafe extern "system" {
+    fn DeriveAppContainerSidFromAppContainerName(name: *const u16, sid: *mut *mut c_void) -> i32;
+}
+
+#[link(name = "advapi32")]
+unsafe extern "system" {
+    fn FreeSid(sid: *mut c_void) -> *mut c_void;
+}
+
+#[link(name = "kernelbase", kind = "raw-dylib")]
+unsafe extern "system" {
+    fn DeriveCapabilitySidsFromName(
+        name: *const u16,
+        gruppen: *mut *mut *mut c_void,
+        gruppen_zahl: *mut u32,
+        faehigkeiten: *mut *mut *mut c_void,
+        faehigkeiten_zahl: *mut u32,
+    ) -> i32;
+}
+
+/// `TokenCapabilities` of `TOKEN_INFORMATION_CLASS`.
+const TOKEN_FAEHIGKEITEN: i32 = 30;
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn OpenProcess(zugriff: u32, erben: i32, pid: u32) -> Handle;
+    fn GetProcessTimes(
+        prozess: Handle,
+        start: *mut u64,
+        ende: *mut u64,
+        kern: *mut u64,
+        nutzer: *mut u64,
+    ) -> i32;
+    fn IsProcessInJob(prozess: Handle, job: Handle, ergebnis: *mut i32) -> i32;
+    fn CreateJobObjectW(sicherheit: *const c_void, name: *const u16) -> Handle;
+    fn SetInformationJobObject(job: Handle, klasse: i32, info: *const c_void, laenge: u32) -> i32;
+    fn QueryInformationJobObject(
+        job: Handle,
+        klasse: i32,
+        info: *mut c_void,
+        laenge: u32,
+        noetig: *mut u32,
+    ) -> i32;
+    fn AssignProcessToJobObject(job: Handle, prozess: Handle) -> i32;
+    fn TerminateJobObject(job: Handle, code: u32) -> i32;
+    fn CreateIoCompletionPort(
+        datei: Handle,
+        port: Handle,
+        schluessel: usize,
+        faeden: u32,
+    ) -> Handle;
+    fn GetQueuedCompletionStatus(
+        port: Handle,
+        nachricht: *mut u32,
+        schluessel: *mut usize,
+        ov: *mut *mut Ueberlappt,
+        ms: u32,
+    ) -> i32;
+}
+
+/// `SystemProcessInformation`.
+const SYSTEM_PROCESS_INFORMATION: u32 = 5;
+/// `STATUS_INFO_LENGTH_MISMATCH`.
+const STATUS_INFO_LENGTH_MISMATCH: i32 = 0xC000_0004_u32.cast_signed();
+/// `AF_INET`, `AF_INET6`.
+const AF_INET: u32 = 2;
+const AF_INET6: u32 = 23;
+/// `TCP_TABLE_OWNER_PID_LISTENER`.
+const TCP_TABLE_OWNER_PID_LISTENER: i32 = 3;
+/// `ERROR_INSUFFICIENT_BUFFER`, `ERROR_MORE_DATA`.
+const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
+const ERROR_MORE_DATA: u32 = 234;
+/// `BCRYPT_SHA256_ALG_HANDLE`, a pseudo handle of `bcrypt.h` (Windows 10 and later).
+const BCRYPT_SHA256_ALG_HANDLE: usize = 0x41;
+/// `TokenIsAppContainer`, `TokenAppContainerSid` of `TOKEN_INFORMATION_CLASS`.
+const TOKEN_IST_APPCONTAINER: i32 = 29;
+const TOKEN_APPCONTAINER_SID: i32 = 31;
+/// `JobObjectBasicAccountingInformation`, `JobObjectBasicProcessIdList`, `JobObjectAssociateCompletionPortInformation`,
+/// `JobObjectExtendedLimitInformation` of `JOBOBJECTINFOCLASS`.
+const JOB_ABRECHNUNG: i32 = 1;
+const JOB_PID_LISTE: i32 = 3;
+const JOB_ABSCHLUSSPORT: i32 = 7;
+const JOB_GRENZEN_ERWEITERT: i32 = 9;
+/// `JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO`.
+const JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO: u32 = 4;
+/// The most entries of the process list of a job the service asks for (as the starter of the service, 21a point 2).
+const JOB_PIDS_MAX: usize = 262_144;
+/// The exit code of the processes of a job the service ends itself.
+const ENDE_DURCH_DIENST: u32 = 1;
+
+/// `JOBOBJECT_ASSOCIATE_COMPLETION_PORT`.
+#[repr(C)]
+struct Abschlussport {
+    schluessel: usize,
+    port: Handle,
+}
+
+/// The core of the running service: set once in [`dienen`], read by the thread of the completion port and the watchers of
+/// the callers. It lives until the end of the process.
+static KERN: OnceLock<&'static Kern<WinSystem, Systemuhr>> = OnceLock::new();
+
+/// The system part under Windows; it holds the completion port of all security jobs.
+struct WinSystem {
+    port: OwnedHandle,
+}
+
+/// A security job; dropping it closes the job, and `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` ends every process in it.
+struct WinJob(OwnedHandle);
+
+impl WinSystem {
+    fn neu() -> io::Result<Self> {
+        // SAFETY: a new completion port without a file (`INVALID_HANDLE_VALUE`); the handle goes into an `OwnedHandle` at once.
+        let p = unsafe { CreateIoCompletionPort(-1_isize as Handle, std::ptr::null_mut(), 0, 1) };
+        Ok(Self {
+            port: besitzen(p).ok_or_else(io::Error::last_os_error)?,
+        })
+    }
+
+    /// One listener table of `familie` (`GetExtendedTcpTable`), the buffer grown until it fits.
+    fn tcp_tabelle(familie: u32) -> Option<Vec<u8>> {
+        let mut groesse = 4096_u32;
+        for _ in 0..8 {
+            let mut puffer = vec![0_u64; usize::try_from(groesse).ok()?.div_ceil(8)];
+            let mut n = groesse;
+            // SAFETY: the buffer holds `n` bytes, aligned to 8, and lives for the call.
+            let rc = unsafe {
+                GetExtendedTcpTable(
+                    puffer.as_mut_ptr().cast(),
+                    &raw mut n,
+                    0,
+                    familie,
+                    TCP_TABLE_OWNER_PID_LISTENER,
+                    0,
+                )
+            };
+            if rc == NO_ERROR {
+                let bytes: Vec<u8> = puffer.iter().flat_map(|w| w.to_le_bytes()).collect();
+                return bytes.get(..usize::try_from(n).ok()?).map(<[u8]>::to_vec);
+            }
+            if rc != ERROR_INSUFFICIENT_BUFFER {
+                return None;
+            }
+            groesse = n.max(groesse).checked_mul(2)?;
+        }
+        None
+    }
+
+    /// One query of a job into a buffer of `groesse` bytes; the bytes, or the Win32 code of the failure.
+    fn job_abfrage(job: &WinJob, klasse: i32, groesse: usize) -> Result<Vec<u8>, u32> {
+        let mut puffer = vec![0_u64; groesse.div_ceil(8)];
+        let laenge = u32::try_from(groesse).map_err(|_| 0_u32)?;
+        // SAFETY: a valid job handle; the buffer holds `laenge` bytes, aligned to 8, and lives for the call.
+        if unsafe {
+            QueryInformationJobObject(
+                job.0.as_raw_handle(),
+                klasse,
+                puffer.as_mut_ptr().cast(),
+                laenge,
+                std::ptr::null_mut(),
+            )
+        } == 0
+        {
+            return Err(letzter());
+        }
+        Ok(puffer
+            .iter()
+            .flat_map(|w| w.to_le_bytes())
+            .take(groesse)
+            .collect())
+    }
+}
+
+/// The token of an opened process (`TOKEN_QUERY`; only the agent, see [`kern::Token`]).
+fn token_lesen(prozess: &OwnedHandle) -> Option<Token> {
+    let mut t: Handle = std::ptr::null_mut();
+    // SAFETY: a process handle with `PROCESS_QUERY_LIMITED_INFORMATION`; `t` receives a new handle.
+    if unsafe { OpenProcessToken(prozess.as_raw_handle(), TOKEN_QUERY, &raw mut t) } == 0 {
+        return None;
+    }
+    let t = besitzen(t)?;
+    let nutzer = token_nutzer(&t).ok()?;
+    let mut puffer = vec![0_u64; 64];
+    let laenge = u32::try_from(puffer.len() * 8).ok()?;
+    let mut noetig = 0_u32;
+    // SAFETY: valid token with `TOKEN_QUERY`; the buffer holds `laenge` bytes, aligned to 8, and lives for the call.
+    if unsafe {
+        GetTokenInformation(
+            t.as_raw_handle(),
+            TOKEN_IST_APPCONTAINER,
+            puffer.as_mut_ptr().cast(),
+            laenge,
+            &raw mut noetig,
+        )
+    } == 0
+    {
+        return None;
+    }
+    // the answer of `TokenIsAppContainer` is a DWORD in the low 32 bits of the first word
+    let appcontainer = if puffer[0].trailing_zeros() >= 32 {
+        None
+    } else {
+        // SAFETY: as above; the buffer then starts with a `TOKEN_APPCONTAINER_INFORMATION`, a pointer into the same buffer.
+        if unsafe {
+            GetTokenInformation(
+                t.as_raw_handle(),
+                TOKEN_APPCONTAINER_SID,
+                puffer.as_mut_ptr().cast(),
+                laenge,
+                &raw mut noetig,
+            )
+        } == 0
+        {
+            return None;
+        }
+        // SAFETY: the first field of the buffer is the pointer to the SID inside it.
+        let sid = unsafe { puffer.as_ptr().cast::<*const c_void>().read() };
+        Some(sid_text(sid).ok()?)
+    };
+    let faehigkeiten = token_faehigkeiten(&t)?;
+    Some(Token {
+        nutzer,
+        appcontainer,
+        faehigkeiten,
+    })
+}
+
+/// The capability SIDs of a token (`TokenCapabilities`, a `TOKEN_GROUPS`: the count, then `SID_AND_ATTRIBUTES` of 16 bytes).
+fn token_faehigkeiten(t: &OwnedHandle) -> Option<Vec<String>> {
+    let mut puffer = vec![0_u64; 512];
+    let laenge = u32::try_from(puffer.len() * 8).ok()?;
+    let mut noetig = 0_u32;
+    // SAFETY: valid token with `TOKEN_QUERY`; the buffer holds `laenge` bytes, aligned to 8, and lives for the call.
+    if unsafe {
+        GetTokenInformation(
+            t.as_raw_handle(),
+            TOKEN_FAEHIGKEITEN,
+            puffer.as_mut_ptr().cast(),
+            laenge,
+            &raw mut noetig,
+        )
+    } == 0
+    {
+        return None;
+    }
+    let zahl = usize::try_from(puffer[0] & 0xFFFF_FFFF).ok()?;
+    // each entry takes two words after the first (the count and its padding); more than fit is a broken answer
+    if zahl > (puffer.len() - 1) / 2 {
+        return None;
+    }
+    (0..zahl)
+        .map(|i| {
+            // SAFETY: entry `i` lies in the buffer (checked above); its first word is the pointer to its SID inside the buffer.
+            let sid = unsafe {
+                puffer
+                    .as_ptr()
+                    .add(1 + 2 * i)
+                    .cast::<*const c_void>()
+                    .read()
+            };
+            sid_text(sid).ok()
+        })
+        .collect()
+}
+
+/// The start time of an opened process and whether it lies in a job (`PROCESS_QUERY_LIMITED_INFORMATION`).
+fn daten_lesen(prozess: &OwnedHandle) -> Option<Prozessdaten> {
+    let (mut start, mut ende, mut k, mut u) = (0_u64, 0_u64, 0_u64, 0_u64);
+    // SAFETY: a process handle with `PROCESS_QUERY_LIMITED_INFORMATION`; four FILETIME fields of the stack.
+    if unsafe {
+        GetProcessTimes(
+            prozess.as_raw_handle(),
+            &raw mut start,
+            &raw mut ende,
+            &raw mut k,
+            &raw mut u,
+        )
+    } == 0
+    {
+        return None;
+    }
+    let mut im_job = 0_i32;
+    // SAFETY: as above; a null job asks for any job.
+    if unsafe {
+        IsProcessInJob(
+            prozess.as_raw_handle(),
+            std::ptr::null_mut(),
+            &raw mut im_job,
+        )
+    } == 0
+    {
+        return None;
+    }
+    Some(Prozessdaten {
+        start,
+        im_job: im_job != 0,
+    })
+}
+
+impl System for WinSystem {
+    type Griff = OwnedHandle;
+    type Job = WinJob;
+
+    fn projekt_sid(&self, nutzer: &str, ordner: &Ordner) -> Option<String> {
+        let eingabe = systemdaten::name_eingabe(nutzer, ordner.as_str());
+        let mut hash = [0_u8; 32];
+        // SAFETY: the pseudo handle of SHA-256, no secret, the input and the output of 32 bytes live for the call.
+        if unsafe {
+            BCryptHash(
+                BCRYPT_SHA256_ALG_HANDLE as Handle,
+                std::ptr::null(),
+                0,
+                eingabe.as_ptr(),
+                u32::try_from(eingabe.len()).ok()?,
+                hash.as_mut_ptr(),
+                32,
+            )
+        } != 0
+        {
+            return None;
+        }
+        let name = breit(&systemdaten::appcontainer_name(&hash));
+        let mut sid: *mut c_void = std::ptr::null_mut();
+        // SAFETY: `name` ends with NUL; `sid` receives memory freed with `FreeSid` below.
+        if unsafe { DeriveAppContainerSidFromAppContainerName(name.as_ptr(), &raw mut sid) } != 0
+            || sid.is_null()
+        {
+            return None;
+        }
+        let text = sid_text(sid);
+        // SAFETY: the SID of the call above, freed once.
+        unsafe { FreeSid(sid) };
+        text.ok()
+    }
+
+    fn liste(&self) -> Option<Vec<Eintrag>> {
+        let mut groesse = 1_usize << 20;
+        let roh = loop {
+            let mut puffer = vec![0_u64; groesse / 8];
+            let mut noetig = 0_u32;
+            // SAFETY: the buffer holds `groesse` bytes, aligned to 8, and lives for the call.
+            let status = unsafe {
+                NtQuerySystemInformation(
+                    SYSTEM_PROCESS_INFORMATION,
+                    puffer.as_mut_ptr().cast(),
+                    u32::try_from(groesse).ok()?,
+                    &raw mut noetig,
+                )
+            };
+            if status == 0 {
+                break puffer
+                    .iter()
+                    .flat_map(|w| w.to_le_bytes())
+                    .collect::<Vec<u8>>();
+            }
+            if status != STATUS_INFO_LENGTH_MISMATCH || groesse >= 1 << 28 {
+                return None;
+            }
+            groesse = (usize::try_from(noetig).ok()? + 65536)
+                .next_power_of_two()
+                .max(groesse * 2);
+        };
+        systemdaten::prozesse(&roh)
+    }
+
+    fn oeffnen(&self, pid: u32, rechte: u32) -> Option<(OwnedHandle, Prozessdaten)> {
+        // SAFETY: opens the process `pid` with `rechte` (never more than `kern::RECHTE_AGENT` or `kern::RECHTE_AUFRUFER`); the
+        // handle goes into an `OwnedHandle` at once.
+        let h = besitzen(unsafe { OpenProcess(rechte, 0, pid) })?;
+        let d = daten_lesen(&h)?;
+        Some((h, d))
+    }
+
+    fn token(&self, griff: &OwnedHandle) -> Option<Token> {
+        token_lesen(griff)
+    }
+
+    fn faehigkeit_sid(&self) -> Option<String> {
+        let name = breit(kern::FAEHIGKEIT);
+        let (mut gruppen, mut gz, mut faehig, mut fz) =
+            (std::ptr::null_mut(), 0_u32, std::ptr::null_mut(), 0_u32);
+        // SAFETY: `name` ends with NUL; the call fills two arrays of SIDs from `LocalAlloc`, freed below element by element.
+        let ok = unsafe {
+            DeriveCapabilitySidsFromName(
+                name.as_ptr(),
+                &raw mut gruppen,
+                &raw mut gz,
+                &raw mut faehig,
+                &raw mut fz,
+            )
+        };
+        if ok == 0 {
+            return None;
+        }
+        let mut aus = None;
+        for (liste, zahl, nehmen) in [(gruppen, gz, false), (faehig, fz, true)] {
+            if liste.is_null() {
+                continue;
+            }
+            for i in 0..usize::try_from(zahl).unwrap_or(0) {
+                // SAFETY: `zahl` SIDs lie in `liste`; each is freed once after it was read.
+                let sid = unsafe { liste.add(i).read() };
+                if nehmen && i == 0 {
+                    aus = sid_text(sid).ok();
+                }
+                // SAFETY: as above.
+                unsafe { LocalFree(sid) };
+            }
+            // SAFETY: the array of the call, freed once.
+            unsafe { LocalFree(liste.cast()) };
+        }
+        // exactly one capability SID belongs to one name
+        if fz == 1 { aus } else { None }
+    }
+
+    fn hoerer(&self, port: u16) -> Option<Hoerer> {
+        Some(Hoerer {
+            v4: systemdaten::hoerer_v4(&Self::tcp_tabelle(AF_INET)?, port)?,
+            v6: systemdaten::hoerer_v6(&Self::tcp_tabelle(AF_INET6)?, port)?,
+        })
+    }
+
+    fn job_pids(&self, job: &WinJob) -> Option<Vec<u32>> {
+        let mut n = 64_usize;
+        while n <= JOB_PIDS_MAX {
+            match Self::job_abfrage(job, JOB_PID_LISTE, 8 + n * 8) {
+                Ok(b) => match systemdaten::job_pids(&b) {
+                    Some(l) => return Some(l),
+                    None => n *= 2,
+                },
+                Err(ERROR_MORE_DATA) => n *= 2,
+                Err(_) => return None,
+            }
+        }
+        None
+    }
+
+    fn job(&self, agent: OwnedHandle, aufrufer: OwnedHandle, id: u64) -> Option<WinJob> {
+        // SAFETY: an unnamed job without security attributes; the handle goes into an `OwnedHandle` at once.
+        let job = WinJob(besitzen(unsafe {
+            CreateJobObjectW(std::ptr::null(), std::ptr::null())
+        })?);
+        let grenzen = systemdaten::grenzen(kern::JOB_GRENZEN);
+        // SAFETY: a valid job; the limits are a whole `JOBOBJECT_EXTENDED_LIMIT_INFORMATION` that lives for the call.
+        if unsafe {
+            SetInformationJobObject(
+                job.0.as_raw_handle(),
+                JOB_GRENZEN_ERWEITERT,
+                grenzen.as_ptr().cast(),
+                u32::try_from(grenzen.len()).ok()?,
+            )
+        } == 0
+        {
+            return None;
+        }
+        let port = Abschlussport {
+            schluessel: usize::try_from(id).ok()?,
+            port: self.port.as_raw_handle(),
+        };
+        // SAFETY: a valid job and the own completion port; the structure lives for the call. Before the assignment, so the
+        // message of the emptying is never lost to a late association.
+        if unsafe {
+            SetInformationJobObject(
+                job.0.as_raw_handle(),
+                JOB_ABSCHLUSSPORT,
+                (&raw const port).cast(),
+                u32::try_from(size_of::<Abschlussport>()).ok()?,
+            )
+        } == 0
+        {
+            return None;
+        }
+        // SAFETY: a valid job and the agent opened with `PROCESS_SET_QUOTA | PROCESS_TERMINATE`.
+        if unsafe { AssignProcessToJobObject(job.0.as_raw_handle(), agent.as_raw_handle()) } == 0 {
+            return None;
+        }
+        // the end of the caller ends the run (decision of the orchestrator, 30.11.2026); the watcher holds its own handle
+        std::thread::Builder::new()
+            .spawn(move || aufrufer_wachen(&aufrufer, id))
+            .ok()?;
+        Some(job)
+    }
+
+    fn aktive(&self, job: &WinJob) -> Option<u32> {
+        systemdaten::aktive(&Self::job_abfrage(job, JOB_ABRECHNUNG, 48).ok()?)
+    }
+
+    fn beenden(&self, job: &WinJob) {
+        // SAFETY: a valid job handle with all rights (the service made it).
+        unsafe { TerminateJobObject(job.0.as_raw_handle(), ENDE_DURCH_DIENST) };
+    }
+
+    fn schlafen(&self, dauer: Duration) -> bool {
+        !gestoppt(
+            stop(),
+            u32::try_from(dauer.as_millis()).unwrap_or(UNENDLICH - 1),
+        )
+    }
+}
+
+/// Waits for the end of the caller of `lauf_start` (its handle has `SYNCHRONIZE`) or the stop; at the end of the caller the
+/// run `id` ends.
+fn aufrufer_wachen(aufrufer: &OwnedHandle, id: u64) {
+    let griffe = [aufrufer.as_raw_handle(), stop()];
+    // SAFETY: the handle of the caller lives for the call, the stop event is never closed.
+    if unsafe { WaitForMultipleObjects(2, griffe.as_ptr(), 0, UNENDLICH) } == WAIT_OBJECT_0
+        && let Some(kern) = KERN.get()
+    {
+        kern.aufrufer_beendet(id);
+    }
+}
+
+/// The thread of the completion port: each message `JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO` goes to the core with the key of its
+/// run; the thread ends at the stop.
+fn port_lesen(port: Handle) {
+    while !gestoppt(stop(), 0) {
+        let (mut nachricht, mut schluessel) = (0_u32, 0_usize);
+        let mut ov: *mut Ueberlappt = std::ptr::null_mut();
+        // SAFETY: the own completion port, which lives until the end of the process; waiting at most 200 ms.
+        let ok = unsafe {
+            GetQueuedCompletionStatus(
+                port,
+                &raw mut nachricht,
+                &raw mut schluessel,
+                &raw mut ov,
+                200,
+            )
+        };
+        if ok != 0
+            && nachricht == JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO
+            && let (Some(kern), Ok(id)) = (KERN.get(), u64::try_from(schluessel))
+        {
+            kern.null_gemeldet(id);
+        }
     }
 }

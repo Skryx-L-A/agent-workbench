@@ -1084,6 +1084,47 @@ Stand: **Projektentscheid, 30.11.2026. Nur Vertrag, nicht gebaut.** Bis zum Bau 
 9. **Fälle des Baus** (Windows, Prüfbau, Attrappe des Plattformdienstes aus Punkt 11; sie entstehen mit dem Bau). Ein Zwischenprogramm, das im Aufräum-Job läuft wie „Lauf starten“, startet den Starter in der Form `geerbt`. Erwartet: die Fälle im Einschluss aus Punkt 11 gelten gleich (Exit des Starters 0, 3, 125, 69 und 127; `Beenden` 129); außerhalb jedes Jobs → 124 binnen 1 s, und der Agent entsteht nie; in einem Job ohne `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` → 124; `geerbt` ohne `--einschluss` und je ein Feld außerhalb seiner Form → 64; ein Enkel des Agenten aus den ersten Millisekunden endet mit dem Aufräum-Job. Gegenprobe: Mit `ohne_jobwarten` läuft der Agent im Fall „außerhalb jedes Jobs“, und der Fall wird rot. Nach jedem Lauf lebt kein Prozess mit der Marke des Laufs.
 10. **Unberührt.** Keine Erwartungsdatei unter `erwartet/` ändert sich, kein Fall und kein Test des Crates. Der Dienst baut weiter nur die Form mit pid (`kind_argv`); die Form `geerbt` baut allein „Lauf starten“.
 
+#### 21a Punkte 5 und 8, Nachtrag 30.11.2026: Rechte des Plattformdienstes, Form `geerbt` gebaut
+
+Stand: **Entscheid des Orchestrators, 30.11.2026; gebaut.** Dieser Nachtrag ersetzt im Nachtrag „Starter im Aufruf durch „Lauf
+starten“ (Form `geerbt`)“ den Satz „Nur Vertrag, nicht gebaut. Bis zum Bau nimmt der Starter nur die Form aus Punkt 1 des Nachtrags
+„Starter gebaut“ an; die Form unten endet heute mit 64 und `wb-dienst: Starter: Aufruf`.“ Unter Linux und macOS ändert sich nichts.
+
+1. **Rechte auf den Agenten (Punkt 8, erster Spiegelstrich).** Die Sicherheitsbeschreibung des angehaltenen Agenten erlaubt dem
+   Plattformdienst `0x1101`: `PROCESS_SET_QUOTA` und `PROCESS_TERMINATE` für die Zuweisung zum Sicherheits-Job und
+   `PROCESS_QUERY_LIMITED_INFORMATION` für die Prüfung von `lauf_start` (Token mit Nutzer-SID und AppContainer-SID, Startzeit, Job).
+   alt: „und dem Plattformdienst (`NT SERVICE\wb-plattform`) nur `0x101`“. Grund: Mit `0x101` öffnet der Plattformdienst den Token
+   des Agenten nicht; die AppContainer-SID bliebe ungeprüft.
+2. **Rechte auf den Starter.** Im Einschluss trägt der Starter vor dem Erzeugen des Agenten in die Zugriffsliste seines eigenen
+   Prozesses einen Eintrag für den Plattformdienst mit `0x101000` ein (`SYNCHRONIZE`, `PROCESS_QUERY_LIMITED_INFORMATION`); jeder
+   andere Eintrag bleibt. Scheitert das, endet er mit 69 und `lauf.einschluss_fehlt: Einschluss nicht verfuegbar`, und der Agent
+   entsteht nie. Mit `SYNCHRONIZE` sieht der Plattformdienst das Ende des Aufrufers von `lauf_start` selbst und beendet dann den
+   Lauf (Vertrag `windows-einschluss`, Nachtrag zu Schritt 8a). Der Entscheid nennt den Starter der Form `geerbt`; der Starter
+   setzt den Eintrag in beiden Formen, denn der Weg im Einschluss ist in beiden derselbe Code (`einschluss_lauf`).
+3. **Nie mehr.** Weder auf den Agenten noch auf den Starter bekommt der Plattformdienst `PROCESS_QUERY_INFORMATION`,
+   `PROCESS_VM_READ` oder `PROCESS_DUP_HANDLE`. Braucht eine Prüfung mehr, ist das ein neuer Entscheid mit Messung.
+4. **Token des Agenten.** Ob der Plattformdienst mit `PROCESS_QUERY_LIMITED_INFORMATION` den Token des Agenten mit `TOKEN_QUERY`
+   öffnet, ist nicht gemessen. Lässt die Standard-DACL des Tokens das nicht zu, setzt der Starter genau einen Eintrag
+   `TOKEN_QUERY` (`0x8`) für die Dienst-SID auf den primären Token des angehaltenen Agenten, vor `lauf_start`, kein weiteres Recht.
+   Der Eintrag ist gebaut (`token_freigeben`); der Prüfbau-Schalter `ohne_token_ace` lässt ihn aus (Gegenprobe: ohne ihn
+   lehnt der Plattformdienst ab). Ob er nötig ist, misst die VM; ist er es nicht, fällt er wieder weg. Den Token des Aufrufers liest
+   der Plattformdienst nicht: dessen Nutzer-SID kennt er aus der Impersonation an der Pipe.
+5. **Form `geerbt` gebaut.** Der Starter nimmt die Form aus Punkt 2 des Nachtrags „Form `geerbt`“ an und prüft ihre Felder selbst
+   (`geerbt_lesen`); `ports` ohne führende Null und ohne Vorzeichen. Er prüft den Job genau einmal und ohne pid des Dienstes
+   (`im_aufraeum_job` ohne pid: die eigene pid in der ganzen Liste genügt). Danach folgt `einschluss_lauf` wie in der Form mit pid.
+6. **Geänderte Erwartung eines Falls des Baus.** Im Test `die_faelle_des_starters_im_einschluss_und_ohne` prüft der Schritt 8a die
+   Zugriffsliste des Agenten auf `0x1101`. alt: `0x101`. Grund: Punkt 1. Keine Erwartungsdatei unter `erwartet/` ändert sich.
+8. **Eine Capability (Entscheid des Orchestrators, 30.11.2026, nach der Vorprobe V1).** In Punkt 8 des Nachtrags „Starter gebaut“
+   erzeugt der Starter den Agenten nicht mehr „mit `SECURITY_CAPABILITIES` ohne Fähigkeiten“, sondern mit genau einer
+   Capability: `werkbankEinschluss`, deren SID `DeriveCapabilitySidsFromName` bildet (`SE_GROUP_ENABLED`). alt: „Er erzeugt den
+   Agenten angehalten mit `SECURITY_CAPABILITIES` ohne Fähigkeiten.“ Das gilt in beiden Formen des Starters. Lässt sich die SID
+   nicht bilden, endet der Starter mit 69 wie bei jedem anderen Fehler des Erzeugens. Der Plattformdienst prüft mit `lauf_start`,
+   dass der Agent genau diese Capability trägt und keine andere. Den Text zu Schritt 8a des Vertrags `windows-einschluss` und die
+   Rechte der Capability auf Ordnern regelt ein eigener Nachtrag dort.
+9. **Fälle.** `die_form_geerbt` (Einheitstest, Windows): die gültige Form, je ein Feld außerhalb seiner Form, `geerbt` ohne
+   `--einschluss` → 64. Die Fälle aus Punkt 9 des Nachtrags „Form `geerbt`“ und die 14 Fälle aus Punkt 11 gegen den echten
+   Plattformdienst laufen in der Windows-VM.
+
 ### 21b. Nachtrag 25.11.2026: Ordner ohne Rechte unter Windows (DI12 Punkte 13 und 15)
 
 Stand: abgenommen 25.11.2026 (Projektentscheid, 25.11.2026). Dieser Nachtrag ersetzt Punkt 12 (a). Gemessen in der Windows-VM mit zwei Konten, einem erhöhten Administrator (über ssh, `SeBackupPrivilege` und `SeRestorePrivilege` aktiv) und einem gewöhnlichen Benutzer ohne Administratorrechte. Der Ordner hat die Liste der Prüfclients für Modus 0000 (geschützt, nur `SYSTEM`, Besitzer der eigene Benutzer).

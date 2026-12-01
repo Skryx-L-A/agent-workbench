@@ -124,15 +124,76 @@ pub enum Ausgang {
     Abbruch,
 }
 
-/// The answer to a request that passed the stages 1 to 8.
-///
-/// The ops need the system part of stage 9 and later (projects, jobs, ports, peers), which is not built yet. The contract has no
-/// code for a part that is missing; the service fails closed with `dienst.intern` (stage 18, "jeder andere Fehler"), as the
-/// delivered build answers `projekt_neu` until the network limit exists (decision EP3).
-#[must_use]
-pub fn ab_stufe_9(anfrage: &Anfrage, aufrufer: &Aufrufer) -> Antwort {
-    let _ = (anfrage, aufrufer);
-    Antwort::Fehler(Code::Intern)
+/// Who answers a request that passed the stages 1 to 8 (stage 9 and later): the core of the service ([`crate::kern::Kern`]).
+pub trait Bediener {
+    /// The answer to `anfrage` of `aufrufer`.
+    fn antworten(&self, anfrage: &Anfrage, aufrufer: &Aufrufer) -> Antwort;
+}
+
+/// The most connections of one session of clients at the same time (Nachtrag 30.11.2026): the session id of the client
+/// (`GetNamedPipeClientSessionId`) is known right after the connection, before anything is read and without impersonation. So
+/// one person with silent connections holds at most these places, and another session is still served.
+pub const VERBINDUNGEN_JE_SITZUNG: usize = 16;
+
+/// The places of the connections: at most [`VERBINDUNGEN_MAX`] in all and [`VERBINDUNGEN_JE_SITZUNG`] per session of clients.
+#[derive(Debug, Default)]
+pub struct Plaetze {
+    belegt: std::sync::Mutex<std::collections::BTreeMap<u32, usize>>,
+}
+
+/// One taken place; it is given back when dropped (also when the thread of the connection panics).
+#[derive(Debug)]
+pub struct Platz<'a> {
+    plaetze: &'a Plaetze,
+    sitzung: u32,
+}
+
+impl Plaetze {
+    fn belegt(&self) -> std::sync::MutexGuard<'_, std::collections::BTreeMap<u32, usize>> {
+        self.belegt
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The number of places taken.
+    #[must_use]
+    pub fn zahl(&self) -> usize {
+        self.belegt().values().sum()
+    }
+
+    /// Whether the session `sitzung` holds its share of the places.
+    #[must_use]
+    pub fn sitzung_voll(&self, sitzung: u32) -> bool {
+        self.belegt().get(&sitzung).copied().unwrap_or(0) >= VERBINDUNGEN_JE_SITZUNG
+    }
+
+    /// Takes a place for a connection of the session `sitzung`; `None` when the session holds its share or all are taken.
+    #[must_use]
+    pub fn nehmen(&self, sitzung: u32) -> Option<Platz<'_>> {
+        let mut b = self.belegt();
+        let alle: usize = b.values().sum();
+        let eigene = b.get(&sitzung).copied().unwrap_or(0);
+        if alle >= VERBINDUNGEN_MAX || eigene >= VERBINDUNGEN_JE_SITZUNG {
+            return None;
+        }
+        b.insert(sitzung, eigene + 1);
+        Some(Platz {
+            plaetze: self,
+            sitzung,
+        })
+    }
+}
+
+impl Drop for Platz<'_> {
+    fn drop(&mut self) {
+        let mut b = self.plaetze.belegt();
+        if let Some(n) = b.get_mut(&self.sitzung) {
+            *n -= 1;
+            if *n == 0 {
+                b.remove(&self.sitzung);
+            }
+        }
+    }
 }
 
 /// Serves one connection: reads one line within [`LESEFRIST`], then measures the caller, then answers once.
@@ -141,7 +202,11 @@ pub fn ab_stufe_9(anfrage: &Anfrage, aufrufer: &Aufrufer) -> Antwort {
 /// fails before, error 1368). A line that breaks stage 1 or 2 while it is read is answered with its code as well; the caller is
 /// measured first in that case too, so every answer comes after the measurement. Without a byte, or without a LF before the end
 /// of the connection or the deadline, there is no answer.
-pub fn bedienen<V: Verbindung>(v: &mut V, beginn: Instant) -> Ausgang {
+pub fn bedienen<V: Verbindung, B: Bediener + ?Sized>(
+    v: &mut V,
+    bediener: &B,
+    beginn: Instant,
+) -> Ausgang {
     let bis = beginn + LESEFRIST;
     let mut leser = Leser::neu();
     let mut puffer = [0_u8; 1024];
@@ -161,7 +226,7 @@ pub fn bedienen<V: Verbindung>(v: &mut V, beginn: Instant) -> Ausgang {
         (None, _) => Antwort::Fehler(Code::Intern),
         (Some(_), Err(code)) => Antwort::Fehler(code),
         (Some(a), Ok(z)) => match crate::form::pruefen(&z) {
-            Ok(anfrage) => ab_stufe_9(&anfrage, a),
+            Ok(anfrage) => bediener.antworten(&anfrage, a),
             Err(code) => Antwort::Fehler(code),
         },
     };
@@ -244,6 +309,15 @@ mod tests {
         Instant::now()
     }
 
+    /// A core that answers every valid request with `dienst.intern`.
+    struct Intern;
+
+    impl Bediener for Intern {
+        fn antworten(&self, _anfrage: &Anfrage, _aufrufer: &Aufrufer) -> Antwort {
+            Antwort::Fehler(Code::Intern)
+        }
+    }
+
     #[test]
     fn der_name_der_pipe() {
         assert_eq!(NAME, r"\\.\pipe\wb-plattform");
@@ -307,7 +381,7 @@ mod tests {
     #[test]
     fn erst_lesen_dann_der_aufrufer() {
         let mut v = Attrappe::neu(&[b"{\"op\":\"lauf_ende\",", b"\"sitzung\":\"s-1\"}\n"]);
-        let aus = bedienen(&mut v, jetzt());
+        let aus = bedienen(&mut v, &Intern, jetzt());
         assert_eq!(v.schritte, ["lesen", "lesen", "aufrufer", "schreiben"]);
         assert_eq!(
             aus,
@@ -339,7 +413,7 @@ mod tests {
             (b"{\"op\":\"peer\"}\n{}", "dienst.json_ungueltig"),
         ] {
             let mut v = Attrappe::neu(&[roh]);
-            bedienen(&mut v, jetzt());
+            bedienen(&mut v, &Intern, jetzt());
             let soll = format!("{{\"ok\":false,\"code\":\"{code}\"}}\n");
             assert_eq!(String::from_utf8_lossy(&v.geschrieben), soll);
             assert_eq!(v.schritte, ["lesen", "aufrufer", "schreiben"]);
@@ -350,7 +424,7 @@ mod tests {
     fn eine_zu_lange_zeile_endet_ohne_auf_das_lf_zu_warten() {
         let stueck = [b' '; 1000];
         let mut v = Attrappe::neu(&[&stueck, &stueck, &stueck, &stueck, &stueck, &stueck]);
-        bedienen(&mut v, jetzt());
+        bedienen(&mut v, &Intern, jetzt());
         assert_eq!(
             v.geschrieben,
             b"{\"ok\":false,\"code\":\"dienst.zu_gross\"}\n"
@@ -378,7 +452,7 @@ mod tests {
         assert_eq!(zeile.len(), 4097);
         let stuecke: Vec<&[u8]> = zeile.chunks(1000).collect();
         let mut v = Attrappe::neu(&stuecke);
-        bedienen(&mut v, jetzt());
+        bedienen(&mut v, &Intern, jetzt());
         assert_eq!(
             v.geschrieben,
             b"{\"ok\":false,\"code\":\"dienst.op_unbekannt\"}\n"
@@ -389,7 +463,7 @@ mod tests {
     fn ohne_zeile_keine_antwort_und_kein_aufrufer() {
         for ende in [Lesen::Frist, Lesen::Ende, Lesen::Fehler] {
             let mut v = Attrappe::neu(&[]).mit_ende(ende);
-            let aus = bedienen(&mut v, jetzt());
+            let aus = bedienen(&mut v, &Intern, jetzt());
             assert_eq!(
                 aus,
                 if ende == Lesen::Frist {
@@ -403,7 +477,7 @@ mod tests {
         }
         // a part of a line, then the deadline: still no answer
         let mut v = Attrappe::neu(&[b"{\"op\":"]).mit_ende(Lesen::Frist);
-        assert_eq!(bedienen(&mut v, jetzt()), Ausgang::Frist);
+        assert_eq!(bedienen(&mut v, &Intern, jetzt()), Ausgang::Frist);
         assert_eq!(v.schritte, ["lesen", "lesen"]);
         assert_eq!(v.geschrieben, Vec::<u8>::new());
     }
@@ -412,7 +486,7 @@ mod tests {
     fn ohne_aufrufer_fail_closed() {
         let mut v = Attrappe::neu(&[b"{\"op\":\"peer\",\"pid\":7}\n"]);
         v.aufrufer_fehlt = true;
-        let aus = bedienen(&mut v, jetzt());
+        let aus = bedienen(&mut v, &Intern, jetzt());
         assert_eq!(
             v.geschrieben,
             b"{\"ok\":false,\"code\":\"dienst.intern\"}\n"
@@ -421,7 +495,7 @@ mod tests {
         // also a line with an early code: without the caller the service answers nothing but dienst.intern
         let mut v = Attrappe::neu(&[b"{\"op\":\"setze\"}\n"]);
         v.aufrufer_fehlt = true;
-        bedienen(&mut v, jetzt());
+        bedienen(&mut v, &Intern, jetzt());
         assert_eq!(
             v.geschrieben,
             b"{\"ok\":false,\"code\":\"dienst.intern\"}\n"
@@ -449,24 +523,75 @@ mod tests {
         }
         let beginn = jetzt();
         let mut v = Uhrprobe(Vec::new());
-        assert_eq!(bedienen(&mut v, beginn), Ausgang::Frist);
+        assert_eq!(bedienen(&mut v, &Intern, beginn), Ausgang::Frist);
         // every read waits until the same end: 3 s after the beginning of the connection, not 3 s per piece
         assert_eq!(v.0, vec![beginn + LESEFRIST; 3]);
     }
 
     #[test]
-    fn jede_gueltige_anfrage_endet_vorerst_mit_intern() {
-        let a = Aufrufer {
-            sid: "S-1-5-21-1".to_owned(),
-            pid: 1,
-        };
-        for roh in [
-            &b"{\"op\":\"projekt_neu\",\"ordner\":\"3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f\"}"[..],
-            b"{\"op\":\"lauf_zustand\",\"sitzung\":\"s-1\"}",
-            b"{\"op\":\"peer\",\"pid\":4242}",
-        ] {
-            let anfrage = crate::form::pruefen(roh).expect("gueltig");
-            assert_eq!(ab_stufe_9(&anfrage, &a), Antwort::Fehler(Code::Intern));
+    fn die_gueltige_anfrage_geht_an_den_bediener() {
+        struct Echo;
+        impl Bediener for Echo {
+            fn antworten(&self, anfrage: &Anfrage, aufrufer: &Aufrufer) -> Antwort {
+                assert_eq!(aufrufer.pid, 4242);
+                assert!(matches!(anfrage, Anfrage::LaufEnde { .. }));
+                Antwort::Ok
+            }
         }
+        let mut v = Attrappe::neu(&[b"{\"op\":\"lauf_ende\",\"sitzung\":\"s-1\"}\n"]);
+        bedienen(&mut v, &Echo, jetzt());
+        assert_eq!(v.geschrieben, b"{\"ok\":true}\n");
+        // a request that breaks a stage 1 to 8 never reaches it
+        let mut v = Attrappe::neu(&[b"{\"op\":\"lauf_ende\"}\n"]);
+        bedienen(&mut v, &Echo, jetzt());
+        assert_eq!(
+            v.geschrieben,
+            b"{\"ok\":false,\"code\":\"dienst.schluessel_fehlt\"}\n"
+        );
+    }
+
+    #[test]
+    fn plaetze_je_sitzung_und_insgesamt() {
+        let p = Plaetze::default();
+        let eins: Vec<_> = (0..VERBINDUNGEN_JE_SITZUNG)
+            .map(|_| p.nehmen(1).expect("Platz"))
+            .collect();
+        assert!(p.nehmen(1).is_none());
+        assert!(p.sitzung_voll(1));
+        assert!(!p.sitzung_voll(2));
+        assert_eq!(p.zahl(), VERBINDUNGEN_JE_SITZUNG);
+        // a place given back is free again, one by one
+        let mut eins = eins;
+        eins.pop();
+        assert_eq!(p.zahl(), VERBINDUNGEN_JE_SITZUNG - 1);
+        assert!(!p.sitzung_voll(1));
+        assert!(p.nehmen(1).is_some());
+        drop(eins);
+        assert_eq!(p.zahl(), 0);
+        let mut alle = Vec::new();
+        for s in 0..u32::try_from(VERBINDUNGEN_MAX / VERBINDUNGEN_JE_SITZUNG).expect("klein") {
+            alle.extend((0..VERBINDUNGEN_JE_SITZUNG).map(|_| p.nehmen(s).expect("Platz")));
+        }
+        assert_eq!(p.zahl(), VERBINDUNGEN_MAX);
+        // all 64 taken: also a new session waits, though its share is free
+        assert!(p.nehmen(99).is_none());
+        assert!(!p.sitzung_voll(99));
+        alle.pop();
+        assert!(p.nehmen(99).is_some());
+    }
+
+    /// Counter check `sitzung_haelt_alle_plaetze`: one session of clients with silent connections cannot hold all places; a
+    /// connection of a second session still gets one.
+    #[test]
+    fn sitzung_haelt_alle_plaetze() {
+        let p = Plaetze::default();
+        let mut still = Vec::new();
+        while let Some(platz) = p.nehmen(1) {
+            still.extend([platz]);
+            assert!(still.len() <= VERBINDUNGEN_MAX);
+        }
+        assert!(still.len() < VERBINDUNGEN_MAX, "{}", still.len());
+        assert_eq!(still.len(), 16);
+        assert!(p.nehmen(2).is_some());
     }
 }

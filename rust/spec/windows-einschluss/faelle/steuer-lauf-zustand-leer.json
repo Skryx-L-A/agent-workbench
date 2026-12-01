@@ -1,0 +1,11 @@
+{
+ "beschreibung": "lauf_zustand nach dem Ende des letzten Prozesses: Nachricht ACTIVE_PROCESS_ZERO und ActiveProcesses 0",
+ "form": "steuer",
+ "text": "{\"op\": \"lauf_zustand\", \"sitzung\": \"s-1\"}\n",
+ "lage": {
+  "laeufe": [
+   "s-1"
+  ],
+  "s-1": "Job geleert, Nachricht des Abschlussports da, ActiveProcesses 0"
+ }
+}

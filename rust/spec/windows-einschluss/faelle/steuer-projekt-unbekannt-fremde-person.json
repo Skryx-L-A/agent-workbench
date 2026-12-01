@@ -1,0 +1,8 @@
+{
+ "beschreibung": "lauf_start für ein Projekt, das nur eine andere Person angelegt hat",
+ "form": "steuer",
+ "text": "{\"op\": \"lauf_start\", \"ordner\": \"3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f\", \"sitzung\": \"s-1\", \"pid\": 4242, \"ports\": [50101, 50102]}\n",
+ "lage": {
+  "projekt": "nur von einer anderen Person angelegt"
+ }
+}

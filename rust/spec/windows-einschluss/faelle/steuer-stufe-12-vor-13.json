@@ -1,0 +1,10 @@
+{
+ "beschreibung": "der Prozess ist falsch und ein Port fremd: die frühere Stufe zählt",
+ "form": "steuer",
+ "text": "{\"op\": \"lauf_start\", \"ordner\": \"3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f\", \"sitzung\": \"s-1\", \"pid\": 4242, \"ports\": [5432]}\n",
+ "lage": {
+  "projekt": "besteht",
+  "agent": "nicht angehalten",
+  "5432": "Hörer eines fremden Dienstes"
+ }
+}

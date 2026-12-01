@@ -1,0 +1,8 @@
+{
+ "beschreibung": "lauf_zustand ohne Lauf",
+ "form": "steuer",
+ "text": "{\"op\": \"lauf_zustand\", \"sitzung\": \"s-1\"}\n",
+ "lage": {
+  "laeufe": []
+ }
+}

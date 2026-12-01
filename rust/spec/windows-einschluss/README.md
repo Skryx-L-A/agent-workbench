@@ -307,9 +307,109 @@ nicht; der Starter wertet das als Abbruch (fail closed, Vertrag `dienst`). Stand
 `sitzung_unbekannt`, und `aufruf-gelingt` mit `lauf_zustand` vor `lauf_ende` in `dienst_ops`) entstehen mit dem Bau; bis dahin
 bleiben die heutigen Fälle unverändert. alt: „leert sich ein Job ohne `lauf_ende`, räumt der Dienst ihn ebenso ab.“
 
+**Nachtrag 30.11.2026: `lauf_zustand`, Haltefrist, Person je Eintrag, Verbindungen und Stop (Entscheid des Orchestrators,
+30.11.2026).** Dieser Nachtrag ergänzt den Nachtrag 29.11.2026 und ersetzt dort den Satz „Stand: nicht gebaut“ für die Fälle.
+- **Schema und Fälle.** `op_lauf_zustand` steht in `bau-faelle.py` (Felder genau `op` und `sitzung`). Fälle:
+  `steuer-lauf-zustand-offen`, `-leer`, `-leer-nachricht-spaet`, `-geschlossen`, `-unbekannt`, `-nach-haltefrist`,
+  `-fremde-person`; dazu `steuer-sitzung-besteht-leer`, `steuer-sitzung-besteht-geschlossen`,
+  `steuer-lauf-start-nach-haltefrist`, `steuer-lauf-ende-fremde-person`, `steuer-projekt-unbekannt-fremde-person`,
+  `steuer-stufe-10-vor-12`, `steuer-stufe-12-vor-13`, `steuer-port-fremd-aufrufer-ohne-job` und
+  `aufruf-gelingt-mit-zustand`. `aufruf-gelingt` bleibt unverändert; `aufruf-gelingt-mit-zustand` nennt die ops mit
+  `lauf_zustand` und gilt bei einem Widerspruch.
+- **Haltefrist.** `lauf_start` für eine Sitzung im Zustand `leer` oder `geschlossen` wird bis zum Ende der Haltefrist
+  abgelehnt (`dienst.sitzung_besteht`, Stufe 10; fail closed). Nach dem Ende der Haltefrist ist die Sitzung frei.
+- **Person je Eintrag.** Ein Projekt gehört der Nutzer-SID, die `projekt_neu` geschickt hat, ein Lauf der Nutzer-SID, die
+  `lauf_start` geschickt hat. `lauf_start` für ein Projekt, das nur eine andere Person angelegt hat, ist
+  `dienst.projekt_unbekannt` (Stufe 9). `lauf_zustand` und `lauf_ende` für den Lauf einer anderen Person sind
+  `dienst.sitzung_unbekannt` (Stufe 11); deren Job bleibt. Stufe 10 gilt je Person. Ein Port bleibt über alle Personen
+  einem Lauf vorbehalten (Stufe 13), denn der Loopback ist einer für den ganzen Rechner.
+- **`leer` erst nach dem letzten Prozess (Vertrag `dienst`, Abschnitt 21a Punkt 13 (k)).** Der Dienst setzt `leer` erst,
+  wenn der Abschlussport des Sicherheits-Jobs `JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO` gemeldet hat und danach
+  `ActiveProcesses` aus `JobObjectBasicAccountingInformation` 0 ist. Der Zähler allein setzt nie `leer`. Kommt
+  `lauf_zustand`, solange der Lauf `offen` ist, wartet der Dienst bis zu 1 s auf diese Bestätigung, ohne dabei die Tabelle
+  zu sperren, und antwortet dann mit dem Zustand, den der Lauf dann hat. Bleibt die Nachricht aus (ihre Zustellung ist nicht
+  zugesagt), bleibt der Lauf `offen`, und der Starter endet mit 125 (fail closed).
+- **Grenze je Sitzung des Clients.** Die Nutzer-SID kennt der Dienst erst nach dem Lesen. Darum liest er gleich nach dem
+  Verbinden und ohne Impersonation die Sitzungskennung des Clients (`GetNamedPipeClientSessionId`). Je Sitzungskennung
+  bedient er höchstens 16 der 64 Verbindungen zugleich; eine weitere Verbindung dieser Sitzung schließt er sofort ohne
+  Antwort. So hält eine Person mit stillen Verbindungen nicht alle Plätze, und eine andere Sitzung wird weiter bedient.
+- **Stop.** Jeder Faden einer Verbindung sieht das Stop-Ereignis des Dienstes: Lesen, Schreiben, der Nachlauf nach der
+  Antwort und das Warten von `lauf_zustand` enden am Stop. Der Dienst wartet darum beim Stop nicht auf Lesefristen.
+- **Nur interaktive Nutzer.** Die DACL der Steuer-Pipe erlaubt außer `SYSTEM` und der Dienst-SID nur interaktive Nutzer
+  (`IU`, `S-1-5-4`). Eine Anmeldung über SSH, eine geplante Aufgabe oder ein Dienstkonto trägt diese SID nicht und erreicht
+  den Plattformdienst darum nicht (gemessen für SSH: Fehler 5). Das ist fail closed und eine bewusste Grenze: Ein Lauf im
+  Einschluss beginnt nur aus einer interaktiven Anmeldung.
+
 `lauf_start` prüft den Prozess: Er ist angehalten, trägt die AppContainer-SID des Projekts, gehört der Nutzer-SID des
 Aufrufers, und sein Elternprozess ist der Aufrufer. Sonst `dienst.prozess_falsch`; der Dienst weist dann nichts zu, und der
 Starter beendet den Agenten, bevor er je läuft.
+
+**Nachtrag 30.11.2026: Rechte, Prüfung von `lauf_start` und Bedrohungsmodell (Entscheid des Orchestrators, 30.11.2026; Nachtrag
+zu Schritt 8a und zu Regel 4 (a)).**
+- **Rechte.** Die Sicherheitsbeschreibung des Agenten (Schritt 8a) erlaubt der Dienst-SID `0x1101`
+  (`PROCESS_SET_QUOTA | PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION`); alt: „mit `0x101` für die Dienst-SID“. Der
+  Aufrufer von `lauf_start` gibt der Dienst-SID auf sich selbst `0x101000` (`SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION`).
+  Nie `PROCESS_QUERY_INFORMATION`, `PROCESS_VM_READ` oder `PROCESS_DUP_HANDLE`. Ob der Token des Agenten mit `TOKEN_QUERY` für
+  den Dienst zu öffnen ist, misst die VM; sonst setzt der Starter genau einen Eintrag `TOKEN_QUERY` für die Dienst-SID auf den
+  Token des angehaltenen Agenten (Vertrag `dienst`, 21a Punkte 5 und 8, Nachtrag 30.11.2026).
+- **Prüfung von `lauf_start` (Stufe 12).** Der Dienst liest die Prozessliste (`NtQuerySystemInformation`,
+  `SystemProcessInformation`: Elternprozess, Startzeit, Fäden), öffnet Aufrufer
+  und Agenten mit genau diesen Rechten und liest ihre Token. „Angehalten“ regelt der Nachtrag zu R-P2 unten. Die Startzeit aus dem Griff muss gleich
+  der aus der Liste sein (gegen eine wiederverwendete pid zwischen Liste und Griff).
+- **Regel 4 (a) in prüfbarer Form.** Den Griff des Aufräum-Jobs hält nur `wb-dienst`; ob zwei Prozesse im selben Job liegen,
+  kann der Plattformdienst ohne diesen Griff nicht fragen. Geprüft wird darum: Der Aufrufer liegt in einem Job
+  (`IsProcessInJob`), sein Elternprozess steht in der Prozessliste und ist nicht nach dem
+  Aufrufer gestartet. Die Fälle `steuer-port-fremd-aufrufer-ausser-job` und `steuer-port-fremd-aufrufer-ohne-job` gelten in
+  dieser Form als „Aufrufer in keinem Job“. Ein Hörer zählt nicht, wenn er in einem Job eines offenen Laufs liegt (Prozessliste
+  der Sicherheits-Jobs).
+- **Bedrohungsmodell.** Die Gegner des Einschlusses sind der Agent und andere Nutzer. Der Agent öffnet die Steuer-Pipe nicht
+  (keine Paket-SID in ihrer DACL) und hat kein `PROCESS_CREATE_PROCESS` auf „Lauf starten“. Einen Elternprozess fälscht nur, wer
+  dieses Recht auf „Lauf starten“ hat (`PROC_THREAD_ATTRIBUTE_PARENT_PROCESS`), also ein Prozess der Person außerhalb des
+  Containers. Solche Prozesse gelten auf der Stufe der Person: Diese Grenze ist bewusst offen, die Prüfung unterscheidet sie
+  nicht von einem Kind von „Lauf starten“. Ob ein so gestarteter Prozess den Job von „Lauf starten“ erbt, misst die VM; der
+  Entscheid hängt nicht daran.
+- **Aufräumen hängt nicht an der Prüfung.** Der Dienst hält einen eigenen Griff mit `SYNCHRONIZE` auf den Aufrufer. Endet der
+  Aufrufer, beendet der Dienst den Lauf: Alle Prozesse des Sicherheits-Jobs enden, die Erlaubnisse des Laufs gehen, und
+  `lauf_zustand` sagt `geschlossen` bis zum Ende der Haltefrist. Ein Lauf, der schon `leer` ist, bleibt `leer`.
+
+**Nachtrag 30.11.2026: Regel 4 (b) ohne Nutzer-SID aus dem System (Entscheid des Orchestrators, 30.11.2026, nach Messung).**
+- **Messung.** `WTSEnumerateProcessesExW` liefert dem Dienstkonto `NT SERVICE\wb-plattform` die Nutzer-SID fremder Konten nicht:
+  von 147 Prozessen einer nur die eigene, 146 ohne SID (Windows-VM, Build 26300, 30.11.2026).
+- **Regel.** Die Nutzer-SID von „Lauf starten“ und der Hörer liest der Dienst darum nicht aus dem System. Er nimmt die SID des
+  Aufrufers aus der Pipe und verlangt, dass „Lauf starten“ der lebende Elternprozess des Aufrufers ist (Regel 4 (a)). Jeder Hörer
+  ist ein Kind von „Lauf starten“ und nach ihm gestartet; Elternprozess und Startzeit kommen aus `NtQuerySystemInformation`
+  (`SystemProcessInformation`). „In keinem Job eines Laufs“ prüft der Dienst über die Prozesslisten seiner eigenen Jobs
+  (`QueryInformationJobObject`, `JobObjectBasicProcessIdList`) gegen die pid des Hörers. Kein neues Recht, kein Griff auf einen
+  fremden Prozess. alt (Regel 4 (b)): „Sie gehören einem Kind dieses Elternprozesses, sind nach ihm gestartet, gehören der
+  Nutzer-SID des Aufrufers und liegen in keinem Job eines Laufs.“
+- **Grenze.** Ein Prozess eines anderen Kontos bräuchte `PROCESS_CREATE_PROCESS` auf „Lauf starten“, um es als Elternprozess
+  anzugeben. Ein Administrator hat das Recht; er liegt außerhalb des Bedrohungsmodells. Ein Prozess der Person außerhalb des
+  Containers liegt auf der Stufe der Person.
+- **Gegenproben (gemessen, Windows-VM, 30.11.2026).** Ein Hörer eines anderen Kontos auf dem Port und ein Hörer der Person, der
+  kein Kind von „Lauf starten“ ist, enden je mit `dienst.port_fremd`. Ein Hörer mit wiederverwendeter pid ist nicht erzwungen
+  (OPEN 5).
+
+**Nachtrag 30.11.2026: „angehalten“ (Risiko R-P2; Entscheid des Orchestrators, 30.11.2026, nach Messung).** alt (Nachtrag zu
+Schritt 8a oben): „„Angehalten“ heißt: genau ein Faden, er wartet mit dem Grund `Suspended` und hat nie im Nutzermodus gerechnet
+(Risiko R-P2; in der VM zu messen).“
+- **Messung.** Ein Agent, den der Starter mit `CREATE_SUSPENDED` erzeugt, durchläuft in seinen ersten 5 bis 15 ms die
+  Fadenzustände `Initialized` und manchmal `Ready`, dann `Waiting` mit dem Grund `Suspended`. Nutzerzeit und Kernzeit bleiben 0;
+  die Zahl der Kontextwechsel ist 0 bis zur Suspension. Beim ersten Blick auf `Suspended` hatte der Faden 1, 2 oder 3
+  Kontextwechsel (Block 4: 154 × 1, 48 × 2, 8 × 3; Block 5: 88 × 1, 24 × 2, 1 × 3; 323 Läufe). Ein Blick auf die Liste in diesen
+  Millisekunden lehnte ohne Wiederholung 6 von 100 gewöhnlichen Läufen ab; mit der Grenze „höchstens 1 Kontextwechsel“ 24 von 100.
+  Gegenproben: Ein Agent, der lief und sich selbst anhielt (`selbst_anhalten`), hatte 4 Fäden, Nutzerzeit 0 und 18 bis 20
+  Kontextwechsel; ein Programm ohne C-Laufzeit mit einem Faden, das als Erstes `SuspendThread(GetCurrentThread())` ruft
+  (`ohne-crt`), hatte 1 Faden, Nutzerzeit 0 und 13 Kontextwechsel. Die Nutzerzeit allein beweist nicht, dass ein Prozess nie lief.
+- **Regel.** Angenommen wird nur: genau ein Faden, `Waiting` mit dem Grund `Suspended`, Nutzerzeit 0, höchstens 4
+  Kontextwechsel (Entscheid des Orchestrators nach Block 5; alt: „höchstens ein Kontextwechsel“). Grund: gemessen beim Starter
+  höchstens 3 in 323 Läufen, beim kleinsten Programm, das sich selbst anhält, mindestens 13. Steht der einzige Faden in `Initialized` oder `Ready` und hat 0 Kontextwechsel, liest der Dienst die
+  Prozessliste erneut, höchstens 500 ms lang, und prüft dasselbe Merkmal noch einmal. Jeder andere Zustand und jeder
+  Kontextwechsel über 0 vor der Suspension endet sofort mit `dienst.prozess_falsch`; nach 500 ms ebenso (fail closed). Es gibt
+  keinen Ersatzweg.
+- **Grenze.** Den Agenten startet der Starter des Dienstes angehalten. Ein Aufrufer, der einen Agenten fälscht, der sich selbst
+  anhält, steht auf der Stufe der Person. Der Agent selbst erreicht die Steuer-Pipe nicht. Gegen Fehler im eigenen Starter genügt
+  das Merkmal. Ein Programm mit einem Faden, das als Erstes `SuspendThread(GetCurrentThread())` ruft, hatte gemessen 13 Kontextwechsel und
+  wird abgelehnt. Bestünde ein solches Programm die Prüfung, bliebe die Regel trotzdem (Entscheid des Orchestrators, 30.11.2026).
 
 ### Fehlercodes der Steuer-Pipe
 
