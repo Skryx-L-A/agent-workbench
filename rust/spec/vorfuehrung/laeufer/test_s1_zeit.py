@@ -1,4 +1,4 @@
-"""Zeitmodus von S1 (Projektentscheid, 28.11.2026): `drehbuch.py --zeit ruhig|tor`, Vorgabe ruhig.
+"""Zeitmodus von S1 (Entscheid des Orchestrators, 28.11.2026): `drehbuch.py --zeit ruhig|tor`, Vorgabe ruhig.
 
 Anlass: Das Tor mass S1 neben anderen Laeufen und war rot bei t0_t1_s = 2,075 s und grenze_s = 2,0 s. Die Grenze gilt nur auf einer
 ruhigen Messmaschine (README, Zeitmessungen). Gegenprobe:

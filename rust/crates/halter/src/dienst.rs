@@ -387,7 +387,7 @@ impl Dienst {
         }
     }
 
-    /// Lays `wert` down as the file `datei` (`liste` or `zuletzt`) of the target `ziel` (decision of the operator,
+    /// Lays `wert` down as the file `datei` (`liste` or `zuletzt`) of the target `ziel` (decision of the orchestrator,
     /// 29.11.2026: one list per target). A failed write removes the old file, so that the readers see `nicht_geprueft`,
     /// and gives one journal line `halter.modellwahl_fehler` with the class; a name without a file
     /// ([`Dienst::modellwahl_datei`]) gives the class [`modellwahl::NAME_UNGUELTIG`] and writes nothing. The holder goes on
@@ -428,7 +428,7 @@ impl Dienst {
 
     /// The targets of the own query, in the order of their names: every target of `halter.json` that holds
     /// [`modellwahl::SCHLUESSEL`], has a rule for `GET /models` (as stage 15) and whose name gives a file of the list
-    /// ([`Dienst::modellwahl_datei`]; decision of the operator, 29.11.2026: each target is asked itself).
+    /// ([`Dienst::modellwahl_datei`]; decision of the orchestrator, 29.11.2026: each target is asked itself).
     fn eigene_ziele(&self, werte: &[Geheim]) -> Vec<(&str, &Ziel)> {
         self.konfig
             .ziele
@@ -601,7 +601,7 @@ impl Dienst {
     }
 
     /// A line of the kind `art` could not be appended (class `klasse`): one journal line `halter.kette_fehler` for each
-    /// failed append, never a quiet return (decision of the operator, 28.11.2026). No path, no content.
+    /// failed append, never a quiet return (decision of the orchestrator, 28.11.2026). No path, no content.
     fn kette_fehler(&self, art: &str, klasse: &str) {
         let zeile = kette::fehler_zeile(art, klasse);
         let mut e = io::stderr();

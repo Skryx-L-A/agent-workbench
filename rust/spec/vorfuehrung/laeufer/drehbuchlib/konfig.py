@@ -151,7 +151,7 @@ def vorgabe_fuer_tor(einst):
     """Einstellungsdatei als Vorgabe des Tors (Vertrag 3, Abschnitt 2): ohne das Feld `fassung`."""
     return {k: v for k, v in einst.items() if k != "fassung"}
 
-# === Modellliste des Halters und Modell-Hosts (Entscheid des Betreibers, 29.11.2026) ==================================
+# === Modellliste des Halters und Modell-Hosts (Entscheid des Orchestrators nach der Vorgabe des Betreibers vom 28.11.2026, Modelle erkennen) ====
 # Der Leser steht in diesem Modul, weil das Paket nur die Module aus rust/paket/ubuntu-26.04-x64/lieferumfang.txt liefert.
 # Modellwahl der Cloud-Route im Laeufer (Entscheid des Betreibers, 29.11.2026) und die Modell-Hosts des Halters.
 #
@@ -162,14 +162,14 @@ def vorgabe_fuer_tor(einst):
 # - `lesen` liest eine Liste aus Bytes (strenges JSON: kein doppelter Schluessel, nichts nach dem Wert, keine Kommazahl als Ganzzahl,
 #   kein BOM, Tiefe hoechstens 127) und prueft Schema und Regeln der Abschnitte 1 und 2. Eine ungueltige Liste ist `None`.
 # - `copilot_lesen` liest die Liste, die der Halter fuer ein Ziel ablegt: `<heim>/.local/state/agent-workbench/halter/modellwahl/
-#   copilot-<ziel>.json`, eine Datei je Ziel (Entscheid des Betreibers, 29.11.2026; alt: `copilot-copilot.json` fuer alle Ziele). Der Name
+#   copilot-<ziel>.json`, eine Datei je Ziel (Entscheid des Orchestrators, 29.11.2026; alt: `copilot-copilot.json` fuer alle Ziele). Der Name
 #   des Ziels folgt `ziel_gilt`. Der Ordner `modellwahl` ist ein Ordner der eigenen Kennung mit genau 0700 und kein Verweis; die Datei ist eine regulaere Datei der
 #   eigenen Kennung mit genau 0600, geoeffnet ohne einem Verweis zu folgen und ohne zu blockieren. Jeder andere Zustand ist `None`.
 # - `copilot_liste` ist die Liste der Route (`modellwahl::copilot_liste`): Ziele der Route sind ihre gebundenen Netzziele (`route_ziele`).
 #   Mit genau einem Ziel dessen Datei; mit mehreren die eine Liste unter ihnen, die `gemessen` und frisch ist. Kein Ziel, oder bei mehreren
 #   keine oder mehr als eine solche Liste, ist `None` ("nicht geprueft").
 # - `lage` ist die Regel "waehlbar" (Abschnitt 4) mit der Hoechstdauer 24 h und einer Liste aus der Zukunft; ein Name mit `auto` als
-#   eigenem Glied ist nie waehlbar (`fuehrt_auto`, Entscheid des Betreibers, 29.11.2026). `entscheiden` ist Abschnitt 5 (nur fuer den
+#   eigenem Glied ist nie waehlbar (`fuehrt_auto`, Entscheid des Orchestrators, 29.11.2026). `entscheiden` ist Abschnitt 5 (nur fuer den
 #   Falltest; der Laeufer bricht in jeder Lage ausser 5 ab), `wahl_der_werkbank` ist Weg (b).
 # - `waehle` ist die Wahl des Laeufers: festes Modell der Route, sonst Weg (b), der erste waehlbare Eintrag; Effort der erste Wert
 #   aus `efforts`, den die Grenze erlaubt, sonst `none`.
@@ -492,7 +492,7 @@ def copilot_lesen(heim, ziel, uid=None):
 
 
 def copilot_liste(einst, route, heim, jetzt_ms, uid=None):
-    """Die Liste von copilot fuer die Route `route` der Einstellungsdatei (wie `modellwahl::copilot_liste`; Entscheid des Betreibers,
+    """Die Liste von copilot fuer die Route `route` der Einstellungsdatei (wie `modellwahl::copilot_liste`; Entscheid des Orchestrators,
     29.11.2026: eine Liste je Ziel). Mit genau einem Ziel der Route (`route_ziele`) dessen Datei; mit mehreren die eine Liste unter
     ihnen, die `gemessen` ist und hoechstens HOECHSTDAUER_MS vor `jetzt_ms` und nicht danach gemessen wurde. Kein Ziel, oder bei
     mehreren keine oder mehr als eine solche Liste, ist None: ohne eindeutiges Ziel keine Wahl."""
@@ -534,7 +534,7 @@ def lage(liste, harness, modell, effort, jetzt_ms):
 def fuehrt_auto(modell):
     """Wahr, wenn `modell` MODELL_AUTO als eigenes Glied fuehrt, in jeder Schreibweise (wie `modellwahl::fuehrt_auto`): ein Glied ist der
     Text zwischen zwei Trennern aus TRENNER oder an einem Ende. `auto`, `gpt-5.6-luna-free-auto`, `a.auto.b` fuehren es; `autopilot` nicht
-    (Vertrag modellwahl, Abschnitt 4; Entscheid des Betreibers, 29.11.2026)."""
+    (Vertrag modellwahl, Abschnitt 4; Entscheid des Orchestrators, 29.11.2026)."""
     return any(t.lower() == MODELL_AUTO for t in TRENNER_MUSTER.split(modell))
 
 

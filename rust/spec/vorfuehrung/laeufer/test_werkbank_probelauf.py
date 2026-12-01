@@ -4,7 +4,7 @@ Alles laeuft in Wegwerf-Ordnern unter $TMPDIR. `WERKBANK_BEFEHL` (Testhilfe) wae
 Befehls, etwa einen absichtlich fehlerhaften Mutanten fuer die Gegenprobe. `WERKBANK_VORGABE` (Testhilfe) ersetzt den Pfad
 `/etc/werkbank/vorgabe.json`.
 
-Entscheid des Betreibers, 29.11.2026: Der Befehl fragt die Adresse des Gateways nicht mehr ab und schreibt die Einstellungsdatei nie.
+Entscheid des Orchestrators, 29.11.2026: Der Befehl fragt die Adresse des Gateways nicht mehr ab und schreibt die Einstellungsdatei nie.
 Er prueft vor jeder Eingabe, dass das `ziel` der Route `lokal` in der Arbeitskopie und in der Vorgabe gleich ist.
 """
 
@@ -277,7 +277,7 @@ class TestAufrufUndOrdner(Basis):
 
 
 class TestEinrichtung(Basis):
-    """Die Einrichtung liest nur noch den Schluessel der IT (Entscheid des Betreibers, 29.11.2026)."""
+    """Die Einrichtung liest nur noch den Schluessel der IT (Entscheid des Orchestrators, 29.11.2026)."""
 
     def test_einrichtung_mit_pty_ohne_echo_und_modus_0600(self):
         code, aus = self.lauf_pty(["--ergebnis", self.erg], self.einrichtung_eingaben(), umask=0o022)
@@ -411,7 +411,7 @@ class TestEinrichtung(Basis):
 
 
 class TestGatewayPruefung(Basis):
-    """Schritt 2 (Entscheid des Betreibers, 29.11.2026): Das `ziel` der Route `lokal` in der Arbeitskopie und in der Vorgabe muss
+    """Schritt 2 (Entscheid des Orchestrators, 29.11.2026): Das `ziel` der Route `lokal` in der Arbeitskopie und in der Vorgabe muss
     vorhanden sein, die Form nach `adresse_ok` haben und gleich sein. Sonst Exit 3 mit einem festen Satz ohne die Adresse, vor jeder Eingabe."""
 
     def aendere(self, text, alt, neu):

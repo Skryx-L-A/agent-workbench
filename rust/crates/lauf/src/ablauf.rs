@@ -13,7 +13,7 @@ use crate::kind::{Ausfall, BEREIT_FRIST, Kind};
 use crate::konfig::Konfig;
 use crate::meldung::Meldung;
 use crate::uebergabe::Platz;
-use crate::{dateien, gespraech, harness, kind, marke, uebergabe};
+use crate::{dateien, gespraech, harness, kind, marke, plattform, uebergabe};
 
 /// The longest host path of a socket in bytes, without the closing zero byte (`sun_path`: 108 on Linux, 104 on macOS).
 pub const SOCKET_MAX: usize = if cfg!(target_os = "linux") { 107 } else { 103 };
@@ -323,7 +323,7 @@ fn pruefen_mit_wahl(
     // step 4
     let start = start::lesen_datei(&bytes).map_err(Fehler::Start)?;
     let art = start::pruefen(&start, &einst).map_err(Fehler::Start)?;
-    // step 4, lock of auto (contract 1, "Sperre auto"; decision of the operator, 29.11.2026): this program builds the argv
+    // step 4, lock of auto (contract 1, "Sperre auto"; decision of the orchestrator, 29.11.2026): this program builds the argv
     // of every harness, so no model that carries auto as a part of its own reaches it, whether it came from the start, the
     // settings (stage 15 makes a model of the route the model of the start), the page or the service; before step 4a, so
     // no child and no file exist yet
@@ -520,6 +520,12 @@ fn starten(
     // the last step before the hand-over: exactly one line with the excerpt of the argv, or no hand-over (fail closed)
     if let Err(f) = argv_protokollieren(lage, &beschreibung.argv, jetzt_ms()) {
         return f;
+    }
+    // the hint of the platform for the harness, one line on standard error (plattform::hinweis); a failed write does not
+    // end the start, because the hint is no gate (fail open). This file is built for Unix only, so the system here is
+    // `Unix`: under Windows the same call belongs to the Windows step 8.
+    if let Some(satz) = plattform::hinweis(plattform::aktuell(), lage.start.harness()) {
+        let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("{satz}\n").as_bytes());
     }
     // the holding process takes the connection and the listener; from here on every line goes through its pipe
     if let Some((_, hoerer)) = anfordern {

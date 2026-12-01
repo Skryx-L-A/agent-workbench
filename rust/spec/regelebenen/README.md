@@ -5,19 +5,19 @@ Nachtrag 22.11.2026 (geschrieben, abgestimmt am 21.11.2026): Befunde B08, B09 un
 Nachtrag 26.11.2026 (Fassung 2): Einstellungen im Lauf mit `setzen` und `sicht`, ein Katalog des Pilots und die Admins aus der
 Kontenliste der Firmenvorgabe (Abschnitt 15, Abschnitt 5.2). Grundlage sind die Entscheide des Betreibers vom 26.11.2026 (E1, E2, E3,
 A26, A27, A30, A31; `rust/spec/seite/OBERFLAECHE.md` OF9 und Abschnitt 4, L4 und L10). Fassung 1 bleibt unverändert gültig.
-Nachtrag 27.11.2026 (Fassung 2, Entscheid des Betreibers, 27.11.2026): sechs Optionen nach A30 im Katalog (Abschnitt 15.1 und
+Nachtrag 27.11.2026 (Fassung 2, Entscheid des Orchestrators, 27.11.2026): sechs Optionen nach A30 im Katalog (Abschnitt 15.1 und
 15.1.1), die Feldart `fest` und der Grund `fest` (Abschnitte 5.2 und 15.5), eine Quelle der Admins (Abschnitt 15.2), „Stufe“ ist die
 Datenklasse (OPEN 15). OPEN 10, 14 und 15 sind geschlossen.
 Nachtrag 27.11.2026 (Fassung 2, Projektentscheid, 27.11.2026): das Admin-Feld `leseklassen` für die Leseklasse je Person oder
 Gruppe (Abschnitte 15.1, 15.2 und 15.11). Die Wirkung legt `rust/spec/datentor/person/VERTRAG.md` fest.
-Nachtrag 27.11.2026 (Fassung 2, Entscheid des Betreibers, 27.11.2026): der Schreibweg der Firmenvorgabe nur über den Dienst
+Nachtrag 27.11.2026 (Fassung 2, Entscheid des Orchestrators, 27.11.2026): der Schreibweg der Firmenvorgabe nur über den Dienst
 (Abschnitt 15.12) und das Konto in der Ansicht der Admins (Abschnitt 15.13). OPEN 22 und 23 sind geschlossen.
-Nachtrag 27.11.2026 (Fassung 2, Entscheid des Betreibers, 27.11.2026): der Schreibhelfer mit eigenem Systemnutzer schreibt die
+Nachtrag 27.11.2026 (Fassung 2, Entscheid des Orchestrators, 27.11.2026): der Schreibhelfer mit eigenem Systemnutzer schreibt die
 Firmenvorgabe, der Dienst reicht nur weiter (Abschnitt 15.12, S13). OPEN 25 ist geschlossen; neu sind OPEN 26 bis 29.
-Nachtrag 27.11.2026 (Fassung 2, Entscheid des Betreibers, 27.11.2026): der Ordner des Helfers gehört dem Helfernutzer, und `postinst`
+Nachtrag 27.11.2026 (Fassung 2, Entscheid des Orchestrators, 27.11.2026): der Ordner des Helfers gehört dem Helfernutzer, und `postinst`
 trägt das installierende Konto als ersten Admin ein, nur wenn noch keine Firmenvorgabe da ist (Abschnitt 15.12.4). OPEN 28 ist
 geschlossen; neu ist OPEN 30.
-Nachtrag 27.11.2026 (Fassung 2, Entscheid des Betreibers, 27.11.2026): ohne Firmenvorgabe lädt der Lader keine Admins, und `setzen`
+Nachtrag 27.11.2026 (Fassung 2, Entscheid des Orchestrators, 27.11.2026): ohne Firmenvorgabe lädt der Lader keine Admins, und `setzen`
 lehnt jede Änderung eines Admins ab; die Regeln der Firma gelten weiter (Abschnitt 15.12.4). OPEN 30 ist geschlossen.
 Grundlage sind A26, A27, A28, A41, A45, A103 sowie A30, A35, A39, A102, A128, A134, A135 und A139 der
 Anforderungsliste. „(V)“ heißt: in diesem Vertrag festgelegt. „(H)“ heißt: aus den Anforderungen hergeleitet.
@@ -80,7 +80,7 @@ Ein doppelter Schlüssel in irgendeinem Objekt macht die Datei ungültig (A139).
 | `senkung` | Objekt, optional | siehe unten | Senkung durch die Automatik (A39, A41) |
 | `protokoll` | Objekt, optional | siehe unten | Aufbewahrung (A103) |
 
-- **`gruppennamen`** (Entscheid des Betreibers, 27.11.2026): Die Oberfläche zeigt „Gruppe Entwicklung“ statt `g-entwicklung`. Der Schlüssel ist die Kennung einer
+- **`gruppennamen`** (Entscheid des Orchestrators, 27.11.2026): Die Oberfläche zeigt „Gruppe Entwicklung“ statt `g-entwicklung`. Der Schlüssel ist die Kennung einer
   Gruppe aus `gruppen`; die Form von `gruppen` ändert sich nicht. Jeder Schlüssel muss in `gruppen` stehen (Stufe 14a, `ebenen.gruppe_unbekannt`), und kein
   Name darf zweimal vorkommen (Stufe 14b, `ebenen.name_doppelt`; verglichen wird die Zeichenfolge, Groß- und Kleinschreibung zählt). Beides ist ein
   Ladefehler der Firmendatei, auch bei einer Änderung. Die Form prüfen die Stufen 3, 5, 8, 9 und 11: Der Schlüssel muss die Kennungsform haben (9),
@@ -407,7 +407,7 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
    Eintrag ist der Hauptzweig gesperrt. Ob Muster erlaubt sind, wird beim Entwurf entschieden. Verschärfung wie in
    Abschnitt 5: Tiefere Ebenen dürfen Zweige ergänzen, nie entfernen. Die Prüfung liegt im Endprodukt auf dem Server,
    nicht allein auf dem Rechner des Nutzers. Kommt als Feld in eine neue Fassung von Vertrag 2, mit Fällen.
-10. **Geschlossen (Entscheid des Betreibers, 27.11.2026): eine Quelle der Admins.** Der Dienst leitet `rollen` aus der Kontenliste
+10. **Geschlossen (Entscheid des Orchestrators, 27.11.2026): eine Quelle der Admins.** Der Dienst leitet `rollen` aus der Kontenliste
     der Firmenvorgabe ab (E1). Eine zweite Quelle gibt es nicht (Abschnitt 15.2, Fall `admins-eine-quelle`).
 11. **Konto ohne Kennungsform.** Ein Kontoname darf mit `_` beginnen (`[a-z_][a-z0-9_-]*`, `rust/spec/anmelden/README.md:44`). Die
     Kennung einer Person in Vertrag 9 Personenbezug darf das nicht (`rust/spec/personenbezug/README.md:47`). Empfehlung: Der Dienst
@@ -418,11 +418,11 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
     Starts sie anwenden, verlangt einen Block in Vertrag 2 wie `effort` (`rust/spec/einstellungen/README.md`, Abschnitt „Block
     `effort`“). Empfehlung: Block `zulassung` in Vertrag 2 mit demselben Lader; bis dahin wirken die beiden Schlüssel
     nur auf die Vorgaben für neue Sitzungen (`ebenen.ausser_grenze`).
-14. **Geschlossen (Entscheid des Betreibers, 27.11.2026): Optionen nach A30 im Pilot.** Es sind `copilot_ohne_rueckfrage`,
+14. **Geschlossen (Entscheid des Orchestrators, 27.11.2026): Optionen nach A30 im Pilot.** Es sind `copilot_ohne_rueckfrage`,
     `herabstufen`, `lokale_ca`, `copilot_telemetrie`, `copilot_eingeschraenktes_token` und `herstellerzugang` (Abschnitt 15.1.1).
     Weitere Optionen kommen nur auf Entscheid des Betreibers dazu. Die Abbildung von `copilot_ohne_rueckfrage` auf
     `harness.copilot.werkzeuge_ohne_rueckfrage` bleibt hergeleitet: Bei „aus“ schreibt der Lader die leere Liste.
-15. **Geschlossen (Entscheid des Betreibers, 27.11.2026): „Stufe“ ist die Datenklasse,** also die Klasse der Route (`klassen` von
+15. **Geschlossen (Entscheid des Orchestrators, 27.11.2026): „Stufe“ ist die Datenklasse,** also die Klasse der Route (`klassen` von
     Vertrag 2). Grundlage ist der Entscheid des Betreibers vom 17.11.2026: Modelle je Stufe und Zone sind eine Betreibereinstellung.
     `harnesses` und `modelle` sind darum Listen je Klasse.
 16. **Werte im Speicher.** `alt` und `neu` stehen als Prüfsumme in der Zeile (Abschnitt 15.6). Wo die Werte selbst liegen, ist OPEN 4.
@@ -441,16 +441,16 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
 21. **`optionen.herstellerzugang` und der Block `stelle`.** Vertrag 2 hat den Block `stelle` noch nicht; er ist für Fassung 3
     vorgeschlagen. Feld folgt mit dem Bau. Empfehlung: Der Lader schreibt im Pilot immer `hersteller.fall: kein`, unabhängig vom
     Stand der Ebenen.
-22. **Geschlossen (Entscheid des Betreibers, 27.11.2026): Schreibweg der Firmenvorgabe.** Die Firmenvorgabe bleibt für Nutzer nicht
+22. **Geschlossen (Entscheid des Orchestrators, 27.11.2026): Schreibweg der Firmenvorgabe.** Die Firmenvorgabe bleibt für Nutzer nicht
     schreibbar. Eine Änderung eines Admins aus der Ansicht reicht der Dienst an den Schreibhelfer mit eigenem Systemnutzer weiter. Der
     Helfer prüft den Partner selbst über `SO_PEERCRED` und ersetzt die Datei atomar und fail closed (Abschnitt 15.12, Fälle
-    `schreiben-*` und `socket-*`; Entscheid des Betreibers, 27.11.2026).
-23. **Geschlossen (Entscheid des Betreibers, 27.11.2026): Konto in der Ansicht.** Admins sehen das Konto, ins Protokoll kommt nur das
+    `schreiben-*` und `socket-*`; Entscheid des Orchestrators, 27.11.2026).
+23. **Geschlossen (Entscheid des Orchestrators, 27.11.2026): Konto in der Ansicht.** Admins sehen das Konto, ins Protokoll kommt nur das
     Pseudonym. `sicht` bleibt bei Pseudonymen; der Dienst setzt für einen Admin das Konto ein (Abschnitt 15.13, Fälle `konto-*`).
     Der Teil zum Laden ist in OPEN 25 entschieden.
 24. **`leseklassen` in Vertrag 2.** Vertrag 2 hat das Feld noch nicht; der Vorschlag steht in `rust/spec/einstellungen/README.md`,
     OPEN 13. Bis zum Bau gibt der Dienst die Liste direkt an `Personen::neu`.
-25. **Geschlossen (Entscheid des Betreibers, 27.11.2026): Konto ohne Pseudonym beim Laden.** Kann der Dienst ein Konto in
+25. **Geschlossen (Entscheid des Orchestrators, 27.11.2026): Konto ohne Pseudonym beim Laden.** Kann der Dienst ein Konto in
     `leseklassen` der Firmenvorgabe nicht zuordnen (etwa ein Konto mit `_` am Anfang, OPEN 11), gibt er die Liste nicht weiter. Das ist
     ein Ladefehler der Firmenvorgabe, und es entsteht kein Tor (fail closed, wie datentor Abschnitt 3). Für eine Änderung aus der
     Ansicht gilt Abschnitt 15.12, Stufe 0.
@@ -462,7 +462,7 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
     mit `firmenvorgabe.datei_unsicher` ab, bis jemand den Eigentümer zurücksetzt (Fall `schreiben-datei-root-eigen`). Ob der Lader des
     Dienstes eine root-eigene Datei annimmt, legt dieser Vertrag nicht fest. Empfehlung: Der Lader nimmt Eigentümer root oder
     `werkbank-vorgabe` an; das Paket liefert eine Zeile für die Anleitung (`sudo install -o werkbank-vorgabe -g werkbank-vorgabe -m 0644`).
-28. **Geschlossen (Entscheid des Betreibers, 27.11.2026): Ordner des Helfers.** `/etc/werkbank/vorgabe/` gehört `werkbank-vorgabe`
+28. **Geschlossen (Entscheid des Orchestrators, 27.11.2026): Ordner des Helfers.** `/etc/werkbank/vorgabe/` gehört `werkbank-vorgabe`
     mit Modus `0755`. Alle Eltern ab `/etc/werkbank` gehören root und haben nicht `& 022`. Der Ordner hat kein Schreibrecht für eine
     Gruppe, und der Helfer hat kein `CAP_DAC_OVERRIDE`. Grund: In einem Ordner mit Modus `0555` scheitern `open(O_CREAT|O_EXCL)` und
     `rename` mit errno 13, auch für den Eigentümer der Datei (gemessen, Abschnitt 15.12.4). Ein Helfer ohne root könnte in einem
@@ -471,11 +471,11 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
     der Ebene `firma` (Abschnitt 15.1.1) bildet der Lader auf Felder von Vertrag 2 ab, etwa `routen[].netzziele`. `lauf` prüft aber
     nur gegen `vorgabe.json`, die `postinst` aus dem Erststart-Profil schreibt. Empfehlung: Der Lader wendet die Optionen auf die
     Arbeitskopie an und schreibt nie in `vorgabe.json`; eine Option kann so nur verschärfen, was `vorgabe.json` erlaubt.
-30. **Geschlossen (Entscheid des Betreibers, 27.11.2026): Fehlende Firmenvorgabe beim Laden.** Ohne Datei lädt der Lader keine
+30. **Geschlossen (Entscheid des Orchestrators, 27.11.2026): Fehlende Firmenvorgabe beim Laden.** Ohne Datei lädt der Lader keine
     Admins und eine leere `leseklassen`. `setzen` lehnt jede Änderung eines Admins mit dem festen Code `ebenen.nicht_befugt` ab. Die
     Regeln der Firma gelten weiter. Für das Schreiben ist das fail closed. Eine vorhandene, aber ungültige Datei bleibt ein
     Ladefehler. Regel: Abschnitt 15.12.4, „Fehlende Firmenvorgabe“; Fall `faelle-setzen/ohne-firmenvorgabe-keine-admins.json`.
-31. **Geschlossen (Entscheid des Betreibers, 27.11.2026): Fristen der Freigabe im Lader.** Je MCP-Server gilt der kleinere Wert aus
+31. **Geschlossen (Entscheid des Orchestrators, 27.11.2026): Fristen der Freigabe im Lader.** Je MCP-Server gilt der kleinere Wert aus
     Katalog und Firmendatei; ein globaler Wert lockert eine strengere Vorgabe eines Servers nie. Regel, Herkunft und Fälle: Abschnitt
     15.1.2, „Wirksame Frist je MCP-Server“. Den Lader, der den wirksamen Wert in `mcp.<server>` schreibt, baut dieser Vertrag nicht.
     alt: „Offen ist, ob ein eigener Wert eines Servers in der Firmendatei vor dem Katalogwert gilt.“
@@ -520,8 +520,8 @@ der Schlüssel stehen darf. Aussehen und Effort sind Wahlen, keine Optionen (OF9
 | `optionen.copilot_eingeschraenktes_token` | admin | firma | Wahrheitswert | `false` („aus“) | nur_firma | A30; Team-Issue #56, Punkt 2 |
 | `optionen.herstellerzugang` | admin | keine | Wahrheitswert | `false` („aus“), fest | fest | A11, A30; Team-Issue #12 |
 | `leseklassen` | admin | firma | Liste von Einträgen `{"ebene", "wer", "klasse"}`, höchstens 4096 (Abschnitt 15.11) | `[]` (niemand liest) | nur_firma | A05, A34; Projektentscheid, 27.11.2026 |
-| `aufsicht.freigabefrist_ms` | admin | firma | Ganzzahl 1 bis 86 400 000 (Millisekunden) | `60000` | nur_firma | Entscheid des Betreibers, 27.11.2026 (Abschnitt 15.1.2) |
-| `aufsicht.einloesefrist_ms` | admin | firma | Ganzzahl 1 bis 86 400 000 (Millisekunden) | `300000` | nur_firma | Entscheidung vom 23.11.2026; Entscheid des Betreibers, 27.11.2026 (Abschnitt 15.1.2) |
+| `aufsicht.freigabefrist_ms` | admin | firma | Ganzzahl 1 bis 86 400 000 (Millisekunden) | `60000` | nur_firma | Entscheid des Orchestrators, 27.11.2026 (Abschnitt 15.1.2) |
+| `aufsicht.einloesefrist_ms` | admin | firma | Ganzzahl 1 bis 86 400 000 (Millisekunden) | `300000` | nur_firma | Entscheidung vom 23.11.2026; Entscheid des Orchestrators, 27.11.2026 (Abschnitt 15.1.2) |
 
 - Die Klassen in `harnesses` und `modelle` sind die `klassen` der Firmengrundregel. Eine andere Klasse ist `ebenen.wert_ungueltig`.
 - Einen Schlüssel für Admins, Rollen, Gruppen oder Routen gibt es im Katalog nicht. Ein solcher Schlüssel ist
@@ -531,7 +531,7 @@ der Schlüssel stehen darf. Aussehen und Effort sind Wahlen, keine Optionen (OF9
 - Neue Schlüssel kommen über eine neue Zeile dieser Tabelle und eine neue Fassung dieses Abschnitts. Weitere Optionen kommen nur auf
   Entscheid des Betreibers dazu.
 
-#### 15.1.1 Optionen des Pilots (Entscheid des Betreibers, 27.11.2026)
+#### 15.1.1 Optionen des Pilots (Entscheid des Orchestrators, 27.11.2026)
 
 Jede Option hat die Vorgabe „aus“. Nur Admins stellen sie um (Bereich `admin`). Auf der Nutzerebene geht nur „aus“ (`aus_strenger`)
 oder nichts (`nur_firma`, `fest`). Grund für `nur_firma` bei `lokale_ca` und `copilot_eingeschraenktes_token`: Beide gelten für den
@@ -553,7 +553,7 @@ Rechner oder die Anmeldung, nicht für eine Person. Eine Gruppe oder ein Nutzer 
 - Die Fälle stehen in `faelle-setzen/option-<name>-nutzer-abgelehnt.json` und `option-<name>-admin-angenommen.json`, für den
   Herstellerzugang in `option-herstellerzugang-fest.json`.
 
-#### 15.1.2 Aufsicht und Meldungen (Entscheid des Betreibers, 27.11.2026)
+#### 15.1.2 Aufsicht und Meldungen (Entscheid des Orchestrators, 27.11.2026)
 
 Auf die Seite „Aufsicht und Meldungen“ kommt nur, was der Pilot heute auswertet (OF8). Das sind die beiden Fristen einer Freigabe, die
 die Stelle aus Vertrag 2 liest (`rust/crates/stelle/src/einstellungen.rs:21` und `:23`, Prüfung in `rust/crates/stelle/src/kern.rs:303`).
@@ -572,7 +572,7 @@ einer für `mcp.<server>.freigabe` (Freigabe je schreibendem Aufruf). Die Rückf
   `ebenen.wert_ungueltig`.
 - Die Fälle stehen in `faelle-setzen/frist-<name>-nutzer-abgelehnt.json` und `frist-<name>-admin-angenommen.json`.
 
-**Wirksame Frist je MCP-Server (Entscheid des Betreibers, 27.11.2026; schließt OPEN 31).**
+**Wirksame Frist je MCP-Server (Entscheid des Orchestrators, 27.11.2026; schließt OPEN 31).**
 
 - **Regel:** Für jeden Server des Blocks `mcp` der Firmendatei (Abschnitt 3.1, `einstellung.mcp`) gilt je Frist der kleinere Wert aus
   dem Katalog und dem eigenen Wert des Servers. Kürzer heißt bei beiden Fristen strenger. Ein globaler Wert kann eine strengere Vorgabe
@@ -608,9 +608,9 @@ einer für `mcp.<server>.freigabe` (Freigabe je schreibendem Aufruf). Die Rückf
   `person(kennung, …)`, `rust/spec/personenbezug/README.md` Abschnitt 4). Er gibt `setzen` und `sicht` nur das Pseudonym als `wer`.
   Ebenso bildet er aus der Kontenliste die Menge `stand.admins` der Pseudonyme. Kein Konto steht in einer Datei der Ebenen oder in
   einer Protokollzeile. In einer Nachricht an die Ansicht steht ein Konto nur auf einem Weg: in `Einstellungen` an einen Admin, an der
-  Stelle des Pseudonyms (Entscheid des Betreibers, 27.11.2026; Abschnitt 15.13). In einem Fall steht kein echtes Konto; der Platzhalter `konto-beispiel` steht
+  Stelle des Pseudonyms (Entscheid des Orchestrators, 27.11.2026; Abschnitt 15.13). In einem Fall steht kein echtes Konto; der Platzhalter `konto-beispiel` steht
   nur als abgelehnte Eingabe (Abschnitt 15.11).
-- **Eine Quelle (Entscheid des Betreibers, 27.11.2026; schließt OPEN 10).** Der Dienst leitet auch `rollen` aus der Kontenliste der
+- **Eine Quelle (Entscheid des Orchestrators, 27.11.2026; schließt OPEN 10).** Der Dienst leitet auch `rollen` aus der Kontenliste der
   Firmenvorgabe ab: Die Rolle `admin` in `rollen` der gespeicherten Firmendatei hat genau, wer in `stand.admins` steht. Eine zweite
   Quelle gibt es nicht. `aendern` liest die Admins darum aus `stand.admins`, sobald der Stand sie trägt (im Lauf immer). Eine
   eingereichte Firmendatei, deren Rolle `admin` andere Pseudonyme nennt als `stand.admins`, lehnt `aendern` mit `ebenen.nicht_befugt`
@@ -644,7 +644,7 @@ einer für `mcp.<server>.freigabe` (Freigabe je schreibendem Aufruf). Die Rückf
 ```
 
 - `klassen` und `gruppen` kommen aus der gespeicherten Firmendatei (Abschnitt 3.1), `admins` vom Dienst (Abschnitt 15.2).
-- `gruppennamen` ist optional und kommt ebenfalls aus der Firmendatei (Abschnitt 3.1, Entscheid des Betreibers, 27.11.2026): Schlüssel einer
+- `gruppennamen` ist optional und kommt ebenfalls aus der Firmendatei (Abschnitt 3.1, Entscheid des Orchestrators, 27.11.2026): Schlüssel einer
   Gruppe → Anzeigename. Der Schlüssel fehlt im Stand, wenn die Firmendatei keine Namen nennt. Der Stand trägt die Namen nur; `setzen` und `sicht`
   lesen sie nicht. Die `herkunft` in `sicht` bleibt `gruppe <schluessel>` (Abschnitt 15.5), und `setzen` nimmt weiter den Schlüssel in `ebene`.
   Die Namen im Stand gelten als geprüft (Stufen 14a und 14b); ein Stand mit einem Namen ohne Gruppe ist ein Ladefehler des Aufrufers.
@@ -807,11 +807,11 @@ für den Herstellerzugang den Fall `option-herstellerzugang-fest` (Abschnitt 15.
 | `fassung` | Ganzzahl `2` | Form dieses Abschnitts |
 | `admin` | Wahrheitswert | `wer` steht in `stand.admins`; nur dann zeigt die Ansicht den Bereich B78 |
 | `werte` | Objekt | das Ergebnis von `sicht(stand, wer)`, je Schlüssel des Katalogs; für einen Admin mit Konten an der Stelle der Pseudonyme (Abschnitt 15.13) |
-| `gruppennamen` | Objekt, optional | Gruppenschlüssel → Anzeigename (Vorschlag, Entscheid des Betreibers, 27.11.2026); fehlt, wenn es nichts zu nennen gibt |
+| `gruppennamen` | Objekt, optional | Gruppenschlüssel → Anzeigename (Vorschlag, Entscheid des Orchestrators, 27.11.2026); fehlt, wenn es nichts zu nennen gibt |
 
 - Der Dienst schickt sie beim Verbinden und nach jeder angenommenen Änderung, die den Betrachter betrifft.
 - Die Nachricht nennt nie die Liste der Admins. Ein Konto nennt sie nur einem Admin, an der Stelle des Pseudonyms (Entscheid des
-  Betreibers, 27.11.2026; Abschnitt 15.13). Einem Betrachter, der kein Admin ist, nennt sie nie ein Konto.
+  Orchestrators, 27.11.2026; Abschnitt 15.13). Einem Betrachter, der kein Admin ist, nennt sie nie ein Konto.
 - `admin` ist eine Anzeige. Die Befugnis prüft `setzen` bei jeder Änderung neu.
 - **`gruppennamen` (Vorschlag).** Die Nachricht nennt die Namen der Gruppen des Betrachters: die Gruppe, in der `wer` steht, mit ihrem Namen aus
   `stand.gruppennamen`. Ein Nutzer steht in höchstens einer Gruppe, also hat das Feld für einen Nicht-Admin höchstens einen Eintrag. Einem Admin nennt die
@@ -882,7 +882,7 @@ Liste mit Pseudonymen; ein Konto steht nie in der Zeile.
 
 **Offen** ist OPEN 24 in Abschnitt 14. OPEN 22, 23 und 25 sind geschlossen (Abschnitte 15.12 und 15.13).
 
-### 15.12 Schreibweg der Firmenvorgabe (Entscheid des Betreibers, 27.11.2026; schließt OPEN 22; Schreibhelfer, Entscheid des Betreibers, 27.11.2026)
+### 15.12 Schreibweg der Firmenvorgabe (Entscheid des Orchestrators, 27.11.2026; schließt OPEN 22; Schreibhelfer, Entscheid des Orchestrators, 27.11.2026)
 
 Die Firmenvorgabe bleibt eine Datei des Systems, die kein Nutzerkonto schreiben kann. Der Dienst läuft unter dem Konto des Nutzers
 (Vertrag `dienst`, DI2) und kann sie darum nicht schreiben. Eine Änderung eines Admins aus der Ansicht schreibt deshalb ein kleiner
@@ -989,7 +989,7 @@ byte-gleich. Einzige Ausnahme ist `firmenvorgabe.zustand_unklar` (unten).
 - Die Datei trägt Konten: Der Dienst schickt `leseklassen` in der Kontoform, in der der Admin sie eingegeben hat. In der Zeile stehen
   nur Pseudonyme; `alt` und `neu` sind Prüfsummen über die Liste mit Pseudonymen (Abschnitt 15.6).
 - Die Codes `firmenvorgabe.*` sind fest. Der Dienst reicht sie als `grund` der `Ablehnung` durch (Abschnitt 15.9).
-- **`firmenvorgabe.zustand_unklar` mit Sperre (Entscheid des Betreibers, 27.11.2026).** Er entsteht im Helfer (H12, Rückweg
+- **`firmenvorgabe.zustand_unklar` mit Sperre (Entscheid des Orchestrators, 27.11.2026).** Er entsteht im Helfer (H12, Rückweg
   gescheitert) oder im Dienst (keine Antwort in der Frist). Die Datei trägt einen ganzen Inhalt und nie einen Teil; das bleibt
   fail closed. Der Dienst sperrt: Jedes weitere `EinstellungSetzen` auf diesem Weg bekommt `firmenvorgabe.zustand_unklar` (Stufe 0a),
   und er baut kein Tor, bis er die Firmenvorgabe neu geladen hat. Nach dem Neuladen gilt der geladene Inhalt als Basis.
@@ -1009,13 +1009,13 @@ byte-gleich. Einzige Ausnahme ist `firmenvorgabe.zustand_unklar` (unten).
 | `/etc/werkbank/vorgabe/` | `werkbank-vorgabe:werkbank-vorgabe` | `0755` |
 | `/etc/werkbank/vorgabe/firmenvorgabe.json` | `werkbank-vorgabe:werkbank-vorgabe` | `0644` |
 
-- **Ordner des Helfers (Entscheid des Betreibers, 27.11.2026; schließt OPEN 28).** Der Ordner `vorgabe/` gehört dem Helfernutzer
+- **Ordner des Helfers (Entscheid des Orchestrators, 27.11.2026; schließt OPEN 28).** Der Ordner `vorgabe/` gehört dem Helfernutzer
   mit Modus `0755`, und die Eltern ab `/etc/werkbank` gehören root ohne `& 022`. Es gibt kein Schreibrecht für eine Gruppe und kein
   `CAP_DAC_OVERRIDE`. Grund, gemessen am 27.11.2026 am Mac: In einem Ordner mit Modus `0555` scheitern `open(O_CREAT|O_EXCL)` und
   `rename` mit errno 13 (`EACCES`), auch für den Eigentümer der Datei. In einem root-eigenen Ordner könnte der Helfer also weder die
   Temp-Datei anlegen noch umbenennen. Der Helfernutzer könnte die Datei ohnehin ersetzen; der eigene Ordner gibt ihm nur das Recht,
   dort weitere Dateien anzulegen. Der Lader liest nur den einen Namen.
-- **Erster Admin (Entscheid des Betreibers, 27.11.2026).** `postinst` legt die Firmenvorgabe nur an, wenn sie fehlt. Dann trägt sie
+- **Erster Admin (Entscheid des Orchestrators, 27.11.2026).** `postinst` legt die Firmenvorgabe nur an, wenn sie fehlt. Dann trägt sie
   das installierende Konto (aus `SUDO_USER`, wie beim Halter) als einzigen Eintrag in `admins` und eine leere `leseklassen`. Eine
   vorhandene Firmenvorgabe ändert `postinst` nie, auch nicht beim Upgrade und auch nicht, wenn die IT sie vor der Installation
   abgelegt hat. Grund: Wer `sudo` hat, kann die Datei ohnehin direkt ändern; der Eintrag gibt keine neue Macht. Ohne installierendes
@@ -1023,7 +1023,7 @@ byte-gleich. Einzige Ausnahme ist `firmenvorgabe.zustand_unklar` (unten).
   Firmenvorgabe“). Eine vorhandene,
   ungültige Datei überschreibt `postinst` nicht; der Ladefehler bleibt fail closed. Ablauf und Prüfpunkte: Paket, Teil A3,
   „Erster Admin“.
-- **Fehlende Firmenvorgabe (Entscheid des Betreibers, 27.11.2026; schließt OPEN 30).** Fehlt die Datei (`lstat` meldet `ENOENT`),
+- **Fehlende Firmenvorgabe (Entscheid des Orchestrators, 27.11.2026; schließt OPEN 30).** Fehlt die Datei (`lstat` meldet `ENOENT`),
   lädt der Lader keine Admins: `stand.admins` ist leer, und `leseklassen` ist leer, also liest niemand (Abschnitt 15.11). `setzen`
   lehnt darum jede Änderung eines Admins mit dem festen Code `ebenen.nicht_befugt` ab (Abschnitt 15.4, Stufe 6), auch für ein Konto,
   das vorher Admin war. Der Dienst spricht den Helfer dann nicht an; ein Prozess, der den Helfer direkt anspricht, bekommt
@@ -1122,7 +1122,7 @@ Fälle in `faelle-schreiben/<name>.json` mit `erwartet-schreiben/<name>.json`. D
 | `socket-veraltet` | Die zweite Anfrage nennt die Basis vor der ersten: `firmenvorgabe.veraltet`. |
 | `socket-ladefehler` | Die gültige Datei hat keine lesbare Kontenliste: `firmenvorgabe.ladefehler`. |
 
-### 15.13 Konto in der Ansicht der Admins (Entscheid des Betreibers, 27.11.2026; schließt OPEN 23)
+### 15.13 Konto in der Ansicht der Admins (Entscheid des Orchestrators, 27.11.2026; schließt OPEN 23)
 
 Admins sehen in der Ansicht das Konto; ins Protokoll kommt nur das Pseudonym. `sicht` liefert weiter nur Pseudonyme (S10). Die
 Ersetzung ist eine Pflicht des Dienstes, kein Ergebnis von `sicht`:

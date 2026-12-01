@@ -218,7 +218,7 @@ fn gid_von(p: &Path) -> u32 {
     std::os::unix::fs::MetadataExt::gid(&std::fs::symlink_metadata(p).expect("stat"))
 }
 
-/// The decision of the operator of 28.11.2026: with the private group, the levels above `geheim` may be 0775 (umask
+/// The decision of the orchestrator of 28.11.2026: with the private group, the levels above `geheim` may be 0775 (umask
 /// 002); `geheim` stays 0700, a file stays 0600, and the write of others stays refused. Counter-check: the same levels
 /// without the group, or with another gid, are refused.
 #[test]
@@ -359,7 +359,7 @@ fn schritt_3_mit_privater_gruppe_aus_passwd_und_group() {
         "group is a folder"
     );
     std::fs::remove_dir(&gr).expect("rmdir");
-    // the switch of the name services names another source, or cannot be read (decision of the operator, 28.11.2026)
+    // the switch of the name services names another source, or cannot be read (decision of the orchestrator, 28.11.2026)
     for (grund, text) in [
         ("sss", Some("passwd: files sss\ngroup: files sss\n")),
         ("ldap", Some("passwd: files\ngroup: ldap\n")),

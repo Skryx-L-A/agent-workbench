@@ -29,7 +29,7 @@ One entry per line:
 
 ## The seam rule
 
-Since 29.11.2026 (decision of the operator) the gate judges the first run of a crate with seams (`NAHT_CRATES` in
+Since 29.11.2026 (decision of the orchestrator) the gate judges the first run of a crate with seams (`NAHT_CRATES` in
 `gates.sh`) after the second run, with the feature `pruefbau`. A missed mutant of the first run counts as caught when the
 second run caught the same mutant (same name, file, line, column and replacement) and the function of the mutant is the
 same in both builds: neither it nor anything around it stands behind `cfg(feature = "pruefbau")` or

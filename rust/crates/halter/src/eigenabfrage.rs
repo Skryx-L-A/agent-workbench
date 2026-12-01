@@ -1,7 +1,7 @@
-//! The own query of the model list (contract `halter`, section 4, "Eigene Abfrage"; decision of the operator, 29.11.2026):
+//! The own query of the model list (contract `halter`, section 4, "Eigene Abfrage"; decision of the orchestrator, 29.11.2026):
 //! the holder asks `GET /models` of each target with `anmeldung.copilot` itself after a login and when no valid list of
 //! that target is there, so that the first list does not wait for a start of the Copilot CLI. Each target has its own
-//! list, its own plan and its own journal line (decision of the operator, 29.11.2026). The request is only `GET /models`,
+//! list, its own plan and its own journal line (decision of the orchestrator, 29.11.2026). The request is only `GET /models`,
 //! never another path and never a chat call; it reads only and costs no unit of the account.
 //!
 //! This module holds the pure parts: the plan of one target (when a query is due, with the least gap, the backoff after
@@ -76,7 +76,7 @@ pub fn abstand_ms(fehler: u32) -> i64 {
     (ABSTAND_MS << stufe).min(RUECKZUG_MAX_MS)
 }
 
-/// The end of one own query for its plan (decision of the operator, 29.11.2026: after `nicht_berechtigt` the holder
+/// The end of one own query for its plan (decision of the orchestrator, 29.11.2026: after `nicht_berechtigt` the holder
 /// asks this target no more until the next login).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ende {
@@ -326,7 +326,7 @@ mod tests {
     }
 
     /// After `nicht_berechtigt` the target is asked no more, also long after every backoff and without a valid list,
-    /// until a new token is seen; then the least gap holds (decision of the operator, 29.11.2026). A token that goes and
+    /// until a new token is seen; then the least gap holds (decision of the orchestrator, 29.11.2026). A token that goes and
     /// comes again is a login too.
     #[test]
     fn nicht_berechtigt_sperrt_bis_zur_anmeldung() {

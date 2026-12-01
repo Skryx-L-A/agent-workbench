@@ -267,7 +267,7 @@ pub enum Startfehler {
     /// Step 3: a level of the store breaks the rule.
     AblageRechte,
     /// Step 3, chain: the folder of the chain cannot be made or opened, breaks the rule, or the holder cannot write in it
-    /// (decision of the operator, 28.11.2026).
+    /// (decision of the orchestrator, 28.11.2026).
     KetteRechte,
     /// Step 4: the endpoint exists already or cannot be made exclusive.
     PipeBelegt,

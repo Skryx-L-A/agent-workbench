@@ -1,0 +1,11 @@
+# Exclusions of the mutation gate for the crate winsys (gates.sh, gate mutants, reads every mutants/*.liste).
+# Format in mutants/README.md.
+#
+# winsys, control words of the descriptors this crate builds: the flags SE_SELF_RELATIVE (0x8000), SE_DACL_PRESENT (0x0004),
+# SE_DACL_PROTECTED (0x1000) and SE_DACL_AUTO_INHERITED (0x0400) have no bit in common, so `a | b` and `a ^ b` give the same word
+# for every value of `alt` masked to the last two. The mutants with `^` for `|` are equivalent; each pattern matches one mutant.
+gleichwertig re crates/winsys/src/liste.rs:303:56: replace \| with \^ in eigene_beschreibung
+gleichwertig re crates/winsys/src/liste.rs:303:38: replace \| with \^ in eigene_beschreibung
+gleichwertig re crates/winsys/src/liste.rs:324:26: replace \| with \^ in listen_beschreibung
+gleichwertig re crates/winsys/src/liste.rs:324:44: replace \| with \^ in listen_beschreibung
+gleichwertig re crates/winsys/src/liste.rs:324:72: replace \| with \^ in listen_beschreibung

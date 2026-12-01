@@ -540,7 +540,7 @@ fn every_rule_of_a_level_of_the_store_is_checked() {
     );
 }
 
-/// Decision of the operator, 28.11.2026: the home and a level above `geheim` may be writable for their group only when
+/// Decision of the orchestrator, 28.11.2026: the home and a level above `geheim` may be writable for their group only when
 /// that group is the private group handed in; o+w never, and `geheim` stays exactly 0700.
 #[test]
 fn only_the_private_group_may_write_a_level_above_geheim() {

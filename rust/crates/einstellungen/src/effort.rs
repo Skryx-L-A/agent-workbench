@@ -71,7 +71,7 @@ impl EffortGrenze {
         &self.erlaubt
     }
 
-    /// The default effort of the limit (decision of the operator, 28 November 2026): the effort "Lauf starten" passes on
+    /// The default effort of the limit (decision of the orchestrator, 28 November 2026): the effort "Lauf starten" passes on
     /// for a start without one; `None` when the limit has none.
     #[must_use]
     pub fn vorgabe(&self) -> Option<&str> {

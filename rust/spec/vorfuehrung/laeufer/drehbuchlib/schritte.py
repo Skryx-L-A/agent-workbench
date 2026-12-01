@@ -289,7 +289,7 @@ ZEIT_NICHT_RUHIG = "Zeit nicht ruhig gemessen"
 
 def zeit_teil(s, k, dauer_s):
     """Teil von S1 zur Zeit bis zum Eingabefeld (`dauer_s`, None ohne Eingabefeld). Modus `ruhig` (Vorgabe von `drehbuch.py --zeit`):
-    harte Grenze `grenzen.start_s`, darueber rot. Modus `tor` (nur gegen die Attrappe, nur aus dem Tor; Projektentscheid, 28.11.2026): kein Urteil ueber
+    harte Grenze `grenzen.start_s`, darueber rot. Modus `tor` (nur gegen die Attrappe, nur aus dem Tor; Entscheid des Orchestrators, 28.11.2026): kein Urteil ueber
     Sekunden. Der Teil verlangt dann nur, dass eine Zeit gemessen wurde (ohne Eingabefeld ist schon der Teil davor rot); `t0_t1_s` und
     `grenze_s` bleiben im Bericht, `zeit` sagt `Zeit nicht ruhig gemessen`. Die Grenze misst der ruhige Lauf (README, Zeitmessungen).
     Der Teil bleibt in beiden Modi an derselben Stelle, so behalten die Codes `s1.teil<n>` ihre Nummern."""

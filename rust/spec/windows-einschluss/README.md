@@ -293,7 +293,7 @@ Nutzer-SID gleich der des Aufrufers ist. Ein Fehler kommt als `{"ok":false,"code
 der Starter ausdrücklich; leert sich ein Job ohne `lauf_ende`, räumt der Dienst ihn ebenso ab, nach der Frist des Nachtrags
 unten.
 
-**Nachtrag 29.11.2026: Ende je Lauf bis `lauf_ende` (Entscheid des Betreibers, 29.11.2026; Gegenstück zu Vertrag `dienst`,
+**Nachtrag 29.11.2026: Ende je Lauf bis `lauf_ende` (Entscheid des Orchestrators, 29.11.2026; Gegenstück zu Vertrag `dienst`,
 Abschnitt 21a Punkt 4, Punkt 9).** Ein Lauf, den das Schließen des Sicherheits-Jobs beendet hat, darf beim Dienst nie als
 normales Ende mit 0 erscheinen (gemessen: der Agent trägt dann den Exitcode 0). Darum merkt sich der Plattformdienst je
 Lauf, wie sein Job endete, und gibt es mit `lauf_zustand` heraus:
@@ -667,6 +667,12 @@ python3 -I rust/spec/windows-einschluss/bau-faelle.py            # Schema und F�
    Pipes unter `\\.\pipe\LOCAL\uv\` an. Node 26.13.1 und der Hauptzweig von Node bringen libuv 1.52.1 ohne diese Änderung;
    Bun 1.4.4 (opencode) hat sie; GitHub Copilot CLI 1.0.117 bringt Node 24.22.3 ohne sie. Bis dahin trägt pi im Einschluss
    keine Werkzeuge. alt: Der Punkt endete mit „CPython mit ctypes startete im Container nicht.“
+   Stand 30.11.2026, gemessen in einer weiteren Probe: pi 1.7.0 läuft unverändert unter Bun 1.4.4 und führt sein Werkzeug
+   `powershell` aus, auch unter der Netzsperre und über die Kette der zwei Starter; unter Node 26.13.1 hängt es weiter.
+   Node 24.22.3, die Laufzeit von GitHub Copilot CLI 1.0.117, hängt bei `spawn` und `spawnSync` mit Pipes. Entscheid des
+   Orchestrators, 30.11.2026: pi läuft im Einschluss unter Bun 1.4.4 als gelieferter Laufzeit (feste Fassung mit sha256,
+   Lizenz und Hinweis in den Toren, Herkunft im Paketvertrag), bis eine Node-Fassung mit libuv 1.53.0 erscheint. Offen
+   bleibt GitHub Copilot CLI (Laufzeit des Herstellers, dazu das Konto der Organisation).
 10. **Waisen**, also Projekte, die gelöscht wurden, während Dienst oder Rechner aus waren: Erkennung über die Projektliste
     der Stelle ist entschieden, aber nicht gebaut.
 11. **Herleitung der SID nur aus dem Namen** (W11) ist aus der Dokumentation hergeleitet, nicht gemessen.
@@ -674,11 +680,28 @@ python3 -I rust/spec/windows-einschluss/bau-faelle.py            # Schema und F�
 13. **Einträge der Capability im Profil der Person** (Nachtrag 30.11.2026 „Vorprobe V1“, Punkt 2): Wer die Einträge auf
     Profil, `AppData`, `AppData\Local`, `Packages` und den Elternordnern der Arbeits- und Programmordner bei der
     Deinstallation entfernt, ist nicht entschieden. Sie zeigen nur Attribute.
+    Entschieden (Entscheid des Orchestrators, 30.11.2026): Der Deinstaller entfernt diese Einträge als Administrator aus
+    jedem Profil, das er erreicht, und nennt die übrigen in seinem Protokoll.
 14. **Eintrag auf `\\.\MountPointManager`** (Nachtrag „Vorprobe V1“, Punkt 7): entschieden, aber offen, bis gemessen ist,
     dass die Capability allein reicht und dass `FR` keine schreibende IOCTL erlaubt. Gemessen ist der Eintrag nur zusammen
     mit AppContainer-SIDs.
+    Erledigt am 30.11.2026, gemessen: Ein einziger Eintrag `FR` für die Capability-SID reicht; ohne die Capability scheitert
+    `GetFinalPathNameByHandleW` mit `VOLUME_NAME_DOS` weiter. Mit ihm starten opencode (`--version`) und GitHub Copilot CLI
+    (`-p` bis zur Anmeldung). Schreibende IOCTLs des Geräts scheitern im Container mit Fehler 5; als Administrator weist der
+    Treiber dieselben ungültigen Eingaben mit 87 ab. Es gilt der Eintrag, wie in Punkt 7 des Nachtrags entschieden.
 15. **opencode mit Modell auf dem Sitzungsport** endet mit `Transport: EACCES: Unable to connect`; die Attrappe sah keine
     Anfrage. Ursache nicht gemessen.
+    Stand 30.11.2026, gemessen: `opencode run` verbindet sich mit einem eigenen Server auf `127.0.0.1` und einem freien Port
+    im selben Container; die Loopback-Sperre der Werkbank sperrt diese Verbindung. `localhost`, `::1` und weitere
+    Capabilities ändern nichts. Ohne die Sperre spricht opencode das Modell an und führt sein Werkzeug `shell` aus.
+    Entscheid des Orchestrators, 30.11.2026: Verbindungen, bei denen Hörer und Verbinder im selben Einschluss liegen, werden
+    im Grundsatz erlaubt. Die Regel darf den Weg vom Container zu einem Hörer außerhalb des Containers nicht öffnen und
+    prüft darum beide Enden (etwa an der Schicht der angenommenen Verbindungen über die Package-ID des Hörers); eine
+    Erlaubnis für jeden Loopback-Port an der Connect-Schicht ist ausgeschlossen. Belegt wird das mit dem Bau der Netzgrenze
+    (N1) und drei Gegenproben: ein Hörer eines anderen Containers, ein Hörer der Person außerhalb jedes Containers auf einem
+    beliebigen Port und ein Hörer eines Dienstes unter SYSTEM bleiben gesperrt. Lässt sich das so nicht ausdrücken, wird
+    geprüft, ob opencode seinen Server auf einem festen Port startet; dann wäre er ein interner Sitzungsport nach Regel 4.
+    Bis zur Messung trägt opencode im Einschluss keine Werkzeuge.
 16. **Kanonische Pfade ohne den Eintrag aus OPEN 14:** opencode startet nicht, copilot `-p` nicht (gemessen). Ein Weg ohne
     Eintrag auf dem Gerät ist nicht gemessen.
 

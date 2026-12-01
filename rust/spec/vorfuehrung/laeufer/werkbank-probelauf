@@ -8,7 +8,7 @@ Ablauf:
  0. Schutz vor einem Kernabbild: RLIMIT_CORE weich 1 und hart 1 (Vertrag `dienst`, Abschnitt 16), unter Linux PR_SET_DUMPABLE 0; scheitert das, Exit 5 (Regel des Crates `kernabbild`).
  1. Datenordner /var/lib/werkbank/<nutzer>/ (<nutzer> = getpass.getuser()) pruefen: Er muss ein
     Ordner sein (kein Link) und dem Nutzer gehoeren. Sonst Exit 3 mit festem Satz.
- 2. Adresse des Gateways pruefen (Entscheid des Betreibers, 29.11.2026), bei jedem Aufruf und vor jeder Eingabe:
+ 2. Adresse des Gateways pruefen (Entscheid des Orchestrators, 29.11.2026), bei jedem Aufruf und vor jeder Eingabe:
     alt: "Einrichtung, wenn `modellweg.schluessel` im Datenordner fehlt oder mit --neu-einrichten: Adresse des Gateways ohne Anzeige lesen. ...
     Die Adresse kommt in das Feld `ziel` der Route mit "schluessel": "lokal" in `einstellungen.json`. ... Nur der Wert von `ziel` wird ersetzt,
     alle anderen Bytes der Datei bleiben gleich. Geschrieben wird atomar: Temp-Datei 0600 im selben Ordner, dann os.replace."
@@ -78,10 +78,10 @@ S_SCHLUESSEL = "Der Schluessel hat nicht die erlaubte Form: eine Zeile aus 1 bis
 S_ZU_OFT = "Zu viele falsche Eingaben. Die Einrichtung ist abgebrochen."
 S_EINST = "Die Einstellungsdatei fehlt, ist nicht lesbar oder hat keine Route 'lokal'."
 # alt: S_EINST = "Die Einstellungsdatei fehlt, ist nicht lesbar oder hat keine Route 'lokal' mit Feld 'ziel'." (ein fehlendes Feld
-# 'ziel' ist jetzt S_GATEWAY; Entscheid des Betreibers, 29.11.2026)
+# 'ziel' ist jetzt S_GATEWAY; Entscheid des Orchestrators, 29.11.2026)
 S_SCHREIBEN = "Die Einrichtung konnte nicht geschrieben werden."
 # alt: S_ADRESSE = "Die Adresse hat nicht die Form <schema>://<host>:<port>/.../v1 (http nur fuer 127.0.0.1)." (Abfrage entfaellt;
-# Entscheid des Betreibers, 29.11.2026)
+# Entscheid des Orchestrators, 29.11.2026)
 S_GATEWAY = ("Die Adresse des Gateways ist nicht gesetzt oder weicht von der Vorgabe der Firma ab. "
              "Der Admin setzt sie mit: sudo werkbank-gateway setzen <adresse> (als anderes Konto: --nutzer <name>)")
 S_VORGABE = "Die Vorgabe der Firma fehlt, ist nicht lesbar, zu gross oder hat keine Route 'lokal'."
@@ -270,7 +270,7 @@ def _bytes_lesen(pfad, satz):
 
 def gateway_pruefen(ordner):
     """Schritt 2: das `ziel` der Route `lokal` der Arbeitskopie und der Vorgabe der Firma muessen vorhanden sein, die Form nach
-    `adresse_ok` haben und gleich sein. Nur Lesen; der Wert steht in keinem Satz (Entscheid des Betreibers, 29.11.2026)."""
+    `adresse_ok` haben und gleich sein. Nur Lesen; der Wert steht in keinem Satz (Entscheid des Orchestrators, 29.11.2026)."""
     vorgabe = _ziel_lesen(_bytes_lesen(os.environ.get("WERKBANK_VORGABE") or VORGABE, S_VORGABE), S_VORGABE)
     arbeit = _ziel_lesen(_bytes_lesen(os.path.join(ordner, EINSTELLUNGEN_DATEI), S_EINST), S_EINST)
     if not (adresse_ok(vorgabe) and adresse_ok(arbeit) and vorgabe == arbeit):
@@ -335,7 +335,7 @@ def datenordner():
 
 
 def einrichten(ordner):
-    """Liest den Schluessel der IT und legt ihn ab. Die Einstellungsdatei bleibt unberuehrt (Entscheid des Betreibers, 29.11.2026)."""
+    """Liest den Schluessel der IT und legt ihn ab. Die Einstellungsdatei bleibt unberuehrt (Entscheid des Orchestrators, 29.11.2026)."""
     schluessel = _fragen("Schluessel der IT (ohne Anzeige): ", schluessel_ok, S_SCHLUESSEL)
     try:
         _atomar_schreiben(ordner, SCHLUESSEL_DATEI, schluessel.encode("ascii") + b"\n")

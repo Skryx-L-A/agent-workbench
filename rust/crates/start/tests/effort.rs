@@ -1,5 +1,5 @@
 //! Outside tests of the effort "Lauf starten" passes on (contract 1, "Effort immer ausdrücklich"; decision of the
-//! operator, 28 November 2026): `start::effort` and the same value in stage 18 of `pruefen`.
+//! orchestrator, 28 November 2026): `start::effort` and the same value in stage 18 of `pruefen`.
 
 use einstellungen::{Einstellungen, lesen as lesen_einstellungen};
 use serde_json::{Value, json};

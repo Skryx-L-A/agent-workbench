@@ -257,5 +257,10 @@ def u(p):
 
 def besitz_alles(pfad):
     """Ein erhoehtes Konto legt Dateien mit dem Besitzer Administrators an; unter Unix gehoeren sie dem Nutzer. Setzt den Besitz im
-    Wegwerf-Ordner auf den eigenen Nutzer (ohne Links zu folgen: icacls /L)."""
+    Wegwerf-Ordner auf den eigenen Nutzer (ohne Links zu folgen: icacls /L).
+    Ein Standardkonto ist schon Besitzer von allem, was es anlegt; dort bleibt der Besitz unberuehrt. Ein Besitzerwechsel macht die
+    nicht vererbten Eintraege fuer OWNER RIGHTS (S-1-3-4) zu reinen Vererbungseintraegen (IO), und mkdtemp (Modus 0700) gibt dem
+    Ordner nur SYSTEM, Administrators und OWNER RIGHTS: das Standardkonto koennte danach keine neue Datei mehr darin anlegen."""
+    if not ctypes.windll.shell32.IsUserAnAdmin():
+        return
     _icacls(pfad, "/setowner", NUTZER, "/T", "/L", "/C", "/Q")

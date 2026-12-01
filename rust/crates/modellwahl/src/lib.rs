@@ -1,15 +1,16 @@
-//! The reader of the model list (contract `rust/spec/modellwahl`, sections 1, 2 and 4; decision of the operator,
-//! 28.11.2026), shared by "Lauf starten" (step 4b with `--worker`, contract 1) and the core service (the fallback of a
-//! start by the human, contract `modellwahl`, section 5).
+//! The reader of the model list (contract `rust/spec/modellwahl`, sections 1, 2 and 4; decision of the orchestrator
+//! after the directive of the operator of 28.11.2026, recognising models), shared by "Lauf starten" (step 4b with
+//! `--worker`, contract 1) and the core service (the fallback of a start by the human, contract `modellwahl`,
+//! section 5).
 //!
 //! - [`lesen`] reads one list and checks the schema and the rules of section 1 and 2. A list that breaks either is
 //!   invalid; whoever reads it treats it as `nicht_geprueft` (fail closed).
 //! - [`datei::copilot_lesen`] reads the list the holder lays down for one target of `copilot`, with the reader rule (own
 //!   folder 0700, no link; own regular file 0600); any other state is `None`, that is "nicht geprueft". [`liste_fuer`]
-//!   takes the list of the target of the route (decision of the operator, 29.11.2026).
+//!   takes the list of the target of the route (decision of the orchestrator, 29.11.2026).
 //! - [`lokal::messen`] measures the local server of a route for `pi` and `opencode` itself (section 3): `GET <ziel>/models`
 //!   and `GET /api/tags`, each within 2 s, read only, no thread. The list stays in memory. After 401 or 403 it asks
-//!   `GET <ziel>/models` once more with the key of the route ([`schluessel`], decision of the operator, 29.11.2026).
+//!   `GET <ziel>/models` once more with the key of the route ([`schluessel`], decision of the orchestrator, 29.11.2026).
 //! - [`lage`] is the rule "waehlbar" of section 4 with the longest age of 24 h and a time from the future; [`entscheiden`]
 //!   turns its result into the abort of a worker or the fallback of a start by the human (section 5).
 //!
@@ -18,7 +19,7 @@
 //!
 //! Every fault of reading, measuring or checking ends in [`Lage::NichtGeprueft`]; no path leads to "waehlbar" without a
 //! valid list that names the model. An entry whose name carries [`MODELL_AUTO`] as a part of its own ([`fuehrt_auto`])
-//! is never waehlbar, also not as the fixed model of a route (section 4; decisions of the operator, 29.11.2026):
+//! is never waehlbar, also not as the fixed model of a route (section 4; decisions of the orchestrator, 29.11.2026):
 //! `--model auto` lets the CLI call `POST /auto`, which hands it an `access_token`, and behind a name like
 //! `gpt-5.6-luna-free-auto` a choice by the service is not ruled out.
 
@@ -583,7 +584,7 @@ fn traegt(e: &Eintrag) -> bool {
 
 /// `true` if `modell` carries [`MODELL_AUTO`] as a part of its own, in any case: a part is the text between two
 /// separators of [`TRENNER`] (`.`, `_`, `:`, `/`, `@`, `+`, `-`) or at an end. `auto`, `gpt-5.6-luna-free-auto`,
-/// `auto-x` and `a.auto.b` carry it; `autopilot` and `gpt-auton` do not (section 4; decision of the operator, 29.11.2026).
+/// `auto-x` and `a.auto.b` carry it; `autopilot` and `gpt-auton` do not (section 4; decision of the orchestrator, 29.11.2026).
 #[must_use]
 pub fn fuehrt_auto(modell: &str) -> bool {
     modell
@@ -716,7 +717,7 @@ pub fn liste_fuer(
         .map(|z| lokal::messen(lokal, z, schluessel, uid, jetzt_ms))
 }
 
-/// The list of `copilot` for `route` (contract `modellwahl`, section 1, "Ort"; decision of the operator, 29.11.2026: one
+/// The list of `copilot` for `route` (contract `modellwahl`, section 1, "Ort"; decision of the orchestrator, 29.11.2026: one
 /// list per target). With exactly one target of the route ([`datei::route_ziele`]) its file ([`datei::copilot_lesen`]);
 /// with more than one the one list among them that is `gemessen` and measured at most [`HOECHSTDAUER_MS`] before
 /// `jetzt_ms` and not after it. No target, or with more than one none or more than one such list, gives `None`: no

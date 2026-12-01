@@ -95,7 +95,7 @@ class PaketImport(unittest.TestCase):
         os.mkdir(daten, 0o700)
         with open(os.path.join(daten, "modellweg.schluessel"), "w") as f:
             f.write("x\n")
-        # Schritt 2 (Entscheid des Betreibers, 29.11.2026): gleiche Adresse in der Arbeitskopie und in der Vorgabe, sonst endet der Befehl vorher.
+        # Schritt 2 (Entscheid des Orchestrators, 29.11.2026): gleiche Adresse in der Arbeitskopie und in der Vorgabe, sonst endet der Befehl vorher.
         einst = '{"routen": [{"schluessel": "lokal", "ziel": "https://gw.example:8443/api/v1"}]}\n'
         vorgabe = os.path.join(self.wurzel, "vorgabe.json")
         for pfad in (os.path.join(daten, "einstellungen.json"), vorgabe):

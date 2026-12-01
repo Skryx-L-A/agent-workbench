@@ -379,7 +379,7 @@ fn die_ebenen_der_ablage_werden_ohne_verweis_vor_der_anmeldedatei_beurteilt() {
     fs::remove_dir_all(&w).ok();
 }
 
-/// Decision of the operator, 28.11.2026 (rule of the holder, point "Private Gruppe"): a level above `geheim` may be
+/// Decision of the orchestrator, 28.11.2026 (rule of the holder, point "Private Gruppe"): a level above `geheim` may be
 /// writable for its group when that group is the private group of the user after `etc/passwd` and `etc/group` below the
 /// root; a second member, a second account with the group, o+w, `geheim` not 0700 and a group file that cannot be read
 /// refuse as before (the test `die_private_gruppe_darf_die_ebenen_ueber_geheim_beschreiben`).
@@ -2855,7 +2855,7 @@ fn der_echte_blick_auf_eine_datei() {
     fs::remove_dir_all(&w).ok();
 }
 
-/// The chain of the holder (decision of the operator, 28.11.2026): a line `halter.kette_fehler` or a start ended with
+/// The chain of the holder (decision of the orchestrator, 28.11.2026): a line `halter.kette_fehler` or a start ended with
 /// `halter.kette_rechte` in the journal of the latest run of `wb-halter.service` turns the result red with its sentence; a journal
 /// without them stays green; a failed read is `nicht_pruefbar`. The read names the unit, the uid of the user and the id of the run.
 #[test]
@@ -3030,7 +3030,7 @@ fn kette_antworten(fall: &serde_json::Value) -> Vec<Antwort> {
     vorne
 }
 
-/// The state of one case `sammeln-*` (decision of the operator, 28.11.2026) through the real collector.
+/// The state of one case `sammeln-*` (decision of the orchestrator, 28.11.2026) through the real collector.
 fn sammeln_fall(name: &str, fall: &serde_json::Value) -> String {
     let w = eigener_ordner(&format!("sammeln-{name}"));
     baum(&w, "1.2.3", false);
@@ -3060,7 +3060,7 @@ fn sammeln_fall(name: &str, fall: &serde_json::Value) -> String {
     }
 }
 
-/// Every case `sammeln-*` of the contract (decision of the operator, 28.11.2026, form 3 and addendum 1): the collector gives the
+/// Every case `sammeln-*` of the contract (decision of the orchestrator, 28.11.2026, form 3 and addendum 1): the collector gives the
 /// state the case expects (written by bau-faelle.py).
 #[test]
 fn jeder_fall_sammeln_des_vertrags() {

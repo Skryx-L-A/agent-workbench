@@ -290,7 +290,7 @@ lk_nvm_ordner() {
     done
 }
 
-# The fixed version of the harness opencode (decision of the operator, 27.11.2026): the program of the npm package opencode-ai 1.19.5.
+# The fixed version of the harness opencode (decision of the orchestrator, 27.11.2026): the program of the npm package opencode-ai 1.19.5.
 # The package links one of two files to `bin/opencode.exe`, chosen by its postinstall from the CPU flag avx2 of /proc/cpuinfo:
 # `package/bin/opencode` of `opencode-linux-x64-1.19.5.tgz` (CPU with avx2) or the file of the same name of
 # `opencode-linux-x64-baseline-1.19.5.tgz` (CPU without avx2). Both sums are fixed and come from the maker; only the file that fits the CPU
@@ -563,7 +563,7 @@ fi
 # its folder `dienst` is made and checked in step 2 (code 29), the file only by the core service.
 # `lauf.gespraeche` is $DATEN/<user>/gespraeche (by the name like `lauf.ziellisten`, not by the uid) and exactly the value of `gespraeche` of lauf.json: the core service counts
 # `<gespraeche>/s-<n>` as taken (contract dienst, DI12 point 15); the folder is made and checked in step 2 (code 30), what lies in it only by werkbank-lauf.
-# State of protection (decision of the operator, 27.11.2026): three optional keys that only say what this installation measured, each set only by
+# State of protection (decision of the orchestrator, 27.11.2026): three optional keys that only say what this installation measured, each set only by
 # its own step and absent otherwise. `lauf.halter_eingerichtet` is the date (YYYY-MM-DD, UTC) on which step 2c wrote halter.json while the unit
 # wb-halter.service lies in the package; `lauf.firmendatei` is the fixed path /etc/werkbank/vorgabe.json when that file exists after step 2d;
 # `lauf.einschluss_probelauf` is the date of the green trial run of step 3. Step 2b comes before them, so kern.json is written once more after
@@ -667,7 +667,7 @@ dk_schutz_text() {
     return 0
 }
 
-# Model choice at the start (Entscheid des Betreibers, 29.11.2026; contract dienst, addendum "Modellwahl beim Start", point 3): `lauf.modellwahl`
+# Model choice at the start (Entscheid des Orchestrators, 29.11.2026; contract dienst, addendum "Modellwahl beim Start", point 3): `lauf.modellwahl`
 # is exactly {"heim": <home>}, the value of `heim` of lauf.json (step 2a). Without the key no start of the human takes the fallback.
 # dk_heim_lesen sets DK_HEIM once in step 2b; step 3a writes the same value again and reads nothing. The home is taken only when all hold:
 # lauf.json is an ordinary file (no link) that holds the key "heim" exactly once with a text value, read as JSON text like `ca_zulassung`;
@@ -819,7 +819,7 @@ fi
 # cloud routes (A45), read by werkbank-lauf at step 4b. A copy of the first-start profile erststart.json (contract 2), root:root
 # 0644, atomically, in /etc/werkbank (root:root 0755); never from the working copy of the user. The settings of the user may then
 # only strike targets of it. Without the profile no file: werkbank-lauf ends every cloud start with lauf.vorgabe_fehlt (fail closed).
-# The gateway of the admin stays (decision of the operator, 29.11.2026): `werkbank-gateway erneuern` writes the profile and keeps
+# The gateway of the admin stays (decision of the orchestrator, 29.11.2026): `werkbank-gateway erneuern` writes the profile and keeps
 # `ziel` and `modell` of the route `lokal` of the old vorgabe.json (set with `werkbank-gateway setzen`). Only when the command is
 # missing or fails does the plain copy below follow; the working copy then differs and lauf refuses (fail closed). Code 75 (another
 # call holds the lock of werkbank-gateway) writes no copy: it would race past the lock; the old file stays and the journal line follows.
@@ -845,7 +845,7 @@ vorgabe_json() {
 vorgabe_json || log "werkbank: vorgabe.json nicht geschrieben"
 ss_firmendatei
 
-# Step 2d, upgrade only (decision of the operator, 29.11.2026): the old package gave the route copilot the fixed model gpt-6-luna,
+# Step 2d, upgrade only (decision of the orchestrator, 29.11.2026): the old package gave the route copilot the fixed model gpt-6-luna,
 # so the working copy of an older install still carries it, while the new vorgabe.json carries none; a start with auto then ends
 # with start.modell_route. `werkbank-gateway raeumen` takes exactly this field out of the working copy (through descriptors, under
 # the lock, owner and mode as before), only when the route copilot of the copy carries exactly gpt-6-luna and that of vorgabe.json
@@ -1054,7 +1054,7 @@ fi
 rm -f /etc/systemd/user/default.target.wants/werkbank-modellweg.service /usr/lib/systemd/user/werkbank-modellweg.service 2>/dev/null || true
 
 # --- nutzerliste begin
-# nutzer_liste: the users with a running user manager (decision of the operator, 28.11.2026; contract "Skripte des Pakets"). The list comes from
+# nutzer_liste: the users with a running user manager (decision of the orchestrator, 28.11.2026; contract "Skripte des Pakets"). The list comes from
 # `loginctl list-users` (columns uid and name); a user counts only when `user@<uid>.service` is active, the uid 0 never. Each name gets the check that SUDO_USER
 # gets (not root, only a-z, 0-9, `_` and `-`, starts with a-z or `_`, at most 32 bytes) and must be in passwd with that uid. NL_GUT holds the
 # names that pass (each once, in the order of loginctl); NL_AUS holds one word per user that fails: the uid (only with a running manager),

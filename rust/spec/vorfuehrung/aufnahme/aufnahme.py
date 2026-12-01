@@ -32,7 +32,7 @@ Ende: Sobald das Laeufer-Log eine Zeile "rc=" hat, holt der Rekorder Log und Erg
 Exit: 0 fertig, 2 Aufruf, 3 keine Verbindung zur Bruecke, 4 Zeitgrenze, 5 Eingabe-Versuch blockiert (bzw. Gegenprobe gesendet,
 aber nicht wie erwartet blockiert), 6 Groesse (Rasterzeilen) geaendert, 8 Groesse der Sitzung nicht lesbar,
 7 Token der Bruecke in einer abgelegten Datei, 10 Gegenprobe nicht gesendet (Positivkontrolle fehlt; nie gruen).
-Gegenprobe (Entscheid des Betreibers, 29.11.2026): Sie geht sofort nach der Wahl der Sitzung hinaus, nicht erst, wenn das Raster Text
+Gegenprobe (Entscheid des Orchestrators, 29.11.2026): Sie geht sofort nach der Wahl der Sitzung hinaus, nicht erst, wenn das Raster Text
 zeigt. alt: „nach dem ersten Raster“. Grund: Im Gesamtlauf auf m1u dauerte S1 4,3 s; das Raster zeigte nie Zeilen, die
 Gegenprobe ging nie hinaus, und rc 5 sah aus wie „nicht blockiert“. Das Urteil steht in `urteil` (Test: test_aufnahme_urteil.py).
 """
@@ -263,7 +263,7 @@ def main():
                             knopf.click()
                             print("SITZUNG %s" % gewaehlt, flush=True)
                             if o.gegenprobe_eingabe and gegenprobe is None:
-                                # sofort nach der Wahl, auch wenn die Sitzung gleich endet (Entscheid des Betreibers, 29.11.2026)
+                                # sofort nach der Wahl, auch wenn die Sitzung gleich endet (Entscheid des Orchestrators, 29.11.2026)
                                 try:
                                     gegenprobe = seite.evaluate(GEGENPROBE, gewaehlt[len("sitzung-"):])
                                 except Exception as e:  # Seite weg: nicht gesendet, urteil gibt dann rc 10

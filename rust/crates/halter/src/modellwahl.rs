@@ -1,8 +1,8 @@
 //! The model list of the target `copilot` (contract `rust/spec/modellwahl`, sections 1 to 3; contract `halter`, section 4,
-//! "Modellliste ablegen"; decision of the operator, 28.11.2026): the holder measures every answer of `GET /models` at a
+//! "Modellliste ablegen"; decision of the orchestrator, 28.11.2026): the holder measures every answer of `GET /models` at a
 //! target that holds `anmeldung.copilot`, with or without the switch `erststart_antwortform`, and lays the list down as a
 //! file. Next to it lies the model of the last request ("zuletzt angefragt"). Each target has its own list and its own
-//! file "zuletzt" (`copilot-<ziel>.json`, `copilot-<ziel>.zuletzt.json`; decision of the operator, 29.11.2026); a target
+//! file "zuletzt" (`copilot-<ziel>.json`, `copilot-<ziel>.zuletzt.json`; decision of the orchestrator, 29.11.2026); a target
 //! whose name breaks [`ziel_gilt`] gets no file.
 //!
 //! The list is built only from the values the line of the answer form already let through ([`crate::antwortform::werte`]:
@@ -34,7 +34,7 @@ pub const ZULETZT_ENDE: &str = ".zuletzt";
 pub const NAME_UNGUELTIG: &str = "name";
 
 /// `true` if `ziel` (a name of a target in `halter.json`) may stand in a file name (contract `modellwahl`, section 1,
-/// "Ort"; decision of the operator, 29.11.2026): the form `^[a-z0-9][a-z0-9._-]{0,63}$` (so no `/`, no NUL, no capital and
+/// "Ort"; decision of the orchestrator, 29.11.2026): the form `^[a-z0-9][a-z0-9._-]{0,63}$` (so no `/`, no NUL, no capital and
 /// no dot at the start), no `..`, no end [`ZULETZT_ENDE`] (the list of `x.zuletzt` would hit the file "zuletzt" of `x`),
 /// no start of [`TOKEN_PRAEFIXE`], no word of [`WOERTER`] and no part between two of `.`, `_`, `-` longer than
 /// [`TEIL_MAX`].
@@ -69,7 +69,7 @@ pub const TRENNER: &[u8] = b"._:/@+-";
 pub const NICHT_ERREICHBAR: &str = "quelle_nicht_erreichbar";
 /// The reason of a list without a usable answer: status, form, leak hit or a broken body.
 pub const UNGUELTIG: &str = "antwort_ungueltig";
-/// The reason of a list whose target answered 401 or 403 (decision of the operator, 29.11.2026; measured in the run with
+/// The reason of a list whose target answered 401 or 403 (decision of the orchestrator, 29.11.2026; measured in the run with
 /// an account of 29.11.2026).
 pub const NICHT_BERECHTIGT: &str = "nicht_berechtigt";
 /// The statuses of [`NICHT_BERECHTIGT`].
@@ -646,7 +646,7 @@ mod tests {
             assert_eq!(l, ohne_messung(UNGUELTIG, Some(9)), "{status} {form}");
         }
         // 401 and 403 are `nicht_berechtigt` in every form, the statuses next to them stay `antwort_ungueltig` (decision
-        // of the operator, 29.11.2026)
+        // of the orchestrator, 29.11.2026)
         for (status, grund) in [
             (400, UNGUELTIG),
             (401, NICHT_BERECHTIGT),

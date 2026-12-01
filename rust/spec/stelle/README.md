@@ -517,7 +517,7 @@ Die Brücke von Abschnitt 6 ist für `mcp.entscheiden` der Dienst der Oberfläch
 
 ## 15. Nachtrag 27.11.2026: Worker startet nur der Orchestrator
 
-Grundlage sind die Entscheide des Betreibers vom 27.11.2026: Einen Worker startet der Orchestrator, nie ein Mensch. Der Agent im Einschluss fordert über den Meldeweg von `lauf` an; der Dienst fragt die Stelle; die Stelle entscheidet allein nach den Regeln der Admins, ohne menschliche Freigabe. Ein Worker bekommt nie eine Route höherer Klasse als sein Orchestrator und nie einen Kunden, den der Orchestrator nicht hat. Die Schnittstelle ist mit den Eigentümern von Dienst und `lauf` abgestimmt. Dieser Abschnitt ergänzt 14.5 und ändert ihn, wo er es sagt.
+Grundlage ist der Entscheid des Betreibers vom 27.11.2026: Einen Worker startet der Orchestrator, nie ein Mensch. Die Ausgestaltung ist ein Entscheid des Orchestrators vom 27.11.2026: Der Agent im Einschluss fordert über den Meldeweg von `lauf` an; der Dienst fragt die Stelle; die Stelle entscheidet allein nach den Regeln der Admins, ohne menschliche Freigabe. Ein Worker bekommt nie eine Route höherer Klasse als sein Orchestrator und nie einen Kunden, den der Orchestrator nicht hat. Die Schnittstelle ist mit den Eigentümern von Dienst und `lauf` abgestimmt. Dieser Abschnitt ergänzt 14.5 und ändert ihn, wo er es sagt.
 
 ### 15.1 Wer `sitzung.starten` ruft
 

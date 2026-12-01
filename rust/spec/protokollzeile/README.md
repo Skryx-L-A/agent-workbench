@@ -600,7 +600,7 @@ Ist `aktionsname` eine der vier Arten und die Zeile nicht Fassung 2 oder weicht 
 
 ### 6.9 Die Zeile „Übergabe an den Harness“
 
-Stand 28.11.2026 (Entscheid des Betreibers, 28.11.2026; schließt OPEN 42 von Vertrag 1). Bei einem Start soll man ohne Mitlesen des Prozesses sehen, welches Modell und welcher Effort an den Harness gingen.
+Stand 28.11.2026 (Entscheid des Orchestrators, 28.11.2026; schließt OPEN 42 von Vertrag 1). Bei einem Start soll man ohne Mitlesen des Prozesses sehen, welches Modell und welcher Effort an den Harness gingen.
 „Lauf starten“ (Vertrag 1, Schritt 8) schreibt dafür vor der Übergabe an das Trampolin genau eine Zeile. Seine Standardfehlerausgabe bleibt bei einem Start mit exec leer (Vertrag 1, Abschnitt „stderr-Zeile und Kindende“). Anforderungen: A102 (Kette), A104 (kein Pfad, kein Prompt, keine Umgebung).
 
 ```

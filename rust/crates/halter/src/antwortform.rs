@@ -9,13 +9,13 @@
 //! ([`wortform`]); every other value of the two fields only raises `wert_verworfen`. No other field gives a value
 //! of its own; the fields of the next paragraph give only a value of a fixed list.
 //!
-//! Effort and model list (decision of the operator, 27.11.2026): the line names the reasoning effort of the request
+//! Effort and model list (decision of the orchestrator, 27.11.2026): the line names the reasoning effort of the request
 //! (`reasoning_effort` and `reasoning.effort` at the root of a JSON body) and, for `GET /models`, `policy.state` and
 //! `capabilities.supports.reasoning_effort` of each named model, and `model_picker_enabled` only as `true`, `false` or `null`
-//! (decision of the operator, 28.11.2026). These values are never copied: each is mapped onto a
+//! (decision of the orchestrator, 28.11.2026). These values are never copied: each is mapped onto a
 //! fixed list ([`STUFEN`], [`ZUSTAENDE`]), and every other present value becomes [`ANDERER`].
 //!
-//! Model of the request (decision of the operator, 28.11.2026): the line names `model` at the root of a JSON request
+//! Model of the request (decision of the orchestrator, 28.11.2026): the line names `model` at the root of a JSON request
 //! body only as an entry of the model list of the last measured answer of `GET /models` of the same target in this
 //! run ([`anfrage_mit`]), else [`ANDERER`]; never the text of the request.
 //!
@@ -55,7 +55,7 @@ pub const TEIL_MAX: usize = 19;
 pub const WERT_FELDER: [&str; 2] = ["data[].id", "error.code"];
 
 /// The levels of a reasoning effort the line names: the union of `capabilities.supports.reasoning_effort` in the measured
-/// answer of `GET /models` (decision of the operator, 27.11.2026), in this order.
+/// answer of `GET /models` (decision of the orchestrator, 27.11.2026), in this order.
 pub const STUFEN: [&str; 6] = ["none", "low", "medium", "high", "xhigh", "max"];
 /// The states of `policy.state` the line names.
 pub const ZUSTAENDE: [&str; 2] = ["enabled", "disabled"];
@@ -115,7 +115,7 @@ pub fn anfrage(koerper: &[u8]) -> Anfrage {
 
 /// The reasoning effort and the model of the request body `koerper`. A body that is no JSON object names nothing.
 /// `liste` is the model list (`data[].id`) of the last measured answer of `GET /models` of the same target in this
-/// run, empty if none was measured (decision of the operator, 28.11.2026). The model is the entry of `liste` that
+/// run, empty if none was measured (decision of the orchestrator, 28.11.2026). The model is the entry of `liste` that
 /// equals `model` exactly and passes [`tokenaehnlich`] and [`wortform`] again; every other present value is
 /// [`ANDERER`]. The text of the request itself never stands in the line, only the entry of the list.
 #[must_use]
@@ -156,7 +156,7 @@ pub struct Modell {
     pub zustand: Option<&'static str>,
     /// `capabilities.supports.reasoning_effort`.
     pub stufen: Stufen,
-    /// `model_picker_enabled`: `true` or `false`, `None` if missing or no boolean (decision of the operator, 28.11.2026).
+    /// `model_picker_enabled`: `true` or `false`, `None` if missing or no boolean (decision of the orchestrator, 28.11.2026).
     pub picker: Option<bool>,
 }
 
@@ -1215,7 +1215,7 @@ mod tests {
         assert!(!text.contains("m-200"), "{text}");
     }
 
-    /// Case (decision of the operator, 28.11.2026): `model_picker_enabled` stands as `true` or `false` only; missing, a
+    /// Case (decision of the orchestrator, 28.11.2026): `model_picker_enabled` stands as `true` or `false` only; missing, a
     /// text `"true"`, a number, `null`, a list and an object give `null`. `policy.state` is `enabled`, `disabled`, `null`
     /// for a missing field, else `anderer`. No other field of the element gives a value.
     #[test]

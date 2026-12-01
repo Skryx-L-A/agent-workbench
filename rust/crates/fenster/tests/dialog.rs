@@ -1,7 +1,7 @@
 //! The settings (B72, B78) measured on the painted picture and on the accessibility tree of egui: the dialog stays with a
 //! margin inside the middle and dims the ground (OF2, OF5), exactly the open page is marked (OF9 point 1), and the track
 //! of a locked switch holds 3:1 to its ground (OF3 point 5). The page of supervision shows no control without a key of
-//! the catalog (OF8, decision of the operator, 27.11.2026).
+//! the catalog (OF8, decision of the orchestrator, 27.11.2026).
 //!
 //! Every situation of the settings in [`fenster::szenen`] is measured, as a user and as an admin, light and dark.
 
@@ -244,7 +244,7 @@ fn seite(name: &str) -> Bild {
     Bild::neu(Some(&szene), admin, false)
 }
 
-/// Decision of the operator, 28.11.2026: the deadlines per MCP server are one table like in the browser view, with the
+/// Decision of the orchestrator, 28.11.2026: the deadlines per MCP server are one table like in the browser view, with the
 /// columns server, deadline of the decision and deadline to redeem, each value with its origin, every word from
 /// `ansicht::woerter`. The mock-up sends the catalogue 120 s and 5 min; `tickets` sets 30 s, `wiki` 1 min to redeem
 /// (`regelebenen` 15.1.2): the stricter server shows, the catalogue does not loosen it. For a person and for an admin.
@@ -328,11 +328,11 @@ fn form(bild: &Bild, kennung: &str) -> (usize, usize) {
     )
 }
 
-/// Decision of the operator, 28.11.2026: in the settings up to four values are a segmented choice, from five values a
+/// Decision of the orchestrator, 28.11.2026: in the settings up to four values are a segmented choice, from five values a
 /// drop-down. Measured at the boundary on the page of supervision, on the look (theme three, font size six) and on the
 /// page of a session (the programs and models the limit of the admins allows).
 ///
-/// Changed with the decision of the operator, 28.11.2026, on the scope of the rule: the deadline of a decision was a
+/// Changed with the decision of the orchestrator, 28.11.2026, on the scope of the rule: the deadline of a decision was a
 /// drop-down of five values, the four fixed ones and the effective 120 s. An effective value outside the fixed ones is
 /// no choice any more but shows beside it (see the test of the deadlines below), so both deadlines are four segments.
 #[test]
@@ -368,7 +368,7 @@ fn up_to_four_values_are_segments_and_five_or_more_a_drop_down() {
     );
 }
 
-/// Decision of the operator, 28.11.2026: the rule of segments holds only in the settings. The start form of the window
+/// Decision of the orchestrator, 28.11.2026: the rule of segments holds only in the settings. The start form of the window
 /// "Sessions" keeps a drop-down for each of its five choices, like the contract `seite` (SE7: the choices are fields of
 /// the role `combobox`), even though each has at most three values.
 #[test]
@@ -392,7 +392,7 @@ fn the_start_form_of_the_window_sessions_has_five_drop_downs() {
     }
 }
 
-/// Decision of the operator, 28.11.2026: both deadlines of a release are a segmented choice of their four fixed values
+/// Decision of the orchestrator, 28.11.2026: both deadlines of a release are a segmented choice of their four fixed values
 /// (`ansicht::woerter::werte`). The mock-up sets the deadline of a decision to 120 s, which is none of them: no segment
 /// is marked, and the effective value „2 min“ stands visibly beside the segments with its origin „Firma“ after it, as text
 /// and not as a control. The deadline to redeem is 5 min, a fixed value, marked and with no extra text. For a person and

@@ -515,7 +515,7 @@ mod kreuz {
         assert_eq!(jetzt, pid, "the harness is the one of before");
     }
 
-    /// Case 5 (Entscheid des Betreibers, 28.11.2026): a worker request through the real service. After `laeuft` the tool of the agent
+    /// Case 5 (Entscheid des Orchestrators, 28.11.2026): a worker request through the real service. After `laeuft` the tool of the agent
     /// sends one valid line over the socket of the session; the holding process passes it to the real service over the report
     /// connection. The agent gets exactly the answer `abgelehnt stelle_nicht_erreichbar` (exit code 1) and the service starts no worker.
     /// Then a second request while the first is open: two agents connect, the second line is on its connection before the first agent

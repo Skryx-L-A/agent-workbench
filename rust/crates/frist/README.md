@@ -6,7 +6,7 @@ no `unsafe`. Every crate that reads or writes a socket with a time limit takes i
 
 ## Contract
 
-**Rule (decision of the operator, 29.11.2026): every reader and writer of a socket with a time limit goes through `frist`.**
+**Rule (decision of the orchestrator, 29.11.2026): every reader and writer of a socket with a time limit goes through `frist`.**
 A time limit is `set_read_timeout`, `set_write_timeout`, `SO_RCVTIMEO` or `SO_SNDTIMEO` with a value, on a TCP or Unix
 socket, directly or through a wrapper of the crate. A new place of this kind uses `frist::Strom`; it does not write its own
 loop around `ErrorKind::Interrupted`.
@@ -34,7 +34,7 @@ A reader that counts `Interrupted` as the end, a fault or a reason gives a wrong
    `WouldBlock` under Unix, `TimedOut` under Windows. A fault of `frist_setzen` comes back without the call, with one
    exception: `EINVAL` of the system (macOS refuses `SO_RCVTIMEO` on a Unix socket whose other side has closed; measured,
    while a TCP socket and a datagram socket take the limit then). The call is made all the same and returns at once
-   (`Ok(0)`, the end), so no crate needs a wrapper of its own for it (decision of the operator, 29.11.2026). An error a
+   (`Ok(0)`, the end), so no crate needs a wrapper of its own for it (decision of the orchestrator, 29.11.2026). An error a
    wrapper builds itself has no number of the system and still comes back without the call. alt: "A fault of
    `frist_setzen` comes back without the call."
 6. TLS goes on top of `Strom`, never below it: then the handshake and the TLS stream never see `EINTR` either.

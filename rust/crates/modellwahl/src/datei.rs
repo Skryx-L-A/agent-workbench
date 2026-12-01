@@ -1,5 +1,5 @@
 //! The lists of `copilot` the holder lays down (contract `modellwahl`, section 1, "Ort"; contract `halter`, section 4,
-//! "Modellliste ablegen"), one per target of the holder (decision of the operator, 29.11.2026):
+//! "Modellliste ablegen"), one per target of the holder (decision of the orchestrator, 29.11.2026):
 //! `<heim>/.local/state/agent-workbench/halter/modellwahl/copilot-<ziel>.json`. The name of a target passes [`ziel_gilt`];
 //! the target of a route is a bound network target of it ([`route_ziele`]), whose host names the target of the holder
 //! (contract 8, section 12, `halter_ziel`).

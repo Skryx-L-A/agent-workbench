@@ -1,5 +1,5 @@
 //! The effective deadline of a release for each MCP server (contract `rust/spec/regelebenen/README.md`, 15.1.2; decision of
-//! the operator, 27.11.2026).
+//! the orchestrator, 27.11.2026).
 //!
 //! For each server the smaller value of the catalogue and the company file holds. Shorter is stricter for both deadlines
 //! (`aufsicht.freigabefrist_ms` and `aufsicht.einloesefrist_ms`). A global value never loosens a stricter value of a single

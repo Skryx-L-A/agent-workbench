@@ -1,5 +1,5 @@
 {
- "beschreibung": "Entscheid des Betreibers, 28.11.2026: wie ziel-ebene-privat, aber nsswitch.conf nimmt Konten und Gruppen auch aus sss; Hinweis mit chmod g-w und den Pfaden",
+ "beschreibung": "Entscheid des Orchestrators, 28.11.2026: wie ziel-ebene-privat, aber nsswitch.conf nimmt Konten und Gruppen auch aus sss; Hinweis mit chmod g-w und den Pfaden",
  "args": [
   "copilot"
  ],

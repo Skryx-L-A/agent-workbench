@@ -101,7 +101,7 @@ fall("messung-copilot-keine-messung", {"art": "messung", "harness": "copilot", "
 fall("messung-copilot-status-400", {"art": "messung", "harness": "copilot", "gemessen_ms": T,
                                     "antwort": {"status": 400, "form": "json", "modelle": {}}},
      {"liste": liste("copilot", [], stand="nicht_geprueft", grund="antwort_ungueltig")})
-# 401 und 403 heißen `nicht_berechtigt`, jeder andere Status ohne 200 bleibt `antwort_ungueltig` (Entscheid des Betreibers,
+# 401 und 403 heißen `nicht_berechtigt`, jeder andere Status ohne 200 bleibt `antwort_ungueltig` (Entscheid des Orchestrators,
 # 29.11.2026; gemessen im Lauf mit Konto vom 29.11.2026)
 for status, grund in ((401, "nicht_berechtigt"), (403, "nicht_berechtigt"), (500, "antwort_ungueltig")):
     fall(f"messung-copilot-status-{status}", {"art": "messung", "harness": "copilot", "gemessen_ms": T,
@@ -316,7 +316,7 @@ fall("wahl-mensch-grenze-gueltig", wahl(COPILOT_JA, "copilot", "gpt-6-luna", "hi
 fall("wahl-mensch-pi-grenze", wahl(PI_LISTE, "pi", "granite4:micro", "low", False, grenze=True),
      rueckfall("neutraler_effort", "granite4:micro", "effort_nicht_waehlbar"))
 
-# `auto` ist nie wählbar, in keiner Schreibweise (Abschnitt 4; Entscheid des Betreibers, 29.11.2026): --model auto lässt die
+# `auto` ist nie wählbar, in keiner Schreibweise (Abschnitt 4; Entscheid des Orchestrators, 29.11.2026): --model auto lässt die
 # CLI POST /auto rufen, und das gibt ihr ein access_token. Ein Eintrag `auto` mit `ja` zählt auch für Lage 2 nicht.
 AUTO_ZUERST = liste("copilot", [eintrag("auto", "ja", None, STUFEN_HALTER), eintrag("gpt-6-luna", "ja", None, STUFEN_HALTER)])
 NUR_AUTO = liste("copilot", [eintrag("auto", "ja", None, STUFEN_HALTER),
@@ -352,7 +352,7 @@ fall("werkbankwahl-auto-gross-zuerst", werkbankwahl(liste("copilot", [eintrag("A
 fall("werkbankwahl-nur-auto", werkbankwahl(NUR_AUTO, "copilot", "none"), KEIN_WAEHLBARES)
 fall("werkbankwahl-route-auto", werkbankwahl(AUTO_ZUERST, "copilot", "none", route_modell="auto"), KEIN_WAEHLBARES)
 
-# Nachtrag 2 (Entscheid des Betreibers, 29.11.2026): nie wählbar ist jeder Name mit `auto` als eigenem Glied (Glieder trennen
+# Nachtrag 2 (Entscheid des Orchestrators, 29.11.2026): nie wählbar ist jeder Name mit `auto` als eigenem Glied (Glieder trennen
 # . - _ : / @ +); gpt-5.6-luna-free-auto stand am 29.11.2026 in der gemessenen Liste von individual. autopilot bleibt möglich.
 GLIED_AUTO_ZUERST = liste("copilot", [eintrag("gpt-5.6-luna-free-auto", "ja", None, STUFEN_HALTER),
                                       eintrag("a.auto.b", "ja", None, STUFEN_HALTER),
@@ -368,7 +368,7 @@ fall("wahl-worker-autopilot", wahl(GLIED_AUTO_ZUERST, "copilot", "autopilot", "n
 
 # ---- glieder: die Regel „`auto` als eigenes Glied“ allein, für jede Fassung der Regel (Abschnitt 4, Nachtrag 2) ---------
 # Eine Datei, glieder.json: `gesperrt` führt `auto` als eigenes Glied, `frei` nicht. Der Leser (`modellwahl::fuehrt_auto`), das
-# Fenster (seine Fassung der Regel) und pruefen.py prüfen jeden Namen (Entscheid des Betreibers, 29.11.2026).
+# Fenster (seine Fassung der Regel) und pruefen.py prüfen jeden Namen (Entscheid des Orchestrators, 29.11.2026).
 GLIEDER = {
     "gesperrt": ["auto", "Auto", "AUTO", "AuTo", "gpt-5.6-luna-free-auto", "auto-x", "a.auto.b", "x_auto", "x:auto", "x/auto",
                  "x@auto", "x+auto", "-auto", "m:auto", "a/auto", "auto@1", "p+auto"],

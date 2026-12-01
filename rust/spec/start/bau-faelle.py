@@ -341,7 +341,7 @@ ABGEWIESEN_KUNDE = {"exit": 77, "stderr": "lauf.ordner_anderer_kunde: Ordner geh
 ABGEWIESEN_KAPUTT = {"exit": 78, "stderr": "lauf.ordner_marke_kaputt: Ordnermarke unlesbar oder beschaedigt",
                      "suche_gestartet": False, "modellweg_gestartet": False}
 
-# Seit dem Entscheid des Betreibers vom 28.11.2026 bekommt copilot immer einen ausdrücklichen Effort; ohne Effort und ohne Vorgabe
+# Seit dem Entscheid des Orchestrators vom 28.11.2026 bekommt copilot immer einen ausdrücklichen Effort; ohne Effort und ohne Vorgabe
 # none, direkt nach dem Modell (Abschnitt „Effort immer ausdrücklich“).
 COP_ARGV = ["copilot", "--model", "claude-sonnet-5.5", "--reasoning-effort", "none", "--disable-builtin-mcps", "--additional-mcp-config", "@<heim>/.copilot/wb-mcp.json"]
 
@@ -709,7 +709,7 @@ AUFRUFE_N2 = [
      {"start": datei(LOKAL, "s-2"), "einstellungen": einst_werkzeuge(["shell", "write", "such-mcp"])},
      {"exec": "pi", "harness_argv": ["pi", "--provider", "wb-lokal", "--model", "qwen3:8b"],
       "argv_ohne": ["--allow-tool"]}),
-    # Sperre auto (Entscheid des Betreibers, 29.11.2026): Ein Modell mit auto als eigenem Glied endet vor jedem Kind mit
+    # Sperre auto (Entscheid des Orchestrators, 29.11.2026): Ein Modell mit auto als eigenem Glied endet vor jedem Kind mit
     # lauf.modell_auto (69). alt: Start mit --model auto --auto-tier efficiency.
     ("aufruf-copilot-auto", "Route ohne modell, Start mit modell auto: Sperre auto, 69, kein Kind",
      {"start": mit(datei(COPILOT, "s-3"), lambda o: o.update(modell="auto")), "einstellungen": EINSTELLUNGEN_2},
@@ -1068,12 +1068,12 @@ def erlaubte_efforts(einst, harness, route, modell):
     return [w for w in EFFORTS[harness] if all(w in e["erlaubt"] for e in passend)]
 
 
-# Effort immer ausdrücklich (Entscheid des Betreibers, 28.11.2026): Ohne Option sendet die Copilot CLI selbst medium.
+# Effort immer ausdrücklich (Entscheid des Orchestrators, 28.11.2026): Ohne Option sendet die Copilot CLI selbst medium.
 COPILOT_RUECKFALL = "none"
-# Effort weglassen (Entscheid des Betreibers, 28.11.2026): nur copilot mit Modell; argv mit --model, ohne --reasoning-effort.
+# Effort weglassen (Entscheid des Orchestrators, 28.11.2026): nur copilot mit Modell; argv mit --model, ohne --reasoning-effort.
 EFFORT_WEGLASSEN = "weglassen"
 # Der Effort, den die Copilot CLI ohne --reasoning-effort selbst sendet (gemessen mit CLI 1.0.88 und Konto, 28.11.2026). Stufe 18
-# prüft weglassen als diesen Wert (Entscheid des Betreibers, 28.11.2026); eine neue Messung ändert ihn hier und in
+# prüft weglassen als diesen Wert (Entscheid des Orchestrators, 28.11.2026); eine neue Messung ändert ihn hier und in
 # crates/start/src/pruefen.rs (COPILOT_OHNE_OPTION).
 COPILOT_OHNE_OPTION = "medium"
 
@@ -1154,7 +1154,7 @@ def code_f2(start, einst, form=None):
         return "start.kunde_unbekannt"
     if ROUTENART[start["harness"]] != r["art"]:
         return "start.harness_route_unvertraeglich"
-    # Stufe 18 prüft den weitergegebenen Effort (Entscheid des Betreibers, 28.11.2026). Der Rückfall none steht für den
+    # Stufe 18 prüft den weitergegebenen Effort (Entscheid des Orchestrators, 28.11.2026). Der Rückfall none steht für den
     # Start ohne Effort und ist gültig, solange kein Effort wählbar ist.
     erlaubt = erlaubte_efforts(einst, start["harness"], start["route"], m)
     if m is None:
@@ -1386,7 +1386,7 @@ def lauf_f2(start, lage):
         return abgewiesen("lauf.fortsetzung_kaputt")
     if g.get("kennung") is not None and not HARNESS_KENNUNG.match(str(g.get("kennung"))):
         return abgewiesen("lauf.fortsetzung_kaputt")
-    if g.get("kennung") is None:  # Schritt 5d.3a: Gespräch einer Sitzung der Fassung 1 (Entscheid des Betreibers, 27.11.2026)
+    if g.get("kennung") is None:  # Schritt 5d.3a: Gespräch einer Sitzung der Fassung 1 (Entscheid des Orchestrators, 27.11.2026)
         return abgewiesen("lauf.fortsetzung_unmoeglich")
     # Schritt 5d.4: nur Gleichheit, kein Vergleich von Klassen (Projektentscheid, 27.11.2026)
     if any(g[f] != start[f] for f in ("harness", "arbeitsordner", "route", "kunde")):
@@ -1477,7 +1477,7 @@ aufruf_f2("aufruf-f2-fortsetzen-neu-belegt", "zur neuen Sitzung liegt schon ein 
                   "lauf.sitzung_belegt")
 
 
-# Effort immer ausdrücklich (Entscheid des Betreibers, 28.11.2026; Abschnitt „Effort immer ausdrücklich“): Bei copilot gibt „Lauf
+# Effort immer ausdrücklich (Entscheid des Orchestrators, 28.11.2026; Abschnitt „Effort immer ausdrücklich“): Bei copilot gibt „Lauf
 # starten“ immer einen Effort weiter, ohne Effort die Vorgabe der passenden Grenze, ohne Vorgabe none. pi und opencode bekommen
 # ohne Vorgabe keinen. Die Grenzen gleichen dem Erststart-Profil (none und low), hier für das Modell der Fälle.
 def einst_vorgabe(*grenzen):
@@ -1532,7 +1532,7 @@ aufruf_effort("aufruf-effort-pi-vorgabe", "pi ohne Effort, die Grenze hat die Vo
 aufruf_effort("aufruf-effort-opencode-ohne-vorgabe", "opencode ohne Effort und ohne Vorgabe: keine Option wie bisher",
               dict(OC2, effort=None), EINST_NONE_LOW)
 
-# Die Zeile lauf.harness (Vertrag 5, Abschnitt 6.9; Entscheid des Betreibers, 28.11.2026): ohne schreibbare Zeile keine Übergabe
+# Die Zeile lauf.harness (Vertrag 5, Abschnitt 6.9; Entscheid des Orchestrators, 28.11.2026): ohne schreibbare Zeile keine Übergabe
 # (fail closed wie die Zeile von werkbank-ordnermarke). Die Kinder sind dann gestartet und werden beendet.
 _inhalt = {"fassung": 2, "sitzung": "s-2", **{k: v for k, v in heim(dict(COP2_OHNE, fortsetzung_von=None)).items()
                                               if k != "fassung"}}
@@ -1623,9 +1623,9 @@ FAELLE.append(("aufruf-effort-copilot-ohne-modell",
                 "modellweg_gestartet": False}))
 
 
-# Effort weglassen (Entscheid des Betreibers, 28.11.2026; Abschnitt „Effort weglassen“): copilot mit Modell und effort weglassen
+# Effort weglassen (Entscheid des Orchestrators, 28.11.2026; Abschnitt „Effort weglassen“): copilot mit Modell und effort weglassen
 # bekommt --model <modell> und kein --reasoning-effort, weder den Rückfall none noch eine Vorgabe. Stufe 18 prüft die Form als den
-# Effort, den die CLI dann sendet (medium; Entscheid des Betreibers, 28.11.2026): gültig, wenn kein Effort wählbar ist oder die
+# Effort, den die CLI dann sendet (medium; Entscheid des Orchestrators, 28.11.2026): gültig, wenn kein Effort wählbar ist oder die
 # Grenze medium erlaubt. pi, opencode und claude kennen den Wert nicht (Stufe 13a); ohne Modell ist es Stufe 13b. Das Modell kommt
 # hier aus der Route (gpt-6-luna); die Grenze des Erststart-Profils (none und low) lehnt die Form ab.
 LUNA = "gpt-6-luna"
@@ -1705,7 +1705,7 @@ FAELLE.append(("aufruf-effort-pi-weglassen",
                 "modellweg_gestartet": False}))
 
 
-# Gespräch einer Sitzung der Fassung 1 (Absatz „Vorgänger der Fassung 1“, Entscheid des Betreibers, 27.11.2026): Schritt 8 legt
+# Gespräch einer Sitzung der Fassung 1 (Absatz „Vorgänger der Fassung 1“, Entscheid des Orchestrators, 27.11.2026): Schritt 8 legt
 # gespraeche/<sitzung>/ mit gespraech.json ("kennung": null) an, ohne Zustandsordner des Harness und ohne Sitzungsoption.
 AUFRUFE.append(("aufruf-f1-gespraech-ohne-kennung",
                 "Start der Fassung 1: das Gespräch trägt keine Kennung, der Harness bekommt keine Sitzungsoption",
@@ -1715,7 +1715,7 @@ AUFRUFE.append(("aufruf-f1-gespraech-ohne-kennung",
                  "gespraeche_danach": {"s-2": {"fassung": 1, "harness": "pi", "arbeitsordner": heim(LOKAL)["arbeitsordner"],
                                                "route": "lokal-beispiel", "kunde": "k-beispiel", "kennung": None}}}))
 
-# Option --worker und Schritt 4b (Entscheid des Betreibers, 28.11.2026; Abschnitt „Modell oder Effort beim Worker nicht wählbar“,
+# Option --worker und Schritt 4b (Entscheid des Orchestrators, 28.11.2026; Abschnitt „Modell oder Effort beim Worker nicht wählbar“,
 # Vertrag modellwahl): Nur mit --worker direkt nach dem Pfad von --meldung prüft „Lauf starten“ Modell und Effort gegen die Liste
 # des Harness; jede andere Form ist 64 lauf.aufruf. Die Liste von copilot legt der Läufer an, wie der Halter sie schreibt
 # (`modellliste`, gemessen `alter_ms` vor jetzt); den lokalen Server von pi spielt er an einem eigenen Port (`lokaler_server`).

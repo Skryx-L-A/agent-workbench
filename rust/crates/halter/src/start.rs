@@ -26,7 +26,7 @@ pub struct Orte {
     pub passwd: PathBuf,
     /// The file of the groups (`/etc/group`), for the role groups (section 2.3a).
     pub gruppen: PathBuf,
-    /// The switch of the name services (`/etc/nsswitch.conf`), for the private group (decision of the operator, 28.11.2026).
+    /// The switch of the name services (`/etc/nsswitch.conf`), for the private group (decision of the orchestrator, 28.11.2026).
     pub nsswitch: PathBuf,
     /// The runtime folder, `None`: always `/run/user/<uid>`, never `$XDG_RUNTIME_DIR` (section 2.3).
     pub laufzeit: Option<PathBuf>,
@@ -195,7 +195,7 @@ fn ablage_fuer(
     Some((heim, a))
 }
 
-/// The remedy for `halter.ablage_rechte` (decision of the operator, 28.11.2026): `chmod g-w` with the levels above
+/// The remedy for `halter.ablage_rechte` (decision of the orchestrator, 28.11.2026): `chmod g-w` with the levels above
 /// `geheim` that are writable for a group that is not the private group ([`Ablage::gruppen_schreibbar`]), read anew
 /// from the places of the start; `None` when there is no such level. Only paths of the store, never a content.
 #[must_use]
@@ -248,7 +248,7 @@ pub fn kette_datei_ok(modus: rustix::fs::RawMode, eigner: u32, uid: u32) -> bool
 /// The name of the probe file the start makes and removes again in the folder of the chain.
 pub const PROBE: &str = ".halter-schreibprobe";
 
-/// Step 3, chain (decision of the operator, 28.11.2026): the folder `protokoll` below `halter` (the level above
+/// Step 3, chain (decision of the orchestrator, 28.11.2026): the folder `protokoll` below `halter` (the level above
 /// `geheim`, already checked with the store). Missing, it is made with 0700. Then it must be a folder, no link, of the
 /// own uid with exactly 0700 (no group rule: like `geheim` it is the holder's own folder, made by it), the holder must
 /// be able to make and remove a file in it ([`PROBE`]), and every file `halter*.jsonl` in it must be an ordinary file of

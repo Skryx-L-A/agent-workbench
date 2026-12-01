@@ -939,6 +939,30 @@ fn eigene_deskriptoren(ino: u64) -> usize {
         .count()
 }
 
+/// Waits until the child `pid` is past its `exec` of `programm`, at most [`FREI_FRIST`].
+///
+/// `spawn` returns once the child has left the memory of this process, inside its `exec`. From there until the kernel
+/// sets the new program dumpable, the kernel denies every look into the child (`/proc/<pid>/fdinfo` with `EACCES`,
+/// Linux 7.2: `exec_mmap` installs a state that is not dumpable, `begin_new_exec` makes it dumpable later). The link
+/// `/proc/<pid>/exe` waits for the lock of the `exec` and is readable only when the child is dumpable; when it names
+/// `programm`, the `exec` has closed the close-on-exec descriptors and the child may be looked into.
+#[cfg(target_os = "linux")]
+fn nach_dem_exec(pid: u32, programm: &str) {
+    let ziel = fs::canonicalize(programm).expect("program");
+    let start = Instant::now();
+    loop {
+        let exe = fs::read_link(format!("/proc/{pid}/exe"));
+        if exe.as_ref().is_ok_and(|p| *p == ziel) {
+            return;
+        }
+        assert!(
+            start.elapsed() < FREI_FRIST,
+            "child {pid} is not past the exec of {programm} within {FREI_FRIST:?}: exe {exe:?}"
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 #[test]
 fn a_copy_of_the_lock_descriptor_in_a_child_holds_the_lock_until_it_closes() {
     // the cause of a rare red test: a child that another test of this process starts holds a copy of every descriptor
@@ -968,6 +992,7 @@ fn a_copy_of_the_lock_descriptor_in_a_child_holds_the_lock_until_it_closes() {
             0,
             "the call let its descriptor go"
         );
+        nach_dem_exec(kind.id(), "/bin/sleep");
         let im_kind = fs::read_to_string(format!("/proc/{}/fdinfo/0", kind.id())).expect("fdinfo");
         assert!(
             im_kind.contains("FLOCK") && im_kind.contains("WRITE"),

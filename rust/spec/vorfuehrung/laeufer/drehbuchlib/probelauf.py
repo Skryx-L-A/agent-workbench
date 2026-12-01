@@ -42,7 +42,7 @@ VORAUSSETZUNGEN = ["bruecke.dateien-fehlen", "bruecke.nicht-erreichbar", "copilo
                    "gateway.modell-gesperrt", "modellweg.schluessel-fehlt", "einstellungen.abweichend", "vault.unvollstaendig", "konfiguration.fehlt",
                    "bruecke.dienst-startet-nicht", "bruecke.sitzungen_laufen", "bruecke.sitzungen_unbekannt",
                    "probelauf.marker_datei_fehlt", "probelauf.arbeitsordner_geschuetzt",
-                   # Modellwahl der Cloud-Route und Halter (Entscheid des Betreibers, 29.11.2026)
+                   # Modellwahl der Cloud-Route und Halter (Entscheid des Orchestrators, 29.11.2026)
                    "modellwahl.nicht_geprueft", "modellwahl.keine_waehlbar", "modellwahl.modell_nicht_waehlbar", "halter.startet-nicht"]
 # feste Liste der Fehlercodes: `<schritt>.teil<n>` (n-te Teilpruefung des Schritts in der Reihenfolge von schritte.py),
 # `<schritt>.ausnahme`, `<schritt>.offen`, `<schritt>.uebersprungen`, dazu Sonderfaelle

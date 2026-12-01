@@ -695,7 +695,7 @@ gate_notices() {
 #   `pruefbau`. A crate chosen only because it reads or uses a changed file has no mutant in the diff and ends green with
 #   a note. A crate chosen by a shared file (Cargo.lock, gates.sh, ...) or because no crate names the file runs in full:
 #   a diff of such a file holds no mutant, and that case fails closed.
-# - The seam rule (decision of the operator, 29.11.2026). For a crate of NAHT_CRATES the first run (without features) is
+# - The seam rule (decision of the orchestrator, 29.11.2026). For a crate of NAHT_CRATES the first run (without features) is
 #   judged after the second run (with the feature `pruefbau`). A missed mutant of the first run counts as caught when the
 #   gate finds all of this in mutants.out/outcomes.json of both runs and in the source: the second run has exactly one
 #   mutant of the same name, and its record is the same (file, line, column, replacement, span, function); that one is
@@ -724,7 +724,10 @@ gate_notices() {
 # plattform and plattform-helfer are in the list because they are the security boundary of the Windows enclosure: the
 # platform service and its helper parse every request line and decide which run a caller may start (decision of
 # 30.11.2026).
-MUTANTS_PFLICHT="anmelden einschluss stelle datentor modellweg halter dienst peerkanal werkbank-pruefen lauf vorgabe-helfer frist plattform plattform-helfer"
+# winsys is in the list because its pure parts make the security decisions of the Windows enclosure (own list, redirection,
+# owner of the control pipe, grants, limits of the helper job); its Win32 calls in src/sys/windows.rs are left out like
+# every Windows file (decision of 30.11.2026).
+MUTANTS_PFLICHT="anmelden einschluss stelle datentor modellweg halter dienst peerkanal werkbank-pruefen lauf vorgabe-helfer frist plattform plattform-helfer winsys"
 
 # The merge base of HEAD and WB_MUTANTS_BASIS, set by mutants_plan; empty means every run is a full run.
 MUTANTS_GABEL=""
@@ -1062,7 +1065,7 @@ mutants_timeouts_gefangen() {
   echo "$n"
 }
 
-# The seam rule (decision of the operator, 29.11.2026), see the header of this section. argv and output in the first lines.
+# The seam rule (decision of the orchestrator, 29.11.2026), see the header of this section. argv and output in the first lines.
 MUTANTS_NAHT_PY='import datetime, json, os, re, sys
 # argv: crate, output folder of the first run, output folder of the run with the feature pruefbau, start of the first
 # run and start of the second run (seconds since 1970, taken by the gate right before each run). stdin: cargo metadata.

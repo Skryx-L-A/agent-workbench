@@ -1,4 +1,4 @@
-//! Outside tests: the effort `weglassen` (contract 1, "Effort weglassen"; decision of the operator, 28.11.2026).
+//! Outside tests: the effort `weglassen` (contract 1, "Effort weglassen"; decision of the orchestrator, 28.11.2026).
 //!
 //! Only `copilot` with a model may leave out the effort. Then the effort passed on is none at all, not the fallback
 //! `none` and not a default of the admins, and the line `lauf.harness` shows `weglassen`. Stage 18 takes the form where
@@ -131,7 +131,7 @@ fn the_form_is_checked_as_the_effort_the_cli_sends() {
             "{grenzen}"
         );
     }
-    // a limit with efforts but without `medium` refuses the form, also when it allows `none` (decision of the operator,
+    // a limit with efforts but without `medium` refuses the form, also when it allows `none` (decision of the orchestrator,
     // 28.11.2026): the limit checks what is sent
     for grenzen in [
         r#"{"harness":"copilot","erlaubt":["none","low"]}"#,

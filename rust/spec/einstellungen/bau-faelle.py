@@ -100,7 +100,7 @@ VORFUEHRDATEI_MIT_WERKZEUGEN = {**VORFUEHRDATEI, "harness": {"copilot": {"werkze
 # Erststart-Profil (Entscheid der Leitung, 25.11.2026): beim ersten echten Start am Modell-Host nur GET /models und
 # POST /chat/completions, nie auto. Die übrigen fünf gemessenen Pfade der Vorführdatei sind nicht freigeschaltet; ihre Anfragen
 # enden beim Halter mit halter.pfad_verboten und stehen in der Kette. Alles andere wie in der Vorführdatei.
-# Entscheid des Betreibers, 29.11.2026: Die Route copilot trägt kein festes Modell. Das Modell kommt aus der Liste des Halters
+# Entscheid des Orchestrators, 29.11.2026: Die Route copilot trägt kein festes Modell. Das Modell kommt aus der Liste des Halters
 # (der erste wählbare Eintrag, so wie das Konto es erlaubt), und die Werkbank übergibt es immer mit --model <id>.
 # alt: Die Route trug das feste Modell gpt-6-luna (ERSTSTART_MODELL).
 ERSTSTART_GRENZE_MODELL = "gpt-6-luna"
@@ -110,7 +110,7 @@ assert "modell" not in ERSTSTARTDATEI["routen"][0]
 for _z in ERSTSTARTDATEI["routen"][0]["netzziele"]:
     if _z["host"] in MODELL_HOSTS:
         _z["pfade"] = copy.deepcopy(ERSTSTART_PFADE)
-# Block effort des Erststart-Profils (Entscheid des Betreibers, 28.11.2026): für copilot an der Route des Profils (Klasse
+# Block effort des Erststart-Profils (Entscheid des Orchestrators, 28.11.2026): für copilot an der Route des Profils (Klasse
 # internal) mit gpt-6-luna genau none und low, ohne Vorgabe. Ein Start ohne effort bekommt none (Nachtrag 28.11.2026); mit none lässt die
 # Copilot CLI 1.0.88 das Feld reasoning_effort weg (gemessen 27.11.2026, ohne Option sendet sie medium).
 # Der Block bleibt nach dem Entscheid vom 29.11.2026 und greift nur, wenn die Wahl gpt-6-luna trifft (Vertrag 2, Erststart-Profil).
@@ -825,7 +825,7 @@ def erlaubte_efforts(datei, harness, route, modell):
 
 
 def effort_vorgabe(datei, harness, route, modell):
-    """Die Vorgabe der Admins (Entscheid des Betreibers, 28.11.2026): `vorgabe` der ersten passenden Grenze, die eine trägt."""
+    """Die Vorgabe der Admins (Entscheid des Orchestrators, 28.11.2026): `vorgabe` der ersten passenden Grenze, die eine trägt."""
     klasse = next(r["klasse"] for r in datei["routen"] if r["schluessel"] == route)
     return next((e["vorgabe"] for e in datei.get("effort", {}).get("grenzen", []) if e["harness"] == harness
                  and e.get("klasse", klasse) == klasse and e.get("modell", modell) == modell and "vorgabe" in e), None)
@@ -918,7 +918,7 @@ fall_effort("effort-harness-vor-wert", "unbekannter Harness geht vor dem Wert (S
 fall_effort("effort-nach-werkzeug", "Werkzeugwert in harness (Stufe 34) geht vor dem Effort (Stufe 36)",
              f2(lambda o: o.update(harness={"copilot": {"werkzeuge_ohne_rueckfrage": ["yolo"]}},
                                    effort={"grenzen": [{"harness": "pi", "erlaubt": ["ultra"]}]})), "einst.werkzeug_wert")
-# Vorgabe einer Grenze (Entscheid des Betreibers, 28.11.2026): der Effort, den „Lauf starten“ für einen Start ohne effort
+# Vorgabe einer Grenze (Entscheid des Orchestrators, 28.11.2026): der Effort, den „Lauf starten“ für einen Start ohne effort
 # weitergibt. Ein Wert des Harness (Stufe 36); ob er erlaubt ist, prüft erst Stufe 18 von Vertrag 1.
 fall_effort("gueltig-effort-vorgabe", "Vorgabe low für copilot, none für gpt-6-luna; es gilt die erste passende Grenze mit Vorgabe",
              eff([{"harness": "copilot", "erlaubt": ["none", "low"], "vorgabe": "low"},

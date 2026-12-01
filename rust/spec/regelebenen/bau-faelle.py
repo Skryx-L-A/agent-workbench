@@ -300,7 +300,7 @@ def aendern(stand, wer, datei, form=None):
     code = form
     try:
         if code is None:
-            # Fassung 2 (README 15.2, Entscheid des Betreibers, 27.11.2026): Trägt der Stand admins, ist das die einzige
+            # Fassung 2 (README 15.2, Entscheid des Orchestrators, 27.11.2026): Trägt der Stand admins, ist das die einzige
             # Quelle. Der Dienst leitet daraus die Rolle admin in rollen ab; eine Datei ändert die Admins nie.
             if "admins" in stand:
                 admins = list(stand["admins"])
@@ -736,7 +736,7 @@ fall("firma-ohne-admin", ["A27"], "ein Admin reicht eine Firmendatei ohne Admin 
       A("ps_00000000000000000000000000000b01", firma(rollen={}))],
      [(0, code, "ebenen.anzahl"), (1, angenommen, True), (2, code, "ebenen.anzahl")],
      form={0: "ebenen.anzahl", 2: "ebenen.anzahl"})
-# Fassung 2: eine Quelle der Admins (README 15.2; Entscheid des Betreibers, 27.11.2026). Der Stand trägt admins aus der
+# Fassung 2: eine Quelle der Admins (README 15.2; Entscheid des Orchestrators, 27.11.2026). Der Stand trägt admins aus der
 # Kontenliste der Firmenvorgabe; die Rolle admin in rollen folgt ihr, eine eingereichte Datei ändert sie nie.
 _B = ["ps_00000000000000000000000000000b01", "ps_00000000000000000000000000000b02"]
 fall("admins-eine-quelle", ["A27", "E1", "B09"],
@@ -816,7 +816,7 @@ KATALOG = {
                        "vorgabe": [], "richtung": "nur_firma"},
     "optionen.copilot_ohne_rueckfrage": {"bereich": "admin", "ebenen": ALLE, "typ": ("schalter",),
                                          "vorgabe": False, "richtung": "aus_strenger"},
-    # Optionen nach A30 für den Pilot (Entscheid des Betreibers, 27.11.2026), alle mit Vorgabe aus.
+    # Optionen nach A30 für den Pilot (Entscheid des Orchestrators, 27.11.2026), alle mit Vorgabe aus.
     "optionen.herabstufen": {"bereich": "admin", "ebenen": ALLE, "typ": ("schalter",),
                              "vorgabe": False, "richtung": "aus_strenger"},
     "optionen.lokale_ca": {"bereich": "admin", "ebenen": ("firma",), "typ": ("schalter",),
@@ -830,7 +830,7 @@ KATALOG = {
     # Leseklasse je Person oder Gruppe (Projektentscheid, 27.11.2026). Die Wirkung (P2, P4) rechnet nur datentor.
     "leseklassen": {"bereich": "admin", "ebenen": ("firma",), "typ": ("leseklassen",),
                     "vorgabe": [], "richtung": "nur_firma"},
-    # Fristen der Freigabe, die die Stelle heute aus Vertrag 2 (Block mcp) auswertet (Entscheid des Betreibers, 27.11.2026;
+    # Fristen der Freigabe, die die Stelle heute aus Vertrag 2 (Block mcp) auswertet (Entscheid des Orchestrators, 27.11.2026;
     # README Abschnitt 15.1.2). Grenzen und Vorgaben wie Vertrag 2; die Einloesefrist darf ein Admin bis 24 h erhoehen.
     "aufsicht.freigabefrist_ms": {"bereich": "admin", "ebenen": ("firma",), "typ": ("ganzzahl", 1, 86400000),
                                   "vorgabe": 60000, "richtung": "nur_firma"},
@@ -1083,7 +1083,7 @@ def sicht(stand, wer):
 
 
 def wirksame_fristen(katalog, server):
-    """Wirksame Frist je MCP-Server (README Abschnitt 15.1.2, Entscheid des Betreibers, 27.11.2026): der kleinere Wert aus
+    """Wirksame Frist je MCP-Server (README Abschnitt 15.1.2, Entscheid des Orchestrators, 27.11.2026): der kleinere Wert aus
     Katalog und Firmendatei; kürzer ist strenger. Ein Server ohne eigenen Wert (None) bekommt den Katalogwert. Bei gleichem
     Wert gilt der Wert des Servers (herkunft firmendatei): Der Katalog lockert ihn nicht und verschärft ihn nicht."""
     aus = []
@@ -1304,7 +1304,7 @@ fall_s("setzen-gruppe-verschaerft", ["A26", "A27"],
         (5, feld("modelle", "wert"), {"intern": ["gpt-6-luna", "gpt-5.6-sol"]})])
 
 
-# Optionen nach A30 (Entscheid des Betreibers, 27.11.2026): je Option ein Fall „Nutzer setzt: abgelehnt“ und ein Fall
+# Optionen nach A30 (Entscheid des Orchestrators, 27.11.2026): je Option ein Fall „Nutzer setzt: abgelehnt“ und ein Fall
 # „Admin setzt: angenommen“; der Herstellerzugang ist fest aus und nicht umstellbar, auch für Admins.
 for _o in OPTIONEN:
     if KATALOG[_o]["richtung"] == "fest":
@@ -1331,7 +1331,7 @@ for _o in OPTIONEN:
            + ([(3, angenommen, True), (4, feld(_o, "wert"), False), (4, feld(_o, "herkunft"), "nutzer")] if _nutzer
               else [(3, code, "ebenen.ebene_gesperrt")]))
 
-# Fristen der Freigabe (Entscheid des Betreibers, 27.11.2026; README Abschnitt 15.1.2): je Frist ein Fall „Nutzer setzt:
+# Fristen der Freigabe (Entscheid des Orchestrators, 27.11.2026; README Abschnitt 15.1.2): je Frist ein Fall „Nutzer setzt:
 # abgelehnt“ und ein Fall „Admin setzt: angenommen“ mit den Grenzen 1 und 86400000 (24 h).
 for _f in FRISTEN:
     _kurz = _f.split(".", 1)[1].replace("_", "-")
@@ -1356,7 +1356,7 @@ for _f in FRISTEN:
             (3, code, "ebenen.wert_ungueltig"), (4, code, "ebenen.wert_ungueltig"), (5, code, "ebenen.ebene_gesperrt"),
             (6, angenommen, True), (7, feld(_f, "wert"), _vorgabe)])
 
-# Wirksame Frist je MCP-Server (Entscheid des Betreibers, 27.11.2026; README Abschnitt 15.1.2): der kleinere Wert aus Katalog
+# Wirksame Frist je MCP-Server (Entscheid des Orchestrators, 27.11.2026; README Abschnitt 15.1.2): der kleinere Wert aus Katalog
 # und Firmendatei. Der erste Fall ist genau der Fall des Entscheids: Katalog 120 s, Server x 30 s, wirksam 30 s mit Herkunft Server x.
 _F, _E = "aufsicht.freigabefrist_ms", "aufsicht.einloesefrist_ms"
 fall_s("frist-wirksam-server-strenger", ["A26", "A27"],
@@ -1477,7 +1477,7 @@ fall_s("leseklassen-sicht-nutzer", ["A05", "A12", "E3"],
         (1, feld(_L, "wert"), [LE("gruppe", "g-zwei", "intern")]),
         (2, feld(_L, "wert"), [LE("nutzer", W, "kundendaten")]),
         (3, feld(_L, "aenderbar"), True), (3, lambda e: len(e["einstellungen"][_L]["wert"]), 4)])
-# Fehlende Firmenvorgabe (Entscheid des Betreibers, 27.11.2026; schließt OPEN 30): ohne Datei lädt der Lader keine Admins und
+# Fehlende Firmenvorgabe (Entscheid des Orchestrators, 27.11.2026; schließt OPEN 30): ohne Datei lädt der Lader keine Admins und
 # eine leere leseklassen. Die Regeln der Firma gelten weiter; jede Änderung eines Admins lehnt setzen ab.
 _STAND_OHNE_VORGABE = dict(stand_lauf(firma={"effort.grenzen": GRENZEN, _L: []}), admins=[])
 fall_s("ohne-firmenvorgabe-keine-admins", ["A05", "E1"],
@@ -1508,7 +1508,7 @@ def bauen_setzen():
     return fehler, ausgabe
 
 
-# --- Schreibweg der Firmenvorgabe und Konto in der Ansicht der Admins (Entscheid des Betreibers, 27.11.2026) ----------
+# --- Schreibweg der Firmenvorgabe und Konto in der Ansicht der Admins (Entscheid des Orchestrators, 27.11.2026) ----------
 # README Abschnitte 15.12 und 15.13. Die Referenz beschreibt Pflichten des Dienstes und des Schreibhelfers, keine Funktion
 # von regelebenen. Die Fälle stehen in faelle-schreiben/ und erwartet-schreiben/. Konten sind Platzhalter der Form konto-*,
 # uids sind Beispielzahlen. Der Helfer läuft unter dem Systemnutzer HELFER (rust/spec/paket/README.md, Teil A3).

@@ -72,7 +72,7 @@ pub const ROLLENPROGRAMM: &[(&str, &str)] = &[
 ];
 
 /// The state of the chain of the holder in the journal of the latest run (`InvocationID`) of `wb-halter.service` and the sentence
-/// for it (decision of the operator, 28.11.2026; part of the check of the units, after the role program). `fehler`: a line
+/// for it (decision of the orchestrator, 28.11.2026; part of the check of the units, after the role program). `fehler`: a line
 /// `halter.kette_fehler` (a refusal is missing in the chain); `rechte`: a start ended with `halter.kette_rechte`.
 pub const HALTER_KETTE: &[(&str, &str)] = &[
     (
@@ -89,7 +89,7 @@ pub const HALTER_KETTE: &[(&str, &str)] = &[
     ),
 ];
 
-/// The state "restart needed" of the units of the package and the sentence for it (decision of the operator, 28.11.2026; part of the
+/// The state "restart needed" of the units of the package and the sentence for it (decision of the orchestrator, 28.11.2026; part of the
 /// check of the units, after the chain of the holder). `noetig`: a running unit still runs the program from before an upgrade.
 pub const NEUSTART: &[(&str, &str)] = &[
     (
@@ -386,7 +386,7 @@ pub struct Lage {
     /// `copilot_alt`; absent gives `false`).
     pub copilot_alt: bool,
     /// The levels above `geheim` that are writable for a group that is not the private group of the user (addendum 1 to
-    /// the decision of the operator, 28.11.2026), as absolute paths in the order of the chain: one note each with the
+    /// the decision of the orchestrator, 28.11.2026), as absolute paths in the order of the chain: one note each with the
     /// remedy `chmod g-w` (field `copilot_gruppe`; absent gives none).
     pub copilot_gruppe: Vec<String>,
     /// `gesperrt` or `ubuntu`: the system `bwrap` is open only through the profile Ubuntu ships (a note, not a finding).

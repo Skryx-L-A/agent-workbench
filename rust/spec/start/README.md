@@ -1,11 +1,11 @@
 # Vertrag 1: Start-Struktur und Aufruf „Lauf starten“ (Fassung 1, Stand 23.11.2026; Fassung 2 als Nachtrag 26.11.2026 und 27.11.2026)
 
-Nachtrag 28.11.2026 (Entscheid des Betreibers, 28.11.2026): Bei `copilot` gibt „Lauf starten“ immer einen ausdrücklichen Effort
+Nachtrag 28.11.2026 (Entscheid des Orchestrators, 28.11.2026): Bei `copilot` gibt „Lauf starten“ immer einen ausdrücklichen Effort
 weiter, und Stufe 18 prüft den weitergegebenen Wert (Abschnitt „Effort immer ausdrücklich“).
 
 Nachtrag 27.11.2026: Feld `fortsetzung_von` der Startdatei der Fassung 2 und Fortsetzen in „Lauf starten“ (Abschnitt
 „Fassung 2: `fortsetzung_von` und Fortsetzen“). Grundlage ist Vertrag `dienst`, DI-L3 Punkte 2 und 3 (Projektentscheid, 27.11.2026).
-Zweiter Nachtrag 27.11.2026 (Entscheide des Betreibers, 27.11.2026): Räumen von `gespraeche/` (OPEN 29), ein Vorgänger der Fassung 1
+Zweiter Nachtrag 27.11.2026 (Entscheide des Orchestrators, 27.11.2026): Räumen von `gespraeche/` (OPEN 29), ein Vorgänger der Fassung 1
 (OPEN 30) und die Messung von Start und Fortsetzen je Harness ohne Konto (OPEN 28). Alle drei sind geschlossen.
 
 Nachtrag 26.11.2026: Fassung 2 der Start-Struktur mit `effort` und `name` und die Nachricht `Startwahl` mit Efforts (Abschnitt
@@ -144,7 +144,7 @@ des Wirts bleibt außerhalb.
   Dazu kommen die Optionen `--disable-builtin-mcps` (der eingebaute GitHub-MCP entfällt) und
   `--additional-mcp-config @<heim>/.copilot/wb-mcp.json`. Diese Datei schreibt das Programm vor dem exec, Modus 0600.
   Sie nennt als einzigen MCP-Server die Wissenssuche nach Vertrag 4.
-  **Modell `auto` (Entscheid des Betreibers, 29.11.2026; ersetzt die Abstimmung vom 20.11.2026).** Fehlt `modell` an der
+  **Modell `auto` (Entscheid des Orchestrators, 29.11.2026; ersetzt die Abstimmung vom 20.11.2026).** Fehlt `modell` an der
   Cloud-Route (Vertrag 2), füllt die Seite nicht `auto` ein. Der Dienst behandelt einen Start mit `auto` oder mit einem Namen,
   der `auto` als eigenes Glied führt (`modellwahl::fuehrt_auto`, Vertrag `modellwahl`, Abschnitt 4), wie einen Start ohne
   wählbares Modell: Weg (b) mit `modellwahl::wahl_der_werkbank`, sonst Ende mit `modellwahl.kein_waehlbares_modell` (Vertrag
@@ -262,7 +262,7 @@ Ansicht durch.
 | 11b | `start.effort_form` | `effort` ist ein Text, aber nicht `^[a-z]{1,16}$` | `Effort hat falsche Form` |
 | 13a | `start.effort_unbekannt` | `effort` ist kein Wert des Harness (Vertrag 2, Block `effort`, Werte je Harness); bei `copilot` ist auch `weglassen` gültig (Nachtrag 28.11.2026, Abschnitt „Effort weglassen“) | `Effort fuer diesen Harness unbekannt` |
 | 13b | `start.effort_ohne_modell` | `copilot` ohne `modell` (fehlend oder `null`), aber `effort` ist ein Text (Nachtrag 28.11.2026, Abschnitt „copilot ohne Modell“) | `Effort ohne Modell` |
-| 18 | `start.effort_grenze` | der weitergegebene Effort (`effort`, sonst die Vorgabe der Admins, sonst bei `copilot` `none`; Abschnitt „Effort immer ausdrücklich“) steht nicht unter den erlaubten Efforts für Harness, Route und Modell (Vertrag 2, Block `effort`); `weglassen` zählt als `medium`, den die CLI ohne Option sendet: gültig ohne wählbaren Effort oder wenn die Grenze `medium` erlaubt (Entscheid des Betreibers, 28.11.2026; Abschnitt „Effort weglassen“) | `Effort ausserhalb der Grenze` |
+| 18 | `start.effort_grenze` | der weitergegebene Effort (`effort`, sonst die Vorgabe der Admins, sonst bei `copilot` `none`; Abschnitt „Effort immer ausdrücklich“) steht nicht unter den erlaubten Efforts für Harness, Route und Modell (Vertrag 2, Block `effort`); `weglassen` zählt als `medium`, den die CLI ohne Option sendet: gültig ohne wählbaren Effort oder wenn die Grenze `medium` erlaubt (Entscheid des Orchestrators, 28.11.2026; Abschnitt „Effort weglassen“) | `Effort ausserhalb der Grenze` |
 
 Nachtrag 27.11.2026 (`fortsetzung_von`, Abschnitt „Fassung 2: `fortsetzung_von` und Fortsetzen“):
 
@@ -309,9 +309,9 @@ nicht. In Fassung 1 sind `effort` und `name` unbekannte Schlüssel (`start.schlu
   `aufruf-f2-fortsetzen-claude` (ohne). „Ist `effort` nicht `null`“ meint seit dem 28.11.2026 den weitergegebenen Effort des
   folgenden Abschnitts; bei `copilot` steht das Paar darum immer da, auch in Fassung 1.
 
-### Effort immer ausdrücklich (Nachtrag 28.11.2026, Entscheid des Betreibers)
+### Effort immer ausdrücklich (Nachtrag 28.11.2026, Entscheid des Orchestrators)
 
-Herkunft: Entscheid des Betreibers, 28.11.2026. **Die Grenze gilt für den Effort, der wirklich gesendet wird.** Grund (gemessen am
+Herkunft: Entscheid des Orchestrators, 28.11.2026. **Die Grenze gilt für den Effort, der wirklich gesendet wird.** Grund (gemessen am
 27.11.2026 ohne Konto, über den Halter): Ohne `--reasoning-effort` sendet die Copilot CLI 1.0.88 und 1.0.117 mit `gpt-6-luna` selbst
 `reasoning_effort` `medium`; mit `--reasoning-effort none` fehlt das Feld. Ein Start ohne Effort bestand die Prüfung also, und die
 CLI schickte danach genau einen Wert, den eine Grenze wie die des Erststart-Profils (`none` und `low`) verbietet.
@@ -378,9 +378,9 @@ später). Für einen Worker gilt das nicht: Sein Start scheitert, und der Orches
   `aufruf-f2-copilot-ohne-modell-fehlt` (argv ohne `--model`, `--reasoning-effort` und `--auto-tier`) und
   `aufruf-effort-copilot-ohne-modell` (Exit 65, kein Kind).
 
-### Effort weglassen (Nachtrag 28.11.2026, Entscheid des Betreibers)
+### Effort weglassen (Nachtrag 28.11.2026, Entscheid des Orchestrators)
 
-Herkunft: Entscheid des Betreibers, 28.11.2026. Grund (gemessen am 28.11.2026, vor diesem Nachtrag): Mit `--model <modell> --reasoning-effort low`
+Herkunft: Entscheid des Orchestrators, 28.11.2026. Grund (gemessen am 28.11.2026, vor diesem Nachtrag): Mit `--model <modell> --reasoning-effort low`
 fiel die Copilot CLI 1.0.88 auf ein Modell ohne Denkstufen zurück, und der Chat endete mit 400 `invalid_reasoning_effort`. Ohne
 `--model` fand sie kein Modell und schickte keinen Chat-Aufruf. Für die nächste Messung nennt die Startdatei ein Modell und lässt die
 Denkstufe ausdrücklich weg. Was die CLI dann sendet, ist seit dem 28.11.2026 gemessen (Punkt „Stufe 18“).
@@ -397,7 +397,7 @@ Denkstufe ausdrücklich weg. Was die CLI dann sendet, ist seit dem 28.11.2026 ge
   @<heim>/.copilot/wb-mcp.json`, dazu die `--allow-tool`-Paare und die Sitzungsoption wie sonst. Es gibt kein `--reasoning-effort`:
   weder den Rückfall `none` noch die Vorgabe der Admins. Das Modell darf aus der Route kommen (Stufe 15 wie sonst). Ein Modell mit
   `auto`-Glied erreicht diese Form nie (Abschnitt „Sperre `auto`“). alt: „`auto` behält `--auto-tier efficiency`.“
-- **Stufe 18 (Entscheid des Betreibers, 28.11.2026).** Die Grenze prüft, was gesendet wird. `weglassen` zählt darum als `medium`, den
+- **Stufe 18 (Entscheid des Orchestrators, 28.11.2026).** Die Grenze prüft, was gesendet wird. `weglassen` zählt darum als `medium`, den
   die CLI ohne `--reasoning-effort` selbst sendet. Die Form gilt nur, wenn kein Effort wählbar ist (kein Block, keine passende
   Grenze, leere Schnittmenge) oder die passende Grenze `medium` erlaubt. Sonst `start.effort_grenze`, auch wenn die Grenze `none`
   erlaubt; die Grenze des Erststart-Profils (`none`, `low`) lehnt die Form also ab. Eine Vorgabe der Admins ändert das nicht, denn
@@ -629,7 +629,7 @@ beschädigt ist), endet der Harness mit seinem eigenen Code; nach dem Start des 
 rc 1 und legen keine neue Sitzung an (Messung unten). Zeigt eine spätere Fassung eines Harness dabei eine neue Sitzung, bekommt er in der
 Spalte „Fortsetzen“ „keine“, und Schritt 5d.1 lehnt ab.
 
-**Vorgänger der Fassung 1 (Entscheid des Betreibers, 27.11.2026).** Eine Sitzung der Fassung 1 lässt sich nicht fortsetzen. Ihr Harness
+**Vorgänger der Fassung 1 (Entscheid des Orchestrators, 27.11.2026).** Eine Sitzung der Fassung 1 lässt sich nicht fortsetzen. Ihr Harness
 hält seinen Zustandsordner im Sitzungsordner, den der Wächter am Ende entfernt. Das Fortsetzen endet darum fail closed mit 69,
 `lauf.fortsetzung_unmoeglich`, ohne stillen Neustart. Auch eine Startdatei der Fassung 2, die der Dienst aus der gespeicherten
 Start-Struktur der Fassung 1 schreibt, ändert daran nichts. „Lauf starten“ erkennt den Vorgänger so:
@@ -664,7 +664,7 @@ zusätzlich: Der Einschluss bindet `gespraeche/<sitzung>/zustand` an den Gesprä
 `<heim>/<name>` ist `sitzungen/<sitzung>/zustand`, und `gespraeche` ist nach dem Ende des Harness
 genau so, wie das `bwrap` es beim Start fand (Zusage 4). Ein Fall mit `exit` und `gespraeche` lässt die Gespräche unverändert.
 
-### Räumen von `gespraeche/` (Entscheid des Betreibers, 27.11.2026)
+### Räumen von `gespraeche/` (Entscheid des Orchestrators, 27.11.2026)
 
 - „Endgültig löschen“ in der Ansicht (B16), im Dienst das Ereignis `Loeschen` (DI-L3), entfernt das Gespräch `gespraeche/<sitzung>` der
   gelöschten Sitzung mit. Das Löschen selbst gehört dem Dienst; seinen Ablauf legt der Vertrag `dienst` in DI-L3 fest.
@@ -815,7 +815,7 @@ die Datei der Installation und kann sie nicht schreiben. Unter `.pi/agent` liege
 `continuing_binds_only_the_conversation_and_never_the_settings_of_the_predecessor`, und im Falltest die Prüfungen
 „gespraech aus gespraeche gebunden“ und „zustandsordner aus dem sitzungsordner“ zu jedem Fall mit `zustandsordner_beim_start`.
 
-### opencode: Messung und Startform (Entscheid des Betreibers, 27.11.2026)
+### opencode: Messung und Startform (Entscheid des Orchestrators, 27.11.2026)
 
 **Messung (27.11.2026, ohne Konto).** Wegwerf-VM auf dem Linux-Baurechner (Ubuntu 26.04, frisches Cloud-Abbild, Drossel 20 Mbit/s),
 `nft` sperrt jeden neuen ausgehenden Verkehr außer Loopback (Proben mit `curl` rc 28). Programm aus npm: `opencode-ai@1.19.5` und
@@ -911,6 +911,19 @@ der Meldung kommen mit dem Crate `winsys` (Schritt L3). Die Zeile `werkbank-lauf
 einem System, das weder Unix noch Windows ist. alt: „Unter macOS und jedem anderen System laufen die Schritte 0 bis 5c“; unter
 Windows war der Crate leer, und das Programm endete vor Schritt 0 mit Exit 2.
 
+**Hinweis zu copilot unter Windows (Nachtrag 30.11.2026, Entscheid des Orchestrators, 30.11.2026).** Bei der Harness `copilot`
+schreibt das Programm unter Windows in Schritt 8 genau eine Zeile mit LF auf stderr, direkt nach der Zeile `lauf.harness` und vor
+der Übergabe: `copilot läuft unter Windows nur für Gespräch und Planung. Für Aufgaben mit Werkzeugen pi oder opencode wählen.`
+(`plattform::hinweis`, `plattform.rs`; Aufruf `ablauf.rs`, nach `argv_protokollieren`). Kein neues Feld in Vertrag 5. Die Zeile
+ist ein Hinweis und kein Tor: Scheitert das Schreiben, läuft der Start weiter, weil eine Anzeige keine Sicherheitsgrenze ist; die
+Prüfung der Startdatei bleibt das Tor. Diese Zeile ist eine Ausnahme zu „Bei Erfolg schreibt das Programm nichts“ und zu „stderr
+bleibt beim exec leer“ (Schritt 8, Nachtrag 28.11.2026), nur für diesen Satz unter Windows. Unter Windows erscheint sie erst, wenn
+der Windows-Weg Schritt 8 erreicht (Schritt L3, Crate `winsys`); bis dahin endet der Start vorher. Die Datei `ablauf.rs` ist nur für
+Unix gebaut, deshalb ruft sie `plattform::aktuell()`, das auf Unix `System::Unix` liefert und keinen Satz gibt; der Windows-Weg
+ruft dieselbe Funktion mit `System::Windows`. Unter Unix schreibt der Start diesen Satz nie. Die Zeile ist ein Übergang: Ziel sind
+volle Werkzeuge für `copilot` unter Windows, so früh wie sinnvoll (Entscheid des Betreibers, 30.11.2026). Läuft `copilot` dort mit
+Werkzeugen, entfällt der Satz mit einem eigenen Nachtrag.
+
 ### Ablauf vor dem exec
 
 | Schritt | Prüfung oder Handlung | bei Fehler: Exit, Code |
@@ -920,7 +933,7 @@ Windows war der Crate leer, und das Programm endete vor Schritt 0 mit Exit 2.
 | 2 | Startdatei mit `O_NOFOLLOW` öffnen: reguläre Datei, Eigentümer ist die eigene Kennung, Modus genau 0600 | 66, `lauf.datei_modus`; nicht lesbar: 66, `lauf.datei_unlesbar` |
 | 3 | zuerst die eigene Konfiguration lesen (siehe „Eigene Konfiguration“), dann die Einstellungsdatei lesen und nach Vertrag 2 prüfen | 78, `lauf.konfig_fehlt` oder `lauf.konfig_kaputt`; dann 78, `lauf.einst_unlesbar` oder der `einst.*`-Code |
 | 4 | Startdatei mit `lesen_datei` und `pruefen` prüfen (zweite Linie) | 65, der `start.*`-Code |
-| 4 (Sperre `auto`) | das Modell des Starts führt `auto` nicht als eigenes Glied (`modellwahl::fuehrt_auto`, jede Schreibweise); direkt nach Schritt 4, vor 4a, vor der Vorgabe der Firma, vor jeder Datei und jedem Kind (Abschnitt „Sperre `auto`“; Entscheid des Betreibers, 29.11.2026) | 69, `lauf.modell_auto` |
+| 4 (Sperre `auto`) | das Modell des Starts führt `auto` nicht als eigenes Glied (`modellwahl::fuehrt_auto`, jede Schreibweise); direkt nach Schritt 4, vor 4a, vor der Vorgabe der Firma, vor jeder Datei und jedem Kind (Abschnitt „Sperre `auto`“; Entscheid des Orchestrators, 29.11.2026) | 69, `lauf.modell_auto` |
 | 4a | lokale Route: Die Route hat `ziel` (fehlt bei Einstellungen der Fassung 1); trägt sie kein `modell`, hat der Start ein Modell (Abschnitt „Lokale Route ohne Modell“; alt: „Die Route hat `ziel` und `modell`“) | 78, `lauf.ziel_fehlt`; Start ohne Modell: 65, `start.schluessel_fehlt` |
 | 4b | nur Worker: Modell und weitergegebener Effort sind nach Vertrag `modellwahl` wählbar (nur mit `--worker`; Abschnitt „Modell oder Effort beim Worker nicht wählbar“; gebaut, nach der Prüfung der Vorgabe der Firma und vor Schritt 5; alt: „nicht gebaut“) | 69, `lauf.modellwahl_nicht_geprueft`, `lauf.modell_nicht_waehlbar` oder `lauf.effort_nicht_waehlbar` |
 | 5 | Arbeitsordner existiert und ist ein Ordner | 65, `lauf.ordner_fehlt` |
@@ -933,7 +946,7 @@ Windows war der Crate leer, und das Programm endete vor Schritt 0 mit Exit 2.
 | 7 | Socket-Ordner 0700 anlegen, Such-Prozess starten (siehe unten) und auf `{"bereit":true}` warten, Frist 10 s | 69, `lauf.suche_fehlt` (Start scheitert) oder `lauf.suche_nicht_bereit` (Frist verstrichen) |
 | 7a0 | nur Cloud-Route: Zielliste des Modellwegs schreiben (siehe „Zustandsordner der Installation“), vor dem Start des Modellwegs; hat die Route kein Netzziel, das die Liste tragen kann, oder mehr als 16 (Vertrag 8, Abschnitt 12: `ziele[]` hat 1 bis 16 Einträge), oder hat sie ein Netzziel mit `zugriff` gleich `kopf-einsetzen` in der Unterdomänen-Form `*.name` (die Liste kennt kein `*`), endet der Schritt mit demselben Fehler, bevor eine Zielliste oder eine Wegwerf-CA entsteht; das Programm startet nie still ohne ein solches Ziel | 73, `lauf.zielliste` |
 | 7a | Modellweg starten (siehe unten): bei lokaler Route Betriebsart `openai-lokal`, bei Cloud-Route `kopf-einsetzen` mit den Netzzielen; auf `{"bereit":true}` warten, Frist 10 s. Exit 75 des Modellwegs vor der Bereitschaft ist `lauf.halter_fehlt`. Fehlt der Eintrag der Route in `schluessel` der eigenen Konfiguration (Schlüsseldatei), endet der Schritt bei einer lokalen Route immer, bei einer Cloud-Route nur mit gebundenem Ziel (`schluessel: true`) mit `lauf.modellweg_fehlt`, bei der Cloud-Route vor Schritt 7a0 (also ohne Zielliste und ohne CA); ohne gebundenes Ziel startet der Lauf mit leerem Schlüsselnamen (`ablauf.rs:670-675`, `:724-730`) | 69, `lauf.modellweg_fehlt` (Start scheitert) oder `lauf.modellweg_nicht_bereit` (Frist verstrichen) |
-| 8 | Einschluss bauen, Zustandsordner und bei `pi` die Anbieter-Definition schreiben, Umgebung des Harness setzen, danach den Wächter starten (siehe „Lebensdauer“), den Startbefehl (Starter, im Prüfbau `bwrap`) als Kind über das Trampolin starten (siehe „Elternprozess des Starters“) | 69, `lauf.harness_fehlt`, aus zwei Quellen: (1) `lauf` selbst, wenn das Programm des Harness in `lauf.json` fehlt oder nicht ausführbar ist (`beschreibung_bauen`, `ablauf.rs:873-876`; nach Such-Prozess, Modellweg und PID-Dateien, vor dem Trampolin; die Kinder werden beendet), (2) das exec des Trampolins in den Starter scheitert (die Zeile schreibt das Trampolin); 73, `lauf.sitzung_belegt` (der Sitzungsordner `sitzungen/<sitzung>` besteht schon: ein Sitzungsname gilt einmal; auch, wenn `gespraeche/<sitzung>` schon besteht). Fassung 2: `gespraeche/<sitzung>` anlegen oder beim Fortsetzen umbenennen und die Sitzungsoption anhängen; Fassung 1: `gespraeche/<sitzung>` nur mit `gespraech.json` ohne Kennung anlegen (Abschnitt „Fassung 2: `fortsetzung_von` und Fortsetzen“). Nach dem Start des Wächters, vor dem Start des Halteprozesses (Abschnitt „Worker anfordern“) und vor der Übergabe an das Trampolin: genau eine Protokollzeile `lauf.harness` mit dem Auszug des argv in die Kette `gateway` (Vertrag 5, Abschnitt 6.9; Entscheid des Betreibers, 28.11.2026); stderr bleibt leer; ohne die Zeile keine Übergabe: 73, `lauf.protokoll` (die Zeile ist nicht schreibbar; fail closed wie die Zeile von `werkbank-ordnermarke`; die Kinder werden beendet, ein Halteprozess ist noch nicht gestartet, und die Code-Zeile geht direkt über die Verbindung) |
+| 8 | Einschluss bauen, Zustandsordner und bei `pi` die Anbieter-Definition schreiben, Umgebung des Harness setzen, danach den Wächter starten (siehe „Lebensdauer“), den Startbefehl (Starter, im Prüfbau `bwrap`) als Kind über das Trampolin starten (siehe „Elternprozess des Starters“) | 69, `lauf.harness_fehlt`, aus zwei Quellen: (1) `lauf` selbst, wenn das Programm des Harness in `lauf.json` fehlt oder nicht ausführbar ist (`beschreibung_bauen`, `ablauf.rs:873-876`; nach Such-Prozess, Modellweg und PID-Dateien, vor dem Trampolin; die Kinder werden beendet), (2) das exec des Trampolins in den Starter scheitert (die Zeile schreibt das Trampolin); 73, `lauf.sitzung_belegt` (der Sitzungsordner `sitzungen/<sitzung>` besteht schon: ein Sitzungsname gilt einmal; auch, wenn `gespraeche/<sitzung>` schon besteht). Fassung 2: `gespraeche/<sitzung>` anlegen oder beim Fortsetzen umbenennen und die Sitzungsoption anhängen; Fassung 1: `gespraeche/<sitzung>` nur mit `gespraech.json` ohne Kennung anlegen (Abschnitt „Fassung 2: `fortsetzung_von` und Fortsetzen“). Nach dem Start des Wächters, vor dem Start des Halteprozesses (Abschnitt „Worker anfordern“) und vor der Übergabe an das Trampolin: genau eine Protokollzeile `lauf.harness` mit dem Auszug des argv in die Kette `gateway` (Vertrag 5, Abschnitt 6.9; Entscheid des Orchestrators, 28.11.2026); stderr bleibt leer; ohne die Zeile keine Übergabe: 73, `lauf.protokoll` (die Zeile ist nicht schreibbar; fail closed wie die Zeile von `werkbank-ordnermarke`; die Kinder werden beendet, ein Halteprozess ist noch nicht gestartet, und die Code-Zeile geht direkt über die Verbindung) |
 | jeder | unerwarteter Fehler im Programm | 70, `lauf.intern` |
 
 Scheitert ein Schritt nach Schritt 7, beendet das Programm den Such-Prozess (und ab Schritt 7a den Modellweg; eine schon
@@ -990,7 +1003,7 @@ verbietet den Start), 78 `EX_CONFIG` (auch die eigene Konfiguration fehlt oder i
 | `lauf.meldung_fehlt` | `Meldung an den Dienst nicht moeglich` |
 | `lauf.intern` | `interner Fehler` |
 
-### Sperre `auto` (Entscheid des Betreibers, 29.11.2026)
+### Sperre `auto` (Entscheid des Orchestrators, 29.11.2026)
 
 „Lauf starten“ ist die eine Stelle, die den argv jedes Harness baut. Darum sperrt es dort jedes Modell, dessen Name `auto` als
 eigenes Glied führt. Glieder sind die Teile zwischen `.`, `-`, `_`, `:`, `/`, `@` und `+`, in jeder Schreibweise; die Regel
@@ -1256,7 +1269,7 @@ DI-L1 Punkt 2), das Setzen der Option und die Frist des Dienstes von 330 s mit d
 Nachtrag „Modellwahl beim Start“, Punkte 1 und 2; `rust/crates/dienst/src/sitzung.rs`, `src/anfordern.rs`). alt: „Nicht gebaut sind
 `worker_ohne_modell`, das Setzen der Option durch den Dienst und die Frist des Dienstes.“ alt: „Gebaut ist davon nichts.“
 
-**Option `--worker`** (Entscheid des Betreibers, 28.11.2026). Bis heute erkennt „Lauf starten“ keinen Worker; nur der Dienst kennt ihn
+**Option `--worker`** (Entscheid des Orchestrators, 28.11.2026). Bis heute erkennt „Lauf starten“ keinen Worker; nur der Dienst kennt ihn
 (Vertrag `stelle`, Abschnitt 15.2; Vertrag `dienst`, DI-L1 Punkt 1). Die Start-Struktur bleibt so; das Merkmal steht im Aufruf:
 `argv = [<programm>, --meldung, <pfad des sockets>, --worker, <pfad zur startdatei>]`.
 
@@ -1267,7 +1280,7 @@ Nachtrag „Modellwahl beim Start“, Punkte 1 und 2; `rust/crates/dienst/src/si
 - Sie macht „Lauf starten“ nur strenger: Mit ihr läuft Schritt 4b, ohne sie prüft „Lauf starten“ keine Modellwahl. Den Rückfall eines
   vom Menschen gestarteten Laufs entscheidet der Dienst vor dem Schreiben der Startdatei (Vertrag `modellwahl`, Abschnitt 5).
 
-**Startform `pi` mit `reasoning`** (Entscheid des Betreibers, 28.11.2026; Bedarf an die Startform von `pi`): Die Anbieter-Datei trägt am
+**Startform `pi` mit `reasoning`** (Entscheid des Orchestrators, 28.11.2026; Bedarf an die Startform von `pi`): Die Anbieter-Datei trägt am
 Modell `"reasoning": true`, wenn die Liste nach Vertrag `modellwahl` für dieses Modell `thinking` meldet. Ohne das bietet pi nur `off`
 an (gemessen mit pi 1.7.0, Vertrag `modellwahl`, Abschnitt 8). Gebaut (`harness::pi_anbieter`): Mit `--worker` trägt das Modell
 `"reasoning": true`, wenn der Eintrag des Modells in der gemessenen Liste mehr als `off` nennt (`modellwahl::Eintrag::denkt`); sonst
@@ -1292,7 +1305,7 @@ Datei geschrieben; die Ordnermarke (Schritt 5b) bleibt unberührt.
   (Stufe 18 hat sie schon geprüft).
 - Die stderr-Zeile und die Code-Zeile auf der Verbindung folgen „stderr-Zeile und Kindende“ und „Meldung an den Dienst“, etwa
   `69 lauf.modell_nicht_waehlbar`. Die Zeilen nennen weder das Modell noch den Effort.
-- **Gebaut** (Entscheid des Betreibers, 28.11.2026). Die Liste kommt aus dem Leser `rust/crates/modellwahl` (`liste_fuer`): bei
+- **Gebaut** (Entscheid des Orchestrators, 28.11.2026). Die Liste kommt aus dem Leser `rust/crates/modellwahl` (`liste_fuer`): bei
   `copilot` die Datei des Halters unter `heim` der eigenen Konfiguration mit der Leser-Regel (Vertrag `modellwahl`, Abschnitt 1, „Ort“),
   bei `pi` und `opencode` auf einer lokalen Route die Messung des Ziels der Route (`GET <ziel>/models` und `GET /api/tags`, je 2 s,
   mit dem Schlüssel der Route nur nach 401 oder 403 und nur an `<ziel>/models` (OPEN 46 (b)), ohne Faden; Vertrag `modellwahl`, Abschnitt 3). Ein anderer Harness (auch `claude`) und `pi` oder `opencode` auf einer
@@ -1310,7 +1323,7 @@ Datei geschrieben; die Ordnermarke (Schritt 5b) bleibt unberührt.
 - Ohne Merkmal Worker (vom Menschen gestartete Sitzung, auch ein Orchestrator) läuft Schritt 4b nicht. Den Rückfall entscheidet der
   Dienst vor dem Schreiben der Startdatei (Vertrag `modellwahl`, Abschnitt 5): das Modell der Route, sonst das des Starts, ohne Effort,
   mit passender Grenze der neutrale Effort. Der Weg ohne Modell des Nachtrags zum Start ohne Modell ist nicht der Rückfall (Entscheid
-  des Betreibers, 28.11.2026; gemessen: ohne `--model` schickt die Copilot CLI 1.0.88 keinen Chat-Aufruf).
+des Orchestrators, 28.11.2026; gemessen: ohne `--model` schickt die Copilot CLI 1.0.88 keinen Chat-Aufruf).
 
 **Worker ohne Modell beim Ereignis `Starten` (Projektentscheid, 28.11.2026).** Ein Worker braucht immer ein Modell. Der Dienst
 lehnt darum ein `Starten` mit `orchestrator` (DI-L1) ab, dessen Start-Struktur kein Modell trägt (die Form des Nachtrags zum Start ohne
@@ -1334,7 +1347,7 @@ Modell, `Startform::modell_waehlt_cli()` ist wahr). Er prüft das direkt nach de
   Schritt 4b hängen von der Messung ab (Vertrag `modellwahl`), kommen von „Lauf starten“ und tragen das Präfix `lauf.`. Getrennte Codes
   sagen dem Orchestrator, ob er den Auftrag ändern muss (Modell nennen) oder ein anderes Modell oder einen anderen Effort wählen soll.
 
-**Frist des Dienstes für einen Worker-Start (Entscheid des Betreibers, 28.11.2026: 330 s als Obergrenze; Bedarf an den Vertrag `dienst`).** Der Dienst antwortet dem Orchestrator auf
+**Frist des Dienstes für einen Worker-Start (Entscheid des Orchestrators, 28.11.2026: 330 s als Obergrenze; Bedarf an den Vertrag `dienst`).** Der Dienst antwortet dem Orchestrator auf
 `anfordern` erst nach dem Ergebnis von „Lauf starten“:
 
 1. `laeuft` als erste Zeile auf der Verbindung des Workers: `frei <sitzung>`.
@@ -2222,7 +2235,7 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
 46. **Schritt 4b: offene Grenzen (28.11.2026).** (a) `reasoning` ohne `--worker`: Beim Start des Menschen misst „Lauf starten“ nichts,
     die Anbieter-Datei bleibt ohne `reasoning`, und ein `--thinking` über `off` bleibt dort ohne Wirkung (Vertrag `modellwahl`, Abschnitt
     8). Ob der Dienst dafür die Messung oder ein Merkmal mitgibt, ist eine Entscheidung des Betreibers. (b) Geschlossen am 29.11.2026 (Entscheid des
-    Betreibers): Antwortet ein lokaler Server auf `GET /models` ohne Schlüssel mit 401 oder 403, fragt Schritt 4b genau einmal neu, mit
+    Orchestrators): Antwortet ein lokaler Server auf `GET /models` ohne Schlüssel mit 401 oder 403, fragt Schritt 4b genau einmal neu, mit
     dem Schlüssel der Route aus derselben Datei, die Schritt 7a dem Modellweg gibt, mit derselben Regel und im selben Kopf (Vertrag
     `modellwahl`, Abschnitt 3, „Schlüssel der Route“). Ohne Eintrag, mit ungültiger Datei oder falschem Schlüssel endet ein Worker weiter
     mit `lauf.modellwahl_nicht_geprueft`. Der Schlüssel erscheint nie in Liste, Journal oder Fehlertext. alt: „(b) Ein lokaler Server, der
@@ -2328,7 +2341,7 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
     Routenart entscheidet der Betreiber.
 40. **Suche für opencode (27.11.2026).** Die Konfigurationsdatei nennt keinen MCP-Server; die Suche der Sitzung (Vertrag 4) erreicht
     opencode darum nicht, wie bei `pi`.
-41. **Rückfall `none` bei einer Grenze ohne `none` (28.11.2026, Lesart zu bestätigen).** Der Entscheid des Betreibers vom 28.11.2026
+41. **Rückfall `none` bei einer Grenze ohne `none` (28.11.2026, Lesart zu bestätigen).** Der Entscheid des Orchestrators vom 28.11.2026
     prüft auch den eingesetzten Effort. Umgesetzt ist: Der Rückfall `none` von `copilot` ist gültig, solange kein Effort wählbar ist,
     und sonst nur, wenn die Grenze `none` erlaubt (Abschnitt „Effort immer ausdrücklich“). Die wörtliche Lesart (der Rückfall auch ohne
     Block mit `start.effort_grenze`) hätte jeden Start von `copilot` ohne Block `effort` beendet, auch in Fassung 1. Die Wahl zwischen
@@ -2349,7 +2362,7 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
     `abgelehnt stelle_nicht_erreichbar`. Der Kreuztest mit dem echten Dienst (`rust/crates/lauf/tests/kreuz.rs`) besteht 4 von 4, auch
     Fall 4 (`zweihundertsechsundfuenfzig_cloud_sitzungen_ohne_laeufer`), der vorher mit Code 70 `lauf.meldung_ungueltig` endete.
 
-42. **Auszug des argv im Log: geschlossen (Entscheid des Betreibers, 28.11.2026).** Ziel ist eine Protokollzeile nach Vertrag 5.
+42. **Auszug des argv im Log: geschlossen (Entscheid des Orchestrators, 28.11.2026).** Ziel ist eine Protokollzeile nach Vertrag 5.
     Vorher offen war die Wahl zwischen einer Zeile auf stderr, einer Protokollzeile und einer Datei neben der Startdatei, weil „Lauf
     starten“ keine eigene Logdatei hat und ein Start mit exec auf stderr nichts schreibt. „Lauf starten“ schreibt jetzt in Schritt 8,
     vor der Übergabe an das Trampolin, genau eine Zeile `lauf.harness` in die Kette `gateway` (Vertrag 5, Abschnitt 6.9): Auszug des
@@ -2368,9 +2381,9 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
 
 28. **Fortsetzen im echten Start: geschlossen (27.11.2026).** Start und Fortsetzen je Harness sind ohne Konto in einer Wegwerf-VM gemessen
     (Abschnitt „Messung von Start und Fortsetzen“). Der Rest steht in OPEN 31.
-29. **Räumen von `gespraeche/`: geschlossen (Entscheid des Betreibers, 27.11.2026).** „Endgültig löschen“ (B16, `Loeschen`, DI-L3)
+29. **Räumen von `gespraeche/`: geschlossen (Entscheid des Orchestrators, 27.11.2026).** „Endgültig löschen“ (B16, `Loeschen`, DI-L3)
     entfernt das Gespräch mit; die Zusagen von „Lauf starten“ stehen im Abschnitt „Räumen von `gespraeche/`“.
-30. **Vorgänger der Fassung 1: geschlossen (Entscheid des Betreibers, 27.11.2026).** Das Fortsetzen endet mit
+30. **Vorgänger der Fassung 1: geschlossen (Entscheid des Orchestrators, 27.11.2026).** Das Fortsetzen endet mit
     `lauf.fortsetzung_unmoeglich` (Schritt 5d.3a, Gespräch mit `"kennung": null`); Fall `aufruf-f2-fortsetzen-vorgaenger-fassung-1`.
 
 1. **Name des lokalen Harness: entschieden.** `pi` (pi 1.5.2, eigener Anbieter über `--provider`/`--model`), abgestimmt

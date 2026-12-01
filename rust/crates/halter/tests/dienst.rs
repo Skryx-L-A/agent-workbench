@@ -824,7 +824,7 @@ fn n1_pfad_ausserhalb_der_regeln_geht_in_die_kette() {
     assert_eq!(a.anfragen.lock().expect("lock").len(), 1);
 }
 
-/// Counter-check to `n1_pfad_ausserhalb_der_regeln_geht_in_die_kette` (decision of the operator, 28.11.2026): with a
+/// Counter-check to `n1_pfad_ausserhalb_der_regeln_geht_in_die_kette` (decision of the orchestrator, 28.11.2026): with a
 /// broken anchor the chain cannot take the line of a refused path; each refusal gives one journal line
 /// `halter.kette_fehler` with the kind of the lost line and the class `anker`, no path, and the answer stays the same.
 #[test]
@@ -849,7 +849,7 @@ fn n1_kaputte_kette_meldet_kette_fehler() {
 }
 
 /// Each refused path of a run gives exactly one chain line or exactly one line `halter.kette_fehler`, never neither
-/// and never both (addendum to the decision of the operator, 28.11.2026): while the chain works, chain lines only; once
+/// and never both (addendum to the decision of the orchestrator, 28.11.2026): while the chain works, chain lines only; once
 /// the folder of the chain is gone, error lines only (class `ein_ausgabe`), one per refusal.
 #[test]
 fn gesperrter_pfad_gibt_kettenzeile_oder_fehlerzeile_nie_keine() {
@@ -1169,7 +1169,7 @@ fn antwortform_nennt_modellnamen_und_fehlercode() {
     }
 }
 
-/// The reasoning effort of a chat request and the levels of the model list (decision of the operator, 27.11.2026):
+/// The reasoning effort of a chat request and the levels of the model list (decision of the orchestrator, 27.11.2026):
 /// with the switch the line of `GET /models` names `policy.state` and the levels of each model, and the line of an
 /// answer 400 to `POST /chat/completions` names the effort of the request, a known level as itself, any other as
 /// `anderer`, never its text. The requests and answers pass unchanged; no value stands in the chain.
@@ -1270,7 +1270,7 @@ fn antwortform_nennt_effort_und_stufen() {
     }
 }
 
-/// The model of a chat request (decision of the operator, 28.11.2026): before a measured `GET /models` every model is
+/// The model of a chat request (decision of the orchestrator, 28.11.2026): before a measured `GET /models` every model is
 /// `anderer`; after it a listed model stands as the entry of the list, an unlisted one as `anderer`, never its text; a
 /// request without `model` names `null`. The list holds for the later requests of the run; no model stands in the chain.
 #[test]
@@ -2097,7 +2097,7 @@ fn kette_text(heim: &Path) -> String {
     t
 }
 
-// ---- model list of contract `modellwahl` (section 4, "Modellliste ablegen"; decision of the operator, 28.11.2026)
+// ---- model list of contract `modellwahl` (section 4, "Modellliste ablegen"; decision of the orchestrator, 28.11.2026)
 
 /// The names of the real form of `GET /models` (46 models; 7 with `policy.state` `enabled`, all 7 with
 /// `model_picker_enabled` `false`): seven named ones and 39 more.
@@ -2336,7 +2336,7 @@ fn liste_ohne_schalter_aus_der_echten_form() {
 }
 
 /// A measurement of the CLI with 401 or 403 replaces the list with `nicht_geprueft` and `nicht_berechtigt` (decision of the
-/// operator, 29.11.2026); the answer reaches the bridge unchanged. 500 stays `antwort_ungueltig`
+/// orchestrator, 29.11.2026); the answer reaches the bridge unchanged. 500 stays `antwort_ungueltig`
 /// ([`liste_ohne_schalter_aus_der_echten_form`]).
 #[test]
 fn liste_nach_401_und_403_nicht_berechtigt() {
@@ -2642,7 +2642,7 @@ fn nur_das_ziel_copilot_misst() {
     );
 }
 
-/// Two targets that both hold `anmeldung.copilot` and both pass `GET /models` (decision of the operator, 29.11.2026):
+/// Two targets that both hold `anmeldung.copilot` and both pass `GET /models` (decision of the orchestrator, 29.11.2026):
 /// each measurement of the CLI lays the list of its own target down (`copilot-<ziel>.json`), the later one never replaces
 /// the list of the other target, and "zuletzt angefragt" lies per target.
 #[test]
@@ -3129,7 +3129,7 @@ fn annahme_bedient_haelt_die_grenze_und_endet_mit_halt() {
     let _ = std::fs::remove_dir_all(&o);
 }
 
-// ---- own query of `GET /models` (section 4, "Eigene Abfrage"; decision of the operator, 29.11.2026)
+// ---- own query of `GET /models` (section 4, "Eigene Abfrage"; decision of the orchestrator, 29.11.2026)
 
 /// A clock of its own for one test of the own query: the tests run side by side, each needs its own time. Gives the
 /// cell and the clock for [`Dienst::neu`].
@@ -3429,9 +3429,9 @@ fn eigenabfrage_fehler_mit_rueckzug() {
 }
 
 /// An answer 401 or 403 of the own query is `nicht_berechtigt` in the journal line and in the list (decision of the
-/// operator, 29.11.2026; measured in the run with an account of 29.11.2026); 500 stays `antwort_ungueltig`. After
+/// orchestrator, 29.11.2026; measured in the run with an account of 29.11.2026); 500 stays `antwort_ungueltig`. After
 /// `nicht_berechtigt` the holder asks the target no more with the same token, also long after every backoff and without
-/// a journal line (decision of the operator, 29.11.2026); the counter-check 500 is asked again after 10 min.
+/// a journal line (decision of the orchestrator, 29.11.2026); the counter-check 500 is asked again after 10 min.
 #[test]
 fn eigenabfrage_401_und_403_heissen_nicht_berechtigt() {
     let json_kopf = "content-type: application/json\r\n";
@@ -3496,7 +3496,7 @@ fn eigenabfrage_401_und_403_heissen_nicht_berechtigt() {
     }
 }
 
-/// After `nicht_berechtigt` the real loop of the holder (decision of the operator, 29.11.2026) asks that target no more
+/// After `nicht_berechtigt` the real loop of the holder (decision of the orchestrator, 29.11.2026) asks that target no more
 /// until a new token, while the other target keeps its backoff after 500 and is asked again; the new token is a login at
 /// both. No journal line for the target that is not asked.
 #[test]
@@ -3669,7 +3669,7 @@ fn eigenabfrage_leck_kompression_und_abbruch() {
 }
 
 /// The holder asks every target that holds `anmeldung.copilot` and has a rule for `GET /models` (decision of the
-/// operator, 29.11.2026), none at a target without that rule or with another key, and none at a target whose name gives
+/// orchestrator, 29.11.2026), none at a target without that rule or with another key, and none at a target whose name gives
 /// no file (`..`, the end `.zuletzt`, a held value).
 #[test]
 fn eigenabfrage_nur_an_zielen_von_copilot() {
@@ -3706,7 +3706,7 @@ fn eigenabfrage_nur_an_zielen_von_copilot() {
     assert_eq!(zahl_anfragen(&a), 1);
 }
 
-/// Two targets with `anmeldung.copilot` (decision of the operator, 29.11.2026): each is asked itself, each gets its own
+/// Two targets with `anmeldung.copilot` (decision of the orchestrator, 29.11.2026): each is asked itself, each gets its own
 /// list `copilot-<ziel>.json` and its own journal line, and each has its own plan: `nicht_berechtigt` at one target stops
 /// only that target until a new token, a valid list of one target does not hold the query of the other back.
 #[test]
@@ -3766,7 +3766,7 @@ fn eigenabfrage_fragt_jedes_ziel_selbst() {
         "two lists, no shared file, no file copilot-copilot.json"
     );
     // 10 min later: the valid list of the individual host holds its query back, and the business host is not asked
-    // after `nicht_berechtigt` with the same token (decision of the operator, 29.11.2026; alt: it asked again after the
+    // after `nicht_berechtigt` with the same token (decision of the orchestrator, 29.11.2026; alt: it asked again after the
     // least gap of 10 min)
     u.store(JETZT + 10 * MIN, Ordering::Relaxed);
     assert_eq!(d.eigenabfrage(), Vec::<String>::new());

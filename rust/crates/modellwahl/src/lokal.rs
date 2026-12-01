@@ -4,7 +4,7 @@
 //! capabilities. Each call has [`FRIST`]. The list stays in memory; there is no file.
 //!
 //! A server that answers `GET <ziel>/models` without a key with 401 or 403 is asked exactly once more with the key of the
-//! route (decision of the operator, 29.11.2026): the file the model path reads, with its rule, in the head the model path
+//! route (decision of the orchestrator, 29.11.2026): the file the model path reads, with its rule, in the head the model path
 //! sets. The key goes only to `<ziel>/models`, never to `/api/tags` and never along a redirect.
 
 use std::path::Path;
@@ -99,7 +99,7 @@ impl Abruf {
 
 /// The list of `harness` from the two answers, measured at `gemessen_ms` (section 3, "Abbildung"). The first answer
 /// decides (`v1`, after 401 or 403 the answer to the call with the key, if there was one): not reachable is
-/// `quelle_nicht_erreichbar`; 401 or 403 is `nicht_berechtigt` (decision of the operator, 29.11.2026); another status
+/// `quelle_nicht_erreichbar`; 401 or 403 is `nicht_berechtigt` (decision of the orchestrator, 29.11.2026); another status
 /// than 200, a body without the list `data` or an answer the leak lock stopped is `antwort_ungueltig`. A failed second
 /// answer leaves the first valid (source `lokal-v1-models`).
 #[must_use]

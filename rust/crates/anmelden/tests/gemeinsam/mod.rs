@@ -345,7 +345,7 @@ pub fn ziel_bauen(a: &Aufbau, ziel: &str) {
             )
             .expect("mode");
         }
-        // Decision of the operator, 28.11.2026: the home and the levels above `geheim` as umask 002 makes them, in the
+        // Decision of the orchestrator, 28.11.2026: the home and the levels above `geheim` as umask 002 makes them, in the
         // group of the account; `ebene-privat` names no other member, `ebene-privat-mitglied` a second one,
         // `ebene-privat-sss` takes the groups also from sss, `ebene-privat-ohne-nss` has no `nsswitch.conf`.
         "ebene-privat" | "ebene-privat-mitglied" | "ebene-privat-sss" | "ebene-privat-ohne-nss" => {
@@ -417,7 +417,7 @@ pub const PROXY: &str = "http://127.0.0.1:9";
 pub const NSS_GUT: &str =
     "passwd:         files systemd\ngroup:          files systemd\nshadow:         files systemd\n";
 
-/// The first part of the note with the remedy (decision of the operator, 28.11.2026); `chmod g-w` and the paths follow.
+/// The first part of the note with the remedy (decision of the orchestrator, 28.11.2026); `chmod g-w` and the paths follow.
 pub const HINWEIS_GRUPPE: &str = "Hinweis: Ordner der Ablage sind fuer ihre Gruppe schreibbar, und die Gruppe ist nicht als private Gruppe pruefbar. Abhilfe: chmod g-w";
 
 /// The command under test with a clean environment, the seams and the forbidden variables set on purpose.

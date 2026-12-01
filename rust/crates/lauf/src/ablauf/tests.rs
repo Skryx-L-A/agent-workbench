@@ -181,7 +181,7 @@ fn step_1_takes_the_start_file_alone_or_after_the_option_of_the_report() {
         aufruf_lesen(&drei),
         Ok((Some(Path::new("/srv/beispiel/m.sock")), false, &drei[2]))
     );
-    // a worker: --worker right after the path of the report (decision of the operator, 28.11.2026)
+    // a worker: --worker right after the path of the report (decision of the orchestrator, 28.11.2026)
     let vier = os(&[
         "--meldung",
         "/srv/beispiel/m.sock",

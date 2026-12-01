@@ -651,7 +651,7 @@ class LaufJson(unittest.TestCase):
             self.assertEqual(r.stdout, "[]", r.stdout + r.stderr)
 
     def test_opencode_is_entered_only_in_the_fixed_version(self):
-        """opencode (decision of the operator, 27.11.2026): the real program behind `<prefix>/bin/opencode` must have the sha256 of the fixed version
+        """opencode (decision of the orchestrator, 27.11.2026): the real program behind `<prefix>/bin/opencode` must have the sha256 of the fixed version
         (`LK_OPENCODE_SHA256`); any other file is not entered and one fixed journal line without a path says so. The folder is the package root."""
         wurzel = "/srv/beispiel/.npm-global/lib/node_modules/opencode-ai"
         for fest in (False, True):
@@ -711,7 +711,7 @@ class LaufJson(unittest.TestCase):
             return zeilen[-1][1:-1].replace(wurzel, "<w>"), zeilen[:-1]
 
     def test_opencode_sum_follows_the_avx2_of_the_cpu(self):
-        """opencode, decision of the operator 27.11.2026: with the flag avx2 only the sum of the normal build is entered, without it (or without a readable
+        """opencode, decision of the orchestrator 27.11.2026: with the flag avx2 only the sum of the normal build is entered, without it (or without a readable
         /proc/cpuinfo) only the sum of the baseline build; the other sum, a wrong sum and the sum of the other build are not entered."""
         eingetragen = "<w>/bin/opencode.exe"
         abgelehnt = ["LOG werkbank: opencode nicht in der festen Fassung, nicht eingetragen"]
@@ -1032,7 +1032,7 @@ class DienstJson(unittest.TestCase):
         for zeile in ("ExecStart=/usr/lib/werkbank/werkbank-kern /etc/werkbank/kern.json", "RuntimeDirectory=werkbank", "RuntimeDirectoryMode=0700",
                       "Type=notify", "NotifyAccess=main", "TimeoutStartSec=10"):
             self.assertIn(zeile + "\n", kern)
-        # the core reports READY=1 after the bind of dienst.sock (decision of the operator, 28.11.2026): exactly one Type, never simple
+        # the core reports READY=1 after the bind of dienst.sock (decision of the orchestrator, 28.11.2026): exactly one Type, never simple
         self.assertEqual([z for z in kern.split("\n") if z.startswith("Type=")], ["Type=notify"])
         # the core unit carries no NoNewPrivileges and no option that implies it (the starter's profile change to bwrap would be refused)
         self.assertEqual(self.ref.kern_einheit_code({"text": kern}), None)
@@ -2210,7 +2210,7 @@ class VorgabeJson(unittest.TestCase):
 
 
 class Altmodell(unittest.TestCase):
-    """Decision of the operator, 29.11.2026: at an upgrade postinst calls `werkbank-gateway raeumen` after step 2d, which takes the
+    """Decision of the orchestrator, 29.11.2026: at an upgrade postinst calls `werkbank-gateway raeumen` after step 2d, which takes the
     old fixed model gpt-6-luna of the route copilot out of the working copy; never at the first install."""
 
     @classmethod
@@ -2402,7 +2402,7 @@ class Rollengruppe(unittest.TestCase):
 
     def test_purge_clears_the_model_list_folder_of_the_holder(self):
         # the model list of the holder (halter/modellwahl, contract halter, section 4) goes like protokoll/, and with it halter/;
-        # also the lists of each target (copilot-<ziel>.json, decision of the operator, 29.11.2026) and the old shared file
+        # also the lists of each target (copilot-<ziel>.json, decision of the orchestrator, 29.11.2026) and the old shared file
         with tempfile.TemporaryDirectory() as t0:
             heim = os.path.join(os.path.realpath(t0), "heim")
             h = os.path.join(heim, ".local", "state", "agent-workbench", "halter")
@@ -3205,7 +3205,7 @@ class Vorgabe(unittest.TestCase):
 
 
 class Schutzstand(unittest.TestCase):
-    """The state of protection in kern.json (decision of the operator, 27.11.2026): `lauf.einschluss_probelauf`, `lauf.halter_eingerichtet` and
+    """The state of protection in kern.json (decision of the orchestrator, 27.11.2026): `lauf.einschluss_probelauf`, `lauf.halter_eingerichtet` and
     `lauf.firmendatei`, written by the real functions of the block `dienst.json` and the real function `einschluss` of step 3, against the
     cases `dienstkonfig-schutz-*` and the reference `dienst_schutz`. Each key is there only when its own step measured it."""
 
@@ -3361,7 +3361,7 @@ class Schutzstand(unittest.TestCase):
 
 
 class KernModellwahl(unittest.TestCase):
-    """`lauf.modellwahl` of kern.json (Entscheid des Betreibers, 29.11.2026): the real functions `dienst_json` (step 2b) and `kern_schutz_json`
+    """`lauf.modellwahl` of kern.json (Entscheid des Orchestrators, 29.11.2026): the real functions `dienst_json` (step 2b) and `kern_schutz_json`
     (step 3a) of the block `dienst.json` read the home of lauf.json, against the cases `dienstkonfig-modellwahl-*` and the reference
     `dienst_modellwahl`. Only a valid home of the user gives the key; otherwise it is missing (no fallback, fail safe) with one journal line."""
 
@@ -3504,10 +3504,10 @@ class KernModellwahl(unittest.TestCase):
 
 
 class ErststartEffort(unittest.TestCase):
-    """Decision of the operator, 28.11.2026: the first-start profile the package ships allows for copilot with gpt-6-luna on its
+    """Decision of the orchestrator, 28.11.2026: the first-start profile the package ships allows for copilot with gpt-6-luna on its
     route exactly the efforts none and low, without a default. Checked with the reference of contract 1 (start, stage 18) against
     the profile and against the expectation of the case gueltig-erststart (written by bau-faelle.py of contract 2). Decision of
-    the operator, 29.11.2026: the route copilot of the profile carries no fixed model; the model comes from the list of the
+    the orchestrator, 29.11.2026: the route copilot of the profile carries no fixed model; the model comes from the list of the
     holder, and the limit holds only when the choice is gpt-6-luna."""
 
     @classmethod

@@ -296,7 +296,7 @@ Betriebsart 1 arbeitet gegen ein OpenAI-kompatibles Modell-Gateway mit einem Sch
   Inhalt höchstens 4097 Byte, genau eine Zeile `^[\x21-\x7e]{1,4096}$` mit oder ohne abschließendes LF (sonst `mw.schluessel_form`).
   Die Datei liegt außerhalb des Einschlusses in einem eigenen Ordner 0700; ihren Pfad nennt die Konfiguration des Startprogramms.
 - **Lesen:** Der Modellweg liest den Schlüssel einmal beim Start; ein Wechsel gilt mit der nächsten Sitzung.
-- **Zweiter Leser derselben Datei** (Entscheid des Betreibers, 29.11.2026): Die Messung der Modellliste (Vertrag `modellwahl`, Abschnitt
+- **Zweiter Leser derselben Datei** (Entscheid des Orchestrators, 29.11.2026): Die Messung der Modellliste (Vertrag `modellwahl`, Abschnitt
   3) liest dieselbe Datei mit derselben Regel, nur wenn der lokale Server `GET <ziel>/models` ohne Schlüssel mit 401 oder 403 ablehnt,
   und setzt denselben Kopf `Authorization: Bearer` an genau diesen einen Abruf. Sie läuft in „Lauf starten“ (Schritt 4b, Vertrag 1)
   vor dem Modellweg und mit derselben uid. Für den Modellweg ändert sich nichts.

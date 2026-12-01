@@ -72,7 +72,7 @@ pub struct Verlauf {
     pub begruendung: String,
 }
 
-/// The measured state of the protection layers (decision of the operator, 27.11.2026): information, no switch, only what
+/// The measured state of the protection layers (decision of the orchestrator, 27.11.2026): information, no switch, only what
 /// was measured, with its date; never "on" or "running". No message of the service carries it yet; `Schutzstand` is the
 /// proposal of the window: `{"einschluss": {"probelauf": "<date>"}, "halter": {"eingerichtet": "<date>"},
 /// "letzter_start": {"zeit": <ms>, "ergebnis": "<text>"}, "netzziele": [{"herkunft", "anzahl"}]}`. A part that is `null`
@@ -91,7 +91,7 @@ pub struct Schutz {
     pub netzziele: Option<Vec<(String, u64)>>,
 }
 
-/// The effective deadline of a release of one MCP server (`regelebenen` 15.1.2, decision of the operator, 27.11.2026):
+/// The effective deadline of a release of one MCP server (`regelebenen` 15.1.2, decision of the orchestrator, 27.11.2026):
 /// the smaller value of the catalogue and the company file. No message of the service carries it yet; `Fristen` is the
 /// proposal of the window.
 #[derive(Clone, Debug, PartialEq, Eq)]

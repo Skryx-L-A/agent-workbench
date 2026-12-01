@@ -90,7 +90,7 @@ mod linux {
         let bereit = match start::starten(&orte, uid) {
             Ok(b) => b,
             Err(f) => {
-                // decision of the operator, 28.11.2026: a level writable for a group that is not the private group
+                // decision of the orchestrator, 28.11.2026: a level writable for a group that is not the private group
                 // gets the remedy with its paths in the same line
                 if f == Startfehler::AblageRechte
                     && let Some(abhilfe) = start::ablage_abhilfe(&orte, uid)

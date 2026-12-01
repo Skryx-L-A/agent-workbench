@@ -1,5 +1,5 @@
 """Tests fuer den Halter in der Laeufer-Seite (`probelauf.halter_bereit`, `halter_beenden`) und die beiden Modell-Hosts in E5 und in
-der Ausgangsprobe (Entscheid des Betreibers, 29.11.2026).
+der Ausgangsprobe (Entscheid des Orchestrators, 29.11.2026).
 
 Nur Standardbibliothek. Aufruf: python3 -I -B -m unittest discover -s <laeufer> -p test_halter_hosts.py
 `systemctl` ist der Stub aus `test_dienste.py`.

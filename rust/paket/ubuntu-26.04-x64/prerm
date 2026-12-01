@@ -1,7 +1,7 @@
 #!/bin/sh
 # prerm of the package werkbank: on remove, say whether a key file stays (`werkbank-pruefen --vor-entfernen`, contract
 # "Skripte des Pakets"); on remove and deconfigure stop the user units (core, bridge and holder) of every user with a running user manager
-# (decision of the operator, 28.11.2026; alt: only SUDO_USER, and also on upgrade with a note for postinst). On `upgrade` it stops no user unit:
+# (decision of the orchestrator, 28.11.2026; alt: only SUDO_USER, and also on upgrade with a note for postinst). On `upgrade` it stops no user unit:
 # postinst step 4b restarts the running ones with `try-restart`. On remove and deconfigure unload the profile of the starter with
 # `apparmor_parser -R` while its file is still there (it unloads all three profiles of the file). Never stops the removal.
 case "$1" in
@@ -26,7 +26,7 @@ if command -v systemctl >/dev/null 2>&1; then
     systemctl stop werkbank-vorgabe.socket werkbank-vorgabe.service >/dev/null 2>&1 || true
 fi
 # --- nutzerliste begin
-# nutzer_liste: the users with a running user manager (decision of the operator, 28.11.2026; contract "Skripte des Pakets"). The list comes from
+# nutzer_liste: the users with a running user manager (decision of the orchestrator, 28.11.2026; contract "Skripte des Pakets"). The list comes from
 # `loginctl list-users` (columns uid and name); a user counts only when `user@<uid>.service` is active, the uid 0 never. Each name gets the check that SUDO_USER
 # gets (not root, only a-z, 0-9, `_` and `-`, starts with a-z or `_`, at most 32 bytes) and must be in passwd with that uid. NL_GUT holds the
 # names that pass (each once, in the order of loginctl); NL_AUS holds one word per user that fails: the uid (only with a running manager),

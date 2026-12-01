@@ -1,4 +1,4 @@
-//! The private group of the account (decision of the operator, 28.11.2026): the same rule as the holder, contract
+//! The private group of the account (decision of the orchestrator, 28.11.2026): the same rule as the holder, contract
 //! `rust/spec/halter/README.md`, point "Private Gruppe". The code below the head and the test cases are a verbatim copy of
 //! `private_gruppe`, `nss_nur_dateien` and `chmod_g_w` in `crates/halter/src/ablage.rs` (with their helpers): the rule
 //! belongs to three security crates, and no crate that they all use is one of them. A change goes into all three
@@ -11,7 +11,7 @@ fn zahl(feld: &str) -> Option<u32> {
         .flatten()
 }
 
-/// The private group of the account `uid` (decision of the operator, 28.11.2026), or `None`. Ubuntu gives an account
+/// The private group of the account `uid` (decision of the orchestrator, 28.11.2026), or `None`. Ubuntu gives an account
 /// with a group of its own the umask 002, so `~/.local` is often 0775; the group write is harmless only if nobody else
 /// is in that group. All three must hold: (a) the gid is the primary group (field 4) of the one entry of `uid` in
 /// `passwd`; (b) `group` has exactly one line with that gid, and it names no member but the account; (c) no other entry
@@ -94,7 +94,7 @@ fn gruppen_zeile(f: &[&str]) -> Option<u32> {
 const NSS_DATENBANKEN: [&str; 3] = ["passwd", "group", "initgroups"];
 
 /// `true` only when `/etc/nsswitch.conf` (the text `nsswitch`) takes `passwd` and `group`, and `initgroups` when it is
-/// named, from the files and systemd alone (decision of the operator, 28.11.2026): a source the program cannot read
+/// named, from the files and systemd alone (decision of the orchestrator, 28.11.2026): a source the program cannot read
 /// (`sss`, `ldap`, ...) could add a member, so the group is then not checkable. Strict: `passwd` and `group` stand
 /// exactly once, `initgroups` at most once; each names at least one source, and every word after the colon is `files`
 /// or `systemd` (an action in brackets, `compat` or an unknown word refuses). A comment starts at `#`.
@@ -122,7 +122,7 @@ pub fn nss_nur_dateien(nsswitch: &str) -> bool {
     anzahl[0] == 1 && anzahl[1] == 1 && anzahl[2] <= 1
 }
 
-/// The command that takes the group write from the folders `pfade` (decision of the operator, 28.11.2026): `chmod g-w`
+/// The command that takes the group write from the folders `pfade` (decision of the orchestrator, 28.11.2026): `chmod g-w`
 /// and each path, in single quotes when it is empty or holds another byte than a letter, a digit or one of `/._-`.
 #[must_use]
 pub fn chmod_g_w(pfade: &[String]) -> String {
@@ -151,7 +151,7 @@ mod tests {
                      dienst:x:999:999::/:/usr/sbin/nologin\n";
     const G: &str = "root:x:0:\nperson:x:1000:\nsudo:x:27:person,andere\ndienst:x:999:\n";
 
-    /// The decision of the operator of 28.11.2026: a private group of the account is found; each of (a), (b), (c) and
+    /// The decision of the orchestrator of 28.11.2026: a private group of the account is found; each of (a), (b), (c) and
     /// each strict reading alone refuses (every case changes one line of the good pair).
     #[test]
     fn private_gruppe_nur_wenn_alle_drei_gelten() {
@@ -256,7 +256,7 @@ mod tests {
         assert_eq!(private_gruppe("", G, 1000), None);
     }
 
-    /// The decision of the operator of 28.11.2026: only `files` and `systemd` for `passwd`, `group` and `initgroups`;
+    /// The decision of the orchestrator of 28.11.2026: only `files` and `systemd` for `passwd`, `group` and `initgroups`;
     /// every other source, an action, a missing or doubled line refuses.
     #[test]
     fn nss_nur_aus_den_dateien() {

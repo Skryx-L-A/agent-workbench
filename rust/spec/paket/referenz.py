@@ -599,7 +599,7 @@ def dienstkonfig(fall):
     "Aufruf Lauf starten"). `lauf.sitzungen` of kern.json is the same value as `sitzungen` of lauf.json (`laufkonfig`): the core service hands out no
     session id whose folder still exists there (a missing field is an error of the package). `lauf.marker_datei` is `<run>/werkbank-probelauf/marker.json` (the file of the
     trial run, only for it) and `lauf.marker_ordner` is `/var/lib/werkbank/z/<uid>` (the count folder, created by postinst); both fields belong to the package. `lauf.ziellisten` is the folder of the target lists of the sessions, `<zustand>/sitzungen` of lauf.json (`/var/lib/werkbank/<nutzer>/sitzungen`): the core service skips every session number whose `<ziellisten>/s-<n>.zielliste.json` exists. `lauf.laufzeit` is `laufzeit` of lauf.json (`/var/lib/werkbank/l/<uid>`). `lauf.bestand` is `/var/lib/werkbank/<nutzer>/dienst/bestand.json` (by the name like `lauf.einstellungen`; the folder `dienst` is made by postinst, the file only by the core service). `lauf.gespraeche` is `/var/lib/werkbank/<nutzer>/gespraeche` (by the name like `lauf.ziellisten`) and exactly `gespraeche` of lauf.json (`laufkonfig`): the core service counts `<gespraeche>/s-<n>` as taken; the folder is made by postinst, what lies in it only by werkbank-lauf. Both files carry `deflate` true: the bridge sends the value of the service as X-Deflate (contract bruecke, BR1).
-    The state of protection (decision of the operator, 27.11.2026) comes from `schutz` of the case (see `dienst_schutz`): up to three optional keys of `lauf`."""
+    The state of protection (decision of the orchestrator, 27.11.2026) comes from `schutz` of the case (see `dienst_schutz`): up to three optional keys of `lauf`."""
     nutzer, uid = fall.get("nutzer"), fall.get("uid")
     if not nutzer or not isinstance(uid, int) or uid < 0:
         return None
@@ -639,7 +639,7 @@ def dienst_heim_wert(text):
 
 
 def dienst_modellwahl(fall):
-    """`lauf.modellwahl` of kern.json (Entscheid des Betreibers, 29.11.2026; contract dienst, Nachtrag "Modellwahl beim Start", point 3): exactly
+    """`lauf.modellwahl` of kern.json (Entscheid des Orchestrators, 29.11.2026; contract dienst, Nachtrag "Modellwahl beim Start", point 3): exactly
     {"heim": <home>}, the home of `heim` of lauf.json. Returns (home or None, journal lines). `modellwahl` of the case: `lauf_json` (the text of
     /etc/werkbank/lauf.json after step 2a, None when the file is missing), `passwd_heim` (the home of the user in passwd, None without an entry),
     `ordner` (what lies at the home of lauf.json, or at the home of passwd when lauf.json has none: `ordner`, `verweis` (a symlink), `datei`, `fehlt`) and `eigner` (the uid of its owner). The home is taken
@@ -661,7 +661,7 @@ DATUM_FORM = re.compile(r"^[0-9]{4}-[0-1][0-9]-[0-3][0-9]$")
 
 
 def dienst_schutz(fall):
-    """The keys of the state of protection in `lauf` of kern.json (decision of the operator, 27.11.2026); each is only there when its own step measured it.
+    """The keys of the state of protection in `lauf` of kern.json (decision of the orchestrator, 27.11.2026); each is only there when its own step measured it.
     `schutz` of the case: `datum` (the day in UTC, YYYY-MM-DD), `halter_json` (step 2c wrote halter.json), `halter_einheit` (wb-halter.service lies in
     the package), `vorgabe_datei` (/etc/werkbank/vorgabe.json exists after step 2d) and `probelauf` (step 3: `gruen`, `geruest` without starter, or
     `scheitert`). Without `schutz` the file is the one of step 2b, without the keys. `lauf.halter_eingerichtet` = the date when halter.json and the unit;
@@ -1021,7 +1021,7 @@ COPILOT_SATZ = {
 }
 # Nachtrag Halter: the file of the former target /var/lib/werkbank/<nutzer>/copilot.schluessel is still there (field `copilot_alt` of the `lage`).
 COPILOT_ALTER_ORT = "pruef.copilot_alter_ort: Am frueheren Ort liegt noch eine Anmeldedatei der Copilot CLI; sie wird nicht mehr gelesen und muss weg."
-# Nachtrag 1 zum Entscheid des Betreibers, 28.11.2026: je Ebene über geheim, die für eine Gruppe schreibbar ist, die nicht die private Gruppe
+# Nachtrag 1 zum Entscheid des Orchestrators, 28.11.2026: je Ebene über geheim, die für eine Gruppe schreibbar ist, die nicht die private Gruppe
 # ist (Feld `copilot_gruppe` der `lage`), ein Hinweis mit der Abhilfe; der Pfad steht wie in `chmod_g_w` der Crates.
 HINWEIS_COPILOT_GRUPPE = "pruef.hinweis_copilot_gruppe: Die Gruppe ist nicht als private Gruppe pruefbar. Abhilfe:"
 
@@ -1049,7 +1049,7 @@ ROLLENPROGRAMM_SATZ = {
     "modus": "pruef.rollenprogramm_modus: Das Rollenprogramm /usr/lib/werkbank/werkbank-modellweg hat nicht root:wb-bruecke mit Modus 2755.",
     "nicht_pruefbar": "pruef.rollenprogramm_nicht_pruefbar: Das Rollenprogramm war nicht pruefbar.",
 }
-# Entscheid des Betreibers, 28.11.2026: die Kette des Halters nach dem Journal des jüngsten Aufrufs (InvocationID) von wb-halter.service.
+# Entscheid des Orchestrators, 28.11.2026: die Kette des Halters nach dem Journal des jüngsten Aufrufs (InvocationID) von wb-halter.service.
 # Lagefeld optional (fehlt es, gilt `ok`); die Zeile steht nach der des Rollenprogramms, noch in der Prüfung `dienste`.
 HALTER_KETTE_SATZ = {
     "rechte": "pruef.halter_kette_rechte: Der Halter startete nicht, weil er seine Kette nicht schreiben kann (halter.kette_rechte); "
@@ -1058,7 +1058,7 @@ HALTER_KETTE_SATZ = {
               "Ablehnungen fehlen in der Kette.",
     "nicht_pruefbar": "pruef.halter_kette_nicht_pruefbar: Das Journal des Halters war nicht pruefbar.",
 }
-# Entscheid des Betreibers, 28.11.2026: „Neustart nötig“, nach der Kette des Halters, Teil der Prüfung `dienste`.
+# Entscheid des Orchestrators, 28.11.2026: „Neustart nötig“, nach der Kette des Halters, Teil der Prüfung `dienste`.
 NEUSTART_SATZ = {
     "noetig": "pruef.neustart_noetig: Ein Dienst der Werkbank laeuft noch mit dem Programm von vor dem Upgrade; Neustart noetig.",
     "nicht_pruefbar": "pruef.neustart_nicht_pruefbar: Ob ein Dienst der Werkbank neu starten muss, war nicht pruefbar.",

@@ -237,7 +237,7 @@ fall_manifest("pflichtdatei-linux-ordnermarke-andere-art", "der Befehl `werkbank
 fall_manifest("pflichtdatei-linux-ca-zulassung", "der Befehl `werkbank-ca-zulassung` fehlt (Pflichtdatei seit der Entscheidung vom 21.11.2026)", linux(ohne_datei("usr/bin/werkbank-ca-zulassung")), "pflichtdatei_fehlt")
 fall_manifest("pflichtdatei-linux-ca-zulassung-andere-art", "der Befehl `werkbank-ca-zulassung` ist als `daten` eingetragen: eine Pflichtdatei mit anderer `art` gilt als fehlend",
               linux(lambda o: [d.update(art="daten") for d in o["dateien"] if d["pfad"] == "usr/bin/werkbank-ca-zulassung"]), "pflichtdatei_fehlt")
-fall_manifest("pflichtdatei-linux-gateway", "der Befehl `werkbank-gateway` fehlt (Pflichtdatei, Entscheid des Betreibers, 29.11.2026)", linux(ohne_datei("usr/bin/werkbank-gateway")), "pflichtdatei_fehlt")
+fall_manifest("pflichtdatei-linux-gateway", "der Befehl `werkbank-gateway` fehlt (Pflichtdatei, Entscheid des Orchestrators, 29.11.2026)", linux(ohne_datei("usr/bin/werkbank-gateway")), "pflichtdatei_fehlt")
 fall_manifest("pflichtdatei-linux-gateway-andere-art", "der Befehl `werkbank-gateway` ist als `daten` eingetragen: eine Pflichtdatei mit anderer `art` gilt als fehlend",
               linux(lambda o: [d.update(art="daten") for d in o["dateien"] if d["pfad"] == "usr/bin/werkbank-gateway"]), "pflichtdatei_fehlt")
 fall_manifest("pflichtdatei-linux-suche", "die Suche (`rangkern`) fehlt", linux(ohne_datei("usr/lib/werkbank/rangkern")), "pflichtdatei_fehlt")
@@ -995,7 +995,7 @@ fall_pruef("linux-dienst-bruecke-und-halter-reihenfolge", "Nachtrag Halter: Brü
                 "pruef.dienst_fehlgeschlagen: Der Dienst wb-halter.service ist fehlgeschlagen."]), halter_einheit("fehlgeschlagen", "inaktiv"))
 fall_pruef("linux-copilot-ablage", "Nachtrag Halter: eine Ebene der Ablage ist ein Verweis oder geheim/ ist nicht 0700; die Zeile nennt keinen Pfad", 1,
            rot(["pruef.copilot_ablage: Die Ablage des Halters hat falsche Rechte, einen falschen Eigentuemer oder einen Verweis."]), lx(lambda o: o.update(copilot="ablage")))
-# Nachtrag 1 zum Entscheid des Betreibers (28.11.2026): je Ebene, die für eine nicht private Gruppe schreibbar ist, ein Hinweis mit chmod g-w und dem
+# Nachtrag 1 zum Entscheid des Orchestrators (28.11.2026): je Ebene, die für eine nicht private Gruppe schreibbar ist, ein Hinweis mit chmod g-w und dem
 # Pfad; die Hinweise zählen nicht in pruef.rot und stehen vor den anderen Hinweisen.
 ABLAGE_SATZ = "pruef.copilot_ablage: Die Ablage des Halters hat falsche Rechte, einen falschen Eigentuemer oder einen Verweis."
 GRUPPE_HINWEIS = "pruef.hinweis_copilot_gruppe: Die Gruppe ist nicht als private Gruppe pruefbar. Abhilfe: chmod g-w "
@@ -1033,7 +1033,7 @@ fall_pruef("linux-rolle-ohne-root-nicht-pruefbar-mit-hinweis", "Nachtrag Rolle a
            [RG["nicht_pruefbar"], HINWEIS_SUDO, "pruef.rot: 1 Befunde."], lx(lambda o: o.update(ohne_root=True, rollengruppe="nicht_pruefbar")))
 fall_pruef("linux-rolle-vor-entfernen-still", "Nachtrag Rolle aus der Gruppe: `prerm` sagt zu Gruppe und Programm nichts", 0, [],
            lx(lambda o: o.update(schluessel="fehlt", copilot="fehlt", rollengruppe="mitglied", rollenprogramm="modus")), aufruf=["--vor-entfernen"])
-# Entscheid des Betreibers, 28.11.2026: die Kette des Halters nach seinem Journal, Teil der Prüfung `dienste`, nach dem Rollenprogramm.
+# Entscheid des Orchestrators, 28.11.2026: die Kette des Halters nach seinem Journal, Teil der Prüfung `dienste`, nach dem Rollenprogramm.
 HK = {"rechte": "pruef.halter_kette_rechte: Der Halter startete nicht, weil er seine Kette nicht schreiben kann (halter.kette_rechte); "
                 "Ordner halter/protokoll pruefen.",
       "fehler": "pruef.halter_kette_fehler: Der Halter konnte Zeilen seiner Kette nicht schreiben (halter.kette_fehler im Journal); "
@@ -1052,7 +1052,7 @@ fall_pruef("linux-halter-kette-ohne-root-mit-hinweis", "Entscheid 28.11.2026: oh
            [HK["nicht_pruefbar"], HINWEIS_SUDO, "pruef.rot: 1 Befunde."], lx(lambda o: o.update(ohne_root=True, halter_kette="nicht_pruefbar")))
 fall_pruef("linux-halter-kette-vor-entfernen-still", "Entscheid 28.11.2026: `prerm` sagt zur Kette nichts", 0, [],
            lx(lambda o: o.update(schluessel="fehlt", copilot="fehlt", halter_kette="fehler")), aufruf=["--vor-entfernen"])
-# Entscheid des Betreibers, 28.11.2026: „Neustart nötig“ nach einem Upgrade, Teil der Prüfung `dienste`, nach der Kette des Halters.
+# Entscheid des Orchestrators, 28.11.2026: „Neustart nötig“ nach einem Upgrade, Teil der Prüfung `dienste`, nach der Kette des Halters.
 NS = {"noetig": "pruef.neustart_noetig: Ein Dienst der Werkbank laeuft noch mit dem Programm von vor dem Upgrade; Neustart noetig.",
       "nicht_pruefbar": "pruef.neustart_nicht_pruefbar: Ob ein Dienst der Werkbank neu starten muss, war nicht pruefbar."}
 for z in ("noetig", "nicht_pruefbar"):
@@ -1595,7 +1595,7 @@ fall_dienst("bestand-folgt-dem-nutzernamen", "`lauf.bestand` ist die Datei der S
 
 fall_dienst("gespraeche-folgt-dem-nutzernamen", "`lauf.gespraeche` ist der Ordner der Gespräche: der Zustandsordner des Nutzers (nach dem Namen, nicht nach der uid) plus /gespraeche, genau `gespraeche` von lauf.json; er liegt nicht in `lauf.sitzungen`, `lauf.ziellisten` oder `lauf.bestand`", nutzer="anna-b", uid=77)
 
-# State of protection (decision of the operator, 27.11.2026): three optional keys of `lauf`, each only when its own step measured it
+# State of protection (decision of the orchestrator, 27.11.2026): three optional keys of `lauf`, each only when its own step measured it
 SCHUTZ = {"datum": "2026-11-27", "probelauf": "gruen", "halter_json": True, "halter_einheit": True, "vorgabe_datei": True}
 fall_dienst("schutz-alles", "grüner Probelauf in Schritt 3, halter.json aus Schritt 2c mit der Einheit im Paket, die Datei der Firma aus Schritt 2d: alle drei Schlüssel, die Daten in UTC als YYYY-MM-DD",
             schutz=SCHUTZ)
@@ -1641,7 +1641,7 @@ fall_dienst("admin-groesse-doppelt-zweiter-ohne-treffer", "der Schlüssel groess
             vorher_kern='{"lauf":{"groesse":[100,30],"x":{"groesse":"90x20"}}}')
 fall_dienst("admin-port-null-bleibt", "port 0 (das System wählt) ist ein gültiger Wert und bleibt", vorher_bruecke='{"port":0}')
 
-# Model choice at the start (Entscheid des Betreibers, 29.11.2026): `lauf.modellwahl` is exactly {"heim": <home of lauf.json>}, only for a valid home
+# Model choice at the start (Entscheid des Orchestrators, 29.11.2026): `lauf.modellwahl` is exactly {"heim": <home of lauf.json>}, only for a valid home
 MW_HEIM = "/heim/beispiel/nutzer1"
 MW_LAUF = json.dumps(_ref.laufkonfig({"nutzer": "nutzer1", "uid": 1000, "heim": MW_HEIM, "harness": {}}), separators=(",", ":")) + "\n"
 MW = {"lauf_json": MW_LAUF, "passwd_heim": MW_HEIM, "ordner": "ordner", "eigner": 1000}
@@ -2147,7 +2147,7 @@ fall_neustart("remove-ohne-sudo", "remove ohne SUDO_USER: dieselben Nutzer wie m
               skript="prerm", argumente=("remove",))
 
 # ------------------------------------------------------------------------------------------ Sammeln: Neustart nötig und Kette des Halters
-# Entscheid des Betreibers, 28.11.2026 (Form 3 und Nachtrag 1): was `werkbank-pruefen` aus den Antworten des Rechners liest.
+# Entscheid des Orchestrators, 28.11.2026 (Form 3 und Nachtrag 1): was `werkbank-pruefen` aus den Antworten des Rechners liest.
 
 
 def einheit(name, aktiv=True, zeigen=True, datei=True, exe="gleich", start="nach"):

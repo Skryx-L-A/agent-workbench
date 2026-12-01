@@ -32,7 +32,7 @@ NEUTRAL = {"copilot": "none", "pi": "off"}
 STUFEN_HALTER = ["none", "low", "medium", "high", "xhigh", "max"]
 DENKEN = {"pi": ["off", "minimal", "low", "medium", "high"], "opencode": ["low", "medium", "high"]}
 OHNE_DENKEN = {"pi": ["off"], "opencode": []}
-STATUS_NICHT_BERECHTIGT = (401, 403)  # die letzte Antwort auf GET /models; Entscheid des Betreibers, 29.11.2026
+STATUS_NICHT_BERECHTIGT = (401, 403)  # die letzte Antwort auf GET /models; Entscheid des Orchestrators, 29.11.2026
 QUELLEN = {"copilot": {"halter-get-models"}, "pi": {"lokal-v1-models", "lokal-api-tags"},
            "opencode": {"lokal-v1-models", "lokal-api-tags"}}
 GRUENDE = {
@@ -208,7 +208,7 @@ def traegt(e):
 
 
 def fuehrt_auto(modell):
-    """`auto` als eigenes Glied, in jeder Schreibweise; Glieder trennt TRENNER (Entscheid des Betreibers, 29.11.2026)."""
+    """`auto` als eigenes Glied, in jeder Schreibweise; Glieder trennt TRENNER (Entscheid des Orchestrators, 29.11.2026)."""
     return any(t.lower() == "auto" for t in TRENNER.split(modell))
 
 

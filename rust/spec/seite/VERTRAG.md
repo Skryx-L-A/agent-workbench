@@ -636,7 +636,7 @@ Attrappe passt das Feld auch ohne Scrollen in den Blick.
 
 ## Nachtrag 29.11.2026: Kein `auto` im Feld „Modell“ (SE6.4)
 
-Grundlage: Entscheid des Betreibers vom 29.11.2026, kein Modellname mit `auto` als eigenem Glied ist je wählbar; Vertrag `dienst`,
+Grundlage: Entscheid des Orchestrators vom 29.11.2026, kein Modellname mit `auto` als eigenem Glied ist je wählbar; Vertrag `dienst`,
 „Nachtrag: Kein Modell mit `auto` als Glied und wählbare Modelle in der `Startwahl` (29.11.2026)“, Punkt 3 (Feld `modelle`); Vertrag 1,
 Abschnitt „Modell `auto`“ („Fehlt `modell` an der Cloud-Route, füllt die Seite nicht `auto` ein“). Dieser Nachtrag ändert SE6.4; sonst gilt
 alles unverändert.
@@ -666,7 +666,7 @@ alles unverändert.
 
 ## Nachtrag 29.11.2026: „Nicht gestartet“ und der Fuß des Fensters bei Handybreite
 
-Grundlage: Entscheid des Betreibers vom 29.11.2026: Lehnt die Seite selbst ab, steht im Fehlerfeld nicht „Abgelehnt“, sondern „Nicht gestartet“
+Grundlage: Entscheid des Orchestrators vom 29.11.2026: Lehnt die Seite selbst ab, steht im Fehlerfeld nicht „Abgelehnt“, sondern „Nicht gestartet“
 und der Grund; „Abgelehnt“ bleibt für Antworten des Dienstes. Dazu der Befund, dass bei 375 px im Fuß des Fensters „Sitzungen“ die Texte von
 „Beenden“, „Fortsetzen“ und „Schließen“ aus ihren Knöpfen ragen und ohne Lücke aneinanderstoßen. Dieser Nachtrag ändert SE3 Punkt 3, den Nachtrag
 „Kein `auto` im Feld „Modell“ (SE6.4)“ Punkt 2 und B68, B71 in `rust/spec/VERTRAEGE.md`; sonst gilt alles unverändert.
@@ -703,7 +703,7 @@ und der Grund; „Abgelehnt“ bleibt für Antworten des Dienstes. Dazu der Befu
 | Antwort des Dienstes (422, Rahmen 0x07) | „Abgelehnt“ | `Abgelehnt: <Text>` (unverändert) |
 | Absenden ohne wählbares Modell | „Nicht gestartet“ | `Nicht gestartet: Für diese Route ist gerade kein Modell wählbar` |
 
-**Geänderter Fall** (Grund: Entscheid des Betreibers vom 29.11.2026, eigene Ablehnung heißt „Nicht gestartet“):
+**Geänderter Fall** (Grund: Entscheid des Orchestrators vom 29.11.2026, eigene Ablehnung heißt „Nicht gestartet“):
 
 - `se6_kein_modell_sendet_nichts`, Schritt 13 (`Ansagen`): alt `["Für diese Route ist gerade kein Modell wählbar"]`, neu
   `["Nicht gestartet: Für diese Route ist gerade kein Modell wählbar"]`. Neu ist Schritt 17 (`Testid` `fehler-marke` mit dem Text „Nicht gestartet“);
@@ -729,7 +729,7 @@ dort kein Dienst einen Start ablehnt; „Nicht gestartet“ wäre bei `netz` wom
 
 ## Nachtrag 29.11.2026: „Keine Antwort“
 
-Grundlage: Entscheid des Betreibers vom 29.11.2026 zum offenen Punkt 11: Bei einem Netzfehler beim Start (`netz`, Status 0), bei `http_<n>` und beim
+Grundlage: Entscheid des Orchestrators vom 29.11.2026 zum offenen Punkt 11: Bei einem Netzfehler beim Start (`netz`, Status 0), bei `http_<n>` und beim
 Rahmen 0x08 steht im Fehlerfeld weder „Abgelehnt“ noch „Nicht gestartet“, denn niemand hat abgelehnt. Dort steht „Keine Antwort“ mit dem Satz, dass
 die Liste der Sitzungen zeigt, ob der Start ankam. Dieser Nachtrag ändert SE3 Punkt 3, SE7 Punkt 5, Punkt 1 und 3 des Nachtrags „Nicht gestartet“
 und B71 in `rust/spec/VERTRAEGE.md`; sonst gilt alles unverändert. Der offene Punkt 11 ist damit entschieden.
@@ -765,7 +765,7 @@ und B71 in `rust/spec/VERTRAEGE.md`; sonst gilt alles unverändert. Der offene P
 **Läufer.** Ein Eintrag `{"status": 0}` in `starten` bricht die Verbindung von `POST /starten` ohne Antwort ab; die Seite sieht einen Netzfehler.
 Der Start zählt in `Starts`, weil er den Dienst erreicht hat.
 
-**Geänderter Fall** (Grund: Entscheid des Betreibers vom 29.11.2026, der Rahmen 0x08 heißt „Keine Antwort“):
+**Geänderter Fall** (Grund: Entscheid des Orchestrators vom 29.11.2026, der Rahmen 0x08 heißt „Keine Antwort“):
 
 - `se3_fehler_rahmen`: Schritt 7 (`Testid` `fehler-text`) alt „Verbindung mit Fehler beendet“, neu „Ob der Start ankam, zeigt die Liste der
   Sitzungen.“. Neu sind Schritt 8 (`Testid` `fehler-marke` „Keine Antwort“), Schritt 9 (`Ansagen` `["Keine Antwort: Ob der Start ankam, zeigt die

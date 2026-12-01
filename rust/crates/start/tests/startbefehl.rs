@@ -58,7 +58,7 @@ fn faelle() -> Vec<(String, Value, Value)> {
 fn the_argument_list_of_copilot_matches_every_program_case_that_states_it() {
     let mut geprueft = 0;
     let mut mit_werkzeugen = 0;
-    // contract 1, "Sperre auto" (decision of the operator, 29.11.2026): no program case that starts a harness (`exec`) has
+    // contract 1, "Sperre auto" (decision of the orchestrator, 29.11.2026): no program case that starts a harness (`exec`) has
     // a model with auto as a part of its own, of any harness and any version; such a start ends with lauf.modell_auto
     let mit_auto: Vec<String> = faelle()
         .into_iter()

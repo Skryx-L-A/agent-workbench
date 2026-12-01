@@ -244,7 +244,7 @@ fn glieder(teil: &str) -> Vec<String> {
 }
 
 /// A name that carries `auto` as a part of its own is never waehlbar; a part is the text between two separators (decision of
-/// the operator, 29.11.2026). `autopilot` and `gpt-auton` stay possible. The names are those of `glieder.json` of the
+/// the orchestrator, 29.11.2026). `autopilot` and `gpt-auton` stay possible. The names are those of `glieder.json` of the
 /// contract, which the window checks against its own version of the rule as well.
 #[test]
 fn a_name_with_auto_as_a_part_is_never_waehlbar() {
@@ -943,7 +943,7 @@ mod datei_regel {
         )
     }
 
-    /// The list of the target of the route (decision of the operator, 29.11.2026): one route target reads its file, also
+    /// The list of the target of the route (decision of the orchestrator, 29.11.2026): one route target reads its file, also
     /// one `nicht_geprueft`; never the old shared file. With two targets the one list `gemessen` within 24 h counts; none
     /// or two give "nicht geprueft".
     #[test]
@@ -1099,7 +1099,7 @@ mod datei_regel {
         let _ = std::fs::remove_dir_all(&h);
     }
 
-    /// The route `copilot` of the first-start profile carries no fixed model (decision of the operator, 29.11.2026): the
+    /// The route `copilot` of the first-start profile carries no fixed model (decision of the orchestrator, 29.11.2026): the
     /// choice of way (b) takes the first waehlbar entry of the list as the account allows it, never `auto`. With the fixed
     /// model `gpt-6-luna` of before, a list that blocks it chose nothing.
     #[test]
@@ -1408,7 +1408,7 @@ mod messung {
     }
 }
 
-/// The key of the route at a server that asks for it (decision of the operator, 29.11.2026). Only a marker value, never a
+/// The key of the route at a server that asks for it (decision of the orchestrator, 29.11.2026). Only a marker value, never a
 /// real key.
 #[cfg(unix)]
 mod mit_schluessel {

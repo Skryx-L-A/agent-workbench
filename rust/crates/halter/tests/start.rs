@@ -373,7 +373,7 @@ fn schritt_3_ablage_ist_78_und_legt_fehlendes_an() {
     assert_eq!(beenden(kind), 0);
 }
 
-/// Chain fail closed (decision of the operator, 28.11.2026): a missing folder `protokoll` is made with 0700 and the holder
+/// Chain fail closed (decision of the orchestrator, 28.11.2026): a missing folder `protokoll` is made with 0700 and the holder
 /// starts; every other state ends the start with 78 `halter.kette_rechte` and no socket: a folder that cannot be made,
 /// a file, a link, the modes 0750, 0770 and 0755, a folder the holder cannot write in, a chain file it cannot write and
 /// a chain file that is a link. Another owner no test can make; `start::tests::regel_der_kette` holds that rule.
@@ -468,7 +468,7 @@ fn schritt_3_kette_fail_closed() {
     assert_eq!(beenden(kind), 0);
 }
 
-/// The decision of the operator of 28.11.2026 in the program: under umask 002 the levels above `geheim` are 0775 with
+/// The decision of the orchestrator of 28.11.2026 in the program: under umask 002 the levels above `geheim` are 0775 with
 /// the private group of the person; the holder starts. A second member of that group in the file of the groups, or a
 /// second account with it as primary group, gives 78 `halter.ablage_rechte`, as does o+w at a level.
 #[test]

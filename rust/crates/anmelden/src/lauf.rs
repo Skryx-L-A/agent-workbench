@@ -435,7 +435,7 @@ pub fn ablage_suchen(heim: &Path) -> Option<OwnedFd> {
 }
 
 /// A level of the store (or the home): owned by `uid`, never writable by others, writable by its group only if that
-/// group (`st_gid`) is `gruppe`, the private group of the account (decision of the operator, 28.11.2026); `geheim` has
+/// group (`st_gid`) is `gruppe`, the private group of the account (decision of the orchestrator, 28.11.2026); `geheim` has
 /// exactly 0700.
 fn ebene_pruefen(fd: &OwnedFd, uid: u32, gruppe: Option<u32>, geheim: bool) -> Result<(), Fehler> {
     let st = rustix::fs::fstat(fd).map_err(|_| Fehler::ZielNichtSchreibbar)?;
@@ -448,7 +448,7 @@ fn ebene_pruefen(fd: &OwnedFd, uid: u32, gruppe: Option<u32>, geheim: bool) -> R
     }
 }
 
-/// The home and the levels above `geheim` that are writable for a group that is not `gruppe` (decision of the operator,
+/// The home and the levels above `geheim` that are writable for a group that is not `gruppe` (decision of the orchestrator,
 /// 28.11.2026), as paths for the remedy `chmod g-w`: folders of `uid`, not writable for others, with g+w and another gid.
 /// The walk opens level after level like [`ziel_oeffnen`] without following a link, makes nothing and stops at a level
 /// it cannot open.

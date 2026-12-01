@@ -168,10 +168,12 @@ fn erst_die_zeilen_dann_zustand_und_antwort() {
         LADEN + 1,
     ));
     assert_eq!(r["ergebnis"], "gestartet");
-    // the month file of the event by its name: the folder also holds the anchor file
+    // the month file of the event by its name: the folder also holds the anchor file. The time of the lines is the
+    // effective time of the state (never before the load time, which is the clock now), not the time of the event,
+    // so the month comes from the state and the test holds in every month.
     let datei = k
         .protokoll
-        .join(formate::kette::abschnitt("stelle", LADEN + 1).expect("name"));
+        .join(formate::kette::abschnitt("stelle", s.zustand.zeit_max()).expect("name"));
     let erste = fs::read_to_string(&datei).expect("read");
     assert!(erste.contains("sitzung.gestartet"));
     // a second writer changes the chain: every event with lines fails closed, the state stays

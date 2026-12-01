@@ -1,4 +1,4 @@
-//! The key of a local route for the measurement (contract `modellwahl`, section 3; decision of the operator, 29.11.2026):
+//! The key of a local route for the measurement (contract `modellwahl`, section 3; decision of the orchestrator, 29.11.2026):
 //! the same file and the same rule as the model path (contract 8, section 5.2), read only when the server asked for a key.
 //! The file is opened with `O_NOFOLLOW`; it must be a regular file of the own user with mode exactly 0600 and hold one
 //! line of printable ASCII. The key has no `Debug` and no `Display`, and every buffer that held it is zeroed.

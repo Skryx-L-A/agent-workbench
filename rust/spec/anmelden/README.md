@@ -51,7 +51,7 @@ Regeln für die Ablage (Schritt 3 und 3b Schritt 6):
 - Das Heim und jede vorhandene Ebene ist ein Ordner, kein Verweis, gehört der eigenen Nutzerkennung und ist für andere nie
   schreibbar. Für die Gruppe schreibbar darf eine Ebene über `geheim` (und das Heim) nur sein, wenn ihre Gruppe (gid aus `fstat`)
   die private Gruppe der eigenen Kennung ist. `geheim` hat genau den Modus 0700. alt: „für Gruppe und andere nicht schreibbar“.
-- **Private Gruppe (Entscheid des Betreibers, 28.11.2026):** dieselbe Regel wie im Halter-Vertrag (`rust/spec/halter/README.md`,
+- **Private Gruppe (Entscheid des Orchestrators, 28.11.2026):** dieselbe Regel wie im Halter-Vertrag (`rust/spec/halter/README.md`,
   Punkt „Private Gruppe“). Die Gruppe ist privat, wenn alle drei Bedingungen zutreffen: (a) die gid ist die Hauptgruppe (Feld 4)
   des einen Eintrags der eigenen uid in `/etc/passwd`; (b) `/etc/group` hat genau eine Zeile mit dieser gid, und sie nennt kein
   Mitglied außer der eigenen Kennung; (c) kein anderer Eintrag in `/etc/passwd` hat diese gid als Hauptgruppe. Der Befehl liest
@@ -64,7 +64,7 @@ Regeln für die Ablage (Schritt 3 und 3b Schritt 6):
   trägt `werkbank-pruefen`. Grund der Kopie: Die drei Sicherheits-Crates haben kein gemeinsames Crate, das selbst ein
   Sicherheits-Crate des Mutantentors ist. Die Prüfnaht `WB_ANMELDEN_GROUP` (nur Testbau, nur mit `WB_TESTUMGEBUNG=1`) ersetzt
   `/etc/group` wie `WB_ANMELDEN_PASSWD` die Datei `/etc/passwd`.
-- **Quellen der Namensdienste (Nachtrag 1 zum Entscheid des Betreibers, 28.11.2026):** Was der Befehl nicht sieht, darf nicht
+- **Quellen der Namensdienste (Nachtrag 1 zum Entscheid des Orchestrators, 28.11.2026):** Was der Befehl nicht sieht, darf nicht
   zur Annahme einer privaten Gruppe führen (LDAP oder sssd auf Firmenrechnern). Der Befehl liest `/etc/nsswitch.conf` streng wie
   der Halter (`nss_nur_dateien`): Die Zeilen `passwd:` und `group:` stehen genau einmal, `initgroups:` höchstens einmal, jede nennt
   mindestens eine Quelle, und jede Quelle ist `files` oder `systemd`. Eine andere Quelle (`sss`, `ldap`, `nis`, `compat`), eine
@@ -370,7 +370,7 @@ der Code folgte).
 Felder eines Falls: `beschreibung`; `args` (Argumente des Befehls); `attrappe` (`erfolg`: die gemessene Form der CLI 1.0.88, `abbruch`, `ohne-config`, `config-ohne-feld`,
 `zwei-tokens`, `config-defekt`, `alte-form`: die frühere Annahme `copilot_tokens`, `haengt`, `fehlt`); `token` (`praefix`, `fuell`, `laenge`: Text = Präfix und das Füllzeichen, aufgefüllt auf
 die Länge; kein Token steht als Text in einer Datei); `ziel` (`frei`, `datei-da`, `ordner-fehlt`, `schreibgeschuetzt`, und seit dem
-Nachtrag Halter `heim-fehlt`, `ebene-verweis`, `ebene-geteilt`, `alte-datei`, seit dem Entscheid des Betreibers vom 28.11.2026
+Nachtrag Halter `heim-fehlt`, `ebene-verweis`, `ebene-geteilt`, `alte-datei`, seit dem Entscheid des Orchestrators vom 28.11.2026
 `ebene-privat`, `ebene-privat-mitglied`, `ebene-privat-sss` und `ebene-privat-ohne-nss`; Bedeutung unter „Ziel der Fälle“);
 `echtes_heim` (`leer`, `config-mit-token`, `config-defekt`); `bundtool` (`keins`, `leer`, `gefunden`); `wegwerf_wurzel` (`ok`, `fehlt`);
 `signal` (`null`, `INT`, `TERM`, `HUP`); `reste` (`keine`, `tot`, `lebend`, `verweis`, `nicht-loeschbar`: Inhalt der Wurzel des Wegwerf-Heims vor dem Lauf,

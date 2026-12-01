@@ -5,7 +5,7 @@
 # NO NoNewPrivileges=yes here (and no option that implies it, such as RestrictAddressFamilies or SystemCallFilter): under that flag AppArmor refuses the
 # profile change of the fixed starter to bwrap ("no new privs"), and no session starts. The enclosure sets NoNewPrivs for the harness itself (bwrap).
 # The build refuses a core unit that has it (contract rust/spec/paket, "Dienste"); do not add it again.
-# Type=notify (decision of the operator, 28.11.2026): the service sends READY=1 right after it has bound dienst.sock, so `systemctl start` of this
+# Type=notify (decision of the orchestrator, 28.11.2026): the service sends READY=1 right after it has bound dienst.sock, so `systemctl start` of this
 # unit returns only when the socket listens, and the bridge (After=) starts only then. With Type=simple the bridge could call the socket before
 # the bind and answer 502 at once. NotifyAccess=main: only wb-dienst itself may report, never a session below it. TimeoutStartSec=10: the start
 # before the bind reads only files (start file, rights, Bestand); 10 s is the time the bridge waits for the service, and it stays below the

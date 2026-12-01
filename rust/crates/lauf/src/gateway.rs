@@ -1,5 +1,5 @@
 //! The command of the admin `werkbank-gateway` (contract paket, section "werkbank-gateway"; contract 2, section "Vorgabe der
-//! Firma"; decision of the operator, 29.11.2026).
+//! Firma"; decision of the orchestrator, 29.11.2026).
 //!
 //! The address of the gateway of the firm is a matter of the admin. `setzen` writes `ziel` (and `modell`, when given) of the
 //! route `lokal` into the default of the firm (`/etc/werkbank/vorgabe.json`) and into the working copy of the user (the
@@ -17,12 +17,12 @@
 //! `fsync`) and reaches its name by `renameat` relative to that folder. No step opens a path text that the user could
 //! redirect. The default is written first, the working copy second; when the second fails, the old default comes back.
 //!
-//! `raeumen` (postinst after step 2d, only at an upgrade; decision of the operator, 29.11.2026) takes the old fixed model
+//! `raeumen` (postinst after step 2d, only at an upgrade; decision of the orchestrator, 29.11.2026) takes the old fixed model
 //! [`ALTMODELL`] of the route [`ALT_ROUTE`] out of the working copy, the same way: only when the default carries no model
 //! on that route and the copy carries exactly the old value of the package; any other model stays. Only the bytes of that
 //! one field (with the comma before it) go.
 //!
-//! Two calls of `setzen`, `erneuern` or `raeumen` exclude each other (decision of the operator, 29.11.2026): each takes an exclusive
+//! Two calls of `setzen`, `erneuern` or `raeumen` exclude each other (decision of the orchestrator, 29.11.2026): each takes an exclusive
 //! `flock` on [`SPERRE`] before it reads a file, and holds it until its last write. The second call waits at most
 //! [`FRIST`] and then ends with [`Code::Belegt`] without writing. `zeigen` takes no lock: each file is replaced atomically,
 //! so it reads either the old or the new state of a file.
@@ -51,7 +51,7 @@ pub const ROUTE: &str = "lokal";
 /// The folder of the data of the package (contract paket): the folder of the user is `<DATEN>/<nutzer>`.
 pub const DATEN: &str = "/var/lib/werkbank";
 
-/// The route whose old fixed model `raeumen` takes out of the working copy (decision of the operator, 29.11.2026).
+/// The route whose old fixed model `raeumen` takes out of the working copy (decision of the orchestrator, 29.11.2026).
 pub const ALT_ROUTE: &str = "copilot";
 
 /// The fixed model that the first-start profile of the old package gave the route [`ALT_ROUTE`].
@@ -650,7 +650,7 @@ fn ohne_modell_ersetzt(vorlage: &[u8], ziel: &str) -> Option<Vec<u8>> {
     }
 }
 
-/// The new working copy without the old fixed model, or `None` when the situation is another one (decision of the operator,
+/// The new working copy without the old fixed model, or `None` when the situation is another one (decision of the orchestrator,
 /// 29.11.2026). Only when the route [`ALT_ROUTE`] of the default carries no `modell` and that of the working copy carries
 /// exactly [`ALTMODELL`]: then only this field goes, and the new copy must pass the check of `lauf` against the default.
 /// Any other model stays, someone set it.
@@ -1000,7 +1000,7 @@ pub enum Geraeumt {
     Belassen,
 }
 
-/// The command `raeumen` (postinst after step 2d, only at an upgrade; decision of the operator, 29.11.2026): takes the old
+/// The command `raeumen` (postinst after step 2d, only at an upgrade; decision of the orchestrator, 29.11.2026): takes the old
 /// fixed model of the route [`ALT_ROUTE`] out of the working copy of the user of `lauf.json` ([`ohne_altmodell`]). Under the
 /// lock of `setzen` ([`sperren`]), through descriptors, with owner, group and mode of the old file. The caller checks root
 /// first.

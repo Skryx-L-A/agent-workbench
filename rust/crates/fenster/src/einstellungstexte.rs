@@ -128,7 +128,7 @@ pub mod werte {
 }
 
 /// The information on the page of supervision: the measured state of the protection layers with its date, read only,
-/// never "on" or "running" (decision of the operator, 27.11.2026).
+/// never "on" or "running" (decision of the orchestrator, 27.11.2026).
 pub mod schutz {
     use ansicht::woerter as w;
     /// The heading of the group.
@@ -154,7 +154,7 @@ pub mod schutz {
 }
 
 /// The effective deadline of a release for each MCP server, read only (`regelebenen` 15.1.2): one table like in the
-/// browser view, one row per server, each deadline with its origin (decision of the operator, 28.11.2026).
+/// browser view, one row per server, each deadline with its origin (decision of the orchestrator, 28.11.2026).
 pub mod server {
     use ansicht::woerter as w;
     /// The heading of the table.

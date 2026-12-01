@@ -286,7 +286,7 @@ fn modellliste_legen(w: &Welt, m: &Value) {
             .and_then(Value::as_str)
             .map_or(vorgabe, |t| u32::from_str_radix(t, 8).expect("octal"))
     };
-    // the list of the one bound target of the route of the cases (decision of the operator, 29.11.2026: one list per target)
+    // the list of the one bound target of the route of the cases (decision of the orchestrator, 29.11.2026: one list per target)
     let pfad = modellwahl::datei::copilot_pfad(&w.heim, "api.cloud.example").expect("name");
     let ordner = pfad.parent().expect("folder");
     fs::create_dir_all(ordner).expect("folder");

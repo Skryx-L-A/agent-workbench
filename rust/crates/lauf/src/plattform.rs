@@ -30,9 +30,32 @@ pub fn luecke(system: System, meldung: bool) -> Option<Fehler> {
     }
 }
 
+/// The system of this build, from `cfg` and never from an input.
+#[must_use]
+pub const fn aktuell() -> System {
+    if cfg!(windows) {
+        System::Windows
+    } else {
+        System::Unix
+    }
+}
+
+/// The sentence of the start line for the harness `copilot` under Windows (decision of the orchestrator, 30.11.2026).
+pub const HINWEIS_COPILOT_WINDOWS: &str = "copilot läuft unter Windows nur für Gespräch und Planung. Für Aufgaben mit Werkzeugen pi oder opencode wählen.";
+
+/// The hint of the platform for the harness of the start: `Some` exactly for `copilot` under Windows, `None` otherwise.
+/// The step 8 line on standard error is a hint and not a gate: a failed write does not end the start.
+#[must_use]
+pub fn hinweis(system: System, harness: &str) -> Option<&'static str> {
+    match (system, harness) {
+        (System::Windows, "copilot") => Some(HINWEIS_COPILOT_WINDOWS),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{System, luecke};
+    use super::{HINWEIS_COPILOT_WINDOWS, System, aktuell, hinweis, luecke};
     use crate::fehler::Fehler;
 
     #[test]
@@ -49,5 +72,49 @@ mod tests {
     fn unix_lacks_no_step() {
         assert_eq!(luecke(System::Unix, true), None);
         assert_eq!(luecke(System::Unix, false), None);
+    }
+
+    #[test]
+    fn copilot_under_windows_gets_the_sentence_with_umlauts() {
+        assert_eq!(
+            hinweis(System::Windows, "copilot"),
+            Some(
+                "copilot läuft unter Windows nur für Gespräch und Planung. Für Aufgaben mit Werkzeugen pi oder opencode wählen."
+            )
+        );
+        assert_eq!(
+            hinweis(System::Windows, "copilot"),
+            Some(HINWEIS_COPILOT_WINDOWS)
+        );
+    }
+
+    #[test]
+    fn no_other_harness_and_no_unix_system_gets_the_sentence() {
+        for harness in [
+            "copilot",
+            "pi",
+            "opencode",
+            "claude",
+            "unbekannt",
+            "",
+            "Copilot",
+        ] {
+            assert_eq!(hinweis(System::Unix, harness), None, "unix, {harness}");
+            if harness != "copilot" {
+                assert_eq!(
+                    hinweis(System::Windows, harness),
+                    None,
+                    "windows, {harness}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_build_system_shows_no_hint_on_unix() {
+        if cfg!(not(windows)) {
+            assert_eq!(aktuell(), System::Unix);
+            assert_eq!(hinweis(aktuell(), "copilot"), None);
+        }
     }
 }

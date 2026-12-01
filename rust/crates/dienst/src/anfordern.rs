@@ -51,7 +51,7 @@ pub(crate) struct Wartestart {
 }
 
 /// The deadline of the answer to a worker start (Nachtrag "Modellwahl beim Start", point 2; contract 1, "Frist des Dienstes fuer einen
-/// Worker-Start", decision of the operator, 28.11.2026): from the start of the child to `laeuft` or a code line. Only the test build may
+/// Worker-Start", decision of the orchestrator, 28.11.2026): from the start of the child to `laeuft` or a code line. Only the test build may
 /// set a shorter one (`lauf.start_frist_ms`).
 pub(crate) const START_FRIST: Duration = Duration::from_secs(330);
 /// The answer `abgelehnt start_frist`: no line within [`START_FRIST`].

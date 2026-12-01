@@ -520,7 +520,7 @@ impl Stand {
         self.nachricht(&json!({"art": "Einstellungen", "admin": self.admin, "eintraege": eintraege, "werte": {}}));
     }
 
-    /// The measured state of the protection layers, read only (decision of the operator, 27.11.2026): dates of the
+    /// The measured state of the protection layers, read only (decision of the orchestrator, 27.11.2026): dates of the
     /// installation, the last start (a neutral example time) and the network targets per origin. No message of the
     /// service carries it yet; the name and the fields are the proposal of the window.
     fn schutzstand_senden(&mut self) {
@@ -531,7 +531,7 @@ impl Stand {
             "netzziele": [{"herkunft": "firma", "anzahl": 3}, {"herkunft": "nutzer", "anzahl": 2}]}));
     }
 
-    /// The effective deadline of a release for each MCP server, read only (`regelebenen` 15.1.2, decision of the operator,
+    /// The effective deadline of a release for each MCP server, read only (`regelebenen` 15.1.2, decision of the orchestrator,
     /// 27.11.2026), as `regelebenen::frist::wirksam` computes it. Catalogue 120 s and 5 min; the server `tickets` sets 30 s
     /// and 1 h, the server `wiki` only 1 min to redeem. No message of the service carries it yet; the name and the fields
     /// are the proposal of the window.

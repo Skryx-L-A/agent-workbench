@@ -69,7 +69,7 @@ pub const HINWEIS_CA_UNBEKANNT: &str = "pruef.hinweis_ca_unbekannt: Die Zulassun
 /// The note for a call without root while a check was `nicht_pruefbar`: no finding, no effect on `pruef.rot` or the exit code.
 pub const HINWEIS_SUDO: &str = "pruef.hinweis_sudo: Ohne root waren nicht alle Pruefungen moeglich; fuer diese Pruefungen mit sudo aufrufen.";
 /// The note with the remedy for one level writable for a group that is not the private group (addendum 1 to the decision
-/// of the operator, 28.11.2026); `chmod g-w` and the path follow.
+/// of the orchestrator, 28.11.2026); `chmod g-w` and the path follow.
 pub const HINWEIS_COPILOT_GRUPPE: &str =
     "pruef.hinweis_copilot_gruppe: Die Gruppe ist nicht als private Gruppe pruefbar. Abhilfe:";
 /// The sentence of an internal error.
@@ -165,9 +165,9 @@ pub fn befunde(lage: &Lage) -> Vec<String> {
     // addendum "Rolle aus der Gruppe": part of the check of the units, the group before the program
     b.extend(satz(ROLLENGRUPPE, &lage.rollengruppe));
     b.extend(satz(ROLLENPROGRAMM, &lage.rollenprogramm));
-    // the chain of the holder (decision of the operator, 28.11.2026), still part of the check of the units
+    // the chain of the holder (decision of the orchestrator, 28.11.2026), still part of the check of the units
     b.extend(satz(HALTER_KETTE, &lage.halter_kette));
-    // restart needed (decision of the operator, 28.11.2026), after the chain, still part of the check of the units
+    // restart needed (decision of the orchestrator, 28.11.2026), after the chain, still part of the check of the units
     b.extend(satz(NEUSTART, &lage.neustart));
     b.extend(satz(APPARMOR, &lage.apparmor));
     match lage.einstellungen.zustand.as_str() {

@@ -138,7 +138,7 @@ mod unix {
         }
     }
 
-    /// Decision of the operator, 28.11.2026: the levels of the store that are writable for a group that is not the private
+    /// Decision of the orchestrator, 28.11.2026: the levels of the store that are writable for a group that is not the private
     /// group, with the remedy `chmod g-w` and their paths; nothing when there is none. Only paths, never a content.
     fn abhilfe_ausgeben(umg: &Umgebung) {
         let pfade = gruppen_schreibbar(&umg.heim, umg.uid, umg.gruppe);
@@ -234,7 +234,7 @@ mod unix {
         let passwd_pfad = seam(Naht::Passwd).unwrap_or_else(|| PathBuf::from("/etc/passwd"));
         let passwd = std::fs::read_to_string(passwd_pfad).ok()?;
         let heim = heim_aus_passwd(&passwd, uid)?;
-        // The private group (decision of the operator, 28.11.2026): only when `/etc/nsswitch.conf` takes accounts and groups
+        // The private group (decision of the orchestrator, 28.11.2026): only when `/etc/nsswitch.conf` takes accounts and groups
         // from the files and systemd alone; a file that cannot be read allows no group write.
         let nss_pfad = seam(Naht::Nsswitch).unwrap_or_else(|| PathBuf::from("/etc/nsswitch.conf"));
         let group_pfad = seam(Naht::Group).unwrap_or_else(|| PathBuf::from("/etc/group"));

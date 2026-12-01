@@ -175,7 +175,7 @@ pub fn zeile(
 }
 
 /// The provider file of `pi`: the guest point of the model path and the one model of the route. With `denkt` the model
-/// carries `"reasoning": true` (contract 1, "Startform `pi` mit `reasoning`"; decision of the operator, 28.11.2026): the
+/// carries `"reasoning": true` (contract 1, "Startform `pi` mit `reasoning`"; decision of the orchestrator, 28.11.2026): the
 /// measured list names more than `off` for it, so pi offers its thinking levels. Without it pi offers only `off`.
 #[must_use]
 pub fn pi_anbieter(modell: &str, denkt: bool) -> String {

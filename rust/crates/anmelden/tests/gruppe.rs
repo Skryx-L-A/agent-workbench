@@ -1,4 +1,4 @@
-//! The private group of the account in the program (decision of the operator, 28.11.2026, and its addendum 1; contract
+//! The private group of the account in the program (decision of the orchestrator, 28.11.2026, and its addendum 1; contract
 //! 9, rules for the store, and the rule of the holder, point "Private Gruppe"). The program reads the test `passwd`, the
 //! test `group` and the test `nsswitch.conf` through the seams `WB_ANMELDEN_PASSWD`, `WB_ANMELDEN_GROUP` and
 //! `WB_ANMELDEN_NSSWITCH` of the test build. The stand-in of the CLI is missing on purpose: a run that gets past the

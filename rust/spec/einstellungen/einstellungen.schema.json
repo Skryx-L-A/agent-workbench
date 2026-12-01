@@ -579,7 +579,7 @@
      }
     },
     "vorgabe": {
-     "description": "Vorgabe der Admins (Entscheid des Betreibers, 28.11.2026): der Effort, den „Lauf starten“ für einen Start ohne effort weitergibt. Ein Wert des Harness; ob er erlaubt ist, prüft Stufe 18 von Vertrag 1.",
+     "description": "Vorgabe der Admins (Entscheid des Orchestrators, 28.11.2026): der Effort, den „Lauf starten“ für einen Start ohne effort weitergibt. Ein Wert des Harness; ob er erlaubt ist, prüft Stufe 18 von Vertrag 1.",
      "type": "string"
     }
    },

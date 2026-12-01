@@ -49,7 +49,7 @@ pub fn pruefen<S: Startform>(
 }
 
 /// The effort "Lauf starten" passes on to the harness (contract 1, "Effort immer ausdrücklich"; decision of the
-/// operator, 28 November 2026): the `effort` of the start; without one the default of the admins for harness, route and
+/// orchestrator, 28 November 2026): the `effort` of the start; without one the default of the admins for harness, route and
 /// model (contract 2, `effort.grenzen[].vorgabe`); without that `none` for `copilot`, and `None` for every other
 /// harness. A start without a model (contract 1, "copilot ohne Modell") passes on no effort at all, not even `none`. Reason: without an option the Copilot CLI sends `medium` itself, so the limit must see what is really sent.
 /// A start with the effort [`EFFORT_WEGLASSEN`] (contract 1, "Effort weglassen") passes on no effort either.
@@ -91,12 +91,12 @@ fn rueckfall(harness: &str) -> Option<&'static str> {
 /// The effort `copilot` gets without an effort and without a default.
 pub const COPILOT_RUECKFALL: &str = "none";
 
-/// The value of `effort` that leaves the effort out (contract 1, "Effort weglassen"; decision of the operator,
+/// The value of `effort` that leaves the effort out (contract 1, "Effort weglassen"; decision of the orchestrator,
 /// 28.11.2026): only for `copilot` with a model; the argv then carries `--model <modell>` and no `--reasoning-effort`.
 /// It is no effort value of any harness, so stage 13a refuses it for every other harness.
 pub const EFFORT_WEGLASSEN: &str = "weglassen";
 
 /// The effort the Copilot CLI sends itself without `--reasoning-effort` (contract 1, "Effort weglassen"; decision of the
-/// operator, 28.11.2026): `medium`, measured with CLI 1.0.88 and an account (request `reasoning_effort: medium`). Stage 18
+/// orchestrator, 28.11.2026): `medium`, measured with CLI 1.0.88 and an account (request `reasoning_effort: medium`). Stage 18
 /// checks [`EFFORT_WEGLASSEN`] as this value; a new measurement changes it here and in `spec/start/bau-faelle.py`.
 pub const COPILOT_OHNE_OPTION: &str = "medium";

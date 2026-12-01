@@ -261,7 +261,7 @@ def einst_mit(netzziele, schluessel="cloud-beispiel"):
 
 
 class ZielDerRoute(unittest.TestCase):
-    """Die Liste des Ziels der Route (Entscheid des Betreibers, 29.11.2026), Fall fuer Fall wie `the_list_of_the_target_of_the_route` und
+    """Die Liste des Ziels der Route (Entscheid des Orchestrators, 29.11.2026), Fall fuer Fall wie `the_list_of_the_target_of_the_route` und
     `the_targets_of_the_route_copilot_of_the_package` (Rust, `modellwahl/src/tests.rs`)."""
 
     IA, IB = "api.individual.githubcopilot.com", "api.business.githubcopilot.com"
@@ -445,7 +445,7 @@ class Wahl(unittest.TestCase):
 
 
 class Auto(unittest.TestCase):
-    """`auto` als eigenes Glied ist nie waehlbar (Entscheid des Betreibers, 29.11.2026). Die Faelle stehen im Vertrag in
+    """`auto` als eigenes Glied ist nie waehlbar (Entscheid des Orchestrators, 29.11.2026). Die Faelle stehen im Vertrag in
     `rust/spec/modellwahl/glieder.json` (M16): dieselbe Datei liest der Test des Crates `modellwahl`. Dazu die Wahl des Laeufers."""
 
     def test_glieder_aus_dem_vertrag(self):

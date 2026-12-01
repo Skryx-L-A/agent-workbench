@@ -1,4 +1,4 @@
-"""Test der Merkmale, mit denen der Rekorder das Raster liest (Entscheid des Betreibers, 29.11.2026). Aufruf: python3 -I -B test_aufnahme_merkmale.py
+"""Test der Merkmale, mit denen der Rekorder das Raster liest (Entscheid des Orchestrators, 29.11.2026). Aufruf: python3 -I -B test_aufnahme_merkmale.py
 
 Anlass: Im Gesamtlauf auf m1u und m1v fand der Rekorder 0 Rasterzeilen, obwohl das Video Terminaltext zeigte. Er suchte die id
 `raster-inhalt`; seit dem Umbau der Ansicht vom 26.11.2026 ist `raster-inhalt` nur noch eine Klasse, und Klassennamen gehoeren nicht zum

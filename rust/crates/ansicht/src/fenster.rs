@@ -632,7 +632,7 @@ fn efforts_der_grenzen(
 /// The choices of the user for model and effort when the catalog names none: the models of the routes (`Startwahl`) and the
 /// efforts of the chosen program (`sitzung.harness`) within the limits of the admins (`effort.grenzen`, see
 /// [`efforts_der_grenzen`]); without the limits in the message, the efforts `Startwahl` allows the program on a route. Program
-/// and model are then bound to the limit of the admins (`harnesses`, `modelle`; decision of the operator, 28.11.2026): only
+/// and model are then bound to the limit of the admins (`harnesses`, `modelle`; decision of the orchestrator, 28.11.2026): only
 /// values of at least one class remain, also the effective value.
 fn wahlen_ergaenzen(werte: &mut [Einstellung], start: &crate::start::Startform) {
     ergaenzen_ohne_grenze(werte, start);
@@ -1467,7 +1467,7 @@ mod tests {
 
     #[test]
     fn the_choice_of_a_session_offers_only_programs_the_limit_allows() {
-        // decision of the operator, 28.11.2026: without `claude` in `harnesses` the choice has no `claude`
+        // decision of the orchestrator, 28.11.2026, on the ground of the decision of the operator of 27.11.2026 (pilot without `claude`): without `claude` in `harnesses` the choice has no `claude`
         assert_eq!(
             harness_wahl(Some(json!({"intern": ["copilot", "pi", "opencode"]}))),
             ["copilot", "pi", "opencode"]

@@ -201,7 +201,7 @@ fn innerhalb(nutzer: &Netzziel, vorgabe: &Netzziel) -> bool {
 ///
 /// # Errors
 /// `lauf.vorgabe_kaputt` when a route of the default fixes a model that carries `auto` as a part of its own
-/// (`modellwahl::fuehrt_auto`; contract 2, "Vorgabe der Firma"; decision of the operator, 29.11.2026): such a default is
+/// (`modellwahl::fuehrt_auto`; contract 2, "Vorgabe der Firma"; decision of the orchestrator, 29.11.2026): such a default is
 /// invalid as a whole, also when the user strikes that route (fail closed). `lauf.vorgabe_route_fremd` when the default
 /// has no route of a key of the user; `lauf.vorgabe_route_abweichend` when
 /// kind, class (its name or its rank in `klassen`) or target differ, or the default fixes a model the user does not

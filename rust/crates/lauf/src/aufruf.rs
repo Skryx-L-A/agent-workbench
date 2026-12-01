@@ -7,7 +7,7 @@ use std::path::Path;
 use crate::fehler::Fehler;
 
 /// Step 1: `<startdatei>`, `--meldung <pfad> <startdatei>` with an absolute `<pfad>` (the form the core service
-/// uses), or `--meldung <pfad> --worker <startdatei>` (decision of the operator, 28.11.2026: only the service sets the
+/// uses), or `--meldung <pfad> --worker <startdatei>` (decision of the orchestrator, 28.11.2026: only the service sets the
 /// option, for a worker). Returns the path of the socket of the service, if given, whether the start is a worker, and the
 /// start file.
 ///

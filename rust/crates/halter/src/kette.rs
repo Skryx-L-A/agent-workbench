@@ -14,7 +14,7 @@ use serde_json::json;
 use crate::code::Code;
 use crate::pruefung::{PfadAbgelehnt, ScheinAbgelehnt};
 
-/// The start of the journal line when a line cannot be appended to the chain (decision of the operator, 28.11.2026; it
+/// The start of the journal line when a line cannot be appended to the chain (decision of the orchestrator, 28.11.2026; it
 /// takes the place of the two fixed lines of finding F16).
 pub const FEHLER_PRAEFIX: &str = "halter.kette_fehler: ";
 

@@ -1,6 +1,6 @@
 # Exclusions of the mutation gate for the crate anmelden (gates.sh, gate mutants, reads every mutants/*.liste).
 # Format and rules: mutants/README.md. One entry per line: <list> <kind> <pattern>.
-# The entries of `seam` are anchored by function, not by line (decision of the operator, 29.11.2026): a moved line no longer
+# The entries of `seam` are anchored by function, not by line (decision of the orchestrator, 29.11.2026): a moved line no longer
 # makes them useless. Each pattern matches exactly one mutant (measured with `cargo mutants --list -p anmelden` on 29.11.2026:
 # 467 mutants, 464 with the three entries of this file). Should a second `==` come into `seam`, the first pattern leaves it
 # out as well; then anchor it by line and column again. `seam` stays in this list because its body stands behind

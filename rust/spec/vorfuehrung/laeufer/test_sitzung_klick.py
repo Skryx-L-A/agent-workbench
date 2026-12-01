@@ -8,7 +8,7 @@ Ist er gesetzt, wechselt sie nicht selbst in die neue Sitzung. Der Test faehrt S
 Der alte Stand entsteht aus dem neuen seite.py, indem die zwei Zeilen des Klicks durch `self.aktuell = neu[0]` ersetzt werden; gebaut
 wird in einer Kopie des Laeuferordners, nie am Original. Braucht Node und Playwright (`browser.playwright_pfad`); fehlen sie, scheitert
 der Test mit klarem Text, er wird nie uebersprungen. Nur Standardbibliothek. Aufruf: python3 -I -B test_sitzung_klick.py
-Zeitmodus (Projektentscheid, 28.11.2026): Mit `WB_LAEUFER_ZEIT=tor` (setzt nur das Tor) faehrt der Test S1 mit `--zeit tor`, also ohne Urteil ueber
+Zeitmodus (Entscheid des Orchestrators, 28.11.2026): Mit `WB_LAEUFER_ZEIT=tor` (setzt nur das Tor) faehrt der Test S1 mit `--zeit tor`, also ohne Urteil ueber
 Sekunden; die Reihenfolge bleibt geprueft (ohne Klick rot mit `KeinEingabefeld`). Ohne die Variable gilt die harte Grenze.
 """
 import json

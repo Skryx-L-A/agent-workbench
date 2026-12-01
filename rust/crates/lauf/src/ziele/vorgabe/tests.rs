@@ -269,7 +269,7 @@ fn the_same_table_holds() {
     assert_eq!(schnitt(str::to_owned), Ok(()));
 }
 
-/// A default that fixes a model with `auto` as a part of its own is invalid as a whole (decision of the operator,
+/// A default that fixes a model with `auto` as a part of its own is invalid as a whole (decision of the orchestrator,
 /// 29.11.2026), also when the user strikes that route; `autopilot` is no such part.
 #[test]
 fn a_default_with_a_model_that_carries_auto_is_invalid() {

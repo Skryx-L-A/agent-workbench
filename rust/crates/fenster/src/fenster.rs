@@ -686,7 +686,7 @@ pub(crate) fn kein_modell_hinweis() -> &'static str {
 /// window ("Beenden" and "Fortsetzen" at the foot of the window "Sitzungen"): the surface and line of a button of
 /// [`gestalt::visuals`] (`erhoben`, `linie`) with the ink `schrift`, which egui paints at half opacity (`disabled_alpha`).
 /// So in every set the locked one differs from the open one in colour (grey without a hue in place of the blue) and in
-/// contrast: its surface is nearly the ground, while the accent stands out from it (decision of the operator, 29.11.2026).
+/// contrast: its surface is nearly the ground, while the accent stands out from it (decision of the orchestrator, 29.11.2026).
 pub(crate) fn startknopf(r: &Rollen, gesperrt: bool) -> egui::Button<'static> {
     let text = RichText::new("Starten").fett();
     let k = if gesperrt {
@@ -887,7 +887,7 @@ fn frist_text(ms: u64) -> String {
 
 /// The choices of a deadline of a release (`regelebenen` 15.1.2): only the fixed values, a segmented choice of four. An
 /// effective value outside them is no choice; the row of the settings shows it beside the segments (decision of the
-/// operator, 28.11.2026).
+/// orchestrator, 28.11.2026).
 fn frist_wahlen(feste: &[u64]) -> Vec<(String, String)> {
     feste
         .iter()
@@ -934,7 +934,7 @@ fn sitzung_wahlen(schluessel: &str, zusatz: &Zusatz) -> Vec<(String, String)> {
 }
 
 /// The largest number of values a segmented choice of the settings shows; a choice of more values is a drop-down. The
-/// rule holds only in the settings (decision of the operator, 28.11.2026).
+/// rule holds only in the settings (decision of the orchestrator, 28.11.2026).
 pub const SEGMENTE_HOECHSTENS: usize = 4;
 
 /// The form of a choice.
@@ -947,7 +947,7 @@ pub enum Wahlform {
 }
 
 /// The form of a choice of `anzahl` values in the settings: up to [`SEGMENTE_HOECHSTENS`] segments, from one more a
-/// drop-down. The rule holds only in the settings (decision of the operator, 28.11.2026); the start form of the window
+/// drop-down. The rule holds only in the settings (decision of the orchestrator, 28.11.2026); the start form of the window
 /// "Sitzungen" keeps a drop-down for every choice, like the contract `seite`.
 #[must_use]
 pub fn wahlform(anzahl: usize) -> Wahlform {
@@ -1061,7 +1061,7 @@ fn sekunden_text(ms: u64) -> String {
     }
 }
 
-/// The table of the effective deadlines per MCP server (`regelebenen` 15.1.2; decision of the operator, 28.11.2026): one
+/// The table of the effective deadlines per MCP server (`regelebenen` 15.1.2; decision of the orchestrator, 28.11.2026): one
 /// row per server in the order of the message, the deadline of the decision and the deadline to redeem, each with its
 /// origin "Firma" (file of the company) or "Vorgabe" (catalogue); an origin in another form stays as it is, a missing
 /// deadline is `None`.
@@ -1178,7 +1178,7 @@ fn zeit_text(ms: u64) -> String {
 }
 
 /// The rows of the protection layers: only what was measured, with its date; a part the service did not report says
-/// so (decision of the operator, 27.11.2026).
+/// so (decision of the orchestrator, 27.11.2026).
 fn schutz_zeilen(s: &crate::ziel::Schutz) -> Vec<(String, String, String)> {
     use crate::einstellungstexte::schutz as t;
     let oder = |w: Option<String>| w.unwrap_or_else(|| t::NICHT_GEMELDET.to_owned());
@@ -4667,7 +4667,7 @@ impl Fenster {
                 });
         }
         // an effective value outside the segments is no fifth segment: it stands before its origin, as text, and no
-        // segment is marked (decision of the operator, 28.11.2026)
+        // segment is marked (decision of the orchestrator, 28.11.2026)
         if let Some(t) = wert_daneben(z.schluessel, &wert, &z.wahlen) {
             rechts.add_space(MASSE.abstand);
             rechts.label(RichText::new(t).fett());
@@ -4878,7 +4878,7 @@ impl Fenster {
         }
     }
 
-    /// The deadlines per MCP server as one table to read, like in the browser view (decision of the operator, 28.11.2026):
+    /// The deadlines per MCP server as one table to read, like in the browser view (decision of the orchestrator, 28.11.2026):
     /// the heading, a row of column heads (server, deadline of the decision, deadline to redeem), then one row per server
     /// with each deadline and its origin; no control.
     fn fristen_gruppe(ui: &mut Ui, r: &Rollen, zeilen: &[(String, [Fristzelle; 2])]) {
@@ -5000,7 +5000,7 @@ impl Fenster {
     }
 
     /// The effective state of the protection layers, read only: a group like the others, but every row has a value and
-    /// no control (decision of the operator, 27.11.2026).
+    /// no control (decision of the orchestrator, 27.11.2026).
     fn schutz_gruppe(ui: &mut Ui, r: &Rollen, s: &crate::ziel::Schutz) {
         let zeilen = schutz_zeilen(s);
         Self::lesegruppe(
@@ -5628,7 +5628,7 @@ mod tests {
         assert_eq!(teile(1_000_000_019_999), ["09.09.2001", "01:46 UTC"]);
     }
 
-    /// Decision of the operator, 28.11.2026: four values are segments, five a drop-down.
+    /// Decision of the orchestrator, 28.11.2026: four values are segments, five a drop-down.
     #[test]
     fn four_values_are_segments_and_five_a_drop_down() {
         assert_eq!(SEGMENTE_HOECHSTENS, 4);
@@ -5641,7 +5641,7 @@ mod tests {
         );
     }
 
-    /// Decision of the operator, 28.11.2026: a deadline of a release offers only its four fixed values; an effective
+    /// Decision of the orchestrator, 28.11.2026: a deadline of a release offers only its four fixed values; an effective
     /// value outside them stands beside the segments in its unit, a value among them or no value adds nothing.
     #[test]
     fn a_deadline_offers_its_four_fixed_values_and_shows_one_outside_beside() {

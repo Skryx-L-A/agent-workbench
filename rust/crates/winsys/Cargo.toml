@@ -1,0 +1,49 @@
+[package]
+name = "winsys"
+version = "0.1.0"
+description = "Windows forms of the checks of the starter (contract windows-einschluss, contract 1 steps 2, 5a, 5d): own access lists on an open handle, the canonical path, an AF_UNIX client, the client of the control pipe, the AppContainer profile and its grants, and the job of the helper processes. Elsewhere every function returns a fixed error."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# formate (path, workspace crate): `kette::sha256_hex` for the folder key and the AppContainer name (contract windows-einschluss,
+# section Begriffe). No new package for SHA-256; formate holds a small own implementation tested with the vectors of FIPS 180-4.
+[dependencies]
+formate = { path = "../formate" }
+
+# windows-sys 0.61.2 (MIT OR Apache-2.0, already in Cargo.lock through peerkanal): the Win32 calls of the module `sys::windows`.
+# Windows only; that module is the only place of the crate with `unsafe` (decision E3 of the plan "lauf unter Windows").
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Networking_WinSock",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Isolation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_JobObjects",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
+
+# The lints of the workspace, with one change: `unsafe_code` is `deny` instead of `forbid`, so that the module `sys::windows`
+# alone can allow it (as in `peerkanal` and `dllsuche`). Every other module stays without `unsafe`; `src/lib.rs` repeats the `deny`.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+unused_qualifications = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+print_stdout = "warn"
+print_stderr = "warn"

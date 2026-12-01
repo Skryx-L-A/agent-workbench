@@ -973,7 +973,7 @@ Stand: abgenommen 25.11.2026. Dieser Nachtrag ersetzt die Sätze zu `Beenden` un
 
 #### 21a Punkt 4, Nachtrag 29.11.2026: Sicherheits-Job beim Plattformdienst, Aufräum-Job beim Dienst
 
-Stand: **Projektentscheid, 29.11.2026 (Entscheid des Betreibers). Die Vorprobe (Punkt 8) ist am 29.11.2026 bestanden; der Nachtrag gilt.** Nicht gebaut. Die Sätze, die dieser Nachtrag ersetzt, stehen in Punkt 7 als `alt:`. alt: „unter Vorbehalt der Vorprobe (Punkt 8). Nicht gebaut. Bis die Vorprobe gemessen und bestanden ist, gelten Punkt 4 und Punkt 5 oben unverändert“. Grund des Entscheids: Die Grenze eines Laufs liegt bei einem Konto, das die Person nicht ist, und das Aufräumen nach einem Absturz des Dienstes bleibt erhalten. Damit löst der Nachtrag den Widerspruch zwischen Punkt 4 und dem Vertrag `rust/spec/windows-einschluss/README.md`, Abschnitt „Bausteine und Rechte“ (Job-Handle nur beim Plattformdienst; nicht Starter, Agent, Modellweg). In diesem Nachtrag heißt „Dienst“ `wb-dienst` und „Plattformdienst“ der Dienst des Vertrags `windows-einschluss`.
+Stand: **Projektentscheid, 29.11.2026 (Entscheid des Orchestrators). Die Vorprobe (Punkt 8) ist am 29.11.2026 bestanden; der Nachtrag gilt.** Nicht gebaut. Die Sätze, die dieser Nachtrag ersetzt, stehen in Punkt 7 als `alt:`. alt: „unter Vorbehalt der Vorprobe (Punkt 8). Nicht gebaut. Bis die Vorprobe gemessen und bestanden ist, gelten Punkt 4 und Punkt 5 oben unverändert“. Grund des Entscheids: Die Grenze eines Laufs liegt bei einem Konto, das die Person nicht ist, und das Aufräumen nach einem Absturz des Dienstes bleibt erhalten. Damit löst der Nachtrag den Widerspruch zwischen Punkt 4 und dem Vertrag `rust/spec/windows-einschluss/README.md`, Abschnitt „Bausteine und Rechte“ (Job-Handle nur beim Plattformdienst; nicht Starter, Agent, Modellweg). In diesem Nachtrag heißt „Dienst“ `wb-dienst` und „Plattformdienst“ der Dienst des Vertrags `windows-einschluss`.
 
 1. **Geltung.** Der Nachtrag gilt für eine Sitzung unter Windows, deren Programm als Agent im Einschluss läuft (Vertrag `windows-einschluss`, Lauf mit `lauf_start`). Für eine Sitzung ohne Einschluss gibt es keinen Sicherheits-Job; dort gilt nur der Aufräum-Job nach Punkt 2.
 2. **Zwei Jobs, beide mit `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`.**
@@ -999,7 +999,7 @@ Stand: **Projektentscheid, 29.11.2026 (Entscheid des Betreibers). Die Vorprobe (
    - Keine Erwartungsdatei unter `erwartet/` ändert sich. Die Fälle des Baus aus Punkt 4 gelten für den Aufräum-Job weiter.
 8. **Vorbehalt: Vorprobe.** Der Nachtrag gilt erst, wenn eine Vorprobe in der Windows-VM ihn bestätigt hat. Aufbau: Ein Programm im AppContainer, vom Starter in einer Pseudokonsole gestartet, läuft in verschachtelten Jobs (Aufräum-Job außen, Sicherheits-Job innen, beide `KILL_ON_JOB_CLOSE`). Gemessen werden die Ausgabe am Träger, `Kindende` und das Ende aller Enkel, nach dem Ende jedes der beiden Jobs. Bestätigt die Vorprobe den Aufbau nicht, gilt Punkt 4 weiter, und die Frage, wer den Job hält, braucht einen neuen Projektentscheid. Neue Fälle des Baus entstehen erst mit der Vorprobe aus dem, was sie misst.
    **Ergebnis (gemessen am 29.11.2026, Windows 11 Build 26300 in einer VM, 100 Läufe, 50 allein und 50 unter Last, je 10 Läufe je Modus):** Die Vorprobe bestätigt den Aufbau in allen acht gemessenen Größen; kein Prozess überlebte das Ende eines der beiden Jobs. Endet der Sicherheits-Job durch das Ende des Plattformdienstes, tragen Agent und Starter den Exitcode 0 (20 von 20 Läufen; Folge: Punkt 9). **Grenze der Probe (offen):** Alle Rollen liefen unter einem Konto, und die Zuweisung zum Sicherheits-Job lief über einen benannten Job, nicht über die Steuer-Pipe. Gemessen wird das mit getrennten Konten, sobald der Plattformdienst unter eigenem Konto läuft.
-9. **Ende durch das Schließen des Sicherheits-Jobs (Entscheid des Betreibers, 29.11.2026).** Ein Lauf, den das Schließen des Sicherheits-Jobs beendet hat, erscheint nie als normales Ende mit 0. Grund: Gemessen trägt der Agent dann den Exitcode 0 (Punkt 8); ein abgebrochener Lauf sähe sonst aus wie ein gelungener.
+9. **Ende durch das Schließen des Sicherheits-Jobs (Entscheid des Orchestrators, 29.11.2026).** Ein Lauf, den das Schließen des Sicherheits-Jobs beendet hat, erscheint nie als normales Ende mit 0. Grund: Gemessen trägt der Agent dann den Exitcode 0 (Punkt 8); ein abgebrochener Lauf sähe sonst aus wie ein gelungener.
    - **Prüfung beim Ende des Agenten.** Der Starter (Punkt 5, `wb-dienst` selbst) fragt nach dem Ende des Agenten und vor `lauf_ende` den Plattformdienst mit `lauf_zustand` (Vertrag `windows-einschluss`, Steuer-Pipe). Nur die Antwort `{"ok":true,"zustand":"leer"}` ist ein normales Ende: Der Sicherheits-Job war bis zum Ende des Agenten offen und hat sich geleert, weil seine Prozesse von selbst endeten. Dann gibt der Starter den Exitcode des Agenten zurück. Jede andere Lage ist ein Abbruch durch den Einschluss, und der Starter endet mit dem festen Code **125**: Die Pipe lässt sich nicht öffnen oder antwortet nicht in ihrer Lesefrist (der Plattformdienst lebt nicht mehr), die Antwort ist `zustand` `geschlossen` oder `offen`, ein Fehler (etwa `dienst.sitzung_unbekannt`) oder hat eine andere Form. Unklar ist ein Abbruch (fail closed). Danach schickt der Starter `lauf_ende` wie bisher (Schritt 8c dort); dessen Antwort ändert den Code nicht mehr.
    - **Meldung des Dienstes.** Endet der Starter eines Laufs im Einschluss (Punkt 1) mit 125, endet die Sitzung mit `code` 125 und `grund` `beendet_einschluss`: in `Kindende`, in der Sitzungsliste (DI12 Punkt 5) und in `Zustand`, wie bei einer gültigen Zeile von `lauf` (Abschnitt 18). Eine gültige Zeile von `lauf` geht dem nicht vor, denn `lauf` sieht das Schließen des Jobs nicht. Ohne Einschluss hat der Code 125 keine eigene Bedeutung, und die Sitzung meldet ihn ohne `grund`.
    - **Wahl von 125:** außerhalb der Codes von „Lauf starten“ (64 bis 78), unter den Codes nach einem Signal (128 und mehr) und nicht 126 oder 127 (Programm nicht ausführbar oder nicht gefunden).
@@ -1276,7 +1276,7 @@ dahinter `Agenten`, wenn sich die Liste der Worker geändert hat (DI-L1 Punkt 4)
    `sitzung_laeuft`; sie ist schon fortgesetzt (`fortgesetzt_als` steht): `schon_fortgesetzt`; der Dienst hat keine Start-Struktur für sie (die
    Sitzung aus `kind`): `nicht_fortsetzbar`. **Nachtrag 27.11.2026:** Ebenso `nicht_fortsetzbar` ist eine Sitzung, deren gespeicherte
    Start-Struktur die Fassung 1 hat. Eine Sitzung der Fassung 1 hat kein Gespräch, das sich fortsetzen ließe (Vertrag `start`, Abschnitt „Fortsetzen in
-   „Lauf starten““, Absatz „Vorgänger der Fassung 1“, Entscheid des Betreibers vom 27.11.2026). Die Antwort kommt nach den Prüfungen davor und vor
+   „Lauf starten““, Absatz „Vorgänger der Fassung 1“, Entscheid des Orchestrators vom 27.11.2026). Die Antwort kommt nach den Prüfungen davor und vor
    jedem Ordner, ohne Startdatei und ohne Nummer; Fall `dil3_fortsetzen_fassung1`, Mutant `fortsetzen_fassung1_ok`. Sonst gilt der Weg von `Starten` ab Punkt 3.1 mit der gespeicherten Start-Struktur und mit dem Orchestrator und der Rolle der
    alten Sitzung: dieselben Prüfungen mit den Einstellungen von jetzt, dieselbe Zahl, eine neue Kennung `s-<n>`, ein neuer Ordner, ein neues Kind.
    In `start.json` stehen dazu `sitzung` (die neue Kennung) und **`fortsetzung_von`** (die alte Kennung). Den Harness auf das alte Gespräch zu
@@ -1605,7 +1605,7 @@ Die neuen Erwartungen liegen in `erwartet-ausstehend/`; `faelle/` und `erwartet/
 
 ## Nachtrag 27.11.2026: Entscheide zu Firmenvorgabe, Sperre, Worker-Anforderung und Löschen
 
-Grundlage: Entscheide des Betreibers, 27.11.2026, zu vier offenen Fragen des Nachtrags „Oberfläche L1, L2, L3, L5, L6, L11“. Die neuen Regeln
+Grundlage: Entscheid des Betreibers, 27.11.2026, Grundsatz der Worker-Anforderung („nein worker werden vom orchestrator gestartet nicht vom menschen“); Firmenvorgabe, Sperre, Löschen und die Ausgestaltung der Anforderung sind Entscheide des Orchestrators, 27.11.2026; zu vier offenen Fragen des Nachtrags „Oberfläche L1, L2, L3, L5, L6, L11“. Die neuen Regeln
 heißen DI-E1 bis DI-E4. Wo dieser Abschnitt nichts sagt, gilt jener Nachtrag unverändert. Stellen dort, die ein Entscheid ersetzt, tragen den
 Hinweis „(Nachtrag 27.11.2026)“; die Liste steht am Ende dieses Abschnitts. Die Fälle liegen wie dort in `faelle-ausstehend/` und
 `erwartet-ausstehend/`.
@@ -2071,7 +2071,7 @@ Grundlage: Projektentscheid vom 27.11.2026 (Einen Worker startet der Orchestrato
 
 Grundlage: Vertrag 1 (`rust/spec/start/README.md`), Abschnitt „Modell oder Effort beim Worker nicht wählbar“ (Option `--worker`, Frist
 des Dienstes für einen Worker-Start), und Vertrag `modellwahl` (`rust/spec/modellwahl/README.md`), Abschnitt 5 und die Zeile `dienst`
-der Bedarfstabelle, Entscheide des Betreibers vom 28.11.2026. Dieser Nachtrag ändert DI12 Punkt 3, Abschnitt 18 Punkt 2 und Punkt 2 des
+der Bedarfstabelle. Die Regel ist ein Entscheid des Betreibers vom 28.11.2026 (ein Worker-Start mit nicht wählbarem Modell scheitert mit Fehler an den Orchestrator; startet ein Mensch, läuft die Vorgabe der CLI ohne Effort mit Hinweis); Frist und Bedarfstabelle sind Entscheide des Orchestrators, 28.11.2026. Dieser Nachtrag ändert DI12 Punkt 3, Abschnitt 18 Punkt 2 und Punkt 2 des
 Nachtrags „Worker-Start durch den Orchestrator (Stufe 2)“ an den unten genannten Stellen; sonst gilt alles unverändert. Die Regeln stehen in
 `rust/crates/dienst/src/sitzung.rs` (`KindStart::von_lauf`), `src/anfordern.rs` (Antwort und Frist), `src/rueckfall.rs` (Rückfall) und
 in deren Anbindung (`dienst.rs`, `startdatei.rs`, `verwaltung.rs`). `worker_ohne_modell` (DI-L1 Punkt 2) ist schon gebaut und bleibt
@@ -2118,8 +2118,8 @@ unverändert; dieser Nachtrag baut es nicht noch einmal.
    - Die Start-Struktur in der Form des Rückfalls durchläuft danach die Stufen 1 bis 13 und 14 bis 18 unverändert. Eine Ablehnung dort
      gilt, etwa `start.effort_grenze`, wenn die Grenze `none` nicht erlaubt.
    - In Lage 5 bleibt der Start, wie er kam, ohne Hinweis.
-3a. **Regel „tragfähig“** (Nachtrag 2, 29.11.2026; Quelle: Vertrag `modellwahl`, Abschnitt 5, „Regel „tragfähig““, Entscheide des
-   Betreibers vom 28.11.2026 und 29.11.2026). `modellwahl::entscheiden` liefert beim Menschen in allen vier Lagen einen Rückfall; die Regel
+3a. **Regel „tragfähig“** (Nachtrag 2, 29.11.2026; Quelle: Vertrag `modellwahl`, Abschnitt 5, „Regel „tragfähig““, Rückfall beim
+   Menschen: Entscheid des Betreibers vom 28.11.2026; Regel „tragfähig“ mit Tabelle und Weg (b): Entscheid des Orchestrators vom 29.11.2026). `modellwahl::entscheiden` liefert beim Menschen in allen vier Lagen einen Rückfall; die Regel
    setzt der Dienst um (`rueckfall.rs`, `a_tragfaehig` und `werkbank_wahl`), nicht der Leser. Reihenfolge:
    1. **Weg (a)** gilt nach der festen Tabelle je Harness: `copilot` nein, `pi` ja, `opencode` ja. Keine Messung beim Start.
    2. **Weg (b), Wahl der Werkbank:** nicht in Lage 1 und nur mit einer gültigen Liste. Der Dienst nimmt den ersten Eintrag in der
@@ -2234,7 +2234,7 @@ dafür ist nicht gebaut.“; sonst gilt alles unverändert. Die Regeln stehen in
 
 ## Nachtrag: Kein Modell mit `auto` als Glied und wählbare Modelle in der `Startwahl` (29.11.2026)
 
-Grundlage: Entscheid des Betreibers vom 29.11.2026, kein Modellname mit `auto` als eigenem Glied ist je wählbar (Vertrag `modellwahl`,
+Grundlage: Entscheid des Orchestrators vom 29.11.2026, kein Modellname mit `auto` als eigenem Glied ist je wählbar (Vertrag `modellwahl`,
 Abschnitt 4, Nachtrag 2: `modellwahl::fuehrt_auto`; Abschnitt 5 (b): `modellwahl::wahl_der_werkbank`; Vertrag 1, Abschnitte „Modell
 `auto`“ und „Sperre `auto`“). Dieser Nachtrag ändert Punkt 3 und Punkt 3a des Nachtrags „Modellwahl beim Start (28.11.2026)“ und DI12
 Punkt 10 an den unten genannten Stellen; sonst gilt alles unverändert. Die Regeln stehen in `rust/crates/dienst/src/rueckfall.rs`
@@ -2369,7 +2369,7 @@ Pflicht baut; bis dahin gilt Punkt 5 des Nachtrags „Start-Kennung“ unveränd
 
 ## Nachtrag 30.11.2026: Eigner der Startdatei (DI1a)
 
-Grundlage: Entscheid des Betreibers vom 30.11.2026. Linux ist Pilotsystem; die Eignerprüfung der Startdatei gilt unter Linux und macOS. Bisher
+Grundlage: Linux ist Pilotsystem (Entscheid des Betreibers, 26.11.2026). Die Eignerprüfung der Startdatei unter Linux und macOS und die Regel für Elternordner mit Sticky-Bit (Wahl B) sind Entscheide des Orchestrators, 30.11.2026. Bisher
 prüfte `startdatei::lesen` Größe, UTF-8, JSON, Tiefe und Schema, aber nicht, wer die Datei schreiben kann; DI2 prüft den Ordner des Sockets und
 den Ordner von `lauf.bestand`, nicht die Startdatei. Die Startdatei bestimmt Kind, Programm von `lauf`, Einstellungen und Prüfmodus. Wer sie
 schreiben kann, bestimmt, was der Dienst startet. Bisher war „die Startdatei gehört root“ nur eine Zusage des Pakets.

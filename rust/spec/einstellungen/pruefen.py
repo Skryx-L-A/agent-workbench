@@ -150,10 +150,10 @@ def vorfuehrung_pruefen(pruefer, fehler):
 
 
 # Erststart-Profil (Entscheid der Leitung, 25.11.2026): am Modell-Host genau diese zwei Pfade, die fünf übrigen gemessenen
-# Pfade gesperrt. Entscheid des Betreibers, 29.11.2026: Die Route copilot trägt kein festes Modell; das Modell kommt aus der
+# Pfade gesperrt. Entscheid des Orchestrators, 29.11.2026: Die Route copilot trägt kein festes Modell; das Modell kommt aus der
 # Liste des Halters. alt: das Modell fest gewählt.
 ERSTSTART_FREI = [("GET", "/models"), ("POST", "/chat/completions")]
-# Block effort des Erststart-Profils (Entscheid des Betreibers, 28.11.2026): copilot mit gpt-6-luna an der Route copilot nur none und low
+# Block effort des Erststart-Profils (Entscheid des Orchestrators, 28.11.2026): copilot mit gpt-6-luna an der Route copilot nur none und low
 ERSTSTART_EFFORT = {"grenzen": [{"harness": "copilot", "klasse": "internal", "modell": "gpt-6-luna", "erlaubt": ["none", "low"]}]}
 ERSTSTART_GESPERRT = [("GET", "/responses"), ("POST", "/auto"), ("POST", "/models/session"),
                       ("POST", "/models/session/intent"), ("POST", "/agents/sessions")]
@@ -175,7 +175,7 @@ def erststart_pruefen(pruefer, fehler):
 def erststart_fehler(obj, vor, pruefer):
     """Die Fehler des Erststart-Profils obj: Es besteht das Schema, lässt am Modell-Host genau GET /models und
     POST /chat/completions zu, sperrt die fünf übrigen gemessenen Pfade, trägt an der Route copilot kein modell (Entscheid des
-    Betreibers, 29.11.2026; alt: ein festes Modell, nicht auto), trägt genau den Block effort ERSTSTART_EFFORT und gleicht sonst
+    Orchestrators, 29.11.2026; alt: ein festes Modell, nicht auto), trägt genau den Block effort ERSTSTART_EFFORT und gleicht sonst
     der Vorführdatei vor."""
     fehler = []
     if pruefer is not None and not pruefer.is_valid(obj):

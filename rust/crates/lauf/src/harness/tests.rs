@@ -513,7 +513,7 @@ fn copilot_without_a_model_gets_neither_the_model_nor_an_effort() {
     );
 }
 
-/// The effort `weglassen` (contract 1, "Effort weglassen"; decision of the operator, 28.11.2026): the model of the route
+/// The effort `weglassen` (contract 1, "Effort weglassen"; decision of the orchestrator, 28.11.2026): the model of the route
 /// stays in the argv, and no `--reasoning-effort` follows it, not even the fallback `none`.
 #[test]
 fn copilot_with_a_left_out_effort_keeps_the_model_without_an_effort_option() {

@@ -178,7 +178,7 @@ fn schritt_2_text_bis_konten_max() {
 }
 
 /// Step 3 with the folder of the chain next to `geheim`: made with 0700 if missing, kept if it is an own folder with
-/// exactly 0700, else `halter.kette_rechte` (fail closed, decision of the operator, 28.11.2026), and nothing is changed.
+/// exactly 0700, else `halter.kette_rechte` (fail closed, decision of the orchestrator, 28.11.2026), and nothing is changed.
 #[test]
 fn schritt_3_ordner_der_kette() {
     let w = ordner();

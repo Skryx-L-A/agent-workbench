@@ -76,7 +76,7 @@
     }
    },
    "effort": {
-    "description": "Fassung 2, Pflicht: Effort der Sitzung oder null (Vorgabe der Admins, sonst bei copilot none). Bei copilot mit Modell lässt der Wert weglassen den Effort aus dem Startbefehl (Entscheid des Betreibers, 28.11.2026); welcher Text je Harness gilt, prüft das Schema nicht (Stufe 13a).",
+    "description": "Fassung 2, Pflicht: Effort der Sitzung oder null (Vorgabe der Admins, sonst bei copilot none). Bei copilot mit Modell lässt der Wert weglassen den Effort aus dem Startbefehl (Entscheid des Orchestrators, 28.11.2026); welcher Text je Harness gilt, prüft das Schema nicht (Stufe 13a).",
     "anyOf": [
      {
       "type": "null"

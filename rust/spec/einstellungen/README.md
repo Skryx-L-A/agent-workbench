@@ -174,7 +174,7 @@ durch. Gegenprobe gemessen: Mit der alten Liste meldet `pruefen.py` 7 Fehler.
 **Die Leitung hat für den ersten echten Start mit Token entschieden: Am gebundenen Ziel `api.individual.githubcopilot.com`
 gelten zuerst nur `GET /models` und `POST /chat/completions`, und das Modell ist fest gewählt, nie `auto`.**
 
-**„Fest gewählt“ heißt ab dem Entscheid des Betreibers, 29.11.2026: Die Werkbank übergibt immer ein bestimmtes Modell mit
+**„Fest gewählt“ heißt ab dem Entscheid des Orchestrators, 29.11.2026: Die Werkbank übergibt immer ein bestimmtes Modell mit
 `--model <id>`, aus der Liste des Halters (Vertrag `modellwahl`).** Die Route `copilot` des Profils trägt dafür kein festes
 `modell` mehr; das Modell ist der erste wählbare Eintrag der Liste, so wie das Konto es erlaubt. Der Kern vom 25.11.2026 bleibt:
 nie `auto`, weil `POST /auto` der CLI ein `access_token` gibt. Auch kein Eintrag der Liste, dessen Name `auto` als eigenes
@@ -202,10 +202,10 @@ fügt den Block `effort` hinzu (alt: „ändert genau zwei Stellen“, mit `mode
 | Stelle | Vorführdatei | Erststart-Profil |
 |---|---|---|
 | `pfade` am Ziel `api.individual.githubcopilot.com` | die sieben Pfade des Nachtrags N1 | nur `GET /models` und `POST /chat/completions` |
-| `modell` der Route | fehlt | fehlt (Entscheid des Betreibers, 29.11.2026; alt: `gpt-6-luna`); das Modell kommt aus der Liste des Halters |
+| `modell` der Route | fehlt | fehlt (Entscheid des Orchestrators, 29.11.2026; alt: `gpt-6-luna`); das Modell kommt aus der Liste des Halters |
 | Block `effort` | fehlt (kein Effort wählbar) | eine Grenze: `copilot`, Klasse `internal`, Modell `gpt-6-luna`, erlaubt `none` und `low` |
 
-Herkunft der Grenze im Block `effort` (Entscheid des Betreibers, 28.11.2026): Ohne Option sendet die Copilot CLI 1.0.88 mit
+Herkunft der Grenze im Block `effort` (Entscheid des Orchestrators, 28.11.2026): Ohne Option sendet die Copilot CLI 1.0.88 mit
 `gpt-6-luna` das Feld `reasoning_effort` mit `medium`; mit `--reasoning-effort none` fehlt das Feld (gemessen am 27.11.2026
 ohne Konto, über den Halter). Der Block hat keine Vorgabe: Ein Start ohne `effort` bleibt gültig, und „Lauf starten“ gibt dann
 `--reasoning-effort none` weiter (Nachtrag 28.11.2026, Vertrag 1, Abschnitt „Effort immer ausdrücklich“; alt: „setzt dann keine
@@ -246,7 +246,7 @@ WebSocket-Upgrade. Der Pfad steht seit dem Nachtrag N1 als genauer Pfad in der L
 bis zum Bau des Gateway-Wegs auf ein kleines Modell über Ollama auf dem Vorführrechner. Am Ende werden nur diese zwei Werte
 getauscht: die Basis-URL eines OpenAI-kompatiblen Modell-Gateways (`https`, im Firmennetz) und sein Modellname (Form
 `namensraum/modell:groesse`). Der Schlüssel des Gateways steht nie in dieser Datei (OPEN 8). Den Tausch macht der Admin
-(Entscheid des Betreibers, 29.11.2026): `sudo werkbank-gateway setzen <adresse> [<modell>]` setzt beide Werte in der Vorgabe der Firma
+(Entscheid des Orchestrators, 29.11.2026): `sudo werkbank-gateway setzen <adresse> [<modell>]` setzt beide Werte in der Vorgabe der Firma
 und in der Arbeitskopie gleich (Abschnitt „Vorgabe der Firma für die Netzziele“, Punkt „Gateway setzen“; Paketvertrag, Abschnitt
 „werkbank-gateway“). Die Form prüft der Befehl mit dem Leser dieses Vertrags; eine zweite Fassung der Regel gibt es nicht. alt: ohne
 Angabe, wer tauscht.
@@ -519,7 +519,7 @@ in Vertrag 1 genannten, siehe OPEN 10):
 | `claude` | `--effort <wert>` | `low`, `medium`, `high`, `xhigh`, `max` | `claude --help`, Version 2.1.332 |
 | `copilot` | `--reasoning-effort <wert>` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `copilot --help`, Version 1.0.116; „supported levels depend on the model“ |
 | `pi` | `--thinking <wert>` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | `pi --help`, Version 1.6.1 |
-| `opencode` | kein argv-Paar; Eintrag `options.reasoningEffort` am Modell der Konfigurationsdatei (Vertrag 1) | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | gemessen am 27.11.2026 mit Version 1.19.5: jeder Wert erscheint als `reasoning_effort` im Anfragekörper (Entscheid des Betreibers, 27.11.2026) |
+| `opencode` | kein argv-Paar; Eintrag `options.reasoningEffort` am Modell der Konfigurationsdatei (Vertrag 1) | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | gemessen am 27.11.2026 mit Version 1.19.5: jeder Wert erscheint als `reasoning_effort` im Anfragekörper (Entscheid des Orchestrators, 27.11.2026) |
 
 Die Werte werden wörtlich verglichen. Es gibt keine gemeinsame Liste: `none` gilt nur für `copilot` und `opencode`, `off` nur für `pi`.
 
@@ -534,7 +534,7 @@ Die Werte werden wörtlich verglichen. Es gibt keine gemeinsame Liste: `none` gi
 Grund für fail closed: Ohne Entscheid der Admins wählt niemand einen teuren Effort. Jede bisherige Datei bleibt gültig, und jeder
 bisherige Start (ohne `effort`) ebenso.
 
-**Vorgabe eines Starts (Nachtrag 28.11.2026, Entscheid des Betreibers).** Für Harness `h`, Route `r` und Modell `m` ist die Vorgabe
+**Vorgabe eines Starts (Nachtrag 28.11.2026, Entscheid des Orchestrators).** Für Harness `h`, Route `r` und Modell `m` ist die Vorgabe
 die `vorgabe` des ersten passenden Eintrags (Regel oben), der eine trägt, in der Reihenfolge der Datei. Trägt keiner eine, gibt es
 keine Vorgabe. „Lauf starten“ gibt sie für einen Start mit `effort` `null` weiter (Vertrag 1, Abschnitt „Effort immer
 ausdrücklich“).
@@ -579,7 +579,7 @@ ergänzen, eine Route in eine höhere Klasse heben oder das Ziel einer lokalen R
   Ordner `/etc/werkbank` (root, 0755). Der Pfad steht an einer Stelle: `VORGABE_PFAD` in `rust/crates/lauf/src/ziele/vorgabe.rs`. Das
   Paket legt sie als Kopie des Erststart-Profils an (Paketvertrag, Abschnitt „vorgabe.json“). Die Ziele beider Pläne, auch des Plans
   Business, stehen damit in der Vorgabe.
-- **Gateway setzen (Entscheid des Betreibers, 29.11.2026):** Die Vorgabe bleibt streng; Schritt 4b vergleicht jede Route, auch beim
+- **Gateway setzen (Entscheid des Orchestrators, 29.11.2026):** Die Vorgabe bleibt streng; Schritt 4b vergleicht jede Route, auch beim
   Cloud-Start. Die Adresse des Gateways der Firma ist Sache des Admins. Er setzt `ziel` und `modell` der Route `lokal` mit
   `sudo werkbank-gateway setzen <adresse> [<modell>]` in `vorgabe.json` und in der Arbeitskopie gleich (Paketvertrag, Abschnitt
   „werkbank-gateway“). Der Befehl prüft den neuen Inhalt beider Dateien mit dem Leser dieses Vertrags und danach mit Schritt 4b; erst dann
@@ -605,7 +605,7 @@ ergänzen, eine Route in eine höhere Klasse heben oder das Ziel einer lokalen R
   - `modell`: Legt die Vorgabe ein Modell fest, muss die Route genau dieses tragen; ein anderes oder keines ist
     `lauf.vorgabe_route_abweichend`. Legt die Vorgabe keines fest, wählt der Nutzer frei; das gilt auch für eine lokale Route (Abschnitt „Lokale Route
     ohne Modell“). alt: „Eine lokale Route hat nach Stufe 18 immer ein Modell; dort ist es also immer fest.“
-  - **Modell mit `auto`-Glied (Entscheid des Betreibers, 29.11.2026).** Legt eine Route der Vorgabe ein Modell fest, das `auto`
+  - **Modell mit `auto`-Glied (Entscheid des Orchestrators, 29.11.2026).** Legt eine Route der Vorgabe ein Modell fest, das `auto`
     als eigenes Glied führt (Glieder zwischen `.`, `-`, `_`, `:`, `/`, `@`, `+`, jede Schreibweise; `modellwahl::fuehrt_auto`),
     ist die ganze Vorgabe ungültig: `lauf.vorgabe_kaputt` (78), vor jedem Kind, auch wenn der Nutzer diese Route streicht (fail
     closed). `autopilot` ist kein solches Glied. Grund: `--model auto` lässt die CLI `POST /auto` rufen, und das gibt ihr ein
@@ -749,7 +749,7 @@ python3 -I rust/spec/einstellungen/bau-faelle.py            # Fälle neu erzeuge
    weitere Pfade braucht; die Leitung entscheidet jede fehlende Regel einzeln anhand der Kette. alt: „`GET /*` und `POST /*`
    bleiben, bis jemand entscheidet“. Für einen anderen Plan ist der Plan im Namen nicht gemessen. Für den ersten echten
    Start gilt das Erststart-Profil (`erststart.json`, Entscheid der Leitung, 25.11.2026): nur `GET /models` und
-   `POST /chat/completions`, ohne festes Modell an der Route (Entscheid des Betreibers, 29.11.2026; alt: Modell `gpt-6-luna`).
+   `POST /chat/completions`, ohne festes Modell an der Route (Entscheid des Orchestrators, 29.11.2026; alt: Modell `gpt-6-luna`).
    Offen: welche der fünf übrigen Pfade nach der Messung ihrer Antwortform
    freigeschaltet werden; das entscheidet die Leitung je Pfad. Entschieden (Leitung, 25.11.2026): Das Paket setzt
    `erststart.json` ein (Abschnitt „Erststart-Profil“). alt: „Offen ist auch, wer `erststart.json` beim ersten Start statt
@@ -770,7 +770,7 @@ python3 -I rust/spec/einstellungen/bau-faelle.py            # Fälle neu erzeuge
     gemessen. Empfehlung: das Paket legt die Versionen fest, und der Bau misst die Optionen dort neu.
 11. **Lader der Ebenen und Block `effort`.** Wer den Wert aus `regelebenen` in diese Datei schreibt, legt der Bau des Laders fest.
     Empfehlung: der Lader, mit demselben Lesen wie heute; der Dienst liest weiter nur `lauf.einstellungen`.
-12. **Optionen des Pilots (Nachtrag 27.11.2026, Entscheid des Betreibers).** Der Katalog von `regelebenen` (Abschnitt 15.1.1) nennt
+12. **Optionen des Pilots (Nachtrag 27.11.2026, Entscheid des Orchestrators).** Der Katalog von `regelebenen` (Abschnitt 15.1.1) nennt
     sechs Optionen mit Vorgabe „aus“. In diese Datei wirken heute nur zwei, beide hergeleitet: `optionen.copilot_ohne_rueckfrage` auf
     `harness.copilot.werkzeuge_ohne_rueckfrage` und `optionen.copilot_telemetrie` auf den Eintrag mit Host
     `telemetry.individual.githubcopilot.com` in `routen[].netzziele`. Für die übrigen vier hat Vertrag 2 kein Feld; es folgt mit dem
