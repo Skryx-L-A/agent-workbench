@@ -102,11 +102,57 @@ fn konfig_in(w: &Path, inhalt: &[u8]) -> Konfig {
 }
 
 fn lesen(k: &Konfig, eigner: u32) -> Result<(), Startfehler> {
-    start::konfig_lesen(&k.datei, eigner, uid(), &k.gruppen, &k.passwd).map(|(konfig, rollen)| {
-        assert!(konfig.konten.contains_key(&uid().to_string()));
-        assert_eq!(rollen.len(), 1);
-        assert!(rollen.contains_key(&FREMDE_GID));
-    })
+    lesen_mit(k, &[], eigner)
+}
+
+fn lesen_mit(k: &Konfig, eltern: &[PathBuf], eigner: u32) -> Result<(), Startfehler> {
+    start::konfig_lesen(&k.datei, eltern, eigner, uid(), &k.gruppen, &k.passwd).map(
+        |(konfig, rollen)| {
+            assert!(konfig.konten.contains_key(&uid().to_string()));
+            assert_eq!(rollen.len(), 1);
+            assert!(rollen.contains_key(&FREMDE_GID));
+        },
+    )
+}
+
+/// Finding H5: every parent of the folder of `halter.json` up to `/` is a folder of root or of the owner, without
+/// `& 022`, and no link (as `regelebenen::vorgabe::h3`).
+#[test]
+fn schritt_2_regeln_der_vorfahren() {
+    let w = ordner();
+    let k = konfig_in(&w.0, standard().to_string().as_bytes());
+    let eltern = vec![w.0.clone(), PathBuf::from("/")];
+    assert_eq!(lesen_mit(&k, &eltern, uid()), Ok(()));
+    // a parent writable for the group or others
+    for m in [0o770, 0o707, 0o777] {
+        modus(&w.0, m);
+        assert_eq!(
+            lesen_mit(&k, &eltern, uid()),
+            Err(Startfehler::Konfig),
+            "{m:o}"
+        );
+        // counter-check: without the list of parents the same tree passes
+        assert_eq!(lesen_mit(&k, &[], uid()), Ok(()), "{m:o}");
+    }
+    modus(&w.0, 0o700);
+    // a parent of another owner than root and the expected one
+    assert_eq!(
+        lesen_mit(&k, &eltern, uid().wrapping_add(1)),
+        Err(Startfehler::Konfig)
+    );
+    // a parent that is a link to a good folder, and one that is missing
+    let verweis = w.0.join("verweis");
+    std::os::unix::fs::symlink(&w.0, &verweis).expect("link");
+    assert_eq!(lesen_mit(&k, &[verweis], uid()), Err(Startfehler::Konfig));
+    assert_eq!(
+        lesen_mit(&k, &[w.0.join("fehlt")], uid()),
+        Err(Startfehler::Konfig)
+    );
+    // a parent that is a file
+    assert_eq!(
+        lesen_mit(&k, std::slice::from_ref(&k.gruppen), uid()),
+        Err(Startfehler::Konfig)
+    );
 }
 
 #[test]

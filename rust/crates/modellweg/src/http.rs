@@ -94,10 +94,7 @@ pub(crate) fn lies_bis_leerzeile<R: Read>(
 }
 
 fn lesefehler(e: &io::Error) -> Lesefehler {
-    if matches!(
-        e.kind(),
-        io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
-    ) {
+    if crate::ziel::frist_abgelaufen(e.kind()) {
         Lesefehler::Frist
     } else {
         Lesefehler::Sonst

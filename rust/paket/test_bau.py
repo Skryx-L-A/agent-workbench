@@ -278,6 +278,74 @@ class Bau(unittest.TestCase):
         bericht = json.loads(lesen(os.path.join(self.ausgabe, "werkbank_0.1.0~geruest_amd64.bericht.json")))
         self.assertEqual([f["ziel"] for f in bericht["fehlend"]], ["usr/lib/werkbank/werkbank-einschluss"])
 
+    # Stage 16, positive list of the features in a delivery build (decision of the orchestrator, 01.12.2026, finding K3).
+    def referenz_kopie_mit_liste(self, liste):
+        """Rewrites the positive list of Ubuntu in the copy of referenz.py that the synthetic build reads."""
+        pfad = os.path.join(self.rust, "spec", "paket", "referenz.py")
+        text = lesen(os.path.join(RUST, "spec", "paket", "referenz.py"))
+        alt = 'MERKMALE_AUSLIEFERUNG = {"ubuntu-26.04-x64": (),'
+        self.assertEqual(text.count(alt), 1)
+        with open(pfad, "w", encoding="utf-8") as f:
+            f.write(text.replace(alt, 'MERKMALE_AUSLIEFERUNG = {"ubuntu-26.04-x64": %r,' % (tuple(liste),)))
+
+    def test_k3_lieferbau_mit_pruefbau_ohne_filter_oder_geruest_wird_abgelehnt(self):
+        for merkmal in ("pruefbau", "ohne_filter", "geruest", "attrappe", "testhilfe", "windows-dienst"):
+            shutil.rmtree(self.stufe, ignore_errors=True)
+            r = self.stufen("--merkmal", merkmal)
+            self.assertEqual((r.returncode, r.stderr.split(":")[0]), (65, "paket.merkmal_verboten"), merkmal)
+            self.assertIn(merkmal, r.stderr)
+            self.assertFalse(os.path.exists(self.stufe), merkmal)  # refused before anything is staged
+
+    def test_k3_gegenprobe_ein_merkmal_der_positivliste_geht_durch_stufe_16(self):
+        # Without a feature the delivery build passes stage 16; the synthetic tree then lacks the required files (stage 17).
+        r = self.stufen()
+        self.assertEqual((r.returncode, r.stderr.split(":")[0]), (65, "paket.pflichtdatei_fehlt"), r.stderr)
+        self.referenz_kopie_mit_liste(["erlaubt"])
+        shutil.rmtree(self.stufe, ignore_errors=True)
+        r = self.stufen("--merkmal", "erlaubt")
+        self.assertEqual((r.returncode, r.stderr.split(":")[0]), (65, "paket.pflichtdatei_fehlt"), r.stderr)
+        # a forbidden feature stays forbidden even when a list names it
+        self.referenz_kopie_mit_liste(["erlaubt", "pruefbau"])
+        r = self.stufen("--merkmal", "pruefbau")
+        self.assertEqual((r.returncode, r.stderr.split(":")[0]), (65, "paket.merkmal_verboten"), r.stderr)
+
+    def test_k3_gegenprobe_manifest_mit_merkmal_der_positivliste_ist_gueltig(self):
+        sys.path.insert(0, os.path.join(RUST, "spec", "paket"))
+        import referenz
+        fall = json.loads(lesen(os.path.join(RUST, "spec", "paket", "faelle", "manifest-gueltig-linux.json")))
+        m = json.loads(fall["text"])
+        self.assertEqual((m["bau"], m["merkmale"]), ("auslieferung", []))
+        self.assertIsNone(referenz.manifest_code(json.dumps(m).encode()))
+        m["merkmale"] = ["erlaubt"]
+        self.assertEqual(referenz.manifest_code(json.dumps(m).encode()), "merkmal_verboten")
+        alt = referenz.MERKMALE_AUSLIEFERUNG
+        try:
+            referenz.MERKMALE_AUSLIEFERUNG = dict(alt, **{PLATTFORM: ("erlaubt",)})
+            self.assertIsNone(referenz.manifest_code(json.dumps(m).encode()))
+            for verboten in ("pruefbau", "ohne_filter", "geruest"):
+                referenz.MERKMALE_AUSLIEFERUNG = dict(alt, **{PLATTFORM: ("erlaubt", verboten)})
+                m["merkmale"] = ["erlaubt", verboten]
+                self.assertEqual(referenz.manifest_code(json.dumps(m).encode()), "merkmal_verboten", verboten)
+        finally:
+            referenz.MERKMALE_AUSLIEFERUNG = alt
+
+    def test_k3_testbau_fuehrt_seine_merkmale_im_manifest(self):
+        r = self.stufen("--geruest", "--merkmal", "pruefbau")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        manifest = json.loads(lesen(os.path.join(self.stufe, "usr", "share", "werkbank", "manifest.json")))
+        self.assertEqual((manifest["bau"], manifest["merkmale"]), ("test", ["geruest", "pruefbau"]))
+        bericht = json.loads(lesen(os.path.join(self.ausgabe, "werkbank_0.1.0~geruest_amd64.bericht.json")))
+        self.assertEqual(bericht["merkmale"], ["geruest", "pruefbau"])
+
+    def test_k3_die_positivliste_ist_leer_und_nennt_kein_verbotenes_merkmal(self):
+        sys.path.insert(0, os.path.join(RUST, "spec", "paket"))
+        import referenz
+        self.assertEqual(referenz.MERKMALE_AUSLIEFERUNG, {"ubuntu-26.04-x64": (), "windows-x64": (), "macos-arm64": ()})
+        self.assertEqual(set(referenz.MERKMALE_AUSLIEFERUNG), set(referenz.PLATTFORMEN))
+        for verboten in ("pruefbau", "ohne_filter", "geruest", "attrappe", "test-harness"):
+            for plattform in referenz.PLATTFORMEN:
+                self.assertTrue(referenz.merkmal_verboten(plattform, verboten), (plattform, verboten))
+
     def test_echte_listen_sind_gueltig(self):
         sys.path.insert(0, os.path.join(RUST, "spec", "paket"))
         import referenz
@@ -1065,7 +1133,7 @@ class DienstJson(unittest.TestCase):
         weiche = 'if [ "$1" = upgrade ] && [ "${DEBCONF_RECONFIGURE:-}" = 1 ]; then\n    exit 0\nfi'
         self.assertIn(weiche, prerm)
         self.assertLess(prerm.index(weiche), prerm.index("stop \"$e\""))
-        # decision of the operator, 28.11.2026: prerm stops on remove and deconfigure only and writes no note; postinst restarts
+        # decision of the orchestrator, 28.11.2026: prerm stops on remove and deconfigure only and writes no note; postinst restarts
         self.assertIn('if [ "$1" != upgrade ] && command -v systemctl', prerm)
         self.assertNotIn("/run/werkbank-paket-neustart", prerm)
         self.assertNotIn("${SUDO_USER", "\n".join(z for z in prerm.split("\n") if not z.lstrip().startswith("#")))
@@ -1381,7 +1449,8 @@ class Dienstordner(unittest.TestCase):
                 self.assertIn('"bestand":"%s/%s/dienst/bestand.json"', zeile)
                 self.assertNotRegex(zeile, r"\b(touch|install|cp|mv|ln|tee)\b|>>?\s*\S*bestand")
         postrm = lesen(os.path.join(HIER, PLATTFORM, "postrm"))
-        self.assertIn("rm -rf /var/lib/werkbank", postrm, "purge removes bestand.json with the state folder")
+        self.assertIn("        daten_raeumen /var/lib/werkbank\n", postrm, "purge removes bestand.json with the state folder")
+        self.assertIn('    rm -rf -- "$1" 2>/dev/null\n', postrm)
 
 
 class Gespraecheordner(unittest.TestCase):
@@ -1544,7 +1613,8 @@ class Gespraecheordner(unittest.TestCase):
         self.assertEqual([z.strip() for z in text.split("\n")].count("gespraecheordner"), 1, "one call")
         self.assertEqual(text.count("gespraecheordner() {"), 1)
         postrm = lesen(os.path.join(HIER, PLATTFORM, "postrm"))
-        self.assertIn("rm -rf /var/lib/werkbank", postrm, "purge removes the conversations with the state folder")
+        self.assertIn("        daten_raeumen /var/lib/werkbank\n", postrm, "purge removes the conversations with the state folder")
+        self.assertIn('    rm -rf -- "$1" 2>/dev/null\n', postrm)
 
     def test_no_command_of_postinst_makes_or_reads_an_entry_of_the_folder(self):
         text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
@@ -2437,7 +2507,8 @@ class Rollengruppe(unittest.TestCase):
 # conditions hold the delivery clean: (1) the positive list names no stand-in; (2) no call of the build scripts turns a
 # feature on; (3) no crate turns the features on by default or through a dependency, and every stand-in program has
 # `required-features`. Each check is a function on text, so the counter-checks below run it on a changed copy.
-MERKMALE = ("attrappe", "pruefbau")
+# The test-build features of the workspace and the ones the orchestrator forbade by name (01.12.2026, finding K3).
+MERKMALE = ("attrappe", "pruefbau", "ohne_filter", "geruest", "testhilfe", "testnaht")
 LIEFERBAU = ("paket.sh", os.path.join("paket", "bau.py"), os.path.join("paket", "bauhost.sh"))
 FLAGGE = re.compile(r"(^|\s)(--features|--all-features|-F)(\s|=|$)")
 
@@ -2539,12 +2610,266 @@ class OhneAttrappen(unittest.TestCase):
 
 
 
+# --- Hardening of the holder unit (decision of the orchestrator, 01.12.2026, finding W2) ----------------------------------------
+# The holder gets the hardening of the write helper as far as a user unit carries it without a namespace. Each check is a function on
+# text, so the counter-checks run it on a changed copy.
+HALTER_HAERTUNG = {
+    "NoNewPrivileges": ["yes"], "RestrictAddressFamilies": ["AF_UNIX AF_INET AF_INET6"], "RestrictNamespaces": ["yes"],
+    "RestrictRealtime": ["yes"], "RestrictSUIDSGID": ["yes"], "LockPersonality": ["yes"], "MemoryDenyWriteExecute": ["yes"],
+    "SystemCallArchitectures": ["native"], "SystemCallFilter": ["@system-service", "~@privileged"], "UMask": ["0077"],
+}
+# In a user unit each of these needs a namespace (systemd then adds PrivateUsers=yes, and SO_PEERCRED would show the group of the model
+# path as the overflow gid), carries a secret, cuts the network the holder needs, or changes capabilities the user manager cannot change.
+HALTER_OHNE = ("PrivateTmp", "PrivateDevices", "PrivateUsers", "PrivateNetwork", "PrivateIPC", "ProtectSystem", "ProtectHome",
+               "ProtectKernelTunables", "ProtectKernelModules", "ProtectKernelLogs", "ProtectControlGroups", "ProtectClock", "ProtectHostname",
+               "ProtectProc", "ReadWritePaths", "ReadOnlyPaths", "InaccessiblePaths", "TemporaryFileSystem", "BindPaths", "BindReadOnlyPaths",
+               "CapabilityBoundingSet", "AmbientCapabilities", "IPAddressDeny", "Environment", "EnvironmentFile", "PassEnvironment")
+
+
+def halter_einheit_funde(text):
+    """The deviations of the holder unit from its hardening: a missing or other value, a forbidden key, an allowed family less."""
+    werte = {}
+    for z in text.splitlines():
+        z = z.strip()
+        if z and z[0] not in "#;" and "=" in z:
+            k, _, v = z.partition("=")
+            werte.setdefault(k.strip(), []).append(v.strip())
+    funde = [f"{k}: {werte.get(k)} statt {v}" for k, v in HALTER_HAERTUNG.items() if werte.get(k) != v]
+    funde += [f"verboten: {k}" for k in HALTER_OHNE if k in werte]
+    return funde
+
+
+class HalterEinheit(unittest.TestCase):
+    def setUp(self):
+        self.text = lesen(os.path.join(HIER, PLATTFORM, "wb-halter.service"))
+
+    def test_w2_die_einheit_traegt_die_haertung(self):
+        self.assertEqual(halter_einheit_funde(self.text), [])
+        for zeile in ("ExecStart=/usr/lib/werkbank/werkbank-halter", "RestartPreventExitStatus=5 64 74 78", "WantedBy=default.target"):
+            self.assertIn(zeile + "\n", self.text)
+
+    def test_w2_gegenprobe_jede_fehlende_option_und_jede_namensraum_option_ist_rot(self):
+        for k, v in HALTER_HAERTUNG.items():
+            for w in v:
+                ohne = self.text.replace(f"{k}={w}\n", "")
+                self.assertNotEqual(ohne, self.text, k)
+                self.assertEqual(len(halter_einheit_funde(ohne)), 1, k)
+        self.assertEqual(len(halter_einheit_funde(self.text.replace("AF_UNIX AF_INET AF_INET6", "AF_UNIX AF_INET AF_INET6 AF_NETLINK"))), 1)
+        for k in HALTER_OHNE:
+            mit = self.text.replace("[Install]", f"{k}=yes\n\n[Install]")
+            self.assertEqual(halter_einheit_funde(mit), [f"verboten: {k}"], k)
+
+    def test_w2_der_halter_startet_kein_programm_und_setzt_rlimit_core(self):
+        # NoNewPrivileges takes nothing from a program that starts none; @resources stays allowed for setrlimit (step 0).
+        quellen = [os.path.join(RUST, "crates", "halter", "src", n) for n in sorted(os.listdir(os.path.join(RUST, "crates", "halter", "src")))]
+        quellen = [q for q in quellen if q.endswith(".rs")]
+        self.assertIn(os.path.join(RUST, "crates", "halter", "src", "main.rs"), quellen)
+        for q in quellen:
+            text = lesen(q).split("\n#[cfg(test)]\nmod tests")[0]  # the unit tests may start a child, the program never does
+            for verboten in ("Command::new", "process::Command", "execv", "fchown", "chown("):
+                self.assertNotIn(verboten, text, q)
+        self.assertIn("setrlimit(Resource::Core", lesen(os.path.join(RUST, "crates", "kernabbild", "src", "lib.rs")))
+        self.assertNotIn("~@privileged @resources", self.text)
+
+
+class VorgabeSocket(unittest.TestCase):
+    """Finding H1 (decision of the orchestrator, 01.12.2026): the socket of the write helper stays 0666 for root:root, with a reason in the
+    contract. The answer `partner_nicht_admin` tells a local user nothing new, because the list `admins` is readable for every local user."""
+
+    def test_h1_der_socket_bleibt_0666_ohne_admin_gruppe(self):
+        sock = lesen(os.path.join(HIER, PLATTFORM, "werkbank-vorgabe.socket")).splitlines()
+        self.assertEqual([z for z in sock if z.startswith(("SocketMode", "SocketUser", "SocketGroup"))],
+                         ["SocketUser=root", "SocketGroup=root", "SocketMode=0666"])
+        # no admin group: the account werkbank-vorgabe has no member (decision 2 of part A3), the units name no other group
+        self.assertNotIn("SupplementaryGroups", lesen(os.path.join(HIER, PLATTFORM, "werkbank-vorgabe.service")))
+
+    def test_h1_gegenprobe_die_liste_der_admins_ist_fuer_jeden_lesbar(self):
+        # postinst writes the first file 0644, the helper replaces it with 0644: the answer of the helper reveals nothing new
+        postinst = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        block = postinst[postinst.index('temp = ".firmenvorgabe.json."'):]
+        self.assertIn("os.fchmod(t, 0o644)", block[:block.index("os.link(")])
+        self.assertIn("pub const MODUS_DATEI: u32 = 0o644;", lesen(os.path.join(RUST, "crates", "vorgabe-helfer", "src", "ersetzen.rs")))
+        readme = lesen(os.path.join(RUST, "spec", "paket", "README.md"))
+        self.assertIn("Fund H1 der Prüfrunde): geprüft, bleibt.", readme)
+
+
+class DatenPurge(unittest.TestCase):
+    """Finding H4 (decision of the orchestrator, 01.12.2026): purge overwrites every regular file under /var/lib/werkbank, as the store of the
+    holder, and never follows a link. The block `daten` of postrm runs on a folder of the test."""
+
+    @classmethod
+    def setUpClass(cls):
+        rm = lesen(os.path.join(HIER, PLATTFORM, "postrm"))
+        cls.block = rm[rm.index("# --- daten begin"):rm.index("# --- daten end")]
+        cls.postrm = rm
+
+    def setUp(self):
+        self.wurzel = tempfile.mkdtemp(prefix="wb-daten-purge-")
+        self.daten = os.path.join(self.wurzel, "werkbank")
+        self.draussen = os.path.join(self.wurzel, "draussen")
+        os.makedirs(os.path.join(self.daten, "beispiel", "gespraeche", "s1"))
+        os.makedirs(os.path.join(self.daten, "z", "1000"))
+        os.makedirs(self.draussen)
+
+    def tearDown(self):
+        shutil.rmtree(self.wurzel, ignore_errors=True)
+
+    def schreiben(self, pfad, inhalt):
+        with open(pfad, "wb") as f:
+            f.write(inhalt)
+
+    def lauf(self, ziel=None):
+        r = subprocess.run(["sh", "-c", self.block + 'daten_raeumen "$1"', "sh", ziel or self.daten], capture_output=True, text=True, check=False)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+
+    def test_h4_jede_regulaere_datei_wird_ueberschrieben_und_der_ordner_entfernt(self):
+        namen = ("beispiel/modellweg.schluessel", "beispiel/gespraeche/s1/gespraech.json", "beispiel/ordnermarken.json", "z/1000/zaehler",
+                 "rollengruppe-angelegt")
+        for n in namen:
+            self.schreiben(os.path.join(self.daten, n), b"geheim-" + n.encode() * 50)
+        # watch the overwrite: a second open descriptor still sees the inode after the unlink
+        offen = {n: open(os.path.join(self.daten, n), "rb") for n in namen}
+        try:
+            self.lauf()
+            for n, f in offen.items():
+                f.seek(0)
+                inhalt = f.read()
+                self.assertEqual(len(inhalt), len(b"geheim-" + n.encode() * 50), n)
+                self.assertNotIn(b"geheim-", inhalt, n)
+        finally:
+            for f in offen.values():
+                f.close()
+        self.assertFalse(os.path.lexists(self.daten))
+
+    def test_h4_gegenprobe_kein_verweis_und_kein_zweiter_name_wird_ueberschrieben(self):
+        fremd = os.path.join(self.draussen, "fremd")
+        hart = os.path.join(self.draussen, "hart")
+        self.schreiben(fremd, b"fremd bleibt")
+        self.schreiben(hart, b"hart bleibt")
+        os.symlink(fremd, os.path.join(self.daten, "beispiel", "verweis"))
+        os.symlink(self.draussen, os.path.join(self.daten, "beispiel", "ordnerverweis"))
+        os.link(hart, os.path.join(self.daten, "beispiel", "zweiter-name"))
+        self.lauf()
+        self.assertFalse(os.path.lexists(self.daten))
+        self.assertEqual((lesen(fremd), lesen(hart)), ("fremd bleibt", "hart bleibt"))
+        self.assertEqual(sorted(os.listdir(self.draussen)), ["fremd", "hart"])
+        # the root itself as a link: the link goes, its target stays
+        self.schreiben(os.path.join(self.draussen, "x"), b"x")
+        verweis = os.path.join(self.wurzel, "verweis")
+        os.symlink(self.draussen, verweis)
+        self.lauf(verweis)
+        self.assertFalse(os.path.lexists(verweis))
+        self.assertEqual(lesen(os.path.join(self.draussen, "x")), "x")
+
+    def test_h4_purge_ruft_den_block_und_die_namensliste_steht_nur_im_rueckfall(self):
+        purge = self.postrm[self.postrm.index("    purge)\n"):]
+        self.assertIn("        daten_raeumen /var/lib/werkbank\n", purge)
+        self.assertLess(purge.index("rolle_entfernen\n"), purge.index("daten_raeumen /var/lib/werkbank"))
+        # the names appear once, in the fallback of the block, after the call of python3 and before rm -rf
+        self.assertEqual(self.postrm.count("-name 'modellweg.schluessel'"), 1)
+        self.assertEqual(self.block.count("-name 'modellweg.schluessel'"), 1)
+        self.assertLess(self.block.index('python3 -I -c "$DATEN_RAEUMEN_PY"'), self.block.index("-name 'modellweg.schluessel'"))
+        self.assertLess(self.block.index("-name 'modellweg.schluessel'"), self.block.index('rm -rf -- "$1"'))
+
+    # ---- fallback: python3 is missing or does not end with 0 -> the old line shreds the two key files before rm -rf
+    SCHLUESSEL = ("beispiel/modellweg.schluessel", "z/1000/copilot.schluessel")
+    RUECKFALL = "-exec shred -u {} +"
+
+    def werkzeuge(self, python=None, shred=None):
+        """A folder that is the whole PATH of the test: find, rm, shred (the real one, or a stub that logs), a logger stub that appends to
+        `log`, and python3 as the real one (`python="echt"`), as a stub that ends with 1 (`"scheitert"`) or not at all (None)."""
+        ordner = os.path.join(self.wurzel, "werkzeuge")
+        os.makedirs(ordner)
+        self.log = os.path.join(self.wurzel, "journal")
+        skripte = {"logger": '#!/bin/sh\nprintf "%s\\n" "$*" >> "$WB_LOG"\n'}
+        if shred == "attrappe":
+            skripte["shred"] = '#!/bin/sh\nprintf "shred %s\\n" "$*" >> "$WB_LOG"\n'
+        if python == "scheitert":
+            skripte["python3"] = "#!/bin/sh\nexit 1\n"
+        for name, text in skripte.items():
+            pfad = os.path.join(ordner, name)
+            with open(pfad, "w", encoding="utf-8") as f:
+                f.write(text)
+            os.chmod(pfad, 0o755)
+        links = ["find", "rm"] + (["shred"] if shred != "attrappe" else []) + (["python3"] if python == "echt" else [])
+        for name in links:
+            echt = shutil.which(name)
+            self.assertIsNotNone(echt, name)
+            os.symlink(echt, os.path.join(ordner, name))
+        return ordner
+
+    def lauf_mit(self, ordner, block=None):
+        umgebung = {"PATH": ordner, "WB_LOG": self.log}
+        r = subprocess.run(["/bin/sh", "-c", (block or self.block) + 'daten_raeumen "$1"', "sh", self.daten],
+                           capture_output=True, text=True, check=False, env=umgebung)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+        return lesen(self.log) if os.path.exists(self.log) else ""
+
+    def schluessel_offen(self):
+        offen = {}
+        for n in self.SCHLUESSEL:
+            pfad = os.path.join(self.daten, n)
+            self.schreiben(pfad, b"geheim-" + n.encode() * 50)
+            offen[n] = open(pfad, "rb")
+        return offen
+
+    def inhalte(self, offen):
+        r = {}
+        for n, f in offen.items():
+            f.seek(0)
+            r[n] = f.read()
+            f.close()
+        return r
+
+    def test_rueckfall_python_fehlt_die_schluesseldateien_werden_geschreddert_und_der_ordner_ist_weg(self):
+        ordner = self.werkzeuge()
+        self.assertFalse(os.path.lexists(os.path.join(ordner, "python3")))
+        offen = self.schluessel_offen()
+        log = self.lauf_mit(ordner)
+        inhalte = self.inhalte(offen)
+        for n in self.SCHLUESSEL:
+            self.assertNotIn(b"geheim-", inhalte[n], n)
+        self.assertFalse(os.path.lexists(self.daten))
+        self.assertEqual(log, "-t werkbank-paket werkbank: Zustandsordner nicht ueberschrieben\n")
+
+    def test_rueckfall_python_endet_nicht_mit_0_dieselbe_folge(self):
+        ordner = self.werkzeuge(python="scheitert")
+        offen = self.schluessel_offen()
+        log = self.lauf_mit(ordner)
+        inhalte = self.inhalte(offen)
+        for n in self.SCHLUESSEL:
+            self.assertNotIn(b"geheim-", inhalte[n], n)
+        self.assertFalse(os.path.lexists(self.daten))
+        self.assertEqual(log, "-t werkbank-paket werkbank: Zustandsordner nicht ueberschrieben\n")
+
+    def test_rueckfall_gegenprobe_ohne_die_zeile_bleiben_die_schluessel_unueberschrieben(self):
+        ohne = "\n".join(z for z in self.block.split("\n") if self.RUECKFALL not in z)
+        self.assertNotEqual(ohne, self.block, "the block has the fallback line")
+        ordner = self.werkzeuge()
+        offen = self.schluessel_offen()
+        self.lauf_mit(ordner, ohne)
+        inhalte = self.inhalte(offen)
+        for n in self.SCHLUESSEL:
+            self.assertIn(b"geheim-", inhalte[n], n)
+        self.assertFalse(os.path.lexists(self.daten))
+
+    def test_rueckfall_laeuft_der_block_so_bleibt_alles_wie_zuvor(self):
+        ordner = self.werkzeuge(python="echt", shred="attrappe")
+        offen = self.schluessel_offen()
+        log = self.lauf_mit(ordner)
+        inhalte = self.inhalte(offen)
+        for n in self.SCHLUESSEL:
+            self.assertNotIn(b"geheim-", inhalte[n], n)
+        self.assertFalse(os.path.lexists(self.daten))
+        self.assertEqual(log, "", "neither the log line nor the fallback runs")
+
+
 class Neustart(unittest.TestCase):
     """Decision of the operator, 28.11.2026 (contract "Upgrade und laufende Dienste"): every case `neustart-*` of the contract runs
     against the real scripts. prerm runs as a whole, postinst as the blocks `nutzerliste` and `neustart` (step 4b). `loginctl`, `getent`,
     `systemctl` and `logger` are stubs over a folder: the active units are files, every `systemctl --user` call with an action is logged as
     `<user> <action> <units>` (`<user> daemon-reload` without units; it fails when `scheitert` names `daemon-reload` for the user).
-    The units in the state failed (field `gescheitert`, decision of the operator, 28.11.2026) are files too; `reset-failed` clears them.
+    The units in the state failed (field `gescheitert`, decision of the orchestrator, 28.11.2026) are files too; `reset-failed` clears them.
     The expectation is the one of the case file (written by bau-faelle.py)."""
 
     STUB = r"""
@@ -2667,7 +2992,7 @@ systemctl() {
             self.assertIn(n, rot)
 
     def test_daemon_reload_of_each_user_comes_before_try_restart_and_start(self):
-        """Decision of the operator, 28.11.2026 (case `neustart-einheit-geaendert`): step 4b reloads the user manager of each user of
+        """Decision of the orchestrator, 28.11.2026 (case `neustart-einheit-geaendert`): step 4b reloads the user manager of each user of
         nutzer_liste before its `try-restart`, and before `start` on the path of the old note, so that a changed unit restarts with the
         new definition."""
         block = _block("postinst", "neustart")
@@ -2716,7 +3041,7 @@ systemctl() {
             self.assertNotIn(n, rot)
 
     def test_a_failed_unit_gets_reset_failed_and_one_start(self):
-        """Decision of the operator, 28.11.2026 (cases `neustart-gescheitert-*`, `neustart-inaktiv-bleibt-aus`): after the reload a unit in
+        """Decision of the orchestrator, 28.11.2026 (cases `neustart-gescheitert-*`, `neustart-inaktiv-bleibt-aus`): after the reload a unit in
         the state failed gets `reset-failed` and then `start`; each unit of a user gets at most one start, also with the old note."""
         block = _block("postinst", "neustart")
         self.assertEqual(block.count('systemctl --user --machine="$n@" is-failed --quiet "$e"'), 1)

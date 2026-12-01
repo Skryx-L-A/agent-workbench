@@ -3,6 +3,13 @@
 # the store below the home. No Environment, EnvironmentFile or PassEnvironment and no option that carries a secret. No socket unit: the
 # holder makes its socket itself and exclusively. PR_SET_DUMPABLE and RLIMIT_CORE are set by the holder itself.
 # Exit 5, 64, 74 and 78 (shield, call, endpoint, configuration or store) do not restart in a loop.
+# Hardening (contract rust/spec/paket, "wb-halter.service", hardening of the holder): only the options that work in a user manager without a
+# namespace. The holder starts no program, so NoNewPrivileges takes nothing from it. It connects to its model targets over TCP and reads
+# its peers over Unix sockets: AF_UNIX, AF_INET and AF_INET6. @resources stays allowed: step 0 sets RLIMIT_CORE (setrlimit).
+# No PrivateTmp, ProtectSystem, ProtectHome, PrivateDevices, ProtectKernel*, ProtectControlGroups, ProtectClock or ProtectHostname: in a
+# user unit each needs a mount namespace and makes systemd add PrivateUsers=yes; then SO_PEERCRED would show the group wb-bruecke of the
+# model path as the overflow gid and the role check would refuse the bridge. No CapabilityBoundingSet or AmbientCapabilities: the holder
+# runs under the uid of the person without capabilities, and the user manager may not change the bounding set.
 [Unit]
 Description=Werkbank holder of the keys
 
@@ -12,6 +19,16 @@ ExecStart=/usr/lib/werkbank/werkbank-halter
 UMask=0077
 Restart=on-failure
 RestartPreventExitStatus=5 64 74 78
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
 
 [Install]
 WantedBy=default.target

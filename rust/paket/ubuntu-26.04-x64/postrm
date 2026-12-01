@@ -113,6 +113,71 @@ ablage_raeumen() {
     return 0
 }
 
+# purge: every regular file under /var/lib/werkbank is overwritten and removed before the folder goes, as the store of the holder in the
+# home (contract rust/spec/paket, "Skripte des Pakets", postrm purge; finding H4). It runs as root in folders that belong to the users, so
+# it never follows a link: each folder is opened with O_NOFOLLOW relative to its parent, each file with O_NOFOLLOW, and only a regular file
+# with one link that is still the file of the listing is overwritten (three passes of random bytes, fsync) and unlinked. A file with a
+# second link is left to rm -rf (unlinked, not overwritten: its other name may lie outside). No other file system is entered. If python3 is missing
+# or ends with a code other than 0, the log gets a line and the two key files (modellweg.schluessel, copilot.schluessel) are shredded by name.
+# --- daten begin
+DATEN_RAEUMEN_PY='import os, stat, sys
+def raeumen(dfd, dev):
+    for name in os.listdir(dfd):
+        try:
+            st = os.stat(name, dir_fd=dfd, follow_symlinks=False)
+        except OSError:
+            continue
+        if stat.S_ISDIR(st.st_mode) and st.st_dev == dev:
+            try:
+                sub = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dfd)
+            except OSError:
+                continue
+            try:
+                raeumen(sub, dev)
+            finally:
+                os.close(sub)
+        elif stat.S_ISREG(st.st_mode) and st.st_nlink == 1:
+            try:
+                fd = os.open(name, os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY | os.O_CLOEXEC, dir_fd=dfd)
+            except OSError:
+                continue
+            try:
+                f = os.fstat(fd)
+                if not (stat.S_ISREG(f.st_mode) and f.st_nlink == 1 and (f.st_dev, f.st_ino) == (st.st_dev, st.st_ino)):
+                    continue
+                for _ in range(3):
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    rest = f.st_size
+                    while rest > 0:
+                        rest -= os.write(fd, os.urandom(min(rest, 1048576)))
+                    os.fsync(fd)
+                os.unlink(name, dir_fd=dfd)
+            except OSError:
+                pass
+            finally:
+                os.close(fd)
+try:
+    wurzel = os.open(sys.argv[1], os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+except OSError:
+    sys.exit(0)
+raeumen(wurzel, os.fstat(wurzel).st_dev)'
+
+daten_raeumen() {
+    if [ -L "$1" ]; then
+        rm -f -- "$1" 2>/dev/null
+        return 0
+    fi
+    [ -d "$1" ] || return 0
+    # Fallback: when python3 is missing or does not end with 0, the key files are still shredded by name before rm -rf (find does not follow a link).
+    if ! python3 -I -c "$DATEN_RAEUMEN_PY" "$1" 2>/dev/null; then
+        logger -t werkbank-paket "werkbank: Zustandsordner nicht ueberschrieben" 2>/dev/null
+        find "$1" -type f \( -name 'modellweg.schluessel' -o -name 'copilot.schluessel' \) -exec shred -u {} + 2>/dev/null
+    fi
+    rm -rf -- "$1" 2>/dev/null
+    return 0
+}
+# --- daten end
+
 # purge (addendum "Rolle aus der Gruppe"): the entry of dpkg-statoverride of the role program, only when it is exactly the one of postinst, and
 # the group wb-bruecke, only when postinst made it (the mark under /var/lib/werkbank) and only when it has no member; else the group stays
 # and the journal gets code 27.
@@ -225,10 +290,7 @@ case "$1" in
         ablage_raeumen
         # Before /var/lib/werkbank goes: it holds the mark of the group.
         rolle_entfernen
-        if [ -d /var/lib/werkbank ]; then
-            find /var/lib/werkbank -type f \( -name 'modellweg.schluessel' -o -name 'copilot.schluessel' \) -exec shred -u {} + 2>/dev/null
-            rm -rf /var/lib/werkbank 2>/dev/null
-        fi
+        daten_raeumen /var/lib/werkbank
         vorgabe_purge
         rm -f /etc/werkbank/lauf.json /etc/werkbank/kern.json /etc/werkbank/bruecke.json /etc/werkbank/halter.json /etc/werkbank/vorgabe.json /etc/werkbank/gateway.lock 2>/dev/null
         rmdir /etc/werkbank 2>/dev/null

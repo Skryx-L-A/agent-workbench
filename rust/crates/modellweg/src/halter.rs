@@ -566,10 +566,7 @@ impl Klient {
 /// Whether a read ended because its deadline passed.
 #[cfg(unix)]
 fn frist_vorbei(e: &io::Error) -> bool {
-    matches!(
-        e.kind(),
-        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-    )
+    crate::ziel::frist_abgelaufen(e.kind())
 }
 
 /// What a failed read means for the reader of a line.

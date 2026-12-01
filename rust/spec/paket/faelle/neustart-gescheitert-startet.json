@@ -1,5 +1,5 @@
 {
- "beschreibung": "Entscheid des Betreibers, 28.11.2026: der Kern war vor dem Upgrade failed: reset-failed und start, danach läuft er; Brücke und Halter waren inactive und bleiben aus",
+ "beschreibung": "Entscheid des Orchestrators, 28.11.2026: der Kern war vor dem Upgrade failed: reset-failed und start, danach läuft er; Brücke und Halter waren inactive und bleiben aus",
  "form": "neustart",
  "skript": "postinst",
  "argumente": [

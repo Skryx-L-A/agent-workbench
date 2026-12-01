@@ -689,10 +689,7 @@ fn weg_gescheitert(klient: &mut halter::Klient, id: u64) -> Result<(), &'static 
 
 /// Whether a read ended because its deadline passed.
 fn frist_vorbei(e: &io::Error) -> bool {
-    matches!(
-        e.kind(),
-        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-    )
+    crate::ziel::frist_abgelaufen(e.kind())
 }
 
 /// The framing towards the harness: the length of the target if it had one, else chunked. Returns the header line
@@ -1024,11 +1021,7 @@ fn bruecke_mit<H: Read + Write, Z: Read + Write, F: Filter>(
                     break;
                 }
             }
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                ) => {}
+            Err(e) if frist_vorbei(&e) => {}
             Err(_) => break,
         }
         match ziel.read(&mut block) {
@@ -1039,11 +1032,7 @@ fn bruecke_mit<H: Read + Write, Z: Read + Write, F: Filter>(
                     break;
                 }
             }
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                ) => {}
+            Err(e) if frist_vorbei(&e) => {}
             Err(_) => break,
         }
     }

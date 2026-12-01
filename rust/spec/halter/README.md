@@ -472,7 +472,13 @@ alt: Die Form hatte kein Schema (OPEN 21 b). neu: die Form, die der Bau vom 25.1
 
 **Datei und Ordner:** `/etc/werkbank/halter.json`, mit `O_NOFOLLOW` geöffnet, reguläre Datei, Eigentümer uid 0, für Gruppe und andere
 nicht schreibbar (0644 oder enger); der Ordner `/etc/werkbank` ist kein Verweis, gehört uid 0 und ist für Gruppe und andere nicht
-schreibbar. Höchstens 1048576 Byte. Strenges JSON: UTF-8 ohne BOM, kein doppelter Schlüssel auf keiner Ebene, kein Rest nach dem
+schreibbar. **Nachtrag (Entscheid des Orchestrators, 01.12.2026, Fund H5 der Prüfrunde):** Auch jeder Vorfahre des Ordners bis `/`
+(`/etc` und `/`) ist ein Ordner, kein Verweis (`lstat`), gehört uid 0 und ist für Gruppe und andere nicht schreibbar, wie die Prüfung H3
+des Schreibhelfers (`regelebenen::vorgabe::h3`); sonst endet Schritt 2 mit Exit 78, `halter.konfig`. Grund: Gleiche Tiefe für zwei
+Prüfungen desselben Produkts; ein schreibbares `/etc` bedeutet ohnehin den Verlust des Systems, die Prüfung ist eine Schicht mehr. Im
+Testbau mit der Naht `WB_HALTER_KONFIG` gibt es keine Vorfahrenliste; die Bibliothek prüft die Regel mit eigener Liste
+(`rust/crates/halter/tests/anlauf.rs`, `schritt_2_regeln_der_vorfahren`; `start.rs`, `regel_der_vorfahren`). alt: Vorfahren ungeprüft.
+Höchstens 1048576 Byte. Strenges JSON: UTF-8 ohne BOM, kein doppelter Schlüssel auf keiner Ebene, kein Rest nach dem
 Wert. Die Datei muss nicht kanonisch sein.
 
 | Feld | Typ | Grenzen |

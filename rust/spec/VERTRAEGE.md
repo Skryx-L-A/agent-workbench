@@ -14,7 +14,7 @@ it refers to the contract listed here.
 | 2 | `einstellungen` | Settings file, versions 1 and 2: form, defaults and the blocks per harness. | `rust/spec/einstellungen/` | `einstellungen` |
 | 3 | `datentor` | The decision `darf(unit, route, customer)`, with the sub-contracts `klassen` (class depth), `person` (reading class of the person) and `zonen` (model zones). | `rust/spec/datentor/` | `datentor` |
 | 4 | `such-socket` | One search socket per session (`rangkern sitzung`), with additions for macOS and Windows. | `rust/spec/such-socket/` | `rangkern`, `such-mcp` |
-| 5 | `protokollzeile` | The log line "output blocked" and the check command of the chain. | `rust/spec/protokollzeile/` | `formate` |
+| 5 | `protokollzeile` | The log line "output blocked", the check command of the chain and the register of line kinds. | `rust/spec/protokollzeile/` | `formate` |
 | 6 | `stelle` | The decision point: it decides only and executes nothing; versions 1 and 2. | `rust/spec/stelle/` | `stelle` |
 | 7 | `gateway` | Gateway with model path (draft). | `rust/spec/gateway/` | none yet |
 | 8 | `modellweg` | Model path: one route and one model through, the key outside the enclosure. | `rust/spec/modellweg/` | `modellweg` |

@@ -22,6 +22,9 @@ pub struct Orte {
     pub konfig: PathBuf,
     /// Required owner of `halter.json` and its folder.
     pub konfig_eigner: u32,
+    /// Every parent of the folder of `halter.json` up to `/`, the nearest first; each must pass [`vorfahre_ok`]. The test
+    /// build with the seam `WB_HALTER_KONFIG` has none (its folders lie below the build folder of the test).
+    pub konfig_eltern: Vec<PathBuf>,
     /// The file of the accounts (`/etc/passwd`).
     pub passwd: PathBuf,
     /// The file of the groups (`/etc/group`), for the role groups (section 2.3a).
@@ -39,6 +42,7 @@ impl Orte {
         Orte {
             konfig: PathBuf::from("/etc/werkbank/halter.json"),
             konfig_eigner: 0,
+            konfig_eltern: eltern_von(Path::new("/etc/werkbank")),
             passwd: PathBuf::from("/etc/passwd"),
             gruppen: PathBuf::from("/etc/group"),
             nsswitch: PathBuf::from("/etc/nsswitch.conf"),
@@ -58,6 +62,7 @@ impl Orte {
         }
         if let Some(p) = lies("WB_HALTER_KONFIG") {
             o.konfig = PathBuf::from(p);
+            o.konfig_eltern = Vec::new();
         }
         if let Some(u) =
             lies("WB_HALTER_KONFIG_EIGNER").and_then(|v| v.to_str()?.parse::<u32>().ok())
@@ -106,6 +111,21 @@ pub fn datei_ok(modus: rustix::fs::RawMode, uid: u32, eigner: u32, art: FileType
     FileType::from_raw_mode(modus) == art && uid == eigner && modus & 0o022 == 0
 }
 
+/// Every parent of `pfad` up to `/`, the nearest first.
+#[must_use]
+pub fn eltern_von(pfad: &Path) -> Vec<PathBuf> {
+    pfad.ancestors().skip(1).map(Path::to_path_buf).collect()
+}
+
+/// The rule of a parent of the folder of `halter.json` after `lstat` (as `regelebenen::vorgabe::h3`): a folder, no link,
+/// owned by root or by `eigner`, not writable for group and others. In the delivered build `eigner` is root.
+#[must_use]
+pub fn vorfahre_ok(modus: rustix::fs::RawMode, uid: u32, eigner: u32) -> bool {
+    FileType::from_raw_mode(modus) == FileType::Directory
+        && (uid == 0 || uid == eigner)
+        && modus & 0o022 == 0
+}
+
 /// Largest `/etc/group` or `/etc/passwd` read for the role groups, in bytes.
 pub const KONTEN_MAX: u64 = 1 << 24;
 
@@ -132,7 +152,8 @@ pub fn text_lesen(pfad: &Path) -> Result<String, Startfehler> {
 // In this file flags are joined with `union`: `|` and `^` give the same value for disjoint flags (a mutant no test
 // could see).
 
-/// Step 2: `halter.json`, owned by `eigner`, not writable for group and others, also its folder; strict and closed,
+/// Step 2: every parent in `eltern` passes [`vorfahre_ok`]; `halter.json`, owned by `eigner`, not writable for group and
+/// others, also its folder; strict and closed,
 /// no local server with a token, the own uid in `konten`, and every role group resolved in the file of the groups
 /// after section 2.3a (also against the primary groups of the accounts in the file of the accounts).
 ///
@@ -140,11 +161,19 @@ pub fn text_lesen(pfad: &Path) -> Result<String, Startfehler> {
 /// [`Startfehler::Konfig`].
 pub fn konfig_lesen(
     pfad: &Path,
+    eltern: &[PathBuf],
     eigner: u32,
     eigene_uid: u32,
     gruppen: &Path,
     passwd: &Path,
 ) -> Result<(Konfig, BTreeMap<u32, Rolle>), Startfehler> {
+    for e in eltern {
+        let st = statat(rustix::fs::CWD, e, AtFlags::SYMLINK_NOFOLLOW)
+            .map_err(|_| Startfehler::Konfig)?;
+        if !vorfahre_ok(st.st_mode, st.st_uid, eigner) {
+            return Err(Startfehler::Konfig);
+        }
+    }
     let ordner = pfad.parent().ok_or(Startfehler::Konfig)?;
     let st = statat(rustix::fs::CWD, ordner, AtFlags::SYMLINK_NOFOLLOW)
         .map_err(|_| Startfehler::Konfig)?;
@@ -400,6 +429,7 @@ pub fn laufzeit_ordner(orte: &Orte, uid: u32) -> PathBuf {
 pub fn starten(orte: &Orte, uid: u32) -> Result<Bereit, Startfehler> {
     let (konfig, rollen) = konfig_lesen(
         &orte.konfig,
+        &orte.konfig_eltern,
         orte.konfig_eigner,
         uid,
         &orte.gruppen,
@@ -456,6 +486,10 @@ mod tests {
         let f = Orte::fest();
         assert_eq!(o.konfig, f.konfig);
         assert_eq!(o.konfig_eigner, 0);
+        assert_eq!(
+            o.konfig_eltern,
+            vec![PathBuf::from("/etc"), PathBuf::from("/")]
+        );
         assert_eq!(o.passwd, f.passwd);
         assert_eq!(o.gruppen, f.gruppen);
         assert_eq!(o.nsswitch, f.nsswitch);
@@ -467,6 +501,7 @@ mod tests {
         let o = Orte::aus_naht(naht(Some("1")));
         assert_eq!(o.konfig, PathBuf::from("/srv/beispiel/halter.json"));
         assert_eq!(o.konfig_eigner, 4321);
+        assert_eq!(o.konfig_eltern, Vec::<PathBuf>::new());
         assert_eq!(o.passwd, PathBuf::from("/srv/beispiel/passwd"));
         assert_eq!(o.gruppen, PathBuf::from("/srv/beispiel/group"));
         assert_eq!(o.nsswitch, PathBuf::from("/srv/beispiel/nsswitch.conf"));
@@ -478,6 +513,33 @@ mod tests {
         fest_gleich(&Orte::aus_naht(|n: &str| {
             (n == "WB_TESTUMGEBUNG").then(|| OsString::from("1"))
         }));
+    }
+
+    /// Finding H5: every parent of the folder up to `/` is a folder of root (or of the expected owner), without `& 022`.
+    #[test]
+    fn regel_der_vorfahren() {
+        use super::{eltern_von, vorfahre_ok};
+        assert_eq!(
+            eltern_von(std::path::Path::new("/etc/werkbank")),
+            vec![PathBuf::from("/etc"), PathBuf::from("/")]
+        );
+        assert!(vorfahre_ok(0o040_755, 0, 0));
+        assert!(
+            vorfahre_ok(0o040_755, 0, 7),
+            "root may own a parent in the test build too"
+        );
+        assert!(vorfahre_ok(0o040_700, 7, 7));
+        assert!(
+            vorfahre_ok(0o041_755, 0, 0),
+            "sticky without write for others"
+        );
+        assert!(!vorfahre_ok(0o040_755, 7, 0), "another owner");
+        assert!(!vorfahre_ok(0o040_755, 8, 7), "another owner");
+        assert!(!vorfahre_ok(0o040_775, 0, 0), "group");
+        assert!(!vorfahre_ok(0o040_757, 0, 0), "others");
+        assert!(!vorfahre_ok(0o041_777, 0, 0), "a sticky folder for all");
+        assert!(!vorfahre_ok(0o120_777, 0, 0), "a link");
+        assert!(!vorfahre_ok(0o100_755, 0, 0), "a file");
     }
 
     #[test]

@@ -33,6 +33,19 @@ PROFIL_FORMEN = {
 MANIFEST_ORT = {"windows-x64": "manifest.json", "ubuntu-26.04-x64": "usr/share/werkbank/manifest.json",
                 "macos-arm64": "Library/Werkbank/manifest.json"}
 BAUARTEN = ("auslieferung", "test")
+# Stufe 16 (Entscheid des Orchestrators, 01.12.2026, Fund K3): eine Positivliste der Merkmale im Auslieferungsbau je Plattform.
+# Kein Programm des Workspace braucht heute ein Merkmal im Auslieferungsbau; jede Liste ist leer. Unabhängig von der Liste sind
+# die Merkmale aus MERKMALE_VERBOTEN und jedes Merkmal mit dem Anfang `test` verboten; eine Liste darf keines davon nennen.
+MERKMALE_AUSLIEFERUNG = {"ubuntu-26.04-x64": (), "windows-x64": (), "macos-arm64": ()}
+MERKMALE_VERBOTEN = ("attrappe", "pruefbau", "ohne_filter", "geruest")
+
+
+def merkmal_verboten(plattform, merkmal):
+    """Wahr, wenn das Merkmal im Auslieferungsbau der Plattform nicht erlaubt ist (Stufe 16)."""
+    return (merkmal in MERKMALE_VERBOTEN or merkmal.startswith("test")
+            or merkmal not in MERKMALE_AUSLIEFERUNG.get(plattform, ()))
+
+
 TOP_PFLICHT = ("fassung", "paket", "version", "plattform", "bau", "merkmale", "dateien", "bibliotheken")
 DATEI_PFLICHT = ("pfad", "groesse", "sha256", "art")
 MODULE_DREHBUCHLIB = ("ablauf", "bericht", "bruecke", "fremd", "konfig", "lauf", "messen", "modell", "probelauf", "schritte", "seite", "weiterreicher", "ziel")
@@ -157,8 +170,8 @@ def manifest_code(roh):
     # 15 doppelte Merkmale
     if len(set(m["merkmale"])) != len(m["merkmale"]):
         return "merkmal_doppelt"
-    # 16 verbotene Merkmale im Auslieferungsbau
-    if m["bau"] == "auslieferung" and any(x == "attrappe" or x.startswith("test") for x in m["merkmale"]):
+    # 16 Merkmale im Auslieferungsbau: nur die der Positivliste der Plattform
+    if m["bau"] == "auslieferung" and any(merkmal_verboten(m["plattform"], x) for x in m["merkmale"]):
         return "merkmal_verboten"
     # 17 Pflichtdateien
     vorhanden = {(d["pfad"], d["art"]) for d in dateien}
@@ -1522,8 +1535,8 @@ def vorgabe_block_code(text):
 # ---------------------------------------------------------------------------------------------------- Upgrade und laufende Dienste
 # Entscheid des Betreibers, 28.11.2026 (README, „Upgrade und laufende Dienste“): `prerm` und `postinst` nehmen jeden Nutzer mit laufendem
 # Nutzer-Manager aus `loginctl`; nach einem Upgrade nur `try-restart`; ein Fehlschlag wird genannt, `postinst` endet mit 0.
-# Entscheid des Betreibers, 28.11.2026: vor dem Neustart je Nutzer `daemon-reload` des Nutzer-Managers (Aufruf `<nutzer> daemon-reload`).
-# Entscheid des Betreibers, 28.11.2026: Einheiten im Zustand failed (Feld `gescheitert`) bekommen `reset-failed` und `start`.
+# Entscheid des Orchestrators, 28.11.2026: vor dem Neustart je Nutzer `daemon-reload` des Nutzer-Managers (Aufruf `<nutzer> daemon-reload`).
+# Entscheid des Orchestrators, 28.11.2026: Einheiten im Zustand failed (Feld `gescheitert`) bekommen `reset-failed` und `start`.
 
 EINHEITEN_START = ("werkbank-kern.service", "werkbank-bruecke.service", "wb-halter.service")
 EINHEITEN_STOPP = ("wb-halter.service", "werkbank-bruecke.service", "werkbank-kern.service")
@@ -1575,7 +1588,7 @@ def neustart_ablauf(fall):
             zeilen.append(f"werkbank: Nutzer mit uid {u} uebersprungen, der Name ist nicht gueltig; seine Dienste starten nicht neu")
     notiz = (fall.get("notiz") or "").split()
     for n in gut:
-        # Entscheid des Betreibers, 28.11.2026: je Nutzer zuerst daemon-reload; scheitert es, steht der Nutzer mit uid in einer Zeile
+        # Entscheid des Orchestrators, 28.11.2026: je Nutzer zuerst daemon-reload; scheitert es, steht der Nutzer mit uid in einer Zeile
         aufrufe.append(f"{n} daemon-reload")
         if "daemon-reload" in fall.get("scheitert", {}).get(n, []):
             zeilen.append(f"werkbank: daemon-reload fuer Nutzer {n} (uid {fall['passwd'][n]}) gescheitert; ein Neustart nutzt die alte Definition "
@@ -1584,7 +1597,7 @@ def neustart_ablauf(fall):
             art, liste = "start", [e for e in EINHEITEN_START if e in notiz[1:]]
         else:
             art, liste = "try-restart", [e for e in EINHEITEN_START if e in fall.get("aktiv", {}).get(n, [])]
-        # Entscheid des Betreibers, 28.11.2026: eine Einheit im Zustand failed, die in keiner Liste steht, bekommt reset-failed und einen start;
+        # Entscheid des Orchestrators, 28.11.2026: eine Einheit im Zustand failed, die in keiner Liste steht, bekommt reset-failed und einen start;
         # eine Einheit im Zustand inactive bleibt aus
         kaputt = [e for e in EINHEITEN_START if e not in liste and e in fall.get("gescheitert", {}).get(n, [])]
         # Projektentscheid, 29.11.2026: nach einer Erstinstallation (kein zweites Argument) startet der Halter des Nutzers von halter.json

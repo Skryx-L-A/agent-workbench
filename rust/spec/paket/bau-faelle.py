@@ -115,8 +115,12 @@ fall_manifest("gueltig-linux-manifest-name-fremd", "`manifest.json` ist unter Li
               linux(lambda o: o["dateien"].append(datei("manifest.json", "daten"))))
 fall_manifest("gueltig-testbau-mit-attrappe", "Testbau darf das Merkmal attrappe tragen",
               mit(lambda o: o.update(bau="test", merkmale=["attrappe", "test-harness"])))
-fall_manifest("gueltig-merkmal-ohne-verbot", "Auslieferungsbau mit einem harmlosen Merkmal",
-              mit(lambda o: o.update(merkmale=["windows-dienst"])))
+# Stufe 16 (Entscheid des Orchestrators, 01.12.2026, Fund K3): Gegenproben der Positivliste. Ein Testbau darf jedes Merkmal tragen;
+# ein Auslieferungsbau ohne Merkmal ist gültig, weil die Positivliste jeder Plattform heute leer ist.
+fall_manifest("gueltig-testbau-mit-pruefbau", "Testbau darf die Merkmale pruefbau, ohne_filter und geruest tragen (K3)",
+              mit(lambda o: o.update(bau="test", merkmale=["pruefbau", "ohne_filter", "geruest"])))
+fall_manifest("gueltig-linux-testbau-mit-pruefbau", "Testbau des deb darf die Merkmale pruefbau und geruest tragen (K3)",
+              linux(lambda o: o.update(bau="test", merkmale=["pruefbau", "geruest"])))
 fall_manifest("gueltig-version-grenze", "Version 255.255.65535 ist die Grenze von Windows Installer",
               mit(lambda o: o.update(version="255.255.65535")))
 fall_manifest("gueltig-pfad-con-bindestrich", "Segment `con-x.txt` ist kein reservierter Name",
@@ -200,6 +204,16 @@ fall_manifest("merkmal-verboten-attrappe", "Auslieferungsbau mit dem Merkmal att
               mit(lambda o: o.update(merkmale=["attrappe"])), "merkmal_verboten")
 fall_manifest("merkmal-verboten-test-anfang", "Auslieferungsbau mit einem Merkmal, das mit `test` beginnt",
               mit(lambda o: o.update(merkmale=["test-harness"])), "merkmal_verboten")
+# Stufe 16 (Entscheid des Orchestrators, 01.12.2026, Fund K3): Positivliste statt Sperrliste; pruefbau, ohne_filter und geruest sind
+# ausdrücklich verboten, und ein Merkmal außerhalb der Liste der Plattform ist es auch.
+fall_manifest("merkmal-verboten-pruefbau", "Auslieferungsbau mit dem Merkmal pruefbau (Nähte des Prüfbaus, K3)",
+              mit(lambda o: o.update(merkmale=["pruefbau"])), "merkmal_verboten")
+fall_manifest("merkmal-verboten-ohne-filter", "Auslieferungsbau mit dem Merkmal ohne_filter (K3)",
+              mit(lambda o: o.update(merkmale=["ohne_filter"])), "merkmal_verboten")
+fall_manifest("merkmal-verboten-geruest", "Auslieferungsbau mit dem Merkmal geruest (K3)",
+              mit(lambda o: o.update(merkmale=["geruest"])), "merkmal_verboten")
+fall_manifest("merkmal-verboten-nicht-gelistet", "Auslieferungsbau mit einem Merkmal außerhalb der Positivliste der Plattform (K3; früher gültig)",
+              mit(lambda o: o.update(merkmale=["windows-dienst"])), "merkmal_verboten")
 fall_manifest("pflichtdatei-fehlt", "`bin/wb-halter.exe` fehlt", mit(lambda o: o["dateien"].pop(1)), "pflichtdatei_fehlt")
 fall_manifest("pflichtdatei-falsche-art", "`bin/wb-halter.exe` ist als `programm` eingetragen", mit(lambda o: o["dateien"][1].update(art="programm")), "pflichtdatei_fehlt")
 fall_manifest("pflichtdatei-sbom-fehlt", "die Stückliste fehlt im Paket (A75)", mit(lambda o: o["dateien"].pop(3)), "pflichtdatei_fehlt")
@@ -244,6 +258,9 @@ fall_manifest("pflichtdatei-linux-suche", "die Suche (`rangkern`) fehlt", linux(
 fall_manifest("pfad-form-manifest-linux", "`usr/share/werkbank/manifest.json` steht nie in der eigenen Liste (Linux)",
               linux(lambda o: o["dateien"].append(datei("usr/share/werkbank/manifest.json", "daten"))), "pfad_form")
 fall_manifest("merkmal-verboten-linux", "Auslieferungsbau des deb mit dem Merkmal attrappe", linux(lambda o: o.update(merkmale=["attrappe"])), "merkmal_verboten")
+fall_manifest("merkmal-verboten-linux-pruefbau", "Auslieferungsbau des deb mit dem Merkmal pruefbau (K3)", linux(lambda o: o.update(merkmale=["pruefbau"])), "merkmal_verboten")
+fall_manifest("merkmal-verboten-linux-ohne-filter", "Auslieferungsbau des deb mit dem Merkmal ohne_filter (K3)", linux(lambda o: o.update(merkmale=["ohne_filter"])), "merkmal_verboten")
+fall_manifest("merkmal-verboten-linux-geruest", "Auslieferungsbau des deb mit dem Merkmal geruest (K3)", linux(lambda o: o.update(merkmale=["geruest"])), "merkmal_verboten")
 fall_manifest("wert-plattform-alt", "der alte Name `linux-x64` gilt nicht mehr", linux(lambda o: o.update(plattform="linux-x64")), "wert_unbekannt")
 
 MAC_DATEIEN = [
@@ -2000,7 +2017,7 @@ fall_purge2("mount-form-rest-dateien-doppelt", "Schritt II: Dateien stehen zugle
 # ------------------------------------------------------------------------------------------ Upgrade und laufende Dienste
 # Entscheid des Betreibers, 28.11.2026 (Form 1): `prerm` und `postinst` nehmen jeden Nutzer mit laufendem Nutzer-Manager aus `loginctl`,
 # nach einem Upgrade nur `try-restart`. Die Erwartung steht hier von Hand: die Aufrufe `systemctl --user` als `<nutzer> <aktion> <einheiten>`.
-# Entscheid des Betreibers, 28.11.2026: im postinst vor jedem Neustart je Nutzer `<nutzer> daemon-reload` (ohne Einheiten).
+# Entscheid des Orchestrators, 28.11.2026: im postinst vor jedem Neustart je Nutzer `<nutzer> daemon-reload` (ohne Einheiten).
 KERN, BRUECKE, HALTER = "werkbank-kern.service", "werkbank-bruecke.service", "wb-halter.service"
 DREI = [KERN, BRUECKE, HALTER]
 PW = {"wb": 1000, "anna": 1001}
@@ -2008,7 +2025,7 @@ FOLGE = "; laufende Sitzungen enden, wartende und erteilte Freigaben verfallen"
 
 
 def RL(n):
-    # Entscheid des Betreibers, 28.11.2026: je Nutzer der Liste zuerst daemon-reload des Nutzer-Managers
+    # Entscheid des Orchestrators, 28.11.2026: je Nutzer der Liste zuerst daemon-reload des Nutzer-Managers
     return f"{n} daemon-reload"
 
 
@@ -2025,10 +2042,10 @@ def fall_neustart(name, beschreibung, aufrufe, zeilen=(), skript="postinst", arg
 
 fall_neustart("upgrade-ohne-sudo", "Upgrade ohne SUDO_USER (root-Shell, systemd-run, unattended-upgrades): die drei laufenden Einheiten starten neu, ein Aufruf",
               [RL("wb"), "wb try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)])
-fall_neustart("einheit-geaendert", "Entscheid des Betreibers, 28.11.2026: das Upgrade ändert eine Nutzer-Einheit (etwa Type=simple zu Type=notify): "
+fall_neustart("einheit-geaendert", "Entscheid des Orchestrators, 28.11.2026: das Upgrade ändert eine Nutzer-Einheit (etwa Type=simple zu Type=notify): "
               "erst daemon-reload des Nutzer-Managers, dann try-restart; danach läuft die neue Definition",
               [RL("wb"), "wb try-restart " + " ".join(DREI)], [neu_zeile("wb", DREI)])
-fall_neustart("reload-scheitert", "Entscheid des Betreibers, 28.11.2026: daemon-reload scheitert für einen Nutzer: postinst nennt ihn mit der uid, "
+fall_neustart("reload-scheitert", "Entscheid des Orchestrators, 28.11.2026: daemon-reload scheitert für einen Nutzer: postinst nennt ihn mit der uid, "
               "der Neustart läuft trotzdem, der andere Nutzer bleibt unberührt, rc 0",
               [RL("wb"), "wb try-restart " + " ".join(DREI), RL("anna"), "anna try-restart " + KERN],
               ["werkbank: daemon-reload fuer Nutzer wb (uid 1000) gescheitert; ein Neustart nutzt die alte Definition der Einheiten; systemctl --user daemon-reload",
@@ -2071,30 +2088,30 @@ fall_neustart("alte-notiz", "Upgrade von einem Paket, dessen prerm die Einheiten
               loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": [], "anna": [KERN]})
 fall_neustart("alte-notiz-nur-kern", "die alte Notiz nennt nur den Kern: nur er startet wieder", [RL("wb"), "wb start " + KERN], [neu_zeile("wb", [KERN])],
               umgebung={"SUDO_USER": "wb"}, notiz="wb werkbank-kern.service", aktiv={"wb": []})
-# Entscheid des Betreibers, 28.11.2026: eine Einheit im Zustand failed (Feld `gescheitert`) bekommt nach dem Upgrade `reset-failed` und
+# Entscheid des Orchestrators, 28.11.2026: eine Einheit im Zustand failed (Feld `gescheitert`) bekommt nach dem Upgrade `reset-failed` und
 # einen `start`; eine Einheit im Zustand inactive bleibt aus; je Einheit höchstens ein Start.
 GESCHEITERT = "werkbank: Start der gescheiterten Dienste von "
-fall_neustart("gescheitert-startet", "Entscheid des Betreibers, 28.11.2026: der Kern war vor dem Upgrade failed: reset-failed und start, danach läuft er; "
+fall_neustart("gescheitert-startet", "Entscheid des Orchestrators, 28.11.2026: der Kern war vor dem Upgrade failed: reset-failed und start, danach läuft er; "
               "Brücke und Halter waren inactive und bleiben aus",
               [RL("wb"), "wb reset-failed " + KERN, "wb start " + KERN], [GESCHEITERT + "wb: " + KERN],
               aktiv={"wb": []}, gescheitert={"wb": [KERN]})
-fall_neustart("gescheitert-neben-laufenden", "Entscheid des Betreibers, 28.11.2026: der Halter ist failed, Kern und Brücke laufen: try-restart für die "
+fall_neustart("gescheitert-neben-laufenden", "Entscheid des Orchestrators, 28.11.2026: der Halter ist failed, Kern und Brücke laufen: try-restart für die "
               "laufenden, reset-failed und start für den Halter, je Einheit ein Start",
               [RL("wb"), f"wb try-restart {KERN} {BRUECKE}", "wb reset-failed " + HALTER, "wb start " + HALTER],
               [neu_zeile("wb", [KERN, BRUECKE]), GESCHEITERT + "wb: " + HALTER],
               aktiv={"wb": [KERN, BRUECKE]}, gescheitert={"wb": [HALTER]})
-fall_neustart("inaktiv-bleibt-aus", "Entscheid des Betreibers, 28.11.2026: der Nutzer hat die drei Einheiten gestoppt (inactive, nicht failed): kein Start, "
+fall_neustart("inaktiv-bleibt-aus", "Entscheid des Orchestrators, 28.11.2026: der Nutzer hat die drei Einheiten gestoppt (inactive, nicht failed): kein Start, "
               "keine Zeile; ein anderer Nutzer mit failed Kern bekommt seinen Start",
               [RL("wb"), RL("anna"), "anna reset-failed " + KERN, "anna start " + KERN], [GESCHEITERT + "anna: " + KERN],
               loginctl=[["1000", "wb"], ["1001", "anna"]], manager=["1000", "1001"], aktiv={"wb": [], "anna": []},
               gescheitert={"anna": [KERN]})
-fall_neustart("gescheitert-start-scheitert", "Entscheid des Betreibers, 28.11.2026: der Kern ist failed und sein Start scheitert wieder: postinst nennt "
+fall_neustart("gescheitert-start-scheitert", "Entscheid des Orchestrators, 28.11.2026: der Kern ist failed und sein Start scheitert wieder: postinst nennt "
               "die Einheit, endet aber mit 0",
               [RL("wb"), "wb reset-failed " + KERN, "wb start " + KERN],
               [GESCHEITERT + "wb: " + KERN,
                f"werkbank: Einheit {KERN} von wb laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status {KERN}"],
               aktiv={"wb": []}, gescheitert={"wb": [KERN]}, scheitert={"wb": [KERN]})
-fall_neustart("alte-notiz-und-gescheitert", "Entscheid des Betreibers, 28.11.2026: die alte Notiz nennt den Kern, der Kern und der Halter sind failed: "
+fall_neustart("alte-notiz-und-gescheitert", "Entscheid des Orchestrators, 28.11.2026: die alte Notiz nennt den Kern, der Kern und der Halter sind failed: "
               "der Kern startet nur über die Notiz, der Halter über reset-failed und start; je Einheit ein Start",
               [RL("wb"), "wb start " + KERN, "wb reset-failed " + HALTER, "wb start " + HALTER],
               [neu_zeile("wb", [KERN]), GESCHEITERT + "wb: " + HALTER],
@@ -2136,7 +2153,7 @@ fall_neustart("erstinstallation-start-scheitert", "Projektentscheid, 29.11.2026:
                f"werkbank: Einheit {HALTER} von wb laeuft nach dem Neustart nicht (Startgrenze oder Fehler); systemctl --user status {HALTER}"],
               argumente=("configure",), aktiv={"wb": []}, scheitert={"wb": [HALTER]}, halter_fuer="wb", umgebung={"SUDO_USER": "wb"})
 fall_neustart("upgrade-gestoppter-halter-bleibt-aus", "Projektentscheid, 29.11.2026, Gegenfall: nach einem Upgrade bleibt der gestoppte Halter aus, "
-              "auch mit halter.json für den Nutzer (Entscheid des Betreibers, 28.11.2026)",
+              "auch mit halter.json für den Nutzer (Entscheid des Orchestrators, 28.11.2026)",
               [RL("wb")], aktiv={"wb": []}, halter_fuer="wb", umgebung={"SUDO_USER": "wb"})
 fall_neustart("erstinstallation-reconfigure", "Projektentscheid, 29.11.2026: dpkg-reconfigure startet nichts, auch ohne Version", [],
               argumente=("configure",), aktiv={"wb": []}, halter_fuer="wb", umgebung={"SUDO_USER": "wb", "DEBCONF_RECONFIGURE": "1"})

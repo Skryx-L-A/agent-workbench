@@ -1,5 +1,5 @@
 {
- "beschreibung": "Entscheid des Betreibers, 28.11.2026: der Kern ist failed und sein Start scheitert wieder: postinst nennt die Einheit, endet aber mit 0",
+ "beschreibung": "Entscheid des Orchestrators, 28.11.2026: der Kern ist failed und sein Start scheitert wieder: postinst nennt die Einheit, endet aber mit 0",
  "form": "neustart",
  "skript": "postinst",
  "argumente": [

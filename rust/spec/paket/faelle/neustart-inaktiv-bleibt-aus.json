@@ -1,5 +1,5 @@
 {
- "beschreibung": "Entscheid des Betreibers, 28.11.2026: der Nutzer hat die drei Einheiten gestoppt (inactive, nicht failed): kein Start, keine Zeile; ein anderer Nutzer mit failed Kern bekommt seinen Start",
+ "beschreibung": "Entscheid des Orchestrators, 28.11.2026: der Nutzer hat die drei Einheiten gestoppt (inactive, nicht failed): kein Start, keine Zeile; ein anderer Nutzer mit failed Kern bekommt seinen Start",
  "form": "neustart",
  "skript": "postinst",
  "argumente": [

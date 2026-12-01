@@ -1,5 +1,5 @@
 {
- "beschreibung": "Entscheid des Betreibers, 28.11.2026: der Halter ist failed, Kern und Brücke laufen: try-restart für die laufenden, reset-failed und start für den Halter, je Einheit ein Start",
+ "beschreibung": "Entscheid des Orchestrators, 28.11.2026: der Halter ist failed, Kern und Brücke laufen: try-restart für die laufenden, reset-failed und start für den Halter, je Einheit ein Start",
  "form": "neustart",
  "skript": "postinst",
  "argumente": [

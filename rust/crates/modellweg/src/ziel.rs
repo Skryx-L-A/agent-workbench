@@ -11,7 +11,8 @@ use crate::tls::Tls;
 pub trait LeseSchreib: Read + Write + Send {}
 impl<T: Read + Write + Send> LeseSchreib for T {}
 
-/// The limits of each read and each write of a [`Zielsockel`], shared by its handles.
+/// The wished limits of each read and each write of a [`Zielsockel`], shared by its handles. They are a wish, never an
+/// assumption about the socket: each read and each write sets its own limit on the socket right before it.
 #[derive(Debug, Clone, Copy, Default)]
 struct Je {
     lesen: Option<Duration>,
@@ -19,13 +20,21 @@ struct Je {
 }
 
 /// The TCP socket of a connection to the target. Each read and each write has its own limit, as `set_read_timeout`
-/// and `set_write_timeout` set it, and runs through [`frist::Strom`] with that limit: a call that a signal interrupted
-/// (`EINTR`) is tried again while its limit lasts, and a limit that ran out is `WouldBlock` as before. A socket with a
+/// and `set_write_timeout` set it, and sets it on the socket itself right before the call: with a limit it runs through
+/// [`frist::Strom`], without one it clears the limit of its direction first. A call that a signal interrupted
+/// (`EINTR`) is tried again while its limit lasts, and a limit that ran out ends with [`FRIST_ART`] (`WouldBlock` under
+/// Unix, `TimedOut` under Windows): both kinds count as a passed limit ([`frist_abgelaufen`]), and only on a read or a
+/// write for which a limit is set. A socket with a
 /// time limit gives `EINTR` on a signal even under `SA_RESTART` (signal(7)); under Linux a child that another thread
 /// starts is enough. TLS lies on top of this socket, so the handshake and the TLS stream never see it.
+///
+/// Every handle works on one and the same socket object, never on a duplicate of the system (`try_clone` of std): under
+/// Windows a duplicate does not share the limits with the original, so a limit set on one handle would not hold for
+/// a read through the other (measured in the Windows VM). A limit is therefore always set on exactly the socket the
+/// next call runs through.
 #[derive(Debug)]
 pub struct Zielsockel {
-    s: TcpStream,
+    s: std::sync::Arc<TcpStream>,
     je: std::sync::Arc<std::sync::Mutex<Je>>,
 }
 
@@ -33,15 +42,20 @@ impl Zielsockel {
     /// `s` without limits.
     fn neu(s: TcpStream) -> Self {
         Self {
-            s,
+            s: std::sync::Arc::new(s),
             je: std::sync::Arc::default(),
         }
     }
 
-    /// A second handle on the same socket with the same limits.
+    /// A second handle on the same socket object (no duplicate of the system) with the same wished limits. It does
+    /// not fail; the result keeps the form of `try_clone`.
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the form of try_clone stays for the callers"
+    )]
     fn try_clone(&self) -> io::Result<Self> {
         Ok(Self {
-            s: self.s.try_clone()?,
+            s: std::sync::Arc::clone(&self.s),
             je: std::sync::Arc::clone(&self.je),
         })
     }
@@ -52,7 +66,8 @@ impl Zielsockel {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Sets the limit of each read, `None` for none; it holds for every handle.
+    /// Sets the limit of each read, `None` for none; it holds for every handle. `None` also clears it on the socket at
+    /// once; every read sets its own limit before it all the same.
     fn lesefrist(&self, frist: Option<Duration>) -> io::Result<()> {
         null_abweisen(frist)?;
         if frist.is_none() {
@@ -62,7 +77,8 @@ impl Zielsockel {
         Ok(())
     }
 
-    /// Sets the limit of each write, `None` for none; it holds for every handle.
+    /// Sets the limit of each write, `None` for none; it holds for every handle. `None` also clears it on the socket at
+    /// once; every write sets its own limit before it all the same.
     fn schreibfrist(&self, frist: Option<Duration>) -> io::Result<()> {
         null_abweisen(frist)?;
         if frist.is_none() {
@@ -84,13 +100,44 @@ fn null_abweisen(frist: Option<Duration>) -> io::Result<()> {
     Ok(())
 }
 
+/// The kind of the error of a read or a write whose limit ran out: what the socket of the system gives itself
+/// (`WouldBlock` under Unix, `TimedOut` under Windows).
+#[cfg(unix)]
+pub const FRIST_ART: io::ErrorKind = io::ErrorKind::WouldBlock;
+/// The kind of the error of a read or a write whose limit ran out: what the socket of the system gives itself
+/// (`WouldBlock` under Unix, `TimedOut` under Windows).
+#[cfg(not(unix))]
+pub const FRIST_ART: io::ErrorKind = io::ErrorKind::TimedOut;
+
+/// Whether an error of this kind means a passed limit: `WouldBlock` and `TimedOut` both do, every other kind is an
+/// error. Only a read or a write with a limit set asks it; without a limit `TimedOut` stays an error.
+#[must_use]
+pub const fn frist_abgelaufen(art: io::ErrorKind) -> bool {
+    matches!(art, io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut)
+}
+
+/// The result of a read or a write with a limit set: a passed limit of either kind becomes [`FRIST_ART`], everything
+/// else stays as it is.
+fn frist_vereinheitlichen<T>(r: io::Result<T>) -> io::Result<T> {
+    r.map_err(|e| {
+        if frist_abgelaufen(e.kind()) {
+            FRIST_ART.into()
+        } else {
+            e
+        }
+    })
+}
+
 impl Read for Zielsockel {
     fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
         // the lock is free again before the read, so a limit can change while it waits
         let frist = self.je().lesen;
-        match frist {
-            Some(d) => frist::Strom::mit_frist(&self.s, d).read(b),
-            None => (&self.s).read(b),
+        let mut s: &TcpStream = &self.s;
+        if let Some(d) = frist {
+            frist_vereinheitlichen(frist::Strom::mit_frist(s, d).read(b))
+        } else {
+            s.set_read_timeout(None)?;
+            s.read(b)
         }
     }
 }
@@ -98,14 +145,17 @@ impl Read for Zielsockel {
 impl Write for Zielsockel {
     fn write(&mut self, b: &[u8]) -> io::Result<usize> {
         let frist = self.je().schreiben;
-        match frist {
-            Some(d) => frist::Strom::mit_frist(&self.s, d).write(b),
-            None => (&self.s).write(b),
+        let mut s: &TcpStream = &self.s;
+        if let Some(d) = frist {
+            frist_vereinheitlichen(frist::Strom::mit_frist(s, d).write(b))
+        } else {
+            s.set_write_timeout(None)?;
+            s.write(b)
         }
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        (&self.s).flush()
+        (&*self.s).flush()
     }
 }
 
@@ -441,14 +491,18 @@ impl Verbinder for NetzVerbinder {
 
 #[cfg(test)]
 mod tests {
-    use super::{Ziel, Zielsockel, aufloesen, hostname_ok, port_lies, praefix_ok};
+    use super::{
+        FRIST_ART, Ziel, Zielsockel, aufloesen, frist_abgelaufen, frist_vereinheitlichen,
+        hostname_ok, port_lies, praefix_ok,
+    };
     use std::io::{self, Read, Write};
     use std::net::{SocketAddr, TcpListener, TcpStream};
     use std::time::Duration;
 
     /// The limits of the socket of a target: zero is refused, as by std; a read and a write with a limit set it on the
-    /// socket, and a limit that ran out is `WouldBlock`; `None` clears it on the socket itself; a second handle shares
-    /// the limits (the tunnel sets its round on one handle and reads through the other).
+    /// socket, and a limit that ran out is `FRIST_ART` (`WouldBlock` under Unix, `TimedOut` under Windows); `None`
+    /// clears it on the socket itself; a second handle shares the limits (the tunnel sets its round on one handle and
+    /// reads through the other).
     #[test]
     fn the_limits_of_the_socket_of_a_target() {
         let horcher = TcpListener::bind("127.0.0.1:0").expect("bind");
@@ -471,10 +525,7 @@ mod tests {
             .lesefrist(Some(Duration::from_millis(50)))
             .expect("limit");
         let mut puf = [0_u8; 4];
-        assert_eq!(
-            sockel.read(&mut puf).map_err(|e| e.kind()),
-            Err(io::ErrorKind::WouldBlock)
-        );
+        assert_eq!(sockel.read(&mut puf).map_err(|e| e.kind()), Err(FRIST_ART));
         assert!(sockel.s.read_timeout().expect("limit").is_some());
         griff.lesefrist(None).expect("none");
         assert_eq!(sockel.s.read_timeout().expect("limit"), None);
@@ -491,6 +542,93 @@ mod tests {
         assert_eq!(&gelesen, b"ab");
         gegen.write_all(b"x").expect("write");
         assert_eq!(sockel.read(&mut puf).expect("read without a limit"), 1);
+    }
+
+    /// Each read and each write sets its own limit on the socket right before it, and every handle works on one and
+    /// the same socket object: so no system needs to share a limit between duplicates (under Windows it does not). A
+    /// limit left on the socket behind the back of the handles changes neither a read nor a write.
+    #[test]
+    fn each_call_sets_its_own_limit_on_the_one_socket() {
+        let horcher = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let mut sockel = Zielsockel::neu(
+            TcpStream::connect(horcher.local_addr().expect("addr")).expect("connect"),
+        );
+        let (mut gegen, _) = horcher.accept().expect("accept");
+        let griff = sockel.try_clone().expect("clone");
+        assert!(std::sync::Arc::ptr_eq(&sockel.s, &griff.s));
+        // without a limit: a stale limit on the socket is cleared by the call itself
+        sockel
+            .s
+            .set_read_timeout(Some(Duration::from_secs(30)))
+            .expect("stale");
+        sockel
+            .s
+            .set_write_timeout(Some(Duration::from_secs(30)))
+            .expect("stale");
+        gegen.write_all(b"x").expect("write");
+        let mut puf = [0_u8; 4];
+        assert_eq!(sockel.read(&mut puf).expect("read"), 1);
+        assert_eq!(sockel.s.read_timeout().expect("limit"), None);
+        sockel.write_all(b"y").expect("write");
+        assert_eq!(sockel.s.write_timeout().expect("limit"), None);
+        let mut gelesen = [0_u8; 1];
+        gegen.read_exact(&mut gelesen).expect("read");
+        assert_eq!(&gelesen, b"y");
+        // with a limit set through the other handle: the read sets it on the socket, whatever the socket held before
+        griff
+            .lesefrist(Some(Duration::from_millis(50)))
+            .expect("limit");
+        sockel
+            .s
+            .set_read_timeout(Some(Duration::from_secs(30)))
+            .expect("stale");
+        let start = std::time::Instant::now();
+        assert_eq!(sockel.read(&mut puf).map_err(|e| e.kind()), Err(FRIST_ART));
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "the stale limit held"
+        );
+        let frist = sockel.s.read_timeout().expect("limit").expect("set");
+        assert!(frist <= Duration::from_millis(50), "{frist:?}");
+    }
+
+    /// The map of a passed limit: both kinds are a passed limit, and every other kind is an error. A read or a write
+    /// with a limit gives the kind of the system for either; the other results stay as they are.
+    #[test]
+    fn a_passed_limit_is_either_kind_and_nothing_else() {
+        assert!(frist_abgelaufen(io::ErrorKind::WouldBlock));
+        assert!(frist_abgelaufen(io::ErrorKind::TimedOut));
+        for art in [
+            io::ErrorKind::Interrupted,
+            io::ErrorKind::BrokenPipe,
+            io::ErrorKind::ConnectionReset,
+            io::ErrorKind::UnexpectedEof,
+            io::ErrorKind::InvalidInput,
+            io::ErrorKind::Other,
+        ] {
+            assert!(!frist_abgelaufen(art), "{art:?}");
+        }
+        assert_eq!(
+            FRIST_ART,
+            if cfg!(unix) {
+                io::ErrorKind::WouldBlock
+            } else {
+                io::ErrorKind::TimedOut
+            }
+        );
+        for art in [io::ErrorKind::WouldBlock, io::ErrorKind::TimedOut] {
+            let r: io::Result<usize> = Err(art.into());
+            assert_eq!(
+                frist_vereinheitlichen(r).map_err(|e| e.kind()),
+                Err(FRIST_ART)
+            );
+        }
+        let r: io::Result<usize> = Err(io::ErrorKind::BrokenPipe.into());
+        assert_eq!(
+            frist_vereinheitlichen(r).map_err(|e| e.kind()),
+            Err(io::ErrorKind::BrokenPipe)
+        );
+        assert_eq!(frist_vereinheitlichen(Ok(3_usize)).expect("ok"), 3);
     }
 
     #[test]

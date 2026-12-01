@@ -1,5 +1,5 @@
 {
- "beschreibung": "Entscheid des Betreibers, 28.11.2026: die alte Notiz nennt den Kern, der Kern und der Halter sind failed: der Kern startet nur über die Notiz, der Halter über reset-failed und start; je Einheit ein Start",
+ "beschreibung": "Entscheid des Orchestrators, 28.11.2026: die alte Notiz nennt den Kern, der Kern und der Halter sind failed: der Kern startet nur über die Notiz, der Halter über reset-failed und start; je Einheit ein Start",
  "form": "neustart",
  "skript": "postinst",
  "argumente": [

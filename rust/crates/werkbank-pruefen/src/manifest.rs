@@ -20,6 +20,11 @@ pub const ORT: &str = "usr/share/werkbank/manifest.json";
 
 const PLATTFORMEN: [&str; 3] = ["windows-x64", PLATTFORM, "macos-arm64"];
 const ARTEN: [&str; 4] = ["programm", "dienst", "daten", "lizenz"];
+/// Stage 16, the positive list of the features of a delivery build per platform (contract, "Merkmale im Auslieferungsbau"); today none.
+const MERKMALE_AUSLIEFERUNG: [(&str, &[&str]); 3] =
+    [("windows-x64", &[]), (PLATTFORM, &[]), ("macos-arm64", &[])];
+/// Forbidden in a delivery build even when a list names them, as every feature that starts with `test`.
+const MERKMALE_VERBOTEN: [&str; 4] = ["attrappe", "pruefbau", "ohne_filter", "geruest"];
 const ORTE: [&str; 3] = ["manifest.json", ORT, "Library/Werkbank/manifest.json"];
 const TOP: [&str; 8] = [
     "fassung",
@@ -215,6 +220,15 @@ fn text_feld<'a>(o: &'a serde_json::Map<String, Value>, k: &str) -> &'a str {
     o.get(k).and_then(Value::as_str).unwrap_or("")
 }
 
+/// Stage 16 for one feature of a delivery build: forbidden by name or by the start `test`, or outside the positive list.
+fn merkmal_verboten(plattform: &str, merkmal: &str) -> bool {
+    MERKMALE_VERBOTEN.contains(&merkmal)
+        || merkmal.starts_with("test")
+        || !MERKMALE_AUSLIEFERUNG
+            .iter()
+            .any(|(p, liste)| *p == plattform && liste.contains(&merkmal))
+}
+
 /// Stages 11 to 17 on the file entries: paths, hashes, sizes, doubles, forbidden features, required files.
 fn dateien_pruefen(
     objekte: &[&serde_json::Map<String, Value>],
@@ -248,11 +262,7 @@ fn dateien_pruefen(
     if merkmale.iter().collect::<BTreeSet<_>>().len() != merkmale.len() {
         return Err("merkmal_doppelt");
     }
-    if bau == "auslieferung"
-        && merkmale
-            .iter()
-            .any(|k| *k == "attrappe" || k.starts_with("test"))
-    {
+    if bau == "auslieferung" && merkmale.iter().any(|k| merkmal_verboten(plattform, k)) {
         return Err("merkmal_verboten");
     }
     let da: BTreeSet<(&str, &str)> = objekte

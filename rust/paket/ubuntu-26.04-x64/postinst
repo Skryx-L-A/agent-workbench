@@ -1112,9 +1112,9 @@ nutzer_liste() {
 # reinstall the units of the package that run for a user with a running user manager (nutzer_liste) restart with `try-restart`, one call per
 # user for the running ones of core, bridge and holder (one start per unit; `try-restart` never starts a stopped unit). The start limit of the
 # units stays as it is: a unit that does not run after the call is named in one line, and the installation goes on (exit 0).
-# A unit of the three in the state failed gets `reset-failed` and one `start` (decision of the operator, 28.11.2026); a unit in the
+# A unit of the three in the state failed gets `reset-failed` and one `start` (decision of the orchestrator, 28.11.2026); a unit in the
 # state inactive stays off.
-# Before that, each user of nutzer_liste gets one `daemon-reload` of the user manager (decision of the operator, 28.11.2026).
+# Before that, each user of nutzer_liste gets one `daemon-reload` of the user manager (decision of the orchestrator, 28.11.2026).
 # The note /run/werkbank-paket-neustart comes only from the prerm of an earlier package (it stopped the units of SUDO_USER and noted the ones
 # that ran): for the user of the note, if that user passes nutzer_liste, exactly the noted units of the three start again; the note is removed in
 # every case. `dpkg-reconfigure` (DEBCONF_RECONFIGURE=1) replaces no file and restarts nothing.
@@ -1144,7 +1144,7 @@ if [ "${DEBCONF_RECONFIGURE:-}" != 1 ] && command -v systemctl >/dev/null 2>&1; 
     done
     notiz_nutzer=${notiz%% *}
     for n in $NL_GUT; do
-        # The user manager reads the units again before any restart or start (decision of the operator, 28.11.2026): an upgrade that changes a
+        # The user manager reads the units again before any restart or start (decision of the orchestrator, 28.11.2026): an upgrade that changes a
         # unit restarts it with the new definition. A failure names the user with the uid; the restart still runs, the installation goes on.
         if ! systemctl --user --machine="$n@" daemon-reload >/dev/null 2>&1; then
             rl_pw=$(getent passwd "$n" 2>/dev/null) || rl_pw=""
@@ -1155,7 +1155,7 @@ if [ "${DEBCONF_RECONFIGURE:-}" != 1 ] && command -v systemctl >/dev/null 2>&1; 
             log "werkbank: daemon-reload gescheitert"
         fi
         # Each unit lands in at most one list, so it gets at most one start: `liste` (running, or noted by an old prerm) or `kaputt`
-        # (state failed; decision of the operator, 28.11.2026). A unit in the state inactive (stopped by the user) gets nothing.
+        # (state failed; decision of the orchestrator, 28.11.2026). A unit in the state inactive (stopped by the user) gets nothing.
         art=try-restart liste="" kaputt=""
         for e in $EINHEITEN; do
             [ -f "$EINHEITEN_ORDNER/$e" ] || continue
@@ -1190,7 +1190,7 @@ if [ "${DEBCONF_RECONFIGURE:-}" != 1 ] && command -v systemctl >/dev/null 2>&1; 
             systemctl --user --machine="$n@" "$art" $liste >/dev/null 2>&1 || true
         fi
         if [ -n "$kaputt" ]; then
-            # A failed unit starts again after the upgrade (decision of the operator, 28.11.2026): `try-restart` never starts it, so
+            # A failed unit starts again after the upgrade (decision of the orchestrator, 28.11.2026): `try-restart` never starts it, so
             # `reset-failed` clears the state and the start limit, then one `start`.
             echo "werkbank: Start der gescheiterten Dienste von $n:$kaputt"
             # shellcheck disable=SC2086

@@ -475,6 +475,16 @@ Der fremde Eigentümer von Ordner, `config.json` und Zielordner wird mit einer u
    unter eigenem Konto (Halter-Vertrag, OPEN 18).
 10. **Fremder Eigentümer einer Ebene der Ablage** lässt sich ohne root nicht als Fall bauen; die Bibliothek prüft ihn mit der
     untergeschobenen Nutzerkennung (Abschnitt 8). Nicht gemessen: Verhalten auf einem Heim unter NFS oder mit `root_squash`.
+11. **Copilot-CLI über `PATH`, Copilot-Heim über `COPILOT_HOME` und `HOME` (Entscheid des Orchestrators, 01.12.2026, Fund H8 der
+    Prüfrunde; offen ohne Codeänderung).** Im ausgelieferten Bau sucht `werkbank-anmelden` die CLI `copilot` über `PATH` und das
+    bestehende Copilot-Heim über `COPILOT_HOME`, sonst `HOME/.copilot` (`rust/crates/anmelden/src/main.rs`, Aufbau der `Umgebung`). Das
+    Heim der Person kommt dagegen nur aus `passwd`, nie aus `HOME`. Der Weg unterscheidet sich vom Modellweg, der seine Umgebung leert.
+    Begründung, warum er bleibt: Der Befehl läuft in der Shell der Person, unter ihrer Kennung und ohne zusätzliches Recht (kein setuid,
+    keine Rollengruppe). Die Variablen sind ihre eigenen; wer sie setzen kann, kann die CLI auch direkt mit derselben Kennung starten.
+    Die CLI ist ein Programm der Person und kein Teil des Pakets, also gibt es keinen festen Pfad, den der Befehl stattdessen nehmen
+    könnte. Ein fester Pfad oder eine geleerte Umgebung bräche die Anmeldung für jede Installation der CLI außerhalb dieses Pfads, und
+    `COPILOT_HOME` ist der dokumentierte Ort der CLI für ein abweichendes Heim. Wieder aufnehmen, wenn `werkbank-anmelden` je mit
+    mehr Recht als die Person läuft (etwa unter dem Systemnutzer des Halters, Halter-Vertrag OPEN 18).
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench`.

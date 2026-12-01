@@ -9,7 +9,7 @@ violates the contract (the line `paket.<code>: <reason>` goes to stderr, then up
 Subcommands:
   crates   --rust DIR                         print `-p <crate>` for every crate named by a `bin:` source that exists
   statisch --rust DIR                         print `-p <crate> --bin <program>` for every program that is built static and exists
-  stufen   --rust DIR --bindir DIR [--bindir-statisch DIR] --stufe DIR --ausgabe DIR --version A.B.C [--geruest]
+  stufen   --rust DIR --bindir DIR [--bindir-statisch DIR] --stufe DIR --ausgabe DIR --version A.B.C [--geruest] [--merkmal NAME ...]
   version  --version A.B.C [--geruest]       print the version of the file name: A.B.C, with --geruest A.B.C~geruest
            stage the tree, check the lists, the profiles, the bill of materials and the manifest, write the control file
 """
@@ -256,8 +256,23 @@ def shlibs(stufe, elfs, ausgabe):
     return ""
 
 
+def merkmale_des_baus(a, ref):
+    """The cargo features of this build as the manifest lists them (stage 16 of the contract, positive list, finding K3).
+    A delivery build may carry only the features of `referenz.MERKMALE_AUSLIEFERUNG` for the platform (today none); `pruefbau`,
+    `ohne_filter`, `geruest`, `attrappe` and every feature that starts with `test` are refused before anything is staged."""
+    merkmale = (["geruest"] if a.geruest else []) + [m for m in a.merkmal if not (a.geruest and m == "geruest")]
+    if len(set(merkmale)) != len(merkmale):
+        fehler("paket.merkmal_doppelt", "Merkmal doppelt", merkmale)
+    if not a.geruest:
+        verboten = [m for m in merkmale if ref.merkmal_verboten(PLATTFORM, m)]
+        if verboten:
+            fehler("paket.merkmal_verboten", "Merkmal im Auslieferungsbau verboten", verboten)
+    return merkmale
+
+
 def befehl_stufen(a):
     ref = referenz_laden(a.rust)
+    merkmale = merkmale_des_baus(a, ref)
     ordner = os.path.join(a.rust, "paket", PLATTFORM)
     liste_text = lesen(os.path.join(ordner, "lieferumfang.txt"))
     ausschluss_text = lesen(os.path.join(ordner, "ausschluss.txt"))
@@ -328,7 +343,7 @@ def befehl_stufen(a):
     arten = {ziel: art for art, ziel, _ in behalten}
     manifest = {
         "fassung": 1, "paket": "werkbank", "version": a.version, "plattform": PLATTFORM,
-        "bau": "test" if a.geruest else "auslieferung", "merkmale": ["geruest"] if a.geruest else [],
+        "bau": "test" if a.geruest else "auslieferung", "merkmale": merkmale,
         "dateien": [{"pfad": rel, "groesse": os.path.getsize(os.path.join(a.stufe, rel)),
                      "sha256": sha256_datei(os.path.join(a.stufe, rel)), "art": arten[rel]} for rel in baum],
         "bibliotheken": len(zeilen),
@@ -382,7 +397,7 @@ def befehl_stufen(a):
     with open(os.path.join(a.ausgabe, f"werkbank_{deb_ver}_amd64.stueckliste.tsv"), "w", encoding="ascii") as f:
         f.write(tsv)
     bericht = {
-        "version": a.version, "deb_version": deb_ver, "geruest": a.geruest, "dateien": len(baum), "bibliotheken": len(zeilen),
+        "version": a.version, "deb_version": deb_ver, "geruest": a.geruest, "merkmale": merkmale, "dateien": len(baum), "bibliotheken": len(zeilen),
         "enthalten": [ziel for _, ziel, _ in behalten],
         "fehlend": [{"ziel": ziel, "quelle": q, "grund": "source not in the tree"} for _, ziel, q in fehlend]
                    + [{"ziel": ziel, "quelle": q, "grund": "program of the unit is missing"} for _, ziel, q in einheiten_weg],
@@ -413,6 +428,7 @@ def main():
     st.add_argument("--ausgabe", required=True)
     st.add_argument("--version", required=True)
     st.add_argument("--geruest", action="store_true")
+    st.add_argument("--merkmal", action="append", default=[])
     a = p.parse_args()
     if a.cmd == "version":
         print(deb_version(a.version, a.geruest))

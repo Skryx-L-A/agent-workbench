@@ -1,5 +1,5 @@
 {
- "beschreibung": "Projektentscheid, 29.11.2026, Gegenfall: nach einem Upgrade bleibt der gestoppte Halter aus, auch mit halter.json für den Nutzer (Entscheid des Betreibers, 28.11.2026)",
+ "beschreibung": "Projektentscheid, 29.11.2026, Gegenfall: nach einem Upgrade bleibt der gestoppte Halter aus, auch mit halter.json für den Nutzer (Entscheid des Orchestrators, 28.11.2026)",
  "form": "neustart",
  "skript": "postinst",
  "argumente": [

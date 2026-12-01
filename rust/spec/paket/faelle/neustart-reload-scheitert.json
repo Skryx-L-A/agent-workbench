@@ -1,5 +1,5 @@
 {
- "beschreibung": "Entscheid des Betreibers, 28.11.2026: daemon-reload scheitert für einen Nutzer: postinst nennt ihn mit der uid, der Neustart läuft trotzdem, der andere Nutzer bleibt unberührt, rc 0",
+ "beschreibung": "Entscheid des Orchestrators, 28.11.2026: daemon-reload scheitert für einen Nutzer: postinst nennt ihn mit der uid, der Neustart läuft trotzdem, der andere Nutzer bleibt unberührt, rc 0",
  "form": "neustart",
  "skript": "postinst",
  "argumente": [
