@@ -5,6 +5,8 @@
 //! - [`eigen_oeffnen`]: an own file or folder, checked on the open handle (steps 2, 5a and 5d: "own, 0600/0700").
 //! - [`eigen_anlegen`]: a new file or folder with exactly the own list (the counterpart of `O_CREAT | O_EXCL` with 0600 and
 //!   `mkdir` with 0700).
+//! - [`eigen_anlegen_mit_leser`], [`eigen_oeffnen_mit_leser`] and [`leser_urteil`]: an own file or folder with one reader that
+//!   only reads (holder contract, section 2.2a, "Rechte der Modellliste"), and the judgement of the reader over its list.
 //! - [`kanonisch`], [`nicht_umgelenkt`] and [`nicht_umgelenkt_oeffnen`]: the canonical path of an open handle and the check that a
 //!   path is not redirected (stages 10 to 13 of the inclusion file, step 6b).
 //! - [`UnixKlient`]: the client of an `AF_UNIX` socket (the counterpart of `--meldung`; the server is bound by the service). It
@@ -44,6 +46,8 @@ mod freigabe;
 mod job;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod kernabbild;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod leser;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod liste;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -374,6 +378,60 @@ pub fn eigen_anlegen(pfad: &Path, art: Art) -> Result<File, Fehler> {
     sys::eigen_anlegen(pfad, art)
 }
 
+/// Makes the file or folder `pfad` new like [`eigen_anlegen`], with one reader `leser` (holder contract, section 2.2a, "Rechte der
+/// Modellliste"): owner the own user, a protected list that takes nothing from above, with exactly these entries in this order.
+/// A folder: full access for the own user handed down, `(OI)(CI)`; "read and traverse" (`0x1200a9`) for `leser` on the folder
+/// itself; "read" (`FILE_GENERIC_READ`, `0x120089`) for `leser` handed down to files only, `(OI)(IO)`. A file: full access for the
+/// own user and "read" for `leser`. So `leser` lists the folder and reads its files, and never writes, deletes or changes a list
+/// or an owner. The descriptor is given to the creation itself; then the list is read back from the open handle, and unless it is
+/// exactly that list, the new entry is removed again over the handle and the call fails. Handles as in [`eigen_anlegen`].
+///
+/// # Errors
+/// [`Fehler::Form`] for a path without the form of [`eigen_anlegen`] (on every system) and for `leser` equal to the own user;
+/// [`Fehler::System`] outside Windows; [`Fehler::Besteht`]; [`Fehler::Fehlt`] when the parent is missing;
+/// [`Fehler::Zurueckgelesen`] when the list read back is another one; [`Fehler::Os`].
+pub fn eigen_anlegen_mit_leser(pfad: &Path, art: Art, leser: &Sid) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    sys::eigen_anlegen_mit_leser(pfad, art, leser)
+}
+
+/// Opens an entry made by [`eigen_anlegen_mit_leser`] with the same `leser` and checks it on the open handle, so that a new start
+/// of a service takes the entries it made before: no reparse point is followed and the entry is none, it has the art `art`, its
+/// owner is the own user, and its list is protected and holds exactly the entries of [`eigen_anlegen_mit_leser`], byte for byte
+/// and in that order (an entry of `SYSTEM`, a denying entry or an inherited entry all refuse). With `mit_inhalt` the handle may read
+/// the data. The handle does not share deletion. A link among the parents is the business of [`nicht_umgelenkt`].
+///
+/// # Errors
+/// [`Fehler::Form`] as in [`eigen_anlegen_mit_leser`]; [`Fehler::System`] outside Windows; [`Fehler::Fehlt`];
+/// [`Fehler::Umgelenkt`]; [`Fehler::Art`]; [`Fehler::Fremd`] for another owner; [`Fehler::Offen`] for another list (also the own
+/// list of [`eigen_anlegen`] and the list of another reader); [`Fehler::Os`].
+pub fn eigen_oeffnen_mit_leser(
+    pfad: &Path,
+    art: Art,
+    mit_inhalt: bool,
+    leser: &Sid,
+) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    sys::eigen_oeffnen_mit_leser(pfad, art, mit_inhalt, leser)
+}
+
+/// The judgement of a reader over the list of an entry made by another account with [`eigen_anlegen_mit_leser`] (holder contract,
+/// section 2.2a, "Rechte der Modellliste": the person reads its model list), over the bytes of a self-relative security descriptor
+/// `bytes` as `GetSecurityInfo` gives them with owner and list. It passes when: the owner is `besitzer` (the SID of the service); the list
+/// exists and is protected; no entry is inherited; every entry is an allowing or denying one; every allowing entry names
+/// `besitzer` or `leser`; no entry of `leser` gives a right to write data, attributes or extended attributes, to add, to delete
+/// the entry or a child, to change list or owner, `ACCESS_SYSTEM_SECURITY`, `MAXIMUM_ALLOWED`, `GENERIC_ALL` or `GENERIC_WRITE`,
+/// also not an entry that is only handed down; and one allowing entry of `leser` that counts for the entry itself holds
+/// `FILE_GENERIC_READ` (file) or `0x1200a9` (folder). A denying entry may name anyone. A pure function on every system; who calls
+/// it, and how the reader reads the descriptor at its handle, is not part of this crate yet (holder contract, OPEN 30).
+///
+/// # Errors
+/// [`Fehler::Fremd`] for another owner (also none) and for `leser` equal to `besitzer`; [`Fehler::Offen`] for every other breach
+/// and for bytes without the whole form of a descriptor.
+pub fn leser_urteil(bytes: &[u8], besitzer: &Sid, leser: &Sid, art: Art) -> Result<(), Fehler> {
+    leser::urteil_bytes(bytes, besitzer, leser, art)
+}
+
 /// The canonical path of the open handle `griff` (`GetFinalPathNameByHandleW`, normalized, with the DOS name of the volume): the
 /// long names of every segment, with the prefix `\\?\`.
 ///
@@ -571,6 +629,17 @@ mod tests {
                     "{p:?}"
                 );
                 assert_eq!(eigen_anlegen(p, art).err(), Some(Fehler::Form), "{p:?}");
+                let leser = Sid::system();
+                assert_eq!(
+                    eigen_anlegen_mit_leser(p, art, &leser).err(),
+                    Some(Fehler::Form),
+                    "{p:?}"
+                );
+                assert_eq!(
+                    eigen_oeffnen_mit_leser(p, art, false, &leser).err(),
+                    Some(Fehler::Form),
+                    "{p:?}"
+                );
             }
         }
         #[cfg(not(windows))]
@@ -631,6 +700,17 @@ mod tests {
         );
         assert_eq!(eigen_anlegen(pfad, Art::Datei).err(), Some(Fehler::System));
         assert_eq!(eigen_anlegen(pfad, Art::Ordner).err(), Some(Fehler::System));
+        let leser = Sid::aus_text("S-1-5-21-1-2-3-1001").expect("form");
+        for art in [Art::Datei, Art::Ordner] {
+            assert_eq!(
+                eigen_anlegen_mit_leser(pfad, art, &leser).err(),
+                Some(Fehler::System)
+            );
+            assert_eq!(
+                eigen_oeffnen_mit_leser(pfad, art, true, &leser).err(),
+                Some(Fehler::System)
+            );
+        }
         assert_eq!(kanonisch(&datei), Err(Fehler::System));
         assert_eq!(ordner_schluessel_von(&datei), Err(Fehler::System));
         assert_eq!(nicht_umgelenkt(pfad, &datei), Err(Fehler::System));

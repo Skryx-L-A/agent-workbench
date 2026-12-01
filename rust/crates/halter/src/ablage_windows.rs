@@ -4,13 +4,17 @@
 //! `winsys::eigen_oeffnen` and `winsys::nicht_umgelenkt`. So the start (step 3) takes the files the holder wrote at the next start
 //! again (OPEN 39).
 //!
+//! One exception (section 2.2a, "Rechte der Modellliste"): the folder `modellwahl\<SID>` of an account and every file of the list
+//! in it come from `winsys::eigen_anlegen_mit_leser` with the SID of the account as reader, and are checked with
+//! `winsys::eigen_oeffnen_mit_leser`; so the person reads its list and never writes it. `modellwahl` itself stays own.
+//!
 //! The order of the calls runs against the layer [`Dateien`]: under Windows [`crate::start_windows::Echt`] with `winsys`, in the
 //! tests a stand-in, so that the order is tested on every system.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use winsys::Fehler;
+use winsys::{Fehler, Sid};
 
 use crate::form;
 use crate::geheim::Geheim;
@@ -64,6 +68,28 @@ pub trait Dateien: Send + Sync {
     /// # Errors
     /// Any error of reading; a name that is no Unicode is [`Fehler::Form`].
     fn eintraege(&self, pfad: &Path) -> Result<Vec<(String, bool)>, Fehler>;
+    /// The check of an own folder with the reader `leser` (`winsys::eigen_oeffnen_mit_leser`, `winsys::nicht_umgelenkt`).
+    ///
+    /// # Errors
+    /// [`Fehler::Fehlt`] for a missing folder, any other breach of the rule.
+    fn leser_ordner(&self, pfad: &Path, leser: &Sid) -> Result<(), Fehler>;
+    /// A new own folder with the reader `leser` (`winsys::eigen_anlegen_mit_leser`).
+    ///
+    /// # Errors
+    /// [`Fehler::Besteht`] for an entry that exists, any other error.
+    fn leser_ordner_anlegen(&self, pfad: &Path, leser: &Sid) -> Result<(), Fehler>;
+    /// A new own file with the reader `leser` (`winsys::eigen_anlegen_mit_leser`) with `inhalt`, written to the disk
+    /// (`FlushFileBuffers`), then closed.
+    ///
+    /// # Errors
+    /// [`Fehler::Besteht`] for an entry that exists, any other error; a file made is left for the caller to remove.
+    fn leser_datei_anlegen(&self, pfad: &Path, inhalt: &[u8], leser: &Sid) -> Result<(), Fehler>;
+    /// The bytes of an own file with the reader `leser` (`winsys::eigen_oeffnen_mit_leser` for reading,
+    /// `winsys::nicht_umgelenkt`), at most `max` + 1.
+    ///
+    /// # Errors
+    /// [`Fehler::Fehlt`] for a missing file, any other breach of the rule or error of reading.
+    fn leser_lesen(&self, pfad: &Path, max: usize, leser: &Sid) -> Result<Vec<u8>, Fehler>;
 }
 
 fn io_fehler(e: &std::io::Error) -> Fehler {
@@ -126,6 +152,37 @@ impl Dateien for crate::start_windows::Echt {
         }
         Ok(aus)
     }
+
+    fn leser_ordner(&self, pfad: &Path, leser: &Sid) -> Result<(), Fehler> {
+        let griff = winsys::eigen_oeffnen_mit_leser(pfad, winsys::Art::Ordner, false, leser)?;
+        winsys::nicht_umgelenkt(pfad, &griff)
+    }
+
+    fn leser_ordner_anlegen(&self, pfad: &Path, leser: &Sid) -> Result<(), Fehler> {
+        winsys::eigen_anlegen_mit_leser(pfad, winsys::Art::Ordner, leser).map(drop)
+    }
+
+    fn leser_datei_anlegen(&self, pfad: &Path, inhalt: &[u8], leser: &Sid) -> Result<(), Fehler> {
+        use std::io::Write;
+        let mut datei = winsys::eigen_anlegen_mit_leser(pfad, winsys::Art::Datei, leser)?;
+        datei
+            .write_all(inhalt)
+            .and_then(|()| datei.sync_all())
+            .map_err(|e| io_fehler(&e))
+    }
+
+    fn leser_lesen(&self, pfad: &Path, max: usize, leser: &Sid) -> Result<Vec<u8>, Fehler> {
+        use std::io::Read;
+        let datei = winsys::eigen_oeffnen_mit_leser(pfad, winsys::Art::Datei, true, leser)?;
+        winsys::nicht_umgelenkt(pfad, &datei)?;
+        let mut bytes = Vec::new();
+        let grenze = u64::try_from(max).unwrap_or(u64::MAX).saturating_add(1);
+        datei
+            .take(grenze)
+            .read_to_end(&mut bytes)
+            .map_err(|e| io_fehler(&e))?;
+        Ok(bytes)
+    }
 }
 
 /// The value of the bytes of a file of the store: 1 to 12288 characters `\x21` to `\x7e` and exactly one LF at the end.
@@ -148,17 +205,38 @@ fn ordner_sichern(sys: &dyn Dateien, pfad: &Path) -> Result<(), Fehler> {
     }
 }
 
-/// Writes `inhalt` as `ordner\<name>` atomically: the new file `.<name>.neu` (a rest goes first) with `eigen_anlegen`, the
-/// content to the disk, the rename over `name`. On an error the new file goes again.
-fn atomar(sys: &dyn Dateien, ordner: &Path, name: &str, inhalt: &[u8]) -> Result<(), Fehler> {
+/// An own folder with the reader `leser`, as [`ordner_sichern`]: checked when it is there, made when it is missing.
+fn leser_ordner_sichern(sys: &dyn Dateien, pfad: &Path, leser: &Sid) -> Result<(), Fehler> {
+    match sys.leser_ordner(pfad, leser) {
+        Err(Fehler::Fehlt) => match sys.leser_ordner_anlegen(pfad, leser) {
+            Ok(()) => Ok(()),
+            Err(Fehler::Besteht) => sys.leser_ordner(pfad, leser),
+            Err(e) => Err(e),
+        },
+        r => r,
+    }
+}
+
+/// Writes `inhalt` as `ordner\<name>` atomically: the new file `.<name>.neu` (a rest goes first) with `eigen_anlegen`, or with
+/// `eigen_anlegen_mit_leser` when `leser` is given, the content to the disk, the rename over `name`. On an error the new file goes
+/// again.
+fn atomar(
+    sys: &dyn Dateien,
+    ordner: &Path,
+    name: &str,
+    inhalt: &[u8],
+    leser: Option<&Sid>,
+) -> Result<(), Fehler> {
     let neu = ordner.join(format!(".{name}.neu"));
     match sys.entfernen(&neu) {
         Ok(()) | Err(Fehler::Fehlt) => {}
         Err(e) => return Err(e),
     }
-    let r = sys
-        .datei_anlegen(&neu, inhalt)
-        .and_then(|()| sys.umbenennen(&neu, &ordner.join(name)));
+    let r = match leser {
+        None => sys.datei_anlegen(&neu, inhalt),
+        Some(l) => sys.leser_datei_anlegen(&neu, inhalt, l),
+    }
+    .and_then(|()| sys.umbenennen(&neu, &ordner.join(name)));
     if r.is_err() {
         let _ = sys.entfernen(&neu);
     }
@@ -212,12 +290,24 @@ impl<D: Dateien> Windows<D> {
         }
     }
 
-    /// The folder of the model list of `konto`: `modellwahl\<SID>` for an account of `konten`, `modellwahl` without one.
-    fn liste_von(&self, konto: Option<&str>) -> Option<PathBuf> {
+    /// The folder of the model list of `konto` and its reader: `modellwahl\<SID>` with the SID of an account of `konten` as reader
+    /// (section 2.2a, "Rechte der Modellliste"), `modellwahl` without a reader for no account. `None` for an account outside
+    /// `konten` and for one whose name is no SID.
+    fn liste_von(&self, konto: Option<&str>) -> Option<(PathBuf, Option<Sid>)> {
         match konto {
-            None => Some(self.modellwahl.clone()),
-            Some(k) if self.konten.contains(k) => Some(self.modellwahl.join(k)),
+            None => Some((self.modellwahl.clone(), None)),
+            Some(k) if self.konten.contains(k) => {
+                Some((self.modellwahl.join(k), Some(Sid::aus_text(k).ok()?)))
+            }
             Some(_) => None,
+        }
+    }
+
+    /// The check of the folder of a list: an own folder, or an own folder with its reader.
+    fn liste_ordner_pruefen(&self, ordner: &Path, leser: Option<&Sid>) -> Result<(), Fehler> {
+        match leser {
+            None => self.sys.eigen_ordner(ordner),
+            Some(l) => self.sys.leser_ordner(ordner, l),
         }
     }
 }
@@ -261,7 +351,7 @@ impl<D: Dateien> Speicher for Windows<D> {
         bytes.extend_from_slice(wert);
         bytes.push(b'\n');
         let inhalt = Geheim::neu(bytes);
-        atomar(&self.sys, &ordner, name, inhalt.bytes()).map_err(|_| Abgelehnt)
+        atomar(&self.sys, &ordner, name, inhalt.bytes(), None).map_err(|_| Abgelehnt)
     }
 
     fn kette_vorbereiten(&self, ordner: &Path, zeit_ms: i64) {
@@ -287,27 +377,32 @@ impl<D: Dateien> Speicher for Windows<D> {
         name: &str,
         inhalt: &[u8],
     ) -> Result<(), &'static str> {
-        let ordner = self.liste_von(konto).ok_or(ORDNER_FEHLT)?;
+        let (ordner, leser) = self.liste_von(konto).ok_or(ORDNER_FEHLT)?;
         ordner_sichern(&self.sys, &self.modellwahl).map_err(|_| ORDNER_FEHLT)?;
-        if ordner != self.modellwahl {
-            ordner_sichern(&self.sys, &ordner).map_err(|_| ORDNER_FEHLT)?;
+        if let Some(l) = &leser {
+            leser_ordner_sichern(&self.sys, &ordner, l).map_err(|_| ORDNER_FEHLT)?;
         }
-        atomar(&self.sys, &ordner, name, inhalt).map_err(|_| EIN_AUSGABE)
+        atomar(&self.sys, &ordner, name, inhalt, leser.as_ref()).map_err(|_| EIN_AUSGABE)
     }
 
     fn liste_lesen(&self, konto: Option<&str>, name: &str) -> Option<Vec<u8>> {
-        let ordner = self.liste_von(konto)?;
+        let (ordner, leser) = self.liste_von(konto)?;
         self.sys.eigen_ordner(&self.modellwahl).ok()?;
-        self.sys.eigen_ordner(&ordner).ok()?;
-        let b = self.sys.eigen_lesen(&ordner.join(name), LISTE_MAX).ok()?;
+        self.liste_ordner_pruefen(&ordner, leser.as_ref()).ok()?;
+        let pfad = ordner.join(name);
+        let b = match &leser {
+            None => self.sys.eigen_lesen(&pfad, LISTE_MAX),
+            Some(l) => self.sys.leser_lesen(&pfad, LISTE_MAX, l),
+        }
+        .ok()?;
         (b.len() <= LISTE_MAX).then_some(b)
     }
 
     fn liste_entfernen(&self, konto: Option<&str>, name: &str) -> bool {
-        let Some(ordner) = self.liste_von(konto) else {
+        let Some((ordner, leser)) = self.liste_von(konto) else {
             return false;
         };
-        self.sys.eigen_ordner(&ordner).is_ok()
+        self.liste_ordner_pruefen(&ordner, leser.as_ref()).is_ok()
             && matches!(
                 self.sys.entfernen(&ordner.join(name)),
                 Ok(()) | Err(Fehler::Fehlt)
@@ -319,9 +414,10 @@ impl<D: Dateien> Speicher for Windows<D> {
 pub(crate) mod probe {
     //! A stand-in of the system over a folder of the test: every entry the holder makes through the layer is marked as its own;
     //! an entry made past the layer (as the writer of `formate` would make it) is not, as under Windows a file that inherits the
-    //! list of its folder.
+    //! list of its folder. An entry made with a reader carries that reader: the own check refuses it, and the check with a reader
+    //! takes only an entry made with the same reader, as under Windows the exact list of `winsys::eigen_oeffnen_mit_leser`.
 
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::{Path, PathBuf};
     use std::sync::Mutex;
 
@@ -332,26 +428,38 @@ pub(crate) mod probe {
     /// The stand-in.
     #[derive(Default)]
     pub(crate) struct Probe {
-        /// The entries made through the layer: own entries.
-        pub(crate) eigen: Mutex<BTreeSet<PathBuf>>,
+        /// The entries made through the layer: own entries, each with the text of its reader, `None` without one.
+        pub(crate) eigen: Mutex<BTreeMap<PathBuf, Option<String>>>,
         /// Paths whose next making fails.
         pub(crate) kaputt: Mutex<BTreeSet<PathBuf>>,
     }
 
     impl Probe {
         fn ist_eigen(&self, pfad: &Path) -> Result<(), Fehler> {
+            self.mit_leser(pfad, None)
+        }
+
+        /// The entry exists, was made through the layer, and carries exactly the reader `leser`.
+        fn mit_leser(&self, pfad: &Path, leser: Option<&Sid>) -> Result<(), Fehler> {
             if !pfad.exists() {
                 return Err(Fehler::Fehlt);
             }
-            if self.eigen.lock().expect("lock").contains(pfad) {
-                Ok(())
-            } else {
-                Err(Fehler::Fremd)
+            match self.eigen.lock().expect("lock").get(pfad) {
+                None => Err(Fehler::Fremd),
+                Some(l) if l.as_deref() == leser.map(Sid::text).as_deref() => Ok(()),
+                Some(_) => Err(Fehler::Offen),
             }
         }
 
         fn marke(&self, pfad: &Path) {
-            self.eigen.lock().expect("lock").insert(pfad.to_path_buf());
+            self.marke_mit(pfad, None);
+        }
+
+        fn marke_mit(&self, pfad: &Path, leser: Option<&Sid>) {
+            self.eigen
+                .lock()
+                .expect("lock")
+                .insert(pfad.to_path_buf(), leser.map(Sid::text));
         }
 
         fn kaputt(&self, pfad: &Path) -> bool {
@@ -402,8 +510,8 @@ pub(crate) mod probe {
         fn umbenennen(&self, von: &Path, nach: &Path) -> Result<(), Fehler> {
             std::fs::rename(von, nach).map_err(|e| io_fehler(&e))?;
             let mut e = self.eigen.lock().expect("lock");
-            if e.remove(von) {
-                e.insert(nach.to_path_buf());
+            if let Some(l) = e.remove(von) {
+                e.insert(nach.to_path_buf(), l);
             } else {
                 e.remove(nach);
             }
@@ -426,6 +534,42 @@ pub(crate) mod probe {
                 ));
             }
             Ok(aus)
+        }
+
+        fn leser_ordner(&self, pfad: &Path, leser: &Sid) -> Result<(), Fehler> {
+            self.mit_leser(pfad, Some(leser))?;
+            if pfad.is_dir() {
+                Ok(())
+            } else {
+                Err(Fehler::Art)
+            }
+        }
+
+        fn leser_ordner_anlegen(&self, pfad: &Path, leser: &Sid) -> Result<(), Fehler> {
+            if self.kaputt(pfad) {
+                return Err(Fehler::Os(5));
+            }
+            std::fs::create_dir(pfad).map_err(|e| io_fehler(&e))?;
+            self.marke_mit(pfad, Some(leser));
+            Ok(())
+        }
+
+        fn leser_datei_anlegen(
+            &self,
+            pfad: &Path,
+            inhalt: &[u8],
+            leser: &Sid,
+        ) -> Result<(), Fehler> {
+            self.datei_anlegen(pfad, inhalt)?;
+            self.marke_mit(pfad, Some(leser));
+            Ok(())
+        }
+
+        fn leser_lesen(&self, pfad: &Path, max: usize, leser: &Sid) -> Result<Vec<u8>, Fehler> {
+            self.mit_leser(pfad, Some(leser))?;
+            let mut b = std::fs::read(pfad).map_err(|e| io_fehler(&e))?;
+            b.truncate(max + 1);
+            Ok(b)
         }
     }
 
@@ -770,5 +914,72 @@ mod tests {
         assert!(!neu.exists());
         let _ = std::fs::remove_dir_all(h);
         let _ = std::fs::remove_dir_all(h2);
+    }
+
+    /// Section 2.2a, "Rechte der Modellliste": the folder `modellwahl\<SID>` and every file of the list in it carry the SID of the
+    /// account as reader; `modellwahl` itself and a list without an account stay own without a reader. Counter probes: an own
+    /// folder of the account without a reader (the form before the reader), a folder of another reader, and a file without a
+    /// reader in the folder of the account refuse writing or reading.
+    #[test]
+    fn modellliste_mit_leser_des_kontos() {
+        let (s, h) = halter("liste-leser");
+        let leser_a = Sid::aus_text(SID_A).expect("form");
+        let leser_b = Sid::aus_text(SID_B).expect("form");
+        let mw = h.join("modellwahl");
+        assert_eq!(
+            s.liste_schreiben(Some(SID_A), "copilot-z.json", b"{}"),
+            Ok(())
+        );
+        assert_eq!(s.liste_schreiben(None, "copilot-z.json", b"[]"), Ok(()));
+        assert_eq!(s.sys.eigen_ordner(&mw), Ok(()));
+        assert_eq!(s.sys.leser_ordner(&mw.join(SID_A), &leser_a), Ok(()));
+        assert_eq!(s.sys.eigen_ordner(&mw.join(SID_A)), Err(Fehler::Offen));
+        assert_eq!(
+            s.sys.leser_ordner(&mw.join(SID_A), &leser_b),
+            Err(Fehler::Offen),
+            "another reader"
+        );
+        let datei = mw.join(SID_A).join("copilot-z.json");
+        assert_eq!(
+            s.sys.leser_lesen(&datei, LISTE_MAX, &leser_a).as_deref(),
+            Ok(&b"{}"[..])
+        );
+        assert_eq!(s.sys.eigen_lesen(&datei, LISTE_MAX), Err(Fehler::Offen));
+        assert_eq!(
+            s.sys
+                .eigen_lesen(&mw.join("copilot-z.json"), LISTE_MAX)
+                .as_deref(),
+            Ok(&b"[]"[..])
+        );
+        // a second write replaces the file, which keeps the reader
+        assert_eq!(
+            s.liste_schreiben(Some(SID_A), "copilot-z.json", b"{\"a\":1}"),
+            Ok(())
+        );
+        assert_eq!(
+            s.liste_lesen(Some(SID_A), "copilot-z.json").as_deref(),
+            Some(&b"{\"a\":1}"[..])
+        );
+        assert_eq!(
+            s.sys.leser_lesen(&datei, LISTE_MAX, &leser_a).map(|_| ()),
+            Ok(())
+        );
+        // a file without the reader in the folder of the account is not read
+        s.sys
+            .datei_anlegen(&mw.join(SID_A).join("copilot-y.json"), b"{}")
+            .expect("own file");
+        assert_eq!(s.liste_lesen(Some(SID_A), "copilot-y.json"), None);
+        // an own folder of the account without a reader refuses writing, reading and removing
+        s.sys
+            .ordner_anlegen(&mw.join(SID_B))
+            .expect("own folder without a reader");
+        assert_eq!(
+            s.liste_schreiben(Some(SID_B), "copilot-z.json", b"{}"),
+            Err(ORDNER_FEHLT)
+        );
+        assert_eq!(s.liste_lesen(Some(SID_B), "copilot-z.json"), None);
+        assert!(!s.liste_entfernen(Some(SID_B), "copilot-z.json"));
+        assert!(!mw.join(SID_B).join("copilot-z.json").exists());
+        let _ = std::fs::remove_dir_all(h);
     }
 }

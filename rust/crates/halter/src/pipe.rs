@@ -1,5 +1,6 @@
 //! The server over the pipe under Windows (section 2.2; plan "Halter unter Windows", step H-W4): the role from the SID of the
-//! caller, the limit of connections per SID of a person (stage 2a), the threads that accept, and the stop through a signal.
+//! caller, the limit of connections per SID of a person and of connections without a role (stage 2a), the threads that accept,
+//! and the stop through a signal.
 //!
 //! Everything here runs against two seams, so that it is tested on every system: [`Annehmer`] gives the accepted connections
 //! (under Windows `peerkanal::Server` in `main.rs`, in the tests a channel of sockets that behave like a pipe), and
@@ -17,8 +18,11 @@ use crate::dienst::Dienst;
 use crate::pruefung::{Aufrufer, Rolle};
 use crate::strom::Strom;
 
-/// Most open connections of one SID of a person (role `oberflaeche`; decision of the orchestrator, 01.12.2026, W4).
+/// Most open connections of one SID of a person (role `oberflaeche`; decision of the orchestrator, 01.12.2026, W4); the
+/// connections without a role of the same SID count into the same places (decision of the orchestrator, 01.12.2026).
 pub const JE_PERSON: usize = 16;
+/// The key of the one shared place of [`Grenze`] for every connection without a measured SID. A SID is never empty.
+pub const OHNE_SID: &str = "";
 /// How long the stop waits for open calls before the holder ends (answer to the frame of the service, taken over in the
 /// decision of the orchestrator, 01.12.2026).
 pub const STOP_FRIST: Duration = Duration::from_millis(8000);
@@ -87,7 +91,7 @@ impl SidRollen {
     }
 }
 
-/// The limit of open connections per SID of a person (stage 2a).
+/// The limit of open connections per key of [`platz_schluessel`] (stage 2a).
 #[derive(Debug)]
 pub struct Grenze {
     max: usize,
@@ -133,6 +137,17 @@ impl Grenze {
             .ok()
             .and_then(|o| o.get(sid).copied())
             .unwrap_or(0)
+    }
+}
+
+/// The key of the place a connection of `aufrufer` takes in [`Grenze`] (stage 2a): `None` for hub and bridge (no limit); the
+/// measured SID for the role `oberflaeche` and for a connection without a role; [`OHNE_SID`] for a connection without a
+/// measured SID, so all of those share one place of [`JE_PERSON`].
+#[must_use]
+pub fn platz_schluessel(aufrufer: &Aufrufer) -> Option<&str> {
+    match aufrufer.rolle {
+        Some(Rolle::Hub | Rolle::Bruecke) => None,
+        Some(Rolle::Oberflaeche) | None => Some(aufrufer.konto.as_str()),
     }
 }
 
@@ -187,20 +202,21 @@ impl Haltesignal for AtomicBool {
 }
 
 impl Dienst {
-    /// Serves one connection of the pipe of the measured `aufrufer`: a person (role `oberflaeche`) takes a place of `grenze`
-    /// first; the 17th open connection of the same SID gets `halter.zu_viele` with `id` `null` before any line is read and is
-    /// closed (stage 2a). Hub and bridge have no limit.
+    /// Serves one connection of the pipe of the measured `aufrufer`: a person (role `oberflaeche`) and a connection without a
+    /// role take a place of `grenze` first (key [`platz_schluessel`]); the 17th open connection of the same SID, or the 17th
+    /// without a measured SID, gets `halter.zu_viele` with `id` `null` before any line is read and is closed (stage 2a). The
+    /// place is free again when the connection ends, on every way. Hub and bridge have no limit.
     pub fn pipe_verbindung<S: Strom>(&self, mut strom: S, aufrufer: &Aufrufer, grenze: &Grenze) {
-        if aufrufer.rolle == Some(Rolle::Oberflaeche) {
-            let Some(platz) = grenze.nehmen(&aufrufer.konto) else {
-                let _ = strom.write_all(&antwort::zeile(&antwort::fehler(None, Code::ZuViele)));
-                return;
-            };
+        let Some(schluessel) = platz_schluessel(aufrufer) else {
             self.bedienen(strom, aufrufer);
-            drop(platz);
-        } else {
-            self.bedienen(strom, aufrufer);
-        }
+            return;
+        };
+        let Some(platz) = grenze.nehmen(schluessel) else {
+            let _ = strom.write_all(&antwort::zeile(&antwort::fehler(None, Code::ZuViele)));
+            return;
+        };
+        self.bedienen(strom, aufrufer);
+        drop(platz);
     }
 }
 
@@ -362,6 +378,78 @@ mod tests {
         assert!(g.nehmen(SID_A).is_some());
         drop(plaetze);
         assert_eq!(g.offen(SID_A), 0);
+    }
+
+    fn ohne_rolle(sid: Option<&str>) -> Aufrufer {
+        Aufrufer {
+            rolle: None,
+            konto: sid.unwrap_or_default().to_owned(),
+            vertreter: false,
+        }
+    }
+
+    /// Stage 2a for connections without a role: the key is the measured SID, the same as that of the role `oberflaeche`; without
+    /// a measured SID all share [`OHNE_SID`]; hub and bridge, also as deputies, have none.
+    #[test]
+    fn platz_auch_ohne_rolle() {
+        let rl = rollen();
+        let person = rl.aufrufer(&gemessen(Some(SID_A)));
+        let mut agent = gemessen(Some(SID_A));
+        agent.eingeschraenkt = Some(true);
+        let agent = rl.aufrufer(&agent);
+        assert_eq!(agent.rolle, None);
+        assert_eq!(platz_schluessel(&person), Some(SID_A));
+        assert_eq!(platz_schluessel(&agent), Some(SID_A));
+        let fremd = rl.aufrufer(&gemessen(Some("S-1-5-21-1-2-3-4")));
+        assert_eq!(platz_schluessel(&fremd), Some("S-1-5-21-1-2-3-4"));
+        let ohne = rl.aufrufer(&gemessen(None));
+        assert_eq!(platz_schluessel(&ohne), Some(OHNE_SID));
+        assert_eq!(platz_schluessel(&rl.aufrufer(&gemessen(Some(HUB)))), None);
+        assert_eq!(
+            platz_schluessel(&rl.aufrufer(&gemessen(Some(BRUECKE)))),
+            None
+        );
+        // a process under the SID of a service with a restricted token has no role and counts under that SID
+        let mut beschraenkt = gemessen(Some(HUB));
+        beschraenkt.eingeschraenkt = Some(true);
+        assert_eq!(platz_schluessel(&rl.aufrufer(&beschraenkt)), Some(HUB));
+    }
+
+    /// 16 without a role and the 17th of the role `oberflaeche` of the same SID: refused; 16 without a measured SID share one
+    /// place; two SIDs with 16 each count apart.
+    #[test]
+    fn grenze_ohne_rolle() {
+        let g = Grenze::neu(JE_PERSON);
+        let schluessel = |a: &Aufrufer| platz_schluessel(a).expect("limited").to_owned();
+        let a = ohne_rolle(Some(SID_A));
+        let plaetze: Vec<Platz<'_>> = (0..JE_PERSON)
+            .map(|_| g.nehmen(&schluessel(&a)).expect("place"))
+            .collect();
+        assert!(g.nehmen(&schluessel(&a)).is_none());
+        let person = rollen().aufrufer(&gemessen(Some(SID_A)));
+        assert!(g.nehmen(&schluessel(&person)).is_none());
+        let b: Vec<Platz<'_>> = (0..JE_PERSON)
+            .map(|_| {
+                g.nehmen(&schluessel(&ohne_rolle(Some(SID_B))))
+                    .expect("another SID")
+            })
+            .collect();
+        let ohne: Vec<Platz<'_>> = (0..JE_PERSON)
+            .map(|_| {
+                g.nehmen(&schluessel(&ohne_rolle(None)))
+                    .expect("without SID")
+            })
+            .collect();
+        assert!(g.nehmen(&schluessel(&ohne_rolle(None))).is_none());
+        assert_eq!(
+            (g.offen(SID_A), g.offen(SID_B), g.offen(OHNE_SID)),
+            (16, 16, 16)
+        );
+        drop((plaetze, b, ohne));
+        assert_eq!(
+            (g.offen(SID_A), g.offen(SID_B), g.offen(OHNE_SID)),
+            (0, 0, 0)
+        );
     }
 
     #[test]

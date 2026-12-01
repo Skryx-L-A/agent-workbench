@@ -1,0 +1,20 @@
+{
+ "beschreibung": "Arbeitsordner gleich C:\\ProgramData\\agent-workbench (Datenordner der Werkbank)",
+ "form": "aufruf",
+ "lage": {
+  "start": {
+   "fassung": 1,
+   "sitzung": "s-1",
+   "harness": "claude",
+   "modell": "claude-sonnet-5-5",
+   "route": "cloud-beispiel",
+   "kunde": "k-beispiel",
+   "arbeitsordner": "C:\\Users\\beispiel\\Projekte\\projekt"
+  },
+  "wurzel": "Projektwurzel C:\\ProgramData",
+  "knownfolder": "FOLDERID_ProgramData = C:\\ProgramData",
+  "start_aendern": {
+   "arbeitsordner": "C:\\ProgramData\\agent-workbench"
+  }
+ }
+}

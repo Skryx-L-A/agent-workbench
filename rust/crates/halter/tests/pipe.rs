@@ -4,8 +4,9 @@
 //! pipe itself, the SIDs from the token, the lists of the files) runs in the Windows VM.
 //!
 //! Covered here: the role from the SID and the deputy of the role `bruecke` (W1), the limit of 16 connections per person with two
-//! persons (W12 in the build), `anmeldung.uebergeben` with its chain line, a model call and an open stream over the way of the
-//! pipe, and the stop through the signal.
+//! persons (W12 in the build), the same limit for connections without a role (per measured SID, one shared place without a SID),
+//! `anmeldung.uebergeben` with its chain line, a model call and an open stream over the way of the pipe, and the stop through the
+//! signal.
 #![cfg(unix)]
 #![allow(
     clippy::many_single_char_names,
@@ -26,7 +27,10 @@ use halter::b64;
 use halter::dienst::Dienst;
 use halter::geheim::Geheim;
 use halter::konfig::{self, Plattform};
-use halter::pipe::{self, Angenommen, Annehmer, Gemessen, Haltesignal, SidRollen, Wartefehler};
+use halter::pipe::{
+    self, Angenommen, Annehmer, Gemessen, Grenze, Haltesignal, JE_PERSON, OHNE_SID, SidRollen,
+    Wartefehler,
+};
 use halter::pruefung::Rolle;
 use halter::speicher::{Abgelehnt, Gehalten, Speicher};
 use halter::strom::Takt;
@@ -156,7 +160,8 @@ struct Server {
     dienst: Arc<Dienst>,
 }
 
-fn server(port: u16, speicher: Arc<Gedaechtnis>, kette: &Path) -> Server {
+/// The service with the stand-in `speicher`, the target at `port` and the chain in `kette`, and its roles from the SID.
+fn dienst(port: u16, speicher: Arc<Gedaechtnis>, kette: &Path) -> (Arc<Dienst>, Arc<SidRollen>) {
     let k = json!({
         "fassung": 1,
         "konten": {SID_A: {"person": null}, SID_B: {"person": null}},
@@ -183,6 +188,11 @@ fn server(port: u16, speicher: Arc<Gedaechtnis>, kette: &Path) -> Server {
             (BRUECKE.to_owned(), Rolle::Bruecke),
         ]),
     ));
+    (d, rollen)
+}
+
+fn server(port: u16, speicher: Arc<Gedaechtnis>, kette: &Path) -> Server {
+    let (d, rollen) = dienst(port, speicher, kette);
     let (tx, rx) = channel();
     let kanal = Arc::new(Kanal(Mutex::new(rx)));
     let halt = Arc::new(AtomicBool::new(false));
@@ -262,16 +272,25 @@ impl Client {
     }
 }
 
+/// The measurement of a process of `sid`; `eingeschraenkt` for a token with restricting SIDs (no role).
+fn messung(sid: Option<&str>, eingeschraenkt: bool) -> Gemessen {
+    Gemessen {
+        sid: sid.map(str::to_owned),
+        appcontainer_sid: None,
+        eingeschraenkt: Some(eingeschraenkt),
+    }
+}
+
 fn verbinden(s: &Server, sid: &str) -> Client {
+    verbinden_als(s, messung(Some(sid), false))
+}
+
+fn verbinden_als(s: &Server, gemessen: Gemessen) -> Client {
     let (innen, aussen) = UnixStream::pair().expect("pair");
     aussen.set_read_timeout(Some(WARTE)).expect("limit");
     // a server that stopped has no receiver any more: the connection is dropped, and the client sees its end
     let _ = s.tx.send(Angenommen {
-        gemessen: Gemessen {
-            sid: Some(sid.to_owned()),
-            appcontainer_sid: None,
-            eingeschraenkt: Some(false),
-        },
+        gemessen,
         strom: Takt(innen),
     });
     Client {
@@ -622,6 +641,226 @@ fn das_haltesignal_beendet_den_server() {
     let mut spaet = verbinden(&s, SID_A);
     spaet.senden(&vorhanden(2, "anmeldung.copilot"));
     assert_eq!(spaet.eine(), None, "closed unanswered after the stop");
+    stoppen(s);
+    let _ = std::fs::remove_dir_all(kette);
+}
+
+/// A SID outside `konten` and the roles: a process of it has no role.
+const FREMD: &str = "S-1-5-21-1000-1000-1000-1003";
+
+/// A client over a fresh pair of sockets; the server side is `innen`.
+fn paar() -> (Takt<UnixStream>, Client) {
+    let (innen, aussen) = UnixStream::pair().expect("pair");
+    aussen.set_read_timeout(Some(WARTE)).expect("limit");
+    let c = Client {
+        lesen: BufReader::new(aussen.try_clone().expect("clone")),
+        schreiben: aussen,
+    };
+    (Takt(innen), c)
+}
+
+/// One connection of `gemessen`, served by `Dienst::pipe_verbindung` on its own thread; the client sends nothing yet.
+fn halten(
+    d: &Arc<Dienst>,
+    rollen: &SidRollen,
+    g: &Arc<Grenze>,
+    gemessen: &Gemessen,
+) -> (Client, std::thread::JoinHandle<()>) {
+    let (innen, c) = paar();
+    let aufrufer = rollen.aufrufer(gemessen);
+    let (d, g) = (Arc::clone(d), Arc::clone(g));
+    let t = std::thread::spawn(move || d.pipe_verbindung(innen, &aufrufer, &g));
+    (c, t)
+}
+
+/// Waits until `g` holds `n` open connections of `schluessel`.
+fn warten_auf(g: &Grenze, schluessel: &str, n: usize) {
+    let ende = Instant::now() + WARTE;
+    while g.offen(schluessel) != n {
+        assert!(
+            Instant::now() < ende,
+            "{schluessel}: {} of {n}",
+            g.offen(schluessel)
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// The connection of `gemessen` once its place is full: `halter.zu_viele` with `id` `null` before any line is read (the
+/// client sends nothing, and the answer comes long before the first limit of 10 s for a line), then its end.
+fn abgewiesen(d: &Dienst, rollen: &SidRollen, g: &Grenze, gemessen: &Gemessen) {
+    let (innen, mut c) = paar();
+    let t = Instant::now();
+    d.pipe_verbindung(innen, &rollen.aufrufer(gemessen), g);
+    assert!(t.elapsed() < Duration::from_secs(2), "{:?}", t.elapsed());
+    let z = c.eine().expect("a line");
+    assert_eq!(z["code"], "halter.zu_viele", "{z}");
+    assert_eq!(z["id"], Value::Null);
+    assert_eq!(c.eine(), None, "closed after halter.zu_viele");
+}
+
+/// Ends held connections without a role on the way of an error: each sends a line, gets `halter.peer`, and is closed.
+fn mit_peer_beenden(gehalten: Vec<(Client, std::thread::JoinHandle<()>)>) {
+    for (mut c, t) in gehalten {
+        c.senden(&vorhanden(1, "anmeldung.copilot"));
+        assert_eq!(c.eine().expect("answer")["code"], "halter.peer");
+        assert_eq!(c.eine(), None);
+        t.join().expect("thread");
+    }
+}
+
+/// Stage 2a for connections without a role (decision of the orchestrator, 01.12.2026): 16 of a SID (restricted token) hold the
+/// places of that SID; the 17th without a role and a 17th of the role `oberflaeche` of the same SID get `halter.zu_viele` before
+/// any line; 16 without a role of another SID are all taken; hub and bridge are served after 16 without a role under their own
+/// SIDs; a place is free again when its connection ends.
+#[test]
+fn ohne_rolle_die_17_derselben_sid() {
+    let kette = ordner();
+    let (d, rollen) = dienst(9, Arc::new(Gedaechtnis::default()), &kette);
+    let g = Arc::new(Grenze::neu(JE_PERSON));
+    let agent = messung(Some(SID_A), true);
+    let a: Vec<_> = (0..JE_PERSON)
+        .map(|_| halten(&d, &rollen, &g, &agent))
+        .collect();
+    warten_auf(&g, SID_A, 16);
+    abgewiesen(&d, &rollen, &g, &agent);
+    abgewiesen(&d, &rollen, &g, &messung(Some(SID_A), false));
+    // the counter-check: another SID with 16 without a role, none refused
+    let b: Vec<_> = (0..JE_PERSON)
+        .map(|_| halten(&d, &rollen, &g, &messung(Some(SID_B), true)))
+        .collect();
+    warten_auf(&g, SID_B, 16);
+    // restricted processes under the SIDs of the services fill their places; the services themselves have no limit
+    let dienste: Vec<_> = [HUB, BRUECKE]
+        .iter()
+        .flat_map(|sid| (0..JE_PERSON).map(|_| halten(&d, &rollen, &g, &messung(Some(sid), true))))
+        .collect();
+    warten_auf(&g, HUB, 16);
+    warten_auf(&g, BRUECKE, 16);
+    for sid in [HUB, BRUECKE] {
+        let (mut c, t) = halten(&d, &rollen, &g, &messung(Some(sid), false));
+        let anfrage = if sid == BRUECKE {
+            json!({"fassung": 1, "id": 1, "konto": SID_A, "op": "schluessel.vorhanden", "ziel": "copilot"})
+        } else {
+            vorhanden(1, "anmeldung.copilot")
+        };
+        c.senden(&anfrage);
+        assert_eq!(
+            c.eine().expect("answer")["vorhanden"],
+            json!(false),
+            "{sid}"
+        );
+        drop(c);
+        t.join().expect("thread");
+    }
+    mit_peer_beenden(a);
+    assert_eq!(
+        g.offen(SID_A),
+        0,
+        "free after the end on the way of an error"
+    );
+    let (c, t) = halten(&d, &rollen, &g, &agent);
+    warten_auf(&g, SID_A, 1);
+    drop(c);
+    t.join().expect("thread");
+    assert_eq!(g.offen(SID_A), 0, "free after the end of the client");
+    mit_peer_beenden(b);
+    mit_peer_beenden(dienste);
+    assert_eq!((g.offen(SID_B), g.offen(HUB), g.offen(BRUECKE)), (0, 0, 0));
+    let _ = std::fs::remove_dir_all(kette);
+}
+
+/// Without a measured SID all connections share one place of 16: the 17th gets `halter.zu_viele` before any line; a connection
+/// without a role of another SID and a person are taken next to them.
+#[test]
+fn ohne_sid_ein_gemeinsamer_platz() {
+    let kette = ordner();
+    let (d, rollen) = dienst(9, Arc::new(Gedaechtnis::default()), &kette);
+    let g = Arc::new(Grenze::neu(JE_PERSON));
+    let ohne = messung(None, false);
+    let gehalten: Vec<_> = (0..JE_PERSON)
+        .map(|_| halten(&d, &rollen, &g, &ohne))
+        .collect();
+    warten_auf(&g, OHNE_SID, 16);
+    abgewiesen(&d, &rollen, &g, &ohne);
+    abgewiesen(&d, &rollen, &g, &messung(None, true));
+    let fremd = halten(&d, &rollen, &g, &messung(Some(FREMD), false));
+    warten_auf(&g, FREMD, 1);
+    let (mut p, t) = halten(&d, &rollen, &g, &messung(Some(SID_A), false));
+    p.senden(&vorhanden(1, "anmeldung.copilot"));
+    assert_eq!(p.eine().expect("answer")["vorhanden"], json!(false));
+    drop(p);
+    t.join().expect("thread");
+    mit_peer_beenden(vec![fremd]);
+    // the end of the clients frees the shared place
+    for (c, t) in gehalten {
+        drop(c);
+        t.join().expect("thread");
+    }
+    assert_eq!(g.offen(OHNE_SID), 0);
+    let _ = std::fs::remove_dir_all(kette);
+}
+
+/// The limit for the first line (10 s) ends a connection without a role that sends nothing, and its place is free again.
+#[test]
+fn platz_nach_der_frist_frei() {
+    let kette = ordner();
+    let (d, rollen) = dienst(9, Arc::new(Gedaechtnis::default()), &kette);
+    let g = Arc::new(Grenze::neu(JE_PERSON));
+    let (mut c, t) = halten(&d, &rollen, &g, &messung(Some(FREMD), false));
+    warten_auf(&g, FREMD, 1);
+    t.join().expect("thread");
+    assert_eq!(g.offen(FREMD), 0);
+    assert_eq!(c.eine(), None, "closed after the limit");
+    let _ = std::fs::remove_dir_all(kette);
+}
+
+/// The same over the server and its 64 threads: of 17 connections without a role of one SID that send nothing, exactly one gets
+/// `halter.zu_viele` with `id` `null`; the 16 others are served (each gets `halter.peer` for its line).
+#[test]
+fn ohne_rolle_ueber_den_server() {
+    let kette = ordner();
+    let s = server(9, Arc::new(Gedaechtnis::default()), &kette);
+    let mut c: Vec<Client> = (0..17)
+        .map(|_| verbinden_als(&s, messung(Some(FREMD), false)))
+        .collect();
+    for x in &c {
+        x.lesen
+            .get_ref()
+            .set_read_timeout(Some(Duration::from_millis(20)))
+            .expect("limit");
+    }
+    // well before the limit of 10 s for the first line
+    let ende = Instant::now() + Duration::from_secs(5);
+    let mut zu = None;
+    while zu.is_none() {
+        assert!(Instant::now() < ende, "no connection refused");
+        for (i, x) in c.iter_mut().enumerate() {
+            let mut z = String::new();
+            if let Ok(n) = x.lesen.read_line(&mut z)
+                && n > 0
+            {
+                let v: Value = serde_json::from_str(&z).expect("line");
+                assert_eq!(v["code"], "halter.zu_viele", "{v}");
+                assert_eq!(v["id"], Value::Null);
+                zu = Some(i);
+                break;
+            }
+        }
+    }
+    let mut weg = c.remove(zu.expect("refused"));
+    // the server closed this one already: macOS refuses a new limit on it, and it needs none
+    let _ = weg.lesen.get_ref().set_read_timeout(Some(WARTE));
+    assert_eq!(weg.eine(), None, "closed after halter.zu_viele");
+    for x in &mut c {
+        x.lesen
+            .get_ref()
+            .set_read_timeout(Some(WARTE))
+            .expect("limit");
+        x.senden(&vorhanden(1, "anmeldung.copilot"));
+        assert_eq!(x.eine().expect("answer")["code"], "halter.peer");
+    }
+    drop(c);
     stoppen(s);
     let _ = std::fs::remove_dir_all(kette);
 }

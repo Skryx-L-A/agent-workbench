@@ -47,6 +47,23 @@ pub(crate) fn eigen_anlegen(_pfad: &Path, _art: Art) -> Result<File, Fehler> {
     Err(Fehler::System)
 }
 
+pub(crate) fn eigen_anlegen_mit_leser(
+    _pfad: &Path,
+    _art: Art,
+    _leser: &Sid,
+) -> Result<File, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn eigen_oeffnen_mit_leser(
+    _pfad: &Path,
+    _art: Art,
+    _mit_inhalt: bool,
+    _leser: &Sid,
+) -> Result<File, Fehler> {
+    Err(Fehler::System)
+}
+
 pub(crate) fn kanonisch(_griff: &File) -> Result<String, Fehler> {
     Err(Fehler::System)
 }

@@ -94,7 +94,7 @@ use crate::freigabe::{self, Freigabe};
 use crate::kernabbild::{self, Kernabbildfehler};
 use crate::liste::{self, Art, Sicherheit};
 use crate::{Fehler, Sid};
-use crate::{job, name, pfad, sperre, zeile, zeit};
+use crate::{job, leser, name, pfad, sperre, zeile, zeit};
 
 // ---- Handles, errors, text ----------------------------------------------------------------------------------------------
 
@@ -1763,6 +1763,118 @@ const _: () = assert!(kernabbild::REG_DWORD == REG_DWORD);
 
 pub(crate) fn kernabbild_abschirmen() -> Result<(), Kernabbildfehler> {
     kernabbild::schritt(wer_ausschliessen(), localdumps_lesen)
+}
+
+// ---- Own entries with one reader (holder contract, section 2.2a, "Rechte der Modellliste") ----------------------------------
+
+/// Makes the entry `pfad` new with the self-relative descriptor `bytes` given to the creation itself, never over an existing entry.
+/// A file is returned open for reading and writing, a folder open for listing; both with `READ_CONTROL` and `DELETE`, neither
+/// shares deletion. A folder that cannot be opened after its creation goes again by its path.
+fn neu_mit_beschreibung(pfad: &Path, art: Art, bytes: &[u8]) -> Result<File, Fehler> {
+    let name = breit_pfad(pfad)?;
+    // The descriptor in DWORD-aligned memory, as the system reads it.
+    let mut sd = ausgerichtet(bytes);
+    let attribute = SECURITY_ATTRIBUTES {
+        nLength: u32::try_from(size_of::<SECURITY_ATTRIBUTES>()).unwrap_or(0),
+        lpSecurityDescriptor: sd.as_mut_ptr().cast(),
+        bInheritHandle: 0,
+    };
+    match art {
+        Art::Datei => {
+            // SAFETY: `name` ends with NUL; `attribute` and the descriptor it points to live for the call; CREATE_NEW never opens
+            // an existing entry, and FILE_FLAG_OPEN_REPARSE_POINT follows no link at the name. The handle goes into a File at once.
+            let h = unsafe {
+                CreateFileW(
+                    name.as_ptr(),
+                    GENERIC_READ | GENERIC_WRITE | READ_CONTROL | DELETE,
+                    FILE_SHARE_READ,
+                    &raw const attribute,
+                    CREATE_NEW,
+                    FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT,
+                    ptr::null_mut(),
+                )
+            };
+            Ok(File::from(besitzen(h).ok_or_else(letzter)?))
+        }
+        Art::Ordner => {
+            // SAFETY: `name` ends with NUL; `attribute` and the descriptor it points to live for the call. The call fails on an
+            // existing entry.
+            if unsafe { CreateDirectoryW(name.as_ptr(), &raw const attribute) } == 0 {
+                return Err(letzter());
+            }
+            OpenOptions::new()
+                .access_mode(
+                    READ_CONTROL
+                        | FILE_READ_ATTRIBUTES
+                        | FILE_LIST_DIRECTORY
+                        | SYNCHRONIZE
+                        | DELETE,
+                )
+                .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+                .security_qos_flags(SECURITY_IDENTIFICATION)
+                .open(pfad)
+                .map_err(|e| {
+                    // The folder was made by this call and is empty; it goes by its path, the best that is left without a handle.
+                    let _ = std::fs::remove_dir(pfad);
+                    io(&e)
+                })
+        }
+    }
+}
+
+pub(crate) fn eigen_anlegen_mit_leser(pfad: &Path, art: Art, leser: &Sid) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    let eigen = eigene_sid()?;
+    if *leser == eigen {
+        return Err(Fehler::Form);
+    }
+    let datei = neu_mit_beschreibung(pfad, art, &leser::beschreibung(&eigen, leser, art))?;
+    let geprueft = art_lesen(&datei)
+        .and_then(|(attribute, platte)| liste::art_pruefen(attribute, platte, art))
+        .and_then(|()| sicherheit(roh(&datei), SE_FILE_OBJECT))
+        .and_then(|s| leser::genau(&s, &eigen, leser, art));
+    if let Err(e) = geprueft {
+        loeschen(&datei);
+        return Err(e);
+    }
+    Ok(datei)
+}
+
+pub(crate) fn eigen_oeffnen_mit_leser(
+    pfad: &Path,
+    art: Art,
+    mit_inhalt: bool,
+    leser: &Sid,
+) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    let eigen = eigene_sid()?;
+    if *leser == eigen {
+        return Err(Fehler::Form);
+    }
+    let zugriff = READ_CONTROL
+        | FILE_READ_ATTRIBUTES
+        | SYNCHRONIZE
+        | if mit_inhalt { FILE_GENERIC_READ } else { 0 };
+    let datei = OpenOptions::new()
+        .access_mode(zugriff)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .security_qos_flags(SECURITY_IDENTIFICATION)
+        .open(pfad)
+        .map_err(|e| io(&e))?;
+    let (attribute, platte) = art_lesen(&datei)?;
+    liste::art_pruefen(attribute, platte, art)?;
+    match leser::genau(
+        &sicherheit(roh(&datei), SE_FILE_OBJECT)?,
+        &eigen,
+        leser,
+        art,
+    ) {
+        Ok(()) => Ok(datei),
+        Err(Fehler::Zurueckgelesen) => Err(Fehler::Offen),
+        Err(e) => Err(e),
+    }
 }
 
 // ---- Part D: the sign-in under Windows (contract 9, section 3d) ---------------------------------------------------------------
@@ -3735,5 +3847,163 @@ mod tests {
         assert_eq!(fensterlisten(), vorher, "exactly the old lists");
         assert!(fehlgeschlagen.is_empty(), "{fehlgeschlagen:?}");
         assert_eq!(verloren, 0, "rounds with a missing entry");
+    }
+}
+
+// ---- Tests of the own entries with one reader (Windows only; they run in the Windows VM) ---------------------------------------
+
+#[cfg(test)]
+mod tests_leser {
+    use super::tests::ordner;
+    use super::*;
+
+    /// A reader of the tests: a user SID of no account on the machine. The list holds it all the same; that a real second
+    /// account reads the entry is a test with an account (holder contract, section 11).
+    fn leser_sid() -> Sid {
+        Sid::aus_text("S-1-5-21-1000-1000-1000-1001").expect("form")
+    }
+
+    fn icacls(pfad: &Path, args: &[&str]) {
+        let st = Command::new("icacls")
+            .arg(pfad)
+            .args(args)
+            .status()
+            .expect("icacls");
+        assert!(st.success(), "icacls {args:?}");
+    }
+
+    fn liste_von(griff: &File) -> Sicherheit {
+        sicherheit(roh(griff), SE_FILE_OBJECT).expect("descriptor")
+    }
+
+    /// A folder and a file made with a reader carry exactly the list of the contract, read back at the handle, and pass the
+    /// judgement of the reader with the own SID as owner; they open again with the same reader (the next start of the service). A
+    /// file made as `.name.neu` and renamed keeps its list. Counter probes: the plain own check refuses them, a second creation is
+    /// `Besteht`, the own SID as reader is `Form`.
+    #[test]
+    fn mit_leser_anlegen_und_wieder_oeffnen() {
+        let basis = ordner();
+        let leser = leser_sid();
+        let eigen = eigene_sid().expect("own SID");
+        let mw = basis.join("modellwahl");
+        let griff =
+            eigen_anlegen_mit_leser(&mw, Art::Ordner, &leser).expect("folder with a reader");
+        assert_eq!(
+            leser::genau(&liste_von(&griff), &eigen, &leser, Art::Ordner),
+            Ok(())
+        );
+        assert_eq!(
+            leser::urteil(&liste_von(&griff), &eigen, &leser, Art::Ordner),
+            Ok(())
+        );
+        drop(griff);
+        assert!(eigen_oeffnen_mit_leser(&mw, Art::Ordner, false, &leser).is_ok());
+        assert!(eigen_oeffnen_mit_leser(&mw, Art::Ordner, true, &leser).is_ok());
+        assert_eq!(
+            eigen_oeffnen(&mw, Art::Ordner, false).err(),
+            Some(Fehler::Offen),
+            "the reader is no own entry"
+        );
+        let neu = mw.join(".copilot-z.json.neu");
+        {
+            let mut datei =
+                eigen_anlegen_mit_leser(&neu, Art::Datei, &leser).expect("file with a reader");
+            assert_eq!(
+                leser::genau(&liste_von(&datei), &eigen, &leser, Art::Datei),
+                Ok(())
+            );
+            std::io::Write::write_all(&mut datei, b"{}").expect("write");
+            datei.sync_all().expect("flush");
+        }
+        let ziel = mw.join("copilot-z.json");
+        std::fs::rename(&neu, &ziel).expect("rename");
+        let datei = eigen_oeffnen_mit_leser(&ziel, Art::Datei, true, &leser)
+            .expect("the renamed file keeps its list");
+        assert_eq!(
+            leser::urteil(&liste_von(&datei), &eigen, &leser, Art::Datei),
+            Ok(())
+        );
+        assert_eq!(std::io::read_to_string(&datei).expect("read"), "{}");
+        drop(datei);
+        assert_eq!(
+            eigen_oeffnen_mit_leser(&ziel, Art::Ordner, false, &leser).err(),
+            Some(Fehler::Art)
+        );
+        assert_eq!(
+            eigen_anlegen_mit_leser(&mw, Art::Ordner, &leser).err(),
+            Some(Fehler::Besteht)
+        );
+        assert_eq!(
+            eigen_anlegen_mit_leser(&ziel, Art::Datei, &leser).err(),
+            Some(Fehler::Besteht)
+        );
+        assert_eq!(
+            eigen_anlegen_mit_leser(&basis.join("selbst"), Art::Ordner, &eigen).err(),
+            Some(Fehler::Form)
+        );
+        assert!(!basis.join("selbst").exists(), "nothing made");
+        assert_eq!(
+            eigen_oeffnen_mit_leser(&mw, Art::Ordner, false, &eigen).err(),
+            Some(Fehler::Form)
+        );
+        assert_eq!(
+            eigen_oeffnen_mit_leser(&mw.join("fehlt"), Art::Datei, false, &leser).err(),
+            Some(Fehler::Fehlt)
+        );
+        let _ = std::fs::remove_dir_all(&basis);
+    }
+
+    /// Counter probes of the opening with a reader: an own folder without a reader, another reader, an entry for everyone added,
+    /// the inheritance switched on, a file made past the call (it inherits the list of the folder), and a junction.
+    #[test]
+    fn mit_leser_oeffnen_gegenproben() {
+        let basis = ordner();
+        let leser = leser_sid();
+        assert_eq!(
+            eigen_oeffnen_mit_leser(&basis, Art::Ordner, false, &leser).err(),
+            Some(Fehler::Offen),
+            "an own folder without a reader"
+        );
+        let mw = basis.join("m");
+        drop(eigen_anlegen_mit_leser(&mw, Art::Ordner, &leser).expect("folder with a reader"));
+        let anderer = Sid::aus_text("S-1-5-21-1000-1000-1000-1002").expect("form");
+        assert_eq!(
+            eigen_oeffnen_mit_leser(&mw, Art::Ordner, false, &anderer).err(),
+            Some(Fehler::Offen)
+        );
+        let vererbt = mw.join("vererbt.json");
+        std::fs::write(&vererbt, b"{}").expect("a file past the call");
+        assert_eq!(
+            eigen_oeffnen_mit_leser(&vererbt, Art::Datei, true, &leser).err(),
+            Some(Fehler::Offen)
+        );
+        let jeder = basis.join("jeder");
+        drop(eigen_anlegen_mit_leser(&jeder, Art::Ordner, &leser).expect("folder with a reader"));
+        icacls(&jeder, &["/grant", "*S-1-1-0:(R)"]);
+        assert_eq!(
+            eigen_oeffnen_mit_leser(&jeder, Art::Ordner, false, &leser).err(),
+            Some(Fehler::Offen)
+        );
+        let geerbt = basis.join("geerbt.json");
+        drop(eigen_anlegen_mit_leser(&geerbt, Art::Datei, &leser).expect("file with a reader"));
+        icacls(&geerbt, &["/inheritance:e"]);
+        assert_eq!(
+            eigen_oeffnen_mit_leser(&geerbt, Art::Datei, false, &leser).err(),
+            Some(Fehler::Offen)
+        );
+        let link = basis.join("link");
+        let st = Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&link)
+            .arg(&mw)
+            .status()
+            .expect("mklink");
+        assert!(st.success(), "mklink /J");
+        assert_eq!(
+            eigen_oeffnen_mit_leser(&link, Art::Ordner, false, &leser).err(),
+            Some(Fehler::Umgelenkt)
+        );
+        let _ = std::fs::remove_dir(&link);
+        let _ = std::fs::remove_dir_all(&basis);
     }
 }

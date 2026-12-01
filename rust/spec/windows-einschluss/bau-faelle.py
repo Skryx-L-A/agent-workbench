@@ -526,6 +526,31 @@ a("rechte-elternordner-gesperrt", "die Person darf die Liste eines Elternordners
   {"rechte": "Projektwurzel außerhalb des Profils; ihr Elternordner ohne Eintrag der Capability, Liste nur für "
              "Administratoren änderbar"},
   {"exit": 69, "stderr": ZEILE, "agent": "nie erzeugt", "dienst_ops": ["projekt_neu"]})
+# Nachtrag 01.12.2026, Sperre der Datenordner der Werkbank (Schritt 6b): Arbeitsordner gleich, unter oder über
+# %LOCALAPPDATA%\agent-workbench oder %ProgramData%\agent-workbench abgelehnt; Geschwisterordner agent-workbench2 nicht
+SPERRE = {"exit": 69, "stderr": ZEILE, "grund": "einschluss.pfad_geschuetzt", "agent": "nie erzeugt", "dienst_ops": []}
+SPERRE_FREI = {"agent": "laeuft", "exit": "der des Agenten", "dienst_ops": ["projekt_neu", "lauf_start", "lauf_ende"]}
+LOKAL = "C:\\Users\\beispiel\\AppData\\Local"
+PROGRAMM = "C:\\ProgramData"
+for wurzel, kurz, wer in ((LOKAL, "lokal", "FOLDERID_LocalAppData"), (PROGRAMM, "programmdaten", "FOLDERID_ProgramData")):
+    lage_sperre = {"wurzel": "Projektwurzel " + wurzel, "knownfolder": wer + " = " + wurzel}
+    for unter, art in (("", "gleich"), ("\\sitzung", "unter")):
+        a(f"ordner-{art}-daten-{kurz}", f"Arbeitsordner {art} {wurzel}\\agent-workbench (Datenordner der Werkbank)",
+          dict(lage_sperre, start_aendern={"arbeitsordner": wurzel + "\\agent-workbench" + unter}), SPERRE)
+        a(f"ordner-{art}-daten-{kurz}-gegenprobe", f"Gegenprobe: Arbeitsordner {art} dem Geschwisterordner "
+          f"{wurzel}\\agent-workbench2", dict(lage_sperre, start_aendern={"arbeitsordner": wurzel + "\\agent-workbench2" + unter}),
+          SPERRE_FREI)
+# darüber (Entscheid des Orchestrators, 01.12.2026): Arbeitsordner = Elternordner eines Datenordners. Für C:\ProgramData wäre
+# die Projektwurzel C:\, die schon Stufe 8 abweist (Laufwerkswurzel); der Fall nimmt darum ein verlegtes ProgramData
+for wurzel, eltern, geschwister, kurz, wer in (
+        ("C:\\Users\\beispiel\\AppData", LOKAL, "C:\\Users\\beispiel\\AppData\\LocalLow", "lokal", "FOLDERID_LocalAppData = " + LOKAL),
+        ("D:\\Daten", "D:\\Daten\\ProgramData", "D:\\Daten\\ProgramData2", "programmdaten",
+         "FOLDERID_ProgramData = D:\\Daten\\ProgramData")):
+    lage_sperre = {"wurzel": "Projektwurzel " + wurzel, "knownfolder": wer}
+    a(f"ordner-ueber-daten-{kurz}", f"Arbeitsordner {eltern} ist Elternordner von {eltern}\\agent-workbench",
+      dict(lage_sperre, start_aendern={"arbeitsordner": eltern}), SPERRE)
+    a(f"ordner-ueber-daten-{kurz}-gegenprobe", f"Gegenprobe: Arbeitsordner {geschwister}, Geschwister des Elternordners",
+      dict(lage_sperre, start_aendern={"arbeitsordner": geschwister}), SPERRE_FREI)
 
 # ---- vm (Außentests) ------------------------------------------------------------------------------
 def vm(w, art, ausgangslage, handlung, erwartet, messwerte, beleg):

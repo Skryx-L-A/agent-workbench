@@ -1,0 +1,20 @@
+{
+ "beschreibung": "Gegenprobe: Arbeitsordner gleich dem Geschwisterordner C:\\Users\\beispiel\\AppData\\Local\\agent-workbench2",
+ "form": "aufruf",
+ "lage": {
+  "start": {
+   "fassung": 1,
+   "sitzung": "s-1",
+   "harness": "claude",
+   "modell": "claude-sonnet-5-5",
+   "route": "cloud-beispiel",
+   "kunde": "k-beispiel",
+   "arbeitsordner": "C:\\Users\\beispiel\\Projekte\\projekt"
+  },
+  "wurzel": "Projektwurzel C:\\Users\\beispiel\\AppData\\Local",
+  "knownfolder": "FOLDERID_LocalAppData = C:\\Users\\beispiel\\AppData\\Local",
+  "start_aendern": {
+   "arbeitsordner": "C:\\Users\\beispiel\\AppData\\Local\\agent-workbench2"
+  }
+ }
+}

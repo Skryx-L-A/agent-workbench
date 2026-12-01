@@ -151,7 +151,7 @@ Sonst Exit 66, `lauf.datei_modus`. Schritte 6 bis 8 sind unter Windows:
 | Schritt | Handlung | bei Fehler |
 |---|---|---|
 | 6a | Einschlussdatei lesen und prüfen (Stufen 1 bis 13) | 69, `lauf.einschluss_fehlt` |
-| 6b | Arbeitsordner kanonisch prüfen: vorhanden, nicht umgelenkt, echt unter einer Projektwurzel; den Ordner-Schlüssel aus dem Endpfad bilden (Nachtrag 30.11.2026 unten: „nicht umgelenkt“ vergleicht ohne Rücksicht auf die Schreibung mit der Tabelle des Systems, der Schlüssel nimmt die Schreibung des Datenträgers). alt: „Arbeitsordner kanonisch prüfen: vorhanden, nicht umgelenkt, echt unter einer Projektwurzel“ | 69, `lauf.einschluss_fehlt` |
+| 6b | Arbeitsordner kanonisch prüfen: vorhanden, nicht umgelenkt, echt unter einer Projektwurzel, weder gleich einem Datenordner der Werkbank noch darunter noch darüber; den Ordner-Schlüssel aus dem Endpfad bilden (Nachtrag 30.11.2026 unten: „nicht umgelenkt“ vergleicht ohne Rücksicht auf die Schreibung mit der Tabelle des Systems, der Schlüssel nimmt die Schreibung des Datenträgers; Nachtrag 01.12.2026 „Sperre der Datenordner der Werkbank“). alt: „Arbeitsordner kanonisch prüfen: vorhanden, nicht umgelenkt, echt unter einer Projektwurzel; den Ordner-Schlüssel aus dem Endpfad bilden (Nachtrag 30.11.2026 unten: „nicht umgelenkt“ vergleicht ohne Rücksicht auf die Schreibung mit der Tabelle des Systems, der Schlüssel nimmt die Schreibung des Datenträgers)“; davor: „Arbeitsordner kanonisch prüfen: vorhanden, nicht umgelenkt, echt unter einer Projektwurzel“ | 69, `lauf.einschluss_fehlt` |
 | 6c | Steuer-Pipe `\\.\pipe\wb-plattform` öffnen; Besitzer der Pipe-Instanz ist die Dienst-SID (A115) | 69, `lauf.einschluss_fehlt` |
 | 6d | `projekt_neu` an den Dienst (wirkungsgleich, wenn das Projekt besteht); AppContainer-Profil anlegen oder öffnen; Freigaben setzen | 69, `lauf.einschluss_fehlt` |
 | 7a | Such-Prozess starten (siehe „Such-Pipe“) und auf `{"bereit":true}` warten, Frist 10 s | 69, wie Vertrag 1 |
@@ -1187,6 +1187,50 @@ Anlass: eine Sicherheitsprüfung der Verträge und des Baus unter Windows. Das G
    Mutex haben keine Liste. Gegenprobe ohne Vorgabe: Kind und Enkel tragen keinen Eintrag für die Dienst-SID. Offen: Braucht
    der Meldeweg das Token eines Kindes, ist das ein neuer Entscheid; die Maske bleibt genau `0x1000`.
 
+## Nachtrag 01.12.2026: Sperre der Datenordner der Werkbank
+
+Entscheid des Orchestrators, 01.12.2026 (aus Vertrag `anmelden`, OPEN 12 e). Anlass: Unter `%LOCALAPPDATA%\agent-workbench` liegt das
+Wegwerf-Heim von `werkbank-anmelden`, während der Anmeldung mit dem Token im Klartext. Unter `%ProgramData%\agent-workbench` liegt
+die Ablage des Halters. Wäre einer dieser Ordner oder ein Ordner darunter ein Arbeitsordner, bekäme der Agent dort die Rechte des
+Arbeitsordners.
+
+1. **Regel (Schritt 6b).** „Lauf starten“ lehnt einen Arbeitsordner ab, dessen Endpfad gleich einem Datenordner der Werkbank ist,
+   darunter oder darüber liegt. Datenordner sind `<LocalAppData>\agent-workbench` und `<ProgramData>\agent-workbench`.
+   „Darüber“ kam als zweiter Entscheid des Orchestrators am selben Tag dazu. Grund: Ein Arbeitsordner über einem Datenordner gibt
+   dem Agenten `FILE_DELETE_CHILD` am Elternordner. Damit könnte er `agent-workbench` umbenennen oder einen eigenen Ordner dieses
+   Namens anlegen, gleich welche Liste der Datenordner trägt; `werkbank-anmelden` prüft den Ordner beim Anlegen nur auf „nicht
+   umgelenkt“. Eine geschützte Liste der Datenordner ist darum keine Zusage. alt: „gleich einem Datenordner der Werkbank ist oder
+   darunter liegt“.
+2. **Wurzeln.** `<LocalAppData>` kommt aus `SHGetKnownFolderPath(FOLDERID_LocalAppData)` für die Person, `<ProgramData>` aus
+   `SHGetKnownFolderPath(FOLDERID_ProgramData)` (in `winsys`: `lokale_appdaten` und `programmdaten`). Nie kommen sie aus der Umgebung
+   (`LOCALAPPDATA`, `ProgramData`) oder aus der Startdatei. Der Starter öffnet jede Wurzel und nimmt ihren Endpfad
+   (`GetFinalPathNameByHandleW` mit `FILE_NAME_NORMALIZED | VOLUME_NAME_DOS`, ohne `\\?\`, wie beim Ordner-Schlüssel). Daran hängt er
+   `\agent-workbench`. Der Datenordner selbst muss nicht bestehen.
+3. **Vergleich.** Verglichen wird der Endpfad des Arbeitsordners, vom selben Griff wie der Ordner-Schlüssel. Gleich heißt:
+   `CompareStringOrdinal` mit `bIgnoreCase` gleich TRUE meldet Gleichheit. Darunter heißt: Die ersten Zeichen in der Länge des
+   Datenordners sind in diesem Sinn gleich, und das nächste Zeichen ist `\`. Darüber heißt dasselbe umgekehrt: Der Datenordner
+   beginnt mit dem Endpfad des Arbeitsordners, und das nächste Zeichen des Datenordners ist `\`. Ein Geschwisterordner wie
+   `agent-workbench2` ist weder gleich noch darunter noch darüber. Der Vergleich ohne Rücksicht auf die Schreibung lehnt höchstens
+   mehr ab (fail closed). Ein 8.3-Kurzname im verlangten Pfad hilft nicht, weil der Endpfad die langen Namen trägt; ein
+   Verbindungspunkt scheitert schon an „nicht umgelenkt“.
+4. **Fehler.** Grund ist `einschluss.pfad_geschuetzt`, der Code der bestehenden Sperrliste (Stufe 11). Nach außen gilt wie bei jedem
+   Fehler in Schritt 6b Exit 69 mit der Zeile `lauf.einschluss_fehlt: Einschluss nicht verfuegbar`. Der Agent entsteht nie, und der
+   Plattformdienst bekommt keine Operation. Scheitert `SHGetKnownFolderPath` oder das Öffnen einer Wurzel, endet Schritt 6b ebenso
+   mit 69 (fail closed).
+5. **Unverändert.** Stufe 11 der Einschlussdatei prüft weiter nur Profilordner, Windows-Ordner und `Program Files`. Die neue Regel
+   gilt für den Arbeitsordner in Schritt 6b, nicht für Projektwurzeln und Programmordner. Durch „darüber“ sind als Arbeitsordner
+   zusätzlich `AppData`, `AppData\Local` und `C:\ProgramData` gesperrt; Profil und Laufwerkswurzel sperrte die Einschlussdatei schon.
+6. **Bau.** Die Prüfung gehört in `lauf`, Schritt 6b, mit den Wurzeln aus `winsys`. Sie ist noch nicht gebaut.
+7. **Fälle** (Form `aufruf`, erst mit dem Bau prüfbar; Erzeuger `bau-faelle.py`): `aufruf-ordner-gleich-daten-lokal`,
+   `aufruf-ordner-unter-daten-lokal`, `aufruf-ordner-gleich-daten-programmdaten` und `aufruf-ordner-unter-daten-programmdaten`
+   erwarten 69 mit dem Grund `einschluss.pfad_geschuetzt`. Je eine Gegenprobe mit dem Geschwisterordner `agent-workbench2`
+   (Endung `-gegenprobe`) erwartet einen laufenden Agenten. In diesen Fällen ist die Wurzel des Datenordners zugleich
+   Projektwurzel, damit nur die neue Regel ablehnt. Für „darüber“ ist der Arbeitsordner der Elternordner des Datenordners:
+   `aufruf-ordner-ueber-daten-lokal` (`AppData\Local` unter der Projektwurzel `AppData`) und `aufruf-ordner-ueber-daten-programmdaten`.
+   Der zweite nimmt ein verlegtes `ProgramData` (`D:\Daten\ProgramData` unter der Projektwurzel `D:\Daten`), weil die
+   Projektwurzel über `C:\ProgramData` die Laufwerkswurzel wäre, die schon die Pfadform abweist. Die Gegenproben nehmen einen
+   Geschwisterordner des Elternordners (`AppData\LocalLow`, `D:\Daten\ProgramData2`).
+
 ## OPEN
 
 1. **Interaktive Sitzung (`WinSta0`).** Alle Messungen liefen in Session 0. Ob die Freigabe auf Fensterstation und Desktop
@@ -1301,7 +1345,7 @@ Anlass: eine Sicherheitsprüfung der Verträge und des Baus unter Windows. Das G
     8a); `peer` bleibt unverändert. Offen bis zu diesem Bau und seiner Messung in der VM; bis dahin gilt fail closed.
 
 <!-- vom Bauvorgang angefuegt -->
-> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain` `pi`.
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
 > sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
 > *Named here, not shipped here.*

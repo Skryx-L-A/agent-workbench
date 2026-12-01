@@ -1,0 +1,7 @@
+{
+ "exit": 69,
+ "stderr": "lauf.einschluss_fehlt: Einschluss nicht verfuegbar",
+ "grund": "einschluss.pfad_geschuetzt",
+ "agent": "nie erzeugt",
+ "dienst_ops": []
+}

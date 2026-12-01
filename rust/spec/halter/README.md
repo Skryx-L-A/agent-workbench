@@ -323,9 +323,16 @@ Scheitert das, sendet er nichts und meldet `halter.dienst_unecht`.
 **Pipe (Parameter und Anforderungen an `peerkanal`).**
 
 - Name `\\.\pipe\wb-halter`, Byte-Modus, `PIPE_REJECT_REMOTE_CLIENTS`, höchstens 64 Instanzen. Eine 65. Verbindung bekommt
-  vom System `ERROR_PIPE_BUSY` (231). Dazu gilt eine Grenze von 16 gleichzeitigen Verbindungen je SID einer Person (Rolle
-  `oberflaeche`); die 17. Verbindung derselben SID beantwortet der Halter mit `halter.zu_viele` (Stufe 2a) und schließt sie. Die
-  Dienst-SIDs von Hub und Brücke haben keine eigene Grenze. alt: „höchstens 16 Instanzen. Eine 17. Verbindung bekommt vom System
+  vom System `ERROR_PIPE_BUSY` (231). Dazu gilt eine Grenze von 16 gleichzeitigen Verbindungen je gemessener SID; in sie zählen
+  die Verbindungen der Rolle `oberflaeche` und die Verbindungen ohne Rolle derselben SID (etwa ein Prozess der Person mit
+  eingeschränktem Token). Alle Verbindungen ohne gemessene SID teilen sich einen gemeinsamen Platz von 16. Die 17. Verbindung
+  beantwortet der Halter mit `halter.zu_viele` (Stufe 2a), bevor er die erste Zeile liest, und schließt sie. Der Platz wird frei,
+  sobald die Verbindung endet, auf jedem Weg (Ende des Clients, Fehler, Frist der ersten Zeile). Verbindungen der Rollen `hub` und
+  `bruecke` haben keine Grenze. Herkunft: Entscheid des Orchestrators, 01.12.2026. Grund: Eine Verbindung ohne Rolle hält bis zur
+  Frist der ersten Zeile (10 s, Abschnitt 3) einen Faden; ohne Grenze belegen viele davon alle 64 Fäden, und Hub und Brücke erreichen
+  den Halter nicht. alt: „Dazu gilt eine Grenze von 16 gleichzeitigen Verbindungen je SID einer Person (Rolle `oberflaeche`); die 17.
+  Verbindung derselben SID beantwortet der Halter mit `halter.zu_viele` (Stufe 2a) und schließt sie. Die Dienst-SIDs von Hub und
+  Brücke haben keine eigene Grenze.“ Älter: „höchstens 16 Instanzen. Eine 17. Verbindung bekommt vom System
   `ERROR_PIPE_BUSY` (231).“ Grund (Entscheid des Orchestrators, 01.12.2026, W4): Abschnitt 3 verlangt mindestens 32 Verbindungen
   der Brücke neben Hub und Oberfläche; 64 ist die Obergrenze von `peerkanal` (`rust/crates/peerkanal/src/vorgabe.rs`). Die Grenze je
   SID verhindert, dass eine Person die Pipe für andere füllt.
@@ -455,18 +462,60 @@ angenommen mit „Der Plan gilt so“ im Entscheid des Orchestrators, 01.12.2026
 |---|---|---|---|
 | `halter\geheim\` | Start, Schritt 3 | Ablage nach Abschnitt 2.2. Geheimnisse im Bereich `maschine` liegen direkt darin, je Geheimnis eine Datei. Geheimnisse im Bereich `person` liegen in `geheim\<SID>\<name>`, ein Ordner je Konto aus `konten`, angelegt bei der ersten Übergabe dieses Kontos. Form einer Datei wie in 2.3 (Wert von 1 bis 12288 Zeichen `\x21` bis `\x7e` und genau ein LF). | 78 `halter.ablage_rechte` |
 | `halter\protokoll\` | Start, Schritt 3 (Kette) | Kette nach Abschnitt 9, Regel wie 2.3 „Kette“ mit `winsys` statt Modus 0700: Ordner der eigenen SID, geschützt, kein Verweis; Probedatei `.halter-schreibprobe` exklusiv anlegbar und löschbar; jede Datei `halter*.jsonl` eine gewöhnliche Datei der eigenen SID. | 78 `halter.kette_rechte` |
-| `halter\modellwahl\` | erstes Schreiben, nicht beim Start | Liste je Ziel und „zuletzt angefragt“ nach Abschnitt 4, Punkt „Modellliste ablegen“, mit `winsys` statt Modus 0700 und 0600. Ein falscher Ordner hält den Start nicht an. | Zeile `halter.modellwahl_fehler` |
+| `halter\modellwahl\` | erstes Schreiben, nicht beim Start | Liste je Ziel und „zuletzt angefragt“ nach Abschnitt 4, Punkt „Modellliste ablegen“, mit `winsys` statt Modus 0700 und 0600; je Konto in `modellwahl\<SID>\` mit der SID des Kontos als Leser (unten, „Rechte der Modellliste“). Ein falscher Ordner hält den Start nicht an. | Zeile `halter.modellwahl_fehler` |
 
-alt: „Ort der Kette: unter Linux …“ ohne Windows; „Der Vertrag nannte für Windows keinen Ort“ für Kette und Modellliste. Offen sind
-eine Folge: Die Leser der Modellliste laufen als Person und lesen einen Ordner nur des Dienstkontos nicht (OPEN 30). alt: „und `winsys`
+alt: „Ort der Kette: unter Linux …“ ohne Windows; „Der Vertrag nannte für Windows keinen Ort“ für Kette und Modellliste. Die Ausnahme
+von der Besitzerregel mit einem Leser regelt der folgende Punkt; offen ist, wer die Prüfung der Leser aufruft (OPEN 30). alt: „Offen sind
+eine Folge: Die Leser der Modellliste laufen als Person und lesen einen Ordner nur des Dienstkontos nicht (OPEN 30).“ alt: „und `winsys`
 legt eine Liste mit einer ACE an, wo Abschnitt 2.2 zwei nennt (OPEN 31)“; Abschnitt 2.2 nennt jetzt einen Eintrag (OPEN 31, geschlossen).
+
+**Rechte der Modellliste (Entscheid des Orchestrators, 01.12.2026, zu OPEN 30: „Lese-ACE für die Konten aus konten, Liste je Ziel und
+Konto. Ja.“).** Der Ordner `modellwahl\` bleibt ein Ordner nur des Dienstkontos (`winsys::eigen_anlegen`), ebenso jede Liste ohne Konto
+darin. Je Konto aus `konten` legt der Halter `modellwahl\<SID>\` beim ersten Schreiben mit `winsys::eigen_anlegen_mit_leser` an, Leser
+ist die SID dieses Kontos; jede Datei der Liste darin entsteht ebenso (`.<name>.neu`, Inhalt, Schreiben auf den Datenträger, Umbenennen
+über den alten Namen; die Datei behält ihre Liste). Sicherheitsbeschreibung (SDDL; `<halter>` ist die eigene Dienst-SID, `<SID>` das Konto):
+
+| Eintrag | SDDL | Bedeutung |
+|---|---|---|
+| Ordner `modellwahl\<SID>\` | `O:<halter>D:P(A;OICI;FA;;;<halter>)(A;;0x1200a9;;;<SID>)(A;OIIO;FR;;;<SID>)` | Das Dienstkonto hat Vollzugriff, vererbt; das Konto listet den Ordner und durchquert ihn (`FILE_LIST_DIRECTORY`, `FILE_READ_EA`, `FILE_TRAVERSE`, `FILE_READ_ATTRIBUTES`, `READ_CONTROL`, `SYNCHRONIZE`); an Dateien vererbt das Konto nur Lesen (`FILE_GENERIC_READ`, `0x120089`) |
+| Datei darin | `O:<halter>D:P(A;;FA;;;<halter>)(A;;FR;;;<SID>)` | Schreiben nur das Dienstkonto, Lesen das Konto |
+
+Die Masken sind hier festgelegt, nicht gemessen. Prüfung des Halters: `winsys` gibt die Beschreibung dem Anlegen selbst mit, liest die
+Liste danach am offenen Griff zurück und verlangt genau diese Einträge in dieser Reihenfolge, Byte für Byte; sonst entfernt es den
+Eintrag über den Griff wieder, und das Anlegen scheitert. Beim Lesen, beim Entfernen und bei jedem weiteren Schreiben öffnet der Halter
+Ordner und Datei mit `winsys::eigen_oeffnen_mit_leser` (dieselbe Liste genau, kein Reparse-Punkt) und `winsys::nicht_umgelenkt`. So nimmt ein
+Neustart des Dienstes seine Ordner wieder an. Ein Ordner `modellwahl\<SID>\` ohne Leser oder mit einer anderen Liste, auch einer mit
+einem Eintrag für `SYSTEM`, gibt `halter.modellwahl_fehler` mit der Klasse `ordner`; der Halter ändert ihn nicht. Ein Leser gleich der
+eigenen SID ist ein Fehler der Form (`winsys` legt dann nichts an); das trifft nur einen Halter, der als die Person selbst läuft (Tests in
+der VM), und dort schreibt er die Liste dieses Kontos nicht.
+
+Prüfung der Leser: `winsys::leser_urteil` über die Sicherheitsbeschreibung, die der Leser am Griff liest. Sie besteht, wenn der Besitzer die
+Dienst-SID ist, die Liste geschützt ist und keinen vererbten Eintrag hat, jeder Eintrag erlaubt oder verweigert, jeder erlaubende Eintrag
+die Dienst-SID oder den Leser nennt, kein Eintrag des Lesers ein Recht zum Schreiben, Anlegen, Löschen oder Ändern von Liste oder Besitzer
+gibt (auch kein nur vererbter) und ein Eintrag des Lesers, der für den Eintrag selbst gilt, Lesen gibt (Datei `FILE_GENERIC_READ`, Ordner
+`0x1200a9`). Ein verweigernder Eintrag nimmt nur etwas weg. Gebaut ist die Prüfung als reine Funktion; wer sie aufruft und wie der Leser
+die Beschreibung am Griff liest, ist nicht gebaut (OPEN 30).
+
+Weg zur Liste (hergeleitet, nicht gemessen): Die Person hat auf `halter\` und `modellwahl\` kein Recht. Sie öffnet
+`modellwahl\<SID>\<name>` über den vollen Pfad; Windows prüft die Ordner davor nicht, weil jedes Konto das Recht „Auslassen der
+durchsuchenden Überprüfung“ (`SeChangeNotifyPrivilege`) hat. Grund für Lesen ohne Schreiben: Die Dateien tragen kein Geheimnis
+(Abschnitt 4), und die Person darf die Liste, die „Lauf starten“ für sie liest, nicht selbst setzen.
+
+Stand des Baus: gebaut, am Mac und im Kreuzbau für `x86_64-pc-windows-gnu` geprüft, nicht in der Windows-VM gemessen. Tests im Bau:
+`winsys` `leser::tests` (Form der Liste, gebaute Liste besteht beide Prüfungen, Gegenproben des Halters und der Leser: fremder Besitzer,
+Schreibrecht für den Leser, zusätzlicher Eintrag, vererbte Einträge, fehlender Leser), `ablage_windows::tests::modellliste_mit_leser_des_kontos`;
+für die VM `winsys` `sys::windows::tests_leser` (Anlegen, Zurücklesen, Wiederöffnen, Umbenennen, Gegenproben). Mit einem zweiten Konto zu
+messen: Die Person liest ihre Liste und schreibt, löscht und benennt sie nicht um (je Fehler 5); eine andere Person liest sie nicht.
 
 **Übergabe in die Ablage.** `anmeldung.uebergeben` (Abschnitt 4) schreibt `geheim\<SID>\<name>` atomar: neue Datei `.<name>.neu` mit
 `winsys::eigen_anlegen` im Ordner des Kontos (ein Rest geht vorher), Inhalt, Schreiben auf den Datenträger, Umbenennen über den alten
 Namen. Ein Leser sieht die alte oder die neue Datei. Der Halter liest die Datei bei jedem Einsatz neu, wie unter Linux.
 
 **Pipe und Grenze je Person (W4).** 64 Instanzen und 16 Verbindungen je SID einer Person (Abschnitt 2.2). Die Grenze zählt offene
-Verbindungen derselben SID der Rolle `oberflaeche`; sie gilt ab der Peer-Messung und vor dem Lesen der ersten Zeile. Fall zweier
+Verbindungen derselben gemessenen SID der Rolle `oberflaeche` und ohne Rolle; alle Verbindungen ohne gemessene SID zählen in einen
+gemeinsamen Platz (Entscheid des Orchestrators, 01.12.2026). Sie gilt ab der Peer-Messung und vor dem Lesen der ersten Zeile. alt:
+„Die Grenze zählt offene Verbindungen derselben SID der Rolle `oberflaeche`; sie gilt ab der Peer-Messung und vor dem Lesen der
+ersten Zeile.“ Fall zweier
 Personen (Außentest W12): P1 hält 16 Verbindungen offen; die 17. von P1 bekommt `halter.zu_viele` und wird geschlossen; eine
 Verbindung von P2 und eine des Dienstteils werden danach angenommen. Schließt P1 eine Verbindung, nimmt der Halter wieder eine von P1
 an. Grenze (hergeleitet): Halten drei Personen je 16 Verbindungen, bleiben 16 Instanzen für Hub und Brücke, weniger als die 32 aus
@@ -552,12 +601,12 @@ sich kein Verhalten; die Linux-Suite `tests/dienst.rs` besteht unverändert.
 |---|---|---|
 | Annehmen | 64 Fäden warten je in `peerkanal::Server::annehmen` (`pipe::annehmen_pipe`, Quelle `pipe::Pipe`); ein Client, den die Liste durchlässt, bekommt das Hallo und wird mit seiner SID übergeben; einen abgewiesenen Client meldet `peerkanal` nur an seinen Haken (OPEN 42) | — |
 | Rolle (Stufe 2) | `pipe::SidRollen`: ohne SID, mit `appcontainer_sid`, mit `eingeschraenkt` nicht genau `false` (auch unmessbar) keine Rolle; Dienst-SID von `hub` oder `bruecke` diese Rolle als Vertreter; SID aus `konten` `oberflaeche`; jede andere SID keine Rolle | `halter.peer` |
-| Grenze (Stufe 2a) | `pipe::Grenze`: 16 offene Verbindungen je SID der Rolle `oberflaeche`, ab der Rolle und vor der ersten Zeile; die 17. bekommt die Zeile mit `id` `null` und wird geschlossen; Hub und Brücke ohne Grenze | `halter.zu_viele` |
+| Grenze (Stufe 2a) | `pipe::Grenze` mit dem Schlüssel `pipe::platz_schluessel`: 16 offene Verbindungen je gemessener SID, gezählt über die Rolle `oberflaeche` und die Verbindungen ohne Rolle derselben SID; ohne gemessene SID ein gemeinsamer Platz von 16 (`pipe::OHNE_SID`); ab der Rolle und vor der ersten Zeile; die 17. bekommt die Zeile mit `id` `null` und wird geschlossen; der Platz wird beim Ende der Verbindung frei, auf jedem Weg; Hub und Brücke ohne Grenze (Entscheid des Orchestrators, 01.12.2026). Fall: 17 Verbindungen ohne Rolle derselben SID, die 17. bekommt `halter.zu_viele` vor dem Lesen; das Fallformat aus Abschnitt 12 bildet nur einzelne Anfragen ab, darum prüfen ihn die Tests `ohne_rolle_die_17_derselben_sid`, `ohne_sid_ein_gemeinsamer_platz`, `platz_nach_der_frist_frei` und `ohne_rolle_ueber_den_server` in `rust/crates/halter/tests/pipe.rs` und `grenze_ohne_rolle` und `platz_auch_ohne_rolle` in `rust/crates/halter/src/pipe.rs`. alt: „`pipe::Grenze`: 16 offene Verbindungen je SID der Rolle `oberflaeche`, ab der Rolle und vor der ersten Zeile; die 17. bekommt die Zeile mit `id` `null` und wird geschlossen; Hub und Brücke ohne Grenze“ | `halter.zu_viele` |
 | Vertreter (Stufe 7, 15a) | `konto` nur vom Vertreter der Rolle `bruecke`, sonst Stufe 7; beim Vertreter fehlt es oder steht nicht in `konten`: Stufe 15a; danach gilt `konto` in den Stufen 16 und 17 und für `schluessel.vorhanden` | `halter.rolle`, `halter.vertreter` |
 | Übergabe | Kettenzeile `halter.anmeldung_uebergeben` vor der Wirkung (Dateien der Kette vorher mit eigener Liste, unten), dann `geheim\<SID>\.<name>.neu` mit `winsys::eigen_anlegen`, Inhalt mit LF, `FlushFileBuffers`, Umbenennen über den alten Namen; der Ordner des Kontos entsteht bei der ersten Übergabe mit `winsys::eigen_anlegen`; eine Kette, die sich nicht fortsetzen lässt, legt nichts ab | `halter.intern` |
 | Ablage lesen | bei jedem Einsatz neu: `modell.*` direkt in `geheim`, die übrigen Arten in `geheim\<SID>` je Konto aus `konten`; jede Datei mit `winsys::eigen_oeffnen` und `winsys::nicht_umgelenkt`, Form wie 2.3 | — |
 | Kette | vor jeder Zeile legt der Halter die Monatsdatei und `halter.anker.jsonl` mit `winsys::eigen_anlegen` an, wenn sie fehlen; der Schreiber von `formate` hängt dann an eine Datei mit eigener Liste an, und Schritt 3 nimmt sie beim nächsten Start an (OPEN 39, geschlossen) | `halter.kette_fehler` |
-| Modellliste | je Ziel und Konto in `modellwahl\<SID>\` (Entscheid des Orchestrators, 01.12.2026, zu OPEN 30), Ordner mit `winsys::eigen_anlegen` beim ersten Schreiben, Datei atomar wie die Übergabe; die Lese-ACE für die Konten ist nicht gebaut (OPEN 30) | `halter.modellwahl_fehler` |
+| Modellliste | je Ziel und Konto in `modellwahl\<SID>\` (Entscheid des Orchestrators, 01.12.2026, zu OPEN 30), Ordner und Datei mit `winsys::eigen_anlegen_mit_leser` und der SID des Kontos als Leser beim ersten Schreiben, Datei atomar wie die Übergabe (oben, „Rechte der Modellliste“); alt: „Ordner mit `winsys::eigen_anlegen` […]; die Lese-ACE für die Konten ist nicht gebaut (OPEN 30)“ | `halter.modellwahl_fehler` |
 | Eigene Abfrage | je Konto aus `konten` mit dessen `anmeldung.copilot`, eigener Plan je Ziel und Konto; ohne Anmeldung keine Abfrage (Entscheid des Orchestrators, 01.12.2026, zu OPEN 35) | `halter.eigenabfrage` |
 | Offener Strom | beide Seiten lesen mit der Frist von 20 ms nacheinander (`strom::Warten::Takt`), weil die Pipe kein `poll` hat; unter Linux unverändert `poll` (OPEN 44) | wie Abschnitt 4 |
 | `modell.suche` | nicht gebaut: der Dienst liest keine Datei der Person, und die Pfade der Form sind Pfade von Unix (OPEN 27) | `halter.intern` |
@@ -1483,7 +1532,7 @@ Brücke reichen nur den Code weiter.
 |---|---|---|---|
 | 1 | `halter.zu_gross` | Zeile über 33554432 Byte | `Zeile zu gross` |
 | 2 | `halter.peer` | Peer-Messung gescheitert oder keine Rolle (Abschnitt 2) | `Aufrufer nicht zugelassen` |
-| 2a | `halter.zu_viele` | nur Windows: die 17. offene Verbindung derselben SID einer Person (Abschnitt 2.2; Nachtrag Halter unter Windows) | `zu viele Verbindungen` |
+| 2a | `halter.zu_viele` | nur Windows: die 17. offene Verbindung derselben gemessenen SID der Rolle `oberflaeche` oder ohne Rolle, oder die 17. ohne gemessene SID (Abschnitt 2.2; Nachtrag Halter unter Windows; Entscheid des Orchestrators, 01.12.2026). alt: „nur Windows: die 17. offene Verbindung derselben SID einer Person“ | `zu viele Verbindungen` |
 | 3 | `halter.json_ungueltig` | kein UTF-8, BOM, Syntaxfehler, doppelter Schlüssel, kein Objekt, `NaN` | `kein gueltiges JSON` |
 | 4 | `halter.nicht_kanonisch` | Bytes sind nicht RFC 8785 | `nicht kanonisch` |
 | 5 | `halter.fassung_unbekannt` | `fassung` fehlt oder ist nicht die Ganzzahl `1` | `Fassung unbekannt` |
@@ -1952,13 +2001,20 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     nie an einem Ordner, den eine Person vorher angelegt hat. Bis dahin endet ein solcher Start fail closed mit Exit 78.
 29. **Form der SIDs auf Rechnern der Firma.** Die Muster `S-1-5-21-…` und `S-1-12-1-…` (Abschnitt 2.2a) sind hergeleitet. Messweg:
     `whoami /user` auf einem Rechner der Firma, nur das Präfix und die Zahl der Teilzahlen.
-30. **Leser der Modellliste unter Windows.** Entschieden am 01.12.2026 (Entscheid des Orchestrators: „Lese-ACE für die Konten aus
+30. **Leser der Modellliste unter Windows: zum Teil geschlossen** (Entscheid des Orchestrators, 01.12.2026: „Lese-ACE für die Konten
+    aus konten, Liste je Ziel und Konto. Ja.“; Abschnitt 2.2a, „Rechte der Modellliste“). Gebaut sind die Liste je Ziel und Konto in
+    `modellwahl\<SID>\`, die Lese-ACE mit `winsys::eigen_anlegen_mit_leser` und `winsys::eigen_oeffnen_mit_leser` und die Prüfung der Leser
+    als reine Funktion `winsys::leser_urteil`. Offen ist die Seite der Leser: Wer die Prüfung aufruft (P1, „Lauf starten“), und eine Funktion
+    von `winsys`, die als Person die Datei ohne Reparse-Punkt öffnet und ihre Sicherheitsbeschreibung am Griff liest. Vorschlag:
+    `winsys::fremd_oeffnen(pfad, art, besitzer)` öffnet wie `winsys::eigen_oeffnen` und urteilt mit `winsys::leser_urteil` über die eigene SID
+    als Leser; „Lauf starten“ ruft sie mit der Dienst-SID aus `NT SERVICE\wb-halter`. Messung in der VM mit einem zweiten Konto (Abschnitt
+    2.2a). alt: „**Leser der Modellliste unter Windows.** Entschieden am 01.12.2026 (Entscheid des Orchestrators: „Lese-ACE für die Konten aus
     konten, Liste je Ziel und Konto. Ja.“). Gebaut ist die Liste je Ziel und Konto in `modellwahl\<SID>\` (Nachtrag Server unter
     Windows). Nicht gebaut ist die Lese-ACE: `winsys` hat keine Funktion, die einen eigenen Ordner mit einem weiteren lesenden Eintrag
     anlegt, und eine solche braucht `unsafe` im Teil von `winsys` für Windows und dessen eigene Prüfung. Bis dahin liest die Person die
     Liste nicht. Vorschlag: `winsys::eigen_anlegen_mit_leser(pfad, art, leser)` (Besitzer die eigene SID, geschützt, Vollzugriff eigen,
     Lesen und Durchqueren für `leser`, nicht vererbt auf Dateien außer Lesen) als eigener Schritt mit eigener Prüfung von `winsys`; der Halter legt damit
-    `modellwahl\<SID>\` an, und die Leser prüfen Besitzer Dienst-SID und kein Schreibrecht für andere. alt: „**Leser der Modellliste unter
+    `modellwahl\<SID>\` an, und die Leser prüfen Besitzer Dienst-SID und kein Schreibrecht für andere.“ Älter: „**Leser der Modellliste unter
     Windows.** „Lauf starten“ und der Dienst lesen die Liste als Person; der Ordner `modellwahl\` hat
     nach 2.2a nur das Dienstkonto. Vorschlag: Der Halter legt `modellwahl\` mit einer zweiten ACE an, Lesen für jedes Konto aus
     `konten`, und die Leser prüfen Besitzer Dienst-SID und kein Schreibrecht für andere. Die Dateien tragen kein Geheimnis
@@ -1972,7 +2028,12 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     den Besitzer einer solchen Datei auf die Dienst-SID. Entscheid mit dem Start unter Windows (Plan, H-W3).“
 32. **Grenze je Person und Brücke.** Mit 64 Instanzen und 16 je Person bleiben bei drei Personen mit je 16 Verbindungen nur 16
     Instanzen für Hub und Brücke, weniger als die 32 aus Abschnitt 3. Auf der Maschine einer Person (Normalfall) gilt das nicht.
-    Vorschlag: so lassen und in W12 messen; reicht es nicht, eine Grenze für alle Personen zusammen (etwa 24).
+    Vorschlag: so lassen und in W12 messen; reicht es nicht, eine Grenze für alle Personen zusammen (etwa 24). Ergänzt am 01.12.2026
+    (Entscheid des Orchestrators): Verbindungen ohne Rolle zählen in die Grenze ihrer gemessenen SID, die ohne gemessene SID in einen
+    gemeinsamen Platz von 16 (Abschnitt 2.2). Damit belegt ein Prozess mit eingeschränktem Token höchstens die 16 Plätze seiner SID;
+    alle Prozesse ohne gemessene SID zusammen höchstens 16. Offen bleibt dieselbe Rechnung: Jede SID mit 16 offenen Verbindungen,
+    ob mit Rolle oder ohne, nimmt Hub und Brücke 16 Fäden; bei drei solchen SIDs bleiben 16, weniger als die 32 aus Abschnitt 3.
+    Eigene Fäden für Hub und Brücke bleiben offen für den Dienstrahmen (Plan, Schritt H-W2).
 33. **Widerspruch zwischen Auftrag und Entscheid zu B1 bis B4.** Der Auftrag zu diesem Nachtrag sagt, B1 bis B4 vom 21.11.2026 gälten
     für Windows nicht mehr. Der Entscheid W1 nennt die Aufhebung von B1 bis B4 als Folge der verworfenen Variante K; Variante D hält die
     Teilung des Modellwegs nach B1 bis B4. Dieser Nachtrag folgt dem Entscheid: Nicht mehr gilt der Satz „Eine Brücke als Vertreter gibt
@@ -2023,7 +2084,9 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
 43. **`anmeldung.uebergeben` unter Linux und macOS (Nachtrag Server unter Windows).** Die Op gehört zur gemeinsamen Schnittstelle; der Bau
     prüft sie auf jedem System nach Abschnitt 7 und legt sie nur unter Windows ab. Unter Linux antwortet eine gültige Übergabe der
     Oberfläche darum `halter.intern` ohne Kettenzeile (alt, vor diesem Bau: `halter.op_unbekannt`). Vorschlag: so lassen, bis OPEN 18
-    entscheidet, ob Schritt II die Op nutzt.
+    entscheidet, ob Schritt II die Op nutzt. Entschieden am 01.12.2026 (Entscheid des Orchestrators): bleibt so bis OPEN 18.
+    **Verhaltensänderung unter Linux:** Ein System ohne Übergabe lehnt eine gültige `anmeldung.uebergeben` fail closed ab, mit
+    `halter.intern` und ohne Kettenzeile. alt: „`halter.op_unbekannt`“.
 44. **Offener Strom über die Pipe (Nachtrag Server unter Windows).** Die Pipe hat kein `poll`. Darum lesen beide Seiten eines offenen
     Stroms nacheinander mit einer Frist von 20 ms; ein Byte wartet so höchstens etwa 40 ms, und ein ruhender Strom weckt den Faden alle
     20 ms (hergeleitet, nicht gemessen). Vorschlag: in der VM Latenz und Last bei 32 offenen Strömen messen; reicht es nicht, ein Faden je
