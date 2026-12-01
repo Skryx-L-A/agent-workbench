@@ -133,8 +133,10 @@ gleicher Klasse ist kein Senken.
    `person` und `entscheidend` (Abschnitt 3.2). Weichen Klasse oder Kunde vom gebundenen Ergebnis ab, lehnt es mit
    `ergebnis-abweichend` ab, ein anderes Werkzeug mit `werkzeug-abweichend` (S15). Bei `zweite_person: true` lehnt es eine
    fehlende Person mit `zweite-person-fehlt` und gleiche Personen mit `selbe-person` ab (S18). Bei `zweite_person: false` muss
-   im Menschenweg `entscheidend` gleich `person` sein, sonst `person-abweichend` (S18). Eine Ablehnung passiert hier nur,
-   wenn Stelle oder Aufrufer versagt haben.
+   im Menschenweg `entscheidend` gleich `person` sein, sonst `person-abweichend` (S18). Im Modellweg mit
+   `werkzeug: "brain_senken"` lehnt es `entscheidend: null` mit `entscheidend-fehlt` ab (S18): Die Stelle antwortet dort immer
+   `offen` (Schritt 3), also hat immer ein Mensch erteilt. Eine Ablehnung passiert hier nur, wenn Stelle oder Aufrufer
+   versagt haben.
 6. **Umklassierung nach A38 (vorbehaltlich Bestätigung durch den Betreiber, Projektentscheid, 20.11.2026).** Ein Modell, das auf Anweisung
    eines Menschen im Chat umklassiert, bleibt ein Träger: Es wirkt
    erst nach der Freigabe eines Menschen (die Stelle antwortet für `brain_senken` im Modellweg immer `offen`), und senkt es,
@@ -186,7 +188,9 @@ welchem Arbeitsordner (A15).
   hat; `null`, wenn der Aufrufer sie nicht kennt. `entscheidend` (E6, V) ist das Pseudonym des Menschen, der die Freigabe
   erteilt hat, aus der Antwort der Stelle; `null` ohne `freigabe`. Beide setzt der Aufrufer, nie die Anfrage.
 - Mit `freigabe` ist `entscheidend` bei `mensch` nie `null` (E7): Bei `ohne_freigabe` nennt die Stelle den Menschen selbst.
-  Bei `modell` darf es `null` sein; das ist `ohne_freigabe` im Modellweg.
+  Bei `modell` darf es `null` sein; das ist `ohne_freigabe` im Modellweg. Bei `modell` mit `werkzeug: "brain_senken"` ist
+  `null` keine gültige Lage: Das Tor lehnt mit `entscheidend-fehlt` ab (S18, fail closed; Entscheid des Orchestrators,
+  01.12.2026).
 
 ### 3.3 Lage (vom Aufrufer, gelesen im Augenblick der Anfrage)
 
@@ -222,7 +226,7 @@ Die Prüfungen laufen in dieser Reihenfolge. Die erste zutreffende bestimmt den 
 | S13 | `kunden-gemischt` | Die Kunden aus Bestand, Erkennung und Erbe sind mehr als einer. | (A), A53 |
 | S14 | – | Klasse und Kunde nach Abschnitt 5 | A32, A35 bis A37, A39 |
 | S15 | `ergebnis-abweichend`, `werkzeug-abweichend` | mit `freigabe` (`modell` oder `mensch`): Klasse oder Kunde aus S14 weichen vom gebundenen Ergebnis ab; sonst: `freigabe.werkzeug` ist nicht das Werkzeug, das das Tor für diese Anfrage ausrechnet (Abschnitt 6). | A105, E7 |
-| S18 | `zweite-person-fehlt`, `selbe-person`, `person-abweichend` | mit `freigabe`: Ist `freigabe.zweite_person` `true`, ist `person` oder `entscheidend` `null` (`zweite-person-fehlt`) oder sind beide gleich (`selbe-person`). Ist es `false`, gibt es bei `modell` keine Prüfung; bei `mensch` ist `entscheidend` nicht gleich `person` (`person-abweichend`; der Mensch handelt selbst, Nachweis `h1`). | E6, E7 |
+| S18 | `zweite-person-fehlt`, `selbe-person`, `person-abweichend`, `entscheidend-fehlt` | mit `freigabe`: Ist `freigabe.zweite_person` `true`, ist `person` oder `entscheidend` `null` (`zweite-person-fehlt`) oder sind beide gleich (`selbe-person`). Ist es `false`: bei `mensch` ist `entscheidend` nicht gleich `person` (`person-abweichend`; der Mensch handelt selbst, Nachweis `h1`); bei `modell` mit `freigabe.werkzeug` `brain_senken` ist `entscheidend` `null` (`entscheidend-fehlt`; A38: das Senken eines Modells erteilt immer ein Mensch); bei `modell` mit `brain_schreiben` gibt es keine Prüfung. | E6, E7, A38 |
 
 S17 und S18 stehen in der Tabelle an ihrer Stelle der Prüfung (S17 nach S11, S18 nach S15); ihre Nummern folgen der Reihenfolge
 der Entstehung. Die Reihenfolge innerhalb der Tabelle gilt.
@@ -339,7 +343,7 @@ Fall:
 |---|---|
 | `faelle_bauen.py` | schreibt `sichtbar/faelle/` und `sichtbar/erwartet/` aus Tabellen mit ausgeschriebenen Erwartungen; prüft jede gegen eine kleine Referenz der Abschnitte 3 bis 7 und bricht bei einer Abweichung ab |
 | `aussen_laeufer.py` | schickt jeden Fall an `ST_BIN`, vergleicht Exitcode und geparstes JSON; Exit 0 alle grün, 1 rote Fälle, 2 Aufruffehler |
-| `sichtbar/` | 59 Fälle: 36 gültige mit 206 Anfragen, 23 ungültige (Exit 2) |
+| `sichtbar/` | 60 Fälle: 37 gültige mit 213 Anfragen, 23 ungültige (Exit 2) |
 
 ```
 python3 -I -B faelle_bauen.py
@@ -362,6 +366,9 @@ Gemessen am 20.11. (Mac, Python 3, Attrappe außerhalb des Repos, die die Refere
   aus der Anfrage übernommen 2 rot; Werkzeug im zweiten Aufruf nicht geprüft 4 rot; S18 bei `zweite_person: true` übergangen
   3 rot; `person-abweichend` übergangen 2 rot; Mensch mit Freigabe und `entscheidend: null` zugelassen 1 rot; alte Optionen
   in der Vorgabe still ignoriert 2 rot.
+- Stand mit `entscheidend-fehlt` (60 Fälle, gemessen am 01.12.2026): Attrappe 60 von 60 grün. Abgewandelte Attrappe, die ein
+  Senken im Modellweg ohne Entscheidenden zulässt: 1 rot (`s29-senken-braucht-entscheidenden`). Die Referenz vor der Änderung
+  gegen den neuen Satz: ebenso 1 rot.
 
 Die Referenz rechnet `darf` und D5 nach Vertrag 3 selbst nach. Ändert sich Vertrag 3, werden `darf` und `wirksam` im Fallbauer
 angepasst und der Satz neu gebaut.

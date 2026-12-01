@@ -612,6 +612,33 @@ FAELLE = [
          (a_(mensch(P1, fg("oeffentlich", werkzeug=WK), P1), aen(klasse="oeffentlich", grund=GRUND),
              lage(ziel=da(klasse="intern"))), ok(S, "oeffentlich", None, "intern")),
      ]),
+    ("s29-senken-braucht-entscheidenden", ["S18", "A38", "E7"],
+     "Im Modellweg ist brain_senken immer offen (A38): Ein Mensch erteilt, und die Stelle nennt ihn als entscheidend. Fehlt er im zweiten Aufruf, haben Stelle oder Aufrufer versagt, und das Tor lehnt ab, auch ohne zweite_person. Ohne Senken darf der Entscheidende im Modellweg weiter fehlen (ohne_freigabe).",
+     V_START, [
+         (a_(modell(route_="lokal", freigabe=fg("intern", werkzeug=WK), person=P1), umk("intern", grund=GRUND),
+             lage(ziel=da(klasse="kundendaten", kunde_="k-nord"), erbe=("kundendaten", ["k-nord"]))),
+          nein("entscheidend-fehlt")),
+         (a_(modell(route_="lokal", freigabe=fg("intern", werkzeug=WK)), umk("intern", grund=GRUND),
+             lage(ziel=da(klasse="kundendaten", kunde_="k-nord"), erbe=("kundendaten", ["k-nord"]))),
+          nein("entscheidend-fehlt")),
+         (a_(modell(freigabe=fg("oeffentlich", werkzeug=WK), person=P1), umk("oeffentlich", grund=GRUND),
+             lage(ziel=da(klasse="intern"), erbe=(None, []))),
+          nein("entscheidend-fehlt")),
+         (a_(modell(route_="lokal", freigabe=fg("intern", werkzeug=WK), person=P1, entscheidend=P2),
+             umk("intern", grund=GRUND),
+             lage(ziel=da(klasse="kundendaten", kunde_="k-nord"), erbe=("kundendaten", ["k-nord"]))),
+          ok(S, "intern", None, "kundendaten")),
+         (a_(modell(route_="lokal", freigabe=fg("intern", werkzeug=WK), person=P1, entscheidend=P1),
+             umk("intern", grund=GRUND),
+             lage(ziel=da(klasse="kundendaten", kunde_="k-nord"), erbe=("kundendaten", ["k-nord"]))),
+          ok(S, "intern", None, "kundendaten")),
+         (a_(modell(freigabe=fg("oeffentlich", werkzeug=WK), entscheidend=P2), umk("oeffentlich", grund=GRUND),
+             lage(ziel=da(klasse="intern"), erbe=(None, []))),
+          ok(S, "oeffentlich", None, "intern")),
+         (a_(modell(route_="lokal", freigabe=fg("kundendaten", "k-nord"), person=P1),
+             umk("kundendaten", "k-nord"), lage(ziel=da(klasse="intern"), erbe=(None, []))),
+          ok(S, "kundendaten", "k-nord", "intern")),
+     ]),
     ("s20-keine-anfrage", ["S0"], "Eine leere Liste von Anfragen ergibt eine leere Liste von Antworten.", V_START, []),
 ]
 
@@ -792,6 +819,8 @@ def schreib(v, kontext, a, l_):
                 return nein("selbe-person")
         elif not modell_ and kontext["entscheidend"] != kontext["person"]:
             return nein("person-abweichend")
+        elif modell_ and werkzeug == WK and kontext["entscheidend"] is None:
+            return nein("entscheidend-fehlt")
     elif modell_ or senken:
         return fn(klasse, kunde_, alt, werkzeug)
     return ok("schreiben", klasse, kunde_, alt)
