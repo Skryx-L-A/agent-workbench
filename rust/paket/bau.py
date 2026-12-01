@@ -10,6 +10,7 @@ Subcommands:
   crates   --rust DIR                         print `-p <crate>` for every crate named by a `bin:` source that exists
   statisch --rust DIR                         print `-p <crate> --bin <program>` for every program that is built static and exists
   stufen   --rust DIR --bindir DIR [--bindir-statisch DIR] --stufe DIR --ausgabe DIR --version A.B.C [--geruest] [--merkmal NAME ...]
+  fremd    --rust DIR [--plattform P]        check the delivered foreign files (source `fremd:`) against the licence list and the register; exit 65 if red
   version  --version A.B.C [--geruest]       print the version of the file name: A.B.C, with --geruest A.B.C~geruest
            stage the tree, check the lists, the profiles, the bill of materials and the manifest, write the control file
 """
@@ -17,6 +18,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -256,6 +258,15 @@ def shlibs(stufe, elfs, ausgabe):
     return ""
 
 
+def fremd_zeile_vorhanden(text):
+    """True if a line of a positive list has a source that starts with `fremd` (`fremd:` or `fremd-ordner:`, a malformed one too)."""
+    for z in text.split("\n"):
+        teile = z.split()
+        if len(teile) == 3 and not z.lstrip().startswith("#") and teile[2].startswith("fremd"):
+            return True
+    return False
+
+
 def merkmale_des_baus(a, ref):
     """The cargo features of this build as the manifest lists them (stage 16 of the contract, positive list, finding K3).
     A delivery build may carry only the features of `referenz.MERKMALE_AUSLIEFERUNG` for the platform (today none); `pruefbau`,
@@ -276,6 +287,12 @@ def befehl_stufen(a):
     ordner = os.path.join(a.rust, "paket", PLATTFORM)
     liste_text = lesen(os.path.join(ordner, "lieferumfang.txt"))
     ausschluss_text = lesen(os.path.join(ordner, "ausschluss.txt"))
+    # fail closed: a line with a foreign source needs the passed check of `bau.py fremd` before anything else happens (contract paket, "Bedingung 1")
+    if fremd_zeile_vorhanden(liste_text):
+        probleme = fremd_pruefen(a.rust, PLATTFORM)
+        if probleme:
+            fehler(f"paket.fremd_{probleme[0][0]}", "foreign files of the positive list have not passed their check (bau.py fremd)",
+                   [f"{c}: {g}: {d}" for c, g, d in probleme])
     try:
         positiv = ref.liste_lesen(liste_text, PLATTFORM)
     except ValueError as e:
@@ -410,9 +427,416 @@ def befehl_stufen(a):
     return 0
 
 
+# ---- Delivered foreign files (source form `fremd:` of the positive list) -------------------------------------------------------
+# Contract rust/spec/paket, "Gelieferte Laufzeit Bun fuer pi (Windows)", "Liste fuer gelieferte Fremddateien". The checker reads
+#   rust/paket/<platform>/lieferumfang.txt            the lines with the source `fremd:<name>:<version>:<sha256>` and the lines with the
+#                                                     source `fremd-ordner:<name>:<version>:<sha256 of the folder list>`
+#   rust/paket/<platform>/fremd-ordner-<name>.txt     the folder list: one line `<sha256>  <path>` for every file of the folder
+#   rust/paket/<platform>/ausschluss.txt              the exclusion list (read only when a folder line exists)
+#   rust/paket/fremd-lizenzen.txt                     the licence list (separate from rust/deny.toml)
+#   rust/paket/<platform>/fremd-verzeichnis.txt       records P (program) and T (part) of each delivered program
+#   rust/paket/<platform>/fremd-crates.txt            records C (Rust crates linked into the program)
+#   rust/paket/<platform>/fremd-quellen.txt           records Q (source archives offered next to the package)
+# and returns a list of problems (code, reason, detail); an empty list is green. Every code is red; an unknown licence is red.
+FREMD_QUELLE = re.compile(r"^fremd:([a-z0-9][a-z0-9._-]{0,63}):([0-9A-Za-z.+-]{1,64}):([0-9a-f]{64})$")
+FREMD_SHA = re.compile(r"^[0-9a-f]{64}$")
+FREMD_KLASSEN = ("frei", "schwach", "offen", "verboten")
+FREMD_HERKUNFT = re.compile(r"^(vorschlag|Entscheid des Orchestrators [0-9]{2}\.[0-9]{2}\.[0-9]{4})$")
+FREMD_MERKMALE = ("ohne-text", "nicht-crate")
+FREMD_ORDNER = re.compile(r"^fremd-ordner:([a-z0-9][a-z0-9._-]{0,63}):([0-9A-Za-z.+-]{1,64}):([0-9a-f]{64})$")
+FREMD_ORDNER_ZEILE = re.compile(r"^([0-9a-f]{64})  ([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)$")
+FREMD_VERBOTEN = re.compile(r"^(a?gpl|lgpl-3)", re.IGNORECASE)
+FREMD_AUSDRUCK = re.compile(r"^(\s*(\(|\)|[A-Za-z0-9.+:-]+))+\s*$")
+FREMD_TOKEN = re.compile(r"\(|\)|[A-Za-z0-9.+:-]+")
+FREMD_WURZEL = "lizenzen/"
+
+
+def fremd_zeilen(text):
+    """The lines of a list file as lists of fields split at `|`; comments and empty lines are dropped."""
+    aus = []
+    for z in text.split("\n"):
+        if z.strip() and not z.lstrip().startswith("#"):
+            aus.append([f.strip() for f in z.split("|")])
+    return aus
+
+
+def fremd_liste_lesen(text):
+    """Licence list -> ({lower id: (class, origin, flags)}, problems)."""
+    liste, probleme = {}, []
+    for f in fremd_zeilen(text):
+        if len(f) != 5 or not f[0] or f[1] not in FREMD_KLASSEN or not FREMD_HERKUNFT.match(f[2]) or any(x not in FREMD_MERKMALE for x in f[3].split()):
+            probleme.append(("liste_form", "Zeile der Lizenzliste hat falsche Form", "|".join(f)))
+            continue
+        if f[0].lower() in liste:
+            probleme.append(("liste_form", "Lizenz doppelt in der Lizenzliste", f[0]))
+        liste[f[0].lower()] = (f[1], f[2], set(f[3].split()))
+    return liste, probleme
+
+
+def spdx_lesen(ausdruck):
+    """SPDX expression -> tree: ("atom", id) | ("with", id, exception) | ("and", [..]) | ("or", [..]); ValueError on a malformed expression."""
+    if not FREMD_AUSDRUCK.match(ausdruck):
+        raise ValueError(ausdruck)
+    teile = FREMD_TOKEN.findall(ausdruck)
+    pos = [0]
+
+    def spitze():
+        return teile[pos[0]] if pos[0] < len(teile) else None
+
+    def nimm():
+        pos[0] += 1
+        return teile[pos[0] - 1]
+
+    def ausdruck_lesen():
+        glieder = [und_lesen()]
+        while spitze() == "OR":
+            nimm()
+            glieder.append(und_lesen())
+        return glieder[0] if len(glieder) == 1 else ("or", glieder)
+
+    def und_lesen():
+        glieder = [term_lesen()]
+        while spitze() == "AND":
+            nimm()
+            glieder.append(term_lesen())
+        return glieder[0] if len(glieder) == 1 else ("and", glieder)
+
+    def term_lesen():
+        t = spitze()
+        if t is None or t in (")", "AND", "OR", "WITH"):
+            raise ValueError(ausdruck)
+        nimm()
+        if t == "(":
+            innen = ausdruck_lesen()
+            if spitze() != ")":
+                raise ValueError(ausdruck)
+            nimm()
+            return innen
+        if spitze() == "WITH":
+            nimm()
+            ausnahme = spitze()
+            if ausnahme is None or ausnahme in ("(", ")", "AND", "OR", "WITH"):
+                raise ValueError(ausdruck)
+            nimm()
+            return ("with", t, ausnahme)
+        return ("atom", t)
+
+    baum = ausdruck_lesen()
+    if pos[0] != len(teile):
+        raise ValueError(ausdruck)
+    return baum
+
+
+def spdx_blaetter(baum):
+    """The licence entries (an id, or `id WITH exception`) of an expression tree."""
+    if baum[0] == "atom":
+        return [baum[1]]
+    if baum[0] == "with":
+        return [f"{baum[1]} WITH {baum[2]}"]
+    return [b for k in baum[1] for b in spdx_blaetter(k)]
+
+
+def spdx_urteil(baum, liste, schwach_ok, crate=False):
+    """(allowed, [(code, entry)]) for an expression tree; `OR` is allowed if one side is, `AND` only if both are.
+    A licence of the class `schwach` is allowed if `schwach_ok` (the conditions of the program hold); for a crate (`crate=True`) not if the
+    list line has the flag `nicht-crate` (LGPL). Codes: lizenz_verboten, lizenz_offen, lizenz_unbekannt, schwach_bedingung."""
+    if baum[0] in ("atom", "with"):
+        name = baum[1] if baum[0] == "atom" else f"{baum[1]} WITH {baum[2]}"
+        eintrag = liste.get(name.lower())
+        if eintrag is None:
+            return False, [("lizenz_verboten" if FREMD_VERBOTEN.match(baum[1]) else "lizenz_unbekannt", name)]
+        klasse = eintrag[0]
+        if klasse == "frei" or (klasse == "schwach" and schwach_ok and not (crate and "nicht-crate" in eintrag[2])):
+            return True, []
+        return False, [({"verboten": "lizenz_verboten", "offen": "lizenz_offen", "schwach": "schwach_bedingung"}[klasse], name)]
+    urteile = [spdx_urteil(k, liste, schwach_ok, crate) for k in baum[1]]
+    ok = any(u[0] for u in urteile) if baum[0] == "or" else all(u[0] for u in urteile)
+    return ok, ([] if ok else [b for u in urteile for b in u[1]])
+
+
+def fremd_lesen_datei(pfad):
+    if not os.path.isfile(pfad):
+        return None
+    return lesen(pfad)
+
+
+def ordner_liste_lesen(text):
+    """Folder list -> ([(sha256, path)], problems). One line `<sha256>  <path>` per file, sorted by path, no path twice (compared in lower
+    case, as the manifest does); comments with `#` and empty lines are dropped."""
+    eintraege, probleme = [], []
+    for z in text.split("\n"):
+        if not z.strip() or z.startswith("#"):
+            continue
+        m = FREMD_ORDNER_ZEILE.match(z)
+        if not m or any(s in (".", "..") or s.endswith(".") for s in m.group(2).split("/")):
+            probleme.append(("ordner_form", "Zeile der Ordnerliste hat falsche Form (sha256, zwei Leerzeichen, Pfad)", z))
+            continue
+        eintraege.append((m.group(1), m.group(2)))
+    pfade = [p for _, p in eintraege]
+    if pfade != sorted(pfade):
+        probleme.append(("ordner_form", "Ordnerliste ist nicht nach Pfad sortiert", ""))
+    klein = [p.lower() for p in pfade]
+    for p in sorted({p for p in klein if klein.count(p) > 1}):
+        probleme.append(("ordner_doppelt", "Pfad doppelt in der Ordnerliste (ohne Ruecksicht auf die Schreibung)", p))
+    if not eintraege and not probleme:
+        probleme.append(("ordner_leer", "Ordnerliste ist leer", ""))
+    return eintraege, probleme
+
+
+def ausschluss_fremd_lesen(ref, text):
+    """Exclusion list of a platform -> (patterns, exceptions, problems). A line `!<folder>/  # <reason>` is an exception: it lifts the patterns
+    of the form `*.<ending>` for the paths below that folder and nothing else. All other lines are read by the reference of the contract."""
+    rest, ausnahmen, probleme = [], [], []
+    for z in text.split("\n"):
+        if z.startswith("!"):
+            m, _, grund = z.partition("  # ")
+            if m != m.strip() or " " in m or len(grund.strip()) < ref.GRUND_MIN or not ref.MUSTER_ORDNER.match(m[1:]):
+                probleme.append(("ausschluss_form", "Ausnahme der Ausschlussliste hat falsche Form (`!<ordner>/  # <grund>`)", z))
+            else:
+                ausnahmen.append(m[1:])
+        else:
+            rest.append(z)
+    try:
+        muster = ref.ausschluss_lesen("\n".join(rest))
+    except ValueError as e:
+        probleme.append(("ausschluss_form", "Zeile der Ausschlussliste hat falsche Form", str(e)))
+        muster = []
+    return muster, ausnahmen, probleme
+
+
+def ausgeschlossen(ref, muster, ausnahmen, pfad):
+    """True if a path (lower case) is excluded; an exception folder lifts only the ending patterns `*.<ending>` below it."""
+    unter = any(pfad.startswith(a) for a in ausnahmen)
+    return any(ref.trifft(m, pfad) and not (unter and m.startswith("*.")) for m in muster)
+
+
+def fremd_ordner_pruefen(rust, plattform, ordner):
+    """Problems of the folder sources `fremd-ordner:` of a platform. `ordner` holds (target folder, name, version, sha256 of the folder list).
+    Each folder: the list file exists and has the pinned sha256, every line is well formed, every target path passes the path rules of the
+    contract, and no file of it is excluded by the exclusion list. Each exception of the exclusion list names exactly one such folder."""
+    probleme = []
+    kern = os.path.join(rust, "paket", plattform)
+    try:
+        ref = referenz_laden(rust)
+    except ImportError:
+        return [("liste_fehlt", "Referenz des Vertrags fehlt", "spec/paket/referenz.py")]
+    a_text = fremd_lesen_datei(os.path.join(kern, "ausschluss.txt"))
+    muster, ausnahmen = [], []
+    if a_text is None:
+        probleme.append(("liste_fehlt", "Ausschlussliste fehlt (ohne sie ist der Schutz vor Skripten im Ordner nicht pruefbar)", f"paket/{plattform}/ausschluss.txt"))
+    else:
+        muster, ausnahmen, p = ausschluss_fremd_lesen(ref, a_text)
+        probleme += p
+    wurzeln = {f"{ziel}/" for ziel, _, _, _ in ordner}
+    for a in ausnahmen:
+        if a not in wurzeln:
+            probleme.append(("ausnahme_ohne_ordner", "Ausnahme der Ausschlussliste nennt keinen Ordner einer Zeile fremd-ordner: (genau dieser Ordner, nie mehr)", "!" + a))
+    ausnahmen = [a for a in ausnahmen if a in wurzeln]
+    for ziel, n, _, sha in ordner:
+        pfad = os.path.join(kern, f"fremd-ordner-{n}.txt")
+        if not os.path.isfile(pfad):
+            probleme.append(("ordner_liste_fehlt", "Ordnerliste fehlt", os.path.relpath(pfad, rust)))
+            continue
+        if sha256_datei(pfad) != sha:
+            probleme.append(("ordner_sha", "sha256 der Ordnerliste weicht von der Zeile der Positivliste ab", f"{n}: {os.path.relpath(pfad, rust)}"))
+        eintraege, p = ordner_liste_lesen(lesen(pfad))
+        probleme += [(c, g, f"{n}: {d}") for c, g, d in p]
+        for _, rel in eintraege:
+            voll = f"{ziel}/{rel}".lower()
+            if not ref.pfad_gut(voll, plattform):
+                probleme.append(("ordner_form", "Pfad einer Datei des Ordners verletzt die Pfadregeln des Manifests", f"{n}: {voll}"))
+            elif a_text is not None and ausgeschlossen(ref, muster, ausnahmen, voll):
+                probleme.append(("ordner_ausgeschlossen", "Datei des Ordners trifft die Ausschlussliste (die Ausnahme `!<ordner>/` fehlt)", f"{n}: {voll}"))
+    return probleme
+
+
+def fremd_pruefen(rust, plattform="windows-x64"):
+    """All problems of the delivered foreign files of a platform: a list of (code, reason, detail). Empty: green.
+    Codes: liste_fehlt, liste_form, form, name_doppelt, ohne_verzeichnis, verzeichnis_leer, verzeichnis_ohne_programm, lizenz_ausdruck,
+    lizenz_verboten, lizenz_offen, lizenz_unbekannt, schwach_bedingung, text_fehlt, text_unbenutzt, crates_doppelt, quelle_form, quelle_fehlt,
+    quelle_sha, ordner_liste_fehlt, ordner_sha, ordner_form, ordner_doppelt, ordner_leer, ordner_ausgeschlossen, ausschluss_form,
+    ausnahme_ohne_ordner."""
+    probleme = []
+    basis = os.path.join(rust, "paket")
+    kern = os.path.join(basis, plattform)
+    positiv = fremd_lesen_datei(os.path.join(kern, "lieferumfang.txt"))
+    if positiv is None:
+        return [("liste_fehlt", "Positivliste fehlt", f"paket/{plattform}/lieferumfang.txt")]
+    fremde, ziele = [], {}
+    for z in positiv.split("\n"):
+        teile = z.split()
+        if not teile or z.lstrip().startswith("#") or len(teile) != 3:
+            continue
+        ziele[teile[1]] = teile[2]
+        if teile[2].startswith("fremd:"):
+            m = FREMD_QUELLE.match(teile[2])
+            if not m:
+                probleme.append(("form", "Quelle fremd: hat falsche Form", z.strip()))
+            else:
+                fremde.append((teile[0], teile[1], m.group(1), m.group(2), m.group(3)))
+        elif teile[2].startswith("fremd-ordner:"):
+            m = FREMD_ORDNER.match(teile[2])
+            if not m or teile[0] != "daten":
+                probleme.append(("form", "Quelle fremd-ordner: hat falsche Form oder gehoert nicht zur Art daten", z.strip()))
+            else:
+                # the art `ordner` is internal: a folder is checked like a program (record P, parts T) and in addition by its list
+                fremde.append(("ordner", teile[1], m.group(1), m.group(2), m.group(3)))
+    if not fremde and not probleme:
+        return []
+    namen = [f[2] for f in fremde]
+    for n in sorted({n for n in namen if namen.count(n) > 1}):
+        probleme.append(("name_doppelt", "Name der Quelle fremd: doppelt", n))
+    dateien = {"liste": os.path.join(basis, "fremd-lizenzen.txt"), "verzeichnis": os.path.join(kern, "fremd-verzeichnis.txt"),
+               "crates": os.path.join(kern, "fremd-crates.txt"), "quellen": os.path.join(kern, "fremd-quellen.txt")}
+    texte = {}
+    for schluessel, pfad in dateien.items():
+        texte[schluessel] = fremd_lesen_datei(pfad)
+        if texte[schluessel] is None and schluessel != "crates":
+            probleme.append(("liste_fehlt", "Liste fuer gelieferte Fremddateien fehlt", os.path.relpath(pfad, rust)))
+            texte[schluessel] = ""
+    liste, p = fremd_liste_lesen(texte["liste"] or "")
+    probleme += p
+    programme, teile_, crates, quellen = {}, [], [], {}
+    for f in fremd_zeilen(texte["verzeichnis"] or ""):
+        if f[0] == "P" and len(f) >= 3 and f[1] and f[2]:
+            programme[f[1]] = (f[2], dict(kv.split("=", 1) for kv in f[3:] if "=" in kv))
+        elif f[0] == "T" and len(f) == 7:
+            teile_.append(f)
+        else:
+            probleme.append(("liste_form", "Zeile des Verzeichnisses hat falsche Form", "|".join(f)))
+    for f in fremd_zeilen(texte["crates"] or ""):
+        if f[0] == "C" and len(f) == 6 and FREMD_SHA.match(f[5]):
+            crates.append(f)
+        else:
+            probleme.append(("liste_form", "Zeile der Crates hat falsche Form", "|".join(f)))
+    for f in fremd_zeilen(texte["quellen"] or ""):
+        if f[0] == "Q" and len(f) == 6 and f[1] and f[2].startswith("https://") and FREMD_SHA.match(f[3]) and f[4].isdigit():
+            quellen[f[1]] = f
+        else:
+            probleme.append(("quelle_form", "Zeile der Quellarchive hat falsche Form (Name, https-Adresse, sha256, Groesse)", "|".join(f)))
+    ordner = [(ziel, n, v, sha) for a, ziel, n, v, sha in fremde if a == "ordner"]
+    if ordner:
+        probleme += fremd_ordner_pruefen(rust, plattform, ordner)
+    fremd_programme = {n: (v, a) for a, _, n, v, _ in fremde if a in ("programm", "dienst", "ordner")}
+    fremd_texte = {n: ziel for a, ziel, n, _, _ in fremde if a == "lizenz"}
+    gebraucht = set()
+    for n, (fassung, _) in programme.items():
+        if n not in fremd_programme:
+            probleme.append(("verzeichnis_ohne_programm", "Verzeichnis nennt ein Programm ohne Zeile der Positivliste", n))
+    for art, ziel, n, fassung, _ in fremde:
+        if art not in ("programm", "dienst", "ordner"):
+            if art != "lizenz":
+                probleme.append(("form", "Quelle fremd: nur fuer die Arten programm, dienst und lizenz", f"{art} {ziel}"))
+            elif not ziel.startswith(FREMD_WURZEL):
+                probleme.append(("text_fehlt", f"Lizenztext liegt nicht unter {FREMD_WURZEL}", ziel))
+            continue
+        if n not in programme:
+            probleme.append(("ohne_verzeichnis", "Programm ohne Eintrag im Verzeichnis der Lizenzen", n))
+            continue
+        if programme[n][0] != fassung:
+            probleme.append(("ohne_verzeichnis", "Fassung der Positivliste weicht vom Verzeichnis ab", f"{n} {fassung} / {programme[n][0]}"))
+        eigene = [t for t in teile_ if t[1] == n]
+        if not eigene:
+            probleme.append(("verzeichnis_leer", "Programm hat keinen Teil im Verzeichnis", n))
+        # conditions of the weak copyleft class: unchanged, delivered as a separate file, notice of replacement, source archives
+        felder = programme[n][1]
+        fehlt = []
+        if felder.get("unveraendert") != "ja":
+            fehlt.append("unveraendert=ja")
+        if felder.get("getrennt") != "ja":
+            fehlt.append("getrennt=ja")
+        if felder.get("hinweis") not in ziele:
+            fehlt.append("hinweis=<Ziel in der Positivliste>")
+        namen_q = [q for q in felder.get("quellen", "").split(",") if q]
+        if not namen_q or any(q not in quellen for q in namen_q):
+            fehlt.append("quellen=<Namen in fremd-quellen.txt>")
+        for t in eigene:
+            try:
+                baum = spdx_lesen(t[4])
+            except ValueError:
+                probleme.append(("lizenz_ausdruck", "Lizenzausdruck ist kein SPDX-Ausdruck", f"{n}: {t[2]}: {t[4]}"))
+                gebraucht.update(x for x in t[5].split(",") if x)
+                continue
+            ok, befunde = spdx_urteil(baum, liste, not fehlt)
+            for code, name in sorted(set(befunde)):
+                if code == "schwach_bedingung":
+                    probleme.append((code, "LGPL und MPL nur fuer unveraenderte, getrennt gelieferte Laufzeit mit Hinweis und Quellen; es fehlt: " + ", ".join(fehlt), f"{n}: {t[2]}: {name}"))
+                else:
+                    probleme.append((code, {"lizenz_verboten": "Lizenz ist verboten (GPL, AGPL, LGPL-3.0)", "lizenz_offen": "Lizenz ist nicht entschieden",
+                                            "lizenz_unbekannt": "Lizenz steht nicht in der Liste"}[code], f"{n}: {t[2]}: {name}"))
+            namen_t = [x for x in t[5].split(",") if x]
+            ohne_text = all("ohne-text" in liste.get(b.lower(), (0, 0, set()))[2] for b in spdx_blaetter(baum))
+            if not namen_t or (namen_t == ["-"] and not ohne_text):
+                probleme.append(("text_fehlt", "Teil ohne Lizenztext (nur gemeinfreie Teile brauchen keinen)", f"{n}: {t[2]}"))
+            for x in namen_t:
+                if x == "-":
+                    continue
+                gebraucht.add(x)
+                if x not in fremd_texte:
+                    probleme.append(("text_fehlt", "Lizenztext hat keine Zeile fremd: der Art lizenz in der Positivliste", f"{n}: {t[2]}: {x}"))
+        namen_c = [c for c in crates if c[1] == n]
+        schluessel = [(c[2], c[3]) for c in namen_c]
+        for k in sorted({k for k in schluessel if schluessel.count(k) > 1}):
+            probleme.append(("crates_doppelt", "Crate doppelt im Verzeichnis", f"{n}: {k[0]} {k[1]}"))
+        for c in namen_c:
+            try:
+                baum = spdx_lesen(c[4])
+            except ValueError:
+                probleme.append(("lizenz_ausdruck", "Lizenzausdruck ist kein SPDX-Ausdruck", f"{n}: crate {c[2]} {c[3]}: {c[4]}"))
+                continue
+            ok, befunde = spdx_urteil(baum, liste, not fehlt, True)
+            for code, name in sorted(set(befunde)):
+                if code == "schwach_bedingung":
+                    grund = ("Klasse schwach bei einer Crate nur mit den Bedingungen des Programms; es fehlt: " + ", ".join(fehlt)) if fehlt else "LGPL bei einer Crate nicht erlaubt"
+                else:
+                    grund = {"lizenz_verboten": "Lizenz ist verboten (GPL, AGPL, LGPL-3.0)", "lizenz_offen": "Lizenz ist nicht entschieden",
+                             "lizenz_unbekannt": "Lizenz steht nicht in der Liste"}[code]
+                probleme.append((code, grund, f"{n}: crate {c[2]} {c[3]}: {name}"))
+            if ok and not spdx_urteil(baum, liste, False, True)[0]:
+                # the crate is allowed only as weak copyleft: its source archive `<crate>-<version>.crate` stands beside the package
+                qn = f"{c[2]}-{c[3]}.crate"
+                if qn not in quellen or qn not in namen_q:
+                    probleme.append(("quelle_fehlt", "Crate unter schwachem Copyleft ohne Quellarchiv in fremd-quellen.txt und in quellen= des Programms", f"{n}: {qn}"))
+                elif quellen[qn][3] != c[5]:
+                    probleme.append(("quelle_sha", "sha256 des Quellarchivs weicht von der Crate im Verzeichnis ab", f"{n}: {qn}"))
+        if namen_c:
+            sammel = felder.get("crates")
+            if sammel not in fremd_texte:
+                probleme.append(("text_fehlt", "Crates ohne gesammelten Lizenztext (crates=<Name>) in der Positivliste", f"{n}: {sammel}"))
+            else:
+                gebraucht.add(sammel)
+        if felder.get("hinweis") in ziele:
+            gebraucht.update(nm for nm, zl in fremd_texte.items() if zl == felder["hinweis"])
+    for c in crates:
+        if c[1] not in programme:
+            probleme.append(("verzeichnis_ohne_programm", "Crate nennt ein Programm ohne Eintrag im Verzeichnis", f"{c[1]}: {c[2]}"))
+    for t in teile_:
+        if t[1] not in programme:
+            probleme.append(("verzeichnis_ohne_programm", "Teil nennt ein Programm ohne Eintrag im Verzeichnis", f"{t[1]}: {t[2]}"))
+    for n in sorted(set(fremd_texte) - gebraucht):
+        probleme.append(("text_unbenutzt", "Lizenztext gehoert zu keinem Teil des Verzeichnisses", n))
+    return probleme
+
+
+def befehl_fremd(a):
+    probleme = fremd_pruefen(a.rust, a.plattform)
+    if probleme:
+        sys.stderr.write(f"paket.fremd_{probleme[0][0]}: {probleme[0][1]}\n")
+        for code, grund, detail in probleme[:40]:
+            sys.stderr.write(f"  {code}: {grund}: {detail}\n")
+        if len(probleme) > 40:
+            sys.stderr.write(f"  ... und {len(probleme) - 40} weitere\n")
+        return 65
+    print("fremd: gruen")
+    return 0
+
+
 def main():
     p = argparse.ArgumentParser()
     s = p.add_subparsers(dest="cmd", required=True)
+    fr = s.add_parser("fremd")
+    fr.add_argument("--rust", required=True)
+    fr.add_argument("--plattform", default="windows-x64")
     c = s.add_parser("crates")
     c.add_argument("--rust", required=True)
     sc = s.add_parser("statisch")
@@ -433,6 +857,8 @@ def main():
     if a.cmd == "version":
         print(deb_version(a.version, a.geruest))
         return 0
+    if a.cmd == "fremd":
+        return befehl_fremd(a)
     if a.cmd == "statisch":
         return befehl_statisch(a)
     return befehl_crates(a) if a.cmd == "crates" else befehl_stufen(a)

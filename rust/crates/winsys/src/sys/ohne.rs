@@ -6,7 +6,12 @@ use std::net::{SocketAddr, TcpListener};
 use std::path::Path;
 use std::time::Instant;
 
-use crate::{Art, Fehler, Sid};
+use crate::{Art, Fehler, Kernabbildfehler, Sid};
+
+/// No Windows Error Reporting to exclude from: the step refuses (fail closed).
+pub(crate) fn kernabbild_abschirmen() -> Result<(), Kernabbildfehler> {
+    Err(Kernabbildfehler::WerAusschluss)
+}
 
 pub(crate) fn eigene_sid() -> Result<Sid, Fehler> {
     Err(Fehler::System)

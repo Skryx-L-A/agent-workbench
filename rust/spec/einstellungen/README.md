@@ -505,7 +505,7 @@ Abschnitt 15.1, `sitzung.effort`) und steht nicht in dieser Datei.
 |---|---|---|
 | `effort` | Objekt, geschlossen, nur der Schlüssel `grenzen` | Grenzen der Admins |
 | `effort.grenzen` | Liste, Pflicht im Block, 0 bis 64 Einträge | je Eintrag eine Grenze |
-| Eintrag `harness` | Kennung, Pflicht, aus der Harness-Tabelle von Vertrag 1 (`claude`, `copilot`, `pi`) | für welchen Harness |
+| Eintrag `harness` | Kennung, Pflicht, aus der Harness-Tabelle von Vertrag 1 (`claude`, `copilot`, `pi`, `opencode`; dieselbe Liste wie das Schema, Definition `effort_grenze`, und die Werte-Tabelle unten; Entscheid des Orchestrators, 01.12.2026, Fund 7 der Prüfrunde vom 01.12.2026; alt: „(`claude`, `copilot`, `pi`)“) | für welchen Harness |
 | Eintrag `klasse` | Kennung, optional, aus `klassen` | gilt nur für Routen dieser Klasse; fehlt sie, für jede Klasse |
 | Eintrag `modell` | Text nach der Regel von `modell` (Vertrag 1), optional | gilt nur für dieses Modell im Start; fehlt es, für jedes |
 | Eintrag `erlaubt` | Liste, Pflicht, 1 bis 7 Werte ohne Doppel | die erlaubten Werte; jeder muss ein Wert des Harness sein |
@@ -554,7 +554,7 @@ ausdrücklich“).
   `erlaubt` fehlt), `einst.typ_falsch` (6), `einst.anzahl` (8, `erlaubt` leer oder mit mehr als 7 Werten, mehr als 64 Einträge),
   `einst.kennung_form` (9, `harness` oder `klasse`), `einst.kennung_doppelt` (10, ein Wert zweimal, oder zwei Einträge mit demselben
   `harness`, derselben `klasse` und demselben `modell`), `einst.klasse_unbekannt` (12) und `einst.modell_form` (23).
-- Neu stehen nach allen anderen Stufen: 35 `einst.effort_harness` (ein `harness` steht nicht in der Harness-Tabelle) und 36
+- Neu stehen nach allen anderen Stufen: 35 `einst.effort_harness` (ein `harness` steht nicht in der Harness-Tabelle von Vertrag 1, also keiner von `claude`, `copilot`, `pi`, `opencode`; Fälle `effort-harness-unbekannt` und `gueltig-effort-opencode`) und 36
   `einst.effort_wert` (ein Wert in `erlaubt` ist kein Wert dieses Harness).
 - Wer den Block schreibt: Die Admins setzen `effort.grenzen` als Einstellung im Lauf auf der Ebene der Firma
   (`rust/spec/regelebenen/README.md`, Abschnitt 15). Der Lader der Ebenen übernimmt den Wert unverändert in diese Datei. Bis er gebaut

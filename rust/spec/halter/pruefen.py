@@ -9,7 +9,9 @@ Stufe 7a gegen den offenen Strom der Lage, das Schema (Stufen 8 bis 12 als Grupp
 die Lage des Falls (mit Pfadprüfung und Teilbaum-Regeln aus dem Nachtrag B05), einschließlich
 Ed25519-Signatur, digest, Frist und Einmal-Kennung des Scheins. Fälle der Form `konfig` (Abschnitt 2.3a, Nachtrag Rolle
 aus der Gruppe): strenges Lesen, Größe, `$defs/konfig`, eigene uid in `konten` und die Regeln der Rollengruppen gegen
-`/etc/group` und `/etc/passwd` der `umgebung`. Welcher Code innerhalb der Schema-Stufen
+`/etc/group` und `/etc/passwd` der `umgebung`. Nachtrag Halter unter Windows: dieselben Prüfungen für `faelle-ausstehend/`,
+dort `halter.json` unter Windows (`$defs/konfig_windows`, Teilzahlen der SIDs, Dienstnamen gegen `umgebung.dienste`),
+`anmeldung.uebergeben` und die Vertreter-Regel mit `konto` (Stufen 7, 13 und 15a). Welcher Code innerhalb der Schema-Stufen
 fällt, die Ausführung (Stufen 28 bis 31 mit 28a) und alles an Pipe, Socket und Strom sind erst mit dem Bau prüfbar.
 """
 import base64
@@ -28,8 +30,11 @@ SCHEMA_DATEI = HIER / "halter.schema.json"
 ROLLEN = {
     "hub": {"schluessel.vorhanden", "mcp.aufruf"},
     "bruecke": {"schluessel.vorhanden", "modell.aufruf", "modell.strom", "strom.teil", "strom.ende", "modell.suche"},
-    "oberflaeche": {"schluessel.vorhanden", "schluessel.setzen", "schluessel.loeschen"},
+    "oberflaeche": {"schluessel.vorhanden", "schluessel.setzen", "schluessel.loeschen", "anmeldung.uebergeben"},
 }
+# Ops, an denen der Vertreter der Rolle bruecke unter Windows `konto` nennt (Abschnitt 2.1, Nachtrag Halter unter Windows)
+VERTRETER_OPS = {"schluessel.vorhanden", "modell.aufruf", "modell.strom", "modell.suche"}
+ABLAGE_WERT_MAX = 12288
 OPS = set().union(*ROLLEN.values())
 SCHEMA_CODES = {"halter.schluessel_unbekannt", "halter.schluessel_fehlt", "halter.typ_falsch", "halter.wert_form",
                 "halter.kopf_verboten"}
@@ -111,9 +116,29 @@ def modell_geheimnis(lage, name, konto):
     return geheimnis(lage, name, None if name.startswith("modell.") else konto)
 
 
+def ist_vertreter_bruecke(lage):
+    """Brücke als Vertreter (Windows, Abschnitt 2.1): Rolle bruecke mit Vertreter-Kennzeichen."""
+    return lage["aufrufer"]["rolle"] == "bruecke" and lage["aufrufer"].get("vertreter", False)
+
+
+def vertreter_konto(a, lage):
+    """Stufe 15a: das genannte Konto, wenn es in konten steht, sonst None (halter.vertreter)."""
+    konto = a.get("konto")
+    if konto is None or konto not in lage["konfig"].get("konten", []):
+        return None
+    return konto
+
+
 def nach_schema(a, lage):
-    """Stufen 13 bis 27 für eine schemagültige Anfrage."""
+    """Stufen 11 (Wert der Übergabe) und 13 bis 27 für eine schemagültige Anfrage."""
     op, konfig, konto = a["op"], lage["konfig"], lage["aufrufer"]["konto"]
+    vertreter = ist_vertreter_bruecke(lage) and op in VERTRETER_OPS
+    if op == "anmeldung.uebergeben":
+        # Stufe 11: der dekodierte Wert hat die Form einer Datei der Ablage ohne LF; Stufe 13: nur die Art anmeldung
+        wert = base64.b64decode(a["wert_b64"])
+        if not 1 <= len(wert) <= ABLAGE_WERT_MAX or any(b < 0x21 or b > 0x7e for b in wert):
+            return "halter.wert_form"
+        return None if a["name"].startswith("anmeldung.") else "halter.bereich"
     if op in ("schluessel.setzen", "schluessel.loeschen"):
         if a["name"].startswith("modell."):
             return "halter.bereich"
@@ -122,6 +147,8 @@ def nach_schema(a, lage):
         # nach ziel (Nachtrag 25.11.2026): das Ziel muss in halter.json stehen; ohne Geheimnis ist die Antwort false
         if "ziel" in a and a["ziel"] not in konfig["ziele"]:
             return "halter.ziel_unbekannt"
+        if vertreter and vertreter_konto(a, lage) is None:
+            return "halter.vertreter"
         return None
     if op in ("strom.teil", "strom.ende"):
         return None
@@ -133,6 +160,11 @@ def nach_schema(a, lage):
             methode = a["methode"] if op == "modell.aufruf" else "GET"
             if pfad_unsicher(a["pfad"]) or not any(regel_passt(r, methode, a["pfad"]) for r in ziel["pfade"]):
                 return "halter.pfad_verboten"
+        if vertreter:
+            # Stufe 15a: der Vertreter nennt ein Konto aus konten; es gilt in den Stufen 16 und 17 als Konto des Aufrufers
+            konto = vertreter_konto(a, lage)
+            if konto is None:
+                return "halter.vertreter"
         return None if modell_geheimnis(lage, ziel["schluessel"], konto) else "halter.kein_schluessel"
     server = konfig["server"].get(a["server"])
     if server is None:
@@ -219,9 +251,61 @@ def konfig_referenz(fall, roh, pruefer):
     return None
 
 
+EIGENER_DIENST = "NT SERVICE\\wb-halter"
+TEILZAHL_MAX = 4294967295
+
+
+def dienstnamen(k, umgebung):
+    """Abschnitt 2.2a, Dienstnamen beim Start: None, wenn alle fünf Regeln halten, sonst der Text der verletzten Regel.
+    `umgebung.dienste` nennt, was winsys::konto_sid auf dem Rechner auflöst."""
+    dienste = umgebung["dienste"]
+    eigen = dienste.get(EIGENER_DIENST)
+    sids = set()
+    for rolle, name in k["rollen"].items():
+        sid = dienste.get(name)
+        if sid is None:
+            return f"{rolle}: nicht aufloesbar"
+        if not sid.startswith("S-1-5-80-"):
+            return f"{rolle}: kein virtuelles Dienstkonto"
+        if sid in sids:
+            return f"{rolle}: SID doppelt"
+        sids.add(sid)
+        if sid == eigen:
+            return f"{rolle}: eigenes Dienstkonto"
+        if sid in k["konten"]:
+            return f"{rolle}: SID in konten"
+    return None
+
+
+def konfig_windows_referenz(fall, roh, pruefer):
+    """Fall der Form `konfig` unter Windows (Abschnitt 2.2a): None für gültig, 'halter.konfig' für Exit 78, 'BAU' ohne jsonschema."""
+    if len(roh) > KONFIG_GRENZE:
+        return "halter.konfig"
+    try:
+        k = w.streng_lesen(roh)
+    except (ValueError, UnicodeDecodeError):
+        return "halter.konfig"
+    if pruefer is None:
+        return "BAU"
+    if not pruefer["konfig_windows"].is_valid(k):
+        return "halter.konfig"
+    if any(int(t) > TEILZAHL_MAX for sid in k["konten"] for t in sid.split("-")[3:]):
+        return "halter.konfig"
+    if dienstnamen(k, fall["umgebung"]) is not None:
+        return "halter.konfig"
+    for ziel in k["ziele"].values():
+        for regel in ziel.get("erststart_antwortform", []):
+            methode, pfad = regel.split(" ", 1)
+            if not any(regel_passt(r, methode, pfad) for r in ziel["pfade"]):
+                return "halter.konfig"
+    return None
+
+
 def referenz(fall, roh, pruefer):
     """Code nach der Prüfreihenfolge, 'SCHEMA' für die Stufen 8 bis 12, 'BAU' wenn nicht prüfbar, None für gültig."""
     if fall["form"] == "konfig":
+        if fall["umgebung"].get("plattform") == "windows":
+            return konfig_windows_referenz(fall, roh, pruefer)
         return konfig_referenz(fall, roh, pruefer)
     if len(roh) > GRENZE:
         return "halter.zu_gross"
@@ -250,6 +334,9 @@ def referenz(fall, roh, pruefer):
         return "halter.rolle"
     if obj["op"] == "schluessel.vorhanden" and "ziel" in obj and lage["aufrufer"]["rolle"] != "bruecke":
         return "halter.rolle"
+    # Stufe 7 (Nachtrag Halter unter Windows): konto sendet nur der Vertreter der Rolle bruecke
+    if "konto" in obj and not ist_vertreter_bruecke(lage):
+        return "halter.rolle"
     offen = lage.get("strom")
     if obj["op"] in ("strom.teil", "strom.ende"):
         if offen is None or obj.get("id") != offen:
@@ -270,34 +357,37 @@ def main():
         schema = json.loads(SCHEMA_DATEI.read_text(encoding="utf-8"))
         jsonschema.Draft202012Validator.check_schema(schema)
         pruefer = {form: jsonschema.Draft202012Validator(dict(schema, **{"$ref": f"#/$defs/{form}"}))
-                   for form in ("anfrage", "antwort", "konfig")}
+                   for form in ("anfrage", "antwort", "konfig", "konfig_windows")}
     except ImportError:
         pruefer = None
-    fehler, nur_bau, zahl = [], [], 0
-    faelle = {p.name for p in (HIER / "faelle").glob("*.json")}
-    erwartet = {p.name for p in (HIER / "erwartet").glob("*.json")}
-    for name in sorted(faelle ^ erwartet):
-        fehler.append(f"{name}: ohne Gegenstück")
+    fehler, nur_bau, zahlen = [], [], {}
     codes = {}
-    for name in sorted(faelle & erwartet):
-        zahl += 1
-        fall = json.loads((HIER / "faelle" / name).read_text(encoding="utf-8"))
-        erw = json.loads((HIER / "erwartet" / name).read_text(encoding="utf-8"))
-        soll = None if erw["gueltig"] else erw["code"]
-        if soll is not None:
-            codes[soll] = codes.get(soll, 0) + 1
-        ist = referenz(fall, rohbytes(fall), pruefer)
-        if ist == "BAU":
-            nur_bau.append(f"{name} ({soll})")
-        elif ist == "SCHEMA":
-            if soll not in SCHEMA_CODES:
-                fehler.append(f"{name}: Schema lehnt ab, erwartet {soll}")
-            else:
-                nur_bau.append(f"{name}: welcher Schema-Code ({soll})")
-        elif ist != soll:
-            fehler.append(f"{name}: Referenz {ist}, erwartet {soll}")
-    print(f"{zahl} Fälle, {len(fehler)} Fehler, {len(codes)} Codes, Schema "
-          f"{'geprüft' if pruefer else 'NICHT geprüft (jsonschema fehlt)'}")
+    # faelle/ liest auch der Bau; faelle-ausstehend/ gilt für Teile, die noch nicht gebaut sind (Abschnitt 12)
+    for f_ordner, e_ordner in (("faelle", "erwartet"), ("faelle-ausstehend", "erwartet-ausstehend")):
+        faelle = {p.name for p in (HIER / f_ordner).glob("*.json")}
+        erwartet = {p.name for p in (HIER / e_ordner).glob("*.json")}
+        for name in sorted(faelle ^ erwartet):
+            fehler.append(f"{f_ordner}/{name}: ohne Gegenstück")
+        zahlen[f_ordner] = 0
+        for name in sorted(faelle & erwartet):
+            zahlen[f_ordner] += 1
+            fall = json.loads((HIER / f_ordner / name).read_text(encoding="utf-8"))
+            erw = json.loads((HIER / e_ordner / name).read_text(encoding="utf-8"))
+            soll = None if erw["gueltig"] else erw["code"]
+            if soll is not None:
+                codes[soll] = codes.get(soll, 0) + 1
+            ist = referenz(fall, rohbytes(fall), pruefer)
+            if ist == "BAU":
+                nur_bau.append(f"{f_ordner}/{name} ({soll})")
+            elif ist == "SCHEMA":
+                if soll not in SCHEMA_CODES:
+                    fehler.append(f"{f_ordner}/{name}: Schema lehnt ab, erwartet {soll}")
+                else:
+                    nur_bau.append(f"{f_ordner}/{name}: welcher Schema-Code ({soll})")
+            elif ist != soll:
+                fehler.append(f"{f_ordner}/{name}: Referenz {ist}, erwartet {soll}")
+    print(f"{zahlen['faelle']} Fälle, {zahlen['faelle-ausstehend']} ausstehende Fälle, {len(fehler)} Fehler, {len(codes)} Codes, "
+          f"Schema {'geprüft' if pruefer else 'NICHT geprüft (jsonschema fehlt)'}")
     for zeile in nur_bau:
         print(f"  erst mit dem Bau prüfbar: {zeile}")
     for zeile in fehler:

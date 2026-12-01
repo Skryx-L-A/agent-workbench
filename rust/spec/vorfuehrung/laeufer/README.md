@@ -616,7 +616,7 @@ Organisationskontos. alt: „`start.cloud` hat `modell` `gpt-6-luna` und kein Fe
   steht für den Halter. Ihr erster Eintrag ist `nein`,
   der zweite `attrappe-liste` mit `ja`. Die Attrappe der Brücke nimmt Fassung 2 an und schreibt `modell` und `effort` in die Startdatei
   der Sitzung.
-- **Tests:** `test_modellwahl.py` (alle 95 Fälle des Vertrags, Dateiregeln mit Temp-Ordnern, Namensregel und Ziel der Route Fall für
+- **Tests:** `test_modellwahl.py` (alle 100 Fälle des Vertrags, Dateiregeln mit Temp-Ordnern, Namensregel und Ziel der Route Fall für
   Fall wie die Rust-Tests `the_name_of_a_target_in_a_file_name`, `the_list_of_the_target_of_the_route` und
   `the_targets_of_the_route_copilot_of_the_package`, Wahl, Lage 4 nie, strenges JSON),
   `test_modellwahl_lauf.py` (Lagen 1, 2, 3 und 5 ganz durch `drehbuch.py probelauf`).

@@ -1,0 +1,53 @@
+Hinweis zu bun.exe (Bun 1.4.4): Lizenzen, Quellen und Austausch
+================================================================
+
+Was das ist
+
+  Die Datei lib\bun\bun.exe ist die unveraenderte Laufzeit Bun 1.4.4 des Projekts oven-sh/bun
+  (https://github.com/oven-sh/bun). Sie liegt als eigene Datei im Paket und dient nur dem
+  Agenten pi. Werkbank aendert diese Datei nicht und bindet sie in kein eigenes Programm ein.
+  Die Datei ist nicht von Werkbank gebaut; sie stammt aus dem Archiv bun-windows-x64.zip
+  der Veroeffentlichung bun-v1.4.4.
+
+Lizenzen
+
+  Bun selbst steht unter der MIT-Lizenz. Bun enthaelt statisch gebunden unter anderem
+  JavaScriptCore und WebCore aus WebKit (GNU Library General Public License, Version 2,
+  oder spaeter) und tinycc (GNU Lesser General Public License, Version 2.1, oder spaeter).
+  Dazu kommen weitere Bibliotheken unter freizuegigen Lizenzen (MIT, BSD, ISC, Zlib,
+  Apache 2.0, Unicode-3.0) und Teile unter der Mozilla Public License 2.0 (die Wurzelzertifikate
+  in certdata.txt und die Rust-Crates cssparser, cssparser-macros, dtoa-short und selectors).
+  Alle Lizenztexte stehen im Ordner lizenzen\bun\ dieses Pakets.
+  Das Verzeichnis jedes Teils mit Lizenz und Quelle steht im Vertrag des Pakets.
+
+Quellen (Angebot nach LGPL und MPL)
+
+  Die Quellen liegen als Archive im Ordner quellen\ neben der MSI-Datei:
+
+    bun-1.4.4-source.tar.gz         Quellen von Bun 1.4.4
+    webkit-d6375c72-source.tar.gz   Quellen von WebKit (Stand d6375c72affe0f70222cdcb45012b10f0bf3a9d5)
+    tinycc-05f0fafa-source.tar.gz   Quellen von tinycc (Stand 05f0fafaa3be31e31d7b4b5c17dc60f62c991171)
+    certdata-bun-1.4.4.txt          certdata.txt der Wurzelzertifikate, Stand von Bun 1.4.4 (MPL-2.0)
+    cssparser-0.36.0.crate          Quellen der Crate cssparser (MPL-2.0)
+    cssparser-macros-0.6.1.crate    Quellen der Crate cssparser-macros (MPL-2.0)
+    dtoa-short-0.3.5.crate          Quellen der Crate dtoa-short (MPL-2.0)
+    selectors-0.33.0.crate          Quellen der Crate selectors (MPL-2.0)
+
+  Die Pruefsummen (sha256) dieser Archive stehen im Vertrag des Pakets. Wer die Archive
+  nicht neben der MSI-Datei findet, bekommt sie von der Stelle, die das Paket geliefert hat.
+
+So wird bun.exe ersetzt
+
+  bun.exe ist ersetzbar. Wer Bun veraendern oder neu binden will, geht so vor:
+
+  1. Die Quellen aus dem Ordner quellen\ entpacken (oder die Stellen aus LICENSE.md von Bun
+     verwenden: git clone https://github.com/oven-sh/WebKit vendor/WebKit, dann
+     "bun sync-webkit-source", dann "bun run build:local"). Das uebersetzt JavaScriptCore und
+     die Anbindungen von Bun und erzeugt eine neue bun.exe.
+  2. Als Administrator die Datei %ProgramFiles%\Werkbank\lib\bun\bun.exe durch die neue Datei
+     ersetzen. Die Datei muss denselben Pfad und Namen behalten.
+  3. Eine ersetzte Datei weicht vom Manifest des Pakets ab. Der Pruefbefehl meldet das fuer
+     diese Datei als abweichende Pruefsumme. Das ist der beabsichtigte Schutz des Pakets
+     gegen unbemerkte Veraenderung; er verbietet das Ersetzen nicht.
+
+  Dieser Hinweis ist kein Rechtsgutachten.

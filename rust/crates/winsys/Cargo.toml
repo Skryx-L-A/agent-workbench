@@ -1,7 +1,7 @@
 [package]
 name = "winsys"
 version = "0.1.0"
-description = "Windows forms of the checks of the starter (contract windows-einschluss, contract 1 steps 2, 5a, 5d): own access lists on an open handle, the canonical path, an AF_UNIX client, the client of the control pipe, the AppContainer profile and its grants, and the job of the helper processes. Elsewhere every function returns a fixed error."
+description = "Windows forms of the checks of the starter (contract windows-einschluss, contract 1 steps 2, 5a, 5d): own access lists on an open handle, the canonical path, an AF_UNIX client, the client of the control pipe, the AppContainer profile and its grants, the job of the helper processes and the core image step (exclusion from Windows Error Reporting, key LocalDumps). Elsewhere every function returns a fixed error."
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
@@ -31,7 +31,9 @@ windows-sys = { version = "=0.61.2", features = [
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_IO",
     "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
     "Win32_System_Pipes",
+    "Win32_System_Registry",
     "Win32_System_RemoteDesktop",
     "Win32_System_StationsAndDesktops",
     "Win32_System_Threading",

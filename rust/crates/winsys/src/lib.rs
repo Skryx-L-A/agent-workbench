@@ -21,6 +21,9 @@
 //! - [`tcp_hoerer_exklusiv`]: a TCP listener on loopback with `SO_EXCLUSIVEADDRUSE` (the session ports of the forwarders).
 //! - [`im_job_starten`] and [`HilfsJob`]: a helper process in a job of its own with `KILL_ON_JOB_CLOSE`.
 //!
+//! Part C, the core image step of a program that holds a secret (contract windows-einschluss, point "Kernabbild unter Windows"):
+//! - [`kernabbild_abschirmen`] with the reasons of [`Kernabbildfehler`], the same codes as in `wb-dienst` and `wb-bruecke`.
+//!
 //! Every function is built on every system. Outside Windows each one returns [`Fehler::System`] (fail closed); the types whose
 //! values only Windows makes have no value there. The checks that need no Win32 (reading an access list, the form of a path,
 //! the comparison "not redirected") are pure functions outside `sys` and are tested on every system. Every `unsafe` of the
@@ -36,6 +39,8 @@ mod fehler;
 mod freigabe;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod job;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod kernabbild;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod liste;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -60,12 +65,29 @@ use std::process::Command;
 use std::time::Duration;
 
 pub use fehler::Fehler;
+pub use kernabbild::{
+    DUMPCOUNT, KERNABBILD_EXIT, Kernabbildfehler, LOCALDUMPS, localdumps_schluessel,
+};
 pub use liste::Art;
 pub use name::{appcontainer_name, ordner_schluessel};
 pub use pfad::windows_pfad;
 pub use sid::Sid;
 pub use sys::{HilfsJob, UnixKlient};
 pub use zeile::{PLATTFORM_KONTO, STEUER_PIPE, ZEILE_MAX};
+
+/// The core image step of a program that holds a secret (contract windows-einschluss, point "Kernabbild unter Windows", promise
+/// W15; decision of the orchestrator E5, 01.12.2026). First `WerAddExcludedApplication(<file name of the own program>, FALSE)`: the
+/// key of the person, no administrator; `wer.dll` comes from `System32` only. Then it reads
+/// `HKLM\` [`LOCALDUMPS`] `<file name of the own program>`: the value [`DUMPCOUNT`] must be `REG_DWORD` 0 (the installer sets the
+/// key). Nothing is written to `HKEY_LOCAL_MACHINE`. The caller ends its start with [`KERNABBILD_EXIT`] on an error, before it reads
+/// any secret.
+///
+/// # Errors
+/// [`Kernabbildfehler::WerAusschluss`] outside Windows and when the exclusion fails; [`Kernabbildfehler::LocaldumpsFehlt`],
+/// [`Kernabbildfehler::LocaldumpsTyp`] or [`Kernabbildfehler::LocaldumpsWert`] for the key.
+pub fn kernabbild_abschirmen() -> Result<(), Kernabbildfehler> {
+    sys::kernabbild_abschirmen()
+}
 
 /// The SID of the account `konto` on this machine (`LookupAccountNameW`), such as [`PLATTFORM_KONTO`].
 ///
@@ -415,6 +437,10 @@ mod tests {
         let pfad = Path::new(r"C:\Users\beispiel\x");
         let datei = File::open(std::env::current_exe().expect("own program")).expect("open");
         assert_eq!(eigene_sid(), Err(Fehler::System));
+        assert_eq!(
+            kernabbild_abschirmen(),
+            Err(Kernabbildfehler::WerAusschluss)
+        );
         assert_eq!(
             eigen_oeffnen(pfad, Art::Datei, true).err(),
             Some(Fehler::System)

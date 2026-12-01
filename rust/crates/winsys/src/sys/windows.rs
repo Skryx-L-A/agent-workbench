@@ -23,9 +23,9 @@ use windows_sys::Win32::Foundation::{
     CompareObjectHandles, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_BROKEN_PIPE,
     ERROR_FILE_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_HANDLE,
     ERROR_IO_PENDING, ERROR_MORE_DATA, ERROR_NO_DATA, ERROR_NOT_FOUND, ERROR_PATH_NOT_FOUND,
-    ERROR_PIPE_BUSY, ERROR_PIPE_NOT_CONNECTED, ERROR_UNTRUSTED_MOUNT_POINT, GENERIC_READ,
-    GENERIC_WRITE, GetLastError, HANDLE, INVALID_HANDLE_VALUE, LocalFree, WAIT_ABANDONED,
-    WAIT_OBJECT_0, WAIT_TIMEOUT,
+    ERROR_PIPE_BUSY, ERROR_PIPE_NOT_CONNECTED, ERROR_UNTRUSTED_MOUNT_POINT, FreeLibrary,
+    GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE, INVALID_HANDLE_VALUE, LocalFree,
+    WAIT_ABANDONED, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows_sys::Win32::Globalization::{CSTR_EQUAL, CompareStringOrdinal};
 use windows_sys::Win32::Networking::WinSock::{
@@ -67,7 +67,13 @@ use windows_sys::Win32::System::JobObjects::{
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
     QueryInformationJobObject, SetInformationJobObject,
 };
+use windows_sys::Win32::System::LibraryLoader::{
+    GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
+};
 use windows_sys::Win32::System::Pipes::WaitNamedPipeW;
+use windows_sys::Win32::System::Registry::{
+    HKEY_LOCAL_MACHINE, REG_DWORD, RRF_RT_ANY, RegGetValueW,
+};
 use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows_sys::Win32::System::StationsAndDesktops::{
     CloseDesktop, CloseWindowStation, DESKTOP_READOBJECTS, DESKTOP_WRITEOBJECTS,
@@ -81,6 +87,7 @@ use windows_sys::Win32::System::Threading::{
 };
 
 use crate::freigabe::{self, Freigabe};
+use crate::kernabbild::{self, Kernabbildfehler};
 use crate::liste::{self, Art, Sicherheit};
 use crate::{Fehler, Sid};
 use crate::{job, name, pfad, sperre, zeile, zeit};
@@ -1595,6 +1602,93 @@ pub(crate) fn im_job_starten(befehl: &mut Command) -> Result<HilfsJob, Fehler> {
     }
 }
 
+// ---- Core image (contract windows-einschluss, point "Kernabbild unter Windows") --------------------------------------------
+
+/// `WerAddExcludedApplication` of `wer.dll`: the name of the program and whether for all users (`HRESULT`, 0 or more is success).
+type WerAusschluss = unsafe extern "system" fn(*const u16, i32) -> i32;
+
+/// The file name of the own program (such as `modellweg.exe`); `None` when it cannot be read or is no UTF-8.
+fn eigener_dateiname() -> Option<String> {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().and_then(|n| n.to_str()).map(str::to_owned))
+}
+
+/// `WerAddExcludedApplication(<file name of the own program>, FALSE)` (the key of the person, no administrator); `false` when the
+/// name, the library, the function or the call fails. `wer.dll` and its dependencies come from `System32` only.
+fn wer_ausschliessen() -> bool {
+    let Some(name) = eigener_dateiname().and_then(|n| breit(&n).ok()) else {
+        return false;
+    };
+    let Ok(bibliothek) = breit("wer.dll") else {
+        return false;
+    };
+    // SAFETY: `bibliothek` ends with NUL and lives for the call; `LOAD_LIBRARY_SEARCH_SYSTEM32` loads `wer.dll` and its dependencies
+    // from `System32` only; no file handle is given.
+    let modul = unsafe {
+        LoadLibraryExW(
+            bibliothek.as_ptr(),
+            ptr::null_mut(),
+            LOAD_LIBRARY_SEARCH_SYSTEM32,
+        )
+    };
+    if modul.is_null() {
+        return false;
+    }
+    // SAFETY: `modul` is the library loaded above; the name of the export is a text with NUL that lives for the call.
+    let adresse = unsafe { GetProcAddress(modul, c"WerAddExcludedApplication".as_ptr().cast()) };
+    let ok = adresse.is_some_and(|f| {
+        // SAFETY: the export `WerAddExcludedApplication` has the signature of `wer.h`, `HRESULT (PCWSTR, BOOL)`; it is called once
+        // while the library is loaded, with `name` ending with NUL and living for the call.
+        unsafe {
+            let aufruf =
+                std::mem::transmute::<unsafe extern "system" fn() -> isize, WerAusschluss>(f);
+            aufruf(name.as_ptr(), 0) >= 0
+        }
+    });
+    // SAFETY: `modul` was loaded above and is freed once; no address of it is used after this line.
+    unsafe { FreeLibrary(modul) };
+    ok
+}
+
+/// The value `DumpCount` of `HKLM\...\LocalDumps\<file name of the own program>`: its type and at most 16 of its bytes, or the
+/// Win32 error (a missing key or value is `ERROR_FILE_NOT_FOUND`; a name that cannot be read is `ERROR_FILE_NOT_FOUND` too).
+/// Reading needs no administrator.
+fn localdumps_lesen() -> Result<(u32, Vec<u8>), u32> {
+    let programm = eigener_dateiname().ok_or(ERROR_FILE_NOT_FOUND)?;
+    let unter =
+        breit(&kernabbild::localdumps_schluessel(&programm)).map_err(|_| ERROR_FILE_NOT_FOUND)?;
+    let wert = breit(kernabbild::DUMPCOUNT).map_err(|_| ERROR_FILE_NOT_FOUND)?;
+    let mut typ: u32 = 0;
+    let mut daten = [0_u8; 16];
+    let mut laenge = u32::try_from(daten.len()).unwrap_or(0);
+    // SAFETY: the predefined key `HKEY_LOCAL_MACHINE`; both texts end with NUL and live for the call; `daten` holds `laenge` bytes
+    // and the out values live for the call.
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            unter.as_ptr(),
+            wert.as_ptr(),
+            RRF_RT_ANY,
+            &raw mut typ,
+            daten.as_mut_ptr().cast(),
+            &raw mut laenge,
+        )
+    };
+    if rc != 0 {
+        return Err(rc);
+    }
+    let n = usize::try_from(laenge).unwrap_or(0).min(daten.len());
+    Ok((typ, daten[..n].to_vec()))
+}
+
+// The type of the pure decision is the type of the system.
+const _: () = assert!(kernabbild::REG_DWORD == REG_DWORD);
+
+pub(crate) fn kernabbild_abschirmen() -> Result<(), Kernabbildfehler> {
+    kernabbild::schritt(wer_ausschliessen(), localdumps_lesen)
+}
+
 // ---- Tests (Windows only; they run in the Windows VM) --------------------------------------------------------------------------
 
 #[cfg(test)]
@@ -1645,6 +1739,24 @@ mod tests {
             .status()
             .expect("mklink");
         assert!(st.success(), "mklink /J");
+    }
+
+    /// The core image step: the exclusion from Windows Error Reporting succeeds as a standard user (the key of the person), and the
+    /// key of this test program is read without an administrator. Whether the key exists depends on the machine, so the step ends
+    /// either ready or with a reason of the key, never with `kernabbild.wer_ausschluss`. The start of `modellweg.exe` with and
+    /// without the key is the VM test of that crate.
+    #[test]
+    #[allow(clippy::print_stderr)]
+    fn kernabbild_ausschluss_gelingt_und_der_schluessel_wird_gelesen() {
+        assert!(wer_ausschliessen(), "the call succeeds as a standard user");
+        let gelesen = localdumps_lesen();
+        eprintln!("winsys: GEMESSEN localdumps={gelesen:?}");
+        if let Err(rc) = gelesen {
+            assert_eq!(rc, ERROR_FILE_NOT_FOUND, "a missing key, no other error");
+        }
+        let urteil = kernabbild_abschirmen();
+        assert_ne!(urteil, Err(Kernabbildfehler::WerAusschluss));
+        assert_eq!(urteil, kernabbild::dumpcount_urteil(localdumps_lesen()));
     }
 
     /// The own SID is a user SID of `NT AUTHORITY`.

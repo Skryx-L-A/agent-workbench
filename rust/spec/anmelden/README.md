@@ -10,6 +10,11 @@ Anmeldeschlüssel der Cloud-Route nur beim Halter (Weg A, Befund B05); unter Lin
 direkt in dessen Ablage (Projektentscheid, 23.11.2026, F7 b). Was sich ändert, steht an der Stelle mit „alt → neu“. Ablauf,
 Codes, Exitcodes und feste Sätze bleiben; die Schlüsseldatei heißt in diesem Vertrag weiter so und meint jetzt diese Datei.
 
+**Nachtrag Windows (Entscheide des Orchestrators, 01.12.2026, W2, W5 und W7; Plan „Halter unter Windows“, Variante D):** Unter
+Windows schreibt `werkbank-anmelden` nicht in die Ablage, sondern übergibt das Token mit der Op `anmeldung.uebergeben` über die Pipe an
+den Halter (Abschnitt 3d). Alles Übrige dieses Vertrags beschreibt Linux; was unter Windows anders ist, steht nur in Abschnitt 3d.
+Gebaut ist unter Windows nichts; das Crate steht unter `cfg(unix)`.
+
 ## 1. Zweck und Grenze
 
 Nach `copilot login` liegt das Token der Organisation sonst im Heim des Nutzers (`~/.copilot/config.json` oder im
@@ -291,6 +296,49 @@ legt nur fest, wie der Befehl sie anwendet. Sie gilt für beide Wege (Geräteflu
 - **Prüfung am laufenden Programm.** Ob die echte Copilot CLI ihre Grenze ändert, prüft das Projekt in Teil B am laufenden Kind:
   `/proc/<pid>/limits`, Zeile `Max core file size`, erwartet weich 1 und hart 1. Dieser Vertrag startet die echte CLI nie.
 
+## 3d. Windows (Nachtrag Windows, 01.12.2026)
+
+Herkunft: Entscheid des Orchestrators, 01.12.2026, W2 (Übergabe nach Option b als Übergang), W5 (CA) und W7 (Speicherabbild, Ergebnis
+E5); Halter-Vertrag, Abschnitte 2.2, 2.2a und 4 (`anmeldung.uebergeben`). Der Bau gehört zum Plan „Halter unter Windows“, Schritt H-W5.
+Was hier nicht „gemessen“ trägt, ist festgelegt oder hergeleitet.
+
+**Warum anders.** Unter Windows gehört die Ablage des Halters dem Dienstkonto `NT SERVICE\wb-halter`; die Person darf dort nicht
+schreiben (Halter-Vertrag, Abschnitt 2.2). `schluessel.setzen` bleibt gesperrt, bis die Form des Menschen-Nachweises steht (Halter-Vertrag,
+OPEN 1). Darum übergibt der Befehl das Token über die neue Op `anmeldung.uebergeben`: nur Rolle `oberflaeche`, nur `anmeldung.*` des
+eigenen Kontos, nur schreiben, nie zurücklesen, mit Kettenzeile beim Halter. alt: Unter Windows nannte dieser Vertrag keinen Weg.
+
+**Ablauf unter Windows** (Abweichungen von Abschnitt 3; die übrigen Schritte gelten sinngemäß):
+
+| Schritt | Linux (Abschnitt 3) | Windows |
+|---|---|---|
+| 0 Abschirmung | `kernabbild::abschirmen` (Abschnitt 3c) | Der Befehl prüft beim Start, dass unter `HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\werkbank-anmelden.exe` der Wert `DumpCount` (`REG_DWORD`) 0 ist; sonst Exit 5 `anmelden.abschirmung`. Grund: Jedes Programm mit Geheimnis prüft das beim Start (W7, E5); der Befehl hält das Token zwischen Schritt 7 und der Übergabe im Speicher. |
+| 2 Datei schon da | `anmeldung.copilot` liegt in der Ablage | `schluessel.vorhanden` mit `name` `anmeldung.copilot` beim Halter (Rolle `oberflaeche`, eigenes Konto); `true` ohne `--neu` ist `anmelden.datei_da` |
+| 3 Ablage prüfen | Ebenen der Ablage prüfen und anlegen | entfällt; statt dessen die Gegenseite prüfen: Besitzer der Instanz von `\\.\pipe\wb-halter` gleich der SID von `NT SERVICE\wb-halter` (`peerkanal`, Halter-Vertrag, Abschnitt 2.2), vor dem ersten Byte |
+| 5 Wegwerf-Heim | Ordner im Ordner des Halters | ein Ordner der Person, den `winsys::eigen_anlegen` anlegt (Besitzer die Person, geschützte Liste nur mit ihr) und den der Einschluss nie freigibt; der genaue Ort folgt mit dem Bau (Vorschlag: `%LOCALAPPDATA%\agent-workbench\anmelden\`) |
+| 6 Login | Umgebung nach Abschnitt 3, Schritt 6 | dieselbe Liste; dazu `USERPROFILE` und `HOME` auf das Wegwerf-Heim, `COPILOT_HOME` auf `heim\.copilot\`, `SystemRoot` und `PATHEXT` des Systems. `NODE_EXTRA_CA_CERTS` des Aufrufers geht weiter wie unter Linux; der Befehl setzt selbst keine CA (W5: der Zertifikatspeicher bleibt unverändert). |
+| 9 Schreiben | Temp-Datei, Hardlink oder rename in der Ablage | `anmeldung.uebergeben` mit `name` `anmeldung.copilot` und `wert_b64` (Token ohne LF, Base64). Antwort `ok: true` ist Erfolg; jede andere Antwort ist `anmelden.halter_abgelehnt`. Mit `--neu` ersetzt der Halter einen vorhandenen Wert; ohne `--neu` hat Schritt 2 schon abgebrochen. |
+| 11 Echtes Heim | `~/.copilot/config.json` | `%USERPROFILE%\.copilot\config.json`; ob copilot unter Windows auch die Anmeldeinformationsverwaltung nutzt, ist nicht gemessen |
+
+**Eigene Codes unter Windows.** Sie gelten erst mit dem Bau unter Windows und stehen darum nicht in der Tabelle von Abschnitt 5
+(die Fälle des Linux-Baus prüfen jene Tabelle vollständig). Exit und Satz sind festgelegt, nicht gebaut.
+
+| Code | Exit | Satz | Ursache |
+|---|---|---|---|
+| `anmelden.halter_fehlt` | 22 | `Der Halter ist nicht erreichbar.` | die Pipe des Halters fehlt, ist besetzt oder hat einen fremden Besitzer |
+| `anmelden.halter_abgelehnt` | 23 | `Der Halter hat die Anmeldung nicht angenommen.` | der Halter antwortet auf `schluessel.vorhanden` oder `anmeldung.uebergeben` mit einem Code (etwa `halter.peer`, wenn die SID nicht in `konten` steht) |
+
+Der Satz nennt den Code des Halters nicht; das Token steht nie in stdout, stderr oder einer Datei außerhalb des Wegwerf-Heims, das
+Schritt 10 löscht. Signale: An die Stelle von SIGINT, SIGTERM und SIGHUP treten `CTRL_C_EVENT`, `CTRL_BREAK_EVENT` und
+`CTRL_CLOSE_EVENT`; die Exitcodes dafür legt der Bau fest.
+
+**Nicht gemessen** (Messweg: VM-Block ohne Konto bis zur Aufforderung, Übergabe mit Attrappen-Token; der Lauf mit Konto gehört zur
+Abnahme, Plan H-W9): wo copilot 1.0.117 unter Windows das Token ablegt; ob `storeTokenPlaintext` dort wirkt; ob `--uebernehmen` unter
+Windows aus `%USERPROFILE%\.copilot\config.json` übernehmen kann (Abschnitt 3b gilt bis dahin nur für Linux).
+
+**Fälle.** Die Fälle der Seite des Halters (`anmeldung.uebergeben`: eigenes Konto, fremdes Konto, anderer Schlüsselname, Rolle
+`bruecke` oder `hub`) stehen im Halter-Vertrag (`rust/spec/halter/faelle-ausstehend/`, Abschnitt 4). Fälle dieses Befehls unter Windows
+kommen mit seinem Bau; dieser Stand erzeugt keine.
+
 ## 4. Prüfung des echten Heims
 
 Nach dem Ablegen prüft der Befehl, dass keine Anmeldung der CLI im echten Heim liegt. Er liest nichts davon in einen Text
@@ -485,6 +533,11 @@ Der fremde Eigentümer von Ordner, `config.json` und Zielordner wird mit einer u
     könnte. Ein fester Pfad oder eine geleerte Umgebung bräche die Anmeldung für jede Installation der CLI außerhalb dieses Pfads, und
     `COPILOT_HOME` ist der dokumentierte Ort der CLI für ein abweichendes Heim. Wieder aufnehmen, wenn `werkbank-anmelden` je mit
     mehr Recht als die Person läuft (etwa unter dem Systemnutzer des Halters, Halter-Vertrag OPEN 18).
+12. **Windows (Abschnitt 3d).** (a) Der Installer muss `DumpCount` 0 auch für `werkbank-anmelden.exe` setzen; W7 nennt nur
+    `wb-halter.exe` und `wb-dienst`, die Regel „jedes Programm mit Geheimnis prüft das beim Start“ trifft aber diesen Befehl.
+    Vorschlag: Der Paketschritt (Plan, H-W8) setzt den Wert für jedes Programm, das ein Token hält, und für das Kind `copilot.exe` des
+    Logins. (b) Die Ablage des Tokens durch copilot unter Windows und `storeTokenPlaintext` sind nicht gemessen. (c) Ort des
+    Wegwerf-Heims und Exitcodes der Konsolenereignisse folgen mit dem Bau.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench`.

@@ -1,4 +1,4 @@
-//! The 95 cases of the contract `modellwahl` through the reader, the reader rule of the file of `copilot` and the
+//! The 100 cases of the contract `modellwahl` through the reader, the reader rule of the file of `copilot` and the
 //! measurement of a local server against a stand-in.
 
 use std::path::{Path, PathBuf};
@@ -61,7 +61,43 @@ fn wahl(fall: &Wert) -> Vec<(String, Option<String>)> {
     let jetzt = zahl(f(fall, "jetzt_ms")).expect("jetzt");
     let l = lage(liste.as_ref(), harness, modell, effort, jetzt);
     let o = |x: &str| Some(x.to_owned());
-    match entscheiden(l, worker, modell, text(f(s, "route_modell")), grenze) {
+    let route_modell = text(f(s, "route_modell"));
+    let entscheid = entscheiden(l, worker, modell, route_modell, grenze);
+    let entscheid = match tragfaehig(
+        entscheid,
+        modell,
+        liste.as_ref(),
+        harness,
+        route_modell,
+        jetzt,
+    ) {
+        Wahl::Entscheid(e) => e,
+        Wahl::Rueckfall {
+            weg,
+            modell,
+            hinweis,
+            werkbank,
+        } => {
+            let mut w = vec![
+                ("ergebnis".into(), o("rueckfall")),
+                ("weg".into(), o(weg.wort())),
+                ("modell".into(), Some(modell)),
+                ("hinweis".into(), o(hinweis)),
+            ];
+            if werkbank {
+                w.push(("wahl".into(), o("werkbank")));
+            }
+            return w;
+        }
+        Wahl::Ende { grund } => {
+            return vec![
+                ("ergebnis".into(), o("ende")),
+                ("code".into(), o(KEIN_WAEHLBARES_MODELL)),
+                ("grund".into(), o(grund)),
+            ];
+        }
+    };
+    match entscheid {
         Entscheid::Start => vec![
             ("ergebnis".into(), o("start")),
             ("modell".into(), modell.map(str::to_owned)),
@@ -72,16 +108,7 @@ fn wahl(fall: &Wert) -> Vec<(String, Option<String>)> {
             ("exit".into(), Some(EXIT_ABBRUCH.to_string())),
             ("code".into(), o(code)),
         ],
-        Entscheid::Rueckfall {
-            weg,
-            modell,
-            hinweis,
-        } => vec![
-            ("ergebnis".into(), o("rueckfall")),
-            ("weg".into(), o(weg.wort())),
-            ("modell".into(), Some(modell)),
-            ("hinweis".into(), o(hinweis)),
-        ],
+        Entscheid::Rueckfall { .. } => panic!("tragfaehig passes no fallback through"),
     }
 }
 
@@ -130,7 +157,7 @@ fn sortiert(mut v: Vec<(String, Option<String>)>) -> Vec<(String, Option<String>
 }
 
 #[test]
-fn the_95_cases_of_the_contract_run_through_the_reader() {
+fn the_100_cases_of_the_contract_run_through_the_reader() {
     let mut namen: Vec<PathBuf> = std::fs::read_dir(Path::new(SPEC).join("faelle"))
         .expect("faelle")
         .map(|e| e.expect("entry").path())
@@ -211,7 +238,7 @@ fn the_95_cases_of_the_contract_run_through_the_reader() {
     assert!(fehler.is_empty(), "{fehler:#?}");
     assert_eq!(
         (namen.len(), listen, messungen, copilot, wahlen, werkbank),
-        (95, 18, 21, 10, 46, 10)
+        (100, 18, 21, 10, 51, 10)
     );
 }
 
@@ -631,6 +658,71 @@ fn codes_notes_and_the_fallback() {
         (Some("copilot"), Some("wb-lokal"), Some("wb-lokal"), None)
     );
     assert_eq!(werte("claude"), &[] as &[&str]);
+}
+
+/// The rule "tragfaehig" of section 5: the table of way (a), never (b) in lage 1, `auto` never takes way (a).
+#[test]
+fn the_rule_tragfaehig() {
+    let rf = |modell: &str, hinweis| Entscheid::Rueckfall {
+        weg: Weg::OhneEffort,
+        modell: modell.into(),
+        hinweis,
+    };
+    assert_eq!(
+        (
+            a_tragfaehig("copilot"),
+            a_tragfaehig("pi"),
+            a_tragfaehig("opencode"),
+            a_tragfaehig("claude")
+        ),
+        (false, true, true, false)
+    );
+    assert_eq!(
+        tragfaehig(Entscheid::Start, Some("m"), None, "copilot", None, 0),
+        Wahl::Entscheid(Entscheid::Start)
+    );
+    assert_eq!(
+        tragfaehig(
+            rf("m", "modellwahl.keine_waehlbar"),
+            Some("m"),
+            None,
+            "pi",
+            None,
+            0
+        ),
+        Wahl::Rueckfall {
+            weg: Weg::OhneEffort,
+            modell: "m".into(),
+            hinweis: "modellwahl.keine_waehlbar",
+            werkbank: false
+        }
+    );
+    for (start, rueck) in [("auto", "m"), ("m", "x-auto"), ("Auto", "Auto")] {
+        assert_eq!(
+            tragfaehig(
+                rf(rueck, "modellwahl.modell_nicht_waehlbar"),
+                Some(start),
+                None,
+                "pi",
+                None,
+                0
+            ),
+            Wahl::Ende {
+                grund: "modellwahl.modell_nicht_waehlbar"
+            },
+            "{start} {rueck}"
+        );
+    }
+    assert_eq!(
+        (
+            effort_des_rueckfalls("copilot", Weg::OhneEffort),
+            effort_des_rueckfalls("pi", Weg::OhneEffort),
+            effort_des_rueckfalls("copilot", Weg::NeutralerEffort),
+            effort_des_rueckfalls("pi", Weg::NeutralerEffort),
+            effort_des_rueckfalls("opencode", Weg::NeutralerEffort)
+        ),
+        (Some("medium"), None, Some("none"), Some("off"), None)
+    );
 }
 
 #[test]

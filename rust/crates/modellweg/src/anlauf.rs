@@ -64,7 +64,8 @@ pub enum Startfehler {
     Intern,
     /// `mw.kind_verboten`, exit 70 (section 3a, duty 5: the process has a child).
     KindVerboten,
-    /// `mw.kernabbild`, exit 5 (step 1: `kernabbild::abschirmen` refuses; default of the Werkbank, 21.11.2026).
+    /// `mw.kernabbild`, exit 5 (step 1: `kernabbild::abschirmen` refuses, default of the Werkbank, 21.11.2026; under Windows
+    /// `winsys::kernabbild_abschirmen` refuses, decision of the orchestrator, 01.12.2026, E5).
     Kernabbild,
     /// `mw.eltern_weg`, exit 69 (step 1: the parent ended before the death signal was set, so no signal comes).
     ElternWeg,
@@ -214,6 +215,43 @@ pub fn umgebung_sicher(wert: impl Fn(&'static str) -> Option<OsString>) -> bool 
     UMGEBUNG_UNSICHER.iter().all(|n| wert(n).is_none())
 }
 
+/// Step 1 under Windows (section 17a.2, decision of the orchestrator, 01.12.2026, E5): the result of
+/// `winsys::kernabbild_abschirmen` (exclusion from Windows Error Reporting, key `LocalDumps\modellweg.exe` with `DumpCount` 0)
+/// as the behaviour of the start. A refusal writes the line of [`Startfehler::Kernabbild`] and a second line
+/// `mw.kernabbild_grund: <code of winsys>` and returns exit 5 (fail closed), as under Linux. Success writes nothing.
+///
+/// # Errors
+/// The exit code 5.
+pub fn abschirmen_windows(
+    ergebnis: Result<(), winsys::Kernabbildfehler>,
+    stderr: &mut dyn Write,
+) -> Result<(), u8> {
+    let Err(grund) = ergebnis else {
+        return Ok(());
+    };
+    let exit = fehler(stderr, Startfehler::Kernabbild);
+    let _ = writeln!(stderr, "mw.kernabbild_grund: {}", grund.code());
+    let _ = stderr.flush();
+    Err(exit)
+}
+
+/// The beginning of the start under Windows, before the call is read: stage 0 (`wert` reads one variable of the own
+/// environment) and then step 1 (`schritt_1`, the core image step). `schritt_1` runs only after stage 0 has passed, and the
+/// caller goes on to the call, the key file and the port only after `Ok`. Nothing here reads a file or opens a port.
+///
+/// # Errors
+/// The exit code of stage 0 (78) or of step 1 (5), after its stderr lines.
+pub fn anfang_windows(
+    wert: impl Fn(&'static str) -> Option<OsString>,
+    schritt_1: impl FnOnce() -> Result<(), winsys::Kernabbildfehler>,
+    stderr: &mut dyn Write,
+) -> Result<(), u8> {
+    if !umgebung_sicher(wert) {
+        return Err(fehler(stderr, Startfehler::UmgebungUnsicher));
+    }
+    abschirmen_windows(schritt_1(), stderr)
+}
+
 /// The name of the program in the start line of a trial run.
 pub const PROGRAMM: &str = "modellweg";
 /// The line on stderr before readiness in a trial run (step 8).
@@ -275,4 +313,82 @@ pub fn abbruch_melden(stderr: &mut dyn Write, a: &Abbruch) -> u8 {
         let _ = stderr.flush();
     }
     exit
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use winsys::Kernabbildfehler;
+
+    /// Step 1 under Windows: success writes nothing; each reason of winsys ends with exit 5, the line of `mw.kernabbild` and
+    /// the line with the code of winsys, as under Linux.
+    #[test]
+    fn schritt_1_unter_windows_endet_mit_5_und_dem_grund_von_winsys() {
+        let mut err = Vec::new();
+        assert_eq!(abschirmen_windows(Ok(()), &mut err), Ok(()));
+        assert!(err.is_empty(), "no line on success");
+        for grund in [
+            Kernabbildfehler::WerAusschluss,
+            Kernabbildfehler::LocaldumpsFehlt,
+            Kernabbildfehler::LocaldumpsTyp,
+            Kernabbildfehler::LocaldumpsWert,
+        ] {
+            let mut err = Vec::new();
+            assert_eq!(abschirmen_windows(Err(grund), &mut err), Err(5));
+            assert_eq!(
+                String::from_utf8(err).expect("utf-8"),
+                format!(
+                    "mw.kernabbild: Kernabbild nicht abschirmbar\nmw.kernabbild_grund: {}\n",
+                    grund.code()
+                )
+            );
+        }
+        assert_eq!(winsys::KERNABBILD_EXIT, Startfehler::Kernabbild.exit());
+    }
+
+    /// The order of the beginning under Windows: stage 0 before step 1, and step 1 is the only thing that runs after it. A
+    /// variable of OpenSSL ends with 78 before the core image step runs; a refusal of step 1 ends with 5; only success lets the
+    /// caller go on to the call, the key file and the port.
+    #[test]
+    fn unter_windows_kommt_stufe_0_vor_schritt_1() {
+        let mut lief = false;
+        let mut err = Vec::new();
+        let r = anfang_windows(
+            |n| (n == "SSL_CERT_FILE").then(OsString::new),
+            || {
+                lief = true;
+                Ok(())
+            },
+            &mut err,
+        );
+        assert_eq!(r, Err(78));
+        assert!(!lief, "step 1 must not run after a failed stage 0");
+        assert_eq!(err, b"mw.umgebung_unsicher: Umgebung unsicher\n");
+
+        let mut err = Vec::new();
+        let r = anfang_windows(
+            |_| None,
+            || Err(Kernabbildfehler::LocaldumpsFehlt),
+            &mut err,
+        );
+        assert_eq!(r, Err(5));
+        assert_eq!(
+            err,
+            b"mw.kernabbild: Kernabbild nicht abschirmbar\nmw.kernabbild_grund: kernabbild.localdumps_fehlt\n"
+        );
+
+        let mut lief = false;
+        let mut err = Vec::new();
+        let r = anfang_windows(
+            |_| None,
+            || {
+                lief = true;
+                Ok(())
+            },
+            &mut err,
+        );
+        assert_eq!(r, Ok(()));
+        assert!(lief);
+        assert!(err.is_empty(), "no line on success");
+    }
 }

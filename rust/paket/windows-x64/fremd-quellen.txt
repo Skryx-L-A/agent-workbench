@@ -1,0 +1,13 @@
+# Source archives that the delivery offers next to the MSI file, in the folder `quellen\` (contract rust/spec/paket, "Gelieferte Laufzeit Bun fuer pi (Windows)").
+# The archives are no part of the repository and no part of the package. sha256 and size measured on 01.12.2026 on the stored files.
+# The last five lines are the sources of the MPL-2.0 parts (certdata.txt of NSS at the state of Bun 1.4.4; the four crates at the state of Cargo.lock,
+# the sha256 of each crate is the checksum of Cargo.lock and the sha256 of its line in fremd-crates.txt; the checker compares them).
+# Q | <name> | <address> | <sha256> | <size in bytes> | <content>
+Q | bun-1.4.4-source.tar.gz | https://github.com/oven-sh/bun/archive/refs/tags/bun-v1.4.4.tar.gz | 00ce37fa5ac393a7d225bcf847365982fceb818b56a19b6884fefd67918468ff | 92967768 | GitHub archive of the tag bun-v1.4.4 (sources of Bun 1.4.4)
+Q | webkit-d6375c72-source.tar.gz | https://github.com/oven-sh/WebKit/tree/d6375c72affe0f70222cdcb45012b10f0bf3a9d5 | 9bcac50fc7caddd6470b66821160e292e92c319a6e1730336f9edf331134924d | 308540472 | GitHub refuses an archive of this 13 GB repository; made by `git fetch --depth 1` of the commit, sparse checkout without LayoutTests, JSTests, PerformanceTests, ManualTests, TestExpectations, WebDriverTests, Websites and Tools, then tar and gzip -n -6
+Q | tinycc-05f0fafa-source.tar.gz | https://github.com/oven-sh/tinycc/archive/05f0fafaa3be31e31d7b4b5c17dc60f62c991171.tar.gz | 50750680312923a59fdd36ae41f7091d8e35e51909d0e0b25b0b33ea9534bc08 | 1036641 | GitHub archive of the commit 05f0fafa (sources of tinycc)
+Q | certdata-bun-1.4.4.txt | https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/packages/bun-usockets/certdata.txt | 3ec2b4d240dc12c747eaf450061db84af757c483bbda302f9e29ceb5d70be510 | 1356175 | certdata.txt of NSS (Mozilla root certificates, MPL-2.0) as in Bun 1.4.4
+Q | cssparser-0.36.0.crate | https://static.crates.io/crates/cssparser/cssparser-0.36.0.crate | dae61cf9c0abb83bd659dab65b7e4e38d8236824c85f0f804f173567bda257d2 | 56357 | crate cssparser 0.36.0 (MPL-2.0, via lol-html)
+Q | cssparser-macros-0.6.1.crate | https://static.crates.io/crates/cssparser-macros/cssparser-macros-0.6.1.crate | 13b588ba4ac1a99f7f2964d24b3d896ddc6bf847ee3855dbd4366f058cfcd331 | 7914 | crate cssparser-macros 0.6.1 (MPL-2.0, via lol-html)
+Q | dtoa-short-0.3.5.crate | https://static.crates.io/crates/dtoa-short/dtoa-short-0.3.5.crate | cd1511a7b6a56299bd043a9c167a6d2bfb37bf84a6dfceaba651168adfb43c87 | 8287 | crate dtoa-short 0.3.5 (MPL-2.0, via lol-html)
+Q | selectors-0.33.0.crate | https://static.crates.io/crates/selectors/selectors-0.33.0.crate | feef350c36147532e1b79ea5c1f3791373e61cbd9a6a2615413b3807bb164fb7 | 65530 | crate selectors 0.33.0 (MPL-2.0, via lol-html)

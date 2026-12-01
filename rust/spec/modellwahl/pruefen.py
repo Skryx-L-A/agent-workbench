@@ -29,6 +29,8 @@ WERTE = {
     "opencode": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
 }
 NEUTRAL = {"copilot": "none", "pi": "off"}
+# Regel „tragfähig“ Punkt 1 (Abschnitt 5): feste Tabelle für Weg (a); `copilot` nein (gemessen 400 mit CLI 1.0.88).
+A_TRAGFAEHIG = {"copilot": False, "pi": True, "opencode": True}
 STUFEN_HALTER = ["none", "low", "medium", "high", "xhigh", "max"]
 DENKEN = {"pi": ["off", "minimal", "low", "medium", "high"], "opencode": ["low", "medium", "high"]}
 OHNE_DENKEN = {"pi": ["off"], "opencode": []}
@@ -187,7 +189,17 @@ def wahl(fall, schema_pruefer):
         # Rückfall (a): das Modell der Route, sonst das des Starts; ohne Effort-Option, mit passender Grenze der neutrale Effort.
         weg = "neutraler_effort" if s["grenze"] else "ohne_effort"
         m = s["route_modell"] if s["route_modell"] is not None else modell
-        return {"ergebnis": "rueckfall", "weg": weg, "modell": m, "hinweis": "modellwahl." + lage}
+        hinweis = "modellwahl." + lage
+        # Regel „tragfähig“: (a) nach der Tabelle, nie mit `auto`; sonst (b), nie in Lage 1; sonst Ende.
+        if A_TRAGFAEHIG.get(h, False) and not fuehrt_auto(modell) and not fuehrt_auto(m):
+            return {"ergebnis": "rueckfall", "weg": weg, "modell": m, "hinweis": hinweis}
+        if lage != "nicht_geprueft":
+            effort_b = NEUTRAL.get(h) if weg == "neutraler_effort" else ("medium" if h == "copilot" else None)
+            b = werkbankwahl({"liste": lst, "jetzt_ms": jetzt, "harness": h, "route_modell": s["route_modell"],
+                              "effort": effort_b}, schema_pruefer)
+            if b["ergebnis"] == "modell":
+                return {"ergebnis": "rueckfall", "weg": weg, "modell": b["modell"], "hinweis": hinweis, "wahl": "werkbank"}
+        return {"ergebnis": "ende", "code": "modellwahl.kein_waehlbares_modell", "grund": hinweis}
 
     if (lst is None or liste_fehler(lst, schema_pruefer) is not None or lst["harness"] != h
             or lst["stand"] != "gemessen" or lst["gemessen_ms"] > jetzt or jetzt - lst["gemessen_ms"] > HOECHSTDAUER_MS):

@@ -1841,6 +1841,314 @@ Herkunft: Entscheid des Orchestrators, 01.12.2026.
 
 **Verhältnis zu den Pflichtdateien.** Die Pflichtdateien des Manifests (Abschnitt „Manifest“) sind die Untergrenze, die Positivliste ist die Obergrenze des Pakets. Eine Pflichtdatei, die in der Positivliste keine Zeile hat, kann nie im Paket liegen: Der Bau endet dann an der Prüfung der Pflichtdateien (`paket.pflichtdatei_fehlt`). Das ist beabsichtigt, solange das Programm fehlt oder unter Windows nicht arbeitet. Stand 01.12.2026 fehlen zwei der vier Pflichtdateien in der Liste: `bin/wb.exe` (kein Crate hat ein Programm `wb`) und `bin/wb-halter.exe` (`werkbank-halter` endet unter Windows sofort). Das Kreuzbau-Tor prüft nur, was die Liste nennt, und ersetzt die Prüfung der Pflichtdateien nicht.
 
+### Ort des Halterprogramms unter Windows (Nachtrag W10, 01.12.2026)
+
+Herkunft: Entscheid des Orchestrators, 01.12.2026, W10 (Plan „Halter unter Windows“, Schritt H-W1). Das Programm des Halters liegt im
+Windows-Paket unter `lib\wb-halter.exe`, nicht unter `bin\`. alt: `bin/wb-halter.exe` (Abschnitt „Manifest“, Pflichtdateien von
+`windows-x64`, Art `dienst`). Grund: Die Person startet den Halter nie selbst; ihn startet die Dienststeuerung als `NT SERVICE\wb-halter`.
+Das folgt derselben Regel wie die Laufzeit Bun: Programme, die die Person nicht selbst aufruft, liegen in `lib/` (Entscheid des
+Orchestrators, 01.12.2026, Abschnitt „Gelieferte Laufzeit Bun für pi“).
+
+**Was dieser Nachtrag nicht ändert.** Die Zeile der Pflichtdateien im Abschnitt „Manifest“, der Kommentar in
+`rust/paket/windows-x64/lieferumfang.txt` (Frage 2) und die Fälle in `rust/spec/paket/` (`manifest-pflichtdatei-*`, `liste-*`) nennen
+weiter `bin/wb-halter.exe`. Sie ziehen mit dem Paketschritt des Halters nach (Plan, Schritt H-W8), zusammen mit der Zeile
+`dienst lib/wb-halter.exe bin:halter:werkbank-halter` in der Positivliste, sobald `halter` unter Windows arbeitet. Bis dahin ist der
+Halter keine Datei des Windows-Pakets; die Prüfung der Pflichtdateien endet für ihn weiter mit `paket.pflichtdatei_fehlt` (Abschnitt
+„Lieferumfang Windows und Kreuzbau-Tor“). Dieselbe Regel gilt für den Dienstnamen und das Konto: Dienst `wb-halter`, Konto
+`NT SERVICE\wb-halter`, unverändert.
+
+**Was der Paketschritt mitnimmt** (Verweis, keine Festlegung dieses Nachtrags): Der Halter-Vertrag, Abschnitt 2.2a, verlangt vom MSI den
+Ordner `%ProgramData%\agent-workbench\halter` und `halter.json` mit geschützter Liste und Prüfung im Tor des MSI-Baus, `DumpCount` 0 unter
+`LocalDumps\wb-halter.exe`, die Ereignisquelle `wb-halter`, den Dienstrahmen (`RequiredPrivileges`, Stop, Wiederanlauf, `wb-modellweg`
+hängt an `wb-halter`) und das Entfernen nach W8. Die Tabelle der Orte in Teil B nennt dagegen `%ProgramData%\Werkbank\halter\` mit
+„nur `NT SERVICE\wb-halter`“; den Abgleich und OPEN 8 (Deinstallation) löst der Paketschritt (Halter-Vertrag, OPEN 28).
+
+### Gelieferte Laufzeit Bun für pi (Windows, Nachtrag 01.12.2026)
+
+Herkunft: Entscheid des Orchestrators, 30.11.2026 (Vertrag `windows-einschluss`, Abschnitt „OPEN“, Punkt 9: pi läuft im
+Einschluss unter Bun 1.4.4 als gelieferter Laufzeit, bis eine Node-Fassung mit libuv 1.53.0 erscheint). Dazu die Entscheide des
+Orchestrators vom 01.12.2026: Programme, die die Person nicht selbst aufruft, liegen in `lib/`; copilot wird nie mit Bun
+ausgeliefert. Zur Lizenz: Entscheid des Orchestrators, 01.12.2026, Option (a) mit fünf Bedingungen (OPEN 34). Der Entscheid
+ist vorläufig bis zur ersten Auslieferung; der Betreiber kann ihn umstoßen. **Bis die Bedingungen 1 bis 3 erfüllt sind, liefert
+der Bau diese Dateien nicht aus.** Stand 01.12.2026: Liste, Prüfer, Verzeichnis, Lizenztexte, Hinweis und Quellarchive sind
+vorbereitet (Abschnitte unten); der Prüfer ist grün auf den echten Dateien (gemessen) und hängt in `./gates.sh paket` und im Befehl
+`stufen`; der Bau liefert die Dateien weiter nicht aus (OPEN 35 c).
+
+**Bedarf.** Bun ist nur die Laufzeit von pi unter Windows.
+
+| Harness | braucht Bun | Grund |
+|---|---|---|
+| `pi` | ja | pi 1.7.0 führt im Einschluss Werkzeuge nur unter Bun 1.4.4 aus; unter Node 26.13.1 hängen Kinder mit Pipes (Vertrag `windows-einschluss`, Punkt 9, gemessen am 30.11.2026) |
+| `copilot` | nein | bleibt bei der Laufzeit des Herstellers (Node 24.22.3 in GitHub Copilot CLI 1.0.117); nie mit Bun (Entscheid des Orchestrators, 01.12.2026) |
+| `opencode` | nein | bringt Bun im eigenen Programm mit (`@opencode/cli-windows-x64`); das Paket liefert dafür nichts |
+
+**Feste Fassung.** Gemessen am 01.12.2026 (`curl`, `shasum -a 256`, `unzip`; die Datei wurde am Mac nicht ausgeführt):
+
+| Angabe | Wert |
+|---|---|
+| Fassung | Bun 1.4.4, veröffentlicht am 22.10.2026 (`https://api.github.com/repos/oven-sh/bun/releases/tags/bun-v1.4.4`) |
+| Archiv | `https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-windows-x64.zip`, 54 731 706 Byte |
+| sha256 des Archivs | `cd2c0fccc78f3ede1f50ca827a15f063eda13d4d150a3d0674f4f6e323d864a5`, gleich dem Eintrag in `SHASUMS256.txt` derselben Veröffentlichung und dem Feld `digest` der GitHub-API |
+| Signatur der Prüfsummen | `SHASUMS256.txt.asc` ist eine gültige Signatur mit dem Schlüssel `F3DCC08A8572C0749B3E18888EAB4D40A7B22B59` (Benutzerkennung „Robobun“ mit der Adresse des Bun-Projekts, geladen von `keys.openpgp.org`). Eine Vertrauenskette zu diesem Schlüssel gibt es nicht. |
+| Inhalt des Archivs | genau eine Datei, `bun-windows-x64/bun.exe`, 115 281 496 Byte; keine Lizenzdatei |
+| sha256 von `bun.exe` | `cb1d8e6564e655e49d30cead359750a1cbbd12f42651caa4b62244d7bd93c244` |
+| Ziel im Paket | `lib/bun/bun.exe`, Art `programm` |
+
+Gewählt ist `bun-windows-x64.zip`, nicht `bun-windows-x64-baseline.zip`. Nach den Namen der Veröffentlichung setzt die Fassung ohne
+`baseline` neuere Befehlssätze der CPU voraus (hergeleitet, nicht gemessen). Ob Rechner der Firma diese CPU haben, ist offen (OPEN 36).
+
+**Hinweisdateien.** Das Archiv enthält keine Lizenzdatei. Das Paket legt drei Dateien unter `lizenzen/bun/` ab (Art `lizenz`):
+
+| Ziel | Quelle | sha256 |
+|---|---|---|
+| `lizenzen/bun/license.md` | `https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/LICENSE.md` | `362fe32c954ec829240bd7429c53d705eef08c6bfa45ffc2d02005f857cba4dd` |
+| `lizenzen/bun/webkit-copying.lib` | `https://raw.githubusercontent.com/oven-sh/WebKit/d6375c72affe0f70222cdcb45012b10f0bf3a9d5/Source/JavaScriptCore/COPYING.LIB` (LGPL-2.0; der Stand ist `WEBKIT_VERSION` in `scripts/build/deps/webkit.ts` der Fassung) | `5094ecb9c9dcd0eadc34f3c11511d9b5535063032bc150164ecd1a5d5a445547` |
+| `lizenzen/bun/tinycc-copying` | `https://raw.githubusercontent.com/oven-sh/tinycc/05f0fafaa3be31e31d7b4b5c17dc60f62c991171/COPYING` (LGPL-2.1; der Stand ist `TINYCC_COMMIT` in `scripts/build/deps/tinycc.ts` der Fassung) | `512d2d21b6b3384ba64781abb0208a1b87740bc31e2df48e2b206ddb7e4d5779` |
+
+**Lizenzlage** (geladen am 01.12.2026; kein Rechtsgutachten). Quelle ist `LICENSE.md` der Fassung, Abschnitte „JavaScriptCore“,
+„Linked libraries“ und „Polyfills“. Die Spalte „Liste“ vergleicht mit der erlaubten Liste in `rust/deny.toml` (`MIT`, `Apache-2.0`,
+`Unicode-3.0` für zwei Crates).
+
+| Teil | Lizenz nach der Quelle | Liste |
+|---|---|---|
+| Bun selbst | MIT | erlaubt |
+| JavaScriptCore und WebCore (WebKit), statisch gebunden | LGPL-2.0 (`COPYING.LIB` des WebKit-Stands, „Version 2, June 1991“) | **nicht erlaubt** |
+| tinycc (`bun:ffi`, `cc`), statisch gebunden | LGPL-2.1 (`COPYING` des tinycc-Stands). Unter Windows gebaut: `config.ts` schaltet tinycc nur für Android und FreeBSD ab; `strings` findet `TinyCC failed to compile` in `bun.exe` (gemessen) | **nicht erlaubt** |
+| boringssl (Gabel `oven-sh/boringssl`) | Apache-2.0 (`LICENSE` des Stands `41bf9b59…` aus `scripts/build/deps/boringssl.ts`) | erlaubt |
+| libarchive | BSD-2-Clause für die meisten Dateien; Teile BSD-3-Clause (UC Regents), gemeinfrei, CC0-1.0 oder OpenSSL oder Apache-2.0 (`COPYING` des Stands) | **nicht erlaubt** (BSD) |
+| zstd | BSD-3-Clause oder GPL-2.0 | **nicht erlaubt** (BSD wählbar) |
+| picohttpparser | Perl oder MIT | erlaubt in der Wahl MIT |
+| ICU 78 | Unicode-3.0 mit weiteren Hinweisen in derselben Datei (geprüft am Hauptzweig von ICU, nicht am Stand 78) | **nicht erlaubt** (Unicode-3.0 nur für zwei Crates) |
+| lol-html, libwebp, esquery, V8 (Meldungstexte) | BSD-3-Clause | **nicht erlaubt** |
+| libbase64, libspng, espree (Meldungstexte) | BSD-2-Clause | **nicht erlaubt** |
+| libjpeg-turbo | BSD-3-Clause, IJG, zlib | **nicht erlaubt** |
+| zlib-ng | Zlib | **nicht erlaubt** |
+| glob-parent, eslint-plugin-promise, `@handlebars/parser`, `yaml` (Teile) | ISC | **nicht erlaubt** |
+| lsquic | MIT, Teile aus Chromium proto-quic unter BSD-3-Clause | **nicht erlaubt** (BSD-Teil) |
+| `__cxa_thread_atexit` aus LLVM libc++abi | Apache-2.0 WITH LLVM-exception | **nicht erlaubt** (Ausnahme nicht auf der Liste) |
+| brotli, ls-hpack, ls-qpack, mimalloc, c-ares, libuv, libdeflate, uucode, die Polyfills und die übrigen MIT-Zeilen | MIT | erlaubt |
+| simdutf, uSockets und die Gabel von uWebSockets, highway, Teile von TigerBeetle, typescript-go, diff-match-patch und die übrigen Apache-Zeilen | Apache-2.0 | erlaubt |
+| sqlite (statisch unter Windows, `scripts/build/deps/sqlite.ts`), HdrHistogram_c, rust-argon2 | in `LICENSE.md` nicht genannt; geprüft am 01.12.2026: sqlite 3.53.4 gemeinfrei (Kopf von `sqlite3.c`: „The author disclaims copyright to this source code“); HdrHistogram_c CC0-1.0 oder BSD-2-Clause (`LICENSE.txt`); rust-argon2 3.0.0 MIT oder Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`) | siehe Verzeichnis |
+
+Befund (Stand der ersten Messung): Bun 1.4.4 besteht die Liste von `deny.toml` nicht. Zwei Teile stehen unter LGPL und sind
+statisch gebunden; viele Teile stehen unter freizügigen Lizenzen, die nicht auf der Liste von `deny.toml` stehen. Der Orchestrator
+hat entschieden (OPEN 34, Option a): Für gelieferte Fremddateien gilt eine eigene Liste, die folgenden Abschnitte setzen die
+Bedingungen um. Die Spalte „Liste“ der Tabelle oben meint die Liste von `deny.toml`, nicht die neue.
+
+#### Bedingung 1: Liste für gelieferte Fremddateien und ihr Prüfer
+
+Herkunft: Entscheid des Orchestrators, 01.12.2026. Nachtrag desselben Tages (Herkunft: Entscheid des Orchestrators, 01.12.2026; vorläufig
+bis zur ersten Auslieferung): MPL-2.0 ist Klasse `schwach` mit denselben Bedingungen wie LGPL-2.x; die sieben bisherigen Vorschläge
+(ICU, MIT-0, Unlicense, CC0-1.0, IJG, `LicenseRef-ipadic`, `LicenseRef-public-domain`) und BlueOak-1.0.0 (minimatch im Bündel von pi) sind
+`frei`. Kein Eintrag der Liste hat mehr die Herkunft `vorschlag` oder die Klasse `offen`; beides bleibt als Form erlaubt.
+
+**Die Liste** liegt unter `rust/paket/fremd-lizenzen.txt` und ist getrennt von `rust/deny.toml`. `deny.toml` regelt die
+Bibliotheken, die Cargo in die Programme von Werkbank baut. Die neue Liste regelt Dateien, die das Paket unverändert ausliefert und
+die Werkbank nicht gebaut hat (Quelle `fremd:`). Gewählt ist eine Textdatei mit `|` als Trenner, nicht TOML: Der Prüfer nutzt nur
+die Standardbibliothek wie `bau.py`, und `/usr/bin/python3` am Mac (3.9.6, gemessen) hat kein `tomllib`. Eine Zeile je Lizenz:
+`<SPDX-Kennung> | <Klasse> | <Herkunft> | <Merkmale> | <Anmerkung>`.
+
+| Klasse | Bedeutung | Einträge (Stand 01.12.2026) |
+|---|---|---|
+| `frei` | freizügige Lizenz, erlaubt | MIT, Apache-2.0, `Apache-2.0 WITH LLVM-exception`, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, ICU, MIT-0, Unlicense, CC0-1.0, IJG, BlueOak-1.0.0, `LicenseRef-ipadic`, `LicenseRef-public-domain` (Herkunft aller: „Entscheid des Orchestrators 01.12.2026“) |
+| `schwach` | Datei-Copyleft: LGPL-2.0, LGPL-2.1 und MPL-2.0, nur für eine unveränderte, getrennt gelieferte Laufzeit, mit Lizenztext im Paket und den Quellarchiven neben der MSI | LGPL-2.0-only, LGPL-2.0-or-later, LGPL-2.1-only, LGPL-2.1-or-later (Merkmal `nicht-crate`), MPL-2.0 |
+| `offen` | nicht entschieden, rot | kein Eintrag |
+| `verboten` | nie erlaubt, rot | GPL-2.0, GPL-3.0, AGPL-3.0, LGPL-3.0 (jeweils only und or-later) |
+
+Regeln: Eine Lizenz, die nicht in der Liste steht, ist rot (`lizenz_unbekannt`). Jede Kennung, die mit `GPL`, `AGPL` oder `LGPL-3`
+beginnt, ist auch ohne Eintrag rot (`lizenz_verboten`), auch hinter `WITH`. Ein SPDX-Ausdruck gilt nach den SPDX-Regeln: `A OR B`
+ist erlaubt, wenn eine Seite erlaubt ist (zstd bietet BSD oder GPL; die Wahl BSD genügt); `A AND B` nur, wenn beide Seiten
+erlaubt sind; `A WITH E` ist ein einziger Eintrag der Liste. `schwach` ist nur erlaubt, wenn das Programm im Verzeichnis die vier
+Bedingungen erfüllt (`unveraendert=ja`, `getrennt=ja`, ein `hinweis=` auf ein Ziel der Positivliste, `quellen=` aus
+`fremd-quellen.txt`); sonst ist es `schwach_bedingung`. Das gilt für LGPL und MPL-2.0 gleich (Grund: Datei-Copyleft, Werkbank ändert
+keine Datei). Bei einer Rust-Crate gilt dieselbe Bedingung, aber LGPL ist dort nicht erlaubt (Merkmal `nicht-crate`); eine Crate, die nur
+als `schwach` erlaubt ist (MPL-2.0 ohne freie Alternative), braucht ihr Quellarchiv `<crate>-<fassung>.crate` als Zeile in
+`fremd-quellen.txt` und in `quellen=` des Programms, mit derselben sha256 wie die Crate im Verzeichnis (sonst `quelle_fehlt`,
+`quelle_sha`). Das Feld Herkunft einer Zeile ist `Entscheid des Orchestrators <TT.MM.JJJJ>` oder `vorschlag` (noch nicht entschieden).
+
+**Der Prüfer** ist `python3 -I rust/paket/bau.py fremd --rust rust [--plattform windows-x64]` (Funktion `fremd_pruefen`). Er liest
+die Positivliste, die Liste, das Verzeichnis (`fremd-verzeichnis.txt`), die Crates (`fremd-crates.txt`) und die Quellarchive
+(`fremd-quellen.txt`, alle unter `rust/paket/windows-x64/`) und endet mit Exit 65 und der Zeile `paket.fremd_<code>: <Grund>`, wenn
+ein Befund bleibt, sonst mit Exit 0 und `fremd: gruen`. Jede `fremd:`-Zeile der Positivliste wird geprüft: Programme gegen das
+Verzeichnis, Lizenztexte gegen die Teile, die sie nennen. Die Codes:
+
+| Code | rot, wenn |
+|---|---|
+| `liste_fehlt`, `liste_form` | eine der vier Dateien fehlt oder eine Zeile hat falsche Form |
+| `form`, `name_doppelt` | eine Quelle `fremd:` hat falsche Form oder einen doppelten Namen; die Art ist nicht `programm`, `dienst` oder `lizenz` |
+| `ohne_verzeichnis`, `verzeichnis_leer`, `verzeichnis_ohne_programm` | ein Programm hat keinen Eintrag `P` oder eine andere Fassung als die Zeile; es hat keinen Teil `T`; ein Teil oder eine Crate nennt ein Programm ohne Zeile |
+| `lizenz_ausdruck` | der Ausdruck ist kein SPDX-Ausdruck |
+| `lizenz_unbekannt`, `lizenz_offen`, `lizenz_verboten` | die Lizenz steht nicht in der Liste; sie ist `offen`; sie ist GPL, AGPL oder LGPL-3.0 |
+| `schwach_bedingung` | LGPL oder MPL-2.0 ohne „unverändert, getrennt“, ohne Hinweis oder ohne Quellarchive; LGPL bei einer Crate |
+| `quelle_fehlt`, `quelle_sha` | eine Crate unter MPL-2.0 ohne Quellarchiv in `fremd-quellen.txt` oder in `quellen=` des Programms; das Archiv hat eine andere sha256 als die Crate |
+| `ordner_liste_fehlt`, `ordner_sha`, `ordner_form`, `ordner_doppelt`, `ordner_leer` | Quellenform `fremd-ordner:` (nächster Abschnitt): die Ordnerliste fehlt; ihre sha256 weicht von der Zeile ab; eine Zeile oder ein Pfad hat falsche Form oder verletzt die Pfadregeln des Manifests; ein Pfad steht doppelt (ohne Rücksicht auf die Schreibung); die Liste ist leer |
+| `ordner_ausgeschlossen`, `ausschluss_form`, `ausnahme_ohne_ordner` | eine Datei des Ordners trifft die Ausschlussliste; eine Zeile der Ausschlussliste oder eine Ausnahme hat falsche Form; eine Ausnahme nennt nicht genau den Ordner einer Zeile `fremd-ordner:` |
+| `text_fehlt`, `text_unbenutzt` | ein Teil nennt keinen Lizenztext, einen ohne Zeile in der Positivliste oder einen außerhalb von `lizenzen/`; `-` für etwas anderes als Gemeinfreies; eine Zeile `lizenz` gehört zu keinem Teil |
+| `crates_doppelt`, `quelle_form` | eine Crate steht doppelt; ein Quellarchiv hat keine https-Adresse, keine 64 Zeichen sha256 oder keine Größe |
+
+Fälle und Gegenproben stehen in `rust/paket/test_bau.py`, Klassen `FremdLizenzen` (synthetischer Baum mit der echten Liste: GPL
+rot, `GPL-2.0-only OR MIT` grün, `MIT AND GPL-2.0-only` rot, unbekannt rot und nach dem Eintrag grün, LGPL mit jeder fehlenden
+Bedingung rot und mit allen grün, `LGPL-3.0` rot, Text fehlt rot, Aufruf mit Exit 65 und 0), `FremdEchteListe` (die echten Dateien:
+grün; MPL-2.0 als `offen` ergibt fünf rote Teile; ohne die vier Archive der Crates sind diese rot), `FremdOrdner` (die Ordnerform) und
+`BunVorrat` (das Rezept der Sammeltexte).
+
+**Tor und Bau (Entscheid des Orchestrators, 01.12.2026, vorläufig bis zur ersten Auslieferung).** Der Prüfer hängt an zwei Stellen, beide
+schließen bei einem Befund (fail closed): (1) `./gates.sh paket` ruft ihn für jede Plattform unter `rust/paket/`, deren Positivliste eine
+Zeile mit Quelle `fremd:` oder `fremd-ordner:` hat; ein Befund oder eine nicht lesbare Positivliste macht das Tor rot; ohne solche Zeile
+meldet es das und ist grün. Das Tor gehört noch nicht zu `./gates.sh all` (Entscheidung des Orchestrators offen). (2) Der Befehl `stufen`
+von `rust/paket/bau.py` ruft den Prüfer vor allem anderen, sobald die Positivliste eine solche Zeile hat; bei einem Befund endet er
+mit Exit 65 und `paket.fremd_<code>` (der Code des ersten Befunds, danach bis zu 20 Zeilen `<code>: <Grund>: <Fundstelle>`), ohne etwas zu
+stufen oder zu schreiben. Besteht der Prüfer, geht der Bau zur Referenz weiter, die die Form `fremd:` noch nicht kennt und mit
+`paket.liste_form` endet (OPEN 35 a); der Bau liefert also weiter keine Fremddatei aus. Fall und Gegenprobe: `test_bau.py`, Klasse `Bau`
+(Zeile ohne bestandene Prüfung rot, Liste ohne Fremdzeile wie vorher, Code des ersten Befunds, bestandene Prüfung läuft bis zur Referenz) und
+Klasse `PaketTor` (das Tor an einem synthetischen Baum: grün, rot bei GPL und wieder grün, zwei Plattformen, ohne Fremdzeile, Ordnerzeile).
+
+#### Bedingung 2: Verzeichnis der Lizenzen in bun.exe 1.4.4
+
+Das Verzeichnis steht maschinenlesbar in `rust/paket/windows-x64/fremd-verzeichnis.txt` (ein Eintrag `P` für das Programm, 42
+Teile `T`) und `rust/paket/windows-x64/fremd-crates.txt` (180 Crates `C`). Jede Zeile nennt die Lizenz als SPDX-Ausdruck, den
+Lizenztext (Name der Zeile in der Positivliste) und die Quelle (Datei und Stand). Alle Quellen wurden am 01.12.2026 geladen; die
+sha256 der Texte steht in der Positivliste. Zusammenfassung:
+
+| Teil | Lizenz | Quelle (Stand) |
+|---|---|---|
+| Bun, Ports und Tabellen aus `LICENSE.md` | MIT, Apache-2.0, BSD-2/3, ISC | `LICENSE.md` des Tags `bun-v1.4.4` |
+| JavaScriptCore, WebCore (statisch) | LGPL-2.0-or-later (Dateiköpfe von JSC, gemessen an `JSObject.cpp`) | `Source/JavaScriptCore/COPYING.LIB`, WebKit `d6375c72…` |
+| tinycc (statisch) | LGPL-2.1-or-later (Dateikopf `libtcc.c`: „version 2 … or any later version“; `COPYING` ist 2.1) | `COPYING`, tinycc `05f0fafa…` |
+| WTF, bmalloc, libpas | BSD-2-Clause (Apple; kein eigener Lizenztext im Baum, der Kopf von `Assertions.h` ist der Text) | WebKit `d6375c72…` |
+| double-conversion, fast_float, simdutf, simde, dragonbox, LLVM- und libc++-Teile in WTF | BSD-3-Clause; Apache-2.0 oder MIT oder BSL-1.0; MIT; MIT; Apache-2.0 oder BSL-1.0; Apache-2.0 WITH LLVM-exception; MIT oder NCSA | `Source/WTF/wtf/dtoa/LICENSE`, `…/fast_float/LICENSE`, `…/simdutf/LICENSE-simdutf.txt`, `Source/WTF/LICENSE-simde.txt`, `LICENSE-dragonbox.txt`, `LICENSE-LLVM.txt`, `LICENSE-libc++.txt` |
+| ICU 78.3 (Windows, aus den Quellen gebaut, `icu/source.json`) | Unicode-3.0 und weitere Abschnitte derselben Datei: ICU-Lizenz (1.8.1 bis 57.1), BSD-2/3 (Wörterbücher), ipadic, gemeinfrei (tz-Datenbank); Bauwerkzeuge von ICU4C (config.guess unter GPL mit Ausnahme, install-sh, nlohmann/json) stehen nicht in der Bibliothek (hergeleitet) | `LICENSE` des Tags `release-78.3` |
+| boringssl (Gabel) | Apache-2.0 (der Testcode unter der Go-Lizenz wird nach der Datei nicht eingebaut) | `LICENSE`, `41bf9b59…` |
+| libarchive 3.8.9 | BSD-2-Clause; Teile BSD-3-Clause, gemeinfrei, CC0 oder Apache-2.0 | `COPYING`, `27cbc782…` |
+| zstd | BSD-3-Clause (gewählt; GPL-2.0 wird nicht genutzt) | `LICENSE`, `f8745da6…` |
+| libjpeg-turbo 3.2.0 | BSD-3-Clause, IJG, Zlib | `LICENSE.md`, `c85e6b90…` |
+| zlib-ng 2.3.3 | Zlib | `LICENSE.md`, `12731092…` |
+| libwebp 1.6.0, lol-html (Gabel) | BSD-3-Clause | `COPYING` (Tag `v1.6.0`), `LICENSE` (`725ce499…`) |
+| libspng 0.7.4, libuv (Gabel) | BSD-2-Clause; MIT, BSD-2-Clause (tree.h), ISC (inet) | `LICENSE`, `LICENSE-extra` (`80235811…`) |
+| brotli, c-ares, libdeflate, ls-hpack, ls-qpack, mimalloc, lsquic | MIT (lsquic: dazu BSD-3-Clause aus Chromium) | je `LICENSE` oder `COPYING` am festen Stand |
+| highway | Apache-2.0 oder BSD-3-Clause; CC0-1.0 für eine Datei | `LICENSE`, `2607d3b5…` |
+| picohttpparser | Perl oder MIT (gewählt: MIT; der Text steht in der README) | `README.md`, `f4d94b48…` |
+| sqlite 3.53.4 | gemeinfrei | Kopf von `sqlite3.c` im Bun-Baum |
+| HdrHistogram_c | CC0-1.0 oder BSD-2-Clause | `LICENSE.txt`, `18c7a324…` |
+| rust-argon2 3.0.0 (Pfad-Crate, gepatcht) | MIT oder Apache-2.0 | `LICENSE-MIT`, `LICENSE-APACHE`, `ed81866f…` |
+| uSockets, uWebSockets (Gabel), TigerBeetle-Teile | Apache-2.0 | `packages/bun-usockets/LICENSE` |
+| `__cxa_thread_atexit` (LLVM libc++abi) | Apache-2.0 WITH LLVM-exception | `LICENSE-LLVM.txt` aus WTF |
+| zig-clap | MIT | `src/clap/LICENSE` |
+| Mozilla-Wurzelzertifikate (NSS `certdata.txt`) | MPL-2.0 (Klasse `schwach`, Entscheid des Orchestrators 01.12.2026; Quellarchiv `certdata-bun-1.4.4.txt`) | Kopf von `packages/bun-usockets/certdata.txt` |
+| 180 Rust-Crates (Obergrenze nach `Cargo.lock`) | 176 unter MIT, Apache-2.0, Zlib, BSD, Unlicense, CC0 oder einer Auswahl daraus; 4 unter MPL-2.0 (Klasse `schwach`, je ein Quellarchiv `<crate>-<fassung>.crate`): `cssparser`, `cssparser-macros`, `dtoa-short`, `selectors` (alle über lol-html) | `Cargo.lock` des Tags, je Crate `Cargo.toml` im `.crate`-Archiv (sha256 gleich dem Lock) |
+
+Die Crates sind eine Obergrenze: Die `Cargo.lock` des Tags führt auch Crates für Tests, Benchmarks und andere Ziele (zum Beispiel
+`criterion`, `wasm-bindgen`); welche davon in `bun.exe` stehen, ist nicht gemessen (`cargo` auf den Quellen von Bun lief nicht).
+`r-efi` bietet LGPL-2.1-or-later nur als Wahl neben MIT und Apache-2.0. Das Rezept der beiden Sammeltexte (Lizenzdateien der
+Crates, Kopf einer WebKit-Datei) ist `rust/paket/windows-x64/bun-vorrat.py`; zwei Läufe ergaben dieselbe sha256 (gemessen).
+
+#### Bedingung 3: Pflichten im Paket
+
+1. **Lizenztexte** unter `lizenzen\bun\`: 39 Dateien, je eine Zeile der Art `lizenz` mit Quelle `fremd:<name>:<fassung>:<sha256>` in
+   `rust/paket/windows-x64/lieferumfang.txt` (Name, Fassung und sha256 jedes Texts stehen dort). Zwei Texte sind Sammeltexte aus
+   dem Rezept: `lizenzen\bun\bun-crates-licenses.txt` (1 679 307 Byte, Lizenzdateien von 180 Crates) und
+   `lizenzen\bun\webkit-bsd-kopf.txt` (1 453 Byte).
+2. **Hinweis zur Ersetzbarkeit**: `lizenzen\bun\ersetzen.txt` aus `rust/paket/windows-x64/bun-ersetzen.txt` (Quelle `datei:`).
+   Er sagt, dass `bun.exe` unverändert ist, welche Lizenzen sie trägt, wo die Quellen liegen und wie man die Datei ersetzt.
+3. **Quellen** als gepinnte Archive, **am selben Ort wie die MSI-Datei**: Vorschlag für den Ort: der Ordner `quellen\` neben der
+   MSI-Datei im Auslieferungsordner (nicht im Paket, nicht im Repository). Die Datei `fremd-quellen.txt` trägt je Archiv Name,
+   Adresse, Größe und sha256 (gemessen am 01.12.2026 an der abgelegten Datei):
+
+| Archiv | Adresse | Größe | sha256 |
+|---|---|---|---|
+| `bun-1.4.4-source.tar.gz` | `https://github.com/oven-sh/bun/archive/refs/tags/bun-v1.4.4.tar.gz` | 92 967 768 | `00ce37fa5ac393a7d225bcf847365982fceb818b56a19b6884fefd67918468ff` |
+| `webkit-d6375c72-source.tar.gz` | `https://github.com/oven-sh/WebKit/tree/d6375c72affe0f70222cdcb45012b10f0bf3a9d5` | 308 540 472 | `9bcac50fc7caddd6470b66821160e292e92c319a6e1730336f9edf331134924d` |
+| `tinycc-05f0fafa-source.tar.gz` | `https://github.com/oven-sh/tinycc/archive/05f0fafaa3be31e31d7b4b5c17dc60f62c991171.tar.gz` | 1 036 641 | `50750680312923a59fdd36ae41f7091d8e35e51909d0e0b25b0b33ea9534bc08` |
+
+   Dazu die Quellen der MPL-2.0-Teile (Entscheid des Orchestrators, 01.12.2026, vorläufig bis zur ersten Auslieferung; gemessen am
+   01.12.2026 an der geladenen Datei; die Crates tragen die Prüfsumme der `Cargo.lock` des Tags):
+
+| Archiv | Adresse | Größe | sha256 |
+|---|---|---|---|
+| `certdata-bun-1.4.4.txt` | `https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/packages/bun-usockets/certdata.txt` | 1 356 175 | `3ec2b4d240dc12c747eaf450061db84af757c483bbda302f9e29ceb5d70be510` |
+| `cssparser-0.36.0.crate` | `https://static.crates.io/crates/cssparser/cssparser-0.36.0.crate` | 56 357 | `dae61cf9c0abb83bd659dab65b7e4e38d8236824c85f0f804f173567bda257d2` |
+| `cssparser-macros-0.6.1.crate` | `https://static.crates.io/crates/cssparser-macros/cssparser-macros-0.6.1.crate` | 7 914 | `13b588ba4ac1a99f7f2964d24b3d896ddc6bf847ee3855dbd4366f058cfcd331` |
+| `dtoa-short-0.3.5.crate` | `https://static.crates.io/crates/dtoa-short/dtoa-short-0.3.5.crate` | 8 287 | `cd1511a7b6a56299bd043a9c167a6d2bfb37bf84a6dfceaba651168adfb43c87` |
+| `selectors-0.33.0.crate` | `https://static.crates.io/crates/selectors/selectors-0.33.0.crate` | 65 530 | `feef350c36147532e1b79ea5c1f3791373e61cbd9a6a2615413b3807bb164fb7` |
+
+   Der Text der MPL-2.0 liegt als `lizenzen\bun\mpl-2.0.txt` im Paket (Zeile `fremd:mpl-lizenz`); der Hinweis `lizenzen\bun\ersetzen.txt` nennt die
+   fünf Archive. GitHub-Archive sind nicht dauerhaft bytegleich; deshalb legt die Auslieferung die Datei einmal ab, und die sha256 gilt für die
+   abgelegte Datei. Für WebKit liefert GitHub kein Archiv („Content creation is blocked“, das Repository ist rund 13 GB groß,
+   gemessen); das abgelegte Archiv entstand aus `git fetch --depth 1` des Stands, einem Sparse-Checkout ohne `LayoutTests`,
+   `JSTests`, `PerformanceTests`, `ManualTests`, `TestExpectations`, `WebDriverTests`, `Websites` und `Tools` (470 896 Dateien,
+   1,7 GB) und `tar` mit `gzip -n -6`. Dass `Tools` fehlt, ist hergeleitet unbedenklich (der Bau von JavaScriptCore läuft über
+   `Source/` und `CMakeLists.txt`); es ist nicht an einem Bau geprüft.
+4. Die Archive selbst kommen nicht ins Repository. Der Ablauf der Auslieferung legt sie in `quellen\` ab und prüft ihre sha256
+   gegen `fremd-quellen.txt` (noch nicht eingebaut, OPEN 35 c).
+
+#### Bedingungen 4 und 5: Pin, Ersetzen, rechtliche Prüfung
+
+Der sha256-Pin von `bun.exe` bleibt (Zeile `fremd:bun:1.4.4:<sha256>` und Eintrag im Manifest). Eine ersetzte Datei weicht vom
+Manifest ab, und der Prüfbefehl meldet das (hergeleitet aus dem Manifest, nicht an `bun.exe` gemessen). Der Hinweis sagt das und
+erklärt, dass es das Ersetzen nicht verbietet. Ob das mit dem Recht zum Ersetzen nach LGPL-2.x verträglich ist, ist **nicht
+entschieden** und steht in der Liste „Rechtliche Prüfung“ unter OPEN 34. **Es liegt kein Rechtsgutachten vor** (Herkunft:
+Entscheid des Orchestrators, 01.12.2026). Der Entscheid ist vorläufig bis zur ersten Auslieferung.
+
+**Quellenform `fremd:` (Erweiterung der Positivliste).** Die Positivliste des Windows-Pakets kennt eine vierte Quellenform:
+`fremd:<name>:<fassung>:<sha256>`. `name` hat die Form `[a-z0-9][a-z0-9._-]{0,63}`, `fassung` die Form `[0-9A-Za-z.+-]{1,64}`, `sha256`
+64 Zeichen `[0-9a-f]`. Die Prüfsumme ist die der Datei, wie sie im Paket liegt, nicht die des Archivs. Adresse, Archiv und
+veröffentlichte Prüfsumme stehen in diesem Abschnitt. Der Bau lädt nichts aus dem Netz: Er nimmt die Datei aus einem Vorrat des
+Bauhosts, vergleicht ihre sha256 mit der Zeile und endet bei einer Abweichung mit Exit 65. Eine Quelle `fremd:` ist keine Crate:
+`kreuzbau-crates.py` prüft ihre Form und überspringt sie; der Prüfer `bau.py fremd` (Bedingung 1) prüft jede Zeile gegen die
+Liste und das Verzeichnis. Die Datei selbst liegt nie im Repository. Die Datei `lieferumfang.txt` trägt die Zeile des Programms,
+39 Zeilen der Art `lizenz` mit Quelle `fremd:` (je Lizenztext eine) und eine Zeile der Art `lizenz` mit Quelle `datei:` für den
+Hinweis. Die Zeilen der ersten Fassung, die mit gleichem Namen, gleicher Fassung und gleicher sha256 bleiben:
+
+```
+programm lib/bun/bun.exe fremd:bun:1.4.4:cb1d8e6564e655e49d30cead359750a1cbbd12f42651caa4b62244d7bd93c244
+lizenz lizenzen/bun/license.md fremd:bun-lizenz:1.4.4:362fe32c954ec829240bd7429c53d705eef08c6bfa45ffc2d02005f857cba4dd
+lizenz lizenzen/bun/webkit-copying.lib fremd:webkit-lgpl:d6375c72affe0f70222cdcb45012b10f0bf3a9d5:5094ecb9c9dcd0eadc34f3c11511d9b5535063032bc150164ecd1a5d5a445547
+lizenz lizenzen/bun/tinycc-copying fremd:tinycc-lgpl:05f0fafaa3be31e31d7b4b5c17dc60f62c991171:512d2d21b6b3384ba64781abb0208a1b87740bc31e2df48e2b206ddb7e4d5779
+```
+
+Die Referenz (`spec/paket/referenz.py`), die Fälle (`bau-faelle.py`) und die Gegenprobe kennen die Form noch nicht (OPEN 35).
+
+**Quellenform `fremd-ordner:` (Entscheid des Orchestrators, 01.12.2026, vorläufig bis zur ersten Auslieferung).** pi (OPEN 36) besteht aus
+89 Dateien, die das Muster `*.js` der Ausschlussliste träfe. Statt 89 Zeilen der Positivliste gibt es eine fünfte Quellenform für einen Ordner
+aus einem gepinnten Archiv: `fremd-ordner:<name>:<fassung>:<sha256>`, Art `daten`, `name` und `fassung` mit den Formen von `fremd:`
+(Namen von `fremd:` und `fremd-ordner:` bilden einen Namensraum), das Ziel ist der Ordner ohne `/` am Ende, die `sha256` ist die der
+**Ordnerliste**. Die Ordnerliste ist die Datei `rust/paket/<plattform>/fremd-ordner-<name>.txt`: eine Zeile `<sha256>  <pfad>` je Datei
+(sha256 der Datei, zwei Leerzeichen, Pfad unter dem Ordner in der Schreibung des Archivs, Zeichen `[A-Za-z0-9._-]` und `/`, kein Segment
+`.` oder `..` und keines mit `.` am Ende), nach Pfad sortiert (Bytefolge), kein Pfad doppelt (ohne Rücksicht auf die Schreibung, wie im
+Manifest), Kommentarzeilen mit `#`. Damit ist jede Datei durch die Liste und die Liste durch die Zeile der Positivliste gepinnt; das Archiv
+selbst liegt nie im Repository. Der Bau wandelt die Zeile in je einen Eintrag der Art `daten` im Manifest um (Pfad `<ordner>/<pfad>` in
+Kleinschrift, sha256 und Größe der Datei aus dem Vorrat des Bauhosts) und endet bei einer Abweichung der sha256 einer Datei mit Exit 65;
+**dieser Teil des Baus fehlt noch** (OPEN 35 c). Die Pfade der Dateien müssen die Pfadregeln des Manifests bestehen (Prüfer: `ordner_form`).
+
+Die Zeile ist wie ein Programm zu behandeln: Sie braucht einen Eintrag `P` und Teile `T` im Verzeichnis der Lizenzen (sonst
+`ohne_verzeichnis`). **Die Zeile für pi steht noch nicht in der Positivliste**, weil das Verzeichnis der gebündelten Teile von pi nicht
+erstellt ist (OPEN 36); sie würde heute allein `ohne_verzeichnis` ergeben (Test `FremdEchteListe`). Die Ordnerliste von pi liegt schon unter
+`rust/paket/windows-x64/fremd-ordner-pi-buendel.txt`: das Bündel `dist/bundle/` des npm-Archivs `@earendil-works/pi-coding-agent` 1.7.0
+(sha256 des Archivs `cb031ff39b75d042797d748033987dd9c0e567373397172c0b4ed661d0bf4824`, gemessen), 89 Dateien, 10 128 623 Byte, alle `.js`,
+gemessen am 01.12.2026 durch Lesen des Archivs im Speicher (nichts entpackt, nichts ausgeführt). Die Zeile wird dann lauten:
+`daten lib/pi/dist/bundle fremd-ordner:pi-buendel:1.7.0:<sha256 der Ordnerliste>`. 73 der 89 Namen enthalten Großbuchstaben (gemessen); das Manifest führt sie in
+Kleinschrift, unter Windows gilt die Dateisuche ohne Rücksicht auf die Schreibung (hergeleitet, nicht an Bun gemessen).
+
+**Ausnahme in der Ausschlussliste.** Die Ausschlussliste des Windows-Pakets liegt unter `ausschluss.txt` im Ordner `windows-x64` der Paketlisten; sie ist
+noch nicht angelegt (OPEN 35 d), der Prüfer verlangt sie aber, sobald eine Zeile `fremd-ordner:` besteht (sonst `liste_fehlt`). Ihr Muster
+`*.js` bleibt allgemein. Die einzige Ausnahme ist eine Zeile `!<ordner>/  # <grund>` (Grund mit mindestens 12 Zeichen): Sie hebt für Pfade
+unter genau diesem Ordner die Endungsmuster `*.<endung>` auf und sonst nichts; Pfad-, Ordner- und `crate:`-Muster gelten weiter. Der Prüfer
+verlangt, dass jede Ausnahme genau den Ordner einer Zeile `fremd-ordner:` nennt (nicht einen Elternordner, nicht einen Unterordner;
+sonst `ausnahme_ohne_ordner`), und dass keine Datei der Ordnerliste die Ausschlussliste trifft (`ordner_ausgeschlossen`). Für pi lautet die Zeile
+`!lib/pi/dist/bundle/  # the bundle of pi is pinned file by file in its folder list`. Z3 gilt damit für diesen Ordner mit dieser Ausnahme: Skripte
+liegen im Paket nur dort und nur mit der sha256 jeder Datei. Die Referenz (`ausschluss_lesen`, `trifft`) kennt die Zeile mit `!` nicht; der
+Prüfer liest sie selbst und gibt der Referenz nur die übrigen Zeilen (OPEN 35 a).
+
+**Stückliste (Z4).** Bun ist keine Bibliothek von `crates.io`. Die Stückliste bekommt eine Zeile
+`bun<TAB>1.4.4<TAB><lizenz><TAB>github.com/oven-sh/bun`. Der Lizenzausdruck hängt an OPEN 34. Stufe 4 der Stückliste
+(`paket.stueckliste_herkunft`) erlaubt diese Herkunft heute nicht; die Ausnahme braucht eine Änderung der Referenz (OPEN 35), wie für
+`bubblewrap` mit `ubuntu-archiv`.
+
+**Manifest.** `lib/bun/bun.exe` steht mit Größe und sha256 in `dateien` wie jede andere Datei. Das Manifest braucht kein neues Feld.
+
+**Startform.** Was „Lauf starten“ unter Windows für pi startet, steht in Vertrag 1, Abschnitt „Plattformen in Fassung 1“, Nachtrag
+„pi unter Windows: Start mit Bun“.
+
 ### Stückliste (A75)
 
 `wb lizenzen` schreibt die Stückliste aus `lizenzen/sbom.cdx.json`. Eine Zeile je Bibliothek: `<name>TAB<version>TAB<lizenz>TAB<herkunft>LF`. ASCII, LF, kein CR. Sortiert nach `name`, dann `version`, bytegenau. `name`: `[A-Za-z0-9_.-]`, 1 bis 64 Zeichen. `version`: `[0-9A-Za-z.+-]`, 1 bis 64 Zeichen. `lizenz`: ein SPDX-Ausdruck aus `[A-Za-z0-9.+() -]`, 1 bis 128 Zeichen. `herkunft`: genau `crates.io` (jede andere Quelle verbietet `deny.toml`); Ausnahme nur `ubuntu-archiv` für `bubblewrap` (Form B des Profils). Kein Feld ist leer. Jede Bibliothek im Paket steht in der Liste; dieselbe Bibliothek in zwei Versionen darf zweimal stehen. `rustls-webpki` (prüft Ketten, enthält keine Wurzeln) ist erlaubt.
@@ -2109,8 +2417,8 @@ Die Zusagen des deb stehen im Teil A (ZL1 bis ZL7), die Außentests des deb dort
 |---|---|---|
 | Z1 | Ein Auslieferungsbau enthält die Attrappe nicht. | Fälle `manifest-merkmal-verboten-*`, `liste-ausschluss-getroffen-attrappe`; Außentest AT-8 |
 | Z2 | Paketinhalt, Manifest und Positivliste nennen dieselben Dateien. Eine Datei ohne Eintrag kommt nicht mit, ein Eintrag ohne Datei bricht den Bau. | Fälle `liste-ungelistet*`, `liste-fehlt-im-baum`; AT-8 |
-| Z3 | Kein Testwerkzeug, kein Entwicklerwerkzeug und kein Skript im Paket; kein Python, kein Node. | Fälle `liste-ausschluss-getroffen-*`; AT-4 |
-| Z4 | Jede Bibliothek im Paket steht in der Stückliste mit Lizenz und Herkunft `crates.io`. | Fälle `stueckliste-*`; AT-9 |
+| Z3 | Kein Testwerkzeug, kein Entwicklerwerkzeug und kein Skript im Paket; kein Python, kein Node. Einzige Laufzeit für JavaScript ist Bun in der festen Fassung des Abschnitts „Gelieferte Laufzeit Bun für pi (Windows)“, nur im Windows-Paket, nur unter `lib/bun/` und nur für pi (Nachtrag 01.12.2026, Entscheid des Orchestrators, 30.11.2026). alt: „Kein Testwerkzeug, kein Entwicklerwerkzeug und kein Skript im Paket; kein Python, kein Node.“ | Fälle `liste-ausschluss-getroffen-*`; AT-4; für Bun die sha256 der Zeile `fremd:bun` (OPEN 35); für pi (Nachtrag 01.12.2026) der Ordner `lib/pi/dist/bundle/` mit der Ausnahme `!lib/pi/dist/bundle/` und der sha256 jeder Datei (Quelle `fremd-ordner:`) |
+| Z4 | Jede Bibliothek im Paket steht in der Stückliste mit Lizenz und Herkunft `crates.io`. Ausnahme: eine gelieferte Fremddatei (Quelle `fremd:`) steht mit ihrer Herkunft im Paketvertrag, für Bun `github.com/oven-sh/bun` (Nachtrag 01.12.2026; Referenz OPEN 35). | Fälle `stueckliste-*`; AT-9 |
 | Z5 | Die ausgelieferte MSI trägt eine gültige Authenticode-Signatur; ein manipuliertes Paket wird abgelehnt. Der Signaturschlüssel liegt nie im Repository und nie im Bauablauf des Produkts. | AT-2 |
 | Z6 | Die Installation braucht kein Netz und keine Eingabe. | AT-1, AT-5 |
 | Z7 | Produktordner und Admin-Pfad sind für normale Nutzer schreibgeschützt; neue Dateien entstehen nur im Profil. | AT-3 |
@@ -2194,6 +2502,17 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
 - Der Prüfbefehl ist rot bei `nicht_pruefbar` (fail closed) und lässt bei jedem Befund die Zeile der Stelle weg.
 - Das Manifest enthält keinen Zeitstempel. Ein reproduzierbarer Bau (gleiche Quellen, gleiche Prüfsummen) ist nicht zugesagt.
 - Die Pfade im Manifest sind klein geschrieben (unter macOS auch groß); verglichen wird ohne Rücksicht auf die Schreibung.
+- (Entscheid des Orchestrators, 01.12.2026, vorläufig bis zur ersten Auslieferung) Bun 1.4.4 wird als unveränderte, getrennte Datei
+  `lib/bun/bun.exe` für pi ausgeliefert, unter fünf Bedingungen (OPEN 34); bis die Bedingungen 1 bis 3 erfüllt sind, liefert der
+  Bau die `fremd:`-Zeilen nicht aus.
+- (Entscheid des Orchestrators, 01.12.2026, vorläufig bis zur ersten Auslieferung, wie der Bun-Entscheid) MPL-2.0 ist Klasse `schwach`
+  mit denselben Bedingungen wie LGPL-2.x: nur unverändert und getrennt geliefert, Lizenztext im Paket, Quellarchive neben der MSI
+  (`certdata.txt` am Stand von Bun 1.4.4 und die Crates `cssparser`, `cssparser-macros`, `dtoa-short`, `selectors` am Lock-Stand); Grund:
+  Datei-Copyleft, Werkbank ändert keine Datei. ICU, MIT-0, Unlicense, CC0-1.0, IJG, `LicenseRef-ipadic`, `LicenseRef-public-domain` und
+  BlueOak-1.0.0 sind `frei`. pi kommt aus dem npm-Archiv 1.7.0 (sha256 gepinnt, Einstieg `dist/bundle/cli.js`); die Quellenform
+  `fremd-ordner:` pinnt jede Datei des Bündels mit sha256, die Ausnahme der Ausschlussliste gilt nur für genau diesen Ordner, nie für `*.js`
+  allgemein; vor der Auslieferung kommt das Verzeichnis der gebündelten Teile wie bei Bun. Der Prüfer `bau.py fremd` hängt in
+  `./gates.sh paket` und im Befehl `stufen` (fail closed); bis dahin liefert nichts aus.
 
 ## OPEN
 
@@ -2282,6 +2601,92 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     Bau. (f) Zwei Dateien gleichen Namensstamms, `/etc/werkbank/vorgabe.json` und `/etc/werkbank/vorgabe/`, liegen nebeneinander.
     Empfehlung: den Ordner des Helfers mit dem Bau in `/etc/werkbank/firmenvorgabe/` umbenennen, falls die Verwechslung stört; hier
     bleibt der Name, damit Fälle und Vertrag zueinander passen.
+34. **Lizenz von Bun 1.4.4 (Nachtrag 01.12.2026), entschieden mit Bedingungen, vorläufig.** Entscheid des Orchestrators, 01.12.2026:
+    Option (a) mit fünf Bedingungen. **Der Entscheid ist vorläufig bis zur ersten Auslieferung; der Betreiber bekommt ihn im Bericht und
+    kann ihn umstoßen.** Lage: Bun bindet JavaScriptCore und WebCore (LGPL-2.0) und tinycc (LGPL-2.1) statisch; weitere Teile stehen unter
+    BSD, ISC, Zlib, Unicode-3.0 und Apache-2.0 mit LLVM-Ausnahme (Verzeichnis im Abschnitt „Gelieferte Laufzeit Bun für pi (Windows)“).
+    Nichts davon steht auf der Liste von `deny.toml`. Gründe des Entscheids: Bun bleibt unverändert und liegt als eigene Datei im Paket;
+    die LGPL-Teile erlauben das mit Lizenztext und Quellen. (b) Bun ohne tinycc selbst bauen löst JavaScriptCore nicht; (c) auf Node
+    warten und (d) pi unter Windows nicht ausliefern verschieben pi unter Windows ohne Termin, und dort ist copilot heute nur Gespräch
+    und Planung. Die Bedingungen, alle vor der ersten Auslieferung: (1) eine eigene Liste für gelieferte Fremddateien, getrennt von
+    `deny.toml`: freizügige Lizenzen plus LGPL-2.0, LGPL-2.1 und (seit dem Nachtrag unten) MPL-2.0 nur für eine unveränderte, getrennt gelieferte Laufzeit, nie GPL oder
+    AGPL, unbekannt ist rot; (2) ein vollständiges Verzeichnis der Lizenzen in `bun.exe`, jede mit Quelle (Datei und Stand);
+    (3) Pflichten im Paket: alle Lizenztexte unter `lizenzen\bun\`, die Quellen von Bun 1.4.4 und der genauen WebKit- und
+    tinycc-Stände am selben Ort wie die MSI-Datei, ein Hinweis, dass `bun.exe` ersetzbar ist und wie; (4) der sha256-Pin von
+    `bun.exe` bleibt, die Frage „Pin und Ersetzen nach LGPL-2.x“ kommt in die Liste für eine rechtliche Prüfung; (5) kein
+    Rechtsgutachten liegt vor. **Stand der Bedingungen am 01.12.2026:** (1) umgesetzt (Liste `rust/paket/fremd-lizenzen.txt`, Prüfer
+    `bau.py fremd` mit Tests, in `./gates.sh paket` und im Befehl `stufen`); (2) umgesetzt mit den Lücken unter (e); (3) vorbereitet: 39 Lizenztexte und der Hinweis stehen in der
+    Positivliste, die acht Quellarchive (drei von Bun, fünf der MPL-Teile) sind gemessen und gepinnt, der Ort `quellen\` ist ein
+    Vorschlag, das Ablegen der Dateien gehört zum Ablauf der Auslieferung; (4) und (5) hier und im Abschnitt „Bedingungen 4 und 5“. Bis (1) bis (3) erfüllt sind
+    (Prüfer grün, Archive abgelegt), liefert der Bau die `fremd:`-Zeilen nicht aus. **Es liegt kein Rechtsgutachten vor** (Herkunft:
+    Entscheid des Orchestrators, 01.12.2026). (e) **Entschieden am 01.12.2026 (Entscheid des Orchestrators, vorläufig bis zur ersten Auslieferung):** (i) MPL-2.0 (Mozilla-Wurzelzertifikate
+    `certdata.txt` und vier Crates von lol-html) ist Klasse `schwach` mit den Bedingungen von LGPL-2.x; die Quellarchive stehen in
+    `fremd-quellen.txt` (Bedingung 3). (ii) Die sieben Kennungen ICU, MIT-0, Unlicense, CC0-1.0, IJG, `LicenseRef-ipadic`,
+    `LicenseRef-public-domain` und BlueOak-1.0.0 sind `frei`. Der Prüfer ist grün auf den echten Dateien. **Offen:** (iii) Für Ports und Polyfills, die `LICENSE.md` von Bun nur auflistet (viele MIT-Pakete,
+    esquery, espree, libbase64, ISC-Pakete), liegt kein eigener Lizenztext mit Urhebervermerk vor; das Paket legt `LICENSE.md` bei.
+    (iv) Zwölf Crates liefern in ihrem Archiv keine Lizenzdatei (`anes`, `blake2b_simd`, `enum-map`, `enum-map-derive`, `r-efi`,
+    `selectors`, `wasip3`, `wasm-encoder`, `wasm-metadata`, `wasmparser`, `wit-component`, `wit-parser`); der Sammeltext nennt dort
+    nur den Ausdruck. (v) Die Dateiköpfe von WebCore sind nicht einzeln geprüft (nach `LICENSE.md` LGPL-2); die Crates sind eine
+    Obergrenze. (vi) Der Vorrat des Bauhosts muss die Texte und Archive tragen; das Rezept der Sammeltexte ist `bun-vorrat.py`.
+    **Rechtliche Prüfung (Fragen an eine Juristin oder einen Juristen; kein Gutachten):** (1) Ist der sha256-Pin von `bun.exe`
+    (Zeile der Positivliste, Eintrag im Manifest, Meldung des Prüfbefehls bei einer ersetzten Datei) mit dem Recht zum Ersetzen und
+    Neubinden nach LGPL-2.0 und LGPL-2.1 (Abschnitt 6) verträglich? Nach dem Lesen des Orchestrators verlangt LGPL-2.x keine
+    Installationsdaten wie LGPLv3; das ist kein Gutachten. (2) Genügt das Angebot der Quellen als Archive neben der MSI-Datei und der
+    Hinweis `lizenzen\bun\ersetzen.txt` als Angebot nach LGPL-2.1 Abschnitt 6, und genügt für LGPL-2.0 („Objektformat zum Neubinden“,
+    nach `LICENSE.md` von Bun) die Anleitung zum Neubauen aus den Quellen? (3) Reicht die Auflistung in `LICENSE.md` für die Hinweise
+    der Ports und Polyfills, und genügt das Fehlen einer Lizenzdatei bei zwölf Crates? (4) Genügt es, MPL-2.0 als Datei-Copyleft mit denselben Bedingungen wie LGPL-2.x zu behandeln (Punkt e i; entschieden, rechtlich nicht geprüft)?
+    (5) Gilt das Auslieferungsrecht für ein unverändertes, getrennt liegendes Programm auch gegenüber der Firma als Empfänger, die
+    die Datei nicht selbst ersetzt?
+35. **Referenz und Tore für `fremd:` (Nachtrag 01.12.2026), teils umgesetzt.** (a) `spec/paket/referenz.py` (`liste_lesen`),
+    `bau-faelle.py` und die Gegenprobe kennen die Quellenform `fremd:` nicht; die echte Windows-Liste besteht `liste_lesen` darum
+    heute nicht. `test_bau.py`, Klasse `Kreuzbau`, prüft die Zeilen `fremd:` bis dahin selbst und gibt der Referenz nur die übrigen.
+    (b) Stufe 4 der Stückliste braucht die Herkunft `github.com/oven-sh/bun` als Ausnahme. (c) **Umgesetzt (01.12.2026, Entscheid des Orchestrators):**
+    der Prüfer `python3 -I rust/paket/bau.py fremd --rust rust` prüft je Zeile `fremd:` und `fremd-ordner:` die Lizenz gegen die Liste, das
+    Verzeichnis, die Texte, die Bedingungen für LGPL und MPL-2.0, die Quellarchive und die Ordnerlisten (Bedingung 1); er hängt in
+    `./gates.sh paket` und im Befehl `stufen` (fail closed, Abschnitt „Tor und Bau“). **Offen:** der Bau muss zusätzlich die sha256 der
+    Datei im Vorrat mit der Zeile vergleichen, jede Datei eines Ordners mit der Ordnerliste und die sha256 der Archive in `quellen\`;
+    `./gates.sh paket` gehört noch nicht zu `./gates.sh all` (Entscheidung des Orchestrators). `./gates.sh licenses` prüft weiter nur
+    Crates über `deny.toml`, `./gates.sh notices` nur übernommenen Code in Crates. (d) Die Ausschlussliste des Windows-Pakets
+    (`ausschluss.txt` im Ordner `windows-x64` der Paketlisten) fehlt noch; sie braucht das Muster `*.js` und, sobald pi aufgenommen wird, die Ausnahme
+    `!lib/pi/dist/bundle/` (Abschnitt „Quellenform `fremd-ordner:`“). Die Referenz kennt die Zeile mit `!` und die Quellenformen `fremd:` und
+    `fremd-ordner:` nicht; solange das so ist, endet der Bau mit `paket.liste_form`, auch wenn der Prüfer besteht.
+36. **pi selbst und die CPU-Stufe (Nachtrag 01.12.2026), Weg entschieden, Verzeichnis offen.** **Entscheid des Orchestrators, 01.12.2026
+    (vorläufig, wie der Bun-Entscheid):** der Weg ist der unten vorgeschlagene (npm-Paket 1.7.0, sha256 gepinnt, Einstieg
+    `dist/bundle/cli.js`); die Quellenform `fremd-ordner:` pinnt jede Datei des Bündels mit sha256, die Ausnahme der Ausschlussliste gilt nur für
+    genau diesen Ordner, nie für `*.js` allgemein (Abschnitt „Quellenform `fremd-ordner:`“); `BlueOak-1.0.0` ist `frei`. **Offen:** das
+    Verzeichnis der gebündelten Teile von pi, **vor der Auslieferung** und wie bei Bun (Lizenzen, Texte, Quellen); die Zeile für pi steht
+    deshalb noch nicht in der Positivliste; die CPU-Stufe (b). Der Text darunter ist der Vorschlag vom 01.12.2026 mit seinen Messwerten.
+    (a) Das Paket liefert Bun, aber nicht pi. Unter Linux
+    installiert die Person pi mit npm; unter Windows ohne Node gibt es diesen Weg nicht. **Vorschlag zur Herkunft** (gemessen am
+    01.12.2026, nichts ausgeliefert, nichts geändert): das npm-Paket `@earendil-works/pi-coding-agent` in Fassung 1.7.0 (die
+    Fassung, unter der Bun 1.4.4 gemessen wurde), gepinnt wie Bun:
+
+    | Angabe | Wert |
+    |---|---|
+    | Archiv | `https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.7.0.tgz`, 8 016 090 Byte, veröffentlicht am 27.11.2026 (Zeit der Fassung in der Registry) |
+    | sha256 des Archivs | `cb031ff39b75d042797d748033987dd9c0e567373397172c0b4ed661d0bf4824` (gemessen); sha1 `c7eacb2e8f8a187587fb60cf340d9edf26a6565e` und sha512 `opRelA1oqV/o+cByICMYU87oiHuICeCkghHMqsZsDwDz9F6qo8HFhoH4J/wZkr6tBeFor7ryOSwEmpZsusYrbA==` sind gleich den Feldern `shasum` und `integrity` der Registry (gemessen); die Registry nennt eine SLSA-Herkunftserklärung, die nicht geprüft wurde |
+    | Lizenz | MIT: Feld `license` der `package.json`; `LICENSE` des Repositorys `earendil-works/pi` am Tag `v1.7.0` („Copyright (c) 2026 Earendil Inc.“, sha256 `4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7`). Das Archiv enthält keine Lizenzdatei (gemessen: 1 337 Einträge) |
+    | Einstieg | `dist/bundle/cli.js`, 160 Byte: lädt `./cli-runtime.js` mit `createRequire` und ruft `enableCompileCache` aus `node:module` auf. Das Bündel `dist/bundle/` hat 89 Dateien (`cli.js`, `cli-runtime.js`, `index.js`, `rpc-entry.js` und 85 Dateien unter `chunks/`), alle `.js`, zusammen 9,9 MB entpackt |
+    | Abhängigkeiten | Die 22 Abhängigkeiten der `package.json` sind im Bündel eingebaut bis auf `@silvia-odwyer/photon-node` (Apache-2.0, ein Import des Bündels, nicht mitgeliefert: der Bildverkleinerer fehlt dann, hergeleitet) und fünf weitere Importe in optionalen Pfaden (`@aws-sdk/signature-v4-crt`, `@aws-sdk/signature-v4a`, `kerberos`, `utf-8-validate`, `bufferutil`; ob sie in `try` stehen, ist nicht geprüft). Lizenzen der Abhängigkeiten laut Registry: MIT (14), ISC (3: `hosted-git-info`, `semver`, `yaml`), BSD-3-Clause (2: `diff`, `highlight.js`), Apache-2.0 (2: `lovely-mermaid`, `photon-node`), BlueOak-1.0.0 (`minimatch`) |
+
+    Offene Folgen des Vorschlags: Das Paket muss die 89 Dateien namentlich in der Positivliste führen (je Zeile Art `programm` oder
+    `daten`, Quelle `fremd:` mit sha256 der Datei im Archiv) oder die Positivliste bekommt eine Quellenform für einen Ordner aus
+    einem gepinnten Archiv; das entscheidet der Orchestrator. Die Ausschlussliste hat keine Ausnahmeform: Sie braucht für Windows
+    entweder kein `*.js` oder eine neue Form `!<ordner>/` (Ausnahme für `lib/pi/`), und Z3 gilt dann für diesen Ordner. `BlueOak-1.0.0`
+    steht nicht in der Liste für Fremddateien und käme als Vorschlag dazu. Das Verzeichnis der gebündelten Teile von pi (die Pakete
+    hinter den 22 Abhängigkeiten, im Bündel ohne Urhebervermerk, gemessen: keine der Zeilen `@license`, `MIT License` oder
+    `Copyright (c)` steht in `dist/bundle/`) ist nicht erstellt. Die Fassung 1.7.0 verlangt Node 22.19 oder neuer (`engines`);
+    unter Bun 1.4.4 läuft sie nach der Messung vom 30.11.2026. (b) Ob die Rechner der Firma die CPU-Stufe der Fassung ohne
+    `baseline` haben, ist offen; Vorschlag: die Fassung `baseline` wählen, wenn das nicht vor der ersten Auslieferung geklärt ist.
+37. **Upgrade unter Windows (Nachtrag 01.12.2026), offen.** Lage: Für Linux regelt Abschnitt „Upgrade und laufende Dienste“ jede
+    Einheit und die Warnzeile; für die MSI steht nur Punkt 9. Ein Hauptupgrade hält `wb-plattform` an; jeder Agent endet mitten im
+    Lauf, und die Person erfährt nicht, warum (Wirkungskette hergeleitet). Vorschlag: einen Abschnitt „Upgrade unter Windows“ nach
+    dem Vorbild des deb schreiben, mit Warnzeile vor dem Anhalten der Dienste und einem festen Code im Installationsprotokoll.
+38. **Signatur und Rückweg beim Kunden (Nachtrag 01.12.2026), offen.** Lage: Der Windows Installer lehnt ein verändertes Paket ohne
+    Richtlinie nicht ab, und die MSI führt `wb-plattform.exe --einrichten` als SYSTEM aus; eine Mindestfassung gegen den Rückweg
+    auf eine ältere MSI fehlt, AT-13 verlangt den Rückweg sogar. Vorschlag: in der Anleitung für die IT einen festen Befehl zur
+    Prüfung der Signatur vor der Installation nennen und eine Mindestfassung im Paket festlegen, unter die ein Upgrade nicht
+    zurückgeht, außer auf ausdrücklichen Schalter der IT.
 
 ## Quellen für Lizenz- und Formatfragen (Stand 20.11.2026)
 

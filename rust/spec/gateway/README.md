@@ -118,7 +118,7 @@ Der erste zutreffende Schritt nennt den Code. Codes sind feste Texte; die Fälle
 | 5 | `gw.peer_unbekannt` | die Peer-Messung ist `unbekannt` | 403 | `Aufrufer nicht messbar` |
 | 6 | `gw.peer_falsch` | die Peer-Messung passt nicht zum Lauf des Scheins | 403 | `Aufrufer passt nicht zum Lauf` |
 | 7 | `gw.pfad_unbekannt` | der Pfad ist keiner der zwei Pfade | 404 | `Weg unbekannt` |
-| 8 | `gw.route_ohne_klasse` | die Route des Laufs steht nicht in der Einstellungsdatei | 403 | `Route <route> hat keine Klasse` |
+| 8 | `gw.route_ohne_klasse` | die Route des Laufs steht nicht in der Einstellungsdatei, oder sie trägt dort keine `klasse`; das gilt auch mit eingeschalteten Modellzonen, denn eine Zone gibt nie eine Klasse dazu (Entscheid des Orchestrators, 01.12.2026, K1; Fund 9 der Prüfrunde vom 01.12.2026; alt: „die Route des Laufs steht nicht in der Einstellungsdatei“) | 403 | `Route <route> hat keine Klasse` |
 | 9 | `gw.route_ohne_zone` | Option „Modellzonen“ an, und die Route des Laufs steht in keiner Zone (A127) | 403 | `Route <route> hat keine Zone` |
 | 10 | `gw.zone_gesperrt` | Option an, und die Laufprüfung der Zone ist nicht frei (A128) | 403 | `Zone der Route <route> ist gesperrt` |
 | 11 | `gw.registry_fehlt` | die Registry hat für die Route keinen Eintrag mit dem Modell des Laufs | 403 | `Route <route> hat keinen Registry-Eintrag` |
@@ -287,8 +287,17 @@ Die Zonen entscheidet das Tor, nicht das Gateway (Teilvertrag `rust/spec/datento
                           "lokal-beispiel": {"zone": "z-lokal", "lauf_frei": true, "grund": null}}}
   ```
 
-  `zone` ist der Zonenschlüssel oder `null`; `lauf_frei` ist das `darf` der Laufprüfung; `grund` ist der Zonengrund des Tors (`route-ohne-zone`, `zone-gesperrt`, `nutzer-fehlt`, `zone-klasse`, `zone-nachrangig`, `regel-nutzer`, `regel-gruppe`) oder `null`.
+  `zone` ist der Zonenschlüssel oder `null`; `lauf_frei` ist das `darf` der Laufprüfung; `grund` ist der Zonengrund des Tors (`route-ohne-klasse`, `route-ohne-zone`, `zone-gesperrt`, `nutzer-fehlt`, `zone-klasse`, `zone-nachrangig`, `regel-nutzer`, `regel-gruppe`) oder `null`.
 - **Zwei Stufen (V).** Ist die Option an und hat die Route keine Zone, gilt `gw.route_ohne_zone` (Stufe 9, A127, wie Z2 im Teilvertrag). Ist die Laufprüfung nicht frei, gilt `gw.zone_gesperrt` (Stufe 10, A128, wie Z4). Beides vor jedem Byte an ein Modell.
+- **Route ohne Klasse auch mit Zonen (Entscheid des Orchestrators, 01.12.2026, K1; Fund 9 der Prüfrunde vom 01.12.2026).** Eine Route
+  ohne Klasse bleibt auch mit eingeschalteten Zonen gesperrt; Zonen engen nur ein und geben nie eine Klasse dazu. Stufe 8 steht darum vor
+  den Stufen 9 und 10 und gilt unabhängig von der Option: Nennt die Zonensicht für eine Route eine Zone mit freier Laufprüfung, die Route
+  steht aber nicht in der Einstellungsdatei, endet die Anfrage mit `gw.route_ohne_klasse` (Fall `zone_gibt_keine_klasse`; Gegenprobe
+  am 01.12.2026: ein Referenzmodell, das die Klasse aus der Zone nimmt, scheitert an diesem Fall). Meldet das Tor für die Route den
+  Zonengrund `route-ohne-klasse` (D3), ist die Laufprüfung nicht frei und Stufe 10 sperrt (Fall `zone_grund_route_ohne_klasse`). Den
+  Grund `route-ohne-klasse` kannte die Zonensicht bisher nicht. alt: Zonengründe ohne `route-ohne-klasse`. Eine Route ohne
+  `klasse` in der Datei erreicht das Gateway über den Lader von Vertrag 2 nicht (Stufe 1, `einst.route_ohne_klasse`); Stufe 8 prüft
+  die Klasse trotzdem selbst (fail closed), statt sich auf Stufe 1 zu verlassen.
 - **Ist die Option aus, fragt das Gateway keine Zone** und verhält sich wie in Fassung 1 ohne Zonen (Fall `zonen_aus`).
 - **Das Gateway wertet keine Klassen und keine Freigaben aus.** Welche Datenklassen eine Zone sehen darf, welche Ausnahme zur Evaluierung gilt und welcher Grund im Protokoll steht, entscheidet das Tor vor der Ausgabe der Wissenssuche (A128). Das Gateway kennt den Kunden einer Wissenseinheit nicht (Abschnitt 7).
 - **Die Ablehnung beim Start einer Sitzung** (A129: eine Sitzung über eine Route, deren Zone die Klasse der Daten nicht sehen darf, startet nicht) gehört Vertrag 1 und dem Tor. Anzeige von Name und Präfix der Zone gehört der Oberfläche. Das Gateway liefert dafür keine Daten.
@@ -419,7 +428,7 @@ Die Kostenzeile rechnet es zweimal: mit `jcs` und mit einer festen Feldfolge von
 
 | Datei | Inhalt |
 |---|---|
-| `faelle/entscheide.json` | Ausgangslagen (Einstellungen als Text samt erwartetem Code des Laders von Vertrag 2, Registry als Text, Zonensichten, Läufe, Scheine) und 46 Fälle: Anfrage und erwartete Weiterleitung oder Code |
+| `faelle/entscheide.json` | Ausgangslagen (Einstellungen als Text samt erwartetem Code des Laders von Vertrag 2, Registry als Text, Zonensichten, Läufe, Scheine) und 48 Fälle (alt: 46): Anfrage und erwartete Weiterleitung oder Code |
 | `faelle/registry.json` | 28 Fälle für den Registry-Lader: Text und `gueltig` oder Code |
 | `faelle/zaehlung.json` | 10 Fälle für `tokens_aus`: Protokoll, Strom, Antworttext, erwartete Tokens oder `null` |
 | `faelle/kostenzeile.json` | 34 Fälle für `zeile_aufruf` (Zeile und sha256 oder Code) und 2 Ketten für `anhaengen_aufruf` mit erwartetem Inhalt und erwarteter Ausgabe von `kette pruefe` |

@@ -1,6 +1,5 @@
 {
- "ergebnis": "rueckfall",
- "weg": "neutraler_effort",
- "modell": "gpt-6-luna",
- "hinweis": "modellwahl.nicht_geprueft"
+ "ergebnis": "ende",
+ "code": "modellwahl.kein_waehlbares_modell",
+ "grund": "modellwahl.nicht_geprueft"
 }

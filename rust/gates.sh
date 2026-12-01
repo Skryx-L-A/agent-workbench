@@ -24,6 +24,9 @@
 #                         crates with seams (NAHT_CRATES) with the feature `pruefbau`. WB_MUTANTS_BASIS=<git ref> runs
 #                         only the crates changed since the merge base with it, each limited to the changed lines
 #                         (`--in-diff`); without it every security crate runs, in full
+#   ./gates.sh paket      the checker of the delivered foreign files (`paket/bau.py fremd`) for every platform below paket/ whose
+#                         positive list has a line with a foreign source (`fremd:` or `fremd-ordner:`); red if one check is red or
+#                         if a positive list cannot be read; green with a note if no platform has such a line. Not part of `all`.
 #   ./gates.sh mutants-plan  not a gate: prints which crates `mutants` would run, starts no cargo-mutants
 #   ./gates.sh mutants-list  not a gate: `cargo mutants --list` for each run of the plan, with its count
 #   ./gates.sh all        every gate in this order; prints one line per gate
@@ -1979,6 +1982,36 @@ gate_vertraege() {
   ( export LC_ALL=C; vertraege_lauf )
 }
 
+# The checker of the delivered foreign files (contract rust/spec/paket, "Gelieferte Laufzeit Bun fuer pi (Windows)"), one run per
+# platform whose positive list has a foreign source. The package build runs the same checker before it stages anything.
+gate_paket() {
+  local liste plattform n=0 rot=0 rc
+  for liste in paket/*/lieferumfang.txt; do
+    [ -f "$liste" ] || continue
+    plattform="$(basename "$(dirname "$liste")")"
+    rc=0
+    awk '$0 !~ /^[[:space:]]*#/ && $3 ~ /^fremd(-ordner)?:/ { f = 1 } END { exit !f }' "$liste" || rc=$?
+    if [ "$rc" -gt 1 ]; then
+      echo "paket: $plattform RED: the positive list cannot be read (awk exit $rc)"
+      rot=$((rot + 1))
+    elif [ "$rc" -eq 0 ]; then
+      n=$((n + 1))
+      rc=0
+      python3 -I -B paket/bau.py fremd --rust . --plattform "$plattform" || rc=$?
+      if [ "$rc" -ne 0 ]; then
+        echo "paket: $plattform RED (exit $rc)"
+        rot=$((rot + 1))
+      else
+        echo "paket: $plattform ok"
+      fi
+    fi
+  done
+  if [ "$n" -eq 0 ] && [ "$rot" -eq 0 ]; then
+    echo "paket: no platform has a foreign source in its positive list"
+  fi
+  [ "$rot" -eq 0 ]
+}
+
 run_gate() {
   case "$1" in
     fmt) gate_fmt ;;
@@ -1988,6 +2021,7 @@ run_gate() {
     notices) gate_notices ;;
     mutants) gate_mutants run ;;
     vertraege) gate_vertraege ;;
+    paket) gate_paket ;;
     mutants-plan) gate_mutants plan ;;
     mutants-list) gate_mutants list ;;
     tools) gate_tools ;;

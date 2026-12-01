@@ -250,7 +250,7 @@ Ansicht durch.
 | 12 | `start.marker_form` | `marker.liste` (Anzahl, Länge, Zeichen, Doppel) oder `marker.ordner` (Pfadregeln) verletzt die Form | `Marker haben falsche Form` |
 | 13 | `start.harness_unbekannt` | `harness` steht nicht in der Harness-Tabelle | `Harness unbekannt` |
 | 14 | `start.route_unbekannt` | `route` steht nicht in der Einstellungsdatei | `Route unbekannt` |
-| 15 | `start.modell_route` | die Route trägt ein `modell` (Einstellungen der Fassung 2: jede lokale Route, eine Cloud-Route nur, wenn das Feld steht) und `modell` des Starts ist nicht genau gleich | `Modell passt nicht zur Route` |
+| 15 | `start.modell_route` | die Route trägt ein `modell` (lokal wie Cloud nur, wenn das Feld steht; eine lokale Route der Fassung 2 darf ohne `modell` sein, Abschnitt „Lokale Route ohne Modell“) und `modell` des Starts ist nicht genau gleich; ohne `modell` an der Route vergleicht Stufe 15 nichts, und an einer lokalen Route verlangt dann Schritt 4a ein Modell im Start (Entscheid des Orchestrators, 01.12.2026; Fund 12 der Prüfrunde vom 01.12.2026; alt: „Einstellungen der Fassung 2: jede lokale Route, eine Cloud-Route nur, wenn das Feld steht“) | `Modell passt nicht zur Route` |
 | 16 | `start.kunde_unbekannt` | `kunde` ist nicht `null` und steht nicht in der Einstellungsdatei | `Kunde unbekannt` |
 | 17 | `start.harness_route_unvertraeglich` | Art der Route passt nicht zum Harness | `Harness passt nicht zur Route` |
 
@@ -923,6 +923,27 @@ Unix gebaut, deshalb ruft sie `plattform::aktuell()`, das auf Unix `System::Unix
 ruft dieselbe Funktion mit `System::Windows`. Unter Unix schreibt der Start diesen Satz nie. Die Zeile ist ein Übergang: Ziel sind
 volle Werkzeuge für `copilot` unter Windows, so früh wie sinnvoll (Entscheid des Betreibers, 30.11.2026). Läuft `copilot` dort mit
 Werkzeugen, entfällt der Satz mit einem eigenen Nachtrag.
+
+**pi unter Windows: Start mit Bun (Nachtrag 01.12.2026, Entscheid des Orchestrators, 30.11.2026).** Unter Windows startet „Lauf
+starten“ pi nicht über ein Programm `pi`, sondern über die gelieferte Laufzeit Bun (Paketvertrag, Abschnitt „Gelieferte Laufzeit
+Bun für pi (Windows)“). Das argv des Harness `pi` lautet dort
+
+```
+[<lib>\bun\bun.exe, <pi-einstieg>, --provider, <anbieter>, --model, <modell>, ...]
+```
+
+Alles ab `--provider` ist gleich der Linux-Form (`harness::argv`, `rust/crates/lauf/src/harness.rs`: Effort nach dem Modell, Option
+der Sitzung am Ende). `<lib>` ist der Ordner `lib` unter dem Produktordner, also `%ProgramFiles%\Werkbank\lib`. `<pi-einstieg>` ist
+die Datei `dist\bundle\cli.js` der Paketwurzel von `@earendil-works/pi-coding-agent` (Feld `bin.pi` in der npm-Registry für 1.6.1
+und 1.7.0, geladen am 01.12.2026). Beide Pfade nimmt das Programm aus seiner eigenen Konfiguration, nie aus der Startdatei, der
+Umgebung oder vom Agenten: Der Eintrag `harness.pi` von `lauf.json` nennt unter Windows den Einstieg, der Ort von Bun kommt aus dem
+Produktordner. Den genauen Schlüssel legt Schritt L5 fest. Nie startet das Programm unter Windows `node`, eine Datei `pi.cmd` oder
+`pi.ps1` und nie eine Shell dazwischen. Gründe: Eine `.cmd`-Datei liefe über `cmd.exe` und ihre Argumente über dessen
+Zerlegung; unter Node hängen Kinder mit Pipes im AppContainer (Vertrag `windows-einschluss`, Abschnitt „OPEN“, Punkt 9, gemessen).
+Die Protokollzeile `lauf.harness` (`argv_auszug`) bleibt gleich: Sie nennt den Harness `pi` und übergeht Werte ohne `--`, also
+auch die Pfade von Bun und vom Einstieg. Fehlt `bun.exe` oder der Einstieg, endet Schritt 8 mit 69, `lauf.harness_fehlt`, wie bei
+einem fehlenden Programm unter Linux. Unter Linux und macOS ändert sich nichts. Gebaut ist davon nichts; der Code kommt mit Schritt
+L5. Woher der Einstieg von pi unter Windows kommt, ist offen (Paketvertrag, OPEN 36).
 
 ### Ablauf vor dem exec
 
@@ -1806,6 +1827,20 @@ Starters“; vorher ersetzte es sich per exec). Der Such-Prozess wird so gebunde
    exec als Dezimalzahl mit `\n` in `suche.pid` neben die Startdatei (Modus 0600), ebenso die PID des Modellwegs in
    `modellweg.pid`. Am Ende des Kindes sendet der Kern-Dienst SIGTERM an die Prozessgruppe jeder dieser PIDs, wenn sie
    noch lebt. Danach löscht er die Dateien der Sitzung (siehe unten).
+5. **Kein zweiter Such-Prozess für dieselbe Sitzung** (Zusage an den Vertrag `klassenerbe`, Abschnitt 7, Punkt 5; Entscheid des
+   Orchestrators, 01.12.2026; Fund 14 der Prüfrunde vom 01.12.2026). Die Liste der Quellen des Klassenerbes lebt im Speicher des
+   Such-Prozesses. Stirbt er, startet „Lauf starten“ für dieselbe Sitzung keinen zweiten; eine neue Sitzung beginnt mit einer neuen
+   Kennung (Fortsetzen und Wiederbeleben vergeben eine neue Kennung, Abschnitt „Fassung 2: `fortsetzung_von` und Fortsetzen“). So hält
+   es der Bau heute (gelesen am 01.12.2026):
+   - Ein Lauf startet den Such-Prozess genau einmal, in Schritt 7 (`rust/crates/lauf/src/ablauf.rs`, Aufruf von `such_starten` in
+     Schritt 7). Es gibt keinen Weg, der ihn im selben Lauf neu startet; stirbt er, bleibt der Lauf ohne Suche (fail closed: die
+     Suche des Agenten scheitert, nichts schreibt mit leerer Liste).
+   - Der Socket-Ordner der Sitzung entsteht exklusiv (`socket_ordner`, `dateien::ordner_neu`); ein zweiter Lauf, während der erste
+     lebt, endet dort vor dem Such-Prozess.
+   - **Lücke (OPEN 47):** Ein zweiter Lauf mit derselben `sitzung` nach dem Ende des ersten (der Wächter hat Socket-Ordner und
+     Sitzungsordner gelöscht) startet in Schritt 7 einen Such-Prozess und endet erst in Schritt 8 mit 73, `lauf.sitzung_belegt`, weil
+     `gespraeche/<sitzung>` bleibt (`gespraech::anlegen`). Kein Harness verbindet sich mit diesem Such-Prozess, und die Kinder werden
+     beendet. Die Zusage gilt damit für jeden Harness, aber nicht wörtlich: Ein zweiter Such-Prozess läuft kurz.
 
 ### Elternprozess des Starters (Nachtrag 21.11.2026)
 
@@ -2232,6 +2267,13 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
 ```
 
 ## OPEN
+47. **Zweiter Such-Prozess bei wiederholter Sitzung (01.12.2026; Fund 14 der Prüfrunde vom 01.12.2026).** Die Zusage „kein zweiter
+    Such-Prozess für dieselbe Sitzung“ (Abschnitt „Lebensdauer des Such-Prozesses“, Punkt 5) hält ein Lauf in sich. Ein zweiter Lauf
+    mit derselben `sitzung` nach dem Ende des ersten startet aber in Schritt 7 (`rust/crates/lauf/src/ablauf.rs:480`, `such_starten`)
+    einen Such-Prozess und endet erst in Schritt 8 mit 73, `lauf.sitzung_belegt` (`ablauf.rs:1114`, Sitzungsordner in
+    `beschreibung_bauen`; `gespraech::anlegen` in `rust/crates/lauf/src/gespraech.rs:320`). Empfehlung: Bei einem neuen Start prüft
+    Schritt 5d, vor jedem Kind, dass `gespraeche/<sitzung>` noch nicht besteht (wie 5d.5 beim Fortsetzen), mit demselben Code. Nicht
+    gebaut.
 46. **Schritt 4b: offene Grenzen (28.11.2026).** (a) `reasoning` ohne `--worker`: Beim Start des Menschen misst „Lauf starten“ nichts,
     die Anbieter-Datei bleibt ohne `reasoning`, und ein `--thinking` über `off` bleibt dort ohne Wirkung (Vertrag `modellwahl`, Abschnitt
     8). Ob der Dienst dafür die Messung oder ein Merkmal mitgibt, ist eine Entscheidung des Betreibers. (b) Geschlossen am 29.11.2026 (Entscheid des

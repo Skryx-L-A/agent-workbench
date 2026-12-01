@@ -568,6 +568,44 @@ def entscheiden(lage_, worker, modell, route_modell, grenze):
             "modell": route_modell if route_modell is not None else modell, "hinweis": "modellwahl." + lage_}
 
 
+# Regel "tragfaehig" (Abschnitt 5, Nachtrag; Entscheid des Orchestrators, 01.12.2026, Pruefrunde, Fund 3)
+KEIN_WAEHLBARES_MODELL = "modellwahl.kein_waehlbares_modell"
+COPILOT_OHNE_OPTION = "medium"  # den Effort, den copilot selbst sendet, wenn der Start keinen weitergibt (Vertrag 1)
+
+
+def a_tragfaehig(harness):
+    """Weg (a) traegt nach der festen Tabelle von Abschnitt 5 (wie `modellwahl::a_tragfaehig`): `copilot` nein, `pi` und `opencode` ja."""
+    return harness in ("pi", "opencode")
+
+
+def effort_des_rueckfalls(harness, weg):
+    """Der Effort, den die Regel "waehlbar" beim Start auf `weg` sieht (wie `modellwahl::effort_des_rueckfalls`): `ohne_effort` bei
+    `copilot` `medium`, sonst keiner; `neutraler_effort` der neutrale Effort des Harness."""
+    if weg == "ohne_effort":
+        return COPILOT_OHNE_OPTION if harness == "copilot" else None
+    return NEUTRAL.get(harness)
+
+
+def tragfaehig(entscheid, start_modell, liste, harness, route_modell, jetzt_ms):
+    """Die Regel "tragfaehig" fuer den Entscheid von `entscheiden` (wie `modellwahl::tragfaehig`; nur der Falltest braucht sie). Ein
+    Rueckfall nimmt Weg (a), wenn die Tabelle fuer `harness` traegt und weder `start_modell` noch das Modell des Rueckfalls `auto` als
+    eigenes Glied fuehrt; sonst Weg (b), nie in Lage 1 (Hinweis `modellwahl.nicht_geprueft`): `wahl_der_werkbank` mit dem Effort
+    des Rueckfalls und mit `route_modell` nur diesem Modell; sonst Ende mit dem Hinweis der Lage als Grund. Jeder andere Entscheid
+    geht unveraendert durch. Die Pruefung nach Stufe 18 von Vertrag 1 ist nicht Sache des Lesers."""
+    if entscheid["ergebnis"] != "rueckfall":
+        return entscheid
+    weg, modell, hinweis = entscheid["weg"], entscheid["modell"], entscheid["hinweis"]
+    ohne_wahl = (start_modell is not None and fuehrt_auto(start_modell)) or fuehrt_auto(modell)
+    if a_tragfaehig(harness) and not ohne_wahl:
+        return entscheid
+    wahl = None
+    if hinweis != "modellwahl." + NICHT_GEPRUEFT:
+        wahl = wahl_der_werkbank(liste, harness, route_modell, effort_des_rueckfalls(harness, weg), jetzt_ms)
+    if wahl is None:
+        return {"ergebnis": "ende", "code": KEIN_WAEHLBARES_MODELL, "grund": hinweis}
+    return {"ergebnis": "rueckfall", "weg": weg, "modell": wahl, "hinweis": hinweis, "wahl": "werkbank"}
+
+
 # --- Wahl des Laeufers --------------------------------------------------------------------------------------------------
 def erlaubte_efforts(einst, harness, klasse, modell):
     """Die erlaubten Efforts nach Vertrag 2, Block `effort`: None, wenn kein Eintrag passt (kein Effort waehlbar); sonst die Werte des

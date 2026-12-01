@@ -121,6 +121,51 @@ class Bau(unittest.TestCase):
         depends = [z for z in lesen(os.path.join(self.stufe, "DEBIAN", "control")).split("\n") if z.startswith("Depends:")][0]
         self.assertEqual(depends.count("libssl3t64"), 1)
 
+    def test_a_foreign_line_without_a_passed_check_stops_the_build_before_anything_is_staged(self):
+        liste = os.path.join(self.rust, "paket", PLATTFORM, "lieferumfang.txt")
+        for zeile in (f"programm lib/x/x.exe fremd:x:1.0:{SHA_A}\n", f"daten lib/p/b fremd-ordner:pb:1.0:{SHA_A}\n", f"daten lib/p/b fremd-ordner:pb:1.0:{SHA_A[:-1]}\n"):
+            with self.subTest(zeile=zeile):
+                with open(liste, "w", encoding="utf-8") as f:
+                    f.write(LISTE + zeile)
+                r = self.stufen("--geruest")
+                self.assertEqual(r.returncode, 65, r.stderr)
+                self.assertTrue(r.stderr.startswith("paket.fremd_"), r.stderr)
+                self.assertFalse(os.path.exists(self.stufe), "nothing is staged")
+                self.assertFalse(os.path.exists(self.ausgabe), "nothing is written")
+        with open(liste, "w", encoding="utf-8") as f:
+            f.write(LISTE)
+        r = self.stufen("--geruest")
+        self.assertEqual(r.returncode, 0, "counter-case: the list without a foreign line is built as before: " + r.stderr)
+
+    def test_the_build_names_the_first_finding_of_the_checker_as_its_code(self):
+        liste = os.path.join(self.rust, "paket", PLATTFORM, "lieferumfang.txt")
+        with open(liste, "w", encoding="utf-8") as f:
+            f.write(LISTE + FremdLizenzen.LIEFERUMFANG.replace("windows-x64", PLATTFORM))
+        shutil.copy(os.path.join(HIER, "fremd-lizenzen.txt"), os.path.join(self.rust, "paket", "fremd-lizenzen.txt"))
+        ordner = os.path.join(self.rust, "paket", PLATTFORM)
+        for name, text in (("fremd-verzeichnis.txt", FremdLizenzen.VERZEICHNIS.replace("| MIT |", "| GPL-3.0-only |")), ("fremd-quellen.txt", FremdLizenzen.QUELLEN)):
+            with open(os.path.join(ordner, name), "w", encoding="utf-8") as f:
+                f.write(text)
+        r = self.stufen("--geruest")
+        self.assertEqual(r.returncode, 65, r.stderr)
+        self.assertTrue(r.stderr.startswith("paket.fremd_lizenz_verboten:"), r.stderr)
+        self.assertIn("  lizenz_verboten: ", r.stderr)
+
+    def test_a_foreign_line_that_passed_its_check_goes_on_to_the_reference(self):
+        # the check is green here; the reference of the contract does not know the source `fremd:` yet (contract, OPEN 35 a), so the build
+        # still stops, at the reference and with its own code, not with a code of the foreign check
+        liste = os.path.join(self.rust, "paket", PLATTFORM, "lieferumfang.txt")
+        with open(liste, "w", encoding="utf-8") as f:
+            f.write(LISTE + FremdLizenzen.LIEFERUMFANG.replace("windows-x64", PLATTFORM))
+        shutil.copy(os.path.join(HIER, "fremd-lizenzen.txt"), os.path.join(self.rust, "paket", "fremd-lizenzen.txt"))
+        ordner = os.path.join(self.rust, "paket", PLATTFORM)
+        for name, text in (("fremd-verzeichnis.txt", FremdLizenzen.VERZEICHNIS), ("fremd-quellen.txt", FremdLizenzen.QUELLEN)):
+            with open(os.path.join(ordner, name), "w", encoding="utf-8") as f:
+                f.write(text)
+        r = self.stufen("--geruest")
+        self.assertEqual(r.returncode, 65, r.stderr)
+        self.assertTrue(r.stderr.startswith("paket.liste_form:"), r.stderr)
+
     def test_profil_mit_unconfined_stoppt_den_bau_mit_dem_code(self):
         text = lesen(PROFIL).replace("profile werkbank-einschluss /usr/lib/werkbank/werkbank-einschluss {",
                                      "profile werkbank-einschluss /usr/lib/werkbank/werkbank-einschluss flags=(unconfined) {")
@@ -3901,7 +3946,9 @@ programm bin/a.exe bin:a:a-prog
 dienst bin/e.exe bin:e:e-prog
 daten lizenzen/sbom.cdx.json erzeugt:sbom
 programm bin/x.exe datei:crates/a/NOTICE
+programm lib/bun/bun.exe fremd:bun:1.4.4:cb1d8e6564e655e49d30cead359750a1cbbd12f42651caa4b62244d7bd93c244
 """
+    FREMD = re.compile(r"^fremd:([a-z0-9][a-z0-9._-]{0,63}):([0-9A-Za-z.+-]{1,64}):([0-9a-f]{64})$")
 
     @staticmethod
     def crate(name, abhaengig="", binaer=None):
@@ -3964,14 +4011,52 @@ programm bin/x.exe datei:crates/a/NOTICE
         ergebnis = self.lauf("windows-x64")
         self.assertEqual((ergebnis.returncode, ergebnis.stdout), (0, "e\nf\n"))
 
+    def test_a_foreign_source_adds_no_crate(self):
+        # the list of setUp holds a `fremd:` line; with only that line and one program the output is the program alone
+        fremd = "programm lib/bun/bun.exe fremd:bun:1.4.4:" + "0" * 64 + "\n"
+        self.schreiben("paket/windows-x64/lieferumfang.txt", fremd + "programm bin/e.exe bin:e:e-prog\n")
+        ergebnis = self.lauf("windows-x64")
+        self.assertEqual((ergebnis.returncode, ergebnis.stdout, ergebnis.stderr), (0, "e\nf\n", ""))
+        # a list with only foreign files names no program: red as an empty list
+        self.schreiben("paket/windows-x64/lieferumfang.txt", fremd)
+        self.rot(self.lauf("windows-x64"), "kein Programm")
+
+    def test_a_malformed_foreign_source_is_red(self):
+        gut = "0" * 64
+        for quelle in (f"fremd:bun:1.4.4:{gut[:-1]}", f"fremd:bun:1.4.4:{gut}0", f"fremd:bun:1.4.4:{'A' * 64}",
+                       f"fremd:Bun:1.4.4:{gut}", f"fremd:bun::{gut}", f"fremd::1.4.4:{gut}", "fremd:bun:1.4.4",
+                       f"fremd:bun:1.4.4:{gut}:x", f"fremd:bun:1.4/4:{gut}", f"fremde:bun:1.4.4:{gut}"):
+            with self.subTest(quelle=quelle):
+                self.assertIsNone(self.FREMD.match(quelle), "the test pattern agrees with the reader")
+                self.schreiben("paket/windows-x64/lieferumfang.txt", f"programm bin/e.exe bin:e:e-prog\nprogramm lib/b.exe {quelle}\n")
+                self.rot(self.lauf("windows-x64"), "ohne bekannte Form")
+
     def test_the_real_list_and_its_crates_exist_in_the_tree(self):
         sys.path.insert(0, os.path.join(RUST, "spec", "paket"))
         try:
             import referenz
         finally:
             sys.path.pop(0)
-        zeilen = referenz.liste_lesen(lesen(os.path.join(HIER, "windows-x64", "lieferumfang.txt")), "windows-x64")
+        text = lesen(os.path.join(HIER, "windows-x64", "lieferumfang.txt"))
+        # the reference of the contract does not know the source `fremd:` yet (contract paket, "Gelieferte Laufzeit Bun fuer pi
+        # (Windows)", OPEN); it reads the other lines, and the foreign lines are checked here against the form of the reader
+        fremde, andere = [], []
+        for z in text.split("\n"):
+            teile = z.split()
+            if not z.startswith("#") and len(teile) == 3 and teile[2].startswith("fremd:"):
+                fremde.append(tuple(teile))
+            else:
+                andere.append(z)
+        for art, ziel, quelle in fremde:
+            self.assertRegex(quelle, self.FREMD)
+            self.assertTrue(referenz.pfad_gut(ziel, "windows-x64"), ziel)
+            self.assertIn(art, ("programm", "lizenz"), ziel)
+        self.assertIn(("programm", "lib/bun/bun.exe",
+                       "fremd:bun:1.4.4:cb1d8e6564e655e49d30cead359750a1cbbd12f42651caa4b62244d7bd93c244"), fremde,
+                      "the runtime Bun of pi is listed with its version and the sha256 of bun.exe")
+        zeilen = referenz.liste_lesen("\n".join(andere), "windows-x64")
         self.assertTrue(zeilen)
+        zeilen = zeilen + fremde
         for art, ziel, quelle in zeilen:
             if quelle.startswith("bin:"):
                 _, crate, programm = quelle.split(":")
@@ -4020,6 +4105,736 @@ programm bin/x.exe datei:crates/a/NOTICE
         for argumente in ((), ("windows-x64", "extra"), ("macos-arm64",), ("../windows-x64",)):
             with self.subTest(argumente=argumente):
                 self.rot(self.lauf(*argumente))
+
+
+def modul_laden(name, pfad):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, pfad)
+    modul = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modul)
+    return modul
+
+
+SHA_A, SHA_B, SHA_C, SHA_Q = "a" * 64, "b" * 64, "c" * 64, "d" * 64
+
+
+class FremdLizenzen(unittest.TestCase):
+    """The checker of the delivered foreign files, `bau.py fremd` (contract paket, "Gelieferte Laufzeit Bun fuer pi (Windows)", "Liste
+    fuer gelieferte Fremddateien"). It runs on a small synthetic tree with the real licence list. Every case has its counter-case:
+    the green start state, and the same state with the one change that makes the case red (GPL, an unknown licence, LGPL without
+    "unchanged, delivered separately", a missing text)."""
+
+    LIEFERUMFANG = (f"programm lib/x/x.exe fremd:x:1.0:{SHA_A}\n"
+                    f"lizenz lizenzen/x/mit.txt fremd:x-mit:1.0:{SHA_B}\n"
+                    f"lizenz lizenzen/x/lgpl.txt fremd:x-lgpl:1.0:{SHA_C}\n"
+                    "lizenz lizenzen/x/hinweis.txt datei:paket/windows-x64/hinweis.txt\n")
+    VERZEICHNIS = ("P | x | 1.0 | unveraendert=ja | getrennt=ja | hinweis=lizenzen/x/hinweis.txt | quellen=x-src.tar.gz\n"
+                   "T | x | core | 1.0 | MIT | x-mit | https://example.org/mit\n"
+                   "T | x | lib | 1.0 | LGPL-2.1-or-later | x-lgpl | https://example.org/lgpl\n")
+    QUELLEN = f"Q | x-src.tar.gz | https://example.org/x.tar.gz | {SHA_Q} | 10 | sources of x\n"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bau = modul_laden("bau_fremd", BAU)
+
+    def schreiben(self, pfad, text):
+        voll = os.path.join(self.rust, pfad)
+        os.makedirs(os.path.dirname(voll), exist_ok=True)
+        with open(voll, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def setUp(self):
+        self.wurzel = tempfile.mkdtemp(prefix="wb-fremd-test-")
+        self.rust = os.path.join(self.wurzel, "rust")
+        os.makedirs(os.path.join(self.rust, "paket", "windows-x64"))
+        shutil.copy(os.path.join(HIER, "fremd-lizenzen.txt"), os.path.join(self.rust, "paket", "fremd-lizenzen.txt"))
+        self.schreiben("paket/windows-x64/lieferumfang.txt", self.LIEFERUMFANG)
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", self.VERZEICHNIS)
+        self.schreiben("paket/windows-x64/fremd-quellen.txt", self.QUELLEN)
+
+    def tearDown(self):
+        shutil.rmtree(self.wurzel, ignore_errors=True)
+
+    def codes(self):
+        return sorted({p[0] for p in self.bau.fremd_pruefen(self.rust)})
+
+    def verzeichnis(self, alt, neu):
+        self.assertIn(alt, self.VERZEICHNIS)
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", self.VERZEICHNIS.replace(alt, neu))
+
+    def test_the_start_state_is_green(self):
+        self.assertEqual(self.bau.fremd_pruefen(self.rust), [])
+
+    def test_a_platform_without_foreign_lines_needs_no_list(self):
+        self.schreiben("paket/windows-x64/lieferumfang.txt", "programm bin/a.exe bin:a:a-prog\n")
+        for datei in ("paket/fremd-lizenzen.txt", "paket/windows-x64/fremd-verzeichnis.txt", "paket/windows-x64/fremd-quellen.txt"):
+            os.remove(os.path.join(self.rust, datei))
+        self.assertEqual(self.bau.fremd_pruefen(self.rust), [])
+
+    def test_gpl_and_agpl_are_red_even_when_the_list_lacks_the_id(self):
+        for lizenz in ("GPL-3.0-or-later", "GPL-2.0-only", "AGPL-3.0-only", "LGPL-3.0-or-later", "GPL-2.0-with-classpath-exception",
+                       "GPL-3.0-only WITH Classpath-exception-2.0", "AGPL-1.0-only", "LGPL-3.0-only"):
+            with self.subTest(lizenz=lizenz):
+                self.verzeichnis("| MIT | x-mit |", f"| {lizenz} | x-mit |")
+                self.assertEqual(self.codes(), ["lizenz_verboten"])
+        self.verzeichnis("| MIT | x-mit |", "| MIT | x-mit |")
+        self.assertEqual(self.codes(), [], "counter-case: the start state")
+
+    def test_gpl_beside_a_free_alternative_is_allowed_but_not_beside_a_second_part(self):
+        # `OR`: one allowed side is enough (zstd offers BSD or GPL); `AND`: both sides must be allowed
+        for lizenz, codes in (("BSD-3-Clause OR GPL-2.0-only", []), ("GPL-2.0-only OR MIT", []), ("MIT AND GPL-2.0-only", ["lizenz_verboten"]),
+                              ("MIT OR GPL-3.0-only AND ISC", []), ("(MIT OR GPL-3.0-only) AND GPL-2.0-only", ["lizenz_verboten"]),
+                              ("(MIT OR ISC) AND (Zlib OR GPL-2.0-only)", [])):
+            with self.subTest(lizenz=lizenz):
+                self.verzeichnis("| MIT | x-mit |", f"| {lizenz} | x-mit |")
+                self.assertEqual(self.codes(), codes)
+
+    def test_an_unknown_licence_is_red_and_known_after_it_is_listed(self):
+        self.verzeichnis("| MIT | x-mit |", "| FooLicense-1.0 | x-mit |")
+        self.assertEqual(self.codes(), ["lizenz_unbekannt"])
+        self.verzeichnis("| MIT | x-mit |", "| Apache-2.0 WITH Foo-exception | x-mit |")
+        self.assertEqual(self.codes(), ["lizenz_unbekannt"], "an exception that is not listed is unknown, the base id alone does not carry it")
+        with open(os.path.join(self.rust, "paket", "fremd-lizenzen.txt"), "a", encoding="utf-8") as f:
+            f.write("FooLicense-1.0 | frei | vorschlag | | test\n")
+        self.verzeichnis("| MIT | x-mit |", "| FooLicense-1.0 | x-mit |")
+        self.assertEqual(self.codes(), [], "counter-case: listed")
+
+    def test_an_undecided_licence_is_red_with_its_own_code(self):
+        # no line of the real list is undecided any more; a list line of the class `offen` is red
+        with open(os.path.join(self.rust, "paket", "fremd-lizenzen.txt"), "a", encoding="utf-8") as f:
+            f.write("FooOpen-1.0 | offen | vorschlag | | test\n")
+        self.verzeichnis("| MIT | x-mit |", "| FooOpen-1.0 | x-mit |")
+        self.assertEqual(self.codes(), ["lizenz_offen"])
+        self.verzeichnis("| MIT | x-mit |", "| MIT | x-mit |")
+        self.assertEqual(self.codes(), [], "counter-case: the start state")
+
+    def test_the_licence_with_a_listed_exception_is_allowed(self):
+        self.verzeichnis("| MIT | x-mit |", "| Apache-2.0 WITH LLVM-exception | x-mit |")
+        self.assertEqual(self.codes(), [])
+
+    def test_an_expression_that_is_no_spdx_expression_is_red(self):
+        for lizenz in ("MIT OR", "(MIT", "MIT AND AND ISC", "MIT WITH", "MIT)", "OR MIT", "MIT; ISC", "MIT ISC"):
+            with self.subTest(lizenz=lizenz):
+                self.verzeichnis("| MIT | x-mit |", f"| {lizenz} | x-mit |")
+                self.assertEqual(self.codes(), ["lizenz_ausdruck"])
+
+    def test_lgpl_needs_every_condition_and_each_missing_one_is_red(self):
+        p = "P | x | 1.0 | unveraendert=ja | getrennt=ja | hinweis=lizenzen/x/hinweis.txt | quellen=x-src.tar.gz\n"
+        for neu in ("P | x | 1.0 | unveraendert=nein | getrennt=ja | hinweis=lizenzen/x/hinweis.txt | quellen=x-src.tar.gz\n",
+                    "P | x | 1.0 | getrennt=ja | hinweis=lizenzen/x/hinweis.txt | quellen=x-src.tar.gz\n",
+                    "P | x | 1.0 | unveraendert=ja | getrennt=nein | hinweis=lizenzen/x/hinweis.txt | quellen=x-src.tar.gz\n",
+                    "P | x | 1.0 | unveraendert=ja | getrennt=ja | hinweis=lizenzen/x/fehlt.txt | quellen=x-src.tar.gz\n",
+                    "P | x | 1.0 | unveraendert=ja | getrennt=ja | quellen=x-src.tar.gz\n",
+                    "P | x | 1.0 | unveraendert=ja | getrennt=ja | hinweis=lizenzen/x/hinweis.txt\n",
+                    "P | x | 1.0 | unveraendert=ja | getrennt=ja | hinweis=lizenzen/x/hinweis.txt | quellen=gibts-nicht.tar.gz\n"):
+            with self.subTest(neu=neu):
+                self.verzeichnis(p, neu)
+                self.assertEqual(self.codes(), ["schwach_bedingung"])
+        self.verzeichnis(p, p)
+        self.assertEqual(self.codes(), [], "counter-case: all conditions")
+
+    def test_lgpl_is_no_problem_when_the_part_is_free(self):
+        # the conditions bind only the parts under LGPL: a program without LGPL parts needs no notice of replacement
+        text = self.VERZEICHNIS.replace("| LGPL-2.1-or-later |", "| MIT |").replace(
+            "P | x | 1.0 | unveraendert=ja | getrennt=ja | hinweis=lizenzen/x/hinweis.txt | quellen=x-src.tar.gz\n",
+            "P | x | 1.0 | unveraendert=nein | getrennt=nein\n")
+        self.assertNotEqual(text, self.VERZEICHNIS)
+        self.assertNotIn("LGPL", text)
+        self.assertIn("unveraendert=nein", text)
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", text)
+        self.assertEqual(self.codes(), [], "the text of the LGPL line stays used, so no unused text")
+
+    def test_lgpl_2_0_and_2_1_are_allowed_and_3_0_is_not(self):
+        for lizenz, codes in (("LGPL-2.0-only", []), ("LGPL-2.0-or-later", []), ("LGPL-2.1-only", []), ("LGPL-2.1-or-later", []),
+                              ("LGPL-3.0-only", ["lizenz_verboten"]), ("LGPL-3.0-or-later", ["lizenz_verboten"])):
+            with self.subTest(lizenz=lizenz):
+                self.verzeichnis("| LGPL-2.1-or-later |", f"| {lizenz} |")
+                self.assertEqual(self.codes(), codes)
+
+    def test_a_text_that_is_not_in_the_positive_list_is_red(self):
+        self.verzeichnis("| MIT | x-mit |", "| MIT | x-ohne-zeile |")
+        self.assertEqual(self.codes(), ["text_fehlt", "text_unbenutzt"])
+
+    def test_a_dash_for_the_text_is_allowed_for_public_domain_only(self):
+        self.verzeichnis("| MIT | x-mit |", "| MIT | - |")
+        self.assertIn("text_fehlt", self.codes())
+        self.verzeichnis("| MIT | x-mit |", "| LicenseRef-public-domain | - |")
+        self.assertEqual(self.codes(), ["text_unbenutzt"], "the dash is allowed; the text line of MIT is now unused")
+
+    def test_a_text_line_that_no_part_uses_is_red(self):
+        self.schreiben("paket/windows-x64/lieferumfang.txt", self.LIEFERUMFANG + f"lizenz lizenzen/x/alt.txt fremd:x-alt:1.0:{SHA_A}\n")
+        self.assertEqual(self.codes(), ["text_unbenutzt"])
+
+    def test_a_text_outside_the_licence_folder_is_red(self):
+        self.schreiben("paket/windows-x64/lieferumfang.txt", self.LIEFERUMFANG.replace("lizenzen/x/mit.txt", "bin/x/mit.txt"))
+        self.assertEqual(self.codes(), ["text_fehlt"])
+
+    def test_a_program_without_a_register_entry_is_red(self):
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", "\n".join(self.VERZEICHNIS.split("\n")[1:]))
+        self.assertIn("ohne_verzeichnis", self.codes())
+        self.schreiben("paket/windows-x64/lieferumfang.txt", self.LIEFERUMFANG.replace("fremd:x:1.0", "fremd:x:2.0"))
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", self.VERZEICHNIS)
+        self.assertEqual(self.codes(), ["ohne_verzeichnis"], "another version than the register names")
+
+    def test_a_program_without_parts_and_parts_without_a_program_are_red(self):
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", self.VERZEICHNIS.split("T | x | core")[0])
+        self.assertEqual(self.codes(), ["text_unbenutzt", "verzeichnis_leer"])
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", self.VERZEICHNIS + "T | y | core | 1 | MIT | x-mit | u\n")
+        self.assertEqual(self.codes(), ["verzeichnis_ohne_programm"])
+
+    def test_a_malformed_source_and_a_double_name_are_red(self):
+        self.schreiben("paket/windows-x64/lieferumfang.txt", self.LIEFERUMFANG.replace(SHA_B, SHA_B[:-1]))
+        self.assertIn("form", self.codes())
+        self.schreiben("paket/windows-x64/lieferumfang.txt", self.LIEFERUMFANG + f"lizenz lizenzen/x/zwei.txt fremd:x-mit:1.0:{SHA_B}\n")
+        self.assertIn("name_doppelt", self.codes())
+
+    def test_a_missing_list_file_is_red(self):
+        for datei in ("paket/fremd-lizenzen.txt", "paket/windows-x64/fremd-verzeichnis.txt", "paket/windows-x64/fremd-quellen.txt"):
+            with self.subTest(datei=datei):
+                voll = os.path.join(self.rust, datei)
+                with open(voll, encoding="utf-8") as f:
+                    inhalt = f.read()
+                os.remove(voll)
+                self.assertIn("liste_fehlt", self.codes())
+                with open(voll, "w", encoding="utf-8") as f:
+                    f.write(inhalt)
+                self.assertEqual(self.codes(), [], "counter-case: restored")
+
+    def test_a_malformed_source_archive_is_red(self):
+        for q in (f"Q | x-src.tar.gz | http://example.org/x.tar.gz | {SHA_Q} | 10 | s\n", f"Q | x-src.tar.gz | https://e.org/x | {SHA_Q[:-1]} | 10 | s\n",
+                  f"Q | x-src.tar.gz | https://e.org/x | {SHA_Q} | zehn | s\n", f"Q | x-src.tar.gz | https://e.org/x | {SHA_Q} | 10\n"):
+            with self.subTest(q=q):
+                self.schreiben("paket/windows-x64/fremd-quellen.txt", q)
+                self.assertIn("quelle_form", self.codes())
+
+    def test_the_crates_are_checked_like_the_parts(self):
+        c = "C | x | serde | 1.0.228 | MIT OR Apache-2.0 | " + SHA_A + "\n"
+        self.schreiben("paket/windows-x64/fremd-crates.txt", c)
+        self.assertEqual(self.codes(), ["text_fehlt"], "crates need the collected text (crates=<name>)")
+        self.verzeichnis("quellen=x-src.tar.gz\nT", "quellen=x-src.tar.gz | crates=x-mit\nT")
+        self.assertEqual(self.codes(), [], "counter-case: the collected text is a line of the positive list")
+        for zeile, code in (("C | x | bad | 1.0 | GPL-3.0-only | " + SHA_A + "\n", "lizenz_verboten"),
+                            ("C | x | bad | 1.0 | FooLicense-1.0 | " + SHA_A + "\n", "lizenz_unbekannt"),
+                            ("C | x | bad | 1.0 | LGPL-2.1-or-later | " + SHA_A + "\n", "schwach_bedingung"),
+                            ("C | x | bad | 1.0 | MIT | " + SHA_A[:-1] + "\n", "liste_form"),
+                            ("C | x | serde | 1.0.228 | MIT | " + SHA_A + "\n", "crates_doppelt"),
+                            ("C | y | bad | 1.0 | MIT | " + SHA_A + "\n", "verzeichnis_ohne_programm")):
+            with self.subTest(zeile=zeile):
+                self.schreiben("paket/windows-x64/fremd-crates.txt", c + zeile)
+                self.assertIn(code, self.codes())
+
+    def test_mpl_is_weak_copyleft_with_the_conditions_of_lgpl(self):
+        # MPL-2.0 in place of the LGPL line: the same four conditions, each missing one is red, all of them green
+        p = "P | x | 1.0 | unveraendert=ja | getrennt=ja | hinweis=lizenzen/x/hinweis.txt | quellen=x-src.tar.gz\n"
+        mpl = self.VERZEICHNIS.replace("| LGPL-2.1-or-later |", "| MPL-2.0 |")
+        self.assertIn("MPL-2.0", mpl)
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", mpl)
+        self.assertEqual(self.codes(), [], "counter-case: all conditions")
+        for neu in ("P | x | 1.0 | unveraendert=nein | getrennt=ja | hinweis=lizenzen/x/hinweis.txt | quellen=x-src.tar.gz\n",
+                    "P | x | 1.0 | unveraendert=ja | getrennt=nein | hinweis=lizenzen/x/hinweis.txt | quellen=x-src.tar.gz\n",
+                    "P | x | 1.0 | unveraendert=ja | getrennt=ja | quellen=x-src.tar.gz\n",
+                    "P | x | 1.0 | unveraendert=ja | getrennt=ja | hinweis=lizenzen/x/hinweis.txt\n"):
+            with self.subTest(neu=neu):
+                self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", mpl.replace(p, neu))
+                self.assertEqual(self.codes(), ["schwach_bedingung"])
+
+    def test_mpl_as_an_alternative_needs_no_conditions(self):
+        self.verzeichnis("| MIT | x-mit |", "| MPL-2.0 OR MIT | x-mit |")
+        self.assertEqual(self.codes(), [])
+        self.verzeichnis("| MIT | x-mit |", "| MPL-2.0 AND MIT | x-mit |")
+        self.assertEqual(self.codes(), [], "the conditions of the start state hold, so `AND` is allowed as well")
+        self.verzeichnis("| MIT | x-mit |", "| MPL-2.0 AND GPL-2.0-only | x-mit |")
+        self.assertEqual(self.codes(), ["lizenz_verboten"])
+
+    CRATE_P = "P | x | 1.0 | unveraendert=ja | getrennt=ja | hinweis=lizenzen/x/hinweis.txt | quellen=x-src.tar.gz | crates=x-mit\n"
+
+    def crate_mpl(self, c, quellen=None, p=None):
+        """The start state plus one crate line, the source line `quellen` (a text) and the record P `p`."""
+        self.schreiben("paket/windows-x64/fremd-crates.txt", c)
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", self.VERZEICHNIS.replace(
+            "P | x | 1.0 | unveraendert=ja | getrennt=ja | hinweis=lizenzen/x/hinweis.txt | quellen=x-src.tar.gz\n", p or self.CRATE_P))
+        self.schreiben("paket/windows-x64/fremd-quellen.txt", self.QUELLEN + (quellen or ""))
+
+    def test_a_crate_under_mpl_needs_its_source_archive_with_the_same_sha256(self):
+        c = "C | x | mc | 1.2.3 | MPL-2.0 | " + SHA_A + "\n"
+        q = f"Q | mc-1.2.3.crate | https://static.crates.io/crates/mc/mc-1.2.3.crate | {SHA_A} | 20 | crate mc\n"
+        p_mit_archiv = self.CRATE_P.replace("quellen=x-src.tar.gz", "quellen=x-src.tar.gz,mc-1.2.3.crate")
+        self.crate_mpl(c, q, p_mit_archiv)
+        self.assertEqual(self.codes(), [], "counter-case: the archive is a line of the sources, is named by the program and has the sha256 of the crate")
+        self.crate_mpl(c, None, None)
+        self.assertEqual(self.codes(), ["quelle_fehlt"], "no line in fremd-quellen.txt")
+        self.crate_mpl(c, None, p_mit_archiv)
+        self.assertEqual(self.codes(), ["schwach_bedingung"], "the program names an archive that has no line: its conditions fail")
+        self.crate_mpl(c, q, None)
+        self.assertEqual(self.codes(), ["quelle_fehlt"], "the program does not name the archive in quellen=")
+        self.crate_mpl(c, q.replace(SHA_A, SHA_B), p_mit_archiv)
+        self.assertEqual(self.codes(), ["quelle_sha"], "another sha256 than the crate has")
+        self.crate_mpl(c, q, p_mit_archiv.replace("unveraendert=ja", "unveraendert=nein"))
+        self.assertEqual(self.codes(), ["schwach_bedingung"], "the conditions of the program fail")
+
+    def test_a_crate_that_is_free_by_an_alternative_needs_no_source_archive(self):
+        for lizenz in ("MPL-2.0 OR MIT", "MIT OR MPL-2.0", "MIT"):
+            with self.subTest(lizenz=lizenz):
+                self.crate_mpl(f"C | x | mc | 1.2.3 | {lizenz} | " + SHA_A + "\n")
+                self.assertEqual(self.codes(), [])
+
+    def test_lgpl_stays_forbidden_for_a_crate_when_the_conditions_hold(self):
+        self.crate_mpl("C | x | lc | 1.0 | LGPL-2.1-or-later | " + SHA_A + "\n")
+        self.assertEqual(self.codes(), ["schwach_bedingung"])
+        self.crate_mpl("C | x | lc | 1.0 | LGPL-2.1-or-later OR MIT | " + SHA_A + "\n")
+        self.assertEqual(self.codes(), [], "counter-case: an alternative that is free")
+
+    def test_the_origin_of_a_list_line_is_a_decision_or_a_proposal(self):
+        liste, probleme = self.bau.fremd_liste_lesen("A | frei | Entscheid des Orchestrators 01.12.2026 | | a\nB | frei | vorschlag | | b\n")
+        self.assertEqual((probleme, sorted(liste)), ([], ["a", "b"]))
+        for herkunft in ("entscheid", "Entscheid des Orchestrators", "Entscheid des Orchestrators 1.12.2026", "wer weiss", ""):
+            with self.subTest(herkunft=herkunft):
+                _, probleme = self.bau.fremd_liste_lesen(f"A | frei | {herkunft} | | a\n")
+                self.assertEqual([p[0] for p in probleme], ["liste_form"])
+        _, probleme = self.bau.fremd_liste_lesen("A | frei | vorschlag | unbekannt | a\n")
+        self.assertEqual([p[0] for p in probleme], ["liste_form"], "an unknown flag")
+
+    def test_the_command_ends_with_65_and_names_the_code_on_red_and_with_0_on_green(self):
+        lauf = lambda: subprocess.run([sys.executable, "-I", BAU, "fremd", "--rust", self.rust], capture_output=True, text=True, check=False)
+        ok = lauf()
+        self.assertEqual((ok.returncode, ok.stdout.strip(), ok.stderr), (0, "fremd: gruen", ""))
+        self.verzeichnis("| MIT | x-mit |", "| GPL-3.0-only | x-mit |")
+        rot = lauf()
+        self.assertEqual(rot.returncode, 65)
+        self.assertEqual(rot.stdout, "")
+        self.assertIn("paket.fremd_lizenz_verboten", rot.stderr)
+
+
+class FremdOrdner(unittest.TestCase):
+    """The source form `fremd-ordner:` of the positive list (contract paket, "Quellenform fremd-ordner:"): one line for a folder whose files
+    are pinned one by one in a list file, and the exception of the exclusion list that applies to exactly that folder. A synthetic tree
+    with the real reference of the contract; every case has its counter-case, the green start state."""
+
+    DATEIEN = [("chunks/B-1.js", SHA_B), ("chunks/c.js", SHA_C), ("cli.js", SHA_A)]
+    AUSSCHLUSS = ("*.pdb  # debug symbols never belong in the package\n*.js  # no Node program in the package\n"
+                  "!lib/p/b/  # the bundle of the program p is pinned file by file\n")
+    VERZEICHNIS = ("P | pb | 1.0 | unveraendert=ja\n"
+                   "T | pb | bundle | 1.0 | MIT | p-mit | https://example.org/mit\n")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bau = modul_laden("bau_fremd_ordner", BAU)
+
+    def schreiben(self, pfad, text):
+        voll = os.path.join(self.rust, pfad)
+        os.makedirs(os.path.dirname(voll), exist_ok=True)
+        with open(voll, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def pinnen(self, text, art="daten", ziel="lib/p/b", name="pb"):
+        """Writes the folder list `text` and the positive list with the sha256 of the list file."""
+        self.schreiben(f"paket/windows-x64/fremd-ordner-{name}.txt", text)
+        sha = self.bau.sha256_datei(os.path.join(self.rust, "paket", "windows-x64", f"fremd-ordner-{name}.txt"))
+        self.schreiben("paket/windows-x64/lieferumfang.txt", f"{art} {ziel} fremd-ordner:{name}:1.0:{sha}\n"
+                                                             f"lizenz lizenzen/p/mit.txt fremd:p-mit:1.0:{SHA_B}\n")
+
+    @staticmethod
+    def liste(dateien):
+        return "# folder list\n" + "".join(f"{h}  {p}\n" for p, h in dateien)
+
+    def setUp(self):
+        self.wurzel = tempfile.mkdtemp(prefix="wb-fremd-ordner-test-")
+        self.rust = os.path.join(self.wurzel, "rust")
+        os.makedirs(os.path.join(self.rust, "paket", "windows-x64"))
+        os.makedirs(os.path.join(self.rust, "spec", "paket"))
+        shutil.copy(os.path.join(RUST, "spec", "paket", "referenz.py"), os.path.join(self.rust, "spec", "paket"))
+        shutil.copy(os.path.join(HIER, "fremd-lizenzen.txt"), os.path.join(self.rust, "paket", "fremd-lizenzen.txt"))
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", self.VERZEICHNIS)
+        self.schreiben("paket/windows-x64/fremd-quellen.txt", "# none\n")
+        self.schreiben("paket/windows-x64/ausschluss.txt", self.AUSSCHLUSS)
+        self.pinnen(self.liste(self.DATEIEN))
+
+    def tearDown(self):
+        shutil.rmtree(self.wurzel, ignore_errors=True)
+
+    def codes(self):
+        return sorted({p[0] for p in self.bau.fremd_pruefen(self.rust)})
+
+    def test_the_start_state_is_green(self):
+        self.assertEqual(self.bau.fremd_pruefen(self.rust), [])
+
+    def test_without_the_exception_every_file_is_excluded_by_the_script_pattern(self):
+        self.schreiben("paket/windows-x64/ausschluss.txt", self.AUSSCHLUSS.split("!")[0])
+        self.assertEqual(self.codes(), ["ordner_ausgeschlossen"])
+        self.assertEqual(len([p for p in self.bau.fremd_pruefen(self.rust) if p[0] == "ordner_ausgeschlossen"]), 3, "one finding per file")
+
+    def test_the_exception_applies_to_exactly_that_folder(self):
+        for ausnahme in ("!lib/p/", "!lib/", "!lib/p/b/chunks/", "!lib/q/b/", "!lib/p/b2/"):
+            with self.subTest(ausnahme=ausnahme):
+                self.schreiben("paket/windows-x64/ausschluss.txt", self.AUSSCHLUSS.replace("!lib/p/b/", ausnahme))
+                codes = self.codes()
+                self.assertIn("ausnahme_ohne_ordner", codes)
+                self.assertIn("ordner_ausgeschlossen", codes, "an exception for another folder lifts nothing")
+
+    def test_a_folder_exception_lifts_the_ending_patterns_only(self):
+        ref = self.bau.referenz_laden(self.rust)
+        muster = ["*.js", "lib/p/b/cli.js", "lib/p/b/tests/"]
+        for pfad, erwartet in (("lib/p/b/chunks/c.js", False), ("lib/p/b/cli.js", True), ("lib/p/other/x.js", True), ("lib/p/b2/x.js", True),
+                               ("x.js", True), ("lib/p/b/tests/x.json", True), ("lib/p/b/data.json", False)):
+            with self.subTest(pfad=pfad):
+                self.assertEqual(self.bau.ausgeschlossen(ref, muster, ["lib/p/b/"], pfad), erwartet)
+        self.assertTrue(self.bau.ausgeschlossen(ref, muster, [], "lib/p/b/chunks/c.js"), "without the exception the ending pattern holds")
+
+    def test_a_path_pattern_in_the_exclusion_list_still_excludes_a_file_of_the_folder(self):
+        self.schreiben("paket/windows-x64/ausschluss.txt", self.AUSSCHLUSS + "lib/p/b/cli.js  # this file never belongs in the package\n")
+        self.assertEqual(self.codes(), ["ordner_ausgeschlossen"])
+
+    def test_a_malformed_exception_is_red(self):
+        for zeile in ("!lib/p/b  # no slash at the end of the folder\n", "!lib/p/b/  # short\n", "!*.js  # no pattern, a folder only\n",
+                      "! lib/p/b/  # space after the mark\n", "!lib/p/b/ # one space before the reason, not two\n"):
+            with self.subTest(zeile=zeile):
+                self.schreiben("paket/windows-x64/ausschluss.txt", self.AUSSCHLUSS.replace("!lib/p/b/  # the bundle of the program p is pinned file by file\n", zeile))
+                self.assertIn("ausschluss_form", self.codes())
+
+    def test_a_missing_exclusion_list_is_red(self):
+        os.remove(os.path.join(self.rust, "paket", "windows-x64", "ausschluss.txt"))
+        self.assertEqual(self.codes(), ["liste_fehlt"])
+
+    def test_a_platform_without_a_folder_needs_no_exclusion_list(self):
+        os.remove(os.path.join(self.rust, "paket", "windows-x64", "ausschluss.txt"))
+        self.schreiben("paket/windows-x64/lieferumfang.txt", f"programm lib/x/x.exe fremd:pb:1.0:{SHA_A}\nlizenz lizenzen/p/mit.txt fremd:p-mit:1.0:{SHA_B}\n")
+        self.assertNotIn("liste_fehlt", self.codes())
+
+    def test_the_list_file_is_pinned_by_its_sha256(self):
+        pfad = os.path.join(self.rust, "paket", "windows-x64", "fremd-ordner-pb.txt")
+        with open(pfad, "a", encoding="utf-8") as f:
+            f.write("# one more comment changes the sha256\n")
+        self.assertEqual(self.codes(), ["ordner_sha"])
+        os.remove(pfad)
+        self.assertEqual(self.codes(), ["ordner_liste_fehlt"])
+
+    def test_a_bad_list_is_red(self):
+        gut = self.DATEIEN
+        for text, code in ((self.liste(gut) + f"{SHA_A[:-1]}  zz.js\n", "ordner_form"),
+                           (self.liste(gut) + f"{SHA_A} zz.js\n", "ordner_form"),
+                           (self.liste(gut) + f"{SHA_A}  ../zz.js\n", "ordner_form"),
+                           (self.liste(gut) + f"{SHA_A}  a/./zz.js\n", "ordner_form"),
+                           (self.liste(gut) + f"{SHA_A}  /zz.js\n", "ordner_form"),
+                           (self.liste(gut) + f"{SHA_A}  zz yy.js\n", "ordner_form"),
+                           (self.liste(gut) + f"{SHA_A}  zz.\n", "ordner_form"),
+                           (self.liste(list(reversed(gut))), "ordner_form"),
+                           (self.liste(gut + [("chunks/b-1.js", SHA_A)]), "ordner_form"),
+                           (self.liste(sorted(gut + [("cli.js", SHA_B)])), "ordner_doppelt"),
+                           (self.liste(sorted(gut + [("CLI.js", SHA_B)])), "ordner_doppelt"),
+                           ("# nothing\n", "ordner_leer"),
+                           (self.liste(sorted(gut + [("con.js", SHA_A)])), "ordner_form")):
+            with self.subTest(text=text[-60:]):
+                self.pinnen(text)
+                self.assertIn(code, self.codes())
+        self.pinnen(self.liste(gut))
+        self.assertEqual(self.codes(), [], "counter-case: the start state")
+
+    def test_a_folder_line_needs_the_art_daten_and_a_well_formed_source(self):
+        sha = self.bau.sha256_datei(os.path.join(self.rust, "paket", "windows-x64", "fremd-ordner-pb.txt"))
+        self.pinnen(self.liste(self.DATEIEN), art="programm")
+        self.assertIn("form", self.codes(), "the folder is no program and no file")
+        self.schreiben("paket/windows-x64/lieferumfang.txt", f"daten lib/p/b fremd-ordner:pb:1.0:{sha[:-1]}\n")
+        self.assertIn("form", self.codes())
+        self.schreiben("paket/windows-x64/lieferumfang.txt", f"daten lib/p/b fremd-ordner:PB:1.0:{sha}\n")
+        self.assertIn("form", self.codes())
+
+    def test_a_folder_needs_its_entry_in_the_register_like_a_program(self):
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", "# empty\n")
+        self.assertIn("ohne_verzeichnis", self.codes())
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", "P | pb | 1.0 | unveraendert=ja\n")
+        self.assertIn("verzeichnis_leer", self.codes())
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", self.VERZEICHNIS.replace("| MIT |", "| GPL-3.0-only |"))
+        self.assertEqual(self.codes(), ["lizenz_verboten"], "the parts of the folder are checked against the licence list")
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", self.VERZEICHNIS)
+        self.assertEqual(self.codes(), [], "counter-case: the start state")
+
+    def test_a_folder_and_a_file_cannot_share_a_name(self):
+        with open(os.path.join(self.rust, "paket", "windows-x64", "lieferumfang.txt"), "a", encoding="utf-8") as f:
+            f.write(f"programm lib/pb/pb.exe fremd:pb:1.0:{SHA_A}\n")
+        self.assertIn("name_doppelt", self.codes())
+
+    def test_the_reader_of_the_cross_build_gate_accepts_the_form_and_adds_no_crate(self):
+        # the pattern of the reader and the pattern of the checker agree
+        leser = modul_laden("kreuzbau_ordner", os.path.join(HIER, "kreuzbau-crates.py"))
+        for quelle, passt in ((f"fremd-ordner:pb:1.0:{SHA_A}", True), (f"fremd:pb:1.0:{SHA_A}", True), (f"fremd-ordner:PB:1.0:{SHA_A}", False),
+                              (f"fremd-ordner:pb:1.0:{SHA_A[:-1]}", False), (f"fremd-ordner::1.0:{SHA_A}", False), (f"fremd-ordne:pb:1.0:{SHA_A}", False)):
+            with self.subTest(quelle=quelle):
+                self.assertEqual(bool(leser.QUELLE_FREMD.match(quelle)), passt)
+                self.assertEqual(bool(self.bau.FREMD_ORDNER.match(quelle) or self.bau.FREMD_QUELLE.match(quelle)), passt)
+
+
+class FremdEchteListe(unittest.TestCase):
+    """The real files of the Windows package: licence list, register of the licences of bun.exe, crates, source archives, the folder list
+    of the bundle of pi and the `fremd:` lines of the positive list. The check is green on them."""
+
+    WINDOWS = os.path.join(HIER, "windows-x64")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bau = modul_laden("bau_fremd_echt", BAU)
+
+    def test_the_check_is_green_on_the_real_files(self):
+        self.assertEqual(self.bau.fremd_pruefen(RUST), [])
+
+    def test_the_real_files_are_red_again_when_mpl_2_0_is_open_and_the_archives_are_missing(self):
+        # the decision on MPL-2.0 carries the real data: take it back (class `offen`) and the five parts under MPL-2.0 are red
+        with tempfile.TemporaryDirectory(prefix="wb-fremd-echt-") as wurzel:
+            rust = self.kopie(wurzel)
+            liste = os.path.join(rust, "paket", "fremd-lizenzen.txt")
+            text = lesen(liste)
+            self.assertIn("MPL-2.0 | schwach |", text)
+            with open(liste, "w", encoding="utf-8") as f:
+                f.write(text.replace("MPL-2.0 | schwach |", "MPL-2.0 | offen |"))
+            probleme = self.bau.fremd_pruefen(rust)
+            self.assertEqual({p[0] for p in probleme}, {"lizenz_offen"}, probleme)
+            self.assertTrue(all("MPL-2.0" in p[2] for p in probleme), probleme)
+            self.assertEqual(len(probleme), 5, probleme)
+        # without the four crate archives and certdata.txt among the sources the four crates are red
+        with tempfile.TemporaryDirectory(prefix="wb-fremd-echt-") as wurzel:
+            rust = self.kopie(wurzel)
+            quellen = os.path.join(rust, "paket", "windows-x64", "fremd-quellen.txt")
+            with open(quellen, "w", encoding="utf-8") as f:
+                f.write("".join(z + "\n" for z in lesen(os.path.join(HIER, "windows-x64", "fremd-quellen.txt")).split("\n") if ".crate |" not in z))
+            verz = os.path.join(rust, "paket", "windows-x64", "fremd-verzeichnis.txt")
+            alt = ",cssparser-0.36.0.crate,cssparser-macros-0.6.1.crate,dtoa-short-0.3.5.crate,selectors-0.33.0.crate"
+            self.assertIn(alt, lesen(verz))
+            neu = lesen(verz).replace(alt, "")
+            with open(verz, "w", encoding="utf-8") as f:
+                f.write(neu)
+            probleme = self.bau.fremd_pruefen(rust)
+            self.assertEqual({p[0] for p in probleme}, {"quelle_fehlt"}, probleme)
+            self.assertEqual(len(probleme), 4, probleme)
+
+    def kopie(self, wurzel):
+        rust = os.path.join(wurzel, "rust")
+        os.makedirs(os.path.join(rust, "paket", "windows-x64"))
+        for rel in ("fremd-lizenzen.txt", os.path.join("windows-x64", "lieferumfang.txt"), os.path.join("windows-x64", "fremd-verzeichnis.txt"),
+                    os.path.join("windows-x64", "fremd-crates.txt"), os.path.join("windows-x64", "fremd-quellen.txt")):
+            shutil.copy(os.path.join(HIER, rel), os.path.join(rust, "paket", rel))
+        return rust
+
+    def test_the_licence_list_names_the_classes_of_the_decision(self):
+        liste, probleme = self.bau.fremd_liste_lesen(lesen(os.path.join(HIER, "fremd-lizenzen.txt")))
+        self.assertEqual(probleme, [])
+        entscheid = "Entscheid des Orchestrators 01.12.2026"
+        for lizenz in ("MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0",
+                       "ICU", "MIT-0", "Unlicense", "CC0-1.0", "IJG", "LicenseRef-ipadic", "LicenseRef-public-domain", "BlueOak-1.0.0"):
+            self.assertEqual(liste[lizenz.lower()][:2], ("frei", entscheid), lizenz)
+        for lizenz in ("LGPL-2.0-only", "LGPL-2.0-or-later", "LGPL-2.1-only", "LGPL-2.1-or-later", "MPL-2.0"):
+            self.assertEqual(liste[lizenz.lower()][:2], ("schwach", entscheid), lizenz)
+        self.assertEqual(liste["mpl-2.0"][2], set(), "MPL-2.0 is allowed for a crate; LGPL is not")
+        for lizenz in ("LGPL-2.0-only", "LGPL-2.0-or-later", "LGPL-2.1-only", "LGPL-2.1-or-later"):
+            self.assertEqual(liste[lizenz.lower()][2], {"nicht-crate"}, lizenz)
+        self.assertEqual(liste["licenseref-public-domain"][2], {"ohne-text"})
+        for lizenz, klasse in liste.items():
+            if lizenz.startswith(("gpl", "agpl", "lgpl-3")):
+                self.assertEqual(klasse[0], "verboten", lizenz)
+            self.assertFalse(klasse[0] == "frei" and lizenz.startswith(("gpl", "agpl", "lgpl")), lizenz)
+            self.assertNotEqual(klasse[1], "vorschlag", f"{lizenz}: no line is a mere proposal any more")
+            self.assertNotEqual(klasse[0], "offen", f"{lizenz}: no line is undecided")
+
+    def test_the_foreign_lines_agree_with_the_register_and_the_archives(self):
+        liefer = lesen(os.path.join(self.WINDOWS, "lieferumfang.txt"))
+        fremd = {}
+        for z in liefer.split("\n"):
+            teile = z.split()
+            if len(teile) == 3 and not z.startswith("#") and teile[2].startswith("fremd:"):
+                fremd[teile[2].split(":")[1]] = (teile[0], teile[1], teile[2].split(":")[2], teile[2].split(":")[3])
+        self.assertEqual(fremd["bun"][:3], ("programm", "lib/bun/bun.exe", "1.4.4"))
+        self.assertEqual(fremd["bun"][3], "cb1d8e6564e655e49d30cead359750a1cbbd12f42651caa4b62244d7bd93c244")
+        self.assertEqual(len({v[1] for v in fremd.values()}), len(fremd), "no target twice")
+        for name, (art, ziel, _, sha) in fremd.items():
+            if art == "lizenz":
+                self.assertTrue(ziel.startswith("lizenzen/bun/"), ziel)
+            self.assertRegex(sha, r"^[0-9a-f]{64}$")
+        # the three texts that exist since the first line keep their name, version and sha256
+        self.assertEqual(fremd["bun-lizenz"][3], "362fe32c954ec829240bd7429c53d705eef08c6bfa45ffc2d02005f857cba4dd")
+        self.assertEqual(fremd["webkit-lgpl"][3], "5094ecb9c9dcd0eadc34f3c11511d9b5535063032bc150164ecd1a5d5a445547")
+        self.assertEqual(fremd["tinycc-lgpl"][3], "512d2d21b6b3384ba64781abb0208a1b87740bc31e2df48e2b206ddb7e4d5779")
+        quellen = lesen(os.path.join(self.WINDOWS, "fremd-quellen.txt"))
+        namen = [z.split("|")[0 + 1].strip() for z in quellen.split("\n") if z.startswith("Q |")]
+        self.assertEqual(sorted(namen), ["bun-1.4.4-source.tar.gz", "certdata-bun-1.4.4.txt", "cssparser-0.36.0.crate", "cssparser-macros-0.6.1.crate",
+                                         "dtoa-short-0.3.5.crate", "selectors-0.33.0.crate", "tinycc-05f0fafa-source.tar.gz", "webkit-d6375c72-source.tar.gz"])
+        sha = {z.split("|")[1].strip(): z.split("|")[3].strip() for z in quellen.split("\n") if z.startswith("Q |")}
+        self.assertEqual(sha["certdata-bun-1.4.4.txt"], "3ec2b4d240dc12c747eaf450061db84af757c483bbda302f9e29ceb5d70be510")
+        self.assertEqual(sha["cssparser-0.36.0.crate"], "dae61cf9c0abb83bd659dab65b7e4e38d8236824c85f0f804f173567bda257d2")
+        self.assertEqual(sha["cssparser-macros-0.6.1.crate"], "13b588ba4ac1a99f7f2964d24b3d896ddc6bf847ee3855dbd4366f058cfcd331")
+        self.assertEqual(sha["dtoa-short-0.3.5.crate"], "cd1511a7b6a56299bd043a9c167a6d2bfb37bf84a6dfceaba651168adfb43c87")
+        self.assertEqual(sha["selectors-0.33.0.crate"], "feef350c36147532e1b79ea5c1f3791373e61cbd9a6a2615413b3807bb164fb7")
+        verzeichnis = lesen(os.path.join(self.WINDOWS, "fremd-verzeichnis.txt"))
+        programm = [z for z in verzeichnis.split("\n") if z.startswith("P | bun |")][0]
+        for name in namen:
+            self.assertIn(name, programm, "the record of the program offers every source archive")
+        hinweis = lesen(os.path.join(self.WINDOWS, "bun-ersetzen.txt"))
+        for name in namen:
+            self.assertIn(name, hinweis, "the notice of replacement names each source archive")
+        self.assertIn("d6375c72affe0f70222cdcb45012b10f0bf3a9d5", hinweis)
+        self.assertIn("05f0fafaa3be31e31d7b4b5c17dc60f62c991171", hinweis)
+        self.assertIn("lizenzen/bun/ersetzen.txt", liefer)
+        self.assertIn("datei:paket/windows-x64/bun-ersetzen.txt", liefer)
+
+    def test_the_crate_register_holds_the_180_crates_of_the_lock_with_their_checksums(self):
+        zeilen = [z.split("|") for z in lesen(os.path.join(self.WINDOWS, "fremd-crates.txt")).split("\n") if z.startswith("C |")]
+        self.assertEqual(len(zeilen), 180)
+        self.assertEqual(len({(z[2].strip(), z[3].strip()) for z in zeilen}), 180)
+        for z in zeilen:
+            self.assertRegex(z[5].strip(), r"^[0-9a-f]{64}$")
+        mpl = sorted(z[2].strip() for z in zeilen if "MPL-2.0" in z[4])
+        self.assertEqual(mpl, ["cssparser", "cssparser-macros", "dtoa-short", "selectors"])
+
+    LISTE_PI = os.path.join(HIER, "windows-x64", "fremd-ordner-pi-buendel.txt")
+
+    def test_the_folder_list_of_the_bundle_of_pi_is_well_formed(self):
+        eintraege, probleme = self.bau.ordner_liste_lesen(lesen(self.LISTE_PI))
+        self.assertEqual(probleme, [])
+        self.assertEqual(len(eintraege), 89, "89 files below dist/bundle/ of pi-coding-agent 1.7.0 (measured)")
+        pfade = [p for _, p in eintraege]
+        for datei in ("cli.js", "cli-runtime.js", "index.js", "rpc-entry.js"):
+            self.assertIn(datei, pfade)
+        self.assertEqual(len([p for p in pfade if p.startswith("chunks/")]), 85)
+        self.assertTrue(all(p.endswith(".js") for p in pfade), "only .js files; no other kind of file is pinned")
+        self.assertEqual(len({p.lower() for p in pfade}), 89)
+
+    def test_the_folder_list_of_pi_passes_the_checker_with_its_line_and_an_exclusion_list(self):
+        # the line is not in the real positive list yet (the register of the bundled parts of pi is open, contract OPEN 36): the real list file
+        # is pinned here in a copy, with the exception for exactly its folder, and then only the missing register entry is red
+        with tempfile.TemporaryDirectory(prefix="wb-fremd-pi-") as wurzel:
+            rust = self.kopie(wurzel)
+            os.makedirs(os.path.join(rust, "spec", "paket"))
+            shutil.copy(os.path.join(RUST, "spec", "paket", "referenz.py"), os.path.join(rust, "spec", "paket"))
+            shutil.copy(self.LISTE_PI, os.path.join(rust, "paket", "windows-x64"))
+            with open(os.path.join(rust, "paket", "windows-x64", "ausschluss.txt"), "w", encoding="utf-8") as f:
+                f.write("*.js  # no Node program in the package\n*.mjs  # no Node program in the package\n"
+                        "!lib/pi/dist/bundle/  # the bundle of pi is pinned file by file in its folder list\n")
+            sha = self.bau.sha256_datei(self.LISTE_PI)
+            with open(os.path.join(rust, "paket", "windows-x64", "lieferumfang.txt"), "a", encoding="utf-8") as f:
+                f.write(f"daten lib/pi/dist/bundle fremd-ordner:pi-buendel:1.7.0:{sha}\n")
+            probleme = self.bau.fremd_pruefen(rust)
+            self.assertEqual([(p[0], p[2]) for p in probleme], [("ohne_verzeichnis", "pi-buendel")], probleme)
+            os.remove(os.path.join(rust, "paket", "windows-x64", "ausschluss.txt"))
+            self.assertEqual({p[0] for p in self.bau.fremd_pruefen(rust)}, {"liste_fehlt", "ohne_verzeichnis"})
+
+
+class PaketTor(unittest.TestCase):
+    """The gate `./gates.sh paket` (contract paket, "Tor und Bau"): a copy of gates.sh and bau.py in a synthetic tree, run for the platforms
+    below paket/. Case and counter-case: green with a good list, red with GPL, green with a note without any foreign line, red with an
+    unreadable positive list."""
+
+    GATES = os.path.join(RUST, "gates.sh")
+
+    def schreiben(self, pfad, text):
+        voll = os.path.join(self.rust, pfad)
+        os.makedirs(os.path.dirname(voll), exist_ok=True)
+        with open(voll, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def setUp(self):
+        self.wurzel = tempfile.mkdtemp(prefix="wb-paket-tor-test-")
+        self.rust = os.path.join(self.wurzel, "rust")
+        os.makedirs(os.path.join(self.rust, "paket", "windows-x64"))
+        shutil.copy(self.GATES, self.rust)
+        shutil.copy(BAU, os.path.join(self.rust, "paket"))
+        shutil.copy(os.path.join(HIER, "fremd-lizenzen.txt"), os.path.join(self.rust, "paket"))
+        self.schreiben("paket/windows-x64/lieferumfang.txt", FremdLizenzen.LIEFERUMFANG)
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", FremdLizenzen.VERZEICHNIS)
+        self.schreiben("paket/windows-x64/fremd-quellen.txt", FremdLizenzen.QUELLEN)
+
+    def tearDown(self):
+        shutil.rmtree(self.wurzel, ignore_errors=True)
+
+    def tor(self):
+        return subprocess.run(["bash", os.path.join(self.rust, "gates.sh"), "paket"], capture_output=True, text=True, check=False)
+
+    def test_green_with_a_good_list(self):
+        r = self.tor()
+        self.assertEqual((r.returncode, r.stdout.splitlines()[-1]), (0, "paket: windows-x64 ok"), r.stderr)
+
+    def test_red_with_a_forbidden_licence_and_green_again_after_it(self):
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", FremdLizenzen.VERZEICHNIS.replace("| MIT |", "| GPL-3.0-only |"))
+        r = self.tor()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("paket.fremd_lizenz_verboten", r.stderr)
+        self.assertIn("paket: windows-x64 RED (exit 65)", r.stdout)
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", FremdLizenzen.VERZEICHNIS)
+        self.assertEqual(self.tor().returncode, 0, "counter-case")
+
+    def test_red_when_one_of_two_platforms_is_red(self):
+        os.makedirs(os.path.join(self.rust, "paket", "macos-arm64"))
+        self.schreiben("paket/macos-arm64/lieferumfang.txt", FremdLizenzen.LIEFERUMFANG)
+        r = self.tor()
+        self.assertNotEqual(r.returncode, 0, "macos-arm64 has foreign lines and none of the lists")
+        self.assertIn("paket: windows-x64 ok", r.stdout)
+        self.assertIn("paket: macos-arm64 RED", r.stdout)
+
+    def test_green_with_a_note_when_no_platform_has_a_foreign_source(self):
+        self.schreiben("paket/windows-x64/lieferumfang.txt", "# a comment with fremd:x:1.0\nprogramm bin/a.exe bin:a:a-prog\n")
+        r = self.tor()
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "paket: no platform has a foreign source in its positive list"), r.stderr)
+
+    def test_a_folder_source_counts_as_a_foreign_source(self):
+        self.schreiben("paket/windows-x64/lieferumfang.txt", f"daten lib/p/b fremd-ordner:pb:1.0:{SHA_A}\n")
+        r = self.tor()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("paket: windows-x64 RED", r.stdout)
+
+    def test_the_gate_is_no_part_of_all_yet(self):
+        text = lesen(self.GATES)
+        self.assertRegex(text, r'(?m)^GATES="fmt clippy test licenses notices mutants"$')
+        self.assertRegex(text, r'(?m)^GATES="\$GATES vertraege"$')
+        self.assertNotIn('GATES="$GATES paket"', text)
+
+
+class BunVorrat(unittest.TestCase):
+    """The recipe of the two collected licence texts, rust/paket/windows-x64/bun-vorrat.py: its functions on small in-memory data
+    (no network)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.v = modul_laden("bun_vorrat", os.path.join(HIER, "windows-x64", "bun-vorrat.py"))
+
+    @staticmethod
+    def crate(dateien):
+        import io
+        import tarfile
+        puffer = io.BytesIO()
+        with tarfile.open(fileobj=puffer, mode="w:gz") as tf:
+            for name, inhalt in dateien.items():
+                info = tarfile.TarInfo(name)
+                info.size = len(inhalt)
+                tf.addfile(info, io.BytesIO(inhalt))
+        return puffer.getvalue()
+
+    def test_a_licence_expression_is_written_the_spdx_way(self):
+        for alt, neu in (("MIT/Apache-2.0", "MIT OR Apache-2.0"), ("Apache-2.0 / MIT", "Apache-2.0 OR MIT"), ("Unlicense/MIT", "Unlicense OR MIT"),
+                         ("MIT OR Apache-2.0", "MIT OR Apache-2.0"), ("MIT", "MIT")):
+            self.assertEqual(self.v.lizenz_normieren(alt), neu)
+
+    def test_a_crate_archive_yields_the_expression_and_the_licence_files_only(self):
+        roh = self.crate({"c-1.0/Cargo.toml": b'[package]\nname = "c"\nlicense = "MIT/Apache-2.0"\n', "c-1.0/LICENSE-MIT": b"mit text\n",
+                          "c-1.0/LICENSE-APACHE": b"apache text\n", "c-1.0/src/lib.rs": b"fn x() {}\n", "c-1.0/src/LICENSE.rs": b"no\n",
+                          "c-1.0/README.md": b"readme\n", "c-1.0/deep/er/er/LICENSE": b"too deep\n"})
+        lizenz, dateien = self.v.crate_lesen(roh)
+        self.assertEqual(lizenz, "MIT OR Apache-2.0")
+        self.assertEqual(dateien, [("LICENSE-APACHE", b"apache text\n"), ("LICENSE-MIT", b"mit text\n")])
+
+    def test_a_crate_without_a_licence_file_or_field_is_marked(self):
+        roh = self.crate({"c-1.0/Cargo.toml": b'[package]\nname = "c"\nlicense-file = "LICENCE"\n'})
+        self.assertEqual(self.v.crate_lesen(roh), ("license-file:LICENCE", []))
+        self.assertEqual(self.v.crate_lesen(self.crate({"c-1.0/Cargo.toml": b'[package]\nname = "c"\n'})), ("?", []))
+
+    def test_the_lock_yields_registry_crates_with_their_checksums_sorted(self):
+        lock = ('[[package]]\nname = "zz"\nversion = "1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "' + SHA_B + '"\n\n'
+                '[[package]]\nname = "local"\nversion = "0.1.0"\n\n'
+                '[[package]]\nname = "aa"\nversion = "2.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "' + SHA_A + '"\n')
+        self.assertEqual(self.v.lock_lesen(lock), [("aa", "2.0.0", SHA_A), ("zz", "1.0.0", SHA_B)])
+
+    def test_the_header_of_a_source_file_ends_at_the_first_comment_end(self):
+        text = "/*\n * Copyright\n * text   \n */\n\n#pragma once\n/* later */\n"
+        self.assertEqual(self.v.kopf_lesen(text), "/*\n * Copyright\n * text\n */\n")
+
+    def test_the_call_needs_two_arguments(self):
+        self.assertEqual(self.v.main(["bun-vorrat.py"]), 64)
+        self.assertEqual(self.v.main(["bun-vorrat.py", "a", "b", "c"]), 64)
 
 
 if __name__ == "__main__":

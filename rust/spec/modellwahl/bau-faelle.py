@@ -243,6 +243,16 @@ def rueckfall(weg, modell, hinweis):
     return {"ergebnis": "rueckfall", "weg": weg, "modell": modell, "hinweis": "modellwahl." + hinweis}
 
 
+def werkbank(weg, modell, hinweis):
+    """Weg (b), die Wahl der Werkbank (Abschnitt 5, Regel „tragfähig“ Punkt 2)."""
+    return dict(rueckfall(weg, modell, hinweis), wahl="werkbank")
+
+
+def ende(hinweis):
+    """Kein tragfähiger Rückfall: Ende ohne Startdatei, der Hinweis der Lage als Grund (Regel „tragfähig“ Punkt 3)."""
+    return {"ergebnis": "ende", "code": "modellwahl.kein_waehlbares_modell", "grund": "modellwahl." + hinweis}
+
+
 fall("wahl-worker-gueltig", wahl(COPILOT_JA, "copilot", "gpt-6-luna", "low", True), start("gpt-6-luna", "low"))
 fall("wahl-worker-modell-fehlt", wahl(COPILOT_JA, "copilot", "gpt-7", "low", True), abbruch("modell_nicht_waehlbar"))
 fall("wahl-worker-picker-aus", wahl(I8C_LISTE, "copilot", "gpt-6-luna", "low", True), abbruch("modell_nicht_waehlbar"))
@@ -282,17 +292,27 @@ fall("wahl-worker-opencode-high", wahl(OPENCODE_LISTE, "opencode", "qwen3:8b", "
 fall("wahl-worker-route-mit-modell", wahl(I8C_LISTE, "copilot", "gpt-6-luna", "low", True, route_modell="gpt-6-luna"),
      abbruch("modell_nicht_waehlbar"))
 
-# Vom Menschen gestartet: Rückfall (a), das Modell der Route oder des Starts, ohne Effort-Option; mit einer passenden Grenze
-# der neutrale Effort ausdrücklich. Der Weg ohne Modell ist nie der Rückfall (gemessen: ohne --model kein Chat-Aufruf).
+# Vom Menschen gestartet: Regel „tragfähig“ (Abschnitt 5; Entscheid des Orchestrators, 01.12.2026, Fund 3 der Prüfrunde).
+# Rückfall (a), das Modell der Route oder des Starts, ohne Effort-Option, mit einer passenden Grenze der neutrale Effort
+# ausdrücklich; (a) trägt nach der Tabelle bei `pi` und `opencode`, bei `copilot` nicht (gemessen 400). Bei `copilot` darum
+# (b) die Wahl der Werkbank mit dem Effort des Rückfalls (`ohne_effort`: `medium`; `neutraler_effort`: `none`), nie in Lage 1;
+# sonst Ende `modellwahl.kein_waehlbares_modell`. Der Weg ohne Modell ist nie der Rückfall (gemessen: ohne --model kein
+# Chat-Aufruf).
 fall("wahl-mensch-gueltig", wahl(COPILOT_JA, "copilot", "gpt-6-luna", "high", False), start("gpt-6-luna", "high"))
-fall("wahl-mensch-keine-waehlbar", wahl(I8C_LISTE, "copilot", "gpt-6-luna", "low", False),
-     rueckfall("ohne_effort", "gpt-6-luna", "keine_waehlbar"))
+fall("wahl-mensch-keine-waehlbar", wahl(I8C_LISTE, "copilot", "gpt-6-luna", "low", False), ende("keine_waehlbar"))
 fall("wahl-mensch-modell", wahl(COPILOT_JA, "copilot", "gpt-7", "low", False),
-     rueckfall("ohne_effort", "gpt-7", "modell_nicht_waehlbar"))
+     werkbank("ohne_effort", "gpt-6-luna", "modell_nicht_waehlbar"))
 fall("wahl-mensch-effort", wahl(COPILOT_JA, "copilot", "gpt-6-luna", "minimal", False),
-     rueckfall("ohne_effort", "gpt-6-luna", "effort_nicht_waehlbar"))
-fall("wahl-mensch-keine-liste", wahl(None, "copilot", "gpt-6-luna", "low", False),
-     rueckfall("ohne_effort", "gpt-6-luna", "nicht_geprueft"))
+     werkbank("ohne_effort", "gpt-6-luna", "effort_nicht_waehlbar"))
+fall("wahl-mensch-keine-liste", wahl(None, "copilot", "gpt-6-luna", "low", False), ende("nicht_geprueft"))
+# Lage 1 mit einer Liste, die Einträge `ja` hat (zu alt): (b) gilt nie in Lage 1.
+fall("wahl-mensch-zu-alt", wahl(COPILOT_JA, "copilot", "gpt-6-luna", "low", False, jetzt=T + HOECHSTDAUER_MS + 1),
+     ende("nicht_geprueft"))
+# (b) mit dem Effort des Rückfalls: `modell-f` hat keine Stufen, `medium` ist dort nicht wählbar; `gpt-6-luna` fehlt hier.
+fall("wahl-mensch-werkbank-effort", wahl(liste("copilot", [eintrag("modell-f", "ja", None, []),
+                                                           eintrag("modell-g", "ja", None, ["low", "medium"])]),
+                                         "copilot", "gpt-7", "low", False),
+     werkbank("ohne_effort", "modell-g", "modell_nicht_waehlbar"))
 fall("wahl-mensch-ohne-modell", wahl(None, "copilot", None, None, False), start(None, None))
 fall("wahl-mensch-pi-modell", wahl(PI_LISTE, "pi", "qwen3:14b", "low", False),
      rueckfall("ohne_effort", "qwen3:14b", "modell_nicht_waehlbar"))
@@ -301,16 +321,22 @@ fall("wahl-mensch-pi-nicht-geprueft", wahl(None, "pi", "qwen3:8b", "low", False)
 
 # Route und Grenze beim Rückfall: Die Vorgabe der Firma gilt. Das Modell der Route bleibt; mit Grenze der neutrale Effort.
 fall("wahl-mensch-route-mit-modell", wahl(I8C_LISTE, "copilot", "gpt-6-luna", "low", False, route_modell="gpt-6-luna"),
-     rueckfall("ohne_effort", "gpt-6-luna", "keine_waehlbar"))
+     ende("keine_waehlbar"))
 fall("wahl-mensch-route-mit-modell-nicht-geprueft", wahl(None, "copilot", "gpt-6-luna", "low", False,
                                                          route_modell="gpt-6-luna"),
-     rueckfall("ohne_effort", "gpt-6-luna", "nicht_geprueft"))
+     ende("nicht_geprueft"))
+# Festes Modell der Route bei (b): nur dieses zählt. `modell-b` hat unbekannte Stufen: ohne Grenze (`medium`) Ende, mit Grenze
+# (`none`, neutral) wählbar.
+fall("wahl-mensch-route-werkbank-ende", wahl(COPILOT_JA, "copilot", "gpt-7", "low", False, route_modell="modell-b"),
+     ende("modell_nicht_waehlbar"))
+fall("wahl-mensch-route-werkbank", wahl(COPILOT_JA, "copilot", "gpt-7", "low", False, route_modell="modell-b", grenze=True),
+     werkbank("neutraler_effort", "modell-b", "modell_nicht_waehlbar"))
 fall("wahl-mensch-grenze", wahl(COPILOT_JA, "copilot", "gpt-7", "low", False, grenze=True),
-     rueckfall("neutraler_effort", "gpt-7", "modell_nicht_waehlbar"))
+     werkbank("neutraler_effort", "gpt-6-luna", "modell_nicht_waehlbar"))
 fall("wahl-mensch-grenze-nicht-geprueft", wahl(None, "copilot", "gpt-6-luna", "low", False, grenze=True),
-     rueckfall("neutraler_effort", "gpt-6-luna", "nicht_geprueft"))
+     ende("nicht_geprueft"))
 fall("wahl-mensch-grenze-effort", wahl(COPILOT_JA, "copilot", "gpt-6-luna", "minimal", False, grenze=True),
-     rueckfall("neutraler_effort", "gpt-6-luna", "effort_nicht_waehlbar"))
+     werkbank("neutraler_effort", "gpt-6-luna", "effort_nicht_waehlbar"))
 fall("wahl-mensch-grenze-gueltig", wahl(COPILOT_JA, "copilot", "gpt-6-luna", "high", False, grenze=True),
      start("gpt-6-luna", "high"))
 fall("wahl-mensch-pi-grenze", wahl(PI_LISTE, "pi", "granite4:micro", "low", False, grenze=True),
@@ -324,8 +350,9 @@ NUR_AUTO = liste("copilot", [eintrag("auto", "ja", None, STUFEN_HALTER),
 fall("wahl-worker-auto", wahl(AUTO_ZUERST, "copilot", "auto", "none", True), abbruch("modell_nicht_waehlbar"))
 fall("wahl-worker-auto-gross", wahl(liste("copilot", [eintrag("AUTO", "ja", None, STUFEN_HALTER)]), "copilot", "AUTO", "none",
                                     True), abbruch("modell_nicht_waehlbar"))
-fall("wahl-mensch-nur-auto", wahl(NUR_AUTO, "copilot", "gpt-6-luna", "low", False),
-     rueckfall("ohne_effort", "gpt-6-luna", "keine_waehlbar"))
+fall("wahl-mensch-nur-auto", wahl(NUR_AUTO, "copilot", "gpt-6-luna", "low", False), ende("keine_waehlbar"))
+# `auto` nimmt nie Weg (a), auch wo (a) nach der Tabelle trägt: Bei `pi` ist das Modell der Route hier `auto`, (b) zählt nur dieses.
+fall("wahl-mensch-pi-auto", wahl(PI_LISTE, "pi", "auto", "low", False), ende("modell_nicht_waehlbar"))
 
 
 # ---- werkbankwahl: Weg (b) des Rückfalls, die Wahl der Werkbank aus der Liste (Abschnitt 5, Regel „tragfähig“ Punkt 2) ---

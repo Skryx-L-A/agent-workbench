@@ -2,5 +2,6 @@
  "ergebnis": "rueckfall",
  "weg": "neutraler_effort",
  "modell": "gpt-6-luna",
- "hinweis": "modellwahl.effort_nicht_waehlbar"
+ "hinweis": "modellwahl.effort_nicht_waehlbar",
+ "wahl": "werkbank"
 }

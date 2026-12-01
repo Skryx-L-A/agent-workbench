@@ -143,7 +143,10 @@ Weitere Regeln (V):
 
 - Eine **gesperrte Route** fehlt in der wirksamen Einstellung. Sie fällt auch aus `erlaubt`, `verboten` und den
   Freigaben, damit die Einstellung nach Vertrag 2 gültig bleibt. Das Tor meldet für sie `route-ohne-klasse` (D3) und
-  gibt ihr nichts. Angaben unterer Ebenen zu einer oben gesperrten Route wirken nicht; sie sind weder Lockerung noch
+  gibt ihr nichts, auch mit eingeschalteter Option „Modellzonen“: Zonen engen nur ein und geben nie eine Klasse dazu (Entscheid des
+  Orchestrators, 01.12.2026, K1; Fund 9 der Prüfrunde vom 01.12.2026; alt: ohne den Satz zu den Zonen, der nur bei ausgeschalteter
+  Option stimmte). Das Gateway sperrt dieselbe Route mit `gw.route_ohne_klasse` (`rust/spec/gateway/README.md`, Stufe 8, Fall
+  `zone_gibt_keine_klasse`). Angaben unterer Ebenen zu einer oben gesperrten Route wirken nicht; sie sind weder Lockerung noch
   Hinweis. Ausnahme: `gesperrt: false` für eine oben gesperrte Route ist eine Lockerung. In `erlaubt` und `verboten` zählt eine oben gesperrte Route als nicht vorhanden.
 - **Gleichstand** ist keine Lockerung und keine Änderung. Die Herkunft bleibt dann bei der höheren Ebene.
 - **Firma je Nutzer** verschärft in Fassung 1 nur, wie Gruppe und Nutzer. Sie wird vor der Gruppe angewendet.
@@ -179,9 +182,16 @@ Der Schreibtor entwirft einen Block `schreiben`, die Stelle einen Block `mcp`. K
 Fassung von Vertrag 2, gilt für sie diese Verschärfung (Vorgabe, 20.11.2026). Fälle folgen mit den
 Blöcken.
 
+**Nachtrag (Entscheid des Orchestrators, 01.12.2026; Fund 8 der Prüfrunde vom 01.12.2026).** Diese Tabelle folgt E7 des Schreibtors
+(`rust/spec/schreibtor/VERTRAG.md`, Abschnitt „Vorgabe“, „Keine Pflichten im Tor (E7)“): Eine Vorgabe mit `freigabe_modell` oder
+`senken_zweite_person` im Block `schreiben` ist dort ungültig (Exit 2). Die Regelebenen führen beide darum als nicht setzbar, nicht
+als verschärfbar; der Katalog von Abschnitt 15 kennt sie nicht. Die Pflichten heißen in der Stelle `mcp.brain.freigabe` und
+`senken_zweite_person` (Vertrag 6 Fassung 2) und werden dort geändert. alt: „| `schreiben.freigabe_modell` (Vorgabe `true`) | `true` |
+`false` |“
+
 | Feld | Strenger oder gleich | Lockerung |
 |---|---|---|
-| `schreiben.freigabe_modell` (Vorgabe `true`) | `true` | `false` |
+| `schreiben.freigabe_modell`, `schreiben.senken_zweite_person` | nicht setzbar: auf keiner Ebene, auch nicht durch einen Admin und auch nicht mit dem früheren Vorgabewert (Code `ebenen.einstellung_unbekannt`, Fall `setzen-schreiben-pflichten-nicht-setzbar`) | jeder Wert |
 | `schreiben.regeln` (eine Regel hebt nur) | Regeln ergänzen | Regeln entfernen oder ändern |
 | `schreiben.vorbelegung_mensch` | nur Firma | jeder Wert unterhalb der Firma (OPEN 7) |
 | `mcp` je Server `lesen`, `schreiben` (Listen von Werkzeugnamen, wie `rust/spec/einstellungen`, Abschnitt `mcp`) | Werkzeuge entfernen (Teilmenge der Ebene darüber) | Werkzeuge ergänzen |
@@ -370,7 +380,8 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
   kommt mit den Ausnahmen zur Evaluierung (A128), als befristete, protokollierte Ausnahme und nicht als stille Regel.
 - **Der Nutzer prüft gegen die Ebenen darüber**, nicht gegen seinen alten Stand. Die Grenze der Admins bleibt fest;
   der Nutzer kann eigene Vorsicht zurücknehmen.
-- **Eine gesperrte Route fällt aus der Einstellung.** Vertrag 2 hat kein Sperrfeld; das Fehlen sperrt im Tor (D3).
+- **Eine gesperrte Route fällt aus der Einstellung.** Vertrag 2 hat kein Sperrfeld; das Fehlen sperrt im Tor (D3), auch mit
+  eingeschalteten Modellzonen (Entscheid des Orchestrators, 01.12.2026, K1; Fund 9 der Prüfrunde vom 01.12.2026).
 - **Rollen stehen nur in der Firmendatei (B09).** Sonst könnte ein Aufrufer sich mit einem Merkmal selbst zum Admin machen.
   Die Stelle liest dieselben `rollen` (Vertrag 6 Fassung 2); eine zweite Liste gibt es nicht.
 - **Aufbewahrung 365 Tage, wenn `protokoll` fehlt** (Projektentscheid, 20.11.2026, Vertrag 9). Eine Speicherbegrenzung ist die
@@ -381,7 +392,7 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
 
 | Bauteil | liest oder liefert | Annahme |
 |---|---|---|
-| Tor, Vertrag 3 | liest `wirksam.einstellung` über den Lader und `Vorgabe::neu` | Signatur und Vertrag 2 Fassung 1 bleiben; D3 sperrt eine fehlende Route |
+| Tor, Vertrag 3 | liest `wirksam.einstellung` über den Lader und `Vorgabe::neu` | Signatur und Vertrag 2 Fassung 1 bleiben; D3 sperrt eine fehlende Route, auch mit eingeschalteten Modellzonen (Entscheid des Orchestrators, 01.12.2026, K1; Fund 9 der Prüfrunde vom 01.12.2026). Bedarf an den Teilvertrag `rust/spec/datentor/zonen/VERTRAG.md`: Er hebt D3 bei eingeschalteter Option heute noch auf; die Angleichung an K1 liegt beim Tor. |
 | Vertrag 5 (Stelle) | liefert Kette und Zeilenart; liest `protokoll` und `rollen` | Form der Zeile in Vertrag 5, Abschnitt 6.6 (B13); Vorgabe `365`; `einsicht.regel` mit Vorgabe `rolle` liegt bei der Stelle (B08) |
 | Konsole | liefert `wer` als Pseudonym aus der geprüften Anmeldung (Vertrag 9) und schreibt angenommene Dateien; zeigt `herkunft`, `routen_status`, `hinweise` | speichert Fassungen der Dateien für alten und neuen Wert |
 | Vault (Schreibtor, Suche) | Block `schreiben` folgt; liest `senkung` beim Herabstufen | Verschärfung nach Abschnitt 5.1 |

@@ -1,0 +1,56 @@
+# Register of the licences in bun.exe 1.4.4 (contract rust/spec/paket, "Gelieferte Laufzeit Bun fuer pi (Windows)", "Verzeichnis der Lizenzen").
+# Checked by `python3 -I rust/paket/bau.py fremd --rust rust` against rust/paket/fremd-lizenzen.txt (an unknown licence is red).
+# Measured on 01.12.2026 from the sources named in the last column; the sha256 of each text is that of the `fremd:` line of lieferumfang.txt.
+#
+# P | <name> | <version> | <key>=<value> ...        the delivered program (the name and version of its `fremd:` line)
+#     unveraendert=ja   the file is the one of the publisher, not changed by the package
+#     getrennt=ja       the file is delivered as a separate file below lib/ and linked into no program of the package
+#     hinweis=<target>  the notice of replacement (a target of the positive list)
+#     quellen=<names>   the source archives offered next to the package (fremd-quellen.txt)
+#     crates=<name>     the collected licence texts of the Rust crates (fremd-crates.txt)
+# T | <program> | <part> | <version or state> | <SPDX expression> | <text names or -> | <evidence>
+#     A text name is the name of a `fremd:` line of kind lizenz. `-` is allowed only for public domain.
+#
+P | bun | 1.4.4 | unveraendert=ja | getrennt=ja | hinweis=lizenzen/bun/ersetzen.txt | quellen=bun-1.4.4-source.tar.gz,webkit-d6375c72-source.tar.gz,tinycc-05f0fafa-source.tar.gz,certdata-bun-1.4.4.txt,cssparser-0.36.0.crate,cssparser-macros-0.6.1.crate,dtoa-short-0.3.5.crate,selectors-0.33.0.crate | crates=bun-crates-lizenzen
+T | bun | Bun (runtime, Rust and C++ code) | 1.4.4 | MIT | bun-lizenz | https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/LICENSE.md
+T | bun | JavaScriptCore (WebKit, static) | WebKit d6375c72 | LGPL-2.0-or-later | webkit-lgpl | https://raw.githubusercontent.com/oven-sh/WebKit/d6375c72affe0f70222cdcb45012b10f0bf3a9d5/Source/JavaScriptCore/COPYING.LIB (file headers: LGPL version 2 or later)
+T | bun | WebCore files (WebKit, static) | WebKit d6375c72 | LGPL-2.0-or-later | webkit-lgpl | https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/LICENSE.md (WebCore LGPL2; file headers not checked one by one)
+T | bun | WTF, bmalloc, libpas (WebKit) | WebKit d6375c72 | BSD-2-Clause | webkit-bsd-kopf | file header of Source/WTF/wtf/Assertions.h and Source/bmalloc/libpas/src/libpas/pas_heap.h at https://github.com/oven-sh/WebKit/tree/d6375c72affe0f70222cdcb45012b10f0bf3a9d5
+T | bun | double-conversion (WTF wtf/dtoa) | WebKit d6375c72 | BSD-3-Clause | wtf-dtoa-lizenz | https://raw.githubusercontent.com/oven-sh/WebKit/d6375c72affe0f70222cdcb45012b10f0bf3a9d5/Source/WTF/wtf/dtoa/LICENSE
+T | bun | fast_float (WTF wtf/fast_float) | WebKit d6375c72 | Apache-2.0 OR MIT OR BSL-1.0 | wtf-fast-float-lizenz | https://raw.githubusercontent.com/oven-sh/WebKit/d6375c72affe0f70222cdcb45012b10f0bf3a9d5/Source/WTF/wtf/fast_float/LICENSE
+T | bun | simdutf (WTF wtf/simdutf) | WebKit d6375c72 | Apache-2.0 OR MIT | wtf-simdutf-lizenz | https://raw.githubusercontent.com/oven-sh/WebKit/d6375c72affe0f70222cdcb45012b10f0bf3a9d5/Source/WTF/wtf/simdutf/LICENSE-simdutf.txt
+T | bun | simde (WTF wtf/simde) | WebKit d6375c72 | MIT | wtf-simde-lizenz | https://raw.githubusercontent.com/oven-sh/WebKit/d6375c72affe0f70222cdcb45012b10f0bf3a9d5/Source/WTF/LICENSE-simde.txt
+T | bun | dragonbox (WTF wtf/dragonbox) | WebKit d6375c72 | Apache-2.0 OR BSL-1.0 | wtf-dragonbox-lizenz | https://raw.githubusercontent.com/oven-sh/WebKit/d6375c72affe0f70222cdcb45012b10f0bf3a9d5/Source/WTF/LICENSE-dragonbox.txt
+T | bun | LLVM-derived code (WTF) | WebKit d6375c72 | Apache-2.0 WITH LLVM-exception | wtf-llvm-lizenz | https://raw.githubusercontent.com/oven-sh/WebKit/d6375c72affe0f70222cdcb45012b10f0bf3a9d5/Source/WTF/LICENSE-LLVM.txt
+T | bun | libc++-derived code (WTF) | WebKit d6375c72 | MIT OR NCSA | wtf-libcxx-lizenz | https://raw.githubusercontent.com/oven-sh/WebKit/d6375c72affe0f70222cdcb45012b10f0bf3a9d5/Source/WTF/LICENSE-libc++.txt
+T | bun | ICU data and library (Windows build, from source) | 78.3 | Unicode-3.0 AND ICU AND BSD-2-Clause AND BSD-3-Clause AND LicenseRef-ipadic AND LicenseRef-public-domain | icu-lizenz | https://raw.githubusercontent.com/unicode-org/icu/release-78.3/LICENSE (sections of the file: Unicode-3.0; ICU 1.8.1-57.1; cjdict BSD-3 and ipadic; laodict BSD-3; burmesedict BSD-2; tz database public domain; build tools of ICU4C only, not in the binary: config.guess GPL with exception, install-sh, aclocal.m4, nlohmann/json)
+T | bun | tinycc (bun:ffi and cc, static) | 05f0fafa | LGPL-2.1-or-later | tinycc-lgpl | https://raw.githubusercontent.com/oven-sh/tinycc/05f0fafaa3be31e31d7b4b5c17dc60f62c991171/COPYING (file headers: LGPL version 2 or later; COPYING is version 2.1)
+T | bun | boringssl (fork) | 41bf9b59 | Apache-2.0 | boringssl-lizenz | https://raw.githubusercontent.com/oven-sh/boringssl/41bf9b59c2ebf277a7aa427e1ecad5cc80dd4d4f/LICENSE (test-suite code under the Go licence is not compiled into the library, per the file)
+T | bun | brotli | 1.2.1 | MIT | brotli-lizenz | https://raw.githubusercontent.com/google/brotli/db24a98aed38a16de78cc05ca15cdd8dc2a0d92d/LICENSE
+T | bun | c-ares | c7a3138d | MIT | c-ares-lizenz | https://raw.githubusercontent.com/c-ares/c-ares/c7a3138dcfe3bb0eaaf10c0c24c36dc66dc790ab/LICENSE.md
+T | bun | highway | 2607d3b5 | (Apache-2.0 OR BSD-3-Clause) AND CC0-1.0 | highway-lizenz | https://raw.githubusercontent.com/google/highway/2607d3b5b0113992fe84d3848859eae13b3b52c1/LICENSE (CC0 only for hwy/contrib/random/random-inl.h)
+T | bun | libdeflate | 92e6a0db | MIT | libdeflate-lizenz | https://raw.githubusercontent.com/ebiggers/libdeflate/92e6a0db9fa848d742f9eb286c92afc60f2c3dda/COPYING
+T | bun | libjpeg-turbo | 3.2.0 | BSD-3-Clause AND IJG AND Zlib | libjpeg-turbo-lizenz | https://raw.githubusercontent.com/libjpeg-turbo/libjpeg-turbo/c85e6b905bf237038faa936dab160ebfc5da0344/LICENSE.md
+T | bun | libspng | 0.7.4 | BSD-2-Clause | libspng-lizenz | https://raw.githubusercontent.com/randy408/libspng/fb768002d4288590083a476af628e51c3f1d47cd/LICENSE
+T | bun | libuv (fork, Windows) | 80235811 | MIT AND BSD-2-Clause AND ISC | libuv-lizenz,libuv-extra-lizenz | https://raw.githubusercontent.com/oven-sh/libuv/8023581113b276e7c1aee3f82da57ca0893faab1/LICENSE and https://raw.githubusercontent.com/oven-sh/libuv/8023581113b276e7c1aee3f82da57ca0893faab1/LICENSE-extra
+T | bun | libwebp | 1.6.0 | BSD-3-Clause | libwebp-lizenz | https://raw.githubusercontent.com/webmproject/libwebp/v1.6.0/COPYING
+T | bun | lol-html (fork) | 725ce499 | BSD-3-Clause | lol-html-lizenz | https://raw.githubusercontent.com/oven-sh/lol-html/725ce499aa9b71e38b7a2d0a9fbb6d7294a4079e/LICENSE
+T | bun | ls-hpack | cf0f70dd | MIT | ls-hpack-lizenz | https://raw.githubusercontent.com/litespeedtech/ls-hpack/cf0f70dd10b352194c97448eb5d00b4aa484f531/LICENSE
+T | bun | ls-qpack | 91567706 | MIT | ls-qpack-lizenz | https://raw.githubusercontent.com/litespeedtech/ls-qpack/91567706c41c0d97ab8dc576873ecd472d7869fa/LICENSE
+T | bun | lsquic | f812ceb9 | MIT AND BSD-3-Clause | lsquic-lizenz,lsquic-chrome-lizenz | https://raw.githubusercontent.com/litespeedtech/lsquic/f812ceb9529e26717df78c6064a2ff648b949f3e/LICENSE and https://raw.githubusercontent.com/litespeedtech/lsquic/f812ceb9529e26717df78c6064a2ff648b949f3e/LICENSE.chrome
+T | bun | mimalloc (fork) | 92ef6587 | MIT | mimalloc-lizenz | https://raw.githubusercontent.com/oven-sh/mimalloc/92ef6587c57b262f6e6abf513f7776a2f8d12aeb/LICENSE
+T | bun | picohttpparser | f4d94b48 | Artistic-1.0-Perl OR MIT | picohttpparser-readme | https://raw.githubusercontent.com/h2o/picohttpparser/f4d94b48b31e0abae029ebeafcfd9ca0680ede58/README.md (the licence is stated in the README; chosen: MIT)
+T | bun | zlib-ng | 2.3.3 | Zlib | zlib-ng-lizenz | https://raw.githubusercontent.com/zlib-ng/zlib-ng/12731092979c6d07f42da27da673a9f6c7b13586/LICENSE.md
+T | bun | zstd | f8745da6 | BSD-3-Clause OR GPL-2.0-only | zstd-lizenz | https://raw.githubusercontent.com/facebook/zstd/f8745da6ff1ad1e7bab384bd1f9d742439278e99/LICENSE (chosen: BSD-3-Clause; the GPL alternative is not used)
+T | bun | libarchive | 3.8.9 | BSD-2-Clause AND BSD-3-Clause AND LicenseRef-public-domain AND (CC0-1.0 OR Apache-2.0) | libarchive-lizenz | https://raw.githubusercontent.com/libarchive/libarchive/27cbc7827172698143e440801fc0ba39ccb4f1f5/COPYING (blake2 files: choice of CC0, OpenSSL or Apache; chosen: CC0 or Apache; one file public domain)
+T | bun | HdrHistogram_c | 18c7a324 | CC0-1.0 OR BSD-2-Clause | hdrhistogram-lizenz | https://raw.githubusercontent.com/HdrHistogram/HdrHistogram_c/18c7a324383dded1451d15621cd018b0048057d0/LICENSE.txt
+T | bun | rust-argon2 (path crate, patched) | 3.0.0 | MIT OR Apache-2.0 | rust-argon2-mit-lizenz,rust-argon2-apache-lizenz | https://raw.githubusercontent.com/sru-systems/rust-argon2/ed81866f163f0c7026aa6fd8388adf37242eb32a/LICENSE-MIT and https://raw.githubusercontent.com/sru-systems/rust-argon2/ed81866f163f0c7026aa6fd8388adf37242eb32a/LICENSE-APACHE
+T | bun | SQLite amalgamation (in the Bun tree) | 3.53.4 | LicenseRef-public-domain | - | https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/src/jsc/bindings/sqlite/sqlite3.c (header: "The author disclaims copyright to this source code"); https://sqlite.org/copyright.html
+T | bun | uSockets and the uWebSockets fork | 1.4.4 | Apache-2.0 | usockets-lizenz | https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/packages/bun-usockets/LICENSE
+T | bun | TigerBeetle IO parts (windows.zig) | 532c8b70 | Apache-2.0 | usockets-lizenz | https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/LICENSE.md (Apache-2.0 text shared with the line above)
+T | bun | libc++abi __cxa_thread_atexit fallback | llvmorg-19.1.0 | Apache-2.0 WITH LLVM-exception | wtf-llvm-lizenz | https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/LICENSE.md (text of the LLVM exception shared with WTF)
+T | bun | zig-clap (src/clap) | 1.4.4 | MIT | zig-clap-lizenz | https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/src/clap/LICENSE
+T | bun | Ports of ESLint, typescript-eslint, oxlint, Prettier, Biome and further npm packages (bun lint, bun fmt), uucode, polyfill packages (acorn, assert, buffer, crypto-browserify, ...) | 1.4.4 | MIT | bun-lizenz | https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/LICENSE.md (list only; the copyright notices of the single packages are not in the package: open)
+T | bun | typescript-go, TypeScript, eslint rewrite packages, aria-query, diff-match-patch and further Apache-2.0 parts | 1.4.4 | Apache-2.0 | usockets-lizenz | https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/LICENSE.md (list only; text of Apache-2.0 shared)
+T | bun | esquery, V8 message texts (BSD-3-Clause); espree message texts, libbase64 (BSD-2-Clause); glob-parent, eslint-plugin-promise, @handlebars/parser, yaml (ISC) | 1.4.4 | BSD-3-Clause AND BSD-2-Clause AND ISC | bun-lizenz | https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/LICENSE.md (list only; no licence text of its own for these parts: open)
+T | bun | Mozilla root certificate data (certdata.txt of NSS, bundled certificates) | 1.4.4 | MPL-2.0 | mpl-lizenz | https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/packages/bun-usockets/certdata.txt (header: Mozilla Public License 2.0)

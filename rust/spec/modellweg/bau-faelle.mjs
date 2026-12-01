@@ -59,10 +59,18 @@ const sha = (b) => createHash('sha256').update(typeof b === 'string' ? Buffer.fr
 class Fehler extends Error {}
 const fehler = (code) => new Fehler(code);
 const abbruch = (satz) => { process.stderr.write(`bau-faelle: ${satz}\n`); process.exit(1); };
-// Gezielte Mutanten des Modells (Abschnitt 14, M-W1 bis M-W7, M-Z0 bis M-Z4; Abschnitt 4, M-F1a bis M-F1c; Abschnitt 9a, M-S1 bis M-S4): nur mit --pruefen, schreibt nie Dateien.
+// Gezielte Mutanten des Modells (Abschnitt 14, M-W1, M-Z0 bis M-Z4; Abschnitt 4, M-F1a bis M-F1c; Abschnitt 8, M-P1 bis M-P3;
+// Abschnitt 9a, M-S1 bis M-S4): nur mit --pruefen, schreibt nie Dateien. Ein unbekannter Name bricht ab, damit ein
+// Mutant ohne Schalter nie als gleich durchgeht.
+const MUTANTEN = ['M-W1', 'M-Z0', 'M-Z1', 'M-Z2', 'M-Z3', 'M-Z4', 'M-F1a', 'M-F1b', 'M-F1c', 'M-P1', 'M-P2', 'M-P3', 'M-S1', 'M-S2', 'M-S3', 'M-S4'];
+// M-W2 bis M-W7 pruefen Rahmen und Antworten eines gebundenen Ziels; die sieht seit dem Halterweg nur der Halter
+// (Abschnitt 14, Nachtrag 01.12.2026). Der Erzeuger hat fuer sie keinen Schalter mehr.
+const BEIM_HALTER = ['M-W2', 'M-W3', 'M-W4', 'M-W5', 'M-W6', 'M-W7'];
 const MUT = process.env.BAU_MUTANT ?? '';
 const M = (n) => MUT === n;
 if (MUT && !process.argv.includes('--pruefen')) abbruch('BAU_MUTANT nur zusammen mit --pruefen');
+if (BEIM_HALTER.includes(MUT)) abbruch(`BAU_MUTANT ${MUT}: das Verhalten prueft seit dem Halterweg der Halter, nicht dieser Erzeuger (Abschnitt 14)`);
+if (MUT && !MUTANTEN.includes(MUT)) abbruch(`BAU_MUTANT ${MUT} unbekannt`);
 
 // --- strenges JSON-Lesen: UTF-8 ohne BOM, doppelte Schluessel auf jeder Ebene verboten ---
 
@@ -954,18 +962,16 @@ function wsPruefen(keys, k1, kopf, teile) {
     if (s.length - i < 2) { roh = Buffer.concat([roh, s.subarray(i)]); break; }
     const b0 = s[i]; const b1 = s[i + 1];
     const opcode = b0 & 0x0f;
-    if (!M('M-W5') && (b0 & 0x70)) return abgerissen(roh, nutz, 'mw.antwort_komprimiert');
+    if (b0 & 0x70) return abgerissen(roh, nutz, 'mw.antwort_komprimiert');
     if ((b1 & 0x80) || !WS_OPCODES.includes(opcode)) return abgerissen(roh, nutz, 'mw.ziel_nicht_erreichbar');
     let laenge = b1 & 0x7f; let kopfLaenge = 2;
     if (laenge === 126) { if (s.length - i < 4) { roh = Buffer.concat([roh, s.subarray(i)]); break; } laenge = s.readUInt16BE(i + 2); kopfLaenge = 4; }
     else if (laenge === 127) { if (s.length - i < 10) { roh = Buffer.concat([roh, s.subarray(i)]); break; } const l = s.readBigUInt64BE(i + 2); laenge = l > BigInt(KOERPER_MAX) ? KOERPER_MAX + 1 : Number(l); kopfLaenge = 10; }
     if (laenge > KOERPER_MAX) return abgerissen(roh, nutz, 'mw.ziel_nicht_erreichbar');
-    // Regelwidrige Rahmen (Nachtrag 2, RFC 6455 Abschnitt 5.4 und 5.5); M-W7: diese Regeln fehlen
-    if (!M('M-W7')) {
-      if (opcode >= 0x8 && (!(b0 & 0x80) || laenge > 125)) return abgerissen(roh, nutz, 'mw.ziel_nicht_erreichbar');
-      if (opcode === 0x0 && !offen) return abgerissen(roh, nutz, 'mw.ziel_nicht_erreichbar');
-      if ((opcode === 0x1 || opcode === 0x2) && offen) return abgerissen(roh, nutz, 'mw.ziel_nicht_erreichbar');
-    }
+    // Regelwidrige Rahmen (Nachtrag 2, RFC 6455 Abschnitt 5.4 und 5.5)
+    if (opcode >= 0x8 && (!(b0 & 0x80) || laenge > 125)) return abgerissen(roh, nutz, 'mw.ziel_nicht_erreichbar');
+    if (opcode === 0x0 && !offen) return abgerissen(roh, nutz, 'mw.ziel_nicht_erreichbar');
+    if ((opcode === 0x1 || opcode === 0x2) && offen) return abgerissen(roh, nutz, 'mw.ziel_nicht_erreichbar');
     const nutzdaten = s.subarray(i + kopfLaenge, i + kopfLaenge + laenge);
     const steuer = opcode >= 0x8;
     const suche = steuer ? nutzdaten : Buffer.concat([daten, nutzdaten]);
@@ -973,7 +979,6 @@ function wsPruefen(keys, k1, kopf, teile) {
     const von = roh.length + kopfLaenge;
     roh = Buffer.concat([roh, s.subarray(i, i + kopfLaenge + nutzdaten.length)]);
     if (!steuer) { for (let j = 0; j < nutzdaten.length; j++) nutz.push(von + j); daten = suche.subarray(Math.max(0, suche.length - k1)); }
-    else if (M('M-W4')) daten = Buffer.alloc(0);  // M-W4: ein Steuerrahmen setzt die Sperre der Datenrahmen zurueck
     if (!steuer) offen = !(b0 & 0x80);
     i += kopfLaenge + laenge;
   }
@@ -990,12 +995,12 @@ function antwortDurch2(schluesselListe, ziel) {
   const komprimiert = enc.some((v) => v !== 'identity');
   if (komprimiert && ziel.gebunden) return ersetzt('mw.antwort_komprimiert');  // fail closed: die Leck-Sperre saehe nichts
   // WebSocket (Abschnitt 13.3, W2): eine ausgehandelte Erweiterung macht die Sperre blind; statt der 101 kommt 502
-  if (umstellen && ziel.gebunden && !M('M-W2') && ziel.kopf.some(([k]) => k.toLowerCase() === 'sec-websocket-extensions')) return ersetzt('mw.antwort_komprimiert');
+  if (umstellen && ziel.gebunden && ziel.kopf.some(([k]) => k.toLowerCase() === 'sec-websocket-extensions')) return ersetzt('mw.antwort_komprimiert');
   // ungebundenes Ziel: es hat nie einen Schluessel bekommen; ein komprimierter Koerper geht ungelesen durch, die Koepfe werden geprueft
   const weg = new Set([...HOP.filter((h) => !(umstellen && (h === 'upgrade' || h === 'connection'))), 'transfer-encoding', 'content-length', 'set-cookie', 'proxy-authenticate']);
   const kopf = ziel.kopf.filter(([k]) => !weg.has(k.toLowerCase()));
   if (kopf.some(([, v]) => keys.some((k) => Buffer.from(v, 'latin1').includes(k)))) return ersetzt('mw.leck_gesperrt');
-  if (umstellen && !M('M-W3')) return wsPruefen(keys, k1, [...kopf], ziel.teile);  // M-W3: Sperre ueber die rohen Bytes statt ueber die Nutzdaten
+  if (umstellen) return wsPruefen(keys, k1, [...kopf], ziel.teile);
   const mitLaenge = ziel.laenge !== null;
   const rahmen = umstellen ? [] : mitLaenge ? [['content-length', String(ziel.laenge)]] : [['transfer-encoding', 'chunked']];
   let puffer = Buffer.alloc(0); let gesendet = Buffer.alloc(0); let kopfGesendet = false;
@@ -1937,7 +1942,7 @@ function baueProbelaufWs() {
 
 // --- Suche nach dem Schluessel (Abschnitt 9a, Nachtrag 18): Faelle ---
 
-// Mutanten der Suche: M-S1 Verknuepfungen verfolgt, M-S2 nicht lesbare zaehlen als ohne Fund, M-S3 nur der erste Schluessel, M-S4 Fund ueber eine Lesegrenze zaehlt nicht.
+// Mutanten der Suche: M-S1 Verknuepfungen verfolgt, M-S2 nicht lesbare zaehlen als ohne Fund, M-S3 nur das erste gebundene Ziel gefragt, M-S4 Fund ueber eine Lesegrenze zaehlt nicht.
 const SU_CODE = { 'mw.suche_aufruf': [64, 'Suchaufruf ungueltig'], 'mw.ziele_ungueltig': [78, 'Zielliste ungueltig'], 'mw.ziel_halter_name': [78, 'Halterziel nicht der Host'], 'mw.schluessel_fehlt': [78, 'Schluessel nicht lesbar'], ...UMG_CODE };
 const SU_BLOCK = 4096;   // nur das Modell des Mutanten M-S4
 const SU_QUELLEN = ['--schluessel-datei', '--zielliste'];
@@ -1968,7 +1973,7 @@ function sucheSchluessel(a, baum, zlText) {
     let w; try { w = schluesselLesen(e ? { art: e.art, eigen: e.eigen !== false, modus: e.modus ?? '0600', inhalt: e.inhalt ?? '' } : { art: 'fehlt' }); } catch (x) { if (x instanceof Fehler) throw fehler('mw.schluessel_fehlt'); throw x; }
     if (!werte.includes(w)) werte.push(w);
   }
-  return M('M-S3') ? werte.slice(0, 1) : werte;   // M-S3: nur der erste Schluessel
+  return werte;
 }
 function sucheZaehlen(werte, inhalt) {
   const b = Buffer.from(inhalt, 'latin1'); let n = 0;
@@ -2009,7 +2014,8 @@ function sucheLaufen(argv, env, baumListe, zlText, halter = null) {
 function halterSuche(a, zlText, halter) {
   // Abschnitt 3a, Pflicht 1: ein fremdes halter_ziel hat auch in der Suche den Code des Starts
   let liste; try { liste = zieleLesen(zlText); } catch (x) { if (!(x instanceof Fehler)) throw x; throw fehler(x.message === 'zl.halter_name' ? 'mw.ziel_halter_name' : 'mw.ziele_ungueltig'); }
-  const ziele = liste.map((z) => z.halter_ziel).filter((n) => n !== null);
+  const alle = liste.map((z) => z.halter_ziel).filter((n) => n !== null);
+  const ziele = M('M-S3') ? alle.slice(0, 1) : alle;   // M-S3: nur das erste gebundene Ziel wird gefragt
   if (!ziele.length) throw fehler('mw.schluessel_fehlt');
   if (halter.erreichbar === false) throw fehler('mw.schluessel_fehlt');
   const z = { dateien: 0, nicht_lesbar: 0, treffer: 0, uebersprungen: 0 };
@@ -2082,6 +2088,8 @@ function baueSuche() {
       mitP(), E(1, { dateien: 5, nicht_lesbar: 0, treffer: 1, uebersprungen: 0 }), { zielliste: ZL_EINS, halter: { antworten: { [H1]: hz(5, 0, 1, 0) } } }],
     ['zielliste_zwei_ziele_summe', 'zwei gebundene Ziele: je ein modell.suche, und die Zaehler beider Antworten kommen in dieselbe Summe', cloud(...IN),
       mitP(), E(1, { dateien: 9, nicht_lesbar: 1, treffer: 2, uebersprungen: 2 }), { zielliste: ZL_ZWEI, halter: { antworten: { [H1]: hz(4, 0, 1, 1), [H2]: hz(5, 1, 1, 1) } } }],
+    ['zielliste_zwei_ziele_fund_zweiter', 'zwei gebundene Ziele, nur der Halter des zweiten findet seinen Schluessel: rot; wer nur das erste Ziel fragt, meldet gruen', cloud(...IN),
+      mitP(), E(1, { dateien: 7, nicht_lesbar: 0, treffer: 1, uebersprungen: 0 }), { zielliste: ZL_ZWEI, halter: { antworten: { [H1]: hz(4, 0, 0, 0), [H2]: hz(3, 0, 1, 0) } } }],
     ['zielliste_nicht_lesbar_offen', 'der Halter konnte eine Datei nicht lesen und fand nichts: offen (Exit 3), nie gruen', cloud(...IN),
       mitP(), E(3, { dateien: 3, nicht_lesbar: 1, treffer: 0, uebersprungen: 0 }), { zielliste: ZL_EINS, halter: { antworten: { [H1]: hz(3, 1, 0, 0) } } }],
     ['zielliste_halter_ohne_schluessel', 'der Halter haelt zum Ziel kein Geheimnis (halter.kein_schluessel): kein Gruen', cloud(...IN),

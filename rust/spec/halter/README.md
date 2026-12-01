@@ -79,6 +79,20 @@ Grund: Das Erststart-Profil hat zwei Modell-Hosts mit `anmeldung.copilot` (`api.
 `api.business.githubcopilot.com`); mit einer Datei für beide ersetzte die spätere Messung die frühere, und die eigene Abfrage fragte
 gar nicht. Es ändern sich die Abschnitte 4, 7 und 9; kein Fall der Formen `anfrage`, `antwort` und `konfig` ändert sich.
 
+**Nachtrag Halter unter Windows (Entscheide des Orchestrators, 01.12.2026; Plan „Halter unter Windows“, Variante D):** Unter
+Windows ist der Dienstteil des Modellwegs `NT SERVICE\wb-modellweg` **Vertreter**: Er nennt in jeder Anfrage das Konto, das er an
+seiner eigenen Pipe gemessen hat, und der Halter nimmt nur Konten aus `konten` an (W1). Unter Windows gilt damit der Satz „Eine
+Brücke als Vertreter gibt es in Fassung 1 nicht“ nicht mehr (alter Text in Abschnitt 2.1); die Rolle `bruecke` ist dort nicht mehr
+auf Geheimnisse im Bereich `maschine` begrenzt. Die Teilung des Modellwegs nach B1 bis B4 (Projektentscheid, 21.11.2026) bleibt; W1
+nennt ihre Aufhebung nur als Folge der verworfenen Variante K (OPEN 33). Einen
+Lauf-Schein gibt es dafür nicht; die Bindung ist die gemessene SID am Eingang des Dienstteils (W1b, OPEN 17). Die Person übergibt
+ihre Anmeldung über die neue Op `anmeldung.uebergeben` (W2). Die Pipe hat 64 Instanzen und eine Grenze von 16 Verbindungen je SID
+einer Person (W4). Neu ist Abschnitt 2.2a mit Form und Rechten von `halter.json`, Ablage, Kette, Modellliste, Ereignisprotokoll,
+Dienstrahmen, Speicherabbild (W7), Entfernen (W8) und DACL statt DPAPI (W9). Es ändern sich die Abschnitte 2.1, 2.2, 3, 4, 5, 7, 9,
+11, 12, 13 und die OPEN 6, 17 und 19; neu sind die Stufen 2a und 15a mit den Codes `halter.zu_viele` und `halter.vertreter`, die
+OPEN 27 bis 36, das Schema `$defs/konfig_windows`, das Feld `konto` und die Fälle in `faelle-ausstehend/` (Abschnitt 12). Gebaut ist
+davon nichts; die Fälle liest erst der Bau unter Windows.
+
 Der Vertrag steht vor dem Code. Dieser Stand enthält die sichtbaren Fälle. Verdeckte Fälle und Mutanten folgen mit dem
 Bau. Was nur auf einem System prüfbar ist, steht als Außentest in Abschnitt 11: W für die Windows-VM, L für den Linux-Baurechner, M für
 den Mac.
@@ -90,7 +104,8 @@ andere ist festgelegt oder hergeleitet.
 | Datei | Zweck |
 |---|---|
 | `README.md` | dieser Vertragstext |
-| `halter.schema.json` | Form als JSON Schema 2020-12: `$defs/anfrage`, `$defs/antwort`, `$defs/schein`, `$defs/konfig` (`halter.json` unter Linux, Nachtrag Rolle aus der Gruppe) |
+| `halter.schema.json` | Form als JSON Schema 2020-12: `$defs/anfrage`, `$defs/antwort`, `$defs/schein`, `$defs/konfig` (`halter.json` unter Linux, Nachtrag Rolle aus der Gruppe), `$defs/konfig_windows` (`halter.json` unter Windows, Abschnitt 2.2a) |
+| `faelle-ausstehend/<name>.json`, `erwartet-ausstehend/<name>.json` | Fälle in derselben Form für Teile, die noch nicht gebaut sind (Nachtrag Halter unter Windows): `halter.json` unter Windows, `anmeldung.uebergeben` und die Vertreter-Regel. `pruefen.py` prüft sie; `rust/crates/halter/tests/faelle.rs` liest nur `faelle/`. Mit dem Bau wandern sie nach `faelle/` |
 | `faelle/<name>.json` | `beschreibung`, `form` (`anfrage`, `antwort` oder `konfig`), die Zeile als `text` (UTF-8), `b64` (rohe Bytes) oder `erzeugt` (lange Zeile aus Füllbytes); bei `anfrage` die Lage des Halters als `lage`; bei `konfig` der Text von `halter.json` als `text` und die `umgebung` des Starts (`uid`, `group`, `passwd`, Abschnitt 2.3a) |
 | `erwartet/<name>.json` | `{"gueltig": true}` oder `{"gueltig": false, "code": "halter.<code>"}`; bei Antworten `antwort.form` für eine Zeile, die der Halter nie senden darf; bei `konfig` nur `halter.konfig` (Start Schritt 2, Exit 78) |
 | `bau-faelle.py` | erzeugt `faelle/` und `erwartet/` |
@@ -179,10 +194,11 @@ Schein und für `setzen` und `loeschen` der Menschen-Nachweis.
 |---|---|
 | `hub` | `schluessel.vorhanden`, `mcp.aufruf` |
 | `bruecke` | `schluessel.vorhanden`, `modell.aufruf`, `modell.strom`, `strom.teil`, `strom.ende`, `modell.suche` |
-| `oberflaeche` | `schluessel.vorhanden`, `schluessel.setzen`, `schluessel.loeschen` |
+| `oberflaeche` | `schluessel.vorhanden`, `schluessel.setzen`, `schluessel.loeschen`, `anmeldung.uebergeben` |
 
 alt: `bruecke` durfte `schluessel.vorhanden` und `modell.aufruf`. neu: dazu `modell.strom` mit `strom.teil` und
-`strom.ende` sowie `modell.suche` (Nachtrag B05).
+`strom.ende` sowie `modell.suche` (Nachtrag B05). alt: `oberflaeche` ohne `anmeldung.uebergeben`. neu: dazu die Übergabe einer
+Anmeldung (Abschnitt 4; Entscheid des Orchestrators, 01.12.2026, W2).
 
 `schluessel.vorhanden` mit dem Feld `ziel` ist nur der Rolle `bruecke` erlaubt; `hub` und `oberflaeche` fragen weiter mit
 `name`. Eine andere Rolle mit `ziel` bekommt `halter.rolle` (Stufe 7, Nachtrag Socket, vorhanden nach Ziel und Kette).
@@ -192,8 +208,32 @@ nach Name und `person` (Stufe 16). Ein Aufrufer erreicht nur Geheimnisse seines 
 **Vertreter**: unter Windows der Hub unter eigener Dienst-SID (2.2), der für die Person seiner Sitzung handelt. Ein
 Geheimnis im Bereich `maschine` setzt der Halter nur bei `modell.aufruf` und `modell.strom` ein, und nur für das Ziel, dem
 es in `halter.json` zugeordnet ist. Ein Geheimnis `anmeldung.*` setzt er nur dort ein, und nur wenn es dem Konto des
-Aufrufers gehört; er sucht es nach Name und Konto, ohne Pseudonym (Stufen 16 und 17). Eine Brücke als Vertreter gibt es in
-Fassung 1 nicht (OPEN 19).
+Aufrufers gehört; er sucht es nach Name und Konto, ohne Pseudonym (Stufen 16 und 17).
+
+**Brücke als Vertreter unter Windows (Nachtrag Halter unter Windows; Entscheid des Orchestrators, 01.12.2026, W1, Variante D).**
+alt: „Eine Brücke als Vertreter gibt es in Fassung 1 nicht (OPEN 19).“ neu: Unter Windows ist der Dienstteil des Modellwegs
+(`NT SERVICE\wb-modellweg`, Rolle `bruecke`, Abschnitt 2.2) Vertreter für Geheimnisse der Art `anmeldung`. Regeln:
+
+1. Der Dienstteil nennt in jeder Anfrage `schluessel.vorhanden`, `modell.aufruf`, `modell.strom` und `modell.suche` das Feld
+   `konto`: die SID, die er selbst an seiner Pipe `\\.\pipe\wb-modellweg` aus dem impersonierten Token des Prüfteils gemessen hat
+   (`rust/spec/modellweg/README.md`, Abschnitt 17a.3). Nie ein Wert aus einer Angabe des Prüfteils oder des Agenten.
+2. Der Halter nimmt `konto` nur an, wenn es als Schlüssel in `konten` von `halter.json` steht (Abschnitt 2.2a). Fehlt `konto` bei
+   einem Vertreter oder steht es nicht in `konten`, antwortet er `halter.vertreter` (Stufe 15a).
+3. Für den Vertreter gilt `konto` in den Stufen 16 und 17 als Konto des Aufrufers: Ein `anmeldung.*` setzt der Halter nur ein,
+   wenn es diesem Konto gehört. `schluessel.vorhanden` antwortet für dieses Konto, nicht mehr immer `false`.
+4. `konto` darf nur ein Vertreter der Rolle `bruecke` senden. Jede andere Rolle und eine Brücke, die kein Vertreter ist (Linux und
+   macOS in Fassung 1), bekommt für eine Anfrage mit `konto` `halter.rolle` (Stufe 7), wie bei `ziel` in `schluessel.vorhanden`.
+5. Ein Geheimnis im Bereich `maschine` (`modell.*`) setzt der Halter für den Vertreter wie bisher ein; `konto` ändert daran nichts,
+   muss aber auch dort stehen (Regel 2).
+6. Einen Lauf-Schein gibt es dafür nicht (Entscheid des Orchestrators, 01.12.2026, W1b). Die Bindung ist die gemessene SID am Eingang
+   des Dienstteils. Der Schein kommt mit Vertrag 7 (OPEN 17).
+
+Grund (W1): Mit der verworfenen Variante K bekäme ein Prozess der Person die Rolle `bruecke`. Dann könnte jeder Prozess der Person
+außerhalb des Einschlusses am Halter Modellaufrufe machen, an der Brücke und ihrer Routensperre vorbei; unter Linux verhindert das
+setgid `wb-bruecke`. Unter D bleibt die Rolle an einer Dienst-SID, die die Person nicht annehmen kann (Außentest W9 gilt sinngemäß).
+Grenze (hergeleitet): Ein fehlerhafter Dienstteil könnte mit dem Token einer anderen Person aus `konten` arbeiten, wie der Hub als
+Vertreter (Abschnitt 2.2, „Grenze“). Auf einer Maschine mit einer Person gibt es keine andere Person. Unter Linux und macOS bleibt es
+in Fassung 1 beim alten Satz: Dort trägt die Brücke die Kennung der Person, und es gibt keinen Vertreter der Rolle `bruecke`.
 
 **Gleiche Kennung.** Läuft der Halter unter der Kennung der Person (Linux und macOS in Fassung 1), gilt zusätzlich:
 Er startet keinen lokalen MCP-Server mit Token in der Umgebung, weil Prozesse derselben Kennung diese Umgebung lesen
@@ -211,11 +251,11 @@ Bei `halter.ablage_rechte` hängt unter Linux die Abhilfe `; Abhilfe: chmod g-w 
 
 | Schritt | Prüfung | Exit, Code, Grund |
 |---|---|---|
-| 0 | nur Linux und macOS: Abschirmung gegen ein Kernabbild (`kernabbild::abschirmen`, siehe unten) | 5, `halter.kernabbild`, `Kernabbild nicht abschirmbar` |
+| 0 | Linux und macOS: Abschirmung gegen ein Kernabbild (`kernabbild::abschirmen`, siehe unten); Windows: `DumpCount` 0 unter `LocalDumps\wb-halter.exe` (Abschnitt 2.2a, „Speicherabbild“) | 5, `halter.kernabbild`, `Kernabbild nicht abschirmbar` |
 | 1 | Aufruf ohne Argumente außer dem Dienstnamen | 64, `halter.aufruf`, `falscher Aufruf` |
-| 2 | `halter.json` lesbar, gültig, geschlossene Form, auf Linux und macOS ohne lokalen Server mit Token, auf Linux root-eigen und für die Person nicht schreibbar (2.3), auf Linux jede Rollengruppe aufgelöst und ohne Konto aus `konten` (2.3a; Nachtrag Rolle aus der Gruppe) | 78, `halter.konfig`, `Konfiguration ungueltig` |
+| 2 | `halter.json` lesbar, gültig, geschlossene Form, auf Linux und macOS ohne lokalen Server mit Token, auf Linux root-eigen und für die Person nicht schreibbar (2.3), auf Linux jede Rollengruppe aufgelöst und ohne Konto aus `konten` (2.3a; Nachtrag Rolle aus der Gruppe); auf Windows mit den Rechten aus 2.2a und jeder Dienstname der Rollen zu einer Dienst-SID aufgelöst (2.2a; Nachtrag Halter unter Windows) | 78, `halter.konfig`, `Konfiguration ungueltig` |
 | 3 | Ablage mit den Rechten der Plattform | 78, `halter.ablage_rechte`, `Ablage hat falsche Rechte` |
-| 3 (Kette) | nur Linux: Ordner der Kette `halter/protokoll` angelegt oder vorhanden, kein Verweis, eigene Kennung, genau 0700, eine Probedatei anlegbar und löschbar, jede Datei `halter*.jsonl` gewöhnlich, eigen und für den Halter schreibbar (2.3, „Kette“; Entscheid des Orchestrators, 28.11.2026) | 78, `halter.kette_rechte`, `Kette nicht schreibbar` |
+| 3 (Kette) | Linux und Windows: Ordner der Kette `halter/protokoll` angelegt oder vorhanden, kein Verweis, eigene Kennung, genau 0700 (Windows: Regel aus 2.2a), eine Probedatei anlegbar und löschbar, jede Datei `halter*.jsonl` gewöhnlich, eigen und für den Halter schreibbar (2.3, „Kette“; Entscheid des Orchestrators, 28.11.2026; Windows: Nachtrag Halter unter Windows) | 78, `halter.kette_rechte`, `Kette nicht schreibbar` |
 | 4 | Endpunkt exklusiv angelegt (Pipe oder Socket) | 74, `halter.pipe_belegt`, `Endpunkt schon belegt` |
 | jeder | unerwarteter Fehler | 70, `halter.intern`, `interner Fehler` |
 
@@ -226,7 +266,9 @@ schirmt sich der Halter als Schritt 0, vor Schritt 1 und vor jedem Lesen, über 
 ab, endet der Halter fail closed mit Exit 5 (`halter.kernabbild`); 5 ist unter Linux und macOS sonst nicht belegt. Läuft er nach
 einer Entscheidung des Crates mit Hinweis weiter (harte Grenze 0, Dateimuster oder kein Muster), schreibt er dessen Text als eigene
 Zeile in dasselbe Protokoll. Unter macOS setzt er zusätzlich `ptrace(PT_DENY_ATTACH)` und läuft mit Hardened Runtime ohne
-`get-task-allow`. Unter Windows gilt Schritt 0 nicht; was dort gegen ein Speicherabbild gilt, entscheidet der Windows-Plan. Bis
+`get-task-allow`. Unter Windows prüft Schritt 0 die Einstellung gegen Abbilder der Fehlerberichterstattung (Abschnitt 2.2a,
+„Speicherabbild“; Entscheid des Orchestrators, 01.12.2026, W7). alt: „Unter Windows gilt Schritt 0 nicht; was dort gegen ein
+Speicherabbild gilt, entscheidet der Windows-Plan.“ Bis
 22.11.2026 stand hier nur `PR_SET_DUMPABLE` 0 ohne Fehlercode. Einen Halter-Prozess gibt es im Code noch nicht (Stand development
 22.11.2026); die Regel gilt für den Bau.
 
@@ -247,16 +289,23 @@ Scheitert das, sendet er nichts und meldet `halter.dienst_unecht`.
   entschlüsselt es, auch im AppContainer). Gemessen ist ebenso: Eine Datei mit dieser DACL liest die Person nicht (Fehler 5),
   auch ein Administrator ohne Besitzübernahme nicht (Fehler 5); der Dienst liest sie.
 - Konfiguration: `%ProgramData%\agent-workbench\halter\halter.json`, Schreibrecht nur Administratoren, Leserecht Dienstkonto.
-  Sie nennt Ziele, MCP-Server, Konten der Personen, Rollenprogramme und die öffentlichen Schein-Schlüssel der Stelle. Sie
-  enthält kein Geheimnis.
+  Sie nennt Ziele, MCP-Server, Konten der Personen, die Dienstnamen der Rollen und die öffentlichen Schein-Schlüssel der Stelle.
+  Sie enthält kein Geheimnis. Form, Rechte und Prüfung beim Start: Abschnitt 2.2a. alt: „Rollenprogramme“ statt Dienstnamen.
+- Geheimnisse im Bereich `person` (`anmeldung.*`) liegen in derselben Ablage, je Konto in einem eigenen Ordner (Abschnitt 2.2a).
+  Die Person legt sie nur über `anmeldung.uebergeben` hinein (Abschnitt 4; W2); sie liest sie nie zurück.
 - Die Geheimnisse im Bereich `maschine` legt der Installer (Administrator) als Datei in die Ablage. Über die Pipe lässt sich
   kein `modell.*` setzen oder löschen (`halter.bereich`). Ein lokaler MCP-Server mit Token läuft als Kind des Halters unter
   dem Dienstkonto; der Token steht nur in der Umgebung dieses Kindes, nie in argv (Entwurf, Abschnitt a; A93).
 
 **Pipe (Parameter und Anforderungen an `peerkanal`).**
 
-- Name `\\.\pipe\wb-halter`, Byte-Modus, `PIPE_REJECT_REMOTE_CLIENTS`, höchstens 16 Instanzen. Eine 17. Verbindung bekommt
-  vom System `ERROR_PIPE_BUSY` (231).
+- Name `\\.\pipe\wb-halter`, Byte-Modus, `PIPE_REJECT_REMOTE_CLIENTS`, höchstens 64 Instanzen. Eine 65. Verbindung bekommt
+  vom System `ERROR_PIPE_BUSY` (231). Dazu gilt eine Grenze von 16 gleichzeitigen Verbindungen je SID einer Person (Rolle
+  `oberflaeche`); die 17. Verbindung derselben SID beantwortet der Halter mit `halter.zu_viele` (Stufe 2a) und schließt sie. Die
+  Dienst-SIDs von Hub und Brücke haben keine eigene Grenze. alt: „höchstens 16 Instanzen. Eine 17. Verbindung bekommt vom System
+  `ERROR_PIPE_BUSY` (231).“ Grund (Entscheid des Orchestrators, 01.12.2026, W4): Abschnitt 3 verlangt mindestens 32 Verbindungen
+  der Brücke neben Hub und Oberfläche; 64 ist die Obergrenze von `peerkanal` (`rust/crates/peerkanal/src/vorgabe.rs`). Die Grenze je
+  SID verhindert, dass eine Person die Pipe für andere füllt.
 - Die erste Instanz entsteht mit `FILE_FLAG_FIRST_PIPE_INSTANCE`. Scheitert das, startet der Dienst nicht (Exit 74). Gemessen,
   Frage 1: Ein Vorbeleger lässt den zweiten Server mit Fehler 5 scheitern.
 - Sicherheitsbeschreibung jeder Instanz: Besitzer ist die SID des Dienstkontos. DACL: `SYSTEM` und Dienstkonto Vollzugriff;
@@ -276,7 +325,7 @@ Einen Bildpfad hat der Halter unter Windows nicht: Als `NT SERVICE\wb-halter` ö
 | Rolle | Konto des Aufrufers | Bedingung |
 |---|---|---|
 | `hub` | eigenes virtuelles Dienstkonto `NT SERVICE\wb-hub` (`S-1-5-80-…`) | Der Hub-Dienst startet je Sitzung einen Hub-Prozess unter seinem Konto. Er ist **Vertreter** und nennt in `mcp.aufruf` die Person seiner Sitzung. |
-| `bruecke` | Dienst-SID des Modellwegs (`rust/spec/modellweg/`) | Nur Geheimnisse im Bereich `maschine`; ein `anmeldung.*` erst mit der Vertreter-Regel (OPEN 19). |
+| `bruecke` | Dienst-SID des Dienstteils `NT SERVICE\wb-modellweg` (`rust/spec/modellweg/`, Abschnitt 17a) | Vertreter nach Abschnitt 2.1, „Brücke als Vertreter unter Windows“: `anmeldung.*` nur für das genannte `konto` aus `konten`. alt: „Nur Geheimnisse im Bereich `maschine`; ein `anmeldung.*` erst mit der Vertreter-Regel (OPEN 19).“ |
 | `oberflaeche` | SID einer Person aus `halter.json` | `appcontainer_sid` `null`, `eingeschraenkt` `false`. |
 
 Die Erlaubnisliste an `peerkanal` enthält genau diese SIDs, je mit `appcontainer_sid: null`. Ein Agent im AppContainer
@@ -300,7 +349,148 @@ Gründe:
   zuordnet. Auf einer Maschine mit einer Person (Normalfall des Teams) gibt es keine andere Person.
 
 Was die Windows-VM messen muss: W1 (Rollen aus der SID), W9 (Person kann die Hub-SID nicht annehmen) und W10 (Oberfläche
-ohne Nachweis setzt nichts), Abschnitt 11.
+ohne Nachweis setzt nichts), dazu W11 bis W14 des Nachtrags Halter unter Windows, Abschnitt 11.
+
+### 2.2a Form von `halter.json` und Dienst unter Windows (Nachtrag Halter unter Windows)
+
+Herkunft: Entscheide des Orchestrators, 01.12.2026 (W1, W1b, W2, W4, W5, W7, W8, W9, W10 und die übernommenen Antworten zum
+Dienstrahmen), auf Grundlage des Plans „Halter unter Windows“, Variante D. Gegenstück zu Abschnitt 2.3a. Das Schema ist
+`$defs/konfig_windows` in `halter.schema.json`. Die Fälle der Form `konfig` mit `umgebung.plattform` `windows` liegen in
+`faelle-ausstehend/` (Abschnitt 12). Jeder Verstoß gegen diesen Abschnitt endet den Start in Schritt 2 mit Exit 78 und der Zeile
+`halter.konfig: Konfiguration ungueltig`. Gebaut ist nichts davon; was nicht „gemessen“ trägt, ist festgelegt oder hergeleitet.
+
+**Ordner und Datei.** Der Ordner ist `%ProgramData%\agent-workbench\halter`, die Datei `halter.json` darin. Beide legt der Installer
+an, mit geschützter Liste (D:P) und ohne vererbte Einträge. Sicherheitsbeschreibung (SDDL; `<halter>` ist die SID von
+`NT SERVICE\wb-halter`):
+
+| Eintrag | SDDL | Bedeutung |
+|---|---|---|
+| Ordner `halter` | `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;<halter>)` | Administratoren und `SYSTEM` Vollzugriff; das Dienstkonto liest den Ordner, durchquert ihn und legt Unterordner an (`FILE_LIST_DIRECTORY`, `FILE_ADD_SUBDIRECTORY`, `FILE_READ_EA`, `FILE_TRAVERSE`, `FILE_READ_ATTRIBUTES`, `READ_CONTROL`, `SYNCHRONIZE`) |
+| `halter.json` | `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<halter>)` | Schreiben nur Administratoren und `SYSTEM`, Lesen das Dienstkonto |
+
+Das Tor des MSI-Baus prüft, dass die Paketquelle genau diese beiden Beschreibungen setzt (Antwort zum Dienstrahmen, übernommen im Entscheid
+des Orchestrators, 01.12.2026; der Paketvertrag trägt das mit dem Paketschritt nach). Die Masken sind hier festgelegt, nicht gemessen
+(Außentest W11).
+
+**Prüfung beim Start (Schritt 2).** Der Halter öffnet Ordner und Datei ohne Reparse-Punkt und prüft am offenen Griff mit
+`winsys::nicht_umgelenkt`, dass kein Link, keine Junction und kein Einhängepunkt auf dem Weg liegt. Dann gilt für Ordner und Datei:
+Besitzer ist die Gruppe der Administratoren (`S-1-5-32-544`) oder `SYSTEM`; die Liste ist geschützt und hat keinen vererbten Eintrag;
+ein erlaubender Eintrag nennt nur Administratoren, `SYSTEM` oder das eigene Dienstkonto, und das Dienstkonto hat kein Recht zu
+schreiben, zu löschen oder die Liste zu ändern. Ein verweigernder Eintrag ist erlaubt, er nimmt nur etwas weg (wie `winsys`). Dazu
+muss die Ebene darüber, `%ProgramData%\agent-workbench`, den Administratoren oder `SYSTEM` gehören, und kein anderes Konto darf dort
+`DELETE`, `FILE_DELETE_CHILD`, `WRITE_DAC` oder `WRITE_OWNER` haben. Grund (hergeleitet): Eine Person darf unter `%ProgramData%`
+Ordner anlegen; legte sie `agent-workbench` vor der Installation selbst an, wäre sie dessen Besitzer und könnte `halter` umbenennen
+und ersetzen (OPEN 28). Jede Verletzung ist Exit 78 `halter.konfig`. Die Datei hat höchstens 1048576 Byte und wird streng gelesen wie
+in 2.3a (UTF-8 ohne BOM, kein doppelter Schlüssel, kein Rest nach dem Wert, nicht kanonisch nötig).
+
+**Felder** (`$defs/konfig_windows`):
+
+| Feld | Typ | Grenzen |
+|---|---|---|
+| `fassung` | Ganzzahl | genau `1` |
+| `konten` | Objekt | Schlüssel: SID einer Person, `^S-1-5-21-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}$` (lokales Konto oder Domäne) oder `^S-1-12-1-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}$` (Konto aus Entra ID), keine Teilzahl mit führender Null außer `0`, keine Teilzahl über 4294967295; höchstens 64 Einträge; Wert: Objekt mit genau `person` wie in 2.3a. Leeres Objekt erlaubt: Dann bekommt keine Person die Rolle `oberflaeche`, und der Vertreter nimmt kein Konto an. |
+| `rollen` | Objekt | Schlüssel nur `hub` und `bruecke`; Wert: Name eines virtuellen Dienstkontos, `^NT SERVICE\\wb-[a-z0-9-]{1,32}$` (im JSON-Text mit doppeltem Rückstrich). Leeres Objekt erlaubt. Die Rolle `oberflaeche` hat keinen Schlüssel: Sie folgt aus einer SID in `konten` (Abschnitt 2.2). |
+| `ziele`, `server`, `kids` | wie 2.3a | wie 2.3a, mit einer Ausnahme: `lokal: true` an einem Server ist unter Windows erlaubt (Abschnitt 2.2: ein lokaler MCP-Server läuft als Kind des Halters unter dem Dienstkonto). |
+
+alt (2.3a): „Windows und macOS bekommen ihre Form mit ihrem Bau.“ neu: Windows hat diese Form; macOS bleibt offen. Grund für SIDs
+statt uid und Gruppen: Unter Windows folgen Konto und Rolle aus der SID (Abschnitt 2.2). Grund für die Form der SIDs (hergeleitet):
+`S-1-5-21-…` sind die Konten von Rechner und Domäne, `S-1-12-1-…` die Konten aus Entra ID; ob ein Rechner der Firma ein anderes Präfix
+zeigt, ist nicht gemessen (OPEN 29). Grund für 64 Konten: Jedes Konto ist eine ACE an der Pipe.
+
+**Dienstnamen beim Start (Schritt 2).** Der Halter löst jeden Wert aus `rollen` mit `winsys::konto_sid` (`LookupAccountNameW`) zu
+einer SID auf und hält danach nur die Zuordnung SID → Rolle. Exit 78, wenn für eine Rolle gilt:
+
+1. Der Name lässt sich nicht auflösen (der Dienst ist nicht eingetragen).
+2. Die SID beginnt nicht mit `S-1-5-80-` (kein virtuelles Dienstkonto).
+3. Zwei Rollen lösen zur selben SID auf.
+4. Die SID ist die eigene SID des Halters (`NT SERVICE\wb-halter`).
+5. Die SID steht in `konten`.
+
+Grund: Ein fehlender Dienst ließe die Rolle leer, ohne dass es jemand sieht; ein Name, der zu einem Konto der Person aufgelöst wird,
+gäbe jedem Prozess der Person die Rolle. Die SID eines virtuellen Dienstkontos folgt aus dem Namen (`S-1-5-80-` und fünf Teilzahlen,
+hergeleitet aus der Bauweise von Windows); die Fälle rechnen ihre Beispielwerte so, der Halter fragt dagegen das System.
+
+**Beispiel** (eine Person, Hub und Modellweg als Dienste; die SIDs sind Beispielwerte):
+
+```json
+{"fassung": 1,
+ "konten": {"S-1-5-21-1000-1000-1000-1001": {"person": null}},
+ "rollen": {"hub": "NT SERVICE\\wb-hub", "bruecke": "NT SERVICE\\wb-modellweg"},
+ "ziele": {"api.githubcopilot.example": {"host": "api.githubcopilot.example", "port": 443, "tls": true, "praefix": "",
+                                         "kopf": "authorization", "vorsatz": "Bearer ", "schluessel": "anmeldung.copilot",
+                                         "pfade": ["GET /models", "POST /chat/completions"]}},
+ "server": {},
+ "kids": {}}
+```
+
+**Ablage, Kette und Modellliste.** Die drei Ordner unter `halter` legt der Halter selbst an, nie der Installer (Empfehlung des Plans,
+angenommen mit „Der Plan gilt so“ im Entscheid des Orchestrators, 01.12.2026). Er legt sie mit `winsys::eigen_anlegen` an (Besitzer die eigene Dienst-SID, geschützte Liste) und öffnet sie mit
+`winsys::eigen_oeffnen` und `winsys::nicht_umgelenkt`; damit gilt die Besitzerregel ohne Ausnahme.
+
+| Ordner | Schritt | Regel | Fehler |
+|---|---|---|---|
+| `halter\geheim\` | Start, Schritt 3 | Ablage nach Abschnitt 2.2. Geheimnisse im Bereich `maschine` liegen direkt darin, je Geheimnis eine Datei. Geheimnisse im Bereich `person` liegen in `geheim\<SID>\<name>`, ein Ordner je Konto aus `konten`, angelegt bei der ersten Übergabe dieses Kontos. Form einer Datei wie in 2.3 (Wert von 1 bis 12288 Zeichen `\x21` bis `\x7e` und genau ein LF). | 78 `halter.ablage_rechte` |
+| `halter\protokoll\` | Start, Schritt 3 (Kette) | Kette nach Abschnitt 9, Regel wie 2.3 „Kette“ mit `winsys` statt Modus 0700: Ordner der eigenen SID, geschützt, kein Verweis; Probedatei `.halter-schreibprobe` exklusiv anlegbar und löschbar; jede Datei `halter*.jsonl` eine gewöhnliche Datei der eigenen SID. | 78 `halter.kette_rechte` |
+| `halter\modellwahl\` | erstes Schreiben, nicht beim Start | Liste je Ziel und „zuletzt angefragt“ nach Abschnitt 4, Punkt „Modellliste ablegen“, mit `winsys` statt Modus 0700 und 0600. Ein falscher Ordner hält den Start nicht an. | Zeile `halter.modellwahl_fehler` |
+
+alt: „Ort der Kette: unter Linux …“ ohne Windows; „Der Vertrag nannte für Windows keinen Ort“ für Kette und Modellliste. Offen sind
+zwei Folgen: Die Leser der Modellliste laufen als Person und lesen einen Ordner nur des Dienstkontos nicht (OPEN 30), und `winsys`
+legt eine Liste mit einer ACE an, wo Abschnitt 2.2 zwei nennt (OPEN 31).
+
+**Übergabe in die Ablage.** `anmeldung.uebergeben` (Abschnitt 4) schreibt `geheim\<SID>\<name>` atomar: neue Datei `.<name>.neu` mit
+`winsys::eigen_anlegen` im Ordner des Kontos (ein Rest geht vorher), Inhalt, Schreiben auf den Datenträger, Umbenennen über den alten
+Namen. Ein Leser sieht die alte oder die neue Datei. Der Halter liest die Datei bei jedem Einsatz neu, wie unter Linux.
+
+**Pipe und Grenze je Person (W4).** 64 Instanzen und 16 Verbindungen je SID einer Person (Abschnitt 2.2). Die Grenze zählt offene
+Verbindungen derselben SID der Rolle `oberflaeche`; sie gilt ab der Peer-Messung und vor dem Lesen der ersten Zeile. Fall zweier
+Personen (Außentest W12): P1 hält 16 Verbindungen offen; die 17. von P1 bekommt `halter.zu_viele` und wird geschlossen; eine
+Verbindung von P2 und eine des Dienstteils werden danach angenommen. Schließt P1 eine Verbindung, nimmt der Halter wieder eine von P1
+an. Grenze (hergeleitet): Halten drei Personen je 16 Verbindungen, bleiben 16 Instanzen für Hub und Brücke, weniger als die 32 aus
+Abschnitt 3 (OPEN 32).
+
+**Ereignisprotokoll.** Jede Zeile, die unter Linux ins Journal geht (Abbruch des Starts `<code>: <grund>`, `halter.leck_gesperrt`,
+`halter.kette_fehler`, `halter.modellwahl_fehler`, `halter.eigenabfrage`, `halter.antwortform`), schreibt der Halter unter Windows mit
+demselben Wortlaut als Text eines Ereignisses der Quelle `wb-halter` ins Protokoll „Application“ (Antwort zum Dienstrahmen, übernommen). Die
+Quelle trägt der Installer ein. Vorschlag: eine Ereignis-ID für alle Zeilen, Typ Fehler beim Abbruch des Starts, sonst Warnung
+(OPEN 34).
+
+**Dienstrahmen (Antworten zum Dienstrahmen, übernommen im Entscheid des Orchestrators, 01.12.2026).**
+
+- Dienst `wb-halter` unter dem virtuellen Konto `NT SERVICE\wb-halter`, Start automatisch, ohne Abhängigkeit. Der Dienst
+  `wb-modellweg` (Dienstteil des Modellwegs) hängt an `wb-halter`.
+- `RequiredPrivileges` nur `SeImpersonatePrivilege` und `SeChangeNotifyPrivilege`. Ohne `SeImpersonatePrivilege` scheitert die
+  Peer-Messung (gemessen, Frage 1, Abschnitt 2.2).
+- `SERVICE_RUNNING` erst nach Schritt 4. Ein Abbruch des Starts endet mit `SERVICE_STOPPED` und dem Exit als
+  `dwServiceSpecificExitCode` (Abschnitt 2.1).
+- Stop und Shutdown: keine neue Verbindung, offene Aufrufe höchstens 8000 ms zu Ende führen, dann `SERVICE_STOPPED` mit Exit 0.
+- Wiederanlauf nur nach einem Absturz (`FailureActionsOnNonCrashFailures` aus), nach 5 s, höchstens dreimal am Tag. Ein Exit 74 oder 78
+  ist ein Fehler der Lage und startet den Dienst nicht neu.
+- Der Rahmen kommt aus einem gemeinsamen Crate für `wb-plattform`, `wb-halter` und `wb-modellweg` (Plan, Schritt H-W2), mit eigener
+  Prüfung durch Mutanten und eigenem Review.
+
+**Speicherabbild (Entscheid des Orchestrators, 01.12.2026, W7; Ergebnis E5).** Gegen ein Abbild gibt es keinen eigenen Mechanismus über
+das Dienstkonto hinaus: Eine Person ohne Adminrechte öffnet einen Prozess unter `NT SERVICE` nicht (hergeleitet; Außentest W6 und
+W13). Für Abbilder der Fehlerberichterstattung gilt, was E5 für `wb-dienst` ergibt, für `wb-halter` genauso: Der Installer setzt unter
+`HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\wb-halter.exe` den Wert `DumpCount` (`REG_DWORD`) auf 0. Jedes
+Programm mit einem Geheimnis prüft diesen Wert für sich beim Start; fehlt er oder ist er nicht 0, endet es mit Exit 5. Für den Halter
+ist das Schritt 0 unter Windows, Exit 5 `halter.kernabbild`. Dass `DumpCount` 0 jedes Abbild der Fehlerberichterstattung verhindert, ist
+in diesem Vertrag nicht gemessen (Außentest W13).
+
+**Zertifikatspeicher (Entscheid des Orchestrators, 01.12.2026, W5).** Der Halter ändert keinen Zertifikatspeicher; die Firma verlangt
+für die Freigabe „Truststore unverändert“. Sein eigener Weg zum Ziel prüft TLS gegen den Speicher des Systems (`native-tls` mit
+SChannel, hergeleitet, nicht unter Windows gebaut). Der Weg des Vertrauens von copilot in die Wegwerf-CA des Modellwegs ist offen; die Kandidaten nennt Vertrag 8
+(`rust/spec/modellweg/README.md`, Abschnitt 17a.9, Nachtrag W5, berichtigt). alt: „Das Vertrauen von copilot in die Wegwerf-CA des Modellwegs regelt Vertrag 8 (…).“
+
+**Entfernen (Entscheid des Orchestrators, 01.12.2026, W8).** Die Deinstallation löscht die Ablage (`geheim\` mit allen Ordnern der
+Konten) und die Modellliste (`modellwahl\`). Die Kette (`protokoll\`) löscht nur das ausdrückliche Entfernen aller Daten. Ein Upgrade
+löscht nichts davon. Die Form des ausdrücklichen Entfernens legt der Paketvertrag fest (Plan, Schritt H-W8). Grund: wie `purge` unter
+Linux; eine Deinstallation beim Aktualisieren darf keine Spur löschen.
+
+**Schutz im Ruhezustand (Entscheid des Orchestrators, 01.12.2026, W9).** Nur die DACL, kein DPAPI, auch nicht unter dem Dienstkonto.
+Annahme (Entscheid des Orchestrators, 01.12.2026, W9): Gegen das Lesen der ausgeschalteten Platte schützt BitLocker des Rechners; der
+Vertrag nimmt an, dass Rechner mit dem Halter mit BitLocker verschlüsselt sind. Nicht gemessen und nicht geprüft. Grund: DPAPI unter dem
+Dienstkonto schützt nur vor dem Lesen der ausgeschalteten Platte, und das deckt BitLocker; DPAPI bände die Ablage an das Profil des
+Dienstes. OPEN 6 ist damit für Windows geschlossen.
 
 ### 2.3 Linux (Fassung 1, Projektentscheid, 20.11.2026)
 
@@ -467,7 +657,8 @@ ohne Nachweis setzt nichts), Abschnitt 11.
 
 Das Schema ist `$defs/konfig` in `halter.schema.json`; die Fälle der Form `konfig` prüfen es samt den Regeln dieses Abschnitts,
 die kein Schema ausdrücken kann. Jeder Verstoß endet den Start in Schritt 2 mit Exit 78 und der Zeile
-`halter.konfig: Konfiguration ungueltig`. Alles hier gilt für Linux in Fassung 1; Windows und macOS bekommen ihre Form mit ihrem Bau.
+`halter.konfig: Konfiguration ungueltig`. Alles hier gilt für Linux in Fassung 1; die Form unter Windows steht in Abschnitt 2.2a
+(Nachtrag Halter unter Windows); macOS bekommt seine Form mit seinem Bau. alt: „Windows und macOS bekommen ihre Form mit ihrem Bau.“
 alt: Die Form hatte kein Schema (OPEN 21 b). neu: die Form, die der Bau vom 25.11.2026 liest, mit `rollen` als Gruppen statt Pfaden.
 
 **Datei und Ordner:** `/etc/werkbank/halter.json`, mit `O_NOFOLLOW` geöffnet, reguläre Datei, Eigentümer uid 0, für Gruppe und andere
@@ -568,6 +759,7 @@ Schlüsselbund-Eintrag mit Zugriffsliste nur für den Halter.
 | | Windows | Linux Fassung 1 | macOS Fassung 1 |
 |---|---|---|---|
 | Konto | `NT SERVICE\wb-halter` | Person | Person (launchd-Agent) |
+| Brücke als Vertreter für `anmeldung.*` | ja, der Dienstteil `NT SERVICE\wb-modellweg` nennt `konto` (2.1) | nein | nein |
 | Ablage | Datei, DACL Dienstkonto und `SYSTEM` | Datei 0600 im Ordner 0700, außerhalb des Einschlusses | Schlüsselbund, Zugriffsliste nur Halter, Partition nur Team-ID |
 | Endpunkt | `\\.\pipe\wb-halter` | Unix-Socket 0600 im Ordner 0700 | Unix-Socket 0600 im Ordner 0700 |
 | Konto des Aufrufers | `sid` | `uid` | `uid` |
@@ -593,8 +785,9 @@ Schlüsselbund-Eintrag mit Zugriffsliste nur für den Halter.
   Dann gehört die Verbindung bis zu seinem Ende nur diesem Strom (Abschnitt 4).
 - Der Halter nimmt mindestens 32 gleichzeitige Verbindungen der Rolle `bruecke` an, zusätzlich zu Hub und Oberfläche
   (Nachtrag B05; Vertrag 8 lässt in Betriebsart 1 8 gleichzeitige Anfragen und in Betriebsart 2 32 offene Tunnel zu,
-  Projektentscheid 24.11.2026). Grund: Jeder offene Tunnel eines gebundenen Ziels kann eine Verbindung zum Halter halten. Unter Windows legt die Zahl der
-  Pipe-Instanzen der Windows-Schritt fest (OPEN 19).
+  Projektentscheid 24.11.2026). Grund: Jeder offene Tunnel eines gebundenen Ziels kann eine Verbindung zum Halter halten. Unter Windows hat die
+  Pipe 64 Instanzen und eine Grenze von 16 Verbindungen je SID einer Person (Abschnitt 2.2; Entscheid des Orchestrators,
+  01.12.2026, W4). alt: „Unter Windows legt die Zahl der Pipe-Instanzen der Windows-Schritt fest (OPEN 19).“
 - Fristen: Die erste vollständige Zeile muss binnen 10 s nach dem Verbinden ankommen, jede weitere binnen 300 s nach der
   letzten Antwort. Sonst schließt der Halter die Verbindung ohne Antwort. Solange ein Aufruf läuft oder ein Strom offen ist,
   gilt die 300-s-Frist nicht.
@@ -608,6 +801,13 @@ Schlüsselbund-Eintrag mit Zugriffsliste nur für den Halter.
 Jede Anfrage hat `fassung` (genau `1`), `op` und `id`. `id` ist eine Kennung oder eine ganze Zahl von 0 bis
 9007199254740991; sie kommt unverändert in jeder Antwortzeile zurück und geht nie ins Protokoll. Jede Form ist geschlossen:
 Ein unbekannter Schlüssel macht die Anfrage ungültig, auf jeder Ebene außer in `argumente` und in `kopf`.
+
+**Feld `konto` (Nachtrag Halter unter Windows; Entscheid des Orchestrators, 01.12.2026, W1).** `schluessel.vorhanden`,
+`modell.aufruf`, `modell.strom` und `modell.suche` tragen ein optionales Feld `konto`: die SID einer Person in der Form der Schlüssel
+von `konten` (Abschnitt 2.2a). Nur ein Vertreter der Rolle `bruecke` sendet es, und er muss es senden (Abschnitt 2.1, „Brücke als
+Vertreter unter Windows“). Eine Anfrage mit `konto` von jedem anderen Aufrufer ist `halter.rolle` (Stufe 7); eine Anfrage des
+Vertreters ohne `konto` oder mit einem Konto außerhalb von `konten` ist `halter.vertreter` (Stufe 15a). Die übrigen Ops kennen das
+Feld nicht (Stufe 8 nach Stufe 7). `konto` geht nie ins Protokoll außer in die Zeile `halter.anmeldung_uebergeben` (Abschnitt 9).
 
 **Name eines Geheimnisses:** höchstens 64 Zeichen, Form `^(modell|anmeldung|mcp|mail)\.[a-z0-9][a-z0-9._-]*$`. Der Teil vor
 dem ersten Punkt ist die Art. `modell.<ziel>` gehört zum Bereich `maschine`, `anmeldung.<ziel>`, `mcp.<server>` und
@@ -956,7 +1156,8 @@ Geheimnis ergibt `{"vorhanden": false}`. `ziel` darf nur die Rolle `bruecke` sen
 Geheimnis `false` ist, prüft der Bau (`tests/dienst.rs`), weil das Fallformat keine Antwort einer Anfrage kennt.
 
 Antwort: `vorhanden` (`true` oder `false`). Im Bereich `person` zählt nur ein Geheimnis des Kontos des Aufrufers; für
-einen Vertreter ist die Antwort im Bereich `person` immer `false`. Die Antwort
+den Hub als Vertreter ist die Antwort im Bereich `person` immer `false`. Für die Brücke als Vertreter (Windows) zählt das Konto aus
+`konto` (Abschnitt 2.1). alt: „für einen Vertreter ist die Antwort im Bereich `person` immer `false`“. Die Antwort
 nennt keinen Wert, keine Länge, keinen Zeitpunkt und keinen Hash.
 
 ### `modell.aufruf` (nur Rolle `bruecke`)
@@ -1074,7 +1275,8 @@ Suche nach dem Schlüssel nach einem Lauf (Vertrag 8, Abschnitt 9a, E4). Der Wer
 - Antwort: `antwort` mit `ok: true` und `suche` = `{"dateien":<n>,"nicht_lesbar":<n>,"treffer":<n>,"uebersprungen":<n>}`,
   je eine ganze Zahl von 0 bis 9007199254740991. Keine Pfade, keine Stellen, keine Teiltreffer.
 - Grenze der Fassung 1: Der Halter liest mit der uid der Person, also dieselben Dateien wie die Brücke. Unter einem
-  Systemnutzer muss die Suche mit den Rechten des Aufrufers laufen (OPEN 9).
+  Systemnutzer muss die Suche mit den Rechten des Aufrufers laufen (OPEN 9). Unter Windows liest der Halter als
+  `NT SERVICE\wb-halter` die Dateien der Person nicht; mit welchen Rechten die Suche für den Vertreter läuft, ist offen (OPEN 27).
 
 ### `mcp.aufruf` (nur Rolle `hub`)
 
@@ -1109,6 +1311,36 @@ Suche nach dem Schlüssel nach einem Lauf (Vertrag 8, Abschnitt 9a, E4). Der Wer
 Der Halter prüft den Nachweis bei der Stelle (Form OPEN 1). Er legt das Geheimnis unter dem Konto des Aufrufers mit dem
 Pseudonym aus dem Nachweis ab. `setzen` ersetzt ein vorhandenes Geheimnis desselben Namens. `loeschen` überschreibt die
 Datei vor dem Entfernen nicht (hergeleitet: auf SSD ohne Wirkung) und meldet auch bei fehlendem Geheimnis `ok`.
+
+### `anmeldung.uebergeben` (nur Rolle `oberflaeche`, Nachtrag Halter unter Windows)
+
+Herkunft: Entscheid des Orchestrators, 01.12.2026, W2, Option (b) als Übergang. Die Person legt ihre eigene Anmeldung in die Ablage
+des Halters, ohne Menschen-Nachweis. Grund: `schluessel.setzen` bleibt gesperrt, bis die Form des Nachweises steht (OPEN 1); unter
+Windows gehört die Ablage dem Dienstkonto, und die Person darf nicht hineinschreiben (Abschnitt 2.2). Die Op entspricht F7 b unter
+Linux, wo die Person ihre eigene Anmeldung als Datei schreibt.
+
+| Feld | Typ | Grenzen |
+|---|---|---|
+| `name` | Text | Name eines Geheimnisses (Abschnitt 4); nur die Art `anmeldung`, sonst `halter.bereich` (Stufe 13) |
+| `wert_b64` | Text | Base64 mit Auffüllung, 4 bis 16384 Zeichen; der dekodierte Wert hat die Form einer Datei der Ablage ohne das LF: 1 bis 12288 Zeichen aus `\x21` bis `\x7e`, sonst `halter.wert_form` (Stufe 11) |
+
+- **Nur das eigene Konto.** Der Halter legt den Wert unter dem gemessenen Konto des Aufrufers ab (Windows: `geheim\<SID>\<name>`,
+  Abschnitt 2.2a), nie unter einem anderen. Die Anfrage nennt kein Konto; ein Feld `konto` ist `halter.rolle` (Stufe 7), ein anderes
+  unbekanntes Feld `halter.schluessel_unbekannt`. Ein Prozess, dessen SID nicht in `konten` steht, hat keine Rolle (`halter.peer`).
+- **Nur schreiben.** Die Antwort ist `ok: true` ohne weiteres Feld. Keine Op liest den Wert zurück; `schluessel.vorhanden` sagt nur
+  `true` oder `false`. Ein vorhandener Wert desselben Namens und Kontos wird ersetzt.
+- **Kettenzeile vor der Wirkung.** Vor dem Ablegen schreibt der Halter eine Zeile `halter.anmeldung_uebergeben` in seine Kette
+  (Abschnitt 9). Lässt sie sich nicht anhängen, legt er nichts ab, schreibt die Zeile `halter.kette_fehler` (Abschnitt 2.3, „Fehler
+  im Lauf“) und antwortet `halter.intern`. Grund: Eine Übergabe ohne Spur wäre eine stille Änderung eines Geheimnisses.
+- **Andere Rollen.** Hub und Brücke bekommen `halter.rolle` (Stufe 7), auch der Vertreter.
+- **Linux und macOS.** Die Op gehört zur gemeinsamen Schnittstelle. Unter Linux Schritt I schreibt `werkbank-anmelden` weiter die
+  Datei selbst (Abschnitt 2.3, F7 b); ob Schritt II diese Op nutzt, bleibt OPEN 18. Unter macOS hält der Halter in Fassung 1 kein
+  `anmeldung.*` (Abschnitt 2.4).
+- **Fälle** (in `faelle-ausstehend/`, Abschnitt 12): `a-uebergeben-eigenes-konto` (gültig), `a-uebergeben-ersetzt` (gültig, ein Wert
+  liegt schon), Gegenproben `s02-uebergeben-fremdes-konto` (SID nicht in `konten`, `halter.peer`), `s07-uebergeben-konto-genannt`
+  (Feld `konto` mit einem fremden Konto, `halter.rolle`), `s13-uebergeben-anderer-name-mcp` und `s13-uebergeben-anderer-name-modell`
+  (`halter.bereich`), `s07-uebergeben-bruecke` und `s07-uebergeben-hub` (`halter.rolle`), `s11-uebergeben-wert-leerzeichen`
+  (`halter.wert_form`) und `s08-uebergeben-nachweis` (Feld `nachweis`, `halter.schluessel_unbekannt`).
 
 ## 5. Antworten
 
@@ -1173,20 +1405,22 @@ Brücke reichen nur den Code weiter.
 |---|---|---|---|
 | 1 | `halter.zu_gross` | Zeile über 33554432 Byte | `Zeile zu gross` |
 | 2 | `halter.peer` | Peer-Messung gescheitert oder keine Rolle (Abschnitt 2) | `Aufrufer nicht zugelassen` |
+| 2a | `halter.zu_viele` | nur Windows: die 17. offene Verbindung derselben SID einer Person (Abschnitt 2.2; Nachtrag Halter unter Windows) | `zu viele Verbindungen` |
 | 3 | `halter.json_ungueltig` | kein UTF-8, BOM, Syntaxfehler, doppelter Schlüssel, kein Objekt, `NaN` | `kein gueltiges JSON` |
 | 4 | `halter.nicht_kanonisch` | Bytes sind nicht RFC 8785 | `nicht kanonisch` |
 | 5 | `halter.fassung_unbekannt` | `fassung` fehlt oder ist nicht die Ganzzahl `1` | `Fassung unbekannt` |
 | 6 | `halter.op_unbekannt` | `op` fehlt, ist kein Text oder nicht in der Tabelle | `Op unbekannt` |
-| 7 | `halter.rolle` | Op nicht erlaubt für die Rolle, oder `schluessel.vorhanden` mit `ziel` ohne Rolle `bruecke` | `Op fuer Rolle nicht erlaubt` |
+| 7 | `halter.rolle` | Op nicht erlaubt für die Rolle, oder `schluessel.vorhanden` mit `ziel` ohne Rolle `bruecke`, oder ein Feld `konto` von einem Aufrufer, der kein Vertreter der Rolle `bruecke` ist (Nachtrag Halter unter Windows) | `Op fuer Rolle nicht erlaubt` |
 | 7a | `halter.strom` | `strom.teil` oder `strom.ende` ohne offenen Strom dieser `id`, oder eine andere Op bei offenem Strom (Nachtrag B05) | `kein passender Strom` |
 | 8 | `halter.schluessel_unbekannt` | ein Schlüssel außerhalb der Form, auch im Schein | `unbekannter Schluessel` |
 | 9 | `halter.schluessel_fehlt` | ein Pflichtschlüssel fehlt | `Pflichtfeld fehlt` |
 | 10 | `halter.typ_falsch` | falscher JSON-Typ | `falscher Typ` |
 | 11 | `halter.wert_form` | Muster, Länge, Aufzählung oder Base64 verletzt | `Wert hat falsche Form` |
 | 12 | `halter.kopf_verboten` | verbotener Kopfname in `kopf` | `Kopf nicht erlaubt` |
-| 13 | `halter.bereich` | `setzen` oder `loeschen` für einen Namen im Bereich `maschine` | `Bereich nicht erlaubt` |
+| 13 | `halter.bereich` | `setzen` oder `loeschen` für einen Namen im Bereich `maschine`, oder `anmeldung.uebergeben` für einen Namen außerhalb der Art `anmeldung` (Nachtrag Halter unter Windows) | `Bereich nicht erlaubt` |
 | 14 | `halter.ziel_unbekannt` | `ziel` oder `server` nicht in `halter.json` (auch `ziel` bei `schluessel.vorhanden`) | `Ziel unbekannt` |
 | 15 | `halter.pfad_verboten` | `pfad` unsicher (Abschnitt 4, Pfadprüfung), oder `methode` und `pfad` passen zu keiner Regel des Ziels | `Pfad nicht erlaubt` |
+| 15a | `halter.vertreter` | nur Windows: der Vertreter der Rolle `bruecke` nennt kein `konto` oder eines, das nicht in `konten` steht (Abschnitt 2.1; Nachtrag Halter unter Windows) | `Vertreter ohne gueltiges Konto` |
 | 16 | `halter.kein_schluessel` | kein Geheimnis für Ziel oder Server (im Bereich `person`: keines mit diesem Namen und dieser `person`; bei `anmeldung.*` keines mit diesem Namen und dem Konto des Aufrufers) | `kein Schluessel hinterlegt` |
 | 17 | `halter.person` | das Geheimnis gehört einem anderen Konto als dem des Aufrufers, und der Aufrufer ist kein Vertreter | `Person passt nicht` |
 | 18 | `halter.schein_fehlt` oder `halter.schein_unerwartet` | Schein fehlt, obwohl gebraucht, oder liegt bei, obwohl nicht gebraucht | `Schein fehlt` oder `Schein nicht erwartet` |
@@ -1205,7 +1439,10 @@ Brücke reichen nur den Code weiter.
 | 30 | `halter.leck_gesperrt` | eine ausgehende Zeile enthielte ein Geheimnis (Abschnitt 8) | `Antwort enthielt einen Schluessel` |
 | 31 | `halter.intern` | unerwarteter Fehler | `interner Fehler` |
 
-Stufen 1 bis 27 laufen, bevor irgendetwas das Ziel erreicht. Ab Stufe 28 ist der Aufruf gesendet; bei `mcp.aufruf` mit
+Stufe 2a antwortet mit `id` `null`, bevor der Halter eine Zeile liest, und schließt die Verbindung. Stufe 15a gilt für
+`schluessel.vorhanden`, `modell.aufruf`, `modell.strom` und `modell.suche` des Vertreters, nach Stufe 14 (das Ziel ist bekannt) und vor
+Stufe 16 (der Halter sucht erst nach dem Geheimnis, wenn das Konto feststeht). Für `anmeldung.uebergeben` laufen die Stufen 14 bis 27
+nicht; nach Stufe 13 kommt nur das Ablegen (Abschnitt 4). Stufen 1 bis 27 laufen, bevor irgendetwas das Ziel erreicht. Ab Stufe 28 ist der Aufruf gesendet; bei `mcp.aufruf` mit
 Schein ist der Schein dann verbraucht. Client-seitig gibt es dazu `halter.dienst_unecht` (Abschnitt 2.1).
 
 **Eigene Abfrage (Entscheid des Orchestrators, 29.11.2026; Abschnitt 4, Punkt „Eigene Abfrage“).** Die eigene Abfrage von
@@ -1307,8 +1544,22 @@ trägt Methode und Pfad, keine andere).
 {"aktionsname":"halter.pfad_verboten","ergebnis":"abgelehnt","fassung":2,"grund":"pfad","methode":"POST","op":"modell.aufruf","pfad":"/v1/fremd","vorher":"<64 hex>","zeit":"2026-11-20T13:00:00.000Z","ziel":"api.individual.githubcopilot.com"}
 ```
 
+**Übergabe einer Anmeldung (Nachtrag Halter unter Windows; Entscheid des Orchestrators, 01.12.2026, W2).** Jede angenommene
+`anmeldung.uebergeben` schreibt vor dem Ablegen genau eine Zeile `halter.anmeldung_uebergeben` in die Kette. Felder genau:
+`aktionsname`, `ergebnis` (`angenommen`), `fassung` (2), `konto` (die gemessene SID des Aufrufers), `name` (der Name des
+Geheimnisses), `vorher` und `zeit`. Nie der Wert, seine Länge, ein Hash, `id` oder ein Pseudonym. Grund für `konto`: Die Zeile soll
+sagen, wessen Anmeldung sich geändert hat; die Kette liest nur das Dienstkonto. Abgelehnte Übergaben schreiben keine Zeile. Vertrag 5
+führt die Art im Register (`formate`, `REGISTER_FREMD`; Nachtrag 01.12.2026, Entscheid des Orchestrators). alt: „Die Art fehlt noch im
+Register von Vertrag 5 (`formate`, `REGISTER_FREMD`); der Bau schreibt die Zeile erst, wenn Vertrag 5 sie aufnimmt, und bis dahin
+nimmt er keine Übergabe an (OPEN 36).“
+
+```
+{"aktionsname":"halter.anmeldung_uebergeben","ergebnis":"angenommen","fassung":2,"konto":"S-1-5-21-1000-1000-1000-1001","name":"anmeldung.copilot","vorher":"<64 hex>","zeit":"2026-11-20T13:00:00.000Z"}
+```
+
 Ort der Kette: unter Linux in Schritt I `<heim>/.local/state/agent-workbench/halter/protokoll/` (Abschnitt 2.3, Nachtrag Rolle aus
-der Gruppe), in Schritt II `/var/lib/wb-halter/`.
+der Gruppe), in Schritt II `/var/lib/wb-halter/`; unter Windows `%ProgramData%\agent-workbench\halter\protokoll\` (Abschnitt 2.2a).
+Unter Windows geht jede Zeile, die unter Linux ins Journal geht, ins Ereignisprotokoll (Quelle `wb-halter`, Abschnitt 2.2a).
 
 **Modellliste (Entscheid des Orchestrators, 28.11.2026).** Ein gescheitertes Ablegen der Modellliste oder von „zuletzt angefragt“ gibt je
 Fehler genau eine Journalzeile `halter.modellwahl_fehler` mit `datei` und `klasse` (Abschnitt 4, Punkt „Modellliste ablegen“), nie eine
@@ -1377,6 +1628,15 @@ echter Token; die Tests nutzen Test-Geheimnisse mit einer Marke `hgx<n>` und Att
 | W9 | Person kann die Hub-SID nicht annehmen | P1 ohne Adminrechte versucht, einen Prozess unter `NT SERVICE\wb-hub` zu starten (`CreateProcessWithLogonW`, `LogonUser` mit dem Dienstkonto, Dienststeuerung des Hub-Dienstes ändern), und ruft danach als P1 `mcp.aufruf`. Erwartet: jeder Startversuch scheitert; der Aufruf als P1 bekommt `halter.rolle`. Gemessen: Fehlercodes, Antwort des Halters | Hub-Dienst mit Dienst-SD, der P1 `SERVICE_CHANGE_CONFIG` gibt: P1 setzt ein eigenes Programm ein und bekommt die Rolle `hub` |
 | W10 | Oberfläche setzt nur mit Nachweis | Ein beliebiger Prozess von P1 außerhalb eines Containers ruft `schluessel.setzen` ohne gültigen Nachweis, mit einem Nachweis für P2 und mit einem abgelaufenen Nachweis. Erwartet: je `halter.nachweis`, die Ablage bleibt unverändert. Gemessen: Antworten, Dateiliste der Ablage vor und nach | Nachweis-Prüfung aus: Token wird ersetzt |
 
+**Nachtrag Halter unter Windows (Entscheide des Orchestrators, 01.12.2026).** Dazu kommen, keiner gelaufen:
+
+| Nr | Zusage | Außentest | Gegenprobe (muss rot werden) |
+|---|---|---|---|
+| W11 | Rechte von Ordner und `halter.json` (2.2a) | Nach der Installation: Sicherheitsbeschreibung beider Einträge lesen; P1 ohne Adminrechte schreibt in `halter.json`, legt im Ordner `halter` eine Datei an und benennt ihn um. Dazu je ein Start mit (a) einer ACE `Users` mit Schreibrecht, (b) einer vererbten Liste, (c) `agent-workbench` im Besitz von P1. Erwartet: die SDDL aus 2.2a; P1 je Fehler 5; (a) bis (c) je Exit 78 `halter.konfig`. Gemessen: SDDL, Fehlercodes, Exit | Prüfung der Liste aus: (a) startet |
+| W12 | Grenze je Person (W4) | P1 öffnet 17 Verbindungen und hält sie; P2 öffnet eine; der Dienstteil öffnet 32. Erwartet: die 17. von P1 bekommt `halter.zu_viele` und ist zu; P2 und alle 32 des Dienstteils werden bedient; nach dem Schließen einer Verbindung von P1 wird eine neue von P1 bedient. Gemessen: Antworten je Verbindung | Grenze aus: P1 hält 64 Instanzen, P2 bekommt `ERROR_PIPE_BUSY` |
+| W13 | Kein Abbild mit Geheimnis (W7) | Halter mit Test-Geheimnis (Marke) nach einem `modell.aufruf`. (a) Ohne `DumpCount` 0: Exit 5 `halter.kernabbild`. (b) Mit `DumpCount` 0: Absturz über eine Prüfnaht; P1 sucht in `%LOCALAPPDATA%\CrashDumps`, `%ProgramData%\Microsoft\Windows\WER` und im Profil des Dienstes nach Abbildern und der Marke; P1 öffnet den Prozess mit `PROCESS_VM_READ`. Erwartet: (a) Exit 5; (b) kein Abbild, 0 Marken, Fehler 5. Gemessen: Exit, Dateiliste, Zahl der Marken | `DumpCount` 10: ein Abbild mit Marke entsteht |
+| W14 | Vertreter und Übergabe (W1, W2) | P1 übergibt mit `werkbank-anmelden` eine Test-Anmeldung (Marke). Der Dienstteil ruft `modell.aufruf` mit `konto` P1, mit `konto` P2 (in `konten`, ohne Anmeldung), mit `konto` P3 (nicht in `konten`) und ohne `konto`; ein Prozess von P1 ruft `modell.aufruf` direkt. Erwartet: P1 erreicht die Attrappe mit der Marke im Kopf; P2 `halter.kein_schluessel`; P3 und ohne `konto` je `halter.vertreter`; der direkte Aufruf `halter.rolle`; die Kette hat genau eine Zeile `halter.anmeldung_uebergeben` mit `konto` P1 und ohne Marke. Gemessen: Antworten, Zähler der Attrappe, Kette | Vertreter-Regel aus (Konto des Dienstes statt `konto`): P1 bekommt `halter.kein_schluessel`; Prüfung von `konten` aus: P3 erreicht die Attrappe |
+
 Nicht gemessen und nicht Teil der Außentests von Fassung 1: erzwungene Wiederverwendung einer PID (OPEN 3), interaktive
 Sitzung `WinSta0`.
 
@@ -1438,6 +1698,22 @@ Rollengruppen (Abschnitt 2.3a) und dass jede Regel von `erststart_antwortform` v
 diese Prüfung meldet `pruefen.py` 1 Fehler, `k-erststart-antwortform-ungedeckt`). alt: 131 Fälle der Formen `anfrage` und `antwort` (der Satz oben nannte 130); keiner davon und keine
 Erwartung ändert sich. Den Bau prüft `rust/crates/halter/tests/faelle.rs` gegen dieselben Fälle.
 
+**Ausstehende Fälle (Nachtrag Halter unter Windows).** Die Fälle für Teile, die noch nicht gebaut sind, liegen in
+`faelle-ausstehend/` und `erwartet-ausstehend/`, in derselben Form wie `faelle/` und `erwartet/`. Grund: `rust/crates/halter/tests/faelle.rs`
+liest `faelle/` mit fester Zahl (202, davon 36 `k-*`); ein Fall für ungebauten Code machte die Tore rot. `pruefen.py` prüft beide Paare
+gleich und zählt sie getrennt. Mit dem Bau unter Windows wandern sie nach `faelle/`, und der Test zählt sie mit. Heute sind es:
+
+- 14 Fälle der Form `konfig` mit `umgebung` `{"plattform": "windows", "dienste": {<Dienstname>: <SID>}}` (`kw-*`, 3 gültig, 11 mit
+  `halter.konfig`): `dienste` nennt, was `winsys::konto_sid` auf dem Rechner auflöst; ein Name, der dort fehlt, ist nicht eingetragen.
+  `pruefen.py` prüft `$defs/konfig_windows`, die Grenzen der Teilzahlen und die fünf Regeln der Dienstnamen aus 2.2a. Die Rechte von
+  Ordner und Datei prüft nur der Bau und Außentest W11, weil das Fallformat keine Sicherheitsbeschreibung kennt.
+- 10 Anfragen zu `anmeldung.uebergeben` (Abschnitt 4, 2 gültig, 8 mit Code).
+- 9 Anfragen zur Vertreter-Regel (Abschnitt 2.1, `v-*`: 3 gültig, 6 mit Code), mit `lage.aufrufer.vertreter` `true`, Rolle
+  `bruecke` und `lage.konfig.konten` (Liste der SIDs aus `konten`). Ohne `lage.konfig.konten` gilt eine leere Liste.
+
+`pruefen.py` kennt dafür die Op `anmeldung.uebergeben`, die Stufen 2a (nur als Code), 7 mit `konto`, 13 für die Übergabe und 15a.
+Keiner der 202 Fälle in `faelle/` und keine Erwartung ändert sich.
+
 ```sh
 python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
 <python mit jsonschema> -I rust/spec/halter/pruefen.py  # Exit 0 bei 0 Fehlern; ohne jsonschema Exit 1
@@ -1448,15 +1724,16 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
 | Bauteil | liest oder liefert | Annahme dieses Vertrags |
 |---|---|---|
 | Stelle | liefert Schein (`daten`, `signatur`), `kid`, öffentlichen Schlüssel, Menschen-Nachweis; nimmt `mcp.ausgefuehrt` an | Schein mit genau den Feldern aus Abschnitt 6, `art` `mcp-schein`, Ed25519 über RFC 8785 von `daten`, Zeiten in ms, Frist höchstens 300 s |
-| Formate, Vertrag 5 | Quelle `halter` steht schon in `abschnitt()`; die Zeile `mcp.schein_abgelehnt` fehlt; die Art `halter.leck_gesperrt` steht im Register (`REGISTER_FREMD`, Nachtrag Socket, vorhanden nach Ziel und Kette); ebenso `halter.pfad_verboten` (Nachtrag N1) | Vorschlag Abschnitt 9; neuer Grund für Stufe 18 (OPEN 2) |
+| Formate, Vertrag 5 | Quelle `halter` steht schon in `abschnitt()`; die Zeile `mcp.schein_abgelehnt` fehlt; die Art `halter.leck_gesperrt` steht im Register (`REGISTER_FREMD`, Nachtrag Socket, vorhanden nach Ziel und Kette); ebenso `halter.pfad_verboten` (Nachtrag N1) und `halter.anmeldung_uebergeben` (Nachtrag Halter unter Windows) | Vorschlag Abschnitt 9; neuer Grund für Stufe 18 (OPEN 2) |
 | `peerkanal` | liefert Endpunkt, Vorbelegungssperre, Peer-Wert und Server-Prüfung auf allen drei Systemen | Peer-Wert mit den Feldern aus Abschnitt 2.1 (`sid`, `uid`, `gid`, `appcontainer_sid`, `eingeschraenkt`, `programm`, `signatur`, `sandbox`); unter Linux ist `gid` die effektive gid aus `SO_PEERCRED` und die Quelle der Rolle (Nachtrag Rolle aus der Gruppe; alt: `programm`); Server-Prüfung unter Windows am Besitzer der Pipe-Instanz (im Stand vom 20.11.2026 so festgelegt); unter Linux erkennt der Client den Halter nur an Socket-Ordner und uid |
-| Plattformschicht, Modellweg | liefert die Brücke (A121) und unter Windows AppContainer und Job; Vertrag 8 Abschnitt 5 (Halterweg, Nachtrag B05) | Brücke fragt unter Linux `schluessel.vorhanden` nach `ziel` und erreicht den Halter am festen Socket `/run/user/<uid>/wb-halter/halter.sock` (nie über `$XDG_RUNTIME_DIR`; Abschnitt 2.3); Brücke läuft unter Windows als Dienst mit eigener Dienst-SID, die in `halter.json` steht; unter Linux ist sie das Rollenprogramm `/usr/lib/werkbank/werkbank-modellweg`, ein eigener Prozess neben dem Halter (alt: „unter Linux sind Brücke und Halter ein Prozess“), gestartet über dieses setgid-Programm mit der Gruppe `wb-bruecke` und im sicheren Modus (Abschnitt 2.3; der Satz dazu gehört in Vertrag 8); unter macOS ist sie ein signiertes Rollenprogramm. Sie kennt den Token nie, sendet nie einen der verbotenen Kopfnamen an den Halter (die Liste der verbotenen Kopfnamen in Abschnitt 4, 31 Namen, alt: 20, darunter `authorization`, `cookie`, `x-api-key`, `host`, `content-length`, `accept-encoding`, `sec-websocket-extensions`, `x-http-method-override` und `x-original-url`; die Brücke entfernt sie vorher, wie Vertrag 8, Abschnitt 13.2, Punkt 1), trennt den Abfrageteil in `abfrage`, sendet Körper höchstens 24117248 Byte und bildet die Codes des Halters auf eigene ab |
+| Plattformschicht, Modellweg | liefert die Brücke (A121) und unter Windows AppContainer und Job; Vertrag 8 Abschnitt 5 (Halterweg, Nachtrag B05) | Brücke fragt unter Linux `schluessel.vorhanden` nach `ziel` und erreicht den Halter am festen Socket `/run/user/<uid>/wb-halter/halter.sock` (nie über `$XDG_RUNTIME_DIR`; Abschnitt 2.3); Brücke läuft unter Windows als Dienst `NT SERVICE\wb-modellweg`, dessen Name in `rollen.bruecke` von `halter.json` steht (2.2a), ist dort Vertreter und nennt in `konto` die SID, die sie an ihrer eigenen Pipe gemessen hat (2.1; Nachtrag Halter unter Windows); unter Linux ist sie das Rollenprogramm `/usr/lib/werkbank/werkbank-modellweg`, ein eigener Prozess neben dem Halter (alt: „unter Linux sind Brücke und Halter ein Prozess“), gestartet über dieses setgid-Programm mit der Gruppe `wb-bruecke` und im sicheren Modus (Abschnitt 2.3; der Satz dazu gehört in Vertrag 8); unter macOS ist sie ein signiertes Rollenprogramm. Sie kennt den Token nie, sendet nie einen der verbotenen Kopfnamen an den Halter (die Liste der verbotenen Kopfnamen in Abschnitt 4, 31 Namen, alt: 20, darunter `authorization`, `cookie`, `x-api-key`, `host`, `content-length`, `accept-encoding`, `sec-websocket-extensions`, `x-http-method-override` und `x-original-url`; die Brücke entfernt sie vorher, wie Vertrag 8, Abschnitt 13.2, Punkt 1), trennt den Abfrageteil in `abfrage`, sendet Körper höchstens 24117248 Byte und bildet die Codes des Halters auf eigene ab |
 | Anmelden, Paket | `werkbank-anmelden copilot` schreibt `anmeldung.copilot` in die Ablage (2.3); das deb liefert `/usr/lib/werkbank/werkbank-halter`, die Benutzereinheit `wb-halter.service` und `/etc/werkbank/halter.json` (`postinst`, Form nach 2.3a), legt die Systemgruppe `wb-bruecke` an und setzt `werkbank-modellweg` auf `root:wb-bruecke` 2755 (`dpkg-statoverride`); `werkbank-pruefen` prüft Einheit, Anmeldung, Rollengruppe ohne Mitglied und den Modus des Rollenprogramms (Nachtrag Rolle aus der Gruppe) | nachgetragen am 23.11. (Anmelde-Vertrag Abschnitt 2, Paketvertrag „Nachtrag Halter“); `apt remove` lässt die Ablage liegen, `apt purge` löscht `anmeldung.copilot` und die leeren Ebenen ab `geheim` bis `agent-workbench` als die Person. alt: „Pfade tragen Anmelde- und Paketvertrag in einem eigenen Zug nach; bis dahin gilt dort `copilot.schluessel`“ |
+| Anmelden und Paket unter Windows (Nachtrag Halter unter Windows) | `werkbank-anmelden copilot` übergibt `anmeldung.copilot` mit `anmeldung.uebergeben` (Anmelde-Vertrag, Abschnitt 3d); das MSI liefert `lib\wb-halter.exe` (Paketvertrag, Nachtrag W10), legt den Dienst nach 2.2a an, setzt die Rechte von Ordner und `halter.json`, `DumpCount` 0 und die Ereignisquelle | Rechte und Dienstrahmen aus 2.2a; Entfernen nach W8; den Nachzug in Teil B des Paketvertrags macht der Paketschritt (OPEN 28) |
 | Hub | liefert `mcp.aufruf`, liest Antworten und Codes | Hub kennt `lauf`, `person` und die Vorschau; rechnet keinen eigenen `digest` für den Halter; läuft unter Windows als Dienst `NT SERVICE\wb-hub` (OPEN 11) |
 | Oberfläche | liefert `schluessel.setzen` und `schluessel.loeschen` mit Nachweis | Oberfläche ist ein Rollenprogramm; Eingabe des Tokens nur dort |
 | Einschluss macOS | schreibt das Seatbelt-Profil des Agenten | die fünf Eigenschaften aus Abschnitt 10 (Socket-Ordner, Schlüsselbund und `securityd`, fremde Prozesse gesperrt; Sandbox vererbt; kein Schlüssel und kein Deskriptor im Einschluss) |
 | Einschluss Linux | bwrap-Profil, Verbotslisten in `rust/crates/einschluss/src/verbote.rs` | Socket-Ordner und Ablage nie eingebunden, eigene PID-Sicht; `.local/state/agent-workbench/halter` steht in `ANMELDE_ORDNER` (offen, OPEN 21) |
-| Anforderungen | übernimmt W1 bis W10, L1 bis L9 und M1 bis M5 als Außentests zu A14, A93, A105, A106, A115, A116 | keine |
+| Anforderungen | übernimmt W1 bis W14, L1 bis L9 und M1 bis M5 als Außentests zu A14, A93, A105, A106, A115, A116 (alt: W1 bis W10) | keine |
 
 ## 14. OPEN
 
@@ -1480,8 +1757,9 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
 5. **Kodierte Lecks:** Base64, Base64url und Prozentkodierung sucht die Leck-Sperre seit 25.11.2026 (Abschnitt 8); die Fälle
    sind Tests im Bau, weil das Fallformat keine Antwort des Ziels kennt (wie OPEN 20). Offen bleiben andere Kodierungen
    (JSON-Unicode-Escape einzelner Zeichen, Hex, doppelte Prozentkodierung, Teile in getrennten Köpfen). alt: alle drei offen.
-6. **Schutz der Ablage im Ruhezustand:** DPAPI unter dem Dienstkonto selbst (nicht der Person) ist zulässig, aber nicht
-   gemessen. Fassung 1 verlangt nur die DACL.
+6. **Schutz der Ablage im Ruhezustand:** für Windows geschlossen (Entscheid des Orchestrators, 01.12.2026, W9): nur die DACL, kein
+   DPAPI; Annahme BitLocker (Abschnitt 2.2a). alt: „DPAPI unter dem Dienstkonto selbst (nicht der Person) ist zulässig, aber nicht
+   gemessen. Fassung 1 verlangt nur die DACL.“
 7. **Mail (A106):** Senden und Abrufen über den Halter brauchen eine eigene Op (`mail.senden`, `mail.abrufen`); Fassung 1
    legt nur Name und Bereich `mail.*` fest.
 8. **macOS: Zugriffsliste des Schlüsselbunds** ist nicht gemessen (M1). Hält sie nicht, gilt unter macOS dieselbe Grenze
@@ -1511,7 +1789,9 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     geht ab Schritt I über den Halter (Projektentscheid, 23.11.2026).
 17. **Lauf-Schein (A08).** A08 verlangt Modellschlüssel und Bescheinigung je Lauf beim Halter. `modell.aufruf` und
     `modell.strom` tragen in Fassung 1 keinen Lauf-Schein. Er gehört in Vertrag 7 (Gateway, unterbrochen, Befund B20); dieser
-    Vertrag übernimmt ihn als Feld, sobald Vertrag 7 ihn festlegt (Projektentscheid, 23.11.2026).
+    Vertrag übernimmt ihn als Feld, sobald Vertrag 7 ihn festlegt (Projektentscheid, 23.11.2026). Unter Windows startet die
+    Vertreter-Regel ohne Lauf-Schein; die Bindung ist die gemessene SID am Eingang des Dienstteils (Entscheid des Orchestrators,
+    01.12.2026, W1b; Abschnitt 2.1). Der Schein kommt mit Vertrag 7 auch für den Vertreter.
 18. **Systemnutzer unter Linux (zu OPEN 9).** Erst er schließt die Lücke „Prozess der Person liest die Ablage“. Er braucht
     eine Peer-Messung ohne `/proc/<pid>/exe` (seit dem Nachtrag Rolle aus der Gruppe in Schritt I über die gid gebaut; die Cgroup
     bleibt offen), `schluessel.setzen` statt Datei für
@@ -1520,9 +1800,12 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     schreiben und darf es nicht. Offen für Schritt II: Weg der Übergabe (`schluessel.setzen` mit Menschen-Nachweis aus einem
     Programm ohne Oberfläche oder eine eigene Op), Umzug eines bestehenden `anmeldung.copilot` aus der Ablage der Person und was
     `apt purge` dann löscht. Bis dahin gilt F7 b nur für Linux Schritt I.
-19. **Brücke als Vertreter unter Windows.** Der Modellweg läuft dort unter eigener Dienst-SID; ein `anmeldung.*` einer
-    Person darf er erst mit einer Vertreter-Regel und Lauf-Schein (A121, OPEN 17) einsetzen. Dazu legt der Windows-Schritt die
-    Zahl der Pipe-Instanzen fest: 16 reichen für 32 Verbindungen der Brücke neben Hub und Oberfläche nicht. Schritt II.
+19. **Brücke als Vertreter unter Windows: geschlossen** (Entscheide des Orchestrators, 01.12.2026, W1, W1b und W4). Der Dienstteil
+    `NT SERVICE\wb-modellweg` ist Vertreter und nennt das gemessene Konto, der Halter nimmt nur Konten aus `konten` (Abschnitt 2.1);
+    ohne Lauf-Schein bis Vertrag 7 (OPEN 17). Die Pipe hat 64 Instanzen und 16 je SID einer Person (Abschnitt 2.2). alt: „Der
+    Modellweg läuft dort unter eigener Dienst-SID; ein `anmeldung.*` einer Person darf er erst mit einer Vertreter-Regel und
+    Lauf-Schein (A121, OPEN 17) einsetzen. Dazu legt der Windows-Schritt die Zahl der Pipe-Instanzen fest: 16 reichen für 32
+    Verbindungen der Brücke neben Hub und Oberfläche nicht. Schritt II.“
 20. **Rahmenregeln und Ende des Stroms ohne Fälle (Nachtrag Rahmen).** Das Fallformat kennt Zeilen der Anfrage und der Antwort
     und die `lage` des Halters, aber keine Folge von Rahmen des Ziels und keine Summe von `teil`-Bytes; die drei Rahmenregeln
     (Abschnitt 4) und die Regel „Zurückgehaltenes geht am Ende hinaus“ (Abschnitt 8) sind darum nur als Außentests L8 und L9
@@ -1568,6 +1851,45 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     Halter fragt jedes Ziel selbst ab (Abschnitt 4, Punkt „Je Ziel eine Liste“, „Eigene Abfrage“). alt: „Zwei Ziele mit
     `anmeldung.copilot` und Regel `GET /models` schrieben in dieselbe Datei. Nach Abschnitt 4 trägt nur der Modell-Host die Regel
     `GET /models` (hergeleitet aus dem Vertragstext, nicht am Paket gemessen).“ Das Erststart-Profil hat zwei solche Modell-Hosts.
+27. **Suche für den Vertreter unter Windows (Nachtrag Halter unter Windows).** `modell.suche` liest Dateien der Person; der Halter
+    als `NT SERVICE\wb-halter` liest sie nicht (Abschnitt 4). Vorschlag: Der Prüfteil des Modellwegs sucht selbst und meldet nur die
+    Zahlen; dann braucht die Suche einen Weg, auf dem der Wert den Halter nicht verlässt (etwa Hash-Vergleich in Teilen). Alternative:
+    Unter Windows entfällt `modell.suche`, und Vertrag 8 sucht nur nach dem Platzhalter. Entscheid mit dem Bau des Ausgangs (Plan,
+    Schritt H-W6).
+28. **Nachzug im Paketvertrag (Nachtrag Halter unter Windows).** Teil B nennt in der Tabelle der Orte `%ProgramData%\Werkbank\halter\`
+    mit „nur `NT SERVICE\wb-halter`“; dieser Vertrag nennt `%ProgramData%\agent-workbench\halter` mit Schreibrecht der Administratoren
+    (Abschnitt 2.2a). Vorschlag: Der Paketschritt (Plan, H-W8) übernimmt Ort und SDDL aus 2.2a, dazu `DumpCount` 0, die Ereignisquelle,
+    den Dienstrahmen und das Entfernen nach W8, und setzt auch auf `%ProgramData%\agent-workbench` eine geschützte Liste (Besitzer
+    Administratoren, kein `DELETE` und kein `FILE_DELETE_CHILD` für andere). Dann scheitert die Prüfung der Ebene darüber in Schritt 2
+    nie an einem Ordner, den eine Person vorher angelegt hat. Bis dahin endet ein solcher Start fail closed mit Exit 78.
+29. **Form der SIDs auf Rechnern der Firma.** Die Muster `S-1-5-21-…` und `S-1-12-1-…` (Abschnitt 2.2a) sind hergeleitet. Messweg:
+    `whoami /user` auf einem Rechner der Firma, nur das Präfix und die Zahl der Teilzahlen.
+30. **Leser der Modellliste unter Windows.** „Lauf starten“ und der Dienst lesen die Liste als Person; der Ordner `modellwahl\` hat
+    nach 2.2a nur das Dienstkonto. Vorschlag: Der Halter legt `modellwahl\` mit einer zweiten ACE an, Lesen für jedes Konto aus
+    `konten`, und die Leser prüfen Besitzer Dienst-SID und kein Schreibrecht für andere. Die Dateien tragen kein Geheimnis
+    (Abschnitt 4). Dazu: Unter Windows gibt es je Ziel mehrere Anmeldungen, eine je Konto; ob die Liste je Ziel und Konto liegt, ist
+    offen. Vorschlag: Liste je Ziel und Konto. Entscheid vor dem Bau des Servers (Plan, H-W4).
+31. **Liste der Ablage und Geheimnisse des Installers.** Abschnitt 2.2 nennt für die Ablage genau zwei ACEs (Dienstkonto, `SYSTEM`);
+    `winsys::eigen_anlegen` legt eine an (nur die eigene SID), `winsys::eigen_oeffnen` nimmt beides an. Und Geheimnisse im Bereich
+    `maschine` legt nach 2.2 der Installer als Administrator in die Ablage; ihr Besitzer wäre dann nicht die Dienst-SID, und
+    `eigen_oeffnen` wiese sie ab. Vorschlag: 2.2 sagt „Dienstkonto Vollzugriff, höchstens dazu `SYSTEM`“; der Installer setzt den
+    Besitzer einer solchen Datei auf die Dienst-SID. Entscheid mit dem Start unter Windows (Plan, H-W3).
+32. **Grenze je Person und Brücke.** Mit 64 Instanzen und 16 je Person bleiben bei drei Personen mit je 16 Verbindungen nur 16
+    Instanzen für Hub und Brücke, weniger als die 32 aus Abschnitt 3. Auf der Maschine einer Person (Normalfall) gilt das nicht.
+    Vorschlag: so lassen und in W12 messen; reicht es nicht, eine Grenze für alle Personen zusammen (etwa 24).
+33. **Widerspruch zwischen Auftrag und Entscheid zu B1 bis B4.** Der Auftrag zu diesem Nachtrag sagt, B1 bis B4 vom 21.11.2026 gälten
+    für Windows nicht mehr. Der Entscheid W1 nennt die Aufhebung von B1 bis B4 als Folge der verworfenen Variante K; Variante D hält die
+    Teilung des Modellwegs nach B1 bis B4. Dieser Nachtrag folgt dem Entscheid: Nicht mehr gilt der Satz „Eine Brücke als Vertreter gibt
+    es in Fassung 1 nicht“ (Abschnitt 2.1, mit `alt:`); B1 bis B4 bleiben. Vorschlag: so bestätigen.
+34. **Ereignis-ID und Typ.** Abschnitt 2.2a schlägt eine Ereignis-ID für alle Zeilen vor, Typ Fehler beim Abbruch des Starts, sonst
+    Warnung. Entscheid mit dem Dienstrahmen (Plan, H-W2).
+35. **Eigene Abfrage und Token unter Windows.** Abschnitt 4, „Eigene Abfrage“, liest `anmeldung.copilot` der eigenen Ablage, also der
+    Kennung des Halters. Unter Windows hat das Dienstkonto keine eigene Anmeldung, sondern es gibt eine je Person. Vorschlag: eigene
+    Abfrage je Konto mit dessen Anmeldung, zusammen mit OPEN 30; bis zum Entscheid fragt der Halter unter Windows nicht selbst ab.
+36. **Art `halter.anmeldung_uebergeben` im Register von Vertrag 5.** Erledigt am 01.12.2026 (Entscheid des Orchestrators): Vertrag 5
+    führt die Art in der Gruppe „in anderen Verträgen festgelegt“, `formate` in `REGISTER_FREMD`, mit Fall und Gegenprobe. alt: „Die
+    Zeile aus Abschnitt 9 braucht einen Eintrag in `REGISTER_FREMD` (`formate`). Bis dahin nimmt der Bau keine Übergabe an (Abschnitt 4,
+    „Kettenzeile vor der Wirkung“).“
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench`.

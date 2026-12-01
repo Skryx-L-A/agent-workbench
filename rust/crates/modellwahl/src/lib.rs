@@ -662,8 +662,10 @@ pub enum Entscheid {
 }
 
 /// Section 5: a worker (`worker`) ends at every `lage` but 5 ([`Lage::worker_code`]); a start by the human without a model
-/// is not checked; any other start by the human takes the fallback (a): the model of the route (`route_modell`), else the
-/// one of the start, without an effort, or with the neutral effort when an entry of the limit matches (`grenze`).
+/// is not checked; any other start by the human needs the fallback: the model of the route (`route_modell`), else the
+/// one of the start, without an effort, or with the neutral effort when an entry of the limit matches (`grenze`). Whether
+/// that fallback holds, and with which model, decides the rule "tragfaehig" ([`tragfaehig`]); a [`Entscheid::Rueckfall`]
+/// alone is not yet a start.
 #[must_use]
 pub fn entscheiden(
     lage: Lage,
@@ -688,6 +690,109 @@ pub fn entscheiden(
             hinweis,
         },
         _ => Entscheid::Start,
+    }
+}
+
+/// The effort `copilot` sends itself when the start passes none (contract 1, "Effort immer ausdrücklich"; the same value as
+/// `start::COPILOT_OHNE_OPTION`, which stage 18 checks for the form `weglassen`).
+pub const COPILOT_OHNE_OPTION: &str = "medium";
+
+/// The end of a start by the human without a fallback that holds (section 5, rule "tragfaehig", point 3).
+pub const KEIN_WAEHLBARES_MODELL: &str = "modellwahl.kein_waehlbares_modell";
+
+/// Way (a) holds after the fixed table of section 5, rule "tragfaehig", point 1: `copilot` no (measured 400 with CLI 1.0.88),
+/// `pi` yes, `opencode` yes. Only a measurement entered in section 8 changes the row of `copilot`.
+#[must_use]
+pub fn a_tragfaehig(harness: &str) -> bool {
+    matches!(harness, "pi" | "opencode")
+}
+
+/// The effort the rule "waehlbar" sees for a start on `weg` (section 5, rule "tragfaehig", point 2): `ohne_effort` at `copilot`
+/// is [`COPILOT_OHNE_OPTION`], at `pi` and `opencode` none; `neutraler_effort` is the neutral effort of the harness.
+#[must_use]
+pub fn effort_des_rueckfalls(harness: &str, weg: Weg) -> Option<&'static str> {
+    match weg {
+        Weg::OhneEffort if harness == "copilot" => Some(COPILOT_OHNE_OPTION),
+        Weg::OhneEffort => None,
+        Weg::NeutralerEffort => neutraler_effort(harness),
+    }
+}
+
+/// What a start by the human does after the rule "tragfaehig" (section 5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Wahl {
+    /// The decision of [`entscheiden`] without a fallback: the start runs as given, or a worker ends.
+    Entscheid(Entscheid),
+    /// The fallback holds: way (a) with the model of the fallback (`werkbank` false) or way (b) with the choice of the
+    /// workbench (`werkbank` true).
+    Rueckfall {
+        /// The way.
+        weg: Weg,
+        /// The model of the start file.
+        modell: String,
+        /// The note of the lage.
+        hinweis: &'static str,
+        /// Way (b), "Wahl der Werkbank".
+        werkbank: bool,
+    },
+    /// No fallback holds: the end [`KEIN_WAEHLBARES_MODELL`] without a start file; `grund` is the note of the lage.
+    Ende {
+        /// The note of the lage.
+        grund: &'static str,
+    },
+}
+
+/// The rule "tragfaehig" of section 5 for the decision `entscheid` of [`entscheiden`] (decision of the orchestrator, 28. and
+/// 29.11.2026): a [`Entscheid::Rueckfall`] takes way (a) when the table holds for `harness` ([`a_tragfaehig`]) and neither
+/// `start_modell` nor the model of the fallback carries [`MODELL_AUTO`]; else way (b), never in lage 1 (note
+/// `modellwahl.nicht_geprueft`): [`wahl_der_werkbank`] with the effort of the fallback ([`effort_des_rueckfalls`]) and, with
+/// `route_modell`, only that model; else the end. Any other decision passes through. SECURITY, fail closed: at `copilot` without a
+/// list, or without an entry that is waehlbar with the effort of the fallback, the start ends. The check of contract 1 (stage 18)
+/// and the rule of an open local route stay with the service.
+#[must_use]
+pub fn tragfaehig(
+    entscheid: Entscheid,
+    start_modell: Option<&str>,
+    liste: Option<&Liste>,
+    harness: &str,
+    route_modell: Option<&str>,
+    jetzt_ms: i64,
+) -> Wahl {
+    let Entscheid::Rueckfall {
+        weg,
+        modell,
+        hinweis,
+    } = entscheid
+    else {
+        return Wahl::Entscheid(entscheid);
+    };
+    let ohne_wahl = start_modell.is_some_and(fuehrt_auto) || fuehrt_auto(&modell);
+    if a_tragfaehig(harness) && !ohne_wahl {
+        return Wahl::Rueckfall {
+            weg,
+            modell,
+            hinweis,
+            werkbank: false,
+        };
+    }
+    let nicht_geprueft = hinweis == Lage::NichtGeprueft.hinweis().unwrap_or_default();
+    let wahl = liste.filter(|_| !nicht_geprueft).and_then(|l| {
+        wahl_der_werkbank(
+            Some(l),
+            harness,
+            route_modell,
+            effort_des_rueckfalls(harness, weg),
+            jetzt_ms,
+        )
+    });
+    match wahl {
+        Some(m) => Wahl::Rueckfall {
+            weg,
+            modell: m.to_owned(),
+            hinweis,
+            werkbank: true,
+        },
+        None => Wahl::Ende { grund: hinweis },
     }
 }
 

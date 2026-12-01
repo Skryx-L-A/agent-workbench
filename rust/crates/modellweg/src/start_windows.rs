@@ -4,8 +4,10 @@
 //!
 //! The steps in their order:
 //! - **Stage 0:** no variable of OpenSSL (`mw.umgebung_unsicher`, 78).
-//! - **Step 1:** `kernabbild` has no form under Windows (section 17a.2): the line `mw.kernabbild_hinweis: nicht anwendbar`
-//!   goes to stderr and the start goes on. No signal handler and no death signal: the job of the starter with
+//! - **Step 1:** the core image step of `winsys` (section 17a.2, decision of the orchestrator, 01.12.2026, E5): the exclusion
+//!   from Windows Error Reporting and the key `LocalDumps\modellweg.exe` with `DumpCount` 0; a refusal is `mw.kernabbild`
+//!   (5) with the line `mw.kernabbild_grund: <code of winsys>`, before any file is read and any port bound
+//!   ([`crate::anlauf::anfang_windows`]). No signal handler and no death signal: the job of the starter with
 //!   `KILL_ON_JOB_CLOSE` ends this process with the run (section 17a.2). Then the call; `--socket` and `--socket-rechte` are
 //!   unknown here (`mw.aufruf`), and mode 2 is not built (`mw.betriebsart_unbekannt`).
 //! - **Step 3:** the key file is refused (section 17a.7, `mw.schluessel_datei`, 78).
@@ -24,8 +26,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub use crate::anlauf::{
-    Abbruch, PROBELAUF_ZEILE, PROGRAMM, Startfehler, UMGEBUNG_UNSICHER, abbruch_melden, jetzt_ms,
-    umgebung_sicher,
+    Abbruch, PROBELAUF_ZEILE, PROGRAMM, Startfehler, UMGEBUNG_UNSICHER, abbruch_melden,
+    abschirmen_windows, anfang_windows, jetzt_ms, umgebung_sicher,
 };
 use crate::anlauf::{fehler, probelauf_starten, schluesselfehler};
 use crate::aufruf::{self, Aufruffehler};
@@ -36,9 +38,6 @@ use crate::eingang::{self, Paar, Pruefer, SteuerPipe};
 use crate::schluessel;
 use crate::tls::{SystemTls, Tls};
 use crate::ziel::{self, Aufloeser, Fristen, NetzVerbinder};
-
-/// The note of step 1 under Windows (section 17a.2).
-pub const KERNABBILD_HINWEIS: &str = "mw.kernabbild_hinweis: nicht anwendbar\n";
 
 /// The state after step 7: the service and its session port, ready for the ready line.
 pub struct Bereit {
@@ -129,14 +128,13 @@ pub fn starten(
     Ok(bereit)
 }
 
-/// The program under Windows: stage 0, the note of step 1, the steps, then the service until the job of the starter ends
-/// the process. Returns the exit code of a failure before readiness.
+/// The program under Windows: stage 0, step 1 (the core image step of `winsys`), the steps, then the service until the job
+/// of the starter ends the process. Returns the exit code of a failure before readiness.
 pub fn haupt(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
-    if !umgebung_sicher(std::env::var_os) {
-        return fehler(stderr, Startfehler::UmgebungUnsicher);
+    // before the call, the key file and the port: no secret is read before the shield stands
+    if let Err(exit) = anfang_windows(std::env::var_os, winsys::kernabbild_abschirmen, stderr) {
+        return exit;
     }
-    let _ = stderr.write_all(KERNABBILD_HINWEIS.as_bytes());
-    let _ = stderr.flush();
     let bereit = match starten(
         args,
         &(Arc::new(ziel::system_aufloeser) as Arc<Aufloeser>),

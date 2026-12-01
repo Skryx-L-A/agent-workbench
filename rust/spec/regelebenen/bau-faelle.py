@@ -1289,6 +1289,17 @@ fall_s("sicht-gruppenname", ["A26", "A27"],
 fall_s("setzen-einstellung-unbekannt", ["OF9"], "ein Schlüssel, den der Katalog nicht kennt",
        stand_lauf(), [S(U, "nutzer", "nutzer", "aussehen.schrift", "gross"), S(U, "nutzer", "nutzer", 7, "x")],
        [(0, code, "ebenen.einstellung_unbekannt"), (1, code, "ebenen.einstellung_unbekannt")])
+# Abschnitt 5.1 an E7 des Schreibtors angeglichen (Entscheid des Orchestrators, 01.12.2026; Fund 8 der Prüfrunde vom 01.12.2026):
+# `schreiben.freigabe_modell` und `schreiben.senken_zweite_person` sind auf keiner Ebene setzbar, auch nicht durch einen Admin
+# und auch nicht mit dem Wert, der früher die Vorgabe war.
+fall_s("setzen-schreiben-pflichten-nicht-setzbar", ["OF9"],
+       "ein Admin setzt auf der Ebene der Firma schreiben.freigabe_modell (true, false) und schreiben.senken_zweite_person: "
+       "der Katalog kennt beide nicht (Schreibtor E7)",
+       stand_lauf(), [S(ADM, "admin", "firma", "schreiben.freigabe_modell", True),
+                      S(ADM, "admin", "firma", "schreiben.freigabe_modell", False),
+                      S(ADM, "admin", "firma", "schreiben.senken_zweite_person", True)],
+       [(0, code, "ebenen.einstellung_unbekannt"), (1, code, "ebenen.einstellung_unbekannt"),
+        (2, code, "ebenen.einstellung_unbekannt")])
 fall_s("setzen-gruppe-verschaerft", ["A26", "A27"],
        "ein Admin verschärft die Gruppe g-eins gegen die Firma und versucht dann eine Lockerung; Gleichstand ist keine Lockerung",
        stand_lauf(firma={"modelle": {"intern": ["gpt-6-luna", "gpt-5.6-sol"]}, "optionen.copilot_ohne_rueckfrage": True}),

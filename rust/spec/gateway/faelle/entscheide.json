@@ -73,6 +73,21 @@
       "grund": null
      }
     }
+   },
+   "cloud_ohne_klasse": {
+    "an": true,
+    "routen": {
+     "cloud-beispiel": {
+      "zone": "z-cloud",
+      "lauf_frei": false,
+      "grund": "route-ohne-klasse"
+     },
+     "lokal-beispiel": {
+      "zone": "z-lokal",
+      "lauf_frei": true,
+      "grund": null
+     }
+    }
    }
   },
   "laeufe": [
@@ -1319,6 +1334,48 @@
    },
    "erwartet": {
     "code": "gw.route_ohne_klasse"
+   }
+  },
+  {
+   "name": "zone_gibt_keine_klasse",
+   "beschreibung": "Option an, die Zonensicht nennt fuer die Route eine Zone mit freier Laufpruefung, aber die Route steht nicht in der Einstellungsdatei: gesperrt mit route_ohne_klasse (K1)",
+   "einstellungen": "ohne_cloud",
+   "registry": "beispiel",
+   "zonen": "an",
+   "laeufe_ohne": null,
+   "anfrage": {
+    "authorization": "Bearer wbs_hVjRAFs7NELBcrY5lEywJk9BpFPnm33HsTVDibDSesw",
+    "verbindung": {
+     "art": "unix",
+     "socket": "s-1",
+     "uid": 1000
+    },
+    "pfad": "/gw/v1/modelle/v1/messages",
+    "koerper_text": "{\"model\":\"egal\",\"max_tokens\":16,\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}"
+   },
+   "erwartet": {
+    "code": "gw.route_ohne_klasse"
+   }
+  },
+  {
+   "name": "zone_grund_route_ohne_klasse",
+   "beschreibung": "Option an, das Tor meldet fuer die Route route-ohne-klasse (D3 auch mit Zonen, K1): die Laufpruefung ist nicht frei, gesperrt",
+   "einstellungen": "ok",
+   "registry": "beispiel",
+   "zonen": "cloud_ohne_klasse",
+   "laeufe_ohne": null,
+   "anfrage": {
+    "authorization": "Bearer wbs_hVjRAFs7NELBcrY5lEywJk9BpFPnm33HsTVDibDSesw",
+    "verbindung": {
+     "art": "unix",
+     "socket": "s-1",
+     "uid": 1000
+    },
+    "pfad": "/gw/v1/modelle/v1/messages",
+    "koerper_text": "{\"model\":\"egal\",\"max_tokens\":16,\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}"
+   },
+   "erwartet": {
+    "code": "gw.zone_gesperrt"
    }
   },
   {

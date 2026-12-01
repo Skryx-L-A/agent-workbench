@@ -1083,7 +1083,7 @@ Schwäche absichtlich ein und muss rot werden; so zeigt sie, dass die genannte M
 | W12 | Ein Projekt mit lebendem Lauf wird nicht gelöscht; fällt der Helfer aus, bleibt die Sperre; Löschen ist wiederholbar | gemessen (Frage 11); Wiederholung nicht gemessen |
 | W13 | Das Shell-Werkzeug ist PowerShell im Container; seine Kinder halten W1, W3, W4 und W6; Git Bash ist nicht erreichbar | PowerShell gemessen (Frage 5); bash-Aufruf aus dem Werkzeug nicht gemessen |
 | W14 | Freigegeben werden nur Sitzungsports dieses Laufs: Fordert der Starter einen Port, den kein eigener Weiterleiter hält (etwa die Browser-Brücke), lehnt der Dienst ab, und kein Filter ändert sich. Der Sitzungsport einer Sitzung mit anderer SID ist gesperrt. Grenze (Nachtrag 01.12.2026, W3): Ein Prozess der Person außerhalb des Containers kann mit einem gefälschten Bürgen Sitzungsports freigeben lassen; den Datenfluss schützen dann Schein und `peer` | Gegenproben „anderes Konto“ und „kein Kind“ gemessen (30.11.2026); gefälschter Bürge gemessen (01.12.2026): Ports frei, `peer` nennt die eigene Sitzung, kein Byte zum Hörer |
-| W15 | Kein Abbild mit Geheimnis: Kein Programm der Werkbank, das ein Geheimnis hält (`wb-dienst`, `wb-bruecke`), hinterlässt unter Windows ein Abbild oder einen Bericht, der das Geheimnis enthält (Nachtrag 01.12.2026). Grenze: Ein Administrator kann den Schlüssel ändern; das liegt über der Person | gemessen für die Vorgabe und den Schlüssel je Programm (Kanarienwert, `wb-dienst`, 01.12.2026); Startprüfung des Schlüssels nicht gemessen |
+| W15 | Kein Abbild mit Geheimnis: Kein Programm der Werkbank, das ein Geheimnis hält (`wb-dienst`, `wb-bruecke`, `modellweg`; alt: nur `wb-dienst`, `wb-bruecke`), hinterlässt unter Windows ein Abbild oder einen Bericht, der das Geheimnis enthält (Nachtrag 01.12.2026). Grenze: Ein Administrator kann den Schlüssel ändern; das liegt über der Person | gemessen für die Vorgabe und den Schlüssel je Programm (Kanarienwert, `wb-dienst`, 01.12.2026); Startprüfung des Schlüssels nicht gemessen |
 
 Jeder Außentest, der Claude Code startet, legt einen ssh-Stummel vorn in den `PATH` und leert `SSH_AUTH_SOCK`
 (Anforderungsliste, Testaufbau vom 18.11.2026). Jeder VM-Lauf folgt den Regeln der geteilten VM (eigener Schnappschuss,
@@ -1169,8 +1169,13 @@ Anlass: eine Sicherheitsprüfung der Verträge und des Baus unter Windows. Das G
    kein Abbild; der Bericht in `ReportQueue` entstand nur ohne Ausschluss und enthielt den Kanarienwert nicht. Der Schlüssel je
    Programm mit `DumpCount` 0 verhinderte das Abbild auch bei globalem `DumpType` 2; das volle Abbild der Kontrolle enthielt den
    Kanarienwert. `WerRegisterExcludedMemoryBlock` wirkte nicht auf `LocalDumps` und wird nicht gebaut. Grenze: Ein Administrator
-   kann den Schlüssel ändern; das liegt über der Person. Offen: Die Programme `modellweg.exe` und `wb-halter` brauchen dieselbe
-   Regel; das Paket setzt die Schlüssel noch nicht.
+   kann den Schlüssel ändern; das liegt über der Person.
+   `modellweg.exe` erledigt (Entscheid des Orchestrators, 01.12.2026, E5): Schritt 1 seines Starts ist der Kernabbild-Schritt
+   `winsys::kernabbild_abschirmen` mit denselben Codes (`kernabbild.wer_ausschluss`, `kernabbild.localdumps_fehlt`,
+   `kernabbild.localdumps_typ`, `kernabbild.localdumps_wert`) und endet sonst mit 5 `mw.kernabbild` (Vertrag `modellweg`,
+   Abschnitt 17a.2). Gebaut, in der VM noch nicht gemessen (Vertrag `modellweg`, OPEN 44). Offen: `wb-halter` braucht dieselbe
+   Regel; das Paket setzt die Schlüssel noch nicht. alt: „Offen: Die Programme `modellweg.exe` und `wb-halter` brauchen dieselbe
+   Regel; das Paket setzt die Schlüssel noch nicht.“
 4. **Vorgabe-Zugriffsliste des Agenten-Tokens (Entscheid des Orchestrators, 01.12.2026; Vertrag `dienst`, 21a Punkt 8).** In
    Schritt 8a setzt der Starter vor `lauf_start` die Vorgabe-Zugriffsliste des Agenten-Tokens auf die bisherige Vorgabe plus
    genau einen Eintrag `0x1000` für die Dienst-SID, liest sie zurück und endet sonst mit 69. Damit öffnet `peer` Kinder und

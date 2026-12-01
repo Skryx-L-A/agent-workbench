@@ -54,6 +54,8 @@ LAGE = {
 LAGE["konfig"]["server"]["wiki"] = {"schluessel": "mcp.wiki", "freigabe": True, "werkzeuge": {"seite": "lesend"}}
 
 FAELLE = {}
+# Fälle für Teile, die noch nicht gebaut sind (Nachtrag Halter unter Windows): faelle-ausstehend/ und erwartet-ausstehend/
+AUSSTEHEND = {}
 
 
 def lage(rolle="hub", **aenderung):
@@ -83,7 +85,7 @@ def zeile(obj):
     return w.kanonisch(obj)
 
 
-def fall(name, beschreibung, text=None, *, roh=None, code=None, lage_=None, form="anfrage", erzeugt=None):
+def fall(name, beschreibung, text=None, *, roh=None, code=None, lage_=None, form="anfrage", erzeugt=None, sammlung=None):
     f = {"beschreibung": beschreibung, "form": form}
     if erzeugt is not None:
         f["erzeugt"] = erzeugt
@@ -96,8 +98,9 @@ def fall(name, beschreibung, text=None, *, roh=None, code=None, lage_=None, form
     erw = {"gueltig": code is None}
     if code is not None:
         erw["code"] = code
-    assert name not in FAELLE, name
-    FAELLE[name] = (f, erw)
+    ziel = FAELLE if sammlung is None else sammlung
+    assert name not in FAELLE and name not in AUSSTEHEND, name
+    ziel[name] = (f, erw)
 
 
 def schein(daten_aend=None, *, schluessel=STELLE, nach_signatur=None, argumente=None, vorschau=VORSCHAU,
@@ -618,18 +621,161 @@ def konfig_faelle():
                 '"ziele":{},"server":{},"kids":{}}', gueltig=False)
 
 
-def main():
-    bauen()
-    konfig_faelle()
-    for ordner in ("faelle", "erwartet"):
+# ---------- Nachtrag Halter unter Windows (Abschnitte 2.1, 2.2a und 4; Fälle für noch nicht gebauten Code) ----------
+
+def dienst_sid(name):
+    """SID eines virtuellen Dienstkontos aus dem Dienstnamen: S-1-5-80- und die fünf Teilzahlen des SHA-1 über den Namen in
+    Großbuchstaben (UTF-16LE). Hergeleitet aus der Bauweise von Windows; nur Beispielwerte der Fälle, der Halter fragt das System."""
+    h = hashlib.sha1(name.upper().encode("utf-16-le")).digest()
+    return "S-1-5-80-" + "-".join(str(int.from_bytes(h[i:i + 4], "little")) for i in range(0, 20, 4))
+
+
+KW_DIENSTE = {f"NT SERVICE\\{n}": dienst_sid(n) for n in ("wb-halter", "wb-hub", "wb-modellweg")}
+SID_C = "S-1-5-21-1000-1000-1000-1003"
+SID_ENTRA = "S-1-12-1-1000-1000-1000-1004"
+
+
+def kw_wert(**aenderung):
+    k = {"fassung": 1, "konten": {SID_A: {"person": None}},
+         "rollen": {"hub": "NT SERVICE\\wb-hub", "bruecke": "NT SERVICE\\wb-modellweg"},
+         "ziele": {"copilot": copy.deepcopy(K_ZIEL)}, "server": {}, "kids": {}}
+    k.update(copy.deepcopy(aenderung))
+    return k
+
+
+def konfig_windows(name, beschreibung, wert, *, dienste=None, gueltig=True):
+    f = {"beschreibung": beschreibung, "form": "konfig",
+         "text": json.dumps(wert, ensure_ascii=False, indent=1),
+         "umgebung": {"plattform": "windows", "dienste": dict(KW_DIENSTE if dienste is None else dienste)}}
+    erw = {"gueltig": True} if gueltig else {"gueltig": False, "code": "halter.konfig"}
+    assert name not in FAELLE and name not in AUSSTEHEND, name
+    AUSSTEHEND[name] = (f, erw)
+
+
+def konfig_windows_faelle():
+    konfig_windows("kw-gut-eine-person", "Windows: eine Person, Hub und Modellweg als Dienste, ein Copilot-Ziel", kw_wert())
+    konfig_windows("kw-gut-entra-und-lokal", "Windows: ein lokales Konto und ein Konto aus Entra ID, nur die Bruecke, ein lokaler "
+                   "MCP-Server (unter Windows erlaubt)",
+                   kw_wert(konten={SID_A: {"person": PERSON_A}, SID_ENTRA: {"person": None}},
+                           rollen={"bruecke": "NT SERVICE\\wb-modellweg"},
+                           server={"tickets": dict(K_SERVER, host="127.0.0.1", tls=False, lokal=True)}))
+    konfig_windows("kw-gut-leer", "Windows: keine Person und keine Rolle; der Start gelingt, niemand bekommt eine Rolle",
+                   kw_wert(konten={}, rollen={}))
+    konfig_windows("kw-sid-form", "Konto ist keine SID einer Person (Gruppe der Administratoren)",
+                   kw_wert(konten={"S-1-5-32-544": {"person": None}}), gueltig=False)
+    konfig_windows("kw-sid-fuehrende-null", "Teilzahl der SID mit fuehrender Null",
+                   kw_wert(konten={"S-1-5-21-01000-1000-1000-1001": {"person": None}}), gueltig=False)
+    konfig_windows("kw-sid-teilzahl-gross", "Teilzahl der SID ueber 4294967295",
+                   kw_wert(konten={"S-1-5-21-4294967296-1000-1000-1001": {"person": None}}), gueltig=False)
+    konfig_windows("kw-dienst-fehlt", "der Dienst der Bruecke ist nicht eingetragen (Name nicht aufloesbar)", kw_wert(),
+                   dienste={k: v for k, v in KW_DIENSTE.items() if k != "NT SERVICE\\wb-modellweg"}, gueltig=False)
+    konfig_windows("kw-dienst-kein-virtuelles-konto", "der Name des Hubs loest zu einem Konto ausserhalb von S-1-5-80- auf",
+                   kw_wert(), dienste=dict(KW_DIENSTE, **{"NT SERVICE\\wb-hub": "S-1-5-19"}), gueltig=False)
+    konfig_windows("kw-zwei-rollen-ein-dienst", "Hub und Bruecke am selben Dienst",
+                   kw_wert(rollen={"hub": "NT SERVICE\\wb-modellweg", "bruecke": "NT SERVICE\\wb-modellweg"}), gueltig=False)
+    konfig_windows("kw-rolle-eigenes-konto", "die Bruecke ist das eigene Dienstkonto des Halters",
+                   kw_wert(rollen={"bruecke": "NT SERVICE\\wb-halter"}), gueltig=False)
+    konfig_windows("kw-rolle-oberflaeche", "Schluessel oberflaeche in rollen (sie folgt unter Windows aus konten)",
+                   kw_wert(rollen={"oberflaeche": "NT SERVICE\\wb-hub"}), gueltig=False)
+    konfig_windows("kw-rolle-gruppenname", "Linux-Form: Rolle an einer Gruppe statt an einem Dienstnamen",
+                   kw_wert(rollen={"bruecke": "wb-bruecke"}), gueltig=False)
+    konfig_windows("kw-linux-konto", "Linux-Form: uid statt SID in konten", kw_wert(konten={"1000": {"person": None}}),
+                   gueltig=False)
+    konfig_windows("kw-zu-viele-konten", "65 Konten (hoechstens 64, je Konto eine ACE an der Pipe)",
+                   kw_wert(konten={f"S-1-5-21-1000-1000-1000-{2000 + i}": {"person": None} for i in range(65)}), gueltig=False)
+
+
+def uebergeben(**zusatz):
+    a = {"fassung": 1, "id": "g-1", "name": "anmeldung.copilot", "op": "anmeldung.uebergeben",
+         "wert_b64": base64.b64encode(b"beispielanmeldung").decode()}
+    a.update(zusatz)
+    return a
+
+
+def uebergeben_faelle():
+    aus = AUSSTEHEND
+    ober = lage("oberflaeche")
+    fall("a-uebergeben-eigenes-konto", "die Person uebergibt ihre eigene Anmeldung (W2)", zeile(uebergeben()), lage_=ober,
+         sammlung=aus)
+    schon = lage("oberflaeche")
+    schon["geheimnisse"].append({"name": "anmeldung.copilot", "konto": SID_A, "person": None})
+    fall("a-uebergeben-ersetzt", "eine Anmeldung desselben Kontos liegt schon; sie wird ersetzt", zeile(uebergeben()), lage_=schon,
+         sammlung=aus)
+    fall("s02-uebergeben-fremdes-konto", "die SID des Aufrufers steht nicht in konten: keine Rolle", zeile(uebergeben()),
+         code="halter.peer", lage_=lage(None), sammlung=aus)
+    fall("s07-uebergeben-konto-genannt", "die Anfrage nennt das Konto einer anderen Person", zeile(uebergeben(konto=SID_B)),
+         code="halter.rolle", lage_=ober, sammlung=aus)
+    fall("s13-uebergeben-anderer-name-mcp", "Uebergabe eines Namens der Art mcp", zeile(uebergeben(name="mcp.tickets")),
+         code="halter.bereich", lage_=ober, sammlung=aus)
+    fall("s13-uebergeben-anderer-name-modell", "Uebergabe eines Namens der Art modell (Bereich maschine)",
+         zeile(uebergeben(name="modell.cloud-beispiel")), code="halter.bereich", lage_=ober, sammlung=aus)
+    fall("s07-uebergeben-bruecke", "die Bruecke darf nicht uebergeben, auch nicht als Vertreter", zeile(uebergeben()),
+         code="halter.rolle", lage_=lage_vertreter(), sammlung=aus)
+    fall("s07-uebergeben-hub", "der Hub darf nicht uebergeben", zeile(uebergeben()), code="halter.rolle", sammlung=aus)
+    fall("s11-uebergeben-wert-leerzeichen", "der dekodierte Wert hat ein Leerzeichen (keine Form einer Datei der Ablage)",
+         zeile(uebergeben(wert_b64=base64.b64encode(b"beispiel wert").decode())), code="halter.wert_form", lage_=ober,
+         sammlung=aus)
+    fall("s08-uebergeben-nachweis", "Uebergabe mit einem Nachweis (das Feld gibt es dort nicht)",
+         zeile(uebergeben(nachweis="nw-beispiel")), code="halter.schluessel_unbekannt", lage_=ober, sammlung=aus)
+
+
+MODELLWEG_SID = dienst_sid("wb-modellweg")
+
+
+def lage_vertreter(vertreter=True):
+    """Lage der Bruecke als Vertreter unter Windows (Abschnitt 2.1): Dienst-SID des Modellwegs, konten mit SID_A und SID_B;
+    die Anmeldung gehoert SID_A."""
+    l = lage_konto(konto=MODELLWEG_SID)
+    l["aufrufer"]["vertreter"] = vertreter
+    l["konfig"]["konten"] = [SID_A, SID_B]
+    return l
+
+
+def vertreter_faelle():
+    aus = AUSSTEHEND
+
+    def vorhanden_ziel(**zusatz):
+        return ohne(vorhanden(id="v-3", ziel=KONTO_ZIEL, **zusatz), "name")
+
+    fall("v-a-aufruf-konto-mit-anmeldung", "der Vertreter nennt das Konto, dem die Anmeldung gehoert",
+         zeile(konto_modell(konto=SID_A)), lage_=lage_vertreter(), sammlung=aus)
+    fall("v-a-vorhanden-ziel-konto", "der Vertreter fragt nach dem Ziel fuer das genannte Konto",
+         zeile(vorhanden_ziel(konto=SID_A)), lage_=lage_vertreter(), sammlung=aus)
+    fall("v-a-maschine-mit-konto", "ein Ziel mit modell.* (Bereich maschine): konto muss stehen und aendert nichts",
+         zeile(modell(konto=SID_A)), lage_=lage_vertreter(), sammlung=aus)
+    fall("v-s15a-ohne-konto", "der Vertreter nennt kein Konto", zeile(konto_modell()), code="halter.vertreter",
+         lage_=lage_vertreter(), sammlung=aus)
+    fall("v-s15a-konto-fremd", "der Vertreter nennt ein Konto ausserhalb von konten", zeile(konto_modell(konto=SID_C)),
+         code="halter.vertreter", lage_=lage_vertreter(), sammlung=aus)
+    fall("v-s16-konto-ohne-anmeldung", "das genannte Konto steht in konten, hat aber keine Anmeldung",
+         zeile(konto_modell(konto=SID_B)), code="halter.kein_schluessel", lage_=lage_vertreter(), sammlung=aus)
+    fall("v-s07-konto-ohne-vertreter", "eine Bruecke ohne Vertreter (Linux) sendet konto", zeile(konto_modell(konto=SID_A)),
+         code="halter.rolle", lage_=lage_vertreter(vertreter=False), sammlung=aus)
+    fall("v-s07-hub-mit-konto", "der Hub sendet konto", zeile(vorhanden(konto=SID_A)), code="halter.rolle", sammlung=aus)
+    fall("v-s11-konto-form", "konto ist keine SID einer Person (Dienst-SID)", zeile(konto_modell(konto=MODELLWEG_SID)),
+         code="halter.wert_form", lage_=lage_vertreter(), sammlung=aus)
+
+
+def schreiben(sammlung, f_ordner, e_ordner):
+    for ordner in (f_ordner, e_ordner):
         ziel = HIER / ordner
         if ziel.exists():
             shutil.rmtree(ziel)  # frei herstellbar aus diesem Skript
         ziel.mkdir()
-    for name, (f, erw) in sorted(FAELLE.items()):
-        (HIER / "faelle" / f"{name}.json").write_text(json.dumps(f, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-        (HIER / "erwartet" / f"{name}.json").write_text(json.dumps(erw, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"{len(FAELLE)} Fälle geschrieben")
+    for name, (f, erw) in sorted(sammlung.items()):
+        (HIER / f_ordner / f"{name}.json").write_text(json.dumps(f, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        (HIER / e_ordner / f"{name}.json").write_text(json.dumps(erw, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def main():
+    bauen()
+    konfig_faelle()
+    konfig_windows_faelle()
+    uebergeben_faelle()
+    vertreter_faelle()
+    schreiben(FAELLE, "faelle", "erwartet")
+    schreiben(AUSSTEHEND, "faelle-ausstehend", "erwartet-ausstehend")
+    print(f"{len(FAELLE)} Fälle und {len(AUSSTEHEND)} ausstehende Fälle geschrieben")
 
 
 if __name__ == "__main__":

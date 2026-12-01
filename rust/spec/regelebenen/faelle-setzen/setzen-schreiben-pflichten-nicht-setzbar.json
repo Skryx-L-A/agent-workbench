@@ -1,0 +1,60 @@
+{
+ "name": "setzen-schreiben-pflichten-nicht-setzbar",
+ "anforderungen": [
+  "OF9"
+ ],
+ "beschreibung": "ein Admin setzt auf der Ebene der Firma schreiben.freigabe_modell (true, false) und schreiben.senken_zweite_person: der Katalog kennt beide nicht (Schreibtor E7)",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "schreiben.freigabe_modell",
+    "wert": true
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "schreiben.freigabe_modell",
+    "wert": false
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "schreiben.senken_zweite_person",
+    "wert": true
+   }
+  }
+ ]
+}

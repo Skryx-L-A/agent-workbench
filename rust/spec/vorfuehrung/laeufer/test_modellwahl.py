@@ -2,8 +2,8 @@
 
 Nur Standardbibliothek. Aufruf: python3 -I -B -m unittest discover -s <laeufer> -p test_modellwahl.py
 
-- Alle 95 Faelle des Vertrags `rust/spec/modellwahl` laufen durch den Leser, wie im Rust-Test
-  `the_95_cases_of_the_contract_run_through_the_reader` des Crates `modellwahl`. Der Vertrag bleibt die einzige Quelle; weicht der Leser
+- Alle 100 Faelle des Vertrags `rust/spec/modellwahl` laufen durch den Leser, wie im Rust-Test
+  `the_100_cases_of_the_contract_run_through_the_reader` des Crates `modellwahl`. Der Vertrag bleibt die einzige Quelle; weicht der Leser
   ab, wird der Test rot.
 - Dateiregeln der Liste von copilot mit Temp-Ordnern (Ordner 0700 der eigenen Kennung, kein Verweis; Datei 0600, regulaer).
 - Die Wahl: festes Modell der Route, sonst der erste Eintrag mit `ja`; Effort der erste erlaubte Wert aus `efforts`, sonst `none`;
@@ -39,6 +39,8 @@ def wahl_ist(fall):
     s = fall["start"]
     lage = mw.lage(liste, s["harness"], s["modell"], s["effort"], fall["jetzt_ms"])
     e = mw.entscheiden(lage, s["worker"] is True, s["modell"], s["route_modell"], s["grenze"] is True)
+    # Regel "tragfaehig" (Entscheid des Orchestrators, 01.12.2026, Pruefrunde, Fund 3)
+    e = mw.tragfaehig(e, s["modell"], liste, s["harness"], s["route_modell"], fall["jetzt_ms"])
     if e["ergebnis"] == "start":
         return {"ergebnis": "start", "modell": s["modell"], "effort": s["effort"]}
     return e
@@ -54,7 +56,7 @@ def werkbankwahl_ist(fall):
 
 
 class VertragsFaelle(unittest.TestCase):
-    def test_die_95_faelle_des_vertrags_laufen_durch_den_leser(self):
+    def test_die_100_faelle_des_vertrags_laufen_durch_den_leser(self):
         namen = sorted(os.listdir(os.path.join(SPEC, "faelle")))
         self.assertEqual(sorted(os.listdir(os.path.join(SPEC, "erwartet"))), namen, "Paarung faelle/erwartet")
         zahl = {"liste": 0, "messung": 0, "copilot": 0, "wahl": 0, "werkbankwahl": 0}
@@ -94,7 +96,7 @@ class VertragsFaelle(unittest.TestCase):
             else:
                 fehler.append("%s: Art %r" % (name, art))
         self.assertEqual(fehler, [])
-        self.assertEqual((len(namen), zahl["liste"], zahl["messung"], zahl["copilot"], zahl["wahl"], zahl["werkbankwahl"]), (95, 18, 21, 10, 46, 10))
+        self.assertEqual((len(namen), zahl["liste"], zahl["messung"], zahl["copilot"], zahl["wahl"], zahl["werkbankwahl"]), (100, 18, 21, 10, 51, 10))
 
     def test_gegenprobe_ein_abweichender_leser_wird_rot(self):
         """Ein Leser, der die Hoechstdauer um 1 ms verschiebt, faellt im Falltest auf: Der Vertrag haelt die Grenze in einem Fall fest."""
@@ -102,7 +104,7 @@ class VertragsFaelle(unittest.TestCase):
         try:
             mw.HOECHSTDAUER_MS = alt - 1
             with self.assertRaises(AssertionError):
-                self.test_die_95_faelle_des_vertrags_laufen_durch_den_leser()
+                self.test_die_100_faelle_des_vertrags_laufen_durch_den_leser()
         finally:
             mw.HOECHSTDAUER_MS = alt
 

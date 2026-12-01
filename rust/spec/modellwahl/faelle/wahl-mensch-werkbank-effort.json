@@ -1,0 +1,41 @@
+{
+ "art": "wahl",
+ "liste": {
+  "fassung": 1,
+  "harness": "copilot",
+  "anbieter": "copilot",
+  "quelle": "halter-get-models",
+  "stand": "gemessen",
+  "grund": null,
+  "gemessen_ms": 1000000000,
+  "verworfen": 0,
+  "abgeschnitten": false,
+  "modelle": [
+   {
+    "modell": "modell-f",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": []
+   },
+   {
+    "modell": "modell-g",
+    "verfuegbar": "ja",
+    "grund": null,
+    "efforts": [
+     "low",
+     "medium"
+    ]
+   }
+  ]
+ },
+ "jetzt_ms": 1000001000,
+ "start": {
+  "harness": "copilot",
+  "modell": "gpt-7",
+  "effort": "low",
+  "worker": false,
+  "arbeitsordner": "/heim/beispiel/projekt",
+  "route_modell": null,
+  "grenze": false
+ }
+}

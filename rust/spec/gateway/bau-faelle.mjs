@@ -21,7 +21,8 @@ const HEX = /^[0-9a-f]{64}$/;
 const WAEHRUNG = /^[A-Z]{3}$/;
 const SCHEIN = /^wbs_[A-Za-z0-9_-]{43}$/;
 const SID = /^S-1-15-2(-[0-9]{1,10}){7}$/;
-const ZONENGRUND = ['nutzer-fehlt', 'route-ohne-zone', 'zone-klasse', 'zone-gesperrt', 'zone-nachrangig', 'regel-nutzer', 'regel-gruppe'];
+// route-ohne-klasse: Entscheid des Orchestrators, 01.12.2026 (K1): eine Route ohne Klasse bleibt auch mit Zonen gesperrt.
+const ZONENGRUND = ['nutzer-fehlt', 'route-ohne-klasse', 'route-ohne-zone', 'zone-klasse', 'zone-gesperrt', 'zone-nachrangig', 'regel-nutzer', 'regel-gruppe'];
 const ZIEL_HTTPS = /^https:\/\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*)(?::([0-9]{1,5}))?$/;
 const ZIEL_HTTP = /^http:\/\/(127\.0\.0\.1|\[::1\])(?::([0-9]{1,5}))?$/;
 const MAX_MS = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
@@ -384,6 +385,10 @@ const ZONEN_LAGEN = {
   cloud_gesperrt: { an: true, routen: {
     'cloud-beispiel': { zone: 'z-unsicher', lauf_frei: false, grund: 'zone-gesperrt' },
     'lokal-beispiel': { zone: 'z-lokal', lauf_frei: true, grund: null } } },
+  // Das Tor meldet fuer die Route keine Klasse (D3, auch mit Zonen; Entscheid des Orchestrators, 01.12.2026, K1)
+  cloud_ohne_klasse: { an: true, routen: {
+    'cloud-beispiel': { zone: 'z-cloud', lauf_frei: false, grund: 'route-ohne-klasse' },
+    'lokal-beispiel': { zone: 'z-lokal', lauf_frei: true, grund: null } } },
 };
 for (const [n, z] of Object.entries(ZONEN_LAGEN)) {
   if (!z.an) continue;
@@ -547,6 +552,11 @@ const ENTSCHEIDE = [
     anf(S1, unix('s-1'), P_MSG, MSG), { code: 'gw.zone_gesperrt' }, { zonen: 'cloud_gesperrt' }],
   ['zone_nach_klasse', 'Die Klasse kommt vor der Zone: eine Route ohne Klasse endet mit route_ohne_klasse, auch mit eingeschalteten Zonen', 'ohne_cloud', 'beispiel',
     anf(S1, unix('s-1'), P_MSG, MSG), { code: 'gw.route_ohne_klasse' }, { zonen: 'cloud_ohne_zone' }],
+  // Entscheid des Orchestrators, 01.12.2026 (K1): Zonen engen nur ein und geben nie eine Klasse dazu
+  ['zone_gibt_keine_klasse', 'Option an, die Zonensicht nennt fuer die Route eine Zone mit freier Laufpruefung, aber die Route steht nicht in der Einstellungsdatei: gesperrt mit route_ohne_klasse (K1)', 'ohne_cloud', 'beispiel',
+    anf(S1, unix('s-1'), P_MSG, MSG), { code: 'gw.route_ohne_klasse' }, { zonen: 'an' }],
+  ['zone_grund_route_ohne_klasse', 'Option an, das Tor meldet fuer die Route route-ohne-klasse (D3 auch mit Zonen, K1): die Laufpruefung ist nicht frei, gesperrt', 'ok', 'beispiel',
+    anf(S1, unix('s-1'), P_MSG, MSG), { code: 'gw.zone_gesperrt' }, { zonen: 'cloud_ohne_klasse' }],
   ['zone_der_lokalen_route_frei', 'Option an: die lokale Sitzung laeuft weiter, nur die Cloud-Route ist gesperrt', 'ok', 'beispiel',
     anf(S2, unix('s-2'), P_CHAT, CHAT), { weiterleitung: W_LOKAL }, { zonen: 'cloud_gesperrt' }],
 ];

@@ -16,9 +16,9 @@ gilt für jeden Harness des Pilots: `copilot`, `pi` und `opencode`.
 Dieser Vertrag legt fest: die Form der erkannten Liste, die Regeln der Messung je Harness, die Regel „wählbar“, das Verhalten beim
 Start und was der Einstellungs-Teil liest. Er legt keine Ansicht fest. Gebaut ist der Schreiber der Liste von `copilot` im Halter
 (Abschnitt 3); die Fälle `messung-copilot-*` rechnet dort `modellwahl::tests::faelle_messung_copilot` nach. Gebaut ist auch der
-gemeinsame Leser im Crate `rust/crates/modellwahl` (Abschnitte 1, 2, 3 für `pi` und `opencode`, 4 und der Entscheid von Abschnitt 5)
-und mit ihm Schritt 4b von „Lauf starten“ (Vertrag 1). Alle 95 Fälle laufen durch den Leser
-(`tests::the_95_cases_of_the_contract_run_through_the_reader`; alt (bis 29.11.2026): 89 Fälle, `the_89_cases_…`; davor 74 Fälle, `the_74_cases_…`): die Listen, die Wahlen und
+gemeinsame Leser im Crate `rust/crates/modellwahl` (Abschnitte 1, 2, 3 für `pi` und `opencode`, 4 und der Entscheid von Abschnitt 5 mit der Regel „tragfähig“, `modellwahl::tragfaehig`)
+und mit ihm Schritt 4b von „Lauf starten“ (Vertrag 1). Alle 100 Fälle laufen durch den Leser
+(`tests::the_100_cases_of_the_contract_run_through_the_reader`; alt (bis 30.11.2026): 95 Fälle, `the_95_cases_…`; davor 89 Fälle, `the_89_cases_…`; davor 74 Fälle, `the_74_cases_…`): die Listen, die Wahlen und
 die Wahlen der Werkbank (`modellwahl::wahl_der_werkbank`) nachgerechnet, die lokalen Messungen
 nachgerechnet, bei `messung-copilot-*` die erwartete Liste gelesen (die Rechnung ist die des Halters). Gebaut ist auch der Teil des
 Dienstes (Rückfall, Hinweis, `--worker` setzen; Abschnitt 9, Zeilen `dienst`); nicht gebaut ist dort nur „zuletzt
@@ -425,6 +425,28 @@ Grund für das Ende beim Menschen (copilot): (a) scheitert gemessen mit 400, und
 sicher mit 400 scheitert, kostet eine Chat-Anfrage; die eigene Abfrage des Halters misst dieselbe Liste ohne Chat-Anfrage. Bei `pi` und `opencode` misst der
 Leser selbst bei jedem Start (Abschnitt 3); (a) bleibt dort tragfähig.
 
+### Nachtrag: Regel „tragfähig“ im Leser (Entscheid des Orchestrators, 01.12.2026)
+
+Herkunft: Fund 3 der Prüfrunde vom 01.12.2026. Die sichtbaren Fälle erwarteten bei `copilot` in Lage 1 und 2 den Rückfall (a), die
+Tabelle oben das Ende. Es gilt die Tabelle (fail closed; der Entscheid vom 29.11.2026 zu Lage 1 bleibt bestätigt). Leser und Fälle
+folgen ihr:
+
+1. `modellwahl::entscheiden` sagt nur, ob ein Start des Menschen einen Rückfall braucht, und mit welchem Weg, Modell und Hinweis. Ein
+   `Entscheid::Rueckfall` ist noch kein Start.
+2. `modellwahl::tragfaehig(entscheid, start_modell, liste, harness, route_modell, jetzt_ms)` wendet die Regel an: (a) nach der
+   Tabelle (`modellwahl::a_tragfaehig`), nie mit einem Modell, das `auto` als eigenes Glied führt (das des Starts oder das des
+   Rückfalls); sonst (b) mit `wahl_der_werkbank` und dem Effort des Rückfalls (`modellwahl::effort_des_rueckfalls`: `ohne_effort`
+   bei `copilot` `medium`, bei `pi` und `opencode` keiner; `neutraler_effort` der neutrale Effort), nie in Lage 1; sonst
+   `Wahl::Ende` mit dem Hinweis der Lage als Grund.
+3. Nicht im Leser: die Prüfung des gewählten Starts nach Stufe 18 von Vertrag 1 und die Regel der offenen lokalen Route (Vertrag
+   `dienst`, Nachtrag 30.11.2026, Punkt 5). Beide bleiben beim Dienst; ein Fall der Art `wahl` kennt nur `grenze` als Ja oder Nein.
+4. Fälle: In `wahl-mensch-*` endet `copilot` ohne gültige Liste, in Lage 1 und ohne passenden Eintrag mit `ende`
+   (`wahl-mensch-keine-liste`, `-keine-waehlbar`, `-route-mit-modell`, `-route-mit-modell-nicht-geprueft`, `-grenze-nicht-geprueft`,
+   `-nur-auto`, neu `-zu-alt`, `-route-werkbank-ende`); mit passendem Eintrag nimmt er (b) mit `"wahl": "werkbank"`
+   (`wahl-mensch-modell`, `-effort`, `-grenze`, `-grenze-effort`, neu `-werkbank-effort`, `-route-werkbank`). Neu ist auch
+   `wahl-mensch-pi-auto`: Weg (a) trägt bei `pi`, aber nicht mit `auto`. alt: „`wahl-mensch-keine-liste`, `-keine-waehlbar`,
+   `-modell`, `-route-mit-modell` und die übrigen Fälle von `copilot` beim Menschen erwarten `rueckfall` mit Weg (a).“
+
 ## 6. Was der Einstellungs-Teil liest
 
 Die Einstellungen bieten die Wahl per Schalter an. Die Form der Ansicht legt dieser Vertrag nicht fest. Sie liest je Harness und
@@ -446,7 +468,7 @@ Vier Arten (alt: drei), je Fall `faelle/<name>.json` und `erwartet/<name>.json`:
 |---|---|---|---|
 | `messung` | copilot: `antwort` mit `status`, `form` und `modelle` wie in der Zeile des Halters; lokal: `v1_models` (die letzte Antwort auf `GET <ziel>/models`) und `api_tags` mit `status` und `koerper` | `liste` | `messung-*` (21; alt: 15) |
 | `liste` | `liste` | `gueltig`, sonst `code` `modellwahl.liste_ungueltig` | `liste-*` (18) |
-| `wahl` | `liste` (oder `null`), `jetzt_ms`, `start` mit `harness`, `modell`, `effort` (weitergegeben), `worker`, `arbeitsordner`, `route_modell` (Modell der Route oder `null`), `grenze` (ein Eintrag der Grenze passt zu Harness und Klasse) | `start`, `abbruch` mit `exit` und `code`, oder `rueckfall` mit `weg` (`ohne_effort`, `neutraler_effort`), `modell` und `hinweis` | `wahl-*` (46; alt: 41) |
+| `wahl` | `liste` (oder `null`), `jetzt_ms`, `start` mit `harness`, `modell`, `effort` (weitergegeben), `worker`, `arbeitsordner`, `route_modell` (Modell der Route oder `null`), `grenze` (ein Eintrag der Grenze passt zu Harness und Klasse) | `start`, `abbruch` mit `exit` und `code`, `rueckfall` mit `weg` (`ohne_effort`, `neutraler_effort`), `modell`, `hinweis` und nach Weg (b) `wahl` `werkbank`, oder `ende` mit `code` `modellwahl.kein_waehlbares_modell` und `grund` (der Hinweis der Lage); alt: ohne `ende` und ohne `wahl` | `wahl-*` (51; alt: 46, davor 41) |
 | `werkbankwahl` | `liste` (oder `null`), `jetzt_ms`, `harness`, `route_modell` (oder `null`), `effort` (der Effort des Rückfalls) | `ergebnis` `modell` mit `modell`, oder `ergebnis` `kein_waehlbares_modell` mit `code` `modellwahl.kein_waehlbares_modell` | `werkbankwahl-*` (10) |
 
 Dazu `glieder.json` mit den Namen der Regel „`auto` als eigenes Glied“ (Abschnitt 4, Nachtrag 2): `gesperrt` (17) und `frei` (9).
@@ -500,7 +522,7 @@ Folgen der Messung:
 | `dienst` | `--worker` setzen; Rückfall vor dem Schreiben der Startdatei entscheiden; Hinweis und „zuletzt angefragt“ in der Sitzungsliste; Frist und Antwort an den Orchestrator (Vertrag 1). Gebaut (Vertrag `dienst`, Nachtrag „Modellwahl beim Start“, Punkte 1 bis 3; `rust/crates/dienst/src/sitzung.rs`, `anfordern.rs`, `rueckfall.rs`): `--worker` setzen, der Rückfall vor dem Schreiben der Startdatei, der Hinweis im Feld `modellwahl` der Sitzungsliste, Frist und Antwort an den Orchestrator. Nicht gebaut: „zuletzt angefragt“ in der Sitzungsliste. alt: „Nicht gebaut.“ Der Leser bietet dafür `modellwahl::liste_fuer(harness, route, heim, uid, schluessel, jetzt_ms)` (alt: ohne `schluessel`) (bei `copilot` die Liste des Ziels der Route, Abschnitt 1, „Ort“), `modellwahl::lage(liste, harness, modell, effort, jetzt_ms)` und `modellwahl::entscheiden(lage, worker, modell, route_modell, grenze)` mit `Entscheid::Rueckfall { weg, modell, hinweis }`. |
 | `einstellungen` | keiner; die Grenze bleibt, wie sie ist. |
 | `halter` (Lage 1, Abschnitt 5) | eigene Abfrage `GET /models` des Ziels `copilot`, nur lesend und ohne Chat-Anfrage. Auslöser: nach der Anmeldung und immer, wenn keine gültige Liste vorliegt (keine, ungültig, `nicht_geprueft`, älter als die Höchstdauer). Das Ergebnis legt er wie jede Messung nach Abschnitt 1 ab. Ob der Dienst die Abfrage vor einem Start anstößt und wie lange er darauf wartet, legt Vertrag `halter` fest; auf eine Messung durch die CLI wartet kein Start. |
-| `dienst` (Rückfall beim Menschen, Abschnitt 5) | die Regel „tragfähig“: Tabelle für (a), Prüfung für (b), sonst Ende `modellwahl.kein_waehlbares_modell` mit dem Text „kein waehlbares Modell“, ohne Startdatei und mit dem Hinweis der Lage als Grund. Bei (b) die Startdatei mit dem gewählten Modell und dem Hinweis „Wahl der Werkbank“. Gebaut im Dienst (Vertrag `dienst`, Nachtrag „Modellwahl beim Start“, Punkt 3a; `rueckfall.rs`, `a_tragfaehig` und `werkbank_wahl`). Der Leser `modellwahl::entscheiden` und die Fälle `wahl-*` kennen heute nur den Rückfall (a) in allen vier Lagen (OPEN M13). |
+| `dienst` (Rückfall beim Menschen, Abschnitt 5) | die Regel „tragfähig“: Tabelle für (a), Prüfung für (b), sonst Ende `modellwahl.kein_waehlbares_modell` mit dem Text „kein waehlbares Modell“, ohne Startdatei und mit dem Hinweis der Lage als Grund. Bei (b) die Startdatei mit dem gewählten Modell und dem Hinweis „Wahl der Werkbank“. Gebaut im Dienst (Vertrag `dienst`, Nachtrag „Modellwahl beim Start“, Punkt 3a; `rueckfall.rs`, `a_tragfaehig` und `werkbank_wahl`). Der Leser bietet die Regel als `modellwahl::tragfaehig(entscheid, start_modell, liste, harness, route_modell, jetzt_ms)` mit `Wahl::Rueckfall { weg, modell, hinweis, werkbank }` oder `Wahl::Ende { grund }`; die Fälle `wahl-*` rechnen sie nach (Abschnitt 5, Nachtrag „Regel tragfähig im Leser“). Der Dienst hat eine eigene Umsetzung (`a_tragfaehig`, `werkbank_wahl`) und kann den Leser übernehmen; die Prüfung nach Stufe 18 und die Regel der offenen lokalen Route bleiben beim Dienst. alt: „Der Leser `modellwahl::entscheiden` und die Fälle `wahl-*` kennen heute nur den Rückfall (a) in allen vier Lagen (OPEN M13).“ |
 
 ## Entscheid des Betreibers (28.11.2026) und Entscheide des Orchestrators (28. und 29.11.2026)
 
@@ -539,9 +561,10 @@ Die Zeile „nicht geprüft“ beim Worker ist der Entscheid des Betreibers; all
   `reasoning_effort: medium` und bekam 400 `invalid_reasoning_effort`. Die Folgen stehen in Abschnitt 5 (Regel „tragfähig“).
 - **M12 (b) mit `picker_aus`.** Ob die Wahl der Werkbank auch Einträge mit `picker_aus` nimmt, entscheidet nur das Wort des
   Betreibers. Bis dahin nimmt (b) nur Einträge mit `verfuegbar` `ja`.
-- **M13 Leser und Fälle der Wahl.** `modellwahl::entscheiden` und die Fälle `wahl-*` (`bau-faelle.py`, `pruefen.py`) bilden beim
-  Menschen noch den Rückfall (a) in allen vier Lagen ab. Nach der Regel „tragfähig“ endet copilot ohne Liste und ohne Eintrag mit
-  `ja` mit `modellwahl.kein_waehlbares_modell`. Leser und Fälle sind nachzuziehen.
+- **M13 Leser und Fälle der Wahl.** Geschlossen am 01.12.2026 (Entscheid des Orchestrators, 01.12.2026; Fund 3 der Prüfrunde vom
+  01.12.2026): Der Leser bietet die Regel „tragfähig“ als `modellwahl::tragfaehig`, und die Fälle `wahl-*` (`bau-faelle.py`,
+  `pruefen.py`) bilden sie ab (Abschnitt 5, Nachtrag „Regel tragfähig im Leser“). alt: „`modellwahl::entscheiden` und die Fälle
+  `wahl-*` bilden beim Menschen noch den Rückfall (a) in allen vier Lagen ab. […] Leser und Fälle sind nachzuziehen.“
 - **M14 Ziel der Route bei mehreren Zielen.** Zu bestätigen: Hat die Route mehrere gebundene Netzziele, nimmt der Leser die eine
   Liste, die `gemessen` und frisch ist (Abschnitt 1, „Ort“). Antworten beide Modell-Hosts mit einer Liste (etwa ein Konto Business,
   das auch am Host individual 200 bekommt), gilt „nicht geprüft“. Ob das mit Konto vorkommt, ist nicht gemessen. Andere Lesart:
@@ -557,7 +580,13 @@ Die Zeile „nicht geprüft“ beim Worker ist der Entscheid des Betreibers; all
   alt: „Er nimmt ohne festes Modell den ersten Eintrag mit `ja` und schließt `auto` nicht aus; sein Test `test_modellwahl.py` rechnet die
   Fälle dieses Vertrags nach und ist mit den Fällen zu `auto` und `werkbankwahl-*` rot, bis der Läufer nachzieht.“ Der Dienst (Weg (b), `werkbank_wahl` in
   `rust/crates/dienst/src/rueckfall.rs`) ruft je Eintrag `modellwahl::lage` und schließt `auto` damit über den Leser aus;
-  `wahl_der_werkbank` kann seine eigene Schleife ersetzen.
+  `wahl_der_werkbank` kann seine eigene Schleife ersetzen. Seit dem Nachtrag „Regel tragfähig im Leser“ (01.12.2026) erwarten die
+  Fälle `wahl-mensch-*` bei `copilot` `ende` oder Weg (b) mit `"wahl": "werkbank"`. Der Läufer bildet die Regel seit dem 01.12.2026
+  nach (`rust/spec/vorfuehrung/laeufer/drehbuchlib/konfig.py`, `tragfaehig`, aufgerufen nach `entscheiden`); sein Test
+  `test_modellwahl.py` rechnet alle 100 Fälle nach, mit den Zahlen `(100, 18, 21, 10, 51, 10)`. alt: „Der Läufer bildet die Regel
+  nicht nach: Sein Test `test_modellwahl.py` (`wahl_ist`, Zeile 36, und die Zahlen `(95, 18, 21, 10, 46, 10)` in Zeile 97) ist damit
+  rot, bis `rust/spec/vorfuehrung/laeufer/drehbuchlib/konfig.py` (`entscheiden`, Zeile 559) die Regel „tragfähig“ übernimmt und die
+  Zahlen `(100, 18, 21, 10, 51, 10)` lauten (gemessen am 01.12.2026 mit `rust/gates.sh vertraege`: 15 Fälle weichen ab).“
 - **M17 copilot mit eigenem Modell-Ende (BYOK), gemessen 01.12.2026 (Probe unter Windows, copilot 1.0.117, ohne
   Konto).** copilot nimmt über `COPILOT_PROVIDER_BASE_URL` ein eigenes, OpenAI-kompatibles Modell-Ende an.
   GitHub-Anmeldung braucht es dafür nicht. Weitere Variablen laut Hilfetext von copilot: `COPILOT_PROVIDER_TYPE`

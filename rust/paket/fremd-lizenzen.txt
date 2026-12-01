@@ -1,0 +1,51 @@
+# Licence list for delivered foreign files (contract rust/spec/paket, "Gelieferte Laufzeit Bun fuer pi (Windows)", "Liste fuer gelieferte Fremddateien").
+#
+# This list is separate from rust/deny.toml. deny.toml governs the libraries that Cargo builds into the programs of Werkbank.
+# This list governs files that the package delivers unchanged and that Werkbank did not build (source forms `fremd:` and `fremd-ordner:` of
+# the positive list). The checker is `python3 -I rust/paket/bau.py fremd --rust rust` (function fremd_pruefen); an unknown licence is red.
+#
+# One line per licence: <spdx id> | <class> | <origin> | <flags> | <note>
+#   class   frei       permissive licence: allowed.
+#           schwach    weak (file-level) copyleft: LGPL-2.0, LGPL-2.1 and MPL-2.0. Allowed only for an unchanged runtime that is delivered as
+#                      a separate file (program record: unveraendert=ja, getrennt=ja, the replacement notice, the source archives; see the
+#                      checker). The sources of a weak-copyleft Rust crate stand beside the package too (one archive per crate).
+#           offen      not decided: red until the decision is made (the line says what is open). No line has this class at present.
+#           verboten   never allowed: red in every case.
+#   origin  `Entscheid des Orchestrators <dd.mm.yyyy>`  named by that decision (permissive families; LGPL-2.0, LGPL-2.1 and MPL-2.0 as
+#                      weak copyleft; never GPL or AGPL). The decision of 01.12.2026 holds until the first delivery.
+#           `vorschlag`  a proposal that no decision names yet. Review. No line has this origin at present.
+#   flags   ohne-text  the licence needs no licence text in the package (public domain); every other licence needs a text under lizenzen/bun/.
+#           nicht-crate  the licence is not allowed for a Rust crate that is linked into the program (LGPL); MPL-2.0 is allowed there.
+# An SPDX expression is read as the SPDX rules say: `A OR B` is allowed if one side is; `A AND B` only if both are; `A WITH E` is one
+# entry (the whole string stands in this list). A licence that is not in this list is red; GPL, AGPL and LGPL-3.0 are red even
+# when they are missing here (the checker names them `verboten`). Ids are compared in lower case.
+#
+MIT | frei | Entscheid des Orchestrators 01.12.2026 | | MIT licence
+Apache-2.0 | frei | Entscheid des Orchestrators 01.12.2026 | | Apache licence 2.0
+Apache-2.0 WITH LLVM-exception | frei | Entscheid des Orchestrators 01.12.2026 | | named by the decision (LLVM libc++abi fallback of Bun)
+BSD-2-Clause | frei | Entscheid des Orchestrators 01.12.2026 | | BSD 2-clause
+BSD-3-Clause | frei | Entscheid des Orchestrators 01.12.2026 | | BSD 3-clause
+ISC | frei | Entscheid des Orchestrators 01.12.2026 | | ISC licence
+Zlib | frei | Entscheid des Orchestrators 01.12.2026 | | zlib licence
+Unicode-3.0 | frei | Entscheid des Orchestrators 01.12.2026 | | Unicode licence v3 (ICU 78)
+ICU | frei | Entscheid des Orchestrators 01.12.2026 | | ICU licence of ICU 1.8.1 to 57.1 (a section of the ICU licence file)
+IJG | frei | Entscheid des Orchestrators 01.12.2026 | | Independent JPEG Group licence (libjpeg-turbo)
+MIT-0 | frei | Entscheid des Orchestrators 01.12.2026 | | MIT No Attribution
+Unlicense | frei | Entscheid des Orchestrators 01.12.2026 | | Unlicense (public domain dedication)
+CC0-1.0 | frei | Entscheid des Orchestrators 01.12.2026 | | public domain dedication
+BlueOak-1.0.0 | frei | Entscheid des Orchestrators 01.12.2026 | | Blue Oak Model Licence 1.0.0 (minimatch in the bundle of pi)
+LicenseRef-ipadic | frei | Entscheid des Orchestrators 01.12.2026 | | NAIST ipadic licence (a section of the ICU licence file, cjdict); permissive, custom text
+LicenseRef-public-domain | frei | Entscheid des Orchestrators 01.12.2026 | ohne-text | public domain (SQLite, tz database, one libarchive file)
+LGPL-2.0-only | schwach | Entscheid des Orchestrators 01.12.2026 | nicht-crate | only for an unchanged runtime delivered as a separate file
+LGPL-2.0-or-later | schwach | Entscheid des Orchestrators 01.12.2026 | nicht-crate | only for an unchanged runtime delivered as a separate file (JavaScriptCore, WebCore)
+LGPL-2.1-only | schwach | Entscheid des Orchestrators 01.12.2026 | nicht-crate | only for an unchanged runtime delivered as a separate file
+LGPL-2.1-or-later | schwach | Entscheid des Orchestrators 01.12.2026 | nicht-crate | only for an unchanged runtime delivered as a separate file (tinycc)
+MPL-2.0 | schwach | Entscheid des Orchestrators 01.12.2026 | | file-level copyleft, same conditions as LGPL-2.x: unchanged and separate, licence text in the package, source archives beside the MSI (certdata.txt of NSS; the crates cssparser, cssparser-macros, dtoa-short and selectors of lol-html); no file of it is changed
+GPL-2.0-only | verboten | Entscheid des Orchestrators 01.12.2026 | | never GPL
+GPL-2.0-or-later | verboten | Entscheid des Orchestrators 01.12.2026 | | never GPL
+GPL-3.0-only | verboten | Entscheid des Orchestrators 01.12.2026 | | never GPL
+GPL-3.0-or-later | verboten | Entscheid des Orchestrators 01.12.2026 | | never GPL
+AGPL-3.0-only | verboten | Entscheid des Orchestrators 01.12.2026 | | never AGPL
+AGPL-3.0-or-later | verboten | Entscheid des Orchestrators 01.12.2026 | | never AGPL
+LGPL-3.0-only | verboten | Entscheid des Orchestrators 01.12.2026 | | the decision allows LGPL-2.0 and LGPL-2.1 only
+LGPL-3.0-or-later | verboten | Entscheid des Orchestrators 01.12.2026 | | the decision allows LGPL-2.0 and LGPL-2.1 only

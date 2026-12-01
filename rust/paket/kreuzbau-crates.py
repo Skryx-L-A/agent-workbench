@@ -6,7 +6,9 @@
 Reads `rust/paket/<platform>/lieferumfang.txt` and prints one crate per line, sorted: the crates of the `bin:<crate>:<program>`
 sources and every workspace crate they depend on for the target of the platform (`cargo metadata --offline --locked
 --filter-platform <target>`). A crate that only a dev-dependency needs is not part of it, as the package never holds it. The gate
-runs `cargo clippy --target <target> -p <crate> ...` for every line; the list has one source, the positive list.
+runs `cargo clippy --target <target> -p <crate> ...` for every line; the list has one source, the positive list. A source
+`fremd:<name>:<version>:<sha256>` (a delivered foreign file such as the runtime Bun) or `fremd-ordner:<name>:<version>:<sha256>` (a delivered
+foreign folder such as the bundle of pi) adds no crate; only its form is checked.
 
 The gate is red on every exit code other than 0 and on an empty output. Nothing goes to standard output unless the exit code is 0.
 Exit codes: 0 done; 64 usage; 65 the list is missing, empty, malformed, or names a crate or a program the workspace does not have;
@@ -22,6 +24,9 @@ RUST = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ZIELE = {"windows-x64": "x86_64-pc-windows-gnu"}
 QUELLE_BIN = re.compile(r"^bin:([a-z0-9][a-z0-9_-]*):([a-z0-9][a-z0-9_-]*)$")
 QUELLE_ANDERE = re.compile(r"^(datei:[A-Za-z0-9._/-]+|erzeugt:sbom)$")
+# a delivered foreign file (contract rust/spec/paket, "Gelieferte Laufzeit Bun fuer pi (Windows)"): name, version and the sha256 of
+# the file as it is delivered. It is no crate, so the reader skips it; its form is still checked.
+QUELLE_FREMD = re.compile(r"^fremd(-ordner)?:[a-z0-9][a-z0-9._-]{0,63}:[0-9A-Za-z.+-]{1,64}:[0-9a-f]{64}$")
 
 
 class Abbruch(Exception):
@@ -50,7 +55,7 @@ def quellen_lesen(pfad):
         m = QUELLE_BIN.match(quelle)
         if m:
             bins.append((m.group(1), m.group(2)))
-        elif not QUELLE_ANDERE.match(quelle):
+        elif not (QUELLE_ANDERE.match(quelle) or QUELLE_FREMD.match(quelle)):
             raise Abbruch(65, f"Zeile {nr} hat eine Quelle ohne bekannte Form: {quelle}")
     if not bins:
         raise Abbruch(65, "Lieferumfang nennt kein Programm mit der Quelle bin:")
