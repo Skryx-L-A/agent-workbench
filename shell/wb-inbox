@@ -359,6 +359,15 @@ Wecken in der Datei-Inbox, weil die Wache keinen Claude-Ahnen hat. Die Regel ist
     <heim>/.local/state/wb-inbox/wache/<guard-pid>.json (Ordner 0700, Datei 0600, atomar) traegt
     Wache-PID und -Startzeit, sessionId, pid und procStart der Sitzung und die Klasse. Ein Aufruf aus
     einer anderen Sitzung (Worker, Mensch, Shell ohne Claude-Ahnin) notiert nichts.
+  * SELBST NOTIEREN (01.12.2026, task): wb-code startet die Wache, BEVOR Claude laeuft,
+    und die Wache ueberlebt einen Neustart der Sitzung im selben Pane. Dann rief kein `--ensure` aus der
+    neuen Sitzung, die Notiz fehlte, und Meldungen der Wache weckten nicht (gemessen 01.12. fuer %4, %2,
+    %5). Deshalb notiert `wache-notieren <pane> <guard-pid>` auch, wenn <guard-pid> selbst ein Ahne des
+    Aufrufs ist und context-guard mit `--auto` und <pane> als letztem Argument ausfuehrt (die Wache
+    selbst, nie ein Argument). Notiert wird dann die Sitzung, die JETZT in <pane> laeuft: Register mit
+    lebender pid unter dem Pane (sitzung_zu_pane, Ahnenreihe) und procStart gleich dem Prozess; ihr
+    Modus gemessen wie oben. Ohne lebende Sitzung im Pane notiert es nichts. Die Notiz traegt
+    "quelle": "wache" (sonst "ensure").
   * BEZEUGEN: Fuer `--wache-mahnung` mit context-guard als Ahnen, ohne Claude-Absender, bezeugt `sende`
     die Klasse nur, wenn ein ausfuehrender context-guard-Ahne genau die Wache der Notiz ist (PID UND
     Startzeit gleich), der Empfaenger genau die notierte Sitzung ist (sessionId, pid und procStart
@@ -372,7 +381,9 @@ Wecken in der Datei-Inbox, weil die Wache keinen Claude-Ahnen hat. Die Regel ist
 Eine Behauptung zaehlt nie: kein Argument und keine Variable nennt sessionId oder Modus, und
 `--tafel-halter` wirkt seit 28.10. nur fuer die Tafel (so stand es schon oben), nicht fuer die Wache.
 Ein fremder Prozess, auch ein zweiter context-guard, ist nicht die notierte Wache und wird nicht
-bezeugt. GRENZE wie bei HERKUNFT: Code unter derselben Benutzerkennung kann die Notiz selbst
+bezeugt. Ein zweiter context-guard mit `--auto <pane>` kann sich seit dem Selbst-Notieren eine eigene
+Notiz anlegen; er fuehrt dann denselben Wachencode aus, und die Bezeugung misst weiter den Modus der
+Empfaengerin (GRENZE wie unten). GRENZE wie bei HERKUNFT: Code unter derselben Benutzerkennung kann die Notiz selbst
 schreiben; er kann damit hoechstens der notierten Wache den eigenen Modus der Empfaengerin bezeugen.
 
 WAS DIESES WERKZEUG NICHT TUT: Es BEWEIST die Zustellung nicht. Der Socket
@@ -1094,23 +1105,52 @@ def wache_bezeugung(d, empf):
     return "datei", "kein Claude-Absender und keine Wache-Notiz"
 
 
+def _aus_der_wache_selbst(pane, gpid):
+    """Ist gpid selbst ein Ahne dieses Aufrufs UND die laufende Wache von `pane` (Abschnitt
+    WACHE-NOTIZ, SELBST NOTIEREN)? Gemessen an der Elternkette, nie an einem Argument."""
+    return any(pid == gpid and _fuehrt_aus(b, "context-guard") for pid, b in aufrufer_ahnen()) \
+        and _ist_wache_fuer(gpid, pane)
+
+
 def cmd_wache_notieren(pane, gpid):
     """Notiert fuer die Wache gpid sessionId und gemessenen Modus der Claude-Sitzung in `pane` --
-    nur aus `context-guard --ensure` heraus, das in genau dieser Sitzung laeuft."""
+    aus `context-guard --ensure` heraus, das in genau dieser Sitzung laeuft, oder aus der Wache
+    gpid selbst fuer die Sitzung, die JETZT lebend in `pane` laeuft (01.12.2026)."""
     if not re.fullmatch(r"%[0-9]+", pane):
         fehler("wache-notieren: Pane '%s' ist keine Pane-ID." % pane)
         return 2
-    if not any(_fuehrt_aus(b, "context-guard") and "--ensure" in b.split() for _p, b in aufrufer_ahnen()):
-        fehler("wache-notieren: nur aus 'context-guard --ensure' (kein solcher Ahne) -- nichts notiert.")
-        return 1
-    s = absender_sitzung()
-    if not s:
-        fehler("wache-notieren: keine Claude-Sitzung unter den Ahnen -- nichts notiert.")
-        return 1
-    d = sitzung_zu_pane(pane)
-    if not d or d.get("pid") != s.get("pid") or d.get("sessionId") != s.get("sessionId"):
-        fehler("wache-notieren: die aufrufende Claude-Sitzung ist nicht die Sitzung in %s -- nichts notiert." % pane)
-        return 1
+    quelle = "ensure"
+    if _aus_der_wache_selbst(pane, gpid):
+        # SELBST NOTIEREN (task): die Wache startet vor Claude (wb-code) und ueberlebt einen
+        # Neustart der Sitzung; kein --ensure laeuft dann in der neuen Sitzung. Die Sitzung ist die des
+        # Panes (Register mit lebender pid, Ahnenreihe unter dem Pane) mit passendem procStart.
+        quelle = "wache"
+        s = sitzung_zu_pane(pane)
+        eigene = os.path.join(_wache_ordner(), "%d.json" % gpid)
+        alt = _wache_notiz_lesen(eigene)
+        if alt is not None and not _wache_notiz_lebt(alt, gpid):
+            _wache_notiz_weg(eigene)    # die notierte Sitzung ist beendet: keine Notiz fuer einen toten Prozess
+        if not s:
+            fehler("wache-notieren: keine lebende Claude-Sitzung in %s -- nichts notiert." % pane)
+            return 1
+        start = s.get("procStart")
+        if not isinstance(start, str) or " ".join(start.split()) != _prozessstart_utc(s["pid"]):
+            fehler("wache-notieren: Register der Sitzung in %s passt nicht zum Prozess (procStart) -- nichts notiert."
+                   % pane)
+            return 1
+    else:
+        if not any(_fuehrt_aus(b, "context-guard") and "--ensure" in b.split() for _p, b in aufrufer_ahnen()):
+            fehler("wache-notieren: nur aus 'context-guard --ensure' oder aus der Wache selbst (kein solcher Ahne)"
+                   " -- nichts notiert.")
+            return 1
+        s = absender_sitzung()
+        if not s:
+            fehler("wache-notieren: keine Claude-Sitzung unter den Ahnen -- nichts notiert.")
+            return 1
+        d = sitzung_zu_pane(pane)
+        if not d or d.get("pid") != s.get("pid") or d.get("sessionId") != s.get("sessionId"):
+            fehler("wache-notieren: die aufrufende Claude-Sitzung ist nicht die Sitzung in %s -- nichts notiert." % pane)
+            return 1
     klasse = sitzung_modus(s)
     if klasse not in ("bypass", "prompting"):
         fehler("wache-notieren: Rechtemodus der Sitzung nicht messbar -- nichts notiert.")
@@ -1140,7 +1180,8 @@ def cmd_wache_notieren(pane, gpid):
             _wache_notiz_weg(alt)
     notiz = {"version": 1, "guard_pid": gpid, "guard_start": gstart, "pane": pane,
              "session_id": s["sessionId"], "session_pid": s["pid"],
-             "session_start": _prozessstart_utc(s["pid"]), "klasse": klasse, "zeit": jetzt_iso()}
+             "session_start": _prozessstart_utc(s["pid"]), "klasse": klasse, "zeit": jetzt_iso(),
+             "quelle": quelle}
     ziel = os.path.join(ordner, "%d.json" % gpid)
     tmp = os.path.join(ordner, ".%d.%d.tmp" % (gpid, os.getpid()))
     try:
@@ -1152,8 +1193,9 @@ def cmd_wache_notieren(pane, gpid):
         _wache_notiz_weg(tmp)
         fehler("wache-notieren: Schreiben fehlgeschlagen: %s" % e)
         return 1
-    sys.stdout.write("wache-notiz: Wache %d bewacht Sitzung '%s' (pid %d) in %s, Modus %s: %s\n" % (
-        gpid, s.get("name", "?"), s["pid"], pane, klasse, ziel))
+    sys.stdout.write("wache-notiz: Wache %d bewacht Sitzung '%s' (pid %d) in %s, Modus %s, notiert von %s: %s\n" % (
+        gpid, s.get("name", "?"), s["pid"], pane, klasse,
+        "der Wache selbst" if quelle == "wache" else "--ensure aus der Sitzung", ziel))
     return 0
 
 

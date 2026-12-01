@@ -2857,6 +2857,59 @@ inbox_fehlschlag() {   # <pane> <schluessel> <text> -- einmal je Pane und Ursach
 # Rueckfall entfallen (27.10.2026). Ein Worker ohne Inbox-Weg bekommt seine KONTEXT-WARNUNG
 # nicht; der Mensch sieht das in der Statuszeile und im Protokoll, nicht in einer Eingabezeile.
 
+# WACHE-NOTIZ DURCH DIE WACHE SELBST (01.12.2026, task). Gemessen am 01.12.: wb-code startet die
+# Wache mit `--ensure` aus einer Shell, BEVOR Claude im Pane laeuft (keine Claude-Ahnin, nichts notiert), und
+# nach einem Neustart der Sitzung im selben Pane (neue Claude-pid) ruft niemand `--ensure` aus der neuen
+# Sitzung; nur pi-worker tut das, und nur bei einem Spawn. Fuer %4, %2 und %5 fehlte die Notiz deshalb, und
+# die Kompaktierungsanforderung von wb-konto (13:49) weckte %4 nicht. Seitdem pflegt die Wache ihre Notiz:
+# einmal je Poll prueft sie, ob <heim>/.local/state/wb-inbox/wache/<eigene PID>.json eine lebende Sitzung
+# nennt; fehlt die Notiz oder ist ihre Sitzung tot, ruft sie `wb-inbox wache-notieren <ORCH> <eigene PID>`.
+# wb-inbox misst selbst, dass der Aufruf von genau dieser Wache kommt und welche Sitzung lebend im Pane
+# laeuft (Abschnitt WACHE-NOTIZ, SELBST NOTIEREN); ohne lebende Sitzung notiert es nichts. Scheitert es,
+# fragt die Wache hoechstens alle WACHE_NOTIZ_WIEDERHOLUNG Polls erneut und protokolliert nur eine neue
+# Ursache. Vor dem Rueckfall eines Weckrufs an den Orchestrator in die Datei-Inbox notiert sie einmal sofort
+# neu (etwa nach /clear: dieselbe pid, eine andere Sitzung; wb-inbox hat die alte Notiz dann verworfen).
+# Nur im Orchestrator-Modus: im Worker-Modus gehen keine Meldungen an den Anker.
+WACHE_NOTIZ_DIR="$HOME/.local/state/wb-inbox/wache"
+WACHE_NOTIZ_WIEDERHOLUNG="${WACHE_NOTIZ_WIEDERHOLUNG:-5}"
+_WN_LETZT_POLL=""
+_WN_LETZT_AUSGABE=""
+
+wache_notiz_gueltig() {   # -> 0, wenn die eigene Notiz existiert und ihre Sitzung lebt
+    local n="$WACHE_NOTIZ_DIR/$$.json" spid
+    [[ -f "$n" && ! -L "$n" ]] || return 1
+    spid="$(sed -n 's/.*"session_pid": *\([0-9][0-9]*\).*/\1/p' "$n" 2>/dev/null | head -1)"
+    [[ -n "$spid" ]] && kill -0 "$spid" 2>/dev/null
+}
+
+wache_notiz_pflegen() {   # [jetzt] -> 0 Notiz gueltig oder neu notiert, 1 nicht notiert
+    local out rc kurz
+    (( WORKERS_ONLY )) && return 1
+    [[ -x "$INBOX_BIN" ]] || return 1
+    case "$ORCH" in %[0-9]*) ;; *) return 1 ;; esac
+    wache_notiz_gueltig && return 0
+    if [[ "${1:-}" != jetzt && -n "$_WN_LETZT_POLL" ]] \
+       && (( ${POLL_NR:-0} - _WN_LETZT_POLL < WACHE_NOTIZ_WIEDERHOLUNG )); then
+        return 1
+    fi
+    _WN_LETZT_POLL="${POLL_NR:-0}"
+    # Dieselbe Schranke wie jede Zustellung (INBOX_FRIST): ein haengendes wb-inbox haelt die Schleife nicht laenger auf.
+    out="$(mit_frist "$INBOX_FRIST" "$INBOX_BIN" wache-notieren "$ORCH" "$$" 2>&1 </dev/null)"; rc=$?
+    kurz="$(printf '%s' "$out" | head -c 300 | tr '\n' ' ')"
+    if (( rc == 0 )); then
+        # Der Takt gilt nur nach einem Fehlschlag: nach einem Neustart notiert der naechste Poll sofort.
+        _WN_LETZT_POLL=""; _WN_LETZT_AUSGABE=""
+        echo "$(date +%H:%M) context-guard: Wache-Notiz fuer $ORCH angelegt: $kurz" >&2
+        return 0
+    fi
+    # Nur eine neue Ursache protokollieren (Pane ohne Claude-Sitzung, anderer Harness, ...).
+    if [[ "$kurz" != "$_WN_LETZT_AUSGABE" ]]; then
+        _WN_LETZT_AUSGABE="$kurz"
+        echo "$(date +%H:%M) context-guard: Wache-Notiz fuer $ORCH nicht angelegt (Exit $rc): $kurz" >&2
+    fi
+    return 1
+}
+
 _inbox_senden() {   # <pane> <textdatei> [--nur-weckend] -> rc von wb-inbox; Ausgabe in _INBOX_OUT
     _INBOX_OUT="$(mit_frist "$INBOX_FRIST" "$INBOX_BIN" --wache-mahnung ${3:+"$3"} sende "$1" "$2" 2>&1 </dev/null)"
 }
@@ -2883,6 +2936,10 @@ inbox_zustellen() {   # <pane> <text> [wecken=0] -> 0 zugestellt | 1 nicht zuges
     # andere Aufrufer aus dem Guard senden ohne die Option, genau wie auf main.
     if (( wecken )); then
         _inbox_senden "$pane" "$tmp" --nur-weckend; rc=$?
+        if (( rc == 8 )) && [[ "$pane" == "$ORCH" ]] && wache_notiz_pflegen jetzt; then
+            # Die Notiz fehlte oder war verfallen (Neustart, /clear): neu notiert, einmal erneut weckend.
+            _inbox_senden "$pane" "$tmp" --nur-weckend; rc=$?
+        fi
         if (( rc == 8 )); then
             # Kein weckender Weg (Claude ohne bezeugbaren Modus): die Datei-Inbox ohne Wecken.
             _inbox_senden "$pane" "$tmp"; rc=$?
@@ -4352,6 +4409,7 @@ while true; do
     guard_meldet_status_lesen
     POLL_NR=$(( POLL_NR + 1 ))
     pane_pids_merken
+    wache_notiz_pflegen || true
     # Blindheit ist ein ZUSTAND, kein Ereignis. Der Merker wird deshalb regelmaessig
     # geleert, damit ein Pane, der unbeobachtet BLEIBT, das auch weiterhin sagt. Ohne
     # das steht die Meldung einmal im Protokoll und danach sieht Stundenlanges
