@@ -1062,6 +1062,31 @@ Höchstzahl neu geholt.
     Hörer die Platzhalteradresse nicht binden kann, ruht bis zu dieser Messung (Entscheid des Orchestrators, 01.12.2026;
     OPEN 18).
 
+## Nachtrag 01.12.2026: Eigene Einträge mit einem Leser (`winsys`)
+
+Herkunft: Entscheid des Orchestrators, 01.12.2026, Halter-Vertrag OPEN 30 (Lese-ACE der Modellliste je Konto). Gebaut in
+`rust/crates/winsys/src/leser.rs` (reine Teile) und im Teil von `winsys` für Windows; der Halter nutzt die Funktionen für
+`modellwahl\<SID>\` (Halter-Vertrag, Abschnitt 2.2a, „Rechte der Modellliste“).
+
+1. **Anlegen.** `winsys::eigen_anlegen_mit_leser(pfad, art, leser)` legt eine Datei oder einen Ordner neu an, nie über einen
+   vorhandenen Eintrag. Der Besitzer ist die eigene SID. Die Liste ist geschützt und hat genau diese Einträge: beim Ordner
+   `(A;OICI;FA;;;eigen)(A;;0x1200a9;;;leser)(A;OIIO;FR;;;leser)`, bei der Datei `(A;;FA;;;eigen)(A;;FR;;;leser)`. Der Leser bekommt am
+   Ordner Auflisten, Durchqueren, Attribute, Lesen der Liste und `SYNCHRONIZE` und vererbt nur an Dateien Lesen. Die Beschreibung geht
+   dem Anlegen selbst mit. Danach wird die Liste am Griff zurückgelesen; weicht sie Byte für Byte ab, wird der Eintrag über den Griff
+   entfernt, und es folgt `Zurueckgelesen`. Ist `leser` die eigene SID, folgt `Form`, bevor etwas angelegt wird.
+2. **Öffnen.** `winsys::eigen_oeffnen_mit_leser(pfad, art, mit_inhalt, leser)` öffnet ohne Reparse-Punkt und verlangt dieselbe Liste
+   genau; sonst folgt `Offen` (bei fremdem Besitzer `Fremd`).
+3. **Urteil der Leser.** `winsys::leser_urteil(bytes, besitzer, leser, art)` ist rein und urteilt über eine gelesene Beschreibung nach
+   Halter-Vertrag 2.2a, „Rechte der Modellliste“: Besitzer ist die Dienst-SID, die Liste ist geschützt, kein Eintrag ist vererbt, und
+   der Leser hat kein Recht zu schreiben, anzulegen, zu löschen, die Liste oder den Besitzer zu ändern, auch nicht nur vererbt.
+4. **Grenze: Weg zur Liste.** Die Person erreicht `modellwahl\<SID>\` nur über den vollen Pfad durch `modellwahl\` und `halter\`, die
+   ihr kein Recht geben. Das hängt an `SeChangeNotifyPrivilege` („Bypass traverse checking“, Vorgabe für Everyone). Fehlt das Recht
+   auf einer Maschine, liest die Person ihre Liste nicht; das ist fail closed, kein Leck.
+5. **`unsafe`.** Zwei neue Stellen, beide in `rust/crates/winsys/src/sys/windows.rs`: `CreateFileW` mit `CREATE_NEW` und
+   `CreateDirectoryW`, je mit der Beschreibung.
+6. **Außentest.** VM-Block: die Tests `tests_leser` im Teil von `winsys` für Windows, dazu ein Lese- und Schreibversuch der Person
+   und ein Leseversuch einer zweiten Person.
+
 ## Sicherheitszusagen (Eigenschaften)
 
 Jede Eigenschaft hat einen Außentest `vm-w<n>-fall` und eine Gegenprobe `vm-w<n>-gegenprobe`. Die Gegenprobe baut die
@@ -1220,7 +1245,12 @@ Arbeitsordners.
 5. **Unverändert.** Stufe 11 der Einschlussdatei prüft weiter nur Profilordner, Windows-Ordner und `Program Files`. Die neue Regel
    gilt für den Arbeitsordner in Schritt 6b, nicht für Projektwurzeln und Programmordner. Durch „darüber“ sind als Arbeitsordner
    zusätzlich `AppData`, `AppData\Local` und `C:\ProgramData` gesperrt; Profil und Laufwerkswurzel sperrte die Einschlussdatei schon.
-6. **Bau.** Die Prüfung gehört in `lauf`, Schritt 6b, mit den Wurzeln aus `winsys`. Sie ist noch nicht gebaut.
+6. **Bau.** Die Prüfung gehört in `lauf`, Schritt 6b, mit den Wurzeln aus `winsys`. Stand des Baus (01.12.2026): Der Baustein
+   steht in `rust/crates/lauf/src/datenordner.rs`. Der reine Teil (`lage`, `pruefen`) vergleicht gleich, darunter und darüber mit
+   der Regel der Schreibung des Aufrufers und läuft auf jedem System; seine Tests lesen die zwölf Fälle unten. Der Systemteil
+   (`datenordner`, nur unter Windows) nimmt die Wurzeln aus `winsys::lokale_appdaten` und `winsys::programmdaten`, öffnet sie und
+   nimmt den Endpfad vom Griff. Der Aufruf in Schritt 6b fehlt noch: `lauf` endet unter Windows nach Schritt 1, und `winsys` bietet
+   `CompareStringOrdinal` noch nicht öffentlich an. alt: „Sie ist noch nicht gebaut.“
 7. **Fälle** (Form `aufruf`, erst mit dem Bau prüfbar; Erzeuger `bau-faelle.py`): `aufruf-ordner-gleich-daten-lokal`,
    `aufruf-ordner-unter-daten-lokal`, `aufruf-ordner-gleich-daten-programmdaten` und `aufruf-ordner-unter-daten-programmdaten`
    erwarten 69 mit dem Grund `einschluss.pfad_geschuetzt`. Je eine Gegenprobe mit dem Geschwisterordner `agent-workbench2`

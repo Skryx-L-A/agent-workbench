@@ -100,3 +100,6 @@ workspace = true
 
 [target.'cfg(windows)'.dependencies]
 dllsuche = { path = "../dllsuche" }
+# winsys (path, crate of the workspace; no new package): step 6b takes the roots of the data folders of the workbench
+#   (SHGetKnownFolderPath) and the final path of an open handle from there (`src/datenordner.rs`).
+winsys = { path = "../winsys" }

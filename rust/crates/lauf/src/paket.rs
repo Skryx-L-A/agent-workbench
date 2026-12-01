@@ -103,10 +103,14 @@ pub fn architektur(maschine: &str, glibc: bool) -> Option<&'static str> {
     }
 }
 
-/// The architecture of this build.
+/// The architecture of this build. glibc means Linux with `target_env = "gnu"`; a Windows build (msvc or gnu) and any other
+/// system have no platform package of this form and give `None`.
 #[must_use]
 pub fn eigene_architektur() -> Option<&'static str> {
-    architektur(std::env::consts::ARCH, cfg!(target_env = "gnu"))
+    architektur(
+        std::env::consts::ARCH,
+        cfg!(all(target_os = "linux", target_env = "gnu")),
+    )
 }
 
 /// The two places of the platform package, in the order of the resolution of Node from the folder `a` of the main

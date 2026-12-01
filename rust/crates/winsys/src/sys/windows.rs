@@ -52,11 +52,11 @@ use windows_sys::Win32::Storage::FileSystem::{
     CREATE_NEW, CreateDirectoryW, CreateFileW, DELETE, FILE_ATTRIBUTE_NORMAL,
     FILE_ATTRIBUTE_TAG_INFO, FILE_DISPOSITION_INFO, FILE_FLAG_BACKUP_SEMANTICS,
     FILE_FLAG_OPEN_REPARSE_POINT, FILE_FLAG_OVERLAPPED, FILE_GENERIC_READ, FILE_LIST_DIRECTORY,
-    FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TYPE_DISK,
-    FileAttributeTagInfo, FileDispositionInfo, GetFileInformationByHandleEx, GetFileType,
-    GetFinalPathNameByHandleW, OPEN_EXISTING, READ_CONTROL, ReadFile, SECURITY_IDENTIFICATION,
-    SECURITY_SQOS_PRESENT, SYNCHRONIZE, SetFileInformationByHandle, VOLUME_NAME_DOS, WRITE_DAC,
-    WriteFile,
+    FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ,
+    FILE_SHARE_WRITE, FILE_TYPE_DISK, FileAttributeTagInfo, FileDispositionInfo,
+    GetFileInformationByHandleEx, GetFileType, GetFinalPathNameByHandleW, OPEN_EXISTING,
+    READ_CONTROL, ReadFile, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT, SYNCHRONIZE,
+    SetFileInformationByHandle, VOLUME_NAME_DOS, WRITE_DAC, WriteFile,
 };
 use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
@@ -94,7 +94,7 @@ use crate::freigabe::{self, Freigabe};
 use crate::kernabbild::{self, Kernabbildfehler};
 use crate::liste::{self, Art, Sicherheit};
 use crate::{Fehler, Sid};
-use crate::{job, leser, name, pfad, sperre, zeile, zeit};
+use crate::{fremd, job, leser, name, pfad, sperre, zeile, zeit};
 
 // ---- Handles, errors, text ----------------------------------------------------------------------------------------------
 
@@ -1875,6 +1875,35 @@ pub(crate) fn eigen_oeffnen_mit_leser(
         Err(Fehler::Zurueckgelesen) => Err(Fehler::Offen),
         Err(e) => Err(e),
     }
+}
+
+// ---- The reader of an entry of a service (holder contract, section 2.2a, "Rechte der Modellliste"; OPEN 30) -----------------------
+
+pub(crate) fn fremd_oeffnen(pfad: &Path, art: Art, besitzer: &Sid) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    let eigen = eigene_sid()?;
+    let lesen = if art == Art::Datei {
+        FILE_GENERIC_READ
+    } else {
+        0
+    };
+    // no reparse point at the name; reading and deletion shared, so the service may rename a new list over this name
+    let datei = OpenOptions::new()
+        .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES | SYNCHRONIZE | lesen)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_DELETE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .security_qos_flags(SECURITY_IDENTIFICATION)
+        .open(pfad)
+        .map_err(|e| io(&e))?;
+    let (attribute, platte) = art_lesen(&datei)?;
+    let s = sicherheit(roh(&datei), SE_FILE_OBJECT)?;
+    fremd::pruefen(attribute, platte, &s, besitzer, &eigen, art)?;
+    Ok(datei)
+}
+
+pub(crate) fn fremd_lesen(pfad: &Path, besitzer: &Sid, hoechstens: u64) -> Result<Vec<u8>, Fehler> {
+    let datei = fremd_oeffnen(pfad, Art::Datei, besitzer)?;
+    fremd::begrenzt(datei, hoechstens, io)
 }
 
 // ---- Part D: the sign-in under Windows (contract 9, section 3d) ---------------------------------------------------------------
@@ -4001,6 +4030,94 @@ mod tests_leser {
         assert!(st.success(), "mklink /J");
         assert_eq!(
             eigen_oeffnen_mit_leser(&link, Art::Ordner, false, &leser).err(),
+            Some(Fehler::Umgelenkt)
+        );
+        let _ = std::fs::remove_dir(&link);
+        let _ = std::fs::remove_dir_all(&basis);
+    }
+}
+
+// ---- Tests of the reader of an entry of a service (Windows only; they run in the Windows VM) -------------------------------------
+
+#[cfg(test)]
+mod tests_fremd {
+    use super::tests::ordner;
+    use super::*;
+
+    /// A service of the tests: the form of `NT SERVICE\...`, owner of no entry on the machine.
+    fn dienst_sid() -> Sid {
+        Sid::aus_text("S-1-5-80-1-2-3-4-5").expect("form")
+    }
+
+    /// A reader of the tests: a user SID of no account on the machine.
+    fn leser_sid() -> Sid {
+        Sid::aus_text("S-1-5-21-1000-1000-1000-1001").expect("form")
+    }
+
+    /// With one account the reader never passes: an entry the test user made (even with a reader) has the test user as owner, so
+    /// the reader refuses it as `Fremd` for every service, and the own SID as service is `Fremd` too. Counter probes: a missing entry,
+    /// a folder in place of a file, a file in place of a folder, a junction in place of the folder.
+    /// That a real second account passes, reads and cannot write is a test with an account (holder contract, section 2.2a).
+    #[test]
+    fn fremd_oeffnen_gegenproben() {
+        let basis = ordner();
+        let dienst = dienst_sid();
+        let eigen = eigene_sid().expect("own SID");
+        let mw = basis.join("modellwahl");
+        drop(
+            eigen_anlegen_mit_leser(&mw, Art::Ordner, &leser_sid()).expect("folder with a reader"),
+        );
+        let datei = mw.join("copilot-z.json");
+        {
+            let mut d = eigen_anlegen_mit_leser(&datei, Art::Datei, &leser_sid()).expect("file");
+            std::io::Write::write_all(&mut d, b"{}").expect("write");
+        }
+        // the owner is the test user, not the service
+        assert_eq!(
+            fremd_oeffnen(&mw, Art::Ordner, &dienst).err(),
+            Some(Fehler::Fremd)
+        );
+        assert_eq!(
+            fremd_oeffnen(&datei, Art::Datei, &dienst).err(),
+            Some(Fehler::Fremd)
+        );
+        assert_eq!(fremd_lesen(&datei, &dienst, 1024), Err(Fehler::Fremd));
+        // the own SID as service: the reader equals the owner
+        assert_eq!(
+            fremd_oeffnen(&mw, Art::Ordner, &eigen).err(),
+            Some(Fehler::Fremd)
+        );
+        assert_eq!(fremd_lesen(&datei, &eigen, 1024), Err(Fehler::Fremd));
+        // an own folder of the test without a reader
+        assert_eq!(
+            fremd_oeffnen(&basis, Art::Ordner, &dienst).err(),
+            Some(Fehler::Fremd)
+        );
+        // missing, art
+        assert_eq!(
+            fremd_oeffnen(&mw.join("fehlt.json"), Art::Datei, &dienst).err(),
+            Some(Fehler::Fehlt)
+        );
+        assert_eq!(
+            fremd_oeffnen(&mw, Art::Datei, &dienst).err(),
+            Some(Fehler::Art)
+        );
+        assert_eq!(fremd_lesen(&mw, &dienst, 1024), Err(Fehler::Art));
+        assert_eq!(
+            fremd_oeffnen(&datei, Art::Ordner, &dienst).err(),
+            Some(Fehler::Art)
+        );
+        // a junction in place of the folder is not followed
+        let link = basis.join("link");
+        let st = Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&link)
+            .arg(&mw)
+            .status()
+            .expect("mklink");
+        assert!(st.success(), "mklink /J");
+        assert_eq!(
+            fremd_oeffnen(&link, Art::Ordner, &dienst).err(),
             Some(Fehler::Umgelenkt)
         );
         let _ = std::fs::remove_dir(&link);

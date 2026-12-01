@@ -7,6 +7,8 @@
 //!   `mkdir` with 0700).
 //! - [`eigen_anlegen_mit_leser`], [`eigen_oeffnen_mit_leser`] and [`leser_urteil`]: an own file or folder with one reader that
 //!   only reads (holder contract, section 2.2a, "Rechte der Modellliste"), and the judgement of the reader over its list.
+//! - [`fremd_oeffnen`] and [`fremd_lesen`]: the side of that reader, who opens such an entry of a service, judges it at the handle
+//!   and reads at most a given number of bytes.
 //! - [`kanonisch`], [`nicht_umgelenkt`] and [`nicht_umgelenkt_oeffnen`]: the canonical path of an open handle and the check that a
 //!   path is not redirected (stages 10 to 13 of the inclusion file, step 6b).
 //! - [`UnixKlient`]: the client of an `AF_UNIX` socket (the counterpart of `--meldung`; the server is bound by the service). It
@@ -42,6 +44,8 @@ mod fehler;
 // The pure checks are used by `sys::windows` only; elsewhere their tests use them.
 #[cfg_attr(not(windows), allow(dead_code))]
 mod freigabe;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod fremd;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod job;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -432,6 +436,35 @@ pub fn leser_urteil(bytes: &[u8], besitzer: &Sid, leser: &Sid, art: Art) -> Resu
     leser::urteil_bytes(bytes, besitzer, leser, art)
 }
 
+/// Opens as the reader a file or folder that the service `besitzer` made with [`eigen_anlegen_mit_leser`] and the own user as reader
+/// (holder contract, section 2.2a, "Rechte der Modellliste": the person reads its model list), and judges it on the open handle before
+/// a byte of it is read: no reparse point is followed and the entry is none, it is a file on a disk ([`Art::Datei`]) or a folder
+/// ([`Art::Ordner`]), and its owner and list pass [`leser_urteil`] with `besitzer` and the own SID as reader. A file is opened to
+/// read its data, a folder only to read its attributes and its descriptor. The handle shares reading and deletion, never writing:
+/// the service may replace the file by renaming over its name while the reader holds it, and the reader keeps the entry it checked.
+/// A link among the parents is not checked: only the service and the administrators write there, and an entry the reader reaches
+/// still has to belong to `besitzer` (a person cannot give an entry another owner).
+///
+/// # Errors
+/// [`Fehler::Form`] for a path without the form of [`windows_pfad`] (on every system); [`Fehler::System`] outside Windows;
+/// [`Fehler::Fehlt`]; [`Fehler::Umgelenkt`] for a reparse point; [`Fehler::Art`]; [`Fehler::Fremd`] for another owner and for
+/// `besitzer` equal to the own user; [`Fehler::Offen`] for a list that breaks [`leser_urteil`]; [`Fehler::Os`] (also error 5 when
+/// the own user has no right to read).
+pub fn fremd_oeffnen(pfad: &Path, art: Art, besitzer: &Sid) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    sys::fremd_oeffnen(pfad, art, besitzer)
+}
+
+/// The data of the file `pfad` of the service `besitzer`, after the checks of [`fremd_oeffnen`] with [`Art::Datei`]: at most
+/// `hoechstens` bytes. A file with more bytes refuses whole; nothing of it is returned.
+///
+/// # Errors
+/// As [`fremd_oeffnen`]; [`Fehler::ZuLang`] for more than `hoechstens` bytes; [`Fehler::Os`] for a fault of reading.
+pub fn fremd_lesen(pfad: &Path, besitzer: &Sid, hoechstens: u64) -> Result<Vec<u8>, Fehler> {
+    pfad::form(pfad)?;
+    sys::fremd_lesen(pfad, besitzer, hoechstens)
+}
+
 /// The canonical path of the open handle `griff` (`GetFinalPathNameByHandleW`, normalized, with the DOS name of the volume): the
 /// long names of every segment, with the prefix `\\?\`.
 ///
@@ -568,6 +601,29 @@ mod tests {
             );
             assert_eq!(eltern_oeffnen(gut).err(), Some(Fehler::System));
             assert_eq!(programmdaten().err(), Some(Fehler::System));
+        }
+    }
+
+    /// The reader of an entry of a service refuses a path without the form before the first system call, on every system: no alternate
+    /// data stream, no UNC share, no device path, no empty path.
+    #[test]
+    fn fremd_verlangt_die_pfadform() {
+        let dienst = Sid::aus_text("S-1-5-80-1-2-3-4-5").expect("form");
+        for p in [
+            r"C:\ProgramData\agent-workbench\halter\modellwahl\x:strom",
+            r"\\server\share\x",
+            r"\\?\C:\x",
+            "",
+        ] {
+            let p = Path::new(p);
+            for art in [Art::Datei, Art::Ordner] {
+                assert_eq!(
+                    fremd_oeffnen(p, art, &dienst).err(),
+                    Some(Fehler::Form),
+                    "{p:?}"
+                );
+            }
+            assert_eq!(fremd_lesen(p, &dienst, 16), Err(Fehler::Form), "{p:?}");
         }
     }
 
@@ -711,6 +767,10 @@ mod tests {
                 Some(Fehler::System)
             );
         }
+        for art in [Art::Datei, Art::Ordner] {
+            assert_eq!(fremd_oeffnen(pfad, art, &leser).err(), Some(Fehler::System));
+        }
+        assert_eq!(fremd_lesen(pfad, &leser, 16), Err(Fehler::System));
         assert_eq!(kanonisch(&datei), Err(Fehler::System));
         assert_eq!(ordner_schluessel_von(&datei), Err(Fehler::System));
         assert_eq!(nicht_umgelenkt(pfad, &datei), Err(Fehler::System));

@@ -24,5 +24,18 @@ frist = { path = "../frist" }
 rustix = { version = "1", features = ["fs", "process", "std"] }
 native-tls = "0.2"
 
+# Windows only (holder contract, section 2.2a, "Rechte der Modellliste"; decision of the orchestrator, 01.12.2026), both path crates of the
+# workspace and already in Cargo.lock, so no new package:
+# winsys: the folder `%ProgramData%`, the own SID and the reader of an entry of a service (`fremd_oeffnen`, `fremd_lesen`); the
+#   only `unsafe` of that path lies in winsys.
+# peerkanal: the service SID of `NT SERVICE\wb-halter`, computed from the name without a system call (`Sid::dienst`).
+[target.'cfg(windows)'.dependencies]
+winsys = { path = "../winsys" }
+peerkanal = { path = "../peerkanal" }
+
+# peerkanal in the tests: the service SID of the holder on every system, compared with the value the holder contract measures.
+[dev-dependencies]
+peerkanal = { path = "../peerkanal" }
+
 [lints]
 workspace = true

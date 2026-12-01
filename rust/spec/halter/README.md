@@ -493,8 +493,18 @@ Prüfung der Leser: `winsys::leser_urteil` über die Sicherheitsbeschreibung, di
 Dienst-SID ist, die Liste geschützt ist und keinen vererbten Eintrag hat, jeder Eintrag erlaubt oder verweigert, jeder erlaubende Eintrag
 die Dienst-SID oder den Leser nennt, kein Eintrag des Lesers ein Recht zum Schreiben, Anlegen, Löschen oder Ändern von Liste oder Besitzer
 gibt (auch kein nur vererbter) und ein Eintrag des Lesers, der für den Eintrag selbst gilt, Lesen gibt (Datei `FILE_GENERIC_READ`, Ordner
-`0x1200a9`). Ein verweigernder Eintrag nimmt nur etwas weg. Gebaut ist die Prüfung als reine Funktion; wer sie aufruft und wie der Leser
-die Beschreibung am Griff liest, ist nicht gebaut (OPEN 30).
+`0x1200a9`). Ein verweigernder Eintrag nimmt nur etwas weg. Gebaut ist die Prüfung als reine Funktion und die Seite der Leser
+(Entscheid des Orchestrators, 01.12.2026, zu OPEN 30): `winsys::fremd_oeffnen(pfad, art, besitzer)` öffnet als Person ohne Reparse-Punkt,
+prüft die Art, liest die Beschreibung am Griff und urteilt mit der Regel von `winsys::leser_urteil`, Besitzer die Dienst-SID, Leser die
+eigene SID, bevor ein Byte gelesen wird; `winsys::fremd_lesen(pfad, besitzer, hoechstens)` liest danach höchstens `hoechstens` Byte, eine
+größere Datei ergibt `ZuLang`. Der Griff teilt Lesen und Löschen, nie Schreiben; so blockiert ein Leser das Umbenennen einer neuen Liste
+über den alten Namen nicht. Jede Abweichung ist ein Fehler (fail closed). Der Leser ist `modellwahl` unter Windows (Vertrag
+`modellwahl`, Abschnitt 1, „Ort“): Er prüft den Ordner `modellwahl\<eigene SID>\` und dann die Datei, beide mit der Dienst-SID von
+`NT SERVICE\wb-halter`, aus dem Namen berechnet (`peerkanal::Sid::dienst`). Ein Verweis unter den Ordnern davor wird nicht geprüft
+(hergeleitet): Dort schreiben nur der Dienst und die Administratoren, und ein Eintrag, den der Leser erreicht, muss trotzdem der Dienst-SID
+gehören; eine Person kann einem Eintrag keinen anderen Besitzer geben. Den Aufrufer in „Lauf starten“ gibt es noch nicht: `lauf` endet unter
+Windows vor Schritt 2 (OPEN 30). alt: „Gebaut ist die Prüfung als reine Funktion; wer sie aufruft und wie der Leser
+die Beschreibung am Griff liest, ist nicht gebaut (OPEN 30).“
 
 Weg zur Liste (hergeleitet, nicht gemessen): Die Person hat auf `halter\` und `modellwahl\` kein Recht. Sie öffnet
 `modellwahl\<SID>\<name>` über den vollen Pfad; Windows prüft die Ordner davor nicht, weil jedes Konto das Recht „Auslassen der
@@ -504,7 +514,11 @@ durchsuchenden Überprüfung“ (`SeChangeNotifyPrivilege`) hat. Grund für Lese
 Stand des Baus: gebaut, am Mac und im Kreuzbau für `x86_64-pc-windows-gnu` geprüft, nicht in der Windows-VM gemessen. Tests im Bau:
 `winsys` `leser::tests` (Form der Liste, gebaute Liste besteht beide Prüfungen, Gegenproben des Halters und der Leser: fremder Besitzer,
 Schreibrecht für den Leser, zusätzlicher Eintrag, vererbte Einträge, fehlender Leser), `ablage_windows::tests::modellliste_mit_leser_des_kontos`;
-für die VM `winsys` `sys::windows::tests_leser` (Anlegen, Zurücklesen, Wiederöffnen, Umbenennen, Gegenproben). Mit einem zweiten Konto zu
+für die VM `winsys` `sys::windows::tests_leser` (Anlegen, Zurücklesen, Wiederöffnen, Umbenennen, Gegenproben). Seite der Leser: `winsys`
+`fremd::tests` (Art, Verweis, fremder Besitzer, Leser als Besitzer, Schreibrecht des Lesers, vererbter Eintrag, fehlender Leser, zweiter
+Leser, Liste eines anderen Lesers, Größengrenze), `modellwahl` `tests::windows_ort` (Ort, Form der SID, Prüfung der Bytes, Regel über die
+Ziele, Dienst-SID des Halters); für die VM `winsys` `sys::windows::tests_fremd` (eigener Besitzer, eigene SID als Dienst, fehlender
+Eintrag, Ordner statt Datei, Datei statt Ordner, Junction). Mit einem zweiten Konto zu
 messen: Die Person liest ihre Liste und schreibt, löscht und benennt sie nicht um (je Fehler 5); eine andere Person liest sie nicht.
 
 **Übergabe in die Ablage.** `anmeldung.uebergeben` (Abschnitt 4) schreibt `geheim\<SID>\<name>` atomar: neue Datei `.<name>.neu` mit
@@ -1462,8 +1476,9 @@ Linux, wo die Person ihre eigene Anmeldung als Datei schreibt.
 - **Andere Rollen.** Hub und Brücke bekommen `halter.rolle` (Stufe 7), auch der Vertreter.
 - **Linux und macOS.** Die Op gehört zur gemeinsamen Schnittstelle. Unter Linux Schritt I schreibt `werkbank-anmelden` weiter die
   Datei selbst (Abschnitt 2.3, F7 b); ob Schritt II diese Op nutzt, bleibt OPEN 18. Unter macOS hält der Halter in Fassung 1 kein
-  `anmeldung.*` (Abschnitt 2.4).
-- **Fälle** (in `faelle-ausstehend/`, Abschnitt 12): `a-uebergeben-eigenes-konto` (gültig), `a-uebergeben-ersetzt` (gültig, ein Wert
+  `anmeldung.*` (Abschnitt 2.4). Bis dahin lehnt ein System ohne Übergabe eine gültige Anfrage fail closed mit `halter.intern` ohne
+  Kettenzeile ab (OPEN 43; Verhaltensänderung unter Linux, alt: `halter.op_unbekannt`).
+- **Fälle** (in `faelle/`, Abschnitt 12; alt: „in `faelle-ausstehend/`“, gebaut mit dem Server unter Windows): `a-uebergeben-eigenes-konto` (gültig), `a-uebergeben-ersetzt` (gültig, ein Wert
   liegt schon), Gegenproben `s02-uebergeben-fremdes-konto` (SID nicht in `konten`, `halter.peer`), `s07-uebergeben-konto-genannt`
   (Feld `konto` mit einem fremden Konto, `halter.rolle`), `s13-uebergeben-anderer-name-mcp` und `s13-uebergeben-anderer-name-modell`
   (`halter.bereich`), `s07-uebergeben-bruecke` und `s07-uebergeben-hub` (`halter.rolle`), `s11-uebergeben-wert-leerzeichen`
@@ -2001,14 +2016,19 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     nie an einem Ordner, den eine Person vorher angelegt hat. Bis dahin endet ein solcher Start fail closed mit Exit 78.
 29. **Form der SIDs auf Rechnern der Firma.** Die Muster `S-1-5-21-…` und `S-1-12-1-…` (Abschnitt 2.2a) sind hergeleitet. Messweg:
     `whoami /user` auf einem Rechner der Firma, nur das Präfix und die Zahl der Teilzahlen.
-30. **Leser der Modellliste unter Windows: zum Teil geschlossen** (Entscheid des Orchestrators, 01.12.2026: „Lese-ACE für die Konten
+30. **Leser der Modellliste unter Windows: zum Teil geschlossen, Seite der Leser gebaut** (Entscheid des Orchestrators, 01.12.2026: eigener
+    Zug vor H-W8; Abschnitt 2.2a, „Rechte der Modellliste“). Gebaut sind `winsys::fremd_oeffnen` und `winsys::fremd_lesen` und die
+    Windows-Form von `modellwahl::copilot_liste` und `modellwahl::liste_fuer` (Vertrag `modellwahl`, Abschnitt 1, „Ort“). Offen bleibt der
+    Aufrufer in P1, „Lauf starten“, Schritt 4b: `lauf` endet unter Windows nach Schritt 1 (`rust/crates/lauf/src/sys/windows.rs`,
+    `crate::plattform::luecke`), die Schritte 2 bis 4a fehlen dort. Messung in der VM mit einem zweiten Konto (Abschnitt 2.2a). alt: „**Leser
+    der Modellliste unter Windows: zum Teil geschlossen** (Entscheid des Orchestrators, 01.12.2026: „Lese-ACE für die Konten
     aus konten, Liste je Ziel und Konto. Ja.“; Abschnitt 2.2a, „Rechte der Modellliste“). Gebaut sind die Liste je Ziel und Konto in
     `modellwahl\<SID>\`, die Lese-ACE mit `winsys::eigen_anlegen_mit_leser` und `winsys::eigen_oeffnen_mit_leser` und die Prüfung der Leser
     als reine Funktion `winsys::leser_urteil`. Offen ist die Seite der Leser: Wer die Prüfung aufruft (P1, „Lauf starten“), und eine Funktion
     von `winsys`, die als Person die Datei ohne Reparse-Punkt öffnet und ihre Sicherheitsbeschreibung am Griff liest. Vorschlag:
     `winsys::fremd_oeffnen(pfad, art, besitzer)` öffnet wie `winsys::eigen_oeffnen` und urteilt mit `winsys::leser_urteil` über die eigene SID
     als Leser; „Lauf starten“ ruft sie mit der Dienst-SID aus `NT SERVICE\wb-halter`. Messung in der VM mit einem zweiten Konto (Abschnitt
-    2.2a). alt: „**Leser der Modellliste unter Windows.** Entschieden am 01.12.2026 (Entscheid des Orchestrators: „Lese-ACE für die Konten aus
+    2.2a).“ Älter: „**Leser der Modellliste unter Windows.** Entschieden am 01.12.2026 (Entscheid des Orchestrators: „Lese-ACE für die Konten aus
     konten, Liste je Ziel und Konto. Ja.“). Gebaut ist die Liste je Ziel und Konto in `modellwahl\<SID>\` (Nachtrag Server unter
     Windows). Nicht gebaut ist die Lese-ACE: `winsys` hat keine Funktion, die einen eigenen Ordner mit einem weiteren lesenden Eintrag
     anlegt, und eine solche braucht `unsafe` im Teil von `winsys` für Windows und dessen eigene Prüfung. Bis dahin liest die Person die

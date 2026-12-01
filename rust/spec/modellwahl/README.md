@@ -133,6 +133,24 @@ Leser öffnet den Ordner und die Datei ohne Verweis zu folgen, die Datei auch oh
 auf), prüft beides mit `fstat` und nimmt höchstens 262 144 Byte; eine größere oder ungültige Datei und eine Liste eines anderen Harness
 gelten als „nicht geprüft“. Für `pi` und `opencode` misst der Leser selbst (Abschnitt 3); einen Ort dafür gibt es noch nicht (OPEN M4).
 
+**Ort und Leseregel unter Windows** (Entscheid des Orchestrators, 01.12.2026; Vertrag `halter`, Abschnitt 2.2a, „Rechte der
+Modellliste“). Der Halter legt die Liste je Konto und Ziel in `%ProgramData%\agent-workbench\halter\modellwahl\<SID>\copilot-<ziel>.json`
+ab, etwa `%ProgramData%\agent-workbench\halter\modellwahl\S-1-5-21-1000-1000-1000-1001\copilot-api.individual.githubcopilot.com.json`.
+`%ProgramData%` kommt vom System (`winsys::programmdaten`), nie aus der Umgebung; `<SID>` ist die eigene SID des Lesers
+(`winsys::eigene_sid`) in der Form der Konten des Halters (`S-1-5-21-` oder `S-1-12-1-` und genau vier Zahlen). Ordner und Datei gehören
+der Dienst-SID von `NT SERVICE\wb-halter`, die aus dem Namen folgt. Ein Leser nimmt die Datei nur, wenn der Ordner `<SID>\` und dann
+die Datei je ohne Reparse-Punkt geöffnet werden, die richtige Art haben und am Griff die Prüfung der Leser bestehen: Besitzer die
+Dienst-SID, geschützte Liste ohne vererbten Eintrag, erlaubende Einträge nur für die Dienst-SID und die eigene SID, für die eigene SID
+Lesen und kein Recht zum Schreiben, Anlegen, Löschen oder Ändern von Liste oder Besitzer (`winsys::fremd_oeffnen`,
+`winsys::fremd_lesen`). Erst danach liest er höchstens 262 144 Byte. Jede Abweichung, eine größere oder ungültige Datei und eine Liste
+eines anderen Harness gelten wie unter Unix als „nicht geprüft“. Die Regel über die Ziele der Route ist dieselbe wie unter Unix.
+Gebaut: `modellwahl::copilot_liste(route, jetzt_ms)` und `modellwahl::liste_fuer(harness, route, schluessel, jetzt_ms)` unter Windows,
+`modellwahl::datei::copilot_lesen_windows`; rein und auf jedem System geprüft: `datei::windows_ordner`, `datei::windows_datei`,
+`datei::sid_gilt`, `datei::liste_aus`, `modellwahl::aus_zielen`. Für `pi` und `opencode` misst der Leser unter Windows wie unter Unix; die
+Schlüsseldatei liest er dort nicht. Den Aufrufer in „Lauf starten“ (Schritt 4b) gibt es unter Windows noch nicht (Vertrag `halter`,
+OPEN 30). Nicht in der Windows-VM gemessen; die Messung braucht ein zweites Konto oder den Halter als Dienst. alt: „Unter Windows
+gibt es weder Ort noch Leseregel; `copilot_liste` und `liste_fuer` gibt es nur unter Unix.“
+
 **Zuletzt angefragt** (Entscheid des Orchestrators, 28.11.2026). Neben der Liste von copilot liegt eine zweite Datei mit dem Modell der
 letzten Anfrage je Ziel, etwa
 `/heim/beispiel/.local/state/agent-workbench/halter/modellwahl/copilot-api.individual.githubcopilot.com.zuletzt.json`:

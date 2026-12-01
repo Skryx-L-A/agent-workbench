@@ -2254,6 +2254,7 @@ dependencies = [
  "serde_json",
  "signal-hook",
  "start",
+ "winsys",
 ]
 
 [[package]]
@@ -2438,7 +2439,9 @@ dependencies = [
  "einstellungen",
  "frist",
  "native-tls",
+ "peerkanal",
  "rustix 1.1.6",
+ "winsys",
 ]
 
 [[package]]

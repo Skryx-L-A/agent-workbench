@@ -1923,6 +1923,46 @@ fn l6_leck_im_strom_ueber_zwei_rahmen_mit_ping() {
     assert_eq!(t, 1);
 }
 
+/// The upgrade request of `modell.strom` to the target carries the key head of the target exactly once, with its prefix and the
+/// key of the ablage, next to `accept-encoding: identity` and the upgrade; the bridge never sees the key (it is no field of the
+/// answer).
+#[test]
+fn l7_a_strom_traegt_den_schluesselkopf() {
+    let a = attrappe(vec![vec![
+        b"HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: Upgrade\r\n\r\n"
+            .to_vec(),
+        rahmen(true, 0x1, b"abc"),
+    ]]);
+    let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
+    let d = dienst("bruecke", a.port, &heim, START);
+    let mut c = verbinden(&d);
+    c.senden(&strom_anfrage());
+    let z = c.bis_schluss();
+    assert_eq!(z[0]["status"], 101);
+    let anfrage = String::from_utf8(a.anfragen.lock().expect("lock")[0].clone()).expect("utf-8");
+    let kopf = format!("authorization: Bearer {MARKE}\r\n");
+    assert_eq!(anfrage.matches(&kopf).count(), 1, "the key head once");
+    assert_eq!(
+        anfrage
+            .to_ascii_lowercase()
+            .matches("authorization:")
+            .count(),
+        1,
+        "no second head of that name"
+    );
+    assert!(
+        anfrage.starts_with("GET /responses HTTP/1.1\r\n")
+            && anfrage.contains("accept-encoding: identity\r\n")
+            && anfrage.contains("upgrade: websocket\r\n")
+    );
+    for zeile in &z {
+        assert!(
+            !zeile.to_string().contains(MARKE),
+            "the key never goes back to the bridge"
+        );
+    }
+}
+
 #[test]
 fn l7_b_und_c_strom_komprimiert() {
     let a = attrappe(vec![vec![

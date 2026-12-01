@@ -67,10 +67,13 @@ fn the_architecture_comes_from_the_machine_and_needs_glibc() {
     assert_eq!(architektur("x86_64", false), None, "musl");
     assert_eq!(architektur("riscv64", true), None);
     assert_eq!(architektur("x86", true), None);
+    // Windows x64, msvc and gnu alike: no glibc of Linux, so no platform package `linux-x64`
+    assert_eq!(architektur("x86_64", false), None, "windows-x64");
     // this build: the machines of the gate are x86_64 or aarch64 with glibc
+    let glibc = cfg!(all(target_os = "linux", target_env = "gnu"));
     let erwartet = match std::env::consts::ARCH {
-        "x86_64" if cfg!(target_env = "gnu") => Some("x64"),
-        "aarch64" if cfg!(target_env = "gnu") => Some("arm64"),
+        "x86_64" if glibc => Some("x64"),
+        "aarch64" if glibc => Some("arm64"),
         _ => None,
     };
     assert_eq!(eigene_architektur(), erwartet);

@@ -1258,6 +1258,161 @@ mod datei_regel {
     const EINST: &str = r#"{"fassung": 2, "klassen": ["oeffentlich", "intern", "kundendaten"], "vorgabestufe": "kundendaten", "routen": [{"schluessel": "cloud-beispiel", "art": "cloud", "klasse": "intern", "netzziele": [{"host": "api.cloud.example", "port": 443, "zugriff": "kopf-einsetzen", "schluessel": true, "pfade": [{"methode": "GET", "pfad": "/copilot_internal/*"}]}]}, {"schluessel": "lokal-beispiel", "art": "lokal", "klasse": "kundendaten", "ziel": "http://127.0.0.1:1/v1", "modell": "qwen3:8b", "netzziele": []}], "kunden": [{"schluessel": "k-beispiel", "erlaubt": ["lokal-beispiel"], "verboten": []}], "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": []}}"#;
 }
 
+/// The place and the pure rules of the list under Windows (holder contract, section 2.2a, "Rechte der Modellliste"; decision of the
+/// orchestrator, 01.12.2026), on every system: the paths, the form of the SID, the check of the bytes, the rule over the targets and
+/// the service SID of the holder. The system calls are tests of the Windows VM (`winsys`, `tests_fremd`).
+mod windows_ort {
+    use super::*;
+    use crate::datei::{
+        DATEI_MAX, HALTER_DIENST, ORDNER_WINDOWS, liste_aus, sid_gilt, windows_datei,
+        windows_ordner,
+    };
+
+    const PD: &str = r"C:\ProgramData";
+    const SID: &str = "S-1-5-21-1000-1000-1000-1001";
+
+    /// The folder and the file of the account, the levels in their order, and the name rule of the target as under Unix.
+    #[test]
+    fn the_path_is_the_one_of_the_holder_under_windows() {
+        assert_eq!(ORDNER_WINDOWS, ["agent-workbench", "halter", "modellwahl"]);
+        let o = windows_ordner(PD, SID).expect("folder");
+        assert_eq!(
+            o,
+            r"C:\ProgramData\agent-workbench\halter\modellwahl\S-1-5-21-1000-1000-1000-1001"
+        );
+        assert_eq!(
+            windows_datei(&o, "api.individual.githubcopilot.com").as_deref(),
+            Some(
+                r"C:\ProgramData\agent-workbench\halter\modellwahl\S-1-5-21-1000-1000-1000-1001\copilot-api.individual.githubcopilot.com.json"
+            )
+        );
+        assert_eq!(
+            windows_ordner(r"D:\Daten", "S-1-12-1-1-2-3-4").as_deref(),
+            Some(r"D:\Daten\agent-workbench\halter\modellwahl\S-1-12-1-1-2-3-4")
+        );
+        for schlecht in ["", "..", "x.zuletzt", "A", "a\\b", "a/b", "a:b", ".a"] {
+            assert_eq!(windows_datei(&o, schlecht), None, "{schlecht:?}");
+        }
+        // an empty folder of the system or one with a closing backslash gives no path
+        assert_eq!(windows_ordner("", SID), None);
+        assert_eq!(windows_ordner(r"C:\ProgramData\", SID), None);
+        assert_eq!(windows_ordner(r"C:\", SID), None);
+    }
+
+    /// The SID of the folder has the form of a person of `konten`: no service, no app container, no other form, no separator.
+    #[test]
+    fn only_the_sid_of_a_person_names_a_folder() {
+        for gut in [
+            SID,
+            "S-1-12-1-1-2-3-4",
+            "S-1-5-21-0-0-0-0",
+            "S-1-5-21-4294967295-4294967295-4294967295-4294967295",
+        ] {
+            assert!(sid_gilt(gut), "{gut}");
+            assert!(windows_ordner(PD, gut).is_some(), "{gut}");
+        }
+        for schlecht in [
+            "",
+            "S-1-5-18",
+            "S-1-5-80-1-2-3-4-5",
+            "S-1-15-2-1-2-3-4-5-6-7",
+            "S-1-5-21-1-2-3",
+            "S-1-5-21-1-2-3-4-5",
+            "S-1-5-21-1-2-3-01",
+            "S-1-5-21-1-2-3-4294967296",
+            "S-1-5-21-1-2-3-12345678901",
+            "S-1-5-21-1-2-3-",
+            "S-1-5-21-1-2-3-x",
+            "S-1-5-21-1-2-3-+4",
+            "s-1-5-21-1-2-3-4",
+            r"S-1-5-21-1-2-3-4\..\x",
+            "S-1-5-21-1-2-3-4:strom",
+        ] {
+            assert!(!sid_gilt(schlecht), "{schlecht}");
+            assert_eq!(windows_ordner(PD, schlecht), None, "{schlecht}");
+        }
+    }
+
+    /// The bytes count only as a valid list of copilot of the provider copilot; the size limit is the one of Unix.
+    #[test]
+    fn the_bytes_count_only_as_a_list_of_copilot() {
+        assert_eq!(DATEI_MAX, 262_144);
+        let l = liste_aus(liste_text("copilot", 5, LUNA).as_bytes()).expect("list");
+        assert_eq!(l.harness(), "copilot");
+        assert_eq!(liste_aus(liste_text("pi", 5, LUNA).as_bytes()), None);
+        let anderer = liste_text("copilot", 5, LUNA)
+            .replace("\"anbieter\":\"copilot\"", "\"anbieter\":\"anderer\"");
+        assert_eq!(liste_aus(anderer.as_bytes()), None);
+        assert_eq!(liste_aus(b""), None);
+        assert_eq!(liste_aus(b"{}"), None);
+    }
+
+    /// The rule over the targets of a route (the same as under Unix): one target its list (also one `nicht_geprueft`); with more
+    /// the one list `gemessen` within 24 h; none, two, an old one or one from the future give `None`.
+    #[test]
+    fn the_rule_over_the_targets() {
+        const T: i64 = 1_000_000_000;
+        const TAG: i64 = 86_400_000;
+        let gut = gueltige("copilot", T, LUNA);
+        let alt = gueltige("copilot", T - TAG - 1, LUNA);
+        let ungeprueft = liste_aus(
+            liste_text("copilot", T, "")
+                .replace(
+                    "\"stand\":\"gemessen\",\"grund\":null",
+                    "\"stand\":\"nicht_geprueft\",\"grund\":\"antwort_ungueltig\"",
+                )
+                .as_bytes(),
+        )
+        .expect("list nicht_geprueft");
+        let lies = |a: Option<&Liste>, b: Option<&Liste>| {
+            let (a, b) = (a.cloned(), b.cloned());
+            move |z: &str| match z {
+                "a" => a.clone(),
+                "b" => b.clone(),
+                _ => None,
+            }
+        };
+        assert_eq!(aus_zielen(&[], T, lies(Some(&gut), None)), None);
+        assert_eq!(
+            aus_zielen(&["a"], T, lies(Some(&gut), None)),
+            Some(gut.clone())
+        );
+        assert_eq!(
+            aus_zielen(&["a"], T, lies(Some(&ungeprueft), None)),
+            Some(ungeprueft.clone()),
+            "one target takes its list also nicht_geprueft"
+        );
+        assert_eq!(aus_zielen(&["a"], T, lies(None, Some(&gut))), None);
+        assert_eq!(
+            aus_zielen(&["a", "b"], T, lies(Some(&ungeprueft), Some(&gut))),
+            Some(gut.clone())
+        );
+        assert_eq!(
+            aus_zielen(&["a", "b"], T, lies(Some(&gut), Some(&gut))),
+            None
+        );
+        assert_eq!(aus_zielen(&["a", "b"], T, lies(None, None)), None);
+        assert_eq!(aus_zielen(&["a", "b"], T, lies(Some(&alt), None)), None);
+        assert_eq!(aus_zielen(&["a", "b"], T - 1, lies(Some(&gut), None)), None);
+        assert_eq!(
+            aus_zielen(&["a", "b"], T + TAG, lies(Some(&gut), None)),
+            Some(gut.clone())
+        );
+    }
+
+    /// The owner of every list under Windows is the service SID of `NT SERVICE\wb-halter`, computed from the name; the value is the
+    /// one of the holder contract and its cases.
+    #[test]
+    fn the_owner_is_the_service_sid_of_the_holder() {
+        assert_eq!(HALTER_DIENST, "wb-halter");
+        let sid = peerkanal::Sid::dienst(HALTER_DIENST).expect("service SID");
+        assert_eq!(
+            sid.als_str(),
+            "S-1-5-80-286258773-1510758352-1102737213-2997315986-225928801"
+        );
+    }
+}
+
 mod messung {
     use std::io::{Read, Write};
     use std::net::TcpListener;

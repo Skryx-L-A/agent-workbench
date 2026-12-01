@@ -7,7 +7,9 @@
 //!   invalid; whoever reads it treats it as `nicht_geprueft` (fail closed).
 //! - [`datei::copilot_lesen`] reads the list the holder lays down for one target of `copilot`, with the reader rule (own
 //!   folder 0700, no link; own regular file 0600); any other state is `None`, that is "nicht geprueft". [`liste_fuer`]
-//!   takes the list of the target of the route (decision of the orchestrator, 29.11.2026).
+//!   takes the list of the target of the route (decision of the orchestrator, 29.11.2026). Under Windows the reader takes the
+//!   list of its account below `%ProgramData%` with the rule of the reader of the holder contract, section 2.2a (`datei::copilot_lesen_windows`;
+//!   decision of the orchestrator, 01.12.2026).
 //! - [`lokal::messen`] measures the local server of a route for `pi` and `opencode` itself (section 3): `GET <ziel>/models`
 //!   and `GET /api/tags`, each within 2 s, read only, no thread. The list stays in memory. After 401 or 403 it asks
 //!   `GET <ziel>/models` once more with the key of the route ([`schluessel`], decision of the orchestrator, 29.11.2026).
@@ -25,7 +27,6 @@
 
 use einstellungen::json::{Wert, feld};
 
-#[cfg(unix)]
 pub mod datei;
 mod http;
 pub mod lokal;
@@ -835,16 +836,70 @@ pub fn copilot_liste(
     uid: u32,
     jetzt_ms: i64,
 ) -> Option<Liste> {
-    let ziele = datei::route_ziele(route);
-    if let [ziel] = ziele.as_slice() {
-        return datei::copilot_lesen(heim, ziel, uid);
+    aus_zielen(&datei::route_ziele(route), jetzt_ms, |z| {
+        datei::copilot_lesen(heim, z, uid)
+    })
+}
+
+/// The rule of [`copilot_liste`] over the targets `ziele` of a route, on every system: with exactly one target the list `lesen` gives
+/// for it; with more than one the one list among theirs that is `gemessen` and measured at most [`HOECHSTDAUER_MS`] before `jetzt_ms`
+/// and not after it. No target, or with more than one none or more than one such list, gives `None` (fail closed).
+#[must_use]
+pub fn aus_zielen(
+    ziele: &[&str],
+    jetzt_ms: i64,
+    mut lesen: impl FnMut(&str) -> Option<Liste>,
+) -> Option<Liste> {
+    if let [ziel] = ziele {
+        return lesen(ziel);
     }
     let mut gilt = ziele
         .iter()
-        .filter_map(|z| datei::copilot_lesen(heim, z, uid))
+        .filter_map(|z| lesen(z))
         .filter(|l| l.stand == Stand::Gemessen && frisch(l, jetzt_ms));
     match (gilt.next(), gilt.next()) {
         (Some(l), None) => Some(l),
         _ => None,
     }
+}
+
+/// [`liste_fuer`] under Windows (decision of the orchestrator, 01.12.2026): for `copilot` the list of the own account below
+/// `%ProgramData%` ([`copilot_liste`]); for `pi` and `opencode` on a local route the measurement of its target as under Unix, where
+/// the key file `schluessel` is not read (there is no key file of that form without Unix); otherwise none.
+#[cfg(windows)]
+#[must_use]
+pub fn liste_fuer(
+    harness: &str,
+    route: &einstellungen::Route,
+    schluessel: Option<&std::path::Path>,
+    jetzt_ms: i64,
+) -> Option<Liste> {
+    if harness == "copilot" {
+        return copilot_liste(route, jetzt_ms);
+    }
+    let lokal = lokal::Lokal::aus(harness)?;
+    if route.art() != einstellungen::Routenart::Lokal {
+        return None;
+    }
+    // the uid is not used without Unix: the key file is never read there
+    route
+        .ziel()
+        .map(|z| lokal::messen(lokal, z, schluessel, 0, jetzt_ms))
+}
+
+/// [`copilot_liste`] under Windows (holder contract, section 2.2a, "Rechte der Modellliste"; decision of the orchestrator, 01.12.2026):
+/// the folder of the own account ([`datei::windows_ordner`] below `winsys::programmdaten`, never from the environment, with the SID of
+/// `winsys::eigene_sid`), the owner the service SID of `NT SERVICE\wb-halter` ([`datei::HALTER_DIENST`], computed from the name), and the
+/// rule of [`aus_zielen`] over the files of [`datei::copilot_lesen_windows`]. Every fault on the way is `None` (fail closed).
+#[cfg(windows)]
+#[must_use]
+pub fn copilot_liste(route: &einstellungen::Route, jetzt_ms: i64) -> Option<Liste> {
+    let programmdaten = winsys::programmdaten().ok()?;
+    let eigen = winsys::eigene_sid().ok()?;
+    let ordner = datei::windows_ordner(programmdaten.to_str()?, &eigen.text())?;
+    let halter = peerkanal::Sid::dienst(datei::HALTER_DIENST).ok()?;
+    let halter = winsys::Sid::aus_text(halter.als_str()).ok()?;
+    aus_zielen(&datei::route_ziele(route), jetzt_ms, |z| {
+        datei::copilot_lesen_windows(&ordner, z, &halter)
+    })
 }

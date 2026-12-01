@@ -64,6 +64,18 @@ pub(crate) fn eigen_oeffnen_mit_leser(
     Err(Fehler::System)
 }
 
+pub(crate) fn fremd_oeffnen(_pfad: &Path, _art: Art, _besitzer: &Sid) -> Result<File, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn fremd_lesen(
+    _pfad: &Path,
+    _besitzer: &Sid,
+    _hoechstens: u64,
+) -> Result<Vec<u8>, Fehler> {
+    Err(Fehler::System)
+}
+
 pub(crate) fn kanonisch(_griff: &File) -> Result<String, Fehler> {
     Err(Fehler::System)
 }
