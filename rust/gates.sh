@@ -2011,6 +2011,18 @@ gate_paket() {
   if [ "$n" -eq 0 ] && [ "$rot" -eq 0 ]; then
     echo "paket: no platform has a foreign source in its positive list"
   fi
+  # The exclusion list and the LocalDumps list of the Windows package against its positive list (contract rust/spec/paket, part B,
+  # decisions of the orchestrator, 01.12.2026), whenever that positive list exists; a missing list file is red (fail closed).
+  if [ -f paket/windows-x64/lieferumfang.txt ]; then
+    rc=0
+    python3 -I -B paket/bau.py lieferliste --rust . --plattform windows-x64 || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      echo "paket: windows-x64 lieferliste RED (exit $rc)"
+      rot=$((rot + 1))
+    else
+      echo "paket: windows-x64 lieferliste ok"
+    fi
+  fi
   [ "$rot" -eq 0 ]
 }
 

@@ -35,6 +35,27 @@ pub(crate) fn programmdaten() -> Result<std::path::PathBuf, Fehler> {
     Err(Fehler::System)
 }
 
+pub(crate) fn profilordner() -> Result<std::path::PathBuf, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn windows_ordner() -> Result<std::path::PathBuf, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn programme_ordner() -> Result<std::path::PathBuf, Fehler> {
+    Err(Fehler::System)
+}
+
+/// No upper-case table of Windows: never equal (fail closed).
+pub(crate) fn gleich_ordinal(_a: &str, _b: &str) -> bool {
+    false
+}
+
+pub(crate) fn ordner_oeffnen(_pfad: &Path) -> Result<File, Fehler> {
+    Err(Fehler::System)
+}
+
 pub(crate) fn eigene_sid() -> Result<Sid, Fehler> {
     Err(Fehler::System)
 }

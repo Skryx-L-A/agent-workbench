@@ -1,10 +1,10 @@
 //! The steps of contract 1 whose form a system lacks ("Plattformen in Fassung 1"). On every system, so the decision for
 //! Windows is checked on the gate machine too.
 //!
-//! Under Windows the client of the report (`AF_UNIX` without `unsafe`) and the check of the start file (an own DACL in
-//! place of mode 0600) come with the crate of the Win32 calls. Until then the program runs steps 0 and 1 and ends at the
-//! first step that lacks its Windows form, with the code that contract 1 gives that step: no file, no child and no
-//! connection exist then (fail closed).
+//! Under Windows the program runs step 0, step 1 with the report over `winsys::UnixKlient` and step 2 with the check of the
+//! start file on the open handle (`winsys::eigen_oeffnen`, [`crate::ablauf_win`]). It ends at the first step that lacks its
+//! Windows form, step 3, with the code that contract 1 gives that step when the own configuration is missing: no file of its
+//! own and no child exist then (fail closed). Each later step that gets its Windows form moves this end.
 
 use crate::fehler::Fehler;
 
@@ -13,20 +13,17 @@ use crate::fehler::Fehler;
 pub enum System {
     /// Linux and macOS: every step has its form.
     Unix,
-    /// Windows: the steps after step 1 lack their form so far.
+    /// Windows: the steps after step 2 lack their form so far.
     Windows,
 }
 
-/// The fault of the first step after step 1 that `system` lacks; `meldung` says whether the call has `--meldung`. `None`:
-/// every step has its form. Under Windows a call with `--meldung` ends at step 1 with `lauf.meldung_fehlt` (69, the
-/// connection to the service cannot be made), a call without it at step 2 with `lauf.datei_modus` (66, the start file
-/// cannot be checked).
+/// The fault of the first step after step 2 that `system` lacks; `None`: every step has its form. Under Windows that is step
+/// 3, which ends with `lauf.konfig_fehlt` (78): the own configuration has no place and no reader there yet.
 #[must_use]
-pub fn luecke(system: System, meldung: bool) -> Option<Fehler> {
-    match (system, meldung) {
-        (System::Unix, _) => None,
-        (System::Windows, true) => Some(Fehler::MeldungFehlt),
-        (System::Windows, false) => Some(Fehler::DateiModus),
+pub fn luecke(system: System) -> Option<Fehler> {
+    match system {
+        System::Unix => None,
+        System::Windows => Some(Fehler::KonfigFehlt),
     }
 }
 
@@ -59,19 +56,16 @@ mod tests {
     use crate::fehler::Fehler;
 
     #[test]
-    fn windows_ends_before_any_file_with_the_code_of_contract_1() {
-        let mit = luecke(System::Windows, true);
-        assert_eq!(mit, Some(Fehler::MeldungFehlt));
-        assert_eq!(mit.map(|f| f.exitcode()), Some(69));
-        let ohne = luecke(System::Windows, false);
-        assert_eq!(ohne, Some(Fehler::DateiModus));
-        assert_eq!(ohne.map(|f| f.exitcode()), Some(66));
+    fn windows_ends_in_step_3_with_the_code_of_contract_1() {
+        let ende = luecke(System::Windows);
+        assert_eq!(ende, Some(Fehler::KonfigFehlt));
+        assert_eq!(ende.as_ref().map(Fehler::exitcode), Some(78));
+        assert_eq!(ende.as_ref().map(Fehler::code), Some("lauf.konfig_fehlt"));
     }
 
     #[test]
     fn unix_lacks_no_step() {
-        assert_eq!(luecke(System::Unix, true), None);
-        assert_eq!(luecke(System::Unix, false), None);
+        assert_eq!(luecke(System::Unix), None);
     }
 
     #[test]

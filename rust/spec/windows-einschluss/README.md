@@ -1087,6 +1087,37 @@ Herkunft: Entscheid des Orchestrators, 01.12.2026, Halter-Vertrag OPEN 30 (Lese-
 6. **Außentest.** VM-Block: die Tests `tests_leser` im Teil von `winsys` für Windows, dazu ein Lese- und Schreibversuch der Person
    und ein Leseversuch einer zweiten Person.
 
+## Nachtrag 01.12.2026: Öffentliche Bausteine für Schritt 5 und 6 in winsys
+
+Entscheid des Orchestrators, 01.12.2026: Der Ablauf von „Lauf starten“ unter Windows braucht bis Schritt 6b fünf öffentliche
+Funktionen von `winsys`, die es bisher nicht oder nur innerhalb der Crate gab. Dieser Nachtrag legt sie fest.
+
+1. **`pfad_gleich_ordinal(a, b) -> bool`.** Vergleicht zwei Pfade mit `CompareStringOrdinal` und `bIgnoreCase` TRUE, also nach
+   der Großbuchstabentabelle des Systems. Es ist derselbe Vergleich wie in `nicht_umgelenkt`. Scheitert der Aufruf, ist das
+   Ergebnis „ungleich“. Außerhalb von Windows ist das Ergebnis immer `false` (fail closed). Nur dieser Vergleich entscheidet ein
+   Annehmen, etwa „echt unter einer Projektwurzel“ in Schritt 6b. Ablehnungen (Stufen 10 und 11 der Einschlussdatei, die
+   Datenordner der Werkbank) bleiben bei `winpfad::pfad_gleich`. Dieser Vergleich ist weiter und lehnt darum mehr ab; er
+   entscheidet nie ein Annehmen.
+2. **`ordner_oeffnen(pfad) -> Result<File, Fehler>`.** Öffnet einen Ordner und folgt dabei Links, damit der kanonische Pfad des
+   Griffs sie zeigt. Die Funktion prüft nur die Pfadform und dass der Eintrag ein Ordner ist. Sie prüft nicht, ob der Pfad
+   umgelenkt ist: Ein Link, eine Junction, ein Mount-Punkt oder ein kurzer 8.3-Name auf dem Weg besteht hier. Der Aufrufer
+   prüft `nicht_umgelenkt` am zurückgegebenen Griff, bevor er dem Ordner traut. Der Griff liest nur Attribute und die
+   Sicherheitsbeschreibung und teilt das Löschen nicht. Solange er gehalten wird, kann der Ordner weder umbenannt noch gelöscht
+   werden. Der Öffnungsteil ist derselbe wie in `nicht_umgelenkt_oeffnen`; nur die Umlenkprüfung fehlt.
+3. **Bekannte Ordner.** `profilordner` (`FOLDERID_Profile`), `windows_ordner` (`FOLDERID_Windows`) und `programme_ordner`
+   (`FOLDERID_ProgramFiles`) liefern den Ordner so, wie das System ihn nennt, nie aus der Umgebung. Der Pfad muss die Form von
+   `windows_pfad` haben, sonst `Form`. Außerhalb von Windows ist das Ergebnis `System`. Diese drei Ordner, `programmdaten` und
+   `lokale_appdaten` gehen über einen gemeinsamen Helfer. Er ist die einzige Stelle mit `SHGetKnownFolderPath` und
+   `CoTaskMemFree`. Den Puffer gibt er genau einmal frei, auch wenn der Aufruf scheitert. Verhalten und Signatur von
+   `programmdaten` und `lokale_appdaten` bleiben gleich.
+4. **`unsafe`.** Der Helfer hat zwei Blöcke: den Aufruf und das Lesen mit Freigabe des Puffers. Vorher standen je zwei Blöcke in
+   `programmdaten` und `lokale_appdaten`. In `src/sys/windows.rs` sinkt die Zahl der Blöcke von 123 auf 121.
+5. **Prüfung in der VM.** `bekannte_ordner_gleich_der_umgebung` verlangt, dass die fünf Ordner gleich `%USERPROFILE%`,
+   `%SystemRoot%`, `%ProgramFiles%`, `%ProgramData%` und `%LOCALAPPDATA%` der Umgebung des Tests sind, verglichen mit
+   `pfad_gleich_ordinal`. `pfad_gleich_ordinal_mit_gegenproben` verlangt `k` gleich `K` und `ß` ungleich `SS`. Das Paar `k` und
+   KELVIN SIGN (U+212A) misst der Test nur und schreibt es aus. `ordner_oeffnen_folgt_links_ohne_umlenkpruefung` verlangt, dass
+   eine Junction geöffnet wird und erst `nicht_umgelenkt` am Griff sie ablehnt.
+
 ## Sicherheitszusagen (Eigenschaften)
 
 Jede Eigenschaft hat einen Außentest `vm-w<n>-fall` und eine Gegenprobe `vm-w<n>-gegenprobe`. Die Gegenprobe baut die

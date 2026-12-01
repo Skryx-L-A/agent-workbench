@@ -911,6 +911,28 @@ der Meldung kommen mit dem Crate `winsys` (Schritt L3). Die Zeile `werkbank-lauf
 einem System, das weder Unix noch Windows ist. alt: „Unter macOS und jedem anderen System laufen die Schritte 0 bis 5c“; unter
 Windows war der Crate leer, und das Programm endete vor Schritt 0 mit Exit 2.
 
+**Stand des Baus unter Windows (Nachtrag 01.12.2026, Entscheid des Orchestrators, 01.12.2026).** Unter Windows laufen jetzt die
+Schritte 0, 1 und 2. Die Reihenfolge steht in `rust/crates/lauf/src/ablauf_win.rs` und läuft gegen das Trait `WinSystem`; die echten
+Aufrufe stehen in `rust/crates/lauf/src/sys/windows.rs` (`Echt`) und gehen nur über den Crate `winsys`. Die Reihenfolge, die Codes und
+die Gegenproben prüfen Tests mit einer Attrappe des Traits auf jedem System.
+
+- **Schritt 1, Meldung.** Mit `--meldung` verbindet sich das Programm über `winsys::UnixKlient` mit dem AF_UNIX-Socket des Dienstes.
+  Dieser Klient prüft vorher den Elternordner des Sockets: eigen wie 0700 und nicht umgelenkt. Scheitert die Verbindung, endet das
+  Programm mit 69, `lauf.meldung_fehlt`, und schreibt nur die stderr-Zeile. Steht die Verbindung, schreibt es bei jedem späteren
+  Scheitern genau eine Zeile `<code> <grund>\n` in der Form von „Meldung an den Dienst“, mit einer Frist von 2 s. Die Form der Zeile
+  steht für beide Systeme in `rust/crates/lauf/src/meldezeile.rs`; der Unix-Weg nutzt sie unverändert über `meldung.rs`.
+- **Schritt 2, Startdatei.** Das Programm öffnet die Startdatei mit `winsys::eigen_oeffnen(…, Art::Datei, true)` und liest höchstens
+  4097 Byte. Besitzer nicht die Person, Liste nicht nur eigen, Umlenkung, keine Datei oder ein Pfad ohne lokale Windows-Form ergeben
+  66, `lauf.datei_modus`. Fehlt die Datei oder scheitert das Öffnen oder Lesen sonst, endet es mit 66, `lauf.datei_unlesbar`.
+- **Ende.** Danach endet das Programm in Schritt 3 mit 78, `lauf.konfig_fehlt` (`plattform::luecke`), denn Ort und Leser der eigenen
+  Konfiguration unter Windows fehlen noch. Mit `--meldung` geht dieselbe Zeile `78 lauf.konfig_fehlt` an den Dienst. Das Programm
+  schreibt keine eigene Datei und keine Ordnermarke und startet kein Kind.
+
+Dieser Nachtrag ersetzt für Windows die Sätze über das Ende in Schritt 1 und 2 im Nachtrag vom 30.11.2026 oben und in der Zeile von
+Schritt 6 der Tabelle „Ablauf vor dem exec“. alt: „Mit `--meldung` endet Schritt 1 mit 69, `lauf.meldung_fehlt`, denn der Client für
+den AF_UNIX-Socket des Dienstes fehlt. Ohne `--meldung` endet Schritt 2 mit 66, `lauf.datei_modus`, denn die Prüfung der Startdatei
+(eigene DACL statt Modus 0600) fehlt. Das Programm öffnet die Startdatei dabei nicht.“
+
 **Hinweis zu copilot unter Windows (Nachtrag 30.11.2026, Entscheid des Orchestrators, 30.11.2026).** Bei der Harness `copilot`
 schreibt das Programm unter Windows in Schritt 8 genau eine Zeile mit LF auf stderr, direkt nach der Zeile `lauf.harness` und vor
 der Übergabe: `copilot läuft unter Windows nur für Gespräch und Planung. Für Aufgaben mit Werkzeugen pi oder opencode wählen.`

@@ -12,10 +12,11 @@
 //! calls `bwrap` directly instead; the delivered build has no way to do that.
 
 // The modules behind `cfg(unix)` use Unix sockets, descriptors, modes and signals. Under Windows the program runs steps 0
-// and 1 and ends fail closed at the first step whose Windows form is missing ([`plattform`], `sys::windows`): no file, no
-// child, no connection. On another system the program says that it is not available.
+// to 2 ([`ablauf_win`] with `sys::windows`) and ends fail closed at the first step whose Windows form is missing
+// ([`plattform`]): no file of its own, no child. On another system the program says that it is not available.
 #[cfg(unix)]
 pub mod ablauf;
+pub mod ablauf_win;
 #[cfg(unix)]
 pub mod anfordern;
 pub mod aufruf;
@@ -38,6 +39,7 @@ pub mod kind;
 pub mod konfig;
 #[cfg(unix)]
 pub mod marke;
+pub mod meldezeile;
 #[cfg(unix)]
 pub mod meldung;
 #[cfg(unix)]
@@ -53,6 +55,9 @@ pub mod ziele;
 mod testhilfe;
 
 pub use fehler::Fehler;
+
+/// The largest start file that is read in step 2; a longer one is cut there and stage 1 of contract 1 refuses it.
+pub const START_LESEN_MAX: u64 = 4097;
 
 /// The variables of step 0: set, also empty, they end the start (contract 1, "Schritt 0").
 pub const TLS_VARIABLEN: [&str; 3] = ["SSL_CERT_FILE", "SSL_CERT_DIR", "OPENSSL_CONF"];

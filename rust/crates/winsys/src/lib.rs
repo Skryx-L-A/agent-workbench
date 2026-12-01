@@ -11,6 +11,10 @@
 //!   and reads at most a given number of bytes.
 //! - [`kanonisch`], [`nicht_umgelenkt`] and [`nicht_umgelenkt_oeffnen`]: the canonical path of an open handle and the check that a
 //!   path is not redirected (stages 10 to 13 of the inclusion file, step 6b).
+//! - [`ordner_oeffnen`]: a folder opened with links followed and without the check "not redirected" (step 5; the caller checks
+//!   [`nicht_umgelenkt`] on the handle), and [`pfad_gleich_ordinal`]: the comparison that decides an acceptance (step 6b).
+//! - [`programmdaten`], [`profilordner`], [`windows_ordner`], [`programme_ordner`] and [`lokale_appdaten`]: known folders as the
+//!   system names them, never from the environment (stages 10 and 11 of the inclusion file).
 //! - [`UnixKlient`]: the client of an `AF_UNIX` socket (the counterpart of `--meldung`; the server is bound by the service). It
 //!   connects only when the parent folder of the socket is an own folder like 0700 that is not redirected.
 //!
@@ -127,6 +131,60 @@ pub fn localdumps_lesen() -> Result<(u32, Vec<u8>), u32> {
 /// [`Fehler::System`] outside Windows; [`Fehler::Os`] with the `HRESULT`; [`Fehler::Form`] for a path without that form.
 pub fn programmdaten() -> Result<std::path::PathBuf, Fehler> {
     sys::programmdaten()
+}
+
+/// The profile folder of the user of this process (`%USERPROFILE%`) as the system names it
+/// (`SHGetKnownFolderPath(FOLDERID_Profile)`), never from the environment. The path has the form of [`windows_pfad`].
+///
+/// # Errors
+/// As [`programmdaten`].
+pub fn profilordner() -> Result<std::path::PathBuf, Fehler> {
+    sys::profilordner()
+}
+
+/// The folder of Windows (`%SystemRoot%`) as the system names it (`SHGetKnownFolderPath(FOLDERID_Windows)`), never from the
+/// environment. The path has the form of [`windows_pfad`].
+///
+/// # Errors
+/// As [`programmdaten`].
+pub fn windows_ordner() -> Result<std::path::PathBuf, Fehler> {
+    sys::windows_ordner()
+}
+
+/// The folder of the programs (`%ProgramFiles%`) as the system names it (`SHGetKnownFolderPath(FOLDERID_ProgramFiles)`), never
+/// from the environment. The path has the form of [`windows_pfad`].
+///
+/// # Errors
+/// As [`programmdaten`].
+pub fn programme_ordner() -> Result<std::path::PathBuf, Fehler> {
+    sys::programme_ordner()
+}
+
+/// Whether the two paths are equal by the upper-case table of the system: `CompareStringOrdinal` with `bIgnoreCase` TRUE, the
+/// same comparison as in [`nicht_umgelenkt`]. A failure of the call is "not equal", and outside Windows the answer is always
+/// `false` (fail closed).
+///
+/// This comparison decides an acceptance: whether a path is really below a project root (step 6b of contract
+/// windows-einschluss). A refusal (stages 10 and 11 of the inclusion file, the data folders of the workbench) keeps
+/// `winpfad::pfad_gleich`, which is broader and so refuses more; it never decides an acceptance (decision of the orchestrator,
+/// 01.12.2026).
+#[must_use]
+pub fn pfad_gleich_ordinal(a: &str, b: &str) -> bool {
+    sys::gleich_ordinal(a, b)
+}
+
+/// Opens the folder `pfad` and follows links on the way, so that the canonical path ([`kanonisch`]) of the handle shows them. It
+/// checks only that the entry is a folder. It does NOT check that the path is not redirected: a link, a junction, a mount point
+/// or a short 8.3 name on the way passes here. The caller must check [`nicht_umgelenkt`] on the returned handle before it trusts
+/// the folder (step 6b of contract windows-einschluss). The handle reads only attributes and the security descriptor, and does
+/// not share deletion, so the folder cannot be renamed or deleted while it is held.
+///
+/// # Errors
+/// [`Fehler::Form`] for a path without the form of [`windows_pfad`] that is no drive root either (on every system);
+/// [`Fehler::System`] outside Windows; [`Fehler::Fehlt`]; [`Fehler::Art`] for an entry that is no folder; [`Fehler::Os`].
+pub fn ordner_oeffnen(pfad: &Path) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    sys::ordner_oeffnen(pfad)
 }
 
 /// Opens a file or folder that the administrators keep and `leser` only reads (holder contract, section 2.2a, step 2: `halter.json`
@@ -601,6 +659,41 @@ mod tests {
             );
             assert_eq!(eltern_oeffnen(gut).err(), Some(Fehler::System));
             assert_eq!(programmdaten().err(), Some(Fehler::System));
+        }
+    }
+
+    /// `ordner_oeffnen` checks the form of the path on every system; outside Windows the known folders and the opening refuse with
+    /// `Fehler::System`, and `pfad_gleich_ordinal` is `false` even for equal texts (fail closed).
+    #[test]
+    fn ordner_und_vergleich_fuer_lauf_unter_windows() {
+        for p in [r"C:\x:strom", r"\\server\share\x", r"\\?\C:\x", "x", ""] {
+            assert_eq!(
+                ordner_oeffnen(Path::new(p)).err(),
+                Some(Fehler::Form),
+                "{p:?}"
+            );
+        }
+        #[cfg(not(windows))]
+        {
+            for p in [r"C:\heim\beispiel", r"C:\"] {
+                assert_eq!(
+                    ordner_oeffnen(Path::new(p)).err(),
+                    Some(Fehler::System),
+                    "{p:?}"
+                );
+            }
+            assert_eq!(profilordner(), Err(Fehler::System));
+            assert_eq!(windows_ordner(), Err(Fehler::System));
+            assert_eq!(programme_ordner(), Err(Fehler::System));
+            assert_eq!(lokale_appdaten(), Err(Fehler::System));
+            for (a, b) in [
+                ("k", "K"),
+                ("k", "k"),
+                ("", ""),
+                (r"C:\heim\beispiel", r"C:\heim\beispiel"),
+            ] {
+                assert!(!pfad_gleich_ordinal(a, b), "{a:?} {b:?}");
+            }
         }
     }
 

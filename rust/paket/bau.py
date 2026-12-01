@@ -11,6 +11,8 @@ Subcommands:
   statisch --rust DIR                         print `-p <crate> --bin <program>` for every program that is built static and exists
   stufen   --rust DIR --bindir DIR [--bindir-statisch DIR] --stufe DIR --ausgabe DIR --version A.B.C [--geruest] [--merkmal NAME ...]
   fremd    --rust DIR [--plattform P]        check the delivered foreign files (source `fremd:`) against the licence list and the register; exit 65 if red
+  lieferliste --rust DIR [--plattform P]     check the exclusion list (and for windows-x64 the LocalDumps list) against the positive list; exit 65 if red
+  crt      FILE ...                          check that no Windows program imports a DLL of the C runtime (+crt-static); exit 65 if red
   version  --version A.B.C [--geruest]       print the version of the file name: A.B.C, with --geruest A.B.C~geruest
            stage the tree, check the lists, the profiles, the bill of materials and the manifest, write the control file
 """
@@ -610,11 +612,29 @@ def ausgeschlossen(ref, muster, ausnahmen, pfad):
     return any(ref.trifft(m, pfad) and not (unter and m.startswith("*.")) for m in muster)
 
 
-def fremd_ordner_pruefen(rust, plattform, ordner):
-    """Problems of the folder sources `fremd-ordner:` of a platform. `ordner` holds (target folder, name, version, sha256 of the folder list).
-    Each folder: the list file exists and has the pinned sha256, every line is well formed, every target path passes the path rules of the
-    contract, and no file of it is excluded by the exclusion list. Each exception of the exclusion list names exactly one such folder."""
+def ordner_kollisionen(ordner, ziele):
+    """Collisions of folder targets with the other targets of the positive list, compared in lower case (the file search of Windows ignores
+    the case): a target equal to a folder, below it or above it. `ordner` holds (target folder, name, ...), `ziele` every (target, source) of
+    the list, with the line of the folder itself."""
     probleme = []
+    for ziel, n, _, _ in ordner:
+        f = ziel.lower()
+        for anderes, quelle in sorted(ziele):
+            a = anderes.lower()
+            if anderes == ziel and quelle.startswith(f"fremd-ordner:{n}:"):
+                continue
+            if a == f or a.startswith(f + "/") or f.startswith(a + "/"):
+                probleme.append(("ordner_kollision", "Ziel der Positivliste liegt im Ordner einer Zeile fremd-ordner:, ueber ihm oder ist er "
+                                 "(ohne Ruecksicht auf die Schreibung)", f"{n}: {anderes}"))
+    return probleme
+
+
+def fremd_ordner_pruefen(rust, plattform, ordner, ziele=()):
+    """Problems of the folder sources `fremd-ordner:` of a platform. `ordner` holds (target folder, name, version, sha256 of the folder list).
+    Each folder: its target passes the path rules, no other target of the positive list `ziele` lies in it, above it or on it (in lower case),
+    the list file exists and has the pinned sha256, every line is well formed, every target path passes the path rules of the
+    contract, and no file of it is excluded by the exclusion list. Each exception of the exclusion list names exactly one such folder."""
+    probleme = ordner_kollisionen(ordner, ziele)
     kern = os.path.join(rust, "paket", plattform)
     try:
         ref = referenz_laden(rust)
@@ -633,6 +653,8 @@ def fremd_ordner_pruefen(rust, plattform, ordner):
             probleme.append(("ausnahme_ohne_ordner", "Ausnahme der Ausschlussliste nennt keinen Ordner einer Zeile fremd-ordner: (genau dieser Ordner, nie mehr)", "!" + a))
     ausnahmen = [a for a in ausnahmen if a in wurzeln]
     for ziel, n, _, sha in ordner:
+        if not ref.pfad_gut(ziel, plattform):
+            probleme.append(("ordner_form", "Ziel einer Zeile fremd-ordner: verletzt die Pfadregeln des Manifests (Kleinschrift)", f"{n}: {ziel}"))
         pfad = os.path.join(kern, f"fremd-ordner-{n}.txt")
         if not os.path.isfile(pfad):
             probleme.append(("ordner_liste_fehlt", "Ordnerliste fehlt", os.path.relpath(pfad, rust)))
@@ -654,20 +676,21 @@ def fremd_pruefen(rust, plattform="windows-x64"):
     """All problems of the delivered foreign files of a platform: a list of (code, reason, detail). Empty: green.
     Codes: liste_fehlt, liste_form, form, name_doppelt, ohne_verzeichnis, verzeichnis_leer, verzeichnis_ohne_programm, lizenz_ausdruck,
     lizenz_verboten, lizenz_offen, lizenz_unbekannt, schwach_bedingung, text_fehlt, text_unbenutzt, crates_doppelt, quelle_form, quelle_fehlt,
-    quelle_sha, ordner_liste_fehlt, ordner_sha, ordner_form, ordner_doppelt, ordner_leer, ordner_ausgeschlossen, ausschluss_form,
-    ausnahme_ohne_ordner."""
+    quelle_sha, ordner_liste_fehlt, ordner_sha, ordner_form, ordner_doppelt, ordner_leer, ordner_ausgeschlossen, ordner_kollision,
+    ausschluss_form, ausnahme_ohne_ordner."""
     probleme = []
     basis = os.path.join(rust, "paket")
     kern = os.path.join(basis, plattform)
     positiv = fremd_lesen_datei(os.path.join(kern, "lieferumfang.txt"))
     if positiv is None:
         return [("liste_fehlt", "Positivliste fehlt", f"paket/{plattform}/lieferumfang.txt")]
-    fremde, ziele = [], {}
+    fremde, ziele, paare = [], {}, []
     for z in positiv.split("\n"):
         teile = z.split()
         if not teile or z.lstrip().startswith("#") or len(teile) != 3:
             continue
         ziele[teile[1]] = teile[2]
+        paare.append((teile[1], teile[2]))
         if teile[2].startswith("fremd:"):
             m = FREMD_QUELLE.match(teile[2])
             if not m:
@@ -716,7 +739,7 @@ def fremd_pruefen(rust, plattform="windows-x64"):
             probleme.append(("quelle_form", "Zeile der Quellarchive hat falsche Form (Name, https-Adresse, sha256, Groesse)", "|".join(f)))
     ordner = [(ziel, n, v, sha) for a, ziel, n, v, sha in fremde if a == "ordner"]
     if ordner:
-        probleme += fremd_ordner_pruefen(rust, plattform, ordner)
+        probleme += fremd_ordner_pruefen(rust, plattform, ordner, paare)
     fremd_programme = {n: (v, a) for a, _, n, v, _ in fremde if a in ("programm", "dienst", "ordner")}
     fremd_texte = {n: ziel for a, ziel, n, _, _ in fremde if a == "lizenz"}
     gebraucht = set()
@@ -818,6 +841,229 @@ def fremd_pruefen(rust, plattform="windows-x64"):
     return probleme
 
 
+# ---------------------------------------------------------------------------------------------------- Lieferliste Windows
+# Contract rust/spec/paket, part B, "Ausschlussliste und LocalDumps des Windows-Pakets" (decisions of the orchestrator, 01.12.2026).
+
+# Patterns that the exclusion list of the Windows package must hold (contract, "Positivliste und Ausschlussliste", initial list, and
+# "Bauwerkzeuge"): no debug symbol, no script, no source, no build intermediate, no test tool, no stand-in, no file of WiX.
+AUSSCHLUSS_PFLICHT = {"windows-x64": ("*.pdb", "*.py", "*.pyc", "*.sh", "*.js", "*.mjs", "*.cjs", "*.ps1", "*.bat", "*.cmd", "*.rs",
+                                      "*.rlib", "*.toml", "tests/", "wix/", "bin/wix.exe", "bin/wb-attrappe.exe")}
+# Programs with a start check of the key LocalDumps (exit 5 without DumpCount 0 under the file name of the own program): the source
+# `bin:<crate>:<program>` of the positive list. Contracts: anmelden (OPEN 12 a), halter (2.2a, OPEN 37), modellweg (17a.2),
+# windows-einschluss ("Kernabbild unter Windows": wb-dienst, wb-bruecke).
+LOCALDUMPS_PFLICHT = ("bin:anmelden:werkbank-anmelden", "bin:halter:werkbank-halter", "bin:modellweg:modellweg", "bin:dienst:wb-dienst",
+                      "bin:bruecke:wb-bruecke")
+LOCALDUMPS_ZEILE = re.compile(r"^([a-z0-9][a-z0-9._-]{0,63}\.exe) ([a-z0-9._-]+(?:/[a-z0-9._-]+)*)$")
+# Programs of others that hold a secret of the workbench and get DumpCount 0 without a start check (line `<key> extern`): copilot.exe holds
+# the token of the login (measured in the VM, copilot 1.0.117 over npm; decision of the orchestrator, 01.12.2026). node.exe never gets a
+# key: a key below LocalDumps holds for every program of that file name on the machine.
+LOCALDUMPS_EXTERN_PFLICHT = ("copilot.exe",)
+LOCALDUMPS_VERBOTEN = ("node.exe",)
+
+
+def positiv_zeilen(text):
+    """Positive list -> [(art, target, source)] of the lines with three fields; comments and empty lines are dropped."""
+    zeilen = []
+    for z in text.split("\n"):
+        teile = z.split()
+        if teile and not z.lstrip().startswith("#") and len(teile) == 3:
+            zeilen.append(tuple(teile))
+    return zeilen
+
+
+def localdumps_pruefen(text, positiv):
+    """Problems of the LocalDumps list against the positive list: (code, reason, detail)."""
+    probleme, schluessel = [], []
+    programme = {ziel: quelle for art, ziel, quelle in positiv if art in ("programm", "dienst")}
+    namen = {}
+    for art, ziel, _ in positiv:
+        namen.setdefault(ziel.rsplit("/", 1)[-1].lower(), []).append(ziel)
+    gelistet = set()
+    for z in text.split("\n"):
+        if not z.strip() or z.startswith("#"):
+            continue
+        m = LOCALDUMPS_ZEILE.match(z)
+        if m and m.group(1) in LOCALDUMPS_VERBOTEN:
+            probleme.append(("localdumps_verboten", "Schluessel fuer ein Programm, dessen Name jedes gleichnamige Programm der Maschine traefe", z))
+            continue
+        if m and m.group(2) == "extern":
+            schluessel.append(m.group(1))
+            if m.group(1) in namen:
+                probleme.append(("localdumps_extern", "Schluessel extern traegt den Dateinamen einer gelieferten Datei", z))
+            continue
+        if not m:
+            probleme.append(("localdumps_form", "Zeile der LocalDumps-Liste hat falsche Form (`<schluessel>.exe <ziel>`)", z))
+            continue
+        name, ziel = m.group(1), m.group(2)
+        schluessel.append(name.lower())
+        if name != ziel.rsplit("/", 1)[-1]:
+            probleme.append(("localdumps_name", "Schluessel heisst nicht genau wie die gelieferte Datei", f"{name} {ziel}"))
+        if ziel not in programme:
+            probleme.append(("localdumps_ohne_ziel", "Ziel ist keine Zeile der Art programm oder dienst in der Positivliste", f"{name} {ziel}"))
+        else:
+            gelistet.add(programme[ziel])
+        if len(namen.get(name.lower(), [])) > 1:
+            probleme.append(("localdumps_mehrdeutig", "Zwei gelieferte Dateien tragen den Dateinamen des Schluessels", f"{name}: " + ", ".join(namen[name.lower()])))
+    for s in sorted({s for s in schluessel if schluessel.count(s) > 1}):
+        probleme.append(("localdumps_doppelt", "Schluessel doppelt (ohne Ruecksicht auf die Schreibung)", s))
+    for art, ziel, quelle in positiv:
+        if quelle in LOCALDUMPS_PFLICHT and art in ("programm", "dienst") and quelle not in gelistet:
+            probleme.append(("localdumps_pflicht", "Programm mit Startpruefung ohne Zeile in der LocalDumps-Liste", f"{ziel} ({quelle})"))
+    for name in LOCALDUMPS_EXTERN_PFLICHT:
+        if name not in schluessel:
+            probleme.append(("localdumps_pflicht", "Fremdes Programm mit Geheimnis ohne Zeile `<schluessel> extern`", name))
+    return probleme
+
+
+def lieferliste_pruefen(rust, plattform="windows-x64"):
+    """All problems of the exclusion list and of the LocalDumps list of a platform against its positive list. Empty: green.
+    Codes: liste_fehlt, ausschluss_fehlt, ausschluss_form, ausnahme_ohne_ordner, ausschluss_pflicht, ausschluss_getroffen, localdumps_fehlt, localdumps_form,
+    localdumps_name, localdumps_ohne_ziel, localdumps_mehrdeutig, localdumps_doppelt, localdumps_pflicht, localdumps_extern, localdumps_verboten."""
+    kern = os.path.join(rust, "paket", plattform)
+    text = fremd_lesen_datei(os.path.join(kern, "lieferumfang.txt"))
+    if text is None:
+        return [("liste_fehlt", "Positivliste fehlt", f"paket/{plattform}/lieferumfang.txt")]
+    positiv = positiv_zeilen(text)
+    probleme = []
+    try:
+        ref = referenz_laden(rust)
+    except ImportError:
+        return [("liste_fehlt", "Referenz des Vertrags fehlt", "spec/paket/referenz.py")]
+    a_text = fremd_lesen_datei(os.path.join(kern, "ausschluss.txt"))
+    if a_text is None:
+        probleme.append(("ausschluss_fehlt", "Ausschlussliste fehlt", f"paket/{plattform}/ausschluss.txt"))
+    else:
+        muster, ausnahmen, p = ausschluss_fremd_lesen(ref, a_text)
+        probleme += [("ausschluss_form", g, d) for _, g, d in p]
+        for m in AUSSCHLUSS_PFLICHT.get(plattform, ()):
+            if m not in muster:
+                probleme.append(("ausschluss_pflicht", "Pflichtmuster fehlt in der Ausschlussliste", m))
+        ordner = {f"{ziel}/" for _, ziel, quelle in positiv if quelle.startswith("fremd-ordner:")}
+        for a in ausnahmen:
+            if a not in ordner:
+                probleme.append(("ausnahme_ohne_ordner", "Ausnahme der Ausschlussliste nennt keinen Ordner einer Zeile fremd-ordner:", "!" + a))
+        ausnahmen = [a for a in ausnahmen if a in ordner]
+        crates = {m[len("crate:"):] for m in muster if m.startswith("crate:")}
+        for art, ziel, quelle in positiv:
+            b = ref.QUELLE_BIN.match(quelle)
+            if b and b.group(1) in crates:
+                probleme.append(("ausschluss_getroffen", "Programm eines ausgeschlossenen Crates in der Positivliste", f"{ziel} ({quelle})"))
+            if quelle.startswith("fremd-ordner:"):
+                continue  # the files of a folder are checked by `fremd` with the exception of exactly that folder
+            if ausgeschlossen(ref, muster, ausnahmen, ziel.lower()):
+                probleme.append(("ausschluss_getroffen", "Ziel der Positivliste trifft die Ausschlussliste", ziel))
+    if plattform == "windows-x64":
+        l_text = fremd_lesen_datei(os.path.join(kern, "localdumps.txt"))
+        if l_text is None:
+            probleme.append(("localdumps_fehlt", "LocalDumps-Liste fehlt", f"paket/{plattform}/localdumps.txt"))
+        else:
+            probleme += localdumps_pruefen(l_text, positiv)
+    return probleme
+
+
+def befehl_lieferliste(a):
+    probleme = lieferliste_pruefen(a.rust, a.plattform)
+    if probleme:
+        sys.stderr.write(f"paket.{probleme[0][0]}: {probleme[0][1]}\n")
+        for code, grund, detail in probleme[:40]:
+            sys.stderr.write(f"  {code}: {grund}: {detail}\n")
+        if len(probleme) > 40:
+            sys.stderr.write(f"  ... und {len(probleme) - 40} weitere\n")
+        return 65
+    print("lieferliste: gruen")
+    return 0
+
+
+# ---------------------------------------------------------------------------------------------------- C runtime of the Windows programs
+# Contract rust/spec/paket, part B, "C-Laufzeit statisch" (decision of the orchestrator, 01.12.2026): every program of the Windows package
+# is built with `-C target-feature=+crt-static` for x86_64-pc-windows-msvc and imports no DLL of the Visual C++ runtime or of the
+# dynamic universal CRT. The check reads the import table and the delay import table of a PE32+ file.
+CRT_DLL = re.compile(r"^(vcruntime[0-9_]*|msvcp[0-9_]*|msvcr[0-9]+|ucrtbase[a-z]*|concrt[0-9]+|vccorlib[0-9]+|api-ms-win-crt-[a-z0-9-]+)\.dll$")
+
+
+def pe_importe(roh):
+    """DLL names (lower case) of the import and delay import tables of a PE32+ file; ValueError if the file is no well-formed PE32+."""
+    def u16(o):
+        return struct.unpack_from("<H", roh, o)[0]
+
+    def u32(o):
+        return struct.unpack_from("<I", roh, o)[0]
+
+    try:
+        if roh[:2] != b"MZ":
+            raise ValueError("kein MZ")
+        pe = u32(0x3C)
+        if roh[pe:pe + 4] != b"PE\0\0":
+            raise ValueError("kein PE")
+        n_abschnitte, opt_groesse = u16(pe + 6), u16(pe + 20)
+        opt = pe + 24
+        if u16(opt) != 0x20B:
+            raise ValueError("kein PE32+")
+        n_verz = u32(opt + 108)
+        abschnitte = []
+        for i in range(n_abschnitte):
+            s = opt + opt_groesse + 40 * i
+            abschnitte.append((u32(s + 12), max(u32(s + 8), u32(s + 16)), u32(s + 20)))
+
+        def versatz(rva):
+            for va, groesse, roh_ort in abschnitte:
+                if va <= rva < va + groesse:
+                    return rva - va + roh_ort
+            raise ValueError(f"RVA {rva:#x} ausserhalb der Abschnitte")
+
+        def name(rva):
+            o = versatz(rva)
+            e = roh.index(b"\0", o)
+            return roh[o:e].decode("ascii").lower()
+
+        namen = []
+        for index, groesse, name_ort in ((1, 20, 12), (13, 32, 4)):
+            if n_verz <= index:
+                continue
+            rva = u32(opt + 112 + 8 * index)
+            if not rva:
+                continue
+            o = versatz(rva)
+            while True:
+                eintrag = roh[o:o + groesse]
+                if len(eintrag) < groesse:
+                    raise ValueError("Importtabelle abgeschnitten")
+                if not any(eintrag):
+                    break
+                namen.append(name(struct.unpack_from("<I", eintrag, name_ort)[0]))
+                o += groesse
+        return namen
+    except (struct.error, UnicodeDecodeError) as e:
+        raise ValueError(str(e)) from e
+
+
+def crt_pruefen(pfade):
+    """Problems of the C runtime of the programs `pfade`: crt_pe_form (no readable PE32+), crt_dynamisch (a DLL of the runtime)."""
+    probleme = []
+    for pfad in pfade:
+        try:
+            with open(pfad, "rb") as f:
+                namen = pe_importe(f.read())
+        except (OSError, ValueError) as e:
+            probleme.append(("crt_pe_form", "Programm ist keine lesbare PE32+-Datei", f"{pfad}: {e}"))
+            continue
+        for n in namen:
+            if CRT_DLL.match(n):
+                probleme.append(("crt_dynamisch", "Programm laedt die C-Laufzeit als DLL (+crt-static fehlt)", f"{pfad}: {n}"))
+    return probleme
+
+
+def befehl_crt(a):
+    probleme = crt_pruefen(a.datei)
+    if probleme:
+        sys.stderr.write(f"paket.{probleme[0][0]}: {probleme[0][1]}\n")
+        for code, grund, detail in probleme[:40]:
+            sys.stderr.write(f"  {code}: {grund}: {detail}\n")
+        return 65
+    print("crt: gruen")
+    return 0
+
+
 def befehl_fremd(a):
     probleme = fremd_pruefen(a.rust, a.plattform)
     if probleme:
@@ -837,6 +1083,11 @@ def main():
     fr = s.add_parser("fremd")
     fr.add_argument("--rust", required=True)
     fr.add_argument("--plattform", default="windows-x64")
+    ll = s.add_parser("lieferliste")
+    ll.add_argument("--rust", required=True)
+    ll.add_argument("--plattform", default="windows-x64")
+    cr = s.add_parser("crt")
+    cr.add_argument("datei", nargs="+")
     c = s.add_parser("crates")
     c.add_argument("--rust", required=True)
     sc = s.add_parser("statisch")
@@ -859,6 +1110,10 @@ def main():
         return 0
     if a.cmd == "fremd":
         return befehl_fremd(a)
+    if a.cmd == "lieferliste":
+        return befehl_lieferliste(a)
+    if a.cmd == "crt":
+        return befehl_crt(a)
     if a.cmd == "statisch":
         return befehl_statisch(a)
     return befehl_crates(a) if a.cmd == "crates" else befehl_stufen(a)

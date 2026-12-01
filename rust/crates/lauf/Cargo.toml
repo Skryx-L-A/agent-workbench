@@ -58,7 +58,7 @@ serde_json = "1"
 #   opencode) and judges the start by the rule "waehlbar"; the core service uses the same reader for its fallback.
 modellwahl = { path = "../modellwahl" }
 
-# The modules that use them stand behind `cfg(unix)` (Windows runs steps 0 and 1 only, see `src/plattform.rs`).
+# The modules that use them stand behind `cfg(unix)` (Windows runs steps 0 to 2 only, see `src/plattform.rs`).
 # rustix: open with O_NOFOLLOW, fstat, flock, pipe, dup2, poll, getppid, setsid, kill and PR_SET_PDEATHSIG without
 #   `unsafe`; already in the workspace (modellweg, rangkern), same version 1.1.6.
 [target.'cfg(unix)'.dependencies]
@@ -100,6 +100,8 @@ workspace = true
 
 [target.'cfg(windows)'.dependencies]
 dllsuche = { path = "../dllsuche" }
-# winsys (path, crate of the workspace; no new package): step 6b takes the roots of the data folders of the workbench
-#   (SHGetKnownFolderPath) and the final path of an open handle from there (`src/datenordner.rs`).
+# winsys (path, crate of the workspace; no new package): steps 1 and 2 under Windows, the `AF_UNIX` client of the report and the
+#   check of the start file on the open handle (`src/sys/windows.rs`); step 6b takes the roots of the data folders of the
+#   workbench (SHGetKnownFolderPath) and the final path of an open handle from there (`src/datenordner.rs`). The order of the
+#   steps (`src/ablauf_win.rs`) does not name it, so it stays a dependency of Windows only.
 winsys = { path = "../winsys" }

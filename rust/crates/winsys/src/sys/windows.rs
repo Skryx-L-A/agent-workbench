@@ -87,8 +87,11 @@ use windows_sys::Win32::System::Threading::{
     THREAD_SUSPEND_RESUME, WaitForSingleObject,
 };
 
-use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramData, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
-use windows_sys::core::PWSTR;
+use windows_sys::Win32::UI::Shell::{
+    FOLDERID_Profile, FOLDERID_ProgramData, FOLDERID_ProgramFiles, FOLDERID_Windows,
+    KF_FLAG_DEFAULT, SHGetKnownFolderPath,
+};
+use windows_sys::core::{GUID, PWSTR};
 
 use crate::freigabe::{self, Freigabe};
 use crate::kernabbild::{self, Kernabbildfehler};
@@ -437,11 +440,15 @@ pub(crate) fn eltern_oeffnen(pfad: &Path) -> Result<File, Fehler> {
 // `KF_FLAG_DEFAULT` is the 0 passed below.
 const _: () = assert!(KF_FLAG_DEFAULT == 0);
 
-pub(crate) fn programmdaten() -> Result<PathBuf, Fehler> {
-    let ordner = FOLDERID_ProgramData;
+/// The path of the known folder `ordner` as the system names it (`SHGetKnownFolderPath` with `KF_FLAG_DEFAULT` and no token, so
+/// for the user of this process), never from the environment. The one place of this call and of its `CoTaskMemFree`. The path must
+/// have the form of [`crate::windows_pfad`].
+fn bekannter_ordner(ordner: GUID) -> Result<PathBuf, Fehler> {
     let mut text: PWSTR = ptr::null_mut();
-    // SAFETY: the GUID is a local copy of the constant and lives for the call; no token (the folder is the same for every user); `text`
-    // receives a buffer of the system that is freed below exactly once with CoTaskMemFree, also on failure.
+    // SAFETY: the GUID is a local copy of the constant and lives for the call; no token; `text` receives a buffer of the system
+    // that is freed below exactly once with CoTaskMemFree, also on failure. Microsoft (SHGetKnownFolderPath, ppszPath): "The
+    // calling process is responsible for freeing this resource once it is no longer needed by calling CoTaskMemFree, whether
+    // SHGetKnownFolderPath succeeds or not."
     let hr = unsafe { SHGetKnownFolderPath(&raw const ordner, 0, ptr::null_mut(), &raw mut text) };
     if text.is_null() {
         return Err(if hr < 0 { Fehler::Os(hr) } else { Fehler::Form });
@@ -467,6 +474,22 @@ pub(crate) fn programmdaten() -> Result<PathBuf, Fehler> {
     };
     pfad::form(&pfad)?;
     Ok(pfad)
+}
+
+pub(crate) fn programmdaten() -> Result<PathBuf, Fehler> {
+    bekannter_ordner(FOLDERID_ProgramData)
+}
+
+pub(crate) fn profilordner() -> Result<PathBuf, Fehler> {
+    bekannter_ordner(FOLDERID_Profile)
+}
+
+pub(crate) fn windows_ordner() -> Result<PathBuf, Fehler> {
+    bekannter_ordner(FOLDERID_Windows)
+}
+
+pub(crate) fn programme_ordner() -> Result<PathBuf, Fehler> {
+    bekannter_ordner(FOLDERID_ProgramFiles)
 }
 
 // ---- Canonical path ----------------------------------------------------------------------------------------------------------
@@ -498,7 +521,7 @@ pub(crate) fn kanonisch(griff: &File) -> Result<String, Fehler> {
 
 /// Whether the two paths are equal by the upper-case table of the system: `CompareStringOrdinal` with `bIgnoreCase` TRUE
 /// (decision on the case rule: no rule of this crate). A failure of the call is "not equal" (fail closed).
-fn gleich_ordinal(a: &str, b: &str) -> bool {
+pub(crate) fn gleich_ordinal(a: &str, b: &str) -> bool {
     let wa: Vec<u16> = a.encode_utf16().collect();
     let wb: Vec<u16> = b.encode_utf16().collect();
     let (Ok(na), Ok(nb)) = (i32::try_from(wa.len()), i32::try_from(wb.len())) else {
@@ -514,9 +537,9 @@ pub(crate) fn nicht_umgelenkt(pfad: &Path, griff: &File) -> Result<(), Fehler> {
     pfad::nicht_umgelenkt(text, &kanonisch(griff)?, gleich_ordinal)
 }
 
-/// Opens `pfad` with `zugriff`, following links, and checks art and canonical path.
-pub(crate) fn kanonisch_oeffnen(pfad: &Path, art: Art, zugriff: u32) -> Result<File, Fehler> {
-    let text = pfad::form(pfad)?;
+/// Opens `pfad` with `zugriff`, following links, and checks its art; the canonical path is not checked here.
+fn folgend_oeffnen(pfad: &Path, art: Art, zugriff: u32) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
     let datei = OpenOptions::new()
         .access_mode(zugriff | FILE_READ_ATTRIBUTES | SYNCHRONIZE)
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
@@ -526,8 +549,19 @@ pub(crate) fn kanonisch_oeffnen(pfad: &Path, art: Art, zugriff: u32) -> Result<F
         .map_err(|e| io(&e))?;
     let (attribute, platte) = art_lesen(&datei)?;
     liste::art_pruefen(attribute, platte, art)?;
-    pfad::nicht_umgelenkt(text, &kanonisch(&datei)?, gleich_ordinal)?;
     Ok(datei)
+}
+
+/// Opens `pfad` with `zugriff`, following links, and checks art and canonical path.
+pub(crate) fn kanonisch_oeffnen(pfad: &Path, art: Art, zugriff: u32) -> Result<File, Fehler> {
+    let datei = folgend_oeffnen(pfad, art, zugriff)?;
+    nicht_umgelenkt(pfad, &datei)?;
+    Ok(datei)
+}
+
+/// Opens the folder `pfad` as [`kanonisch_oeffnen`] does, but without the check "not redirected": the caller makes it on the handle.
+pub(crate) fn ordner_oeffnen(pfad: &Path) -> Result<File, Fehler> {
+    folgend_oeffnen(pfad, Art::Ordner, READ_CONTROL)
 }
 
 pub(crate) fn nicht_umgelenkt_oeffnen(pfad: &Path, art: Art) -> Result<File, Fehler> {
@@ -1910,35 +1944,7 @@ pub(crate) fn fremd_lesen(pfad: &Path, besitzer: &Sid, hoechstens: u64) -> Resul
 // The names of this block are written in full, so that the lists of names at the top of the module stay as they are.
 
 pub(crate) fn lokale_appdaten() -> Result<PathBuf, Fehler> {
-    let ordner = windows_sys::Win32::UI::Shell::FOLDERID_LocalAppData;
-    let mut text: PWSTR = ptr::null_mut();
-    // SAFETY: the GUID is a local copy of the constant and lives for the call; no token (the user of this process); `text` receives
-    // a buffer of the system that is freed below exactly once with CoTaskMemFree, also on failure.
-    let hr = unsafe { SHGetKnownFolderPath(&raw const ordner, 0, ptr::null_mut(), &raw mut text) };
-    if text.is_null() {
-        return Err(if hr < 0 { Fehler::Os(hr) } else { Fehler::Form });
-    }
-    // SAFETY: on success `text` is a text of the system that ends with NUL; it is read up to the NUL, copied and freed once. On
-    // failure only the free runs.
-    let gelesen = unsafe {
-        let gelesen = if hr < 0 {
-            None
-        } else {
-            let mut n = 0_usize;
-            while *text.add(n) != 0 {
-                n += 1;
-            }
-            Some(String::from_utf16(std::slice::from_raw_parts(text, n)))
-        };
-        CoTaskMemFree(text.cast_const().cast());
-        gelesen
-    };
-    let pfad = match gelesen {
-        None => return Err(Fehler::Os(hr)),
-        Some(t) => PathBuf::from(t.map_err(|_| Fehler::Form)?),
-    };
-    pfad::form(&pfad)?;
-    Ok(pfad)
+    bekannter_ordner(windows_sys::Win32::UI::Shell::FOLDERID_LocalAppData)
 }
 
 /// Opens the entry `pfad` to delete it: no reparse point is followed; the handle may delete, read the attributes and the
@@ -2366,6 +2372,83 @@ mod tests {
                  braucht einen Lauf als erhoehter Administrator"
             );
         }
+        let _ = std::fs::remove_dir_all(&o);
+    }
+
+    /// The known folders of the system equal the variables of the environment of this test by `CompareStringOrdinal` without case
+    /// (the system and the environment may spell `C:\WINDOWS` differently); both values are written to stderr.
+    #[test]
+    #[allow(clippy::print_stderr)]
+    fn bekannte_ordner_gleich_der_umgebung() {
+        for (name, gelesen, variable) in [
+            ("profilordner", profilordner(), "USERPROFILE"),
+            ("windows_ordner", windows_ordner(), "SystemRoot"),
+            ("programme_ordner", programme_ordner(), "ProgramFiles"),
+            ("programmdaten", programmdaten(), "ProgramData"),
+            ("lokale_appdaten", lokale_appdaten(), "LOCALAPPDATA"),
+        ] {
+            let pfad = gelesen.unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            let text = pfad.to_str().expect("UTF-8");
+            let umgebung = std::env::var(variable).expect("variable of the environment");
+            eprintln!("winsys: GEMESSEN {name}={text:?} %{variable}%={umgebung:?}");
+            assert!(
+                gleich_ordinal(text, &umgebung),
+                "{name}: {text:?} {umgebung:?}"
+            );
+            assert_eq!(pfad::form(&pfad), Ok(text));
+        }
+    }
+
+    /// `pfad_gleich_ordinal` by the upper-case table of the system: `k` is `K`, `ß` is not `SS`. The pair `k` and KELVIN SIGN
+    /// (U+212A) is only measured and written to stderr; the test does not decide it.
+    #[test]
+    #[allow(clippy::print_stderr)]
+    fn pfad_gleich_ordinal_mit_gegenproben() {
+        assert!(crate::pfad_gleich_ordinal("k", "K"));
+        assert!(crate::pfad_gleich_ordinal(
+            r"C:\heim\beispiel",
+            r"c:\HEIM\Beispiel"
+        ));
+        assert!(!crate::pfad_gleich_ordinal("ß", "SS"));
+        assert!(!crate::pfad_gleich_ordinal("ß", "ss"));
+        assert!(!crate::pfad_gleich_ordinal(
+            r"C:\heim\beispiel",
+            r"C:\heim\beispiel\"
+        ));
+        let kelvin = crate::pfad_gleich_ordinal("k", "\u{212A}");
+        eprintln!("winsys: GEMESSEN pfad_gleich_ordinal(k, U+212A)={kelvin}");
+    }
+
+    /// `ordner_oeffnen` follows a junction: the handle shows the target, and only `nicht_umgelenkt` on the handle refuses it. A
+    /// file is `Art`, a missing folder `Fehlt`.
+    #[test]
+    fn ordner_oeffnen_folgt_links_ohne_umlenkpruefung() {
+        let o = ordner();
+        let g = crate::ordner_oeffnen(&o).expect("own folder");
+        assert_eq!(nicht_umgelenkt(&o, &g), Ok(()));
+        let innen = o.join("innen");
+        drop(eigen_anlegen(&innen, Art::Ordner).expect("own folder"));
+        let link = o.join("link");
+        junction(&link, &innen);
+        let gl = crate::ordner_oeffnen(&link).expect("the junction is followed");
+        assert_eq!(
+            nicht_umgelenkt(&link, &gl),
+            Err(Fehler::Umgelenkt),
+            "the caller sees the junction on the handle"
+        );
+        assert_eq!(
+            nicht_umgelenkt(&innen, &gl),
+            Ok(()),
+            "the handle is the target"
+        );
+        let datei = o.join("datei");
+        drop(eigen_anlegen(&datei, Art::Datei).expect("own file"));
+        assert_eq!(crate::ordner_oeffnen(&datei).err(), Some(Fehler::Art));
+        assert_eq!(
+            crate::ordner_oeffnen(&o.join("fehlt")).err(),
+            Some(Fehler::Fehlt)
+        );
+        drop((g, gl));
         let _ = std::fs::remove_dir_all(&o);
     }
 

@@ -6,19 +6,22 @@
 # x86_64-pc-windows-gnu). A program that is built for Windows and shipped stands in a line below; a program that is not shipped, or that
 # does not work under Windows yet, stands in a comment with its reason. Add a line here when a program joins the package.
 #
-# Target names: the name of the built program with `.exe`, all below `bin/` (assumption until the MSI contract fixes more than the three
-# mandatory names; question 3). Kind `dienst` only where the MSI registers a Windows service (wb-plattform; wb-halter when it
-# builds). The other programs are started by the programs of the start chain, not by the service manager.
+# Target names: the name of the built program with `.exe`, below `bin/`, except the programs that the person never starts (the holder,
+# Bun), which stand below `lib/` (contract, addendum W10; question 3 for the rest). The file name of a target is also the name of its key
+# below LocalDumps (rust/paket/windows-x64/localdumps.txt): the MSI renames nothing. Kind `dienst` only where the MSI registers a Windows
+# service (wb-plattform, wb-halter). The other programs are started by the programs of the start chain, not by the service manager.
+# The exclusion list of this package is rust/paket/windows-x64/ausschluss.txt; `python3 -I rust/paket/bau.py lieferliste --rust rust`
+# checks both lists and the LocalDumps list (gate `paket`).
 #
 # Question 1, mandatory file `bin/wb.exe` (kind programm, contract part B, "Pflichtdateien"): no crate has a program `wb`. The contract
 # names `wb pruefen` (last step of the MSI) and `wb lizenzen` (bill of materials). Which crate holds it? Until a crate with the program
 # `wb` exists there is no line for it, and a package built from this list does not pass the check of the mandatory files.
 #
-# Question 2, mandatory file `bin/wb-halter.exe` (kind dienst): the program of the holder stands in `lib/`, not in `bin/` (contract
-# rust/spec/paket, addendum W10; the person never starts it, the service manager does). Its line below makes the crate halter part of
-# the cross-build gate. Under Windows the program runs the start steps 0 to 4 (holder contract, section 2.2a); the server over the pipe
-# and the frame of the service follow (plan "Halter unter Windows", steps H-W4 and H-W2), so it ends after step 4 with exit 70 for now.
-# The mandatory file of the manifest still names `bin/wb-halter.exe` until the package step of the holder (H-W8) moves it.
+# Question 2 (answered, decision of the orchestrator, 01.12.2026, addendum W10): the program of the holder stands in `lib/`, not in `bin/`
+# (the person never starts it, the service manager does); the mandatory file of the manifest is `lib/wb-halter.exe` (alt: `bin/wb-halter.exe`).
+# Its line below makes the crate halter part of the cross-build gate. Under Windows the program runs the start steps 0 to 4 (holder
+# contract, section 2.2a); the server over the pipe and the frame of the service follow (steps H-W4 and H-W2 of the plan of the holder
+# under Windows), so it ends after step 4 with exit 70 for now.
 #
 # Question 3, folder of the helper programs: the deb puts the programs that the start chain runs (such-mcp, rangkern, kette, the model
 # path) in `usr/lib/werkbank/`, not in `usr/bin/`. The contract of the MSI names only `bin/` and `lizenzen/`. All programs stand in

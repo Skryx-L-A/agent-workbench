@@ -41,6 +41,12 @@ Firmenvorgabe `/usr/lib/werkbank/werkbank-vorgabe` unter dem Systemnutzer `werkb
 gehört dem Helfernutzer (OPEN 33 a geschlossen). `postinst` trägt das installierende Konto als ersten Admin ein, nur wenn noch keine
 Firmenvorgabe da ist (Teil A3, „Erster Admin“; OPEN 33 b geschlossen).
 
+**Nachtrag Paketschritt des Halters, Teil A (01.12.2026, Entscheide des Orchestrators, 01.12.2026, Windows):** Pflichtdatei
+`lib/wb-halter.exe`, Nutzerdaten unter `%LOCALAPPDATA%\agent-workbench\`, Ausschlussliste und Liste `LocalDumps` des Windows-Pakets mit
+Prüfer `bau.py lieferliste`, Kollision der Schreibung bei `fremd-ordner:` rot, Kreuzbau für msvc mit statischer C-Laufzeit und Prüfer
+`bau.py crt` (Teil B, Abschnitte „Ausschlussliste und LocalDumps des Windows-Pakets“ und „Kreuzbau für msvc und C-Laufzeit“; OPEN 39). Der
+MSI-Bau selbst folgt als Teil B des Paketschritts.
+
 Was dieser Vertrag nicht tut: Er baut kein Paket, schreibt keinen Rust-Code und ändert kein System. Die Sicherung und
 Wiederherstellung (A19) ist nur eine Schnittstelle mit Zusagen; der Bau folgt später.
 
@@ -1585,7 +1591,7 @@ Gründe, in dieser Reihenfolge:
 |---|---|---|---|
 | WiX Toolset **5.0.2** (angeheftet) | baut die MSI aus einer Quelldatei `.wxs` | MS-RL; keine Wartungsgebühr (Abschnitt „Entscheidung zu WiX“ mit Quellen) | die Fassung ist entschieden (Auftrag, Abschnitt unten); der Bau trägt sie in `rust/README.md`, Tabelle der Werkzeuge, ein. |
 | `signtool` (Windows SDK) | Authenticode-Signatur der MSI | Teil des Windows SDK; nicht im Paket | läuft nur auf dem Windows-Bauhost |
-| `cargo` (MSVC-Ziel `x86_64-pc-windows-msvc`) | baut die Programme | wie im Rust-Gerüst (`rust/README.md`) | der Bauhost ist Windows (OPEN 4) |
+| `cargo` mit Ziel `x86_64-pc-windows-msvc` und `cargo-xwin` | baut die Programme als Kreuzbau | Abschnitt „Kreuzbau für msvc und C-Laufzeit“ unten | der Bauhost der Programme ist der Linux-Bauhost (Entscheid des Orchestrators, 01.12.2026); alt: „wie im Rust-Gerüst (`rust/README.md`); der Bauhost ist Windows (OPEN 4)“ |
 
 Die Werkzeuge liegen nie im Paket, und **keine Datei aus WiX liegt in der MSI** (Zusage Z12, AT-8). Die Lizenzprüfung der Bibliotheken im Paket bleibt `./gates.sh licenses` (`deny.toml`); die Stückliste unten kommt von dort.
 
@@ -1618,14 +1624,15 @@ Die Werkzeuge liegen nie im Paket, und **keine Datei aus WiX liegt in der MSI** 
 rust/paket.sh windows [--version <a.b.c>] [--ausgabe <ordner>] [--unsigniert]
 ```
 
-Ein Befehl baut aus dem Rust-Workspace das Windows-Paket. Er läuft auf dem Windows-Bauhost (Git Bash oder WSL ist dort keine Voraussetzung des **Produkts**, wohl aber des Bauskripts; OPEN 4). Er arbeitet nur unter `rust/` und schreibt nur nach `--ausgabe` (Vorgabe: der Ordner `paket-ausgabe` unter `rust/`, von git ignoriert).
+Ein Befehl baut aus dem Rust-Workspace das Windows-Paket. Die Programme der Positivliste baut der Linux-Bauhost als Kreuzbau mit `cargo-xwin build --release --locked --target x86_64-pc-windows-msvc` (Abschnitt „Kreuzbau für msvc und C-Laufzeit“); ein Windows-Rechner ist für die Programme nicht nötig. Für die Schritte 7 und 8 (MSI mit WiX, Signatur mit `signtool`) bleibt der Ort offen (OPEN 4). alt: „Er läuft auf dem Windows-Bauhost (Git Bash oder WSL ist dort keine Voraussetzung des **Produkts**, wohl aber des Bauskripts; OPEN 4).“ Er arbeitet nur unter `rust/` und schreibt nur nach `--ausgabe` (Vorgabe: der Ordner `paket-ausgabe` unter `rust/`, von git ignoriert).
 
 Schritte in fester Reihenfolge:
 
 | Schritt | Handlung | bei Fehler |
 |---|---|---|
 | 1 | Werkzeug-Ordner, Toolchain und WiX in der festgelegten Fassung prüfen (wie `gates.sh tools`) | Exit 127 |
-| 2 | `cargo build --release --locked --target x86_64-pc-windows-msvc` für die Programme der Positivliste; **nur** mit den Merkmalen der Positivliste der Merkmale (Abschnitt „Merkmale im Auslieferungsbau“; heute keines), also nie mit `pruefbau`, `ohne_filter`, `geruest`, `attrappe` oder einem Merkmal mit dem Anfang `test` | Exit 70 |
+| 2 | `cargo-xwin build --release --locked --target x86_64-pc-windows-msvc` mit `RUSTFLAGS="-C target-feature=+crt-static"` für die Programme der Positivliste (Abschnitt „Kreuzbau für msvc und C-Laufzeit“; alt: `cargo build --release --locked --target x86_64-pc-windows-msvc`); **nur** mit den Merkmalen der Positivliste der Merkmale (Abschnitt „Merkmale im Auslieferungsbau“; heute keines), also nie mit `pruefbau`, `ohne_filter`, `geruest`, `attrappe` oder einem Merkmal mit dem Anfang `test`. Danach `python3 -I rust/paket/bau.py crt <programm> …` über jedes gebaute Programm | Exit 70; Exit 65 mit dem Code `crt_dynamisch` oder `crt_pe_form` (Präfix `paket.`) |
+| 2a | `python3 -I rust/paket/bau.py lieferliste --rust rust`: Ausschlussliste und Liste `LocalDumps` gegen die Positivliste (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“) | Exit 65, ein `paket.*`-Code |
 | 3 | `./gates.sh licenses` laufen lassen und die SBOM in den Baum legen (`lizenzen/sbom.cdx.json`, aus den CycloneDX-Dateien je Crate zu einer zusammengeführt) | Exit 65 oder der Code des Tors |
 | 4 | Baum stufen: genau die Dateien der Positivliste an ihren Zielen | Exit 65, `paket.quelle_fehlt` |
 | 5 | **Gegenprobe des Lieferumfangs** (Abschnitt „Positivliste und Ausschlussliste“) | Exit 65, ein `paket.*`-Code |
@@ -1655,12 +1662,12 @@ Orte nach A73 (Annahme, bis die Bausteine sie bestätigen):
 |---|---|---|
 | `%ProgramFiles%\Werkbank\` | Programme, `manifest.json`, `lizenzen\` | nur Administratoren und SYSTEM; normale Nutzer lesen und führen aus |
 | `%ProgramData%\Werkbank\admin\` | Firmenvorgabe, darin die Einstellungsdatei nach Vertrag 2 | nur Administratoren und SYSTEM; normale Nutzer lesen |
-| `%ProgramData%\Werkbank\halter\` | Datei des Halters (A116) | nur `NT SERVICE\wb-halter`, lesen nur dieses Konto und SYSTEM |
-| `%LOCALAPPDATA%\Werkbank\` | Nutzerdaten im Profil | der Nutzer |
+| `%ProgramData%\agent-workbench\halter\` | Ordner des Halters (A116): `halter.json`, `geheim\`, `protokoll\` (Halter-Vertrag, Abschnitt 2.2a) | nach Halter-Vertrag 2.2a: `halter.json` schreiben nur Administratoren, lesen das Dienstkonto `NT SERVICE\wb-halter`; `geheim\` gehört dem Dienstkonto; die Ebene `%ProgramData%\agent-workbench` gehört den Administratoren oder SYSTEM. Die SDDL setzt der MSI-Bau (Teil B des Paketschritts). Herkunft: Entscheid des Orchestrators, 01.12.2026 (Halter-Vertrag, OPEN 28). alt: `%ProgramData%\Werkbank\halter\`, „nur `NT SERVICE\wb-halter`, lesen nur dieses Konto und SYSTEM“ |
+| `%LOCALAPPDATA%\agent-workbench\` | Nutzerdaten im Profil, darin `anmelden\` mit den Wegwerf-Heimen von `werkbank-anmelden` (Vertrag `anmelden`, Abschnitt 3d) | der Nutzer. Entscheid des Orchestrators, 01.12.2026 (Vertrag `anmelden`, OPEN 12 f): passend zu `%ProgramData%\agent-workbench\` des Halters. alt: `%LOCALAPPDATA%\Werkbank\` |
 
 Der Ort und die Sollrechte des Vault-Ordners stehen nicht in diesem Vertrag. Der Prüfbefehl nimmt sie aus derselben Konfiguration des Produkts wie das Programm „Lauf starten“ (Vertrag 1, Abschnitt „Aufruf“); das Projekt bestätigt sie (Annahme 4).
 
-Weitere Zusagen der MSI: Sie setzt die Dienste `wb-halter` und `wb-plattform` unter ihren virtuellen Konten; sie setzt die fünf ACEs der Filter-Engine für `NT SERVICE\wb-plattform` nach A122 mit einer Custom Action (`wb-plattform.exe --einrichten`, idempotent, als SYSTEM; Annahme 1); sie startet jedes Programm der Positivliste einmal vor, bevor ein Nutzer wartet (A126); sie liest nichts aus dem Netz. Die Deinstallation entfernt Programme, Dienste und die Filtergruppe, aber nicht `%LOCALAPPDATA%\Werkbank\` und nicht die Sperre je Container (A123: Abräumen nur beim Löschen eines Projekts). Was mit `%ProgramData%\Werkbank\` geschieht, ist offen (OPEN 8).
+Weitere Zusagen der MSI: Sie setzt die Dienste `wb-halter` und `wb-plattform` unter ihren virtuellen Konten; sie setzt die fünf ACEs der Filter-Engine für `NT SERVICE\wb-plattform` nach A122 mit einer Custom Action (`wb-plattform.exe --einrichten`, idempotent, als SYSTEM; Annahme 1); sie startet jedes Programm der Positivliste einmal vor, bevor ein Nutzer wartet (A126); sie liest nichts aus dem Netz. Die Deinstallation entfernt Programme, Dienste und die Filtergruppe, aber nicht `%LOCALAPPDATA%\agent-workbench\` (alt: `%LOCALAPPDATA%\Werkbank\`) und nicht die Sperre je Container (A123: Abräumen nur beim Löschen eines Projekts). Was mit `%ProgramData%\Werkbank\` und `%ProgramData%\agent-workbench\` geschieht, ist offen (OPEN 8). Die MSI setzt für jedes Programm der Liste `LocalDumps` den Schlüssel mit `DumpCount` 0 (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“).
 
 ## Teil C: macOS-Paket (pkg)
 
@@ -1753,7 +1760,7 @@ Der Mac für die Messung ist offen; das Projekt legt ihn fest. Der Vertrag start
 
 **Pflichtdateien** (Annahme 1: die Namen legen die Bausteine fest; eine Pflichtdatei mit anderer `art` gilt als fehlend):
 
-- `windows-x64`: `bin/wb.exe` (`programm`), `bin/wb-halter.exe` und `bin/wb-plattform.exe` (`dienst`), `lizenzen/sbom.cdx.json` (`daten`).
+- `windows-x64`: `bin/wb.exe` (`programm`), `lib/wb-halter.exe` und `bin/wb-plattform.exe` (`dienst`), `lizenzen/sbom.cdx.json` (`daten`). Nachtrag W10 (Entscheid des Orchestrators, 01.12.2026): alt: `bin/wb-halter.exe`; Fall `manifest-pflichtdatei-halter-alter-ort` (der Halter am alten Ort ist `paket.pflichtdatei_fehlt`), Gegenprobe `manifest-gueltig-windows`.
 - `ubuntu-26.04-x64`: `usr/bin/werkbank-probelauf`, `usr/bin/werkbank-pruefen`, `usr/bin/werkbank-gateway` (Entscheid des Orchestrators, 29.11.2026; Fälle `manifest-pflichtdatei-linux-gateway*`), `usr/lib/werkbank/werkbank-lauf`, `usr/lib/werkbank/werkbank-lauf-kind` (Nachtrag 21.11.2026: das Trampolin; ohne es startet `werkbank-lauf` kein Kind; Fälle `manifest-pflichtdatei-linux-lauf-kind*`), `usr/lib/werkbank/rangkern`, `usr/lib/werkbank/kette`, `usr/lib/werkbank/such-mcp`, `usr/lib/werkbank/probelauf/drehbuch.py` und die 13 Module `usr/lib/werkbank/probelauf/drehbuchlib/<modul>.py` (alle `programm`; die Module nennt die Zeile „Bibliothek des Läufers“ der Bestandteile), `usr/lib/werkbank/werkbank-kern`, `usr/lib/werkbank/werkbank-bruecke` (Nachtrag 21.11.2026, Fall `manifest-pflichtdatei-linux-bruecke`), `usr/lib/werkbank/werkbank-modellweg` und `usr/lib/werkbank/werkbank-halter` (Nachtrag Halter, Fall `manifest-pflichtdatei-linux-halter`) (`dienst`), dazu als `daten` die Vorlage `usr/share/werkbank/probelauf/einstellungen.json`, `usr/share/werkbank/probelauf/konfig.json`, `usr/lib/systemd/user/werkbank-kern.service`, `usr/lib/systemd/user/werkbank-bruecke.service` (Fall `manifest-pflichtdatei-linux-einheit-bruecke`), `usr/lib/systemd/user/wb-halter.service` (Nachtrag Halter, Fall `manifest-pflichtdatei-linux-einheit-halter`) und `usr/share/werkbank/sbom.cdx.json`. `/etc/werkbank/halter.json` ist keine Pflichtdatei; `postinst` schreibt sie. `usr/share/werkbank/probelauf/erststart.json` (Nachtrag Erststart) steht in der Positivliste, ist aber noch keine Pflichtdatei des Manifests (OPEN 32). Die Einheit `werkbank-modellweg.service` ist **keine** Pflichtdatei und nicht im Paket. **Zusätzlich** mindestens eine vollständige Profilform: A `etc/apparmor.d/usr.lib.werkbank.werkbank-einschluss` (`daten`) **und** der Starter `usr/lib/werkbank/werkbank-einschluss` (`programm`) oder B `etc/apparmor.d/usr.lib.werkbank.bwrap` (je `daten`); das alte `etc/apparmor.d/werkbank-einschluss-bwrap` zählt nicht (Fall `manifest-pflichtdatei-linux-profil-altname`), ebenso nicht das Profil am Pfad von `werkbank-lauf` (Fall `manifest-pflichtdatei-linux-profil-altname-lauf`); fehlt der Starter, fehlt Form A (Fall `manifest-pflichtdatei-linux-starter`).
 - `macos-arm64`: `Library/Werkbank/bin/werkbank-einrichten`, `Library/Werkbank/bin/werkbank-pruefen`, `Library/Werkbank/lib/werkbank-lauf` (`programm`), `Library/Werkbank/lib/werkbank-halter` (`dienst`), `Library/LaunchDaemons/werkbank.halter.plist` und `Library/Werkbank/sbom.cdx.json` (`daten`).
 
@@ -1839,7 +1846,9 @@ Herkunft: Entscheid des Orchestrators, 01.12.2026.
 
 **Das Tor.** Das Kreuzbau-Tor führt `cargo clippy --locked --target x86_64-pc-windows-gnu --all-targets -p <crate> ... -- -D warnings` für die Crates dieser Ausgabe aus und nie mit `--workspace`, weil Crates nur für Linux (zum Beispiel `halter`) unter Windows nicht bauen sollen. Fehlt das Ziel oder der Linker, ist das Tor rot (fail closed). Das Tor selbst liegt im Bauablauf auf dem Linux-Bauhost und nicht in diesem Vertrag; dieser Nachtrag legt nur fest, woher seine Crate-Liste kommt.
 
-**Verhältnis zu den Pflichtdateien.** Die Pflichtdateien des Manifests (Abschnitt „Manifest“) sind die Untergrenze, die Positivliste ist die Obergrenze des Pakets. Eine Pflichtdatei, die in der Positivliste keine Zeile hat, kann nie im Paket liegen: Der Bau endet dann an der Prüfung der Pflichtdateien (`paket.pflichtdatei_fehlt`). Das ist beabsichtigt, solange das Programm fehlt oder unter Windows nicht arbeitet. Stand 01.12.2026 fehlen zwei der vier Pflichtdateien in der Liste: `bin/wb.exe` (kein Crate hat ein Programm `wb`) und `bin/wb-halter.exe` (`werkbank-halter` endet unter Windows sofort). Das Kreuzbau-Tor prüft nur, was die Liste nennt, und ersetzt die Prüfung der Pflichtdateien nicht.
+**Verhältnis zu den Pflichtdateien.** Die Pflichtdateien des Manifests (Abschnitt „Manifest“) sind die Untergrenze, die Positivliste ist die Obergrenze des Pakets. Eine Pflichtdatei, die in der Positivliste keine Zeile hat, kann nie im Paket liegen: Der Bau endet dann an der Prüfung der Pflichtdateien (`paket.pflichtdatei_fehlt`). Das ist beabsichtigt, solange das Programm fehlt oder unter Windows nicht arbeitet. Stand 01.12.2026 (Paketschritt des Halters, Teil A) fehlt eine der vier Pflichtdateien in der Liste: `bin/wb.exe` (kein Crate hat ein Programm `wb`). `lib/wb-halter.exe` hat die Zeile `dienst lib/wb-halter.exe bin:halter:werkbank-halter`. Test: `LieferlisteEcht` in `rust/paket/test_bau.py`. alt: „Stand 01.12.2026 fehlen zwei der vier Pflichtdateien in der Liste: `bin/wb.exe` (kein Crate hat ein Programm `wb`) und `bin/wb-halter.exe` (`werkbank-halter` endet unter Windows sofort).“ Das Kreuzbau-Tor prüft nur, was die Liste nennt, und ersetzt die Prüfung der Pflichtdateien nicht.
+
+**Tor für msvc neben gnu** (Entscheid des Orchestrators, 01.12.2026; Abschnitt „Kreuzbau für msvc und C-Laufzeit“). Neben dem Tor für `x86_64-pc-windows-gnu` läuft ein zweites Tor für `x86_64-pc-windows-msvc` mit derselben Crate-Liste: `cargo-xwin clippy --locked --target x86_64-pc-windows-msvc --all-targets -p <crate> ... -- -D warnings`. Fehlen das Ziel oder der Werkzeugordner von `xwin`, oder ist dessen Prüfung rot, ist das Tor rot (fail closed). Das Tor für gnu bleibt, bis das Tor für msvc zweimal grün war; danach entscheidet der Orchestrator über das Tor für gnu. Der Leser `kreuzbau-crates.py` filtert bis dahin für `x86_64-pc-windows-gnu`; gemessen am 01.12.2026 ist die Liste für beide Ziele gleich (27 Crates). Beide Tore liegen im Bauablauf des Linux-Bauhosts, nicht in diesem Vertrag.
 
 ### Ort des Halterprogramms unter Windows (Nachtrag W10, 01.12.2026)
 
@@ -1849,19 +1858,135 @@ Windows-Paket unter `lib\wb-halter.exe`, nicht unter `bin\`. alt: `bin/wb-halter
 Das folgt derselben Regel wie die Laufzeit Bun: Programme, die die Person nicht selbst aufruft, liegen in `lib/` (Entscheid des
 Orchestrators, 01.12.2026, Abschnitt „Gelieferte Laufzeit Bun für pi“).
 
-**Was dieser Nachtrag nicht ändert.** Die Zeile der Pflichtdateien im Abschnitt „Manifest“, der Kommentar in
+**Nachgezogen mit dem Paketschritt des Halters, Teil A (01.12.2026).** Die Zeile der Pflichtdateien im Abschnitt „Manifest“
+(`lib/wb-halter.exe`), `PFLICHTDATEIEN` in `referenz.py`, der Kommentar in `rust/paket/windows-x64/lieferumfang.txt` (Frage 2) und die
+Fälle in `rust/spec/paket/` (`manifest-*`, `liste-*`) nennen jetzt `lib/wb-halter.exe`; der neue Fall
+`manifest-pflichtdatei-halter-alter-ort` belegt, dass der alte Ort nicht mehr zählt. Die Zeile
+`dienst lib/wb-halter.exe bin:halter:werkbank-halter` steht in der Positivliste; der Schlüssel unter `LocalDumps` heißt `wb-halter.exe`
+(Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“). Dienstname und Konto bleiben: Dienst `wb-halter`, Konto
+`NT SERVICE\wb-halter`. alt: „Die Zeile der Pflichtdateien im Abschnitt „Manifest“, der Kommentar in
 `rust/paket/windows-x64/lieferumfang.txt` (Frage 2) und die Fälle in `rust/spec/paket/` (`manifest-pflichtdatei-*`, `liste-*`) nennen
-weiter `bin/wb-halter.exe`. Sie ziehen mit dem Paketschritt des Halters nach (Plan, Schritt H-W8), zusammen mit der Zeile
-`dienst lib/wb-halter.exe bin:halter:werkbank-halter` in der Positivliste, sobald `halter` unter Windows arbeitet. Bis dahin ist der
-Halter keine Datei des Windows-Pakets; die Prüfung der Pflichtdateien endet für ihn weiter mit `paket.pflichtdatei_fehlt` (Abschnitt
-„Lieferumfang Windows und Kreuzbau-Tor“). Dieselbe Regel gilt für den Dienstnamen und das Konto: Dienst `wb-halter`, Konto
-`NT SERVICE\wb-halter`, unverändert.
+weiter `bin/wb-halter.exe`. […] Bis dahin ist der Halter keine Datei des Windows-Pakets; die Prüfung der Pflichtdateien endet für ihn
+weiter mit `paket.pflichtdatei_fehlt`.“
 
 **Was der Paketschritt mitnimmt** (Verweis, keine Festlegung dieses Nachtrags): Der Halter-Vertrag, Abschnitt 2.2a, verlangt vom MSI den
 Ordner `%ProgramData%\agent-workbench\halter` und `halter.json` mit geschützter Liste und Prüfung im Tor des MSI-Baus, `DumpCount` 0 unter
 `LocalDumps\wb-halter.exe`, die Ereignisquelle `wb-halter`, den Dienstrahmen (`RequiredPrivileges`, Stop, Wiederanlauf, `wb-modellweg`
-hängt an `wb-halter`) und das Entfernen nach W8. Die Tabelle der Orte in Teil B nennt dagegen `%ProgramData%\Werkbank\halter\` mit
-„nur `NT SERVICE\wb-halter`“; den Abgleich und OPEN 8 (Deinstallation) löst der Paketschritt (Halter-Vertrag, OPEN 28).
+hängt an `wb-halter`) und das Entfernen nach W8. Die Tabelle der Orte in Teil B nennt seit dem Paketschritt, Teil A, den Ort
+`%ProgramData%\agent-workbench\halter\` des Halter-Vertrags (alt: `%ProgramData%\Werkbank\halter\` mit „nur `NT SERVICE\wb-halter`“);
+die SDDL, der Dienstrahmen und OPEN 8 (Deinstallation) bleiben beim MSI-Bau (Teil B des Paketschritts; Halter-Vertrag, OPEN 28).
+
+### Ausschlussliste und LocalDumps des Windows-Pakets (Nachtrag 01.12.2026)
+
+Herkunft: Entscheide des Orchestrators, 01.12.2026 (Paketschritt des Halters, Teil A: Punkte 1 und 4). Dieser Nachtrag gilt vor dem
+MSI-Bau; was erst mit der MSI prüfbar ist, steht am Ende als Teil B.
+
+**Ausschlussliste.** Die Ausschlussliste des Windows-Pakets liegt unter `rust/paket/windows-x64/ausschluss.txt`, in der Form des Abschnitts
+„Positivliste und Ausschlussliste“ (alt: „noch nicht angelegt“, OPEN 35 d). Sie hat diese Pflichtmuster (`AUSSCHLUSS_PFLICHT` in
+`rust/paket/bau.py`): `*.pdb`, `*.py`, `*.pyc`, `*.sh`, `*.js`, `*.mjs`, `*.cjs`, `*.ps1`, `*.bat`, `*.cmd`, `*.rs`, `*.rlib`, `*.toml`,
+`tests/`, `wix/`, `bin/wix.exe` und die Attrappe `bin/wb-attrappe.exe`. Dazu stehen die Stellvertreter der Testbauten, die Proben der Tests,
+das Gerüst-Crate und die Zwischendateien von Linker und WiX darin. Die Endungen `.md`, `.txt` und `.lib` der Lizenztexte von Bun stehen
+nicht darin. Eine Ausnahme `!<ordner>/` gilt nur für den Ordner einer Zeile `fremd-ordner:` (Abschnitt „Quellenform `fremd-ordner:`“);
+heute hat die Liste keine, weil die Zeile für pi noch fehlt (OPEN 36).
+
+**Liste `LocalDumps`.** Unter `HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\<Dateiname>` setzt die MSI für jedes
+Programm mit Startprüfung den Wert `DumpCount` (`REG_DWORD`) 0. Jedes dieser Programme liest beim Start den Schlüssel unter dem Dateinamen
+des eigenen Programms und endet ohne ihn mit Exit 5. Die Liste steht unter `rust/paket/windows-x64/localdumps.txt`: eine Zeile
+`<schluessel> <ziel>` je Programm, Kommentare mit `#`. **Der Schlüssel heißt genau wie die gelieferte Datei** aus der Positivliste; die MSI
+benennt nichts um (Entscheid des Orchestrators, 01.12.2026, Punkt 1; schließt den Vorschlag in Halter-Vertrag OPEN 37). Heute fünf Zeilen für Programme des Pakets und eine für ein fremdes Programm (unten):
+
+| Schlüssel | Ziel | Herkunft der Startprüfung |
+|---|---|---|
+| `werkbank-anmelden.exe` | `bin/werkbank-anmelden.exe` | Vertrag `anmelden`, OPEN 12 a (Entscheid des Orchestrators, 01.12.2026) |
+| `wb-halter.exe` | `lib/wb-halter.exe` | Halter-Vertrag, Abschnitt 2.2a, OPEN 37 |
+| `modellweg.exe` | `bin/modellweg.exe` | Vertrag `modellweg`, 17a.2 und OPEN 44 a |
+| `wb-dienst.exe` | `bin/wb-dienst.exe` | Vertrag `windows-einschluss`, „Kernabbild unter Windows“ (E5); Vertrag `dienst`, Abschnitt 16 Punkt 10 |
+| `wb-bruecke.exe` | `bin/wb-bruecke.exe` | Vertrag `windows-einschluss`, „Kernabbild unter Windows“ (E5); Vertrag `bruecke`, Punkt 15 |
+
+Der Entscheid nennt als Programme mit Geheimnis `werkbank-anmelden.exe`, den Halter und `modellweg`. `wb-dienst.exe` und `wb-bruecke.exe`
+lesen den Schlüssel nach dem Vertrag `windows-einschluss` ebenso beim Start (gebaut); ohne ihre Zeilen endete ihr Start mit Exit 5. Sie
+stehen deshalb in der Liste (OPEN 39 b).
+
+**Fremde Programme mit Geheimnis.** Herkunft: Entscheid des Orchestrators, 01.12.2026, gemessen in der VM (copilot 1.0.117 über npm, ohne
+Login; Vertrag `anmelden`, OPEN 12 a): `copilot.cmd` startet `node.exe`, `node.exe` startet `copilot.exe` aus dem npm-Paket
+`@github/copilot-win32-x64`. Das Token hält `copilot.exe`, ein eigenes Programm von copilot. Die Liste führt es mit der Zeile
+`copilot.exe extern`: Die MSI setzt `DumpCount` 0, und es gibt keine Startprüfung, weil es kein Programm der Werkbank ist. Eine Zeile
+`<schluessel> extern` hat kein Ziel im Paket; ihr Schlüssel darf nicht der Dateiname einer gelieferten Datei sein. `node.exe` bekommt nie
+einen Schlüssel, weil ein Schlüssel unter `LocalDumps` für jedes gleichnamige Programm der Maschine gilt. Die Pflichtliste der fremden
+Programme steht als `LOCALDUMPS_EXTERN_PFLICHT` in `bau.py` (heute `copilot.exe`), die gesperrten Namen als `LOCALDUMPS_VERBOTEN`
+(heute `node.exe`). alt: „Das Programm des Logins von copilot, das unter Windows das Token hält, kommt erst nach der Messung in der VM
+dazu (Vertrag `anmelden`, OPEN 12 a); es ist keine Datei dieses Pakets (OPEN 39 a).“
+
+**Der Prüfer.** `python3 -I rust/paket/bau.py lieferliste --rust rust [--plattform windows-x64]` liest Positivliste, Ausschlussliste und
+Liste `LocalDumps` (nur Standardbibliothek und `referenz.py`). Er schreibt bei einem Befund die Zeile `paket.<code>: <grund>` und bis zu 40
+eingerückte Zeilen auf stderr und endet mit 65, sonst mit 0. Er hängt im Tor `./gates.sh paket`, sobald
+`rust/paket/windows-x64/lieferumfang.txt` besteht; eine fehlende Liste ist rot (fail closed).
+
+| Code | Verletzung |
+|---|---|
+| `liste_fehlt` | Positivliste oder `referenz.py` fehlt |
+| `ausschluss_fehlt` | `ausschluss.txt` fehlt |
+| `ausschluss_form` | eine Zeile der Ausschlussliste verletzt die Form (auch eine Ausnahme `!`) |
+| `ausnahme_ohne_ordner` | eine Ausnahme `!<ordner>/` nennt keinen Ordner einer Zeile `fremd-ordner:` |
+| `ausschluss_pflicht` | ein Pflichtmuster fehlt |
+| `ausschluss_getroffen` | ein Ziel der Positivliste trifft ein Muster, oder eine Quelle `bin:` gehört zu einem Crate unter `crate:` |
+| `localdumps_fehlt` | `localdumps.txt` fehlt |
+| `localdumps_form` | eine Zeile ist nicht `<schluessel>.exe <ziel>` (Kleinschrift, ein Leerzeichen, Trenner `/`) |
+| `localdumps_name` | der Schlüssel ist nicht genau der Dateiname des Ziels |
+| `localdumps_ohne_ziel` | das Ziel ist keine Zeile der Art `programm` oder `dienst` in der Positivliste |
+| `localdumps_mehrdeutig` | zwei gelieferte Dateien tragen den Dateinamen eines Schlüssels (der Schlüssel träfe beide) |
+| `localdumps_doppelt` | ein Schlüssel steht zweimal (ohne Rücksicht auf die Schreibung) |
+| `localdumps_pflicht` | ein Programm mit Startprüfung (`LOCALDUMPS_PFLICHT` in `bau.py`, Quelle `bin:<crate>:<programm>`) steht in der Positivliste ohne Zeile in `localdumps.txt`, oder ein fremdes Programm aus `LOCALDUMPS_EXTERN_PFLICHT` hat keine Zeile `<schluessel> extern` |
+| `localdumps_extern` | eine Zeile `<schluessel> extern` trägt den Dateinamen einer gelieferten Datei |
+| `localdumps_verboten` | eine Zeile nennt einen gesperrten Namen (`node.exe`) |
+
+Ein Programm mit Startprüfung, das nicht in der Positivliste steht, braucht keine Zeile. Fälle und Gegenproben: `rust/paket/test_bau.py`,
+Klassen `Lieferliste` (synthetischer Baum; jeder rote Fall kehrt zum grünen Anfang zurück), `LieferlisteEcht` (die echten Listen sind grün)
+und `PaketTor` (das Tor ist rot ohne Ausschlussliste und mit falschem Schlüssel, danach wieder grün).
+
+**Teil B (MSI-Bau).** Das Tor des MSI-Baus vergleicht die Tabelle `Registry` der MSI mit `localdumps.txt`: je Zeile genau ein Schlüssel
+unter `HKLM`, Name gleich dem Dateinamen der Datei der Tabelle `File`, Wert `DumpCount` `REG_DWORD` 0; kein anderer Schlüssel unter
+`LocalDumps`. Die Deinstallation entfernt diese Schlüssel. Messung in der VM: Außentest AT-14.
+
+### Kreuzbau für msvc und C-Laufzeit (Nachtrag 01.12.2026)
+
+Herkunft: Entscheid des Orchestrators, 30.11.2026 (Auslieferung und Abnahme unter Windows mit `x86_64-pc-windows-msvc`, Kreuzbau auf dem
+Linux-Bauhost mit `cargo-xwin`, Lizenz der Visual-Studio-Build-Tools und des SDK angenommen), in diesen Vertrag übernommen mit dem
+Entscheid des Orchestrators, 01.12.2026. Inhaltliche Grundlage ist ein Textvorschlag zum Bauhost vom 01.12.2026; die Werte unten
+stammen aus dessen Messungen und sind in diesem Zug nicht nachgemessen.
+
+**Bauhost.** Die Programme baut der Linux-Bauhost als Kreuzbau. Die Werkzeuge liegen in einem Werkzeugordner des Bauhosts
+außerhalb des Repositorys. Ein Einrichtungsschritt legt ihn wiederholbar an und prüft vor jedem Bau jede sha256 und den Baum der C-Laufzeit
+und des SDK. Der Bau läuft mit `XWIN_ARCH=x86_64`, `XWIN_VARIANT=desktop` und einem festen `XWIN_CACHE_DIR` im Werkzeugordner; damit lädt
+`cargo-xwin` nichts nach. Ein Versuch, doch zu laden, scheitert an einem Proxy auf eine geschlossene lokale Adresse und macht den Bau rot.
+
+| Werkzeug | Zweck | Fassung und Herkunft |
+|---|---|---|
+| `cargo` mit Ziel `x86_64-pc-windows-msvc` | baut die Programme | Toolchain aus `rust/rust-toolchain.toml` (1.99.0), Ziel per `rustup target add --toolchain 1.99.0-x86_64-unknown-linux-gnu x86_64-pc-windows-msvc` |
+| `cargo-xwin` 0.24.2 | setzt Compiler, Linker und Bibliothekspfade für das Ziel | GitHub-Release `cargo-xwin-v0.24.2.x86_64-unknown-linux-musl.tar.gz`, sha256 `b17075336a26dbbb11e6ad02c91b198da175f2fab7e252ca60cce532ab61337d`; Programm sha256 `40f38f23a0668903b962d37af5fd103a1a6abcc1afce42df5e12ef1afe1ea3ad` |
+| `xwin` 0.10.0 | lädt und entpackt C-Laufzeit und SDK aus dem Visual-Studio-Manifest | GitHub-Release `xwin-0.10.0-x86_64-unknown-linux-musl.tar.gz`, sha256 `d870eb4b2f390878af6da1ccd3cf321d22fcb72720984853b4be732ae597fc88`; Programm sha256 `0cb5d482ccf9364d0e8f3349c96ec9d781a15cfd8b0c100f364c796599190415` |
+| MSVC-CRT 14.44.17.14 und Windows SDK 10.0.26100 | Kopfdateien und Importbibliotheken | Kanal-Manifest Visual Studio 17.14.45 (Build 17.14.37906.3), sha256 `44a3e7dc44486c945abdc1fae97e7e22de4d05e80f03b00e9302ba4b72c3e0e3`; Paketmanifest sha256 `d1d8109899558618035724949673f69f8c1b5704f542a2e76f31d87e425d5710`; jede Nutzlast prüft `xwin` gegen das Manifest; Baum sha256 `fa4571f9c181c022c7253389c0b3f66688ce026a430c7b003662dd50fcebeb17` |
+| `lld-link` | Linker | `rust-lld` der Komponente rustc 1.99.0 (sha256 `4739514e3484915747c34b35007cd990235cc6b490b2d0525a61ac402ca16af9`); `cargo-xwin` legt den Namen `lld-link` als Verweis darauf an. Kein LLVM-Paket der Distribution, kein `llvm-tools` |
+| `clang-cl`, `llvm-lib`, `llvm-ar` | C-Code von Bibliotheken (heute nur `libsqlite3-sys` über `rangkern`) | clang/LLVM der Distribution des Bauhosts (gemessen vom Vorschlag: clang 22.1.8); der Bau schreibt die Fassung in den Baustand |
+
+**Fassung je Paketbau.** Jeder Paketbau trägt die Werkzeuge mit Fassung und sha256 in die Bauwerkzeugliste
+der Plattform `windows-x64` ein (Abschnitt „Bauwerkzeuge“), darunter die Fassung der C-Laufzeit (`msvc-crt`) und des SDK
+(`windows-sdk`). Pflichtzeilen für `windows-x64` sind seit diesem Nachtrag `wix`, `cargo-xwin`, `xwin`, `msvc-crt`, `windows-sdk` und `clang`
+(`BAUWERKZEUG_PFLICHT` in `referenz.py`; Fälle `bauwerkzeuge-fehlt-cargo-xwin`, `-xwin`, `-msvc-crt`, `-windows-sdk`, `-clang`,
+`bauwerkzeuge-fehlt-msvc-nur-wix`; Gegenprobe `bauwerkzeuge-gueltig-windows`). Die Datei selbst schreibt der Bau; sie liegt noch nicht vor.
+
+**C-Laufzeit statisch.** Alle Programme des Windows-Pakets binden die C-Laufzeit statisch: `RUSTFLAGS="-C target-feature=+crt-static"`
+für das Ziel msvc. Die Programme laden dann nur DLLs, die Windows selbst mitbringt (gemessen vom Vorschlag mit `llvm-objdump -p`: KERNEL32,
+ntdll, advapi32, userenv, ws2_32, bcrypt(primitives), crypt32, secur32, combase, shell32, IPHLPAPI, api-ms-win-core-synch). Ohne die Regel
+braucht jedes Programm `VCRUNTIME140.dll`; diese DLL gehört zum Visual-C++-Redistributable und nicht zu Windows. Das Paket liefert kein
+Redistributable mit. Der Linker meldet beim statischen Bau LNK4099 (fehlende PDB von `libcmt.lib`); die Warnung ist harmlos, die Wahl
+zwischen `-C link-arg=/IGNORE:4099` und `xwin --include-debug-symbols` ist offen (OPEN 39 d).
+
+**Prüfung der Regel.** `python3 -I rust/paket/bau.py crt <programm> …` liest die Importtabelle und die Tabelle der verzögerten Importe
+jeder PE32+-Datei. Importiert ein Programm eine DLL der C-Laufzeit (`vcruntime*`, `msvcp*`, `msvcr<zahl>`, `ucrtbase*`, `concrt*`,
+`vccorlib*`, `api-ms-win-crt-*`), endet er mit 65 und `paket.crt_dynamisch`; eine Datei, die keine lesbare PE32+-Datei ist, ergibt
+`paket.crt_pe_form`. Er läuft im Schritt 2 des Befehls. Fälle und Gegenproben: `rust/paket/test_bau.py`, Klasse `CrtStatisch` (synthetische
+PE32+-Dateien). Messung am echten Bau: Außentest AT-15.
 
 ### Gelieferte Laufzeit Bun für pi (Windows, Nachtrag 01.12.2026)
 
@@ -2129,8 +2254,17 @@ gemessen am 01.12.2026 durch Lesen des Archivs im Speicher (nichts entpackt, nic
 `daten lib/pi/dist/bundle fremd-ordner:pi-buendel:1.7.0:<sha256 der Ordnerliste>`. 73 der 89 Namen enthalten Großbuchstaben (gemessen); das Manifest führt sie in
 Kleinschrift, unter Windows gilt die Dateisuche ohne Rücksicht auf die Schreibung (hergeleitet, nicht an Bun gemessen).
 
-**Ausnahme in der Ausschlussliste.** Die Ausschlussliste des Windows-Pakets liegt unter `ausschluss.txt` im Ordner `windows-x64` der Paketlisten; sie ist
-noch nicht angelegt (OPEN 35 d), der Prüfer verlangt sie aber, sobald eine Zeile `fremd-ordner:` besteht (sonst `liste_fehlt`). Ihr Muster
+**Kollision der Schreibung (Entscheid des Orchestrators, 01.12.2026, Punkt 5).** Eine Kollision ohne Rücksicht auf die Schreibung ist rot.
+Der Prüfer `bau.py fremd` meldet: zwei Pfade der Ordnerliste, die sich nur in der Schreibung unterscheiden (`ordner_doppelt`); ein Ziel der
+Positivliste, das in Kleinschrift im Ordner liegt, der Ordner selbst ist oder über ihm liegt (`ordner_kollision`); ein Ziel der Zeile
+`fremd-ordner:` mit Großbuchstaben (`ordner_form`). Ein Nachbar wie `lib/pi/dist/bundle2/` kollidiert nicht. Fälle und Gegenproben:
+`rust/paket/test_bau.py`, Klasse `FremdOrdner` (synthetisch) und `FremdEchteListe` (die echte Ordnerliste von pi mit einem Namen in
+anderer Schreibung und mit einer Zeile unter dem Ordner; Gegenprobe die echte Liste allein, die nur `ohne_verzeichnis` ergibt). Die Zeile für
+pi kommt erst mit dem Verzeichnis seiner Teile in die Positivliste; ein Test hält Zeile und Verzeichnis zusammen.
+
+**Ausnahme in der Ausschlussliste.** Die Ausschlussliste des Windows-Pakets liegt unter `ausschluss.txt` im Ordner `windows-x64` der Paketlisten
+(seit dem Nachtrag „Ausschlussliste und LocalDumps des Windows-Pakets“; alt: „sie ist noch nicht angelegt (OPEN 35 d)“); der Prüfer verlangt
+sie, sobald eine Zeile `fremd-ordner:` besteht (sonst `liste_fehlt`), und `bau.py lieferliste` verlangt sie immer. Ihr Muster
 `*.js` bleibt allgemein. Die einzige Ausnahme ist eine Zeile `!<ordner>/  # <grund>` (Grund mit mindestens 12 Zeichen): Sie hebt für Pfade
 unter genau diesem Ordner die Endungsmuster `*.<endung>` auf und sonst nichts; Pfad-, Ordner- und `crate:`-Muster gelten weiter. Der Prüfer
 verlangt, dass jede Ausnahme genau den Ordner einer Zeile `fremd-ordner:` nennt (nicht einen Elternordner, nicht einen Unterordner;
@@ -2170,7 +2304,7 @@ Ein Bauwerkzeug baut das Paket und **liegt nie im Paket**. Die Liste steht je Pl
 
 **Form.** Eine Zeile je Werkzeug: `<name>TAB<fassung>TAB<lizenz>TAB<pruefsumme>TAB<ausgeliefert>LF`. ASCII, LF, kein CR. `name`: `[a-z0-9][a-z0-9.+-]{0,63}`. `fassung`: `[0-9A-Za-z.+~:-]{1,64}`, genau die Fassung, die der Bau benutzt. `lizenz`: ein SPDX-Ausdruck aus `[A-Za-z0-9.+() -]`, 1 bis 128 Zeichen. `pruefsumme`: `sha256:` und 64 Kleinbuchstaben-Hexziffern, die Prüfsumme der Datei, wie sie geladen wurde (NuGet-Paket oder deb aus dem Archiv). `ausgeliefert`: genau `nein`. Kein Feld ist leer.
 
-**Pflichtzeilen:** `ubuntu-26.04-x64`: `dpkg-dev` und `build-essential`; `windows-x64`: `wix`; `macos-arm64`: keine.
+**Pflichtzeilen:** `ubuntu-26.04-x64`: `dpkg-dev` und `build-essential`; `windows-x64`: `wix`, `cargo-xwin`, `xwin`, `msvc-crt`, `windows-sdk` und `clang` (Entscheid des Orchestrators, 01.12.2026, Abschnitt „Kreuzbau für msvc und C-Laufzeit“; alt: `windows-x64`: `wix`); `macos-arm64`: keine. Für `msvc-crt` und `windows-sdk` ist die Prüfsumme die des Paketmanifests von Visual Studio, gegen das `xwin` jede Nutzlast prüft. Die Lizenzen der fünf neuen Zeilen sind nicht gemessen (OPEN 39 c).
 
 Gemessen am 20.11.2026 (Quellen: `https://api.nuget.org/v3-flatcontainer/wix/5.0.2/wix.5.0.2.nupkg`, `https://archive.ubuntu.com/ubuntu/dists/resolute/main/binary-amd64/Packages.gz` und die daraus geladenen Dateien; Lizenz aus `wix.nuspec` und aus `usr/share/doc/<paket>/copyright`):
 
@@ -2427,6 +2561,8 @@ Die Zusagen des deb stehen im Teil A (ZL1 bis ZL7), die Außentests des deb dort
 | Z10 | Je Befund genau eine Zeile; die Reihenfolge ist fest; ein Lauf nennt alle Befunde, nicht nur den ersten. | Fälle `pruefung-alles-rot`, `pruefung-paketstand-sortiert` |
 | Z11 | Der erste Start jedes Programms nach der Installation dauert nicht länger als beim zweiten Start plus die Zeit des Echtzeitschutzes, weil die Installation es vorgestartet hat (A126). | AT-7 |
 | Z12 | Die MSI enthält keine aus WiX stammende Datei (keine Erweiterungsbibliothek in der Binary-Tabelle, kein WiX-Bootstrapper). | AT-8 (zusätzlich: Binary-Tabelle der MSI auflisten) |
+| Z13 | Für jedes Programm mit Startprüfung setzt die MSI unter `LocalDumps` einen Schlüssel mit `DumpCount` 0, der genau wie die gelieferte Datei heißt (Nachtrag 01.12.2026, Entscheid des Orchestrators). | `bau.py lieferliste`, Tests `Lieferliste`, `LieferlisteEcht`; im MSI-Bau der Vergleich mit der Tabelle `Registry` (Teil B); AT-14 |
+| Z14 | Jedes Programm des Windows-Pakets bindet die C-Laufzeit statisch und lädt keine DLL des Visual-C++-Redistributable (Nachtrag 01.12.2026, Entscheid des Orchestrators). | `bau.py crt`, Tests `CrtStatisch`; AT-15 |
 
 ## Außentests (Windows-VM, Teil B)
 
@@ -2447,6 +2583,8 @@ Alle laufen in einer Windows-VM (eigener Schnappschuss je Lauf, kein Token in de
 | AT-11 | dieselbe VM mit einem Konto | wie AT-10 | rc 0 | Rückgabewert |
 | AT-12 | installiertes Paket, ein echter Fehler (Rollendatei oder Dienst fehlt) | `wb pruefen` | rc 1, nicht 20 | Rückgabewert, Zeilen |
 | AT-13 | Version 1 installiert, Paket der Version 2 | Version 2 einspielen, danach Rückweg auf 1 (A76) | `wb --version` zeigt zuerst 2, dann 1; Nutzerdaten bleiben | Versionsausgabe, Prüfsumme der Nutzerdaten |
+| AT-14 | frisch installiertes Paket (Nachtrag 01.12.2026) | `reg query "HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps" /s`; danach jedes Programm der Liste `LocalDumps` einmal starten; dann die MSI entfernen und die Abfrage wiederholen | nach der Installation genau die Schlüssel der Liste, je `DumpCount` `REG_DWORD` 0; kein Start endet mit Exit 5; nach dem Entfernen ist keiner der Schlüssel da | Schlüssel und Werte, Rückgabewerte der Starts |
+| AT-15 | frische VM ohne Visual-C++-Redistributable (Nachtrag 01.12.2026) | jedes Programm der Positivliste mit `--version` oder dem kleinsten Aufruf starten | kein Start scheitert an einer fehlenden DLL (`0xc0000135`); `bau.py crt` über die entpackten Programme ist grün | Rückgabewerte, Ausgabe von `bau.py crt` |
 
 ## Abstimmung mit den anderen Bausteinen
 
@@ -2513,13 +2651,18 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
   `fremd-ordner:` pinnt jede Datei des Bündels mit sha256, die Ausnahme der Ausschlussliste gilt nur für genau diesen Ordner, nie für `*.js`
   allgemein; vor der Auslieferung kommt das Verzeichnis der gebündelten Teile wie bei Bun. Der Prüfer `bau.py fremd` hängt in
   `./gates.sh paket` und im Befehl `stufen` (fail closed); bis dahin liefert nichts aus.
+- (Entscheide des Orchestrators, 01.12.2026, Paketschritt des Halters, Teil A) Die Schlüssel unter `LocalDumps` heißen genau wie die
+  gelieferten Dateien; die MSI benennt nichts um. Nutzerdaten liegen unter `%LOCALAPPDATA%\agent-workbench\`. Der Halter liegt unter
+  `lib/wb-halter.exe`. Das Windows-Paket hat eine eigene Ausschlussliste. Eine Kollision der Schreibung im Bündel von pi ist rot. Die
+  Programme baut der Linux-Bauhost für `x86_64-pc-windows-msvc` mit `cargo-xwin` und statischer C-Laufzeit; jeder Paketbau trägt die
+  Fassungen mit sha256 in die Bauwerkzeugliste ein.
 
 ## OPEN
 
 1. **Namen mit den Bausteinen abstimmen:** `wb pruefen`, `wb lizenzen`, `wb stelle einrichten`, die Programmnamen und die Dienstnamen. Ändert ein Baustein einen Namen, ändern sich Pflichtdateien, Sätze und Fälle.
 2. **Signatur.** Für Schritt I gilt die Prüfsumme (sha256) über einen zweiten Weg (Teil A; A71), unter Ubuntu und macOS. Die Signatur des deb kommt vor Schritt II. Der Signaturschlüssel und das Zertifikat für das deb ab Fassung 2 (`gpg`-Signatur über `SHA256SUMS`, eingebettete `debsigs`-Signatur oder ein signierter apt-Spiegel) und für die MSI (Authenticode) werden **vor Schritt II** geklärt (Projektentscheid). Windows Installer lehnt ein manipuliertes Paket nicht von sich aus ab, solange keine Richtlinie die Signatur verlangt (hergeleitet; AT-2 misst es). Fällt die Messung so aus, prüft die IT die Signatur vor der Installation (`Get-AuthenticodeSignature` oder der Weg der Softwareverteilung).
 3. **WiX-Lizenz: entschieden (WiX 5.0.2, Abschnitt „Entscheidung zu WiX“).** Offen bleibt nur die Bestätigung des Betreibers, dass `deny.toml` für Bauwerkzeuge nicht gilt, solange keine Datei aus WiX in der MSI liegt; sonst gilt die Alternative dort.
-4. **Bauhost.** Das deb baut ein Ubuntu 26.04 auf x86_64 (Container oder VM), das pkg ein Mac, die MSI ein Windows-Rechner. Die MSVC-Bauweise und `signtool` brauchen Windows. Ob der Bau auf einem Windows-Runner, in der VM oder auf einem anderen Windows-Rechner läuft, ist offen; ebenso, ob `paket.sh` unter Git Bash oder als PowerShell-Skript läuft.
+4. **Bauhost.** Das deb baut ein Ubuntu 26.04 auf x86_64 (Container oder VM), das pkg ein Mac. **Teilweise entschieden (Entscheid des Orchestrators, 01.12.2026):** Die Programme des Windows-Pakets baut der Linux-Bauhost als Kreuzbau für msvc mit `cargo-xwin` (Abschnitt „Kreuzbau für msvc und C-Laufzeit“). Offen bleibt der Ort der Schritte 7 und 8 (MSI mit WiX, Signatur mit `signtool`): ein Windows-Runner, die VM oder ein anderer Windows-Rechner; ebenso, ob `paket.sh` dort unter Git Bash oder als PowerShell-Skript läuft. alt: „Das deb baut ein Ubuntu 26.04 auf x86_64 (Container oder VM), das pkg ein Mac, die MSI ein Windows-Rechner. Die MSVC-Bauweise und `signtool` brauchen Windows.“
 5. **Vault-Ort und Sollrechte** (Annahme 4) und der Ort der Einstellungsdatei (Annahme 2).
 6. **Version.** Die Obergrenzen 255.255.65535 stammen vom Windows Installer. Wie die Version aus Git-Ständen entsteht, ist offen.
 7. **Installationsprotokoll.** Der Aufruf von `wb pruefen` am Ende der MSI ändert den Rückgabewert von `msiexec` nicht. Ob die IT ein eigenes kleines Startprogramm will, das beides verbindet, hängt von ihrer Softwareverteilung ab.
@@ -2646,9 +2789,11 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     `./gates.sh paket` und im Befehl `stufen` (fail closed, Abschnitt „Tor und Bau“). **Offen:** der Bau muss zusätzlich die sha256 der
     Datei im Vorrat mit der Zeile vergleichen, jede Datei eines Ordners mit der Ordnerliste und die sha256 der Archive in `quellen\`;
     `./gates.sh paket` gehört seit dem 01.12.2026 zu `./gates.sh all` (Entscheid des Orchestrators; alt: „gehört noch nicht zu `./gates.sh all`“). `./gates.sh licenses` prüft weiter nur
-    Crates über `deny.toml`, `./gates.sh notices` nur übernommenen Code in Crates. (d) Die Ausschlussliste des Windows-Pakets
-    (`ausschluss.txt` im Ordner `windows-x64` der Paketlisten) fehlt noch; sie braucht das Muster `*.js` und, sobald pi aufgenommen wird, die Ausnahme
-    `!lib/pi/dist/bundle/` (Abschnitt „Quellenform `fremd-ordner:`“). Die Referenz kennt die Zeile mit `!` und die Quellenformen `fremd:` und
+    Crates über `deny.toml`, `./gates.sh notices` nur übernommenen Code in Crates. (d) **Umgesetzt (01.12.2026, Entscheid des
+    Orchestrators):** die Ausschlussliste des Windows-Pakets (`ausschluss.txt` im Ordner `windows-x64` der Paketlisten) besteht mit dem
+    Muster `*.js` und ihrem Prüfer `bau.py lieferliste` (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“); sobald pi
+    aufgenommen wird, kommt die Ausnahme `!lib/pi/dist/bundle/` dazu (Abschnitt „Quellenform `fremd-ordner:`“). alt: „Die Ausschlussliste
+    des Windows-Pakets fehlt noch; sie braucht das Muster `*.js` und, sobald pi aufgenommen wird, die Ausnahme `!lib/pi/dist/bundle/`.“ Die Referenz kennt die Zeile mit `!` und die Quellenformen `fremd:` und
     `fremd-ordner:` nicht; solange das so ist, endet der Bau mit `paket.liste_form`, auch wenn der Prüfer besteht.
 36. **pi selbst und die CPU-Stufe (Nachtrag 01.12.2026), Weg entschieden, Verzeichnis offen.** **Entscheid des Orchestrators, 01.12.2026
     (vorläufig, wie der Bun-Entscheid):** der Weg ist der unten vorgeschlagene (npm-Paket 1.7.0, sha256 gepinnt, Einstieg
@@ -2687,6 +2832,22 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     auf eine ältere MSI fehlt, AT-13 verlangt den Rückweg sogar. Vorschlag: in der Anleitung für die IT einen festen Befehl zur
     Prüfung der Signatur vor der Installation nennen und eine Mindestfassung im Paket festlegen, unter die ein Upgrade nicht
     zurückgeht, außer auf ausdrücklichen Schalter der IT.
+39. **Paketschritt des Halters, Teil A (Nachtrag 01.12.2026), offen.** (a) **Geschlossen (Entscheid des Orchestrators, 01.12.2026, gemessen in der
+    VM):** `copilot.exe` hält das Token und steht als `copilot.exe extern` in der Liste, ohne Startprüfung; `node.exe` bekommt keinen
+    Schlüssel (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“). Offen bleibt: Der Ort von `copilot.exe` hängt an der
+    Installation der Person (npm); der Schlüssel gilt nach Dateiname und trifft jede Installation. alt: „Das Programm des Logins von
+    copilot, das unter Windows das Token hält, ist nicht gemessen (Vertrag `anmelden`, OPEN 12 a). […] Vorschlag: nach der Messung eine
+    eigene Zeilenform `<schluessel> -  # <grund>` für fremde Programme […]; für `node.exe` entscheidet der Orchestrator neu.“
+    (b) Der Entscheid nennt als Programme mit Geheimnis und Startprüfung nur `werkbank-anmelden.exe`, den Halter und `modellweg`. Nach dem
+    Vertrag `windows-einschluss` („Kernabbild unter Windows“) lesen auch `wb-dienst.exe` und `wb-bruecke.exe` den Schlüssel beim Start und
+    enden ohne ihn mit Exit 5 (gebaut). Die Liste führt sie deshalb mit. Empfehlung: so bestätigen; sonst startet keiner der beiden Dienste
+    aus der MSI. (c) Die Lizenzen von `cargo-xwin`, `xwin`, C-Laufzeit, SDK und clang sind nicht gemessen; die Fälle tragen
+    `LicenseRef-nicht-gemessen`. Empfehlung: vor der ersten Bauwerkzeugliste von den Veröffentlichungen laden, mit Adresse und Datum wie
+    bei WiX. (d) LNK4099 beim statischen Bau: Empfehlung `-C link-arg=/IGNORE:4099`, weil das Paket ohnehin keine `*.pdb` liefert.
+    (e) Unter `%ProgramData%` stehen zwei Namen: `%ProgramData%\Werkbank\admin\` (Firmenvorgabe; Vertrag `regelebenen`) und
+    `%ProgramData%\agent-workbench\halter\`. Empfehlung: die Firmenvorgabe ebenfalls nach `%ProgramData%\agent-workbench\admin\` ziehen,
+    zusammen mit dem Vertrag `regelebenen`; das braucht einen Entscheid, weil ein anderer Vertrag betroffen ist. Der Produktordner
+    `%ProgramFiles%\Werkbank\` bleibt (Vertrag `start` nennt ihn).
 
 ## Quellen für Lizenz- und Formatfragen (Stand 20.11.2026)
 

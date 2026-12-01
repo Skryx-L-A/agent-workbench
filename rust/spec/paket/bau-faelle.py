@@ -34,7 +34,7 @@ MANIFEST = {
     "merkmale": [],
     "dateien": [
         datei("bin/wb.exe", "programm", 4200000),
-        datei("bin/wb-halter.exe", "dienst", 3100000),
+        datei("lib/wb-halter.exe", "dienst", 3100000),
         datei("bin/wb-plattform.exe", "dienst", 3300000),
         datei("lizenzen/sbom.cdx.json", "daten", 90000),
         datei("lizenzen/notice-rangkern.txt", "lizenz", 11000),
@@ -214,8 +214,11 @@ fall_manifest("merkmal-verboten-geruest", "Auslieferungsbau mit dem Merkmal geru
               mit(lambda o: o.update(merkmale=["geruest"])), "merkmal_verboten")
 fall_manifest("merkmal-verboten-nicht-gelistet", "Auslieferungsbau mit einem Merkmal außerhalb der Positivliste der Plattform (K3; früher gültig)",
               mit(lambda o: o.update(merkmale=["windows-dienst"])), "merkmal_verboten")
-fall_manifest("pflichtdatei-fehlt", "`bin/wb-halter.exe` fehlt", mit(lambda o: o["dateien"].pop(1)), "pflichtdatei_fehlt")
-fall_manifest("pflichtdatei-falsche-art", "`bin/wb-halter.exe` ist als `programm` eingetragen", mit(lambda o: o["dateien"][1].update(art="programm")), "pflichtdatei_fehlt")
+fall_manifest("pflichtdatei-fehlt", "`lib/wb-halter.exe` fehlt", mit(lambda o: o["dateien"].pop(1)), "pflichtdatei_fehlt")
+fall_manifest("pflichtdatei-falsche-art", "`lib/wb-halter.exe` ist als `programm` eingetragen", mit(lambda o: o["dateien"][1].update(art="programm")), "pflichtdatei_fehlt")
+# Nachtrag W10 (Entscheid des Orchestrators, 01.12.2026): der Halter liegt unter lib/; am alten Ort bin/ zählt er nicht. Gegenprobe: manifest-gueltig-windows.
+fall_manifest("pflichtdatei-halter-alter-ort", "Nachtrag W10: der Halter steht am alten Ort `bin/wb-halter.exe` statt unter `lib/`",
+              mit(lambda o: o["dateien"][1].update(pfad="bin/wb-halter.exe", sha256=sha("bin/wb-halter.exe"))), "pflichtdatei_fehlt")
 fall_manifest("pflichtdatei-sbom-fehlt", "die Stückliste fehlt im Paket (A75)", mit(lambda o: o["dateien"].pop(3)), "pflichtdatei_fehlt")
 fall_manifest("pflichtdatei-andere-plattform", "Ubuntu-Manifest mit den Dateinamen von Windows", mit(lambda o: o.update(plattform="ubuntu-26.04-x64")), "pflichtdatei_fehlt")
 fall_manifest("pflichtdatei-linux-einstellung", "die Vorführ-Einstellungen (Vorlage) fehlen",
@@ -297,7 +300,7 @@ fall_manifest("reihenfolge-verboten-vor-pflicht", "verbotenes Merkmal und fehlen
 # ------------------------------------------------------------------------------------------ Listen
 LISTE = """# Positivliste des Windows-Pakets: jede Datei im Paket steht hier, sonst kommt sie nicht mit.
 programm bin/wb.exe bin:wb:wb
-dienst bin/wb-halter.exe bin:halter:wb-halter
+dienst lib/wb-halter.exe bin:halter:werkbank-halter
 dienst bin/wb-plattform.exe bin:plattform:wb-plattform
 daten lizenzen/sbom.cdx.json erzeugt:sbom
 lizenz lizenzen/notice-rangkern.txt datei:crates/rangkern/NOTICE
@@ -311,9 +314,9 @@ tests/  # Kein Testwerkzeug im Paket
 bin/wb-attrappe.exe  # Die Attrappe gehoert nur in Testbauten
 crate:testwerkzeug-beispiel  # Testwerkzeug, kein Teil der Auslieferung
 """
-QUELLEN = ["bin:wb:wb", "bin:halter:wb-halter", "bin:plattform:wb-plattform", "erzeugt:sbom",
+QUELLEN = ["bin:wb:wb", "bin:halter:werkbank-halter", "bin:plattform:wb-plattform", "erzeugt:sbom",
            "datei:crates/rangkern/NOTICE", "bin:testwerkzeug-beispiel:pruefer"]
-BAUM = ["bin/wb.exe", "bin/wb-halter.exe", "bin/wb-plattform.exe", "lizenzen/sbom.cdx.json",
+BAUM = ["bin/wb.exe", "lib/wb-halter.exe", "bin/wb-plattform.exe", "lizenzen/sbom.cdx.json",
         "lizenzen/notice-rangkern.txt", "manifest.json"]
 
 
@@ -327,7 +330,7 @@ def fall_liste(name, beschreibung, code=None, liste=LISTE, ausschluss=AUSSCHLUSS
 
 fall_liste("gueltig", "Liste, Ausschluss und Baum stimmen; manifest.json im Baum ist erlaubt")
 fall_liste("gueltig-gross-im-baum", "Der Baum darf Großbuchstaben tragen (Windows); verglichen wird in Kleinschrift",
-           baum=["Bin/WB.exe", "bin/wb-halter.exe", "bin/wb-plattform.exe", "lizenzen/sbom.cdx.json",
+           baum=["Bin/WB.exe", "lib/wb-halter.exe", "bin/wb-plattform.exe", "lizenzen/sbom.cdx.json",
                  "lizenzen/notice-rangkern.txt", "MANIFEST.JSON"])
 LISTE_LINUX = """# Positivliste des deb-Pakets für Ubuntu 26.04 (Ausschlussliste des deb: ohne `*.py`, der Läufer ist ein Python-Skript)
 programm usr/bin/werkbank-probelauf datei:paket/deb/werkbank-probelauf
@@ -522,7 +525,7 @@ fall_liste("ausschluss-form-grund-kurz", "Grund mit 11 Zeichen", "ausschluss_for
 fall_liste("ausschluss-form-muster", "Muster mit Platzhalter mitten im Namen", "ausschluss_form", ausschluss=AUSSCHLUSS + "bin/*.exe  # kein solches Muster erlaubt\n")
 fall_liste("liste-doppelt", "dasselbe Ziel zweimal", "liste_doppelt", liste=LISTE + "daten bin/wb.exe erzeugt:sbom\n".replace("erzeugt:sbom", "datei:crates/rangkern/NOTICE"))
 fall_liste("quelle-fehlt", "eine gelistete Quelle gibt es im Arbeitsbaum nicht", "quelle_fehlt",
-           quellen=[q for q in QUELLEN if q != "bin:halter:wb-halter"])
+           quellen=[q for q in QUELLEN if q != "bin:halter:werkbank-halter"])
 fall_liste("ausschluss-getroffen-ziel", "ein gelistetes Ziel trifft `*.sh`", "ausschluss_getroffen",
            liste=LISTE + "daten tools/gates.sh datei:gates.sh\n", quellen=QUELLEN + ["datei:gates.sh"],
            baum=BAUM + ["tools/gates.sh"])
@@ -535,7 +538,7 @@ fall_liste("ausschluss-getroffen-pdb-gross", "`BIN/WB.PDB` im Baum trifft `*.pdb
 fall_liste("ausschluss-getroffen-testordner", "Datei unter `tests/` im Baum", "ausschluss_getroffen", baum=BAUM + ["tests/x.exe"])
 fall_liste("ungelistet", "eine Datei im Baum ohne Eintrag", "ungelistet", baum=BAUM + ["bin/wb-neu.exe"])
 fall_liste("ungelistet-in-neuem-ordner", "eine Datei in einem neuen Ordner ohne Eintrag", "ungelistet", baum=BAUM + ["neu/x.dat"])
-fall_liste("fehlt-im-baum", "ein gelistetes Ziel fehlt im Baum (kein Teilpaket)", "fehlt_im_baum", baum=[p for p in BAUM if p != "bin/wb-halter.exe"])
+fall_liste("fehlt-im-baum", "ein gelistetes Ziel fehlt im Baum (kein Teilpaket)", "fehlt_im_baum", baum=[p for p in BAUM if p != "lib/wb-halter.exe"])
 fall_liste("reihenfolge-form-vor-quelle", "Formfehler und fehlende Quelle: Stufe `liste_form`", "liste_form",
            liste=LISTE + "skript bin/x.exe bin:wb:x\n", quellen=[])
 fall_liste("reihenfolge-ausschluss-vor-ungelistet", "ausgeschlossene und ungelistete Datei im Baum: Ausschluss zuerst", "ausschluss_getroffen",
@@ -1541,7 +1544,18 @@ fall_einricht("reihenfolge-ausgabe-vor-modus", "Schlüssel in der Ausgabe und fa
 SUMME_WIX = "f30ef0c74e2a986126539c5780be93ac24e8136eaf723b1937b26272703ae173"
 SUMME_DPKG_DEV = "507b526fd78f9dff89696bbc3085af3117059f37fd281542778ac8b97be44690"
 SUMME_BUILD_ESSENTIAL = "e4896a79cf1d2b62c6d5be654e34a84678cc8cad344c6468419d53b614e1af2b"
-BW_WINDOWS = f"wix\t5.0.2\tMS-RL\tsha256:{SUMME_WIX}\tnein\n"
+BW_WIX = f"wix\t5.0.2\tMS-RL\tsha256:{SUMME_WIX}\tnein\n"
+# Kreuzbau für x86_64-pc-windows-msvc (Entscheid des Orchestrators, 01.12.2026): Fassungen und Prüfsummen des Vertrags (Teil B, Werkzeuge);
+# die Lizenzen sind dort nicht gemessen (OPEN 39), die Prüfsumme von clang trägt der Bau ein (hier Nullen als Form).
+SUMME_CARGO_XWIN = "b17075336a26dbbb11e6ad02c91b198da175f2fab7e252ca60cce532ab61337d"
+SUMME_XWIN = "d870eb4b2f390878af6da1ccd3cf321d22fcb72720984853b4be732ae597fc88"
+SUMME_VS_PAKETE = "d1d8109899558618035724949673f69f8c1b5704f542a2e76f31d87e425d5710"
+BW_MSVC = (f"cargo-xwin\t0.24.2\tLicenseRef-nicht-gemessen\tsha256:{SUMME_CARGO_XWIN}\tnein\n"
+           f"xwin\t0.10.0\tLicenseRef-nicht-gemessen\tsha256:{SUMME_XWIN}\tnein\n"
+           f"msvc-crt\t14.44.17.14\tLicenseRef-nicht-gemessen\tsha256:{SUMME_VS_PAKETE}\tnein\n"
+           f"windows-sdk\t10.0.26100\tLicenseRef-nicht-gemessen\tsha256:{SUMME_VS_PAKETE}\tnein\n"
+           f"clang\t22.1.8\tLicenseRef-nicht-gemessen\tsha256:{'0' * 64}\tnein\n")
+BW_WINDOWS = BW_WIX + BW_MSVC
 BW_LINUX = (f"build-essential\t12.12ubuntu2\tGPL-2.0-or-later\tsha256:{SUMME_BUILD_ESSENTIAL}\tnein\n"
             f"dpkg-dev\t1.23.7ubuntu1\tGPL-2.0-or-later\tsha256:{SUMME_DPKG_DEV}\tnein\n")
 
@@ -1552,7 +1566,13 @@ def fall_bw(name, beschreibung, inhalt, code=None, plattform="ubuntu-26.04-x64")
 
 
 fall_bw("gueltig-linux", "Bauwerkzeuge des deb: dpkg-dev und build-essential, je mit Fassung, Lizenz, Prüfsumme und `nein`", BW_LINUX)
-fall_bw("gueltig-windows", "Bauwerkzeug der MSI: WiX 5.0.2 unter MS-RL", BW_WINDOWS, plattform="windows-x64")
+fall_bw("gueltig-windows", "Bauwerkzeuge der MSI: WiX 5.0.2 unter MS-RL und der Kreuzbau für msvc (cargo-xwin, xwin, C-Laufzeit, SDK, clang)",
+        BW_WINDOWS, plattform="windows-x64")
+# Entscheid des Orchestrators, 01.12.2026 (Auslieferziel msvc): je Pflichtwerkzeug des Kreuzbaus ein Fall ohne seine Zeile.
+for _bw in ("cargo-xwin", "xwin", "msvc-crt", "windows-sdk", "clang"):
+    fall_bw(f"fehlt-{_bw}", f"`{_bw}` fehlt in der Liste der MSI (Kreuzbau für msvc)",
+            "".join(z + "\n" for z in BW_WINDOWS.split("\n") if z and not z.startswith(_bw + "\t")), "bauwerkzeug_fehlt", plattform="windows-x64")
+fall_bw("fehlt-msvc-nur-wix", "nur WiX steht in der Liste der MSI (Stand vor dem Entscheid zu msvc)", BW_WIX, "bauwerkzeug_fehlt", plattform="windows-x64")
 fall_bw("gueltig-macos-leer-erlaubt", "unter macOS ist keine Pflichtzeile vorgeschrieben; eine Zeile genügt",
         BW_WINDOWS, plattform="macos-arm64")
 fall_bw("gueltig-weiteres-werkzeug", "ein weiteres Bauwerkzeug neben den Pflichtzeilen",

@@ -1,0 +1,37 @@
+# Exclusion list of the MSI for Windows x64 (contract rust/spec/paket, part B, "Positivliste und Ausschlussliste"; counterpart of
+# rust/paket/ubuntu-26.04-x64/ausschluss.txt). One pattern per line: <pattern>  # <reason of at least 12 characters>. Compared in lower case.
+# The checker `python3 -I rust/paket/bau.py lieferliste --rust rust` reads this file with the reference of the contract, refuses a
+# listed target or a `bin:` program that a pattern hits, and refuses the file when one of the mandatory patterns below is missing.
+# An exception `!<folder>/  # <reason>` lifts the ending patterns for exactly one folder of a `fremd-ordner:` line; there is none yet,
+# because the line of pi waits for the register of its bundled parts (contract, OPEN 36). The licence texts of Bun end in `.md`, `.txt`
+# and `.lib`, so none of these endings stands here.
+*.pdb  # debug symbols never belong in the package
+*.py  # no Python in the Windows package (A60)
+*.pyc  # no compiled Python in the package
+*.sh  # no shell script of the build or of the tests in the package
+*.js  # no Node program in the package (A60); pi only through its pinned folder
+*.mjs  # no Node program in the package (A60)
+*.cjs  # no Node program in the package (A60)
+*.ps1  # no PowerShell script in the package
+*.bat  # no batch script in the package
+*.cmd  # no batch script in the package
+*.vbs  # no Windows script host file in the package
+*.rs  # no source code in the package
+*.rlib  # no build intermediate in the package
+*.exp  # no export file of the linker in the package
+*.ilk  # no incremental link file of the linker in the package
+*.toml  # no build or tool configuration in the package
+*.wxs  # no source file of WiX in the package (Z12)
+*.wixobj  # no intermediate file of WiX in the package (Z12)
+*.wixpdb  # no debug file of WiX in the package (Z12)
+*.wixlib  # no library of WiX in the package (Z12)
+tests/  # no test tool and no test data in the package
+wix/  # the files of the build tool WiX never belong in the package (Z12)
+bin/wix.exe  # the build tool WiX never belongs in the package (Z12)
+crate:placeholder  # the scaffold crate only gives the gates something to check
+bin/wb-attrappe.exe  # the stand-in of the enclosure exists only in test builds (Z1)
+bin/einschluss-attrappe.exe  # the stand-in of the enclosure exists only in test builds (Z1)
+bin/lauf-attrappe.exe  # the stand-in of the start program exists only in test builds (Z1)
+bin/kernabbild-probe.exe  # a probe of the tests, never part of a delivery
+bin/kernsperre-probe.exe  # a probe of the tests, never part of a delivery
+bin/peerkanal-aussen.exe  # a tool of the tests of the peer channel, never part of a delivery

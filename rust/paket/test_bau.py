@@ -4553,6 +4553,33 @@ class FremdOrdner(unittest.TestCase):
             f.write(f"programm lib/pb/pb.exe fremd:pb:1.0:{SHA_A}\n")
         self.assertIn("name_doppelt", self.codes())
 
+    def test_a_target_in_on_or_above_the_folder_collides_in_any_case(self):
+        # decision of the orchestrator, 01.12.2026, item 5: a collision of upper and lower case is red; the file search of Windows ignores the case
+        for zeile in (f"lizenz lib/p/b/cli.js fremd:p-cli:1.0:{SHA_A}\n", f"lizenz lib/p/b/chunks/b-1.js fremd:p-b1:1.0:{SHA_A}\n",
+                      f"lizenz lib/p/b fremd:p-datei:1.0:{SHA_A}\n", f"lizenz lib/p fremd:p-oben:1.0:{SHA_A}\n",
+                      f"lizenz lib/p/b/neu/x.txt fremd:p-neu:1.0:{SHA_A}\n"):
+            with self.subTest(zeile=zeile):
+                self.pinnen(self.liste(self.DATEIEN))
+                with open(os.path.join(self.rust, "paket", "windows-x64", "lieferumfang.txt"), "a", encoding="utf-8") as f:
+                    f.write(zeile)
+                self.assertIn("ordner_kollision", self.codes())
+        self.pinnen(self.liste(self.DATEIEN))
+        with open(os.path.join(self.rust, "paket", "windows-x64", "lieferumfang.txt"), "a", encoding="utf-8") as f:
+            f.write(f"lizenz lib/p/b2/x.txt fremd:p-nachbar:1.0:{SHA_A}\nlizenz lib/p/bb fremd:p-bb:1.0:{SHA_A}\n")
+        self.assertNotIn("ordner_kollision", self.codes(), "counter-case: a neighbour of the folder does not collide")
+
+    def test_a_folder_target_in_upper_case_is_red(self):
+        self.pinnen(self.liste(self.DATEIEN), ziel="lib/P/b")
+        self.assertIn("ordner_form", self.codes())
+        self.pinnen(self.liste(self.DATEIEN), ziel="lib/p/b")
+        self.assertEqual(self.codes(), [], "counter-case: the start state")
+
+    def test_a_folder_target_in_upper_case_collides_with_a_target_in_lower_case(self):
+        self.pinnen(self.liste(self.DATEIEN), ziel="lib/P/b")
+        with open(os.path.join(self.rust, "paket", "windows-x64", "lieferumfang.txt"), "a", encoding="utf-8") as f:
+            f.write(f"lizenz lib/p/b/cli.js fremd:p-cli:1.0:{SHA_A}\n")
+        self.assertIn("ordner_kollision", self.codes())
+
     def test_the_reader_of_the_cross_build_gate_accepts_the_form_and_adds_no_crate(self):
         # the pattern of the reader and the pattern of the checker agree
         leser = modul_laden("kreuzbau_ordner", os.path.join(HIER, "kreuzbau-crates.py"))
@@ -4714,6 +4741,348 @@ class FremdEchteListe(unittest.TestCase):
             os.remove(os.path.join(rust, "paket", "windows-x64", "ausschluss.txt"))
             self.assertEqual({p[0] for p in self.bau.fremd_pruefen(rust)}, {"liste_fehlt", "ohne_verzeichnis"})
 
+    def pi_kopie(self, wurzel, liste_text=None, zusatz=""):
+        """A copy of the real files with the line of pi, the real exclusion list plus the exception of pi, and optionally another folder list."""
+        rust = self.kopie(wurzel)
+        os.makedirs(os.path.join(rust, "spec", "paket"))
+        shutil.copy(os.path.join(RUST, "spec", "paket", "referenz.py"), os.path.join(rust, "spec", "paket"))
+        ziel = os.path.join(rust, "paket", "windows-x64", "fremd-ordner-pi-buendel.txt")
+        with open(ziel, "w", encoding="utf-8") as f:
+            f.write(lesen(self.LISTE_PI) if liste_text is None else liste_text)
+        with open(os.path.join(rust, "paket", "windows-x64", "ausschluss.txt"), "w", encoding="utf-8") as f:
+            f.write(lesen(os.path.join(self.WINDOWS, "ausschluss.txt"))
+                    + "!lib/pi/dist/bundle/  # the bundle of pi is pinned file by file in its folder list\n")
+        with open(os.path.join(rust, "paket", "windows-x64", "lieferumfang.txt"), "a", encoding="utf-8") as f:
+            f.write(f"daten lib/pi/dist/bundle fremd-ordner:pi-buendel:1.7.0:{self.bau.sha256_datei(ziel)}\n" + zusatz)
+        return rust
+
+    def test_a_case_collision_in_the_bundle_of_pi_is_red(self):
+        # decision of the orchestrator, 01.12.2026, item 5: 73 of the 89 names of the bundle carry capitals (measured); a second name that
+        # differs only in case is red, so is a line of the positive list that meets a file of the bundle in lower case
+        eintraege, _ = self.bau.ordner_liste_lesen(lesen(self.LISTE_PI))
+        gross = [p for _, p in eintraege if p != p.lower()]
+        self.assertEqual(len(gross), 73)
+        with tempfile.TemporaryDirectory(prefix="wb-fremd-pi-") as wurzel:
+            rust = self.pi_kopie(wurzel)
+            self.assertEqual([p[0] for p in self.bau.fremd_pruefen(rust)], ["ohne_verzeichnis"], "counter-case: the real list of pi")
+        neu = sorted(eintraege + [(SHA_A, gross[0].lower())], key=lambda e: e[1])
+        with tempfile.TemporaryDirectory(prefix="wb-fremd-pi-") as wurzel:
+            rust = self.pi_kopie(wurzel, "".join(f"{h}  {p}\n" for h, p in neu))
+            probleme = self.bau.fremd_pruefen(rust)
+            self.assertIn(("ordner_doppelt", f"pi-buendel: {gross[0].lower()}"), [(p[0], p[2]) for p in probleme], probleme)
+        with tempfile.TemporaryDirectory(prefix="wb-fremd-pi-") as wurzel:
+            rust = self.pi_kopie(wurzel, zusatz=f"lizenz lib/pi/dist/bundle/{gross[0].lower()} fremd:pi-zusatz:1.0:{SHA_A}\n")
+            self.assertIn("ordner_kollision", {p[0] for p in self.bau.fremd_pruefen(rust)})
+
+    def test_the_line_of_pi_stays_out_of_the_real_list_until_its_register_exists(self):
+        # decision of the orchestrator, 01.12.2026, item 5: the line of pi comes only with the register of its bundled parts (OPEN 36)
+        liefer = lesen(os.path.join(self.WINDOWS, "lieferumfang.txt"))
+        verzeichnis = lesen(os.path.join(self.WINDOWS, "fremd-verzeichnis.txt"))
+        hat_zeile = any(z.split()[2:3] and z.split()[2].startswith("fremd-ordner:pi-buendel:") for z in liefer.split("\n") if not z.startswith("#"))
+        hat_verzeichnis = any(z.startswith("P | pi-buendel |") for z in verzeichnis.split("\n"))
+        self.assertEqual(hat_zeile, hat_verzeichnis, "the line of pi and its register come together")
+        self.assertFalse(hat_zeile, "state of 01.12.2026: the register of pi is open")
+
+
+class Lieferliste(unittest.TestCase):
+    """The checker `bau.py lieferliste` (contract paket, part B, "Ausschlussliste und LocalDumps des Windows-Pakets"; decisions of the
+    orchestrator, 01.12.2026, items 1 and 4) on a synthetic tree with the real exclusion list, the real LocalDumps list and the reference of
+    the contract. Every red case returns to the green start state (counter-case)."""
+
+    LISTE = ("dienst bin/wb-plattform.exe bin:plattform:wb-plattform\n"
+             "programm bin/wb-dienst.exe bin:dienst:wb-dienst\n"
+             "programm bin/wb-bruecke.exe bin:bruecke:wb-bruecke\n"
+             "dienst lib/wb-halter.exe bin:halter:werkbank-halter\n"
+             "programm bin/modellweg.exe bin:modellweg:modellweg\n"
+             "programm bin/werkbank-anmelden.exe bin:anmelden:werkbank-anmelden\n"
+             "programm bin/such-mcp.exe bin:such-mcp:such-mcp\n"
+             "daten lizenzen/sbom.cdx.json erzeugt:sbom\n"
+             f"programm lib/bun/bun.exe fremd:bun:1.4.4:{SHA_A}\n"
+             f"lizenz lizenzen/bun/webkit-copying.lib fremd:webkit-lgpl:1.0:{SHA_B}\n")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bau = modul_laden("bau_lieferliste", BAU)
+
+    def schreiben(self, name, text):
+        with open(os.path.join(self.rust, "paket", "windows-x64", name), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def setUp(self):
+        self.wurzel = tempfile.mkdtemp(prefix="wb-lieferliste-test-")
+        self.rust = os.path.join(self.wurzel, "rust")
+        os.makedirs(os.path.join(self.rust, "paket", "windows-x64"))
+        os.makedirs(os.path.join(self.rust, "spec", "paket"))
+        shutil.copy(os.path.join(RUST, "spec", "paket", "referenz.py"), os.path.join(self.rust, "spec", "paket"))
+        self.ausschluss = lesen(os.path.join(HIER, "windows-x64", "ausschluss.txt"))
+        self.localdumps = lesen(os.path.join(HIER, "windows-x64", "localdumps.txt"))
+        self.schreiben("lieferumfang.txt", self.LISTE)
+        self.schreiben("ausschluss.txt", self.ausschluss)
+        self.schreiben("localdumps.txt", self.localdumps)
+
+    def tearDown(self):
+        shutil.rmtree(self.wurzel, ignore_errors=True)
+
+    def codes(self):
+        return sorted({p[0] for p in self.bau.lieferliste_pruefen(self.rust)})
+
+    def gruen(self):
+        self.schreiben("lieferumfang.txt", self.LISTE)
+        self.schreiben("ausschluss.txt", self.ausschluss)
+        self.schreiben("localdumps.txt", self.localdumps)
+        self.assertEqual(self.bau.lieferliste_pruefen(self.rust), [], "counter-case: the start state")
+
+    def test_the_start_state_is_green(self):
+        self.assertEqual(self.bau.lieferliste_pruefen(self.rust), [])
+
+    def test_missing_lists_are_red(self):
+        for name, code in (("ausschluss.txt", "ausschluss_fehlt"), ("localdumps.txt", "localdumps_fehlt"), ("lieferumfang.txt", "liste_fehlt")):
+            with self.subTest(name=name):
+                os.remove(os.path.join(self.rust, "paket", "windows-x64", name))
+                self.assertIn(code, self.codes())
+                self.gruen()
+
+    def test_every_mandatory_pattern_is_needed(self):
+        for muster in self.bau.AUSSCHLUSS_PFLICHT["windows-x64"]:
+            with self.subTest(muster=muster):
+                self.schreiben("ausschluss.txt", "".join(z + "\n" for z in self.ausschluss.split("\n") if z and not z.startswith(muster + "  # ")))
+                self.assertEqual(self.codes(), ["ausschluss_pflicht"])
+        self.gruen()
+
+    def test_a_malformed_exclusion_line_is_red(self):
+        for zeile in ("*.log\n", "*.log  # too short\n", "bin/*.exe  # no such pattern is allowed here\n", "!lib/x/  # short\n"):
+            with self.subTest(zeile=zeile):
+                self.schreiben("ausschluss.txt", self.ausschluss + zeile)
+                self.assertIn("ausschluss_form", self.codes())
+        self.gruen()
+
+    def test_a_listed_target_or_program_that_the_exclusion_list_hits_is_red(self):
+        for zeile in ("programm bin/helfer.ps1 datei:paket/windows-x64/helfer.ps1\n", "daten bin/wb-dienst.pdb datei:x/wb-dienst.pdb\n",
+                      "programm bin/wb-attrappe.exe bin:einschluss:wb-attrappe\n", "programm bin/lauf-attrappe.exe bin:lauf:lauf-attrappe\n",
+                      "programm bin/x.exe bin:placeholder:x\n", "daten tests/x.json datei:x/x.json\n", "programm bin/wix.exe datei:x/wix.exe\n",
+                      "daten lib/x/cli.JS datei:x/cli.js\n", f"programm lib/x/x.cmd fremd:x:1.0:{SHA_A}\n"):
+            with self.subTest(zeile=zeile):
+                self.schreiben("lieferumfang.txt", self.LISTE + zeile)
+                self.assertEqual(self.codes(), ["ausschluss_getroffen"])
+        self.gruen()
+
+    def test_an_exception_without_its_folder_line_lifts_nothing(self):
+        # without a line fremd-ordner: an exception `!bin/` would let a script below bin/ pass the ending patterns
+        self.schreiben("ausschluss.txt", self.ausschluss + "!bin/  # an exception for a folder without a folder line\n")
+        self.assertEqual(self.codes(), ["ausnahme_ohne_ordner"])
+        self.schreiben("lieferumfang.txt", self.LISTE + "programm bin/helfer.ps1 datei:paket/windows-x64/helfer.ps1\n")
+        self.assertEqual(self.codes(), ["ausnahme_ohne_ordner", "ausschluss_getroffen"])
+        self.gruen()
+
+    def test_the_licence_texts_of_bun_are_not_hit(self):
+        # the endings .md, .txt and .lib of the licence texts stand in no pattern; the real positive list passes the real exclusion list
+        self.schreiben("lieferumfang.txt", lesen(os.path.join(HIER, "windows-x64", "lieferumfang.txt")))
+        self.assertEqual(self.codes(), [])
+
+    def test_the_key_is_exactly_the_file_name_of_the_delivered_file(self):
+        # halter contract OPEN 37: the crate builds werkbank-halter.exe, the package delivers lib/wb-halter.exe; a key under the crate name
+        # would leave the delivered program without DumpCount 0, and it would end with exit 5
+        for alt, neu in (("wb-halter.exe lib/wb-halter.exe", "werkbank-halter.exe lib/wb-halter.exe"),
+                         ("modellweg.exe bin/modellweg.exe", "werkbank-modellweg.exe bin/modellweg.exe")):
+            with self.subTest(neu=neu):
+                self.schreiben("localdumps.txt", self.localdumps.replace(alt, neu))
+                self.assertEqual(self.codes(), ["localdumps_name"])
+        self.gruen()
+
+    def test_a_malformed_key_line_is_red(self):
+        for alt, neu in (("wb-halter.exe lib/wb-halter.exe", "WB-Halter.exe lib/wb-halter.exe"),
+                         ("wb-halter.exe lib/wb-halter.exe", "wb-halter lib/wb-halter.exe"),
+                         ("wb-halter.exe lib/wb-halter.exe", "wb-halter.exe  lib/wb-halter.exe"),
+                         ("wb-halter.exe lib/wb-halter.exe", "wb-halter.exe lib\\wb-halter.exe")):
+            with self.subTest(neu=neu):
+                self.schreiben("localdumps.txt", self.localdumps.replace(alt, neu))
+                self.assertIn("localdumps_form", self.codes())
+        self.gruen()
+
+    def test_a_key_needs_a_delivered_program(self):
+        for zeile in ("wb-alt.exe bin/wb-alt.exe\n", "sbom.cdx.json lizenzen/sbom.cdx.json\n".replace("sbom.cdx.json ", "sbom.exe ")):
+            with self.subTest(zeile=zeile):
+                self.schreiben("localdumps.txt", self.localdumps + zeile)
+                self.assertIn("localdumps_ohne_ziel", self.codes())
+        self.schreiben("lieferumfang.txt", self.LISTE + "daten lib/x/daten.exe datei:x/daten.exe\n")
+        self.schreiben("localdumps.txt", self.localdumps + "daten.exe lib/x/daten.exe\n")
+        self.assertEqual(self.codes(), ["localdumps_ohne_ziel"], "a file of kind daten is no program")
+        self.gruen()
+
+    def test_a_key_twice_is_red(self):
+        self.schreiben("localdumps.txt", self.localdumps + "wb-dienst.exe bin/wb-dienst.exe\n")
+        self.assertEqual(self.codes(), ["localdumps_doppelt"])
+        self.gruen()
+
+    def test_a_key_shared_by_two_delivered_files_is_red(self):
+        self.schreiben("lieferumfang.txt", self.LISTE + "programm lib/alt/modellweg.exe bin:modellweg:modellweg-alt\n")
+        self.assertEqual(self.codes(), ["localdumps_mehrdeutig"])
+        self.gruen()
+
+    def test_every_program_with_a_start_check_needs_its_key(self):
+        quellen = {z.split()[2]: z.split()[1] for z in self.LISTE.split("\n") if z}
+        for quelle in self.bau.LOCALDUMPS_PFLICHT:
+            with self.subTest(quelle=quelle):
+                name = quellen[quelle].rsplit("/", 1)[-1]
+                self.schreiben("localdumps.txt", "".join(z + "\n" for z in self.localdumps.split("\n") if z and not z.startswith(name + " ")))
+                self.assertEqual(self.codes(), ["localdumps_pflicht"])
+        self.gruen()
+
+    def test_the_program_of_copilot_that_holds_the_token_needs_its_extern_key(self):
+        # OPEN 12 a of the contract anmelden, measured in the VM: copilot.cmd -> node.exe -> copilot.exe; copilot.exe holds the token
+        self.schreiben("localdumps.txt", self.localdumps.replace("copilot.exe extern\n", ""))
+        self.assertEqual(self.codes(), ["localdumps_pflicht"])
+        self.schreiben("localdumps.txt", self.localdumps.replace("copilot.exe extern", "copilot.exe bin/copilot.exe"))
+        self.assertEqual(self.codes(), ["localdumps_ohne_ziel"], "copilot.exe is no file of the package")
+        self.gruen()
+
+    def test_node_never_gets_a_key(self):
+        for zeile in ("node.exe extern\n", "node.exe bin/node.exe\n"):
+            with self.subTest(zeile=zeile):
+                self.schreiben("localdumps.txt", self.localdumps + zeile)
+                self.assertEqual(self.codes(), ["localdumps_verboten"])
+        self.gruen()
+
+    def test_an_extern_key_must_not_name_a_delivered_file(self):
+        self.schreiben("localdumps.txt", self.localdumps + "such-mcp.exe extern\n")
+        self.assertEqual(self.codes(), ["localdumps_extern"])
+        self.gruen()
+
+    def test_a_program_that_is_not_delivered_needs_no_key(self):
+        self.schreiben("lieferumfang.txt", "".join(z + "\n" for z in self.LISTE.split("\n") if z and "werkbank-anmelden" not in z))
+        self.schreiben("localdumps.txt", "".join(z + "\n" for z in self.localdumps.split("\n") if z and not z.startswith("werkbank-anmelden.exe ")))
+        self.assertEqual(self.codes(), [])
+
+    def test_the_command_ends_with_65_and_names_the_code(self):
+        self.schreiben("localdumps.txt", self.localdumps.replace("wb-halter.exe lib/", "werkbank-halter.exe lib/"))
+        r = subprocess.run([sys.executable, "-I", "-B", BAU, "lieferliste", "--rust", self.rust], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 65)
+        self.assertTrue(r.stderr.startswith("paket.localdumps_name: "), r.stderr)
+        self.gruen()
+        r = subprocess.run([sys.executable, "-I", "-B", BAU, "lieferliste", "--rust", self.rust], capture_output=True, text=True, check=False)
+        self.assertEqual((r.returncode, r.stdout), (0, "lieferliste: gruen\n"), r.stderr)
+
+
+class LieferlisteEcht(unittest.TestCase):
+    """The real lists of the Windows package: positive list, exclusion list, LocalDumps list and the mandatory files of the reference."""
+
+    WINDOWS = os.path.join(HIER, "windows-x64")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bau = modul_laden("bau_lieferliste_echt", BAU)
+
+    def test_the_check_is_green_on_the_real_files(self):
+        self.assertEqual(self.bau.lieferliste_pruefen(RUST), [])
+
+    def test_the_keys_name_the_five_programs_with_a_start_check(self):
+        zeilen = [z.split() for z in lesen(os.path.join(self.WINDOWS, "localdumps.txt")).split("\n") if z and not z.startswith("#")]
+        self.assertEqual(sorted(z[0] for z in zeilen), ["copilot.exe", "modellweg.exe", "wb-bruecke.exe", "wb-dienst.exe", "wb-halter.exe", "werkbank-anmelden.exe"])
+        self.assertIn(["wb-halter.exe", "lib/wb-halter.exe"], zeilen)
+        self.assertIn(["copilot.exe", "extern"], zeilen, "copilot.exe holds the token of copilot (measured in the VM); no start check")
+        self.assertNotIn("node.exe", [z[0] for z in zeilen])
+
+    def test_the_holder_is_a_mandatory_file_under_lib_and_stands_in_the_positive_list(self):
+        referenz = modul_laden("referenz_lieferliste", os.path.join(RUST, "spec", "paket", "referenz.py"))
+        pflicht = dict(referenz.PFLICHTDATEIEN["windows-x64"])
+        self.assertEqual(pflicht.get("lib/wb-halter.exe"), "dienst")
+        self.assertNotIn("bin/wb-halter.exe", pflicht, "alt: bin/wb-halter.exe (addendum W10)")
+        positiv = self.bau.positiv_zeilen(lesen(os.path.join(self.WINDOWS, "lieferumfang.txt")))
+        self.assertIn(("dienst", "lib/wb-halter.exe", "bin:halter:werkbank-halter"), positiv)
+        fehlend = sorted(p for p in pflicht if p not in {z for _, z, _ in positiv})
+        self.assertEqual(fehlend, ["bin/wb.exe"], "of the mandatory files only bin/wb.exe has no line yet (no crate has a program wb)")
+
+    def test_the_real_exclusion_list_is_read_by_the_reference(self):
+        referenz = modul_laden("referenz_ausschluss", os.path.join(RUST, "spec", "paket", "referenz.py"))
+        muster = referenz.ausschluss_lesen(lesen(os.path.join(self.WINDOWS, "ausschluss.txt")))
+        for m in self.bau.AUSSCHLUSS_PFLICHT["windows-x64"]:
+            self.assertIn(m, muster)
+        self.assertNotIn("*.md", muster)
+        self.assertNotIn("*.txt", muster)
+        self.assertNotIn("*.lib", muster)
+
+
+def pe(dlls=(), verzoegert=(), magie=0x20B):
+    """A minimal PE32+ file with one section that holds the import table, the delay import table and the names."""
+    va, roh_ort = 0x1000, 0x200
+    n_imp, n_vz = len(dlls), len(verzoegert)
+    imp_ort = 0
+    vz_ort = imp_ort + 20 * (n_imp + 1)
+    namen_ort = vz_ort + 32 * (n_vz + 1)
+    namen, orte = b"", []
+    for n in list(dlls) + list(verzoegert):
+        orte.append(namen_ort + len(namen))
+        namen += n.encode("ascii") + b"\0"
+    daten = b""
+    for i in range(n_imp):
+        daten += struct.pack("<IIIII", 0, 0, 0, va + orte[i], 0)
+    daten += bytes(20)
+    for i in range(n_vz):
+        daten += struct.pack("<IIIIIIII", 1, va + orte[n_imp + i], 0, 0, 0, 0, 0, 0)
+    daten += bytes(32) + namen
+    daten += bytes((-len(daten)) % 0x200)
+    opt = bytearray(240)
+    struct.pack_into("<H", opt, 0, magie)
+    struct.pack_into("<I", opt, 108, 16)
+    struct.pack_into("<II", opt, 112 + 8, va + imp_ort if n_imp else 0, 20 * (n_imp + 1))
+    struct.pack_into("<II", opt, 112 + 8 * 13, va + vz_ort if n_vz else 0, 32 * (n_vz + 1))
+    abschnitt = b".idata\0\0" + struct.pack("<IIIIIIHHI", len(daten), va, len(daten), roh_ort, 0, 0, 0, 0, 0xC0000040)
+    kopf = b"MZ" + bytes(0x3A) + struct.pack("<I", 0x40) + b"PE\0\0" + struct.pack("<HHIIIHH", 0x8664, 1, 0, 0, 0, 240, 0x22) + bytes(opt) + abschnitt
+    return kopf + bytes(roh_ort - len(kopf)) + daten
+
+
+class CrtStatisch(unittest.TestCase):
+    """The checker `bau.py crt` (contract paket, part B, "C-Laufzeit statisch"; decision of the orchestrator, 01.12.2026, item 6) on small
+    synthetic PE32+ files: a program that imports a DLL of the C runtime is red, one with only DLLs of Windows itself is green."""
+
+    WINDOWS_EIGEN = ("KERNEL32.dll", "ntdll.dll", "ADVAPI32.dll", "USERENV.dll", "WS2_32.dll", "bcryptprimitives.dll", "CRYPT32.dll",
+                     "api-ms-win-core-synch-l1-2-0.dll")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bau = modul_laden("bau_crt", BAU)
+
+    def setUp(self):
+        self.ordner = tempfile.mkdtemp(prefix="wb-crt-test-")
+
+    def tearDown(self):
+        shutil.rmtree(self.ordner, ignore_errors=True)
+
+    def datei(self, roh, name="p.exe"):
+        pfad = os.path.join(self.ordner, name)
+        with open(pfad, "wb") as f:
+            f.write(roh)
+        return pfad
+
+    def test_the_reader_finds_the_imports_and_the_delay_imports(self):
+        self.assertEqual(self.bau.pe_importe(pe(["KERNEL32.dll", "ntdll.dll"], ["SHELL32.dll"])), ["kernel32.dll", "ntdll.dll", "shell32.dll"])
+        self.assertEqual(self.bau.pe_importe(pe()), [])
+
+    def test_only_dlls_of_windows_is_green(self):
+        self.assertEqual(self.bau.crt_pruefen([self.datei(pe(self.WINDOWS_EIGEN))]), [])
+
+    def test_a_dll_of_the_c_runtime_is_red(self):
+        for dll in ("VCRUNTIME140.dll", "vcruntime140_1.dll", "MSVCP140.dll", "ucrtbase.dll", "api-ms-win-crt-runtime-l1-1-0.dll",
+                    "api-ms-win-crt-heap-l1-1-0.dll", "msvcr120.dll"):
+            with self.subTest(dll=dll):
+                self.assertEqual([p[0] for p in self.bau.crt_pruefen([self.datei(pe(list(self.WINDOWS_EIGEN) + [dll]))])], ["crt_dynamisch"])
+                self.assertEqual([p[0] for p in self.bau.crt_pruefen([self.datei(pe(self.WINDOWS_EIGEN, [dll]))])], ["crt_dynamisch"], "delay import")
+
+    def test_a_file_that_is_no_pe32_plus_is_red(self):
+        for roh in (b"\x7fELF" + bytes(200), pe(["KERNEL32.dll"], magie=0x10B), pe(["KERNEL32.dll"])[:0x210], b"MZ"):
+            with self.subTest(roh=roh[:8]):
+                self.assertEqual([p[0] for p in self.bau.crt_pruefen([self.datei(roh)])], ["crt_pe_form"])
+        self.assertEqual([p[0] for p in self.bau.crt_pruefen([os.path.join(self.ordner, "fehlt.exe")])], ["crt_pe_form"])
+
+    def test_the_command_ends_with_65_or_0(self):
+        rot = self.datei(pe(["VCRUNTIME140.dll"]), "rot.exe")
+        gruen = self.datei(pe(["KERNEL32.dll"]), "gruen.exe")
+        r = subprocess.run([sys.executable, "-I", "-B", BAU, "crt", gruen, rot], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 65)
+        self.assertTrue(r.stderr.startswith("paket.crt_dynamisch: "), r.stderr)
+        r = subprocess.run([sys.executable, "-I", "-B", BAU, "crt", gruen], capture_output=True, text=True, check=False)
+        self.assertEqual((r.returncode, r.stdout), (0, "crt: gruen\n"), r.stderr)
+
 
 class PaketTor(unittest.TestCase):
     """The gate `./gates.sh paket` (contract paket, "Tor und Bau"): a copy of gates.sh and bau.py in a synthetic tree, run for the platforms
@@ -4738,6 +5107,12 @@ class PaketTor(unittest.TestCase):
         self.schreiben("paket/windows-x64/lieferumfang.txt", FremdLizenzen.LIEFERUMFANG)
         self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", FremdLizenzen.VERZEICHNIS)
         self.schreiben("paket/windows-x64/fremd-quellen.txt", FremdLizenzen.QUELLEN)
+        # the checker `lieferliste` of the same gate: the real exclusion list, a LocalDumps list without lines (no program with a start
+        # check in this list) and the reference of the contract
+        shutil.copy(os.path.join(HIER, "windows-x64", "ausschluss.txt"), os.path.join(self.rust, "paket", "windows-x64"))
+        self.schreiben("paket/windows-x64/localdumps.txt", "# no program of the workbench with a start check\ncopilot.exe extern\n")
+        os.makedirs(os.path.join(self.rust, "spec", "paket"))
+        shutil.copy(os.path.join(RUST, "spec", "paket", "referenz.py"), os.path.join(self.rust, "spec", "paket"))
 
     def tearDown(self):
         shutil.rmtree(self.wurzel, ignore_errors=True)
@@ -4747,7 +5122,24 @@ class PaketTor(unittest.TestCase):
 
     def test_green_with_a_good_list(self):
         r = self.tor()
-        self.assertEqual((r.returncode, r.stdout.splitlines()[-1]), (0, "paket: windows-x64 ok"), r.stderr)
+        zeilen = [z for z in r.stdout.splitlines() if z.startswith("paket: ")]
+        self.assertEqual((r.returncode, zeilen), (0, ["paket: windows-x64 ok", "paket: windows-x64 lieferliste ok"]), r.stderr)
+
+    def test_red_without_the_exclusion_list_or_with_a_wrong_localdumps_key_and_green_again(self):
+        ausschluss = os.path.join(self.rust, "paket", "windows-x64", "ausschluss.txt")
+        text = lesen(ausschluss)
+        os.remove(ausschluss)
+        r = self.tor()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("paket.ausschluss_fehlt", r.stderr)
+        self.assertIn("paket: windows-x64 lieferliste RED (exit 65)", r.stdout)
+        self.schreiben("paket/windows-x64/ausschluss.txt", text)
+        self.schreiben("paket/windows-x64/localdumps.txt", "copilot.exe extern\nx.exe lib/x/y.exe\n")
+        r = self.tor()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("paket.localdumps_name", r.stderr)
+        self.schreiben("paket/windows-x64/localdumps.txt", "copilot.exe extern\nx.exe lib/x/x.exe\n")
+        self.assertEqual(self.tor().returncode, 0, "counter-case: the key is the file name of the delivered program")
 
     def test_red_with_a_forbidden_licence_and_green_again_after_it(self):
         self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", FremdLizenzen.VERZEICHNIS.replace("| MIT |", "| GPL-3.0-only |"))
@@ -4769,7 +5161,9 @@ class PaketTor(unittest.TestCase):
     def test_green_with_a_note_when_no_platform_has_a_foreign_source(self):
         self.schreiben("paket/windows-x64/lieferumfang.txt", "# a comment with fremd:x:1.0\nprogramm bin/a.exe bin:a:a-prog\n")
         r = self.tor()
-        self.assertEqual((r.returncode, r.stdout.strip()), (0, "paket: no platform has a foreign source in its positive list"), r.stderr)
+        zeilen = [z for z in r.stdout.splitlines() if z.startswith("paket: ")]
+        self.assertEqual((r.returncode, zeilen), (0, ["paket: no platform has a foreign source in its positive list",
+                                                      "paket: windows-x64 lieferliste ok"]), r.stderr)
 
     def test_a_folder_source_counts_as_a_foreign_source(self):
         self.schreiben("paket/windows-x64/lieferumfang.txt", f"daten lib/p/b fremd-ordner:pb:1.0:{SHA_A}\n")

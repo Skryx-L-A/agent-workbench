@@ -51,7 +51,8 @@ DATEI_PFLICHT = ("pfad", "groesse", "sha256", "art")
 MODULE_DREHBUCHLIB = ("ablauf", "bericht", "bruecke", "fremd", "konfig", "lauf", "messen", "modell", "probelauf", "schritte", "seite", "weiterreicher", "ziel")
 DREHBUCHLIB = tuple((f"usr/lib/werkbank/probelauf/drehbuchlib/{m}.py", "programm") for m in MODULE_DREHBUCHLIB)
 PFLICHTDATEIEN = {
-    "windows-x64": (("bin/wb.exe", "programm"), ("bin/wb-halter.exe", "dienst"),
+    # Nachtrag W10 (Entscheid des Orchestrators, 01.12.2026): der Halter liegt unter lib/, nicht unter bin/ (alt: bin/wb-halter.exe).
+    "windows-x64": (("bin/wb.exe", "programm"), ("lib/wb-halter.exe", "dienst"),
                     ("bin/wb-plattform.exe", "dienst"), ("lizenzen/sbom.cdx.json", "daten")),
     "macos-arm64": (
         ("Library/Werkbank/bin/werkbank-einrichten", "programm"), ("Library/Werkbank/bin/werkbank-pruefen", "programm"),
@@ -1215,7 +1216,9 @@ BAUWERKZEUG_NAME = re.compile(r"^[a-z0-9][a-z0-9.+-]{0,63}$")
 BAUWERKZEUG_FASSUNG = re.compile(r"^[0-9A-Za-z.+~:-]{1,64}$")
 BAUWERKZEUG_LIZENZ = re.compile(r"^[A-Za-z0-9.+() -]{1,128}$")
 BAUWERKZEUG_SUMME = re.compile(r"^sha256:[0-9a-f]{64}$")
-BAUWERKZEUG_PFLICHT = {"windows-x64": ("wix",), "ubuntu-26.04-x64": ("dpkg-dev", "build-essential"), "macos-arm64": ()}
+# Windows: WiX, dazu der Kreuzbau für x86_64-pc-windows-msvc (Entscheid des Orchestrators, 01.12.2026): cargo-xwin, xwin, die C-Laufzeit
+# (msvc-crt), das Windows SDK (windows-sdk) und clang (C-Code von Bibliotheken). alt: nur ("wix",).
+BAUWERKZEUG_PFLICHT = {"windows-x64": ("wix", "cargo-xwin", "xwin", "msvc-crt", "windows-sdk", "clang"),"ubuntu-26.04-x64": ("dpkg-dev", "build-essential"), "macos-arm64": ()}
 
 
 def bauwerkzeuge_code(fall):

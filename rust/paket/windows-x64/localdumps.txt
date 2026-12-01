@@ -1,0 +1,19 @@
+# Keys below HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\ that the MSI writes with DumpCount 0 (REG_DWORD)
+# (contract rust/spec/paket, part B, "LocalDumps je Programm"; decision of the orchestrator, 01.12.2026).
+# One line per program: <key> <target>. The key is exactly the file name of the delivered file of rust/paket/windows-x64/lieferumfang.txt;
+# the MSI renames nothing. Each of these programs reads its own key at start (the file name of the own program) and ends with exit 5
+# without it. The checker `python3 -I rust/paket/bau.py lieferliste --rust rust` refuses a key that differs from the file name of its
+# target, a target that is no line of kind programm or dienst in the positive list, a key twice, a key whose file name two delivered
+# files share, and a delivered program with a start check (list LOCALDUMPS_PFLICHT in bau.py) without its line. The gate of the MSI
+# build (part B) compares this file with the registry table of the MSI.
+#
+# A program of others that holds a secret of the workbench has the line `<key> extern`: DumpCount 0, no start check, no file of this
+# package (list LOCALDUMPS_EXTERN_PFLICHT in bau.py). copilot.exe holds the token of the login of copilot 1.0.117 for win32-x64
+# (measured in the VM: copilot.cmd -> node.exe -> copilot.exe; decision of the orchestrator, 01.12.2026). node.exe never gets a key,
+# because a key below LocalDumps holds for every program of that file name on the machine.
+copilot.exe extern
+wb-dienst.exe bin/wb-dienst.exe
+wb-bruecke.exe bin/wb-bruecke.exe
+wb-halter.exe lib/wb-halter.exe
+modellweg.exe bin/modellweg.exe
+werkbank-anmelden.exe bin/werkbank-anmelden.exe

@@ -10,8 +10,7 @@ use rustix::fs::{FileType, Mode, OFlags};
 
 use crate::fehler::Fehler;
 
-/// The largest start file that is read; a longer one is cut there and stage 1 of contract 1 refuses it.
-pub const START_LESEN_MAX: u64 = 4097;
+pub use crate::START_LESEN_MAX;
 
 /// The mode bits of `st` as `u32` (`u16` on macOS, `u32` on Linux).
 #[allow(clippy::useless_conversion)]

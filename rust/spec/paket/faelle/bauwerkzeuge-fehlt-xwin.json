@@ -1,0 +1,6 @@
+{
+ "beschreibung": "`xwin` fehlt in der Liste der MSI (Kreuzbau für msvc)",
+ "form": "bauwerkzeuge",
+ "text": "wix\t5.0.2\tMS-RL\tsha256:f30ef0c74e2a986126539c5780be93ac24e8136eaf723b1937b26272703ae173\tnein\ncargo-xwin\t0.24.2\tLicenseRef-nicht-gemessen\tsha256:b17075336a26dbbb11e6ad02c91b198da175f2fab7e252ca60cce532ab61337d\tnein\nmsvc-crt\t14.44.17.14\tLicenseRef-nicht-gemessen\tsha256:d1d8109899558618035724949673f69f8c1b5704f542a2e76f31d87e425d5710\tnein\nwindows-sdk\t10.0.26100\tLicenseRef-nicht-gemessen\tsha256:d1d8109899558618035724949673f69f8c1b5704f542a2e76f31d87e425d5710\tnein\nclang\t22.1.8\tLicenseRef-nicht-gemessen\tsha256:0000000000000000000000000000000000000000000000000000000000000000\tnein\n",
+ "plattform": "windows-x64"
+}
