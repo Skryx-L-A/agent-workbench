@@ -43,4 +43,4 @@ muda = { version = "=0.22.0", default-features = false }
 # getrandom 0.3.4 (MIT OR Apache-2.0, already in the graph), Windows only: the 16 random bytes of the start identifier through
 # ProcessPrng of the system (contract `seite` SE6 point 6). Unix reads /dev/urandom and needs no package.
 [target.'cfg(windows)'.dependencies]
-getrandom = { version = "=0.3.4", default-features = false }
+getrandom = { version = "=0.4.3", default-features = false }

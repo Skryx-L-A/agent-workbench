@@ -64,7 +64,7 @@ peerkanal = { path = "../peerkanal" }
 # macOS (addendum to contract 4, section 4). `unsafe_code` is forbidden here, so there is no FFI of our own. Version 0.28 is
 # already in the graph (portable-pty); `socket` adds memoffset.
 [target.'cfg(target_os = "macos")'.dependencies]
-nix = { version = "0.28", default-features = false, features = ["socket", "user"] }
+nix = { version = "0.32", default-features = false, features = ["socket", "user"] }
 
 # rustix with `net`, for the tests only (`tests/embed.rs`): a bound TCP socket that does not listen, so that a connect to
 # its address is refused at once and no other program can listen there while a test runs. The same package as above; the
