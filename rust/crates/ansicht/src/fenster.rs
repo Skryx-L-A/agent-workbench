@@ -1533,6 +1533,14 @@ mod tests {
         );
         assert_eq!(grund_text("lauf.neu"), "lauf.neu");
     }
+
+    #[test]
+    fn a_place_of_the_settings_off_the_system_drive_reads_plainly() {
+        assert_eq!(
+            grund_text("lauf.ort_fremd"),
+            "Ort der Vorgaben nicht auf dem Systemlaufwerk"
+        );
+    }
     use serde_json::json;
 
     #[test]

@@ -111,13 +111,16 @@ fn oeffnen_von(f: winsys::Fehler) -> Oeffnen {
         winsys::Fehler::Art => Oeffnen::Art,
         winsys::Fehler::Form => Oeffnen::Form,
         winsys::Fehler::Fehlt => Oeffnen::Fehlt,
+        winsys::Fehler::Volume => Oeffnen::Volume,
         _ => Oeffnen::Os,
     }
 }
 
 // ---- Step 3: the own configuration, the settings file and the default of the firm ------------------------------------------
 
-/// Step 3: `%ProgramData%` from `SHGetKnownFolderPath` (`winsys::programmdaten`), never from the environment.
+/// Step 3: `%ProgramData%` from `winsys::programmdaten` (the raw value of the registry with the drive of the folder of Windows),
+/// never from the environment (decision of the orchestrator, 02.12.2026). alt: "from `SHGetKnownFolderPath`"; that call follows
+/// `%SystemDrive%` of the process (measured in a VM, 02.12.2026).
 fn programmdaten() -> Option<String> {
     winsys::programmdaten()
         .ok()?
@@ -347,7 +350,8 @@ fn einschluss_oeffnen() -> Result<std::fs::File, crate::einschlussdatei::Grund> 
         .map_err(|_| Grund::Oeffnen)
 }
 
-/// The protected folders of stage 11 as the system names them (`SHGetKnownFolderPath` by `winsys`, never from the environment).
+/// The protected folders of stage 11 as the system names them (`winsys::profilordner`, `winsys::windows_ordner`,
+/// `winsys::programme_ordner`), never from the environment; each one says in `winsys` how it gets there and what was measured.
 fn geschuetzte_wurzeln()
 -> Result<einschluss::konfig_windows::Wurzeln, crate::einschlussdatei::Grund> {
     let text = |p: Result<std::path::PathBuf, winsys::Fehler>| {
@@ -400,6 +404,7 @@ mod tests_6a {
             (W::Offen, OrdnerFehler::System),
             (W::Os(5), OrdnerFehler::System),
             (W::System, OrdnerFehler::System),
+            (W::Volume, OrdnerFehler::System),
         ] {
             assert_eq!(ordner_fehler_von(w), o, "{w:?}");
         }
@@ -428,6 +433,7 @@ mod tests {
             (W::Offen, Verweigert::Fehlt, 65),
             (W::Os(5), Verweigert::Fehlt, 65),
             (W::System, Verweigert::Fehlt, 65),
+            (W::Volume, Verweigert::Fehlt, 65),
         ] {
             assert_eq!(verweigert_von(w), v, "{w:?}");
             assert_eq!(v.fehler().exitcode(), code, "{w:?}");
@@ -504,6 +510,7 @@ mod tests {
             (W::System, Oeffnen::Os),
             (W::Besteht, Oeffnen::Os),
             (W::Zurueckgelesen, Oeffnen::Os),
+            (W::Volume, Oeffnen::Volume),
         ] {
             assert_eq!(oeffnen_von(w), o, "{w:?}");
         }

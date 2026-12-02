@@ -58,6 +58,10 @@ pub enum Ende {
     /// `SYSTEM`, or a list that gives another account a right to delete or to change list or owner (`winsys::eltern_oeffnen`
     /// refuses it; decision of the orchestrator, 01.12.2026); nothing is made (exit 69).
     PaketordnerUnsicher,
+    /// The place of the package is not known: `%ProgramData%` cannot be read from the system or has no form of the contract, or the
+    /// level or a folder below it lies on another volume than the folder of Windows (`winsys::Fehler::Volume`); nothing is made
+    /// (exit 69; decision of the orchestrator, 02.12.2026).
+    OrtFremd,
     /// The folder of the person exists already (exit 73).
     Besteht,
     /// A building block is missing (exit 69).
@@ -83,7 +87,8 @@ impl Ende {
             Ende::Baustein(_)
             | Ende::KontoNichtPruefbar
             | Ende::PaketordnerFehlt
-            | Ende::PaketordnerUnsicher => 69,
+            | Ende::PaketordnerUnsicher
+            | Ende::OrtFremd => 69,
             Ende::System => 70,
             Ende::StuecklisteFehlt => 66,
         }
@@ -112,6 +117,10 @@ impl Ende {
             }
             Ende::PaketordnerUnsicher => {
                 "wb.paketordner_unsicher: Der Ordner des Pakets ist umgelenkt oder nicht in der Hand der Administratoren; MSI reparieren oder neu installieren."
+                    .to_owned()
+            }
+            Ende::OrtFremd => {
+                "wb.ort_fremd: Der Ort des Pakets ist nicht bestimmbar oder liegt nicht auf dem Laufwerk von Windows."
                     .to_owned()
             }
             Ende::Besteht => {
@@ -165,10 +174,10 @@ pub trait System {
     /// [`Ende::KeinePerson`] for a SID that is no user, [`Ende::KontoNichtPruefbar`] when the lookup fails, [`Ende::System`]
     /// otherwise.
     fn sid_person(&self, sid: &Sid) -> Result<(), Ende>;
-    /// The folder `%ProgramData%` as the system names it.
+    /// The folder `%ProgramData%` as the system names it (`winsys::programmdaten`, never from the environment).
     ///
     /// # Errors
-    /// [`Ende::System`].
+    /// The ends of [`ort_fehler`].
     fn programmdaten(&self) -> Result<String, Ende>;
     /// Checks the level `pfad` (`%ProgramData%\agent-workbench`) with `winsys::eltern_oeffnen`: no reparse point, not redirected,
     /// owner the administrators or `SYSTEM`, a list without a right of another account to delete or to change list or owner.
@@ -181,7 +190,7 @@ pub trait System {
     /// parent must exist; it is never made here. Nothing of the new folder stays open after the return.
     ///
     /// # Errors
-    /// [`Ende::Besteht`]; [`Ende::PaketordnerFehlt`] when a folder above it is missing; [`Ende::System`].
+    /// The ends of [`anlegen_fehler`].
     fn laufordner_anlegen(&self, pfad: &str, person: &Sid) -> Result<(), Ende>;
     /// The bytes of `lizenzen\sbom.cdx.json` of the product folder.
     ///
@@ -267,20 +276,28 @@ pub fn sid_fehler(f: winsys::Fehler) -> Ende {
     }
 }
 
-/// The end of an error of `winsys::verwaltet_anlegen_mit_leser` for the run folder. `winsys::Fehler::Fehlt` comes from the check
-/// of the parent (`winsys::eltern_oeffnen`): a folder of the package above the run folder is missing, and `wb` does not make it.
+/// The end of an error of `winsys::verwaltet_anlegen_mit_leser` for the run folder (step 5 of `wb laufordner anlegen`).
+/// `winsys::Fehler::Fehlt` comes from the check of the parent `lauf\` (`winsys::eltern_oeffnen`): a folder of the package above the
+/// run folder is missing, and `wb` does not make it. A redirection, another owner or an open list of `lauf\` is
+/// [`Ende::PaketordnerUnsicher`] (decision of the orchestrator, 02.12.2026; alt: [`Ende::System`]); another volume than the folder
+/// of Windows is [`Ende::OrtFremd`]. Every other error is [`Ende::System`].
 #[must_use]
 pub fn anlegen_fehler(f: winsys::Fehler) -> Ende {
     match f {
         winsys::Fehler::Besteht => Ende::Besteht,
         winsys::Fehler::Fehlt => Ende::PaketordnerFehlt,
+        winsys::Fehler::Umgelenkt | winsys::Fehler::Fremd | winsys::Fehler::Offen => {
+            Ende::PaketordnerUnsicher
+        }
+        winsys::Fehler::Volume => Ende::OrtFremd,
         _ => Ende::System,
     }
 }
 
 /// The end of an error of `winsys::eltern_oeffnen` for the level `%ProgramData%\agent-workbench`: a missing level is
 /// [`Ende::PaketordnerFehlt`]; a reparse point, a redirection, an entry that is no folder, another owner and an open list are
-/// [`Ende::PaketordnerUnsicher`]; every other error is [`Ende::System`].
+/// [`Ende::PaketordnerUnsicher`]; a level on another volume than the folder of Windows is [`Ende::OrtFremd`]; every other error is
+/// [`Ende::System`].
 #[must_use]
 pub fn ebene_fehler(f: winsys::Fehler) -> Ende {
     match f {
@@ -289,7 +306,19 @@ pub fn ebene_fehler(f: winsys::Fehler) -> Ende {
         | winsys::Fehler::Art
         | winsys::Fehler::Fremd
         | winsys::Fehler::Offen => Ende::PaketordnerUnsicher,
+        winsys::Fehler::Volume => Ende::OrtFremd,
         _ => Ende::System,
+    }
+}
+
+/// The end of an error of `winsys::programmdaten`: outside Windows [`Ende::System`]; every other error (the value cannot be read,
+/// has another form, the folder of Windows has no drive) is [`Ende::OrtFremd`] (decision of the orchestrator, 02.12.2026; alt:
+/// [`Ende::System`]).
+#[must_use]
+pub fn ort_fehler(f: winsys::Fehler) -> Ende {
+    match f {
+        winsys::Fehler::System => Ende::System,
+        _ => Ende::OrtFremd,
     }
 }
 
@@ -308,9 +337,10 @@ impl System for Echt {
 
     fn programmdaten(&self) -> Result<String, Ende> {
         winsys::programmdaten()
-            .ok()
-            .and_then(|p| p.to_str().map(str::to_owned))
-            .ok_or(Ende::System)
+            .map_err(ort_fehler)?
+            .to_str()
+            .map(str::to_owned)
+            .ok_or(Ende::OrtFremd)
     }
 
     fn ebene_pruefen(&self, pfad: &str) -> Result<(), Ende> {
@@ -603,7 +633,13 @@ mod tests {
             Ende::PaketordnerFehlt.zeile(),
             Ende::Baustein(Baustein::Stelle).zeile(),
             Ende::PaketordnerUnsicher.zeile(),
+            Ende::OrtFremd.zeile(),
         ];
+        assert!(z[4].starts_with("wb.ort_fremd: "), "{}", z[4]);
+        assert_eq!(Ende::OrtFremd.rc(), 69);
+        assert!(z.iter().all(|l| l.is_ascii()));
+        let verschieden: std::collections::BTreeSet<&String> = z.iter().collect();
+        assert_eq!(verschieden.len(), z.len());
         assert!(z[0].starts_with("wb.konto_nicht_pruefbar: "), "{}", z[0]);
         assert!(z[1].starts_with("wb.paketordner_fehlt: "), "{}", z[1]);
         assert!(z[1].contains("MSI reparieren oder neu installieren"));
@@ -624,6 +660,8 @@ mod tests {
         ] {
             assert_eq!(ebene_fehler(f), Ende::PaketordnerUnsicher, "{f:?}");
         }
+        // a level on another volume than the folder of Windows
+        assert_eq!(ebene_fehler(winsys::Fehler::Volume), Ende::OrtFremd);
         // counter-checks: an error that is no answer about the level
         for f in [
             winsys::Fehler::Form,
@@ -642,11 +680,19 @@ mod tests {
             anlegen_fehler(winsys::Fehler::Fehlt),
             Ende::PaketordnerFehlt
         );
-        // counter-checks: a parent with another owner or an open list, a link, a list read back wrong, no elevation (1307)
+        // step 5 (decision of the orchestrator, 02.12.2026): `lauf\` redirected, with another owner or an open list is 69
+        // `wb.paketordner_unsicher`, not 70 `wb.system`
         for f in [
+            winsys::Fehler::Umgelenkt,
             winsys::Fehler::Fremd,
             winsys::Fehler::Offen,
-            winsys::Fehler::Umgelenkt,
+        ] {
+            assert_eq!(anlegen_fehler(f), Ende::PaketordnerUnsicher, "{f:?}");
+            assert_eq!(anlegen_fehler(f).rc(), 69, "{f:?}");
+        }
+        assert_eq!(anlegen_fehler(winsys::Fehler::Volume), Ende::OrtFremd);
+        // counter-checks: no folder, a list read back wrong, no elevation (1307)
+        for f in [
             winsys::Fehler::Art,
             winsys::Fehler::Zurueckgelesen,
             winsys::Fehler::Form,
@@ -654,6 +700,19 @@ mod tests {
             winsys::Fehler::Os(1307),
         ] {
             assert_eq!(anlegen_fehler(f), Ende::System, "{f:?}");
+        }
+    }
+
+    #[test]
+    fn the_errors_of_the_place_have_their_end() {
+        assert_eq!(ort_fehler(winsys::Fehler::System), Ende::System);
+        for f in [
+            winsys::Fehler::Form,
+            winsys::Fehler::Fehlt,
+            winsys::Fehler::Os(5),
+            winsys::Fehler::Volume,
+        ] {
+            assert_eq!(ort_fehler(f), Ende::OrtFremd, "{f:?}");
         }
     }
 

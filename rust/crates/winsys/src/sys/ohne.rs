@@ -67,6 +67,10 @@ pub(crate) fn programme_ordner() -> Result<std::path::PathBuf, Fehler> {
     Err(Fehler::System)
 }
 
+pub(crate) fn programmdaten_shell(_weg: crate::ShellWeg) -> Result<std::path::PathBuf, Fehler> {
+    Err(Fehler::System)
+}
+
 /// No upper-case table of Windows: never equal (fail closed).
 pub(crate) fn gleich_ordinal(_a: &str, _b: &str) -> bool {
     false

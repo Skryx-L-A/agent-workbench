@@ -894,6 +894,10 @@ pub fn liste_fuer(
 /// the folder of the own account ([`datei::windows_ordner`] below `winsys::programmdaten`, never from the environment, with the SID of
 /// `winsys::eigene_sid`), before it the level `%ProgramData%\agent-workbench` with `winsys::eltern_oeffnen` ([`datei::windows_ebene`]), the owner the service SID of `NT SERVICE\wb-halter` ([`datei::HALTER_DIENST`], computed from the name), and the
 /// rule of [`aus_zielen`] over the files of [`datei::copilot_lesen_windows`]. Every fault on the way is `None` (fail closed).
+/// Decision of the orchestrator, 02.12.2026: `winsys::programmdaten` reads the raw value of the registry with the drive of the folder
+/// of Windows (alt: `SHGetKnownFolderPath`, which follows `%SystemDrive%` of the process), and the level, the folder and the files
+/// must lie on the volume of the folder of Windows (`winsys::Fehler::Volume`, checked at each open handle by `winsys::eltern_oeffnen`,
+/// `winsys::fremd_oeffnen` and `winsys::fremd_lesen`). An unknown or foreign place is `None`, so the list counts as "nicht geprueft".
 #[cfg(windows)]
 #[must_use]
 pub fn copilot_liste(route: &einstellungen::Route, jetzt_ms: i64) -> Option<Liste> {

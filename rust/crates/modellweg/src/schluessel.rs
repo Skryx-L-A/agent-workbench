@@ -164,6 +164,7 @@ fn abbilden(f: winsys::Fehler) -> Schluesselfehler {
         | F::Besitzer
         | F::Unbrauchbar
         | F::Job
+        | F::Volume
         | F::Os(_) => Schluesselfehler::Datei,
     }
 }
@@ -300,7 +301,7 @@ mod windows_form {
     use std::path::{Path, PathBuf};
     use winsys::Fehler;
 
-    const ALLE: [Fehler; 16] = [
+    const ALLE: [Fehler; 17] = [
         Fehler::System,
         Fehler::Fehlt,
         Fehler::Besteht,
@@ -316,6 +317,7 @@ mod windows_form {
         Fehler::Besitzer,
         Fehler::Unbrauchbar,
         Fehler::Job,
+        Fehler::Volume,
         Fehler::Os(5),
     ];
 

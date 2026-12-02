@@ -12,7 +12,8 @@ Subcommands:
   stufen   --rust DIR --bindir DIR [--bindir-statisch DIR] --stufe DIR --ausgabe DIR --version A.B.C [--geruest] [--merkmal NAME ...]
   fremd    --rust DIR [--plattform P]        check the delivered foreign files (source `fremd:`) against the licence list and the register; exit 65 if red
   lieferliste --rust DIR [--plattform P]     check the exclusion list (and for windows-x64 the LocalDumps list) against the positive list; exit 65 if red
-  crt      FILE ...                          check that every Windows program imports VCRUNTIME140.dll and only DLLs of the CRT merge module or of Windows; exit 65 if red
+  crt      FILE ...                          check that every Windows program imports VCRUNTIME140.dll and only DLLs of the CRT merge module or of Windows
+                                             and carries DependentLoadFlags 0x800 in its load config; exit 65 if red
   version  --version A.B.C [--geruest]       print the version of the file name: A.B.C, with --geruest A.B.C~geruest
   stufen-windows --rust DIR --bindir DIR --stufe DIR --version A.B.C [--fremd DIR] [--geruest]
                                              Windows steps 4 to 6: stage the tree of the positive list and write manifest.json
@@ -1026,8 +1027,9 @@ SYSTEM_DLL = frozenset((
 API_SET = re.compile(r"^(api|ext)-ms-win-[a-z0-9-]+\.dll$")
 
 
-def pe_importe(roh):
-    """DLL names (lower case) of the import and delay import tables of a PE32+ file; ValueError if the file is no well-formed PE32+."""
+def pe_kopf(roh):
+    """The headers of a PE32+ file: (offset of the optional header, number of data directories, sections as (RVA, virtual size, raw
+    offset, raw size)); ValueError if the file is no PE32+."""
     def u16(o):
         return struct.unpack_from("<H", roh, o)[0]
 
@@ -1048,11 +1050,23 @@ def pe_importe(roh):
         abschnitte = []
         for i in range(n_abschnitte):
             s = opt + opt_groesse + 40 * i
-            abschnitte.append((u32(s + 12), max(u32(s + 8), u32(s + 16)), u32(s + 20)))
+            abschnitte.append((u32(s + 12), u32(s + 8), u32(s + 20), u32(s + 16)))
+        return opt, n_verz, abschnitte
+    except struct.error as e:
+        raise ValueError(str(e)) from e
+
+
+def pe_importe(roh):
+    """DLL names (lower case) of the import and delay import tables of a PE32+ file; ValueError if the file is no well-formed PE32+."""
+    def u32(o):
+        return struct.unpack_from("<I", roh, o)[0]
+
+    try:
+        opt, n_verz, abschnitte = pe_kopf(roh)
 
         def versatz(rva):
-            for va, groesse, roh_ort in abschnitte:
-                if va <= rva < va + groesse:
+            for va, v_groesse, roh_ort, roh_groesse in abschnitte:
+                if va <= rva < va + max(v_groesse, roh_groesse):
                     return rva - va + roh_ort
             raise ValueError(f"RVA {rva:#x} ausserhalb der Abschnitte")
 
@@ -1082,14 +1096,55 @@ def pe_importe(roh):
         raise ValueError(str(e)) from e
 
 
+# Contract rust/spec/paket, part B, "Prüfung der Regel" (decision of the orchestrator, 02.12.2026, point 3): every program carries
+# DependentLoadFlags = 0x800 (LOAD_LIBRARY_SEARCH_SYSTEM32) in its load config, so the loader takes its static imports only from the
+# system folder. The field sits in IMAGE_LOAD_CONFIG_DIRECTORY64 (PE format documentation of Microsoft, "Load Configuration Layout",
+# 64-bit offsets): Size at 0 (4 bytes), ..., ProcessHeapFlags at 72 (4), CSDVersion at 76 (2), DependentLoadFlags at 78 (2), EditList
+# at 80. A structure holds the field only if its own Size is at least 80; the loader reads no field beyond Size.
+LADEFLAG_PFLICHT = 0x800
+LADEFLAG_VERSATZ = 78
+LADEFLAG_MINDEST = 80
+
+
+def pe_ladeflag(roh):
+    """DependentLoadFlags of a PE32+ file as ("ok", value), ("fehlt", None) without load config directory (data directory 10) or
+    ("kurz", size) if the structure ends before the field; ValueError if the file is no well-formed PE32+."""
+    try:
+        opt, n_verz, abschnitte = pe_kopf(roh)
+        if n_verz <= 10:
+            return ("fehlt", None)
+        rva, verz_groesse = struct.unpack_from("<II", roh, opt + 112 + 8 * 10)
+        if not rva or not verz_groesse:
+            return ("fehlt", None)
+        for va, v_groesse, roh_ort, roh_groesse in abschnitte:
+            if va <= rva < va + max(v_groesse, roh_groesse):
+                o, rest = rva - va + roh_ort, va + min(v_groesse or roh_groesse, roh_groesse) - rva
+                break
+        else:
+            raise ValueError(f"Load Config RVA {rva:#x} ausserhalb der Abschnitte")
+        if rest < 4 or o + 4 > len(roh):
+            return ("kurz", max(rest, 0))
+        groesse = struct.unpack_from("<I", roh, o)[0]
+        # the structure must hold the field by its own Size and the bytes of the field must be in the file (fail closed)
+        if groesse < LADEFLAG_MINDEST or rest < LADEFLAG_MINDEST or o + LADEFLAG_MINDEST > len(roh):
+            return ("kurz", min(groesse, rest, len(roh) - o))
+        return ("ok", struct.unpack_from("<H", roh, o + LADEFLAG_VERSATZ)[0])
+    except struct.error as e:
+        raise ValueError(str(e)) from e
+
+
 def crt_pruefen(pfade):
     """Problems of the C runtime of the programs `pfade`: crt_pe_form (no readable PE32+), crt_ohne_vcruntime (VCRUNTIME140.dll is not
-    imported, so the runtime is bound statically), crt_fremd_dll (a DLL neither of the merge module nor of Windows)."""
+    imported, so the runtime is bound statically), crt_fremd_dll (a DLL neither of the merge module nor of Windows),
+    crt_ladeflag_fehlt (no load config directory), crt_ladeflag_kurz (the load config ends before DependentLoadFlags),
+    crt_ladeflag_falsch (DependentLoadFlags is not 0x800)."""
     probleme = []
     for pfad in pfade:
         try:
             with open(pfad, "rb") as f:
-                namen = pe_importe(f.read())
+                roh = f.read()
+            namen = pe_importe(roh)
+            ladeflag = pe_ladeflag(roh)
         except (OSError, ValueError) as e:
             probleme.append(("crt_pe_form", "Programm ist keine lesbare PE32+-Datei", f"{pfad}: {e}"))
             continue
@@ -1099,6 +1154,14 @@ def crt_pruefen(pfade):
             if n not in CRT_MSM_DLL and n not in SYSTEM_DLL and not API_SET.match(n):
                 probleme.append(("crt_fremd_dll", "Programm laedt eine DLL, die weder aus dem Merge Module noch aus Windows kommt",
                                  f"{pfad}: {n}"))
+        art, wert = ladeflag
+        if art == "fehlt":
+            probleme.append(("crt_ladeflag_fehlt", "Programm hat kein Load Config Directory (DependentLoadFlags fehlt)", pfad))
+        elif art == "kurz":
+            probleme.append(("crt_ladeflag_kurz", "Load Config endet vor DependentLoadFlags", f"{pfad}: Groesse {wert}"))
+        elif wert != LADEFLAG_PFLICHT:
+            probleme.append(("crt_ladeflag_falsch", "DependentLoadFlags ist nicht 0x800 (LOAD_LIBRARY_SEARCH_SYSTEM32)",
+                             f"{pfad}: {wert:#x}"))
     return probleme
 
 

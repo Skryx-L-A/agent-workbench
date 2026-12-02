@@ -1633,7 +1633,7 @@ Schritte in fester Reihenfolge:
 | Schritt | Handlung | bei Fehler |
 |---|---|---|
 | 1 | Werkzeug-Ordner, Toolchain und WiX in der festgelegten Fassung prüfen (wie `gates.sh tools`) | Exit 127 |
-| 2 | `cargo-xwin build --release --locked --target x86_64-pc-windows-msvc` ohne eigene `RUSTFLAGS`, also mit dynamischer C-Laufzeit, für die Programme der Positivliste (Abschnitt „Kreuzbau für msvc und C-Laufzeit“; alt: `cargo build --release --locked --target x86_64-pc-windows-msvc`; alt: mit `RUSTFLAGS="-C target-feature=+crt-static"`, aufgehoben mit Option B); **nur** mit den Merkmalen der Positivliste der Merkmale (Abschnitt „Merkmale im Auslieferungsbau“; heute keines), also nie mit `pruefbau`, `ohne_filter`, `geruest`, `attrappe` oder einem Merkmal mit dem Anfang `test`. Danach `python3 -I rust/paket/bau.py crt <programm> …` über jedes gebaute Programm | Exit 70; Exit 65 mit dem Code `crt_ohne_vcruntime`, `crt_fremd_dll` oder `crt_pe_form` (Präfix `paket.`; alt: `crt_dynamisch` oder `crt_pe_form`) |
+| 2 | `cargo-xwin build --release --locked --target x86_64-pc-windows-msvc` ohne eigene `RUSTFLAGS`, also mit dynamischer C-Laufzeit, für die Programme der Positivliste (Abschnitt „Kreuzbau für msvc und C-Laufzeit“; alt: `cargo build --release --locked --target x86_64-pc-windows-msvc`; alt: mit `RUSTFLAGS="-C target-feature=+crt-static"`, aufgehoben mit Option B); **nur** mit den Merkmalen der Positivliste der Merkmale (Abschnitt „Merkmale im Auslieferungsbau“; heute keines), also nie mit `pruefbau`, `ohne_filter`, `geruest`, `attrappe` oder einem Merkmal mit dem Anfang `test`. Danach `python3 -I rust/paket/bau.py crt <programm> …` über jedes gebaute Programm | Exit 70; Exit 65 mit dem Code `crt_ohne_vcruntime`, `crt_fremd_dll`, `crt_ladeflag_fehlt`, `crt_ladeflag_kurz`, `crt_ladeflag_falsch` oder `crt_pe_form` (Präfix `paket.`; Abschnitt „Prüfung der Ladeflagge“; alt: `crt_ohne_vcruntime`, `crt_fremd_dll` oder `crt_pe_form`; alt: `crt_dynamisch` oder `crt_pe_form`) |
 | 2a | `python3 -I rust/paket/bau.py lieferliste --rust rust`: Ausschlussliste und Liste `LocalDumps` gegen die Positivliste (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“) | Exit 65, ein `paket.*`-Code |
 | 3 | `./gates.sh licenses` laufen lassen und die SBOM in den Baum legen (`lizenzen/sbom.cdx.json`, aus den CycloneDX-Dateien je Crate zu einer zusammengeführt) | Exit 65 oder der Code des Tors |
 | 4 | Baum stufen: genau die Dateien der Positivliste an ihren Zielen | Exit 65, `paket.quelle_fehlt` |
@@ -1914,6 +1914,7 @@ Namen. Ein Argument, das kein Unicode ist, gilt als falscher Aufruf.
 | `wb.konto_nicht_pruefbar` | 69 | `Das System kann das Konto der SID nicht pruefen.` (die Abfrage `LookupAccountSidW` scheitert, etwa bei einer Domäne außer Reichweite; nichts ist angelegt) |
 | `wb.paketordner_fehlt` | 69 | `Der Ordner des Pakets fehlt; MSI reparieren oder neu installieren.` (`%ProgramData%\agent-workbench` oder `lauf\` fehlt) |
 | `wb.paketordner_unsicher` | 69 | `Der Ordner des Pakets ist umgelenkt oder nicht in der Hand der Administratoren; MSI reparieren oder neu installieren.` (`%ProgramData%\agent-workbench` ist ein Reparse-Punkt oder umgelenkt, hat einen anderen Besitzer als Administratoren oder `SYSTEM` oder eine offene Liste; nichts ist angelegt) |
+| `wb.ort_fremd` | 69 | `Der Ort des Pakets ist nicht bestimmbar oder liegt nicht auf dem Laufwerk von Windows.` (`%ProgramData%` ist nicht zu bestimmen oder hat eine andere Form, oder die Ebene, `lauf\` oder der neue Ordner liegt nicht auf dem Volume des Windows-Verzeichnisses; nichts ist angelegt; Entscheid des Orchestrators, 02.12.2026) |
 | `wb.laufordner_besteht` | 73 | `Der Laufordner der Person besteht schon.` |
 | `wb.baustein_fehlt` | 69 | `Ein Baustein fehlt unter Windows noch (<baustein>).` mit `<baustein>` gleich `stelle` (alt: „aus `paketordner`, `stelle`“; älter: „aus `erhoeht`, `laufordner_anlegen`, `stelle`“) |
 | `wb.system` | 70 | `Ein Aufruf des Systems scheiterte.` |
@@ -1954,19 +1955,28 @@ fester Reihenfolge, jeder endet bei einem Fehler mit seinem Code:
    (jeder Fehler des Systems, auch 1332 für eine nicht auflösbare SID und eine Domäne außer Reichweite), mit `wb.konto_nicht_pruefbar`.
    In beiden Fällen ist nichts angelegt. alt: „Die SID: aus der Textform ohne System, nur in der Form geprüft“. Älter: „sonst über
    `winsys::konto_sid` (`LookupAccountNameW`; unbekannt: `wb.konto_unbekannt`)“.
-4. `%ProgramData%` über `winsys::programmdaten` (nie aus der Umgebung); der Pfad `<ProgramData>\agent-workbench\lauf\<SID>` muss die
-   Form von `winsys::windows_pfad` haben, sonst `wb.system`.
+4. `%ProgramData%` über `winsys::programmdaten` (nie aus der Umgebung; der rohe Registrywert mit dem Laufwerk des
+   Windows-Verzeichnisses, Vertrag Windows-Einschluss, Nachtrag „Ort ohne Umgebung“); der Pfad `<ProgramData>\agent-workbench\lauf\<SID>`
+   muss die Form von `winsys::windows_pfad` haben. Scheitert ein Aufruf des Systems, endet der Befehl mit `wb.system`; ist der Ort
+   sonst nicht zu bestimmen oder hat er eine andere Form, mit `wb.ort_fremd` (69; Entscheid des Orchestrators, 02.12.2026). alt:
+   „sonst `wb.system`“ für jeden dieser Fälle.
 4b. Die Ebene `<ProgramData>\agent-workbench` über `winsys::eltern_oeffnen` (Entscheid des Orchestrators, 01.12.2026: jeder Verbraucher
    unter der Ebene verlangt eine Ebene ohne Reparse-Punkt und mit Besitzer Administratoren oder `SYSTEM`, fail closed). Fehlt sie,
    `wb.paketordner_fehlt`; ist sie ein Reparse-Punkt oder umgelenkt (auch eine Junction weiter oben im Pfad), kein Ordner, hat sie einen
-   anderen Besitzer oder eine offene Liste, `wb.paketordner_unsicher` (69); jeder andere Fehler `wb.system`. Nichts ist angelegt. alt:
+   anderen Besitzer oder eine offene Liste, `wb.paketordner_unsicher` (69); liegt sie nicht auf dem Volume des Windows-Verzeichnisses
+   (`winsys::Fehler::Volume`, geprüft am offenen Griff), `wb.ort_fremd` (69; Entscheid des Orchestrators, 02.12.2026); jeder andere
+   Fehler `wb.system`. Nichts ist angelegt. alt:
    ohne diesen Schritt; eine Junction an der Ebene fand erst Schritt 5 am Elternordner `lauf\` und endete mit `wb.system`, und den
    Besitzer der Ebene prüfte niemand.
 5. Anlegen über `winsys::verwaltet_anlegen_mit_leser(pfad, Art::Ordner, SID der Person)` (Antwort a unten). Ein bestehender Ordner
    ergibt `wb.laufordner_besteht`. `wb` legt `%ProgramData%\agent-workbench` und `%ProgramData%\agent-workbench\lauf` nie an; der Baustein
    prüft den Elternordner mit `winsys::eltern_oeffnen`. Fehlt einer der beiden, endet der Befehl mit `wb.paketordner_fehlt` (alt:
-   „`wb.baustein_fehlt` `(paketordner)`“; ein fehlender Ordner der Installation ist kein fehlender Baustein). Jeder andere Fehler, auch ein Elternordner mit falschem Besitzer oder offener Liste und eine abweichend zurückgelesene Liste, ergibt
-   `wb.system`. Der Griff des neuen Ordners ist vor dem Ende des Befehls geschlossen. alt: „Anlegen mit Besitzer
+   „`wb.baustein_fehlt` `(paketordner)`“; ein fehlender Ordner der Installation ist kein fehlender Baustein). Ist `lauf\` ein
+   Reparse-Punkt oder umgelenkt, hat er einen anderen Besitzer oder eine offene Liste (`Umgelenkt`, `Fremd`, `Offen`), endet der Befehl
+   mit `wb.paketordner_unsicher` (69); liegt `lauf\` oder der neue Ordner nicht auf dem Volume des Windows-Verzeichnisses (`Volume`),
+   mit `wb.ort_fremd` (69; beides Entscheid des Orchestrators, 02.12.2026). Jeder andere Fehler, auch eine abweichend zurückgelesene
+   Liste, ergibt `wb.system`. alt: „Jeder andere Fehler, auch ein Elternordner mit falschem Besitzer oder offener Liste und eine
+   abweichend zurückgelesene Liste, ergibt `wb.system`.“ Der Griff des neuen Ordners ist vor dem Ende des Befehls geschlossen. alt: „Anlegen mit Besitzer
    `BUILTIN\Administrators`, geschützter Liste ohne Vererbung von oben, Administratoren und `SYSTEM` voll, die Person nur lesen; ein
    bestehender Ordner ergibt `wb.laufordner_besteht`. Der Baustein in `winsys` fehlt noch: heute `wb.baustein_fehlt`
    `(laufordner_anlegen)`.“
@@ -2168,8 +2178,8 @@ API-Sätze der universellen C-Laufzeit `api-ms-win-crt-*` (heap, locale, math, r
 (KERNEL32, kernelbase, ntdll, advapi32, userenv, ws2_32, bcrypt, bcryptprimitives, crypt32, secur32, combase, shell32, IPHLPAPI,
 api-ms-win-core-synch). Die universelle C-Laufzeit (`ucrtbase.dll`) gehört seit Windows 10 zu Windows; das Merge Module enthält sie nicht.
 
-**Prüfung der Regel.** `python3 -I rust/paket/bau.py crt <programm> …` liest die Importtabelle und die Tabelle der verzögerten Importe
-jeder PE32+-Datei. Grün ist ein Programm, das `VCRUNTIME140.dll` importiert und sonst nur DLLs aus zwei festen Listen und API-Sätze:
+**Prüfung der Regel.** `python3 -I rust/paket/bau.py crt <programm> …` liest die Importtabelle, die Tabelle der verzögerten Importe
+und das Load Config Directory jeder PE32+-Datei. Grün ist ein Programm, das `VCRUNTIME140.dll` importiert und sonst nur DLLs aus zwei festen Listen und API-Sätze:
 
 - die DLLs des Merge Modules (`CRT_MSM_DLL` in `bau.py`, gemessen aus dessen CAB): `concrt140.dll`, `msvcp140.dll`, `msvcp140_1.dll`,
   `msvcp140_2.dll`, `msvcp140_atomic_wait.dll`, `msvcp140_codecvt_ids.dll`, `vccorlib140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`,
@@ -2184,6 +2194,22 @@ Bibliothek, die das Paket nicht liefert, endet er mit 65 und `paket.crt_fremd_dl
 Befehls. Fälle und Gegenproben: `rust/paket/test_bau.py`, Klasse `CrtMergeModule` (synthetische PE32+-Dateien). Messung am echten Bau:
 Außentest AT-15. alt: „Importiert ein Programm eine DLL der C-Laufzeit (`vcruntime*`, `msvcp*`, `msvcr<zahl>`, `ucrtbase*`, `concrt*`,
 `vccorlib*`, `api-ms-win-crt-*`), endet er mit 65 und `paket.crt_dynamisch`; […] Klasse `CrtStatisch`.“
+
+**Prüfung der Ladeflagge.** Herkunft: Entscheid des Orchestrators, 02.12.2026 (Punkt 3 der Ladeflagge). Derselbe Befehl liest das Load
+Config Directory (Data Directory 10) jeder PE32+-Datei und verlangt `DependentLoadFlags` = `0x800`. Das Feld liegt in der Struktur
+`IMAGE_LOAD_CONFIG_DIRECTORY64` mit dem Versatz 78 und ist 2 Bytes lang (PE-Dokumentation von Microsoft, „Load Configuration Layout“:
+`ProcessHeapFlags` bei 72, `CSDVersion` bei 76, `DependentLoadFlags` bei 78, `EditList` bei 80). Die Struktur enthält das Feld nur, wenn
+ihr eigenes Feld `Size` (Versatz 0) mindestens 80 beträgt; der Lader liest kein Feld jenseits von `Size`. `LADEFLAG_PFLICHT`,
+`LADEFLAG_VERSATZ` und `LADEFLAG_MINDEST` in `bau.py` halten diese Werte. Rot mit 65, je Programm eine eigene Zeile und sonst kein Fall
+(fail closed): `paket.crt_ladeflag_fehlt`, wenn das Verzeichnis fehlt oder seine RVA oder Größe 0 ist; `paket.crt_ladeflag_kurz`, wenn
+`Size` unter 80 liegt oder die Struktur in der Datei vor dem Versatz 80 endet (Ende des Abschnitts oder der Datei);
+`paket.crt_ladeflag_falsch`, wenn der Wert nicht `0x800` ist, auch wenn `0x800` mit weiteren Bits gesetzt ist. Eine Load-Config-RVA
+außerhalb der Abschnitte ergibt `paket.crt_pe_form`. Die Prüfung erkennt einen Bau, der die Zeile in `rust/.cargo/config.toml` verloren
+hat, etwa einen Bau mit `cargo` allein bei gesetztem `RUSTFLAGS`. Fälle und Gegenproben: Klasse `CrtMergeModule` (`0x800`, `0`, andere
+Werte, ohne Load Config, `Size` 0x40 und 79, abgeschnittene Struktur). Abgleich am echten Bau, gemessen am 02.12.2026: Für alle 28
+Programme eines msvc-Baus mit dieser Zeile liefert der Leser `0x800`, gleich `llvm-readobj --coff-load-config` (LLVM 23.1.4); `Size`
+und die Größe im Data Directory 10 sind dort je `0x140`. alt: „`python3 -I rust/paket/bau.py crt <programm> …` liest die Importtabelle
+und die Tabelle der verzögerten Importe jeder PE32+-Datei.“
 
 **Herkunft des Merge Modules** (gemessen am 01.12.2026 auf dem Linux-Bauhost; Paketmanifest aus dem Werkzeugordner des
 Kreuzbaus, nur gelesen; das Paket selbst ohne Konto geladen):

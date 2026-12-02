@@ -411,7 +411,9 @@ schreiben, zu löschen oder die Liste zu ändern. Ein verweigernder Eintrag ist 
 muss die Ebene darüber, `%ProgramData%\agent-workbench`, den Administratoren oder `SYSTEM` gehören, und kein anderes Konto darf dort
 `DELETE`, `FILE_DELETE_CHILD`, `WRITE_DAC` oder `WRITE_OWNER` haben. Grund (hergeleitet): Eine Person darf unter `%ProgramData%`
 Ordner anlegen; legte sie `agent-workbench` vor der Installation selbst an, wäre sie dessen Besitzer und könnte `halter` umbenennen
-und ersetzen (OPEN 28). Jede Verletzung ist Exit 78 `halter.konfig`. Die Datei hat höchstens 1048576 Byte und wird streng gelesen wie
+und ersetzen (OPEN 28). Ebene, Ordner und Datei müssen auf dem Volume des Windows-Verzeichnisses liegen; `winsys` prüft das am offenen
+Griff (`winsys::Fehler::Volume`; Entscheid des Orchestrators, 02.12.2026; alt: ohne Prüfung des Volumes). Jede Verletzung ist Exit 78
+`halter.konfig`. Die Datei hat höchstens 1048576 Byte und wird streng gelesen wie
 in 2.3a (UTF-8 ohne BOM, kein doppelter Schlüssel, kein Rest nach dem Wert, nicht kanonisch nötig).
 
 **Felder** (`$defs/konfig_windows`):
@@ -594,7 +596,7 @@ die Aufrufe von `winsys`, in den Tests eine Attrappe). Jeder Aufruf des Systems 
 | vor 0 | `dllsuche::haerten("werkbank-halter")` als erste Anweisung von `main` (Bibliotheken nur aus `System32`) | 5 |
 | 0 | `winsys::kernabbild_abschirmen`: Ausschluss aus der Fehlerberichterstattung, dann `DumpCount` `REG_DWORD` 0 unter `LocalDumps\werkbank-halter.exe` (der Dateiname des eigenen Programms, OPEN 37) | 5 `halter.kernabbild` |
 | 1 | kein Argument außer dem Namen des Programms | 64 `halter.aufruf` |
-| — | `%ProgramData%` vom System (`winsys::programmdaten`, `SHGetKnownFolderPath`), nie aus der Umgebung; die eigene SID (`winsys::eigene_sid`) | 70 `halter.intern` |
+| — | `%ProgramData%` vom System (`winsys::programmdaten`: der rohe Registrywert mit dem Laufwerk des Windows-Verzeichnisses, Vertrag Windows-Einschluss, Nachtrag „Ort ohne Umgebung“; Entscheid des Orchestrators, 02.12.2026; alt: `SHGetKnownFolderPath`), nie aus der Umgebung; die eigene SID (`winsys::eigene_sid`) | 70 `halter.intern` |
 | 2 | `agent-workbench` mit `winsys::eltern_oeffnen` (Besitzer Administratoren oder `SYSTEM`, kein anderes Konto mit `DELETE`, `FILE_DELETE_CHILD`, `WRITE_DAC`, `WRITE_OWNER`, `GENERIC_ALL` oder `MAXIMUM_ALLOWED` in einem Eintrag, der für den Ordner selbst gilt); `halter` und `halter.json` mit `winsys::verwaltet_oeffnen` und der eigenen SID als Leser (Regel dieses Abschnitts; der Ordner darf dem Dienstkonto `FILE_ADD_SUBDIRECTORY` geben, die Datei kein Schreibrecht); höchstens 1048576 Byte; Form `$defs/konfig_windows` (`konfig::lesen_als`); Dienstnamen mit `winsys::konto_sid` und den Regeln 1 bis 5 (`konfig::dienstrollen`) | 78 `halter.konfig` |
 | 3 | `geheim` mit `winsys::eigen_oeffnen` und `winsys::nicht_umgelenkt`; fehlt er, `winsys::eigen_anlegen` | 78 `halter.ablage_rechte` |
 | 3 (Kette) | `protokoll` wie `geheim`; ein Rest von `.halter-schreibprobe` geht, die Probe entsteht mit `winsys::eigen_anlegen` und geht wieder; jede Datei `halter*.jsonl` (ohne Rücksicht auf Groß- und Kleinschreibung, NTFS unterscheidet sie nicht) mit `winsys::eigen_oeffnen` | 78 `halter.kette_rechte` |

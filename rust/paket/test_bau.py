@@ -5068,8 +5068,10 @@ class LieferlisteEcht(unittest.TestCase):
         self.assertNotIn("*.lib", muster)
 
 
-def pe(dlls=(), verzoegert=(), magie=0x20B):
-    """A minimal PE32+ file with one section that holds the import table, the delay import table and the names."""
+def pe(dlls=(), verzoegert=(), magie=0x20B, ladeflag=0x800, lc_groesse=0x140, lc_bytes=None):
+    """A minimal PE32+ file with one section that holds the import table, the delay import table, the names and a load config
+    (IMAGE_LOAD_CONFIG_DIRECTORY64 with Size `lc_groesse` and DependentLoadFlags `ladeflag` at offset 78; `ladeflag=None` leaves data
+    directory 10 empty; `lc_bytes` cuts the structure in the file to that many bytes at the end of the section)."""
     va, roh_ort = 0x1000, 0x200
     n_imp, n_vz = len(dlls), len(verzoegert)
     imp_ort = 0
@@ -5086,11 +5088,20 @@ def pe(dlls=(), verzoegert=(), magie=0x20B):
     for i in range(n_vz):
         daten += struct.pack("<IIIIIIII", 1, va + orte[n_imp + i], 0, 0, 0, 0, 0, 0)
     daten += bytes(32) + namen
-    daten += bytes((-len(daten)) % 0x200)
+    daten += bytes((-len(daten)) % 8)
+    lc_ort = len(daten)
+    if ladeflag is not None:
+        lc = bytearray(max(lc_groesse, 80))
+        struct.pack_into("<I", lc, 0, lc_groesse)
+        struct.pack_into("<H", lc, 78, ladeflag)
+        daten += bytes(lc[:lc_bytes] if lc_bytes is not None else lc)
+    if lc_bytes is None:
+        daten += bytes((-len(daten)) % 0x200)
     opt = bytearray(240)
     struct.pack_into("<H", opt, 0, magie)
     struct.pack_into("<I", opt, 108, 16)
     struct.pack_into("<II", opt, 112 + 8, va + imp_ort if n_imp else 0, 20 * (n_imp + 1))
+    struct.pack_into("<II", opt, 112 + 8 * 10, va + lc_ort if ladeflag is not None else 0, lc_groesse if ladeflag is not None else 0)
     struct.pack_into("<II", opt, 112 + 8 * 13, va + vz_ort if n_vz else 0, 32 * (n_vz + 1))
     abschnitt = b".idata\0\0" + struct.pack("<IIIIIIHHI", len(daten), va, len(daten), roh_ort, 0, 0, 0, 0, 0xC0000040)
     kopf = b"MZ" + bytes(0x3A) + struct.pack("<I", 0x40) + b"PE\0\0" + struct.pack("<HHIIIHH", 0x8664, 1, 0, 0, 0, 240, 0x22) + bytes(opt) + abschnitt
@@ -5171,7 +5182,50 @@ class CrtMergeModule(unittest.TestCase):
                 self.assertEqual([p[0] for p in self.bau.crt_pruefen([self.datei(roh)])], ["crt_pe_form"])
         self.assertEqual([p[0] for p in self.bau.crt_pruefen([os.path.join(self.ordner, "fehlt.exe")])], ["crt_pe_form"])
 
+    def test_the_reader_finds_dependent_load_flags(self):
+        self.assertEqual(self.bau.pe_ladeflag(pe(self.DYNAMISCH)), ("ok", 0x800))
+        self.assertEqual(self.bau.pe_ladeflag(pe(self.DYNAMISCH, ladeflag=0)), ("ok", 0))
+        self.assertEqual(self.bau.pe_ladeflag(pe(self.DYNAMISCH, lc_groesse=80)), ("ok", 0x800), "the smallest structure with the field")
+        self.assertEqual(self.bau.pe_ladeflag(pe(self.DYNAMISCH, ladeflag=None)), ("fehlt", None))
+        self.assertEqual(self.bau.pe_ladeflag(pe(self.DYNAMISCH, lc_groesse=0x40)), ("kurz", 0x40))
+        with self.assertRaises(ValueError):
+            self.bau.pe_ladeflag(pe(self.DYNAMISCH, magie=0x10B))
+        # a load config RVA outside the sections (data directory 10 at offset 0x58 + 112 + 80 of the file of `pe`)
+        roh = bytearray(pe(self.DYNAMISCH))
+        struct.pack_into("<I", roh, 0x58 + 112 + 80, 0x9000)
+        with self.assertRaises(ValueError):
+            self.bau.pe_ladeflag(bytes(roh))
+        self.assertEqual([p[0] for p in self.bau.crt_pruefen([self.datei(bytes(roh))])], ["crt_pe_form"])
+
+    def test_dependent_load_flags_0x800_is_green(self):
+        self.assertEqual(self.bau.crt_pruefen([self.datei(pe(self.GEMESSEN, ladeflag=0x800))]), [])
+        self.assertEqual(self.bau.crt_pruefen([self.datei(pe(self.GEMESSEN, lc_groesse=80))]), [])
+
+    def test_dependent_load_flags_other_than_0x800_is_red(self):
+        for wert in (0, 0x100, 0x200, 0x400, 0x1000, 0x900, 0xFFFF):
+            with self.subTest(wert=wert):
+                probleme = self.bau.crt_pruefen([self.datei(pe(self.GEMESSEN, ladeflag=wert))])
+                self.assertEqual([p[0] for p in probleme], ["crt_ladeflag_falsch"])
+                self.assertTrue(probleme[0][2].endswith(f": {wert:#x}"), probleme)
+
+    def test_a_program_without_load_config_is_red(self):
+        self.assertEqual([p[0] for p in self.bau.crt_pruefen([self.datei(pe(self.GEMESSEN, ladeflag=None))])], ["crt_ladeflag_fehlt"])
+
+    def test_a_load_config_that_ends_before_the_field_is_red(self):
+        # by its own Size (0x40 is the size of older linkers, 79 one byte short), and by the end of the section in the file
+        for kwargs in ({"lc_groesse": 0x40}, {"lc_groesse": 79}, {"lc_bytes": 79}, {"lc_bytes": 2}):
+            with self.subTest(**kwargs):
+                self.assertEqual([p[0] for p in self.bau.crt_pruefen([self.datei(pe(self.GEMESSEN, **kwargs))])], ["crt_ladeflag_kurz"])
+
+    def test_the_load_flag_is_checked_besides_the_imports(self):
+        probleme = self.bau.crt_pruefen([self.datei(pe(self.WINDOWS_EIGEN, ladeflag=0))])
+        self.assertEqual([p[0] for p in probleme], ["crt_ohne_vcruntime", "crt_ladeflag_falsch"])
+
     def test_the_command_ends_with_65_or_0(self):
+        ohne_flagge = self.datei(pe(["KERNEL32.dll", "VCRUNTIME140.dll"], ladeflag=0), "ohne.exe")
+        r = subprocess.run([sys.executable, "-I", "-B", BAU, "crt", ohne_flagge], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 65)
+        self.assertTrue(r.stderr.startswith("paket.crt_ladeflag_falsch: "), r.stderr)
         rot = self.datei(pe(["KERNEL32.dll"]), "rot.exe")
         fremd = self.datei(pe(["KERNEL32.dll", "VCRUNTIME140.dll", "msvcr120.dll"]), "fremd.exe")
         gruen = self.datei(pe(["KERNEL32.dll", "VCRUNTIME140.dll"]), "gruen.exe")
@@ -5837,7 +5891,10 @@ class MsiBau(unittest.TestCase):
         r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--stufe", stufe, "--version", "0.1.0", "--geruest")
         self.assertEqual(r.returncode, 0, r.stderr)
         bericht = json.loads(r.stdout)
-        self.assertEqual(bericht["manifest_code"], "pflichtdatei_fehlt")
+        # Every mandatory file of the Windows manifest has a line with a bin: or erzeugt: source, so leaving out the foreign files
+        # (bun and its licence texts, none of them mandatory) gives a valid manifest.
+        self.assertEqual(bericht["manifest_code"], "gueltig")
+        self.assertTrue(bericht["fehlend"])
         self.assertTrue(all(f["quelle"].startswith("fremd") for f in bericht["fehlend"]), bericht["fehlend"])
         m = json.loads(lesen(os.path.join(stufe, "manifest.json")))
         self.assertEqual((m["plattform"], m["bau"], m["merkmale"]), ("windows-x64", "test", ["geruest"]))
@@ -5849,6 +5906,17 @@ class MsiBau(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         for ziel in erwartet:
             self.assertEqual(lesen(aus).count("$(var.Stufe)\\" + ziel.replace("/", "\\") + "\""), 1, ziel)
+        # A missing mandatory source: the scaffold still stages and reports pflichtdatei_fehlt (a delivery build stops, see above).
+        halter = [q for _, z, q in positiv if z == "lib/wb-halter.exe"]
+        self.assertEqual(len(halter), 1)
+        os.remove(os.path.join(bindir, halter[0].split(":")[2] + ".exe"))
+        stufe = os.path.join(self.ordner, "stufe-w-ohne-halter")
+        r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--stufe", stufe, "--version", "0.1.0", "--geruest")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        bericht = json.loads(r.stdout)
+        self.assertEqual(bericht["manifest_code"], "pflichtdatei_fehlt")
+        self.assertIn({"ziel": "lib/wb-halter.exe", "quelle": halter[0]}, bericht["fehlend"])
+        self.assertNotIn("lib/wb-halter.exe", self.bau.baum_dateien(stufe))
 
     def test_powershell_script_writes_the_form_of_the_gate(self):
         text = lesen(os.path.join(HIER, "windows-x64", "msi-tabellen.ps1"))

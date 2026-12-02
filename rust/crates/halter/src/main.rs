@@ -177,7 +177,9 @@ mod windows {
         if std::env::args_os().len() != 1 {
             return ende(Startfehler::Aufruf);
         }
-        // %ProgramData% as the system names it, never from the environment
+        // %ProgramData% as the system names it, never from the environment: the raw value of the registry with the drive of the
+        // folder of Windows (winsys::programmdaten; decision of the orchestrator, 02.12.2026). The level and every entry below it
+        // must lie on the volume of the folder of Windows; winsys checks it at each open handle (winsys::Fehler::Volume).
         let Ok(programmdaten) = winsys::programmdaten() else {
             return ende(Startfehler::Intern);
         };

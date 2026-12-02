@@ -932,7 +932,18 @@ die Gegenproben prüfen Tests mit einer Attrappe des Traits auf jedem System.
   Das MSI oder ein Admin-Werkzeug schreibt sie, nie der Agent; die Person liest sie nur. Ein Ordner je Person, damit keine Person
   die Projektwurzeln einer anderen liest. Der Ort steht als eine Konstante in `rust/crates/lauf/src/konfig_form.rs`
   (`ORDNER_WINDOWS`, `ordner_windows`); wer den Ordner je Person anlegt, legt der Paketvertrag fest (H-W8). `%ProgramData%` kommt
-  aus `winsys::programmdaten`, die SID aus `winsys::eigene_sid`, beide nie aus der Umgebung. Vor der ersten Datei prüft das
+  aus `winsys::programmdaten`, die SID aus `winsys::eigene_sid`, beide nie aus der Umgebung.
+  **Ort ohne Umgebung (Fortschreibung 02.12.2026, Entscheid des Orchestrators, 02.12.2026).** In einer Windows-VM war gemessen,
+  dass `SHGetKnownFolderPath(FOLDERID_ProgramData)` `%SystemDrive%` der Prozessumgebung folgt: Mit `SystemDrive=W:` las `lauf` als
+  Standardkonto `W:\ProgramData\agent-workbench\lauf\<SID>\lauf.json` von einem vorbereiteten NTFS-Laufwerk. Darum liest
+  `winsys::programmdaten` den rohen Registrywert `ProgramData` unter `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList`
+  ohne Auflösung und ersetzt darin nur `%SystemDrive%` durch das Laufwerk von `GetSystemWindowsDirectoryW`; ein fester Pfad gilt
+  nur auf diesem Laufwerk, jede andere Form endet fail closed. Jeder Weg unter der Ebene (`winsys::eltern_oeffnen`,
+  `winsys::verwaltet_oeffnen`) prüft am offenen Griff, dass der Eintrag auf dem Volume des Windows-Verzeichnisses liegt (Name des
+  Volumes aus `GetFinalPathNameByHandleW` mit `VOLUME_NAME_GUID`, sonst `winsys::Fehler::Volume`). Ist der Ort nicht zu bestimmen
+  (`%ProgramData%` oder die SID nicht lesbar, ein Wert anderer Form) oder liegt die Ebene, der Ordner der Person, `lauf.json` oder
+  `vorgabe.json` auf einem anderen Volume, endet der Start mit 78, `lauf.ort_fremd`, vor jeder Datei darunter. alt: `%ProgramData%`
+  aus `SHGetKnownFolderPath`, ohne Prüfung des Volumes; ein nicht bestimmbarer Ort endete mit 78, `lauf.konfig_fehlt`. Vor der ersten Datei prüft das
   Programm die Ebene `%ProgramData%\agent-workbench` mit `winsys::eltern_oeffnen` (kein Reparse-Punkt, nicht umgelenkt, Besitzer
   Administratoren oder `SYSTEM`, kein anderes Konto mit Recht zum Löschen oder zum Ändern von Liste oder Besitzer; Entscheid des
   Orchestrators, 01.12.2026: jeder Verbraucher unter der Ebene prüft sie, fail closed). Fehlt die Ebene, endet der Start mit 78,
@@ -942,7 +953,8 @@ die Gegenproben prüfen Tests mit einer Attrappe des Traits auf jedem System.
   ihre Prüfung sind die der Unix-Form (Abschnitt „Eigene Konfiguration (Schritt 3)“); sie stehen für beide Systeme in
   `konfig_form.rs`, und `konfig.rs` ruft sie unter Unix unverändert. Nur die Pfadregel unterscheidet sich: Unter Windows gilt
   `winpfad::ist_windows_pfad` statt `ordner_form`. Fehlt die Datei oder ein Ordner davor, endet der Start mit 78,
-  `lauf.konfig_fehlt`; ebenso, wenn `%ProgramData%` oder die SID nicht zu bestimmen ist (wie unter Unix ein fehlender Ort). Jede
+  `lauf.konfig_fehlt`; ist `%ProgramData%` oder die SID nicht zu bestimmen, endet er mit 78, `lauf.ort_fremd` (siehe „Ort ohne
+  Umgebung“; alt: „ebenso, wenn `%ProgramData%` oder die SID nicht zu bestimmen ist (wie unter Unix ein fehlender Ort)“). Jede
   andere Ablehnung endet mit 78, `lauf.konfig_kaputt`: ein Besitzer außer den Administratoren und `SYSTEM` (auch die Person
   selbst), ein Schreibrecht der Person, ein unbekannter Eintrag der Liste, ein Verweis oder eine Junction, keine Datei, ein Fehler
   des Systems, mehr als 65536 Byte und jeder Verstoß gegen die Form. Anders als unter Unix genügt der eigene Besitz hier nicht. Die
@@ -1016,8 +1028,11 @@ einer Attrappe prüfen Reihenfolge und Codes auf jedem System, die Marke mit ech
   verlangen `FILE_TRAVERSE`“); die Person braucht am Arbeitsordner darum auch das Recht zu durchqueren. alt: ohne diesen Satz;
   gemessen war, dass sich ein Ordner unter `winsys::ordner_oeffnen` ohne `FILE_TRAVERSE` umbenennen und löschen ließ. Meldet schon das
   Öffnen eine Umlenkung (`winsys::Fehler::Umgelenkt`, etwa eine Junction, der ein Standardkonto nicht folgen darf), ist das eine
-  Umlenkung wie bei F8: Es endet mit 69, `lauf.einschluss_fehlt`, nie mit 65 (Entscheid der Spur, 02.12.2026; gemessen als
-  Standardkonto in einer Windows-VM: `winsys::ordner_oeffnen` gibt für eine Junction `Umgelenkt`, und Schritt 5 endete mit 65). Bei
+  Umlenkung wie bei F8: Es endet mit 69, `lauf.einschluss_fehlt`, nie mit 65. Herkunft: Die Vorgabe, dass eine Umlenkung beim
+  Öffnen mit dem Code der Umlenkung endet, ist ein Entscheid des Orchestrators, 02.12.2026; die Zuordnung, welcher Fehler von
+  `winsys` welchen Code ergibt (`Umgelenkt` 69, jeder andere Fehler des Öffnens 65), ist ein Entscheid der Spur, 02.12.2026. alt:
+  „Entscheid der Spur, 02.12.2026“ für beides. Gemessen als Standardkonto in einer Windows-VM: `winsys::ordner_oeffnen` gibt für
+  eine Junction `Umgelenkt`, und Schritt 5 endete mit 65. Bei
   jedem anderen Fehler des Öffnens (der Eintrag fehlt, ist kein Ordner, der Pfad hat keine lokale Windows-Form, ein anderer Fehler des
   Systems) endet es mit 65, `lauf.ordner_fehlt`. alt: „Fehlt der Eintrag, ist er kein Ordner oder hat der Pfad keine lokale
   Windows-Form, endet es mit 65, `lauf.ordner_fehlt`“; der Code machte dabei aus jedem Fehler des Öffnens 65.
@@ -1083,7 +1098,7 @@ L5. Woher der Einstieg von pi unter Windows kommt, ist offen (Paketvertrag, OPEN
 | 0 | eigene Umgebung: keine der Variablen `SSL_CERT_FILE`, `SSL_CERT_DIR`, `OPENSSL_CONF` ist gesetzt, auch nicht leer; vor allem anderen | 78, `lauf.tls_umgebung` |
 | 1 | genau ein Argument, oder `--meldung <pfad>` mit absolutem `<pfad>` und danach genau ein Argument, wahlweise mit `--worker` direkt nach dem Pfad (Abschnitt „Modell oder Effort beim Worker nicht wählbar“); danach mit `--meldung` die Verbindung zum Socket des Dienstes (siehe „Meldung an den Dienst“) | 64, `lauf.aufruf`; 69, `lauf.meldung_fehlt` |
 | 2 | Startdatei mit `O_NOFOLLOW` öffnen: reguläre Datei, Eigentümer ist die eigene Kennung, Modus genau 0600 | 66, `lauf.datei_modus`; nicht lesbar: 66, `lauf.datei_unlesbar` |
-| 3 | zuerst die eigene Konfiguration lesen (siehe „Eigene Konfiguration“), dann die Einstellungsdatei lesen und nach Vertrag 2 prüfen | 78, `lauf.konfig_fehlt` oder `lauf.konfig_kaputt`; dann 78, `lauf.einst_unlesbar` oder der `einst.*`-Code |
+| 3 | zuerst die eigene Konfiguration lesen (siehe „Eigene Konfiguration“), dann die Einstellungsdatei lesen und nach Vertrag 2 prüfen | 78, `lauf.konfig_fehlt` oder `lauf.konfig_kaputt`; unter Windows auch 78, `lauf.ort_fremd` (Ort unbekannt oder nicht auf dem Volume des Windows-Verzeichnisses; Entscheid des Orchestrators, 02.12.2026); dann 78, `lauf.einst_unlesbar` oder der `einst.*`-Code |
 | 4 | Startdatei mit `lesen_datei` und `pruefen` prüfen (zweite Linie) | 65, der `start.*`-Code |
 | 4 (Sperre `auto`) | das Modell des Starts führt `auto` nicht als eigenes Glied (`modellwahl::fuehrt_auto`, jede Schreibweise); direkt nach Schritt 4, vor 4a, vor der Vorgabe der Firma, vor jeder Datei und jedem Kind (Abschnitt „Sperre `auto`“; Entscheid des Orchestrators, 29.11.2026) | 69, `lauf.modell_auto` |
 | 4a | lokale Route: Die Route hat `ziel` (fehlt bei Einstellungen der Fassung 1); trägt sie kein `modell`, hat der Start ein Modell (Abschnitt „Lokale Route ohne Modell“; alt: „Die Route hat `ziel` und `modell`“) | 78, `lauf.ziel_fehlt`; Start ohne Modell: 65, `start.schluessel_fehlt` |
@@ -1122,6 +1137,7 @@ verbietet den Start), 78 `EX_CONFIG` (auch die eigene Konfiguration fehlt oder i
 | `lauf.datei_modus` | `Startdatei nicht eigen, nicht 0600 oder keine Datei` |
 | `lauf.konfig_fehlt` | `Konfigurationsdatei fehlt` |
 | `lauf.konfig_kaputt` | `Konfigurationsdatei nicht lesbar oder ungueltig` |
+| `lauf.ort_fremd` | `Ort der Konfiguration unbekannt oder nicht auf dem Laufwerk von Windows` |
 | `lauf.einst_unlesbar` | `Einstellungsdatei nicht lesbar` |
 | `lauf.ziel_fehlt` | `Route ohne Ziel` |
 | `lauf.modellwahl_nicht_geprueft` | `Modellliste nicht geprueft` |

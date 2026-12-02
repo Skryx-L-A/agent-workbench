@@ -40,6 +40,10 @@ pub enum Fehler {
     /// A helper process could not be laid into its job for certain (another limit of the job read back, the process not in the
     /// job, not exactly one thread, or a thread that did not go on exactly once); the process was ended.
     Job,
+    /// The entry lies on another volume than the folder of Windows, judged at the open handle (decision of the orchestrator,
+    /// 02.12.2026: every way below the level `%ProgramData%\agent-workbench` checks it). A path of the system that leads there,
+    /// a mount point on the way or a prepared drive all end here.
+    Volume,
     /// Any other error of the system, with its code (Win32 or Winsock).
     Os(i32),
 }
@@ -64,6 +68,7 @@ impl Fehler {
             Fehler::Besitzer => "Pipe gehoert einem anderen Konto",
             Fehler::Unbrauchbar => "Verbindung nach Fristablauf unbrauchbar",
             Fehler::Job => "Prozess nicht sicher im Job",
+            Fehler::Volume => "Eintrag nicht auf dem Datentraeger von Windows",
             Fehler::Os(_) => "Systemfehler",
         }
     }
@@ -145,6 +150,7 @@ mod tests {
             Fehler::Besitzer,
             Fehler::Unbrauchbar,
             Fehler::Job,
+            Fehler::Volume,
             Fehler::Os(5),
         ];
         let mut gesehen = std::collections::BTreeSet::new();

@@ -1316,7 +1316,11 @@ Funktionen von `winsys`, die es bisher nicht oder nur innerhalb der Crate gab. D
    `windows_pfad` haben, sonst `Form`. Außerhalb von Windows ist das Ergebnis `System`. Diese drei Ordner, `programmdaten` und
    `lokale_appdaten` gehen über einen gemeinsamen Helfer. Er ist die einzige Stelle mit `SHGetKnownFolderPath` und
    `CoTaskMemFree`. Den Puffer gibt er genau einmal frei, auch wenn der Aufruf scheitert. Verhalten und Signatur von
-   `programmdaten` und `lokale_appdaten` bleiben gleich.
+   `programmdaten` und `lokale_appdaten` bleiben gleich. Fortschreibung 02.12.2026 (Entscheid des Orchestrators, 02.12.2026,
+   Nachtrag „Ort ohne Umgebung“ unten): `programmdaten` liest den rohen Registrywert, `windows_ordner` kommt aus
+   `GetSystemWindowsDirectoryW`, `lokale_appdaten` ist `<profilordner>\AppData\Local`; über den Helfer gehen nur noch
+   `profilordner`, `programme_ordner` und die Messung `programmdaten_shell`. alt: „Diese drei Ordner, `programmdaten` und
+   `lokale_appdaten` gehen über einen gemeinsamen Helfer“, `windows_ordner` aus `FOLDERID_Windows`.
 4. **`unsafe`.** Der Helfer hat zwei Blöcke: den Aufruf und das Lesen mit Freigabe des Puffers. Vorher standen je zwei Blöcke in
    `programmdaten` und `lokale_appdaten`. In `src/sys/windows.rs` sinkt die Zahl der Blöcke von 123 auf 121.
 5. **Prüfung in der VM.** `bekannte_ordner_gleich_der_umgebung` verlangt, dass die fünf Ordner gleich `%USERPROFILE%`,
@@ -1474,9 +1478,12 @@ Arbeitsordners.
    Namens anlegen, gleich welche Liste der Datenordner trägt; `werkbank-anmelden` prüft den Ordner beim Anlegen nur auf „nicht
    umgelenkt“. Eine geschützte Liste der Datenordner ist darum keine Zusage. alt: „gleich einem Datenordner der Werkbank ist oder
    darunter liegt“.
-2. **Wurzeln.** `<LocalAppData>` kommt aus `SHGetKnownFolderPath(FOLDERID_LocalAppData)` für die Person, `<ProgramData>` aus
-   `SHGetKnownFolderPath(FOLDERID_ProgramData)` (in `winsys`: `lokale_appdaten` und `programmdaten`). Nie kommen sie aus der Umgebung
-   (`LOCALAPPDATA`, `ProgramData`) oder aus der Startdatei. Der Starter öffnet jede Wurzel und nimmt ihren Endpfad
+2. **Wurzeln.** `<LocalAppData>` ist `<Profilordner>\AppData\Local` mit dem Profilordner aus
+   `SHGetKnownFolderPath(FOLDERID_Profile)` für die Person, `<ProgramData>` kommt aus dem rohen Registrywert mit dem Laufwerk von
+   `GetSystemWindowsDirectoryW` (in `winsys`: `lokale_appdaten` und `programmdaten`; Nachtrag „Ort ohne Umgebung“). Nie kommen sie
+   aus der Umgebung (`LOCALAPPDATA`, `USERPROFILE`, `ProgramData`, `SystemDrive`) oder aus der Startdatei. alt: beide aus
+   `SHGetKnownFolderPath` (`FOLDERID_LocalAppData`, `FOLDERID_ProgramData`); gemessen 02.12.2026 folgten sie `USERPROFILE` und
+   `SystemDrive`. Der Starter öffnet jede Wurzel und nimmt ihren Endpfad
    (`GetFinalPathNameByHandleW` mit `FILE_NAME_NORMALIZED | VOLUME_NAME_DOS`, ohne `\\?\`, wie beim Ordner-Schlüssel). Daran hängt er
    `\agent-workbench`. Der Datenordner selbst muss nicht bestehen.
 3. **Vergleich.** Verglichen wird der Endpfad des Arbeitsordners, vom selben Griff wie der Ordner-Schlüssel. Gleich heißt:
@@ -1488,8 +1495,8 @@ Arbeitsordners.
    Verbindungspunkt scheitert schon an „nicht umgelenkt“.
 4. **Fehler.** Grund ist `einschluss.pfad_geschuetzt`, der Code der bestehenden Sperrliste (Stufe 11). Nach außen gilt wie bei jedem
    Fehler in Schritt 6b Exit 69 mit der Zeile `lauf.einschluss_fehlt: Einschluss nicht verfuegbar`. Der Agent entsteht nie, und der
-   Plattformdienst bekommt keine Operation. Scheitert `SHGetKnownFolderPath` oder das Öffnen einer Wurzel, endet Schritt 6b ebenso
-   mit 69 (fail closed).
+   Plattformdienst bekommt keine Operation. Scheitert eine Wurzel (`winsys::lokale_appdaten`, `winsys::programmdaten`) oder das
+   Öffnen einer Wurzel, endet Schritt 6b ebenso mit 69 (fail closed). alt: „Scheitert `SHGetKnownFolderPath`“.
 5. **Unverändert.** Stufe 11 der Einschlussdatei prüft weiter nur Profilordner, Windows-Ordner und `Program Files`. Die neue Regel
    gilt für den Arbeitsordner in Schritt 6b, nicht für Projektwurzeln und Programmordner. Durch „darüber“ sind als Arbeitsordner
    zusätzlich `AppData`, `AppData\Local` und `C:\ProgramData` gesperrt; Profil und Laufwerkswurzel sperrte die Einschlussdatei schon.
@@ -1538,8 +1545,11 @@ Fälle mit diesen Codes getrennt.“
    ergeben `einschluss.pfad_fehlt`; eine Umlenkung ergibt `einschluss.pfad_umgelenkt`. Meldet schon das Öffnen von Stufe 12
    eine Umlenkung (`winsys::Fehler::Umgelenkt`, etwa eine Junction, der ein Standardkonto nicht folgen darf), zählt das als
    Umlenkung der Stufe 13 und ergibt ebenfalls `einschluss.pfad_umgelenkt`. Sie wird erst gemeldet, wenn jeder Ordner geöffnet
-   ist; ein fehlender Ordner danach ergibt so weiter Stufe 12 (Entscheid der Spur, 02.12.2026; gemessen als Standardkonto in einer
-   Windows-VM: Das Öffnen einer Junction gibt `Umgelenkt`). alt: „Jeder andere Fehler des Systems hat keinen Code“ galt auch für
+   ist; ein fehlender Ordner danach ergibt so weiter Stufe 12. Herkunft: Die Vorgabe, dass eine Umlenkung beim Öffnen mit dem
+   Code der Umlenkung endet, ist ein Entscheid des Orchestrators, 02.12.2026; die Zuordnung (`Umgelenkt` beim Öffnen ergibt
+   `einschluss.pfad_umgelenkt` und wird nach Stufe 12 gemeldet) ist ein Entscheid der Spur, 02.12.2026. alt: „Entscheid der
+   Spur, 02.12.2026“ für beides. Gemessen als Standardkonto in einer Windows-VM: Das Öffnen einer Junction gibt `Umgelenkt`.
+   alt: „Jeder andere Fehler des Systems hat keinen Code“ galt auch für
    eine Umlenkung, die schon das Öffnen meldete; sie ergab einen Fehler des Systems ohne Code. Jeder andere Fehler des Systems hat
    keinen Code und lehnt ab (fail closed). Die Griffe bleiben in der Antwort offen. `einschluss` selbst ruft das System nicht auf.
 5. **Schritt 6a** ist `einschluss_lesen` (`rust/crates/lauf/src/ablauf_win.rs:153`) mit `einschlussdatei::pruefen`. Jeder Fehler
@@ -1693,6 +1703,57 @@ Herkunft: Entscheid des Orchestrators, 01.12.2026 (Auflagen 2 und 3 der Freigabe
    `umbenennen` und `weg` über Pfade im Ordner gehen. Erwartung: Während Schritt 5b den Griff hält, scheitern `MoveFileExW` und
    `RemoveDirectoryW` auf den Zustandsordner (Fehler 32). Gegenprobe: nach dem Ende gelingt das Umbenennen. `eigen_oeffnen` mit
    `lesen` öffnet mit `FILE_GENERIC_READ` und teilt nur Lesen und Schreiben, also zählt der Griff für die Teilung (hergeleitet).
+   (e) Der Ort aus der Umgebung (Entscheid des Orchestrators, 02.12.2026: Messung vor jedem Fix; nicht gemessen). Der Test
+   `vm_orte_je_umgebung` in `rust/crates/lauf/tests/ganzlauf_win.rs` schreibt je Umgebung eines Kindes eine Zeile `GEMESSEN` mit
+   dem, was `winsys::programmdaten()` und `winsys::profilordner()` geben: volle Umgebung, nur `SystemRoot` und `PATH`, dazu
+   `SystemDrive` der eigenen Umgebung, ein `SystemDrive` ohne Laufwerk, `USERPROFILE` und `ProgramData`/`ALLUSERSPROFILE` auf einem
+   anderen Ordner. Er bewertet nicht. Der Test `vm_angriff_systemdrive` startet `werkbank-lauf` als Person mit `SystemDrive` auf
+   einem zweiten NTFS-Laufwerk, das ein erhöhtes Konto mit dem Ordner `lauf\<SID>` der Person vorbereitet hat. Erwartung: `lauf`
+   liest das zweite Laufwerk nie. Liest es dort, schreibt der Test `GEMESSEN ANGRIFF GELINGT` und besteht nicht.
+   Gemessen 02.12.2026 (VM-Block B6): `programmdaten` folgte `SystemDrive` (`W:` ergab `W:\ProgramData`, leer `0x80070003`),
+   `lokale_appdaten` folgte `USERPROFILE` (`0x80070003`), Profil, Windows-Ordner und `Program Files` folgten keiner gemessenen
+   Variable; der Angriff gelang (`lauf.konfig_kaputt` statt `lauf.konfig_fehlt`). Fortschreibung 02.12.2026 (Entscheid des
+   Orchestrators, 02.12.2026, nach dem Fix, Nachtrag „Ort ohne Umgebung“): `vm_orte_je_umgebung` bewertet jetzt. Jeder der fünf
+   Orte ist in jedem Fall der Ort der vollen Umgebung oder ein Fehler, nie das zweite Laufwerk und nie der Ordner des Tests; neu
+   sind der Fall `SystemRoot` und `windir` auf einem anderen Ordner (ohne Zeile nur notiert) und je Kind drei Messwerte
+   `shell_standard`, `shell_ohne_aufloesen` (`KF_FLAG_DONT_UNEXPAND`) und `shell_mit_token` von
+   `SHGetKnownFolderPath(FOLDERID_ProgramData)` ohne Urteil. `vm_angriff_systemdrive` verlangt zusätzlich, dass
+   `eltern_oeffnen` der Ebene und `verwaltet_oeffnen` von Ordner und `lauf.json` auf dem zweiten Laufwerk mit `Volume` enden, und
+   wertet als Scheitern des Angriffs dieselbe Zeile wie die Gegenprobe oder 78 `lauf.ort_fremd`, nie `lauf.konfig_kaputt`. Der
+   Ganzlauf führt `--worker` ohne `--meldung` als Gegenprobe mit 64 `lauf.aufruf` (Vertrag vom 28.11.2026); alt: vierte Variante
+   mit 69. alt: „Er bewertet nicht.“
+
+## Nachtrag 02.12.2026: Ort ohne Umgebung
+
+Herkunft: Entscheid des Orchestrators, 02.12.2026 (Sicherheitsbefund mit Vorrang, gemessen in VM-Block B6). Der Ort kommt nie aus
+der Umgebung des Prozesses.
+
+1. **`%ProgramData%`.** `winsys::programmdaten` liest `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList`, Wert
+   `ProgramData`, mit `RegGetValueW` und `RRF_NOEXPAND` (Typ `REG_EXPAND_SZ` oder `REG_SZ`). Gültig sind nur `%SystemDrive%\<Rest>`
+   (die Variable ohne Rücksicht auf ASCII-Schreibung; nur sie wird ersetzt, durch das Laufwerk von `GetSystemWindowsDirectoryW`)
+   und ein fester Pfad `<Laufwerk>:\<Rest>` auf dem Laufwerk des Windows-Verzeichnisses. Der Rest trägt kein `%`, das Ergebnis hat
+   die Form von `windows_pfad` und keinen schließenden `\`. Alles andere (eine andere Variable, leer, relativ, UNC, ein anderes
+   Laufwerk) endet mit `Form`. Die reine Regel steht in `rust/crates/winsys/src/ort.rs` (`programmdaten_aus`) mit Tests auf jedem
+   System.
+2. **Wahl des Wegs (hergeleitet, Messung im nächsten VM-Block).** `SHGetKnownFolderPath` mit `KF_FLAG_DEFAULT` folgt gemessen
+   `SystemDrive`. Nach der Dokumentation von Microsoft wirkt `KF_FLAG_DONT_UNEXPAND` nur auf `SHGetKnownFolderIDList` und nicht auf
+   den Pfad; ein Token wählt den Benutzer, nicht die Umgebung des Prozesses. Beide Wege misst der VM-Test als `shell_ohne_aufloesen`
+   und `shell_mit_token`, ohne dass ein Programm sie nutzt. Der Registrywert ist die Quelle, aus der Windows den Ordner bildet; nur
+   die Auflösung von `%SystemDrive%` hing an der Umgebung, und genau sie übernimmt `winsys` mit dem Laufwerk des Systems.
+3. **Windows-Verzeichnis.** `winsys::windows_ordner` kommt aus `GetSystemWindowsDirectoryW` (das gemeinsame Verzeichnis des Systems,
+   auch auf einem Terminalserver), nie aus `SystemRoot` oder `windir`.
+4. **`%LOCALAPPDATA%`.** `winsys::lokale_appdaten` ist `<profilordner>\AppData\Local`; der Profilordner folgte in B6 keiner
+   gemessenen Variable. So dient keine Umgebung der Sperre der Datenordner in Schritt 6b.
+5. **Gleiches Volume.** `winsys::eltern_oeffnen`, `winsys::verwaltet_oeffnen`, `winsys::verwaltet_anlegen_mit_leser` (für den neuen
+   Eintrag und über `eltern_oeffnen` für den Elternordner), `winsys::fremd_oeffnen` und `winsys::fremd_lesen` prüfen am offenen
+   Griff, dass der Eintrag auf dem Volume des Windows-Verzeichnisses liegt: der Name `Volume{<GUID>}` aus
+   `GetFinalPathNameByHandleW` mit `VOLUME_NAME_GUID`, verglichen mit dem des Windows-Verzeichnisses (einmal je Prozess gelesen).
+   Den Namen vergibt die Mount-Verwaltung dieser Maschine, nicht der Datenträger; die Seriennummer des Volumes trägt dagegen der
+   Datenträger selbst und ist darum nicht gewählt (hergeleitet). Abweichung ist der neue Fehler `winsys::Fehler::Volume`: Eine
+   bestehende Art wie `Umgelenkt` würde ihn mit einem Verweis vermischen, und die Aufrufer brauchen einen eigenen Code.
+6. **Codes.** `lauf`: Ort nicht bestimmbar oder `Volume` an Ebene, Ordner der Person, `lauf.json` oder `vorgabe.json` ergeben 78
+   `lauf.ort_fremd` (Vertrag 1, Schritt 3). `wb`: 69 `wb.ort_fremd` (Paketvertrag). `modellwahl` (`copilot_liste`): jeder Fehler ist
+   „nicht geprüft“. Der Halter nimmt denselben Weg über `winsys`.
 
 ## Nachtrag 02.12.2026: Ladeprüfung der C-Laufzeit beim Start des Plattformdienstes
 

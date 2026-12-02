@@ -17,7 +17,12 @@
 //! - [`ordner_oeffnen`]: a folder opened with links followed and without the check "not redirected" (step 5; the caller checks
 //!   [`nicht_umgelenkt`] on the handle), and [`pfad_gleich_ordinal`]: the comparison that decides an acceptance (step 6b).
 //! - [`programmdaten`], [`profilordner`], [`windows_ordner`], [`programme_ordner`] and [`lokale_appdaten`]: known folders as the
-//!   system names them, never from the environment (stages 10 and 11 of the inclusion file).
+//!   system names them, never from the environment of the process (stages 10 and 11 of the inclusion file; decision of the
+//!   orchestrator, 02.12.2026). Each one says how it gets there; `SHGetKnownFolderPath` alone follows `%SystemDrive%` for
+//!   `%ProgramData%` (measured in a VM, 02.12.2026).
+//! - The volume check: every way below the level `%ProgramData%\agent-workbench` ([`eltern_oeffnen`], [`verwaltet_oeffnen`],
+//!   [`verwaltet_anlegen_mit_leser`], [`fremd_oeffnen`], [`fremd_lesen`]) checks at the open handle that the entry lies on the
+//!   volume of the folder of Windows ([`Fehler::Volume`]).
 //! - [`UnixKlient`]: the client of an `AF_UNIX` socket (the counterpart of `--meldung`; the server is bound by the service). It
 //!   connects only when the parent folder of the socket is an own folder like 0700 that is not redirected.
 //!
@@ -65,6 +70,8 @@ mod liste;
 mod name;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod netz;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod ort;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod pfad;
 mod sid;
@@ -129,40 +136,72 @@ pub fn localdumps_lesen() -> Result<(u32, Vec<u8>), u32> {
     sys::localdumps_lesen()
 }
 
-/// The folder `%ProgramData%` of this machine as the system names it (`SHGetKnownFolderPath(FOLDERID_ProgramData)`), never from the
-/// environment. The path has the form of [`windows_pfad`].
+/// The folder `%ProgramData%` of this machine, never from the environment of the process (decision of the orchestrator,
+/// 02.12.2026). The raw value `ProgramData` of `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList` is read without
+/// expansion (`REG_EXPAND_SZ` or `REG_SZ`); only `%SystemDrive%` in it is replaced by the drive of [`windows_ordner`], and a fixed
+/// path counts only on that drive. Every other value ends fail closed. The path has the form of [`windows_pfad`].
+///
+/// alt: `SHGetKnownFolderPath(FOLDERID_ProgramData)`, "never from the environment"; measured in a VM (02.12.2026), that call
+/// follows `%SystemDrive%` of the process (`SystemDrive=W:` gave `W:\ProgramData`, an empty one `0x80070003`).
 ///
 /// # Errors
-/// [`Fehler::System`] outside Windows; [`Fehler::Os`] with the `HRESULT`; [`Fehler::Form`] for a path without that form.
+/// [`Fehler::System`] outside Windows; [`Fehler::Fehlt`] or [`Fehler::Os`] when the value cannot be read; [`Fehler::Form`] for a
+/// value of another form or type, and for a Windows folder without a drive.
 pub fn programmdaten() -> Result<std::path::PathBuf, Fehler> {
     sys::programmdaten()
 }
 
-/// The profile folder of the user of this process (`%USERPROFILE%`) as the system names it
-/// (`SHGetKnownFolderPath(FOLDERID_Profile)`), never from the environment. The path has the form of [`windows_pfad`].
+/// The profile folder of the user of this process as the system names it (`SHGetKnownFolderPath(FOLDERID_Profile)` for the user of
+/// the process), never from the variable `USERPROFILE`. Measured in a VM (02.12.2026): the result stays the same with
+/// `USERPROFILE`, `SystemDrive`, `ProgramData` and `ALLUSERSPROFILE` changed and with an empty environment. The path has the form
+/// of [`windows_pfad`].
 ///
 /// # Errors
-/// As [`programmdaten`].
+/// [`Fehler::System`] outside Windows; [`Fehler::Os`] with the `HRESULT`; [`Fehler::Form`] for a path without that form.
 pub fn profilordner() -> Result<std::path::PathBuf, Fehler> {
     sys::profilordner()
 }
 
-/// The folder of Windows (`%SystemRoot%`) as the system names it (`SHGetKnownFolderPath(FOLDERID_Windows)`), never from the
-/// environment. The path has the form of [`windows_pfad`].
+/// The folder of Windows of the system (`GetSystemWindowsDirectoryW`, the shared folder also on a terminal server), never from
+/// `SystemRoot` or `windir`. The path has the form of [`windows_pfad`]. alt: `SHGetKnownFolderPath(FOLDERID_Windows)`; it stayed
+/// `C:\WINDOWS` in every measured environment, but `SystemRoot` was never changed there.
 ///
 /// # Errors
-/// As [`programmdaten`].
+/// [`Fehler::System`] outside Windows; [`Fehler::Os`] with the Win32 code; [`Fehler::Form`] for a path without that form.
 pub fn windows_ordner() -> Result<std::path::PathBuf, Fehler> {
     sys::windows_ordner()
 }
 
-/// The folder of the programs (`%ProgramFiles%`) as the system names it (`SHGetKnownFolderPath(FOLDERID_ProgramFiles)`), never
-/// from the environment. The path has the form of [`windows_pfad`].
+/// The folder of the programs (`%ProgramFiles%`) as the system names it (`SHGetKnownFolderPath(FOLDERID_ProgramFiles)`). Measured
+/// in a VM (02.12.2026): the same in every measured environment. The path has the form of [`windows_pfad`].
 ///
 /// # Errors
-/// As [`programmdaten`].
+/// As [`profilordner`].
 pub fn programme_ordner() -> Result<std::path::PathBuf, Fehler> {
     sys::programme_ordner()
+}
+
+/// The way of a measurement of `SHGetKnownFolderPath(FOLDERID_ProgramData)` ([`programmdaten_shell`]).
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShellWeg {
+    /// `KF_FLAG_DEFAULT` and no token: the former way of [`programmdaten`].
+    Standard,
+    /// `KF_FLAG_DONT_UNEXPAND` and no token.
+    OhneAufloesen,
+    /// `KF_FLAG_DEFAULT` with the token of this process (`TOKEN_QUERY | TOKEN_IMPERSONATE`).
+    MitToken,
+}
+
+/// Only for the measurement in a VM (addendum 1 of the decision of the orchestrator, 02.12.2026: the choice against
+/// `KF_FLAG_DONT_UNEXPAND` and against a token is measured): `SHGetKnownFolderPath(FOLDERID_ProgramData)` in the way `weg`. Never a
+/// decision of a program; [`programmdaten`] is the one place of the folder.
+///
+/// # Errors
+/// As [`profilordner`].
+#[doc(hidden)]
+pub fn programmdaten_shell(weg: ShellWeg) -> Result<std::path::PathBuf, Fehler> {
+    sys::programmdaten_shell(weg)
 }
 
 /// Whether the two paths are equal by the upper-case table of the system: `CompareStringOrdinal` with `bIgnoreCase` TRUE, the
@@ -203,12 +242,15 @@ pub fn ordner_oeffnen(pfad: &Path) -> Result<File, Fehler> {
 /// right to write, delete, change the list or the owner (a folder may give `FILE_ADD_SUBDIRECTORY`). A denying entry may name anyone.
 /// A file is opened to read its data, a folder with `FILE_TRAVERSE` (`leser` must hold it, as `0x1200ad` of the holder contract
 /// does). The handle does not share writing or deletion; because it asks for a right to the data, the system checks that sharing,
-/// so the entry cannot be renamed or deleted while it is held.
+/// so the entry cannot be renamed or deleted while it is held. The entry must lie on the volume of the folder of Windows
+/// ([`windows_ordner`]), judged at the open handle by the volume name of the mount manager (`GetFinalPathNameByHandleW` with
+/// `VOLUME_NAME_GUID`; decision of the orchestrator, 02.12.2026): a drive prepared elsewhere carries the administrators and
+/// `SYSTEM` as on every machine, and a mount point on the way may keep the DOS path.
 ///
 /// # Errors
 /// [`Fehler::Form`] for a path without the form of [`windows_pfad`] (on every system); [`Fehler::System`] outside Windows;
-/// [`Fehler::Fehlt`]; [`Fehler::Umgelenkt`]; [`Fehler::Art`]; [`Fehler::Fremd`] for another owner; [`Fehler::Offen`];
-/// [`Fehler::Os`].
+/// [`Fehler::Fehlt`]; [`Fehler::Umgelenkt`]; [`Fehler::Art`]; [`Fehler::Volume`] for another volume; [`Fehler::Fremd`] for another
+/// owner; [`Fehler::Offen`]; [`Fehler::Os`].
 pub fn verwaltet_oeffnen(pfad: &Path, art: Art, leser: &Sid) -> Result<File, Fehler> {
     pfad::form(pfad)?;
     sys::verwaltet_oeffnen(pfad, art, leser)
@@ -219,7 +261,7 @@ pub fn verwaltet_oeffnen(pfad: &Path, art: Art, leser: &Sid) -> Result<File, Feh
 /// allowing entry that counts for the folder itself gives another account `DELETE`, `FILE_DELETE_CHILD`, `WRITE_DAC`, `WRITE_OWNER`,
 /// `GENERIC_ALL` or `MAXIMUM_ALLOWED`. Inherited entries count; entries that are only handed down do not. The folder is opened as
 /// in [`verwaltet_oeffnen`]: with `FILE_TRAVERSE`, which the caller must hold on it, and without sharing writing or deletion, so it
-/// cannot be renamed or deleted while it is held.
+/// cannot be renamed or deleted while it is held, and it must lie on the volume of the folder of Windows as there.
 ///
 /// # Errors
 /// As [`verwaltet_oeffnen`].
@@ -290,8 +332,9 @@ pub fn erhoeht() -> Result<bool, Fehler> {
 /// # Errors
 /// [`Fehler::Form`] for a path without the form of [`windows_pfad`] (on every system), a path without a parent, and for `leser`
 /// equal to the administrators or `SYSTEM`; [`Fehler::System`] outside Windows; the errors of [`eltern_oeffnen`] for the parent;
-/// [`Fehler::Besteht`] when the entry exists; [`Fehler::Umgelenkt`]; [`Fehler::Art`]; [`Fehler::Zurueckgelesen`] when the list
-/// read back is another one; [`Fehler::Os`], such as 1307 (`ERROR_INVALID_OWNER`) without an elevated token.
+/// [`Fehler::Besteht`] when the entry exists; [`Fehler::Umgelenkt`]; [`Fehler::Art`]; [`Fehler::Volume`] when the new entry lies
+/// on another volume than the folder of Windows (checked at its handle as in [`verwaltet_oeffnen`]); [`Fehler::Zurueckgelesen`] when
+/// the list read back is another one; [`Fehler::Os`], such as 1307 (`ERROR_INVALID_OWNER`) without an elevated token.
 pub fn verwaltet_anlegen_mit_leser(pfad: &Path, art: Art, leser: &Sid) -> Result<File, Fehler> {
     pfad::form(pfad)?;
     verwaltet::leser_pruefen(leser)?;
@@ -580,13 +623,15 @@ pub fn leser_urteil(bytes: &[u8], besitzer: &Sid, leser: &Sid, art: Art) -> Resu
 /// the service may replace the file by renaming over its name while the reader holds it, and the reader keeps the entry it checked.
 /// A folder asks for no right to its data, so the system does not check the sharing for it; the deletion is shared anyway, and
 /// while it is held another open may rename or delete it. A link among the parents is not checked: only the service and the administrators write there, and an entry the reader reaches
-/// still has to belong to `besitzer` (a person cannot give an entry another owner).
+/// still has to belong to `besitzer` (a person cannot give an entry another owner). The entry must lie on the volume of the folder of
+/// Windows, judged at the open handle (decision of the orchestrator, 02.12.2026): a drive prepared elsewhere can carry the service SID,
+/// which is the same on every machine.
 ///
 /// # Errors
 /// [`Fehler::Form`] for a path without the form of [`windows_pfad`] (on every system); [`Fehler::System`] outside Windows;
-/// [`Fehler::Fehlt`]; [`Fehler::Umgelenkt`] for a reparse point; [`Fehler::Art`]; [`Fehler::Fremd`] for another owner and for
-/// `besitzer` equal to the own user; [`Fehler::Offen`] for a list that breaks [`leser_urteil`]; [`Fehler::Os`] (also error 5 when
-/// the own user has no right to read).
+/// [`Fehler::Fehlt`]; [`Fehler::Umgelenkt`] for a reparse point; [`Fehler::Art`]; [`Fehler::Volume`] for another volume;
+/// [`Fehler::Fremd`] for another owner and for `besitzer` equal to the own user; [`Fehler::Offen`] for a list that breaks
+/// [`leser_urteil`]; [`Fehler::Os`] (also error 5 when the own user has no right to read).
 pub fn fremd_oeffnen(pfad: &Path, art: Art, besitzer: &Sid) -> Result<File, Fehler> {
     pfad::form(pfad)?;
     sys::fremd_oeffnen(pfad, art, besitzer)
@@ -649,11 +694,14 @@ pub fn nicht_umgelenkt_oeffnen(pfad: &Path, art: Art) -> Result<File, Fehler> {
 
 // ---- Part D: the sign-in under Windows (contract 9, section 3d; `werkbank-anmelden`) -----------------------------------------
 
-/// The folder `%LOCALAPPDATA%` of the user of this process as the system names it (`SHGetKnownFolderPath(FOLDERID_LocalAppData)`),
-/// never from the environment. The path has the form of [`windows_pfad`].
+/// The folder `%LOCALAPPDATA%` of the user of this process: `<profilordner>\AppData\Local` from [`profilordner`], never from the
+/// environment (decision of the orchestrator, 02.12.2026: step 6b refuses it as a project root, so it serves a decision). The path
+/// has the form of [`windows_pfad`]. alt: `SHGetKnownFolderPath(FOLDERID_LocalAppData)`, "never from the environment"; measured in
+/// a VM (02.12.2026), that call follows `USERPROFILE` (a changed one gave `0x80070003`; a folder prepared there would have been
+/// taken).
 ///
 /// # Errors
-/// [`Fehler::System`] outside Windows; [`Fehler::Os`] with the `HRESULT`; [`Fehler::Form`] for a path without that form.
+/// As [`profilordner`].
 pub fn lokale_appdaten() -> Result<std::path::PathBuf, Fehler> {
     sys::lokale_appdaten()
 }
@@ -793,6 +841,13 @@ mod tests {
             assert_eq!(windows_ordner(), Err(Fehler::System));
             assert_eq!(programme_ordner(), Err(Fehler::System));
             assert_eq!(lokale_appdaten(), Err(Fehler::System));
+            for weg in [
+                ShellWeg::Standard,
+                ShellWeg::OhneAufloesen,
+                ShellWeg::MitToken,
+            ] {
+                assert_eq!(programmdaten_shell(weg), Err(Fehler::System), "{weg:?}");
+            }
             for (a, b) in [
                 ("k", "K"),
                 ("k", "k"),

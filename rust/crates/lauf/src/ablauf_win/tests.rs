@@ -240,15 +240,25 @@ impl WinSystem for Attrappe {
     }
 }
 
-const ALLE: [Oeffnen; 7] = [
+const ALLE: [Oeffnen; 8] = [
     Oeffnen::Fremd,
     Oeffnen::Offen,
     Oeffnen::Umgelenkt,
     Oeffnen::Art,
     Oeffnen::Form,
     Oeffnen::Fehlt,
+    Oeffnen::Volume,
     Oeffnen::Os,
 ];
+
+/// The code of a refusal `e` below the level: missing `fehlt`, another volume 78 `lauf.ort_fremd`, otherwise `sonst`.
+fn unter_ebene(e: Oeffnen, fehlt: Fehler, sonst: Fehler) -> Fehler {
+    match e {
+        Oeffnen::Fehlt => fehlt,
+        Oeffnen::Volume => Fehler::OrtFremd,
+        _ => sonst,
+    }
+}
 
 #[test]
 fn every_refusal_of_step_2_has_its_code() {
@@ -258,6 +268,7 @@ fn every_refusal_of_step_2_has_its_code() {
         (Oeffnen::Umgelenkt, Fehler::DateiModus),
         (Oeffnen::Art, Fehler::DateiModus),
         (Oeffnen::Form, Fehler::DateiModus),
+        (Oeffnen::Volume, Fehler::DateiModus),
         (Oeffnen::Fehlt, Fehler::DateiUnlesbar),
         (Oeffnen::Os, Fehler::DateiUnlesbar),
     ] {
@@ -433,18 +444,14 @@ fn ebene_spur() -> String {
 
 /// The level is a junction (`Umgelenkt`), has another owner such as the person (`Fremd`), an open list (`Offen`), is no folder
 /// (`Art`) or an error of the system: 78 `lauf.konfig_kaputt`, and no file below it is opened; a missing level is 78
-/// `lauf.konfig_fehlt`.
+/// `lauf.konfig_fehlt`; a level on another volume than the folder of Windows is 78 `lauf.ort_fremd`.
 #[test]
 fn every_refusal_of_the_level_ends_with_78_before_the_configuration() {
     for e in ALLE {
         let mut s = Attrappe::neu(b"{}");
         s.ebene = Err(e);
         let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
-        let erwartet = if e == Oeffnen::Fehlt {
-            Fehler::KonfigFehlt
-        } else {
-            Fehler::KonfigKaputt
-        };
+        let erwartet = unter_ebene(e, Fehler::KonfigFehlt, Fehler::KonfigKaputt);
         assert_eq!(f, erwartet, "{e:?}");
         assert_eq!(f.exitcode(), 78, "{e:?}");
         assert_eq!(
@@ -516,8 +523,10 @@ fn after_step_3_a_broken_start_file_ends_in_step_4_with_65() {
     }
 }
 
+/// Without a place (`%ProgramData%` or the SID not known, a folder without the form of a Windows path) step 3 ends with its own
+/// code 78 `lauf.ort_fremd` (decision of the orchestrator, 02.12.2026; alt: 78 `lauf.konfig_fehlt`), before any folder is opened.
 #[test]
-fn without_a_place_step_3_ends_with_the_missing_configuration() {
+fn without_a_place_step_3_ends_with_the_foreign_place() {
     let ohne_daten = Attrappe {
         programmdaten: None,
         ..Attrappe::neu(b"{}")
@@ -536,16 +545,21 @@ fn without_a_place_step_3_ends_with_the_missing_configuration() {
     };
     for s in [ohne_daten, ohne_sid, schlechte_sid, unc] {
         let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
-        assert_eq!(f, Fehler::KonfigFehlt);
+        assert_eq!(f, Fehler::OrtFremd);
         assert_eq!(f.exitcode(), 78);
+        assert_eq!(
+            f.zeile(),
+            "lauf.ort_fremd: Ort der Konfiguration unbekannt oder nicht auf dem Laufwerk von Windows\n"
+        );
         assert_eq!(
             s.spur(),
             [
                 format!("verbinden {}", sockel()),
                 format!("oeffnen {START}"),
-                "zeile 78 lauf.konfig_fehlt\n".to_owned(),
+                "zeile 78 lauf.ort_fremd\n".to_owned(),
             ]
         );
+        assert_eq!(s.halt(), [] as [String; 0]);
     }
 }
 
@@ -564,18 +578,15 @@ fn a_missing_configuration_ends_with_78_konfig_fehlt() {
 }
 
 /// Owner the person (`Fremd`), a right of the person to write or an unknown entry (`Offen`), a junction (`Umgelenkt`), a folder
-/// (`Art`), an error of the system: each is 78 `lauf.konfig_kaputt`, and the settings file is never opened.
+/// (`Art`), an error of the system: each is 78 `lauf.konfig_kaputt`, and the settings file is never opened; a file on another
+/// volume than the folder of Windows is 78 `lauf.ort_fremd`.
 #[test]
 fn every_refusal_of_the_configuration_ends_with_78_konfig_kaputt() {
     for e in ALLE {
         let mut s = Attrappe::neu(b"{}");
         s.verwaltet.insert(KONFIG.to_owned(), Err(e));
         let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
-        let erwartet = if e == Oeffnen::Fehlt {
-            Fehler::KonfigFehlt
-        } else {
-            Fehler::KonfigKaputt
-        };
+        let erwartet = unter_ebene(e, Fehler::KonfigFehlt, Fehler::KonfigKaputt);
         assert_eq!(f, erwartet, "{e:?}");
         assert_eq!(f.exitcode(), 78, "{e:?}");
         assert_eq!(
@@ -731,11 +742,7 @@ fn the_default_of_the_firm_is_read_from_the_same_folder() {
     for e in ALLE {
         let mut s = Attrappe::neu(b"{}");
         s.verwaltet.insert(VORGABE.to_owned(), Err(e));
-        let erwartet = if e == Oeffnen::Fehlt {
-            Fehler::VorgabeFehlt
-        } else {
-            Fehler::VorgabeUnsicher
-        };
+        let erwartet = unter_ebene(e, Fehler::VorgabeFehlt, Fehler::VorgabeUnsicher);
         let f = super::vorgabe_lesen(&s, &ort).err();
         assert_eq!(f, Some(erwartet), "{e:?}");
         assert_eq!(f.map(|f| f.exitcode()), Some(78), "{e:?}");
@@ -998,11 +1005,7 @@ fn step_4a_reads_the_default_of_the_firm_with_its_codes() {
     for e in ALLE {
         let mut s = Attrappe::neu(&pi());
         s.verwaltet.insert(VORGABE.to_owned(), Err(e));
-        let soll = if e == Oeffnen::Fehlt {
-            Fehler::VorgabeFehlt
-        } else {
-            Fehler::VorgabeUnsicher
-        };
+        let soll = unter_ebene(e, Fehler::VorgabeFehlt, Fehler::VorgabeUnsicher);
         assert_eq!(lauf(&s, &os(&[START]), ["PATH"]), soll, "{e:?}");
     }
     // the intersection rule: a route of the user the default lacks (the route and its customer under another key, so the
@@ -2018,7 +2021,8 @@ fn a_missing_folder_of_the_person_ends_step_3_with_78_konfig_fehlt() {
 }
 
 /// A folder with a right of the person to write (`Offen`), owned by the person (`Fremd`), a junction, no folder, an error of
-/// the system: each is 78 `lauf.konfig_kaputt`, and no file in it is opened.
+/// the system: each is 78 `lauf.konfig_kaputt`, and no file in it is opened. A folder on another volume than the folder of Windows
+/// (a mount point on the way, a prepared drive) is 78 `lauf.ort_fremd` (decision of the orchestrator, 02.12.2026).
 #[test]
 fn every_refusal_of_the_folder_of_the_person_ends_step_3_with_78_konfig_kaputt() {
     for e in ALLE {
@@ -2030,7 +2034,11 @@ fn every_refusal_of_the_folder_of_the_person_ends_step_3_with_78_konfig_kaputt()
             ..Attrappe::neu(&pi())
         };
         let f = lauf(&s, &os(&[START]), ["PATH"]);
-        assert_eq!(f, Fehler::KonfigKaputt, "{e:?}");
+        assert_eq!(
+            f,
+            unter_ebene(e, Fehler::KonfigFehlt, Fehler::KonfigKaputt),
+            "{e:?}"
+        );
         assert_eq!(f.exitcode(), 78);
         assert_eq!(s.spur(), [format!("oeffnen {START}")], "{e:?}");
         assert_eq!(s.halt(), [format!("ordner auf {ORDNER} {SID}")], "{e:?}");

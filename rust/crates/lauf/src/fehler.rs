@@ -17,6 +17,10 @@ pub enum Fehler {
     /// Step 3: the own configuration file cannot be read, is not regular, has a foreign owner or a mode others may
     /// write, is too large or has an invalid form.
     KonfigKaputt,
+    /// Step 3 under Windows: the place of the own files is not known (`%ProgramData%` or the own SID cannot be read from the
+    /// system, or the raw value of `%ProgramData%` has another form), or an entry below the level `%ProgramData%\agent-workbench`
+    /// lies on another volume than the folder of Windows (decision of the orchestrator, 02.12.2026).
+    OrtFremd,
     /// Step 3: the settings file cannot be read.
     EinstUnlesbar,
     /// Step 3: the settings file breaks contract 2 (`einst.*`).
@@ -128,6 +132,7 @@ impl Fehler {
             Fehler::DateiModus => "lauf.datei_modus",
             Fehler::KonfigFehlt => "lauf.konfig_fehlt",
             Fehler::KonfigKaputt => "lauf.konfig_kaputt",
+            Fehler::OrtFremd => "lauf.ort_fremd",
             Fehler::EinstUnlesbar => "lauf.einst_unlesbar",
             Fehler::Einst(e) => e.code(),
             Fehler::Start(e) => e.code(),
@@ -182,6 +187,9 @@ impl Fehler {
             Fehler::DateiModus => "Startdatei nicht eigen, nicht 0600 oder keine Datei",
             Fehler::KonfigFehlt => "Konfigurationsdatei fehlt",
             Fehler::KonfigKaputt => "Konfigurationsdatei nicht lesbar oder ungueltig",
+            Fehler::OrtFremd => {
+                "Ort der Konfiguration unbekannt oder nicht auf dem Laufwerk von Windows"
+            }
             Fehler::EinstUnlesbar => "Einstellungsdatei nicht lesbar",
             Fehler::Einst(e) => e.grund(),
             Fehler::Start(e) => e.grund(),
@@ -267,6 +275,7 @@ impl Fehler {
             Fehler::TlsUmgebung
             | Fehler::KonfigFehlt
             | Fehler::KonfigKaputt
+            | Fehler::OrtFremd
             | Fehler::EinstUnlesbar
             | Fehler::Einst(_)
             | Fehler::ZielFehlt
@@ -324,6 +333,7 @@ mod tests {
             Fehler::DateiModus,
             Fehler::KonfigFehlt,
             Fehler::KonfigKaputt,
+            Fehler::OrtFremd,
             Fehler::EinstUnlesbar,
             Fehler::Einst(einstellungen::Fehler::ZuGross),
             Fehler::Start(start::Fehler::ZuGross),
@@ -352,7 +362,7 @@ mod tests {
             Fehler::FortsetzungFremd,
             Fehler::Protokoll,
         ];
-        let soll: [(u8, &str); 33] = [
+        let soll: [(u8, &str); 34] = [
             (78, "lauf.tls_umgebung: TLS-Umgebung gesetzt\n"),
             (64, "lauf.aufruf: genau ein Pfad erwartet\n"),
             (66, "lauf.datei_unlesbar: Startdatei nicht lesbar\n"),
@@ -364,6 +374,10 @@ mod tests {
             (
                 78,
                 "lauf.konfig_kaputt: Konfigurationsdatei nicht lesbar oder ungueltig\n",
+            ),
+            (
+                78,
+                "lauf.ort_fremd: Ort der Konfiguration unbekannt oder nicht auf dem Laufwerk von Windows\n",
             ),
             (78, "lauf.einst_unlesbar: Einstellungsdatei nicht lesbar\n"),
             (78, "einst.zu_gross: Einstellungsdatei zu gross\n"),

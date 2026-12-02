@@ -267,7 +267,7 @@ pub const EINHEIT_SEKUNDEN: &str = "s";
 
 /// The reasons of `lauf` in plain text (contract `start`, table of the reasons), with today's word „Programm“ for the harness; a
 /// reason outside the table shows as it comes.
-pub const LAUF_GRUENDE: [(&str, &str); 32] = [
+pub const LAUF_GRUENDE: [(&str, &str); 33] = [
     ("lauf.tls_umgebung", "TLS-Umgebung gesetzt"),
     ("lauf.aufruf", "genau ein Pfad erwartet"),
     ("lauf.datei_unlesbar", "Startdatei nicht lesbar"),
@@ -279,6 +279,10 @@ pub const LAUF_GRUENDE: [(&str, &str); 32] = [
     (
         "lauf.konfig_kaputt",
         "Konfigurationsdatei nicht lesbar oder ungültig",
+    ),
+    (
+        "lauf.ort_fremd",
+        "Ort der Vorgaben nicht auf dem Systemlaufwerk",
     ),
     ("lauf.einst_unlesbar", "Einstellungsdatei nicht lesbar"),
     ("lauf.ziel_fehlt", "Route ohne Ziel"),

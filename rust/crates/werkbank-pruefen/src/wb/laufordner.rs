@@ -90,9 +90,10 @@ pub fn person(konto: &str, system: &impl System) -> Result<Sid, Ende> {
 ///
 /// # Errors
 /// [`Ende::Aufruf`] for an argument without form (before anything else); [`Ende::NichtErhoeht`] or the error of
-/// [`System::erhoeht`]; the errors of [`person`]; [`Ende::System`] when `%ProgramData%` is not known or the path has no valid
-/// form; the errors of [`System::ebene_pruefen`] for the level [`ebene`] (decision of the orchestrator, 01.12.2026: every user of
-/// the level checks it, fail closed); the errors of [`System::laufordner_anlegen`].
+/// [`System::erhoeht`]; the errors of [`person`]; the errors of [`System::programmdaten`], and [`Ende::OrtFremd`] when the level or
+/// the path has no valid form (decision of the orchestrator, 02.12.2026; alt: [`Ende::System`]); the errors of
+/// [`System::ebene_pruefen`] for the level [`ebene`] (decision of the orchestrator, 01.12.2026: every user of the level checks it,
+/// fail closed); the errors of [`System::laufordner_anlegen`].
 pub fn anlegen(konto: &str, system: &impl System) -> Result<(), Ende> {
     if !ist_sid_text(konto) && !konto_form(konto) {
         return Err(Ende::Aufruf);
@@ -102,8 +103,8 @@ pub fn anlegen(konto: &str, system: &impl System) -> Result<(), Ende> {
     }
     let sid = person(konto, system)?;
     let basis = system.programmdaten()?;
-    let oben = ebene(&basis).ok_or(Ende::System)?;
-    let ziel = pfad(&basis, &sid).ok_or(Ende::System)?;
+    let oben = ebene(&basis).ok_or(Ende::OrtFremd)?;
+    let ziel = pfad(&basis, &sid).ok_or(Ende::OrtFremd)?;
     system.ebene_pruefen(&oben)?;
     system.laufordner_anlegen(&ziel, &sid)
 }
@@ -257,13 +258,18 @@ mod tests {
         s.konto = Err(Ende::KontoUnbekannt);
         assert_eq!(anlegen("niemand", &s), Err(Ende::KontoUnbekannt));
 
-        let mut s = Probe::gut();
-        s.programmdaten = Err(Ende::System);
-        assert_eq!(anlegen("beispiel", &s), Err(Ende::System));
+        for e in [Ende::System, Ende::OrtFremd] {
+            let mut s = Probe::gut();
+            s.programmdaten = Err(e);
+            assert_eq!(anlegen("beispiel", &s), Err(e));
+            assert!(s.ebene_gefragt.borrow().is_empty());
+            assert!(s.angelegt.borrow().is_empty());
+        }
 
+        // a place without the form of the contract (a share) is a foreign place (decision of the orchestrator, 02.12.2026)
         let mut s = Probe::gut();
         s.programmdaten = Ok("\\\\server\\freigabe".to_owned());
-        assert_eq!(anlegen("beispiel", &s), Err(Ende::System));
+        assert_eq!(anlegen("beispiel", &s), Err(Ende::OrtFremd));
         assert!(s.angelegt.borrow().is_empty());
 
         let mut s = Probe::gut();
@@ -274,7 +280,13 @@ mod tests {
         );
         assert!(s.angelegt.borrow().is_empty());
 
-        for e in [Ende::Besteht, Ende::System, Ende::PaketordnerFehlt] {
+        for e in [
+            Ende::Besteht,
+            Ende::System,
+            Ende::PaketordnerFehlt,
+            Ende::PaketordnerUnsicher,
+            Ende::OrtFremd,
+        ] {
             let mut s = Probe::gut();
             s.anlegen = Err(e);
             assert_eq!(anlegen("S-1-5-21-1-2-3-1001", &s), Err(e));
@@ -285,6 +297,7 @@ mod tests {
         for e in [
             Ende::PaketordnerUnsicher,
             Ende::PaketordnerFehlt,
+            Ende::OrtFremd,
             Ende::System,
         ] {
             let mut s = Probe::gut();
@@ -297,7 +310,7 @@ mod tests {
         // without a path of the contract the level is not checked either
         let mut s = Probe::gut();
         s.programmdaten = Ok("\\\\server\\freigabe".to_owned());
-        assert_eq!(anlegen("beispiel", &s), Err(Ende::System));
+        assert_eq!(anlegen("beispiel", &s), Err(Ende::OrtFremd));
         assert!(s.ebene_gefragt.borrow().is_empty());
     }
 

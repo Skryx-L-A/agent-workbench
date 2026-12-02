@@ -38,6 +38,9 @@ pub enum Oeffnen {
     Form,
     /// The entry is missing.
     Fehlt,
+    /// The entry lies on another volume than the folder of Windows (`winsys::Fehler::Volume`, judged at the open handle; decision
+    /// of the orchestrator, 02.12.2026).
+    Volume,
     /// Any other error of the system.
     Os,
 }
@@ -48,10 +51,25 @@ impl Oeffnen {
     #[must_use]
     pub fn fehler(self) -> Fehler {
         match self {
-            Oeffnen::Fremd | Oeffnen::Offen | Oeffnen::Umgelenkt | Oeffnen::Art | Oeffnen::Form => {
-                Fehler::DateiModus
-            }
+            Oeffnen::Fremd
+            | Oeffnen::Offen
+            | Oeffnen::Umgelenkt
+            | Oeffnen::Art
+            | Oeffnen::Form
+            | Oeffnen::Volume => Fehler::DateiModus,
             Oeffnen::Fehlt | Oeffnen::Os => Fehler::DateiUnlesbar,
+        }
+    }
+
+    /// The fault of an open below the level `%ProgramData%\agent-workbench` (steps 3 and 4a): a missing entry is `fehlt`, an entry
+    /// on another volume than the folder of Windows is 78 `lauf.ort_fremd` (decision of the orchestrator, 02.12.2026), every other
+    /// refusal is `sonst`.
+    #[must_use]
+    pub fn unter_der_ebene(self, fehlt: Fehler, sonst: Fehler) -> Fehler {
+        match self {
+            Oeffnen::Fehlt => fehlt,
+            Oeffnen::Volume => Fehler::OrtFremd,
+            _ => sonst,
         }
     }
 }
@@ -298,7 +316,8 @@ impl Ort {
 }
 
 /// The place of the own files from the system: `%ProgramData%` and the own SID, never the environment. `None` when either
-/// call fails or the folder has no form of a Windows path.
+/// call fails or the folder has no form of a Windows path; the order ends then with 78 `lauf.ort_fremd` (decision of the
+/// orchestrator, 02.12.2026; alt: 78 `lauf.konfig_fehlt`).
 #[must_use]
 pub fn ort<S: WinSystem>(sys: &S) -> Option<Ort> {
     let programmdaten = sys.programmdaten()?;
@@ -313,8 +332,8 @@ pub fn ort<S: WinSystem>(sys: &S) -> Option<Ort> {
 /// `winpfad::ist_windows_pfad`.
 ///
 /// # Errors
-/// `lauf.konfig_fehlt` (78) when the file or a folder above it is missing, and when the place cannot be known (as under Unix,
-/// where a missing place is `konfig_fehlt` too); `lauf.konfig_kaputt` (78) for every other refusal: an owner who is not the
+/// `lauf.konfig_fehlt` (78) when the file or a folder above it is missing; `lauf.ort_fremd` (78) when the level or the file lies
+/// on another volume than the folder of Windows ([`Oeffnen::unter_der_ebene`]); `lauf.konfig_kaputt` (78) for every other refusal: an owner who is not the
 /// administrators or `SYSTEM` (also the person), a right of the person to write, an unknown entry of the list, a junction or link,
 /// no file, an error of the system, a file over the limit, a text that breaks the form. Before the file the level
 /// [`Ort::ebene`] is checked with [`WinSystem::ebene_oeffnen`] (decision of the orchestrator, 01.12.2026): a missing level is
@@ -325,16 +344,10 @@ pub fn konfig_lesen<S: WinSystem>(
     ort: &Ort,
 ) -> Result<crate::konfig_form::Konfig, Fehler> {
     sys.ebene_oeffnen(Path::new(&ort.ebene))
-        .map_err(|e| match e {
-            Oeffnen::Fehlt => Fehler::KonfigFehlt,
-            _ => Fehler::KonfigKaputt,
-        })?;
+        .map_err(|e| e.unter_der_ebene(Fehler::KonfigFehlt, Fehler::KonfigKaputt))?;
     let datei = sys
         .verwaltet_oeffnen(&ort.konfig(), &ort.sid)
-        .map_err(|e| match e {
-            Oeffnen::Fehlt => Fehler::KonfigFehlt,
-            _ => Fehler::KonfigKaputt,
-        })?;
+        .map_err(|e| e.unter_der_ebene(Fehler::KonfigFehlt, Fehler::KonfigKaputt))?;
     let text = crate::konfig_form::begrenzt_lesen(datei, crate::konfig_form::KONFIG_MAX)
         .ok_or(Fehler::KonfigKaputt)?;
     crate::konfig_form::lesen_text_windows(&text).ok_or(Fehler::KonfigKaputt)
@@ -370,26 +383,24 @@ pub struct Personenordner<L> {
 /// before any file in it is read.
 ///
 /// # Errors
-/// As for `lauf.json`: `lauf.konfig_fehlt` (78) when the folder or a folder above it is missing; `lauf.konfig_kaputt` (78) for
-/// every other refusal (an owner who is not the administrators or `SYSTEM`, a right of the person to write or delete, an
-/// unknown entry of the list, a junction or link, no folder, an error of the system).
+/// As for `lauf.json`: `lauf.konfig_fehlt` (78) when the folder or a folder above it is missing; `lauf.ort_fremd` (78) when it
+/// lies on another volume than the folder of Windows; `lauf.konfig_kaputt` (78) for every other refusal (an owner who is not the
+/// administrators or `SYSTEM`, a right of the person to write or delete, an unknown entry of the list, a junction or link, no
+/// folder, an error of the system).
 pub fn personenordner_oeffnen<S: WinSystem>(
     sys: &S,
     ort: Ort,
 ) -> Result<Personenordner<S::LaufOrdner>, Fehler> {
     let griff = sys
         .lauf_ordner_oeffnen(Path::new(&ort.ordner), &ort.sid)
-        .map_err(|e| match e {
-            Oeffnen::Fehlt => Fehler::KonfigFehlt,
-            _ => Fehler::KonfigKaputt,
-        })?;
+        .map_err(|e| e.unter_der_ebene(Fehler::KonfigFehlt, Fehler::KonfigKaputt))?;
     Ok(Personenordner { ort, griff })
 }
 
 /// Step 3 as a whole: the place, the folder of the person held open, the own configuration and the settings file.
 ///
 /// # Errors
-/// As [`personenordner_oeffnen`], [`konfig_lesen`] and [`einstellungen_lesen`]; without a place `lauf.konfig_fehlt`.
+/// As [`personenordner_oeffnen`], [`konfig_lesen`] and [`einstellungen_lesen`]; without a place ([`ort`]) 78 `lauf.ort_fremd`.
 pub fn konfig_und_einstellungen<S: WinSystem>(
     sys: &S,
 ) -> Result<
@@ -400,7 +411,7 @@ pub fn konfig_und_einstellungen<S: WinSystem>(
     ),
     Fehler,
 > {
-    let ort = ort(sys).ok_or(Fehler::KonfigFehlt)?;
+    let ort = ort(sys).ok_or(Fehler::OrtFremd)?;
     let ordner = personenordner_oeffnen(sys, ort)?;
     let konfig = konfig_lesen(sys, &ordner.ort)?;
     let einst = einstellungen_lesen(sys, &konfig.einstellungen)?;
@@ -412,7 +423,8 @@ pub fn konfig_und_einstellungen<S: WinSystem>(
 /// its Windows form is there; the intersection rule (`ziele::vorgabe::pruefen`) is the same as under Unix.
 ///
 /// # Errors
-/// `lauf.vorgabe_fehlt` (78) when the file or a folder above it is missing; `lauf.vorgabe_unsicher` (78) for every other
+/// `lauf.vorgabe_fehlt` (78) when the file or a folder above it is missing; `lauf.ort_fremd` (78) when it lies on another volume
+/// than the folder of Windows; `lauf.vorgabe_unsicher` (78) for every other
 /// refusal of the open (owner, list, redirection, no file, an error of the system) and for a file over the limit or one that
 /// cannot be read; `lauf.vorgabe_kaputt` (78) when the text breaks contract 2.
 pub fn vorgabe_lesen<S: WinSystem>(
@@ -421,10 +433,7 @@ pub fn vorgabe_lesen<S: WinSystem>(
 ) -> Result<einstellungen::Einstellungen, Fehler> {
     let datei = sys
         .verwaltet_oeffnen(&ort.vorgabe(), &ort.sid)
-        .map_err(|e| match e {
-            Oeffnen::Fehlt => Fehler::VorgabeFehlt,
-            _ => Fehler::VorgabeUnsicher,
-        })?;
+        .map_err(|e| e.unter_der_ebene(Fehler::VorgabeFehlt, Fehler::VorgabeUnsicher))?;
     let text = crate::konfig_form::begrenzt_lesen(datei, crate::konfig_form::VORGABE_MAX)
         .ok_or(Fehler::VorgabeUnsicher)?;
     einstellungen::lesen(&text).map_err(|_| Fehler::VorgabeKaputt)

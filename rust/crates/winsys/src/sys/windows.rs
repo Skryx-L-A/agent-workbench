@@ -87,9 +87,15 @@ use windows_sys::Win32::System::Threading::{
     THREAD_SUSPEND_RESUME, WaitForSingleObject,
 };
 
+use windows_sys::Win32::Security::TOKEN_IMPERSONATE;
+use windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_GUID;
+use windows_sys::Win32::System::Registry::{
+    REG_EXPAND_SZ, REG_SZ, RRF_NOEXPAND, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ,
+};
+use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
 use windows_sys::Win32::UI::Shell::{
-    FOLDERID_Profile, FOLDERID_ProgramData, FOLDERID_ProgramFiles, FOLDERID_Windows,
-    KF_FLAG_DEFAULT, SHGetKnownFolderPath,
+    FOLDERID_Profile, FOLDERID_ProgramData, FOLDERID_ProgramFiles, KF_FLAG_DEFAULT,
+    KF_FLAG_DONT_UNEXPAND, SHGetKnownFolderPath,
 };
 use windows_sys::core::{GUID, PWSTR};
 
@@ -186,9 +192,14 @@ pub(crate) fn eigene_sid() -> Result<Sid, Fehler> {
 
 /// The token of this process, opened to query it.
 fn eigenes_token() -> Result<OwnedHandle, Fehler> {
+    token_mit(TOKEN_QUERY)
+}
+
+/// The token of this process, opened with the rights `zugriff`.
+fn token_mit(zugriff: u32) -> Result<OwnedHandle, Fehler> {
     let mut token: HANDLE = ptr::null_mut();
     // SAFETY: the pseudo handle of this process; `token` receives a new handle that goes into an OwnedHandle at once.
-    let ok = unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token) } != 0;
+    let ok = unsafe { OpenProcessToken(GetCurrentProcess(), zugriff, &raw mut token) } != 0;
     let token = if ok { besitzen(token) } else { None };
     token.ok_or_else(letzter)
 }
@@ -444,8 +455,9 @@ pub(crate) fn eigen_anlegen(pfad: &Path, art: Art) -> Result<File, Fehler> {
 
 // ---- Entries kept by the administrators (holder contract, section 2.2a) ------------------------------------------------------
 
-/// Opens `pfad` without following a reparse point, checks its art and that it is not redirected, and judges its owner and list with
-/// `urteil`. A file is opened to read its data, a folder with `FILE_TRAVERSE` ([`haltend`]); so the sharing counts for both.
+/// Opens `pfad` without following a reparse point, checks its art, that it is not redirected and that it lies on the volume of the
+/// folder of Windows ([`auf_windows_volume`]), and judges its owner and list with `urteil`. A file is opened to read its data, a
+/// folder with `FILE_TRAVERSE` ([`haltend`]); so the sharing counts for both.
 fn verwaltet_mit(
     pfad: &Path,
     art: Art,
@@ -467,6 +479,7 @@ fn verwaltet_mit(
     let (attribute, platte) = art_lesen(&datei)?;
     liste::art_pruefen(attribute, platte, art)?;
     nicht_umgelenkt(pfad, &datei)?;
+    auf_windows_volume(&datei)?;
     urteil(&sicherheit(roh(&datei), SE_FILE_OBJECT)?)?;
     Ok(datei)
 }
@@ -493,6 +506,7 @@ pub(crate) fn verwaltet_anlegen_mit_leser(
     let geprueft = art_lesen(&datei)
         .and_then(|(attribute, platte)| liste::art_pruefen(attribute, platte, art))
         .and_then(|()| nicht_umgelenkt(pfad, &datei))
+        .and_then(|()| auf_windows_volume(&datei))
         .and_then(|()| sicherheit(roh(&datei), SE_FILE_OBJECT))
         .and_then(|s| verwaltet::genau(&s, leser, art));
     if let Err(e) = geprueft {
@@ -502,19 +516,32 @@ pub(crate) fn verwaltet_anlegen_mit_leser(
     Ok(datei)
 }
 
-// `KF_FLAG_DEFAULT` is the 0 passed below.
+// `KF_FLAG_DEFAULT` is the 0 of the usual call.
 const _: () = assert!(KF_FLAG_DEFAULT == 0);
 
-/// The path of the known folder `ordner` as the system names it (`SHGetKnownFolderPath` with `KF_FLAG_DEFAULT` and no token, so
-/// for the user of this process), never from the environment. The one place of this call and of its `CoTaskMemFree`. The path must
-/// have the form of [`crate::windows_pfad`].
-fn bekannter_ordner(ordner: GUID) -> Result<PathBuf, Fehler> {
+/// The path of the known folder `ordner` as the system names it (`SHGetKnownFolderPath` with the flags `flags`, for the user of
+/// this process; with `token` that token, else none). The one place of this call and of its `CoTaskMemFree`. The path must have
+/// the form of [`crate::windows_pfad`]. Measured in a VM (02.12.2026): for `FOLDERID_ProgramData` the call follows `%SystemDrive%`
+/// of the process, so [`programmdaten`] does not use it.
+fn bekannter_ordner(
+    ordner: GUID,
+    flags: i32,
+    token: Option<&OwnedHandle>,
+) -> Result<PathBuf, Fehler> {
     let mut text: PWSTR = ptr::null_mut();
-    // SAFETY: the GUID is a local copy of the constant and lives for the call; no token; `text` receives a buffer of the system
-    // that is freed below exactly once with CoTaskMemFree, also on failure. Microsoft (SHGetKnownFolderPath, ppszPath): "The
-    // calling process is responsible for freeing this resource once it is no longer needed by calling CoTaskMemFree, whether
-    // SHGetKnownFolderPath succeeds or not."
-    let hr = unsafe { SHGetKnownFolderPath(&raw const ordner, 0, ptr::null_mut(), &raw mut text) };
+    let token: HANDLE = token.map_or(ptr::null_mut(), |t| t.as_raw_handle().cast());
+    // SAFETY: the GUID is a local copy of the constant and lives for the call; the token is null or a valid handle held by the
+    // caller for the call; `text` receives a buffer of the system that is freed below exactly once with CoTaskMemFree, also on
+    // failure. Microsoft (SHGetKnownFolderPath, ppszPath): "The calling process is responsible for freeing this resource once it
+    // is no longer needed by calling CoTaskMemFree, whether SHGetKnownFolderPath succeeds or not."
+    let hr = unsafe {
+        SHGetKnownFolderPath(
+            &raw const ordner,
+            flags.cast_unsigned(),
+            token,
+            &raw mut text,
+        )
+    };
     if text.is_null() {
         return Err(if hr < 0 { Fehler::Os(hr) } else { Fehler::Form });
     }
@@ -541,37 +568,142 @@ fn bekannter_ordner(ordner: GUID) -> Result<PathBuf, Fehler> {
     Ok(pfad)
 }
 
+/// The raw value `ProgramData` of [`crate::ort::PROFILLISTE`], read without expansion (`RRF_NOEXPAND`), of the type `REG_EXPAND_SZ`
+/// or `REG_SZ`. At most 1024 UTF-16 units; a longer value is the error of the system (`ERROR_MORE_DATA`).
+fn programmdaten_roh() -> Result<String, Fehler> {
+    let schluessel = breit(crate::ort::PROFILLISTE)?;
+    let wert = breit(crate::ort::PROGRAMMDATEN_WERT)?;
+    let mut typ: u32 = 0;
+    let mut daten = vec![0_u16; 1024];
+    let mut laenge = u32::try_from(daten.len() * 2).unwrap_or(0);
+    // SAFETY: the predefined key `HKEY_LOCAL_MACHINE`; both names end with NUL and live for the call; `daten` holds `laenge` bytes
+    // and the out values live for the call. `RRF_NOEXPAND` keeps the text as written; the system writes at most `laenge` bytes.
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            schluessel.as_ptr(),
+            wert.as_ptr(),
+            RRF_RT_REG_EXPAND_SZ | RRF_RT_REG_SZ | RRF_NOEXPAND,
+            &raw mut typ,
+            daten.as_mut_ptr().cast(),
+            &raw mut laenge,
+        )
+    };
+    if rc != 0 {
+        return Err(os(rc));
+    }
+    if typ != REG_EXPAND_SZ && typ != REG_SZ {
+        return Err(Fehler::Form);
+    }
+    // the length counts bytes with the closing NUL; the text ends at the first NUL
+    let n = (usize::try_from(laenge).unwrap_or(0) / 2).min(daten.len());
+    let text = &daten[..n];
+    let ende = text.iter().position(|&z| z == 0).unwrap_or(text.len());
+    String::from_utf16(&text[..ende]).map_err(|_| Fehler::Form)
+}
+
 pub(crate) fn programmdaten() -> Result<PathBuf, Fehler> {
-    bekannter_ordner(FOLDERID_ProgramData)
+    let windows = windows_ordner()?;
+    let laufwerk = crate::ort::laufwerk(windows.to_str().ok_or(Fehler::Form)?)?;
+    let pfad = PathBuf::from(crate::ort::programmdaten_aus(
+        &programmdaten_roh()?,
+        &laufwerk,
+    )?);
+    pfad::form(&pfad)?;
+    Ok(pfad)
+}
+
+pub(crate) fn programmdaten_shell(weg: crate::ShellWeg) -> Result<PathBuf, Fehler> {
+    match weg {
+        crate::ShellWeg::Standard => bekannter_ordner(FOLDERID_ProgramData, KF_FLAG_DEFAULT, None),
+        crate::ShellWeg::OhneAufloesen => {
+            bekannter_ordner(FOLDERID_ProgramData, KF_FLAG_DONT_UNEXPAND, None)
+        }
+        crate::ShellWeg::MitToken => {
+            // Microsoft (SHGetKnownFolderPath, hToken): the token needs TOKEN_QUERY and TOKEN_IMPERSONATE
+            let token = token_mit(TOKEN_QUERY | TOKEN_IMPERSONATE)?;
+            bekannter_ordner(FOLDERID_ProgramData, KF_FLAG_DEFAULT, Some(&token))
+        }
+    }
 }
 
 pub(crate) fn profilordner() -> Result<PathBuf, Fehler> {
-    bekannter_ordner(FOLDERID_Profile)
+    bekannter_ordner(FOLDERID_Profile, KF_FLAG_DEFAULT, None)
 }
 
+/// `GetSystemWindowsDirectoryW`: the folder of Windows of the system, the same for every user, never from the environment. At most
+/// 260 UTF-16 units (`MAX_PATH`, the limit Microsoft names for this folder); a longer answer is an error.
 pub(crate) fn windows_ordner() -> Result<PathBuf, Fehler> {
-    bekannter_ordner(FOLDERID_Windows)
+    let mut puffer = vec![0_u16; 261];
+    let laenge = u32::try_from(puffer.len()).unwrap_or(0);
+    // SAFETY: `puffer` holds `laenge` UTF-16 units and lives for the call; the system writes at most that many with the NUL and
+    // returns the number of units without the NUL, or the size needed (larger than `laenge`), or 0 on failure.
+    let n = unsafe { GetSystemWindowsDirectoryW(puffer.as_mut_ptr(), laenge) } as usize;
+    if n == 0 {
+        return Err(letzter());
+    }
+    let text = puffer
+        .get(..n)
+        .filter(|_| n < puffer.len())
+        .ok_or(Fehler::Form)?;
+    let pfad = PathBuf::from(String::from_utf16(text).map_err(|_| Fehler::Form)?);
+    pfad::form(&pfad)?;
+    Ok(pfad)
 }
 
 pub(crate) fn programme_ordner() -> Result<PathBuf, Fehler> {
-    bekannter_ordner(FOLDERID_ProgramFiles)
+    bekannter_ordner(FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, None)
+}
+
+// ---- The volume of the folder of Windows (decision of the orchestrator, 02.12.2026) ------------------------------------------
+
+/// The final path of the open handle `griff` with the volume name of the mount manager (`VOLUME_NAME_GUID`, normalized):
+/// `\\?\Volume{<GUID>}\…`.
+fn volume_pfad(griff: &File) -> Result<String, Fehler> {
+    endpfad_mit(griff, FILE_NAME_NORMALIZED | VOLUME_NAME_GUID)
+}
+
+/// The final path with the volume name of the folder of Windows ([`windows_ordner`]), read once per process. The folder is opened
+/// only to read its attributes, with everything shared.
+fn windows_volume() -> Result<String, Fehler> {
+    static VOLUME: OnceLock<Result<String, Fehler>> = OnceLock::new();
+    VOLUME
+        .get_or_init(|| {
+            let ordner = windows_ordner()?;
+            let griff = OpenOptions::new()
+                .access_mode(FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+                .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+                .security_qos_flags(SECURITY_IDENTIFICATION)
+                .open(&ordner)
+                .map_err(|e| io(&e))?;
+            volume_pfad(&griff)
+        })
+        .clone()
+}
+
+/// Whether the open handle `griff` lies on the volume of the folder of Windows, judged by [`crate::ort::gleiches_volume`].
+///
+/// # Errors
+/// [`Fehler::Volume`] for another volume; the errors of reading either volume name.
+fn auf_windows_volume(griff: &File) -> Result<(), Fehler> {
+    crate::ort::gleiches_volume(&volume_pfad(griff)?, &windows_volume()?)
 }
 
 // ---- Canonical path ----------------------------------------------------------------------------------------------------------
 
 pub(crate) fn kanonisch(griff: &File) -> Result<String, Fehler> {
+    endpfad_mit(griff, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS)
+}
+
+/// `GetFinalPathNameByHandleW` of the open handle `griff` with the flags `flags`.
+fn endpfad_mit(griff: &File, flags: u32) -> Result<String, Fehler> {
     let mut puffer = vec![0_u16; 512];
     for _ in 0..2 {
         let laenge = u32::try_from(puffer.len()).unwrap_or(u32::MAX);
         // SAFETY: valid handle; `puffer` holds `laenge` UTF-16 units and lives for the call.
-        let n = unsafe {
-            GetFinalPathNameByHandleW(
-                roh(griff),
-                puffer.as_mut_ptr(),
-                laenge,
-                FILE_NAME_NORMALIZED | VOLUME_NAME_DOS,
-            )
-        } as usize;
+        let n = unsafe { GetFinalPathNameByHandleW(roh(griff), puffer.as_mut_ptr(), laenge, flags) }
+            as usize;
         if n == 0 {
             return Err(letzter());
         }
@@ -2045,6 +2177,8 @@ pub(crate) fn fremd_oeffnen(pfad: &Path, art: Art, besitzer: &Sid) -> Result<Fil
     let (attribute, platte) = art_lesen(&datei)?;
     let s = sicherheit(roh(&datei), SE_FILE_OBJECT)?;
     fremd::pruefen(attribute, platte, &s, besitzer, &eigen, art)?;
+    // after the checks of art and list: a device or a pipe has no volume name and keeps the answer of the art
+    auf_windows_volume(&datei)?;
     Ok(datei)
 }
 
@@ -2056,8 +2190,15 @@ pub(crate) fn fremd_lesen(pfad: &Path, besitzer: &Sid, hoechstens: u64) -> Resul
 // ---- Part D: the sign-in under Windows (contract 9, section 3d) ---------------------------------------------------------------
 // The names of this block are written in full, so that the lists of names at the top of the module stay as they are.
 
+/// `<profilordner>\AppData\Local`, never from `USERPROFILE` (decision of the orchestrator, 02.12.2026).
 pub(crate) fn lokale_appdaten() -> Result<PathBuf, Fehler> {
-    bekannter_ordner(windows_sys::Win32::UI::Shell::FOLDERID_LocalAppData)
+    let profil = profilordner()?;
+    let pfad = PathBuf::from(format!(
+        "{}\\AppData\\Local",
+        profil.to_str().ok_or(Fehler::Form)?
+    ));
+    pfad::form(&pfad)?;
+    Ok(pfad)
 }
 
 /// Opens the entry `pfad` to delete it: no reparse point is followed; the handle may delete, read the attributes and the
@@ -2580,25 +2721,52 @@ mod tests {
         ja
     }
 
-    /// Makes the own folder `o` a folder kept by the administrators with `leser` as its reader (as `halter`, holder contract,
-    /// section 2.2a): owner `BUILTIN\Administrators`, the protected list of the administrators and `SYSTEM` with full access and
-    /// `leser` with read and traverse (`RX`). `/inheritance:r` drops the entries handed down from the folder above (in a test
-    /// below `%TEMP%` full access of the own user), so the list holds only these three. Only an elevated token may set that
-    /// owner.
+    /// The owner and the list of `o` as SDDL (`Get-Acl`), or the output of `icacls` when PowerShell gives no SDDL: what an abort
+    /// names, so that a refused list shows the entry that breaks the check.
+    fn liste_text(o: &Path) -> String {
+        let befehl = format!(
+            "(Get-Acl -LiteralPath '{}').Sddl",
+            o.to_string_lossy().replace('\'', "''")
+        );
+        let ps = Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &befehl])
+            .stdin(Stdio::null())
+            .output();
+        if let Ok(a) = ps {
+            let t = String::from_utf8_lossy(&a.stdout).trim().to_owned();
+            if a.status.success() && !t.is_empty() {
+                return t;
+            }
+        }
+        match Command::new("icacls").arg(o).stdin(Stdio::null()).output() {
+            Ok(a) => format!("icacls {}", String::from_utf8_lossy(&a.stdout).trim()),
+            Err(e) => format!("keine Liste lesbar: {e}"),
+        }
+    }
+
+    /// Makes the own folder `o` (made by [`eigen_anlegen`]) a folder kept by the administrators with `leser` as its reader (as
+    /// `halter`, holder contract, section 2.2a), with the whole list set, not added to: owner `BUILTIN\Administrators`, the
+    /// protected list of the administrators and `SYSTEM` with full access and `leser` with read and traverse (`RX`), nothing
+    /// else. The own list of `o` is one entry of the own user with full access, handed down (`(OI)(CI)`). With only
+    /// `icacls /grant:r` for the same SID the check refused the folder (`Offen`, measured elevated); that the old entry stayed is
+    /// derived, not measured. So the entry of `eigen` is removed with `/remove:g` after the administrators hold full access, and only then `leser` gets `RX`. Only an
+    /// elevated token may set that owner.
     ///
     /// # Errors
     /// The call of `icacls` that failed, with its exit code or the error of the start.
-    fn verwaltet_machen(o: &Path, leser: &Sid) -> Result<(), String> {
+    fn verwaltet_machen(o: &Path, eigen: &Sid, leser: &Sid) -> Result<(), String> {
+        let e = format!("*{}", eigen.text());
         let l = format!("*{}:(RX)", leser.text());
         for args in [
             &["/setowner", "*S-1-5-32-544"][..],
             &[
                 "/inheritance:r",
                 "/grant:r",
-                "*S-1-5-32-544:(F)",
-                "*S-1-5-18:(F)",
-                &l,
+                "*S-1-5-32-544:(OI)(CI)(F)",
+                "*S-1-5-18:(OI)(CI)(F)",
             ][..],
+            &["/remove:g", &e][..],
+            &["/grant:r", &l][..],
         ] {
             let st = Command::new("icacls")
                 .arg(o)
@@ -2658,9 +2826,13 @@ mod tests {
                 abbruch(name, "anlegen", &format!("{e:?}"));
             }
             if matches!(name, "verwaltet_oeffnen" | "eltern_oeffnen")
-                && let Err(e) = verwaltet_machen(&o, &eigen)
+                && let Err(e) = verwaltet_machen(&o, &eigen, &eigen)
             {
-                abbruch(name, "verwaltet_machen", &e);
+                abbruch(
+                    name,
+                    "verwaltet_machen",
+                    &format!("{e}; Liste {}", liste_text(&o)),
+                );
             }
             let griff = match name {
                 "ordner_oeffnen" => ordner_oeffnen(&o),
@@ -2673,7 +2845,9 @@ mod tests {
                 "verwaltet_oeffnen" => verwaltet_oeffnen(&o, Art::Ordner, &eigen),
                 _ => eltern_oeffnen(&o),
             }
-            .unwrap_or_else(|e| abbruch(name, "oeffnen", &format!("{e:?}")));
+            .unwrap_or_else(|e| {
+                abbruch(name, "oeffnen", &format!("{e:?}; Liste {}", liste_text(&o)))
+            });
             let (umbenannt, geloescht) = umbenennen_und_loeschen(&o);
             eprintln!(
                 "gehaltener_ordner_misst_umbenennen_und_loeschen: GEMESSEN {name} gehalten: umbenennen {umbenannt}, loeschen {geloescht}"
@@ -4635,5 +4809,41 @@ mod tests_fremd {
         );
         let _ = std::fs::remove_dir(&link);
         let _ = std::fs::remove_dir_all(&basis);
+    }
+}
+
+#[cfg(test)]
+mod tests_ort {
+    use super::*;
+
+    /// The places of the system without the environment (decision of the orchestrator, 02.12.2026): `%ProgramData%` lies on the
+    /// drive of the folder of Windows, the volume name of the folder of Windows has its form, and `%ProgramData%` and the
+    /// temporary folder pass the volume check at their handles. The line `GEMESSEN` names the raw value and the volume.
+    #[test]
+    #[allow(clippy::print_stderr)]
+    fn die_orte_des_systems_liegen_auf_dem_volume_von_windows() {
+        let windows = windows_ordner().expect("folder of Windows");
+        let daten = programmdaten().expect("ProgramData");
+        let volume = windows_volume().expect("volume of the folder of Windows");
+        eprintln!(
+            "ort: GEMESSEN windows_ordner={windows:?} roh={:?} programmdaten={daten:?} volume={volume:?} lokale_appdaten={:?}",
+            programmdaten_roh(),
+            lokale_appdaten()
+        );
+        let laufwerk =
+            crate::ort::laufwerk(windows.to_str().expect("text")).expect("drive of Windows");
+        let text = daten.to_str().expect("text");
+        assert!(
+            text.get(..3)
+                .is_some_and(|k| k.eq_ignore_ascii_case(&format!("{laufwerk}\\"))),
+            "{text}"
+        );
+        assert!(crate::ort::volume(&volume).is_ok(), "{volume}");
+        let griff = ordner_oeffnen(&daten).expect("ProgramData opens");
+        assert_eq!(auf_windows_volume(&griff), Ok(()));
+        let tmp = std::env::temp_dir();
+        let tmp = PathBuf::from(tmp.to_str().expect("text").trim_end_matches('\\'));
+        let griff = ordner_oeffnen(&tmp).expect("temporary folder opens");
+        assert_eq!(auf_windows_volume(&griff), Ok(()));
     }
 }

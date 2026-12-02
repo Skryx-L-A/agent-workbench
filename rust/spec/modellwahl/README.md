@@ -141,6 +141,11 @@ ab, etwa `%ProgramData%\agent-workbench\halter\modellwahl\S-1-5-21-1000-1000-100
 der Dienst-SID von `NT SERVICE\wb-halter`, die aus dem Namen folgt. Zuerst prüft der Leser die Ebene `%ProgramData%\agent-workbench`
 mit `winsys::eltern_oeffnen` (kein Reparse-Punkt, nicht umgelenkt, Besitzer Administratoren oder `SYSTEM`; `datei::windows_ebene`) und
 hält ihren Griff beim Lesen; eine Ablehnung ist „nicht geprüft“ (Entscheid des Orchestrators, 01.12.2026). alt: ohne Prüfung der Ebene.
+Fortschreibung 02.12.2026 (Entscheid des Orchestrators, 02.12.2026; Vertrag Windows-Einschluss, Nachtrag „Ort ohne Umgebung“):
+`winsys::programmdaten` liest den rohen Registrywert mit dem Laufwerk des Windows-Verzeichnisses und folgt `SystemDrive` nicht mehr.
+Ebene, Ordner und Datei müssen auf dem Volume des Windows-Verzeichnisses liegen; `winsys` prüft das am offenen Griff
+(`eltern_oeffnen`, `fremd_oeffnen`, `fremd_lesen`, Fehler `Volume`). Ein nicht bestimmbarer Ort und ein anderes Volume sind
+„nicht geprüft“ wie jede andere Ablehnung. alt: `%ProgramData%` aus `SHGetKnownFolderPath`, ohne Prüfung des Volumes.
 Ein Leser nimmt die Datei nur, wenn der Ordner `<SID>\` und dann
 die Datei je ohne Reparse-Punkt geöffnet werden, die richtige Art haben und am Griff die Prüfung der Leser bestehen: Besitzer die
 Dienst-SID, geschützte Liste ohne vererbten Eintrag, erlaubende Einträge nur für die Dienst-SID und die eigene SID, für die eigene SID
