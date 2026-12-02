@@ -51,7 +51,10 @@
 #                                       ~/.local/trash-snapshots/ (Bundle, Patch, tar;
 #                                       siehe snapshot_sichern), Zweig bleibt stehen.
 #   wb-worktree adopt <worker> [--commit]
-#                                       Arbeit in den Hauptbaum holen (Merge, siehe unten)
+#                                       Arbeit in den aktuellen Zweig des Hauptbaums holen
+#                                       (Merge, siehe unten). Steht der Hauptbaum auf main,
+#                                       development oder einem abgetrennten HEAD, bricht
+#                                       adopt ab, bevor es etwas aendert (Exit 1).
 #   wb-worktree diff <worker>           Was hat der Worker getan?
 #   wb-worktree list                    Alle Worktrees mit Zustand
 #   wb-worktree snapshots-raeumen [--loeschen] [--ort <dir>] [--repo <dir>]
@@ -760,7 +763,10 @@ cmd_remove() {
   if [ "$rc" -eq 3 ] && [ "$force" -eq 0 ]; then
     say "BEHALTEN — $MW_WT wird NICHT entfernt, es steht Arbeit darin."
     say "  ansehen:    wb-worktree diff $name"
-    say "  uebernehmen: wb-worktree adopt $name"
+    # Den Merge-Weg nur nennen, wo adopt ihn auch geht (nie auf main, development oder abgetrenntem HEAD).
+    if adopt_ziel "$MW_REPO" >/dev/null; then
+      say "  in den aktuellen Zweig des Hauptbaums mergen (nie main oder development): wb-worktree adopt $name"
+    fi
     say "  wegwerfen:  wb-worktree remove $name --force   (sichert vorher Bundle, Patch und Dateien unter ~/.local/trash-snapshots/)"
     return 3
   fi
@@ -824,6 +830,19 @@ cmd_remove() {
 # wird vorher auf dem Worker-Zweig gesichert, danach ist der Zweig der eine
 # Traeger. Cherry-Pick brauchte eine Commit-Auswahl, die niemand kennt, und
 # verdoppelt Commits.
+#
+# SPERRE (Vorfall 02.12.2026): adopt hat einen Worker-Zweig mit --no-commit in den
+# Hauptbaum gemergt, der auf main stand. In main und development kommt Code nur
+# ueber den geprueften Weg (Antrag, Probe, Gesamtlauf), nie ueber adopt. Deshalb
+# prueft adopt_ziel den Zweig des Hauptbaums VOR jeder Aenderung, auch vor dem
+# Sichern des Arbeitsstands im Worktree.
+adopt_ziel() { # adopt_ziel <repo> -> Zweigname; Exit 1 bei main, development oder abgetrenntem HEAD
+  local z
+  z="$(git -C "$1" symbolic-ref --quiet --short HEAD 2>/dev/null)" || return 1
+  case "$z" in main|development) return 1 ;; esac
+  printf '%s' "$z"
+}
+
 cmd_adopt() {
   local name="" docommit=0 a
   for a in "$@"; do
@@ -835,6 +854,16 @@ cmd_adopt() {
   done
   [ -n "$name" ] || { say "adopt braucht <worker>."; return 1; }
   load_meta "$name" || { say "kein Worktree fuer '$name' vermerkt."; return 1; }
+
+  local target
+  if ! target="$(adopt_ziel "$MW_REPO")"; then
+    local kopf
+    kopf="$(git -C "$MW_REPO" symbolic-ref --quiet --short HEAD 2>/dev/null || printf 'einem abgetrennten HEAD')"
+    say "ABGELEHNT — der Hauptbaum $MW_REPO steht auf $kopf. adopt merged nie nach main oder development und nie in einen abgetrennten HEAD."
+    say "  Es wurde nichts geaendert: kein Commit im Worktree, kein Merge, kein Zweig."
+    say "  Richtiger Weg: nach development nur ueber den Antrag (code-antrag-merge.sh), nach main nur ueber den Orchestrator (Probe und Gesamtlauf)."
+    return 1
+  fi
 
   if [ -d "$MW_WT" ] && [ -n "$(dirty_lines "$MW_WT")" ]; then
     # Erst sichern, dann uebernehmen: ein nicht committeter Stand kann sonst gar
@@ -849,8 +878,7 @@ cmd_adopt() {
     say "Arbeitsstand von '$name' auf $MW_BRANCH gesichert."
   fi
 
-  local target out rc
-  target="$(git -C "$MW_REPO" symbolic-ref --quiet --short HEAD 2>/dev/null || printf 'HEAD')"
+  local out rc
   if [ "$docommit" -eq 1 ]; then
     out="$(git -C "$MW_REPO" merge --no-ff -m "Merge worker $name ($MW_BRANCH)" "$MW_BRANCH" 2>&1)"; rc=$?
   else

@@ -5,13 +5,17 @@ codex, opencode, ...), nicht nur fuer Claude.
 
   wb-schlaf [-L <socket>] runde [--min <n>] [--trocken] [--gedrosselt <s>]
   wb-schlaf [-L <socket>] legen <pane> [--grund <text>]
-  wb-schlaf [-L <socket>] wecken <pane> [--warten <s>]
+  wb-schlaf [-L <socket>] wecken <pane> [--warten <s>] [--anlass <text>]
   wb-schlaf [-L <socket>] status
   wb-schlaf [-L <socket>] warte <pane>          (laeuft IM schlafenden Pane)
-  wb-schlaf [-L <socket>] hook <pane>           (tmux after-select-pane: wecken, falls
-                                                 er schlaeft; dann gedrosselte Runde)
+  wb-schlaf [-L <socket>] hook <pane>           (tmux after-select-pane: wecken, falls er
+                                                 schlaeft und ein Client ihn zeigen kann;
+                                                 dann gedrosselte Runde)
   wb-schlaf [-L <socket>] abschliessen <pane>   (nach dem Wecken ohne --warten, aus run-shell:
                                                  auf bereit warten, dann die Marke entfernen)
+  wb-schlaf [-L <socket>] nachschau <pane> <start> [<harness>]
+                                                (nach dem Wecken, aus run-shell: 300 s auf einen
+                                                 Anmeldefehler achten und ihn laut melden)
 
 ANLASS (decision 2026-09-25): "ein Grund warum so viel Speicher verbraucht wird sind
 die vielen Sitzungen ... Sessions, die laenger untaetig sind, aus dem Speicher laden
@@ -31,8 +35,11 @@ WIE (fuer jeden Harness gleich):
             @wb_schlaeft bleibt (neu gestempelt, dazu @wb_schlaf_weckt), bis der Harness
             bereit ist, hoechstens WECK_FRIST (110 s); danach ist die Marke in jedem Fall weg.
             Ausloeser: eine Taste im Pane, die Auswahl des Panes (tmux-Hook
-            after-select-pane, also auch ein Klick auf die Kachel in der Werkbank) und
-            jede Zustellung ueber die Werkbank (wb-inbox sende, pi-worker).
+            after-select-pane, also auch ein Klick auf die Kachel in der Werkbank; nur
+            wenn ein angehaengter Client den Pane zeigen kann) und jede Zustellung ueber
+            die Werkbank (wb-inbox sende, pi-worker). Der Anlass steht im Verlauf.
+            Ein Pane mit Konto wird nur mit Konto geweckt; ein Anmeldefehler nach dem
+            Wecken wird laut gemeldet (Verlauf, @wb_anmeldefehler, wb-inbox an @wb_spawner).
 
 WANN UNTAETIG (fuer jeden Harness gleich, alle Bedingungen zusammen):
   * sichtbarer Pane-Inhalt seit mindestens <min> Minuten unveraendert (beobachtet ueber
@@ -43,8 +50,10 @@ WANN UNTAETIG (fuer jeden Harness gleich, alle Bedingungen zusammen):
   * bei claude zusaetzlich: das Sitzungsregister (~/.claude/sessions) meldet "idle"
     seit mindestens <min> Minuten.
   Nie: der eigene Pane des Aufrufers, ein Pane im Kopiermodus, ein Pane mit
-  @wb_schlaf_nie, ein Pane ohne @wb_cmd. (Wer in einem Pane tippt oder liest und
-  scrollt, veraendert den Inhalt oder steht im Kopiermodus -- beides haelt wach.)
+  @wb_schlaf_nie, ein Pane ohne @wb_cmd, der aktuelle Pane eines angehaengten Clients,
+  ein Pane mit Konto, dessen Weckbefehl kein Konto traegt. (Wer in einem Pane tippt
+  oder liest und scrollt, veraendert den Inhalt oder steht im Kopiermodus -- beides
+  haelt wach.)
 
 <min> kommt aus der Einstellung schlafNachMinuten (Vorgabe 60, 0 schaltet ab). 60
 Minuten sind die Lebensdauer des Prompt-Caches: danach kostet das Fortsetzen keine
@@ -206,10 +215,85 @@ def inhalt_hash(pane):
     return hashlib.sha256(tmux("capture-pane", "-p", "-t", pane).encode("utf-8", "replace")).hexdigest()
 
 
+# WER SCHAUT HIN (task, 02.12.2026). Gemessen am 02.12. mit `tmux show-messages`: ein Skript ohne Client
+# ruft alle 15 bis 30 s `select-window -t =<sitzung>-view:workers-4` auf; der Hook after-select-window
+# (`wb-schlaf hook #{pane_id}` in ~/.tmux.conf) bekam dabei jedes Mal %203, einen Pane einer ganz anderen,
+# nicht angehaengten Sitzung. #{pane_id} ist dort nicht der Pane des gewaehlten Fensters, sondern der aktuelle
+# Pane der Sitzung, die tmux fuer einen Aufruf ohne Client nimmt. Jede Runde, die %203 legte, wurde so 0 bis
+# 48 s spaeter vom naechsten select-window aufgehoben (17 Paare in verlauf.log). Der Hook weckt deshalb nur
+# noch einen Pane, den ein angehaengter Client zeigen kann, und die Runde legt den Pane nicht, den ein Client
+# gerade als aktuellen Pane zeigt (den wuerde der Hook sofort wieder wecken).
+def clients():
+    """Angehaengte Clients: Liste (sitzung, aktueller Pane)."""
+    aus = []
+    for zeile in tmux("list-clients", "-F", "#{client_session}\t#{pane_id}").splitlines():
+        f = zeile.split("\t")
+        if len(f) == 2 and f[0]:
+            aus.append((f[0], f[1]))
+    return aus
+
+
+def angezeigt():
+    """Panes, die ein angehaengter Client gerade als aktuellen Pane zeigt."""
+    return {p for _s, p in clients() if p}
+
+
+def sichtbar(pane):
+    """Liegt der Pane in einer Sitzung (auch einer gruppierten), an der ein Client haengt?"""
+    for sitzung in {s for s, _p in clients()}:
+        if pane in tmux("list-panes", "-s", "-t", "=" + sitzung, "-F", "#{pane_id}").split():
+            return True
+    return False
+
+
+def einmal(pane, schluessel, text):
+    """Verlaufszeile nur, wenn sie fuer diesen Pane neu ist (gemerkt in @wb_schlaf_notiz): Hook und Runde laufen
+    alle paar Minuten und wuerden sonst dieselbe Zeile stapeln."""
+    if opt(pane, "@wb_schlaf_notiz") == schluessel:
+        return
+    setopt(pane, "@wb_schlaf_notiz", schluessel)
+    notiz(text)
+
+
+def elternname():
+    try:
+        r = subprocess.run(["ps", "-o", "comm=", "-p", str(os.getppid())], capture_output=True, text=True, timeout=5)
+        return os.path.basename(r.stdout.strip()) or "?"
+    except (OSError, subprocess.SubprocessError):
+        return "?"
+
+
+# DAS KONTO DES PANES (task, 02.12.2026). Ein Pane mit Konto -- @wb_konto (wb-konto start, wb-revive
+# --konto) oder WB_CLAUDE_KONTO in der Startzeile des Spawners (pi-worker, claude-worker, wb-code) -- wird nie ohne
+# Konto geweckt. Ohne Konto startet claude ueber die Anmeldung des Macs; am 02.12. endete so ein Worker (%164) mit
+# "API Error: 401 Invalid bearer token". Ist der Weckbefehl mit Konto nicht berechenbar, wird der Pane gar nicht erst
+# gelegt; beim Wecken eines schon schlafenden Panes ohne Konto im gespeicherten Befehl bleibt er liegen, laut.
+KONTO_IM_BEFEHL = re.compile(r"(?<![A-Za-z0-9_])WB_CLAUDE_KONTO=(gross|klein|auto)(?![A-Za-z0-9_])")
+
+
+def konto_fehlt(pane, befehl, warum=""):
+    """Grund, warum dieser Befehl den Pane ohne sein Konto starten wuerde -- oder ''."""
+    konto = opt(pane, "@wb_konto")
+    if konto in ("gross", "klein"):
+        m = KONTO_IM_BEFEHL.search(befehl)
+        if not m or m.group(1) == "auto" or "OHNE Konto" in warum:
+            return "@wb_konto=%s, der Weckbefehl traegt kein Konto" % konto
+        return ""
+    m = KONTO_IM_BEFEHL.search(opt(pane, "@wb_cmd"))
+    if m and not KONTO_IM_BEFEHL.search(befehl):
+        return "die Startzeile nennt WB_CLAUDE_KONTO=%s, der Weckbefehl nicht" % m.group(1)
+    return ""
+
+
 def aufweckbefehl(pane, claude_eintrag):
     # Das wb-revive NEBEN diesem Skript zuerst (Repo-Stand im Test), sonst das installierte.
+    # --modell-aus-start (task, 02.12.2026): der Weckbefehl nimmt das Modell der Startzeile des Spawners
+    # (@wb_cmd), nie das der letzten Anfrage im Protokoll. Gemessen am 02.12.: das Protokoll von %164 hatte ab 08:30Z
+    # einen Eintrag model_refusal_fallback, alle Anfragen danach liefen auf dem Ausweichmodell claude-opus-4-8,
+    # und das Wecken startete den Worker damit statt mit seinem Startmodell.
     nachbar = os.path.join(os.path.dirname(SELBST), "wb-revive")
-    args = [nachbar if os.access(nachbar, os.X_OK) else os.path.join(BIN, "wb-revive"), "--trocken"]
+    args = [nachbar if os.access(nachbar, os.X_OK) else os.path.join(BIN, "wb-revive"), "--trocken",
+            "--modell-aus-start"]
     if SOCKET:
         args += ["--tmux-socket", SOCKET]
     if claude_eintrag and claude_eintrag.get("sessionId"):
@@ -224,7 +308,7 @@ def aufweckbefehl(pane, claude_eintrag):
     return r.returncode, werte
 
 
-def pruefen(p, tab, reg, minuten, beob, jetzt, eigene):
+def pruefen(p, tab, reg, minuten, beob, jetzt, eigene, gezeigt=frozenset()):
     """Grund, warum der Pane NICHT schlafen darf -- oder None."""
     if p["dead"]:
         return "toter Pane"
@@ -236,6 +320,8 @@ def pruefen(p, tab, reg, minuten, beob, jetzt, eigene):
         return "Kopiermodus"
     if p["pid"] in eigene:
         return "eigener Pane"
+    if p["pane"] in gezeigt:
+        return "ein Client zeigt ihn als aktuellen Pane"
     if not opt(p["pane"], "@wb_cmd"):
         return "kein @wb_cmd"
     h = harness_prozess(tab, p["pid"])
@@ -286,11 +372,16 @@ def legen(pane, grund, reg=None):
     # Thread kommt ohne Unterhaltung zurueck -- schlafen legen hiesse sie beenden.
     if rc != 0 or not befehl or "OHNE Unterhaltung" in warum or "frischer Start" in warum:
         return False, "kein Fortsetzungsweg: %s" % (warum or "wb-revive rc=%d" % rc)
+    fehlt = konto_fehlt(pane, befehl, warum)
+    if fehlt:
+        einmal(pane, "ohne-konto " + fehlt, "nicht gelegt %s: Weckbefehl ohne Konto (%s)" % (pane, fehlt))
+        return False, "Weckbefehl ohne Konto: %s" % fehlt
     cwd = tmux("display", "-p", "-t", pane, "#{pane_current_path}").strip() or HOME
     setopt(pane, "@wb_schlaf_cmd", befehl)
     setopt(pane, "@wb_schlaf_cwd", cwd)
     setopt(pane, "@wb_schlaf_harness", w.get("harness", ""))
     setopt(pane, "@wb_schlaf_grund", grund)
+    unsetopt(pane, "@wb_anmeldefehler")
     setopt(pane, "@wb_schlaeft", str(int(time.time())))
     warte = "%s warte %s" % (shlex.quote(SELBST), shlex.quote(pane))
     if SOCKET:
@@ -302,6 +393,7 @@ def legen(pane, grund, reg=None):
         for n in ("@wb_schlaeft", "@wb_schlaf_cmd", "@wb_schlaf_cwd", "@wb_schlaf_harness", "@wb_schlaf_grund"):
             unsetopt(pane, n)
         return False, "respawn-pane: %s" % r.stderr.strip()
+    unsetopt(pane, "@wb_schlaf_notiz")
     notiz("gelegt %s (%s) -- %s" % (pane, w.get("harness") or "?", grund))
     return True, warum
 
@@ -325,6 +417,141 @@ def sperre(pane):
     return None
 
 
+# ANMELDEFEHLER NACH DEM WECKEN (task, 02.12.2026). Gemessen am 02.12.: %164 wurde um 17:17:19 geweckt,
+# die erste Anfrage um 17:18:25 endete mit "API Error: 401 ... Invalid bearer token"; der Worker stand danach
+# still, rund drei Stunden Arbeit gingen verloren, und niemand erfuhr davon. Ein Anmeldefehler kommt oft erst mit
+# der ersten Anfrage, also nach bereit(). Deshalb sucht bereit() ihn, und nach jedem Wecken schaut `nachschau`
+# NACHSCHAU_S lang weiter. Gemeldet wird laut: Verlaufszeile, Marke @wb_anmeldefehler am Pane und eine Nachricht
+# ueber wb-inbox an die startende Sitzung (@wb_spawner, von pi-worker beim Spawn gesetzt).
+ANMELDE_MUSTER = re.compile(r"API Error: 401|Invalid bearer token|Please run /login|authentication_error|"
+                            r"OAuth token has expired|Invalid API key")
+NACHSCHAU_S = 300
+
+
+def protokoll_pfad(pane):
+    """Gespraechsprotokoll der Claude-Sitzung in diesem Pane (Register: sessionId, cwd) oder ''."""
+    e = claude_register().get(pane) or {}
+    sid = str(e.get("sessionId") or "")
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", sid):
+        return ""
+    wurzel = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude"), "projects")
+    for c in (str(e.get("cwd") or ""), tmux("display", "-p", "-t", pane, "#{pane_current_path}").strip()):
+        for q in ({c, os.path.realpath(c)} if c else set()):
+            k = os.path.join(wurzel, re.sub(r"[^A-Za-z0-9-]", "-", q), sid + ".jsonl")
+            if os.path.isfile(k):
+                return k
+    return ""
+
+
+def protokoll_anmeldefehler(pane, seit):
+    """Ein API-Fehler mit Anmeldemuster im Protokoll, juenger als <seit> (Epoche) -- Muster oder ''."""
+    pfad = protokoll_pfad(pane)
+    if not pfad:
+        return ""
+    grenze = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(int(seit)))
+    try:
+        with open(pfad, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - (512 << 10)))
+            zeilen = f.read().split(b"\n")
+    except OSError:
+        return ""
+    for z in reversed(zeilen):
+        if b"isApiErrorMessage" not in z:
+            continue
+        try:
+            d = json.loads(z)
+        except ValueError:
+            continue
+        if not isinstance(d, dict) or not d.get("isApiErrorMessage") or str(d.get("timestamp") or "") < grenze:
+            continue
+        m = ANMELDE_MUSTER.search(json.dumps(d.get("message") or "", ensure_ascii=False))
+        if m:
+            return m.group(0)
+    return ""
+
+
+def bildschirm_anmeldefehler(text, vorher):
+    """Ein Anmeldemuster in den letzten 15 Zeilen des Panes, das in <vorher> (Stand beim Wecken) noch nicht stand.
+    Der Vergleich haelt eine fortgesetzte Unterhaltung heraus, die alte Fehlermeldungen wieder zeigt."""
+    unten = [z for z in text.splitlines() if z.strip()][-15:]
+    alt = vorher.splitlines()
+    for z in unten:
+        m = ANMELDE_MUSTER.search(z)
+        if m and z not in alt:
+            return m.group(0)
+    return ""
+
+
+def melde_anmeldefehler(pane, harness, was, start):
+    """Einmal je Wecken: Verlauf, Marke am Pane, Nachricht an die startende Sitzung."""
+    stempel = str(int(start))
+    if opt(pane, "@wb_anmeldefehler").split(" ", 1)[0] == stempel:
+        return
+    setopt(pane, "@wb_anmeldefehler", "%s %s %s" % (stempel, time.strftime("%d.%m. %H:%M:%S"), was))
+    ziel = opt(pane, "@wb_spawner")
+    name = opt(pane, "@wb_worker") or opt(pane, "@wb_role") or "?"
+    konto = opt(pane, "@wb_konto") or "-"
+    weiter = "keine startende Sitzung bekannt (@wb_spawner fehlt)"
+    if re.fullmatch(r"%\d+", ziel or "") and tmux("display", "-p", "-t", ziel, "#{pane_id}").strip() == ziel:
+        os.makedirs(STATE, exist_ok=True)
+        datei = os.path.join(STATE, "anmeldefehler-%s-%s.txt" % (pane.lstrip("%"), stempel))
+        with open(datei, "w", encoding="utf-8") as f:
+            f.write("wb-schlaf: %s (%s, Harness %s, Konto %s) wurde um %s geweckt und meldet einen Anmeldefehler "
+                    "(\"%s\"). Die Sitzung arbeitet so nicht weiter. Konto und Anmeldung pruefen, dann den Pane "
+                    "neu starten (wb-revive --force --yes %s, bei Bedarf mit --konto).\n"
+                    % (pane, name, harness or "?", konto, time.strftime("%H:%M:%S", time.localtime(int(start))),
+                       was, pane))
+        args = [os.path.join(BIN, "wb-inbox")] + (["-L", SOCKET] if SOCKET else []) + ["sende", ziel, datei]
+        try:
+            r = subprocess.run(args, capture_output=True, text=True, timeout=180)
+            weiter = ("gemeldet an %s" % ziel) if r.returncode == 0 else \
+                ("Meldung an %s gescheitert (wb-inbox Exit %d)" % (ziel, r.returncode))
+        except (OSError, subprocess.SubprocessError) as e:
+            weiter = "Meldung an %s gescheitert (%s)" % (ziel, type(e).__name__)
+    notiz("WARNUNG %s: Anmeldefehler nach dem Wecken (%s) -- %s" % (pane, was, weiter))
+    print("wb-schlaf: WARNUNG %s Anmeldefehler nach dem Wecken (%s) -- %s" % (pane, was, weiter), file=sys.stderr)
+
+
+def anmeldefehler(pane, harness, start, vorher, text):
+    """claude: nur das Protokoll (eine fortgesetzte Unterhaltung zeigt alte Fehler wieder auf dem Schirm).
+    Andere Harnesses: der Schirm, verglichen mit dem ersten Stand nach dem Wecken."""
+    if harness == "claude":
+        was = protokoll_anmeldefehler(pane, start)
+    else:
+        was = bildschirm_anmeldefehler(text, vorher) if vorher else ""
+    if was:
+        melde_anmeldefehler(pane, harness, was, start)
+    return was
+
+
+def nachschau(pane, start, harness=""):
+    """Nach dem Wecken NACHSCHAU_S lang auf einen Anmeldefehler achten; endet, sobald der Pane wieder schlaeft
+    oder verschwindet."""
+    try:
+        dauer = int(os.environ.get("WB_SCHLAF_NACHSCHAU_S", NACHSCHAU_S))
+    except ValueError:
+        dauer = NACHSCHAU_S
+    harness = harness or ("claude" if claude_register().get(pane) else "")
+    vorher = tmux("capture-pane", "-p", "-t", pane) or " "
+    while time.time() - start < dauer:
+        if not tmux("display", "-p", "-t", pane, "#{pane_id}").strip():
+            return 0
+        if opt(pane, "@wb_schlaeft") and not opt(pane, "@wb_schlaf_weckt"):
+            return 0
+        if anmeldefehler(pane, harness, start, vorher, tmux("capture-pane", "-p", "-t", pane)):
+            return 1
+        time.sleep(3)
+    return 0
+
+
+def nachschau_starten(pane, start, harness):
+    befehl = "%s nachschau %s %d %s" % (shlex.quote(SELBST), shlex.quote(pane), int(start), shlex.quote(harness or ""))
+    if SOCKET:
+        befehl = "WB_TMUX_SOCKET=%s %s" % (shlex.quote(SOCKET), befehl)
+    tmux("run-shell", "-b", befehl)
+
+
 def bereit(pane, harness, jetzt_start, frist):
     muster = ""
     if harness:
@@ -334,8 +561,13 @@ def bereit(pane, harness, jetzt_start, frist):
             muster = (json.loads(r.stdout) or {}).get("readyPattern") or ""
         except Exception:
             muster = ""
+    vorher = ""
     while time.time() - jetzt_start < frist:
         text = tmux("capture-pane", "-p", "-t", pane)
+        if anmeldefehler(pane, harness, jetzt_start, vorher, text):
+            return True   # der Harness laeuft, aber ohne Anmeldung: laut gemeldet, die Marke darf weg
+        if not vorher and text.strip():
+            vorher = text
         if muster and re.search(muster, text):
             if harness != "claude":
                 return True
@@ -350,28 +582,29 @@ def bereit(pane, harness, jetzt_start, frist):
 
 def mit_konto(pane, befehl):
     """Das Konto gehoert zum Pane (decision 2026-11-16): ein vor diesem Zug gespeicherter Weckbefehl kam aus @wb_cmd und
-    traegt kein Konto; der Pane startete dann ueber die Mac-Anmeldung. Ist @wb_konto gesetzt und fehlt es im Befehl,
-    rechnet wb-revive --trocken ihn mit der Kennung aus dem Befehl neu. Gelingt das nicht, bleibt der alte Befehl,
-    und es steht laut im Verlauf."""
-    konto = opt(pane, "@wb_konto")
-    if konto not in ("gross", "klein") or "WB_CLAUDE_KONTO=%s" % konto in befehl:
+    traegt kein Konto; der Pane startete dann ueber die Mac-Anmeldung. Fehlt das Konto im Befehl (konto_fehlt),
+    rechnet wb-revive --trocken ihn mit der Kennung aus dem Befehl neu. Gelingt das nicht, gibt es keinen
+    Weckbefehl (None): der Pane bleibt liegen, laut im Verlauf (task, 02.12.2026; bis dahin startete er
+    "OHNE Konto")."""
+    fehlt = konto_fehlt(pane, befehl)
+    if not fehlt:
         return befehl
     m = re.search(r"--resume(?:=|\s+)['\"]?([A-Za-z0-9._-]+)", befehl)
     if not m:
-        notiz("WARNUNG %s: @wb_konto=%s, aber der Weckbefehl nennt keine Kennung -- geweckt OHNE Konto" % (pane, konto))
-        return befehl
+        notiz("WARNUNG %s: %s und keine Kennung zum Neuberechnen -- NICHT geweckt" % (pane, fehlt))
+        return None
     rc, w = aufweckbefehl(pane, {"sessionId": m.group(1)})
     neu, warum = w.get("befehl", ""), w.get("grund", "")
-    if rc != 0 or not neu or "WB_CLAUDE_KONTO=" not in neu or "frischer Start" in warum or "OHNE Unterhaltung" in warum:
-        notiz("WARNUNG %s: Weckbefehl mit Konto %s nicht berechnet (%s) -- geweckt OHNE Konto"
-              % (pane, konto, warum or "wb-revive rc=%d" % rc))
-        return befehl
+    if rc != 0 or not neu or konto_fehlt(pane, neu, warum) or "frischer Start" in warum or "OHNE Unterhaltung" in warum:
+        notiz("WARNUNG %s: Weckbefehl mit Konto nicht berechnet (%s; %s) -- NICHT geweckt"
+              % (pane, fehlt, warum or "wb-revive rc=%d" % rc))
+        return None
     notiz("Weckbefehl %s neu berechnet: %s" % (pane, warum))
     return neu
 
 
 SCHLAF_OPTIONEN = ("@wb_schlaeft", "@wb_schlaf_cmd", "@wb_schlaf_cwd", "@wb_schlaf_harness",
-                   "@wb_schlaf_grund", "@wb_schlaf_weckt")
+                   "@wb_schlaf_grund", "@wb_schlaf_weckt", "@wb_schlaf_notiz", "@wb_schlaf_fehler")
 # MARKE ERST NACH bereit() (task, Entscheid des Orchestrators 02.12.2026). Bis dahin
 # entfernte wecken() @wb_schlaeft direkt nach respawn-pane. Bis der Harness bereit war (bis 120 s),
 # sah die Kontextwache einen Pane ohne Marke und ohne lesbaren Kontext und konnte BLIND zustellen.
@@ -388,7 +621,7 @@ def marke_entfernen(pane):
         unsetopt(pane, n)
 
 
-def wecken(pane, warten=0):
+def wecken(pane, warten=0, anlass=""):
     if not opt(pane, "@wb_schlaeft"):
         return True, "schlaeft nicht"
     s = sperre(pane)
@@ -420,6 +653,9 @@ def wecken(pane, warten=0):
             if not befehl:
                 return False, "kein gespeicherter Befehl"
             befehl = mit_konto(pane, befehl)
+            if befehl is None:
+                setopt(pane, "@wb_schlaf_fehler", "kein Weckbefehl mit Konto (verlauf.log)")
+                return False, "NICHT geweckt: kein Weckbefehl mit dem Konto des Panes (Grund in %s)" % VERLAUF
             start = time.time()
             alt_schlaeft = opt(pane, "@wb_schlaeft")
             setopt(pane, "@wb_schlaf_weckt", str(int(start)))
@@ -431,7 +667,9 @@ def wecken(pane, warten=0):
                 unsetopt(pane, "@wb_schlaf_weckt")
                 setopt(pane, "@wb_schlaeft", alt_schlaeft)
                 return False, "respawn-pane: %s" % r.stderr.strip()
-            notiz("geweckt %s (%s)" % (pane, harness or "?"))
+            # Der Anlass steht mit im Verlauf (task): bis dahin sagte keine Zeile, wer weckte, und die
+            # Ursache des Sofortweckens liess sich nur ueber das Befehlslog von tmux finden.
+            notiz("geweckt %s (%s) -- %s" % (pane, harness or "?", anlass or "Aufruf aus %s" % elternname()))
     finally:
         try:
             os.rmdir(s)
@@ -474,6 +712,7 @@ def abschliessen(pane, warten=0, harness=None, start=None):
         # Inzwischen hat jemand anders die Marke entfernt oder den Pane neu gelegt: nichts anfassen.
         return ist_bereit or warten <= 0, "geweckt" if ist_bereit else "geweckt, Marke anderweitig abgeschlossen"
     marke_entfernen(pane)
+    nachschau_starten(pane, start, harness)
     if not ist_bereit:
         notiz("WARNUNG %s: nach %d s nicht bereit -- Schlafmarke trotzdem entfernt" % (pane, frist))
         print("wb-schlaf: WARNUNG %s nach %d s nicht bereit -- Schlafmarke trotzdem entfernt" % (pane, frist),
@@ -511,8 +750,9 @@ def runde(minuten, trocken, gedrosselt):
     with open(BEOBACHTUNG + ".tmp", "w", encoding="utf-8") as f:
         json.dump(beob, f)
     os.replace(BEOBACHTUNG + ".tmp", BEOBACHTUNG)
+    gezeigt = angezeigt()
     for p in liste:
-        grund = pruefen(p, tab, reg, minuten, beob, jetzt, eigene)
+        grund = pruefen(p, tab, reg, minuten, beob, jetzt, eigene, gezeigt)
         if grund:
             if trocken:
                 print("%-6s bleibt  %s" % (p["pane"], grund))
@@ -537,6 +777,22 @@ def warte(pane):
     sys.stdout.write("Eine Taste druecken oder den Pane anklicken weckt sie; die Unterhaltung\n")
     sys.stdout.write("geht dort weiter, wo sie stand.\n")
     sys.stdout.flush()
+    # Wecken im tmux-Server, nicht in diesem Prozess: respawn-pane -k beendet genau ihn. Scheitert das Wecken (etwa
+    # ohne Weckbefehl mit Konto, task), bleibt der Warter stehen, nennt den Grund und wartet auf die
+    # naechste Taste; bis dahin endete er nach 60 s, und der Pane starb.
+    befehl = "%s wecken %s --anlass Taste" % (shlex.quote(SELBST), shlex.quote(pane))
+    if SOCKET:
+        befehl = "WB_TMUX_SOCKET=%s %s" % (shlex.quote(SOCKET), befehl)
+    while True:
+        taste()
+        tmux("run-shell", "-b", befehl)
+        time.sleep(60)
+        fehler = opt(pane, "@wb_schlaf_fehler") or "Grund unbekannt"
+        sys.stdout.write("\nWecken gescheitert: %s. Eine Taste versucht es erneut.\n" % fehler)
+        sys.stdout.flush()
+
+
+def taste():
     try:
         import termios
         import tty
@@ -549,12 +805,6 @@ def warte(pane):
             termios.tcsetattr(fd, termios.TCSADRAIN, alt)
     except Exception:
         sys.stdin.read(1)
-    # Wecken im tmux-Server, nicht in diesem Prozess: respawn-pane -k beendet genau ihn.
-    befehl = "%s wecken %s" % (shlex.quote(SELBST), shlex.quote(pane))
-    if SOCKET:
-        befehl = "WB_TMUX_SOCKET=%s %s" % (shlex.quote(SOCKET), befehl)
-    tmux("run-shell", "-b", befehl)
-    time.sleep(60)
 
 
 def status():
@@ -650,19 +900,28 @@ def main(argv):
         if sperre:
             print("wb-schlaf: VERWEIGERT -- %s. Ein SuperOrchestrator steuert nur zugeordnete Sitzungen."
                   % sperre, file=sys.stderr); return 3
-        ok, warum = wecken(rest[0], warten)
+        anlass = rest[rest.index("--anlass") + 1] if "--anlass" in rest[:-1] else ""
+        ok, warum = wecken(rest[0], warten, anlass)
         print("wb-schlaf: %s %s" % (rest[0], warum))
         return 0 if ok else 1
     if cmd == "abschliessen" and rest:
         ok, warum = abschliessen(rest[0])
         return 0 if ok else 1
+    if cmd == "nachschau" and len(rest) >= 2:
+        return nachschau(rest[0], int(rest[1]), rest[2] if len(rest) > 2 else "")
     if cmd == "warte" and rest:
         warte(rest[0]); return 0
     if cmd == "status":
         status(); return 0
     if cmd == "hook" and rest:
-        if opt(rest[0], "@wb_schlaeft"):
-            wecken(rest[0])
+        # Nur ein Pane, den ein angehaengter Client zeigen kann, wird ueber den Hook geweckt (siehe WER SCHAUT HIN).
+        schlaeft = opt(rest[0], "@wb_schlaeft")
+        if schlaeft:
+            if sichtbar(rest[0]):
+                wecken(rest[0], 0, "Auswahl (Hook, ein Client zeigt den Pane)")
+            else:
+                einmal(rest[0], "hook " + schlaeft, "Hook nennt %s, aber kein angehaengter Client zeigt ihn -- "
+                       "nicht geweckt" % rest[0])
         return runde(einstellung_min(), False, 600)
     print(__doc__.split("\n\n")[0], file=sys.stderr)
     return 2

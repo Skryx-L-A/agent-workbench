@@ -86,6 +86,11 @@
 # Kennung fort, kommen --model und --effort der startenden Zeile aus der letzten Anfrage dieser
 # Unterhaltung (Gespraechsprotokoll), nicht aus @wb_cmd; --model/--effort als Schalter schlagen das
 # Protokoll. Einzelheiten am Block "MODELL UND EFFORT DER UNTERHALTUNG".
+# --modell-aus-start (task, 02.12.2026, fuer wb-schlaf): das Modell bleibt das der Startzeile (@wb_cmd des
+# Spawners); das Modell der letzten Anfrage im Protokoll wird nicht uebernommen, die Denkstufe weiter schon.
+# Kein Ausweichmodell (task, 02.12.2026): auch ohne Schalter wird ein Ausweichmodell nach einem
+# Protokolleintrag model_refusal_fallback nie Startmodell; es gilt @wb_cmd, ohne dessen --model das letzte Modell vor
+# dem ersten Ausweich-Eintrag. Einzelheiten am Block "KEIN AUSWEICHMODELL ALS STARTMODELL".
 # Exit:  0 respawned   3 pane still alive, nothing done   2 usage/unknown pane
 #        4 eine andere Wiederbelebung dieses Panes laeuft gerade
 #        5 --konto: Startzeile ohne bekannte Kontoform, nichts neu gestartet
@@ -100,6 +105,7 @@ switch_model=""
 switch_effort=""
 tmux_socket=""
 trocken=0
+modell_aus_start=0
 bind_only=0
 resume_override=""
 konto=""
@@ -111,6 +117,7 @@ while [ $# -gt 0 ]; do
     --effort)  [ $# -ge 2 ] || { echo "wb-revive: --effort braucht einen Wert" >&2; exit 2; }; switch_effort="$2"; shift ;;
     --tmux-socket) [ $# -ge 2 ] || { echo "wb-revive: --tmux-socket braucht einen Wert" >&2; exit 2; }; tmux_socket="$2"; shift ;;
     --trocken) trocken=1 ;;
+    --modell-aus-start) modell_aus_start=1 ;;
     --bind-only) bind_only=1 ;;
     --resume-id) [ $# -ge 2 ] || { echo "wb-revive: --resume-id braucht einen Wert" >&2; exit 2; }; resume_override="$2"; shift ;;
     --konto)   [ $# -ge 2 ] || { echo "wb-revive: --konto braucht einen Wert" >&2; exit 2; }
@@ -250,6 +257,7 @@ pane_harness() {   # <startbefehl> [<pane>] -> harness-id oder leer
 }
 
 cmd=$(tmux show-options -pqv -t "$pane" @wb_cmd 2>/dev/null || true)
+cmd_aus_wbcmd=0; [[ -n "$cmd" ]] && cmd_aus_wbcmd=1   # Quelle des Startmodells (KEIN AUSWEICHMODELL, unten)
 if [[ -z "$cmd" ]]; then
   cmd=$(tmux display-message -p -t "$pane" '#{pane_start_command}')
   # tmux (3.7c) gibt #{pane_start_command} in seiner eigenen Argument-Form aus: ein Pane,
@@ -1264,9 +1272,9 @@ for p in pfade:
         k = os.path.join(wurzel, re.sub(r"[^A-Za-z0-9-]", "-", q), kennung + ".jsonl")
         if datei is None and os.path.isfile(k):
             datei = k
-def rueckwaerts(f, block=1 << 20):
+def rueckwaerts(f, ende=None, block=1 << 20):   # Zeilen von hinten, ab Dateiende oder vor Byte <ende>
     f.seek(0, os.SEEK_END)
-    pos, rest = f.tell(), b""
+    pos, rest = (f.tell() if ende is None else ende), b""
     while pos > 0:
         n = min(block, pos)
         pos -= n
@@ -1278,31 +1286,87 @@ def rueckwaerts(f, block=1 << 20):
     yield rest
 MODELL = re.compile(r"claude-[A-Za-z0-9._-]{1,80}")
 STUFEN = ("low", "medium", "high", "xhigh", "max")
-modell = effort = ""
+def anfrage(z):   # -> (modell, effort) einer repl_main_thread-Anfrage oder None
+    if b'"api-request"' not in z or b"repl_main_thread" not in z:
+        return None
+    try:
+        d = json.loads(z)
+    except ValueError:
+        return None
+    if not isinstance(d, dict) or d.get("type") != "api-request" or d.get("querySource") != "repl_main_thread":
+        return None
+    pr = d.get("params") if isinstance(d.get("params"), dict) else {}
+    m = pr.get("model")
+    if m == "<synthetic>":
+        return None
+    oc = pr.get("output_config") if isinstance(pr.get("output_config"), dict) else {}
+    e = oc.get("effort")
+    return (m if isinstance(m, str) and MODELL.fullmatch(m) else ""), (e if e in STUFEN else "")
+def ausweich(f):
+    # KEIN AUSWEICHMODELL (task, 02.12.2026): Stelle des ERSTEN Eintrags model_refusal_fallback,
+    # die genannten Ausweichmodelle (fallbackModel aller Eintraege) und das Modell davor (letzte Anfrage vor dem
+    # ersten Eintrag, sonst originalModel). mmap.find statt json je Zeile: die Datei wird mehrere 100 MB gross.
+    import mmap
+    try:
+        mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+    except (ValueError, OSError):
+        return None
+    try:
+        erst, pos, ziele, original = -1, 0, set(), ""
+        while True:
+            i = mm.find(b"model_refusal_fallback", pos)
+            if i < 0:
+                break
+            a = mm.rfind(b"\n", 0, i) + 1
+            b = mm.find(b"\n", i)
+            b = len(mm) if b < 0 else b
+            pos = b
+            try:
+                d = json.loads(mm[a:b])
+            except ValueError:
+                continue
+            if not isinstance(d, dict) or d.get("subtype") != "model_refusal_fallback":
+                continue
+            if erst < 0:
+                erst = a
+                o = d.get("originalModel")
+                original = o if isinstance(o, str) and MODELL.fullmatch(o) else ""
+            z = d.get("fallbackModel")
+            if isinstance(z, str) and MODELL.fullmatch(z):
+                ziele.add(z)
+    finally:
+        mm.close()
+    if erst < 0:
+        return None
+    vor = ""
+    for z in rueckwaerts(f, erst):
+        a = anfrage(z)
+        if a and a[0]:
+            vor = a[0]
+            break
+    return ziele, vor or original
+modell = effort = ausw = vor = ""
 if datei:
     try:
         with open(datei, "rb") as f:
             for z in rueckwaerts(f):
-                if b'"api-request"' not in z or b"repl_main_thread" not in z:
+                a = anfrage(z)
+                if a is None:
                     continue
-                try:
-                    d = json.loads(z)
-                except ValueError:
-                    continue
-                if not isinstance(d, dict) or d.get("type") != "api-request" or d.get("querySource") != "repl_main_thread":
-                    continue
-                pr = d.get("params") if isinstance(d.get("params"), dict) else {}
-                m = pr.get("model")
-                if m == "<synthetic>":
-                    continue
-                oc = pr.get("output_config") if isinstance(pr.get("output_config"), dict) else {}
-                e = oc.get("effort")
-                modell = m if isinstance(m, str) and MODELL.fullmatch(m) else ""
-                effort = e if e in STUFEN else ""
+                modell, effort = a
                 break
+            if modell:
+                aw = ausweich(f)
+                if aw:
+                    ziele, vor = aw
+                    # Ausweichmodell: ein genanntes fallbackModel; fehlt die Angabe, jedes Modell nach dem ersten
+                    # Eintrag, das nicht das Modell davor ist. Nennen die Eintraege ein fallbackModel, bleibt ein
+                    # spaeter mit /model gewaehltes drittes Modell das Protokollmodell.
+                    if modell in ziele or (not ziele and vor and modell != vor):
+                        ausw = modell
     except OSError:
         pass
-print(modell + "|" + effort)
+print(modell + "|" + effort + "|" + ausw + "|" + vor)
 PYP
   # lies <zeile> -> "modell|effort" der Startzeile; setze <zeile> <modell> <effort> -> neue Zeile (Exit 1:
   # kein --model und kein Programm in der Zeile). printf-%q-Zeilen wie im Modellschalter oben (py_um).
@@ -1412,7 +1476,8 @@ PYM
     "$(tmux display -p -t "$pane" '#{pane_start_path}' 2>/dev/null || true)" \
     "$(tmux display -p -t "$pane" '#{pane_current_path}' 2>/dev/null || true)" 2>/dev/null || true)"
   p_model=""; p_effort=""; a_model=""; a_effort=""; j_model=""; j_effort=""; n_model=""; n_effort=""
-  IFS='|' read -r p_model p_effort <<<"$proto" || true
+  p_ausweich=""; p_vor=""
+  IFS='|' read -r p_model p_effort p_ausweich p_vor <<<"$proto" || true
   IFS='|' read -r a_model a_effort <<<"$(/usr/bin/python3 -I -c "$py_me" lies "$cmd_vor_schalter" 2>/dev/null || true)" || true
   IFS='|' read -r j_model j_effort <<<"$(/usr/bin/python3 -I -c "$py_me" lies "$newcmd" 2>/dev/null || true)" || true
   z_model=""; z_effort=""; q_model="Startzeile"; q_effort="Startzeile"; m_hinweis=""
@@ -1420,7 +1485,37 @@ PYM
     q_model="Schalter"
     [[ -n "$switch_effort" ]] && q_effort="Schalter"
   else
-    [[ -n "$p_model" ]] && { z_model="$p_model"; q_model="Protokoll"; }
+    # DER WECKBEFEHL NIMMT DAS STARTMODELL (task, 02.12.2026). Gemessen am 02.12.: im Protokoll von %164
+    # stand ab 08:30:58Z ein Eintrag model_refusal_fallback, danach liefen alle Anfragen auf dem Ausweichmodell
+    # claude-opus-4-8, und das Wecken startete den Worker damit statt mit seinem Startmodell claude-opus-5-5.
+    # KEIN AUSWEICHMODELL ALS STARTMODELL (task, Entscheid des Orchestrators 02.12.2026): dieselbe
+    # Regel als Vorgabe fuer jeden Aufrufer (wb-autorevive, wb-konto wechsel, prefix + R, wb-schlaf). Ist das Modell
+    # der letzten Anfrage ein Ausweichmodell (py_proto: p_ausweich), gilt:
+    #   1. @wb_cmd mit --model: dieses Startmodell bleibt.
+    #   2. sonst (kein @wb_cmd, oder @wb_cmd ohne --model): das letzte Modell VOR dem ersten model_refusal_fallback
+    #      (p_vor), nie eines danach. Ohne @wb_cmd ist die Startzeile #{pane_start_command}: die Zeile des letzten
+    #      respawn-pane, nicht die des Spawners. Sie kann ein Modell tragen, das ein frueherer Neustart aus dem
+    #      Protokoll eingesetzt hat, also auch das Ausweichmodell. Das Modell vor dem ersten Ausweich-Eintrag ist
+    #      dagegen per Definition keines und war das Modell, auf dem die Unterhaltung lief.
+    #   3. Fehlt auch p_vor, bleibt die Startzeile.
+    # Die Denkstufe kommt weiter aus dem Protokoll. --modell-aus-start bleibt als Schalter (wb-schlaf): er nimmt das
+    # Startmodell auch ohne Ausweichprotokoll; im Ausweichfall laeuft er durch denselben Zweig.
+    if [[ -n "$p_ausweich" ]]; then
+      if [[ "$cmd_aus_wbcmd" -eq 1 && -n "$a_model" ]]; then
+        m_hinweis=" (Protokollmodell ${p_ausweich} ist ein Ausweichmodell nach model_refusal_fallback, nicht uebernommen; Startmodell aus @wb_cmd)"
+      elif [[ -n "$p_vor" ]]; then
+        z_model="$p_vor"; q_model="Protokoll vor model_refusal_fallback"
+        m_hinweis=" (Protokollmodell ${p_ausweich} ist ein Ausweichmodell, nicht uebernommen)"
+      else
+        m_hinweis=" (Protokollmodell ${p_ausweich} ist ein Ausweichmodell, nicht uebernommen; kein Modell davor, Startzeile bleibt)"
+      fi
+    elif [[ -n "$p_model" && "$modell_aus_start" -eq 1 ]]; then
+      if [[ "${p_model}" != "${a_model%\[1m\]}" ]]; then
+        m_hinweis=" (Protokollmodell ${p_model} nicht uebernommen: --modell-aus-start)"
+      fi
+    elif [[ -n "$p_model" ]]; then
+      z_model="$p_model"; q_model="Protokoll"
+    fi
     if [[ -n "$switch_effort" ]]; then
       case "$switch_effort" in
         low|medium|high|xhigh|max) z_effort="$switch_effort"; q_effort="Schalter" ;;
