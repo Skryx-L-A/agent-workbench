@@ -12,7 +12,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use plattform::kern::{
-    ANGEHALTEN_WARTEN, Eintrag, Hoerer, JOB_GRENZEN, JOB_VERBOTEN, Kern, Prozessdaten,
+    ANGEHALTEN_WARTEN, Eintrag, Hoerer, JOB_GRENZEN, JOB_VERBOTEN, Kennzahlen, Kern, Prozessdaten,
     RECHTE_AGENT, RECHTE_AUFRUFER, RECHTE_PEER, RECHTE_VERBOTEN, System, Token, ZUSTAND_WARTEN,
 };
 use plattform::steuerpipe::{Aufrufer, Bediener};
@@ -102,6 +102,14 @@ struct Probe {
     lader: Lader,
     /// Reads of `PEB.Ldr`.
     lader_lesen: Mutex<usize>,
+    /// The process cycles the agent has run (`QueryProcessCycleTime`); only for the protocol line.
+    zyklen: Mutex<u64>,
+    /// The six I/O counters of the agent (`GetProcessIoCounters`); all 0 by default (fresh).
+    io: Mutex<[u64; 6]>,
+    /// The counter query fails (fail closed): [`System::kennzahlen`] gives `io: None`.
+    io_fehler: bool,
+    /// The lines of a stage-12 rejection: (measured values, distance, switches).
+    protokoll: Mutex<Vec<(Kennzahlen, u64, u32)>>,
 }
 
 /// A job of the dummy: its key and the agent in it.
@@ -199,6 +207,20 @@ impl System for Probe {
         })
     }
 
+    fn kennzahlen(&self, _griff: &u32) -> Kennzahlen {
+        Kennzahlen {
+            io: (!self.io_fehler).then(|| *self.io.lock().expect("io")),
+            zyklen: Some(*self.zyklen.lock().expect("zyklen")),
+        }
+    }
+
+    fn protokoll_stufe12(&self, kennzahlen: &Kennzahlen, abstand: u64, wechsel: u32) {
+        self.protokoll
+            .lock()
+            .expect("protokoll")
+            .push((*kennzahlen, abstand, wechsel));
+    }
+
     fn faehigkeit_sid(&self, name: &str) -> Option<String> {
         if name == plattform::kern::FAEHIGKEIT {
             return Some(FAEHIG.to_owned());
@@ -274,6 +296,9 @@ fn eintrag(pid: u32, eltern: u32, start: u64, angehalten: bool) -> Eintrag {
         pid,
         eltern,
         start,
+        // the one thread of a real suspended agent starts with the process (difference 0): fresh by default
+        faden_start: start,
+        wechsel: 1,
         angehalten,
         vor_dem_ersten_lauf: false,
     }
@@ -1676,5 +1701,81 @@ fn eltern_nach_dem_aufrufer_gestartet() {
     assert_eq!(
         frage(&k, &wer(ICH), &start("s-1", AGENT, "50101,50102")),
         Antwort::Fehler(Code::PortFremd)
+    );
+}
+
+/// Stage 12 freshness (decision of the orchestrator, 02.12.2026, G5 OPEN 2): the agent whose one thread was made long after the process
+/// but whose six I/O counters are 0 is not refused for it (the distance is no threshold any more).
+#[test]
+fn stufe12_nimmt_den_spaeten_faden_ohne_io() {
+    let w = mit_liste(welt(), AGENT, |e| e.faden_start = e.start + 50_000);
+    let k = kern(w);
+    neu(&k, ICH);
+    assert_eq!(
+        frage(&k, &wer(ICH), &start("s-1", AGENT, "50101,50102")),
+        Antwort::Ok
+    );
+    assert!(k.system().protokoll.lock().expect("protokoll").is_empty());
+}
+
+/// Stage 12: the agent with an I/O counter above 0 (a forger that ran the loader) is refused, and the measured values go to the
+/// protocol line.
+#[test]
+fn stufe12_weist_die_io_ab() {
+    let w = mit_liste(welt(), AGENT, |e| e.faden_start = e.start + 50_000);
+    let k = kern(w);
+    *k.system().io.lock().expect("io") = [15, 0, 3, 40_960, 0, 200];
+    *k.system().zyklen.lock().expect("zyklen") = 8_500_000;
+    neu(&k, ICH);
+    assert_eq!(
+        frage(&k, &wer(ICH), &start("s-1", AGENT, "50101,50102")),
+        Antwort::Fehler(Code::ProzessFalsch)
+    );
+    assert_eq!(
+        *k.system().protokoll.lock().expect("protokoll"),
+        [(
+            Kennzahlen {
+                io: Some([15, 0, 3, 40_960, 0, 200]),
+                zyklen: Some(8_500_000),
+            },
+            50_000,
+            1
+        )]
+    );
+}
+
+/// Stage 12: many cycles alone are no rejection any more (no threshold); the counters decide.
+#[test]
+fn stufe12_nimmt_hohe_zyklen_ohne_io() {
+    let k = kern(welt());
+    *k.system().zyklen.lock().expect("zyklen") = 8_500_000;
+    neu(&k, ICH);
+    assert_eq!(
+        frage(&k, &wer(ICH), &start("s-1", AGENT, "50101,50102")),
+        Antwort::Ok
+    );
+}
+
+/// Stage 12: a failed counter query is fail closed (`dienst.prozess_falsch`); the protocol line carries the other values.
+#[test]
+fn stufe12_io_fehler_ist_fail_closed() {
+    let mut w = welt();
+    w.io_fehler = true;
+    let k = kern(w);
+    neu(&k, ICH);
+    assert_eq!(
+        frage(&k, &wer(ICH), &start("s-1", AGENT, "50101,50102")),
+        Antwort::Fehler(Code::ProzessFalsch)
+    );
+    assert_eq!(
+        *k.system().protokoll.lock().expect("protokoll"),
+        [(
+            Kennzahlen {
+                io: None,
+                zyklen: Some(0),
+            },
+            0,
+            1
+        )]
     );
 }

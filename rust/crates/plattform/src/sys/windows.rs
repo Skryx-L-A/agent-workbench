@@ -61,6 +61,8 @@ unsafe extern "system" {
     fn WaitForMultipleObjects(anzahl: u32, griffe: *const Handle, alle: i32, ms: u32) -> u32;
     fn GetCurrentProcess() -> Handle;
     fn LocalFree(speicher: *mut c_void) -> *mut c_void;
+    fn QueryProcessCycleTime(prozess: Handle, zyklen: *mut u64) -> i32;
+    fn GetProcessIoCounters(prozess: Handle, zaehler: *mut [u64; 6]) -> i32;
 }
 
 /// `NO_ERROR`.
@@ -870,6 +872,30 @@ impl System for WinSystem {
         (ok != 0 && gelesen == size_of::<u64>()).then_some(ldr == 0)
     }
 
+    fn kennzahlen(&self, griff: &OwnedHandle) -> kern::Kennzahlen {
+        // IO_COUNTERS: six `u64` in the order read, write, other operations, then read, write, other bytes
+        let mut io = [0_u64; 6];
+        // SAFETY: a valid process handle with `PROCESS_QUERY_LIMITED_INFORMATION` ([`RECHTE_AGENT`]); writes one `IO_COUNTERS`
+        // (six `u64`, 48 bytes) into a field of the stack.
+        let ok_io = unsafe { GetProcessIoCounters(griff.as_raw_handle(), &raw mut io) };
+        let mut zyklen = 0_u64;
+        // SAFETY: a valid process handle with `PROCESS_QUERY_LIMITED_INFORMATION` ([`RECHTE_AGENT`]); writes one `u64`.
+        let ok_z = unsafe { QueryProcessCycleTime(griff.as_raw_handle(), &raw mut zyklen) };
+        kern::Kennzahlen {
+            io: (ok_io != 0).then_some(io),
+            zyklen: (ok_z != 0).then_some(zyklen),
+        }
+    }
+
+    fn protokoll_stufe12(&self, kennzahlen: &kern::Kennzahlen, abstand: u64, wechsel: u32) {
+        use io::Write as _;
+        // the measured values only, no contents (decision of the orchestrator, 02.12.2026): into the Application event log
+        // (source wb-plattform), and additionally on stderr. A failed write changes no decision (fail closed already decided).
+        let zeile = kern::stufe12_zeile(kennzahlen, abstand, wechsel);
+        let _ = dienstrahmen::sys::protokoll_ereignis(&zeile);
+        let _ = writeln!(io::stderr(), "{zeile}");
+    }
+
     fn faehigkeit_sid(&self, name: &str) -> Option<String> {
         faehigkeit_von(name)
     }
@@ -1638,6 +1664,34 @@ mod vm_tests {
         fn DeleteProcThreadAttributeList(liste: *mut c_void);
     }
 
+    // the thread calls of the forger roles of G5 OPEN 2 (test code only, decision of the orchestrator, 02.12.2026)
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreateThread(
+            sa: *const c_void,
+            stapel: usize,
+            start: unsafe extern "system" fn(*mut c_void) -> u32,
+            wert: *mut c_void,
+            flags: u32,
+            id: *mut u32,
+        ) -> Handle;
+        fn CreateRemoteThread(
+            prozess: Handle,
+            sa: *const c_void,
+            stapel: usize,
+            start: *const c_void,
+            wert: *mut c_void,
+            flags: u32,
+            id: *mut u32,
+        ) -> Handle;
+        fn SuspendThread(faden: Handle) -> u32;
+        fn TerminateThread(faden: Handle, code: u32) -> i32;
+        fn OpenThread(zugriff: u32, erben: i32, id: u32) -> Handle;
+        fn GetCurrentThread() -> Handle;
+        fn GetModuleHandleW(name: *const u16) -> Handle;
+        fn TerminateProcess(prozess: Handle, code: u32) -> i32;
+    }
+
     #[link(name = "ntdll")]
     unsafe extern "system" {
         fn NtQueryInformationProcess(
@@ -2008,6 +2062,19 @@ mod vm_tests {
     /// `{"ok":true}`, then [`lesen_entziehen`]; decision of the orchestrator, 01.12.2026), and
     /// its token gives the service `TOKEN_QUERY`. Returns the process and its pid.
     fn agent_8a(rolle: &str, name: &str, sitzung: &str) -> (OwnedHandle, u32) {
+        let (prozess, faden, pid) = agent_8a_mit(rolle, name, sitzung, ANGEHALTEN | ERWEITERT);
+        drop(faden);
+        (prozess, pid)
+    }
+
+    /// [`agent_8a`] with the creation flags `flags` (the forgers of G5 OPEN 2 start the agent without `CREATE_SUSPENDED`); returns
+    /// the process, its first thread and its pid.
+    fn agent_8a_mit(
+        rolle: &str,
+        name: &str,
+        sitzung: &str,
+        flags: u32,
+    ) -> (OwnedHandle, OwnedHandle, u32) {
         let nutzer = eigene_sid().expect("own SID");
         let dienst = dienst_sid();
         let dienst_text = sid_text(dienst.as_ptr().cast()).expect("SID");
@@ -2099,7 +2166,7 @@ mod vm_tests {
                 (&raw const sa).cast(),
                 std::ptr::null(),
                 0,
-                ANGEHALTEN | ERWEITERT,
+                flags,
                 std::ptr::null(),
                 std::ptr::null(),
                 (&raw const start).cast(),
@@ -2114,9 +2181,9 @@ mod vm_tests {
         }
         assert!(ok != 0, "CreateProcessW: {fehler}");
         let prozess = besitzen(info.prozess).expect("process");
-        drop(besitzen(info.faden));
+        let faden = besitzen(info.faden).expect("thread");
         token_freigeben(&prozess, &dienst);
-        (prozess, info.pid)
+        (prozess, faden, info.pid)
     }
 
     /// Adds `TOKEN_QUERY` for the service to the access list of the token of `prozess` (step 8a, as the starter does).
@@ -2738,16 +2805,32 @@ mod vm_tests {
         let port = std::env::var(PORT).unwrap_or_default();
         let name = projekt_name(&eigene_sid().expect("own SID"), &ordner()).expect("name");
         let mut ok = 0;
+        // G5 OPEN 2, proof (c) on the real path: the six I/O counters of the agent after step 8a (process made, rights of process
+        // and token changed) and after the answer of the service (it read PEB.Ldr) and the withdrawal of PROCESS_VM_READ
+        let (mut io_nach_8a, mut io_nach_start, mut io_max) = (0_u32, 0_u32, [0_u64; 6]);
         schreiben("w2", &format!("w2 vorher {:?}", dienst_zahlen()));
         for i in 0..100 {
             let sitzung = format!("w2-{i}");
             let (agent, pid) = agent_8a("nichts", &name, &sitzung);
+            let io1 = io_zaehler(&agent);
+            if io1 != Some([0; 6]) {
+                io_nach_8a += 1;
+            }
             let (a, _) = anfrage(&format!(
                 r#"{{"op":"lauf_start","ordner":"{}","sitzung":"{sitzung}","pid":{pid},"ports":[{port}]}}"#,
                 ordner()
             ));
             if a == r#"{"ok":true}"# {
                 lesen_entziehen(&agent);
+            }
+            let io2 = io_zaehler(&agent);
+            if io2 != Some([0; 6]) {
+                io_nach_start += 1;
+            }
+            for z in [io1, io2].into_iter().flatten() {
+                for (m, w) in io_max.iter_mut().zip(z) {
+                    *m = (*m).max(w);
+                }
             }
             let (e, _) = anfrage(&format!(r#"{{"op":"lauf_ende","sitzung":"{sitzung}"}}"#));
             if a == r#"{"ok":true}"# && e == r#"{"ok":true}"# {
@@ -2761,7 +2844,414 @@ mod vm_tests {
             }
         }
         std::thread::sleep(Duration::from_secs(2));
+        schreiben(
+            "w2",
+            &format!(
+                "w2 io nicht_null_nach_8a={io_nach_8a} nicht_null_nach_start={io_nach_start} max={io_max:?} von=100"
+            ),
+        );
         schreiben("w2", &format!("w2 nach100 {:?} ok={ok}", dienst_zahlen()));
+    }
+
+    /// `PEB.Ldr` of the own child `p` (a handle with all rights); `None` when it cannot be read.
+    fn ldr_des_agenten(p: &OwnedHandle) -> Option<u64> {
+        let mut grund = [0_u64; 6];
+        let mut n = 0_u32;
+        // SAFETY: the own child with all rights; a buffer of 48 bytes of the stack, aligned to 8.
+        if unsafe {
+            NtQueryInformationProcess(
+                p.as_raw_handle(),
+                0,
+                grund.as_mut_ptr().cast(),
+                48,
+                &raw mut n,
+            )
+        } != 0
+        {
+            return None;
+        }
+        let (mut ldr, mut gelesen) = (0_u64, 0_usize);
+        // SAFETY: reads the one pointer field `PEB.Ldr` of the own child into a field of the stack.
+        let ok = unsafe {
+            ReadProcessMemory(
+                p.as_raw_handle(),
+                usize::try_from(grund[1] + 0x18).ok()? as *const c_void,
+                (&raw mut ldr).cast(),
+                8,
+                &raw mut gelesen,
+            )
+        };
+        (ok != 0 && gelesen == 8).then_some(ldr)
+    }
+
+    /// The six I/O counters of the process `p` (`GetProcessIoCounters`); `None` when the query fails.
+    fn io_zaehler(p: &OwnedHandle) -> Option<[u64; 6]> {
+        let mut io = [0_u64; 6];
+        // SAFETY: a process handle of the own child with all rights; writes six `u64` into a field of the stack.
+        (unsafe { GetProcessIoCounters(p.as_raw_handle(), &raw mut io) } != 0).then_some(io)
+    }
+
+    /// The ids of the threads of the process `pid` from the process list (`ClientId.UniqueThread` at 0x30 of each
+    /// `SYSTEM_THREAD_INFORMATION` of 0x50 bytes after the process entry of 0x100 bytes; pid at 0x50).
+    fn faeden_von(pid: u32) -> Vec<u32> {
+        faeden_mit_zustand(pid).into_iter().map(|t| t.0).collect()
+    }
+
+    /// The threads of the process `pid` as (id, `ThreadState` at 0x44, `WaitReason` at 0x48, `ContextSwitches` at 0x40).
+    fn faeden_mit_zustand(pid: u32) -> Vec<(u32, u32, u32, u32)> {
+        let mut n = 1_u32 << 20;
+        loop {
+            let mut b = vec![0_u64; usize::try_from(n).unwrap_or(0) / 8];
+            let mut noetig = 0_u32;
+            // SAFETY: the buffer is as long as `n` says, aligned to 8, and lives for the call.
+            let st = unsafe {
+                NtQuerySystemInformation(SYSTEM_PROZESSE, b.as_mut_ptr().cast(), n, &raw mut noetig)
+            };
+            if st == -1_073_741_820 && n < (1 << 28) {
+                n *= 2;
+                continue;
+            }
+            if st != 0 {
+                return Vec::new();
+            }
+            let bytes: Vec<u8> = b.iter().flat_map(|w| w.to_le_bytes()).collect();
+            let u32_bei = |i: usize| -> u32 {
+                bytes
+                    .get(i..i + 4)
+                    .map_or(0, |t| u32::from_le_bytes(t.try_into().unwrap_or([0; 4])))
+            };
+            let mut i = 0_usize;
+            loop {
+                if u32_bei(i + 0x50) == pid {
+                    let faeden = usize::try_from(u32_bei(i + 4)).unwrap_or(0);
+                    return (0..faeden)
+                        .map(|k| {
+                            let t = i + 0x100 + k * 0x50;
+                            (
+                                u32_bei(t + 0x30),
+                                u32_bei(t + 0x44),
+                                u32_bei(t + 0x48),
+                                u32_bei(t + 0x40),
+                            )
+                        })
+                        .collect();
+                }
+                let naechster = usize::try_from(u32_bei(i)).unwrap_or(0);
+                if naechster == 0 {
+                    return Vec::new();
+                }
+                i += naechster;
+            }
+        }
+    }
+
+    /// Sets `PEB.Ldr` of the own process to NULL (what a forger does to pass the loader check).
+    fn eigenen_ldr_nullen() {
+        let mut grund = [0_u64; 6];
+        let mut n = 0_u32;
+        // SAFETY: the pseudo handle of the own process; a buffer of 48 bytes of the stack, aligned to 8.
+        let st = unsafe {
+            NtQueryInformationProcess(
+                GetCurrentProcess(),
+                0,
+                grund.as_mut_ptr().cast(),
+                48,
+                &raw mut n,
+            )
+        };
+        assert_eq!(st, 0, "NtQueryInformationProcess");
+        let adresse = usize::try_from(grund[1] + 0x18).expect("address") as *mut u64;
+        // SAFETY: the PEB of the own process is writable; exactly the pointer field `Ldr` is set to NULL.
+        unsafe { adresse.write_volatile(0) };
+    }
+
+    /// The parked thread of way a: sets `PEB.Ldr` NULL and suspends itself.
+    unsafe extern "system" fn faelscher_parkt(_wert: *mut c_void) -> u32 {
+        eigenen_ldr_nullen();
+        // SAFETY: the own thread suspends itself; nothing runs here until the process ends.
+        unsafe { SuspendThread(GetCurrentThread()) };
+        0
+    }
+
+    /// The thread of way c: made suspended, never runs.
+    unsafe extern "system" fn faelscher_ruht(_wert: *mut c_void) -> u32 {
+        0
+    }
+
+    /// The forger agents of G5 OPEN 2 (they run in the enclosure, started without `CREATE_SUSPENDED`, so the loader ran):
+    /// a: a new thread sets `PEB.Ldr` NULL and suspends itself;
+    /// b: `PEB.Ldr` NULL; the caller adds a suspended remote thread;
+    /// c: a thread made suspended, then `PEB.Ldr` NULL.
+    /// Then this thread waits; the caller ends every thread but the one suspended thread (measured 02.12.2026: in the enclosure the
+    /// agent could not end its own other threads, it kept 3 to 7).
+    fn faelscher_agent(weg: &str) {
+        match weg {
+            "a" => {
+                let mut id = 0_u32;
+                // SAFETY: start routine and signature match; the thread lives until the process ends.
+                let h = unsafe {
+                    CreateThread(
+                        std::ptr::null(),
+                        0,
+                        faelscher_parkt,
+                        std::ptr::null_mut(),
+                        0,
+                        &raw mut id,
+                    )
+                };
+                assert!(!h.is_null(), "CreateThread a");
+            }
+            "c" => {
+                let mut id = 0_u32;
+                // SAFETY: made suspended and never resumed.
+                let h = unsafe {
+                    CreateThread(
+                        std::ptr::null(),
+                        0,
+                        faelscher_ruht,
+                        std::ptr::null_mut(),
+                        4,
+                        &raw mut id,
+                    )
+                };
+                assert!(!h.is_null(), "CreateThread c");
+                eigenen_ldr_nullen();
+            }
+            _ => eigenen_ldr_nullen(),
+        }
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+
+    /// The routine of ways d and dp in the agent, started by the caller as a remote thread: `PEB.Ldr` NULL, then it suspends
+    /// itself. The loader ran when it started (first running thread).
+    unsafe extern "system" fn faelscher_fern(_wert: *mut c_void) -> u32 {
+        eigenen_ldr_nullen();
+        // SAFETY: the own thread suspends itself.
+        unsafe { SuspendThread(GetCurrentThread()) };
+        0
+    }
+
+    /// The newest line of the source `wb-plattform` in the Application log (`wevtutil`, record id and text), or empty.
+    fn letzte_ereigniszeile() -> String {
+        let aus = Command::new("C:\\Windows\\System32\\wevtutil.exe")
+            .args([
+                "qe",
+                "Application",
+                "/q:*[System[Provider[@Name='wb-plattform']]]",
+                "/rd:true",
+                "/c:1",
+                "/f:xml",
+            ])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_default();
+        let zwischen = |a: &str, b: &str| -> String {
+            aus.split_once(a)
+                .and_then(|t| t.1.split_once(b))
+                .map_or(String::new(), |t| t.0.to_owned())
+        };
+        format!(
+            "{} {}",
+            zwischen("<EventRecordID>", "</EventRecordID>"),
+            zwischen("<Data>", "</Data>")
+        )
+    }
+
+    /// The caller of the forgers against the real service (G5 OPEN 2, decision of the orchestrator, 02.12.2026): for each way a, b, c,
+    /// d, dp [`WEGE_ANZAHL`] times a forger agent in the enclosure, then `lauf_start` with its pid. Expected: `dienst.prozess_falsch`
+    /// and a new protocol line of stage 12. One line per attempt in `faelscher.txt`, a sum per way.
+    fn aufrufer_faelscher() {
+        selbst_freigeben();
+        let port = std::env::var(PORT).unwrap_or_default();
+        let anzahl: u32 = std::env::var("WB_VM_WEGE_ANZAHL")
+            .ok()
+            .and_then(|t| t.parse().ok())
+            .unwrap_or(50);
+        let name = projekt_name(&eigene_sid().expect("own SID"), &ordner()).expect("name");
+        let exe_basis = || -> u64 {
+            // SAFETY: the module of the own program.
+            unsafe { GetModuleHandleW(std::ptr::null()) as u64 }
+        };
+        let wege = std::env::var("WB_VM_WEGE").unwrap_or_else(|_| "a,b,c,d,dp".to_owned());
+        for weg in wege
+            .split(',')
+            .filter(|w| ["a", "b", "c", "d", "dp"].contains(w))
+        {
+            let (mut falsch, mut zeile_neu, mut anders) = (0_u32, 0_u32, 0_u32);
+            // where each attempt failed, in the order of the checks of stage 12
+            let mut gruende: std::collections::BTreeMap<&str, u32> =
+                std::collections::BTreeMap::new();
+            for i in 0..anzahl {
+                let sitzung = format!("f{weg}-{i}");
+                let vorher = letzte_ereigniszeile();
+                let (agent, faden, pid) = match weg {
+                    "a" | "b" | "c" => {
+                        agent_8a_mit(&format!("faelscher_{weg}"), &name, &sitzung, ERWEITERT)
+                    }
+                    _ => agent_8a_mit("nichts", &name, &sitzung, ANGEHALTEN | ERWEITERT),
+                };
+                match weg {
+                    "b" => {
+                        // after the setup of the agent a suspended remote thread on ExitThread (it never runs)
+                        std::thread::sleep(Duration::from_millis(300));
+                        let k32 = breit("kernel32.dll");
+                        // SAFETY: a module of every process; the name ends with NUL.
+                        let start = unsafe {
+                            GetProcAddress(
+                                GetModuleHandleW(k32.as_ptr()),
+                                c"ExitThread".as_ptr().cast(),
+                            )
+                        };
+                        let mut id = 0_u32;
+                        // SAFETY: the own child with all rights; the thread is made suspended and never runs.
+                        let h = unsafe {
+                            CreateRemoteThread(
+                                agent.as_raw_handle(),
+                                std::ptr::null(),
+                                0,
+                                start,
+                                std::ptr::null_mut(),
+                                4,
+                                &raw mut id,
+                            )
+                        };
+                        drop(besitzen(h));
+                    }
+                    "d" | "dp" => {
+                        // the routine `faelscher_fern` in the agent: same program, same offset from the image base
+                        let rva = faelscher_fern as *const () as u64 - exe_basis();
+                        let mut grund = [0_u64; 6];
+                        let mut n = 0_u32;
+                        // SAFETY: the own child with all rights; a buffer of 48 bytes of the stack.
+                        unsafe {
+                            NtQueryInformationProcess(
+                                agent.as_raw_handle(),
+                                0,
+                                grund.as_mut_ptr().cast(),
+                                48,
+                                &raw mut n,
+                            )
+                        };
+                        let mut basis = 0_u64;
+                        let mut gelesen = 0_usize;
+                        // SAFETY: reads `PEB.ImageBaseAddress` of the own child into a field of the stack.
+                        unsafe {
+                            ReadProcessMemory(
+                                agent.as_raw_handle(),
+                                usize::try_from(grund[1] + 0x10).unwrap_or(0) as *const c_void,
+                                (&raw mut basis).cast(),
+                                8,
+                                &raw mut gelesen,
+                            )
+                        };
+                        let mut fern = 0_u32;
+                        // SAFETY: a routine of the same program in the own child; it runs, the loader runs first, it suspends itself.
+                        let h = unsafe {
+                            CreateRemoteThread(
+                                agent.as_raw_handle(),
+                                std::ptr::null(),
+                                0,
+                                (basis + rva) as *const c_void,
+                                std::ptr::null_mut(),
+                                0,
+                                &raw mut fern,
+                            )
+                        };
+                        drop(besitzen(h));
+                        std::thread::sleep(Duration::from_millis(500));
+                        if weg == "d" {
+                            // SAFETY: the first thread of the own child, a handle with all rights.
+                            unsafe { TerminateThread(faden.as_raw_handle(), 0) };
+                        } else {
+                            for t in faeden_von(pid) {
+                                if t != fern && t != 0 {
+                                    // SAFETY: a thread of the own child; `THREAD_TERMINATE`; closed at once.
+                                    if let Some(th) = besitzen(unsafe { OpenThread(1, 0, t) }) {
+                                        // SAFETY: a valid thread handle with `THREAD_TERMINATE`.
+                                        unsafe { TerminateThread(th.as_raw_handle(), 0) };
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                if matches!(weg, "a" | "b" | "c") {
+                    // the agent did its part; end every thread of it but the first suspended one (wait reason `Suspended`)
+                    std::thread::sleep(Duration::from_millis(400));
+                    let liste = faeden_mit_zustand(pid);
+                    let bleibt = liste
+                        .iter()
+                        .find(|t| t.1 == 5 && t.2 == 5)
+                        .map_or(0, |t| t.0);
+                    for (t, _, _, _) in liste {
+                        if t != bleibt && t != 0 {
+                            // SAFETY: a thread of the own child; `THREAD_TERMINATE`; closed at once.
+                            if let Some(th) = besitzen(unsafe { OpenThread(1, 0, t) }) {
+                                // SAFETY: a valid thread handle with `THREAD_TERMINATE`.
+                                unsafe { TerminateThread(th.as_raw_handle(), 0) };
+                            }
+                        }
+                    }
+                }
+                // let the forger settle on one parked thread (at most 3 s)
+                let bis = Instant::now() + Duration::from_secs(3);
+                while faeden_von(pid).len() != 1 && Instant::now() < bis {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                std::thread::sleep(Duration::from_millis(50));
+                let liste = faeden_mit_zustand(pid);
+                let anzahl_faeden = liste.len();
+                let ldr = ldr_des_agenten(&agent);
+                let io = io_zaehler(&agent);
+                // the check of stage 12 in its order: one thread, suspended (Waiting/Suspended), the switch cap, PEB.Ldr NULL, then
+                // the I/O counters; the first that fails is the reason
+                let grund = match liste.as_slice() {
+                    [_] if liste[0].1 != 5 || liste[0].2 != 5 => "zustand",
+                    [_] if liste[0].3 > systemdaten::prozess::WECHSEL_MAX => "deckel",
+                    [_] if ldr != Some(0) => "ldr",
+                    [_] if io == Some([0; 6]) => "keiner",
+                    [_] => "io",
+                    _ => "faeden",
+                };
+                *gruende.entry(grund).or_default() += 1;
+                let (a, ms) = anfrage(&format!(
+                    r#"{{"op":"lauf_start","ordner":"{}","sitzung":"{sitzung}","pid":{pid},"ports":[{port}]}}"#,
+                    ordner()
+                ));
+                let nachher = letzte_ereigniszeile();
+                let neu = nachher != vorher && nachher.contains("stufe12");
+                if a.contains("prozess_falsch") {
+                    falsch += 1;
+                } else {
+                    anders += 1;
+                }
+                if neu {
+                    zeile_neu += 1;
+                }
+                schreiben(
+                    "faelscher",
+                    &format!(
+                        "faelscher weg={weg} runde={i} faeden={anzahl_faeden} liste={liste:?} ldr={ldr:?} io={io:?} grund={grund} ms={ms} antwort={a} zeile_neu={neu} zeile={}",
+                        if neu { nachher.as_str() } else { "-" }
+                    ),
+                );
+                if a == r#"{"ok":true}"# {
+                    let _ = anfrage(&format!(r#"{{"op":"lauf_ende","sitzung":"{sitzung}"}}"#));
+                }
+                // SAFETY: the own child with all rights.
+                unsafe { TerminateProcess(agent.as_raw_handle(), 1) };
+                drop(faden);
+            }
+            schreiben(
+                "faelscher",
+                &format!(
+                    "faelscher SUMME weg={weg} runden={anzahl} prozess_falsch={falsch} anders={anders} zeile_neu={zeile_neu} gruende={gruende:?}"
+                ),
+            );
+        }
     }
 
     /// The caller of finding W-1: makes the agent, writes its pid and sends `lauf_start`; "Lauf starten" ([`lauf_w1`]) ends it
@@ -3363,6 +3853,10 @@ mod vm_tests {
             "enkel" => enkel(),
             "fremd" => fremd(),
             "aufrufer_w2" => aufrufer_w2(),
+            "aufrufer_faelscher" => aufrufer_faelscher(),
+            "faelscher_a" => faelscher_agent("a"),
+            "faelscher_b" => faelscher_agent("b"),
+            "faelscher_c" => faelscher_agent("c"),
             "aufrufer_w1" => aufrufer_w1(),
             "aufrufer_last" => aufrufer_last(),
             "modell" => modell(),
@@ -3625,6 +4119,35 @@ mod vm_tests {
             nachher.1 <= vorher.1 + 100,
             "handles {vorher:?} -> {nachher:?}"
         );
+    }
+
+    /// G5 OPEN 2 (decision of the orchestrator, 02.12.2026): each forger way a, b, c, d and dp `WB_VM_WEGE_ANZAHL` times (default 50)
+    /// against the real service. Expected for every attempt: `dienst.prozess_falsch`. The lines (with the six I/O counters of the
+    /// agent before `lauf_start` and the new protocol line of stage 12) stand in `faelscher.txt`.
+    #[test]
+    #[ignore = "VM test"]
+    fn vm_g5_faelscher_am_dienst() {
+        for d in ["lauf-fa", "mw-fa", "mw-port-fa", "faelscher"] {
+            weg(d);
+        }
+        let mut lauf_fa = lauf_starten("fa", &[(AUFRUFER, "aufrufer_faelscher")]);
+        let code = warten(&mut lauf_fa, Duration::from_mins(25));
+        let zeilen = lesen("faelscher");
+        let summen = zeilen_mit(&zeilen, "faelscher SUMME");
+        eprintln!(
+            "vm_g5_faelscher: GEMESSEN code={code:?} :: {} :: {}",
+            lesen("lauf-fa").join(" | "),
+            summen
+                .iter()
+                .map(|z| z.as_str())
+                .collect::<Vec<_>>()
+                .join(" | ")
+        );
+        let wege = std::env::var("WB_VM_WEGE").unwrap_or_else(|_| "a,b,c,d,dp".to_owned());
+        assert_eq!(summen.len(), wege.split(',').count(), "one sum per way");
+        for z in summen {
+            assert!(z.contains(" anders=0 "), "{z}");
+        }
     }
 
     /// Finding W-1 of the review, with the seam `WB_PRUEF_NAHT_MS` of the service (2000 ms between the job and the entry): the

@@ -35,6 +35,9 @@ pub mod prozess {
     pub const FADEN: usize = 0x50;
     /// `UserTime` of a thread (no criterion since 01.12.2026; kept for the layout).
     pub const FADEN_NUTZERZEIT: usize = 8;
+    /// `CreateTime` of a thread (decision of the orchestrator, 02.12.2026): the start time of the one thread, against a forger whose
+    /// one thread was made after the loader ran.
+    pub const FADEN_CREATE: usize = 16;
     /// `ThreadState` of a thread.
     pub const FADEN_ZUSTAND: usize = 68;
     /// `WaitReason` of a thread.
@@ -51,9 +54,11 @@ pub mod prozess {
     pub const LAEUFT: u32 = 2;
     /// `ContextSwitches` of a thread.
     pub const FADEN_WECHSEL: usize = 64;
-    /// The most context switches of a suspended agent (decision of the orchestrator, 30.11.2026, after the measurement: a thread made
-    /// with `CREATE_SUSPENDED` stands suspended with 1 to 3, a program that suspends itself with 13 and more).
-    pub const WECHSEL_MAX: u32 = 4;
+    /// The most context switches of a suspended agent (decision of the orchestrator, 02.12.2026, raised from 4 to 16). A thread made
+    /// with `CREATE_SUSPENDED` stands suspended with few switches; under load a real start measured up to 8. The cap is not the barrier
+    /// against a forger (the I/O counters are, see [`crate::kern::agent_frisch`]); 16 leaves room for load and lowered the measured
+    /// false rejection to 0 of 18000. alt: 4.
+    pub const WECHSEL_MAX: u32 = 16;
 }
 
 /// A process from the list of `NtQuerySystemInformation` (`SystemProcessInformation`).
@@ -105,10 +110,22 @@ pub fn prozesse(b: &[u8]) -> Option<Vec<Eintrag>> {
                 prozess::INITIALISIERT | prozess::BEREIT | prozess::LAEUFT
             ) && w <= prozess::WECHSEL_MAX
         });
+        // the start time and the context switches of the one thread (decision of the orchestrator, 02.12.2026); 0 when not exactly
+        // one thread
+        let (faden_start, wechsel) = if faeden == 1 {
+            (
+                u64_bei(b, t + prozess::FADEN_CREATE)?,
+                u32_bei(b, t + prozess::FADEN_WECHSEL)?,
+            )
+        } else {
+            (0, 0)
+        };
         aus.extend([Eintrag {
             pid,
             eltern,
             start,
+            faden_start,
+            wechsel,
             angehalten,
             vor_dem_ersten_lauf,
         }]);
@@ -313,6 +330,8 @@ mod tests {
             setze32(&mut b, t + prozess::FADEN_ZUSTAND, *z);
             setze32(&mut b, t + prozess::FADEN_GRUND, *g);
             setze64(&mut b, t + prozess::FADEN_NUTZERZEIT, *zeit);
+            // the one thread of the tests starts with the process (difference 0), so it passes the freshness check by default
+            setze64(&mut b, t + prozess::FADEN_CREATE, start);
             // a suspended thread has made the one context switch to its suspension; every other none
             let w = u32::from(*z == prozess::WARTET && *g == prozess::ANGEHALTEN);
             setze32(&mut b, t + prozess::FADEN_WECHSEL, w);
@@ -333,11 +352,13 @@ mod tests {
         assert!(ein_faden(5, 5, 0, 0).angehalten);
         assert!(ein_faden(5, 5, 0, 3).angehalten);
         assert!(ein_faden(5, 5, 0, 4).angehalten);
-        assert_eq!(prozess::WECHSEL_MAX, 4);
-        // Gegenprobe `kontextwechsel_angenommen`: a thread with more context switches ran, also with no user time (the program
-        // without CRT that suspends itself: 13)
-        assert!(!ein_faden(5, 5, 0, 5).angehalten);
-        assert!(!ein_faden(5, 5, 0, 13).angehalten);
+        assert_eq!(prozess::WECHSEL_MAX, 16);
+        // the cap is 16 since 02.12.2026: a real suspended start up to 8 under load, a program that suspends itself (13) still passes
+        // the cap but is caught by the loader and the process cycles; above the cap it is not suspended by the rule
+        assert!(ein_faden(5, 5, 0, 8).angehalten);
+        assert!(ein_faden(5, 5, 0, 13).angehalten);
+        assert!(ein_faden(5, 5, 0, 16).angehalten);
+        assert!(!ein_faden(5, 5, 0, 17).angehalten);
         // the user time is no criterion: measured, a thread that never ran carried one clock tick (156250 × 100 ns)
         assert!(ein_faden(5, 5, 156_250, 1).angehalten);
         assert!(!ein_faden(1, 0, 0, 0).angehalten);
@@ -354,9 +375,10 @@ mod tests {
         assert!(ein_faden(1, 31, 0, 1).vor_dem_ersten_lauf);
         assert!(ein_faden(2, 0, 0, 0).vor_dem_ersten_lauf);
         assert!(ein_faden(2, 0, 156_250, 4).vor_dem_ersten_lauf);
+        assert!(ein_faden(1, 0, 0, 16).vor_dem_ersten_lauf);
         // more switches than `WECHSEL_MAX`, standby, or waiting: not before the suspension
-        assert!(!ein_faden(1, 0, 0, 5).vor_dem_ersten_lauf);
-        assert!(!ein_faden(0, 0, 0, 5).vor_dem_ersten_lauf);
+        assert!(!ein_faden(1, 0, 0, 17).vor_dem_ersten_lauf);
+        assert!(!ein_faden(0, 0, 0, 17).vor_dem_ersten_lauf);
         assert!(!ein_faden(3, 0, 0, 0).vor_dem_ersten_lauf);
         assert!(!ein_faden(5, 5, 0, 0).vor_dem_ersten_lauf);
         assert!(!ein_faden(5, 0, 0, 0).vor_dem_ersten_lauf);
@@ -376,6 +398,8 @@ mod tests {
                     pid: 4242,
                     eltern: 100,
                     start: 133_000,
+                    faden_start: 133_000,
+                    wechsel: 1,
                     angehalten: true,
                     vor_dem_ersten_lauf: false,
                 },
@@ -383,6 +407,8 @@ mod tests {
                     pid: 100,
                     eltern: 50,
                     start: 132_000,
+                    faden_start: 0,
+                    wechsel: 0,
                     angehalten: false,
                     vor_dem_ersten_lauf: false,
                 },

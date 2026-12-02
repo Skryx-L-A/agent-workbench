@@ -139,6 +139,19 @@ unsafe extern "system" {
         noetig: *mut u32,
     ) -> i32;
     fn CloseServiceHandle(griff: Handle) -> i32;
+    fn RegisterEventSourceW(server: *const u16, quelle: *const u16) -> Handle;
+    fn ReportEventW(
+        quelle: Handle,
+        typ: u16,
+        kategorie: u16,
+        id: u32,
+        nutzer_sid: *const c_void,
+        strings: u16,
+        datenlaenge: u32,
+        zeichenketten: *const *const u16,
+        daten: *const c_void,
+    ) -> i32;
+    fn DeregisterEventSource(quelle: Handle) -> i32;
 }
 
 #[link(name = "kernel32")]
@@ -278,6 +291,50 @@ pub fn stop_ereignis() -> io::Result<BorrowedHandle<'static>> {
     }
     // SAFETY: `h` is the stop event, which is never closed (rules of the module), so it outlives every borrow.
     Ok(unsafe { BorrowedHandle::borrow_raw(h) })
+}
+
+/// `EVENTLOG_WARNING_TYPE`.
+const EREIGNIS_WARNUNG: u16 = 2;
+/// The event id of a stage-12 rejection (decision of the orchestrator, 02.12.2026). Without a registered message source the
+/// Application log still holds the event and the inserted string, only without a formatted message text.
+const EREIGNIS_STUFE12: u32 = 12;
+
+/// Writes `text` as one event into the Windows Application log, source `wb-plattform` (decision of the orchestrator, 02.12.2026).
+/// `text` holds only a code and numbers, never a path, a name of a person, project or program, and no contents (the log is read by
+/// every logged-in user). A failed write changes no security decision: the caller has already decided, and only the log is missing;
+/// the function returns the error. An unregistered source is no error of the service (the installer registers it); the event still
+/// lands, only without a formatted message text.
+///
+/// # Errors
+/// When `RegisterEventSourceW` or `ReportEventW` fails.
+pub fn protokoll_ereignis(text: &str) -> io::Result<()> {
+    let quelle = breit("wb-plattform");
+    // SAFETY: a null server (the local machine) and the NUL-terminated source name; the handle is deregistered below.
+    let h = unsafe { RegisterEventSourceW(std::ptr::null(), quelle.as_ptr()) };
+    if h.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    let wtext = breit(text);
+    let ketten = [wtext.as_ptr()];
+    // SAFETY: a valid source handle; one insertion string that lives for the call; no user SID and no binary data.
+    let ok = unsafe {
+        ReportEventW(
+            h,
+            EREIGNIS_WARNUNG,
+            0,
+            EREIGNIS_STUFE12,
+            std::ptr::null(),
+            1,
+            0,
+            ketten.as_ptr(),
+            std::ptr::null(),
+        )
+    };
+    // the error of ReportEventW is read before the deregistration, which may overwrite the last error code
+    let fehler = (ok == 0).then(io::Error::last_os_error);
+    // SAFETY: the source handle of the call above, deregistered once.
+    unsafe { DeregisterEventSource(h) };
+    fehler.map_or(Ok(()), Err)
 }
 
 /// The stop of the service as a service sees it in [`Dienst::zulassen`].

@@ -8,6 +8,6 @@ mod windows;
 
 #[cfg(windows)]
 pub use windows::{
-    Dienst, Server, Stop, WinVerbindung, eigene_sid, rechte_setzen, sid_text, starten,
-    stop_ereignis, token_nutzer, wiederanlauf_lesen, wiederanlauf_setzen,
+    Dienst, Server, Stop, WinVerbindung, eigene_sid, protokoll_ereignis, rechte_setzen, sid_text,
+    starten, stop_ereignis, token_nutzer, wiederanlauf_lesen, wiederanlauf_setzen,
 };

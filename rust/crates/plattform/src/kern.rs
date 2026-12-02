@@ -84,6 +84,11 @@ pub struct Eintrag {
     pub eltern: u32,
     /// Its start time as a FILETIME.
     pub start: u64,
+    /// The start time of its one thread as a FILETIME (decision of the orchestrator, 02.12.2026); `0` when it has not exactly one
+    /// thread. Only for the protocol line of a rejection by [`agent_frisch`] (decision of the orchestrator, 02.12.2026; no threshold).
+    pub faden_start: u64,
+    /// The context switches of its one thread; `0` when it has not exactly one thread. For the protocol line of a rejection.
+    pub wechsel: u32,
     /// Whether it is suspended by the rule of 30.11.2026: one thread, waiting with the reason `Suspended`, no user time, at
     /// most `systemdaten::prozess::WECHSEL_MAX` context switches.
     pub angehalten: bool,
@@ -143,6 +148,13 @@ pub trait System {
     /// that it closes before it returns, and keeps nothing of it but this answer. `None` when the handle or the field cannot be
     /// had, or the process is another one (start time).
     fn lader_leer(&self, pid: u32, start: u64) -> Option<bool>;
+    /// The measured values of the opened agent for stage 12 ([`RECHTE_AGENT`] holds `PROCESS_QUERY_LIMITED_INFORMATION`): its six
+    /// I/O counters (`GetProcessIoCounters`) and its process cycles (`QueryProcessCycleTime`); a field is `None` when its query
+    /// fails. See [`agent_frisch`].
+    fn kennzahlen(&self, griff: &Self::Griff) -> Kennzahlen;
+    /// Writes the one protocol line of a stage-12 rejection by [`agent_frisch`] ([`stufe12_zeile`]): only measured numbers, no
+    /// contents (decision of the orchestrator, 02.12.2026, point 5).
+    fn protokoll_stufe12(&self, kennzahlen: &Kennzahlen, abstand: u64, wechsel: u32);
     /// The SID of the capability `name` (`DeriveCapabilitySidsFromName`); `None` if it cannot be formed.
     fn faehigkeit_sid(&self, name: &str) -> Option<String>;
     /// The listeners on `port`; `None` if the tables cannot be read.
@@ -196,6 +208,45 @@ pub fn einziger(besitzer: &[u32]) -> Option<u32> {
 /// The number of projects of the person `nutzer`.
 fn projekte_der_person(projekte: &BTreeMap<(String, Ordner), String>, nutzer: &str) -> usize {
     projekte.keys().filter(|(n, _)| n == nutzer).count()
+}
+
+/// The measured values of the agent at stage 12 (decision of the orchestrator, 02.12.2026): its six I/O counters in the order of
+/// `IO_COUNTERS` (read, write and other operations, then read, write and other bytes) and its process cycles. A field is `None`
+/// when its query failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Kennzahlen {
+    /// The six I/O counters of the process (`GetProcessIoCounters`).
+    pub io: Option<[u64; 6]>,
+    /// The process cycles (`QueryProcessCycleTime`); only for the protocol line, no threshold.
+    pub zyklen: Option<u64>,
+}
+
+/// The one protocol line of a stage-12 rejection (decision of the orchestrator, 02.12.2026): only the code and numbers, never a
+/// path, a name of a person, project or program, and no contents (the Application log is read by every logged-in user). A value
+/// whose query failed is left out.
+#[must_use]
+pub fn stufe12_zeile(kennzahlen: &Kennzahlen, abstand: u64, wechsel: u32) -> String {
+    let mut teile = vec![String::from("stufe12 abgewiesen")];
+    if let Some(io) = kennzahlen.io {
+        let werte: Vec<String> = io.iter().map(u64::to_string).collect();
+        teile.push(format!("io={}", werte.join(",")));
+    }
+    if let Some(zyklen) = kennzahlen.zyklen {
+        teile.push(format!("zyklen={zyklen}"));
+    }
+    teile.push(format!("abstand={abstand} wechsel={wechsel}"));
+    teile.join(" ")
+}
+
+/// Stage 12, the freshness of the agent (decision of the orchestrator, 02.12.2026, to G5 OPEN 2), apart from the switch cap and
+/// `PEB.Ldr` NULL, which stay: all six I/O counters of the agent are 0. A real agent made with `CREATE_SUSPENDED` never ran, so it
+/// did no I/O of its own; a forger that ran the loader opened files and mapped sections, so its counters are above 0 (VM-measured
+/// 02.12.2026, see the contract). The counters count ended threads too, and no process can reset them. A failed query is not fresh
+/// (fail closed). The distance of the thread start and the cycles are no threshold; they go only to the protocol line.
+/// alt: the thread start at most `ABSTAND_MAX` (1 ms) after the process and at most `ZYKLEN_MAX` (1 million) cycles.
+#[must_use]
+pub fn agent_frisch(kennzahlen: &Kennzahlen) -> bool {
+    kennzahlen.io == Some([0; 6])
 }
 
 /// The check of the agent (stage 12, together with [`System::lader_leer`] in `lauf_start`): suspended, with the `AppContainer` SID of the project and exactly the capabilities
@@ -408,6 +459,17 @@ impl<S: System> Kern<S> {
         {
             return Err(falsch);
         }
+        // stage 12 freshness (decision of the orchestrator, 02.12.2026, G5 OPEN 2): all six I/O counters of the agent are 0; a query that
+        // fails is fail closed. On a rejection the measured values go to the protocol line.
+        let kennzahlen = self.system.kennzahlen(&g_griff);
+        if !agent_frisch(&kennzahlen) {
+            self.system.protokoll_stufe12(
+                &kennzahlen,
+                agent.faden_start.saturating_sub(agent.start),
+                agent.wechsel,
+            );
+            return Err(falsch);
+        }
         // stage 13 (rule 4 with the parent of the caller as reference), without the lock
         let fremd = Code::PortFremd;
         let eltern = finde(a_eintrag.eltern);
@@ -616,5 +678,78 @@ impl<S: System> Bediener for Kern<S> {
             Anfrage::Peer(frage) => self.peer(*frage, aufrufer),
         };
         aus.unwrap_or_else(Antwort::Fehler)
+    }
+}
+
+#[cfg(test)]
+mod frisch_tests {
+    use super::{Kennzahlen, agent_frisch, stufe12_zeile};
+
+    fn k(io: [u64; 6]) -> Kennzahlen {
+        Kennzahlen {
+            io: Some(io),
+            zyklen: Some(85_000),
+        }
+    }
+
+    #[test]
+    fn die_protokollzeile_traegt_nur_code_und_zahlen() {
+        let z = stufe12_zeile(
+            &Kennzahlen {
+                io: Some([15, 0, 3, 4096, 0, 120]),
+                zyklen: Some(8_500_000),
+            },
+            50_000,
+            7,
+        );
+        assert_eq!(
+            z,
+            "stufe12 abgewiesen io=15,0,3,4096,0,120 zyklen=8500000 abstand=50000 wechsel=7"
+        );
+        // only the code word and digits, no path, no name, no other letters of a name
+        let rest: String = z.chars().filter(|c| !c.is_ascii_digit()).collect();
+        assert_eq!(rest, "stufe abgewiesen io=,,,,, zyklen= abstand= wechsel=");
+        assert!(!z.contains('\\') && !z.contains('/') && !z.contains("C:") && !z.contains("S-1-"));
+        // a value whose query failed is left out
+        assert_eq!(
+            stufe12_zeile(&Kennzahlen::default(), 3, 1),
+            "stufe12 abgewiesen abstand=3 wechsel=1"
+        );
+    }
+
+    #[test]
+    fn frisch_akzeptiert_den_echten_start() {
+        // all six counters 0: fresh, whatever the cycles
+        assert!(agent_frisch(&k([0; 6])));
+        assert!(agent_frisch(&Kennzahlen {
+            io: Some([0; 6]),
+            zyklen: Some(5_100_000),
+        }));
+        assert!(agent_frisch(&Kennzahlen {
+            io: Some([0; 6]),
+            zyklen: None,
+        }));
+    }
+
+    #[test]
+    fn frisch_weist_jeden_zaehler_ueber_null_ab() {
+        // each of the six counters alone at 1: not fresh
+        for i in 0..6 {
+            let mut io = [0; 6];
+            io[i] = 1;
+            assert!(!agent_frisch(&k(io)), "counter {i}");
+        }
+        // a forger that ran the loader (measured minimum 12 operations)
+        assert!(!agent_frisch(&k([12, 0, 3, 40_960, 0, 200])));
+    }
+
+    #[test]
+    fn frisch_ist_fail_closed() {
+        // the counter query failed: never fresh
+        assert!(!agent_frisch(&Kennzahlen {
+            io: None,
+            zyklen: Some(0),
+        }));
+        assert!(!agent_frisch(&Kennzahlen::default()));
     }
 }

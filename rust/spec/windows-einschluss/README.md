@@ -425,12 +425,13 @@ Absätzen „Messung“, „Regel“ und „Bewusste Toleranz“ oben die Nutzer
   suspendierte Faden eine Nutzerzeit von genau einem Uhr-Tick (156250 × 100 ns); die Nutzerzeit wird je Tick gebucht. 4 mal
   stand er beim einzigen Blick noch vor der Suspension: 3 mal `Ready` nach 1 Wechsel, 1 mal `Running` mit 0 Wechseln. `PEB.Ldr`
   war in 300 von 300 Starts NULL. alt (Absatz „Messung“): „Nutzerzeit und Kernzeit bleiben 0“.
-- **Regel.** Angenommen wird nur: genau ein Faden, `Waiting` mit dem Grund `Suspended`, höchstens 4 Kontextwechsel, und
-  `PEB.Ldr` des Agenten ist NULL (der Lader lief nie, also kein Befehl im Nutzermodus). Die Nutzerzeit ist kein Kriterium.
-  alt (Absatz „Regel“): „genau ein Faden, `Waiting` mit dem Grund `Suspended`, Nutzerzeit 0, höchstens 4 Kontextwechsel“.
-- **Warten.** Steht der einzige Faden in `Initialized`, `Ready` oder `Running` mit höchstens 4 Kontextwechseln und ist
+- **Regel.** Angenommen wird nur: genau ein Faden, `Waiting` mit dem Grund `Suspended`, höchstens 16 Kontextwechsel, und
+  `PEB.Ldr` des Agenten ist NULL (der Lader lief nie, also kein Befehl im Nutzermodus), und der Agent ist frisch (Absatz „Frische“).
+  Die Nutzerzeit ist kein Kriterium. alt (Entscheid des Orchestrators 01.12.2026): „höchstens 4 Kontextwechsel“; alt davor: „Nutzerzeit 0,
+  höchstens ein Kontextwechsel“.
+- **Warten.** Steht der einzige Faden in `Initialized`, `Ready` oder `Running` mit höchstens 16 Kontextwechseln und ist
   `PEB.Ldr` NULL, liest der Dienst die Prozessliste erneut, höchstens 500 ms lang. Danach gilt die Endprüfung unverändert. Die
-  Anfrage wird nie wiederholt. alt: „Steht der einzige Faden in `Initialized` oder `Ready` und hat 0 Kontextwechsel“.
+  Anfrage wird nie wiederholt. alt: 4 Kontextwechsel; alt davor: „`Initialized` oder `Ready` und 0 Kontextwechsel“.
 - **Lesen von `PEB.Ldr`.** Der Dienst öffnet den Agenten dafür mit einem eigenen Griff `0x1010`
   (`PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ`), prüft die Startzeit gegen die Liste, holt mit
   `NtQueryInformationProcess(ProcessBasicInformation)` die Adresse des PEB und liest mit genau einem `ReadProcessMemory` von der
@@ -451,14 +452,48 @@ Absätzen „Messung“, „Regel“ und „Bewusste Toleranz“ oben die Nutzer
 - **Fälschung.** Ein Agent, der doch kurz Nutzercode lief, kann sich selbst anhalten (`Waiting`/`Suspended`) und `PEB.Ldr`
   selbst auf NULL setzen; das geht erst nach dem Lader, also nach vielen Kontextwechseln (gemessen mindestens 13). Die Grenze
   oben gilt weiter.
-- **Bekannte Grenze (Entscheid des Orchestrators, 01.12.2026).** Die Grenze von höchstens 4 Kontextwechseln bleibt. Sie lehnt
-  selten einen echten Start ab. In 17919 gemessenen Starts in der Windows-VM trug der suspendierte Faden eines nie fortgesetzten
-  Agenten beim Endblick einmal 5 Kontextwechsel. Das sind etwa 5,6e-5 je Start. Dieser Start endete mit `dienst.prozess_falsch`:
-  Der Agent lief nie, und der Starter endete mit 69 (fail closed). Ein neuer Start ist möglich. Beim Endblick zählte der Faden in
-  den 10519 Starts mit voller Verteilung 9684 × 1, 789 × 2, 45 × 3 und 1 × 4 Wechsel. Ob `PEB.Ldr` im Fall mit 5 Wechseln NULL war,
-  ist nicht gemessen. Gemessen ist auch nicht, ob ein gezielter Fälscher nach dem Lader mit höchstens 4 Wechseln auskommt; die
-  Messung folgt später.
-- **Fälle.** `steuer-prozess-lader-gelaufen`, `steuer-prozess-ohne-vm-read`, `aufruf-entzug-scheitert`.
+- **Frische (Entscheid des Orchestrators, 02.12.2026, zu G5 OPEN 2).** Der Wechsel-Deckel allein hält einen gezielten Fälscher
+  nicht ab: Wer den Lader auf dem Hauptfaden fährt und dann einen frischen Faden anlegt (oder vom Helfer anlegen lässt) und den
+  Hauptfaden beendet, hinterlässt genau einen Faden mit wenigen Wechseln und `PEB.Ldr` NULL (gemessen 02.12.2026 in der VM: die
+  Wege a, b und c bestehen die bisherige Endprüfung bis 200 von 200 je Konto). Darum prüft der Dienst zusätzlich die **sechs
+  IO-Zähler** des Agenten (`GetProcessIoCounters`, Recht `PROCESS_QUERY_LIMITED_INFORMATION`: Lese-, Schreib- und sonstige
+  Operationen, Lese-, Schreib- und sonstige Bytes). Alle sechs müssen 0 sein.
+  - Ein echter Agent ist mit `CREATE_SUSPENDED` angelegt und lief nie; er tat keine eigene Ein- oder Ausgabe. Ein Fälscher, der den
+    Lader fuhr, hat Dateien geöffnet und Sektionen angelegt; seine Zähler sind größer als 0. Die Zähler zählen auch beendete Fäden.
+  - Scheitert die Abfrage, ist das `dienst.prozess_falsch` (fail closed).
+  - Gemessen 02.12.2026 (Offline-Messprogramm in der VM, beide Konten, mit und ohne CPU-Last): In 35957 echten angehaltenen Starts
+    war die Summe der Operationen immer 0; die Fälscherwege hatten mindestens 15 (a), 14 (b), 14 (c) und 12 (d+) Operationen; Weg d
+    parkt nie auf einem Faden. Gemessen 02.12.2026 je Zähler (je Konto 3000 echte Starts ohne und 3000 unter Last, jeder Weg 200):
+    Echte Starts hatten in allen sechs Zählern den Wert 0. Das Merkmal trägt über die sonstigen Zähler: jeder Fälscher hatte 12 bis
+    14 sonstige Operationen und 804 bis 850 sonstige Bytes. Lese- und Schreibzähler allein trennen nicht (Kleinstwert 0). Ein
+    laufender Prozess kann seine Zähler nicht zurücksetzen: `NtSetInformationProcess` mit der Klasse `ProcessIoCounters` antwortet
+    `STATUS_INVALID_INFO_CLASS` (0xC0000003), selbst und fremd. Entscheid des Orchestrators, 02.12.2026.
+  - **Bewusst offene Grenze (Entscheid des Orchestrators, 02.12.2026).** Ein Prozess der Person kann einen frisch angehaltenen, nie
+    gelaufenen Prozess selbst anlegen und vorbereiten (geerbte Griffe, per `WriteProcessMemory` geschriebener Code). Dieser Prozess hat
+    IO 0 und `PEB.Ldr` NULL und besteht Stufe 12. Das liegt in der bewusst offenen Grenze der Person (Absatz „Bedrohungsmodell“). Die
+    Frische-Prüfung schließt die Wege eines schon laufenden Prozesses, nicht diesen.
+  - Der Wechsel-Deckel (16, siehe „Regel“) und `PEB.Ldr` NULL bleiben. Bei jeder Abweisung nach dieser Regel schreibt der Dienst
+    eine Zeile ins Anwendungsprotokoll (`ReportEventW`, Quelle `wb-plattform`) und zusätzlich auf stderr, nur mit Code und Zahlen:
+    „stufe12 abgewiesen io=…,…,…,…,…,… zyklen=… abstand=… wechsel=…“; ein Wert, dessen Abfrage scheiterte, fehlt. Nie steht dort
+    ein Pfad, ein Name oder Inhalt (das Protokoll lesen alle angemeldeten Nutzer). Ein Fehler beim Schreiben ändert keine
+    Entscheidung; eine nicht registrierte Quelle ist kein Dienstfehler. Grenze bis zur Registrierung der Quelle durch den Installer
+    (gemessen 02.12.2026 in der VM): Die Zeile steht in den Daten des Ereignisses und ist mit `wevtutil qe Application` lesbar;
+    `Get-WinEvent -ProviderName wb-plattform` scheitert dann mit „The parameter is incorrect“, und die Ereignisanzeige zeigt keinen
+    Nachrichtentext. Die Seitenfehler stehen nicht in der Zeile: ihre Abfrage
+    (`GetProcessMemoryInfo`) verlangt laut Dokumentation `PROCESS_VM_READ`, und dieses Recht hat der Dienst nur für `PEB.Ldr`.
+  - Abstand und Zyklen sind keine Schwelle mehr, sie stehen nur in der Zeile. Gemessen 02.12.2026: Der Abstand echter Starts reichte
+    unter Last bis 5,4 ms, der eines Fälschers begann bei 1,0 ms (Überlappung); echte Starts unter dem Standardkonto liefen bis
+    5,09 Mio. Zyklen. alt: Die CreateTime des einen Fadens lag höchstens 1 ms nach der des Prozesses, und die Prozesszyklen waren
+    höchstens 1 Mio.; alt: es gab nur den Wechsel-Deckel und `PEB.Ldr` NULL.
+- **Bekannte Grenze (Entscheid des Orchestrators, 02.12.2026).** Der Wechsel-Deckel ist 16 (alt: 4). Die IO-Zähler, nicht der
+  Deckel, halten den Fälscher ab; der Deckel lässt nur Raum für Last. Das Merkmal beruht auf der VM-Messung vom 02.12.2026: Die
+  gemessene Fehlabweisung ist eine Rate, keine bewiesene obere Schranke (bei 0 von n ist die obere 95-%-Schranke etwa 3/n,
+  hergeleitet). alt (Deckel 4, 01.12.2026): In 17919 Starts trug ein suspendierter Faden einmal 5 Wechsel (etwa 5,6e-5); beim
+  Blick auf die Messung vom 02.12. fielen 4 von 18000 echten Starts am Deckel 4 (Wechsel 8, 5, 5, 8); das führte zum Deckel 16.
+- **Fälle.** `steuer-prozess-lader-gelaufen`, `steuer-prozess-ohne-vm-read`, `aufruf-entzug-scheitert`. Zur Frische die
+  Unit-Fälle `frisch_tests` (reine Entscheidung `agent_frisch`, jeder der sechs Zähler einzeln, fail closed, Form der Zeile), die
+  Kern-Fälle `stufe12_weist_die_io_ab`, `stufe12_io_fehler_ist_fail_closed`, `stufe12_nimmt_den_spaeten_faden_ohne_io`,
+  `stufe12_nimmt_hohe_zyklen_ohne_io` und der VM-Fall `vm_g5_faelscher_am_dienst` (Wege a, b, c, d, d+ gegen den echten Dienst).
 
 **Nachtrag 01.12.2026: Funde der Prüfrunde vom 01.12.2026 (Entscheide des Orchestrators, 01.12.2026).**
 - **K1: Schlüssel der Lauf-Tabelle.** Ein Lauf steht in der Tabelle unter dem Paar (Nutzer-SID des Aufrufers von `lauf_start`,
