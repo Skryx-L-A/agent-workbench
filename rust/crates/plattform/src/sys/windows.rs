@@ -10,6 +10,9 @@
 //! - The frame: `StartServiceCtrlDispatcherW` with one service `wb-plattform`, a handler for stop and shutdown, the states
 //!   `START_PENDING`, `RUNNING`, `STOP_PENDING` and `STOPPED`. The exit code of the service is the Win32 code of the error that
 //!   ended it (for example 5 when the name of the pipe was taken before the start), otherwise 0.
+//! - The load check: before the stop event and the pipe, `laufzeit_pruefen` asks for the final paths of the system directory and
+//!   of the loaded `vcruntime140.dll` and `ucrtbase.dll` and hands them to [`crate::ladepfad::entscheiden`]; red ends the service
+//!   with `ERROR_SERVICE_SPECIFIC_ERROR` and the code [`super::LAUFZEIT_FREMD`] (78), the program with exit code 78.
 //! - The pipe: the first instance with `FILE_FLAG_FIRST_PIPE_INSTANCE`, each further one without it, all with the access list
 //!   of [`steuerpipe::sddl`] and owned by the account of the service. One thread per connection; the next instance exists before
 //!   a connection is handed on, so the name never disappears while the service runs. Right after the connection the service
@@ -28,6 +31,7 @@ use std::time::{Duration, Instant};
 
 use crate::form::Ordner;
 use crate::kern::{self, Eintrag, Hoerer, Kern, Prozessdaten, System, Token};
+use crate::ladepfad;
 use crate::steuerpipe::{self, Aufrufer, Bediener, Lesen, OhneAufrufer, Verbindung};
 use crate::systemdaten;
 
@@ -279,6 +283,9 @@ pub fn starten() -> ExitCode {
         );
         return ExitCode::from(super::NICHT_WINDOWS);
     }
+    if SPEZIFISCH.load(Ordering::SeqCst) == u32::from(super::LAUFZEIT_FREMD) {
+        return ExitCode::from(super::LAUFZEIT_FREMD);
+    }
     if ENDE.load(Ordering::SeqCst) == NO_ERROR {
         ExitCode::SUCCESS
     } else {
@@ -288,11 +295,18 @@ pub fn starten() -> ExitCode {
 
 /// Reports a state to the service control manager.
 fn melden(zustand: u32, code: u32, warten_ms: u32) {
+    melden_mit(zustand, code, 0, warten_ms);
+}
+
+/// Reports a state with a service-specific code (`dwServiceSpecificExitCode`, read when `code` is
+/// `ERROR_SERVICE_SPECIFIC_ERROR`).
+fn melden_mit(zustand: u32, code: u32, dienst_code: u32, warten_ms: u32) {
     let griff = STATUS.load(Ordering::SeqCst);
     if griff.is_null() {
         return;
     }
-    let status = status(zustand, code, warten_ms);
+    let mut status = status(zustand, code, warten_ms);
+    status.dienst_code = dienst_code;
     // SAFETY: `griff` came from `RegisterServiceCtrlHandlerExW` and stays valid for the life of the service; `status` lives for
     // the call.
     unsafe { SetServiceStatus(griff, &raw const status) };
@@ -356,6 +370,19 @@ unsafe extern "system" fn dienst_haupt(_anzahl: u32, _argumente: *mut *mut u16) 
     }
     STATUS.store(griff, Ordering::SeqCst);
     melden(SERVICE_START_PENDING, NO_ERROR, 3000);
+    // the load check of the C runtime, before the stop event and the control pipe exist; red ends the service (fail closed)
+    if let Err(befund) = laufzeit_pruefen() {
+        let _ = writeln!(io::stderr(), "{}", befund.zeile());
+        SPEZIFISCH.store(u32::from(super::LAUFZEIT_FREMD), Ordering::SeqCst);
+        ENDE.store(ERROR_SERVICE_SPECIFIC_ERROR, Ordering::SeqCst);
+        melden_mit(
+            SERVICE_STOPPED,
+            ERROR_SERVICE_SPECIFIC_ERROR,
+            u32::from(super::LAUFZEIT_FREMD),
+            0,
+        );
+        return;
+    }
     let code = match dienen() {
         Ok(()) => NO_ERROR,
         Err(e) => e
@@ -366,6 +393,160 @@ unsafe extern "system" fn dienst_haupt(_anzahl: u32, _argumente: *mut *mut u16) 
     };
     ENDE.store(code, Ordering::SeqCst);
     melden(SERVICE_STOPPED, code, 0);
+}
+
+// The load check of the C runtime (`crate::ladepfad`, contract section "Ladeprüfung der C-Laufzeit").
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetSystemDirectoryW(puffer: *mut u16, laenge: u32) -> u32;
+    fn K32EnumProcessModules(
+        prozess: Handle,
+        module: *mut Handle,
+        groesse: u32,
+        noetig: *mut u32,
+    ) -> i32;
+    fn GetModuleFileNameW(modul: Handle, puffer: *mut u16, laenge: u32) -> u32;
+    fn CreateFileW(
+        name: *const u16,
+        zugriff: u32,
+        teilen: u32,
+        sicherheit: *const c_void,
+        art: u32,
+        merkmale: u32,
+        vorlage: Handle,
+    ) -> Handle;
+    fn GetFinalPathNameByHandleW(datei: Handle, puffer: *mut u16, laenge: u32, art: u32) -> u32;
+}
+
+/// `FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE`.
+const TEILEN_ALLE: u32 = 0x7;
+/// `OPEN_EXISTING`.
+const OPEN_EXISTING: u32 = 3;
+/// `FILE_FLAG_BACKUP_SEMANTICS`: opens a folder as well as a file.
+const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+/// `FILE_NAME_NORMALIZED | VOLUME_NAME_DOS`.
+const ENDPFAD_DOS: u32 = 0;
+/// The longest path in UTF-16 units (`\\?\` paths up to 32767).
+const PFAD_MAX: usize = 32_768;
+/// `ERROR_SERVICE_SPECIFIC_ERROR`: the status carries the service-specific code.
+const ERROR_SERVICE_SPECIFIC_ERROR: u32 = 1066;
+/// The service-specific code the service ended with (0: none); the exit code of the program follows it.
+static SPEZIFISCH: AtomicU32 = AtomicU32::new(0);
+
+/// A red step of the query: its word and the last Win32 code.
+fn abfrage(schritt: &'static str) -> ladepfad::Befund {
+    ladepfad::Befund::Abfrage {
+        schritt,
+        code: letzter(),
+    }
+}
+
+/// The text of `n` UTF-16 units of `puffer`; not UTF-16 is a red step.
+fn text(puffer: &[u16], n: u32, schritt: &'static str) -> Result<String, ladepfad::Befund> {
+    let n = usize::try_from(n).unwrap_or(usize::MAX);
+    puffer
+        .get(..n)
+        .and_then(|t| String::from_utf16(t).ok())
+        .ok_or(ladepfad::Befund::Abfrage { schritt, code: 0 })
+}
+
+/// The final path of the file or folder `pfad`: long names, the spelling of the volume, every junction and link resolved.
+fn endpfad(pfad: &str) -> Result<String, ladepfad::Befund> {
+    let name = breit(pfad);
+    // SAFETY: `name` ends with NUL and lives for the call; no access right (0) is asked, every share is allowed, no security
+    // attributes and no template; the handle goes into an `OwnedHandle` at once.
+    let griff = besitzen(unsafe {
+        CreateFileW(
+            name.as_ptr(),
+            0,
+            TEILEN_ALLE,
+            std::ptr::null(),
+            OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS,
+            std::ptr::null_mut(),
+        )
+    })
+    .ok_or_else(|| abfrage("CreateFileW"))?;
+    let mut puffer = vec![0u16; PFAD_MAX];
+    let laenge = u32::try_from(puffer.len()).unwrap_or(u32::MAX);
+    // SAFETY: `griff` is open; `puffer` holds `laenge` units and lives for the call.
+    let n = unsafe {
+        GetFinalPathNameByHandleW(
+            griff.as_raw_handle(),
+            puffer.as_mut_ptr(),
+            laenge,
+            ENDPFAD_DOS,
+        )
+    };
+    if n == 0 || n >= laenge {
+        return Err(abfrage("GetFinalPathNameByHandleW"));
+    }
+    text(&puffer, n, "GetFinalPathNameByHandleW")
+}
+
+/// The file names of all modules of this process, as the loader recorded them.
+fn modulpfade() -> Result<Vec<String>, ladepfad::Befund> {
+    let mut module: Vec<Handle> = vec![std::ptr::null_mut(); 256];
+    loop {
+        let groesse = u32::try_from(module.len() * size_of::<Handle>()).unwrap_or(u32::MAX);
+        let mut noetig = 0u32;
+        // SAFETY: the pseudo handle of this process; `module` holds `groesse` bytes and lives for the call.
+        if unsafe {
+            K32EnumProcessModules(
+                GetCurrentProcess(),
+                module.as_mut_ptr(),
+                groesse,
+                &raw mut noetig,
+            )
+        } == 0
+        {
+            return Err(abfrage("EnumProcessModules"));
+        }
+        let anzahl = usize::try_from(noetig).unwrap_or(usize::MAX) / size_of::<Handle>();
+        if anzahl <= module.len() {
+            module.truncate(anzahl);
+            break;
+        }
+        // the list grew between two calls: ask again with room for it
+        module.resize(anzahl + 16, std::ptr::null_mut());
+    }
+    let mut puffer = vec![0u16; PFAD_MAX];
+    let laenge = u32::try_from(puffer.len()).unwrap_or(u32::MAX);
+    module
+        .into_iter()
+        .map(|m| {
+            // SAFETY: `m` is a module of this process from the list above (a module the loader holds; none is unloaded at the start
+            // of the service, and an unloaded one makes the call fail, which is red); `puffer` holds `laenge` units.
+            let n = unsafe { GetModuleFileNameW(m, puffer.as_mut_ptr(), laenge) };
+            if n == 0 || n >= laenge {
+                return Err(abfrage("GetModuleFileNameW"));
+            }
+            text(&puffer, n, "GetModuleFileNameW")
+        })
+        .collect()
+}
+
+/// The load check: the final path of the system directory and of every loaded module named in [`ladepfad::MODULE`], then
+/// [`ladepfad::entscheiden`]. Every failed query is red (no fallback); a module that is not loaded is red only under msvc.
+fn laufzeit_pruefen() -> Result<(), ladepfad::Befund> {
+    let mut puffer = vec![0u16; PFAD_MAX];
+    let laenge = u32::try_from(puffer.len()).unwrap_or(u32::MAX);
+    // SAFETY: `puffer` holds `laenge` units and lives for the call.
+    let n = unsafe { GetSystemDirectoryW(puffer.as_mut_ptr(), laenge) };
+    if n == 0 || n >= laenge {
+        return Err(abfrage("GetSystemDirectoryW"));
+    }
+    let system = endpfad(&text(&puffer, n, "GetSystemDirectoryW")?)?;
+    let pfade = modulpfade()?;
+    let mut module = Vec::new();
+    for name in ladepfad::MODULE {
+        let mut gefunden = Vec::new();
+        for p in pfade.iter().filter(|p| ladepfad::ist_modul(p, name)) {
+            gefunden.push(endpfad(p)?);
+        }
+        module.push((name, gefunden));
+    }
+    ladepfad::entscheiden(&system, &module, cfg!(target_env = "msvc"))
 }
 
 /// The service between start and stop.
@@ -4593,5 +4774,281 @@ mod vm_tests {
             zeile.ends_with(r#"antwort={"ok":true}"#),
             "the slow run started: {zeile}"
         );
+    }
+}
+
+/// The VM tests of the load check of the C runtime (contract section "Ladeprüfung der C-Laufzeit"). They install the service
+/// `wb-plattform` themselves (`sc.exe`, as an administrator in a throwaway VM, never elsewhere) from the program of
+/// `WB_TEST_PROGRAMME` and remove it at the end. `WB_VM_LADE_CRT` names a folder with `vcruntime140.dll` of the merge module.
+/// Each test checks its condition on System32 first and is red, not skipped, when it does not hold.
+#[cfg(test)]
+// the VM tests print their measured lines (`GEMESSEN`) on stderr
+#[allow(clippy::print_stderr)]
+mod vm_lade {
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    const DIENST: &str = "wb-plattform";
+    const PROGRAMME: &str = "WB_TEST_PROGRAMME";
+    const CRT: &str = "WB_VM_LADE_CRT";
+    /// The folders of the cases.
+    const ORT: &str = r"C:\lade-test";
+    /// `SERVICE_STOPPED`, `SERVICE_RUNNING`.
+    const GESTOPPT: u32 = 1;
+    const LAEUFT: u32 = 4;
+
+    /// `<WB_TEST_PROGRAMME>\wb-plattform.exe`, as in `tests/programm.rs`: absolute, present, no fallback.
+    fn programm() -> PathBuf {
+        let ordner = std::env::var_os(PROGRAMME).expect("WB_TEST_PROGRAMME is missing");
+        let ordner = Path::new(&ordner);
+        assert!(ordner.is_absolute(), "WB_TEST_PROGRAMME is not absolute");
+        let datei = ordner.join(format!("wb-plattform{}", std::env::consts::EXE_SUFFIX));
+        assert!(datei.is_file(), "{} is missing", datei.display());
+        datei
+    }
+
+    fn vcruntime_modul() -> PathBuf {
+        let ordner = std::env::var_os(CRT).expect("WB_VM_LADE_CRT is missing");
+        let datei = Path::new(&ordner).join("vcruntime140.dll");
+        assert!(datei.is_file(), "{} is missing", datei.display());
+        datei
+    }
+
+    fn system32_hat_laufzeit() -> bool {
+        let system = std::env::var("SystemRoot").expect("SystemRoot");
+        Path::new(&system)
+            .join("System32")
+            .join("vcruntime140.dll")
+            .exists()
+    }
+
+    fn sc(argumente: &[&str]) -> (i32, String) {
+        let aus = Command::new("sc.exe")
+            .args(argumente)
+            .output()
+            .expect("sc.exe");
+        (
+            aus.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&aus.stdout).into_owned(),
+        )
+    }
+
+    /// The number after `name :` in the output of `sc.exe query`.
+    fn feld(text: &str, name: &str) -> Option<u32> {
+        text.lines().find_map(|z| {
+            let (k, v) = z.split_once(':')?;
+            if k.trim() != name {
+                return None;
+            }
+            v.split_whitespace().next()?.parse().ok()
+        })
+    }
+
+    /// State, Win32 exit code and service-specific exit code; `None` when the service does not exist.
+    fn stand() -> Option<(u32, u32, u32)> {
+        let (rc, text) = sc(&["query", DIENST]);
+        if rc != 0 {
+            return None;
+        }
+        Some((
+            feld(&text, "STATE")?,
+            feld(&text, "WIN32_EXIT_CODE")?,
+            feld(&text, "SERVICE_EXIT_CODE")?,
+        ))
+    }
+
+    /// Waits up to 20 s for a resting state (stopped or running).
+    fn ruhe() -> (u32, u32, u32) {
+        let bis = Instant::now() + Duration::from_secs(20);
+        loop {
+            let s = stand().expect("the service exists");
+            if s.0 == GESTOPPT || s.0 == LAEUFT || Instant::now() >= bis {
+                return s;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    /// Stops and removes the service if it exists, and waits until it is gone (at most 20 s).
+    fn entfernen() {
+        if stand().is_none() {
+            return;
+        }
+        let _ = sc(&["stop", DIENST]);
+        let bis = Instant::now() + Duration::from_secs(20);
+        while stand().is_some_and(|s| s.0 != GESTOPPT) && Instant::now() < bis {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let _ = sc(&["delete", DIENST]);
+        while stand().is_some() && Instant::now() < bis {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(stand().is_none(), "the service is still there");
+    }
+
+    /// A new folder `ORT\name` with the program and, if given, `vcruntime140.dll` beside it.
+    fn ordner(name: &str, mit_laufzeit: bool) -> PathBuf {
+        let o = Path::new(ORT).join(name);
+        let _ = std::fs::remove_dir_all(&o);
+        std::fs::create_dir_all(&o).expect("folder");
+        let exe = o.join("wb-plattform.exe");
+        std::fs::copy(programm(), &exe).expect("copy of the program");
+        if mit_laufzeit {
+            std::fs::copy(vcruntime_modul(), o.join("vcruntime140.dll"))
+                .expect("copy of the runtime");
+        }
+        exe
+    }
+
+    /// Installs the service on `exe` as the starting form of the contract (account, SID type, privileges, `RX` on the folders).
+    fn einrichten(exe: &Path) {
+        entfernen();
+        let exe = exe.to_str().expect("path");
+        let (rc, text) = sc(&[
+            "create",
+            DIENST,
+            "binPath=",
+            exe,
+            "obj=",
+            r"NT SERVICE\wb-plattform",
+            "type=",
+            "own",
+            "start=",
+            "demand",
+        ]);
+        assert_eq!(rc, 0, "sc create: {text}");
+        assert_eq!(sc(&["sidtype", DIENST, "unrestricted"]).0, 0);
+        assert_eq!(
+            sc(&[
+                "privs",
+                DIENST,
+                "SeImpersonatePrivilege/SeChangeNotifyPrivilege"
+            ])
+            .0,
+            0
+        );
+        let rc = Command::new("icacls.exe")
+            .args([
+                ORT,
+                "/grant",
+                r"NT SERVICE\wb-plattform:(OI)(CI)RX",
+                "/t",
+                "/c",
+                "/q",
+            ])
+            .status()
+            .expect("icacls");
+        assert!(rc.success(), "icacls");
+    }
+
+    /// Points the service at `exe`, starts it and waits for rest; then stops it if it runs.
+    fn fall(name: &str, exe: &Path) -> (u32, u32, u32) {
+        let (rc, text) = sc(&["config", DIENST, "binPath=", exe.to_str().expect("path")]);
+        assert_eq!(rc, 0, "sc config: {text}");
+        let (start_rc, _) = sc(&["start", DIENST]);
+        let s = ruhe();
+        let pipe = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(crate::steuerpipe::NAME)
+            .map_or_else(|e| e.raw_os_error().unwrap_or(-1), |_| 0);
+        eprintln!(
+            "GEMESSEN lade fall={name} sc_start={start_rc} zustand={} win32_exit={} dienst_exit={} pipe_oeffnen={pipe}",
+            s.0, s.1, s.2
+        );
+        if s.0 == LAEUFT {
+            // 2 (`ERROR_FILE_NOT_FOUND`): the pipe does not exist; any other answer means it does
+            assert_ne!(pipe, 2, "{name}: the service runs without the control pipe");
+            let _ = sc(&["stop", DIENST]);
+            let bis = Instant::now() + Duration::from_secs(20);
+            loop {
+                let t = stand().expect("the service exists");
+                if t.0 == GESTOPPT {
+                    eprintln!(
+                        "GEMESSEN lade fall={name} nach_stop zustand={} win32_exit={} dienst_exit={}",
+                        t.0, t.1, t.2
+                    );
+                    assert_eq!((t.1, t.2), (0, 0), "{name}: end after stop");
+                    break;
+                }
+                assert!(Instant::now() < bis, "{name}: no stop within 20 s");
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        } else {
+            assert_eq!(pipe, 2, "{name}: a stopped service left a pipe");
+        }
+        s
+    }
+
+    /// The folders of the system `PATH` (the environment of the service control manager) that hold `vcruntime140.dll`.
+    fn path_mit_laufzeit() -> Vec<String> {
+        let aus = Command::new("reg.exe")
+            .args([
+                "query",
+                r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment",
+                "/v",
+                "Path",
+            ])
+            .output()
+            .expect("reg");
+        let text = String::from_utf8_lossy(&aus.stdout);
+        let wert = text
+            .lines()
+            .find_map(|z| {
+                z.split_once("REG_EXPAND_SZ")
+                    .or_else(|| z.split_once("REG_SZ"))
+            })
+            .map(|t| t.1.trim().to_owned())
+            .unwrap_or_default();
+        wert.split(';')
+            .filter(|o| !o.is_empty() && !o.contains('%'))
+            .filter(|o| Path::new(o).join("vcruntime140.dll").is_file())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// Without the runtime in System32: with `vcruntime140.dll` only in the program folder, and with it only in a folder of the
+    /// system `PATH`, the service ends with `ERROR_SERVICE_SPECIFIC_ERROR` (1066) and the code 78, before the control pipe exists.
+    #[test]
+    #[ignore = "VM test, administrator, no vcruntime140.dll in System32"]
+    fn vm_lade_fremde_laufzeit_endet_mit_78() {
+        assert!(
+            !system32_hat_laufzeit(),
+            "condition: System32 must not hold vcruntime140.dll"
+        );
+        let im_path = path_mit_laufzeit();
+        eprintln!("GEMESSEN lade path_mit_laufzeit={}", im_path.join(";"));
+        assert!(
+            !im_path.is_empty(),
+            "condition: a folder of the system PATH with vcruntime140.dll"
+        );
+        let programmordner = ordner("programmordner", true);
+        let pfad = ordner("pfad", false);
+        einrichten(&programmordner);
+        let rot = (GESTOPPT, 1066, u32::from(super::super::LAUFZEIT_FREMD));
+        assert_eq!(fall("programmordner", &programmordner), rot);
+        assert_eq!(fall("path", &pfad), rot);
+        entfernen();
+    }
+
+    /// With the runtime of the merge module in System32 the service starts, the control pipe exists, and a stop ends it with 0.
+    /// The counter case: `vcruntime140.dll` beside the program wins over System32 in the search order, and the service ends with 78.
+    #[test]
+    #[ignore = "VM test, administrator, vcruntime140.dll of the merge module in System32"]
+    fn vm_lade_system32_startet() {
+        assert!(
+            system32_hat_laufzeit(),
+            "condition: System32 must hold vcruntime140.dll"
+        );
+        let system = ordner("system", false);
+        let programmordner = ordner("programmordner-vor-system", true);
+        einrichten(&system);
+        assert_eq!(fall("system32", &system), (LAEUFT, 0, 0));
+        assert_eq!(
+            fall("programmordner_vor_system32", &programmordner),
+            (GESTOPPT, 1066, u32::from(super::super::LAUFZEIT_FREMD))
+        );
+        entfernen();
     }
 }

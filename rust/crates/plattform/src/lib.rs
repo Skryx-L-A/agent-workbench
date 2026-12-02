@@ -15,6 +15,7 @@
 pub mod antwort;
 pub mod form;
 pub mod kern;
+pub mod ladepfad;
 pub mod steuerpipe;
 pub mod sys;
 pub mod systemdaten;

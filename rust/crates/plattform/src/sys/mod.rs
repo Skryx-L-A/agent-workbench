@@ -9,6 +9,10 @@ use std::process::ExitCode;
 /// (`EX_UNAVAILABLE`).
 pub const NICHT_WINDOWS: u8 = 69;
 
+/// The code of a red load check of the C runtime ([`crate::ladepfad`]): the service-specific exit code of the service (with the
+/// Win32 code `ERROR_SERVICE_SPECIFIC_ERROR`, 1066) and the exit code of the program (`EX_CONFIG`: the installation is wrong).
+pub const LAUFZEIT_FREMD: u8 = 78;
+
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod windows;

@@ -755,8 +755,11 @@ Messung der Windows-VM (Schritte G3 und G4, 30.11. und 01.12.2026); das MSI soll
 - **Rechte des Dienstes (RequiredPrivileges).** In der VM gesetzt mit `sc.exe privs wb-plattform
   SeImpersonatePrivilege/SeChangeNotifyPrivilege`; ohne `SeImpersonatePrivilege` scheitert `ImpersonateNamedPipeClient` (R-P5
   des Plans). Das Paket muss die Liste genauso setzen; ein Paket ohne sie ist nicht gemessen.
-- **Start.** `start= demand`, gestartet mit `sc.exe start wb-plattform`. Der Dienst meldet `SERVICE_RUNNING`, sobald die erste
+- **Start.** `start= demand`, gestartet mit `sc.exe start wb-plattform`. Der Dienst prüft zuerst, aus welchem Ordner die
+  C-Laufzeit geladen ist; ist die Prüfung rot, endet er vor der Steuer-Pipe mit `ERROR_SERVICE_SPECIFIC_ERROR` (1066) und dem
+  Code 78 (Nachtrag 02.12.2026 „Ladeprüfung der C-Laufzeit“). Sonst meldet er `SERVICE_RUNNING`, sobald die erste
   Instanz der Steuer-Pipe besteht und der Abschlussport läuft. Ein Start außerhalb des Dienststeuerungs-Managers endet mit 69.
+  alt: „Der Dienst meldet `SERVICE_RUNNING`, sobald die erste Instanz der Steuer-Pipe besteht und der Abschlussport läuft.“
 - **Stop.** `sc.exe stop wb-plattform`. Jeder Faden endet am Stop-Ereignis; gemessen 61 bis 124 ms bis `STOPPED` mit
   `WIN32_EXIT_CODE 0`, auch mit 10 stillen Verbindungen (77 ms). Mit dem Dienst enden alle Sicherheits-Jobs und mit ihnen jeder
   Agent (`KILL_ON_JOB_CLOSE`, W5); ein Starter endet dann mit 125. Scheitert das Warten beim Verbinden, endet der Dienst mit dem
@@ -1629,6 +1632,56 @@ Herkunft: Entscheid des Orchestrators, 01.12.2026 (Auflagen 2 und 3 der Freigabe
    `umbenennen` und `weg` über Pfade im Ordner gehen. Erwartung: Während Schritt 5b den Griff hält, scheitern `MoveFileExW` und
    `RemoveDirectoryW` auf den Zustandsordner (Fehler 32). Gegenprobe: nach dem Ende gelingt das Umbenennen. `eigen_oeffnen` mit
    `lesen` öffnet mit `FILE_GENERIC_READ` und teilt nur Lesen und Schreiben, also zählt der Griff für die Teilung (hergeleitet).
+
+## Nachtrag 02.12.2026: Ladeprüfung der C-Laufzeit beim Start des Plattformdienstes
+
+Herkunft: Entscheid des Orchestrators, 02.12.2026 (Punkt 2b): `x86_64-pc-windows-msvc` ist das führende Windows-Ziel, die
+C-Laufzeit ist dynamisch und kommt aus dem Merge Module nach System32. Gemessen am 02.12.2026: Fehlt die Laufzeit in System32,
+lädt der Dienst `VCRUNTIME140.dll` still aus einem Ordner im `PATH` (dort `C:\Program Files\Python315\`). Der Linker-Schalter
+`/DEPENDENTLOADFLAG:0x800` kommt getrennt; diese Prüfung bleibt auch mit ihm.
+
+1. **Ablauf.** Gleich nach `SERVICE_START_PENDING`, vor dem Stop-Ereignis und vor der ersten Instanz der Steuer-Pipe, prüft der
+   Dienst die Module `vcruntime140.dll` und `ucrtbase.dll` (`rust/crates/plattform/src/sys/windows.rs`, `laufzeit_pruefen`):
+   (a) `GetSystemDirectoryW`, dann der Endpfad dieses Ordners; (b) alle Module des Prozesses (`K32EnumProcessModules`,
+   `GetModuleFileNameW`); (c) für jedes Modul, dessen Dateiname einer der zwei Namen ist (ohne Rücksicht auf ASCII-Groß- und
+   Kleinschreibung), der Endpfad der Datei. Ein Endpfad kommt aus `CreateFileW` (ohne Zugriffsrecht, mit
+   `FILE_FLAG_BACKUP_SEMANTICS`) und `GetFinalPathNameByHandleW` (`FILE_NAME_NORMALIZED`, `VOLUME_NAME_DOS`).
+2. **Entscheidung** (reiner Teil `rust/crates/plattform/src/ladepfad.rs`, `entscheiden`, `im_system`). Gut ist ein Modul nur,
+   wenn sein Endpfad genau der Endpfad des Systemverzeichnisses, ein `\` und ein Dateiname ist. Beide verlieren dafür den
+   Vorsatz `\\?\`, das Systemverzeichnis einen `\` am Ende; beide müssen mit einem Laufwerk `X:\` beginnen. Buchstaben
+   vergleicht die Prüfung nur ohne Rücksicht auf ASCII-Groß- und Kleinschreibung. Rot ist: jeder andere Ordner (Programmordner,
+   ein Ordner im `PATH`, ein Ordner darunter oder daneben), ein zweites geladenes Modul gleichen Namens außerhalb, ein Modul,
+   das unter msvc nicht geladen ist, und jeder Fehler einer Abfrage. Es gibt keinen Rückfall, der durchlässt.
+3. **Wahl des Vergleichs.** Der Endpfad eines offenen Griffs trägt lange Namen, die Schreibung des Datenträgers und keine
+   Junction und keinen symbolischen Link mehr. Damit sind kurze Namen und Umleitung aufgelöst, bevor verglichen wird. Was danach
+   noch abweicht (ein Kurzname, `.` oder `..`, `\\?\UNC\…`, `\\?\Volume{…}\…`, die NT-Form, ein anderes Laufwerk), gilt als
+   ungleich und ist rot, nie grün. Die Faltung bleibt bei ASCII: Windows vergleicht Namen mit der Upcase-Tabelle des Volumes, und
+   eine weitere Faltung (Unicode-Großschreibung) machte etwa `ſ` gleich `S`, also einen anderen Ordner gleich System32. Beide
+   Endpfade stammen aus demselben Aufruf in der Schreibung des Datenträgers; die enge Faltung macht darum keinen echten Treffer rot
+   (hergeleitet). Umleitung durch WOW64 trifft den 64-Bit-Dienst nicht.
+4. **Code.** Rot endet der Dienst mit dem Status `SERVICE_STOPPED`, `WIN32_EXIT_CODE` 1066 (`ERROR_SERVICE_SPECIFIC_ERROR`) und
+   `SERVICE_EXIT_CODE` 78; das Programm endet mit dem Exitcode 78 (`EX_CONFIG`, `plattform::sys::LAUFZEIT_FREMD`). Auf stderr
+   steht eine Zeile ohne Pfad, etwa `wb-plattform: Ladeprüfung der C-Laufzeit rot: vcruntime140.dll nicht aus dem
+   Systemverzeichnis geladen; Dienst endet mit 78`. Ein Dienst hat kein sichtbares stderr; maßgeblich sind Status und Code.
+5. **`target_env = "gnu"`** (nur noch das clippy-Tor). Die Prüfung läuft gleich, mit einem Unterschied: Ein nicht geladenes
+   Modul ist nicht rot, weil ein gnu-Bau `vcruntime140.dll` nicht importiert. Ein geladenes Modul muss auch dort aus dem
+   Systemverzeichnis kommen; jeder Fehler einer Abfrage ist auch dort rot.
+6. **Grenzen.** (a) Gedeckt sind die Module, die zum Zeitpunkt der Prüfung geladen sind, also die statischen Importe. Ein
+   späteres `LoadLibrary` zur Laufzeit ist nicht gedeckt. (b) Die Prüfung erkennt, sie verhindert nicht: Der Code einer fremden
+   DLL lief beim Laden schon (`DllMain`), bevor die Prüfung beginnt. Gegen das Laden selbst wirkt der Linker-Schalter
+   `/DEPENDENTLOADFLAG:0x800`. (c) Zwischen dem Laden und der Prüfung kann ein Ordner umgebaut werden (etwa eine Junction an die
+   Stelle des fremden Ordners); der Endpfad nennt dann den neuen Ort. Das setzt Schreibrecht auf den fremden Ordner voraus und
+   ändert nichts an (b). (d) Die Laufzeit in einem Programmordner gewinnt vor System32 (Suchreihenfolge des Laders); auch dann
+   ist die Prüfung rot, selbst wenn die Datei gleich ist.
+7. **Fälle.** Rein, auf Mac und Linux: `rust/crates/plattform/src/ladepfad.rs`, Modul `tests` (System32 gut; Programmordner,
+   `PATH` und zweites Modul rot; nicht geladen nur unter msvc rot; Groß- und Kleinschreibung und `\\?\` gleich; Kurzname, Ordner
+   darüber, darunter und daneben, `.` und `..`, UNC, Volume-GUID, NT-Form, relative Pfade, `/`, `ſ` und die Wurzel eines
+   Laufwerks ungleich; die Zeile ohne Pfad). Gegenprobe: `cargo mutants` über `ladepfad.rs`, 33 von 33 Mutanten gefangen
+   (02.12.2026). VM-Tests (`#[ignore]`, Modul `vm_lade` in `src/sys/windows.rs`; `WB_TEST_PROGRAMME` nennt den Ordner von
+   `wb-plattform.exe`, `WB_VM_LADE_CRT` den Ordner mit `vcruntime140.dll` des Merge Module): `vm_lade_fremde_laufzeit_endet_mit_78`
+   (ohne Laufzeit in System32: Laufzeit nur im Programmordner, und nur im `PATH` des Systems, je 1066/78 ohne Steuer-Pipe) und
+   `vm_lade_system32_startet` (Laufzeit in System32: `RUNNING`, die Steuer-Pipe besteht, Stop mit 0; Gegenprobe Laufzeit im
+   Programmordner und in System32: 1066/78). Stand der VM-Messung: gemessen am 02.12.2026 in der Windows-VM mit dem msvc-Bau (Python 3.15 im `PATH` des Systems, keine Laufzeit in System32 vor dem Block): Laufzeit nur im Programmordner 1066/78, nur im `PATH` 1066/78, je ohne Steuer-Pipe (Fehler 2 beim Öffnen); nach dem Kopieren der 10 DLLs des Merge Module nach System32 `RUNNING`, die Steuer-Pipe besteht (Öffnen als Administrator: Fehler 5), Stop mit 0; Laufzeit im Programmordner und in System32 1066/78. Das Systemprotokoll nennt dazu Ereignis 7024 mit dem dienstspezifischen Fehler 78. Unter gnu ist die Prüfung nur gebaut (clippy), nicht gemessen.
 
 ## OPEN
 
