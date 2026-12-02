@@ -1811,8 +1811,11 @@ Systems bleiben gleich: `GetSystemWindowsDirectoryW` liefert weiter `C:\WINDOWS`
 
 Herkunft: Entscheid des Orchestrators, 02.12.2026 (Auflage 2, Folgezug). Dieser Nachtrag ändert Punkt 1 des Nachtrags „Stufe 11
 gegen die Endpfade und der gehaltene Ordner der Person“, Punkt 2 des Nachtrags „Sperre der Datenordner der Werkbank“ und Punkt 5 des
-Nachtrags „Laufwerkszuordnung der Sitzung“. Die Variante bleibt vor der ersten Auslieferung offen, bis die interaktive Messung
-vorliegt; über `ssh` lehnte Windows die Belegung in der VM ab (`Os(5)`, 02.12.2026).
+Nachtrags „Laufwerkszuordnung der Sitzung“. Gemessen in der Windows-VM (02.12.2026, Standardkonto, Integrität Medium): Windows
+lehnt die Belegung von `C:`, `GLOBALROOT`, `C:` roh und `C:` auf einen Umweg mit `Os(5)` ab, in allen drei Anmeldearten (Netzwerk
+über `ssh`, Stapel über eine geplante Aufgabe, interaktiv in einer Desktopsitzung); ein freier Buchstabe gelingt in jeder. alt: Die
+Variante bleibt vor der ersten Auslieferung offen, bis die interaktive Messung vorliegt; über `ssh` lehnte Windows die Belegung in
+der VM ab (`Os(5)`, 02.12.2026).
 
 1. **Lücke (hergeleitet).** Die Texte `winsys::profilordner`, `winsys::windows_ordner`, `winsys::programme_ordner` (Stufe 11),
    `winsys::lokale_appdaten` und `winsys::programmdaten` (Schritt 6b) bleiben unter einer eigenen Belegung von `C:` gleich. Öffnet
@@ -1860,7 +1863,11 @@ vorliegt; über `ssh` lehnte Windows die Belegung in der VM ab (`Os(5)`, 02.12.2
    wie ohne Belegung, auch mit Ordnern der Person, und `systemlaufwerk_eigen` ist `Ok(true)`. `werkbank-lauf` endet unter (a) und (d)
    mit 78, `lauf.ort_fremd`. alt: unter (a) die Zeile der Gegenprobe oder 78 `lauf.ort_fremd`, unter (d) kein Lauf. Unter (c) läuft
    `werkbank-lauf` nicht: Im Ordner der Person fehlt `WINDOWS\System32`, und der Lader fände dort keine C-Laufzeit (hergeleitet).
-7. **Offen.** (a) Die Variante bleibt bis zur interaktiven Messung offen. (b) Ziele von Verbindungspunkten über `\??\` auf anderen
+7. **Offen.** (a) Entschieden (Entscheid des Orchestrators, 02.12.2026, nach der Messung im Kopf dieses Nachtrags): Die eigene
+   Belegung des Systemlaufwerks ist für ein Standardkonto in allen drei Anmeldearten nicht herstellbar. Der Zweig, der unter ihr mit
+   78 `lauf.ort_fremd` vor Schritt 3 endet, bleibt fail closed und ist durch die Fälle mit Attrappe in `lauf` belegt; unter einer
+   echten Belegung ist er nicht gemessen. alt: Die Variante bleibt bis zur
+   interaktiven Messung offen. (b) Ziele von Verbindungspunkten über `\??\` auf anderen
    Laufwerken als dem des Systems löst weiter die Sitzung auf (Punkt 3). Entschieden (Entscheid des Orchestrators, 02.12.2026):
    Der Starter prüft nur das Laufwerk des Systems. Die Orte, die ein Administrator verwaltet (Windows, Programme, ProgramData),
    liegen dort; andere Laufwerke der Sitzung betreffen nur Daten der Person selbst. `subst` und eigene Buchstaben der Person
