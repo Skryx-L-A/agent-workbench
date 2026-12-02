@@ -416,18 +416,30 @@ der Plattformschicht. Der Inhalt ist genau die Startform, Text in UTF-8 ohne BOM
 {"fassung":1,"konten":{},"rollen":{},"ziele":{},"server":{},"kids":{}}
 ```
 
-Herkunft: Entscheid des Orchestrators, 02.12.2026, zu OPEN 45: Weg (a), enger gefasst. Was der Halter mit der Startform tut, legt der
-Nachtrag zur Startform in diesem Vertrag fest; er kommt zusammen mit dem Bau im Crate `halter`. alt: „Der Entscheid nennt ihn so: keine
-Konten, keine Ziele. Als Text in UTF-8 ohne BOM wäre das:“
-
-**Dieser Inhalt besteht den Start heute nicht (offen, OPEN 45).** Unter Windows braucht `konten` mindestens einen Eintrag (Feldtabelle
-unten). Genau diesen Text weist `konfig::fuer_start_windows` mit `Fehler::Form` ab; das prüft der Test `konfig::tests::windows_form_gut`
-(`rust/crates/halter/src/konfig.rs`). Der Fall `kw-konten-leer` mit einem Ziel endet ebenso in Schritt 2 mit 78 `halter.konfig`. Dazu
-nimmt `peerkanal` keine Vorgabe ohne Erlaubnis an (Schritt 4, 70 `halter.intern`). Jede Datei, die der Halter heute annimmt, nennt also
-ein Konto und bedient es. Mit `Wait="yes"` an `ServiceControl` bräche eine Erstinstallation mit dem Inhalt oben ab (hergeleitet).
-Das gilt, bis der Nachtrag zur Startform und sein Bau gemergt sind (OPEN 45). Die MSI ist ohnehin noch nicht installierbar
-(Paketvertrag, Teil B3). alt: „Bis zum Entscheid legt dieser Vertrag keinen gültigen Inhalt der Startkonfiguration fest; die Wege
-stehen unter OPEN 45.“
+**Startform (Entscheid des Orchestrators, 02.12.2026, Weg (a) von OPEN 45, enger gefasst).** Unter Windows ist ein leeres `konten`
+genau in der Startform erlaubt: `fassung` 1 und alle fünf Objekte `konten`, `rollen`, `ziele`, `server` und `kids` leer. Jede andere
+Datei mit leerem `konten` endet in Schritt 2 mit 78 `halter.konfig`. Die Ablehnung vom 01.12.2026 war Fehlererkennung, keine
+Sicherheitseigenschaft. In der Startform besteht der Halter die Schritte 2 und 3 wie mit jeder anderen Datei. Danach legt er keine
+Pipe an (Schritt 4 entfällt), bedient niemanden und schreibt bei jedem Start einmal die feste Zeile
+`halter.unkonfiguriert: Startkonfiguration, bedient niemanden` (Typ Warnung, Quelle `wb-halter`; Abschnitt „Ereignisprotokoll“). Dann
+wartet er bis zum Stop. Mit dem Dienstrahmen meldet er vor dem Warten `SERVICE_RUNNING`. `wb pruefen` meldet diesen Zustand als nicht
+bereit, rot und nie grün, mit dem Zustand `unkonfiguriert` der Prüfung `halter` und der Zeile `pruef.halter_unkonfiguriert` (Paketvertrag,
+Prüfbefehl; gebaut in `werkbank-pruefen`, `Halter::Unkonfiguriert`; einen Leser des Zustands gibt es erst mit dem Dienstrahmen). Die Zeile
+`halter.unkonfiguriert` gehört ins Ereignisprotokoll (Quelle `wb-halter`, Warnung); heute steht sie nur im Protokoll des Halters, der
+Fehlerausgabe (OPEN 46, vor der Auslieferung). Der Übergang: Der Befehl der Administratoren schreibt die echte Datei und startet den
+Dienst neu. Der Halter liest seine Datei nur beim Start. Fälle: `kw-gut-startform` (gültig), `kw-startform-mit-rolle`,
+`kw-konten-leer` (die Startform mit einem Ziel), `kw-startform-mit-server`, `kw-startform-mit-kid` und `kw-konten-leer-mit-rest`
+(je 78). Gebaut: `konfig::Konfig::ist_startform`, die Regel in `konfig::lesen_als`, `start_windows::weiter` und
+`start_windows::startform_halten` (`rust/crates/halter/src/konfig.rs`, `rust/crates/halter/src/start_windows.rs`). Stand des Baus: Den
+Dienstrahmen hat der Halter noch nicht (OPEN 41). Bis dahin meldet er kein `SERVICE_RUNNING`, die Zeile geht auf die Fehlerausgabe
+(OPEN 34), und nichts setzt das Haltesignal; der Halter wartet dann bis zum Ende seines Prozesses. Nicht in der Windows-VM gemessen.
+alt: „**Dieser Inhalt besteht den Start heute nicht (offen, OPEN 45).** Unter Windows braucht `konten` mindestens einen Eintrag
+(Feldtabelle unten). Genau diesen Text weist `konfig::fuer_start_windows` mit `Fehler::Form` ab; das prüft der Test
+`konfig::tests::windows_form_gut` (`rust/crates/halter/src/konfig.rs`). Der Fall `kw-konten-leer` mit einem Ziel endet ebenso in
+Schritt 2 mit 78 `halter.konfig`. Dazu nimmt `peerkanal` keine Vorgabe ohne Erlaubnis an (Schritt 4, 70 `halter.intern`). Jede Datei,
+die der Halter heute annimmt, nennt also ein Konto und bedient es. Mit `Wait="yes"` an `ServiceControl` bräche eine Erstinstallation
+mit dem Inhalt oben ab (hergeleitet). Bis zum Entscheid legt dieser Vertrag keinen gültigen Inhalt der Startkonfiguration fest; die
+Wege stehen unter OPEN 45. Die MSI ist ohnehin noch nicht installierbar (Paketvertrag, Teil B3).“
 
 **Prüfung beim Start (Schritt 2).** Der Halter öffnet Ordner und Datei ohne Reparse-Punkt und prüft am offenen Griff mit
 `winsys::nicht_umgelenkt`, dass kein Link, keine Junction und kein Einhängepunkt auf dem Weg liegt. Dann gilt für Ordner und Datei:
@@ -447,7 +459,7 @@ in 2.3a (UTF-8 ohne BOM, kein doppelter Schlüssel, kein Rest nach dem Wert, nic
 | Feld | Typ | Grenzen |
 |---|---|---|
 | `fassung` | Ganzzahl | genau `1` |
-| `konten` | Objekt | Schlüssel: SID einer Person, `^S-1-5-21-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}$` (lokales Konto oder Domäne) oder `^S-1-12-1-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}$` (Konto aus Entra ID), keine Teilzahl mit führender Null außer `0`, keine Teilzahl über 4294967295; mindestens 1 und höchstens 62 Einträge (Entscheid des Orchestrators, 01.12.2026; alt: „höchstens 64 Einträge; […] Leeres Objekt erlaubt: Dann bekommt keine Person die Rolle `oberflaeche`, und der Vertreter nimmt kein Konto an.“); ein leeres Objekt oder mehr als 62 Einträge sind Exit 78 `halter.konfig` (Schritt 2); Wert: Objekt mit genau `person` wie in 2.3a. |
+| `konten` | Objekt | Schlüssel: SID einer Person, `^S-1-5-21-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}$` (lokales Konto oder Domäne) oder `^S-1-12-1-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}$` (Konto aus Entra ID), keine Teilzahl mit führender Null außer `0`, keine Teilzahl über 4294967295; mindestens 1 und höchstens 62 Einträge (Entscheid des Orchestrators, 01.12.2026; alt: „höchstens 64 Einträge; […] Leeres Objekt erlaubt: Dann bekommt keine Person die Rolle `oberflaeche`, und der Vertreter nimmt kein Konto an.“); leer nur in der Startform, alle fünf Objekte leer (Entscheid des Orchestrators, 02.12.2026; „Startkonfiguration“ oben); jedes andere leere Objekt oder mehr als 62 Einträge sind Exit 78 `halter.konfig` (Schritt 2; alt: „ein leeres Objekt oder mehr als 62 Einträge sind Exit 78 `halter.konfig` (Schritt 2)“); Wert: Objekt mit genau `person` wie in 2.3a. |
 | `rollen` | Objekt | Schlüssel nur `hub` und `bruecke`; Wert: Name eines virtuellen Dienstkontos, `^NT SERVICE\\wb-[a-z0-9-]{1,32}$` (im JSON-Text mit doppeltem Rückstrich). Leeres Objekt erlaubt. Die Rolle `oberflaeche` hat keinen Schlüssel: Sie folgt aus einer SID in `konten` (Abschnitt 2.2). |
 | `ziele`, `server`, `kids` | wie 2.3a | wie 2.3a, mit einer Ausnahme: `lokal: true` an einem Server ist unter Windows erlaubt (Abschnitt 2.2: ein lokaler MCP-Server läuft als Kind des Halters unter dem Dienstkonto). |
 
@@ -568,7 +580,8 @@ an. Grenze (hergeleitet): Halten drei Personen je 16 Verbindungen, bleiben 16 In
 Abschnitt 3 (OPEN 32).
 
 **Ereignisprotokoll.** Jede Zeile, die unter Linux ins Journal geht (Abbruch des Starts `<code>: <grund>`, `halter.leck_gesperrt`,
-`halter.kette_fehler`, `halter.modellwahl_fehler`, `halter.eigenabfrage`, `halter.antwortform`), schreibt der Halter unter Windows mit
+`halter.kette_fehler`, `halter.modellwahl_fehler`, `halter.eigenabfrage`, `halter.antwortform`), und die Zeile der Startform
+`halter.unkonfiguriert` (nur Windows, Typ Warnung, oben „Startkonfiguration“), schreibt der Halter unter Windows mit
 demselben Wortlaut als Text eines Ereignisses der Quelle `wb-halter` ins Protokoll „Application“ (Antwort zum Dienstrahmen, übernommen). Die
 Quelle trägt der Installer ein. Vorschlag: eine Ereignis-ID für alle Zeilen, Typ Fehler beim Abbruch des Starts, sonst Warnung
 (OPEN 34). Stand des Baus: Bis zum Dienstrahmen gehen diese Zeilen mit demselben Wortlaut auf die Fehlerausgabe (Nachtrag Server unter
@@ -1865,8 +1878,8 @@ sechs mit Code, Abschnitt 4); keiner der bestehenden Fälle und keine Erwartung 
 für `bruecke`) und Stufe 14 (`ziel` in `halter.json`); welcher Code bei beiden oder keinem Feld fällt (Stufe 8 oder 9), prüft der
 Bau, weil das Schema die Stufen nicht trennt. Dazu kommen vier Fälle des Nachtrags N1 (zwei gültig, zwei mit
 `halter.pfad_verboten`, Abschnitt 4). Der Nachtrag Erststart bringt sieben Anfragen dazu (fünf mit `halter.pfad_verboten`, zwei
-gültig, Abschnitt 4). Mit den 15 Fällen `kw-*` (Nachtrag Start unter Windows; OPEN 38) und den 19 Fällen der Übergabe und des Vertreters (Nachtrag Server
-unter Windows) sind es heute 236 Fälle (alt: 217, davor 216, davor 202, davor 188).
+gültig, Abschnitt 4). Mit den 20 Fällen `kw-*` (Nachtrag Start unter Windows; OPEN 38; fünf davon zur Startform, OPEN 45) und den 19 Fällen der Übergabe und des Vertreters (Nachtrag Server
+unter Windows) sind es heute 241 Fälle (alt: 236, davor 217, davor 216, davor 202, davor 188).
 
 **Fälle der Form `konfig` (Nachtrag Rolle aus der Gruppe).** 36 Fälle `k-*` (8 gültig, 28 mit `halter.konfig`; alt: 29, davon 7
 gültig; neu sind die sieben Fälle zu `erststart_antwortform`, Nachtrag Erststart) prüfen
@@ -1878,17 +1891,21 @@ Erwartung ändert sich. Den Bau prüft `rust/crates/halter/tests/faelle.rs` gege
 
 **Ausstehende Fälle (Nachtrag Halter unter Windows).** Die Fälle für Teile, die noch nicht gebaut sind, liegen in
 `faelle-ausstehend/` und `erwartet-ausstehend/`, in derselben Form wie `faelle/` und `erwartet/`. Grund: `rust/crates/halter/tests/faelle.rs`
-liest `faelle/` mit fester Zahl (236, davon 36 `k-*`, 15 `kw-*`, 10 der Übergabe und 9 `v-*`; alt: 217, davor 216 mit 14 `kw-*`, davor 202, davon 36 `k-*`); ein Fall für ungebauten Code machte die
+liest `faelle/` mit fester Zahl (241, davon 36 `k-*`, 20 `kw-*`, 10 der Übergabe und 9 `v-*`; alt: 236 mit 15 `kw-*`, davor 217, davor 216 mit 14 `kw-*`, davor 202, davon 36 `k-*`); ein Fall für ungebauten Code machte die
 Tore rot. `pruefen.py` prüft beide Paare gleich und zählt sie getrennt. Mit dem Bau unter Windows wandern sie nach `faelle/`, und der
 Test zählt sie mit.
 
-**Fälle der Form `konfig` unter Windows (Nachtrag Start unter Windows, gebaut).** 15 Fälle (alt: 14) mit `umgebung`
-`{"plattform": "windows", "dienste": {<Dienstname>: <SID>}}` (`kw-*`, 3 gültig, 11 mit `halter.konfig`) liegen in `faelle/` (alt: in
+**Fälle der Form `konfig` unter Windows (Nachtrag Start unter Windows, gebaut).** 20 Fälle (alt: 15, davor 14) mit `umgebung`
+`{"plattform": "windows", "dienste": {<Dienstname>: <SID>}}` (`kw-*`, 4 gültig, 16 mit `halter.konfig`; alt: „3 gültig, 11 mit
+`halter.konfig`“, gezählt waren 12) liegen in `faelle/` (alt: in
 `faelle-ausstehend/`): `dienste` nennt, was `winsys::konto_sid` auf dem Rechner auflöst; ein Name, der dort fehlt, ist nicht eingetragen;
 der Eintrag `NT SERVICE\wb-halter` ist die eigene SID. `pruefen.py` prüft `$defs/konfig_windows`, die Grenzen der Teilzahlen und die fünf
 Regeln der Dienstnamen aus 2.2a; der Bau prüft sie mit `konfig::fuer_start_windows`. Die Rechte von Ordner und Datei prüft nur der Bau
 (`winsys`, Abschnitt 2.2a, „Stand des Baus“) und Außentest W11, weil das Fallformat keine Sicherheitsbeschreibung kennt. Der Fall
-`kw-konten-leer` (kein Konto) ist ungültig und endet in Schritt 2 mit 78; `kw-gut-62-konten` ist gültig, `kw-zu-viele-konten` hat 63 Konten (OPEN 38 geschlossen). alt: „`kw-gut-leer` ist als Form gültig; der Start endet damit heute in Schritt 4 (OPEN 38).“
+`kw-konten-leer` (kein Konto, ein Ziel) ist ungültig und endet in Schritt 2 mit 78. Die Startform ist gültig (`kw-gut-startform`);
+mit je einem Eintrag in `rollen`, `ziele`, `server` oder `kids` (`kw-startform-mit-rolle`, `kw-konten-leer`, `kw-startform-mit-server`,
+`kw-startform-mit-kid`) und ohne Konto mit Rollen und Ziel (`kw-konten-leer-mit-rest`) endet sie mit 78 (Abschnitt 2.2a, „Startform“).
+`kw-gut-62-konten` ist gültig, `kw-zu-viele-konten` hat 63 Konten (OPEN 38 geschlossen). alt: „`kw-gut-leer` ist als Form gültig; der Start endet damit heute in Schritt 4 (OPEN 38).“
 
 Heute ist kein Fall ausstehend (Nachtrag Server unter Windows). Mit dem Bau nach `faelle/` gewandert sind (alt: „Heute ausstehend sind“,
 davor dazu die 14 Fälle `kw-*`):
@@ -2149,7 +2166,10 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     Stroms nacheinander mit einer Frist von 20 ms; ein Byte wartet so höchstens etwa 40 ms, und ein ruhender Strom weckt den Faden alle
     20 ms (hergeleitet, nicht gemessen). Vorschlag: in der VM Latenz und Last bei 32 offenen Strömen messen; reicht es nicht, ein Faden je
     Richtung mit überlappendem Lesen in `peerkanal`.
-45. **Inhalt der Startkonfiguration unter Windows (Nachtrag Einrichtung, 02.12.2026).** Der Entscheid des Orchestrators, 02.12.2026,
+45. **Inhalt der Startkonfiguration unter Windows (Nachtrag Einrichtung, 02.12.2026). Geschlossen am 02.12.2026** (Entscheid des
+    Orchestrators, 02.12.2026: Weg (a), enger gefasst; gebaut, Abschnitt 2.2a, „Startform“): Ein leeres `konten` gilt nur, wenn alle
+    fünf Objekte leer sind; dann keine Pipe, die Zeile `halter.unkonfiguriert`, Warten bis zum Stop. `SERVICE_RUNNING` und das
+    Ereignisprotokoll kommen mit dem Dienstrahmen (OPEN 34, OPEN 41). alt: Der Entscheid des Orchestrators, 02.12.2026,
     Punkt 4, verlangt eine Datei ohne Konten und ohne Ziele, die der Halter annimmt. Abschnitt 2.2a verlangt dagegen mindestens ein Konto
     (Entscheid des Orchestrators, 01.12.2026). Beides zusammen geht nicht (Abschnitt 2.2a, „Startkonfiguration“). Wege:
     (a) Unter Windows gilt `konten` `{}` zusammen mit `rollen` `{}` als Startkonfiguration. Der Halter besteht dann Schritt 2, legt in
@@ -2161,6 +2181,11 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     `halter.json` schreibt erst der Befehl der Administratoren. Bis dahin endet `wb-halter` nach jedem Neustart mit 78 (hergeleitet).
     Das weicht von Punkt 4 ab.
     Empfehlung: (a), weil sie dem Entscheid folgt und kein erfundenes Konto braucht. Offen bis zum Entscheid des Orchestrators.
+46. **Zeile der Startform im Ereignisprotokoll (Nachtrag Einrichtung, 02.12.2026). Offen vor der Auslieferung unter Windows** (Entscheid
+    des Orchestrators, 02.12.2026). Die Zeile `halter.unkonfiguriert: Startkonfiguration, bedient niemanden` gehört ins Ereignisprotokoll
+    „Application“, Quelle `wb-halter`, Typ Warnung (Abschnitt 2.2a, „Startform“ und „Ereignisprotokoll“). Heute steht sie nur im
+    Protokoll des Halters, der Fehlerausgabe (`start_windows::startform_halten`). Sie kommt mit dem Dienstrahmen (OPEN 34, OPEN 41);
+    dieser Punkt ist vor der Auslieferung unter Windows zu schließen. Messung: VM-Fall der Startform, Schritt 3.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench`.

@@ -1287,9 +1287,37 @@
       "pattern": "^NT SERVICE\\\\wb-[a-z0-9-]{1,32}$"
     },
     "konfig_windows": {
-      "description": "halter.json unter Windows, Fassung 1 (Abschnitt 2.2a, Nachtrag Halter unter Windows). Die Rechte von Ordner und Datei, die Grenzen der Teilzahlen der SIDs, die Aufloesung der Dienstnamen und die Grenze von 1048576 Byte prueft erst der Start (Schritt 2).",
+      "description": "halter.json unter Windows, Fassung 1 (Abschnitt 2.2a, Nachtrag Halter unter Windows). Die Rechte von Ordner und Datei, die Grenzen der Teilzahlen der SIDs, die Aufloesung der Dienstnamen und die Grenze von 1048576 Byte prueft erst der Start (Schritt 2). Ein leeres konten ist nur in der Startform erlaubt: alle fuenf Objekte leer (Abschnitt 2.2a, Startkonfiguration).",
       "type": "object",
       "additionalProperties": false,
+      "anyOf": [
+        {
+          "properties": {
+            "konten": {
+              "minProperties": 1
+            }
+          }
+        },
+        {
+          "properties": {
+            "konten": {
+              "maxProperties": 0
+            },
+            "rollen": {
+              "maxProperties": 0
+            },
+            "ziele": {
+              "maxProperties": 0
+            },
+            "server": {
+              "maxProperties": 0
+            },
+            "kids": {
+              "maxProperties": 0
+            }
+          }
+        }
+      ],
       "required": [
         "fassung",
         "konten",
@@ -1326,7 +1354,6 @@
               }
             }
           },
-          "minProperties": 1,
           "maxProperties": 62
         },
         "rollen": {

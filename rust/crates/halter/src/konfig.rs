@@ -88,6 +88,19 @@ pub struct Konfig {
     pub kids: BTreeMap<String, [u8; 32]>,
 }
 
+impl Konfig {
+    /// Whether this is the start form of section 2.2a ("Startkonfiguration"): all five objects empty. Under Windows the holder
+    /// then makes no pipe and serves nobody; [`lesen_als`] takes an empty `konten` under Windows only in this form.
+    #[must_use]
+    pub fn ist_startform(&self) -> bool {
+        self.konten.is_empty()
+            && self.rollen.is_empty()
+            && self.ziele.is_empty()
+            && self.server.is_empty()
+            && self.kids.is_empty()
+    }
+}
+
 fn obj<'a>(v: &'a Value, felder: &[&str]) -> Option<&'a Map<String, Value>> {
     let o = v.as_object()?;
     (o.len() == felder.len() && felder.iter().all(|f| o.contains_key(*f))).then_some(o)
@@ -450,8 +463,7 @@ pub fn lesen_als(bytes: &[u8], plattform: Plattform) -> Result<Konfig, Fehler> {
     let windows = plattform == Plattform::Windows;
     let mut konten = BTreeMap::new();
     let alle_konten = o["konten"].as_object().ok_or(Fehler::Form)?;
-    // under Windows an empty `konten` is a fault of the configuration: a holder without an account serves nobody (section 2.2a)
-    if windows && (alle_konten.is_empty() || alle_konten.len() > KONTEN_MAX_WINDOWS) {
+    if windows && alle_konten.len() > KONTEN_MAX_WINDOWS {
         return Err(Fehler::Form);
     }
     for (k, v) in alle_konten {
@@ -526,13 +538,19 @@ pub fn lesen_als(bytes: &[u8], plattform: Plattform) -> Result<Konfig, Fehler> {
     if lokal && !windows {
         return Err(Fehler::Lokal);
     }
-    Ok(Konfig {
+    let k = Konfig {
         konten,
         rollen,
         ziele,
         server: alle_server,
         kids,
-    })
+    };
+    // under Windows an empty `konten` is the start form only: all five objects empty (section 2.2a, "Startkonfiguration");
+    // every other file without an account is a fault of the configuration
+    if windows && k.konten.is_empty() && !k.ist_startform() {
+        return Err(Fehler::Form);
+    }
+    Ok(k)
 }
 
 /// The prefix of the SID of every virtual service account.
@@ -1019,14 +1037,56 @@ mod tests {
                 (W_MW.to_owned(), Rolle::Bruecke)
             ]
         );
-        // a person without a role of a service is valid; an empty konten is not (a holder without an account serves nobody)
+        assert!(!k.ist_startform());
+        // a person without a role of a service is valid
         let ohne_rollen = w_text(&format!(r#""{W_PERSON}":{{"person":null}}"#), "");
         let (k, rollen) =
             fuer_start_windows(ohne_rollen.as_bytes(), W_HALTER, aufloesen).expect("no roles");
-        assert!(k.konten.len() == 1 && rollen.is_empty());
+        assert!(k.konten.len() == 1 && rollen.is_empty() && !k.ist_startform());
+        // an empty konten is valid only in the start form, all five objects empty (section 2.2a, "Startkonfiguration");
+        // alt: refused in every form
         let leer = w_text("", "");
+        let (k, rollen) =
+            fuer_start_windows(leer.as_bytes(), W_HALTER, aufloesen).expect("start form");
+        assert!(k.ist_startform() && rollen.is_empty());
         assert_eq!(
-            fuer_start_windows(leer.as_bytes(), W_HALTER, aufloesen).map(|_| ()),
+            leer,
+            r#"{"fassung":1,"konten":{},"rollen":{},"ziele":{},"server":{},"kids":{}}"#
+        );
+        // the start form with one entry more is refused: a role, a target, a server, a key of the decision point
+        let ziel = r#""copilot":{"host":"api.example.invalid","port":443,"tls":true,"praefix":"","kopf":"authorization","vorsatz":"Bearer ","schluessel":"anmeldung.copilot","pfade":["GET /*"]}"#;
+        let server = r#""x":{"host":"mcp.example.invalid","port":443,"tls":true,"pfad":"/mcp","kopf":"authorization","vorsatz":"Bearer ","schluessel":"mcp.x","freigabe":true,"werkzeuge":{},"lokal":false}"#;
+        let kid = format!(r#""stelle-1":"{}""#, b64::kodieren(&[7; 32]));
+        let mit_rolle = w_text("", r#""hub":"NT SERVICE\\wb-hub""#);
+        for (feld, eintrag) in [
+            ("ziele", ziel.to_owned()),
+            ("server", server.to_owned()),
+            ("kids", kid),
+        ] {
+            let t = leer.replacen(
+                &format!(r#""{feld}":{{}}"#),
+                &format!(r#""{feld}":{{{eintrag}}}"#),
+                1,
+            );
+            assert_ne!(t, leer, "{feld}");
+            // the same entry next to a person is valid, so the refusal comes from the empty konten
+            let mit_person = t.replacen(
+                r#""konten":{}"#,
+                &format!(r#""konten":{{"{W_PERSON}":{{"person":null}}}}"#),
+                1,
+            );
+            assert!(
+                fuer_start_windows(mit_person.as_bytes(), W_HALTER, aufloesen).is_ok(),
+                "{feld}"
+            );
+            assert_eq!(
+                fuer_start_windows(t.as_bytes(), W_HALTER, aufloesen).map(|_| ()),
+                Err(Fehler::Form),
+                "{feld}"
+            );
+        }
+        assert_eq!(
+            fuer_start_windows(mit_rolle.as_bytes(), W_HALTER, aufloesen).map(|_| ()),
             Err(Fehler::Form)
         );
         // the Linux form of the same file is refused, and the Windows form under Linux too
@@ -1122,8 +1182,9 @@ mod tests {
         };
         let gut62 = w_text(&konten(62), "");
         assert!(lesen_als(gut62.as_bytes(), Plattform::Windows).is_ok());
-        for n in [0, 63] {
-            let t = w_text(&konten(n), "");
+        // no account with a role (the start form only has all five objects empty), and 63 accounts
+        for (n, rolle) in [(0, r#""hub":"NT SERVICE\\wb-hub""#), (63, "")] {
+            let t = w_text(&konten(n), rolle);
             assert_eq!(
                 lesen_als(t.as_bytes(), Plattform::Windows).map(|_| ()),
                 Err(Fehler::Form),

@@ -1,0 +1,13 @@
+{
+ "beschreibung": "Windows: kein Konto, aber Rollen und ein Ziel (Exit 78)",
+ "form": "konfig",
+ "text": "{\n \"fassung\": 1,\n \"konten\": {},\n \"rollen\": {\n  \"hub\": \"NT SERVICE\\\\wb-hub\",\n  \"bruecke\": \"NT SERVICE\\\\wb-modellweg\"\n },\n \"ziele\": {\n  \"copilot\": {\n   \"host\": \"api.githubcopilot.example\",\n   \"port\": 443,\n   \"tls\": true,\n   \"praefix\": \"\",\n   \"kopf\": \"authorization\",\n   \"vorsatz\": \"Bearer \",\n   \"schluessel\": \"anmeldung.copilot\",\n   \"pfade\": [\n    \"GET /copilot_internal/*\",\n    \"GET /responses\",\n    \"POST /chat/completions\",\n    \"GET /models\"\n   ]\n  }\n },\n \"server\": {},\n \"kids\": {}\n}",
+ "umgebung": {
+  "plattform": "windows",
+  "dienste": {
+   "NT SERVICE\\wb-halter": "S-1-5-80-286258773-1510758352-1102737213-2997315986-225928801",
+   "NT SERVICE\\wb-hub": "S-1-5-80-2503549882-1562915473-1525734050-821470894-2025607611",
+   "NT SERVICE\\wb-modellweg": "S-1-5-80-3182365524-4227432959-46960747-2518925901-3894446873"
+  }
+ }
+}

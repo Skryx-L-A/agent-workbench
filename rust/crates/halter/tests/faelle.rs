@@ -261,7 +261,7 @@ fn alle_faelle() {
             fehler.push(format!("{name}: {ist:?}, expected {soll:?}"));
         }
     }
-    assert_eq!(namen.len(), 236, "number of cases");
+    assert_eq!(namen.len(), 241, "number of cases");
     assert_eq!(
         namen.iter().filter(|n| n.contains("uebergeben")).count(),
         10,
@@ -279,7 +279,7 @@ fn alle_faelle() {
     );
     assert_eq!(
         namen.iter().filter(|n| n.starts_with("kw-")).count(),
-        15,
+        20,
         "cases of the form konfig under Windows"
     );
     assert!(

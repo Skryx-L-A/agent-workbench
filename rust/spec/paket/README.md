@@ -2471,8 +2471,9 @@ Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles 
      (`O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<SID wb-halter>)`); eine vorhandene Datei bleibt unverändert, auch bei einem Upgrade. Den
      Inhalt legt der Halter-Vertrag fest (Abschnitt 2.2a, „Startkonfiguration“), nicht der Code der Plattformschicht: genau die
      Startform `{"fassung":1,"konten":{},"rollen":{},"ziele":{},"server":{},"kids":{}}` (Entscheid des Orchestrators, 02.12.2026, zu
-     Halter-Vertrag OPEN 45, Weg (a)). Bis der Halter die Startform annimmt, endet er damit in Schritt 2 mit 78 (Halter-Vertrag, OPEN 45).
-     alt: „Dort ist er offen: Der Entscheid verlangt eine Datei ohne Konten, der Halter verlangt unter Windows mindestens ein Konto“.
+     Halter-Vertrag OPEN 45, Weg (a)). Mit ihr besteht der Halter Schritt 2, legt keine Pipe an, bedient niemanden und schreibt die Zeile
+     `halter.unkonfiguriert` (Halter-Vertrag, Abschnitt 2.2a, „Startform“); `wb pruefen` meldet das rot mit `pruef.halter_unkonfiguriert`.
+     alt: „Bis der Halter die Startform annimmt, endet er damit in Schritt 2 mit 78 (Halter-Vertrag, OPEN 45).“ alt: „Dort ist er offen: Der Entscheid verlangt eine Datei ohne Konten, der Halter verlangt unter Windows mindestens ein Konto“.
    - **Rahmenwerte** jedes Dienstes des Rahmens nach Antwort 1.
 
    **Nicht auslieferbar, solange der Halter keinen Dienstrahmen hat** (`SERVICE_RUNNING`, Stop-Ereignis, Wiederanlauf, Ereigniszeile;
@@ -2932,7 +2933,7 @@ Jede Einzelprüfung meldet einen Zustand. Jeder Zustand außer `ok` ergibt genau
 
 | Prüfung | Zustände | Was geprüft wird |
 |---|---|---|
-| `halter` | `ok`, `fehlt`, `konto`, `gestoppt`, `unkonfiguriert`, `nicht_pruefbar` | Der Dienst `wb-halter` ist eingetragen, läuft unter `NT SERVICE\wb-halter`, ist gestartet und läuft nicht mit der Startkonfiguration (Halter-Vertrag, Abschnitt 2.2a, „Startkonfiguration“). `unkonfiguriert` ist rot, nie grün: Der Dienst läuft, bedient aber niemanden (Entscheid des Orchestrators, 02.12.2026; alt: Zustände ohne `unkonfiguriert`, Prüfung ohne den letzten Teil). Woran der Prüfbefehl die Startkonfiguration erkennt, legt der Bau in `werkbank-pruefen` mit Referenz und Fällen fest; bis dahin kennen `referenz.py`, die Fälle und der Bau den Zustand nicht, und `pruefen.py` führt den Code in `NOCH_OHNE_BAU` (ein Fall für ihn macht diesen Eintrag rot) |
+| `halter` | `ok`, `fehlt`, `konto`, `gestoppt`, `unkonfiguriert`, `nicht_pruefbar` | Der Dienst `wb-halter` ist eingetragen, läuft unter `NT SERVICE\wb-halter`, ist gestartet und läuft nicht mit der Startkonfiguration (Halter-Vertrag, Abschnitt 2.2a, „Startkonfiguration“). `unkonfiguriert` ist rot, nie grün: Der Dienst läuft, bedient aber niemanden (Entscheid des Orchestrators, 02.12.2026; alt: Zustände ohne `unkonfiguriert`, Prüfung ohne den letzten Teil). `werkbank-pruefen` kennt den Zustand und seine Zeile (`Halter::Unkonfiguriert`); einen Leser, der ihn erkennt, gibt es erst mit dem Dienstrahmen des Halters (ein laufender Dienst ohne Pipe; `halter.json` darf eine Person nicht lesen). Bis dahin kennen `referenz.py` und die Fälle den Zustand nicht, und `pruefen.py` führt den Code in `NOCH_OHNE_BAU` (ein Fall für ihn macht diesen Eintrag rot). alt: „Woran der Prüfbefehl die Startkonfiguration erkennt, legt der Bau in `werkbank-pruefen` mit Referenz und Fällen fest; bis dahin kennen `referenz.py`, die Fälle und der Bau den Zustand nicht“ |
 | `wfp` | `ok`, `dienst_fehlt`, `filter_fehlt`, `sperre_fehlt`, `nicht_pruefbar` | Der Filterdienst `wb-plattform` läuft, die Filtergruppe der Werkbank besteht, und jeder bekannte Agentencontainer hat sein Sperrpaar für 127.0.0.0/8 und ::1 (A122) |
 | `einstellungen` | `ok`, `fehlt`, `ungueltig`, `nicht_pruefbar` | Die Einstellungsdatei ist lesbar und gültig nach Vertrag 2 (`einstellungen::lesen`); bei `ungueltig` gehört der `einst.*`-Code dazu |
 | `vault` | `ok`, `fehlt`, `kein_ordner`, `rechte`, `nicht_pruefbar` | Der Vault-Ordner besteht, ist ein Ordner und hat die Sollrechte (Annahme 4) |

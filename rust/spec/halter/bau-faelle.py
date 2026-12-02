@@ -662,6 +662,18 @@ def konfig_windows_faelle():
                            server={"tickets": dict(K_SERVER, host="127.0.0.1", tls=False, lokal=True)}))
     konfig_windows("kw-konten-leer", "Windows: kein Konto (ein Halter ohne Konto bedient niemanden; Exit 78)",
                    kw_wert(konten={}, rollen={}), gueltig=False)
+    # Startform (Abschnitt 2.2a, Startkonfiguration): fassung 1 und alle fuenf Objekte leer; kw-konten-leer ist die Startform mit
+    # einem Ziel
+    startform = {"fassung": 1, "konten": {}, "rollen": {}, "ziele": {}, "server": {}, "kids": {}}
+    konfig_windows("kw-gut-startform", "Windows: Startform, alle fuenf Objekte leer (keine Pipe, bedient niemanden)", startform)
+    konfig_windows("kw-startform-mit-rolle", "Windows: Startform mit einer Rolle (kein Konto, Exit 78)",
+                   dict(startform, rollen={"hub": "NT SERVICE\\wb-hub"}), gueltig=False)
+    konfig_windows("kw-startform-mit-server", "Windows: Startform mit einem MCP-Server (kein Konto, Exit 78)",
+                   dict(startform, server={"tickets": K_SERVER}), gueltig=False)
+    konfig_windows("kw-startform-mit-kid", "Windows: Startform mit einem Schluessel der Stelle (kein Konto, Exit 78)",
+                   dict(startform, kids={"stelle-mcp-1": base64.b64encode(w.oeffentlich(STELLE)).decode()}), gueltig=False)
+    konfig_windows("kw-konten-leer-mit-rest", "Windows: kein Konto, aber Rollen und ein Ziel (Exit 78)", kw_wert(konten={}),
+                   gueltig=False)
     konfig_windows("kw-gut-62-konten", "62 Konten und zwei Rollen (64 Erlaubnisse an der Pipe)",
                    kw_wert(konten={f"S-1-5-21-1000-1000-1000-{2000 + i}": {"person": None} for i in range(62)}))
     konfig_windows("kw-sid-form", "Konto ist keine SID einer Person (Gruppe der Administratoren)",

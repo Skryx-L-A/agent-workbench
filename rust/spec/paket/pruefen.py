@@ -233,8 +233,8 @@ def main():
 # Codes der README, die kein sichtbarer Fall erreicht: `pruef.intern` entsteht nur durch einen Fehler im Programm.
 NICHT_SICHTBAR = {"pruef.intern"}
 # Codes der README, deren Fall mit dem Bau kommt: `pruef.halter_unkonfiguriert` (Prüfbefehl, Zustand `unkonfiguriert` der Prüfung
-# `halter`; Entscheid des Orchestrators, 02.12.2026). Referenz, Fall und `werkbank-pruefen` kommen zusammen; ein Fall allein machte den
-# Test des Baus rot, der dieselben Fälle liest. Hat der Code einen Fall, ist sein Eintrag hier ein Fehler.
+# `halter`; Entscheid des Orchestrators, 02.12.2026). `werkbank-pruefen` kennt den Zustand; Referenz und Fall kommen mit dem Leser, den es
+# erst mit dem Dienstrahmen des Halters gibt. Hat der Code einen Fall, ist sein Eintrag hier ein Fehler.
 NOCH_OHNE_BAU = {"pruef.halter_unkonfiguriert"}
 
 

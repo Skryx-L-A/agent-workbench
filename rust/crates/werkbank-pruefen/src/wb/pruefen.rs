@@ -21,9 +21,15 @@ pub enum Halter {
     Konto,
     /// Not started.
     Gestoppt,
+    /// Started with the start form of `halter.json` (holder contract, section 2.2a, "Startform"): no pipe, serves nobody. Red,
+    /// never green.
+    Unkonfiguriert,
     /// Not checkable.
     NichtPruefbar,
 }
+
+/// The line of the state [`Halter::Unkonfiguriert`] (contract `rust/spec/paket`, "Ausgabe und Codes").
+pub const HALTER_UNKONFIGURIERT: &str = "pruef.halter_unkonfiguriert: Der Dienst wb-halter laeuft mit der Startkonfiguration und bedient niemanden.";
 
 /// The check `wfp`: the filter service and its filters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,6 +148,7 @@ pub fn befunde(lage: &WinLage) -> Vec<String> {
         Halter::Gestoppt => {
             Some("pruef.halter_gestoppt: Der Dienst wb-halter ist nicht gestartet.")
         }
+        Halter::Unkonfiguriert => Some(HALTER_UNKONFIGURIERT),
         Halter::NichtPruefbar => {
             Some("pruef.halter_nicht_pruefbar: Der Dienst wb-halter war nicht pruefbar.")
         }
@@ -323,6 +330,13 @@ mod tests {
             ),
             (
                 WinLage {
+                    halter: Halter::Unkonfiguriert,
+                    ..gruen()
+                },
+                HALTER_UNKONFIGURIERT,
+            ),
+            (
+                WinLage {
                     wfp: Wfp::DienstFehlt,
                     ..gruen()
                 },
@@ -371,6 +385,31 @@ mod tests {
                 "pruef.einstellungen_nicht_pruefbar: ",
             ),
         ]);
+    }
+
+    /// The start form of the holder is red in every state of the other inputs, also where rc 20 or 0 would follow otherwise.
+    #[test]
+    fn the_start_form_is_never_green() {
+        for (konten, stelle) in [(1, true), (1, false), (2, false), (2, true)] {
+            let e = bewerte(&WinLage {
+                halter: Halter::Unkonfiguriert,
+                konten,
+                stelle,
+                ..gruen()
+            });
+            assert_eq!(e.rc, 1, "{konten} {stelle}");
+            assert_eq!(
+                e.zeilen,
+                vec![
+                    HALTER_UNKONFIGURIERT.to_owned(),
+                    "pruef.rot: 1 Befunde.".to_owned()
+                ]
+            );
+        }
+        assert_eq!(
+            HALTER_UNKONFIGURIERT,
+            "pruef.halter_unkonfiguriert: Der Dienst wb-halter laeuft mit der Startkonfiguration und bedient niemanden."
+        );
     }
 
     #[test]

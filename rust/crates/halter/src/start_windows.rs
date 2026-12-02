@@ -1,20 +1,23 @@
 //! The start of the holder under Windows, steps 2 and 3 (contract sections 2.1, 2.2 and 2.2a): `halter.json` with the rights of
 //! section 2.2a and the names of the services resolved, then the store `geheim` and the chain `protokoll` as own folders of the
 //! service account. Step 0 (the core image step of `winsys`), step 1 (the call) and step 4 (the pipe over `peerkanal`) stand in
-//! `main`; the part of step 4 without the system ([`erlaubte_sids`], [`pipe_fehler`]) stands here.
+//! `main`; the part of step 4 without the system ([`erlaubte_sids`], [`pipe_fehler`]) and the start form without a pipe
+//! ([`weiter`], [`startform_halten`]) stand here.
 //!
 //! The order runs against the trait [`System`]: under Windows [`Echt`] with the calls of `winsys`, in the tests a stand-in. So the
 //! order, the mapping of every error to its exit code and each counter probe are tested on every machine. This module holds no
 //! `unsafe` and no call of Win32; every call of the system goes through `winsys` (rule E1).
 
 use std::collections::BTreeMap;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use winsys::{Art, Fehler, Sid};
 
 use crate::code::Startfehler;
 use crate::konfig::{self, Konfig};
+use crate::pipe::Haltesignal;
 use crate::pruefung::Rolle;
 
 /// The name of the own service account; its SID is the owner of every own folder.
@@ -288,6 +291,40 @@ pub fn starten(sys: &impl System, orte: &Orte) -> Result<Bereit, Startfehler> {
         konfig,
         rollen,
     })
+}
+
+/// The line of the start form (section 2.2a, "Startkonfiguration"), written once at every start in the start form: the code and
+/// its fixed reason like every line of the holder, ASCII, without path, SID or content. Event type warning; until the frame of the
+/// service brings the event log, it goes to stderr like the other lines (OPEN 34).
+pub const UNKONFIGURIERT: &str = "halter.unkonfiguriert: Startkonfiguration, bedient niemanden";
+
+/// What follows step 3 (section 2.2a).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Weiter {
+    /// Step 4 and the server over the pipe.
+    Pipe,
+    /// The start form: no pipe, the line [`UNKONFIGURIERT`], then waiting for the stop.
+    Startform,
+}
+
+/// The way after step 3: the start form of `halter.json` makes no pipe; every other valid file goes on to step 4.
+#[must_use]
+pub fn weiter(b: &Bereit) -> Weiter {
+    if b.konfig.ist_startform() {
+        Weiter::Startform
+    } else {
+        Weiter::Pipe
+    }
+}
+
+/// The start form after step 3: writes [`UNKONFIGURIERT`] with LF to `journal`, then waits without a pipe until `halt` is set,
+/// looking every `takt`. The holder reads its file only at the start; a new file counts after a restart of the service.
+pub fn startform_halten(journal: &mut dyn Write, halt: &dyn Haltesignal, takt: Duration) {
+    let _ = writeln!(journal, "{UNKONFIGURIERT}");
+    let _ = journal.flush();
+    while !halt.gesetzt() {
+        std::thread::sleep(takt);
+    }
 }
 
 /// Step 4 without the system: the SIDs the list of the pipe allows, each without an app container (section 2.2): the persons of
@@ -709,6 +746,75 @@ mod tests {
         assert_eq!(pipe_fehler("pk.vorgabe_ungueltig"), Startfehler::Intern);
         assert_eq!(pipe_fehler("pk.io"), Startfehler::Intern);
         assert_eq!(Startfehler::PipeBelegt.teile().0, 74);
+    }
+
+    const STARTFORM: &str =
+        r#"{"fassung":1,"konten":{},"rollen":{},"ziele":{},"server":{},"kids":{}}"#;
+
+    /// The start form passes steps 2 and 3 in the same order as every file and goes to no pipe; any other valid file goes to the
+    /// pipe.
+    #[test]
+    fn startform_ohne_pipe() {
+        let o = orte();
+        let mut leer = Attrappe::neu();
+        leer.konfig = STARTFORM.as_bytes().to_vec();
+        let bereit = starten(&leer, &o).expect("start form");
+        assert_eq!(weiter(&bereit), Weiter::Startform);
+        assert!(erlaubte_sids(&bereit).is_empty() && bereit.rollen.is_empty());
+        let normal = Attrappe::neu();
+        let bereit_normal = starten(&normal, &o).expect("start");
+        assert_eq!(weiter(&bereit_normal), Weiter::Pipe);
+        assert_eq!(
+            *leer.log.borrow(),
+            *normal.log.borrow(),
+            "steps 2 and 3 alike"
+        );
+        // the start form with a role is no start form: step 2 refuses it
+        let mut mit_rolle = Attrappe::neu();
+        mit_rolle.konfig = STARTFORM
+            .replacen(
+                r#""rollen":{}"#,
+                r#""rollen":{"hub":"NT SERVICE\\wb-hub"}"#,
+                1,
+            )
+            .into_bytes();
+        assert_eq!(starten(&mit_rolle, &o).err(), Some(Startfehler::Konfig));
+    }
+
+    /// The line of the start form: once, ASCII, at most 200 bytes, a row of the contract; then the wait lasts until the stop.
+    #[test]
+    fn startform_zeile_und_warten() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::time::Instant;
+        assert!(UNKONFIGURIERT.is_ascii() && UNKONFIGURIERT.len() <= 200);
+        assert!(UNKONFIGURIERT.starts_with("halter.unkonfiguriert: "));
+        let vertrag = include_str!("../../../spec/halter/README.md");
+        assert!(
+            vertrag.contains(&format!("`{UNKONFIGURIERT}`")),
+            "the line is no text of the contract"
+        );
+        let halt = Arc::new(AtomicBool::new(false));
+        let h = Arc::clone(&halt);
+        let setzer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(80));
+            h.store(true, Ordering::Relaxed);
+        });
+        let mut journal = Vec::new();
+        let beginn = Instant::now();
+        startform_halten(&mut journal, &*halt, Duration::from_millis(5));
+        assert!(
+            beginn.elapsed() >= Duration::from_millis(80),
+            "waits for the stop"
+        );
+        setzer.join().expect("thread");
+        assert_eq!(journal, format!("{UNKONFIGURIERT}\n").into_bytes());
+        // a stop set before: the line, then the end at once
+        let mut j = Vec::new();
+        let beginn = Instant::now();
+        startform_halten(&mut j, &AtomicBool::new(true), Duration::from_secs(30));
+        assert!(beginn.elapsed() < Duration::from_secs(5));
+        assert_eq!(j, journal);
     }
 
     /// Outside Windows the real system refuses every call; the start ends at the own SID (fail closed).

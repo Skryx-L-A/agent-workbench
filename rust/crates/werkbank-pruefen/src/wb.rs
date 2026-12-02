@@ -383,7 +383,8 @@ impl System for Echt {
     fn pruef_lage(&self) -> pruefen::WinLage {
         // No collection exists yet for Windows: the services need the frame of the service (H-W2), the filters, the settings,
         // the vault and the package state their own readers. Every check is therefore `nicht_pruefbar` (red, never quietly
-        // green).
+        // green). The state `unkonfiguriert` of the holder has no reader either: `halter.json` is not readable for a person
+        // (holder contract 2.2a), and a running service without its pipe needs the frame of the service.
         pruefen::WinLage::nicht_pruefbar()
     }
 }

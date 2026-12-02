@@ -13,3 +13,14 @@ gleichwertig re crates/halter/src/antwortform.rs:308:9: replace Sammler::neu -> 
 # socket as `Ok(())` without a call, so `Ok(())` is the same (measured: the mutant is missed in the run over the diff of
 # the change to frist, every other mutant of the wrapper is caught).
 gleichwertig re crates/halter/src/ziel.rs:111:9: replace <impl Write for Tcp>::flush -> io::Result<[(][)]> with Ok[(][(][)][)]
+
+# halter, the functions of `mod windows` in `src/main.rs` (`ende`, `pipe`, `lauf`): they stand behind `cfg(windows)` and are never
+# compiled on the Mac or under Linux, so no test of the gate can catch their mutants. They run on the Windows test machine before
+# every delivery under Windows (decision of the orchestrator, 02.12.2026). They are not equivalent; the list `gleichwertig` is used
+# because it leaves a mutant out of both runs, and the format has no list for a platform. One entry per mutant, each anchored by
+# function and matching exactly one mutant (measured with `cargo mutants --list -p halter`, with and without the pattern); no
+# entry matches code outside `mod windows`.
+gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace windows::ende -> ExitCode with Default::default\(\)$
+gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace windows::pipe -> Result<peerkanal::Server, Startfehler> with Ok\(Default::default\(\)\)$
+gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace windows::lauf -> ExitCode with Default::default\(\)$
+gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace != with == in windows::lauf$

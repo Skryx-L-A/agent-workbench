@@ -188,6 +188,20 @@ mod windows {
             Ok(b) => b,
             Err(f) => return ende(f),
         };
+        // the start form (section 2.2a, "Startkonfiguration"): no pipe, serves nobody, one line, then waiting for the stop.
+        // `SERVICE_RUNNING` and the event log come with the frame of the service, as for every other start (OPEN 34, OPEN 41).
+        match start_windows::weiter(&bereit) {
+            start_windows::Weiter::Startform => {
+                let halt = AtomicBool::new(false);
+                start_windows::startform_halten(
+                    &mut std::io::stderr(),
+                    &halt,
+                    std::time::Duration::from_secs(1),
+                );
+                return ExitCode::SUCCESS;
+            }
+            start_windows::Weiter::Pipe => {}
+        }
         // step 4
         let server = match pipe(&bereit) {
             Ok(s) => s,
