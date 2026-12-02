@@ -944,7 +944,7 @@ def localdumps_pruefen(text, positiv):
 
 def lieferliste_pruefen(rust, plattform="windows-x64"):
     """All problems of the exclusion list and of the LocalDumps list of a platform against its positive list. Empty: green.
-    Codes: liste_fehlt, ausschluss_fehlt, ausschluss_form, ausnahme_ohne_ordner, ausschluss_pflicht, ausschluss_getroffen, localdumps_fehlt, localdumps_form,
+    Codes: liste_fehlt, attrappe_im_lieferumfang, ausschluss_fehlt, ausschluss_form, ausnahme_ohne_ordner, ausschluss_pflicht, ausschluss_getroffen, localdumps_fehlt, localdumps_form,
     localdumps_name, localdumps_ohne_ziel, localdumps_mehrdeutig, localdumps_doppelt, localdumps_pflicht, localdumps_extern, localdumps_verboten,
     mergemodul_fehlt, mergemodul_form, mergemodul_name."""
     kern = os.path.join(rust, "paket", plattform)
@@ -957,6 +957,10 @@ def lieferliste_pruefen(rust, plattform="windows-x64"):
         ref = referenz_laden(rust)
     except ImportError:
         return [("liste_fehlt", "Referenz des Vertrags fehlt", "spec/paket/referenz.py")]
+    for art, ziel, quelle in positiv:
+        b = ref.QUELLE_BIN.match(quelle)
+        if b and ATTRAPPE_PROGRAMM in (b.group(1), b.group(2)):
+            probleme.append(("attrappe_im_lieferumfang", "Positivliste nennt das Programm der Attrappe", f"{ziel} ({quelle})"))
     a_text = fremd_lesen_datei(os.path.join(kern, "ausschluss.txt"))
     if a_text is None:
         probleme.append(("ausschluss_fehlt", "Ausschlussliste fehlt", f"paket/{plattform}/ausschluss.txt"))
@@ -1163,6 +1167,37 @@ def crt_pruefen(pfade):
             probleme.append(("crt_ladeflag_falsch", "DependentLoadFlags ist nicht 0x800 (LOAD_LIBRARY_SEARCH_SYSTEM32)",
                              f"{pfad}: {wert:#x}"))
     return probleme
+
+
+# No stand-in in the delivery build (contract rust/spec/paket, part B, "Keine Attrappe im Lieferbau"; decision of the orchestrator,
+# 02.12.2026). The marker is the constant MARKER of rust/crates/einschluss/src/attrappe.rs, a module that exists only with the feature
+# `attrappe` and in the unit tests of the crate; the program `einschluss-attrappe` exists only with that feature. A Rust string literal
+# lies in the program as UTF-8 (ASCII here); UTF-16LE arises only from a conversion at run time or from a wide literal of a macro at
+# compile time. The check looks for both forms, so a wide literal of the marker is red too.
+ATTRAPPE_MARKE = "einschluss-attrappe-marker-7f3a"
+ATTRAPPE_MARKEN = (ATTRAPPE_MARKE.encode("ascii"), ATTRAPPE_MARKE.encode("utf-16-le"))
+ATTRAPPE_PROGRAMM = "einschluss-attrappe"
+
+
+def attrappe_pruefen(pfade):
+    """Problems `attrappe_im_programm` of the programs `pfade`: a file that holds the marker of the stand-in as ASCII or UTF-16LE.
+    A file that cannot be read raises OSError (the MSI build runs `crt` first, which reads every program)."""
+    probleme = []
+    for pfad in pfade:
+        with open(pfad, "rb") as f:
+            roh = f.read()
+        for marke, form in zip(ATTRAPPE_MARKEN, ("ASCII", "UTF-16LE")):
+            if marke in roh:
+                probleme.append(("attrappe_im_programm", "Programm enthaelt die Marke der Attrappe", f"{pfad}: {form}"))
+    return probleme
+
+
+def lieferprogramme(rust, stufe, dateien):
+    """The staged programs of the positive list with a source `bin:` (the own programs; no foreign file such as bun) as paths below
+    `stufe`, sorted by target."""
+    positiv = positiv_zeilen(lesen(os.path.join(rust, "paket", WINDOWS, "lieferumfang.txt")))
+    eigene = {ziel for _, ziel, q in positiv if q.startswith("bin:") and ziel.lower().endswith(".exe")}
+    return [os.path.join(stufe, *ziel.split("/")) for ziel, _ in sorted(dateien) if ziel in eigene]
 
 
 def befehl_crt(a):
@@ -1508,10 +1543,15 @@ def wix_fassung_gut(ausgabe):
     return fassung == WIX_FASSUNG and (not commit or commit.startswith(WIX_COMMIT))
 
 
+def auf_windows():
+    return os.name == "nt"
+
+
 def befehl_msi(a):
-    """Step 7: merge module checked and unpacked, source written, WiX checked, `wix build`. Exit 65 for the tree, the manifest or the
-    list of the merge module, 70 for a wrong sha256 of the merge module or a failed build, 127 for WiX missing, of another version, or a
-    machine that is not Windows (WiX 5 runs only there)."""
+    """Step 7: merge module checked and unpacked, tree read, `crt` and the check for the stand-in over every own program of the tree
+    (before WiX, fail closed), source written, WiX checked, `wix build`. Exit 65 for the tree, the manifest, the list of the merge
+    module, a red `crt` or the marker of the stand-in in a program, 70 for a wrong sha256 of the merge module or a failed build, 127 for
+    WiX missing, of another version, or a machine that is not Windows (WiX 5 runs only there)."""
     ref = referenz_laden(a.rust)
     zeile = mergemodul_lesen(a.rust)
     os.makedirs(a.arbeit, exist_ok=True)
@@ -1521,6 +1561,10 @@ def befehl_msi(a):
     if probleme:
         fehler(f"paket.{probleme[0][0]}", "Merge Module weicht von merge-module.txt ab", [probleme[0][1]], 70)
     dateien = stufe_lesen(ref, a.stufe, a.version, a.geruest)
+    programme = lieferprogramme(a.rust, a.stufe, dateien)
+    for probleme in (crt_pruefen(programme), attrappe_pruefen(programme)):
+        if probleme:
+            fehler(f"paket.{probleme[0][0]}", probleme[0][1], [f"{c}: {d}" for c, _, d in probleme])
     try:
         text = wxs_text(a.version, dateien)
     except ValueError as e:
@@ -1528,7 +1572,7 @@ def befehl_msi(a):
     wxs = os.path.join(a.arbeit, "wb.wxs")
     with open(wxs, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
-    if os.name != "nt":
+    if not auf_windows():
         fehler("paket.wix_nur_windows", "WiX 5 laeuft nur unter Windows; Schritt 7 laeuft im Klon der Windows-VM", [wxs], 127)
     wix = a.wix or shutil.which("wix")
     if not wix or not os.path.isfile(wix):

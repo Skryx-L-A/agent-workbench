@@ -26,7 +26,9 @@
 #                         (`--in-diff`); without it every security crate runs, in full
 #   ./gates.sh paket      the checker of the delivered foreign files (`paket/bau.py fremd`) for every platform below paket/ whose
 #                         positive list has a line with a foreign source (`fremd:` or `fremd-ordner:`); red if one check is red or
-#                         if a positive list cannot be read; green with a note if no platform has such a line. Part of `all`, after `vertraege`.
+#                         if a positive list cannot be read; green with a note if no platform has such a line; then the unit tests
+#                         of the package build (`paket/test_bau.py`, red if missing or not exit 0; decision of the orchestrator,
+#                         02.12.2026; alt: only the checkers). Part of `all`, after `vertraege`.
 #   ./gates.sh mutants-plan  not a gate: prints which crates `mutants` would run, starts no cargo-mutants
 #   ./gates.sh mutants-list  not a gate: `cargo mutants --list` for each run of the plan, with its count
 #   ./gates.sh all        every gate in this order; prints one line per gate
@@ -37,7 +39,8 @@
 # 1 for `all` when any gate is red; 64 usage error; 127 the tool folder, the toolchain or a required tool
 # is missing or has another version than pinned.
 # The script works from its own directory and writes only below it (target/, sbom/).
-# The notices gate writes only its cargo build (target/) there; its scratch files live in a mktemp directory.
+# The notices gate writes only its cargo build (target/) there; its scratch files live in a mktemp directory, as do those of the
+# unit tests of the gate paket.
 # Runs on bash 3.2 (macOS) and current bash; no associative arrays.
 
 set -u
@@ -2022,6 +2025,29 @@ gate_paket() {
     else
       echo "paket: windows-x64 lieferliste ok"
     fi
+  fi
+  # The unit tests of the package build, paket/test_bau.py (decision of the orchestrator, 02.12.2026): standard library only, no network,
+  # scratch files in mktemp folders; a missing file or an exit other than 0 is red (fail closed). unittest prints the count of the
+  # tests run and of the skipped ones. The tests of kreuzbau-crates.py call `cargo metadata --offline`: they get the cargo of the tool
+  # folder (`need`), never one found in PATH; a missing toolchain is red, never skipped.
+  if [ -f paket/test_bau.py ]; then
+    rc=0
+    need cargo || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      echo "paket: test_bau.py RED: the toolchain of the tool folder is missing (exit $rc)"
+      rot=$((rot + 1))
+    else
+      python3 -I -B paket/test_bau.py || rc=$?
+      if [ "$rc" -ne 0 ]; then
+        echo "paket: test_bau.py RED (exit $rc)"
+        rot=$((rot + 1))
+      else
+        echo "paket: test_bau.py ok"
+      fi
+    fi
+  else
+    echo "paket: test_bau.py RED: the file is missing"
+    rot=$((rot + 1))
   fi
   [ "$rot" -eq 0 ]
 }

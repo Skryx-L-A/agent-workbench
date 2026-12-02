@@ -4867,6 +4867,21 @@ class Lieferliste(unittest.TestCase):
     def test_the_start_state_is_green(self):
         self.assertEqual(self.bau.lieferliste_pruefen(self.rust), [])
 
+    def test_the_program_of_the_stand_in_in_the_positive_list_is_red(self):
+        # the target is a name the exclusion list does not hit, so only the source makes it red
+        for zeile in ("programm bin/hilfe.exe bin:einschluss:einschluss-attrappe", "programm bin/hilfe.exe bin:einschluss-attrappe:hilfe"):
+            with self.subTest(zeile=zeile):
+                self.schreiben("lieferumfang.txt", self.LISTE + zeile + "\n")
+                probleme = self.bau.lieferliste_pruefen(self.rust)
+                self.assertEqual([p[0] for p in probleme], ["attrappe_im_lieferumfang"])
+                self.assertIn("bin/hilfe.exe", probleme[0][2])
+                self.gruen()
+        # a comment that names the program stays free, and so does a program whose name only contains the word
+        self.schreiben("lieferumfang.txt", self.LISTE + "# einschluss-attrappe bin:einschluss:einschluss-attrappe\n"
+                       "programm bin/hilfe.exe bin:einschluss:einschluss-attrappe-pruefer\n")
+        self.assertEqual(self.bau.lieferliste_pruefen(self.rust), [])
+        self.gruen()
+
     def test_missing_lists_are_red(self):
         for name, code in (("ausschluss.txt", "ausschluss_fehlt"), ("localdumps.txt", "localdumps_fehlt"), ("lieferumfang.txt", "liste_fehlt"),
                            ("merge-module.txt", "mergemodul_fehlt")):
@@ -5242,7 +5257,7 @@ class CrtMergeModule(unittest.TestCase):
 class PaketTor(unittest.TestCase):
     """The gate `./gates.sh paket` (contract paket, "Tor und Bau"): a copy of gates.sh and bau.py in a synthetic tree, run for the platforms
     below paket/. Case and counter-case: green with a good list, red with GPL, green with a note without any foreign line, red with an
-    unreadable positive list."""
+    unreadable positive list; the unit tests of the gate run a small stand-in for this file: red if it fails or is missing."""
 
     GATES = os.path.join(RUST, "gates.sh")
 
@@ -5269,6 +5284,12 @@ class PaketTor(unittest.TestCase):
         self.schreiben("paket/windows-x64/localdumps.txt", "# no program of the workbench with a start check\ncopilot.exe extern\n")
         os.makedirs(os.path.join(self.rust, "spec", "paket"))
         shutil.copy(os.path.join(RUST, "spec", "paket", "referenz.py"), os.path.join(self.rust, "spec", "paket"))
+        # the gate also runs paket/test_bau.py; the synthetic tree holds a small stand-in, never this file (no recursion); before it the
+        # gate checks the toolchain of the tool folder against rust-toolchain.toml
+        self.schreiben("paket/test_bau.py", self.STELLVERTRETER.format(""))
+        shutil.copy(os.path.join(RUST, "rust-toolchain.toml"), self.rust)
+
+    STELLVERTRETER = "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        {}pass\n\n\nunittest.main()\n"
 
     def tearDown(self):
         shutil.rmtree(self.wurzel, ignore_errors=True)
@@ -5279,7 +5300,26 @@ class PaketTor(unittest.TestCase):
     def test_green_with_a_good_list(self):
         r = self.tor()
         zeilen = [z for z in r.stdout.splitlines() if z.startswith("paket: ")]
-        self.assertEqual((r.returncode, zeilen), (0, ["paket: windows-x64 ok", "paket: windows-x64 lieferliste ok"]), r.stderr)
+        self.assertEqual((r.returncode, zeilen), (0, ["paket: windows-x64 ok", "paket: windows-x64 lieferliste ok", "paket: test_bau.py ok"]),
+                         r.stderr)
+        self.assertIn("Ran 1 test", r.stderr)
+
+    def test_red_when_the_unit_tests_fail_or_are_missing_and_green_again(self):
+        self.schreiben("paket/test_bau.py", self.STELLVERTRETER.format("self.fail('x')\n        "))
+        r = self.tor()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("paket: test_bau.py RED (exit 1)", r.stdout)
+        os.remove(os.path.join(self.rust, "paket", "test_bau.py"))
+        r = self.tor()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("paket: test_bau.py RED: the file is missing", r.stdout)
+        self.schreiben("paket/test_bau.py", self.STELLVERTRETER.format(""))
+        os.remove(os.path.join(self.rust, "rust-toolchain.toml"))
+        r = self.tor()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("paket: test_bau.py RED: the toolchain of the tool folder is missing (exit 127)", r.stdout)
+        shutil.copy(os.path.join(RUST, "rust-toolchain.toml"), self.rust)
+        self.assertEqual(self.tor().returncode, 0, "counter-case")
 
     def test_red_without_the_exclusion_list_or_with_a_wrong_localdumps_key_and_green_again(self):
         ausschluss = os.path.join(self.rust, "paket", "windows-x64", "ausschluss.txt")
@@ -5319,7 +5359,7 @@ class PaketTor(unittest.TestCase):
         r = self.tor()
         zeilen = [z for z in r.stdout.splitlines() if z.startswith("paket: ")]
         self.assertEqual((r.returncode, zeilen), (0, ["paket: no platform has a foreign source in its positive list",
-                                                      "paket: windows-x64 lieferliste ok"]), r.stderr)
+                                                      "paket: windows-x64 lieferliste ok", "paket: test_bau.py ok"]), r.stderr)
 
     def test_a_folder_source_counts_as_a_foreign_source(self):
         self.schreiben("paket/windows-x64/lieferumfang.txt", f"daten lib/p/b fremd-ordner:pb:1.0:{SHA_A}\n")
@@ -5501,15 +5541,19 @@ class MsiBau(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.ordner, ignore_errors=True)
 
-    def stufe_schreiben(self, version="0.1.0", bau_art="auslieferung"):
+    def stufe_schreiben(self, version="0.1.0", bau_art="auslieferung", inhalte=None):
+        """Stages the files of self.arten: a program `.exe` as a PE32+ file that `crt` passes, every other file as its own target name;
+        `inhalte` {target: bytes} replaces the content of single files."""
         import hashlib
         dateien = []
         for ziel, art in sorted(self.arten.items()):
             pfad = os.path.join(self.stufe, *ziel.split("/"))
             os.makedirs(os.path.dirname(pfad), exist_ok=True)
+            roh = pe(CrtMergeModule.DYNAMISCH) if ziel.endswith(".exe") else ziel.encode()
+            roh = (inhalte or {}).get(ziel, roh)
             with open(pfad, "wb") as f:
-                f.write(ziel.encode())
-            dateien.append({"pfad": ziel, "groesse": len(ziel.encode()), "sha256": hashlib.sha256(ziel.encode()).hexdigest(), "art": art})
+                f.write(roh)
+            dateien.append({"pfad": ziel, "groesse": len(roh), "sha256": hashlib.sha256(roh).hexdigest(), "art": art})
         m = {"fassung": 1, "paket": "werkbank", "version": version, "plattform": "windows-x64", "bau": bau_art, "merkmale": [],
              "dateien": dateien, "bibliotheken": 1}
         with open(os.path.join(self.stufe, "manifest.json"), "w", encoding="utf-8") as f:
@@ -5720,6 +5764,94 @@ class MsiBau(unittest.TestCase):
         self.assertEqual(lesen(os.path.join(arbeit, "wb.wxs")), self.bau.wxs_text("0.1.0", sorted(self.arten.items())))
         self.assertTrue(os.path.isfile(os.path.join(arbeit, "Microsoft_VC143_CRT_x64.msm")))
         self.assertEqual(self.bau.msi_dateiname("0.1.0"), "wb-0.1.0-windows-x64-unsigniert.msi")
+
+    def msi_mit_wix_attrappe(self, inhalte=None):
+        """Step 7 in this process as on Windows (auf_windows patched), with a stand-in for WiX that logs each call, answers the
+        pinned version and writes the MSI. Returns (exit code, stderr, calls of WiX, work folder, output folder)."""
+        import argparse
+        import contextlib
+        import io
+        self.stufe_schreiben(inhalte=inhalte)
+        datei, zeile = self.vsix()
+        log = os.path.join(self.ordner, "wix.log")
+        wix = os.path.join(self.ordner, "wix-attrappe")
+        with open(wix, "w", encoding="utf-8") as f:
+            f.write(f"#!{sys.executable}\nimport sys\nwith open({log!r}, 'a') as f:\n    f.write(' '.join(sys.argv[1:]) + '\\n')\n"
+                    "if sys.argv[1:2] == ['--version']:\n    print('5.0.2+aa65968c')\nelse:\n"
+                    "    with open(sys.argv[sys.argv.index('-o') + 1], 'wb') as f:\n        f.write(b'msi')\n")
+        os.chmod(wix, 0o755)
+        alt_m, alt_w = self.bau.mergemodul_lesen, self.bau.auf_windows
+        self.bau.mergemodul_lesen = lambda rust: zeile
+        self.bau.auf_windows = lambda: True
+        arbeit, ausgabe = os.path.join(self.ordner, "arbeit"), os.path.join(self.ordner, "aus")
+        a = argparse.Namespace(rust=RUST, stufe=self.stufe, version="0.1.0", msm_paket=datei, ausgabe=ausgabe, arbeit=arbeit, wix=wix,
+                               geruest=False)
+        fehler, code = io.StringIO(), 0
+        try:
+            with contextlib.redirect_stderr(fehler), contextlib.redirect_stdout(io.StringIO()):
+                code = self.bau.befehl_msi(a)
+        except SystemExit as e:
+            code = e.code
+        finally:
+            self.bau.mergemodul_lesen, self.bau.auf_windows = alt_m, alt_w
+        aufrufe = lesen(log).splitlines() if os.path.exists(log) else []
+        return code, fehler.getvalue(), aufrufe, arbeit, ausgabe
+
+    def test_msi_green_crt_reaches_wix_and_foreign_programs_are_not_checked(self):
+        # bun.exe has a source fremd: in the real positive list; it is no PE32+ file here and must not stop the build
+        self.arten["lib/bun/bun.exe"] = "programm"
+        code, fehler, aufrufe, _, ausgabe = self.msi_mit_wix_attrappe(inhalte={"lib/bun/bun.exe": b"bun"})
+        self.assertEqual(code, 0, fehler)
+        self.assertEqual([z.split()[0] for z in aufrufe], ["--version", "build"])
+        self.assertTrue(os.path.isfile(os.path.join(ausgabe, "wb-0.1.0-windows-x64-unsigniert.msi")))
+        self.assertEqual(self.bau.lieferprogramme(RUST, self.stufe, sorted(self.arten.items())),
+                         [os.path.join(self.stufe, *z.split("/")) for z in ("bin/wb-dienst.exe", "bin/wb-plattform.exe", "bin/wb.exe",
+                                                                             "lib/wb-halter.exe")])
+
+    def test_msi_red_crt_stops_before_wix(self):
+        for roh, erwartet in ((pe(CrtMergeModule.WINDOWS_EIGEN), "paket.crt_ohne_vcruntime:"),
+                              (pe(CrtMergeModule.DYNAMISCH + ("python3.dll",)), "paket.crt_fremd_dll:"),
+                              (pe(CrtMergeModule.DYNAMISCH, ladeflag=0), "paket.crt_ladeflag_falsch:"),
+                              (pe(CrtMergeModule.DYNAMISCH, ladeflag=None), "paket.crt_ladeflag_fehlt:"),
+                              (b"MZ kein PE", "paket.crt_pe_form:")):
+            with self.subTest(erwartet=erwartet):
+                code, fehler, aufrufe, arbeit, ausgabe = self.msi_mit_wix_attrappe(inhalte={"lib/wb-halter.exe": roh})
+                self.assertEqual(code, 65, fehler)
+                self.assertTrue(fehler.startswith(erwartet), fehler)
+                self.assertIn("wb-halter.exe", fehler)
+                self.assertEqual(aufrufe, [], "WiX is never called")
+                self.assertFalse(os.path.exists(os.path.join(arbeit, "wb.wxs")))
+                self.assertEqual(os.listdir(ausgabe), [])
+
+    def test_msi_marker_of_the_stand_in_in_a_program_stops_before_wix(self):
+        marke = "einschluss-attrappe-marker-7f3a"
+        for roh, form in ((pe(CrtMergeModule.DYNAMISCH) + b"kennung: OK " + marke.encode("ascii") + b"\n", "ASCII"),
+                          (pe(CrtMergeModule.DYNAMISCH) + marke.encode("utf-16-le"), "UTF-16LE")):
+            with self.subTest(form=form):
+                code, fehler, aufrufe, arbeit, ausgabe = self.msi_mit_wix_attrappe(inhalte={"bin/wb.exe": roh})
+                self.assertEqual(code, 65, fehler)
+                self.assertTrue(fehler.startswith("paket.attrappe_im_programm:"), fehler)
+                self.assertIn(f"wb.exe: {form}", fehler)
+                self.assertEqual(aufrufe, [], "WiX is never called")
+                self.assertFalse(os.path.exists(os.path.join(arbeit, "wb.wxs")))
+                self.assertEqual(os.listdir(ausgabe), [])
+
+    def test_attrappe_check_finds_both_forms_and_nothing_else(self):
+        self.assertEqual(self.bau.ATTRAPPE_MARKE, "einschluss-attrappe-marker-7f3a")
+        quelle = lesen(os.path.join(RUST, "crates", "einschluss", "src", "attrappe.rs"))
+        self.assertIn(f'pub const MARKER: &str = "{self.bau.ATTRAPPE_MARKE}";', quelle, "the marker of the stand-in module")
+        marke = self.bau.ATTRAPPE_MARKE
+        faelle = ((b"vorher " + marke.encode() + b" nachher", ["ASCII"]), (marke.encode("utf-16-le"), ["UTF-16LE"]),
+                  (marke.encode() + marke.encode("utf-16-le"), ["ASCII", "UTF-16LE"]), (pe(CrtMergeModule.DYNAMISCH), []),
+                  (marke[:-1].encode() + b"0", []), (marke.encode("utf-16-be"), []), (b"einschluss-attrappe", []))
+        for i, (roh, formen) in enumerate(faelle):
+            with self.subTest(i=i):
+                pfad = os.path.join(self.ordner, f"p{i}.exe")
+                with open(pfad, "wb") as f:
+                    f.write(roh)
+                probleme = self.bau.attrappe_pruefen([pfad])
+                self.assertEqual([p[0] for p in probleme], ["attrappe_im_programm"] * len(formen))
+                self.assertEqual([p[2] for p in probleme], [f"{pfad}: {form}" for form in formen])
 
     def test_wix_version_is_pinned(self):
         gut = self.bau.wix_fassung_gut

@@ -1633,13 +1633,13 @@ Schritte in fester Reihenfolge:
 | Schritt | Handlung | bei Fehler |
 |---|---|---|
 | 1 | Werkzeug-Ordner, Toolchain und WiX in der festgelegten Fassung prüfen (wie `gates.sh tools`) | Exit 127 |
-| 2 | `cargo-xwin build --release --locked --target x86_64-pc-windows-msvc` ohne eigene `RUSTFLAGS`, also mit dynamischer C-Laufzeit, für die Programme der Positivliste (Abschnitt „Kreuzbau für msvc und C-Laufzeit“; alt: `cargo build --release --locked --target x86_64-pc-windows-msvc`; alt: mit `RUSTFLAGS="-C target-feature=+crt-static"`, aufgehoben mit Option B); **nur** mit den Merkmalen der Positivliste der Merkmale (Abschnitt „Merkmale im Auslieferungsbau“; heute keines), also nie mit `pruefbau`, `ohne_filter`, `geruest`, `attrappe` oder einem Merkmal mit dem Anfang `test`. Danach `python3 -I rust/paket/bau.py crt <programm> …` über jedes gebaute Programm | Exit 70; Exit 65 mit dem Code `crt_ohne_vcruntime`, `crt_fremd_dll`, `crt_ladeflag_fehlt`, `crt_ladeflag_kurz`, `crt_ladeflag_falsch` oder `crt_pe_form` (Präfix `paket.`; Abschnitt „Prüfung der Ladeflagge“; alt: `crt_ohne_vcruntime`, `crt_fremd_dll` oder `crt_pe_form`; alt: `crt_dynamisch` oder `crt_pe_form`) |
+| 2 | `cargo-xwin build --release --locked --target x86_64-pc-windows-msvc` ohne eigene `RUSTFLAGS`, also mit dynamischer C-Laufzeit, für die Programme der Positivliste (Abschnitt „Kreuzbau für msvc und C-Laufzeit“; alt: `cargo build --release --locked --target x86_64-pc-windows-msvc`; alt: mit `RUSTFLAGS="-C target-feature=+crt-static"`, aufgehoben mit Option B); **nur** mit den Merkmalen der Positivliste der Merkmale (Abschnitt „Merkmale im Auslieferungsbau“; heute keines), also nie mit `pruefbau`, `ohne_filter`, `geruest`, `attrappe` oder einem Merkmal mit dem Anfang `test`. Die Prüfung `bau.py crt` über die Programme läuft in Schritt 7 vor WiX (Entscheid des Orchestrators, 02.12.2026; alt: „Danach `python3 -I rust/paket/bau.py crt <programm> …` über jedes gebaute Programm“) | Exit 70 (alt: „Exit 70; Exit 65 mit dem Code `crt_ohne_vcruntime`, `crt_fremd_dll`, `crt_ladeflag_fehlt`, `crt_ladeflag_kurz`, `crt_ladeflag_falsch` oder `crt_pe_form`“; die Codes stehen jetzt bei Schritt 7) |
 | 2a | `python3 -I rust/paket/bau.py lieferliste --rust rust`: Ausschlussliste und Liste `LocalDumps` gegen die Positivliste (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“) | Exit 65, ein `paket.*`-Code |
 | 3 | `./gates.sh licenses` laufen lassen und die SBOM in den Baum legen (`lizenzen/sbom.cdx.json`, aus den CycloneDX-Dateien je Crate zu einer zusammengeführt) | Exit 65 oder der Code des Tors |
 | 4 | Baum stufen: genau die Dateien der Positivliste an ihren Zielen | Exit 65, `paket.quelle_fehlt` |
 | 5 | **Gegenprobe des Lieferumfangs** (Abschnitt „Positivliste und Ausschlussliste“) | Exit 65, ein `paket.*`-Code |
 | 6 | `manifest.json` schreiben (Abschnitt „Manifest“) und nach diesem Vertrag prüfen | Exit 65, ein `paket.*`-Code |
-| 7 | MSI mit WiX bauen: Dateien des Baums, Dienste, Custom Actions, das Merge Module der C-Laufzeit aus `rust/paket/windows-x64/merge-module.txt` (unverändert, beide sha256 vor dem Einbinden geprüft; Abschnitt „Kreuzbau für msvc und C-Laufzeit“), `manifest.json` als letzte Datei | Exit 70 |
+| 7 | vor WiX `bau.py crt` und die Prüfung auf die Attrappe über jedes eigene Programm des Baums (jede `.exe` der Positivliste mit einer Quelle `bin:`; keine Fremddatei wie `lib/bun/bun.exe`; Abschnitte „Prüfung der Regel“, „Prüfung der Ladeflagge“ und „Keine Attrappe im Lieferbau“; Entscheid des Orchestrators, 02.12.2026); dann MSI mit WiX bauen: Dateien des Baums, Dienste, Custom Actions, das Merge Module der C-Laufzeit aus `rust/paket/windows-x64/merge-module.txt` (unverändert, beide sha256 vor dem Einbinden geprüft; Abschnitt „Kreuzbau für msvc und C-Laufzeit“), `manifest.json` als letzte Datei. alt: „MSI mit WiX bauen: […]“ ohne Prüfung der Programme | Exit 65 mit dem Code `crt_ohne_vcruntime`, `crt_fremd_dll`, `crt_ladeflag_fehlt`, `crt_ladeflag_kurz`, `crt_ladeflag_falsch`, `crt_pe_form` oder `attrappe_im_programm` (Präfix `paket.`), ohne Aufruf von WiX; sonst Exit 70 (alt: „Exit 70“) |
 | 8 | ohne `--unsigniert`: MSI mit `signtool` signieren; der Schlüssel liegt nie im Repository und nie im Bauablauf des Produkts, der Pfad steht in der eigenen Konfiguration des Bauhosts | Exit 70 |
 
 Ergebnis in `--ausgabe`: `wb-<version>-windows-x64.msi` und `wb-<version>-windows-x64.manifest.json` (Kopie des Manifests aus der MSI, damit die IT es vor der Installation lesen kann). Ohne `--unsigniert` gilt die MSI als Auslieferung. Mit `--unsigniert` ist sie ein Entwicklungsbau: Der Dateiname endet auf `-unsigniert.msi`, und sie ist **nie** ein Auslieferungsstand.
@@ -2092,6 +2092,7 @@ eingerückte Zeilen auf stderr und endet mit 65, sonst mit 0. Er hängt im Tor `
 | Code | Verletzung |
 |---|---|
 | `liste_fehlt` | Positivliste oder `referenz.py` fehlt |
+| `attrappe_im_lieferumfang` | eine Quelle `bin:<crate>:<programm>` nennt `einschluss-attrappe` als Crate oder als Programm (Abschnitt „Keine Attrappe im Lieferbau“) |
 | `ausschluss_fehlt` | `ausschluss.txt` fehlt |
 | `ausschluss_form` | eine Zeile der Ausschlussliste verletzt die Form (auch eine Ausnahme `!`) |
 | `ausnahme_ohne_ordner` | eine Ausnahme `!<ordner>/` nennt keinen Ordner einer Zeile `fremd-ordner:` |
@@ -2190,8 +2191,10 @@ und das Load Config Directory jeder PE32+-Datei. Grün ist ein Programm, das `VC
 Fehlt `VCRUNTIME140.dll`, endet er mit 65 und `paket.crt_ohne_vcruntime` (die Laufzeit ist dann statisch gebunden). Importiert ein Programm
 eine andere DLL, etwa eine ältere Laufzeit (`msvcr120.dll`), eine Debug-Laufzeit (`vcruntime140d.dll`, `ucrtbased.dll`) oder eine
 Bibliothek, die das Paket nicht liefert, endet er mit 65 und `paket.crt_fremd_dll`. Eine Datei, die keine lesbare PE32+-Datei ist, ergibt
-`paket.crt_pe_form`. Eine neue DLL von Windows kommt mit ihrer Messung in `SYSTEM_DLL`, nicht über ein Muster. Er läuft im Schritt 2 des
-Befehls. Fälle und Gegenproben: `rust/paket/test_bau.py`, Klasse `CrtMergeModule` (synthetische PE32+-Dateien). Messung am echten Bau:
+`paket.crt_pe_form`. Eine neue DLL von Windows kommt mit ihrer Messung in `SYSTEM_DLL`, nicht über ein Muster. Der MSI-Bau (`bau.py msi`,
+Schritt 7) ruft dieselbe Prüfung vor WiX über jedes eigene Programm des gestuften Baums auf (Abschnitt „MSI-Bau mit WiX 5.0.2“; Entscheid
+des Orchestrators, 02.12.2026); ein roter Befund beendet den Bau mit 65 und seinem Code, bevor WiX läuft. alt: „Er läuft im Schritt 2 des
+Befehls.“ Fälle und Gegenproben: `rust/paket/test_bau.py`, Klasse `CrtMergeModule` (synthetische PE32+-Dateien). Messung am echten Bau:
 Außentest AT-15. alt: „Importiert ein Programm eine DLL der C-Laufzeit (`vcruntime*`, `msvcp*`, `msvcr<zahl>`, `ucrtbase*`, `concrt*`,
 `vccorlib*`, `api-ms-win-crt-*`), endet er mit 65 und `paket.crt_dynamisch`; […] Klasse `CrtStatisch`.“
 
@@ -2300,7 +2303,7 @@ eingerückte Zeilen auf stderr):
 |---|---|---|---|
 | `stufen-windows --rust R --bindir B --stufe S --version V [--fremd F] [--geruest]` | 4 bis 6 | prüft erst die Lieferliste (wie `lieferliste`), stuft genau die Dateien der Positivliste an ihre Ziele (`bin:` aus `B/<programm>.exe`, `datei:` aus dem Arbeitsbaum, `erzeugt:sbom` aus den SBOMs von `./gates.sh licenses`, `fremd:` aus `F/<ziel>` mit der sha256 der Zeile) und schreibt `manifest.json` in den Produktordner. Mit `--geruest` fehlen Quellen ohne Fehler, die Zeilen `fremd:` bleiben weg, und `bau` ist `test` | 0; 65; 70 ohne SBOM |
 | `wxs --rust R --stufe S --version V --aus DATEI [--geruest]` | 7 (Teil) | schreibt die Quelldatei aus dem gestuften Baum und seinem Manifest | 0; 65; 64 |
-| `msi --rust R --stufe S --version V --msm-paket VSIX --ausgabe A --arbeit W [--wix EXE] [--geruest]` | 7 | in dieser Reihenfolge: die Zeile von `merge-module.txt` (65 wie `lieferliste`), die sha256 des Pakets und des Merge Modules darin (70, `mergemodul_paket_sha`, `mergemodul_nicht_im_paket`, `mergemodul_sha`; erst danach entpackt er das Modul unverändert nach `W`), Baum und Manifest (65), die Quelldatei `W/wb.wxs`; außerhalb von Windows endet er hier mit 127 und `wix_nur_windows`; dann `wix --version` (127, `wix_fehlt` oder `wix_fassung`: die letzte Zeile ist `5.0.2` oder `5.0.2+aa65968c…`), dann `wix build -arch x64 -pdbtype none -intermediatefolder W/zwischen -d Stufe=S -d MergeModul=W/Microsoft_VC143_CRT_x64.msm -o A/wb-<version>-windows-x64-unsigniert.msi W/wb.wxs` (70, `wix_build`) und die Kopie `A/wb-<version>-windows-x64.manifest.json`. Bei Erfolg steht der Pfad der MSI auf stdout | 0; 65; 70; 127 |
+| `msi --rust R --stufe S --version V --msm-paket VSIX --ausgabe A --arbeit W [--wix EXE] [--geruest]` | 7 | in dieser Reihenfolge: die Zeile von `merge-module.txt` (65 wie `lieferliste`), die sha256 des Pakets und des Merge Modules darin (70, `mergemodul_paket_sha`, `mergemodul_nicht_im_paket`, `mergemodul_sha`; erst danach entpackt er das Modul unverändert nach `W`), Baum und Manifest (65), `crt` über jedes eigene Programm des Baums (65 mit dem Code von `crt`), die Marke der Attrappe in diesen Programmen (65, `attrappe_im_programm`; beide Prüfungen auch mit `--geruest`; Entscheid des Orchestrators, 02.12.2026; alt: „Baum und Manifest (65), die Quelldatei `W/wb.wxs`“), die Quelldatei `W/wb.wxs`; außerhalb von Windows endet er hier mit 127 und `wix_nur_windows`; dann `wix --version` (127, `wix_fehlt` oder `wix_fassung`: die letzte Zeile ist `5.0.2` oder `5.0.2+aa65968c…`), dann `wix build -arch x64 -pdbtype none -intermediatefolder W/zwischen -d Stufe=S -d MergeModul=W/Microsoft_VC143_CRT_x64.msm -o A/wb-<version>-windows-x64-unsigniert.msi W/wb.wxs` (70, `wix_build`) und die Kopie `A/wb-<version>-windows-x64.manifest.json`. Bei Erfolg steht der Pfad der MSI auf stdout | 0; 65; 70; 127 |
 | `msi-tor --rust R --stufe S --version V --tabellen DATEI [--geruest]` | nach 7 | das Tabellentor (unten) | 0; 65 |
 
 Signiert ist die MSI aus Schritt 7 nie; Schritt 8 (Signatur) bleibt OPEN 2. Der Name `wb-<version>-windows-x64.msi` aus „Paketbau
@@ -2380,6 +2383,30 @@ EXE aus dem Produktordner, Typ 18 mit `Impersonate="no"`, damit keine Bibliothek
 `ERROR_ALREADY_EXISTS` bei einer Erstinstallation heißt Abbruch); die SDDL von `admin\` und `halter\`; das
 Verhalten von `msiexec /x` und `PURGE=1` (Entscheid des Orchestrators, 01.12.2026, Punkt 5); die Liste erlaubter Namen in `Binary`, falls
 eine Custom Action doch eine Bibliothek braucht (Z12).
+
+### Keine Attrappe im Lieferbau (Nachtrag 02.12.2026)
+
+Herkunft: Entscheid des Orchestrators, 02.12.2026. Der Fall `rust/crates/einschluss/tests/auslieferung.rs` zeigt die Abwesenheit der
+Attrappe nur für das eigene Ziel unter cargo. Für den msvc-Lieferbau gilt dieselbe Aussage jetzt im MSI-Bau, fail closed, mit zwei
+Prüfungen in `rust/paket/bau.py`:
+
+- **Die Marke in einem Programm.** `bau.py msi` durchsucht vor WiX jedes eigene Programm des gestuften Baums (jede `.exe` der Positivliste
+  mit einer Quelle `bin:`, wie bei `crt`) Byte für Byte nach der Marke `einschluss-attrappe-marker-7f3a` (`ATTRAPPE_MARKE`). Die Marke ist
+  die Konstante `MARKER` in `rust/crates/einschluss/src/attrappe.rs`; das Modul gibt es nur mit dem Merkmal `attrappe` und in den
+  Einheitstests des Crates. Gesucht wird in zwei Formen: ASCII, denn ein Zeichenkettenliteral von Rust liegt als UTF-8 im Programm, und
+  UTF-16LE, denn diese Form entsteht nur durch Umwandlung zur Laufzeit oder durch ein breites Literal eines Makros beim Übersetzen; sie
+  kostet einen Suchlauf und macht auch ein solches Literal rot. Ein Fund ergibt Exit 65 und `paket.attrappe_im_programm`, je Fund eine Zeile
+  `<pfad>: ASCII` oder `<pfad>: UTF-16LE`; WiX läuft dann nicht. Die Prüfung läuft nach `crt`, das jede Datei schon gelesen hat.
+- **Das Programm in der Positivliste.** `bau.py lieferliste` (Schritt 2a, auch zu Beginn von `stufen-windows` und im Tor `paket`) meldet
+  `attrappe_im_lieferumfang`, wenn eine Quelle `bin:<crate>:<programm>` `einschluss-attrappe` als Crate oder als Programm nennt. Die
+  Ausschlussliste trifft nur das Ziel `bin/einschluss-attrappe.exe`; diese Prüfung trifft auch ein anderes Ziel mit derselben Quelle.
+
+Fälle und Gegenproben: `rust/paket/test_bau.py`, Klassen `MsiBau` (WiX als Attrappe: ein roter `crt` und die Marke in beiden Formen
+beenden den Bau ohne Aufruf von WiX und ohne `wb.wxs`; ohne Befund ruft der Bau WiX auf; eine Fremddatei wie `lib/bun/bun.exe` wird nicht
+geprüft) und `Lieferliste`. Gemessen am 02.12.2026 an einem msvc-Bau (cargo-xwin 0.24.2, Profil `dev`, kein Lieferbau mit `--release`):
+Die drei Programme der Positivliste darin (`werkbank-anmelden.exe`, `werkbank-halter.exe`, `werkbank-lauf.exe`) sind unter `crt` grün und
+tragen die Marke nicht; die 25 Testprogramme desselben Baus tragen sie auch nicht. Gegenprobe: zwei Bauten von `einschluss-attrappe.exe` für
+`x86_64-pc-windows-gnu` tragen die Marke als ASCII; `crt` ist dort rot (`crt_ohne_vcruntime`, `crt_ladeflag_fehlt`).
 
 ### Gelieferte Laufzeit Bun für pi (Windows, Nachtrag 01.12.2026)
 
@@ -2513,13 +2540,17 @@ grün; MPL-2.0 als `offen` ergibt fünf rote Teile; ohne die vier Archive der Cr
 **Tor und Bau (Entscheid des Orchestrators, 01.12.2026, vorläufig bis zur ersten Auslieferung).** Der Prüfer hängt an zwei Stellen, beide
 schließen bei einem Befund (fail closed): (1) `./gates.sh paket` ruft ihn für jede Plattform unter `rust/paket/`, deren Positivliste eine
 Zeile mit Quelle `fremd:` oder `fremd-ordner:` hat; ein Befund oder eine nicht lesbare Positivliste macht das Tor rot; ohne solche Zeile
-meldet es das und ist grün. Das Tor gehört zu `./gates.sh all`, nach `vertraege` (Entscheid des Orchestrators, 01.12.2026). alt: „Das Tor gehört noch nicht zu `./gates.sh all` (Entscheidung des Orchestrators offen).“ (2) Der Befehl `stufen`
+meldet es das und ist grün. Danach fährt das Tor die Tests des Paketbaus, `rust/paket/test_bau.py` (`python3 -I -B`, nur
+Standardbibliothek, ohne Netz, `cargo` nur aus dem Werkzeugordner der Tore für `cargo metadata --offline` der Klasse `Kreuzbau`); fehlt
+die Datei, fehlt die Toolchain des Werkzeugordners oder endet sie nicht mit 0, ist das Tor rot (Entscheid des Orchestrators, 02.12.2026).
+alt: „Das Tor fährt nur die Prüfer; `test_bau.py` fährt kein Tor.“ Das Tor gehört zu `./gates.sh all`, nach `vertraege` (Entscheid des Orchestrators, 01.12.2026). alt: „Das Tor gehört noch nicht zu `./gates.sh all` (Entscheidung des Orchestrators offen).“ (2) Der Befehl `stufen`
 von `rust/paket/bau.py` ruft den Prüfer vor allem anderen, sobald die Positivliste eine solche Zeile hat; bei einem Befund endet er
 mit Exit 65 und `paket.fremd_<code>` (der Code des ersten Befunds, danach bis zu 20 Zeilen `<code>: <Grund>: <Fundstelle>`), ohne etwas zu
 stufen oder zu schreiben. Besteht der Prüfer, geht der Bau zur Referenz weiter, die die Form `fremd:` noch nicht kennt und mit
 `paket.liste_form` endet (OPEN 35 a); der Bau liefert also weiter keine Fremddatei aus. Fall und Gegenprobe: `test_bau.py`, Klasse `Bau`
 (Zeile ohne bestandene Prüfung rot, Liste ohne Fremdzeile wie vorher, Code des ersten Befunds, bestandene Prüfung läuft bis zur Referenz) und
-Klasse `PaketTor` (das Tor an einem synthetischen Baum: grün, rot bei GPL und wieder grün, zwei Plattformen, ohne Fremdzeile, Ordnerzeile).
+Klasse `PaketTor` (das Tor an einem synthetischen Baum: grün, rot bei GPL und wieder grün, zwei Plattformen, ohne Fremdzeile, Ordnerzeile;
+mit einem kleinen Stellvertreter für `test_bau.py`: rot bei einem roten Test, ohne die Datei und ohne Toolchain, wieder grün).
 
 #### Bedingung 2: Verzeichnis der Lizenzen in bun.exe 1.4.4
 
