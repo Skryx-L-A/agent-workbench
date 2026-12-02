@@ -5,8 +5,8 @@
 //!
 //! The comparison ([`lage`], [`pruefen`]) is pure and runs on every system; the case rule comes from the caller as `gleich`
 //! (under Windows `CompareStringOrdinal` with `bIgnoreCase` TRUE). The system part ([`datenordner`]) stands behind
-//! `cfg(windows)`: the roots come from `winsys` (`SHGetKnownFolderPath`, never from the environment), and their final paths from
-//! the open handle.
+//! `cfg(windows)`: the roots come from `winsys` (never from the environment), and their final paths from the handle opened through
+//! the global DOS devices (`winsys::global_ordner_oeffnen`).
 
 use crate::fehler::Fehler;
 
@@ -133,9 +133,10 @@ fn laufwerkspfad(pfad: &str) -> bool {
     b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\'
 }
 
-/// The two data folders of this machine and person (system part): `FOLDERID_LocalAppData` of the user of this process and
-/// `FOLDERID_ProgramData` by `winsys`, each opened (links followed) and taken by its final path, with `\agent-workbench`. The data
-/// folders themselves need not exist.
+/// The two data folders of this machine and person (system part): `winsys::lokale_appdaten` of the user of this process and
+/// `winsys::programmdaten`, each opened through the global DOS devices (`winsys::global_ordner_oeffnen`, links followed) and taken
+/// by its final path, with `\agent-workbench`. The data folders themselves need not exist. The order calls it once per run,
+/// before step 3 (decision of the orchestrator, 02.12.2026, condition 2).
 ///
 /// # Errors
 /// [`DatenordnerFehler::Wurzel`] when a known folder cannot be named, a root cannot be opened or its final path has no drive form.
@@ -149,28 +150,13 @@ pub fn datenordner() -> Result<[String; 2], DatenordnerFehler> {
     ])
 }
 
-/// The final path of the root `pfad`: opened as a folder with attributes only (`FILE_FLAG_BACKUP_SEMANTICS`, sharing all), then
-/// `GetFinalPathNameByHandleW` by `winsys::kanonisch`.
+/// The final path of the root `pfad`: opened as a folder through the global DOS devices, never through a drive letter of the
+/// logon session (`winsys::global_ordner_oeffnen`: `\GLOBAL??\<pfad>` with `NtOpenFile`, attributes only, sharing all, a folder
+/// only), then `GetFinalPathNameByHandleW` by `winsys::kanonisch`. alt: opened by its path with `std::fs::OpenOptions`
+/// (`FILE_FLAG_BACKUP_SEMANTICS`), whose drive the session resolves.
 #[cfg(windows)]
 fn wurzel_endpfad(pfad: &std::path::Path) -> Result<String, DatenordnerFehler> {
-    use std::os::windows::fs::OpenOptionsExt;
-    // FILE_READ_ATTRIBUTES | SYNCHRONIZE; FILE_FLAG_BACKUP_SEMANTICS opens a folder; FILE_SHARE_READ | WRITE | DELETE
-    const ZUGRIFF: u32 = 0x0080 | 0x0010_0000;
-    const ORDNER: u32 = 0x0200_0000;
-    const TEILEN: u32 = 0x1 | 0x2 | 0x4;
-    let griff = std::fs::OpenOptions::new()
-        .access_mode(ZUGRIFF)
-        .share_mode(TEILEN)
-        .custom_flags(ORDNER)
-        .open(pfad)
-        .map_err(|_| DatenordnerFehler::Wurzel)?;
-    if !griff
-        .metadata()
-        .map_err(|_| DatenordnerFehler::Wurzel)?
-        .is_dir()
-    {
-        return Err(DatenordnerFehler::Wurzel);
-    }
+    let griff = winsys::global_ordner_oeffnen(pfad).map_err(|_| DatenordnerFehler::Wurzel)?;
     let endgueltig = winsys::kanonisch(&griff).map_err(|_| DatenordnerFehler::Wurzel)?;
     endpfad(&endgueltig)
         .map(str::to_owned)

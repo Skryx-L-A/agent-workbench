@@ -5,20 +5,21 @@
 //! (measurement plan, section 13 point 4 and section 15 W7). The title in it is no title of the program. So the carrier reports no `Titel`
 //! for it and does not change the session title. The other sequences of the prelude are treated like any other sequence (TR5, TR10, TR14).
 //!
-//! The prelude is told apart by two things together: the title is the path of the program file that was started, and it comes before
-//! anything else was reported (no row with content, no other event). Only the first title of a session can be the prelude; a title the
-//! program writes itself stays an event, also when it reads the same.
+//! The prelude is told apart by two things together: the title is the path of the program file that was started, and no other event
+//! than `Ausgabe` was reported before it. Only the first title of a session can be the prelude; a later title, and a title after another
+//! event, stays an event, also when it reads the same.
 //!
-//! When the size of the pseudo console changes before the prelude, `ConPTY` repaints first: it hides the cursor, clears every row and
-//! goes home, then writes the title (measured 25.11.2026, contract `dienst` section 21c). That gives an `Ausgabe` with the cursor alone;
-//! it does not close the prelude, because no row has content yet (`Raster::ausgabe_melden`).
+//! No `Ausgabe` closes the prelude, also not one with rows. `ConPTY` paints its title in the same frame after the rows; when the child
+//! wrote before the first frame, its first rows come before the title (red run of 02.12.2026 under load, contract `traeger` TR16
+//! point 2). When the size of the pseudo console changes before the prelude, `ConPTY` repaints first: it hides the cursor, clears every
+//! row and goes home, then writes the title (measured 25.11.2026, contract `dienst` section 21c).
 
 /// Whether the next title may still be the prelude of `ConPTY`, and which program it names.
 #[derive(Debug, Default)]
 pub(crate) struct Vorspann {
     /// The program that was started; `None` where there is no prelude (Linux, macOS).
     programm: Option<String>,
-    /// `true` until the first title (or any other event) has come.
+    /// `true` until the first title has come.
     offen: bool,
 }
 
@@ -31,11 +32,11 @@ impl Vorspann {
         }
     }
 
-    /// `true` if this title is the prelude: it is the first title, nothing else was reported before it (`schon_gemeldet` is
-    /// `false`) and it names the program. The first title closes the question, whatever the answer.
-    pub(crate) fn verwirft(&mut self, titel: &str, schon_gemeldet: bool) -> bool {
+    /// `true` if this title is the prelude: it is the first title, no other event than `Ausgabe` was reported before it
+    /// (`anderes_ereignis` is `false`) and it names the program. The first title closes the question, whatever the answer.
+    pub(crate) fn verwirft(&mut self, titel: &str, anderes_ereignis: bool) -> bool {
         let offen = std::mem::replace(&mut self.offen, false);
-        if !offen || schon_gemeldet {
+        if !offen || anderes_ereignis {
             return false;
         }
         self.programm

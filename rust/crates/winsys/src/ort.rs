@@ -1,6 +1,7 @@
 //! The places of the system without the system (decision of the orchestrator, 02.12.2026: the place never comes from the
-//! environment): the drive of the Windows folder, the folder `%ProgramData%` from the raw value of the registry, and the volume of
-//! an open handle against the one of the Windows folder.
+//! environment): the drive of the Windows folder, the folder `%ProgramData%` from the raw value of the registry, the volume of
+//! an open handle against the one of the Windows folder, and an own target of a drive in the logon session against the global
+//! one.
 //!
 //! Measured in a Windows 11 VM (02.12.2026): `SHGetKnownFolderPath(FOLDERID_ProgramData)` follows `%SystemDrive%` of the process;
 //! with `SystemDrive=W:` it named `W:\ProgramData`, so a standard account chose the folder of its own configuration. Here only the
@@ -101,6 +102,33 @@ pub(crate) fn gleiches_volume(endgueltig: &str, windows: &str) -> Result<(), Feh
     } else {
         Err(Fehler::Volume)
     }
+}
+
+/// The first target in a list of targets as `QueryDosDeviceW` writes it for one name: each target ends with a NUL, the newest
+/// first. The newest target is the one the logon session resolves. Gives the text up to the first NUL.
+///
+/// # Errors
+/// [`Fehler::Form`] for an empty list, an empty first target or a target that is no valid UTF-16.
+pub(crate) fn erstes_ziel(liste: &[u16]) -> Result<String, Fehler> {
+    let ende = liste.iter().position(|&z| z == 0).unwrap_or(liste.len());
+    if ende == 0 {
+        return Err(Fehler::Form);
+    }
+    String::from_utf16(&liste[..ende]).map_err(|_| Fehler::Form)
+}
+
+/// Whether the logon session has an own target for a drive: `sitzung`, the target of the drive as the session resolves it
+/// ([`erstes_ziel`] of `QueryDosDeviceW`), differs from `global`, the target of the link of the same name in the global DOS
+/// devices. Without an own target the session resolves the global link itself and reads the same text. So the texts are
+/// compared as they are, and every difference counts as an own target, a difference of case too (fail closed).
+///
+/// # Errors
+/// [`Fehler::Form`] when either text is empty.
+pub(crate) fn eigene_belegung(sitzung: &str, global: &str) -> Result<bool, Fehler> {
+    if sitzung.is_empty() || global.is_empty() {
+        return Err(Fehler::Form);
+    }
+    Ok(sitzung != global)
 }
 
 #[cfg(test)]
@@ -254,5 +282,49 @@ mod tests {
         assert_eq!(gleiches_volume(W, C), Err(Fehler::Volume));
         assert_eq!(gleiches_volume(r"\\?\W:\ProgramData", C), Err(Fehler::Form));
         assert_eq!(gleiches_volume(W, r"C:\Windows"), Err(Fehler::Form));
+    }
+
+    fn breit(t: &str) -> Vec<u16> {
+        t.encode_utf16().collect()
+    }
+
+    /// The newest target stands first; the list ends with two NUL, a buffer of the system may hold more after them.
+    #[test]
+    fn the_first_target_is_the_one_of_the_session() {
+        let mut liste = breit(r"\??\X:\");
+        liste.push(0);
+        liste.extend(breit(r"\Device\HarddiskVolume3"));
+        liste.extend([0, 0, 7, 7]);
+        assert_eq!(erstes_ziel(&liste).as_deref(), Ok(r"\??\X:\"));
+        let mut einer = breit(r"\Device\HarddiskVolume3");
+        einer.extend([0, 0]);
+        assert_eq!(
+            erstes_ziel(&einer).as_deref(),
+            Ok(r"\Device\HarddiskVolume3")
+        );
+        // without a NUL the whole buffer is the target
+        assert_eq!(erstes_ziel(&breit("C")).as_deref(), Ok("C"));
+        for schlecht in [vec![], vec![0], vec![0, 0], vec![0xD800, 0]] {
+            assert_eq!(erstes_ziel(&schlecht), Err(Fehler::Form), "{schlecht:?}");
+        }
+    }
+
+    /// The same text is no own target; another target, a target of DOS form and a difference of case are; an empty text is no
+    /// answer.
+    #[test]
+    fn an_own_target_is_every_other_text() {
+        let global = r"\Device\HarddiskVolume3";
+        assert_eq!(eigene_belegung(global, global), Ok(false));
+        for sitzung in [
+            r"\??\X:\",
+            r"\Device\HarddiskVolume3\umweg",
+            r"\Device\HarddiskVolume4",
+            r"\device\harddiskvolume3",
+            r"\Device\HarddiskVolume3\",
+        ] {
+            assert_eq!(eigene_belegung(sitzung, global), Ok(true), "{sitzung}");
+        }
+        assert_eq!(eigene_belegung("", global), Err(Fehler::Form));
+        assert_eq!(eigene_belegung(global, ""), Err(Fehler::Form));
     }
 }

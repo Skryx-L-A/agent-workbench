@@ -1,5 +1,6 @@
 //! "Lauf starten" under Windows (contract 1, "Plattformen in Fassung 1"; contract windows-einschluss, "Ablauf in „Lauf
-//! starten“ unter Windows"): step 0, step 1 with the report to the core service, step 2 with the start file, step 3 with the
+//! starten“ unter Windows"): step 0, step 1 with the report to the core service, step 2 with the start file, before step 3 the
+//! drive of the system in the logon session and the places of stage 11 and step 6b, read once ([`orte_nehmen`]), step 3 with the
 //! folder of the person (held open through step 6a, [`Personenordner`]), the own configuration and the settings file, steps 4 to 4b with the checks of [`crate::route_pruefung`] (the default of the firm
 //! from [`vorgabe_lesen`], the list of a worker from [`WinSystem::modellliste`]), steps 5 to 6b with the chain
 //! [`schritte_5_bis_6b`] (the working folder and its mark, the enclosure file, the working folder against the project roots and
@@ -113,6 +114,11 @@ pub trait WinSystem:
     /// Step 3: the text of the SID of the own user (`winsys::eigene_sid`). `None` for every error.
     fn eigene_sid(&self) -> Option<String>;
 
+    /// Before step 3: `true` only when the logon session has no own target for the drive of the system
+    /// (`winsys::systemlaufwerk_eigen` is `Ok(false)`); an own target and every error give `false` (fail closed). The order ends
+    /// then with 78 `lauf.ort_fremd` ([`orte_nehmen`]).
+    fn systemlaufwerk_global(&self) -> bool;
+
     /// Step 3, before the first file below it: checks the level `%ProgramData%\agent-workbench` (`winsys::eltern_oeffnen`): no
     /// reparse point, not redirected, owner the administrators or `SYSTEM`, no right of another account to delete or to change
     /// list or owner. Nothing of it stays open after the return.
@@ -225,6 +231,8 @@ fn bis_6b<S: WinSystem>(sys: &S, startdatei: &Path, worker: bool) -> Result<BisS
     use start::Startform;
     // step 2
     let text = startdatei_lesen(sys, startdatei)?;
+    // before step 3: the drive of the system in the session, then the places of stage 11 and step 6b, taken once for the run
+    let orte = orte_nehmen(sys)?;
     // step 3: first the folder of the person and the own configuration, then the settings file, whose path stands in it
     let (personenordner, konfig, einst) = konfig_und_einstellungen(sys)?;
     let ort = &personenordner.ort;
@@ -250,8 +258,51 @@ fn bis_6b<S: WinSystem>(sys: &S, startdatei: &Path, worker: bool) -> Result<BisS
             fortsetzung: start.fortsetzung_von().is_some(),
         },
         crate::marke_win::SPERR_FRIST,
+        &orte,
     )?;
     Ok((personenordner, bis))
+}
+
+// ---- Before step 3: the drive of the system and the places of stage 11 and step 6b ------------------------------------------
+
+/// The places of stage 11 and step 6b, read once per run before step 3 and held for it (decision of the orchestrator,
+/// 02.12.2026, condition 2): both forms of the protected folders ([`crate::einschlussdatei::schutzordner`]) and the data folders
+/// of the workbench ([`crate::arbeitsordner_win::ArbeitsordnerSystem::datenordner`]). Their final paths come from handles opened
+/// through the global DOS devices (`winsys::global_ordner_oeffnen`). A fault of the reading is kept and ends the start at the
+/// step that uses the place, as before: 6a or 6b (b), 69 `lauf.einschluss_fehlt`. So the codes and the order of the refusals stay,
+/// and no place is opened a second time. alt: each place opened in its step, through the DOS devices of the logon session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Orte {
+    /// Stage 11: the protected folders, in both forms.
+    pub schutz: Result<einschluss::konfig_windows::Schutzordner, crate::einschlussdatei::Grund>,
+    /// Step 6b (b): the two data folders of the workbench.
+    pub daten: Result<[String; 2], crate::datenordner::DatenordnerFehler>,
+}
+
+impl Orte {
+    /// Reads the places from the system: the protected folders first, then the data folders; each once.
+    pub fn nehmen<S>(sys: &S) -> Orte
+    where
+        S: crate::arbeitsordner_win::ArbeitsordnerSystem + crate::einschlussdatei::EinschlussSystem,
+    {
+        Orte {
+            schutz: crate::einschlussdatei::schutzordner(sys),
+            daten: sys.datenordner(),
+        }
+    }
+}
+
+/// Before step 3: the logon session must have no own target for the drive of the system ([`WinSystem::systemlaufwerk_global`]),
+/// then the places of stage 11 and step 6b are read once ([`Orte::nehmen`]). An own target, or a check that fails, ends the start
+/// with 78 `lauf.ort_fremd` before step 3, before any place is opened (decision of the orchestrator, 02.12.2026, condition 2).
+///
+/// # Errors
+/// `lauf.ort_fremd` (78).
+pub fn orte_nehmen<S: WinSystem>(sys: &S) -> Result<Orte, Fehler> {
+    if !sys.systemlaufwerk_global() {
+        return Err(Fehler::OrtFremd);
+    }
+    Ok(Orte::nehmen(sys))
 }
 
 /// The folder of step 5c: the parent folder of the start file `startdatei` by the path rule of Windows, cut at the last `\`
@@ -481,21 +532,23 @@ pub fn route_pruefen<S: WinSystem>(
 // ---- Step 6a: the enclosure file -------------------------------------------------------------------------------------------
 
 /// Step 6a (contract windows-einschluss): the enclosure file of the person through stages 1 to 13 by
-/// [`crate::einschlussdatei::pruefen`]. [`schritte_5_bis_6b`] calls it right after step 5 and keeps the answer, whose open
-/// folders it holds until the enclosure stands.
+/// [`crate::einschlussdatei::pruefen`], with the protected folders `schutz` read before step 3 ([`Orte::schutz`]).
+/// [`schritte_5_bis_6b`] calls it right after step 5 and keeps the answer, whose open folders it holds until the enclosure stands.
 ///
 /// # Errors
 /// `lauf.einschluss_fehlt` (69) for every fault; the reason ([`crate::einschlussdatei::Grund`]) is not shown.
 pub fn einschluss_lesen<S: crate::einschlussdatei::EinschlussSystem>(
     sys: &S,
+    schutz: &Result<einschluss::konfig_windows::Schutzordner, crate::einschlussdatei::Grund>,
 ) -> Result<crate::einschlussdatei::Einschluss<S::Griff>, Fehler> {
-    crate::einschlussdatei::pruefen(sys).map_err(crate::einschlussdatei::Grund::fehler)
+    crate::einschlussdatei::pruefen(sys, schutz).map_err(crate::einschlussdatei::Grund::fehler)
 }
 
 // ---- Steps 5 to 6b: the working folder, the enclosure file and the working folder against the project roots ---------------
 
 /// Step 6b (contract windows-einschluss): the open working folder of step 5 against the project roots of step 6a and the data
-/// folders of the workbench, and its folder key, by [`crate::arbeitsordner_win::pruefen`].
+/// folders `daten` of the workbench read before step 3 ([`Orte::daten`]), and its folder key, by
+/// [`crate::arbeitsordner_win::pruefen`].
 ///
 /// # Errors
 /// `lauf.einschluss_fehlt` (69) for every fault; the reason ([`crate::arbeitsordner_win::Grund`]) is not shown.
@@ -503,12 +556,13 @@ pub fn arbeitsordner_pruefen<S, W>(
     sys: &S,
     ordner: &crate::ordnerschritte::Ordner<<S as crate::ordnerschritte::OrdnerSystem>::Griff>,
     wurzeln: &[W],
+    daten: &Result<[String; 2], crate::datenordner::DatenordnerFehler>,
 ) -> Result<String, Fehler>
 where
     S: crate::arbeitsordner_win::ArbeitsordnerSystem,
     W: AsRef<str>,
 {
-    crate::arbeitsordner_win::pruefen(sys, ordner, wurzeln)
+    crate::arbeitsordner_win::pruefen(sys, ordner, wurzeln, daten)
         .map_err(crate::arbeitsordner_win::Grund::fehler)
 }
 
@@ -525,8 +579,8 @@ pub struct Bis6b<O, E> {
 }
 
 /// Steps 5 to 6b in order: steps 5 to 5d ([`crate::ordnerschritte::pruefen`] with the time limit `frist` of the lock of the
-/// mark), step 6a ([`einschluss_lesen`]) and step 6b ([`arbeitsordner_pruefen`]) with the project roots of 6a. The first fault
-/// ends the chain; the handles opened up to it are closed then.
+/// mark), step 6a ([`einschluss_lesen`]) and step 6b ([`arbeitsordner_pruefen`]) with the project roots of 6a and the places
+/// `orte` read before step 3 ([`orte_nehmen`]). The first fault ends the chain; the handles opened up to it are closed then.
 ///
 /// After step 4b, the order calls it with the input of step 5 (`startordner`: the parent folder of the start file, without
 /// `canonicalize`, since the path has the form of step 2) and gets the start to step 6c.
@@ -537,6 +591,7 @@ pub fn schritte_5_bis_6b<S>(
     sys: &S,
     eingabe: &crate::ordnerschritte::Eingabe<'_>,
     frist: Duration,
+    orte: &Orte,
 ) -> Result<
     Bis6b<
         <S as crate::ordnerschritte::OrdnerSystem>::Griff,
@@ -548,8 +603,9 @@ where
     S: crate::arbeitsordner_win::ArbeitsordnerSystem + crate::einschlussdatei::EinschlussSystem,
 {
     let ordner = crate::ordnerschritte::pruefen(sys, eingabe, frist)?;
-    let einschluss = einschluss_lesen(sys)?;
-    let schluessel = arbeitsordner_pruefen(sys, &ordner, &einschluss.datei.projektwurzeln)?;
+    let einschluss = einschluss_lesen(sys, &orte.schutz)?;
+    let schluessel =
+        arbeitsordner_pruefen(sys, &ordner, &einschluss.datei.projektwurzeln, &orte.daten)?;
     Ok(Bis6b {
         ordner,
         einschluss,

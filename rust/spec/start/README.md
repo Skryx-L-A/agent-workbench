@@ -946,7 +946,12 @@ die Gegenproben prüfen Tests mit einer Attrappe des Traits auf jedem System.
   Windows-Verzeichnisses kommt von `\SystemRoot` unter seinem NT-Namen, nie über einen Laufwerksbuchstaben, und die Prüfung des
   Volumes kommt vor „nicht umgelenkt“: Legt die Person `C:` ihrer Anmeldesitzung mit `DefineDosDeviceW` auf ein anderes Volume,
   endet der Start ebenso mit 78, `lauf.ort_fremd` (Entscheid des Orchestrators, 02.12.2026, Auflage 2; Vertrag
-  windows-einschluss, Nachtrag „Laufwerkszuordnung der Sitzung“). alt: das Volume über den Pfad aus `GetSystemWindowsDirectoryW`,
+  windows-einschluss, Nachtrag „Laufwerkszuordnung der Sitzung“). Schon vor Schritt 3, nach Schritt 2, prüft das Programm, ob die
+  Anmeldesitzung das Laufwerk des Windows-Verzeichnisses selbst belegt (`winsys::systemlaufwerk_eigen`: `QueryDosDeviceW` gegen
+  `\GLOBAL??\<Laufwerk>`). Bei einer eigenen Belegung oder einem Fehler dieser Prüfung endet der Start mit 78, `lauf.ort_fremd`,
+  bevor der Ordner der Person geöffnet wird (Entscheid des Orchestrators, 02.12.2026, Auflage 2, Folgezug; Vertrag
+  windows-einschluss, Nachtrag „Globaler Griff für Stufe 11 und Schritt 6b“). alt: Die eigene Belegung fiel erst am Volume unter
+  der Ebene auf. alt: das Volume über den Pfad aus `GetSystemWindowsDirectoryW`,
   „nicht umgelenkt“ zuerst; der Fall endete (hergeleitet) mit 78, `lauf.konfig_kaputt`. alt: `%ProgramData%`
   aus `SHGetKnownFolderPath`, ohne Prüfung des Volumes; ein nicht bestimmbarer Ort endete mit 78, `lauf.konfig_fehlt`. Vor der ersten Datei prüft das
   Programm die Ebene `%ProgramData%\agent-workbench` mit `winsys::eltern_oeffnen` (kein Reparse-Punkt, nicht umgelenkt, Besitzer
@@ -1103,7 +1108,7 @@ L5. Woher der Einstieg von pi unter Windows kommt, ist offen (Paketvertrag, OPEN
 | 0 | eigene Umgebung: keine der Variablen `SSL_CERT_FILE`, `SSL_CERT_DIR`, `OPENSSL_CONF` ist gesetzt, auch nicht leer; vor allem anderen | 78, `lauf.tls_umgebung` |
 | 1 | genau ein Argument, oder `--meldung <pfad>` mit absolutem `<pfad>` und danach genau ein Argument, wahlweise mit `--worker` direkt nach dem Pfad (Abschnitt „Modell oder Effort beim Worker nicht wählbar“); danach mit `--meldung` die Verbindung zum Socket des Dienstes (siehe „Meldung an den Dienst“) | 64, `lauf.aufruf`; 69, `lauf.meldung_fehlt` |
 | 2 | Startdatei mit `O_NOFOLLOW` öffnen: reguläre Datei, Eigentümer ist die eigene Kennung, Modus genau 0600 | 66, `lauf.datei_modus`; nicht lesbar: 66, `lauf.datei_unlesbar` |
-| 3 | zuerst die eigene Konfiguration lesen (siehe „Eigene Konfiguration“), dann die Einstellungsdatei lesen und nach Vertrag 2 prüfen | 78, `lauf.konfig_fehlt` oder `lauf.konfig_kaputt`; unter Windows auch 78, `lauf.ort_fremd` (Ort unbekannt oder nicht auf dem Volume des Windows-Verzeichnisses; Entscheid des Orchestrators, 02.12.2026); dann 78, `lauf.einst_unlesbar` oder der `einst.*`-Code |
+| 3 | zuerst die eigene Konfiguration lesen (siehe „Eigene Konfiguration“), dann die Einstellungsdatei lesen und nach Vertrag 2 prüfen | 78, `lauf.konfig_fehlt` oder `lauf.konfig_kaputt`; unter Windows auch 78, `lauf.ort_fremd` (Ort unbekannt oder nicht auf dem Volume des Windows-Verzeichnisses; Entscheid des Orchestrators, 02.12.2026; dazu, schon vor diesem Schritt, eine eigene Belegung des Laufwerks des Windows-Verzeichnisses in der Anmeldesitzung, Entscheid des Orchestrators, 02.12.2026, Auflage 2, Folgezug; alt: ohne diese Prüfung); dann 78, `lauf.einst_unlesbar` oder der `einst.*`-Code |
 | 4 | Startdatei mit `lesen_datei` und `pruefen` prüfen (zweite Linie) | 65, der `start.*`-Code |
 | 4 (Sperre `auto`) | das Modell des Starts führt `auto` nicht als eigenes Glied (`modellwahl::fuehrt_auto`, jede Schreibweise); direkt nach Schritt 4, vor 4a, vor der Vorgabe der Firma, vor jeder Datei und jedem Kind (Abschnitt „Sperre `auto`“; Entscheid des Orchestrators, 29.11.2026) | 69, `lauf.modell_auto` |
 | 4a | lokale Route: Die Route hat `ziel` (fehlt bei Einstellungen der Fassung 1); trägt sie kein `modell`, hat der Start ein Modell (Abschnitt „Lokale Route ohne Modell“; alt: „Die Route hat `ziel` und `modell`“) | 78, `lauf.ziel_fehlt`; Start ohne Modell: 65, `start.schluessel_fehlt` |

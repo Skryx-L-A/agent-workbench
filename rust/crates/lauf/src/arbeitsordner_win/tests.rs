@@ -12,8 +12,8 @@ use std::time::Duration;
 use einschluss::konfig_windows::{Ordner as EinschlussOrdner, OrdnerFehler, Wurzeln};
 use serde_json::Value;
 
-use super::{ArbeitsordnerSystem, Grund, pruefen, unter_wurzel};
-use crate::ablauf_win::{arbeitsordner_pruefen, schritte_5_bis_6b};
+use super::{ArbeitsordnerSystem, Grund, unter_wurzel};
+use crate::ablauf_win::{Bis6b, Orte, arbeitsordner_pruefen, schritte_5_bis_6b};
 use crate::datenordner::{DatenordnerFehler, GRUND, Lage, datenordner_von};
 use crate::einschlussdatei::{self, EinschlussSystem};
 use crate::fehler::Fehler;
@@ -265,6 +265,22 @@ impl ArbeitsordnerSystem for Welt {
 
 // ---- step 6b alone ----------------------------------------------------------------------------------------------------
 
+/// Step 6b alone, with the data folders of the stand-in handed over as the order hands over those it read before step 3
+/// ([`Orte::daten`]); so the trace shows only the calls of 6b itself.
+fn pruefen<W: AsRef<str>>(w: &Welt, o: &Ordner<Griff>, wurzeln: &[W]) -> Result<String, Grund> {
+    super::pruefen(w, o, wurzeln, &w.daten)
+}
+
+/// The chain as the order runs it: the places read once before step 3 ([`Orte::nehmen`]; the stand-in names its data folders
+/// there and nowhere else), then steps 5 to 6b with them. The trace starts after the reading of the places.
+fn kette(w: &Welt, e: &Eingabe<'_>) -> Result<Bis6b<Griff, String>, Fehler> {
+    w.spur.borrow_mut().clear();
+    let orte = Orte::nehmen(w);
+    assert_eq!(w.spur(), ["datenordner"], "the places are read once");
+    w.spur.borrow_mut().clear();
+    schritte_5_bis_6b(w, e, FRIST, &orte)
+}
+
 #[test]
 fn a_folder_below_a_root_passes_in_the_order_a_b_c_and_gives_its_key() {
     let w = Welt::nur_6b();
@@ -275,7 +291,8 @@ fn a_folder_below_a_root_passes_in_the_order_a_b_c_and_gives_its_key() {
         w.vergleiche.get() > 0,
         "(a) uses the comparison of the system"
     );
-    assert_eq!(w.spur(), ["datenordner", "schluessel"]);
+    // the data folders come from before step 3: 6b names none itself
+    assert_eq!(w.spur(), ["schluessel"]);
 }
 
 #[test]
@@ -417,10 +434,10 @@ fn equal_below_and_above_a_data_folder_end_with_69_and_each_counter_probe_passes
                 "{endpfad}"
             );
             // (b) ends the step before (c)
-            assert_eq!(w.spur(), ["datenordner"], "{endpfad}");
+            assert_eq!(w.spur(), Vec::<String>::new(), "{endpfad}");
         } else {
             assert!(ergebnis.is_ok(), "{endpfad}: {ergebnis:?}");
-            assert_eq!(w.spur(), ["datenordner", "schluessel"], "{endpfad}");
+            assert_eq!(w.spur(), ["schluessel"], "{endpfad}");
         }
     }
 }
@@ -451,7 +468,13 @@ fn a_root_of_the_data_folders_that_fails_ends_with_69_before_the_key() {
         pruefen(&w, &ordner(PROJEKT), &[WURZEL]),
         Err(Grund::Datenordner(DatenordnerFehler::Wurzel))
     );
-    assert_eq!(w.spur(), ["datenordner"]);
+    // the fault of the reading before step 3 ends the step at (b), before the key
+    assert_eq!(w.spur(), Vec::<String>::new());
+    // (a) still comes first: a folder equal to the root ends there, with its own reason
+    assert_eq!(
+        pruefen(&w, &ordner(WURZEL), &[WURZEL]),
+        Err(Grund::WurzelGleich)
+    );
 }
 
 #[test]
@@ -462,7 +485,7 @@ fn a_key_that_cannot_be_made_ends_with_69() {
         pruefen(&w, &ordner(PROJEKT), &[WURZEL]),
         Err(Grund::Schluessel)
     );
-    assert_eq!(w.spur(), ["datenordner", "schluessel"]);
+    assert_eq!(w.spur(), ["schluessel"]);
 }
 
 /// Every reason is the one line of contract 1 with 69 outside; it names no path and no SID. Inside only a refusal of the lock
@@ -491,10 +514,19 @@ fn every_reason_is_69_einschluss_fehlt_outside() {
     }
     let w = Welt::nur_6b();
     assert_eq!(
-        arbeitsordner_pruefen(&w, &ordner(WURZEL), &[WURZEL]),
+        arbeitsordner_pruefen(&w, &ordner(WURZEL), &[WURZEL], &w.daten),
         Err(Fehler::EinschlussFehlt)
     );
-    assert!(arbeitsordner_pruefen(&Welt::nur_6b(), &ordner(PROJEKT), &[WURZEL]).is_ok());
+    assert!(arbeitsordner_pruefen(&w, &ordner(PROJEKT), &[WURZEL], &w.daten).is_ok());
+    assert_eq!(
+        arbeitsordner_pruefen(
+            &w,
+            &ordner(PROJEKT),
+            &[WURZEL],
+            &Err(DatenordnerFehler::Wurzel)
+        ),
+        Err(Fehler::EinschlussFehlt)
+    );
 }
 
 fn spec() -> PathBuf {
@@ -634,7 +666,7 @@ fn the_chain_runs_5_then_6a_then_6b_and_keeps_the_open_handles() {
     let (zustand, start) = (Testordner::neu(), Testordner::neu());
     let k = klassen();
     let w = Welt::gut(&zustand.0);
-    let bis = schritte_5_bis_6b(&w, &eingabe(&zustand.0, &start.0, &k), FRIST).expect("good start");
+    let bis = kette(&w, &eingabe(&zustand.0, &start.0, &k)).expect("good start");
     assert_eq!(bis.ordner.griff, Griff(format!(r"\\?\{PROJEKT}")));
     assert_eq!(bis.ordner.endpfad, PROJEKT);
     assert_eq!(bis.einschluss.datei.projektwurzeln, [WURZEL]);
@@ -650,7 +682,6 @@ fn the_chain_runs_5_then_6a_then_6b_and_keeps_the_open_handles() {
             "einschluss".to_owned(),
             format!("ordner {WURZEL}"),
             format!("ordner {PROGRAMM}"),
-            "datenordner".to_owned(),
             "schluessel".to_owned(),
         ]
     );
@@ -662,7 +693,7 @@ fn a_fault_of_step_5_ends_the_chain_before_6a() {
     let k = klassen();
     let mut w = Welt::gut(&zustand.0);
     w.endpfad = None;
-    let f = schritte_5_bis_6b(&w, &eingabe(&zustand.0, &start.0, &k), FRIST).expect_err("missing");
+    let f = kette(&w, &eingabe(&zustand.0, &start.0, &k)).expect_err("missing");
     assert_eq!(f, Fehler::OrdnerFehlt);
     assert_eq!(f.exitcode(), 65);
     assert_eq!(w.spur(), [format!("oeffnen {PROJEKT}")]);
@@ -674,7 +705,7 @@ fn a_fault_of_step_6a_ends_the_chain_with_69_before_6b() {
     let k = klassen();
     let mut w = Welt::gut(&zustand.0);
     w.einschluss = None;
-    let f = schritte_5_bis_6b(&w, &eingabe(&zustand.0, &start.0, &k), FRIST).expect_err("no file");
+    let f = kette(&w, &eingabe(&zustand.0, &start.0, &k)).expect_err("no file");
     assert_eq!(f, Fehler::EinschlussFehlt);
     assert_eq!(w.spur().last().map(String::as_str), Some("einschluss"));
     assert_eq!(w.vergleiche.get(), 0, "6b never ran");
@@ -692,12 +723,12 @@ fn step_6b_in_the_chain_takes_the_roots_of_the_enclosure_file() {
         let k = klassen();
         let mut w = Welt::gut(&zustand.0);
         w.einschluss = Some(einschlussdatei_text(wurzeln, &[PROGRAMM]));
-        let r = schritte_5_bis_6b(&w, &eingabe(&zustand.0, &start.0, &k), FRIST);
+        let r = kette(&w, &eingabe(&zustand.0, &start.0, &k));
         if soll_ok {
             assert!(r.is_ok(), "{wurzeln:?}: {r:?}");
         } else {
             assert_eq!(r.err(), Some(Fehler::EinschlussFehlt), "{wurzeln:?}");
-            assert!(!w.spur().contains(&"datenordner".to_owned()), "{wurzeln:?}");
+            assert!(!w.spur().contains(&"schluessel".to_owned()), "{wurzeln:?}");
         }
     }
     // a data folder below the root of the file: 69 at (b)
@@ -707,9 +738,10 @@ fn step_6b_in_the_chain_takes_the_roots_of_the_enclosure_file() {
         r"C:\heim\beispiel\Projekte\projekt\agent-workbench",
         PROGRAMMDATEN,
     );
-    let f = schritte_5_bis_6b(&w, &eingabe(&zustand.0, &start.0, &k), FRIST).expect_err("above");
+    let f = kette(&w, &eingabe(&zustand.0, &start.0, &k)).expect_err("above");
     assert_eq!(f, Fehler::EinschlussFehlt);
-    assert_eq!(w.spur().last().map(String::as_str), Some("datenordner"));
+    // (b) refuses with the data folders read before step 3: the last call is one of 6a, no key is made
+    assert_eq!(w.spur().last(), Some(&format!("ordner {PROGRAMM}")));
     // counter probe in the same world: a sibling of the data folder
     w.daten = Ok([
         r"C:\heim\beispiel\Projekte\projekt2\agent-workbench".to_owned(),
@@ -717,5 +749,5 @@ fn step_6b_in_the_chain_takes_the_roots_of_the_enclosure_file() {
     ]);
     let (zustand2, start2) = (Testordner::neu(), Testordner::neu());
     w.zustand = zustand2.0.clone();
-    assert!(schritte_5_bis_6b(&w, &eingabe(&zustand2.0, &start2.0, &k), FRIST).is_ok());
+    assert!(kette(&w, &eingabe(&zustand2.0, &start2.0, &k)).is_ok());
 }

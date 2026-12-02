@@ -9,7 +9,8 @@
 //!   never `winpfad::pfad_gleich` (decision of the orchestrator, 01.12.2026, F7). A folder equal to a root is refused, and so
 //!   is one equal to any root even when it lies below another.
 //! - (b) the folder is neither equal to a data folder of the workbench nor below nor above it: [`crate::datenordner::pruefen`]
-//!   with the data folders of [`ArbeitsordnerSystem::datenordner`] and `winpfad::pfad_gleich`, which refuses more (F7).
+//!   with the data folders of [`ArbeitsordnerSystem::datenordner`] (read once before step 3) and `winpfad::pfad_gleich`, which
+//!   refuses more (F7).
 //! - (c) the folder key from the open handle ([`ArbeitsordnerSystem::schluessel`], `winsys::ordner_schluessel_von`).
 //!
 //! Every fault ends the start with 69 `lauf.einschluss_fehlt`, the one line of contract 1; the reason ([`Grund`]) stays inside
@@ -25,7 +26,9 @@ pub trait ArbeitsordnerSystem: OrdnerSystem {
     /// with `bIgnoreCase` TRUE); `false` for every error.
     fn gleich_ordinal(&self, a: &str, b: &str) -> bool;
 
-    /// The two data folders of the workbench, from the final paths of their roots ([`crate::datenordner::datenordner`]).
+    /// The two data folders of the workbench, from the final paths of their roots ([`crate::datenordner::datenordner`]). The order
+    /// calls it once per run, before step 3, and holds the answer for (b) ([`pruefen`]; decision of the orchestrator, 02.12.2026,
+    /// condition 2). alt: called in (b).
     ///
     /// # Errors
     /// [`DatenordnerFehler::Wurzel`] when a root cannot be named or opened.
@@ -90,7 +93,8 @@ pub fn unter_wurzel<W: AsRef<str>>(
 }
 
 /// Step 6b against the system `sys`: the open working folder `ordner` of step 5 and the project roots `wurzeln` of step 6a, in
-/// the order (a), (b), (c). Returns the folder key.
+/// the order (a), (b), (c). (b) takes the data folders `daten` that the order read once before step 3
+/// ([`ArbeitsordnerSystem::datenordner`]); a fault of that reading ends the step at (b). Returns the folder key.
 ///
 /// # Errors
 /// The [`Grund`] of the first fault.
@@ -98,12 +102,13 @@ pub fn pruefen<S: ArbeitsordnerSystem, W: AsRef<str>>(
     sys: &S,
     ordner: &Ordner<S::Griff>,
     wurzeln: &[W],
+    daten: &Result<[String; 2], DatenordnerFehler>,
 ) -> Result<String, Grund> {
     // (a) F7: only the comparison of the system accepts
     unter_wurzel(&ordner.endpfad, wurzeln, |a, b| sys.gleich_ordinal(a, b))?;
     // (b) F7: the refusal with the broader comparison
-    let daten = sys.datenordner().map_err(Grund::Datenordner)?;
-    crate::datenordner::pruefen(&ordner.endpfad, &daten, winpfad::pfad_gleich)
+    let daten = daten.as_ref().map_err(|f| Grund::Datenordner(*f))?;
+    crate::datenordner::pruefen(&ordner.endpfad, daten, winpfad::pfad_gleich)
         .map_err(Grund::Datenordner)?;
     // (c) from the same handle as the final path
     sys.schluessel(&ordner.griff).ok_or(Grund::Schluessel)

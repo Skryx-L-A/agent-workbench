@@ -1486,7 +1486,9 @@ Arbeitsordners.
    `GetSystemWindowsDirectoryW` (in `winsys`: `lokale_appdaten` und `programmdaten`; Nachtrag „Ort ohne Umgebung“). Nie kommen sie
    aus der Umgebung (`LOCALAPPDATA`, `USERPROFILE`, `ProgramData`, `SystemDrive`) oder aus der Startdatei. alt: beide aus
    `SHGetKnownFolderPath` (`FOLDERID_LocalAppData`, `FOLDERID_ProgramData`); gemessen 02.12.2026 folgten sie `USERPROFILE` und
-   `SystemDrive`. Der Starter öffnet jede Wurzel und nimmt ihren Endpfad
+   `SystemDrive`. Der Starter öffnet jede Wurzel über die globalen DOS-Geräte (`winsys::global_ordner_oeffnen`, einmal je Lauf vor
+   Schritt 3; Nachtrag „Globaler Griff für Stufe 11 und Schritt 6b“ unten; alt: über ihren Pfad, also über die DOS-Geräte der
+   Sitzung, in Schritt 6b) und nimmt ihren Endpfad
    (`GetFinalPathNameByHandleW` mit `FILE_NAME_NORMALIZED | VOLUME_NAME_DOS`, ohne `\\?\`, wie beim Ordner-Schlüssel). Daran hängt er
    `\agent-workbench`. Der Datenordner selbst muss nicht bestehen.
 3. **Vergleich.** Verglichen wird der Endpfad des Arbeitsordners, vom selben Griff wie der Ordner-Schlüssel. Gleich heißt:
@@ -1669,7 +1671,8 @@ Herkunft: Entscheid des Orchestrators, 01.12.2026 (Auflagen 2 und 3 der Freigabe
 
 1. **Stufe 11 in zwei Formen.** Stufe 11 vergleicht jeden Pfad der Datei (jede Projektwurzel und jeden Programmordner) mit jedem
    geschützten Ordner in zwei Formen: dem Pfad, den das System nennt, und dem Endpfad des geöffneten Ordners. Den Endpfad gibt
-   `winsys::kanonisch` vom Griff aus `winsys::ordner_oeffnen`, ohne den Vorsatz `\\?\`
+   `winsys::kanonisch` vom Griff aus `winsys::global_ordner_oeffnen`, ohne den Vorsatz `\\?\`, gelesen einmal je Lauf vor Schritt 3
+   (Nachtrag „Globaler Griff für Stufe 11 und Schritt 6b“ unten; alt: vom Griff aus `winsys::ordner_oeffnen`, in Schritt 6a)
    (`rust/crates/lauf/src/einschlussdatei.rs`, `schutzordner`; `rust/crates/lauf/src/sys/windows.rs`, `geschuetzt_endpfad`). Trifft
    eine der zwei Formen (gleich oder darüber, nach `winpfad::pfad_gleich`), lehnt die Stufe ab. Die zweite Form lehnt nur mehr ab;
    so ist auch ein umgelenktes Profil an seinem echten Ort geschützt. Der reine Teil bleibt in `einschluss`:
@@ -1801,7 +1804,69 @@ Systems bleiben gleich: `GetSystemWindowsDirectoryW` liefert weiter `C:\WINDOWS`
    Ordnern im Ordner der Person (alt: ohne die Texte). (d) `C:` auf einem Ordner des zweiten Laufwerks, dessen `ProgramData` und
    Windows-Verzeichnis Verbindungspunkte auf die echten sind: nur gemessen, ohne Urteil, Öffnen und Endpfad der Ebene, `lauf.json`,
    die Modellliste und die drei Texte; `\SystemRoot` muss bleiben (alt: ohne Fall d). Erwartung als Person und erhöht ohne Belegung
-   (`tests_ort`): der Weg über `\SystemRoot` gibt dasselbe Volume wie der Pfad des Windows-Verzeichnisses.
+   (`tests_ort`): der Weg über `\SystemRoot` gibt dasselbe Volume wie der Pfad des Windows-Verzeichnisses. Fortschreibung für (a),
+   (c), (d) und die Messung ohne Belegung: Nachtrag „Globaler Griff für Stufe 11 und Schritt 6b“, Punkt 6.
+
+## Nachtrag 02.12.2026: Globaler Griff für Stufe 11 und Schritt 6b
+
+Herkunft: Entscheid des Orchestrators, 02.12.2026 (Auflage 2, Folgezug). Dieser Nachtrag ändert Punkt 1 des Nachtrags „Stufe 11
+gegen die Endpfade und der gehaltene Ordner der Person“, Punkt 2 des Nachtrags „Sperre der Datenordner der Werkbank“ und Punkt 5 des
+Nachtrags „Laufwerkszuordnung der Sitzung“. Die Variante bleibt vor der ersten Auslieferung offen, bis die interaktive Messung
+vorliegt; über `ssh` lehnte Windows die Belegung in der VM ab (`Os(5)`, 02.12.2026).
+
+1. **Lücke (hergeleitet).** Die Texte `winsys::profilordner`, `winsys::windows_ordner`, `winsys::programme_ordner` (Stufe 11),
+   `winsys::lokale_appdaten` und `winsys::programmdaten` (Schritt 6b) bleiben unter einer eigenen Belegung von `C:` gleich. Öffnet
+   der Starter sie über ihren Pfad, löst die Sitzung das Laufwerk auf, und der Endpfad zeigt auf Ordner der Person. Stufe 11 nimmt
+   dann bei einem umgelenkten Profil eine Projektwurzel über dessen echtem Ort an. Schritt 6b nimmt nach einem Rennen zwischen 6a
+   und 6b einen Arbeitsordner im Datenordner der Werkbank an.
+2. **Globaler Griff.** `winsys::global_ordner_oeffnen(pfad)` öffnet den Ordner mit `NtOpenFile` unter dem NT-Namen
+   `\GLOBAL??\<pfad>` (`FILE_READ_ATTRIBUTES | SYNCHRONIZE`, alles geteilt, `FILE_DIRECTORY_FILE`; Links werden verfolgt), wie das
+   Volume des Windows-Verzeichnisses über `\SystemRoot` geöffnet wird. Vorher prüft eine reine Funktion auf jedem System die Form
+   (`winsys::pfad::global_name`): ein Pfad nach `winpfad::ist_windows_pfad` oder eine Laufwerkswurzel. Damit ist der Pfad absolut
+   mit Laufwerk, und er hat kein `\\?\`, kein `\\.\`, keine UNC-Freigabe, keinen Strom, kein `.` oder `..` und kein `/`. Jede
+   Ablehnung des Öffnens ist `winsys::Fehler::Os` mit dem `NTSTATUS`; es gibt keinen neuen `winsys::Fehler`. Der Name „global“
+   nennt den Namensraum, aus dem das Laufwerk kommt; „ordner“ und „oeffnen“ folgen `winsys::ordner_oeffnen`.
+3. **Warum die Sitzung `\GLOBAL??` nicht verdeckt (hergeleitet, nicht gemessen).** Nur den Namen `\??` sucht der Objektmanager
+   zuerst in den DOS-Geräten der Sitzung (oder in einer eigenen Gerätezuordnung des Prozesses) und dann in den globalen.
+   `\GLOBAL??` ist ein gewöhnliches Verzeichnis in der Wurzel `\` des Namensraums. Dort legen nur das System und die Administratoren
+   Objekte an, und in `\GLOBAL??` schreibt ein Standardkonto nicht (`DefineDosDeviceW` mit `Global\` braucht Adminrechte). Eine
+   eigene Gerätezuordnung des Prozesses ersetzt nur `\??`. Darum verdeckt eine Sitzung weder `\GLOBAL??` noch `\GLOBAL??\C:`.
+   Grenze: Liegt auf dem Weg ein Verbindungspunkt, dessen Ziel mit `\??\` beginnt (etwa ein umgelenktes Profil `C:\Users\<p>` mit
+   dem Ziel `\??\E:\Profile\<p>`), löst der Objektmanager dieses Ziel wieder über `\??` auf, also mit den DOS-Geräten der Sitzung.
+   Punkt 4 schließt das nur für das Laufwerk des Systems; andere Laufwerke bleiben offen (Punkt 7).
+4. **Eigene Belegung des Systemlaufwerks.** `winsys::systemlaufwerk_eigen()` vergleicht das erste Ziel von
+   `QueryDosDeviceW(<Laufwerk>)`, also das Ziel, das die Sitzung auflöst, mit dem Ziel der Verknüpfung `\GLOBAL??\<Laufwerk>`
+   (`NtOpenSymbolicLinkObject`, `NtQuerySymbolicLinkObject`). Das Laufwerk ist das von `GetSystemWindowsDirectoryW`. Gleich ist nur
+   derselbe Text; jede Abweichung, auch in der Schreibung, gilt als eigene Belegung (reiner Teil `winsys::ort::erstes_ziel` und
+   `winsys::ort::eigene_belegung`). In `lauf` gilt jeder Fehler der Prüfung als eigene Belegung (fail closed).
+5. **Ablauf in `lauf`.** Nach Schritt 2 und vor Schritt 3 (`ablauf_win::orte_nehmen`):
+   (a) Hat die Sitzung eine eigene Belegung des Systemlaufwerks oder scheitert die Prüfung, endet der Start mit 78,
+   `lauf.ort_fremd`. Kein Ort wird geöffnet, und der Ordner der Person auch nicht.
+   (b) Sonst liest der Ablauf die Orte einmal (`ablauf_win::Orte`): beide Formen der geschützten Ordner von Stufe 11
+   (`einschlussdatei::schutzordner`) und die zwei Datenordner von Schritt 6b (`datenordner::datenordner`), jeden Endpfad aus dem
+   globalen Griff. Der Ablauf hält die Texte bis zum Ende der Prüfungen. Schritt 6a und Schritt 6b (b) nehmen sie von dort und
+   öffnen keinen dieser Orte erneut; so gibt es kein Rennen zwischen Lesen und Prüfen.
+   (c) Scheitert das Lesen eines Orts, bleibt der Fehler stehen und beendet den Start an seiner alten Stelle: ein geschützter Ordner
+   nach Stufe 9 in Schritt 6a, ein Datenordner in Schritt 6b (b), beide mit 69, `lauf.einschluss_fehlt`. Codes und Reihenfolge der
+   Ablehnungen bleiben so gleich.
+   alt: Jeder Ort wurde in seinem Schritt über die DOS-Geräte der Sitzung geöffnet; eine eigene Belegung fiel erst unter der Ebene
+   `%ProgramData%\agent-workbench` am Volume auf.
+6. **Prüfung.** Am Mac mit Attrappen (`rust/crates/lauf/src/ablauf_win/tests.rs`, `rust/crates/lauf/src/arbeitsordner_win/tests.rs`):
+   die Orte nach Schritt 2 und vor der Ebene von Schritt 3; 78 `lauf.ort_fremd` ohne Aufruf eines Orts und ohne Ordner der Person;
+   kein zweites Öffnen; der Fehler eines Orts an der alten Stelle mit 69. Die Form des NT-Namens und das Urteil über die Belegung
+   prüft `winsys` rein auf jedem System. In der VM (`winsys`, `vm_umgelegtes_laufwerk`, nur mit `--ignored`): Ohne Belegung zeigen
+   die fünf Texte über die Sitzung und über `winsys::global_ordner_oeffnen` auf dieselben Endpfade, und `systemlaufwerk_eigen` ist
+   `Ok(false)`. Unter (a), (c) und (d) des Nachtrags „Laufwerkszuordnung der Sitzung“ zeigt der globale Weg auf dieselben Endpfade
+   wie ohne Belegung, auch mit Ordnern der Person, und `systemlaufwerk_eigen` ist `Ok(true)`. `werkbank-lauf` endet unter (a) und (d)
+   mit 78, `lauf.ort_fremd`. alt: unter (a) die Zeile der Gegenprobe oder 78 `lauf.ort_fremd`, unter (d) kein Lauf. Unter (c) läuft
+   `werkbank-lauf` nicht: Im Ordner der Person fehlt `WINDOWS\System32`, und der Lader fände dort keine C-Laufzeit (hergeleitet).
+7. **Offen.** (a) Die Variante bleibt bis zur interaktiven Messung offen. (b) Ziele von Verbindungspunkten über `\??\` auf anderen
+   Laufwerken als dem des Systems löst weiter die Sitzung auf (Punkt 3). Entschieden (Entscheid des Orchestrators, 02.12.2026):
+   Der Starter prüft nur das Laufwerk des Systems. Die Orte, die ein Administrator verwaltet (Windows, Programme, ProgramData),
+   liegen dort; andere Laufwerke der Sitzung betreffen nur Daten der Person selbst. `subst` und eigene Buchstaben der Person
+   bleiben erlaubt. Zeigt eine Messung einen echten Fall mit umgelenktem Profil auf einem anderen Laufwerk, wird neu entschieden.
+   alt: Ob der Starter jede eigene Belegung eines Laufwerks ablehnt, ist nicht entschieden; dann scheiterte auch ein Laufwerk von
+   `subst`.
 
 ## Nachtrag 02.12.2026: Ladeprüfung der C-Laufzeit beim Start des Plattformdienstes
 

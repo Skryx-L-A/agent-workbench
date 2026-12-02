@@ -301,7 +301,10 @@ impl EinschlussSystem for MitDatei {
 fn schritt_6a(w: &Wegwerf, text: &str) -> Result<(), Grund> {
     let datei = w.pfad().join("einschluss.json");
     std::fs::write(&datei, text).expect("enclosure file of the test");
-    crate::einschlussdatei::pruefen(&MitDatei::datei(&datei)).map(drop)
+    let sys = MitDatei::datei(&datei);
+    // the protected folders as the order reads them before step 3
+    let schutz = crate::einschlussdatei::schutzordner(&sys);
+    crate::einschlussdatei::pruefen(&sys, &schutz).map(drop)
 }
 
 // ---- Steps 5 to 5d (points 8 to 13) -------------------------------------------------------------------------------------------
@@ -751,7 +754,8 @@ fn vm_18_the_enclosure_file_at_its_place_needs_its_owner_and_list() {
     };
     // counter probe first: the list of the contract passes, through all stages
     neu(&|_| {});
-    let ok = crate::einschlussdatei::pruefen(&Echt).map(drop);
+    let ok = crate::einschlussdatei::pruefen(&Echt, &crate::einschlussdatei::schutzordner(&Echt))
+        .map(drop);
     assert_eq!(ok, Ok(()));
     // the person may write
     let schreiben = format!("*{sid}:M");
@@ -799,7 +803,8 @@ fn schritt_6b<S: ArbeitsordnerSystem>(
     wurzel: &Path,
 ) -> Result<String, crate::arbeitsordner_win::Grund> {
     let ordner = offen(sys, pfad);
-    crate::arbeitsordner_win::pruefen(sys, &ordner, &[text(wurzel)])
+    // the data folders as the order reads them before step 3
+    crate::arbeitsordner_win::pruefen(sys, &ordner, &[text(wurzel)], &sys.datenordner())
 }
 
 /// One case of point 20 against the data folders of the system: the working folder `pfad` (made when missing, if it can be),
@@ -947,7 +952,8 @@ fn vm_21_the_folder_key() {
     let ordner = schritt_5(&eingabe(text(&strasse), "intern", &kl, &zustand, w.pfad()))
         .expect("step 5 with ß");
     let von_strasse =
-        crate::arbeitsordner_win::pruefen(&Echt, &ordner, &[text(&wurzel)]).expect("step 6b");
+        crate::arbeitsordner_win::pruefen(&Echt, &ordner, &[text(&wurzel)], &Echt.datenordner())
+            .expect("step 6b");
     assert!(ist_schluessel(&von_strasse));
 }
 
@@ -979,6 +985,7 @@ fn vm_22_junction_and_short_name_end_the_chain_in_step_5() {
             &sys,
             &eingabe(pfad, "intern", &k, &zustand, w.pfad()),
             SPERR_FRIST,
+            &crate::ablauf_win::Orte::nehmen(&sys),
         )
         .map(|b| b.schluessel)
     };

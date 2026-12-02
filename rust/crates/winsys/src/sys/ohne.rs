@@ -80,6 +80,14 @@ pub(crate) fn ordner_oeffnen(_pfad: &Path) -> Result<File, Fehler> {
     Err(Fehler::System)
 }
 
+pub(crate) fn global_ordner_oeffnen(_name: &str) -> Result<File, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn systemlaufwerk_eigen() -> Result<bool, Fehler> {
+    Err(Fehler::System)
+}
+
 pub(crate) fn eigene_sid() -> Result<Sid, Fehler> {
     Err(Fehler::System)
 }

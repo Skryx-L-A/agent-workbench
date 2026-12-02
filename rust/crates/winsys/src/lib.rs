@@ -20,6 +20,9 @@
 //!   system names them, never from the environment of the process (stages 10 and 11 of the inclusion file; decision of the
 //!   orchestrator, 02.12.2026). Each one says how it gets there; `SHGetKnownFolderPath` alone follows `%SystemDrive%` for
 //!   `%ProgramData%` (measured in a VM, 02.12.2026).
+//! - [`global_ordner_oeffnen`] and [`systemlaufwerk_eigen`]: a known folder opened by its text through the global DOS devices
+//!   (`\GLOBAL??`), never through those of the logon session, for its final path (stage 11 and step 6b); and whether the session
+//!   has an own target for the drive of the system (decision of the orchestrator, 02.12.2026, condition 2).
 //! - The volume check: every way below the level `%ProgramData%\agent-workbench` ([`eltern_oeffnen`], [`verwaltet_oeffnen`],
 //!   [`verwaltet_anlegen_mit_leser`], [`fremd_oeffnen`], [`fremd_lesen`]) checks at the open handle that the entry lies on the
 //!   volume of the folder of Windows ([`Fehler::Volume`]). That volume comes from `\SystemRoot`, opened by its NT name, never
@@ -221,6 +224,46 @@ pub fn programmdaten_shell(weg: ShellWeg) -> Result<std::path::PathBuf, Fehler> 
 #[must_use]
 pub fn pfad_gleich_ordinal(a: &str, b: &str) -> bool {
     sys::gleich_ordinal(a, b)
+}
+
+/// Opens the folder `pfad` through the global DOS devices, never through those of the logon session: `NtOpenFile` on the NT name
+/// `\GLOBAL??\<pfad>` (such as `\GLOBAL??\C:\Users\beispiel`), as the volume of the folder of Windows is opened by `\SystemRoot`.
+/// Links on the way are followed, so that the canonical path ([`kanonisch`]) of the handle names the real place of a folder that
+/// the system names by its text ([`profilordner`], [`programme_ordner`], [`windows_ordner`], [`programmdaten`],
+/// [`lokale_appdaten`]). The handle only reads attributes (`FILE_READ_ATTRIBUTES | SYNCHRONIZE`), shares everything and holds
+/// nothing; the caller takes its final path once and keeps the text (decision of the orchestrator, 02.12.2026, condition 2).
+///
+/// Why: a person can define a drive letter for the own logon session (`DefineDosDeviceW`, no right of an administrator), also
+/// `C:`. A path opened by its text, as [`ordner_oeffnen`] does, then resolves its drive there, and the final path names a folder
+/// of the person. `\GLOBAL??` lies in the root of the namespace of the object manager, where only the system and the
+/// administrators make objects, and only the name `\??` is looked up in the devices of the session first; so the session cannot
+/// cover the drive of this name (derived, not measured). A junction on the way whose target begins with `\??\` is still resolved
+/// by the object manager in the devices of the process (derived; the starter refuses an own target of the drive of the system
+/// with [`systemlaufwerk_eigen`]).
+///
+/// # Errors
+/// [`Fehler::Form`] for a path without the form of [`windows_pfad`] that is no drive root either: relative, without a drive, a
+/// device path (`\\?\`, `\\.\`), a UNC share (on every system, before the first system call); [`Fehler::System`] outside
+/// Windows; [`Fehler::Os`] with the `NTSTATUS` for every refusal of the open, also for a missing entry and one that is no folder
+/// (`FILE_DIRECTORY_FILE`).
+pub fn global_ordner_oeffnen(pfad: &Path) -> Result<File, Fehler> {
+    let name = pfad::global_name(pfad)?;
+    sys::global_ordner_oeffnen(&name)
+}
+
+/// Whether the logon session of this process has an own target for the drive of the system, the drive of [`windows_ordner`]
+/// (`C:`): `QueryDosDeviceW` of the drive, as the session resolves it, against the target of the link `\GLOBAL??\<drive>`
+/// (`NtOpenSymbolicLinkObject`, `NtQuerySymbolicLinkObject`). `Ok(false)` only when both texts are equal. A person makes such a
+/// target with `DefineDosDeviceW`; every process of the session resolves `C:\…` through it then, also a child (decision of the
+/// orchestrator, 02.12.2026, condition 2: the starter ends then with 78 `lauf.ort_fremd`). An own device map of the process
+/// is resolved by `QueryDosDeviceW` as well (derived).
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; the errors of [`windows_ordner`]; [`Fehler::Os`] with the Win32 code or the `NTSTATUS`
+/// when a target cannot be read; [`Fehler::Form`] for a target that is empty or no valid UTF-16. The caller counts every error
+/// as an own target (fail closed).
+pub fn systemlaufwerk_eigen() -> Result<bool, Fehler> {
+    sys::systemlaufwerk_eigen()
 }
 
 /// Opens the folder `pfad` and follows links on the way, so that the canonical path ([`kanonisch`]) of the handle shows them. It

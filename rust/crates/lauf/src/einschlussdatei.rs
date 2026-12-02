@@ -94,14 +94,18 @@ pub trait EinschlussSystem: Ordner {
     /// [`Grund::Wurzeln`] when one of them cannot be named.
     fn wurzeln(&self) -> Result<Wurzeln, Grund>;
 
-    /// Stage 11, the second form: opens the protected folder `pfad` (`winsys::ordner_oeffnen`, links followed) and gives the
-    /// final path of the handle as `winsys::kanonisch` reads it, with the prefix `\\?\`. The handle is closed again. `None` when
-    /// the folder cannot be opened or the path cannot be read.
+    /// Stage 11, the second form: opens the protected folder `pfad` through the global DOS devices
+    /// (`winsys::global_ordner_oeffnen`, links followed, never a drive letter of the logon session) and gives the final path of
+    /// the handle as `winsys::kanonisch` reads it, with the prefix `\\?\`. The handle is closed again. `None` when the folder
+    /// cannot be opened or the path cannot be read. alt: opened by `winsys::ordner_oeffnen`, through the DOS devices of the
+    /// session (decision of the orchestrator, 02.12.2026, condition 2).
     fn schutz_endpfad(&self, pfad: &str) -> Option<String>;
 }
 
 /// Both forms of the protected folders of stage 11: the paths of [`EinschlussSystem::wurzeln`] and the final path of each
-/// ([`EinschlussSystem::schutz_endpfad`] without `\\?\`), in the order profile, Windows, `Program Files`.
+/// ([`EinschlussSystem::schutz_endpfad`] without `\\?\`), in the order profile, Windows, `Program Files`. The order calls it once
+/// per run, before step 3, and holds the answer for step 6a ([`pruefen`]); so no later change of the session moves a final path
+/// between the reading and the check (decision of the orchestrator, 02.12.2026, condition 2).
 ///
 /// # Errors
 /// [`Grund::Wurzeln`] when a folder cannot be named; [`Grund::Endpfad`] when one cannot be opened, its final path cannot be
@@ -131,12 +135,17 @@ pub struct Einschluss<G> {
     pub ordner: Geoeffnet<G>,
 }
 
-/// Step 6a: opens and reads the enclosure file (at most [`LESEN_MAX`] bytes), checks stages 1 to 9, names the protected folders
-/// and reads their final paths ([`schutzordner`]), and checks stages 10 to 13. The first fault ends the step.
+/// Step 6a: opens and reads the enclosure file (at most [`LESEN_MAX`] bytes), checks stages 1 to 9, takes the protected folders
+/// `schutz` that the order read once before step 3 ([`schutzordner`]; a fault of that reading ends the step here, at its old
+/// place), and checks stages 10 to 13. The first fault ends the step. alt: the protected folders were named and opened here,
+/// after stage 9.
 ///
 /// # Errors
 /// The [`Grund`] of the first fault.
-pub fn pruefen<S: EinschlussSystem>(sys: &S) -> Result<Einschluss<S::Griff>, Grund> {
+pub fn pruefen<S: EinschlussSystem>(
+    sys: &S,
+    schutz: &Result<Schutzordner, Grund>,
+) -> Result<Einschluss<S::Griff>, Grund> {
     let datei = sys.einschluss_oeffnen()?;
     let mut bytes = Vec::new();
     datei
@@ -144,8 +153,8 @@ pub fn pruefen<S: EinschlussSystem>(sys: &S) -> Result<Einschluss<S::Griff>, Gru
         .read_to_end(&mut bytes)
         .map_err(|_| Grund::Lesen)?;
     let datei = konfig_windows::lesen(&bytes).map_err(Grund::Konfig)?;
-    let schutz = schutzordner(sys)?;
+    let schutz = schutz.as_ref().map_err(|g| *g)?;
     let ordner =
-        konfig_windows::dateisystem_pruefen(&datei, &schutz, sys).map_err(Grund::Dateisystem)?;
+        konfig_windows::dateisystem_pruefen(&datei, schutz, sys).map_err(Grund::Dateisystem)?;
     Ok(Einschluss { datei, ordner })
 }

@@ -34,6 +34,23 @@ pub(crate) fn form(pfad: &std::path::Path) -> Result<&str, Fehler> {
         .ok_or(Fehler::Form)
 }
 
+/// The directory of the global DOS devices in the namespace of the object manager. It lies in the root `\`, where only the
+/// system and the administrators make objects; `\??` is the only name the object manager looks up in the DOS devices of the
+/// logon session first, and this name is not `\??`.
+pub(crate) const GLOBAL: &str = r"\GLOBAL??\";
+
+/// The NT name of the path `pfad` in the global DOS devices: [`GLOBAL`] and the text of `pfad`, such as `\GLOBAL??\C:\Users`.
+/// The path must have the form of [`pfad_oder_wurzel`]: absolute with a drive letter, no device path (`\\?\`, `\\.\`), no UNC
+/// share, no stream, no `.` or `..`, no `/`. So the NT name names exactly the drive of the text and no other object; the
+/// object manager takes the rest as written, without the rules of Win32 for dots, spaces or `/`, and the form leaves none of
+/// them.
+///
+/// # Errors
+/// [`Fehler::Form`] otherwise.
+pub(crate) fn global_name(pfad: &std::path::Path) -> Result<String, Fehler> {
+    Ok(format!("{GLOBAL}{}", form(pfad)?))
+}
+
 /// The final path `endgueltig` of an open handle, as `GetFinalPathNameByHandleW` gives it with
 /// `FILE_NAME_NORMALIZED | VOLUME_NAME_DOS`, without its prefix `\\?\` and without any other change (the spelling on the
 /// disk stays). The rest must have the form of [`pfad_oder_wurzel`]: so a UNC share (`\\?\UNC\…`), a volume without a drive
@@ -207,6 +224,50 @@ mod tests {
         }
         assert_eq!(form(std::path::Path::new(r"C:\")), Ok(r"C:\"));
         assert_eq!(form(std::path::Path::new(r"C:\a\LPT²")), Err(Fehler::Form));
+    }
+
+    /// The NT name in the global DOS devices: the text of the path behind `\GLOBAL??\`, a drive root too. Every path without the
+    /// form gives no name: relative, without a drive, a device path, a UNC share, a stream, `.` or `..`, `/`, a dot or a space at
+    /// the end, a device name, a control character.
+    #[test]
+    fn globaler_name_nur_fuer_die_form() {
+        let name = |p: &str| global_name(std::path::Path::new(p));
+        assert_eq!(
+            name(r"C:\heim\beispiel").as_deref(),
+            Ok(r"\GLOBAL??\C:\heim\beispiel")
+        );
+        assert_eq!(
+            name(r"c:\Program Files").as_deref(),
+            Ok(r"\GLOBAL??\c:\Program Files")
+        );
+        assert_eq!(name(r"C:\").as_deref(), Ok(r"\GLOBAL??\C:\"));
+        for schlecht in [
+            "",
+            "heim",
+            r"heim\beispiel",
+            r"\heim\beispiel",
+            "C:",
+            "C:heim",
+            r"\\?\C:\heim",
+            r"\\.\C:\heim",
+            r"\??\C:\heim",
+            r"\GLOBAL??\C:\heim",
+            r"\\server\freigabe\heim",
+            r"\\?\UNC\server\freigabe",
+            r"C:\heim:strom",
+            r"C:\heim\..\Windows",
+            r"C:\heim\.",
+            r"C:\heim/beispiel",
+            "C:/heim",
+            r"C:\heim\beispiel.",
+            r"C:\heim\beispiel ",
+            r"C:\heim\NUL",
+            "C:\\heim\u{1}",
+            r"C:\heim\",
+            r"1:\heim",
+        ] {
+            assert_eq!(name(schlecht), Err(Fehler::Form), "{schlecht:?}");
+        }
     }
 
     /// A stand-in for `CompareStringOrdinal` in the pure tests: ASCII case only. Under Windows the system decides.

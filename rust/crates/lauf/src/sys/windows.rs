@@ -47,6 +47,10 @@ impl WinSystem for Echt {
         eigene_sid()
     }
 
+    fn systemlaufwerk_global(&self) -> bool {
+        systemlaufwerk_global()
+    }
+
     fn ebene_oeffnen(&self, pfad: &Path) -> Result<(), Oeffnen> {
         winsys::eltern_oeffnen(pfad).map(drop).map_err(oeffnen_von)
     }
@@ -127,6 +131,12 @@ fn programmdaten() -> Option<String> {
         .into_os_string()
         .into_string()
         .ok()
+}
+
+/// Before step 3: the logon session has no own target for the drive of the system (`winsys::systemlaufwerk_eigen` is
+/// `Ok(false)`); every error counts as an own target (fail closed).
+fn systemlaufwerk_global() -> bool {
+    matches!(winsys::systemlaufwerk_eigen(), Ok(false))
 }
 
 /// Step 3: the text of the own SID (`TokenUser` of the token of the process).
@@ -320,10 +330,12 @@ impl crate::einschlussdatei::EinschlussSystem for Echt {
     }
 }
 
-/// Stage 11, the second form: the final path of the protected folder `pfad` from its open handle (`winsys::ordner_oeffnen`,
-/// then `winsys::kanonisch`). The handle is closed when the function returns.
+/// Stage 11, the second form: the final path of the protected folder `pfad` from its handle opened through the global DOS
+/// devices (`winsys::global_ordner_oeffnen`, then `winsys::kanonisch`). The handle is closed when the function returns. alt:
+/// opened by `winsys::ordner_oeffnen`, through the DOS devices of the logon session (decision of the orchestrator, 02.12.2026,
+/// condition 2).
 fn geschuetzt_endpfad(pfad: &str) -> Option<String> {
-    let griff = winsys::ordner_oeffnen(Path::new(pfad)).ok()?;
+    let griff = winsys::global_ordner_oeffnen(Path::new(pfad)).ok()?;
     winsys::kanonisch(&griff).ok()
 }
 

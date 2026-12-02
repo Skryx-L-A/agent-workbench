@@ -145,10 +145,11 @@ pub struct Raster {
     text_rest: Vec<u8>,
     /// W7 (TR16): the prelude title of `ConPTY`, which is no title of the program.
     vorspann: Vorspann,
-    /// `true` once a row with content or another event than `Ausgabe` went out; after it the prelude title is no longer possible. An
-    /// `Ausgabe` that only moves or hides the cursor on an empty screen does not count: `ConPTY` repaints so before its prelude title
-    /// when the size changes before the prelude (section 21c of the contract `dienst`, measured 25.11.2026).
-    gemeldet_etwas: bool,
+    /// `true` once another event than `Ausgabe` went out; after it the prelude title is no longer possible. No `Ausgabe` counts, also
+    /// not one with rows: `ConPTY` paints its prelude title in the same frame after the rows, so under load the first output of the
+    /// child can come before it (contract `traeger`, TR16 point 2, a red run of 02.12.2026). An `Ausgabe` with the cursor alone comes when
+    /// `ConPTY` repaints after an early size change (section 21c of the contract `dienst`, measured 25.11.2026).
+    ereignis_gemeldet: bool,
     /// The session title: the last title of the program (TR8). The prelude title of `ConPTY` is never in it.
     titel: Option<String>,
 }
@@ -191,13 +192,14 @@ impl Raster {
             aus: Vec::new(),
             text_rest: Vec::new(),
             vorspann: Vorspann::default(),
-            gemeldet_etwas: false,
+            ereignis_gemeldet: false,
             titel: None,
         })
     }
 
-    /// W7 (TR16 point 2): under `ConPTY` the first title before everything else, if it is the path of `programm`, is the prelude of
-    /// `ConPTY`: it gives no `Titel` and does not change [`Raster::titel`]. Not called under Linux and macOS.
+    /// W7 (TR16 point 2): under `ConPTY` the first title, if it is the path of `programm` and no other event than `Ausgabe` came
+    /// before it, is the prelude of `ConPTY`: it gives no `Titel` and does not change [`Raster::titel`]. Not called under Linux and
+    /// macOS.
     pub fn vorspann_erwarten(&mut self, programm: &str) {
         self.vorspann = Vorspann::erwartet(programm);
     }
@@ -289,11 +291,8 @@ impl Raster {
         if abweichend.is_empty() && cursor == self.gemeldet_cursor {
             return;
         }
+        // W7: no `Ausgabe` closes the prelude (`ereignis_gemeldet`)
         self.stand += 1;
-        // W7: only a row with content closes the prelude; a cursor step alone (the repaint of `ConPTY`) does not
-        if !abweichend.is_empty() {
-            self.gemeldet_etwas = true;
-        }
         self.aus.push(Ereignis::Ausgabe {
             stand: self.stand,
             zeilen: abweichend,
@@ -331,11 +330,11 @@ impl Raster {
             self.ausgabe_melden();
             // W7: the prelude title of `ConPTY` is dropped; it is no event and not the session title
             if let Gesehen::Titel(text) = &ding
-                && self.vorspann.verwirft(text, self.gemeldet_etwas)
+                && self.vorspann.verwirft(text, self.ereignis_gemeldet)
             {
                 continue;
             }
-            self.gemeldet_etwas = true;
+            self.ereignis_gemeldet = true;
             match ding {
                 Gesehen::Cursorabfrage => {}
                 Gesehen::Invers(an) => {
@@ -642,16 +641,7 @@ mod tests {
 
     #[test]
     fn ein_titel_mit_dem_pfad_den_das_programm_selbst_schreibt_bleibt_ein_ereignis() {
-        // other bytes of the child came before: this title is the program's own, also when it reads the same
-        let mut raster = conpty();
-        let ereignisse = raster.bytes(b"hallo\x1b]0;C:\\Work\\tr.exe\x07");
-        assert_eq!(
-            titel_von(&ereignisse),
-            [r"C:\Work\tr.exe"],
-            "{ereignisse:?}"
-        );
-        assert_eq!(raster.titel(), Some(r"C:\Work\tr.exe"));
-        // also after another event than text
+        // another event than `Ausgabe` came before: this title is the program's own, also when it reads the same
         let mut raster = conpty();
         let ereignisse = raster.bytes(b"\x1b[?2004h\x1b]2;C:\\Work\\tr.exe\x07");
         assert_eq!(
@@ -659,6 +649,61 @@ mod tests {
             [r"C:\Work\tr.exe"],
             "{ereignisse:?}"
         );
+    }
+
+    /// The frame of `ConPTY` when the child wrote before the first paint: the rows first, then the prelude title, then the cursor
+    /// (the order the red run of `tr15_kind_umgebung_shell` on 02.12.2026 implies: one `Titel` with the path of `tr` after its rows).
+    const INHALT_VOR_TITEL: &[u8] = b"\x1b[6n\x1b[?9001h\x1b[?1004h\x1b[mFOO=alpha\r\nPATH=/usr/bin:/bin\r\n\x1b]0;C:\\Work\\tr.exe\x07\x1b[?25h";
+
+    #[test]
+    fn reihenfolge_titel_vor_inhalt_der_vorspann_wird_verworfen_der_inhalt_bleibt() {
+        let mut raster = conpty();
+        let mut ereignisse = raster.bytes(VORSPANN);
+        ereignisse.extend(raster.bytes(b"FOO=alpha\r\n"));
+        assert!(titel_von(&ereignisse).is_empty(), "{ereignisse:?}");
+        assert_eq!(raster.titel(), None);
+        assert_eq!(raster.klartext()[0], "FOO=alpha");
+    }
+
+    #[test]
+    fn reihenfolge_inhalt_vor_titel_der_spaete_vorspann_wird_auch_verworfen() {
+        // in one piece and byte by byte: the rows go out before the title, and still it is the prelude
+        let mut raster = conpty();
+        let ereignisse = raster.bytes(INHALT_VOR_TITEL);
+        assert!(titel_von(&ereignisse).is_empty(), "{ereignisse:?}");
+        assert_eq!(raster.titel(), None);
+        assert!(
+            ereignisse
+                .iter()
+                .any(|e| matches!(e, Ereignis::Ausgabe { zeilen, .. } if !zeilen.is_empty())),
+            "the rows went out: {ereignisse:?}"
+        );
+        let mut raster = conpty();
+        let mut ereignisse = Vec::new();
+        for byte in INHALT_VOR_TITEL {
+            ereignisse.extend(raster.bytes(std::slice::from_ref(byte)));
+        }
+        assert!(titel_von(&ereignisse).is_empty(), "{ereignisse:?}");
+        assert_eq!(raster.klartext()[..2], ["FOO=alpha", "PATH=/usr/bin:/bin"]);
+    }
+
+    #[test]
+    fn reihenfolge_echter_titel_spaeter_bleibt_ein_ereignis_auch_mit_dem_pfad() {
+        // after the late prelude: a title of the program, other text or the same path, is an event and the session title
+        for spaeter in [
+            &b"\x1b]2;mein Titel\x07"[..],
+            b"mehr\r\n\x1b]0;C:\\Work\\tr.exe\x07",
+        ] {
+            let mut raster = conpty();
+            raster.bytes(INHALT_VOR_TITEL);
+            let ereignisse = raster.bytes(spaeter);
+            assert_eq!(titel_von(&ereignisse).len(), 1, "{ereignisse:?}");
+            assert_eq!(raster.titel(), titel_von(&ereignisse).first().copied());
+        }
+        // a first title of another text after content is the program's own and is no prelude
+        let mut raster = conpty();
+        let ereignisse = raster.bytes(b"hallo\r\n\x1b]0;mein Titel\x07");
+        assert_eq!(titel_von(&ereignisse), ["mein Titel"]);
     }
 
     #[test]
@@ -728,14 +773,16 @@ mod tests {
     }
 
     #[test]
-    fn nach_einem_cursorschritt_bleibt_ein_anderer_titel_und_nach_inhalt_der_pfad_ein_ereignis() {
+    fn nach_einem_cursorschritt_bleibt_ein_anderer_titel_ein_ereignis_und_nach_inhalt_faellt_der_pfad()
+     {
         // a cursor step alone keeps the prelude open, but only the path of the program is dropped
         let mut raster = conpty();
         let ereignisse = raster.bytes(b"\x1b[?25l\x1b[3;4H\x1b]0;C:\\Other\\sh.exe\x07");
         assert_eq!(titel_von(&ereignisse), [r"C:\Other\sh.exe"]);
-        // a row with content closes it, also when the cursor stepped first
+        // a row with content keeps it open too (TR16 point 2, 02.12.2026), also when the cursor stepped first
         let mut raster = conpty();
         let ereignisse = raster.bytes(b"\x1b[?25l\x1b[2;1Hx\x1b]0;C:\\Work\\tr.exe\x07");
-        assert_eq!(titel_von(&ereignisse), [r"C:\Work\tr.exe"]);
+        assert!(titel_von(&ereignisse).is_empty(), "{ereignisse:?}");
+        assert_eq!(raster.titel(), None);
     }
 }
