@@ -9,6 +9,9 @@
 //!   only reads (holder contract, section 2.2a, "Rechte der Modellliste"), and the judgement of the reader over its list.
 //! - [`fremd_oeffnen`] and [`fremd_lesen`]: the side of that reader, who opens such an entry of a service, judges it at the handle
 //!   and reads at most a given number of bytes.
+//! - [`verwaltet_anlegen_mit_leser`], [`erhoeht`], [`konto_person`] and [`sid_person`]: an entry kept by the administrators for
+//!   one person, made by an elevated program, which [`verwaltet_oeffnen`] takes (the run folder of a person that the program `wb`
+//!   makes).
 //! - [`kanonisch`], [`nicht_umgelenkt`] and [`nicht_umgelenkt_oeffnen`]: the canonical path of an open handle and the check that a
 //!   path is not redirected (stages 10 to 13 of the inclusion file, step 6b).
 //! - [`ordner_oeffnen`]: a folder opened with links followed and without the check "not redirected" (step 5; the caller checks
@@ -68,6 +71,8 @@ mod sid;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod sperre;
 mod sys;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod verwaltet;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod zeile;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -222,6 +227,67 @@ pub fn eltern_oeffnen(pfad: &Path) -> Result<File, Fehler> {
 /// account.
 pub fn konto_sid(konto: &str) -> Result<Sid, Fehler> {
     sys::konto_sid(konto)
+}
+
+/// The SID of the account `konto` on this machine (`LookupAccountNameW`), only when the system names it a user (`SidTypeUser`):
+/// a person, whose run folder the program `wb` makes (decision of the orchestrator, 01.12.2026). A group, an alias such as the
+/// administrators, a domain, a well-known account such as `SYSTEM` and a computer are refused. [`konto_sid`] stays the call that
+/// takes any kind of account.
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Form`] for an empty name, one with a NUL, and every account that is no user;
+/// [`Fehler::Os`] for an unknown account.
+pub fn konto_person(konto: &str) -> Result<Sid, Fehler> {
+    sys::konto_person(konto)
+}
+
+/// Whether the SID `sid` is the one of a person: the system looks it up (`LookupAccountSidW`) and names it a user
+/// (`SidTypeUser`), the same judgement as [`konto_person`] for a name (decision of the orchestrator, 01.12.2026: the program `wb`
+/// takes a SID in text form only so). A group of the domain has the same form as a user; only the kind tells them apart.
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Form`] for every SID that is no user; [`Fehler::Os`] when the lookup fails,
+/// such as 1332 (`ERROR_NONE_MAPPED`) for a SID the system cannot resolve, also while the domain cannot be reached.
+pub fn sid_person(sid: &Sid) -> Result<(), Fehler> {
+    sys::sid_person(sid)
+}
+
+/// Whether the token of this process is elevated (`TokenElevation`): `true` for an administrator with the elevated token (and for
+/// `SYSTEM`), `false` for a standard user and for an administrator with the filtered token (decision of the orchestrator,
+/// 01.12.2026: the program `wb` makes the run folders as an administrator).
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Os`] when the token cannot be read.
+pub fn erhoeht() -> Result<bool, Fehler> {
+    sys::erhoeht()
+}
+
+/// Makes the file or folder `pfad` new as an entry kept by the administrators for one reader `leser`, so that
+/// [`verwaltet_oeffnen`] with the same `art` and `leser` takes it (decision of the orchestrator, 01.12.2026: the program `wb` makes
+/// the run folder `%ProgramData%\agent-workbench\lauf\<SID>` of a person, who opens it with [`verwaltet_oeffnen`]). Owner the
+/// group of the administrators, a protected list that takes nothing from above, with exactly these entries in this order. A
+/// folder: `(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;;0x1200a9;;;<leser>)(A;OIIO;FR;;;<leser>)`. A file:
+/// `(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<leser>)`. So `leser` lists the folder and reads its files, and never writes, deletes or
+/// changes a list or an owner.
+///
+/// First the parent folder is opened and checked with [`eltern_oeffnen`]; its handle is held until the call returns, so the
+/// parent cannot be renamed or deleted meanwhile. The descriptor is given to the creation itself and never set afterwards, and an
+/// existing entry is never written over (`CREATE_NEW`, `CreateDirectoryW`). The new entry is opened without following a reparse
+/// point and must be none, of the art `art`, not redirected ([`nicht_umgelenkt`]); then its list is read back from the open handle,
+/// and unless it is exactly that list, the new entry is removed again over the handle and the call fails. The owner is never
+/// replaced by another one: without an elevated token ([`erhoeht`]) the system refuses the owner, and the call fails. A file is
+/// returned open for reading and writing, a folder open for listing; neither shares deletion. While the file is open so,
+/// [`verwaltet_oeffnen`] of it is refused by the system (it reads the data and shares no writing); the folder it opens.
+///
+/// # Errors
+/// [`Fehler::Form`] for a path without the form of [`windows_pfad`] (on every system), a path without a parent, and for `leser`
+/// equal to the administrators or `SYSTEM`; [`Fehler::System`] outside Windows; the errors of [`eltern_oeffnen`] for the parent;
+/// [`Fehler::Besteht`] when the entry exists; [`Fehler::Umgelenkt`]; [`Fehler::Art`]; [`Fehler::Zurueckgelesen`] when the list
+/// read back is another one; [`Fehler::Os`], such as 1307 (`ERROR_INVALID_OWNER`) without an elevated token.
+pub fn verwaltet_anlegen_mit_leser(pfad: &Path, art: Art, leser: &Sid) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    verwaltet::leser_pruefen(leser)?;
+    sys::verwaltet_anlegen_mit_leser(pfad, art, leser)
 }
 
 /// One request at a local pipe of the platform service (contract windows-einschluss, `steuer`; step 6c) with the time limit of
@@ -649,9 +715,36 @@ mod tests {
                 "{p:?}"
             );
             assert_eq!(eltern_oeffnen(p).err(), Some(Fehler::Form), "{p:?}");
+            for art in [Art::Datei, Art::Ordner] {
+                assert_eq!(
+                    verwaltet_anlegen_mit_leser(p, art, &leser).err(),
+                    Some(Fehler::Form),
+                    "{p:?}"
+                );
+            }
+        }
+        // the administrators and SYSTEM are no reader of a managed entry, refused before the first system call
+        let lauf = Path::new(r"C:\ProgramData\agent-workbench\lauf\S-1-5-21-1-2-3-1001");
+        for verwaltung in [Sid::administratoren(), Sid::system()] {
+            for art in [Art::Datei, Art::Ordner] {
+                assert_eq!(
+                    verwaltet_anlegen_mit_leser(lauf, art, &verwaltung).err(),
+                    Some(Fehler::Form)
+                );
+            }
         }
         #[cfg(not(windows))]
         {
+            let person = Sid::aus_text("S-1-5-21-1-2-3-1001").expect("form");
+            for art in [Art::Datei, Art::Ordner] {
+                assert_eq!(
+                    verwaltet_anlegen_mit_leser(lauf, art, &person).err(),
+                    Some(Fehler::System)
+                );
+            }
+            assert_eq!(erhoeht(), Err(Fehler::System));
+            assert_eq!(konto_person("beispiel"), Err(Fehler::System));
+            assert_eq!(sid_person(&person), Err(Fehler::System));
             let gut = Path::new(r"C:\ProgramData\agent-workbench\halter\halter.json");
             assert_eq!(
                 verwaltet_oeffnen(gut, Art::Datei, &leser).err(),

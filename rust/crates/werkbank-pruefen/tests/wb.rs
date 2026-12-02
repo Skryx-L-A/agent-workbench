@@ -1,0 +1,223 @@
+//! The program `wb` itself: outside Windows it is not available; under Windows (VM, no account needed) each subcommand ends
+//! with its fixed code, and the real machine answers the parts that exist.
+
+use std::process::Command;
+
+const BIN: &str = env!("CARGO_BIN_EXE_wb");
+
+/// Outside Windows the program says that it is not available and ends with 2, for every call.
+#[cfg(not(windows))]
+#[test]
+fn ausserhalb_von_windows_nicht_verfuegbar() {
+    for a in [&[][..], &["--version"], &["pruefen"]] {
+        let aus = Command::new(BIN).args(a).output().expect("program starts");
+        assert_eq!(aus.status.code(), Some(2), "{a:?}");
+        assert_eq!(aus.stdout, b"");
+        assert_eq!(aus.stderr, b"wb: nicht verfuegbar: only on Windows\n");
+    }
+}
+
+#[cfg(windows)]
+fn rufe(a: &[&str]) -> (Option<i32>, String, String) {
+    let aus = Command::new(BIN).args(a).output().expect("program starts");
+    (
+        aus.status.code(),
+        String::from_utf8(aus.stdout).expect("utf-8"),
+        String::from_utf8(aus.stderr).expect("utf-8"),
+    )
+}
+
+#[cfg(windows)]
+#[test]
+fn version_endet_mit_0() {
+    let (rc, aus, fehler) = rufe(&["--version"]);
+    assert_eq!(rc, Some(0));
+    assert_eq!(aus, format!("wb {}\n", werkbank_pruefen::wb::VERSION));
+    assert_eq!(fehler, "");
+}
+
+#[cfg(windows)]
+#[test]
+fn pruefen_ist_rot_solange_nichts_gesammelt_wird() {
+    let (rc, aus, _) = rufe(&["pruefen"]);
+    assert_eq!(rc, Some(1));
+    assert_eq!(aus.lines().count(), 6);
+    assert!(aus.ends_with("pruef.rot: 5 Befunde.\n"), "{aus}");
+    let (rc, _, fehler) = rufe(&["pruefen", "x"]);
+    assert_eq!(rc, Some(64));
+    assert_eq!(
+        fehler,
+        "pruef.aufruf: Der Pruefbefehl kennt dieses Argument nicht.\n"
+    );
+}
+
+/// The whole case of the run folder for the own account, once elevated and once as a standard user. As a standard user every
+/// call ends with 77 before anything is looked up or made. Elevated: with `%ProgramData%\agent-workbench\lauf` of the package the
+/// call ends with 0, the folder passes `verwaltet_oeffnen` with the own SID as reader, a second call ends with 73, and the test
+/// removes the folder again; without that folder the call ends with 69 `wb.paketordner_fehlt`. A SID of a domain that does not
+/// exist ends with 69 `wb.konto_nicht_pruefbar` and makes nothing. The test prints what it measured.
+#[cfg(windows)]
+#[test]
+#[allow(clippy::print_stderr)]
+fn laufordner_ganzfall_erhoeht_und_als_standardnutzer() {
+    let hoch = winsys::erhoeht().expect("token");
+    eprintln!("wb: GEMESSEN erhoeht={hoch}");
+    let ich = winsys::eigene_sid().expect("own SID");
+    let name = std::env::var("USERNAME").expect("USERNAME");
+    if !hoch {
+        for konto in [ich.text(), name, "S-1-5-21-1-2-3-1001".to_owned()] {
+            let (rc, aus, fehler) = rufe(&["laufordner", "anlegen", &konto]);
+            assert_eq!(rc, Some(77));
+            assert_eq!(aus, "");
+            assert_eq!(
+                fehler,
+                "wb.nicht_erhoeht: Der Befehl verlangt die Rechte eines Administrators.\n"
+            );
+        }
+        return;
+    }
+    let lauf = winsys::programmdaten()
+        .expect("ProgramData")
+        .join("agent-workbench")
+        .join("lauf");
+    let ziel = lauf.join(ich.text());
+    let fremd = "S-1-5-21-1-2-3-1001";
+    let (rc, _, fehler) = rufe(&["laufordner", "anlegen", fremd]);
+    assert_eq!(rc, Some(69));
+    assert_eq!(
+        fehler,
+        "wb.konto_nicht_pruefbar: Das System kann das Konto der SID nicht pruefen.\n"
+    );
+    assert!(!lauf.join(fremd).exists(), "nothing is made");
+    if !lauf.is_dir() {
+        eprintln!("wb: GEMESSEN ohne Paketordner");
+        let (rc, _, fehler) = rufe(&["laufordner", "anlegen", &ich.text()]);
+        assert_eq!(rc, Some(69));
+        assert_eq!(
+            fehler,
+            "wb.paketordner_fehlt: Der Ordner des Pakets fehlt; MSI reparieren oder neu installieren.\n"
+        );
+        assert!(!ziel.exists(), "nothing is made");
+        return;
+    }
+    assert!(
+        !ziel.exists(),
+        "the run folder of the own account must not exist before the test"
+    );
+    let (rc, aus, fehler) = rufe(&["laufordner", "anlegen", &name]);
+    assert_eq!(rc, Some(0), "{fehler}");
+    assert_eq!(
+        aus,
+        "wb.laufordner_angelegt: Der Laufordner der Person ist angelegt.\n"
+    );
+    let griff = winsys::verwaltet_oeffnen(&ziel, winsys::Art::Ordner, &ich);
+    assert!(griff.is_ok(), "{:?}", griff.err());
+    drop(griff);
+    let (rc, _, fehler) = rufe(&["laufordner", "anlegen", &ich.text()]);
+    assert_eq!(rc, Some(73));
+    assert_eq!(
+        fehler,
+        "wb.laufordner_besteht: Der Laufordner der Person besteht schon.\n"
+    );
+    std::fs::remove_dir(&ziel).expect("remove the run folder");
+}
+
+/// A folder of the package above the run folder is missing: the real machine ends with 69 `wb.paketordner_fehlt` and makes
+/// nothing, elevated or not (the parent is checked before the creation).
+#[cfg(windows)]
+#[test]
+fn laufordner_ohne_paketordner_endet_mit_69() {
+    use werkbank_pruefen::wb::{Echt, Ende, System};
+    let oben = winsys::programmdaten()
+        .expect("ProgramData")
+        .join(format!("wb-ohne-paketordner-{}", std::process::id()));
+    assert!(!oben.exists());
+    let sid = winsys::Sid::aus_text("S-1-5-21-1-2-3-1001").expect("sid");
+    let ziel = oben.join("lauf").join(sid.text());
+    assert_eq!(
+        Echt.laufordner_anlegen(ziel.to_str().expect("path"), &sid),
+        Err(Ende::PaketordnerFehlt)
+    );
+    assert!(!oben.exists(), "nothing is made");
+}
+
+#[cfg(windows)]
+#[test]
+fn stelle_und_falsche_aufrufe_haben_ihren_code() {
+    assert_eq!(rufe(&["stelle", "einrichten"]).0, Some(69));
+    for a in [&[][..], &["laufordner", "anlegen"], &["hilfe"]] {
+        let (rc, _, fehler) = rufe(a);
+        assert_eq!(rc, Some(64), "{a:?}");
+        assert_eq!(
+            fehler,
+            "wb.aufruf: Das Programm kennt diesen Aufruf nicht.\n"
+        );
+    }
+}
+
+/// An argument that is not Unicode (a lone surrogate) is no call of the program.
+#[cfg(windows)]
+#[test]
+fn ein_argument_ohne_unicode_ist_ein_falscher_aufruf() {
+    use std::os::windows::ffi::OsStringExt;
+    let arg = std::ffi::OsString::from_wide(&[0xD800]);
+    let aus = Command::new(BIN).arg(arg).output().expect("program starts");
+    assert_eq!(aus.status.code(), Some(64));
+}
+
+/// The test build has no `lizenzen\sbom.cdx.json` beside its program folder: the call ends with 66.
+#[cfg(windows)]
+#[test]
+fn lizenzen_ohne_stueckliste_endet_mit_66() {
+    let (rc, aus, fehler) = rufe(&["lizenzen"]);
+    assert_eq!(rc, Some(66));
+    assert_eq!(aus, "");
+    assert_eq!(
+        fehler,
+        "wb.stueckliste_fehlt: Die Stueckliste des Pakets fehlt oder ist nicht lesbar.\n"
+    );
+}
+
+/// The parts of the real machine that exist: `%ProgramData%` and the path below it, and the lookup of an account.
+#[cfg(windows)]
+#[test]
+fn die_echte_maschine_nennt_programdata_und_konten() {
+    use werkbank_pruefen::wb::{Echt, Ende, System, laufordner};
+    let basis = Echt.programmdaten().expect("ProgramData");
+    let sid = winsys::Sid::aus_text("S-1-5-21-1-2-3-1001").expect("sid");
+    let p = laufordner::pfad(&basis, &sid).expect("path");
+    assert!(
+        p.ends_with("\\agent-workbench\\lauf\\S-1-5-21-1-2-3-1001"),
+        "{p}"
+    );
+    // SYSTEM and the groups are accounts, but not ones of a person; the own account is one.
+    assert_eq!(Echt.konto_person("SYSTEM"), Err(Ende::KeinePerson));
+    assert_eq!(laufordner::person("SYSTEM", &Echt), Err(Ende::KeinePerson));
+    let mut gruppen = 0;
+    for g in ["Administrators", "Administratoren", "Users", "Benutzer"] {
+        if winsys::konto_sid(g).is_ok() {
+            assert_eq!(Echt.konto_person(g), Err(Ende::KeinePerson), "{g}");
+            gruppen += 1;
+        }
+    }
+    assert!(gruppen >= 2, "two groups");
+    let name = std::env::var("USERNAME").expect("USERNAME");
+    assert_eq!(
+        Echt.konto_person(&name),
+        Ok(winsys::eigene_sid().expect("own SID"))
+    );
+    assert_eq!(
+        Echt.konto_person("wb-konto-das-es-nicht-gibt-7f3a"),
+        Err(Ende::KontoUnbekannt)
+    );
+    // a SID in text form: the own one is a person, the administrators are none, a SID of a domain that does not exist cannot be
+    // judged
+    let ich = winsys::eigene_sid().expect("own SID");
+    assert_eq!(Echt.sid_person(&ich), Ok(()));
+    assert_eq!(laufordner::person(&ich.text(), &Echt), Ok(ich));
+    assert_eq!(
+        Echt.sid_person(&winsys::Sid::administratoren()),
+        Err(Ende::KeinePerson)
+    );
+    assert_eq!(Echt.sid_person(&sid), Err(Ende::KontoNichtPruefbar));
+}

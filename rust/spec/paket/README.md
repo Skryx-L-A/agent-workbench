@@ -1849,7 +1849,7 @@ Herkunft: Entscheid des Orchestrators, 01.12.2026.
 
 **Das Tor.** Das Kreuzbau-Tor führt `cargo clippy --locked --target x86_64-pc-windows-gnu --all-targets -p <crate> ... -- -D warnings` für die Crates dieser Ausgabe aus und nie mit `--workspace`, weil Crates nur für Linux (zum Beispiel `halter`) unter Windows nicht bauen sollen. Fehlt das Ziel oder der Linker, ist das Tor rot (fail closed). Das Tor selbst liegt im Bauablauf auf dem Linux-Bauhost und nicht in diesem Vertrag; dieser Nachtrag legt nur fest, woher seine Crate-Liste kommt.
 
-**Verhältnis zu den Pflichtdateien.** Die Pflichtdateien des Manifests (Abschnitt „Manifest“) sind die Untergrenze, die Positivliste ist die Obergrenze des Pakets. Eine Pflichtdatei, die in der Positivliste keine Zeile hat, kann nie im Paket liegen: Der Bau endet dann an der Prüfung der Pflichtdateien (`paket.pflichtdatei_fehlt`). Das ist beabsichtigt, solange das Programm fehlt oder unter Windows nicht arbeitet. Stand 01.12.2026 (Paketschritt des Halters, Teil A) fehlt eine der vier Pflichtdateien in der Liste: `bin/wb.exe` (kein Crate hat ein Programm `wb`). `lib/wb-halter.exe` hat die Zeile `dienst lib/wb-halter.exe bin:halter:werkbank-halter`. Test: `LieferlisteEcht` in `rust/paket/test_bau.py`. alt: „Stand 01.12.2026 fehlen zwei der vier Pflichtdateien in der Liste: `bin/wb.exe` (kein Crate hat ein Programm `wb`) und `bin/wb-halter.exe` (`werkbank-halter` endet unter Windows sofort).“ Das Kreuzbau-Tor prüft nur, was die Liste nennt, und ersetzt die Prüfung der Pflichtdateien nicht.
+**Verhältnis zu den Pflichtdateien.** Die Pflichtdateien des Manifests (Abschnitt „Manifest“) sind die Untergrenze, die Positivliste ist die Obergrenze des Pakets. Eine Pflichtdatei, die in der Positivliste keine Zeile hat, kann nie im Paket liegen: Der Bau endet dann an der Prüfung der Pflichtdateien (`paket.pflichtdatei_fehlt`). Das ist beabsichtigt, solange das Programm fehlt oder unter Windows nicht arbeitet. Stand 01.12.2026 (Programm `wb`, Abschnitt „Das Programm wb unter Windows“) hat jede der vier Pflichtdateien eine Zeile in der Liste: `bin/wb.exe` hat die Zeile `programm bin/wb.exe bin:werkbank-pruefen:wb`, `lib/wb-halter.exe` die Zeile `dienst lib/wb-halter.exe bin:halter:werkbank-halter`. Test: `LieferlisteEcht` in `rust/paket/test_bau.py`. alt: „Stand 01.12.2026 (Paketschritt des Halters, Teil A) fehlt eine der vier Pflichtdateien in der Liste: `bin/wb.exe` (kein Crate hat ein Programm `wb`).“ Älter: „Stand 01.12.2026 fehlen zwei der vier Pflichtdateien in der Liste: `bin/wb.exe` (kein Crate hat ein Programm `wb`) und `bin/wb-halter.exe` (`werkbank-halter` endet unter Windows sofort).“ Das Kreuzbau-Tor prüft nur, was die Liste nennt, und ersetzt die Prüfung der Pflichtdateien nicht.
 
 **Tor für msvc neben gnu** (Entscheid des Orchestrators, 01.12.2026; Abschnitt „Kreuzbau für msvc und C-Laufzeit“). Neben dem Tor für `x86_64-pc-windows-gnu` läuft ein zweites Tor für `x86_64-pc-windows-msvc` mit derselben Crate-Liste: `cargo-xwin clippy --locked --target x86_64-pc-windows-msvc --all-targets -p <crate> ... -- -D warnings`. Fehlen das Ziel oder der Werkzeugordner von `xwin`, oder ist dessen Prüfung rot, ist das Tor rot (fail closed). Das Tor für gnu bleibt, bis das Tor für msvc zweimal grün war; danach entscheidet der Orchestrator über das Tor für gnu. Der Leser `kreuzbau-crates.py` filtert bis dahin für `x86_64-pc-windows-gnu`; gemessen am 01.12.2026 ist die Liste für beide Ziele gleich (27 Crates). Beide Tore liegen im Bauablauf des Linux-Bauhosts, nicht in diesem Vertrag.
 
@@ -1878,6 +1878,143 @@ Ordner `%ProgramData%\agent-workbench\halter` und `halter.json` mit geschützter
 hängt an `wb-halter`) und das Entfernen nach W8. Die Tabelle der Orte in Teil B nennt seit dem Paketschritt, Teil A, den Ort
 `%ProgramData%\agent-workbench\halter\` des Halter-Vertrags (alt: `%ProgramData%\Werkbank\halter\` mit „nur `NT SERVICE\wb-halter`“);
 die SDDL, der Dienstrahmen und OPEN 8 (Deinstallation) bleiben beim MSI-Bau (Teil B des Paketschritts; Halter-Vertrag, OPEN 28).
+
+### Das Programm wb unter Windows (Nachtrag 01.12.2026)
+
+Herkunft: Entscheid des Orchestrators, 01.12.2026 (Entscheide zu H-W8, Punkte 4 und 5). Die Pflichtdatei `bin/wb.exe` ist das zweite
+Programm `wb` des Crates `werkbank-pruefen` (`[[bin]] name = "wb"`, Quelle `src/bin/wb.rs`; der Aufruf und die Unterbefehle stehen
+in `src/wb.rs` und `src/wb/`). Zeile der Positivliste: `programm bin/wb.exe bin:werkbank-pruefen:wb`. alt: „kein Crate hat ein Programm
+`wb`“ (Frage 1 in `rust/paket/windows-x64/lieferumfang.txt`). Das Programm `werkbank-pruefen` bleibt das Programm für Ubuntu; unter
+Windows endet es weiter mit 2. Außerhalb von Windows endet `wb` bei jedem Aufruf mit 2 und der Zeile `wb: nicht verfuegbar: only on
+Windows` auf stderr.
+
+Der erste Schritt der `main` unter Windows ist `dllsuche::haerten("wb")` (Exit 5, wenn das scheitert), wie bei den anderen Programmen.
+`wb` hält kein Geheimnis und hat deshalb keine Startprüfung und keine Zeile in `localdumps.txt`. Alles, was den Rechner liest, läuft über
+`winsys`; `wb` hat kein eigenes `unsafe`.
+
+**Unterbefehle und Codes.** Jede Zeile ist ASCII, höchstens 200 Byte, LF. Eine Zeile `wb.*` nennt nie einen Pfad, eine SID oder einen
+Namen. Ein Argument, das kein Unicode ist, gilt als falscher Aufruf.
+
+| Aufruf | Ergebnis |
+|---|---|
+| `wb --version` | rc 0, stdout `wb <fassung>` (heute die Fassung des Crates) |
+| `wb pruefen` | der Prüfbefehl (Abschnitt „Gemeinsam: Prüfbefehl“), fünf Prüfungen, rc 0, 1 oder 20 |
+| `wb pruefen <argument>` | rc 64, stderr `pruef.aufruf` |
+| `wb lizenzen` | rc 0, die Stückliste nach Abschnitt „Stückliste (A75)“ auf stdout, gelesen aus `lizenzen\sbom.cdx.json` des Produktordners (der Ordner über `bin\`) |
+| `wb stelle einrichten` | rc 69, `wb.baustein_fehlt` mit `(stelle)`: das Programm der Stelle wird für Windows nicht gebaut |
+| `wb laufordner anlegen <konto>` | der Laufordner einer Person (unten) |
+| jeder andere Aufruf, auch ohne Argument | rc 64, stderr `wb.aufruf` |
+
+| Code | rc | Satz (fest, ASCII, stderr) |
+|---|---|---|
+| `wb.aufruf` | 64 | `Das Programm kennt diesen Aufruf nicht.` |
+| `wb.nicht_erhoeht` | 77 | `Der Befehl verlangt die Rechte eines Administrators.` |
+| `wb.konto_unbekannt` | 67 | `Das Konto ist auf diesem Rechner nicht bekannt.` |
+| `wb.keine_person` | 65 | `Die SID ist nicht die eines Kontos einer Person.` |
+| `wb.konto_nicht_pruefbar` | 69 | `Das System kann das Konto der SID nicht pruefen.` (die Abfrage `LookupAccountSidW` scheitert, etwa bei einer Domäne außer Reichweite; nichts ist angelegt) |
+| `wb.paketordner_fehlt` | 69 | `Der Ordner des Pakets fehlt; MSI reparieren oder neu installieren.` (`%ProgramData%\agent-workbench` oder `lauf\` fehlt) |
+| `wb.laufordner_besteht` | 73 | `Der Laufordner der Person besteht schon.` |
+| `wb.baustein_fehlt` | 69 | `Ein Baustein fehlt unter Windows noch (<baustein>).` mit `<baustein>` gleich `stelle` (alt: „aus `paketordner`, `stelle`“; älter: „aus `erhoeht`, `laufordner_anlegen`, `stelle`“) |
+| `wb.system` | 70 | `Ein Aufruf des Systems scheiterte.` |
+| `wb.stueckliste_fehlt` | 66 | `Die Stueckliste des Pakets fehlt oder ist nicht lesbar.` (auch über 4 MiB) |
+| `wb.stueckliste_form` | 65 | `Die Stueckliste des Pakets hat eine falsche Form.` |
+| `wb.laufordner_angelegt` | 0 | `Der Laufordner der Person ist angelegt.` (stdout) |
+
+**`wb lizenzen`.** Die Datei hat die Form, die `rust/paket/bau.py` (`sbom_schreiben`) schreibt: jede Komponente mit `name`, `version`,
+genau einer Lizenz mit `expression` und `purl` gleich `pkg:cargo/<name>@<version>`; die Herkunft ist dann `crates.io`. Ein doppelter
+Schlüssel, ein leeres oder fehlendes `components`, eine Komponente mit verletzter Form (Zeichenvorrat und Längen des Abschnitts
+„Stückliste“) oder derselbe Name in derselben Fassung zweimal ergeben `wb.stueckliste_form`, und es erscheint keine Zeile der Liste.
+
+**`wb pruefen` heute.** Die Bewertung der fünf Prüfungen ist umgesetzt (Reihenfolge, Sätze, rc 0, 1 und 20 mit beiden Gegenproben;
+ein `einst.*`-Code ohne die Form `einst.` und 1 bis 48 Zeichen aus `[a-z0-9_]` gilt als `nicht_pruefbar`). Das Sammeln unter Windows fehlt
+noch: `halter` und `wfp` brauchen den Dienstrahmen (H-W2), `einstellungen`, `vault` und `paketstand` eigene Leser. Bis dahin meldet jede
+der fünf Prüfungen `nicht_pruefbar`, und `wb pruefen` endet mit rc 1 und `pruef.rot: 5 Befunde.` (rot, nie still grün). Der
+`paketstand` wird heute nur auf der Ebene des Manifests bewertet; die Zeilen `testbau`, `version` und je Datei folgen mit dem Leser.
+
+**Laufordner einer Person** (Entscheid des Orchestrators, 01.12.2026, Punkt 4; Halter-Vertrag, OPEN 40). Die MSI legt nur
+`%ProgramData%\agent-workbench\lauf\` an. Den Ordner `%ProgramData%\agent-workbench\lauf\<SID>\` einer Person legt ein Administrator an:
+
+```
+wb laufordner anlegen <konto>
+```
+
+`<konto>` ist ein Kontoname oder eine SID in Textform (Anfang `S-` oder `s-`; eine SID wird nie als Name nachgeschlagen). Schritte in
+fester Reihenfolge, jeder endet bei einem Fehler mit seinem Code:
+
+1. Form des Arguments: ein Name hat 1 bis 256 Byte und kein Steuerzeichen, sonst `wb.aufruf`.
+2. Erhöhte Rechte des Prozesses über `winsys::erhoeht` (`TokenElevation` des eigenen Tokens), sonst `wb.nicht_erhoeht`, ohne ein Konto
+   nachzuschlagen oder etwas anzulegen; scheitert die Abfrage, `wb.system`. alt: „Der Baustein in `winsys` fehlt noch: heute endet der
+   Befehl hier mit `wb.baustein_fehlt` `(erhoeht)`, ohne ein Konto nachzuschlagen oder etwas anzulegen.“
+3. Die SID: ein Name über `winsys::konto_person` (`LookupAccountNameW`; unbekannt: `wb.konto_unbekannt`; ein Konto, das das System nicht
+   als `SidTypeUser` meldet: `wb.keine_person`). Jede SID muss die Form eines Kontos einer Person haben: `S-1-5-21-<a>-<b>-<c>-<rid>` mit
+   `rid` ab 1000, sonst `wb.keine_person` (also auch `SYSTEM`, die Gruppe der Administratoren und die eingebauten Konten unter 1000,
+   darunter `Administrator`). Eine SID in Textform wird zuerst ohne System in dieser Form geprüft und danach über `winsys::sid_person`
+   (`LookupAccountSidW`): meldet das System sie nicht als `SidTypeUser`, endet der Befehl mit `wb.keine_person`; scheitert die Abfrage
+   (jeder Fehler des Systems, auch 1332 für eine nicht auflösbare SID und eine Domäne außer Reichweite), mit `wb.konto_nicht_pruefbar`.
+   In beiden Fällen ist nichts angelegt. alt: „Die SID: aus der Textform ohne System, nur in der Form geprüft“. Älter: „sonst über
+   `winsys::konto_sid` (`LookupAccountNameW`; unbekannt: `wb.konto_unbekannt`)“.
+4. `%ProgramData%` über `winsys::programmdaten` (nie aus der Umgebung); der Pfad `<ProgramData>\agent-workbench\lauf\<SID>` muss die
+   Form von `winsys::windows_pfad` haben, sonst `wb.system`.
+5. Anlegen über `winsys::verwaltet_anlegen_mit_leser(pfad, Art::Ordner, SID der Person)` (Antwort a unten). Ein bestehender Ordner
+   ergibt `wb.laufordner_besteht`. `wb` legt `%ProgramData%\agent-workbench` und `%ProgramData%\agent-workbench\lauf` nie an; der Baustein
+   prüft den Elternordner mit `winsys::eltern_oeffnen`. Fehlt einer der beiden, endet der Befehl mit `wb.paketordner_fehlt` (alt:
+   „`wb.baustein_fehlt` `(paketordner)`“; ein fehlender Ordner der Installation ist kein fehlender Baustein). Jeder andere Fehler, auch ein Elternordner mit falschem Besitzer oder offener Liste und eine abweichend zurückgelesene Liste, ergibt
+   `wb.system`. Der Griff des neuen Ordners ist vor dem Ende des Befehls geschlossen. alt: „Anlegen mit Besitzer
+   `BUILTIN\Administrators`, geschützter Liste ohne Vererbung von oben, Administratoren und `SYSTEM` voll, die Person nur lesen; ein
+   bestehender Ordner ergibt `wb.laufordner_besteht`. Der Baustein in `winsys` fehlt noch: heute `wb.baustein_fehlt`
+   `(laufordner_anlegen)`.“
+
+Danach folgt der Zug „Ordner lauf\<SID> halten“.
+
+**Tests.** Am Mac die reinen Teile (Aufruf, Codes, Form der SID, Pfad, Stückliste, Bewertung) in `src/wb.rs` und `src/wb/`; der Aufruf
+außerhalb von Windows in `tests/wb.rs`; die Attrappe des Rechners deckt jeden Code von `laufordner anlegen` mit Gegenprobe, die
+Übersetzung der Fehler von `winsys` ist rein geprüft. Unter Windows (VM) in `tests/wb.rs`: `--version`, `pruefen`, der Ganzfall des
+Laufordners für das eigene Konto (erhöht rc 0, danach `verwaltet_oeffnen` mit der eigenen SID, ein zweiter Aufruf rc 73; als
+Standardnutzer rc 77), eine SID einer nicht vorhandenen Domäne (erhöht 69 `wb.konto_nicht_pruefbar`, nichts angelegt), ein fehlender
+Paketordner (69 `wb.paketordner_fehlt`), `stelle einrichten`, falsche Aufrufe, ein Argument ohne Unicode, `lizenzen` ohne Stückliste,
+`%ProgramData%`, `konto_person` (`SYSTEM` und die Gruppen sind keine Person, das eigene Konto ist eine, ein unbekanntes Konto ist
+`wb.konto_unbekannt`) und `sid_person` (die eigene SID ist eine Person, `S-1-5-32-544` keine, eine nicht auflösbare SID ist
+`wb.konto_nicht_pruefbar`). In `winsys` ist das Urteil über die Art rein geprüft; unter Windows prüft `sid_person_nur_fuer_nutzer` die
+eigene SID, `SYSTEM`, `S-1-5-32-544` und eine nicht auflösbare SID (`Fehler::Os`). alt: „ein fehlender Paketordner (69 `(paketordner)`)“
+und „`%ProgramData%` und `konto_person` (…)“ ohne `sid_person`. Älter: „`laufordner anlegen` endet bei `(erhoeht)`“ und „`konto_sid`
+(`SYSTEM` ist keine Person, ein unbekanntes Konto ist `wb.konto_unbekannt`)“.
+
+**Beantwortet in diesem Abschnitt** (Entscheid des Orchestrators, 01.12.2026).
+- a) **Anlegen des Laufordners.** `wb laufordner anlegen <konto>` läuft nur mit erhöhtem Token (`winsys::erhoeht`; sonst 77). Er legt
+  `%ProgramData%\agent-workbench\lauf\<SID>` mit `winsys::verwaltet_anlegen_mit_leser(pfad, Art::Ordner, SID der Person)` an; eine Datei
+  darin legt derselbe Baustein mit `Art::Datei` an. Besitzer ist die Gruppe der Administratoren. Die Liste ist geschützt und genau
+  `(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;;0x1200a9;;;<SID>)(A;OIIO;FR;;;<SID>)` für den Ordner und `(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<SID>)`
+  für eine Datei. Der Deskriptor wird beim Anlegen gegeben und nie danach gesetzt. Ein bestehender Eintrag wird nie überschrieben. Der
+  Elternordner muss `eltern_oeffnen` bestehen und bleibt währenddessen offen; `wb` legt keinen Elternordner an. Die Liste wird am Griff
+  zurückgelesen; weicht sie ab, wird der Eintrag über den Griff entfernt. Ohne erhöhtes Token weist das System den Besitzer ab; `wb`
+  weicht nie auf einen anderen Besitzer aus. `wb` schließt den Griff vor seinem Ende. Die Person öffnet den Ordner und die Dateien mit
+  `verwaltet_oeffnen(…, leser = eigene SID)`. alt: „Zwei Bausteine in `winsys`, Vorschlag: `erhoeht() -> Result<bool, Fehler>`
+  (`TokenElevation` des eigenen Tokens) und `verwaltet_anlegen_mit_leser(pfad, leser) -> Result<File, Fehler>` (Besitzer
+  `BUILTIN\Administrators`, geschützte Liste `(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)`, für die Person `0x1200a9` am Ordner und
+  `FILE_GENERIC_READ` vererbt an Dateien, Deskriptor schon beim Anlegen, zurückgelesen wie `eigen_anlegen_mit_leser`; der Elternordner
+  `lauf\` geprüft wie `eltern_oeffnen`).“
+- b) **Konto der Person.** Ein Name wird mit `winsys::konto_person` aufgelöst. Er nimmt nur ein Konto an, das `LookupAccountNameW` als
+  `SidTypeUser` meldet. Eine Gruppe, ein Alias (etwa die Administratoren), eine Domäne, ein bekanntes Konto (etwa `SYSTEM`) und ein
+  Computer enden mit `wb.keine_person` (65). Die Formregel `S-1-5-21-…-rid≥1000` bleibt als zusätzliche Prüfung (fail closed); das
+  eingebaute Konto `Administrator` ist damit keine Person. Eine SID in Textform prüft seit Antwort f dasselbe Urteil über die Art
+  (alt: „Eine SID in Textform wird nur in der Form geprüft.“). Älter: „`winsys::konto_sid`
+  gibt die Art des Kontos (`SID_NAME_USE`) nicht zurück; die Form in Schritt 3 trennt eine Person nicht von einer Gruppe der Domäne mit
+  `rid` ab 1000. Vorschlag: eine Form von `konto_sid`, die nur `SidTypeUser` annimmt, und für eine SID in Textform `LookupAccountSidW`.“
+- e) **Paketordner.** `%ProgramData%\agent-workbench` und `%ProgramData%\agent-workbench\lauf` legt die MSI an (mit ihrer Liste, die
+  `eltern_oeffnen` besteht); `wb` legt nur `lauf\<SID>` an. Fehlt einer der beiden, endet `wb laufordner anlegen` mit
+  `wb.paketordner_fehlt` (69), Abhilfe: die MSI reparieren oder neu installieren. alt: „Wer `%ProgramData%\agent-workbench` und
+  `%ProgramData%\agent-workbench\lauf` anlegt und mit welcher Liste (beide müssen `eltern_oeffnen` bestehen). Vorschlag: die MSI.“
+- f) **SID in Textform.** Eine SID in Textform braucht dieselbe Prüfung der Art wie ein Name: `winsys::sid_person` (`LookupAccountSidW`)
+  nimmt nur `SidTypeUser` an, jede andere Art ist `Fehler::Form` (`wb.keine_person`), ein Fehler der Abfrage ist `Fehler::Os`
+  (`wb.konto_nicht_pruefbar`, 69). Scheitert die Abfrage, etwa weil die Domäne nicht erreichbar ist, legt `wb` nichts an. Grund: Eine
+  Gruppe der Domäne hat dieselbe Form wie ein Nutzer; gäbe ein Administrator ihre SID ein, erhielten alle Mitglieder Leserechte am
+  Laufordner. Die Formregel mit `rid` ab 1000 bleibt zusätzlich und wird vor der Abfrage geprüft. alt: „Ob eine SID in Textform über
+  `LookupAccountSidW` dieselbe Prüfung der Art braucht wie ein Name.“
+
+**Offen in diesem Abschnitt.**
+- c) `wb --version` nennt die Fassung des Crates, nicht die des Pakets (AT-13 verlangt die des Pakets).
+- d) Das Sammeln für `wb pruefen` unter Windows (`src/sys/windows.rs` nach dem Plan Teil B) und die Unterbefehle für Hooks und Brain
+  aus AT-4.
 
 ### Ausschlussliste und LocalDumps des Windows-Pakets (Nachtrag 01.12.2026)
 
@@ -2140,10 +2277,24 @@ oder eine mit anderer sha256 ergibt `wxs_baum`, eine andere Plattform oder Versi
 - das Merge Module: genau ein `<Merge Id="VCRedist" SourceFile="$(var.MergeModul)" DiskId="1" Language="0"/>` im Produktordner und genau
   ein `<MergeRef Id="VCRedist"/>` im einen Feature `Programme`, das auch jede Komponente nennt.
 - unter `CommonAppDataFolder` die Ebene `agent-workbench\` und darin `lauf\`, beide leer, je mit `CreateFolder` und `PermissionEx`
-  (OPEN 40). Die Listen sind ein Vorschlag, bis der Betreiber sie bestätigt: Ebene
-  `O:BAG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)` (SYSTEM und Administratoren voll, Nutzer lesen und ausführen,
-  vererbt); `lauf\` `O:BAG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x100020;;;BU)` (Nutzer nur durchqueren, nicht vererbt, damit keine
-  Person die Ordner der anderen auflistet; den Ordner einer Person legt der Befehl der Administratoren mit eigener Liste an).
+  (OPEN 40). Die Listen gelten nach Entscheid des Orchestrators, 01.12.2026: Ebene
+  `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)` (SYSTEM und Administratoren voll, Nutzer lesen und ausführen,
+  vererbt); `lauf\` `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x100020;;;BU)` (Nutzer nur durchqueren, nicht vererbt, damit keine
+  Person die Ordner der anderen auflistet; den Ordner einer Person legt der Befehl der Administratoren mit eigener Liste an). Das ist
+  die Form, die Windows nach der Installation zeigt (gemessen im Klon, 01.12.2026: `D:P`, ohne das Flag `AI`; Besitzer und Einträge
+  gleich). Kein Verbraucher verlangt `AI`: `winsys` prüft nur den Schutz (`SE_DACL_PROTECTED`). Das Tor vergleicht die Spalte
+  `SDDLText` ohne das Flag `AI` der DACL. alt: Vorschlag „bis der Betreiber sie bestätigt“ mit `O:BAG:SYD:PAI(...)` und denselben
+  Einträgen.
+- **Ebene schon vorhanden: Abbruch der Erstinstallation** (Entscheid des Orchestrators, 01.12.2026). Eine Eigenschaft
+  `EBENE_VORHANDEN` mit `<DirectorySearch Id="EbeneSuche" Path="[CommonAppDataFolder]agent-workbench" Depth="0"
+  AssignToProperty="yes"/>` (Tabellen `AppSearch` und `DrLocator`) und `<Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT
+  EBENE_VORHANDEN" Message="…"/>` (Tabelle `LaunchCondition`). Besteht die Ebene in irgendeiner Form (Ordner, Junction), bricht eine
+  Erstinstallation mit diesem Satz ab: „Der Ordner %ProgramData%\agent-workbench besteht schon. Ein Administrator prueft und entfernt
+  ihn; dann neu installieren.“ Ein Upgrade und jede Handlung an der installierten Fassung gehen weiter. `WIX_UPGRADE_DETECTED` ist die
+  `ActionProperty`, die WiX 5 für `MajorUpgrade` schreibt (gemessen in der Tabelle `Upgrade` der MSI aus Block A). `AppSearch` und
+  `LaunchCondition` sind Standardaktionen; die Regel „keine `CustomAction`, kein `Binary`“ bleibt. Hergeleitet, nicht gemessen: Eine
+  Ebene im Besitz von BA mit geschützter Liste kann BU weder löschen noch umbenennen (Messung im nächsten Klonlauf). Ob die Suche eine
+  Junction auf ein fehlendes Ziel findet, misst derselbe Lauf.
 - **GUIDs aus dem Pfad:** jede GUID ist `uuid5(NAMESPACE_URL, "urn:agent-workbench:msi:<art>:<schlüssel>")`, großgeschrieben in
   geschweiften Klammern. Komponente: `<art>` `komponente`, Schlüssel das Ziel in Kleinschrift (die beiden Ordner unter `%ProgramData%`:
   `programdata:ebene`, `programdata:lauf`); `UpgradeCode`: `upgrade`, `windows-x64` (fest für immer); `ProductCode`: `produkt`, die
@@ -2152,19 +2303,25 @@ oder eine mit anderer sha256 ergibt `wxs_baum`, eine andere Plattform oder Versi
 
 **Das Tabellentor.** `rust/paket/windows-x64/msi-tabellen.ps1` liest die fertige MSI im Klon über `WindowsInstaller.Installer` und schreibt
 die Tabellen `File`, `Component`, `Directory`, `ModuleSignature`, `Binary`, `CustomAction`, `CreateFolder`, `MsiLockPermissionsEx`,
-`Property`, `Media` und `ServiceInstall` als Text: erste Zeile `#msi-tabellen 1`, je Tabelle `#tabelle<TAB><name><TAB><spalten…>` mit
-einer Zeile je Datensatz oder `#fehlt<TAB><name>`, letzte Zeile `#ende`; UTF-8 ohne BOM, LF; Exit 3 bei einem Wert mit TAB, CR oder LF,
-5 bei einer unlesbaren MSI. `bau.py msi-tor` prüft diesen Text gegen den gestuften Baum; jeder Befund ist rot:
+`Property`, `Media`, `ServiceInstall`, `AppSearch`, `DrLocator`, `LaunchCondition` und `Upgrade` als Text: erste Zeile `#msi-tabellen 1`,
+je Tabelle `#tabelle<TAB><name><TAB><spalten…>` mit einer Zeile je Datensatz oder `#fehlt<TAB><name>`, letzte Zeile `#ende`; UTF-8 ohne
+BOM, LF; Exit 3 bei einem Wert mit TAB, CR oder LF, 5 bei einer unlesbaren MSI. Scheitert die Abfrage einer Tabelle, nennt das Skript
+vor Exit 5 ihre Spalten aus `_Columns` in einer Zeile, ohne Werte. Die Spalte der Liste heißt `SDDLText` (Schema des Windows Installer;
+gemessen in `_Columns` der MSI aus Block A); alt: `SDDL`, daran scheiterte `OpenView` mit `"OpenView,Sql"`. `bau.py msi-tor` prüft diesen
+Text gegen den gestuften Baum; jeder Befund ist rot:
 
 | Code | Verletzung |
 |---|---|
-| `msi_form` | Kopf, Ende oder Spaltenzahl falsch, oder eine der Tabellen `File`, `Component`, `Directory`, `ModuleSignature`, `Property`, `CreateFolder`, `MsiLockPermissionsEx` fehlt |
+| `msi_form` | Kopf, Ende oder Spaltenzahl falsch, oder eine der Tabellen `File`, `Component`, `Directory`, `ModuleSignature`, `Property`, `CreateFolder`, `MsiLockPermissionsEx`, `AppSearch`, `DrLocator`, `LaunchCondition`, `Upgrade` fehlt (alt: ohne die letzten vier) |
 | `msi_modul` | `ModuleSignature` hat nicht genau eine Zeile `Microsoft_VC143_CRT_x64.<GUID>` (Schreibung egal) mit der Fassung `14.44`, oder die Paketfassung in `merge-module.txt` beginnt nicht mit `14.44.` |
 | `msi_modul_dateien` | eine der zehn DLLs des Merge Modules (`CRT_MSM_DLL`) fehlt als amd64-Zeile des Moduls oder hat nicht die Fassung `14.44.35211.0`, oder eine Zeile des Moduls ist keine dieser DLLs |
 | `msi_datei_fehlt`, `msi_datei_fremd`, `msi_datei_doppelt` | die eigenen Dateien unter `ProgramFiles64Folder\agent-workbench\` sind nicht genau die des Manifests und `manifest.json`, je einmal |
 | `msi_manifest_nicht_letzt` | `manifest.json` hat nicht die größte Sequenz |
 | `msi_wix_binary`, `msi_wix_datei` | eine Zeile in `Binary` (Z12; die eigenen Custom Actions kommen mit B3/B4 und mit ihnen eine Liste erlaubter Namen) oder eine Datei aus WiX im Produktordner |
-| `msi_lauf` | die Ebene oder `lauf\` fehlt, hat nicht genau ein `CreateFolder` und genau die Liste oben, oder eine Datei liegt unter `%ProgramData%` |
+| `msi_lauf` | die Ebene oder `lauf\` fehlt, hat nicht genau ein `CreateFolder` und genau eine Zeile in `MsiLockPermissionsEx` mit der Liste oben (`SDDLText`; nur das Flag `AI` der DACL zählt nicht), oder eine Datei liegt unter `%ProgramData%` |
+| `msi_ebene_suche` | `AppSearch` hat außer den Zeilen des Merge Modules nicht genau die Zeile `EBENE_VORHANDEN`/`EbeneSuche`, oder `DrLocator` hat nicht genau eine Zeile `EbeneSuche` ohne `Parent` mit dem Pfad `[CommonAppDataFolder]agent-workbench` und der Tiefe 0 (oder leer) |
+| `msi_ebene_bedingung` | `Upgrade` hat keine Zeile mit dem festen `UpgradeCode` und `WIX_UPGRADE_DETECTED`, oder `LaunchCondition` hat nicht die Bedingung und den Satz oben |
+| `msi_custom_action`, `msi_dienst` | eine Zeile in `CustomAction` außer der des Merge Modules mit Typ 51, oder eine Zeile in `ServiceInstall` (B3) |
 | `msi_version` | `ProductVersion` ist nicht die Version des Baus (oder sie mit `.0`), oder `UpgradeCode` ist nicht der feste |
 
 Gemessen am Merge Module selbst (seine Tabellen ohne Windows gelesen, 01.12.2026): `ModuleSignature` `Microsoft_VC143_CRT_X64.DFEFC2FE_EEE6_424C_841B_D4E66F0C84A3`,
@@ -2175,7 +2332,9 @@ die WiX aus der Quelldatei schreibt, mit den gemessenen Zeilen des Moduls). Ob W
 **Offen für B3 und B4 (Dienste und Custom Actions):** `ServiceInstall` und `ServiceControl` für `wb-halter` und `wb-plattform` unter
 ihren virtuellen Konten (Kern von WiX, ohne Erweiterung); die Custom Action `wb-plattform.exe --einrichten` als SYSTEM (eine eigene
 EXE aus dem Produktordner, Typ 18 mit `Impersonate="no"`, damit keine Bibliothek in `Binary` liegt); die Schlüssel `LocalDumps` aus
-`localdumps.txt` (`RegistryValue`); der Vorstart (A126) und `wb pruefen` als letzte Handlung; die SDDL von `admin\` und `halter\`; das
+`localdumps.txt` (`RegistryValue`); der Vorstart (A126) und `wb pruefen` als letzte Handlung; das Rennen zwischen `AppSearch` und
+`CreateFolder` (bis B3 kann die Ebene zwischen Suche und Anlegen entstehen; B3 legt die Ebene per Custom Action mit Deskriptor an, und
+`ERROR_ALREADY_EXISTS` bei einer Erstinstallation heißt Abbruch); die SDDL von `admin\` und `halter\`; das
 Verhalten von `msiexec /x` und `PURGE=1` (Entscheid des Orchestrators, 01.12.2026, Punkt 5); die Liste erlaubter Namen in `Binary`, falls
 eine Custom Action doch eine Bibliothek braucht (Z12).
 

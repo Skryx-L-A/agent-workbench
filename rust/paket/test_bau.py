@@ -5026,7 +5026,8 @@ class LieferlisteEcht(unittest.TestCase):
         positiv = self.bau.positiv_zeilen(lesen(os.path.join(self.WINDOWS, "lieferumfang.txt")))
         self.assertIn(("dienst", "lib/wb-halter.exe", "bin:halter:werkbank-halter"), positiv)
         fehlend = sorted(p for p in pflicht if p not in {z for _, z, _ in positiv})
-        self.assertEqual(fehlend, ["bin/wb.exe"], "of the mandatory files only bin/wb.exe has no line yet (no crate has a program wb)")
+        self.assertEqual(fehlend, [], "every mandatory file has a line (bin/wb.exe since the program wb of werkbank-pruefen)")
+        self.assertIn(("programm", "bin/wb.exe", "bin:werkbank-pruefen:wb"), positiv)
 
     def test_the_real_exclusion_list_is_read_by_the_reference(self):
         referenz = modul_laden("referenz_ausschluss", os.path.join(RUST, "spec", "paket", "referenz.py"))
@@ -5316,10 +5317,14 @@ SPALTEN_MSI = {
     "Binary": ("Name",),
     "CustomAction": ("Action", "Type", "Source", "Target"),
     "CreateFolder": ("Directory_", "Component_"),
-    "MsiLockPermissionsEx": ("MsiLockPermissionsEx", "LockObject", "Table", "SDDL", "Condition"),
+    "MsiLockPermissionsEx": ("MsiLockPermissionsEx", "LockObject", "Table", "SDDLText", "Condition"),
     "Property": ("Property", "Value"),
     "Media": ("DiskId", "LastSequence", "Cabinet"),
     "ServiceInstall": ("ServiceInstall", "Name"),
+    "AppSearch": ("Property", "Signature_"),
+    "DrLocator": ("Signature_", "Parent", "Path", "Depth"),
+    "LaunchCondition": ("Condition", "Description"),
+    "Upgrade": ("UpgradeCode", "VersionMin", "VersionMax", "Attributes", "ActionProperty"),
 }
 MSI_ZIELE = ("bin/wb-plattform.exe", "bin/wb-dienst.exe", "lib/wb-halter.exe", "bin/wb.exe", "lizenzen/sbom.cdx.json",
              "lizenzen/microsoft/hinweis.txt")
@@ -5365,8 +5370,20 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0"):
         t["Component"].append({"Component": k, "ComponentId": bau.msi_guid("komponente", "programdata:" + schluessel), "Directory_": d,
                                "Attributes": "256", "Condition": "", "KeyPath": ""})
         t["CreateFolder"].append({"Directory_": d, "Component_": k})
-        t["MsiLockPermissionsEx"].append({"MsiLockPermissionsEx": "L" + d, "LockObject": d, "Table": "CreateFolder", "SDDL": sddl,
+        t["MsiLockPermissionsEx"].append({"MsiLockPermissionsEx": "L" + d, "LockObject": d, "Table": "CreateFolder", "SDDLText": sddl,
                                           "Condition": ""})
+    # measured rows of the MSI of block A: the merge module brings an AppSearch row and its type-51 action, MajorUpgrade the rows of
+    # Upgrade and the downgrade condition
+    upgrade = bau.msi_guid("upgrade", "windows-x64")
+    t["AppSearch"] += [{"Property": f"ARM64CHECK.{MSM_GUID}", "Signature_": f"Arm64_Reg_Check.{MSM_GUID}"},
+                       {"Property": bau.EBENE_EIGENSCHAFT, "Signature_": bau.EBENE_SUCHE}]
+    t["DrLocator"].append({"Signature_": bau.EBENE_SUCHE, "Parent": "", "Path": bau.EBENE_SUCHPFAD, "Depth": "0"})
+    t["LaunchCondition"] += [{"Condition": "NOT WIX_DOWNGRADE_DETECTED", "Description": "A newer version of agent-workbench is installed."},
+                             {"Condition": bau.EBENE_BEDINGUNG, "Description": bau.EBENE_MELDUNG}]
+    t["Upgrade"] += [{"UpgradeCode": upgrade, "VersionMin": "", "VersionMax": version, "Attributes": "1", "ActionProperty": "WIX_UPGRADE_DETECTED"},
+                     {"UpgradeCode": upgrade, "VersionMin": version, "VersionMax": "", "Attributes": "2", "ActionProperty": "WIX_DOWNGRADE_DETECTED"}]
+    t["CustomAction"].append({"Action": f"System64Folder.{MSM_GUID}", "Type": "51", "Source": f"System64Folder.{MSM_GUID}",
+                              "Target": "[System64Folder]"})
     t["Property"] += [{"Property": "ProductVersion", "Value": version}, {"Property": "UpgradeCode", "Value": bau.msi_guid("upgrade", "windows-x64")}]
     t["Media"] += [{"DiskId": "1", "LastSequence": str(seq - 1), "Cabinet": "#programme.cab"}, {"DiskId": "2", "LastSequence": str(seq), "Cabinet": "#manifest.cab"}]
     return t
@@ -5468,8 +5485,39 @@ class MsiBau(unittest.TestCase):
         self.assertEqual(len(lauf), 1)
         self.assertEqual([p.get("Sddl") for p in lauf[0].iter(ns + "PermissionEx")], [self.bau.LAUF_SDDL])
         self.assertEqual([p.get("Sddl") for p in daten[0].iter(ns + "PermissionEx")], [self.bau.EBENE_SDDL, self.bau.LAUF_SDDL])
-        self.assertTrue(self.bau.LAUF_SDDL.startswith("O:BAG:SYD:P"))
+        self.assertTrue(self.bau.LAUF_SDDL.startswith("O:BAG:SYD:P("))
+        self.assertTrue(self.bau.EBENE_SDDL.startswith("O:BAG:SYD:P("))
         self.assertNotIn(";;;WD)", self.bau.LAUF_SDDL + self.bau.EBENE_SDDL)
+
+    def test_sddl_equal_ignores_only_the_flag_ai(self):
+        gleich = self.bau.sddl_gleich
+        soll = self.bau.LAUF_SDDL
+        # measured in the clone: Windows shows D:P, the MSI of block A carries D:PAI; both are the same list
+        self.assertTrue(gleich(soll, soll))
+        self.assertTrue(gleich(soll.replace("D:P(", "D:PAI("), soll))
+        self.assertTrue(gleich(soll, soll.replace("D:P(", "D:PAI(")))
+        for falsch in (soll.replace("D:P(", "D:("), soll.replace("D:P(", "D:AI("), soll.replace("O:BA", "O:SY"),
+                       soll.replace(";;;BU)", ";;;WD)"), soll + "(A;;FA;;;BU)", "", None):
+            with self.subTest(falsch=falsch):
+                self.assertFalse(gleich(falsch, soll))
+
+    def test_wxs_first_installation_stops_on_an_existing_level(self):
+        _, wurzel = self.wxs()
+        ns = "{http://wixtoolset.org/schemas/v4/wxs}"
+        paket = wurzel.find(ns + "Package")
+        eigenschaften = [e for e in paket.findall(ns + "Property") if e.get("Id") == self.bau.EBENE_EIGENSCHAFT]
+        self.assertEqual(len(eigenschaften), 1)
+        suchen = list(eigenschaften[0].iter(ns + "DirectorySearch"))
+        self.assertEqual([(s.get("Id"), s.get("Path"), s.get("Depth"), s.get("AssignToProperty")) for s in suchen],
+                         [(self.bau.EBENE_SUCHE, "[CommonAppDataFolder]agent-workbench", "0", "yes")])
+        start = paket.findall(ns + "Launch")
+        self.assertEqual([(s.get("Condition"), s.get("Message")) for s in start],
+                         [("Installed OR WIX_UPGRADE_DETECTED OR NOT EBENE_VORHANDEN",
+                           "Der Ordner %ProgramData%\\agent-workbench besteht schon. Ein Administrator prueft und entfernt ihn; "
+                           "dann neu installieren.")])
+        # only standard actions: no custom action and no Binary of our own
+        for name in ("CustomAction", "Binary", "ServiceInstall"):
+            self.assertEqual(list(wurzel.iter(ns + name)), [], name)
 
     def test_wxs_guids_are_stable_and_derived_from_the_path(self):
         import uuid
@@ -5616,6 +5664,12 @@ class MsiBau(unittest.TestCase):
         t = msi_tabellen(self.bau)
         t["Property"][0]["Value"] = "0.1.0.0"
         self.assertEqual(self.tor(t), [])
+        # the table of block A carries D:PAI (alt); the gate accepts it as the same list, and a DrLocator without Depth (NULL)
+        t = msi_tabellen(self.bau)
+        for s in t["MsiLockPermissionsEx"]:
+            s["SDDLText"] = s["SDDLText"].replace("D:P(", "D:PAI(")
+        t["DrLocator"][0]["Depth"] = ""
+        self.assertEqual(self.tor(t), [])
 
     def test_tor_red_cases(self):
         def mit(aendern):
@@ -5647,7 +5701,19 @@ class MsiBau(unittest.TestCase):
                                   FileName="wix.exe", Sequence="0"))
 
         def lauf_sddl(t):
-            t["MsiLockPermissionsEx"][1]["SDDL"] = "O:BAG:SYD:(A;OICI;FA;;;WD)"
+            t["MsiLockPermissionsEx"][1]["SDDLText"] = "O:BAG:SYD:(A;OICI;FA;;;WD)"
+
+        def lauf_ungeschuetzt(t):
+            t["MsiLockPermissionsEx"][1]["SDDLText"] = self.bau.LAUF_SDDL.replace("D:P(", "D:AI(")
+
+        def suche_weg(t):
+            t["AppSearch"] = t["AppSearch"][:1]
+
+        def suche_anderer_pfad(t):
+            t["DrLocator"][0]["Path"] = "[ProgramFiles64Folder]agent-workbench"
+
+        def bedingung_ohne_upgrade(t):
+            t["LaunchCondition"][1]["Condition"] = "Installed OR NOT " + self.bau.EBENE_EIGENSCHAFT
 
         def lauf_ohne_ordner(t):
             t["CreateFolder"] = t["CreateFolder"][:1]
@@ -5673,6 +5739,17 @@ class MsiBau(unittest.TestCase):
             "msi_lauf": lauf_sddl,
             "msi_lauf ": lauf_ohne_ordner,
             "msi_lauf  ": datei_unter_programdata,
+            "msi_lauf   ": lauf_ungeschuetzt,
+            "msi_ebene_suche": suche_weg,
+            "msi_ebene_suche ": suche_anderer_pfad,
+            "msi_ebene_suche  ": lambda t: t.__setitem__("DrLocator", t["DrLocator"] * 2),
+            "msi_ebene_bedingung": bedingung_ohne_upgrade,
+            "msi_ebene_bedingung ": lambda t: t["Upgrade"].pop(0),
+            "msi_ebene_bedingung  ": lambda t: t["LaunchCondition"][1].__setitem__("Description", "x"),
+            "msi_custom_action": lambda t: t["CustomAction"].append({"Action": "Eigen", "Type": "1", "Source": "x", "Target": "y"}),
+            "msi_custom_action ": lambda t: t["CustomAction"][0].__setitem__("Type", "34"),
+            "msi_dienst": lambda t: t.__setitem__("ServiceInstall", [{"ServiceInstall": "wb", "Name": "wb-halter"}]),
+            "msi_form ": lambda t: t.pop("LaunchCondition"),
             "msi_version": lambda t: t["Property"][0].__setitem__("Value", "0.2.0"),
             "msi_version ": lambda t: t["Property"][1].__setitem__("Value", "{00000000-0000-0000-0000-000000000000}"),
             "msi_form": lambda t: t.pop("CreateFolder"),
@@ -5754,6 +5831,10 @@ class MsiBau(unittest.TestCase):
             self.assertEqual(re.findall(r"'([A-Za-z_]+)'", zeile[0].split("=", 1)[1]), list(spalten), tabelle)
         for t in self.bau.MSI_PFLICHT_TABELLEN:
             self.assertIn(t, SPALTEN_MSI)
+        # after a failed OpenView the script names the columns of the table from _Columns in one line, without values
+        self.assertIn("FROM `_Columns` WHERE `Table` = ", text)
+        fang = text[text.index("nicht lesbar: $($_.Exception.Message)\")"):]
+        self.assertIn("Spalten von $tabelle laut _Columns: $(Get-Spaltennamen $datenbank $tabelle)", fang.split("exit 5")[0])
         namen = set(re.findall(r"\$([A-Za-z_][A-Za-z0-9_]*)", text)) - {"true", "false", "null", "_", "ErrorActionPreference"}
         klein = [n.lower() for n in namen]
         self.assertEqual(sorted(n for n in namen if klein.count(n.lower()) > 1), [], "variable names that differ only in case")

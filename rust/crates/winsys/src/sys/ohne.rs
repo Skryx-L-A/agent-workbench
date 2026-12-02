@@ -31,6 +31,26 @@ pub(crate) fn eltern_oeffnen(_pfad: &Path) -> Result<File, Fehler> {
     Err(Fehler::System)
 }
 
+pub(crate) fn verwaltet_anlegen_mit_leser(
+    _pfad: &Path,
+    _art: Art,
+    _leser: &Sid,
+) -> Result<File, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn erhoeht() -> Result<bool, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn konto_person(_konto: &str) -> Result<Sid, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn sid_person(_sid: &Sid) -> Result<(), Fehler> {
+    Err(Fehler::System)
+}
+
 pub(crate) fn programmdaten() -> Result<std::path::PathBuf, Fehler> {
     Err(Fehler::System)
 }

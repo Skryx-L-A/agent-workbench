@@ -43,10 +43,10 @@ use windows_sys::Win32::Security::Isolation::{
 };
 use windows_sys::Win32::Security::{
     DACL_SECURITY_INFORMATION, FreeSid, GetLengthSid, GetSecurityDescriptorLength,
-    GetTokenInformation, IsValidSid, LookupAccountNameW, OWNER_SECURITY_INFORMATION,
-    PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES,
-    SID_NAME_USE, SetKernelObjectSecurity, SetUserObjectSecurity, TOKEN_QUERY, TokenUser,
-    UNPROTECTED_DACL_SECURITY_INFORMATION,
+    GetTokenInformation, IsValidSid, LookupAccountNameW, LookupAccountSidW,
+    OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+    SECURITY_ATTRIBUTES, SID_NAME_USE, SetKernelObjectSecurity, SetUserObjectSecurity, SidTypeUser,
+    TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation, TokenUser, UNPROTECTED_DACL_SECURITY_INFORMATION,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     CREATE_NEW, CreateDirectoryW, CreateFileW, DELETE, FILE_ATTRIBUTE_NORMAL,
@@ -97,7 +97,7 @@ use crate::freigabe::{self, Freigabe};
 use crate::kernabbild::{self, Kernabbildfehler};
 use crate::liste::{self, Art, Sicherheit};
 use crate::{Fehler, Sid};
-use crate::{fremd, job, leser, name, pfad, sperre, zeile, zeit};
+use crate::{fremd, job, leser, name, pfad, sperre, verwaltet, zeile, zeit};
 
 // ---- Handles, errors, text ----------------------------------------------------------------------------------------------
 
@@ -184,11 +184,38 @@ pub(crate) fn eigene_sid() -> Result<Sid, Fehler> {
     SID.get_or_init(sid_lesen).clone()
 }
 
-fn sid_lesen() -> Result<Sid, Fehler> {
+/// The token of this process, opened to query it.
+fn eigenes_token() -> Result<OwnedHandle, Fehler> {
     let mut token: HANDLE = ptr::null_mut();
     // SAFETY: the pseudo handle of this process; `token` receives a new handle that goes into an OwnedHandle at once.
     let ok = unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token) } != 0;
-    let token = if ok { besitzen(token) } else { None }.ok_or_else(letzter)?;
+    let token = if ok { besitzen(token) } else { None };
+    token.ok_or_else(letzter)
+}
+
+pub(crate) fn erhoeht() -> Result<bool, Fehler> {
+    let token = eigenes_token()?;
+    let mut info = TOKEN_ELEVATION { TokenIsElevated: 0 };
+    let mut laenge = 0_u32;
+    // SAFETY: valid token with TOKEN_QUERY; `info` has the layout of TOKEN_ELEVATION, its size is passed, and it lives for the
+    // call, as does `laenge`.
+    let ok = unsafe {
+        GetTokenInformation(
+            token.as_raw_handle().cast(),
+            TokenElevation,
+            (&raw mut info).cast(),
+            u32::try_from(size_of::<TOKEN_ELEVATION>()).unwrap_or(0),
+            &raw mut laenge,
+        )
+    } != 0;
+    if !ok {
+        return Err(letzter());
+    }
+    Ok(info.TokenIsElevated != 0)
+}
+
+fn sid_lesen() -> Result<Sid, Fehler> {
+    let token = eigenes_token()?;
     // 1024 bytes, aligned to 8: room for TOKEN_USER (a pointer and a DWORD) and the largest SID (68 bytes).
     let mut puffer = vec![0_u64; 128];
     let groesse = u32::try_from(puffer.len() * 8).unwrap_or(0);
@@ -435,6 +462,29 @@ pub(crate) fn verwaltet_oeffnen(pfad: &Path, art: Art, leser: &Sid) -> Result<Fi
 
 pub(crate) fn eltern_oeffnen(pfad: &Path) -> Result<File, Fehler> {
     verwaltet_mit(pfad, Art::Ordner, liste::eltern_pruefen)
+}
+
+pub(crate) fn verwaltet_anlegen_mit_leser(
+    pfad: &Path,
+    art: Art,
+    leser: &Sid,
+) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    verwaltet::leser_pruefen(leser)?;
+    let oben = pfad.parent().ok_or(Fehler::Form)?;
+    // held until the return: the checked parent cannot be renamed or deleted while the entry is made and checked
+    let _eltern = eltern_oeffnen(oben)?;
+    let datei = neu_mit_beschreibung(pfad, art, &verwaltet::beschreibung(leser, art))?;
+    let geprueft = art_lesen(&datei)
+        .and_then(|(attribute, platte)| liste::art_pruefen(attribute, platte, art))
+        .and_then(|()| nicht_umgelenkt(pfad, &datei))
+        .and_then(|()| sicherheit(roh(&datei), SE_FILE_OBJECT))
+        .and_then(|s| verwaltet::genau(&s, leser, art));
+    if let Err(e) = geprueft {
+        loeschen(&datei);
+        return Err(e);
+    }
+    Ok(datei)
 }
 
 // `KF_FLAG_DEFAULT` is the 0 passed below.
@@ -934,6 +984,51 @@ fn sid_kopie(sid: PSID) -> Option<Sid> {
 }
 
 pub(crate) fn konto_sid(konto: &str) -> Result<Sid, Fehler> {
+    konto_nachschlagen(konto).map(|(sid, _)| sid)
+}
+
+// The kind of a user of the pure judgement is the kind of the system.
+const _: () = assert!(verwaltet::SID_TYPE_USER == SidTypeUser);
+
+pub(crate) fn konto_person(konto: &str) -> Result<Sid, Fehler> {
+    let (sid, art) = konto_nachschlagen(konto)?;
+    verwaltet::person(art, sid)
+}
+
+pub(crate) fn sid_person(sid: &Sid) -> Result<(), Fehler> {
+    let art = sid_art(sid)?;
+    verwaltet::person(art, sid.clone()).map(drop)
+}
+
+/// The kind the system names for the SID `sid` (`LookupAccountSidW`). Name and domain are read into buffers and dropped: only
+/// the kind is used.
+fn sid_art(sid: &Sid) -> Result<SID_NAME_USE, Fehler> {
+    // The SID in DWORD-aligned memory, as the system reads it.
+    let mut roh_sid = ausgerichtet(sid.bytes());
+    // `UNLEN` is 256 and a domain name is shorter; a longer answer fails with 122 (`ERROR_INSUFFICIENT_BUFFER`), fail closed.
+    let mut name = vec![0_u16; 512];
+    let mut name_laenge = u32::try_from(name.len()).unwrap_or(0);
+    let mut domaene = vec![0_u16; 512];
+    let mut domaene_laenge = u32::try_from(domaene.len()).unwrap_or(0);
+    let mut art: SID_NAME_USE = 0;
+    // SAFETY: `roh_sid` holds the bytes of a SID of this crate (its form checked when it was made), aligned to 4, and lives for the
+    // call; `name` and `domaene` are as long as their lengths say and live for the call, as do the out values.
+    let ok = unsafe {
+        LookupAccountSidW(
+            ptr::null(),
+            roh_sid.as_mut_ptr().cast(),
+            name.as_mut_ptr(),
+            &raw mut name_laenge,
+            domaene.as_mut_ptr(),
+            &raw mut domaene_laenge,
+            &raw mut art,
+        )
+    } != 0;
+    if ok { Ok(art) } else { Err(letzter()) }
+}
+
+/// The SID of the account `konto` and the kind the system names (`LookupAccountNameW`).
+fn konto_nachschlagen(konto: &str) -> Result<(Sid, SID_NAME_USE), Fehler> {
     if konto.is_empty() {
         return Err(Fehler::Form);
     }
@@ -963,7 +1058,8 @@ pub(crate) fn konto_sid(konto: &str) -> Result<Sid, Fehler> {
     // The documentation promises nothing about `laenge` after a success (measured in the VM: it stays the size of the buffer),
     // so the length comes from the head of the SID itself.
     let bytes: Vec<u8> = sid.iter().flat_map(|w| w.to_ne_bytes()).collect();
-    Sid::am_anfang(&bytes).ok_or(Fehler::Form)
+    let sid = Sid::am_anfang(&bytes).ok_or(Fehler::Form)?;
+    Ok((sid, art))
 }
 
 // ---- Control pipe ---------------------------------------------------------------------------------------------------------------
@@ -2273,6 +2369,108 @@ mod tests {
         );
         let _ = std::fs::remove_dir(&link);
         let _ = std::fs::remove_dir_all(&o);
+    }
+
+    /// `erhoeht` reads the token. Elevated: a managed folder and a file in it are made below `%ProgramData%` for the own user as
+    /// reader, and `verwaltet_oeffnen` takes both at once (the folder while its handle is held); a second creation is `Besteht`;
+    /// another reader is refused. Not elevated: the creation ends with `Os` (the system refuses the owner) and leaves nothing.
+    /// Both: a parent that is an own folder of the person fails the check of the parent, and nothing is made.
+    #[test]
+    #[allow(clippy::print_stderr)]
+    fn verwaltet_anlegen_und_sofort_oeffnen() {
+        static N: AtomicU32 = AtomicU32::new(0);
+        let hoch = erhoeht().expect("token");
+        eprintln!("winsys: GEMESSEN erhoeht={hoch}");
+        let leser = eigene_sid().expect("own SID");
+        let fremd_eltern = ordner();
+        let darunter = fremd_eltern.join("lauf");
+        assert_eq!(
+            verwaltet_anlegen_mit_leser(&darunter, Art::Ordner, &leser).err(),
+            Some(Fehler::Fremd)
+        );
+        assert!(!darunter.exists());
+        let _ = std::fs::remove_dir_all(&fremd_eltern);
+        let o = programmdaten().expect("ProgramData").join(format!(
+            "winsys-verwaltet-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        if !hoch {
+            let e = verwaltet_anlegen_mit_leser(&o, Art::Ordner, &leser).err();
+            eprintln!("winsys: GEMESSEN ohne Erhoehung {e:?}");
+            assert!(matches!(e, Some(Fehler::Os(_))), "{e:?}");
+            assert!(!o.exists(), "nothing is left");
+            return;
+        }
+        let griff = verwaltet_anlegen_mit_leser(&o, Art::Ordner, &leser).expect("managed folder");
+        assert!(verwaltet_oeffnen(&o, Art::Ordner, &leser).is_ok());
+        assert_eq!(
+            verwaltet_anlegen_mit_leser(&o, Art::Ordner, &leser).err(),
+            Some(Fehler::Besteht)
+        );
+        let d = o.join("lauf.json");
+        {
+            let mut f = verwaltet_anlegen_mit_leser(&d, Art::Datei, &leser).expect("managed file");
+            std::io::Write::write_all(&mut f, b"{}").expect("write");
+        }
+        let f = verwaltet_oeffnen(&d, Art::Datei, &leser).expect("managed file passes");
+        assert_eq!(std::io::read_to_string(&f).expect("read"), "{}");
+        drop(f);
+        assert_eq!(
+            verwaltet_anlegen_mit_leser(&d, Art::Datei, &leser).err(),
+            Some(Fehler::Besteht)
+        );
+        let anderer = Sid::aus_text("S-1-5-21-1-2-3-1002").expect("form");
+        assert_eq!(
+            verwaltet_oeffnen(&o, Art::Ordner, &anderer).err(),
+            Some(Fehler::Offen)
+        );
+        assert_eq!(
+            verwaltet_oeffnen(&d, Art::Ordner, &leser).err(),
+            Some(Fehler::Art)
+        );
+        drop(griff);
+        std::fs::remove_file(&d).expect("remove file");
+        std::fs::remove_dir(&o).expect("remove folder");
+    }
+
+    /// `konto_person` takes the own account and refuses `SYSTEM`, the domain `BUILTIN` and a group (the names of the groups in
+    /// English or German, whichever the machine knows); `konto_sid` still takes each of them.
+    #[test]
+    fn konto_person_nur_fuer_nutzer() {
+        let name = std::env::var("USERNAME").expect("USERNAME");
+        assert_eq!(konto_person(&name), eigene_sid());
+        assert_eq!(konto_person(""), Err(Fehler::Form));
+        let mut abgelehnt = 0;
+        for k in [
+            "SYSTEM",
+            "BUILTIN",
+            "Administrators",
+            "Administratoren",
+            "Users",
+            "Benutzer",
+        ] {
+            if konto_sid(k).is_ok() {
+                assert_eq!(konto_person(k), Err(Fehler::Form), "{k}");
+                abgelehnt += 1;
+            }
+        }
+        assert!(abgelehnt >= 4, "SYSTEM, BUILTIN and two groups");
+    }
+
+    /// `sid_person` takes the own SID and refuses `SYSTEM` and the administrators (`S-1-5-32-544`, an alias); a SID of a domain
+    /// that does not exist cannot be resolved and is an error of the system, not a judgement.
+    #[test]
+    fn sid_person_nur_fuer_nutzer() {
+        assert_eq!(sid_person(&eigene_sid().expect("own SID")), Ok(()));
+        assert_eq!(sid_person(&Sid::system()), Err(Fehler::Form));
+        assert_eq!(sid_person(&Sid::administratoren()), Err(Fehler::Form));
+        let fremd = Sid::aus_text("S-1-5-21-1-2-3-1001").expect("sid");
+        assert!(
+            matches!(sid_person(&fremd), Err(Fehler::Os(_))),
+            "{:?}",
+            sid_person(&fremd)
+        );
     }
 
     /// The owner of the file at `pfad`, read from a handle that follows no link.

@@ -13,9 +13,11 @@
 # The exclusion list of this package is rust/paket/windows-x64/ausschluss.txt; `python3 -I rust/paket/bau.py lieferliste --rust rust`
 # checks both lists and the LocalDumps list (gate `paket`).
 #
-# Question 1, mandatory file `bin/wb.exe` (kind programm, contract part B, "Pflichtdateien"): no crate has a program `wb`. The contract
-# names `wb pruefen` (last step of the MSI) and `wb lizenzen` (bill of materials). Which crate holds it? Until a crate with the program
-# `wb` exists there is no line for it, and a package built from this list does not pass the check of the mandatory files.
+# Question 1 (answered, decision of the orchestrator, 01.12.2026; contract, section "Das Programm wb unter Windows"): the mandatory file
+# `bin/wb.exe` (kind programm, contract part B, "Pflichtdateien") is the program `wb` of the crate werkbank-pruefen; its line is below.
+# It holds `wb pruefen` (last step of the MSI), `wb lizenzen` (bill of materials) and `wb laufordner anlegen`. alt: "no crate has a
+# program `wb`. [...] Which crate holds it? Until a crate with the program `wb` exists there is no line for it, and a package built from
+# this list does not pass the check of the mandatory files."
 #
 # Question 2 (answered, decision of the orchestrator, 01.12.2026, addendum W10): the program of the holder stands in `lib/`, not in `bin/`
 # (the person never starts it, the service manager does); the mandatory file of the manifest is `lib/wb-halter.exe` (alt: `bin/wb-halter.exe`).
@@ -36,7 +38,7 @@
 #   lauf (lauf-attrappe), einschluss (einschluss-attrappe)
 #                                           stand-ins of the test builds (features pruefbau, attrappe); never in a package.
 #   werkbank-pruefen                        reads the state of a Linux machine; under Windows it ends with 2. The check under Windows is
-#                                           `wb pruefen` (question 1).
+#                                           `wb pruefen`, the program `wb` of the same crate, which has its line below (question 1).
 #   stelle (werkbank-stelle)                the shell of the decision point is not built for Windows ("plattform_gesperrt", exit 78).
 #   vorgabe-helfer (werkbank-vorgabe)       the write helper of the company default under a system user of Linux; Linux only.
 #   plattform-helfer                        a library without a program (the check of the line of the admin helper). No listed program
@@ -66,6 +68,7 @@ programm bin/such-mcp.exe bin:such-mcp:such-mcp
 programm bin/rangkern.exe bin:rangkern:rangkern
 programm bin/kette.exe bin:formate:kette
 programm bin/werkbank-anmelden.exe bin:anmelden:werkbank-anmelden
+programm bin/wb.exe bin:werkbank-pruefen:wb
 daten lizenzen/sbom.cdx.json erzeugt:sbom
 # The note on the C runtime of Microsoft that the MSI brings as the merge module of rust/paket/windows-x64/merge-module.txt (contract
 # rust/spec/paket, part B, "C-Laufzeit dynamisch mit Merge Module"): origin, sha256, the conditions of distribution and the checked texts.

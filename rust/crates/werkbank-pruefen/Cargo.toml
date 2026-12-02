@@ -13,6 +13,12 @@ path = "src/lib.rs"
 name = "werkbank-pruefen"
 path = "src/main.rs"
 
+# The program `wb` of the Windows package (`bin/wb.exe`; contract rust/spec/paket, section "Das Programm wb unter Windows";
+# decision of the orchestrator, 01.12.2026). On other systems it ends with 2.
+[[bin]]
+name = "wb"
+path = "src/bin/wb.rs"
+
 [features]
 # Test build only, never in the delivered build (the package builds without it): the seam `WB_PRUEFEN_LAGE` of `main`,
 # valid there only with `WB_TESTUMGEBUNG=1`. Without the feature the program never reads it.
@@ -27,6 +33,9 @@ formate = { path = "../formate" }
 einschluss = { path = "../einschluss" }
 serde = "1"
 serde_json = "1"
+# winsys (path, workspace crate, built on every system): the SID of an account, the folder %ProgramData% and the form of a
+# Windows path for `wb` (src/wb.rs). Outside Windows its calls fail (fail closed). No new package.
+winsys = { path = "../winsys" }
 
 [lints]
 workspace = true

@@ -1,0 +1,426 @@
+//! `wb pruefen`: the check command of Windows (contract `rust/spec/paket`, sections "Die fünf Prüfungen und ihre Zustände",
+//! "Ausgabe und Codes", "Exitcodes"). Five checks in the order `halter`, `wfp`, `einstellungen`, `vault`, `paketstand`; each
+//! state but `ok` gives one line with its fixed code and sentence. `nicht_pruefbar` is red, never quietly green.
+//!
+//! The package state is judged here on the level of the manifest; the lines per file (`testbau`, `version`, `datei_*`) follow
+//! with the reader of the installed package (contract, OPEN of the section "Das Programm wb unter Windows").
+
+use crate::bewerte::{Ergebnis, STELLE, Strom, kuerzen};
+
+/// The number of checks under Windows.
+pub const PRUEFUNGEN: u32 = 5;
+
+/// The check `halter`: the service `wb-halter`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Halter {
+    /// Registered, under `NT SERVICE\wb-halter`, started.
+    Ok,
+    /// Not registered.
+    Fehlt,
+    /// Another account.
+    Konto,
+    /// Not started.
+    Gestoppt,
+    /// Not checkable.
+    NichtPruefbar,
+}
+
+/// The check `wfp`: the filter service and its filters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wfp {
+    /// Service, group and every pair of blocks in place.
+    Ok,
+    /// The service `wb-plattform` does not run.
+    DienstFehlt,
+    /// The filter group of the workbench is missing.
+    FilterFehlt,
+    /// A container lacks its pair of blocks.
+    SperreFehlt,
+    /// Not checkable.
+    NichtPruefbar,
+}
+
+/// The check `einstellungen`: the settings file after contract 2.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Einstellungen {
+    /// Readable and valid.
+    Ok,
+    /// Missing or not readable.
+    Fehlt,
+    /// Invalid, with the `einst.*` code of `einstellungen::lesen`.
+    Ungueltig(String),
+    /// Not checkable.
+    NichtPruefbar,
+}
+
+/// The check `vault`: the vault folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Vault {
+    /// Exists, is a folder, has the rights it should have.
+    Ok,
+    /// Missing.
+    Fehlt,
+    /// Not a folder.
+    KeinOrdner,
+    /// Wrong rights.
+    Rechte,
+    /// Not checkable.
+    NichtPruefbar,
+}
+
+/// The check `paketstand` on the level of the manifest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Paketstand {
+    /// The manifest is valid.
+    Ok,
+    /// The manifest is missing.
+    ManifestFehlt,
+    /// The manifest is invalid.
+    ManifestUngueltig,
+    /// Not checkable.
+    NichtPruefbar,
+}
+
+/// The state of a Windows machine for the five checks and the two inputs `konten` and `stelle`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WinLage {
+    /// The check `halter`.
+    pub halter: Halter,
+    /// The check `wfp`.
+    pub wfp: Wfp,
+    /// The check `einstellungen`.
+    pub einstellungen: Einstellungen,
+    /// The check `vault`.
+    pub vault: Vault,
+    /// The check `paketstand`.
+    pub paketstand: Paketstand,
+    /// The number of human local accounts (at least 1).
+    pub konten: u32,
+    /// Whether the decision point of the machine is set up.
+    pub stelle: bool,
+}
+
+impl WinLage {
+    /// The state while nothing can be read: every check `nicht_pruefbar`, one account, no decision point.
+    #[must_use]
+    pub fn nicht_pruefbar() -> Self {
+        WinLage {
+            halter: Halter::NichtPruefbar,
+            wfp: Wfp::NichtPruefbar,
+            einstellungen: Einstellungen::NichtPruefbar,
+            vault: Vault::NichtPruefbar,
+            paketstand: Paketstand::NichtPruefbar,
+            konten: 1,
+            stelle: false,
+        }
+    }
+}
+
+/// Whether `code` has the form of a code of the settings: `einst.` and 1 to 48 characters of `[a-z0-9_]`.
+fn einst_code(code: &str) -> bool {
+    code.strip_prefix("einst.").is_some_and(|r| {
+        !r.is_empty()
+            && r.len() <= 48
+            && r.chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+    })
+}
+
+const EINST_NICHT_PRUEFBAR: &str =
+    "pruef.einstellungen_nicht_pruefbar: Die Einstellungsdatei war nicht pruefbar.";
+
+/// The findings of `lage`, one line each, in the order of the contract.
+#[must_use]
+pub fn befunde(lage: &WinLage) -> Vec<String> {
+    let mut b: Vec<String> = Vec::new();
+    let halter = match lage.halter {
+        Halter::Ok => None,
+        Halter::Fehlt => Some("pruef.halter_fehlt: Der Dienst wb-halter ist nicht eingetragen."),
+        Halter::Konto => Some(
+            "pruef.halter_konto: Der Dienst wb-halter laeuft nicht unter dem Konto NT SERVICE\\wb-halter.",
+        ),
+        Halter::Gestoppt => {
+            Some("pruef.halter_gestoppt: Der Dienst wb-halter ist nicht gestartet.")
+        }
+        Halter::NichtPruefbar => {
+            Some("pruef.halter_nicht_pruefbar: Der Dienst wb-halter war nicht pruefbar.")
+        }
+    };
+    let wfp = match lage.wfp {
+        Wfp::Ok => None,
+        Wfp::DienstFehlt => {
+            Some("pruef.wfp_dienst_fehlt: Der Filterdienst wb-plattform laeuft nicht.")
+        }
+        Wfp::FilterFehlt => Some(
+            "pruef.wfp_filter_fehlt: Die Filtergruppe der Werkbank fehlt in der Filterplattform.",
+        ),
+        Wfp::SperreFehlt => Some(
+            "pruef.wfp_sperre_fehlt: Fuer einen Agentencontainer fehlt die Sperre fuer 127.0.0.0/8 und ::1.",
+        ),
+        Wfp::NichtPruefbar => {
+            Some("pruef.wfp_nicht_pruefbar: Die Filter der Werkbank waren nicht pruefbar.")
+        }
+    };
+    b.extend(halter.into_iter().chain(wfp).map(str::to_owned));
+    match &lage.einstellungen {
+        Einstellungen::Ok => {}
+        Einstellungen::Fehlt => b.push(
+            "pruef.einstellungen_fehlt: Die Einstellungsdatei fehlt oder ist nicht lesbar."
+                .to_owned(),
+        ),
+        // A code without its form is no code of the settings: the check was not possible (fail closed).
+        Einstellungen::Ungueltig(code) if einst_code(code) => b.push(format!(
+            "pruef.einstellungen_ungueltig: Die Einstellungsdatei ist ungueltig ({code})."
+        )),
+        Einstellungen::Ungueltig(_) | Einstellungen::NichtPruefbar => {
+            b.push(EINST_NICHT_PRUEFBAR.to_owned());
+        }
+    }
+    let rest = [
+        match lage.vault {
+            Vault::Ok => None,
+            Vault::Fehlt => Some("pruef.vault_fehlt: Der Vault-Ordner fehlt."),
+            Vault::KeinOrdner => Some("pruef.vault_kein_ordner: Der Vault-Pfad ist kein Ordner."),
+            Vault::Rechte => Some("pruef.vault_rechte: Der Vault-Ordner hat falsche Rechte."),
+            Vault::NichtPruefbar => {
+                Some("pruef.vault_nicht_pruefbar: Der Vault-Ordner war nicht pruefbar.")
+            }
+        },
+        match lage.paketstand {
+            Paketstand::Ok => None,
+            Paketstand::ManifestFehlt => {
+                Some("pruef.paketstand_manifest_fehlt: Das Manifest des Pakets fehlt.")
+            }
+            Paketstand::ManifestUngueltig => {
+                Some("pruef.paketstand_manifest_ungueltig: Das Manifest des Pakets ist ungueltig.")
+            }
+            Paketstand::NichtPruefbar => {
+                Some("pruef.paketstand_nicht_pruefbar: Der Paketstand war nicht pruefbar.")
+            }
+        },
+    ];
+    b.extend(rest.into_iter().flatten().map(str::to_owned));
+    b
+}
+
+/// The output of `wb pruefen` for `lage`: rc 1 with `pruef.rot` after any finding; otherwise rc 20 with only the line of the
+/// decision point when it is missing on a machine with at least two accounts; otherwise rc 0 with `pruef.ok`.
+#[must_use]
+pub fn bewerte(lage: &WinLage) -> Ergebnis {
+    let mut zeilen = befunde(lage);
+    let rc = if !zeilen.is_empty() {
+        let n = zeilen.len();
+        zeilen.push(format!("pruef.rot: {n} Befunde."));
+        1
+    } else if !lage.stelle && lage.konten >= 2 {
+        zeilen.push(STELLE.to_owned());
+        20
+    } else {
+        zeilen.push(format!("pruef.ok: Alle {PRUEFUNGEN} Pruefungen bestanden."));
+        0
+    };
+    Ergebnis {
+        rc,
+        strom: Strom::Stdout,
+        zeilen: zeilen.iter().map(|z| kuerzen(z)).collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn gruen() -> WinLage {
+        WinLage {
+            halter: Halter::Ok,
+            wfp: Wfp::Ok,
+            einstellungen: Einstellungen::Ok,
+            vault: Vault::Ok,
+            paketstand: Paketstand::Ok,
+            konten: 1,
+            stelle: true,
+        }
+    }
+
+    #[test]
+    fn green_is_rc_0_with_five_checks() {
+        let e = bewerte(&gruen());
+        assert_eq!(e.rc, 0);
+        assert_eq!(e.strom, Strom::Stdout);
+        assert_eq!(
+            e.zeilen,
+            vec!["pruef.ok: Alle 5 Pruefungen bestanden.".to_owned()]
+        );
+    }
+
+    #[test]
+    fn the_decision_point_gives_20_only_with_two_accounts_and_no_finding() {
+        let mut l = gruen();
+        l.stelle = false;
+        assert_eq!(bewerte(&l).rc, 0, "one account: counter-check 1");
+        l.konten = 2;
+        let e = bewerte(&l);
+        assert_eq!(e.rc, 20);
+        assert_eq!(e.zeilen, vec![STELLE.to_owned()]);
+        l.vault = Vault::Rechte;
+        let e = bewerte(&l);
+        assert_eq!(e.rc, 1, "a finding: counter-check 2");
+        assert!(!e.zeilen.contains(&STELLE.to_owned()));
+    }
+
+    #[test]
+    fn nothing_readable_is_red_in_the_order_of_the_contract() {
+        let e = bewerte(&WinLage::nicht_pruefbar());
+        assert_eq!(e.rc, 1);
+        assert_eq!(
+            e.zeilen,
+            vec![
+                "pruef.halter_nicht_pruefbar: Der Dienst wb-halter war nicht pruefbar.",
+                "pruef.wfp_nicht_pruefbar: Die Filter der Werkbank waren nicht pruefbar.",
+                "pruef.einstellungen_nicht_pruefbar: Die Einstellungsdatei war nicht pruefbar.",
+                "pruef.vault_nicht_pruefbar: Der Vault-Ordner war nicht pruefbar.",
+                "pruef.paketstand_nicht_pruefbar: Der Paketstand war nicht pruefbar.",
+                "pruef.rot: 5 Befunde.",
+            ]
+        );
+    }
+
+    /// Each case is one finding: rc 1, its line with the expected start, then `pruef.rot`.
+    fn je_ein_befund(faelle: Vec<(WinLage, &str)>) {
+        for (l, anfang) in faelle {
+            let e = bewerte(&l);
+            assert_eq!(e.rc, 1, "{anfang}");
+            assert_eq!(e.zeilen.len(), 2, "{anfang}");
+            assert!(e.zeilen[0].starts_with(anfang), "{:?}", e.zeilen);
+            assert_eq!(e.zeilen[1], "pruef.rot: 1 Befunde.");
+            assert!(e.zeilen.iter().all(|z| z.is_ascii() && z.len() <= 200));
+        }
+    }
+
+    #[test]
+    fn every_state_of_holder_filters_and_settings_has_its_code() {
+        je_ein_befund(vec![
+            (
+                WinLage {
+                    halter: Halter::Fehlt,
+                    ..gruen()
+                },
+                "pruef.halter_fehlt: ",
+            ),
+            (
+                WinLage {
+                    halter: Halter::Konto,
+                    ..gruen()
+                },
+                "pruef.halter_konto: ",
+            ),
+            (
+                WinLage {
+                    halter: Halter::Gestoppt,
+                    ..gruen()
+                },
+                "pruef.halter_gestoppt: ",
+            ),
+            (
+                WinLage {
+                    wfp: Wfp::DienstFehlt,
+                    ..gruen()
+                },
+                "pruef.wfp_dienst_fehlt: ",
+            ),
+            (
+                WinLage {
+                    wfp: Wfp::FilterFehlt,
+                    ..gruen()
+                },
+                "pruef.wfp_filter_fehlt: ",
+            ),
+            (
+                WinLage {
+                    wfp: Wfp::SperreFehlt,
+                    ..gruen()
+                },
+                "pruef.wfp_sperre_fehlt: ",
+            ),
+            (
+                WinLage {
+                    einstellungen: Einstellungen::Fehlt,
+                    ..gruen()
+                },
+                "pruef.einstellungen_fehlt: ",
+            ),
+            (
+                WinLage {
+                    einstellungen: Einstellungen::Ungueltig("einst.form".to_owned()),
+                    ..gruen()
+                },
+                "pruef.einstellungen_ungueltig: Die Einstellungsdatei ist ungueltig (einst.form).",
+            ),
+            (
+                WinLage {
+                    einstellungen: Einstellungen::Ungueltig("Pfad C:\\x".to_owned()),
+                    ..gruen()
+                },
+                "pruef.einstellungen_nicht_pruefbar: ",
+            ),
+            (
+                WinLage {
+                    einstellungen: Einstellungen::Ungueltig("einst.".to_owned()),
+                    ..gruen()
+                },
+                "pruef.einstellungen_nicht_pruefbar: ",
+            ),
+        ]);
+    }
+
+    #[test]
+    fn every_state_of_vault_and_package_has_its_code() {
+        je_ein_befund(vec![
+            (
+                WinLage {
+                    vault: Vault::Fehlt,
+                    ..gruen()
+                },
+                "pruef.vault_fehlt: ",
+            ),
+            (
+                WinLage {
+                    vault: Vault::KeinOrdner,
+                    ..gruen()
+                },
+                "pruef.vault_kein_ordner: ",
+            ),
+            (
+                WinLage {
+                    vault: Vault::Rechte,
+                    ..gruen()
+                },
+                "pruef.vault_rechte: ",
+            ),
+            (
+                WinLage {
+                    paketstand: Paketstand::ManifestFehlt,
+                    ..gruen()
+                },
+                "pruef.paketstand_manifest_fehlt: ",
+            ),
+            (
+                WinLage {
+                    paketstand: Paketstand::ManifestUngueltig,
+                    ..gruen()
+                },
+                "pruef.paketstand_manifest_ungueltig: ",
+            ),
+        ]);
+    }
+
+    #[test]
+    fn the_code_of_the_settings_needs_its_form() {
+        assert!(einst_code("einst.schema_fehlt"));
+        assert!(einst_code(&format!("einst.{}", "a".repeat(48))));
+        assert!(!einst_code(&format!("einst.{}", "a".repeat(49))));
+        assert!(!einst_code("einst."));
+        assert!(!einst_code("einst.Gross"));
+        assert!(!einst_code("pruef.x"));
+    }
+}

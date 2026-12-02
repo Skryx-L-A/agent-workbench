@@ -14,3 +14,6 @@ pub mod programmordner;
 // Reads the machine with Unix owners and modes; the rest of the crate is pure and builds everywhere.
 #[cfg(unix)]
 pub mod sammeln;
+// The program `wb` of the Windows package: the call and its subcommands, pure and built everywhere; the machine only
+// through `winsys`.
+pub mod wb;

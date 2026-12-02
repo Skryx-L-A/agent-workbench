@@ -1131,19 +1131,43 @@ WIX_NAME = re.compile(r"^(wix|wixnative|burn|heat|wixstdba|wixiuiba|wixprqba)\.e
 # lower case, so the same path keeps its GUID in every build (rule of the component GUIDs of the Windows Installer).
 GUID_PRAEFIX = "urn:agent-workbench:msi:"
 INSTALLORDNER = "agent-workbench"
-# Protected lists (SDDL) of the two folders below %ProgramData% that the MSI creates (contract, OPEN 40; proposal until confirmed):
-# the level agent-workbench\ belongs to the administrators (full access for SYSTEM and administrators, users read and execute, inherited);
-# lauf\ is protected again: SYSTEM and administrators full access, users only traverse (0x100020: FILE_TRAVERSE and SYNCHRONIZE, not
-# inherited), so no person lists the folders of the other persons; the folder of a person gets its own list from the admin command.
-EBENE_SDDL = "O:BAG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)"
-LAUF_SDDL = "O:BAG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x100020;;;BU)"
+# Protected lists (SDDL) of the two folders below %ProgramData% that the MSI creates (contract, OPEN 40; decision of the orchestrator,
+# 01.12.2026): the level agent-workbench\ belongs to the administrators (full access for SYSTEM and administrators, users read and execute,
+# inherited); lauf\ is protected again: SYSTEM and administrators full access, users only traverse (0x100020: FILE_TRAVERSE and
+# SYNCHRONIZE, not inherited), so no person lists the folders of the other persons; the folder of a person gets its own list from the
+# admin command. The form is the one Windows shows after the installation (measured in the clone: `D:P(...)`, the flag AI is not set).
+# alt: `D:PAI(...)` with the same entries and owner; the gate accepts both forms in the table (sddl_gleich).
+EBENE_SDDL = "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)"
+LAUF_SDDL = "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x100020;;;BU)"
+
+
+def sddl_gleich(ist, soll):
+    """True if two SDDL strings are equal apart from the flag AI (auto-inherited) of the DACL: Windows sets or drops it itself when it
+    writes the list, the owner, the group, the flag P and the entries must match exactly."""
+    def ohne_ai(s):
+        return re.sub(r"(D:[A-Z]*?)AI", r"\1", s, count=1) if re.search(r"D:[A-Z]*AI", s) else s
+    return isinstance(ist, str) and ohne_ai(ist) == ohne_ai(soll)
+
+
+# A first installation stops if the level %ProgramData%\agent-workbench exists in any form (folder, junction); an upgrade and every
+# later action of an installed product go on (decision of the orchestrator, 01.12.2026). Only standard actions: AppSearch with a
+# DirectorySearch (table DrLocator) and a LaunchCondition, no custom action, no Binary. WIX_UPGRADE_DETECTED is the ActionProperty that
+# WiX 5 writes for MajorUpgrade (measured from the table Upgrade of the MSI).
+EBENE_EIGENSCHAFT = "EBENE_VORHANDEN"
+EBENE_SUCHE = "EbeneSuche"
+EBENE_SUCHPFAD = f"[CommonAppDataFolder]{INSTALLORDNER}"
+UPGRADE_EIGENSCHAFT = "WIX_UPGRADE_DETECTED"
+EBENE_BEDINGUNG = f"Installed OR {UPGRADE_EIGENSCHAFT} OR NOT {EBENE_EIGENSCHAFT}"
+EBENE_MELDUNG = (f"Der Ordner %ProgramData%\\{INSTALLORDNER} besteht schon. Ein Administrator prueft und entfernt ihn; "
+                 "dann neu installieren.")
 # The merge module as the MSI shows it (measured from the tables of Microsoft_VC143_CRT_x64.msm 14.44.35211): ModuleSignature
 # `Microsoft_VC143_CRT_X64.<GUID>` with the version 14.44, ten amd64 files of the file version 14.44.35211.0 (and ten arm64 files that the
 # module installs only on ARM64, condition of the module).
 MSM_SIGNATUR = re.compile(r"^microsoft_vc143_crt_x64\.([0-9A-F]{8}_[0-9A-F]{4}_[0-9A-F]{4}_[0-9A-F]{4}_[0-9A-F]{12})$", re.IGNORECASE)
 MSM_SIGNATUR_FASSUNG = "14.44"
 CRT_DLL_FASSUNG = "14.44.35211.0"
-MSI_PFLICHT_TABELLEN = ("File", "Component", "Directory", "ModuleSignature", "Property", "CreateFolder", "MsiLockPermissionsEx")
+MSI_PFLICHT_TABELLEN = ("File", "Component", "Directory", "ModuleSignature", "Property", "CreateFolder", "MsiLockPermissionsEx",
+                        "AppSearch", "DrLocator", "LaunchCondition", "Upgrade")
 MSI_STANDARD = ("TARGETDIR", "ProgramFiles64Folder", "CommonAppDataFolder", "System64Folder")
 
 
@@ -1221,6 +1245,10 @@ def wxs_text(version, dateien):
         f"  <Package Name=\"{INSTALLORDNER}\" Manufacturer=\"{INSTALLORDNER}\" Version=\"{version}\" Language=\"1033\" Scope=\"perMachine\""
         f" InstallerVersion=\"500\" UpgradeCode=\"{msi_guid('upgrade', 'windows-x64')}\" ProductCode=\"{msi_guid('produkt', version)}\">",
         f"    <MajorUpgrade DowngradeErrorMessage=\"A newer version of {INSTALLORDNER} is installed.\" />",
+        f"    <Property Id=\"{EBENE_EIGENSCHAFT}\">",
+        f"      <DirectorySearch Id=\"{EBENE_SUCHE}\" Path={quoteattr(EBENE_SUCHPFAD)} Depth=\"0\" AssignToProperty=\"yes\" />",
+        "    </Property>",
+        f"    <Launch Condition={quoteattr(EBENE_BEDINGUNG)} Message={quoteattr(EBENE_MELDUNG)} />",
         "    <Media Id=\"1\" Cabinet=\"programme.cab\" EmbedCab=\"yes\" />",
         "    <Media Id=\"2\" Cabinet=\"manifest.cab\" EmbedCab=\"yes\" />",
         "    <StandardDirectory Id=\"ProgramFiles64Folder\">",
@@ -1566,8 +1594,27 @@ def msi_tabellen_pruefen(text, ziele, version, mergemodul_fassung):
         sperren = [s for s in tab["MsiLockPermissionsEx"] if s["LockObject"] in ids and s["Table"] == "CreateFolder"]
         if len(ids) != 1 or len(cf) != 1:
             probleme.append(("msi_lauf", f"{pfad}: Ordner {len(ids)}, CreateFolder {len(cf)}"))
-        elif [s["SDDL"] for s in sperren] != [sddl]:
-            probleme.append(("msi_lauf", f"{pfad}: SDDL {[s['SDDL'] for s in sperren]}"))
+        elif len(sperren) != 1 or not sddl_gleich(sperren[0].get("SDDLText"), sddl):
+            probleme.append(("msi_lauf", f"{pfad}: SDDLText {[s.get('SDDLText') for s in sperren]}"))
+    # a first installation stops on an existing level (AppSearch, DrLocator, LaunchCondition); the merge module brings its own rows
+    eigen = [a for a in tab["AppSearch"] if not (endung and a.get("Property", "").lower().endswith(endung))]
+    such = [d for d in tab["DrLocator"] if d.get("Signature_") == EBENE_SUCHE]
+    if [(a.get("Property"), a.get("Signature_")) for a in eigen] != [(EBENE_EIGENSCHAFT, EBENE_SUCHE)]:
+        probleme.append(("msi_ebene_suche", f"AppSearch {[(a.get('Property'), a.get('Signature_')) for a in eigen]}"))
+    if (len(tab["DrLocator"]) != 1 or len(such) != 1 or such[0].get("Parent") != "" or such[0].get("Path") != EBENE_SUCHPFAD
+            or such[0].get("Depth") not in ("", "0")):
+        probleme.append(("msi_ebene_suche", f"DrLocator {tab['DrLocator']}"))
+    if not any(u.get("ActionProperty") == UPGRADE_EIGENSCHAFT and u.get("UpgradeCode") == msi_guid("upgrade", "windows-x64")
+               for u in tab["Upgrade"]):
+        probleme.append(("msi_ebene_bedingung", f"Upgrade ohne {UPGRADE_EIGENSCHAFT}"))
+    if [b for b in tab["LaunchCondition"] if b.get("Condition") == EBENE_BEDINGUNG and b.get("Description") == EBENE_MELDUNG] == []:
+        probleme.append(("msi_ebene_bedingung", f"LaunchCondition {[b.get('Condition') for b in tab['LaunchCondition']]}"))
+    # no custom action but the type-51 row of the merge module, no service (B3)
+    for c in tab.get("CustomAction", []):
+        if not (endung and c.get("Action", "").lower().endswith(endung) and c.get("Type") == "51"):
+            probleme.append(("msi_custom_action", f"{c.get('Action')} Typ {c.get('Type')}"))
+    for s in tab.get("ServiceInstall", []):
+        probleme.append(("msi_dienst", s.get("ServiceInstall", "")))
     for f in eigene:
         k = komponenten.get(f["Component_"])
         if k and ordnerpfad(k["Directory_"]).startswith("CommonAppDataFolder/"):

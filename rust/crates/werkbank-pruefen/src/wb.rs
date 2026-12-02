@@ -1,0 +1,664 @@
+//! The program `wb` of the Windows package (contract `rust/spec/paket`, section "Das Programm wb unter Windows"): the call, its
+//! fixed codes and its subcommands.
+//!
+//! - `wb --version`: the version of the program.
+//! - `wb pruefen`: the check command of Windows with its five checks ([`pruefen`]).
+//! - `wb lizenzen`: the bill of materials from `lizenzen\sbom.cdx.json` of the product folder ([`lizenzen`]).
+//! - `wb stelle einrichten`: hands over to the program of the decision point; that program is not built for Windows yet.
+//! - `wb laufordner anlegen <konto>`: the folder `%ProgramData%\agent-workbench\lauf\<SID>\` of one person, for the
+//!   administrators ([`laufordner`]).
+//!
+//! The decisions are pure and stand here; what reads or changes the machine goes through the trait [`System`]. Its real form
+//! [`Echt`] uses `winsys` only. Every building block that is still missing ends the call with a fixed code (fail closed), never
+//! with a weaker form of the step.
+
+pub mod laufordner;
+pub mod lizenzen;
+pub mod pruefen;
+
+use crate::bewerte::{AUFRUF, Ergebnis, Strom};
+use winsys::Sid;
+
+/// The building blocks that the program needs and that are not there. Each one ends its call with [`Ende::Baustein`] and exit
+/// code 69.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Baustein {
+    /// The program of the decision point under Windows.
+    Stelle,
+}
+
+impl Baustein {
+    /// The fixed name of the building block in the line `wb.baustein_fehlt`.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Baustein::Stelle => "stelle",
+        }
+    }
+}
+
+/// How a call ends when it does not succeed: one fixed line on stderr and a fixed exit code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ende {
+    /// A call the program does not know (exit 64).
+    Aufruf,
+    /// The process does not run elevated (exit 77).
+    NichtErhoeht,
+    /// The account is not known on this machine (exit 67).
+    KontoUnbekannt,
+    /// The SID is not one of an account of a person (exit 65).
+    KeinePerson,
+    /// The system cannot say whether a SID in text form is one of a person, such as for a domain that cannot be reached (exit
+    /// 69).
+    KontoNichtPruefbar,
+    /// A folder of the package above the run folder (`%ProgramData%\agent-workbench` or its `lauf`) is missing; the MSI makes
+    /// them, `wb` never does (exit 69).
+    PaketordnerFehlt,
+    /// The folder of the person exists already (exit 73).
+    Besteht,
+    /// A building block is missing (exit 69).
+    Baustein(Baustein),
+    /// A call of the system failed (exit 70).
+    System,
+    /// The bill of materials is missing or cannot be read (exit 66).
+    StuecklisteFehlt,
+    /// The bill of materials breaks its form (exit 65).
+    StuecklisteForm,
+}
+
+impl Ende {
+    /// The exit code.
+    #[must_use]
+    pub fn rc(self) -> u8 {
+        match self {
+            Ende::Aufruf => 64,
+            Ende::NichtErhoeht => 77,
+            Ende::KontoUnbekannt => 67,
+            Ende::KeinePerson | Ende::StuecklisteForm => 65,
+            Ende::Besteht => 73,
+            Ende::Baustein(_) | Ende::KontoNichtPruefbar | Ende::PaketordnerFehlt => 69,
+            Ende::System => 70,
+            Ende::StuecklisteFehlt => 66,
+        }
+    }
+
+    /// The fixed line (ASCII, no path, no SID, no name).
+    #[must_use]
+    pub fn zeile(self) -> String {
+        match self {
+            Ende::Aufruf => "wb.aufruf: Das Programm kennt diesen Aufruf nicht.".to_owned(),
+            Ende::NichtErhoeht => {
+                "wb.nicht_erhoeht: Der Befehl verlangt die Rechte eines Administrators.".to_owned()
+            }
+            Ende::KontoUnbekannt => {
+                "wb.konto_unbekannt: Das Konto ist auf diesem Rechner nicht bekannt.".to_owned()
+            }
+            Ende::KeinePerson => {
+                "wb.keine_person: Die SID ist nicht die eines Kontos einer Person.".to_owned()
+            }
+            Ende::KontoNichtPruefbar => {
+                "wb.konto_nicht_pruefbar: Das System kann das Konto der SID nicht pruefen.".to_owned()
+            }
+            Ende::PaketordnerFehlt => {
+                "wb.paketordner_fehlt: Der Ordner des Pakets fehlt; MSI reparieren oder neu installieren."
+                    .to_owned()
+            }
+            Ende::Besteht => {
+                "wb.laufordner_besteht: Der Laufordner der Person besteht schon.".to_owned()
+            }
+            Ende::Baustein(b) => format!(
+                "wb.baustein_fehlt: Ein Baustein fehlt unter Windows noch ({}).",
+                b.name()
+            ),
+            Ende::System => "wb.system: Ein Aufruf des Systems scheiterte.".to_owned(),
+            Ende::StuecklisteFehlt => {
+                "wb.stueckliste_fehlt: Die Stueckliste des Pakets fehlt oder ist nicht lesbar."
+                    .to_owned()
+            }
+            Ende::StuecklisteForm => {
+                "wb.stueckliste_form: Die Stueckliste des Pakets hat eine falsche Form.".to_owned()
+            }
+        }
+    }
+
+    /// The result of this end: the line on stderr with the exit code.
+    #[must_use]
+    pub fn ergebnis(self) -> Ergebnis {
+        Ergebnis {
+            rc: self.rc(),
+            strom: Strom::Stderr,
+            zeilen: vec![self.zeile()],
+        }
+    }
+}
+
+/// The line of `wb laufordner anlegen` on success.
+pub const ANGELEGT: &str = "wb.laufordner_angelegt: Der Laufordner der Person ist angelegt.";
+
+/// What the program reads from or changes on the machine. [`Echt`] is the real form; the tests use their own.
+pub trait System {
+    /// Whether the process runs with the rights of an administrator (elevated token).
+    ///
+    /// # Errors
+    /// [`Ende::System`] when the check fails.
+    fn erhoeht(&self) -> Result<bool, Ende>;
+    /// The SID of the account `konto`, only when the system names it a user.
+    ///
+    /// # Errors
+    /// [`Ende::KontoUnbekannt`] for an unknown account, [`Ende::KeinePerson`] for an account that is no user, [`Ende::System`]
+    /// otherwise.
+    fn konto_person(&self, konto: &str) -> Result<Sid, Ende>;
+    /// Whether the system names the SID `sid` a user.
+    ///
+    /// # Errors
+    /// [`Ende::KeinePerson`] for a SID that is no user, [`Ende::KontoNichtPruefbar`] when the lookup fails, [`Ende::System`]
+    /// otherwise.
+    fn sid_person(&self, sid: &Sid) -> Result<(), Ende>;
+    /// The folder `%ProgramData%` as the system names it.
+    ///
+    /// # Errors
+    /// [`Ende::System`].
+    fn programmdaten(&self) -> Result<String, Ende>;
+    /// Makes the folder `pfad` of the person `person`: owner the administrators, a protected list, the person only reads. Its
+    /// parent must exist; it is never made here. Nothing of the new folder stays open after the return.
+    ///
+    /// # Errors
+    /// [`Ende::Besteht`]; [`Ende::PaketordnerFehlt`] when a folder above it is missing; [`Ende::System`].
+    fn laufordner_anlegen(&self, pfad: &str, person: &Sid) -> Result<(), Ende>;
+    /// The bytes of `lizenzen\sbom.cdx.json` of the product folder.
+    ///
+    /// # Errors
+    /// [`Ende::StuecklisteFehlt`].
+    fn stueckliste_lesen(&self) -> Result<Vec<u8>, Ende>;
+    /// The state of the machine for `wb pruefen`.
+    fn pruef_lage(&self) -> pruefen::WinLage;
+}
+
+/// The version that `wb --version` prints.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Runs the call `argumente` (without the program name) against `system`.
+#[must_use]
+pub fn ausfuehren(argumente: &[String], system: &impl System) -> Ergebnis {
+    let a: Vec<&str> = argumente.iter().map(String::as_str).collect();
+    match a.as_slice() {
+        ["--version"] => Ergebnis {
+            rc: 0,
+            strom: Strom::Stdout,
+            zeilen: vec![format!("wb {VERSION}")],
+        },
+        ["pruefen"] => pruefen::bewerte(&system.pruef_lage()),
+        ["pruefen", ..] => Ergebnis {
+            rc: 64,
+            strom: Strom::Stderr,
+            zeilen: vec![AUFRUF.to_owned()],
+        },
+        ["lizenzen"] => match system
+            .stueckliste_lesen()
+            .and_then(|b| lizenzen::zeilen(&b))
+        {
+            Ok(zeilen) => Ergebnis {
+                rc: 0,
+                strom: Strom::Stdout,
+                zeilen,
+            },
+            Err(e) => e.ergebnis(),
+        },
+        ["stelle", "einrichten"] => Ende::Baustein(Baustein::Stelle).ergebnis(),
+        ["laufordner", "anlegen", konto] => match laufordner::anlegen(konto, system) {
+            Ok(()) => Ergebnis {
+                rc: 0,
+                strom: Strom::Stdout,
+                zeilen: vec![ANGELEGT.to_owned()],
+            },
+            Err(e) => e.ergebnis(),
+        },
+        _ => Ende::Aufruf.ergebnis(),
+    }
+}
+
+/// The real machine, through `winsys` only. Outside Windows every call of `winsys` fails (fail closed).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Echt;
+
+/// `ERROR_NONE_MAPPED`: `LookupAccountNameW` knows no account of that name.
+const KEIN_KONTO: i32 = 1332;
+
+/// The largest bill of materials that is read (4 MiB); a larger file counts as one that cannot be read.
+const STUECKLISTE_MAX: u64 = 4 << 20;
+
+/// The end of an error of `winsys::konto_person`. The name has [`laufordner::konto_form`] before the call, so
+/// `winsys::Fehler::Form` stands for an account that is no user.
+#[must_use]
+pub fn konto_fehler(f: winsys::Fehler) -> Ende {
+    match f {
+        winsys::Fehler::Os(KEIN_KONTO) => Ende::KontoUnbekannt,
+        winsys::Fehler::Form => Ende::KeinePerson,
+        _ => Ende::System,
+    }
+}
+
+/// The end of an error of `winsys::sid_person`. Every error of the lookup itself (`winsys::Fehler::Os`, also 1332 for a SID the
+/// system cannot resolve, which a domain out of reach gives as well) leaves open whether the SID is a person, so nothing is made.
+#[must_use]
+pub fn sid_fehler(f: winsys::Fehler) -> Ende {
+    match f {
+        winsys::Fehler::Form => Ende::KeinePerson,
+        winsys::Fehler::Os(_) => Ende::KontoNichtPruefbar,
+        _ => Ende::System,
+    }
+}
+
+/// The end of an error of `winsys::verwaltet_anlegen_mit_leser` for the run folder. `winsys::Fehler::Fehlt` comes from the check
+/// of the parent (`winsys::eltern_oeffnen`): a folder of the package above the run folder is missing, and `wb` does not make it.
+#[must_use]
+pub fn anlegen_fehler(f: winsys::Fehler) -> Ende {
+    match f {
+        winsys::Fehler::Besteht => Ende::Besteht,
+        winsys::Fehler::Fehlt => Ende::PaketordnerFehlt,
+        _ => Ende::System,
+    }
+}
+
+impl System for Echt {
+    fn erhoeht(&self) -> Result<bool, Ende> {
+        winsys::erhoeht().map_err(|_| Ende::System)
+    }
+
+    fn konto_person(&self, konto: &str) -> Result<Sid, Ende> {
+        winsys::konto_person(konto).map_err(konto_fehler)
+    }
+
+    fn sid_person(&self, sid: &Sid) -> Result<(), Ende> {
+        winsys::sid_person(sid).map_err(sid_fehler)
+    }
+
+    fn programmdaten(&self) -> Result<String, Ende> {
+        winsys::programmdaten()
+            .ok()
+            .and_then(|p| p.to_str().map(str::to_owned))
+            .ok_or(Ende::System)
+    }
+
+    fn laufordner_anlegen(&self, pfad: &str, person: &Sid) -> Result<(), Ende> {
+        let griff = winsys::verwaltet_anlegen_mit_leser(
+            std::path::Path::new(pfad),
+            winsys::Art::Ordner,
+            person,
+        )
+        .map_err(anlegen_fehler)?;
+        // The handle of the new folder is closed before the end of the call.
+        drop(griff);
+        Ok(())
+    }
+
+    fn stueckliste_lesen(&self) -> Result<Vec<u8>, Ende> {
+        use std::io::Read;
+        // bin\wb.exe -> the product folder -> lizenzen\sbom.cdx.json
+        let datei = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent()?.parent().map(std::path::Path::to_path_buf))
+            .map(|p| p.join("lizenzen").join("sbom.cdx.json"))
+            .ok_or(Ende::StuecklisteFehlt)?;
+        let f = std::fs::File::open(datei).map_err(|_| Ende::StuecklisteFehlt)?;
+        let mut bytes = Vec::new();
+        f.take(STUECKLISTE_MAX + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| Ende::StuecklisteFehlt)?;
+        if bytes.len() as u64 > STUECKLISTE_MAX {
+            return Err(Ende::StuecklisteFehlt);
+        }
+        Ok(bytes)
+    }
+
+    fn pruef_lage(&self) -> pruefen::WinLage {
+        // No collection exists yet for Windows: the services need the frame of the service (H-W2), the filters, the settings,
+        // the vault and the package state their own readers. Every check is therefore `nicht_pruefbar` (red, never quietly
+        // green).
+        pruefen::WinLage::nicht_pruefbar()
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod probe {
+    //! A machine for the tests of the modules of `wb`.
+    use super::{Ende, System, pruefen};
+    use std::cell::RefCell;
+    use winsys::Sid;
+
+    /// A machine for the tests: every answer is set by the test, every creation is written down.
+    pub(crate) struct Probe {
+        pub(crate) erhoeht: Result<bool, Ende>,
+        pub(crate) konto: Result<Sid, Ende>,
+        pub(crate) sid: Result<(), Ende>,
+        pub(crate) programmdaten: Result<String, Ende>,
+        pub(crate) anlegen: Result<(), Ende>,
+        pub(crate) stueckliste: Result<Vec<u8>, Ende>,
+        pub(crate) angelegt: RefCell<Vec<(String, String)>>,
+        /// The names looked up through `konto_person`.
+        pub(crate) gefragt: RefCell<Vec<String>>,
+        /// The SIDs looked up through `sid_person`, in text form.
+        pub(crate) sid_gefragt: RefCell<Vec<String>>,
+    }
+
+    impl Probe {
+        pub(crate) fn gut() -> Self {
+            Probe {
+                erhoeht: Ok(true),
+                konto: Ok(Sid::aus_text("S-1-5-21-1-2-3-1001").expect("sid")),
+                sid: Ok(()),
+                programmdaten: Ok("C:\\ProgramData".to_owned()),
+                anlegen: Ok(()),
+                stueckliste: Err(Ende::StuecklisteFehlt),
+                angelegt: RefCell::new(Vec::new()),
+                gefragt: RefCell::new(Vec::new()),
+                sid_gefragt: RefCell::new(Vec::new()),
+            }
+        }
+    }
+
+    impl System for Probe {
+        fn erhoeht(&self) -> Result<bool, Ende> {
+            self.erhoeht
+        }
+        fn konto_person(&self, konto: &str) -> Result<Sid, Ende> {
+            self.gefragt.borrow_mut().push(konto.to_owned());
+            self.konto.clone()
+        }
+        fn sid_person(&self, sid: &Sid) -> Result<(), Ende> {
+            self.sid_gefragt.borrow_mut().push(sid.text());
+            self.sid
+        }
+        fn programmdaten(&self) -> Result<String, Ende> {
+            self.programmdaten.clone()
+        }
+        fn laufordner_anlegen(&self, pfad: &str, person: &Sid) -> Result<(), Ende> {
+            self.angelegt
+                .borrow_mut()
+                .push((pfad.to_owned(), person.text()));
+            self.anlegen
+        }
+        fn stueckliste_lesen(&self) -> Result<Vec<u8>, Ende> {
+            self.stueckliste.clone()
+        }
+        fn pruef_lage(&self) -> pruefen::WinLage {
+            pruefen::WinLage::nicht_pruefbar()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::probe::Probe;
+    use super::*;
+
+    fn rufe(a: &[&str], s: &Probe) -> Ergebnis {
+        let a: Vec<String> = a.iter().map(|x| (*x).to_owned()).collect();
+        ausfuehren(&a, s)
+    }
+
+    #[test]
+    fn version_prints_one_line_with_the_version() {
+        let e = rufe(&["--version"], &Probe::gut());
+        assert_eq!(e.rc, 0);
+        assert_eq!(e.strom, Strom::Stdout);
+        assert_eq!(e.zeilen, vec![format!("wb {VERSION}")]);
+    }
+
+    #[test]
+    fn unknown_calls_end_with_64() {
+        for a in [
+            &[][..],
+            &["--version", "x"],
+            &["Pruefen"],
+            &["stelle"],
+            &["stelle", "einrichten", "x"],
+            &["laufordner"],
+            &["laufordner", "anlegen"],
+            &["laufordner", "anlegen", "a", "b"],
+            &["laufordner", "loeschen", "a"],
+            &["lizenzen", "x"],
+            &["-h"],
+        ] {
+            let e = rufe(a, &Probe::gut());
+            assert_eq!(e.rc, 64, "{a:?}");
+            assert_eq!(e.strom, Strom::Stderr);
+            assert_eq!(e.zeilen, vec![Ende::Aufruf.zeile()]);
+        }
+    }
+
+    #[test]
+    fn pruefen_with_an_argument_is_the_line_of_the_check_command() {
+        let e = rufe(&["pruefen", "--vor-entfernen"], &Probe::gut());
+        assert_eq!(e.rc, 64);
+        assert_eq!(e.strom, Strom::Stderr);
+        assert_eq!(e.zeilen, vec![AUFRUF.to_owned()]);
+    }
+
+    #[test]
+    fn pruefen_without_collection_is_red_in_all_five_checks() {
+        let e = rufe(&["pruefen"], &Probe::gut());
+        assert_eq!(e.rc, 1);
+        assert_eq!(e.strom, Strom::Stdout);
+        assert_eq!(e.zeilen.len(), 6);
+        assert_eq!(e.zeilen[5], "pruef.rot: 5 Befunde.");
+    }
+
+    #[test]
+    fn stelle_einrichten_ends_at_the_missing_building_block() {
+        let e = rufe(&["stelle", "einrichten"], &Probe::gut());
+        assert_eq!(e.rc, 69);
+        assert_eq!(
+            e.zeilen,
+            vec!["wb.baustein_fehlt: Ein Baustein fehlt unter Windows noch (stelle).".to_owned()]
+        );
+    }
+
+    #[test]
+    fn laufordner_success_prints_the_fixed_line() {
+        let s = Probe::gut();
+        let e = rufe(&["laufordner", "anlegen", "beispiel"], &s);
+        assert_eq!(e.rc, 0);
+        assert_eq!(e.strom, Strom::Stdout);
+        assert_eq!(e.zeilen, vec![ANGELEGT.to_owned()]);
+        assert_eq!(
+            s.angelegt.borrow().as_slice(),
+            &[(
+                "C:\\ProgramData\\agent-workbench\\lauf\\S-1-5-21-1-2-3-1001".to_owned(),
+                "S-1-5-21-1-2-3-1001".to_owned()
+            )]
+        );
+    }
+
+    #[test]
+    fn lizenzen_without_file_ends_with_66() {
+        let e = rufe(&["lizenzen"], &Probe::gut());
+        assert_eq!(e.rc, 66);
+        assert_eq!(e.zeilen, vec![Ende::StuecklisteFehlt.zeile()]);
+    }
+
+    #[test]
+    fn lizenzen_prints_the_lines_of_the_file() {
+        let mut s = Probe::gut();
+        s.stueckliste = Ok(br#"{"components":[{"type":"library","name":"serde","version":"1.0.0","licenses":[{"expression":"MIT OR Apache-2.0"}],"purl":"pkg:cargo/serde@1.0.0"}]}"#.to_vec());
+        let e = rufe(&["lizenzen"], &s);
+        assert_eq!(e.rc, 0);
+        assert_eq!(e.strom, Strom::Stdout);
+        assert_eq!(
+            e.zeilen,
+            vec!["serde\t1.0.0\tMIT OR Apache-2.0\tcrates.io".to_owned()]
+        );
+    }
+
+    #[test]
+    fn every_end_has_its_code_and_an_ascii_line() {
+        let alle = [
+            (Ende::Aufruf, 64),
+            (Ende::NichtErhoeht, 77),
+            (Ende::KontoUnbekannt, 67),
+            (Ende::KeinePerson, 65),
+            (Ende::Besteht, 73),
+            (Ende::KontoNichtPruefbar, 69),
+            (Ende::PaketordnerFehlt, 69),
+            (Ende::Baustein(Baustein::Stelle), 69),
+            (Ende::System, 70),
+            (Ende::StuecklisteFehlt, 66),
+            (Ende::StuecklisteForm, 65),
+        ];
+        for (e, rc) in alle {
+            assert_eq!(e.rc(), rc, "{e:?}");
+            let z = e.zeile();
+            assert!(z.starts_with("wb."), "{z}");
+            assert!(z.is_ascii() && z.len() <= 200, "{z}");
+            assert_eq!(e.ergebnis().strom, Strom::Stderr);
+        }
+    }
+
+    #[test]
+    fn the_errors_of_the_account_have_their_end() {
+        assert_eq!(konto_fehler(winsys::Fehler::Os(1332)), Ende::KontoUnbekannt);
+        assert_eq!(konto_fehler(winsys::Fehler::Form), Ende::KeinePerson);
+        // counter-checks: another code of the system, and an error outside Windows, are no answer about the account
+        for f in [
+            winsys::Fehler::Os(1331),
+            winsys::Fehler::Os(5),
+            winsys::Fehler::System,
+            winsys::Fehler::Fehlt,
+        ] {
+            assert_eq!(konto_fehler(f), Ende::System, "{f:?}");
+        }
+    }
+
+    #[test]
+    fn the_errors_of_the_sid_have_their_end() {
+        assert_eq!(sid_fehler(winsys::Fehler::Form), Ende::KeinePerson);
+        // the lookup fails: an unresolved SID (1332), a domain out of reach (1789, 1722), no access (5)
+        for c in [1332, 1789, 1722, 5] {
+            assert_eq!(
+                sid_fehler(winsys::Fehler::Os(c)),
+                Ende::KontoNichtPruefbar,
+                "{c}"
+            );
+        }
+        // counter-checks: outside Windows, and an error that is no answer of the lookup
+        for f in [winsys::Fehler::System, winsys::Fehler::Fehlt] {
+            assert_eq!(sid_fehler(f), Ende::System, "{f:?}");
+        }
+    }
+
+    /// Each end has its own line, also where two ends share an exit code.
+    #[test]
+    fn the_lines_of_69_are_distinct() {
+        let z = [
+            Ende::KontoNichtPruefbar.zeile(),
+            Ende::PaketordnerFehlt.zeile(),
+            Ende::Baustein(Baustein::Stelle).zeile(),
+        ];
+        assert!(z[0].starts_with("wb.konto_nicht_pruefbar: "), "{}", z[0]);
+        assert!(z[1].starts_with("wb.paketordner_fehlt: "), "{}", z[1]);
+        assert!(z[1].contains("MSI reparieren oder neu installieren"));
+        assert!(z[2].starts_with("wb.baustein_fehlt: "), "{}", z[2]);
+    }
+
+    #[test]
+    fn the_errors_of_the_creation_have_their_end() {
+        assert_eq!(anlegen_fehler(winsys::Fehler::Besteht), Ende::Besteht);
+        assert_eq!(
+            anlegen_fehler(winsys::Fehler::Fehlt),
+            Ende::PaketordnerFehlt
+        );
+        // counter-checks: a parent with another owner or an open list, a link, a list read back wrong, no elevation (1307)
+        for f in [
+            winsys::Fehler::Fremd,
+            winsys::Fehler::Offen,
+            winsys::Fehler::Umgelenkt,
+            winsys::Fehler::Art,
+            winsys::Fehler::Zurueckgelesen,
+            winsys::Fehler::Form,
+            winsys::Fehler::System,
+            winsys::Fehler::Os(1307),
+        ] {
+            assert_eq!(anlegen_fehler(f), Ende::System, "{f:?}");
+        }
+    }
+
+    #[test]
+    fn the_real_machine_collects_nothing_for_pruefen() {
+        assert_eq!(Echt.pruef_lage(), pruefen::WinLage::nicht_pruefbar());
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn outside_windows_the_real_machine_refuses() {
+        assert_eq!(Echt.erhoeht(), Err(Ende::System));
+        assert_eq!(Echt.programmdaten(), Err(Ende::System));
+        assert_eq!(Echt.konto_person("beispiel"), Err(Ende::System));
+        let sid = Sid::aus_text("S-1-5-21-1-2-3-1001").expect("sid");
+        assert_eq!(Echt.sid_person(&sid), Err(Ende::System));
+        assert_eq!(
+            Echt.laufordner_anlegen(
+                "C:\\ProgramData\\agent-workbench\\lauf\\S-1-5-21-1-2-3-1001",
+                &sid
+            ),
+            Err(Ende::System)
+        );
+    }
+
+    /// The whole call through the stand-in, one case for each code of `wb laufordner anlegen`, each with its counter-check.
+    #[test]
+    fn laufordner_each_code_through_the_stand_in() {
+        let fall = |s: &Probe, konto: &str| rufe(&["laufordner", "anlegen", konto], s);
+        let gut = fall(&Probe::gut(), "beispiel");
+        assert_eq!((gut.rc, gut.strom), (0, Strom::Stdout));
+
+        let mut s = Probe::gut();
+        s.erhoeht = Ok(false);
+        let e = fall(&s, "beispiel");
+        assert_eq!(e.rc, 77);
+        assert_eq!(e.zeilen, vec![Ende::NichtErhoeht.zeile()]);
+        assert!(s.gefragt.borrow().is_empty() && s.angelegt.borrow().is_empty());
+
+        let mut s = Probe::gut();
+        s.konto = Err(Ende::KeinePerson);
+        assert_eq!(fall(&s, "Administratoren").rc, 65);
+        assert!(s.angelegt.borrow().is_empty());
+
+        let mut s = Probe::gut();
+        s.konto = Err(Ende::KontoUnbekannt);
+        assert_eq!(fall(&s, "niemand").rc, 67);
+        assert!(s.angelegt.borrow().is_empty());
+
+        let mut s = Probe::gut();
+        s.anlegen = Err(Ende::Besteht);
+        assert_eq!(fall(&s, "beispiel").rc, 73);
+
+        let mut s = Probe::gut();
+        s.anlegen = Err(Ende::PaketordnerFehlt);
+        let e = fall(&s, "beispiel");
+        assert_eq!(e.rc, 69);
+        assert_eq!(e.zeilen, vec![Ende::PaketordnerFehlt.zeile()]);
+        assert_eq!(s.angelegt.borrow().len(), 1);
+
+        // a SID in text form: the system judges its kind; its counter-check is the case rc 0 below
+        let sid = "S-1-5-21-1-2-3-1001";
+        let s = Probe::gut();
+        let e = fall(&s, sid);
+        assert_eq!((e.rc, e.strom), (0, Strom::Stdout));
+        assert_eq!(s.sid_gefragt.borrow().as_slice(), &[sid.to_owned()]);
+        assert_eq!(s.angelegt.borrow().len(), 1);
+
+        let mut s = Probe::gut();
+        s.sid = Err(Ende::KeinePerson);
+        let e = fall(&s, sid);
+        assert_eq!(e.rc, 65);
+        assert_eq!(e.zeilen, vec![Ende::KeinePerson.zeile()]);
+        assert!(s.angelegt.borrow().is_empty());
+
+        let mut s = Probe::gut();
+        s.sid = Err(Ende::KontoNichtPruefbar);
+        let e = fall(&s, sid);
+        assert_eq!(e.rc, 69);
+        assert_eq!(e.zeilen, vec![Ende::KontoNichtPruefbar.zeile()]);
+        assert!(s.angelegt.borrow().is_empty());
+    }
+}

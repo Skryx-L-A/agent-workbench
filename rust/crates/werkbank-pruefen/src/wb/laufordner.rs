@@ -1,0 +1,272 @@
+//! `wb laufordner anlegen <konto>` (contract `rust/spec/paket`, section "Das Programm wb unter Windows"; decision of the
+//! orchestrator, 01.12.2026): an administrator makes the folder `%ProgramData%\agent-workbench\lauf\<SID>\` of one person. The
+//! MSI makes only `%ProgramData%\agent-workbench\lauf\`; `wb` never makes a folder above the run folder.
+//!
+//! Order of the steps, each one ends the call with its fixed code: the form of the argument, the elevation of the process
+//! (`winsys::erhoeht`), the SID of the person (`winsys::konto_person` for a name, `winsys::sid_person` for a SID in text form),
+//! the folder `%ProgramData%`, the path, the creation (`winsys::verwaltet_anlegen_mit_leser`).
+
+use super::{Ende, System};
+use winsys::Sid;
+
+/// The longest account name that is passed to the system (`UNLEN` is 256; a domain prefix may stand before it).
+const KONTO_MAX: usize = 256;
+
+/// The lowest relative identifier of an account that a person or the domain made (`0x3E8`); below it stand the built-in
+/// accounts such as `Administrator` (500) and `Guest` (501).
+const RID_MIN: u32 = 1000;
+
+/// Whether `text` is a SID in its text form (it starts with `S-` or `s-`). Such an argument is never looked up as a name.
+#[must_use]
+pub fn ist_sid_text(text: &str) -> bool {
+    text.starts_with("S-") || text.starts_with("s-")
+}
+
+/// Whether `konto` may be passed to the system as an account name: 1 to [`KONTO_MAX`] bytes, no control character, no NUL.
+#[must_use]
+pub fn konto_form(konto: &str) -> bool {
+    !konto.is_empty() && konto.len() <= KONTO_MAX && !konto.chars().any(char::is_control)
+}
+
+/// Whether `sid` has the form of the account of a person: `S-1-5-21-<a>-<b>-<c>-<rid>` with `rid` at least [`RID_MIN`]. The form
+/// does not tell a user from a group of the domain; the kind of the account comes from [`System::konto_person`] for a name and
+/// from [`System::sid_person`] for a SID, and this form is checked in addition (fail closed: the built-in account
+/// `Administrator` is no person).
+#[must_use]
+pub fn person_form(sid: &Sid) -> bool {
+    let unter = sid.unter();
+    sid.autoritaet() == 5
+        && unter.len() == 5
+        && unter.first() == Some(&21)
+        && unter.last().is_some_and(|rid| *rid >= RID_MIN)
+}
+
+/// The path `<programmdaten>\agent-workbench\lauf\<SID>` of the person `sid`. `None` when the result is not a Windows path of
+/// the contract (`winsys::windows_pfad`).
+#[must_use]
+pub fn pfad(programmdaten: &str, sid: &Sid) -> Option<String> {
+    let basis = programmdaten.strip_suffix('\\').unwrap_or(programmdaten);
+    let p = format!("{basis}\\agent-workbench\\lauf\\{}", sid.text());
+    winsys::windows_pfad(&p).then_some(p)
+}
+
+/// The SID of the argument. A SID in text form is read without the system and checked in its form ([`person_form`]); only then
+/// the system judges its kind through [`System::sid_person`]. A name is looked up through [`System::konto_person`], which takes
+/// only a user, and its SID is checked in its form. Both ways take only a user (decision of the orchestrator, 01.12.2026).
+///
+/// # Errors
+/// [`Ende::Aufruf`] for a name without [`konto_form`]; [`Ende::KeinePerson`] for a SID text without a valid form or without
+/// [`person_form`], also for a looked-up account; the errors of [`System::konto_person`] and [`System::sid_person`].
+pub fn person(konto: &str, system: &impl System) -> Result<Sid, Ende> {
+    if ist_sid_text(konto) {
+        let sid = Sid::aus_text(&konto.to_ascii_uppercase()).map_err(|_| Ende::KeinePerson)?;
+        if !person_form(&sid) {
+            return Err(Ende::KeinePerson);
+        }
+        system.sid_person(&sid)?;
+        return Ok(sid);
+    }
+    if !konto_form(konto) {
+        return Err(Ende::Aufruf);
+    }
+    let sid = system.konto_person(konto)?;
+    if person_form(&sid) {
+        Ok(sid)
+    } else {
+        Err(Ende::KeinePerson)
+    }
+}
+
+/// The whole subcommand for the argument `konto`.
+///
+/// # Errors
+/// [`Ende::Aufruf`] for an argument without form (before anything else); [`Ende::NichtErhoeht`] or the error of
+/// [`System::erhoeht`]; the errors of [`person`]; [`Ende::System`] when `%ProgramData%` is not known or the path has no valid
+/// form; the errors of [`System::laufordner_anlegen`].
+pub fn anlegen(konto: &str, system: &impl System) -> Result<(), Ende> {
+    if !ist_sid_text(konto) && !konto_form(konto) {
+        return Err(Ende::Aufruf);
+    }
+    if !system.erhoeht()? {
+        return Err(Ende::NichtErhoeht);
+    }
+    let sid = person(konto, system)?;
+    let basis = system.programmdaten()?;
+    let ziel = pfad(&basis, &sid).ok_or(Ende::System)?;
+    system.laufordner_anlegen(&ziel, &sid)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::probe::Probe;
+    use super::*;
+
+    fn sid(t: &str) -> Sid {
+        Sid::aus_text(t).expect("sid")
+    }
+
+    #[test]
+    fn a_person_has_the_form_of_a_local_or_domain_account() {
+        assert!(person_form(&sid("S-1-5-21-1-2-3-1000")));
+        assert!(person_form(&sid(
+            "S-1-5-21-3623811015-3361044348-30300820-1013"
+        )));
+        for t in [
+            "S-1-5-18",
+            "S-1-5-32-544",
+            "S-1-5-21-1-2-3-500",
+            "S-1-5-21-1-2-3-999",
+            "S-1-5-21-1-2-1001",
+            "S-1-5-21-1-2-3-4-1001",
+            "S-1-5-22-1-2-3-1001",
+            "S-1-16-21-1-2-3-1001",
+            "S-1-15-2-1-2-3-4-5-6-7",
+        ] {
+            assert!(!person_form(&sid(t)), "{t}");
+        }
+    }
+
+    #[test]
+    fn the_path_lies_below_programdata() {
+        let s = sid("S-1-5-21-1-2-3-1001");
+        let erwartet = "C:\\ProgramData\\agent-workbench\\lauf\\S-1-5-21-1-2-3-1001";
+        assert_eq!(pfad("C:\\ProgramData", &s).as_deref(), Some(erwartet));
+        assert_eq!(pfad("C:\\ProgramData\\", &s).as_deref(), Some(erwartet));
+        assert_eq!(
+            pfad("D:\\Daten\\ProgramData", &s).as_deref(),
+            Some("D:\\Daten\\ProgramData\\agent-workbench\\lauf\\S-1-5-21-1-2-3-1001")
+        );
+        for basis in [
+            "",
+            "ProgramData",
+            "\\\\server\\freigabe",
+            "\\\\?\\C:\\ProgramData",
+            "/heim/beispiel",
+        ] {
+            assert_eq!(pfad(basis, &s), None, "{basis}");
+        }
+    }
+
+    #[test]
+    fn account_names_need_a_form() {
+        assert!(konto_form("beispiel"));
+        assert!(konto_form("BEISPIEL\\person"));
+        assert!(konto_form(&"a".repeat(256)));
+        assert!(!konto_form(""));
+        assert!(!konto_form(&"a".repeat(257)));
+        assert!(!konto_form("bei\0spiel"));
+        assert!(!konto_form("bei\nspiel"));
+    }
+
+    #[test]
+    fn a_sid_text_is_read_in_its_form_and_judged_by_the_system() {
+        let s = Probe::gut();
+        assert_eq!(
+            person("S-1-5-21-7-8-9-1002", &s),
+            Ok(sid("S-1-5-21-7-8-9-1002"))
+        );
+        assert_eq!(
+            person("s-1-5-21-7-8-9-1002", &s),
+            Ok(sid("S-1-5-21-7-8-9-1002"))
+        );
+        // never looked up as a name; the system judges the SID itself
+        assert!(s.gefragt.borrow().is_empty());
+        assert_eq!(
+            s.sid_gefragt.borrow().as_slice(),
+            &[
+                "S-1-5-21-7-8-9-1002".to_owned(),
+                "S-1-5-21-7-8-9-1002".to_owned()
+            ]
+        );
+        // a text without the form of a person never reaches the system
+        let s = Probe::gut();
+        for t in [
+            "S-1-5-21-01-2-3-1001",
+            "S-1-5-21-x",
+            "S-",
+            "S-1-5-32-544",
+            "S-1-5-21-1-2-3-500",
+        ] {
+            assert_eq!(person(t, &s), Err(Ende::KeinePerson), "{t}");
+        }
+        assert!(s.gefragt.borrow().is_empty() && s.sid_gefragt.borrow().is_empty());
+    }
+
+    /// A SID with the form of a person that the system names no user (such as a group of the domain), or whose kind the system
+    /// cannot tell, is refused.
+    #[test]
+    fn a_sid_the_system_does_not_name_a_user_is_refused() {
+        let mut s = Probe::gut();
+        for e in [Ende::KeinePerson, Ende::KontoNichtPruefbar, Ende::System] {
+            s.sid = Err(e);
+            assert_eq!(person("S-1-5-21-1-2-3-1001", &s), Err(e), "{e:?}");
+        }
+    }
+
+    #[test]
+    fn a_name_is_looked_up_and_its_sid_checked() {
+        let mut s = Probe::gut();
+        assert_eq!(person("beispiel", &s), Ok(sid("S-1-5-21-1-2-3-1001")));
+        assert_eq!(s.gefragt.borrow().as_slice(), &["beispiel".to_owned()]);
+        s.konto = Ok(Sid::administratoren());
+        assert_eq!(person("Administratoren", &s), Err(Ende::KeinePerson));
+        // a user that the system names so, but a built-in account below 1000: the form refuses it in addition
+        s.konto = Ok(sid("S-1-5-21-1-2-3-500"));
+        assert_eq!(person("Administrator", &s), Err(Ende::KeinePerson));
+        s.konto = Err(Ende::KeinePerson);
+        assert_eq!(person("Benutzer", &s), Err(Ende::KeinePerson));
+        s.konto = Err(Ende::KontoUnbekannt);
+        assert_eq!(person("niemand", &s), Err(Ende::KontoUnbekannt));
+        assert_eq!(person("", &s), Err(Ende::Aufruf));
+    }
+
+    #[test]
+    fn without_elevation_nothing_is_looked_up_or_made() {
+        let mut s = Probe::gut();
+        s.erhoeht = Ok(false);
+        assert_eq!(anlegen("beispiel", &s), Err(Ende::NichtErhoeht));
+        s.erhoeht = Err(Ende::System);
+        assert_eq!(anlegen("beispiel", &s), Err(Ende::System));
+        assert!(s.gefragt.borrow().is_empty());
+        assert!(s.angelegt.borrow().is_empty());
+    }
+
+    #[test]
+    fn an_argument_without_form_ends_before_the_elevation() {
+        let mut s = Probe::gut();
+        s.erhoeht = Ok(false);
+        assert_eq!(anlegen("", &s), Err(Ende::Aufruf));
+        assert_eq!(anlegen("a\tb", &s), Err(Ende::Aufruf));
+    }
+
+    #[test]
+    fn each_later_step_keeps_its_code() {
+        let mut s = Probe::gut();
+        s.konto = Err(Ende::KontoUnbekannt);
+        assert_eq!(anlegen("niemand", &s), Err(Ende::KontoUnbekannt));
+
+        let mut s = Probe::gut();
+        s.programmdaten = Err(Ende::System);
+        assert_eq!(anlegen("beispiel", &s), Err(Ende::System));
+
+        let mut s = Probe::gut();
+        s.programmdaten = Ok("\\\\server\\freigabe".to_owned());
+        assert_eq!(anlegen("beispiel", &s), Err(Ende::System));
+        assert!(s.angelegt.borrow().is_empty());
+
+        let mut s = Probe::gut();
+        s.sid = Err(Ende::KontoNichtPruefbar);
+        assert_eq!(
+            anlegen("S-1-5-21-1-2-3-1001", &s),
+            Err(Ende::KontoNichtPruefbar)
+        );
+        assert!(s.angelegt.borrow().is_empty());
+
+        for e in [Ende::Besteht, Ende::System, Ende::PaketordnerFehlt] {
+            let mut s = Probe::gut();
+            s.anlegen = Err(e);
+            assert_eq!(anlegen("S-1-5-21-1-2-3-1001", &s), Err(e));
+            assert_eq!(s.angelegt.borrow().len(), 1);
+        }
+    }
+}

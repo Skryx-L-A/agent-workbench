@@ -19,10 +19,34 @@ $spaltenJeTabelle = [ordered]@{
     'Binary'               = @('Name')
     'CustomAction'         = @('Action', 'Type', 'Source', 'Target')
     'CreateFolder'         = @('Directory_', 'Component_')
-    'MsiLockPermissionsEx' = @('MsiLockPermissionsEx', 'LockObject', 'Table', 'SDDL', 'Condition')
+    # the column is SDDLText in the schema of the Windows Installer (measured from _Columns of the MSI of WiX 5), not SDDL
+    'MsiLockPermissionsEx' = @('MsiLockPermissionsEx', 'LockObject', 'Table', 'SDDLText', 'Condition')
     'Property'             = @('Property', 'Value')
     'Media'                = @('DiskId', 'LastSequence', 'Cabinet')
     'ServiceInstall'       = @('ServiceInstall', 'Name')
+    'AppSearch'            = @('Property', 'Signature_')
+    'DrLocator'            = @('Signature_', 'Parent', 'Path', 'Depth')
+    'LaunchCondition'      = @('Condition', 'Description')
+    'Upgrade'              = @('UpgradeCode', 'VersionMin', 'VersionMax', 'Attributes', 'ActionProperty')
+}
+
+# The column names of a table from _Columns in their order, as one line without values; for the message after a failed OpenView.
+function Get-Spaltennamen($datenbank, [string]$tabelle) {
+    try {
+        $abfrage = 'SELECT `Number`, `Name` FROM `_Columns` WHERE `Table` = ''' + $tabelle + ''''
+        $sicht = Invoke-Methode $datenbank 'OpenView' @($abfrage)
+        [void](Invoke-Methode $sicht 'Execute' @())
+        $paare = New-Object System.Collections.Generic.List[object]
+        while ($true) {
+            $satz = Invoke-Methode $sicht 'Fetch' @()
+            if ($null -eq $satz) { break }
+            $paare.Add([pscustomobject]@{ Nummer = [int](Get-Eigenschaft $satz 'IntegerData' @(1)); Name = [string](Get-Eigenschaft $satz 'StringData' @(2)) })
+        }
+        [void](Invoke-Methode $sicht 'Close' @())
+        return (($paare | Sort-Object Nummer | ForEach-Object { $_.Name }) -join ',')
+    } catch {
+        return "nicht lesbar: $($_.Exception.Message)"
+    }
 }
 
 function Invoke-Methode($objekt, [string]$methode, [object[]]$argumente) {
@@ -76,6 +100,7 @@ foreach ($tabelle in $spaltenJeTabelle.Keys) {
         [void](Invoke-Methode $sicht 'Close' @())
     } catch {
         [Console]::Error.WriteLine("msi-tabellen: Tabelle $tabelle nicht lesbar: $($_.Exception.Message)")
+        [Console]::Error.WriteLine("msi-tabellen: Spalten von $tabelle laut _Columns: $(Get-Spaltennamen $datenbank $tabelle)")
         exit 5
     }
 }
