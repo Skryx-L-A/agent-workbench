@@ -17,7 +17,10 @@
 #                         rebuild of the cases must give no difference, the mutation catalogue checks; no uv, no node or
 #                         no jsonschema in the uv cache is red (exit 127), never skipped; as a second step the
 #                         unit tests of the runner (the previous implementation*.py) under `env -i` with their own
-#                         HOME, short TMPDIR and fixed PATH; every skipped test is counted and printed
+#                         HOME, short TMPDIR and fixed PATH; every skipped test is counted and printed; as a third step the
+#                         tests of the page (seite/test/lauf.sh, node) and of the recorder (the previous implementation*.py,
+#                         `python3 -I -B`), no node is red, never skipped (decision of the orchestrator, 02.12.2026; alt: two steps,
+#                         these tests ran by hand only)
 #   ./gates.sh mutants    cargo-mutants, one run per crate (`-p`), one after the other; red if a mutant of a security
 #                         crate (MUTANTS_PFLICHT) survives or times out, a run fails, or a security crate caught no
 #                         mutant; the other crates only report (target/mutants/bericht.tsv). A second run covers the
@@ -1787,6 +1790,8 @@ vertraege_lauf() {
   done
   # Second step: the unit tests of the runner, in the work tree (they read paths outside spec/), checked unchanged.
   vertraege_laeufer "$spec" || true
+  # Third step: the tests of the page and of the recorder, in the work tree, before the overall diff (it sees their writes in spec/).
+  vertraege_einzeln "$root/rust" || true
   # A builder that wrote outside its own folder shows here.
   vertraege_schritt gesamt-diff rust/spec "$VT_TMP" diff -r -q -x __pycache__ "$spec" "$kopie/rust/spec" || true
   if [ -d "$root/spec" ]; then
@@ -1794,7 +1799,7 @@ vertraege_lauf() {
   fi
   rm -rf -- "$VT_TMP"
   if [ -z "$VT_ROT" ]; then
-    echo "gates.sh: vertraege green: $nmal checkers, $nbau rebuilds or checks, $naus not run (named above), runner tests: $LT_ZAHLEN, $((SECONDS - t0)) s"
+    echo "gates.sh: vertraege green: $nmal checkers, $nbau rebuilds or checks, $naus not run (named above), runner tests: $LT_ZAHLEN, page and recorder tests: $VE_ZAHLEN, $((SECONDS - t0)) s"
     return 0
   fi
   echo "gates.sh: vertraege RED:$VT_ROT ($((SECONDS - t0)) s)" >&2
@@ -1980,6 +1985,66 @@ vertraege_laeufer() {
   fi
   echo "vertraege: laeufer RED: $nrot red ($LT_ZAHLEN, $((SECONDS - t0)) s)"
   VT_ROT="$VT_ROT laeufer"
+  return 1
+}
+
+# ---- vertraege, third step: the tests of the page and of the recorder (decision of the orchestrator, 02.12.2026) ------------------
+# Three runs in the work tree (the tests read crates/ and spec/), with the caller's PATH and TMPDIR set to the scratch folder of the gate:
+#   seite/test/lauf.sh                                      `sh lauf.sh`, the five node tests of the page (html, inflate, gleichheit,
+#                                                           buendel, start); no npm package, no network
+#   spec/vorfuehrung/aufnahme/test_aufnahme_merkmale.py     `python3 -I -B <file>`, standard library only
+#   spec/vorfuehrung/aufnahme/test_aufnahme_urteil.py       the same
+# No node is red with its own line, never skipped (python3 is checked at the start of the gate). A missing file is red. A Python file
+# is red unless it exits 0 with a line `Ran N tests`, N > 0; skipped tests are printed. The folder seite/ is checked unchanged with a
+# checksum list before and after; writes below spec/ show in the overall diff that follows.
+VERTRAEGE_EINZELN="seite/test/lauf.sh spec/vorfuehrung/aufnahme/test_aufnahme_merkmale.py spec/vorfuehrung/aufnahme/test_aufnahme_urteil.py"
+VE_ZAHLEN="not run"
+
+vertraege_einzeln() {
+  local rust="$1" f t0=$SECONDS nrot=0 nok=0 ran mitnode=1
+  VE_ZAHLEN="RED"
+  if command -v node > /dev/null 2>&1; then :; else
+    mitnode=0
+    echo "vertraege: test seite/test/lauf.sh RED: node not found in PATH; the five tests of the page need it. Red, not skipped."
+    VT_ROT="$VT_ROT test:node"; nrot=$((nrot + 1))
+  fi
+  for f in $VERTRAEGE_EINZELN; do
+    if [ ! -f "$rust/$f" ]; then
+      echo "vertraege: test $f RED: the file is missing"
+      VT_ROT="$VT_ROT test:$f"; nrot=$((nrot + 1)); continue
+    fi
+    case "$f" in
+      *.sh)
+        [ "$mitnode" -eq 1 ] || continue
+        if [ -d "$rust/seite" ]; then vertraege_laeufer_summe "$rust/seite" > "$VT_TMP/seite.vorher"; else : > "$VT_TMP/seite.vorher"; fi
+        if vertraege_schritt test "$f" "$rust/$(dirname "$f")" env TMPDIR="$VT_TMP" sh "$(basename "$f")"; then nok=$((nok + 1)); else nrot=$((nrot + 1)); fi
+        if [ -d "$rust/seite" ]; then vertraege_laeufer_summe "$rust/seite" > "$VT_TMP/seite.nachher"; else : > "$VT_TMP/seite.nachher"; fi
+        if ! cmp -s "$VT_TMP/seite.vorher" "$VT_TMP/seite.nachher"; then
+          echo "vertraege: test $f RED: the folder seite/ changed during the tests:"
+          diff "$VT_TMP/seite.vorher" "$VT_TMP/seite.nachher" | head -n 20 | sed 's/^/    | /'
+          VT_ROT="$VT_ROT test:seite-geaendert"; nrot=$((nrot + 1))
+        fi ;;
+      *)
+        if vertraege_schritt test "$f" "$rust/$(dirname "$f")" env TMPDIR="$VT_TMP" python3 -I -B "$(basename "$f")"; then
+          ran="$(sed -n 's/^Ran \([0-9][0-9]*\) tests\{0,1\} in .*/\1/p' "$VT_TMP/schritt.log" | tail -n 1)"
+          grep -E '^OK \(.*skipped=' "$VT_TMP/schritt.log" | sed "s|^|vertraege: test $f: |"
+          if [ -n "$ran" ] && [ "$ran" -gt 0 ]; then
+            nok=$((nok + 1))
+          else
+            echo "vertraege: test $f RED: no line 'Ran N tests' with N > 0"
+            VT_ROT="$VT_ROT test:$f"; nrot=$((nrot + 1))
+          fi
+        else
+          nrot=$((nrot + 1))
+        fi ;;
+    esac
+  done
+  if [ "$nrot" -eq 0 ]; then
+    VE_ZAHLEN="$nok files ok"
+    echo "vertraege: page and recorder tests ok: $VE_ZAHLEN ($((SECONDS - t0)) s)"
+    return 0
+  fi
+  echo "vertraege: page and recorder tests RED: $nrot red, $nok ok ($((SECONDS - t0)) s)"
   return 1
 }
 

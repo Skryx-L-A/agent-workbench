@@ -2838,10 +2838,37 @@ class DatenPurge(unittest.TestCase):
             os.chmod(pfad, 0o755)
         links = ["find", "rm"] + (["shred"] if shred != "attrappe" else []) + (["python3"] if python == "echt" else [])
         for name in links:
-            echt = shutil.which(name)
-            self.assertIsNotNone(echt, name)
-            os.symlink(echt, os.path.join(ordner, name))
+            os.symlink(self.echt(name), os.path.join(ordner, name))
         return ordner
+
+    def echt(self, name):
+        """The real tool from PATH. A missing one fails the test with a reason (decision of the orchestrator, 02.12.2026): shred is not part of
+        macOS, it comes with GNU coreutils (on macOS from Homebrew); the test is red, never skipped."""
+        pfad = shutil.which(name)
+        if pfad is None:
+            if name == "shred":
+                self.fail("needs shred (GNU coreutils) in PATH, not found; on macOS: brew install coreutils. Red, not skipped.")
+            self.fail(f"needs {name} in PATH, not found. Red, not skipped.")
+        return pfad
+
+    def test_h4_ohne_shred_ist_der_test_laut_rot(self):
+        # a PATH with find and rm only: werkzeuge() fails with the reason, it neither skips nor ends in a bare None check
+        ohne = os.path.join(self.wurzel, "ohne-shred")
+        os.makedirs(ohne)
+        for name in ("find", "rm"):
+            os.symlink(self.echt(name), os.path.join(ohne, name))
+        alt = os.environ.get("PATH")
+        os.environ["PATH"] = ohne
+        try:
+            with self.assertRaises(self.failureException) as fehler:
+                self.werkzeuge()
+        finally:
+            if alt is None:
+                del os.environ["PATH"]
+            else:
+                os.environ["PATH"] = alt
+        self.assertIn("needs shred (GNU coreutils) in PATH", str(fehler.exception))
+        self.assertIn("Red, not skipped.", str(fehler.exception))
 
     def lauf_mit(self, ordner, block=None):
         umgebung = {"PATH": ordner, "WB_LOG": self.log}

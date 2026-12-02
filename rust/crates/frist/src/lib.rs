@@ -211,8 +211,13 @@ impl<S: Sockel> Write for Strom<S> {
     }
 }
 
-/// A TCP connection to the first of `adressen` that takes it before `ende`, as a [`Strom`] with that end. Each try gets
-/// the time left as its limit (`TcpStream::connect_timeout`, which tries its wait again after `EINTR` itself).
+/// A TCP connection to the first of `adressen` that takes it before `ende`, as a [`Strom`] with that end. The addresses
+/// are tried in their order (as resolved). Each try gets the time left divided by the number of addresses left as its limit
+/// ([`anteil`]), so the last address gets all the time left, and a try that fails before its share gives the rest on: the
+/// share is computed anew before each try. No try reaches past `ende` (`TcpStream::connect_timeout`, which tries its wait
+/// again after `EINTR` itself). Why: under Windows `localhost` resolves to `::1` first, and a refused try is repeated there
+/// for about 2 s; with the whole rest on the first try, a server that listens only on `127.0.0.1` was never reached within
+/// 2 s (decision of the orchestrator, 02.12.2026). alt: "Each try gets the time left as its limit."
 ///
 /// # Errors
 ///
@@ -220,14 +225,21 @@ impl<S: Sockel> Write for Strom<S> {
 /// [`io::ErrorKind::InvalidInput`] for an empty list.
 pub fn verbinden(adressen: &[SocketAddr], ende: Instant) -> io::Result<Strom<TcpStream>> {
     let mut letzter = io::Error::new(io::ErrorKind::InvalidInput, "no address to connect to");
-    for a in adressen {
+    for (i, a) in adressen.iter().enumerate() {
         let r = rest(ende).ok_or(io::ErrorKind::TimedOut)?;
-        match TcpStream::connect_timeout(a, r) {
+        match TcpStream::connect_timeout(a, anteil(r, adressen.len() - i)) {
             Ok(s) => return Ok(Strom::neu(s, ende)),
             Err(e) => letzter = e,
         }
     }
     Err(letzter)
+}
+
+/// The limit of one try of [`verbinden`]: `rest` divided by the number of addresses still to try (this one included), at
+/// least one nanosecond (a socket takes no limit of zero) and never more than `rest`. With one address left it is `rest`.
+fn anteil(rest: Duration, verbleibend: usize) -> Duration {
+    let teiler = u32::try_from(verbleibend.max(1)).unwrap_or(u32::MAX);
+    (rest / teiler).max(Duration::from_nanos(1)).min(rest)
 }
 
 #[cfg(test)]
@@ -694,5 +706,143 @@ mod tests {
             hoerer.accept().expect_err("no connection").kind(),
             io::ErrorKind::WouldBlock
         );
+    }
+
+    #[test]
+    fn a_share_is_the_rest_divided_by_the_addresses_left_and_the_last_gets_the_rest() {
+        let s = Duration::from_secs;
+        assert_eq!(anteil(s(6), 3), s(2));
+        assert_eq!(anteil(s(5), 2), Duration::from_millis(2500));
+        // the last address gets all the time left
+        assert_eq!(anteil(s(6), 1), s(6));
+        // never zero, never more than the rest
+        assert_eq!(anteil(Duration::from_nanos(3), 4), Duration::from_nanos(1));
+        assert_eq!(anteil(s(2), 0), s(2));
+        assert!(anteil(s(2), usize::MAX) >= Duration::from_nanos(1));
+        // three addresses that each use their whole share: 2 s, 2 s, 2 s of 6 s
+        let mut rest = s(6);
+        let mut geteilt = Vec::new();
+        for i in 0..3 {
+            let a = anteil(rest, 3 - i);
+            geteilt.push(a);
+            rest -= a;
+        }
+        assert_eq!(geteilt, [s(2), s(2), s(2)]);
+        assert_eq!(rest, Duration::ZERO);
+        // a first address that fails at once gives its share on: the next two share the 6 s
+        assert_eq!(anteil(s(6), 2), s(3));
+    }
+
+    /// The tries of [`verbinden`] one by one, as it makes them, with the time of each: (address, duration, result).
+    fn versuche_messen(
+        adressen: &[SocketAddr],
+        ende: Instant,
+    ) -> Vec<(SocketAddr, Duration, io::Result<()>)> {
+        let mut aus = Vec::new();
+        for (i, a) in adressen.iter().enumerate() {
+            let Some(r) = rest(ende) else { break };
+            let t0 = Instant::now();
+            let e = TcpStream::connect_timeout(a, anteil(r, adressen.len() - i)).map(drop);
+            let fertig = e.is_ok();
+            aus.push((*a, t0.elapsed(), e));
+            if fertig {
+                break;
+            }
+        }
+        aus
+    }
+
+    /// A server only on `127.0.0.1`, reached through the name `localhost` within 2 s (the limit of the measurement of a
+    /// local model). Returns the resolved addresses, the tries one by one, and the duration and peer of [`verbinden`].
+    #[allow(clippy::type_complexity)]
+    fn localhost_nur_v4() -> (
+        Vec<SocketAddr>,
+        Vec<(SocketAddr, Duration, io::Result<()>)>,
+        Duration,
+        io::Result<SocketAddr>,
+    ) {
+        use std::net::ToSocketAddrs;
+        let hoerer = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = hoerer.local_addr().expect("addr").port();
+        let adressen: Vec<SocketAddr> = ("localhost", port)
+            .to_socket_addrs()
+            .expect("resolve")
+            .collect();
+        let versuche = versuche_messen(&adressen, Instant::now() + Duration::from_secs(2));
+        let t0 = Instant::now();
+        let r = verbinden(&adressen, Instant::now() + Duration::from_secs(2))
+            .and_then(|s| s.innen().peer_addr());
+        (adressen, versuche, t0.elapsed(), r)
+    }
+
+    #[test]
+    fn a_server_only_on_127_0_0_1_is_reached_through_localhost_within_2_s() {
+        let (adressen, _, dauer, r) = localhost_nur_v4();
+        assert!(
+            adressen.iter().any(|a| a.ip().is_loopback()),
+            "{adressen:?}"
+        );
+        assert_eq!(r.expect("connect").ip(), std::net::Ipv4Addr::LOCALHOST);
+        assert!(dauer < Duration::from_secs(2), "{dauer:?}");
+        // the same with `::1` given first by hand, as Windows resolves it
+        let hoerer = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let gut = hoerer.local_addr().expect("addr");
+        let v6: SocketAddr = SocketAddr::new(std::net::Ipv6Addr::LOCALHOST.into(), gut.port());
+        let s = verbinden(&[v6, gut], Instant::now() + Duration::from_secs(2)).expect("connect");
+        assert_eq!(s.innen().peer_addr().expect("peer"), gut);
+    }
+
+    #[test]
+    fn an_address_that_never_answers_leaves_time_to_the_next() {
+        // 192.0.2.0/24 is TEST-NET-1 (RFC 5737): nothing answers there; the try ends at its share or is refused at once
+        let hoerer = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let gut = hoerer.local_addr().expect("addr");
+        let schwarz: SocketAddr = "192.0.2.1:9".parse().expect("addr");
+        let frist = Duration::from_secs(2);
+        let t0 = Instant::now();
+        let s = verbinden(&[schwarz, gut], t0 + frist).expect("connect");
+        let dauer = t0.elapsed();
+        assert_eq!(s.innen().peer_addr().expect("peer"), gut);
+        // the first try had at most half of the time
+        assert!(dauer < frist / 2 + Duration::from_millis(500), "{dauer:?}");
+    }
+
+    #[test]
+    fn addresses_that_never_answer_end_at_the_whole_limit_and_not_after() {
+        let schwarz: Vec<SocketAddr> = ["192.0.2.1:9", "192.0.2.2:9", "192.0.2.3:9"]
+            .iter()
+            .map(|a| a.parse().expect("addr"))
+            .collect();
+        let frist = Duration::from_millis(600);
+        let t0 = Instant::now();
+        let fehler = verbinden(&schwarz, t0 + frist).expect_err("no answer");
+        let dauer = t0.elapsed();
+        assert_ne!(fehler.kind(), io::ErrorKind::InvalidInput);
+        assert!(dauer <= frist + Duration::from_millis(200), "{dauer:?}");
+    }
+
+    /// The measurement in the Windows VM: there `localhost` resolves to `::1` first, and a refused try is repeated for
+    /// about 2 s. Prints one line `GEMESSEN` per try and one for [`verbinden`].
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "a measurement for the Windows VM: run with --ignored there, it prints GEMESSEN lines per try"]
+    #[allow(clippy::print_stderr)]
+    fn under_windows_localhost_reaches_a_server_only_on_127_0_0_1_within_2_s() {
+        let (adressen, versuche, dauer, r) = localhost_nur_v4();
+        eprintln!("GEMESSEN localhost adressen={adressen:?}");
+        for (i, (a, d, e)) in versuche.iter().enumerate() {
+            eprintln!(
+                "GEMESSEN versuch={i} adresse={a} dauer_ms={} ergebnis={}",
+                d.as_millis(),
+                e.as_ref()
+                    .map_or_else(|f| format!("{:?} {f}", f.kind()), |()| "verbunden".into())
+            );
+        }
+        eprintln!(
+            "GEMESSEN verbinden dauer_ms={} ergebnis={r:?}",
+            dauer.as_millis()
+        );
+        assert_eq!(r.expect("connect").ip(), std::net::Ipv4Addr::LOCALHOST);
+        assert!(dauer < Duration::from_secs(2), "{dauer:?}");
     }
 }

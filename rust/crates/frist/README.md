@@ -49,8 +49,14 @@ A reader that counts `Interrupted` as the end, a fault or a reason gives a wrong
 - `Datagramm<'a>(&'a UnixDatagram)` (Unix): a datagram socket as a `Sockel`; a read is one `recv`, a write one `send` on a
   connected socket, flushing does nothing. A crate takes it instead of its own wrapper.
 - `verbinden(&[SocketAddr], ende) -> io::Result<Strom<TcpStream>>`: the first address that takes the connection before the
-  end, each try with the rest as its limit. `TimedOut` without a try when the time is up, the error of the last try when none
-  connected, `InvalidInput` for an empty list. `TcpStream::connect_timeout` tries its wait again after `EINTR` itself.
+  end. The addresses are tried in their order (as resolved); each try gets at most the rest divided by the number of
+  addresses left, so the last one gets the whole rest, and a try that fails before its share gives the rest on (the share
+  is computed anew before each try). The end stays the hard limit: no try reaches past it. `TimedOut` without a try when the
+  time is up, the error of the last try when none connected, `InvalidInput` for an empty list. `TcpStream::connect_timeout`
+  tries its wait again after `EINTR` itself. Why: under Windows `localhost` resolves to `::1` first and a refused try is
+  repeated there for about 2 s; with the whole rest on the first try, a server only on `127.0.0.1` was not reached through
+  `localhost` within 2 s (decision of the orchestrator, 02.12.2026). alt: "the first address that takes the connection
+  before the end, each try with the rest as its limit."
 - `rest(ende) -> Option<Duration>`: the time left, `None` when it is up.
 
 `accept` is not covered: std sets no time limit on a listener, and without one the kernel restarts the call.
@@ -59,7 +65,10 @@ A reader that counts `Interrupted` as the end, a fault or a reason gives a wrong
 
 - Unit tests (`src/lib.rs`) with a stand-in socket: `EINTR` before a read, a write and a flush; lasting `EINTR` ends with
   `TimedOut` at the limit and not before; another fault comes back at once; the limits land on the right side of real TCP
-  and Unix sockets and their references; `verbinden`.
+  and Unix sockets and their references; `verbinden`: the share of each try, a server only on `127.0.0.1` reached through
+  `localhost` (and through `::1` given first) within 2 s, an address of TEST-NET-1 (`192.0.2.0/24`, nothing answers) that
+  leaves time to the next, and only such addresses ending within the limit. One test is for the Windows VM only
+  (`#[ignore]`, run with `--ignored`): it prints a line `GEMESSEN` per try through `localhost`.
 - `tests/kinder.rs`, its own test program, Linux only. Readers on TCP and Unix sockets wait for one byte per round, through
   `Strom` and on the bare socket. The counter probe stops the process after each round and lets it go on
   (`testhilfe::anhalten_und_fortsetzen`, one child at a time): each reader through `Strom` gets every byte with no error,
