@@ -22,7 +22,9 @@
 //!   `%ProgramData%` (measured in a VM, 02.12.2026).
 //! - The volume check: every way below the level `%ProgramData%\agent-workbench` ([`eltern_oeffnen`], [`verwaltet_oeffnen`],
 //!   [`verwaltet_anlegen_mit_leser`], [`fremd_oeffnen`], [`fremd_lesen`]) checks at the open handle that the entry lies on the
-//!   volume of the folder of Windows ([`Fehler::Volume`]).
+//!   volume of the folder of Windows ([`Fehler::Volume`]). That volume comes from `\SystemRoot`, opened by its NT name, never
+//!   from a drive letter: a person can move a drive letter of the own logon session with `DefineDosDevice` (decision of the
+//!   orchestrator, 02.12.2026, condition 2). alt: from the folder of Windows opened by its path `C:\WINDOWS`.
 //! - [`UnixKlient`]: the client of an `AF_UNIX` socket (the counterpart of `--meldung`; the server is bound by the service). It
 //!   connects only when the parent folder of the socket is an own folder like 0700 that is not redirected.
 //!
@@ -165,6 +167,10 @@ pub fn profilordner() -> Result<std::path::PathBuf, Fehler> {
 /// The folder of Windows of the system (`GetSystemWindowsDirectoryW`, the shared folder also on a terminal server), never from
 /// `SystemRoot` or `windir`. The path has the form of [`windows_pfad`]. alt: `SHGetKnownFolderPath(FOLDERID_Windows)`; it stayed
 /// `C:\WINDOWS` in every measured environment, but `SystemRoot` was never changed there.
+///
+/// The path is a text of the system: its drive letter is resolved in the DOS devices of the logon session when it is opened, and
+/// a person can move that letter for the own session (`DefineDosDevice`). So the volume check never opens this path; it takes the
+/// volume of `\SystemRoot` (decision of the orchestrator, 02.12.2026, condition 2).
 ///
 /// # Errors
 /// [`Fehler::System`] outside Windows; [`Fehler::Os`] with the Win32 code; [`Fehler::Form`] for a path without that form.

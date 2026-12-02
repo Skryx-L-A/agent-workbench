@@ -1,115 +1,44 @@
-//! Windows: the service frame and the control pipe (contract `windows-einschluss`, section "Steuer-Pipe des Plattformdienstes").
-//! Every `unsafe` of the crate stands here; every block names what it relies on. The values of the declarations below are the
-//! values of the Windows SDK (`winsvc.h`, `winbase.h`, `winnt.h`, `winerror.h`, `sddl.h`).
+//! Windows: the platform service in the service frame, and its system part (contract `windows-einschluss`, sections "Steuer-Pipe
+//! des Plattformdienstes" and "Dienstrahmen"). Every `unsafe` of the crate stands here; every block names what it relies on. The
+//! values of the declarations below are the values of the Windows SDK (`winbase.h`, `winnt.h`, `winerror.h`).
 //!
-//! Rules of the module: every handle goes into an [`OwnedHandle`] at once, except the stop event, which lives until the end of
-//! the process (the handler of the service control manager may use it at any time); every memory from `LocalAlloc` of the
-//! system is freed with `LocalFree` in the function that got it, or by [`Beschreibung`]; every [`Ueberlappt`] lives on the stack
-//! of one function and is waited for before the function returns, also after `CancelIoEx`.
+//! Rules of the module: every handle goes into an [`OwnedHandle`] at once; the stop event belongs to the frame and lives until the
+//! end of the process; every memory from `LocalAlloc` of the system is freed with `LocalFree` in the function that got it.
 //!
-//! - The frame: `StartServiceCtrlDispatcherW` with one service `wb-plattform`, a handler for stop and shutdown, the states
-//!   `START_PENDING`, `RUNNING`, `STOP_PENDING` and `STOPPED`. The exit code of the service is the Win32 code of the error that
-//!   ended it (for example 5 when the name of the pipe was taken before the start), otherwise 0.
-//! - The load check: before the stop event and the pipe, `laufzeit_pruefen` asks for the final paths of the system directory and
-//!   of the loaded `vcruntime140.dll` and `ucrtbase.dll` and hands them to [`crate::ladepfad::entscheiden`]; red ends the service
-//!   with `ERROR_SERVICE_SPECIFIC_ERROR` and the code [`super::LAUFZEIT_FREMD`] (78), the program with exit code 78.
-//! - The pipe: the first instance with `FILE_FLAG_FIRST_PIPE_INSTANCE`, each further one without it, all with the access list
-//!   of [`steuerpipe::sddl`] and owned by the account of the service. One thread per connection; the next instance exists before
-//!   a connection is handed on, so the name never disappears while the service runs. Right after the connection the service
-//!   reads the session id of the client (`GetNamedPipeClientSessionId`, no impersonation) and takes a place of
+//! - The frame (`dienstrahmen`): `StartServiceCtrlDispatcherW` with the one service `wb-plattform`, the handler, the states, the
+//!   stop event, the pipe and one thread per connection. The exit code of the service is the Win32 code of the error that ended
+//!   it (for example 5 when the name of the pipe was taken before the start), otherwise 0. alt: the frame stood in this module.
+//! - The load check ([`Plattform::pruefen`]): before the stop event and the pipe, `laufzeit_pruefen` asks for the final paths of
+//!   the system directory and of the loaded `vcruntime140.dll` and `ucrtbase.dll` and hands them to
+//!   [`crate::ladepfad::entscheiden`]; red ends the service with `ERROR_SERVICE_SPECIFIC_ERROR` and the code
+//!   [`super::LAUFZEIT_FREMD`] (78), the program with exit code 78.
+//! - The pipe: the instances with the access list of [`steuerpipe::sddl`], owned by the account of the service. Right after the
+//!   connection the frame reads the session id of the client and asks [`Plattform::zulassen`] for a place of
 //!   [`steuerpipe::Plaetze`]; a session that holds its share gets its connection closed at once, without an answer. The thread
 //!   runs [`steuerpipe::bedienen`], which after the read also takes a place of the person (user SID); every wait of it (read,
-//!   write, the time after the answer) ends at the stop event.
+//!   write) ends at the stop event.
 
 use std::ffi::c_void;
-use std::io::{self, Write as _};
+use std::io;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::process::ExitCode;
-use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
+
+use dienstrahmen::sys::{Dienst, Stop, WinVerbindung, token_nutzer};
+use dienstrahmen::{Startfehler, pipe::UNENDLICH};
 
 use crate::form::Ordner;
 use crate::kern::{self, Eintrag, Hoerer, Kern, Prozessdaten, System, Token};
 use crate::ladepfad;
-use crate::steuerpipe::{self, Aufrufer, Bediener, Lesen, OhneAufrufer, Verbindung};
+use crate::steuerpipe::{self, Bediener};
 use crate::systemdaten;
 
 type Handle = *mut c_void;
 
-/// The name of the service at the service control manager.
-const DIENSTNAME: &str = "wb-plattform";
-
-/// `SERVICE_TABLE_ENTRYW`.
-#[repr(C)]
-struct DienstEintrag {
-    name: *mut u16,
-    haupt: Option<unsafe extern "system" fn(u32, *mut *mut u16)>,
-}
-
-/// `SERVICE_STATUS`.
-#[repr(C)]
-struct DienstStatus {
-    art: u32,
-    zustand: u32,
-    annahme: u32,
-    code: u32,
-    dienst_code: u32,
-    schritt: u32,
-    warten: u32,
-}
-
-/// `SECURITY_ATTRIBUTES`.
-#[repr(C)]
-struct Sicherheitsattribute {
-    laenge: u32,
-    beschreibung: *mut c_void,
-    erben: i32,
-}
-
-/// `OVERLAPPED` (32 bytes on 64 bit; the union of `Offset`/`OffsetHigh` and `Pointer` as two numbers).
-#[repr(C)]
-struct Ueberlappt {
-    intern: usize,
-    intern_hoch: usize,
-    versatz: u32,
-    versatz_hoch: u32,
-    ereignis: Handle,
-}
-
-impl Ueberlappt {
-    fn neu(ereignis: Handle) -> Self {
-        Self {
-            intern: 0,
-            intern_hoch: 0,
-            versatz: 0,
-            versatz_hoch: 0,
-            ereignis,
-        }
-    }
-}
-
-/// `LPHANDLER_FUNCTION_EX`.
-type Steuerung = unsafe extern "system" fn(u32, u32, *mut c_void, *mut c_void) -> u32;
-
 #[link(name = "advapi32")]
 unsafe extern "system" {
-    fn StartServiceCtrlDispatcherW(tabelle: *const DienstEintrag) -> i32;
-    fn RegisterServiceCtrlHandlerExW(
-        name: *const u16,
-        steuerung: Option<Steuerung>,
-        kontext: *mut c_void,
-    ) -> Handle;
-    fn SetServiceStatus(status: Handle, wert: *const DienstStatus) -> i32;
-    fn ConvertStringSecurityDescriptorToSecurityDescriptorW(
-        text: *const u16,
-        revision: u32,
-        beschreibung: *mut *mut c_void,
-        laenge: *mut u32,
-    ) -> i32;
-    fn ConvertSidToStringSidW(sid: *const c_void, text: *mut *mut u16) -> i32;
     fn OpenProcessToken(prozess: Handle, zugriff: u32, token: *mut Handle) -> i32;
-    fn OpenThreadToken(faden: Handle, zugriff: u32, als_selbst: i32, token: *mut Handle) -> i32;
     fn GetTokenInformation(
         token: Handle,
         klasse: i32,
@@ -117,25 +46,10 @@ unsafe extern "system" {
         laenge: u32,
         noetig: *mut u32,
     ) -> i32;
-    fn ImpersonateNamedPipeClient(pipe: Handle) -> i32;
-    fn RevertToSelf() -> i32;
 }
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
-    fn CreateNamedPipeW(
-        name: *const u16,
-        oeffnung: u32,
-        art: u32,
-        instanzen: u32,
-        aus: u32,
-        ein: u32,
-        frist: u32,
-        sicherheit: *const Sicherheitsattribute,
-    ) -> Handle;
-    fn ConnectNamedPipe(pipe: Handle, ov: *mut Ueberlappt) -> i32;
-    fn GetNamedPipeClientProcessId(pipe: Handle, pid: *mut u32) -> i32;
-    fn GetNamedPipeClientSessionId(pipe: Handle, sitzung: *mut u32) -> i32;
     fn CreateEventW(
         sicherheit: *const c_void,
         manuell: i32,
@@ -145,59 +59,14 @@ unsafe extern "system" {
     fn SetEvent(ereignis: Handle) -> i32;
     fn WaitForSingleObject(griff: Handle, ms: u32) -> u32;
     fn WaitForMultipleObjects(anzahl: u32, griffe: *const Handle, alle: i32, ms: u32) -> u32;
-    fn ReadFile(
-        datei: Handle,
-        puffer: *mut u8,
-        laenge: u32,
-        gelesen: *mut u32,
-        ov: *mut Ueberlappt,
-    ) -> i32;
-    fn WriteFile(
-        datei: Handle,
-        puffer: *const u8,
-        laenge: u32,
-        geschrieben: *mut u32,
-        ov: *mut Ueberlappt,
-    ) -> i32;
-    fn GetOverlappedResult(datei: Handle, ov: *mut Ueberlappt, n: *mut u32, warten: i32) -> i32;
-    fn CancelIoEx(datei: Handle, ov: *mut Ueberlappt) -> i32;
     fn GetCurrentProcess() -> Handle;
-    fn GetCurrentThread() -> Handle;
     fn LocalFree(speicher: *mut c_void) -> *mut c_void;
 }
 
-/// `SERVICE_WIN32_OWN_PROCESS`.
-const SERVICE_WIN32_OWN_PROCESS: u32 = 0x0000_0010;
-/// `SERVICE_STOPPED`.
-const SERVICE_STOPPED: u32 = 1;
-/// `SERVICE_START_PENDING`.
-const SERVICE_START_PENDING: u32 = 2;
-/// `SERVICE_STOP_PENDING`.
-const SERVICE_STOP_PENDING: u32 = 3;
-/// `SERVICE_RUNNING`.
-const SERVICE_RUNNING: u32 = 4;
-/// `SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN`.
-const ANNAHME_LAUFEND: u32 = 0x1 | 0x4;
-/// `SERVICE_CONTROL_STOP`.
-const SERVICE_CONTROL_STOP: u32 = 1;
-/// `SERVICE_CONTROL_INTERROGATE`.
-const SERVICE_CONTROL_INTERROGATE: u32 = 4;
-/// `SERVICE_CONTROL_SHUTDOWN`.
-const SERVICE_CONTROL_SHUTDOWN: u32 = 5;
 /// `NO_ERROR`.
 const NO_ERROR: u32 = 0;
-/// `ERROR_CALL_NOT_IMPLEMENTED`: the answer of the handler to every other control.
-const ERROR_CALL_NOT_IMPLEMENTED: u32 = 120;
-/// `ERROR_BROKEN_PIPE`: the client closed its end.
-const ERROR_BROKEN_PIPE: u32 = 109;
-/// `ERROR_PIPE_CONNECTED`: a client connected between `CreateNamedPipeW` and `ConnectNamedPipe`.
-const ERROR_PIPE_CONNECTED: u32 = 535;
-/// `ERROR_IO_PENDING`.
-const ERROR_IO_PENDING: u32 = 997;
 /// `WAIT_OBJECT_0`.
 const WAIT_OBJECT_0: u32 = 0;
-/// `INFINITE`.
-const UNENDLICH: u32 = 0xFFFF_FFFF;
 /// `TOKEN_QUERY`.
 const TOKEN_QUERY: u32 = 0x0008;
 /// `PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ`: the rights of the one handle of [`WinSystem::lader_leer`] (decision of the
@@ -207,28 +76,6 @@ const RECHTE_LADER: u32 = 0x1000 + 0x10;
 const PROZESS_GRUNDDATEN: u32 = 0;
 /// The offset of `Ldr` in the PEB of a 64-bit process.
 const PEB_LDR: u64 = 0x18;
-/// `TokenUser` of `TOKEN_INFORMATION_CLASS`.
-const TOKEN_USER_KLASSE: i32 = 1;
-/// `SDDL_REVISION_1`.
-const SDDL_REVISION_1: u32 = 1;
-/// `PIPE_UNLIMITED_INSTANCES`; the service itself serves at most [`steuerpipe::VERBINDUNGEN_MAX`] connections at a time.
-const PIPE_UNLIMITED_INSTANCES: u32 = 255;
-/// The buffer sizes of an instance (advisory): one line of a request and one answer.
-const PUFFER: u32 = 8192;
-/// The longest wait of the state `STOP_PENDING`. Every wait of a connection ends at the stop event, so a stop takes the time
-/// of the cancelled operations, not a read limit; this value is only the bound reported to the service control manager.
-const STOP_WARTEN_MS: u32 = 8000;
-/// The deadline of writing one answer.
-const SCHREIBFRIST: Duration = Duration::from_secs(3);
-
-/// The handle of the status at the service control manager (`SERVICE_STATUS_HANDLE`), set once in [`dienst_haupt`].
-static STATUS: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
-/// The stop event; it is never closed (see the rules of the module).
-static STOP: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
-/// The check point of the pending states.
-static SCHRITT: AtomicU32 = AtomicU32::new(0);
-/// The Win32 code the service ended with; the exit code of the program follows it.
-static ENDE: AtomicU32 = AtomicU32::new(0);
 
 fn breit(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
@@ -258,141 +105,84 @@ fn ereignis() -> io::Result<OwnedHandle> {
         .ok_or_else(io::Error::last_os_error)
 }
 
-/// The program under Windows: hands the process to the service control manager. Started by anything else, the dispatcher fails
-/// (`ERROR_FAILED_SERVICE_CONTROLLER_CONNECT`); then one line on stderr and exit code 69.
+/// The text of a SID, through the frame (`dienstrahmen::sys::sid_text`). Every caller in this module passes a SID that lies in a
+/// buffer it holds for the call (a token buffer, or memory of `DeriveCapabilitySidsFromName` and
+/// `DeriveAppContainerSidFromAppContainerName` freed after the call), as before, when this function stood here.
+fn sid_text(sid: *const c_void) -> io::Result<String> {
+    // SAFETY: `sid` points to a valid SID that the caller holds for the call (see above).
+    unsafe { dienstrahmen::sys::sid_text(sid) }
+}
+
+/// The platform service in the frame: the places of the connections, and the core with its system part, made in
+/// [`Dienst::vorbereiten`] by `bauen` (the service: [`kern_bauen`]; a test: an own answerer).
+struct Plattform<B: 'static> {
+    plaetze: steuerpipe::Plaetze,
+    bauen: fn() -> io::Result<&'static B>,
+    bediener: OnceLock<&'static B>,
+}
+
+impl<B: 'static> Plattform<B> {
+    fn neu(bauen: fn() -> io::Result<&'static B>) -> Self {
+        Self {
+            plaetze: steuerpipe::Plaetze::default(),
+            bauen,
+            bediener: OnceLock::new(),
+        }
+    }
+}
+
+impl<B: Bediener + Sync + 'static> Dienst for Plattform<B> {
+    const NAME: &'static str = "wb-plattform";
+    const PIPE: &'static str = steuerpipe::NAME;
+    type Platz<'a> = steuerpipe::Platz<'a>;
+
+    fn sddl(&self, eigen: &str) -> String {
+        steuerpipe::sddl(eigen)
+    }
+
+    /// The load check of the C runtime, before the stop event and the control pipe exist; red ends the service (fail closed).
+    fn pruefen(&self) -> Result<(), Startfehler> {
+        laufzeit_pruefen().map_err(|befund| Startfehler {
+            zeile: befund.zeile(),
+            code: super::LAUFZEIT_FREMD,
+        })
+    }
+
+    fn vorbereiten(&self) -> io::Result<()> {
+        let b = (self.bauen)()?;
+        let _ = self.bediener.set(b);
+        Ok(())
+    }
+
+    /// A place of [`steuerpipe::Plaetze`] for the session; when all places are taken by other sessions the connection waits for
+    /// a free one, and a session that holds its share gets none.
+    fn zulassen(&self, sitzung: u32, stop: Stop<'_>) -> Option<steuerpipe::Platz<'_>> {
+        loop {
+            if let Some(p) = self.plaetze.nehmen(sitzung) {
+                return Some(p);
+            }
+            if self.plaetze.sitzung_voll(sitzung) || stop.gestoppt(10) {
+                return None;
+            }
+        }
+    }
+
+    fn bedienen(&self, verbindung: &mut WinVerbindung, _platz: &steuerpipe::Platz<'_>) {
+        if let Some(b) = self.bediener.get() {
+            // There is no wait for the end of the client after the answer (contract, "Kein Nachlauf").
+            let _ = steuerpipe::bedienen(verbindung, *b, Instant::now(), &self.plaetze);
+        }
+    }
+}
+
+/// The program under Windows: hands the process to the service control manager through the frame. Started by anything else, the
+/// dispatcher fails (`ERROR_FAILED_SERVICE_CONTROLLER_CONNECT`); then one line on stderr and exit code 69
+/// ([`super::NICHT_WINDOWS`], the same as [`dienstrahmen::NICHT_GESTARTET`]).
 #[must_use]
 pub fn starten() -> ExitCode {
-    let mut name = breit(DIENSTNAME);
-    let tabelle = [
-        DienstEintrag {
-            name: name.as_mut_ptr(),
-            haupt: Some(dienst_haupt),
-        },
-        DienstEintrag {
-            name: std::ptr::null_mut(),
-            haupt: None,
-        },
-    ];
-    // SAFETY: the table ends with an entry of two null values; `name` and `tabelle` live until the call returns, which is after
-    // the service has stopped.
-    if unsafe { StartServiceCtrlDispatcherW(tabelle.as_ptr()) } == 0 {
-        let code = letzter();
-        let _ = writeln!(
-            io::stderr(),
-            "wb-plattform: nur als Windows-Dienst startbar; der Dienststeuerungs-Manager hat das Programm nicht gestartet (Fehler {code})"
-        );
-        return ExitCode::from(super::NICHT_WINDOWS);
-    }
-    if SPEZIFISCH.load(Ordering::SeqCst) == u32::from(super::LAUFZEIT_FREMD) {
-        return ExitCode::from(super::LAUFZEIT_FREMD);
-    }
-    if ENDE.load(Ordering::SeqCst) == NO_ERROR {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
-}
-
-/// Reports a state to the service control manager.
-fn melden(zustand: u32, code: u32, warten_ms: u32) {
-    melden_mit(zustand, code, 0, warten_ms);
-}
-
-/// Reports a state with a service-specific code (`dwServiceSpecificExitCode`, read when `code` is
-/// `ERROR_SERVICE_SPECIFIC_ERROR`).
-fn melden_mit(zustand: u32, code: u32, dienst_code: u32, warten_ms: u32) {
-    let griff = STATUS.load(Ordering::SeqCst);
-    if griff.is_null() {
-        return;
-    }
-    let mut status = status(zustand, code, warten_ms);
-    status.dienst_code = dienst_code;
-    // SAFETY: `griff` came from `RegisterServiceCtrlHandlerExW` and stays valid for the life of the service; `status` lives for
-    // the call.
-    unsafe { SetServiceStatus(griff, &raw const status) };
-}
-
-/// The status of a state: only `RUNNING` accepts stop and shutdown; the pending states count the check point up from 1, the
-/// resting states (`RUNNING`, `STOPPED`) report 0.
-fn status(zustand: u32, code: u32, warten_ms: u32) -> DienstStatus {
-    let ruhend = zustand == SERVICE_RUNNING || zustand == SERVICE_STOPPED;
-    DienstStatus {
-        art: SERVICE_WIN32_OWN_PROCESS,
-        zustand,
-        annahme: if zustand == SERVICE_RUNNING {
-            ANNAHME_LAUFEND
-        } else {
-            0
-        },
-        code,
-        dienst_code: 0,
-        schritt: if ruhend {
-            0
-        } else {
-            SCHRITT.fetch_add(1, Ordering::SeqCst) + 1
-        },
-        warten: warten_ms,
-    }
-}
-
-/// The handler of the service control manager: stop and shutdown signal the stop event.
-unsafe extern "system" fn steuerung(
-    befehl: u32,
-    _art: u32,
-    _daten: *mut c_void,
-    _kontext: *mut c_void,
-) -> u32 {
-    match befehl {
-        SERVICE_CONTROL_STOP | SERVICE_CONTROL_SHUTDOWN => {
-            melden(SERVICE_STOP_PENDING, NO_ERROR, STOP_WARTEN_MS);
-            let stop = STOP.load(Ordering::SeqCst);
-            if !stop.is_null() {
-                // SAFETY: the stop event is never closed (rules of the module).
-                unsafe { SetEvent(stop) };
-            }
-            NO_ERROR
-        }
-        SERVICE_CONTROL_INTERROGATE => NO_ERROR,
-        _ => ERROR_CALL_NOT_IMPLEMENTED,
-    }
-}
-
-/// `ServiceMain`: registers the handler, serves the pipe until stop, reports the end.
-unsafe extern "system" fn dienst_haupt(_anzahl: u32, _argumente: *mut *mut u16) {
-    let name = breit(DIENSTNAME);
-    // SAFETY: `name` ends with NUL and lives for the call; `steuerung` has the signature of `LPHANDLER_FUNCTION_EX`.
-    let griff = unsafe {
-        RegisterServiceCtrlHandlerExW(name.as_ptr(), Some(steuerung), std::ptr::null_mut())
-    };
-    if griff.is_null() {
-        ENDE.store(letzter().max(1), Ordering::SeqCst);
-        return;
-    }
-    STATUS.store(griff, Ordering::SeqCst);
-    melden(SERVICE_START_PENDING, NO_ERROR, 3000);
-    // the load check of the C runtime, before the stop event and the control pipe exist; red ends the service (fail closed)
-    if let Err(befund) = laufzeit_pruefen() {
-        let _ = writeln!(io::stderr(), "{}", befund.zeile());
-        SPEZIFISCH.store(u32::from(super::LAUFZEIT_FREMD), Ordering::SeqCst);
-        ENDE.store(ERROR_SERVICE_SPECIFIC_ERROR, Ordering::SeqCst);
-        melden_mit(
-            SERVICE_STOPPED,
-            ERROR_SERVICE_SPECIFIC_ERROR,
-            u32::from(super::LAUFZEIT_FREMD),
-            0,
-        );
-        return;
-    }
-    let code = match dienen() {
-        Ok(()) => NO_ERROR,
-        Err(e) => e
-            .raw_os_error()
-            .and_then(|c| u32::try_from(c).ok())
-            .filter(|c| *c != 0)
-            .unwrap_or(ERROR_CALL_NOT_IMPLEMENTED),
-    };
-    ENDE.store(code, Ordering::SeqCst);
-    melden(SERVICE_STOPPED, code, 0);
+    let dienst: &'static Plattform<Kern<WinSystem>> =
+        Box::leak(Box::new(Plattform::neu(kern_bauen)));
+    dienstrahmen::sys::starten(dienst)
 }
 
 // The load check of the C runtime (`crate::ladepfad`, contract section "Ladeprüfung der C-Laufzeit").
@@ -428,10 +218,6 @@ const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
 const ENDPFAD_DOS: u32 = 0;
 /// The longest path in UTF-16 units (`\\?\` paths up to 32767).
 const PFAD_MAX: usize = 32_768;
-/// `ERROR_SERVICE_SPECIFIC_ERROR`: the status carries the service-specific code.
-const ERROR_SERVICE_SPECIFIC_ERROR: u32 = 1066;
-/// The service-specific code the service ended with (0: none); the exit code of the program follows it.
-static SPEZIFISCH: AtomicU32 = AtomicU32::new(0);
 
 /// A red step of the query: its word and the last Win32 code.
 fn abfrage(schritt: &'static str) -> ladepfad::Befund {
@@ -549,15 +335,10 @@ fn laufzeit_pruefen() -> Result<(), ladepfad::Befund> {
     ladepfad::entscheiden(&system, &module, cfg!(target_env = "msvc"))
 }
 
-/// The service between start and stop.
-fn dienen() -> io::Result<()> {
-    let stop = ereignis()?;
-    let stop_roh = stop.as_raw_handle();
-    // the event lives until the end of the process: the handler may signal it at any time
-    std::mem::forget(stop);
-    STOP.store(stop_roh, Ordering::SeqCst);
-    let server = Server::neu()?;
-    let erste = server.instanz(true)?;
+/// The core of the service, made in [`Dienst::vorbereiten`] after the first instance of the control pipe exists and before
+/// `SERVICE_RUNNING`: the system part with its completion port, the core (it lives until the end of the process, [`KERN`]), and
+/// the thread of the completion port, which ends at the stop.
+fn kern_bauen() -> io::Result<&'static Kern<WinSystem>> {
     let system = WinSystem::neu()?;
     let port = system.port.as_raw_handle();
     // EP3: only the test build answers `projekt_neu` with success while the network limit does not exist
@@ -567,422 +348,18 @@ fn dienen() -> io::Result<()> {
     // the completion port lives in the core until the end of the process; the thread ends at the stop
     let port_faden = port as usize;
     std::thread::Builder::new().spawn(move || port_lesen(port_faden as Handle))?;
-    melden(SERVICE_RUNNING, NO_ERROR, 0);
-    server.laufen(erste, stop_roh, kern)
+    Ok(kern)
 }
 
-/// A security descriptor from `ConvertStringSecurityDescriptorToSecurityDescriptorW`, freed with `LocalFree`.
-struct Beschreibung(*mut c_void);
-
-impl Drop for Beschreibung {
-    fn drop(&mut self) {
-        // SAFETY: the memory came from the conversion (`LocalAlloc`) and is freed once, here.
-        unsafe { LocalFree(self.0) };
-    }
-}
-
-/// The text of a SID.
-fn sid_text(sid: *const c_void) -> io::Result<String> {
-    let mut text: *mut u16 = std::ptr::null_mut();
-    // SAFETY: `sid` points to a valid SID inside a buffer the caller holds for the call; `text` receives memory of `LocalAlloc`.
-    if unsafe { ConvertSidToStringSidW(sid, &raw mut text) } == 0 || text.is_null() {
-        return Err(io::Error::last_os_error());
-    }
-    let mut n = 0;
-    // SAFETY: `text` ends with NUL (the contract of `ConvertSidToStringSidW`); the loop reads up to it.
-    while unsafe { *text.add(n) } != 0 {
-        n += 1;
-    }
-    // SAFETY: `n` units before the NUL are valid.
-    let aus = String::from_utf16(unsafe { std::slice::from_raw_parts(text, n) });
-    // SAFETY: `text` came from `LocalAlloc` of the conversion and is freed once.
-    unsafe { LocalFree(text.cast()) };
-    aus.map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "SID"))
-}
-
-/// The user SID of a token, as text.
-fn token_nutzer(token: &OwnedHandle) -> io::Result<String> {
-    // TOKEN_USER is a SID_AND_ATTRIBUTES (pointer and flags) followed by the SID; 512 bytes hold the largest SID (68 bytes)
-    let mut puffer = vec![0_u64; 64];
-    let laenge = u32::try_from(puffer.len() * 8).unwrap_or(0);
-    let mut noetig = 0_u32;
-    // SAFETY: valid token handle with `TOKEN_QUERY`; the buffer is as long as `laenge` says, aligned to 8 bytes, and lives for the
-    // call.
-    if unsafe {
-        GetTokenInformation(
-            token.as_raw_handle(),
-            TOKEN_USER_KLASSE,
-            puffer.as_mut_ptr().cast(),
-            laenge,
-            &raw mut noetig,
-        )
-    } == 0
-    {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: the buffer starts with a TOKEN_USER, whose first field is the pointer to the SID inside the same buffer.
-    let sid = unsafe { puffer.as_ptr().cast::<*const c_void>().read() };
-    sid_text(sid)
-}
-
-/// The SID of the account of the own process (under the service control manager the SID of `NT SERVICE\wb-plattform`).
-fn eigene_sid() -> io::Result<String> {
-    let mut t: Handle = std::ptr::null_mut();
-    // SAFETY: the pseudo handle of the own process; `t` receives a new handle, which goes into an `OwnedHandle` at once.
-    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut t) } == 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let t = besitzen(t).ok_or_else(io::Error::last_os_error)?;
-    token_nutzer(&t)
-}
-
-/// The waiting of one instance for a client.
-enum Warten {
-    Verbunden,
-    Stop,
-    Fehler,
-    /// The wait itself failed, with the error of the system (finding H-6): the service ends with this code.
-    Ausfall(u32),
-}
-
-/// The server of the control pipe.
-struct Server {
-    name: Vec<u16>,
-    beschreibung: Beschreibung,
-}
-
-impl Server {
-    fn neu() -> io::Result<Self> {
-        let text = breit(&steuerpipe::sddl(&eigene_sid()?));
-        let mut sd: *mut c_void = std::ptr::null_mut();
-        // SAFETY: `text` ends with NUL; `sd` receives memory of `LocalAlloc`, which `Beschreibung` frees.
-        if unsafe {
-            ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                text.as_ptr(),
-                SDDL_REVISION_1,
-                &raw mut sd,
-                std::ptr::null_mut(),
-            )
-        } == 0
-            || sd.is_null()
-        {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(Self {
-            name: breit(steuerpipe::NAME),
-            beschreibung: Beschreibung(sd),
-        })
-    }
-
-    /// One instance of the pipe; the first with `FILE_FLAG_FIRST_PIPE_INSTANCE` ([`steuerpipe::oeffnungsart`]).
-    fn instanz(&self, erste: bool) -> io::Result<OwnedHandle> {
-        let sa = Sicherheitsattribute {
-            laenge: u32::try_from(size_of::<Sicherheitsattribute>()).unwrap_or(0),
-            beschreibung: self.beschreibung.0,
-            erben: 0,
-        };
-        // SAFETY: `name` ends with NUL; `sa` and the descriptor it points to live for the call; the handle goes into an
-        // `OwnedHandle` at once.
-        let h = unsafe {
-            CreateNamedPipeW(
-                self.name.as_ptr(),
-                steuerpipe::oeffnungsart(erste),
-                steuerpipe::PIPE_ART,
-                PIPE_UNLIMITED_INSTANCES,
-                PUFFER,
-                PUFFER,
-                0,
-                &raw const sa,
-            )
-        };
-        besitzen(h).ok_or_else(io::Error::last_os_error)
-    }
-
-    /// The next instance; tries again every 100 ms until it exists or the service stops (`None`). The instance before stays
-    /// open meanwhile, so the name of the pipe stays taken.
-    fn naechste(&self, stop: Handle) -> Option<OwnedHandle> {
-        loop {
-            if let Ok(h) = self.instanz(false) {
-                return Some(h);
-            }
-            if gestoppt(stop, 100) {
-                return None;
-            }
-        }
-    }
-
-    /// Accepts connections until the stop event; each connection gets a thread with a place of [`steuerpipe::Plaetze`]. Waits
-    /// for every thread at the end; each of them ends at the stop event.
-    fn laufen<B: Bediener + Sync>(
-        &self,
-        erste: OwnedHandle,
-        stop: Handle,
-        bediener: &B,
-    ) -> io::Result<()> {
-        let plaetze = &steuerpipe::Plaetze::default();
-        std::thread::scope(|s| {
-            let mut aktuell = erste;
-            let mut aus = Ok(());
-            loop {
-                match verbinden(&aktuell, stop) {
-                    Warten::Stop => break,
-                    Warten::Ausfall(fehler) => {
-                        aus = Err(io::Error::from_raw_os_error(
-                            i32::try_from(fehler).unwrap_or(-1),
-                        ));
-                        break;
-                    }
-                    Warten::Verbunden => {
-                        // the next instance first, so the name of the pipe stays taken
-                        let Some(naechste) = self.naechste(stop) else {
-                            break;
-                        };
-                        let verbindung = std::mem::replace(&mut aktuell, naechste);
-                        // without the session of the client, or when that session holds its share: closed without an answer
-                        let Some(sitzung) = client_sitzung(&verbindung) else {
-                            continue;
-                        };
-                        let platz = loop {
-                            if let Some(p) = plaetze.nehmen(sitzung) {
-                                break Some(p);
-                            }
-                            // all places taken by other sessions: the connection waits for a free one
-                            if plaetze.sitzung_voll(sitzung) || gestoppt(stop, 10) {
-                                break None;
-                            }
-                        };
-                        let Some(platz) = platz else {
-                            continue;
-                        };
-                        let _ = std::thread::Builder::new().spawn_scoped(s, move || {
-                            let _platz = platz;
-                            bedienen(verbindung, bediener, plaetze);
-                        });
-                    }
-                    Warten::Fehler => {
-                        // the client went away before it was served; a fresh instance replaces this one (the new one first)
-                        let Some(naechste) = self.naechste(stop) else {
-                            break;
-                        };
-                        aktuell = naechste;
-                        if gestoppt(stop, 10) {
-                            break;
-                        }
-                    }
-                }
-            }
-            drop(aktuell);
-            aus
-        })
-    }
-}
-
-/// The session id of the client of a connected instance (`GetNamedPipeClientSessionId`); `None` if it cannot be read.
-fn client_sitzung(instanz: &OwnedHandle) -> Option<u32> {
-    let mut sitzung = 0_u32;
-    // SAFETY: the own instance with a connected client; `sitzung` receives the session id. No impersonation is needed.
-    (unsafe { GetNamedPipeClientSessionId(instanz.as_raw_handle(), &raw mut sitzung) } != 0)
-        .then_some(sitzung)
-}
-
-/// The stop event (never closed, see the rules of the module).
+/// The stop event of the frame (never closed); the null handle when it cannot be made, so every wait with it fails at once.
 fn stop() -> Handle {
-    STOP.load(Ordering::SeqCst)
+    dienstrahmen::sys::stop_ereignis().map_or(std::ptr::null_mut(), |h| h.as_raw_handle())
 }
 
-/// Whether the stop event is signalled, waiting at most `ms`.
+/// Whether the event `stop` is signalled, waiting at most `ms`.
 fn gestoppt(stop: Handle, ms: u32) -> bool {
-    // SAFETY: the stop event is never closed (rules of the module).
+    // SAFETY: the stop event of the frame, which is never closed, or an event the caller holds for the call.
     unsafe { WaitForSingleObject(stop, ms) == WAIT_OBJECT_0 }
-}
-
-/// Cancels the operation of `ov` on `h` and waits until it has ended, so that `ov` may go out of scope.
-fn abbrechen(h: Handle, ov: &mut Ueberlappt) {
-    let mut n = 0_u32;
-    // SAFETY: `h` is a valid instance, `ov` the overlapped structure of an operation on it that is still pending or done.
-    unsafe { CancelIoEx(h, ov) };
-    // SAFETY: as above; waiting (`TRUE`) returns only when the operation has ended.
-    unsafe { GetOverlappedResult(h, ov, &raw mut n, 1) };
-}
-
-/// Waits for a client on `instanz`, or for the stop event.
-fn verbinden(instanz: &OwnedHandle, stop: Handle) -> Warten {
-    let Ok(ev) = ereignis() else {
-        return Warten::Fehler;
-    };
-    let h = instanz.as_raw_handle();
-    let mut ov = Ueberlappt::neu(ev.as_raw_handle());
-    // SAFETY: an overlapped connect on the own instance; `ov` and its event live until the operation has ended (below).
-    if unsafe { ConnectNamedPipe(h, &raw mut ov) } != 0 {
-        return Warten::Verbunden;
-    }
-    match letzter() {
-        ERROR_PIPE_CONNECTED => Warten::Verbunden,
-        ERROR_IO_PENDING => {
-            let griffe = [ev.as_raw_handle(), stop];
-            // SAFETY: two valid event handles; waiting for either.
-            let w = unsafe { WaitForMultipleObjects(2, griffe.as_ptr(), 0, UNENDLICH) };
-            if w == WAIT_OBJECT_0 {
-                let mut n = 0_u32;
-                // SAFETY: the operation of `ov` has ended (its event is signalled).
-                if unsafe { GetOverlappedResult(h, &raw mut ov, &raw mut n, 0) } != 0 {
-                    Warten::Verbunden
-                } else {
-                    Warten::Fehler
-                }
-            } else if w == WAIT_OBJECT_0 + 1 {
-                // the stop event: end, after the operation has ended
-                abbrechen(h, &mut ov);
-                Warten::Stop
-            } else {
-                // a failed wait: end with its error, after the operation has ended (fail closed, finding H-6)
-                let fehler = letzter();
-                abbrechen(h, &mut ov);
-                Warten::Ausfall(fehler)
-            }
-        }
-        // ERROR_NO_DATA (connected and closed again) and every other error: this instance is not usable
-        _ => Warten::Fehler,
-    }
-}
-
-/// The outcome of one overlapped operation.
-enum Io {
-    Fertig(u32),
-    Frist,
-    Fehler(u32),
-}
-
-/// The milliseconds until `bis`, rounded up; 0 when it has passed.
-fn ms_bis(bis: Instant) -> u32 {
-    let rest = bis.saturating_duration_since(Instant::now());
-    u32::try_from(rest.as_micros().div_ceil(1000)).unwrap_or(UNENDLICH - 1)
-}
-
-/// One connection of the pipe.
-struct WinVerbindung {
-    pipe: OwnedHandle,
-    ereignis: OwnedHandle,
-}
-
-impl WinVerbindung {
-    /// Waits for the operation `ov` started with result `ok` until `bis`; cancels it past the deadline.
-    fn warten(&self, ok: i32, ov: &mut Ueberlappt, bis: Instant) -> Io {
-        let h = self.pipe.as_raw_handle();
-        if ok == 0 {
-            let e = letzter();
-            if e != ERROR_IO_PENDING {
-                return Io::Fehler(e);
-            }
-            let griffe = [self.ereignis.as_raw_handle(), stop()];
-            // SAFETY: the event of `ov`, valid while `self` lives, and the stop event, which is never closed; past the deadline
-            // and at the stop the operation is cancelled and waited for
-            if unsafe { WaitForMultipleObjects(2, griffe.as_ptr(), 0, ms_bis(bis)) }
-                != WAIT_OBJECT_0
-            {
-                abbrechen(h, ov);
-                return Io::Frist;
-            }
-        }
-        let mut n = 0_u32;
-        // SAFETY: the operation of `ov` has ended (done at once, or its event is signalled).
-        if unsafe { GetOverlappedResult(h, ov, &raw mut n, 0) } == 0 {
-            return Io::Fehler(letzter());
-        }
-        Io::Fertig(n)
-    }
-}
-
-impl Verbindung for WinVerbindung {
-    fn lesen(&mut self, puffer: &mut [u8], bis: Instant) -> Lesen {
-        let laenge = u32::try_from(puffer.len()).unwrap_or(u32::MAX);
-        let mut ov = Ueberlappt::neu(self.ereignis.as_raw_handle());
-        // SAFETY: an overlapped read on the own instance into `puffer` (`laenge` bytes); `puffer` and `ov` live until the read
-        // has ended (`warten` waits, also after a cancel).
-        let ok = unsafe {
-            ReadFile(
-                self.pipe.as_raw_handle(),
-                puffer.as_mut_ptr(),
-                laenge,
-                std::ptr::null_mut(),
-                &raw mut ov,
-            )
-        };
-        match self.warten(ok, &mut ov, bis) {
-            Io::Fertig(0) | Io::Fehler(ERROR_BROKEN_PIPE) => Lesen::Ende,
-            Io::Fertig(n) => Lesen::Stueck(usize::try_from(n).unwrap_or(0)),
-            Io::Frist => Lesen::Frist,
-            Io::Fehler(_) => Lesen::Fehler,
-        }
-    }
-
-    fn aufrufer(&mut self) -> Result<Aufrufer, OhneAufrufer> {
-        let h = self.pipe.as_raw_handle();
-        // SAFETY: the own instance, after its first read (`steuerpipe::bedienen` calls this only then; before, error 1368).
-        if unsafe { ImpersonateNamedPipeClient(h) } == 0 {
-            return Err(OhneAufrufer);
-        }
-        let mut t: Handle = std::ptr::null_mut();
-        // SAFETY: the token of the own thread (the impersonation of the client), opened as the service itself (`TRUE`), since the
-        // client allows only identification; `t` receives a new handle.
-        let ok = unsafe { OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, 1, &raw mut t) };
-        // SAFETY: ends the impersonation of this thread. If that fails, the thread would go on with the identity of the client;
-        // the process ends at once then (fail closed).
-        if unsafe { RevertToSelf() } == 0 {
-            std::process::abort();
-        }
-        if ok == 0 {
-            return Err(OhneAufrufer);
-        }
-        let t = besitzen(t).ok_or(OhneAufrufer)?;
-        let sid = token_nutzer(&t).map_err(|_| OhneAufrufer)?;
-        let mut pid = 0_u32;
-        // SAFETY: the own instance with a connected client; `pid` receives its process id.
-        if unsafe { GetNamedPipeClientProcessId(h, &raw mut pid) } == 0 {
-            return Err(OhneAufrufer);
-        }
-        Ok(Aufrufer { sid, pid })
-    }
-
-    fn schreiben(&mut self, zeile: &[u8]) -> bool {
-        let bis = Instant::now() + SCHREIBFRIST;
-        let mut rest = zeile;
-        while !rest.is_empty() {
-            let laenge = u32::try_from(rest.len()).unwrap_or(u32::MAX);
-            let mut ov = Ueberlappt::neu(self.ereignis.as_raw_handle());
-            // SAFETY: an overlapped write on the own instance from `rest` (`laenge` bytes); `rest` and `ov` live until the write
-            // has ended (`warten` waits, also after a cancel).
-            let ok = unsafe {
-                WriteFile(
-                    self.pipe.as_raw_handle(),
-                    rest.as_ptr(),
-                    laenge,
-                    std::ptr::null_mut(),
-                    &raw mut ov,
-                )
-            };
-            match self.warten(ok, &mut ov, bis) {
-                Io::Fertig(n) if n > 0 => {
-                    rest = rest
-                        .get(usize::try_from(n).unwrap_or(rest.len())..)
-                        .unwrap_or(&[]);
-                }
-                _ => return false,
-            }
-        }
-        true
-    }
-}
-
-/// The thread of one connection: [`steuerpipe::bedienen`], then the end of the connection.
-fn bedienen<B: Bediener>(pipe: OwnedHandle, bediener: &B, plaetze: &steuerpipe::Plaetze) {
-    let Ok(ereignis) = ereignis() else {
-        return;
-    };
-    let mut v = WinVerbindung { pipe, ereignis };
-    // The instance closes right after the answer, without `DisconnectNamedPipe`: the client still reads the written answer
-    // (measured 01.12.2026, the client read it 1 s after the close). There is no wait for the end of the client.
-    let _ = steuerpipe::bedienen(&mut v, bediener, Instant::now(), plaetze);
 }
 
 // ---- the system part of the runs (stages 9 to 13) -----------------------------------------------------------------------
@@ -1094,7 +471,7 @@ unsafe extern "system" {
         port: Handle,
         nachricht: *mut u32,
         schluessel: *mut usize,
-        ov: *mut *mut Ueberlappt,
+        ov: *mut *mut c_void,
         ms: u32,
     ) -> i32;
 }
@@ -1139,7 +516,7 @@ struct Abschlussport {
     port: Handle,
 }
 
-/// The core of the running service: set once in [`dienen`], read by the thread of the completion port and the watchers of
+/// The core of the running service: set once in [`kern_bauen`], read by the thread of the completion port and the watchers of
 /// the callers. It lives until the end of the process.
 static KERN: OnceLock<&'static Kern<WinSystem>> = OnceLock::new();
 
@@ -1717,7 +1094,7 @@ fn wache_endet_lauf(w: u32) -> bool {
 fn port_lesen(port: Handle) {
     while !gestoppt(stop(), 0) {
         let (mut nachricht, mut schluessel) = (0_u32, 0_usize);
-        let mut ov: *mut Ueberlappt = std::ptr::null_mut();
+        let mut ov: *mut c_void = std::ptr::null_mut();
         // SAFETY: the own completion port, which lives until the end of the process; waiting at most 200 ms.
         let ok = unsafe {
             GetQueuedCompletionStatus(
@@ -1737,9 +1114,8 @@ fn port_lesen(port: Handle) {
     }
 }
 
-/// Unit tests of the system part without the service: the status reported to the service control manager, the taking of
-/// handles, the waits at the stop event, one connection of an own pipe (deadline, cancel, write past the buffer), the server
-/// loop with its limit per session, and the process list, the TCP table, the job and the token past their first buffer. Each
+/// Unit tests of the system part without the service: the taking of handles, the waits at the stop event, the server loop of the
+/// frame with the admission of this service (its limit per session), and the process list, the TCP table, the job and the token past their first buffer. Each
 /// test uses its own pipe name, job, processes and events; none touches the service `wb-plattform`. They run in every test
 /// build under Windows.
 #[cfg(test)]
@@ -1751,11 +1127,6 @@ mod tests {
     use std::os::windows::io::AsHandle as _;
     use std::os::windows::process::CommandExt as _;
     use std::process::{Child, Command, Stdio};
-
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn ProcessIdToSessionId(pid: u32, sitzung: *mut u32) -> i32;
-    }
 
     #[link(name = "advapi32")]
     unsafe extern "system" {
@@ -1793,42 +1164,12 @@ mod tests {
     /// `SE_GROUP_ENABLED`.
     const AN: u32 = 0x4;
 
-    /// The stop event of the module for the tests: one event that is never signalled, set once ([`stop`] is null otherwise, and
-    /// every wait with it would fail at once).
-    fn test_stop() {
-        static EIN: OnceLock<()> = OnceLock::new();
-        EIN.get_or_init(|| {
-            let ev = ereignis().expect("event");
-            STOP.store(ev.as_raw_handle(), Ordering::SeqCst);
-            std::mem::forget(ev);
-        });
-    }
-
     /// A pipe name of this test program.
     fn name(wofuer: &str) -> String {
         format!(
             r"\\.\pipe\wb-plattform-test-{}-{wofuer}",
             std::process::id()
         )
-    }
-
-    /// One instance of an own pipe (overlapped, byte mode, buffers of `puffer` bytes, default security).
-    fn instanz(name: &str, puffer: u32) -> OwnedHandle {
-        let n = breit(name);
-        // SAFETY: `n` ends with NUL; no security attributes; the handle goes into an `OwnedHandle` at once.
-        let h = unsafe {
-            CreateNamedPipeW(
-                n.as_ptr(),
-                steuerpipe::oeffnungsart(true),
-                0,
-                1,
-                puffer,
-                puffer,
-                0,
-                std::ptr::null(),
-            )
-        };
-        besitzen(h).expect("pipe instance")
     }
 
     /// The client end of the pipe `name`; tries again while every instance is busy.
@@ -1848,24 +1189,6 @@ mod tests {
                 Err(e) => panic!("client of {name}: {e}"),
             }
         }
-    }
-
-    /// A connected connection of an own pipe and its client.
-    fn paar(wofuer: &str, puffer: u32) -> (WinVerbindung, std::fs::File) {
-        test_stop();
-        let n = name(wofuer);
-        let pipe = instanz(&n, puffer);
-        let c = client(&n);
-        let nie = ereignis().expect("event");
-        assert!(matches!(
-            verbinden(&pipe, nie.as_raw_handle()),
-            Warten::Verbunden
-        ));
-        let v = WinVerbindung {
-            pipe,
-            ereignis: ereignis().expect("event"),
-        };
-        (v, c)
     }
 
     /// A suspended child process that ends when it drops, also when a failed assertion unwinds the test: a suspended child
@@ -1966,62 +1289,6 @@ mod tests {
         assert_eq!(system.lader_leer(wow.id(), w), None);
     }
 
-    /// The only caller of [`status`] in the test program is this test, so the check point starts at 0 here.
-    #[test]
-    fn status_je_zustand() {
-        let start = status(SERVICE_START_PENDING, NO_ERROR, 3000);
-        assert_eq!(
-            (
-                start.art,
-                start.zustand,
-                start.annahme,
-                start.code,
-                start.dienst_code,
-                start.schritt,
-                start.warten
-            ),
-            (
-                SERVICE_WIN32_OWN_PROCESS,
-                SERVICE_START_PENDING,
-                0,
-                NO_ERROR,
-                0,
-                1,
-                3000
-            )
-        );
-        let laufend = status(SERVICE_RUNNING, NO_ERROR, 0);
-        assert_eq!(
-            (
-                laufend.zustand,
-                laufend.annahme,
-                laufend.schritt,
-                laufend.warten
-            ),
-            (SERVICE_RUNNING, ANNAHME_LAUFEND, 0, 0)
-        );
-        // `SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN`: without them the service control manager cannot stop the service
-        assert_eq!(laufend.annahme, 5);
-        let halt = status(SERVICE_STOP_PENDING, NO_ERROR, STOP_WARTEN_MS);
-        assert_eq!(
-            (halt.zustand, halt.annahme, halt.schritt, halt.warten),
-            (SERVICE_STOP_PENDING, 0, 2, STOP_WARTEN_MS)
-        );
-        let halt2 = status(SERVICE_STOP_PENDING, NO_ERROR, STOP_WARTEN_MS);
-        assert_eq!(halt2.schritt, 3);
-        let ende = status(SERVICE_STOPPED, 5, 0);
-        assert_eq!(
-            (
-                ende.zustand,
-                ende.annahme,
-                ende.code,
-                ende.schritt,
-                ende.warten
-            ),
-            (SERVICE_STOPPED, 0, 5, 0, 0)
-        );
-    }
-
     /// Started by anything but the service control manager (this test program), the dispatcher fails: exit code 69.
     #[test]
     fn starten_ohne_dienststeuerung() {
@@ -2046,7 +1313,8 @@ mod tests {
         // SAFETY: the own event of this test.
         unsafe { SetEvent(ev.as_raw_handle()) };
         assert!(gestoppt(ev.as_raw_handle(), 0));
-        test_stop();
+        // the stop event of the frame, never signalled outside the service
+        assert!(!gestoppt(stop(), 0));
         let system = WinSystem::neu().expect("system");
         let t0 = Instant::now();
         assert!(
@@ -2069,84 +1337,13 @@ mod tests {
         assert!(wache_endet_lauf(0xFFFF_FFFF));
     }
 
-    /// A read past its deadline is cancelled: the line written afterwards goes to the next read, not to the cancelled one.
-    #[test]
-    fn lesen_nach_frist_abgebrochen() {
-        let (mut v, mut c) = paar("frist", 4096);
-        let mut puffer = [0_u8; 64];
-        assert!(matches!(
-            v.lesen(&mut puffer, Instant::now() + Duration::from_millis(50)),
-            Lesen::Frist
-        ));
-        c.write_all(b"abc\n").expect("write");
-        let r = v.lesen(&mut puffer, Instant::now() + Duration::from_secs(2));
-        assert!(matches!(r, Lesen::Stueck(4)), "the next read gets the line");
-        assert_eq!(&puffer[..4], b"abc\n");
-    }
-
-    /// A read waits up to its deadline for a line that comes later.
-    #[test]
-    fn lesen_wartet_bis_zur_frist() {
-        let (mut v, mut c) = paar("spaet", 4096);
-        let schreiber = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(300));
-            c.write_all(b"spaet\n").expect("write");
-            c
-        });
-        let mut puffer = [0_u8; 64];
-        let r = v.lesen(&mut puffer, Instant::now() + Duration::from_secs(3));
-        let _c = schreiber.join().expect("writer");
-        assert!(matches!(r, Lesen::Stueck(6)));
-    }
-
-    /// An answer longer than the buffer of the instance: the write waits for the client, up to [`SCHREIBFRIST`], and reports it.
-    #[test]
-    fn schreiben_ueber_den_puffer() {
-        let (mut v, mut c) = paar("gross", 512);
-        let leser = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(300));
-            let mut alles = vec![0_u8; 65536];
-            c.read_exact(&mut alles).expect("read");
-            alles
-        });
-        let zeile = vec![b'x'; 65536];
-        assert!(v.schreiben(&zeile), "the whole answer is written");
-        assert_eq!(leser.join().expect("reader"), zeile);
-    }
-
-    #[test]
-    fn verbinden_endet_am_stop() {
-        let pipe = instanz(&name("stop"), 4096);
-        let stop = ereignis().expect("event");
-        // SAFETY: the own event of this test.
-        unsafe { SetEvent(stop.as_raw_handle()) };
-        assert!(matches!(
-            verbinden(&pipe, stop.as_raw_handle()),
-            Warten::Stop
-        ));
-    }
-
-    /// The client of a connection is in the session of this program.
-    #[test]
-    fn client_sitzung_ist_die_eigene() {
-        let (v, _c) = paar("sitzung", 4096);
-        let mut eigene = u32::MAX;
-        // SAFETY: the own process id; `eigene` receives its session.
-        assert_ne!(
-            unsafe { ProcessIdToSessionId(std::process::id(), &raw mut eigene) },
-            0
-        );
-        eprintln!("client_sitzung: GEMESSEN eigene={eigene}");
-        assert_eq!(client_sitzung(&v.pipe), Some(eigene));
-    }
-
     struct Leer;
 
     impl Bediener for Leer {
         fn antworten(
             &self,
             _anfrage: &crate::form::Anfrage,
-            _aufrufer: &Aufrufer,
+            _aufrufer: &steuerpipe::Aufrufer,
         ) -> crate::antwort::Antwort {
             crate::antwort::Antwort::Ok
         }
@@ -2156,25 +1353,11 @@ mod tests {
     /// answer (finding W5); the loop ends at the stop with `Ok`.
     #[test]
     fn laufen_schliesst_die_neunte_verbindung() {
-        test_stop();
         let n = name("w5");
-        let text = breit("D:(A;;GA;;;WD)");
-        let mut sd: *mut c_void = std::ptr::null_mut();
-        // SAFETY: `text` ends with NUL; `sd` receives memory of `LocalAlloc`, which `Beschreibung` frees.
-        let ok = unsafe {
-            ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                text.as_ptr(),
-                SDDL_REVISION_1,
-                &raw mut sd,
-                std::ptr::null_mut(),
-            )
-        };
-        assert_ne!(ok, 0);
-        let server = Server {
-            name: breit(&n),
-            beschreibung: Beschreibung(sd),
-        };
+        let server = dienstrahmen::sys::Server::neu(&n, "D:(A;;GA;;;WD)").expect("server");
         let erste = server.instanz(true).expect("first instance");
+        let dienst = Plattform::neu(|| Ok(&Leer));
+        dienst.vorbereiten().expect("answerer");
         let stop = ereignis().expect("event");
         let stop_roh = stop.as_raw_handle() as usize;
         let n2 = n.clone();
@@ -2193,7 +1376,7 @@ mod tests {
             drop(acht);
             (r.map_err(|e| e.raw_os_error()), ms)
         });
-        let aus = server.laufen(erste, stop.as_raw_handle(), &Leer);
+        let aus = server.laufen(erste, stop.as_handle(), &dienst);
         let (r, ms) = clients.join().expect("clients");
         eprintln!("laufen_w5: GEMESSEN neunte={r:?} ms={ms}");
         assert!(aus.is_ok(), "{aus:?}");
@@ -2340,11 +1523,13 @@ mod tests {
 #[allow(clippy::print_stderr, clippy::too_many_lines)]
 mod vm_tests {
     use super::*;
-    use std::io::{BufRead as _, BufReader, Read as _};
+    use dienstrahmen::sys::eigene_sid;
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
     use std::net::{Shutdown, TcpListener, TcpStream};
     use std::os::windows::process::CommandExt as _;
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, Stdio};
+    use std::sync::atomic::Ordering;
 
     /// The role of this program (empty: the test itself).
     const ROLLE: &str = "WB_VM_ROLLE";
@@ -2389,6 +1574,37 @@ mod vm_tests {
     const LISTE_RECHTE: u32 = 0x0002_0000 + 0x0004_0000;
     /// `SE_GROUP_ENABLED`.
     const AN: u32 = 0x4;
+
+    /// `SDDL_REVISION_1`.
+    const SDDL_REVISION_1: u32 = 1;
+
+    /// `SECURITY_ATTRIBUTES`.
+    #[repr(C)]
+    struct Sicherheitsattribute {
+        laenge: u32,
+        beschreibung: *mut c_void,
+        erben: i32,
+    }
+
+    /// A security descriptor from `ConvertStringSecurityDescriptorToSecurityDescriptorW`, freed with `LocalFree`.
+    struct Beschreibung(*mut c_void);
+
+    impl Drop for Beschreibung {
+        fn drop(&mut self) {
+            // SAFETY: the memory came from the conversion (`LocalAlloc`) and is freed once, here.
+            unsafe { LocalFree(self.0) };
+        }
+    }
+
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            text: *const u16,
+            revision: u32,
+            beschreibung: *mut *mut c_void,
+            laenge: *mut u32,
+        ) -> i32;
+    }
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
@@ -4777,7 +3993,8 @@ mod vm_tests {
     }
 }
 
-/// The VM tests of the load check of the C runtime (contract section "Ladeprüfung der C-Laufzeit"). They install the service
+/// The VM tests of the load check of the C runtime (contract section "Ladeprüfung der C-Laufzeit") and of the service frame (section
+/// "Dienstrahmen", `vm_rahmen_dienst`). They install the service
 /// `wb-plattform` themselves (`sc.exe`, as an administrator in a throwaway VM, never elsewhere) from the program of
 /// `WB_TEST_PROGRAMME` and remove it at the end. `WB_VM_LADE_CRT` names a folder with `vcruntime140.dll` of the merge module.
 /// Each test checks its condition on System32 first and is red, not skipped, when it does not hold.
@@ -4785,9 +4002,13 @@ mod vm_tests {
 // the VM tests print their measured lines (`GEMESSEN`) on stderr
 #[allow(clippy::print_stderr)]
 mod vm_lade {
+    use std::ffi::c_void;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use std::path::{Path, PathBuf};
     use std::process::Command;
     use std::time::{Duration, Instant};
+
+    use super::Handle;
 
     const DIENST: &str = "wb-plattform";
     const PROGRAMME: &str = "WB_TEST_PROGRAMME";
@@ -4901,7 +4122,8 @@ mod vm_lade {
         exe
     }
 
-    /// Installs the service on `exe` as the starting form of the contract (account, SID type, privileges, `RX` on the folders).
+    /// Installs the service on `exe` as the starting form of the contract (account, SID type, `RX` on the folders) with the
+    /// configuration of the frame (required privileges, restart only after a crash).
     fn einrichten(exe: &Path) {
         entfernen();
         let exe = exe.to_str().expect("path");
@@ -4919,15 +4141,9 @@ mod vm_lade {
         ]);
         assert_eq!(rc, 0, "sc create: {text}");
         assert_eq!(sc(&["sidtype", DIENST, "unrestricted"]).0, 0);
-        assert_eq!(
-            sc(&[
-                "privs",
-                DIENST,
-                "SeImpersonatePrivilege/SeChangeNotifyPrivilege"
-            ])
-            .0,
-            0
-        );
+        // the configuration of the frame, as the installer sets it (contract section "Dienstrahmen"; alt: `sc.exe privs`)
+        dienstrahmen::sys::rechte_setzen(DIENST).expect("required privileges");
+        dienstrahmen::sys::wiederanlauf_setzen(DIENST).expect("restart after a crash");
         let rc = Command::new("icacls.exe")
             .args([
                 ORT,
@@ -5033,7 +4249,8 @@ mod vm_lade {
     }
 
     /// With the runtime of the merge module in System32 the service starts, the control pipe exists, and a stop ends it with 0.
-    /// The counter case: `vcruntime140.dll` beside the program wins over System32 in the search order, and the service ends with 78.
+    /// alt: the counter case (`vcruntime140.dll` beside the program and in System32, 1066/78) stood here; it needs a build without
+    /// `/DEPENDENTLOADFLAG:0x800` and is now [`vm_lade_neben_programm_ohne_schalter_endet_mit_78`].
     #[test]
     #[ignore = "VM test, administrator, vcruntime140.dll of the merge module in System32"]
     fn vm_lade_system32_startet() {
@@ -5042,13 +4259,651 @@ mod vm_lade {
             "condition: System32 must hold vcruntime140.dll"
         );
         let system = ordner("system", false);
-        let programmordner = ordner("programmordner-vor-system", true);
         einrichten(&system);
         assert_eq!(fall("system32", &system), (LAEUFT, 0, 0));
+        entfernen();
+    }
+
+    /// The second barrier, for a build without `/DEPENDENTLOADFLAG:0x800` (the block checks the build with `llvm-readobj`): with
+    /// `vcruntime140.dll` beside the program and in System32, the copy beside the program wins in the search order, and the
+    /// service ends with 1066/78 before the control pipe exists.
+    #[test]
+    #[ignore = "VM test, administrator, vcruntime140.dll in System32, a build WITHOUT the load flag"]
+    fn vm_lade_neben_programm_ohne_schalter_endet_mit_78() {
+        assert!(
+            system32_hat_laufzeit(),
+            "condition: System32 must hold vcruntime140.dll"
+        );
+        let programmordner = ordner("neben-programm-ohne-schalter", true);
+        einrichten(&programmordner);
         assert_eq!(
-            fall("programmordner_vor_system32", &programmordner),
+            fall("neben_programm_ohne_schalter", &programmordner),
             (GESTOPPT, 1066, u32::from(super::super::LAUFZEIT_FREMD))
         );
+        entfernen();
+    }
+
+    /// The path of the loaded module `name` in the process `pid` (`Get-Process -Module`, as administrator); empty if it is not
+    /// loaded.
+    fn modulpfad(pid: u32, name: &str) -> String {
+        let befehl = format!(
+            "(Get-Process -Id {pid}).Modules | Where-Object {{ $_.ModuleName -eq '{name}' }} | ForEach-Object {{ $_.FileName }}"
+        );
+        let aus = Command::new("powershell.exe")
+            .args(["-NoProfile", "-Command", &befehl])
+            .output()
+            .expect("powershell");
+        String::from_utf8_lossy(&aus.stdout).trim().to_owned()
+    }
+
+    /// The first barrier, for the build as shipped (with `/DEPENDENTLOADFLAG:0x800`): with `vcruntime140.dll` beside the program
+    /// and in System32, the loader takes it only from System32; the service runs (4, 0, 0), its `VCRUNTIME140.dll` is the one of
+    /// System32, and a stop ends it with 0/0.
+    #[test]
+    #[ignore = "VM test, administrator, vcruntime140.dll in System32, the build WITH the load flag"]
+    fn vm_lade_neben_programm_mit_schalter_laeuft() {
+        assert!(
+            system32_hat_laufzeit(),
+            "condition: System32 must hold vcruntime140.dll"
+        );
+        let programmordner = ordner("neben-programm-mit-schalter", true);
+        einrichten(&programmordner);
+        let (start_rc, _) = sc(&["start", DIENST]);
+        let s = ruhe();
+        let pid = dienst_pid().unwrap_or(0);
+        let geladen = if pid == 0 {
+            String::new()
+        } else {
+            modulpfad(pid, "VCRUNTIME140.dll")
+        };
+        let soll = Path::new(&std::env::var("SystemRoot").expect("SystemRoot"))
+            .join("System32")
+            .join("vcruntime140.dll");
+        eprintln!(
+            "GEMESSEN lade fall=neben_programm_mit_schalter sc_start={start_rc} zustand={} win32_exit={} dienst_exit={} pid={pid} vcruntime140={geladen}",
+            s.0, s.1, s.2
+        );
+        let _ = sc(&["stop", DIENST]);
+        let bis = Instant::now() + Duration::from_secs(20);
+        let ende = loop {
+            let t = stand().expect("the service exists");
+            if t.0 == GESTOPPT || Instant::now() >= bis {
+                break t;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        eprintln!(
+            "GEMESSEN lade fall=neben_programm_mit_schalter nach_stop zustand={} win32_exit={} dienst_exit={}",
+            ende.0, ende.1, ende.2
+        );
+        assert_eq!(s, (LAEUFT, 0, 0));
+        assert!(
+            geladen.eq_ignore_ascii_case(&soll.to_string_lossy()),
+            "VCRUNTIME140.dll from {geladen}, not from {}",
+            soll.display()
+        );
+        assert_eq!(ende, (GESTOPPT, 0, 0));
+        entfernen();
+    }
+
+    // ---- the service frame in the VM (contract section "Dienstrahmen") --------------------------------------------------------
+
+    /// `LUID`.
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Luid {
+        tief: u32,
+        hoch: i32,
+    }
+
+    /// `TOKEN_PRIVILEGES` with one entry.
+    #[repr(C)]
+    struct EinRecht {
+        anzahl: u32,
+        luid: Luid,
+        attribute: u32,
+    }
+
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn OpenProcessToken(prozess: Handle, zugriff: u32, token: *mut Handle) -> i32;
+        fn GetTokenInformation(
+            token: Handle,
+            klasse: i32,
+            info: *mut c_void,
+            laenge: u32,
+            noetig: *mut u32,
+        ) -> i32;
+        fn LookupPrivilegeValueW(system: *const u16, name: *const u16, luid: *mut Luid) -> i32;
+        fn LookupPrivilegeNameW(
+            system: *const u16,
+            luid: *const Luid,
+            name: *mut u16,
+            laenge: *mut u32,
+        ) -> i32;
+        fn AdjustTokenPrivileges(
+            token: Handle,
+            alle_aus: i32,
+            neu: *const EinRecht,
+            laenge: u32,
+            vorher: *mut c_void,
+            noetig: *mut u32,
+        ) -> i32;
+        fn GetSecurityInfo(
+            griff: Handle,
+            art: i32,
+            info: u32,
+            besitzer: *mut *mut c_void,
+            gruppe: *mut *mut c_void,
+            dacl: *mut *mut c_void,
+            sacl: *mut *mut c_void,
+            beschreibung: *mut *mut c_void,
+        ) -> u32;
+        fn ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            beschreibung: *mut c_void,
+            revision: u32,
+            info: u32,
+            text: *mut *mut u16,
+            laenge: *mut u32,
+        ) -> i32;
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn OpenProcess(zugriff: u32, erben: i32, pid: u32) -> Handle;
+        fn TerminateProcess(prozess: Handle, code: u32) -> i32;
+        fn DuplicateHandle(
+            quelle_prozess: Handle,
+            quelle: Handle,
+            ziel_prozess: Handle,
+            ziel: *mut Handle,
+            zugriff: u32,
+            erben: i32,
+            art: u32,
+        ) -> i32;
+        fn GetFileType(datei: Handle) -> u32;
+        fn GetFileInformationByHandleEx(
+            datei: Handle,
+            klasse: i32,
+            info: *mut c_void,
+            laenge: u32,
+        ) -> i32;
+        fn GetCurrentProcess() -> Handle;
+        fn LocalFree(speicher: *mut c_void) -> *mut c_void;
+    }
+
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn NtQueryInformationProcess(
+            prozess: Handle,
+            klasse: u32,
+            info: *mut c_void,
+            laenge: u32,
+            noetig: *mut u32,
+        ) -> i32;
+    }
+
+    /// `TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY`.
+    const TOKEN_ANPASSEN: u32 = 0x20 + 0x8;
+    /// `TOKEN_QUERY`.
+    const TOKEN_QUERY: u32 = 0x8;
+    /// `TokenPrivileges`.
+    const TOKEN_RECHTE: i32 = 3;
+    /// `SE_PRIVILEGE_ENABLED`.
+    const RECHT_AN: u32 = 0x2;
+    /// `PROCESS_QUERY_LIMITED_INFORMATION`.
+    const PROZESS_ABFRAGE: u32 = 0x1000;
+    /// `PROCESS_TERMINATE`.
+    const PROZESS_ENDE: u32 = 0x1;
+    /// `PROCESS_DUP_HANDLE | PROCESS_QUERY_INFORMATION`.
+    const PROZESS_GRIFFE_LESEN: u32 = 0x40 + 0x400;
+    /// `ProcessHandleInformation`.
+    const PROZESS_GRIFFE: u32 = 51;
+    /// `DUPLICATE_SAME_ACCESS`.
+    const GLEICHER_ZUGRIFF: u32 = 0x2;
+    /// `FILE_TYPE_PIPE`.
+    const DATEI_PIPE: u32 = 3;
+    /// `FileNameInfo`.
+    const DATEINAME: i32 = 2;
+    /// `SE_KERNEL_OBJECT`.
+    const KERNOBJEKT: i32 = 6;
+    /// `OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION`.
+    const BESITZ_GRUPPE_DACL: u32 = 0x1 + 0x2 + 0x4;
+
+    /// Turns on the privilege `name` in the token of this test program (an elevated administrator has it, turned off).
+    fn recht_an(name: &str) {
+        let mut t: Handle = std::ptr::null_mut();
+        // SAFETY: the pseudo handle of the own process; `t` receives a new handle, which goes into an `OwnedHandle` at once.
+        let ok = unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_ANPASSEN, &raw mut t) };
+        assert_ne!(ok, 0, "own token");
+        // SAFETY: a new handle owned here alone.
+        let t = unsafe { OwnedHandle::from_raw_handle(t) };
+        let n = super::breit(name);
+        let mut luid = Luid { tief: 0, hoch: 0 };
+        // SAFETY: `n` ends with NUL; `luid` receives the value.
+        assert_ne!(
+            unsafe { LookupPrivilegeValueW(std::ptr::null(), n.as_ptr(), &raw mut luid) },
+            0,
+            "{name}"
+        );
+        let neu = EinRecht {
+            anzahl: 1,
+            luid,
+            attribute: RECHT_AN,
+        };
+        // SAFETY: the own token with `TOKEN_ADJUST_PRIVILEGES`; `neu` lives for the call; no previous state is asked.
+        let ok = unsafe {
+            AdjustTokenPrivileges(
+                t.as_raw_handle(),
+                0,
+                &raw const neu,
+                0,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        let fehler = super::letzter();
+        assert!(ok != 0 && fehler == 0, "{name}: {fehler}");
+    }
+
+    /// The process id of the running service (`sc.exe queryex`).
+    fn dienst_pid() -> Option<u32> {
+        let (rc, text) = sc(&["queryex", DIENST]);
+        if rc != 0 {
+            return None;
+        }
+        feld(&text, "PID").filter(|p| *p != 0)
+    }
+
+    /// The process `pid` with `zugriff` (with `SeDebugPrivilege` turned on).
+    fn prozess(pid: u32, zugriff: u32) -> Result<OwnedHandle, u32> {
+        // SAFETY: the handle goes into an `OwnedHandle` at once.
+        let h = unsafe { OpenProcess(zugriff, 0, pid) };
+        if h.is_null() {
+            return Err(super::letzter());
+        }
+        // SAFETY: a new handle owned here alone.
+        Ok(unsafe { OwnedHandle::from_raw_handle(h) })
+    }
+
+    /// The privileges in the token of the process `pid`, each with its attributes.
+    fn token_rechte(pid: u32) -> Result<Vec<(String, u32)>, String> {
+        let prozess_griff =
+            prozess(pid, PROZESS_ABFRAGE).map_err(|e| format!("OpenProcess {e}"))?;
+        let mut token: Handle = std::ptr::null_mut();
+        // SAFETY: an open process handle; `t` receives a new handle, which goes into an `OwnedHandle` at once.
+        if unsafe { OpenProcessToken(prozess_griff.as_raw_handle(), TOKEN_QUERY, &raw mut token) }
+            == 0
+        {
+            return Err(format!("OpenProcessToken {}", super::letzter()));
+        }
+        // SAFETY: a new handle owned here alone.
+        let token = unsafe { OwnedHandle::from_raw_handle(token) };
+        let mut puffer = vec![0_u64; 512];
+        let mut noetig = 0_u32;
+        // SAFETY: a token with `TOKEN_QUERY`; the buffer holds 4096 bytes, aligned to 8, and lives for the call.
+        if unsafe {
+            GetTokenInformation(
+                token.as_raw_handle(),
+                TOKEN_RECHTE,
+                puffer.as_mut_ptr().cast(),
+                4096,
+                &raw mut noetig,
+            )
+        } == 0
+        {
+            return Err(format!("GetTokenInformation {}", super::letzter()));
+        }
+        let basis = puffer.as_ptr().cast::<u8>();
+        // SAFETY: TOKEN_PRIVILEGES: a count, then entries of 12 bytes (LUID, attributes), inside the buffer the system filled.
+        let anzahl = unsafe { basis.cast::<u32>().read_unaligned() } as usize;
+        let mut aus = Vec::new();
+        for i in 0..anzahl.min(300) {
+            // SAFETY: entry `i` lies in the filled part of the buffer (the count came from the system).
+            let (luid, attribute) = unsafe {
+                let e = basis.add(4 + i * 12);
+                (
+                    e.cast::<Luid>().read_unaligned(),
+                    e.add(8).cast::<u32>().read_unaligned(),
+                )
+            };
+            let mut name = vec![0_u16; 128];
+            let mut laenge = 128_u32;
+            // SAFETY: `luid` lives for the call; `name` holds `laenge` units.
+            if unsafe {
+                LookupPrivilegeNameW(
+                    std::ptr::null(),
+                    &raw const luid,
+                    name.as_mut_ptr(),
+                    &raw mut laenge,
+                )
+            } == 0
+            {
+                return Err(format!("LookupPrivilegeNameW {}", super::letzter()));
+            }
+            aus.push((
+                String::from_utf16_lossy(&name[..laenge as usize]),
+                attribute,
+            ));
+        }
+        Ok(aus)
+    }
+
+    /// The security descriptor (owner, group, DACL) of the instances of the control pipe in the process `pid`, as SDDL, and the
+    /// number of instances: each handle of the process is copied into this program; the pipe handles named `\wb-plattform`
+    /// are read with `GetSecurityInfo`. A user without an interactive logon cannot open the pipe itself (the access list).
+    fn pipe_sddl(pid: u32) -> Result<(String, usize), String> {
+        let quelle = prozess(pid, PROZESS_GRIFFE_LESEN).map_err(|e| format!("OpenProcess {e}"))?;
+        let mut liste = vec![0_u64; 1 << 15];
+        let mut noetig = 0_u32;
+        // SAFETY: an open process with `PROCESS_QUERY_INFORMATION`; the buffer holds its length, aligned to 8.
+        let st = unsafe {
+            NtQueryInformationProcess(
+                quelle.as_raw_handle(),
+                PROZESS_GRIFFE,
+                liste.as_mut_ptr().cast(),
+                u32::try_from(liste.len() * 8).unwrap_or(0),
+                &raw mut noetig,
+            )
+        };
+        if st != 0 {
+            return Err(format!("NtQueryInformationProcess {st:#x}"));
+        }
+        // PROCESS_HANDLE_SNAPSHOT_INFORMATION: the number, a reserved word, then entries of 5 words
+        let zahl = usize::try_from(liste[0])
+            .unwrap_or(0)
+            .min((liste.len() - 2) / 5);
+        let mut sddl: Option<String> = None;
+        let mut instanzen = 0;
+        for i in 0..zahl {
+            let wert = usize::try_from(liste[2 + i * 5]).unwrap_or(0);
+            let mut kopie: Handle = std::ptr::null_mut();
+            // SAFETY: a handle value of the process `quelle` (a wrong one fails); `kopie` receives a new handle of this program.
+            if unsafe {
+                DuplicateHandle(
+                    quelle.as_raw_handle(),
+                    std::ptr::without_provenance_mut(wert),
+                    GetCurrentProcess(),
+                    &raw mut kopie,
+                    0,
+                    0,
+                    GLEICHER_ZUGRIFF,
+                )
+            } == 0
+                || kopie.is_null()
+            {
+                continue;
+            }
+            // SAFETY: a new handle owned here alone.
+            let kopie = unsafe { OwnedHandle::from_raw_handle(kopie) };
+            // SAFETY: an open handle; for an object that is no file the call returns `FILE_TYPE_UNKNOWN`.
+            if unsafe { GetFileType(kopie.as_raw_handle()) } != DATEI_PIPE {
+                continue;
+            }
+            if !pipe_name(&kopie).is_some_and(|n| n.eq_ignore_ascii_case(r"\wb-plattform")) {
+                continue;
+            }
+            instanzen += 1;
+            if sddl.is_some() {
+                continue;
+            }
+            sddl = Some(griff_sddl(&kopie)?);
+        }
+        sddl.map(|s| (s, instanzen))
+            .ok_or_else(|| format!("no instance of the control pipe among {zahl} handles"))
+    }
+
+    /// The name of the pipe behind `griff` (`FILE_NAME_INFO`), or `None` if the call fails.
+    fn pipe_name(griff: &OwnedHandle) -> Option<String> {
+        let mut info = vec![0_u64; 64];
+        // SAFETY: a pipe handle; the buffer holds 512 bytes, aligned to 8 (FILE_NAME_INFO: length, then the name).
+        if unsafe {
+            GetFileInformationByHandleEx(
+                griff.as_raw_handle(),
+                DATEINAME,
+                info.as_mut_ptr().cast(),
+                512,
+            )
+        } == 0
+        {
+            return None;
+        }
+        let basis = info.as_ptr().cast::<u32>();
+        // SAFETY: the length and the name lie in the buffer the system filled (at most 508 bytes of name); the name starts at
+        // byte 4, aligned to 2.
+        Some(unsafe {
+            let laenge = (basis.read() as usize).min(508) / 2;
+            String::from_utf16_lossy(std::slice::from_raw_parts(
+                basis.add(1).cast::<u16>(),
+                laenge,
+            ))
+        })
+    }
+
+    /// Owner, group and DACL of the object behind `griff`, as SDDL.
+    fn griff_sddl(griff: &OwnedHandle) -> Result<String, String> {
+        let mut sd: *mut c_void = std::ptr::null_mut();
+        // SAFETY: a handle with `READ_CONTROL` (the server end of the pipe); `sd` receives memory of `LocalAlloc`.
+        let rc = unsafe {
+            GetSecurityInfo(
+                griff.as_raw_handle(),
+                KERNOBJEKT,
+                BESITZ_GRUPPE_DACL,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &raw mut sd,
+            )
+        };
+        if rc != 0 {
+            return Err(format!("GetSecurityInfo {rc}"));
+        }
+        let mut text: *mut u16 = std::ptr::null_mut();
+        // SAFETY: `sd` came from `GetSecurityInfo`; `text` receives memory of `LocalAlloc`.
+        let ok = unsafe {
+            ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                sd,
+                1,
+                BESITZ_GRUPPE_DACL,
+                &raw mut text,
+                std::ptr::null_mut(),
+            )
+        };
+        let aus = if ok != 0 && !text.is_null() {
+            let mut k = 0;
+            // SAFETY: `text` ends with NUL.
+            while unsafe { *text.add(k) } != 0 {
+                k += 1;
+            }
+            // SAFETY: `k` units before the NUL are valid.
+            let sddl = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(text, k) });
+            // SAFETY: from `LocalAlloc`, freed once.
+            unsafe { LocalFree(text.cast()) };
+            Ok(sddl)
+        } else {
+            Err(format!(
+                "ConvertSecurityDescriptorToStringSecurityDescriptorW {}",
+                super::letzter()
+            ))
+        };
+        // SAFETY: from `LocalAlloc`, freed once.
+        unsafe { LocalFree(sd) };
+        aus
+    }
+
+    /// Waits up to `frist` for the service to run in a process other than `alt`; the milliseconds since `seit`.
+    fn wieder_laeuft(alt: u32, seit: Instant, frist: Duration) -> Option<(u32, u128)> {
+        let bis = seit + frist;
+        while Instant::now() < bis {
+            if let (Some(s), Some(pid)) = (stand(), dienst_pid())
+                && s.0 == LAEUFT
+                && pid != alt
+            {
+                return Some((pid, seit.elapsed().as_millis()));
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        None
+    }
+
+    /// The configuration of the frame at the service control manager, read with `sc.exe`: the two required privileges, three
+    /// restarts after 5000 ms with a reset after 86400 s, no restart after a stop with an exit code.
+    fn rahmen_konfiguration() {
+        let (_, privs) = sc(&["qprivs", DIENST]);
+        let (_, fehler) = sc(&["qfailure", DIENST]);
+        let (_, schalter) = sc(&["qfailureflag", DIENST]);
+        let eine = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+        eprintln!("GEMESSEN rahmen qprivs :: {}", eine(&privs));
+        eprintln!("GEMESSEN rahmen qfailure :: {}", eine(&fehler));
+        eprintln!("GEMESSEN rahmen qfailureflag :: {}", eine(&schalter));
+        // exactly the two privileges: every word "Se...Privilege" of the answer (the heading is "PRIVILEGES")
+        let mut namen: Vec<&str> = privs
+            .split(|c: char| c.is_whitespace() || c == ':')
+            .filter(|w| w.starts_with("Se") && w.ends_with("Privilege"))
+            .collect();
+        namen.sort_unstable();
+        assert_eq!(
+            namen,
+            ["SeChangeNotifyPrivilege", "SeImpersonatePrivilege"],
+            "{privs}"
+        );
+        assert!(
+            eine(&fehler).contains("RESET_PERIOD (in seconds) : 86400"),
+            "{fehler}"
+        );
+        assert_eq!(
+            eine(&fehler)
+                .matches("RESTART -- Delay = 5000 milliseconds")
+                .count(),
+            3,
+            "{fehler}"
+        );
+        assert!(
+            eine(&schalter).contains("FAILURE_ACTIONS_ON_NONCRASH_FAILURES: FALSE"),
+            "{schalter}"
+        );
+        // `sc.exe qfailure` leaves an action NONE out; the frame reads the list itself: three restarts, then NONE as the fourth
+        let gelesen = dienstrahmen::sys::wiederanlauf_lesen(DIENST);
+        eprintln!("GEMESSEN rahmen wiederanlauf_lesen={gelesen:?}");
+        let neu = dienstrahmen::konfig::Aktion {
+            art: 1,
+            warten_ms: 5000,
+        };
+        let nichts = dienstrahmen::konfig::Aktion {
+            art: 0,
+            warten_ms: 0,
+        };
+        assert_eq!(
+            gelesen.expect("restart of the service"),
+            (86_400, vec![neu, neu, neu, nichts], false)
+        );
+    }
+
+    /// Four forced crashes (`TerminateProcess`) of the service running as `pid`: after each of the first three it runs again
+    /// after 4.5 to 15 s, after the fourth it stays stopped.
+    fn abstuerze(mut pid: u32) {
+        for absturz in 1..=4 {
+            let p = prozess(pid, PROZESS_ENDE).expect("process of the service");
+            let t0 = Instant::now();
+            // SAFETY: a process handle with `PROCESS_TERMINATE`: the forced crash of the service.
+            let ok = unsafe { TerminateProcess(p.as_raw_handle(), 1) };
+            assert_ne!(ok, 0, "TerminateProcess {}", super::letzter());
+            drop(p);
+            if let Some((neu, ms)) = wieder_laeuft(pid, t0, Duration::from_secs(20)) {
+                eprintln!("GEMESSEN rahmen absturz={absturz} wieder_laeuft pid={neu} ms={ms}");
+                assert!(absturz <= 3, "a fourth restart within a day");
+                assert!((4500..15_000).contains(&ms), "restart after {ms} ms");
+                pid = neu;
+            } else {
+                let t = stand().expect("the service exists");
+                eprintln!(
+                    "GEMESSEN rahmen absturz={absturz} kein_neustart zustand={} win32_exit={} dienst_exit={} ms={}",
+                    t.0,
+                    t.1,
+                    t.2,
+                    t0.elapsed().as_millis()
+                );
+                assert_eq!(absturz, 4, "no restart after crash {absturz}");
+                assert_eq!(t.0, GESTOPPT);
+            }
+        }
+    }
+
+    /// The service in the frame, with the runtime of the merge module in System32: the configuration of the frame is in place
+    /// (`sc.exe qprivs`, `qfailure`, `qfailureflag`), the service runs, its token holds exactly the two required privileges, the
+    /// control pipe has the access list of [`crate::steuerpipe::sddl`], a stop ends it with 0/0 within 8000 ms, and after a crash
+    /// (`TerminateProcess`) it runs again after 5 s, three times; the fourth crash leaves it stopped.
+    #[test]
+    #[ignore = "VM test, administrator, vcruntime140.dll of the merge module in System32"]
+    fn vm_rahmen_dienst() {
+        assert!(
+            system32_hat_laufzeit(),
+            "condition: System32 must hold vcruntime140.dll"
+        );
+        recht_an("SeDebugPrivilege");
+        let exe = ordner("rahmen", false);
+        einrichten(&exe);
+        rahmen_konfiguration();
+
+        let (start_rc, _) = sc(&["start", DIENST]);
+        let s = ruhe();
+        let pid = dienst_pid().expect("pid of the service");
+        eprintln!(
+            "GEMESSEN rahmen start sc_start={start_rc} zustand={} win32_exit={} dienst_exit={} pid={pid}",
+            s.0, s.1, s.2
+        );
+        assert_eq!(s, (LAEUFT, 0, 0));
+
+        let rechte = token_rechte(pid);
+        eprintln!("GEMESSEN rahmen token_rechte={rechte:?}");
+        let mut namen: Vec<String> = rechte
+            .expect("privileges of the service")
+            .into_iter()
+            .map(|r| r.0)
+            .collect();
+        namen.sort();
+        assert_eq!(namen, ["SeChangeNotifyPrivilege", "SeImpersonatePrivilege"]);
+
+        let (dacl, instanzen) = pipe_sddl(pid).expect("access list of the control pipe");
+        let (_, sid_text) = sc(&["showsid", DIENST]);
+        let sid = sid_text
+            .split_whitespace()
+            .find(|w| w.starts_with("S-1-5-80-"))
+            .expect("service SID")
+            .to_owned();
+        let soll = crate::steuerpipe::sddl(&sid);
+        let soll_abgebildet = soll.replace(";GA;", ";FA;");
+        eprintln!("GEMESSEN rahmen pipe_sddl={dacl} instanzen={instanzen} vertrag={soll}");
+        assert!(dacl == soll || dacl == soll_abgebildet, "{dacl} != {soll}");
+
+        let t0 = Instant::now();
+        let (stop_rc, _) = sc(&["stop", DIENST]);
+        let bis = t0 + Duration::from_secs(20);
+        let ende = loop {
+            let t = stand().expect("the service exists");
+            if t.0 == GESTOPPT || Instant::now() >= bis {
+                break t;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let ms = t0.elapsed().as_millis();
+        eprintln!(
+            "GEMESSEN rahmen stop sc_stop={stop_rc} zustand={} win32_exit={} dienst_exit={} ms={ms}",
+            ende.0, ende.1, ende.2
+        );
+        assert_eq!(ende, (GESTOPPT, 0, 0));
+        assert!(ms < 8000, "stop took {ms} ms");
+
+        let (start_rc, _) = sc(&["start", DIENST]);
+        let s = ruhe();
+        let pid = dienst_pid().expect("pid of the service");
+        eprintln!(
+            "GEMESSEN rahmen neustart sc_start={start_rc} zustand={} pid={pid}",
+            s.0
+        );
+        assert_eq!(s, (LAEUFT, 0, 0));
+        abstuerze(pid);
         entfernen();
     }
 }

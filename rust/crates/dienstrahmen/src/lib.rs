@@ -1,0 +1,41 @@
+//! The frame of a Windows service of the workbench (contract `rust/spec/windows-einschluss/README.md`, section
+//! "Dienstrahmen").
+//!
+//! A service names only what is its own: the name at the service control manager, the name of its pipe, the access list of the
+//! pipe in SDDL, a check before the pipe exists (for `wb-plattform` the load check of the C runtime, code 78), a step before
+//! `SERVICE_RUNNING`, the admission of a connection by the session of its client, and the handling of one connection. Everything
+//! else is the frame, the same for every service:
+//!
+//! - [`zustand`]: the states reported to the service control manager (`START_PENDING`, `RUNNING`, `STOP_PENDING` with the wait
+//!   hint of 8000 ms, `STOPPED` with the Win32 code and the service-specific code), the answer to a control, the choice of the
+//!   exit code of the service and of the program. Pure.
+//! - [`pipe`]: the open mode of an instance (the first with `FILE_FLAG_FIRST_PIPE_INSTANCE`), the type of the pipe, the
+//!   deadlines of a connection. Pure.
+//! - [`verbindung`]: one connection as a service sees it (read with a deadline, the caller, write). Pure.
+//! - [`konfig`]: the configuration that the installer (or a test) sets once per service: the required privileges
+//!   (`SeImpersonatePrivilege`, `SeChangeNotifyPrivilege`) and the restart only after a crash (5 s, at most three times a day,
+//!   reset after 86400 s), as values. Pure.
+//! - [`sys`]: under Windows the dispatcher, the handler, the stop event, the pipe server with one thread per connection, and the
+//!   two calls of the configuration (`ChangeServiceConfig2W`). Its submodule `windows` is the only place of the crate with
+//!   `unsafe`; outside Windows the module is empty.
+
+pub mod konfig;
+pub mod pipe;
+pub mod sys;
+pub mod verbindung;
+pub mod zustand;
+
+pub use verbindung::{Aufrufer, Lesen, OhneAufrufer, Verbindung};
+
+/// The exit code of the program when the service control manager did not start it (`EX_UNAVAILABLE`): the dispatcher failed.
+pub const NICHT_GESTARTET: u8 = 69;
+
+/// A red check before the pipe exists: the service ends with `ERROR_SERVICE_SPECIFIC_ERROR` (1066) and `code` as its
+/// service-specific code, the program with exit code `code`; `zeile` goes to stderr first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Startfehler {
+    /// The line on stderr, without its LF.
+    pub zeile: String,
+    /// The service-specific code and the exit code of the program; not 0.
+    pub code: u8,
+}

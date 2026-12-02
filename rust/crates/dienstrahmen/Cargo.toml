@@ -1,0 +1,31 @@
+[package]
+name = "dienstrahmen"
+version = "0.1.0"
+description = "The frame of a Windows service of the workbench (contract windows-einschluss, section Dienstrahmen): the service control dispatcher, the handler, the states reported to the service control manager, the stop event, the named pipe with its first instance and its access list, one thread per connection with deadlines, and the service configuration of required privileges and restart after a crash. The pure parts (states, wait hints, deadlines, choice of the exit code, the configuration as values) are tested on every system."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# No dependency: the module `sys::windows` declares the few Win32 calls itself (`advapi32`, `kernel32`, which every Windows build
+# of `std` links already), the pattern of the crate `plattform` it came from.
+[dependencies]
+
+# The lints of the workspace, with one change (the pattern of `plattform` and `winsys`): `unsafe_code` is `deny` instead of
+# `forbid`, so that the module `src/sys/windows.rs` alone can allow it. Every other module has no `unsafe`; under Linux and macOS
+# the crate has no `unsafe` at all.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+unused_qualifications = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+print_stdout = "warn"
+print_stderr = "warn"

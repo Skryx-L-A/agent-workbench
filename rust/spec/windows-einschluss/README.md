@@ -752,9 +752,10 @@ Messung der Windows-VM (Schritte G3 und G4, 30.11. und 01.12.2026); das MSI soll
   SERVICE\wb-plattform" type= own start= demand`. Das Konto ist das virtuelle Dienstkonto `NT SERVICE\wb-plattform` ohne
   Kennwort; die Dienst-SID ist `S-1-5-80-…` aus dem Namen (`sc.exe showsid wb-plattform`). Danach `sc.exe sidtype wb-plattform
   unrestricted`. Der Programmordner gibt dem Dienstkonto `RX` (`(OI)(CI)`).
-- **Rechte des Dienstes (RequiredPrivileges).** In der VM gesetzt mit `sc.exe privs wb-plattform
-  SeImpersonatePrivilege/SeChangeNotifyPrivilege`; ohne `SeImpersonatePrivilege` scheitert `ImpersonateNamedPipeClient` (R-P5
-  des Plans). Das Paket muss die Liste genauso setzen; ein Paket ohne sie ist nicht gemessen.
+- **Rechte des Dienstes (RequiredPrivileges).** Gesetzt mit `dienstrahmen::sys::rechte_setzen` (Nachtrag 02.12.2026
+  „Dienstrahmen“, Punkt 5); ohne `SeImpersonatePrivilege` scheitert `ImpersonateNamedPipeClient` (R-P5 des Plans). Das Paket muss
+  die Liste genauso setzen; ein Paket ohne sie ist nicht gemessen. alt: „In der VM gesetzt mit `sc.exe privs wb-plattform
+  SeImpersonatePrivilege/SeChangeNotifyPrivilege`“.
 - **Start.** `start= demand`, gestartet mit `sc.exe start wb-plattform`. Der Dienst prüft zuerst, aus welchem Ordner die
   C-Laufzeit geladen ist; ist die Prüfung rot, endet er vor der Steuer-Pipe mit `ERROR_SERVICE_SPECIFIC_ERROR` (1066) und dem
   Code 78 (Nachtrag 02.12.2026 „Ladeprüfung der C-Laufzeit“). Sonst meldet er `SERVICE_RUNNING`, sobald die erste
@@ -765,8 +766,10 @@ Messung der Windows-VM (Schritte G3 und G4, 30.11. und 01.12.2026); das MSI soll
   Agent (`KILL_ON_JOB_CLOSE`, W5); ein Starter endet dann mit 125. Scheitert das Warten beim Verbinden, endet der Dienst mit dem
   Fehler des Systems als Code (Fund H-6).
 - **Wiederanlauf.** Nach einem neuen Start ist die Lauf-Tabelle leer; Starter, die vorher liefen, bekommen `lauf_zustand`
-  nicht mehr beantwortet (fail closed, 125). Ein neuer Lauf nach dem Neustart gelingt (gemessen in G3). Wiederanlauf-Aktionen
-  bei Absturz (`sc.exe failure`) sind in der VM nicht gesetzt und nicht gemessen; ob das MSI sie setzt, entscheidet das Paket.
+  nicht mehr beantwortet (fail closed, 125). Ein neuer Lauf nach dem Neustart gelingt (gemessen in G3). Wiederanlauf nach
+  einem Absturz setzt `dienstrahmen::sys::wiederanlauf_setzen` (Nachtrag 02.12.2026 „Dienstrahmen“, Punkt 6: 5 s, dreimal, bis
+  ein Tag ohne Absturz vergeht; alt: „höchstens dreimal am Tag“); das MSI setzt dieselben Werte (Punkt 7). alt: „Wiederanlauf-Aktionen bei Absturz (`sc.exe failure`) sind in der
+  VM nicht gesetzt und nicht gemessen; ob das MSI sie setzt, entscheidet das Paket.“
 
 ### Fehlercodes der Steuer-Pipe
 
@@ -1747,13 +1750,58 @@ der Umgebung des Prozesses.
 5. **Gleiches Volume.** `winsys::eltern_oeffnen`, `winsys::verwaltet_oeffnen`, `winsys::verwaltet_anlegen_mit_leser` (für den neuen
    Eintrag und über `eltern_oeffnen` für den Elternordner), `winsys::fremd_oeffnen` und `winsys::fremd_lesen` prüfen am offenen
    Griff, dass der Eintrag auf dem Volume des Windows-Verzeichnisses liegt: der Name `Volume{<GUID>}` aus
-   `GetFinalPathNameByHandleW` mit `VOLUME_NAME_GUID`, verglichen mit dem des Windows-Verzeichnisses (einmal je Prozess gelesen).
+   `GetFinalPathNameByHandleW` mit `VOLUME_NAME_GUID`, verglichen mit dem des Windows-Verzeichnisses (einmal je Prozess gelesen,
+   über `\SystemRoot`, Nachtrag „Laufwerkszuordnung der Sitzung“ unten; alt: über den Pfad aus `GetSystemWindowsDirectoryW`).
    Den Namen vergibt die Mount-Verwaltung dieser Maschine, nicht der Datenträger; die Seriennummer des Volumes trägt dagegen der
    Datenträger selbst und ist darum nicht gewählt (hergeleitet). Abweichung ist der neue Fehler `winsys::Fehler::Volume`: Eine
    bestehende Art wie `Umgelenkt` würde ihn mit einem Verweis vermischen, und die Aufrufer brauchen einen eigenen Code.
 6. **Codes.** `lauf`: Ort nicht bestimmbar oder `Volume` an Ebene, Ordner der Person, `lauf.json` oder `vorgabe.json` ergeben 78
    `lauf.ort_fremd` (Vertrag 1, Schritt 3). `wb`: 69 `wb.ort_fremd` (Paketvertrag). `modellwahl` (`copilot_liste`): jeder Fehler ist
    „nicht geprüft“. Der Halter nimmt denselben Weg über `winsys`.
+
+## Nachtrag 02.12.2026: Laufwerkszuordnung der Sitzung
+
+Herkunft: Entscheid des Orchestrators, 02.12.2026 (Auflage 2 vor der ersten Auslieferung). Eine Person kann mit
+`DefineDosDeviceW` ohne Flag, das Adminrechte braucht, einen Laufwerksbuchstaben in den DOS-Geräten der eigenen Anmeldesitzung
+neu belegen, auch `C:`. Jeder Prozess dieser Sitzung löst danach `C:\…` über die neue Belegung auf, auch ein Kind. Die Texte des
+Systems bleiben gleich: `GetSystemWindowsDirectoryW` liefert weiter `C:\WINDOWS`, `winsys::programmdaten` weiter `C:\ProgramData`.
+
+1. **Volume des Windows-Verzeichnisses.** `winsys` nimmt es von `\SystemRoot`, geöffnet mit `NtOpenFile` unter seinem NT-Namen
+   (`FILE_READ_ATTRIBUTES | SYNCHRONIZE`, alles geteilt), und liest den Namen `Volume{<GUID>}` mit `GetFinalPathNameByHandleW`
+   und `VOLUME_NAME_GUID`. `\SystemRoot` liegt in der Wurzel des Namensraums des Objektmanagers; der Kern setzt die Verknüpfung
+   beim Start, und nur das System schreibt dort. Kein DOS-Gerät der Sitzung wirkt mit. alt: das Windows-Verzeichnis über seinen
+   Pfad aus `GetSystemWindowsDirectoryW` geöffnet; unter einem umgelegten `C:` lag dieser Griff auf dem fremden Volume, und die
+   Prüfung am Griff hätte jeden Eintrag dort angenommen (hergeleitet).
+2. **Wahl gegen `\\?\GLOBALROOT\SystemRoot` (hergeleitet).** Die Richtung des Orchestrators war `\\?\GLOBALROOT\SystemRoot`. Der
+   Weg führt über `\??\GLOBALROOT`; `\??` sucht zuerst in den DOS-Geräten der Sitzung und dann in den globalen. Eine Person kann
+   `GLOBALROOT` dort ebenso belegen wie `C:`. Der NT-Name `\SystemRoot` geht an `\??` vorbei. Der VM-Test misst beide Wege, auch
+   unter einem `GLOBALROOT` der Sitzung.
+3. **Reihenfolge am Griff.** `winsys::eltern_oeffnen`, `winsys::verwaltet_oeffnen` und `winsys::verwaltet_anlegen_mit_leser` prüfen
+   das Volume vor „nicht umgelenkt“. Unter einem umgelegten Buchstaben ist jeder Pfad umgelenkt; erst `Volume` nennt den Fall, und
+   `lauf` endet mit 78 `lauf.ort_fremd` statt 78 `lauf.konfig_kaputt`, der Zeile eines gelungenen Angriffs. Beide Ablehnungen
+   kommen vor dem ersten gelesenen Byte. alt: „nicht umgelenkt“ vor dem Volume.
+4. **`%ProgramData%` (hergeleitet).** Der Pfad bleibt ein Text mit dem Buchstaben des Systems; die Sitzung löst ihn beim Öffnen
+   auf. Liegt das Ziel auf einem anderen Volume, scheitert jeder Weg unter der Ebene am Griff mit `Volume`. Liegt es auf dem Volume
+   von Windows in einem anderen Ordner, nennt der Endpfad (`VOLUME_NAME_DOS`, von der Mount-Verwaltung und nicht von der Sitzung)
+   diesen Ordner, und „nicht umgelenkt“ scheitert. Ein Öffnen der Ebene über einen NT-Namen ist darum nicht gebaut.
+5. **Prüfung in der VM.** `winsys`, `sys::windows::tests_laufwerk::vm_umgelegtes_laufwerk` (nur mit `--ignored` und
+   `LAUF_VM_ANGRIFF_LAUFWERK`), als Standardkonto: drei Fälle mit Entfernen der Belegung (`DDD_REMOVE_DEFINITION`) am Ende.
+   (a) `C:` auf der Wurzel des zweiten Laufwerks mit `WINDOWS` und der gehärteten Ebene: `\SystemRoot` bleibt beim Volume von
+   Windows; Ebene, Ordner der Person und `lauf.json` enden mit `Volume`; `werkbank-lauf` endet mit der Zeile der Gegenprobe oder 78
+   `lauf.ort_fremd`, nie mit `lauf.konfig_kaputt`. Lehnt das System die Belegung ab oder verlegt sie `C:\WINDOWS` nicht, schreibt der
+   Test das als „Angriff nicht möglich“. Zusätzlich (Entscheid des Orchestrators, 02.12.2026, zur Messung in der VM): Der Weg der
+   Modellliste von `modellwahl` (`winsys::fremd_oeffnen` für den Ordner, `winsys::fremd_lesen` für die Datei, ohne Vergleich des
+   Endpfads) endet an der Stelle von `C:\ProgramData` mit `Volume`; die Liste auf dem zweiten Laufwerk hat Besitzer und Liste einer
+   Liste des Halters. Ohne Belegung endet derselbe Weg über den Pfad auf dem zweiten Laufwerk ebenfalls mit `Volume`. Nur gemessen,
+   ohne Urteil: `winsys::profilordner`, `winsys::programme_ordner` und `winsys::lokale_appdaten` als Text, dazu Endpfad und Volume
+   ihres Griffs über die Sitzung und über den globalen Namensraum, ohne und mit Ordnern der Person auf dem zweiten Laufwerk. alt:
+   (a) ohne die Modellliste und ohne die drei Texte. (b) `GLOBALROOT` der Sitzung auf dem zweiten Laufwerk: nur gemessen, ob
+   `\\?\GLOBALROOT` der Sitzung folgt; `\SystemRoot` muss bleiben. (c) `C:` als NT-Pfad auf einem Ordner der Person auf dem Volume
+   von Windows: alle drei Öffnungen werden abgelehnt (erwartet `Umgelenkt`); die drei Texte werden wie in (a) gemessen, mit ihren
+   Ordnern im Ordner der Person (alt: ohne die Texte). (d) `C:` auf einem Ordner des zweiten Laufwerks, dessen `ProgramData` und
+   Windows-Verzeichnis Verbindungspunkte auf die echten sind: nur gemessen, ohne Urteil, Öffnen und Endpfad der Ebene, `lauf.json`,
+   die Modellliste und die drei Texte; `\SystemRoot` muss bleiben (alt: ohne Fall d). Erwartung als Person und erhöht ohne Belegung
+   (`tests_ort`): der Weg über `\SystemRoot` gibt dasselbe Volume wie der Pfad des Windows-Verzeichnisses.
 
 ## Nachtrag 02.12.2026: Ladeprüfung der C-Laufzeit beim Start des Plattformdienstes
 
@@ -1793,17 +1841,141 @@ lädt der Dienst `VCRUNTIME140.dll` still aus einem Ordner im `PATH` (dort `C:\P
    DLL lief beim Laden schon (`DllMain`), bevor die Prüfung beginnt. Gegen das Laden selbst wirkt der Linker-Schalter
    `/DEPENDENTLOADFLAG:0x800`. (c) Zwischen dem Laden und der Prüfung kann ein Ordner umgebaut werden (etwa eine Junction an die
    Stelle des fremden Ordners); der Endpfad nennt dann den neuen Ort. Das setzt Schreibrecht auf den fremden Ordner voraus und
-   ändert nichts an (b). (d) Die Laufzeit in einem Programmordner gewinnt vor System32 (Suchreihenfolge des Laders); auch dann
-   ist die Prüfung rot, selbst wenn die Datei gleich ist.
+   ändert nichts an (b). (d) Ohne den Linker-Schalter gewinnt die Laufzeit in einem Programmordner vor System32
+   (Suchreihenfolge des Laders); auch dann ist die Prüfung rot, selbst wenn die Datei gleich ist. Mit dem Schalter lädt der Lader
+   die statischen Importe nur aus System32, und eine Datei im Programmordner zählt nicht.
+   (e) **Zwei Sperren** (Entscheid des Orchestrators, 02.12.2026). Die erste ist der Schalter `/DEPENDENTLOADFLAG:0x800`
+   (`rust/.cargo/config.toml`): Er hält eine fremde Laufzeit aus Programmordner und `PATH` vom Laden fern. Die zweite ist diese
+   Prüfung: Sie beendet einen Bau, dem der Schalter fehlt (etwa ein Bau mit cargo allein und gesetztem `RUSTFLAGS`), mit 78.
+   alt: „(d) Die Laufzeit in einem Programmordner gewinnt vor System32 (Suchreihenfolge des Laders); auch dann ist die Prüfung rot,
+   selbst wenn die Datei gleich ist.“
 7. **Fälle.** Rein, auf Mac und Linux: `rust/crates/plattform/src/ladepfad.rs`, Modul `tests` (System32 gut; Programmordner,
    `PATH` und zweites Modul rot; nicht geladen nur unter msvc rot; Groß- und Kleinschreibung und `\\?\` gleich; Kurzname, Ordner
    darüber, darunter und daneben, `.` und `..`, UNC, Volume-GUID, NT-Form, relative Pfade, `/`, `ſ` und die Wurzel eines
    Laufwerks ungleich; die Zeile ohne Pfad). Gegenprobe: `cargo mutants` über `ladepfad.rs`, 33 von 33 Mutanten gefangen
    (02.12.2026). VM-Tests (`#[ignore]`, Modul `vm_lade` in `src/sys/windows.rs`; `WB_TEST_PROGRAMME` nennt den Ordner von
-   `wb-plattform.exe`, `WB_VM_LADE_CRT` den Ordner mit `vcruntime140.dll` des Merge Module): `vm_lade_fremde_laufzeit_endet_mit_78`
-   (ohne Laufzeit in System32: Laufzeit nur im Programmordner, und nur im `PATH` des Systems, je 1066/78 ohne Steuer-Pipe) und
-   `vm_lade_system32_startet` (Laufzeit in System32: `RUNNING`, die Steuer-Pipe besteht, Stop mit 0; Gegenprobe Laufzeit im
-   Programmordner und in System32: 1066/78). Stand der VM-Messung: gemessen am 02.12.2026 in der Windows-VM mit dem msvc-Bau (Python 3.15 im `PATH` des Systems, keine Laufzeit in System32 vor dem Block): Laufzeit nur im Programmordner 1066/78, nur im `PATH` 1066/78, je ohne Steuer-Pipe (Fehler 2 beim Öffnen); nach dem Kopieren der 10 DLLs des Merge Module nach System32 `RUNNING`, die Steuer-Pipe besteht (Öffnen als Administrator: Fehler 5), Stop mit 0; Laufzeit im Programmordner und in System32 1066/78. Das Systemprotokoll nennt dazu Ereignis 7024 mit dem dienstspezifischen Fehler 78. Unter gnu ist die Prüfung nur gebaut (clippy), nicht gemessen.
+   `wb-plattform.exe`, `WB_VM_LADE_CRT` den Ordner mit `vcruntime140.dll` des Merge Module): Welcher Bau welchen Fall misst:
+   - Bau ohne Schalter (zweite Sperre; der Block prüft `DependentLoadFlags` 0 oder kein Feld mit `llvm-readobj
+     --coff-load-config`):
+     - `vm_lade_fremde_laufzeit_endet_mit_78`, vor dem Kopieren der Laufzeit nach System32: Laufzeit nur im Programmordner,
+       und nur im `PATH` des Systems, je 1066/78 ohne Steuer-Pipe.
+     - `vm_lade_neben_programm_ohne_schalter_endet_mit_78`, nach dem Kopieren: Laufzeit im Programmordner und in System32,
+       1066/78.
+   - Bau wie ausgeliefert, mit Schalter (erste Sperre), nach dem Kopieren:
+     - `vm_lade_system32_startet`: `RUNNING`, die Steuer-Pipe besteht, Stop mit 0.
+     - `vm_lade_neben_programm_mit_schalter_laeuft`: Laufzeit im Programmordner und in System32; der Dienst läuft (4, 0, 0)
+       und lädt `VCRUNTIME140.dll` aus System32, Stop mit 0/0.
+   alt: „`vm_lade_system32_startet` (Laufzeit in System32: `RUNNING`, die Steuer-Pipe besteht, Stop mit 0; Gegenprobe Laufzeit im
+   Programmordner und in System32: 1066/78)“; die Gegenprobe braucht seit dem Schalter den Bau ohne ihn.
+   Stand der VM-Messung beider Sperren, gemessen am 02.12.2026 in der Windows-VM (msvc). Die Programme ohne Schalter zeigten
+   `DependentLoadFlags` 0x0, die ausgelieferten 0x800; Python 3.15 lag im `PATH` des Systems.
+   - Bau ohne Schalter, vor dem Kopieren der Laufzeit (System32 ohne `vcruntime140.dll`): Laufzeit nur im Programmordner
+     1066/78, nur im `PATH` 1066/78, je ohne Steuer-Pipe (Fehler 2 beim Öffnen).
+   - Nach dem Kopieren der 10 DLLs des Merge Module nach System32:
+     - Bau ohne Schalter, Laufzeit im Programmordner und in System32: 1066/78 ohne Steuer-Pipe.
+     - Bau mit Schalter, nur System32: `RUNNING`, die Steuer-Pipe besteht (Öffnen als Administrator: Fehler 5), Stop mit 0/0.
+     - Bau mit Schalter, Laufzeit im Programmordner und in System32: `RUNNING` mit `VCRUNTIME140.dll` aus
+       `C:\WINDOWS\SYSTEM32`, Stop mit 0/0.
+   Erste Messung, gemessen am 02.12.2026 in der Windows-VM mit dem msvc-Bau vor dem Schalter (Python 3.15 im `PATH` des Systems, keine Laufzeit in System32 vor dem Block): Laufzeit nur im Programmordner 1066/78, nur im `PATH` 1066/78, je ohne Steuer-Pipe (Fehler 2 beim Öffnen); nach dem Kopieren der 10 DLLs des Merge Module nach System32 `RUNNING`, die Steuer-Pipe besteht (Öffnen als Administrator: Fehler 5), Stop mit 0; Laufzeit im Programmordner und in System32 1066/78. Das Systemprotokoll nennt dazu Ereignis 7024 mit dem dienstspezifischen Fehler 78. Unter gnu ist die Prüfung nur gebaut (clippy), nicht gemessen.
+
+## Nachtrag 02.12.2026: Dienstrahmen
+
+Herkunft: Antwort von the maintainers zum Halter unter Windows, 01.12.2026, Punkte 1 bis 4 (übernommen vom Orchestrator, Plan „Halter unter
+Windows“, Schritt H-W2). Bis hierher hatte nur der Plattformdienst einen Rahmen für Windows-Dienste, in
+`rust/crates/plattform/src/sys/windows.rs`. Der Rahmen steht jetzt im Crate `rust/crates/dienstrahmen`, damit `wb-halter` und
+`wb-modellweg` denselben nutzen. Der Abschnitt steht in diesem Vertrag und nicht in einem eigenen Vertragsordner für den Rahmen:
+Der Rahmen gilt nur unter Windows, sein einziger Nutzer ist heute der Plattformdienst dieses Vertrags, und er hat keine Fälle als
+Dateien, die ein eigener Ordner mit `pruefen.py` trüge. Ein Verweis aus dem Halter-Vertrag hierher fehlt noch; den setzt, wer den
+Halter-Vertrag führt.
+
+1. **Was ein Dienst liefert** (`dienstrahmen::sys::Dienst`): den Namen beim Dienststeuerungs-Manager, den Namen seiner Pipe, die
+   SDDL der Pipe aus der SID des eigenen Kontos, eine Startprüfung vor der Pipe (beim Plattformdienst die Ladeprüfung der
+   C-Laufzeit mit Code 78), einen Schritt nach der ersten Instanz und vor `SERVICE_RUNNING` (beim Plattformdienst Kern,
+   Abschlussport und dessen Faden), die Zulassung einer Verbindung nach der Sitzung ihres Clients (beim Plattformdienst die Plätze
+   je Sitzung, W5) und die Behandlung einer Verbindung (beim Plattformdienst `steuerpipe::bedienen`). Alles andere ist der Rahmen.
+2. **Ablauf** (`dienstrahmen::sys::starten`). Ein Prozess startet den Rahmen einmal: Ein zweiter Aufruf von `starten`
+   schreibt eine Zeile auf stderr und endet mit 1, ohne den ersten Dienst zu berühren. `StartServiceCtrlDispatcherW` mit genau
+   einem Dienst. Scheitert der Aufruf, steht
+   eine Zeile `<name>: nur als Windows-Dienst startbar; der Dienststeuerungs-Manager hat das Programm nicht gestartet (Fehler <n>)`
+   auf stderr, und das Programm endet mit 69. Sonst: Handler eintragen; `SERVICE_START_PENDING` mit Wartehinweis 3000 ms;
+   Startprüfung; Stop-Ereignis; Sicherheitsbeschreibung aus der SDDL; erste Instanz mit `FILE_FLAG_FIRST_PIPE_INSTANCE`; Schritt
+   des Dienstes; `SERVICE_RUNNING`; Annahme bis zum Stop. Eine rote Startprüfung endet mit `SERVICE_STOPPED`,
+   `ERROR_SERVICE_SPECIFIC_ERROR` (1066) und ihrem Code als `dwServiceSpecificExitCode`; das Programm endet mit diesem Code, ihre
+   Zeile steht vorher auf stderr. Jeder andere Fehler endet mit seinem Win32-Code (etwa 5, wenn der Name der Pipe schon vergeben
+   war), ein Fehler ohne Code mit 120; das Programm endet dann mit 1, nach einem Stop ohne Fehler mit 0.
+3. **Stop und Shutdown.** Der Handler meldet `SERVICE_STOP_PENDING` mit Wartehinweis 8000 ms und setzt das Stop-Ereignis; jede
+   Abfrage beantwortet er mit 0, jeden anderen Befehl mit 120. Nur `SERVICE_RUNNING` nimmt Stop und Shutdown an. Ein Zähler
+   läuft über alle wartenden Zustände, ab 1; die ruhenden melden 0. alt: „Die wartenden Zustände zählen den Prüfpunkt ab 1“. Am Stop-Ereignis enden das Warten auf einen Client, jedes Lesen und
+   Schreiben einer Verbindung und jedes Warten des Dienstes selbst, das am Ereignis hängt (`stop_ereignis`). Es gibt ein
+   Stop-Ereignis: `Server::laufen` gibt das Ereignis, das es bekommt, an jede Verbindung weiter; im Dienst ist es das von
+   `stop_ereignis`. Eine offene Verbindung endet damit am Ereignis, nicht an ihrer Frist (Einheitstest
+   `laufen_endet_offene_verbindungen_am_ereignis`). alt: Jede Verbindung wartete auf das globale Ereignis, auch wenn
+   `Server::laufen` ein anderes bekam. Der Rahmen wartet auf jeden Faden und meldet dann `SERVICE_STOPPED` mit 0.
+   Gerät ein Faden einer Verbindung in eine Panik, hält `std::thread::scope` sie bis zum Ende der Annahme und wirft sie dann in
+   `dienst_haupt`. Diese Funktion ist `extern "system"` und lässt keine Panik hinaus; der Prozess bricht ab, ohne
+   `SERVICE_STOPPED` zu melden (hergeleitet aus dem Code, nicht gemessen). Der Dienststeuerungs-Manager zählt das Ende eines
+   Prozesses ohne `SERVICE_STOPPED` als Absturz und startet den Dienst nach Punkt 6 neu (hergeleitet).
+4. **Pipe.** Jede weitere Instanz ohne `FILE_FLAG_FIRST_PIPE_INSTANCE`, alle mit derselben Sicherheitsbeschreibung, Byte-Modus,
+   `PIPE_REJECT_REMOTE_CLIENTS`, überlappt, Puffer 8192 Byte. Die nächste Instanz besteht, bevor eine Verbindung weitergeht; gelingt
+   sie nicht, versucht der Rahmen es alle 100 ms bis zum Stop. Gleich nach der Verbindung liest er die Sitzung des Clients
+   (`GetNamedPipeClientSessionId`, ohne Impersonation); ohne Sitzung oder ohne Zulassung schließt er die Verbindung sofort, ohne
+   Antwort. Jede zugelassene Verbindung bekommt einen Faden. Lesen wartet bis zur Frist des Dienstes (beim Plattformdienst 3 s je
+   Zeile), Schreiben höchstens 3 s; nach Frist und Stop bricht `CancelIoEx` den Aufruf ab, und der Rahmen wartet auf sein Ende. Den
+   Aufrufer misst der Rahmen erst nach dem ersten Lesen (`ImpersonateNamedPipeClient`, Token des Fadens als Dienst selbst,
+   `RevertToSelf`; scheitert das Zurücksetzen, endet der Prozess sofort). Scheitert das Warten auf einen Client selbst, endet der
+   Dienst mit dem Fehler des Systems (Fund H-6).
+5. **Rechte des Dienstes** (`dienstrahmen::sys::rechte_setzen`). `ChangeServiceConfig2W` mit
+   `SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO`: genau `SeImpersonatePrivilege` und `SeChangeNotifyPrivilege`. Ohne
+   `SeImpersonatePrivilege` scheitert die Messung des Aufrufers.
+6. **Wiederanlauf** (`dienstrahmen::sys::wiederanlauf_setzen`). `ChangeServiceConfig2W` mit `SERVICE_CONFIG_FAILURE_ACTIONS`:
+   Rücksetzzeit 86400 s, drei Aktionen `SC_ACTION_RESTART` mit 5000 ms und danach eine Aktion `SC_ACTION_NONE`; Meldung und Befehl
+   bleiben unverändert. Der Dienststeuerungs-Manager wiederholt für jeden weiteren Absturz die letzte Aktion; ohne die vierte
+   Aktion liefe der Dienst nach jedem Absturz wieder an. Dann `SERVICE_CONFIG_FAILURE_ACTIONS_FLAG` mit
+   `fFailureActionsOnNonCrashFailures` aus: Ein Ende mit `SERVICE_STOPPED` und einem Code (etwa 78 oder 1066) ist ein Fehler der
+   Lage und startet den Dienst nicht neu; nur das Ende des Prozesses ohne `SERVICE_STOPPED` ist ein Absturz.
+   `dienstrahmen::sys::wiederanlauf_lesen` liest Rücksetzzeit, Aktionen und Schalter mit `QueryServiceConfig2W` zurück.
+   `sc.exe qfailure` zeigt eine Aktion `SC_ACTION_NONE` nicht; nur dieser Leser belegt die vierte Aktion.
+7. **Wer die Konfiguration setzt.** Der Dienst setzt nichts. Der Installer (MSI, Paket Teil B) setzt für jeden Dienst des Rahmens
+   die Rechte nach Punkt 5 und den Wiederanlauf nach Punkt 6, mit diesen zwei Funktionen oder mit denselben Werten; die VM-Tests
+   rufen die Funktionen selbst. Stand 02.12.2026 setzt der Installer beides nicht: Das Paket hat noch kein `ServiceInstall`
+   (Paket-Vertrag, „Offen für B3 und B4“), und `git grep` auf `RequiredPrivileges`, `failure` und `ChangeServiceConfig2` findet im
+   Paket nichts.
+8. **Reine Teile** (auf jedem System gebaut und getestet): `zustand` (Statuswerte, Antwort des Handlers, Wahl des Exitcodes von
+   Dienst und Programm), `pipe` (Öffnungsart, Typ, Fristen, Millisekunden einer Frist), `konfig` (die Aktionen und die Liste der
+   Rechte), `verbindung` (die Form einer Verbindung, die `plattform::steuerpipe` weiterreicht). Der Windows-Teil steht allein in
+   `rust/crates/dienstrahmen/src/sys/windows.rs`; nur dort steht `unsafe`, jede Stelle mit `// SAFETY:`.
+9. **Prüfung.** Einheitstests der reinen Teile; das Crate steht in `MUTANTS_PFLICHT` (`rust/gates.sh`), die Windows-Datei ist wie
+   jede `src/sys/windows.rs` vom Mutantentor ausgenommen. Unter Windows: die Einheitstests in `src/sys/windows.rs` (Frist und
+   Abbruch beim Lesen, Schreiben über den Puffer, Ende am Stop, Sitzung des Clients, Annahme mit abgelehnter Verbindung, erste
+   Instanz exklusiv, Konfiguration eines fehlenden Dienstes) und der VM-Test `vm_rahmen_dienst` im Modul `vm_lade` von `plattform`:
+   Konfiguration (`sc.exe qprivs` mit genau zwei Rechten, `qfailure`, `qfailureflag`, `wiederanlauf_lesen` mit `SC_ACTION_NONE`
+   als vierter Aktion), `RUNNING`, die Rechte im Token des laufenden Dienstes, die
+   Sicherheitsbeschreibung der Steuer-Pipe, Stop unter 8000 ms mit 0/0, dreimal Wiederanlauf nach erzwungenem Absturz, kein vierter.
+   Stand der VM-Messung (02.12.2026, Wegwerf-VM Windows 11, msvc-Bau mit DependentLoadFlags 0x800, Laufzeit des Merge Module in
+   System32), gemessen:
+   - Einheitstests: 18 von 18 in `dienstrahmen`, 11 von 11 in `sys::windows::tests` von `plattform`.
+   - `vm_rahmen_dienst` grün:
+     - `qprivs` nennt genau die zwei Rechte; im Token des laufenden Dienstes stehen genau `SeChangeNotifyPrivilege` und
+       `SeImpersonatePrivilege`, beide aktiv.
+     - `qfailure` zeigt `RESET_PERIOD` 86400 und dreimal `RESTART` nach 5000 ms; `qfailureflag` ist `FALSE`.
+     - Die Steuer-Pipe trägt die Beschreibung von `steuerpipe::sddl`; das System bildet `GA` auf `FA` ab.
+     - Ein Stop endete nach 15 ms mit `SERVICE_STOPPED` 0/0.
+     - Nach drei erzwungenen Abstürzen lief der Dienst nach 5088, 5043 und 5124 ms wieder. Nach dem vierten blieb er gestoppt
+       (Win32-Code 1067).
+   - Die Fälle der Ladeprüfung misst je ihr Bau (Nachtrag „Ladeprüfung der C-Laufzeit“, Punkt 7). alt: „`vm_lade_*` sind
+     unter 0x800 rot, ohne Bezug zum Rahmen; siehe OPEN, Punkt 20.“
+   Zweite Messung nach dem Review (02.12.2026, gleiche VM und Bauform, mit einmaligem Start, einem Stop-Ereignis und
+   `wiederanlauf_lesen`), gemessen:
+   - Einheitstests: 19 von 19 in `dienstrahmen`. Eine offene Verbindung mit Lesefrist 30 s endete am Ereignis von
+     `Server::laufen` in unter 1 ms; das globale Stop-Ereignis blieb ungesetzt.
+   - `vm_rahmen_dienst` grün: `qprivs` nennt genau die zwei Rechte. `wiederanlauf_lesen` liefert 86400 s, dreimal
+     `SC_ACTION_RESTART` mit 5000 ms, dann `SC_ACTION_NONE` mit 0 ms, Schalter aus. Ein Stop endete nach 13 ms mit 0/0.
+     Nach drei Abstürzen lief der Dienst nach 5090, 6852 und 5039 ms wieder. Nach dem vierten blieb er 20 s gestoppt (1067).
+   - Die vier `vm_lade_*` sind grün, jeder mit seinem Bau.
+10. **Plattformdienst.** Verhalten, Codes (64, 69, 78, 1066), Zeilen auf stderr und Fälle bleiben gleich; die Ladeprüfung bleibt vor
+    der Pipe. alt: Rahmen, Pipe-Server und Verbindung standen in `rust/crates/plattform/src/sys/windows.rs`, die Öffnungsart, der
+    Typ der Pipe, `Aufrufer`, `Lesen` und `Verbindung` in `rust/crates/plattform/src/steuerpipe.rs`; `steuerpipe` reicht sie jetzt
+    aus `dienstrahmen` weiter.
 
 ## OPEN
 
@@ -1919,6 +2091,21 @@ lädt der Dienst `VCRUNTIME140.dll` still aus einem Ordner im `PATH` (dort `C:\P
     8a); `peer` bleibt unverändert. Offen bis zu diesem Bau und seiner Messung in der VM; bis dahin gilt fail closed.
     Erledigt am 01.12.2026, gemessen: Weg (C) für das Token (Entscheid des Orchestrators, 01.12.2026); `peer` nennt Agent, Kind und
     Enkel (Nachtrag „`peer` für Kinder, Weg (C)“).
+20. **Ladeprüfung unter `DependentLoadFlags` 0x800.** Erledigt am 02.12.2026 (Entscheid des Orchestrators): zwei Sperren,
+    jeder Fall mit seinem Bau (Nachtrag „Ladeprüfung der C-Laufzeit“, Punkte 6 (e) und 7). alt: Der Gegenfall startete unter dem
+    Schalter, und `vm_lade_fremde_laufzeit_endet_mit_78` war mit der Laufzeit in System32 nicht herstellbar.
+21. **Warten nach `CancelIoEx`** (Dienstrahmen, Punkt 4). Nach dem Abbruch wartet der Rahmen ohne Frist auf das Ende des
+    Aufrufs; der Client-Teil in `winsys` begrenzt dieses Warten auf 200 ms. Named Pipes unterstützen den Abbruch; ein Hänger hielte
+    nur den Stop auf. Hergeleitet, nicht gemessen.
+22. **Ein einziges `SERVICE_START_PENDING`** (Dienstrahmen, Punkt 2). Der Wartehinweis 3000 ms deckt Startprüfung,
+    Sicherheitsbeschreibung, erste Instanz und den Schritt des Dienstes. Dauert der Schritt länger, folgt kein weiterer Prüfpunkt.
+    Das war vor dem Rahmen gleich; die Wirkung beim Dienststeuerungs-Manager ist nicht gemessen.
+23. **Handler und Ende** (Dienstrahmen, Punkt 3). Endet der Dienst mit einem Fehler und kommt zugleich ein Stop, kann der Handler
+    `SERVICE_STOP_PENDING` nach `SERVICE_STOPPED` melden. Selten, vor dem Rahmen gleich; nicht gemessen.
+24. **pid des Clients.** Der Kern des Plattformdienstes entscheidet mit `GetNamedPipeClientProcessId`. Ob ein lokaler Client
+    diese Angabe selbst setzen kann, ist nicht geprüft; der Rahmen liest nur die Sitzung des Clients.
+25. **`pipe_sddl` im VM-Test** (`plattform`). Der Test ruft `GetFileInformationByHandleEx` auf jeden Pipe-Griff des Dienstes;
+    an einem synchronen Griff mit schwebender E/A kann der Aufruf blockieren. Nur Testcode; nicht gemessen.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi`.

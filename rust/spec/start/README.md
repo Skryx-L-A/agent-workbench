@@ -942,7 +942,12 @@ die Gegenproben prüfen Tests mit einer Attrappe des Traits auf jedem System.
   `winsys::verwaltet_oeffnen`) prüft am offenen Griff, dass der Eintrag auf dem Volume des Windows-Verzeichnisses liegt (Name des
   Volumes aus `GetFinalPathNameByHandleW` mit `VOLUME_NAME_GUID`, sonst `winsys::Fehler::Volume`). Ist der Ort nicht zu bestimmen
   (`%ProgramData%` oder die SID nicht lesbar, ein Wert anderer Form) oder liegt die Ebene, der Ordner der Person, `lauf.json` oder
-  `vorgabe.json` auf einem anderen Volume, endet der Start mit 78, `lauf.ort_fremd`, vor jeder Datei darunter. alt: `%ProgramData%`
+  `vorgabe.json` auf einem anderen Volume, endet der Start mit 78, `lauf.ort_fremd`, vor jeder Datei darunter. Das Volume des
+  Windows-Verzeichnisses kommt von `\SystemRoot` unter seinem NT-Namen, nie über einen Laufwerksbuchstaben, und die Prüfung des
+  Volumes kommt vor „nicht umgelenkt“: Legt die Person `C:` ihrer Anmeldesitzung mit `DefineDosDeviceW` auf ein anderes Volume,
+  endet der Start ebenso mit 78, `lauf.ort_fremd` (Entscheid des Orchestrators, 02.12.2026, Auflage 2; Vertrag
+  windows-einschluss, Nachtrag „Laufwerkszuordnung der Sitzung“). alt: das Volume über den Pfad aus `GetSystemWindowsDirectoryW`,
+  „nicht umgelenkt“ zuerst; der Fall endete (hergeleitet) mit 78, `lauf.konfig_kaputt`. alt: `%ProgramData%`
   aus `SHGetKnownFolderPath`, ohne Prüfung des Volumes; ein nicht bestimmbarer Ort endete mit 78, `lauf.konfig_fehlt`. Vor der ersten Datei prüft das
   Programm die Ebene `%ProgramData%\agent-workbench` mit `winsys::eltern_oeffnen` (kein Reparse-Punkt, nicht umgelenkt, Besitzer
   Administratoren oder `SYSTEM`, kein anderes Konto mit Recht zum Löschen oder zum Ändern von Liste oder Besitzer; Entscheid des

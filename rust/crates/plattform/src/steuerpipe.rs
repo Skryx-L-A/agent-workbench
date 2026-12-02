@@ -1,8 +1,8 @@
 //! The control pipe without the system: its name, its access list, the way each instance is made, and the course of one
 //! connection (contract, section "Steuer-Pipe des Plattformdienstes").
 //!
-//! The Windows part (`sys::windows`) makes the instances, waits for connections and gives each connection a thread; what it
-//! does with a connection is [`bedienen`]. So the order "read first, then impersonate", the read limit of 3 s per line and the
+//! The service frame (`dienstrahmen`, under Windows called from `sys::windows`) makes the instances, waits for connections and
+//! gives each connection a thread; what the service does with a connection is [`bedienen`]. So the order "read first, then impersonate", the read limit of 3 s per line and the
 //! answer of every stage are the same code under every system, and the tests here check them without Windows.
 
 use std::time::{Duration, Instant};
@@ -21,30 +21,12 @@ pub const LESEFRIST: Duration = Duration::from_secs(3);
 /// within its own deadline); the instance that waits stays open, so the name of the pipe never disappears while the service runs.
 pub const VERBINDUNGEN_MAX: usize = 64;
 
-/// `PIPE_ACCESS_DUPLEX`: the service reads the request and writes the answer on the same instance.
-pub const PIPE_ACCESS_DUPLEX: u32 = 0x0000_0003;
-/// `FILE_FLAG_FIRST_PIPE_INSTANCE`: creating the first instance fails when the name exists already (error 5), so nobody who took
-/// the name before the service can serve its clients.
-pub const FILE_FLAG_FIRST_PIPE_INSTANCE: u32 = 0x0008_0000;
-/// `FILE_FLAG_OVERLAPPED`: every read, write and wait on an instance has a deadline.
-pub const FILE_FLAG_OVERLAPPED: u32 = 0x4000_0000;
-/// `PIPE_REJECT_REMOTE_CLIENTS`: only clients on this machine.
-pub const PIPE_REJECT_REMOTE_CLIENTS: u32 = 0x0000_0008;
-/// `PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT` are 0; the line has its own end (the LF).
-pub const PIPE_ART: u32 = PIPE_REJECT_REMOTE_CLIENTS;
-
-/// The open mode of an instance: the first one with [`FILE_FLAG_FIRST_PIPE_INSTANCE`], every later one without it (the flag
-/// would let a later instance of the own pipe fail).
-#[must_use]
-pub fn oeffnungsart(erste: bool) -> u32 {
-    if erste { OEFFNUNG_ERSTE } else { OEFFNUNG }
-}
-
-/// The open mode of every later instance (the flags have no bit in common, so the sum is their union; with `|` the mutation
-/// gate would see an equivalent mutant `^`).
-const OEFFNUNG: u32 = PIPE_ACCESS_DUPLEX + FILE_FLAG_OVERLAPPED;
-/// The open mode of the first instance.
-const OEFFNUNG_ERSTE: u32 = OEFFNUNG + FILE_FLAG_FIRST_PIPE_INSTANCE;
+// The open mode of an instance and the type of the pipe are those of the service frame (`dienstrahmen::pipe`, contract section
+// "Dienstrahmen"). alt: they stood here with the same values.
+pub use dienstrahmen::pipe::{
+    FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, PIPE_ACCESS_DUPLEX, PIPE_ART,
+    PIPE_REJECT_REMOTE_CLIENTS, oeffnungsart,
+};
 
 /// The rights of an interactive user on the pipe: `FILE_GENERIC_READ | FILE_WRITE_DATA | FILE_WRITE_ATTRIBUTES | FILE_WRITE_EA`
 /// (`0x0012019B`), that is read and write without `FILE_APPEND_DATA`, which on a pipe is `FILE_CREATE_PIPE_INSTANCE`. With that
@@ -66,45 +48,10 @@ pub fn sddl(eigen: &str) -> String {
     format!("O:{eigen}G:{eigen}D:P(A;;GA;;;SY)(A;;GA;;;{eigen})(A;;0x{RECHTE_NUTZER:x};;;IU)")
 }
 
-/// The caller of a connection, measured after its line was read.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Aufrufer {
-    /// The user SID from the impersonation of the client (`ImpersonateNamedPipeClient`).
-    pub sid: String,
-    /// The process of the client (`GetNamedPipeClientProcessId`).
-    pub pid: u32,
-}
-
-/// The caller of a connection could not be measured (impersonation, token or process id failed).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct OhneAufrufer;
-
-/// The outcome of one read on a connection.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Lesen {
-    /// So many bytes came.
-    Stueck(usize),
-    /// The client closed its end.
-    Ende,
-    /// The deadline passed without a byte.
-    Frist,
-    /// The read failed.
-    Fehler,
-}
-
-/// One connection as the service sees it.
-pub trait Verbindung {
-    /// Reads at most `puffer.len()` bytes, waiting at the latest until `bis`.
-    fn lesen(&mut self, puffer: &mut [u8], bis: Instant) -> Lesen;
-    /// The caller (impersonation of the client and its process). Under Windows this works only after the server has read from
-    /// the instance (error 1368 before); [`bedienen`] calls it only then.
-    ///
-    /// # Errors
-    /// When the caller cannot be measured; the service then answers `dienst.intern`.
-    fn aufrufer(&mut self) -> Result<Aufrufer, OhneAufrufer>;
-    /// Writes the answer line; `false` when that fails.
-    fn schreiben(&mut self, zeile: &[u8]) -> bool;
-}
+// The caller, a read and one connection are those of the service frame (`dienstrahmen::verbindung`): the frame implements
+// `Verbindung` for each connection under Windows, [`bedienen`] is the course of a connection of this service. alt: the types
+// stood here with the same form.
+pub use dienstrahmen::{Aufrufer, Lesen, OhneAufrufer, Verbindung};
 
 /// How a connection ended.
 #[derive(Debug, Clone, PartialEq, Eq)]

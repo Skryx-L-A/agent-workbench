@@ -21,7 +21,10 @@ path = "src/main.rs"
 [features]
 ohne_filter = []
 
+# dienstrahmen (path, workspace crate without a dependency): the frame of the service under Windows (dispatcher, handler, states,
+# stop event, the pipe with one thread per connection) and the types of one connection (contract section "Dienstrahmen").
 [dependencies]
+dienstrahmen = { path = "../dienstrahmen" }
 serde = "1"
 serde_json = "1"
 

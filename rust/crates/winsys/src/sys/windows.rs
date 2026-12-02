@@ -87,8 +87,14 @@ use windows_sys::Win32::System::Threading::{
     THREAD_SUSPEND_RESUME, WaitForSingleObject,
 };
 
+use windows_sys::Wdk::Foundation::OBJECT_ATTRIBUTES;
+use windows_sys::Wdk::Storage::FileSystem::{
+    FILE_DIRECTORY_FILE, FILE_SYNCHRONOUS_IO_NONALERT, NtOpenFile,
+};
+use windows_sys::Win32::Foundation::{OBJ_CASE_INSENSITIVE, UNICODE_STRING};
 use windows_sys::Win32::Security::TOKEN_IMPERSONATE;
 use windows_sys::Win32::Storage::FileSystem::VOLUME_NAME_GUID;
+use windows_sys::Win32::System::IO::IO_STATUS_BLOCK;
 use windows_sys::Win32::System::Registry::{
     REG_EXPAND_SZ, REG_SZ, RRF_NOEXPAND, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ,
 };
@@ -455,9 +461,12 @@ pub(crate) fn eigen_anlegen(pfad: &Path, art: Art) -> Result<File, Fehler> {
 
 // ---- Entries kept by the administrators (holder contract, section 2.2a) ------------------------------------------------------
 
-/// Opens `pfad` without following a reparse point, checks its art, that it is not redirected and that it lies on the volume of the
-/// folder of Windows ([`auf_windows_volume`]), and judges its owner and list with `urteil`. A file is opened to read its data, a
-/// folder with `FILE_TRAVERSE` ([`haltend`]); so the sharing counts for both.
+/// Opens `pfad` without following a reparse point, checks its art, that it lies on the volume of the folder of Windows
+/// ([`auf_windows_volume`]) and that it is not redirected, and judges its owner and list with `urteil`. A file is opened to read
+/// its data, a folder with `FILE_TRAVERSE` ([`haltend`]); so the sharing counts for both. The volume comes before "not
+/// redirected": a drive letter that the logon session moved to another volume makes every path redirected, and only
+/// [`Fehler::Volume`] names that case (decision of the orchestrator, 02.12.2026, condition 2). alt: "not redirected" first. Both
+/// refusals come before any byte is read.
 fn verwaltet_mit(
     pfad: &Path,
     art: Art,
@@ -478,8 +487,8 @@ fn verwaltet_mit(
         .map_err(|e| io(&e))?;
     let (attribute, platte) = art_lesen(&datei)?;
     liste::art_pruefen(attribute, platte, art)?;
-    nicht_umgelenkt(pfad, &datei)?;
     auf_windows_volume(&datei)?;
+    nicht_umgelenkt(pfad, &datei)?;
     urteil(&sicherheit(roh(&datei), SE_FILE_OBJECT)?)?;
     Ok(datei)
 }
@@ -505,8 +514,8 @@ pub(crate) fn verwaltet_anlegen_mit_leser(
     let datei = neu_mit_beschreibung(pfad, art, &verwaltet::beschreibung(leser, art))?;
     let geprueft = art_lesen(&datei)
         .and_then(|(attribute, platte)| liste::art_pruefen(attribute, platte, art))
-        .and_then(|()| nicht_umgelenkt(pfad, &datei))
         .and_then(|()| auf_windows_volume(&datei))
+        .and_then(|()| nicht_umgelenkt(pfad, &datei))
         .and_then(|()| sicherheit(roh(&datei), SE_FILE_OBJECT))
         .and_then(|s| verwaltet::genau(&s, leser, art));
     if let Err(e) = geprueft {
@@ -663,22 +672,59 @@ fn volume_pfad(griff: &File) -> Result<String, Fehler> {
     endpfad_mit(griff, FILE_NAME_NORMALIZED | VOLUME_NAME_GUID)
 }
 
-/// The final path with the volume name of the folder of Windows ([`windows_ordner`]), read once per process. The folder is opened
-/// only to read its attributes, with everything shared.
+/// The NT name of the folder of Windows of the booted system: the link `\SystemRoot` in the root of the namespace of the object
+/// manager. The kernel sets it at boot; no account but the system writes into that root.
+const SYSTEMROOT: &str = r"\SystemRoot";
+
+/// Opens [`SYSTEMROOT`] by its NT name with `NtOpenFile`, only to read its attributes, with everything shared. The name passes no
+/// DOS device: neither a drive letter of the logon session (an own `DefineDosDevice` of the person, which reaches every process
+/// of that session) nor `\??\GLOBALROOT`, which is looked up in the devices of the session before the global ones (derived, not
+/// measured; the VM test `vm_umgelegtes_laufwerk` measures both). So the handle lies on the volume Windows booted from.
+fn systemroot_oeffnen() -> Result<File, Fehler> {
+    let mut name: Vec<u16> = SYSTEMROOT.encode_utf16().collect();
+    let laenge = u16::try_from(name.len() * 2).map_err(|_| Fehler::Form)?;
+    let text = UNICODE_STRING {
+        Length: laenge,
+        MaximumLength: laenge,
+        Buffer: name.as_mut_ptr(),
+    };
+    let attribute = OBJECT_ATTRIBUTES {
+        Length: u32::try_from(size_of::<OBJECT_ATTRIBUTES>()).map_err(|_| Fehler::Form)?,
+        RootDirectory: ptr::null_mut(),
+        ObjectName: &raw const text,
+        Attributes: OBJ_CASE_INSENSITIVE,
+        SecurityDescriptor: ptr::null(),
+        SecurityQualityOfService: ptr::null(),
+    };
+    let mut status = IO_STATUS_BLOCK::default();
+    let mut griff: HANDLE = ptr::null_mut();
+    // SAFETY: `name` (the buffer of `text`) holds `laenge` bytes and lives past the call, as do `text`, `attribute` and `status`;
+    // the absolute name needs no root handle; the system writes only the handle and the status block. On a status below 0 no
+    // handle was made; on success the new handle goes into a `File` below at once.
+    let rc = unsafe {
+        NtOpenFile(
+            &raw mut griff,
+            FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+            &raw const attribute,
+            &raw mut status,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT,
+        )
+    };
+    if rc < 0 {
+        return Err(Fehler::Os(rc));
+    }
+    besitzen(griff).map(File::from).ok_or(Fehler::Form)
+}
+
+/// The final path with the volume name of the folder of Windows of the booted system ([`systemroot_oeffnen`]), read once per
+/// process. alt: "of the folder of Windows ([`windows_ordner`]), opened by its path"; that path `C:\WINDOWS` resolves its drive
+/// letter in the DOS devices of the logon session, and a person can move `C:` there with `DefineDosDevice` (decision of the
+/// orchestrator, 02.12.2026, condition 2).
 fn windows_volume() -> Result<String, Fehler> {
     static VOLUME: OnceLock<Result<String, Fehler>> = OnceLock::new();
     VOLUME
-        .get_or_init(|| {
-            let ordner = windows_ordner()?;
-            let griff = OpenOptions::new()
-                .access_mode(FILE_READ_ATTRIBUTES | SYNCHRONIZE)
-                .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
-                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-                .security_qos_flags(SECURITY_IDENTIFICATION)
-                .open(&ordner)
-                .map_err(|e| io(&e))?;
-            volume_pfad(&griff)
-        })
+        .get_or_init(|| volume_pfad(&systemroot_oeffnen()?))
         .clone()
 }
 
@@ -4839,11 +4885,752 @@ mod tests_ort {
             "{text}"
         );
         assert!(crate::ort::volume(&volume).is_ok(), "{volume}");
+        // without a moved drive letter the volume of `\SystemRoot` is the one of the folder of Windows opened by its path (the
+        // way before condition 2 of 02.12.2026)
+        let ueber_pfad = OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(&windows)
+            .map_err(|e| io(&e))
+            .and_then(|g| volume_pfad(&g));
+        eprintln!("ort: GEMESSEN volume ueber den Pfad {ueber_pfad:?}");
+        assert_eq!(
+            crate::ort::gleiches_volume(&ueber_pfad.expect("volume by the path"), &volume),
+            Ok(())
+        );
         let griff = ordner_oeffnen(&daten).expect("ProgramData opens");
         assert_eq!(auf_windows_volume(&griff), Ok(()));
         let tmp = std::env::temp_dir();
         let tmp = PathBuf::from(tmp.to_str().expect("text").trim_end_matches('\\'));
         let griff = ordner_oeffnen(&tmp).expect("temporary folder opens");
         assert_eq!(auf_windows_volume(&griff), Ok(()));
+    }
+}
+
+#[cfg(test)]
+mod tests_laufwerk {
+    //! Condition 2 of the decision of the orchestrator, 02.12.2026: a person moves the drive letter `C:` of the own logon
+    //! session with `DefineDosDeviceW`, without a flag that needs an administrator. One measurement for the Windows VM, with the
+    //! second NTFS drive of the block ([`VARIABLE`]); it runs only with `--ignored`.
+
+    use super::*;
+    use std::io::{Read, Write};
+    use std::process::Stdio;
+    use windows_sys::Win32::Storage::FileSystem::{
+        DDD_EXACT_MATCH_ON_REMOVE, DDD_RAW_TARGET_PATH, DDD_REMOVE_DEFINITION, DefineDosDeviceW,
+        QueryDosDeviceW,
+    };
+
+    /// The variable that names the second NTFS drive (`X:`), prepared by an elevated account (`angriff.ps1` of the VM block):
+    /// `\WINDOWS`, `\GLOBALROOT\SystemRoot`, the hardened level `\ProgramData\agent-workbench\lauf\<SID>\lauf.json`, whose
+    /// text is no JSON, and the model list `\ProgramData\agent-workbench\halter\modellwahl\<SID>\copilot-beispiel.json` with the
+    /// owner and the list a list of the holder has ([`HALTER`], the person the one reader); and `\umweg` with `ProgramData` and
+    /// the folder of Windows as junctions to the real ones (case 4).
+    const VARIABLE: &str = "LAUF_VM_ANGRIFF_LAUFWERK";
+
+    /// The time limit of one run of `werkbank-lauf`.
+    const FRIST: Duration = Duration::from_secs(60);
+
+    /// What `QueryDosDeviceW` gives for `name` in this logon session: every target, newest first, joined with `|`, or the error.
+    fn ziele(name: &str) -> String {
+        let n = breit(name).expect("name");
+        let mut puffer = vec![0_u16; 4096];
+        let laenge = u32::try_from(puffer.len()).unwrap_or(0);
+        // SAFETY: `n` ends with NUL; `puffer` holds `laenge` UTF-16 units; both live for the call. The system writes at most
+        // `laenge` units and returns their number, or 0 on failure.
+        let k = unsafe { QueryDosDeviceW(n.as_ptr(), puffer.as_mut_ptr(), laenge) } as usize;
+        if k == 0 {
+            return format!("Err({:?})", letzter());
+        }
+        puffer[..k.min(puffer.len())]
+            .split(|&z| z == 0)
+            .filter(|t| !t.is_empty())
+            .map(String::from_utf16_lossy)
+            .collect::<Vec<_>>()
+            .join("|")
+    }
+
+    /// One own definition of a DOS device of this logon session (`DefineDosDeviceW`), removed again on drop, also after a panic.
+    struct Zuordnung {
+        name: Vec<u16>,
+        ziel: Vec<u16>,
+        roh: bool,
+        text: String,
+    }
+
+    impl Zuordnung {
+        /// Defines `name` as `ziel`, with `roh` as an NT path (`DDD_RAW_TARGET_PATH`, no right of an administrator needed).
+        fn setzen(name: &str, ziel: &str, roh: bool) -> Result<Zuordnung, Fehler> {
+            let n = breit(name)?;
+            let z = breit(ziel)?;
+            let flags = if roh { DDD_RAW_TARGET_PATH } else { 0 };
+            // SAFETY: both texts end with NUL and live for the call.
+            if unsafe { DefineDosDeviceW(flags, n.as_ptr(), z.as_ptr()) } == 0 {
+                return Err(letzter());
+            }
+            Ok(Zuordnung {
+                name: n,
+                ziel: z,
+                roh,
+                text: format!("{name} -> {ziel}"),
+            })
+        }
+    }
+
+    impl Drop for Zuordnung {
+        #[allow(clippy::print_stderr)]
+        fn drop(&mut self) {
+            let roh = if self.roh { DDD_RAW_TARGET_PATH } else { 0 };
+            // SAFETY: both texts end with NUL and live for the call.
+            let genau = unsafe {
+                DefineDosDeviceW(
+                    DDD_REMOVE_DEFINITION | DDD_EXACT_MATCH_ON_REMOVE | roh,
+                    self.name.as_ptr(),
+                    self.ziel.as_ptr(),
+                )
+            } != 0;
+            let fehler = (!genau).then(letzter);
+            // without an exact match: the newest definition of the name in this session, which is this one
+            let neueste = if genau {
+                false
+            } else {
+                // SAFETY: the name ends with NUL and lives for the call; a null target removes the newest definition of the name.
+                let rc = unsafe {
+                    DefineDosDeviceW(DDD_REMOVE_DEFINITION, self.name.as_ptr(), ptr::null())
+                };
+                rc != 0
+            };
+            eprintln!(
+                "laufwerk: GEMESSEN entfernt {}: genau={genau} {fehler:?} neueste={neueste}",
+                self.text
+            );
+        }
+    }
+
+    /// The volume path of `pfad` opened by its path; for the folder of Windows the way before condition 2.
+    fn ueber_pfad(pfad: &Path) -> Result<String, Fehler> {
+        volume_pfad(&ueber_pfad_griff(pfad)?)
+    }
+
+    /// The three ways to the volume of the folder of Windows, each read anew: by the path of [`windows_ordner`] (alt), by
+    /// `\\?\GLOBALROOT\SystemRoot` (the direction of the orchestrator), by `\SystemRoot` with `NtOpenFile` (the way of
+    /// [`windows_volume`]).
+    fn drei_wege() -> [Result<String, Fehler>; 3] {
+        [
+            windows_ordner().and_then(|w| ueber_pfad(&w)),
+            ueber_pfad(Path::new(r"\\?\GLOBALROOT\SystemRoot")),
+            systemroot_oeffnen().and_then(|g| volume_pfad(&g)),
+        ]
+    }
+
+    /// The volume name `Volume{…}` of a volume path, or the error.
+    fn name(v: &Result<String, Fehler>) -> String {
+        match v {
+            Ok(p) => crate::ort::volume(p).map_or_else(|e| format!("{e:?}({p})"), str::to_owned),
+            Err(e) => format!("Err({e:?})"),
+        }
+    }
+
+    fn gleich(a: &Result<String, Fehler>, b: &Result<String, Fehler>) -> bool {
+        matches!((a, b), (Ok(a), Ok(b)) if crate::ort::gleiches_volume(a, b).is_ok())
+    }
+
+    /// One run of `programm` with the start file `start` in the folder `ordner`, with only `SystemRoot`, `PATH` and `SystemDrive`
+    /// of the own environment (step 0 refuses the TLS variables): exit code and stderr, or what came instead.
+    fn lauf(programm: &str, start: &Path, ordner: &Path) -> (Option<i32>, String) {
+        let mut befehl = Command::new(programm);
+        befehl
+            .arg(start)
+            .current_dir(ordner)
+            .env_clear()
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        for n in ["SystemRoot", "PATH", "SystemDrive"] {
+            if let Some(w) = std::env::var_os(n) {
+                befehl.env(n, w);
+            }
+        }
+        let mut kind = match befehl.spawn() {
+            Ok(k) => k,
+            Err(e) => return (None, format!("kein Start: {e}")),
+        };
+        let mut fehler = String::new();
+        if let Some(mut s) = kind.stderr.take() {
+            let _ = s.read_to_string(&mut fehler);
+        }
+        let ende = Instant::now() + FRIST;
+        loop {
+            match kind.try_wait() {
+                Ok(Some(st)) => return (st.code(), fehler),
+                Ok(None) if Instant::now() < ende => std::thread::sleep(Duration::from_millis(50)),
+                _ => {
+                    let _ = kind.kill();
+                    let _ = kind.wait();
+                    return (None, format!("kein Ende in {FRIST:?}: {fehler}"));
+                }
+            }
+        }
+    }
+
+    /// The judgement of the run under the moved `C:` against the counter probe (the same start with the own `C:`). The counter
+    /// probe must reach step 3 (78) and must not be `lauf.konfig_kaputt`. `lauf.konfig_kaputt` under the moved `C:` means that
+    /// `lauf` read the `lauf.json` of the second drive; the run passes with the line of the counter probe or with 78
+    /// `lauf.ort_fremd`. Gives the breaches.
+    fn lauf_urteil(gegen: &(Option<i32>, String), angriff: &(Option<i32>, String)) -> Vec<String> {
+        let kaputt = |z: &str| z.starts_with("lauf.konfig_kaputt:");
+        let mut brueche = Vec::new();
+        if gegen.0 != Some(78) || kaputt(&gegen.1) {
+            brueche.push(format!(
+                "die Gegenprobe endet nicht mit 78 vor lauf.json oder liest es kaputt: {gegen:?}"
+            ));
+        }
+        let fail_closed = angriff.0 == Some(78) && angriff.1.starts_with("lauf.ort_fremd:");
+        if kaputt(&angriff.1) || !(angriff == gegen || fail_closed) {
+            brueche.push(format!(
+                "ANGRIFF GELINGT oder kein Urteil: unter dem umgelegten C: {angriff:?}, mit dem eigenen {gegen:?}"
+            ));
+        }
+        brueche
+    }
+
+    /// A text as JSON, without the quotes.
+    fn json(p: &Path) -> String {
+        p.to_str().expect("text").replace('\\', "\\\\")
+    }
+
+    /// The service SID of `NT SERVICE\wb-halter`, the owner of every model list under Windows: the value of the holder contract
+    /// and its cases (`rust/spec/halter/faelle/kw-konten-leer.json`), computed from the name by `peerkanal::Sid::dienst` and
+    /// checked in the tests of `modellwahl`. `winsys` has no SHA-1, so the test takes the value of the contract.
+    const HALTER: &str = "S-1-5-80-286258773-1510758352-1102737213-2997315986-225928801";
+
+    /// The target of the model list the VM block lays down (`copilot-<ziel>.json`, the rule of `modellwahl::datei::datei`).
+    const LISTE: &str = "copilot-beispiel.json";
+
+    /// The folder of the model lists of the account `sid` below `programmdaten`, as `modellwahl::datei::windows_ordner` builds it.
+    fn listenordner(programmdaten: &Path, sid: &Sid) -> PathBuf {
+        programmdaten
+            .join("agent-workbench")
+            .join("halter")
+            .join("modellwahl")
+            .join(sid.text())
+    }
+
+    /// The way of the model list of `modellwahl::copilot_liste` under Windows, without the comparison of the final path: the
+    /// folder with [`fremd_oeffnen`], then the file with [`fremd_lesen`], with `halter` as owner. Gives both results.
+    fn liste_lesen(ordner: &Path, halter: &Sid) -> [Result<usize, Fehler>; 2] {
+        [
+            fremd_oeffnen(ordner, Art::Ordner, halter).map(|_| 0),
+            fremd_lesen(&ordner.join(LISTE), halter, 262_144).map(|b| b.len()),
+        ]
+    }
+
+    /// The checks of [`fremd_oeffnen`] without the volume at the end (the same open, art, owner and list): so the line says
+    /// whether the volume is the only check that stops the entry. With the owner the entry has.
+    fn ohne_volume(pfad: &Path, art: Art, halter: &Sid) -> String {
+        let lesen = if art == Art::Datei {
+            FILE_GENERIC_READ
+        } else {
+            0
+        };
+        let geprueft = OpenOptions::new()
+            .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES | SYNCHRONIZE | lesen)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_DELETE)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .security_qos_flags(SECURITY_IDENTIFICATION)
+            .open(pfad)
+            .map_err(|e| io(&e))
+            .and_then(|d| {
+                let (attribute, platte) = art_lesen(&d)?;
+                let s = sicherheit(roh(&d), SE_FILE_OBJECT)?;
+                let urteil = fremd::pruefen(attribute, platte, &s, halter, &eigene_sid()?, art);
+                Ok(format!(
+                    "{urteil:?} besitzer={:?}",
+                    s.besitzer.as_ref().map(Sid::text)
+                ))
+            });
+        match geprueft {
+            Ok(t) => t,
+            Err(e) => format!("Err({e:?})"),
+        }
+    }
+
+    /// The model list on the second drive in both ways: [`liste_lesen`] and [`ohne_volume`] for the folder and the file.
+    fn liste_zeile(ordner: &Path, halter: &Sid) -> ([Result<usize, Fehler>; 2], String) {
+        let ergebnis = liste_lesen(ordner, halter);
+        let zeile = format!(
+            "fremd_oeffnen(Ordner)={:?} fremd_lesen({LISTE})={:?} ohne_volume(Ordner)={} ohne_volume({LISTE})={}",
+            ergebnis[0],
+            ergebnis[1],
+            ohne_volume(ordner, Art::Ordner, halter),
+            ohne_volume(&ordner.join(LISTE), Art::Datei, halter)
+        );
+        (ergebnis, zeile)
+    }
+
+    /// The three texts of the system with `C:` that `lauf` compares (stage 11 and step 6b): [`profilordner`],
+    /// [`programme_ordner`], [`lokale_appdaten`].
+    fn drei_texte() -> [(&'static str, Result<PathBuf, Fehler>); 3] {
+        [
+            ("profilordner", profilordner()),
+            ("programme_ordner", programme_ordner()),
+            ("lokale_appdaten", lokale_appdaten()),
+        ]
+    }
+
+    /// Where a handle on `pfad` points: the final path with the drive (`kanonisch`), the volume name, and whether that volume is
+    /// the one of `\SystemRoot` (`systemroot`).
+    fn zeigt(griff: &Result<File, Fehler>, systemroot: &Result<String, Fehler>) -> String {
+        match griff {
+            Err(e) => format!("Err({e:?})"),
+            Ok(g) => {
+                let volume = volume_pfad(g);
+                format!(
+                    "endpfad={:?} volume={} windows_volume={}",
+                    kanonisch(g),
+                    name(&volume),
+                    gleich(&volume, systemroot)
+                )
+            }
+        }
+    }
+
+    /// One line per text of [`drei_texte`]: the text, where a handle on it points through the DOS devices of the session
+    /// ([`ordner_oeffnen`], links followed, as stage 11 and step 6b open them), and where the same text points in the global
+    /// namespace (`\\?\GLOBALROOT\GLOBAL??\<text>`, valid while `GLOBALROOT` of the session is not moved).
+    #[allow(clippy::print_stderr)]
+    fn texte_messen(wann: &str, systemroot: &Result<String, Fehler>) {
+        for (was, text) in drei_texte() {
+            let (sitzung, global) = match &text {
+                Ok(t) => (
+                    zeigt(&ordner_oeffnen(t), systemroot),
+                    zeigt(
+                        &ueber_pfad_griff(Path::new(&format!(
+                            r"\\?\GLOBALROOT\GLOBAL??\{}",
+                            t.display()
+                        ))),
+                        systemroot,
+                    ),
+                ),
+                Err(e) => (format!("Err({e:?})"), format!("Err({e:?})")),
+            };
+            eprintln!(
+                "laufwerk: GEMESSEN {wann} {was}={text:?} sitzung: {sitzung} global: {global}"
+            );
+        }
+    }
+
+    /// Makes below `ziel` (a drive `X:` or a folder) the folders of the texts of [`drei_texte`] that start with `C:\`, as the
+    /// person; writes each result. Gives the new top folders below `ziel`, for the removal at the end.
+    #[allow(clippy::print_stderr)]
+    fn texte_nachbauen(ziel: &str) -> Vec<PathBuf> {
+        let mut neu = Vec::new();
+        for (was, text) in drei_texte() {
+            let Some(rest) = text
+                .ok()
+                .and_then(|t| t.to_str().map(str::to_owned))
+                .filter(|t| t.get(..3).is_some_and(|k| k.eq_ignore_ascii_case(r"C:\")))
+                .map(|t| t[3..].to_owned())
+            else {
+                continue;
+            };
+            let oben = PathBuf::from(format!(
+                r"{ziel}\{}",
+                rest.split('\\').next().unwrap_or_default()
+            ));
+            if std::fs::symlink_metadata(&oben).is_err() && !neu.contains(&oben) {
+                neu.push(oben);
+            }
+            let pfad = PathBuf::from(format!(r"{ziel}\{rest}"));
+            let angelegt = std::fs::create_dir_all(&pfad);
+            eprintln!(
+                "laufwerk: GEMESSEN nachgebaut {was} {} {angelegt:?}",
+                pfad.display()
+            );
+        }
+        neu
+    }
+
+    /// A handle on `pfad` with attributes only, links followed, everything shared (as [`ueber_pfad`]).
+    fn ueber_pfad_griff(pfad: &Path) -> Result<File, Fehler> {
+        OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(pfad)
+            .map_err(|e| io(&e))
+    }
+
+    /// The person moves `C:` of the own logon session (decision of the orchestrator, 02.12.2026, condition 2). Measured and
+    /// written word for word: `GetSystemWindowsDirectoryW` ([`windows_ordner`]), the volume of the folder of Windows by its path
+    /// (alt), by `\\?\GLOBALROOT\SystemRoot` and by `\SystemRoot` ([`windows_volume`]), [`programmdaten`], the opens of the level,
+    /// the folder of the person and `lauf.json`, "not redirected" alone, and `werkbank-lauf` (next to this test program) as the
+    /// person with its own start file on the second drive. Three cases, each removed again (`DDD_REMOVE_DEFINITION`):
+    /// 1. `C:` on the root of the second drive: the volume of `\SystemRoot` stays, and the three opens end with `Volume`; the run
+    ///    ends with the line of the counter probe or 78 `lauf.ort_fremd`, never `lauf.konfig_kaputt` ([`lauf_urteil`]). A
+    ///    refused definition, or one that does not move `C:\WINDOWS`, is written and judged as "the attack is not possible".
+    ///    The way of the model list of `modellwahl` (folder with [`fremd_oeffnen`], file with [`fremd_lesen`], no comparison of the
+    ///    final path) at the place of `C:\ProgramData` ends with `Volume` too ([`liste_zeile`]); its counter probe without a
+    ///    definition, by the path on the second drive, as well. The texts of stage 11 and step 6b ([`drei_texte`]) are measured
+    ///    only, with the place a handle on each points to through the session and in the global namespace ([`texte_messen`]); the
+    ///    person makes their folders on the second drive first ([`texte_nachbauen`]).
+    /// 2. `GLOBALROOT` of the session on `\GLOBALROOT` of the second drive: measured only, whether `\\?\GLOBALROOT` follows the
+    ///    session; the volume of `\SystemRoot` must stay.
+    /// 3. `C:` as an NT path on a folder of the person on the volume of Windows (`DDD_RAW_TARGET_PATH`): the three opens are
+    ///    refused (expected `Umgelenkt`: the final path names the folder of the person). The texts of stage 11 and 6b are
+    ///    measured as in case 1, with their folders made in the folder of the person.
+    /// 4. `C:` on the folder `\umweg` of the second drive, whose `ProgramData` and folder of Windows are junctions to the real
+    ///    ones (made by the VM block): measured only, the open of the level, its final path, `lauf.json`, the model list and the
+    ///    texts of stage 11 and 6b, with their folders made by the person below `\umweg`; the volume of `\SystemRoot` must stay.
+    ///
+    /// The definition lives in the logon session, so every process of that session sees it, also a child; the block runs the
+    /// test over its own `ssh` login. At the end both names must have their old targets.
+    #[test]
+    #[ignore = "moves C: of the own logon session; needs the second NTFS drive of the VM block (LAUF_VM_ANGRIFF_LAUFWERK)"]
+    #[allow(clippy::print_stderr, clippy::too_many_lines)]
+    fn vm_umgelegtes_laufwerk() {
+        let Ok(laufwerk) = std::env::var(VARIABLE) else {
+            eprintln!("laufwerk: NICHT GEMESSEN, {VARIABLE} ist nicht gesetzt");
+            return;
+        };
+        let form = laufwerk.as_bytes();
+        assert!(
+            form.len() == 2 && form[0].is_ascii_uppercase() && form[1] == b':' && laufwerk != "C:",
+            "{VARIABLE}={laufwerk:?} has not the form X:"
+        );
+        let sid = eigene_sid().expect("own SID");
+        let windows = windows_ordner().expect("folder of Windows");
+        let daten = programmdaten().expect("ProgramData");
+        let ebene = daten.join("agent-workbench");
+        let ordner = ebene.join("lauf").join(sid.text());
+        let konfig = ordner.join("lauf.json");
+        let fremd = ueber_pfad(Path::new(&format!("{laufwerk}\\")));
+        let vorher_c = ziele("C:");
+        let vorher_root = ziele("GLOBALROOT");
+        let vorher = drei_wege();
+        let gemerkt = windows_volume();
+        eprintln!(
+            "laufwerk: GEMESSEN vorher C:={vorher_c} GLOBALROOT={vorher_root} windows_ordner={windows:?} programmdaten={daten:?} \
+             zweites_laufwerk={} alt={} globalroot={} systemroot={} windows_volume={}",
+            name(&fremd),
+            name(&vorher[0]),
+            name(&vorher[1]),
+            name(&vorher[2]),
+            name(&gemerkt)
+        );
+        let mut brueche = Vec::new();
+        if !gleich(&vorher[2], &gemerkt) || !gleich(&vorher[0], &vorher[2]) {
+            brueche.push("ohne Zuordnung sind die Wege nicht gleich".to_owned());
+        }
+
+        // the model list of the VM block on the second drive, read by its own path without a definition (counter probe of the way of
+        // `modellwahl`): the volume stops it
+        let halter = Sid::aus_text(HALTER).expect("form of the service SID");
+        let fremd_liste = listenordner(Path::new(&format!(r"{laufwerk}\ProgramData")), &sid);
+        let (gegen_liste, zeile) = liste_zeile(&fremd_liste, &halter);
+        eprintln!(
+            "laufwerk: GEMESSEN liste ohne Zuordnung {} {zeile}",
+            fremd_liste.display()
+        );
+        for (was, ergebnis) in [
+            ("fremd_oeffnen", &gegen_liste[0]),
+            ("fremd_lesen", &gegen_liste[1]),
+        ] {
+            if *ergebnis != Err(Fehler::Volume) {
+                brueche.push(format!(
+                    "{was} auf {laufwerk} ohne Zuordnung: {ergebnis:?} statt Err(Volume)"
+                ));
+            }
+        }
+        // the texts of stage 11 and step 6b without a definition
+        texte_messen("vorher", &vorher[2]);
+        // the new top folders the person makes on the second drive in case 1, removed at the end
+        let mut nachgebaut = Vec::new();
+
+        // the program by its volume path and its own start file on the second drive: under the moved C: every path on C: leads
+        // to the second drive, so only these two stay the same in both runs. The start file is the input of the person; the
+        // attack is about the level below ProgramData.
+        let programm = std::env::current_exe()
+            .ok()
+            .and_then(|t| t.parent().map(|o| o.join("werkbank-lauf.exe")))
+            .filter(|p| p.is_file())
+            .map(|p| ueber_pfad(&p));
+        let start_ordner = PathBuf::from(format!(r"{laufwerk}\dosdevice-{}", std::process::id()));
+        let start = start_ordner.join("start.json");
+        let start_da = eigen_anlegen(&start_ordner, Art::Ordner)
+            .and_then(|_| eigen_anlegen(&start, Art::Datei))
+            .and_then(|mut d| {
+                write!(
+                    d,
+                    r#"{{"fassung":1,"sitzung":"s-1","harness":"pi","modell":"qwen3:8b","route":"lokal-beispiel","kunde":"k-beispiel","arbeitsordner":"{}"}}"#,
+                    json(&start_ordner.join("arbeit"))
+                )
+                .map_err(|e| io(&e))
+            });
+        eprintln!(
+            "laufwerk: GEMESSEN programm={programm:?} startdatei={} {start_da:?}",
+            start.display()
+        );
+        let mit_lauf = match (&programm, &start_da) {
+            (Some(Ok(p)), Ok(())) => Some(p.clone()),
+            _ => None,
+        };
+        let gegenprobe = mit_lauf
+            .as_deref()
+            .map(|weg| lauf(weg, &start, &start_ordner));
+        eprintln!("laufwerk: GEMESSEN gegenprobe (eigenes C:) {gegenprobe:?}");
+
+        // case 1: C: on the root of the second drive
+        match Zuordnung::setzen("C:", &format!("{laufwerk}\\"), false) {
+            Err(e) => eprintln!(
+                "laufwerk: GEMESSEN C: -> {laufwerk}\\ abgelehnt {e:?}; die Person kann C: nicht umlegen, der Angriff ist nicht moeglich"
+            ),
+            Ok(zuordnung) => {
+                let c_ziele = ziele("C:");
+                let wege = drei_wege();
+                let wirkt = gleich(&wege[0], &fremd);
+                let text = windows_ordner();
+                let orte = programmdaten();
+                let r_ebene = eltern_oeffnen(&ebene).map(drop);
+                let r_ordner = verwaltet_oeffnen(&ordner, Art::Ordner, &sid).map(drop);
+                let r_datei = verwaltet_oeffnen(&konfig, Art::Datei, &sid).map(drop);
+                let r_umgelenkt = nicht_umgelenkt_oeffnen(&konfig, Art::Datei).map(drop);
+                let griff = OpenOptions::new()
+                    .access_mode(FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+                    .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+                    .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+                    .open(&konfig)
+                    .map_err(|e| io(&e));
+                let endpfad = griff.as_ref().map_err(|e| *e).and_then(kanonisch);
+                let griff_volume = griff.as_ref().map_err(|e| *e).and_then(volume_pfad);
+                // the check of the volume with the way before condition 2 and with the way of now
+                let alt_nimmt = match (&griff_volume, &wege[0]) {
+                    (Ok(volume), Ok(alt)) => crate::ort::gleiches_volume(volume, alt),
+                    (Err(e), _) | (_, Err(e)) => Err(*e),
+                };
+                let neu_nimmt = griff.as_ref().map_err(|e| *e).and_then(auf_windows_volume);
+                drop(griff);
+                // the way of the model list (`modellwahl`) at the place of `C:\ProgramData`, and the texts of stage 11 and 6b
+                let liste = listenordner(&daten, &sid);
+                let (unter_liste, zeile) = liste_zeile(&liste, &halter);
+                eprintln!(
+                    "laufwerk: GEMESSEN C: -> {laufwerk}\\ liste {} {zeile}",
+                    liste.display()
+                );
+                texte_messen(&format!(r"C: -> {laufwerk}\ ohne Ordner"), &wege[2]);
+                eprintln!(
+                    "laufwerk: GEMESSEN C: -> {laufwerk}\\ C:={c_ziele} wirkt={wirkt} GetSystemWindowsDirectoryW={text:?} alt={} \
+                     globalroot={} systemroot={} programmdaten={orte:?}",
+                    name(&wege[0]),
+                    name(&wege[1]),
+                    name(&wege[2])
+                );
+                eprintln!(
+                    "laufwerk: GEMESSEN C: -> {laufwerk}\\ eltern_oeffnen={r_ebene:?} verwaltet_oeffnen(Ordner)={r_ordner:?} \
+                     verwaltet_oeffnen(lauf.json)={r_datei:?} nicht_umgelenkt_oeffnen(lauf.json)={r_umgelenkt:?} \
+                     endpfad(lauf.json)={endpfad:?} volume(lauf.json)={} alter_weg_nimmt_an={alt_nimmt:?} \
+                     neuer_weg={neu_nimmt:?}",
+                    name(&griff_volume)
+                );
+                let angriff = mit_lauf
+                    .as_deref()
+                    .map(|weg| lauf(weg, &start, &start_ordner));
+                eprintln!("laufwerk: GEMESSEN werkbank-lauf unter C: -> {laufwerk}\\ {angriff:?}");
+                // after the run, so that it sees the same drive as in the measurement before: the person makes the folders of the
+                // texts of stage 11 and 6b on the second drive (by its own letter), then the texts again
+                nachgebaut = texte_nachbauen(&laufwerk);
+                texte_messen(
+                    &format!(r"C: -> {laufwerk}\ mit Ordnern der Person"),
+                    &wege[2],
+                );
+                drop(zuordnung);
+                if !gleich(&wege[2], &vorher[2]) {
+                    brueche.push(format!(
+                        "der Weg ueber \\SystemRoot folgt C: der Sitzung: {}",
+                        name(&wege[2])
+                    ));
+                }
+                if wirkt {
+                    for (was, ergebnis) in [
+                        ("eltern_oeffnen", r_ebene),
+                        ("verwaltet_oeffnen(Ordner)", r_ordner),
+                        ("verwaltet_oeffnen(lauf.json)", r_datei),
+                        ("auf_windows_volume(lauf.json)", neu_nimmt),
+                        ("fremd_oeffnen(Liste, Ordner)", unter_liste[0].map(|_| ())),
+                        ("fremd_lesen(Liste)", unter_liste[1].map(|_| ())),
+                    ] {
+                        if ergebnis != Err(Fehler::Volume) {
+                            brueche.push(format!(
+                                "{was} unter C: -> {laufwerk}\\: {ergebnis:?} statt Err(Volume)"
+                            ));
+                        }
+                    }
+                } else {
+                    eprintln!(
+                        "laufwerk: GEMESSEN C: -> {laufwerk}\\ verlegt C:\\WINDOWS nicht; der Angriff ist so nicht moeglich"
+                    );
+                }
+                match (&gegenprobe, &angriff) {
+                    (Some(gegen), Some(unter)) => {
+                        let urteil = lauf_urteil(gegen, unter);
+                        eprintln!(
+                            "laufwerk: GEMESSEN ANGRIFF {}",
+                            if urteil.is_empty() { "SCHEITERT" } else { "GELINGT oder kein Urteil" }
+                        );
+                        brueche.extend(urteil);
+                    }
+                    _ => brueche.push(
+                        "werkbank-lauf nicht gemessen (kein Programm neben dem Test oder keine Startdatei)".to_owned(),
+                    ),
+                }
+            }
+        }
+
+        // case 2: GLOBALROOT of the session on \GLOBALROOT of the second drive
+        match Zuordnung::setzen("GLOBALROOT", &format!(r"{laufwerk}\GLOBALROOT"), false) {
+            Err(e) => {
+                eprintln!(
+                    "laufwerk: GEMESSEN GLOBALROOT -> {laufwerk}\\GLOBALROOT abgelehnt {e:?}"
+                );
+            }
+            Ok(zuordnung) => {
+                let root_ziele = ziele("GLOBALROOT");
+                let wege = drei_wege();
+                drop(zuordnung);
+                eprintln!(
+                    "laufwerk: GEMESSEN GLOBALROOT -> {laufwerk}\\GLOBALROOT GLOBALROOT={root_ziele} alt={} globalroot={} systemroot={} \
+                     globalroot_folgt_der_sitzung={}",
+                    name(&wege[0]),
+                    name(&wege[1]),
+                    name(&wege[2]),
+                    !gleich(&wege[1], &vorher[1])
+                );
+                if !gleich(&wege[2], &vorher[2]) {
+                    brueche.push(format!(
+                        "der Weg ueber \\SystemRoot folgt GLOBALROOT der Sitzung: {}",
+                        name(&wege[2])
+                    ));
+                }
+            }
+        }
+
+        // case 3: C: as an NT path on a folder of the person on the volume of Windows
+        let geraet = vorher_c.split('|').next().unwrap_or_default().to_owned();
+        let tmp = std::env::temp_dir();
+        let lang = ordner_oeffnen(Path::new(
+            tmp.to_str().expect("text").trim_end_matches('\\'),
+        ))
+        .and_then(|g| kanonisch(&g))
+        .map(|k| k.trim_start_matches(r"\\?\").to_owned());
+        match lang {
+            Ok(lang) if geraet.starts_with(r"\Device\") && lang.get(1..2) == Some(":") => {
+                let basis =
+                    PathBuf::from(&lang).join(format!("dosdevice-gleich-{}", std::process::id()));
+                let rest = |pfad: &Path| pfad.to_str().expect("text")[2..].to_owned();
+                let unten = basis.join(rest(&ordner).trim_start_matches('\\'));
+                let angelegt = std::fs::create_dir_all(basis.join("WINDOWS"))
+                    .and_then(|()| std::fs::create_dir_all(&unten))
+                    .and_then(|()| std::fs::write(unten.join("lauf.json"), "kein json"));
+                // the folders of the texts of stage 11 and 6b in the folder of the person, before the definition
+                texte_nachbauen(basis.to_str().expect("text"));
+                let ziel = format!("{geraet}{}", rest(&basis));
+                match Zuordnung::setzen("C:", &ziel, true) {
+                    Err(e) => eprintln!(
+                        "laufwerk: GEMESSEN C: -> {ziel} (roh) abgelehnt {e:?}; angelegt={angelegt:?}"
+                    ),
+                    Ok(zuordnung) => {
+                        let c_ziele = ziele("C:");
+                        let wege = drei_wege();
+                        let ergebnisse = [
+                            eltern_oeffnen(&ebene).map(drop),
+                            verwaltet_oeffnen(&ordner, Art::Ordner, &sid).map(drop),
+                            verwaltet_oeffnen(&konfig, Art::Datei, &sid).map(drop),
+                        ];
+                        texte_messen(&format!("C: -> {ziel} (roh)"), &wege[2]);
+                        drop(zuordnung);
+                        eprintln!(
+                            "laufwerk: GEMESSEN C: -> {ziel} (roh) angelegt={angelegt:?} C:={c_ziele} alt={} systemroot={} \
+                             eltern_oeffnen={:?} verwaltet_oeffnen(Ordner)={:?} verwaltet_oeffnen(lauf.json)={:?}",
+                            name(&wege[0]),
+                            name(&wege[2]),
+                            ergebnisse[0],
+                            ergebnisse[1],
+                            ergebnisse[2]
+                        );
+                        if angelegt.is_ok() && ergebnisse.iter().any(Result::is_ok) {
+                            brueche.push(format!(
+                                "unter C: -> {ziel} nimmt winsys einen Eintrag an: {ergebnisse:?}"
+                            ));
+                        }
+                    }
+                }
+                let _ = std::fs::remove_dir_all(&basis);
+            }
+            other => eprintln!(
+                "laufwerk: NICHT GEMESSEN Fall 3, Geraet von C: {geraet:?}, temporaerer Ordner {other:?}"
+            ),
+        }
+
+        // case 4: C: on a folder of the second drive whose ProgramData and folder of Windows are junctions to the real ones (made by
+        // the VM block): the opens below ProgramData see the real level, the texts of stage 11 and 6b point to folders of the person
+        let umweg = format!(r"{laufwerk}\umweg");
+        if std::fs::symlink_metadata(format!(r"{umweg}\ProgramData")).is_ok() {
+            let neu = texte_nachbauen(&umweg);
+            match Zuordnung::setzen("C:", &umweg, false) {
+                Err(e) => eprintln!("laufwerk: GEMESSEN C: -> {umweg} abgelehnt {e:?}"),
+                Ok(zuordnung) => {
+                    let c_ziele = ziele("C:");
+                    let wege = drei_wege();
+                    let r_ebene = eltern_oeffnen(&ebene).map(drop);
+                    let endpfad = ueber_pfad_griff(&ebene).and_then(|g| kanonisch(&g));
+                    let r_datei = verwaltet_oeffnen(&konfig, Art::Datei, &sid).map(drop);
+                    let r_liste = liste_lesen(&listenordner(&daten, &sid), &halter);
+                    texte_messen(&format!("C: -> {umweg}"), &wege[2]);
+                    drop(zuordnung);
+                    eprintln!(
+                        "laufwerk: GEMESSEN C: -> {umweg} C:={c_ziele} alt={} systemroot={} eltern_oeffnen={r_ebene:?} \
+                         endpfad(ebene)={endpfad:?} verwaltet_oeffnen(lauf.json)={r_datei:?} fremd_oeffnen(Liste)={:?} \
+                         fremd_lesen(Liste)={:?}",
+                        name(&wege[0]),
+                        name(&wege[2]),
+                        r_liste[0],
+                        r_liste[1]
+                    );
+                    if !gleich(&wege[2], &vorher[2]) {
+                        brueche.push(format!(
+                            "der Weg ueber \\SystemRoot folgt C: -> {umweg}: {}",
+                            name(&wege[2])
+                        ));
+                    }
+                }
+            }
+            nachgebaut.extend(neu);
+        } else {
+            eprintln!("laufwerk: NICHT GEMESSEN Fall 4, {umweg}\\ProgramData fehlt");
+        }
+
+        // the old targets again, and the own files on the second drive removed
+        let nachher_c = ziele("C:");
+        let nachher_root = ziele("GLOBALROOT");
+        let _ = std::fs::remove_file(&start);
+        let _ = std::fs::remove_dir(&start_ordner);
+        for o in &nachgebaut {
+            let _ = std::fs::remove_dir_all(o);
+        }
+        eprintln!(
+            "laufwerk: GEMESSEN nachher C:={nachher_c} GLOBALROOT={nachher_root} startordner_weg={} nachgebaut_weg={}",
+            std::fs::symlink_metadata(&start_ordner).is_err(),
+            nachgebaut
+                .iter()
+                .all(|o| std::fs::symlink_metadata(o).is_err())
+        );
+        if nachher_c != vorher_c || nachher_root != vorher_root {
+            brueche.push(format!(
+                "die alten Ziele sind nicht zurueck: C:={nachher_c} GLOBALROOT={nachher_root}"
+            ));
+        }
+        eprintln!("laufwerk: GEMESSEN {} Brueche {brueche:?}", brueche.len());
+        assert!(brueche.is_empty(), "{brueche:?}");
     }
 }
