@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
@@ -14,6 +14,8 @@ use crate::abschluss::{Abschluss, Aktion, Prozessende};
 use crate::ereignis::Ereignis;
 use crate::raster::{GroesseUngueltig, Raster, groesse_gueltig};
 use crate::schlange::Schlange;
+#[cfg(windows)]
+use crate::sys::{code_gesetzt, endcode, ende_endgueltig};
 
 /// What went wrong while starting a child.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -224,7 +226,10 @@ impl Kind {
                 let aktion = self.abschluss_schritt(true);
                 debug_assert_eq!(aktion, Aktion::Melden);
                 self.ende = true;
-                let code = kindcode(self.prozess.as_mut(), self.anstoss == Anstoss::Beenden);
+                let beendet = self.anstoss == Anstoss::Beenden;
+                let code = kindcode(self.prozess.as_mut(), beendet);
+                // A64: closed before the end of the process, the code the program set counts (`abschluss.rs`)
+                let code = self.abschluss.kindende_code(code);
                 self.raster.kindende(code)
             }
             Err(RecvTimeoutError::Timeout) => {
@@ -242,7 +247,8 @@ impl Kind {
             prozess: self.prozess.as_mut(),
             master: &mut self.master,
         };
-        self.abschluss.schritt(ausgabe_zu_ende, &mut quelle)
+        self.abschluss
+            .schritt(ausgabe_zu_ende, Instant::now(), &mut quelle)
     }
 
     /// `true` if the last call of [`Kind::lies`] took a piece of output, also when the piece gave no event (the bytes of an
@@ -307,6 +313,14 @@ impl Kind {
     #[must_use]
     pub fn freigegeben(&self) -> bool {
         self.ende && self.master.is_none() && self.leser.is_none()
+    }
+
+    /// A64 (Nachtrag 02.12.2026): `true` if the pseudo console was closed because the exit code of the child stayed set for the deadline
+    /// (1 s) while its process object was not signaled. `Kindende` then carries the code the program set itself. Under Linux and macOS
+    /// always `false`.
+    #[must_use]
+    pub fn konsole_frist(&self) -> bool {
+        self.abschluss.frist_gegriffen()
     }
 
     /// The screen made from the output so far.
@@ -389,9 +403,30 @@ struct Wirklich<'a> {
 }
 
 impl Prozessende for Wirklich<'_> {
-    /// `Child::try_wait`: asks without waiting (under Windows `GetExitCodeProcess`).
+    /// Asks without waiting whether the process has ended for good. Windows (A64, Nachtrag 02.12.2026): only when its process object is
+    /// signaled (`sys::windows::ende_endgueltig`); a set exit code is not enough. Unix: `Child::try_wait` (`waitpid` without waiting).
     fn beendet(&mut self) -> bool {
-        matches!(self.prozess.try_wait(), Ok(Some(_)))
+        #[cfg(windows)]
+        {
+            ende_endgueltig(self.prozess)
+        }
+        #[cfg(not(windows))]
+        {
+            matches!(self.prozess.try_wait(), Ok(Some(_)))
+        }
+    }
+
+    /// The exit code once it is set while the process has not ended for good. Windows: `GetExitCodeProcess` (`sys::windows::code_gesetzt`),
+    /// which gives it also while `ExitProcess` runs. Unix: never; there a set code means the end (`beendet`), so the deadline does not apply.
+    fn code(&mut self) -> Option<u32> {
+        #[cfg(windows)]
+        {
+            code_gesetzt(self.prozess)
+        }
+        #[cfg(not(windows))]
+        {
+            None
+        }
     }
 
     /// Dropping the master closes the pseudo console under Windows (`portable-pty` 0.9.0, `win/psuedocon.rs:73-77`).
@@ -445,7 +480,8 @@ fn befehl_bauen(
 /// ended the child (decision of 19.11.2026). The number comes from the wait status itself (`WIFSIGNALED`, `WTERMSIG`), not
 /// from the text `portable-pty` makes of it, which differs from system to system. `portable-pty` keeps only that text, so
 /// the child is taken back as the `std::process::Child` it is on Unix and waited for there. A wait that fails gives 255.
-/// Under Windows the exit code is the code, except after [`Kind::beenden`] (see [`code_nach_beenden`]).
+/// Under Windows the exit code is the code, except after [`Kind::beenden`] (see [`code_nach_beenden`]); it is read only once the process
+/// has ended for good (`sys::windows::endcode`; fail closed: 255 if it has not within a deadline, never a code it might still replace).
 fn kindcode(prozess: &mut (dyn Child + Send + Sync), beendet: bool) -> u32 {
     #[cfg(unix)]
     if let Some(kind) = (&mut *prozess as &mut dyn Child).downcast_mut::<std::process::Child>() {
@@ -458,6 +494,9 @@ fn kindcode(prozess: &mut (dyn Child + Send + Sync), beendet: bool) -> u32 {
                 .unwrap_or(255),
         });
     }
+    #[cfg(windows)]
+    let code = endcode(prozess);
+    #[cfg(not(windows))]
     let code = prozess.wait().map_or(255, |status| status.exit_code());
     code_nach_beenden(code, beendet, cfg!(windows))
 }
@@ -481,8 +520,6 @@ impl Drop for Kind {
 mod tests {
     #[cfg(unix)]
     use super::*;
-    #[cfg(unix)]
-    use std::time::Instant;
 
     #[cfg(unix)]
     fn start(argv: &[&str]) -> Start {
@@ -512,7 +549,11 @@ mod tests {
         let mut laeuft = Kind::starten(start(&["/bin/sleep", "60"])).expect("sleep starts");
         assert_eq!(laeuft.abschluss_schritt(false), Aktion::Warten);
         assert_eq!(laeuft.abschluss_schritt(false), Aktion::Warten);
+        // past the deadline after a code: a running child has no code, so nothing closes
+        std::thread::sleep(crate::abschluss::NACHLAUF_FRIST + Duration::from_millis(200));
+        assert_eq!(laeuft.abschluss_schritt(false), Aktion::Warten);
         assert!(laeuft.master.is_some(), "a running child keeps its PTY");
+        assert!(!laeuft.konsole_frist());
 
         let mut kurz = Kind::starten(start(&[wahr()])).expect("true starts");
         let frist = Instant::now() + Duration::from_secs(10);
@@ -603,6 +644,34 @@ mod tests {
             kind.raster().zeilen().join(" ").contains("rest"),
             "the rest of the output reached the screen before the end"
         );
+        assert!(
+            !kind.konsole_frist(),
+            "the process ended for good: no deadline"
+        );
+    }
+
+    /// The wiring of the deadline (Nachtrag 02.12.2026): when the deadline closed the pseudo console, `Kindende` carries the code the
+    /// program set (here 0, seen before the close) and not the code of the ended process (3), and `konsole_frist` says so. Under Unix the
+    /// deadline never closes by itself, so the end logic starts in that state.
+    #[cfg(unix)]
+    #[test]
+    fn nach_der_frist_traegt_kindende_den_eigenen_code_und_konsole_frist_ist_wahr() {
+        let mut kind = Kind::starten(start(&["/bin/sh", "-c", "exit 3"])).expect("sh starts");
+        kind.abschluss = Abschluss::nach_frist(0);
+        assert!(kind.konsole_frist());
+        let mut ereignisse = Vec::new();
+        let frist = Instant::now() + Duration::from_secs(10);
+        while !kind.ist_zu_ende() {
+            assert!(Instant::now() < frist, "Kindende did not come");
+            ereignisse.extend(kind.lies(Duration::from_millis(50)));
+        }
+        assert!(
+            ereignisse
+                .iter()
+                .any(|e| matches!(e, Ereignis::Kindende { code: 0 })),
+            "{ereignisse:?}"
+        );
+        assert!(kind.konsole_frist());
     }
 
     #[cfg(unix)]
@@ -619,6 +688,7 @@ mod tests {
             ereignisse.extend(kind.lies(Duration::from_millis(50)));
         }
         assert!(kind.master.is_some(), "nothing closed the console");
+        assert!(!kind.konsole_frist(), "no deadline under Unix");
         assert!(
             ereignisse
                 .iter()

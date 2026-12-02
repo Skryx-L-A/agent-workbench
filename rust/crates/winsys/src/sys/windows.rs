@@ -2467,6 +2467,30 @@ pub(crate) fn prozess_lebt(pid: u32) -> Option<bool> {
     crate::aufraeumen::lebt_urteil(gelesen)
 }
 
+/// Whether the process object behind `prozess` is signaled within `frist` (`WaitForSingleObject` on the handle the value gives): a
+/// process object is signaled only when the process has ended for good, after `ExitProcess` has run, while its exit code is
+/// readable (`GetExitCodeProcess`, [`crate::prozess_lebt`]) already earlier. `Some(true)` for a signaled object; `Some(false)` when `frist`
+/// has passed and it is not (a `frist` of zero asks without waiting); `None` for every other answer (no valid handle, no right to
+/// wait on it, `WAIT_FAILED`, `WAIT_ABANDONED`): the caller counts it as not signaled. The wait is never `INFINITE`: a `frist`
+/// above `u32::MAX - 1` milliseconds is cut to that. The handle stays with the caller. Limits: only for the handle of a process
+/// (the call is `WaitForSingleObject`, which takes a mutex it finds signaled). The caller passes an own, open handle with the right
+/// `SYNCHRONIZE` and keeps the object that owns the handle alive for the whole call. A wrong or closed handle gives `None`; a handle
+/// value that was reused can point to another object, which gives that object's answer. Windows only.
+#[must_use]
+pub fn prozess_signalisiert(prozess: &impl AsRawHandle, frist: Duration) -> Option<bool> {
+    // SAFETY: `WaitForSingleObject` takes a handle value and a limit and passes no pointer; the value is open for the call because the
+    // caller borrows `prozess`. A null, closed or foreign handle gives `WAIT_FAILED` ("If the function fails, the return value is
+    // WAIT_FAILED"), a handle without the right SYNCHRONIZE too; neither is undefined behaviour. The limit is never INFINITE
+    // (`signal::millisekunden`), so the call returns (WaitForSingleObject, learn.microsoft.com).
+    let antwort = unsafe {
+        WaitForSingleObject(
+            prozess.as_raw_handle().cast(),
+            crate::signal::millisekunden(frist),
+        )
+    };
+    crate::signal::urteil(antwort)
+}
+
 /// The first console event, or `u32::MAX` while none came.
 static KONSOLE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
 
@@ -3973,6 +3997,50 @@ mod tests {
         unsafe { CloseHandle(h) };
         assert_ne!(w, WAIT_FAILED);
         w == WAIT_OBJECT_0
+    }
+
+    /// A handle value the test fixes, for the case of no valid handle.
+    struct FesterGriff(RawHandle);
+
+    impl AsRawHandle for FesterGriff {
+        fn as_raw_handle(&self) -> RawHandle {
+            self.0
+        }
+    }
+
+    /// The pure reading of `signal` takes the values the system names (`WAIT_OBJECT_0`, `WAIT_TIMEOUT`, `WAIT_ABANDONED`, `WAIT_FAILED`);
+    /// a running process is not signaled (asked without waiting and after a short wait), an ended one is, and no valid handle gives
+    /// no answer.
+    #[test]
+    fn prozess_signalisiert_laufend_beendet_und_ohne_griff() {
+        use windows_sys::Win32::Foundation::WAIT_FAILED;
+        assert_eq!(crate::signal::urteil(WAIT_OBJECT_0), Some(true));
+        assert_eq!(crate::signal::urteil(WAIT_TIMEOUT), Some(false));
+        assert_eq!(crate::signal::urteil(WAIT_ABANDONED), None);
+        assert_eq!(crate::signal::urteil(WAIT_FAILED), None);
+        let mut kind = Command::new("ping")
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("a running process");
+        assert_eq!(prozess_signalisiert(&kind, Duration::ZERO), Some(false));
+        assert_eq!(
+            prozess_signalisiert(&kind, Duration::from_millis(100)),
+            Some(false)
+        );
+        kind.kill().expect("ended");
+        assert_eq!(
+            prozess_signalisiert(&kind, Duration::from_secs(10)),
+            Some(true),
+            "the process object of the ended process is signaled"
+        );
+        assert_eq!(prozess_signalisiert(&kind, Duration::ZERO), Some(true));
+        kind.wait().expect("collected");
+        assert_eq!(
+            prozess_signalisiert(&FesterGriff(ptr::null_mut()), Duration::ZERO),
+            None,
+            "a null handle is no answer"
+        );
     }
 
     /// A helper process runs in its job and ends with the job, together with its child; the counter probe: the same program

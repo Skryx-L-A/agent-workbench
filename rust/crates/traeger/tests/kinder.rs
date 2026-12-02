@@ -386,6 +386,88 @@ fn a_program_without_a_path_is_found_by_the_path_of_the_start() {
     assert_eq!(kindende(&bis_ende(&mut kind)), vec![5]);
 }
 
+/// The child `ende_langsam` (for the test below): it shows `LANGSAM`, stays in the end of its process for the given time and ends with 0.
+/// On every system the end (and so `Kindende`) comes only after that time.
+#[test]
+fn the_child_ende_langsam_ends_with_0_only_after_its_wait() {
+    let t0 = Instant::now();
+    let mut kind = starten("ende_langsam", &["600"]);
+    let ereignisse = bis_ende(&mut kind);
+    assert_eq!(kindende(&ereignisse), [0]);
+    assert!(
+        t0.elapsed() >= Duration::from_millis(600),
+        "{:?}",
+        t0.elapsed()
+    );
+    assert!(
+        kind.raster()
+            .klartext()
+            .iter()
+            .any(|z| z.contains("LANGSAM")),
+        "{:?}",
+        kind.raster().klartext()
+    );
+}
+
+/// Reads until `Kindende` (at most 20 s) and gives the events and how long before `Kindende` the exit code of the child was first seen
+/// (`prozess_beendet`, under Windows `GetExitCodeProcess`, which gives the code already while `ExitProcess` runs).
+#[cfg(windows)]
+fn bis_ende_mit_fenster(kind: &mut Kind) -> (Vec<Ereignis>, Duration) {
+    let frist = Instant::now() + Duration::from_secs(20);
+    let mut ereignisse = Vec::new();
+    let mut code_gesehen = None;
+    while !kind.ist_zu_ende() {
+        assert!(Instant::now() < frist, "the child did not end");
+        ereignisse.extend(kind.lies(Duration::from_millis(50)));
+        if code_gesehen.is_none() && !kind.ist_zu_ende() && kind.prozess_beendet() {
+            code_gesehen = Some(Instant::now());
+        }
+    }
+    let code_gesehen = code_gesehen.expect("the exit code was seen before Kindende");
+    (ereignisse, code_gesehen.elapsed())
+}
+
+/// A64, Nachtrag 02.12.2026: the pseudo console closes only after the process object of the child is signaled. The child `ende_langsam`
+/// returns 0 and then stays in `ExitProcess` for 0.5 s, less than the deadline of 1 s; in that window `GetExitCodeProcess` gives 0 already.
+/// Closing the pseudo console then would send `CTRL_CLOSE_EVENT` to the child, still attached, and end it with `0xC000013A` (3221225786).
+/// The test checks that the window was there (the code was seen at least 0.4 s before `Kindende`) and that `Kindende` carries 0.
+#[cfg(windows)]
+#[test]
+fn the_pseudo_console_closes_only_after_the_process_object_is_signaled() {
+    let mut kind = starten("ende_langsam", &["500"]);
+    let (ereignisse, fenster) = bis_ende_mit_fenster(&mut kind);
+    // both at once, so that a red run names the window and the code
+    let codes = kindende(&ereignisse);
+    assert!(
+        fenster >= Duration::from_millis(400) && codes == [0] && !kind.konsole_frist(),
+        "window {fenster:?} (at least 0.4 s), Kindende {codes:?} (0, not 0xC000013A = 3221225786)"
+    );
+    assert!(
+        kind.raster()
+            .klartext()
+            .iter()
+            .any(|z| z.contains("LANGSAM")),
+        "{:?}",
+        kind.raster().klartext()
+    );
+}
+
+/// A64, second step of the Nachtrag: a child that stays in `ExitProcess` longer than the deadline (here 6 s) does not hold the session.
+/// About 1 s after its code was seen the pseudo console closes (`konsole_frist`), and `Kindende` carries 0, the code the program set, not the code the close
+/// event leaves (3221225786).
+#[cfg(windows)]
+#[test]
+fn after_the_deadline_the_pseudo_console_closes_and_kindende_carries_the_own_code() {
+    let mut kind = starten("ende_langsam", &["6000"]);
+    let (ereignisse, fenster) = bis_ende_mit_fenster(&mut kind);
+    let codes = kindende(&ereignisse);
+    assert!(
+        fenster >= Duration::from_millis(900) && codes == [0] && kind.konsole_frist(),
+        "window {fenster:?} (at least 0.9 s), Kindende {codes:?} (0, the own code, not 3221225786), konsole_frist {}",
+        kind.konsole_frist()
+    );
+}
+
 #[test]
 fn a_cwd_that_is_not_a_folder_is_an_error_and_never_a_fall_back() {
     for kein_ordner in ["/nonexistent-folder-of-traeger", "/usr/bin/env", ""] {

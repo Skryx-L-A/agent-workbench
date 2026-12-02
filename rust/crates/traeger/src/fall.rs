@@ -445,7 +445,12 @@ fn kindteil(fall: &Value, exe: &Path, frist: Duration) -> Result<Value, Unguelti
         ergebnisse.push(Value::Object(eintrag));
     }
     let ende = zustand(kind.raster(), Some(buch.ausgaben_danach));
-    Ok(json!({"ergebnisse": ergebnisse, "ende": ende}))
+    let mut aus = json!({"ergebnisse": ergebnisse, "ende": ende});
+    // A64 (Nachtrag 02.12.2026): the deadline closed the pseudo console before the process ended for good; never silent
+    if kind.konsole_frist() {
+        aus["konsole_frist"] = json!(true);
+    }
+    Ok(aus)
 }
 
 /// Runs one case and returns its result, with the deadline of 20 s without progress for each step `Warte` (at most six of

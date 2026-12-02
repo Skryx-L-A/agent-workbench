@@ -121,6 +121,19 @@ fn pruefe(
     code: Option<i32>,
     ist: Option<Value>,
 ) {
+    // A64 (Nachtrag 02.12.2026): `konsole_frist` is no part of the expected result; it is taken out, and the run names the case as
+    // measured, so that the deadline is never silent. Any value but `true` is red.
+    let mut ist = ist;
+    if let Some(frist) = ist
+        .as_mut()
+        .and_then(Value::as_object_mut)
+        .and_then(|o| o.remove("konsole_frist"))
+    {
+        if frist != Value::Bool(true) {
+            rot.push(format!("{name}: konsole_frist {frist}"));
+        }
+        let _ = writeln!(std::io::stdout(), "GEMESSEN konsole_frist {name}");
+    }
     let grund = match (erwartet["exit"].as_i64(), code, ist) {
         // the first difference, with the lines and the step results of the run (macos-latest, 23.11.2026: a lone
         // `$.ende.cursor[0]: 0 statt 1` did not tell whether the line had come at all)

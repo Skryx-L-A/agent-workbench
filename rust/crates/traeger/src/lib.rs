@@ -9,6 +9,8 @@
 //! The carrier knows no time, no viewer, no setting except the scrollback, no session name and no socket. The grid is
 //! `alacritty_terminal` 0.26.0; the contract names what it adds (the scanner of control sequences, the zero-width skin
 //! tones, the report of changed lines).
+//!
+//! This crate has no `unsafe` (the lints of the workspace forbid it): the system calls under Windows stand in `winsys`.
 
 mod abschluss;
 mod ereignis;
@@ -21,6 +23,8 @@ mod programm;
 mod raster;
 mod scan;
 mod schlange;
+#[cfg(windows)]
+mod sys;
 mod vorspann;
 mod zeile;
 

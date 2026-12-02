@@ -81,6 +81,8 @@ mod ort;
 mod pfad;
 mod sid;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod signal;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod sperre;
 mod sys;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -105,6 +107,8 @@ pub use liste::Art;
 pub use name::{appcontainer_name, ordner_schluessel};
 pub use pfad::windows_pfad;
 pub use sid::Sid;
+#[cfg(windows)]
+pub use sys::prozess_signalisiert;
 pub use sys::{HilfsJob, UnixKlient};
 pub use zeile::{PLATTFORM_KONTO, STEUER_PIPE, ZEILE_MAX};
 

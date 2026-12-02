@@ -9,7 +9,7 @@ mod windows;
 pub(crate) use windows::*;
 
 #[cfg(windows)]
-pub use windows::{HilfsJob, UnixKlient};
+pub use windows::{HilfsJob, UnixKlient, prozess_signalisiert};
 
 #[cfg(not(windows))]
 mod ohne;
