@@ -65,6 +65,8 @@ struct Attrappe {
     programmdaten: Option<String>,
     /// The text of the own SID, `None`: the call fails.
     sid: Option<String>,
+    /// The check of the level `%ProgramData%\agent-workbench`.
+    ebene: Result<(), Oeffnen>,
     /// The files kept by the administrators by their path; a path that is missing here is [`Oeffnen::Fehlt`].
     verwaltet: BTreeMap<String, Result<Option<Vec<u8>>, Oeffnen>>,
     /// The settings file by its path; `None`: it cannot be opened.
@@ -113,6 +115,7 @@ impl Attrappe {
             spur: Spur::default(),
             programmdaten: Some(PROGRAMMDATEN.to_owned()),
             sid: Some(SID.to_owned()),
+            ebene: Ok(()),
             verwaltet: BTreeMap::from([
                 (KONFIG.to_owned(), Ok(Some(konfig_text().into_bytes()))),
                 (VORGABE.to_owned(), Ok(Some(EINST.as_bytes().to_vec()))),
@@ -177,6 +180,13 @@ impl WinSystem for Attrappe {
 
     fn eigene_sid(&self) -> Option<String> {
         self.sid.clone()
+    }
+
+    fn ebene_oeffnen(&self, pfad: &Path) -> Result<(), Oeffnen> {
+        self.spur
+            .borrow_mut()
+            .push(format!("ebene {}", pfad.display()));
+        self.ebene
     }
 
     fn verwaltet_oeffnen(&self, pfad: &Path, leser: &str) -> Result<Datei, Oeffnen> {
@@ -383,6 +393,7 @@ fn a_file_that_cannot_be_read_is_unreadable() {
 
 const PROGRAMMDATEN: &str = r"C:\ProgramData";
 const SID: &str = "S-1-5-21-11-22-33-1001";
+const EBENE: &str = r"C:\ProgramData\agent-workbench";
 const KONFIG: &str = r"C:\ProgramData\agent-workbench\lauf\S-1-5-21-11-22-33-1001\lauf.json";
 const VORGABE: &str = r"C:\ProgramData\agent-workbench\lauf\S-1-5-21-11-22-33-1001\vorgabe.json";
 const EINST_PFAD: &str = r"C:\heim\beispiel\AppData\Local\agent-workbench\einstellungen.json";
@@ -416,6 +427,45 @@ fn konfig_spur() -> String {
     format!("verwaltet {KONFIG} {SID}")
 }
 
+fn ebene_spur() -> String {
+    format!("ebene {EBENE}")
+}
+
+/// The level is a junction (`Umgelenkt`), has another owner such as the person (`Fremd`), an open list (`Offen`), is no folder
+/// (`Art`) or an error of the system: 78 `lauf.konfig_kaputt`, and no file below it is opened; a missing level is 78
+/// `lauf.konfig_fehlt`.
+#[test]
+fn every_refusal_of_the_level_ends_with_78_before_the_configuration() {
+    for e in ALLE {
+        let mut s = Attrappe::neu(b"{}");
+        s.ebene = Err(e);
+        let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+        let erwartet = if e == Oeffnen::Fehlt {
+            Fehler::KonfigFehlt
+        } else {
+            Fehler::KonfigKaputt
+        };
+        assert_eq!(f, erwartet, "{e:?}");
+        assert_eq!(f.exitcode(), 78, "{e:?}");
+        assert_eq!(
+            s.spur(),
+            [
+                format!("verbinden {}", sockel()),
+                format!("oeffnen {START}"),
+                ebene_spur(),
+                format!("zeile 78 {}\n", f.code()),
+            ],
+            "{e:?}"
+        );
+    }
+    // counter-check: the level passes, the configuration is read next
+    let s = Attrappe::neu(b"{}");
+    let ort = super::ort(&s).expect("place");
+    assert_eq!(ort.ebene, EBENE);
+    assert!(super::konfig_lesen(&s, &ort).is_ok());
+    assert_eq!(s.spur(), [ebene_spur(), konfig_spur()]);
+}
+
 #[test]
 fn the_configuration_of_the_test_reads_under_the_windows_rule() {
     let k = crate::konfig_form::lesen_text_windows(konfig_text().as_bytes()).expect("valid");
@@ -436,7 +486,12 @@ fn after_step_3_a_broken_start_file_ends_in_step_4_with_65() {
     // the configuration before the settings, the settings from the path in it; the default comes after step 4
     assert_eq!(
         s.spur(),
-        [format!("oeffnen {START}"), konfig_spur(), einst_spur()]
+        [
+            format!("oeffnen {START}"),
+            ebene_spur(),
+            konfig_spur(),
+            einst_spur()
+        ]
     );
 
     for args in [
@@ -451,6 +506,7 @@ fn after_step_3_a_broken_start_file_ends_in_step_4_with_65() {
             [
                 format!("verbinden {}", sockel()),
                 format!("oeffnen {START}"),
+                ebene_spur(),
                 konfig_spur(),
                 einst_spur(),
                 format!("zeile 65 {}\n", f.code()),
@@ -501,7 +557,10 @@ fn a_missing_configuration_ends_with_78_konfig_fehlt() {
     assert_eq!(f, Fehler::KonfigFehlt);
     assert_eq!(f.exitcode(), 78);
     assert_eq!(f.zeile(), "lauf.konfig_fehlt: Konfigurationsdatei fehlt\n");
-    assert_eq!(s.spur(), [format!("oeffnen {START}"), konfig_spur()]);
+    assert_eq!(
+        s.spur(),
+        [format!("oeffnen {START}"), ebene_spur(), konfig_spur()]
+    );
 }
 
 /// Owner the person (`Fremd`), a right of the person to write or an unknown entry (`Offen`), a junction (`Umgelenkt`), a folder
@@ -524,6 +583,7 @@ fn every_refusal_of_the_configuration_ends_with_78_konfig_kaputt() {
             [
                 format!("verbinden {}", sockel()),
                 format!("oeffnen {START}"),
+                ebene_spur(),
                 konfig_spur(),
                 format!("zeile 78 {}\n", f.code()),
             ],
@@ -572,7 +632,10 @@ fn a_configuration_that_cannot_be_read_or_is_too_long_or_broken_is_kaputt() {
         s.verwaltet.insert(KONFIG.to_owned(), Ok(inhalt.clone()));
         let f = lauf(&s, &os(&[START]), ["PATH"]);
         assert_eq!(f, Fehler::KonfigKaputt, "{:?}", inhalt.map(|t| t.len()));
-        assert_eq!(s.spur(), [format!("oeffnen {START}"), konfig_spur()]);
+        assert_eq!(
+            s.spur(),
+            [format!("oeffnen {START}"), ebene_spur(), konfig_spur()]
+        );
     }
 }
 
@@ -619,7 +682,12 @@ fn the_settings_file_ends_with_its_codes() {
     assert_eq!(f.exitcode(), 78);
     assert_eq!(
         nicht_da.spur(),
-        [format!("oeffnen {START}"), konfig_spur(), einst_spur()]
+        [
+            format!("oeffnen {START}"),
+            ebene_spur(),
+            konfig_spur(),
+            einst_spur()
+        ]
     );
 
     let mut zu = Attrappe::neu(b"{}");
@@ -756,7 +824,12 @@ fn liste(harness: &str, modelle: &str) -> modellwahl::Liste {
 
 /// The calls of steps 2 and 3 without a report.
 fn bis_3() -> Vec<String> {
-    vec![format!("oeffnen {START}"), konfig_spur(), einst_spur()]
+    vec![
+        format!("oeffnen {START}"),
+        ebene_spur(),
+        konfig_spur(),
+        einst_spur(),
+    ]
 }
 
 fn vorgabe_spur() -> String {

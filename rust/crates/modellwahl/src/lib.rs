@@ -892,7 +892,7 @@ pub fn liste_fuer(
 
 /// [`copilot_liste`] under Windows (holder contract, section 2.2a, "Rechte der Modellliste"; decision of the orchestrator, 01.12.2026):
 /// the folder of the own account ([`datei::windows_ordner`] below `winsys::programmdaten`, never from the environment, with the SID of
-/// `winsys::eigene_sid`), the owner the service SID of `NT SERVICE\wb-halter` ([`datei::HALTER_DIENST`], computed from the name), and the
+/// `winsys::eigene_sid`), before it the level `%ProgramData%\agent-workbench` with `winsys::eltern_oeffnen` ([`datei::windows_ebene`]), the owner the service SID of `NT SERVICE\wb-halter` ([`datei::HALTER_DIENST`], computed from the name), and the
 /// rule of [`aus_zielen`] over the files of [`datei::copilot_lesen_windows`]. Every fault on the way is `None` (fail closed).
 #[cfg(windows)]
 #[must_use]
@@ -900,6 +900,10 @@ pub fn copilot_liste(route: &einstellungen::Route, jetzt_ms: i64) -> Option<List
     let programmdaten = winsys::programmdaten().ok()?;
     let eigen = winsys::eigene_sid().ok()?;
     let ordner = datei::windows_ordner(programmdaten.to_str()?, &eigen.text())?;
+    // the level `%ProgramData%\agent-workbench` first: no reparse point, owner the administrators or `SYSTEM`; held while the lists
+    // are read
+    let ebene = datei::windows_ebene(programmdaten.to_str()?)?;
+    let _ebene = winsys::eltern_oeffnen(std::path::Path::new(&ebene)).ok()?;
     let halter = peerkanal::Sid::dienst(datei::HALTER_DIENST).ok()?;
     let halter = winsys::Sid::aus_text(halter.als_str()).ok()?;
     aus_zielen(&datei::route_ziele(route), jetzt_ms, |z| {

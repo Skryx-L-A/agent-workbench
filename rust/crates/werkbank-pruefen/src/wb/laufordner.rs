@@ -4,7 +4,8 @@
 //!
 //! Order of the steps, each one ends the call with its fixed code: the form of the argument, the elevation of the process
 //! (`winsys::erhoeht`), the SID of the person (`winsys::konto_person` for a name, `winsys::sid_person` for a SID in text form),
-//! the folder `%ProgramData%`, the path, the creation (`winsys::verwaltet_anlegen_mit_leser`).
+//! the folder `%ProgramData%`, the path, the level `%ProgramData%\agent-workbench` (`winsys::eltern_oeffnen`), the creation
+//! (`winsys::verwaltet_anlegen_mit_leser`).
 
 use super::{Ende, System};
 use winsys::Sid;
@@ -41,12 +42,20 @@ pub fn person_form(sid: &Sid) -> bool {
         && unter.last().is_some_and(|rid| *rid >= RID_MIN)
 }
 
+/// The level `<programmdaten>\agent-workbench` above the run folders. `None` when the result is not a Windows path of the
+/// contract (`winsys::windows_pfad`).
+#[must_use]
+pub fn ebene(programmdaten: &str) -> Option<String> {
+    let basis = programmdaten.strip_suffix('\\').unwrap_or(programmdaten);
+    let p = format!("{basis}\\agent-workbench");
+    winsys::windows_pfad(&p).then_some(p)
+}
+
 /// The path `<programmdaten>\agent-workbench\lauf\<SID>` of the person `sid`. `None` when the result is not a Windows path of
 /// the contract (`winsys::windows_pfad`).
 #[must_use]
 pub fn pfad(programmdaten: &str, sid: &Sid) -> Option<String> {
-    let basis = programmdaten.strip_suffix('\\').unwrap_or(programmdaten);
-    let p = format!("{basis}\\agent-workbench\\lauf\\{}", sid.text());
+    let p = format!("{}\\lauf\\{}", ebene(programmdaten)?, sid.text());
     winsys::windows_pfad(&p).then_some(p)
 }
 
@@ -82,7 +91,8 @@ pub fn person(konto: &str, system: &impl System) -> Result<Sid, Ende> {
 /// # Errors
 /// [`Ende::Aufruf`] for an argument without form (before anything else); [`Ende::NichtErhoeht`] or the error of
 /// [`System::erhoeht`]; the errors of [`person`]; [`Ende::System`] when `%ProgramData%` is not known or the path has no valid
-/// form; the errors of [`System::laufordner_anlegen`].
+/// form; the errors of [`System::ebene_pruefen`] for the level [`ebene`] (decision of the orchestrator, 01.12.2026: every user of
+/// the level checks it, fail closed); the errors of [`System::laufordner_anlegen`].
 pub fn anlegen(konto: &str, system: &impl System) -> Result<(), Ende> {
     if !ist_sid_text(konto) && !konto_form(konto) {
         return Err(Ende::Aufruf);
@@ -92,7 +102,9 @@ pub fn anlegen(konto: &str, system: &impl System) -> Result<(), Ende> {
     }
     let sid = person(konto, system)?;
     let basis = system.programmdaten()?;
+    let oben = ebene(&basis).ok_or(Ende::System)?;
     let ziel = pfad(&basis, &sid).ok_or(Ende::System)?;
+    system.ebene_pruefen(&oben)?;
     system.laufordner_anlegen(&ziel, &sid)
 }
 
@@ -267,6 +279,43 @@ mod tests {
             s.anlegen = Err(e);
             assert_eq!(anlegen("S-1-5-21-1-2-3-1001", &s), Err(e));
             assert_eq!(s.angelegt.borrow().len(), 1);
+        }
+
+        // the level is checked after the path and before the creation; each refusal makes nothing
+        for e in [
+            Ende::PaketordnerUnsicher,
+            Ende::PaketordnerFehlt,
+            Ende::System,
+        ] {
+            let mut s = Probe::gut();
+            s.ebene = Err(e);
+            assert_eq!(anlegen("S-1-5-21-1-2-3-1001", &s), Err(e));
+            assert_eq!(s.ebene_gefragt.borrow().len(), 1);
+            assert!(s.angelegt.borrow().is_empty());
+        }
+
+        // without a path of the contract the level is not checked either
+        let mut s = Probe::gut();
+        s.programmdaten = Ok("\\\\server\\freigabe".to_owned());
+        assert_eq!(anlegen("beispiel", &s), Err(Ende::System));
+        assert!(s.ebene_gefragt.borrow().is_empty());
+    }
+
+    #[test]
+    fn the_level_lies_above_the_run_folders() {
+        assert_eq!(
+            ebene("C:\\ProgramData").as_deref(),
+            Some("C:\\ProgramData\\agent-workbench")
+        );
+        assert_eq!(
+            ebene("C:\\ProgramData\\").as_deref(),
+            Some("C:\\ProgramData\\agent-workbench")
+        );
+        let s = sid("S-1-5-21-1-2-3-1001");
+        let p = pfad("C:\\ProgramData", &s).expect("path");
+        assert!(p.starts_with(&format!("{}\\", ebene("C:\\ProgramData").expect("level"))));
+        for basis in ["", "ProgramData", "\\\\server\\freigabe", "/heim/beispiel"] {
+            assert_eq!(ebene(basis), None, "{basis}");
         }
     }
 }

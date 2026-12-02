@@ -500,9 +500,13 @@ eigene SID, bevor ein Byte gelesen wird; `winsys::fremd_lesen(pfad, besitzer, ho
 größere Datei ergibt `ZuLang`. Der Griff teilt Lesen und Löschen, nie Schreiben; so blockiert ein Leser das Umbenennen einer neuen Liste
 über den alten Namen nicht. Jede Abweichung ist ein Fehler (fail closed). Der Leser ist `modellwahl` unter Windows (Vertrag
 `modellwahl`, Abschnitt 1, „Ort“): Er prüft den Ordner `modellwahl\<eigene SID>\` und dann die Datei, beide mit der Dienst-SID von
-`NT SERVICE\wb-halter`, aus dem Namen berechnet (`peerkanal::Sid::dienst`). Ein Verweis unter den Ordnern davor wird nicht geprüft
-(hergeleitet): Dort schreiben nur der Dienst und die Administratoren, und ein Eintrag, den der Leser erreicht, muss trotzdem der Dienst-SID
-gehören; eine Person kann einem Eintrag keinen anderen Besitzer geben. Den Aufrufer in „Lauf starten“ gibt es noch nicht: `lauf` endet unter
+`NT SERVICE\wb-halter`, aus dem Namen berechnet (`peerkanal::Sid::dienst`). Davor prüft er die Ebene `%ProgramData%\agent-workbench`
+mit `winsys::eltern_oeffnen` (kein Reparse-Punkt, nicht umgelenkt, Besitzer Administratoren oder `SYSTEM`) und hält ihren Griff, bis
+die Listen gelesen sind; jede Ablehnung ist „nicht geprüft“ (Entscheid des Orchestrators, 01.12.2026: jeder Verbraucher unter der Ebene
+prüft sie, fail closed). `winsys::nicht_umgelenkt` am Griff erkennt eine Junction irgendwo im Pfad; so prüft der Leser auch
+`halter\` und `modellwahl\` auf einen Verweis. alt: „Ein Verweis unter den Ordnern davor wird nicht geprüft (hergeleitet): Dort
+schreiben nur der Dienst und die Administratoren, und ein Eintrag, den der Leser erreicht, muss trotzdem der Dienst-SID gehören; eine
+Person kann einem Eintrag keinen anderen Besitzer geben.“ Den Aufrufer in „Lauf starten“ gibt es noch nicht: `lauf` endet unter
 Windows vor Schritt 2 (OPEN 30). alt: „Gebaut ist die Prüfung als reine Funktion; wer sie aufruft und wie der Leser
 die Beschreibung am Griff liest, ist nicht gebaut (OPEN 30).“
 
@@ -603,7 +607,10 @@ Bau: `start_windows::tests` (Reihenfolge, jede Gegenprobe je Schritt, Ordner zwi
 ohne System), `konfig::tests` (`windows_form_gut`, `windows_form_gegenproben`, `sid_einer_person`, `name_eines_dienstes`,
 `dienstnamen_regeln`, `lokaler_server_unter_windows`), die Fälle `kw-*` in `tests/faelle.rs`, und in `winsys` `liste::tests`
 (`verwaltete_beschreibungen_bestehen`, `verwaltet_gegenproben`, `eltern_regel`). Was nur Windows zeigt (die Aufrufe von `winsys` am echten
-System, die Pipe), misst die Windows-VM (Außentest W11 und der Block zusammen mit dem Server).
+System, die Pipe), misst die Windows-VM (Außentest W11 und der Block zusammen mit dem Server). Für den Klon der VM, erhöht und ohne
+Ebene, stehen in `tests/ebene_windows.rs` zwei ignorierte Tests (Entscheid des Orchestrators, 01.12.2026): die Ebene als Junction auf einen
+Ordner der Person (`eltern_oeffnen` gibt `Umgelenkt`, der Start endet mit 78 `halter.konfig`) und ein vorab von der Person angelegter
+`halter\` (`verwaltet_oeffnen` gibt `Fremd`, der Start endet mit 78 `halter.konfig`).
 
 **Stand des Baus: Server unter Windows (Nachtrag Server unter Windows, 01.12.2026).** Gebaut, am Mac über die Nähte und im Kreuzbau
 für `x86_64-pc-windows-gnu` geprüft, nicht in der Windows-VM gemessen. Der Server ist derselbe wie unter Linux (`rust/crates/halter/src/dienst.rs`);

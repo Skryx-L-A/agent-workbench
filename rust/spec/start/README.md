@@ -932,7 +932,12 @@ die Gegenproben prüfen Tests mit einer Attrappe des Traits auf jedem System.
   Das MSI oder ein Admin-Werkzeug schreibt sie, nie der Agent; die Person liest sie nur. Ein Ordner je Person, damit keine Person
   die Projektwurzeln einer anderen liest. Der Ort steht als eine Konstante in `rust/crates/lauf/src/konfig_form.rs`
   (`ORDNER_WINDOWS`, `ordner_windows`); wer den Ordner je Person anlegt, legt der Paketvertrag fest (H-W8). `%ProgramData%` kommt
-  aus `winsys::programmdaten`, die SID aus `winsys::eigene_sid`, beide nie aus der Umgebung. Das Programm öffnet `lauf.json` mit
+  aus `winsys::programmdaten`, die SID aus `winsys::eigene_sid`, beide nie aus der Umgebung. Vor der ersten Datei prüft das
+  Programm die Ebene `%ProgramData%\agent-workbench` mit `winsys::eltern_oeffnen` (kein Reparse-Punkt, nicht umgelenkt, Besitzer
+  Administratoren oder `SYSTEM`, kein anderes Konto mit Recht zum Löschen oder zum Ändern von Liste oder Besitzer; Entscheid des
+  Orchestrators, 01.12.2026: jeder Verbraucher unter der Ebene prüft sie, fail closed). Fehlt die Ebene, endet der Start mit 78,
+  `lauf.konfig_fehlt`; jede andere Ablehnung endet mit 78, `lauf.konfig_kaputt`, bevor `lauf.json` geöffnet wird. alt: ohne
+  Prüfung der Ebene; eine Junction irgendwo im Pfad fand nur `verwaltet_oeffnen` an der Datei. Das Programm öffnet `lauf.json` mit
   `winsys::verwaltet_oeffnen(…, Art::Datei, leser = eigene SID)` und liest höchstens 65536 Byte wie unter Unix. Die Schlüssel und
   ihre Prüfung sind die der Unix-Form (Abschnitt „Eigene Konfiguration (Schritt 3)“); sie stehen für beide Systeme in
   `konfig_form.rs`, und `konfig.rs` ruft sie unter Unix unverändert. Nur die Pfadregel unterscheidet sich: Unter Windows gilt

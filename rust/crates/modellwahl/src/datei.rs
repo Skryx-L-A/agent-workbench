@@ -197,6 +197,18 @@ pub fn sid_gilt(sid: &str) -> bool {
         })
 }
 
+/// The level `<programmdaten>\agent-workbench` (the first entry of [`ORDNER_WINDOWS`]), which the reader checks with
+/// `winsys::eltern_oeffnen` before the folder of the lists (decision of the orchestrator, 01.12.2026: every user of the level
+/// wants no reparse point and the owner the administrators or `SYSTEM`). `None` for a `programmdaten` that is empty or ends
+/// with `\`.
+#[must_use]
+pub fn windows_ebene(programmdaten: &str) -> Option<String> {
+    if programmdaten.is_empty() || programmdaten.ends_with('\\') {
+        return None;
+    }
+    Some(format!("{programmdaten}\\{}", ORDNER_WINDOWS[0]))
+}
+
 /// The folder of the lists of the account `sid` below `programmdaten` (`%ProgramData%` as the system names it, never from the
 /// environment): `<programmdaten>\agent-workbench\halter\modellwahl\<sid>`. `None` for a SID that breaks [`sid_gilt`] and for a
 /// `programmdaten` that is empty or ends with `\`.

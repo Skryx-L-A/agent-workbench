@@ -47,6 +47,10 @@ impl WinSystem for Echt {
         eigene_sid()
     }
 
+    fn ebene_oeffnen(&self, pfad: &Path) -> Result<(), Oeffnen> {
+        winsys::eltern_oeffnen(pfad).map(drop).map_err(oeffnen_von)
+    }
+
     fn verwaltet_oeffnen(&self, pfad: &Path, leser: &str) -> Result<std::fs::File, Oeffnen> {
         verwaltet_oeffnen(pfad, leser)
     }

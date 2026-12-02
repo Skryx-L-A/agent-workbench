@@ -3,7 +3,7 @@
 #
 # This file is the single source of the Windows delivery: the cross-build gate takes its list of crates from here, not from a second list
 # (rust/paket/kreuzbau-crates.py windows-x64 prints the crates of the `bin:` sources and the workspace crates they depend on for
-# x86_64-pc-windows-gnu). A program that is built for Windows and shipped stands in a line below; a program that is not shipped, or that
+# x86_64-pc-windows-msvc). A program that is built for Windows and shipped stands in a line below; a program that is not shipped, or that
 # does not work under Windows yet, stands in a comment with its reason. Add a line here when a program joins the package.
 #
 # Target names: the name of the built program with `.exe`, below `bin/`, except the programs that the person never starts (the holder,

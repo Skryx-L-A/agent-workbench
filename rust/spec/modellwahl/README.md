@@ -138,7 +138,10 @@ Modellliste“). Der Halter legt die Liste je Konto und Ziel in `%ProgramData%\a
 ab, etwa `%ProgramData%\agent-workbench\halter\modellwahl\S-1-5-21-1000-1000-1000-1001\copilot-api.individual.githubcopilot.com.json`.
 `%ProgramData%` kommt vom System (`winsys::programmdaten`), nie aus der Umgebung; `<SID>` ist die eigene SID des Lesers
 (`winsys::eigene_sid`) in der Form der Konten des Halters (`S-1-5-21-` oder `S-1-12-1-` und genau vier Zahlen). Ordner und Datei gehören
-der Dienst-SID von `NT SERVICE\wb-halter`, die aus dem Namen folgt. Ein Leser nimmt die Datei nur, wenn der Ordner `<SID>\` und dann
+der Dienst-SID von `NT SERVICE\wb-halter`, die aus dem Namen folgt. Zuerst prüft der Leser die Ebene `%ProgramData%\agent-workbench`
+mit `winsys::eltern_oeffnen` (kein Reparse-Punkt, nicht umgelenkt, Besitzer Administratoren oder `SYSTEM`; `datei::windows_ebene`) und
+hält ihren Griff beim Lesen; eine Ablehnung ist „nicht geprüft“ (Entscheid des Orchestrators, 01.12.2026). alt: ohne Prüfung der Ebene.
+Ein Leser nimmt die Datei nur, wenn der Ordner `<SID>\` und dann
 die Datei je ohne Reparse-Punkt geöffnet werden, die richtige Art haben und am Griff die Prüfung der Leser bestehen: Besitzer die
 Dienst-SID, geschützte Liste ohne vererbten Eintrag, erlaubende Einträge nur für die Dienst-SID und die eigene SID, für die eigene SID
 Lesen und kein Recht zum Schreiben, Anlegen, Löschen oder Ändern von Liste oder Besitzer (`winsys::fremd_oeffnen`,

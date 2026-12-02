@@ -95,6 +95,14 @@ pub trait WinSystem:
     /// Step 3: the text of the SID of the own user (`winsys::eigene_sid`). `None` for every error.
     fn eigene_sid(&self) -> Option<String>;
 
+    /// Step 3, before the first file below it: checks the level `%ProgramData%\agent-workbench` (`winsys::eltern_oeffnen`): no
+    /// reparse point, not redirected, owner the administrators or `SYSTEM`, no right of another account to delete or to change
+    /// list or owner. Nothing of it stays open after the return.
+    ///
+    /// # Errors
+    /// The refusal as [`Oeffnen`].
+    fn ebene_oeffnen(&self, pfad: &Path) -> Result<(), Oeffnen>;
+
     /// Step 3 and step 4a: opens a file that the administrators keep and the person with the SID `leser` only reads
     /// (`winsys::verwaltet_oeffnen` with `Art::Datei`): no redirection, owner the administrators or `SYSTEM`, a protected list
     /// that gives `leser` no right to write.
@@ -267,6 +275,8 @@ pub fn startdatei_lesen<S: WinSystem>(sys: &S, pfad: &Path) -> Result<Vec<u8>, F
 /// `%ProgramData%\agent-workbench\lauf\<SID>` ([`crate::konfig_form::ordner_windows`]) and the SID that reads its files.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ort {
+    /// The level `%ProgramData%\agent-workbench` above it ([`crate::konfig_form::ebene_windows`]).
+    pub ebene: String,
     /// The folder of `lauf.json` and `vorgabe.json`.
     pub ordner: String,
     /// The text of the own SID, the one reader of the files.
@@ -293,8 +303,9 @@ impl Ort {
 pub fn ort<S: WinSystem>(sys: &S) -> Option<Ort> {
     let programmdaten = sys.programmdaten()?;
     let sid = sys.eigene_sid()?;
+    let ebene = crate::konfig_form::ebene_windows(&programmdaten)?;
     let ordner = crate::konfig_form::ordner_windows(&programmdaten, &sid)?;
-    Some(Ort { ordner, sid })
+    Some(Ort { ebene, ordner, sid })
 }
 
 /// Step 3, the own configuration: `lauf.json` in the folder of [`ort`], kept by the administrators and only read by the person,
@@ -305,11 +316,19 @@ pub fn ort<S: WinSystem>(sys: &S) -> Option<Ort> {
 /// `lauf.konfig_fehlt` (78) when the file or a folder above it is missing, and when the place cannot be known (as under Unix,
 /// where a missing place is `konfig_fehlt` too); `lauf.konfig_kaputt` (78) for every other refusal: an owner who is not the
 /// administrators or `SYSTEM` (also the person), a right of the person to write, an unknown entry of the list, a junction or link,
-/// no file, an error of the system, a file over the limit, a text that breaks the form.
+/// no file, an error of the system, a file over the limit, a text that breaks the form. Before the file the level
+/// [`Ort::ebene`] is checked with [`WinSystem::ebene_oeffnen`] (decision of the orchestrator, 01.12.2026): a missing level is
+/// `lauf.konfig_fehlt`, every other refusal (a reparse point or a redirection, another owner than the administrators or
+/// `SYSTEM`, an open list) `lauf.konfig_kaputt`; both 78.
 pub fn konfig_lesen<S: WinSystem>(
     sys: &S,
     ort: &Ort,
 ) -> Result<crate::konfig_form::Konfig, Fehler> {
+    sys.ebene_oeffnen(Path::new(&ort.ebene))
+        .map_err(|e| match e {
+            Oeffnen::Fehlt => Fehler::KonfigFehlt,
+            _ => Fehler::KonfigKaputt,
+        })?;
     let datei = sys
         .verwaltet_oeffnen(&ort.konfig(), &ort.sid)
         .map_err(|e| match e {

@@ -1265,7 +1265,7 @@ mod windows_ort {
     use super::*;
     use crate::datei::{
         DATEI_MAX, HALTER_DIENST, ORDNER_WINDOWS, liste_aus, sid_gilt, windows_datei,
-        windows_ordner,
+        windows_ebene, windows_ordner,
     };
 
     const PD: &str = r"C:\ProgramData";
@@ -1293,6 +1293,12 @@ mod windows_ort {
         for schlecht in ["", "..", "x.zuletzt", "A", "a\\b", "a/b", "a:b", ".a"] {
             assert_eq!(windows_datei(&o, schlecht), None, "{schlecht:?}");
         }
+        // the level checked before the folder lies above it
+        let ebene = windows_ebene(PD).expect("level");
+        assert_eq!(ebene, r"C:\ProgramData\agent-workbench");
+        assert!(o.starts_with(&format!("{ebene}\\")));
+        assert_eq!(windows_ebene(""), None);
+        assert_eq!(windows_ebene(r"C:\ProgramData\"), None);
         // an empty folder of the system or one with a closing backslash gives no path
         assert_eq!(windows_ordner("", SID), None);
         assert_eq!(windows_ordner(r"C:\ProgramData\", SID), None);

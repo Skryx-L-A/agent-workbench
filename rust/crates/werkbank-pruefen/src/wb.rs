@@ -54,6 +54,10 @@ pub enum Ende {
     /// A folder of the package above the run folder (`%ProgramData%\agent-workbench` or its `lauf`) is missing; the MSI makes
     /// them, `wb` never does (exit 69).
     PaketordnerFehlt,
+    /// The level `%ProgramData%\agent-workbench` is a reparse point or redirected, has another owner than the administrators or
+    /// `SYSTEM`, or a list that gives another account a right to delete or to change list or owner (`winsys::eltern_oeffnen`
+    /// refuses it; decision of the orchestrator, 01.12.2026); nothing is made (exit 69).
+    PaketordnerUnsicher,
     /// The folder of the person exists already (exit 73).
     Besteht,
     /// A building block is missing (exit 69).
@@ -76,7 +80,10 @@ impl Ende {
             Ende::KontoUnbekannt => 67,
             Ende::KeinePerson | Ende::StuecklisteForm => 65,
             Ende::Besteht => 73,
-            Ende::Baustein(_) | Ende::KontoNichtPruefbar | Ende::PaketordnerFehlt => 69,
+            Ende::Baustein(_)
+            | Ende::KontoNichtPruefbar
+            | Ende::PaketordnerFehlt
+            | Ende::PaketordnerUnsicher => 69,
             Ende::System => 70,
             Ende::StuecklisteFehlt => 66,
         }
@@ -101,6 +108,10 @@ impl Ende {
             }
             Ende::PaketordnerFehlt => {
                 "wb.paketordner_fehlt: Der Ordner des Pakets fehlt; MSI reparieren oder neu installieren."
+                    .to_owned()
+            }
+            Ende::PaketordnerUnsicher => {
+                "wb.paketordner_unsicher: Der Ordner des Pakets ist umgelenkt oder nicht in der Hand der Administratoren; MSI reparieren oder neu installieren."
                     .to_owned()
             }
             Ende::Besteht => {
@@ -159,6 +170,13 @@ pub trait System {
     /// # Errors
     /// [`Ende::System`].
     fn programmdaten(&self) -> Result<String, Ende>;
+    /// Checks the level `pfad` (`%ProgramData%\agent-workbench`) with `winsys::eltern_oeffnen`: no reparse point, not redirected,
+    /// owner the administrators or `SYSTEM`, a list without a right of another account to delete or to change list or owner.
+    /// Nothing of it stays open after the return.
+    ///
+    /// # Errors
+    /// The ends of [`ebene_fehler`].
+    fn ebene_pruefen(&self, pfad: &str) -> Result<(), Ende>;
     /// Makes the folder `pfad` of the person `person`: owner the administrators, a protected list, the person only reads. Its
     /// parent must exist; it is never made here. Nothing of the new folder stays open after the return.
     ///
@@ -260,6 +278,21 @@ pub fn anlegen_fehler(f: winsys::Fehler) -> Ende {
     }
 }
 
+/// The end of an error of `winsys::eltern_oeffnen` for the level `%ProgramData%\agent-workbench`: a missing level is
+/// [`Ende::PaketordnerFehlt`]; a reparse point, a redirection, an entry that is no folder, another owner and an open list are
+/// [`Ende::PaketordnerUnsicher`]; every other error is [`Ende::System`].
+#[must_use]
+pub fn ebene_fehler(f: winsys::Fehler) -> Ende {
+    match f {
+        winsys::Fehler::Fehlt => Ende::PaketordnerFehlt,
+        winsys::Fehler::Umgelenkt
+        | winsys::Fehler::Art
+        | winsys::Fehler::Fremd
+        | winsys::Fehler::Offen => Ende::PaketordnerUnsicher,
+        _ => Ende::System,
+    }
+}
+
 impl System for Echt {
     fn erhoeht(&self) -> Result<bool, Ende> {
         winsys::erhoeht().map_err(|_| Ende::System)
@@ -278,6 +311,12 @@ impl System for Echt {
             .ok()
             .and_then(|p| p.to_str().map(str::to_owned))
             .ok_or(Ende::System)
+    }
+
+    fn ebene_pruefen(&self, pfad: &str) -> Result<(), Ende> {
+        winsys::eltern_oeffnen(std::path::Path::new(pfad))
+            .map(drop)
+            .map_err(ebene_fehler)
     }
 
     fn laufordner_anlegen(&self, pfad: &str, person: &Sid) -> Result<(), Ende> {
@@ -332,6 +371,9 @@ pub(crate) mod probe {
         pub(crate) konto: Result<Sid, Ende>,
         pub(crate) sid: Result<(), Ende>,
         pub(crate) programmdaten: Result<String, Ende>,
+        pub(crate) ebene: Result<(), Ende>,
+        /// The levels checked through `ebene_pruefen`.
+        pub(crate) ebene_gefragt: RefCell<Vec<String>>,
         pub(crate) anlegen: Result<(), Ende>,
         pub(crate) stueckliste: Result<Vec<u8>, Ende>,
         pub(crate) angelegt: RefCell<Vec<(String, String)>>,
@@ -348,6 +390,8 @@ pub(crate) mod probe {
                 konto: Ok(Sid::aus_text("S-1-5-21-1-2-3-1001").expect("sid")),
                 sid: Ok(()),
                 programmdaten: Ok("C:\\ProgramData".to_owned()),
+                ebene: Ok(()),
+                ebene_gefragt: RefCell::new(Vec::new()),
                 anlegen: Ok(()),
                 stueckliste: Err(Ende::StuecklisteFehlt),
                 angelegt: RefCell::new(Vec::new()),
@@ -371,6 +415,10 @@ pub(crate) mod probe {
         }
         fn programmdaten(&self) -> Result<String, Ende> {
             self.programmdaten.clone()
+        }
+        fn ebene_pruefen(&self, pfad: &str) -> Result<(), Ende> {
+            self.ebene_gefragt.borrow_mut().push(pfad.to_owned());
+            self.ebene
         }
         fn laufordner_anlegen(&self, pfad: &str, person: &Sid) -> Result<(), Ende> {
             self.angelegt
@@ -500,6 +548,7 @@ mod tests {
             (Ende::Besteht, 73),
             (Ende::KontoNichtPruefbar, 69),
             (Ende::PaketordnerFehlt, 69),
+            (Ende::PaketordnerUnsicher, 69),
             (Ende::Baustein(Baustein::Stelle), 69),
             (Ende::System, 70),
             (Ende::StuecklisteFehlt, 66),
@@ -553,11 +602,37 @@ mod tests {
             Ende::KontoNichtPruefbar.zeile(),
             Ende::PaketordnerFehlt.zeile(),
             Ende::Baustein(Baustein::Stelle).zeile(),
+            Ende::PaketordnerUnsicher.zeile(),
         ];
         assert!(z[0].starts_with("wb.konto_nicht_pruefbar: "), "{}", z[0]);
         assert!(z[1].starts_with("wb.paketordner_fehlt: "), "{}", z[1]);
         assert!(z[1].contains("MSI reparieren oder neu installieren"));
         assert!(z[2].starts_with("wb.baustein_fehlt: "), "{}", z[2]);
+        assert!(z[3].starts_with("wb.paketordner_unsicher: "), "{}", z[3]);
+        assert!(z[3].contains("MSI reparieren oder neu installieren"));
+    }
+
+    #[test]
+    fn the_errors_of_the_level_have_their_end() {
+        assert_eq!(ebene_fehler(winsys::Fehler::Fehlt), Ende::PaketordnerFehlt);
+        // a junction or link (also anywhere on the path), no folder, another owner, an open list
+        for f in [
+            winsys::Fehler::Umgelenkt,
+            winsys::Fehler::Art,
+            winsys::Fehler::Fremd,
+            winsys::Fehler::Offen,
+        ] {
+            assert_eq!(ebene_fehler(f), Ende::PaketordnerUnsicher, "{f:?}");
+        }
+        // counter-checks: an error that is no answer about the level
+        for f in [
+            winsys::Fehler::Form,
+            winsys::Fehler::System,
+            winsys::Fehler::Os(5),
+            winsys::Fehler::Besteht,
+        ] {
+            assert_eq!(ebene_fehler(f), Ende::System, "{f:?}");
+        }
     }
 
     #[test]
@@ -592,6 +667,10 @@ mod tests {
     fn outside_windows_the_real_machine_refuses() {
         assert_eq!(Echt.erhoeht(), Err(Ende::System));
         assert_eq!(Echt.programmdaten(), Err(Ende::System));
+        assert_eq!(
+            Echt.ebene_pruefen("C:\\ProgramData\\agent-workbench"),
+            Err(Ende::System)
+        );
         assert_eq!(Echt.konto_person("beispiel"), Err(Ende::System));
         let sid = Sid::aus_text("S-1-5-21-1-2-3-1001").expect("sid");
         assert_eq!(Echt.sid_person(&sid), Err(Ende::System));
@@ -638,6 +717,23 @@ mod tests {
         assert_eq!(e.rc, 69);
         assert_eq!(e.zeilen, vec![Ende::PaketordnerFehlt.zeile()]);
         assert_eq!(s.angelegt.borrow().len(), 1);
+
+        // the level is a junction or has another owner: 69 before the creation; the counter-check is the case rc 0 above
+        for (ebene, ende) in [
+            (Ende::PaketordnerUnsicher, Ende::PaketordnerUnsicher),
+            (Ende::PaketordnerFehlt, Ende::PaketordnerFehlt),
+        ] {
+            let mut s = Probe::gut();
+            s.ebene = Err(ebene);
+            let e = fall(&s, "beispiel");
+            assert_eq!(e.rc, 69);
+            assert_eq!(e.zeilen, vec![ende.zeile()]);
+            assert_eq!(
+                s.ebene_gefragt.borrow().as_slice(),
+                &["C:\\ProgramData\\agent-workbench".to_owned()]
+            );
+            assert!(s.angelegt.borrow().is_empty());
+        }
 
         // a SID in text form: the system judges its kind; its counter-check is the case rc 0 below
         let sid = "S-1-5-21-1-2-3-1001";

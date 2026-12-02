@@ -28,6 +28,18 @@ pub const EINST_LESEN_MAX: u64 = 65_537;
 /// project roots of another. The package contract fixes who makes the folder of a person.
 pub const ORDNER_WINDOWS: &str = r"agent-workbench\lauf";
 
+/// The level of the package under `%ProgramData%` above [`ORDNER_WINDOWS`]. Step 3 checks it before the first file below it
+/// (decision of the orchestrator, 01.12.2026: every user of the level wants no reparse point and the owner the administrators or
+/// `SYSTEM`, fail closed).
+pub const EBENE_WINDOWS: &str = "agent-workbench";
+
+/// The level `<programmdaten>\agent-workbench` ([`EBENE_WINDOWS`]). `None` when it has not the form of a Windows path.
+#[must_use]
+pub fn ebene_windows(programmdaten: &str) -> Option<String> {
+    let ebene = format!("{programmdaten}\\{EBENE_WINDOWS}");
+    winpfad::ist_windows_pfad(&ebene).then_some(ebene)
+}
+
 /// The name of the own configuration in the folder of the person under Windows.
 pub const KONFIG_NAME: &str = "lauf.json";
 

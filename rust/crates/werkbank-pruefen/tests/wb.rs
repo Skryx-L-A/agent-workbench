@@ -141,6 +141,49 @@ fn laufordner_ohne_paketordner_endet_mit_69() {
     assert!(!oben.exists(), "nothing is made");
 }
 
+/// The level `%ProgramData%\agent-workbench` is a junction to a folder of the person with a folder `lauf` in it (decision of the
+/// orchestrator, 01.12.2026): elevated, the call ends with 69 `wb.paketordner_unsicher` and makes nothing in the target. A test of
+/// the Windows VM, ignored by default: it changes `%ProgramData%` and needs an elevated token and a machine without the level, so
+/// it runs only in a clone that is thrown away (`cargo test -p werkbank-pruefen --test wb -- --ignored`). It removes what it made.
+#[cfg(windows)]
+#[test]
+#[ignore = "Windows VM: changes %ProgramData%, needs an elevated token and no level"]
+fn laufordner_bei_ebene_als_junction_endet_mit_69() {
+    assert!(
+        winsys::erhoeht().expect("token"),
+        "the test needs an elevated token"
+    );
+    let ebene = winsys::programmdaten()
+        .expect("ProgramData")
+        .join("agent-workbench");
+    assert!(
+        std::fs::symlink_metadata(&ebene).is_err(),
+        "the level must not exist before the test (only in a VM clone)"
+    );
+    let ziel = std::env::temp_dir().join(format!("wb-ebene-ziel-{}", std::process::id()));
+    std::fs::create_dir_all(ziel.join("lauf")).expect("folder of the person");
+    let st = Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(&ebene)
+        .arg(&ziel)
+        .status()
+        .expect("mklink");
+    assert!(st.success(), "mklink /J");
+    let ich = winsys::eigene_sid().expect("own SID");
+    let (rc, aus, fehler) = rufe(&["laufordner", "anlegen", &ich.text()]);
+    let gemacht = ziel.join("lauf").join(ich.text()).exists();
+    // the link goes first, its target after it
+    std::fs::remove_dir(&ebene).expect("remove the junction");
+    std::fs::remove_dir_all(&ziel).expect("remove the folder of the person");
+    assert_eq!(rc, Some(69));
+    assert_eq!(aus, "");
+    assert_eq!(
+        fehler,
+        "wb.paketordner_unsicher: Der Ordner des Pakets ist umgelenkt oder nicht in der Hand der Administratoren; MSI reparieren oder neu installieren.\n"
+    );
+    assert!(!gemacht, "nothing is made in the target");
+}
+
 #[cfg(windows)]
 #[test]
 fn stelle_und_falsche_aufrufe_haben_ihren_code() {

@@ -5,7 +5,7 @@
 
 Reads `rust/paket/<platform>/lieferumfang.txt` and prints one crate per line, sorted: the crates of the `bin:<crate>:<program>`
 sources and every workspace crate they depend on for the target of the platform (`cargo metadata --offline --locked
---filter-platform <target>`). A crate that only a dev-dependency needs is not part of it, as the package never holds it. The gate
+--filter-platform <target>`; for windows-x64 the target is x86_64-pc-windows-msvc, the target of the binding gate). A crate that only a dev-dependency needs is not part of it, as the package never holds it. The gate
 runs `cargo clippy --target <target> -p <crate> ...` for every line; the list has one source, the positive list. A source
 `fremd:<name>:<version>:<sha256>` (a delivered foreign file such as the runtime Bun) or `fremd-ordner:<name>:<version>:<sha256>` (a delivered
 foreign folder such as the bundle of pi) adds no crate; only its form is checked.
@@ -21,7 +21,7 @@ import subprocess
 import sys
 
 RUST = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ZIELE = {"windows-x64": "x86_64-pc-windows-gnu"}
+ZIELE = {"windows-x64": "x86_64-pc-windows-msvc"}
 QUELLE_BIN = re.compile(r"^bin:([a-z0-9][a-z0-9_-]*):([a-z0-9][a-z0-9_-]*)$")
 QUELLE_ANDERE = re.compile(r"^(datei:[A-Za-z0-9._/-]+|erzeugt:sbom)$")
 # a delivered foreign file (contract rust/spec/paket, "Gelieferte Laufzeit Bun fuer pi (Windows)"): name, version and the sha256 of

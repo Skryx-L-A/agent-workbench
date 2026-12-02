@@ -870,114 +870,181 @@ fn zeilen(aus: impl std::io::Read + Send + 'static) -> std::sync::mpsc::Receiver
     rx
 }
 
-/// How long the death of the harness after the end of its starter may take. It bounds only the real case (death); the
-/// counter probe (no death) waits this long and then shows by an answer that the harness still runs.
-const TOD_FRIST: Duration = Duration::from_secs(10);
+/// The upper bound of each step of the lifetime cases that waits for a state: the start up to `lebt`, the end of the
+/// session after the end of its starter, the answer of the counter probe. It is no measure of speed: on the Linux build
+/// host the output closed at most 14.3 ms after the kill (1568 runs under load). Its expiry is a failure of its own,
+/// never a verdict about the binding.
+const ENDE_FRIST: Duration = Duration::from_secs(60);
 
-/// The verdict after the end of the starter: `true` when the output of the program closes within `TOD_FRIST` without
-/// another line (the program was ended), `false` when the program still answers the line of the test with `ende`.
-fn beendet(rx: &std::sync::mpsc::Receiver<String>, mut ein: std::process::ChildStdin) -> bool {
-    match rx.recv_timeout(TOD_FRIST) {
-        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return true,
-        Ok(zeile) => panic!("unexpected line {zeile:?} after the end of the starter"),
-        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-    }
-    std::io::Write::write_all(&mut ein, b"weiter\n").expect("the line for the program");
-    drop(ein);
-    assert_eq!(
-        rx.recv().ok().as_deref(),
-        Some("ende"),
-        "the program neither ended nor answered"
-    );
-    false
+/// What the test expects of the session after the end of its starter.
+#[derive(Clone, Copy)]
+enum Erwartung {
+    /// With `--die-with-parent`: the output of the program closes. The test writes nothing to the program.
+    Ende,
+    /// The counter probe without it: the program answers the line of the test with `ende`, after its starter died.
+    Antwort,
 }
 
-/// Starts `bwrap` below a shell, kills the shell with `SIGKILL` once the program in the enclosure said `lebt` (the set-up
-/// of `bwrap` is over), and says whether the program was ended with it ([`beendet`]). No step waits for a fixed time
-/// against the start of the enclosure, so a slow start cannot turn the answer around. A kill during the set-up is not
-/// this case: there the inner `bwrap` has no death signal yet (see `profil.rs`, the row of `--die-with-parent`).
-fn endet_mit_dem_starter(args: &[String]) -> bool {
+/// The PID of the inner `bwrap` (PID 1 inside) from the info lines of `--info-fd`.
+fn innen_pid(info: &std::sync::mpsc::Receiver<String>) -> u32 {
+    loop {
+        match info.recv_timeout(ENDE_FRIST) {
+            Ok(zeile) if zeile.contains("child-pid") => {
+                return zeile
+                    .rsplit(':')
+                    .next()
+                    .and_then(|z| z.trim().trim_end_matches(',').parse::<u32>().ok())
+                    .expect("the PID of the inner bwrap");
+            }
+            Ok(_) => {}
+            Err(e) => panic!("no info line of bwrap within {ENDE_FRIST:?}: {e:?}"),
+        }
+    }
+}
+
+/// Waits until the program says `lebt`, then until PID 1 inside (`innen`) sleeps in `do_wait`. Only then is the session
+/// bound to its starter: `bwrap` 0.12.0 sets the death signal of PID 1 in `do_init`, right before that wait, and only
+/// after it forked the program and closed its extra descriptors. So `lebt` alone proves nothing: a starter killed
+/// between `lebt` and that signal left PID 1 and the program running for good (measured on the Linux build host: 33 of 33
+/// runs with 20000 open descriptors in the starter, which make PID 1 slow there; under load the same window opened by
+/// chance). The anchor of a session waits for the same state (see `profil.rs`, `ANKER_SKRIPT`).
+fn gestartet_und_gebunden(rx: &std::sync::mpsc::Receiver<String>, innen: u32) {
+    assert_eq!(
+        rx.recv_timeout(ENDE_FRIST).ok().as_deref(),
+        Some("lebt"),
+        "the enclosure did not start within {ENDE_FRIST:?}"
+    );
+    warten_bis(
+        "PID 1 of the enclosure did not reach its wait (do_wait), where its death signal is set",
+        || wchan(innen) == "do_wait",
+    );
+}
+
+/// The verdict after the end of the starter (`wer`), which must be over before (its exit handled by the kernel, so every
+/// death signal it causes is sent). [`Erwartung::Ende`]: the output closes within [`ENDE_FRIST`]; its expiry is a
+/// failure of its own. [`Erwartung::Antwort`]: the program answers the line of the test, a positive proof that it
+/// outlived its starter; an output that closes instead is the failure.
+fn nach_dem_ende(
+    wer: &str,
+    rx: &std::sync::mpsc::Receiver<String>,
+    mut ein: std::process::ChildStdin,
+    erwartung: Erwartung,
+) -> Urteil {
+    let frist = ENDE_FRIST.as_secs();
+    match erwartung {
+        Erwartung::Ende => {
+            let urteil = match rx.recv_timeout(ENDE_FRIST) {
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Ok(()),
+                Ok(zeile) => Err(format!("unexpected line {zeile:?} after the end of {wer}")),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(format!(
+                    "no end of the harness within {frist} s after the end of {wer}; the machine is too slow or \
+                     the binding is broken"
+                )),
+            };
+            // a program still running reads the end of its input, answers and ends: no process is left over
+            drop(ein);
+            urteil
+        }
+        Erwartung::Antwort => {
+            let geschrieben = std::io::Write::write_all(&mut ein, b"weiter\n");
+            drop(ein);
+            match (geschrieben, rx.recv_timeout(ENDE_FRIST)) {
+                (Ok(()), Ok(zeile)) if zeile == "ende" => Ok(()),
+                (_, Ok(zeile)) => Err(format!("unexpected line {zeile:?} after the end of {wer}")),
+                (_, Err(std::sync::mpsc::RecvTimeoutError::Disconnected)) | (Err(_), _) => Err(
+                    format!("the harness ended with {wer}: its output closed without an answer"),
+                ),
+                (_, Err(std::sync::mpsc::RecvTimeoutError::Timeout)) => Err(format!(
+                    "no answer of the harness within {frist} s after the end of {wer}, and its output did not close"
+                )),
+            }
+        }
+    }
+}
+
+/// Starts `bwrap` below a shell, kills the shell with `SIGKILL` once the session is bound
+/// ([`gestartet_und_gebunden`]), and judges the session after the end of the shell ([`nach_dem_ende`]). No step waits
+/// for a fixed time: every wait is for a state, bounded by [`ENDE_FRIST`].
+fn nach_dem_starter(args: &[String], erwartung: Erwartung) -> Urteil {
     // the shell keeps its standard input for bwrap (without it, sh gives a job in the background /dev/null)
     let mut shell = std::process::Command::new("/bin/sh")
         .args([
             "-c",
-            "exec 3<&0; /usr/bin/bwrap \"$@\" <&3 3<&- & wait",
+            "exec 3<&0; /usr/bin/bwrap --info-fd 2 \"$@\" <&3 3<&- & wait",
             "sh",
         ])
         .args(wartendes_programm(args))
         .env_clear()
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
         .spawn()
         .expect("shell starts");
     let ein = shell.stdin.take().expect("stdin");
     let rx = zeilen(shell.stdout.take().expect("stdout"));
-    assert_eq!(
-        rx.recv().ok().as_deref(),
-        Some("lebt"),
-        "the enclosure did not start"
-    );
+    let info = zeilen(shell.stderr.take().expect("stderr"));
+    gestartet_und_gebunden(&rx, innen_pid(&info));
     shell.kill().expect("kill the shell");
+    // waited for: the exit of the shell is over, the death signal of the outer bwrap is sent
     let _ = shell.wait();
-    beendet(&rx, ein)
+    nach_dem_ende("its starter", &rx, ein, erwartung)
 }
 
-/// Starts `bwrap` from a thread, lets that thread end only after the program in the enclosure said `lebt`, and says
-/// whether the program was ended with the thread ([`beendet`]). The kernel ties the death signal to the thread that
+/// Starts `bwrap` from a thread, lets that thread end once the session is bound ([`gestartet_und_gebunden`]), and judges
+/// the session after the end of the thread ([`nach_dem_ende`]). The kernel ties the death signal to the thread that
 /// forked the child, so with `--die-with-parent` the end of that thread ends the session. The thread ends after the
-/// set-up on purpose: a thread that ended before `bwrap` set its signal would leave nothing to measure (that was the
-/// old form of this case, and under load the race turned around).
-fn endet_mit_dem_startfaden(args: &[String]) -> bool {
-    let alle = wartendes_programm(args);
-    let (mut kind, ein, rx) = std::thread::spawn(move || {
+/// set-up on purpose: a thread that ended before `bwrap` set its signal would leave nothing to measure.
+fn nach_dem_startfaden(args: &[String], erwartung: Erwartung) -> Urteil {
+    let mut alle = vec!["--info-fd".to_owned(), "2".to_owned()];
+    alle.extend(wartendes_programm(args));
+    let (mut kind, ein, rx, _info, faden) = std::thread::spawn(move || {
         let mut kind = std::process::Command::new("/usr/bin/bwrap")
             .args(alle)
             .env_clear()
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
             .spawn()
             .expect("bwrap starts");
         let ein = kind.stdin.take().expect("stdin");
         let rx = zeilen(kind.stdout.take().expect("stdout"));
-        assert_eq!(
-            rx.recv().ok().as_deref(),
-            Some("lebt"),
-            "the enclosure did not start"
-        );
-        (kind, ein, rx)
+        let info = zeilen(kind.stderr.take().expect("stderr"));
+        gestartet_und_gebunden(&rx, innen_pid(&info));
+        // the task of this thread (`<pid>/task/<tid>`), to see below that its exit is over
+        let faden = fs::read_link("/proc/thread-self").expect("/proc/thread-self");
+        (kind, ein, rx, info, faden)
     })
     .join()
     .expect("the starting thread");
-    let ende = beendet(&rx, ein);
+    // `join` returns once the thread cleared its ID, which comes before the kernel hands its children on (and sends
+    // the death signal); the task folder goes away only after that
+    let faden = std::path::Path::new("/proc").join(faden);
+    warten_bis("the starting thread did not end", || !faden.exists());
+    let urteil = nach_dem_ende("the thread that started it", &rx, ein, erwartung);
     let _ = kind.wait();
-    ende
+    urteil
 }
 
 #[test]
 fn elternbindung_the_session_ends_with_its_starter_and_with_its_starting_thread() {
     let welt = Welt::neu();
     let args = welt.profil().argumente();
-    // the starter dies with SIGKILL after the set-up: the session ends with it ...
-    assert!(
-        endet_mit_dem_starter(&args),
-        "the harness outlived its starter"
-    );
-    // ... and the counter probe: without --die-with-parent it stays behind as an orphan
+    // the starter dies with SIGKILL once the session is bound: the session ends with it ...
+    assert_eq!(nach_dem_starter(&args, Erwartung::Ende), Ok(()));
+    // ... and the counter probe: without --die-with-parent it stays behind as an orphan and still answers
     let mutant = ohne(&args, "--die-with-parent");
-    assert!(
-        !endet_mit_dem_starter(&mutant),
+    assert_eq!(
+        nach_dem_starter(&mutant, Erwartung::Antwort),
+        Ok(()),
         "without --die-with-parent the harness should outlive its starter"
     );
     // the rule a starter must follow: the thread that forks bwrap lives until the end (werkbank-lauf forks it from its
     // main thread), because the session ends with that thread ...
-    assert!(
-        endet_mit_dem_startfaden(&args),
-        "the harness outlived the thread that started it"
-    );
+    assert_eq!(nach_dem_startfaden(&args, Erwartung::Ende), Ok(()));
     // ... and the counter probe: without --die-with-parent the end of the thread does not end it
-    assert!(
-        !endet_mit_dem_startfaden(&mutant),
+    assert_eq!(
+        nach_dem_startfaden(&mutant, Erwartung::Antwort),
+        Ok(()),
         "without --die-with-parent the harness should outlive the thread that started it"
     );
 }
@@ -1220,9 +1287,10 @@ fn aufbaufenster_a_starter_dead_before_the_release_leaves_no_program_but_a_waiti
     );
 }
 
-/// Starts a session below a shell that holds the lifeline, kills the shell once the program said `lebt`, and says
-/// whether the program was ended with it ([`beendet`]).
-fn sitzung_endet_mit_dem_starter(welt: &Welt, args: &[String]) -> bool {
+/// Starts a session below a shell that holds the lifeline, kills the shell once the program said `lebt`, and judges
+/// whether the program was ended with it ([`nach_dem_ende`]). Here `lebt` is enough: the anchor starts the program only
+/// once PID 1 sleeps in `do_wait`, so the session is bound when the program speaks.
+fn sitzung_endet_mit_dem_starter(welt: &Welt, args: &[String]) -> Urteil {
     let leine = gemeinsam::leine(&welt.wurzel);
     let mut shell = std::process::Command::new("/bin/sh")
         .args([
@@ -1247,7 +1315,7 @@ fn sitzung_endet_mit_dem_starter(welt: &Welt, args: &[String]) -> bool {
     );
     shell.kill().expect("kill the shell");
     let _ = shell.wait();
-    beendet(&rx, ein)
+    nach_dem_ende("its starter", &rx, ein, Erwartung::Ende)
 }
 
 #[test]
@@ -1267,8 +1335,9 @@ fn aufbaufenster_a_session_never_starts_when_its_starter_dies_during_the_set_up(
         "without the anchor the window should let the program run"
     );
     // a living starter: the session starts, and it ends with its starter after the set-up
-    assert!(
+    assert_eq!(
         sitzung_endet_mit_dem_starter(&welt, &sitzung_wartend(&profil)),
+        Ok(()),
         "the session outlived its starter"
     );
 }

@@ -3988,9 +3988,9 @@ programm lib/bun/bun.exe fremd:bun:1.4.4:cb1d8e6564e655e49d30cead359750a1cbbd12f
     def tearDown(self):
         shutil.rmtree(self.wurzel, ignore_errors=True)
 
-    def lauf(self, *argumente, leser=None):
+    def lauf(self, *argumente, leser=None, env=None):
         return subprocess.run([sys.executable, "-I", leser or os.path.join(self.rust, "paket", "kreuzbau-crates.py"), *argumente],
-                              capture_output=True, text=True, check=False)
+                              capture_output=True, text=True, check=False, env=env)
 
     def rot(self, ergebnis, teil=None):
         self.assertNotEqual(ergebnis.returncode, 0)
@@ -4005,6 +4005,35 @@ programm lib/bun/bun.exe fremd:bun:1.4.4:cb1d8e6564e655e49d30cead359750a1cbbd12f
         # not u (Unix only), not z (nobody needs it)
         self.assertEqual(ergebnis.stdout, "a\nb\nc\ne\nf\nw\n")
         self.assertEqual(ergebnis.stderr, "")
+
+    def test_the_reader_asks_cargo_for_the_target_msvc(self):
+        # contract paket, "Der Leser": the target of windows-x64 is x86_64-pc-windows-msvc (the binding gate). A stand-in cargo
+        # records its arguments and fails, so the reader ends with 70 and the recorded call shows the filter.
+        attrappe = os.path.join(self.wurzel, "attrappe")
+        os.makedirs(attrappe)
+        aufruf = os.path.join(self.wurzel, "aufruf.txt")
+        cargo = os.path.join(attrappe, "cargo")
+        with open(cargo, "w", encoding="utf-8") as f:
+            f.write(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{aufruf}"\nexit 1\n')
+        os.chmod(cargo, 0o755)
+        ergebnis = self.lauf("windows-x64", env={"PATH": attrappe + os.pathsep + "/usr/bin:/bin"})
+        self.rot(ergebnis, "cargo metadata scheitert")
+        self.assertEqual(ergebnis.returncode, 70)
+        argumente = lesen(aufruf).split("\n")[:-1]
+        self.assertEqual(argumente, ["metadata", "--format-version", "1", "--offline", "--locked",
+                                     "--filter-platform", "x86_64-pc-windows-msvc"])
+
+    def test_a_dependency_only_for_msvc_counts_and_one_only_for_gnu_does_not(self):
+        # with the real cargo: e needs z only under target_env msvc and c only under target_env gnu
+        self.schreiben(os.path.join("crates", "e", "Cargo.toml"), self.crate(
+            "e", '[build-dependencies]\nf = { path = "../f" }\n'
+                 "[target.'cfg(target_env = \"msvc\")'.dependencies]\nz = { path = \"../z\" }\n"
+                 "[target.'cfg(target_env = \"gnu\")'.dependencies]\nc = { path = \"../c\" }\n", "e-prog"))
+        lock = subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=self.rust, capture_output=True, check=False)
+        self.assertEqual(lock.returncode, 0, lock.stderr.decode())
+        self.schreiben("paket/windows-x64/lieferumfang.txt", "programm bin/e.exe bin:e:e-prog\n")
+        ergebnis = self.lauf("windows-x64")
+        self.assertEqual((ergebnis.returncode, ergebnis.stdout, ergebnis.stderr), (0, "e\nf\nz\n", ""))
 
     def test_a_source_that_is_not_bin_adds_no_crate(self):
         self.schreiben("paket/windows-x64/lieferumfang.txt", "programm bin/e.exe bin:e:e-prog\ndaten lizenzen/sbom.cdx.json erzeugt:sbom\n")
