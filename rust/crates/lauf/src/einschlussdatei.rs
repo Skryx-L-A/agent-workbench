@@ -13,7 +13,8 @@
 use std::io::Read;
 
 use einschluss::konfig_windows::{
-    self, DateisystemFehler, Einschlussdatei, GROESSE_MAX, Geoeffnet, KonfigFehler, Ordner, Wurzeln,
+    self, DateisystemFehler, Einschlussdatei, GROESSE_MAX, Geoeffnet, KonfigFehler, Ordner,
+    Schutzordner, Wurzeln,
 };
 
 use crate::fehler::Fehler;
@@ -49,6 +50,9 @@ pub enum Grund {
     Konfig(KonfigFehler),
     /// A protected folder of stage 11 could not be named.
     Wurzeln,
+    /// A protected folder of stage 11 could not be opened, or its final path could not be read or has not the form of a local
+    /// Windows path (fail closed).
+    Endpfad,
     /// Stages 10 to 13, or a call of the system there.
     Dateisystem(DateisystemFehler),
 }
@@ -66,7 +70,7 @@ impl Grund {
         match self {
             Self::Konfig(f) => Some(f.code()),
             Self::Dateisystem(f) => f.code(),
-            Self::Ort | Self::Oeffnen | Self::Lesen | Self::Wurzeln => None,
+            Self::Ort | Self::Oeffnen | Self::Lesen | Self::Wurzeln | Self::Endpfad => None,
         }
     }
 }
@@ -89,6 +93,33 @@ pub trait EinschlussSystem: Ordner {
     /// # Errors
     /// [`Grund::Wurzeln`] when one of them cannot be named.
     fn wurzeln(&self) -> Result<Wurzeln, Grund>;
+
+    /// Stage 11, the second form: opens the protected folder `pfad` (`winsys::ordner_oeffnen`, links followed) and gives the
+    /// final path of the handle as `winsys::kanonisch` reads it, with the prefix `\\?\`. The handle is closed again. `None` when
+    /// the folder cannot be opened or the path cannot be read.
+    fn schutz_endpfad(&self, pfad: &str) -> Option<String>;
+}
+
+/// Both forms of the protected folders of stage 11: the paths of [`EinschlussSystem::wurzeln`] and the final path of each
+/// ([`EinschlussSystem::schutz_endpfad`] without `\\?\`), in the order profile, Windows, `Program Files`.
+///
+/// # Errors
+/// [`Grund::Wurzeln`] when a folder cannot be named; [`Grund::Endpfad`] when one cannot be opened, its final path cannot be
+/// read, or that path has not the form of a local Windows path (a share or a volume without a drive letter): fail closed.
+pub fn schutzordner<S: EinschlussSystem>(sys: &S) -> Result<Schutzordner, Grund> {
+    let namen = sys.wurzeln()?;
+    let endpfad = |pfad: &str| -> Result<String, Grund> {
+        let roh = sys.schutz_endpfad(pfad).ok_or(Grund::Endpfad)?;
+        crate::ordnerschritte::ohne_vorsatz(&roh)
+            .map(str::to_owned)
+            .ok_or(Grund::Endpfad)
+    };
+    let endpfade = Wurzeln {
+        profilordner: endpfad(&namen.profilordner)?,
+        windows_ordner: endpfad(&namen.windows_ordner)?,
+        programme_ordner: endpfad(&namen.programme_ordner)?,
+    };
+    Ok(Schutzordner { namen, endpfade })
 }
 
 /// The enclosure file after step 6a, with its folders held open.
@@ -101,7 +132,7 @@ pub struct Einschluss<G> {
 }
 
 /// Step 6a: opens and reads the enclosure file (at most [`LESEN_MAX`] bytes), checks stages 1 to 9, names the protected folders
-/// and checks stages 10 to 13. The first fault ends the step.
+/// and reads their final paths ([`schutzordner`]), and checks stages 10 to 13. The first fault ends the step.
 ///
 /// # Errors
 /// The [`Grund`] of the first fault.
@@ -113,8 +144,8 @@ pub fn pruefen<S: EinschlussSystem>(sys: &S) -> Result<Einschluss<S::Griff>, Gru
         .read_to_end(&mut bytes)
         .map_err(|_| Grund::Lesen)?;
     let datei = konfig_windows::lesen(&bytes).map_err(Grund::Konfig)?;
-    let wurzeln = sys.wurzeln()?;
+    let schutz = schutzordner(sys)?;
     let ordner =
-        konfig_windows::dateisystem_pruefen(&datei, &wurzeln, sys).map_err(Grund::Dateisystem)?;
+        konfig_windows::dateisystem_pruefen(&datei, &schutz, sys).map_err(Grund::Dateisystem)?;
     Ok(Einschluss { datei, ordner })
 }

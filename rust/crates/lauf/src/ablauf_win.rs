@@ -1,6 +1,6 @@
 //! "Lauf starten" under Windows (contract 1, "Plattformen in Fassung 1"; contract windows-einschluss, "Ablauf in „Lauf
 //! starten“ unter Windows"): step 0, step 1 with the report to the core service, step 2 with the start file, step 3 with the
-//! own configuration and the settings file, steps 4 to 4b with the checks of [`crate::route_pruefung`] (the default of the firm
+//! folder of the person (held open through step 6a, [`Personenordner`]), the own configuration and the settings file, steps 4 to 4b with the checks of [`crate::route_pruefung`] (the default of the firm
 //! from [`vorgabe_lesen`], the list of a worker from [`WinSystem::modellliste`]), steps 5 to 6b with the chain
 //! [`schritte_5_bis_6b`] (the working folder and its mark, the enclosure file, the working folder against the project roots and
 //! the data folders), then the end at the first step whose Windows form is missing ([`crate::plattform::luecke`], step 6c).
@@ -74,6 +74,8 @@ pub trait WinSystem:
     type Klient: Meldeweg;
     /// The open start file.
     type Datei: Read;
+    /// The open folder of the person of step 3 ([`WinSystem::lauf_ordner_oeffnen`]), held up to the end of step 6a.
+    type LaufOrdner;
 
     /// Connects to the socket of the service at `pfad` (`winsys::UnixKlient::verbinden`, which checks the parent folder of the
     /// socket first). `None` for every refusal.
@@ -100,6 +102,16 @@ pub trait WinSystem:
     /// # Errors
     /// The refusal as [`Oeffnen`]; a `leser` without the form of a SID is [`Oeffnen::Os`].
     fn verwaltet_oeffnen(&self, pfad: &Path, leser: &str) -> Result<Self::Datei, Oeffnen>;
+
+    /// Step 3: opens the folder of the person `pfad` (`%ProgramData%\agent-workbench\lauf\<SID>`) as a folder that the
+    /// administrators keep and `leser` only reads (`winsys::verwaltet_oeffnen` with `Art::Ordner`): no redirection, owner the
+    /// administrators or `SYSTEM`, a protected list that gives `leser` no right to write, delete or change the list (a folder
+    /// may give `FILE_ADD_SUBDIRECTORY`). The handle shares no deletion, so while it is held nobody renames or deletes the
+    /// folder, and the person cannot replace a file in it between the check and the reading.
+    ///
+    /// # Errors
+    /// The refusal as [`Oeffnen`]; a `leser` without the form of a SID is [`Oeffnen::Os`].
+    fn lauf_ordner_oeffnen(&self, pfad: &Path, leser: &str) -> Result<Self::LaufOrdner, Oeffnen>;
 
     /// Step 3: opens the settings file for reading, as under Unix without a check of owner or list (`ablauf.rs`,
     /// `einstellungen_lesen`). `None` for every error.
@@ -160,36 +172,38 @@ where
 fn pruefen<S: WinSystem>(sys: &S, startdatei: &Path, worker: bool) -> Fehler {
     match bis_6b(sys, startdatei, worker) {
         Err(f) => f,
-        Ok(bis) => {
+        Ok((personenordner, bis)) => {
             // step 6c lacks its Windows form. Fail closed: a Windows form that is there one day changes `luecke`, never this
-            // fallback. The handles of steps 5 to 6b stay open up to here.
+            // fallback. The handles of steps 5 to 6b and the folder of the person of step 3 stay open up to here.
             let f = luecke(System::Windows).unwrap_or(Fehler::Intern);
             drop(bis);
+            drop(personenordner);
             f
         }
     }
 }
 
-/// Steps 2 to 6b in order: the start file, the own configuration and the settings file, steps 4 to 4b, then the chain
-/// [`schritte_5_bis_6b`] with the input of step 5 from the checked start.
-fn bis_6b<S: WinSystem>(
-    sys: &S,
-    startdatei: &Path,
-    worker: bool,
-) -> Result<
+/// What steps 2 to 6b leave: the folder of the person of step 3, held open, and the answer of steps 5 to 6b.
+type BisSechsB<S> = (
+    Personenordner<<S as WinSystem>::LaufOrdner>,
     Bis6b<
         <S as crate::ordnerschritte::OrdnerSystem>::Griff,
         <S as einschluss::konfig_windows::Ordner>::Griff,
     >,
-    Fehler,
-> {
+);
+
+/// Steps 2 to 6b in order: the start file, the folder of the person, the own configuration and the settings file, steps 4 to
+/// 4b, then the chain [`schritte_5_bis_6b`] with the input of step 5 from the checked start. The folder of the person stays
+/// open through step 6a, which reads `einschluss.json` from it.
+fn bis_6b<S: WinSystem>(sys: &S, startdatei: &Path, worker: bool) -> Result<BisSechsB<S>, Fehler> {
     use start::Startform;
     // step 2
     let text = startdatei_lesen(sys, startdatei)?;
-    // step 3: first the own configuration, then the settings file, whose path stands in it
-    let (ort, konfig, einst) = konfig_und_einstellungen(sys)?;
+    // step 3: first the folder of the person and the own configuration, then the settings file, whose path stands in it
+    let (personenordner, konfig, einst) = konfig_und_einstellungen(sys)?;
+    let ort = &personenordner.ort;
     // steps 4, the lock of auto, 4a and 4b
-    let geprueft = route_pruefen(sys, &text, &ort, &konfig, &einst, worker)?;
+    let geprueft = route_pruefen(sys, &text, ort, &konfig, &einst, worker)?;
     let start = &geprueft.start;
     let route = einst.route(start.route()).ok_or(Fehler::Intern)?;
     // the folder of step 5c: the parent folder of the start file, without `canonicalize`, since the path has the form of
@@ -197,7 +211,7 @@ fn bis_6b<S: WinSystem>(
     let startordner = startordner(startdatei).ok_or(Fehler::StartordnerBelegt)?;
     let startordner = startordner.as_path();
     // steps 5 to 6b
-    schritte_5_bis_6b(
+    let bis = schritte_5_bis_6b(
         sys,
         &crate::ordnerschritte::Eingabe {
             arbeitsordner: start.arbeitsordner(),
@@ -210,7 +224,8 @@ fn bis_6b<S: WinSystem>(
             fortsetzung: start.fortsetzung_von().is_some(),
         },
         crate::marke_win::SPERR_FRIST,
-    )
+    )?;
+    Ok((personenordner, bis))
 }
 
 /// The folder of step 5c: the parent folder of the start file `startdatei` by the path rule of Windows, cut at the last `\`
@@ -320,24 +335,57 @@ pub fn einstellungen_lesen<S: WinSystem>(
     crate::konfig_form::einstellungen_aus(datei)
 }
 
-/// Step 3 as a whole: the place, the own configuration and the settings file.
+/// The folder of the person after step 3 (decision of the orchestrator, 01.12.2026): its place and its open handle from
+/// [`WinSystem::lauf_ordner_oeffnen`]. The order keeps this value next to the answer of steps 5 to 6b until the end of the
+/// checks, so the handle is held while `lauf.json` (step 3), `vorgabe.json` (step 4a) and `einschluss.json` (step 6a) are
+/// opened and read, and nobody renames or replaces the folder in between.
+#[derive(Debug)]
+pub struct Personenordner<L> {
+    /// The place: the folder and the own SID.
+    pub ort: Ort,
+    /// The open folder, held as long as this value lives.
+    pub griff: L,
+}
+
+/// Step 3, the folder of the person: opens it once with [`WinSystem::lauf_ordner_oeffnen`] and the own SID as the reader,
+/// before any file in it is read.
 ///
 /// # Errors
-/// As [`konfig_lesen`] and [`einstellungen_lesen`]; without a place `lauf.konfig_fehlt`.
+/// As for `lauf.json`: `lauf.konfig_fehlt` (78) when the folder or a folder above it is missing; `lauf.konfig_kaputt` (78) for
+/// every other refusal (an owner who is not the administrators or `SYSTEM`, a right of the person to write or delete, an
+/// unknown entry of the list, a junction or link, no folder, an error of the system).
+pub fn personenordner_oeffnen<S: WinSystem>(
+    sys: &S,
+    ort: Ort,
+) -> Result<Personenordner<S::LaufOrdner>, Fehler> {
+    let griff = sys
+        .lauf_ordner_oeffnen(Path::new(&ort.ordner), &ort.sid)
+        .map_err(|e| match e {
+            Oeffnen::Fehlt => Fehler::KonfigFehlt,
+            _ => Fehler::KonfigKaputt,
+        })?;
+    Ok(Personenordner { ort, griff })
+}
+
+/// Step 3 as a whole: the place, the folder of the person held open, the own configuration and the settings file.
+///
+/// # Errors
+/// As [`personenordner_oeffnen`], [`konfig_lesen`] and [`einstellungen_lesen`]; without a place `lauf.konfig_fehlt`.
 pub fn konfig_und_einstellungen<S: WinSystem>(
     sys: &S,
 ) -> Result<
     (
-        Ort,
+        Personenordner<S::LaufOrdner>,
         crate::konfig_form::Konfig,
         einstellungen::Einstellungen,
     ),
     Fehler,
 > {
     let ort = ort(sys).ok_or(Fehler::KonfigFehlt)?;
-    let konfig = konfig_lesen(sys, &ort)?;
+    let ordner = personenordner_oeffnen(sys, ort)?;
+    let konfig = konfig_lesen(sys, &ordner.ort)?;
     let einst = einstellungen_lesen(sys, &konfig.einstellungen)?;
-    Ok((ort, konfig, einst))
+    Ok((ordner, konfig, einst))
 }
 
 /// The default of the firm under Windows for step 4a: `vorgabe.json` in the folder of [`ort`], kept by the administrators and

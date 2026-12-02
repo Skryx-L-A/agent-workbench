@@ -29,6 +29,7 @@ pub struct Echt;
 impl WinSystem for Echt {
     type Klient = Klient;
     type Datei = std::fs::File;
+    type LaufOrdner = std::fs::File;
 
     fn verbinden(&self, pfad: &Path) -> Option<Klient> {
         meldung_verbinden(pfad)
@@ -48,6 +49,10 @@ impl WinSystem for Echt {
 
     fn verwaltet_oeffnen(&self, pfad: &Path, leser: &str) -> Result<std::fs::File, Oeffnen> {
         verwaltet_oeffnen(pfad, leser)
+    }
+
+    fn lauf_ordner_oeffnen(&self, pfad: &Path, leser: &str) -> Result<std::fs::File, Oeffnen> {
+        lauf_ordner_oeffnen(pfad, leser)
     }
 
     fn einstellungen_oeffnen(&self, pfad: &Path) -> Option<std::fs::File> {
@@ -127,6 +132,13 @@ fn eigene_sid() -> Option<String> {
 fn verwaltet_oeffnen(pfad: &Path, leser: &str) -> Result<std::fs::File, Oeffnen> {
     let leser = winsys::Sid::aus_text(leser).map_err(|_| Oeffnen::Os)?;
     winsys::verwaltet_oeffnen(pfad, winsys::Art::Datei, &leser).map_err(oeffnen_von)
+}
+
+/// Step 3: the folder of the person `lauf\<SID>`, kept by the administrators, the person `leser` only reads
+/// (`winsys::verwaltet_oeffnen` with `Art::Ordner`). The handle shares no deletion; the order holds it through step 6a.
+fn lauf_ordner_oeffnen(pfad: &Path, leser: &str) -> Result<std::fs::File, Oeffnen> {
+    let leser = winsys::Sid::aus_text(leser).map_err(|_| Oeffnen::Os)?;
+    winsys::verwaltet_oeffnen(pfad, winsys::Art::Ordner, &leser).map_err(oeffnen_von)
 }
 
 /// Step 3: the settings file, opened like under Unix (`ablauf.rs`, `einstellungen_lesen`).
@@ -282,6 +294,17 @@ impl crate::einschlussdatei::EinschlussSystem for Echt {
     ) -> Result<einschluss::konfig_windows::Wurzeln, crate::einschlussdatei::Grund> {
         geschuetzte_wurzeln()
     }
+
+    fn schutz_endpfad(&self, pfad: &str) -> Option<String> {
+        geschuetzt_endpfad(pfad)
+    }
+}
+
+/// Stage 11, the second form: the final path of the protected folder `pfad` from its open handle (`winsys::ordner_oeffnen`,
+/// then `winsys::kanonisch`). The handle is closed when the function returns.
+fn geschuetzt_endpfad(pfad: &str) -> Option<String> {
+    let griff = winsys::ordner_oeffnen(Path::new(pfad)).ok()?;
+    winsys::kanonisch(&griff).ok()
 }
 
 /// Stages 12 and 13 for an error of `winsys`: a missing entry or one that is no folder is stage 12, a redirection stage 13,

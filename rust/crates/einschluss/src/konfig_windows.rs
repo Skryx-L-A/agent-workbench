@@ -3,7 +3,7 @@
 //!
 //! The reader is pure: bytes in, the checked form or exactly one code out, the code of the first violated stage in the
 //! order of the contract. It does not touch the file system and is built and tested on every host, as the cases of the
-//! contract are. Stages 10 and 11 are pure as well, with the protected folders of the system as input ([`Wurzeln`]).
+//! contract are. Stages 10 and 11 are pure as well, with the protected folders of the system as input, each in two forms ([`Schutzordner`]).
 //! Stages 12 and 13 need the file system: [`dateisystem_pruefen`] runs them against the trait [`Ordner`], whose Windows
 //! form lives in the crate `lauf` and calls `winsys`; this crate makes no call of the system.
 
@@ -197,7 +197,7 @@ pub enum DateisystemFehler {
     /// Stage 10: a program folder is equal to a project root, lies above it or below it.
     Ueberlappt,
     /// Stage 11: a path is equal to the profile folder of the person, the Windows folder or `Program Files`, or lies above
-    /// one of them.
+    /// one of them, in the form the system names or in the final path of the folder.
     Geschuetzt,
     /// Stage 12: a path is no folder that exists.
     Fehlt,
@@ -256,6 +256,30 @@ pub struct Wurzeln {
     pub programme_ordner: String,
 }
 
+impl Wurzeln {
+    /// The three folders in the order of the fields.
+    #[must_use]
+    pub fn alle(&self) -> [&str; 3] {
+        [
+            &self.profilordner,
+            &self.windows_ordner,
+            &self.programme_ordner,
+        ]
+    }
+}
+
+/// The protected folders of stage 11 in two forms each: the path the system names, and the final path of the open folder
+/// (under Windows `winsys::kanonisch` without the prefix `\\?\`). A path equal to either form or above it is refused, so a
+/// redirected profile is protected at its real place as well; the second form only refuses more (decision of the
+/// orchestrator, 01.12.2026).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Schutzordner {
+    /// The paths as the system names them.
+    pub namen: Wurzeln,
+    /// The final paths of the same folders from their open handles.
+    pub endpfade: Wurzeln,
+}
+
 /// Why a folder of stage 12 or 13 failed (the answer of an [`Ordner`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OrdnerFehler {
@@ -296,15 +320,15 @@ pub struct Geoeffnet<G> {
     pub programmordner: Vec<G>,
 }
 
-/// Stages 10 and 11, pure: the paths of `datei` against each other and against `wurzeln`. Each refusal compares with
-/// `winpfad::pfad_gleich`, which counts more pairs as equal than the system does and so refuses more; it never decides an
-/// acceptance (decision of the orchestrator, 01.12.2026).
+/// Stages 10 and 11, pure: the paths of `datei` against each other and against both forms of the protected folders
+/// `schutz`. Each refusal compares with `winpfad::pfad_gleich`, which counts more pairs as equal than the system does and so
+/// refuses more; it never decides an acceptance (decision of the orchestrator, 01.12.2026).
 ///
 /// # Errors
 /// [`DateisystemFehler::Ueberlappt`] (stage 10) before [`DateisystemFehler::Geschuetzt`] (stage 11).
 pub fn wurzeln_pruefen(
     datei: &Einschlussdatei,
-    wurzeln: &Wurzeln,
+    schutz: &Schutzordner,
 ) -> Result<(), DateisystemFehler> {
     let ueberlappt = datei.programmordner.iter().any(|p| {
         datei
@@ -315,16 +339,18 @@ pub fn wurzeln_pruefen(
     if ueberlappt {
         return Err(DateisystemFehler::Ueberlappt);
     }
-    let geschuetzt = [
-        &wurzeln.profilordner,
-        &wurzeln.windows_ordner,
-        &wurzeln.programme_ordner,
-    ];
+    let namen = schutz.namen.alle();
+    let endpfade = schutz.endpfade.alle();
     let schuetzt = datei
         .projektwurzeln
         .iter()
         .chain(&datei.programmordner)
-        .any(|p| geschuetzt.iter().any(|g| gleich(p, g) || liegt_unter(g, p)));
+        .any(|p| {
+            namen
+                .iter()
+                .chain(&endpfade)
+                .any(|g| gleich(p, g) || liegt_unter(g, p))
+        });
     if schuetzt {
         return Err(DateisystemFehler::Geschuetzt);
     }
@@ -361,10 +387,10 @@ pub fn liegt_unter(pfad: &str, oben: &str) -> bool {
 /// The [`DateisystemFehler`] of the first violated stage; [`DateisystemFehler::System`] for another failure of `ordner`.
 pub fn dateisystem_pruefen<O: Ordner>(
     datei: &Einschlussdatei,
-    wurzeln: &Wurzeln,
+    schutz: &Schutzordner,
     ordner: &O,
 ) -> Result<Geoeffnet<O::Griff>, DateisystemFehler> {
-    wurzeln_pruefen(datei, wurzeln)?;
+    wurzeln_pruefen(datei, schutz)?;
     let oeffnen = |liste: &[String]| -> Result<Vec<O::Griff>, DateisystemFehler> {
         liste
             .iter()

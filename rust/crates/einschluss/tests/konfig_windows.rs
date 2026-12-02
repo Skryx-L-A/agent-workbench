@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 
 use einschluss::konfig_windows::{
     DateisystemFehler, Einschlussdatei, FASSUNG, GROESSE_MAX, KonfigFehler, LISTE_MAX, Ordner,
-    OrdnerFehler, Shell, Wurzeln, dateisystem_pruefen, lesen, liegt_unter, wurzeln_pruefen,
+    OrdnerFehler, Schutzordner, Shell, Wurzeln, dateisystem_pruefen, lesen, liegt_unter,
+    wurzeln_pruefen,
 };
 use einstellungen::json::{self, Wert, feld};
 
@@ -70,14 +71,37 @@ const STUFEN_REIN: [&str; 2] = ["einschluss.pfad_ueberlappt", "einschluss.pfad_g
 /// The stages 12 and 13 of the contract: they need the file system, so a case with one of these codes runs in the VM only.
 const STUFEN_VM: [&str; 2] = ["einschluss.pfad_fehlt", "einschluss.pfad_umgelenkt"];
 
-/// The protected folders of the cases: the person `beispiel` on drive `C:`.
-fn beispiel() -> Wurzeln {
+/// The protected folders of the cases as the system names them: the person `beispiel` on drive `C:`.
+fn namen() -> Wurzeln {
     Wurzeln {
         profilordner: r"C:\Users\beispiel".to_owned(),
         windows_ordner: r"C:\Windows".to_owned(),
         programme_ordner: r"C:\Program Files".to_owned(),
     }
 }
+
+/// The protected folders of the cases without a redirection: each final path is the named path.
+fn beispiel() -> Schutzordner {
+    Schutzordner {
+        namen: namen(),
+        endpfade: namen(),
+    }
+}
+
+/// The protected folders with the profile redirected to `D:\Profile\beispiel`: the system names `C:\Users\beispiel`, the
+/// final path of its open handle is the real place.
+fn umgelenkt() -> Schutzordner {
+    Schutzordner {
+        namen: namen(),
+        endpfade: Wurzeln {
+            profilordner: PROFIL_ECHT.to_owned(),
+            ..namen()
+        },
+    }
+}
+
+/// The real place of the redirected profile of [`umgelenkt`].
+const PROFIL_ECHT: &str = r"D:\Profile\beispiel";
 
 /// A stand-in file system for stages 12 and 13: the paths in `fehlt` are missing, those in `umgelenkt` are redirected, every
 /// other path is a folder without a redirection. It writes down every call in order.
@@ -396,11 +420,80 @@ fn stage_10_comes_before_stage_11() {
 #[test]
 fn a_protected_folder_with_a_backslash_at_its_end_counts_alike() {
     let mut w = beispiel();
-    w.profilordner = r"C:\Users\beispiel\".to_owned();
+    w.namen.profilordner = r"C:\Users\beispiel\".to_owned();
+    w.endpfade.profilordner = r"C:\Users\beispiel\".to_owned();
     let d = datei(&[r"C:\Users\beispiel"], &[PROGRAMM]);
     assert_eq!(wurzeln_pruefen(&d, &w), Err(DateisystemFehler::Geschuetzt));
     let d = datei(&[r"C:\Users"], &[PROGRAMM]);
     assert_eq!(wurzeln_pruefen(&d, &w), Err(DateisystemFehler::Geschuetzt));
+}
+
+/// Stage 11 with a redirected profile: a root equal to the final path of the profile, or above it, is refused, in any
+/// spelling; the named path still counts.
+#[test]
+fn stage_11_refuses_the_final_path_of_a_redirected_profile() {
+    for (pfad, wie, nur_endpfad) in [
+        (PROFIL_ECHT, "the final path", true),
+        (
+            r"d:\PROFILE\Beispiel",
+            "the final path in another spelling",
+            true,
+        ),
+        (r"D:\Profile", "above the final path", true),
+        (r"C:\Users\beispiel", "the named path", false),
+    ] {
+        let d = datei(&[pfad], &[PROGRAMM]);
+        assert_eq!(
+            wurzeln_pruefen(&d, &umgelenkt()),
+            Err(DateisystemFehler::Geschuetzt),
+            "{wie}: {pfad}"
+        );
+        if nur_endpfad {
+            // without the final path the same root would pass: the second form is what refuses it
+            assert_eq!(wurzeln_pruefen(&d, &beispiel()), Ok(()), "{wie}: {pfad}");
+        }
+    }
+    // a program folder at the final path is refused as well
+    let d = datei(&[WURZEL], &[PROFIL_ECHT]);
+    assert_eq!(
+        wurzeln_pruefen(&d, &umgelenkt()),
+        Err(DateisystemFehler::Geschuetzt)
+    );
+}
+
+/// The counter probe: a root below the final path of the profile, or beside it, passes.
+#[test]
+fn stage_11_passes_a_root_below_or_beside_the_final_path() {
+    for pfad in [
+        r"D:\Profile\beispiel\Projekte",
+        r"D:\Profile\beispiel2",
+        r"D:\Profile2",
+        r"E:\Profile\beispiel",
+    ] {
+        let d = datei(&[pfad], &[PROGRAMM]);
+        assert_eq!(wurzeln_pruefen(&d, &umgelenkt()), Ok(()), "{pfad}");
+    }
+}
+
+/// Every protected folder counts in its final form, not only the profile.
+#[test]
+fn stage_11_checks_the_final_path_of_every_protected_folder() {
+    for feld in 0..3 {
+        let mut w = beispiel();
+        let ziel = match feld {
+            0 => &mut w.endpfade.profilordner,
+            1 => &mut w.endpfade.windows_ordner,
+            _ => &mut w.endpfade.programme_ordner,
+        };
+        *ziel = r"E:\umgelenkt".to_owned();
+        let d = datei(&[r"E:\umgelenkt"], &[PROGRAMM]);
+        assert_eq!(
+            wurzeln_pruefen(&d, &w),
+            Err(DateisystemFehler::Geschuetzt),
+            "field {feld}"
+        );
+        assert_eq!(wurzeln_pruefen(&d, &beispiel()), Ok(()), "field {feld}");
+    }
 }
 
 #[test]

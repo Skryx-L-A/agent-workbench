@@ -81,7 +81,28 @@ struct Attrappe {
     einschluss: Option<Vec<u8>>,
     /// Step 6b: the data folders of the workbench.
     daten: Result<[String; 2], crate::datenordner::DatenordnerFehler>,
+    /// Step 3: what opening the folder of the person gives.
+    lauf_ordner: Result<(), Oeffnen>,
+    /// The life of the folder of the person: opened, each file read from it, closed (apart from [`Attrappe::spur`], so the
+    /// order of the other calls stays as it is).
+    halt: Spur,
+    /// Stage 11: the final path of a protected folder by its named path; a path missing here has itself as its final path,
+    /// `None`: the folder cannot be opened.
+    schutz: BTreeMap<String, Option<String>>,
 }
+
+/// The open folder of the person of the stand-in: it writes its close into [`Attrappe::halt`].
+#[derive(Debug)]
+struct Halt(Spur);
+
+impl Drop for Halt {
+    fn drop(&mut self) {
+        self.0.borrow_mut().push("ordner zu".to_owned());
+    }
+}
+
+/// The folder of the person of the test.
+const ORDNER: &str = r"C:\ProgramData\agent-workbench\lauf\S-1-5-21-11-22-33-1001";
 
 impl Attrappe {
     /// A listener, an own start file with `text`, and a valid world of step 3.
@@ -103,6 +124,20 @@ impl Attrappe {
             zustand: Zustand::neu(),
             einschluss: Some(einschluss_text(&[ARBEIT_WURZEL])),
             daten: Ok([DATEN_LOKAL.to_owned(), DATEN_PROGRAMM.to_owned()]),
+            lauf_ordner: Ok(()),
+            halt: Spur::default(),
+            schutz: BTreeMap::new(),
+        }
+    }
+
+    fn halt(&self) -> Vec<String> {
+        self.halt.borrow().clone()
+    }
+
+    /// Writes into [`Attrappe::halt`] that the file `pfad` is opened, when it lies in the folder of the person.
+    fn gelesen(&self, pfad: &str) {
+        if let Some(name) = pfad.strip_prefix(&format!("{ORDNER}\\")) {
+            self.halt.borrow_mut().push(format!("lesen {name}"));
         }
     }
 
@@ -114,6 +149,7 @@ impl Attrappe {
 impl WinSystem for Attrappe {
     type Klient = Klient;
     type Datei = Datei;
+    type LaufOrdner = Halt;
 
     fn verbinden(&self, pfad: &Path) -> Option<Klient> {
         self.spur
@@ -147,12 +183,20 @@ impl WinSystem for Attrappe {
         self.spur
             .borrow_mut()
             .push(format!("verwaltet {} {leser}", pfad.display()));
+        self.gelesen(&pfad.display().to_string());
         match self.verwaltet.get(&pfad.display().to_string()) {
             None => Err(Oeffnen::Fehlt),
             Some(Ok(Some(t))) => Ok(Datei::Text(Cursor::new(t.clone()))),
             Some(Ok(None)) => Ok(Datei::Kaputt),
             Some(Err(e)) => Err(*e),
         }
+    }
+
+    fn lauf_ordner_oeffnen(&self, pfad: &Path, leser: &str) -> Result<Halt, Oeffnen> {
+        self.halt
+            .borrow_mut()
+            .push(format!("ordner auf {} {leser}", pfad.display()));
+        self.lauf_ordner.map(|()| Halt(Rc::clone(&self.halt)))
     }
 
     fn einstellungen_oeffnen(&self, pfad: &Path) -> Option<Datei> {
@@ -1051,12 +1095,13 @@ fn step_4b_says_whether_the_model_thinks() {
             liste: Some(liste("pi", modelle)),
             ..Attrappe::neu(&pi())
         };
-        let (ort, konfig, einst) = super::konfig_und_einstellungen(&s).expect("step 3");
-        let g = super::route_pruefen(&s, &pi(), &ort, &konfig, &einst, true).expect("step 4b");
+        let (ordner, konfig, einst) = super::konfig_und_einstellungen(&s).expect("step 3");
+        let ort = &ordner.ort;
+        let g = super::route_pruefen(&s, &pi(), ort, &konfig, &einst, true).expect("step 4b");
         assert_eq!(g.denkt, denkt, "{modelle}");
         assert_eq!(g.start.arbeitsordner(), r"C:\heim\beispiel\arbeit");
         // without --worker there is no measurement and nothing thinks
-        let g = super::route_pruefen(&s, &pi(), &ort, &konfig, &einst, false).expect("step 4");
+        let g = super::route_pruefen(&s, &pi(), ort, &konfig, &einst, false).expect("step 4");
         assert!(!g.denkt);
     }
 }
@@ -1114,6 +1159,9 @@ mod schritt_6a {
         wurzeln: Result<Wurzeln, Grund>,
         fehlt: Vec<&'static str>,
         umgelenkt: Vec<&'static str>,
+        /// Stage 11: the final path with `\\?\` of a protected folder by its named path; a path missing here has itself,
+        /// `None`: the folder cannot be opened.
+        schutz: Vec<(&'static str, Option<&'static str>)>,
         spur: RefCell<Vec<String>>,
     }
 
@@ -1154,6 +1202,7 @@ mod schritt_6a {
                 wurzeln: Ok(beispiel()),
                 fehlt: Vec::new(),
                 umgelenkt: Vec::new(),
+                schutz: Vec::new(),
                 spur: RefCell::default(),
             }
         }
@@ -1202,6 +1251,22 @@ mod schritt_6a {
             self.spur.borrow_mut().push("wurzeln".to_owned());
             self.wurzeln.clone()
         }
+
+        fn schutz_endpfad(&self, pfad: &str) -> Option<String> {
+            self.spur.borrow_mut().push(format!("endpfad {pfad}"));
+            match self.schutz.iter().find(|(p, _)| *p == pfad) {
+                Some((_, e)) => e.map(str::to_owned),
+                None => Some(format!(r"\\?\{pfad}")),
+            }
+        }
+    }
+
+    /// The calls of stage 11 for the protected folders of [`beispiel`]: each one opened for its final path.
+    fn endpfad_spur() -> Vec<String> {
+        [r"C:\Users\beispiel", r"C:\Windows", r"C:\Program Files"]
+            .iter()
+            .map(|p| format!("endpfad {p}"))
+            .collect()
     }
 
     fn grund(s: &System6a) -> Option<Grund> {
@@ -1244,17 +1309,15 @@ mod schritt_6a {
         assert_eq!(e.datei.programmordner, [PROGRAMM]);
         assert_eq!(e.ordner.projektwurzeln, [WURZEL]);
         assert_eq!(e.ordner.programmordner, [PROGRAMM]);
-        assert_eq!(
-            s.spur(),
-            [
-                "einschluss".to_owned(),
-                "wurzeln".to_owned(),
-                format!("ordner {WURZEL}"),
-                format!("ordner {PROGRAMM}"),
-                format!("umgelenkt {WURZEL}"),
-                format!("umgelenkt {PROGRAMM}"),
-            ]
-        );
+        let mut soll = vec!["einschluss".to_owned(), "wurzeln".to_owned()];
+        soll.extend(endpfad_spur());
+        soll.extend([
+            format!("ordner {WURZEL}"),
+            format!("ordner {PROGRAMM}"),
+            format!("umgelenkt {WURZEL}"),
+            format!("umgelenkt {PROGRAMM}"),
+        ]);
+        assert_eq!(s.spur(), soll);
         assert!(einschluss_lesen(&System6a::gut()).is_ok());
     }
 
@@ -1312,6 +1375,60 @@ mod schritt_6a {
         assert_eq!(s.spur(), ["einschluss", "wurzeln"]);
     }
 
+    /// Stage 11 with a redirected profile: the system names `C:\Users\beispiel`, its handle shows `D:\Profile\beispiel`. A root
+    /// equal to that final path is refused (69 outside); the counter probe with another final path passes.
+    #[test]
+    fn stage_11_refuses_a_root_equal_to_the_final_path_of_a_redirected_profile() {
+        let echt = r"D:\Profile\beispiel";
+        let mut s = System6a::mit(&[echt], &[PROGRAMM]);
+        s.schutz = vec![(r"C:\Users\beispiel", Some(r"\\?\D:\Profile\beispiel"))];
+        assert_eq!(
+            grund(&s),
+            Some(Grund::Dateisystem(DateisystemFehler::Geschuetzt))
+        );
+        assert_eq!(einschluss_lesen(&s).err(), Some(Fehler::EinschlussFehlt));
+        // no folder of the file was opened: stage 11 comes before stage 12
+        assert!(
+            !s.spur().iter().any(|z| z.starts_with("ordner ")),
+            "{:?}",
+            s.spur()
+        );
+        // counter probe: the profile lies somewhere else
+        let mut s = System6a::mit(&[echt], &[PROGRAMM]);
+        s.schutz = vec![(r"C:\Users\beispiel", Some(r"\\?\E:\Profile\beispiel"))];
+        assert!(pruefen(&s).is_ok());
+        // and without a redirection the same root passes as well
+        assert!(pruefen(&System6a::mit(&[echt], &[PROGRAMM])).is_ok());
+    }
+
+    /// A protected folder that cannot be opened, or whose final path has not the form of a local Windows path (a share, a
+    /// volume without a drive letter), ends step 6a with 69 before any folder of the file is opened (fail closed).
+    #[test]
+    fn a_protected_folder_that_cannot_be_opened_ends_with_69() {
+        for (pfad, endpfad) in [
+            (r"C:\Users\beispiel", None),
+            (r"C:\Windows", None),
+            (r"C:\Program Files", None),
+            (
+                r"C:\Users\beispiel",
+                Some(r"\\?\UNC\server\profile\beispiel"),
+            ),
+            (r"C:\Users\beispiel", Some(r"\\?\Volume{beispiel}\beispiel")),
+            (r"C:\Users\beispiel", Some(r"C:\Users\beispiel")),
+        ] {
+            let mut s = System6a::gut();
+            s.schutz = vec![(pfad, endpfad)];
+            assert_eq!(grund(&s), Some(Grund::Endpfad), "{pfad} {endpfad:?}");
+            assert_eq!(einschluss_lesen(&s).err(), Some(Fehler::EinschlussFehlt));
+            assert_eq!(
+                s.spur().last(),
+                Some(&format!("endpfad {pfad}")),
+                "the first failure ends stage 11"
+            );
+            assert!(!s.spur().iter().any(|z| z.starts_with("ordner ")));
+        }
+    }
+
     /// The list of the VM (addendum "Stand des Baus"), with a stand-in file system: a program folder below a project root is
     /// stage 10; a root equal to the profile, `C:\Windows`, `C:\Program Files`, or `C:\Users` is stage 11; a missing folder 12;
     /// a redirected one 13.
@@ -1358,6 +1475,7 @@ mod schritt_6a {
             Grund::Oeffnen,
             Grund::Lesen,
             Grund::Wurzeln,
+            Grund::Endpfad,
             Grund::Konfig(KonfigFehler::ZuGross),
             Grund::Konfig(KonfigFehler::PfadForm),
             Grund::Dateisystem(DateisystemFehler::Ueberlappt),
@@ -1396,6 +1514,7 @@ mod schritt_6a {
             Grund::Oeffnen,
             Grund::Lesen,
             Grund::Wurzeln,
+            Grund::Endpfad,
             Grund::Dateisystem(DateisystemFehler::System),
         ] {
             assert_eq!(g.code(), None, "{g:?}");
@@ -1546,6 +1665,15 @@ impl crate::einschlussdatei::EinschlussSystem for Attrappe {
 
     fn einschluss_oeffnen(&self) -> Result<Cursor<Vec<u8>>, crate::einschlussdatei::Grund> {
         self.spur.borrow_mut().push("einschluss".to_owned());
+        // the real form names its place from the same calls as step 3 (`crate::einschlussdatei::ort`)
+        if let Some(pfad) = self
+            .programmdaten
+            .as_deref()
+            .zip(self.sid.as_deref())
+            .and_then(|(p, s)| crate::einschlussdatei::ort(p, s))
+        {
+            self.gelesen(&pfad);
+        }
         self.einschluss
             .clone()
             .map(Cursor::new)
@@ -1560,6 +1688,13 @@ impl crate::einschlussdatei::EinschlussSystem for Attrappe {
             windows_ordner: r"C:\Windows".to_owned(),
             programme_ordner: r"C:\Program Files".to_owned(),
         })
+    }
+
+    fn schutz_endpfad(&self, pfad: &str) -> Option<String> {
+        match self.schutz.get(pfad) {
+            Some(e) => e.clone(),
+            None => Some(format!(r"\\?\{pfad}")),
+        }
     }
 }
 
@@ -1730,4 +1865,147 @@ fn a_start_file_without_a_parent_folder_fails_step_5c() {
     let spur = s.spur();
     assert_eq!(spur.first().map(String::as_str), Some("oeffnen start.json"));
     assert_eq!(spur.last(), Some(&vorgabe_spur()));
+}
+
+// ---- The folder of the person held from step 3 through step 6a; stage 11 with the final paths ----------------------------
+
+/// A valid start opens the folder of the person once, with the own SID, before `lauf.json`, and closes it only after step 6a
+/// read `einschluss.json` (and after 6b, at the end of the checks).
+#[test]
+fn the_folder_of_the_person_is_held_from_step_3_until_after_step_6a() {
+    let s = Attrappe {
+        liste: Some(liste("pi", QWEN)),
+        ..Attrappe::neu(&pi())
+    };
+    let f = lauf(&s, &worker(), ["PATH"]);
+    assert_eq!(f, Fehler::EinschlussFehlt);
+    assert_eq!(
+        s.halt(),
+        [
+            format!("ordner auf {ORDNER} {SID}"),
+            "lesen lauf.json".to_owned(),
+            "lesen vorgabe.json".to_owned(),
+            "lesen einschluss.json".to_owned(),
+            "ordner zu".to_owned(),
+        ]
+    );
+    // the chain ran to its end while the folder was open
+    assert_eq!(
+        s.spur().last().map(String::as_str),
+        Some("zeile 69 lauf.einschluss_fehlt\n")
+    );
+    // the files are those of the same folder
+    assert_eq!(
+        crate::einschlussdatei::ort(PROGRAMMDATEN, SID).as_deref(),
+        Some(format!(r"{ORDNER}\einschluss.json").as_str())
+    );
+}
+
+/// A fault after step 3 closes the folder at the end of the order too, and it is opened once only.
+#[test]
+fn the_folder_of_the_person_is_opened_once_and_closed_after_a_later_fault() {
+    let s = Attrappe {
+        einschluss: None,
+        ..Attrappe::neu(&pi())
+    };
+    let f = lauf(&s, &os(&[START]), ["PATH"]);
+    assert_eq!(f, Fehler::EinschlussFehlt);
+    let halt = s.halt();
+    assert_eq!(
+        halt.iter().filter(|z| z.starts_with("ordner auf")).count(),
+        1
+    );
+    assert_eq!(halt.last().map(String::as_str), Some("ordner zu"));
+}
+
+/// The folder of the person is missing: 78 `lauf.konfig_fehlt`, and `lauf.json` is never opened.
+#[test]
+fn a_missing_folder_of_the_person_ends_step_3_with_78_konfig_fehlt() {
+    let s = Attrappe {
+        lauf_ordner: Err(Oeffnen::Fehlt),
+        ..Attrappe::neu(&pi())
+    };
+    let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+    assert_eq!(f, Fehler::KonfigFehlt);
+    assert_eq!(f.exitcode(), 78);
+    assert_eq!(
+        s.spur(),
+        [
+            format!("verbinden {}", sockel()),
+            format!("oeffnen {START}"),
+            "zeile 78 lauf.konfig_fehlt\n".to_owned(),
+        ]
+    );
+    assert_eq!(s.halt(), [format!("ordner auf {ORDNER} {SID}")]);
+}
+
+/// A folder with a right of the person to write (`Offen`), owned by the person (`Fremd`), a junction, no folder, an error of
+/// the system: each is 78 `lauf.konfig_kaputt`, and no file in it is opened.
+#[test]
+fn every_refusal_of_the_folder_of_the_person_ends_step_3_with_78_konfig_kaputt() {
+    for e in ALLE {
+        if e == Oeffnen::Fehlt {
+            continue;
+        }
+        let s = Attrappe {
+            lauf_ordner: Err(e),
+            ..Attrappe::neu(&pi())
+        };
+        let f = lauf(&s, &os(&[START]), ["PATH"]);
+        assert_eq!(f, Fehler::KonfigKaputt, "{e:?}");
+        assert_eq!(f.exitcode(), 78);
+        assert_eq!(s.spur(), [format!("oeffnen {START}")], "{e:?}");
+        assert_eq!(s.halt(), [format!("ordner auf {ORDNER} {SID}")], "{e:?}");
+    }
+}
+
+/// Stage 11 through the order: the profile is redirected and the project root of the enclosure file is its final path. 69,
+/// before 6b; the counter probe with the profile at another place runs to the end before 6c.
+#[test]
+fn a_root_equal_to_the_final_path_of_a_redirected_profile_ends_6a_with_69() {
+    let s = Attrappe {
+        schutz: BTreeMap::from([(
+            r"C:\Users\beispiel".to_owned(),
+            Some(r"\\?\C:\heim\beispiel".to_owned()),
+        )]),
+        ..Attrappe::neu(&pi())
+    };
+    let f = lauf(&s, &os(&[START]), ["PATH"]);
+    assert_eq!(f, Fehler::EinschlussFehlt);
+    assert_eq!(s.spur().last().map(String::as_str), Some("einschluss"));
+    // counter probe: another final path, the chain reaches 6b
+    let s = Attrappe {
+        schutz: BTreeMap::from([(
+            r"C:\Users\beispiel".to_owned(),
+            Some(r"\\?\D:\Profile\beispiel".to_owned()),
+        )]),
+        ..Attrappe::neu(&pi())
+    };
+    let f = lauf(&s, &os(&[START]), ["PATH"]);
+    assert_eq!(f, Fehler::EinschlussFehlt);
+    assert_eq!(s.spur().last().map(String::as_str), Some("schluessel"));
+}
+
+/// A protected folder that cannot be opened ends 6a with 69 before any folder of the enclosure file is opened.
+#[test]
+fn a_protected_folder_that_cannot_be_opened_ends_6a_with_69() {
+    for pfad in [r"C:\Users\beispiel", r"C:\Windows", r"C:\Program Files"] {
+        let s = Attrappe {
+            schutz: BTreeMap::from([(pfad.to_owned(), None)]),
+            ..Attrappe::neu(&pi())
+        };
+        let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+        assert_eq!(f, Fehler::EinschlussFehlt, "{pfad}");
+        assert_eq!(f.exitcode(), 69);
+        let spur = ohne_meldung(s.spur());
+        assert_eq!(
+            spur.last().map(String::as_str),
+            Some("einschluss"),
+            "{pfad}"
+        );
+        assert_eq!(
+            s.spur().last().map(String::as_str),
+            Some("zeile 69 lauf.einschluss_fehlt\n")
+        );
+    }
 }

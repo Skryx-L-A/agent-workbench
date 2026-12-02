@@ -230,6 +230,10 @@ impl EinschlussSystem for Welt {
             programme_ordner: r"C:\Program Files".to_owned(),
         })
     }
+
+    fn schutz_endpfad(&self, pfad: &str) -> Option<String> {
+        Some(format!(r"\\?\{pfad}"))
+    }
 }
 
 impl ArbeitsordnerSystem for Welt {

@@ -948,6 +948,16 @@ die Gegenproben prüfen Tests mit einer Attrappe des Traits auf jedem System.
   gibt es schon (`ablauf_win::vorgabe_lesen`); Schritt 4a ruft ihn (Punkt „Schritte 4 bis 4b“). Seine Codes sind die der
   Unix-Form: 78 `lauf.vorgabe_fehlt`, `lauf.vorgabe_unsicher` und `lauf.vorgabe_kaputt`. alt: „Schritt 4a ruft ihn, sobald dessen
   Windows-Form gebaut ist.“
+  **Ordner der Person gehalten (Fortschreibung 01.12.2026, Entscheid des Orchestrators, 01.12.2026).** Vor `lauf.json` öffnet das
+  Programm den Ordner `%ProgramData%\agent-workbench\lauf\<SID>\` einmal mit `winsys::verwaltet_oeffnen(…, Art::Ordner, leser =
+  eigene SID)`: Besitzer die Administratoren oder `SYSTEM`, keine Umlenkung, eine geschützte Liste ohne Recht der Person zum
+  Schreiben, Löschen oder Ändern der Liste. Den Griff hält es, solange `lauf.json` (Schritt 3), `vorgabe.json` (Schritt 4a) und
+  `einschluss.json` (Schritt 6a) gelesen werden, im Ablauf bis zum Ende der Prüfungen (`ablauf_win::Personenordner`, neben der
+  Antwort der Schritte 5 bis 6b). Der Griff teilt kein Löschen; so soll zwischen Prüfung und Lesen niemand den Ordner oder eine
+  Datei darin ersetzen (die Messung in der VM steht aus, siehe die VM-Liste im Vertrag windows-einschluss). Ein Fehler beim Ordner
+  gilt wie bei `lauf.json`: fehlt der Ordner oder ein Ordner davor, endet der Start mit 78, `lauf.konfig_fehlt`; jede andere
+  Ablehnung (auch ein Schreibrecht der Person auf den Ordner) endet mit 78, `lauf.konfig_kaputt`. alt: „Das Programm öffnet
+  `lauf.json` mit `winsys::verwaltet_oeffnen(…, Art::Datei, leser = eigene SID)`“ ohne Prüfung und Halten des Ordners.
 - **Schritte 4 bis 4b (Fortschreibung 01.12.2026).** Die Prüfungen von Schritt 4, der Sperre `auto`, Schritt 4a und Schritt 4b
   stehen für beide Systeme an einer Stelle: `rust/crates/lauf/src/route_pruefung.rs` (`pruefen`) und die Schnittregel der Vorgabe
   in `rust/crates/lauf/src/ziele/schnitt.rs`. Der Unix-Ablauf (`ablauf.rs`) ruft sie unverändert in derselben Reihenfolge; nur die

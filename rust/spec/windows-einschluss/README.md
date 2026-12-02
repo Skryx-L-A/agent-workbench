@@ -128,7 +128,7 @@ brauchen Dateisystem und Person und sind erst mit dem Bau prüfbar.
 | 8 | `einschluss.pfad_form` | ein Pfad verletzt die Regeln für Windows-Pfade |
 | 9 | `einschluss.shell_unbekannt` | `shell` ist nicht `powershell` |
 | 10 | `einschluss.pfad_ueberlappt` | ein Programmordner ist gleich einer Projektwurzel, liegt darüber oder darunter |
-| 11 | `einschluss.pfad_geschuetzt` | ein Pfad ist gleich dem Profilordner der Person, dem Windows-Ordner, `Program Files` oder liegt darüber |
+| 11 | `einschluss.pfad_geschuetzt` | ein Pfad ist gleich dem Profilordner der Person, dem Windows-Ordner, `Program Files` oder liegt darüber, je in der Form, die das System nennt, oder im Endpfad des geöffneten Ordners (Nachtrag 01.12.2026 „Stufe 11 gegen die Endpfade“, Entscheid des Orchestrators, 01.12.2026). alt: „ein Pfad ist gleich dem Profilordner der Person, dem Windows-Ordner, `Program Files` oder liegt darüber“ |
 | 12 | `einschluss.pfad_fehlt` | ein Pfad ist kein vorhandener Ordner |
 | 13 | `einschluss.pfad_umgelenkt` | der kanonische Pfad (`GetFinalPathNameByHandle`) weicht ab: Verbindungspunkt, Link oder 8.3-Kurzname |
 
@@ -1377,6 +1377,51 @@ das Erreichen von 6a und die zwei Fälle mit zwei Stufen.
 8. **VM-Testliste** (Rust-VM-Test auf Funktionsebene gegen `Echt`, nicht gemessen): die zwölf Datenordner-Fälle; aus dem Nachtrag vom
    30.11.2026 (a) ein Ordner in anderer Schreibung gibt denselben Schlüssel, (b) die Ordner `k` und U+212A geben zwei Schlüssel, (c)
    ein Arbeitsordner mit `ß` besteht; eine Junction und ein 8.3-Kurzname als Arbeitsordner enden mit 69.
+
+## Nachtrag 01.12.2026: Stufe 11 gegen die Endpfade und der gehaltene Ordner der Person (Schritt 6a)
+
+Herkunft: Entscheid des Orchestrators, 01.12.2026 (Auflagen 2 und 3 der Freigabe des Baus bis Schritt 6b). Dieser Nachtrag
+ändert Punkt 3 und Punkt 1 des Nachtrags „Stand des Baus der Einschlussdatei (Schritt 6a)“ und ergänzt Punkt 7 dort.
+
+1. **Stufe 11 in zwei Formen.** Stufe 11 vergleicht jeden Pfad der Datei (jede Projektwurzel und jeden Programmordner) mit jedem
+   geschützten Ordner in zwei Formen: dem Pfad, den das System nennt, und dem Endpfad des geöffneten Ordners. Den Endpfad gibt
+   `winsys::kanonisch` vom Griff aus `winsys::ordner_oeffnen`, ohne den Vorsatz `\\?\`
+   (`rust/crates/lauf/src/einschlussdatei.rs`, `schutzordner`; `rust/crates/lauf/src/sys/windows.rs`, `geschuetzt_endpfad`). Trifft
+   eine der zwei Formen (gleich oder darüber, nach `winpfad::pfad_gleich`), lehnt die Stufe ab. Die zweite Form lehnt nur mehr ab;
+   so ist auch ein umgelenktes Profil an seinem echten Ort geschützt. Der reine Teil bleibt in `einschluss`:
+   `wurzeln_pruefen(datei, schutz)` mit `Schutzordner { namen, endpfade }`, je ein `Wurzeln` für jede Form
+   (`rust/crates/einschluss/src/konfig_windows.rs`). alt (Punkt 3): „Eingabe sind die geschützten Ordner `Wurzeln` (Profilordner,
+   Windows-Ordner, `Program Files`) … Stufe 11 jeden Pfad der Datei mit den drei geschützten Ordnern.“
+2. **Fail closed.** Lässt sich ein geschützter Ordner nicht öffnen, ist sein Endpfad nicht lesbar oder hat er ohne `\\?\` keine
+   Form eines lokalen Windows-Pfads (eine Freigabe `\\?\UNC\…`, ein Volume ohne Laufwerksbuchstaben), endet Schritt 6a mit 69,
+   `lauf.einschluss_fehlt`, bevor ein Ordner der Datei geöffnet wird. Innen heißt der Grund `Grund::Endpfad`; er hat keinen Code
+   des Vertrags.
+3. **Ordner der Person gehalten.** Schritt 3 öffnet den Ordner `%ProgramData%\agent-workbench\lauf\<SID>\` einmal mit
+   `winsys::verwaltet_oeffnen(…, Art::Ordner, leser = eigene SID)` und hält den Griff, solange `lauf.json`, `vorgabe.json` und
+   `einschluss.json` gelesen werden; der Ablauf hält ihn bis zum Ende der Prüfungen (`ablauf_win::Personenordner`). Schritt 6a
+   liest `einschluss.json` aus diesem Ordner; den Pfad bildet es aus denselben Aufrufen (`winsys::programmdaten`,
+   `winsys::eigene_sid`). Ein Fehler beim Ordner endet schon in Schritt 3 wie bei `lauf.json`: 78 `lauf.konfig_fehlt`, wenn er
+   fehlt, sonst 78 `lauf.konfig_kaputt` (Vertrag 1, Nachtrag „Stand des Baus unter Windows“, Schritt 3). alt (Punkt 1): „Gelesen
+   wird mit `winsys::verwaltet_oeffnen` (Art Datei, Leser die eigene SID)“ ohne Prüfung und Halten des Ordners.
+4. **Prüfung am Mac** mit Attrappen (`rust/crates/lauf/src/ablauf_win/tests.rs`, `rust/crates/einschluss/tests/konfig_windows.rs`):
+   der Ordner offen von Schritt 3 bis nach 6a (Spur `ordner auf`, `lesen lauf.json`, `lesen vorgabe.json`, `lesen einschluss.json`,
+   `ordner zu`); Ordner fehlt 78 `lauf.konfig_fehlt`; Ordner mit Schreibrecht der Person und jede andere Ablehnung 78
+   `lauf.konfig_kaputt`; eine Wurzel gleich dem Endpfad eines umgelenkten Profils oder darüber 69, mit Gegenprobe gegen einen
+   anderen Endpfad; ein geschützter Ordner, der sich nicht öffnen lässt, 69.
+5. **VM-Testliste** (Rust-VM-Test gegen `Echt`, nicht gemessen; ergänzt Punkt 7 des Nachtrags zu 6a):
+   (a) Profil umgelenkt (Profilordner per Junction auf `D:\Profile\<name>`), Projektwurzel gleich dem Endpfad: 69; Gegenprobe
+   mit einer Wurzel unter dem Endpfad: Stufe 11 besteht.
+   (b) Ein geschützter Ordner ist nicht zu öffnen (Recht verweigert): 69.
+   (c) Der gehaltene Ordner `lauf\<SID>` lässt sich nicht umbenennen und nicht löschen. Erwartung: Ein Administrator scheitert
+   während des Haltens mit `MoveFileExW` und `RemoveDirectoryW` (Fehler 32 oder 5). Gegenprobe: nach dem Ende des Programms
+   gelingt das Umbenennen. Hergeleitet, nicht gemessen: `verwaltet_oeffnen` öffnet einen Ordner nur mit `READ_CONTROL`,
+   `FILE_READ_ATTRIBUTES` und `SYNCHRONIZE`. Ein Griff ohne Lese-, Schreib- oder Löschrecht auf die Daten zählt nach der Regel
+   von `IoCheckShareAccess` nicht für die Teilung; dann sperrt er das Umbenennen nicht. Schlägt (c) fehl, braucht
+   `winsys::verwaltet_oeffnen` für `Art::Ordner` das Recht `FILE_LIST_DIRECTORY` (OPEN des Baus).
+   (d) Die gehaltene Ablage von `marke_win` sperrt Umbenennen und Löschen ihres Ordners (Teilmodus von `eigen_oeffnen`), weil
+   `umbenennen` und `weg` über Pfade im Ordner gehen. Erwartung: Während Schritt 5b den Griff hält, scheitern `MoveFileExW` und
+   `RemoveDirectoryW` auf den Zustandsordner (Fehler 32). Gegenprobe: nach dem Ende gelingt das Umbenennen. `eigen_oeffnen` mit
+   `lesen` öffnet mit `FILE_GENERIC_READ` und teilt nur Lesen und Schreiben, also zählt der Griff für die Teilung (hergeleitet).
 
 ## OPEN
 
