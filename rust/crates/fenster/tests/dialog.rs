@@ -479,7 +479,7 @@ fn the_deadlines_of_a_release_are_four_segments_and_an_effective_value_outside_s
     }
 }
 
-/// Decision of the operator, 28.11.2026: the thinking level of a session offers „Vorgabe des Programms“ first, then the
+/// Decision of the orchestrator, 28.11.2026: the thinking level of a session offers „Vorgabe des Programms“ first, then the
 /// efforts the limit of the admins allows for the chosen program, from the source of the browser view (the efforts of
 /// the routes in `Startwahl`). The word for off comes from `ansicht::woerter`, never `none` or `off`. The mock-up allows
 /// copilot `none`, `low` and `medium`; the person chose `medium`.

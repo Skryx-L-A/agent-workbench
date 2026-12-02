@@ -913,8 +913,9 @@ fn wert_daneben(schluessel: &str, wert: &Value, wahlen: &[(String, String)]) -> 
 }
 
 /// The choices of `sitzung.harness` (the catalog of the view core, `regelebenen` 15.1) and `sitzung.modell`, bound to the
-/// limit of the admins like in the browser view (`ansicht::ziel::in_grenze`; decision of the operator, 28.11.2026). An
-/// effective value outside them is no choice: no segment is marked.
+/// limit of the admins like in the browser view (`ansicht::ziel::in_grenze`; decision of the orchestrator, 28.11.2026; that
+/// the admins set limits is a decision of the operator, 26.11.2026). An effective value outside them is no choice: no segment
+/// is marked.
 fn sitzung_wahlen(schluessel: &str, zusatz: &Zusatz) -> Vec<(String, String)> {
     let werte: &[&str] = match schluessel {
         "sitzung.harness" => ansicht::ziel::KATALOG
@@ -1113,7 +1114,7 @@ fn effort_wort(wert: &str) -> String {
 /// service takes them from `effort.grenzen` per program, class of the route and model; contract 2, block `effort`):
 /// „Vorgabe des Programms“ first (value `""`, sent as `null`), then each effort a route allows for the program `harness`,
 /// without doubles and in the order of the routes; without a program the efforts of every program, like the browser
-/// view. Decision of the operator, 28.11.2026.
+/// view. Decision of the orchestrator, 28.11.2026.
 fn denkstufen(
     efforts: &[(String, Vec<ansicht::ziel::Effort>)],
     harness: Option<&str>,
@@ -5264,7 +5265,8 @@ mod tests {
 
     #[test]
     fn the_choice_of_a_session_offers_only_programs_the_limit_allows() {
-        // decision of the operator, 28.11.2026: without `claude` in `harnesses` the choice has no `claude`
+        // decision of the orchestrator, 28.11.2026 (the pilot without `claude` is a decision of the operator, 27.11.2026):
+        // without `claude` in `harnesses` the choice has no `claude`
         let z = mit_grenze(Some(json!({"intern": ["copilot", "pi", "opencode"]})), None);
         assert_eq!(
             wahlwerte(&sitzung_wahlen("sitzung.harness", &z)),
