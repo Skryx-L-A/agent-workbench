@@ -2,6 +2,7 @@
 //! `LC_ALL` and the folder are set; no answer depends on a process id, a path, the time or how long a run takes.
 
 use std::path::PathBuf;
+#[cfg(unix)]
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -72,26 +73,98 @@ fn bis_ende(kind: &mut Kind) -> Vec<Ereignis> {
     ereignisse
 }
 
-/// Whether the process `pid` still exists: `kill -0` on Unix. On Windows `kill` is not the system's (Git for Windows brings
-/// one that counts its own process ids), so the list of the system is asked.
-#[cfg(unix)]
-fn lebt(pid: u32) -> bool {
-    Command::new("kill")
-        .args(["-0", &pid.to_string()])
-        .output()
-        .expect("kill runs")
-        .status
-        .success()
+/// The process of a child the test started itself, taken while the session lives, so that the test can ask after the drop of the
+/// session whether the process still exists: its process id.
+///
+/// - Unix: `kill -0` asks for it. The session waits for its child in `drop`, so the id is not given again before the question.
+/// - Windows: `winsys::prozess_lebt` (`OpenProcess` and `GetExitCodeProcess`), no `tasklist`: `tasklist` failed with "Access denied"
+///   for a standard account that logged on over ssh (measured 02.12.2026). The calls of the system stay in winsys, this crate keeps
+///   the lints of the workspace (decision of the orchestrator, 02.12.2026). An id given again to another process answers "runs", so the test turns red and never green by mistake.
+struct Prozess {
+    pid: u32,
 }
 
-#[cfg(windows)]
-fn lebt(pid: u32) -> bool {
-    let aus = Command::new("tasklist")
-        .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
-        .output()
-        .expect("tasklist runs");
-    assert!(aus.status.success(), "tasklist fails");
-    String::from_utf8_lossy(&aus.stdout).contains(&format!("\"{pid}\""))
+impl Prozess {
+    fn von(kind: &Kind) -> Self {
+        Self {
+            pid: kind.pid().expect("the child has a process id"),
+        }
+    }
+
+    /// Whether the process still exists: `kill -0` on Unix (on Windows `kill` is not the system's: Git for Windows brings one that
+    /// counts its own process ids).
+    #[cfg(unix)]
+    fn lebt(&self) -> bool {
+        Command::new("kill")
+            .args(["-0", &self.pid.to_string()])
+            .output()
+            .expect("kill runs")
+            .status
+            .success()
+    }
+
+    /// Whether the process still exists: `winsys::prozess_lebt`. No answer (`None`) fails the test loudly.
+    #[cfg(windows)]
+    fn lebt(&self) -> bool {
+        winsys::prozess_lebt(self.pid)
+            .unwrap_or_else(|| panic!("prozess_lebt({}) gave no answer", self.pid))
+    }
+
+    /// Whether the process has ended within `frist` after the drop of its session. Unix: at once, because the `wait` of the drop
+    /// has collected it.
+    #[cfg(unix)]
+    fn endet_binnen(&self, _frist: Duration) -> bool {
+        !self.lebt()
+    }
+
+    /// Whether the process has ended within `frist` after the drop of its session: `winsys::prozess_lebt` until it says "ended".
+    /// `TerminateProcess` only starts the end; measured on 02.12.2026 as a standard account over ssh and as a scheduled task, the
+    /// process was not yet ended right after the drop, and 0 to 1 ms later it was. The time until the end goes to stderr.
+    #[cfg(windows)]
+    #[allow(clippy::print_stderr)]
+    fn endet_binnen(&self, frist: Duration) -> bool {
+        let start = Instant::now();
+        let (beendet, letzte) = bis_beendet(|| winsys::prozess_lebt(self.pid), frist);
+        eprintln!(
+            "kinder: GEMESSEN ende_nach_ms={} beendet={beendet} letzte_antwort={letzte:?}",
+            start.elapsed().as_millis()
+        );
+        beendet
+    }
+}
+
+/// Asks `frage` (whether the process lives: `Some(true)` runs, `Some(false)` ended, `None` no answer) until it says "ended", at most
+/// until `frist`; between two questions 10 ms. Gives whether it ended and the last answer. "Runs" and "no answer" at the deadline
+/// are not "ended". Free of the system, so that a test under every system checks it.
+fn bis_beendet(mut frage: impl FnMut() -> Option<bool>, frist: Duration) -> (bool, Option<bool>) {
+    let ende = Instant::now() + frist;
+    loop {
+        let antwort = frage();
+        if antwort == Some(false) {
+            return (true, antwort);
+        }
+        if Instant::now() >= ende {
+            return (false, antwort);
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn only_the_answer_ended_within_the_deadline_counts_as_ended() {
+    let mut antworten = [Some(true), None, Some(false)].into_iter();
+    assert_eq!(
+        bis_beendet(|| antworten.next().unwrap_or(Some(true)), FRIST),
+        (true, Some(false))
+    );
+    assert_eq!(
+        bis_beendet(|| Some(true), Duration::from_millis(30)),
+        (false, Some(true))
+    );
+    assert_eq!(
+        bis_beendet(|| None, Duration::from_millis(30)),
+        (false, None)
+    );
 }
 
 fn kindende(ereignisse: &[Ereignis]) -> Vec<u32> {
@@ -487,10 +560,13 @@ fn a_child_that_still_runs_is_ended_and_collected_when_the_session_is_dropped() 
     let mut kind = starten("eingabe", &["5"]);
     let mut ereignisse = Vec::new();
     bis_text(&mut kind, "BEREIT", &mut ereignisse);
-    let pid = kind.pid().expect("the child has a process id");
-    assert!(lebt(pid), "the child runs");
+    let prozess = Prozess::von(&kind);
+    assert!(prozess.lebt(), "the child runs");
     drop(kind);
-    assert!(!lebt(pid), "the child is gone and collected");
+    assert!(
+        prozess.endet_binnen(FRIST),
+        "the child is gone and collected"
+    );
 }
 
 #[test]
@@ -528,9 +604,12 @@ fn schreibe_never_blocks_when_the_child_does_not_read() {
     assert!(kind.schreibe(&vec![b'a'; 200_000]).is_ok());
     assert!(kind.schreibe(&vec![b'b'; 62_144]).is_ok());
     assert!(start.elapsed() < FRIST, "returned at once");
-    let pid = kind.pid().expect("the child has a process id");
+    let prozess = Prozess::von(&kind);
     drop(kind);
-    assert!(!lebt(pid), "the stuck child is ended and collected");
+    assert!(
+        prozess.endet_binnen(FRIST),
+        "the stuck child is ended and collected"
+    );
 }
 
 #[test]

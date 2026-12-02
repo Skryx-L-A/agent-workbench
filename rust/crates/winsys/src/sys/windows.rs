@@ -5092,6 +5092,33 @@ mod tests_laufwerk {
         }
     }
 
+    /// The counter probe of [`Zuordnung::setzen`]: the first letter of `X:`, then `Z:` down to `D:`, that has no DOS device in this
+    /// session (and is not `laufwerk`), defined on the root of `laufwerk` and removed again at once. Gives the letter (`-` if none is
+    /// free) and whether the definition worked.
+    fn freie_zuordnung(laufwerk: &str) -> (String, Result<(), Fehler>) {
+        let frei = std::iter::once(b'X')
+            .chain((b'D'..=b'Z').rev())
+            .map(|b| format!("{}:", char::from(b)))
+            .find(|l| *l != laufwerk && ziele(l).starts_with("Err("));
+        match frei {
+            None => ("-".to_owned(), Err(Fehler::Besteht)),
+            Some(l) => {
+                let ergebnis = Zuordnung::setzen(&l, &format!("{laufwerk}\\"), false).map(drop);
+                (l, ergebnis)
+            }
+        }
+    }
+
+    /// The verdict of a refused definition of `C:` from the counter probe with a free letter: "not possible" only when the free
+    /// letter worked and `C:` gave `Os(5)` (access denied); otherwise no definition worked in this session, nothing is measured.
+    fn abgelehnt_urteil(gegen_frei: Result<(), Fehler>, c: Fehler) -> &'static str {
+        if gegen_frei.is_ok() && c == Fehler::Os(5) {
+            "die Gegenprobe gelingt: die Person kann C: nicht umlegen, der Angriff ist nicht moeglich"
+        } else {
+            "NICHT GEMESSEN, keine Zuordnung in dieser Sitzung"
+        }
+    }
+
     /// The volume path of `pfad` opened by its path; for the folder of Windows the way before condition 2.
     fn ueber_pfad(pfad: &Path) -> Result<String, Fehler> {
         volume_pfad(&ueber_pfad_griff(pfad)?)
@@ -5450,8 +5477,10 @@ mod tests_laufwerk {
     /// [`global_ordner_oeffnen`], and [`systemlaufwerk_eigen`] is `Ok(false)`.
     /// 1. `C:` on the root of the second drive: the volume of `\SystemRoot` stays, and the three opens end with `Volume`; the run
     ///    ends with 78 `lauf.ort_fremd` ([`lauf_urteil`]; alt: "the line of the counter probe or 78 `lauf.ort_fremd`, never
-    ///    `lauf.konfig_kaputt`"). A refused definition, or one that does not move `C:\WINDOWS`, is written and judged as "the
-    ///    attack is not possible".
+    ///    `lauf.konfig_kaputt`"). Before it a free letter is defined on the root of the second drive ([`freie_zuordnung`]); a
+    ///    refused `C:` is "the attack is not possible" only when that worked and `C:` gave `Os(5)`, otherwise "NICHT GEMESSEN"
+    ///    ([`abgelehnt_urteil`]). A definition that does not move `C:\WINDOWS` is written and judged as "the attack is not
+    ///    possible".
     ///    The way of the model list of `modellwahl` (folder with [`fremd_oeffnen`], file with [`fremd_lesen`], no comparison of the
     ///    final path) at the place of `C:\ProgramData` ends with `Volume` too ([`liste_zeile`]); its counter probe without a
     ///    definition, by the path on the second drive, as well. The texts of stage 11 and step 6b ([`texte`]) are measured with the
@@ -5575,12 +5604,22 @@ mod tests_laufwerk {
             .map(|weg| lauf(weg, &start, &start_ordner));
         eprintln!("laufwerk: GEMESSEN gegenprobe (eigenes C:) {gegenprobe:?}");
 
+        // counter probe of the definition itself (decision of 02.12.2026): a free letter on the root of the second drive. Only if it
+        // works in this session does a refused `C:` say that the person cannot move `C:`
+        let (frei, gegen_frei) = freie_zuordnung(&laufwerk);
+        eprintln!("laufwerk: GEMESSEN gegenprobe {frei} -> {laufwerk}\\ {gegen_frei:?}");
+
         // case 1: C: on the root of the second drive
         match Zuordnung::setzen("C:", &format!("{laufwerk}\\"), false) {
             Err(e) => eprintln!(
-                "laufwerk: GEMESSEN C: -> {laufwerk}\\ abgelehnt {e:?}; die Person kann C: nicht umlegen, der Angriff ist nicht moeglich"
+                "laufwerk: GEMESSEN C: -> {laufwerk}\\ abgelehnt {e:?}; {}",
+                abgelehnt_urteil(gegen_frei, e)
             ),
             Ok(zuordnung) => {
+                eprintln!(
+                    "laufwerk: GEMESSEN C: -> {laufwerk}\\ gelingt in dieser Sitzung (gegenprobe {frei} {gegen_frei:?}); das Urteil \
+                     ueber den Fix folgt"
+                );
                 let c_ziele = ziele("C:");
                 let wege = drei_wege();
                 let wirkt = gleich(&wege[0], &fremd);

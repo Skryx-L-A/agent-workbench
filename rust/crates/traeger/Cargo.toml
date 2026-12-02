@@ -21,5 +21,11 @@ alacritty_terminal = "=0.26.0"
 portable-pty = "=0.9.0"
 serde_json = "1"
 
+# Tests under Windows only: winsys (path, crate of the workspace; no new package) for `prozess_lebt`, so that the test
+# `tests/kinder.rs` asks whether a child still runs without `tasklist`; the calls of the system stay in winsys, and this crate keeps
+# the lints of the workspace (decision of the orchestrator, 02.12.2026).
+[target.'cfg(windows)'.dev-dependencies]
+winsys = { path = "../winsys" }
+
 [lints]
 workspace = true

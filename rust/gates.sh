@@ -20,7 +20,9 @@
 #                         HOME, short TMPDIR and fixed PATH; every skipped test is counted and printed; as a third step the
 #                         tests of the page (seite/test/lauf.sh, node) and of the recorder (the previous implementation*.py,
 #                         `python3 -I -B`), no node is red, never skipped (decision of the orchestrator, 02.12.2026; alt: two steps,
-#                         these tests ran by hand only)
+#                         these tests ran by hand only); in the same step the comparison of the copied lints of a crate with
+#                         [workspace.lints] (tools/test_lints_abgleich.py; decision of the orchestrator, 02.12.2026; alt: no
+#                         check, a copy could differ silently)
 #   ./gates.sh mutants    cargo-mutants, one run per crate (`-p`), one after the other; red if a mutant of a security
 #                         crate (MUTANTS_PFLICHT) survives or times out, a run fails, or a security crate caught no
 #                         mutant; the other crates only report (target/mutants/bericht.tsv). A second run covers the
@@ -1989,15 +1991,22 @@ vertraege_laeufer() {
 }
 
 # ---- vertraege, third step: the tests of the page and of the recorder (decision of the orchestrator, 02.12.2026) ------------------
-# Three runs in the work tree (the tests read crates/ and spec/), with the caller's PATH and TMPDIR set to the scratch folder of the gate:
+# Four runs in the work tree (the tests read crates/ and spec/), with the caller's PATH and TMPDIR set to the scratch folder of the gate:
 #   seite/test/lauf.sh                                      `sh lauf.sh`, the five node tests of the page (html, inflate, gleichheit,
 #                                                           buendel, start); no npm package, no network
 #   spec/vorfuehrung/aufnahme/test_aufnahme_merkmale.py     `python3 -I -B <file>`, standard library only
 #   spec/vorfuehrung/aufnahme/test_aufnahme_urteil.py       the same
+#   tools/test_lints_abgleich.py                            the same; the copied lints of the crates it names (KOPIE_PFLICHT) equal
+#                                                           [workspace.lints] but `unsafe_code = "deny"`, and the files a contract
+#                                                           names carry `#![forbid(unsafe_code)]` (FORBID_PFLICHT); a difference
+#                                                           is red with crate, entry, value in the crate and in the workspace
+#                                                           (decision of the orchestrator, 02.12.2026; alt: not in the gate). The
+#                                                           log lines keep the words "page and recorder tests".
 # No node is red with its own line, never skipped (python3 is checked at the start of the gate). A missing file is red. A Python file
 # is red unless it exits 0 with a line `Ran N tests`, N > 0; skipped tests are printed. The folder seite/ is checked unchanged with a
 # checksum list before and after; writes below spec/ show in the overall diff that follows.
 VERTRAEGE_EINZELN="seite/test/lauf.sh spec/vorfuehrung/aufnahme/test_aufnahme_merkmale.py spec/vorfuehrung/aufnahme/test_aufnahme_urteil.py"
+VERTRAEGE_EINZELN="$VERTRAEGE_EINZELN tools/test_lints_abgleich.py"
 VE_ZAHLEN="not run"
 
 vertraege_einzeln() {

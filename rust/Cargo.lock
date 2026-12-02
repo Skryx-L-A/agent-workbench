@@ -4183,6 +4183,7 @@ dependencies = [
  "alacritty_terminal",
  "portable-pty",
  "serde_json",
+ "winsys",
 ]
 
 [[package]]

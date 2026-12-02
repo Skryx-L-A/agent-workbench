@@ -353,6 +353,201 @@ fn load_is_allowed_only_with_tr_last_1() {
     }
 }
 
+/// Measurement aid for W7 (the prelude title of `ConPTY`, `src/vorspann.rs`), only with `TR_W7_MESSEN=<n>` (1 to 64): the case
+/// `tr15_kind_schreiben_nie_blockiert` was red once under load because its first step saw a `Titel` with the path of `tr` (the
+/// prelude came after the first row with content). This test starts the child of that case (`tr --kind stumm`, 30 x 8, the same
+/// environment and folder) `n` times at once in a PTY of its own, gives every byte to a [`traeger::Raster`] exactly as `Kind` does
+/// (with the prelude expected under Windows, answers to the cursor query back to the child) and stops at the row `BEREIT`. One line
+/// per session: `GEMESSEN w7 ...` with the verdict (red: a `Titel` event came, as in the red case), the order of the title sequence
+/// `ESC ] 0 ;` and the first content in the bytes, and the bytes up to shortly after the first content, written as Rust escapes
+/// (`\x1b`, `\\`). The test does not judge W7: it fails only when a session cannot be started. Without the variable it measures nothing.
+#[test]
+#[allow(clippy::print_stderr)]
+fn w7_the_bytes_around_the_first_content_of_the_child_of_tr15() {
+    let Some(n) = w7_sitzungen(std::env::var("TR_W7_MESSEN").ok().as_deref()) else {
+        eprintln!("w7: NICHT GEMESSEN, TR_W7_MESSEN (1 bis 64) fehlt");
+        return;
+    };
+    let sitzungen: Vec<W7Sitzung> = std::thread::scope(|bereich| {
+        let faeden: Vec<_> = (0..n).map(|_| bereich.spawn(w7_sitzung)).collect();
+        faeden
+            .into_iter()
+            .map(|f| f.join().expect("session thread"))
+            .collect()
+    });
+    let mut rot = 0;
+    for (i, s) in sitzungen.iter().enumerate() {
+        let urteil = if s.titel_ereignis {
+            rot += 1;
+            "rot"
+        } else if s.inhalt {
+            "gruen"
+        } else {
+            "kein_inhalt"
+        };
+        eprintln!(
+            "GEMESSEN w7 sitzung={}/{n} system={SYSTEM} urteil={urteil} reihenfolge={} ms={} laenge={} bytes=\"{}\"",
+            i + 1,
+            w7_reihenfolge(&s.roh),
+            s.millisekunden,
+            s.roh.len(),
+            w7_ausschnitt(&s.roh).escape_ascii()
+        );
+    }
+    eprintln!(
+        "GEMESSEN w7 summe sitzungen={n} rot={rot} ohne_inhalt={}",
+        sitzungen.iter().filter(|s| !s.inhalt).count()
+    );
+}
+
+/// The number of sessions of the measurement: `TR_W7_MESSEN` from 1 to 64, otherwise none.
+fn w7_sitzungen(wert: Option<&str>) -> Option<usize> {
+    wert.and_then(|w| w.parse::<usize>().ok())
+        .filter(|n| (1..=64).contains(n))
+}
+
+/// What one session of the measurement saw.
+struct W7Sitzung {
+    /// Every byte of the PTY up to the row `BEREIT` (or up to the limit).
+    roh: Vec<u8>,
+    /// The row `BEREIT` showed within the limit.
+    inhalt: bool,
+    /// A `Titel` event came (the child writes no title; under Windows it is the prelude that was not dropped).
+    titel_ereignis: bool,
+    millisekunden: u128,
+}
+
+/// Only one `openpty` at a time (`src/kind.rs`, `OEFFNEN`: on macOS several at once fail).
+static W7_OEFFNEN: Mutex<()> = Mutex::new(());
+
+/// One session of the measurement, the way `Kind::starten` and `Kind::lies` handle the bytes.
+fn w7_sitzung() -> W7Sitzung {
+    use portable_pty::{CommandBuilder, PtySize, native_pty_system};
+    let paar = {
+        let _einer = W7_OEFFNEN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        native_pty_system().openpty(PtySize {
+            rows: 8,
+            cols: 30,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
+    }
+    .expect("the PTY opens");
+    let mut befehl = CommandBuilder::new(TR);
+    befehl.args(["--kind", "stumm"]);
+    befehl.env_clear();
+    for (name, wert) in [
+        ("TERM", "xterm-256color"),
+        ("LC_ALL", "C.UTF-8"),
+        ("PATH", "/usr/bin:/bin"),
+    ] {
+        befehl.env(name, wert);
+    }
+    befehl.cwd("/");
+    let mut kind = paar.slave.spawn_command(befehl).expect("the child starts");
+    drop(paar.slave);
+    let mut leser = paar.master.try_clone_reader().expect("reader");
+    let mut schreiber = paar.master.take_writer().expect("writer");
+    let (sender, empfaenger) = std::sync::mpsc::channel::<Vec<u8>>();
+    // not joined: under `ConPTY` the read ends only when the pseudo console is closed (as in `Kind`)
+    std::thread::spawn(move || {
+        let mut puffer = vec![0u8; 4096];
+        while let Ok(n) = leser.read(&mut puffer) {
+            if n == 0 || sender.send(puffer[..n].to_vec()).is_err() {
+                return;
+            }
+        }
+    });
+    let mut raster = traeger::Raster::neu(30, 8, 100).expect("size");
+    if cfg!(windows) {
+        raster.vorspann_erwarten(TR);
+    }
+    let anfang = Instant::now();
+    let mut roh = Vec::new();
+    let mut titel_ereignis = false;
+    let mut inhalt = false;
+    while anfang.elapsed() < Duration::from_secs(8) && !inhalt {
+        let Ok(stueck) = empfaenger.recv_timeout(Duration::from_millis(100)) else {
+            continue;
+        };
+        roh.extend_from_slice(&stueck);
+        titel_ereignis |= raster
+            .bytes(&stueck)
+            .iter()
+            .any(|e| matches!(e, traeger::Ereignis::Titel { .. }));
+        let antworten = raster.antworten();
+        if !antworten.is_empty() {
+            let _ = schreiber.write_all(&antworten);
+            let _ = schreiber.flush();
+        }
+        inhalt = raster.klartext().iter().any(|z| z.contains("BEREIT"));
+    }
+    let millisekunden = anfang.elapsed().as_millis();
+    let _ = kind.kill();
+    let _ = kind.wait();
+    drop(schreiber);
+    drop(paar.master);
+    W7Sitzung {
+        roh,
+        inhalt,
+        titel_ereignis,
+        millisekunden,
+    }
+}
+
+/// Where `muster` first starts in `bytes`.
+fn w7_finden(bytes: &[u8], muster: &[u8]) -> Option<usize> {
+    bytes.windows(muster.len()).position(|w| w == muster)
+}
+
+/// The order in the bytes of the first title sequence (`ESC ] 0 ;` or `ESC ] 2 ;`) and the first content (`BEREIT`).
+fn w7_reihenfolge(bytes: &[u8]) -> &'static str {
+    let titel = [b"\x1b]0;".as_slice(), b"\x1b]2;"]
+        .iter()
+        .filter_map(|m| w7_finden(bytes, m))
+        .min();
+    match (titel, w7_finden(bytes, b"BEREIT")) {
+        (_, None) => "kein_inhalt",
+        (None, Some(_)) => "kein_titel",
+        (Some(t), Some(i)) if t < i => "titel_vor_inhalt",
+        (Some(_), Some(_)) => "inhalt_vor_titel",
+    }
+}
+
+/// The bytes up to 32 bytes after the end of the first `BEREIT` (all bytes if it is not there), at most 4096.
+fn w7_ausschnitt(bytes: &[u8]) -> &[u8] {
+    let ende = w7_finden(bytes, b"BEREIT").map_or(bytes.len(), |i| i + 6 + 32);
+    &bytes[..ende.min(bytes.len()).min(4096)]
+}
+
+#[test]
+fn the_measurement_aid_of_w7_reads_its_variable_and_the_order_of_the_bytes() {
+    assert_eq!(w7_sitzungen(None), None);
+    assert_eq!(w7_sitzungen(Some("1")), Some(1));
+    assert_eq!(w7_sitzungen(Some("12")), Some(12));
+    assert_eq!(w7_sitzungen(Some("64")), Some(64));
+    for schlecht in ["", "0", "65", "-1", "x", "1.5", " 1"] {
+        assert_eq!(w7_sitzungen(Some(schlecht)), None, "{schlecht:?}");
+    }
+    let vorspann = b"\x1b[6n\x1b[?9001h\x1b[?1004h\x1b[m\x1b]0;C:\\heim\\beispiel\\tr.exe\x07\x1b[?25hBEREIT\r\n";
+    assert_eq!(w7_reihenfolge(vorspann), "titel_vor_inhalt");
+    assert_eq!(
+        w7_reihenfolge(b"BEREIT\r\n\x1b]0;C:\\heim\\beispiel\\tr.exe\x07"),
+        "inhalt_vor_titel"
+    );
+    assert_eq!(w7_reihenfolge(b"\x1b]2;x\x07BEREIT"), "titel_vor_inhalt");
+    assert_eq!(w7_reihenfolge(b"BEREIT\r\n"), "kein_titel");
+    assert_eq!(w7_reihenfolge(b"\x1b]0;x\x07"), "kein_inhalt");
+    assert_eq!(w7_reihenfolge(b""), "kein_inhalt");
+    assert_eq!(w7_ausschnitt(vorspann), vorspann.as_slice());
+    let mut lang = b"BEREIT".to_vec();
+    lang.extend_from_slice(&[b'x'; 100]);
+    assert_eq!(w7_ausschnitt(&lang).len(), 38);
+    assert_eq!(w7_ausschnitt(&[b'y'; 5000]).len(), 4096);
+}
+
 #[test]
 fn the_busy_threads_end_with_their_guard() {
     let halt = {
