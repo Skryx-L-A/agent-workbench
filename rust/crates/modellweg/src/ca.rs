@@ -8,7 +8,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use openssl::asn1::{Asn1Integer, Asn1Time};
+use openssl::asn1::{Asn1Integer, Asn1Time, Asn1TimeRef};
 use openssl::bn::{BigNum, MsbOption};
 use openssl::ec::{EcGroup, EcKey};
 use openssl::hash::MessageDigest;
@@ -86,7 +86,8 @@ impl Ca {
         let grenzen = der::erweiterung(&der, &der::NAME_CONSTRAINTS)
             .and_then(der::namensgrenzen)
             .is_some_and(|(erlaubt, aus)| grenzen_gut(&erlaubt, &aus, hosts));
-        let laufzeit = laufzeit_gut(&zertifikat)?;
+        let jetzt = Asn1Time::days_from_now(0).ok()?;
+        let laufzeit = laufzeit_gut(&zertifikat, &jetzt)?;
         (passt && basis && grenzen && laufzeit).then(|| Self {
             schluessel,
             zertifikat,
@@ -168,10 +169,10 @@ fn grenzen_gut(
     namen == soll && aus == [&v4, &v6]
 }
 
-/// The lifetime has begun, has not ended and is at most 24 h. `None` if OpenSSL cannot compare the times.
-fn laufzeit_gut(z: &X509) -> Option<bool> {
-    let jetzt = Asn1Time::days_from_now(0).ok()?;
-    let begonnen = z.not_before().diff(&jetzt).ok()?;
+/// The lifetime has begun at `jetzt`, has not ended at `jetzt` and is at most 24 h. The caller reads the clock once and
+/// passes that time, so begin and end are measured against the same instant. `None` if OpenSSL cannot compare the times.
+fn laufzeit_gut(z: &X509, jetzt: &Asn1TimeRef) -> Option<bool> {
+    let begonnen = z.not_before().diff(jetzt).ok()?;
     let bis_ende = jetzt.diff(z.not_after()).ok()?;
     let ganz = z.not_before().diff(z.not_after()).ok()?;
     let sekunden = |d: openssl::asn1::TimeDiff| i64::from(d.days) * 86_400 + i64::from(d.secs);
@@ -201,39 +202,48 @@ mod tests {
         std::fs::remove_file(&p).expect("remove");
     }
 
-    #[test]
-    fn a_lifetime_that_ends_now_has_ended() {
-        let jetzt = i64::try_from(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("time")
-                .as_secs(),
+    /// A certificate with the lifetime `von` to `bis` (Unix seconds).
+    fn mit_laufzeit(von: i64, bis: i64) -> X509 {
+        let mut b = X509::builder().expect("builder");
+        b.set_not_before(&Asn1Time::from_unix(von).expect("time"))
+            .expect("before");
+        b.set_not_after(&Asn1Time::from_unix(bis).expect("time"))
+            .expect("after");
+        b.build()
+    }
+
+    /// `laufzeit_gut` at the fixed instant `jetzt` (Unix seconds); the test never reads the clock.
+    fn gut(von: i64, bis: i64, jetzt: i64) -> Option<bool> {
+        laufzeit_gut(
+            &mit_laufzeit(von, bis),
+            &Asn1Time::from_unix(jetzt).expect("time"),
         )
-        .expect("secs");
-        let mut b = X509::builder().expect("builder");
-        b.set_not_before(&Asn1Time::from_unix(jetzt - 60).expect("time"))
-            .expect("before");
-        b.set_not_after(&Asn1Time::from_unix(jetzt).expect("time"))
-            .expect("after");
-        assert_eq!(laufzeit_gut(&b.build()), Some(false));
-        let mut b = X509::builder().expect("builder");
-        b.set_not_before(&Asn1Time::from_unix(jetzt + 600).expect("time"))
-            .expect("before");
-        b.set_not_after(&Asn1Time::from_unix(jetzt + 1200).expect("time"))
-            .expect("after");
-        assert_eq!(laufzeit_gut(&b.build()), Some(false), "not yet begun");
-        let mut b = X509::builder().expect("builder");
-        b.set_not_before(&Asn1Time::from_unix(jetzt - 60).expect("time"))
-            .expect("before");
-        b.set_not_after(&Asn1Time::from_unix(jetzt - 60 + 86_400).expect("time"))
-            .expect("after");
-        assert_eq!(laufzeit_gut(&b.build()), Some(true), "exactly 24 h");
-        let mut b = X509::builder().expect("builder");
-        b.set_not_before(&Asn1Time::from_unix(jetzt - 60).expect("time"))
-            .expect("before");
-        b.set_not_after(&Asn1Time::from_unix(jetzt - 59 + 86_400).expect("time"))
-            .expect("after");
-        assert_eq!(laufzeit_gut(&b.build()), Some(false), "24 h and one second");
+    }
+
+    #[test]
+    fn the_lifetime_is_measured_against_one_fixed_instant() {
+        let t = 1_800_000_000;
+        assert_eq!(gut(t - 60, t, t), Some(false), "ends now: has ended");
+        assert_eq!(gut(t - 60, t + 1, t), Some(true), "ends in one second");
+        assert_eq!(gut(t, t + 60, t), Some(true), "begins now: has begun");
+        assert_eq!(gut(t + 1, t + 60, t), Some(false), "begins in one second");
+        assert_eq!(gut(t + 600, t + 1200, t), Some(false), "not yet begun");
+        assert_eq!(gut(t - 60, t - 60 + 86_400, t), Some(true), "exactly 24 h");
+        assert_eq!(
+            gut(t - 60, t - 59 + 86_400, t),
+            Some(false),
+            "24 h and one second"
+        );
+    }
+
+    #[test]
+    fn a_clock_one_second_behind_sees_a_lifetime_that_ends_now_as_running() {
+        // The former test read SystemTime for the certificate and the code read the clock again on its own. A code clock
+        // one second behind the test clock turned "ends now" into "ends in one second": Some(true) where the test wanted
+        // Some(false). The single instant passed in by the caller closes that race.
+        let t = 1_800_000_000;
+        assert_eq!(gut(t - 60, t, t - 1), Some(true));
+        assert_eq!(gut(t - 60, t, t), Some(false));
     }
 
     #[test]
