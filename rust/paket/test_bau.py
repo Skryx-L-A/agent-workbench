@@ -5470,7 +5470,14 @@ SPALTEN_MSI = {
     "MsiLockPermissionsEx": ("MsiLockPermissionsEx", "LockObject", "Table", "SDDLText", "Condition"),
     "Property": ("Property", "Value"),
     "Media": ("DiskId", "LastSequence", "Cabinet"),
-    "ServiceInstall": ("ServiceInstall", "Name"),
+    "ServiceInstall": ("ServiceInstall", "Name", "DisplayName", "ServiceType", "StartType", "ErrorControl", "LoadOrderGroup", "Dependencies",
+                       "StartName", "Password", "Arguments", "Component_", "Description"),
+    "ServiceControl": ("ServiceControl", "Name", "Event", "Arguments", "Wait", "Component_"),
+    "MsiServiceConfig": ("MsiServiceConfig", "Name", "Event", "ConfigType", "Argument", "Component_"),
+    "MsiServiceConfigFailureActions": ("MsiServiceConfigFailureActions", "Name", "Event", "ResetPeriod", "RebootMessage", "Command", "Actions",
+                                       "DelayActions", "Component_"),
+    "Registry": ("Registry", "Root", "Key", "Name", "Value", "Component_"),
+    "InstallExecuteSequence": ("Action", "Condition", "Sequence"),
     "AppSearch": ("Property", "Signature_"),
     "DrLocator": ("Signature_", "Parent", "Path", "Depth"),
     "LaunchCondition": ("Condition", "Description"),
@@ -5478,20 +5485,22 @@ SPALTEN_MSI = {
 }
 MSI_ZIELE = ("bin/wb-plattform.exe", "bin/wb-dienst.exe", "lib/wb-halter.exe", "bin/wb.exe", "lizenzen/sbom.cdx.json",
              "lizenzen/microsoft/hinweis.txt")
+# keys of localdumps.txt for the tables of the tests: two programs of the tree, the platform service and the foreign program
+MSI_LOCALDUMPS = ("copilot.exe", "wb-dienst.exe", "wb-halter.exe", "wb-plattform.exe")
+# the standard actions of the sequence around the custom action, with the numbers of the Windows Installer
+MSI_FOLGE = (("InstallValidate", "1400"), ("InstallInitialize", "1500"), ("CreateFolders", "3700"), ("InstallFiles", "4000"),
+             ("WriteRegistryValues", "5000"), ("InstallServices", "5800"), ("StartServices", "5900"), ("InstallFinalize", "6600"))
 
 
-def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0"):
+def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMPS):
     """The tables of an MSI as WiX 5 would build it from wxs_text (identifiers of bau.py), as {table: [row dict]}; the rows of the merge
     module are the measured ones. A test changes the dict and writes it with msi_text."""
-    t = {n: [] for n in SPALTEN_MSI if n not in ("Binary", "ServiceInstall")}
+    t = {n: [] for n in SPALTEN_MSI if n not in ("Binary", "MsiServiceConfig", "MsiServiceConfigFailureActions")}
     t["ModuleSignature"].append({"ModuleID": f"Microsoft_VC143_CRT_X64.{MSM_GUID}", "Language": "0", "Version": "14.44"})
     seq = 0
     t["Directory"] += [{"Directory": "TARGETDIR", "Directory_Parent": "", "DefaultDir": "SourceDir"},
                        {"Directory": "ProgramFiles64Folder", "Directory_Parent": "TARGETDIR", "DefaultDir": "."},
                        {"Directory": "INSTALLFOLDER", "Directory_Parent": "ProgramFiles64Folder", "DefaultDir": "pgcsd0jy|agent-workbench"},
-                       {"Directory": "CommonAppDataFolder", "Directory_Parent": "TARGETDIR", "DefaultDir": "."},
-                       {"Directory": "DATENORDNER", "Directory_Parent": "CommonAppDataFolder", "DefaultDir": "abcdefgh|agent-workbench"},
-                       {"Directory": "LAUFORDNER", "Directory_Parent": "DATENORDNER", "DefaultDir": "lauf"},
                        {"Directory": f"System64Folder.{MSM_GUID}", "Directory_Parent": "TARGETDIR", "DefaultDir": "System64"}]
     for arch in ("amd64", "arm64"):
         for dll in MSM_DLL:
@@ -5515,13 +5524,33 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0"):
                                "Attributes": "256", "Condition": "", "KeyPath": bau.msi_id("datei", ziel)})
         t["File"].append({"File": bau.msi_id("datei", ziel), "Component_": k, "FileName": f"k{seq}|{teile[-1]}", "FileSize": "1",
                           "Version": "", "Language": "", "Attributes": "512", "Sequence": str(seq)})
-    for schluessel, d, sddl in (("ebene", "DATENORDNER", bau.EBENE_SDDL), ("lauf", "LAUFORDNER", bau.LAUF_SDDL)):
-        k = bau.msi_id("komponente", "programdata:" + schluessel)
-        t["Component"].append({"Component": k, "ComponentId": bau.msi_guid("komponente", "programdata:" + schluessel), "Directory_": d,
-                               "Attributes": "256", "Condition": "", "KeyPath": ""})
-        t["CreateFolder"].append({"Directory_": d, "Component_": k})
-        t["MsiLockPermissionsEx"].append({"MsiLockPermissionsEx": "L" + d, "LockObject": d, "Table": "CreateFolder", "SDDLText": sddl,
-                                          "Condition": ""})
+        if ziel in bau.DIENSTE:
+            name, start, abhaengig = bau.DIENSTE[ziel]
+            t["ServiceInstall"].append({"ServiceInstall": bau.msi_id("installation", name), "Name": name, "DisplayName": name, "ServiceType": "16",
+                                        "StartType": {"auto": "2", "demand": "3"}[start], "ErrorControl": "32769", "LoadOrderGroup": "",
+                                        "Dependencies": "".join(d + "[~]" for d in abhaengig), "StartName": "NT SERVICE\\" + name,
+                                        "Password": "", "Arguments": "", "Component_": k, "Description": ""})
+            # wb-halter: stop and delete only (162), until it has its service frame; every other service also starts on install (163)
+            t["ServiceControl"].append({"ServiceControl": bau.msi_id("steuerung", name), "Name": name,
+                                        "Event": "162" if name == "wb-halter" else "163", "Arguments": "", "Wait": "1", "Component_": k})
+    # LocalDumps and the event sources: two components of their own below the product folder, 64-bit, a registry value as key path
+    for schluessel, werte in (("localdumps", [("SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps\\" + s, "DumpCount", "#0")
+                                              for s in localdumps]),
+                              ("ereignisquellen", [("SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\" + q, "TypesSupported", "#7")
+                                                   for q in ("wb-halter", "wb-plattform")])):
+        k = bau.msi_id("komponente", "registry:" + schluessel)
+        t["Component"].append({"Component": k, "ComponentId": bau.msi_guid("komponente", "registry:" + schluessel), "Directory_": "INSTALLFOLDER",
+                               "Attributes": "260", "Condition": "", "KeyPath": bau.msi_id("registry", werte[0][0].lower())})
+        t["Registry"] += [{"Registry": bau.msi_id("registry", pfad.lower()), "Root": "2", "Key": pfad, "Name": name, "Value": wert,
+                           "Component_": k} for pfad, name, wert in werte]
+    t["InstallExecuteSequence"] += [{"Action": a, "Condition": "", "Sequence": s} for a, s in MSI_FOLGE]
+    if "bin/wb-plattform.exe" in ziele:
+        for aktion, ziel, bedingung, nummer in (
+                ("WbEinrichtenErst", "--einrichten --erst", "NOT Installed AND NOT WIX_UPGRADE_DETECTED", "5801"),
+                ("WbEinrichten", "--einrichten", "NOT REMOVE~=\"ALL\" AND (Installed OR WIX_UPGRADE_DETECTED)", "5802")):
+            t["CustomAction"].append({"Action": aktion, "Type": "3090", "Source": bau.msi_id("datei", "bin/wb-plattform.exe"), "Target": ziel})
+            t["InstallExecuteSequence"].append({"Action": aktion, "Condition": bedingung, "Sequence": nummer})
+    # nothing below %ProgramData%: the tables CreateFolder and MsiLockPermissionsEx stay empty (a test removes them as well)
     # measured rows of the MSI of block A: the merge module brings an AppSearch row and its type-51 action, MajorUpgrade the rows of
     # Upgrade and the downgrade condition
     upgrade = bau.msi_guid("upgrade", "windows-x64")
@@ -5591,7 +5620,7 @@ class MsiBau(unittest.TestCase):
 
     def wxs(self, dateien=None):
         import xml.etree.ElementTree as ET
-        text = self.bau.wxs_text("0.1.0", sorted(self.arten.items()) if dateien is None else dateien)
+        text = self.bau.wxs_text("0.1.0", sorted(self.arten.items()) if dateien is None else dateien, list(MSI_LOCALDUMPS))
         return text, ET.fromstring(text.encode())
 
     # ---- the source .wxs
@@ -5604,7 +5633,10 @@ class MsiBau(unittest.TestCase):
         self.assertEqual(sorted(quellen), sorted(erwartet))
         self.assertEqual(len(quellen), len(set(quellen)))
         self.assertFalse([q for q in quellen if "wix" in q.lower()])
-        self.assertEqual(list(wurzel.iter(ns + "Binary")) + list(wurzel.iter(ns + "CustomAction")) + list(wurzel.iter(ns + "ServiceInstall")), [])
+        # no Binary; the two custom actions and the two services are the lines of part B3 (tests below)
+        self.assertEqual(list(wurzel.iter(ns + "Binary")), [])
+        self.assertEqual([c.get("Id") for c in wurzel.iter(ns + "CustomAction")], ["WbEinrichtenErst", "WbEinrichten"])
+        self.assertEqual(sorted(s.get("Name") for s in wurzel.iter(ns + "ServiceInstall")), ["wb-halter", "wb-plattform"])
 
     def test_wxs_merge_and_mergeref_exactly_once_in_the_feature_of_the_programs(self):
         _, wurzel = self.wxs()
@@ -5629,31 +5661,16 @@ class MsiBau(unittest.TestCase):
         auf_zwei = [k for k in wurzel.iter(ns + "Component") if k.get("DiskId") == "2"]
         self.assertEqual([f.get("Source") for k in auf_zwei for f in k.iter(ns + "File")], ["$(var.Stufe)\\manifest.json"])
 
-    def test_wxs_lauf_is_an_empty_folder_with_a_protected_list(self):
-        _, wurzel = self.wxs()
+    def test_wxs_has_nothing_below_programdata(self):
+        # the level and its folders come from --einrichten --erst with their descriptor at creation (part B3, point 2); the source
+        # names %ProgramData% only in the early search for the level
+        text, wurzel = self.wxs()
         ns = "{http://wixtoolset.org/schemas/v4/wxs}"
-        daten = [s for s in wurzel.iter(ns + "StandardDirectory") if s.get("Id") == "CommonAppDataFolder"]
-        self.assertEqual(len(daten), 1)
-        self.assertEqual(list(daten[0].iter(ns + "File")), [])
-        lauf = [d for d in daten[0].iter(ns + "Directory") if d.get("Name") == "lauf"]
-        self.assertEqual(len(lauf), 1)
-        self.assertEqual([p.get("Sddl") for p in lauf[0].iter(ns + "PermissionEx")], [self.bau.LAUF_SDDL])
-        self.assertEqual([p.get("Sddl") for p in daten[0].iter(ns + "PermissionEx")], [self.bau.EBENE_SDDL, self.bau.LAUF_SDDL])
-        self.assertTrue(self.bau.LAUF_SDDL.startswith("O:BAG:SYD:P("))
-        self.assertTrue(self.bau.EBENE_SDDL.startswith("O:BAG:SYD:P("))
-        self.assertNotIn(";;;WD)", self.bau.LAUF_SDDL + self.bau.EBENE_SDDL)
-
-    def test_sddl_equal_ignores_only_the_flag_ai(self):
-        gleich = self.bau.sddl_gleich
-        soll = self.bau.LAUF_SDDL
-        # measured in the clone: Windows shows D:P, the MSI of block A carries D:PAI; both are the same list
-        self.assertTrue(gleich(soll, soll))
-        self.assertTrue(gleich(soll.replace("D:P(", "D:PAI("), soll))
-        self.assertTrue(gleich(soll, soll.replace("D:P(", "D:PAI(")))
-        for falsch in (soll.replace("D:P(", "D:("), soll.replace("D:P(", "D:AI("), soll.replace("O:BA", "O:SY"),
-                       soll.replace(";;;BU)", ";;;WD)"), soll + "(A;;FA;;;BU)", "", None):
-            with self.subTest(falsch=falsch):
-                self.assertFalse(gleich(falsch, soll))
+        self.assertEqual([s.get("Id") for s in wurzel.iter(ns + "StandardDirectory")], ["ProgramFiles64Folder"])
+        for name in ("CreateFolder", "PermissionEx", "Permission", "RemoveFolder"):
+            self.assertEqual(list(wurzel.iter(ns + name)), [], name)
+        self.assertEqual(text.count("CommonAppDataFolder"), 1)
+        self.assertIn(f"Path=\"[CommonAppDataFolder]{self.bau.INSTALLORDNER}\"", text)
 
     def test_wxs_first_installation_stops_on_an_existing_level(self):
         _, wurzel = self.wxs()
@@ -5669,9 +5686,295 @@ class MsiBau(unittest.TestCase):
                          [("Installed OR WIX_UPGRADE_DETECTED OR NOT EBENE_VORHANDEN",
                            "Der Ordner %ProgramData%\\agent-workbench besteht schon. Ein Administrator prueft und entfernt ihn; "
                            "dann neu installieren.")])
-        # only standard actions: no custom action and no Binary of our own
-        for name in ("CustomAction", "Binary", "ServiceInstall"):
+        # the search and the condition are standard actions: no Binary; the custom actions are the two of --einrichten (part B3), and
+        # the first installation runs --erst exactly where the launch condition lets it through (no product, no upgrade)
+        self.assertEqual(list(wurzel.iter(ns + "Binary")), [])
+        self.assertEqual([c.get("Id") for c in wurzel.iter(ns + "CustomAction")], ["WbEinrichtenErst", "WbEinrichten"])
+        self.assertEqual(self.bau.EINRICHTEN_ERST_BEDINGUNG, "NOT Installed AND NOT WIX_UPGRADE_DETECTED")
+
+    # ---- part B3: services, custom action, LocalDumps, event sources
+    def test_wxs_services_run_under_their_virtual_accounts_with_control(self):
+        _, wurzel = self.wxs()
+        ns = "{http://wixtoolset.org/schemas/v4/wxs}"
+        gesehen = {}
+        for k in wurzel.iter(ns + "Component"):
+            dateien = [f.get("Source") for f in k.findall(ns + "File")]
+            for s in k.findall(ns + "ServiceInstall"):
+                gesehen[s.get("Name")] = (dateien, {a: v for a, v in s.attrib.items() if a != "Id"},
+                                          [d.get("Id") for d in s.findall(ns + "ServiceDependency")],
+                                          [{a: v for a, v in c.attrib.items() if a != "Id"} for c in k.findall(ns + "ServiceControl")])
+        basis = {"Type": "ownProcess", "ErrorControl": "normal", "Vital": "yes"}
+        steuerung = [{"Start": "install", "Stop": "both", "Remove": "uninstall", "Wait": "yes"}]
+        # the MSI does not start wb-halter until it has its service frame: its ServiceControl has no Start
+        ohne_start = {"Stop": "both", "Remove": "uninstall", "Wait": "yes"}
+        self.assertEqual(gesehen, {
+            "wb-halter": (["$(var.Stufe)\\lib\\wb-halter.exe"], dict(basis, Name="wb-halter", DisplayName="wb-halter", Start="auto",
+                                                                     Account="NT SERVICE\\wb-halter"), [], [dict(ohne_start, Name="wb-halter")]),
+            "wb-plattform": (["$(var.Stufe)\\bin\\wb-plattform.exe"], dict(basis, Name="wb-plattform", DisplayName="wb-plattform",
+                                                                          Start="auto", Account="NT SERVICE\\wb-plattform"), [],
+                             [dict(steuerung[0], Name="wb-plattform")]),
+        })
+        # every identifier of the source once, across all elements
+        ids = [e.get("Id") for e in wurzel.iter() if e.get("Id") and e.tag not in (ns + "ComponentRef", ns + "MergeRef")]
+        self.assertEqual(len(ids), len(set(ids)))
+        # no password, no arguments, no configuration of the frame by WiX (that is --einrichten)
+        for name in ("ServiceConfig", "ServiceConfigFailureActions", "RequiredPrivilege"):
             self.assertEqual(list(wurzel.iter(ns + name)), [], name)
+
+    def test_wxs_service_dependency_comes_from_the_table_of_services(self):
+        # the mechanics of the dependency of the model route on wb-halter, with an entry the positive list does not have yet
+        alt = dict(self.bau.DIENSTE)
+        try:
+            self.bau.DIENSTE["bin/modellweg-dienst.exe"] = ("wb-modellweg", "auto", ("wb-halter",))
+            dateien = sorted(self.arten.items()) + [("bin/modellweg-dienst.exe", "dienst")]
+            _, wurzel = self.wxs(dateien)
+            ns = "{http://wixtoolset.org/schemas/v4/wxs}"
+            s = [s for s in wurzel.iter(ns + "ServiceInstall") if s.get("Name") == "wb-modellweg"]
+            self.assertEqual(len(s), 1)
+            self.assertEqual([d.get("Id") for d in s[0].findall(ns + "ServiceDependency")], ["wb-halter"])
+            t = msi_tabellen(self.bau, MSI_ZIELE + ("bin/modellweg-dienst.exe",))
+            zeile = [r for r in t["ServiceInstall"] if r["Name"] == "wb-modellweg"][0]
+            self.assertEqual(zeile["Dependencies"], "wb-halter[~]")
+            self.assertEqual(self.tor(t, ziele=MSI_ZIELE + ("bin/modellweg-dienst.exe",)), [])
+            zeile["Dependencies"] = ""
+            self.assertEqual(self.tor(t, ziele=MSI_ZIELE + ("bin/modellweg-dienst.exe",)), ["msi_dienst", "msi_dienst"])
+        finally:
+            self.bau.DIENSTE.clear()
+            self.bau.DIENSTE.update(alt)
+        # counter-check: without the entry the same service is foreign
+        t = msi_tabellen(self.bau)
+        t["ServiceInstall"].append(dict(t["ServiceInstall"][0], ServiceInstall="S_X", Name="wb-modellweg", DisplayName="wb-modellweg",
+                                        StartName="NT SERVICE\\wb-modellweg", Dependencies="wb-halter[~]"))
+        self.assertIn("msi_dienst", self.tor(t))
+
+    def test_wxs_a_service_needs_its_entry_and_its_art(self):
+        for dateien, ziel in (([("bin/x.exe", "dienst")], "bin/x.exe"), ([("lib/wb-halter.exe", "programm")], "lib/wb-halter.exe")):
+            with self.subTest(ziel=ziel), self.assertRaises(ValueError) as e:
+                self.bau.wxs_text("0.1.0", dateien, [])
+            self.assertEqual(e.exception.args[0], ("wxs_dienst", f"{ziel} {dateien[0][1]}"))
+        for schluessel in (["WB.EXE"], ["wb-halter.exe", "wb-halter.exe"], ["wb halter.exe"], ["wb-halter"]):
+            with self.subTest(schluessel=schluessel), self.assertRaises(ValueError) as e:
+                self.bau.wxs_text("0.1.0", sorted(self.arten.items()), schluessel)
+            self.assertEqual(e.exception.args[0][0], "wxs_localdumps")
+
+    def test_wxs_custom_action_einrichten_runs_deferred_as_system_between_the_services(self):
+        _, wurzel = self.wxs()
+        ns = "{http://wixtoolset.org/schemas/v4/wxs}"
+        aktionen = [{a: v for a, v in c.attrib.items()} for c in wurzel.iter(ns + "CustomAction")]
+        datei = self.bau.msi_id("datei", "bin/wb-plattform.exe")
+        rest = {"Execute": "deferred", "Impersonate": "no", "Return": "check"}
+        self.assertEqual(aktionen, [dict(rest, Id="WbEinrichtenErst", FileRef=datei, ExeCommand="--einrichten --erst"),
+                                    dict(rest, Id="WbEinrichten", FileRef=datei, ExeCommand="--einrichten")])
+        dateien = {f.get("Id"): f.get("Source") for f in wurzel.iter(ns + "File")}
+        self.assertEqual(dateien[datei], "$(var.Stufe)\\bin\\wb-plattform.exe")
+        # --erst on a first installation only, the plain one on every other action but the removal; one after the other behind
+        # InstallServices (StartServices follows in the standard sequence)
+        folge = [dict(c.attrib) for s in wurzel.iter(ns + "InstallExecuteSequence") for c in s]
+        self.assertEqual(folge, [{"Action": "WbEinrichtenErst", "After": "InstallServices",
+                                  "Condition": "NOT Installed AND NOT WIX_UPGRADE_DETECTED"},
+                                 {"Action": "WbEinrichten", "After": "WbEinrichtenErst",
+                                  "Condition": "NOT REMOVE~=\"ALL\" AND (Installed OR WIX_UPGRADE_DETECTED)"}])
+        # the two conditions of bau.py never hold together, and one of them holds on every action but the removal: each condition read
+        # as a formula of the three properties (REMOVE~="ALL" only with an installed product)
+        def gilt(bedingung, **werte):
+            ausdruck = bedingung.replace("REMOVE~=\"ALL\"", "entfernen").replace("WIX_UPGRADE_DETECTED", "upgrade")
+            ausdruck = re.sub(r"\bInstalled\b", "installiert", ausdruck)
+            ausdruck = re.sub(r"\b(NOT|AND|OR)\b", lambda m: m.group(1).lower(), ausdruck)
+            self.assertRegex(ausdruck, r"^[a-z() ]+$")
+            return eval(ausdruck, {"__builtins__": {}}, werte)
+        for installiert in (False, True):
+            for upgrade in (False, True):
+                for entfernen in (False, True) if installiert else (False,):
+                    werte = {"installiert": installiert, "upgrade": upgrade, "entfernen": entfernen}
+                    erst, einfach = gilt(self.bau.EINRICHTEN_ERST_BEDINGUNG, **werte), gilt(self.bau.EINRICHTEN_BEDINGUNG, **werte)
+                    with self.subTest(**werte):
+                        self.assertFalse(erst and einfach)
+                        self.assertEqual(erst or einfach, not entfernen)
+                        self.assertEqual(erst, not installiert and not upgrade)
+        # type 18 (an installed file as program) + deferred 0x400 + no impersonation 0x800
+        self.assertEqual(int(self.bau.EINRICHTEN_TYP), 2 + 16 + 0x400 + 0x800)
+        # counter-check: without bin/wb-plattform.exe (scaffold) there is no custom action and no sequence of our own
+        _, ohne = self.wxs([(z, a) for z, a in sorted(self.arten.items()) if z != "bin/wb-plattform.exe"])
+        self.assertEqual(list(ohne.iter(ns + "CustomAction")) + list(ohne.iter(ns + "InstallExecuteSequence")), [])
+
+    def test_wxs_localdumps_and_event_sources_are_64_bit_registry_values_of_hklm(self):
+        _, wurzel = self.wxs()
+        ns = "{http://wixtoolset.org/schemas/v4/wxs}"
+        werte = {}
+        for k in wurzel.iter(ns + "Component"):
+            for r in k.findall(ns + "RegistryValue"):
+                self.assertEqual(k.findall(ns + "File"), [])
+                werte[(r.get("Root"), r.get("Key"), r.get("Name"), r.get("Type"), r.get("Value"))] = r.get("KeyPath")
+        dumps = "SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps\\"
+        quelle = "SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\"
+        soll = {("HKLM", dumps + s, "DumpCount", "integer", "0") for s in MSI_LOCALDUMPS}
+        soll |= {("HKLM", quelle + q, "TypesSupported", "integer", "7") for q in ("wb-halter", "wb-plattform")}
+        self.assertEqual(set(werte), soll)
+        self.assertEqual(sorted(v for v in werte.values() if v), ["yes", "yes"])
+        # no extension of WiX: no element of another namespace
+        self.assertEqual({e.tag.split("}")[0] for e in wurzel.iter()}, {ns.rstrip("}")})
+
+    def test_wxs_command_takes_the_keys_of_localdumps_txt(self):
+        schluessel = self.bau.localdumps_schluessel(RUST)
+        self.assertIn("copilot.exe", schluessel)
+        self.assertIn("wb-halter.exe", schluessel)
+        self.assertNotIn("node.exe", schluessel)
+        rust = os.path.join(self.ordner, "rust-ld")
+        shutil.copytree(os.path.join(RUST, "paket"), os.path.join(rust, "paket"))
+        shutil.copytree(os.path.join(RUST, "spec", "paket"), os.path.join(rust, "spec", "paket"))
+        aus = os.path.join(self.ordner, "ld.wxs")
+        r = self.lauf("wxs", "--rust", rust, "--stufe", self.stufe, "--version", "0.1.0", "--aus", aus)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("LocalDumps\\copilot.exe\"", lesen(aus))
+        # counter-check: a red list of LocalDumps stops the source (same check as lieferliste)
+        liste = os.path.join(rust, "paket", "windows-x64", "localdumps.txt")
+        with open(liste, "a", encoding="utf-8") as f:
+            f.write("node.exe extern\n")
+        r = self.lauf("wxs", "--rust", rust, "--stufe", self.stufe, "--version", "0.1.0", "--aus", aus)
+        self.assertEqual(r.returncode, 65)
+        self.assertTrue(r.stderr.startswith("paket.localdumps_verboten:"), r.stderr)
+        os.remove(liste)
+        r = self.lauf("wxs", "--rust", rust, "--stufe", self.stufe, "--version", "0.1.0", "--aus", aus)
+        self.assertEqual(r.returncode, 65)
+        self.assertTrue(r.stderr.startswith("paket.localdumps_fehlt:"), r.stderr)
+
+    def test_tor_positive_lists_of_part_b3(self):
+        """Each positive list of part B3 is green on exactly its rows and red (fail closed) on every other row."""
+        def mit(aendern):
+            t = msi_tabellen(self.bau)
+            aendern(t)
+            return t
+
+        def dienst(name, **neu):
+            def aendern(t):
+                [r for r in t["ServiceInstall"] if r["Name"] == name][0].update(neu)
+            return aendern
+
+        def steuerung(name=None, **neu):
+            def aendern(t):
+                [s for s in t["ServiceControl"] if name in (None, s["Name"])][0].update(neu)
+            return aendern
+
+        def aktion(name="WbEinrichten", **neu):
+            def aendern(t):
+                [c for c in t["CustomAction"] if c["Action"] == name][0].update(neu)
+            return aendern
+
+        def folge(aktion_name, **neu):
+            def aendern(t):
+                [s for s in t["InstallExecuteSequence"] if s["Action"] == aktion_name][0].update(neu)
+            return aendern
+
+        def registry(teil, **neu):
+            def aendern(t):
+                [r for r in t["Registry"] if teil in r["Key"]][0].update(neu)
+            return aendern
+
+        def registry_32bit(t):
+            k = [r for r in t["Registry"] if "LocalDumps" in r["Key"]][0]["Component_"]
+            [c for c in t["Component"] if c["Component"] == k][0]["Attributes"] = "4"
+
+        faelle = {
+            # services
+            "konto": (dienst("wb-halter", StartName="LocalSystem"), "msi_dienst"),
+            "konto netzwerk": (dienst("wb-plattform", StartName="NT AUTHORITY\\NetworkService"), "msi_dienst"),
+            "kennwort": (dienst("wb-halter", Password="x"), "msi_dienst"),
+            "start": (dienst("wb-halter", StartType="3"), "msi_dienst"),
+            "start plattform": (dienst("wb-plattform", StartType="3"), "msi_dienst"),
+            "typ geteilt": (dienst("wb-halter", ServiceType="32"), "msi_dienst"),
+            "nicht vital": (dienst("wb-halter", ErrorControl="1"), "msi_dienst"),
+            "argumente": (dienst("wb-halter", Arguments="--x"), "msi_dienst"),
+            "abhaengigkeit": (dienst("wb-halter", Dependencies="wb-plattform[~]"), "msi_dienst"),
+            "andere komponente": (dienst("wb-halter", Component_=self.bau.msi_id("komponente", "bin/wb.exe")), "msi_dienst"),
+            "dienst fehlt": (lambda t: t["ServiceInstall"].pop(), "msi_dienst"),
+            "dienst fremd": (lambda t: t["ServiceInstall"].append(dict(t["ServiceInstall"][0], ServiceInstall="S_X", Name="wb-x",
+                                                                       DisplayName="wb-x", StartName="NT SERVICE\\wb-x")), "msi_dienst"),
+            "dienst doppelt": (lambda t: t["ServiceInstall"].append(dict(t["ServiceInstall"][0], ServiceInstall="S_X")), "msi_dienst"),
+            "steuerung ereignis": (steuerung(Event="1"), "msi_dienst"),
+            "steuerung ohne warten": (steuerung(Wait="0"), "msi_dienst"),
+            "steuerung fehlt": (lambda t: t["ServiceControl"].pop(), "msi_dienst"),
+            # the MSI does not start wb-halter on install (no service frame yet); the platform service it does start
+            "halter mit start": (steuerung("wb-halter", Event="163"), "msi_dienst"),
+            "halter nur start": (steuerung("wb-halter", Event="1"), "msi_dienst"),
+            "plattform ohne start": (steuerung("wb-plattform", Event="162"), "msi_dienst"),
+            "rahmen per tabelle": (lambda t: t.__setitem__("MsiServiceConfig", [{"MsiServiceConfig": "C", "Name": "wb-halter", "Event": "1",
+                                                                                 "ConfigType": "6", "Argument": "SeImpersonatePrivilege",
+                                                                                 "Component_": "K"}]), "msi_dienst"),
+            "wiederanlauf per tabelle": (lambda t: t.__setitem__("MsiServiceConfigFailureActions", [
+                {"MsiServiceConfigFailureActions": "F", "Name": "wb-halter", "Event": "1", "ResetPeriod": "86400", "RebootMessage": "",
+                 "Command": "", "Actions": "1[~]1[~]1[~]0", "DelayActions": "5000[~]5000[~]5000[~]0", "Component_": "K"}]), "msi_dienst"),
+            # custom action and its place
+            "aktion typ sofort": (aktion(Type="18"), "msi_custom_action"),
+            "aktion als person": (aktion(Type="1042"), "msi_custom_action"),
+            "aktion ohne pruefung": (aktion(Type=str(3090 + 64)), "msi_custom_action"),
+            "aktion andere datei": (aktion(Source=self.bau.msi_id("datei", "bin/wb.exe")), "msi_custom_action"),
+            "aktion anderes argument": (aktion(Target="--einrichten --x"), "msi_custom_action"),
+            "aktion fehlt": (lambda t: t.__setitem__("CustomAction", [c for c in t["CustomAction"] if c["Action"] != "WbEinrichten"]),
+                             "msi_custom_action"),
+            "aktion bibliothek": (lambda t: t["CustomAction"].append({"Action": "Eigen", "Type": "1", "Source": "B", "Target": "f"}),
+                                  "msi_custom_action"),
+            "aktion vor den diensten": (folge("WbEinrichten", Sequence="5700"), "msi_custom_action"),
+            "aktion nach dem start": (folge("WbEinrichten", Sequence="5950"), "msi_custom_action"),
+            "aktion beim entfernen": (folge("WbEinrichten", Condition=""), "msi_custom_action"),
+            "aktion alte bedingung": (folge("WbEinrichten", Condition="NOT REMOVE~=\"ALL\""), "msi_custom_action"),
+            "aktion nicht in der folge": (lambda t: t.__setitem__("InstallExecuteSequence", [s for s in t["InstallExecuteSequence"]
+                                                                                            if s["Action"] != "WbEinrichten"]),
+                                          "msi_custom_action"),
+            # the action of the first installation (--erst): argument, type, its condition, its place
+            "erst anderes argument": (aktion("WbEinrichtenErst", Target="--einrichten"), "msi_custom_action"),
+            "erst als person": (aktion("WbEinrichtenErst", Type="1042"), "msi_custom_action"),
+            "erst andere datei": (aktion("WbEinrichtenErst", Source=self.bau.msi_id("datei", "bin/wb.exe")), "msi_custom_action"),
+            "erst fehlt": (lambda t: t.__setitem__("CustomAction", [c for c in t["CustomAction"] if c["Action"] != "WbEinrichtenErst"]),
+                           "msi_custom_action"),
+            "erst doppelt": (lambda t: t["CustomAction"].append(dict([c for c in t["CustomAction"] if c["Action"] == "WbEinrichtenErst"][0],
+                                                                     Action="WbEinrichtenErst2")), "msi_custom_action"),
+            "erst beim upgrade": (folge("WbEinrichtenErst", Condition="NOT Installed"), "msi_custom_action"),
+            "erst immer": (folge("WbEinrichtenErst", Condition=""), "msi_custom_action"),
+            "erst vor den diensten": (folge("WbEinrichtenErst", Sequence="5700"), "msi_custom_action"),
+            "erst nach dem start": (folge("WbEinrichtenErst", Sequence="5950"), "msi_custom_action"),
+            "erst nach der einfachen": (folge("WbEinrichtenErst", Sequence="5803"), "msi_custom_action"),
+            "erst zweimal in der folge": (lambda t: t["InstallExecuteSequence"].append(
+                dict([s for s in t["InstallExecuteSequence"] if s["Action"] == "WbEinrichtenErst"][0], Sequence="5850")), "msi_custom_action"),
+            "erst nicht in der folge": (lambda t: t.__setitem__("InstallExecuteSequence", [s for s in t["InstallExecuteSequence"]
+                                                                                          if s["Action"] != "WbEinrichtenErst"]),
+                                        "msi_custom_action"),
+            "binary": (lambda t: t.__setitem__("Binary", [{"Name": "WbEinrichten"}]), "msi_wix_binary"),
+            # registry
+            "dumpcount eins": (registry("LocalDumps\\wb-halter.exe", Value="#1"), "msi_localdumps"),
+            "dumps anderer schluessel": (registry("LocalDumps\\wb-halter.exe", Key="SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\"
+                                                                                  "LocalDumps\\werkbank-halter.exe"), "msi_localdumps"),
+            "dumps hkcu": (registry("LocalDumps\\copilot.exe", Root="1"), "msi_localdumps"),
+            "dumps fehlt": (lambda t: t.__setitem__("Registry", [r for r in t["Registry"] if "copilot" not in r["Key"]]), "msi_localdumps"),
+            "dumps 32 bit": (registry_32bit, "msi_registry"),
+            "quelle fehlt": (lambda t: t.__setitem__("Registry", [r for r in t["Registry"] if "Application\\wb-plattform" not in r["Key"]]),
+                             "msi_ereignisquelle"),
+            "quelle anderes protokoll": (registry("Application\\wb-halter", Key="SYSTEM\\CurrentControlSet\\Services\\EventLog\\System\\"
+                                                                                "wb-halter"), "msi_ereignisquelle"),
+            "fremder wert": (lambda t: t["Registry"].append(dict(t["Registry"][0], Registry="R_X", Name="DumpType", Value="#2")),
+                             "msi_registry"),
+            "wert doppelt": (lambda t: t["Registry"].append(dict(t["Registry"][0], Registry="R_X")), "msi_localdumps"),
+            "registry fehlt": (lambda t: t.pop("Registry"), "msi_form"),
+            "folge fehlt": (lambda t: t.pop("InstallExecuteSequence"), "msi_form"),
+        }
+        for name, (aendern, code) in faelle.items():
+            with self.subTest(fall=name):
+                self.assertIn(code, self.tor(mit(aendern)))
+        # counter-checks: the rows of the build are green, also without the platform service (no custom action then) and with
+        # other keys of localdumps.txt in the list and the table alike
+        self.assertEqual(self.tor(msi_tabellen(self.bau)), [])
+        ohne = tuple(z for z in MSI_ZIELE if z != "bin/wb-plattform.exe")
+        self.assertEqual(self.tor(msi_tabellen(self.bau, ohne), ziele=ohne), [])
+        self.assertIn("msi_custom_action", self.tor(msi_tabellen(self.bau), ziele=ohne))
+        # without the platform service a leftover row of --erst in the sequence is red as well
+        t = msi_tabellen(self.bau, ohne)
+        t["InstallExecuteSequence"].append({"Action": "WbEinrichtenErst", "Condition": "NOT Installed AND NOT WIX_UPGRADE_DETECTED",
+                                            "Sequence": "5801"})
+        self.assertEqual(self.tor(t, ziele=ohne), ["msi_custom_action"])
+        t = msi_tabellen(self.bau, localdumps=("copilot.exe",))
+        self.assertEqual([c for c, _ in self.bau.msi_tabellen_pruefen(msi_text(t), MSI_ZIELE, "0.1.0", "14.44.35211", ("copilot.exe",))], [])
+        self.assertIn("msi_localdumps", self.tor(t))
+        self.assertIn("msi_registry", [c for c, _ in self.bau.msi_tabellen_pruefen(msi_text(msi_tabellen(self.bau)), MSI_ZIELE, "0.1.0",
+                                                                                   "14.44.35211", ("copilot.exe",))])
 
     def test_wxs_guids_are_stable_and_derived_from_the_path(self):
         import uuid
@@ -5693,20 +5996,20 @@ class MsiBau(unittest.TestCase):
                            ("lib/util.wixext.dll", "wxs_wix_datei"), ("bin/mergemod.dll", "wxs_wix_datei"), ("bin/wixnative.exe", "wxs_wix_datei"),
                            ("manifest.json", "wxs_doppelt"), ("BIN/NEU.EXE", "wxs_pfad"), ("bin/../x.exe", "wxs_pfad")):
             with self.subTest(ziel=ziel), self.assertRaises(ValueError) as e:
-                self.bau.wxs_text("0.1.0", sorted(self.arten.items()) + [(ziel, "programm")])
+                self.bau.wxs_text("0.1.0", sorted(self.arten.items()) + [(ziel, "programm")], [])
             self.assertEqual(e.exception.args[0][0], code)
         with self.assertRaises(ValueError) as e:
-            self.bau.wxs_text("0.1.0", [("bin/a.exe", "programm"), ("bin/A.exe", "programm")])
+            self.bau.wxs_text("0.1.0", [("bin/a.exe", "programm"), ("bin/A.exe", "programm")], [])
         self.assertIn(e.exception.args[0][0], ("wxs_doppelt", "wxs_pfad"))
         with self.assertRaises(ValueError) as e:
-            self.bau.wxs_text("0.1", sorted(self.arten.items()))
+            self.bau.wxs_text("0.1", sorted(self.arten.items()), [])
         self.assertEqual(e.exception.args[0][0], "wxs_version")
 
     def test_wxs_command_reads_the_staged_tree_and_its_manifest(self):
         aus = os.path.join(self.ordner, "wb.wxs")
         r = self.lauf("wxs", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--aus", aus)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(lesen(aus), self.bau.wxs_text("0.1.0", sorted(self.arten.items())))
+        self.assertEqual(lesen(aus), self.bau.wxs_text("0.1.0", sorted(self.arten.items()), self.bau.localdumps_schluessel(RUST)))
         with open(os.path.join(self.stufe, "bin", "fremd.exe"), "wb") as f:
             f.write(b"x")
         r = self.lauf("wxs", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--aus", aus)
@@ -5788,7 +6091,8 @@ class MsiBau(unittest.TestCase):
             self.bau.mergemodul_lesen = alt
         self.assertEqual(e.exception.code, 127)
         self.assertTrue(fehler.getvalue().startswith("paket.wix_nur_windows:"), fehler.getvalue())
-        self.assertEqual(lesen(os.path.join(arbeit, "wb.wxs")), self.bau.wxs_text("0.1.0", sorted(self.arten.items())))
+        self.assertEqual(lesen(os.path.join(arbeit, "wb.wxs")),
+                         self.bau.wxs_text("0.1.0", sorted(self.arten.items()), self.bau.localdumps_schluessel(RUST)))
         self.assertTrue(os.path.isfile(os.path.join(arbeit, "Microsoft_VC143_CRT_x64.msm")))
         self.assertEqual(self.bau.msi_dateiname("0.1.0"), "wb-0.1.0-windows-x64-unsigniert.msi")
 
@@ -5899,18 +6203,20 @@ class MsiBau(unittest.TestCase):
 
     # ---- the table gate
     def tor(self, tabellen, ziele=MSI_ZIELE, version="0.1.0", fassung="14.44.35211"):
-        return [c for c, _ in self.bau.msi_tabellen_pruefen(msi_text(tabellen), ziele, version, fassung)]
+        return [c for c, _ in self.bau.msi_tabellen_pruefen(msi_text(tabellen), ziele, version, fassung, MSI_LOCALDUMPS)]
 
     def test_tor_green_on_the_tables_of_the_build(self):
-        self.assertEqual(self.bau.msi_tabellen_pruefen(msi_text(msi_tabellen(self.bau)), MSI_ZIELE, "0.1.0", "14.44.35211"), [])
+        self.assertEqual(self.bau.msi_tabellen_pruefen(msi_text(msi_tabellen(self.bau)), MSI_ZIELE, "0.1.0", "14.44.35211", MSI_LOCALDUMPS), [])
         t = msi_tabellen(self.bau)
         t["Property"][0]["Value"] = "0.1.0.0"
         self.assertEqual(self.tor(t), [])
-        # the table of block A carries D:PAI (alt); the gate accepts it as the same list, and a DrLocator without Depth (NULL)
+        # a DrLocator without Depth (NULL), and the tables CreateFolder and MsiLockPermissionsEx empty or missing (WiX may write no
+        # empty table; not measured)
         t = msi_tabellen(self.bau)
-        for s in t["MsiLockPermissionsEx"]:
-            s["SDDLText"] = s["SDDLText"].replace("D:P(", "D:PAI(")
         t["DrLocator"][0]["Depth"] = ""
+        self.assertEqual((t["CreateFolder"], t["MsiLockPermissionsEx"]), ([], []))
+        self.assertEqual(self.tor(t), [])
+        del t["CreateFolder"], t["MsiLockPermissionsEx"]
         self.assertEqual(self.tor(t), [])
 
     def test_tor_red_cases(self):
@@ -5942,11 +6248,25 @@ class MsiBau(unittest.TestCase):
             t["File"].append(dict([f for f in t["File"] if f["File"] == self.bau.msi_id("datei", "bin/wb.exe")][0], File="F_W",
                                   FileName="wix.exe", Sequence="0"))
 
-        def lauf_sddl(t):
-            t["MsiLockPermissionsEx"][1]["SDDLText"] = "O:BAG:SYD:(A;OICI;FA;;;WD)"
+        def ordner_unter_programdata(t, mit_komponente=False):
+            # the old form before part B3: the level below CommonAppDataFolder, optionally with a component of its own
+            t["Directory"] += [{"Directory": "CommonAppDataFolder", "Directory_Parent": "TARGETDIR", "DefaultDir": "."},
+                               {"Directory": "DATENORDNER", "Directory_Parent": "CommonAppDataFolder", "DefaultDir": "abcdefgh|agent-workbench"}]
+            if mit_komponente:
+                t["Component"].append({"Component": "C_P", "ComponentId": "{00000000-0000-0000-0000-000000000001}",
+                                       "Directory_": "DATENORDNER", "Attributes": "256", "Condition": "", "KeyPath": ""})
 
-        def lauf_ungeschuetzt(t):
-            t["MsiLockPermissionsEx"][1]["SDDLText"] = self.bau.LAUF_SDDL.replace("D:P(", "D:AI(")
+        def lauf_create_folder(t):
+            ordner_unter_programdata(t, mit_komponente=True)
+            t["CreateFolder"].append({"Directory_": "DATENORDNER", "Component_": "C_P"})
+
+        def lauf_liste(t):
+            # a list alone, on a folder of the product: every own row of MsiLockPermissionsEx is red
+            t["MsiLockPermissionsEx"].append({"MsiLockPermissionsEx": "L_X", "LockObject": "INSTALLFOLDER", "Table": "CreateFolder",
+                                              "SDDLText": "O:BAG:SYD:P(A;OICI;FA;;;SY)", "Condition": ""})
+
+        def lauf_create_folder_im_produkt(t):
+            t["CreateFolder"].append({"Directory_": "INSTALLFOLDER", "Component_": t["Component"][-1]["Component"]})
 
         def suche_weg(t):
             t["AppSearch"] = t["AppSearch"][:1]
@@ -5957,12 +6277,9 @@ class MsiBau(unittest.TestCase):
         def bedingung_ohne_upgrade(t):
             t["LaunchCondition"][1]["Condition"] = "Installed OR NOT " + self.bau.EBENE_EIGENSCHAFT
 
-        def lauf_ohne_ordner(t):
-            t["CreateFolder"] = t["CreateFolder"][:1]
-
         def datei_unter_programdata(t):
-            k = t["Component"][-1]["Component"]
-            t["File"].append({"File": "F_P", "Component_": k, "FileName": "lauf.json", "FileSize": "1", "Version": "", "Language": "",
+            ordner_unter_programdata(t, mit_komponente=True)
+            t["File"].append({"File": "F_P", "Component_": "C_P", "FileName": "lauf.json", "FileSize": "1", "Version": "", "Language": "",
                               "Attributes": "512", "Sequence": "0"})
 
         faelle = {
@@ -5978,10 +6295,11 @@ class MsiBau(unittest.TestCase):
             "msi_datei_doppelt": eigene_doppelt,
             "msi_manifest_nicht_letzt": manifest_frueh,
             "msi_wix_datei": wix_im_baum,
-            "msi_lauf": lauf_sddl,
-            "msi_lauf ": lauf_ohne_ordner,
+            "msi_lauf": lauf_create_folder,
+            "msi_lauf ": ordner_unter_programdata,
             "msi_lauf  ": datei_unter_programdata,
-            "msi_lauf   ": lauf_ungeschuetzt,
+            "msi_lauf   ": lauf_liste,
+            "msi_lauf    ": lauf_create_folder_im_produkt,
             "msi_ebene_suche": suche_weg,
             "msi_ebene_suche ": suche_anderer_pfad,
             "msi_ebene_suche  ": lambda t: t.__setitem__("DrLocator", t["DrLocator"] * 2),
@@ -5994,7 +6312,7 @@ class MsiBau(unittest.TestCase):
             "msi_form ": lambda t: t.pop("LaunchCondition"),
             "msi_version": lambda t: t["Property"][0].__setitem__("Value", "0.2.0"),
             "msi_version ": lambda t: t["Property"][1].__setitem__("Value", "{00000000-0000-0000-0000-000000000000}"),
-            "msi_form": lambda t: t.pop("CreateFolder"),
+            "msi_form": lambda t: t.pop("AppSearch"),
         }
         for name, aendern in faelle.items():
             with self.subTest(fall=name):
@@ -6008,7 +6326,7 @@ class MsiBau(unittest.TestCase):
                 self.assertEqual(self.tor_text(kaputt), ["msi_form"])
 
     def tor_text(self, text):
-        return [c for c, _ in self.bau.msi_tabellen_pruefen(text, MSI_ZIELE, "0.1.0", "14.44.35211")]
+        return [c for c, _ in self.bau.msi_tabellen_pruefen(text, MSI_ZIELE, "0.1.0", "14.44.35211", MSI_LOCALDUMPS)]
 
     def test_tor_constants_match_the_list_of_the_merge_module(self):
         self.assertEqual(set(MSM_DLL), set(self.bau.CRT_MSM_DLL))
@@ -6020,11 +6338,11 @@ class MsiBau(unittest.TestCase):
         tab = os.path.join(self.ordner, "tabellen.txt")
         ziele = sorted(self.arten)
         with open(tab, "w", encoding="utf-8") as f:
-            f.write(msi_text(msi_tabellen(self.bau, ziele)))
+            f.write(msi_text(msi_tabellen(self.bau, ziele, localdumps=self.bau.localdumps_schluessel(RUST))))
         r = self.lauf("msi-tor", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--tabellen", tab)
         self.assertEqual((r.returncode, r.stdout), (0, "msi-tor: gruen\n"), r.stderr)
         with open(tab, "w", encoding="utf-8") as f:
-            f.write(msi_text(msi_tabellen(self.bau, ziele[1:])))
+            f.write(msi_text(msi_tabellen(self.bau, ziele[1:], localdumps=self.bau.localdumps_schluessel(RUST))))
         r = self.lauf("msi-tor", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--tabellen", tab)
         self.assertEqual(r.returncode, 65)
         self.assertTrue(r.stderr.startswith("paket.msi_datei_fehlt:"), r.stderr)

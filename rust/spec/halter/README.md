@@ -399,9 +399,35 @@ an, mit geschützter Liste (D:P) und ohne vererbte Einträge. Sicherheitsbeschre
 | Ordner `halter` | `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;<halter>)` | Administratoren und `SYSTEM` Vollzugriff; das Dienstkonto liest den Ordner, durchquert ihn und legt Unterordner an (`FILE_LIST_DIRECTORY`, `FILE_ADD_SUBDIRECTORY`, `FILE_READ_EA`, `FILE_TRAVERSE`, `FILE_READ_ATTRIBUTES`, `READ_CONTROL`, `SYNCHRONIZE`) |
 | `halter.json` | `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<halter>)` | Schreiben nur Administratoren und `SYSTEM`, Lesen das Dienstkonto |
 
-Das Tor des MSI-Baus prüft, dass die Paketquelle genau diese beiden Beschreibungen setzt (Antwort zum Dienstrahmen, übernommen im Entscheid
-des Orchestrators, 01.12.2026; der Paketvertrag trägt das mit dem Paketschritt nach). Die Masken sind hier festgelegt, nicht gemessen
-(Außentest W11).
+Beide legt die Custom Action `wb-plattform.exe --einrichten` der MSI an, je mit dieser Beschreibung beim Anlegen, nie nachträglich: den
+Ordner bei der Erstinstallation mit `--erst`, die Datei vor dem Start der Dienste, wenn sie fehlt (Entscheid des Orchestrators,
+02.12.2026, Punkte 2 und 4; Paketvertrag, Teil B3). Keine Zeile der MSI schreibt unter `%ProgramData%`; das Tabellentor prüft das, die
+Beschreibungen selbst prüft der Unterbefehl und Außentest W11. alt: „Das Tor des MSI-Baus prüft, dass die Paketquelle genau diese beiden
+Beschreibungen setzt (Antwort zum Dienstrahmen, übernommen im Entscheid des Orchestrators, 01.12.2026; der Paketvertrag trägt das mit dem
+Paketschritt nach).“ Die Masken sind hier festgelegt, nicht gemessen (Außentest W11).
+
+**Startkonfiguration (Nachtrag Einrichtung, 02.12.2026).** Herkunft: Entscheid des Orchestrators, 02.12.2026, Punkt 4. Fehlt
+`halter.json`, legt `wb-plattform.exe --einrichten` sie vor `StartServices` an: mit `CREATE_NEW` und der Beschreibung der Zeile
+`halter.json` oben beim Anlegen. Eine vorhandene Datei bleibt unverändert, auch bei einem Upgrade. Der Inhalt ist die kleinste
+Konfiguration, die dieser Abschnitt erlaubt und die niemanden bedient, fail closed. Diesen Inhalt legt dieser Vertrag fest, nicht der Code
+der Plattformschicht. Der Inhalt ist genau die Startform, Text in UTF-8 ohne BOM:
+
+```json
+{"fassung":1,"konten":{},"rollen":{},"ziele":{},"server":{},"kids":{}}
+```
+
+Herkunft: Entscheid des Orchestrators, 02.12.2026, zu OPEN 45: Weg (a), enger gefasst. Was der Halter mit der Startform tut, legt der
+Nachtrag zur Startform in diesem Vertrag fest; er kommt zusammen mit dem Bau im Crate `halter`. alt: „Der Entscheid nennt ihn so: keine
+Konten, keine Ziele. Als Text in UTF-8 ohne BOM wäre das:“
+
+**Dieser Inhalt besteht den Start heute nicht (offen, OPEN 45).** Unter Windows braucht `konten` mindestens einen Eintrag (Feldtabelle
+unten). Genau diesen Text weist `konfig::fuer_start_windows` mit `Fehler::Form` ab; das prüft der Test `konfig::tests::windows_form_gut`
+(`rust/crates/halter/src/konfig.rs`). Der Fall `kw-konten-leer` mit einem Ziel endet ebenso in Schritt 2 mit 78 `halter.konfig`. Dazu
+nimmt `peerkanal` keine Vorgabe ohne Erlaubnis an (Schritt 4, 70 `halter.intern`). Jede Datei, die der Halter heute annimmt, nennt also
+ein Konto und bedient es. Mit `Wait="yes"` an `ServiceControl` bräche eine Erstinstallation mit dem Inhalt oben ab (hergeleitet).
+Das gilt, bis der Nachtrag zur Startform und sein Bau gemergt sind (OPEN 45). Die MSI ist ohnehin noch nicht installierbar
+(Paketvertrag, Teil B3). alt: „Bis zum Entscheid legt dieser Vertrag keinen gültigen Inhalt der Startkonfiguration fest; die Wege
+stehen unter OPEN 45.“
 
 **Prüfung beim Start (Schritt 2).** Der Halter öffnet Ordner und Datei ohne Reparse-Punkt und prüft am offenen Griff mit
 `winsys::nicht_umgelenkt`, dass kein Link, keine Junction und kein Einhängepunkt auf dem Weg liegt. Dann gilt für Ordner und Datei:
@@ -2123,6 +2149,18 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     Stroms nacheinander mit einer Frist von 20 ms; ein Byte wartet so höchstens etwa 40 ms, und ein ruhender Strom weckt den Faden alle
     20 ms (hergeleitet, nicht gemessen). Vorschlag: in der VM Latenz und Last bei 32 offenen Strömen messen; reicht es nicht, ein Faden je
     Richtung mit überlappendem Lesen in `peerkanal`.
+45. **Inhalt der Startkonfiguration unter Windows (Nachtrag Einrichtung, 02.12.2026).** Der Entscheid des Orchestrators, 02.12.2026,
+    Punkt 4, verlangt eine Datei ohne Konten und ohne Ziele, die der Halter annimmt. Abschnitt 2.2a verlangt dagegen mindestens ein Konto
+    (Entscheid des Orchestrators, 01.12.2026). Beides zusammen geht nicht (Abschnitt 2.2a, „Startkonfiguration“). Wege:
+    (a) Unter Windows gilt `konten` `{}` zusammen mit `rollen` `{}` als Startkonfiguration. Der Halter besteht dann Schritt 2, legt in
+    Schritt 4 keine Pipe an, meldet `SERVICE_RUNNING` und bedient niemanden, bis ein Administrator die Datei ersetzt und den Dienst neu
+    startet. Das braucht eine Änderung im Crate `halter` (Schritte 2 und 4) und neue Fälle `kw-*`.
+    (b) Ein Platzhalterkonto, das es nicht gibt (etwa `S-1-5-21-0-0-0-0`). Es besteht die Form heute; dass es niemand trägt, ist nur
+    hergeleitet.
+    (c) Die MSI startet `wb-halter` bei der Installation nicht (`ServiceControl` ohne `Start`), und `--einrichten` legt keine Datei an.
+    `halter.json` schreibt erst der Befehl der Administratoren. Bis dahin endet `wb-halter` nach jedem Neustart mit 78 (hergeleitet).
+    Das weicht von Punkt 4 ab.
+    Empfehlung: (a), weil sie dem Entscheid folgt und kein erfundenes Konto braucht. Offen bis zum Entscheid des Orchestrators.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench`.

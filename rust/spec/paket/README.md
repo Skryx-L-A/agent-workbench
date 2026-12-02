@@ -2293,8 +2293,9 @@ Laufzeit von .NET (kein `coreclr`, keine Bedingung auf eine .NET-Laufzeit; gemes
 Klon genügt das .NET Framework 4.8 von Windows 11; ein .NET SDK und ein Netz sind nicht nötig. Das NuGet-Paket ist dagegen ein dotnet-Tool
 (`tools/net6.0/any/`, `rollForward` `Major`, Laufzeit `Microsoft.NETCore.App` ab 6.0.0) und bräuchte im Klon eine .NET-Laufzeit; es ist nur
 der Ausweichweg. Der Bau nimmt das MSI; seine Summe steht in der Bauwerkzeugliste. `wix --version` gibt `5.0.2+aa65968c` aus (gemessen am
-NuGet-Paket unter Linux mit `dotnet`, das dort nur Hilfe und Fassung zeigt). Gebraucht wird **keine Erweiterung**: Ordnerrechte setzt das
-Element `PermissionEx` des Kerns (Tabelle `MsiLockPermissionsEx`), und das Merge Module bindet der Kern ein.
+NuGet-Paket unter Linux mit `dotnet`, das dort nur Hilfe und Fassung zeigt). Gebraucht wird **keine Erweiterung**: Die Ordner unter
+`%ProgramData%` legt die Custom Action `--einrichten --erst` mit ihren Listen an (Teil B3), und das Merge Module bindet der Kern ein.
+alt: „Ordnerrechte setzt das Element `PermissionEx` des Kerns (Tabelle `MsiLockPermissionsEx`)“.
 
 **Die Befehle** (`rust/paket/bau.py`; Codes mit dem Präfix `paket.`, ein Fehler schreibt die Zeile `<code>: <grund>` und bis zu 20
 eingerückte Zeilen auf stderr):
@@ -2302,9 +2303,9 @@ eingerückte Zeilen auf stderr):
 | Befehl | Schritt | Wirkung | Exit |
 |---|---|---|---|
 | `stufen-windows --rust R --bindir B --stufe S --version V [--fremd F] [--geruest]` | 4 bis 6 | prüft erst die Lieferliste (wie `lieferliste`), stuft genau die Dateien der Positivliste an ihre Ziele (`bin:` aus `B/<programm>.exe`, `datei:` aus dem Arbeitsbaum, `erzeugt:sbom` aus den SBOMs von `./gates.sh licenses`, `fremd:` aus `F/<ziel>` mit der sha256 der Zeile) und schreibt `manifest.json` in den Produktordner. Mit `--geruest` fehlen Quellen ohne Fehler, die Zeilen `fremd:` bleiben weg, und `bau` ist `test` | 0; 65; 70 ohne SBOM |
-| `wxs --rust R --stufe S --version V --aus DATEI [--geruest]` | 7 (Teil) | schreibt die Quelldatei aus dem gestuften Baum und seinem Manifest | 0; 65; 64 |
+| `wxs --rust R --stufe S --version V --aus DATEI [--geruest]` | 7 (Teil) | schreibt die Quelldatei aus dem gestuften Baum, seinem Manifest und den Schlüsseln von `localdumps.txt` (65, wenn die Liste wie bei `lieferliste` rot ist oder fehlt: `localdumps_fehlt`; Nachtrag Teil B3; alt: „aus dem gestuften Baum und seinem Manifest“) | 0; 65; 64 |
 | `msi --rust R --stufe S --version V --msm-paket VSIX --ausgabe A --arbeit W [--wix EXE] [--geruest]` | 7 | in dieser Reihenfolge: die Zeile von `merge-module.txt` (65 wie `lieferliste`), die sha256 des Pakets und des Merge Modules darin (70, `mergemodul_paket_sha`, `mergemodul_nicht_im_paket`, `mergemodul_sha`; erst danach entpackt er das Modul unverändert nach `W`), Baum und Manifest (65), `crt` über jedes eigene Programm des Baums (65 mit dem Code von `crt`), die Marke der Attrappe in diesen Programmen (65, `attrappe_im_programm`; beide Prüfungen auch mit `--geruest`; Entscheid des Orchestrators, 02.12.2026; alt: „Baum und Manifest (65), die Quelldatei `W/wb.wxs`“), die Quelldatei `W/wb.wxs`; außerhalb von Windows endet er hier mit 127 und `wix_nur_windows`; dann `wix --version` (127, `wix_fehlt` oder `wix_fassung`: die letzte Zeile ist `5.0.2` oder `5.0.2+aa65968c…`), dann `wix build -arch x64 -pdbtype none -intermediatefolder W/zwischen -d Stufe=S -d MergeModul=W/Microsoft_VC143_CRT_x64.msm -o A/wb-<version>-windows-x64-unsigniert.msi W/wb.wxs` (70, `wix_build`) und die Kopie `A/wb-<version>-windows-x64.manifest.json`. Bei Erfolg steht der Pfad der MSI auf stdout | 0; 65; 70; 127 |
-| `msi-tor --rust R --stufe S --version V --tabellen DATEI [--geruest]` | nach 7 | das Tabellentor (unten) | 0; 65 |
+| `msi-tor --rust R --stufe S --version V --tabellen DATEI [--geruest]` | nach 7 | das Tabellentor (unten), mit den Schlüsseln von `localdumps.txt` wie `wxs` | 0; 65 |
 
 Signiert ist die MSI aus Schritt 7 nie; Schritt 8 (Signatur) bleibt OPEN 2. Der Name `wb-<version>-windows-x64.msi` aus „Paketbau
 (Windows)“ entsteht erst mit Schritt 8; bis dahin heißt die Datei immer `wb-<version>-windows-x64-unsigniert.msi`.
@@ -2317,20 +2318,25 @@ oder eine mit anderer sha256 ergibt `wxs_baum`, eine andere Plattform oder Versi
   `wxs_doppelt`, ein Ziel außerhalb der Pfadregeln `wxs_pfad`.
 - keine Datei aus WiX (Z12): ein Ordner `wix` auf dem Weg, die Programme `wix.exe`, `wixnative.exe`, `burn.exe`, `heat.exe` und die
   Bootstrapper von WiX, `mergemod.dll`, `wixtoolset.*` und jede Datei mit `.wixext.dll`, `.wixlib`, `.wixpdb` oder `.cub` ergibt
-  `wxs_wix_datei`. Kein Element `Binary`, `CustomAction` oder `ServiceInstall` (B3, B4).
+  `wxs_wix_datei`. Kein Element `Binary`; `CustomAction`, `ServiceInstall`, `ServiceControl` und `RegistryValue` nur nach dem Nachtrag
+  „Dienste, Custom Action und Ereignisquellen (Teil B3)“ unten. alt: „Kein Element `Binary`, `CustomAction` oder `ServiceInstall` (B3,
+  B4).“
 - `manifest.json` ist die letzte Datei: Sie liegt allein auf dem Medium 2, so folgt ihre Sequenz jeder Datei des Mediums 1, auch denen
   des Merge Modules.
 - das Merge Module: genau ein `<Merge Id="VCRedist" SourceFile="$(var.MergeModul)" DiskId="1" Language="0"/>` im Produktordner und genau
   ein `<MergeRef Id="VCRedist"/>` im einen Feature `Programme`, das auch jede Komponente nennt.
-- unter `CommonAppDataFolder` die Ebene `agent-workbench\` und darin `lauf\`, beide leer, je mit `CreateFolder` und `PermissionEx`
-  (OPEN 40). Die Listen gelten nach Entscheid des Orchestrators, 01.12.2026: Ebene
-  `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)` (SYSTEM und Administratoren voll, Nutzer lesen und ausführen,
-  vererbt); `lauf\` `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x100020;;;BU)` (Nutzer nur durchqueren, nicht vererbt, damit keine
-  Person die Ordner der anderen auflistet; den Ordner einer Person legt der Befehl der Administratoren mit eigener Liste an). Das ist
-  die Form, die Windows nach der Installation zeigt (gemessen im Klon, 01.12.2026: `D:P`, ohne das Flag `AI`; Besitzer und Einträge
-  gleich). Kein Verbraucher verlangt `AI`: `winsys` prüft nur den Schutz (`SE_DACL_PROTECTED`). Das Tor vergleicht die Spalte
-  `SDDLText` ohne das Flag `AI` der DACL. alt: Vorschlag „bis der Betreiber sie bestätigt“ mit `O:BAG:SYD:PAI(...)` und denselben
-  Einträgen.
+- **nichts unter `CommonAppDataFolder`** (Entscheid des Orchestrators, 02.12.2026, Punkt 2): kein Ordner, keine Komponente, kein
+  `CreateFolder`, kein `PermissionEx`. Die Ebene `agent-workbench\` und darin `lauf\` legt die Custom Action `--einrichten --erst` mit
+  ihren Listen beim Anlegen an (Nachtrag „Dienste, Custom Action und Ereignisquellen (Teil B3)“, Punkt 3). Die Listen gelten nach
+  Entscheid des Orchestrators, 01.12.2026, unverändert: Ebene `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)`
+  (SYSTEM und Administratoren voll, Nutzer lesen und ausführen, vererbt); `lauf\` `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x100020;;;BU)`
+  (Nutzer nur durchqueren, nicht vererbt, damit keine Person die Ordner der anderen auflistet; den Ordner einer Person legt der Befehl
+  der Administratoren mit eigener Liste an). Das ist die Form, die Windows nach der Installation zeigt (gemessen im Klon, 01.12.2026:
+  `D:P`, ohne das Flag `AI`; Besitzer und Einträge gleich). Kein Verbraucher verlangt `AI`: `winsys` prüft nur den Schutz
+  (`SE_DACL_PROTECTED`). alt: „unter `CommonAppDataFolder` die Ebene `agent-workbench\` und darin `lauf\`, beide leer, je mit
+  `CreateFolder` und `PermissionEx` (OPEN 40). […] Das Tor vergleicht die Spalte `SDDLText` ohne das Flag `AI` der DACL.“ Grund: Eine
+  Custom Action vom Typ 18 läuft erst nach `InstallFiles`, `CreateFolders` davor; mit `CreateFolder` fände `--erst` die Ebene bei jeder
+  Erstinstallation vor, und zwischen Suche und Anlegen bliebe ein Rennen.
 - **Ebene schon vorhanden: Abbruch der Erstinstallation** (Entscheid des Orchestrators, 01.12.2026). Eine Eigenschaft
   `EBENE_VORHANDEN` mit `<DirectorySearch Id="EbeneSuche" Path="[CommonAppDataFolder]agent-workbench" Depth="0"
   AssignToProperty="yes"/>` (Tabellen `AppSearch` und `DrLocator`) und `<Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT
@@ -2338,18 +2344,22 @@ oder eine mit anderer sha256 ergibt `wxs_baum`, eine andere Plattform oder Versi
   Erstinstallation mit diesem Satz ab: „Der Ordner %ProgramData%\agent-workbench besteht schon. Ein Administrator prueft und entfernt
   ihn; dann neu installieren.“ Ein Upgrade und jede Handlung an der installierten Fassung gehen weiter. `WIX_UPGRADE_DETECTED` ist die
   `ActionProperty`, die WiX 5 für `MajorUpgrade` schreibt (gemessen in der Tabelle `Upgrade` der MSI aus Block A). `AppSearch` und
-  `LaunchCondition` sind Standardaktionen; die Regel „keine `CustomAction`, kein `Binary`“ bleibt. Hergeleitet, nicht gemessen: Eine
+  `LaunchCondition` sind Standardaktionen. Sie bleiben als frühe Prüfung neben `--einrichten --erst`, das bei einer vorhandenen Ebene
+  selbst abbricht (Entscheid des Orchestrators, 02.12.2026, Punkt 2). alt: „die Regel „keine `CustomAction`, kein `Binary`“ bleibt.“ Kein
+  `Binary` gilt weiter (`BINARY_ERLAUBT`). Hergeleitet, nicht gemessen: Eine
   Ebene im Besitz von BA mit geschützter Liste kann BU weder löschen noch umbenennen (Messung im nächsten Klonlauf). Ob die Suche eine
   Junction auf ein fehlendes Ziel findet, misst derselbe Lauf.
 - **GUIDs aus dem Pfad:** jede GUID ist `uuid5(NAMESPACE_URL, "urn:agent-workbench:msi:<art>:<schlüssel>")`, großgeschrieben in
-  geschweiften Klammern. Komponente: `<art>` `komponente`, Schlüssel das Ziel in Kleinschrift (die beiden Ordner unter `%ProgramData%`:
-  `programdata:ebene`, `programdata:lauf`); `UpgradeCode`: `upgrade`, `windows-x64` (fest für immer); `ProductCode`: `produkt`, die
+  geschweiften Klammern. Komponente: `<art>` `komponente`, Schlüssel das Ziel in Kleinschrift (alt: dazu die beiden Ordner unter
+  `%ProgramData%`: `programdata:ebene`, `programdata:lauf`; sie entfallen mit Teil B3); `UpgradeCode`: `upgrade`, `windows-x64` (fest für immer); `ProductCode`: `produkt`, die
   Version. Dieselbe Datei am selben Ziel behält so in jedem Bau ihre Komponenten-GUID. Die Kennungen der Tabellen sind ein Buchstabe der
   Art, `_` und die ersten 24 Hexziffern derselben GUID.
 
 **Das Tabellentor.** `rust/paket/windows-x64/msi-tabellen.ps1` liest die fertige MSI im Klon über `WindowsInstaller.Installer` und schreibt
 die Tabellen `File`, `Component`, `Directory`, `ModuleSignature`, `Binary`, `CustomAction`, `CreateFolder`, `MsiLockPermissionsEx`,
-`Property`, `Media`, `ServiceInstall`, `AppSearch`, `DrLocator`, `LaunchCondition` und `Upgrade` als Text: erste Zeile `#msi-tabellen 1`,
+`Property`, `Media`, `ServiceInstall` (mit allen Spalten), `ServiceControl`, `MsiServiceConfig`, `MsiServiceConfigFailureActions`,
+`Registry`, `InstallExecuteSequence`, `AppSearch`, `DrLocator`, `LaunchCondition` und `Upgrade` als Text (alt: ohne die Tabellen ab
+`ServiceControl` bis `InstallExecuteSequence`, `ServiceInstall` nur mit `ServiceInstall` und `Name`; Nachtrag Teil B3): erste Zeile `#msi-tabellen 1`,
 je Tabelle `#tabelle<TAB><name><TAB><spalten…>` mit einer Zeile je Datensatz oder `#fehlt<TAB><name>`, letzte Zeile `#ende`; UTF-8 ohne
 BOM, LF; Exit 3 bei einem Wert mit TAB, CR oder LF, 5 bei einer unlesbaren MSI. Scheitert die Abfrage einer Tabelle, nennt das Skript
 vor Exit 5 ihre Spalten aus `_Columns` in einer Zeile, ohne Werte. Die Spalte der Liste heißt `SDDLText` (Schema des Windows Installer;
@@ -2358,16 +2368,18 @@ Text gegen den gestuften Baum; jeder Befund ist rot:
 
 | Code | Verletzung |
 |---|---|
-| `msi_form` | Kopf, Ende oder Spaltenzahl falsch, oder eine der Tabellen `File`, `Component`, `Directory`, `ModuleSignature`, `Property`, `CreateFolder`, `MsiLockPermissionsEx`, `AppSearch`, `DrLocator`, `LaunchCondition`, `Upgrade` fehlt (alt: ohne die letzten vier) |
+| `msi_form` | Kopf, Ende oder Spaltenzahl falsch, oder eine der Tabellen `File`, `Component`, `Directory`, `ModuleSignature`, `Property`, `AppSearch`, `DrLocator`, `LaunchCondition`, `Upgrade`, `Registry`, `InstallExecuteSequence` fehlt; `CreateFolder` und `MsiLockPermissionsEx` dürfen fehlen (alt: auch diese zwei Pflicht, bis Teil B3 sie leer machte; davor ohne `Registry` und `InstallExecuteSequence`, Nachtrag Teil B3; davor ohne `AppSearch` bis `Upgrade`) |
 | `msi_modul` | `ModuleSignature` hat nicht genau eine Zeile `Microsoft_VC143_CRT_x64.<GUID>` (Schreibung egal) mit der Fassung `14.44`, oder die Paketfassung in `merge-module.txt` beginnt nicht mit `14.44.` |
 | `msi_modul_dateien` | eine der zehn DLLs des Merge Modules (`CRT_MSM_DLL`) fehlt als amd64-Zeile des Moduls oder hat nicht die Fassung `14.44.35211.0`, oder eine Zeile des Moduls ist keine dieser DLLs |
 | `msi_datei_fehlt`, `msi_datei_fremd`, `msi_datei_doppelt` | die eigenen Dateien unter `ProgramFiles64Folder\agent-workbench\` sind nicht genau die des Manifests und `manifest.json`, je einmal |
 | `msi_manifest_nicht_letzt` | `manifest.json` hat nicht die größte Sequenz |
-| `msi_wix_binary`, `msi_wix_datei` | eine Zeile in `Binary` (Z12; die eigenen Custom Actions kommen mit B3/B4 und mit ihnen eine Liste erlaubter Namen) oder eine Datei aus WiX im Produktordner |
-| `msi_lauf` | die Ebene oder `lauf\` fehlt, hat nicht genau ein `CreateFolder` und genau eine Zeile in `MsiLockPermissionsEx` mit der Liste oben (`SDDLText`; nur das Flag `AI` der DACL zählt nicht), oder eine Datei liegt unter `%ProgramData%` |
+| `msi_wix_binary`, `msi_wix_datei` | eine Zeile in `Binary` mit einem Namen außerhalb der Liste erlaubter Namen (`BINARY_ERLAUBT`, leer: keine Custom Action braucht eine Bibliothek; Z12, Nachtrag Teil B3) oder eine Datei aus WiX im Produktordner. alt: „eine Zeile in `Binary` (Z12; die eigenen Custom Actions kommen mit B3/B4 und mit ihnen eine Liste erlaubter Namen)“ |
+| `msi_lauf` | eine eigene Zeile (nicht des Merge Modules) in `CreateFolder` oder in `MsiLockPermissionsEx`, ein eigener Ordner unter `CommonAppDataFolder` oder eine Datei unter `%ProgramData%` (Teil B3: die Ordner legt `--einrichten --erst` an). alt: „die Ebene oder `lauf\` fehlt, hat nicht genau ein `CreateFolder` und genau eine Zeile in `MsiLockPermissionsEx` mit der Liste oben (`SDDLText`; nur das Flag `AI` der DACL zählt nicht), oder eine Datei liegt unter `%ProgramData%`“ |
 | `msi_ebene_suche` | `AppSearch` hat außer den Zeilen des Merge Modules nicht genau die Zeile `EBENE_VORHANDEN`/`EbeneSuche`, oder `DrLocator` hat nicht genau eine Zeile `EbeneSuche` ohne `Parent` mit dem Pfad `[CommonAppDataFolder]agent-workbench` und der Tiefe 0 (oder leer) |
 | `msi_ebene_bedingung` | `Upgrade` hat keine Zeile mit dem festen `UpgradeCode` und `WIX_UPGRADE_DETECTED`, oder `LaunchCondition` hat nicht die Bedingung und den Satz oben |
-| `msi_custom_action`, `msi_dienst` | eine Zeile in `CustomAction` außer der des Merge Modules mit Typ 51, oder eine Zeile in `ServiceInstall` (B3) |
+| `msi_custom_action` | `CustomAction` hat außer den Zeilen des Merge Modules mit Typ 51 nicht genau die Zeilen `WbEinrichtenErst` (Ziel `--einrichten --erst`) und `WbEinrichten` (Ziel `--einrichten`), je Typ 3090 mit der Quelle Datei `bin/wb-plattform.exe` (ohne diese Datei keine Zeile), oder `InstallExecuteSequence` hat nicht genau einmal `WbEinrichtenErst` mit der Bedingung `NOT Installed AND NOT WIX_UPGRADE_DETECTED` und genau einmal `WbEinrichten` mit `NOT REMOVE~="ALL" AND (Installed OR WIX_UPGRADE_DETECTED)`, in der Folge `InstallServices` < `WbEinrichtenErst` < `WbEinrichten` < `StartServices`; ohne die Datei ist jede der beiden Zeilen in der Folge rot (Nachtrag Teil B3). alt: genau `WbEinrichten` mit `NOT REMOVE~="ALL"` zwischen `InstallServices` und `StartServices`; davor „eine Zeile in `CustomAction` außer der des Merge Modules mit Typ 51“ |
+| `msi_dienst` | `ServiceInstall` und `ServiceControl` haben nicht genau die Zeilen von `DIENSTE` für die Programme des Baums (Spalten unten; `ServiceControl` mit dem Ereignis 162 für `wb-halter`, sonst 163, OPEN 44), oder `MsiServiceConfig` oder `MsiServiceConfigFailureActions` hat eine Zeile (Nachtrag Teil B3). alt: „eine Zeile in `ServiceInstall` (B3)“ |
+| `msi_localdumps`, `msi_ereignisquelle`, `msi_registry` | ein Schlüssel von `localdumps.txt` hat nicht genau einen Wert `DumpCount` `#0` unter `HKLM` (Root 2), eine Ereignisquelle nicht genau einen Wert `TypesSupported` `#7`; eine andere eigene Zeile in `Registry`, eine Zeile des Merge Modules dort oder ein Wert in einer Komponente ohne das Bit 64 Bit (256) ist `msi_registry` (neu, Nachtrag Teil B3) |
 | `msi_version` | `ProductVersion` ist nicht die Version des Baus (oder sie mit `.0`), oder `UpgradeCode` ist nicht der feste |
 
 Gemessen am Merge Module selbst (seine Tabellen ohne Windows gelesen, 01.12.2026): `ModuleSignature` `Microsoft_VC143_CRT_X64.DFEFC2FE_EEE6_424C_841B_D4E66F0C84A3`,
@@ -2383,6 +2395,162 @@ EXE aus dem Produktordner, Typ 18 mit `Impersonate="no"`, damit keine Bibliothek
 `ERROR_ALREADY_EXISTS` bei einer Erstinstallation heißt Abbruch); die SDDL von `admin\` und `halter\`; das
 Verhalten von `msiexec /x` und `PURGE=1` (Entscheid des Orchestrators, 01.12.2026, Punkt 5); die Liste erlaubter Namen in `Binary`, falls
 eine Custom Action doch eine Bibliothek braucht (Z12).
+
+**Stand nach Teil B3 (Nachtrag 02.12.2026, unten).** Gebaut sind `ServiceInstall` und `ServiceControl` beider Dienste, die beiden Custom
+Actions `--einrichten --erst` und `--einrichten` mit ihrem Platz in der Folge, die Werte `LocalDumps`, die Ereignisquellen und die Liste
+erlaubter Namen in `Binary` (leer). Die MSI hat keine Zeile mehr unter `%ProgramData%`; die Ebene entsteht per Custom Action mit
+Deskriptor, und das Rennen zwischen `AppSearch` und `CreateFolder` entfällt (Antwort 2 im Nachtrag). **Die MSI ist nicht installierbar,
+bis der Unterbefehl `wb-plattform.exe --einrichten` gemergt ist.** Offen bleiben für B4: der Vorstart (A126) und `wb pruefen` als letzte
+Handlung; `msiexec /x`, `PURGE=1` und die Rückwärtsaktion zu `--einrichten` mit dem Rollback der angelegten
+Ordner (OPEN 42). alt: „die SDDL von `admin\` und `halter\` und `halter.json`; […] Das Rennen zwischen `AppSearch` und `CreateFolder` bleibt
+offen, bis die Ebene per Custom Action entsteht (Frage 2 des Nachtrags).“ Der Absatz darüber bleibt als Herkunft stehen.
+
+### Dienste, Custom Action und Ereignisquellen (Teil B3, Nachtrag 02.12.2026)
+
+Herkunft: Entscheid des Orchestrators, 02.12.2026 (Teil B3 des MSI-Baus; das MSI bzw. die Einrichtung ruft die Rahmenfunktionen
+`dienstrahmen::sys::rechte_setzen` und `dienstrahmen::sys::wiederanlauf_setzen`; der Installer trägt die Ereignisquelle `wb-plattform` im
+Anwendungsprotokoll ein wie `wb-halter`, und der Plattformdienst schreibt dorthin nur Codes und Zahlen). Grundlage: Halter-Vertrag 2.2a
+(„Dienstrahmen“, „Ereignisprotokoll“, „Speicherabbild“), Vertrag `windows-einschluss` („Startform des Plattformdienstes“, Nachtrag
+„Dienstrahmen“, Punkte 5 bis 7), der Abschnitt „Liste `LocalDumps`“ dieses Vertrags. Gebaut sind die Quelldatei (`bau.py wxs`) und das
+Tabellentor (`bau.py msi-tor`). Eine MSI mit diesen Teilen ist nicht gebaut und WiX lief nicht; jede Angabe zur fertigen MSI und zu ihren
+Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles steht im Kern (Namensraum `http://wixtoolset.org/schemas/v4/wxs`).
+
+1. **Dienste** (`DIENSTE` in `rust/paket/bau.py`). Das Element `ServiceInstall` steht in der Komponente der Datei des Programms:
+
+   | Programm (Art `dienst`) | Dienst | Konto | Start | hängt an |
+   |---|---|---|---|---|
+   | `lib/wb-halter.exe` | `wb-halter` | `NT SERVICE\wb-halter` | `auto` (2) | nichts |
+   | `bin/wb-plattform.exe` | `wb-plattform` | `NT SERVICE\wb-plattform` | `auto` (2) (Antwort 3; alt: `demand` (3)) | nichts |
+
+   Für beide gilt: `Type="ownProcess"` (16), `ErrorControl="normal"` mit `Vital="yes"` (32769), `DisplayName` gleich dem Namen, kein
+   Kennwort, keine Argumente, keine Gruppe, keine Beschreibung. `ServiceControl` für `wb-plattform` mit `Start="install" Stop="both"
+   Remove="uninstall" Wait="yes"` (Ereignis 163, Warten 1). **`wb-halter` startet die MSI bei der Installation nicht**, bis der Halter
+   den Dienstrahmen hat: `ServiceControl` nur mit `Stop="both" Remove="uninstall" Wait="yes"` (Ereignis 162, `DIENST_OHNE_START`);
+   `Start="install"` kommt mit dem Dienstrahmen zurück (Entscheid des Orchestrators, 02.12.2026; OPEN 44). Das Tor prüft das Ereignis je
+   Dienst; `Start` an `wb-halter` ist rot (`msi_dienst`). alt: „`ServiceControl` mit `Start="install" Stop="both" Remove="uninstall"
+   Wait="yes"` (Ereignis 163, Warten 1)“ für beide Dienste. Eine Datei der Art `dienst` ohne Eintrag oder ein Eintrag mit anderer Art
+   ergibt `wxs_dienst`.
+   Abhängigkeiten stehen als `ServiceDependency` im Eintrag (Spalte `Dependencies`, Trenner `[~]`). Der Dienstteil des Modellwegs
+   (`NT SERVICE\wb-modellweg`, hängt an `wb-halter`; Halter-Vertrag 2.2a, Vertrag `modellweg` Abschnitt 17a.9) hat noch kein Programm
+   in der Positivliste; sein Eintrag kommt mit der Zeile `dienst` seines Programms (Antwort 5). Fall `test_wxs_service_dependency_comes_from_the_table_of_services`
+   zeigt die Mechanik mit einem Eintrag, den die Liste noch nicht hat.
+2. **Rahmenwerte des Dienstes** (Rechte nach Punkt 5, Wiederanlauf nach Punkt 6 des Nachtrags „Dienstrahmen“). Sie setzt
+   `wb-plattform.exe --einrichten` mit den beiden Rahmenfunktionen, nicht WiX. Der Kern von WiX hätte dafür `ServiceConfig` und
+   `ServiceConfigFailureActions` (Tabellen `MsiServiceConfig` und `MsiServiceConfigFailureActions`); gemessen ist nur der Weg über die
+   Rahmenfunktionen (`vm_rahmen_dienst`). Darum ist jede Zeile in diesen beiden Tabellen rot (`msi_dienst`). Entschieden (Antwort 1):
+   Die Rahmenwerte setzt `--einrichten`, nicht `ServiceConfig`; der Dienst liest seine Werte beim Start weiter selbst zurück
+   (`dienstrahmen`).
+3. **Custom Actions.** Zwei Zeilen auf dieselbe Datei, je `Execute="deferred" Impersonate="no" Return="check"`, Typ 3090 = 18 (eine
+   installierte Datei als Programm) + 0x400 (im Skript) + 0x800 (ohne Impersonation, also als SYSTEM):
+
+   | Aktion | `ExeCommand` | Bedingung | Folge | läuft bei |
+   |---|---|---|---|---|
+   | `WbEinrichtenErst` | `--einrichten --erst` | `NOT Installed AND NOT WIX_UPGRADE_DETECTED` | `After="InstallServices"` | Erstinstallation |
+   | `WbEinrichten` | `--einrichten` | `NOT REMOVE~="ALL" AND (Installed OR WIX_UPGRADE_DETECTED)` | `After="WbEinrichtenErst"` | Upgrade, Reparatur, Änderung |
+
+   Beide laufen nach dem Anlegen der Dienste und vor `StartServices`, nie beim Entfernen; die zwei Bedingungen gelten nie zugleich, und
+   bei jeder Handlung außer dem Entfernen gilt eine (Fall `test_wxs_custom_action_einrichten_runs_deferred_as_system_between_the_services`
+   liest beide als Formel der drei Eigenschaften). Keine Zeile der MSI schreibt unter `%ProgramData%` (Tor `msi_lauf`); so steht die Ebene,
+   bevor jemand in sie schreibt, und die Dienste starten erst danach. Ein Exit außer 0 bricht die Installation ab, und der Windows
+   Installer rollt zurück. Ohne `bin/wb-plattform.exe` im Baum (Gerüst) gibt es weder die Aktionen noch ihre Zeilen in der Folge. `Binary`
+   bleibt leer (`BINARY_ERLAUBT`). alt: eine Zeile `WbEinrichten` (`--einrichten`, `After="InstallServices"`, Bedingung `NOT
+   REMOVE~="ALL"`).
+
+   Wirkung des Unterbefehls, soweit dieser Vertrag sie verlangt (Antworten 1, 2 und 4; Argumente, Exitcodes und Meldungen legt die
+   Plattformschicht mit dem Unterbefehl fest):
+   - **Mit `--erst`:** die Ebene `%ProgramData%\agent-workbench` atomar mit `CreateDirectoryW` und der Beschreibung beim Anlegen (nie
+     nachträglich), Liste oben („Die Quelldatei `.wxs`“); `ERROR_ALREADY_EXISTS` ergibt Exit 73 und Abbruch. Darunter ebenso `lauf\`
+     (Liste oben), `halter\` (Halter-Vertrag, Abschnitt 2.2a: `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;<SID wb-halter>)`) und
+     `admin\` mit der Liste der Ebene, `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)`: geschützt, nicht von
+     `%ProgramData%` geerbt, beim Anlegen gesetzt, Besitzer wie die Ebene; Administratoren und `SYSTEM` voll, normale Nutzer lesen
+     (`lauf` liest die Vorgaben als Person); kein Schreibrecht für Nutzer oder Dienst-SIDs (Entscheid des Orchestrators, 02.12.2026;
+     schließt OPEN 43; alt: „Liste offen, OPEN 43“). `AppSearch` und `LaunchCondition` bleiben als frühe Prüfung zusätzlich.
+   - **Ohne `--erst`** (Upgrade, Reparatur, Änderung): die vorhandene Ebene nur prüfen: Besitzer `SYSTEM` oder die Administratoren, nicht
+     umgelenkt, Liste wie oben. Jede Abweichung ist ein Code und bricht ab; nichts wird still repariert.
+   - **`halter.json`** vor `StartServices`, wenn sie fehlt: mit `CREATE_NEW` und der Beschreibung beim Anlegen
+     (`O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<SID wb-halter>)`); eine vorhandene Datei bleibt unverändert, auch bei einem Upgrade. Den
+     Inhalt legt der Halter-Vertrag fest (Abschnitt 2.2a, „Startkonfiguration“), nicht der Code der Plattformschicht: genau die
+     Startform `{"fassung":1,"konten":{},"rollen":{},"ziele":{},"server":{},"kids":{}}` (Entscheid des Orchestrators, 02.12.2026, zu
+     Halter-Vertrag OPEN 45, Weg (a)). Bis der Halter die Startform annimmt, endet er damit in Schritt 2 mit 78 (Halter-Vertrag, OPEN 45).
+     alt: „Dort ist er offen: Der Entscheid verlangt eine Datei ohne Konten, der Halter verlangt unter Windows mindestens ein Konto“.
+   - **Rahmenwerte** jedes Dienstes des Rahmens nach Antwort 1.
+
+   **Nicht auslieferbar, solange der Halter keinen Dienstrahmen hat** (`SERVICE_RUNNING`, Stop-Ereignis, Wiederanlauf, Ereigniszeile;
+   Entscheid des Orchestrators, 02.12.2026; OPEN 44). Bis dahin startet die MSI `wb-halter` bei der Installation nicht (Punkt 1).
+
+   **Die MSI ist nicht installierbar, bis `--einrichten` gemergt ist.** `wb-plattform` endet heute bei jedem Argument mit 64
+   (`rust/crates/plattform/src/lib.rs`, `programm`); eine MSI aus dieser Quelle bricht deshalb bei jeder Installation ab (hergeleitet).
+   alt: „Argumente, Exitcodes und Wirkung des Unterbefehls werden mit ihm festgelegt; dieser Nachtrag verlangt nur: kein weiteres
+   Argument, Exit 0 bei Erfolg, idempotent.“ Neu: `--erst` ist das eine weitere Argument; idempotent ist nur der Aufruf ohne `--erst`.
+4. **`LocalDumps`.** Je Schlüssel von `localdumps.txt` (auch `extern`) ein Wert `<RegistryValue Root="HKLM"
+   Key="SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\<schluessel>" Name="DumpCount" Type="integer" Value="0"/>`, alle in
+   einer eigenen Komponente unter dem Produktordner (Schlüssel der GUID `registry:localdumps`). `wxs` und `msi-tor` lesen die Liste und
+   prüfen sie vorher wie `lieferliste`; ein Schlüssel außerhalb der Form oder doppelt ergibt in `wxs_text` `wxs_localdumps`.
+5. **Ereignisquellen** `wb-halter` und `wb-plattform` (`EREIGNISQUELLEN`): je ein Wert `<RegistryValue Root="HKLM"
+   Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\<name>" Name="TypesSupported" Type="integer" Value="7"/>` in einer eigenen
+   Komponente (`registry:ereignisquellen`). Der Schlüssel trägt die Quelle im Protokoll „Application“ ein; `util:EventSource` aus der
+   Erweiterung Util entfällt. Ohne `EventMessageFile` zeigt die Ereignisanzeige zu jedem Ereignis den Hinweis, die Beschreibung fehle, und
+   daneben die eingefügten Zeichenketten (hergeleitet). Entschieden (Antwort 6): vorerst kein `EventMessageFile`; die Meldungstabelle als
+   Ressource im eigenen Programm kommt vor der ersten Auslieferung an die Firma (OPEN 41).
+6. **64 Bit.** Der Bau ruft `wix build -arch x64`; jede Komponente ist damit 64 Bit (Attribut 256), und die Werte landen nicht unter
+   `WOW6432Node` (hergeleitet). Das Tor prüft das Bit an jeder Komponente mit einem Wert (`msi_registry`).
+7. **Tor** (Codes in der Tabelle des Tabellentors): `msi_dienst`, `msi_custom_action`, `msi_wix_binary`, `msi_localdumps`,
+   `msi_ereignisquelle`, `msi_registry` sind Positivlisten mit genau den Zeilen dieses Nachtrags; jede andere Zeile ist rot. `ServiceInstall`,
+   `ServiceControl`, `CustomAction`, `Binary` und `MsiServiceConfig*` dürfen fehlen (dann leer), `Registry` und `InstallExecuteSequence` nicht.
+   Ob der Windows Installer `Dependencies` mit einem `[~]` am Ende schreibt, ist nicht gemessen; das Tor vergleicht die Namen zwischen den
+   Trennern. Ob das Merge Module Zeilen in `Registry` bringt, ist nicht gemessen; eine solche Zeile ist rot und wird im Klon gemessen.
+
+**Antworten des Orchestrators, 02.12.2026** (Herkunft: Entscheid des Orchestrators, 02.12.2026, zu den Fragen unten; eingearbeitet in
+die Punkte oben):
+
+1. Die Rahmenwerte setzt `wb-plattform.exe --einrichten`, nicht `ServiceConfig`. Der Dienst liest seine Werte beim Start weiter selbst
+   zurück (`dienstrahmen`).
+2. Die Ebene entsteht per Custom Action mit `--erst`: atomar `CreateDirectoryW` mit der Beschreibung beim Anlegen, nie nachträglich;
+   `ERROR_ALREADY_EXISTS` ergibt 73 und Abbruch; `lauf\`, `halter\` und `admin\` darunter ebenso. `AppSearch` und `LaunchCondition`
+   bleiben als frühe Prüfung zusätzlich. Ohne `--erst` (Upgrade, Reparatur) prüft der Unterbefehl die vorhandene Ebene nur (Besitzer
+   `SYSTEM` oder die Administratoren, nicht umgelenkt, Liste wie im Vertrag); jede Abweichung ist ein Code und Abbruch, kein stilles
+   Reparieren.
+3. `wb-plattform` startet `auto`, nicht `demand` (`demand` bräuchte für die Person das Recht `SERVICE_START` an einem Dienst unter
+   `SYSTEM` oder einen Auslöser).
+4. `halter.json` legt `--einrichten` vor `StartServices` an: mit `CREATE_NEW` und der Beschreibung beim Anlegen (`O:BA`, `P`, `BA` `FA`,
+   `SY` `FA`, Dienst-SID von `wb-halter` `FR`). Der Inhalt ist die kleinste Konfiguration, die der Halter-Vertrag erlaubt und die
+   niemanden bedient (keine Konten, keine Ziele), fail closed. Eine vorhandene Datei bleibt unverändert, auch bei einem Upgrade. Den
+   Inhalt legt der Halter-Vertrag fest, nicht der Code der Plattformschicht. Später entschieden (Entscheid des Orchestrators,
+   02.12.2026): die Startform nach Weg (a) aus Halter-Vertrag OPEN 45.
+5. `wb-modellweg` kommt erst mit seiner Zeile in der Positivliste in `DIENSTE`.
+6. Vorerst kein `EventMessageFile`. Die Meldungstabelle als Ressource im eigenen Programm kommt vor der ersten Auslieferung an die Firma
+   (OPEN 41).
+
+Bis `--einrichten` gemergt ist, ist die MSI nicht installierbar. Der Rollback der angelegten Ordner gehört zu B4 und ist vor der
+Auslieferung Pflicht (OPEN 42).
+
+**Fragen dieses Nachtrags** (je mit Empfehlung; Herkunft der Antworten oben):
+
+1. Rahmenwerte über `--einrichten` (gebaut) oder über `ServiceConfig` des Kerns? Empfehlung: `--einrichten`, weil nur dieser Weg gemessen ist.
+   Der SID-Typ `unrestricted` der Startform (`sc.exe sidtype`) hat keine Rahmenfunktion; Vorschlag: `--einrichten` setzt ihn mit.
+2. Ebene per Custom Action: Eine Custom Action vom Typ 18 läuft erst nach `InstallFiles`, `CreateFolders` davor. Solange `CreateFolder` die
+   Ebene anlegt, fände eine Prüfung auf `ERROR_ALREADY_EXISTS` bei jeder Erstinstallation die Ebene vor. Empfehlung: Mit dem Unterbefehl
+   entfallen `CreateFolder` und `PermissionEx` der Ebene und von `lauf\`; eine zweite Zeile `--einrichten --erst` (Bedingung `NOT Installed
+   AND NOT WIX_UPGRADE_DETECTED`) legt Ebene, `lauf\`, `halter\` und `admin\` mit ihren Listen an und bricht bei `ERROR_ALREADY_EXISTS` ab;
+   `msi_lauf` verlangt dann keine Zeile in `CreateFolder` unter `CommonAppDataFolder`. Bis dahin ist `--einrichten` idempotent.
+3. `wb-plattform` mit `demand` (gebaut, Startform) oder `auto`? Die Prüfung `wfp` verlangt einen laufenden Dienst; einen Dienst mit
+   `demand` startet nach einem Neustart niemand. Empfehlung: `auto`.
+4. Start des Halters bei der Installation: Mit `Wait="yes"` bricht die Installation ab, wenn der Halter mit 78 endet (kein gültiges
+   `halter.json`, Konto `NT SERVICE\wb-modellweg` unbekannt). Empfehlung: `--einrichten` legt `halter.json` an, bevor `StartServices` läuft.
+5. Dienstteil des Modellwegs: Empfehlung: Zeile `dienst` seines Programms in der Positivliste, sobald es gebaut ist, dann der Eintrag in
+   `DIENSTE` mit `wb-halter` als Abhängigkeit.
+6. `EventMessageFile`: Empfehlung: vorerst keine; später eine Meldungstabelle als Ressource im eigenen Programm, keine Bibliothek von .NET.
+
+Fälle und Gegenproben: `rust/paket/test_bau.py`, Klasse `MsiBau`: `test_wxs_services_run_under_their_virtual_accounts_with_control`,
+`test_wxs_service_dependency_comes_from_the_table_of_services`, `test_wxs_a_service_needs_its_entry_and_its_art`,
+`test_wxs_custom_action_einrichten_runs_deferred_as_system_between_the_services` (beide Aktionen, beide Bedingungen als Formel;
+Gegenprobe: ohne `bin/wb-plattform.exe` keine Aktion), `test_wxs_has_nothing_below_programdata`, `test_tor_red_cases` (`msi_lauf`:
+`CreateFolder` unter `%ProgramData%`, ein Ordner dort, eine Datei dort, eine eigene Liste, `CreateFolder` im Produktordner; Gegenprobe in
+`test_tor_green_on_the_tables_of_the_build`: `CreateFolder` und `MsiLockPermissionsEx` leer oder fehlend sind grün),
+`test_wxs_localdumps_and_event_sources_are_64_bit_registry_values_of_hklm`, `test_wxs_command_takes_the_keys_of_localdumps_txt`
+(Gegenprobe: `node.exe extern` und eine fehlende Liste ergeben 65) und `test_tor_positive_lists_of_part_b3` (je Positivliste rote Fälle und
+die grünen Tabellen des Baus als Gegenprobe). Die Tabellen der Tests folgen der Form, die WiX aus der Quelldatei schreiben würde; ob WiX sie
+so schreibt, misst erst der Lauf im Klon.
 
 ### Keine Attrappe im Lieferbau (Nachtrag 02.12.2026)
 
@@ -2764,7 +2932,7 @@ Jede Einzelprüfung meldet einen Zustand. Jeder Zustand außer `ok` ergibt genau
 
 | Prüfung | Zustände | Was geprüft wird |
 |---|---|---|
-| `halter` | `ok`, `fehlt`, `konto`, `gestoppt`, `nicht_pruefbar` | Der Dienst `wb-halter` ist eingetragen, läuft unter `NT SERVICE\wb-halter` und ist gestartet |
+| `halter` | `ok`, `fehlt`, `konto`, `gestoppt`, `unkonfiguriert`, `nicht_pruefbar` | Der Dienst `wb-halter` ist eingetragen, läuft unter `NT SERVICE\wb-halter`, ist gestartet und läuft nicht mit der Startkonfiguration (Halter-Vertrag, Abschnitt 2.2a, „Startkonfiguration“). `unkonfiguriert` ist rot, nie grün: Der Dienst läuft, bedient aber niemanden (Entscheid des Orchestrators, 02.12.2026; alt: Zustände ohne `unkonfiguriert`, Prüfung ohne den letzten Teil). Woran der Prüfbefehl die Startkonfiguration erkennt, legt der Bau in `werkbank-pruefen` mit Referenz und Fällen fest; bis dahin kennen `referenz.py`, die Fälle und der Bau den Zustand nicht, und `pruefen.py` führt den Code in `NOCH_OHNE_BAU` (ein Fall für ihn macht diesen Eintrag rot) |
 | `wfp` | `ok`, `dienst_fehlt`, `filter_fehlt`, `sperre_fehlt`, `nicht_pruefbar` | Der Filterdienst `wb-plattform` läuft, die Filtergruppe der Werkbank besteht, und jeder bekannte Agentencontainer hat sein Sperrpaar für 127.0.0.0/8 und ::1 (A122) |
 | `einstellungen` | `ok`, `fehlt`, `ungueltig`, `nicht_pruefbar` | Die Einstellungsdatei ist lesbar und gültig nach Vertrag 2 (`einstellungen::lesen`); bei `ungueltig` gehört der `einst.*`-Code dazu |
 | `vault` | `ok`, `fehlt`, `kein_ordner`, `rechte`, `nicht_pruefbar` | Der Vault-Ordner besteht, ist ein Ordner und hat die Sollrechte (Annahme 4) |
@@ -2783,6 +2951,7 @@ Ausgabe auf stdout, eine Zeile je Befund, ASCII, höchstens 200 Byte, Zeilenende
 | `pruef.halter_fehlt` | `Der Dienst wb-halter ist nicht eingetragen.` |
 | `pruef.halter_konto` | `Der Dienst wb-halter laeuft nicht unter dem Konto NT SERVICE\wb-halter.` |
 | `pruef.halter_gestoppt` | `Der Dienst wb-halter ist nicht gestartet.` |
+| `pruef.halter_unkonfiguriert` | `Der Dienst wb-halter laeuft mit der Startkonfiguration und bedient niemanden.` (Befund, rot, nie grün; Entscheid des Orchestrators, 02.12.2026; neu, alt: ohne diese Zeile) |
 | `pruef.halter_nicht_pruefbar` | `Der Dienst wb-halter war nicht pruefbar.` |
 | `pruef.wfp_dienst_fehlt` | `Der Filterdienst wb-plattform laeuft nicht.` |
 | `pruef.wfp_filter_fehlt` | `Die Filtergruppe der Werkbank fehlt in der Filterplattform.` |
@@ -3324,6 +3493,32 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     `lauf.json`, `einschluss.json` und `vorgabe.json` je Person. Die MSI kennt bei der Installation aber nur die Person, die sie
     startet, nicht jede spätere Person der Maschine. Vorschlag: Die MSI legt nur die Ebene `lauf\` mit geschützter Liste an; ein Befehl
     der Administratoren (`wb einrichten --person <konto>`, Name offen nach OPEN 1) legt den Ordner einer Person mit ihrer SID als Leser an.
+    Seit Teil B3 legt `lauf\` die Custom Action `--einrichten --erst` an, nicht `CreateFolder`.
+41. **Meldungstabelle der Ereignisquellen (Teil B3, Nachtrag 02.12.2026), offen, vor der ersten Auslieferung an die Firma.** Entscheid
+    des Orchestrators, 02.12.2026, Punkt 6: vorerst kein `EventMessageFile`. Bis dahin zeigt die Ereignisanzeige zu jedem Ereignis von
+    `wb-halter` und `wb-plattform` den Hinweis, die Beschreibung fehle (hergeleitet). Vor der ersten Auslieferung an die Firma kommt eine
+    Meldungstabelle als Ressource ins eigene Programm, keine Bibliothek von .NET; dann trägt die MSI `EventMessageFile` ein, und die
+    Positivliste `msi_ereignisquelle` bekommt die Zeile.
+42. **Rollback der angelegten Ordner (Teil B4), offen, vor der Auslieferung Pflicht.** `--einrichten --erst` legt die Ebene und ihre
+    Ordner an (Teil B3). Scheitert die Installation danach, rollt der Windows Installer seine eigenen Schritte zurück, die Ordner einer
+    Custom Action aber nicht (hergeleitet). Die Ebene bliebe dann stehen, und jede neue Erstinstallation bräche an `LaunchCondition` ab.
+    B4 bringt die Rückwärtsaktion zu `--einrichten --erst` (Rollback-Aktion vor der Aktion in der Folge), die nur Ordner entfernt, die
+    derselbe Lauf angelegt hat, zusammen mit `--entfernen`, `msiexec /x` und `PURGE=1`.
+43. **Liste von `admin\` (Teil B3). Geschlossen am 02.12.2026 (Entscheid des Orchestrators):** `admin\` bekommt die Liste der Ebene,
+    geschützt, beim Anlegen gesetzt, ohne Schreibrecht für Nutzer oder Dienst-SIDs; sie steht im Nachtrag „Dienste, Custom Action und
+    Ereignisquellen (Teil B3)“, Punkt 3. Die Lage vor dem Entscheid: Antwort 2 des Orchestrators, 02.12.2026, lässt `--einrichten --erst` auch `admin\` mit
+    Beschreibung beim Anlegen anlegen. Eine SDDL für `admin\` steht in keinem Vertrag; die Tabelle der Orte unter Windows sagt nur „nur
+    Administratoren und SYSTEM; normale Nutzer lesen“. Bis die Liste festgelegt ist, kann der Unterbefehl `admin\` nicht anlegen.
+    Vorschlag: die Liste der Ebene, `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)` (Nutzer lesen und führen aus,
+    vererbt), weil sie genau diesen Satz umsetzt.
+44. **Dienstrahmen des Halters (Teil B3, Nachtrag 02.12.2026), offen, vor der Auslieferung Pflicht.** Entscheid des Orchestrators,
+    02.12.2026: Das Paket ist nicht auslieferbar, solange `wb-halter` keinen Dienstrahmen hat: `SERVICE_RUNNING` nach Schritt 4, das
+    Stop-Ereignis, den Wiederanlauf und die Ereigniszeile im Protokoll „Application“ (Halter-Vertrag, OPEN 34 zur Ereigniszeile und
+    OPEN 41 zum Haltesignal). Bis dahin startet die MSI `wb-halter` bei der Installation nicht: `ServiceControl` nur mit `Stop="both"
+    Remove="uninstall"` (Ereignis 162, `DIENST_OHNE_START` in `rust/paket/bau.py`); `wb-plattform` startet weiter mit der Installation.
+    `Start="install"` für `wb-halter` kommt mit dem Dienstrahmen zurück; dann entfällt `wb-halter` aus `DIENST_OHNE_START`, und das Tor
+    verlangt wieder das Ereignis 163. Hergeleitet: Als Dienst mit Start `auto` startet der Dienststeuerungs-Manager `wb-halter` nach dem
+    nächsten Neustart trotzdem.
 
 ## Quellen für Lizenz- und Formatfragen (Stand 20.11.2026)
 

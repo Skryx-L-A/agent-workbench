@@ -1229,28 +1229,15 @@ WIX_NAME = re.compile(r"^(wix|wixnative|burn|heat|wixstdba|wixiuiba|wixprqba)\.e
 # lower case, so the same path keeps its GUID in every build (rule of the component GUIDs of the Windows Installer).
 GUID_PRAEFIX = "urn:agent-workbench:msi:"
 INSTALLORDNER = "agent-workbench"
-# Protected lists (SDDL) of the two folders below %ProgramData% that the MSI creates (contract, OPEN 40; decision of the orchestrator,
-# 01.12.2026): the level agent-workbench\ belongs to the administrators (full access for SYSTEM and administrators, users read and execute,
-# inherited); lauf\ is protected again: SYSTEM and administrators full access, users only traverse (0x100020: FILE_TRAVERSE and
-# SYNCHRONIZE, not inherited), so no person lists the folders of the other persons; the folder of a person gets its own list from the
-# admin command. The form is the one Windows shows after the installation (measured in the clone: `D:P(...)`, the flag AI is not set).
-# alt: `D:PAI(...)` with the same entries and owner; the gate accepts both forms in the table (sddl_gleich).
-EBENE_SDDL = "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)"
-LAUF_SDDL = "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x100020;;;BU)"
-
-
-def sddl_gleich(ist, soll):
-    """True if two SDDL strings are equal apart from the flag AI (auto-inherited) of the DACL: Windows sets or drops it itself when it
-    writes the list, the owner, the group, the flag P and the entries must match exactly."""
-    def ohne_ai(s):
-        return re.sub(r"(D:[A-Z]*?)AI", r"\1", s, count=1) if re.search(r"D:[A-Z]*AI", s) else s
-    return isinstance(ist, str) and ohne_ai(ist) == ohne_ai(soll)
-
+# The MSI has no row below %ProgramData%: the level agent-workbench\ and lauf\, halter\ and admin\ below it are created by
+# `wb-plattform.exe --einrichten --erst` with their descriptor at creation (decision of the orchestrator, 02.12.2026, point 2; the lists
+# are in the contract, part B3). alt: CreateFolder and PermissionEx of the level and of lauf\ with their lists in this file.
 
 # A first installation stops if the level %ProgramData%\agent-workbench exists in any form (folder, junction); an upgrade and every
-# later action of an installed product go on (decision of the orchestrator, 01.12.2026). Only standard actions: AppSearch with a
-# DirectorySearch (table DrLocator) and a LaunchCondition, no custom action, no Binary. WIX_UPGRADE_DETECTED is the ActionProperty that
-# WiX 5 writes for MajorUpgrade (measured from the table Upgrade of the MSI).
+# later action of an installed product go on (decision of the orchestrator, 01.12.2026). This early check uses only standard actions:
+# AppSearch with a DirectorySearch (table DrLocator) and a LaunchCondition. It stays beside `--einrichten --erst`, which stops on an
+# existing level itself (decision of the orchestrator, 02.12.2026, point 2). WIX_UPGRADE_DETECTED is the ActionProperty that WiX 5 writes
+# for MajorUpgrade (measured from the table Upgrade of the MSI).
 EBENE_EIGENSCHAFT = "EBENE_VORHANDEN"
 EBENE_SUCHE = "EbeneSuche"
 EBENE_SUCHPFAD = f"[CommonAppDataFolder]{INSTALLORDNER}"
@@ -1264,9 +1251,65 @@ EBENE_MELDUNG = (f"Der Ordner %ProgramData%\\{INSTALLORDNER} besteht schon. Ein 
 MSM_SIGNATUR = re.compile(r"^microsoft_vc143_crt_x64\.([0-9A-F]{8}_[0-9A-F]{4}_[0-9A-F]{4}_[0-9A-F]{4}_[0-9A-F]{12})$", re.IGNORECASE)
 MSM_SIGNATUR_FASSUNG = "14.44"
 CRT_DLL_FASSUNG = "14.44.35211.0"
-MSI_PFLICHT_TABELLEN = ("File", "Component", "Directory", "ModuleSignature", "Property", "CreateFolder", "MsiLockPermissionsEx",
-                        "AppSearch", "DrLocator", "LaunchCondition", "Upgrade")
+MSI_PFLICHT_TABELLEN = ("File", "Component", "Directory", "ModuleSignature", "Property", "AppSearch", "DrLocator", "LaunchCondition",
+                        "Upgrade", "Registry", "InstallExecuteSequence")
 MSI_STANDARD = ("TARGETDIR", "ProgramFiles64Folder", "CommonAppDataFolder", "System64Folder")
+# Services of the MSI (contract, part B, "Dienste, Custom Action und Ereignisquellen (Teil B3)"): the target of the program of the
+# positive list (art dienst) -> (service name, start type, services it depends on). Each runs under its virtual account
+# `NT SERVICE\<name>` without a password, as its own process (SERVICE_WIN32_OWN_PROCESS 16), error control normal and vital (1 + 0x8000).
+# The halter starts automatically without a dependency (halter contract, 2.2a); the platform service starts automatically too, because
+# the check wfp needs a running service and nobody starts a demand service after a restart (decision of the orchestrator, 02.12.2026,
+# point 3; alt: demand after the contract windows-einschluss, "Startform des Plattformdienstes"). The service part of the model route
+# depends on wb-halter; it gets its entry with the line `dienst` of its program (point 5).
+DIENSTE = {
+    "lib/wb-halter.exe": ("wb-halter", "auto", ()),
+    "bin/wb-plattform.exe": ("wb-plattform", "auto", ()),
+}
+DIENST_START = {"auto": "2", "demand": "3"}
+DIENST_TYP = "16"
+DIENST_FEHLER = "32769"
+# ServiceControl: start on install (1), stop on install (2) and on uninstall (32), delete on uninstall (128); the installer waits.
+DIENST_EREIGNIS = "163"
+# Services the MSI does not start on install: ServiceControl only stops and deletes them (2 + 32 + 128). wb-halter has no service frame
+# yet (SERVICE_RUNNING, the stop event, restart, the event line); until it has, the MSI does not start it, and Start="install" comes back
+# with the frame (decision of the orchestrator, 02.12.2026; contract, OPEN 44).
+DIENST_OHNE_START = ("wb-halter",)
+DIENST_EREIGNIS_OHNE_START = "162"
+
+
+def dienst_ereignis(name):
+    """The event of ServiceControl for a service: start, stop and delete, or only stop and delete (DIENST_OHNE_START)."""
+    return DIENST_EREIGNIS_OHNE_START if name in DIENST_OHNE_START else DIENST_EREIGNIS
+# Event sources in the log Application, registered by a key with TypesSupported 7 (error, warning, information), without an extension of
+# WiX and without EventMessageFile (decision of the orchestrator, 02.12.2026: wb-plattform like wb-halter).
+EREIGNISQUELLEN = ("wb-halter", "wb-plattform")
+EREIGNIS_SCHLUESSEL = "SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\"
+EREIGNIS_TYPEN = "7"
+LOCALDUMPS_SCHLUESSEL = "SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps\\"
+REGISTRY_HKLM = "2"
+KOMPONENTE_64BIT = 256
+# The two own custom actions run the one program `wb-plattform.exe` from the product folder as SYSTEM, type 18 (an installed file as
+# program) + 0x400 (deferred) + 0x800 (no impersonation); an exit other than 0 stops the installation. Both lie after InstallServices and
+# before StartServices, and their conditions never hold together (decision of the orchestrator, 02.12.2026, points 1, 2 and 4):
+# - `--einrichten --erst` only on a first installation: it creates the level and its folders with their descriptor, then does what
+#   `--einrichten` does. No row of the MSI writes below %ProgramData%, so the level stands before anything is written into it.
+# - `--einrichten` on an upgrade, a repair and a change, never on the removal: it only checks the existing level (a deviation is a code
+#   and stops), creates halter.json if it is missing and sets the frame of each service (contract windows-einschluss, "Dienstrahmen").
+# alt: one action `--einrichten` with the condition NOT REMOVE~="ALL". No library in Binary: the allowed names of Binary are none (Z12).
+EINRICHTEN_ZIEL = "bin/wb-plattform.exe"
+EINRICHTEN_TYP = "3090"
+EINRICHTEN_ERST_AKTION = "WbEinrichtenErst"
+EINRICHTEN_ERST_ARGUMENT = "--einrichten --erst"
+EINRICHTEN_ERST_BEDINGUNG = f"NOT Installed AND NOT {UPGRADE_EIGENSCHAFT}"
+EINRICHTEN_AKTION = "WbEinrichten"
+EINRICHTEN_ARGUMENT = "--einrichten"
+EINRICHTEN_BEDINGUNG = f"NOT REMOVE~=\"ALL\" AND (Installed OR {UPGRADE_EIGENSCHAFT})"
+# (action, argument, condition) in the order of the sequence
+EINRICHTEN_AKTIONEN = ((EINRICHTEN_ERST_AKTION, EINRICHTEN_ERST_ARGUMENT, EINRICHTEN_ERST_BEDINGUNG),
+                       (EINRICHTEN_AKTION, EINRICHTEN_ARGUMENT, EINRICHTEN_BEDINGUNG))
+EINRICHTEN_NACH = "InstallServices"
+EINRICHTEN_VOR = "StartServices"
+BINARY_ERLAUBT = ()
 
 
 def msi_guid(art, schluessel):
@@ -1289,14 +1332,19 @@ def wix_datei(ziel):
     return "wix" in teile[:-1] or bool(WIX_NAME.match(teile[-1]))
 
 
-def wxs_text(version, dateien):
-    """The source `.wxs` of the MSI for WiX 5 from the staged files `dateien` [(target, art)], without manifest.json; ValueError (code,
-    detail) on a target that breaks the rules. Every file has its own component with a GUID from its path; manifest.json is the last file
-    (its own medium 2, so its sequence follows every file of medium 1, the merge module too). Sources and the merge module come from the
-    preprocessor variables `Stufe` and `MergeModul` (`wix build -d Stufe=… -d MergeModul=…`). No service and no custom action yet."""
+def wxs_text(version, dateien, localdumps):
+    """The source `.wxs` of the MSI for WiX 5 from the staged files `dateien` [(target, art)], without manifest.json, and the keys of
+    localdumps.txt `localdumps`; ValueError (code, detail) on a target that breaks the rules. Every file has its own component with a GUID
+    from its path; manifest.json is the last file (its own medium 2, so its sequence follows every file of medium 1, the merge module too).
+    Sources and the merge module come from the preprocessor variables `Stufe` and `MergeModul` (`wix build -d Stufe=… -d MergeModul=…`).
+    A program of DIENSTE gets ServiceInstall and ServiceControl in its component; the keys of LocalDumps and the event sources lie in two
+    components of their own; with bin/wb-plattform.exe come the custom actions `--einrichten --erst` and `--einrichten` (part B3). Nothing
+    lies below %ProgramData%: --einrichten --erst creates the level."""
     from xml.sax.saxutils import quoteattr
     gesehen = set()
     for ziel, art in dateien:
+        if (art == "dienst") != (ziel in DIENSTE):
+            raise ValueError(("wxs_dienst", f"{ziel} {art}"))
         if ziel == "manifest.json" or ziel.lower() in gesehen:
             raise ValueError(("wxs_doppelt", ziel))
         gesehen.add(ziel.lower())
@@ -1309,6 +1357,9 @@ def wxs_text(version, dateien):
             raise ValueError(("wxs_art", f"{ziel} {art}"))
     if not VERSION_MSI.match(version):
         raise ValueError(("wxs_version", version))
+    for schluessel in localdumps:
+        if not LOCALDUMPS_ZEILE.match(schluessel + " extern") or localdumps.count(schluessel) > 1:
+            raise ValueError(("wxs_localdumps", schluessel))
     baum = {}
     for ziel, _ in sorted(dateien):
         knoten = baum
@@ -1324,6 +1375,27 @@ def wxs_text(version, dateien):
         quelle = "$(var.Stufe)\\" + ziel.replace("/", "\\")
         zeilen.append(f"{einzug}<Component Id=\"{cid}\" Guid=\"{msi_guid('komponente', ziel.lower())}\"" + (f" DiskId=\"{disk}\"" if disk else "") + ">")
         zeilen.append(f"{einzug}  <File Id=\"{msi_id('datei', ziel.lower())}\" Source={quoteattr(quelle)} KeyPath=\"yes\" />")
+        if ziel in DIENSTE:
+            name, start, abhaengig = DIENSTE[ziel]
+            zeilen.append(f"{einzug}  <ServiceInstall Id=\"{msi_id('installation', name)}\" Name=\"{name}\" DisplayName=\"{name}\" Type=\"ownProcess\""
+                          f" Start=\"{start}\" ErrorControl=\"normal\" Vital=\"yes\" Account=\"NT SERVICE\\{name}\"" + (">" if abhaengig else " />"))
+            for dienst in abhaengig:
+                zeilen.append(f"{einzug}    <ServiceDependency Id=\"{dienst}\" />")
+            if abhaengig:
+                zeilen.append(f"{einzug}  </ServiceInstall>")
+            start = "" if name in DIENST_OHNE_START else " Start=\"install\""
+            zeilen.append(f"{einzug}  <ServiceControl Id=\"{msi_id('steuerung', name)}\" Name=\"{name}\"{start} Stop=\"both\""
+                          " Remove=\"uninstall\" Wait=\"yes\" />")
+        zeilen.append(f"{einzug}</Component>")
+
+    def registry_komponente(schluessel, werte, einzug):
+        """A component of its own below the product folder with the values [(key, name, number)] of HKLM; the first is the key path."""
+        cid = msi_id("komponente", "registry:" + schluessel)
+        komponenten.append(cid)
+        zeilen.append(f"{einzug}<Component Id=\"{cid}\" Guid=\"{msi_guid('komponente', 'registry:' + schluessel)}\">")
+        for i, (pfad, name, zahl) in enumerate(werte):
+            zeilen.append(f"{einzug}  <RegistryValue Id=\"{msi_id('registry', pfad.lower())}\" Root=\"HKLM\" Key={quoteattr(pfad)}"
+                          f" Name=\"{name}\" Type=\"integer\" Value=\"{zahl}\"" + (" KeyPath=\"yes\"" if i == 0 else "") + " />")
         zeilen.append(f"{einzug}</Component>")
 
     def ordner(knoten, pfad, einzug):
@@ -1347,6 +1419,17 @@ def wxs_text(version, dateien):
         f"      <DirectorySearch Id=\"{EBENE_SUCHE}\" Path={quoteattr(EBENE_SUCHPFAD)} Depth=\"0\" AssignToProperty=\"yes\" />",
         "    </Property>",
         f"    <Launch Condition={quoteattr(EBENE_BEDINGUNG)} Message={quoteattr(EBENE_MELDUNG)} />",
+    ]
+    if any(ziel == EINRICHTEN_ZIEL for ziel, _ in dateien):
+        kopf += [f"    <CustomAction Id=\"{aktion}\" FileRef=\"{msi_id('datei', EINRICHTEN_ZIEL)}\" ExeCommand={quoteattr(argument)}"
+                 " Execute=\"deferred\" Impersonate=\"no\" Return=\"check\" />" for aktion, argument, _ in EINRICHTEN_AKTIONEN]
+        kopf.append("    <InstallExecuteSequence>")
+        vorher = EINRICHTEN_NACH
+        for aktion, _, bedingung in EINRICHTEN_AKTIONEN:
+            kopf.append(f"      <Custom Action=\"{aktion}\" After=\"{vorher}\" Condition={quoteattr(bedingung)} />")
+            vorher = aktion
+        kopf.append("    </InstallExecuteSequence>")
+    kopf += [
         "    <Media Id=\"1\" Cabinet=\"programme.cab\" EmbedCab=\"yes\" />",
         "    <Media Id=\"2\" Cabinet=\"manifest.cab\" EmbedCab=\"yes\" />",
         "    <StandardDirectory Id=\"ProgramFiles64Folder\">",
@@ -1355,24 +1438,10 @@ def wxs_text(version, dateien):
     zeilen.extend(kopf)
     ordner(baum, "", "        ")
     komponente("manifest.json", "        ", disk=2)
+    if localdumps:
+        registry_komponente("localdumps", [(LOCALDUMPS_SCHLUESSEL + s, "DumpCount", "0") for s in localdumps], "        ")
+    registry_komponente("ereignisquellen", [(EREIGNIS_SCHLUESSEL + q, "TypesSupported", EREIGNIS_TYPEN) for q in EREIGNISQUELLEN], "        ")
     zeilen.append("        <Merge Id=\"VCRedist\" SourceFile=\"$(var.MergeModul)\" DiskId=\"1\" Language=\"0\" />")
-    zeilen.append("      </Directory>")
-    zeilen.append("    </StandardDirectory>")
-    zeilen.append("    <StandardDirectory Id=\"CommonAppDataFolder\">")
-    zeilen.append(f"      <Directory Id=\"DATENORDNER\" Name=\"{INSTALLORDNER}\">")
-    def leerer_ordner(schluessel, sddl, einzug):
-        cid = msi_id("komponente", "programdata:" + schluessel)
-        komponenten.append(cid)
-        zeilen.append(f"{einzug}<Component Id=\"{cid}\" Guid=\"{msi_guid('komponente', 'programdata:' + schluessel)}\">")
-        zeilen.append(f"{einzug}  <CreateFolder>")
-        zeilen.append(f"{einzug}    <PermissionEx Sddl=\"{sddl}\" />")
-        zeilen.append(f"{einzug}  </CreateFolder>")
-        zeilen.append(f"{einzug}</Component>")
-
-    leerer_ordner("ebene", EBENE_SDDL, "        ")
-    zeilen.append("        <Directory Id=\"LAUFORDNER\" Name=\"lauf\">")
-    leerer_ordner("lauf", LAUF_SDDL, "          ")
-    zeilen.append("        </Directory>")
     zeilen.append("      </Directory>")
     zeilen.append("    </StandardDirectory>")
     zeilen.append(f"    <Feature Id=\"Programme\" Title=\"{INSTALLORDNER}\" Level=\"1\">")
@@ -1492,11 +1561,24 @@ def befehl_stufen_windows(a):
     return 0
 
 
+def localdumps_schluessel(rust):
+    """The keys of paket/windows-x64/localdumps.txt in their order (also the lines `extern`); exit 65 if the list is red against the
+    positive list (same check as `lieferliste`)."""
+    kern = os.path.join(rust, "paket", WINDOWS)
+    text, positiv = fremd_lesen_datei(os.path.join(kern, "localdumps.txt")), fremd_lesen_datei(os.path.join(kern, "lieferumfang.txt"))
+    if text is None or positiv is None:
+        fehler("paket.localdumps_fehlt", "LocalDumps-Liste oder Positivliste fehlt", [f"paket/{WINDOWS}/localdumps.txt"])
+    probleme = localdumps_pruefen(text, positiv_zeilen(positiv))
+    if probleme:
+        fehler(f"paket.{probleme[0][0]}", probleme[0][1], [f"{c}: {d}" for c, _, d in probleme])
+    return [z.split()[0] for z in text.split("\n") if z.strip() and not z.startswith("#")]
+
+
 def befehl_wxs(a):
     ref = referenz_laden(a.rust)
     dateien = stufe_lesen(ref, a.stufe, a.version, a.geruest)
     try:
-        text = wxs_text(a.version, dateien)
+        text = wxs_text(a.version, dateien, localdumps_schluessel(a.rust))
     except ValueError as e:
         fehler(f"paket.{e.args[0][0]}", "Quelldatei der MSI nicht erzeugbar", [e.args[0][1]])
     with open(a.aus, "w", encoding="utf-8", newline="\n") as f:
@@ -1566,7 +1648,7 @@ def befehl_msi(a):
         if probleme:
             fehler(f"paket.{probleme[0][0]}", probleme[0][1], [f"{c}: {d}" for c, _, d in probleme])
     try:
-        text = wxs_text(a.version, dateien)
+        text = wxs_text(a.version, dateien, localdumps_schluessel(a.rust))
     except ValueError as e:
         fehler(f"paket.{e.args[0][0]}", "Quelldatei der MSI nicht erzeugbar", [e.args[0][1]])
     wxs = os.path.join(a.arbeit, "wb.wxs")
@@ -1625,9 +1707,101 @@ def langer_name(wert):
     return wert.split(":")[0].split("|")[-1]
 
 
-def msi_tabellen_pruefen(text, ziele, version, mergemodul_fassung):
+def dienste_pruefen(tab, ziele, gefunden, endung):
+    """Positive lists of part B3 (services, custom action, sequence): problems (code, detail). `gefunden` maps a target in lower case to
+    its rows of the table File, `endung` is the suffix of the identifiers of the merge module (or None)."""
+    probleme = []
+
+    def zeile_von(ziel, spalte):
+        fs = gefunden.get(ziel, [])
+        return fs[0].get(spalte, "?") if len(fs) == 1 else "?"
+
+    def abhaengig(wert):
+        return tuple(d for d in (wert or "").split("[~]") if d)
+
+    dienste = [(ziel, *DIENSTE[ziel]) for ziel in sorted(DIENSTE) if ziel in {z.lower() for z in ziele}]
+    soll = sorted((name, name, DIENST_TYP, DIENST_START[start], DIENST_FEHLER, "", tuple(dep), "NT SERVICE\\" + name, "", "",
+                   zeile_von(ziel, "Component_"), "") for ziel, name, start, dep in dienste)
+    ist = sorted((s.get("Name"), s.get("DisplayName"), s.get("ServiceType"), s.get("StartType"), s.get("ErrorControl"),
+                  s.get("LoadOrderGroup"), abhaengig(s.get("Dependencies")), s.get("StartName"), s.get("Password"), s.get("Arguments"),
+                  s.get("Component_"), s.get("Description")) for s in tab.get("ServiceInstall", []))
+    for z in [z for z in ist if z not in soll]:
+        probleme.append(("msi_dienst", f"ServiceInstall fremd: {z}"))
+    for z in [z for z in soll if z not in ist]:
+        probleme.append(("msi_dienst", f"ServiceInstall fehlt: {z}"))
+    if len(ist) != len(set(ist)):
+        probleme.append(("msi_dienst", "ServiceInstall doppelt"))
+    soll = sorted((name, dienst_ereignis(name), "", "1", zeile_von(ziel, "Component_")) for ziel, name, _, _ in dienste)
+    ist = sorted((s.get("Name"), s.get("Event"), s.get("Arguments"), s.get("Wait"), s.get("Component_")) for s in tab.get("ServiceControl", []))
+    if ist != soll:
+        probleme.append(("msi_dienst", f"ServiceControl {ist} statt {soll}"))
+    # the frame of a service (privileges, restart) is set by --einrichten, never by the tables of the Windows Installer
+    for t in ("MsiServiceConfig", "MsiServiceConfigFailureActions"):
+        for s in tab.get(t, []):
+            probleme.append(("msi_dienst", f"{t}: {s.get('Name')}"))
+    # custom actions: the type-51 rows of the merge module and exactly the two rows of --einrichten on the file bin/wb-plattform.exe
+    einrichten = EINRICHTEN_ZIEL in {z.lower() for z in ziele}
+    eigene = []
+    for c in tab.get("CustomAction", []):
+        if endung and c.get("Action", "").lower().endswith(endung) and c.get("Type") == "51":
+            continue
+        eigene.append((c.get("Action"), c.get("Type"), c.get("Source"), c.get("Target")))
+    soll = sorted((aktion, EINRICHTEN_TYP, zeile_von(EINRICHTEN_ZIEL, "File"), argument)
+                  for aktion, argument, _ in EINRICHTEN_AKTIONEN) if einrichten else []
+    if sorted(eigene) != soll:
+        probleme.append(("msi_custom_action", f"CustomAction {eigene} statt {soll}"))
+    folge = {}
+    for s in tab["InstallExecuteSequence"]:
+        folge.setdefault(s.get("Action"), []).append(s)
+    if einrichten:
+        # InstallServices < --einrichten --erst < --einrichten < StartServices, each once with its condition
+        kette = [folge.get(EINRICHTEN_NACH, [])] + [folge.get(a, []) for a, _, _ in EINRICHTEN_AKTIONEN] + [folge.get(EINRICHTEN_VOR, [])]
+        bedingungen = [None] + [b for _, _, b in EINRICHTEN_AKTIONEN] + [None]
+        try:
+            gut = (all(len(z) == 1 for z in kette)
+                   and all(b is None or z[0].get("Condition") == b for z, b in zip(kette, bedingungen))
+                   and all(int(a[0]["Sequence"]) < int(b[0]["Sequence"]) for a, b in zip(kette, kette[1:])))
+        except (KeyError, ValueError):
+            gut = False
+        if not gut:
+            probleme.append(("msi_custom_action", f"InstallExecuteSequence {EINRICHTEN_NACH} .. {EINRICHTEN_VOR}: "
+                                                  f"{[[(s.get('Action'), s.get('Condition'), s.get('Sequence')) for s in z] for z in kette]}"))
+    else:
+        for aktion in [a for a, _, _ in EINRICHTEN_AKTIONEN if a in folge]:
+            probleme.append(("msi_custom_action", f"InstallExecuteSequence {aktion} ohne {EINRICHTEN_ZIEL}"))
+    return probleme
+
+
+def registry_pruefen(tab, localdumps, komponenten, endung):
+    """Positive list of the table Registry (part B3): exactly one value DumpCount 0 per key of localdumps.txt and one value
+    TypesSupported 7 per event source, each below HKLM in a 64-bit component; every other own row is red. Problems (code, detail)."""
+    probleme = []
+    soll = {(REGISTRY_HKLM, LOCALDUMPS_SCHLUESSEL + s, "DumpCount", "#0"): "msi_localdumps" for s in localdumps}
+    soll.update({(REGISTRY_HKLM, EREIGNIS_SCHLUESSEL + q, "TypesSupported", "#" + EREIGNIS_TYPEN): "msi_ereignisquelle"
+                 for q in EREIGNISQUELLEN})
+    ist = []
+    for r in tab["Registry"]:
+        if endung and r.get("Component_", "").lower().endswith(endung):
+            probleme.append(("msi_registry", f"Zeile des Merge Modules: {r.get('Registry')}"))
+            continue
+        z = (r.get("Root"), r.get("Key"), r.get("Name"), r.get("Value"))
+        ist.append(z)
+        if z not in soll:
+            probleme.append(("msi_registry", f"fremd: {z}"))
+            continue
+        k = komponenten.get(r.get("Component_"))
+        if not k or not k.get("Attributes", "").isdigit() or not int(k["Attributes"]) & KOMPONENTE_64BIT:
+            probleme.append(("msi_registry", f"{z[1]}: Komponente {r.get('Component_')} nicht 64 Bit"))
+    for z, code in soll.items():
+        if ist.count(z) != 1:
+            probleme.append((code, f"{z[1]} {z[2]}: {ist.count(z)} Zeilen"))
+    return probleme
+
+
+def msi_tabellen_pruefen(text, ziele, version, mergemodul_fassung, localdumps):
     """The table gate of the MSI (contract, "Tabellentor"): problems (code, detail) for the text of msi-tabellen.ps1, the targets of the
-    staged tree `ziele` (without manifest.json), the version of the build and the package version of merge-module.txt. Empty: green."""
+    staged tree `ziele` (without manifest.json), the version of the build, the package version of merge-module.txt and the keys of
+    localdumps.txt. Empty: green."""
     try:
         tab, fehlt = msi_tabellen_lesen(text)
     except ValueError as e:
@@ -1691,18 +1865,22 @@ def msi_tabellen_pruefen(text, ziele, version, mergemodul_fassung):
     if len(man) == 1 and (not man[0]["Sequence"].isdigit() or sequenzen.count(int(man[0]["Sequence"])) != 1
                           or int(man[0]["Sequence"]) != max(sequenzen)):
         probleme.append(("msi_manifest_nicht_letzt", f"Sequence {man[0]['Sequence']} von {max(sequenzen)}"))
-    # Z12: no row in Binary (no library of WiX or of an extension; the own custom actions come with B3/B4)
+    # Z12: Binary holds only the allowed names (none: no library of WiX, of an extension or of an own custom action)
     for b in tab.get("Binary", []):
-        probleme.append(("msi_wix_binary", b.get("Name", "")))
-    # the two folders below %ProgramData% with their protected lists, without a file
-    for pfad, sddl in ((f"CommonAppDataFolder/{INSTALLORDNER}", EBENE_SDDL), (f"CommonAppDataFolder/{INSTALLORDNER}/lauf", LAUF_SDDL)):
-        ids = [d for d in ordner if ordnerpfad(d) == pfad]
-        cf = [c for c in tab["CreateFolder"] if c["Directory_"] in ids]
-        sperren = [s for s in tab["MsiLockPermissionsEx"] if s["LockObject"] in ids and s["Table"] == "CreateFolder"]
-        if len(ids) != 1 or len(cf) != 1:
-            probleme.append(("msi_lauf", f"{pfad}: Ordner {len(ids)}, CreateFolder {len(cf)}"))
-        elif len(sperren) != 1 or not sddl_gleich(sperren[0].get("SDDLText"), sddl):
-            probleme.append(("msi_lauf", f"{pfad}: SDDLText {[s.get('SDDLText') for s in sperren]}"))
+        if b.get("Name") not in BINARY_ERLAUBT:
+            probleme.append(("msi_wix_binary", b.get("Name", "")))
+    # nothing of the MSI below %ProgramData%: --einrichten --erst creates the level and its folders with their descriptor (part B3,
+    # decision of the orchestrator, 02.12.2026, point 2); an own row in CreateFolder or MsiLockPermissionsEx, or an own folder below
+    # CommonAppDataFolder, is red (both tables may be missing). alt: exactly one CreateFolder and one list each for the level and lauf\.
+    def nicht_vom_modul(wert):
+        return not (endung and (wert or "").lower().endswith(endung))
+
+    for d in [d for d in ordner if nicht_vom_modul(d) and ordnerpfad(d).startswith("CommonAppDataFolder/")]:
+        probleme.append(("msi_lauf", f"Ordner unter ProgramData: {d} {ordnerpfad(d)}"))
+    for c in [c for c in tab.get("CreateFolder", []) if nicht_vom_modul(c.get("Component_"))]:
+        probleme.append(("msi_lauf", f"CreateFolder: {c.get('Directory_')} {c.get('Component_')}"))
+    for s in [s for s in tab.get("MsiLockPermissionsEx", []) if nicht_vom_modul(s.get("LockObject"))]:
+        probleme.append(("msi_lauf", f"MsiLockPermissionsEx: {s.get('LockObject')} {s.get('Table')} {s.get('SDDLText')}"))
     # a first installation stops on an existing level (AppSearch, DrLocator, LaunchCondition); the merge module brings its own rows
     eigen = [a for a in tab["AppSearch"] if not (endung and a.get("Property", "").lower().endswith(endung))]
     such = [d for d in tab["DrLocator"] if d.get("Signature_") == EBENE_SUCHE]
@@ -1716,12 +1894,9 @@ def msi_tabellen_pruefen(text, ziele, version, mergemodul_fassung):
         probleme.append(("msi_ebene_bedingung", f"Upgrade ohne {UPGRADE_EIGENSCHAFT}"))
     if [b for b in tab["LaunchCondition"] if b.get("Condition") == EBENE_BEDINGUNG and b.get("Description") == EBENE_MELDUNG] == []:
         probleme.append(("msi_ebene_bedingung", f"LaunchCondition {[b.get('Condition') for b in tab['LaunchCondition']]}"))
-    # no custom action but the type-51 row of the merge module, no service (B3)
-    for c in tab.get("CustomAction", []):
-        if not (endung and c.get("Action", "").lower().endswith(endung) and c.get("Type") == "51"):
-            probleme.append(("msi_custom_action", f"{c.get('Action')} Typ {c.get('Type')}"))
-    for s in tab.get("ServiceInstall", []):
-        probleme.append(("msi_dienst", s.get("ServiceInstall", "")))
+    # part B3: services, the custom action --einrichten and its place in the sequence, the values of LocalDumps and the event sources
+    probleme += dienste_pruefen(tab, ziele, gefunden, endung)
+    probleme += registry_pruefen(tab, localdumps, komponenten, endung)
     for f in eigene:
         k = komponenten.get(f["Component_"])
         if k and ordnerpfad(k["Directory_"]).startswith("CommonAppDataFolder/"):
@@ -1740,7 +1915,7 @@ def befehl_msi_tor(a):
     zeile = mergemodul_lesen(a.rust)
     with open(a.tabellen, encoding="utf-8") as f:
         text = f.read()
-    probleme = msi_tabellen_pruefen(text, [z for z, _ in dateien], a.version, zeile["fassung"])
+    probleme = msi_tabellen_pruefen(text, [z for z, _ in dateien], a.version, zeile["fassung"], localdumps_schluessel(a.rust))
     if probleme:
         sys.stderr.write(f"paket.{probleme[0][0]}: Tabellen der MSI verletzen den Vertrag\n")
         for code, detail in probleme[:40]:

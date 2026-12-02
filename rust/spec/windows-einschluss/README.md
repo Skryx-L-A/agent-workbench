@@ -784,14 +784,18 @@ an der AppContainer-SID.
 **Nachtrag 01.12.2026: Startform des Plattformdienstes (Übergabe an das Paket, Schritt G5).** So lief der Dienst in jeder
 Messung der Windows-VM (Schritte G3 und G4, 30.11. und 01.12.2026); das MSI soll ihn gleich einrichten.
 - **Anlegen (als Administrator).** `sc.exe create wb-plattform binPath= "<Programmordner>\wb-plattform.exe" obj= "NT
-  SERVICE\wb-plattform" type= own start= demand`. Das Konto ist das virtuelle Dienstkonto `NT SERVICE\wb-plattform` ohne
+  SERVICE\wb-plattform" type= own start= auto` (Entscheid des Orchestrators, 02.12.2026, Antwort 3 im Paketvertrag, Teil B3: die
+  Prüfung `wfp` verlangt einen laufenden Dienst, und einen Dienst mit `demand` startet nach einem Neustart niemand; alt: `start=
+  demand`). Das Konto ist das virtuelle Dienstkonto `NT SERVICE\wb-plattform` ohne
   Kennwort; die Dienst-SID ist `S-1-5-80-…` aus dem Namen (`sc.exe showsid wb-plattform`). Danach `sc.exe sidtype wb-plattform
   unrestricted`. Der Programmordner gibt dem Dienstkonto `RX` (`(OI)(CI)`).
 - **Rechte des Dienstes (RequiredPrivileges).** Gesetzt mit `dienstrahmen::sys::rechte_setzen` (Nachtrag 02.12.2026
   „Dienstrahmen“, Punkt 5); ohne `SeImpersonatePrivilege` scheitert `ImpersonateNamedPipeClient` (R-P5 des Plans). Das Paket muss
   die Liste genauso setzen; ein Paket ohne sie ist nicht gemessen. alt: „In der VM gesetzt mit `sc.exe privs wb-plattform
   SeImpersonatePrivilege/SeChangeNotifyPrivilege`“.
-- **Start.** `start= demand`, gestartet mit `sc.exe start wb-plattform`. Der Dienst prüft zuerst, aus welchem Ordner die
+- **Start.** `start= auto`: Der Dienststeuerungs-Manager startet ihn beim Systemstart, die MSI bei der Installation;
+  von Hand mit `sc.exe start wb-plattform`. alt: „`start= demand`, gestartet mit `sc.exe start wb-plattform`“ (Entscheid des
+  Orchestrators, 02.12.2026, Antwort 3). Gemessen ist in der VM nur der Start von Hand. Der Dienst prüft zuerst, aus welchem Ordner die
   C-Laufzeit geladen ist; ist die Prüfung rot, endet er vor der Steuer-Pipe mit `ERROR_SERVICE_SPECIFIC_ERROR` (1066) und dem
   Code 78 (Nachtrag 02.12.2026 „Ladeprüfung der C-Laufzeit“). Sonst meldet er `SERVICE_RUNNING`, sobald die erste
   Instanz der Steuer-Pipe besteht und der Abschlussport läuft. Ein Start außerhalb des Dienststeuerungs-Managers endet mit 69.
@@ -2044,9 +2048,14 @@ Halter-Vertrag führt.
    `sc.exe qfailure` zeigt eine Aktion `SC_ACTION_NONE` nicht; nur dieser Leser belegt die vierte Aktion.
 7. **Wer die Konfiguration setzt.** Der Dienst setzt nichts. Der Installer (MSI, Paket Teil B) setzt für jeden Dienst des Rahmens
    die Rechte nach Punkt 5 und den Wiederanlauf nach Punkt 6, mit diesen zwei Funktionen oder mit denselben Werten; die VM-Tests
-   rufen die Funktionen selbst. Stand 02.12.2026 setzt der Installer beides nicht: Das Paket hat noch kein `ServiceInstall`
-   (Paket-Vertrag, „Offen für B3 und B4“), und `git grep` auf `RequiredPrivileges`, `failure` und `ChangeServiceConfig2` findet im
-   Paket nichts.
+   rufen die Funktionen selbst. Die MSI setzt beides über die Custom Action `wb-plattform.exe --einrichten` mit diesen zwei
+   Funktionen, nicht über `ServiceConfig` von WiX; jede Zeile in `MsiServiceConfig` oder `MsiServiceConfigFailureActions` ist im
+   Tabellentor rot (Entscheid des Orchestrators, 02.12.2026, Punkt 1; Paket-Vertrag, Nachtrag „Dienste, Custom Action und
+   Ereignisquellen (Teil B3)“). Der Dienst liest seine Werte beim Start weiter selbst zurück. Die Quelle der MSI hat `ServiceInstall`
+   für `wb-halter` und `wb-plattform`, beide mit Start `auto`. Den Unterbefehl `--einrichten` gibt es noch nicht; bis er gebaut ist,
+   setzt der Installer beides nicht, und die MSI ist nicht installierbar. alt: „Stand 02.12.2026 setzt der Installer beides nicht: Das
+   Paket hat noch kein `ServiceInstall` (Paket-Vertrag, „Offen für B3 und B4“), und `git grep` auf `RequiredPrivileges`, `failure` und
+   `ChangeServiceConfig2` findet im Paket nichts.“
 8. **Reine Teile** (auf jedem System gebaut und getestet): `zustand` (Statuswerte, Antwort des Handlers, Wahl des Exitcodes von
    Dienst und Programm), `pipe` (Öffnungsart, Typ, Fristen, Millisekunden einer Frist), `konfig` (die Aktionen und die Liste der
    Rechte), `verbindung` (die Form einer Verbindung, die `plattform::steuerpipe` weiterreicht). Der Windows-Teil steht allein in

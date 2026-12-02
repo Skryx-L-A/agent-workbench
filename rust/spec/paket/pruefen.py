@@ -214,8 +214,12 @@ def main():
         for z in e.get("zeilen", []):
             gesehen.add(z.split(":", 1)[0])
     tabelle = set(codes_der_readme())
-    for c in sorted(tabelle - gesehen - NICHT_SICHTBAR):
+    for c in sorted(tabelle - gesehen - NICHT_SICHTBAR - NOCH_OHNE_BAU):
         fehler.append(f"Code {c} steht in der README, aber in keinem Fall")
+    for c in sorted(NOCH_OHNE_BAU & gesehen):
+        fehler.append(f"Code {c} hat einen Fall und gehört nicht mehr in NOCH_OHNE_BAU")
+    for c in sorted(NOCH_OHNE_BAU - tabelle):
+        fehler.append(f"Code {c} steht in NOCH_OHNE_BAU, aber nicht in der README")
     for c in sorted(gesehen - tabelle):
         fehler.append(f"Code {c} kommt in einem Fall vor, aber nicht in der README")
     teile = ", ".join(f"{k} {v}" for k, v in sorted(je_form.items()))
@@ -228,6 +232,10 @@ def main():
 
 # Codes der README, die kein sichtbarer Fall erreicht: `pruef.intern` entsteht nur durch einen Fehler im Programm.
 NICHT_SICHTBAR = {"pruef.intern"}
+# Codes der README, deren Fall mit dem Bau kommt: `pruef.halter_unkonfiguriert` (Prüfbefehl, Zustand `unkonfiguriert` der Prüfung
+# `halter`; Entscheid des Orchestrators, 02.12.2026). Referenz, Fall und `werkbank-pruefen` kommen zusammen; ein Fall allein machte den
+# Test des Baus rot, der dieselben Fälle liest. Hat der Code einen Fall, ist sein Eintrag hier ein Fehler.
+NOCH_OHNE_BAU = {"pruef.halter_unkonfiguriert"}
 
 
 def codes_der_readme():
