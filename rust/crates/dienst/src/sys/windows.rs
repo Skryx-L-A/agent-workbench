@@ -6974,9 +6974,31 @@ mod l9 {
         use std::ffi::{OsStr, OsString};
         use std::fs;
         use std::os::windows::ffi::{OsStrExt, OsStringExt};
-        use std::os::windows::fs::{symlink_dir, symlink_file};
-        use std::path::PathBuf;
+        use std::os::windows::fs::{
+            symlink_dir as std_symlink_dir, symlink_file as std_symlink_file,
+        };
+        use std::path::{Path, PathBuf};
         use std::process::Command;
+
+        /// A symbolic link to a directory; on a missing privilege it names the cause clearly instead of a bare `expect`.
+        fn symlink_dir(ziel: impl AsRef<Path>, name: impl AsRef<Path>) {
+            link_oder_grund(std_symlink_dir(ziel, name));
+        }
+        /// A symbolic link to a file; same clear cause as [`symlink_dir`].
+        fn symlink_file(ziel: impl AsRef<Path>, name: impl AsRef<Path>) {
+            link_oder_grund(std_symlink_file(ziel, name));
+        }
+        /// `ERROR_PRIVILEGE_NOT_HELD` (1314) means the account lacks `SeCreateSymbolicLinkPrivilege`; the test cannot make a link
+        /// without developer mode or an elevated account, and says so instead of failing as if the checked code were wrong.
+        fn link_oder_grund(ergebnis: io::Result<()>) {
+            match ergebnis {
+                Ok(()) => {}
+                Err(e) if e.raw_os_error() == Some(1314) => panic!(
+                    "symlink needs SeCreateSymbolicLinkPrivilege (developer mode or an elevated account), not held by this account: {e}"
+                ),
+                Err(e) => panic!("symlink: {e}"),
+            }
+        }
 
         /// A folder of the test below `TEMP` with the working folder `w` and a folder `draussen` beside it; removed at the end.
         struct Probe(PathBuf);
@@ -7106,7 +7128,7 @@ mod l9 {
             fs::create_dir_all(w.join("b/c")).expect("dir");
             fs::write(w.join("a.txt"), "abc").expect("file");
             fs::write(w.join("b/d.txt"), "12345").expect("file");
-            symlink_dir(p.draussen(), w.join("z-link")).expect("link");
+            symlink_dir(p.draussen(), w.join("z-link"));
             let i = lesen_text(&w, "").expect("root");
             assert_eq!(
                 namen(&i),
@@ -7150,7 +7172,7 @@ mod l9 {
         fn ein_link_auf_einen_ordner_draussen_ist_ausserhalb() {
             let p = Probe::neu("link-ordner");
             let w = p.w();
-            symlink_dir(p.draussen(), w.join("l")).expect("link");
+            symlink_dir(p.draussen(), w.join("l"));
             assert_eq!(lesen_text(&w, "l"), Err(PFAD_AUSSERHALB));
             let s = suchen(&w, "GEHEIM", &GRENZEN).expect("search");
             assert_eq!(s, Suche::default());
@@ -7160,7 +7182,7 @@ mod l9 {
         fn ein_link_auf_eine_datei_draussen_wird_nie_gelesen() {
             let p = Probe::neu("link-datei");
             let w = p.w();
-            symlink_file(p.draussen().join("geheim.txt"), w.join("l.txt")).expect("link");
+            symlink_file(p.draussen().join("geheim.txt"), w.join("l.txt"));
             assert_eq!(lesen_text(&w, "l.txt"), Err(PFAD_AUSSERHALB));
             let s = suchen(&w, "GEHEIM", &GRENZEN).expect("search");
             assert_eq!(s, Suche::default());
@@ -7207,7 +7229,7 @@ mod l9 {
         fn die_wurzel_als_link_oder_junction_wird_nicht_geoeffnet() {
             let p = Probe::neu("wurzel-link");
             let l = p.0.join("wl");
-            symlink_dir(p.draussen(), &l).expect("link");
+            symlink_dir(p.draussen(), &l);
             assert_eq!(
                 ordner_lesen_mit(&l, &[], &GRENZEN, &mut |_| {}),
                 Err(NICHT_LESBAR)
