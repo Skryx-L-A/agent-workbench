@@ -1451,11 +1451,20 @@ mod tests {
             match self.0.pop_front() {
                 None => Ok(0),
                 Some(Err(e)) => Err(e),
-                Some(Ok(mut t)) => {
+                Some(Ok(t)) if t.len() > buf.len() && !buf.is_empty() => {
+                    // a part larger than the buffer is cut into pieces of the buffer once, so every byte is copied once:
+                    // cutting off the rest at each read copied a part of ZEILE_MAX bytes about 500 times, which took
+                    // longer than the deadline of the test in a slow run
+                    for stueck in t.chunks(buf.len()).rev() {
+                        self.0.push_front(Ok(stueck.to_vec()));
+                    }
+                    self.read(buf)
+                }
+                Some(Ok(t)) => {
                     let n = t.len().min(buf.len());
                     buf[..n].copy_from_slice(&t[..n]);
                     if n < t.len() {
-                        self.0.push_front(Ok(t.split_off(n)));
+                        self.0.push_front(Ok(t));
                     }
                     Ok(n)
                 }

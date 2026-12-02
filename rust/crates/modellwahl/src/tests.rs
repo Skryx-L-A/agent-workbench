@@ -1689,7 +1689,16 @@ mod standin {
         will: &'static str,
         antworten: Vec<(&'static str, Option<String>, Option<String>)>,
     ) -> (u16, mpsc::Receiver<String>) {
-        let hoerer = TcpListener::bind("127.0.0.1:0").expect("bind");
+        schloss_an("127.0.0.1", will, antworten)
+    }
+
+    /// [`schloss`] on the address `ip` of the loopback.
+    pub(super) fn schloss_an(
+        ip: &str,
+        will: &'static str,
+        antworten: Vec<(&'static str, Option<String>, Option<String>)>,
+    ) -> (u16, mpsc::Receiver<String>) {
+        let hoerer = TcpListener::bind((ip, 0)).expect("bind");
         let port = hoerer.local_addr().expect("addr").port();
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
@@ -1722,7 +1731,13 @@ mod standin {
 
     /// A server that wants `MARKE` for `GET /v1/models`; the tags are open.
     pub(super) fn gewoehnlich() -> (u16, mpsc::Receiver<String>) {
-        schloss(
+        gewoehnlich_an("127.0.0.1")
+    }
+
+    /// [`gewoehnlich`] on the address `ip` of the loopback.
+    pub(super) fn gewoehnlich_an(ip: &str) -> (u16, mpsc::Receiver<String>) {
+        schloss_an(
+            ip,
             MARKE,
             vec![
                 (
@@ -1744,9 +1759,10 @@ mod standin {
 /// every system whatever the reader is (the reader of Unix and the one of Windows are tested apart).
 mod messung_mit_leser {
     use std::cell::Cell;
+    use std::net::ToSocketAddrs;
 
     use super::messung::{V1, json_antwort};
-    use super::standin::{MARKE, gewoehnlich, schloss, traegt};
+    use super::standin::{MARKE, gewoehnlich, gewoehnlich_an, schloss, traegt};
     use super::*;
     use crate::lokal::messen_mit;
     use crate::schluessel::Geheim;
@@ -1812,8 +1828,17 @@ mod messung_mit_leser {
         });
         assert_eq!(l.stand(), Stand::Gemessen);
         assert!(!gefragt.get(), "no demand, no read");
-        // a name over http: the key never goes there, so the file is not read either
-        let (port, rx) = gewoehnlich();
+        // a name over http: the key never goes there, so the file is not read either. The server listens on the first
+        // address of the name, the one the measurement tries first: under Windows `localhost` is `::1` first, and a
+        // refused try there takes about 2 s, the whole time of the measurement, so `127.0.0.1` would never be tried
+        let erste = ("localhost", 0)
+            .to_socket_addrs()
+            .expect("localhost resolves")
+            .next()
+            .expect("localhost has an address")
+            .ip()
+            .to_string();
+        let (port, rx) = gewoehnlich_an(&erste);
         let l = messen("localhost", port, || {
             gefragt.set(true);
             Some(geheim(MARKE))

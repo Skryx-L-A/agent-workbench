@@ -442,6 +442,7 @@ mod tests {
 
     /// `EINVAL` of the system when the limit is set (macOS after the other side closed): the call is made all the same,
     /// once; any other error of the system, and an error a wrapper builds, still comes back without the call.
+    #[cfg(unix)]
     #[test]
     fn a_limit_the_system_refuses_with_einval_does_not_stop_the_call() {
         let mut g = Gestoert::neu(0, b"antwort");
@@ -460,6 +461,25 @@ mod tests {
             let fehler = s.read(&mut [0_u8; 8]).expect_err("another error");
             assert_eq!(fehler.raw_os_error(), Some(n));
             assert_eq!(s.zerlegen().aufrufe, 0, "error {n}");
+        }
+    }
+
+    /// Under Windows the number 22 is `ERROR_BAD_COMMAND`, not `EINVAL`: a limit refused with it comes back without the
+    /// call, like every other error of the system there.
+    #[cfg(windows)]
+    #[test]
+    fn under_windows_the_number_22_is_no_einval_and_stops_the_call() {
+        for n in [9, 13, 22, 38, 57] {
+            let mut g = Gestoert::neu(0, b"antwort");
+            g.setz_os = Some(n);
+            let mut s = Strom::mit_frist(g, Duration::from_secs(2));
+            let fehler = s.read(&mut [0_u8; 8]).expect_err("an error of the system");
+            assert_eq!(fehler.raw_os_error(), Some(n));
+            let fehler = s.write(b"frage").expect_err("an error of the system");
+            assert_eq!(fehler.raw_os_error(), Some(n));
+            let g = s.zerlegen();
+            assert_eq!(g.aufrufe, 0, "error {n}");
+            assert_eq!(g.geschrieben, b"", "error {n}");
         }
     }
 

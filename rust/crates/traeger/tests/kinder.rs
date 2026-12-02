@@ -336,11 +336,12 @@ fn the_working_folder_is_the_given_one() {
     let ordner_liste = ["/".to_owned(), "/usr".to_owned()];
     #[cfg(not(unix))]
     let ordner_liste = {
-        let tr = std::path::Path::new(TR)
-            .parent()
-            .expect("tr is in a folder");
-        let ober = tr.parent().expect("the folder of tr is in a folder");
-        [tr.display().to_string(), ober.display().to_string()]
+        // the folders of this test program as the system names them at the run: `TR` is the path of the build, which a
+        // program built on another system (a cross build) names without the drive, and the child names it with
+        let selbst = std::env::current_exe().expect("the path of this test program");
+        let ordner = selbst.parent().expect("this test program is in a folder");
+        let ober = ordner.parent().expect("its folder is in a folder");
+        [ordner.display().to_string(), ober.display().to_string()]
     };
     for ordner in ordner_liste {
         // wide enough for the line of the child: a longer line wraps into the second row of the grid (the folder of

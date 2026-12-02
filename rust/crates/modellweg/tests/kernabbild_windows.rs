@@ -5,8 +5,10 @@
 //! `REG_DWORD` lets the same call reach the ready line with its port.
 //!
 //! The test writes the key below `HKEY_LOCAL_MACHINE` and needs an elevated account; it runs in the Windows VM only, never on a
-//! machine of a person. A missing right makes it red with that message; it is never skipped. At the end the key is set back to
-//! the state found before.
+//! machine of a person. It first measures the account (`whoami /groups`, the label of the integrity level): in an account that is
+//! measurably not elevated it touches no key, writes `NICHT GEMESSEN, braucht ein erhoehtes Konto` to stderr and ends without red;
+//! when the account cannot be measured it is red. In an elevated account it always runs in full and a missing right later is red.
+//! At the end the key is set back to the state found before.
 
 #![cfg(windows)]
 // the measured lines of the VM block go to stderr of the test
@@ -195,8 +197,31 @@ fn start(o: &Ordner, fall: &str) -> (Option<i32>, String, String) {
     (code, zeile, fehler)
 }
 
+/// Whether this process has an elevated token: `whoami /groups` names the label of the high (`S-1-16-12288`) or the system
+/// (`S-1-16-16384`) integrity level. A `whoami` that does not answer is red, so an elevated run never passes without measuring.
+fn erhoeht() -> bool {
+    let aus = Command::new("whoami")
+        .arg("/groups")
+        .output()
+        .expect("whoami starts");
+    assert!(aus.status.success(), "whoami /groups failed: {aus:?}");
+    let text = String::from_utf8_lossy(&aus.stdout);
+    assert!(
+        text.contains("S-1-16-"),
+        "whoami /groups names no integrity level: {text}"
+    );
+    text.contains("S-1-16-12288") || text.contains("S-1-16-16384")
+}
+
 #[test]
 fn ohne_schluessel_endet_der_start_mit_5_und_mit_schluessel_ist_er_bereit() {
+    // a standard account cannot write below HKLM: say it at once, past the capture of the test harness, and end without red
+    if !erhoeht() {
+        let _ = std::io::stderr().write_all(
+            b"kernabbild_windows: NICHT GEMESSEN, braucht ein erhoehtes Konto (Schluessel unter HKLM; whoami /groups ohne S-1-16-12288)\n",
+        );
+        return;
+    }
     let alt = vorher();
     let o = Ordner::neu();
     let mut befunde = Vec::new();

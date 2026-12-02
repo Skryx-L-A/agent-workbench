@@ -8,6 +8,13 @@ fn w(t: &[&str]) -> Vec<String> {
     t.iter().map(|x| (*x).to_owned()).collect()
 }
 
+/// The value of `--additional-mcp-config` for the home folder `heim` as the system joins the path: under Windows the
+/// separator after `heim` is `\` (`Path::join`), the rest stays as written.
+fn mcp(heim: &str) -> String {
+    let trenner = if cfg!(windows) { '\\' } else { '/' };
+    format!("@{heim}{trenner}.copilot/wb-mcp.json")
+}
+
 #[test]
 #[allow(clippy::too_many_lines)]
 fn each_harness_gets_the_argv_of_the_table() {
@@ -46,7 +53,7 @@ fn each_harness_gets_the_argv_of_the_table() {
             "claude-sonnet-5.5",
             "--disable-builtin-mcps",
             "--additional-mcp-config",
-            "@/srv/beispiel/heim/.copilot/wb-mcp.json"
+            mcp("/srv/beispiel/heim").as_str()
         ])
     );
     assert_eq!(
@@ -67,7 +74,7 @@ fn each_harness_gets_the_argv_of_the_table() {
             "efficiency",
             "--disable-builtin-mcps",
             "--additional-mcp-config",
-            "@/srv/beispiel/heim/.copilot/wb-mcp.json"
+            mcp("/srv/beispiel/heim").as_str()
         ])
     );
     assert_eq!(
@@ -103,7 +110,7 @@ fn each_harness_gets_the_argv_of_the_table() {
         c[c.len() - 6..].to_vec(),
         [
             "--additional-mcp-config",
-            "@/srv/beispiel/heim/.copilot/wb-mcp.json",
+            mcp("/srv/beispiel/heim").as_str(),
             "--allow-tool",
             "such-mcp",
             "--allow-tool",
@@ -239,7 +246,7 @@ fn an_effort_is_exactly_one_pair_right_after_the_model() {
             "efficiency",
             "--disable-builtin-mcps",
             "--additional-mcp-config",
-            "@/srv/beispiel/heim/.copilot/wb-mcp.json",
+            mcp("/srv/beispiel/heim").as_str(),
             "--allow-tool",
             "shell",
             &format!("--resume={k}")
@@ -477,7 +484,7 @@ fn copilot_without_a_model_gets_neither_the_model_nor_an_effort() {
                 "/heim/beispiel/bin/copilot",
                 "--disable-builtin-mcps",
                 "--additional-mcp-config",
-                "@/heim/beispiel/heim/.copilot/wb-mcp.json",
+                mcp("/heim/beispiel/heim").as_str(),
                 "--allow-tool",
                 "shell",
                 "--session-id",
@@ -550,7 +557,7 @@ fn copilot_with_a_left_out_effort_keeps_the_model_without_an_effort_option() {
             "gpt-6-luna",
             "--disable-builtin-mcps",
             "--additional-mcp-config",
-            "@/heim/beispiel/heim/.copilot/wb-mcp.json",
+            mcp("/heim/beispiel/heim").as_str(),
             "--session-id",
             "6f1c2e3a-4b5d-4e6f-8a7b-9c0d1e2f3a4b"
         ])

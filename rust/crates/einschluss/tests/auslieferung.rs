@@ -4,7 +4,8 @@
 //! build that held the stand-in would turn the first half red, and a search that cannot find it would turn the second
 //! half red.
 //!
-//! The case runs on every platform and with and without the feature in the test build itself.
+//! The case runs on every platform and with and without the feature in the test build itself. It needs cargo; started
+//! without cargo it writes `NICHT GEMESSEN, braucht cargo` to stderr and ends without red.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,8 +21,7 @@ fn bauort() -> PathBuf {
     basis.join(format!("ei-lieferung-{}", std::process::id()))
 }
 
-fn bauen(ziel: &Path, merkmale: &[&str]) {
-    let cargo = std::env::var_os("CARGO").expect("cargo sets CARGO for its tests");
+fn bauen(ziel: &Path, cargo: &std::ffi::OsStr, merkmale: &[&str]) {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
     let mut c = Command::new(cargo);
     c.args([
@@ -80,12 +80,22 @@ fn funde(wurzel: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
 
 #[test]
 fn the_delivery_build_has_no_stand_in_and_the_control_build_has() {
+    // the case builds with cargo; cargo sets CARGO for every test it starts. A test program started without cargo (the
+    // block of the Windows VM in a standard account) says so at once on stderr, past the capture of the test harness, and
+    // ends without red: there is nothing it could build with, and a red there would be no finding of the code
+    let Some(cargo) = std::env::var_os("CARGO") else {
+        let _ = std::io::Write::write_all(
+            &mut std::io::stderr(),
+            b"auslieferung: NICHT GEMESSEN, braucht cargo (CARGO fehlt, der Test wurde ohne cargo gestartet)\n",
+        );
+        return;
+    };
     let wurzel = bauort();
     let _ = fs::remove_dir_all(&wurzel);
     let lieferung = wurzel.join("lieferung");
     let kontrolle = wurzel.join("kontrolle");
-    bauen(&lieferung, &[]);
-    bauen(&kontrolle, &["attrappe"]);
+    bauen(&lieferung, &cargo, &[]);
+    bauen(&kontrolle, &cargo, &["attrappe"]);
     let (marke_l, namen_l) = funde(&lieferung);
     let (marke_k, namen_k) = funde(&kontrolle);
     let _ = fs::remove_dir_all(&wurzel);
