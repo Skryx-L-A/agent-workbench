@@ -10,6 +10,8 @@ codex, opencode, ...), nicht nur fuer Claude.
   wb-schlaf [-L <socket>] warte <pane>          (laeuft IM schlafenden Pane)
   wb-schlaf [-L <socket>] hook <pane>           (tmux after-select-pane: wecken, falls
                                                  er schlaeft; dann gedrosselte Runde)
+  wb-schlaf [-L <socket>] abschliessen <pane>   (nach dem Wecken ohne --warten, aus run-shell:
+                                                 auf bereit warten, dann die Marke entfernen)
 
 ANLASS (decision 2026-09-25): "ein Grund warum so viel Speicher verbraucht wird sind
 die vielen Sitzungen ... Sessions, die laenger untaetig sind, aus dem Speicher laden
@@ -26,6 +28,8 @@ WIE (fuer jeden Harness gleich):
             Unterhaltung fortsetzt; er steht danach in @wb_schlaf_cmd. Kennt der Harness
             keinen Fortsetzungsweg, wird der Pane NICHT schlafen gelegt.
   wecken    Derselbe Pane bekommt per `respawn-pane -k` den gespeicherten Befehl.
+            @wb_schlaeft bleibt (neu gestempelt, dazu @wb_schlaf_weckt), bis der Harness
+            bereit ist, hoechstens WECK_FRIST (110 s); danach ist die Marke in jedem Fall weg.
             Ausloeser: eine Taste im Pane, die Auswahl des Panes (tmux-Hook
             after-select-pane, also auch ein Klick auf die Kachel in der Werkbank) und
             jede Zustellung ueber die Werkbank (wb-inbox sende, pi-worker).
@@ -272,6 +276,8 @@ def beobachten(liste, beob, jetzt):
 
 
 def legen(pane, grund, reg=None):
+    if opt(pane, "@wb_schlaf_weckt"):
+        return False, "wird gerade geweckt (@wb_schlaf_weckt)"
     reg = reg if reg is not None else claude_register()
     rc, w = aufweckbefehl(pane, reg.get(pane))
     befehl = w.get("befehl", "")
@@ -364,36 +370,117 @@ def mit_konto(pane, befehl):
     return neu
 
 
+SCHLAF_OPTIONEN = ("@wb_schlaeft", "@wb_schlaf_cmd", "@wb_schlaf_cwd", "@wb_schlaf_harness",
+                   "@wb_schlaf_grund", "@wb_schlaf_weckt")
+# MARKE ERST NACH bereit() (task, Entscheid des Orchestrators 02.12.2026). Bis dahin
+# entfernte wecken() @wb_schlaeft direkt nach respawn-pane. Bis der Harness bereit war (bis 120 s),
+# sah die Kontextwache einen Pane ohne Marke und ohne lesbaren Kontext und konnte BLIND zustellen.
+# Jetzt stempelt wecken() @wb_schlaeft beim respawn-pane neu, setzt @wb_schlaf_weckt und entfernt
+# beide erst, wenn bereit() zutrifft, spaetestens nach WECK_FRIST. Die Frist liegt unter den 120 s,
+# in denen die Wache eine Marke ohne Warter noch als Schlaf wertet (context-guard, SCHLAF_FRISCH_S).
+WECK_FRIST = 110
+# Laenger als das gilt ein @wb_schlaf_weckt als verwaist (der weckende Prozess starb vor dem Aufraeumen).
+WECK_VERWAIST = WECK_FRIST + 60
+
+
+def marke_entfernen(pane):
+    for n in SCHLAF_OPTIONEN:
+        unsetopt(pane, n)
+
+
 def wecken(pane, warten=0):
     if not opt(pane, "@wb_schlaeft"):
         return True, "schlaeft nicht"
     s = sperre(pane)
     if not s:
         return False, "Sperre belegt"
+    laeuft_schon = False
     try:
         if not opt(pane, "@wb_schlaeft"):
             return True, "schon geweckt"
-        befehl = opt(pane, "@wb_schlaf_cmd")
-        cwd = opt(pane, "@wb_schlaf_cwd") or HOME
         harness = opt(pane, "@wb_schlaf_harness")
-        if not befehl:
-            return False, "kein gespeicherter Befehl"
-        befehl = mit_konto(pane, befehl)
-        start = time.time()
-        r = subprocess.run(["tmux"] + (["-L", SOCKET] if SOCKET else []) +
-                           ["respawn-pane", "-k", "-c", cwd, "-t", pane, befehl],
-                           capture_output=True, text=True)
-        if r.returncode != 0:
-            return False, "respawn-pane: %s" % r.stderr.strip()
-        for n in ("@wb_schlaeft", "@wb_schlaf_cmd", "@wb_schlaf_cwd", "@wb_schlaf_harness", "@wb_schlaf_grund"):
-            unsetopt(pane, n)
-        notiz("geweckt %s (%s)" % (pane, harness or "?"))
+        weckt = opt(pane, "@wb_schlaf_weckt")
+        if weckt:
+            # Ein anderer Aufruf weckt den Pane gerade (Taste, Klick, wb-inbox, pi-worker): kein zweites
+            # respawn-pane, das den eben gestarteten Harness wieder beenden wuerde.
+            try:
+                alt = time.time() - int(weckt)
+            except ValueError:
+                alt = WECK_VERWAIST
+            if alt >= WECK_VERWAIST:
+                marke_entfernen(pane)
+                notiz("WARNUNG %s: @wb_schlaf_weckt seit %d s verwaist -- Schlafmarke entfernt, nicht erneut geweckt"
+                      % (pane, alt))
+                return True, "schon geweckt (verwaiste Weckmarke entfernt)"
+            laeuft_schon = True
+            start = int(weckt)
+        else:
+            befehl = opt(pane, "@wb_schlaf_cmd")
+            cwd = opt(pane, "@wb_schlaf_cwd") or HOME
+            if not befehl:
+                return False, "kein gespeicherter Befehl"
+            befehl = mit_konto(pane, befehl)
+            start = time.time()
+            alt_schlaeft = opt(pane, "@wb_schlaeft")
+            setopt(pane, "@wb_schlaf_weckt", str(int(start)))
+            setopt(pane, "@wb_schlaeft", str(int(start)))
+            r = subprocess.run(["tmux"] + (["-L", SOCKET] if SOCKET else []) +
+                               ["respawn-pane", "-k", "-c", cwd, "-t", pane, befehl],
+                               capture_output=True, text=True)
+            if r.returncode != 0:
+                unsetopt(pane, "@wb_schlaf_weckt")
+                setopt(pane, "@wb_schlaeft", alt_schlaeft)
+                return False, "respawn-pane: %s" % r.stderr.strip()
+            notiz("geweckt %s (%s)" % (pane, harness or "?"))
     finally:
         try:
             os.rmdir(s)
         except OSError:
             pass
-    if warten > 0 and not bereit(pane, harness, start, warten):
+    if laeuft_schon:
+        # Der erste Aufruf entfernt die Marke; dieser wartet nur, falls der Aufrufer warten will.
+        if warten > 0 and not bereit(pane, harness, time.time(), warten):
+            return False, "wird schon geweckt, aber nach %d s noch nicht bereit" % warten
+        return True, "wird schon geweckt"
+    if warten <= 0:
+        # Ohne --warten kehrt wecken sofort zurueck, wie bisher (Hook, Taste, Aufruf von Hand). Das
+        # Abschliessen laeuft im tmux-Server weiter, wie das Wecken aus warte().
+        befehl = "%s abschliessen %s" % (shlex.quote(SELBST), shlex.quote(pane))
+        if SOCKET:
+            befehl = "WB_TMUX_SOCKET=%s %s" % (shlex.quote(SOCKET), befehl)
+        r = subprocess.run(["tmux"] + (["-L", SOCKET] if SOCKET else []) + ["run-shell", "-b", befehl],
+                           capture_output=True, text=True)
+        if r.returncode == 0:
+            return True, "geweckt"
+        notiz("WARNUNG %s: run-shell fuer das Abschliessen scheiterte (%s) -- abgeschlossen im Aufruf"
+              % (pane, r.stderr.strip()))
+    return abschliessen(pane, warten, harness, start)
+
+
+def abschliessen(pane, warten=0, harness=None, start=None):
+    """Wartet nach dem Wecken auf bereit() und entfernt danach die Schlafmarke, spaetestens nach WECK_FRIST."""
+    if start is None:
+        weckt = opt(pane, "@wb_schlaf_weckt")
+        if not weckt:
+            return True, "nichts abzuschliessen"
+        try:
+            start = int(weckt)
+        except ValueError:
+            start = time.time() - WECK_FRIST
+        harness = opt(pane, "@wb_schlaf_harness")
+    frist = min(warten, WECK_FRIST) if warten > 0 else WECK_FRIST
+    ist_bereit = bereit(pane, harness, start, frist)
+    if opt(pane, "@wb_schlaf_weckt") != str(int(start)):
+        # Inzwischen hat jemand anders die Marke entfernt oder den Pane neu gelegt: nichts anfassen.
+        return ist_bereit or warten <= 0, "geweckt" if ist_bereit else "geweckt, Marke anderweitig abgeschlossen"
+    marke_entfernen(pane)
+    if not ist_bereit:
+        notiz("WARNUNG %s: nach %d s nicht bereit -- Schlafmarke trotzdem entfernt" % (pane, frist))
+        print("wb-schlaf: WARNUNG %s nach %d s nicht bereit -- Schlafmarke trotzdem entfernt" % (pane, frist),
+              file=sys.stderr)
+        if warten > frist:
+            ist_bereit = bereit(pane, harness, start, warten)
+    if warten > 0 and not ist_bereit:
         return False, "geweckt, aber nach %d s noch nicht bereit" % warten
     return True, "geweckt"
 
@@ -565,6 +652,9 @@ def main(argv):
                   % sperre, file=sys.stderr); return 3
         ok, warum = wecken(rest[0], warten)
         print("wb-schlaf: %s %s" % (rest[0], warum))
+        return 0 if ok else 1
+    if cmd == "abschliessen" and rest:
+        ok, warum = abschliessen(rest[0])
         return 0 if ok else 1
     if cmd == "warte" and rest:
         warte(rest[0]); return 0

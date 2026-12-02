@@ -2454,8 +2454,34 @@ announce_blind() {   # say it ONCE per pane instead of silently never warning
     # Jetzt: eine Zeile "schlaeft" im Protokoll, einmal je Schlafphase, und nichts zugestellt.
     # Nach dem Wecken fehlt die Marke; dann liest die Wache den Pane wieder wie jeden anderen.
     # pty-Panes kennt tmux nicht; die Abfrage liefert dort nichts, und es bleibt beim BLIND-Weg.
+    # DIE MARKE ZAEHLT NUR, SOLANGE WIRKLICH GESCHLAFEN WIRD (task, Entscheid des
+    # Orchestrators 02.12.2026): entweder steht der Warter von wb-schlaf vorne im Pane, oder die
+    # Marke ist juenger als SCHLAF_FRISCH_S. Den Warter erkennt die Wache am Startbefehl des Panes:
+    # legen() startet ihn per respawn-pane als "<pfad>/wb-schlaf warte <pane>", und genau diesen
+    # Text zeigt #{pane_start_command}, bis der naechste respawn-pane ihn ersetzt (gemessen mit
+    # tmux 3.8; pane_current_command zeigt dort nur "Python", das traegt auch ein anderer Harness).
+    # Die junge Marke deckt das Wecken: wecken() stempelt @wb_schlaeft beim respawn-pane neu und
+    # entfernt die Marke erst nach bereit(), spaetestens nach seiner Frist. Steht dagegen eine
+    # alte Marke ohne Warter (Warter tot, Wecken abgebrochen), liest die Wache den Pane normal
+    # und meldet ihn wie jeden anderen; eine haengende Marke bleibt so nicht still.
     schlaf="$(tmux display -p -t "$pane" '#{@wb_schlaeft}' 2>/dev/null)"
     if [[ -n "$schlaf" ]]; then
+        local warter seit alter
+        warter="$(tmux display -p -t "$pane" '#{?pane_dead,0,#{m:*wb-schlaf* warte *,#{pane_start_command}}}' 2>/dev/null)"
+        seit="${schlaf//[^0-9]/}"
+        alter=$(( $(date +%s) - ${seit:-0} ))
+        if [[ "$warter" != 1 ]] && (( alter >= SCHLAF_FRISCH_S )); then
+            if ! liste_hat "$schlaf_haengt" "$pane"; then
+                echo "$(date +%H:%M) $label ($pane): Schlafmarke haengt (@wb_schlaeft seit ${alter} s, kein Warter von wb-schlaf vorne) — die Wache liest den Pane normal."
+                schlaf_haengt="$(liste_mit "$schlaf_haengt" "$pane")"
+            fi
+            schlaf=""
+        fi
+    else
+        schlaf_haengt="$(liste_ohne "$schlaf_haengt" "$pane")"
+    fi
+    if [[ -n "$schlaf" ]]; then
+        schlaf_haengt="$(liste_ohne "$schlaf_haengt" "$pane")"
         if ! liste_hat "$schlaeft" "$pane"; then
             echo "$(date +%H:%M) $label ($pane): schlaeft (wb-schlaf, @wb_schlaeft seit $(date -r "${schlaf//[^0-9]/}" +%H:%M 2>/dev/null || date -d "@${schlaf//[^0-9]/}" +%H:%M 2>/dev/null || echo '?')) — keine Kontextmessung, kein BLIND, nichts zugestellt, nicht geweckt."
             schlaeft="$(liste_mit "$schlaeft" "$pane")"
@@ -2591,6 +2617,7 @@ wieder_lesbar() {   # <pane> <label> <pct> <src>
     blind="$(liste_ohne "$blind" "$pane")"
     blind_gemeldet="$(liste_ohne "$blind_gemeldet" "$pane")"
     schlaeft="$(liste_ohne "$schlaeft" "$pane")"
+    schlaf_haengt="$(liste_ohne "$schlaf_haengt" "$pane")"
     wartet_session="$(liste_ohne "$wartet_session" "$pane")"
 }
 
@@ -4214,6 +4241,10 @@ kompakt_nachher=-1
 blind=""     # panes we cannot read at all -- announced once, never silently ignored
 blind_gemeldet=""   # BLIND-Befund zugestellt (task); geleert erst, wenn der Pane wieder lesbar ist
 schlaeft=""         # Pane mit @wb_schlaeft, einmal je Schlafphase protokolliert (task)
+schlaf_haengt=""    # Pane mit alter @wb_schlaeft ohne Warter, einmal protokolliert (task)
+# Wie lange eine Schlafmarke ohne Warter noch als Schlaf gilt: das Weckfenster von wb-schlaf
+# (wecken() entfernt die Marke spaetestens nach 110 s). Entscheid des Orchestrators: 120 s.
+SCHLAF_FRISCH_S="${SCHLAF_FRISCH_S:-120}"
 # Eindeutiger Codex-Rollout vor seinem ersten abgeschlossenen Modellzug. Das ist
 # keine Messung und wird deshalb nicht als 0 % ausgegeben; die Wache liest ihn
 # weiter und nennt ihn auch nicht faelschlich BLIND.

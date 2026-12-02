@@ -2684,8 +2684,9 @@ if [ -z "$pane" ]; then
       fi
       sleep 0.1
     done
-    # Schlafende Panes (wb-schlaf) halten keinen Strom und zaehlen nicht mit.
-    SPLASH_STROEME=$(tmux list-panes -a -F '#{@wb_lokal_provider}:#{pane_dead}:#{@wb_schlaeft}' 2>/dev/null \
+    # Schlafende Panes (wb-schlaf) halten keinen Strom und zaehlen nicht mit; ein Pane, der
+    # gerade geweckt wird (@wb_schlaf_weckt), zaehlt schon mit (task, 02.12.2026).
+    SPLASH_STROEME=$(tmux list-panes -a -F '#{@wb_lokal_provider}:#{pane_dead}:#{?#{@wb_schlaf_weckt},,#{@wb_schlaeft}}' 2>/dev/null \
       | awk -F: '$1=="splash-lokal" && $2=="0" && $3==""' | wc -l | tr -d ' ')
     case "$SPLASH_STROEME" in ''|*[!0-9]*) SPLASH_STROEME=0 ;; esac
     if [ "$SPLASH_STROEME" -ge "$SPLASH_MAX_STROEME" ]; then

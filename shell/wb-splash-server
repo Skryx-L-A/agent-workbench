@@ -566,7 +566,7 @@ PY
 splash_lebende_stroeme() {
   command -v tmux >/dev/null 2>&1 || return 0
   local liste
-  liste="$(tmux list-panes -a -F '#{@wb_lokal_provider}|#{pane_dead}|#{@wb_schlaeft}|#{pane_id}|#{session_name}|#{@wb_role}' 2>/dev/null)" || return 0
+  liste="$(tmux list-panes -a -F '#{@wb_lokal_provider}|#{pane_dead}|#{?#{@wb_schlaf_weckt},,#{@wb_schlaeft}}|#{pane_id}|#{session_name}|#{@wb_role}' 2>/dev/null)" || return 0
   printf '%s\n' "$liste" | awk -F'|' '$1=="splash-lokal" && $2=="0" && $3=="" {print "  " $6 " Pane " $4 " in " $5}'
 }
 
@@ -578,7 +578,9 @@ splash_panes_leben() {
   command -v tmux >/dev/null 2>&1 || return 1
   # Ein schlafender Pane (wb-schlaf) haelt den Server nicht: schlafen alle, darf die
   # Leerlaufwache ihn stoppen; das Wecken faehrt ihn ueber den Modell-Proxy wieder hoch.
-  _zw="$(tmux list-panes -a -F '#{@wb_lokal_provider}|#{pane_dead}|#{@wb_schlaeft}' 2>/dev/null)" \
+  # Ein Pane, der gerade geweckt wird (@wb_schlaf_weckt), zaehlt schon als wach: wb-schlaf
+  # entfernt @wb_schlaeft erst nach bereit() (task, 02.12.2026).
+  _zw="$(tmux list-panes -a -F '#{@wb_lokal_provider}|#{pane_dead}|#{?#{@wb_schlaf_weckt},,#{@wb_schlaeft}}' 2>/dev/null)" \
     && grep -q '^splash-lokal|0|$' <<<"$_zw"
 }
 
