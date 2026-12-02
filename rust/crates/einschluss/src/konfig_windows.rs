@@ -300,7 +300,9 @@ pub trait Ordner {
     /// Stage 12: opens the folder `pfad`, following links, so that the canonical path of the handle shows them.
     ///
     /// # Errors
-    /// [`OrdnerFehler::Fehlt`] for a missing entry or one that is no folder; [`OrdnerFehler::System`] otherwise.
+    /// [`OrdnerFehler::Fehlt`] for a missing entry or one that is no folder; [`OrdnerFehler::Umgelenkt`] when the open itself
+    /// sees a redirection (a junction a standard account may not follow), which counts for stage 13; [`OrdnerFehler::System`]
+    /// otherwise.
     fn oeffnen(&self, pfad: &str) -> Result<Self::Griff, OrdnerFehler>;
 
     /// Stage 13: whether the canonical path of `griff` is `pfad` without a redirection.
@@ -381,7 +383,8 @@ pub fn liegt_unter(pfad: &str, oben: &str) -> bool {
 /// The stages 10 to 13 of the contract in their order: the folders overlap (10), a folder is protected (11), a folder is
 /// missing (12), a path is redirected (13). Stages 10 and 11 are pure ([`wurzeln_pruefen`]). Stage 12 opens every folder of
 /// the file by `ordner` before stage 13 checks any handle, so the code is that of the first violated stage over all paths.
-/// The handles stay open in the answer.
+/// An open that sees a redirection already ([`OrdnerFehler::Umgelenkt`]) is stage 13 and is reported once every folder is
+/// open. The handles stay open in the answer.
 ///
 /// # Errors
 /// The [`DateisystemFehler`] of the first violated stage; [`DateisystemFehler::System`] for another failure of `ordner`.
@@ -391,20 +394,29 @@ pub fn dateisystem_pruefen<O: Ordner>(
     ordner: &O,
 ) -> Result<Geoeffnet<O::Griff>, DateisystemFehler> {
     wurzeln_pruefen(datei, schutz)?;
-    let oeffnen = |liste: &[String]| -> Result<Vec<O::Griff>, DateisystemFehler> {
-        liste
-            .iter()
-            .map(|p| {
-                ordner.oeffnen(p).map_err(|f| match f {
-                    OrdnerFehler::Fehlt => DateisystemFehler::Fehlt,
-                    OrdnerFehler::Umgelenkt | OrdnerFehler::System => DateisystemFehler::System,
-                })
-            })
-            .collect()
+    // a redirection the open sees already (a junction a standard account may not follow) is one of stage 13: it waits until
+    // every folder is open, so a missing folder (stage 12) still comes first
+    let mut umgelenkt = false;
+    let mut oeffnen = |liste: &[String]| -> Result<Vec<O::Griff>, DateisystemFehler> {
+        let mut griffe = Vec::with_capacity(liste.len());
+        for p in liste {
+            match ordner.oeffnen(p) {
+                Ok(g) => griffe.push(g),
+                Err(OrdnerFehler::Umgelenkt) => umgelenkt = true,
+                Err(OrdnerFehler::Fehlt) => return Err(DateisystemFehler::Fehlt),
+                Err(OrdnerFehler::System) => return Err(DateisystemFehler::System),
+            }
+        }
+        Ok(griffe)
     };
+    let projektwurzeln = oeffnen(&datei.projektwurzeln)?;
+    let programmordner = oeffnen(&datei.programmordner)?;
+    if umgelenkt {
+        return Err(DateisystemFehler::Umgelenkt);
+    }
     let geoeffnet = Geoeffnet {
-        projektwurzeln: oeffnen(&datei.projektwurzeln)?,
-        programmordner: oeffnen(&datei.programmordner)?,
+        projektwurzeln,
+        programmordner,
     };
     let paare = datei
         .projektwurzeln

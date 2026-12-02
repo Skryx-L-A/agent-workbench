@@ -4,7 +4,9 @@
 //! Under Windows (decisions of the orchestrator, 01.12.2026, F2, F3, F4 and F8) the steps run against the trait
 //! [`OrdnerSystem`]: under Windows `sys::windows::Echt` with the calls of `winsys`, in the tests a stand-in. In order:
 //! - 5: the working folder is opened as a folder (`winsys::ordner_oeffnen`, which follows links); a missing entry, an entry
-//!   that is no folder and a path without the form of a local Windows path end with 65, `lauf.ordner_fehlt`. The handle is
+//!   that is no folder and a path without the form of a local Windows path end with 65, `lauf.ordner_fehlt`. When the open
+//!   itself sees a redirection (`winsys::Fehler::Umgelenkt`, a junction a standard account may not follow), that is a
+//!   redirection and ends with 69, `lauf.einschluss_fehlt`, as F8 does. The handle is
 //!   held: it goes on to step 6b, and the folder cannot be renamed or deleted while it is held.
 //! - F8, right after step 5: the open folder is not redirected (`winsys::nicht_umgelenkt` on the handle: no link, junction,
 //!   mount point or 8.3 name on the way), else 69, `lauf.einschluss_fehlt`. So a redirected folder never gets a mark.
@@ -42,6 +44,27 @@ pub fn startordner_frei(ordner: &Path) -> Result<(), Fehler> {
     Ok(())
 }
 
+/// Why step 5 could not open the working folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verweigert {
+    /// The open itself saw a redirection on the way (`winsys::Fehler::Umgelenkt`, such as a junction a standard account may
+    /// not follow). It is a redirection like that of F8 and ends with 69 `lauf.einschluss_fehlt`, never with 65.
+    Umgelenkt,
+    /// Every other refusal: missing, no folder, no form of a local Windows path, any other error; 65 `lauf.ordner_fehlt`.
+    Fehlt,
+}
+
+impl Verweigert {
+    /// The fault of step 5 for this refusal.
+    #[must_use]
+    pub fn fehler(self) -> Fehler {
+        match self {
+            Verweigert::Umgelenkt => Fehler::EinschlussFehlt,
+            Verweigert::Fehlt => Fehler::OrdnerFehlt,
+        }
+    }
+}
+
 /// The calls of the system that steps 5 to 5b need under Windows.
 pub trait OrdnerSystem {
     /// The open working folder.
@@ -49,9 +72,11 @@ pub trait OrdnerSystem {
     /// The open state folder of the marks.
     type Ablage: Ablage;
 
-    /// Opens the working folder `pfad` as a folder and follows links on the way (`winsys::ordner_oeffnen`). `None` for every
-    /// refusal: missing, no folder, no form of a local Windows path, any other error.
-    fn arbeitsordner_oeffnen(&self, pfad: &Path) -> Option<Self::Griff>;
+    /// Opens the working folder `pfad` as a folder and follows links on the way (`winsys::ordner_oeffnen`).
+    ///
+    /// # Errors
+    /// [`Verweigert::Umgelenkt`] when the open sees a redirection; [`Verweigert::Fehlt`] for every other refusal.
+    fn arbeitsordner_oeffnen(&self, pfad: &Path) -> Result<Self::Griff, Verweigert>;
 
     /// The open folder `griff` is the entry at `pfad` without a redirection (`winsys::nicht_umgelenkt`); `false` for every
     /// error.
@@ -111,7 +136,7 @@ pub fn ohne_vorsatz(endpfad: &str) -> Option<&str> {
 /// the time limit `frist` of the lock of the mark ([`crate::marke_win::SPERR_FRIST`] in the program).
 ///
 /// # Errors
-/// 65 `lauf.ordner_fehlt` (5); 69 `lauf.einschluss_fehlt` (F8); 73 `lauf.marker_ordner` (5a); the codes of
+/// 65 `lauf.ordner_fehlt` (5); 69 `lauf.einschluss_fehlt` (a redirection the open of step 5 sees, and F8); 73 `lauf.marker_ordner` (5a); the codes of
 /// [`crate::marke_win::pruefen_und_markieren`] (5b; a final path without the form of a local Windows path and a state
 /// folder that is no own folder are `lauf.ordner_marke_kaputt`, 78); 73 `lauf.startordner_belegt` (5c); 69
 /// `lauf.fortsetzung_unmoeglich` (5d).
@@ -122,7 +147,9 @@ pub fn pruefen<S: OrdnerSystem>(
 ) -> Result<Ordner<S::Griff>, Fehler> {
     // step 5
     let pfad = Path::new(e.arbeitsordner);
-    let griff = sys.arbeitsordner_oeffnen(pfad).ok_or(Fehler::OrdnerFehlt)?;
+    let griff = sys
+        .arbeitsordner_oeffnen(pfad)
+        .map_err(Verweigert::fehler)?;
     // F8: right after step 5, before the mark, so a redirected folder never gets one
     if !sys.nicht_umgelenkt(pfad, &griff) {
         return Err(Fehler::EinschlussFehlt);

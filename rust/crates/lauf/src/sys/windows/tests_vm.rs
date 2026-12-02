@@ -1,0 +1,1068 @@
+//! The tests of steps 5 to 6b under Windows on the function level against [`Echt`], with real folders of their own below the
+//! folder of temporary files (by its long final path, no 8.3 name on the way unless a case asks for one). Each case has its
+//! counter probe and removes its folders at the end. A case that needs an elevated token or `%ProgramData%` checks the token
+//! first and writes `GEMESSEN` or `NICHT GEMESSEN` to stderr; each branch asks for exactly one answer. A case that needs an 8.3
+//! name and finds none on the volume says `NICHT GEMESSEN` the same way.
+//!
+//! The names begin with `vm_` and the number of the point of the test list of steps 5 to 6b, so one filter runs them all
+//! (`cargo test -p lauf --lib vm_`). The run of the whole program is the test target `tests/ganzlauf_win.rs`.
+
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+use einschluss::konfig_windows::{DateisystemFehler, OrdnerFehler, Wurzeln};
+
+use super::Echt;
+use crate::arbeitsordner_win::ArbeitsordnerSystem;
+use crate::datenordner::{DatenordnerFehler, Lage};
+use crate::einschlussdatei::{EinschlussSystem, Grund};
+use crate::fehler::Fehler;
+use crate::marke_win::{Ablage as _, MARKEN_DATEI, SPERR_DATEI, SPERR_FRIST};
+use crate::ordnerschritte::{Eingabe, Ordner, OrdnerSystem};
+
+// ---- Helpers ----------------------------------------------------------------------------------------------------------------
+
+static ZAEHLER: AtomicU32 = AtomicU32::new(0);
+
+/// The folder of temporary files by its final path, without `\\?\` and without a `\` at the end (the long name, also when the
+/// environment names it with an 8.3 name).
+fn temp_lang() -> String {
+    let tmp = std::env::temp_dir();
+    let tmp = tmp
+        .to_str()
+        .expect("temp folder in UTF-8")
+        .trim_end_matches('\\');
+    let griff = winsys::ordner_oeffnen(Path::new(tmp)).expect("open the temp folder");
+    let lang = winsys::kanonisch(&griff).expect("final path of the temp folder");
+    lang.strip_prefix(r"\\?\")
+        .expect("prefix of the final path")
+        .to_owned()
+}
+
+/// A throw-away folder of one test: an own folder of the person (`winsys::eigen_anlegen`) below the folder of temporary files,
+/// removed with everything in it when the value is dropped. `remove_dir_all` follows no junction.
+struct Wegwerf(PathBuf);
+
+impl Wegwerf {
+    fn neu(name: &str) -> Wegwerf {
+        let n = ZAEHLER.fetch_add(1, Ordering::SeqCst);
+        let pfad =
+            PathBuf::from(temp_lang()).join(format!("lauf-vm-{name}-{}-{n}", std::process::id()));
+        drop(winsys::eigen_anlegen(&pfad, winsys::Art::Ordner).expect("own folder of the test"));
+        Wegwerf(pfad)
+    }
+
+    fn pfad(&self) -> &Path {
+        &self.0
+    }
+
+    /// A plain folder `name` (made with `std`, so its list comes from the own folder above).
+    fn ordner(&self, name: &str) -> PathBuf {
+        let p = self.0.join(name);
+        std::fs::create_dir_all(&p).expect("folder of the test");
+        p
+    }
+
+    /// An own folder `name` of the person (`winsys::eigen_anlegen`), as the state folder of the marks must be.
+    fn eigen(&self, name: &str) -> PathBuf {
+        let p = self.0.join(name);
+        drop(winsys::eigen_anlegen(&p, winsys::Art::Ordner).expect("own folder"));
+        p
+    }
+}
+
+impl Drop for Wegwerf {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn text(p: &Path) -> &str {
+    p.to_str().expect("path in UTF-8")
+}
+
+/// A junction `link` to `ziel` (`mklink /J`).
+fn junction(link: &Path, ziel: &Path) {
+    let st = Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(link)
+        .arg(ziel)
+        .stdout(Stdio::null())
+        .status()
+        .expect("mklink");
+    assert!(st.success(), "mklink /J");
+}
+
+/// The 8.3 form of the existing path `p` (`%~sI` of `cmd`), when it differs from the long form; `None` when the volume makes no
+/// 8.3 names.
+fn kurzname(p: &Path) -> Option<PathBuf> {
+    use std::os::windows::process::CommandExt;
+    let aus = Command::new("cmd")
+        .raw_arg(format!("/d /c for %I in (\"{}\") do @echo %~sI", text(p)))
+        .output()
+        .ok()?;
+    let kurz = String::from_utf8(aus.stdout).ok()?;
+    let kurz = kurz.trim();
+    (!kurz.is_empty() && !kurz.eq_ignore_ascii_case(text(p))).then(|| PathBuf::from(kurz))
+}
+
+/// Whether the token of this process is elevated: the group list holds the high or the system integrity level
+/// (`S-1-16-12288`, `S-1-16-16384`). `winsys` has no call for it; `whoami /groups` names the SIDs in every language.
+fn erhoeht() -> bool {
+    Command::new("whoami")
+        .arg("/groups")
+        .output()
+        .ok()
+        .and_then(|a| String::from_utf8(a.stdout).ok())
+        .is_some_and(|t| t.contains("S-1-16-12288") || t.contains("S-1-16-16384"))
+}
+
+/// `icacls <pfad> <args>`; the call must succeed.
+fn icacls(pfad: &Path, args: &[&str]) {
+    let st = Command::new("icacls")
+        .arg(pfad)
+        .args(args)
+        .stdout(Stdio::null())
+        .status()
+        .expect("icacls");
+    assert!(st.success(), "icacls {args:?}");
+}
+
+/// The list of a file kept by the administrators that the person `sid` only reads: owner `BUILTIN\Administrators`, a protected
+/// list with full access for the administrators and `SYSTEM` and read for `sid` (`O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<sid>)`).
+fn verwaltet_setzen(pfad: &Path, sid: &str) {
+    icacls(pfad, &["/setowner", "*S-1-5-32-544"]);
+    let leser = format!("*{sid}:R");
+    icacls(
+        pfad,
+        &[
+            "/inheritance:r",
+            "/grant:r",
+            "*S-1-5-32-544:F",
+            "*S-1-5-18:F",
+            &leser,
+        ],
+    );
+}
+
+const KLASSEN: [&str; 3] = ["oeffentlich", "intern", "kundendaten"];
+
+fn klassen() -> Vec<String> {
+    KLASSEN.iter().map(|k| (*k).to_owned()).collect()
+}
+
+/// The input of steps 5 to 5d for the working folder `arbeitsordner` with the class `klasse`, the state folder `zustand` and the
+/// folder of the start file `startordner`; no marker, no continuation, the customer of the examples.
+fn eingabe<'a>(
+    arbeitsordner: &'a str,
+    klasse: &'a str,
+    klassen: &'a [String],
+    zustand: &'a Path,
+    startordner: &'a Path,
+) -> Eingabe<'a> {
+    Eingabe {
+        arbeitsordner,
+        marker: false,
+        kunde: Some("k-beispiel"),
+        klasse,
+        klassen,
+        zustand,
+        startordner,
+        fortsetzung: false,
+    }
+}
+
+fn schritt_5(e: &Eingabe<'_>) -> Result<Ordner<std::fs::File>, Fehler> {
+    crate::ordnerschritte::pruefen(&Echt, e, SPERR_FRIST)
+}
+
+/// The working folder `pfad` opened by step 5 and taken by its final path, for a check of step 6b alone.
+fn offen<S: OrdnerSystem>(sys: &S, pfad: &Path) -> Ordner<S::Griff> {
+    let griff = sys.arbeitsordner_oeffnen(pfad).expect("step 5 opens it");
+    let endpfad = sys.endpfad(&griff).expect("final path");
+    let endpfad = crate::ordnerschritte::ohne_vorsatz(&endpfad)
+        .expect("a local Windows path")
+        .to_owned();
+    Ordner { griff, endpfad }
+}
+
+fn ist_schluessel(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// The text of an enclosure file with the project roots `wurzeln` and the program folders `programme`.
+fn einschluss_text(wurzeln: &[&str], programme: &[&str]) -> String {
+    let liste = |pfade: &[&str]| {
+        let teile: Vec<String> = pfade
+            .iter()
+            .map(|p| format!("\"{}\"", p.replace('\\', "\\\\")))
+            .collect();
+        format!("[{}]", teile.join(","))
+    };
+    format!(
+        r#"{{"fassung":1,"projektwurzeln":{},"programmordner":{},"shell":"powershell"}}"#,
+        liste(wurzeln),
+        liste(programme)
+    )
+}
+
+/// [`Echt`] with the enclosure file read from a file of the test (`einschluss`) instead of its place below `%ProgramData%`, and,
+/// with `daten`, the two data folders of step 6b given instead of named by the system (the D: cases of point 20). Every other call
+/// is the one of [`Echt`].
+struct MitDatei {
+    einschluss: Option<PathBuf>,
+    daten: Option<[String; 2]>,
+}
+
+impl MitDatei {
+    fn datei(einschluss: &Path) -> MitDatei {
+        MitDatei {
+            einschluss: Some(einschluss.to_path_buf()),
+            daten: None,
+        }
+    }
+}
+
+impl OrdnerSystem for MitDatei {
+    type Griff = std::fs::File;
+    type Ablage = super::Ablage;
+
+    fn arbeitsordner_oeffnen(
+        &self,
+        pfad: &Path,
+    ) -> Result<std::fs::File, crate::ordnerschritte::Verweigert> {
+        Echt.arbeitsordner_oeffnen(pfad)
+    }
+
+    fn nicht_umgelenkt(&self, pfad: &Path, griff: &std::fs::File) -> bool {
+        OrdnerSystem::nicht_umgelenkt(&Echt, pfad, griff)
+    }
+
+    fn endpfad(&self, griff: &std::fs::File) -> Option<String> {
+        Echt.endpfad(griff)
+    }
+
+    fn ablage(&self, zustand: &Path) -> Option<super::Ablage> {
+        Echt.ablage(zustand)
+    }
+
+    fn zufall(&self) -> Option<String> {
+        Echt.zufall()
+    }
+}
+
+impl ArbeitsordnerSystem for MitDatei {
+    fn gleich_ordinal(&self, a: &str, b: &str) -> bool {
+        Echt.gleich_ordinal(a, b)
+    }
+
+    fn datenordner(&self) -> Result<[String; 2], DatenordnerFehler> {
+        self.daten.clone().map_or_else(|| Echt.datenordner(), Ok)
+    }
+
+    fn schluessel(&self, griff: &std::fs::File) -> Option<String> {
+        Echt.schluessel(griff)
+    }
+}
+
+impl einschluss::konfig_windows::Ordner for MitDatei {
+    type Griff = std::fs::File;
+
+    fn oeffnen(&self, pfad: &str) -> Result<std::fs::File, OrdnerFehler> {
+        einschluss::konfig_windows::Ordner::oeffnen(&Echt, pfad)
+    }
+
+    fn nicht_umgelenkt(&self, pfad: &str, griff: &std::fs::File) -> Result<(), OrdnerFehler> {
+        einschluss::konfig_windows::Ordner::nicht_umgelenkt(&Echt, pfad, griff)
+    }
+}
+
+impl EinschlussSystem for MitDatei {
+    type Einschluss = std::fs::File;
+
+    fn einschluss_oeffnen(&self) -> Result<std::fs::File, Grund> {
+        let pfad = self.einschluss.as_ref().ok_or(Grund::Oeffnen)?;
+        std::fs::File::open(pfad).map_err(|_| Grund::Oeffnen)
+    }
+
+    fn wurzeln(&self) -> Result<Wurzeln, Grund> {
+        Echt.wurzeln()
+    }
+
+    fn schutz_endpfad(&self, pfad: &str) -> Option<String> {
+        Echt.schutz_endpfad(pfad)
+    }
+}
+
+/// Step 6a with the enclosure file `text`, written into the folder `w`, against the real folders of the system.
+fn schritt_6a(w: &Wegwerf, text: &str) -> Result<(), Grund> {
+    let datei = w.pfad().join("einschluss.json");
+    std::fs::write(&datei, text).expect("enclosure file of the test");
+    crate::einschlussdatei::pruefen(&MitDatei::datei(&datei)).map(drop)
+}
+
+// ---- Steps 5 to 5d (points 8 to 13) -------------------------------------------------------------------------------------------
+
+/// Point 8: a missing working folder ends step 5 with 65 `lauf.ordner_fehlt`. Counter probe: the existing folder passes.
+#[test]
+fn vm_08_a_missing_working_folder_ends_with_65() {
+    let w = Wegwerf::neu("p08");
+    let zustand = w.eigen("zustand");
+    let k = klassen();
+    let fehlt = w.pfad().join("fehlt");
+    let r = schritt_5(&eingabe(text(&fehlt), "intern", &k, &zustand, w.pfad()));
+    assert_eq!(r.err(), Some(Fehler::OrdnerFehlt));
+    assert_eq!(Fehler::OrdnerFehlt.exitcode(), 65);
+    let da = w.ordner("arbeit");
+    let ok = schritt_5(&eingabe(text(&da), "intern", &k, &zustand, w.pfad()))
+        .expect("an existing folder passes");
+    assert!(ok.endpfad.eq_ignore_ascii_case(text(&da)), "{}", ok.endpfad);
+}
+
+/// Point 9: a junction as the working folder ends right after step 5 (F8) with 69 `lauf.einschluss_fehlt`, and neither
+/// `ordnermarken.json` nor `ordnermarken.lock` comes to be. Counter probe: its target passes and makes both.
+///
+/// Expected in both accounts: 69. As a standard account `winsys::ordner_oeffnen(link)` gives `Umgelenkt` already, and step 5
+/// ends with 69 for that redirection. Elevated the open follows the junction, and F8 refuses it with 69. The test writes the
+/// answer of `winsys::ordner_oeffnen(link)`, the code and the token to stderr with `GEMESSEN` before it checks, so every run
+/// shows which of the two ways it took.
+#[test]
+#[allow(clippy::print_stderr)]
+fn vm_09_a_junction_as_working_folder_ends_with_69_without_a_mark() {
+    let w = Wegwerf::neu("p09");
+    let zustand = w.eigen("zustand");
+    let k = klassen();
+    let ziel = w.ordner("ziel");
+    let link = w.pfad().join("link");
+    junction(&link, &ziel);
+    let r = schritt_5(&eingabe(text(&link), "intern", &k, &zustand, w.pfad()));
+    eprintln!(
+        "vm_09: GEMESSEN {:?}; winsys::ordner_oeffnen(link) = {:?}; erhoeht={}",
+        r.as_ref().err(),
+        winsys::ordner_oeffnen(&link).map(drop),
+        erhoeht()
+    );
+    assert_eq!(r.err(), Some(Fehler::EinschlussFehlt));
+    assert!(std::fs::symlink_metadata(zustand.join(MARKEN_DATEI)).is_err());
+    assert!(std::fs::symlink_metadata(zustand.join(SPERR_DATEI)).is_err());
+    schritt_5(&eingabe(text(&ziel), "intern", &k, &zustand, w.pfad())).expect("the target passes");
+    assert!(zustand.join(MARKEN_DATEI).is_file());
+    assert!(zustand.join(SPERR_DATEI).is_file());
+}
+
+/// Point 10: a mark `kundendaten` on `...\BEISPIEL`; a start in `...\beispiel\projekt`, the path in lower case, with `intern` ends
+/// with 77 `lauf.ordner_hoeher_markiert`. Counter probe: the same start with `kundendaten` passes.
+#[test]
+fn vm_10_a_higher_mark_above_in_another_spelling_ends_with_77() {
+    let w = Wegwerf::neu("p10");
+    let zustand = w.eigen("zustand");
+    let k = klassen();
+    let oben = w.ordner("BEISPIEL");
+    let projekt = w.ordner(r"BEISPIEL\projekt");
+    schritt_5(&eingabe(text(&oben), "kundendaten", &k, &zustand, w.pfad()))
+        .expect("the mark kundendaten above");
+    let klein = text(&projekt).to_lowercase();
+    assert_ne!(klein, text(&projekt));
+    let r = schritt_5(&eingabe(&klein, "intern", &k, &zustand, w.pfad()));
+    assert_eq!(r.err(), Some(Fehler::OrdnerHoeherMarkiert));
+    assert_eq!(Fehler::OrdnerHoeherMarkiert.exitcode(), 77);
+    schritt_5(&eingabe(&klein, "kundendaten", &k, &zustand, w.pfad()))
+        .expect("the same class passes");
+}
+
+/// The variable that makes [`vm_hilfe_sperre_halten`] the second process of point 11: the path of the lock file.
+const SPERRE_VARIABLE: &str = "LAUF_VM_SPERRE";
+
+/// The mark the second process of point 11 writes once it holds the lock.
+const MARKE_GEHALTEN: &str = "gehalten";
+
+/// How long point 11 waits for [`MARKE_GEHALTEN`] before it ends the second process and fails loudly.
+const HILFE_FRIST: Duration = Duration::from_secs(30);
+
+/// The second process of point 11, not a test of its own: with [`SPERRE_VARIABLE`] set it opens the lock file as an own file,
+/// takes the exclusive lock (`LockFileEx` through `File::lock`), writes [`MARKE_GEHALTEN`] on a line of its own and holds the
+/// lock until its standard input ends. With `--nocapture` libtest writes the head `test ... ... ` without a line end first, so
+/// the mark starts with a line end of its own.
+#[test]
+#[ignore = "the second process of point 11; vm_11 starts it"]
+fn vm_hilfe_sperre_halten() {
+    let Some(pfad) = std::env::var_os(SPERRE_VARIABLE) else {
+        return;
+    };
+    let datei = winsys::eigen_oeffnen(Path::new(&pfad), winsys::Art::Datei, true)
+        .expect("the lock file as an own file");
+    datei.lock().expect("the exclusive lock");
+    let mut aus = std::io::stdout().lock();
+    writeln!(aus, "\n{MARKE_GEHALTEN}").expect("stdout");
+    aus.flush().expect("stdout");
+    drop(aus);
+    let mut rest = String::new();
+    let _ = std::io::stdin().read_line(&mut rest);
+    drop(datei);
+}
+
+/// Point 11: a second process holds the lock file with `LockFileEx`; the start ends after the time limit of the lock (5 s) with
+/// 78 `lauf.ordner_marke_kaputt`. Counter probe: after the second process lets go the same start passes at once.
+#[test]
+#[allow(clippy::print_stderr)]
+fn vm_11_a_lock_held_by_a_second_process_ends_after_5_s_with_78() {
+    let w = Wegwerf::neu("p11");
+    let zustand = w.eigen("zustand");
+    let k = klassen();
+    let arbeit = w.ordner("arbeit");
+    // the lock file as the program makes it
+    drop(
+        Echt.ablage(&zustand)
+            .expect("state folder")
+            .sperrdatei()
+            .expect("lock file"),
+    );
+    let mut zweiter = Command::new(std::env::current_exe().expect("own test program"))
+        .args([
+            "--ignored",
+            "--exact",
+            "sys::windows::tests_vm::vm_hilfe_sperre_halten",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(SPERRE_VARIABLE, zustand.join(SPERR_DATEI))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("second process");
+    let aus = zweiter.stdout.take().expect("stdout of the second process");
+    // the reader lives until the end of the second process, so its last lines find an open pipe; it reports the mark once,
+    // also behind the head of libtest on the same line
+    let (melden, gemeldet) = std::sync::mpsc::channel();
+    let leser = std::thread::spawn(move || {
+        let mut offen = true;
+        for z in std::io::BufReader::new(aus).lines().map_while(Result::ok) {
+            if offen && z.trim_end().ends_with(MARKE_GEHALTEN) {
+                offen = false;
+                let _ = melden.send(());
+            }
+        }
+    });
+    if gemeldet.recv_timeout(HILFE_FRIST).is_err() {
+        let _ = zweiter.kill();
+        let _ = zweiter.wait();
+        panic!("vm_11: the second process did not write `{MARKE_GEHALTEN}` within {HILFE_FRIST:?}");
+    }
+    let beginn = Instant::now();
+    let r = schritt_5(&eingabe(text(&arbeit), "intern", &k, &zustand, w.pfad()));
+    let dauer = beginn.elapsed();
+    eprintln!(
+        "vm_11: GEMESSEN Ende nach {} ms: {:?}",
+        dauer.as_millis(),
+        r.as_ref().err()
+    );
+    assert_eq!(r.err(), Some(Fehler::OrdnerMarkeKaputt));
+    assert!(dauer >= SPERR_FRIST, "{dauer:?}");
+    assert!(dauer < SPERR_FRIST + Duration::from_secs(10), "{dauer:?}");
+    drop(zweiter.stdin.take());
+    leser.join().expect("reader of the second process");
+    assert!(zweiter.wait().expect("end of the second process").success());
+    let beginn = Instant::now();
+    schritt_5(&eingabe(text(&arbeit), "intern", &k, &zustand, w.pfad()))
+        .expect("without the second process the start passes");
+    assert!(beginn.elapsed() < SPERR_FRIST);
+}
+
+/// Point 12: a start with `marker` ends with 73 `lauf.marker_ordner`. Counter probe: without it the same start passes.
+#[test]
+fn vm_12_a_start_with_marker_ends_with_73() {
+    let w = Wegwerf::neu("p12");
+    let zustand = w.eigen("zustand");
+    let k = klassen();
+    let arbeit = w.ordner("arbeit");
+    let mut e = eingabe(text(&arbeit), "intern", &k, &zustand, w.pfad());
+    e.marker = true;
+    assert_eq!(schritt_5(&e).err(), Some(Fehler::MarkerOrdner));
+    assert_eq!(Fehler::MarkerOrdner.exitcode(), 73);
+    e.marker = false;
+    schritt_5(&e).expect("without marker");
+}
+
+/// Point 13: a first start makes `ordnermarken.json`, the file passes `eigen_oeffnen(Art::Datei)` and names the final path; a
+/// second start with the same class passes and leaves the list as it was.
+#[test]
+fn vm_13_the_first_start_makes_an_own_list_and_a_second_one_passes() {
+    let w = Wegwerf::neu("p13");
+    let zustand = w.eigen("zustand");
+    let k = klassen();
+    let arbeit = w.ordner("arbeit");
+    let e = eingabe(text(&arbeit), "intern", &k, &zustand, w.pfad());
+    let erster = schritt_5(&e).expect("first start");
+    let liste = zustand.join(MARKEN_DATEI);
+    drop(winsys::eigen_oeffnen(&liste, winsys::Art::Datei, true).expect("an own file"));
+    let vorher = std::fs::read_to_string(&liste).expect("the list");
+    assert!(
+        vorher.contains(&erster.endpfad.replace('\\', "\\\\")),
+        "{vorher}"
+    );
+    drop(erster);
+    schritt_5(&e).expect("second start with the same class");
+    assert_eq!(std::fs::read_to_string(&liste).expect("the list"), vorher);
+}
+
+// ---- Step 6a (points 14 to 18; point 19 is `tests_6a::every_error_of_winsys_has_its_stage`) ----------------------------------
+
+/// Point 14: a program folder below a project root ends step 6a with 69 (`Dateisystem(Ueberlappt)`). Counter probe: beside it
+/// the file passes.
+#[test]
+fn vm_14_a_program_folder_below_a_project_root_overlaps() {
+    let w = Wegwerf::neu("p14");
+    let wurzel = w.ordner("wurzel");
+    let drin = w.ordner(r"wurzel\programm");
+    let daneben = w.ordner("programm");
+    assert_eq!(
+        schritt_6a(&w, &einschluss_text(&[text(&wurzel)], &[text(&drin)])),
+        Err(Grund::Dateisystem(DateisystemFehler::Ueberlappt))
+    );
+    assert_eq!(
+        Grund::Dateisystem(DateisystemFehler::Ueberlappt).fehler(),
+        Fehler::EinschlussFehlt
+    );
+    assert_eq!(
+        schritt_6a(&w, &einschluss_text(&[text(&wurzel)], &[text(&daneben)])),
+        Ok(())
+    );
+}
+
+/// A program folder outside the profile for point 15: a name on the drive of the Windows folder that the test never makes.
+/// Stages 10 and 11 are pure and come before stage 12, so `Geschuetzt` needs no folder there, and a standard account can run
+/// the case without a right on the root of the drive.
+fn programm_ausserhalb(name: &str) -> PathBuf {
+    let windows = winsys::windows_ordner().expect("Windows folder");
+    let laufwerk = windows
+        .ancestors()
+        .last()
+        .expect("root of the drive")
+        .to_path_buf();
+    laufwerk.join(format!(
+        "lauf-vm-{name}-{}-nie-angelegt",
+        std::process::id()
+    ))
+}
+
+/// Point 15, the profile and the folder above it (`C:\Users`), each as the system names it. With the program folder of the test
+/// below `%TEMP%`, which lies in the profile, stage 10 comes first: `Ueberlappt`. With a program folder outside the profile it
+/// is stage 11: `Geschuetzt`. Both end with 69. Counter probe: a root of the test passes.
+#[test]
+fn vm_15_a_the_profile_and_the_folder_above_it_end_with_69() {
+    let w = Wegwerf::neu("p15a");
+    let programm = w.ordner("programm");
+    let draussen = programm_ausserhalb("p15a");
+    let profil = winsys::profilordner().expect("profile");
+    let benutzer = profil
+        .parent()
+        .expect("folder above the profile")
+        .to_path_buf();
+    for wurzel in [profil, benutzer] {
+        assert_eq!(
+            schritt_6a(&w, &einschluss_text(&[text(&wurzel)], &[text(&programm)])),
+            Err(Grund::Dateisystem(DateisystemFehler::Ueberlappt)),
+            "{} mit dem Programmordner unter %TEMP%",
+            wurzel.display()
+        );
+        assert_eq!(
+            schritt_6a(&w, &einschluss_text(&[text(&wurzel)], &[text(&draussen)])),
+            Err(Grund::Dateisystem(DateisystemFehler::Geschuetzt)),
+            "{} mit dem Programmordner {}",
+            wurzel.display(),
+            draussen.display()
+        );
+    }
+    assert_eq!(
+        Grund::Dateisystem(DateisystemFehler::Geschuetzt).fehler(),
+        Fehler::EinschlussFehlt
+    );
+    let wurzel = w.ordner("wurzel");
+    assert_eq!(
+        schritt_6a(&w, &einschluss_text(&[text(&wurzel)], &[text(&programm)])),
+        Ok(())
+    );
+}
+
+/// Point 15, the Windows folder as the system names it: `Geschuetzt` (69), with the program folder of the test and with one
+/// outside the profile.
+#[test]
+fn vm_15_b_the_windows_folder_ends_with_69() {
+    let w = Wegwerf::neu("p15b");
+    let wurzel = winsys::windows_ordner().expect("Windows folder");
+    for programm in [w.ordner("programm"), programm_ausserhalb("p15b")] {
+        assert_eq!(
+            schritt_6a(&w, &einschluss_text(&[text(&wurzel)], &[text(&programm)])),
+            Err(Grund::Dateisystem(DateisystemFehler::Geschuetzt)),
+            "{} mit dem Programmordner {}",
+            wurzel.display(),
+            programm.display()
+        );
+    }
+}
+
+/// Point 15, `Program Files` as the system names it: `Geschuetzt` (69), with the program folder of the test and with one outside
+/// the profile.
+#[test]
+fn vm_15_c_program_files_ends_with_69() {
+    let w = Wegwerf::neu("p15c");
+    let wurzel = winsys::programme_ordner().expect("Program Files");
+    for programm in [w.ordner("programm"), programm_ausserhalb("p15c")] {
+        assert_eq!(
+            schritt_6a(&w, &einschluss_text(&[text(&wurzel)], &[text(&programm)])),
+            Err(Grund::Dateisystem(DateisystemFehler::Geschuetzt)),
+            "{} mit dem Programmordner {}",
+            wurzel.display(),
+            programm.display()
+        );
+    }
+}
+
+/// Point 16: a missing project root or program folder ends with 69 (`Fehlt`). Counter probe: with all folders there it passes.
+#[test]
+fn vm_16_a_missing_folder_of_the_file_ends_with_69() {
+    let w = Wegwerf::neu("p16");
+    let wurzel = w.ordner("wurzel");
+    let programm = w.ordner("programm");
+    let fehlt = w.pfad().join("fehlt");
+    assert_eq!(
+        schritt_6a(&w, &einschluss_text(&[text(&fehlt)], &[text(&programm)])),
+        Err(Grund::Dateisystem(DateisystemFehler::Fehlt))
+    );
+    assert_eq!(
+        schritt_6a(&w, &einschluss_text(&[text(&wurzel)], &[text(&fehlt)])),
+        Err(Grund::Dateisystem(DateisystemFehler::Fehlt))
+    );
+    assert_eq!(
+        schritt_6a(&w, &einschluss_text(&[text(&wurzel)], &[text(&programm)])),
+        Ok(())
+    );
+}
+
+/// Point 17: a project root through a junction ends with 69 (`Umgelenkt`); so does a program folder by its 8.3 name, when the
+/// volume makes one (otherwise `NICHT GEMESSEN` on stderr). Counter probe: the long paths pass.
+///
+/// Expected in both accounts: `Umgelenkt`. As a standard account the open of stage 12 gives `Umgelenkt` for the junction
+/// already; elevated the open follows it and stage 13 refuses it. stderr names the answer of `winsys::ordner_oeffnen(link)`
+/// and the token with `GEMESSEN`.
+#[test]
+#[allow(clippy::print_stderr)]
+fn vm_17_a_redirected_folder_of_the_file_ends_with_69() {
+    let w = Wegwerf::neu("p17");
+    let wurzel = w.ordner("wurzel");
+    let programm = w.ordner("programmordner-mit-langem-namen");
+    let link = w.pfad().join("wurzel-link");
+    junction(&link, &wurzel);
+    let r = schritt_6a(&w, &einschluss_text(&[text(&link)], &[text(&programm)]));
+    eprintln!(
+        "vm_17: GEMESSEN Junction {r:?}; winsys::ordner_oeffnen(link) = {:?}; erhoeht={}",
+        winsys::ordner_oeffnen(&link).map(drop),
+        erhoeht()
+    );
+    assert_eq!(r, Err(Grund::Dateisystem(DateisystemFehler::Umgelenkt)));
+    match kurzname(&programm) {
+        Some(kurz) => {
+            assert_eq!(
+                schritt_6a(&w, &einschluss_text(&[text(&wurzel)], &[text(&kurz)])),
+                Err(Grund::Dateisystem(DateisystemFehler::Umgelenkt)),
+                "{}",
+                kurz.display()
+            );
+            eprintln!("vm_17: GEMESSEN 8.3-Name {} -> Umgelenkt", kurz.display());
+        }
+        None => eprintln!(
+            "vm_17: NICHT GEMESSEN, der Datentraeger macht keine 8.3-Namen; der Fall 8.3 braucht einen mit 8dot3name"
+        ),
+    }
+    assert_eq!(
+        schritt_6a(&w, &einschluss_text(&[text(&wurzel)], &[text(&programm)])),
+        Ok(())
+    );
+}
+
+/// The folders on the way to the place of the enclosure file that this test made, to be removed deepest first.
+struct Gemacht(Vec<PathBuf>);
+
+impl Drop for Gemacht {
+    fn drop(&mut self) {
+        for p in self.0.iter().rev() {
+            let _ = std::fs::remove_dir(p);
+        }
+    }
+}
+
+/// Point 18: the enclosure file at its real place `%ProgramData%\agent-workbench\lauf\<own SID>\einschluss.json`, read by
+/// [`Echt`]: missing, owned by the person, or writable by the person ends step 6a with `Grund::Oeffnen` (69). Counter probe: owner
+/// the administrators and the SID of the person as the one reader passes. Needs an elevated token (the folder of the person and
+/// the owner); without one, or when the file is there already (the test never writes over it), stderr says `NICHT GEMESSEN`.
+#[test]
+#[allow(clippy::print_stderr)]
+fn vm_18_the_enclosure_file_at_its_place_needs_its_owner_and_list() {
+    let sid = winsys::eigene_sid().expect("own SID").text();
+    let programmdaten = winsys::programmdaten().expect("ProgramData");
+    let ort = crate::einschlussdatei::ort(text(&programmdaten), &sid).expect("place");
+    let datei = PathBuf::from(&ort);
+    if !erhoeht() {
+        // without elevation the file is missing or not ours to make: one answer, Oeffnen
+        if std::fs::symlink_metadata(&datei).is_err() {
+            assert_eq!(Echt.einschluss_oeffnen().err(), Some(Grund::Oeffnen));
+        }
+        eprintln!(
+            "vm_18: NICHT GEMESSEN, das Token ist nicht erhoeht; die Einschlussdatei unter %ProgramData% braucht einen Lauf als \
+             erhoehter Administrator"
+        );
+        return;
+    }
+    if std::fs::symlink_metadata(&datei).is_ok() {
+        eprintln!(
+            "vm_18: NICHT GEMESSEN, {} besteht schon; der Test schreibt nicht darueber",
+            datei.display()
+        );
+        return;
+    }
+    let mut gemacht = Gemacht(Vec::new());
+    for p in datei
+        .ancestors()
+        .skip(1)
+        .take_while(|p| *p != programmdaten.as_path())
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+    {
+        if std::fs::symlink_metadata(p).is_err() {
+            std::fs::create_dir(p).expect("folder on the way");
+            gemacht.0.push(p.to_path_buf());
+        }
+    }
+    let w = Wegwerf::neu("p18");
+    let wurzel = w.ordner("wurzel");
+    let programm = w.ordner("programm");
+    let inhalt = einschluss_text(&[text(&wurzel)], &[text(&programm)]);
+    // missing
+    assert_eq!(Echt.einschluss_oeffnen().err(), Some(Grund::Oeffnen));
+    let neu = |nach: &dyn Fn(&Path)| {
+        let _ = std::fs::remove_file(&datei);
+        std::fs::write(&datei, &inhalt).expect("enclosure file");
+        verwaltet_setzen(&datei, &sid);
+        nach(&datei);
+    };
+    // counter probe first: the list of the contract passes, through all stages
+    neu(&|_| {});
+    let ok = crate::einschlussdatei::pruefen(&Echt).map(drop);
+    assert_eq!(ok, Ok(()));
+    // the person may write
+    let schreiben = format!("*{sid}:M");
+    neu(&|d| icacls(d, &["/grant", &schreiben]));
+    assert_eq!(Echt.einschluss_oeffnen().err(), Some(Grund::Oeffnen));
+    // the person is the owner
+    let besitzer = format!("*{sid}");
+    neu(&|d| icacls(d, &["/setowner", &besitzer]));
+    assert_eq!(Echt.einschluss_oeffnen().err(), Some(Grund::Oeffnen));
+    let _ = std::fs::remove_file(&datei);
+    eprintln!(
+        "vm_18: GEMESSEN fehlt, Schreibrecht und Besitzer Person -> Oeffnen; Besitzer Administratoren mit Leser -> Ok"
+    );
+    drop(gemacht);
+}
+
+// ---- Step 6b (points 20 to 23) ------------------------------------------------------------------------------------------------
+
+/// A folder that this test made outside its own throw-away folder, removed with its content at the end (only what it made).
+struct Fremdort(Option<PathBuf>);
+
+impl Fremdort {
+    /// Makes `p` when it is missing; `Err` with the error of the system when it cannot be made.
+    fn sichern(p: &Path) -> std::io::Result<Fremdort> {
+        if p.is_dir() {
+            return Ok(Fremdort(None));
+        }
+        std::fs::create_dir(p)?;
+        Ok(Fremdort(Some(p.to_path_buf())))
+    }
+}
+
+impl Drop for Fremdort {
+    fn drop(&mut self) {
+        if let Some(p) = &self.0 {
+            let _ = std::fs::remove_dir_all(p);
+        }
+    }
+}
+
+/// Step 6b alone for the existing working folder `pfad` with the project root `wurzel`.
+fn schritt_6b<S: ArbeitsordnerSystem>(
+    sys: &S,
+    pfad: &Path,
+    wurzel: &Path,
+) -> Result<String, crate::arbeitsordner_win::Grund> {
+    let ordner = offen(sys, pfad);
+    crate::arbeitsordner_win::pruefen(sys, &ordner, &[text(wurzel)])
+}
+
+/// One case of point 20 against the data folders of the system: the working folder `pfad` (made when missing, if it can be),
+/// checked with its parent folder as the project root; `soll` is the expected place to a data folder, `None` a counter probe
+/// that gets a key. A folder that cannot be made gives `NICHT GEMESSEN`.
+#[allow(clippy::print_stderr)]
+fn datenfall(name: &str, pfad: &Path, soll: Option<Lage>) -> bool {
+    let mut orte = Vec::new();
+    for p in pfad.ancestors().collect::<Vec<_>>().into_iter().rev() {
+        match Fremdort::sichern(p) {
+            Ok(o) => orte.push(o),
+            Err(e) => {
+                eprintln!(
+                    "vm_20 {name}: NICHT GEMESSEN, {} ist nicht anzulegen ({:?})",
+                    p.display(),
+                    e.raw_os_error()
+                );
+                return false;
+            }
+        }
+    }
+    let wurzel = pfad.parent().expect("parent folder");
+    let r = schritt_6b(&Echt, pfad, wurzel);
+    match soll {
+        Some(lage) => assert_eq!(
+            r,
+            Err(crate::arbeitsordner_win::Grund::Datenordner(
+                DatenordnerFehler::Geschuetzt(lage)
+            )),
+            "{name}"
+        ),
+        None => assert!(r.as_deref().is_ok_and(ist_schluessel), "{name}: {r:?}"),
+    }
+    eprintln!("vm_20 {name}: GEMESSEN {r:?}");
+    drop(orte);
+    true
+}
+
+/// Point 20: the twelve cases of the data folders with real folders. Equal to, below and above `%LOCALAPPDATA%\agent-workbench`
+/// and `%ProgramData%\agent-workbench` end with 69; `agent-workbench2`, `AppData\LocalLow` and `ProgramData2` get a key. The two D:
+/// cases take a given place of `ProgramData` below the folder of the test ([`MitDatei::daten`]), since the VM has no D:. A folder
+/// below a data folder is made by the test and removed again; one that cannot be made is `NICHT GEMESSEN`.
+#[test]
+#[allow(clippy::print_stderr)]
+fn vm_20_the_twelve_cases_of_the_data_folders() {
+    let lokal = winsys::lokale_appdaten().expect("LocalAppData");
+    let programm = winsys::programmdaten().expect("ProgramData");
+    let sitzung = format!("lauf-vm-sitzung-{}", std::process::id());
+    let appdata = lokal.parent().expect("AppData").to_path_buf();
+    let mut gemessen = 0;
+    for (name, pfad, soll) in [
+        (
+            "gleich-lokal",
+            lokal.join("agent-workbench"),
+            Some(Lage::Gleich),
+        ),
+        (
+            "unter-lokal",
+            lokal.join("agent-workbench").join(&sitzung),
+            Some(Lage::Darunter),
+        ),
+        ("ueber-lokal", lokal.clone(), Some(Lage::Darueber)),
+        (
+            "gleich-lokal-gegenprobe",
+            lokal.join("agent-workbench2"),
+            None,
+        ),
+        (
+            "unter-lokal-gegenprobe",
+            lokal.join("agent-workbench2").join(&sitzung),
+            None,
+        ),
+        ("ueber-lokal-gegenprobe", appdata.join("LocalLow"), None),
+        (
+            "gleich-programmdaten",
+            programm.join("agent-workbench"),
+            Some(Lage::Gleich),
+        ),
+        (
+            "unter-programmdaten",
+            programm.join("agent-workbench").join(&sitzung),
+            Some(Lage::Darunter),
+        ),
+        (
+            "gleich-programmdaten-gegenprobe",
+            programm.join("agent-workbench2"),
+            None,
+        ),
+        (
+            "unter-programmdaten-gegenprobe",
+            programm.join("agent-workbench2").join(&sitzung),
+            None,
+        ),
+    ] {
+        if datenfall(name, &pfad, soll) {
+            gemessen += 1;
+        }
+    }
+    // the D: cases: ProgramData moved, here below the folder of the test
+    let w = Wegwerf::neu("p20");
+    let verlegt = w.ordner(r"Daten\ProgramData");
+    let daneben = w.ordner(r"Daten\ProgramData2");
+    let sys = MitDatei {
+        einschluss: None,
+        daten: Some([
+            Echt.datenordner().expect("data folders")[0].clone(),
+            crate::datenordner::datenordner_von(text(&verlegt)),
+        ]),
+    };
+    let oben = w.pfad().join("Daten");
+    assert_eq!(
+        schritt_6b(&sys, &verlegt, &oben),
+        Err(crate::arbeitsordner_win::Grund::Datenordner(
+            DatenordnerFehler::Geschuetzt(Lage::Darueber)
+        ))
+    );
+    let r = schritt_6b(&sys, &daneben, &oben);
+    assert!(r.as_deref().is_ok_and(ist_schluessel), "{r:?}");
+    eprintln!("vm_20: GEMESSEN {gemessen} von 10 Faellen mit echten Ordnern, dazu 2 D:-Faelle");
+}
+
+/// Point 21: (a) `Projekt` opened as `projekt` gives the same key as by its own spelling; (b) the folders `k` and U+212A (Kelvin)
+/// are two folders with two keys; (c) a working folder with `ß` passes steps 5 and 6b and gets a key.
+#[test]
+fn vm_21_the_folder_key() {
+    let w = Wegwerf::neu("p21");
+    let wurzel = w.ordner("wurzel");
+    let projekt = w.ordner(r"wurzel\Projekt");
+    let klein = wurzel.join("projekt");
+    let von_gross = Echt.schluessel(&offen(&Echt, &projekt).griff).expect("key");
+    let von_klein = Echt.schluessel(&offen(&Echt, &klein).griff).expect("key");
+    assert!(ist_schluessel(&von_gross));
+    assert_eq!(von_gross, von_klein);
+    let ordner_k = w.ordner(r"wurzel\k");
+    let kelvin = wurzel.join("\u{212a}");
+    std::fs::create_dir(&kelvin).expect("the folder U+212A beside k");
+    let von_k = Echt
+        .schluessel(&offen(&Echt, &ordner_k).griff)
+        .expect("key");
+    let von_kelvin = Echt.schluessel(&offen(&Echt, &kelvin).griff).expect("key");
+    assert_ne!(von_k, von_kelvin);
+    let zustand = w.eigen("zustand");
+    let kl = klassen();
+    let strasse = w.ordner("wurzel\\stra\u{df}e");
+    let ordner = schritt_5(&eingabe(text(&strasse), "intern", &kl, &zustand, w.pfad()))
+        .expect("step 5 with ß");
+    let von_strasse =
+        crate::arbeitsordner_win::pruefen(&Echt, &ordner, &[text(&wurzel)]).expect("step 6b");
+    assert!(ist_schluessel(&von_strasse));
+}
+
+/// Point 22: a junction and an 8.3 name as the working folder end the chain of steps 5 to 6b in step 5 (F8) with 69, before the
+/// mark (no list, no lock file). The 8.3 case needs a volume with 8.3 names (otherwise `NICHT GEMESSEN`). Counter probe: the
+/// long path runs through 6b and gets a key.
+///
+/// Expected in both accounts: 69 for the junction. As a standard account the open of step 5 gives `Umgelenkt` already;
+/// elevated the open follows it and F8 refuses it. stderr names the answer of `winsys::ordner_oeffnen(link)` and the token
+/// with `GEMESSEN`.
+#[test]
+#[allow(clippy::print_stderr)]
+fn vm_22_junction_and_short_name_end_the_chain_in_step_5() {
+    let w = Wegwerf::neu("p22");
+    let wurzel = w.ordner("wurzel");
+    let arbeit = w.ordner(r"wurzel\arbeitsordner-mit-langem-namen");
+    let programm = w.ordner("programm");
+    let datei = w.pfad().join("einschluss.json");
+    std::fs::write(
+        &datei,
+        einschluss_text(&[text(&wurzel)], &[text(&programm)]),
+    )
+    .expect("file");
+    let sys = MitDatei::datei(&datei);
+    let k = klassen();
+    let zustand = w.eigen("zustand");
+    let kette = |pfad: &str| {
+        crate::ablauf_win::schritte_5_bis_6b(
+            &sys,
+            &eingabe(pfad, "intern", &k, &zustand, w.pfad()),
+            SPERR_FRIST,
+        )
+        .map(|b| b.schluessel)
+    };
+    let link = wurzel.join("link");
+    junction(&link, &arbeit);
+    let r = kette(text(&link));
+    eprintln!(
+        "vm_22: GEMESSEN Junction {:?}; winsys::ordner_oeffnen(link) = {:?}; erhoeht={}",
+        r.as_ref().err(),
+        winsys::ordner_oeffnen(&link).map(drop),
+        erhoeht()
+    );
+    assert_eq!(r, Err(Fehler::EinschlussFehlt));
+    match kurzname(&arbeit) {
+        Some(kurz) => {
+            assert_eq!(
+                kette(text(&kurz)),
+                Err(Fehler::EinschlussFehlt),
+                "{}",
+                kurz.display()
+            );
+            eprintln!(
+                "vm_22: GEMESSEN 8.3-Name {} -> 69 in Schritt 5",
+                kurz.display()
+            );
+        }
+        None => eprintln!(
+            "vm_22: NICHT GEMESSEN, der Datentraeger macht keine 8.3-Namen; der Fall 8.3 braucht einen mit 8dot3name"
+        ),
+    }
+    assert!(std::fs::symlink_metadata(zustand.join(MARKEN_DATEI)).is_err());
+    assert!(std::fs::symlink_metadata(zustand.join(SPERR_DATEI)).is_err());
+    let s = kette(text(&arbeit)).expect("the long path runs through 6b");
+    assert!(ist_schluessel(&s));
+}
+
+/// Point 23: a project root in another spelling than the final path (upper case) passes step 6b; the key is that of the folder.
+#[test]
+fn vm_23_a_project_root_in_another_spelling_passes_6b() {
+    let w = Wegwerf::neu("p23");
+    let wurzel = w.ordner("Wurzel");
+    let arbeit = w.ordner(r"Wurzel\arbeit");
+    let gross = PathBuf::from(text(&wurzel).to_uppercase());
+    assert_ne!(gross, wurzel);
+    let s = schritt_6b(&Echt, &arbeit, &gross).expect("6b with the root in upper case");
+    assert_eq!(Some(s), Echt.schluessel(&offen(&Echt, &arbeit).griff));
+}
+
+// ---- Condition 1 of the release: the held state folder of the marks --------------------------------------------------------
+
+/// The held state folder of `marke_win` (`Echt::ablage`) blocks renaming and deleting the folder itself (the handle shares no
+/// deletion), while renaming and removing a file inside still work (`umbenennen` and `weg` go by paths in the folder). The error
+/// codes of the system go to stderr. Counter probe: after letting go both work.
+#[test]
+#[allow(clippy::print_stderr)]
+fn vm_auflage_1_the_held_state_folder_cannot_be_renamed_or_deleted() {
+    let w = Wegwerf::neu("auflage1");
+    let zustand = w.eigen("zustand");
+    let anders = w.pfad().join("zustand-anders");
+    let ablage = Echt.ablage(&zustand).expect("state folder held");
+    let umbenannt = std::fs::rename(&zustand, &anders);
+    let geloescht = std::fs::remove_dir(&zustand);
+    eprintln!(
+        "vm_auflage_1: GEMESSEN gehalten: umbenennen {:?}, loeschen {:?}",
+        umbenannt
+            .as_ref()
+            .err()
+            .and_then(std::io::Error::raw_os_error),
+        geloescht
+            .as_ref()
+            .err()
+            .and_then(std::io::Error::raw_os_error)
+    );
+    assert!(umbenannt.is_err(), "rename while held");
+    assert!(geloescht.is_err(), "delete while held");
+    assert!(zustand.is_dir());
+    // inside, by paths: a new file, renamed over the list, then removed
+    drop(ablage.anlegen("neu").expect("make").expect("new file"));
+    ablage.umbenennen("neu").expect("rename inside while held");
+    assert!(zustand.join(MARKEN_DATEI).is_file());
+    ablage.weg(MARKEN_DATEI);
+    assert!(std::fs::symlink_metadata(zustand.join(MARKEN_DATEI)).is_err());
+    drop(ablage);
+    std::fs::rename(&zustand, &anders).expect("rename after letting go");
+    std::fs::remove_dir(&anders).expect("delete after letting go");
+    assert!(std::fs::symlink_metadata(&anders).is_err());
+}

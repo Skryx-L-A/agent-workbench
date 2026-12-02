@@ -1614,11 +1614,16 @@ impl crate::ordnerschritte::OrdnerSystem for Attrappe {
     type Griff = String;
     type Ablage = StdAblage;
 
-    fn arbeitsordner_oeffnen(&self, pfad: &Path) -> Option<String> {
+    fn arbeitsordner_oeffnen(
+        &self,
+        pfad: &Path,
+    ) -> Result<String, crate::ordnerschritte::Verweigert> {
         self.spur
             .borrow_mut()
             .push(format!("arbeitsordner {}", pfad.display()));
-        self.endpfad.clone()
+        self.endpfad
+            .clone()
+            .ok_or(crate::ordnerschritte::Verweigert::Fehlt)
     }
 
     fn nicht_umgelenkt(&self, _pfad: &Path, _griff: &String) -> bool {

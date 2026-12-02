@@ -173,8 +173,11 @@ impl crate::ordnerschritte::OrdnerSystem for Echt {
     type Griff = std::fs::File;
     type Ablage = Ablage;
 
-    fn arbeitsordner_oeffnen(&self, pfad: &Path) -> Option<std::fs::File> {
-        winsys::ordner_oeffnen(pfad).ok()
+    fn arbeitsordner_oeffnen(
+        &self,
+        pfad: &Path,
+    ) -> Result<std::fs::File, crate::ordnerschritte::Verweigert> {
+        winsys::ordner_oeffnen(pfad).map_err(verweigert_von)
     }
 
     fn nicht_umgelenkt(&self, pfad: &Path, griff: &std::fs::File) -> bool {
@@ -198,6 +201,16 @@ impl crate::ordnerschritte::OrdnerSystem for Echt {
         let mut b = [0u8; 16];
         getrandom::fill(&mut b).ok()?;
         Some(crate::marke_regel::hex(&b))
+    }
+}
+
+/// The refusal of step 5 for an error of `winsys::ordner_oeffnen`: a redirection the open sees is one (69), every other error
+/// a missing folder (65).
+fn verweigert_von(f: winsys::Fehler) -> crate::ordnerschritte::Verweigert {
+    use crate::ordnerschritte::Verweigert;
+    match f {
+        winsys::Fehler::Umgelenkt => Verweigert::Umgelenkt,
+        _ => Verweigert::Fehlt,
     }
 }
 
@@ -362,6 +375,9 @@ impl crate::arbeitsordner_win::ArbeitsordnerSystem for Echt {
 }
 
 #[cfg(test)]
+mod tests_vm;
+
+#[cfg(test)]
 mod tests_6a {
     use einschluss::konfig_windows::OrdnerFehler;
 
@@ -390,9 +406,29 @@ mod tests_6a {
 mod tests {
     use std::ffi::OsString;
 
-    use super::{lauf, oeffnen_von};
+    use super::{lauf, oeffnen_von, verweigert_von};
     use crate::ablauf_win::Oeffnen;
     use crate::fehler::Fehler;
+    use crate::ordnerschritte::Verweigert;
+
+    /// Every error of `winsys::ordner_oeffnen` has its refusal of step 5: a redirection ends with 69, every other error with 65.
+    #[test]
+    fn every_error_of_winsys_has_its_refusal_of_step_5() {
+        use winsys::Fehler as W;
+        for (w, v, code) in [
+            (W::Umgelenkt, Verweigert::Umgelenkt, 69),
+            (W::Fehlt, Verweigert::Fehlt, 65),
+            (W::Art, Verweigert::Fehlt, 65),
+            (W::Form, Verweigert::Fehlt, 65),
+            (W::Fremd, Verweigert::Fehlt, 65),
+            (W::Offen, Verweigert::Fehlt, 65),
+            (W::Os(5), Verweigert::Fehlt, 65),
+            (W::System, Verweigert::Fehlt, 65),
+        ] {
+            assert_eq!(verweigert_von(w), v, "{w:?}");
+            assert_eq!(v.fehler().exitcode(), code, "{w:?}");
+        }
+    }
 
     fn os(w: &[&str]) -> Vec<OsString> {
         w.iter().map(OsString::from).collect()

@@ -173,11 +173,17 @@ impl OrdnerSystem for Welt {
     type Griff = Griff;
     type Ablage = StdAblage;
 
-    fn arbeitsordner_oeffnen(&self, pfad: &Path) -> Option<Griff> {
+    fn arbeitsordner_oeffnen(
+        &self,
+        pfad: &Path,
+    ) -> Result<Griff, crate::ordnerschritte::Verweigert> {
         self.spur
             .borrow_mut()
             .push(format!("oeffnen {}", pfad.display()));
-        self.endpfad.clone().map(Griff)
+        self.endpfad
+            .clone()
+            .map(Griff)
+            .ok_or(crate::ordnerschritte::Verweigert::Fehlt)
     }
 
     fn nicht_umgelenkt(&self, _pfad: &Path, _griff: &Griff) -> bool {

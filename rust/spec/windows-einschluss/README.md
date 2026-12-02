@@ -1306,9 +1306,11 @@ Funktionen von `winsys`, die es bisher nicht oder nur innerhalb der Crate gab. D
 2. **`ordner_oeffnen(pfad) -> Result<File, Fehler>`.** Öffnet einen Ordner und folgt dabei Links, damit der kanonische Pfad des
    Griffs sie zeigt. Die Funktion prüft nur die Pfadform und dass der Eintrag ein Ordner ist. Sie prüft nicht, ob der Pfad
    umgelenkt ist: Ein Link, eine Junction, ein Mount-Punkt oder ein kurzer 8.3-Name auf dem Weg besteht hier. Der Aufrufer
-   prüft `nicht_umgelenkt` am zurückgegebenen Griff, bevor er dem Ordner traut. Der Griff liest nur Attribute und die
-   Sicherheitsbeschreibung und teilt das Löschen nicht. Solange er gehalten wird, kann der Ordner weder umbenannt noch gelöscht
-   werden. Der Öffnungsteil ist derselbe wie in `nicht_umgelenkt_oeffnen`; nur die Umlenkprüfung fehlt.
+   prüft `nicht_umgelenkt` am zurückgegebenen Griff, bevor er dem Ordner traut. Der Griff liest Attribute und die
+   Sicherheitsbeschreibung, verlangt `FILE_TRAVERSE` und teilt das Löschen nicht. Solange er gehalten wird, kann der Ordner weder
+   umbenannt noch gelöscht werden (Nachtrag 02.12.2026 „Gehaltene Ordner verlangen `FILE_TRAVERSE`“). alt: „Der Griff liest nur
+   Attribute und die Sicherheitsbeschreibung und teilt das Löschen nicht. Solange er gehalten wird, kann der Ordner weder umbenannt
+   noch gelöscht werden.“ Der Öffnungsteil ist derselbe wie in `nicht_umgelenkt_oeffnen`; nur die Umlenkprüfung fehlt.
 3. **Bekannte Ordner.** `profilordner` (`FOLDERID_Profile`), `windows_ordner` (`FOLDERID_Windows`) und `programme_ordner`
    (`FOLDERID_ProgramFiles`) liefern den Ordner so, wie das System ihn nennt, nie aus der Umgebung. Der Pfad muss die Form von
    `windows_pfad` haben, sonst `Form`. Außerhalb von Windows ist das Ergebnis `System`. Diese drei Ordner, `programmdaten` und
@@ -1428,6 +1430,11 @@ Anlass: eine Sicherheitsprüfung der Verträge und des Baus unter Windows. Das G
    Abschnitt 17 Punkt 15). Das Paket (MSI) setzt den Schlüssel `LocalDumps\<Programm>` mit `DumpCount` 0; jedes Programm
    prüft ihn beim Start lesend und endet sonst mit 5 (Entscheid des Orchestrators, 01.12.2026). Fall: `vm-w15-fall`,
    Gegenprobe: `vm-w15-gegenprobe`.
+   Eine Fassung (Nachtrag 02.12.2026): Der ausgelieferte Bau von `wb-dienst` und `wb-bruecke` ruft genau
+   `winsys::kernabbild_abschirmen`, denselben Schritt wie `modellweg.exe`; Codes, Zeilen, Exitcode 5 und die Stelle vor dem ersten
+   Geheimnis bleiben. Nur die Schalter des Prüfbaus von `wb-dienst` rufen die Teile einzeln (`winsys::wer_ausschliessen`,
+   `winsys::localdumps_lesen`, `winsys::dumpcount_urteil`). alt: „`wb-dienst` und `wb-bruecke` haben je eine eigene Fassung in
+   `src/sys/windows.rs` (gleiches Urteil: `RegGetValueW`, `RRF_RT_ANY`, 16 Byte, fehlt vor Typ vor Wert).“
    Gemessen 01.12.2026 (Windows-VM, Standardkonto, `LocalDumps` mit `DumpType` 2 in `HKLM`): Mit gesetztem Ausschluss
    (`wb-dienst.exe=1` im Schlüssel der Person) entstand beim Absturz des Prüfbaus ein volles Abbild (136660086 Byte) unter
    `CrashDumps`. Der Ausschluss allein hält W15 also nicht.
@@ -1528,7 +1535,12 @@ Fälle mit diesen Codes getrennt.“
    `Ordner`. Erst öffnet Stufe 12 jeden Ordner der Datei, dann prüft Stufe 13 jeden Griff. So gilt der Code der ersten
    verletzten Stufe über alle Pfade. Unter Windows öffnet `winsys::ordner_oeffnen` den Ordner, und `winsys::nicht_umgelenkt`
    prüft den Griff (`rust/crates/lauf/src/sys/windows.rs:80`). Ein fehlender Eintrag und ein Eintrag, der kein Ordner ist,
-   ergeben `einschluss.pfad_fehlt`; eine Umlenkung ergibt `einschluss.pfad_umgelenkt`. Jeder andere Fehler des Systems hat
+   ergeben `einschluss.pfad_fehlt`; eine Umlenkung ergibt `einschluss.pfad_umgelenkt`. Meldet schon das Öffnen von Stufe 12
+   eine Umlenkung (`winsys::Fehler::Umgelenkt`, etwa eine Junction, der ein Standardkonto nicht folgen darf), zählt das als
+   Umlenkung der Stufe 13 und ergibt ebenfalls `einschluss.pfad_umgelenkt`. Sie wird erst gemeldet, wenn jeder Ordner geöffnet
+   ist; ein fehlender Ordner danach ergibt so weiter Stufe 12 (Entscheid der Spur, 02.12.2026; gemessen als Standardkonto in einer
+   Windows-VM: Das Öffnen einer Junction gibt `Umgelenkt`). alt: „Jeder andere Fehler des Systems hat keinen Code“ galt auch für
+   eine Umlenkung, die schon das Öffnen meldete; sie ergab einen Fehler des Systems ohne Code. Jeder andere Fehler des Systems hat
    keinen Code und lehnt ab (fail closed). Die Griffe bleiben in der Antwort offen. `einschluss` selbst ruft das System nicht auf.
 5. **Schritt 6a** ist `einschluss_lesen` (`rust/crates/lauf/src/ablauf_win.rs:153`) mit `einschlussdatei::pruefen`. Jeder Fehler
    ergibt nach außen 69 und die Zeile `lauf.einschluss_fehlt: Einschluss nicht verfuegbar`. Der genaue Grund bleibt innen und
@@ -1543,8 +1555,12 @@ Fälle mit diesen Codes getrennt.“
    nachgeben. Empfehlung: Die Reihenfolge bleibt, und `bau-faelle.py` gibt beiden Fällen einen Programmordner außerhalb des
    Profils. Nach außen ändert das nichts, beide Codes enden mit 69.
 7. **VM-Testliste** (Rust-VM-Test auf Funktionsebene, nicht gemessen): ein Programmordner unter einer Projektwurzel ergibt
-   Stufe 10; eine Projektwurzel gleich dem Profil, `C:\Windows`, `C:\Program Files` oder gleich `C:\Users` ergibt Stufe 11; ein
-   fehlender Ordner ergibt Stufe 12; eine Junction und ein 8.3-Kurzname ergeben Stufe 13; jeder dieser Fälle endet mit 69. Dazu
+   Stufe 10; eine Projektwurzel gleich dem Profil, `C:\Windows`, `C:\Program Files` oder gleich `C:\Users` ergibt Stufe 11, mit
+   einem Programmordner außerhalb des Profils; liegt der Programmordner unter dem Profil, ergeben Profil und `C:\Users` zuerst
+   Stufe 10; Windows-Ordner und `Program Files` sind eigene Fälle; ein
+   fehlender Ordner ergibt Stufe 12; eine Junction und ein 8.3-Kurzname ergeben Stufe 13, in beiden Konten; jeder dieser Fälle
+   endet mit 69. alt: „eine Projektwurzel gleich dem Profil, `C:\Windows`, `C:\Program Files` oder gleich `C:\Users` ergibt Stufe
+   11“ ohne Lage des Programmordners; der Programmordner des Tests lag unter dem Profil, und es kam Stufe 10. Dazu
    eine Datei, die `verwaltet_oeffnen` ablehnt (Besitzer die Person, Liste mit Schreibrecht der Person), mit 69.
 
 ## Nachtrag 01.12.2026: Stand des Baus (Schritt 6b)
@@ -1587,6 +1603,51 @@ das Erreichen von 6a und die zwei Fälle mit zwei Stufen.
 8. **VM-Testliste** (Rust-VM-Test auf Funktionsebene gegen `Echt`, nicht gemessen): die zwölf Datenordner-Fälle; aus dem Nachtrag vom
    30.11.2026 (a) ein Ordner in anderer Schreibung gibt denselben Schlüssel, (b) die Ordner `k` und U+212A geben zwei Schlüssel, (c)
    ein Arbeitsordner mit `ß` besteht; eine Junction und ein 8.3-Kurzname als Arbeitsordner enden mit 69.
+
+## Nachtrag 02.12.2026: Gehaltene Ordner verlangen `FILE_TRAVERSE`
+
+Herkunft: Entscheid des Orchestrators, 01.12.2026 (ein Zug in `winsys` vor neuen Zügen in `lauf`, wenn der Messfall rot ist; dabei
+prüfen, ob ein Datenrecht Ordner mit nur Durchqueren bricht). Dieser Nachtrag ersetzt für das Halten eines Ordners die Sätze über das
+Teilen in Punkt 2 des Nachtrags „Öffentliche Bausteine für Schritt 5 und 6 in winsys“.
+
+1. **Befund (gemessen in der VM als Standardkonto, 01.12.2026).** Ein Ordner, den `winsys::ordner_oeffnen` hielt, ließ sich
+   umbenennen und löschen (`std::fs::rename` und `std::fs::remove_dir` je `Ok`). Unter `winsys::eigen_oeffnen` mit Lesen scheiterte
+   beides mit 32 (`ERROR_SHARING_VIOLATION`). Hergeleitet: Das System prüft das Teilen eines Öffnens nur, wenn es ein Recht auf die
+   Daten verlangt (`FILE_READ_DATA`, `FILE_WRITE_DATA`, `FILE_APPEND_DATA`, `FILE_EXECUTE`, `DELETE`). `READ_CONTROL`,
+   `FILE_READ_ATTRIBUTES` und `SYNCHRONIZE` allein zählen nicht; dann wirkt „Löschen nicht teilen“ nicht.
+2. **Regel.** Jeder Weg von `winsys`, der einen Ordner hält, verlangt zusätzlich `FILE_TRAVERSE` (`0x20`, beim Ordner das Bit von
+   `FILE_EXECUTE`) und teilt das Löschen nicht: `ordner_oeffnen`, `nicht_umgelenkt_oeffnen` mit Ordner, der Öffnungsteil von
+   `freigaben_setzen` und `freigaben_entfernen`, `verwaltet_oeffnen` mit Ordner, `eltern_oeffnen`, `eigen_oeffnen` mit Ordner (auch
+   ohne Lesen) und `eigen_oeffnen_mit_leser` mit Ordner. Eine Stelle bildet das Recht: `haltend` in
+   `rust/crates/winsys/src/sys/windows.rs`. `eigen_anlegen`, `eigen_anlegen_mit_leser` und `eigen_loeschen` verlangen schon
+   `FILE_LIST_DIRECTORY` und bleiben. `fremd_oeffnen` bleibt ohne Datenrecht am Ordner; es teilt das Löschen ohnehin.
+3. **Warum `FILE_TRAVERSE`.** Es ist das kleinste Datenrecht, das ein Konto braucht, um etwas im Ordner zu erreichen. Hat ein Konto
+   an einem Ordner nur `0x100020` (`FILE_TRAVERSE` und `SYNCHRONIZE`), trägt es dort. `FILE_LIST_DIRECTORY` wäre einem solchen Konto
+   verweigert. Wer `ordner_oeffnen` aufruft, braucht am Ordner `READ_CONTROL` und `FILE_TRAVERSE`; ohne `FILE_TRAVERSE` scheitert
+   das Öffnen mit `Os(5)`.
+4. **Folge.** Solange ein solcher Griff offen ist, scheitern Umbenennen und Löschen des Ordners durch ein anderes Öffnen mit 32, auch
+   durch eines, das alle Rechte hat. Ein zweites Öffnen desselben Ordners durch `winsys` bleibt möglich, weil jeder Weg Lesen teilt.
+   Eine Datei bekommt kein neues Recht: Ihre haltenden Wege lesen schon die Daten. `eigen_oeffnen` und `eigen_oeffnen_mit_leser`
+   ohne Lesen und `nicht_umgelenkt_oeffnen` mit Datei halten eine Datei darum nicht gegen Umbenennen; das sagen ihre Kommentare.
+5. **Aufrufer.** Alle Aufrufer öffnen Ordner, an denen ihr Konto durchqueren darf: eigene Ordner (volle Rechte), der Ordner des
+   Halters (`0x1200ad` für das Dienstkonto, Abschnitt 2.2a des Halter-Vertrags), Arbeitsordner, Projektwurzeln und Programmordner
+   der Person sowie der Ordner der temporären Dateien. Offen bleibt die Liste von `%ProgramData%\agent-workbench` (Halter-Vertrag,
+   OPEN 28): Sie muss dem Dienstkonto des Halters neben `READ_CONTROL` auch `FILE_TRAVERSE` geben, sonst endet `eltern_oeffnen` mit
+   `Os(5)` und der Start mit 78 `halter.konfig`. Die vererbte Liste von `%ProgramData%` gibt `BUILTIN\Users` Lesen und Ausführen und
+   damit `FILE_TRAVERSE` (hergeleitet, nicht gemessen).
+6. **Prüfung in der VM.** `gehaltener_ordner_misst_umbenennen_und_loeschen` verlangt für jeden haltenden Weg während des Haltens 32
+   bei `std::fs::rename` und `std::fs::remove_dir` und danach beides `Ok`. `verwaltet_oeffnen` und `eltern_oeffnen` brauchen den
+   Besitzer Administratoren und laufen nur mit erhöhtem Token; sonst schreibt der Test `NICHT GEMESSEN`.
+   `nur_durchqueren_reicht_zum_halten` gibt einem Ordner die Liste `(A;;0x100020;;;BU)` mit vollem Zugriff für `SYSTEM` und die
+   Administratoren und ohne Eintrag der eigenen SID. Als Standardkonto öffnet `ordner_oeffnen` ihn, und Umbenennen und Löschen
+   scheitern mit 32. Gegenprobe: Mit nur `SYNCHRONIZE` für `BUILTIN\Users` scheitert das Öffnen mit `Os(5)`.
+7. **`unsafe`.** Keine neue Stelle.
+8. **Ordner der Person `lauf\<SID>`.** Der Nachtrag 01.12.2026 „Stufe 11 gegen die Endpfade und der gehaltene Ordner der Person“
+   (folgt unten) hält den Ordner mit `winsys::verwaltet_oeffnen` und `Art::Ordner`. Seine VM-Fälle 5 (c) und 5 (d) erwarten 32; nach
+   Punkt 2 hier verlangt auch dieser Weg `FILE_TRAVERSE`, darum gilt (c) jetzt wie (d) (hergeleitet, nicht gemessen). Die eigene SID
+   braucht dazu an `lauf\<SID>` neben `READ_CONTROL` das Recht `FILE_TRAVERSE`; die Liste dieses Ordners legt der Installer fest.
+   Der Satz in 5 (c) „Schlägt (c) fehl, braucht `winsys::verwaltet_oeffnen` für `Art::Ordner` das Recht `FILE_LIST_DIRECTORY`“ ist
+   damit erledigt: Das Recht ist `FILE_TRAVERSE`, nicht `FILE_LIST_DIRECTORY`.
 
 ## Nachtrag 01.12.2026: Stufe 11 gegen die Endpfade und der gehaltene Ordner der Person (Schritt 6a)
 

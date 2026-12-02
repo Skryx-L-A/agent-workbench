@@ -88,8 +88,12 @@ nix = { version = "0.28", default-features = false, features = ["socket"] }
 # and `unsafe` is forbidden outside `src/sys`.
 # winpfad (path, leaf crate of the workspace without dependencies; no new package): the device names of Windows from one place,
 # the shared rule of contract windows-einschluss (decision of the orchestrator, 01.12.2026), instead of an own list in src/sys.
+# winsys (path, crate of the workspace; no new package, its only dependency outside the workspace is windows-sys 0.61.2, which is in
+# Cargo.lock already): the core image step of section 16 point 10 (`kernabbild_abschirmen`, and its parts for the switches of the
+# test build), one source for every program that holds a secret instead of an own copy in src/sys.
 [target.'cfg(windows)'.dependencies]
 winpfad = { path = "../winpfad" }
+winsys = { path = "../winsys" }
 
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.28", default-features = false, features = ["user"] }

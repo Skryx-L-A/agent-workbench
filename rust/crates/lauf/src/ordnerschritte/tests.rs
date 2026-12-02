@@ -84,7 +84,8 @@ impl Ablage for StdAblage {
 
 /// The stand-in: what opening the working folder gives, whether it is redirected, its final path, and the state folder.
 struct Attrappe {
-    offen: bool,
+    /// The refusal of the open of step 5; `None` opens.
+    verweigert: Option<Verweigert>,
     umgelenkt: bool,
     endpfad: Option<String>,
     zustand: Option<PathBuf>,
@@ -95,7 +96,7 @@ impl Attrappe {
     /// A folder that opens, is not redirected, with the final path `endpfad`, and the state folder `zustand`.
     fn neu(endpfad: &str, zustand: &Path) -> Attrappe {
         Attrappe {
-            offen: true,
+            verweigert: None,
             umgelenkt: false,
             endpfad: Some(endpfad.to_owned()),
             zustand: Some(zustand.to_path_buf()),
@@ -116,12 +117,12 @@ impl OrdnerSystem for Attrappe {
     type Griff = Griff;
     type Ablage = StdAblage;
 
-    fn arbeitsordner_oeffnen(&self, pfad: &Path) -> Option<Griff> {
+    fn arbeitsordner_oeffnen(&self, pfad: &Path) -> Result<Griff, Verweigert> {
         self.spur
             .borrow_mut()
             .push(format!("oeffnen {}", pfad.display()));
-        self.offen
-            .then(|| Griff(pfad.to_string_lossy().into_owned()))
+        self.verweigert
+            .map_or_else(|| Ok(Griff(pfad.to_string_lossy().into_owned())), Err)
     }
 
     fn nicht_umgelenkt(&self, pfad: &Path, griff: &Griff) -> bool {
@@ -201,7 +202,7 @@ fn a_missing_folder_ends_step_5_with_65_and_nothing_else_runs() {
     let (zustand, start) = (Ordner::neu(), Ordner::neu());
     let k = klassen();
     let mut sys = Attrappe::neu(END, &zustand.0);
-    sys.offen = false;
+    sys.verweigert = Some(Verweigert::Fehlt);
     let f = pruefen(&sys, &eingabe(&zustand.0, &start.0, &k), FRIST).map(|o| o.endpfad);
     assert_eq!(f, Err(Fehler::OrdnerFehlt));
     assert_eq!(
@@ -210,6 +211,32 @@ fn a_missing_folder_ends_step_5_with_65_and_nothing_else_runs() {
     );
     assert_eq!(sys.spur(), vec![format!("oeffnen {ARBEIT}")]);
     assert!(!zustand.0.join(MARKEN_DATEI).exists());
+}
+
+/// A redirection the open of step 5 sees already (a junction a standard account may not follow) ends with 69, never with 65;
+/// nothing after the open runs, also not with marker, and there is no mark.
+#[test]
+fn a_redirection_seen_by_the_open_ends_step_5_with_69_and_nothing_else_runs() {
+    let (zustand, start) = (Ordner::neu(), Ordner::neu());
+    let k = klassen();
+    let mut sys = Attrappe::neu(END, &zustand.0);
+    sys.verweigert = Some(Verweigert::Umgelenkt);
+    let mut e = eingabe(&zustand.0, &start.0, &k);
+    for marker in [false, true] {
+        e.marker = marker;
+        let f = pruefen(&sys, &e, FRIST).map(|o| o.endpfad);
+        assert_eq!(f, Err(Fehler::EinschlussFehlt), "{marker}");
+        assert_eq!(
+            f.map_err(|f| (f.exitcode(), f.code())),
+            Err((69, "lauf.einschluss_fehlt"))
+        );
+    }
+    assert_eq!(
+        sys.spur(),
+        vec![format!("oeffnen {ARBEIT}"), format!("oeffnen {ARBEIT}")]
+    );
+    assert!(!zustand.0.join(MARKEN_DATEI).exists());
+    assert!(!zustand.0.join(SPERR_DATEI).exists());
 }
 
 /// F8: a junction, a link or an 8.3 name ends with 69 right after step 5, before 5a and before the mark.

@@ -2125,8 +2125,9 @@ der Plattform `windows-x64` ein (Abschnitt „Bauwerkzeuge“), darunter die Fas
 `bauwerkzeuge-fehlt-msvc-nur-wix`; Gegenprobe `bauwerkzeuge-gueltig-windows`). Die Datei selbst schreibt der Bau; sie liegt noch nicht vor.
 
 **C-Laufzeit dynamisch mit Merge Module (Option B).** Herkunft: Entscheid des Orchestrators, 01.12.2026 (Option B). Alle Programme des
-Windows-Pakets binden die C-Laufzeit dynamisch; das ist die Vorgabe des Ziels msvc, `rust/.cargo/config.toml` setzt für das Ziel keine
-Flags. Jedes Programm importiert `VCRUNTIME140.dll`. Die MSI bringt die Laufzeit als Merge Module `Microsoft_VC143_CRT_x64.msm` mit,
+Windows-Pakets binden die C-Laufzeit dynamisch; das ist die Vorgabe des Ziels msvc. `rust/.cargo/config.toml` setzt für das Ziel nur
+`-C link-arg=/DEPENDENTLOADFLAG:0x800` (LOAD_LIBRARY_SEARCH_SYSTEM32, Punkt 3; Entscheid des Orchestrators, 02.12.2026; alt: „setzt für
+das Ziel keine Flags“). Jedes Programm importiert `VCRUNTIME140.dll`. Die MSI bringt die Laufzeit als Merge Module `Microsoft_VC143_CRT_x64.msm` mit,
 unverändert (Abschnitt „Herkunft des Merge Modules“ unten). Gründe:
 
 1. Nur diese Form ist ausdrücklich gedeckt. Die Community-Lizenz von Visual Studio 2022 erlaubt im Abschnitt „VERTREIBBARER CODE“, die
@@ -2136,9 +2137,17 @@ unverändert (Abschnitt „Herkunft des Merge Modules“ unten). Gründe:
 2. Die Build Tools nutzt das Projekt nach der Community-Lizenz. Sie erlaubt einer beliebigen Zahl von Nutzern, Anwendungen unter
    Open-Source-Lizenzen mit Zulassung der OSI zu entwickeln und zu testen (Zeile 8 des Textes), auch in Unternehmen (Zeile 14,
    Ausnahme „Open Source“); das Produkt steht unter Apache-2.0 (hergeleitet, kein Rechtsgutachten).
-3. Die Programme liegen unter `%ProgramFiles%\agent-workbench\`, wo nur Administratoren schreiben. Der Lader von Windows sucht
-   `vcruntime140.dll` zuerst im Ordner des Programms, dann im Systemordner, in den das Merge Module die DLLs legt. Eine fremde DLL im
-   Programmordner kann darum nur ein Administrator ablegen (hergeleitet aus der Suchreihenfolge des Laders).
+3. Die Programme liegen unter `%ProgramFiles%\agent-workbench\`, wo nur Administratoren schreiben. Jedes Programm trägt im Load Config
+   `DependentLoadFlags` = `0x800`; der Lader sucht seine statischen Importe darum nur im Systemordner, in den das Merge Module die DLLs
+   legt, nicht im Ordner des Programms und nicht im `PATH`. Gemessen in der Windows-VM (02.12.2026): Ohne Laufzeit im
+   Systemordner lud ein Programm ohne den Schalter `VCRUNTIME140.dll` aus dem Ordner einer Python-Installation im `PATH`; mit dem
+   Schalter startet es nicht (`0xC0000135`), der Dienst ebenso nicht. Mit der Laufzeit des Merge Modules starten beide Fassungen und
+   laden aus dem Systemordner; ein dauerhafter Unterschied der Laufzeit war nicht messbar. Mit `cargo-xwin` 0.24.2 wirken eine gesetzte
+   Umgebungsvariable `RUSTFLAGS` oder `CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS` zusätzlich zur Zeile, das Feld bleibt `0x800`
+   (gemessen auf peer, 02.12.2026). Ein Bau mit `cargo` allein nimmt bei gesetztem `RUSTFLAGS` die Zeile nicht (hergeleitet aus der
+   Dokumentation von Cargo). Das Feld zeigt `llvm-readobj --coff-load-config`, nicht `llvm-objdump -p`. `LoadLibrary` zur Laufzeit regelt der Schalter nicht. alt: „Der Lader von Windows sucht `vcruntime140.dll` zuerst
+   im Ordner des Programms, dann im Systemordner, in den das Merge Module die DLLs legt. Eine fremde DLL im Programmordner kann darum nur
+   ein Administrator ablegen (hergeleitet aus der Suchreihenfolge des Laders).“
 
 alt: „**C-Laufzeit statisch.** Alle Programme des Windows-Pakets binden die C-Laufzeit statisch: `RUSTFLAGS="-C target-feature=+crt-static"`
 für das Ziel msvc. […] Das Paket liefert kein Redistributable mit. Der Linker meldet beim statischen Bau LNK4099 (fehlende PDB von

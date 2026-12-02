@@ -30,6 +30,12 @@ rustix = { version = "1", default-features = false, features = ["std", "process"
 serde_json = "1"
 signal-hook = "0.4"
 
+# winsys (path, crate of the workspace; no new package, its only dependency outside the workspace is windows-sys 0.61.2, which is in
+# Cargo.lock already): the core image step under Windows (`kernabbild_abschirmen`), one source with `wb-dienst` and `modellweg`
+# instead of an own copy in src/sys.
+[target.'cfg(windows)'.dependencies]
+winsys = { path = "../winsys" }
+
 # The test help of `frist` (feature `testhilfe`, never in the delivered build): the lock and the stop of the own process for the
 # reproductions of `EINTR` (Linux).
 [dev-dependencies]

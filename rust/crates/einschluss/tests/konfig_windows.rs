@@ -104,11 +104,13 @@ fn umgelenkt() -> Schutzordner {
 const PROFIL_ECHT: &str = r"D:\Profile\beispiel";
 
 /// A stand-in file system for stages 12 and 13: the paths in `fehlt` are missing, those in `umgelenkt` are redirected, every
-/// other path is a folder without a redirection. It writes down every call in order.
+/// other path is a folder without a redirection. Those in `umgelenkt_offen` the open itself refuses as redirected (a junction a
+/// standard account may not follow). It writes down every call in order.
 #[derive(Default)]
 struct Dateisystem {
     fehlt: Vec<&'static str>,
     umgelenkt: Vec<&'static str>,
+    umgelenkt_offen: Vec<&'static str>,
     system: Vec<&'static str>,
     spur: RefCell<Vec<String>>,
 }
@@ -120,6 +122,8 @@ impl Ordner for Dateisystem {
         self.spur.borrow_mut().push(format!("oeffnen {pfad}"));
         if self.fehlt.contains(&pfad) {
             Err(OrdnerFehler::Fehlt)
+        } else if self.umgelenkt_offen.contains(&pfad) {
+            Err(OrdnerFehler::Umgelenkt)
         } else if self.system.contains(&pfad) {
             Err(OrdnerFehler::System)
         } else {
@@ -568,6 +572,44 @@ fn stage_13_a_redirected_folder_in_either_list() {
             "{umgelenkt}"
         );
     }
+}
+
+/// A redirection the open of stage 12 sees already (a junction a standard account may not follow) is a redirection, in either
+/// list, and no stage 13 check runs for it.
+#[test]
+fn stage_13_a_redirection_seen_by_the_open() {
+    for umgelenkt in [WURZEL, PROGRAMM] {
+        let fs = Dateisystem {
+            umgelenkt_offen: vec![umgelenkt],
+            ..Dateisystem::default()
+        };
+        let d = datei(&[WURZEL], &[PROGRAMM]);
+        assert_eq!(
+            dateisystem_pruefen(&d, &beispiel(), &fs).map(|_| ()),
+            Err(DateisystemFehler::Umgelenkt),
+            "{umgelenkt}"
+        );
+        assert_eq!(
+            *fs.spur.borrow(),
+            vec![format!("oeffnen {WURZEL}"), format!("oeffnen {PROGRAMM}")],
+            "{umgelenkt}"
+        );
+    }
+}
+
+/// A redirection the open sees on the first path does not hide a missing folder after it: stage 12 still comes first.
+#[test]
+fn stage_12_comes_before_a_redirection_seen_by_the_open() {
+    let fs = Dateisystem {
+        umgelenkt_offen: vec![WURZEL],
+        fehlt: vec![PROGRAMM],
+        ..Dateisystem::default()
+    };
+    let d = datei(&[WURZEL], &[PROGRAMM]);
+    assert_eq!(
+        dateisystem_pruefen(&d, &beispiel(), &fs).map(|_| ()),
+        Err(DateisystemFehler::Fehlt)
+    );
 }
 
 #[test]

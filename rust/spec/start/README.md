@@ -1006,8 +1006,16 @@ nicht, denn die Schritte 3 und 4 fehlen unter Windows; das Ende bleibt in Schrit
 einer Attrappe prüfen Reihenfolge und Codes auf jedem System, die Marke mit echten Dateien über `std`. Die Reihenfolge:
 
 - **Schritt 5.** Das Programm öffnet den Arbeitsordner mit `winsys::ordner_oeffnen` (folgt Verweisen) und hält den Griff bis Schritt 6b
-  des Vertrags `windows-einschluss`; solange er offen ist, lässt sich der Ordner weder umbenennen noch löschen. Fehlt der Eintrag, ist er
-  kein Ordner oder hat der Pfad keine lokale Windows-Form, endet es mit 65, `lauf.ordner_fehlt`.
+  des Vertrags `windows-einschluss`; solange er offen ist, lässt sich der Ordner weder umbenennen noch löschen. Das trägt, weil der
+  Griff `FILE_TRAVERSE` verlangt und das Löschen nicht teilt (Vertrag `windows-einschluss`, Nachtrag 02.12.2026 „Gehaltene Ordner
+  verlangen `FILE_TRAVERSE`“); die Person braucht am Arbeitsordner darum auch das Recht zu durchqueren. alt: ohne diesen Satz;
+  gemessen war, dass sich ein Ordner unter `winsys::ordner_oeffnen` ohne `FILE_TRAVERSE` umbenennen und löschen ließ. Meldet schon das
+  Öffnen eine Umlenkung (`winsys::Fehler::Umgelenkt`, etwa eine Junction, der ein Standardkonto nicht folgen darf), ist das eine
+  Umlenkung wie bei F8: Es endet mit 69, `lauf.einschluss_fehlt`, nie mit 65 (Entscheid der Spur, 02.12.2026; gemessen als
+  Standardkonto in einer Windows-VM: `winsys::ordner_oeffnen` gibt für eine Junction `Umgelenkt`, und Schritt 5 endete mit 65). Bei
+  jedem anderen Fehler des Öffnens (der Eintrag fehlt, ist kein Ordner, der Pfad hat keine lokale Windows-Form, ein anderer Fehler des
+  Systems) endet es mit 65, `lauf.ordner_fehlt`. alt: „Fehlt der Eintrag, ist er kein Ordner oder hat der Pfad keine lokale
+  Windows-Form, endet es mit 65, `lauf.ordner_fehlt`“; der Code machte dabei aus jedem Fehler des Öffnens 65.
 - **Nicht umgelenkt (F8).** Direkt nach Schritt 5 prüft es am Griff `winsys::nicht_umgelenkt`: kein Verweis, keine Junction, kein
   Einhängepunkt und kein 8.3-Name auf dem Weg. Sonst endet es mit 69, `lauf.einschluss_fehlt`, vor Schritt 5a. Ein umgelenkter Ordner
   bekommt so nie eine Marke.

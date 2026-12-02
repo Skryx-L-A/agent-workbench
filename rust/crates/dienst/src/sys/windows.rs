@@ -3629,46 +3629,50 @@ fn dll_urteil(ok: bool, fehler: &mut impl Write) -> Option<i32> {
     Some(DLL_SUCHE_CODE)
 }
 
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn LoadLibraryExW(name: *const u16, datei: *mut c_void, flags: u32) -> *mut c_void;
-    fn GetProcAddress(modul: *mut c_void, name: *const u8) -> *mut c_void;
-    fn FreeLibrary(modul: *mut c_void) -> i32;
+/// The behaviour of section 16 point 10 for the result `urteil` of the core image step of `winsys`: nothing, or the one line of
+/// [`winsys::Kernabbildfehler::zeile`] for `wb-dienst` into `fehler` and exit code 5 (fail closed). The line and the code are those
+/// of every program that holds a secret.
+fn kernabbild_meldung(
+    urteil: Result<(), winsys::Kernabbildfehler>,
+    fehler: &mut impl Write,
+) -> Option<i32> {
+    let grund = urteil.err()?;
+    let _ = fehler.write_all(grund.zeile("wb-dienst").as_bytes());
+    Some(i32::from(winsys::KERNABBILD_EXIT))
 }
 
-/// `WerAddExcludedApplication` of `wer.dll`: the name of the program and whether for all users (`HRESULT`, 0 or more is success).
-type WerAusschluss = unsafe extern "system" fn(*const u16, i32) -> i32;
-
-/// The exit code of section 16 when Windows Error Reporting cannot exclude the program (Nachtrag 01.12.2026).
-const WER_CODE: i32 = 5;
-/// The one line on stderr for that end (the form of section 16 point 5).
-const WER_ZEILE: &[u8] = b"wb-dienst: Kernabbild nicht abschirmbar: kernabbild.wer_ausschluss (Windows Error Reporting did not exclude \
-the program; the program must not run without it)\n";
-
 /// Section 16 under Windows (Nachtrag 01.12.2026, decision of the orchestrator E5): the first step of the service after the call
-/// check. `WerAddExcludedApplication` with the file name of the own program and `bAllUsers = FALSE` (the key of the person, no
-/// administrator), so that Windows Error Reporting keeps no report and no image of this program. `wer.dll` comes from `System32` only.
-/// `Some(5)` with one line on stderr when the library, the function or the call fails (fail closed). Then the start check of
-/// [`schluessel_urteil`] (decision of the orchestrator, 01.12.2026): the key `LocalDumps` of the own program must hold `DumpCount`
-/// 0, else `Some(5)` with one line. In the test build the variable `WB_PRUEF_KERNABBILD` may skip the call (`ohne_ausschluss`) or the
-/// start check (`ohne_schluessel_pruefung`), set up the canary of [`kernabbild_messbau`] and end the process
-/// with an access fault right after (`absturz`), for the measurement of section 16 under Windows.
+/// check. The delivered build calls exactly [`winsys::kernabbild_abschirmen`]: `WerAddExcludedApplication` with the file name of
+/// the own program and `bAllUsers = FALSE` (the key of the person, no administrator; `wer.dll` from `System32` only), then the start
+/// check of the key `LocalDumps` of the own program with `DumpCount` 0 (decision of the orchestrator, 01.12.2026). `Some(5)` with
+/// one line on stderr on a refusal (fail closed).
+#[cfg(not(feature = "pruefbau"))]
 pub(crate) fn kernabbild_abschirmen() -> Option<i32> {
-    #[cfg(feature = "pruefbau")]
+    kernabbild_meldung(winsys::kernabbild_abschirmen(), &mut io::stderr())
+}
+
+/// Section 16 under Windows in the test build: without a switch the same call as the delivered build. The variable
+/// `WB_PRUEF_KERNABBILD` may skip the exclusion (`ohne_ausschluss`) or the start check of the key (`ohne_schluessel_pruefung`); then
+/// the parts of `winsys` run one by one ([`winsys::wer_ausschliessen`], [`winsys::localdumps_lesen`] with
+/// [`winsys::dumpcount_urteil`]). It may set up the canary of [`kernabbild_messbau`] and end the process with an access fault right
+/// after (`absturz`), for the measurement of section 16 under Windows.
+#[cfg(feature = "pruefbau")]
+pub(crate) fn kernabbild_abschirmen() -> Option<i32> {
     let liste = std::env::var("WB_PRUEF_KERNABBILD").unwrap_or_default();
-    #[cfg(feature = "pruefbau")]
     let an = |name: &str| liste.split(',').any(|x| x == name);
-    #[cfg(not(feature = "pruefbau"))]
-    let an = |_: &str| false;
-    let ok = an("ohne_ausschluss") || wer_ausschliessen();
-    let urteil = wer_urteil(ok, &mut io::stderr()).or_else(|| {
-        if an("ohne_schluessel_pruefung") {
-            None
-        } else {
-            schluessel_urteil(&mut io::stderr())
+    let schritt = match (an("ohne_ausschluss"), an("ohne_schluessel_pruefung")) {
+        (false, false) => winsys::kernabbild_abschirmen(),
+        (ohne_ausschluss, ohne_schluessel) => {
+            if !ohne_ausschluss && !winsys::wer_ausschliessen() {
+                Err(winsys::Kernabbildfehler::WerAusschluss)
+            } else if ohne_schluessel {
+                Ok(())
+            } else {
+                winsys::dumpcount_urteil(winsys::localdumps_lesen())
+            }
         }
-    });
-    #[cfg(feature = "pruefbau")]
+    };
+    let urteil = kernabbild_meldung(schritt, &mut io::stderr());
     kernabbild_messbau(&an);
     if urteil.is_none() && an("absturz") {
         // SAFETY: deliberately invalid: the test build reads the address 16, which is never mapped, and ends with an access fault, so
@@ -3704,128 +3708,6 @@ fn kernabbild_messbau(an: &dyn Fn(&str) -> bool) {
         "wb-dienst: messbau: kanarie adresse=0x{:x}",
         kanarie.as_ptr().addr()
     );
-}
-
-/// `HKEY_LOCAL_MACHINE`, sign-extended as windows-sys writes it (`-2147483646i32 as _`, finding F5 of the review).
-const HKLM: isize = -2_147_483_646;
-/// `RRF_RT_ANY`: the type is checked by [`schluessel_entscheid`], not by the call.
-const RRF_RT_ANY: u32 = 0xFFFF;
-/// `REG_DWORD`.
-const REG_DWORD: u32 = 4;
-/// The key below which the installer sets one key per program (decision of the orchestrator, 01.12.2026).
-const LOCALDUMPS: &str = r"SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\";
-
-#[link(name = "advapi32")]
-unsafe extern "system" {
-    fn RegGetValueW(
-        schluessel: *mut c_void,
-        unter: *const u16,
-        wert: *const u16,
-        flags: u32,
-        typ: *mut u32,
-        daten: *mut c_void,
-        laenge: *mut u32,
-    ) -> i32;
-}
-
-/// The value `DumpCount` of `HKLM\...\LocalDumps\<file name of the own program>`: its type and bytes, or the Win32 error (a missing
-/// key or value is `ERROR_FILE_NOT_FOUND`). Reading needs no administrator.
-fn schluessel_lesen() -> Result<(u32, Vec<u8>), i32> {
-    let name = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.file_name().and_then(|n| n.to_str()).map(str::to_owned))
-        .ok_or(-1)?;
-    let unter = breit(&format!("{LOCALDUMPS}{name}"));
-    let wert = breit("DumpCount");
-    let mut typ: u32 = 0;
-    let mut daten = [0_u8; 16];
-    let mut laenge = u32::try_from(daten.len()).unwrap_or(0);
-    // SAFETY: the predefined key `HKEY_LOCAL_MACHINE`; both texts end with NUL and live for the call; `daten` holds `laenge` bytes
-    // and the out values live for the call.
-    let rc = unsafe {
-        RegGetValueW(
-            std::ptr::without_provenance_mut(usize::from_ne_bytes(HKLM.to_ne_bytes())),
-            unter.as_ptr(),
-            wert.as_ptr(),
-            RRF_RT_ANY,
-            &raw mut typ,
-            daten.as_mut_ptr().cast(),
-            &raw mut laenge,
-        )
-    };
-    if rc != 0 {
-        return Err(rc);
-    }
-    let n = usize::try_from(laenge).unwrap_or(0).min(daten.len());
-    Ok((typ, daten[..n].to_vec()))
-}
-
-/// Section 16 under Windows (decision of the orchestrator, 01.12.2026): the key of the own program must hold `DumpCount` as
-/// `REG_DWORD` 0. The reason of a refusal: the key or value is missing, it has another type, or another value.
-fn schluessel_entscheid(gelesen: Result<(u32, Vec<u8>), i32>) -> Result<(), &'static str> {
-    match gelesen {
-        Err(_) => Err("kernabbild.localdumps_fehlt"),
-        Ok((typ, _)) if typ != REG_DWORD => Err("kernabbild.localdumps_typ"),
-        Ok((_, daten)) if daten != [0, 0, 0, 0] => Err("kernabbild.localdumps_wert"),
-        Ok(_) => Ok(()),
-    }
-}
-
-/// [`schluessel_entscheid`] of the key of the own program; `Some(5)` with one line into `fehler` on a refusal (fail closed).
-fn schluessel_urteil(fehler: &mut impl Write) -> Option<i32> {
-    schluessel_meldung(schluessel_entscheid(schluessel_lesen()), fehler)
-}
-
-/// The behaviour for the decision `entscheid`: nothing, or the line of section 16 point 5 and exit code 5.
-fn schluessel_meldung(entscheid: Result<(), &'static str>, fehler: &mut impl Write) -> Option<i32> {
-    let grund = entscheid.err()?;
-    let _ = writeln!(
-        fehler,
-        "wb-dienst: Kernabbild nicht abschirmbar: {grund} (the key LocalDumps of the program with DumpCount 0 is missing; the installer sets it)"
-    );
-    Some(WER_CODE)
-}
-
-/// `WerAddExcludedApplication(<file name of the own program>, FALSE)`; `false` when the name, the library, the function or the call
-/// fails.
-fn wer_ausschliessen() -> bool {
-    let Some(name) = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.file_name().and_then(|n| n.to_str()).map(breit))
-    else {
-        return false;
-    };
-    let bibliothek = breit("wer.dll");
-    // SAFETY: `bibliothek` and `name` end with NUL and live for the calls; `LOAD_LIBRARY_SEARCH_SYSTEM32` loads `wer.dll` and its
-    // dependencies from `System32` only; the address from `GetProcAddress` (checked for null) is the export
-    // `WerAddExcludedApplication` with the signature of `wer.h`, `HRESULT (PCWSTR, BOOL)`, called once while the library is loaded;
-    // the library is freed once after the call.
-    unsafe {
-        let modul = LoadLibraryExW(
-            bibliothek.as_ptr(),
-            std::ptr::null_mut(),
-            LOAD_LIBRARY_SEARCH_SYSTEM32,
-        );
-        if modul.is_null() {
-            return false;
-        }
-        let adresse = GetProcAddress(modul, c"WerAddExcludedApplication".as_ptr().cast());
-        let ok = !adresse.is_null() && {
-            let aufruf = std::mem::transmute::<*mut c_void, WerAusschluss>(adresse);
-            aufruf(name.as_ptr(), 0) >= 0
-        };
-        FreeLibrary(modul);
-        ok
-    }
-}
-
-/// The decision of [`kernabbild_abschirmen`] for the result `ok`, with the line into `fehler`.
-fn wer_urteil(ok: bool, fehler: &mut impl Write) -> Option<i32> {
-    if ok {
-        return None;
-    }
-    let _ = fehler.write_all(WER_ZEILE);
-    Some(WER_CODE)
 }
 
 /// Windows: no number of the user (the owner is a SID, see [`eigene_sid`]).
@@ -6280,50 +6162,56 @@ mod tests {
     #[test]
     fn der_ausschluss_aus_windows_error_reporting_endet_fail_closed_und_gelingt_hier() {
         let mut fehler = Vec::new();
-        assert_eq!(wer_urteil(true, &mut fehler), None);
+        assert_eq!(kernabbild_meldung(Ok(()), &mut fehler), None);
         assert!(fehler.is_empty(), "no line when the call succeeds");
-        assert_eq!(wer_urteil(false, &mut fehler), Some(5));
-        assert_eq!(fehler, WER_ZEILE);
+        assert_eq!(
+            kernabbild_meldung(Err(winsys::Kernabbildfehler::WerAusschluss), &mut fehler),
+            Some(5)
+        );
+        assert_eq!(
+            fehler,
+            b"wb-dienst: Kernabbild nicht abschirmbar: kernabbild.wer_ausschluss (Windows Error Reporting did not exclude \
+the program; the program must not run without it)\n"
+        );
         assert!(
-            String::from_utf8_lossy(WER_ZEILE).starts_with(
+            String::from_utf8_lossy(&fehler).starts_with(
                 "wb-dienst: Kernabbild nicht abschirmbar: kernabbild.wer_ausschluss ("
             ),
             "the form of section 16 point 5"
         );
-        assert!(wer_ausschliessen(), "the call succeeds as a standard user");
+        assert!(
+            winsys::wer_ausschliessen(),
+            "the call succeeds as a standard user"
+        );
     }
 
     /// Section 16 under Windows (decision of the orchestrator, 01.12.2026): only `DumpCount` as `REG_DWORD` 0 lets the program start;
-    /// counter checks: the key missing, another type, another value each end with 5 and one line.
+    /// counter checks: the key missing, another type, another value each end with 5 and one line. The decision is
+    /// `winsys::dumpcount_urteil`, the same for every program.
     #[test]
     fn der_schluessel_localdumps_muss_dumpcount_0_tragen() {
+        let code = |g| winsys::dumpcount_urteil(g).map_err(winsys::Kernabbildfehler::code);
+        assert_eq!(code(Ok((winsys::REG_DWORD, vec![0, 0, 0, 0]))), Ok(()));
+        assert_eq!(code(Err(2)), Err("kernabbild.localdumps_fehlt"));
         assert_eq!(
-            schluessel_entscheid(Ok((REG_DWORD, vec![0, 0, 0, 0]))),
-            Ok(())
-        );
-        assert_eq!(
-            schluessel_entscheid(Err(2)),
-            Err("kernabbild.localdumps_fehlt")
-        );
-        assert_eq!(
-            schluessel_entscheid(Ok((1, b"0\0".to_vec()))),
+            code(Ok((1, b"0\0".to_vec()))),
             Err("kernabbild.localdumps_typ")
         );
         assert_eq!(
-            schluessel_entscheid(Ok((REG_DWORD, vec![1, 0, 0, 0]))),
+            code(Ok((winsys::REG_DWORD, vec![1, 0, 0, 0]))),
             Err("kernabbild.localdumps_wert")
         );
         let mut fehler = Vec::new();
-        assert_eq!(schluessel_meldung(Ok(()), &mut fehler), None);
+        assert_eq!(kernabbild_meldung(Ok(()), &mut fehler), None);
         assert_eq!(fehler, Vec::<u8>::new());
         assert_eq!(
-            schluessel_meldung(Err("kernabbild.localdumps_fehlt"), &mut fehler),
+            kernabbild_meldung(Err(winsys::Kernabbildfehler::LocaldumpsFehlt), &mut fehler),
             Some(5)
         );
-        assert!(
-            String::from_utf8_lossy(&fehler).starts_with(
-                "wb-dienst: Kernabbild nicht abschirmbar: kernabbild.localdumps_fehlt ("
-            )
+        assert_eq!(
+            String::from_utf8_lossy(&fehler),
+            "wb-dienst: Kernabbild nicht abschirmbar: kernabbild.localdumps_fehlt (the key LocalDumps of the program with \
+DumpCount 0 is missing; the installer sets it)\n"
         );
     }
 

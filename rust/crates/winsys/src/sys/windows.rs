@@ -53,7 +53,7 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_TAG_INFO, FILE_DISPOSITION_INFO, FILE_FLAG_BACKUP_SEMANTICS,
     FILE_FLAG_OPEN_REPARSE_POINT, FILE_FLAG_OVERLAPPED, FILE_GENERIC_READ, FILE_LIST_DIRECTORY,
     FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ,
-    FILE_SHARE_WRITE, FILE_TYPE_DISK, FileAttributeTagInfo, FileDispositionInfo,
+    FILE_SHARE_WRITE, FILE_TRAVERSE, FILE_TYPE_DISK, FileAttributeTagInfo, FileDispositionInfo,
     GetFileInformationByHandleEx, GetFileType, GetFinalPathNameByHandleW, OPEN_EXISTING,
     READ_CONTROL, ReadFile, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT, SYNCHRONIZE,
     SetFileInformationByHandle, VOLUME_NAME_DOS, WRITE_DAC, WriteFile,
@@ -327,12 +327,27 @@ fn eigen_pruefen(datei: &File, art: Art) -> Result<(), Fehler> {
     liste::eigen_pruefen(&sicherheit(roh(datei), SE_FILE_OBJECT)?, &eigen, art)
 }
 
+/// The data right a handle of the art `art` asks for so that its sharing mode counts. The system checks the sharing of an open
+/// only when the open asks for a data right (`FILE_READ_DATA`, `FILE_WRITE_DATA`, `FILE_APPEND_DATA`, `FILE_EXECUTE` or `DELETE`);
+/// a folder held with attributes and the security descriptor alone can be renamed and deleted by another open although the
+/// handle does not share deletion (measured under Windows 11 as a standard account: `rename` and `remove_dir` `Ok`). For a folder
+/// it is `FILE_TRAVERSE` (the bit of `FILE_EXECUTE`), the smallest right an account needs to reach anything inside it, so it
+/// also holds a folder where the account may only traverse (such as `0x100020`). A file gets nothing here: its ways ask for
+/// reading where they hold it.
+fn haltend(art: Art) -> u32 {
+    match art {
+        Art::Ordner => FILE_TRAVERSE,
+        Art::Datei => 0,
+    }
+}
+
 pub(crate) fn eigen_oeffnen(pfad: &Path, art: Art, lesen: bool) -> Result<File, Fehler> {
     // no alternate data stream, no UNC share, no device path: the form before the first system call
     pfad::form(pfad)?;
     let zugriff = READ_CONTROL
         | FILE_READ_ATTRIBUTES
         | SYNCHRONIZE
+        | haltend(art)
         | if lesen { FILE_GENERIC_READ } else { 0 };
     let datei = OpenOptions::new()
         .access_mode(zugriff)
@@ -430,7 +445,7 @@ pub(crate) fn eigen_anlegen(pfad: &Path, art: Art) -> Result<File, Fehler> {
 // ---- Entries kept by the administrators (holder contract, section 2.2a) ------------------------------------------------------
 
 /// Opens `pfad` without following a reparse point, checks its art and that it is not redirected, and judges its owner and list with
-/// `urteil`. A file is opened to read its data.
+/// `urteil`. A file is opened to read its data, a folder with `FILE_TRAVERSE` ([`haltend`]); so the sharing counts for both.
 fn verwaltet_mit(
     pfad: &Path,
     art: Art,
@@ -443,7 +458,7 @@ fn verwaltet_mit(
         0
     };
     let datei = OpenOptions::new()
-        .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES | SYNCHRONIZE | lesen)
+        .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES | SYNCHRONIZE | haltend(art) | lesen)
         .share_mode(FILE_SHARE_READ)
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
         .security_qos_flags(SECURITY_IDENTIFICATION)
@@ -587,11 +602,12 @@ pub(crate) fn nicht_umgelenkt(pfad: &Path, griff: &File) -> Result<(), Fehler> {
     pfad::nicht_umgelenkt(text, &kanonisch(griff)?, gleich_ordinal)
 }
 
-/// Opens `pfad` with `zugriff`, following links, and checks its art; the canonical path is not checked here.
+/// Opens `pfad` with `zugriff`, following links, and checks its art; the canonical path is not checked here. A folder is opened
+/// with `FILE_TRAVERSE` as well ([`haltend`]), so that it cannot be renamed or deleted while it is held.
 fn folgend_oeffnen(pfad: &Path, art: Art, zugriff: u32) -> Result<File, Fehler> {
     pfad::form(pfad)?;
     let datei = OpenOptions::new()
-        .access_mode(zugriff | FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+        .access_mode(zugriff | FILE_READ_ATTRIBUTES | SYNCHRONIZE | haltend(art))
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
         .security_qos_flags(SECURITY_IDENTIFICATION)
@@ -1985,6 +2001,7 @@ pub(crate) fn eigen_oeffnen_mit_leser(
     let zugriff = READ_CONTROL
         | FILE_READ_ATTRIBUTES
         | SYNCHRONIZE
+        | haltend(art)
         | if mit_inhalt { FILE_GENERIC_READ } else { 0 };
     let datei = OpenOptions::new()
         .access_mode(zugriff)
@@ -2530,6 +2547,206 @@ mod tests {
             "nothing was made"
         );
         let _ = std::fs::remove_dir_all(&o);
+    }
+
+    /// What renaming and deleting the folder `o` give from this process: `Ok` or the error code of the system. A rename that went
+    /// through is undone first.
+    fn umbenennen_und_loeschen(o: &Path) -> (String, String) {
+        let anders = o.with_file_name(format!(
+            "{}-anders",
+            o.file_name().and_then(|n| n.to_str()).expect("name")
+        ));
+        let text = |r: std::io::Result<()>| match r {
+            Ok(()) => "Ok".to_owned(),
+            Err(e) => format!("Fehler {:?}", e.raw_os_error()),
+        };
+        let umbenannt = std::fs::rename(o, &anders);
+        let war_ok = umbenannt.is_ok();
+        let umbenannt = text(umbenannt);
+        // a rename that went through is undone, so the delete meets the same folder
+        if war_ok {
+            std::fs::rename(&anders, o).expect("rename back");
+        }
+        (umbenannt, text(std::fs::remove_dir(o)))
+    }
+
+    /// Whether this test runs with an elevated token: a file that std makes in `o` then has the owner `BUILTIN\Administrators`
+    /// (as in [`besitzer_administratoren_ist_fremd`]).
+    fn erhoeht_gemessen(o: &Path) -> bool {
+        let d = o.join("erhoeht-probe");
+        std::fs::write(&d, b"x").expect("write");
+        let ja = besitzer_der_datei(&d) == administratoren();
+        std::fs::remove_file(&d).expect("remove the probe");
+        ja
+    }
+
+    /// Makes the own folder `o` a folder kept by the administrators with `leser` as its reader (as `halter`, holder contract,
+    /// section 2.2a): owner `BUILTIN\Administrators`, the protected list of the administrators and `SYSTEM` with full access and
+    /// `leser` with read and traverse (`RX`). `/inheritance:r` drops the entries handed down from the folder above (in a test
+    /// below `%TEMP%` full access of the own user), so the list holds only these three. Only an elevated token may set that
+    /// owner.
+    ///
+    /// # Errors
+    /// The call of `icacls` that failed, with its exit code or the error of the start.
+    fn verwaltet_machen(o: &Path, leser: &Sid) -> Result<(), String> {
+        let l = format!("*{}:(RX)", leser.text());
+        for args in [
+            &["/setowner", "*S-1-5-32-544"][..],
+            &[
+                "/inheritance:r",
+                "/grant:r",
+                "*S-1-5-32-544:(F)",
+                "*S-1-5-18:(F)",
+                &l,
+            ][..],
+        ] {
+            let st = Command::new("icacls")
+                .arg(o)
+                .args(args)
+                .status()
+                .map_err(|e| format!("icacls {args:?}: {e}"))?;
+            if !st.success() {
+                return Err(format!("icacls {args:?}: {st}"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Every way that holds a folder asks for `FILE_TRAVERSE` ([`haltend`]) and does not share deletion, so while it is held a
+    /// second open of this process can neither rename nor delete the folder: `std::fs::rename` and `std::fs::remove_dir` end with
+    /// 32 (`ERROR_SHARING_VIOLATION`). Without that right the system did not check the sharing (measured before as a standard
+    /// account: `ordner_oeffnen` held, `rename` and `remove_dir` `Ok`; `eigen_oeffnen` with `lesen` held, both 32). The ways of a folder
+    /// kept by the administrators ([`verwaltet_oeffnen`], [`eltern_oeffnen`]) need that owner, which only an elevated token sets;
+    /// without elevation the test says on stderr that they were not measured. Each result goes to stderr with `GEMESSEN`. After
+    /// letting go both calls work.
+    #[test]
+    #[allow(clippy::print_stderr)]
+    fn gehaltener_ordner_misst_umbenennen_und_loeschen() {
+        let basis = ordner();
+        let eigen = eigene_sid().expect("own SID");
+        let leser = Sid::aus_text("S-1-5-21-1000-1000-1000-1001").expect("form");
+        let mut wege = vec![
+            "ordner_oeffnen",
+            "nicht_umgelenkt_oeffnen",
+            "eigen_oeffnen",
+            "eigen_oeffnen-lesen",
+            "eigen_oeffnen_mit_leser",
+        ];
+        if erhoeht_gemessen(&basis) {
+            wege.extend(["verwaltet_oeffnen", "eltern_oeffnen"]);
+        } else {
+            eprintln!(
+                "gehaltener_ordner_misst_umbenennen_und_loeschen: NICHT GEMESSEN verwaltet_oeffnen und eltern_oeffnen, das Token ist \
+                 nicht erhoeht; der Besitzer Administrators braucht einen Lauf als erhoehter Administrator"
+            );
+        }
+        // every abort first writes its error with `GEMESSEN`, so a run that breaks off still shows the cause
+        let abbruch = |name: &str, schritt: &str, fehler: &str| -> ! {
+            eprintln!(
+                "gehaltener_ordner_misst_umbenennen_und_loeschen: GEMESSEN {name} Abbruch bei {schritt}: {fehler}"
+            );
+            panic!("{name}: {schritt}: {fehler}")
+        };
+        for name in wege {
+            let o = basis.join(name);
+            let angelegt = if name == "eigen_oeffnen_mit_leser" {
+                eigen_anlegen_mit_leser(&o, Art::Ordner, &leser).map(drop)
+            } else {
+                eigen_anlegen(&o, Art::Ordner).map(drop)
+            };
+            if let Err(e) = angelegt {
+                abbruch(name, "anlegen", &format!("{e:?}"));
+            }
+            if matches!(name, "verwaltet_oeffnen" | "eltern_oeffnen")
+                && let Err(e) = verwaltet_machen(&o, &eigen)
+            {
+                abbruch(name, "verwaltet_machen", &e);
+            }
+            let griff = match name {
+                "ordner_oeffnen" => ordner_oeffnen(&o),
+                "nicht_umgelenkt_oeffnen" => nicht_umgelenkt_oeffnen(&o, Art::Ordner),
+                "eigen_oeffnen" => eigen_oeffnen(&o, Art::Ordner, false),
+                "eigen_oeffnen-lesen" => eigen_oeffnen(&o, Art::Ordner, true),
+                "eigen_oeffnen_mit_leser" => {
+                    eigen_oeffnen_mit_leser(&o, Art::Ordner, false, &leser)
+                }
+                "verwaltet_oeffnen" => verwaltet_oeffnen(&o, Art::Ordner, &eigen),
+                _ => eltern_oeffnen(&o),
+            }
+            .unwrap_or_else(|e| abbruch(name, "oeffnen", &format!("{e:?}")));
+            let (umbenannt, geloescht) = umbenennen_und_loeschen(&o);
+            eprintln!(
+                "gehaltener_ordner_misst_umbenennen_und_loeschen: GEMESSEN {name} gehalten: umbenennen {umbenannt}, loeschen {geloescht}"
+            );
+            assert_eq!(umbenannt, "Fehler Some(32)", "{name}: rename while held");
+            assert_eq!(geloescht, "Fehler Some(32)", "{name}: delete while held");
+            drop(griff);
+            let anders = o.with_file_name(format!("{name}-danach"));
+            if let Err(e) = std::fs::rename(&o, &anders) {
+                abbruch(name, "umbenennen nach dem Loslassen", &format!("{e:?}"));
+            }
+            if let Err(e) = std::fs::remove_dir(&anders) {
+                abbruch(name, "loeschen nach dem Loslassen", &format!("{e:?}"));
+            }
+            assert!(std::fs::symlink_metadata(&o).is_err());
+            assert!(std::fs::symlink_metadata(&anders).is_err());
+        }
+        let _ = std::fs::remove_dir_all(&basis);
+    }
+
+    /// A folder on which the account holds only `0x100020` (`FILE_TRAVERSE | SYNCHRONIZE`, what `BUILTIN\Users` holds on the folder
+    /// `lauf` of the workbench): its protected list is `(A;;0x100020;;;BU)` and full access handed down for `SYSTEM` and the
+    /// administrators, without an entry of the own user. The owner stays the own user, so `READ_CONTROL` comes from the ownership,
+    /// and `FILE_READ_ATTRIBUTES` and `DELETE` come from the own parent folder (`FILE_LIST_DIRECTORY`, `FILE_DELETE_CHILD`). As a
+    /// standard account [`ordner_oeffnen`] opens it. A second open of this process may delete the folder through its parent; while
+    /// the handle is held `std::fs::rename` and `std::fs::remove_dir` still end with 32, and after letting go both work (a sharing
+    /// violation, not a missing right). Counter-check: with only `SYNCHRONIZE` for
+    /// `BUILTIN\Users` the open fails with 5, so the way asks for `FILE_TRAVERSE` indeed. An elevated
+    /// token holds full access through the administrators; then the counter-check opens, and the test says on stderr that the
+    /// narrow case was not measured.
+    #[test]
+    #[allow(clippy::print_stderr)]
+    fn nur_durchqueren_reicht_zum_halten() {
+        let basis = ordner();
+        let erhoeht = erhoeht_gemessen(&basis);
+        let o = basis.join("lauf");
+        drop(eigen_anlegen(&o, Art::Ordner).expect("own folder"));
+        let eigen = format!("*{}", eigene_sid().expect("own SID").text());
+        icacls(
+            &o,
+            &[
+                "/grant:r",
+                "*S-1-5-32-545:(S,X)",
+                "*S-1-5-18:(OI)(CI)(F)",
+                "*S-1-5-32-544:(OI)(CI)(F)",
+            ],
+        );
+        icacls(&o, &["/remove:g", &eigen]);
+        let griff = ordner_oeffnen(&o).expect("open with traverse only");
+        let (umbenannt, geloescht) = umbenennen_und_loeschen(&o);
+        eprintln!(
+            "nur_durchqueren_reicht_zum_halten: GEMESSEN erhoeht={erhoeht} gehalten: umbenennen {umbenannt}, loeschen {geloescht}"
+        );
+        assert_eq!(umbenannt, "Fehler Some(32)", "rename while held");
+        assert_eq!(geloescht, "Fehler Some(32)", "delete while held");
+        drop(griff);
+        icacls(&o, &["/grant:r", "*S-1-5-32-545:(S)"]);
+        let gegen = ordner_oeffnen(&o).map(drop);
+        eprintln!(
+            "nur_durchqueren_reicht_zum_halten: GEMESSEN erhoeht={erhoeht} nur SYNCHRONIZE: {gegen:?}"
+        );
+        if erhoeht {
+            assert_eq!(gegen, Ok(()), "the administrators hold full access");
+            eprintln!(
+                "nur_durchqueren_reicht_zum_halten: NICHT GEMESSEN die Gegenprobe, das Token ist erhoeht; sie braucht ein Standardkonto"
+            );
+        } else {
+            assert_eq!(gegen, Err(Fehler::Os(5)), "no FILE_TRAVERSE, no open");
+        }
+        let anders = basis.join("lauf-danach");
+        std::fs::rename(&o, &anders).expect("rename after letting go");
+        std::fs::remove_dir(&anders).expect("delete after letting go");
+        let _ = std::fs::remove_dir_all(&basis);
     }
 
     /// `BUILTIN\Administrators`.

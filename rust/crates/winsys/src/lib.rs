@@ -181,8 +181,12 @@ pub fn pfad_gleich_ordinal(a: &str, b: &str) -> bool {
 /// Opens the folder `pfad` and follows links on the way, so that the canonical path ([`kanonisch`]) of the handle shows them. It
 /// checks only that the entry is a folder. It does NOT check that the path is not redirected: a link, a junction, a mount point
 /// or a short 8.3 name on the way passes here. The caller must check [`nicht_umgelenkt`] on the returned handle before it trusts
-/// the folder (step 6b of contract windows-einschluss). The handle reads only attributes and the security descriptor, and does
-/// not share deletion, so the folder cannot be renamed or deleted while it is held.
+/// the folder (step 6b of contract windows-einschluss). The handle reads attributes and the security descriptor and asks for
+/// `FILE_TRAVERSE` (`READ_CONTROL | FILE_READ_ATTRIBUTES | FILE_TRAVERSE | SYNCHRONIZE`); it shares reading and writing, not
+/// deletion. Only because it asks for `FILE_TRAVERSE`, a right to the data of a folder, does the system check its sharing: so no
+/// other open can rename or delete the folder while it is held (an open without that right let both through, measured as a
+/// standard account). The caller needs `READ_CONTROL` and `FILE_TRAVERSE` on the folder; traversing is enough, listing is not
+/// needed (such as `0x100020`, with `READ_CONTROL` from the ownership). Without `FILE_TRAVERSE` the open fails with [`Fehler::Os`] 5.
 ///
 /// # Errors
 /// [`Fehler::Form`] for a path without the form of [`windows_pfad`] that is no drive root either (on every system);
@@ -197,7 +201,9 @@ pub fn ordner_oeffnen(pfad: &Path) -> Result<File, Fehler> {
 /// ([`nicht_umgelenkt`]), its owner is the group of the administrators or `SYSTEM`, its list is protected and holds no inherited
 /// entry and no unknown entry, every allowing entry names the administrators, `SYSTEM` or `leser`, and no entry of `leser` gives a
 /// right to write, delete, change the list or the owner (a folder may give `FILE_ADD_SUBDIRECTORY`). A denying entry may name anyone.
-/// A file is opened to read its data. The handle does not share writing or deletion.
+/// A file is opened to read its data, a folder with `FILE_TRAVERSE` (`leser` must hold it, as `0x1200ad` of the holder contract
+/// does). The handle does not share writing or deletion; because it asks for a right to the data, the system checks that sharing,
+/// so the entry cannot be renamed or deleted while it is held.
 ///
 /// # Errors
 /// [`Fehler::Form`] for a path without the form of [`windows_pfad`] (on every system); [`Fehler::System`] outside Windows;
@@ -211,7 +217,9 @@ pub fn verwaltet_oeffnen(pfad: &Path, art: Art, leser: &Sid) -> Result<File, Feh
 /// Opens the folder above a folder that the administrators keep (holder contract, section 2.2a: `%ProgramData%\agent-workbench`) and
 /// checks it: no reparse point, not redirected, the owner is the group of the administrators or `SYSTEM`, a list exists, and no
 /// allowing entry that counts for the folder itself gives another account `DELETE`, `FILE_DELETE_CHILD`, `WRITE_DAC`, `WRITE_OWNER`,
-/// `GENERIC_ALL` or `MAXIMUM_ALLOWED`. Inherited entries count; entries that are only handed down do not.
+/// `GENERIC_ALL` or `MAXIMUM_ALLOWED`. Inherited entries count; entries that are only handed down do not. The folder is opened as
+/// in [`verwaltet_oeffnen`]: with `FILE_TRAVERSE`, which the caller must hold on it, and without sharing writing or deletion, so it
+/// cannot be renamed or deleted while it is held.
 ///
 /// # Errors
 /// As [`verwaltet_oeffnen`].
@@ -470,8 +478,10 @@ pub fn eigene_sid() -> Result<Sid, Fehler> {
 /// (`FILE_FLAG_OPEN_REPARSE_POINT`), the entry is no reparse point, it is a file on a disk (`art` [`Art::Datei`]) or a folder
 /// ([`Art::Ordner`]), its owner is the own user, its access list is protected, holds no inherited entry and no unknown entry,
 /// every allowing entry names only the own user or `SYSTEM`, and the own user holds read and write (file, 0600) or full access
-/// (folder, 0700). With `lesen` the handle may read the data (a folder: list its entries). The handle does not share deletion,
-/// so the checked entry cannot be renamed or removed while it is open.
+/// (folder, 0700). With `lesen` the handle may read the data (a folder: list its entries); a folder is always opened with
+/// `FILE_TRAVERSE` as well. The handle does not share deletion, and because it asks for a right to the data (a file with `lesen`,
+/// a folder always), the system checks that sharing, so the checked entry cannot be renamed or removed while it is open. A file
+/// opened without `lesen` asks for no such right: another open can rename or delete it meanwhile.
 ///
 /// The check covers the entry itself, as `O_NOFOLLOW` does; a link among the parents is the business of [`nicht_umgelenkt`].
 ///
@@ -527,7 +537,9 @@ pub fn eigen_anlegen_mit_leser(pfad: &Path, art: Art, leser: &Sid) -> Result<Fil
 /// of a service takes the entries it made before: no reparse point is followed and the entry is none, it has the art `art`, its
 /// owner is the own user, and its list is protected and holds exactly the entries of [`eigen_anlegen_mit_leser`], byte for byte
 /// and in that order (an entry of `SYSTEM`, a denying entry or an inherited entry all refuse). With `mit_inhalt` the handle may read
-/// the data. The handle does not share deletion. A link among the parents is the business of [`nicht_umgelenkt`].
+/// the data; a folder is always opened with `FILE_TRAVERSE` as well. The handle does not share deletion; for a folder, and for a
+/// file with `mit_inhalt`, the system checks that sharing, so the entry cannot be renamed or deleted while it is held. A link among
+/// the parents is the business of [`nicht_umgelenkt`].
 ///
 /// # Errors
 /// [`Fehler::Form`] as in [`eigen_anlegen_mit_leser`]; [`Fehler::System`] outside Windows; [`Fehler::Fehlt`];
@@ -566,7 +578,8 @@ pub fn leser_urteil(bytes: &[u8], besitzer: &Sid, leser: &Sid, art: Art) -> Resu
 /// ([`Art::Ordner`]), and its owner and list pass [`leser_urteil`] with `besitzer` and the own SID as reader. A file is opened to
 /// read its data, a folder only to read its attributes and its descriptor. The handle shares reading and deletion, never writing:
 /// the service may replace the file by renaming over its name while the reader holds it, and the reader keeps the entry it checked.
-/// A link among the parents is not checked: only the service and the administrators write there, and an entry the reader reaches
+/// A folder asks for no right to its data, so the system does not check the sharing for it; the deletion is shared anyway, and
+/// while it is held another open may rename or delete it. A link among the parents is not checked: only the service and the administrators write there, and an entry the reader reaches
 /// still has to belong to `besitzer` (a person cannot give an entry another owner).
 ///
 /// # Errors
@@ -623,8 +636,9 @@ pub fn nicht_umgelenkt(pfad: &Path, griff: &File) -> Result<(), Fehler> {
 }
 
 /// Opens `pfad` (links on the way are followed, so that the canonical path shows them), checks that it is a file on a disk or a
-/// folder as `art` says, and that it is not redirected ([`nicht_umgelenkt`]). The handle reads only attributes and the security
-/// descriptor, and does not share deletion.
+/// folder as `art` says, and that it is not redirected ([`nicht_umgelenkt`]). The handle reads attributes and the security
+/// descriptor, a folder also asks for `FILE_TRAVERSE` as in [`ordner_oeffnen`]; it does not share deletion. So a held folder cannot
+/// be renamed or deleted; a held file asks for no right to its data, and another open can rename or delete it meanwhile.
 ///
 /// # Errors
 /// [`Fehler::System`] outside Windows; [`Fehler::Form`]; [`Fehler::Fehlt`]; [`Fehler::Art`]; [`Fehler::Umgelenkt`];

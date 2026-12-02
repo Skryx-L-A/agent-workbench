@@ -1,4 +1,13 @@
 # Windows package (x86_64-pc-windows-msvc): the programs bind the C runtime dynamically (the default of the target) and import
 # VCRUNTIME140.dll; the MSI brings the runtime as the unchanged merge module Microsoft_VC143_CRT_x64.msm (contract rust/spec/paket,
-# part B, "C-Laufzeit dynamisch mit Merge Module"). Therefore this file sets no flag for the target; every target builds with the
-# defaults of its toolchain.
+# part B, "C-Laufzeit dynamisch mit Merge Module").
+#
+# /DEPENDENTLOADFLAG:0x800 (LOAD_LIBRARY_SEARCH_SYSTEM32) limits the search for the static imports of every program to the system
+# folder. Without it, a program whose runtime is missing from the system folder silently loads a VCRUNTIME140.dll from the program
+# folder or from PATH (measured in the Windows VM: one from a Python installation). With it, such a program does not start
+# (0xC0000135); with the runtime of the merge module it starts and loads from the system folder (decision of the orchestrator,
+# 2 December 2026). With cargo-xwin 0.24.2 a set RUSTFLAGS or CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS adds to this line (measured);
+# a build with plain cargo drops this line when RUSTFLAGS is set (cargo documentation). The field DependentLoadFlags of a program shows
+# whether it holds (llvm-readobj --coff-load-config; llvm-objdump -p does not show it).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "link-arg=/DEPENDENTLOADFLAG:0x800"]
