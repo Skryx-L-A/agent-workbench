@@ -36,6 +36,8 @@ struct Eintrag<J> {
     id: u64,
     ordner: Ordner,
     ports: Vec<u16>,
+    /// The process id of the agent of the run (with [`Eintrag::start`] it names the agent: `peer` reads the token of the agent only).
+    agent: u32,
     /// The start time of the agent of the run, as a FILETIME (no process of its job started before it).
     start: u64,
     zustand: Zustand,
@@ -53,6 +55,8 @@ pub struct OffenerLauf<J> {
     pub sitzung: Sitzung,
     /// Its folder key.
     pub ordner: Ordner,
+    /// The process id of its agent.
+    pub agent: u32,
     /// The start time of its agent.
     pub start: u64,
     /// Its job.
@@ -120,24 +124,26 @@ impl<J> Tabelle<J> {
             .collect()
     }
 
-    /// The runs of the person `nutzer` that are `offen`, for `peer` (stage 15): session, folder, start time of the agent and job.
-    /// Only the runs of this person: a process in the job of another person is no peer for the caller (finding H10).
+    /// The runs that are `offen`, of every person, for `peer` (stage 15): person, session, folder, agent and job. `peer` needs
+    /// all of them: a process in the jobs of two runs is no peer (way (C), condition (d)), and a process in the job of a run of
+    /// another person is no peer for the caller (finding H10).
     #[must_use]
-    pub fn offene_laeufe(&self, nutzer: &str) -> Vec<OffenerLauf<J>> {
+    pub fn offene_laeufe(&self) -> Vec<OffenerLauf<J>> {
         self.laeufe
             .iter()
-            .filter(|(s, e)| s.nutzer == nutzer && e.zustand == Zustand::Offen)
+            .filter(|(_, e)| e.zustand == Zustand::Offen)
             .map(|(s, e)| OffenerLauf {
                 nutzer: s.nutzer.clone(),
                 sitzung: s.sitzung.clone(),
                 ordner: e.ordner.clone(),
+                agent: e.agent,
                 start: e.start,
                 job: Arc::clone(&e.job),
             })
             .collect()
     }
 
-    /// Enters a run as `offen` after its job holds the agent, which started at `start`.
+    /// Enters a run as `offen` after its job holds the agent: `agent` is its process id and its start time.
     ///
     /// # Errors
     /// `dienst.sitzung_besteht` if the person has an entry for the session, `dienst.grenze` if the person holds
@@ -149,9 +155,10 @@ impl<J> Tabelle<J> {
         ordner: Ordner,
         ports: Vec<u16>,
         id: u64,
-        start: u64,
+        agent: (u32, u64),
         job: Arc<J>,
     ) -> Result<(), Code> {
+        let (agent, start) = agent;
         if self.besteht(&s) {
             return Err(Code::SitzungBesteht);
         }
@@ -167,6 +174,7 @@ impl<J> Tabelle<J> {
                 id,
                 ordner,
                 ports,
+                agent,
                 start,
                 zustand: Zustand::Offen,
                 null: false,
@@ -287,7 +295,7 @@ mod tests {
     type T = Tabelle<&'static str>;
 
     fn rein(t: &mut T, sitzung: &str, id: u64, ports: Vec<u16>) {
-        t.eintragen(s(sitzung), o('a'), ports, id, 0, Arc::new("job"))
+        t.eintragen(s(sitzung), o('a'), ports, id, (7, 0), Arc::new("job"))
             .expect("frei");
     }
 
@@ -423,7 +431,7 @@ mod tests {
                 t.geschlossen(1)
             });
             assert_eq!(
-                t.eintragen(s("s-1"), o('b'), vec![2], 2, 0, Arc::new("neu")),
+                t.eintragen(s("s-1"), o('b'), vec![2], 2, (7, 0), Arc::new("neu")),
                 Err(Code::SitzungBesteht)
             );
             // the refused entry changed nothing
@@ -440,7 +448,7 @@ mod tests {
         let mut t = T::default();
         rein(&mut t, "s-1", 1, vec![1]);
         assert_eq!(
-            t.eintragen(s("s-1"), o('b'), vec![2], 2, 0, Arc::new("neu")),
+            t.eintragen(s("s-1"), o('b'), vec![2], 2, (7, 0), Arc::new("neu")),
             Err(Code::SitzungBesteht)
         );
     }
@@ -458,7 +466,7 @@ mod tests {
         }
         assert!(t.person_voll("S-1-5-21-1"));
         assert_eq!(
-            t.eintragen(s("s-x"), o('a'), vec![], 99, 0, Arc::new("job")),
+            t.eintragen(s("s-x"), o('a'), vec![], 99, (7, 0), Arc::new("job")),
             Err(Code::Grenze)
         );
         assert!(!t.besteht(&s("s-x")));
@@ -468,7 +476,7 @@ mod tests {
                 o('a'),
                 vec![],
                 99,
-                0,
+                (7, 0),
                 Arc::new("job")
             ),
             Ok(())
@@ -490,11 +498,25 @@ mod tests {
         assert_eq!(t.zustand(&s("s-1")), Ok(Zustand::Offen));
         // the same session of another person is a run of its own, but a port belongs to one run of any person
         assert_eq!(
-            t.eintragen(fremd.clone(), o('a'), vec![50101], 2, 0, Arc::new("job")),
+            t.eintragen(
+                fremd.clone(),
+                o('a'),
+                vec![50101],
+                2,
+                (7, 0),
+                Arc::new("job")
+            ),
             Err(Code::PortFremd)
         );
         assert_eq!(
-            t.eintragen(fremd.clone(), o('a'), vec![50102], 2, 0, Arc::new("job")),
+            t.eintragen(
+                fremd.clone(),
+                o('a'),
+                vec![50102],
+                2,
+                (7, 0),
+                Arc::new("job")
+            ),
             Ok(())
         );
         assert_eq!(t.offene_jobs().len(), 2);
@@ -509,7 +531,14 @@ mod tests {
         assert!(t.port_vergeben(50102));
         assert!(!t.port_vergeben(50103));
         assert_eq!(
-            t.eintragen(s("s-2"), o('a'), vec![50103, 50102], 2, 0, Arc::new("job")),
+            t.eintragen(
+                s("s-2"),
+                o('a'),
+                vec![50103, 50102],
+                2,
+                (7, 0),
+                Arc::new("job")
+            ),
             Err(Code::PortFremd)
         );
         assert!(!t.besteht(&s("s-2")));
@@ -529,7 +558,7 @@ mod tests {
         let ich = "S-1-5-21-1";
         assert!(!t.lauf_lebt(ich, &o('a')));
         rein(&mut t, "s-1", 1, vec![1]);
-        t.eintragen(s("s-2"), o('b'), vec![2], 2, 0, Arc::new("job"))
+        t.eintragen(s("s-2"), o('b'), vec![2], 2, (7, 0), Arc::new("job"))
             .expect("frei");
         assert!(t.lauf_lebt(ich, &o('a')));
         assert!(!t.lauf_lebt(ich, &o('c')));
@@ -543,30 +572,53 @@ mod tests {
     }
 
     #[test]
-    fn die_offenen_laeufe_einer_person() {
+    fn die_offenen_laeufe_aller_personen() {
         let mut t = T::default();
-        t.eintragen(s("s-1"), o('a'), vec![1], 1, 300, Arc::new("a"))
+        t.eintragen(s("s-1"), o('a'), vec![1], 1, (7, 300), Arc::new("a"))
             .expect("frei");
-        t.eintragen(s("s-2"), o('b'), vec![2], 2, 400, Arc::new("b"))
+        t.eintragen(s("s-2"), o('b'), vec![2], 2, (7, 400), Arc::new("b"))
             .expect("frei");
         t.eintragen(
             k("S-1-5-21-2", "s-3"),
             o('a'),
             vec![3],
             3,
-            500,
+            (9, 500),
             Arc::new("c"),
         )
         .expect("frei");
-        let l = t.offene_laeufe("S-1-5-21-1");
-        let kurz: Vec<_> = l
-            .iter()
-            .map(|e| (e.sitzung.as_str(), e.ordner.clone(), e.start, *e.job))
-            .collect();
-        assert_eq!(kurz, [("s-1", o('a'), 300, "a"), ("s-2", o('b'), 400, "b")]);
+        let kurz = |t: &T| -> Vec<_> {
+            t.offene_laeufe()
+                .iter()
+                .map(|e| {
+                    (
+                        e.nutzer.clone(),
+                        e.sitzung.as_str().to_owned(),
+                        e.ordner.clone(),
+                        e.agent,
+                        e.start,
+                        *e.job,
+                    )
+                })
+                .collect()
+        };
+        let ich = "S-1-5-21-1".to_owned();
+        let fremd = "S-1-5-21-2".to_owned();
+        assert_eq!(
+            kurz(&t),
+            [
+                (ich.clone(), "s-1".to_owned(), o('a'), 7, 300, "a"),
+                (ich.clone(), "s-2".to_owned(), o('b'), 7, 400, "b"),
+                (fremd.clone(), "s-3".to_owned(), o('a'), 9, 500, "c")
+            ]
+        );
         assert!(leeren(&mut t, 1));
-        assert_eq!(t.offene_laeufe("S-1-5-21-1").len(), 1);
-        assert_eq!(t.offene_laeufe("S-1-5-21-2").len(), 1);
-        assert!(t.offene_laeufe("S-1-5-21-9").is_empty());
+        assert_eq!(
+            kurz(&t),
+            [
+                (ich, "s-2".to_owned(), o('b'), 7, 400, "b"),
+                (fremd, "s-3".to_owned(), o('a'), 9, 500, "c")
+            ]
+        );
     }
 }

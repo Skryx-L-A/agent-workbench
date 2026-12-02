@@ -1541,7 +1541,9 @@ fall_einricht("reihenfolge-ausgabe-vor-modus", "Schlüssel in der Ausgabe und fa
 
 
 # ------------------------------------------------------------------------------------------ Bauwerkzeuge
-SUMME_WIX = "f30ef0c74e2a986126539c5780be93ac24e8136eaf723b1937b26272703ae173"
+# WiX 5.0.2: wix-cli-x64.msi of the release v5.0.2 (Entscheid des Orchestrators, 01.12.2026, Teil B1b; gemessen am 01.12.2026, gleich der
+# Summe in wix-cli-x64.metadata.json des Release). alt: f30ef0c74e2a986126539c5780be93ac24e8136eaf723b1937b26272703ae173 (NuGet-Paket wix 5.0.2).
+SUMME_WIX = "097383b2773bdd3d76a6a2cd3f4de6357bae59172e1b6fa5ad87ce062074e8d0"
 SUMME_DPKG_DEV = "507b526fd78f9dff89696bbc3085af3117059f37fd281542778ac8b97be44690"
 SUMME_BUILD_ESSENTIAL = "e4896a79cf1d2b62c6d5be654e34a84678cc8cad344c6468419d53b614e1af2b"
 BW_WIX = f"wix\t5.0.2\tMS-RL\tsha256:{SUMME_WIX}\tnein\n"

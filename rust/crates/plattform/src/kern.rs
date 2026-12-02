@@ -43,9 +43,22 @@ pub const JOB_VERBOTEN: u32 = 0x0000_0800 + 0x0000_1000;
 /// `dienst.grenze`, and nothing changes.
 pub const PROJEKTE_JE_PERSON: usize = 32;
 
-/// The name of the one capability of the agent (decision of the orchestrator, 30.11.2026): its SID comes from
-/// `DeriveCapabilitySidsFromName`. The agent carries exactly this capability and no other.
+/// The name of the capability of the enclosure (decision of the orchestrator, 30.11.2026): its SID comes from
+/// `DeriveCapabilitySidsFromName`. The agent carries exactly this capability and the one of its run ([`lauf_faehigkeit`]), in
+/// this order, and no other.
 pub const FAEHIGKEIT: &str = "werkbankEinschluss";
+
+/// The prefix of the name of the capability of one run (way "Capability je Lauf", decision of the orchestrator, 01.12.2026).
+pub const LAUF_FAEHIGKEIT: &str = "werkbankLauf";
+
+/// The name of the capability of the run of the person `nutzer` (user SID as text) and the session `sitzung`:
+/// `werkbankLauf.<user SID>.<session>`. The default access list of the agent gives `GA` to its SID instead of the `AppContainer`
+/// SID, so that only processes of the same run pass the check of the app container on threads and children. Within one person a
+/// session names one entry of the table at a time; the user SID keeps the names of two persons apart.
+#[must_use]
+pub fn lauf_faehigkeit(nutzer: &str, sitzung: &Sitzung) -> String {
+    format!("{LAUF_FAEHIGKEIT}.{nutzer}.{}", sitzung.as_str())
+}
 
 /// The rights of the service on the agent: `PROCESS_SET_QUOTA | PROCESS_TERMINATE` (`0x101`, the assignment to the job) and
 /// `PROCESS_QUERY_LIMITED_INFORMATION` (`0x1000`, the check). Decision of the orchestrator, 30.11.2026.
@@ -125,8 +138,13 @@ pub trait System {
     fn oeffnen(&self, pid: u32, rechte: u32) -> Option<(Self::Griff, Prozessdaten)>;
     /// Reads the token of an opened process.
     fn token(&self, griff: &Self::Griff) -> Option<Token>;
-    /// The SID of the capability [`FAEHIGKEIT`]; `None` if it cannot be formed.
-    fn faehigkeit_sid(&self) -> Option<String>;
+    /// Whether the loader of the process `pid` that started at `start` never ran: its `PEB.Ldr` is NULL, so it never ran code in
+    /// user mode (decision of the orchestrator, 01.12.2026). The system part reads only this one field, with a handle of its own
+    /// that it closes before it returns, and keeps nothing of it but this answer. `None` when the handle or the field cannot be
+    /// had, or the process is another one (start time).
+    fn lader_leer(&self, pid: u32, start: u64) -> Option<bool>;
+    /// The SID of the capability `name` (`DeriveCapabilitySidsFromName`); `None` if it cannot be formed.
+    fn faehigkeit_sid(&self, name: &str) -> Option<String>;
     /// The listeners on `port`; `None` if the tables cannot be read.
     fn hoerer(&self, port: u16) -> Option<Hoerer>;
     /// The processes in `job`; `None` if the list cannot be read.
@@ -137,9 +155,13 @@ pub trait System {
     fn verbindung(&self, quelle: u16, ziel: u16) -> Option<Vec<u32>>;
     /// Whether the opened process lies in `job` (`IsProcessInJob`); `None` if the question fails.
     fn im_job(&self, griff: &Self::Griff, job: &Self::Job) -> Option<bool>;
-    /// Makes a security job with [`JOB_GRENZEN`], assigns the agent to it, reports its emptying with the key `id`
-    /// ([`Kern::null_gemeldet`]) and the end of the caller ([`Kern::aufrufer_beendet`]).
-    fn job(&self, agent: Self::Griff, aufrufer: Self::Griff, id: u64) -> Option<Self::Job>;
+    /// Makes a security job with [`JOB_GRENZEN`], assigns the agent to it and reports its emptying with the key `id`
+    /// ([`Kern::null_gemeldet`]).
+    fn job(&self, agent: Self::Griff, id: u64) -> Option<Self::Job>;
+    /// Watches the caller of the run `id` after the run is entered: its end, also one before this call, reports
+    /// [`Kern::aufrufer_beendet`]; a failed wait as well (fail closed). The watch ends with the job (findings W-1, W-2 and H-1 of
+    /// the review of the platform service, decision of the orchestrator, 01.12.2026). `false` if the watch cannot start.
+    fn wachen(&self, job: &Self::Job, aufrufer: Self::Griff, id: u64) -> bool;
     /// The number of active processes in `job`.
     fn aktive(&self, job: &Self::Job) -> Option<u32>;
     /// Ends every process in `job` (`TerminateJobObject`); the job itself closes when it is dropped.
@@ -176,8 +198,9 @@ fn projekte_der_person(projekte: &BTreeMap<(String, Ordner), String>, nutzer: &s
     projekte.keys().filter(|(n, _)| n == nutzer).count()
 }
 
-/// The check of the agent (stage 12): suspended, with the `AppContainer` SID of the project and exactly the capability
-/// `faehigkeit`, of the person of the caller, a child of the caller started after it, and the same process as in the list.
+/// The check of the agent (stage 12, together with [`System::lader_leer`] in `lauf_start`): suspended, with the `AppContainer` SID of the project and exactly the capabilities
+/// `faehigkeiten` in their order (the one of the enclosure and the one of the run), of the person of the caller, a child of the
+/// caller started after it, and the same process as in the list.
 #[must_use]
 pub fn agent_passt(
     agent: &Eintrag,
@@ -186,25 +209,22 @@ pub fn agent_passt(
     aufrufer: &Aufrufer,
     aufrufer_eintrag: &Eintrag,
     projekt: &str,
-    faehigkeit: &str,
+    faehigkeiten: &[String],
 ) -> bool {
     agent.angehalten
         && token.appcontainer.as_deref() == Some(projekt)
-        && token
-            .faehigkeiten
-            .iter()
-            .map(String::as_str)
-            .eq([faehigkeit])
+        && token.faehigkeiten == faehigkeiten
         && token.nutzer == aufrufer.sid
         && daten.start == agent.start
         && agent.eltern == aufrufer.pid
         && aufrufer_eintrag.start <= agent.start
 }
 
-/// The check of the caller (stage 12): the opened process is the one of the list (its user is the one of the pipe).
+/// The check of the caller (stage 12): the opened process is the one of the list (its user is the one of the pipe), and it still
+/// runs (finding W-1 of the review of the platform service, decision of the orchestrator, 01.12.2026).
 #[must_use]
 pub fn aufrufer_passt(eintrag: &Eintrag, daten: &Prozessdaten) -> bool {
-    daten.start == eintrag.start
+    daten.start == eintrag.start && daten.lebt
 }
 
 /// Rule 4 for the caller (Nachtrag 30.11.2026, in the checkable form of the decisions of the orchestrator): the caller lies in a
@@ -260,16 +280,18 @@ impl<S: System> Kern<S> {
 
     /// The list of the processes for the check of the agent `pid` (decision of the orchestrator, 30.11.2026): read again, at most
     /// [`ANGEHALTEN_WARTEN`], while the one thread of the agent stands before its first run ([`Eintrag::vor_dem_ersten_lauf`]).
-    /// A thread made with `CREATE_SUSPENDED` passes `Initialized` and sometimes `Ready` before it waits suspended (measured in
-    /// the Windows VM, 30.11.2026). Any other state ends the wait at once; the check of stage 12 then decides (fail closed).
+    /// A thread made with `CREATE_SUSPENDED` passes `Initialized`, `Ready` and `Running` before it waits suspended (measured in
+    /// the Windows VM, 30.11. and 01.12.2026). The wait goes on only while the loader of the agent never ran
+    /// ([`System::lader_leer`], decision of the orchestrator, 01.12.2026). Any other state ends the wait at once; the check of
+    /// stage 12 then decides (fail closed). The request is never repeated.
     fn liste_fuer(&self, pid: u32) -> Result<Vec<Eintrag>, Code> {
         let mut gewartet = Duration::ZERO;
         loop {
             let liste = self.system.liste().ok_or(Code::Intern)?;
-            let fertig = liste
-                .iter()
-                .find(|e| e.pid == pid)
-                .is_none_or(|e| !e.vor_dem_ersten_lauf);
+            // waiting only before the suspension and while the loader never ran (decision of the orchestrator, 01.12.2026)
+            let fertig = liste.iter().find(|e| e.pid == pid).is_none_or(|e| {
+                !e.vor_dem_ersten_lauf || self.system.lader_leer(e.pid, e.start) != Some(true)
+            });
             if fertig || gewartet >= ANGEHALTEN_WARTEN || !self.system.schlafen(ANGEHALTEN_SCHRITT)
             {
                 return Ok(liste);
@@ -363,7 +385,14 @@ impl<S: System> Kern<S> {
         let agent = finde(pid).ok_or(falsch)?;
         let (g_griff, g_daten) = self.system.oeffnen(pid, RECHTE_AGENT).ok_or(falsch)?;
         let g_token = self.system.token(&g_griff).ok_or(falsch)?;
-        let faehigkeit = self.system.faehigkeit_sid().ok_or(Code::Intern)?;
+        let faehigkeiten = [
+            FAEHIGKEIT.to_owned(),
+            lauf_faehigkeit(&aufrufer.sid, sitzung),
+        ]
+        .iter()
+        .map(|n| self.system.faehigkeit_sid(n))
+        .collect::<Option<Vec<String>>>()
+        .ok_or(Code::Intern)?;
         if !aufrufer_passt(a_eintrag, &a_daten)
             || !agent_passt(
                 agent,
@@ -372,8 +401,10 @@ impl<S: System> Kern<S> {
                 aufrufer,
                 a_eintrag,
                 &projekt,
-                &faehigkeit,
+                &faehigkeiten,
             )
+            // the agent never ran code in user mode: its loader never ran (decision of the orchestrator, 01.12.2026)
+            || self.system.lader_leer(pid, agent.start) != Some(true)
         {
             return Err(falsch);
         }
@@ -406,16 +437,20 @@ impl<S: System> Kern<S> {
             st.naechste += 1;
             id
         };
-        let job = Arc::new(self.system.job(g_griff, a_griff, id).ok_or(Code::Intern)?);
+        let job = Arc::new(self.system.job(g_griff, id).ok_or(Code::Intern)?);
         // the change: a session or a port taken meanwhile refuses it, and the job ends with the agent
         self.stand().tabelle.eintragen(
             schluessel,
             ordner.clone(),
             ports.to_vec(),
             id,
-            agent.start,
-            job,
+            (pid, agent.start),
+            Arc::clone(&job),
         )?;
+        // the watch of the caller starts after the entry (finding W-1): a caller that ended before it ends the run at once
+        if !self.system.wachen(&job, a_griff, id) {
+            self.aufrufer_beendet(id);
+        }
         Ok(Antwort::Ok)
     }
 
@@ -471,12 +506,16 @@ impl<S: System> Kern<S> {
         Ok(Antwort::Ok)
     }
 
-    /// `peer` (stage 15, Nachtrag 01.12.2026): only reading, and the lock of the state only to copy the open runs of the caller,
-    /// never during a call of the system (risk R-P1). With `tcp`, `lokal` is the port of the caller and `fern` the port of the
-    /// other side: the peer owns the connection from `fern` to `lokal`. The tables are read once before and once after the
-    /// process is opened, with the same one owner (against a pid freed and given anew in between). The peer still runs, lies in
-    /// the job of exactly one open run of the person of the caller, started not before its agent, and its token carries the
-    /// `AppContainer` SID of the project of that run and the user SID of the caller. Anything else is `dienst.peer_unbekannt`.
+    /// `peer` (stage 15, Nachtrag 01.12.2026, way (C) for the children, decision of the orchestrator, 01.12.2026): only reading,
+    /// and the lock of the state only to copy the open runs, never during a call of the system (risk R-P1). With `tcp`, `lokal` is
+    /// the port of the caller and `fern` the port of the other side: the peer owns the connection from `fern` to `lokal`. The
+    /// tables are read once before and once after the process is opened, with the same one owner (against a pid freed and given
+    /// anew in between). The peer is opened with [`RECHTE_PEER`], still runs, started not before the agent of its run, and lies in
+    /// the job of exactly one open run of any person, which is a run of the person of the caller. Person and `AppContainer` SID
+    /// come from that run. The token is read only for the agent of the run itself (its pid and start time): it must carry the
+    /// `AppContainer` SID of the project and the user SID of the caller. A child or grandchild of the agent is a process of the
+    /// run by its job alone, since nobody but the service assigns a process to it and no process leaves it (conditions (a) and
+    /// (b) of way (C)). Anything else is `dienst.peer_unbekannt`.
     fn peer(&self, frage: Peer, aufrufer: &Aufrufer) -> Result<Antwort, Code> {
         let unbekannt = Code::PeerUnbekannt;
         let besitzer = |lokal: u16, fern: u16| -> Result<Option<u32>, Code> {
@@ -497,21 +536,25 @@ impl<S: System> Kern<S> {
         if !daten.lebt {
             return Err(unbekannt);
         }
-        // the copy of the open runs of this person; the lock goes before the system is asked
+        // the copy of the open runs of every person; the lock goes before the system is asked
         let laeufe: Vec<_> = {
             let st = self.stand();
             st.tabelle
-                .offene_laeufe(&aufrufer.sid)
+                .offene_laeufe()
                 .into_iter()
-                .filter_map(|l| {
-                    let sid = st.projekte.get(&(l.nutzer.clone(), l.ordner.clone()))?;
-                    Some((l, sid.clone()))
+                .map(|l| {
+                    let sid = st
+                        .projekte
+                        .get(&(l.nutzer.clone(), l.ordner.clone()))
+                        .cloned();
+                    (l, sid)
                 })
                 .collect()
         };
         let mut treffer = None;
         for (lauf, sid) in laeufe {
             if self.system.im_job(&griff, &lauf.job).ok_or(Code::Intern)? {
+                // condition (d): a pid in the jobs of two runs must not be, and is no peer
                 if treffer.is_some() {
                     return Err(unbekannt);
                 }
@@ -519,12 +562,15 @@ impl<S: System> Kern<S> {
             }
         }
         let (lauf, sid) = treffer.ok_or(unbekannt)?;
-        let token = self.system.token(&griff).ok_or(unbekannt)?;
-        if daten.start < lauf.start
-            || token.appcontainer.as_deref() != Some(sid.as_str())
-            || token.nutzer != aufrufer.sid
-        {
+        let sid = sid.ok_or(unbekannt)?;
+        if lauf.nutzer != aufrufer.sid || daten.start < lauf.start {
             return Err(unbekannt);
+        }
+        if pid == lauf.agent && daten.start == lauf.start {
+            let token = self.system.token(&griff).ok_or(unbekannt)?;
+            if token.appcontainer.as_deref() != Some(sid.as_str()) || token.nutzer != aufrufer.sid {
+                return Err(unbekannt);
+            }
         }
         Ok(Antwort::Peer {
             pid,

@@ -336,10 +336,9 @@ bleiben die heutigen Fälle unverändert. alt: „leert sich ein Job ohne `lauf_
   zugesagt), bleibt der Lauf `offen`, und der Starter endet mit 125 (fail closed).
 - **Grenze je Sitzung des Clients.** Die Nutzer-SID kennt der Dienst erst nach dem Lesen. Darum liest er gleich nach dem
   Verbinden und ohne Impersonation die Sitzungskennung des Clients (`GetNamedPipeClientSessionId`). Je Sitzungskennung
-  bedient er höchstens 16 der 64 Verbindungen zugleich; eine weitere Verbindung dieser Sitzung schließt er sofort ohne
+  bedient er höchstens 8 der 64 Verbindungen zugleich (Nachtrag W5, alt: 16); eine weitere Verbindung dieser Sitzung schließt er sofort ohne
   Antwort. So hält eine Person mit stillen Verbindungen nicht alle Plätze, und eine andere Sitzung wird weiter bedient.
-- **Stop.** Jeder Faden einer Verbindung sieht das Stop-Ereignis des Dienstes: Lesen, Schreiben, der Nachlauf nach der
-  Antwort und das Warten von `lauf_zustand` enden am Stop. Der Dienst wartet darum beim Stop nicht auf Lesefristen.
+- **Stop.** Jeder Faden einer Verbindung sieht das Stop-Ereignis des Dienstes: Lesen, Schreiben und das Warten von `lauf_zustand` enden am Stop. Der Dienst wartet darum beim Stop nicht auf Lesefristen.
 - **Nur interaktive Nutzer.** Die DACL der Steuer-Pipe erlaubt außer `SYSTEM` und der Dienst-SID nur interaktive Nutzer
   (`IU`, `S-1-5-4`). Eine Anmeldung über SSH, eine geplante Aufgabe oder ein Dienstkonto trägt diese SID nicht und erreicht
   den Plattformdienst darum nicht (gemessen für SSH: Fehler 5). Das ist fail closed und eine bewusste Grenze: Ein Lauf im
@@ -418,6 +417,48 @@ Schritt 8a oben): „„Angehalten“ heißt: genau ein Faden, er wartet mit dem
 - **Bewusste Toleranz (Nachtrag 01.12.2026, Fund H3).** Die Grenze von höchstens 4 Kontextwechseln ist eine bewusste Toleranz:
   höchstens wenige Befehle vor Job und Filtern, gemessen 1 bis 3 Wechsel, kein Nutzercode (Nutzerzeit 0). Die Zusage hinter
   `CREATE_SUSPENDED` lautet damit nicht „kein Befehl des Agenten vor Job und Filtern“, sondern „kein Befehl im Nutzermodus“.
+
+**Nachtrag 01.12.2026: Stufe 12 mit `PEB.Ldr` statt Nutzerzeit (Entscheid des Orchestrators, 01.12.2026).** Ersetzt in den
+Absätzen „Messung“, „Regel“ und „Bewusste Toleranz“ oben die Nutzerzeit.
+- **Messung.** Zwei Diagnoseblöcke in der Windows-VM (01.12.2026) mit Agenten, die mit `CREATE_SUSPENDED` erzeugt und nie
+  fortgesetzt wurden: 7 von 4900 echten Starts lehnte die alte Regel mit `dienst.prozess_falsch` ab. 3 mal trug der wartende,
+  suspendierte Faden eine Nutzerzeit von genau einem Uhr-Tick (156250 × 100 ns); die Nutzerzeit wird je Tick gebucht. 4 mal
+  stand er beim einzigen Blick noch vor der Suspension: 3 mal `Ready` nach 1 Wechsel, 1 mal `Running` mit 0 Wechseln. `PEB.Ldr`
+  war in 300 von 300 Starts NULL. alt (Absatz „Messung“): „Nutzerzeit und Kernzeit bleiben 0“.
+- **Regel.** Angenommen wird nur: genau ein Faden, `Waiting` mit dem Grund `Suspended`, höchstens 4 Kontextwechsel, und
+  `PEB.Ldr` des Agenten ist NULL (der Lader lief nie, also kein Befehl im Nutzermodus). Die Nutzerzeit ist kein Kriterium.
+  alt (Absatz „Regel“): „genau ein Faden, `Waiting` mit dem Grund `Suspended`, Nutzerzeit 0, höchstens 4 Kontextwechsel“.
+- **Warten.** Steht der einzige Faden in `Initialized`, `Ready` oder `Running` mit höchstens 4 Kontextwechseln und ist
+  `PEB.Ldr` NULL, liest der Dienst die Prozessliste erneut, höchstens 500 ms lang. Danach gilt die Endprüfung unverändert. Die
+  Anfrage wird nie wiederholt. alt: „Steht der einzige Faden in `Initialized` oder `Ready` und hat 0 Kontextwechsel“.
+- **Lesen von `PEB.Ldr`.** Der Dienst öffnet den Agenten dafür mit einem eigenen Griff `0x1010`
+  (`PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ`), prüft die Startzeit gegen die Liste, holt mit
+  `NtQueryInformationProcess(ProcessBasicInformation)` die Adresse des PEB und liest mit genau einem `ReadProcessMemory` von der
+  Größe eines Zeigers das Feld `Ldr` (Versatz `0x18`). Sonst liest er nichts aus dem Speicher des Agenten, und er schreibt
+  nichts davon auf außer NULL oder nicht NULL. Er schließt diesen Griff, bevor er auf `lauf_start` antwortet; ein offener Griff
+  behielte seine Rechte auch nach einer Änderung der Liste. Scheitert das Öffnen oder Lesen: `dienst.prozess_falsch`. Ein
+  32-Bit-Agent (WOW64, `IsWow64Process`) wird ebenso abgewiesen: Der Versatz `0x18` gilt für den 64-Bit-PEB, und der Fall ist
+  nicht gemessen (Test `lader_leer_nur_vor_dem_ersten_lauf` mit `SysWOW64\cmd.exe`).
+- **Recht.** Die Sicherheitsbeschreibung des Agenten (Schritt 8a) erlaubt der Dienst-SID bis zur Antwort `0x1111` (zusätzlich
+  `PROCESS_VM_READ`). Nach `{"ok":true}` und vor dem Fortsetzen setzt der Starter sie auf `0x1101` zurück und liest die Liste
+  zurück; scheitert das, setzt er den Agenten nicht fort, schickt `lauf_ende` und endet mit **123** (Vertrag `dienst`, 21a
+  Punkt 8). Gemessen: Mit `0x1101` scheitert `OpenProcess` mit `PROCESS_VM_READ` unter `NT SERVICE\wb-plattform` 1100 von 1100
+  mit Fehler 5, mit `0x1111` gelingt es 300 von 300. Der Weg über einen Griff des Aufrufers (`PROCESS_DUP_HANDLE`) ist verworfen;
+  `OpenProcess` des Aufrufers mit `PROCESS_DUP_HANDLE` scheiterte 1400 von 1400 mit Fehler 5, und das Recht gäbe dem Dienst
+  jeden Griff der Person aus diesem Prozess. alt (Absatz „Rechte“ oben): „Nie `PROCESS_QUERY_INFORMATION`, `PROCESS_VM_READ`
+  oder `PROCESS_DUP_HANDLE`“; es gilt: nie `PROCESS_QUERY_INFORMATION` oder `PROCESS_DUP_HANDLE`, `PROCESS_VM_READ` nur bis zur
+  Antwort auf `lauf_start` und nur für `PEB.Ldr`.
+- **Fälschung.** Ein Agent, der doch kurz Nutzercode lief, kann sich selbst anhalten (`Waiting`/`Suspended`) und `PEB.Ldr`
+  selbst auf NULL setzen; das geht erst nach dem Lader, also nach vielen Kontextwechseln (gemessen mindestens 13). Die Grenze
+  oben gilt weiter.
+- **Bekannte Grenze (Entscheid des Orchestrators, 01.12.2026).** Die Grenze von höchstens 4 Kontextwechseln bleibt. Sie lehnt
+  selten einen echten Start ab. In 17919 gemessenen Starts in der Windows-VM trug der suspendierte Faden eines nie fortgesetzten
+  Agenten beim Endblick einmal 5 Kontextwechsel. Das sind etwa 5,6e-5 je Start. Dieser Start endete mit `dienst.prozess_falsch`:
+  Der Agent lief nie, und der Starter endete mit 69 (fail closed). Ein neuer Start ist möglich. Beim Endblick zählte der Faden in
+  den 10519 Starts mit voller Verteilung 9684 × 1, 789 × 2, 45 × 3 und 1 × 4 Wechsel. Ob `PEB.Ldr` im Fall mit 5 Wechseln NULL war,
+  ist nicht gemessen. Gemessen ist auch nicht, ob ein gezielter Fälscher nach dem Lader mit höchstens 4 Wechseln auskommt; die
+  Messung folgt später.
+- **Fälle.** `steuer-prozess-lader-gelaufen`, `steuer-prozess-ohne-vm-read`, `aufruf-entzug-scheitert`.
 
 **Nachtrag 01.12.2026: Funde der Prüfrunde vom 01.12.2026 (Entscheide des Orchestrators, 01.12.2026).**
 - **K1: Schlüssel der Lauf-Tabelle.** Ein Lauf steht in der Tabelle unter dem Paar (Nutzer-SID des Aufrufers von `lauf_start`,
@@ -538,9 +579,15 @@ alle Personen einem Lauf vorbehalten, weil der Loopback einer für den ganzen Re
 - **Person des Peers.** Die Nutzer-SID fremder Prozesse liefert das System dem Dienstkonto nicht (gemessen 30.11.2026, Nachtrag
   „Regel 4 (b)“). Die Person des Peers ist darum die Person des Laufs, in dessen Job er liegt (Schlüssel der Lauf-Tabelle, K1); sie
   muss gleich der Nutzer-SID des Aufrufers aus der Impersonation sein. Weil der Dienst nur die Läufe dieser SID fragt, ist ein
-  Peer im Job einer anderen Person für ihn ein Prozess ohne Lauf. Grund, warum das trägt: In den Sicherheits-Job legt nur der
-  Dienst einen Prozess (den Agenten des Laufs), und ein Prozess verlässt ihn nicht (W6); jeder Prozess darin stammt also vom
-  Agenten dieses Laufs und damit von seiner Person. Die Nutzer-SID im Token muss zusätzlich gleich der des Aufrufers sein.
+  Peer im Job einer anderen Person für ihn ein Prozess ohne Lauf. Grund, warum das trägt: Zuweisen nur der Dienst; Kinder mit
+  gefälschtem Elternprozess nur durch Prozesse, die den Elternprozess öffnen dürfen (`PROCESS_CREATE_PROCESS`, über
+  `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS`). Ein Prozess verlässt den Job nicht (W6). Jeder Prozess darin stammt also vom Agenten
+  dieses Laufs oder von einem Prozess, der einen Prozess des Laufs öffnen darf; das ist die Person auf ihrer Ebene
+  (Bedrohungsmodell), und den Agenten eines anderen Laufs hält die Capability je Lauf ab (Nachtrag „Capability je Lauf“). alt:
+  „In den Sicherheits-Job legt nur der Dienst einen Prozess (den Agenten des Laufs), und ein Prozess verlässt ihn nicht (W6);
+  jeder Prozess darin stammt also vom Agenten dieses Laufs und damit von seiner Person.“ (Fund H-5 des Reviews des
+  Plattformdienstes, Entscheid des Orchestrators, 01.12.2026.) Die Nutzer-SID im Token muss zusätzlich gleich der des Aufrufers
+  sein.
 - **Nur lesen (R-P1).** `peer` ändert nichts und wartet auf nichts. Die Sperre der Lauf-Tabelle hält der Dienst nur, um die
   offenen Läufe des Aufrufers zu kopieren, nie während eines Systemaufrufs. Ein langsamer Aufruf eines anderen Fadens (etwa der
   Helfer mit 3 s) hält `peer` darum nicht auf: Abnahme mit einer Attrappe, deren Systemteil 3 s braucht, und 200 gleichzeitigen
@@ -566,6 +613,157 @@ alle Personen einem Lauf vorbehalten, weil der Loopback einer für den ganzen Re
   `steuer-peer-grenze-pid-gross` und `steuer-peer-grenze-fern-null`. Die bestehenden Fälle `steuer-peer-tcp`, `steuer-peer-pid`,
   `steuer-peer-unbekannt`, `steuer-peer-ohne-job`, `steuer-aufrufer-peer-fremd`, `steuer-peer-beides` und `steuer-peer-nichts`
   bleiben unverändert.
+
+**Nachtrag 01.12.2026: `peer` für Kinder, Weg (C) (Entscheid des Orchestrators, 01.12.2026; Schritt G5).** Gemessen ist: Das
+Token von Kind und Enkel trägt für die Dienst-SID einen Eintrag mit Maske 0, denn `0x1000` ist auf Token unbelegt (Nachtrag
+„Funde der Prüfrunde“, Punkt 4). Der Dienst öffnet ein Kind also als Prozess, aber nicht sein Token. Entscheid, wörtlich: „peer
+prüft beim Kind den Griff (0x1000), STILL_ACTIVE, die Startzeit (nicht vor dem Start des Laufs) und die Mitgliedschaft im Job
+genau eines offenen Laufs. Person und AppContainer-SID kommen aus dem Lauf. Das Token prüft peer nur beim Agenten selbst. Die
+Maske bleibt 0x1000.“
+- **Ablauf.** Wie im Ablauf mit `pid` oben, mit drei Änderungen. (1) `IsProcessInJob` fragt der Dienst für den Sicherheits-Job
+  jedes offenen Laufs **jeder Person**; genau ein Lauf muss passen, und er muss ein Lauf der Nutzer-SID des Aufrufers sein. alt:
+  „für den Sicherheits-Job jedes offenen Laufs **der Nutzer-SID des Aufrufers**“. (2) Das Token liest der Dienst nur, wenn pid
+  und Startzeit die des Agenten dieses Laufs sind; dann muss es die AppContainer-SID des Projekts und die Nutzer-SID des
+  Aufrufers tragen. Für jeden anderen Prozess des Jobs kommen Person und SID aus dem Lauf. alt: „Das Token (`TOKEN_QUERY`) muss
+  die AppContainer-SID des Projekts dieses Laufs tragen.“ (3) Die Startzeit darf nicht vor der des Agenten liegen (unverändert).
+- **Warum das trägt.** Jeder Prozess im Sicherheits-Job eines Laufs stammt vom Agenten dieses Laufs, wenn zwei Bedingungen
+  gelten:
+  - (a) Den Job kann außer dem Dienst niemand zuweisen. Der Dienst legt ihn ohne Namen an (`CreateJobObjectW` ohne Namen, mit
+    der Vorgabe seines Tokens), gibt keinen Griff weiter und vererbt keinen. Der Agent und seine Kinder halten keinen Griff auf
+    den Job. Gemessen wird das an den Griffen des Agenten, und `AssignProcessToJobObject` aus dem Agenten scheitert.
+  - (b) Der Job hat weder `JOB_OBJECT_LIMIT_BREAKAWAY_OK` noch `JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK` (W6, `JOB_GRENZEN`).
+    Gegenprobe: `CREATE_BREAKAWAY_FROM_JOB` aus dem Agenten scheitert.
+- **(d) Zwei Läufe.** Liegt eine pid im Job zweier offener Läufe (das darf nicht sein), ist die Antwort
+  `dienst.peer_unbekannt`. Ein Prozess im Job des Laufs einer anderen Person ist für den Aufrufer ebenfalls kein Peer (H10).
+- **Fälle.** Neu: `steuer-peer-kind` (gelingt mit pid 4300 und `sitzung` `s-1`, das Token des Kindes nennt eine andere
+  Person und keinen Container und wird nicht gelesen), `steuer-peer-kind-vor-dem-lauf`, `steuer-peer-zwei-laeufe` und
+  `steuer-peer-agent-fremdes-token` (der Agent selbst mit fremder AppContainer-SID). Gegenproben im Kern (`plattform`,
+  `tests/kern.rs`): `peer_token_beim_agenten_fehlt`, `peer_zwei_laeufe_angenommen`; dazu `peer_prueft_griff_und_lauf_beim_kind`.
+- **VM (Rust-VM-Test `vm_g5_peer_ende_zu_ende` in `plattform`).** Je ein Fall zu (a) und (b) und die Gegenproben (c): ein Prozess
+  ohne Job, ein Prozess im Job eines fremden Laufs, eine wiederverwendete pid nach dem Ende, ein Prozess der Person außerhalb des
+  Einschlusses.
+- **Messung (Windows-VM, Build 26300, 01.12.2026, Standardkonto mit interaktiver Anmeldung, echter Dienst im Prüfbau
+  `ohne_filter`, ausgelieferter Starter der Form `geerbt` mit Pflicht-Verengung).** Der Test baut einen Lauf wie „Lauf starten“
+  nach: eigener Job, `projekt_neu`, ein Modellweg-Ersatz mit eigenem Job, der je Verbindung `peer` fragt. `peer` nannte für
+  Agent (V4 und V6), Kind und Enkel des Laufs `s-1` je `s-1`, in 0 bis 1 ms; der Modellweg bediente alle vier. Vertauschte Seiten
+  ergaben je `dienst.peer_unbekannt`. Der Agent eines zweiten Laufs `s-2` desselben Projekts bekam `s-2` und wurde nicht bedient
+  (W10). (a) Der Agent hielt 71 Griffe, keinen vom Typ `Job`; `AssignProcessToJobObject` mit jedem davon scheiterte (0 von 71).
+  (b) `CREATE_BREAKAWAY_FROM_JOB` aus dem Agenten scheiterte mit Fehler 5. (c) Die pid eines beendeten Kindes, ein Prozess der
+  Person außerhalb jedes Laufs und der Modellweg-Ersatz selbst ergaben `dienst.peer_unbekannt`. Der Starter endete mit dem Code
+  des Agenten (3). Damit ist der OPEN-Punkt „`peer` für Kinder des Agenten“ erledigt.
+
+**Nachtrag 01.12.2026: Capability je Lauf (Fund F1 (c); Entscheid des Orchestrators, 01.12.2026, wörtlich: Weg „Capability je
+Lauf“; Schritt G5).** In der Vorgabe-DACL des Agenten-Tokens ersetzt ein Eintrag `GA` für eine Capability-SID dieses Laufs den
+Eintrag der AppContainer-SID; der Eintrag `0x1000` für den Dienst bleibt. Der Agent bekommt die Lauf-Capability in seinem Token.
+Damit besteht nur ein Prozess desselben Laufs die AppContainer-Prüfung auf Fäden und Kindern. Datei-Listen des Projekts bleiben
+an der AppContainer-SID.
+- **Name (Vorschlag).** `werkbankLauf.<Nutzer-SID>.<sitzung>`, die SID über `DeriveCapabilitySidsFromName`. Die Nutzer-SID ist
+  die Textform der Person (wie der Dienst sie aus der Impersonation liest), `sitzung` die Kennung des Laufs aus `lauf_start`. Eine
+  Person hat je `sitzung` höchstens einen Eintrag in der Lauf-Tabelle (K1); die Nutzer-SID trennt die Namen zweier Personen. Beide
+  Seiten bilden den Namen gleich: der Starter (`lauf_name` in `rust/crates/dienst/src/sys/windows.rs`) und der Dienst
+  (`plattform::kern::lauf_faehigkeit`).
+- **Starter (Schritt 8a).** Der Agent entsteht mit genau zwei Capabilities in dieser Reihenfolge: `werkbankEinschluss` und die
+  des Laufs. Die Vorgabe-DACL wird in einem Aufruf von `SetEntriesInAclW` gesetzt: `GRANT_ACCESS` `0x1000` für die Dienst-SID,
+  `REVOKE_ACCESS` für die AppContainer-SID, `GRANT_ACCESS` `GENERIC_ALL` für die Lauf-Capability. Der Starter liest zurück: genau
+  ein Eintrag `0x1000` für den Dienst, kein Eintrag für die AppContainer-SID, genau ein erlaubender Eintrag `GENERIC_ALL` für die
+  Lauf-Capability; sonst endet er mit 69 (fail closed). Die Rückleseprüfung des Tokens (Fund F3) lehnt auch jeden Eintrag für die
+  Lauf-Capability ab.
+- **Dienst (Stufe 12).** Das Token des Agenten muss genau diese zwei Capabilities in dieser Reihenfolge tragen. alt: „genau die
+  Capability `werkbankEinschluss`“. Eine Capability einer anderen Sitzung oder einer anderen Person ist `dienst.prozess_falsch`
+  (Gegenprobe `lauf_capability_fremd_angenommen` in `rust/crates/plattform/tests/kern.rs`).
+- **Gegenprobe des Starters.** Prüfbau-Schalter `ohne_lauf_faehigkeit`: Die Vorgabe nennt die Lauf-Capability, das Token trägt
+  sie nicht.
+- **VM-Messung (Rust-VM-Test `vm_f1_lauf2_oeffnet_faden_und_kind_von_lauf1` in `dienst`).** (1) Lauf 2 öffnet Faden
+  und Kind von Lauf 1 nicht (Fehler 5, auch nicht mit `PROCESS_CREATE_PROCESS`, also kein Kind mit gefälschtem Elternprozess,
+  Fund H-5). (2) Derselbe Lauf verwaltet seine Kinder weiter (warten, beenden). (3) Eine Pipe unter `LOCAL\` ohne eigene
+  Beschreibung öffnet das Kind desselben Laufs. (4) Gegenprobe ohne Lauf-Capability im Token: Kind nicht verwaltbar. Gegenprobe
+  der alten Vorgabe: Lauf 2 öffnet Faden und Kind. Trägt (2) oder (3) nicht, bleibt die Grenze aus Fund F1 im Vertrag, und es
+  wird neu entschieden. node, pi, opencode mit Werkzeugen und der Start von copilot sind Teil der VM-Messung.
+  Gemessen 01.12.2026 (Windows-VM, Standardkonto, Anmeldung über eine geplante Aufgabe des Kontos): (1) Lauf 2 öffnete Faden und
+  Kind von Lauf 1 mit keiner von sieben Masken (`THREAD_ALL_ACCESS`, `THREAD_SET_CONTEXT`, `THREAD_QUERY_LIMITED_INFORMATION`,
+  `PROCESS_ALL_ACCESS`, `PROCESS_QUERY_LIMITED_INFORMATION`, `PROCESS_VM_READ`, `PROCESS_CREATE_PROCESS`), je Fehler 5. (2) Lauf 1
+  öffnete sein Kind über die pid mit `SYNCHRONIZE | PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION`. (3) Das Kind öffnete
+  die Pipe seines Elternprozesses unter `LOCAL\` mit `GENERIC_READ | GENERIC_WRITE`. (4) Ohne die Lauf-Capability im Token öffnete
+  Lauf 1 sein Kind nicht (Fehler 5). Gegenprobe der alten Vorgabe (`GA` für die AppContainer-SID): Lauf 2 öffnete Faden und Kind mit
+  allen sieben Masken. Nicht gemessen: node, pi, opencode und copilot mit der Lauf-Capability.
+
+**Nachtrag 01.12.2026: Auflagen aus dem Review der `unsafe`-Blöcke des Plattformdienstes (Entscheide des Orchestrators,
+01.12.2026; Schritt G5).** Alle Auflagen stehen vor dem ersten `lauf_start` im ausgelieferten Bau.
+- **W-1, Wächter erst nach dem Eintrag.** alt: Der Wächter des Aufrufers startete mit dem Job, vor dem Eintrag des Laufs; endete
+  der Aufrufer dazwischen, fand `aufrufer_beendet` keinen Eintrag, und der Lauf blieb `offen` ohne Wächter. Jetzt legt
+  `lauf_start` den Job an, trägt den Lauf ein und startet erst dann den Wächter (`System::wachen`). Ein schon beendeter
+  Aufrufer beendet den Lauf sofort. Kann der Wächter nicht starten, beendet der Dienst den Lauf ebenso (fail closed). Stufe 12
+  verlangt zusätzlich, dass der Aufrufer noch läuft (`aufrufer_passt`). VM-Fall mit Testnaht `WB_PRUEF_NAHT_MS` (nur Prüfbau
+  `ohne_filter`): Der Aufrufer endet zwischen Job und Eintrag. Gemessen 01.12.2026 (`vm_g5_w1_aufrufer_endet_vor_eintrag`, Naht
+  2000 ms): `lauf_start` wartete in der Naht, der Aufrufer endete nach 823 ms ohne Antwort; danach war der Agent beendet, und
+  `lauf_zustand` der Person meldete `dienst.sitzung_unbekannt`.
+- **W-2, Wächter endet mit dem Lauf.** alt: `lauf_ende` beendete den Wächter nicht; Fäden und Griffe wuchsen mit jeder Runde
+  `lauf_start`/`lauf_ende`. Jetzt trägt jeder Sicherheits-Job ein Ereignis; fällt der Job (der letzte Klon nach `lauf_ende` oder
+  nach dem Ende des Aufrufers), wird es gesetzt, und der Wächter endet. Wächter gibt es damit höchstens so viele wie Einträge,
+  also höchstens 32 je Person (W6). VM-Fall: 100-mal `lauf_start` und `lauf_ende` einer Person, die Zahl der Fäden und Griffe des
+  Dienstes bleibt begrenzt. Gemessen 01.12.2026 (`vm_g5_w2_hundert_laeufe`, ein lebender Aufrufer, 100 von 100 Runden): Fäden des
+  Dienstes vorher 8, nach 50 Runden 8, nach 100 Runden 8; Griffe 98, 98, 98 (aus der Prozessliste des Systems).
+- **H-1.** Scheitert das Warten des Wächters (`WAIT_FAILED`), beendet der Dienst den Lauf wie beim Ende des Aufrufers. Nur der
+  Stop des Dienstes und das Ende des Jobs beenden den Wächter allein.
+- **H-2.** Die Grenzen des Jobs (`JOBOBJECT_EXTENDED_LIMIT_INFORMATION`, 144 Byte) liegen in einem auf 8 Byte ausgerichteten
+  Puffer.
+- **H-3 (Hinweis).** Ohne `SYNCHRONIZE` (Peer, Agent) zählt für „läuft noch“ nur der Exitcode; ein Prozess, der mit 259 endete,
+  gilt als lebend. Bei `peer` mit `pid` antwortet der Dienst dann für einen beendeten Prozess eines eigenen Laufs; die Wirkung
+  bleibt in der Person.
+- **H-4 (Hinweis, nicht gebaut).** Lebt ein geerbter Socket nach dem Ende seines Erzeugers weiter, kann die Zeile der Tabelle die
+  alte pid nennen. Ein neuer Prozess mit dieser pid muss trotzdem im Job eines eigenen Laufs liegen; die Wirkung bleibt in der
+  Person. Härtung möglich über `TCP_TABLE_OWNER_MODULE_ALL` (Erzeugungszeit des Sockets gegen die Startzeit des Prozesses).
+- **H-5.** Siehe „Person des Peers“ oben: Ein Prozess mit gefälschtem Elternprozess auf einen Prozess des Laufs landet im Job.
+  VM-Fall: Der Agent von Lauf 2 startet ein Kind mit dem Elternprozess = Kind von Lauf 1; erwartet ist Fehler 5. Gemessen
+  01.12.2026: Schon `OpenProcess` mit `PROCESS_CREATE_PROCESS` auf das Kind von Lauf 1 scheitert mit Fehler 5 (Nachtrag
+  „Capability je Lauf“); ohne diesen Griff gibt es kein Attribut für den Elternprozess.
+- **Last (Schritt G5, Punkt 4).** Gemessen 01.12.2026 (`vm_g5_peer_unter_last`, Naht 2000 ms an Stelle eines langsamen Helfers,
+  den es noch nicht gibt): 180 `peer` aus 6 Fäden je mit der Sitzung `l-1`, längste Antwort 61 ms, während `lauf_start` von `l-1`
+  und `l-2` je etwa 2010 ms in der Naht wartete (R-P1).
+- **W5 mit mehreren Sitzungen (Entscheide des Orchestrators, 01.12.2026).** Bewusste Grenze, wörtlich: „Stille Verbindungen
+  begrenzt die Client-Sitzung. Mehrere Personen in derselben Sitzung oder eine Person mit vier und mehr interaktiven Sitzungen
+  können den Dienst für andere anhalten. Das endet fail closed: peer beantwortet dann nichts, und der Modellweg lehnt ab.“
+  Einordnung: Verfügbarkeit, kein Leck. Gemessen 01.12.2026 (Windows-VM, zwei Sitzungen: 0 und die Konsole 1; vier Sitzungen
+  gibt es dort nicht): Hält Person A 20 stille Verbindungen in Sitzung 1, bekam Person B in Sitzung 0 98 von 98 Antworten in
+  höchstens 5 ms; hält A sie in Sitzung 0, bekam B in derselben Sitzung keine Antwort. Die Grenze je Client-Sitzung sinkt von
+  16 auf 8 (`VERBINDUNGEN_JE_SITZUNG`); alt: „16 von 64“. Hergeleitet: Mit 8 je Sitzung hält eine Person mit vier Sitzungen 32
+  der 64 Plätze, erst mit acht Sitzungen alle; mit 16 waren es vier. Eine Grenze je Nutzer-SID vor dem Lesen geht nicht: Die SID
+  liefert die Impersonation, und `ImpersonateNamedPipeClient` scheitert vor dem ersten Lesen mit `ERROR_CANNOT_IMPERSONATE` (1368,
+  „Unable to impersonate using a named pipe until data has been read from that pipe.“, Liste der Systemfehler von Microsoft);
+  `GetNamedPipeClientProcessId` gibt zwar die pid, aber das Token eines fremden Prozesses öffnet das Dienstkonto nicht (gemessen
+  30.11.2026, Nachtrag „Regel 4 (b)“). Gegenprobe der normalen Last: VM-Test `vm_g5_vier_laeufe` (eine Person, vier Läufe
+  zugleich, je fünf Verbindungen mit `peer`).
+- **H-6.** Scheitert beim Verbinden das Warten (`WAIT_FAILED`), endet der Dienst mit dem Fehler des Systems als Code. alt: Er
+  meldete `SERVICE_STOPPED` mit 0.
+- **H-7 (Hinweis).** Sind alle 64 Plätze belegt, nimmt der Annahmefaden keine weitere Verbindung an, bis ein Platz frei wird.
+  Jede Verbindung endet nach Lesefrist, Bearbeitung und Schreibfrist (je 3 s); die Wartezeit ist also begrenzt. alt: „nach
+  Lesefrist, Bearbeitung, Schreibfrist und Nachlauf (je 3 s)“.
+- **Kein Nachlauf.** Nach der Antwort schließt der Dienst die Instanz sofort, ohne `DisconnectNamedPipe`. Der Client liest die
+  geschriebene Antwort trotzdem: Gemessen am 01.12.2026 in der Windows-VM las er sie 1 s nach dem Schließen
+  (`vm_g5_peer_ende_zu_ende`, als Mutant ohne Nachlauf). alt: Der Dienst las nach der Antwort bis zum Ende des Clients,
+  höchstens 3 s, und verwarf weitere Bytes; Grund war die Annahme, sofortiges Schließen nehme dem Client die Antwort.
+- **H-8 (Hinweis).** Die Rückgabewerte von `SetServiceStatus`, `SetEvent`, `CancelIoEx`, `GetOverlappedResult` in `abbrechen`,
+  `TerminateJobObject` und `LocalFree` prüft der Dienst nicht; das ist ohne Wirkung auf die Sicherheit (`KILL_ON_JOB_CLOSE`
+  beendet den Job beim Schließen ohnehin).
+
+**Nachtrag 01.12.2026: Startform des Plattformdienstes (Übergabe an das Paket, Schritt G5).** So lief der Dienst in jeder
+Messung der Windows-VM (Schritte G3 und G4, 30.11. und 01.12.2026); das MSI soll ihn gleich einrichten.
+- **Anlegen (als Administrator).** `sc.exe create wb-plattform binPath= "<Programmordner>\wb-plattform.exe" obj= "NT
+  SERVICE\wb-plattform" type= own start= demand`. Das Konto ist das virtuelle Dienstkonto `NT SERVICE\wb-plattform` ohne
+  Kennwort; die Dienst-SID ist `S-1-5-80-…` aus dem Namen (`sc.exe showsid wb-plattform`). Danach `sc.exe sidtype wb-plattform
+  unrestricted`. Der Programmordner gibt dem Dienstkonto `RX` (`(OI)(CI)`).
+- **Rechte des Dienstes (RequiredPrivileges).** In der VM gesetzt mit `sc.exe privs wb-plattform
+  SeImpersonatePrivilege/SeChangeNotifyPrivilege`; ohne `SeImpersonatePrivilege` scheitert `ImpersonateNamedPipeClient` (R-P5
+  des Plans). Das Paket muss die Liste genauso setzen; ein Paket ohne sie ist nicht gemessen.
+- **Start.** `start= demand`, gestartet mit `sc.exe start wb-plattform`. Der Dienst meldet `SERVICE_RUNNING`, sobald die erste
+  Instanz der Steuer-Pipe besteht und der Abschlussport läuft. Ein Start außerhalb des Dienststeuerungs-Managers endet mit 69.
+- **Stop.** `sc.exe stop wb-plattform`. Jeder Faden endet am Stop-Ereignis; gemessen 61 bis 124 ms bis `STOPPED` mit
+  `WIN32_EXIT_CODE 0`, auch mit 10 stillen Verbindungen (77 ms). Mit dem Dienst enden alle Sicherheits-Jobs und mit ihnen jeder
+  Agent (`KILL_ON_JOB_CLOSE`, W5); ein Starter endet dann mit 125. Scheitert das Warten beim Verbinden, endet der Dienst mit dem
+  Fehler des Systems als Code (Fund H-6).
+- **Wiederanlauf.** Nach einem neuen Start ist die Lauf-Tabelle leer; Starter, die vorher liefen, bekommen `lauf_zustand`
+  nicht mehr beantwortet (fail closed, 125). Ein neuer Lauf nach dem Neustart gelingt (gemessen in G3). Wiederanlauf-Aktionen
+  bei Absturz (`sc.exe failure`) sind in der VM nicht gesetzt und nicht gemessen; ob das MSI sie setzt, entscheidet das Paket.
 
 ### Fehlercodes der Steuer-Pipe
 
@@ -1038,6 +1236,10 @@ Höchstzahl neu geholt.
    landet (Entscheid des Orchestrators, 01.12.2026, nach Messung in der Windows-VM). Nicht gemessen sind der Besitzer der
    Objekte unter einem Standardkonto (unter dem Admin-Konto: Administratoren, `S-1-5-32-544`, Liste nicht geschützt;
    erwartet unter einem Standardkonto die Person, hergeleitet) und der Grund für Fehler 5 statt 2 bei `OpenMutexW`.
+   Nachtrag 01.12.2026, gemessen in der Windows-VM unter dem Standardkonto (Test `vm_mutex_der_fensterfreigabe_im_container`):
+   Der Besitzer des Mutex der Person ist die Person, seine Liste ist nicht geschützt. Der Container öffnet
+   `Local\winsys-fensterfreigabe-0` mit Fehler 5; sein Anlegen gelingt mit `schon_da=false`, der Besitzer ist die Person.
+   Offen bleibt nur der Grund für Fehler 5 statt 2.
    alt: „Hergeleitet, nicht gemessen: Ein Prozess im AppContainer sieht `Local\` der Sitzung nicht, weil seine benannten
    Objekte in einem eigenen Namensraum liegen. […] Ob ein AppContainer-Prozess den Mutex der Sitzung öffnen oder vorher
    anlegen kann, misst ein eigener VM-Block (OPEN 18). Könnte er ihn vorher anlegen, gehörte das Objekt trotzdem der
@@ -1134,12 +1336,12 @@ Schwäche absichtlich ein und muss rot werden; so zeigt sie, dass die genannte M
 | W7 | Nach einem Windows-Neustart stehen Sperre und Ausnahme, die Erlaubnis nicht; ein Prozess der SID erreicht nichts bis zum nächsten Lauf | gemessen (Frage 10b2) |
 | W8 | Im Betrieb hat keiner Adminrechte: Dienst unter `NT SERVICE` mit fünf ACEs; Agent und Person ändern keine Filter und keine Ausnahme | gemessen (A122, Frage 10a) |
 | W9 | Der Helfer setzt und entfernt nur auf `SETZE` und `ENTFERNE` des Dienstes und nur für SIDs mit Sperre | Gegenversuche gemessen (Frage 11); `ohne_sperre` nicht gemessen |
-| W10 | Zwei Läufe derselben SID trennen Modellweg und Ausgang: Der Schein des einen Laufs wirkt nicht aus dem anderen, und ein Peer aus dem Job des anderen Laufs wird abgelehnt | Modellweg gemessen (Frage 11, je mindestens 42 von 42); Ausgang nicht gemessen |
+| W10 | Zwei Läufe derselben SID trennen Modellweg und Ausgang: Der Schein des einen Laufs wirkt nicht aus dem anderen, und ein Peer aus dem Job des anderen Laufs wird abgelehnt | Modellweg gemessen (Frage 11, je mindestens 42 von 42); Ausgang nicht gemessen. Seit dem Fund F1 (01.12.2026) offen bis zur Capability je Lauf; mit ihr gemessen 01.12.2026: Lauf 2 öffnet Faden und Kind von Lauf 1 nicht (Fehler 5), `peer` nennt für den zweiten Lauf dessen Sitzung |
 | W11 | Zwei Personen mit gleichem Pfad haben verschiedene SIDs und sehen ihre Ordner gegenseitig nicht | nicht gemessen (Herleitung des Namens) |
 | W12 | Ein Projekt mit lebendem Lauf wird nicht gelöscht; fällt der Helfer aus, bleibt die Sperre; Löschen ist wiederholbar | gemessen (Frage 11); Wiederholung nicht gemessen |
 | W13 | Das Shell-Werkzeug ist PowerShell im Container; seine Kinder halten W1, W3, W4 und W6; Git Bash ist nicht erreichbar | PowerShell gemessen (Frage 5); bash-Aufruf aus dem Werkzeug nicht gemessen |
 | W14 | Freigegeben werden nur Sitzungsports dieses Laufs: Fordert der Starter einen Port, den kein eigener Weiterleiter hält (etwa die Browser-Brücke), lehnt der Dienst ab, und kein Filter ändert sich. Der Sitzungsport einer Sitzung mit anderer SID ist gesperrt. Grenze (Nachtrag 01.12.2026, W3): Ein Prozess der Person außerhalb des Containers kann mit einem gefälschten Bürgen Sitzungsports freigeben lassen; den Datenfluss schützen dann Schein und `peer` | Gegenproben „anderes Konto“ und „kein Kind“ gemessen (30.11.2026); gefälschter Bürge gemessen (01.12.2026): Ports frei, `peer` nennt die eigene Sitzung, kein Byte zum Hörer |
-| W15 | Kein Abbild mit Geheimnis: Kein Programm der Werkbank, das ein Geheimnis hält (`wb-dienst`, `wb-bruecke`, `modellweg`; alt: nur `wb-dienst`, `wb-bruecke`), hinterlässt unter Windows ein Abbild oder einen Bericht, der das Geheimnis enthält (Nachtrag 01.12.2026). Grenze: Ein Administrator kann den Schlüssel ändern; das liegt über der Person | gemessen für die Vorgabe und den Schlüssel je Programm (Kanarienwert, `wb-dienst`, 01.12.2026); Startprüfung des Schlüssels nicht gemessen |
+| W15 | Kein Abbild mit Geheimnis: Kein Programm der Werkbank, das ein Geheimnis hält (`wb-dienst`, `wb-bruecke`, `modellweg`; alt: nur `wb-dienst`, `wb-bruecke`), hinterlässt unter Windows ein Abbild oder einen Bericht, der das Geheimnis enthält (Nachtrag 01.12.2026). Grenze: Ein Administrator kann den Schlüssel ändern; das liegt über der Person | gemessen für die Vorgabe und den Schlüssel je Programm (Kanarienwert, `wb-dienst`, 01.12.2026); Startprüfung des Schlüssels unter einem Standardkonto gemessen (01.12.2026: ohne Schlüssel Exit 5, mit Schlüssel bestanden); alt: „Startprüfung des Schlüssels nicht gemessen“ |
 
 Jeder Außentest, der Claude Code startet, legt einen ssh-Stummel vorn in den `PATH` und leert `SSH_AUTH_SOCK`
 (Anforderungsliste, Testaufbau vom 18.11.2026). Jeder VM-Lauf folgt den Regeln der geteilten VM (eigener Schnappschuss,
@@ -1195,9 +1397,14 @@ Anlass: eine Sicherheitsprüfung der Verträge und des Baus unter Windows. Das G
    Gemessen 01.12.2026 über die pid (VM-Test `vm_w1_lauf2_oeffnet_lauf1_nicht`, die pid des ersten Agenten aus einer Datei): Der
    Agent von Lauf 2 öffnet den Agenten von Lauf 1 mit keiner der acht Masken (je Fehler 5); die Person öffnet ihn. Gegenprobe
    `sddl_mit_container`: alle acht Masken öffnen.
+   **Grenze (Fund F1 des Reviews, 01.12.2026).** Das gilt nur für das Prozessobjekt des Agenten. Fäden des Agenten sowie Kinder
+   und Enkel tragen aus der Vorgabe-Zugriffsliste des Tokens `GA` für die AppContainer-SID (gemessen in der Liste). Zwei Läufe
+   desselben Projekts sind dort nicht getrennt; hergeleitet öffnet der Agent von Lauf 2 Faden und Kind von Lauf 1 mit allen
+   Rechten. W10 gilt bis zum Bau der Capability je Lauf als offen (Nachtrag „Capability je Lauf“). VM-Test
+   `vm_f1_lauf2_oeffnet_faden_und_kind_von_lauf1` (Vertrag `dienst`, 21f Punkt 1).
 2. **Meldeweg von `wb-dienst` (Vertrag `dienst`, 21a Punkt 5 und 21f Punkt 2).** Der Dienst nimmt eine Meldung nur von einem
-   laufenden Prozess des Aufräum-Jobs an, dessen Griff er seit der Ankunft hält und dessen Startzeit gleich ist; das Ende entfernt
-   ihn. **Verbot:** Kein Eintrag für die AppContainer-SID auf dem Sitzungsordner oder auf `meldung.sock`, solange der Meldeweg
+   laufenden Prozess des Aufräum-Jobs an, dessen Griff er seit dem Lesen der Ankunftsnachricht hält und dessen Startzeit gleich
+   ist; das Ende entfernt ihn. alt: „seit der Ankunft“ (Fund F8 des Reviews, 01.12.2026). **Verbot:** Kein Eintrag für die AppContainer-SID auf dem Sitzungsordner oder auf `meldung.sock`, solange der Meldeweg
    die Gegenseite nur über pid, Job und Zugriffsliste prüft. Der Agent liegt im Job der Sitzung; mit einem solchen Eintrag
    erreichte er den Meldeweg und könnte den Code der Sitzung bestimmen.
 2a. **Token des Agenten in seiner eigenen Reichweite (Befund H2), gemessen 01.12.2026.** Die Zugriffsliste des Agenten-Tokens gibt
@@ -1518,7 +1725,7 @@ Herkunft: Entscheid des Orchestrators, 01.12.2026 (Auflagen 2 und 3 der Freigabe
     der Windows-VM). alt: „Die Sperre je Sitzung ist gebaut (Nachtrag „Sperre der Fensterfreigabe“); offen ist die VM-Messung
     mit 0 von 100.“ Der Teil zum AppContainer
     ist geschlossen (Punkt 9 des Nachtrags „Sperre der Fensterfreigabe“, gemessen am 01.12.2026): Der Container besetzt die Sperre der Sitzung nicht. Offen
-    bleiben dort nur der Besitzer unter einem Standardkonto und der Grund für Fehler 5 statt 2. alt: „offen ist die
+    bleibt dort nur der Grund für Fehler 5 statt 2; der Besitzer unter einem Standardkonto ist gemessen (Nachtrag in Punkt 9). alt: „offen ist die
     VM-Messung mit 0 von 100 und die Messung, ob ein AppContainer-Prozess den Mutex der Sitzung öffnen oder vorher anlegen
     kann, auch mit Besitzer Person (Review, W1; Teil der AppContainer-Probe in den VM-Tests des Dienstes).“ Davor alt: „Ist
     die Zahl nicht 0, braucht der Starter eine Sperre je Sitzung.“ Zweitens die Platzhalteradresse beim exklusiven Hörer (Punkt 2 des Nachtrags): Dieser Teil ist
@@ -1535,6 +1742,8 @@ Herkunft: Entscheid des Orchestrators, 01.12.2026 (Auflagen 2 und 3 der Freigabe
     Öffnen über die Prozessliste des Sicherheits-Jobs. Entschieden am 01.12.2026: Weg (a). Der Starter des Dienstes setzt vor dem
     Fortsetzen in die Vorgabe-DACL des Agenten-Tokens genau einen Eintrag `0x1000` für die Dienst-SID (Vertrag `dienst`, Schritt
     8a); `peer` bleibt unverändert. Offen bis zu diesem Bau und seiner Messung in der VM; bis dahin gilt fail closed.
+    Erledigt am 01.12.2026, gemessen: Weg (C) für das Token (Entscheid des Orchestrators, 01.12.2026); `peer` nennt Agent, Kind und
+    Enkel (Nachtrag „`peer` für Kinder, Weg (C)“).
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi`.

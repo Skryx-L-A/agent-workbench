@@ -40,6 +40,9 @@ const RUHEND: &[(&str, u8)] = &[
     ("steuer-prozess-anderer-eltern", 12),
     ("steuer-prozess-anderes-projekt", 12),
     ("steuer-prozess-laeuft", 12),
+    // decision of the orchestrator, 01.12.2026: `PEB.Ldr` instead of the user time
+    ("steuer-prozess-lader-gelaufen", 12),
+    ("steuer-prozess-ohne-vm-read", 12),
     ("steuer-prozess-ohne-container", 12),
     ("steuer-sitzung-besteht", 10),
     ("steuer-sitzung-unbekannt", 11),
@@ -67,6 +70,11 @@ const RUHEND: &[(&str, u8)] = &[
     ("steuer-peer-ohne-lauf", 15),
     ("steuer-peer-fremde-person-pid", 15),
     ("steuer-peer-beendet", 15),
+    // `peer` for children, way (C) (Nachtrag 01.12.2026)
+    ("steuer-peer-kind", 0),
+    ("steuer-peer-kind-vor-dem-lauf", 15),
+    ("steuer-peer-zwei-laeufe", 15),
+    ("steuer-peer-agent-fremdes-token", 15),
     ("steuer-projekt-unbekannt-fremde-person", 9),
     ("steuer-stufe-10-vor-12", 10),
     ("steuer-stufe-12-vor-13", 12),
@@ -142,8 +150,9 @@ fn die_faelle_steuer_stufen_1_bis_8() {
     let faelle = faelle();
     // 56 cases of the contract, the 3 of the addendum of 30.11.2026 to rule 4, the 2 at the limit of stage 1 (exactly 4096
     // and 4097 bytes before the LF), the 15 of the addendum of 30.11.2026 on `lauf_zustand`, the hold time and the person, and
-    // the 3 of finding W6 and the 11 of `peer` (Nachtrag 01.12.2026)
-    assert_eq!(faelle.len(), 90);
+    // the 3 of finding W6, the 11 of `peer` and the 4 of `peer` for children (way (C)) (Nachtrag 01.12.2026), and the 2 of
+    // `PEB.Ldr` (decision of the orchestrator, 01.12.2026)
+    assert_eq!(faelle.len(), 96);
     let mut ruhend = BTreeMap::new();
     let mut stufen = BTreeMap::new();
     for (name, roh, code) in &faelle {

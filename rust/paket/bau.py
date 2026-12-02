@@ -14,6 +14,12 @@ Subcommands:
   lieferliste --rust DIR [--plattform P]     check the exclusion list (and for windows-x64 the LocalDumps list) against the positive list; exit 65 if red
   crt      FILE ...                          check that every Windows program imports VCRUNTIME140.dll and only DLLs of the CRT merge module or of Windows; exit 65 if red
   version  --version A.B.C [--geruest]       print the version of the file name: A.B.C, with --geruest A.B.C~geruest
+  stufen-windows --rust DIR --bindir DIR --stufe DIR --version A.B.C [--fremd DIR] [--geruest]
+                                             Windows steps 4 to 6: stage the tree of the positive list and write manifest.json
+  wxs      --rust DIR --stufe DIR --version A.B.C --aus FILE [--geruest]   write the source .wxs of the MSI from the staged tree
+  msi      --rust DIR --stufe DIR --version A.B.C --msm-paket VSIX --ausgabe DIR --arbeit DIR [--wix EXE] [--geruest]
+                                             step 7: check the merge module, build the MSI with WiX 5.0.2 (Windows only, else 127)
+  msi-tor  --rust DIR --stufe DIR --version A.B.C --tabellen FILE [--geruest]   check the tables of the built MSI; exit 65 if red
            stage the tree, check the lists, the profiles, the bill of materials and the manifest, write the control file
 """
 import argparse
@@ -1107,6 +1113,489 @@ def befehl_crt(a):
     return 0
 
 
+# ---------------------------------------------------------------------------------------------------- MSI of Windows x64
+# Contract rust/spec/paket, part B, "MSI-Bau mit WiX 5.0.2 (Teil B1b)": steps 4 to 7 of the Windows package build. `stufen-windows` stages
+# the tree and writes manifest.json, `wxs` writes the source of the MSI from that tree, `msi` is step 7 (merge module checked, fixed WiX,
+# `wix build`), `msi-tor` checks the tables of the built MSI as the PowerShell script paket/windows-x64/msi-tabellen.ps1 writes them.
+WINDOWS = "windows-x64"
+# WiX 5.0.2, the command-line tools of the release v5.0.2 of wixtoolset/wix (wix-cli-x64.msi; its sha256 is the one published in
+# wix-cli-x64.metadata.json of the same release). `wix --version` prints the version and the first eight digits of the commit.
+WIX_FASSUNG = "5.0.2"
+WIX_COMMIT = "aa65968c"
+WIX_LIZENZ = "MS-RL"
+WIX_SHA256 = "097383b2773bdd3d76a6a2cd3f4de6357bae59172e1b6fa5ad87ce062074e8d0"
+WIX_ZEILE = f"wix\t{WIX_FASSUNG}\t{WIX_LIZENZ}\tsha256:{WIX_SHA256}\tnein\n"
+# Files of WiX that never lie in the MSI (promise Z12): the programs and libraries of the tool and of its extensions.
+WIX_NAME = re.compile(r"^(wix|wixnative|burn|heat|wixstdba|wixiuiba|wixprqba)\.exe$|^mergemod\.dll$|^wixtoolset\..*|.*\.(wixext\.dll|wixlib|wixpdb|cub)$")
+# Stable GUIDs: uuid5 over the URL namespace of the name `urn:agent-workbench:msi:<kind>:<key>`; a component's key is its target path in
+# lower case, so the same path keeps its GUID in every build (rule of the component GUIDs of the Windows Installer).
+GUID_PRAEFIX = "urn:agent-workbench:msi:"
+INSTALLORDNER = "agent-workbench"
+# Protected lists (SDDL) of the two folders below %ProgramData% that the MSI creates (contract, OPEN 40; proposal until confirmed):
+# the level agent-workbench\ belongs to the administrators (full access for SYSTEM and administrators, users read and execute, inherited);
+# lauf\ is protected again: SYSTEM and administrators full access, users only traverse (0x100020: FILE_TRAVERSE and SYNCHRONIZE, not
+# inherited), so no person lists the folders of the other persons; the folder of a person gets its own list from the admin command.
+EBENE_SDDL = "O:BAG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)"
+LAUF_SDDL = "O:BAG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x100020;;;BU)"
+# The merge module as the MSI shows it (measured from the tables of Microsoft_VC143_CRT_x64.msm 14.44.35211): ModuleSignature
+# `Microsoft_VC143_CRT_X64.<GUID>` with the version 14.44, ten amd64 files of the file version 14.44.35211.0 (and ten arm64 files that the
+# module installs only on ARM64, condition of the module).
+MSM_SIGNATUR = re.compile(r"^microsoft_vc143_crt_x64\.([0-9A-F]{8}_[0-9A-F]{4}_[0-9A-F]{4}_[0-9A-F]{4}_[0-9A-F]{12})$", re.IGNORECASE)
+MSM_SIGNATUR_FASSUNG = "14.44"
+CRT_DLL_FASSUNG = "14.44.35211.0"
+MSI_PFLICHT_TABELLEN = ("File", "Component", "Directory", "ModuleSignature", "Property", "CreateFolder", "MsiLockPermissionsEx")
+MSI_STANDARD = ("TARGETDIR", "ProgramFiles64Folder", "CommonAppDataFolder", "System64Folder")
+
+
+def msi_guid(art, schluessel):
+    import uuid
+    return "{" + str(uuid.uuid5(uuid.NAMESPACE_URL, GUID_PRAEFIX + art + ":" + schluessel)).upper() + "}"
+
+
+def msi_id(art, schluessel):
+    """An identifier of the MSI tables (at most 72 characters): a letter of the kind and 24 hex digits of the stable GUID."""
+    return art[0].upper() + "_" + msi_guid(art, schluessel).strip("{}").replace("-", "")[:24]
+
+
+def msi_dateiname(version):
+    return f"wb-{version}-windows-x64-unsigniert.msi"
+
+
+def wix_datei(ziel):
+    """True if a target is a file of WiX (promise Z12): a folder `wix` on the way, or a name of WIX_NAME."""
+    teile = ziel.lower().split("/")
+    return "wix" in teile[:-1] or bool(WIX_NAME.match(teile[-1]))
+
+
+def wxs_text(version, dateien):
+    """The source `.wxs` of the MSI for WiX 5 from the staged files `dateien` [(target, art)], without manifest.json; ValueError (code,
+    detail) on a target that breaks the rules. Every file has its own component with a GUID from its path; manifest.json is the last file
+    (its own medium 2, so its sequence follows every file of medium 1, the merge module too). Sources and the merge module come from the
+    preprocessor variables `Stufe` and `MergeModul` (`wix build -d Stufe=… -d MergeModul=…`). No service and no custom action yet."""
+    from xml.sax.saxutils import quoteattr
+    gesehen = set()
+    for ziel, art in dateien:
+        if ziel == "manifest.json" or ziel.lower() in gesehen:
+            raise ValueError(("wxs_doppelt", ziel))
+        gesehen.add(ziel.lower())
+        if (not re.match(r"^[a-z0-9._-]+(/[a-z0-9._-]+)*$", ziel) or len(ziel) > 200
+                or any(seg in (".", "..") or seg.endswith(".") for seg in ziel.split("/"))):
+            raise ValueError(("wxs_pfad", ziel))
+        if wix_datei(ziel):
+            raise ValueError(("wxs_wix_datei", ziel))
+        if art not in ("programm", "dienst", "daten", "lizenz"):
+            raise ValueError(("wxs_art", f"{ziel} {art}"))
+    if not VERSION_MSI.match(version):
+        raise ValueError(("wxs_version", version))
+    baum = {}
+    for ziel, _ in sorted(dateien):
+        knoten = baum
+        for seg in ziel.split("/")[:-1]:
+            knoten = knoten.setdefault(seg + "/", {})
+        knoten[ziel] = None
+    komponenten = []
+    zeilen = []
+
+    def komponente(ziel, einzug, disk=None):
+        cid = msi_id("komponente", ziel.lower())
+        komponenten.append(cid)
+        quelle = "$(var.Stufe)\\" + ziel.replace("/", "\\")
+        zeilen.append(f"{einzug}<Component Id=\"{cid}\" Guid=\"{msi_guid('komponente', ziel.lower())}\"" + (f" DiskId=\"{disk}\"" if disk else "") + ">")
+        zeilen.append(f"{einzug}  <File Id=\"{msi_id('datei', ziel.lower())}\" Source={quoteattr(quelle)} KeyPath=\"yes\" />")
+        zeilen.append(f"{einzug}</Component>")
+
+    def ordner(knoten, pfad, einzug):
+        for name in sorted(knoten):
+            if name.endswith("/"):
+                unter = pfad + name
+                zeilen.append(f"{einzug}<Directory Id=\"{msi_id('ordner', unter.lower())}\" Name={quoteattr(name[:-1])}>")
+                ordner(knoten[name], unter, einzug + "  ")
+                zeilen.append(f"{einzug}</Directory>")
+            else:
+                komponente(name, einzug)
+
+    kopf = [
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>",
+        "<!-- Written by rust/paket/bau.py wxs (contract rust/spec/paket, part B, \"MSI-Bau mit WiX 5.0.2\"); do not edit. -->",
+        "<Wix xmlns=\"http://wixtoolset.org/schemas/v4/wxs\">",
+        f"  <Package Name=\"{INSTALLORDNER}\" Manufacturer=\"{INSTALLORDNER}\" Version=\"{version}\" Language=\"1033\" Scope=\"perMachine\""
+        f" InstallerVersion=\"500\" UpgradeCode=\"{msi_guid('upgrade', 'windows-x64')}\" ProductCode=\"{msi_guid('produkt', version)}\">",
+        f"    <MajorUpgrade DowngradeErrorMessage=\"A newer version of {INSTALLORDNER} is installed.\" />",
+        "    <Media Id=\"1\" Cabinet=\"programme.cab\" EmbedCab=\"yes\" />",
+        "    <Media Id=\"2\" Cabinet=\"manifest.cab\" EmbedCab=\"yes\" />",
+        "    <StandardDirectory Id=\"ProgramFiles64Folder\">",
+        f"      <Directory Id=\"INSTALLFOLDER\" Name=\"{INSTALLORDNER}\">",
+    ]
+    zeilen.extend(kopf)
+    ordner(baum, "", "        ")
+    komponente("manifest.json", "        ", disk=2)
+    zeilen.append("        <Merge Id=\"VCRedist\" SourceFile=\"$(var.MergeModul)\" DiskId=\"1\" Language=\"0\" />")
+    zeilen.append("      </Directory>")
+    zeilen.append("    </StandardDirectory>")
+    zeilen.append("    <StandardDirectory Id=\"CommonAppDataFolder\">")
+    zeilen.append(f"      <Directory Id=\"DATENORDNER\" Name=\"{INSTALLORDNER}\">")
+    def leerer_ordner(schluessel, sddl, einzug):
+        cid = msi_id("komponente", "programdata:" + schluessel)
+        komponenten.append(cid)
+        zeilen.append(f"{einzug}<Component Id=\"{cid}\" Guid=\"{msi_guid('komponente', 'programdata:' + schluessel)}\">")
+        zeilen.append(f"{einzug}  <CreateFolder>")
+        zeilen.append(f"{einzug}    <PermissionEx Sddl=\"{sddl}\" />")
+        zeilen.append(f"{einzug}  </CreateFolder>")
+        zeilen.append(f"{einzug}</Component>")
+
+    leerer_ordner("ebene", EBENE_SDDL, "        ")
+    zeilen.append("        <Directory Id=\"LAUFORDNER\" Name=\"lauf\">")
+    leerer_ordner("lauf", LAUF_SDDL, "          ")
+    zeilen.append("        </Directory>")
+    zeilen.append("      </Directory>")
+    zeilen.append("    </StandardDirectory>")
+    zeilen.append(f"    <Feature Id=\"Programme\" Title=\"{INSTALLORDNER}\" Level=\"1\">")
+    for cid in komponenten:
+        zeilen.append(f"      <ComponentRef Id=\"{cid}\" />")
+    zeilen.append("      <MergeRef Id=\"VCRedist\" />")
+    zeilen.append("    </Feature>")
+    zeilen.append("  </Package>")
+    zeilen.append("</Wix>")
+    return "\n".join(zeilen) + "\n"
+
+
+VERSION_MSI = re.compile(r"^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,4})$")
+
+
+def baum_dateien(stufe):
+    return sorted(os.path.relpath(os.path.join(w, f), stufe).replace(os.sep, "/") for w, _, fs in os.walk(stufe) for f in fs)
+
+
+def stufe_lesen(ref, stufe, version, geruest=False):
+    """The staged tree of step 4 and its manifest.json of step 6: [(target, art)] of every file but the manifest. The tree holds exactly
+    the files of the manifest and the manifest itself (`paket.wxs_baum`), the manifest passes the contract (with --geruest the code
+    pflichtdatei_fehlt is allowed) and names the platform windows-x64 and the version of the build (`paket.wxs_manifest`)."""
+    pfad = os.path.join(stufe, "manifest.json")
+    if not os.path.isfile(pfad):
+        fehler("paket.wxs_manifest", "manifest.json fehlt im gestuften Baum", [pfad])
+    with open(pfad, "rb") as f:
+        roh = f.read()
+    code = ref.manifest_code(roh)
+    if code and not (geruest and code == "pflichtdatei_fehlt"):
+        fehler(f"paket.{code}", "Manifest verletzt den Vertrag", [pfad])
+    m = json.loads(roh)
+    if m["plattform"] != WINDOWS or m["version"] != version:
+        fehler("paket.wxs_manifest", "Manifest nennt eine andere Plattform oder Version", [f"{m['plattform']} {m['version']}"])
+    if m["bau"] == "test" and not geruest:
+        fehler("paket.wxs_manifest", "Manifest eines Testbaus ohne --geruest", [pfad])
+    erwartet = sorted(d["pfad"] for d in m["dateien"])
+    da = [p for p in baum_dateien(stufe) if p != "manifest.json"]
+    if da != erwartet:
+        fehler("paket.wxs_baum", "Baum und Manifest nennen nicht dieselben Dateien",
+               [f"nur im Baum: {p}" for p in sorted(set(da) - set(erwartet))] + [f"nur im Manifest: {p}" for p in sorted(set(erwartet) - set(da))])
+    for d in m["dateien"]:
+        if sha256_datei(os.path.join(stufe, d["pfad"])) != d["sha256"]:
+            fehler("paket.wxs_baum", "sha256 einer Datei weicht vom Manifest ab", [d["pfad"]])
+    return [(d["pfad"], d["art"]) for d in m["dateien"]]
+
+
+def befehl_stufen_windows(a):
+    """Steps 4 to 6 for Windows: stage exactly the files of the positive list at their targets, write manifest.json (bau `auslieferung`,
+    with --geruest `test`: missing sources and the lines with a foreign source are left out). Sources: `bin:` from --bindir
+    (`<program>.exe`), `datei:` from the work tree, `erzeugt:sbom` from the SBOMs of `./gates.sh licenses`, `fremd:` from --fremd
+    (the file at its target path, its sha256 as in the line)."""
+    ref = referenz_laden(a.rust)
+    merkmale = []
+    if a.geruest:
+        merkmale = ["geruest"]
+    probleme = lieferliste_pruefen(a.rust, WINDOWS)
+    if probleme:
+        fehler(f"paket.{probleme[0][0]}", probleme[0][1], [f"{c}: {d}" for c, _, d in probleme])
+    positiv = positiv_zeilen(lesen(os.path.join(a.rust, "paket", WINDOWS, "lieferumfang.txt")))
+    if any(q.startswith("fremd") for _, _, q in positiv) and not a.geruest:
+        probleme = fremd_pruefen(a.rust, WINDOWS)
+        if probleme:
+            fehler(f"paket.fremd_{probleme[0][0]}", "foreign files of the positive list have not passed their check (bau.py fremd)",
+                   [f"{c}: {g}: {d}" for c, g, d in probleme])
+    behalten, fehlend = [], []
+    for art, ziel, q in positiv:
+        if q.startswith("bin:"):
+            quelle = os.path.join(a.bindir, q.split(":")[2] + ".exe")
+        elif q.startswith("datei:"):
+            quelle = os.path.join(a.rust, q[len("datei:"):])
+        elif q == "erzeugt:sbom":
+            quelle = q
+        elif q.startswith("fremd:") and a.fremd and not a.geruest:
+            quelle = os.path.join(a.fremd, ziel)
+        else:
+            quelle = None
+        if quelle is None or (quelle != "erzeugt:sbom" and not os.path.isfile(quelle)):
+            fehlend.append((art, ziel, q))
+        else:
+            behalten.append((art, ziel, q, quelle))
+    if fehlend and not a.geruest:
+        fehler("paket.quelle_fehlt", "Quelle fehlt", [f"{ziel} <- {q}" for _, ziel, q in fehlend])
+    crates = sorted({q.split(":")[1] for _, _, q, _ in behalten if q.startswith("bin:")})
+    zeilen = stueckliste(a.rust, crates)
+    if not zeilen:
+        fehler("paket.stueckliste_form", "the bill of materials is empty")
+    shutil.rmtree(a.stufe, ignore_errors=True)
+    os.makedirs(a.stufe)
+    for art, ziel, q, quelle in behalten:
+        ziel_pfad = os.path.join(a.stufe, *ziel.split("/"))
+        os.makedirs(os.path.dirname(ziel_pfad), exist_ok=True)
+        if q == "erzeugt:sbom":
+            with open(ziel_pfad, "wb") as f:
+                f.write(sbom_schreiben(zeilen, a.version))
+        else:
+            shutil.copyfile(quelle, ziel_pfad)
+            if q.startswith("fremd:") and sha256_datei(ziel_pfad) != q.split(":")[3]:
+                fehler("paket.fremd_sha", "sha256 der Fremddatei weicht von der Zeile ab", [ziel])
+    arten = {ziel: art for art, ziel, _, _ in behalten}
+    baum = baum_dateien(a.stufe)
+    manifest = {
+        "fassung": 1, "paket": "werkbank", "version": a.version, "plattform": WINDOWS,
+        "bau": "test" if a.geruest else "auslieferung", "merkmale": merkmale,
+        "dateien": [{"pfad": rel, "groesse": os.path.getsize(os.path.join(a.stufe, rel)),
+                     "sha256": sha256_datei(os.path.join(a.stufe, rel)), "art": arten[rel]} for rel in baum],
+        "bibliotheken": len(zeilen),
+    }
+    roh = (json.dumps(manifest, indent=1) + "\n").encode()
+    code = ref.manifest_code(roh)
+    if code and not (a.geruest and code == "pflichtdatei_fehlt"):
+        fehler(f"paket.{code}", "Manifest verletzt den Vertrag")
+    with open(os.path.join(a.stufe, "manifest.json"), "wb") as f:
+        f.write(roh)
+    print(json.dumps({"version": a.version, "geruest": a.geruest, "dateien": len(baum), "bibliotheken": len(zeilen),
+                      "fehlend": [{"ziel": ziel, "quelle": q} for _, ziel, q in fehlend], "manifest_code": code or "gueltig"}))
+    return 0
+
+
+def befehl_wxs(a):
+    ref = referenz_laden(a.rust)
+    dateien = stufe_lesen(ref, a.stufe, a.version, a.geruest)
+    try:
+        text = wxs_text(a.version, dateien)
+    except ValueError as e:
+        fehler(f"paket.{e.args[0][0]}", "Quelldatei der MSI nicht erzeugbar", [e.args[0][1]])
+    with open(a.aus, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    print(a.aus)
+    return 0
+
+
+def mergemodul_lesen(rust):
+    """The one line of paket/windows-x64/merge-module.txt as a dict; exit 65 if the list is red (same check as `lieferliste`)."""
+    text = lesen(os.path.join(rust, "paket", WINDOWS, "merge-module.txt"))
+    probleme = merge_modul_pruefen(text)
+    if probleme:
+        fehler(f"paket.{probleme[0][0]}", probleme[0][1], [probleme[0][2]])
+    m = MERGE_MODUL_ZEILE.match([z for z in text.split("\n") if z.strip() and not z.startswith("#")][0])
+    return {"name": m.group(1), "paket": m.group(2), "fassung": m.group(3), "paket_sha256": m.group(4), "pfad": m.group(5),
+            "msm_sha256": m.group(7)}
+
+
+def mergemodul_auspacken(zeile, paket, ziel):
+    """Checks the sha256 of the package (vsix) and of the merge module in it against merge-module.txt and writes the unchanged module
+    to `ziel`. Problems: (code, detail); codes mergemodul_paket_sha, mergemodul_nicht_im_paket, mergemodul_sha."""
+    import zipfile
+    if sha256_datei(paket) != zeile["paket_sha256"]:
+        return [("mergemodul_paket_sha", f"{paket}: {sha256_datei(paket)}")]
+    with zipfile.ZipFile(paket) as z:
+        try:
+            roh = z.read(zeile["pfad"])
+        except KeyError:
+            return [("mergemodul_nicht_im_paket", zeile["pfad"])]
+    if hashlib.sha256(roh).hexdigest() != zeile["msm_sha256"]:
+        return [("mergemodul_sha", f"{zeile['pfad']}: {hashlib.sha256(roh).hexdigest()}")]
+    with open(ziel, "wb") as f:
+        f.write(roh)
+    return []
+
+
+def wix_fassung_gut(ausgabe):
+    """True if the last line of `wix --version` is the pinned version (`5.0.2` or `5.0.2+<commit>`, the commit of the release)."""
+    zeilen = [z.strip() for z in ausgabe.split("\n") if z.strip()]
+    if not zeilen:
+        return False
+    fassung, _, commit = zeilen[-1].partition("+")
+    return fassung == WIX_FASSUNG and (not commit or commit.startswith(WIX_COMMIT))
+
+
+def befehl_msi(a):
+    """Step 7: merge module checked and unpacked, source written, WiX checked, `wix build`. Exit 65 for the tree, the manifest or the
+    list of the merge module, 70 for a wrong sha256 of the merge module or a failed build, 127 for WiX missing, of another version, or a
+    machine that is not Windows (WiX 5 runs only there)."""
+    ref = referenz_laden(a.rust)
+    zeile = mergemodul_lesen(a.rust)
+    os.makedirs(a.arbeit, exist_ok=True)
+    os.makedirs(a.ausgabe, exist_ok=True)
+    msm = os.path.join(a.arbeit, zeile["name"])
+    probleme = mergemodul_auspacken(zeile, a.msm_paket, msm)
+    if probleme:
+        fehler(f"paket.{probleme[0][0]}", "Merge Module weicht von merge-module.txt ab", [probleme[0][1]], 70)
+    dateien = stufe_lesen(ref, a.stufe, a.version, a.geruest)
+    try:
+        text = wxs_text(a.version, dateien)
+    except ValueError as e:
+        fehler(f"paket.{e.args[0][0]}", "Quelldatei der MSI nicht erzeugbar", [e.args[0][1]])
+    wxs = os.path.join(a.arbeit, "wb.wxs")
+    with open(wxs, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    if os.name != "nt":
+        fehler("paket.wix_nur_windows", "WiX 5 laeuft nur unter Windows; Schritt 7 laeuft im Klon der Windows-VM", [wxs], 127)
+    wix = a.wix or shutil.which("wix")
+    if not wix or not os.path.isfile(wix):
+        fehler("paket.wix_fehlt", "wix fehlt", [a.wix or "wix"], 127)
+    r = subprocess.run([wix, "--version"], capture_output=True, text=True, check=False)
+    if r.returncode != 0 or not wix_fassung_gut(r.stdout):
+        fehler("paket.wix_fassung", f"wix hat nicht die Fassung {WIX_FASSUNG}", [(r.stdout + r.stderr).strip()[-200:]], 127)
+    msi = os.path.join(a.ausgabe, msi_dateiname(a.version))
+    befehl = [wix, "build", "-arch", "x64", "-pdbtype", "none", "-intermediatefolder", os.path.join(a.arbeit, "zwischen"),
+              "-d", "Stufe=" + os.path.abspath(a.stufe), "-d", "MergeModul=" + os.path.abspath(msm), "-o", msi, wxs]
+    r = subprocess.run(befehl, capture_output=True, text=True, check=False)
+    if r.returncode != 0 or not os.path.isfile(msi):
+        fehler("paket.wix_build", f"wix build endete mit {r.returncode}", (r.stdout + r.stderr).strip().split("\n")[-20:], 70)
+    shutil.copyfile(os.path.join(a.stufe, "manifest.json"), os.path.join(a.ausgabe, f"wb-{a.version}-windows-x64.manifest.json"))
+    print(msi)
+    return 0
+
+
+def msi_tabellen_lesen(text):
+    """Text of msi-tabellen.ps1 -> ({table: [row dict]}, {missing tables}); ValueError on a broken form. Form: first line
+    `#msi-tabellen 1`, then per table `#tabelle<TAB><name><TAB><column>…` and its rows (TAB between the values) or `#fehlt<TAB><name>`,
+    last line `#ende`."""
+    zeilen = text.split("\n")
+    if zeilen and zeilen[-1] == "":
+        zeilen.pop()
+    if not zeilen or zeilen[0] != "#msi-tabellen 1" or zeilen[-1] != "#ende":
+        raise ValueError("Kopf oder Ende fehlt")
+    tabellen, fehlt, spalten, name = {}, set(), None, None
+    for z in zeilen[1:-1]:
+        teile = z.split("\t")
+        if teile[0] == "#tabelle":
+            if len(teile) < 3 or teile[1] in tabellen or teile[1] in fehlt:
+                raise ValueError("Kopf einer Tabelle: " + z)
+            name, spalten = teile[1], teile[2:]
+            tabellen[name] = []
+        elif teile[0] == "#fehlt":
+            if len(teile) != 2 or teile[1] in tabellen or teile[1] in fehlt:
+                raise ValueError("Zeile #fehlt: " + z)
+            fehlt.add(teile[1])
+            name = spalten = None
+        elif z.startswith("#") or spalten is None or len(teile) != len(spalten):
+            raise ValueError("Zeile: " + z)
+        else:
+            tabellen[name].append(dict(zip(spalten, teile)))
+    return tabellen, fehlt
+
+
+def langer_name(wert):
+    """The long name of a FileName or DefaultDir value (`short|long`, for DefaultDir the target part before `:`)."""
+    return wert.split(":")[0].split("|")[-1]
+
+
+def msi_tabellen_pruefen(text, ziele, version, mergemodul_fassung):
+    """The table gate of the MSI (contract, "Tabellentor"): problems (code, detail) for the text of msi-tabellen.ps1, the targets of the
+    staged tree `ziele` (without manifest.json), the version of the build and the package version of merge-module.txt. Empty: green."""
+    try:
+        tab, fehlt = msi_tabellen_lesen(text)
+    except ValueError as e:
+        return [("msi_form", str(e))]
+    p = [("msi_form", f"Tabelle fehlt: {t}") for t in MSI_PFLICHT_TABELLEN if t not in tab]
+    if p:
+        return p
+    probleme = []
+    # merge module: exactly one signature, the version of the module, the ten amd64 DLLs of the pinned file version
+    sig = tab["ModuleSignature"]
+    m = MSM_SIGNATUR.match(sig[0].get("ModuleID", "")) if len(sig) == 1 else None
+    if not m:
+        probleme.append(("msi_modul", f"ModuleSignature nicht genau Microsoft_VC143_CRT_x64: {[s.get('ModuleID') for s in sig]}"))
+    elif sig[0].get("Version") != MSM_SIGNATUR_FASSUNG or not mergemodul_fassung.startswith(MSM_SIGNATUR_FASSUNG + "."):
+        probleme.append(("msi_modul", f"Fassung {sig[0].get('Version')} statt {MSM_SIGNATUR_FASSUNG} (merge-module.txt: {mergemodul_fassung})"))
+    endung = ("." + m.group(1)).lower() if m else None
+    modul = [f for f in tab["File"] if endung and f["File"].lower().endswith(endung)]
+    eigene = [f for f in tab["File"] if not (endung and f["File"].lower().endswith(endung))]
+    for dll in sorted(CRT_MSM_DLL):
+        treffer = [f for f in modul if f["File"].lower().startswith(dll + "_amd64.")]
+        if len(treffer) != 1 or langer_name(treffer[0]["FileName"]).lower() != dll or treffer[0]["Version"] != CRT_DLL_FASSUNG:
+            probleme.append(("msi_modul_dateien", f"{dll}: {[(f['File'], f['Version']) for f in treffer]}"))
+    for f in modul:
+        if langer_name(f["FileName"]).lower() not in CRT_MSM_DLL or f["Version"] != CRT_DLL_FASSUNG:
+            probleme.append(("msi_modul_dateien", f"{f['File']} {f['FileName']} {f['Version']}"))
+    # paths of the own files below the product folder
+    ordner = {d["Directory"]: d for d in tab["Directory"]}
+
+    def ordnerpfad(did, tiefe=0):
+        if did.split(".")[0] in MSI_STANDARD:
+            return did.split(".")[0]
+        d = ordner.get(did)
+        if d is None or tiefe > 64:
+            return "?" + did
+        name = langer_name(d["DefaultDir"])
+        oben = ordnerpfad(d["Directory_Parent"], tiefe + 1)
+        return oben if name == "." else oben + "/" + name
+
+    komponenten = {k["Component"]: k for k in tab["Component"]}
+    wurzel = f"ProgramFiles64Folder/{INSTALLORDNER}/"
+    gefunden = {}
+    for f in eigene:
+        k = komponenten.get(f["Component_"])
+        pfad = (ordnerpfad(k["Directory_"]) if k else "?") + "/" + langer_name(f["FileName"])
+        if not pfad.startswith(wurzel):
+            probleme.append(("msi_datei_fremd", f"{f['File']}: {pfad}"))
+            continue
+        rel = pfad[len(wurzel):].lower()
+        gefunden.setdefault(rel, []).append(f)
+        if wix_datei(rel):
+            probleme.append(("msi_wix_datei", rel))
+    soll = {z.lower() for z in ziele} | {"manifest.json"}
+    for rel in sorted(soll - set(gefunden)):
+        probleme.append(("msi_datei_fehlt", rel))
+    for rel in sorted(set(gefunden) - soll):
+        probleme.append(("msi_datei_fremd", rel))
+    for rel in sorted(r for r, fs in gefunden.items() if len(fs) > 1):
+        probleme.append(("msi_datei_doppelt", rel))
+    sequenzen = [int(f["Sequence"]) for f in tab["File"] if f["Sequence"].lstrip("-").isdigit()]
+    man = gefunden.get("manifest.json", [])
+    if len(man) == 1 and (not man[0]["Sequence"].isdigit() or sequenzen.count(int(man[0]["Sequence"])) != 1
+                          or int(man[0]["Sequence"]) != max(sequenzen)):
+        probleme.append(("msi_manifest_nicht_letzt", f"Sequence {man[0]['Sequence']} von {max(sequenzen)}"))
+    # Z12: no row in Binary (no library of WiX or of an extension; the own custom actions come with B3/B4)
+    for b in tab.get("Binary", []):
+        probleme.append(("msi_wix_binary", b.get("Name", "")))
+    # the two folders below %ProgramData% with their protected lists, without a file
+    for pfad, sddl in ((f"CommonAppDataFolder/{INSTALLORDNER}", EBENE_SDDL), (f"CommonAppDataFolder/{INSTALLORDNER}/lauf", LAUF_SDDL)):
+        ids = [d for d in ordner if ordnerpfad(d) == pfad]
+        cf = [c for c in tab["CreateFolder"] if c["Directory_"] in ids]
+        sperren = [s for s in tab["MsiLockPermissionsEx"] if s["LockObject"] in ids and s["Table"] == "CreateFolder"]
+        if len(ids) != 1 or len(cf) != 1:
+            probleme.append(("msi_lauf", f"{pfad}: Ordner {len(ids)}, CreateFolder {len(cf)}"))
+        elif [s["SDDL"] for s in sperren] != [sddl]:
+            probleme.append(("msi_lauf", f"{pfad}: SDDL {[s['SDDL'] for s in sperren]}"))
+    for f in eigene:
+        k = komponenten.get(f["Component_"])
+        if k and ordnerpfad(k["Directory_"]).startswith("CommonAppDataFolder/"):
+            probleme.append(("msi_lauf", f"Datei unter ProgramData: {f['File']}"))
+    eig = {e["Property"]: e["Value"] for e in tab["Property"]}
+    if eig.get("ProductVersion") not in (version, version + ".0"):
+        probleme.append(("msi_version", f"ProductVersion {eig.get('ProductVersion')} statt {version}"))
+    if eig.get("UpgradeCode") != msi_guid("upgrade", "windows-x64"):
+        probleme.append(("msi_version", f"UpgradeCode {eig.get('UpgradeCode')}"))
+    return probleme
+
+
+def befehl_msi_tor(a):
+    ref = referenz_laden(a.rust)
+    dateien = stufe_lesen(ref, a.stufe, a.version, a.geruest)
+    zeile = mergemodul_lesen(a.rust)
+    with open(a.tabellen, encoding="utf-8") as f:
+        text = f.read()
+    probleme = msi_tabellen_pruefen(text, [z for z, _ in dateien], a.version, zeile["fassung"])
+    if probleme:
+        sys.stderr.write(f"paket.{probleme[0][0]}: Tabellen der MSI verletzen den Vertrag\n")
+        for code, detail in probleme[:40]:
+            sys.stderr.write(f"  {code}: {detail}\n")
+        return 65
+    print("msi-tor: gruen")
+    return 0
+
+
 def befehl_fremd(a):
     probleme = fremd_pruefen(a.rust, a.plattform)
     if probleme:
@@ -1147,7 +1636,39 @@ def main():
     st.add_argument("--version", required=True)
     st.add_argument("--geruest", action="store_true")
     st.add_argument("--merkmal", action="append", default=[])
+    sw = s.add_parser("stufen-windows")
+    sw.add_argument("--rust", required=True)
+    sw.add_argument("--bindir", required=True)
+    sw.add_argument("--fremd", default=None)
+    sw.add_argument("--stufe", required=True)
+    sw.add_argument("--version", required=True)
+    sw.add_argument("--geruest", action="store_true")
+    wx = s.add_parser("wxs")
+    wx.add_argument("--rust", required=True)
+    wx.add_argument("--stufe", required=True)
+    wx.add_argument("--version", required=True)
+    wx.add_argument("--aus", required=True)
+    wx.add_argument("--geruest", action="store_true")
+    ms = s.add_parser("msi")
+    ms.add_argument("--rust", required=True)
+    ms.add_argument("--stufe", required=True)
+    ms.add_argument("--version", required=True)
+    ms.add_argument("--msm-paket", dest="msm_paket", required=True)
+    ms.add_argument("--ausgabe", required=True)
+    ms.add_argument("--arbeit", required=True)
+    ms.add_argument("--wix", default=None)
+    ms.add_argument("--geruest", action="store_true")
+    mt = s.add_parser("msi-tor")
+    mt.add_argument("--rust", required=True)
+    mt.add_argument("--stufe", required=True)
+    mt.add_argument("--version", required=True)
+    mt.add_argument("--tabellen", required=True)
+    mt.add_argument("--geruest", action="store_true")
     a = p.parse_args()
+    if a.cmd in ("stufen-windows", "wxs", "msi", "msi-tor"):
+        if not VERSION_MSI.match(a.version):
+            fehler("paket.version_form", "Version hat falsche Form", [a.version], 64)
+        return {"stufen-windows": befehl_stufen_windows, "wxs": befehl_wxs, "msi": befehl_msi, "msi-tor": befehl_msi_tor}[a.cmd](a)
     if a.cmd == "version":
         print(deb_version(a.version, a.geruest))
         return 0

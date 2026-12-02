@@ -2088,6 +2088,97 @@ und der UCRT (`libucrt.lib` des SDK) in jedem ausgelieferten Programm. […] Fü
 er. Die Zeilen fehlen darum noch, und vor der ersten Auslieferung muss der Text der Lizenz der Build Tools von Visual Studio 2022 vorliegen
 (OPEN 39 c).“
 
+### MSI-Bau mit WiX 5.0.2 (Teil B1b)
+
+Herkunft: Entscheid des Orchestrators, 01.12.2026 (Teil B, Punkt 5: B1 im Wegwerf-Klon der Windows-VM, ohne Netz, zuerst unsigniert; die
+Lizenz von WiX in der Bauwerkzeugliste messen). Dieser Abschnitt legt die Schritte 4 bis 7 des Windows-Pakets fest, ohne Dienste und ohne
+Custom Actions (Teile B3 und B4). Gebaut ist mit ihm noch keine MSI: Der Lauf in der VM folgt; bis dahin ist jede Angabe zur fertigen MSI
+hergeleitet. **Bis zur Rechtlichen Prüfung (6) geht keine MSI an Dritte**, auch keine unsignierte.
+
+**WiX 5.0.2, gemessen am 01.12.2026** (selbst geladen, ohne Konto; Datum laut `date -u` 2026-12-01T19:30:30Z):
+
+| Datei | Quelle | sha256 | Befund |
+|---|---|---|---|
+| `wix-cli-x64.msi` (12967936 Byte) | Release `v5.0.2` von `wixtoolset/wix` (`https://github.com/wixtoolset/wix/releases/download/v5.0.2/wix-cli-x64.msi`, veröffentlicht 2024-10-05) | `097383b2773bdd3d76a6a2cd3f4de6357bae59172e1b6fa5ad87ce062074e8d0` | gleich der Summe in `wix-cli-x64.metadata.json` desselben Release (`"license": "MS-RL"`, `"version": "5.0.2.0"`); GitHub nennt für die Dateien des Release keine Summe |
+| `wix-cli-x64.metadata.json` | dasselbe Release | `8881a91a491dc62e578058309f5d0ab18c70eb4f1640a707bc3803ea37c73cef` | die veröffentlichte Summe des MSI |
+| `wix.5.0.2.nupkg` (4587200 Byte) | `https://api.nuget.org/v3-flatcontainer/wix/5.0.2/wix.5.0.2.nupkg` | `f30ef0c74e2a986126539c5780be93ac24e8136eaf723b1937b26272703ae173` | sha512 gleich dem Katalog von nuget.org (`packageHash`), Lizenzausdruck `MS-RL`, Paketart `DotnetTool`, Commit `aa65968c419420d32e3e1b647aea0082f5ca5b78` |
+| `LICENSE.TXT` des Tags | `https://raw.githubusercontent.com/wixtoolset/wix/v5.0.2/LICENSE.TXT` | `dfdf2048787635215a6baf3b9d461dee89a2904d246787258a44f072a98d4786` | „This software is released under the Microsoft Reciprocal License (MS-RL)“; `OSMFEULA.txt` gibt es am Tag nicht (HTTP 404) |
+
+**Was WiX zum Laufen braucht.** Das MSI der Kommandozeile installiert `wix.exe` als Programm für das .NET Framework: In seinen Tabellen
+stehen die Bibliotheken der Form für .NET Framework (`System.ValueTuple.dll`, `System.Memory.dll`, `System.Numerics.Vectors.dll`), keine
+Laufzeit von .NET (kein `coreclr`, keine Bedingung auf eine .NET-Laufzeit; gemessen in der Stringtabelle des MSI). Daraus hergeleitet: Im
+Klon genügt das .NET Framework 4.8 von Windows 11; ein .NET SDK und ein Netz sind nicht nötig. Das NuGet-Paket ist dagegen ein dotnet-Tool
+(`tools/net6.0/any/`, `rollForward` `Major`, Laufzeit `Microsoft.NETCore.App` ab 6.0.0) und bräuchte im Klon eine .NET-Laufzeit; es ist nur
+der Ausweichweg. Der Bau nimmt das MSI; seine Summe steht in der Bauwerkzeugliste. `wix --version` gibt `5.0.2+aa65968c` aus (gemessen am
+NuGet-Paket unter Linux mit `dotnet`, das dort nur Hilfe und Fassung zeigt). Gebraucht wird **keine Erweiterung**: Ordnerrechte setzt das
+Element `PermissionEx` des Kerns (Tabelle `MsiLockPermissionsEx`), und das Merge Module bindet der Kern ein.
+
+**Die Befehle** (`rust/paket/bau.py`; Codes mit dem Präfix `paket.`, ein Fehler schreibt die Zeile `<code>: <grund>` und bis zu 20
+eingerückte Zeilen auf stderr):
+
+| Befehl | Schritt | Wirkung | Exit |
+|---|---|---|---|
+| `stufen-windows --rust R --bindir B --stufe S --version V [--fremd F] [--geruest]` | 4 bis 6 | prüft erst die Lieferliste (wie `lieferliste`), stuft genau die Dateien der Positivliste an ihre Ziele (`bin:` aus `B/<programm>.exe`, `datei:` aus dem Arbeitsbaum, `erzeugt:sbom` aus den SBOMs von `./gates.sh licenses`, `fremd:` aus `F/<ziel>` mit der sha256 der Zeile) und schreibt `manifest.json` in den Produktordner. Mit `--geruest` fehlen Quellen ohne Fehler, die Zeilen `fremd:` bleiben weg, und `bau` ist `test` | 0; 65; 70 ohne SBOM |
+| `wxs --rust R --stufe S --version V --aus DATEI [--geruest]` | 7 (Teil) | schreibt die Quelldatei aus dem gestuften Baum und seinem Manifest | 0; 65; 64 |
+| `msi --rust R --stufe S --version V --msm-paket VSIX --ausgabe A --arbeit W [--wix EXE] [--geruest]` | 7 | in dieser Reihenfolge: die Zeile von `merge-module.txt` (65 wie `lieferliste`), die sha256 des Pakets und des Merge Modules darin (70, `mergemodul_paket_sha`, `mergemodul_nicht_im_paket`, `mergemodul_sha`; erst danach entpackt er das Modul unverändert nach `W`), Baum und Manifest (65), die Quelldatei `W/wb.wxs`; außerhalb von Windows endet er hier mit 127 und `wix_nur_windows`; dann `wix --version` (127, `wix_fehlt` oder `wix_fassung`: die letzte Zeile ist `5.0.2` oder `5.0.2+aa65968c…`), dann `wix build -arch x64 -pdbtype none -intermediatefolder W/zwischen -d Stufe=S -d MergeModul=W/Microsoft_VC143_CRT_x64.msm -o A/wb-<version>-windows-x64-unsigniert.msi W/wb.wxs` (70, `wix_build`) und die Kopie `A/wb-<version>-windows-x64.manifest.json`. Bei Erfolg steht der Pfad der MSI auf stdout | 0; 65; 70; 127 |
+| `msi-tor --rust R --stufe S --version V --tabellen DATEI [--geruest]` | nach 7 | das Tabellentor (unten) | 0; 65 |
+
+Signiert ist die MSI aus Schritt 7 nie; Schritt 8 (Signatur) bleibt OPEN 2. Der Name `wb-<version>-windows-x64.msi` aus „Paketbau
+(Windows)“ entsteht erst mit Schritt 8; bis dahin heißt die Datei immer `wb-<version>-windows-x64-unsigniert.msi`.
+
+**Die Quelldatei `.wxs`.** Sie entsteht nur aus dem gestuften Baum und seinem Manifest; eine Datei außerhalb des Manifests, eine fehlende
+oder eine mit anderer sha256 ergibt `wxs_baum`, eine andere Plattform oder Version `wxs_manifest`. Regeln:
+
+- jede Datei des Manifests genau einmal, je in einer eigenen Komponente, unter `ProgramFiles64Folder\agent-workbench\` an ihrem Ziel;
+  Quelle `$(var.Stufe)\<ziel>`. Ein Ziel zweimal (ohne Rücksicht auf die Schreibung) oder `manifest.json` in der Liste ergibt
+  `wxs_doppelt`, ein Ziel außerhalb der Pfadregeln `wxs_pfad`.
+- keine Datei aus WiX (Z12): ein Ordner `wix` auf dem Weg, die Programme `wix.exe`, `wixnative.exe`, `burn.exe`, `heat.exe` und die
+  Bootstrapper von WiX, `mergemod.dll`, `wixtoolset.*` und jede Datei mit `.wixext.dll`, `.wixlib`, `.wixpdb` oder `.cub` ergibt
+  `wxs_wix_datei`. Kein Element `Binary`, `CustomAction` oder `ServiceInstall` (B3, B4).
+- `manifest.json` ist die letzte Datei: Sie liegt allein auf dem Medium 2, so folgt ihre Sequenz jeder Datei des Mediums 1, auch denen
+  des Merge Modules.
+- das Merge Module: genau ein `<Merge Id="VCRedist" SourceFile="$(var.MergeModul)" DiskId="1" Language="0"/>` im Produktordner und genau
+  ein `<MergeRef Id="VCRedist"/>` im einen Feature `Programme`, das auch jede Komponente nennt.
+- unter `CommonAppDataFolder` die Ebene `agent-workbench\` und darin `lauf\`, beide leer, je mit `CreateFolder` und `PermissionEx`
+  (OPEN 40). Die Listen sind ein Vorschlag, bis der Betreiber sie bestätigt: Ebene
+  `O:BAG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)` (SYSTEM und Administratoren voll, Nutzer lesen und ausführen,
+  vererbt); `lauf\` `O:BAG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x100020;;;BU)` (Nutzer nur durchqueren, nicht vererbt, damit keine
+  Person die Ordner der anderen auflistet; den Ordner einer Person legt der Befehl der Administratoren mit eigener Liste an).
+- **GUIDs aus dem Pfad:** jede GUID ist `uuid5(NAMESPACE_URL, "urn:agent-workbench:msi:<art>:<schlüssel>")`, großgeschrieben in
+  geschweiften Klammern. Komponente: `<art>` `komponente`, Schlüssel das Ziel in Kleinschrift (die beiden Ordner unter `%ProgramData%`:
+  `programdata:ebene`, `programdata:lauf`); `UpgradeCode`: `upgrade`, `windows-x64` (fest für immer); `ProductCode`: `produkt`, die
+  Version. Dieselbe Datei am selben Ziel behält so in jedem Bau ihre Komponenten-GUID. Die Kennungen der Tabellen sind ein Buchstabe der
+  Art, `_` und die ersten 24 Hexziffern derselben GUID.
+
+**Das Tabellentor.** `rust/paket/windows-x64/msi-tabellen.ps1` liest die fertige MSI im Klon über `WindowsInstaller.Installer` und schreibt
+die Tabellen `File`, `Component`, `Directory`, `ModuleSignature`, `Binary`, `CustomAction`, `CreateFolder`, `MsiLockPermissionsEx`,
+`Property`, `Media` und `ServiceInstall` als Text: erste Zeile `#msi-tabellen 1`, je Tabelle `#tabelle<TAB><name><TAB><spalten…>` mit
+einer Zeile je Datensatz oder `#fehlt<TAB><name>`, letzte Zeile `#ende`; UTF-8 ohne BOM, LF; Exit 3 bei einem Wert mit TAB, CR oder LF,
+5 bei einer unlesbaren MSI. `bau.py msi-tor` prüft diesen Text gegen den gestuften Baum; jeder Befund ist rot:
+
+| Code | Verletzung |
+|---|---|
+| `msi_form` | Kopf, Ende oder Spaltenzahl falsch, oder eine der Tabellen `File`, `Component`, `Directory`, `ModuleSignature`, `Property`, `CreateFolder`, `MsiLockPermissionsEx` fehlt |
+| `msi_modul` | `ModuleSignature` hat nicht genau eine Zeile `Microsoft_VC143_CRT_x64.<GUID>` (Schreibung egal) mit der Fassung `14.44`, oder die Paketfassung in `merge-module.txt` beginnt nicht mit `14.44.` |
+| `msi_modul_dateien` | eine der zehn DLLs des Merge Modules (`CRT_MSM_DLL`) fehlt als amd64-Zeile des Moduls oder hat nicht die Fassung `14.44.35211.0`, oder eine Zeile des Moduls ist keine dieser DLLs |
+| `msi_datei_fehlt`, `msi_datei_fremd`, `msi_datei_doppelt` | die eigenen Dateien unter `ProgramFiles64Folder\agent-workbench\` sind nicht genau die des Manifests und `manifest.json`, je einmal |
+| `msi_manifest_nicht_letzt` | `manifest.json` hat nicht die größte Sequenz |
+| `msi_wix_binary`, `msi_wix_datei` | eine Zeile in `Binary` (Z12; die eigenen Custom Actions kommen mit B3/B4 und mit ihnen eine Liste erlaubter Namen) oder eine Datei aus WiX im Produktordner |
+| `msi_lauf` | die Ebene oder `lauf\` fehlt, hat nicht genau ein `CreateFolder` und genau die Liste oben, oder eine Datei liegt unter `%ProgramData%` |
+| `msi_version` | `ProductVersion` ist nicht die Version des Baus (oder sie mit `.0`), oder `UpgradeCode` ist nicht der feste |
+
+Gemessen am Merge Module selbst (seine Tabellen ohne Windows gelesen, 01.12.2026): `ModuleSignature` `Microsoft_VC143_CRT_X64.DFEFC2FE_EEE6_424C_841B_D4E66F0C84A3`,
+Fassung `14.44`; `File` mit zehn amd64- und zehn arm64-Zeilen, jede mit `14.44.35211.0`; die arm64-Komponenten tragen die Bedingung des
+Moduls und werden auf x64 nicht installiert. Fälle und Gegenproben: `rust/paket/test_bau.py`, Klasse `MsiBau` (Tabellen nach der Form,
+die WiX aus der Quelldatei schreibt, mit den gemessenen Zeilen des Moduls). Ob WiX die Tabellen so schreibt, misst erst der Lauf in der VM.
+
+**Offen für B3 und B4 (Dienste und Custom Actions):** `ServiceInstall` und `ServiceControl` für `wb-halter` und `wb-plattform` unter
+ihren virtuellen Konten (Kern von WiX, ohne Erweiterung); die Custom Action `wb-plattform.exe --einrichten` als SYSTEM (eine eigene
+EXE aus dem Produktordner, Typ 18 mit `Impersonate="no"`, damit keine Bibliothek in `Binary` liegt); die Schlüssel `LocalDumps` aus
+`localdumps.txt` (`RegistryValue`); der Vorstart (A126) und `wb pruefen` als letzte Handlung; die SDDL von `admin\` und `halter\`; das
+Verhalten von `msiexec /x` und `PURGE=1` (Entscheid des Orchestrators, 01.12.2026, Punkt 5); die Liste erlaubter Namen in `Binary`, falls
+eine Custom Action doch eine Bibliothek braucht (Z12).
+
 ### Gelieferte Laufzeit Bun für pi (Windows, Nachtrag 01.12.2026)
 
 Herkunft: Entscheid des Orchestrators, 30.11.2026 (Vertrag `windows-einschluss`, Abschnitt „OPEN“, Punkt 9: pi läuft im
@@ -2410,7 +2501,7 @@ Gemessen am 20.11.2026 (Quellen: `https://api.nuget.org/v3-flatcontainer/wix/5.0
 
 | Name | Fassung | Lizenz | Prüfsumme (sha256) | wird nicht ausgeliefert |
 |---|---|---|---|---|
-| `wix` | `5.0.2` | `MS-RL` | `f30ef0c74e2a986126539c5780be93ac24e8136eaf723b1937b26272703ae173` | `nein` |
+| `wix` | `5.0.2` | `MS-RL` | `097383b2773bdd3d76a6a2cd3f4de6357bae59172e1b6fa5ad87ce062074e8d0` (`wix-cli-x64.msi`, gemessen am 01.12.2026, Abschnitt „MSI-Bau mit WiX 5.0.2 (Teil B1b)“; alt: `f30ef0c74e2a986126539c5780be93ac24e8136eaf723b1937b26272703ae173`, das NuGet-Paket `wix` 5.0.2, am 01.12.2026 mit derselben Summe nachgemessen) | `nein` |
 | `dpkg-dev` | `1.23.7ubuntu1` | `GPL-2.0-or-later` | `507b526fd78f9dff89696bbc3085af3117059f37fd281542778ac8b97be44690` | `nein` |
 | `build-essential` | `12.12ubuntu2` | `GPL-2.0-or-later` | `e4896a79cf1d2b62c6d5be654e34a84678cc8cad344c6468419d53b614e1af2b` | `nein` |
 
@@ -2963,9 +3054,17 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     Halter und `modellweg`. […] Empfehlung: so bestätigen; sonst startet keiner der beiden Dienste aus der MSI.“ (c) **Teilweise
     geschlossen (Teil A2 Punkt 4):** Die Lizenzen von `cargo-xwin`, `xwin`, SDK und clang sind von den Veröffentlichungen geladen
     (Abschnitt „Lizenzen der Werkzeuge des Kreuzbaus“). Die Lizenz der C-Laufzeit ist mit den Belegen des Orchestrators vom 01.12.2026
-    gemessen: `msvc-crt` trägt `LicenseRef-vs2022-community`; die Laufzeit kommt als Merge Module in die MSI (Option B). Offen bleiben:
-    der Bezug (Adresse, Datum) der beiden `.docx` der Belege, und die Lizenztexte selbst unter `lizenzen/microsoft/` als Zeilen `fremd:`,
-    die einen Eintrag des Merge Modules im Verzeichnis der Fremdlizenzen brauchen (heute liegt dort nur der eigene Hinweis). alt: „Offen
+    gemessen: `msvc-crt` trägt `LicenseRef-vs2022-community`; die Laufzeit kommt als Merge Module in die MSI (Option B). Bezug der
+    beiden `.docx` (Entscheid des Orchestrators, 01.12.2026): `vs2022-buildtools-license_EN.docx` (sha256
+    `2f66b86a00e8d9833789897ce23d05a4a2dbea370cf39c8c1098dbc17d0e7bdc`) über `https://go.microsoft.com/fwlink/?LinkId=2179911`, das auf
+    `https://visualstudio.microsoft.com/license-terms/vs2022-ga-diagnosticbuildtools/` führt; die dort eingebettete Datei ist
+    `https://visualstudio.microsoft.com/wp-content/uploads/2024/03/Visual-Studio-2022-Diagnostic-Build-Tools-Agent-License_Update-March-2024_EN.docx`
+    (EULAID `VS_2022_Tools_2024Mar_ENU.1033`). `vs2022-community-license_DEDE.docx` (sha256
+    `47fa16291306a9f522bb1d999d4a72aead1ea3ef2223b7130cb6638c27ee5183`) über `https://go.microsoft.com/fwlink/?LinkId=2179811`, das auf
+    `https://visualstudio.microsoft.com/license-terms/vs2022-ga-community/` führt; als `.docx` ließ sich dort nur die deutsche Fassung laden,
+    die Adresse der Datei ist nicht festgehalten. Das Datum des Ladens ist der 01.12.2026 (Belege des Orchestrators). alt: „Offen bleiben:
+    der Bezug (Adresse, Datum) der beiden `.docx` der Belege, und …“. Offen bleiben die Lizenztexte selbst unter `lizenzen/microsoft/` als
+    Zeilen `fremd:`, die einen Eintrag des Merge Modules im Verzeichnis der Fremdlizenzen brauchen (heute liegt dort nur der eigene Hinweis). alt: „Offen
     bleibt der Text der Lizenz der Build Tools von Visual Studio 2022 für die C-Laufzeit: Er ließ sich nicht laden, `msvc-crt` trägt weiter
     `LicenseRef-nicht-gemessen`.“ alt: „Die Lizenzen von `cargo-xwin`, `xwin`, C-Laufzeit, SDK und clang sind nicht gemessen.“
     (d) **Gegenstandslos (Option B):** Ohne `+crt-static` meldet der Linker kein LNK4099; `rust/.cargo/config.toml` setzt weder
@@ -2976,7 +3075,11 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     außerhalb dieses Vertrags, die den alten Namen noch tragen: Vertrag `start` (`%ProgramFiles%\Werkbank\lib`) und der Code des
     Fensters, das seine Lage unter `%APPDATA%\Werkbank\fenster.json` merkt (Crate `fenster`, Modul `merken`). alt: „Empfehlung: die
     Firmenvorgabe ebenfalls nach `%ProgramData%\agent-workbench\admin\` ziehen […]. Der Produktordner `%ProgramFiles%\Werkbank\` bleibt
-    (Vertrag `start` nennt ihn).“ (f) **Merge Module im MSI-Bau (Option B), offen bis zum MSI-Bau.** Der MSI-Bau (WiX 5.0.2 im Klon
+    (Vertrag `start` nennt ihn).“ (f) **Merge Module im MSI-Bau (Option B): Quelldatei, Prüfung beider sha256 und Tabellentor festgelegt (Abschnitt „MSI-Bau mit WiX
+    5.0.2 (Teil B1b)“, Entscheid des Orchestrators, 01.12.2026); offen bleibt der Lauf in der VM (Bau, Tabellen, AT-15 (a) und (b)).**
+    Der Bau lädt das Modul nicht selbst: `bau.py msi` nimmt das geladene Paket (`--msm-paket`), prüft beide sha256 und entpackt das Modul
+    in den Arbeitsordner; das Laden bleibt, wie unten empfohlen, beim Einrichtungsschritt des Werkzeugordners. alt
+    (Überschrift): „Merge Module im MSI-Bau (Option B), offen bis zum MSI-Bau.“ Der MSI-Bau (WiX 5.0.2 im Klon
     der Windows-VM) braucht: das Laden des Pakets aus `merge-module.txt` mit Prüfung beider sha256 in den Werkzeugordner des Bauhosts
     (nie ins Repository); in der Quelldatei `.wxs` ein Element `Merge` für `Microsoft_VC143_CRT_x64.msm` mit `MergeRef` im Feature der
     Programme (WiX 5: `<Merge Id="VCRedist" SourceFile="…" DiskId="1" Language="0"/>`; hergeleitet aus der Form von WiX, nicht gebaut); ein

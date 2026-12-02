@@ -1,0 +1,8 @@
+{
+ "beschreibung": "der Agent von s-1 trägt nach lauf_start ein Token mit anderer AppContainer-SID",
+ "form": "steuer",
+ "text": "{\"op\": \"peer\", \"pid\": 4242}\n",
+ "lage": {
+  "peer": "Agent 4242 von s-1, Token mit fremder AppContainer-SID"
+ }
+}

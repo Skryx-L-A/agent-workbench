@@ -1,0 +1,12 @@
+{
+ "beschreibung": "pid im Job zweier offener Läufe (darf nicht sein)",
+ "form": "steuer",
+ "text": "{\"op\": \"peer\", \"pid\": 4300}\n",
+ "lage": {
+  "laeufe": [
+   "s-1",
+   "s-2"
+  ],
+  "peer": "4300 im Job von s-1 und im Job von s-2"
+ }
+}

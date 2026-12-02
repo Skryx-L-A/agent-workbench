@@ -26,6 +26,8 @@ const ANDERES: &str = "S-1-15-2-9-9-9-9-9-9-9";
 /// The SID of the capability `werkbankEinschluss` in the dummy, and another capability.
 const FAEHIG: &str = "S-1-15-3-1024-1-2-3-4-5-6-7-8";
 const FREMD_FAEHIG: &str = "S-1-15-3-1024-9-9-9-9-9-9-9-9";
+/// The SID of the capability of a run in the dummy (every run the same, see [`Probe::lauf_streng`]).
+const LAUF_FAEHIG: &str = "S-1-15-3-1024-5-5-5-5-5-5-5-5";
 const O: &str = "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f";
 
 /// "Lauf starten", the caller (starter of the form `geerbt`), the agent and the forwarders.
@@ -47,6 +49,20 @@ struct Bild {
     /// Whether the process still runs.
     lebt: bool,
     faehigkeiten: Vec<String>,
+    /// The token from the second read on (`AppContainer` SID, user, readable): a token that changes after `lauf_start`.
+    spaeter: Option<(Option<&'static str>, &'static str, bool)>,
+}
+
+/// `PEB.Ldr` in the dummy.
+#[derive(Default, Clone, Copy)]
+enum Lader {
+    /// NULL: the loader never ran.
+    #[default]
+    Leer,
+    /// Not NULL: the loader ran.
+    Gelaufen,
+    /// Not readable (the access list of the agent gives the service no `PROCESS_VM_READ`).
+    Unlesbar,
 }
 
 /// The dummy of the system part.
@@ -57,7 +73,13 @@ struct Probe {
     hoerer: BTreeMap<u16, Hoerer>,
     aktive: Mutex<Option<u32>>,
     rechte: Mutex<Vec<(u32, u32)>>,
-    jobs: Mutex<Vec<(u64, u32, u32)>>,
+    jobs: Mutex<Vec<(u64, u32)>>,
+    /// The watches of the callers: run, job and caller.
+    wachen: Mutex<Vec<(u64, u64, u32)>>,
+    /// The watch of a caller cannot start.
+    wache_scheitert: bool,
+    /// Every name of a run has its own capability SID (`cap:<name>`); otherwise all runs share [`LAUF_FAEHIG`].
+    lauf_streng: bool,
     /// Processes that each new job holds besides the agent (children of the agent).
     im_job: Vec<u32>,
     beendet: Mutex<Vec<u64>>,
@@ -72,6 +94,14 @@ struct Probe {
     tcp_lesen: Mutex<usize>,
     /// How long a read of the process list takes (a slow call of the system, risk R-P1).
     langsam: Mutex<Duration>,
+    /// Reads of the token per process.
+    token_lesen: Mutex<BTreeMap<u32, usize>>,
+    /// A process that takes the place of another pid from now on (a pid given anew).
+    token_tausch: Mutex<Option<(u32, Bild)>>,
+    /// What `PEB.Ldr` of a process says.
+    lader: Lader,
+    /// Reads of `PEB.Ldr`.
+    lader_lesen: Mutex<usize>,
 }
 
 /// A job of the dummy: its key and the agent in it.
@@ -111,6 +141,18 @@ impl System for Probe {
 
     fn oeffnen(&self, pid: u32, rechte: u32) -> Option<(u32, Prozessdaten)> {
         self.rechte.lock().expect("rechte").extend([(pid, rechte)]);
+        if let Some((p, b)) = self.token_tausch.lock().expect("token_tausch").as_ref()
+            && *p == pid
+        {
+            return Some((
+                pid,
+                Prozessdaten {
+                    start: b.start,
+                    im_job: b.im_job,
+                    lebt: b.lebt,
+                },
+            ));
+        }
         self.token.get(&pid).map(|t| {
             (
                 pid,
@@ -123,19 +165,50 @@ impl System for Probe {
         })
     }
 
-    fn token(&self, griff: &u32) -> Option<Token> {
-        self.token
-            .get(griff)
-            .filter(|t| t.token_offen)
-            .map(|t| Token {
-                nutzer: t.nutzer.clone(),
-                appcontainer: t.appcontainer.clone(),
-                faehigkeiten: t.faehigkeiten.clone(),
-            })
+    fn lader_leer(&self, pid: u32, start: u64) -> Option<bool> {
+        *self.lader_lesen.lock().expect("lader_lesen") += 1;
+        let b = self.token.get(&pid)?;
+        match self.lader {
+            Lader::Unlesbar => None,
+            l => (b.start == start).then_some(matches!(l, Lader::Leer)),
+        }
     }
 
-    fn faehigkeit_sid(&self) -> Option<String> {
-        Some(FAEHIG.to_owned())
+    fn token(&self, griff: &u32) -> Option<Token> {
+        if let Some((p, b)) = self.token_tausch.lock().expect("token_tausch").as_ref()
+            && p == griff
+        {
+            return b.token_offen.then(|| Token {
+                nutzer: b.nutzer.clone(),
+                appcontainer: b.appcontainer.clone(),
+                faehigkeiten: b.faehigkeiten.clone(),
+            });
+        }
+        let mut lesen = self.token_lesen.lock().expect("token_lesen");
+        let n = lesen.entry(*griff).or_insert(0);
+        *n += 1;
+        let t = self.token.get(griff)?;
+        let (appcontainer, nutzer, offen) = match t.spaeter {
+            Some((a, n2, o)) if *n > 1 => (a.map(str::to_owned), n2.to_owned(), o),
+            _ => (t.appcontainer.clone(), t.nutzer.clone(), t.token_offen),
+        };
+        offen.then(|| Token {
+            nutzer,
+            appcontainer,
+            faehigkeiten: t.faehigkeiten.clone(),
+        })
+    }
+
+    fn faehigkeit_sid(&self, name: &str) -> Option<String> {
+        if name == plattform::kern::FAEHIGKEIT {
+            return Some(FAEHIG.to_owned());
+        }
+        // strict: one SID per name of a run; otherwise every run has the same one
+        Some(if self.lauf_streng {
+            format!("cap:{name}")
+        } else {
+            LAUF_FAEHIG.to_owned()
+        })
     }
 
     fn hoerer(&self, port: u16) -> Option<Hoerer> {
@@ -159,14 +232,20 @@ impl System for Probe {
         Some(job.pids.contains(griff))
     }
 
-    fn job(&self, agent: u32, aufrufer: u32, id: u64) -> Option<Job> {
-        self.jobs
-            .lock()
-            .expect("jobs")
-            .extend([(id, agent, aufrufer)]);
+    fn job(&self, agent: u32, id: u64) -> Option<Job> {
+        self.jobs.lock().expect("jobs").extend([(id, agent)]);
         let mut pids = vec![agent];
         pids.extend(&self.im_job);
         Some(Job { id, pids })
+    }
+
+    fn wachen(&self, job: &Job, aufrufer: u32, id: u64) -> bool {
+        // the entry of the run stands before its watch starts (finding W-1)
+        self.wachen
+            .lock()
+            .expect("wachen")
+            .extend([(id, job.id, aufrufer)]);
+        !self.wache_scheitert
     }
 
     fn aktive(&self, _job: &Job) -> Option<u32> {
@@ -178,7 +257,13 @@ impl System for Probe {
     }
 
     fn schlafen(&self, dauer: Duration) -> bool {
-        *self.schlaf.lock().expect("schlaf") += dauer;
+        let mut schlaf = self.schlaf.lock().expect("schlaf");
+        // the dummy stops after 3 s of waiting in all: a wait without end (a mutant of a loop) ends, and its case fails on time
+        if *schlaf >= SCHLAF_MAX {
+            return false;
+        }
+        *schlaf += dauer;
+        drop(schlaf);
         std::thread::sleep(dauer);
         true
     }
@@ -202,7 +287,8 @@ fn token(nutzer: &str, appcontainer: Option<&str>, start: u64, im_job: bool) -> 
         im_job,
         token_offen: true,
         lebt: true,
-        faehigkeiten: vec![FAEHIG.to_owned()],
+        faehigkeiten: vec![FAEHIG.to_owned(), LAUF_FAEHIG.to_owned()],
+        spaeter: None,
     }
 }
 
@@ -252,6 +338,9 @@ fn welt() -> Probe {
 }
 
 type K = Kern<Probe>;
+
+/// The most time the dummy sleeps in all before it reports the stop of the service.
+const SCHLAF_MAX: Duration = Duration::from_secs(3);
 
 fn kern(p: Probe) -> K {
     Kern::neu(p, true)
@@ -437,6 +526,23 @@ fn lage(name: &str) -> Option<(Probe, Vorher, &'static str)> {
         ),
         "steuer-prozess-laeuft" => (mit_liste(w, AGENT, |e| e.angehalten = false), projekt, ICH),
         "steuer-stufe-12-vor-13" => (mit_liste(w, AGENT, |e| e.angehalten = false), projekt, ICH),
+        // decision of the orchestrator, 01.12.2026: the loader of the agent ran, or `PEB.Ldr` cannot be read
+        "steuer-prozess-lader-gelaufen" => (
+            Probe {
+                lader: Lader::Gelaufen,
+                ..w
+            },
+            projekt,
+            ICH,
+        ),
+        "steuer-prozess-ohne-vm-read" => (
+            Probe {
+                lader: Lader::Unlesbar,
+                ..w
+            },
+            projekt,
+            ICH,
+        ),
         // the run s-1 has the agent 201; the agent 4242 of the line is not suspended
         "steuer-stufe-10-vor-12" => (
             mit_liste(w, AGENT, |e| e.angehalten = false),
@@ -503,6 +609,40 @@ fn lage(name: &str) -> Option<(Probe, Vorher, &'static str)> {
             let mut w = w;
             if let Some(b) = w.token.get_mut(&AGENT) {
                 b.lebt = false;
+            }
+            (w, mit_lauf, ICH)
+        }
+        // peer for children, way (C): the child 4300 of the agent lies in the job of s-1
+        "steuer-peer-kind" => {
+            let mut w = w;
+            w.im_job = vec![4300];
+            w.token.insert(4300, token(FREMD, None, 3500, true));
+            (w, mit_lauf, ICH)
+        }
+        "steuer-peer-kind-vor-dem-lauf" => {
+            let mut w = w;
+            w.im_job = vec![4300];
+            w.token.insert(4300, token(ICH, Some(PROJEKT), 2999, true));
+            (w, mit_lauf, ICH)
+        }
+        "steuer-peer-zwei-laeufe" => {
+            let mut w = w;
+            w.im_job = vec![4300];
+            w.token.insert(4300, token(ICH, Some(PROJEKT), 3500, true));
+            (
+                w,
+                Box::new(|k| {
+                    neu(k, ICH);
+                    lauf(k);
+                    lauf2(k);
+                }),
+                ICH,
+            )
+        }
+        "steuer-peer-agent-fremdes-token" => {
+            let mut w = w;
+            if let Some(b) = w.token.get_mut(&AGENT) {
+                b.spaeter = Some((Some(ANDERES), ICH, true));
             }
             (w, mit_lauf, ICH)
         }
@@ -595,11 +735,11 @@ fn die_faelle_der_stufen_9_bis_13_durch_den_kern() {
         }
         gefahren += 1;
     }
-    // 61 cases of the form steuer before the addendum of 30.11.2026, 15 new, 3 of finding W6 and 11 of `peer`; of them 33 fail
-    // a stage 1 to 8, 2 wait for the helper and 2 are replaced by W6, the other 53 run here (with `projekt_loeschen` of
-    // finding K2 in the test build)
-    assert_eq!(namen.len(), 90);
-    assert_eq!(gefahren, 53);
+    // 61 cases of the form steuer before the addendum of 30.11.2026, 15 new, 3 of finding W6, 11 of `peer` and 4 of `peer` for
+    // children (way (C)), 2 of `PEB.Ldr` (decision of the orchestrator, 01.12.2026); of them 33 fail a stage 1 to 8, 2 wait for
+    // the helper and 2 are replaced by W6, the other 59 run here (with `projekt_loeschen` of finding K2 in the test build)
+    assert_eq!(namen.len(), 96);
+    assert_eq!(gefahren, 59);
 }
 
 #[test]
@@ -609,9 +749,10 @@ fn der_lauf_traegt_die_rechte_und_den_aufrufer() {
     lauf(&k);
     let rechte = k.system().rechte.lock().expect("rechte").clone();
     assert_eq!(rechte, [(STARTER, RECHTE_AUFRUFER), (AGENT, RECHTE_AGENT)]);
+    assert_eq!(*k.system().jobs.lock().expect("jobs"), [(1, AGENT)]);
     assert_eq!(
-        *k.system().jobs.lock().expect("jobs"),
-        [(1, AGENT, STARTER)]
+        *k.system().wachen.lock().expect("wachen"),
+        [(1, 1, STARTER)]
     );
     assert_eq!(
         frage(&k, &wer(ICH), &zustand("s-1")),
@@ -976,6 +1117,65 @@ fn aufraeumen_haengt_an_pruefung() {
     assert_eq!(*k.system().beendet.lock().expect("beendet"), [1]);
 }
 
+/// Findings W-1 and H-1 of the review of the platform service (decision of the orchestrator, 01.12.2026): the caller must still
+/// run at stage 12, and a watch that cannot start ends the run at once (fail closed), as the end of the caller does.
+#[test]
+fn aufrufer_ohne_wache() {
+    let mut w = welt();
+    w.token.get_mut(&STARTER).expect("Starter").lebt = false;
+    let k = kern(w);
+    neu(&k, ICH);
+    assert_eq!(
+        frage(&k, &wer(ICH), &start("s-1", AGENT, "50101")),
+        Antwort::Fehler(Code::ProzessFalsch)
+    );
+    assert!(k.system().jobs.lock().expect("jobs").is_empty());
+    let k = kern(Probe {
+        wache_scheitert: true,
+        ..welt()
+    });
+    neu(&k, ICH);
+    assert_eq!(
+        frage(&k, &wer(ICH), &start("s-1", AGENT, "50101")),
+        Antwort::Ok
+    );
+    assert_eq!(*k.system().beendet.lock().expect("beendet"), [1]);
+    assert_eq!(
+        frage(&k, &wer(ICH), &zustand("s-1")),
+        Antwort::Fehler(Code::SitzungUnbekannt)
+    );
+    // the port is free again
+    assert_eq!(
+        frage(&k, &wer(ICH), &start("s-2", 201, "50101")),
+        Antwort::Ok
+    );
+}
+
+/// `lauf_zustand` of a run that stays `offen` waits at most `ZUSTAND_WARTEN` for the confirmation of `leer`, then answers
+/// `offen` (contract `dienst`, 21a point 13 (k)); never longer.
+#[test]
+fn lauf_zustand_wartet_hoechstens_eine_sekunde() {
+    let k = kern(welt());
+    neu(&k, ICH);
+    lauf(&k);
+    let vorher = Instant::now();
+    assert_eq!(
+        frage(&k, &wer(ICH), &zustand("s-1")),
+        Antwort::Zustand(Zustand::Offen)
+    );
+    let schlaf = *k.system().schlaf.lock().expect("schlaf");
+    assert!(schlaf >= ZUSTAND_WARTEN, "{schlaf:?}");
+    assert!(
+        schlaf < ZUSTAND_WARTEN + Duration::from_millis(100),
+        "{schlaf:?}"
+    );
+    assert!(
+        vorher.elapsed() < Duration::from_millis(2500),
+        "{:?}",
+        vorher.elapsed()
+    );
+}
+
 #[test]
 fn spaetere_ops_bleiben_fail_closed() {
     // the delivered build has no helper yet (step N2): `projekt_loeschen` stays fail closed
@@ -1040,9 +1240,10 @@ fn peer_mit_tcp_und_pid() {
     );
 }
 
-/// The checks of `peer` on the handle and the token, with a child 4300 of the agent in the job of the run s-1.
+/// The checks of `peer` on the handle and the run, with a child 4300 of the agent in the job of the run s-1 (way (C), decision
+/// of the orchestrator, 01.12.2026): the handle, `STILL_ACTIVE`, the start time and the job; the token of a child is not read.
 #[test]
-fn peer_prueft_griff_token_und_lauf() {
+fn peer_prueft_griff_und_lauf_beim_kind() {
     let p = |f: &dyn Fn(&mut Bild)| {
         let mut w = welt();
         w.im_job = vec![4300];
@@ -1053,18 +1254,103 @@ fn peer_prueft_griff_token_und_lauf() {
         frage(&k, &wer(ICH), &peer_pid(4300))
     };
     let nein = Antwort::Fehler(Code::PeerUnbekannt);
-    assert!(matches!(p(&|_| {}), Antwort::Peer { pid: 4300, .. }));
+    let kind = Antwort::Peer {
+        pid: 4300,
+        start: 3500,
+        sid: PROJEKT.to_owned(),
+        sitzung: "s-1".to_owned(),
+    };
+    assert_eq!(p(&|_| {}), kind);
     assert_eq!(p(&|b| b.lebt = false), nein);
-    assert_eq!(p(&|b| b.token_offen = false), nein);
-    assert_eq!(p(&|b| b.appcontainer = Some(ANDERES.to_owned())), nein);
-    assert_eq!(p(&|b| b.appcontainer = None), nein);
-    assert_eq!(p(&|b| b.nutzer = FREMD.to_owned()), nein);
     // started before the agent of the run (3000): not a process of the run
     assert_eq!(p(&|b| b.start = 2999), nein);
-    assert!(matches!(p(&|b| b.start = 3000), Antwort::Peer { .. }));
+    assert!(matches!(
+        p(&|b| b.start = 3000),
+        Antwort::Peer { pid: 4300, .. }
+    ));
+    // the token of a child is not read: person and SID come from the run
+    assert_eq!(p(&|b| b.token_offen = false), kind);
+    assert_eq!(p(&|b| b.appcontainer = Some(ANDERES.to_owned())), kind);
+    assert_eq!(p(&|b| b.nutzer = FREMD.to_owned()), kind);
     // a process that cannot be opened
     let k = mit_lauf_s1(welt());
     assert_eq!(frage(&k, &wer(ICH), &peer_pid(9999)), nein);
+}
+
+/// Counter check `peer_token_beim_agenten_fehlt`: the token is read for the agent of the run itself (its pid and start time); a
+/// wrong `AppContainer` SID, another user or a token that cannot be read is `dienst.peer_unbekannt`.
+#[test]
+fn peer_token_beim_agenten_fehlt() {
+    let p = |f: &dyn Fn(&mut Bild)| {
+        let mut w = welt();
+        let mut b = token(ICH, Some(PROJEKT), 3000, true);
+        f(&mut b);
+        w.token.insert(AGENT, b);
+        // the token of the agent changes after `lauf_start`, which read it at stage 12
+        let k = mit_lauf_s1(w);
+        frage(&k, &wer(ICH), &peer_pid(AGENT))
+    };
+    let nein = Antwort::Fehler(Code::PeerUnbekannt);
+    assert_eq!(p(&|_| {}), peer_ok());
+    assert_eq!(p(&|b| b.spaeter = Some((Some(ANDERES), ICH, true))), nein);
+    assert_eq!(p(&|b| b.spaeter = Some((None, ICH, true))), nein);
+    assert_eq!(p(&|b| b.spaeter = Some((Some(PROJEKT), FREMD, true))), nein);
+    assert_eq!(p(&|b| b.spaeter = Some((Some(PROJEKT), ICH, false))), nein);
+    assert_eq!(
+        p(&|b| b.spaeter = Some((Some(PROJEKT), ICH, true))),
+        peer_ok()
+    );
+}
+
+/// A child of the run that got the pid of the ended agent (the pid given anew within the job): its start time is not the one of
+/// the agent, so it is a child, and its token is not read (the service cannot read the token of a child, measured 01.12.2026).
+#[test]
+fn peer_kind_mit_der_pid_des_agenten() {
+    let mut w = welt();
+    let mut b = token(ICH, Some(PROJEKT), 3500, true);
+    b.token_offen = false;
+    w.token.insert(AGENT, token(ICH, Some(PROJEKT), 3000, true));
+    let k = mit_lauf_s1(w);
+    // the agent ends, and a child of the run gets its pid
+    k.system()
+        .token_tausch
+        .lock()
+        .expect("token_tausch")
+        .replace((AGENT, b));
+    assert_eq!(
+        frage(&k, &wer(ICH), &peer_pid(AGENT)),
+        Antwort::Peer {
+            pid: AGENT,
+            start: 3500,
+            sid: PROJEKT.to_owned(),
+            sitzung: "s-1".to_owned(),
+        }
+    );
+}
+
+/// Counter check `peer_zwei_laeufe_angenommen` (way (C), condition (d)): a pid in the jobs of two runs must not be and is
+/// `dienst.peer_unbekannt`; each agent alone in its job stays a peer of its run.
+#[test]
+fn peer_zwei_laeufe_angenommen() {
+    let mut w = welt();
+    // every job of the dummy holds 4300 besides its agent
+    w.im_job = vec![4300];
+    w.token.insert(4300, token(ICH, Some(PROJEKT), 3500, true));
+    let k = kern(w);
+    neu(&k, ICH);
+    lauf(&k);
+    assert!(matches!(
+        frage(&k, &wer(ICH), &peer_pid(4300)),
+        Antwort::Peer { pid: 4300, .. }
+    ));
+    lauf2(&k);
+    let nein = Antwort::Fehler(Code::PeerUnbekannt);
+    assert_eq!(frage(&k, &wer(ICH), &peer_pid(4300)), nein);
+    assert_eq!(frage(&k, &wer(ICH), &peer_pid(AGENT)), peer_ok());
+    assert!(matches!(
+        frage(&k, &wer(ICH), &peer_pid(201)),
+        Antwort::Peer { pid: 201, .. }
+    ));
 }
 
 /// Counter check `peer_ohne_zweite_tabelle`: the owner of the connection is read again after the process is opened; another
@@ -1116,7 +1402,7 @@ fn peer_ohne_job_angenommen() {
 }
 
 /// Counter check `peer_fremde_person_angenommen`: the peer lies in the job of a run of another person; the caller gets
-/// `dienst.peer_unbekannt`, and so does a process in the own run whose token names another user.
+/// `dienst.peer_unbekannt`, for the agent and for a child of it.
 #[test]
 fn peer_fremde_person_angenommen() {
     let k = mit_lauf_s1(welt());
@@ -1124,12 +1410,16 @@ fn peer_fremde_person_angenommen() {
     assert_eq!(frage(&k, &wer(FREMD), &peer_pid(AGENT)), nein);
     assert_eq!(frage(&k, &wer(FREMD), &peer_tcp(41001, 50123)), nein);
     assert_eq!(frage(&k, &wer(ICH), &peer_pid(AGENT)), peer_ok());
+    // a child in the job of the run of the person is no peer for another person either
     let mut w = welt();
     w.im_job = vec![4300];
-    w.token
-        .insert(4300, token(FREMD, Some(PROJEKT), 3500, true));
+    w.token.insert(4300, token(ICH, Some(PROJEKT), 3500, true));
     let k = mit_lauf_s1(w);
-    assert_eq!(frage(&k, &wer(ICH), &peer_pid(4300)), nein);
+    assert_eq!(frage(&k, &wer(FREMD), &peer_pid(4300)), nein);
+    assert!(matches!(
+        frage(&k, &wer(ICH), &peer_pid(4300)),
+        Antwort::Peer { pid: 4300, .. }
+    ));
 }
 
 /// Counter check `peer_wartet_hinter_sperre` (risk R-P1): while `lauf_start` of another thread waits 3 s for the system, 200
@@ -1237,8 +1527,8 @@ fn loeschen_fremder_schluessel() {
     );
 }
 
-/// Counter check `fremde_capability_angenommen`: the agent carries exactly the capability `werkbankEinschluss`; none, another
-/// one or one more is refused.
+/// Counter check `fremde_capability_angenommen`: the agent carries exactly the capability `werkbankEinschluss` and the one of
+/// its run, in this order; none, another one or one more is refused.
 #[test]
 fn fremde_capability_angenommen() {
     let p = |faehig: &[&str]| {
@@ -1250,13 +1540,46 @@ fn fremde_capability_angenommen() {
         frage(&k, &wer(ICH), &start("s-1", AGENT, "50101"))
     };
     let falsch = Antwort::Fehler(Code::ProzessFalsch);
-    assert_eq!(p(&[FAEHIG]), Antwort::Ok);
+    assert_eq!(p(&[FAEHIG, LAUF_FAEHIG]), Antwort::Ok);
+    assert_eq!(p(&[FAEHIG]), falsch);
     assert_eq!(p(&[]), falsch);
     assert_eq!(p(&[FREMD_FAEHIG]), falsch);
     assert_eq!(p(&[FAEHIG, FREMD_FAEHIG]), falsch);
-    assert_eq!(p(&[FREMD_FAEHIG, FAEHIG]), falsch);
+    assert_eq!(p(&[LAUF_FAEHIG, FAEHIG]), falsch);
+    assert_eq!(p(&[FAEHIG, LAUF_FAEHIG, FREMD_FAEHIG]), falsch);
     assert_eq!(p(&[FAEHIG, FAEHIG]), falsch);
     assert_eq!(plattform::kern::FAEHIGKEIT, "werkbankEinschluss");
+}
+
+/// Counter check `lauf_capability_fremd_angenommen` (way "Capability je Lauf", decision of the orchestrator, 01.12.2026): the
+/// capability of the run is the one of the person and the session of the request; the capability of another session or of another
+/// person is refused.
+#[test]
+fn lauf_capability_fremd_angenommen() {
+    let p = |lauf: &str| {
+        let mut w = Probe {
+            lauf_streng: true,
+            ..welt()
+        };
+        w.token.get_mut(&AGENT).expect("Agent").faehigkeiten =
+            vec![FAEHIG.to_owned(), lauf.to_owned()];
+        let k = kern(w);
+        neu(&k, ICH);
+        frage(&k, &wer(ICH), &start("s-1", AGENT, "50101"))
+    };
+    let falsch = Antwort::Fehler(Code::ProzessFalsch);
+    assert_eq!(p("cap:werkbankLauf.S-1-5-21-1-2-3-1001.s-1"), Antwort::Ok);
+    assert_eq!(p("cap:werkbankLauf.S-1-5-21-1-2-3-1001.s-2"), falsch);
+    assert_eq!(p("cap:werkbankLauf.S-1-5-21-1-2-3-1002.s-1"), falsch);
+    assert_eq!(p("cap:werkbankLauf.s-1"), falsch);
+    assert_eq!(p("cap:"), falsch);
+    assert_eq!(
+        plattform::kern::lauf_faehigkeit(
+            ICH,
+            &plattform::Sitzung::aus_text("s-1").expect("Sitzung")
+        ),
+        "werkbankLauf.S-1-5-21-1-2-3-1001.s-1"
+    );
 }
 
 /// The rule for "angehalten" (decision of the orchestrator, 30.11.2026): the check waits only while the thread of the agent stands
@@ -1282,6 +1605,61 @@ fn angehalten_warten_nur_vor_dem_ersten_lauf() {
     let (a, s) = p(1000, true);
     assert_eq!(a, falsch);
     assert_eq!(s, ANGEHALTEN_WARTEN);
+    // before the suspension, but the loader ran: refused at once, no wait (decision of the orchestrator, 01.12.2026)
+    let gelaufen = Probe {
+        lader: Lader::Gelaufen,
+        ..welt()
+    };
+    *gelaufen.vorlauf.lock().expect("vorlauf") = (3, true);
+    let kern_gelaufen = kern(gelaufen);
+    neu(&kern_gelaufen, ICH);
+    assert_eq!(
+        frage(&kern_gelaufen, &wer(ICH), &start("s-1", AGENT, "50101")),
+        falsch
+    );
+    assert_eq!(
+        *kern_gelaufen.system().schlaf.lock().expect("schlaf"),
+        Duration::ZERO
+    );
+}
+
+/// `PEB.Ldr` (decision of the orchestrator, 01.12.2026): the run starts only when the loader of the agent never ran and the field
+/// can be read; the user time is no criterion. Each check reads the field once per read of the list and once at the end.
+#[test]
+fn lader_des_agenten() {
+    let p = |welt_: Probe| {
+        let kern_ = kern(welt_);
+        neu(&kern_, ICH);
+        let antwort = frage(&kern_, &wer(ICH), &start("s-1", AGENT, "50101"));
+        let gelesen = *kern_.system().lader_lesen.lock().expect("lader_lesen");
+        (antwort, gelesen)
+    };
+    let falsch = Antwort::Fehler(Code::ProzessFalsch);
+    assert_eq!(p(welt()), (Antwort::Ok, 1));
+    assert_eq!(
+        p(Probe {
+            lader: Lader::Gelaufen,
+            ..welt()
+        }),
+        (falsch.clone(), 1)
+    );
+    assert_eq!(
+        p(Probe {
+            lader: Lader::Unlesbar,
+            ..welt()
+        }),
+        (falsch.clone(), 1)
+    );
+    // another process under the pid (another start time): no answer from the field, refused
+    let mut andere = welt();
+    if let Some(bild) = andere.token.get_mut(&AGENT) {
+        bild.start += 1;
+    }
+    assert_eq!(p(andere).0, falsch);
+    // waiting before the suspension reads the field each round: 3 rounds, then the check at the end
+    let vorher = welt();
+    *vorher.vorlauf.lock().expect("vorlauf") = (3, true);
+    assert_eq!(p(vorher), (Antwort::Ok, 4));
 }
 
 /// "Lauf starten" started after the caller (its pid reused): refused by the parent alone, also when the listeners started after it.

@@ -1,0 +1,16 @@
+{
+ "beschreibung": "lauf_start gelingt, das Entziehen von PROCESS_VM_READ für den Dienst scheitert: Agent läuft nie an",
+ "form": "aufruf",
+ "lage": {
+  "start": {
+   "fassung": 1,
+   "sitzung": "s-1",
+   "harness": "claude",
+   "modell": "claude-sonnet-5-5",
+   "route": "cloud-beispiel",
+   "kunde": "k-beispiel",
+   "arbeitsordner": "C:\\Users\\beispiel\\Projekte\\projekt"
+  },
+  "vm_read_entzug": "scheitert"
+ }
+}

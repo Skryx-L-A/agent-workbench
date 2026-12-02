@@ -1,6 +1,6 @@
 {
  "beschreibung": "nur WiX steht in der Liste der MSI (Stand vor dem Entscheid zu msvc)",
  "form": "bauwerkzeuge",
- "text": "wix\t5.0.2\tMS-RL\tsha256:f30ef0c74e2a986126539c5780be93ac24e8136eaf723b1937b26272703ae173\tnein\n",
+ "text": "wix\t5.0.2\tMS-RL\tsha256:097383b2773bdd3d76a6a2cd3f4de6357bae59172e1b6fa5ad87ce062074e8d0\tnein\n",
  "plattform": "windows-x64"
 }

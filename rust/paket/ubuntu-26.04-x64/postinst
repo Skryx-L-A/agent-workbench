@@ -1108,7 +1108,7 @@ nutzer_liste() {
 # --- nutzerliste end
 
 # --- neustart begin
-# Step 4b: (decision of the operator, 28.11.2026; contract "Skripte des Pakets", "Upgrade und laufende Dienste"): after an upgrade or a
+# Step 4b: (the principle is a decision of the operator, 28.11.2026 ("Ja, immer Neustart"); the rules of the step are decisions of the orchestrator, 28.11.2026; contract "Skripte des Pakets", "Upgrade und laufende Dienste"): after an upgrade or a
 # reinstall the units of the package that run for a user with a running user manager (nutzer_liste) restart with `try-restart`, one call per
 # user for the running ones of core, bridge and holder (one start per unit; `try-restart` never starts a stopped unit). The start limit of the
 # units stays as it is: a unit that does not run after the call is named in one line, and the installation goes on (exit 0).

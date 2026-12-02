@@ -1,0 +1,8 @@
+{
+ "beschreibung": "Prozess im Job von s-1, gestartet vor dem Agenten des Laufs",
+ "form": "steuer",
+ "text": "{\"op\": \"peer\", \"pid\": 4300}\n",
+ "lage": {
+  "peer": "4300 im Job von s-1, Startzeit vor der des Agenten"
+ }
+}

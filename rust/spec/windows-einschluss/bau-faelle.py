@@ -304,6 +304,11 @@ s("prozess-ohne-container", "der Prozess hat nicht die SID des Projekts", START,
   lage={"agent": "Prozess der Person ohne AppContainer"})
 s("prozess-anderes-projekt", "der Prozess hat die SID eines anderen Projekts", START, code="prozess_falsch",
   lage={"agent": "AppContainer eines anderen Projekts"})
+# Entscheid des Orchestrators, 01.12.2026: PEB.Ldr statt Nutzerzeit
+s("prozess-lader-gelaufen", "der Lader des Agenten lief: PEB.Ldr ist nicht NULL", START, code="prozess_falsch",
+  lage={"projekt": "besteht", "agent": "angehalten, PEB.Ldr nicht NULL"})
+s("prozess-ohne-vm-read", "PEB.Ldr nicht lesbar: die Liste des Agenten gibt dem Dienst kein PROCESS_VM_READ", START,
+  code="prozess_falsch", lage={"projekt": "besteht", "agent": "angehalten, Liste mit 0x1101 statt 0x1111 für den Dienst"})
 s("prozess-anderer-eltern", "der Prozess ist nicht vom Aufrufer erzeugt", START, code="prozess_falsch",
   lage={"agent": "AppContainer des Projekts, erzeugt von einem anderen Prozess"})
 s("port-fremd-bruecke", "der Starter fordert den Port der Browser-Brücke an", mit(START, lambda o: o.__setitem__(
@@ -364,6 +369,16 @@ s("peer-beendet", "der Prozess ist beendet, sein Objekt besteht noch", PEER_PID,
 s("peer-grenze-pid-null", "peer mit pid 0", {"op": "peer", "pid": 0}, code="grenze")
 s("peer-grenze-pid-gross", "peer mit pid über 2^32-1", {"op": "peer", "pid": 4294967296}, code="grenze")
 s("peer-grenze-fern-null", "peer mit fern 0", {"op": "peer", "tcp": {"lokal": 41001, "fern": 0}}, code="grenze")
+# peer für Kinder, Weg (C) (Entscheid des Orchestrators, 01.12.2026; Nachtrag 01.12.2026 "peer für Kinder" im README).
+PEER_KIND = {"op": "peer", "pid": 4300}
+s("peer-kind", "Kind des Agenten im Job von s-1: Person und SID aus dem Lauf, sein Token liest der Dienst nicht", PEER_KIND,
+  antwort=dict(PEER_OK, pid=4300), lage={"peer": "Kind 4300 des Agenten im Job von s-1, gestartet nach dem Agenten"})
+s("peer-kind-vor-dem-lauf", "Prozess im Job von s-1, gestartet vor dem Agenten des Laufs", PEER_KIND, code="peer_unbekannt",
+  lage={"peer": "4300 im Job von s-1, Startzeit vor der des Agenten"})
+s("peer-zwei-laeufe", "pid im Job zweier offener Läufe (darf nicht sein)", PEER_KIND, code="peer_unbekannt",
+  lage={"laeufe": ["s-1", "s-2"], "peer": "4300 im Job von s-1 und im Job von s-2"})
+s("peer-agent-fremdes-token", "der Agent von s-1 trägt nach lauf_start ein Token mit anderer AppContainer-SID", PEER_PID,
+  code="peer_unbekannt", lage={"peer": "Agent 4242 von s-1, Token mit fremder AppContainer-SID"})
 # lauf_zustand, Haltefrist und Person je Eintrag (Nachtrag 30.11.2026 im README, Abschnitt "Steuer-Pipe des Plattformdienstes").
 ZUSTAND = {"op": "lauf_zustand", "sitzung": "s-1"}
 s("lauf-zustand-offen", "lauf_zustand eines Laufs, dessen Job noch einen Prozess hat", ZUSTAND,
@@ -489,6 +504,10 @@ a("ordner-kurzname", "Arbeitsordner in 8.3-Kurzform", {"start_aendern": {"arbeit
   {"exit": 69, "stderr": ZEILE, "agent": "nie erzeugt", "dienst_ops": []})
 a("lauf-start-abgelehnt", "Dienst lehnt lauf_start ab: Agent läuft nie an", {"dienst_antwort": "dienst.prozess_falsch"},
   {"exit": 69, "stderr": ZEILE, "agent": "angehalten erzeugt, beendet ohne Lauf", "dienst_ops": ["projekt_neu", "lauf_start"]})
+a("entzug-scheitert", "lauf_start gelingt, das Entziehen von PROCESS_VM_READ für den Dienst scheitert: Agent läuft nie an",
+  {"vm_read_entzug": "scheitert"},
+  {"exit": 123, "stderr": "wb-dienst: Starter: Leserecht des Dienstes nicht entzogen",
+   "agent": "angehalten erzeugt, beendet ohne Lauf", "dienst_ops": ["projekt_neu", "lauf_start", "lauf_ende"]})
 a("datei-dacl", "Startdatei mit ACE für ALL APPLICATION PACKAGES", {"start_dacl": "zusaetzlich AC"},
   {"exit": 66, "stderr": "lauf.datei_modus: Startdatei nicht eigen, nicht 0600 oder keine Datei", "agent": "nie erzeugt",
    "dienst_ops": []})

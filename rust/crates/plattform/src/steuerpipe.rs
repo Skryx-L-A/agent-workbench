@@ -134,8 +134,10 @@ pub trait Bediener {
 
 /// The most connections of one session of clients at the same time (Nachtrag 30.11.2026): the session id of the client
 /// (`GetNamedPipeClientSessionId`) is known right after the connection, before anything is read and without impersonation. So
-/// one person with silent connections holds at most these places, and another session is still served.
-pub const VERBINDUNGEN_JE_SITZUNG: usize = 16;
+/// one person with silent connections holds at most these places, and another session is still served. 8 since the decision
+/// of the orchestrator of 01.12.2026 (finding W5 with several sessions; before 16): a person with four interactive sessions would
+/// otherwise hold all 64 places.
+pub const VERBINDUNGEN_JE_SITZUNG: usize = 8;
 
 /// The most connections of one person that are served at the same time after their line was read (finding W5, decision of the
 /// orchestrator, 01.12.2026): the user SID of the caller is known only after the read (the impersonation needs a read before),
@@ -656,7 +658,8 @@ mod tests {
             assert!(still.len() <= VERBINDUNGEN_MAX);
         }
         assert!(still.len() < VERBINDUNGEN_MAX, "{}", still.len());
-        assert_eq!(still.len(), 16);
+        // the number of the contract (Nachtrag 01.12.2026, W5 with several sessions; before 16)
+        assert_eq!(still.len(), 8);
         assert!(p.nehmen(2).is_some());
     }
 
@@ -672,7 +675,7 @@ mod tests {
             gehalten.push(platz);
             assert!(gehalten.len() <= VERBINDUNGEN_MAX);
         }
-        // the number of the contract (Nachtrag 01.12.2026, W5), below the share of one session
+        // the number of the contract (Nachtrag 01.12.2026, W5), not above the share of one session
         assert_eq!(gehalten.len(), 8);
         // the caller of the dummy is the person `a`: no answer, nothing written
         let mut v = Attrappe::neu(&[b"{\"op\":\"peer\",\"pid\":1}\n"]);

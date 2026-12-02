@@ -33,7 +33,7 @@ pub mod prozess {
     pub const GROESSE: usize = 0x100;
     /// The size of one thread.
     pub const FADEN: usize = 0x50;
-    /// `UserTime` of a thread.
+    /// `UserTime` of a thread (no criterion since 01.12.2026; kept for the layout).
     pub const FADEN_NUTZERZEIT: usize = 8;
     /// `ThreadState` of a thread.
     pub const FADEN_ZUSTAND: usize = 68;
@@ -47,6 +47,8 @@ pub mod prozess {
     pub const INITIALISIERT: u32 = 0;
     /// `KTHREAD_STATE` `Ready`.
     pub const BEREIT: u32 = 1;
+    /// `KTHREAD_STATE` `Running`.
+    pub const LAEUFT: u32 = 2;
     /// `ContextSwitches` of a thread.
     pub const FADEN_WECHSEL: usize = 64;
     /// The most context switches of a suspended agent (decision of the orchestrator, 30.11.2026, after the measurement: a thread made
@@ -56,8 +58,10 @@ pub mod prozess {
 
 /// A process from the list of `NtQuerySystemInformation` (`SystemProcessInformation`).
 ///
-/// `angehalten` holds when the process has exactly one thread, that thread waits with the reason `Suspended`, and it has never
-/// run in user mode (`UserTime` 0): a process made with `CREATE_SUSPENDED` that nobody resumed (risk R-P2 of the plan).
+/// `angehalten` holds when the process has exactly one thread, that thread waits with the reason `Suspended`, and it has at most
+/// [`prozess::WECHSEL_MAX`] context switches. That the process never ran code in user mode is checked apart, by its loader
+/// (`PEB.Ldr`, [`crate::kern::System::lader_leer`]); the user time is no criterion (decision of the orchestrator, 01.12.2026: it is
+/// counted per clock tick, a thread that never ran showed one tick).
 #[must_use]
 pub fn prozesse(b: &[u8]) -> Option<Vec<Eintrag>> {
     let mut aus = Vec::new();
@@ -82,21 +86,24 @@ pub fn prozesse(b: &[u8]) -> Option<Vec<Eintrag>> {
             Some((
                 u32_bei(b, t + prozess::FADEN_ZUSTAND)?,
                 u32_bei(b, t + prozess::FADEN_GRUND)?,
-                u64_bei(b, t + prozess::FADEN_NUTZERZEIT)?,
                 u32_bei(b, t + prozess::FADEN_WECHSEL)?,
             ))
         } else {
             None
         };
-        // the rule of 30.11.2026 (decision of the orchestrator): suspended is one thread, waiting with the reason `Suspended`, no
-        // user time, at most `WECHSEL_MAX` context switches (measured with the starter: 1 to 3; a program that suspends itself:
-        // 13 and more)
-        let angehalten = erster.is_some_and(|(z, g, n, w)| {
-            z == prozess::WARTET && g == prozess::ANGEHALTEN && n == 0 && w <= prozess::WECHSEL_MAX
+        // the rule of 30.11.2026 (decision of the orchestrator): suspended is one thread, waiting with the reason `Suspended`, at
+        // most `WECHSEL_MAX` context switches (measured with the starter: 1 to 3; a program that suspends itself: 13 and more);
+        // without the user time (decision of the orchestrator, 01.12.2026)
+        let angehalten = erster.is_some_and(|(z, g, w)| {
+            z == prozess::WARTET && g == prozess::ANGEHALTEN && w <= prozess::WECHSEL_MAX
         });
-        // before the first run: `Initialized` or `Ready`, never on a processor (0 context switches)
-        let vor_dem_ersten_lauf = erster.is_some_and(|(z, _, n, w)| {
-            (z == prozess::INITIALISIERT || z == prozess::BEREIT) && n == 0 && w == 0
+        // before the suspension (decision of the orchestrator, 01.12.2026): `Initialized`, `Ready` or `Running`, at most
+        // `WECHSEL_MAX` context switches (measured: `Ready` after 1 switch, `Running` with 0)
+        let vor_dem_ersten_lauf = erster.is_some_and(|(z, _, w)| {
+            matches!(
+                z,
+                prozess::INITIALISIERT | prozess::BEREIT | prozess::LAEUFT
+            ) && w <= prozess::WECHSEL_MAX
         });
         aus.extend([Eintrag {
             pid,
@@ -331,21 +338,28 @@ mod tests {
         // without CRT that suspends itself: 13)
         assert!(!ein_faden(5, 5, 0, 5).angehalten);
         assert!(!ein_faden(5, 5, 0, 13).angehalten);
-        assert!(!ein_faden(5, 5, 1, 1).angehalten);
+        // the user time is no criterion: measured, a thread that never ran carried one clock tick (156250 × 100 ns)
+        assert!(ein_faden(5, 5, 156_250, 1).angehalten);
         assert!(!ein_faden(1, 0, 0, 0).angehalten);
         assert!(!ein_faden(0, 0, 0, 0).angehalten);
+        assert!(!ein_faden(2, 0, 0, 0).angehalten);
+        assert!(!ein_faden(5, 6, 0, 1).angehalten);
     }
 
     #[test]
     fn vor_dem_ersten_lauf_nach_der_regel() {
         assert!(ein_faden(0, 0, 0, 0).vor_dem_ersten_lauf);
         assert!(ein_faden(1, 0, 0, 0).vor_dem_ersten_lauf);
-        // a context switch, user time, running, standby or waiting: the thread ran or is not before its first run
-        assert!(!ein_faden(1, 0, 0, 1).vor_dem_ersten_lauf);
-        assert!(!ein_faden(0, 0, 1, 0).vor_dem_ersten_lauf);
-        assert!(!ein_faden(2, 0, 0, 0).vor_dem_ersten_lauf);
+        // measured before the suspension (01.12.2026): `Ready` after 1 switch (reason 31), `Running` with 0
+        assert!(ein_faden(1, 31, 0, 1).vor_dem_ersten_lauf);
+        assert!(ein_faden(2, 0, 0, 0).vor_dem_ersten_lauf);
+        assert!(ein_faden(2, 0, 156_250, 4).vor_dem_ersten_lauf);
+        // more switches than `WECHSEL_MAX`, standby, or waiting: not before the suspension
+        assert!(!ein_faden(1, 0, 0, 5).vor_dem_ersten_lauf);
+        assert!(!ein_faden(0, 0, 0, 5).vor_dem_ersten_lauf);
         assert!(!ein_faden(3, 0, 0, 0).vor_dem_ersten_lauf);
         assert!(!ein_faden(5, 5, 0, 0).vor_dem_ersten_lauf);
+        assert!(!ein_faden(5, 0, 0, 0).vor_dem_ersten_lauf);
     }
 
     #[test]
@@ -382,10 +396,10 @@ mod tests {
             prozesse(&prozess_puffer(1, 2, 3, f, 0)).expect("Liste")[0].angehalten
         };
         assert!(ein(&[(5, 5, 0)]));
-        // running, waiting for another reason, or with user time
+        // running, or waiting for another reason; user time does not count
         assert!(!ein(&[(2, 5, 0)]));
         assert!(!ein(&[(5, 6, 0)]));
-        assert!(!ein(&[(5, 5, 1)]));
+        assert!(ein(&[(5, 5, 1)]));
         // no thread, or two suspended threads
         assert!(!ein(&[]));
         assert!(!ein(&[(5, 5, 0), (5, 5, 0)]));

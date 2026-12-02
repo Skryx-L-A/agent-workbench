@@ -1,0 +1,8 @@
+{
+ "beschreibung": "Kind des Agenten im Job von s-1: Person und SID aus dem Lauf, sein Token liest der Dienst nicht",
+ "form": "steuer",
+ "text": "{\"op\": \"peer\", \"pid\": 4300}\n",
+ "lage": {
+  "peer": "Kind 4300 des Agenten im Job von s-1, gestartet nach dem Agenten"
+ }
+}

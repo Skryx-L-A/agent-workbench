@@ -1,0 +1,10 @@
+{
+ "exit": 123,
+ "stderr": "wb-dienst: Starter: Leserecht des Dienstes nicht entzogen",
+ "agent": "angehalten erzeugt, beendet ohne Lauf",
+ "dienst_ops": [
+  "projekt_neu",
+  "lauf_start",
+  "lauf_ende"
+ ]
+}

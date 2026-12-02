@@ -2910,8 +2910,8 @@ class DatenPurge(unittest.TestCase):
 
 
 class Neustart(unittest.TestCase):
-    """Decision of the operator, 28.11.2026 (contract "Upgrade und laufende Dienste"): every case `neustart-*` of the contract runs
-    against the real scripts. prerm runs as a whole, postinst as the blocks `nutzerliste` and `neustart` (step 4b). `loginctl`, `getent`,
+    """The principle is a decision of the operator, 28.11.2026 ("Ja, immer Neustart"); the rules of the step are decisions of the
+    orchestrator, 28.11.2026 (contract "Upgrade und laufende Dienste"). Every case `neustart-*` of the contract runs against the real scripts. prerm runs as a whole, postinst as the blocks `nutzerliste` and `neustart` (step 4b). `loginctl`, `getent`,
     `systemctl` and `logger` are stubs over a folder: the active units are files, every `systemctl --user` call with an action is logged as
     `<user> <action> <units>` (`<user> daemon-reload` without units; it fails when `scheitert` names `daemon-reload` for the user).
     The units in the state failed (field `gescheitert`, decision of the orchestrator, 28.11.2026) are files too; `reset-failed` clears them.
@@ -5301,6 +5301,463 @@ class BunVorrat(unittest.TestCase):
     def test_the_call_needs_two_arguments(self):
         self.assertEqual(self.v.main(["bun-vorrat.py"]), 64)
         self.assertEqual(self.v.main(["bun-vorrat.py", "a", "b", "c"]), 64)
+
+
+# The merge module as its own tables show it (measured from Microsoft_VC143_CRT_x64.msm 14.44.35211 without Windows): the GUID of the
+# module, the signature with the version 14.44 and ten amd64 and ten arm64 files of the file version 14.44.35211.0.
+MSM_GUID = "DFEFC2FE_EEE6_424C_841B_D4E66F0C84A3"
+MSM_DLL = ("concrt140.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_atomic_wait.dll", "msvcp140_codecvt_ids.dll",
+           "vccorlib140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcruntime140_threads.dll")
+SPALTEN_MSI = {
+    "File": ("File", "Component_", "FileName", "FileSize", "Version", "Language", "Attributes", "Sequence"),
+    "Component": ("Component", "ComponentId", "Directory_", "Attributes", "Condition", "KeyPath"),
+    "Directory": ("Directory", "Directory_Parent", "DefaultDir"),
+    "ModuleSignature": ("ModuleID", "Language", "Version"),
+    "Binary": ("Name",),
+    "CustomAction": ("Action", "Type", "Source", "Target"),
+    "CreateFolder": ("Directory_", "Component_"),
+    "MsiLockPermissionsEx": ("MsiLockPermissionsEx", "LockObject", "Table", "SDDL", "Condition"),
+    "Property": ("Property", "Value"),
+    "Media": ("DiskId", "LastSequence", "Cabinet"),
+    "ServiceInstall": ("ServiceInstall", "Name"),
+}
+MSI_ZIELE = ("bin/wb-plattform.exe", "bin/wb-dienst.exe", "lib/wb-halter.exe", "bin/wb.exe", "lizenzen/sbom.cdx.json",
+             "lizenzen/microsoft/hinweis.txt")
+
+
+def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0"):
+    """The tables of an MSI as WiX 5 would build it from wxs_text (identifiers of bau.py), as {table: [row dict]}; the rows of the merge
+    module are the measured ones. A test changes the dict and writes it with msi_text."""
+    t = {n: [] for n in SPALTEN_MSI if n not in ("Binary", "ServiceInstall")}
+    t["ModuleSignature"].append({"ModuleID": f"Microsoft_VC143_CRT_X64.{MSM_GUID}", "Language": "0", "Version": "14.44"})
+    seq = 0
+    t["Directory"] += [{"Directory": "TARGETDIR", "Directory_Parent": "", "DefaultDir": "SourceDir"},
+                       {"Directory": "ProgramFiles64Folder", "Directory_Parent": "TARGETDIR", "DefaultDir": "."},
+                       {"Directory": "INSTALLFOLDER", "Directory_Parent": "ProgramFiles64Folder", "DefaultDir": "pgcsd0jy|agent-workbench"},
+                       {"Directory": "CommonAppDataFolder", "Directory_Parent": "TARGETDIR", "DefaultDir": "."},
+                       {"Directory": "DATENORDNER", "Directory_Parent": "CommonAppDataFolder", "DefaultDir": "abcdefgh|agent-workbench"},
+                       {"Directory": "LAUFORDNER", "Directory_Parent": "DATENORDNER", "DefaultDir": "lauf"},
+                       {"Directory": f"System64Folder.{MSM_GUID}", "Directory_Parent": "TARGETDIR", "DefaultDir": "System64"}]
+    for arch in ("amd64", "arm64"):
+        for dll in MSM_DLL:
+            seq += 1
+            k = f"{dll}_system_{arch}.{MSM_GUID}"
+            t["Component"].append({"Component": k, "ComponentId": "{00000000-0000-0000-0000-000000000000}",
+                                   "Directory_": f"System64Folder.{MSM_GUID}", "Attributes": "256", "Condition": "", "KeyPath": ""})
+            t["File"].append({"File": f"{dll}_{arch}.{MSM_GUID}", "Component_": k, "FileName": f"x{seq}.dll|{dll}", "FileSize": "1",
+                              "Version": "14.44.35211.0", "Language": "1033", "Attributes": "512", "Sequence": str(seq)})
+    ordner = {"": "INSTALLFOLDER"}
+    for ziel in sorted(ziele) + ["manifest.json"]:
+        teile = ziel.split("/")
+        for i in range(1, len(teile)):
+            weg = "/".join(teile[:i])
+            if weg not in ordner:
+                ordner[weg] = bau.msi_id("ordner", weg + "/")
+                t["Directory"].append({"Directory": ordner[weg], "Directory_Parent": ordner["/".join(teile[:i - 1])], "DefaultDir": teile[i - 1]})
+        seq += 1
+        k = bau.msi_id("komponente", ziel)
+        t["Component"].append({"Component": k, "ComponentId": bau.msi_guid("komponente", ziel), "Directory_": ordner["/".join(teile[:-1])],
+                               "Attributes": "256", "Condition": "", "KeyPath": bau.msi_id("datei", ziel)})
+        t["File"].append({"File": bau.msi_id("datei", ziel), "Component_": k, "FileName": f"k{seq}|{teile[-1]}", "FileSize": "1",
+                          "Version": "", "Language": "", "Attributes": "512", "Sequence": str(seq)})
+    for schluessel, d, sddl in (("ebene", "DATENORDNER", bau.EBENE_SDDL), ("lauf", "LAUFORDNER", bau.LAUF_SDDL)):
+        k = bau.msi_id("komponente", "programdata:" + schluessel)
+        t["Component"].append({"Component": k, "ComponentId": bau.msi_guid("komponente", "programdata:" + schluessel), "Directory_": d,
+                               "Attributes": "256", "Condition": "", "KeyPath": ""})
+        t["CreateFolder"].append({"Directory_": d, "Component_": k})
+        t["MsiLockPermissionsEx"].append({"MsiLockPermissionsEx": "L" + d, "LockObject": d, "Table": "CreateFolder", "SDDL": sddl,
+                                          "Condition": ""})
+    t["Property"] += [{"Property": "ProductVersion", "Value": version}, {"Property": "UpgradeCode", "Value": bau.msi_guid("upgrade", "windows-x64")}]
+    t["Media"] += [{"DiskId": "1", "LastSequence": str(seq - 1), "Cabinet": "#programme.cab"}, {"DiskId": "2", "LastSequence": str(seq), "Cabinet": "#manifest.cab"}]
+    return t
+
+
+def msi_text(tabellen):
+    zeilen = ["#msi-tabellen 1"]
+    for n, spalten in SPALTEN_MSI.items():
+        if n not in tabellen:
+            zeilen.append("#fehlt\t" + n)
+            continue
+        zeilen.append("\t".join(("#tabelle", n) + spalten))
+        zeilen += ["\t".join(r.get(s, "") for s in spalten) for r in tabellen[n]]
+    return "\n".join(zeilen + ["#ende"]) + "\n"
+
+
+class MsiBau(unittest.TestCase):
+    """The MSI of Windows x64 (contract rust/spec/paket, part B, "MSI-Bau mit WiX 5.0.2 (Teil B1b)"): the source `.wxs` from the staged
+    tree, step 7 up to the call of WiX, the pinned WiX line of the build tools and the table gate on the tables of a built MSI."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bau = modul_laden("bau_msi", BAU)
+
+    def setUp(self):
+        self.ordner = tempfile.mkdtemp(prefix="wb-msi-test-")
+        self.stufe = os.path.join(self.ordner, "stufe")
+        self.arten = {"bin/wb-plattform.exe": "dienst", "lib/wb-halter.exe": "dienst", "bin/wb-dienst.exe": "programm", "bin/wb.exe": "programm",
+                      "lizenzen/sbom.cdx.json": "daten", "lizenzen/microsoft/hinweis.txt": "lizenz"}
+        self.stufe_schreiben()
+
+    def tearDown(self):
+        shutil.rmtree(self.ordner, ignore_errors=True)
+
+    def stufe_schreiben(self, version="0.1.0", bau_art="auslieferung"):
+        import hashlib
+        dateien = []
+        for ziel, art in sorted(self.arten.items()):
+            pfad = os.path.join(self.stufe, *ziel.split("/"))
+            os.makedirs(os.path.dirname(pfad), exist_ok=True)
+            with open(pfad, "wb") as f:
+                f.write(ziel.encode())
+            dateien.append({"pfad": ziel, "groesse": len(ziel.encode()), "sha256": hashlib.sha256(ziel.encode()).hexdigest(), "art": art})
+        m = {"fassung": 1, "paket": "werkbank", "version": version, "plattform": "windows-x64", "bau": bau_art, "merkmale": [],
+             "dateien": dateien, "bibliotheken": 1}
+        with open(os.path.join(self.stufe, "manifest.json"), "w", encoding="utf-8") as f:
+            json.dump(m, f, indent=1)
+
+    def lauf(self, *argv):
+        return subprocess.run([sys.executable, "-I", "-B", BAU] + list(argv), capture_output=True, text=True, check=False)
+
+    def wxs(self, dateien=None):
+        import xml.etree.ElementTree as ET
+        text = self.bau.wxs_text("0.1.0", sorted(self.arten.items()) if dateien is None else dateien)
+        return text, ET.fromstring(text.encode())
+
+    # ---- the source .wxs
+    def test_wxs_is_well_formed_wix_with_each_file_once_and_nothing_else(self):
+        text, wurzel = self.wxs()
+        ns = "{http://wixtoolset.org/schemas/v4/wxs}"
+        self.assertEqual(wurzel.tag, ns + "Wix")
+        quellen = [f.get("Source") for f in wurzel.iter(ns + "File")]
+        erwartet = ["$(var.Stufe)\\" + z.replace("/", "\\") for z in self.arten] + ["$(var.Stufe)\\manifest.json"]
+        self.assertEqual(sorted(quellen), sorted(erwartet))
+        self.assertEqual(len(quellen), len(set(quellen)))
+        self.assertFalse([q for q in quellen if "wix" in q.lower()])
+        self.assertEqual(list(wurzel.iter(ns + "Binary")) + list(wurzel.iter(ns + "CustomAction")) + list(wurzel.iter(ns + "ServiceInstall")), [])
+
+    def test_wxs_merge_and_mergeref_exactly_once_in_the_feature_of_the_programs(self):
+        _, wurzel = self.wxs()
+        ns = "{http://wixtoolset.org/schemas/v4/wxs}"
+        merges = list(wurzel.iter(ns + "Merge"))
+        self.assertEqual(len(merges), 1)
+        self.assertEqual(merges[0].attrib, {"Id": "VCRedist", "SourceFile": "$(var.MergeModul)", "DiskId": "1", "Language": "0"})
+        refs = list(wurzel.iter(ns + "MergeRef"))
+        self.assertEqual(len(refs), 1)
+        feature = list(wurzel.iter(ns + "Feature"))
+        self.assertEqual(len(feature), 1)
+        self.assertEqual([r.get("Id") for r in feature[0].iter(ns + "MergeRef")], ["VCRedist"])
+        komponenten = [k.get("Id") for k in wurzel.iter(ns + "Component")]
+        self.assertEqual(sorted(komponenten), sorted(r.get("Id") for r in feature[0].iter(ns + "ComponentRef")))
+        self.assertEqual(len(komponenten), len(set(komponenten)))
+
+    def test_wxs_manifest_is_the_last_file_on_its_own_medium(self):
+        _, wurzel = self.wxs()
+        ns = "{http://wixtoolset.org/schemas/v4/wxs}"
+        media = {m.get("Id") for m in wurzel.iter(ns + "Media")}
+        self.assertEqual(media, {"1", "2"})
+        auf_zwei = [k for k in wurzel.iter(ns + "Component") if k.get("DiskId") == "2"]
+        self.assertEqual([f.get("Source") for k in auf_zwei for f in k.iter(ns + "File")], ["$(var.Stufe)\\manifest.json"])
+
+    def test_wxs_lauf_is_an_empty_folder_with_a_protected_list(self):
+        _, wurzel = self.wxs()
+        ns = "{http://wixtoolset.org/schemas/v4/wxs}"
+        daten = [s for s in wurzel.iter(ns + "StandardDirectory") if s.get("Id") == "CommonAppDataFolder"]
+        self.assertEqual(len(daten), 1)
+        self.assertEqual(list(daten[0].iter(ns + "File")), [])
+        lauf = [d for d in daten[0].iter(ns + "Directory") if d.get("Name") == "lauf"]
+        self.assertEqual(len(lauf), 1)
+        self.assertEqual([p.get("Sddl") for p in lauf[0].iter(ns + "PermissionEx")], [self.bau.LAUF_SDDL])
+        self.assertEqual([p.get("Sddl") for p in daten[0].iter(ns + "PermissionEx")], [self.bau.EBENE_SDDL, self.bau.LAUF_SDDL])
+        self.assertTrue(self.bau.LAUF_SDDL.startswith("O:BAG:SYD:P"))
+        self.assertNotIn(";;;WD)", self.bau.LAUF_SDDL + self.bau.EBENE_SDDL)
+
+    def test_wxs_guids_are_stable_and_derived_from_the_path(self):
+        import uuid
+        t1, _ = self.wxs()
+        t2, _ = self.wxs()
+        self.assertEqual(t1, t2)
+        g = self.bau.msi_guid("komponente", "bin/wb-dienst.exe")
+        self.assertEqual(g, "{" + str(uuid.uuid5(uuid.NAMESPACE_URL, "urn:agent-workbench:msi:komponente:bin/wb-dienst.exe")).upper() + "}")
+        self.assertIn(g, t1)
+        weniger = [(z, a) for z, a in sorted(self.arten.items()) if z != "bin/wb.exe"]
+        t3, _ = self.wxs(weniger)
+        self.assertIn(g, t3)
+        self.assertNotEqual(self.bau.msi_guid("komponente", "bin/a.exe"), self.bau.msi_guid("komponente", "bin/b.exe"))
+        self.assertEqual(self.bau.msi_guid("upgrade", "windows-x64"), self.bau.msi_guid("upgrade", "windows-x64"))
+        self.assertNotEqual(self.bau.msi_guid("produkt", "0.1.0"), self.bau.msi_guid("produkt", "0.1.1"))
+
+    def test_wxs_refuses_wix_files_doubles_and_bad_targets(self):
+        for ziel, code in (("bin/wix.exe", "wxs_wix_datei"), ("wix/core.dll", "wxs_wix_datei"), ("lib/wixtoolset.core.dll", "wxs_wix_datei"),
+                           ("lib/util.wixext.dll", "wxs_wix_datei"), ("bin/mergemod.dll", "wxs_wix_datei"), ("bin/wixnative.exe", "wxs_wix_datei"),
+                           ("manifest.json", "wxs_doppelt"), ("BIN/NEU.EXE", "wxs_pfad"), ("bin/../x.exe", "wxs_pfad")):
+            with self.subTest(ziel=ziel), self.assertRaises(ValueError) as e:
+                self.bau.wxs_text("0.1.0", sorted(self.arten.items()) + [(ziel, "programm")])
+            self.assertEqual(e.exception.args[0][0], code)
+        with self.assertRaises(ValueError) as e:
+            self.bau.wxs_text("0.1.0", [("bin/a.exe", "programm"), ("bin/A.exe", "programm")])
+        self.assertIn(e.exception.args[0][0], ("wxs_doppelt", "wxs_pfad"))
+        with self.assertRaises(ValueError) as e:
+            self.bau.wxs_text("0.1", sorted(self.arten.items()))
+        self.assertEqual(e.exception.args[0][0], "wxs_version")
+
+    def test_wxs_command_reads_the_staged_tree_and_its_manifest(self):
+        aus = os.path.join(self.ordner, "wb.wxs")
+        r = self.lauf("wxs", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--aus", aus)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(lesen(aus), self.bau.wxs_text("0.1.0", sorted(self.arten.items())))
+        with open(os.path.join(self.stufe, "bin", "fremd.exe"), "wb") as f:
+            f.write(b"x")
+        r = self.lauf("wxs", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--aus", aus)
+        self.assertEqual(r.returncode, 65)
+        self.assertTrue(r.stderr.startswith("paket.wxs_baum:"), r.stderr)
+        os.remove(os.path.join(self.stufe, "bin", "fremd.exe"))
+        with open(os.path.join(self.stufe, "bin", "wb.exe"), "wb") as f:
+            f.write(b"anders")
+        r = self.lauf("wxs", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--aus", aus)
+        self.assertEqual(r.returncode, 65)
+        self.assertIn("sha256", r.stderr)
+        self.stufe_schreiben()
+        r = self.lauf("wxs", "--rust", RUST, "--stufe", self.stufe, "--version", "0.2.0", "--aus", aus)
+        self.assertEqual(r.returncode, 65)
+        self.assertTrue(r.stderr.startswith("paket.wxs_manifest:"), r.stderr)
+        self.stufe_schreiben(bau_art="test")
+        r = self.lauf("wxs", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--aus", aus)
+        self.assertEqual(r.returncode, 65)
+        r = self.lauf("wxs", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--aus", aus, "--geruest")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = self.lauf("wxs", "--rust", RUST, "--stufe", self.stufe, "--version", "1.2", "--aus", aus)
+        self.assertEqual(r.returncode, 64)
+
+    # ---- step 7
+    # the path of the module in the test package, joined from its folders
+    MSM_IM_PAKET = "/".join(("Contents", "VC", "Redist", "MSVC", "1", "MergeModules", "Microsoft_VC143_CRT_x64.msm"))
+
+    def vsix(self, inhalt=b"msm", pfad=MSM_IM_PAKET):
+        import hashlib
+        import zipfile
+        datei = os.path.join(self.ordner, "paket.vsix")
+        with zipfile.ZipFile(datei, "w") as z:
+            z.writestr(pfad, inhalt)
+        zeile = {"name": "Microsoft_VC143_CRT_x64.msm", "paket": "p", "fassung": "14.44.35211", "paket_sha256": self.bau.sha256_datei(datei),
+                 "pfad": self.MSM_IM_PAKET, "msm_sha256": hashlib.sha256(b"msm").hexdigest()}
+        return datei, zeile
+
+    def test_merge_module_both_sums_are_checked_before_it_is_unpacked(self):
+        datei, zeile = self.vsix()
+        ziel = os.path.join(self.ordner, "m.msm")
+        self.assertEqual(self.bau.mergemodul_auspacken(zeile, datei, ziel), [])
+        with open(ziel, "rb") as f:
+            self.assertEqual(f.read(), b"msm")
+        os.remove(ziel)
+        self.assertEqual(self.bau.mergemodul_auspacken(dict(zeile, paket_sha256="0" * 64), datei, ziel)[0][0], "mergemodul_paket_sha")
+        self.assertFalse(os.path.exists(ziel))
+        datei, zeile2 = self.vsix(inhalt=b"anders")
+        self.assertEqual(self.bau.mergemodul_auspacken(dict(zeile, paket_sha256=zeile2["paket_sha256"]), datei, ziel)[0][0], "mergemodul_sha")
+        self.assertFalse(os.path.exists(ziel))
+        datei, zeile3 = self.vsix(pfad="Contents/anders.msm")
+        self.assertEqual(self.bau.mergemodul_auspacken(dict(zeile, paket_sha256=zeile3["paket_sha256"]), datei, ziel)[0][0],
+                         "mergemodul_nicht_im_paket")
+
+    def test_msi_with_the_wrong_package_ends_70_before_anything_is_built(self):
+        datei, _ = self.vsix()
+        ausgabe = os.path.join(self.ordner, "aus")
+        r = self.lauf("msi", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--msm-paket", datei, "--ausgabe", ausgabe,
+                      "--arbeit", os.path.join(self.ordner, "arbeit"))
+        self.assertEqual(r.returncode, 70, r.stderr)
+        self.assertTrue(r.stderr.startswith("paket.mergemodul_paket_sha:"), r.stderr)
+        self.assertEqual(os.listdir(ausgabe), [])
+
+    @unittest.skipIf(os.name == "nt", "the fixed end of step 7 holds only outside Windows")
+    def test_msi_outside_windows_ends_127_after_the_checks_with_the_source_written(self):
+        import argparse
+        import contextlib
+        import io
+        datei, zeile = self.vsix()
+        alt = self.bau.mergemodul_lesen
+        self.bau.mergemodul_lesen = lambda rust: zeile
+        arbeit = os.path.join(self.ordner, "arbeit")
+        a = argparse.Namespace(rust=RUST, stufe=self.stufe, version="0.1.0", msm_paket=datei, ausgabe=os.path.join(self.ordner, "aus"),
+                               arbeit=arbeit, wix=None, geruest=False)
+        fehler = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(fehler), self.assertRaises(SystemExit) as e:
+                self.bau.befehl_msi(a)
+        finally:
+            self.bau.mergemodul_lesen = alt
+        self.assertEqual(e.exception.code, 127)
+        self.assertTrue(fehler.getvalue().startswith("paket.wix_nur_windows:"), fehler.getvalue())
+        self.assertEqual(lesen(os.path.join(arbeit, "wb.wxs")), self.bau.wxs_text("0.1.0", sorted(self.arten.items())))
+        self.assertTrue(os.path.isfile(os.path.join(arbeit, "Microsoft_VC143_CRT_x64.msm")))
+        self.assertEqual(self.bau.msi_dateiname("0.1.0"), "wb-0.1.0-windows-x64-unsigniert.msi")
+
+    def test_wix_version_is_pinned(self):
+        gut = self.bau.wix_fassung_gut
+        self.assertTrue(gut("5.0.2+aa65968c\n"))
+        self.assertTrue(gut("5.0.2\n"))
+        self.assertTrue(gut("wix.exe : warning WIX0000: The WiX Toolset only supports Windows.\n5.0.2+aa65968c\n"))
+        for falsch in ("", "5.0.3+aa65968c", "5.0.2+deadbeef", "6.0.2", "5.0.20", "v5.0.2", "5.0.2+aa65968c\nnachgeschoben"):
+            with self.subTest(falsch=falsch):
+                self.assertFalse(gut(falsch))
+
+    def test_the_wix_line_of_the_build_is_the_line_of_the_contract_case(self):
+        fall = json.loads(lesen(os.path.join(RUST, "spec", "paket", "faelle", "bauwerkzeuge-gueltig-windows.json")))
+        self.assertIn(self.bau.WIX_ZEILE, fall["text"])
+        self.assertTrue(fall["text"].startswith(self.bau.WIX_ZEILE))
+        ref = modul_laden("referenz_msi", os.path.join(RUST, "spec", "paket", "referenz.py"))
+        self.assertIsNone(ref.bauwerkzeuge_code(fall))
+        self.assertIn(self.bau.WIX_SHA256, lesen(os.path.join(RUST, "spec", "paket", "README.md")))
+
+    # ---- the table gate
+    def tor(self, tabellen, ziele=MSI_ZIELE, version="0.1.0", fassung="14.44.35211"):
+        return [c for c, _ in self.bau.msi_tabellen_pruefen(msi_text(tabellen), ziele, version, fassung)]
+
+    def test_tor_green_on_the_tables_of_the_build(self):
+        self.assertEqual(self.bau.msi_tabellen_pruefen(msi_text(msi_tabellen(self.bau)), MSI_ZIELE, "0.1.0", "14.44.35211"), [])
+        t = msi_tabellen(self.bau)
+        t["Property"][0]["Value"] = "0.1.0.0"
+        self.assertEqual(self.tor(t), [])
+
+    def test_tor_red_cases(self):
+        def mit(aendern):
+            t = msi_tabellen(self.bau)
+            aendern(t)
+            return t
+
+        def dll_weg(t):
+            t["File"] = [f for f in t["File"] if not f["File"].startswith("msvcp140_2.dll_amd64.")]
+
+        def dll_alt(t):
+            t["File"][0]["Version"] = "14.44.35210.0"
+
+        def fremde_dll(t):
+            t["File"].append(dict(t["File"][0], File=f"mfc140u.dll_amd64.{MSM_GUID}", FileName="mfc140u.dll"))
+
+        def eigene_weg(t):
+            t["File"] = [f for f in t["File"] if f["File"] != self.bau.msi_id("datei", "bin/wb.exe")]
+
+        def eigene_doppelt(t):
+            t["File"].append(dict([f for f in t["File"] if f["File"] == self.bau.msi_id("datei", "bin/wb.exe")][0], File="F_X", Sequence="1"))
+
+        def manifest_frueh(t):
+            m = [f for f in t["File"] if f["File"] == self.bau.msi_id("datei", "manifest.json")][0]
+            m["Sequence"] = "3"
+
+        def wix_im_baum(t):
+            t["File"].append(dict([f for f in t["File"] if f["File"] == self.bau.msi_id("datei", "bin/wb.exe")][0], File="F_W",
+                                  FileName="wix.exe", Sequence="0"))
+
+        def lauf_sddl(t):
+            t["MsiLockPermissionsEx"][1]["SDDL"] = "O:BAG:SYD:(A;OICI;FA;;;WD)"
+
+        def lauf_ohne_ordner(t):
+            t["CreateFolder"] = t["CreateFolder"][:1]
+
+        def datei_unter_programdata(t):
+            k = t["Component"][-1]["Component"]
+            t["File"].append({"File": "F_P", "Component_": k, "FileName": "lauf.json", "FileSize": "1", "Version": "", "Language": "",
+                              "Attributes": "512", "Sequence": "0"})
+
+        faelle = {
+            "msi_wix_binary": lambda t: t.__setitem__("Binary", [{"Name": "Wix4UtilCA_X64"}]),
+            "msi_modul": lambda t: t.__setitem__("ModuleSignature", []),
+            "msi_modul ": lambda t: t["ModuleSignature"][0].__setitem__("Version", "14.43"),
+            "msi_modul  ": lambda t: t["ModuleSignature"].append(dict(t["ModuleSignature"][0])),
+            "msi_modul   ": lambda t: t["ModuleSignature"][0].__setitem__("ModuleID", "Microsoft_VC142_CRT_x64." + MSM_GUID),
+            "msi_modul_dateien": dll_weg,
+            "msi_modul_dateien ": dll_alt,
+            "msi_modul_dateien  ": fremde_dll,
+            "msi_datei_fehlt": eigene_weg,
+            "msi_datei_doppelt": eigene_doppelt,
+            "msi_manifest_nicht_letzt": manifest_frueh,
+            "msi_wix_datei": wix_im_baum,
+            "msi_lauf": lauf_sddl,
+            "msi_lauf ": lauf_ohne_ordner,
+            "msi_lauf  ": datei_unter_programdata,
+            "msi_version": lambda t: t["Property"][0].__setitem__("Value", "0.2.0"),
+            "msi_version ": lambda t: t["Property"][1].__setitem__("Value", "{00000000-0000-0000-0000-000000000000}"),
+            "msi_form": lambda t: t.pop("CreateFolder"),
+        }
+        for name, aendern in faelle.items():
+            with self.subTest(fall=name):
+                self.assertIn(name.strip(), self.tor(mit(aendern)))
+        self.assertIn("msi_datei_fremd", self.tor(msi_tabellen(self.bau, MSI_ZIELE + ("bin/extra.exe",))))
+        self.assertIn("msi_datei_fehlt", self.tor(msi_tabellen(self.bau), MSI_ZIELE + ("bin/extra.exe",)))
+        self.assertIn("msi_modul", self.tor(msi_tabellen(self.bau), fassung="14.45.1"))
+        for kaputt in ("", "#msi-tabellen 1\n", "#msi-tabellen 2\n#ende\n", msi_text(msi_tabellen(self.bau)).replace("#ende\n", ""),
+                       msi_text(msi_tabellen(self.bau)).replace("\t512\t", "\t512\tzuviel\t", 1)):
+            with self.subTest(kaputt=kaputt[:30]):
+                self.assertEqual(self.tor_text(kaputt), ["msi_form"])
+
+    def tor_text(self, text):
+        return [c for c, _ in self.bau.msi_tabellen_pruefen(text, MSI_ZIELE, "0.1.0", "14.44.35211")]
+
+    def test_tor_constants_match_the_list_of_the_merge_module(self):
+        self.assertEqual(set(MSM_DLL), set(self.bau.CRT_MSM_DLL))
+        zeile = self.bau.mergemodul_lesen(RUST)
+        self.assertTrue(zeile["fassung"].startswith(self.bau.MSM_SIGNATUR_FASSUNG + "."))
+        self.assertEqual(self.bau.CRT_DLL_FASSUNG, zeile["fassung"] + ".0")
+
+    def test_msi_tor_command(self):
+        tab = os.path.join(self.ordner, "tabellen.txt")
+        ziele = sorted(self.arten)
+        with open(tab, "w", encoding="utf-8") as f:
+            f.write(msi_text(msi_tabellen(self.bau, ziele)))
+        r = self.lauf("msi-tor", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--tabellen", tab)
+        self.assertEqual((r.returncode, r.stdout), (0, "msi-tor: gruen\n"), r.stderr)
+        with open(tab, "w", encoding="utf-8") as f:
+            f.write(msi_text(msi_tabellen(self.bau, ziele[1:])))
+        r = self.lauf("msi-tor", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--tabellen", tab)
+        self.assertEqual(r.returncode, 65)
+        self.assertTrue(r.stderr.startswith("paket.msi_datei_fehlt:"), r.stderr)
+
+    def test_stufen_windows_stages_the_positive_list_and_feeds_wxs(self):
+        rust = os.path.join(self.ordner, "rust")
+        shutil.copytree(os.path.join(RUST, "paket"), os.path.join(rust, "paket"))
+        shutil.copytree(os.path.join(RUST, "spec", "paket"), os.path.join(rust, "spec", "paket"))
+        os.makedirs(os.path.join(rust, "sbom"))
+        bindir = os.path.join(self.ordner, "bin")
+        os.makedirs(bindir)
+        positiv = self.bau.positiv_zeilen(lesen(os.path.join(RUST, "paket", "windows-x64", "lieferumfang.txt")))
+        for _, _, q in positiv:
+            if q.startswith("bin:"):
+                with open(os.path.join(bindir, q.split(":")[2] + ".exe"), "wb") as f:
+                    f.write(q.encode())
+                with open(os.path.join(rust, "sbom", q.split(":")[1] + ".cdx.json"), "w", encoding="utf-8") as f:
+                    json.dump(SBOM, f)
+        stufe = os.path.join(self.ordner, "stufe-w")
+        r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--stufe", stufe, "--version", "0.1.0")
+        self.assertEqual(r.returncode, 65, r.stderr)
+        self.assertTrue(r.stderr.startswith("paket.quelle_fehlt:"), r.stderr)
+        r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--stufe", stufe, "--version", "0.1.0", "--geruest")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        bericht = json.loads(r.stdout)
+        self.assertEqual(bericht["manifest_code"], "pflichtdatei_fehlt")
+        self.assertTrue(all(f["quelle"].startswith("fremd") for f in bericht["fehlend"]), bericht["fehlend"])
+        m = json.loads(lesen(os.path.join(stufe, "manifest.json")))
+        self.assertEqual((m["plattform"], m["bau"], m["merkmale"]), ("windows-x64", "test", ["geruest"]))
+        erwartet = sorted(z for _, z, q in positiv if not q.startswith("fremd"))
+        self.assertEqual(sorted(d["pfad"] for d in m["dateien"]), erwartet)
+        self.assertEqual(self.bau.baum_dateien(stufe), sorted(erwartet + ["manifest.json"]))
+        aus = os.path.join(self.ordner, "w.wxs")
+        r = self.lauf("wxs", "--rust", rust, "--stufe", stufe, "--version", "0.1.0", "--aus", aus, "--geruest")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for ziel in erwartet:
+            self.assertEqual(lesen(aus).count("$(var.Stufe)\\" + ziel.replace("/", "\\") + "\""), 1, ziel)
+
+    def test_powershell_script_writes_the_form_of_the_gate(self):
+        text = lesen(os.path.join(HIER, "windows-x64", "msi-tabellen.ps1"))
+        for marke in ("'#msi-tabellen 1'", "'#ende'", "'#fehlt'", "'#tabelle'", "WindowsInstaller.Installer", "UTF8Encoding($false)"):
+            self.assertIn(marke, text)
+        for tabelle, spalten in SPALTEN_MSI.items():
+            zeile = [z for z in text.split("\n") if z.strip().startswith(f"'{tabelle}'")]
+            self.assertEqual(len(zeile), 1, tabelle)
+            self.assertEqual(re.findall(r"'([A-Za-z_]+)'", zeile[0].split("=", 1)[1]), list(spalten), tabelle)
+        for t in self.bau.MSI_PFLICHT_TABELLEN:
+            self.assertIn(t, SPALTEN_MSI)
+        namen = set(re.findall(r"\$([A-Za-z_][A-Za-z0-9_]*)", text)) - {"true", "false", "null", "_", "ErrorActionPreference"}
+        klein = [n.lower() for n in namen]
+        self.assertEqual(sorted(n for n in namen if klein.count(n.lower()) > 1), [], "variable names that differ only in case")
+        self.assertNotIn("<<", text)
 
 
 if __name__ == "__main__":
