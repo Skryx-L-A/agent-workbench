@@ -2397,6 +2397,42 @@ def cmd_pause(rest):
     return 2
 
 
+def schlaf_vorpruefung(pane, datei):
+    """(rc, grund) fuer einen SCHLAFENDEN Pane, bevor er geweckt wird; (0, '') heisst: wecken.
+
+    Geprueft wird nur, was ohne laufenden Harness feststeht: Pane-Kennung, toter Pane, der
+    PID-Riegel, die Schlafdaten von wb-schlaf (@wb_schlaf_cmd, @wb_schlaf_harness), der
+    Zustellweg dieses Harness und die Auftragsdatei. Der Pausenschalter steht schon davor.
+    Ob der Socket nach dem Wecken erreichbar ist, misst wie bisher empfaenger()."""
+    if not re.fullmatch(r"%[0-9]+", pane):
+        return 1, "'%s' ist keine Pane-Kennung." % pane
+    if tmux_feld(pane, "#{pane_dead}").strip() == "1":
+        return 1, "der Pane ist tot."
+    if NUR_PID:
+        # Nach dem Wecken laeuft die Sitzung unter einer NEUEN pid (respawn-pane); der
+        # Riegel --pid passte dann nie, und das Wecken waere umsonst gewesen.
+        return 1, ("--pid %d verlangt eine bestimmte laufende Sitzung; eine geweckte Sitzung "
+                   "laeuft unter einer neuen PID." % NUR_PID)
+    if not tmux_feld(pane, "#{@wb_schlaf_cmd}").strip():
+        return 1, "kein gespeicherter Weckbefehl (@wb_schlaf_cmd fehlt)."
+    hid = (tmux_feld(pane, "#{@wb_schlaf_harness}").strip()
+           or tmux_feld(pane, "#{@wb_harness}").strip())
+    # Ohne Harness-Angabe bleibt es beim bisherigen Weg (wecken, dann empfaenger()): ein
+    # leerer Eintrag heisst nur, dass wb-revive keinen Namen nannte, nicht, dass es keinen Weg gibt.
+    if hid:
+        block = inbox_block(hid)
+        if not block.get("weg"):
+            return EXIT_KEIN_WEG, ("Harness '%s' hat keinen Zustellweg ohne Eingabezeile: %s" % (
+                hid, block.get("grund") or "kein Weg eingetragen."))
+    try:
+        text = open(datei, encoding="utf-8").read()
+    except Exception as e:
+        return 1, "Auftragsdatei nicht lesbar (%s): %s" % (datei, e)
+    if not text.strip():
+        return 1, "Auftragsdatei ist leer."
+    return 0, ""
+
+
 def cmd_sende(pane, datei):
     vorrat = vorrat_bestimmen()
     pause = pause_lesen(vorrat)
@@ -2415,7 +2451,17 @@ def cmd_sende(pane, datei):
             return 4
     # Eine SCHLAFENDE Sitzung (wb-schlaf, 25.09.2026) hat keinen Socket: erst wecken,
     # dann zustellen. Gilt fuer jeden Harness; hier ist es der Claude-Weg.
+    # ERST PRUEFEN, DANN WECKEN (task, 02.12.2026): bis heute weckte dieser Zweig
+    # vor jeder Pruefung, auch wenn die Zustellung danach scheiterte (gemessen 01.12.:
+    # Befund "NICHT zugestellt", trotzdem "geweckt %4" in verlauf.log). empfaenger() hilft
+    # dabei nicht: im Schlaf laeuft unter dem Pane nur der Warter von wb-schlaf, es gibt
+    # keinen Socket und keinen Registereintrag. schlaf_vorpruefung() prueft deshalb, was
+    # ohne laufenden Harness feststeht; der Socket wird erst nach dem Wecken gesucht.
     if tmux_feld(pane, "#{@wb_schlaeft}").strip():
+        rc_vor, grund_vor = schlaf_vorpruefung(pane, datei)
+        if rc_vor:
+            fehler("%s schlaeft und bleibt schlafen: %s Nichts gesendet, nicht geweckt." % (pane, grund_vor))
+            return rc_vor
         schlaf = os.path.join(os.path.expanduser("~"), ".local", "bin", "wb-schlaf")
         umg = dict(os.environ)
         if "/" in TMUX_SOCKET:

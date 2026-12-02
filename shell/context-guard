@@ -2445,7 +2445,24 @@ liste_ohne() {  # <liste> <element> -> Liste ohne genau dieses Element
 }
 
 announce_blind() {   # say it ONCE per pane instead of silently never warning
-    local pane="$1" label="$2" is_worker="${3:-0}" msg tpath groesse laeuft grund befund
+    local pane="$1" label="$2" is_worker="${3:-0}" msg tpath groesse laeuft grund befund schlaf
+    # EIN SCHLAFENDER PANE IST NICHT BLIND (task, 02.12.2026). wb-schlaf setzt
+    # @wb_schlaeft, BEVOR es den Harness per respawn-pane durch seinen Warter ersetzt. Bis heute
+    # hielt die Wache diesen Warter fuer einen blinden Pane und stellte den Befund weckend zu;
+    # wb-inbox weckte die Sitzung dafuer, und sie schlief eine Stunde spaeter wieder ein
+    # (gemessen am 02.12.: %4 sechsmal zwischen 01:19 und 11:10, je 51-68k Token Cache-Schreibung).
+    # Jetzt: eine Zeile "schlaeft" im Protokoll, einmal je Schlafphase, und nichts zugestellt.
+    # Nach dem Wecken fehlt die Marke; dann liest die Wache den Pane wieder wie jeden anderen.
+    # pty-Panes kennt tmux nicht; die Abfrage liefert dort nichts, und es bleibt beim BLIND-Weg.
+    schlaf="$(tmux display -p -t "$pane" '#{@wb_schlaeft}' 2>/dev/null)"
+    if [[ -n "$schlaf" ]]; then
+        if ! liste_hat "$schlaeft" "$pane"; then
+            echo "$(date +%H:%M) $label ($pane): schlaeft (wb-schlaf, @wb_schlaeft seit $(date -r "${schlaf//[^0-9]/}" +%H:%M 2>/dev/null || date -d "@${schlaf//[^0-9]/}" +%H:%M 2>/dev/null || echo '?')) — keine Kontextmessung, kein BLIND, nichts zugestellt, nicht geweckt."
+            schlaeft="$(liste_mit "$schlaeft" "$pane")"
+        fi
+        return
+    fi
+    schlaeft="$(liste_ohne "$schlaeft" "$pane")"
     liste_hat "$blind" "$pane" && return
     liste_hat "$kein_agent" "$pane" && return
     # KEIN AGENT, KEINE FRAGE (2026-08-26). Zwei Bedingungen zusammen, nicht eine:
@@ -2558,6 +2575,23 @@ announce_blind() {   # say it ONCE per pane instead of silently never warning
                 || echo "$(date +%H:%M) context-guard: BLIND-Befund fuer $pane NICHT zugestellt; er steht in $ORCH_NOTIFY_LOG." >&2
         fi
     fi
+}
+
+# WIEDER LESBAR (task, 02.12.2026): der Uebergang von BLIND oder Schlaf zu einer
+# Lesung steht als eine Zeile im Protokoll. Bis heute endete eine BLIND-Phase still, und im
+# Protokoll war nicht zu sehen, ab wann der Pane wieder bewacht war. Eine Zeile je Phase:
+# blind_gemeldet bzw. schlaeft werden hier geleert.
+wieder_lesbar() {   # <pane> <label> <pct> <src>
+    local pane="$1" label="$2"
+    if liste_hat "$blind_gemeldet" "$pane"; then
+        echo "$(date +%H:%M) $label ($pane): wieder lesbar nach BLIND (${3:-?}% ${4:-})."
+    elif liste_hat "$schlaeft" "$pane"; then
+        echo "$(date +%H:%M) $label ($pane): wieder lesbar nach dem Schlaf (${3:-?}% ${4:-})."
+    fi
+    blind="$(liste_ohne "$blind" "$pane")"
+    blind_gemeldet="$(liste_ohne "$blind_gemeldet" "$pane")"
+    schlaeft="$(liste_ohne "$schlaeft" "$pane")"
+    wartet_session="$(liste_ohne "$wartet_session" "$pane")"
 }
 
 blind_gruende() {   # <pane> <label> <is_worker> -> ein Satz je Quelle, gemessen im Moment des Aufrufs
@@ -4179,6 +4213,7 @@ kompakt_vorher=-1
 kompakt_nachher=-1
 blind=""     # panes we cannot read at all -- announced once, never silently ignored
 blind_gemeldet=""   # BLIND-Befund zugestellt (task); geleert erst, wenn der Pane wieder lesbar ist
+schlaeft=""         # Pane mit @wb_schlaeft, einmal je Schlafphase protokolliert (task)
 # Eindeutiger Codex-Rollout vor seinem ersten abgeschlossenen Modellzug. Das ist
 # keine Messung und wird deshalb nicht als 0 % ausgegeben; die Wache liest ihn
 # weiter und nennt ihn auch nicht faelschlich BLIND.
@@ -4548,9 +4583,7 @@ while true; do
         read -r pct src <<<"$(read_load "$pane" "$name")"
         if (( pct == -2 )); then announce_session_wartet "$pane" "$name"; continue; fi
         if (( pct < 0 )); then announce_blind "$pane" "$name" 1; continue; fi
-        blind="$(liste_ohne "$blind" "$pane")"
-        blind_gemeldet="$(liste_ohne "$blind_gemeldet" "$pane")"
-        wartet_session="$(liste_ohne "$wartet_session" "$pane")"
+        wieder_lesbar "$pane" "$name" "$pct" "$src"
 
         # Anschluss nach dem Kompaktieren (2026-09-03, siehe ANSCHLUSS_DIR/Vorfall
         # wache2/neubau oben): laeuft UNABHAENGIG von der Warn-/Kompaktier-Verzweigung
@@ -4827,9 +4860,7 @@ while true; do
         elif (( pct < 0 )); then
             announce_blind "$ORCH" "orchestrator"
         else
-            blind="$(liste_ohne "$blind" "$ORCH")"
-            blind_gemeldet="$(liste_ohne "$blind_gemeldet" "$ORCH")"
-            wartet_session="$(liste_ohne "$wartet_session" "$ORCH")"
+            wieder_lesbar "$ORCH" "orchestrator" "$pct" "$src"
             if (( pct < ORCH_PCT - ORCH_REARM_GAP )); then
                 warned="$(liste_ohne "$warned" "$ORCH")"
                 compacted="$(liste_ohne "$compacted" "$ORCH")"
