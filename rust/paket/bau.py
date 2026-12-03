@@ -1393,10 +1393,26 @@ def dienst_ereignis(name):
     """The event of ServiceControl for a service: start, stop and delete, or only stop and delete (DIENST_OHNE_START)."""
     return DIENST_EREIGNIS_OHNE_START if name in DIENST_OHNE_START else DIENST_EREIGNIS
 # Event sources in the log Application, registered by a key with TypesSupported 7 (error, warning, information), without an extension of
-# WiX and without EventMessageFile (decision of the orchestrator, 02.12.2026: wb-plattform like wb-halter).
+# WiX. EventMessageFile (OPEN 41): the program of the source carries its message table as a resource (build.rs of the crates halter and
+# plattform); the value is the installed path of that program, REG_EXPAND_SZ, and only when the program is part of the build. alt:
+# "and without EventMessageFile (decision of the orchestrator, 02.12.2026: wb-plattform like wb-halter)".
 EREIGNISQUELLEN = ("wb-halter", "wb-plattform")
 EREIGNIS_SCHLUESSEL = "SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\"
 EREIGNIS_TYPEN = "7"
+# event source -> the target of its program in the staged tree, whose message table EventMessageFile names
+EREIGNIS_MELDUNGEN = {"wb-halter": "lib/wb-halter.exe", "wb-plattform": "bin/wb-plattform.exe"}
+
+
+def ereignis_meldungsdatei(quelle):
+    """The value of EventMessageFile of an event source as WiX writes it into the table Registry: `#%` (REG_EXPAND_SZ) and the
+    formatted path `[#<file>]` of its program."""
+    return "#%[#" + msi_id("datei", EREIGNIS_MELDUNGEN[quelle]) + "]"
+
+
+def registry_id(pfad, name):
+    """The identifier of a value of the table Registry: from its key, and for EventMessageFile, the second value below the key of an
+    event source, from key and name (the identifiers of TypesSupported and DumpCount stay those of their key)."""
+    return msi_id("registry", pfad.lower() + ("|" + name.lower() if name == "EventMessageFile" else ""))
 LOCALDUMPS_SCHLUESSEL = "SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps\\"
 REGISTRY_HKLM = "2"
 KOMPONENTE_64BIT = 256
@@ -1517,13 +1533,14 @@ def wxs_text(version, dateien, localdumps):
         zeilen.append(f"{einzug}</Component>")
 
     def registry_komponente(schluessel, werte, einzug):
-        """A component of its own below the product folder with the values [(key, name, number)] of HKLM; the first is the key path."""
+        """A component of its own below the product folder with the values [(key, name, type, value)] of HKLM (type `integer` or
+        `expandable`); the first is the key path."""
         cid = msi_id("komponente", "registry:" + schluessel)
         komponenten.append(cid)
         zeilen.append(f"{einzug}<Component Id=\"{cid}\" Guid=\"{msi_guid('komponente', 'registry:' + schluessel)}\">")
-        for i, (pfad, name, zahl) in enumerate(werte):
-            zeilen.append(f"{einzug}  <RegistryValue Id=\"{msi_id('registry', pfad.lower())}\" Root=\"HKLM\" Key={quoteattr(pfad)}"
-                          f" Name=\"{name}\" Type=\"integer\" Value=\"{zahl}\"" + (" KeyPath=\"yes\"" if i == 0 else "") + " />")
+        for i, (pfad, name, typ, wert) in enumerate(werte):
+            zeilen.append(f"{einzug}  <RegistryValue Id=\"{registry_id(pfad, name)}\" Root=\"HKLM\" Key={quoteattr(pfad)}"
+                          f" Name=\"{name}\" Type=\"{typ}\" Value={quoteattr(wert)}" + (" KeyPath=\"yes\"" if i == 0 else "") + " />")
         zeilen.append(f"{einzug}</Component>")
 
     def ordner(knoten, pfad, einzug):
@@ -1568,8 +1585,15 @@ def wxs_text(version, dateien, localdumps):
     ordner(baum, "", "        ")
     komponente("manifest.json", "        ", disk=2)
     if localdumps:
-        registry_komponente("localdumps", [(LOCALDUMPS_SCHLUESSEL + s, "DumpCount", "0") for s in localdumps], "        ")
-    registry_komponente("ereignisquellen", [(EREIGNIS_SCHLUESSEL + q, "TypesSupported", EREIGNIS_TYPEN) for q in EREIGNISQUELLEN], "        ")
+        registry_komponente("localdumps", [(LOCALDUMPS_SCHLUESSEL + s, "DumpCount", "integer", "0") for s in localdumps], "        ")
+    ziele = {z.lower() for z, _ in dateien}
+    quellen = []
+    for q in EREIGNISQUELLEN:
+        quellen.append((EREIGNIS_SCHLUESSEL + q, "TypesSupported", "integer", EREIGNIS_TYPEN))
+        if EREIGNIS_MELDUNGEN[q] in ziele:
+            # WiX writes `#%` before an expandable value; the table holds ereignis_meldungsdatei(q)
+            quellen.append((EREIGNIS_SCHLUESSEL + q, "EventMessageFile", "expandable", ereignis_meldungsdatei(q)[2:]))
+    registry_komponente("ereignisquellen", quellen, "        ")
     zeilen.append("        <Merge Id=\"VCRedist\" SourceFile=\"$(var.MergeModul)\" DiskId=\"1\" Language=\"0\" />")
     zeilen.append("      </Directory>")
     zeilen.append("    </StandardDirectory>")
@@ -1903,13 +1927,16 @@ def dienste_pruefen(tab, ziele, gefunden, endung):
     return probleme
 
 
-def registry_pruefen(tab, localdumps, komponenten, endung):
-    """Positive list of the table Registry (part B3): exactly one value DumpCount 0 per key of localdumps.txt and one value
-    TypesSupported 7 per event source, each below HKLM in a 64-bit component; every other own row is red. Problems (code, detail)."""
+def registry_pruefen(tab, localdumps, komponenten, endung, ziele):
+    """Positive list of the table Registry (part B3): exactly one value DumpCount 0 per key of localdumps.txt, one value
+    TypesSupported 7 per event source and one value EventMessageFile per event source whose program is a target of `ziele` (OPEN 41),
+    each below HKLM in a 64-bit component; every other own row is red. Problems (code, detail)."""
     probleme = []
     soll = {(REGISTRY_HKLM, LOCALDUMPS_SCHLUESSEL + s, "DumpCount", "#0"): "msi_localdumps" for s in localdumps}
     soll.update({(REGISTRY_HKLM, EREIGNIS_SCHLUESSEL + q, "TypesSupported", "#" + EREIGNIS_TYPEN): "msi_ereignisquelle"
                  for q in EREIGNISQUELLEN})
+    soll.update({(REGISTRY_HKLM, EREIGNIS_SCHLUESSEL + q, "EventMessageFile", ereignis_meldungsdatei(q)): "msi_ereignisquelle"
+                 for q in EREIGNISQUELLEN if EREIGNIS_MELDUNGEN[q] in {z.lower() for z in ziele}})
     ist = []
     for r in tab["Registry"]:
         if endung and r.get("Component_", "").lower().endswith(endung):
@@ -2027,7 +2054,7 @@ def msi_tabellen_pruefen(text, ziele, version, mergemodul_fassung, localdumps):
         probleme.append(("msi_ebene_bedingung", f"LaunchCondition {[b.get('Condition') for b in tab['LaunchCondition']]}"))
     # part B3: services, the custom action --einrichten and its place in the sequence, the values of LocalDumps and the event sources
     probleme += dienste_pruefen(tab, ziele, gefunden, endung)
-    probleme += registry_pruefen(tab, localdumps, komponenten, endung)
+    probleme += registry_pruefen(tab, localdumps, komponenten, endung, ziele)
     for f in eigene:
         k = komponenten.get(f["Component_"])
         if k and ordnerpfad(k["Directory_"]).startswith("CommonAppDataFolder/"):

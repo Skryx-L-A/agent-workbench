@@ -2393,7 +2393,7 @@ Text gegen den gestuften Baum; jeder Befund ist rot:
 | `msi_ebene_bedingung` | `Upgrade` hat keine Zeile mit dem festen `UpgradeCode` und `WIX_UPGRADE_DETECTED`, oder `LaunchCondition` hat nicht die Bedingung und den Satz oben |
 | `msi_custom_action` | `CustomAction` hat außer den Zeilen des Merge Modules mit Typ 51 nicht genau die Zeilen `WbEinrichtenErstZurueck` (Ziel `--entfernen --rollback`, Typ 3410), `WbEinrichtenErst` (Ziel `--einrichten --erst`, Typ 3090), `WbEinrichtenErstFertig` (Ziel `--einrichten`, Typ 3666) und `WbEinrichten` (Ziel `--einrichten`, Typ 3090), je mit der Quelle Datei `bin/wb-plattform.exe` (ohne diese Datei keine Zeile), oder `InstallExecuteSequence` hat nicht genau einmal `WbEinrichtenErstZurueck`, `WbEinrichtenErst` und `WbEinrichtenErstFertig` mit der Bedingung `NOT Installed AND NOT WIX_UPGRADE_DETECTED` und genau einmal `WbEinrichten` mit `NOT REMOVE~="ALL" AND (Installed OR WIX_UPGRADE_DETECTED)`, in der Folge `InstallServices` < `WbEinrichtenErstZurueck` < `WbEinrichtenErst` < `WbEinrichtenErstFertig` < `WbEinrichten` < `StartServices`; ohne die Datei ist jede dieser Zeilen in der Folge rot (Nachtrag Teil B3; Nachtrag „Rollback der Erstinstallation (Teil B4)“). alt: nur die Zeilen `WbEinrichtenErst` und `WbEinrichten`, je Typ 3090, in der Folge `InstallServices` < `WbEinrichtenErst` < `WbEinrichten` < `StartServices`. Älter: genau `WbEinrichten` mit `NOT REMOVE~="ALL"` zwischen `InstallServices` und `StartServices`; davor „eine Zeile in `CustomAction` außer der des Merge Modules mit Typ 51“ |
 | `msi_dienst` | `ServiceInstall` und `ServiceControl` haben nicht genau die Zeilen von `DIENSTE` für die Programme des Baums (Spalten unten; `ServiceControl` mit dem Ereignis 163 für jeden Dienst, OPEN 44; alt: „mit dem Ereignis 162 für `wb-halter`, sonst 163“), oder `MsiServiceConfig` oder `MsiServiceConfigFailureActions` hat eine Zeile (Nachtrag Teil B3). alt: „eine Zeile in `ServiceInstall` (B3)“ |
-| `msi_localdumps`, `msi_ereignisquelle`, `msi_registry` | ein Schlüssel von `localdumps.txt` hat nicht genau einen Wert `DumpCount` `#0` unter `HKLM` (Root 2), eine Ereignisquelle nicht genau einen Wert `TypesSupported` `#7`; eine andere eigene Zeile in `Registry`, eine Zeile des Merge Modules dort oder ein Wert in einer Komponente ohne das Bit 64 Bit (256) ist `msi_registry` (neu, Nachtrag Teil B3) |
+| `msi_localdumps`, `msi_ereignisquelle`, `msi_registry` | ein Schlüssel von `localdumps.txt` hat nicht genau einen Wert `DumpCount` `#0` unter `HKLM` (Root 2), eine Ereignisquelle nicht genau einen Wert `TypesSupported` `#7` oder, wenn ihr Programm im Bau liegt, nicht genau einen Wert `EventMessageFile` `#%[#<Datei-ID des Programms>]` (alt: nur `TypesSupported`); ein `EventMessageFile` mit anderem Wert oder einer Quelle ohne Programm im Bau ist eine fremde Zeile; eine andere eigene Zeile in `Registry`, eine Zeile des Merge Modules dort oder ein Wert in einer Komponente ohne das Bit 64 Bit (256) ist `msi_registry` (neu, Nachtrag Teil B3) |
 | `msi_version` | `ProductVersion` ist nicht die Version des Baus (oder sie mit `.0`), oder `UpgradeCode` ist nicht der feste |
 
 Gemessen am Merge Module selbst (seine Tabellen ohne Windows gelesen, 01.12.2026): `ModuleSignature` `Microsoft_VC143_CRT_X64.DFEFC2FE_EEE6_424C_841B_D4E66F0C84A3`,
@@ -2510,11 +2510,17 @@ Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles 
    einer eigenen Komponente unter dem Produktordner (Schlüssel der GUID `registry:localdumps`). `wxs` und `msi-tor` lesen die Liste und
    prüfen sie vorher wie `lieferliste`; ein Schlüssel außerhalb der Form oder doppelt ergibt in `wxs_text` `wxs_localdumps`.
 5. **Ereignisquellen** `wb-halter` und `wb-plattform` (`EREIGNISQUELLEN`): je ein Wert `<RegistryValue Root="HKLM"
-   Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\<name>" Name="TypesSupported" Type="integer" Value="7"/>` in einer eigenen
-   Komponente (`registry:ereignisquellen`). Der Schlüssel trägt die Quelle im Protokoll „Application“ ein; `util:EventSource` aus der
-   Erweiterung Util entfällt. Ohne `EventMessageFile` zeigt die Ereignisanzeige zu jedem Ereignis den Hinweis, die Beschreibung fehle, und
-   daneben die eingefügten Zeichenketten (hergeleitet). Entschieden (Antwort 6): vorerst kein `EventMessageFile`; die Meldungstabelle als
-   Ressource im eigenen Programm kommt vor der ersten Auslieferung an die Firma (OPEN 41).
+   Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\<name>" Name="TypesSupported" Type="integer" Value="7"/>` und, wenn das
+   Programm der Quelle im Bau liegt (`EREIGNIS_MELDUNGEN`: `lib/wb-halter.exe`, `bin/wb-plattform.exe`), ein Wert
+   `Name="EventMessageFile" Type="expandable" Value="[#<Datei-ID des Programms>]"`, alle in einer eigenen Komponente
+   (`registry:ereignisquellen`, Schlüsselpfad `TypesSupported` von `wb-halter`). Der Schlüssel trägt die Quelle im Protokoll
+   „Application“ ein; `util:EventSource` aus der Erweiterung Util entfällt. Die Meldungstabelle liegt als Ressource im Programm
+   (OPEN 41); die Anzeige zeigt damit die Zeile des Ereignisses statt des Hinweises, die Beschreibung fehle (hergeleitet, in der VM zu
+   messen). Die ID der Zeile `EventMessageFile` in der Tabelle `Registry` bildet `registry_id` aus Schlüssel und Name, die der übrigen
+   Werte bleibt die ihres Schlüssels. alt: „je ein Wert … `TypesSupported` … in einer eigenen Komponente (`registry:ereignisquellen`).
+   … Ohne `EventMessageFile` zeigt die Ereignisanzeige zu jedem Ereignis den Hinweis, die Beschreibung fehle, und daneben die
+   eingefügten Zeichenketten (hergeleitet). Entschieden (Antwort 6): vorerst kein `EventMessageFile`; die Meldungstabelle als Ressource
+   im eigenen Programm kommt vor der ersten Auslieferung an die Firma (OPEN 41).“
 6. **64 Bit.** Der Bau ruft `wix build -arch x64`; jede Komponente ist damit 64 Bit (Attribut 256), und die Werte landen nicht unter
    `WOW6432Node` (hergeleitet). Das Tor prüft das Bit an jeder Komponente mit einem Wert (`msi_registry`).
 7. **Tor** (Codes in der Tabelle des Tabellentors): `msi_dienst`, `msi_custom_action`, `msi_wix_binary`, `msi_localdumps`,
@@ -3679,11 +3685,23 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     startet, nicht jede spätere Person der Maschine. Vorschlag: Die MSI legt nur die Ebene `lauf\` mit geschützter Liste an; ein Befehl
     der Administratoren (`wb einrichten --person <konto>`, Name offen nach OPEN 1) legt den Ordner einer Person mit ihrer SID als Leser an.
     Seit Teil B3 legt `lauf\` die Custom Action `--einrichten --erst` an, nicht `CreateFolder`.
-41. **Meldungstabelle der Ereignisquellen (Teil B3, Nachtrag 02.12.2026), offen, vor der ersten Auslieferung an die Firma.** Entscheid
-    des Orchestrators, 02.12.2026, Punkt 6: vorerst kein `EventMessageFile`. Bis dahin zeigt die Ereignisanzeige zu jedem Ereignis von
-    `wb-halter` und `wb-plattform` den Hinweis, die Beschreibung fehle (hergeleitet). Vor der ersten Auslieferung an die Firma kommt eine
+41. **Meldungstabelle der Ereignisquellen (Teil B3, Nachtrag 02.12.2026). Gebaut am 03.12.2026, offen bis zur Messung in der VM;
+    vor jedem MSI an Dritte Pflicht** (Entscheid des Orchestrators, 03.12.2026). Beide Programme tragen eine Ressource
+    `RT_MESSAGETABLE` (Name 1, Sprache neutral), geschrieben vom Bauskript der Crate in Rust, ohne Werkzeug von Windows und ohne neue
+    Abhängigkeit: `rust/crates/halter/build.rs` und `rust/crates/plattform/build.rs` mit dem gemeinsamen Schreiber
+    `rust/crates/plattform/meldungen/ressource.rs`. Das Skript schreibt ein COFF-Objekt mit der Sektion `.rsrc` (Form von `windres`
+    und `cvtres`, eine Relokation `ADDR32NB`) und gibt es nur dem Linker des Programms (`lld-link` für msvc, `ld` für gnu). Die
+    Meldungen: `werkbank-halter.exe` (`lib/wb-halter.exe`) IDs 1 und 2, je `%1`; `wb-plattform.exe` IDs 12, 70, 99 und 101 bis 118
+    des Dienstes, je `%1`, und 200 bis 299 der Einrichtung, je eine feste Zeile mit Exitcode und Bedeutung, weil die Einrichtung keinen
+    Einfügetext schreibt. Die geschriebenen IDs tragen keine Bits für Stufe, Kunde oder Facility; die Anzeige sucht die Meldung unter
+    derselben vollen ID. Die MSI trägt je Quelle `EventMessageFile` ein (Nachtrag B3, Punkt 5). Gemessen am 03.12.2026: die Tests der
+    IDs und Bytes (`tests/meldungen.rs` beider Crates) und der Kreuzbau für gnu und msvc mit echtem Link; `llvm-readobj
+    --coff-resources` zeigt in allen vier Programmen `MESSAGETABLE`, Sprache 0. Offen: in der VM die Anzeige (`Get-WinEvent ... |
+    Select Message` gleich `Properties[0]`). alt: „offen, vor der ersten Auslieferung an die Firma. Entscheid des Orchestrators,
+    02.12.2026, Punkt 6: vorerst kein `EventMessageFile`. Bis dahin zeigt die Ereignisanzeige zu jedem Ereignis von `wb-halter` und
+    `wb-plattform` den Hinweis, die Beschreibung fehle (hergeleitet). Vor der ersten Auslieferung an die Firma kommt eine
     Meldungstabelle als Ressource ins eigene Programm, keine Bibliothek von .NET; dann trägt die MSI `EventMessageFile` ein, und die
-    Positivliste `msi_ereignisquelle` bekommt die Zeile.
+    Positivliste `msi_ereignisquelle` bekommt die Zeile.“
 42. **Rollback der angelegten Ordner (Teil B4), gebaut, nicht gemessen; zwei Punkte offen, vor der Auslieferung Pflicht.** Gebaut
     (Nachtrag „Rollback der Erstinstallation (Teil B4)“, 03.12.2026): die Marke `erst-offen` des Laufs, die Rückwärtsaktion
     `WbEinrichtenErstZurueck` (`--entfernen --rollback`) direkt vor `WbEinrichtenErst` und die Commit-Aktion `WbEinrichtenErstFertig`
