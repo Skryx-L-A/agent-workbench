@@ -5,6 +5,9 @@ description = "Platform service under Windows (contract `windows-einschluss`): t
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+# For a Windows target the message table of the event source `wb-plattform` as a resource of `wb-plattform.exe` (Paket-Vertrag,
+# OPEN 41), written in Rust without a tool of the Windows SDK and without a build dependency; nothing on other targets.
+build = "build.rs"
 
 [lib]
 path = "src/lib.rs"

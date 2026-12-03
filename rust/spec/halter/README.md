@@ -596,7 +596,15 @@ ihr LF. Eine eigene ID hat nur das Ereignis nach einer gefangenen Panik: ID 2 (`
 `halter.panik: Panik im Faden der eigenen Abfrage, Ende mit 70` für den Faden der eigenen Abfrage (Abschnitt „Dienstlauf“, Punkt 7;
 Entscheid des Orchestrators, 03.12.2026). alt: „Eine eigene ID hat nur das Ereignis nach einer Panik in einem Faden der Annahme: ID 2
 (`ereignis::ID_PANIK`), Typ Fehler, Text `halter.panik: Panik in einem Faden der Annahme, Ende mit 70`“. Jede Zeile steht zusätzlich auf der Fehlerausgabe. Ein gescheitertes Schreiben ins Protokoll ändert keine Entscheidung des
-Halters. Gebaut: die Wahl in `rust/crates/halter/src/ereignis.rs` (`ereignis::abbruch`, `ereignis::zeile`, Tests `abbruch_ist_fehler`,
+Halters. Meldungstabelle (Paket-Vertrag, OPEN 41; Entscheid des Orchestrators, 03.12.2026): `werkbank-halter.exe` trägt eine Ressource
+`RT_MESSAGETABLE` (Name 1, Sprache neutral) mit den IDs 1 und 2, je mit der Meldung `%1`. Die IDs tragen keine Bits für Stufe oder
+Kunde; die Anzeige sucht die Meldung unter derselben vollen ID. Sobald die MSI `EventMessageFile` der Quelle auf das Programm setzt,
+zeigt die Anzeige genau die Zeile, die heute nur als erster Einfügetext (`Properties[0]`) erscheint (hergeleitet). Gebaut: das
+Bauskript `rust/crates/halter/build.rs` mit der Tabelle `rust/crates/halter/meldungen.rs` und dem Schreiber
+`rust/crates/plattform/meldungen/ressource.rs`, ohne Werkzeug von Windows und ohne neue Abhängigkeit; es schreibt ein COFF-Objekt mit
+der Sektion `.rsrc` und gibt es nur dem Linker des Programms. Tests `rust/crates/halter/tests/meldungen.rs` prüfen IDs und Bytes. Am
+Mac mit GNU `ld` (mingw-w64) gelinkt und mit `llvm-readobj --coff-resources` gelesen; `lld-link`, der Kreuzbau und die Anzeige in
+der VM sind nicht gemessen. Gebaut: die Wahl in `rust/crates/halter/src/ereignis.rs` (`ereignis::abbruch`, `ereignis::zeile`, Tests `abbruch_ist_fehler`,
 `jede_andere_zeile_ist_warnung`), der Weg jeder Zeile des Journals über `Dienst::journal` (Test `jede_journalzeile_geht_ueber_das_journal`)
 und unter Windows das Schreiben mit `dienstrahmen::sys::protokoll_ereignis_von` (`rust/crates/halter/src/main.rs`, Modul `windows`).
 Nicht in der Windows-VM gemessen. alt: „Vorschlag: eine Ereignis-ID für alle Zeilen, Typ Fehler beim Abbruch des Starts, sonst Warnung

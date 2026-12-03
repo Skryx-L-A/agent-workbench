@@ -5,6 +5,9 @@ description = "werkbank-halter (contract rust/spec/halter, version 1, Linux step
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+# For a Windows target the message table of the event source `wb-halter` as a resource of `werkbank-halter.exe` (Paket-Vertrag,
+# OPEN 41), written in Rust without a tool of the Windows SDK and without a build dependency; nothing on other targets.
+build = "build.rs"
 
 [lib]
 path = "src/lib.rs"
