@@ -1888,6 +1888,9 @@ in `src/wb.rs` und `src/wb/`). Zeile der Positivliste: `programm bin/wb.exe bin:
 Windows endet es weiter mit 2. Außerhalb von Windows endet `wb` bei jedem Aufruf mit 2 und der Zeile `wb: nicht verfuegbar: only on
 Windows` auf stderr.
 
+`wb` ist kein Sammelprogramm (Entscheid des Orchestrators, 03.12.2026): Es trägt nur die Unterbefehle der Tabelle unten, keine für Hooks
+und Brain, und es ist nicht der Prüfpunkt der Fassung in den Außentests. AT-4 und AT-13 rufen `werkbank-kern --version` (OPEN 50 bis 52).
+
 Der erste Schritt der `main` unter Windows ist `dllsuche::haerten("wb")` (Exit 5, wenn das scheitert), wie bei den anderen Programmen.
 `wb` hält kein Geheimnis und hat deshalb keine Startprüfung und keine Zeile in `localdumps.txt`. Alles, was den Rechner liest, läuft über
 `winsys`, die Ladeprüfung der C-Laufzeit über `plattform::sys::laufzeit_pruefen` (Prüfung `laufzeit`); `wb` hat kein eigenes `unsafe`
@@ -1898,7 +1901,7 @@ Namen. Ein Argument, das kein Unicode ist, gilt als falscher Aufruf.
 
 | Aufruf | Ergebnis |
 |---|---|
-| `wb --version` | rc 0, stdout `wb <fassung>` (heute die Fassung des Crates) |
+| `wb --version` | rc 0, stdout `wb <fassung>` (die Fassung des Crates; kein Außentest prüft sie, siehe Offen c) |
 | `wb pruefen` | der Prüfbefehl (Abschnitt „Gemeinsam: Prüfbefehl“), sechs Prüfungen, rc 0, 1 oder 20 (Entscheid des Orchestrators, 03.12.2026; alt: fünf) |
 | `wb pruefen <argument>` | rc 64, stderr `pruef.aufruf` |
 | `wb lizenzen` | rc 0, die Stückliste nach Abschnitt „Stückliste (A75)“ auf stdout, gelesen aus `lizenzen\sbom.cdx.json` des Produktordners (der Ordner über `bin\`) |
@@ -2034,9 +2037,12 @@ und „`%ProgramData%` und `konto_person` (…)“ ohne `sid_person`. Älter: �
   `LookupAccountSidW` dieselbe Prüfung der Art braucht wie ein Name.“
 
 **Offen in diesem Abschnitt.**
-- c) `wb --version` nennt die Fassung des Crates, nicht die des Pakets (AT-13 verlangt die des Pakets).
-- d) Das Sammeln für `wb pruefen` unter Windows (`src/sys/windows.rs` nach dem Plan Teil B) und die Unterbefehle für Hooks und Brain
-  aus AT-4.
+- c) Neu gefasst (Entscheid des Orchestrators, 03.12.2026: kein Sammelprogramm `wb`; die Außentests AT-4 und AT-13 rufen
+  `werkbank-kern --version`): `wb --version` ist kein Prüfpunkt eines Außentests mehr und darf die Fassung des Crates nennen. Die Frage
+  der Fassung des Pakets gilt jetzt für `werkbank-kern --version` und steht in OPEN 52. alt: „`wb --version` nennt die Fassung des
+  Crates, nicht die des Pakets (AT-13 verlangt die des Pakets).“
+- d) Das Sammeln für `wb pruefen` unter Windows (`src/sys/windows.rs` nach dem Plan Teil B). Die Unterbefehle für Hooks und Brain aus
+  AT-4 gehören nicht in `wb` (kein Sammelprogramm) und stehen in OPEN 51. alt: „und die Unterbefehle für Hooks und Brain aus AT-4.“
 
 ### Ausschlussliste und LocalDumps des Windows-Pakets (Nachtrag 01.12.2026)
 
@@ -2355,8 +2361,9 @@ oder eine mit anderer sha256 ergibt `wxs_baum`, eine andere Plattform oder Versi
   `EBENE_VORHANDEN` mit `<DirectorySearch Id="EbeneSuche" Path="[CommonAppDataFolder]agent-workbench" Depth="0"
   AssignToProperty="yes"/>` (Tabellen `AppSearch` und `DrLocator`) und `<Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT
   EBENE_VORHANDEN" Message="…"/>` (Tabelle `LaunchCondition`). Besteht die Ebene in irgendeiner Form (Ordner, Junction), bricht eine
-  Erstinstallation mit diesem Satz ab: „Der Ordner %ProgramData%\agent-workbench besteht schon. Ein Administrator prueft und entfernt
-  ihn; dann neu installieren.“ Ein Upgrade und jede Handlung an der installierten Fassung gehen weiter. `WIX_UPGRADE_DETECTED` ist die
+  Erstinstallation mit diesem Satz ab: „Der Ordner %ProgramData%\agent-workbench besteht schon und enthaelt Daten einer frueheren Installation. Wer beim Deinstallieren PURGE=1 setzt (msiexec /x <Paket> PURGE=1), entfernt sie mit; nach einer Deinstallation ohne PURGE prueft und entfernt ein Administrator den Ordner selbst und installiert dann neu.“ alt: „Der Ordner %ProgramData%\agent-workbench besteht schon und enthaelt Daten einer frueheren Installation. Ein Administrator entfernt sie mit msiexec /x <Paket> PURGE=1 oder prueft und entfernt den Ordner selbst; dann neu installieren.“ Der Satz nennt die Daten einer früheren Installation und den Weg `PURGE=1` als
+  Administrator (Entscheid des Orchestrators, 03.12.2026, Punkt 3; Nachtrag „Entfernen und `PURGE=1`“, Punkt 9). alt: „Der Ordner
+  %ProgramData%\agent-workbench besteht schon. Ein Administrator prueft und entfernt ihn; dann neu installieren.“ Ein Upgrade und jede Handlung an der installierten Fassung gehen weiter. `WIX_UPGRADE_DETECTED` ist die
   `ActionProperty`, die WiX 5 für `MajorUpgrade` schreibt (gemessen in der Tabelle `Upgrade` der MSI aus Block A). `AppSearch` und
   `LaunchCondition` sind Standardaktionen. Sie bleiben als frühe Prüfung neben `--einrichten --erst`, das bei einer vorhandenen Ebene
   selbst abbricht (Entscheid des Orchestrators, 02.12.2026, Punkt 2). alt: „die Regel „keine `CustomAction`, kein `Binary`“ bleibt.“ Kein
@@ -2391,7 +2398,8 @@ Text gegen den gestuften Baum; jeder Befund ist rot:
 | `msi_lauf` | eine eigene Zeile (nicht des Merge Modules) in `CreateFolder` oder in `MsiLockPermissionsEx`, ein eigener Ordner unter `CommonAppDataFolder` oder eine Datei unter `%ProgramData%` (Teil B3: die Ordner legt `--einrichten --erst` an). alt: „die Ebene oder `lauf\` fehlt, hat nicht genau ein `CreateFolder` und genau eine Zeile in `MsiLockPermissionsEx` mit der Liste oben (`SDDLText`; nur das Flag `AI` der DACL zählt nicht), oder eine Datei liegt unter `%ProgramData%`“ |
 | `msi_ebene_suche` | `AppSearch` hat außer den Zeilen des Merge Modules nicht genau die Zeile `EBENE_VORHANDEN`/`EbeneSuche`, oder `DrLocator` hat nicht genau eine Zeile `EbeneSuche` ohne `Parent` mit dem Pfad `[CommonAppDataFolder]agent-workbench` und der Tiefe 0 (oder leer) |
 | `msi_ebene_bedingung` | `Upgrade` hat keine Zeile mit dem festen `UpgradeCode` und `WIX_UPGRADE_DETECTED`, oder `LaunchCondition` hat nicht die Bedingung und den Satz oben |
-| `msi_custom_action` | `CustomAction` hat außer den Zeilen des Merge Modules mit Typ 51 nicht genau die Zeilen `WbEinrichtenErstZurueck` (Ziel `--entfernen --rollback`, Typ 3410), `WbEinrichtenErst` (Ziel `--einrichten --erst`, Typ 3090), `WbEinrichtenErstFertig` (Ziel `--einrichten`, Typ 3666) und `WbEinrichten` (Ziel `--einrichten`, Typ 3090), je mit der Quelle Datei `bin/wb-plattform.exe` (ohne diese Datei keine Zeile), oder `InstallExecuteSequence` hat nicht genau einmal `WbEinrichtenErstZurueck`, `WbEinrichtenErst` und `WbEinrichtenErstFertig` mit der Bedingung `NOT Installed AND NOT WIX_UPGRADE_DETECTED` und genau einmal `WbEinrichten` mit `NOT REMOVE~="ALL" AND (Installed OR WIX_UPGRADE_DETECTED)`, in der Folge `InstallServices` < `WbEinrichtenErstZurueck` < `WbEinrichtenErst` < `WbEinrichtenErstFertig` < `WbEinrichten` < `StartServices`; ohne die Datei ist jede dieser Zeilen in der Folge rot (Nachtrag Teil B3; Nachtrag „Rollback der Erstinstallation (Teil B4)“). alt: nur die Zeilen `WbEinrichtenErst` und `WbEinrichten`, je Typ 3090, in der Folge `InstallServices` < `WbEinrichtenErst` < `WbEinrichten` < `StartServices`. Älter: genau `WbEinrichten` mit `NOT REMOVE~="ALL"` zwischen `InstallServices` und `StartServices`; davor „eine Zeile in `CustomAction` außer der des Merge Modules mit Typ 51“ |
+| `msi_purge_sicher` | Die Tabelle `Property` hat keine Zeile `SecureCustomProperties`, oder deren Liste (durch `;` getrennt) hat keinen Eintrag genau `PURGE` (Nachtrag „Entfernen und `PURGE=1`“, Punkt 8; Entscheid des Orchestrators, 03.12.2026, Punkt 4). alt: keine Prüfung von `SecureCustomProperties` |
+| `msi_custom_action` | `CustomAction` hat außer den Zeilen des Merge Modules mit Typ 51 nicht genau die Zeilen `WbEinrichtenErstZurueck` (Ziel `--entfernen --rollback`, Typ 3410), `WbEinrichtenErst` (Ziel `--einrichten --erst`, Typ 3090), `WbEinrichtenErstFertig` (Ziel `--einrichten`, Typ 3666), `WbEinrichten` (Ziel `--einrichten`, Typ 3090), `WbEntfernen` (Ziel `--entfernen`, Typ 3154) und `WbEntfernenAlles` (Ziel `--entfernen --alles`, Typ 3154), je mit der Quelle Datei `bin/wb-plattform.exe` (ohne diese Datei keine Zeile), oder `InstallExecuteSequence` hat nicht genau einmal `WbEinrichtenErstZurueck`, `WbEinrichtenErst` und `WbEinrichtenErstFertig` mit der Bedingung `NOT Installed AND NOT WIX_UPGRADE_DETECTED` und genau einmal `WbEinrichten` mit `NOT REMOVE~="ALL" AND (Installed OR WIX_UPGRADE_DETECTED)`, in der Folge `InstallServices` < `WbEinrichtenErstZurueck` < `WbEinrichtenErst` < `WbEinrichtenErstFertig` < `WbEinrichten` < `StartServices`, oder nicht genau einmal `WbEntfernen` mit `REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE AND PURGE<>"1"` und `WbEntfernenAlles` mit `REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE AND PURGE="1"`, in der Folge `StopServices` < `WbEntfernen` < `WbEntfernenAlles` < `DeleteServices`; ohne die Datei ist jede dieser Zeilen in der Folge rot (Nachtrag Teil B3; Nachtrag „Rollback der Erstinstallation (Teil B4)“; Nachtrag „Entfernen und `PURGE=1` (Teil B4, OPEN 42 b)“). alt: die vier Zeilen ohne `WbEntfernen` und `WbEntfernenAlles` und ohne die Folge zwischen `StopServices` und `DeleteServices`. Älter: nur die Zeilen `WbEinrichtenErst` und `WbEinrichten`, je Typ 3090, in der Folge `InstallServices` < `WbEinrichtenErst` < `WbEinrichten` < `StartServices`. Noch älter: genau `WbEinrichten` mit `NOT REMOVE~="ALL"` zwischen `InstallServices` und `StartServices`; davor „eine Zeile in `CustomAction` außer der des Merge Modules mit Typ 51“ |
 | `msi_dienst` | `ServiceInstall` und `ServiceControl` haben nicht genau die Zeilen von `DIENSTE` für die Programme des Baums (Spalten unten; `ServiceControl` mit dem Ereignis 163 für jeden Dienst, OPEN 44; alt: „mit dem Ereignis 162 für `wb-halter`, sonst 163“), oder `MsiServiceConfig` oder `MsiServiceConfigFailureActions` hat eine Zeile (Nachtrag Teil B3). alt: „eine Zeile in `ServiceInstall` (B3)“ |
 | `msi_localdumps`, `msi_ereignisquelle`, `msi_registry` | ein Schlüssel von `localdumps.txt` hat nicht genau einen Wert `DumpCount` `#0` unter `HKLM` (Root 2), eine Ereignisquelle nicht genau einen Wert `TypesSupported` `#7` oder, wenn ihr Programm im Bau liegt, nicht genau einen Wert `EventMessageFile` `#%[#<Datei-ID des Programms>]` (alt: nur `TypesSupported`); ein `EventMessageFile` mit anderem Wert oder einer Quelle ohne Programm im Bau ist eine fremde Zeile; eine andere eigene Zeile in `Registry`, eine Zeile des Merge Modules dort oder ein Wert in einer Komponente ohne das Bit 64 Bit (256) ist `msi_registry` (neu, Nachtrag Teil B3) |
 | `msi_version` | `ProductVersion` ist nicht die Version des Baus (oder sie mit `.0`), oder `UpgradeCode` ist nicht der feste |
@@ -2617,8 +2625,9 @@ Windows-Teil ist am Mac nicht übersetzt; jede Angabe zum Verhalten des Windows 
    dem Stoppen der Dienste und vor ihrem Löschen. Die Commit-Aktion läuft nur, wenn das Skript ohne Fehler endete (hergeleitet aus der
    Dokumentation des Windows Installer, nicht gemessen). Beide werten den Exitcode nicht aus (0x40): Ein Rollback und ein Commit können
    die Installation nicht mehr anhalten; den Code nennen Zeile und Ereignis von `wb-plattform` (Kennung 200 plus Code, Modus 4 für den
-   Rollback und 1 für den Commit). Ein neuer Modus entsteht nicht; `ereignisdaten` bleibt unverändert. Bei einem Update, einer Reparatur
-   und beim Entfernen gilt die Bedingung nicht; dort plant die MSI keine der beiden Zeilen.
+   Rollback und 1 für den Commit). Der Rollback braucht keinen neuen Modus; Modus 5 kommt mit `--entfernen --alles` (Nachtrag „Entfernen
+   und `PURGE=1`“). Bei einem Update, einer Reparatur und beim Entfernen gilt die Bedingung nicht; dort plant die MSI keine der beiden
+   Zeilen. alt: „Ein neuer Modus entsteht nicht; `ereignisdaten` bleibt unverändert.“
 4. **Wirkung von `--entfernen --rollback`** (`einrichten::ausfuehren`, `zurueckrollen`). Es liest nur, was auf der Platte steht:
    - Die Ebene wird wie in Punkt 3.7 des Plattform-Vertrags geprüft. Fehlt sie, hat sie einen anderen Besitzer oder gibt ihre Liste
      anderen das Löschen, bleibt alles. Eine Umlenkung ist 71 mit dem Schritt `ebene_entfernen`.
@@ -2626,8 +2635,16 @@ Windows-Teil ist am Mac nicht übersetzt; jede Angabe zum Verhalten des Windows 
      hat keine Marke mehr, und ihre Ebene ist nie leer; sie bleibt unverändert. Eine umgelenkte Marke ist 71 mit `rollback_marke`.
    - Mit eigener Marke stammt die Ebene aus einem Lauf von `--erst`, der nicht durchging. Zuerst geht `halter.json`, aber nur mit der
      Liste aus Punkt 5 des Plattform-Vertrags und genau der Startform als Inhalt. Eine Datei mit anderer Liste oder anderem Inhalt hält
-     alles fest. Dann gehen `admin\`, `lauf\` und `halter\`, je nur eigen und leer, und erst wenn alle drei weg sind, die Marke und die
-     Ebene. Bleibt ein Ordner, bleiben Marke und Ebene; ein zweiter Rollback setzt fort.
+     alles fest. Danach gehen in einem eigenen `halter\` (Liste aus Punkt 5 des Plattform-Vertrags) `halter\geheim\` und
+     `halter\protokoll\` samt Inhalt (OPEN 42 a, Punkt 5c), je nur mit der Liste, die `winsys::eigen_anlegen` dem Halter gibt
+     (`O:<halter>D:P(A;OICI;FA;;;<halter>)`), und nur wenn jeder Eintrag darin dem Konto des Halters gehört. Gelöscht wird mit
+     `System::baum_pruefen` und `System::baum_loeschen` (alt: `System::baum_entfernen`; dazwischen das Ereignis 299, Nachtrag
+     „Entfernen und `PURGE=1`“, Punkt 7): ohne einem Reparse-Punkt zu folgen, jeder Eintrag relativ zum gehaltenen Griff seines Ordners geöffnet,
+     alles geprüft, bevor das Erste geht (Plattform-Vertrag, Punkt 9). Ein Ordner mit anderer Liste oder mit einem Eintrag eines anderen
+     Besitzers bleibt ganz, und mit ihm `halter\`; ein umgelenkter Ordner ist 71 mit dem Schritt `halter_geheim_entfernen` oder
+     `halter_protokoll_entfernen`. `halter\modellwahl\` entsteht erst beim ersten Schreiben und bleibt. Dann gehen `admin\`, `lauf\` und
+     `halter\`, je nur eigen und leer, und erst wenn alle drei weg sind, die Marke und die Ebene. Bleibt ein Ordner, bleiben Marke und
+     Ebene; ein zweiter Rollback setzt fort. alt: ohne `halter\geheim\` und `halter\protokoll\`.
 5. **Grenzen.** (a) Läuft die Commit-Aktion nicht oder scheitert sie, bleibt die Marke in einer bestehenden Installation, bis
    `--einrichten` bei einem Update oder einer Reparatur sie entfernt. Ob der Windows Installer Commit-Aktionen bei abgeschaltetem Rollback
    (`DISABLEROLLBACK`) ausführt, ist nicht gemessen; abgeschaltet läuft auch keine Rückwärtsaktion. Ein Rollback gegen eine solche
@@ -2636,17 +2653,21 @@ Windows-Teil ist am Mac nicht übersetzt; jede Angabe zum Verhalten des Windows 
    `--erst` beim Anlegen der Marke, bleibt eine leere eigene Ebene; die Rückwärtsaktion entfernt sie. (c) **Nicht gedeckt: ein Abbruch,
    nachdem `wb-halter` lief.** Der Halter legt auch in der Startform bei Schritt 3 `halter\geheim\` und `halter\protokoll\` (die Kette)
    an (Halter-Vertrag, Tabelle der Ordner unter Windows). Scheitert die Installation, nachdem `StartServices` den Halter gestartet hat
-   (etwa weil `wb-plattform` nicht startet), ist `halter\` nicht leer; der Rollback nimmt dann `halter.json`, `admin\` und `lauf\`, aber
-   `halter\`, die Marke und die Ebene bleiben, und die nächste Erstinstallation bricht an `LaunchCondition` ab (hergeleitet). Die Kette
-   löscht nach dem Halter-Vertrag (W8) nur das ausdrückliche Entfernen aller Daten; ob der Rollback eines offenen Laufs sie löschen darf,
-   ist eine offene Entscheidung (OPEN 42).
-6. **`msiexec /x` und `PURGE=1` (geprüft am Code, 03.12.2026).** Die MSI plant beim Entfernen keine Aktion von `wb-plattform`:
+   (etwa weil `wb-plattform` nicht startet), war `halter\` nicht leer. **Geschlossen am 03.12.2026** (Entscheid des Orchestrators,
+   OPEN 42 a: „Bei eigener Marke darf der Rollback halter\geheim\ und halter\protokoll\ samt Inhalt loeschen, ohne Reparse-Punkten zu
+   folgen, nur innerhalb der eigenen Ebene. Grund: die Marke belegt, dass die Installation nie durchging, die Daten stammen also aus diesem
+   Lauf.“): Der Rollback nimmt beide samt Inhalt (Punkt 4), danach `halter\`, die Marke und die Ebene. Halter-Vertrag, W8, ist
+   nachgezogen. alt: „Der Rollback nimmt dann `halter.json`, `admin\` und `lauf\`, aber `halter\`, die Marke und die Ebene bleiben, und die
+   nächste Erstinstallation bricht an `LaunchCondition` ab (hergeleitet). Die Kette löscht nach dem Halter-Vertrag (W8) nur das
+   ausdrückliche Entfernen aller Daten; ob der Rollback eines offenen Laufs sie löschen darf, ist eine offene Entscheidung (OPEN 42).“
+6. **`msiexec /x` und `PURGE=1`.** Geschlossen am 03.12.2026 (OPEN 42 b); die Regel steht im folgenden Nachtrag „Entfernen und
+   `PURGE=1` (Teil B4, OPEN 42 b)“. alt, der Befund vor dem Entscheid (geprüft am Code, 03.12.2026): „Die MSI plant beim Entfernen keine Aktion von `wb-plattform`:
    `ServiceControl` stoppt und löscht die Dienste, der Windows Installer entfernt die Dateien des Produktordners und die Werte von
    `Registry`. Die Ebene mit `halter.json`, `lauf\`, `halter\` und `admin\` bleibt nach `msiexec /x` vollständig stehen; danach bricht jede
    neue Erstinstallation an `LaunchCondition` ab. Eine Eigenschaft `PURGE` kennt die MSI nicht. `--entfernen` löscht `halter.json` nie und
    ließe darum `halter\` und die Ebene stehen. Offen bleibt das Verhalten nach dem Entscheid des Orchestrators, 01.12.2026, Punkt 5: welche
    Aktion `msiexec /x` ruft, was `PURGE=1` zusätzlich löscht (`halter.json`, `geheim\`, `protokoll\`, `lauf\<SID>\`) und wie sich das mit
-   dem Upgrade verträgt (`RemoveExistingProducts` entfernt bei einem Upgrade das alte Produkt). Teil B4 ändert daran nichts.
+   dem Upgrade verträgt (`RemoveExistingProducts` entfernt bei einem Upgrade das alte Produkt). Teil B4 ändert daran nichts.“
 7. **Fälle.** Rein, am Mac grün (`cargo test -p plattform`, 03.12.2026): in `rust/crates/plattform/src/einrichten/tests.rs`
    `rollback_nimmt_alles_was_ein_offener_lauf_von_erst_anlegte`, `rollback_nach_einem_abbruch_mitten_in_erst`,
    `rollback_nimmt_einer_bestehenden_installation_nichts` (Installation nach dem Commit, nach einem Update oder einer Reparatur,
@@ -2655,7 +2676,118 @@ Windows-Teil ist am Mac nicht übersetzt; jede Angabe zum Verhalten des Windows 
    in `rust/paket/test_bau.py`, Klasse `MsiBau`: `test_wxs_custom_action_einrichten_runs_deferred_as_system_between_the_services` (vier
    Zeilen, Typen, Folge, Bedingung von `--erst`) und `test_tor_positive_lists_of_part_b3` (rote Fälle `zurueck …` und `fertig …`). Unter
    Windows, nicht gelaufen: `datei_entfernen_nur_eigen_und_mit_dem_inhalt` im Windows-Teil. In der VM offen: eine Erstinstallation, die
-   nach `--erst` abbricht, danach keine Ebene, danach eine neue Erstinstallation, die durchgeht.
+   nach `--erst` abbricht, danach keine Ebene, danach eine neue Erstinstallation, die durchgeht. Nachtrag OPEN 42 a (03.12.2026), rein,
+   am Mac grün: `rollback_nimmt_die_daten_eines_halters_der_schon_lief`, `rollback_ohne_marke_laesst_die_daten_des_halters`,
+   `rollback_folgt_keinem_verweis_in_den_daten`, `rollback_behaelt_fremde_daten_des_halters`,
+   `rollback_fehler_beim_loeschen_der_daten`; unter Windows, nicht gelaufen: `baum_entfernen_nimmt_alles_unter_einer_eigenen_wurzel`,
+   `baum_entfernen_folgt_keiner_junction`, `baum_entfernen_nimmt_nichts_wenn_ein_eintrag_nicht_zu_oeffnen_ist`. In der VM offen: eine
+   Erstinstallation, die abbricht, nachdem `wb-halter` lief; danach keine Ebene.
+
+### Entfernen und `PURGE=1` (Teil B4, OPEN 42 b, Nachtrag 03.12.2026)
+
+Herkunft: Entscheid des Orchestrators, 03.12.2026, zu OPEN 42 (b): „JA wie empfohlen (sichere Vorgabe plus Admin-Schalter): /x ruft
+--entfernen (lauf\, admin\, Marke weg; Daten des Halters bleiben), PURGE=1 nimmt zusaetzlich halter\ samt Daten und die Ebene; Upgrade ohne
+Entfernen.“ Gebaut sind der reine Teil (`rust/crates/plattform/src/einrichten.rs`, `Entfernung`), der Windows-Teil
+(`rust/crates/plattform/src/sys/einrichten_windows.rs`, `baum_pruefen` und `baum_loeschen`; alt: `baum_entfernen`) und zwei Zeilen der MSI in `rust/paket/bau.py`
+(`ENTFERNEN_AKTIONEN`). Keine MSI mit diesen Zeilen ist gebaut, und der Windows-Teil ist am Mac nicht übersetzt; jede Angabe zum
+Verhalten des Windows Installer ist hergeleitet.
+
+1. **Zwei Zeilen beim Entfernen**, beide auf `bin/wb-plattform.exe`, `Execute="deferred"`, ohne Impersonation (als `SYSTEM`),
+   `Return="ignore"`:
+
+   | Aktion | `ExeCommand` | Bedingung | Typ | Folge |
+   |---|---|---|---|---|
+   | `WbEntfernen` | `--entfernen` | `REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE AND PURGE<>"1"` | 3154 = 18 + 0x40 + 0x400 + 0x800 | `After="StopServices"` |
+   | `WbEntfernenAlles` | `--entfernen --alles` | `REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE AND PURGE="1"` | 3154 | direkt nach `WbEntfernen`, vor `DeleteServices` |
+
+   Folge: `StopServices` < `WbEntfernen` < `WbEntfernenAlles` < `DeleteServices`. Begründung der Stelle: Nach `StopServices` laufen
+   `wb-halter` und `wb-plattform` nicht mehr, und ihre Dateien sind zu. Vor `DeleteServices` löst `NT SERVICE\wb-halter` noch zu seiner
+   SID auf; ohne sie ist `halter\` nie als eigen belegt. `RemoveFiles` kommt später, die Datei liegt also noch da. Genau eine der beiden
+   Zeilen läuft bei einem Entfernen, das kein Upgrade ist; keine läuft bei einem Upgrade (dort setzt der Windows Installer
+   `UPGRADINGPRODUCTCODE` für das alte Produkt) und bei keiner anderen Aktion (hergeleitet aus der Dokumentation, nicht gemessen). Beide
+   werten den Exitcode nicht aus (0x40): Ein Entfernen, das Daten nicht nehmen kann, darf das Entfernen des Produkts nicht anhalten.
+   Den Code nennen Zeile und Ereignis von `wb-plattform` (Kennung 200 plus Code, Modus 3 oder 5). Nichts davon läuft in einem Rollback
+   zurück: Gelöschte Daten bleiben gelöscht. Das Löschen ist endgültig (Punkt 7).
+2. **Der Admin-Schalter `PURGE`.** Eine öffentliche Eigenschaft der MSI, ohne Vorgabe. Nur der Wert `1` schaltet um; jeder andere Wert
+   und das Fehlen gelten als die sichere Vorgabe. Aufruf durch einen Administrator: `msiexec /x <Paket oder ProductCode> PURGE=1`. Wer
+   die Daten des Halters behalten will (Geheimnisse, Kette, Modellliste, `halter.json`), ruft `msiexec /x` ohne den Schalter.
+   `PURGE` ist eine sichere Eigenschaft (Punkt 8).
+3. **Name des Aufrufs: `--entfernen --alles`.** Die Wörter der Aufrufe sind deutsch (`--einrichten`, `--erst`, `--rollback`); `--alles`
+   sagt, was der Schalter tut, und steht wie `--rollback` als zweites Wort hinter `--entfernen`. Der Name der Eigenschaft `PURGE` bleibt
+   wie im Entscheid und wie `purge` unter Linux. `FALSCH_ZEILE`, `einrichten::aufruf` und `Modus` sind erweitert; `ereignisdaten` gibt
+   für `--entfernen --alles` die Nummer 5.
+4. **Wirkung von `--entfernen`**: zuerst die Einträge der Filter-Engine (Punkt 10), dann `admin\`, `lauf\` und `halter\`, je nur
+   eigen und leer, die eigene Marke und die Ebene, nur eigen und leer. alt: „(unverändert)“, ohne die Einträge der Filter-Engine. Weil `halter.json` nie geht, bleiben `halter\` und mit ihm die Ebene; die Daten des Halters bleiben. Ein
+   Ordner, der bleibt, ist kein Fehler (Exit 0). Danach bricht eine neue Erstinstallation an `LaunchCondition` ab, bis ein Administrator
+   die Ebene entfernt oder `PURGE=1` nutzt; `EBENE_MELDUNG` sagt das seit dem 03.12.2026 (Punkt 9). alt: „(`EBENE_MELDUNG` sagt das)“,
+   obwohl der Satz den Weg `PURGE=1` damals nicht nannte.
+5. **Wirkung von `--entfernen --alles`**: Nach den Einträgen der Filter-Engine (Punkt 10) wird die Ebene wie in Punkt 3.7 des
+   Plattform-Vertrags geprüft, bevor ein Ordner oder eine Datei geht; eine Umlenkung ist 71 mit `ebene_entfernen`. alt: „Zuerst wird
+   die Ebene […] geprüft, bevor etwas geht“. Nur in einer eigenen Ebene gehen zusätzlich zu Punkt 4, vor `halter\`: `halter.json` mit der
+   eigenen Liste und jedem Inhalt (ein Administrator hat sie geändert), dann `halter\geheim\`, `halter\protokoll\` und
+   `halter\modellwahl\` samt Inhalt mit `baum_pruefen` und `baum_loeschen` (alt: `baum_entfernen`), je mit der Liste des Halters und nur, wenn jeder Eintrag dem Konto des Halters
+   gehört. Danach gehen `halter\`, die Marke und die Ebene, je nur eigen und leer. Steht die Ebene danach noch (fremde Ebene, ein Eintrag
+   eines anderen Besitzers, ein Ordner, der nicht leer ist, das Konto des Halters fehlt), endet der Lauf mit 71 und dem Schritt
+   `ebene_bleibt`; was bis dahin ging, bleibt weg.
+6. **Fälle.** Rein, am Mac grün (`cargo test -p plattform`, 03.12.2026): `der_dritte_modus_entfernen_alles`,
+   `entfernen_laesst_die_daten_des_halters`, `entfernen_alles_nimmt_auch_die_daten_und_die_ebene`,
+   `entfernen_alles_nur_in_der_eigenen_ebene`; in `rust/paket/test_bau.py`, Klasse `MsiBau`:
+   `test_wxs_custom_action_einrichten_runs_deferred_as_system_between_the_services` (sechs Zeilen, Typ 3154, Folge, die Bedingungen als
+   Formel über `REMOVE`, `UPGRADINGPRODUCTCODE` und `PURGE`) und `test_tor_positive_lists_of_part_b3` (rote Fälle `entfernen …` und
+   `alles …`). In der VM offen: `msiexec /x` ohne und mit `PURGE=1` nach einer Installation, in der der Halter lief.
+7. **Löschen ist endgültig; ein Ereignis vor dem Löschen** (Entscheid des Orchestrators, 03.12.2026, Punkt 5: „Annehmen: Loeschen ist
+   endgueltig. Im Paket-Vertrag ausdruecklich nennen; vor dem Loeschen ein Ereignis mit Zahl der Eintraege schreiben.“). Das Löschen
+   der Daten des Halters ist endgültig: Ein Rollback des Entfernens bringt nichts zurück, weil beide Aktionen keine Rückwärtsaktion
+   haben und gelöschte Einträge nicht gesichert werden. Das gilt für `--entfernen --alles` und für den Rollback einer Erstinstallation
+   (`--entfernen --rollback`). Vor dem Löschen schreibt `wb-plattform` je Datenordner (`geheim\`, `protokoll\`, `modellwahl\`) ein
+   Ereignis der Quelle `wb-plattform` mit der Kennung 299, Typ Information, ohne Text, mit 12 Byte Daten: Zahl der Einträge unter dem
+   Ordner (der Ordner selbst zählt nicht), Nummer des Ordners (1 `geheim`, 2 `protokoll`, 3 `modellwahl`) und Nummer des Modus (4
+   `--entfernen --rollback`, 5 `--entfernen --alles`), je 32 Bit little endian. Die Zahl stammt aus der ersten Phase des Löschens:
+   `baum_pruefen` hat den ganzen Baum geöffnet, geprüft und gezählt, und erst danach nimmt `baum_loeschen` den gehaltenen Baum. Lässt
+   sich das Ereignis nicht schreiben, geht nichts von diesem Ordner, und der Lauf endet mit 70 und dem Schritt `halter_<name>_ereignis`;
+   was vorher ging, bleibt weg. Ein Ordner, der bleibt (fehlt, fremde Liste, ein Eintrag eines anderen Besitzers, ein Fehler der
+   Prüfung), schreibt kein Ereignis. Begründung für ein Ereignis je Ordner statt einer Summe: Jeder Ordner wird für sich geprüft und
+   gelöscht. Eine Summe vor dem ersten Löschen verlangte, alle drei Bäume zugleich offen zu halten, und nach einem Abbruch im zweiten
+   Ordner nennte sie Einträge, die nie gingen. Die Kennung 299 ist 200 plus der Exitcode 99, den die Einrichtung nie hat; dieser Code
+   bleibt dafür frei (Plattform-Vertrag, Nachtrag „Einrichtung durch den Installer“, Punkt 8). Fälle, rein, am Mac:
+   `kennung_und_daten_des_ereignisses_vor_dem_loeschen`, `das_ereignis_kommt_mit_der_zahl_vor_dem_ersten_loeschen`,
+   `ohne_ereignis_geht_nichts_von_dem_ordner`, `ohne_loeschen_kein_ereignis` (`rust/crates/plattform/src/einrichten/tests.rs`) und
+   `die_zeile_vor_dem_loeschen_der_daten_des_halters` (`rust/crates/plattform/tests/meldungen.rs`). alt: „Nichts davon läuft in einem
+   Rollback zurück: Gelöschte Daten bleiben gelöscht“ ohne Ereignis.
+8. **`PURGE` ist sicher** (Entscheid des Orchestrators, 03.12.2026, Punkt 4: „PURGE in SecureCustomProperties aufnehmen (uebliche Form,
+   kostet nichts); im VM-Block /x PURGE=1 von der Kommandozeile als Administrator messen.“). Die Quelle schreibt
+   `<Property Id="PURGE" Secure="yes" />`, ohne `Value` und ohne Suche (`PURGE_SICHER` in `rust/paket/bau.py`). Quelle der Form: das
+   Schema von WiX, Element `Property`, Attribut `Secure`: „Denotes that the Property can be passed to the server side when doing a
+   managed installation with elevated privileges. See the SecureCustomProperties Property for more information.“
+   (docs.firegiant.com/wix/schema/wxs/property); `Value` ist dort kein Pflichtattribut. Dass WiX 5 daraus den Eintrag `PURGE` in der
+   Eigenschaft `SecureCustomProperties` macht, ist hergeleitet, nicht an einer gebauten MSI gemessen. Das Tor `msi-tor` prüft es mit
+   dem Code `msi_purge_sicher`. Fälle in `rust/paket/test_bau.py`, Klasse `MsiBau`:
+   `test_wxs_first_installation_stops_on_an_existing_level` (das Element), `test_tor_green_on_the_tables_of_the_build` (grün mit
+   `PURGE` an jeder Stelle der Liste) und `test_tor_red_cases` (rot ohne die Zeile, ohne `PURGE`, mit `PURGEN;XPURGE;purge`, mit leerer
+   Liste). Im VM-Block offen: `msiexec /x <msi> PURGE=1` von der Kommandozeile als Administrator. alt: `PURGE` ohne `Secure`.
+9. **Der Satz beim Abbruch der Erstinstallation** (Entscheid des Orchestrators, 03.12.2026, Punkt 3: „Ja: die Meldung der
+   LaunchCondition nennt, dass Daten einer frueheren Installation liegen, und den Weg msiexec /x ... PURGE=1.“). `EBENE_MELDUNG` lautet
+   jetzt: „Der Ordner %ProgramData%\agent-workbench besteht schon und enthaelt Daten einer frueheren Installation. Wer beim Deinstallieren PURGE=1 setzt (msiexec /x <Paket> PURGE=1), entfernt sie mit; nach einer Deinstallation ohne PURGE prueft und entfernt ein Administrator den Ordner selbst und installiert dann neu.“ Grund: `PURGE=1` trägt nur, solange das Produkt installiert ist; nach `msiexec /x` ohne `PURGE` findet ein
+   zweites `msiexec /x` kein Produkt (hergeleitet, Fehler 1605). Der Satz nennt darum `PURGE=1` für die Deinstallation und danach den
+   Weg von Hand (Entscheid des Orchestrators, 03.12.2026). alt: „Der Ordner %ProgramData%\agent-workbench besteht schon und enthaelt Daten einer frueheren Installation. Ein Administrator entfernt sie mit msiexec /x <Paket> PURGE=1 oder prueft und entfernt den Ordner selbst; dann neu installieren.“ Noch älter: „Der Ordner %ProgramData%\agent-workbench besteht schon. Ein Administrator prueft und entfernt ihn; dann neu
+   installieren.“ Hergeleitet, nicht gemessen: Nach `msiexec /x` ohne `PURGE` ist das Produkt nicht mehr installiert; ein zweites
+   `msiexec /x <Paket> PURGE=1` endet dann ohne Aktion (OPEN 45).
+
+10. **Die Einträge der Filter-Engine gehen in beiden Wegen** (Entscheid des Orchestrators, 03.12.2026: „Filter-Engine-Eintraege: beim
+    Entfernen in BEIDEN Wegen (/x und PURGE=1) die eigenen Eintraege entfernen; das ist Systemkonfiguration, keine Nutzerdaten.“).
+    `--entfernen` (`msiexec /x`) und `--entfernen --alles` (`PURGE=1`) nehmen vor den Ordnern jeden nicht geerbten Eintrag der SID von
+    `NT SERVICE\wb-plattform` aus der DACL der fünf Objekte, die `--einrichten` beschreibt (Engine, Container der Sublayer und der
+    Filter, `ALE_AUTH_CONNECT_V4` und `_V6`; Plattform-Vertrag, Nachtrag „Einrichtung durch den Installer“, Punkte 7 und 9). Andere
+    Einträge bleiben. Fehlen die Einträge, ist das kein Fehler. Der Rollback der Erstinstallation nimmt sie nur mit der eigenen Marke.
+    Ein Upgrade nimmt nichts. Die Stelle zwischen `StopServices` und `DeleteServices` aus Punkt 1 trägt auch diesen Schritt: Der Dienst
+    ist gestoppt, und sein Konto löst noch zur SID auf. Ein Fehler der Engine endet mit dem Code 74 und dem Ereignis 274; die Ordner
+    gehen trotzdem, und ein Fehler der Ordner geht vor. Weil die Aktionen den Code nicht auswerten (0x40), hält auch 74 das Entfernen
+    des Produkts nicht an. Provider, Sublayer und Filter der Werkbank legt heute kein Code an (Schritt N1 des Plattformdienstes ist
+    nicht gebaut); es gibt sie darum nicht zu entfernen. Die Zusage „Die Deinstallation entfernt […] die Filtergruppe“ im Abschnitt
+    der Zusagen der MSI wartet auf N1. Fälle, rein, am Mac: `entfernen_nimmt_die_eintraege_der_filter_engine`,
+    `fehler_der_filter_engine_ist_74_und_die_ordner_gehen`, `rollback_nimmt_die_eintraege_nur_mit_marke` und fünf weitere
+    (`rust/crates/plattform/src/einrichten/tests.rs`). Gemessen unter Windows ist nichts davon. alt: Die Einträge der Filter-Engine
+    blieben nach `msiexec /x` und nach `PURGE=1` stehen.
 
 ### Keine Attrappe im Lieferbau (Nachtrag 02.12.2026)
 
@@ -3321,7 +3453,7 @@ Alle laufen in einer Windows-VM (eigener Schnappschuss je Lauf, kein Token in de
 | AT-1 | frische VM, kein Netz, kein WSL | MSI mit dem Befehl oben installieren (A72, M4) | Rückgabe 0 oder 3010, Eingabeaufforderungen 0, **Gesamtdauer höchstens 15 Minuten** | Rückgabewert, Dauer in Sekunden, Eingabeaufforderungen |
 | AT-2 | echte MSI und ein Zweitpaket mit einem geänderten Byte | `Get-AuthenticodeSignature` je Paket; stille Installation beider | die echte hat Status `Valid`, die manipulierte nicht (`HashMismatch`); die manipulierte wird nicht installiert | Status, Rückgabewerte; ob `msiexec` allein ablehnt, ist offen (OPEN 2) |
 | AT-3 | installiertes Paket, normaler Nutzer | schreiben in `%ProgramFiles%\agent-workbench\` und `%ProgramData%\agent-workbench\admin\` (alt: `%ProgramFiles%\Werkbank\`, `%ProgramData%\Werkbank\admin\`); danach eine Sitzung mit Suche (A73) | beide Schreibversuche scheitern, neue Dateien nur im Profil | Rückgabe ungleich 0; Prüfsummen von Produktordner und Admin-Pfad vorher und nachher gleich |
-| AT-4 | Positivliste des Pakets | Prüfliste der VM: WSL, Python, Node nicht vorhanden; `wb --version` und je ein Unterbefehl für Hooks und Brain laufen (A60) | Rückgabe 0 | Prüfliste, Rückgabewerte |
+| AT-4 | Positivliste des Pakets | Prüfliste der VM: WSL, Python, Node nicht vorhanden; `werkbank-kern --version` und je ein Unterbefehl für Hooks und Brain laufen (A60; Entscheid des Orchestrators, 03.12.2026: kein Sammelprogramm `wb`; alt: „`wb --version` und je ein Unterbefehl für Hooks und Brain laufen“). Heute nicht ausführbar: OPEN 50 (Name und `--version` des Kerns unter Windows) und OPEN 51 (Hooks und Brain) | Rückgabe 0 | Prüfliste, Rückgabewerte |
 | AT-5 | VM, deren Netz nur den eigenen Rechner erreicht | Installation, Start, ein Lauf mit lokaler Attrappe der Modell-Quelle (A69) | alles gelingt | Mitschnitt: Verbindungen zu Adressen außerhalb des Rechners 0 |
 | AT-6 | installierte VM | je Code der Tabelle den Zustand erzeugen (Dienst anhalten, Filtergruppe löschen, Einstellungsdatei beschädigen, Rechte am Vault ändern, Datei ändern, entfernen und hinzufügen), `wb pruefen` ausführen | Zeilen und rc wie in den Fällen `pruefung-*`; ohne Fehler rc 0 | Zeilen und rc je Zustand; Abweichungen 0 |
 | AT-7 | VM mit Echtzeitschutz, frisch installiert | den ersten Start von `wb.exe` messen, danach den zweiten (A126) | der erste Start liegt nicht über dem gemessenen Wert der ersten Starts (0,8 bis 10,3 s) und nicht über dem zweiten Start plus 100 ms Abstand | Zeiten beider Starts |
@@ -3330,7 +3462,7 @@ Alle laufen in einer Windows-VM (eigener Schnappschuss je Lauf, kein Token in de
 | AT-10 | VM mit zwei weiteren Konten und ohne Stelle; frisches Konto | Installation, danach `wb pruefen` (A108) | rc 20, letzte Zeile der Satz mit dem Befehl; die App startet und antwortet | Rückgabewert, letzte Zeile, Ping |
 | AT-11 | dieselbe VM mit einem Konto | wie AT-10 | rc 0 | Rückgabewert |
 | AT-12 | installiertes Paket, ein echter Fehler (Rollendatei oder Dienst fehlt) | `wb pruefen` | rc 1, nicht 20 | Rückgabewert, Zeilen |
-| AT-13 | Version 1 installiert, Paket der Version 2 | Version 2 einspielen, danach Rückweg auf 1 (A76) | `wb --version` zeigt zuerst 2, dann 1; Nutzerdaten bleiben | Versionsausgabe, Prüfsumme der Nutzerdaten |
+| AT-13 | Version 1 installiert, Paket der Version 2 | Version 2 einspielen, danach Rückweg auf 1 (A76) | `werkbank-kern --version` zeigt zuerst 2, dann 1 (Entscheid des Orchestrators, 03.12.2026; alt: „`wb --version` zeigt zuerst 2, dann 1“); Nutzerdaten bleiben. Heute nicht ausführbar: OPEN 50 und OPEN 52 (Fassung des Pakets statt des Crates) | Versionsausgabe, Prüfsumme der Nutzerdaten |
 | AT-14 | frisch installiertes Paket (Nachtrag 01.12.2026) | `reg query "HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps" /s`; danach jedes Programm der Liste `LocalDumps` einmal starten; dann die MSI entfernen und die Abfrage wiederholen | nach der Installation genau die Schlüssel der Liste, je `DumpCount` `REG_DWORD` 0; kein Start endet mit Exit 5; nach dem Entfernen ist keiner der Schlüssel da | Schlüssel und Werte, Rückgabewerte der Starts |
 | AT-15 | frische VM ohne Visual-C++-Redistributable (Nachtrag 01.12.2026; Option B) | (a) die Programme der Positivliste ohne MSI in einen Ordner kopieren und je mit `--version` oder dem kleinsten Aufruf starten; (b) die MSI installieren (mit dem Merge Module) und dieselben Aufrufe aus `%ProgramFiles%\agent-workbench\` | (a) jeder Start endet mit `0xc0000135` (fehlende DLL `VCRUNTIME140.dll`); (b) kein Start scheitert an einer fehlenden DLL, `%SystemRoot%\System32\vcruntime140.dll` hat die Dateifassung 14.44.35211.0; `bau.py crt` über die entpackten Programme ist grün | Rückgabewerte je Fall, Dateifassung, Ausgabe von `bau.py crt`. alt: „kein Start scheitert an einer fehlenden DLL (`0xc0000135`)“ ohne Merge Module |
 
@@ -3702,14 +3834,19 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     `wb-plattform` den Hinweis, die Beschreibung fehle (hergeleitet). Vor der ersten Auslieferung an die Firma kommt eine
     Meldungstabelle als Ressource ins eigene Programm, keine Bibliothek von .NET; dann trägt die MSI `EventMessageFile` ein, und die
     Positivliste `msi_ereignisquelle` bekommt die Zeile.“
-42. **Rollback der angelegten Ordner (Teil B4), gebaut, nicht gemessen; zwei Punkte offen, vor der Auslieferung Pflicht.** Gebaut
-    (Nachtrag „Rollback der Erstinstallation (Teil B4)“, 03.12.2026): die Marke `erst-offen` des Laufs, die Rückwärtsaktion
-    `WbEinrichtenErstZurueck` (`--entfernen --rollback`) direkt vor `WbEinrichtenErst` und die Commit-Aktion `WbEinrichtenErstFertig`
-    (`--einrichten`) direkt danach. Offen: (a) ein Abbruch, nachdem `wb-halter` lief: `halter\geheim\` und `halter\protokoll\` halten
+42. **Rollback der angelegten Ordner (Teil B4), gebaut, nicht gemessen. (a) und (b) geschlossen am 03.12.2026** (Entscheide des
+    Orchestrators, 03.12.2026). Gebaut (Nachtrag „Rollback der Erstinstallation (Teil B4)“, 03.12.2026): die Marke `erst-offen` des
+    Laufs, die Rückwärtsaktion `WbEinrichtenErstZurueck` (`--entfernen --rollback`) direkt vor `WbEinrichtenErst` und die Commit-Aktion
+    `WbEinrichtenErstFertig` (`--einrichten`) direkt danach. (a) Der Rollback eines offenen Laufs nimmt `halter\geheim\` und
+    `halter\protokoll\` samt Inhalt, ohne Reparse-Punkten zu folgen, nur in der eigenen Ebene (Punkt 4 und 5c des Nachtrags). (b)
+    `msiexec /x` ruft `--entfernen`, mit `PURGE=1` `--entfernen --alles`; ein Upgrade entfernt nichts (Nachtrag „Entfernen und
+    `PURGE=1`“). Gemessen ist nichts davon; der Bau der MSI, der Kreuzbau und die Fälle in der VM sind vor der Auslieferung Pflicht.
+    alt: „Rollback der angelegten Ordner (Teil B4), gebaut, nicht gemessen; zwei Punkte offen, vor der Auslieferung Pflicht. […] Offen: (a)
+    ein Abbruch, nachdem `wb-halter` lief: `halter\geheim\` und `halter\protokoll\` halten
     `halter\`, die Marke und die Ebene fest (Punkt 5c des Nachtrags; Entscheidung, ob der Rollback eines offenen Laufs die Kette löschen
     darf); (b) `msiexec /x` und `PURGE=1`: Die MSI ruft beim Entfernen nichts von `wb-plattform`, eine Eigenschaft `PURGE` gibt es nicht,
-    und nach `msiexec /x` bleibt die Ebene stehen (Punkt 6 des Nachtrags). Gemessen ist nichts davon; der Fall in der VM steht in Punkt 7.
-    alt: „offen, vor der Auslieferung Pflicht. `--einrichten --erst` legt die Ebene und ihre Ordner an (Teil B3). Scheitert die
+    und nach `msiexec /x` bleibt die Ebene stehen (Punkt 6 des Nachtrags). Gemessen ist nichts davon; der Fall in der VM steht in Punkt 7.“
+    Älter: „offen, vor der Auslieferung Pflicht. `--einrichten --erst` legt die Ebene und ihre Ordner an (Teil B3). Scheitert die
     Installation danach, rollt der Windows Installer seine eigenen Schritte zurück, die Ordner einer Custom Action aber nicht
     (hergeleitet). Die Ebene bliebe dann stehen, und jede neue Erstinstallation bräche an `LaunchCondition` ab. B4 bringt die
     Rückwärtsaktion zu `--einrichten --erst` (Rollback-Aktion vor der Aktion in der Folge), die nur Ordner entfernt, die derselbe Lauf
@@ -3736,6 +3873,68 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     `Start="install"` für `wb-halter` kommt mit dem Dienstrahmen zurück; dann entfällt `wb-halter` aus `DIENST_OHNE_START`, und das Tor
     verlangt wieder das Ereignis 163. Hergeleitet: Als Dienst mit Start `auto` startet der Dienststeuerungs-Manager `wb-halter` nach dem
     nächsten Neustart trotzdem.“
+45. **`lauf\<SID>\` und `admin\` mit Inhalt beim Entfernen (Nachtrag 03.12.2026), offen; nicht bauen.** Entscheid des
+    Orchestrators, 03.12.2026, Punkt 1: „lauf\ und admin\ mit Inhalt: so lassen, 71 ebene_bleibt ist der sichere Ausgang. OPEN mit
+    Vorschlag einer Besitzerregel; nicht jetzt bauen.“ Lage: `--entfernen --alles` nimmt `lauf\` und `admin\` nur leer; liegt darin
+    etwas, bleiben beide, `halter\`-Daten gehen trotzdem, und der Lauf endet mit 71 `ebene_bleibt`. Wer heute darin anlegt:
+    - `lauf\<SID>\` legt nur `wb laufordner anlegen <konto>` mit erhöhtem Token an (Abschnitt „Laufordner einer Person“, Antwort a),
+      mit `winsys::verwaltet_anlegen_mit_leser`. Besitzer ist `BUILTIN\Administrators`; die Liste ist geschützt und genau
+      `(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;;0x1200a9;;;<SID>)(A;OIIO;FR;;;<SID>)`, eine Datei darin `(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<SID>)`,
+      ebenfalls mit Besitzer BA. Unterordner legt `wb` nicht an. `lauf\` selbst legt `--einrichten --erst` an (`LAUF_SDDL` in
+      `rust/crates/plattform/src/einrichten.rs`, Personen nur durchqueren).
+    - `admin\` legt `--einrichten --erst` mit der Liste der Ebene an (`ADMIN_SDDL`, vererbt: Administratoren und `SYSTEM` voll, Nutzer
+      lesen). Den Inhalt, die Firmenvorgabe, legt ein Administrator von Hand oder ein Werkzeug der Firma an; kein Code des Produkts
+      schreibt dort. Die Einträge erben die Liste; ihr Besitzer ist, wer sie anlegt (die Gruppe BA bei einem erhöhten Administrator in
+      der üblichen Vorgabe, sonst ein einzelnes Konto oder `SYSTEM`; hergeleitet).
+    Vorschlag einer Besitzerregel, mit demselben Zug wie die Daten des Halters (`baum_pruefen`, Ereignis 299, `baum_loeschen`):
+    (a) `lauf\<SID>\` geht nur, wenn sein Name die Form einer SID einer Person hat, die Wurzel Besitzer BA und genau die Liste oben
+    für diese SID trägt und jeder Eintrag darin eine Datei mit Besitzer BA ist (kein Unterordner, kein Reparse-Punkt); sonst bleibt der
+    Ordner. (b) Der Inhalt von `admin\` geht nur, wenn jeder Eintrag den Besitzer BA oder `SYSTEM` hat; ein Eintrag eines einzelnen
+    Kontos hält `admin\` ganz. Die Liste ist dort kein Merkmal, weil jeder Eintrag sie erbt. (c) Das Ereignis 299 bekommt dafür
+    eigene Nummern des Ordners (4 `lauf\<SID>\`, 5 `admin\`). Offen ist auch, ob die Firmenvorgabe in `admin\` beim Entfernen überhaupt
+    gehen soll; sie gehört der Firma, nicht dem Produkt. Der Satz in `EBENE_MELDUNG` nennt seit dem Entscheid des Orchestrators vom
+    03.12.2026 `PURGE=1` für die Deinstallation und danach den Weg von Hand (Nachtrag „Entfernen und `PURGE=1`“, Punkt 9). alt: „Dazu
+    (hergeleitet, nicht gemessen): Nach `msiexec /x` ohne `PURGE` ist das Produkt entfernt, und `msiexec /x <Paket> PURGE=1`, den der
+    Satz in `EBENE_MELDUNG` nennt, findet kein installiertes Produkt und ruft keine Aktion; dann bleibt nur das Entfernen von Hand.“
+46. **Token der deferred Custom Action unter `msiexec` ungemessen (Nachtrag 03.12.2026), offen.** Gemessen sind das Löschen als
+    `SYSTEM` und das Token von `SYSTEM` aus einer geplanten Aufgabe, nicht das Token einer deferred Custom Action ohne Impersonation
+    unter `msiexec`. Entscheid des Orchestrators, 03.12.2026: Vor jeder MSI an Dritte steht ein Pflichtblock mit einer echten MSI:
+    Installation, Rollback mit erzwungenem Abbruch, `msiexec /x` und `msiexec /x <msi> PURGE=1` von der Kommandozeile als
+    Administrator. Dieser Block steht vor der Signatur der MSI (OPEN 2). Fehlen der Aktion die Rechte `SeBackupPrivilege` und
+    `SeRestorePrivilege`, scheitert das Öffnen vor dem ersten Löschen (fail closed); eine Teil-Löschung entsteht nicht.
+
+50. **`werkbank-kern --version` unter Windows (Nachtrag 03.12.2026), offen.** Entscheid des Orchestrators, 03.12.2026: kein
+    Sammelprogramm `wb`; AT-4 und AT-13 rufen `werkbank-kern --version`. Lage (aus dem Code gelesen, nicht ausgeführt): `werkbank-kern`
+    ist der Name, unter dem das deb den Kern-Dienst `wb-dienst` (Crate `dienst`) nach `/usr/lib/werkbank/werkbank-kern` legt. Das
+    Windows-Paket liefert denselben Dienst als `bin/wb-dienst.exe` (Zeile `programm bin/wb-dienst.exe bin:dienst:wb-dienst` in
+    `rust/paket/windows-x64/lieferumfang.txt`); eine Datei `werkbank-kern.exe` hat die Positivliste nicht. `wb-dienst` kennt kein
+    `--version`: `dienst::programm` in `rust/crates/dienst/src/lib.rs` nimmt `--starter` (Windows), `--exec` (Unix) und `--kind`
+    (nur Testbau) an und liest jedes andere einzelne Argument als Startdatei. `wb-dienst --version` sucht also eine Startdatei namens
+    `--version` und endet mit einem Startfehler, nicht mit rc 0. Vorschlag: (a) In AT-4 und AT-13 steht `werkbank-kern` unter Windows
+    für `bin\wb-dienst.exe`; die Positivliste bleibt. Alternative: die Zeile `programm bin/werkbank-kern.exe bin:dienst:wb-dienst`
+    statt `bin/wb-dienst.exe`; das berührt den Schlüssel `wb-dienst.exe` in `localdumps.txt`, die Startprüfung und AT-14 und braucht
+    einen eigenen Entscheid. (b) the maintainers baut in
+    `dienst::programm` den Aufruf `--version` als ersten Fall nach der Härtung der DLL-Suche: genau ein Argument `--version`, rc 0,
+    eine Zeile auf stdout, ohne Startdatei, ohne Socket und ohne Kind; die Fassung nach OPEN 52.
+
+51. **Unterbefehle für Hooks und Brain in AT-4 (Nachtrag 03.12.2026), offen.** AT-4 verlangt je einen Unterbefehl für Hooks und
+    Brain. `wb` trägt sie nicht (kein Sammelprogramm). Lage der gelieferten Programme (aus dem Code gelesen): Für Brain liegt
+    `bin/rangkern.exe` im Paket (Zeile `programm bin/rangkern.exe bin:rangkern:rangkern`); `rangkern` ist der Rangkern von
+    `brain search` und gibt jedes Ergebnis als JSON-Zeile aus. Ob er unter Windows ohne Sitzung eine Suche über einen Vault ausführt, ist
+    nicht gemessen. Für Hooks hat kein Programm der Positivliste einen Unterbefehl; die Treffer für „hook“ in den Crates des Pakets
+    betreffen nur Signale und den Panik-Hook. Vorschlag: Brain prüft AT-4 mit einem Aufruf von `rangkern.exe` über einen kleinen
+    Test-Vault mit rc 0 (Aufruf festlegen, sobald `rangkern` unter Windows gemessen ist). Für Hooks entscheidet das Projekt, welches
+    gelieferte Programm die Hooks ausführt; bis dahin ist dieser Teil von AT-4 nicht ausführbar und zählt rot, nicht grün.
+
+52. **Fassung von `werkbank-kern --version` (Nachtrag 03.12.2026), offen; ersetzt Offen c) des Abschnitts „Das Programm wb unter
+    Windows“.** AT-13 verlangt die Fassung des Pakets. Lage: Die Fassung des Pakets kommt allein aus `bau.py --version A.B.C`; sie
+    steht in `ProductVersion` der MSI (`wxs_text`; Code `msi_version` im Tor der MSI) und im `manifest.json` des Produktordners. Die Crates tragen ihre
+    eigene Fassung (`dienst` und `werkbank-pruefen` heute `0.1.0`); ein Programm kennt sie nur über `env!("CARGO_PKG_VERSION")`.
+    Kein Tor in `bau.py` vergleicht die beiden. Vorschlag, eine von zwei Wegen: (a) eine Fassung für alles: die Fassung des Pakets ist
+    die Fassung des Crates `dienst`, und `bau.py msi` endet rot, wenn `--version` davon abweicht; `werkbank-kern --version` gibt dann
+    `env!("CARGO_PKG_VERSION")` aus. (b) Die Fassung zur Laufzeit: `werkbank-kern --version` liest `version` aus `manifest.json` neben
+    `bin\` und endet rot, wenn die Datei fehlt. Empfehlung (hergeleitet): (a), weil die Ausgabe dann ohne Dateizugriff stimmt und ein
+    Bau mit falscher Fassung schon vor der MSI scheitert.
 
 ## Quellen für Lizenz- und Formatfragen (Stand 20.11.2026)
 
@@ -3745,7 +3944,7 @@ Die Quellen zur Wahl der WiX-Fassung (selbst geladen, mit Datum) stehen im Absch
 - MSIX und Dienste: [desktop6:Service](https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-desktop6-service), [Convert an installer that includes services](https://learn.microsoft.com/en-us/windows/msix/packaging-tool/convert-an-installer-with-services), [Restricted Capabilities (Revenera)](https://docs.revenera.com/installshield/helplibrary/IHelpRestricted_Capabilities.htm).
 
 <!-- vom Bauvorgang angefuegt -->
-> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `pi` `wb-hub`.
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi` `wb-hub`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
 > sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
 > *Named here, not shipped here.*

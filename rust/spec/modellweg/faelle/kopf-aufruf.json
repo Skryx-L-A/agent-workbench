@@ -107,6 +107,36 @@
    }
   },
   {
+   "name": "mit_ziel_oeffentlich",
+   "beschreibung": "--ziel-oeffentlich gehoert zu openai-lokal (E2)",
+   "argv": [
+    "--betriebsart",
+    "kopf-einsetzen",
+    "--socket",
+    "/run/user/1000/wb/s-1/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--sitzung",
+    "s-1",
+    "--route",
+    "cloud-beispiel",
+    "--protokoll",
+    "/srv/beispiel/.local/state/wb/protokoll",
+    "--zielliste",
+    "/run/user/1000/wb/s-1/zielliste.json",
+    "--ca-schluessel",
+    "/run/user/1000/wb/s-1/ca.key",
+    "--ca-zertifikat",
+    "/run/user/1000/wb/s-1/ca.crt",
+    "--ziel-oeffentlich"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
    "name": "ohne_ca_zertifikat",
    "beschreibung": "ohne --ca-zertifikat",
    "argv": [

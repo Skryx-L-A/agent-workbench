@@ -38,7 +38,9 @@ Die Personenprüfung ist eine Grundfunktion (A05), keine Option. Es gibt keinen 
 - `ebene` ist weder `nutzer` noch `gruppe`, oder `wer` hat nicht die Schlüsselform.
 - **Ladefehler:** `klasse` ist kein Text in `klassen` der Vorgabe. Eine Einstellung, die einer Person eine Klasse gibt, die es nicht gibt, lässt kein Tor entstehen (fail closed, V). Der Vergleich ist byte-genau (D14): `Intern` ist nicht `intern`.
 - Dasselbe Paar aus `ebene` und `wer` steht zweimal, auch mit derselben Klasse (V; zwei Einträge wären mehrdeutig, und ein Leser, der den letzten nimmt, könnte einen strengeren verdecken, wie A139).
-- `leseklassen` hat mehr als 4096 Einträge (Nachtrag 27.11.2026, die Grenze des Feldes in den Einstellungen).
+- `leseklassen` hat mehr als 4096 Einträge (Nachtrag 27.11.2026, die Grenze des Tors). Die Einstellungsdatei liefert höchstens 1024
+  Einträge (Vertrag 2, Fassung 3, Grenze der Dateigröße; Entscheid des Orchestrators, 03.12.2026). alt: „die Grenze des Feldes in den
+  Einstellungen“.
 
 Mit einem ungültigen `personen` entsteht kein Tor (V). Der Aufrufer liefert dann nichts aus.
 

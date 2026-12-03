@@ -29,6 +29,8 @@ struct Attrappe {
     filter: BTreeMap<&'static str, String>,
     filter_taub: bool,
     leer_nicht: Vec<PathBuf>,
+    /// Reparse points (junctions, links) with their list; the target lies elsewhere and is never touched.
+    verweise: BTreeMap<PathBuf, String>,
     /// The list the system writes instead of the given one at the creation of a folder, or of a file.
     ordner_anders: Option<&'static str>,
     datei_anders: Option<&'static str>,
@@ -196,6 +198,7 @@ impl System for Attrappe {
 
     fn filter_setzen(&mut self, objekt: Objekt, dacl: &str) -> Result<(), Fehler> {
         self.protokoll.push(format!("filter {}", objekt.wort()));
+        self.pruefe("filter_setzen")?;
         if !self.filter_taub {
             self.filter.insert(objekt.wort(), dacl.to_owned());
         }
@@ -219,7 +222,8 @@ impl System for Attrappe {
         }
         let leer = !self.leer_nicht.iter().any(|p| p == pfad)
             && !self.ordner.keys().any(|k| k != pfad && k.starts_with(pfad))
-            && !self.dateien.keys().any(|k| k.starts_with(pfad));
+            && !self.dateien.keys().any(|k| k.starts_with(pfad))
+            && !self.verweise.keys().any(|k| k.starts_with(pfad));
         if !leer {
             return Ok(Entfernt::NichtLeer);
         }
@@ -232,19 +236,114 @@ impl System for Attrappe {
         &mut self,
         pfad: &Path,
         eigen: &dyn Fn(&str) -> bool,
-        inhalt: &[u8],
+        inhalt: Option<&[u8]>,
     ) -> Result<Entfernt, Fehler> {
         self.pruefe("datei_entfernen")?;
         let Some((sddl, ist)) = self.dateien.get(pfad) else {
             return Ok(Entfernt::Fehlt);
         };
-        if !eigen(sddl) || ist.as_slice() != inhalt {
+        if !eigen(sddl) || inhalt.is_some_and(|i| ist.as_slice() != i) {
             return Ok(Entfernt::Fremd);
         }
         self.dateien.remove(pfad);
         self.protokoll.push(format!("entfernt {}", pfad.display()));
         Ok(Entfernt::Ja)
     }
+
+    /// The tree in memory: folders and files below `pfad`, and reparse points (`verweise`), which are entries and never
+    /// followed; their target stays. Every entry is checked before anything goes; then the deepest go first.
+    type Baum = ProbeBaum;
+
+    fn baum_pruefen(
+        &mut self,
+        pfad: &Path,
+        wurzel: &dyn Fn(&str) -> bool,
+        eintrag: &dyn Fn(&str) -> bool,
+    ) -> Result<Geprueft<ProbeBaum>, Fehler> {
+        self.pruefe("baum")?;
+        if self.umgelenkt.iter().any(|p| p == pfad) || self.verweise.contains_key(pfad) {
+            return Err(Fehler::Umgelenkt);
+        }
+        if self.dateien.contains_key(pfad) {
+            return Err(Fehler::Art);
+        }
+        let Some(sddl) = self.ordner.get(pfad) else {
+            return Ok(Geprueft::Fehlt);
+        };
+        if !wurzel(sddl) {
+            return Ok(Geprueft::Fremd);
+        }
+        let unter = |k: &PathBuf| k != pfad && k.starts_with(pfad);
+        let alle: Vec<(PathBuf, String)> = self
+            .ordner
+            .iter()
+            .filter(|(k, _)| unter(k))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .chain(
+                self.dateien
+                    .iter()
+                    .filter(|(k, _)| unter(k))
+                    .map(|(k, v)| (k.clone(), v.0.clone())),
+            )
+            .chain(
+                self.verweise
+                    .iter()
+                    .filter(|(k, _)| unter(k))
+                    .map(|(k, v)| (k.clone(), v.clone())),
+            )
+            .collect();
+        if alle.len() > BAUM_HOECHSTENS {
+            return Err(Fehler::Os(ZU_VIELE));
+        }
+        if !alle.iter().all(|(_, s)| eintrag(s)) {
+            return Ok(Geprueft::Fremd);
+        }
+        Ok(Geprueft::Bereit {
+            zahl: alle.len(),
+            baum: ProbeBaum {
+                wurzel: pfad.to_path_buf(),
+                eintraege: alle.into_iter().map(|(k, _)| k).collect(),
+            },
+        })
+    }
+
+    fn baum_loeschen(&mut self, baum: ProbeBaum) -> Result<Entfernt, Fehler> {
+        self.pruefe("baum_loeschen")?;
+        if self.leer_nicht.contains(&baum.wurzel) {
+            return Ok(Entfernt::NichtLeer);
+        }
+        let mut alle = baum.eintraege;
+        // the deepest first, the root last
+        alle.sort_by_key(|k| std::cmp::Reverse(k.components().count()));
+        for k in alle {
+            self.ordner.remove(&k);
+            self.dateien.remove(&k);
+            self.verweise.remove(&k);
+        }
+        self.ordner.remove(&baum.wurzel);
+        self.protokoll
+            .push(format!("baum {}", baum.wurzel.display()));
+        Ok(Entfernt::Ja)
+    }
+
+    fn loeschen_melden(&mut self, daten: &[u8; 12]) -> Result<(), Fehler> {
+        self.pruefe("ereignis")?;
+        let zahl = |i: usize| u32::from_le_bytes(daten[i..i + 4].try_into().expect("4 bytes"));
+        self.protokoll.push(format!(
+            "ereignis {LOESCHEN_ID} {} {} {}",
+            zahl(0),
+            zahl(4),
+            zahl(8)
+        ));
+        Ok(())
+    }
+}
+
+/// A tree the stand-in checked: its root and every entry below it, taken by [`System::baum_loeschen`].
+#[derive(Debug, PartialEq, Eq)]
+struct ProbeBaum {
+    wurzel: PathBuf,
+    eintraege: Vec<PathBuf>,
 }
 
 fn args(a: &[&str]) -> Vec<OsString> {
@@ -252,8 +351,16 @@ fn args(a: &[&str]) -> Vec<OsString> {
 }
 
 const EINRICHTEN: Modus = Modus::Einrichten { erst: false };
+const ROLLBACK: Modus = Modus::Entfernen {
+    art: Entfernung::Rollback,
+};
 const ERST: Modus = Modus::Einrichten { erst: true };
-const ENTFERNEN: Modus = Modus::Entfernen { rollback: false };
+const ENTFERNEN: Modus = Modus::Entfernen {
+    art: Entfernung::Einfach,
+};
+const ALLES: Modus = Modus::Entfernen {
+    art: Entfernung::Alles,
+};
 
 // ---- the call and the codes ----------------------------------------------------------------------------------------------
 
@@ -274,7 +381,7 @@ fn aufruf_nur_die_fuenf_formen() {
     );
     assert_eq!(
         aufruf(&args(&["--entfernen", "--rollback"])),
-        Aufruf::Einrichtung(Modus::Entfernen { rollback: true })
+        Aufruf::Einrichtung(ROLLBACK)
     );
     for falsch in [
         &["--konsole"][..],
@@ -319,10 +426,11 @@ fn codes_je_eine_bedeutung() {
         SYSTEMAUFRUF,
         ORT,
         BESTEHT,
+        FILTER,
         NICHT_SYSTEM,
         crate::sys::LAUFZEIT_FREMD,
     ];
-    assert_eq!(codes, [0, 1, 5, 64, 69, 70, 71, 73, 77, 78]);
+    assert_eq!(codes, [0, 1, 5, 64, 69, 70, 71, 73, 74, 77, 78]);
     let mut v = codes.to_vec();
     v.dedup();
     assert_eq!(v.len(), codes.len());
@@ -364,18 +472,13 @@ fn zeile_und_ereignis() {
     );
     assert_eq!(Ende::ok().zeile(EINRICHTEN), None);
     assert_eq!(
-        ereignisdaten(Modus::Entfernen { rollback: true }, 0x0102_0304),
+        ereignisdaten(ROLLBACK, 0x0102_0304),
         [4, 3, 2, 1, 4, 0, 0, 0]
     );
-    let nummern: Vec<u32> = [
-        EINRICHTEN,
-        ERST,
-        ENTFERNEN,
-        Modus::Entfernen { rollback: true },
-    ]
-    .iter()
-    .map(|m| m.nummer())
-    .collect();
+    let nummern: Vec<u32> = [EINRICHTEN, ERST, ENTFERNEN, ROLLBACK]
+        .iter()
+        .map(|m| m.nummer())
+        .collect();
     assert_eq!(nummern, [1, 2, 3, 4]);
 }
 
@@ -845,12 +948,7 @@ fn halter_json_neu_mit_anderer_liste_ist_70() {
 
 #[test]
 fn nicht_system_ist_77_und_tut_nichts() {
-    for m in [
-        EINRICHTEN,
-        ERST,
-        ENTFERNEN,
-        Modus::Entfernen { rollback: true },
-    ] {
+    for m in [EINRICHTEN, ERST, ENTFERNEN, ROLLBACK] {
         let mut a = Attrappe::neu();
         a.nutzer = "S-1-5-21-1-2-3-1001".to_owned();
         assert_eq!(ausfuehren(&mut a, m), Ende::mit(77, "nicht_system", 0));
@@ -1058,7 +1156,7 @@ fn entfernen_nur_leere_eigene_ordner() {
     assert_eq!(ausfuehren(&mut a, ENTFERNEN), Ende::ok());
     let ebene = pd().join("agent-workbench");
     assert_eq!(
-        a.protokoll,
+        ohne_filter(&a),
         [
             format!("entfernt {}", ebene.join("admin").display()),
             format!("entfernt {}", ebene.join("lauf").display()),
@@ -1070,7 +1168,7 @@ fn entfernen_nur_leere_eigene_ordner() {
     // with halter.json the folder of the holder and the level stay; the empty folders go
     let mut a = Attrappe::eingerichtet();
     assert_eq!(ausfuehren(&mut a, ENTFERNEN), Ende::ok());
-    assert_eq!(a.protokoll.len(), 2);
+    assert_eq!(ohne_filter(&a).len(), 2);
     assert!(a.ordner.contains_key(&Teil::Halter.pfad(&pd())));
     assert!(a.ordner.contains_key(&Teil::Ebene.pfad(&pd())));
     // a folder with another list is not own and stays; a second run finds nothing more to do
@@ -1160,8 +1258,6 @@ fn endpfad_code_ist_nie_null() {
     assert_eq!((UNGUELTIGE_DATEN, KEIN_UNICODE), (13, 1113));
 }
 
-const ROLLBACK: Modus = Modus::Entfernen { rollback: true };
-
 /// The rollback of `--erst` (package contract, part B4, OPEN 42): a first installation that failed after `--erst` leaves
 /// nothing, also not `halter.json`, so that the next first installation finds no level.
 #[test]
@@ -1170,7 +1266,7 @@ fn rollback_nimmt_alles_was_ein_offener_lauf_von_erst_anlegte() {
     let mut a = Attrappe::erst_offen();
     assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
     assert_eq!(
-        a.protokoll,
+        ohne_filter(&a),
         [
             format!(
                 "entfernt {}",
@@ -1314,12 +1410,12 @@ fn rollback_behaelt_was_nicht_von_diesem_lauf_ist() {
     let mut a = Attrappe::erst_offen();
     a.dateien.get_mut(&json).expect("file").0 = "O:BAD:P(A;;FA;;;BA)".to_owned();
     assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
-    assert_eq!(a.protokoll, Vec::<String>::new());
+    assert_eq!(ohne_filter(&a), Vec::<String>::new());
     // without the account of the holder neither halter.json nor halter\ is own
     let mut a = Attrappe::erst_offen();
     a.dienste.remove("wb-halter");
     assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
-    assert_eq!(a.protokoll, Vec::<String>::new());
+    assert_eq!(ohne_filter(&a), Vec::<String>::new());
     let mut a = Attrappe::erst_offen();
     a.dateien.clear();
     a.dienste.remove("wb-halter");
@@ -1445,7 +1541,7 @@ fn entfernen_prueft_die_ebene_wie_einrichten() {
             Ende::mit(code, "ebene_entfernen", zahl),
             "{f:?}"
         );
-        assert_eq!(a.protokoll.len(), 3, "{f:?}");
+        assert_eq!(ohne_filter(&a).len(), 3, "{f:?}");
         assert_eq!(a.ordner.keys().collect::<Vec<_>>(), [&ebene], "{f:?}");
     }
     // missing, of another owner, or a list that gives others deletion: not own, it stays without an error
@@ -1496,4 +1592,934 @@ fn ereignis_ids_der_einrichtung_liegen_in_200_bis_299_und_treffen_keine_id_des_d
     }
     assert_eq!(ereignis_id(SYSTEMAUFRUF), 270);
     assert_ne!(ereignis_id(SYSTEMAUFRUF), crate::ereignis::ID_VERGIFTET);
+}
+
+// ---- the data of the holder: rollback after its start, `--entfernen` and `--entfernen --alles` ------------------------------
+
+/// The list of an entry the holder makes below its folders, as the system shows it (owner the holder, inherited entry).
+fn vom_halter() -> String {
+    format!("O:{HALTER}D:AI(A;ID;FA;;;{HALTER})")
+}
+
+fn halter_ordner(name: &str) -> PathBuf {
+    Teil::Halter.pfad(&pd()).join(name)
+}
+
+impl Attrappe {
+    /// What the start of the holder makes (step 3): `geheim\` and `protokoll\` with the list of `winsys::eigen_anlegen`, a
+    /// secret of the machine, a folder of an account with a secret, the chain and its probe.
+    fn halter_lief(&mut self) {
+        for name in HALTER_DATEN_ROLLBACK {
+            self.ordner.insert(
+                halter_ordner(name),
+                Self::wie_system(&halter_daten_sddl(HALTER)),
+            );
+        }
+        let konto = halter_ordner("geheim").join("S-1-5-21-1-2-3-1001");
+        self.ordner.insert(konto.clone(), vom_halter());
+        for d in [
+            halter_ordner("geheim").join("modell.anthropic"),
+            konto.join("anmeldung.copilot"),
+            halter_ordner("protokoll").join("halter-1.jsonl"),
+            halter_ordner("protokoll").join(".halter-schreibprobe"),
+        ] {
+            self.dateien.insert(d, (vom_halter(), b"x\n".to_vec()));
+        }
+    }
+
+    /// The list of models, written by the holder on its first write (not at the start).
+    fn modellwahl(&mut self) {
+        self.ordner.insert(
+            halter_ordner("modellwahl"),
+            Self::wie_system(&halter_daten_sddl(HALTER)),
+        );
+        let konto = halter_ordner("modellwahl").join("S-1-5-21-1-2-3-1001");
+        self.ordner.insert(
+            konto.clone(),
+            format!("O:{HALTER}D:PAI(A;OICI;FA;;;{HALTER})(A;;0x1200a9;;;S-1-5-21-1-2-3-1001)"),
+        );
+        self.dateien
+            .insert(konto.join("copilot.json"), (vom_halter(), b"{}".to_vec()));
+    }
+
+    fn unter(&self, wurzel: &Path) -> usize {
+        self.ordner.keys().filter(|k| k.starts_with(wurzel)).count()
+            + self
+                .dateien
+                .keys()
+                .filter(|k| k.starts_with(wurzel))
+                .count()
+            + self
+                .verweise
+                .keys()
+                .filter(|k| k.starts_with(wurzel))
+                .count()
+    }
+}
+
+#[test]
+fn der_dritte_modus_entfernen_alles() {
+    assert_eq!(
+        aufruf(&args(&["--entfernen", "--alles"])),
+        Aufruf::Einrichtung(ALLES)
+    );
+    assert_eq!(ALLES.nummer(), 5);
+    assert_eq!(ALLES.wort(), "--entfernen --alles");
+    assert_eq!(ereignisdaten(ALLES, 2), [2, 0, 0, 0, 5, 0, 0, 0]);
+    assert_eq!(
+        Ende::mit(71, "ebene_bleibt", 0).zeile(ALLES).as_deref(),
+        Some("wb-plattform --entfernen --alles: 71 plattform.einrichten_ebene_bleibt (Fehler 0)")
+    );
+    for falsch in [
+        &["--alles"][..],
+        &["--alles", "--entfernen"],
+        &["--einrichten", "--alles"],
+        &["--entfernen", "--alles", "--alles"],
+        &["--entfernen", "--alles", "--rollback"],
+        &["--entfernen", "--rollback", "--alles"],
+        &["--entfernen", "--ALLES"],
+        &["--entfernen", "--purge"],
+    ] {
+        assert_eq!(aufruf(&args(falsch)), Aufruf::Falsch, "{falsch:?}");
+    }
+    assert_eq!(
+        FALSCH_ZEILE,
+        "wb-plattform: unbekannter Aufruf; erlaubt sind kein Argument (Dienst), --einrichten [--erst] und --entfernen \
+         [--rollback | --alles]"
+    );
+}
+
+#[test]
+fn listen_und_besitzer_der_daten_des_halters() {
+    assert_eq!(
+        halter_daten_sddl(HALTER),
+        format!("O:{HALTER}D:P(A;OICI;FA;;;{HALTER})")
+    );
+    assert!(sddl_gleich(
+        &Attrappe::wie_system(&halter_daten_sddl(HALTER)),
+        &halter_daten_sddl(HALTER)
+    ));
+    assert_eq!(HALTER_DATEN, ["geheim", "protokoll", "modellwahl"]);
+    assert_eq!(HALTER_DATEN_ROLLBACK, ["geheim", "protokoll"]);
+    assert!(besitzer_ist(&vom_halter(), HALTER));
+    assert!(besitzer_ist(
+        &format!("O:{}D:P(A;;FA;;;BA)", HALTER.to_lowercase()),
+        HALTER
+    ));
+    assert!(!besitzer_ist(&vom_halter(), PLATTFORM));
+    assert!(!besitzer_ist("O:BAD:P(A;;FA;;;BA)", HALTER));
+    assert!(!besitzer_ist(&format!("D:P(A;;FA;;;{HALTER})"), HALTER));
+    assert!(!besitzer_ist("kein SDDL", HALTER));
+    assert!(!besitzer_ist(&format!("O:{HALTER}X"), HALTER));
+}
+
+#[test]
+fn absteigen_nur_in_einen_ordner_ohne_umlenkung() {
+    assert!(absteigen(ATTR_ORDNER));
+    assert!(absteigen(ATTR_ORDNER | 0x20));
+    assert!(!absteigen(ATTR_ORDNER | ATTR_UMLENKUNG));
+    assert!(!absteigen(ATTR_UMLENKUNG));
+    assert!(!absteigen(0x20));
+    assert!(!absteigen(0));
+    assert_eq!((ATTR_ORDNER, ATTR_UMLENKUNG), (0x10, 0x400));
+}
+
+#[test]
+fn ein_name_ist_genau_ein_eintrag() {
+    let w = |t: &str| t.encode_utf16().collect::<Vec<u16>>();
+    for gut in [
+        "a",
+        "halter-1.jsonl",
+        ".halter-schreibprobe",
+        "...",
+        "a.b",
+        "ä",
+    ] {
+        assert!(name_gut(&w(gut)), "{gut}");
+    }
+    for schlecht in ["", ".", "..", "a\\b", "a/b", "a:b", "\\", "x\0"] {
+        assert!(!name_gut(&w(schlecht)), "{schlecht:?}");
+    }
+    // a name that is no valid UTF-16 is one entry as well
+    assert!(name_gut(&[0xd800]));
+}
+
+/// One record `FILE_FULL_DIR_INFO` with the name `name`, the attributes and the offset to the next (0 for the last), padded to
+/// 8 bytes.
+fn satz(name: &[u16], attribute: u32, letzter: bool) -> Vec<u8> {
+    let einheiten: Vec<u8> = name.iter().flat_map(|u| u.to_le_bytes()).collect();
+    let mut s = vec![0_u8; 68];
+    s[56..60].copy_from_slice(&attribute.to_le_bytes());
+    let n = u32::try_from(einheiten.len()).expect("short");
+    s[60..64].copy_from_slice(&n.to_le_bytes());
+    s.extend_from_slice(&einheiten);
+    while !s.len().is_multiple_of(8) {
+        s.push(0);
+    }
+    let weiter = if letzter {
+        0
+    } else {
+        u32::try_from(s.len()).expect("short")
+    };
+    s[0..4].copy_from_slice(&weiter.to_le_bytes());
+    s
+}
+
+#[test]
+fn verzeichnis_lesen_gibt_jeden_namen_ausser_punkt_und_punktpunkt() {
+    let w = |t: &str| t.encode_utf16().collect::<Vec<u16>>();
+    let mut p = satz(&w("."), ATTR_ORDNER, false);
+    p.extend(satz(&w(".."), ATTR_ORDNER, false));
+    p.extend(satz(&w("S-1-5-21-1"), ATTR_ORDNER, false));
+    p.extend(satz(&w("modell.x"), 0x20, false));
+    p.extend(satz(&[0xd800], ATTR_UMLENKUNG, true));
+    assert_eq!(
+        verzeichnis_lesen(&p),
+        Some(vec![
+            (w("S-1-5-21-1"), ATTR_ORDNER),
+            (w("modell.x"), 0x20),
+            (vec![0xd800], ATTR_UMLENKUNG),
+        ])
+    );
+    // a single record, also a last one without a name
+    assert_eq!(
+        verzeichnis_lesen(&satz(&w("a"), 0, true)),
+        Some(vec![(w("a"), 0)])
+    );
+    assert_eq!(verzeichnis_lesen(&satz(&w(".."), 0, true)), Some(vec![]));
+    // an offset of exactly the fixed part (a record without a name) is the shortest valid one
+    let mut knapp = vec![0_u8; 68];
+    knapp[0..4].copy_from_slice(&68u32.to_le_bytes());
+    knapp.extend(satz(&w("b"), 0, true));
+    assert_eq!(
+        verzeichnis_lesen(&knapp),
+        Some(vec![(vec![], 0), (w("b"), 0)])
+    );
+}
+
+#[test]
+fn verzeichnis_lesen_verwirft_einen_kaputten_puffer() {
+    let w = |t: &str| t.encode_utf16().collect::<Vec<u16>>();
+    let gut = satz(&w("abc"), 0, true);
+    // too short for the fixed part, a name that leaves the buffer, an odd length
+    assert_eq!(verzeichnis_lesen(&gut[..60]), None);
+    assert_eq!(verzeichnis_lesen(&gut[..67]), None);
+    assert_eq!(verzeichnis_lesen(&gut[..72]), None);
+    let mut ungerade = gut.clone();
+    ungerade[60..64].copy_from_slice(&5u32.to_le_bytes());
+    assert_eq!(verzeichnis_lesen(&ungerade), None);
+    // an offset into the fixed part, and an offset that points behind the buffer
+    let mut kurz = satz(&w("a"), 0, false);
+    kurz[0..4].copy_from_slice(&67u32.to_le_bytes());
+    kurz.extend(satz(&w("b"), 0, true));
+    assert_eq!(verzeichnis_lesen(&kurz), None);
+    let mut weg = satz(&w("a"), 0, false);
+    weg[0..4].copy_from_slice(&4096u32.to_le_bytes());
+    assert_eq!(verzeichnis_lesen(&weg), None);
+    assert_eq!(verzeichnis_lesen(&[]), None);
+}
+
+/// OPEN 42 (a): the holder ran before the installation failed. With the own mark `geheim\` and `protokoll\` go with everything in
+/// them, then `halter\`, the mark and the level; the next first installation goes through.
+#[test]
+fn rollback_nimmt_die_daten_eines_halters_der_schon_lief() {
+    let ebene = Teil::Ebene.pfad(&pd());
+    let mut a = Attrappe::erst_offen();
+    a.halter_lief();
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!(
+        ohne_filter(&a),
+        [
+            format!("entfernt {}", halter_json_pfad(&pd()).display()),
+            "ereignis 299 3 1 4".to_owned(),
+            format!("baum {}", halter_ordner("geheim").display()),
+            "ereignis 299 2 2 4".to_owned(),
+            format!("baum {}", halter_ordner("protokoll").display()),
+            format!("entfernt {}", ebene.join("admin").display()),
+            format!("entfernt {}", ebene.join("lauf").display()),
+            format!("entfernt {}", ebene.join("halter").display()),
+            format!("entfernt {}", marke_pfad(&pd()).display()),
+            format!("entfernt {}", ebene.display()),
+        ]
+    );
+    assert!(a.ordner.is_empty() && a.dateien.is_empty());
+    assert_eq!(ausfuehren(&mut a, ERST), Ende::ok());
+    // only one of the two: the other is missing and the run goes on
+    let mut a = Attrappe::erst_offen();
+    a.halter_lief();
+    a.ordner
+        .retain(|k, _| !k.starts_with(halter_ordner("protokoll")));
+    a.dateien
+        .retain(|k, _| !k.starts_with(halter_ordner("protokoll")));
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert!(a.ordner.is_empty() && a.dateien.is_empty());
+}
+
+/// Without the own mark the rollback takes nothing of the holder: an installation that went through keeps its data.
+#[test]
+fn rollback_ohne_marke_laesst_die_daten_des_halters() {
+    let mut a = Attrappe::eingerichtet();
+    a.halter_lief();
+    let (ordner, dateien) = (a.ordner.clone(), a.dateien.clone());
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!((a.ordner, a.dateien), (ordner, dateien));
+    assert_eq!(a.protokoll, Vec::<String>::new());
+}
+
+/// A reparse point inside `geheim\` is one entry: it goes as itself, its target stays. A reparse point of another owner keeps
+/// the whole folder.
+#[test]
+fn rollback_folgt_keinem_verweis_in_den_daten() {
+    let ziel = PathBuf::from(r"C:\Users\beispiel\wichtig");
+    let mut a = Attrappe::erst_offen();
+    a.halter_lief();
+    a.ordner.insert(
+        ziel.clone(),
+        "O:S-1-5-21-1-2-3-1001D:P(A;;FA;;;BU)".to_owned(),
+    );
+    a.verweise
+        .insert(halter_ordner("geheim").join("link"), vom_halter());
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!(a.ordner.keys().collect::<Vec<_>>(), [&ziel]);
+    assert!(a.verweise.is_empty() && a.dateien.is_empty());
+    let mut a = Attrappe::erst_offen();
+    a.halter_lief();
+    a.verweise.insert(
+        halter_ordner("geheim")
+            .join("S-1-5-21-1-2-3-1001")
+            .join("link"),
+        "O:BAD:P(A;;FA;;;BA)".to_owned(),
+    );
+    let geheim = a.unter(&halter_ordner("geheim"));
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!(a.unter(&halter_ordner("geheim")), geheim);
+    assert_eq!(a.unter(&halter_ordner("protokoll")), 0);
+    assert!(a.ordner.contains_key(&Teil::Halter.pfad(&pd())));
+    assert!(a.ordner.contains_key(&marke_pfad(&pd())));
+    // `geheim\` itself a reparse point (or redirected): the run ends, nothing of it goes
+    for umgelenkt in [true, false] {
+        let mut a = Attrappe::erst_offen();
+        a.halter_lief();
+        let p = halter_ordner("geheim");
+        if umgelenkt {
+            a.umgelenkt.push(p.clone());
+        } else {
+            a.ordner.remove(&p);
+            a.verweise.insert(p.clone(), vom_halter());
+        }
+        let vorher = a.unter(&p);
+        assert_eq!(
+            ausfuehren(&mut a, ROLLBACK),
+            Ende::mit(71, "halter_geheim_entfernen", 0)
+        );
+        assert_eq!(a.unter(&p), vorher);
+        assert_eq!(a.unter(&halter_ordner("protokoll")), 3);
+    }
+}
+
+/// A folder of the data of another owner or list, an entry of another owner in it, an own `halter\` that is not own, a missing
+/// account of the holder and a foreign level: the data stay.
+#[test]
+fn rollback_behaelt_fremde_daten_des_halters() {
+    let geheim = halter_ordner("geheim");
+    // the folder of another list (the administrators) or of another owner with the same entry
+    for liste in [
+        "O:BAD:PAI(A;OICI;FA;;;BA)".to_owned(),
+        format!("O:{PLATTFORM}D:PAI(A;OICI;FA;;;{HALTER})"),
+        format!("O:{HALTER}D:PAI(A;OICI;FA;;;{HALTER})(A;OICI;FA;;;BU)"),
+    ] {
+        let mut a = Attrappe::erst_offen();
+        a.halter_lief();
+        a.ordner.insert(geheim.clone(), liste.clone());
+        assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok(), "{liste}");
+        assert_eq!(a.unter(&geheim), 4, "{liste}");
+        assert_eq!(a.unter(&halter_ordner("protokoll")), 0, "{liste}");
+        assert!(a.ordner.contains_key(&Teil::Ebene.pfad(&pd())), "{liste}");
+    }
+    // one file of another owner keeps the whole folder
+    let mut a = Attrappe::erst_offen();
+    a.halter_lief();
+    a.dateien.insert(
+        geheim.join("fremd"),
+        ("O:BAD:AI(A;ID;FA;;;BA)".to_owned(), b"x".to_vec()),
+    );
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!(a.unter(&geheim), 5);
+    // `halter\` with another list: nothing below it goes
+    let mut a = Attrappe::erst_offen();
+    a.halter_lief();
+    a.ordner
+        .insert(Teil::Halter.pfad(&pd()), "O:BAD:PAI(A;;FA;;;BA)".to_owned());
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!(a.unter(&geheim), 4);
+    assert_eq!(a.unter(&halter_ordner("protokoll")), 3);
+    // without the account of the holder: nothing of it, and halter.json stays as well
+    let mut a = Attrappe::erst_offen();
+    a.halter_lief();
+    a.dienste.remove("wb-halter");
+    let (ordner, dateien) = (a.ordner.clone(), a.dateien.clone());
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!((a.ordner, a.dateien), (ordner, dateien));
+    // a level of another owner: nothing at all
+    let mut a = Attrappe::erst_offen();
+    a.halter_lief();
+    a.fehler.insert("ebene", Fehler::Fremd);
+    let (ordner, dateien) = (a.ordner.clone(), a.dateien.clone());
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!((a.ordner, a.dateien), (ordner, dateien));
+}
+
+#[test]
+fn rollback_fehler_beim_loeschen_der_daten() {
+    let mut a = Attrappe::erst_offen();
+    a.halter_lief();
+    a.fehler.insert("baum", Fehler::Os(5));
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(70, "halter_geheim_entfernen", 5)
+    );
+    assert_eq!(a.unter(&halter_ordner("geheim")), 4);
+    let mut a = Attrappe::erst_offen();
+    a.halter_lief();
+    a.fehler.insert("baum", Fehler::Os(ZU_VIELE));
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(70, "halter_geheim_entfernen", 4)
+    );
+    // `halter\` that cannot be read ends the run before anything of the holder goes
+    let mut a = Attrappe::erst_offen();
+    a.halter_lief();
+    a.umgelenkt.push(Teil::Halter.pfad(&pd()));
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(71, "halter_entfernen", 0)
+    );
+    assert_eq!(a.unter(&halter_ordner("geheim")), 4);
+    // a folder that got an entry meanwhile stays, and with it `halter\`, the mark and the level
+    let mut a = Attrappe::erst_offen();
+    a.halter_lief();
+    a.leer_nicht.push(halter_ordner("protokoll"));
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert!(a.ordner.contains_key(&marke_pfad(&pd())));
+    // the holder without its folders: halter\ empty after halter.json, as before
+    let mut a = Attrappe::erst_offen();
+    a.fehler.insert("baum", Fehler::Os(5));
+    a.dateien.clear();
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(70, "halter_geheim_entfernen", 5)
+    );
+}
+
+/// OPEN 42 (b), `msiexec /x` without `PURGE`: `lauf\`, `admin\` and the mark go; `halter.json`, the data of the holder,
+/// `halter\` and the level stay.
+#[test]
+fn entfernen_laesst_die_daten_des_halters() {
+    let mut a = Attrappe::erst_offen();
+    a.halter_lief();
+    a.modellwahl();
+    let halter = Teil::Halter.pfad(&pd());
+    let vorher = a.unter(&halter);
+    assert_eq!(ausfuehren(&mut a, ENTFERNEN), Ende::ok());
+    assert_eq!(a.unter(&halter), vorher);
+    assert!(a.dateien.contains_key(&halter_json_pfad(&pd())));
+    assert_eq!(
+        a.ordner
+            .keys()
+            .filter(|k| !k.starts_with(&halter))
+            .collect::<Vec<_>>(),
+        [&Teil::Ebene.pfad(&pd())]
+    );
+}
+
+/// OPEN 42 (b), `msiexec /x` with `PURGE=1`: in an own level everything goes, also a `halter.json` an administrator changed,
+/// the list of models and the level.
+#[test]
+fn entfernen_alles_nimmt_auch_die_daten_und_die_ebene() {
+    let ebene = Teil::Ebene.pfad(&pd());
+    let mut a = Attrappe::eingerichtet();
+    a.halter_lief();
+    a.modellwahl();
+    a.dateien.get_mut(&halter_json_pfad(&pd())).expect("file").1 = b"{\"fassung\":1}".to_vec();
+    assert_eq!(ausfuehren(&mut a, ALLES), Ende::ok());
+    assert_eq!(
+        ohne_filter(&a),
+        [
+            format!("entfernt {}", ebene.join("admin").display()),
+            format!("entfernt {}", ebene.join("lauf").display()),
+            format!("entfernt {}", halter_json_pfad(&pd()).display()),
+            "ereignis 299 3 1 5".to_owned(),
+            format!("baum {}", halter_ordner("geheim").display()),
+            "ereignis 299 2 2 5".to_owned(),
+            format!("baum {}", halter_ordner("protokoll").display()),
+            "ereignis 299 2 3 5".to_owned(),
+            format!("baum {}", halter_ordner("modellwahl").display()),
+            format!("entfernt {}", ebene.join("halter").display()),
+            format!("entfernt {}", ebene.display()),
+        ]
+    );
+    assert!(a.ordner.is_empty() && a.dateien.is_empty());
+    // an open run of `--erst` (the mark), and nothing at all
+    let mut a = Attrappe::erst_offen();
+    a.halter_lief();
+    assert_eq!(ausfuehren(&mut a, ALLES), Ende::ok());
+    assert!(a.ordner.is_empty() && a.dateien.is_empty());
+    let mut a = Attrappe::neu();
+    assert_eq!(ausfuehren(&mut a, ALLES), Ende::ok());
+    assert_eq!(a.protokoll, Vec::<String>::new());
+}
+
+/// `--alles` takes the data only in an own level; whatever stays leaves the level, and the run names it (71 `ebene_bleibt`).
+#[test]
+fn entfernen_alles_nur_in_der_eigenen_ebene() {
+    let ebene = Teil::Ebene.pfad(&pd());
+    let halter = Teil::Halter.pfad(&pd());
+    let bleibt = Ende::mit(71, "ebene_bleibt", 0);
+    // a level of another owner or a list that gives others deletion: the data of the holder stay
+    for f in [Fehler::Fremd, Fehler::Offen] {
+        let mut a = Attrappe::eingerichtet();
+        a.halter_lief();
+        let vorher = a.unter(&halter);
+        a.fehler.insert("ebene", f);
+        assert_eq!(ausfuehren(&mut a, ALLES), bleibt, "{f:?}");
+        assert_eq!(a.unter(&halter), vorher, "{f:?}");
+    }
+    // a redirected level ends the run before anything goes
+    let mut a = Attrappe::eingerichtet();
+    a.halter_lief();
+    a.fehler.insert("ebene", Fehler::Umgelenkt);
+    assert_eq!(
+        ausfuehren(&mut a, ALLES),
+        Ende::mit(71, "ebene_entfernen", 0)
+    );
+    assert_eq!(ohne_filter(&a), Vec::<String>::new());
+    // halter.json of another list, an entry of another owner in the chain, the account of the holder missing: the level stays
+    let mut a = Attrappe::eingerichtet();
+    a.dateien.get_mut(&halter_json_pfad(&pd())).expect("file").0 = "O:BAD:P(A;;FA;;;BA)".to_owned();
+    assert_eq!(ausfuehren(&mut a, ALLES), bleibt);
+    assert!(a.dateien.contains_key(&halter_json_pfad(&pd())));
+    let mut a = Attrappe::eingerichtet();
+    a.halter_lief();
+    a.dateien.insert(
+        halter_ordner("protokoll").join("fremd.jsonl"),
+        ("O:BAD:AI(A;ID;FA;;;BA)".to_owned(), b"x".to_vec()),
+    );
+    assert_eq!(ausfuehren(&mut a, ALLES), bleibt);
+    assert_eq!(a.unter(&halter_ordner("protokoll")), 4);
+    assert_eq!(a.unter(&halter_ordner("geheim")), 0);
+    let mut a = Attrappe::eingerichtet();
+    a.dienste.remove("wb-halter");
+    assert_eq!(ausfuehren(&mut a, ALLES), bleibt);
+    assert!(a.ordner.contains_key(&ebene));
+    // a redirected folder of the data ends the run with its step
+    let mut a = Attrappe::eingerichtet();
+    a.halter_lief();
+    a.umgelenkt.push(halter_ordner("protokoll"));
+    assert_eq!(
+        ausfuehren(&mut a, ALLES),
+        Ende::mit(71, "halter_protokoll_entfernen", 0)
+    );
+    // a halter.json that cannot be opened
+    let mut a = Attrappe::eingerichtet();
+    a.fehler.insert("datei_entfernen", Fehler::Umgelenkt);
+    assert_eq!(
+        ausfuehren(&mut a, ALLES),
+        Ende::mit(71, "halter_json_entfernen", 0)
+    );
+}
+
+// ---- the event before the data of the holder go (decision of the orchestrator, 03.12.2026) ---------------------------------
+
+fn ereignisse(a: &Attrappe) -> Vec<&str> {
+    a.protokoll
+        .iter()
+        .filter(|p| p.starts_with("ereignis "))
+        .map(String::as_str)
+        .collect()
+}
+
+#[test]
+fn kennung_und_daten_des_ereignisses_vor_dem_loeschen() {
+    assert_eq!(LOESCHEN_ID, 299);
+    assert_eq!(LOESCHEN_ID, ereignis_id(99));
+    assert_eq!(
+        HALTER_DATEN.map(daten_nummer),
+        [1, 2, 3],
+        "geheim, protokoll, modellwahl"
+    );
+    assert_eq!(daten_nummer("halter"), 0);
+    assert_eq!(daten_nummer(""), 0);
+    assert_eq!(
+        loeschdaten(ROLLBACK, 2, 4097),
+        [1, 16, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0]
+    );
+    assert_eq!(
+        loeschdaten(ALLES, 3, 0),
+        [0, 0, 0, 0, 3, 0, 0, 0, 5, 0, 0, 0]
+    );
+    let gross = usize::try_from(u64::from(u32::MAX) + 1).unwrap_or(usize::MAX);
+    assert_eq!(loeschdaten(ALLES, 1, gross)[..4], [0xff; 4]);
+}
+
+/// The number is that of the check of the whole tree, and the event of a folder comes after its check and before its first
+/// entry goes.
+#[test]
+fn das_ereignis_kommt_mit_der_zahl_vor_dem_ersten_loeschen() {
+    let mut a = Attrappe::erst_offen();
+    a.halter_lief();
+    let geheim = halter_ordner("geheim");
+    a.ordner.insert(geheim.join("leer"), vom_halter());
+    a.verweise.insert(geheim.join("link"), vom_halter());
+    let zahl = a.unter(&geheim) - 1;
+    assert_eq!(zahl, 5);
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    let erstes = a
+        .protokoll
+        .iter()
+        .position(|p| p.starts_with("baum "))
+        .expect("a tree went");
+    assert_eq!(a.protokoll[erstes - 1], "ereignis 299 5 1 4");
+    assert_eq!(ereignisse(&a), ["ereignis 299 5 1 4", "ereignis 299 2 2 4"]);
+    // an empty folder of the data goes as well, with the number 0
+    let mut a = Attrappe::eingerichtet();
+    a.ordner.insert(
+        halter_ordner("modellwahl"),
+        Attrappe::wie_system(&halter_daten_sddl(HALTER)),
+    );
+    assert_eq!(ausfuehren(&mut a, ALLES), Ende::ok());
+    assert_eq!(ereignisse(&a), ["ereignis 299 0 3 5"]);
+}
+
+/// An event that cannot be written ends the run before anything of that folder goes; what went before stays gone.
+#[test]
+fn ohne_ereignis_geht_nichts_von_dem_ordner() {
+    let mut a = Attrappe::erst_offen();
+    a.halter_lief();
+    a.fehler.insert("ereignis", Fehler::Os(1502));
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(70, "halter_geheim_ereignis", 1502)
+    );
+    assert_eq!(a.unter(&halter_ordner("geheim")), 4);
+    assert_eq!(a.unter(&halter_ordner("protokoll")), 3);
+    assert!(!a.protokoll.iter().any(|p| p.starts_with("baum ")));
+    // an error of the second phase names the step of the folder
+    let mut a = Attrappe::eingerichtet();
+    a.halter_lief();
+    a.fehler.insert("baum_loeschen", Fehler::Os(5));
+    assert_eq!(
+        ausfuehren(&mut a, ALLES),
+        Ende::mit(70, "halter_geheim_entfernen", 5)
+    );
+    assert_eq!(ereignisse(&a), ["ereignis 299 3 1 5"]);
+}
+
+/// Without a delete there is no event: a missing folder, one of another owner or list, one with an entry of another owner, a
+/// redirected one, an error of the check, and every run without the rollback or `--alles`.
+#[test]
+fn ohne_loeschen_kein_ereignis() {
+    let geheim = halter_ordner("geheim");
+    let mut a = Attrappe::erst_offen();
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!(ereignisse(&a), Vec::<&str>::new());
+    let mut a = Attrappe::erst_offen();
+    a.halter_lief();
+    a.ordner
+        .insert(geheim.clone(), "O:BAD:PAI(A;OICI;FA;;;BA)".to_owned());
+    a.dateien.insert(
+        halter_ordner("protokoll").join("fremd"),
+        ("O:BAD:AI(A;ID;FA;;;BA)".to_owned(), b"x".to_vec()),
+    );
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!(ereignisse(&a), Vec::<&str>::new());
+    for (schritt, fehler) in [("baum", Fehler::Os(5)), ("baum", Fehler::Umgelenkt)] {
+        let mut a = Attrappe::eingerichtet();
+        a.halter_lief();
+        a.fehler.insert(schritt, fehler);
+        assert_ne!(ausfuehren(&mut a, ALLES), Ende::ok());
+        assert_eq!(ereignisse(&a), Vec::<&str>::new(), "{fehler:?}");
+    }
+    for modus in [ENTFERNEN, EINRICHTEN] {
+        let mut a = Attrappe::eingerichtet();
+        a.halter_lief();
+        a.modellwahl();
+        assert_eq!(ausfuehren(&mut a, modus), Ende::ok());
+        assert_eq!(ereignisse(&a), Vec::<&str>::new(), "{modus:?}");
+    }
+}
+
+// ---- the entries of the filter engine at the removal (contract windows-einschluss, point 9) -----------------------------
+
+/// The protocol without the writes of the filter engine: the steps of the folders and files.
+fn ohne_filter(a: &Attrappe) -> Vec<String> {
+    a.protokoll
+        .iter()
+        .filter(|p| !p.starts_with("filter "))
+        .cloned()
+        .collect()
+}
+
+/// The writes of the filter engine in the protocol.
+fn filterschritte(a: &Attrappe) -> Vec<&str> {
+    a.protokoll
+        .iter()
+        .filter(|p| p.starts_with("filter "))
+        .map(String::as_str)
+        .collect()
+}
+
+const FUENF: [&str; 5] = [
+    "filter engine",
+    "filter sublayers",
+    "filter filters",
+    "filter connect_v4",
+    "filter connect_v6",
+];
+
+/// Whether no object of the filter engine holds an entry of the platform service that is not inherited.
+fn ohne_eintraege(a: &Attrappe) -> bool {
+    Objekt::ALLE
+        .iter()
+        .all(|o| eigener_eintrag_da(&a.filter[o.wort()], PLATTFORM) == Some(false))
+}
+
+#[test]
+fn eintrag_entfernen_nimmt_nur_die_eigenen() {
+    let mit = eintrag_setzen(FILTER_ROH, PLATTFORM, 0xC).expect("form");
+    assert_eq!(eigener_eintrag_da(&mit, PLATTFORM), Some(true));
+    assert_eq!(
+        eintrag_entfernen(&mit, PLATTFORM).as_deref(),
+        Some(FILTER_ROH)
+    );
+    assert_eq!(eigener_eintrag_da(FILTER_ROH, PLATTFORM), Some(false));
+    // every entry of the SID that is not inherited goes, of any type, mask or flag, the SID without regard to case; an
+    // inherited one, the flags of the list and every entry of another SID stay in their order
+    let viele = format!(
+        "D:PAI(D;;0x1;;;{PLATTFORM})(A;;RC;;;BA)(A;CI;0xc;;;s-1-5-80-1-2-3-4-5)(A;;0x2;;;S-1-5-80-9)(A;ID;0x2;;;{PLATTFORM})"
+    );
+    assert_eq!(eigener_eintrag_da(&viele, PLATTFORM), Some(true));
+    let ohne = eintrag_entfernen(&viele, PLATTFORM).expect("form");
+    assert_eq!(
+        ohne,
+        format!("D:PAI(A;;RC;;;BA)(A;;0x2;;;S-1-5-80-9)(A;ID;0x2;;;{PLATTFORM})")
+    );
+    assert_eq!(eigener_eintrag_da(&ohne, PLATTFORM), Some(false));
+    // a SID that only begins like the own one is another SID
+    let aehnlich = format!("D:(A;;0xc;;;{PLATTFORM}0)");
+    assert_eq!(eigener_eintrag_da(&aehnlich, PLATTFORM), Some(false));
+    assert_eq!(
+        eintrag_entfernen(&aehnlich, PLATTFORM).as_deref(),
+        Some(aehnlich.as_str())
+    );
+    // the only entry goes: an empty DACL with its flags
+    assert_eq!(
+        eintrag_entfernen(&format!("D:P(A;;0x2;;;{PLATTFORM})"), PLATTFORM).as_deref(),
+        Some("D:P")
+    );
+    // no DACL, or no form
+    assert_eq!(eintrag_entfernen("O:BA", PLATTFORM), None);
+    assert_eq!(eintrag_entfernen("D:(A;;", PLATTFORM), None);
+    assert_eq!(eigener_eintrag_da("D:(A;;", PLATTFORM), None);
+}
+
+#[test]
+fn entfernen_nimmt_die_eintraege_der_filter_engine() {
+    for modus in [ENTFERNEN, ALLES] {
+        let mut a = Attrappe::eingerichtet();
+        assert!(!ohne_eintraege(&a));
+        assert_eq!(ausfuehren(&mut a, modus), Ende::ok(), "{modus:?}");
+        assert!(ohne_eintraege(&a), "{modus:?}");
+        // every other entry stays as it stood before the setup
+        for o in Objekt::ALLE {
+            assert_eq!(a.filter[o.wort()], FILTER_ROH, "{modus:?} {}", o.wort());
+        }
+        // the entries go first, before any folder
+        assert_eq!(&a.protokoll[..5], FUENF, "{modus:?}");
+        assert_eq!(filterschritte(&a), FUENF, "{modus:?}");
+        // a second run finds no entry and writes nothing to the engine
+        a.protokoll.clear();
+        assert_eq!(ausfuehren(&mut a, modus), Ende::ok(), "{modus:?}");
+        assert_eq!(filterschritte(&a), Vec::<&str>::new(), "{modus:?}");
+    }
+}
+
+#[test]
+fn entfernen_ohne_eintraege_ist_kein_fehler() {
+    // nothing set up: no entry, no write, no error
+    for modus in [ENTFERNEN, ALLES, ROLLBACK] {
+        let mut a = Attrappe::neu();
+        assert_eq!(ausfuehren(&mut a, modus), Ende::ok(), "{modus:?}");
+        assert_eq!(filterschritte(&a), Vec::<&str>::new(), "{modus:?}");
+    }
+    // without the account of the platform service its entries cannot be named: they stay, the folders go
+    let mut a = Attrappe::eingerichtet();
+    a.dateien.clear();
+    a.dienste.remove("wb-plattform");
+    assert_eq!(ausfuehren(&mut a, ENTFERNEN), Ende::ok());
+    assert_eq!(filterschritte(&a), Vec::<&str>::new());
+    assert!(!ohne_eintraege(&a));
+    assert!(a.ordner.is_empty());
+}
+
+#[test]
+fn entfernen_laesst_fremde_eintraege_der_filter_engine() {
+    let mut a = Attrappe::eingerichtet();
+    let fremd = "(A;;0xc;;;S-1-5-80-9-8-7)";
+    let geerbt = format!("(A;ID;0x2;;;{PLATTFORM})");
+    let engine = a.filter["engine"].replacen("D:", &format!("D:{fremd}"), 1) + &geerbt;
+    a.filter.insert("engine", engine);
+    assert_eq!(ausfuehren(&mut a, ENTFERNEN), Ende::ok());
+    assert_eq!(
+        a.filter["engine"],
+        format!("D:{fremd}(A;;CCLCSWRPWPDTLOCRRC;;;BA)(A;ID;0x1;;;SY){geerbt}")
+    );
+    assert!(ohne_eintraege(&a));
+}
+
+#[test]
+fn fehler_der_filter_engine_ist_74_und_die_ordner_gehen() {
+    let fwp = 0x8032_0009_u32;
+    for (schritt, f, wort, zahl) in [
+        (
+            "filter",
+            Fehler::Os(fwp.cast_signed()),
+            "filter_engine_austragen",
+            fwp,
+        ),
+        (
+            "filter_setzen",
+            Fehler::Os(5),
+            "filter_engine_austragen_setzen",
+            5,
+        ),
+        (
+            "filter_setzen",
+            Fehler::Form,
+            "filter_engine_austragen_setzen",
+            0,
+        ),
+    ] {
+        for modus in [ENTFERNEN, ALLES] {
+            let mut a = Attrappe::eingerichtet();
+            a.dateien.clear();
+            a.fehler.insert(schritt, f);
+            let ende = ausfuehren(&mut a, modus);
+            assert_eq!(ende, Ende::mit(74, wort, zahl), "{schritt} {modus:?}");
+            // the folders went regardless
+            assert!(a.ordner.is_empty(), "{schritt} {modus:?}");
+        }
+    }
+    // each object is tried, the first error is named
+    let mut a = Attrappe::eingerichtet();
+    a.filter.insert("engine", "D:(A;;".to_owned());
+    assert_eq!(
+        ausfuehren(&mut a, ENTFERNEN),
+        Ende::mit(74, "filter_engine_austragen_form", 0)
+    );
+    assert_eq!(filterschritte(&a), FUENF[1..]);
+    assert!(
+        Objekt::ALLE[1..]
+            .iter()
+            .all(|o| eigener_eintrag_da(&a.filter[o.wort()], PLATTFORM) == Some(false))
+    );
+    // the engine takes the list but shows the old one
+    let mut a = Attrappe::eingerichtet();
+    a.filter_taub = true;
+    assert_eq!(
+        ausfuehren(&mut a, ENTFERNEN),
+        Ende::mit(74, "filter_engine_austragen_zurueck", 0)
+    );
+    assert_eq!(filterschritte(&a), FUENF);
+    // line and event of the run: 274 with the Win32 code and the mode
+    let ende = Ende::mit(74, "filter_engine_austragen", fwp);
+    assert_eq!(
+        ende.zeile(ENTFERNEN).as_deref(),
+        Some(
+            "wb-plattform --entfernen: 74 plattform.einrichten_filter_engine_austragen (Fehler 2150760457)"
+        )
+    );
+    assert_eq!(ereignis_id(ende.code), 274);
+    assert_eq!(
+        ereignisdaten(ALLES, ende.zahl),
+        [0x09, 0x00, 0x32, 0x80, 5, 0, 0, 0]
+    );
+}
+
+#[test]
+fn ein_fehler_der_ordner_geht_dem_der_filter_engine_vor() {
+    let mut a = Attrappe::eingerichtet();
+    a.umgelenkt.push(Teil::Admin.pfad(&pd()));
+    a.fehler.insert("filter_setzen", Fehler::Os(5));
+    assert_eq!(
+        ausfuehren(&mut a, ENTFERNEN),
+        Ende::mit(71, "admin_entfernen", 0)
+    );
+    // the entries were tried before the folders
+    assert_eq!(filterschritte(&a), FUENF);
+    // a folder that ends the run does not keep the entries
+    let mut a = Attrappe::eingerichtet();
+    a.umgelenkt.push(Teil::Ebene.pfad(&pd()));
+    assert_eq!(
+        ausfuehren(&mut a, ALLES),
+        Ende::mit(71, "ebene_entfernen", 0)
+    );
+    assert!(ohne_eintraege(&a));
+    assert_eq!(ohne_filter(&a), Vec::<String>::new());
+}
+
+#[test]
+fn einrichten_laesst_die_eintraege_der_filter_engine() {
+    // an update or a repair runs `--einrichten`, never `--entfernen`: the entries stay exactly
+    let mut a = Attrappe::eingerichtet();
+    let vorher = a.filter.clone();
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::ok());
+    assert_eq!(a.filter, vorher);
+    assert_eq!(filterschritte(&a), Vec::<&str>::new());
+    assert!(
+        Objekt::ALLE
+            .iter()
+            .all(|o| eintrag_genau(&a.filter[o.wort()], PLATTFORM, o.maske()) == Some(true))
+    );
+}
+
+#[test]
+fn rollback_nimmt_die_eintraege_nur_mit_marke() {
+    // a run of `--erst` that has not gone through: its entries go with the rest
+    let mut a = Attrappe::erst_offen();
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert!(ohne_eintraege(&a));
+    assert!(a.ordner.is_empty());
+    // also when the rollback keeps the folders (a halter.json of another list)
+    let mut a = Attrappe::erst_offen();
+    a.dateien.get_mut(&halter_json_pfad(&pd())).expect("file").0 = "O:BAD:P(A;;FA;;;BA)".to_owned();
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert!(ohne_eintraege(&a));
+    assert!(a.ordner.contains_key(&Teil::Ebene.pfad(&pd())));
+    // an error of the engine is 74, and the folders go regardless
+    let mut a = Attrappe::erst_offen();
+    a.fehler.insert("filter_setzen", Fehler::Os(5));
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(74, "filter_engine_austragen_setzen", 5)
+    );
+    assert!(a.ordner.is_empty());
+    // an installation that went through (no mark) keeps its entries, also without halter.json
+    for ohne_json in [false, true] {
+        let mut a = Attrappe::eingerichtet();
+        if ohne_json {
+            a.dateien.clear();
+        }
+        let vorher = a.filter.clone();
+        assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+        assert_eq!(a.filter, vorher, "{ohne_json}");
+        assert_eq!(filterschritte(&a), Vec::<&str>::new(), "{ohne_json}");
+    }
+    // a level that is not own: nothing, also not the entries
+    let mut a = Attrappe::erst_offen();
+    a.umgelenkt.push(Teil::Ebene.pfad(&pd()));
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(71, "ebene_entfernen", 0)
+    );
+    assert!(!ohne_eintraege(&a));
 }

@@ -347,13 +347,15 @@ const PFAD_ABS = (p, max) => typeof p === 'string' && Buffer.byteLength(p) <= ma
 const MARKER_OPT = ['--probelauf', '--marker', '--marker-zaehlung'];
 // Schalter ohne Wert, fuer jede Betriebsart: --probelauf (Abschnitt 9) und --protokoll-pfad-voll (Abschnitt 8).
 const PFAD_VOLL_OPT = '--protokoll-pfad-voll';
-const SCHALTER = ['--probelauf', PFAD_VOLL_OPT];
+// --ziel-oeffentlich (Abschnitt 4, Entscheid des Orchestrators E2, 03.12.2026): Schalter ohne Wert, nur Betriebsart 1
+const ZIEL_OEFF_OPT = '--ziel-oeffentlich';
+const SCHALTER = ['--probelauf', PFAD_VOLL_OPT, ZIEL_OEFF_OPT];
 // argv lesen: --probelauf ist ein Schalter ohne Wert, jede andere Option hat genau einen Wert
 function argvLesen(argv, erlaubt) {
   const w = new Map();
   for (let i = 0; i < argv.length;) {
     const o = argv[i];
-    if (!(erlaubt.includes(o) || o === '--betriebsart' || MARKER_OPT.includes(o) || o === PFAD_VOLL_OPT) || w.has(o)) throw fehler('mw.aufruf');
+    if (!(erlaubt.includes(o) || o === '--betriebsart' || MARKER_OPT.includes(o) || o === PFAD_VOLL_OPT || o === ZIEL_OEFF_OPT) || w.has(o)) throw fehler('mw.aufruf');
     if (SCHALTER.includes(o)) { w.set(o, true); i += 1; continue; }
     if (i + 1 >= argv.length) throw fehler('mw.aufruf');
     w.set(o, argv[i + 1]); i += 2;
@@ -387,7 +389,7 @@ function aufrufLesen(argv) {
   if (!w.has('--betriebsart')) w.set('--betriebsart', 'openai-lokal');
   if (!BETRIEBSARTEN.includes(w.get('--betriebsart'))) throw fehler('mw.betriebsart_unbekannt');
   markerPruefen(w);
-  if ([...w.keys()].filter((k) => !MARKER_OPT.includes(k) && k !== PFAD_VOLL_OPT).length !== OPTIONEN.length + 1) throw fehler('mw.aufruf');
+  if ([...w.keys()].filter((k) => !MARKER_OPT.includes(k) && k !== PFAD_VOLL_OPT && k !== ZIEL_OEFF_OPT).length !== OPTIONEN.length + 1) throw fehler('mw.aufruf');
   if (!PFAD_ABS(w.get('--socket'), 107) || w.get('--socket-rechte') !== '0600' || !zielTeile(w.get('--ziel')) || !MODELL.test(w.get('--modell'))
     || !PFAD_ABS(w.get('--schluessel-datei'), 1024) || !KENNUNG.test(w.get('--sitzung')) || !KENNUNG.test(w.get('--route'))
     || !PFAD_ABS(w.get('--protokoll'), 1024)) throw fehler('mw.aufruf');
@@ -403,7 +405,7 @@ function schluesselLesen(d) {
 }
 const START_CODES = { 'mw.halter_fehlt': [75, 'Halter nicht erreichbar'], 'mw.halter_unecht': [78, 'Halter nicht echt'], 'mw.halter_kein_schluessel': [78, 'kein Schluessel beim Halter'], 'mw.aufruf': [64, 'Aufruf ungueltig'], 'mw.betriebsart_unbekannt': [64, 'Betriebsart unbekannt oder nicht gebaut'], 'mw.probelauf_aufruf': [64, 'Probelauf-Optionen ungueltig'], 'mw.protokoll_fehlt': [74, 'Protokoll nicht schreibbar'], 'mw.zaehlung_fehler': [74, 'Zaehldatei nicht schreibbar'],'mw.schluessel_datei': [78, 'Schluesseldatei nicht eigen, nicht 0600 oder keine Datei'],
   'mw.schluessel_form': [78, 'Schluessel hat falsche Form'], 'mw.protokoll_ordner': [78, 'Protokollordner fehlt oder ist kein Ordner'],
-  'mw.ziel_unaufloesbar': [69, 'Ziel nicht aufloesbar'], 'mw.socket_belegt': [74, 'Socket belegt oder nicht anlegbar'], 'mw.intern': [70, 'interner Fehler'] };
+  'mw.ziel_unaufloesbar': [69, 'Ziel nicht aufloesbar'], 'mw.ziel_oeffentlich': [69, 'Ziel ausserhalb des Firmennetzes'], 'mw.socket_belegt': [74, 'Socket belegt oder nicht anlegbar'], 'mw.intern': [70, 'interner Fehler'] };
 
 // --- Ausgangslage ---
 
@@ -569,6 +571,9 @@ function baueAufruf() {
     ['pfad_voll_vorne', '--protokoll-pfad-voll als erste Option', ['--protokoll-pfad-voll', ...gut], null],
     ['pfad_voll_doppelt', '--protokoll-pfad-voll zweimal', [...gut, '--protokoll-pfad-voll', '--protokoll-pfad-voll'], 'mw.aufruf'],
     ['pfad_voll_mit_wert', '--protokoll-pfad-voll mit Wert ja: ja ist keine Option', [...gut, '--protokoll-pfad-voll', 'ja'], 'mw.aufruf'],
+    ['ziel_oeffentlich', '--ziel-oeffentlich ist ein Schalter ohne Wert, Vorgabe aus (E2)', [...gut, '--ziel-oeffentlich'], null],
+    ['ziel_oeffentlich_doppelt', '--ziel-oeffentlich zweimal', [...gut, '--ziel-oeffentlich', '--ziel-oeffentlich'], 'mw.aufruf'],
+    ['ziel_oeffentlich_mit_wert', '--ziel-oeffentlich mit Wert ja: ja ist keine Option', [...gut, '--ziel-oeffentlich', 'ja'], 'mw.aufruf'],
     ['leer', 'ohne Argument', [], 'mw.aufruf'],
     ['option_fehlt', 'ohne --schluessel-datei', ohne('--schluessel-datei'), 'mw.aufruf'],
     ['option_doppelt', '--modell zweimal', [...gut, '--modell', MOD], 'mw.aufruf'],
@@ -1580,6 +1585,7 @@ function baueKopf() {
     ['gueltig', 'Betriebsart 2 mit ihren acht Optionen', g2, null],
     ['mit_pfad_voll', 'Betriebsart 2 mit dem Schalter --protokoll-pfad-voll', [...g2, '--protokoll-pfad-voll'], null],
     ['mit_ziel', '--ziel gehoert zu openai-lokal', [...g2, '--ziel', 'https://x.beispiel.invalid/v1'], 'mw.aufruf'],
+    ['mit_ziel_oeffentlich', '--ziel-oeffentlich gehoert zu openai-lokal (E2)', [...g2, '--ziel-oeffentlich'], 'mw.aufruf'],
     ['ohne_ca_zertifikat', 'ohne --ca-zertifikat', g2.slice(0, -2), 'mw.aufruf'],
     ['alte_option_ca', '--ca statt der zwei CA-Optionen', [...g2.slice(0, -4), '--ca', '/run/user/1000/wb/s-1/ca.pem'], 'mw.aufruf'],
     ['ohne_betriebsart', 'ohne --betriebsart gilt openai-lokal, dann fehlen dessen Optionen', g2.slice(2), 'mw.aufruf'],

@@ -7,6 +7,8 @@
 //!   the service loaded) and its line; per step `nachricht` the view. The mapping of accounts to pseudonyms and the
 //!   account in place of the pseudonym for an admin (15.13) are the work of the service; this test does them as the
 //!   reference does (`lauf_schreiben` in `bau-faelle.py`).
+//! - `faelle-vorgabe/` with `erwartet-vorgabe/` (15.12.6): `vorgabe::laden` and `Firmenvorgabe::stand` with the field
+//!   `werte`; the code, the admins and `werte.firma` of the state as a whole.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -310,4 +312,53 @@ fn faelle_schreiben() {
         assert!(codes.contains(c), "{c} in at least one case");
     }
     assert!(schritte >= 20, "{schritte} steps of the library");
+}
+
+#[test]
+fn faelle_vorgabe() {
+    let alle = faelle("faelle-vorgabe", "erwartet-vorgabe");
+    assert!(alle.len() >= 12, "{} cases", alle.len());
+    let mut codes: BTreeSet<Option<String>> = BTreeSet::new();
+    for (name, fall, soll) in &alle {
+        let zu: BTreeMap<String, String> =
+            serde_json::from_value(fall["zuordnung"].clone()).expect("mapping");
+        let klassen: Vec<String> =
+            serde_json::from_value(fall["firma"]["klassen"].clone()).expect("classes");
+        let gruppen: Vec<(String, Vec<String>)> = fall["firma"]["gruppen"]
+            .as_object()
+            .expect("groups")
+            .iter()
+            .map(|(g, m)| {
+                (
+                    g.clone(),
+                    serde_json::from_value(m.clone()).expect("members"),
+                )
+            })
+            .collect();
+        let werte = Werte {
+            firma: fall["werte_firma"]
+                .as_object()
+                .expect("stored values")
+                .clone(),
+            ..Werte::default()
+        };
+        let bytes = serde_json::to_vec(&fall["firmenvorgabe"]).expect("bytes");
+        let ist = vorgabe::laden(&bytes)
+            .and_then(|v| v.stand(klassen, gruppen, werte, |k| zu.get(k).cloned()));
+        let ist = match ist {
+            Ok(s) => {
+                json!({"name": fall["name"], "code": null, "admins": s.admins, "werte_firma": s.werte.firma})
+            }
+            Err(e) => {
+                json!({"name": fall["name"], "code": e.text(), "admins": null, "werte_firma": null})
+            }
+        };
+        assert_eq!(&ist, soll, "{name}");
+        codes.insert(soll["code"].as_str().map(str::to_owned));
+    }
+    assert_eq!(
+        codes,
+        BTreeSet::from([None, Some(Vorgabefehler::Ladefehler.text().to_owned())]),
+        "both outcomes in at least one case"
+    );
 }

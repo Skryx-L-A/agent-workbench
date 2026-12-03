@@ -26,7 +26,7 @@ fn code<T: std::fmt::Debug>(r: &Result<T, Fehler>) -> String {
 
 fn objekt(fuell: usize) -> Value {
     // A kind of the register whose form no arm checks yet, so this helper is about the length, not the form.
-    json!({"aktionsname": "lauf.harness", "ergebnis": "ok", "x": "x".repeat(fuell)})
+    json!({"aktionsname": "regel.geaendert", "ergebnis": "ok", "x": "x".repeat(fuell)})
 }
 
 fn ordner_mit_november(name: &str) -> Wegwerf {
@@ -233,7 +233,7 @@ fn finished_lines_are_checked_like_the_checker_does() {
 fn finished_lines_need_a_time_in_the_calendar_and_the_same_month() {
     let zeile = |zeit: &str, vorher: &str| {
         format!(
-            "{{\"aktionsname\":\"lauf.harness\",\"ergebnis\":\"ok\",\"fassung\":2,\"vorher\":\"{vorher}\",\"zeit\":\"{zeit}\"}}"
+            "{{\"aktionsname\":\"regel.geaendert\",\"ergebnis\":\"ok\",\"fassung\":2,\"vorher\":\"{vorher}\",\"zeit\":\"{zeit}\"}}"
         )
     };
     for zeit in ["2026-02-31T00:00:00.000Z", "1969-12-31T23:59:59.999Z"] {

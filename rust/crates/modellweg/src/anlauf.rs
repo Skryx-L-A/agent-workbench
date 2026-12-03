@@ -58,6 +58,8 @@ pub enum Startfehler {
     HalterFrist,
     /// `mw.ziel_unaufloesbar`, exit 69.
     ZielUnaufloesbar,
+    /// `mw.ziel_oeffentlich`, exit 69 (mode 1, step 6: an address of the target outside the network of the firm).
+    ZielOeffentlich,
     /// `mw.socket_belegt`, exit 74.
     SocketBelegt,
     /// `mw.intern`, exit 70.
@@ -96,6 +98,7 @@ impl Startfehler {
             Self::HalterFehler => "mw.halter_fehler",
             Self::HalterFrist => "mw.halter_frist",
             Self::ZielUnaufloesbar => "mw.ziel_unaufloesbar",
+            Self::ZielOeffentlich => "mw.ziel_oeffentlich",
             Self::SocketBelegt => "mw.socket_belegt",
             Self::Intern => "mw.intern",
             Self::KindVerboten => "mw.kind_verboten",
@@ -128,6 +131,7 @@ impl Startfehler {
             Self::HalterFehler => "Halter lehnte ab",
             Self::HalterFrist => "Halter antwortete nicht",
             Self::ZielUnaufloesbar => "Ziel nicht aufloesbar",
+            Self::ZielOeffentlich => "Ziel ausserhalb des Firmennetzes",
             Self::SocketBelegt => "Socket belegt oder nicht anlegbar",
             Self::Intern => "interner Fehler",
             Self::KindVerboten => "Kindprozess verboten",
@@ -156,7 +160,7 @@ impl Startfehler {
             // The holder is missing or silent (section 5.1, table of the holder way): an exit of its own, so that "Lauf
             // starten" can name the holder without reading stderr (Projektentscheid, 27.11.2026).
             Self::HalterFehlt | Self::HalterFrist => 75,
-            Self::ZielUnaufloesbar | Self::ElternWeg => 69,
+            Self::ZielUnaufloesbar | Self::ZielOeffentlich | Self::ElternWeg => 69,
             Self::SocketBelegt | Self::ZaehlungFehler | Self::ProtokollFehlt => 74,
             Self::Intern | Self::KindVerboten => 70,
             Self::Kernabbild => 5,

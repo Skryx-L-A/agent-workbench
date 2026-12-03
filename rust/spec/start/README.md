@@ -595,7 +595,9 @@ Start und für das Fortsetzen.
 
 **Schritte.** In der Tabelle „Ablauf vor dem exec“ kommen Schritt 5d dazu und eine Erweiterung von Schritt 8:
 
-- **5d** (nur mit `fortsetzung_von` nicht `null`), vor dem Einschluss und vor jedem Kind, in dieser Reihenfolge:
+- **5d**, vor dem Einschluss und vor jedem Kind, in dieser Reihenfolge; die Punkte 1 bis 5 nur mit `fortsetzung_von` nicht `null`,
+  Punkt 6 nur bei einem neuen Start (Nachtrag 03.12.2026, schließt OPEN 47; alt: „**5d** (nur mit `fortsetzung_von` nicht `null`), vor
+  dem Einschluss und vor jedem Kind, in dieser Reihenfolge:“):
   1. Der Harness hat in der Harness-Tabelle eine Option zum Fortsetzen: sonst 69, `lauf.fortsetzung_unmoeglich`.
   2. `gespraeche/<fortsetzung_von>` besteht: sonst 66, `lauf.fortsetzung_fehlt`.
   3. Der Ordner ist mit `O_NOFOLLOW | O_DIRECTORY` geöffnet, gehört der eigenen Kennung und hat Modus 0700; `gespraech.json` darin ist eine
@@ -610,6 +612,13 @@ Start und für das Fortsetzen.
      Klasse fortsetzen, etwa ein Gespräch der Klasse `intern` auf einer Route der Klasse `oeffentlich`, oder das Gespräch eines
      anderen Kunden.
   5. `gespraeche/<sitzung>` besteht noch nicht: sonst 73, `lauf.sitzung_belegt`.
+  6. Neuer Start: Ist der Ordner `gespraeche` brauchbar (Schritt 5d.3, erster Satz), gibt es darin keinen Eintrag `<sitzung>`, auch
+     keine Datei und keinen Verweis: sonst 73, `lauf.sitzung_belegt`. Fehlt der Ordner `gespraeche` oder ist er unbrauchbar, prüft
+     5d.6 nichts; Schritt 8 legt ihn an oder endet wie bisher mit `lauf.intern`. Damit endet ein zweiter Lauf derselben Sitzung vor
+     dem Such-Prozess (Abschnitt „Lebensdauer des Such-Prozesses“, Punkt 5). Das gilt, wo das Programm ein Gespräch ablegt; unter
+     Windows legt `rust/crates/lauf/src/ablauf_win.rs` heute keines an. Gebaut in `rust/crates/lauf/src/gespraech.rs`
+     (`pruefen`, `frei`); Fall `aufruf-f2-neu-belegt`, Unit-Test
+     `step_5d_6_ends_a_new_start_of_a_session_with_a_conversation`.
 - **8** (Fassung 2): Bei einem neuen Start legt das Programm `gespraeche/<sitzung>` exklusiv an (besteht er, 73, `lauf.sitzung_belegt`),
   schreibt `gespraech.json` mit `O_EXCL` und hängt `--session-id <uuid>` an. Beim Fortsetzen benennt es `gespraeche/<fortsetzung_von>` in
   `gespraeche/<sitzung>` um, ohne zu ersetzen (Linux: `renameat2` mit `RENAME_NOREPLACE`), und hängt die Option zum Fortsetzen an.
@@ -1995,10 +2004,13 @@ Starters“; vorher ersetzte es sich per exec). Der Such-Prozess wird so gebunde
      Suche des Agenten scheitert, nichts schreibt mit leerer Liste).
    - Der Socket-Ordner der Sitzung entsteht exklusiv (`socket_ordner`, `dateien::ordner_neu`); ein zweiter Lauf, während der erste
      lebt, endet dort vor dem Such-Prozess.
-   - **Lücke (OPEN 47):** Ein zweiter Lauf mit derselben `sitzung` nach dem Ende des ersten (der Wächter hat Socket-Ordner und
-     Sitzungsordner gelöscht) startet in Schritt 7 einen Such-Prozess und endet erst in Schritt 8 mit 73, `lauf.sitzung_belegt`, weil
-     `gespraeche/<sitzung>` bleibt (`gespraech::anlegen`). Kein Harness verbindet sich mit diesem Such-Prozess, und die Kinder werden
-     beendet. Die Zusage gilt damit für jeden Harness, aber nicht wörtlich: Ein zweiter Such-Prozess läuft kurz.
+   - Ein zweiter Lauf mit derselben `sitzung` nach dem Ende des ersten (der Wächter hat Socket-Ordner und Sitzungsordner gelöscht)
+     endet in Schritt 5d.6 mit 73, `lauf.sitzung_belegt`, weil `gespraeche/<sitzung>` bleibt; er startet kein Kind (Nachtrag
+     03.12.2026, schließt OPEN 47). alt: „**Lücke (OPEN 47):** Ein zweiter Lauf mit derselben `sitzung` nach dem Ende des ersten (der
+     Wächter hat Socket-Ordner und Sitzungsordner gelöscht) startet in Schritt 7 einen Such-Prozess und endet erst in Schritt 8 mit 73,
+     `lauf.sitzung_belegt`, weil `gespraeche/<sitzung>` bleibt (`gespraech::anlegen`). Kein Harness verbindet sich mit diesem
+     Such-Prozess, und die Kinder werden beendet. Die Zusage gilt damit für jeden Harness, aber nicht wörtlich: Ein zweiter
+     Such-Prozess läuft kurz.“
 
 ### Elternprozess des Starters (Nachtrag 21.11.2026)
 
@@ -2104,7 +2116,7 @@ Standardfehler, also das Journal der Einheit). Sie lesen nur: `/etc/werkbank/ker
 | `ca-bundle.pem` | im Startordner, 0600 | Lauf, Schritt 7a, nur Cloud-Route mit Harness `copilot` (`ablauf.rs:561-570`) | wie `suche.pid` | ok mit Kern; ohne Kern offen (Befund 6) |
 | `sitzungen/<sitzung>.zielliste.json` | `<zustand>/sitzungen/`, Datei 0600, Ordner 0700 (von `postinst`) | Lauf, Schritt 7a0, nur Cloud-Route, `O_EXCL`, vor dem Modellweg (`ablauf.rs:534-544`); sie bleibt mit Absicht (Kommentar `ablauf.rs:534`) | Läufer nach seiner Suche im echten Lauf (`--ziel echt`), direkt nach der Suche, über einen Deskriptor des Elternordners (`rust/spec/vorfuehrung/laeufer/drehbuchlib/messen.py`, `zielliste_entfernen`). Sonst entfernt sie der Kern beim Vergeben derselben Nummer nach einem Neustart, über den Deskriptor des Ordners `lauf.ziellisten`, nur als eigene reguläre Datei ohne anderen Eintrag der Nummer (Vertrag `dienst`, DI12 Punkt 15a; `dienst` `starten.rs`, `alte_zielliste_raeumen`). `purge` entfernt den Rest. Im Code von „Lauf starten“ entfernt sie niemand | ok mit Kern (Befund 1); ohne Kern offen |
 | Gespräch `gespraeche/<sitzung>/` mit `gespraech.json` und (Fassung 2) `zustand/` | `<zustand>/gespraeche/`, Ordner 0700, Datei 0600 (Nachtrag 27.11.2026) | Lauf, Schritt 8, exklusiv, als Letztes vor der Beschreibung; beim Fortsetzen durch Umbenennen ohne Ersetzen (`gespraech.rs`) | nie „Lauf starten“ und nie der Wächter; der Kern-Dienst beim Löschen der Sitzung (Abschnitt „Räumen von `gespraeche/`“), `purge` mit dem Zustandsordner | ok (Räumen: Dienst) |
-| Socket-Ordner `<sitzung>/` | `<laufzeit>/<sitzung>/`, 0700 | Lauf, Schritt 7 (`ablauf.rs:352-360`) | Wächter zuletzt (`kind.rs:379`); Lauf bei einem Fehler vor dem exec (`ablauf.rs:124-127`). Beide mit `remove_dir_all` über den Pfad. Niemand, wenn Wächter und Lauf beide ohne Aufräumen enden (SIGKILL) | offen (Befund 4, 5) |
+| Socket-Ordner `<sitzung>/` | `<laufzeit>/<sitzung>/`, 0700 | Lauf, Schritt 7 (`ablauf.rs:352-360`) | Wächter zuletzt (`kind.rs:379`); Lauf bei einem Fehler vor dem exec (`ablauf.rs:124-127`). Beide über Deskriptoren wie beim Sitzungsordner (`dateien::ordner_entfernen`, seit 03.12.2026; alt: „Beide mit `remove_dir_all` über den Pfad.“). Niemand, wenn Wächter und Lauf beide ohne Aufräumen enden (SIGKILL) | Befund 4 geschlossen; offen (Befund 5) |
 | Sitzungsordner (zur Vollständigkeit) | `<sitzungen>/<sitzung>/`, 0700, mit `zustand/` und `konfig/` | Lauf, Schritt 8 (`ablauf.rs:684-690`, `:696`) | Wächter am Ende (`kind.rs:378`); Lauf bei einem Fehler vor dem exec (`ablauf.rs:128-131`); beide über Deskriptoren (`dateien.rs:156-215`). Räumen toter Ordner beim Start des Kerns gehört dem Kern (Projektentscheid, 21.11.2026) | ok |
 
 **Suche und Modellweg, je Sitzung.**
@@ -2113,12 +2125,12 @@ Standardfehler, also das Journal der Einheit). Sie lesen nur: `/etc/werkbank/ker
 |---|---|---|---|---|
 | `such.sock` | im Socket-Ordner, 0600 | Suche beim Start, nur wenn der Pfad frei ist (`rangkern` `sitzung/lauf.rs:97-114`) | Suche bei SIGTERM und SIGINT (`sitzung/lauf.rs:75-79`, `:87-93`); sonst der Wächter mit dem Ordner | ok (bei SIGKILL des Kindes räumt der Wächter) |
 | `modell.sock` | im Socket-Ordner, 0600 | Modellweg beim Start, nur wenn der Pfad frei ist (`start.rs:336-343`) | Modellweg bei SIGTERM und SIGINT (`start.rs:457-462`), bei Startfehlern (`start.rs:374`, `:386`, `:436`); sonst der Wächter mit dem Ordner | ok (wie `such.sock`) |
-| `<sitzung>.suche.json` | im Zählordner, 0600; nur bei Probelauf (`marker`) | Suche, beim Start und je Zählung, über eine Nebendatei und `rename` (`sitzung/probelauf.rs:59-71`, `:121-138`) | niemand im Code; der Läufer liest sie. Das Löschen steht in keinem Vertrag | offen (Befund 2) |
-| `<sitzung>.modellweg.json` | im Zählordner, 0600; nur bei Probelauf | Modellweg, beim Start (Schritt 5) und je Zählung, über eine Nebendatei und `rename` (`probelauf.rs:44-46`, `:157-175`; `start.rs:203`) | niemand im Code; der Läufer liest sie | offen (Befund 2) |
-| Nebendatei `<zaehldatei>.<pid>.neu` | im Zählordner, 0600 | Suche und Modellweg, kurz vor dem `rename` (`sitzung/probelauf.rs:145-148`, `probelauf.rs:157-163`) | der eigene Prozess nach Fehler (`sitzung/probelauf.rs:138`, `probelauf.rs:174`); nach SIGKILL zwischen Anlegen und `rename` niemand | offen (Befund 3) |
+| `<sitzung>.suche.json` | im Zählordner, 0600; nur bei Probelauf (`marker`) | Suche, beim Start und je Zählung, über eine Nebendatei und `rename` (`sitzung/probelauf.rs:59-71`, `:121-138`) | der Läufer nach dem Lesen der Zählung (Entscheid des Orchestrators, 03.12.2026); im Code des Produkts niemand | entschieden (Befund 2) |
+| `<sitzung>.modellweg.json` | im Zählordner, 0600; nur bei Probelauf | Modellweg, beim Start (Schritt 5) und je Zählung, über eine Nebendatei und `rename` (`probelauf.rs:44-46`, `:157-175`; `start.rs:203`) | der Läufer nach dem Lesen der Zählung (wie die Zeile davor); im Code des Produkts niemand | entschieden (Befund 2) |
+| Nebendatei `<zaehldatei>.<pid>.neu` | im Zählordner, 0600 | Suche und Modellweg, kurz vor dem `rename` (`sitzung/probelauf.rs:145-148`, `probelauf.rs:157-163`) | der eigene Prozess nach Fehler (`sitzung/probelauf.rs:138`, `probelauf.rs:174`); nach SIGKILL zwischen Anlegen und `rename` niemand | bleibt offen, entschieden (Befund 3) |
 | Zeilen in `gateway-<JJJJ-MM>.jsonl`, `brain-<JJJJ-MM>.jsonl` und den Ankerdateien `<quelle>.anker.jsonl` | `<zustand>/protokoll/`, 0600 | Modellweg (`protokoll.rs:135`, `:147`, `:291`) und Suche (`sitzung/lauf.rs:228-235`) über `formate`: Monatsdatei mit `create_new` (`kette/monate.rs:209-212`), Anker mit `create` (`:227-232`, `:361`) | niemand mit Absicht: die Kette wächst über Monate und ist kein Sitzungszustand. Nur eine Datei, die ein fehlgeschlagener Schreibvorgang neu gemacht hat, wird sofort entfernt (`kette/monate.rs:250-256`) | ok (kein Sitzungszustand) |
 | `ordnermarken.json`, `ordnermarken.lock` | `<zustand>/`, 0600 | Lauf, Schritt 5b, je Start unter `flock` (`marke.rs:279-286`, `:363-387`) | niemand mit Absicht: die Marke gilt über die Sitzung hinaus (E6) | ok (kein Sitzungszustand) |
-| Nebendatei `ordnermarken.json.<pid>.neu` | `<zustand>/`, 0600 | Lauf, kurz vor dem `rename` (`marke.rs:364-372`) | der Lauf nach Fehler (`marke.rs:384`); nach SIGKILL zwischen Anlegen und `rename` niemand | offen (Befund 3) |
+| Nebendatei `ordnermarken.json.<pid>.neu` | `<zustand>/`, 0600 | Lauf, kurz vor dem `rename` (`marke.rs:364-372`) | der Lauf nach Fehler (`marke.rs:384`); nach SIGKILL zwischen Anlegen und `rename` niemand | bleibt offen, entschieden (Befund 3) |
 
 Der Wächter legt nichts an. Der Such-Server für den Agenten (`such-mcp`) und der Befehl `werkbank-modellweg suche` legen
 nichts an; die Suche steht dazu im Kopfkommentar von `suche.rs` („writes no file and no protocol line, makes no socket“),
@@ -2154,24 +2166,32 @@ und die Dateioperationen darin stehen nur im Testteil (`suche.rs:467` und danach
    **Offen bleibt** nur der Betrieb ohne Kern: Dort räumt niemand.
 2. **Die Zähldateien `<sitzung>.suche.json` und `<sitzung>.modellweg.json` räumt niemand.** Der Zählordner gehört dem
    Läufer (Schritt 5a prüft ihn nur). Folge: ein Lauf mit gleicher Kennung überschreibt die alte Datei still über
-   `rename`; bei einem Läufer, der den Ordner nicht räumt, wächst er mit jeder Sitzung. Vorschlag: Der Läufer entfernt beide
-   Dateien nach dem Lesen der Zählung; der Vertrag nennt ihn als Entferner.
+   `rename`; bei einem Läufer, der den Ordner nicht räumt, wächst er mit jeder Sitzung. **Entschieden (Entscheid des Orchestrators, 03.12.2026):** Der Läufer
+   entfernt beide Dateien nach dem Lesen der Zählung; dieser Vertrag nennt ihn als Entferner. Nicht gebaut im Läufer. alt:
+   „Vorschlag: Der Läufer entfernt beide Dateien nach dem Lesen der Zählung; der Vertrag nennt ihn als Entferner.“
 3. **Nebendateien `*.<pid>.neu`.** Sie bleiben nach SIGKILL zwischen Anlegen und `rename` liegen (Zählordner und
    `<zustand>`). Der nächste Prozess mit gleicher PID entfernt seine eigene Nebendatei zuerst (`marke.rs:365`,
-   `probelauf.rs:162`), jeder andere nie. Folge: harmlose Reste (0600, Ordner 0700), aber auch hier „niemand“. Vorschlag: Die
-   Räumung nimmt alle `*.neu` im Ordner, deren PID nicht lebt.
+   `probelauf.rs:162`), jeder andere nie. Folge: harmlose Reste (0600, Ordner 0700), aber auch hier „niemand“. **Entschieden
+   (Entscheid des Orchestrators, 03.12.2026):** Der Befund bleibt offen. Der Rest ist eine Datei 0600 der eigenen Kennung in einem Ordner 0700. Eine Räumung der
+   Nebendateien toter PIDs kommt nach dem Pilot. alt: „Vorschlag: Die Räumung nimmt alle `*.neu` im Ordner, deren PID nicht lebt.“
 4. **Socket-Ordner mit `remove_dir_all` über den Pfad** (`ablauf.rs:126`, `kind.rs:379`). Anders als der Sitzungsordner
    (`dateien.rs:156-215`) hält dieser Weg keinen Deskriptor des Elternordners. Hergeleitet aus dem Verhalten von
    `std::fs::remove_dir_all` (der letzte Namensteil als Verweis wird als Verweis entfernt, Einträge darunter werden über
    Deskriptoren geräumt), nicht gemessen: Ein Verweis anstelle eines Elternordners (`<laufzeit>`) würde den Pfad umlenken.
    Der Elternordner gehört dem Nutzer (0700, von `postinst`), darum ist das nur mit der Kennung des Nutzers selbst
-   erreichbar. Vorschlag: `dateien::ordner_entfernen` auch für den Socket-Ordner (ein Satz im Vertrag, eine Änderung
-   im Code).
+   erreichbar. **Geschlossen (Entscheid des Orchestrators, 03.12.2026, gebaut am 03.12.2026):** Lauf (`ablauf.rs`, Aufräumen nach einem Fehler vor dem exec)
+   und Wächter (`kind.rs`, `wache`) entfernen den Socket-Ordner mit `dateien::ordner_entfernen`, wie den Sitzungsordner. Ein
+   Verweis an der Stelle des Ordners bleibt liegen, und nichts dahinter wird berührt. Einen Rückfall auf `remove_dir_all` über
+   den Pfad gibt es nicht. Test: `the_watcher_leaves_a_link_in_the_place_of_the_socket_folder_and_what_it_points_to`
+   (`rust/crates/lauf/tests/trampolin.rs`). alt: „Vorschlag: `dateien::ordner_entfernen` auch für den Socket-Ordner (ein Satz
+   im Vertrag, eine Änderung im Code).“
 5. **Ein Socket-Ordner, den beim Ende niemand räumt, blockiert die Kennung.** Endet der Wächter ohne Aufräumen (SIGKILL
    von aussen) und lebt der Lauf nicht mehr, bleibt `<laufzeit>/<sitzung>/` liegen. `ordner_neu` scheitert dann
    (`ablauf.rs:358`, `AlreadyExists` wird zu `lauf.suche_fehlt`). Der Kern prüft heute nur `lauf.sitzungen` (DI12 Punkt 13),
-   nicht `<laufzeit>`; nach dem Neustart des Kerns (Zählung ab `s-1`) trifft ein neuer Start den alten Ordner. Vorschlag:
-   Der Kern prüft `<laufzeit>/<sitzung>` wie den Sitzungsordner (neuer Schlüssel neben `lauf.ziellisten`).
+   nicht `<laufzeit>`; nach dem Neustart des Kerns (Zählung ab `s-1`) trifft ein neuer Start den alten Ordner.
+   **Entschieden (Entscheid des Orchestrators, 03.12.2026), vor dem Pilot zu bauen:** Der Kern prüft `<laufzeit>/<sitzung>` wie den Sitzungsordner, mit einem
+   neuen Schlüssel neben `lauf.ziellisten`. Den Satz dazu trägt der Vertrag `dienst` (DI12). Nicht gebaut. alt: „Vorschlag:
+   Der Kern prüft `<laufzeit>/<sitzung>` wie den Sitzungsordner (neuer Schlüssel neben `lauf.ziellisten`).“
 6. **Dateien neben `start.json` ohne laufenden Kern** (`suche.pid`, `modellweg.pid`, `ca.key`, `ca.crt`, `ca-bundle.pem`).
    Es räumt nur der Kern (siehe „Ehrliche Grenze“ oben); `ablauf.rs:74-78` räumt nur bei einem Fehler vor dem exec und über
    den Pfad (`remove_file`), nicht über den Deskriptor des Ordners. Folge: Nach einer Ablehnung durch den Starter ohne
@@ -2180,7 +2200,8 @@ und die Dateioperationen darin stehen nur im Testteil (`suche.rs:467` und danach
 Zu 4 und 6: Ein Verweis im Pfad wird beim Entfernen nie verfolgt, wenn das Ziel selbst ein Verweis ist (`remove_file` und
 `remove_dir_all` entfernen den Verweis); nur ein umgelenkter **Elternordner** ist die Lücke. Alle Aussagen dieses
 Abschnitts sind aus dem Code gelesen. Vor M1 braucht jede Zeile mit „offen“ einen Fall in `faelle/` oder eine
-Entscheidung, dass sie offen bleibt. Für die Befunde 2 bis 5 gibt es beides noch nicht (OPEN 19).
+Entscheidung, dass sie offen bleibt. Für die Befunde 2 bis 5 gibt es seit dem Entscheid des Orchestrators, 03.12.2026 je eine Entscheidung (OPEN 19 geschlossen).
+alt: „Für die Befunde 2 bis 5 gibt es beides noch nicht (OPEN 19).“
 
 **Heutige Stellen am Stand vom 23.11.2026 (Code seit dem 23.11.2026 unverändert).** Die Tabellen oben tragen den Stand vom 21.11.2026; die Aussagen gelten weiter, die Zeilen sind verschoben: Zielliste `ablauf.rs:731-741` (statt `:534-544`, `:539-544`); Aufräumen nach Fehler `ablauf.rs:178-189` (statt `:124-131`); `remove_dir_all` des Socket-Ordners `ablauf.rs:184` und `kind.rs:457` (statt `ablauf.rs:126`, `kind.rs:379`); Sitzungsordner durch den Wächter `kind.rs:456` (statt `:378`); `Spuren::loeschen` mit `remove_file` `ablauf.rs:78-82` (statt `:74-78`); PID-Dateien `ablauf.rs:811-824` (statt `:614-624`); Socket-Ordner anlegen `ablauf.rs:549-557` (statt `:352-360`).
 
@@ -2425,16 +2446,10 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
 ```
 
 ## OPEN
-47. **Zweiter Such-Prozess bei wiederholter Sitzung (01.12.2026; Fund 14 der Prüfrunde vom 01.12.2026).** Die Zusage „kein zweiter
-    Such-Prozess für dieselbe Sitzung“ (Abschnitt „Lebensdauer des Such-Prozesses“, Punkt 5) hält ein Lauf in sich. Ein zweiter Lauf
-    mit derselben `sitzung` nach dem Ende des ersten startet aber in Schritt 7 (`rust/crates/lauf/src/ablauf.rs:480`, `such_starten`)
-    einen Such-Prozess und endet erst in Schritt 8 mit 73, `lauf.sitzung_belegt` (`ablauf.rs:1114`, Sitzungsordner in
-    `beschreibung_bauen`; `gespraech::anlegen` in `rust/crates/lauf/src/gespraech.rs:320`). Empfehlung: Bei einem neuen Start prüft
-    Schritt 5d, vor jedem Kind, dass `gespraeche/<sitzung>` noch nicht besteht (wie 5d.5 beim Fortsetzen), mit demselben Code. Nicht
-    gebaut.
 46. **Schritt 4b: offene Grenzen (28.11.2026).** (a) `reasoning` ohne `--worker`: Beim Start des Menschen misst „Lauf starten“ nichts,
     die Anbieter-Datei bleibt ohne `reasoning`, und ein `--thinking` über `off` bleibt dort ohne Wirkung (Vertrag `modellwahl`, Abschnitt
-    8). Ob der Dienst dafür die Messung oder ein Merkmal mitgibt, ist eine Entscheidung des Betreibers. (b) Geschlossen am 29.11.2026 (Entscheid des
+    8). Ob der Dienst dafür die Messung oder ein Merkmal mitgibt, entscheidet das Projekt nach dem Pilot; bis dahin bleibt es so
+    (Entscheid des Orchestrators, 03.12.2026). alt: „Ob der Dienst dafür die Messung oder ein Merkmal mitgibt, ist eine Entscheidung des Betreibers.“ (b) Geschlossen am 29.11.2026 (Entscheid des
     Orchestrators): Antwortet ein lokaler Server auf `GET /models` ohne Schlüssel mit 401 oder 403, fragt Schritt 4b genau einmal neu, mit
     dem Schlüssel der Route aus derselben Datei, die Schritt 7a dem Modellweg gibt, mit derselben Regel und im selben Kopf (Vertrag
     `modellwahl`, Abschnitt 3, „Schlüssel der Route“). Ohne Eintrag, mit ungültiger Datei oder falschem Schlüssel endet ein Worker weiter
@@ -2475,7 +2490,7 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
 14. **Senken auf eine nicht niedrigere Klasse.** Der Vertrag 5 verlangt in `ordnermarke.gesenkt` eine Klasse, die nicht
     `null` und ungleich der alten ist. Dieser Vertrag lehnt darum `senken` auf dieselbe oder eine höhere Klasse mit
     `ordnermarke.aufruf` (64) ab und schreibt keine Zeile. Das ist eine Entscheidung des Baus dieses Vertrags, nicht
-    des Betreibers; sie ist leicht zu ändern, falls ein Anheben gewollt ist.
+    des Betreibers; sie ist leicht zu ändern, falls ein Anheben gewollt ist. **Bis nach dem Pilot so lassen (Entscheid des Orchestrators, 03.12.2026).**
 16. **Rückfall `128 + n` ohne Fall.** Für SIGILL, SIGFPE und SIGSEGV endet das Programm mit dem Code `128 + n`
     (`rust/crates/lauf/src/uebergabe.rs:376`, `pub fn enden`; der Ausgang `128 + s` steht auf `:383`); kein Fall prüft diesen Weg, zwei Mutanten dort (`-`, `*`) bleiben
     unentdeckt.
@@ -2484,11 +2499,9 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
     Ende durch Signal 15, keine Reste); einzeln nachgestellt ist es nicht (Abschnitt „Elternprozess des Starters“).
 
 18. **Mutanten-Fälle werden noch nicht ausgeführt (Entscheid des Betreibers, 23.11.2026, B10).** `rust/crates/lauf/tests/faelle.rs` (`AUSGELASSEN`) lässt alle 26 Fälle `*-mutant-*` aus, ebenso `aufruf-starter-*`, `aufruf-marker-ordner-fremd` und `aufruf-konfig-kaputt-eigentuemer-fremd`. Entscheid: Die Mutanten-Fälle werden ausgeführt; den Läufercode bringt ein späterer Code-Antrag. Bis dahin gilt der Satz „jeder muss die Prüfung rot machen“ als noch nicht geprüft. Für `aufruf-starter-*` gilt: nur in der Wegwerf-VM gemessen, im Prüfbau nicht.
-19. **Offene Zeilen der Dateitabelle (B15).** Befunde 2 bis 5 haben weder Fall noch Entscheidungssatz (Regel: „Vor M1 …“). Der Entscheid des Betreibers, 23.11.2026, nennt nur die Mutanten-Fälle; ob er Befunde 2 bis 5 deckt, ist nicht gesagt. Eine Entscheidung je Befund fehlt.
+19. **Offene Zeilen der Dateitabelle (B15): geschlossen (Entscheid des Orchestrators, 03.12.2026).** Je Befund steht ein Entscheidungssatz im Abschnitt „Befunde“: 2 der Läufer räumt die Zähldateien, 3 bleibt bis nach dem Pilot offen, 4 gebaut am 03.12.2026, 5 vor dem Pilot im Kern-Dienst. alt: „Befunde 2 bis 5 haben weder Fall noch Entscheidungssatz (Regel: „Vor M1 …“). Der Entscheid des Betreibers, 23.11.2026, nennt nur die Mutanten-Fälle; ob er Befunde 2 bis 5 deckt, ist nicht gesagt. Eine Entscheidung je Befund fehlt.“
 20. **Außentest-Entwürfe, nicht gebaut.** Sie brauchen neue `lage`-Schlüssel und Läufercode in `rust/crates/lauf/tests/faelle.rs`; ein Fall dafür liegt nicht in `faelle/`. Die Fälle sind aus dem Code hergeleitet, nicht gemessen. `<…>` steht für Platzhalter wie in den bestehenden Fällen, Pfade in der Form `/srv/beispiel/…`.
-    - E1b (zu `aufruf-einst-unlesbar`): Die Einstellungsdatei ist ein Ordner (neu `einstellungen_art: ordner`); erwartet wie `aufruf-einst-unlesbar`.
-    - E2 `aufruf-lokal-ohne-schluesseldatei`: lokale Route, Harness `pi`, neu `konfig_ohne_schluessel: ["lokal-beispiel"]`; erwartet Exit 69, `lauf.modellweg_fehlt`, Suche gestartet und beendet, Modellweg nicht gestartet.
-    - E3b `aufruf-cloud-ohne-schluesseldatei-gebunden`: Cloud-Route mit `kopf-einsetzen` und `schluessel: true`, Harness `copilot`, neu `konfig_ohne_schluessel: ["cloud-beispiel"]`; erwartet Exit 69, `lauf.modellweg_fehlt`, Suche gestartet und beendet, keine Zielliste, weder `ca.key` noch `ca.crt`.
+    - E1b, E2 und E3b sind seit dem 03.12.2026 gebaute Fälle (Entscheid des Orchestrators) mit den `lage`-Schlüsseln `einstellungen_art: ordner` und `konfig_ohne_schluessel` (Läufer in `rust/crates/lauf/tests/faelle.rs`): `aufruf-einst-ordner` (die Einstellungsdatei ist ein Ordner; erwartet wie `aufruf-einst-unlesbar`), `aufruf-lokal-ohne-schluesseldatei` (lokale Route, Harness `pi`, ohne Eintrag `lokal-beispiel` in `schluessel`; Exit 69, `lauf.modellweg_fehlt`, Suche gestartet und beendet, Modellweg nicht gestartet) und `aufruf-cloud-ohne-schluesseldatei-gebunden` (Cloud-Route mit gebundenem Ziel, Harness `copilot`, ohne Eintrag `cloud-beispiel`; dazu keine Zielliste, weder `ca.key` noch `ca.crt`). alt: drei Entwürfe E1b, E2 und E3b in dieser Liste.
     - E3 `aufruf-einschluss-verteilung-unbekannt`: wie `aufruf-gueltig-copilot`, neu `verteilung: unbekannt`; erwartet Exit 69, `lauf.einschluss_fehlt`, Suche nicht gestartet. Variante mit neu `geerbter_deskriptor: 7` und gleicher Erwartung (als Rust-Test `an_inherited_descriptor_ends_the_start_at_step_6` schon belegt).
     - E5 `aufruf-marke-sperre-frist`: neu `sperre_gehalten_s: 6` (ein fremder Prozess hält `flock` auf `ordnermarken.lock` länger als 5 s); erwartet Exit 78, `lauf.ordner_marke_kaputt`, Suche nicht gestartet, Marken unverändert. Der Fall dauert über 5 s.
     - E6 `aufruf-marke-liste-voll`: 4096 Marken (`/srv/beispiel/m-0000` bis `m-4095`, je eigene Kennung), Start im unverwandten Ordner; erwartet Exit 78, `lauf.ordner_marke_kaputt`, Marken unverändert. Gegenstück `aufruf-marke-liste-voll-bestehender-ordner`: Start in `/srv/beispiel/m-0001`; erwartet gültiger Start, Liste unverändert (`marke.rs:217-231`). Als Datei wäre ein Fall mit 4096 Einträgen über 1 MB groß; darum ein Schlüssel, der die Liste im Läufer erzeugt.
@@ -2496,7 +2509,7 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
     - E8 `aufruf-macos-einschluss-fehlt`: gültiger lokaler Start, neu `plattform: macos`; erwartet Exit 69, `lauf.einschluss_fehlt`, Suche nicht gestartet, Marke des Ordners danach geschrieben. Braucht einen Läufer unter macOS.
 21. **Kommentare im Code, nicht Verhalten.** `rust/crates/lauf/src/fehler.rs:9` („Step 1: not exactly one argument“, seit `--meldung` unvollständig), `:45` („Step 6 and 8“; der Fehler kommt auch aus Schritt 7a und unter einem fremden System aus `halten`), `:72` („Step 8: the `exec` failed“; auch Quelle 1 in `beschreibung_bauen`), `ablauf.rs:793-795` („becomes the starter and then the harness“, seit 21.11. veraltet). Dieser Schritt ändert keinen Code.
 22. **Gleiche Grenze in Vertrag `dienst`.** `rust/spec/dienst/VERTRAG.md:832` (Punkt 6a) nennt wie dieser Vertrag nur SIGKILL (Review B2 vom 23.11.). Der Text gehört zum Vertrag `dienst`; dieser Vertrag ändert ihn nicht.
-23. **Vorhandene Zähldatei (B11, Rest).** Ein Lauf mit gleicher Kennung überschreibt die alte Zähldatei still (Befund 2 der Dateitabelle); niemand räumt sie. Ob eine vorhandene Zähldatei den Start scheitern lassen soll, ist nicht entschieden und bleibt offen.
+23. **Vorhandene Zähldatei (B11, Rest).** Ein Lauf mit gleicher Kennung überschreibt die alte Zähldatei still (Befund 2 der Dateitabelle); niemand räumt sie. Ob eine vorhandene Zähldatei den Start scheitern lassen soll, ist nicht entschieden. **Bis nach dem Pilot so lassen (Entscheid des Orchestrators, 03.12.2026).** Die Zähldatei gibt es nur im Probelauf.
 24. **Anker unter bubblewrap 0.11.1 (Ubuntu 26.04).** Der Anker (`ANKER_SKRIPT`, `rust/crates/einschluss/src/profil.rs`) wartet, bis PID 1 im Einschluss in `do_wait` schläft, weil `bwrap` 0.12.0 das Todessignal von PID 1 kurz davor setzt. Auf Ubuntu 26.04 ist `bwrap` 0.11.1 geliefert. Dort sind die Prüfung der Lebensleine und ihre Fälle gemessen (25.11.2026), der Fall des Aufbaufensters (Starter stirbt vor dem Todessignal von PID 1) nur auf dem Linux-Baurechner mit 0.12.0. Ob 0.11.1 das Todessignal ebenfalls vor `do_wait` setzt, wird vor Schritt II auf Ubuntu 26.04 gemessen (Projektentscheid, 25.11.2026). **Gemessen am 26.11.2026, Ergebnis ja.** Gemessen wurde auf Ubuntu 26.04.1 mit dem Paket `bubblewrap 0.11.1-1ubuntu0.3`, unter `strace -f`, mit `--unshare-pid --die-with-parent`, einmal mit einem schlichten Programm und einmal mit dem echten Anker. In 6 von 6 Läufen setzt PID 1 `prctl(PR_SET_PDEATHSIG, SIGKILL)` nach dem `clone` des Programms. Das geschieht 9 bis 26 µs vor dem ersten `wait4(-1, …)`. 0.12.0 zeigt auf dem Linux-Baurechner dieselbe Reihenfolge, ebenfalls 6 von 6. Die Fälle `aufbaufenster_*` (zwei) und `elternbindung_*` bestehen mit dem echten `bwrap` 0.11.1, je ein Lauf ohne Last. Offen bleibt zweierlei. Ob der Wartefall unter Last auf 0.11.1 ähnlich oft auftritt wie auf 0.12.0 (10 von 480), ist nicht gemessen. Ein Test mit einem Starter, der genau zwischen den beiden Aufrufen stirbt, fehlt.
 
 26. **Effort im echten Start (Nachtrag 26.11.2026).** Die Optionen `--effort`, `--reasoning-effort` und `--thinking` sind nur aus
@@ -2522,40 +2535,50 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
     Endpunkt, MCP-Server); hergeleitet, nicht gemessen: Sein Inhalt wird zu Anweisungen an das Modell in der späteren Sitzung desselben
     Arbeitsordners. Ob der Gesprächsort von claude enger werden soll (etwa nur `<projekt-name>/<U>.jsonl` und `<projekt-name>/<U>/`),
     entscheidet das Projekt. Empfehlung: so lassen, denn ein fortgesetztes Gespräch soll sein Gedächtnis behalten, und der Ordner wirkt
-    nur auf das Modell, nicht auf den Harness.
+    nur auf das Modell, nicht auf den Harness. **Bis nach dem Pilot so lassen (Entscheid des Orchestrators, 03.12.2026).** claude gehört nicht zum Pilot (Entscheid vom 27.11.2026).
 37. **Pfade von copilot mit Anmeldung (27.11.2026).** Ohne Konto endet copilot 1.0.116 vor dem ersten Zug. Die Liste der Pfade, die
     copilot beim Start liest, ist darum nur bis dahin gemessen (Abschnitt „Gespräch und Einstellungen im Zustandsordner“). Für den Weg
     der Bindung ist die Liste nicht tragend: Außer `session-state` gelangt nichts in die nächste Sitzung. Empfehlung: Der erste Start
     mit dem Erststart-Profil misst die Dateiliste unter `.copilot` vor und nach einem Zug.
 
 27. **Name in der Startdatei.** `lauf` braucht den Namen nicht. Er steht in der Datei, damit Dienst und Liste der Sitzungen (L5) eine
-    Quelle haben. Empfehlung: so lassen; der Dienst führt den Namen beim Umbenennen (L3) selbst weiter.
+    Quelle haben. Empfehlung: so lassen; der Dienst führt den Namen beim Umbenennen (L3) selbst weiter. **Bis nach dem Pilot so lassen (Entscheid des Orchestrators, 03.12.2026).**
 
 38. **Fortsetzen von opencode (27.11.2026).** opencode 1.19.5 nimmt keine Kennung von außen; `--continue` legt still neu an. Gemessen
     ist ein Umweg: `opencode import` legt eine Sitzung mit einer gewählten Kennung an (`ses_` und 26 Zeichen), und `--session` setzt
     sie fort. Ein Fortsetzen damit müsste „Lauf starten“ vor dem Start eine Sitzung importieren, etwa in einem kleinen Einschluss wie
     beim Vorentpacken der Copilot CLI. Bis zu einem Entscheid endet das Fortsetzen mit `lauf.fortsetzung_unmoeglich`. Das Gespräch
-    bleibt in `gespraeche/<sitzung>/zustand`.
+    bleibt in `gespraeche/<sitzung>/zustand`. **Bis nach dem Pilot so lassen (Entscheid des Orchestrators, 03.12.2026).**
 39. **Zweite Routenart für opencode (27.11.2026).** Gemessen geht opencode über `HTTPS_PROXY` und `NODE_EXTRA_CA_CERTS` an ein Cloud-Ziel;
-    der Schlüssel bleibt draußen. Es versucht dabei auch `CONNECT registry.npmjs.org:443`. Gebaut ist nur die lokale Route; eine zweite
-    Routenart entscheidet der Betreiber.
+    der Schlüssel bleibt draußen. Es versucht dabei auch `CONNECT registry.npmjs.org:443`. Gebaut ist nur die lokale Route. **Bis nach dem Pilot so lassen (Entscheid des Orchestrators, 03.12.2026).**
+    Im Pilot hat opencode nur die lokale Route. alt: „eine zweite Routenart entscheidet der Betreiber.“
 40. **Suche für opencode (27.11.2026).** Die Konfigurationsdatei nennt keinen MCP-Server; die Suche der Sitzung (Vertrag 4) erreicht
     opencode darum nicht, wie bei `pi`.
-41. **Rückfall `none` bei einer Grenze ohne `none` (28.11.2026, Lesart zu bestätigen).** Der Entscheid des Orchestrators vom 28.11.2026
+41. **Rückfall `none` bei einer Grenze ohne `none` (28.11.2026; Lesart bestätigt, Entscheid des Orchestrators, 03.12.2026).** Der Entscheid des Orchestrators vom 28.11.2026
     prüft auch den eingesetzten Effort. Umgesetzt ist: Der Rückfall `none` von `copilot` ist gültig, solange kein Effort wählbar ist,
     und sonst nur, wenn die Grenze `none` erlaubt (Abschnitt „Effort immer ausdrücklich“). Die wörtliche Lesart (der Rückfall auch ohne
-    Block mit `start.effort_grenze`) hätte jeden Start von `copilot` ohne Block `effort` beendet, auch in Fassung 1. Die Wahl zwischen
-    beiden Lesarten steht beim Betreiber.
-43. **Zeile `lauf.harness` ohne geschlossene Form im Prüfer (28.11.2026).** `kette pruefe` prüft die Zeile bisher nur als Kettenglied
-    der Fassung 2. Die geschlossene Form (Vertrag 5, Abschnitt 6.9) prüfen der Schreiber in `lauf` und die Fälle. Der Bau im Crate
-    `formate` und ein Wort für `lauf.protokoll` in der Worttabelle der Ansicht (`rust/crates/ansicht/src/woerter.rs`) liegen
-    außerhalb dieses Schritts.
+    Block mit `start.effort_grenze`) hätte jeden Start von `copilot` ohne Block `effort` beendet, auch in Fassung 1. Es gilt die
+    gebaute Lesart: Der Rückfall `none` ist gültig, solange kein Effort wählbar ist (Entscheid des Orchestrators, 03.12.2026). alt: „Die Wahl zwischen beiden Lesarten
+    steht beim Betreiber.“
+43. **Zeile `lauf.harness` im Prüfer: geschlossen (Entscheid des Orchestrators, 03.12.2026).** `kette pruefe` und
+    `kette pruefe-quelle` prüfen die geschlossene Form (Vertrag 5, Abschnitt 6.9); eine abweichende Zeile ist `form_falsch`, und
+    `anhaengen_zeile` lehnt sie ab. Die Worttabelle der Ansicht (`rust/crates/ansicht/src/woerter.rs`) nennt `lauf.protokoll`
+    „Protokollzeile nicht schreibbar“. Alt (28.11.2026): `kette pruefe` prüfte die Zeile nur als Kettenglied der Fassung 2; Bau im
+    Crate `formate` und Wort lagen außerhalb dieses Schritts.
 45. **copilot im echten Einschluss (27.11.2026).** Ohne Konto erreicht copilot keinen Zug (OPEN 37). Der Weg des Agenten ist für
     copilot darum nicht mit einem Zug des echten Harness gemessen, sondern hergeleitet: Einschluss, Profil und Bindung des Sockets sind
     für alle Harnesses gleich, und copilot hat ein eigenes Shell-Werkzeug. Empfehlung: Der erste Start mit dem Erststart-Profil
     misst eine Anforderung über die Shell von copilot.
 
 ### Erledigt
+
+47. **Zweiter Such-Prozess bei wiederholter Sitzung: geschlossen (03.12.2026; gefunden 01.12.2026, Fund 14 der Prüfrunde vom 01.12.2026).** Die Zusage „kein zweiter
+    Such-Prozess für dieselbe Sitzung“ (Abschnitt „Lebensdauer des Such-Prozesses“, Punkt 5) hält ein Lauf in sich. Ein zweiter Lauf
+    mit derselben `sitzung` nach dem Ende des ersten startet aber in Schritt 7 (`rust/crates/lauf/src/ablauf.rs:480`, `such_starten`)
+    einen Such-Prozess und endet erst in Schritt 8 mit 73, `lauf.sitzung_belegt` (`ablauf.rs:1114`, Sitzungsordner in
+    `beschreibung_bauen`; `gespraech::anlegen` in `rust/crates/lauf/src/gespraech.rs:320`). Empfehlung: Bei einem neuen Start prüft
+    Schritt 5d, vor jedem Kind, dass `gespraeche/<sitzung>` noch nicht besteht (wie 5d.5 beim Fortsetzen), mit demselben Code. Gebaut
+    am 03.12.2026 als Schritt 5d.6 (Abschnitt „Fassung 2: `fortsetzung_von` und Fortsetzen“, Schritte); Fall `aufruf-f2-neu-belegt`.
 
 44. **`laeuft` beim Dienst: geschlossen (28.11.2026).** Die Seite des Dienstes (Stufe 1, Vertrag `dienst`, Nachtrag zu Abschnitt 18)
     nimmt `laeuft` als erste Zeile an und liest danach Anforderungen; jede gültige Anforderung beantwortet sie mit

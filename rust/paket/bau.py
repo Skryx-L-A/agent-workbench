@@ -1355,8 +1355,15 @@ EBENE_SUCHE = "EbeneSuche"
 EBENE_SUCHPFAD = f"[CommonAppDataFolder]{INSTALLORDNER}"
 UPGRADE_EIGENSCHAFT = "WIX_UPGRADE_DETECTED"
 EBENE_BEDINGUNG = f"Installed OR {UPGRADE_EIGENSCHAFT} OR NOT {EBENE_EIGENSCHAFT}"
-EBENE_MELDUNG = (f"Der Ordner %ProgramData%\\{INSTALLORDNER} besteht schon. Ein Administrator prueft und entfernt ihn; "
-                 "dann neu installieren.")
+# The sentence names the data of an earlier installation and the switch PURGE=1 (decision of the orchestrator, 03.12.2026, point 3).
+# PURGE=1 works only while the product is installed: after msiexec /x without PURGE the product is gone and a second msiexec /x finds
+# nothing, so the sentence names PURGE=1 for the uninstall and the removal by hand after it (decision of the orchestrator, 03.12.2026).
+# alt: "Der Ordner %ProgramData%\agent-workbench besteht schon und enthaelt Daten einer frueheren Installation. Ein Administrator
+# entfernt sie mit msiexec /x <Paket> PURGE=1 oder prueft und entfernt den Ordner selbst; dann neu installieren." Older alt: "Der Ordner
+# %ProgramData%\agent-workbench besteht schon. Ein Administrator prueft und entfernt ihn; dann neu installieren."
+EBENE_MELDUNG = (f"Der Ordner %ProgramData%\\{INSTALLORDNER} besteht schon und enthaelt Daten einer frueheren Installation. Wer beim "
+                 "Deinstallieren PURGE=1 setzt (msiexec /x <Paket> PURGE=1), entfernt sie mit; nach einer Deinstallation ohne PURGE "
+                 "prueft und entfernt ein Administrator den Ordner selbst und installiert dann neu.")
 # The merge module as the MSI shows it (measured from the tables of Microsoft_VC143_CRT_x64.msm 14.44.35211): ModuleSignature
 # `Microsoft_VC143_CRT_X64.<GUID>` with the version 14.44, ten amd64 files of the file version 14.44.35211.0 (and ten arm64 files that the
 # module installs only on ARM64, condition of the module).
@@ -1453,6 +1460,33 @@ EINRICHTEN_AKTIONEN = (
     (EINRICHTEN_AKTION, EINRICHTEN_ARGUMENT, EINRICHTEN_BEDINGUNG, "deferred", "check", EINRICHTEN_TYP))
 EINRICHTEN_NACH = "InstallServices"
 EINRICHTEN_VOR = "StartServices"
+# OPEN 42 (b), decision of the orchestrator, 03.12.2026: the removal (msiexec /x, REMOVE~="ALL") runs wb-plattform.exe as SYSTEM, one
+# of two rows, never on the removal of an upgrade (UPGRADINGPRODUCTCODE is set there): --entfernen takes lauf\, admin\ and the mark, the
+# data of the holder stay; with the public property PURGE=1 (the switch of an administrator) --entfernen --alles takes also halter.json,
+# the data of the holder, halter\ and the level, but only in an own level. Both stand after StopServices, so that wb-halter is stopped and
+# its files are closed, and before DeleteServices, so that the account NT SERVICE\wb-halter still resolves to its SID (without it the
+# folder halter\ cannot be proven own); RemoveFiles comes later, so the program is still there. Both ignore their exit code (0x40): a
+# removal that cannot take the data must not stop the removal of the product; the event of wb-plattform records the code. Nothing of it
+# runs back in a rollback (deleted data stay deleted). alt: no action of the removal.
+ENTFERNEN_TYP = "3154"
+ENTFERNEN_AKTION = "WbEntfernen"
+ENTFERNEN_ARGUMENT = "--entfernen"
+PURGE_EIGENSCHAFT = "PURGE"
+ENTFERNEN_BEDINGUNG = f"REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE AND {PURGE_EIGENSCHAFT}<>\"1\""
+ENTFERNEN_ALLES_AKTION = "WbEntfernenAlles"
+ENTFERNEN_ALLES_ARGUMENT = "--entfernen --alles"
+ENTFERNEN_ALLES_BEDINGUNG = f"REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE AND {PURGE_EIGENSCHAFT}=\"1\""
+# PURGE is a secure public property (decision of the orchestrator, 03.12.2026, point 4): WiX 5 writes every <Property Secure="yes"> into
+# the property SecureCustomProperties, so that the value of the command line reaches the server side of an elevated installation. The
+# element has no Value (no default) and no search. Source of the form: WiX schema, element Property, attribute Secure
+# (docs.firegiant.com/wix/schema/wxs/property). alt: PURGE not secure.
+PURGE_SICHER = f"<Property Id=\"{PURGE_EIGENSCHAFT}\" Secure=\"yes\" />"
+# (action, argument, condition, Execute, Return, type) in the order of the sequence, between ENTFERNEN_NACH and ENTFERNEN_VOR
+ENTFERNEN_AKTIONEN = (
+    (ENTFERNEN_AKTION, ENTFERNEN_ARGUMENT, ENTFERNEN_BEDINGUNG, "deferred", "ignore", ENTFERNEN_TYP),
+    (ENTFERNEN_ALLES_AKTION, ENTFERNEN_ALLES_ARGUMENT, ENTFERNEN_ALLES_BEDINGUNG, "deferred", "ignore", ENTFERNEN_TYP))
+ENTFERNEN_NACH = "StopServices"
+ENTFERNEN_VOR = "DeleteServices"
 BINARY_ERLAUBT = ()
 
 
@@ -1564,16 +1598,18 @@ def wxs_text(version, dateien, localdumps):
         f"      <DirectorySearch Id=\"{EBENE_SUCHE}\" Path={quoteattr(EBENE_SUCHPFAD)} Depth=\"0\" AssignToProperty=\"yes\" />",
         "    </Property>",
         f"    <Launch Condition={quoteattr(EBENE_BEDINGUNG)} Message={quoteattr(EBENE_MELDUNG)} />",
+        f"    {PURGE_SICHER}",
     ]
     if any(ziel == EINRICHTEN_ZIEL for ziel, _ in dateien):
         kopf += [f"    <CustomAction Id=\"{aktion}\" FileRef=\"{msi_id('datei', EINRICHTEN_ZIEL)}\" ExeCommand={quoteattr(argument)}"
                  f" Execute=\"{ausfuehrung}\" Impersonate=\"no\" Return=\"{rueckgabe}\" />"
-                 for aktion, argument, _, ausfuehrung, rueckgabe, _ in EINRICHTEN_AKTIONEN]
+                 for aktion, argument, _, ausfuehrung, rueckgabe, _ in EINRICHTEN_AKTIONEN + ENTFERNEN_AKTIONEN]
         kopf.append("    <InstallExecuteSequence>")
-        vorher = EINRICHTEN_NACH
-        for aktion, _, bedingung, *_ in EINRICHTEN_AKTIONEN:
-            kopf.append(f"      <Custom Action=\"{aktion}\" After=\"{vorher}\" Condition={quoteattr(bedingung)} />")
-            vorher = aktion
+        for nach, aktionen in ((EINRICHTEN_NACH, EINRICHTEN_AKTIONEN), (ENTFERNEN_NACH, ENTFERNEN_AKTIONEN)):
+            vorher = nach
+            for aktion, _, bedingung, *_ in aktionen:
+                kopf.append(f"      <Custom Action=\"{aktion}\" After=\"{vorher}\" Condition={quoteattr(bedingung)} />")
+                vorher = aktion
         kopf.append("    </InstallExecuteSequence>")
     kopf += [
         "    <Media Id=\"1\" Cabinet=\"programme.cab\" EmbedCab=\"yes\" />",
@@ -1892,8 +1928,9 @@ def dienste_pruefen(tab, ziele, gefunden, endung):
     for t in ("MsiServiceConfig", "MsiServiceConfigFailureActions"):
         for s in tab.get(t, []):
             probleme.append(("msi_dienst", f"{t}: {s.get('Name')}"))
-    # custom actions: the type-51 rows of the merge module and exactly the four rows of EINRICHTEN_AKTIONEN on the file
-    # bin/wb-plattform.exe, each with its type (alt: the two deferred rows of --einrichten; part B4 adds rollback and commit of --erst)
+    # custom actions: the type-51 rows of the merge module and exactly the four rows of EINRICHTEN_AKTIONEN and the two rows of
+    # ENTFERNEN_AKTIONEN on the file bin/wb-plattform.exe, each with its type (alt: the two deferred rows of --einrichten; part B4 adds
+    # rollback and commit of --erst; OPEN 42 (b) adds the two rows of the removal)
     einrichten = EINRICHTEN_ZIEL in {z.lower() for z in ziele}
     eigene = []
     for c in tab.get("CustomAction", []):
@@ -1901,7 +1938,7 @@ def dienste_pruefen(tab, ziele, gefunden, endung):
             continue
         eigene.append((c.get("Action"), c.get("Type"), c.get("Source"), c.get("Target")))
     soll = sorted((aktion, typ, zeile_von(EINRICHTEN_ZIEL, "File"), argument)
-                  for aktion, argument, _, _, _, typ in EINRICHTEN_AKTIONEN) if einrichten else []
+                  for aktion, argument, _, _, _, typ in EINRICHTEN_AKTIONEN + ENTFERNEN_AKTIONEN) if einrichten else []
     if sorted(eigene) != soll:
         probleme.append(("msi_custom_action", f"CustomAction {eigene} statt {soll}"))
     folge = {}
@@ -1909,20 +1946,23 @@ def dienste_pruefen(tab, ziele, gefunden, endung):
         folge.setdefault(s.get("Action"), []).append(s)
     if einrichten:
         # InstallServices < rollback of --erst < --einrichten --erst < commit of --erst < --einrichten < StartServices, each once
-        # with its condition (alt: without the rollback and the commit row)
-        kette = [folge.get(EINRICHTEN_NACH, [])] + [folge.get(a, []) for a, *_ in EINRICHTEN_AKTIONEN] + [folge.get(EINRICHTEN_VOR, [])]
-        bedingungen = [None] + [b for _, _, b, *_ in EINRICHTEN_AKTIONEN] + [None]
-        try:
-            gut = (all(len(z) == 1 for z in kette)
-                   and all(b is None or z[0].get("Condition") == b for z, b in zip(kette, bedingungen))
-                   and all(int(a[0]["Sequence"]) < int(b[0]["Sequence"]) for a, b in zip(kette, kette[1:])))
-        except (KeyError, ValueError):
-            gut = False
-        if not gut:
-            probleme.append(("msi_custom_action", f"InstallExecuteSequence {EINRICHTEN_NACH} .. {EINRICHTEN_VOR}: "
-                                                  f"{[[(s.get('Action'), s.get('Condition'), s.get('Sequence')) for s in z] for z in kette]}"))
+        # with its condition (alt: without the rollback and the commit row); StopServices < --entfernen < --entfernen --alles <
+        # DeleteServices, each once with its condition (OPEN 42 (b))
+        for nach, aktionen, vor in ((EINRICHTEN_NACH, EINRICHTEN_AKTIONEN, EINRICHTEN_VOR),
+                                    (ENTFERNEN_NACH, ENTFERNEN_AKTIONEN, ENTFERNEN_VOR)):
+            kette = [folge.get(nach, [])] + [folge.get(a, []) for a, *_ in aktionen] + [folge.get(vor, [])]
+            bedingungen = [None] + [b for _, _, b, *_ in aktionen] + [None]
+            try:
+                gut = (all(len(z) == 1 for z in kette)
+                       and all(b is None or z[0].get("Condition") == b for z, b in zip(kette, bedingungen))
+                       and all(int(a[0]["Sequence"]) < int(b[0]["Sequence"]) for a, b in zip(kette, kette[1:])))
+            except (KeyError, ValueError):
+                gut = False
+            if not gut:
+                probleme.append(("msi_custom_action", f"InstallExecuteSequence {nach} .. {vor}: "
+                                                      f"{[[(s.get('Action'), s.get('Condition'), s.get('Sequence')) for s in z] for z in kette]}"))
     else:
-        for aktion in [a for a, *_ in EINRICHTEN_AKTIONEN if a in folge]:
+        for aktion in [a for a, *_ in EINRICHTEN_AKTIONEN + ENTFERNEN_AKTIONEN if a in folge]:
             probleme.append(("msi_custom_action", f"InstallExecuteSequence {aktion} ohne {EINRICHTEN_ZIEL}"))
     return probleme
 
@@ -2064,6 +2104,9 @@ def msi_tabellen_pruefen(text, ziele, version, mergemodul_fassung, localdumps):
         probleme.append(("msi_version", f"ProductVersion {eig.get('ProductVersion')} statt {version}"))
     if eig.get("UpgradeCode") != msi_guid("upgrade", "windows-x64"):
         probleme.append(("msi_version", f"UpgradeCode {eig.get('UpgradeCode')}"))
+    # the switch of the removal reaches the server side only as a secure property (a list separated by semicolons)
+    if PURGE_EIGENSCHAFT not in (eig.get("SecureCustomProperties") or "").split(";"):
+        probleme.append(("msi_purge_sicher", f"SecureCustomProperties {eig.get('SecureCustomProperties')}"))
     return probleme
 
 

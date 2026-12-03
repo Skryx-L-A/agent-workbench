@@ -11,7 +11,8 @@
 //! could not be set (`dllsuche`); 64 an unknown call ([`crate::AUFRUF`]); 69 not under Windows, or the service without the
 //! service control manager ([`crate::sys::NICHT_WINDOWS`]); 70 a call of the system failed or a value read back differs
 //! ([`SYSTEMAUFRUF`]); 71 a service is missing, or a place is redirected or not as the contract says ([`ORT`]); 73 the level or
-//! a folder exists already under `--erst` ([`BESTEHT`]); 77 the process is not `SYSTEM` ([`NICHT_SYSTEM`]); 78 the load check of
+//! a folder exists already under `--erst` ([`BESTEHT`]); 74 `--entfernen` could not take the entries of the filter engine
+//! ([`FILTER`]); 77 the process is not `SYSTEM` ([`NICHT_SYSTEM`]); 78 the load check of
 //! the C runtime is red ([`crate::sys::LAUFZEIT_FREMD`], the same check and code as at the start of the service); 1 the service
 //! ended with an error of the frame.
 
@@ -30,6 +31,11 @@ pub const SYSTEMAUFRUF: u8 = 70;
 pub const ORT: u8 = 71;
 /// The level or one of its folders exists already under `--erst` (`EX_CANTCREAT`).
 pub const BESTEHT: u8 = 73;
+/// `--entfernen` could not take the entries of the platform service from the filter engine: a call of the engine failed, its
+/// list could not be read, or an entry is still there when read back (`EX_IOERR`). The folders go regardless; a step of the
+/// folders that fails takes precedence (decision of the orchestrator, 03.12.2026: the entries are configuration of the system,
+/// not data of a user).
+pub const FILTER: u8 = 74;
 /// The process does not run as `SYSTEM` (`EX_NOPERM`).
 pub const NICHT_SYSTEM: u8 = 77;
 
@@ -167,6 +173,112 @@ pub fn halter_json_pfad(programmdaten: &Path) -> PathBuf {
     Teil::Halter.pfad(programmdaten).join("halter.json")
 }
 
+/// The folders of the data of the holder below `halter\` that the holder makes itself with `winsys::eigen_anlegen` (holder
+/// contract, table of the folders): the store, the chain and the list of models. `--entfernen --alles` takes all three.
+pub const HALTER_DATEN: [&str; 3] = ["geheim", "protokoll", "modellwahl"];
+/// The folders of the data of the holder that the holder makes at its start (step 3), and that the rollback of an open run of
+/// `--erst` takes (holder contract, W8; decision of the orchestrator, 03.12.2026). `modellwahl\` comes only with the first write
+/// and stays (then `halter\` and the level stay as well).
+pub const HALTER_DATEN_ROLLBACK: [&str; 2] = ["geheim", "protokoll"];
+
+/// The access list of a folder of the data of the holder as `winsys::eigen_anlegen` writes it: owner the SID `halter` of the
+/// service, protected, one entry with full access for that SID, inherited by folders and files.
+#[must_use]
+pub fn halter_daten_sddl(halter: &str) -> String {
+    format!("O:{halter}D:P(A;OICI;FA;;;{halter})")
+}
+
+/// Whether the owner of the access list `sddl` (as the system writes it) is the SID `sid`. Every text that cannot be read, and a
+/// list without an owner, is another owner.
+#[must_use]
+pub fn besitzer_ist(sddl: &str, sid: &str) -> bool {
+    sddl_lesen(sddl)
+        .and_then(|b| b.besitzer)
+        .is_some_and(|o| o.eq_ignore_ascii_case(sid))
+}
+
+/// The most entries below the root of a tree that [`System::baum_entfernen`] takes; a larger tree ends with
+/// [`Fehler::Os`] [`ZU_VIELE`] before anything goes, since every entry stays open until the deletion.
+pub const BAUM_HOECHSTENS: usize = 4096;
+/// The deepest level below the root of a tree that [`System::baum_entfernen`] reads; a deeper folder ends with [`Fehler::Os`]
+/// [`ZU_VIELE`] before anything goes.
+pub const BAUM_TIEFE: usize = 16;
+/// `ERROR_TOO_MANY_OPEN_FILES`: the number of a tree larger than [`BAUM_HOECHSTENS`] or deeper than [`BAUM_TIEFE`].
+pub const ZU_VIELE: i32 = 4;
+
+/// `FILE_ATTRIBUTE_DIRECTORY`.
+pub const ATTR_ORDNER: u32 = 0x10;
+/// `FILE_ATTRIBUTE_REPARSE_POINT`.
+pub const ATTR_UMLENKUNG: u32 = 0x400;
+
+/// Whether the delete of a tree descends into an entry of the attributes `attribute` (read at its open handle): only a folder
+/// that is no reparse point. A file and every reparse point, also a junction or a link to a folder, go as themselves; their
+/// target is never opened.
+#[must_use]
+pub fn absteigen(attribute: u32) -> bool {
+    attribute & ATTR_ORDNER != 0 && attribute & ATTR_UMLENKUNG == 0
+}
+
+/// Whether `name` (UTF-16, from a listing of a folder) can be opened as one entry relative to its folder: not empty, not `.` or
+/// `..`, and without `\`, `/`, `:` or NUL, so that it never names another folder, a stream or a parent.
+#[must_use]
+pub fn name_gut(name: &[u16]) -> bool {
+    let punkt = u16::from(b'.');
+    !name.is_empty()
+        && name != [punkt]
+        && name != [punkt, punkt]
+        && !name
+            .iter()
+            .any(|&u| u == 0 || b"\\/:".iter().any(|&b| u == u16::from(b)))
+}
+
+/// The offset of `FileAttributes` in a record `FILE_FULL_DIR_INFO`.
+const ATTRIBUTE_AB: usize = 56;
+/// The offset of `FileNameLength` (in bytes).
+const NAMENSLAENGE_AB: usize = 60;
+/// The offset of `FileName` (UTF-16 without NUL).
+const NAME_AB: usize = 68;
+
+fn u32_bei(puffer: &[u8], ab: usize) -> Option<u32> {
+    let bytes = puffer.get(ab..ab.checked_add(4)?)?;
+    Some(u32::from_le_bytes(bytes.try_into().ok()?))
+}
+
+/// The names and attributes of one buffer of `GetFileInformationByHandleEx` with `FileFullDirectoryInfo`: a chain of records
+/// `FILE_FULL_DIR_INFO`, each with `NextEntryOffset` (0 for the last), `FileAttributes`, `FileNameLength` and the name in UTF-16
+/// behind. `.` and `..` are left out. A record that leaves the buffer, an offset that does not move past the fixed part, and a
+/// name of an odd length make the whole buffer invalid (`None`), and the delete stops before anything goes (fail closed). The
+/// pattern of `winsys` (part D), here with the name in UTF-16, so that no name is refused for its spelling.
+#[must_use]
+pub fn verzeichnis_lesen(puffer: &[u8]) -> Option<Vec<(Vec<u16>, u32)>> {
+    let mut namen = Vec::new();
+    let mut ab = 0_usize;
+    let punkt = u16::from(b'.');
+    loop {
+        let weiter = usize::try_from(u32_bei(puffer, ab)?).ok()?;
+        let attribute = u32_bei(puffer, ab.checked_add(ATTRIBUTE_AB)?)?;
+        let laenge = usize::try_from(u32_bei(puffer, ab.checked_add(NAMENSLAENGE_AB)?)?).ok()?;
+        let von = ab.checked_add(NAME_AB)?;
+        let roh = puffer.get(von..von.checked_add(laenge)?)?;
+        let (paare, rest) = roh.as_chunks::<2>();
+        if !rest.is_empty() {
+            return None;
+        }
+        let name: Vec<u16> = paare.iter().map(|c| u16::from_le_bytes(*c)).collect();
+        if name != [punkt] && name != [punkt, punkt] {
+            namen.push((name, attribute));
+        }
+        if weiter == 0 {
+            return Some(namen);
+        }
+        // a record is at least as long as its fixed part: an offset that points into it would read the same bytes again
+        if weiter < NAME_AB {
+            return None;
+        }
+        ab = ab.checked_add(weiter)?;
+    }
+}
+
 // ---- the call -----------------------------------------------------------------------------------------------------------
 
 /// A mode of the setup.
@@ -177,24 +289,44 @@ pub enum Modus {
         /// `--erst`: make the level and its folders (none may exist).
         erst: bool,
     },
-    /// `--entfernen`, with `--rollback` as the rollback of `--einrichten --erst`.
+    /// `--entfernen`, with `--rollback` as the rollback of `--einrichten --erst`, or with `--alles` as the removal of all data
+    /// (the switch `PURGE=1` of the MSI). alt: `Entfernen { rollback: bool }` without `--alles`.
     Entfernen {
-        /// `--rollback`: takes only what a run of `--erst` made that has not gone through (its mark stands); see [`ausfuehren`].
-        /// alt: "the same effect; the mode stands in the event".
-        rollback: bool,
+        /// What goes; see [`Entfernung`] and [`ausfuehren`].
+        art: Entfernung,
     },
+}
+
+/// The three forms of `--entfernen`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Entfernung {
+    /// `--entfernen`, the removal by `msiexec /x`: the entries of the filter engine, `lauf\`, `admin\` and the mark go; the data of
+    /// the holder stay. alt: without the entries of the filter engine.
+    Einfach,
+    /// `--entfernen --rollback`: takes only what a run of `--erst` made that has not gone through (its mark stands).
+    Rollback,
+    /// `--entfernen --alles`, the removal by `msiexec /x` with `PURGE=1`: as [`Entfernung::Einfach`], and in an own level also
+    /// `halter.json`, the data of the holder, `halter\` and the level.
+    Alles,
 }
 
 impl Modus {
     /// The number of the mode in the data of the event: 1 `--einrichten`, 2 `--einrichten --erst`, 3 `--entfernen`,
-    /// 4 `--entfernen --rollback`.
+    /// 4 `--entfernen --rollback`, 5 `--entfernen --alles`.
     #[must_use]
     pub fn nummer(self) -> u32 {
         match self {
             Modus::Einrichten { erst: false } => 1,
             Modus::Einrichten { erst: true } => 2,
-            Modus::Entfernen { rollback: false } => 3,
-            Modus::Entfernen { rollback: true } => 4,
+            Modus::Entfernen {
+                art: Entfernung::Einfach,
+            } => 3,
+            Modus::Entfernen {
+                art: Entfernung::Rollback,
+            } => 4,
+            Modus::Entfernen {
+                art: Entfernung::Alles,
+            } => 5,
         }
     }
 
@@ -204,8 +336,15 @@ impl Modus {
         match self {
             Modus::Einrichten { erst: false } => "--einrichten",
             Modus::Einrichten { erst: true } => "--einrichten --erst",
-            Modus::Entfernen { rollback: false } => "--entfernen",
-            Modus::Entfernen { rollback: true } => "--entfernen --rollback",
+            Modus::Entfernen {
+                art: Entfernung::Einfach,
+            } => "--entfernen",
+            Modus::Entfernen {
+                art: Entfernung::Rollback,
+            } => "--entfernen --rollback",
+            Modus::Entfernen {
+                art: Entfernung::Alles,
+            } => "--entfernen --alles",
         }
     }
 }
@@ -222,7 +361,7 @@ pub enum Aufruf {
 }
 
 /// The call from the arguments after the name of the program. Only these forms count, in this order: none, `--einrichten`,
-/// `--einrichten --erst`, `--entfernen`, `--entfernen --rollback`. Every other argument, another order, a repetition and an
+/// `--einrichten --erst`, `--entfernen`, `--entfernen --rollback`, `--entfernen --alles`. Every other argument, another order, a repetition and an
 /// argument that is no UTF-8 is [`Aufruf::Falsch`].
 #[must_use]
 pub fn aufruf(argumente: &[OsString]) -> Aufruf {
@@ -237,14 +376,21 @@ pub fn aufruf(argumente: &[OsString]) -> Aufruf {
         [] => Aufruf::Dienst,
         ["--einrichten"] => Aufruf::Einrichtung(Modus::Einrichten { erst: false }),
         ["--einrichten", "--erst"] => Aufruf::Einrichtung(Modus::Einrichten { erst: true }),
-        ["--entfernen"] => Aufruf::Einrichtung(Modus::Entfernen { rollback: false }),
-        ["--entfernen", "--rollback"] => Aufruf::Einrichtung(Modus::Entfernen { rollback: true }),
+        ["--entfernen"] => Aufruf::Einrichtung(Modus::Entfernen {
+            art: Entfernung::Einfach,
+        }),
+        ["--entfernen", "--rollback"] => Aufruf::Einrichtung(Modus::Entfernen {
+            art: Entfernung::Rollback,
+        }),
+        ["--entfernen", "--alles"] => Aufruf::Einrichtung(Modus::Entfernen {
+            art: Entfernung::Alles,
+        }),
         _ => Aufruf::Falsch,
     }
 }
 
-/// The line of a call that is [`Aufruf::Falsch`], without its LF.
-pub const FALSCH_ZEILE: &str = "wb-plattform: unbekannter Aufruf; erlaubt sind kein Argument (Dienst), --einrichten [--erst] und --entfernen [--rollback]";
+/// The line of a call that is [`Aufruf::Falsch`], without its LF. alt: "… und --entfernen [--rollback]".
+pub const FALSCH_ZEILE: &str = "wb-plattform: unbekannter Aufruf; erlaubt sind kein Argument (Dienst), --einrichten [--erst] und --entfernen [--rollback | --alles]";
 
 /// The line outside Windows, without its LF.
 pub const NICHT_WINDOWS_ZEILE: &str =
@@ -379,6 +525,51 @@ pub fn ereignisdaten(modus: Modus, zahl: u32) -> [u8; 8] {
     d[..4].copy_from_slice(&zahl.to_le_bytes());
     d[4..].copy_from_slice(&modus.nummer().to_le_bytes());
     d
+}
+
+/// The event ID that the setup writes right before it deletes a folder of the data of the holder (package contract, addendum
+/// "Entfernen und `PURGE=1`"; decision of the orchestrator, 03.12.2026): the last ID of the range of the setup. It is
+/// [`ereignis_id`] of the exit code 99, which the setup never ends with; that code stays reserved, so the ID names only this
+/// event.
+pub const LOESCHEN_ID: u32 = 299;
+
+/// The number of the folder of the data of the holder `name` in the event [`LOESCHEN_ID`]: its place in [`HALTER_DATEN`] plus
+/// one (1 `geheim`, 2 `protokoll`, 3 `modellwahl`); 0 for another name.
+#[must_use]
+pub fn daten_nummer(name: &str) -> u32 {
+    HALTER_DATEN
+        .iter()
+        .position(|n| *n == name)
+        .and_then(|i| u32::try_from(i + 1).ok())
+        .unwrap_or(0)
+}
+
+/// The data of the event [`LOESCHEN_ID`] (12 bytes): the number of entries below the folder (as the check of the whole tree
+/// counted them, the folder itself not counted), the number of the folder ([`daten_nummer`]) and the number of the mode, each as
+/// a 32-bit value in little endian. A number beyond `u32` is `u32::MAX`. The event has no text.
+#[must_use]
+pub fn loeschdaten(modus: Modus, ordner: u32, zahl: usize) -> [u8; 12] {
+    let mut d = [0u8; 12];
+    d[..4].copy_from_slice(&u32::try_from(zahl).unwrap_or(u32::MAX).to_le_bytes());
+    d[4..8].copy_from_slice(&ordner.to_le_bytes());
+    d[8..].copy_from_slice(&modus.nummer().to_le_bytes());
+    d
+}
+
+/// The result of [`System::baum_pruefen`]: the first phase of the delete of a tree, before anything goes.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Geprueft<B> {
+    /// No folder of that name.
+    Fehlt,
+    /// The root or one entry below it fails its check; the whole tree stays.
+    Fremd,
+    /// Every entry is read, checked and held; `baum` goes to [`System::baum_loeschen`].
+    Bereit {
+        /// The number of entries below the root, the root not counted.
+        zahl: usize,
+        /// The tree, held until it goes or drops.
+        baum: B,
+    },
 }
 
 // ---- the system part ------------------------------------------------------------------------------------------------------
@@ -570,8 +761,9 @@ pub trait System {
         eigen: &dyn Fn(&str) -> bool,
     ) -> Result<Entfernt, Fehler>;
     /// Opens the file `pfad` for deletion without following a reparse point, checks that it is a file and not redirected, and
-    /// removes it only when `eigen` holds for its access list and its content is exactly `inhalt`; otherwise
-    /// [`Entfernt::Fremd`] (another list or another content), [`Entfernt::Fehlt`] without such a file.
+    /// removes it only when `eigen` holds for its access list and, with `Some(inhalt)`, its content is exactly `inhalt`;
+    /// otherwise [`Entfernt::Fremd`] (another list or another content), [`Entfernt::Fehlt`] without such a file. `None` takes
+    /// any content (`--entfernen --alles`). alt: `inhalt: &[u8]`, always compared.
     ///
     /// # Errors
     /// [`Fehler::Umgelenkt`], [`Fehler::Art`], [`Fehler::Os`].
@@ -579,8 +771,44 @@ pub trait System {
         &mut self,
         pfad: &Path,
         eigen: &dyn Fn(&str) -> bool,
-        inhalt: &[u8],
+        inhalt: Option<&[u8]>,
     ) -> Result<Entfernt, Fehler>;
+    /// A tree that [`System::baum_pruefen`] read and checked whole: every entry stays open until [`System::baum_loeschen`]
+    /// takes it, or until the value drops (then nothing goes).
+    type Baum;
+    /// The first phase of the removal of the folder `pfad` with everything below it, never following a reparse point; nothing
+    /// goes here. The root is opened for deletion without following a reparse point and must be a folder that is not
+    /// redirected, with an access list for which `wurzel` holds; otherwise [`Geprueft::Fremd`]. Then every entry below is
+    /// opened by its name relative to the open handle of its folder (never through a path), without following a reparse point,
+    /// and held without sharing deletion; `eintrag` must hold for the access list of each one. A folder that is no reparse point
+    /// ([`absteigen`]) is read in turn; a reparse point is one entry, its target is never opened. One entry for which `eintrag`
+    /// does not hold keeps the whole tree ([`Geprueft::Fremd`]); [`Geprueft::Fehlt`] without such a folder. Only when every
+    /// entry is read and checked is the tree [`Geprueft::Bereit`], with the number of entries below the root. alt: one call
+    /// `baum_entfernen(pfad, wurzel, eintrag) -> Entfernt` for both phases; the split lets the course write the event
+    /// [`LOESCHEN_ID`] between them.
+    ///
+    /// # Errors
+    /// [`Fehler::Umgelenkt`] for a root that is a reparse point or redirected, [`Fehler::Art`] for a root that is no folder,
+    /// [`Fehler::Os`] with [`ZU_VIELE`] for a tree beyond [`BAUM_HOECHSTENS`] or [`BAUM_TIEFE`], [`Fehler::Form`] for a listing
+    /// that cannot be read or a name that [`name_gut`] refuses, [`Fehler::Os`].
+    fn baum_pruefen(
+        &mut self,
+        pfad: &Path,
+        wurzel: &dyn Fn(&str) -> bool,
+        eintrag: &dyn Fn(&str) -> bool,
+    ) -> Result<Geprueft<Self::Baum>, Fehler>;
+    /// The second phase: deletes the checked tree `baum`, the deepest first, the root last, each entry on its own handle.
+    /// [`Entfernt::NichtLeer`] when a folder got a new entry meanwhile (what was deleted until then stays deleted).
+    ///
+    /// # Errors
+    /// [`Fehler::Os`].
+    fn baum_loeschen(&mut self, baum: Self::Baum) -> Result<Entfernt, Fehler>;
+    /// Writes the event [`LOESCHEN_ID`] with the 12 bytes `daten` of [`loeschdaten`]: source `wb-plattform`, type
+    /// information, no text.
+    ///
+    /// # Errors
+    /// [`Fehler::Os`] with the Win32 code when the event is not written.
+    fn loeschen_melden(&mut self, daten: &[u8; 12]) -> Result<(), Fehler>;
 }
 
 /// Runs the mode over the system part `sys` and returns its end. Order of `--einrichten`: `SYSTEM` (77), load check (78),
@@ -593,7 +821,13 @@ pub trait System {
 /// mark before the level, the level checked as in `--einrichten` before. `--rollback` takes only what a run of `--erst` made
 /// that has not gone through: without the own mark only an own empty level; with it `halter.json` in the start form, then the
 /// own empty folders, the mark and the level; a `halter.json` of another list or content keeps everything (alt: "removes nothing
-/// while `halter.json` exists").
+/// while `halter.json` exists"); with the mark also `halter\geheim\` and `halter\protokoll\` with everything in them, in an own
+/// `halter\` (holder contract, W8). `--alles` checks the level first; in an own level it takes, before `halter\`, also
+/// `halter.json` of the own list with any content and the three folders of [`HALTER_DATEN`] with everything in them; at the end
+/// a level that still stands is 71 `ebene_bleibt`. Before a folder of the data of the holder goes (rollback and `--alles`), the
+/// event [`LOESCHEN_ID`] names the number of its entries. `--entfernen`, `--alles` and a rollback under the own mark first
+/// take the entries of the platform service from the five objects of the filter engine; an error there is 74 ([`FILTER`])
+/// after the folders, and an error of the folders takes precedence. alt: the entries of the filter engine stayed.
 #[must_use]
 pub fn ausfuehren(sys: &mut impl System, modus: Modus) -> Ende {
     match nutzer_ist_system(sys) {
@@ -602,7 +836,7 @@ pub fn ausfuehren(sys: &mut impl System, modus: Modus) -> Ende {
     }
     let ergebnis = match modus {
         Modus::Einrichten { erst } => einrichten(sys, erst),
-        Modus::Entfernen { rollback } => entfernen(sys, rollback),
+        Modus::Entfernen { art } => entfernen(sys, art),
     };
     ergebnis.err().unwrap_or_else(Ende::ok)
 }
@@ -718,28 +952,130 @@ fn filter_eintragen(sys: &mut impl System, o: Objekt, sid: &str) -> Result<(), E
     }
 }
 
-fn entfernen(sys: &mut impl System, rollback: bool) -> Result<(), Ende> {
+/// Takes the entries of the platform service from the five objects of the filter engine (contract windows-einschluss, point 9):
+/// each object independent of the others, its first error named ([`FILTER`]). Without the account of the platform service the
+/// entries cannot be named, and they stay.
+fn filter_austragen(sys: &mut impl System) -> Result<(), Ende> {
+    let Ok(sid) = sys.dienst_sid("wb-plattform") else {
+        return Ok(());
+    };
+    let mut erstes = Ok(());
+    for o in Objekt::ALLE {
+        let r = filter_austragen_aus(sys, o, &sid);
+        if erstes.is_ok() {
+            erstes = r;
+        }
+    }
+    erstes
+}
+
+/// Takes every entry of `sid` that is not inherited from the object `o` ([`eintrag_entfernen`]) and reads the list back. An
+/// object without such an entry is not written. Every other entry stays as it stands.
+fn filter_austragen_aus(sys: &mut impl System, o: Objekt, sid: &str) -> Result<(), Ende> {
+    let schritt = |s: &str| format!("filter_{}_austragen{s}", o.wort());
+    let fehler = |s: &str, f: Fehler| Ende::mit(FILTER, schritt(s), code_von(f).1);
+    let vorher = sys.filter_lesen(o).map_err(|f| fehler("", f))?;
+    let neu = match eigener_eintrag_da(&vorher, sid) {
+        Some(false) => return Ok(()),
+        Some(true) => eintrag_entfernen(&vorher, sid),
+        None => None,
+    }
+    .ok_or_else(|| Ende::mit(FILTER, schritt("_form"), 0))?;
+    sys.filter_setzen(o, &neu)
+        .map_err(|f| fehler("_setzen", f))?;
+    let nachher = sys.filter_lesen(o).map_err(|f| fehler("", f))?;
+    if eigener_eintrag_da(&nachher, sid) == Some(false) {
+        Ok(())
+    } else {
+        Err(Ende::mit(FILTER, schritt("_zurueck"), 0))
+    }
+}
+
+fn entfernen(sys: &mut impl System, art: Entfernung) -> Result<(), Ende> {
     let pd = sys
         .programmdaten()
         .map_err(|f| Ende::aus("programmdaten", f))?;
-    if rollback {
+    if art == Entfernung::Rollback {
         return zurueckrollen(sys, &pd);
     }
+    // the entries of the filter engine first, so that no step of the folders keeps them; an error of the folders takes
+    // precedence, and the folders go regardless of the entries
+    let filter = filter_austragen(sys);
+    ordner_entfernen_alle(sys, &pd, art)?;
+    filter
+}
+
+/// The folders, the mark and the data of `--entfernen` and `--entfernen --alles`.
+fn ordner_entfernen_alle(sys: &mut impl System, pd: &Path, art: Entfernung) -> Result<(), Ende> {
     // without the account of the holder its folder cannot be proven own; it stays (and with it the level)
     let halter = sys.dienst_sid("wb-halter").ok();
+    // `--alles` takes the data of the holder only in an own level, checked before anything goes
+    let alles = art == Entfernung::Alles && ebene_eigen(sys, pd)?;
     for t in Teil::ENTFERNEN {
-        if t == Teil::Halter && halter.is_none() {
-            continue;
+        if t == Teil::Halter {
+            let Some(h) = halter.as_deref() else {
+                continue;
+            };
+            if alles {
+                sys.datei_entfernen(
+                    &halter_json_pfad(pd),
+                    &|ist| sddl_gleich(ist, &halter_json_sddl(h)),
+                    None,
+                )
+                .map_err(|f| Ende::aus("halter_json_entfernen", f))?;
+                halter_daten_weg(sys, pd, h, &HALTER_DATEN, Modus::Entfernen { art })?;
+            }
         }
         if t == Teil::Ebene {
-            if !ebene_eigen(sys, &pd)? {
+            if !ebene_eigen(sys, pd)? {
                 continue;
             }
             // a mark left by a run of `--erst` is own as well and would keep the level
-            sys.ordner_entfernen(&marke_pfad(&pd), &|ist| sddl_gleich(ist, MARKE_SDDL))
+            sys.ordner_entfernen(&marke_pfad(pd), &|ist| sddl_gleich(ist, MARKE_SDDL))
                 .map_err(|f| Ende::aus("marke_entfernen", f))?;
         }
-        ordner_weg(sys, &pd, t, halter.as_deref())?;
+        ordner_weg(sys, pd, t, halter.as_deref())?;
+    }
+    if art == Entfernung::Alles {
+        // the switch asked for everything: a level that stands still (not own, data of another owner, redirected) is named
+        match sys.ordner_lesen(&Teil::Ebene.pfad(pd)) {
+            Err(Fehler::Fehlt | Fehler::Os(DATEI_FEHLT | WEG_FEHLT)) => {}
+            _ => return Err(Ende::mit(ORT, "ebene_bleibt", 0)),
+        }
+    }
+    Ok(())
+}
+
+/// Removes the folders `namen` of the data of the holder below `halter\` with everything in them, each only when it is a folder of
+/// the holder ([`halter_daten_sddl`]) and everything in it belongs to the holder ([`besitzer_ist`]); `halter` is the SID of the
+/// holder. A folder of another owner or list, or with an entry of another owner, stays whole; a redirected one ends the run.
+/// The delete is final (a rollback of the removal brings nothing back): after the check of the whole tree and before its first
+/// entry goes, the event [`LOESCHEN_ID`] names the number of entries, the folder and the mode `modus`, one event per folder. An
+/// event that cannot be written ends the run before anything of that folder goes (`halter_<name>_ereignis`); a folder that
+/// stays (missing, of another owner) writes no event.
+fn halter_daten_weg(
+    sys: &mut impl System,
+    pd: &Path,
+    halter: &str,
+    namen: &[&str],
+    modus: Modus,
+) -> Result<(), Ende> {
+    let wurzel = halter_daten_sddl(halter);
+    for name in namen {
+        let schritt = format!("halter_{name}_entfernen");
+        let geprueft = sys
+            .baum_pruefen(
+                &Teil::Halter.pfad(pd).join(name),
+                &|ist| sddl_gleich(ist, &wurzel),
+                &|ist| besitzer_ist(ist, halter),
+            )
+            .map_err(|f| Ende::aus(schritt.clone(), f))?;
+        let Geprueft::Bereit { zahl, baum } = geprueft else {
+            continue;
+        };
+        sys.loeschen_melden(&loeschdaten(modus, daten_nummer(name), zahl))
+            .map_err(|f| Ende::aus(format!("halter_{name}_ereignis"), f))?;
+        sys.baum_loeschen(baum).map_err(|f| Ende::aus(schritt, f))?;
     }
     Ok(())
 }
@@ -774,8 +1110,11 @@ fn ordner_weg(
 ///   to this run: either it carries no own mark, or it is an installation that went through (its mark is gone).
 /// - Without the own mark [`MARKE`] only an own empty level goes (a run that ended between the level and its mark).
 /// - With the mark the level and all in it come from that run, since only administrators and `SYSTEM` write in it. First
-///   `halter.json`, only in the start form with its list; a file of another list or content keeps everything. Then `admin\`,
-///   `lauf\` and `halter\`, each only own and empty; the mark and the level go only when all three are gone.
+///   `halter.json`, only in the start form with its list; a file of another list or content keeps everything. Then, in an own
+///   `halter\`, `geheim\` and `protokoll\` with everything in them (the holder made them at its start; a folder or an entry of
+///   another owner keeps that folder whole). Then `admin\`, `lauf\` and `halter\`, each only own and empty; the mark and the
+///   level go only when all three are gone. Before all that the entries of the filter engine go: the run of `--erst` set them,
+///   and no installation that went through holds them yet (without the mark they stay).
 fn zurueckrollen(sys: &mut impl System, pd: &Path) -> Result<(), Ende> {
     if !ebene_eigen(sys, pd)? {
         return Ok(());
@@ -785,33 +1124,63 @@ fn zurueckrollen(sys: &mut impl System, pd: &Path) -> Result<(), Ende> {
         Err(Fehler::Fehlt | Fehler::Os(DATEI_FEHLT | WEG_FEHLT)) => false,
         Err(f) => return Err(Ende::aus("rollback_marke", f)),
     };
-    if marke {
-        // without the account of the holder neither `halter.json` nor `halter\` can be proven own: both stay, and so the level
-        let halter = sys.dienst_sid("wb-halter").ok();
-        let soll = halter.as_deref().map(halter_json_sddl);
-        let json = sys
-            .datei_entfernen(
-                &halter_json_pfad(pd),
-                &|ist| soll.as_deref().is_some_and(|s| sddl_gleich(ist, s)),
-                HALTER_JSON.as_bytes(),
-            )
-            .map_err(|f| Ende::aus("halter_json_entfernen", f))?;
-        if !matches!(json, Entfernt::Ja | Entfernt::Fehlt) {
-            return Ok(());
-        }
-        let mut alle = true;
-        for t in [Teil::Admin, Teil::Lauf, Teil::Halter] {
-            // without the SID of the holder the list of `halter\` names no reader, so the folder is never own and stays
-            let weg = ordner_weg(sys, pd, t, halter.as_deref())?;
-            alle &= matches!(weg, Entfernt::Ja | Entfernt::Fehlt);
-        }
-        if !alle {
-            return Ok(());
-        }
-        sys.ordner_entfernen(&marke_pfad(pd), &|ist| sddl_gleich(ist, MARKE_SDDL))
-            .map_err(|f| Ende::aus("marke_entfernen", f))?;
+    if !marke {
+        return ordner_weg(sys, pd, Teil::Ebene, None).map(drop);
     }
-    ordner_weg(sys, pd, Teil::Ebene, None).map(drop)
+    // the run of `--erst` set the entries of the filter engine; no installation that went through holds them yet
+    let filter = filter_austragen(sys);
+    if rollback_mit_marke(sys, pd)? {
+        ordner_weg(sys, pd, Teil::Ebene, None)?;
+    }
+    filter
+}
+
+/// The part of the rollback under the own mark, without the entries of the filter engine: `true` when the level may go.
+fn rollback_mit_marke(sys: &mut impl System, pd: &Path) -> Result<bool, Ende> {
+    // without the account of the holder neither `halter.json` nor `halter\` can be proven own: both stay, and so the level
+    let halter = sys.dienst_sid("wb-halter").ok();
+    let soll = halter.as_deref().map(halter_json_sddl);
+    let json = sys
+        .datei_entfernen(
+            &halter_json_pfad(pd),
+            &|ist| soll.as_deref().is_some_and(|s| sddl_gleich(ist, s)),
+            Some(HALTER_JSON.as_bytes()),
+        )
+        .map_err(|f| Ende::aus("halter_json_entfernen", f))?;
+    if !matches!(json, Entfernt::Ja | Entfernt::Fehlt) {
+        return Ok(false);
+    }
+    // the holder ran (its start makes the store and the chain): both go, but only in an own `halter\` (holder contract, W8)
+    if let Some(h) = halter.as_deref() {
+        let halter_eigen = match sys.ordner_lesen(&Teil::Halter.pfad(pd)) {
+            Ok(ist) => sddl_gleich(&ist, &Teil::Halter.sddl(h)),
+            Err(Fehler::Fehlt | Fehler::Os(DATEI_FEHLT | WEG_FEHLT)) => false,
+            Err(f) => return Err(Ende::aus("halter_entfernen", f)),
+        };
+        if halter_eigen {
+            halter_daten_weg(
+                sys,
+                pd,
+                h,
+                &HALTER_DATEN_ROLLBACK,
+                Modus::Entfernen {
+                    art: Entfernung::Rollback,
+                },
+            )?;
+        }
+    }
+    let mut alle = true;
+    for t in [Teil::Admin, Teil::Lauf, Teil::Halter] {
+        // without the SID of the holder the list of `halter\` names no reader, so the folder is never own and stays
+        let weg = ordner_weg(sys, pd, t, halter.as_deref())?;
+        alle &= matches!(weg, Entfernt::Ja | Entfernt::Fehlt);
+    }
+    if !alle {
+        return Ok(false);
+    }
+    sys.ordner_entfernen(&marke_pfad(pd), &|ist| sddl_gleich(ist, MARKE_SDDL))
+        .map_err(|f| Ende::aus("marke_entfernen", f))?;
+    Ok(true)
 }
 
 // ---- SDDL -----------------------------------------------------------------------------------------------------------------
@@ -1092,6 +1461,31 @@ pub fn eintrag_genau(dacl: &str, sid: &str, maske_soll: u32) -> Option<bool> {
 /// flags of the list and every other entry stay as they stand. `None` when the text cannot be read or has no DACL.
 #[must_use]
 pub fn eintrag_setzen(dacl: &str, sid: &str, maske_soll: u32) -> Option<String> {
+    dacl_ohne(dacl, sid, Some(&format!("(A;;0x{maske_soll:x};;;{sid})")))
+}
+
+/// Whether the DACL `dacl` (SDDL `D:…`) holds an entry for `sid` that is not inherited, of any type, mask or flag. `None` when
+/// the text cannot be read.
+#[must_use]
+pub fn eigener_eintrag_da(dacl: &str, sid: &str) -> Option<bool> {
+    let b = sddl_lesen(dacl)?;
+    Some(
+        b.eintraege
+            .iter()
+            .any(|e| !e.geerbt() && e.sid.eq_ignore_ascii_case(sid)),
+    )
+}
+
+/// The DACL `dacl` (SDDL `D:…`) without any entry for `sid` that is not inherited (the removal of `--entfernen`). The flags of
+/// the list, the inherited entries of `sid` and every entry of another SID stay as they stand, in their order. `None` when the
+/// text cannot be read or has no DACL.
+#[must_use]
+pub fn eintrag_entfernen(dacl: &str, sid: &str) -> Option<String> {
+    dacl_ohne(dacl, sid, None)
+}
+
+/// The DACL `dacl` without the entries of `sid` that are not inherited, with `neu` after the last entry that is not inherited.
+fn dacl_ohne(dacl: &str, sid: &str, neu: Option<&str>) -> Option<String> {
     let b = sddl_lesen(dacl)?;
     let schalter = b.schalter?;
     let mut aus = String::from("D:");
@@ -1100,12 +1494,12 @@ pub fn eintrag_setzen(dacl: &str, sid: &str, maske_soll: u32) -> Option<String> 
             aus.push_str(s);
         }
     }
-    let neu = format!("(A;;0x{maske_soll:x};;;{sid})");
-    let mut gesetzt = false;
+    let mut neu = neu;
     for e in &b.eintraege {
-        if e.geerbt() && !gesetzt {
-            aus.push_str(&neu);
-            gesetzt = true;
+        if e.geerbt()
+            && let Some(n) = neu.take()
+        {
+            aus.push_str(n);
         }
         if !e.geerbt() && e.sid.eq_ignore_ascii_case(sid) {
             continue;
@@ -1114,8 +1508,8 @@ pub fn eintrag_setzen(dacl: &str, sid: &str, maske_soll: u32) -> Option<String> 
         aus.push_str(&e.roh);
         aus.push(')');
     }
-    if !gesetzt {
-        aus.push_str(&neu);
+    if let Some(n) = neu {
+        aus.push_str(n);
     }
     Some(aus)
 }

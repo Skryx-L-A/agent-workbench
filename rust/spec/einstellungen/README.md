@@ -1,4 +1,9 @@
-# Vertrag 2: Einstellungsdatei (Fassung 1 und Fassung 2)
+# Vertrag 2: Einstellungsdatei (Fassung 1 bis 3)
+
+Nachtrag 03.12.2026: Fassung 3 mit dem optionalen Feld `leseklassen` und dem Admin-Schalter `ziel_oeffentlich` (Abschnitt
+„Fassung 3“; Entscheide des Orchestrators E2 und E3 vom 03.12.2026). Dazu die Entscheide E4 (wer die Werte der Admins in die Datei
+schreibt), E5 (Werte der Admins nur streichen oder verengen) und E6 (Versionen der Harnesses). Die Fälle der Fassung 3 stehen bis zum
+Bau in `faelle-ausstehend/`. alt: Titel „Fassung 1 und Fassung 2“.
 
 Nachtrag 26.11.2026: Block `effort` in Fassung 2 mit den Grenzen der Admins und den Effort-Werten je Harness (Abschnitt „Fassung 2:
 Block `effort`“; Entscheid des Betreibers E2).
@@ -21,8 +26,9 @@ Mutanten folgen mit dem Bau.
 | `erststart.json` | das Erststart-Profil für den ersten echten Start mit Token (Fassung 2, Abschnitt „Erststart-Profil“) |
 | `faelle/<name>.json` | Eingabe: `beschreibung` und die Datei als `text` (UTF-8) oder `b64` (rohe Bytes) |
 | `erwartet/<name>.json` | `{"gueltig": true}` oder `{"gueltig": false, "code": "einst.<code>"}`; ein gültiger Fall zum Block `effort` trägt dazu `efforts`, eine Liste von `{"harness", "route", "modell", "erlaubt"}` mit den erlaubten Efforts nach der Regel des Blocks |
-| `bau-faelle.py` | erzeugt `faelle/`, `erwartet/`, `vorfuehrung.json` und `erststart.json`. Die Fälle zum Block `effort` (Nachtrag 26.11.2026) standen bis zum Bau in `faelle-ausstehend/` und `erwartet-ausstehend/`; seit dem 27.11.2026 stehen sie in `faelle/` und `erwartet/` |
-| `pruefen.py` | prüft Paarung, Größe, JSON-Lesen und Schema gegen die Fälle |
+| `faelle-ausstehend/<name>.json`, `erwartet-ausstehend/<name>.json` | die Fälle der Fassung 3 (Nachtrag 03.12.2026) bis zu ihrem Bau, in derselben Form wie `faelle/` und `erwartet/`. Mit dem Bau ziehen sie nach `faelle/` und `erwartet/`; dann entfällt `faelle/fassung-3` (ersetzt durch `fassung-4` und `fassung-3-form-1`) |
+| `bau-faelle.py` | erzeugt `faelle/`, `erwartet/`, `faelle-ausstehend/`, `erwartet-ausstehend/`, `vorfuehrung.json` und `erststart.json`. Die Fälle zum Block `effort` (Nachtrag 26.11.2026) standen bis zum Bau in `faelle-ausstehend/` und `erwartet-ausstehend/`; seit dem 27.11.2026 stehen sie in `faelle/` und `erwartet/`. Seit dem 03.12.2026 stehen dort die Fälle der Fassung 3 |
+| `pruefen.py` | prüft Paarung, Größe, JSON-Lesen und Schema gegen die Fälle, auch gegen die ausstehenden |
 
 ## Form
 
@@ -35,7 +41,7 @@ in der Start-Struktur und in der Protokollzeile.
 
 | Feld | Typ | Grenzen | Bedeutung |
 |---|---|---|---|
-| `fassung` | Ganzzahl | `1` oder `2` | Fassung des Vertrags; nur das Zahlwort `1` oder `2` ohne Bruchteil und Exponent: `1.0`, `1e0`, `2.0` sind `einst.typ_falsch`, `-0` ist die Ganzzahl 0 und damit `einst.fassung_unbekannt` |
+| `fassung` | Ganzzahl | `1`, `2` oder `3` (alt: `1` oder `2`) | Fassung des Vertrags; nur das Zahlwort `1`, `2` oder `3` ohne Bruchteil und Exponent: `1.0`, `1e0`, `2.0`, `3.0` sind `einst.typ_falsch`, `-0` ist die Ganzzahl 0 und damit `einst.fassung_unbekannt` |
 | `klassen` | Liste von Kennungen | 1 bis 16, ohne Doppel | Datenklassen, **geordnet, die niedrigste zuerst**. Die höchste gilt als Kundendaten. Das Tor vergleicht nur Positionen und kennt keinen Klassennamen (A29). Die Texte sind dieselben wie im Notiz-Frontmatter der Suche (`datenklasse: intern`). |
 | `vorgabestufe` | Kennung, optional | muss in `klassen` stehen | Klasse für eine Notiz ohne Klasse (A35). Fehlt das Feld, gilt die höchste Klasse; `null` ist kein gültiger Wert (`einst.typ_falsch`). Leser ist das Tor: `darf` setzt die Vorgabestufe selbst ein, schon im Durchstich (Zusage, 20.11.2026). In der Vorführdatei `kundendaten`. |
 | `routen` | Liste von Routen | 1 bis 64, Schlüssel ohne Doppel | siehe unten |
@@ -380,8 +386,19 @@ Modellweg aus Vertrag 1; nur dieser verbindet zum Ziel. Ein weiteres Ziel im Fir
   `192.168.0.0/16`) sein. `http` gilt nur für genau `127.0.0.1`; jedes andere Ziel braucht `https`, auch `localhost`
   und eine private Adresse. Das folgt Vertrag 8 (Abschnitt 6: `http` nur für `127.0.0.1` und `[::1]`; IPv6 kennt
   diese Fassung nicht). Klartext bleibt so auf dem Rechner, und ein öffentliches Ziel kann sich nicht als lokale Route
-  ausgeben. Ob ein Name im Firmennetz auflöst, prüft die Datei nicht (OPEN 7). Für `https` nutzt der
-Modellweg immer den Truststore des Systems; die Datei kennt kein eigenes CA-Bündel (Vorgabe der Organisation).
+  ausgeben. Für `https` nutzt der Modellweg immer den Truststore des Systems; die Datei kennt kein eigenes CA-Bündel (Vorgabe der
+  Organisation).
+- **Name im Firmennetz (Entscheid des Orchestrators E2, 03.12.2026).** Die Datei prüft nur die Form eines Namens. Der Modellweg
+  verbindet zu einem Ziel mit Namen nur, wenn **jede** Adresse, auf die der Name auflöst, Loopback oder privat ist: IPv4
+  `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, IPv6 `::1` und `fc00::/7`. Steht in der Antwort eine andere
+  Adresse, verbindet er nicht (fail closed). Er prüft **jede Auflösung neu** und hält keine frühere private Antwort fest; er verbindet
+  genau zu einer geprüften Adresse, ohne zweite Auflösung dazwischen. So rutscht ein späterer Wechsel des Namens auf eine öffentliche
+  Adresse nicht durch. Das gilt in jeder Fassung. Nur der Admin-Schalter `ziel_oeffentlich` der Fassung 3 (Abschnitt „Fassung 3“)
+  erlaubt einem Ziel mit Namen eine öffentliche Adresse. Nicht privat sind auch `100.64.0.0/10` (Shared Address Space, den auch
+  Tailscale nutzt) und Link-Local (`169.254.0.0/16`, `fe80::/10`); ein Firmennetz über Tailscale braucht darum den Admin-Schalter
+  (Entscheid des Orchestrators, 03.12.2026). Der Modellweg lehnt mit Exit 69 `mw.ziel_oeffentlich` ab (Vertrag 8, Schritt 6 und Abschnitt 6;
+  OPEN 16). alt: „Ob ein Name im Firmennetz auflöst, prüft die Datei nicht (OPEN 7).“ alt (Code): „Den Code der Ablehnung legt
+  Vertrag 8 fest (OPEN 16).“
 
 **Bezugsfassung für die Stufen 3 und 5.** Die Stufen 3 und 5 laufen vor der Typprüfung der Fassung. Sie nehmen die Form
 der Fassung 2, wenn `fassung` eine JSON-Zahl mit dem Wert 2 ist (auch `2.0`); sonst die Form der Fassung 1. So bleibt
@@ -511,8 +528,10 @@ Abschnitt 15.1, `sitzung.effort`) und steht nicht in dieser Datei.
 | Eintrag `erlaubt` | Liste, Pflicht, 1 bis 7 Werte ohne Doppel | die erlaubten Werte; jeder muss ein Wert des Harness sein |
 | Eintrag `vorgabe` | Text, optional, ein Wert des Harness (Stufe 36) | die Vorgabe der Admins: der Effort, den „Lauf starten“ für einen Start ohne `effort` weitergibt (Nachtrag 28.11.2026) |
 
-**Werte je Harness** (gemessen am 26.11.2026 auf dem Entwicklungsrechner mit `<programm> --help`; die Versionen sind neuer als die
-in Vertrag 1 genannten, siehe OPEN 10):
+**Werte je Harness** (gemessen am 26.11.2026 auf dem Entwicklungsrechner mit `<programm> --help`). **Versionen (Entscheid des
+Orchestrators E6, 03.12.2026):** Das Paket legt die Versionen der Harnesses fest (Paketvertrag). Der Bau misst die Optionen und
+Werte mit genau diesen Versionen neu und trägt das Ergebnis in diese Tabelle ein; eine Abweichung ist ein Befund vor der Auslieferung.
+alt: „die Versionen sind neuer als die in Vertrag 1 genannten, siehe OPEN 10“.
 
 | Harness | Option im Startbefehl | Werte in dieser Reihenfolge | Quelle |
 |---|---|---|---|
@@ -556,9 +575,15 @@ ausdrücklich“).
   `harness`, derselben `klasse` und demselben `modell`), `einst.klasse_unbekannt` (12) und `einst.modell_form` (23).
 - Neu stehen nach allen anderen Stufen: 35 `einst.effort_harness` (ein `harness` steht nicht in der Harness-Tabelle von Vertrag 1, also keiner von `claude`, `copilot`, `pi`, `opencode`; Fälle `effort-harness-unbekannt` und `gueltig-effort-opencode`) und 36
   `einst.effort_wert` (ein Wert in `erlaubt` ist kein Wert dieses Harness).
-- Wer den Block schreibt: Die Admins setzen `effort.grenzen` als Einstellung im Lauf auf der Ebene der Firma
-  (`rust/spec/regelebenen/README.md`, Abschnitt 15). Der Lader der Ebenen übernimmt den Wert unverändert in diese Datei. Bis er gebaut
-  ist, trägt die Datei der Firma den Block selbst (OPEN 11).
+- Wer den Block schreibt (Entscheid des Orchestrators E4, 03.12.2026): Die Admins setzen `effort.grenzen` als Einstellung im Lauf auf
+  der Ebene der Firma (`rust/spec/regelebenen/README.md`, Abschnitt 15). Der **Lader von `regelebenen`** übernimmt den Wert unverändert
+  in diese Datei, ebenso die Optionen des Pilots (OPEN 12) und das Feld `leseklassen` (Fassung 3). Er liest dabei wie heute. Der
+  Dienst liest weiter nur die Datei unter `lauf.einstellungen` (Vertrag `dienst`) und schreibt nichts hinein. Bis der Lader gebaut ist,
+  trägt die Datei der Firma den Block selbst. Der Lader schreibt nur die Arbeitskopie, nie `vorgabe.json` (Entscheid des Orchestrators
+  zu OPEN 17, 03.12.2026); den Vergleich mit der Quelle regelt der Abschnitt „Vorgabe der Firma für die Netzziele“, Punkt „Werte der
+  Admins“. alt: „Wie der Lader die Werte auch in die Vorgabe der Firma bringt, steht im Abschnitt „Vorgabe der Firma für die
+  Netzziele“, Punkt „Werte der Admins“.“ Davor alt: „Der Lader der Ebenen übernimmt den Wert unverändert in diese
+  Datei. Bis er gebaut ist, trägt die Datei der Firma den Block selbst (OPEN 11).“
 - Typisierte Sicht (Crate `einstellungen`, gebaut 27.11.2026): `Einstellungen::efforts(harness, route, modell) -> Vec<&str>` liefert die
   erlaubten Werte nach der Regel oben; `route` ist der Schlüssel der Route, eine unbekannte Route oder ein unbekannter Harness ergibt eine
   leere Liste. `Einstellungen::effort_grenzen()` gibt die Grenzen in der Reihenfolge der Datei, `effort_werte(harness)` die Werte je
@@ -566,6 +591,71 @@ ausdrücklich“).
 - Fälle: `faelle/` (`gueltig-effort*`, `gueltig-ohne-effort`, `effort-*`); die gültigen Fälle nennen in `erwartet/` unter `efforts` die
   erlaubten Werte für einige Starts, und der Falltest des Crates prüft sie.
 
+
+## Fassung 3: Feld `leseklassen` und Schalter `ziel_oeffentlich` (Nachtrag 03.12.2026)
+
+**Entscheidung: neue Fassung (Entscheid des Orchestrators E3, 03.12.2026).** Fassung 3 ist Fassung 2 mit zwei optionalen Feldern
+der Admins. Jede Regel der Fassung 2 gilt unverändert, auch die Blöcke `mcp`, `harness` und `effort`. Eine Datei der Fassung 3 ohne
+beide Felder wirkt wie dieselbe Datei mit `fassung: 2`. In Fassung 1 und 2 sind beide Felder ein unbekannter Schlüssel
+(`einst.schluessel_unbekannt`). Grund: Eine Leserin der Fassung 2 meldet für eine Datei mit Leseklassen `einst.fassung_unbekannt`, nie
+einen Formfehler, und sie gibt nie ohne die Leseklassen frei. Die Vorführdatei und das Erststart-Profil bleiben Fassung 2.
+
+**Feld `leseklassen`** (oberste Ebene, optional): die Leseklasse je Person oder Gruppe in der Form von
+`rust/spec/datentor/person/VERTRAG.md`, Abschnitt 3.
+
+```json
+"leseklassen": [{"ebene": "nutzer", "wer": "ps_0123456789abcdef0123456789abcdef", "klasse": "intern"},
+                {"ebene": "gruppe", "wer": "g-a", "klasse": "oeffentlich"}]
+```
+
+| Feld | Form | Bedeutung |
+|---|---|---|
+| `leseklassen` | Liste, 0 bis 1024 Einträge | je Eintrag eine Leseklasse; die leere Liste ist gültig und gibt niemandem eine Leseklasse |
+| Eintrag `ebene` | Text, Pflicht, `nutzer` oder `gruppe` | wem die Klasse gilt |
+| Eintrag `wer` | Kennung, Pflicht; bei `nutzer` ein Pseudonym `^ps_[0-9a-f]{32}$` | bei `nutzer` das Pseudonym der Person, nie ein Konto (die Zuordnung macht der Dienst vorher); bei `gruppe` der Schlüssel der Gruppe |
+| Eintrag `klasse` | Kennung, Pflicht, aus `klassen`, byte-genau | die höchste Klasse, die die Person oder Gruppe lesen darf |
+
+- Die Form ist geschlossen, auf jeder Ebene; `null` ist für kein Feld gültig. Dasselbe Paar aus `ebene` und `wer` darf nur einmal
+  stehen, auch mit derselben Klasse. Ein Schlüssel als Nutzer und derselbe als Gruppe sind kein Doppel.
+- **Fehlt das Feld, liest niemand** (fail closed, `rust/spec/datentor/person/VERTRAG.md` Regel P2). Es gibt keine Vorgabe-Leseklasse.
+- Was die Klasse bewirkt (Regel P4: der eigene Eintrag vor den Gruppen, sonst die höchste Klasse der Gruppen), steht im Teilvertrag
+  `datentor person`. Der Lader reicht die Liste unverändert an das Tor durch.
+- **Grenze 1024 statt 4096.** OPEN 13 schlug 4096 Einträge vor. Die Datei hat höchstens 65536 Byte (Stufe 1); ein Eintrag mit
+  Pseudonym braucht ohne Leerzeichen etwa 70 Byte. 4096 Einträge wären also nie erreichbar, und Stufe 8 wäre für das Feld tot.
+  1024 Gruppeneinträge passen ohne Leerzeichen gerade noch (Fall `gueltig-leseklassen-1024`). Der Teilvertrag `datentor person`
+  nimmt weiter bis 4096 Einträge an; die Einstellungsdatei liefert höchstens 1024 (OPEN 18).
+
+**Schalter `ziel_oeffentlich`** (an einer Route, optional, Vorgabe `false`; Entscheid des Orchestrators E2, 03.12.2026): Bei `true`
+darf der Modellweg das Ziel dieser lokalen Route verbinden, auch wenn sein Name auf eine öffentliche Adresse auflöst (Hostregel,
+Punkt „Name im Firmennetz“). TLS prüft er weiter mit dem Truststore des Systems. `true` steht nur an einer lokalen Route, deren Ziel
+einen Namen trägt; an einer Cloud-Route oder an einem Ziel mit IPv4-Adresse liefe der Schalter ins Leere (`einst.oeffentlich_ohne_name`).
+`false` ist überall gültig und ändert nichts. Den Schalter setzt nur root, mit `werkbank-gateway setzen <adresse> [<modell>]
+[--oeffentlich]` in `vorgabe.json` und gleich in der Arbeitskopie; `erneuern` übernimmt ihn beim Upgrade (Entscheid des Orchestrators zu
+OPEN 17, 03.12.2026; die Option baut das Paket). Die Datei des Nutzers darf ihn nur ausschalten (E5).
+
+**Codes.** In den vorhandenen Stufen:
+- `einst.schluessel_unbekannt` (3): eines der Felder in Fassung 1 oder 2, ein unbekanntes Feld eines Eintrags.
+- `einst.schluessel_fehlt` (5): ein Feld eines Eintrags fehlt.
+- `einst.typ_falsch` (6): `leseklassen` keine Liste (auch eine Karte Konto auf Klasse, Teilvertrag `datentor person` Abschnitt 10),
+  ein Eintrag kein Objekt, ein Feld kein Text, `ziel_oeffentlich` kein Wahrheitswert; jeweils auch `null`.
+- `einst.anzahl` (8): mehr als 1024 Einträge.
+- `einst.kennung_form` (9): `wer` oder `klasse` ohne Kennungsform.
+- `einst.kennung_doppelt` (10): dasselbe Paar aus `ebene` und `wer`.
+- `einst.klasse_unbekannt` (12): `klasse` steht nicht in `klassen`.
+
+Neu stehen nach allen anderen Stufen:
+- 38 `einst.leseklasse_ebene`: `ebene` ist ein Text, aber nicht `nutzer` oder `gruppe`.
+- 39 `einst.leseklasse_pseudonym`: `wer` eines Eintrags mit `ebene: nutzer` ist eine Kennung, aber kein Pseudonym.
+- 40 `einst.oeffentlich_ohne_name`: `ziel_oeffentlich: true` an einer Cloud-Route oder an einer lokalen Route mit IPv4-Ziel.
+
+- **Bezugsfassung für die Stufen 3 und 5:** die Form der Fassung 3, wenn `fassung` eine JSON-Zahl mit dem Wert 3 ist (auch `3.0`),
+  die der Fassung 2 beim Wert 2, sonst die der Fassung 1. Eine Datei in der Form der Fassung 1 mit `fassung: 3` ist darum
+  `einst.schluessel_fehlt` (die Netzziele fehlen), nicht mehr `einst.fassung_unbekannt`. alt: Fall `fassung-3` mit
+  `einst.fassung_unbekannt`; er wird mit dem Bau durch `fassung-4` und `fassung-3-form-1` ersetzt.
+- Typisierte Sicht (Crate `einstellungen`, mit dem Bau): `Einstellungen::leseklassen()` gibt die Einträge in der Reihenfolge der Datei,
+  bei fehlendem Feld eine leere Liste; `Route::ziel_oeffentlich()` ist `true` nur, wenn die Datei `true` sagt.
+- Fälle: `faelle-ausstehend/` (`gueltig-fassung-3*`, `gueltig-leseklassen*`, `gueltig-ziel-oeffentlich*`, `fassung-*`, `leseklassen-*`,
+  `ziel-oeffentlich-*`, `pseudonym-vor-oeffentlich`), 41 Fälle. Bis zum Bau prüft `pruefen.py` Paarung, Größe, JSON-Lesen und Schema.
 
 ## Vorgabe der Firma für die Netzziele (Nachtrag, 26.11.2026)
 
@@ -623,7 +713,8 @@ ergänzen, eine Route in eine höhere Klasse heben oder das Ziel einer lokalen R
     mit `lauf.vorgabe_erweitert` (`Netzziel nicht in der Vorgabe der Firma`).
 - **Streichen gilt:** eine Route, ein Ziel, einen Pfad oder die Schlüsselbindung weglassen. Zielliste und Namen der CA entstehen dann
   ohne das Gestrichene, wie bisher aus der Route des Nutzers.
-- **Ergänzen oder Ändern ist eine Ablehnung, nie stilles Ignorieren.** Alle vier Codes enden mit Exit 78.
+- **Ergänzen oder Ändern ist eine Ablehnung, nie stilles Ignorieren.** Alle fünf Codes enden mit Exit 78 (alt: „Alle vier Codes“;
+  dazu kam `lauf.vorgabe_admin_erweitert`).
 - **Fail closed:** Fehlt die Vorgabe oder ein Ordner darüber, endet der Start mit `lauf.vorgabe_fehlt` (`Vorgabe der Firma fehlt`), auch
   ein lokaler. Ist sie nicht root-eigen, für Gruppe oder andere schreibbar, ein Verweis oder keine reguläre Datei, liegt sie in einem
   Ordner, der nicht root gehört oder für Gruppe oder andere schreibbar ist, ist sie größer als 65536 Byte oder nicht lesbar, endet er
@@ -632,9 +723,51 @@ ergänzen, eine Route in eine höhere Klasse heben oder das Ziel einer lokalen R
 - **Prüfung über Deskriptoren:** Von `/` an öffnet „Lauf starten“ jeden Ordner mit `O_NOFOLLOW` und `O_DIRECTORY` relativ zum vorigen und
   prüft ihn mit `fstat`. Die Datei öffnet es mit `O_NOFOLLOW` und prüft sie mit `fstat`, bevor es ein Byte liest. Ein Ordner über dem
   letzten darf schreibbar sein, wenn er das Sticky-Bit trägt (wie `/tmp`); der Ordner der Datei nie.
-- **Nicht verglichen** werden heute `klassen` über die Stellen der Routen hinaus, `vorgabestufe`, `kunden`, `kundendaten_an_cloud`,
-  `harness`, `mcp` und der Block `effort`. Keines davon öffnet ein Netzziel oder ändert eine Route. Der Block `effort` trägt aber
-  Grenzen der Admins; liest das Crate ihn, muss er ebenfalls aus der Vorgabe kommen (OPEN 15).
+- **Werte der Admins: nur streichen oder verengen (Entscheid des Orchestrators E5, 03.12.2026; Bezug und Rechte: Entscheid des
+  Orchestrators zu OPEN 17, 03.12.2026).** Für die Werte der Admins außerhalb der Routentabelle gilt dieselbe Regel wie für die
+  Routentabelle: Die Datei des Nutzers darf sie streichen oder verengen, nie erweitern. **Bezug ist die Quelle jedes Werts**, eine Datei
+  mit Systemrechten; der Lader von `regelebenen` schreibt nur die Arbeitskopie, nie `vorgabe.json` (E4; `rust/spec/regelebenen/README.md`
+  Abschnitt 15.12.4 und OPEN 29).
+
+  | Wert | Quelle | Wer vergleicht vor dem Anwenden |
+  |---|---|---|
+  | Routen, Netzziele, `eingeschraenktes_token`, `ziel_oeffentlich` | `vorgabe.json` | „Lauf starten“, Schritt 4b |
+  | `leseklassen` | Firmenvorgabe `/etc/werkbank/vorgabe/firmenvorgabe.json`, nach der Zuordnung Konto zu Pseudonym durch den Dienst | der Dienst, bevor er die Liste an datentor gibt |
+  | Block `effort`, Optionen des Pilots (`harness.copilot.werkzeuge_ohne_rueckfrage`, Ziel der Telemetrie) | die Ebene `firma` von `regelebenen`, gelesen vom Lader | „Lauf starten“, Schritt 4b |
+
+  Die Regel des Verengens je Wert:
+  - **Block `effort`:** Für Harness, Route und Modell des Starts müssen die erlaubten Efforts nach der Datei des Nutzers (Regel
+    „Erlaubte Efforts eines Starts“) eine Teilmenge der erlaubten Efforts nach der Quelle sein. Ein Eintrag zu streichen kann eine
+    Wahl erweitern; darum zählt nur das Ergebnis, nicht die Einträge. Die `vorgabe` eines Starts prüft weiter Stufe 18 von
+    Vertrag 1 gegen die Grenze der Datei des Nutzers; diese liegt dann in der Grenze der Quelle.
+  - **`harness.copilot.werkzeuge_ohne_rueckfrage`:** jeder Wert steht auch in der Quelle. Nennt die Quelle keinen Wert, darf die Datei
+    des Nutzers den Block nur mit leerer Liste tragen.
+  - **`ziel_oeffentlich`:** `true` nur, wo `vorgabe.json` an derselben Route `true` sagt.
+  - **`leseklassen`:** Jeder Eintrag `nutzer` der Quelle steht auch in der Datei des Nutzers, mit derselben oder einer niedrigeren
+    Klasse; ihn zu streichen hieße, die Person auf ihre Gruppen zurückzustufen, und das kann sie heben. Jeder Eintrag der Datei des
+    Nutzers steht in der Quelle mit demselben Paar aus `ebene` und `wer` und einer Klasse, die nicht niedriger liegt. Ein Eintrag
+    `gruppe` darf fehlen. Jede Klasse eines Eintrags steht an derselben Stelle von `klassen` wie in `vorgabe.json`.
+
+  Weitet die Arbeitskopie einen Wert, endet der Start mit `lauf.vorgabe_admin_erweitert` (`Wert der Admins weiter als die Vorgabe der
+  Firma`, Exit 78). Der Dienst gibt dann keine `leseklassen` an datentor; es gilt P2, niemand liest.
+
+  **Falsche Rechte: fail closed, ohne Rückfall.**
+  - `vorgabe.json`: wie unten, `lauf.vorgabe_unsicher` oder `lauf.vorgabe_fehlt` (Exit 78).
+  - Firmenvorgabe mit falschen Rechten (`rust/spec/regelebenen/README.md` Abschnitt 15.12.3, H3): Der Lader lädt keine Admins, keine
+    `leseklassen` und keine Werte der Ebene `firma`. Es entsteht kein Tor. Ein Start endet mit `lauf.vorgabe_unsicher`, sobald `effort`
+    oder eine Option des Pilots aus dieser Datei kommt.
+  - Fehlt die Firmenvorgabe, gilt regelebenen Abschnitt 15.12.4: keine Admins, leere `leseklassen`. Für den Block `effort` gilt dann
+    „kein Effort wählbar“ wie bei einem fehlenden Block.
+
+  alt: „Der Lader von `regelebenen` schreibt sie darum in die Vorgabe und gleich in die Arbeitskopie (E4, OPEN 17). Schritt 4b vergleicht
+  bei jedem Start“, gefolgt von denselben vier Regeln, jeweils gegen „die Vorgabe“. „Der Dienst wendet `leseklassen` erst nach demselben
+  Vergleich an (Vertrag `dienst`, OPEN 17).“
+- **Nicht verglichen** werden heute `klassen` über die Stellen der Routen und der Leseklassen hinaus, `vorgabestufe`, `kunden`,
+  `kundendaten_an_cloud` und `mcp`. Keines davon öffnet ein Netzziel oder ändert eine Route. Für sie gilt E5 ebenso, sobald ein
+  Leser sie als Wert der Admins nimmt; die genaue Regel des Verengens folgt dann. alt: „Nicht verglichen werden heute `klassen` über
+  die Stellen der Routen hinaus, `vorgabestufe`, `kunden`, `kundendaten_an_cloud`, `harness`, `mcp` und der Block `effort`. Keines
+  davon öffnet ein Netzziel oder ändert eine Route. Der Block `effort` trägt aber Grenzen der Admins; liest das Crate ihn, muss er
+  ebenfalls aus der Vorgabe kommen (OPEN 15).“
 - Der Prüfbau (Feature `pruefbau`) liest `vorgabe.json` neben dem Programm und nimmt neben root auch den eigenen Nutzer als Eigentümer;
   der ausgelieferte Bau nimmt nur root.
 - Tests: `crates/lauf/src/ziele/vorgabe/tests.rs` (Regeln, Lesen, Routentabelle, Schnittmenge), `crates/lauf/src/ablauf/tests.rs`
@@ -651,11 +784,11 @@ sie unverändert an die Ansicht durch.
 |---|---|---|---|
 | 1 | `einst.zu_gross` | mehr als 65536 Byte | `Einstellungsdatei zu gross` |
 | 2 | `einst.json_ungueltig` | kein UTF-8, BOM, Syntaxfehler, doppelter Schlüssel in einem Objekt, oberste Ebene kein Objekt, Text nach dem Objekt, mehr als 127 Verschachtelungsebenen | `kein gueltiges JSON` |
-| 3 | `einst.schluessel_unbekannt` | ein Schlüssel außerhalb der Form der Bezugsfassung, auf jeder Ebene (in Fassung 1 auch `ziel`, `modell` und `netzziele` einer Route) | `unbekannter Schluessel` |
+| 3 | `einst.schluessel_unbekannt` | ein Schlüssel außerhalb der Form der Bezugsfassung, auf jeder Ebene (in Fassung 1 auch `ziel`, `modell` und `netzziele` einer Route; in Fassung 1 und 2 auch `leseklassen` und `ziel_oeffentlich`) | `unbekannter Schluessel` |
 | 4 | `einst.route_ohne_klasse` | eine Route ohne `klasse` oder mit `klasse: null` | `Route ohne Klasse` |
 | 5 | `einst.schluessel_fehlt` | ein Pflichtschlüssel der Bezugsfassung fehlt (in beiden Fassungen `fassung`, `klassen`, `routen`, `kunden`, `kundendaten_an_cloud`, dazu `vorgabe` und `freigaben` darin, `route` und `kunde` einer Freigabe, `schluessel` und `art` einer Route, `schluessel` eines Kunden; in Fassung 2 `netzziele` einer Route, `host`, `port` oder `zugriff` eines Netzziels, `methode` oder `pfad` eines Pfadeintrags; `ziel` und `modell` der lokalen Route siehe Stufe 18) | `Pflichtfeld fehlt` |
 | 6 | `einst.typ_falsch` | falscher JSON-Typ (etwa `fassung` als Text oder `1.0`, `kundendaten_an_cloud` als Text, `ziel` oder `modell` kein Text, `schluessel` kein Wahrheitswert, `port` kein Zahlwort einer Ganzzahl) | `falscher Typ` |
-| 7 | `einst.fassung_unbekannt` | `fassung` ist eine Ganzzahl, aber weder `1` noch `2` | `Fassung unbekannt` |
+| 7 | `einst.fassung_unbekannt` | `fassung` ist eine Ganzzahl, aber nicht `1`, `2` oder `3` (alt: weder `1` noch `2`) | `Fassung unbekannt` |
 | 8 | `einst.anzahl` | eine Liste außerhalb ihrer Grenzen (etwa keine Route, keine Klasse, mehr als 64 Netzziele, `pfade` leer oder mit mehr als 32 Einträgen) | `Anzahl ausserhalb der Grenzen` |
 | 9 | `einst.kennung_form` | eine Kennung verletzt die Form | `Kennung hat falsche Form` |
 | 10 | `einst.kennung_doppelt` | doppelt in `klassen`, in Routen- oder Kundenschlüsseln, in `erlaubt`, `verboten` oder `freigaben` (dort dasselbe Paar `route`/`kunde` zweimal) oder in `netzziele` einer Route (dasselbe Paar `host`/`port` zweimal) oder in `pfade` (dasselbe Paar `methode`/`pfad` zweimal). Routen- und Kundenschlüssel sind getrennte Namensräume: eine Route und ein Kunde dürfen denselben Schlüssel tragen | `Kennung doppelt` |
@@ -686,6 +819,11 @@ sie unverändert an die Ansicht durch.
 | 35 | `einst.effort_harness` | Fassung 2 (Nachtrag 26.11.2026): `harness` einer Grenze in `effort.grenzen` steht nicht in der Harness-Tabelle von Vertrag 1 | `Harness der Effort-Grenze unbekannt` |
 | 36 | `einst.effort_wert` | Fassung 2 (Nachtrag 26.11.2026): ein Wert in `erlaubt` einer Grenze ist kein Effort-Wert dieses Harness | `Effort-Wert nicht erlaubt` |
 | 37 | `einst.token_ohne_schluessel` | Fassung 2: `eingeschraenktes_token: true` an einer Route ohne Ziel mit `schluessel: true` | `eingeschraenktes Token ohne Ziel mit Schluessel` |
+| 38 | `einst.leseklasse_ebene` | Fassung 3 (Nachtrag 03.12.2026): `ebene` eines Eintrags in `leseklassen` ist weder `nutzer` noch `gruppe` | `Ebene der Leseklasse unbekannt` |
+| 39 | `einst.leseklasse_pseudonym` | Fassung 3: `wer` eines Eintrags mit `ebene: nutzer` ist kein Pseudonym `^ps_[0-9a-f]{32}$` | `Nutzer der Leseklasse ohne Pseudonym` |
+| 40 | `einst.oeffentlich_ohne_name` | Fassung 3: `ziel_oeffentlich: true` an einer Cloud-Route oder an einer lokalen Route mit IPv4-Ziel | `oeffentliches Ziel ohne Namen` |
+
+Die Stufen 8, 9, 10 und 12 gelten in Fassung 3 auch für `leseklassen` (Abschnitt „Fassung 3“).
 
 Dazu kommt ein Code, den nur das Programm „Lauf starten“ meldet, weil er den Dateizugriff betrifft:
 `lauf.einst_unlesbar` (Datei fehlt oder ist nicht lesbar). Siehe Vertrag 1, Abschnitt „Aufruf“.
@@ -695,8 +833,9 @@ Dazu kommt ein Code, den nur das Programm „Lauf starten“ meldet, weil er den
 Eine Bibliothek (künftig Crate `einstellungen` unter `rust/crates/einstellungen`) liest und prüft die Datei. Dieser
 Vertrag beschreibt nur die Schnittstelle; gebaut wird sie in einer späteren Fassung.
 
-- `lesen(bytes) -> Result<Einstellungen, Fehler>`: führt die Stufen 1 bis 34 und 37 aus (mit dem Block `effort` 1 bis 37). Eine Leserin, die nur Fassung 1
-  kennt, führt die Stufen 1 bis 17 aus und meldet für `fassung: 2` den Code `einst.fassung_unbekannt`.
+- `lesen(bytes) -> Result<Einstellungen, Fehler>`: führt die Stufen 1 bis 34 und 37 aus (mit dem Block `effort` 1 bis 37, mit Fassung 3
+  1 bis 40). Eine Leserin, die nur Fassung 1 kennt, führt die Stufen 1 bis 17 aus und meldet für `fassung: 2` den Code
+  `einst.fassung_unbekannt`; eine Leserin bis Fassung 2 meldet ihn für `fassung: 3`.
 - `Fehler::code() -> &'static str` gibt den Code aus der Tabelle; `Fehler::grund() -> &'static str` den festen
   Grund aus der Tabelle (ASCII, ohne Pfad und ohne Inhalt der Datei).
 - `Einstellungen` gibt Routen (Schlüssel, Art, Position der Klasse, Ziel als Schema, Host, Port und Pfad, Modell, Netzziele mit Zugriffsart, Schlüsselbindung und Pfaden),
@@ -718,7 +857,8 @@ Form kennt keinen tief verschachtelten Wert; Fälle an der Grenze stehen darum u
 
 `pruefen.py` prüft heute: Jede Datei in `faelle/` hat ein Gegenstück in `erwartet/`; Größe und JSON-Lesen (BOM,
 doppelter Schlüssel, UTF-8) stimmen mit dem erwarteten Code; das Schema nimmt jeden gültigen Fall an und lehnt jeden
-Fall der Stufen 3 bis 9, 11, 16, 18 bis 20, 23 bis 32, 34 und 37 ab. Erst mit dem Bau prüfbar sind: Stufe 33 (Querverweis zwischen `lesen` und `schreiben`) und das Doppel in `werkzeuge_ohne_rueckfrage` (Stufe 10, wie bei den Listen von `mcp`), Stufe 10 für Routen und Kunden (JSON Schema
+Fall der Stufen 3 bis 9, 11, 16, 18 bis 20, 23 bis 32, 34 und 37 bis 40 ab; das gilt auch für die ausstehenden Fälle der Fassung 3.
+Für `leseklassen` erst mit dem Bau prüfbar: das Doppel (Stufe 10), die Klasse in `klassen` (Stufe 12) und `3.0` gegen `3`. Erst mit dem Bau prüfbar sind: Stufe 33 (Querverweis zwischen `lesen` und `schreiben`) und das Doppel in `werkzeuge_ohne_rueckfrage` (Stufe 10, wie bei den Listen von `mcp`), Stufe 10 für Routen und Kunden (JSON Schema
 vergleicht dort ganze Objekte), Stufen 12 bis 15 und 17 (Querverweise), Stufen 21 und 22 (Portwert und Hostregel des
 Ziels), IPv4-Teile über 255 (Fall `ziel-form-ipv4-256`), die Reihenfolge der Stufen und `1.0` gegen `1` (JSON Schema
 hält beide für gleich).
@@ -756,26 +896,33 @@ python3 -I rust/spec/einstellungen/bau-faelle.py            # Fälle neu erzeuge
    `vorfuehrung.json` einsetzt (Paket oder Läufer); dieser Vertrag legt nur die Datei fest.“
 6. **Weitere Ziele einer lokalen Route.** Fassung 2 erlaubt einer lokalen Route nur ihr Ziel. Braucht die Organisation
    mehr (etwa einen Paketspiegel), folgt das mit einer neuen Fassung.
-7. **Firmennetz-Host.** Die Hostregel prüft nur die Form: Ein Name mit `https` gilt als Firmennetz-Host. Ob er
-   wirklich im Firmennetz auflöst, prüft Fassung 2 nicht. Vorschlag: Der Modellweg verbindet nur, wenn der Name auf
-   eine private Adresse auflöst. Das entscheidet die Organisation (Art der Erreichbarkeit).
+7. **Firmennetz-Host: entschieden (Entscheid des Orchestrators E2, 03.12.2026).** Der Modellweg verbindet ein Ziel mit Namen nur,
+   wenn jede Adresse der Auflösung Loopback oder privat ist, und prüft jede Auflösung neu; der Admin-Schalter `ziel_oeffentlich`
+   (Fassung 3) erlaubt eine öffentliche Adresse (Hostregel, Punkt „Name im Firmennetz“). alt: „Vorschlag: Der Modellweg verbindet nur,
+   wenn der Name auf eine private Adresse auflöst. Das entscheidet die Organisation (Art der Erreichbarkeit).“
 8. **Schlüssel des Modell-Gateways.** Ein Modell-Gateway verlangt oft je Rechner einen virtuellen Schlüssel
    (`Authorization: Bearer`). Fassung 2 hat bewusst kein Feld dafür: Der Schlüssel steht nie in dieser Datei und nie im
    Einschluss. Der Modellweg liest ihn aus einer Datei 0600 außerhalb; den Pfad nimmt das Startprogramm aus seiner
    eigenen Konfiguration (Vertrag 1, `rust/spec/modellweg/`).
 9. **Zugriffsart ohne Angabe: entschieden.** `zugriff` ist Pflicht (A141, fail closed; Projektentscheid, 20.11.2026).
    Die frühere Vorgabe `verbinden` entfällt.
-10. **Neuere Versionen der Harnesses (Nachtrag 26.11.2026).** Die Werte des Blocks `effort` sind mit claude 2.1.332, copilot 1.0.116 und
-    pi 1.6.1 gemessen. Vertrag 1 nennt copilot 1.0.88 und pi 1.5.2. Ob die älteren Versionen dieselben Optionen kennen, ist nicht
-    gemessen. Empfehlung: das Paket legt die Versionen fest, und der Bau misst die Optionen dort neu.
-11. **Lader der Ebenen und Block `effort`.** Wer den Wert aus `regelebenen` in diese Datei schreibt, legt der Bau des Laders fest.
-    Empfehlung: der Lader, mit demselben Lesen wie heute; der Dienst liest weiter nur `lauf.einstellungen`.
+10. **Neuere Versionen der Harnesses: entschieden (Entscheid des Orchestrators E6, 03.12.2026).** Das Paket legt die Versionen fest,
+    und der Bau misst die Optionen mit diesen Versionen neu (Abschnitt „Block `effort`“, Werte je Harness). Offen bleibt nur die
+    Messung selbst. alt: „Ob die älteren Versionen dieselben Optionen kennen, ist nicht gemessen. Empfehlung: das Paket legt die
+    Versionen fest, und der Bau misst die Optionen dort neu.“
+11. **Lader der Ebenen und Block `effort`: entschieden (Entscheid des Orchestrators E4, 03.12.2026).** Der Lader von `regelebenen`
+    schreibt den Block; der Dienst liest nur `lauf.einstellungen`. alt: „Wer den Wert aus `regelebenen` in diese Datei schreibt, legt der
+    Bau des Laders fest. Empfehlung: der Lader, mit demselben Lesen wie heute; der Dienst liest weiter nur `lauf.einstellungen`.“
 12. **Optionen des Pilots (Nachtrag 27.11.2026, Entscheid des Orchestrators).** Der Katalog von `regelebenen` (Abschnitt 15.1.1) nennt
     sechs Optionen mit Vorgabe „aus“. In diese Datei wirken heute nur zwei, beide hergeleitet: `optionen.copilot_ohne_rueckfrage` auf
     `harness.copilot.werkzeuge_ohne_rueckfrage` und `optionen.copilot_telemetrie` auf den Eintrag mit Host
     `telemetry.individual.githubcopilot.com` in `routen[].netzziele`. Für die übrigen vier hat Vertrag 2 kein Feld; es folgt mit dem
-    Bau (`regelebenen` OPEN 17, 18, 20 und 21). Empfehlung: dieselbe Lösung wie OPEN 11.
-13. **Feld `leseklassen` (Nachtrag 27.11.2026, Projektentscheid, 27.11.2026).** Die Admins setzen die Leseklasse je Person oder Gruppe
+    Bau (`regelebenen` OPEN 17, 18, 20 und 21). Entschieden (Entscheid des Orchestrators E4, 03.12.2026): wie OPEN 11, der Lader von
+    `regelebenen` schreibt die Optionen. alt: „Empfehlung: dieselbe Lösung wie OPEN 11.“
+13. **Feld `leseklassen`: entschieden (Entscheid des Orchestrators E3, 03.12.2026), Fassung 3 (Abschnitt „Fassung 3“).** Abweichend vom
+    Vorschlag: höchstens 1024 statt 4096 Einträge (Grenze der Datei), und die zwei neuen Codes heißen `einst.leseklasse_ebene` (38) und
+    `einst.leseklasse_pseudonym` (39). Der Vorschlag bleibt als Herkunft stehen:
+    alt: **Feld `leseklassen` (Nachtrag 27.11.2026, Projektentscheid, 27.11.2026).** Die Admins setzen die Leseklasse je Person oder Gruppe
     als Einstellung im Lauf (`rust/spec/regelebenen/README.md`, Abschnitt 15.11). Diese Datei hat das Feld noch nicht. Vorschlag für
     eine neue Fassung: ein optionales Feld `leseklassen` in der Form von `rust/spec/datentor/person/VERTRAG.md`, Abschnitt 3, mit
     höchstens 4096 Einträgen. Bei `ebene: nutzer` steht in `wer` das Pseudonym, nie ein Konto; die Zuordnung macht der Dienst vorher.
@@ -796,6 +943,27 @@ python3 -I rust/spec/einstellungen/bau-faelle.py            # Fälle neu erzeuge
     heute nicht.
     Vorschlag: Sobald es sie liest, gilt für sie dieselbe Regel wie für die Routentabelle, also nur streichen oder verengen, nie
     erweitern.
+    Entschieden (Entscheid des Orchestrators E5, 03.12.2026): so, mit dem Vergleich in Schritt 4b (Abschnitt „Vorgabe der Firma für die
+    Netzziele“, Punkt „Werte der Admins“) und dem Code `lauf.vorgabe_admin_erweitert`.
+16. **Geschlossen (Entscheid des Orchestrators, 03.12.2026): Code der Ablehnung am Modellweg.** Die Regel E2 setzt der Modellweg in
+    Schritt 6 der Betriebsart 1 durch. Eine Adresse außerhalb des Firmennetzes beendet den Start mit Exit 69 `mw.ziel_oeffentlich`
+    („Ziel ausserhalb des Firmennetzes“), vor dem Socket und ohne Verbindung. Eine Kettenzeile gibt es nicht, weil der Start vor der
+    Bereitschaft endet; fest ist die stderr-Zeile wie bei `mw.ziel_unaufloesbar`. Den Schalter `ziel_oeffentlich` nimmt der
+    Modellweg als `--ziel-oeffentlich`; „Lauf starten“ reicht ihn noch nicht weiter (Vertrag 8, OPEN 45). Fälle und Tests: Vertrag
+    8, Abschnitt 16. alt: „Die Regel E2 (Name nur auf Loopback oder private Adressen, jede Auflösung neu, Schalter
+    `ziel_oeffentlich`) setzt der Modellweg durch. Den Code, die Protokollzeile und die Fälle legt Vertrag 8
+    (`rust/spec/modellweg/`) fest; bis dahin hat dieser Vertrag nur die Regel.“
+17. **Lader und Vorgabe der Firma: entschieden (Entscheid des Orchestrators, 03.12.2026).** `vorgabe.json` schreibt nur root
+    (`postinst`, `werkbank-gateway setzen … [--oeffentlich]`); der Lader und der Schreibhelfer nie. Der Vergleich nach E5 geht gegen die
+    Quelle je Wert, falsche Rechte enden fail closed ohne Rückfall (Abschnitt „Vorgabe der Firma für die Netzziele“, Punkt „Werte der
+    Admins“). Die Ebene `firma` von `regelebenen` liegt nach Empfehlung in der Datei der Firmenvorgabe (Schreibhelfer, `werkbank-vorgabe`,
+    `0644`); den Eintrag machen `regelebenen` (OPEN 1) und der Paketvertrag. Offen bleiben dort: die Option `--oeffentlich` (Paket), die
+    Fälle von Schritt 4b zu `lauf.vorgabe_admin_erweitert` (Vertrag 1 und Crate `lauf`) und der Vergleich im Dienst vor dem Anwenden von
+    `leseklassen` (Vertrag `dienst`). alt: „Nach E4 und E5 schreibt der Lader von `regelebenen` die Werte der Admins in die Vorgabe der
+    Firma (root, 0644) und gleich in die Arbeitskopie. Mit welchen Rechten er das tut, legen `regelebenen` und der Paketvertrag fest.“
+18. **Grenze der Leseklassen im Teilvertrag `datentor person`: erledigt (03.12.2026).** Abschnitt 3 dort nennt 4096 jetzt als Grenze
+    des Tors und verweist auf die Grenze von 1024 dieser Datei. alt: „Abschnitt 3 und 10 nennen 4096 Einträge als „die Grenze des
+    Feldes in den Einstellungen“ … der Satz dort braucht eine Berichtigung durch den Eigentümer des Teilvertrags.“
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

@@ -52,7 +52,7 @@ fn ausserhalb_von_windows_endet_das_programm_mit_69() {
     );
 }
 
-/// Every call outside the five forms is a usage error (64), on every system. alt: every argument was one, with the line
+/// Every call outside the six forms is a usage error (64), on every system. alt: every argument was one, with the line
 /// "kein Argument erlaubt; der Dienststeuerungs-Manager startet das Programm ohne Argumente".
 #[test]
 fn ein_unbekannter_aufruf_ist_ein_aufruffehler() {
@@ -61,6 +61,8 @@ fn ein_unbekannter_aufruf_ist_ein_aufruffehler() {
         &["--erst"],
         &["--einrichten", "--rollback"],
         &["--entfernen", "--erst"],
+        &["--einrichten", "--alles"],
+        &["--entfernen", "--alles", "--rollback"],
         &["--einrichten", "--erst", "x"],
     ] {
         let aus = Command::new(programm())
@@ -71,12 +73,12 @@ fn ein_unbekannter_aufruf_ist_ein_aufruffehler() {
         assert_eq!(aus.stdout, Vec::<u8>::new());
         assert_eq!(
             String::from_utf8_lossy(&aus.stderr),
-            "wb-plattform: unbekannter Aufruf; erlaubt sind kein Argument (Dienst), --einrichten [--erst] und --entfernen [--rollback]\n"
+            "wb-plattform: unbekannter Aufruf; erlaubt sind kein Argument (Dienst), --einrichten [--erst] und --entfernen [--rollback | --alles]\n"
         );
     }
 }
 
-/// Outside Windows the four forms of the setup end with one line and 69, and touch nothing.
+/// Outside Windows the five forms of the setup end with one line and 69, and touch nothing.
 #[cfg(not(windows))]
 #[test]
 fn ausserhalb_von_windows_endet_die_einrichtung_mit_69() {
@@ -85,6 +87,7 @@ fn ausserhalb_von_windows_endet_die_einrichtung_mit_69() {
         &["--einrichten", "--erst"],
         &["--entfernen"],
         &["--entfernen", "--rollback"],
+        &["--entfernen", "--alles"],
     ] {
         let aus = Command::new(programm())
             .args(argumente)

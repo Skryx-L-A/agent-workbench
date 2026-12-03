@@ -1565,6 +1565,12 @@ def form_vorgabe(inhalt):
         if e["ebene"] not in ("nutzer", "gruppe") or (e["ebene"], e["wer"]) in paare:
             return False
         paare.add((e["ebene"], e["wer"]))
+    # werte (OPEN 32 b, Entscheid des Orchestrators, 03.12.2026): optional; ein Objekt aus Schlüsseln der Ebene firma im
+    # Bereich admin ohne leseklassen, kein Wert null. Typ und Grenzen prüft erst der Lader gegen Klassen und Gruppen.
+    if "werte" in inhalt:
+        w = inhalt["werte"]
+        if not isinstance(w, dict) or not all(ist_firmenwert(k) and v is not None for k, v in w.items()):
+            return False
     return True
 
 
@@ -1940,6 +1946,109 @@ def bauen_schreiben():
     return fehler, ausgabe
 
 
+# --- Werte der Ebene firma in der Firmenvorgabe (OPEN 32 b, Entscheid des Orchestrators, 03.12.2026) ---------------------
+# README Abschnitt 15.12.6. Die Referenz ist der Teil des Laders, den die Bibliothek trägt: H4 der Datei (form_vorgabe) und
+# Firmenvorgabe::stand. Die Fälle stehen in faelle-vorgabe/ und erwartet-vorgabe/. Konten sind Platzhalter der Form konto-*.
+ADM_V = "ps_00000000000000000000000000000b01"
+NUTZER_V = "ps_00000000000000000000000000000c01"
+FIRMA_V = {"klassen": ["oeffentlich", "intern", "kundendaten"], "gruppen": {"g-eins": [NUTZER_V]}}
+ZU_V = {"konto-admin": ADM_V, "konto-nutzer": NUTZER_V}
+GESPEICHERT_V = {"optionen.lokale_ca": False, "aufsicht.einloesefrist_ms": 600000}
+LADEFEHLER = "firmenvorgabe.ladefehler"
+
+
+def ist_firmenwert(schluessel):
+    e = KATALOG.get(schluessel)
+    return schluessel != _L and e is not None and e["bereich"] == "admin" and "firma" in e["ebenen"]
+
+
+def lader_stand(fall):
+    """H4 und Firmenvorgabe::stand: Code oder None, die Admins als Pseudonyme und werte.firma des Stands."""
+    datei, firma, zu = fall["firmenvorgabe"], fall["firma"], fall["zuordnung"]
+    fehler = {"code": LADEFEHLER, "admins": None, "werte_firma": None}
+    if not form_vorgabe(datei):
+        return fehler
+    admins = []
+    for k in datei["admins"]:
+        p = zu.get(k)
+        if p is not None and PSEUDONYM.match(p) and p not in admins:
+            admins.append(p)
+    liste = []
+    for x in datei[_L]:
+        x = dict(x)
+        if x["ebene"] == "nutzer":
+            if x["wer"] not in zu:
+                return fehler
+            x["wer"] = zu[x["wer"]]
+        liste.append(x)
+    if not wert_gueltig(KATALOG[_L], liste, firma["klassen"], firma["gruppen"]):
+        return fehler
+    werte = datei.get("werte", {})
+    for k, v in werte.items():
+        if not ist_firmenwert(k) or not wert_gueltig(KATALOG[k], v, firma["klassen"], firma["gruppen"]):
+            return fehler
+    firma_werte = dict(fall["werte_firma"])
+    firma_werte.update(werte)
+    firma_werte[_L] = liste
+    return {"code": None, "admins": admins, "werte_firma": firma_werte}
+
+
+FAELLE_VORGABE = []
+
+
+def fall_v(name, anforderungen, beschreibung, werte, soll_code, mit_feld=True):
+    datei = {"admins": ["konto-admin"], _L: [LE("gruppe", "g-eins", "intern"), LE("nutzer", "konto-nutzer", "oeffentlich")]}
+    if mit_feld:
+        datei["werte"] = werte
+    FAELLE_VORGABE.append({"name": name, "anforderungen": anforderungen, "beschreibung": beschreibung,
+                           "firma": FIRMA_V, "zuordnung": ZU_V, "werte_firma": GESPEICHERT_V, "firmenvorgabe": datei,
+                           "_soll": soll_code})
+
+
+fall_v("vorgabe-werte-ohne-feld", ["A26", "A27"],
+       "die Firmenvorgabe hat kein Feld werte: die gespeicherten Werte der Ebene firma bleiben, nur leseklassen kommt dazu",
+       None, None, mit_feld=False)
+fall_v("vorgabe-werte-leer", ["A26", "A27"],
+       "werte ist ein leeres Objekt: nichts ändert sich außer leseklassen", {}, None)
+fall_v("vorgabe-werte-gueltig", ["A26", "A27", "A30"],
+       "gültige Werte je Feldart: Schalter, Ganzzahl, Grenzen und Klassenliste; ein Wert der Datei ersetzt den gespeicherten, "
+       "ein Schlüssel, den die Datei nicht nennt, bleibt",
+       {"optionen.lokale_ca": True, "aufsicht.freigabefrist_ms": 120000,
+        "effort.grenzen": [{"harness": "copilot", "klasse": "kundendaten", "erlaubt": ["low"]}],
+        "harnesses": {"kundendaten": ["claude", "copilot"]}, "modelle": {"intern": ["modell-a"]},
+        "optionen.copilot_ohne_rueckfrage": False}, None)
+fall_v("vorgabe-werte-schluessel-fremd", ["A27"],
+       "ein Schlüssel, den der Katalog nicht kennt: Ladefehler, es entsteht kein Tor", {"optionen.unbekannt": True}, LADEFEHLER)
+fall_v("vorgabe-werte-nutzerschluessel", ["A27"],
+       "ein Schlüssel aus dem Bereich nutzer gehört nicht in die Firmenvorgabe: Ladefehler", {"aussehen.thema": "hell"}, LADEFEHLER)
+fall_v("vorgabe-werte-fest", ["A27", "A30"],
+       "optionen.herstellerzugang steht auf keiner Ebene, auch nicht mit dem Wert der Vorgabe: Ladefehler",
+       {"optionen.herstellerzugang": False}, LADEFEHLER)
+fall_v("vorgabe-werte-leseklassen", ["A27", "E3"],
+       "leseklassen hat ein eigenes Feld und steht nicht in werte: Ladefehler", {_L: []}, LADEFEHLER)
+fall_v("vorgabe-werte-typ-falsch", ["A27"],
+       "ein Schalter als Text: Ladefehler", {"optionen.lokale_ca": "ja"}, LADEFEHLER)
+fall_v("vorgabe-werte-null", ["A27"],
+       "null als Wert: Ladefehler", {"optionen.lokale_ca": None}, LADEFEHLER)
+fall_v("vorgabe-werte-ausser-grenze", ["A27"],
+       "eine Frist von 0 ms liegt unter der Grenze 1: Ladefehler", {"aufsicht.freigabefrist_ms": 0}, LADEFEHLER)
+fall_v("vorgabe-werte-klasse-unbekannt", ["A27"],
+       "eine Grenze nennt eine Klasse, die die Firmendatei nicht kennt: Ladefehler",
+       {"effort.grenzen": [{"harness": "copilot", "klasse": "geheim", "erlaubt": ["low"]}]}, LADEFEHLER)
+fall_v("vorgabe-werte-kein-objekt", ["A27"],
+       "werte als Liste statt Objekt: Ladefehler", [], LADEFEHLER)
+
+
+def bauen_vorgabe():
+    fehler, ausgabe = [], []
+    for f in FAELLE_VORGABE:
+        erg = dict(name=f["name"], **lader_stand(f))
+        if erg["code"] != f["_soll"]:
+            fehler.append(f"{f['name']}: Referenz {erg['code']!r}, Tabelle {f['_soll']!r}")
+        ausgabe.append((f["name"], {k: v for k, v in f.items() if not k.startswith("_")}, erg))
+    return fehler, ausgabe
+
+
 def main():
     fehler = []
     ausgabe = []
@@ -1958,6 +2067,8 @@ def main():
     fehler += fehler_s
     fehler_w, ausgabe_w = bauen_schreiben()
     fehler += fehler_w
+    fehler_v, ausgabe_v = bauen_vorgabe()
+    fehler += fehler_v
     if fehler:
         for z in fehler:
             print("FEHLER", z)
@@ -1974,13 +2085,19 @@ def main():
     for name, sichtbar, erg in ausgabe_w:
         (HIER / "faelle-schreiben" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         (HIER / "erwartet-schreiben" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    for ordner in ("faelle-vorgabe", "erwartet-vorgabe"):
+        shutil.rmtree(HIER / ordner, ignore_errors=True)
+        (HIER / ordner).mkdir()
+    for name, sichtbar, erg in ausgabe_v:
+        (HIER / "faelle-vorgabe" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        (HIER / "erwartet-vorgabe" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     for ordner in ("faelle", "erwartet"):
         shutil.rmtree(HIER / ordner, ignore_errors=True)
         (HIER / ordner).mkdir()
     for name, sichtbar, erg in ausgabe:
         (HIER / "faelle" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         (HIER / "erwartet" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print(f"{len(ausgabe)} Fälle, {len(ausgabe_s)} Fälle zu setzen und sicht und {len(ausgabe_w)} Fälle zum Schreibweg "
+    print(f"{len(ausgabe)} Fälle, {len(ausgabe_s)} Fälle zu setzen und sicht und {len(ausgabe_w)} Fälle zum Schreibweg und {len(ausgabe_v)} Fälle zur Firmenvorgabe "
           "geschrieben, Kernwerte stimmen")
     return 0
 

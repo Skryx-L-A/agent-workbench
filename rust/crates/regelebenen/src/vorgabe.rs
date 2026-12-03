@@ -9,10 +9,12 @@ use serde_json::{Map, Value};
 
 use crate::einstellung::{Stand, Werte};
 use crate::json;
-use crate::katalog::{self, LESEKLASSEN};
+use crate::katalog::{self, Bereich, LESEKLASSEN, Platz};
 
 /// Name of the list of the admin accounts.
 pub const ADMINS: &str = "admins";
+/// Name of the optional object of the values of the level `firma` (OPEN 32 b, section 15.12.4).
+pub const WERTE: &str = "werte";
 /// Most bytes of the file; a longer file is a load error (H4, DI-E2 point 1).
 pub const GRENZE_DATEI: usize = 1_048_576;
 /// Write permission for group or others (H3).
@@ -155,15 +157,33 @@ fn leseklassen_der_form(l: &Value) -> bool {
     true
 }
 
+/// `true` if `schluessel` may stand in `werte` of the company default: a key of the catalogue in the area `admin`
+/// that may stand on the level `firma`, other than `leseklassen` (that has its own field).
+#[must_use]
+pub fn ist_firmenwert(schluessel: &str) -> bool {
+    schluessel != LESEKLASSEN
+        && katalog::eintrag(schluessel)
+            .is_some_and(|e| e.bereich == Bereich::Admin && e.erlaubt_auf(Platz::Firma))
+}
+
+/// The form of `werte` (OPEN 32 b): an object whose keys pass [`ist_firmenwert`] and whose values are not `null`.
+/// Type, values and limits need the classes and groups of the company file; [`Firmenvorgabe::stand`] checks them.
+fn werte_der_form(w: &Value) -> bool {
+    w.as_object()
+        .is_some_and(|o| o.iter().all(|(k, v)| ist_firmenwert(k) && !v.is_null()))
+}
+
 /// The admin accounts of `inhalt` if it has the form of the company default (H4, H8): an object with at least
 /// `admins` (distinct accounts) and `leseklassen` (at most 4096 objects with exactly `ebene` `nutzer` or `gruppe`,
-/// `wer` and `klasse` as texts, each pair of `ebene` and `wer` once). Further keys are allowed. Classes and groups are
-/// not checked here; [`Firmenvorgabe::stand`] does that. `None` otherwise.
+/// `wer` and `klasse` as texts, each pair of `ebene` and `wer` once), and, if present, `werte` in the form of
+/// [`werte_der_form`]. Further keys are allowed. Classes and groups are not checked here; [`Firmenvorgabe::stand`]
+/// does that. `None` otherwise.
 #[must_use]
 pub fn admins_der_form(inhalt: &Value) -> Option<Vec<&str>> {
     let o = inhalt.as_object()?;
     let admins = liste_der_admins(o.get(ADMINS)?)?;
-    leseklassen_der_form(o.get(LESEKLASSEN)?).then_some(admins)
+    (leseklassen_der_form(o.get(LESEKLASSEN)?) && o.get(WERTE).is_none_or(werte_der_form))
+        .then_some(admins)
 }
 
 /// The loaded company default: the accounts as the file names them.
@@ -173,6 +193,8 @@ pub struct Firmenvorgabe {
     pub admins: Vec<String>,
     /// `leseklassen` as in the file: at `ebene` `nutzer`, `wer` is an account.
     pub leseklassen: Vec<Value>,
+    /// `werte` as in the file: the values of the level `firma` other than `leseklassen`; empty without the field.
+    pub werte: Map<String, Value>,
     /// The whole content of the file; the service builds the request to the write helper from it (DI-E1 point 4).
     pub inhalt: Value,
     /// sha256 (hex, lower case) of the loaded bytes, the `basis` of a request; `None` without a file.
@@ -195,9 +217,15 @@ pub fn laden(bytes: &[u8]) -> Result<Firmenvorgabe, Vorgabefehler> {
         .map(str::to_owned)
         .collect();
     let leseklassen = inhalt[LESEKLASSEN].as_array().cloned().unwrap_or_default();
+    let werte = inhalt
+        .get(WERTE)
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
     Ok(Firmenvorgabe {
         admins,
         leseklassen,
+        werte,
         sha256: Some(formate::kette::sha256_hex(bytes)),
         inhalt,
     })
@@ -210,6 +238,7 @@ impl Firmenvorgabe {
         Firmenvorgabe {
             admins: Vec::new(),
             leseklassen: Vec::new(),
+            werte: Map::new(),
             inhalt: Value::Null,
             sha256: None,
         }
@@ -240,10 +269,13 @@ impl Firmenvorgabe {
     ///   without one is no admin (fail closed, DI-L11 point 4).
     /// - `werte.firma.leseklassen` is the list of the file with the pseudonym in place of each account. It replaces a
     ///   stored value of that key.
+    /// - Every key of `werte` of the file goes into `werte.firma` and replaces a stored value of that key (OPEN 32 b).
+    ///   Without the field the stored values stay as they are.
     ///
     /// # Errors
-    /// [`Vorgabefehler::Ladefehler`] if an account in `leseklassen` has no pseudonym, or if the list with pseudonyms
-    /// is not valid after 15.11 (a class not in `klassen`, a group not in `gruppen`); no gate comes into being
+    /// [`Vorgabefehler::Ladefehler`] if an account in `leseklassen` has no pseudonym, if the list with pseudonyms
+    /// is not valid after 15.11 (a class not in `klassen`, a group not in `gruppen`), or if a value of `werte` does not
+    /// have type, values and limits of its line of the catalogue (stage 7 of 15.4); no gate comes into being
     /// (15.12.3, "Ladefehler").
     pub fn stand(
         &self,
@@ -276,6 +308,15 @@ impl Firmenvorgabe {
         if !katalog::leseklassen_gut(&liste, &klassen, &gruppen) {
             return Err(Vorgabefehler::Ladefehler);
         }
+        for (k, v) in &self.werte {
+            let gut = katalog::eintrag(k).is_some_and(|e| {
+                ist_firmenwert(k) && katalog::wert_gueltig(e, v, &klassen, &gruppen)
+            });
+            if !gut {
+                return Err(Vorgabefehler::Ladefehler);
+            }
+        }
+        werte.firma.extend(self.werte.clone());
         werte.firma.insert(LESEKLASSEN.to_owned(), liste);
         Ok(Stand {
             klassen,
@@ -518,6 +559,149 @@ mod tests {
             .expect("state");
         assert_eq!(leer.admins, Vec::<String>::new());
         assert_eq!(leer.werte.firma[LESEKLASSEN], json!([]));
+    }
+
+    #[test]
+    fn firmenwerte_nur_adminschluessel_der_firma() {
+        for gut in [
+            "harnesses",
+            "modelle",
+            "effort.grenzen",
+            "optionen.copilot_ohne_rueckfrage",
+            "optionen.lokale_ca",
+            "optionen.copilot_eingeschraenktes_token",
+            "aufsicht.freigabefrist_ms",
+        ] {
+            assert!(ist_firmenwert(gut), "{gut}");
+        }
+        for schlecht in [
+            LESEKLASSEN,
+            "aussehen.thema",
+            "sitzung.modell",
+            "optionen.herstellerzugang",
+            "optionen.unbekannt",
+            "",
+        ] {
+            assert!(!ist_firmenwert(schlecht), "{schlecht}");
+        }
+    }
+
+    #[test]
+    fn werte_form() {
+        let mit = |w: Value| json!({"admins": [], "leseklassen": [], "werte": w});
+        assert!(admins_der_form(&mit(json!({}))).is_some());
+        assert!(
+            admins_der_form(&mit(
+                json!({"optionen.lokale_ca": true, "effort.grenzen": []})
+            ))
+            .is_some()
+        );
+        assert!(
+            admins_der_form(&mit(json!({"optionen.lokale_ca": "ja"}))).is_some(),
+            "the type is checked by stand"
+        );
+        for schlecht in [
+            json!([]),
+            json!(null),
+            json!("x"),
+            json!({"optionen.unbekannt": true}),
+            json!({"aussehen.thema": "hell"}),
+            json!({"optionen.herstellerzugang": false}),
+            json!({"leseklassen": []}),
+            json!({"optionen.lokale_ca": null}),
+        ] {
+            assert_eq!(admins_der_form(&mit(schlecht.clone())), None, "{schlecht}");
+        }
+        assert_eq!(
+            laden(br#"{"admins": [], "leseklassen": [], "werte": {"aussehen.thema": "hell"}}"#),
+            Err(Vorgabefehler::Ladefehler)
+        );
+        let v =
+            laden(br#"{"admins": [], "leseklassen": [], "werte": {"optionen.lokale_ca": true}}"#)
+                .expect("valid");
+        assert_eq!(v.werte.get("optionen.lokale_ca"), Some(&json!(true)));
+        assert!(
+            laden(br#"{"admins": [], "leseklassen": []}"#)
+                .expect("valid")
+                .werte
+                .is_empty()
+        );
+        assert!(Firmenvorgabe::fehlt().werte.is_empty());
+    }
+
+    #[test]
+    fn stand_legt_die_werte_in_die_firma() {
+        let klassen = vec!["oeffentlich".to_owned(), "intern".to_owned()];
+        let gruppen = vec![("g-eins".to_owned(), Vec::new())];
+        let gespeichert = || {
+            let mut w = Werte::default();
+            w.firma
+                .insert("optionen.lokale_ca".to_owned(), json!(false));
+            w.firma
+                .insert("aufsicht.einloesefrist_ms".to_owned(), json!(600_000));
+            w
+        };
+        let grenzen = json!([{"harness": "copilot", "klasse": "intern", "erlaubt": ["low"]}]);
+        let v = laden(
+            serde_json::to_vec(&json!({"admins": [], "leseklassen": [], "werte": {
+                "optionen.lokale_ca": true, "effort.grenzen": grenzen, "harnesses": {"intern": ["claude"]}}}))
+            .expect("bytes")
+            .as_slice(),
+        )
+        .expect("valid");
+        let s = v
+            .stand(klassen.clone(), gruppen.clone(), gespeichert(), |_| None)
+            .expect("state");
+        assert_eq!(
+            s.werte.firma["optionen.lokale_ca"],
+            json!(true),
+            "replaces the stored value"
+        );
+        assert_eq!(s.werte.firma["effort.grenzen"], grenzen);
+        assert_eq!(s.werte.firma["harnesses"], json!({"intern": ["claude"]}));
+        assert_eq!(
+            s.werte.firma["aufsicht.einloesefrist_ms"],
+            json!(600_000),
+            "a key the file does not name stays"
+        );
+        assert_eq!(s.werte.firma[LESEKLASSEN], json!([]));
+        let ohne = laden(br#"{"admins": [], "leseklassen": []}"#).expect("valid");
+        let s = ohne
+            .stand(klassen.clone(), gruppen.clone(), gespeichert(), |_| None)
+            .expect("state");
+        assert_eq!(
+            s.werte.firma.len(),
+            3,
+            "without the field nothing changes but leseklassen"
+        );
+        assert_eq!(s.werte.firma["optionen.lokale_ca"], json!(false));
+        for schlecht in [
+            json!({"optionen.lokale_ca": "ja"}),
+            json!({"aufsicht.freigabefrist_ms": 0}),
+            json!({"effort.grenzen": [{"harness": "copilot", "klasse": "geheim", "erlaubt": ["low"]}]}),
+            json!({"harnesses": {"geheim": ["claude"]}}),
+        ] {
+            let v = laden(
+                serde_json::to_vec(&json!({"admins": [], "leseklassen": [], "werte": schlecht}))
+                    .expect("bytes")
+                    .as_slice(),
+            )
+            .expect("the form is valid");
+            assert_eq!(
+                v.stand(klassen.clone(), gruppen.clone(), gespeichert(), |_| None),
+                Err(Vorgabefehler::Ladefehler),
+                "{schlecht}"
+            );
+        }
+        let mut handgebaut = Firmenvorgabe::fehlt();
+        handgebaut
+            .werte
+            .insert("aussehen.thema".to_owned(), json!("hell"));
+        assert_eq!(
+            handgebaut.stand(klassen, gruppen, Werte::default(), |_| None),
+            Err(Vorgabefehler::Ladefehler),
+            "a key of the user area never reaches the level firma"
+        );
     }
 
     #[test]

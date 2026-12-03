@@ -267,7 +267,7 @@ pub const EINHEIT_SEKUNDEN: &str = "s";
 
 /// The reasons of `lauf` in plain text (contract `start`, table of the reasons), with today's word „Programm“ for the harness; a
 /// reason outside the table shows as it comes.
-pub const LAUF_GRUENDE: [(&str, &str); 33] = [
+pub const LAUF_GRUENDE: [(&str, &str); 34] = [
     ("lauf.tls_umgebung", "TLS-Umgebung gesetzt"),
     ("lauf.aufruf", "genau ein Pfad erwartet"),
     ("lauf.datei_unlesbar", "Startdatei nicht lesbar"),
@@ -341,6 +341,7 @@ pub const LAUF_GRUENDE: [(&str, &str); 33] = [
     ("lauf.paket_cache", "Paketordner des Programms unbrauchbar"),
     ("lauf.paket_entpacken", "Paket des Programms nicht entpackt"),
     ("lauf.harness_fehlt", "Programm nicht startbar"),
+    ("lauf.protokoll", "Protokollzeile nicht schreibbar"),
     ("lauf.meldung_fehlt", "Meldung an den Dienst nicht möglich"),
     ("lauf.intern", "interner Fehler"),
 ];

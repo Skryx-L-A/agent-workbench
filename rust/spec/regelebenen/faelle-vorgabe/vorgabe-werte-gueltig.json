@@ -1,0 +1,71 @@
+{
+ "name": "vorgabe-werte-gueltig",
+ "anforderungen": [
+  "A26",
+  "A27",
+  "A30"
+ ],
+ "beschreibung": "gültige Werte je Feldart: Schalter, Ganzzahl, Grenzen und Klassenliste; ein Wert der Datei ersetzt den gespeicherten, ein Schlüssel, den die Datei nicht nennt, bleibt",
+ "firma": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ]
+  }
+ },
+ "zuordnung": {
+  "konto-admin": "ps_00000000000000000000000000000b01",
+  "konto-nutzer": "ps_00000000000000000000000000000c01"
+ },
+ "werte_firma": {
+  "optionen.lokale_ca": false,
+  "aufsicht.einloesefrist_ms": 600000
+ },
+ "firmenvorgabe": {
+  "admins": [
+   "konto-admin"
+  ],
+  "leseklassen": [
+   {
+    "ebene": "gruppe",
+    "wer": "g-eins",
+    "klasse": "intern"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "konto-nutzer",
+    "klasse": "oeffentlich"
+   }
+  ],
+  "werte": {
+   "optionen.lokale_ca": true,
+   "aufsicht.freigabefrist_ms": 120000,
+   "effort.grenzen": [
+    {
+     "harness": "copilot",
+     "klasse": "kundendaten",
+     "erlaubt": [
+      "low"
+     ]
+    }
+   ],
+   "harnesses": {
+    "kundendaten": [
+     "claude",
+     "copilot"
+    ]
+   },
+   "modelle": {
+    "intern": [
+     "modell-a"
+    ]
+   },
+   "optionen.copilot_ohne_rueckfrage": false
+  }
+ }
+}

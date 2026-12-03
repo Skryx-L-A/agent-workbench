@@ -2250,10 +2250,13 @@ alt: Jedes Argument war ein Aufruffehler (64) mit der Zeile `wb-plattform: kein 
 startet das Programm ohne Argumente`.
 
 1. **Aufruf.** Erlaubt sind genau diese Formen in dieser Reihenfolge: kein Argument (der Dienst wie bisher), `--einrichten`,
-   `--einrichten --erst`, `--entfernen`, `--entfernen --rollback`. Jede andere Form, auch eine Wiederholung, eine andere Reihenfolge
-   und ein Argument ohne UTF-8, endet mit 64 und der Zeile `wb-plattform: unbekannter Aufruf; erlaubt sind kein Argument (Dienst),
-   --einrichten [--erst] und --entfernen [--rollback]`. Außerhalb von Windows enden die vier Formen der Einrichtung mit 69 und der
-   Zeile `wb-plattform: die Einrichtung läuft nur unter Windows (als SYSTEM, aus dem Installer)`.
+   `--einrichten --erst`, `--entfernen`, `--entfernen --rollback`, `--entfernen --alles`. Jede andere Form, auch eine Wiederholung, eine
+   andere Reihenfolge und ein Argument ohne UTF-8, endet mit 64 und der Zeile `wb-plattform: unbekannter Aufruf; erlaubt sind kein
+   Argument (Dienst), --einrichten [--erst] und --entfernen [--rollback | --alles]`. Außerhalb von Windows enden die fünf Formen der
+   Einrichtung mit 69 und der Zeile `wb-plattform: die Einrichtung läuft nur unter Windows (als SYSTEM, aus dem Installer)`. Die
+   Nummern der Modi im Ereignis: 1 `--einrichten`, 2 `--einrichten --erst`, 3 `--entfernen`, 4 `--entfernen --rollback`,
+   5 `--entfernen --alles`; die Meldungstabelle nennt sie im Text jeder Kennung von 200 bis 299. alt: die fünf Formen ohne
+   `--entfernen --alles`, die Zeile mit `--entfernen [--rollback]`, „die vier Formen der Einrichtung“, die Nummern 1 bis 4.
 2. **Exitcodes von `wb-plattform`, über alle Modi je eine Bedeutung.**
 
    | Code | Bedeutung |
@@ -2341,17 +2344,21 @@ startet das Programm ohne Argumente`.
    der Windows-Plattform (Frage 10a), die dieselben fünf Einträge so setzte.
 8. **Zeile und Ereignis.** Bei einem Code außer 0 steht eine Zeile ohne Pfad und ohne SID auf stderr, etwa
    `wb-plattform --einrichten --erst: 73 plattform.einrichten_ebene_anlegen (Fehler 183)`. Jeder Lauf schreibt ein Ereignis der
-   Quelle `wb-plattform` ins Protokoll Application: Kennung 200 plus Exitcode (200, 201, 205, 264, 269, 270, 271, 273, 277, 278),
+   Quelle `wb-plattform` ins Protokoll Application: Kennung 200 plus Exitcode (200, 201, 205, 264, 269, 270, 271, 273, 274, 277, 278; alt: ohne 274),
    Typ Information bei 0 und Fehler sonst, kein Text,
    8 Byte Daten (Win32-Code des Schritts und Nummer des Modus, je 32 Bit little endian; Modus 1 `--einrichten`, 2 `--einrichten
    --erst`, 3 `--entfernen`, 4 `--entfernen --rollback`). Scheitert das Ereignis, bleibt der Code, und eine zweite Zeile nennt den
    Fehler. Die Quelle trägt die MSI vor der Aktion ein (Paket-Vertrag, Teil B3). Die Einrichtung nutzt unter der Quelle
    `wb-plattform` nur den Bereich 200 bis 299, der Dienst nur 70, 99 und 101 bis 118 (Nachtrag „Ereignisprotokoll des
    Plattformdienstes“); die Bereiche überschneiden sich nicht (Entscheid des Eigentümers der Ereignis-IDs, 03.12.2026; Fall
-   `ereignis_ids_der_einrichtung_liegen_in_200_bis_299_und_treffen_keine_id_des_dienstes`). Gemessen ist die Kennung gleich dem
+   `ereignis_ids_der_einrichtung_liegen_in_200_bis_299_und_treffen_keine_id_des_dienstes`). Die Kennung 299 ist das Ereignis vor dem
+   Löschen eines Datenordners des Halters (Punkt 9, „Das Löschen eines Baums“), 200 plus der Exitcode 99, den die Einrichtung nie hat;
+   ihre Zeile in der Meldungstabelle nennt die drei Zahlen der Daten (Entscheid des Orchestrators, 03.12.2026, Punkt 5). alt: 299 ist die
+   Zeile des Exitcodes 99 „ohne eigene Bedeutung“. Gemessen ist die Kennung gleich dem
    Exitcode (VM, 02.12.2026 und 03.12.2026); 200 plus Exitcode ist aus dem Code hergeleitet und noch nicht gemessen. alt: „Kennung
    gleich dem Exitcode“.
-9. **`--entfernen [--rollback]`.** `SYSTEM` (77), `%ProgramData%`, dann `admin\`, `lauf\`, `halter\` und zuletzt die Ebene. Die
+9. **`--entfernen [--rollback | --alles]`** (alt: `--entfernen [--rollback]`). `SYSTEM` (77), `%ProgramData%`, dann `admin\`, `lauf\`,
+   `halter\` und zuletzt die Ebene. Die
    Ebene prüft der Lauf zuerst wie in Punkt 3.7 mit `winsys::eltern_oeffnen` (kein Reparse-Punkt, nicht umgelenkt, Volume des
    Windows-Ordners, Besitzer, Liste) und schließt diesen Griff wieder, weil er das Löschen nicht teilt. Eine Umlenkung, ein anderes
    Volume oder eine andere Art ist 71, ein anderer Fehler des Systems 70, je mit dem Schritt `ebene_entfernen`. Fehlt die Ebene, hat
@@ -2372,8 +2379,11 @@ startet das Programm ohne Argumente`.
    `--einrichten` ohne `--erst` (die Commit-Aktion, jedes Update, jede Reparatur) entfernt sie. Der Rollback liest nur, was auf der
    Platte steht: Eine Ebene, die nicht eigen ist, bleibt. Ohne eigene Marke geht nur eine eigene, leere Ebene. Mit eigener Marke geht
    zuerst `halter.json`, nur mit der Liste aus Punkt 5 und genau der Startform (sonst bleibt alles, Schritt `halter_json_entfernen` bei
-   einem Fehler des Systems), dann `admin\`, `lauf\` und `halter\`, je eigen und leer, und erst wenn alle drei weg sind, die Marke und
-   die Ebene. Eine umgelenkte Marke ist 71 mit `rollback_marke`. Eine bestehende Installation hat keine Marke mehr; der Rollback nimmt
+   einem Fehler des Systems), dann in einem eigenen `halter\` die Ordner `halter\geheim\` und `halter\protokoll\` samt Inhalt (das
+   Löschen eines Baums unten; Paket-Vertrag, OPEN 42 a; Halter-Vertrag, W8), dann `admin\`, `lauf\` und `halter\`, je eigen und leer,
+   und erst wenn alle drei weg sind, die Marke und die Ebene. Eine umgelenkte Marke ist 71 mit `rollback_marke`; ein umgelenkter Ordner
+   des Halters ist 71 mit `halter_geheim_entfernen` oder `halter_protokoll_entfernen`. alt: ohne `halter\geheim\` und
+   `halter\protokoll\`. Eine bestehende Installation hat keine Marke mehr; der Rollback nimmt
    ihr nichts, auch nach einem gescheiterten Update, einer Reparatur, ohne `halter.json` und wenn `--erst` ihre Ebene mit 73 vorfand.
    alt: „**Rollback nur zur Erstinstallation.** Der Installer plant `--entfernen --rollback` nur als Rückwärtsaktion zu
    `--einrichten --erst`, nie zu `--einrichten` ohne `--erst` (Aktualisierung, Reparatur). Grund (Gegenlesung des Plattformdienstes,
@@ -2391,7 +2401,97 @@ startet das Programm ohne Argumente`.
    angelegten Ordner).“ Davor: „`--rollback` hat dieselbe Wirkung; der Schalter steht nur im Ereignis.“ Der Grund, den Rollback nicht
    zu `--einrichten` ohne `--erst` zu planen, gilt weiter.
 
-   Die Einträge der Filter-Engine und die Ablage nach `PURGE=1` gehören zum Teil B4 des Pakets.
+   **`--entfernen` und `--entfernen --alles`, die Aktionen von `msiexec /x`** (Paket-Vertrag, Nachtrag „Entfernen und `PURGE=1`
+   (Teil B4, OPEN 42 b)“; Entscheid des Orchestrators, 03.12.2026). Die MSI ruft beim Entfernen, das kein Upgrade ist, nach
+   `StopServices` und vor `DeleteServices` `--entfernen`, mit der Eigenschaft `PURGE=1` stattdessen `--entfernen --alles`.
+   `--entfernen` wirkt wie oben: `admin\`, `lauf\` und die Marke gehen, die Daten des Halters und `halter.json` bleiben, mit ihnen
+   `halter\` und die Ebene. `--entfernen --alles` prüft die Ebene zuerst wie in Punkt 3.7 (eine Umlenkung ist 71 mit
+   `ebene_entfernen`, bevor ein Ordner oder eine Datei geht; alt: „bevor etwas geht“, vor den Einträgen der Filter-Engine unten). Nur in einer eigenen Ebene gehen vor `halter\` zusätzlich `halter.json` mit der Liste aus
+   Punkt 5 und jedem Inhalt und die Ordner `halter\geheim\`, `halter\protokoll\` und `halter\modellwahl\` samt Inhalt. Steht die
+   Ebene am Ende noch, ist das 71 mit dem Schritt `ebene_bleibt`. Ein Upgrade entfernt nichts.
+
+   **Das Löschen eines Baums** (`System::baum_pruefen` und `System::baum_loeschen`, Windows-Teil in `src/sys/einrichten_windows.rs`),
+   für die Ordner der Daten des Halters. alt: ein Zug `System::baum_entfernen` für beide Phasen. Form und Gründe:
+   - **Wurzel.** Die Wurzel wird wie in `ordner_entfernen` über ihren Pfad geöffnet, mit `DELETE`, ohne Reparse-Punkt
+     (`FILE_FLAG_OPEN_REPARSE_POINT`), als Ordner geprüft und mit `winsys::nicht_umgelenkt` gegen eine Umlenkung auf dem Weg. Ihre Liste
+     muss die Liste sein, die `winsys::eigen_anlegen` dem Halter gibt (`O:<halter>D:P(A;OICI;FA;;;<halter>)`); sonst bleibt alles. Der
+     Ordner darüber (`halter\`) und die Ebene sind vorher als eigen geprüft. Eine Wurzel, die ein Reparse-Punkt ist, ist
+     `Fehler::Umgelenkt`.
+   - **Kein Pfad unterhalb der Wurzel.** Jeder Eintrag wird über seinen Namen relativ zum offenen Griff seines Ordners geöffnet
+     (`NtCreateFile` mit `RootDirectory`), mit `FILE_OPEN_REPARSE_POINT`, und gehalten, ohne das Löschen zu teilen. Die Namen kommen aus
+     dem Griff des Ordners (`GetFileInformationByHandleEx`, `FileFullDirectoryInfo`); ein Name mit `\`, `/`, `:`, NUL, `.` oder `..` wird
+     nie geöffnet. Damit gibt es kein Rennen zwischen Prüfen und Öffnen über einen Pfad: Kein gehaltener Ordner kann umbenannt oder
+     ersetzt werden, und jeder Eintrag ist genau der Eintrag in seinem gehaltenen Ordner. `winsys::eigen_loeschen` öffnet die Einträge
+     über Pfade unter gehaltenen Ordnern und prüft den Besitzer als das eigene Konto; der Installer läuft als `SYSTEM`, die Daten gehören
+     dem Halter. Darum steht der Zug hier, mit derselben Regel für Reparse-Punkte.
+   - **Reparse-Punkte.** Ein Reparse-Punkt unterhalb der Wurzel (Junction, Link, Mount-Punkt) ist ein Eintrag: Er wird nie geöffnet,
+     in ihn wird nicht abgestiegen, und er geht als er selbst; sein Ziel bleibt unberührt. Grund: Abbrechen ließe die Ebene stehen, und
+     jede neue Erstinstallation bräche ab; den Eintrag selbst zu entfernen berührt das Ziel nicht, weil der Griff den Reparse-Punkt
+     selbst hält. Auch er muss dem Halter gehören.
+   - **Erst prüfen, dann löschen.** Jeder Eintrag des ganzen Baums wird zuerst geöffnet und geprüft: Sein Besitzer muss das Konto des
+     Halters sein. Ein einziger Eintrag eines anderen Besitzers, ein Name, der sich nicht öffnen lässt, ein Baum mit mehr als 4096
+     Einträgen oder tiefer als 16 Ebenen lässt den ganzen Baum stehen. Erst dann gehen die Einträge, die tiefsten zuerst, je über den
+     eigenen Griff (`FileDispositionInfoEx` mit POSIX-Semantik und ohne Rücksicht auf das Schreibschutz-Attribut, sonst
+     `FileDispositionInfo`). Kommt in der Zeit ein neuer Eintrag in einen Ordner, bleibt er mit seinem Ordner (`NichtLeer`); was bis
+     dahin ging, bleibt weg. Schreiben können dort nur der gestoppte Halter, Administratoren und `SYSTEM`. Die erste Phase ist
+     `baum_pruefen`: Sie gibt den gehaltenen Baum (`WinBaum`: Wurzel, alle Einträge, die Rechte) mit der Zahl der Einträge unter der
+     Wurzel zurück und löscht nichts. Die zweite Phase ist `baum_loeschen`. Fällt der gehaltene Baum ohne `baum_loeschen` weg, schließen
+     alle Griffe, und nichts geht; die Rechte gehen erst nach dem letzten Griff zurück.
+   - **Ereignis vor dem Löschen** (Entscheid des Orchestrators, 03.12.2026, Punkt 5; Paket-Vertrag, Nachtrag „Entfernen und `PURGE=1`“,
+     Punkt 7). Zwischen den Phasen schreibt der Lauf je Datenordner das Ereignis 299 mit der Zahl der Einträge, der Nummer des Ordners
+     und der Nummer des Modus (`einrichten::loeschdaten`, 12 Byte). Scheitert es, geht nichts von diesem Ordner, und der Lauf endet mit
+     70 und dem Schritt `halter_<name>_ereignis`. Ohne Löschen (Ordner fehlt, fremd, Fehler der Prüfung) gibt es kein Ereignis. Das
+     Löschen ist endgültig; ein Rollback des Entfernens bringt nichts zurück.
+   - **Rechte.** Die Listen des Halters nennen nur seine Dienst-SID, nicht `SYSTEM`. Für den Zug schaltet der Lauf
+     `SeBackupPrivilege` und `SeRestorePrivilege` seines Tokens ein und danach auf den alten Stand zurück; jedes Öffnen trägt die
+     Absicht einer Sicherung (`FILE_FLAG_BACKUP_SEMANTICS`, `FILE_OPEN_FOR_BACKUP_INTENT`). Die Rechte erweitern nur, was ein Öffnen
+     darf; jede Prüfung von Liste und Besitzer bleibt. Fehlt ein Recht im Token (ein Standardkonto im Test), bleibt es aus, und die
+     Listen entscheiden allein. Dass ein Lauf als `SYSTEM` aus dem Installer beide Rechte im Token hat, ist hergeleitet, nicht gemessen.
+   - **`unsafe`.** Jeder neue Block steht in `src/sys/einrichten_windows.rs`, je mit `SAFETY`. Das Ereignis 299 nutzt dieselben zwei
+     Blöcke wie das Ereignis des Laufs (`ereignis_schreiben`); es kommt kein Block hinzu. `kind_oeffnen` übernimmt den Griff nur, wenn
+     `NtCreateFile` einen nicht negativen Status meldet und der Griff nicht null ist: Nach einem gescheiterten Aufruf sichert kein
+     Vertrag zu, dass der Wert ein Griff dieses Laufs ist, und sein Schließen träfe womöglich einen fremden Griff. alt: Übernahme bei
+     jedem Griff ungleich null, Prüfung des Status erst danach.
+   - **Threads.** Im Modus der Einrichtung startet `wb-plattform` keinen eigenen Thread: `programm` ruft `einrichten::programm`
+     (`rust/crates/plattform/src/lib.rs`, Zeile 59), und nur der Dienstweg startet Threads (`kern_bauen` und `wachen` in
+     `src/sys/windows.rs`). Dass `Sicherungsrechte` das Token des ganzen Prozesses ändert, betrifft darum nur Threads, die Windows selbst
+     im Prozess hält (etwa Arbeiter des Laders); das ist hergeleitet, nicht gemessen.
+
+   **Die Einträge der Filter-Engine beim Entfernen** (Entscheid des Orchestrators, 03.12.2026: „Filter-Engine-Eintraege: beim
+   Entfernen in BEIDEN Wegen (/x und PURGE=1) die eigenen Eintraege entfernen; das ist Systemkonfiguration, keine Nutzerdaten.“).
+   - **Was eigen ist.** Der Installer schreibt in die Filter-Engine nur die fünf Einträge aus Punkt 7: je einen erlaubenden,
+     nicht geerbten Eintrag (ACE) für die SID von `NT SERVICE\wb-plattform` in der DACL der Engine, der Container der Sublayer und
+     der Filter und der Schichten `FWPM_LAYER_ALE_AUTH_CONNECT_V4` und `_V6`. Eigen ist jeder nicht geerbte Eintrag dieser SID, jeder
+     Art, Maske und Flags; die SID kommt aus `winsys::konto_sid` und ist für dieses Dienstkonto fest. Einen eigenen Provider,
+     Sublayer oder Filter legt heute kein Code an: Die dauerhafte Sperre im eigenen Sublayer (`projekt_neu`, Schritt N1) ist nicht
+     gebaut, und der Lieferbau antwortet auf `projekt_neu` mit `dienst.intern`. Darum gibt es dafür keine feste Kennung und nichts zu
+     entfernen. Bringt N1 Provider und Sublayer mit fester GUID, gehört ihr Entfernen in denselben Schritt.
+   - **Wer sie nimmt.** `--entfernen` und `--entfernen --alles` nehmen sie immer, `--entfernen --rollback` nur mit der eigenen Marke:
+     Dann stammen sie vom Lauf von `--erst`, und keine durchgelaufene Installation hält sie. Ohne Marke (eine Installation, die
+     durchlief, ein gescheitertes Update, eine Reparatur) und in einer Ebene, die nicht eigen ist, bleiben sie. `--einrichten` mit und
+     ohne `--erst` (Update, Reparatur) nimmt nichts; ein Upgrade ruft kein `--entfernen`.
+   - **Wie.** Je Objekt: DACL lesen (`System::filter_lesen`). Hat sie keinen nicht geerbten Eintrag der SID, schreibt der Lauf nichts.
+     Sonst schreibt er die DACL ohne diese Einträge (`einrichten::eintrag_entfernen`); die Flags der Liste, geerbte Einträge der SID und
+     jeder Eintrag einer anderen SID bleiben, wie sie stehen. Danach liest er zurück; steht noch ein Eintrag der SID da, ist das ein
+     Fehler. Es sind dieselben Aufrufe wie in Punkt 7, ohne Transaktion, aus demselben Grund (Punkt 12 e). Fehlt das Konto von
+     `wb-plattform` (`winsys::konto_sid` scheitert), bleiben die Einträge ohne Fehler; sie lassen sich dann nicht benennen.
+   - **Reihenfolge.** Die Einträge gehen vor den Ordnern, in der MSI nach `StopServices` und vor `DeleteServices`. Grund: Nach
+     `StopServices` hält der gestoppte Dienst keine Sitzung der Engine mehr, und vor `DeleteServices` löst sein Konto noch zur SID
+     auf. Vor den Ordnern, weil ein Ordner den Lauf mit 71 oder 70 beenden kann (etwa eine Umlenkung); die Einträge hängen davon nicht
+     ab und blieben sonst stehen.
+   - **Fehlerweg.** Ein Fehler eines Objekts hält die anderen nicht an. Der erste Fehler endet den Lauf mit dem eigenen Code 74
+     (`einrichten::FILTER`) und den Schritten `filter_<objekt>_austragen` (Lesen), `filter_<objekt>_austragen_setzen`,
+     `filter_<objekt>_austragen_form` (DACL nicht lesbar) und `filter_<objekt>_austragen_zurueck`, mit dem Win32-Code; das Ereignis hat
+     die Kennung 274. Die Ordner gehen trotzdem. Grund: Fail closed gilt dort, wo Daten verloren gehen könnten; die Einträge sind
+     Konfiguration und sichern nichts, und ein Ordner, der wegen ihnen bliebe, hielte die Ebene und damit jede neue
+     Erstinstallation an `LaunchCondition` auf. Endet auch ein Schritt der Ordner mit einem Fehler, nennt der Lauf diesen (70 oder 71);
+     der Fehler der Engine steht dann in keinem Ereignis. Die MSI wertet den Code nicht aus (Paket-Vertrag, Nachtrag „Entfernen und
+     `PURGE=1`“, Punkt 1).
+   - **`unsafe`.** Kein neuer Block: `filter_lesen` und `filter_setzen` aus Punkt 7 tragen den Zug.
+
+   alt: „Die Einträge der Filter-Engine und die Ablage nach `PURGE=1` gehören zum Teil B4 des Pakets.“ Danach: „Die Einträge der
+   Filter-Engine für die SID von `wb-plattform` nimmt auch `--entfernen --alles` nicht; das bleibt offen.“ Geschlossen mit dem
+   Entscheid des Orchestrators, 03.12.2026.
 10. **Reihenfolge in der MSI (hergeleitet, nicht gemessen).** Das Merge Module `Microsoft_VC143_CRT_x64.msm` wird in die Tabelle
     `File` der MSI eingefügt; seine DLLs kommen darum mit der Standardaktion `InstallFiles` (Sequenz 4000) nach System32. Danach
     `InstallServices` (5800), dann die Aktion `WbEinrichten` (nach `InstallServices`, also 5801 laut Paket-Vertrag, Teil B3), dann
@@ -2402,19 +2502,31 @@ startet das Programm ohne Argumente`.
     (`Execute="rollback"`, als `SYSTEM`) in der Folge direkt vor der Aktion mit `--einrichten --erst` und trägt deren Bedingung
     (Erstinstallation). Die Aktion mit `--einrichten` ohne `--erst` bekommt keine Rollback-Aktion (Grund in Punkt 9). Direkt nach der
     Aktion mit `--erst` steht eine Commit-Aktion mit `--einrichten` und derselben Bedingung, die die Marke entfernt (Paket-Vertrag,
-    Teil B4).
+    Teil B4). Beim Entfernen stehen `--entfernen` und `--entfernen --alles` (deferred, als `SYSTEM`, ohne Prüfung des Exitcodes) nach
+    `StopServices` (1900) und vor `DeleteServices` (2000), also vor `RemoveFiles` (3500); die Bedingungen schließen einander aus und
+    gelten nie bei einem Upgrade (Paket-Vertrag, Nachtrag „Entfernen und `PURGE=1`“).
 11. **Fälle.** Rein, auf jedem System: `rust/crates/plattform/src/einrichten/tests.rs` (Aufruf, Codes je eine Bedeutung, SDDL-Vergleich
     mit Gegenproben, Einträge der Filter-Engine, Rahmenwerte mit den Rechten je Dienst, beide Modi über eine Attrappe: `--erst` legt alles an, ein zweiter Lauf
     ohne `--erst` ändert nichts außer den Rahmenwerten, 73 für jeden vorhandenen Ordner und eine Junction, 71 ohne Ebene, für jeden
     fehlenden, umgelenkten oder anders gelisteten Ordner und für jeden fehlenden Dienst, 77 vor allem anderen, 78 vor jedem Anlegen, 70
     mit Code für jeden scheiternden Aufruf und jede Abweichung beim Zurücklesen, 71 mit 2 und 3 für einen fehlenden Pfad, die Zahl
     der Endpfad-Abfrage nie 0, `--entfernen` nur für eigene leere Ordner und mit der Prüfung der Ebene nach Punkt 3.7,
-    `--rollback` nur mit eigener Marke, nie gegen eine bestehende Installation; alt: „`--rollback` ohne Wirkung neben `halter.json`“);
+    `--rollback` nur mit eigener Marke, nie gegen eine bestehende Installation; alt: „`--rollback` ohne Wirkung neben `halter.json`“;
+    der Rollback nimmt die Daten eines Halters, der schon lief, nie ohne Marke, nie einem fremden Eintrag, nie einem Reparse-Punkt
+    folgend; `--entfernen` lässt die Daten des Halters, `--entfernen --alles` nimmt sie nur in einer eigenen Ebene, 71 `ebene_bleibt`;
+    die Einträge der Filter-Engine beim Entfernen: `eintrag_entfernen_nimmt_nur_die_eigenen`,
+    `entfernen_nimmt_die_eintraege_der_filter_engine`, `entfernen_ohne_eintraege_ist_kein_fehler`,
+    `entfernen_laesst_fremde_eintraege_der_filter_engine`, `fehler_der_filter_engine_ist_74_und_die_ordner_gehen`,
+    `ein_fehler_der_ordner_geht_dem_der_filter_engine_vor`, `einrichten_laesst_die_eintraege_der_filter_engine`,
+    `rollback_nimmt_die_eintraege_nur_mit_marke`;
+    `verzeichnis_lesen`, `name_gut`, `absteigen`);
     `rust/crates/plattform/tests/programm.rs` (64 und 69 über das Programm). Unter Windows, ohne `SYSTEM`: die Einheitstests in
     `rust/crates/plattform/src/sys/einrichten_windows.rs` (Liste beim Anlegen, 183 und Umlenkung an einer Junction, 3 und 2 für
     einen fehlenden Pfad, `eintrag_da`, `CREATE_NEW`,
     Entfernen nur leer und eigen, eine Datei nur eigen und mit genau dem erwarteten Inhalt
-    (`datei_entfernen`, Teil B4), Ladeprüfung des Testprogramms, fehlender Dienst 1060; die Listen der fünf Objekte nur als
+    (`datei_entfernen`, Teil B4; ohne Inhalt jede Datei der eigenen Liste), das Löschen eines Baums nur unter einer eigenen Wurzel und
+    nur, wenn jeder Eintrag eigen ist, eine Junction darin als Eintrag mit stehendem Ziel, eine Junction als Wurzel `Umgelenkt`, ein
+    Eintrag, den ein anderer Griff hält, lässt alles stehen (`baum_entfernen_*`), Ladeprüfung des Testprogramms, fehlender Dienst 1060; die Listen der fünf Objekte nur als
     Administrator, darum `#[ignore]` und im Skriptsatz mit `--ignored --exact` gerufen). Als
     `SYSTEM` misst ein Skriptsatz im Wegwerf-Klon über eine geplante Aufgabe: 77 als Person, `--erst` gegen einen vorhandenen Ordner
     und eine Junction (73), zweiter Lauf ohne `--erst` (0), Rahmenwerte, die fünf Einträge und die Ereigniszeile. Stand 02.12.2026:
@@ -2430,7 +2542,8 @@ startet das Programm ohne Argumente`.
     `FwpmFilterSetSecurityInfoByKey0` und `FwpmLayerSetSecurityInfoByKey0` auf `learn.microsoft.com` (geladen am 02.12.2026)
     sagen je „cannot be called from within a transaction. It will fail with FWP_E_TXN_IN_PROGRESS“. Ändert ein anderes Werkzeug
     eine DACL zwischen Lesen und Schreiben, geht dessen Änderung verloren, und das bliebe unbemerkt. Grenzen dafür: Der einzige
-    Schreiber ist der Installer als `SYSTEM`, und der eigene Eintrag wird zurückgelesen (fehlt er, 70). (f) `--entfernen`
+    Schreiber ist der Installer als `SYSTEM`, und der eigene Eintrag wird zurückgelesen (fehlt er, 70). Dasselbe gilt für das
+    Entfernen der Einträge (Punkt 9); steht der Eintrag beim Zurücklesen noch da, ist das 74. (f) `--entfernen`
     schließt den Griff der Prüfung der Ebene, bevor es sie zum Löschen öffnet (Punkt 9). In dieser Lücke prüft der zweite Griff
     Reparse-Punkt, Art und Umlenkung, aber nicht das Volume; umhängen könnte die Ebene dort nur ein Administrator (hergeleitet).
 
@@ -2680,6 +2793,16 @@ id, text)` macht `rust/crates/plattform/src/sys/windows.rs`.
     Offen ist ein eigener Weg des Starters für `einschluss.*` und die Schritte 6a bis 6c, 7a, 7b und 8a; der Dienst sieht sie
     nicht. alt: „Nicht gemessen: je Code eine Zeile am echten Dienst, die Flutbremse unter einer Folge über der Grenze,
     Eintragsgröße und Zeilenzahl unter Flut, ob ein Standardkonto unter der Quelle `wb-plattform` schreiben kann.“
+29. **`lauf\<SID>\` und `admin\` mit Inhalt beim Entfernen, offen; nicht bauen** (Entscheid des Orchestrators, 03.12.2026, Punkt 1:
+    „lauf\ und admin\ mit Inhalt: so lassen, 71 ebene_bleibt ist der sichere Ausgang. OPEN mit Vorschlag einer Besitzerregel; nicht
+    jetzt bauen.“). `--entfernen` und `--entfernen --alles` nehmen beide Ordner nur leer (Nachtrag „Einrichtung durch den Installer“,
+    Punkt 9). Grundlage des Vorschlags: `lauf\` und `admin\` legt `--einrichten --erst` an (`LAUF_SDDL`, `ADMIN_SDDL` in
+    `src/einrichten.rs`, Zug `ordner_anlegen` in `src/sys/einrichten_windows.rs`); `lauf\<SID>\` und seine Dateien legt nur
+    `wb laufordner anlegen` an, mit Besitzer BA und fester Liste für die Person (Paket-Vertrag, „Laufordner einer Person“, Antwort a);
+    den Inhalt von `admin\` legt ein Administrator an, mit geerbter Liste und seinem Konto oder BA als Besitzer. Vorschlag: `lauf\<SID>\`
+    geht nur mit Besitzer BA, genau seiner Liste und nur Dateien mit Besitzer BA darin; der Inhalt von `admin\` geht nur, wenn jeder
+    Eintrag BA oder `SYSTEM` gehört; beide über `baum_pruefen`, Ereignis 299 und `baum_loeschen`. Volltext mit offenen Fragen:
+    Paket-Vertrag, OPEN 45.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi`.

@@ -689,6 +689,11 @@ fn the_steps_before_readiness() {
             "mw.ziel_unaufloesbar: Ziel nicht aufloesbar\n",
         ),
         (
+            Startfehler::ZielOeffentlich,
+            69,
+            "mw.ziel_oeffentlich: Ziel ausserhalb des Firmennetzes\n",
+        ),
+        (
             Startfehler::SocketBelegt,
             74,
             "mw.socket_belegt: Socket belegt oder nicht anlegbar\n",
@@ -1456,4 +1461,59 @@ fn a_child_before_the_ready_line_ends_the_start() {
     assert_eq!(out, b"{\"bereit\":true}\n");
     assert_eq!(err, b"");
     assert!(w.pfad("m.sock").exists());
+}
+
+/// Step 6 of mode 1 (decision E2): a name that resolves to one address outside the network of the firm ends the start
+/// with exit 69 `mw.ziel_oeffentlich` before the socket, also behind a private address; only the switch
+/// `--ziel-oeffentlich` lets the same answer through. A private answer starts without the switch.
+#[test]
+fn a_name_with_a_public_address_ends_the_start_unless_the_switch_is_given() {
+    let start = |name: &str, antwort: Vec<SocketAddr>, schalter: bool| {
+        let w = Wegwerf::neu(name);
+        let schluessel = w.schluessel(format!("{SCHLUESSEL}\n").as_bytes());
+        let mut a = argv(
+            &w.pfad("m.sock"),
+            "https://gateway.beispiel.invalid/v1",
+            &schluessel,
+            &w.protokoll(),
+        );
+        if schalter {
+            a.push(OsString::from("--ziel-oeffentlich"));
+        }
+        let aufloeser = move |host: &str, port: u16| -> io::Result<Vec<SocketAddr>> {
+            assert_eq!((host, port), ("gateway.beispiel.invalid", 443));
+            Ok(antwort.clone())
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let ergebnis = modellweg::start::starten_mit(
+            &a,
+            rustix::process::getuid().as_raw(),
+            &modellweg::ziel::geteilt(aufloeser),
+            FRISTEN,
+            Box::new(|| gemeinsam::ZEIT),
+            &mut out,
+            &mut err,
+            || Ok(()),
+        );
+        (ergebnis.err(), out, err, w.pfad("m.sock").exists())
+    };
+    let privat: SocketAddr = "10.0.0.1:443".parse().expect("addr");
+    let oeffentlich: SocketAddr = "203.0.113.7:443".parse().expect("addr");
+    assert_eq!(
+        start("e2-gemischt", vec![privat, oeffentlich], false),
+        (
+            Some(69),
+            Vec::new(),
+            b"mw.ziel_oeffentlich: Ziel ausserhalb des Firmennetzes\n".to_vec(),
+            false
+        )
+    );
+    assert_eq!(
+        start("e2-schalter", vec![privat, oeffentlich], true),
+        (None, b"{\"bereit\":true}\n".to_vec(), Vec::new(), true)
+    );
+    assert_eq!(
+        start("e2-privat", vec![privat], false),
+        (None, b"{\"bereit\":true}\n".to_vec(), Vec::new(), true)
+    );
 }

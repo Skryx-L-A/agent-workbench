@@ -351,6 +351,23 @@ fn aufbauen_und_laufen(name: &str, lage: &Value) -> (Welt, gemeinsam::Lauf, Opti
     if let Some(art) = lage.get("konfig").and_then(Value::as_str) {
         konfig_verderben(&w, art);
     }
+    // the settings file is a folder (outside test E1b)
+    if lage.get("einstellungen_art").and_then(Value::as_str) == Some("ordner") {
+        fs::remove_file(&w.einstellungen).expect("remove");
+        fs::create_dir(&w.einstellungen).expect("folder");
+    }
+    // routes without an entry in `schluessel` of the own configuration (outside tests E2 and E3b)
+    if let Some(routen) = lage.get("konfig_ohne_schluessel").and_then(Value::as_array) {
+        let pfad = w.bin.join("lauf.json");
+        let mut konfig = lesen(&pfad);
+        let karte = konfig["schluessel"].as_object_mut().expect("schluessel");
+        for r in routen {
+            karte
+                .remove(r.as_str().expect("route"))
+                .expect("route in schluessel");
+        }
+        datei(&pfad, konfig.to_string().as_bytes(), 0o644);
+    }
     // the start file
     let start = w.startdatei();
     if let Some(s) = lage.get("start") {

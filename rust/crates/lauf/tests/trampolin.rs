@@ -522,6 +522,58 @@ fn the_watcher_waits_for_the_parent_then_ends_both_children_and_removes_the_fold
 }
 
 #[test]
+fn the_watcher_leaves_a_link_in_the_place_of_the_socket_folder_and_what_it_points_to() {
+    let o = Ordner::neu("wache-verweis");
+    let ziel = o.0.join("ziel");
+    let sockel = o.0.join("sockel");
+    let sitzung = o.0.join("sitzung");
+    std::fs::create_dir_all(ziel.join("innen")).expect("target folder");
+    std::fs::write(ziel.join("innen").join("datei"), "bleibt").expect("file");
+    std::os::unix::fs::symlink(&ziel, &sockel).expect("link");
+    std::fs::create_dir_all(sitzung.join("zustand")).expect("session folder");
+    let mut helfer = Command::new(std::env::current_exe().expect("test program"))
+        .args(["--exact", "wache_helfer", "--nocapture", "--test-threads=1"])
+        .env(WACHE_FALL, &o.0)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .expect("helper");
+    let datei = o.0.join("pids");
+    if !bis(Duration::from_secs(15), || datei.exists()) {
+        let _ = helfer.kill();
+        let _ = helfer.wait();
+        panic!("the helper wrote no PIDs");
+    }
+    let zeile = std::fs::read_to_string(&datei).expect("pids");
+    let pids: Vec<u32> = zeile
+        .split_whitespace()
+        .map(|w| w.parse().expect("pid"))
+        .collect();
+    let [a, b, w] = pids[..] else {
+        panic!("{zeile}");
+    };
+    drop(helfer.stdin.take());
+    let _ = helfer.wait();
+    assert!(
+        bis(Duration::from_secs(20), || !lebt(a) && !lebt(b) && !lebt(w)),
+        "the watcher ends both children and then itself"
+    );
+    assert!(!sitzung.exists(), "the session folder is removed");
+    assert!(
+        std::fs::symlink_metadata(&sockel).is_ok_and(|m| m.file_type().is_symlink()),
+        "the link in the place of the socket folder stays"
+    );
+    assert_eq!(
+        std::fs::read_to_string(ziel.join("innen").join("datei"))
+            .ok()
+            .as_deref(),
+        Some("bleibt"),
+        "nothing behind the link is touched"
+    );
+}
+
+#[test]
 fn the_program_refuses_a_wrong_call_and_a_tls_variable_before_any_file() {
     let aufruf = Fehler::Aufruf;
     let (st, fehler) = laufen(LAUF, &[], None, &[]);

@@ -191,6 +191,41 @@ fn a_new_start_needs_no_conversation() {
 }
 
 #[test]
+fn step_5d_6_ends_a_new_start_of_a_session_with_a_conversation() {
+    let o = Ordner::neu("g-neu-belegt");
+    let g = o.0.join("gespraeche");
+    ordner_0700(&g);
+    // another session does not count
+    legen(&g, "s-1", &gut());
+    assert_eq!(pruefen(&g, &start_f2("null"), true), Ok(None));
+    // the conversation of a former run of the same session, with or without an option to continue
+    legen(&g, "s-4", &gut());
+    assert_eq!(
+        pruefen(&g, &start_f2("null"), true),
+        Err(Fehler::SitzungBelegt)
+    );
+    assert_eq!(
+        pruefen(&g, &start_f2("null"), false),
+        Err(Fehler::SitzungBelegt)
+    );
+    // any entry of the name counts, a file or a link too
+    std::fs::remove_dir_all(g.join("s-4")).expect("remove");
+    datei(&g.join("s-4"), "", 0o600);
+    assert_eq!(
+        pruefen(&g, &start_f2("null"), true),
+        Err(Fehler::SitzungBelegt)
+    );
+    std::fs::remove_file(g.join("s-4")).expect("remove");
+    std::os::unix::fs::symlink(o.0.join("nirgends"), g.join("s-4")).expect("link");
+    assert_eq!(
+        pruefen(&g, &start_f2("null"), true),
+        Err(Fehler::SitzungBelegt)
+    );
+    std::fs::remove_file(g.join("s-4")).expect("remove");
+    assert_eq!(pruefen(&g, &start_f2("null"), true), Ok(None));
+}
+
+#[test]
 fn step_5d_continues_the_conversation_of_the_predecessor() {
     let o = Ordner::neu("g-gut");
     let g = o.0.join("gespraeche");

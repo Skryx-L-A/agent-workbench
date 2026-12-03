@@ -112,17 +112,36 @@ fn takt(p: &mut Probe) {
     p.uhr(T.fetch_add(100, std::sync::atomic::Ordering::Relaxed) + 100);
 }
 
-/// Like `Probe::warte_text`, with the clock moving.
-fn warte_text(p: &mut Probe, text: &str) -> bool {
-    let ende = Instant::now() + Duration::from_secs(15);
-    while Instant::now() < ende {
-        if p.zeilen.iter().any(|z| z.contains(text)) {
-            return true;
+/// Waits until the picture of the session `sid` at this viewer contains `text` and returns its lines. The picture is the one of
+/// the raster number of `sid` (from the state), not `Probe::zeilen`: with two subscribed sessions a later frame of the other one
+/// would hide it. Every turn moves the clock and asks for the state, a barrier after which every frame sent before is read; the
+/// deadline is only a way out when the picture never comes.
+fn warte_bild(p: &mut Probe, sid: &str, text: &str) -> Option<Vec<String>> {
+    let ende = Instant::now() + Duration::from_secs(60);
+    loop {
+        let z = p.zustand();
+        let bild = z["dienst"]["nummern"][sid]
+            .as_u64()
+            .and_then(|n| u8::try_from(n).ok())
+            .map(|nr| p.bild(nr))
+            .unwrap_or_default();
+        if bild.iter().any(|zeile| zeile.contains(text)) {
+            return Some(bild);
+        }
+        if Instant::now() >= ende || p.ende {
+            return None;
         }
         takt(p);
         p.lesen(Duration::from_millis(20));
     }
-    false
+}
+
+/// The pictures of every raster number at this viewer, for the message of a failed wait.
+fn alle_bilder(p: &Probe) -> Vec<(u8, Vec<String>)> {
+    (0..=u8::MAX)
+        .map(|nr| (nr, p.bild(nr)))
+        .filter(|(_, b)| !b.is_empty())
+        .collect()
 }
 
 /// Waits until the carrier of the session shows `BEREIT` (the child waits for its start byte then): a byte sent earlier would meet
@@ -517,15 +536,10 @@ fn beenden_trifft_mit_sigkill_auch_ein_kind_das_sighup_ignoriert() {
     v.ereignis(&json!({"art": "Abo", "sitzung": "s-1", "an": true, "spalten": 40, "zeilen": 10}));
     warte_bereit(&mut v, "s-1");
     v.ereignis(&json!({"art": "Text", "sitzung": "s-1", "text": "g"}));
-    assert!(
-        warte_text(&mut v, "PID="),
-        "{:?} {:?} {:?}",
-        v.zeilen,
-        v.ablehnungen,
-        v.fehler
-    );
-    let pid: u32 = v
-        .zeilen
+    let Some(bild) = warte_bild(&mut v, "s-1", "PID=") else {
+        panic!("{:?} {:?} {:?}", alle_bilder(&v), v.ablehnungen, v.fehler);
+    };
+    let pid: u32 = bild
         .iter()
         .find_map(|z| z.trim().strip_prefix("PID="))
         .and_then(|n| n.trim().parse().ok())
@@ -603,9 +617,10 @@ fn ordner_der_sitzungen_rechte_inhalt_und_aufraeumen_auch_nach_dem_absturz() {
         "the folder of an ended session is removed at its end"
     );
     assert!(o2.exists(), "the folder of a running session stays");
-    assert!(warte_text(&mut v, "PID="));
-    let pid: u32 = v
-        .zeilen
+    let Some(bild) = warte_bild(&mut v, "s-2", "PID=") else {
+        panic!("s-2 shows no PID: {:?}", alle_bilder(&v));
+    };
+    let pid: u32 = bild
         .iter()
         .find_map(|z| z.trim().strip_prefix("PID="))
         .and_then(|n| n.trim().parse().ok())
@@ -692,10 +707,11 @@ fn neubau_baut_nur_den_kern_der_einen_sitzung() {
     warte_bereit(&mut v, "s-1");
     // only the first session gets its start byte: its clipboard message passes the limit and its core is built again
     v.ereignis(&json!({"art": "Text", "sitzung": "s-1", "text": "g"}));
+    // the picture of s-1, not the last frame: s-2 waits for its start byte and its `BEREIT` may come after the `ENDE` of s-1
     assert!(
-        warte_text(&mut v, "ENDE"),
+        warte_bild(&mut v, "s-1", "ENDE").is_some(),
         "the picture after the rebuild: {:?}",
-        v.zeilen
+        alle_bilder(&v)
     );
     let z = v.zustand();
     assert_eq!(
@@ -798,7 +814,7 @@ fn nummer_bleibt_bis_zur_neuvergabe_in_der_reihenfolge_des_endes() {
     assert_eq!(nr_in_liste(&mut v, "s-2"), json!(2));
     v.ereignis(&json!({"art": "Abo", "sitzung": "s-1", "an": true, "spalten": 40, "zeilen": 10}));
     assert!(
-        warte_text(&mut v, "MARKE eins"),
+        warte_bild(&mut v, "s-1", "MARKE eins").is_some(),
         "the ended s-1 shows its last picture"
     );
     v.ereignis(&json!({"art": "Abo", "sitzung": "s-1", "an": false}));
@@ -819,14 +835,12 @@ fn nummer_bleibt_bis_zur_neuvergabe_in_der_reihenfolge_des_endes() {
     v.ereignis(&json!({"art": "Abo", "sitzung": "s-3", "an": true, "spalten": 40, "zeilen": 10}));
     warte_bereit(&mut v, "s-3");
     v.ereignis(&json!({"art": "Text", "sitzung": "s-3", "text": "g"}));
+    let Some(bild) = warte_bild(&mut v, "s-3", "MARKE drei") else {
+        panic!("s-3 shows its own picture: {:?}", alle_bilder(&v));
+    };
     assert!(
-        warte_text(&mut v, "MARKE drei"),
-        "s-3 shows its own picture"
-    );
-    assert!(
-        !v.zeilen.iter().any(|z| z.contains("eins")),
-        "nothing of s-1 is left: {:?}",
-        v.zeilen
+        !bild.iter().any(|z| z.contains("eins")),
+        "nothing of s-1 is left: {bild:?}"
     );
     assert_eq!(v.rahmenfehler, fehler, "no frame was refused");
     assert!(v.rahmennummern[rahmen..].iter().all(|n| *n == 1));

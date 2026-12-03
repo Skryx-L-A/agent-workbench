@@ -177,8 +177,9 @@ fn pruefen_und_starten(
     // after the children, which may still read the files
     kinder.spuren.loeschen();
     if let Some(o) = kinder.ordner.take() {
-        // best effort, like the files: a fault of the removal changes nothing about the code
-        let _ = std::fs::remove_dir_all(o);
+        // by name and through descriptors, never through a link, like the session folder; best effort, like the files: a
+        // fault of the removal changes nothing about the code
+        let _ = dateien::ordner_entfernen(&o);
     }
     if let Some(o) = kinder.sitzung.take() {
         // by name and through descriptors, never through a link; best effort as well

@@ -21,9 +21,10 @@ SCHEMA_CODES = {
     "zugriff_felder", "pfad_form", "verbinden_mit_schluessel", "schluessel_unterdomaene",
     "schluessel_unbekannt", "route_ohne_klasse", "schluessel_fehlt", "typ_falsch", "fassung_unbekannt",
     "anzahl", "kennung_form", "art_unbekannt", "vorgabe_wert", "frist_bereich", "werkzeug_wert", "token_ohne_schluessel",
+    "leseklasse_ebene", "leseklasse_pseudonym", "oeffentlich_ohne_name",
 }
 # Fälle, die das Schema nicht trennen kann: JSON Schema hält 1.0 und 1 für gleich; IPv4-Teile über 255 sehen aus wie Namen.
-SCHEMA_BLIND = {"typ-fassung-bruch.json", "ziel-form-ipv4-256.json"}
+SCHEMA_BLIND = {"typ-fassung-bruch.json", "ziel-form-ipv4-256.json", "faelle-ausstehend/fassung-3-bruch.json"}
 
 
 TIEFE = 127
@@ -226,15 +227,38 @@ def main():
                   "(mit --ohne-schema bewusst ohne Schema prüfen)", file=sys.stderr)
             return 2
         pruefer = None
-    fehler, nur_bau, zahl = [], [], 0
-    faelle = {p.name for p in (HIER / "faelle").glob("*.json")}
-    erwartet = {p.name for p in (HIER / "erwartet").glob("*.json")}
+    fehler, nur_bau = [], []
+    zahl = faelle_pruefen(pruefer, "faelle", "erwartet", fehler, nur_bau)
+    # Die Fälle der Fassung 3 (Nachtrag 03.12.2026) stehen bis zu ihrem Bau in faelle-ausstehend/; sie gehen durch dieselbe
+    # Prüfung. Bis 27.11.2026 standen dort die Fälle zum Block effort.
+    if (HIER / "faelle-ausstehend").exists() or (HIER / "erwartet-ausstehend").exists():
+        aus = faelle_pruefen(pruefer, "faelle-ausstehend", "erwartet-ausstehend", fehler, nur_bau)
+    else:
+        aus = 0
+        fehler.append("faelle-ausstehend/: fehlt, die Fälle der Fassung 3 stehen dort bis zu ihrem Bau")
+    vorfuehrung_pruefen(pruefer, fehler)
+    erststart_pruefen(pruefer, fehler)
+    print(f"{zahl} Fälle, {aus} ausstehend (Fassung 3), {len(fehler)} Fehler, "
+          f"Schema {'geprüft' if pruefer else 'NICHT geprüft (--ohne-schema, jsonschema fehlt)'}")
+    for zeile in nur_bau:
+        print(f"  erst mit dem Bau prüfbar: {zeile}")
+    for zeile in fehler:
+        print(f"  FEHLER {zeile}")
+    return 1 if fehler else 0
+
+
+def faelle_pruefen(pruefer, f_ordner, e_ordner, fehler, nur_bau):
+    """Paarung, Größe, JSON-Lesen und Schema für ein Paar aus Fall- und Erwartungsordner; gibt die Zahl der Fälle."""
+    zahl = 0
+    faelle = {p.name for p in (HIER / f_ordner).glob("*.json")}
+    erwartet = {p.name for p in (HIER / e_ordner).glob("*.json")}
     for name in sorted(faelle ^ erwartet):
-        fehler.append(f"{name}: ohne Gegenstück")
+        fehler.append(f"{f_ordner}/{name}: ohne Gegenstück")
     for name in sorted(faelle & erwartet):
         zahl += 1
-        fall = json.loads((HIER / "faelle" / name).read_text(encoding="utf-8"))
-        erw = json.loads((HIER / "erwartet" / name).read_text(encoding="utf-8"))
+        fall = json.loads((HIER / f_ordner / name).read_text(encoding="utf-8"))
+        erw = json.loads((HIER / e_ordner / name).read_text(encoding="utf-8"))
+        name = name if f_ordner == "faelle" else f"{f_ordner}/{name}"
         roh = fall["text"].encode("utf-8") if "text" in fall else base64.b64decode(fall["b64"])
         code = None if erw["gueltig"] else erw["code"].removeprefix(PRAEFIX + ".")
         if code is not None and not erw["code"].startswith(PRAEFIX + "."):
@@ -264,18 +288,7 @@ def main():
             fehler.append(f"{name}: Schema nimmt an, erwartet {erw['code']}")
         elif code is not None and (code not in SCHEMA_CODES or name in SCHEMA_BLIND):
             nur_bau.append(f"{name} ({erw['code']}, Schema {'nimmt an' if nimmt_an else 'lehnt ab'})")
-    vorfuehrung_pruefen(pruefer, fehler)
-    erststart_pruefen(pruefer, fehler)
-    # Seit 27.11.2026 liest das Crate den Block effort; die Fälle stehen in faelle/. Ein Ordner faelle-ausstehend/ wäre ein Rest.
-    for teil in ("faelle-ausstehend", "erwartet-ausstehend"):
-        if (HIER / teil).exists():
-            fehler.append(f"{teil}/: Ordner besteht noch, die Fälle gehören nach {teil.removesuffix('-ausstehend')}/")
-    print(f"{zahl} Fälle, {len(fehler)} Fehler, Schema {'geprüft' if pruefer else 'NICHT geprüft (--ohne-schema, jsonschema fehlt)'}")
-    for zeile in nur_bau:
-        print(f"  erst mit dem Bau prüfbar: {zeile}")
-    for zeile in fehler:
-        print(f"  FEHLER {zeile}")
-    return 1 if fehler else 0
+    return zahl
 
 
 if __name__ == "__main__":

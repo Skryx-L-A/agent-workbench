@@ -834,6 +834,25 @@ AUFRUFE_N2 = [
       "einstellungen": EINSTELLUNGEN_2, "konfig": "einstellungen-fehlt"},
      {"exit": 78, "stderr": "lauf.einst_unlesbar: Einstellungsdatei nicht lesbar", "suche_gestartet": False,
       "modellweg_gestartet": False}),
+    # Außentest E1b (OPEN 20): die Einstellungsdatei ist ein Ordner (Schritt 3), erwartet wie aufruf-einst-unlesbar
+    ("aufruf-einst-ordner", "die Einstellungsdatei ist ein Ordner: 78, kein Kind",
+     {"start": mit(datei(LOKAL, "s-2"), lambda o: o.update(arbeitsordner="/srv/beispiel/projekt")),
+      "einstellungen": EINSTELLUNGEN_2, "einstellungen_art": "ordner"},
+     {"exit": 78, "stderr": "lauf.einst_unlesbar: Einstellungsdatei nicht lesbar", "suche_gestartet": False,
+      "modellweg_gestartet": False}),
+    # Außentest E2 (OPEN 20): lokale Route ohne Eintrag in `schluessel` der eigenen Konfiguration (Schritt 7a)
+    ("aufruf-lokal-ohne-schluesseldatei", "lokale Route ohne Schlüsseldatei in der Konfiguration: 69, Suche beendet, kein Modellweg",
+     {"start": datei(LOKAL, "s-2"), "einstellungen": EINSTELLUNGEN_2, "konfig_ohne_schluessel": ["lokal-beispiel"]},
+     {"exit": 69, "stderr": "lauf.modellweg_fehlt: Modellweg nicht startbar", "suche_gestartet": True,
+      "suche_beendet": True, "modellweg_gestartet": False}),
+    # Außentest E3b (OPEN 20): Cloud-Route mit gebundenem Ziel ohne Schlüsseldatei endet vor Schritt 7a0
+    ("aufruf-cloud-ohne-schluesseldatei-gebunden",
+     "Cloud-Route mit gebundenem Ziel ohne Schlüsseldatei: 69, Suche beendet, keine Zielliste, keine CA, kein Modellweg",
+     {"start": datei(COPILOT, "s-3"), "einstellungen": EINSTELLUNGEN_2, "zustandsordner": ZUSTAND,
+      "konfig_ohne_schluessel": ["cloud-beispiel"]},
+     {"exit": 69, "stderr": "lauf.modellweg_fehlt: Modellweg nicht startbar", "suche_gestartet": True,
+      "suche_beendet": True, "modellweg_gestartet": False, "zielliste": None,
+      "datei_fehlt": ["<startordner>/ca.key", "<startordner>/ca.crt"]}),
 ] + [
     (f"aufruf-konfig-kaputt-{name}", f"die Konfigurationsdatei {was}: 78, kein Kind",
      {"start": datei(LOKAL, "s-2"), "einstellungen": EINSTELLUNGEN_2, "konfig": art},
@@ -1358,12 +1377,14 @@ def abgewiesen(code):
 
 
 def lauf_f2(start, lage):
-    """Referenz für einen gültigen Start der Fassung 2: Schritt 5d (nur mit fortsetzung_von) und die Sitzungsoption in Schritt 8."""
+    """Referenz für einen gültigen Start der Fassung 2: Schritt 5d und die Sitzungsoption in Schritt 8."""
     if code_f2(start, lage["einstellungen"], D) is not None:
         raise SystemExit(f"FEHLER: Aufruf-Fall mit ungültigem Start {start}")
     alt, neu, h = start["fortsetzung_von"], start["sitzung"], start["harness"]
     gespraeche = lage.get("gespraeche", {})
     if alt is None:
+        if neu in gespraeche:  # Schritt 5d.6: zweiter Lauf derselben Sitzung, vor der Suche (OPEN 47)
+            return abgewiesen("lauf.sitzung_belegt")
         g = {"fassung": 1, "harness": h, "arbeitsordner": start["arbeitsordner"], "route": start["route"], "kunde": start["kunde"],
              "kennung": None if h in OHNE_FORTSETZEN else NEU_KENNUNG}
         argv = harness_argv_f2(start, lage["einstellungen"], NEU_KENNUNG, False)
@@ -1429,6 +1450,8 @@ for _start in (CL2, COP2, PI2):
     aufruf_f2(f"aufruf-f2-fortsetzen-{_h}", f"{_h} setzt das Gespräch von s-1 fort",
                       dict(_start, fortsetzung_von="s-1"), {"gespraeche": {"s-1": gespraech(_start)}})
 OC2 = dict(LOKAL, harness="opencode", fassung=2, effort=None, name=None)
+aufruf_f2("aufruf-f2-neu-belegt", "neuer Start einer Sitzung, zu der schon ein Gespräch liegt: Abbruch vor der Suche",
+          dict(PI2, fortsetzung_von=None), {"gespraeche": {"s-2": gespraech(PI2)}}, "lauf.sitzung_belegt", sitzung="s-2")
 aufruf_f2("aufruf-f2-neu-opencode", "neuer Start von opencode (Fassung 2): Gespräch ohne Kennung mit Zustandsordner, keine Sitzungsoption",
           dict(OC2, fortsetzung_von=None), {}, sitzung="s-2")
 aufruf_f2("aufruf-f2-fortsetzen-opencode", "opencode setzt nie fort: Abbruch vor der Suche, kein stiller Neustart",

@@ -11,7 +11,7 @@ it refers to the contract listed here.
 | Id | Contract | Purpose | Cases | Crate |
 |---|---|---|---|---|
 | 1 | `start` | Start structure of a run and the call "start run": what a start file must hold and in which order it is checked. | `rust/spec/start/` | `start` |
-| 2 | `einstellungen` | Settings file, versions 1 and 2: form, defaults and the blocks per harness. | `rust/spec/einstellungen/` | `einstellungen` |
+| 2 | `einstellungen` | Settings file, versions 1 to 3: form, defaults, the blocks per harness and the reading classes per person (version 3, cases in `faelle-ausstehend/` until it is built). | `rust/spec/einstellungen/` | `einstellungen` (versions 1 and 2) |
 | 3 | `datentor` | The decision `darf(unit, route, customer)`, with the sub-contracts `klassen` (class depth), `person` (reading class of the person) and `zonen` (model zones). | `rust/spec/datentor/` | `datentor` |
 | 4 | `such-socket` | One search socket per session (`rangkern sitzung`), with additions for macOS and Windows. | `rust/spec/such-socket/` | `rangkern`, `such-mcp` |
 | 5 | `protokollzeile` | The log line "output blocked", the check command of the chain and the register of line kinds. | `rust/spec/protokollzeile/` | `formate` |

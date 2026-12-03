@@ -416,9 +416,9 @@ fn binden(ppid: i32, starter: bool) -> bool {
 /// The watcher (arguments: the PID of "Lauf starten", the socket folder, the session folder). Waits until that process
 /// has ended, ends the two children named by the pidfds on its standard input and output (SIGTERM, after
 /// [`WACHE_GNADE`] SIGKILL), then removes the session folder and last the socket folder (best effort; the socket folder
-/// going last tells a waiting test that the watcher is done). The session folder is removed by its own name, never
-/// through a link ([`crate::dateien::ordner_entfernen`]). A parent that is already gone counts as ended. Outside Linux
-/// the watcher refuses.
+/// going last tells a waiting test that the watcher is done). Both are removed by their own name, never through a link
+/// ([`crate::dateien::ordner_entfernen`]); a link in the place of a folder stays. A parent that is already gone counts as
+/// ended. Outside Linux the watcher refuses.
 fn wache(args: &[String]) -> i32 {
     #[cfg(not(target_os = "linux"))]
     let code = {
@@ -488,7 +488,7 @@ fn wache(args: &[String]) -> i32 {
             }
         }
         let _ = crate::dateien::ordner_entfernen(Path::new(sitzung));
-        let _ = std::fs::remove_dir_all(ordner);
+        let _ = crate::dateien::ordner_entfernen(Path::new(ordner));
         0
     };
     code

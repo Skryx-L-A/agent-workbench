@@ -330,7 +330,8 @@ sondern eine Lücke. Heute gibt es eine begründete Ausnahme und keine benannte:
 |---|---|---|---|
 | `AUS-SUCHE-BAUM` | `crates/modellweg/src/suche.rs:316-330` | Die Schlüsselsuche durchsucht fremde Dateien im Einschluss; Eigentümer und Modus sind dort gerade nicht das Kriterium. Verknüpfungen werden nicht verfolgt, ein Wurzelpfad anderer Art zählt als nicht lesbar. | `modellweg: M-S1`, `M-S2` (`spec/modellweg/README.md:683`) |
 
-Diese Ausnahme ist mit diesem Vertrag **vorgeschlagen**, nicht beschlossen.
+Diese Ausnahme ist beschlossen (Entscheid des Orchestrators, 03.12.2026): mit den Fällen `M-S1` und `M-S2`, ohne Verfolgen von Verknüpfungen und nur im
+Einschluss. alt: „Diese Ausnahme ist mit diesem Vertrag **vorgeschlagen**, nicht beschlossen.“
 
 ## B5. Abnahme (A25)
 
@@ -360,6 +361,6 @@ und jede geschlossene Stelle einen Katalogeintrag trägt.
    Vertrag nennt die Lücken; er schließt sie nicht.
 4. **Ticketkern und Modellproxy des Trägers** (A23, Abnahme Punkt 4) haben noch keinen Katalogeintrag: der
    Code liegt nicht in den Crates dieses Vertrags.
-5. **Ausnahme `AUS-SUCHE-BAUM`** braucht ein Ja.
+5. **Ausnahme `AUS-SUCHE-BAUM`:** geschlossen, Ja (Entscheid des Orchestrators, 03.12.2026; Abschnitt B4). alt: „braucht ein Ja.“
 6. **`portable_key`** bleibt eine Ausnahme des Mutationstors, bis die Windows-Prüfung von `rangkern` sie
    deckt (`README.md:187-194`). Der Katalog führt sie nicht als Eintrag.

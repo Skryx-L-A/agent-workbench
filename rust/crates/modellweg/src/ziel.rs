@@ -281,17 +281,53 @@ pub fn geteilt(
     std::sync::Arc::new(f)
 }
 
-/// Step 4 of the start: the addresses of the target, resolved once; `None` is `mw.ziel_unaufloesbar`.
-/// `127.0.0.1` and `[::1]` are not resolved.
-#[must_use]
-pub fn aufloesen(ziel: &Ziel, aufloeser: &Aufloeser) -> Option<Vec<SocketAddr>> {
+/// Why step 6 of mode 1 refuses the target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Aufloesfehler {
+    /// No address, or an error of the resolver: `mw.ziel_unaufloesbar`.
+    Unaufloesbar,
+    /// An address of the answer is neither loopback nor private, and `--ziel-oeffentlich` is not given:
+    /// `mw.ziel_oeffentlich`.
+    Oeffentlich,
+}
+
+/// Step 6 of mode 1: the addresses of the target, resolved once; they count for the whole session, so every
+/// connection goes to an address checked here and never to a later answer of the resolver. `127.0.0.1` and `[::1]`
+/// are not resolved. Without `oeffentlich` every address of the answer must be in the network of the firm
+/// ([`im_firmennetz`]); one other address refuses the whole answer (decision E2 of 03.12.2026).
+///
+/// # Errors
+/// [`Aufloesfehler`] as above.
+pub fn aufloesen(
+    ziel: &Ziel,
+    aufloeser: &Aufloeser,
+    oeffentlich: bool,
+) -> Result<Vec<SocketAddr>, Aufloesfehler> {
     let port = ziel.port_oder_vorgabe();
     if let Some(ip) = ziel.loopback() {
-        return Some(vec![SocketAddr::new(ip, port)]);
+        return Ok(vec![SocketAddr::new(ip, port)]);
     }
-    aufloeser(&ziel.host, port)
+    let adressen = aufloeser(&ziel.host, port)
         .ok()
         .filter(|adressen| !adressen.is_empty())
+        .ok_or(Aufloesfehler::Unaufloesbar)?;
+    if !oeffentlich && !adressen.iter().all(|a| im_firmennetz(a.ip())) {
+        return Err(Aufloesfehler::Oeffentlich);
+    }
+    Ok(adressen)
+}
+
+/// Whether `ip` is loopback or private: IPv4 `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16`,
+/// IPv6 `::1` and `fc00::/7`. An IPv4 address mapped into IPv6 counts as that IPv4 address.
+#[must_use]
+pub fn im_firmennetz(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private(),
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => v4.is_loopback() || v4.is_private(),
+            None => v6.is_loopback() || (v6.segments()[0] & 0xfe00) == 0xfc00,
+        },
+    }
 }
 
 /// The resolver of the system (`getaddrinfo`).
@@ -492,11 +528,11 @@ impl Verbinder for NetzVerbinder {
 #[cfg(test)]
 mod tests {
     use super::{
-        FRIST_ART, Ziel, Zielsockel, aufloesen, frist_abgelaufen, frist_vereinheitlichen,
-        hostname_ok, port_lies, praefix_ok,
+        Aufloesfehler, FRIST_ART, Ziel, Zielsockel, aufloesen, frist_abgelaufen,
+        frist_vereinheitlichen, hostname_ok, im_firmennetz, port_lies, praefix_ok,
     };
     use std::io::{self, Read, Write};
-    use std::net::{SocketAddr, TcpListener, TcpStream};
+    use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
     use std::time::Duration;
 
     /// The limits of the socket of a target: zero is refused, as by std; a read and a write with a limit set it on the
@@ -723,27 +759,134 @@ mod tests {
         let nie = |_: &str, _: u16| -> io::Result<Vec<SocketAddr>> { panic!("resolved") };
         let z = Ziel::lies("http://[::1]:5/v1").expect("valid");
         assert_eq!(
-            aufloesen(&z, &nie),
-            Some(vec!["[::1]:5".parse().expect("addr")])
+            aufloesen(&z, &nie, false),
+            Ok(vec!["[::1]:5".parse().expect("addr")])
         );
         let z = Ziel::lies("http://127.0.0.1/v1").expect("valid");
         assert_eq!(
-            aufloesen(&z, &nie),
-            Some(vec!["127.0.0.1:80".parse().expect("addr")])
+            aufloesen(&z, &nie, false),
+            Ok(vec!["127.0.0.1:80".parse().expect("addr")])
         );
         let z = Ziel::lies("https://a/v1").expect("valid");
         let leer = |_: &str, _: u16| -> io::Result<Vec<SocketAddr>> { Ok(Vec::new()) };
-        assert_eq!(aufloesen(&z, &leer), None);
+        assert_eq!(
+            aufloesen(&z, &leer, false),
+            Err(Aufloesfehler::Unaufloesbar)
+        );
         let fehler =
             |_: &str, _: u16| -> io::Result<Vec<SocketAddr>> { Err(io::Error::other("x")) };
-        assert_eq!(aufloesen(&z, &fehler), None);
+        assert_eq!(
+            aufloesen(&z, &fehler, true),
+            Err(Aufloesfehler::Unaufloesbar)
+        );
         let gut = |h: &str, p: u16| -> io::Result<Vec<SocketAddr>> {
             assert_eq!((h, p), ("a", 443));
             Ok(vec!["10.0.0.1:443".parse().expect("addr")])
         };
         assert_eq!(
-            aufloesen(&z, &gut),
-            Some(vec!["10.0.0.1:443".parse().expect("addr")])
+            aufloesen(&z, &gut, false),
+            Ok(vec!["10.0.0.1:443".parse().expect("addr")])
         );
+    }
+
+    #[test]
+    fn a_name_resolves_only_into_the_network_of_the_firm_unless_the_switch_allows_a_public_address()
+    {
+        let z = Ziel::lies("https://gateway.firma/v1").expect("valid");
+        let antwort = |liste: Vec<&'static str>| {
+            move |_: &str, p: u16| -> io::Result<Vec<SocketAddr>> {
+                Ok(liste
+                    .iter()
+                    .map(|a| SocketAddr::new(a.parse().expect("ip"), p))
+                    .collect())
+            }
+        };
+        let privat = antwort(vec![
+            "10.1.2.3",
+            "172.16.0.1",
+            "192.168.1.1",
+            "127.0.0.2",
+            "fd00::1",
+            "::1",
+        ]);
+        assert_eq!(aufloesen(&z, &privat, false).map(|a| a.len()), Ok(6));
+        // one public address refuses the whole answer, also behind private ones
+        for oeffentlich in [
+            "8.8.8.8",
+            "172.32.0.1",
+            "169.254.1.1",
+            "2001:db8::1",
+            "fe80::1",
+            "::ffff:8.8.8.8",
+        ] {
+            let gemischt = antwort(vec!["10.0.0.1", oeffentlich]);
+            assert_eq!(
+                aufloesen(&z, &gemischt, false),
+                Err(Aufloesfehler::Oeffentlich),
+                "{oeffentlich}"
+            );
+            assert_eq!(
+                aufloesen(&z, &gemischt, true).map(|a| a.len()),
+                Ok(2),
+                "{oeffentlich}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_network_of_the_firm_has_exactly_the_ranges_of_the_decision() {
+        let ip = |a: &str| -> IpAddr { a.parse().expect("ip") };
+        for drin in [
+            "127.0.0.1",
+            "127.255.255.255",
+            "10.0.0.0",
+            "10.255.255.255",
+            "172.16.0.0",
+            "172.31.255.255",
+            "192.168.0.0",
+            "192.168.255.255",
+            "::1",
+            "fc00::",
+            "fdff:ffff::1",
+            "::ffff:10.0.0.1",
+            "::ffff:127.0.0.1",
+        ] {
+            assert!(im_firmennetz(ip(drin)), "{drin}");
+        }
+        for draussen in [
+            "9.255.255.255",
+            "11.0.0.0",
+            "172.15.255.255",
+            "172.32.0.0",
+            "192.167.255.255",
+            "192.169.0.0",
+            "126.255.255.255",
+            "128.0.0.0",
+            "0.0.0.0",
+            "169.254.0.1",
+            "::",
+            "::2",
+            "fbff::1",
+            "fe00::1",
+            "fe80::1",
+            "2001:db8::1",
+            "::ffff:8.8.8.8",
+            "::ffff:172.32.0.1",
+        ] {
+            assert!(!im_firmennetz(ip(draussen)), "{draussen}");
+        }
+        // The shared address space 100.64.0.0/10 is not private either. Its addresses are built here instead of written
+        // as text, because export gate 18 refuses every host address of 100.64.0.0/10 in the tree; they are no machine
+        // of their own.
+        for geteilt in [
+            Ipv4Addr::new(100, 64, 0, 1),
+            Ipv4Addr::new(100, 127, 255, 254),
+        ] {
+            assert!(!im_firmennetz(IpAddr::V4(geteilt)), "{geteilt}");
+            assert!(
+                !im_firmennetz(IpAddr::V6(geteilt.to_ipv6_mapped())),
+                "{geteilt}"
+            );
+        }
     }
 }

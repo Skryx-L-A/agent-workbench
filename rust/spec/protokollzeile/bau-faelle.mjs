@@ -241,18 +241,48 @@ function geschlossenVorgang(w) {
     && ST_VORGAENGE.includes(w.vorgang)
     && typeof w.vorher === 'string' && HEX.test(w.vorher) && typeof w.zeit === 'string' && ZEIT.test(w.zeit);
 }
+// Die Zeile lauf.harness (Abschnitt 6.9): elf Felder, argv nur als Auszug (Name des Harness, Optionsnamen, die Werte von
+// --model und der Effort-Option des Harness), modell null nur bei copilot, effort eine Stufe oder null.
+const LH_FELDER = ['aktionsname', 'argv', 'effort', 'ergebnis', 'fassung', 'harness', 'modell', 'route', 'sitzung', 'vorher', 'zeit'];
+const LH_EFFORT_OPTION = { claude: '--effort', copilot: '--reasoning-effort', pi: '--thinking', opencode: null };
+const LH_MODELL = /^[A-Za-z0-9._:\/@+-]{1,128}$/;
+const LH_EFFORT = /^[a-z]{1,16}$/;
+const LH_OPTION = /^--[A-Za-z0-9][A-Za-z0-9-]*$/;
+function argvAuszugOk(argv, harness) {
+  const teile = argv.split(' ');
+  if (teile[0] !== harness) return false;
+  for (let i = 1; i < teile.length; i += 1) {
+    const t = teile[i];
+    if (!LH_OPTION.test(t)) return false;
+    const form = t === '--model' ? LH_MODELL : (t === LH_EFFORT_OPTION[harness] ? LH_EFFORT : null);
+    if (form !== null) {
+      i += 1;
+      if (i >= teile.length || !form.test(teile[i])) return false;
+    }
+  }
+  return true;
+}
+function geschlossenHarness(w) {
+  if (!felderGenau(w, LH_FELDER) || !has(LH_EFFORT_OPTION, w.harness)) return false;
+  const modellOk = w.modell === null ? w.harness === 'copilot' : (typeof w.modell === 'string' && LH_MODELL.test(w.modell));
+  return w.aktionsname === 'lauf.harness' && w.ergebnis === 'vor_uebergabe' && w.fassung === 2
+    && typeof w.argv === 'string' && argvAuszugOk(w.argv, w.harness)
+    && (w.effort === null || (typeof w.effort === 'string' && LH_EFFORT.test(w.effort))) && modellOk
+    && typeof w.route === 'string' && SCHLUESSEL.test(w.route) && typeof w.sitzung === 'string' && SCHLUESSEL.test(w.sitzung)
+    && typeof w.vorher === 'string' && HEX.test(w.vorher) && typeof w.zeit === 'string' && ZEIT.test(w.zeit);
+}
 const stelleForm = (w) => (w.aktionsname === 'mcp.schreibaufruf' ? geschlossenSchreib(w)
   : (ST_SITZUNGSARTEN.includes(w.aktionsname) ? geschlossenSitzung(w)
     : (w.aktionsname === 'vorgang.abgelehnt' ? geschlossenVorgang(w) : true)));
 const ST_ARTEN = ['mcp.schreibaufruf', 'sitzung.gestartet', 'sitzung.abgelehnt', 'vorgang.abgelehnt'];
 // Register (Abschnitt 3): Eine Zeile der Fassung 2 mit einem Aktionsnamen, den Vertrag 5 nicht nennt, ist form_falsch.
 // Gruppe "angemeldet": Vertrag 5 nennt die Art, ihre Form prueft noch kein Arm. Gruppe "fremd": die Form steht in einem anderen Vertrag.
-const REG_ANGEMELDET = ['regel.geaendert', 'regel.abgelehnt', 'lauf.harness'];
+const REG_ANGEMELDET = ['regel.geaendert', 'regel.abgelehnt'];
 const REG_FREMD = ['hersteller.zugang', 'hersteller.zugriff', 'pflicht.aenderung', 'protokoll.einsicht', 'vorgang.gedrosselt',
   'modell.aufruf', 'fall.freitext', 'mcp.schein_abgelehnt', 'halter.leck_gesperrt', 'halter.pfad_verboten', 'halter.anmeldung_uebergeben', 'wissen.geschrieben', 'wissen.schreiben.abgelehnt',
   'klasse.erlaubt', 'lauf.melden', 'sitzung.abgemeldet'];
 const REG_MIT_FORM = ['ausgabe.gesperrt', 'kanal.abgewiesen', 'probelauf.zaehlung', 'suche.rueckfall', 'ordnermarke.geloest', 'ordnermarke.gesenkt',
-  'person.geloescht', 'person.auskunft', 'modellweg.aufruf', ...ST_ARTEN];
+  'person.geloescht', 'person.auskunft', 'modellweg.aufruf', 'lauf.harness', ...ST_ARTEN];
 const imRegister = (art) => ST_MUTANT === 'S3' || REG_MIT_FORM.includes(art) || REG_ANGEMELDET.includes(art) || REG_FREMD.includes(art);
 // Die Zeilen ordnermarke.geloest und ordnermarke.gesenkt (Abschnitt 6.4): zehn Felder je Zeile, marke ist eine zufaellige Kennung.
 // Mutanten des Modells (nur zur Gegenprobe, Umgebungsvariable ORDNERMARKE_MUTANT): O1 nimmt ein zusaetzliches Feld an,
@@ -364,6 +394,7 @@ function pruefe(dateien, { vorher = NULL64, letzte = null, nach = null } = {}) {
       if (w.aktionsname === 'person.auskunft' && (fas !== '2' || !geschlossenAuskunft(w))) return rot(d.name, nr, 'form_falsch');
       if (w.aktionsname === 'modellweg.aufruf' && (fas !== '2' || !geschlossenMw(w))) return rot(d.name, nr, 'form_falsch');
       if (ST_ARTEN.includes(w.aktionsname) && (fas !== '2' || !stelleForm(w))) return rot(d.name, nr, 'form_falsch');
+      if (w.aktionsname === 'lauf.harness' && (fas !== '2' || !geschlossenHarness(w))) return rot(d.name, nr, 'form_falsch');
       if (fas === '2' && !imRegister(w.aktionsname)) return rot(d.name, nr, 'form_falsch');
       prev = sha(roh);
       n += 1;
@@ -514,6 +545,7 @@ function zeileAllgemein(objekt, ms, vorher) {
   if (o.aktionsname === 'person.geloescht' && !geschlossenGeloescht(o)) throw fehler('feld_ungueltig:zeile');
   if (o.aktionsname === 'person.auskunft' && !geschlossenAuskunft(o)) throw fehler('feld_ungueltig:zeile');
   if (ST_ARTEN.includes(o.aktionsname) && !stelleForm(o)) throw fehler('feld_ungueltig:zeile');
+  if (o.aktionsname === 'lauf.harness' && !geschlossenHarness(o)) throw fehler('feld_ungueltig:zeile');
   if (!imRegister(o.aktionsname)) throw fehler('feld_ungueltig:zeile');
   if (Buffer.byteLength(z) > ZEILE_MAX) throw fehler('feld_ungueltig:zeile');
   return z;
@@ -846,12 +878,22 @@ pFall('kopf ausserhalb des Registers: Form falsch', [datei(GATE, [jcs({ ...JSON.
     const z = frei(art);
     pFall(`fremde Art ${art} aus dem Register: gruen`, [datei(BRAIN, [z])], ['pruefe', `@${BRAIN}`], { ...ok(1), letzte: sha(z) });
   }
-  // Abschnitt 6.9: die Zeile lauf.harness in der Form ihres Schreibers, in der Kette gateway (angemeldet, Form noch ohne Arm).
+  // Abschnitt 6.9: die Zeile lauf.harness in der Form ihres Schreibers, in der Kette gateway, mit geschlossener Form.
   const harnessZeile = frei('lauf.harness', {
     argv: 'copilot --model claude-sonnet-5.5 --reasoning-effort none --disable-builtin-mcps --additional-mcp-config --session-id',
     effort: 'none', ergebnis: 'vor_uebergabe', harness: 'copilot', modell: 'claude-sonnet-5.5', route: 'cloud-beispiel', sitzung: 's-2',
   });
   pFall('Zeile lauf.harness in der Kette gateway: gruen', [datei(GATE, [harnessZeile])], ['pruefe', `@${GATE}`], { ...ok(1), letzte: sha(harnessZeile) });
+  pFall('lauf.harness mit freier Form: Form falsch', [datei(GATE, [frei('lauf.harness', { feld: 'wert' })])], ['pruefe', `@${GATE}`], br(GATE, 1, 'form_falsch', 0));
+  const harnessW = JSON.parse(harnessZeile);
+  const harnessMit = (zusatz) => jcs({ ...harnessW, ...zusatz });
+  const ohneModell = harnessMit({ argv: 'copilot --disable-builtin-mcps --additional-mcp-config --session-id', effort: null, modell: null });
+  pFall('lauf.harness copilot ohne Modell: gruen', [datei(GATE, [ohneModell])], ['pruefe', `@${GATE}`], { ...ok(1), letzte: sha(ohneModell) });
+  pFall('lauf.harness mit Arbeitsordner als Zusatzfeld: Form falsch', [datei(GATE, [harnessMit({ ordner: '/home/beispiel/projekt' })])], ['pruefe', `@${GATE}`], br(GATE, 1, 'form_falsch', 0));
+  pFall('lauf.harness mit Kennung der Sitzung im argv: Form falsch', [datei(GATE, [harnessMit({ argv: `${harnessW.argv} 3f0c9a1e` })])], ['pruefe', `@${GATE}`], br(GATE, 1, 'form_falsch', 0));
+  pFall('lauf.harness claude ohne Modell: Form falsch', [datei(GATE, [harnessMit({ argv: 'claude --session-id', effort: null, harness: 'claude', modell: null })])], ['pruefe', `@${GATE}`], br(GATE, 1, 'form_falsch', 0));
+  pFall('lauf.harness mit unbekanntem Harness: Form falsch', [datei(GATE, [harnessMit({ argv: 'codex --model claude-sonnet-5.5', harness: 'codex' })])], ['pruefe', `@${GATE}`], br(GATE, 1, 'form_falsch', 0));
+  pFall('lauf.harness mit ergebnis ok: Form falsch', [datei(GATE, [harnessMit({ ergebnis: 'ok' })])], ['pruefe', `@${GATE}`], br(GATE, 1, 'form_falsch', 0));
   pFall('Tippfehler lauf.harnes: Form falsch', [datei(GATE, [frei('lauf.harnes')])], ['pruefe', `@${GATE}`], br(GATE, 1, 'form_falsch', 0));
 }
 pFall('leere Datei: gruen mit null Zeilen', [datei(BRAIN, [])], ['pruefe', `@${BRAIN}`], { ...ok(0), letzte: null });

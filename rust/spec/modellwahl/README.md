@@ -124,7 +124,7 @@ Datei eine reguläre Datei der eigenen Kennung mit 0600; sonst gilt „nicht gep
   mehreren keine oder mehr als eine solche Liste, heißt „nicht geprüft“: ohne eindeutiges Ziel keine Wahl (fail closed). Grund:
   Die Route `copilot` des Erststart-Profils hat vier gebundene Netzziele, davon zwei Modell-Hosts; mit einem Konto antwortet
   gewöhnlich nur einer mit einer Liste (hergeleitet, nicht mit Konto gemessen). Diese Lesart von „eindeutig“ ist ein
-  Projektentscheid zur Bestätigung (OPEN M14).
+  Projektentscheid, bestätigt (Entscheid des Orchestrators, 03.12.2026; OPEN M14). alt: „Projektentscheid zur Bestätigung (OPEN M14).“
 - **Übergang.** Die alte Datei `copilot-copilot.json` gehört nur noch zu einem Ziel, das wirklich `copilot` heißt; im Paket heißt
   keines so. Sie verfällt nach 24 h, und `postrm purge` räumt jede reguläre Datei in `modellwahl`.
 
@@ -282,7 +282,8 @@ Anfrage“). Der Halter kennt keine Sitzung; die Ansicht zeigt den Wert darum al
     läuft und denselben Pfad übergibt; sonst bleibt es `nicht_geprueft` (fail closed).
   - Gebaut: `modellwahl::lokal::messen(harness, ziel, schluessel, uid, jetzt_ms)` und `modellwahl::liste_fuer(…, uid, schluessel, …)`
     mit `schluessel` als Pfad der Datei; `rust/crates/modellwahl/src/schluessel.rs`. Die Fähigkeiten hinter einem Schlüssel
-    (`/api/tags`) misst der Leser nicht; ohne sie ist `efforts` `null` (Abschnitt OPEN, M15).
+    (`/api/tags`) misst der Leser noch nicht; ohne sie ist `efforts` `null`. Entschieden ist, dass der Schlüssel auch dorthin darf
+    (Abschnitt OPEN, M15).
 - **Andere Anbieter.** Im Pilot hat `pi` nur den Anbieter `wb-lokal` (Vertrag 1). Mit leerem `HOME` nennt pi keine Modelle („No
   models available“). Jeder andere Anbieter ist `nicht_geprueft` und für einen Worker nie wählbar.
 
@@ -379,8 +380,8 @@ model could be resolved.“. Die Wege des Rückfalls sind, in dieser Reihenfolge
   `modellwahl::wahl_der_werkbank(liste, harness, route_modell, effort, jetzt_ms)`: der erste Eintrag der Liste, der nach Abschnitt 4
   wählbar ist, mit festem Modell der Route nur dieses; `None` ist „kein waehlbares Modell“. Die Prüfung nach Stufe 18 von Vertrag 1
   bleibt beim Dienst. Gemessen mit demselben Konto am 28.11.2026: Die Liste hatte 46 Modelle, davon 0 mit `verfuegbar` `ja`.
-  Mit diesem Konto findet (b) also kein Modell. Eine Erweiterung auf Einträge mit `picker_aus` gibt es nur nach dem Wort des
-  Betreibers (OPEN M12).
+  Mit diesem Konto findet (b) also kein Modell. Einträge mit `picker_aus` nimmt (b) nicht (Entscheid des Orchestrators, 03.12.2026, schließt OPEN M12). alt: „Eine
+  Erweiterung auf Einträge mit `picker_aus` gibt es nur nach dem Wort des Betreibers (OPEN M12).“
 - **(c) `auto` bleibt gesperrt.** `--model auto` und `POST /auto` sind nie ein Rückfall (Vertrag `halter`, `POST /auto` trägt ein
   `access_token`).
 
@@ -417,7 +418,7 @@ vorliegt (Bedarf an Vertrag `halter`, Abschnitt 9). Diese Abfrage ist nur lesend
 alt: In allen vier Lagen „`ohne_effort`, mit passender Grenze `neutraler_effort`“; (a) galt ungemessen, (b) gab es erst nach einer
 Messung von (a) mit 400.
 
-**Route, festes Modell und Grenze beim Rückfall (Projektentscheid, 28.11.2026, Lesart zu bestätigen: OPEN M10).** Die Vorgabe der
+**Route, festes Modell und Grenze beim Rückfall (Projektentscheid, 28.11.2026; Lesart bestätigt, Entscheid des Orchestrators, 03.12.2026, schließt OPEN M10).** Die Vorgabe der
 Firma hebt der Rückfall nie still aus:
 
 1. **Festes Modell der Route.** Trägt die Route ein `modell` (Vertrag 2), nimmt der Rückfall genau dieses Modell. Ein Start ohne Modell
@@ -587,25 +588,28 @@ Die Zeile „nicht geprüft“ beim Worker ist der Entscheid des Betreibers; all
   obwohl `GET /models` `none` für dieses Modell nennt. Ob `none` dort neutral ist, klärt ein Lauf mit Konto.
 - **M9 `minimal` bei copilot.** Die Stufen des Halters kennen `minimal` nicht; nennt `GET /models` es, wird es in der Zeile zu
   `anderer` und fällt aus `efforts` heraus. Klärt ebenfalls ein Lauf mit Konto.
-- **M10 Grenze beim Rückfall.** Zu bestätigen: Jeder Eintrag der Grenze, der zu Harness und Klasse passt, auch einer mit `modell`,
+- **M10 Grenze beim Rückfall.** Bestätigt (Entscheid des Orchestrators, 03.12.2026): Jeder Eintrag der Grenze, der zu Harness und Klasse passt, auch einer mit `modell`,
   führt zum Weg `neutraler_effort` (Abschnitt 5). Das feste Modell der Route nimmt der Rückfall immer; ein Weg, der es übergeht, gibt es
   nicht (er höbe die feste Vorgabe der Firma still aus).
 - **M11 Rückfall (a) messen.** Geschlossen am 28.11.2026: Mit Konto und CLI 1.0.88 fiel die CLI auf `gpt-4o-mini` zurück, sandte
   `reasoning_effort: medium` und bekam 400 `invalid_reasoning_effort`. Die Folgen stehen in Abschnitt 5 (Regel „tragfähig“).
-- **M12 (b) mit `picker_aus`.** Ob die Wahl der Werkbank auch Einträge mit `picker_aus` nimmt, entscheidet nur das Wort des
-  Betreibers. Bis dahin nimmt (b) nur Einträge mit `verfuegbar` `ja`.
+- **M12 (b) mit `picker_aus`.** Geschlossen (Entscheid des Orchestrators, 03.12.2026): Die Wahl der Werkbank nimmt nur Einträge mit `verfuegbar` `ja`, nie
+  Einträge mit `picker_aus`. alt: „Ob die Wahl der Werkbank auch Einträge mit `picker_aus` nimmt, entscheidet nur das Wort des
+  Betreibers. Bis dahin nimmt (b) nur Einträge mit `verfuegbar` `ja`.“
 - **M13 Leser und Fälle der Wahl.** Geschlossen am 01.12.2026 (Entscheid des Orchestrators, 01.12.2026; Fund 3 der Prüfrunde vom
   01.12.2026): Der Leser bietet die Regel „tragfähig“ als `modellwahl::tragfaehig`, und die Fälle `wahl-*` (`bau-faelle.py`,
   `pruefen.py`) bilden sie ab (Abschnitt 5, Nachtrag „Regel tragfähig im Leser“). alt: „`modellwahl::entscheiden` und die Fälle
   `wahl-*` bilden beim Menschen noch den Rückfall (a) in allen vier Lagen ab. […] Leser und Fälle sind nachzuziehen.“
-- **M14 Ziel der Route bei mehreren Zielen.** Zu bestätigen: Hat die Route mehrere gebundene Netzziele, nimmt der Leser die eine
+- **M14 Ziel der Route bei mehreren Zielen.** Bestätigt (Entscheid des Orchestrators, 03.12.2026), ohne neues Feld an der Route: Hat die Route mehrere gebundene Netzziele, nimmt der Leser die eine
   Liste, die `gemessen` und frisch ist (Abschnitt 1, „Ort“). Antworten beide Modell-Hosts mit einer Liste (etwa ein Konto Business,
   das auch am Host individual 200 bekommt), gilt „nicht geprüft“. Ob das mit Konto vorkommt, ist nicht gemessen. Andere Lesart:
   ein ausdrückliches Feld für das Ziel der Modellliste an der Route (Vertrag 2), dann wäre „genau ein Ziel“ wörtlich.
 - **M15 Fähigkeiten hinter einem Schlüssel.** Der Schlüssel der Route geht nur an `<ziel>/models`, nicht an `/api/tags` (Abschnitt 3,
   „Schlüssel der Route“). Verlangt ein Server den Schlüssel auch dort, fehlen die Fähigkeiten: `quelle` ist `lokal-v1-models`, `efforts`
   ist `null`, und ein Worker ist nur mit dem neutralen Effort wählbar. Ob der Schlüssel auch an `/api/tags` am selben Host und Port gehen
-  darf, entscheidet der Betreiber.
+  darf, war offen. Entschieden (Entscheid des Orchestrators, 03.12.2026): Der Schlüssel darf auch an `/api/tags` gehen, aber nur an genau denselben Host
+  und Port wie `<ziel>/models` und nie nach einer Weiterleitung auf einen anderen Host. Nicht gebaut: Der Leser fragt `/api/tags` noch
+  ohne Schlüssel. alt: „darf, entscheidet der Betreiber.“
 - **M16 `auto` beim Läufer und beim Dienst.** Der Läufer des Probelaufs wählt mit einer eigenen Umsetzung
   (`rust/spec/vorfuehrung/laeufer/drehbuchlib/konfig.py`, `waehle` und `lage`), nicht mit dem Leser. Der Läufer schließt `auto` seit dem
   29.11.2026 mit eigener Regel aus (`fuehrt_auto`, `traegt`); sein Test `test_modellwahl.py` rechnet die Fälle dieses

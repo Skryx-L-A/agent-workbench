@@ -939,6 +939,189 @@ fall_effort("effort-vorgabe-wert-gross", "Vorgabe groß geschrieben",
              eff([{"harness": "copilot", "erlaubt": ["low"], "vorgabe": "Low"}]), "einst.effort_wert")
 
 
+# Fassung 3 (Nachtrag 03.12.2026, Entscheide des Orchestrators E2 und E3): Fassung 2 plus das optionale Feld leseklassen
+# (Abschnitt „Fassung 3“) und der Admin-Schalter ziel_oeffentlich an einer lokalen Route. Die Fälle stehen bis zum Bau in
+# faelle-ausstehend/ und erwartet-ausstehend/, wie die Fälle zum Block effort bis zum 27.11.2026. Mit dem Bau ziehen sie nach
+# faelle/ und erwartet/; dann entfällt faelle/fassung-3 (ersetzt durch fassung-4 und fassung-3-form-1).
+AUSSTEHEND = []
+PSEUDONYM_E = re.compile(r"^ps_[0-9a-f]{32}$")
+PS_A = "ps_" + "0123456789abcdef" * 2
+PS_B = "ps_" + "fedcba9876543210" * 2
+NAMENSZIEL = "https://gateway.firma.example:8443/v1"
+
+
+def f3(aendern=lambda o: None):
+    """Fassung 3, abgeleitet aus f2: dieselbe Datei mit fassung 3."""
+    def zu_f3(o):
+        o["fassung"] = 3
+        aendern(o)
+    return f2(zu_f3)
+
+
+def lk(*eintraege, fassung=3):
+    """Datei mit dem Feld leseklassen; ein Tupel (ebene, wer, klasse) wird ein Eintrag, alles andere steht wörtlich."""
+    liste = [{"ebene": e[0], "wer": e[1], "klasse": e[2]} if isinstance(e, tuple) else e for e in eintraege]
+    return (f3 if fassung == 3 else f2)(lambda o: o.update(leseklassen=liste)) if fassung in (2, 3) else \
+        mit(lambda o: o.update(leseklassen=liste))
+
+
+def oeffentlich(wert, route=1, ziel_wert=NAMENSZIEL, fassung=3):
+    """Datei mit ziel_oeffentlich an einer Route; die lokale Route bekommt dazu ein Ziel mit Namen."""
+    def setzen(o):
+        o["routen"][1]["ziel"] = ziel_wert
+        o["routen"][route]["ziel_oeffentlich"] = wert
+    return (f3 if fassung == 3 else f2)(setzen)
+
+
+def fassung3_code(datei):
+    """Referenz der Stufen für leseklassen und ziel_oeffentlich; die übrige Datei ist in diesen Fällen gültig."""
+    fz = datei.get("fassung")
+    drei = type(fz) in (int, float) and not isinstance(fz, bool) and fz == 3
+    routen = datei["routen"]
+    if not drei and ("leseklassen" in datei or any("ziel_oeffentlich" in r for r in routen)):
+        return "einst.schluessel_unbekannt"                                            # Stufe 3
+    lks = datei.get("leseklassen", [])
+    if isinstance(lks, list) and any(isinstance(e, dict) and set(e) - {"ebene", "wer", "klasse"} for e in lks):
+        return "einst.schluessel_unbekannt"                                            # Stufe 3
+    if isinstance(lks, list) and any(isinstance(e, dict) and {"ebene", "wer", "klasse"} - set(e) for e in lks):
+        return "einst.schluessel_fehlt"                                                # Stufe 5
+    if drei and any("netzziele" not in r for r in routen):
+        return "einst.schluessel_fehlt"                                                # Stufe 5, Form der Fassung 2
+    if type(fz) is not int:
+        return "einst.typ_falsch"                                                      # Stufe 6 (3.0)
+    if not isinstance(lks, list) or any(not isinstance(e, dict) or not all(isinstance(v, str) for v in e.values())
+                                        for e in lks):
+        return "einst.typ_falsch"                                                      # Stufe 6 (auch null)
+    if any("ziel_oeffentlich" in r and not isinstance(r["ziel_oeffentlich"], bool) for r in routen):
+        return "einst.typ_falsch"                                                      # Stufe 6
+    if fz not in (1, 2, 3):
+        return "einst.fassung_unbekannt"                                               # Stufe 7
+    if len(lks) > 1024:
+        return "einst.anzahl"                                                          # Stufe 8
+    if any(not KENNUNG_E.match(e["wer"]) or not KENNUNG_E.match(e["klasse"]) for e in lks):
+        return "einst.kennung_form"                                                    # Stufe 9
+    paare = [(e["ebene"], e["wer"]) for e in lks]
+    if len(paare) != len(set(paare)):
+        return "einst.kennung_doppelt"                                                 # Stufe 10
+    if any(e["klasse"] not in datei["klassen"] for e in lks):
+        return "einst.klasse_unbekannt"                                                # Stufe 12
+    if any(e["ebene"] not in ("nutzer", "gruppe") for e in lks):
+        return "einst.leseklasse_ebene"                                                # Stufe 38
+    if any(e["ebene"] == "nutzer" and not PSEUDONYM_E.match(e["wer"]) for e in lks):
+        return "einst.leseklasse_pseudonym"                                            # Stufe 39
+    for r in routen:
+        if r.get("ziel_oeffentlich") is True:
+            host = r.get("ziel", "").split("://", 1)[-1].split(":", 1)[0]
+            if r["art"] != "lokal" or re.fullmatch(r"[0-9.]+", host):
+                return "einst.oeffentlich_ohne_name"                                   # Stufe 40
+    return None
+
+
+def knapp(obj):
+    """Die Datei ohne Leerzeichen; die Referenz prüft sie wie ein Objekt (Tupel aus Text und Objekt)."""
+    return (json.dumps(obj, ensure_ascii=False, separators=(",", ":")), obj)
+
+
+def fall3(name, beschreibung, inhalt, soll):
+    if isinstance(inhalt, tuple):
+        inhalt, obj = inhalt
+        if fassung3_code(obj) != soll:
+            raise SystemExit(f"FEHLER {name}: Referenz {fassung3_code(obj)!r}, Tabelle {soll!r}")
+        if len(inhalt.encode("utf-8")) > 65536:
+            raise SystemExit(f"FEHLER {name}: {len(inhalt.encode('utf-8'))} Byte, über der Grenze von Stufe 1")
+    if not isinstance(inhalt, str) and fassung3_code(inhalt) != soll:
+        raise SystemExit(f"FEHLER {name}: Referenz {fassung3_code(inhalt)!r}, Tabelle {soll!r}")
+    eintrag = {"beschreibung": beschreibung, "text": inhalt if isinstance(inhalt, str) else text(inhalt)}
+    AUSSTEHEND.append((name, eintrag, {"gueltig": True} if soll is None else {"gueltig": False, "code": soll}))
+
+
+# Gültig
+fall3("gueltig-fassung-3", "Fassung 3 ohne leseklassen: dieselbe Wirkung wie Fassung 2, niemand liest (datentor P2)", f3(), None)
+fall3("gueltig-fassung-3-voll", "Fassung 3 mit mcp, harness, effort, leseklassen und ziel_oeffentlich",
+      f3(lambda o: (o.update(mcp={"such-mcp": {"lesen": ["brain_suche"], "schreiben": []}},
+                             harness={"copilot": {"werkzeuge_ohne_rueckfrage": ["shell"]}},
+                             effort={"grenzen": [{"harness": "pi", "erlaubt": ["off", "low"]}]},
+                             leseklassen=[{"ebene": "gruppe", "wer": "g-a", "klasse": "intern"}]),
+                    o["routen"][1].update(ziel=NAMENSZIEL, ziel_oeffentlich=True))), None)
+fall3("gueltig-leseklassen", "eine Person mit Pseudonym und eine Gruppe",
+      lk(("nutzer", PS_A, "kundendaten"), ("gruppe", "g-a", "oeffentlich")), None)
+fall3("gueltig-leseklassen-leer", "leere Liste: niemand hat eine Leseklasse", lk(), None)
+fall3("gueltig-leseklassen-gleicher-wer", "derselbe Schlüssel als Nutzer und als Gruppe ist kein Doppel (getrennte Ebenen)",
+      lk(("gruppe", PS_A, "intern"), ("nutzer", PS_A, "oeffentlich")), None)
+fall3("gueltig-leseklassen-1024", "genau 1024 Einträge, ohne Leerzeichen geschrieben (sonst greift vorher Stufe 1)",
+      knapp(lk(*[("gruppe", f"g-{i}", "intern") for i in range(1024)])), None)
+fall3("gueltig-ziel-oeffentlich", "lokale Route mit Namen im Ziel, Admin-Schalter an", oeffentlich(True), None)
+fall3("gueltig-ziel-oeffentlich-aus", "Schalter aus an einer Cloud-Route ändert nichts", oeffentlich(False, route=0), None)
+fall3("gueltig-ziel-oeffentlich-aus-ipv4", "Schalter aus an einer lokalen Route mit IPv4-Ziel",
+      oeffentlich(False, ziel_wert="http://127.0.0.1:11434/v1"), None)
+
+# Fassung
+fall3("fassung-4", "fassung 4 ist unbekannt (ersetzt mit dem Bau faelle/fassung-3)", f3(lambda o: o.update(fassung=4)),
+      "einst.fassung_unbekannt")
+fall3("fassung-3-form-1", "fassung 3 mit der Form der Fassung 1: netzziele fehlt (Stufe 5 mit Bezugsfassung 3)",
+      mit(lambda o: o.update(fassung=3)), "einst.schluessel_fehlt")
+fall3("fassung-3-bruch", "fassung als 3.0 ist keine Ganzzahl", text(f3()).replace('"fassung": 3', '"fassung": 3.0', 1),
+      "einst.typ_falsch")
+
+# Feld in einer älteren Fassung
+fall3("leseklassen-in-fassung-2", "leseklassen gibt es erst in Fassung 3", lk(("gruppe", "g-a", "intern"), fassung=2),
+      "einst.schluessel_unbekannt")
+fall3("leseklassen-in-fassung-1", "leseklassen gibt es erst in Fassung 3", lk(("gruppe", "g-a", "intern"), fassung=1),
+      "einst.schluessel_unbekannt")
+fall3("ziel-oeffentlich-in-fassung-2", "ziel_oeffentlich gibt es erst in Fassung 3", oeffentlich(True, fassung=2),
+      "einst.schluessel_unbekannt")
+
+# leseklassen in den vorhandenen Stufen
+fall3("leseklassen-feld-unbekannt", "Eintrag mit Feld kunde", lk({"ebene": "gruppe", "wer": "g-a", "klasse": "intern",
+                                                                   "kunde": "k-beispiel"}), "einst.schluessel_unbekannt")
+fall3("leseklassen-feld-fehlt", "Eintrag ohne klasse", lk({"ebene": "gruppe", "wer": "g-a"}), "einst.schluessel_fehlt")
+fall3("leseklassen-null", "leseklassen null", f3(lambda o: o.update(leseklassen=None)), "einst.typ_falsch")
+fall3("leseklassen-objekt", "Karte Konto auf Klasse statt Liste (keine gültige Form, datentor person Abschnitt 10)",
+      f3(lambda o: o.update(leseklassen={"g-a": "intern"})), "einst.typ_falsch")
+fall3("leseklassen-klasse-null", "klasse null", lk({"ebene": "gruppe", "wer": "g-a", "klasse": None}), "einst.typ_falsch")
+fall3("leseklassen-eintrag-text", "ein Eintrag als Text", lk("g-a"), "einst.typ_falsch")
+fall3("leseklassen-1025", "1025 Einträge, ohne Leerzeichen geschrieben",
+      knapp(lk(*[("gruppe", f"g-{i}", "intern") for i in range(1025)])), "einst.anzahl")
+fall3("leseklassen-wer-form", "Gruppe in Großbuchstaben", lk(("gruppe", "G-A", "intern")), "einst.kennung_form")
+fall3("leseklassen-pseudonym-gross", "Pseudonym mit Großbuchstaben verletzt schon die Kennung (Stufe 9 vor 39)",
+      lk(("nutzer", PS_A.upper(), "intern")), "einst.kennung_form")
+fall3("leseklassen-doppelt", "dasselbe Paar zweimal mit anderer Klasse", lk(("gruppe", "g-a", "intern"),
+                                                                           ("gruppe", "g-a", "oeffentlich")),
+      "einst.kennung_doppelt")
+fall3("leseklassen-doppelt-gleich", "dasselbe Paar zweimal mit derselben Klasse", lk(("nutzer", PS_A, "intern"),
+                                                                                     ("nutzer", PS_A, "intern")),
+      "einst.kennung_doppelt")
+fall3("leseklassen-klasse-gross", "Klasse groß geschrieben verletzt schon die Kennung (Stufe 9; byte-genau, D14)", lk(("gruppe", "g-a", "Intern")),
+      "einst.kennung_form")
+fall3("leseklassen-klasse-fremd", "Klasse, die nicht in klassen steht", lk(("gruppe", "g-a", "geheim")),
+      "einst.klasse_unbekannt")
+fall3("leseklassen-doppelt-vor-klasse", "Doppel (Stufe 10) geht vor der unbekannten Klasse (Stufe 12)",
+      lk(("gruppe", "g-a", "geheim"), ("gruppe", "g-a", "geheim")), "einst.kennung_doppelt")
+
+# neue Stufen 38 bis 40
+fall3("leseklassen-ebene", "Ebene firma gibt es in leseklassen nicht", lk(("firma", "g-a", "intern")), "einst.leseklasse_ebene")
+fall3("leseklassen-ebene-gross", "Ebene Nutzer groß geschrieben", lk(("Nutzer", PS_A, "intern")), "einst.leseklasse_ebene")
+fall3("leseklassen-klasse-vor-ebene", "unbekannte Klasse (Stufe 12) geht vor der Ebene (Stufe 38)",
+      lk(("firma", "g-a", "geheim")), "einst.klasse_unbekannt")
+fall3("leseklassen-pseudonym", "Nutzer mit Kontoname statt Pseudonym", lk(("nutzer", "konto-a", "intern")),
+      "einst.leseklasse_pseudonym")
+fall3("leseklassen-pseudonym-kurz", "Pseudonym mit 31 Hexzeichen", lk(("nutzer", PS_A[:-1], "intern")),
+      "einst.leseklasse_pseudonym")
+fall3("leseklassen-ebene-vor-pseudonym", "Ebene (Stufe 38) geht vor dem Pseudonym (Stufe 39)",
+      lk(("nutzer", "konto-a", "intern"), ("firma", "g-a", "intern")), "einst.leseklasse_ebene")
+fall3("ziel-oeffentlich-typ", "Schalter als Text", oeffentlich("ja"), "einst.typ_falsch")
+fall3("ziel-oeffentlich-null", "Schalter null", oeffentlich(None), "einst.typ_falsch")
+fall3("ziel-oeffentlich-cloud", "Schalter an an einer Cloud-Route (kein Ziel)", oeffentlich(True, route=0),
+      "einst.oeffentlich_ohne_name")
+fall3("ziel-oeffentlich-ipv4", "Schalter an an einer lokalen Route mit IPv4-Ziel",
+      oeffentlich(True, ziel_wert="http://127.0.0.1:11434/v1"), "einst.oeffentlich_ohne_name")
+fall3("ziel-oeffentlich-privat", "Schalter an an einer lokalen Route mit privater IPv4",
+      oeffentlich(True, ziel_wert="https://10.1.2.3:8443/v1"), "einst.oeffentlich_ohne_name")
+fall3("pseudonym-vor-oeffentlich", "Pseudonym (Stufe 39) geht vor dem Schalter (Stufe 40)",
+      f3(lambda o: (o.update(leseklassen=[{"ebene": "nutzer", "wer": "konto-a", "klasse": "intern"}]),
+                    o["routen"][0].update(ziel_oeffentlich=True))), "einst.leseklasse_pseudonym")
+
+
 def main():
     for teil in ("faelle", "erwartet"):
         ordner = HIER / teil
@@ -948,16 +1131,18 @@ def main():
     for name, eintrag, erwartet in FAELLE:
         (HIER / "faelle" / f"{name}.json").write_text(text(eintrag), encoding="utf-8")
         (HIER / "erwartet" / f"{name}.json").write_text(text(erwartet), encoding="utf-8")
+    # Bis 27.11.2026 standen hier die Fälle zum Block effort; seit dem 03.12.2026 die Fälle der Fassung 3 bis zu ihrem Bau.
     for teil in ("faelle-ausstehend", "erwartet-ausstehend"):
-        # bis 27.11.2026 standen die Fälle zum Block effort hier; das Crate liest sie seitdem aus faelle/
         ordner = HIER / teil
-        if ordner.is_dir():
-            for alt in ordner.glob("*.json"):
-                alt.unlink()
-            ordner.rmdir()
+        ordner.mkdir(exist_ok=True)
+        for alt in ordner.glob("*.json"):
+            alt.unlink()
+    for name, eintrag, erwartet in AUSSTEHEND:
+        (HIER / "faelle-ausstehend" / f"{name}.json").write_text(text(eintrag), encoding="utf-8")
+        (HIER / "erwartet-ausstehend" / f"{name}.json").write_text(text(erwartet), encoding="utf-8")
     (HIER / "vorfuehrung.json").write_text(text(VORFUEHRDATEI_MIT_WERKZEUGEN), encoding="utf-8")
     (HIER / "erststart.json").write_text(text(ERSTSTARTDATEI), encoding="utf-8")
-    print(f"{len(FAELLE)} Fälle geschrieben")
+    print(f"{len(FAELLE)} Fälle geschrieben, {len(AUSSTEHEND)} ausstehend (Fassung 3)")
 
 
 if __name__ == "__main__":

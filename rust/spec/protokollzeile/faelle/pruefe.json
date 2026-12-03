@@ -601,23 +601,6 @@
       }
     },
     {
-      "fall": "angemeldete Art lauf.harness mit freier Form: gruen",
-      "dateien": [
-        {
-          "name": "brain-2026-11.jsonl",
-          "inhalt": "{\"aktionsname\":\"lauf.harness\",\"ergebnis\":\"ok\",\"fassung\":2,\"feld\":\"wert\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
-        }
-      ],
-      "aufruf": [
-        "pruefe",
-        "@brain-2026-11.jsonl"
-      ],
-      "erwartet": {
-        "exit": 0,
-        "stdout": "{\"bruch\":null,\"letzte\":\"e928caf75ccc44e6808ef9e109d50d5fd6b820fb60f63f262d690996240e23b1\",\"ok\":true,\"zeilen\":1}\n"
-      }
-    },
-    {
       "fall": "fremde Art modell.aufruf aus dem Register: gruen",
       "dateien": [
         {
@@ -683,6 +666,125 @@
       "erwartet": {
         "exit": 0,
         "stdout": "{\"bruch\":null,\"letzte\":\"9a4ad673797f4cc59a2238d90603aebeaafd930c56f929ea0847788a74b276c0\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "lauf.harness mit freier Form: Form falsch",
+      "dateien": [
+        {
+          "name": "gateway-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"lauf.harness\",\"ergebnis\":\"ok\",\"fassung\":2,\"feld\":\"wert\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@gateway-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"gateway-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "lauf.harness copilot ohne Modell: gruen",
+      "dateien": [
+        {
+          "name": "gateway-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"lauf.harness\",\"argv\":\"copilot --disable-builtin-mcps --additional-mcp-config --session-id\",\"effort\":null,\"ergebnis\":\"vor_uebergabe\",\"fassung\":2,\"harness\":\"copilot\",\"modell\":null,\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@gateway-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"cd87c13b6065b88281328511d04dd7444160be8fdb1908f64f6eccd9968f2a7e\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "lauf.harness mit Arbeitsordner als Zusatzfeld: Form falsch",
+      "dateien": [
+        {
+          "name": "gateway-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"lauf.harness\",\"argv\":\"copilot --model claude-sonnet-5.5 --reasoning-effort none --disable-builtin-mcps --additional-mcp-config --session-id\",\"effort\":\"none\",\"ergebnis\":\"vor_uebergabe\",\"fassung\":2,\"harness\":\"copilot\",\"modell\":\"claude-sonnet-5.5\",\"ordner\":\"/home/beispiel/projekt\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@gateway-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"gateway-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "lauf.harness mit Kennung der Sitzung im argv: Form falsch",
+      "dateien": [
+        {
+          "name": "gateway-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"lauf.harness\",\"argv\":\"copilot --model claude-sonnet-5.5 --reasoning-effort none --disable-builtin-mcps --additional-mcp-config --session-id 3f0c9a1e\",\"effort\":\"none\",\"ergebnis\":\"vor_uebergabe\",\"fassung\":2,\"harness\":\"copilot\",\"modell\":\"claude-sonnet-5.5\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@gateway-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"gateway-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "lauf.harness claude ohne Modell: Form falsch",
+      "dateien": [
+        {
+          "name": "gateway-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"lauf.harness\",\"argv\":\"claude --session-id\",\"effort\":null,\"ergebnis\":\"vor_uebergabe\",\"fassung\":2,\"harness\":\"claude\",\"modell\":null,\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@gateway-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"gateway-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "lauf.harness mit unbekanntem Harness: Form falsch",
+      "dateien": [
+        {
+          "name": "gateway-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"lauf.harness\",\"argv\":\"codex --model claude-sonnet-5.5\",\"effort\":\"none\",\"ergebnis\":\"vor_uebergabe\",\"fassung\":2,\"harness\":\"codex\",\"modell\":\"claude-sonnet-5.5\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@gateway-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"gateway-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "lauf.harness mit ergebnis ok: Form falsch",
+      "dateien": [
+        {
+          "name": "gateway-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"lauf.harness\",\"argv\":\"copilot --model claude-sonnet-5.5 --reasoning-effort none --disable-builtin-mcps --additional-mcp-config --session-id\",\"effort\":\"none\",\"ergebnis\":\"ok\",\"fassung\":2,\"harness\":\"copilot\",\"modell\":\"claude-sonnet-5.5\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@gateway-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"gateway-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
       }
     },
     {

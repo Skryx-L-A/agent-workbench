@@ -8,7 +8,7 @@ mod ressource;
 mod tabelle;
 
 use plattform::antwort::Code;
-use plattform::einrichten::{self, BESTEHT, NICHT_SYSTEM, ORT, SYSTEMAUFRUF};
+use plattform::einrichten::{self, BESTEHT, FILTER, NICHT_SYSTEM, ORT, SYSTEMAUFRUF};
 use plattform::ereignis;
 
 fn u16_bei(b: &[u8], i: usize) -> u16 {
@@ -146,6 +146,7 @@ fn die_ids_der_tabelle_sind_genau_die_des_dienstes_und_der_einrichtung() {
         SYSTEMAUFRUF,
         ORT,
         BESTEHT,
+        FILTER,
         NICHT_SYSTEM,
         78,
     ];
@@ -159,6 +160,38 @@ fn die_ids_der_tabelle_sind_genau_die_des_dienstes_und_der_einrichtung() {
         );
     }
     assert!(tabelle::einrichtung(2).contains("Ende mit 2, ohne eigene Bedeutung."));
+    // the entries of the filter engine at the removal: 274
+    assert_eq!(einrichten::ereignis_id(FILTER), 274);
+    assert!(tabelle::einrichtung(FILTER).starts_with(
+        "wb-plattform --einrichten oder --entfernen: Ende mit 74, Eintraege der Filter-Engine nicht entfernt (--entfernen), die \
+         Ordner gingen trotzdem. Daten: Win32-Code, dann Nummer des Modus"
+    ));
+    // the event before a folder of the data of the holder goes: 299, the id of the exit code 99, which no step ends with
+    assert_eq!(tabelle::LOESCHEN, einrichten::LOESCHEN_ID);
+    assert_eq!(einrichten::ereignis_id(99), tabelle::LOESCHEN);
+    assert!(!codes.contains(&99));
+}
+
+#[test]
+fn die_zeile_vor_dem_loeschen_der_daten_des_halters() {
+    let t299 = &tabelle::eintraege()
+        .into_iter()
+        .find(|(id, _)| *id == 299)
+        .expect("299")
+        .1;
+    assert_eq!(
+        t299,
+        "wb-plattform --entfernen: ein Datenordner des Halters wird jetzt endgueltig geloescht. Daten: Zahl der Eintraege \
+         unter dem Ordner, Nummer des Ordners (1 geheim, 2 protokoll, 3 modellwahl), dann Nummer des Modus (4 --entfernen \
+         --rollback, 5 --entfernen --alles), je 32 Bit little endian."
+    );
+    assert!(t299.is_ascii() && !t299.contains('%'));
+    // the numbers of the text are those of the data
+    for (i, name) in einrichten::HALTER_DATEN.iter().enumerate() {
+        let nummer = einrichten::daten_nummer(name);
+        assert_eq!(usize::try_from(nummer).expect("small"), i + 1);
+        assert!(t299.contains(&format!("{nummer} {name}")), "{name}");
+    }
 }
 
 #[test]
@@ -180,6 +213,8 @@ fn die_tabelle_von_wb_plattform_liest_sich_zurueck() {
     for (id, text) in &texte {
         if *id < tabelle::BASIS {
             assert_eq!(text, "%1", "{id}");
+        } else if *id == tabelle::LOESCHEN {
+            assert_eq!(text, tabelle::LOESCHEN_TEXT);
         } else {
             assert!(text.is_ascii(), "{id}");
             assert!(
@@ -197,8 +232,30 @@ fn die_tabelle_von_wb_plattform_liest_sich_zurueck() {
         t271,
         "wb-plattform --einrichten oder --entfernen: Ende mit 71, Dienst fehlt, oder ein Ort ist umgelenkt oder nicht wie im \
          Vertrag. Daten: Win32-Code, dann Nummer des Modus (1 --einrichten, 2 --einrichten --erst, 3 --entfernen, 4 --entfernen \
-         --rollback), je 32 Bit little endian."
+         --rollback, 5 --entfernen --alles), je 32 Bit little endian."
     );
+    // every mode of the crate stands in the text with its number and its words
+    for m in [
+        einrichten::Modus::Einrichten { erst: false },
+        einrichten::Modus::Einrichten { erst: true },
+        einrichten::Modus::Entfernen {
+            art: einrichten::Entfernung::Einfach,
+        },
+        einrichten::Modus::Entfernen {
+            art: einrichten::Entfernung::Rollback,
+        },
+        einrichten::Modus::Entfernen {
+            art: einrichten::Entfernung::Alles,
+        },
+    ] {
+        let teil = format!("{} {}", m.nummer(), m.wort());
+        assert!(
+            t271.contains(&format!("({teil},"))
+                || t271.contains(&format!(" {teil},"))
+                || t271.contains(&format!(" {teil})")),
+            "{teil}"
+        );
+    }
 }
 
 #[test]

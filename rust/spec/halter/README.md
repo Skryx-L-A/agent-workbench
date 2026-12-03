@@ -810,10 +810,35 @@ für die Freigabe „Truststore unverändert“. Sein eigener Weg zum Ziel prüf
 SChannel, hergeleitet, nicht unter Windows gebaut). Der Weg des Vertrauens von copilot in die Wegwerf-CA des Modellwegs ist offen; die Kandidaten nennt Vertrag 8
 (`rust/spec/modellweg/README.md`, Abschnitt 17a.9, Nachtrag W5, berichtigt). alt: „Das Vertrauen von copilot in die Wegwerf-CA des Modellwegs regelt Vertrag 8 (…).“
 
-**Entfernen (Entscheid des Orchestrators, 01.12.2026, W8).** Die Deinstallation löscht die Ablage (`geheim\` mit allen Ordnern der
-Konten) und die Modellliste (`modellwahl\`). Die Kette (`protokoll\`) löscht nur das ausdrückliche Entfernen aller Daten. Ein Upgrade
-löscht nichts davon. Die Form des ausdrücklichen Entfernens legt der Paketvertrag fest (Plan, Schritt H-W8). Grund: wie `purge` unter
-Linux; eine Deinstallation beim Aktualisieren darf keine Spur löschen.
+**Entfernen (Entscheid des Orchestrators, 01.12.2026, W8; Nachtrag 03.12.2026).** Unter Windows gilt (Entscheide des Orchestrators,
+03.12.2026, zu OPEN 42 des Paketvertrags):
+
+- **`msiexec /x` ohne Schalter** (`wb-plattform --entfernen`) löscht keine Daten des Halters: `geheim\`, `protokoll\`, `modellwahl\` und
+  `halter.json` bleiben, mit ihnen `halter\` und die Ebene.
+- **`msiexec /x` mit `PURGE=1`** (`wb-plattform --entfernen --alles`), das ausdrückliche Entfernen aller Daten durch einen
+  Administrator, löscht in einer eigenen Ebene `halter.json`, `geheim\` mit allen Ordnern der Konten, `protokoll\` (die Kette) und
+  `modellwahl\` samt Inhalt, danach `halter\` und die Ebene.
+- **Ein Upgrade** löscht nichts davon.
+- **Der Rollback einer Erstinstallation, die nie durchging** (die Marke `erst-offen` des Laufs steht; Paketvertrag, Teil B4), löscht
+  `geheim\` und `protokoll\` samt Inhalt, die der Halter beim Start in Schritt 3 anlegte, nur innerhalb der eigenen Ebene und eines
+  eigenen `halter\`. Grund (Entscheid des Orchestrators, 03.12.2026, OPEN 42 a): „die Marke belegt, dass die Installation nie durchging,
+  die Daten stammen also aus diesem Lauf.“ Ohne diese Regel hielten die beiden Ordner `halter\`, die Marke und die Ebene fest, und jede
+  neue Erstinstallation bräche ab.
+
+Jedes Löschen eines dieser Ordner folgt keinem Reparse-Punkt: Ein Reparse-Punkt darin geht als Eintrag, sein Ziel bleibt. Gelöscht wird
+nur, wenn der Ordner die Liste trägt, die `winsys::eigen_anlegen` dem Halter gibt, und jeder Eintrag darin dem Dienstkonto gehört; sonst
+bleibt der Ordner ganz (Plattform-Vertrag `rust/spec/windows-einschluss/README.md`, Nachtrag „Einrichtung durch den Installer“, Punkt 9,
+„Das Löschen eines Baums“). Das Löschen ist endgültig; ein Rollback des Entfernens bringt nichts zurück. Vor dem Löschen eines Ordners
+schreibt `wb-plattform` das Ereignis 299 mit der Zahl seiner Einträge (Entscheid des Orchestrators, 03.12.2026, Punkt 5; Paketvertrag,
+Nachtrag „Entfernen und `PURGE=1`“, Punkt 7). Die Form des ausdrücklichen Entfernens steht im Paketvertrag (Nachtrag „Entfernen und `PURGE=1` (Teil B4,
+OPEN 42 b)“). Grund für die Vorgabe ohne Löschen: wie `purge` unter Linux; eine Deinstallation beim Aktualisieren darf keine Spur
+löschen, und wer die Daten behalten will, deinstalliert ohne den Schalter.
+
+alt: „Die Deinstallation löscht die Ablage (`geheim\` mit allen Ordnern der Konten) und die Modellliste (`modellwahl\`). Die Kette
+(`protokoll\`) löscht nur das ausdrückliche Entfernen aller Daten. Ein Upgrade löscht nichts davon. Die Form des ausdrücklichen
+Entfernens legt der Paketvertrag fest (Plan, Schritt H-W8). Grund: wie `purge` unter Linux; eine Deinstallation beim Aktualisieren darf
+keine Spur löschen.“ Die Deinstallation ohne Schalter löscht die Ablage und die Modellliste nicht mehr (Entscheid des Orchestrators,
+03.12.2026, zu OPEN 42 b: „Daten des Halters bleiben“).
 
 **Schutz im Ruhezustand (Entscheid des Orchestrators, 01.12.2026, W9).** Nur die DACL, kein DPAPI, auch nicht unter dem Dienstkonto.
 Annahme (Entscheid des Orchestrators, 01.12.2026, W9): Gegen das Lesen der ausgeschalteten Platte schützt BitLocker des Rechners; der

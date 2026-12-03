@@ -358,6 +358,7 @@ auf stderr, bei einem Lesefehler mit 2, sonst mit 0 (V; A26: „Ablehnung mit R�
 | `pruefen.py` | prüft Paarung, Codes, Schema der Dateien und jede erwartete `einstellung` gegen das Schema von Vertrag 2 |
 | `faelle/<name>.json`, `erwartet/<name>.json` | sichtbare Fälle |
 | `faelle-setzen/<name>.json`, `erwartet-setzen/<name>.json` | Fälle zu `setzen` und `sicht` (Fassung 2, Abschnitt 15.8); die Referenz steht in `bau-faelle.py` |
+| `faelle-vorgabe/<name>.json`, `erwartet-vorgabe/<name>.json` | Fälle zum Feld `werte` der Firmenvorgabe (Abschnitt 15.12.6): Form, Werte je Feldart und der Stand nach dem Laden; die Referenz steht in `bau-faelle.py` (`lader_stand`) |
 | `faelle-schreiben/<name>.json`, `erwartet-schreiben/<name>.json` | Fälle zum Schreibweg der Firmenvorgabe und zum Konto in der Ansicht der Admins (Abschnitte 15.12 und 15.13); Pflichten des Dienstes und des Schreibhelfers, die Referenz steht in `bau-faelle.py` |
 
 ```sh
@@ -400,8 +401,15 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
 
 ## 14. OPEN
 
-1. **Ort der Dateien je Betriebssystem.** Firma und Gruppen im Admin-Pfad, Nutzer im Profil (A73). Pfade unter
-   Windows, macOS und Linux stehen noch nicht fest; ebenso, wer den Pfad bestimmt (eigene Konfiguration des Laders).
+1. **Ort der Dateien je Betriebssystem. Für die Ebene `firma` geschlossen (Entscheid des Orchestrators, 03.12.2026).** Die Werte der Ebene
+   `firma` (`stand.werte.firma`, Abschnitt 15.3) liegen in der Datei der Firmenvorgabe. Unter Linux ist das
+   `/etc/werkbank/vorgabe/firmenvorgabe.json` mit Eigentümer `werkbank-vorgabe` und Modus `0644` (Abschnitt 15.12.4). Schreiben dürfen
+   sie nur der Schreibhelfer (Abschnitt 15.12) und die IT mit `sudo`. Unter Windows liegt die Datei in
+   `%ProgramData%\agent-workbench\admin\` (Abschnitt 15.12.4), unter macOS gilt OPEN 26. Grund: Es bleibt bei zwei Dateien mit
+   Systemrechten (`vorgabe.json` und die Firmenvorgabe), und der Schreibweg aus der Ansicht ist schon gebaut. So hat jeder Wert der
+   Ebene `firma` einen Ort, den kein Nutzerkonto schreibt. Ein Vergleich vor dem Anwenden hat damit einen Bezug (OPEN 29). Offen bleiben
+   die Punkte in OPEN 32. alt: „Firma und Gruppen im Admin-Pfad, Nutzer im Profil (A73). Pfade unter Windows, macOS und Linux
+   stehen noch nicht fest; ebenso, wer den Pfad bestimmt (eigene Konfiguration des Laders).“
 2. **Entschieden (Projektentscheid, 20.11.2026):** Die Firma lockert für einen Nutzer in Fassung 1 nicht; siehe Abschnitt 12.
 3. **Mehrere Gruppen je Nutzer.** Fassung 1 erlaubt eine. Die Zusammenführung könnte mehrere streng schneiden; dann ist
    die Herkunft mehrdeutig.
@@ -478,10 +486,16 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
     Gruppe, und der Helfer hat kein `CAP_DAC_OVERRIDE`. Grund: In einem Ordner mit Modus `0555` scheitern `open(O_CREAT|O_EXCL)` und
     `rename` mit errno 13, auch für den Eigentümer der Datei (gemessen, Abschnitt 15.12.4). Ein Helfer ohne root könnte in einem
     root-eigenen Ordner also nicht atomar ersetzen.
-29. **Optionen der Firma und `/etc/werkbank/vorgabe.json`.** Die beiden Dateien sind getrennt (Abschnitt 15.12.4). Die Optionen
-    der Ebene `firma` (Abschnitt 15.1.1) bildet der Lader auf Felder von Vertrag 2 ab, etwa `routen[].netzziele`. `lauf` prüft aber
-    nur gegen `vorgabe.json`, die `postinst` aus dem Erststart-Profil schreibt. Empfehlung: Der Lader wendet die Optionen auf die
-    Arbeitskopie an und schreibt nie in `vorgabe.json`; eine Option kann so nur verschärfen, was `vorgabe.json` erlaubt.
+29. **Geschlossen (Entscheid des Orchestrators, 03.12.2026): Optionen der Firma und `/etc/werkbank/vorgabe.json`.** Die beiden Dateien sind
+    getrennt (Abschnitt 15.12.4). `vorgabe.json` schreibt nur root, auf zwei Wegen: `postinst` bei jedem `configure` als Kopie des
+    Erststart-Profils, und `werkbank-gateway setzen` mit `sudo` für Ziel und Modell der Route `lokal`. Der Lader dieses Vertrags und der
+    Schreibhelfer schreiben `vorgabe.json` nie. Der Lader bildet die Optionen der Ebene `firma` (Abschnitt 15.1.1) auf Felder von
+    Vertrag 2 ab, etwa `routen[].netzziele`, und wendet sie nur auf die Arbeitskopie an. Eine Option kann so nur verschärfen, was
+    `vorgabe.json` erlaubt. Ihre Werte liest er aus der Firmenvorgabe (OPEN 1). Wer vor dem Anwenden vergleicht und mit welchem Code,
+    legen Vertrag 1 und Vertrag 2 fest (Vertrag 2, OPEN 17). alt: „Die Optionen der Ebene `firma` (Abschnitt 15.1.1) bildet der Lader
+    auf Felder von Vertrag 2 ab, etwa `routen[].netzziele`. `lauf` prüft aber nur gegen `vorgabe.json`, die `postinst` aus dem
+    Erststart-Profil schreibt. Empfehlung: Der Lader wendet die Optionen auf die Arbeitskopie an und schreibt nie in `vorgabe.json`;
+    eine Option kann so nur verschärfen, was `vorgabe.json` erlaubt.“
 30. **Geschlossen (Entscheid des Orchestrators, 27.11.2026): Fehlende Firmenvorgabe beim Laden.** Ohne Datei lädt der Lader keine
     Admins und eine leere `leseklassen`. `setzen` lehnt jede Änderung eines Admins mit dem festen Code `ebenen.nicht_befugt` ab. Die
     Regeln der Firma gelten weiter. Für das Schreiben ist das fail closed. Eine vorhandene, aber ungültige Datei bleibt ein
@@ -490,6 +504,14 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
     Katalog und Firmendatei; ein globaler Wert lockert eine strengere Vorgabe eines Servers nie. Regel, Herkunft und Fälle: Abschnitt
     15.1.2, „Wirksame Frist je MCP-Server“. Den Lader, der den wirksamen Wert in `mcp.<server>` schreibt, baut dieser Vertrag nicht.
     alt: „Offen ist, ob ein eigener Wert eines Servers in der Firmendatei vor dem Katalogwert gilt.“
+32. **Rest von OPEN 1 (Entscheid des Orchestrators, 03.12.2026).** (a) Der Ort der Werte der Gruppen und der Nutzer. (b) Die Form
+    der Werte der Ebene `firma` in der Firmenvorgabe. Vorschlag: ein Feld `werte` in der Form von `stand.werte.firma` (Abschnitt
+    15.3). (c) Der Schreibweg dafür: Abschnitt 15.12 und die Stufe 2 nehmen heute nur `leseklassen` an; jeder weitere Schlüssel der
+    Ebene `firma` braucht dort einen Satz und Fälle. Bis dahin hat ein Wert der Ebene `firma` außer `leseklassen` keinen Schreibweg
+    aus der Ansicht, nur die IT mit `sudo`. **Entschieden (Entscheid des Orchestrators, 03.12.2026):** (b) ja, ein Feld `werte` in
+    der Form von `stand.werte.firma`. (a) und (c) folgen nach dem Pilot. Im Pilot ändert die IT einen Firmenwert außer `leseklassen`
+    nur mit `sudo`. (b) ist gebaut (Abschnitt 15.12.6, Crate `regelebenen`, Modul `vorgabe`; Fälle in `faelle-vorgabe/`). Offen bleibt
+    der Folgebau im Dienst (unten, Abschnitt 15.12.6, „Folgen“).
 
 ## 15. Fassung 2: Einstellungen im Lauf (Nachtrag 26.11.2026)
 
@@ -611,8 +633,9 @@ einer für `mcp.<server>.freigabe` (Freigabe je schreibendem Aufruf). Die Rückf
 - Die **Kontenliste der Admins** steht in der **Firmenvorgabe**. Sie nennt Konten am Rechner (Benutzernamen), damit die IT sie
   pflegen kann. Die Firmenvorgabe ist eine Datei des Systems. Ändern lässt sie sich nur mit Systemrechten (unter Linux root, unter
   Windows ein Administrator, unter macOS ein Administrator mit `sudo`) und, nur für `leseklassen`, über den Schreibhelfer
-  (Abschnitt 15.12). Ihr Ort je Betriebssystem ist OPEN 1. Sie ist keine Datei der
-  Ebenen und steht nie in `stand.firma`.
+  (Abschnitt 15.12). Ihr Ort steht in Abschnitt 15.12.4 (Linux und Windows); für macOS gilt OPEN 26. Sie trägt auch die Werte
+  der Ebene `firma` (OPEN 1, Entscheid des Orchestrators, 03.12.2026). Die Kontenliste der Admins steht nie in `stand.werte.firma`. alt: „Ihr Ort
+  je Betriebssystem ist OPEN 1. Sie ist keine Datei der Ebenen und steht nie in `stand.firma`.“
 - **Das Konto des Betrachters** liest der Dienst aus dem Verbindungspartner des lokalen Sockets oder der Named Pipe (L11; die Form
   legt der Vertrag `dienst` fest). Nie aus einer Angabe der Ansicht, nie aus einer Datei der Ebenen, nie vom Agenten.
 - **Die Zuordnung von Konto zu Pseudonym liegt nur beim Dienst.** Er bildet das Pseudonym über die Stelle (Vertrag 9 Personenbezug,
@@ -660,7 +683,10 @@ einer für `mcp.<server>.freigabe` (Freigabe je schreibendem Aufruf). Die Rückf
   lesen sie nicht. Die `herkunft` in `sicht` bleibt `gruppe <schluessel>` (Abschnitt 15.5), und `setzen` nimmt weiter den Schlüssel in `ebene`.
   Die Namen im Stand gelten als geprüft (Stufen 14a und 14b); ein Stand mit einem Namen ohne Gruppe ist ein Ladefehler des Aufrufers.
 - `werte` hält je Platz die gesetzten Schlüssel. Ein fehlender Schlüssel heißt: Auf dieser Ebene steht kein Wert.
-- Wo `werte` gespeichert wird, ist OPEN 1. Die Speicherform ist frei; dieser Vertrag legt nur den Stand fest, den beide Funktionen sehen.
+- Die Werte der Ebene `firma` liegen in der Firmenvorgabe (OPEN 1, Entscheid des Orchestrators, 03.12.2026), im Feld `werte`
+  (Abschnitt 15.12.6) und, für `leseklassen`, im eigenen Feld. Wo die Werte der Gruppen und der
+  Nutzer liegen, ist OPEN 32. Die Speicherform ist frei; dieser Vertrag legt nur den Stand fest, den beide Funktionen sehen. alt: „Wo
+  `werte` gespeichert wird, ist OPEN 1.“
 
 ### 15.4 `setzen`: Prüfreihenfolge und Codes
 
@@ -978,7 +1004,7 @@ byte-gleich. Einzige Ausnahme ist `firmenvorgabe.zustand_unklar` (unten).
 | H1 | `firmenvorgabe.partner_unbekannt` | Der Partner ist nicht feststellbar: `SO_PEERCRED` scheitert oder liefert keine uid, oder zur uid gibt es kein Konto (`getpwuid_r`). |
 | H2 | `firmenvorgabe.partner_eingeschlossen` | Der Partner läuft in der Einheit eines Laufs (Cgroup, wie `aufrufer:einschluss` in DI-L11 Punkt 5). Ein Agent schreibt die Firmenvorgabe so nie, auch nicht unter der uid eines Admins. |
 | H3 | `firmenvorgabe.datei_unsicher` | Die Datei ist keine reguläre Datei (etwa ein Verweis; `lstat`, `O_NOFOLLOW`), gehört nicht dem Helfernutzer `werkbank-vorgabe` oder ist für Gruppe oder andere schreibbar (Modus `& 022`). Ihr Ordner ist kein Ordner, gehört nicht dem Helfernutzer oder hat `& 022`. Jeder Elternordner bis `/` ist ein Ordner, gehört root und hat nicht `& 022`. |
-| H4 | `firmenvorgabe.ladefehler` | Die gerade gültige Datei hat nicht die Form: kein JSON-Objekt, keine Kontenliste `admins` aus Konten, oder `leseklassen` nicht in der Form von Abschnitt 15.11 (Konto statt Pseudonym). Ohne lesbare Kontenliste ist niemand Admin. |
+| H4 | `firmenvorgabe.ladefehler` | Die gerade gültige Datei hat nicht die Form: kein JSON-Objekt, keine Kontenliste `admins` aus Konten, oder `leseklassen` nicht in der Form von Abschnitt 15.11 (Konto statt Pseudonym), oder `werte` nicht in der Form von Abschnitt 15.12.6. Ohne lesbare Kontenliste ist niemand Admin. alt: ohne den Teilsatz zu `werte`. |
 | H5 | `firmenvorgabe.partner_nicht_admin` | Die uid des Partners ist keine uid eines Kontos der Kontenliste in der **gerade gültigen** Datei (je Konto `getpwnam_r`). Eine eingereichte Datei, die jemanden als Admin nennt, macht ihn nicht befugt. |
 | H6 | `firmenvorgabe.anfrage_zu_gross` | Die Anfrage hat mehr als 1048576 Bytes. |
 | H7 | `firmenvorgabe.anfrage_frist` | Die Anfrage ist 2 s nach der Annahme nicht vollständig. |
@@ -1054,7 +1080,9 @@ byte-gleich. Einzige Ausnahme ist `firmenvorgabe.zustand_unklar` (unten).
   `/etc/werkbank/vorgabe/firmenvorgabe.json` (`werkbank-vorgabe`, `0644`). Der Helfer schreibt nur diese Datei. `vorgabe.json` bleibt
   root-eigen; der Helfer öffnet sie nie, und `ReadWritePaths=` seiner Einheit nennt nur `/etc/werkbank/vorgabe` (Paket, Teil A3).
   Gründe: `postinst` würde eine Änderung eines Admins in `vorgabe.json` beim nächsten `configure` überschreiben, und `lauf` lehnte
-  eine Datei des Helfernutzers ab. Wie die Optionen der Firma (Abschnitt 15.1.1) auf Felder von `vorgabe.json` wirken, ist OPEN 29.
+  eine Datei des Helfernutzers ab. Die Optionen der Firma (Abschnitt 15.1.1) stehen mit den anderen Werten der Ebene `firma` in der Firmenvorgabe (OPEN 1). Der
+  Lader wendet sie nur auf die Arbeitskopie an und schreibt `vorgabe.json` nie (OPEN 29, Entscheid des Orchestrators, 03.12.2026). alt: „Wie die
+  Optionen der Firma (Abschnitt 15.1.1) auf Felder von `vorgabe.json` wirken, ist OPEN 29.“
 
 #### 15.12.5 Fälle
 
@@ -1133,6 +1161,58 @@ Fälle in `faelle-schreiben/<name>.json` mit `erwartet-schreiben/<name>.json`. D
 | `socket-anfrage-ungueltig` | Basis keine Prüfsumme, Inhalt keine Firmenvorgabe, fremdes Feld, falsche Art: `firmenvorgabe.anfrage_ungueltig`. |
 | `socket-veraltet` | Die zweite Anfrage nennt die Basis vor der ersten: `firmenvorgabe.veraltet`. |
 | `socket-ladefehler` | Die gültige Datei hat keine lesbare Kontenliste: `firmenvorgabe.ladefehler`. |
+
+#### 15.12.6 Feld `werte` der Firmenvorgabe (Entscheid des Orchestrators, 03.12.2026; OPEN 32 b)
+
+Die Firmenvorgabe trägt die Werte der Ebene `firma` außer `leseklassen` im optionalen Feld `werte`. Seine Form ist die von
+`stand.werte.firma` (Abschnitt 15.3): ein Objekt aus Schlüssel des Katalogs und Wert.
+
+```json
+{"admins": ["konto-admin"],
+ "leseklassen": [{"ebene": "gruppe", "wer": "g-eins", "klasse": "intern"}],
+ "werte": {"optionen.lokale_ca": true, "aufsicht.freigabefrist_ms": 120000,
+           "effort.grenzen": [{"harness": "copilot", "klasse": "kundendaten", "erlaubt": ["low"]}]}}
+```
+
+- **Schlüssel.** Erlaubt ist nur ein Schlüssel des Katalogs (Abschnitt 15.1) mit Bereich `admin`, der auf der Ebene `firma` stehen
+  darf. `leseklassen` steht nicht in `werte`, denn das Feld hat einen eigenen Platz (Abschnitt 15.11). Ein unbekannter Schlüssel, ein
+  Schlüssel aus dem Bereich `nutzer` und `optionen.herstellerzugang` (auf keiner Ebene setzbar) sind ein Formfehler. Ein Wert `null` ist
+  ebenfalls ein Formfehler.
+- **Werte je Feldart.** Jeder Wert hat Typ, Werte und Grenzen seiner Zeile im Katalog, wie Stufe 7 von `setzen` (Abschnitt 15.4). Klassen
+  und Gruppen kommen aus der Firmendatei (Abschnitt 3.1). Das prüft der Lader in `Firmenvorgabe::stand`, denn die Form allein kennt die
+  Klassen nicht.
+- **Fail closed.** Ein Formfehler und ein ungültiger Wert sind ein Ladefehler der Firmenvorgabe, `firmenvorgabe.ladefehler` (H4). Es
+  entsteht kein Tor, und der Lader lädt keine Admins. Der Schreibhelfer prüft dieselbe Form in H4 und H8 (`vorgabe::admins_der_form`).
+- **Ohne Feld** ändert sich nichts. Die Werte der Ebene `firma`, die der Aufrufer in `werte` an `stand` gibt, bleiben, wie sie sind.
+- **Stand.** `Firmenvorgabe::stand` legt jeden Schlüssel von `werte` in `stand.werte.firma`. Er ersetzt dort einen gegebenen Wert
+  desselben Schlüssels; ein Schlüssel, den die Datei nicht nennt, bleibt. Danach setzt `stand` wie bisher `leseklassen`.
+- **Schreibweg.** Aus der Ansicht gibt es keinen. Der Helfer lehnt eine Änderung an `werte` mit `firmenvorgabe.ausser_leseklassen` ab
+  (H10). Im Pilot ändert die IT `werte` mit `sudo` (OPEN 32 c).
+- **Folgen (nicht in diesem Schritt).** Der Dienst gibt heute leere `werte` an `stand` (`crates/dienst/src/ebenen.rs`). Die Werte der
+  Datei erreichen den Stand damit schon. Offen ist im Dienst, eine Änderung von `werte` durch die IT mit dem Neuladen zu sehen und den
+  Vergleich nach Vertrag 2, OPEN 17, gegen diese Werte zu führen.
+
+**Fälle** in `faelle-vorgabe/<name>.json` mit `erwartet-vorgabe/<name>.json`. Ein Fall nennt `firma` (Klassen und Gruppen),
+`zuordnung` (Konto zu Pseudonym), `werte_firma` (die gegebenen Werte der Ebene `firma`) und `firmenvorgabe` (den Inhalt der Datei).
+Die Erwartung nennt `code` (`null` oder `firmenvorgabe.ladefehler`), `admins` und `werte_firma` des Stands; mit Code sind beide `null`.
+
+| Fall | Inhalt |
+|---|---|
+| `vorgabe-werte-ohne-feld` | Kein Feld `werte`: die gegebenen Werte bleiben, nur `leseklassen` kommt dazu. |
+| `vorgabe-werte-leer` | `werte` ist `{}`: dasselbe. |
+| `vorgabe-werte-gueltig` | Schalter, Ganzzahl, Grenzen und Klassenliste; ein Wert ersetzt den gegebenen, ein anderer bleibt. |
+| `vorgabe-werte-schluessel-fremd` | `optionen.unbekannt`: Ladefehler. |
+| `vorgabe-werte-nutzerschluessel` | `aussehen.thema`: Ladefehler. |
+| `vorgabe-werte-fest` | `optionen.herstellerzugang`: Ladefehler. |
+| `vorgabe-werte-leseklassen` | `leseklassen` in `werte`: Ladefehler. |
+| `vorgabe-werte-typ-falsch` | ein Schalter als Text: Ladefehler. |
+| `vorgabe-werte-null` | `null` als Wert: Ladefehler. |
+| `vorgabe-werte-ausser-grenze` | eine Frist von 0 ms: Ladefehler. |
+| `vorgabe-werte-klasse-unbekannt` | eine Grenze mit einer Klasse, die die Firmendatei nicht kennt: Ladefehler. |
+| `vorgabe-werte-kein-objekt` | `werte` als Liste: Ladefehler. |
+
+Die Crate `regelebenen` liest den Ordner im Außentest (`tests/faelle.rs`, `faelle_vorgabe`); `pruefen.py` prüft Paarung, Felder, Codes und
+dass kein Ergebnis ein Konto nennt.
 
 ### 15.13 Konto in der Ansicht der Admins (Entscheid des Orchestrators, 27.11.2026; schließt OPEN 23)
 

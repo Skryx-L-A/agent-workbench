@@ -627,10 +627,112 @@ pub(super) fn vorgang_form(map: &Map<String, Value>) -> bool {
         && text("zeit").is_some_and(zeit_muster)
 }
 
+/// The fields of a line `lauf.harness` (contract 5, section 6.9).
+const HARNESS_FELDER: [&str; 11] = [
+    "aktionsname",
+    "argv",
+    "effort",
+    "ergebnis",
+    "fassung",
+    "harness",
+    "modell",
+    "route",
+    "sitzung",
+    "vorher",
+    "zeit",
+];
+
+/// The effort option of a harness whose argv carries the effort, `None` for `opencode`, which has none (contract 5,
+/// section 6.9; crate `lauf`, `harness::effort_option`). `None` as well for a name that is no harness.
+fn harness_effort_option(harness: &str) -> Option<&'static str> {
+    match harness {
+        "claude" => Some("--effort"),
+        "copilot" => Some("--reasoning-effort"),
+        "pi" => Some("--thinking"),
+        _ => None,
+    }
+}
+
+/// A model name (contract 1, field `modell`): 1 to 128 characters of `[A-Za-z0-9._:/@+-]`.
+fn modell_feld_ok(wert: &str) -> bool {
+    (1..=128).contains(&wert.len())
+        && wert
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"._:/@+-".contains(&c))
+}
+
+/// An effort (contract 1, stage 11b): 1 to 16 lower-case letters `a-z`.
+fn effort_feld_ok(wert: &str) -> bool {
+    (1..=16).contains(&wert.len()) && wert.bytes().all(|c| c.is_ascii_lowercase())
+}
+
+/// The excerpt of the argv (contract 5, section 6.9; crate `lauf`, `harness::argv_auszug`): the name of the harness,
+/// then words joined by one space, each an option name `--x` or the value right after `--model` or after the effort
+/// option of the harness. A value stands nowhere else, so no path, no session identifier and no prompt fits in.
+fn argv_auszug_ok(argv: &str, harness: &str) -> bool {
+    let mut teile = argv.split(' ');
+    if teile.next() != Some(harness) {
+        return false;
+    }
+    let effort = harness_effort_option(harness);
+    while let Some(teil) = teile.next() {
+        let Some(name) = teil.strip_prefix("--") else {
+            return false;
+        };
+        let name_ok = name
+            .bytes()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric())
+            && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-');
+        if !name_ok {
+            return false;
+        }
+        let wert_ok: Option<fn(&str) -> bool> = if teil == "--model" {
+            Some(modell_feld_ok)
+        } else if Some(teil) == effort {
+            Some(effort_feld_ok)
+        } else {
+            None
+        };
+        if let Some(form) = wert_ok
+            && !teile.next().is_some_and(form)
+        {
+            return false;
+        }
+    }
+    true
+}
+
+/// The line is a closed `lauf.harness` line of version 2 (contract 5, section 6.9): eleven fields, the argv only as its
+/// excerpt, `modell` `null` only for `copilot` (contract 1, "copilot ohne Modell"), `effort` a level or `null`.
+pub(super) fn harness_form(map: &Map<String, Value>) -> bool {
+    let text = |schluessel: &str| map.get(schluessel).and_then(Value::as_str);
+    let Some(harness @ ("claude" | "copilot" | "pi" | "opencode")) = text("harness") else {
+        return false;
+    };
+    let modell_ok = match map.get("modell") {
+        Some(Value::Null) => harness == "copilot",
+        Some(Value::String(wert)) => modell_feld_ok(wert),
+        _ => false,
+    };
+    felder_genau(map, &HARNESS_FELDER)
+        && text("aktionsname") == Some("lauf.harness")
+        && text("ergebnis") == Some("vor_uebergabe")
+        && map.get("fassung").and_then(Value::as_u64) == Some(2)
+        && text("argv").is_some_and(|a| argv_auszug_ok(a, harness))
+        && text_oder_null(map, "effort", effort_feld_ok)
+        && modell_ok
+        && ["route", "sitzung"]
+            .iter()
+            .all(|k| text(k).is_some_and(schluessel_ok))
+        && text("vorher").is_some_and(ist_sha256)
+        && text("zeit").is_some_and(zeit_muster)
+}
+
 /// Kinds of version 2 that contract 5 names but whose closed form has no check here yet (register group
 /// „angemeldet, Form noch nicht geprüft", contract 5, section 3). Their line passes as a chain link; their form
 /// comes with the build of their writer.
-const REGISTER_ANGEMELDET: [&str; 3] = ["regel.geaendert", "regel.abgelehnt", "lauf.harness"];
+const REGISTER_ANGEMELDET: [&str; 2] = ["regel.geaendert", "regel.abgelehnt"];
 
 /// Kinds of version 2 whose form another contract lays down (register group „in anderen Verträgen festgelegt",
 /// contract 5, section 3). This check only knows that they exist, so a chain that holds them stays whole.
@@ -672,6 +774,7 @@ pub(super) fn zeilenart_ok(map: &Map<String, Value>, fassung_2: bool) -> bool {
         Some("mcp.schreibaufruf") => fassung_2 && schreibaufruf_form(map),
         Some("sitzung.gestartet" | "sitzung.abgelehnt") => fassung_2 && sitzung_form(map),
         Some("vorgang.abgelehnt") => fassung_2 && vorgang_form(map),
+        Some("lauf.harness") => fassung_2 && harness_form(map),
         // Register: a version 2 line whose kind contract 5 does not name is `form_falsch`. So a kind with a
         // typo, such as `mcp.schreibaufrufe` with a `vorschau`, no longer passes.
         Some(art) => {
@@ -908,8 +1011,8 @@ mod tests {
     use serde_json::{Map, Value, json};
 
     use super::{
-        LESE_GRENZE, ZEILE_MAX, jahr_monat, modellweg_form, name_ohne_fassung, pfad_feld_ok,
-        zeilenart_ok,
+        LESE_GRENZE, ZEILE_MAX, harness_form, jahr_monat, modellweg_form, name_ohne_fassung,
+        pfad_feld_ok, zeilenart_ok,
     };
 
     /// A line `modellweg.aufruf` of mode 1 with the 15 fields of the closed form.
@@ -1100,6 +1203,223 @@ mod tests {
         let lang = format!("/{}", "a".repeat(511));
         assert!(pfad_feld_ok(&lang));
         assert!(!pfad_feld_ok(&format!("{lang}a")));
+    }
+
+    /// A line `lauf.harness` of `copilot` with the eleven fields of the closed form (contract 5, section 6.9).
+    fn lh() -> Map<String, Value> {
+        let o = json!({
+            "aktionsname": "lauf.harness",
+            "argv": "copilot --model claude-sonnet-5.5 --reasoning-effort none --disable-builtin-mcps --additional-mcp-config --session-id",
+            "effort": "none",
+            "ergebnis": "vor_uebergabe",
+            "fassung": 2,
+            "harness": "copilot",
+            "modell": "claude-sonnet-5.5",
+            "route": "cloud-beispiel",
+            "sitzung": "s-2",
+            "vorher": "0".repeat(64),
+            "zeit": "2026-11-20T13:00:00.000Z",
+        });
+        o.as_object().expect("object").clone()
+    }
+
+    /// `lh` with the given fields set.
+    fn lh_mit(felder: &[(&str, Value)]) -> Map<String, Value> {
+        let mut map = lh();
+        for (feld, wert) in felder {
+            map.insert((*feld).to_owned(), wert.clone());
+        }
+        map
+    }
+
+    /// The lines the writer in `lauf` gives for each harness pass (the values of the cases of contract 1), and only a
+    /// version 2 line in the closed form passes the register.
+    #[test]
+    fn a_line_of_the_hand_over_has_the_closed_form() {
+        assert!(harness_form(&lh()));
+        assert!(zeilenart_ok(&lh(), true));
+        for (harness, argv, effort, modell) in [
+            (
+                "claude",
+                "claude --model claude-sonnet-5-5 --resume",
+                Value::Null,
+                json!("claude-sonnet-5-5"),
+            ),
+            (
+                "claude",
+                "claude --model claude-sonnet-5-5 --effort high --session-id",
+                json!("high"),
+                json!("claude-sonnet-5-5"),
+            ),
+            (
+                "pi",
+                "pi --provider --model qwen3:8b --thinking low --session-id",
+                json!("low"),
+                json!("qwen3:8b"),
+            ),
+            (
+                "pi",
+                "pi --provider --model qwen3:8b --session-id",
+                Value::Null,
+                json!("qwen3:8b"),
+            ),
+            (
+                "opencode",
+                "opencode --model wb-lokal/qwen3:8b",
+                Value::Null,
+                json!("qwen3:8b"),
+            ),
+            (
+                "opencode",
+                "opencode --model wb-lokal/qwen3:8b",
+                json!("high"),
+                json!("qwen3:8b"),
+            ),
+            (
+                "copilot",
+                "copilot --disable-builtin-mcps --additional-mcp-config --session-id",
+                Value::Null,
+                Value::Null,
+            ),
+            (
+                "copilot",
+                "copilot --model gpt-6-luna --disable-builtin-mcps --additional-mcp-config --session-id",
+                json!("weglassen"),
+                json!("gpt-6-luna"),
+            ),
+            (
+                "copilot",
+                "copilot --model claude-sonnet-5.5 --reasoning-effort medium --disable-builtin-mcps --additional-mcp-config --resume",
+                json!("medium"),
+                json!("claude-sonnet-5.5"),
+            ),
+        ] {
+            let map = lh_mit(&[
+                ("harness", json!(harness)),
+                ("argv", json!(argv)),
+                ("effort", effort),
+                ("modell", modell),
+            ]);
+            assert!(harness_form(&map), "{argv}");
+        }
+        assert!(!zeilenart_ok(&lh_mit(&[("feld", json!("wert"))]), true));
+        assert!(!zeilenart_ok(&lh_mit(&[("ergebnis", json!("ok"))]), true));
+        // Like every closed kind, a line of this kind outside version 2 is `form_falsch`.
+        assert!(!zeilenart_ok(&lh(), false));
+    }
+
+    /// Each field outside its form breaks the line, and so do a field more and a field less.
+    #[test]
+    fn a_line_of_the_hand_over_outside_its_form_is_refused() {
+        for (feld, wert) in [
+            ("aktionsname", json!("lauf.harnes")),
+            ("argv", json!("")),
+            ("effort", json!("")),
+            ("effort", json!("Low")),
+            ("effort", json!("l0w")),
+            ("effort", json!("a".repeat(17))),
+            ("effort", json!(1)),
+            ("ergebnis", json!("uebergeben")),
+            ("fassung", json!(1)),
+            ("fassung", json!("2")),
+            ("harness", json!("codex")),
+            ("harness", Value::Null),
+            ("modell", json!("")),
+            ("modell", json!("a".repeat(129))),
+            ("modell", json!("claude sonnet")),
+            ("modell", json!("claude\u{e4}")),
+            ("modell", json!(5)),
+            ("route", json!("Cloud")),
+            ("route", Value::Null),
+            ("sitzung", json!("")),
+            ("sitzung", Value::Null),
+            ("vorher", json!("x")),
+            ("zeit", json!("2026-11-20T13:00:00Z")),
+        ] {
+            let map = lh_mit(&[(feld, wert.clone())]);
+            assert!(!harness_form(&map), "{feld} {wert}");
+            assert!(!zeilenart_ok(&map, true), "{feld} {wert}");
+        }
+        assert!(harness_form(&lh_mit(&[("effort", json!("a".repeat(16)))])));
+        assert!(harness_form(&lh_mit(&[("effort", json!("a"))])));
+        assert!(harness_form(&lh_mit(&[("modell", json!("a".repeat(128)))])));
+        assert!(harness_form(&lh_mit(&[("modell", json!("A-z_0.9:/@+"))])));
+        // `modell` is `null` only for `copilot` (contract 1, "copilot ohne Modell").
+        let ohne_modell = |harness: &str, argv: &str| {
+            lh_mit(&[
+                ("harness", json!(harness)),
+                ("argv", json!(argv)),
+                ("modell", Value::Null),
+                ("effort", Value::Null),
+            ])
+        };
+        assert!(harness_form(&ohne_modell(
+            "copilot",
+            "copilot --session-id"
+        )));
+        assert!(!harness_form(&ohne_modell("claude", "claude --session-id")));
+        assert!(!harness_form(&ohne_modell("pi", "pi --session-id")));
+        assert!(!harness_form(&ohne_modell("opencode", "opencode")));
+        let mut mehr = lh();
+        mehr.insert("umgebung".to_owned(), json!("HOME"));
+        assert!(!harness_form(&mehr));
+        for feld in ["argv", "effort", "modell", "route", "sitzung", "vorher"] {
+            let mut weniger = lh();
+            weniger.remove(feld);
+            assert!(!harness_form(&weniger), "{feld}");
+        }
+    }
+
+    /// The excerpt of the argv carries option names and only the values of `--model` and of the effort option of the
+    /// harness: a path, a session identifier or a prompt does not fit in.
+    #[test]
+    fn the_excerpt_of_the_argv_carries_no_free_value() {
+        let mit_argv = |harness: &str, argv: &str| {
+            lh_mit(&[
+                ("harness", json!(harness)),
+                ("argv", json!(argv)),
+                ("effort", Value::Null),
+                ("modell", json!("m")),
+            ])
+        };
+        for (harness, argv) in [
+            ("copilot", "copilot --model m --session-id"),
+            ("copilot", "copilot --reasoning-effort low"),
+            ("claude", "claude --effort xhigh --model m"),
+            ("pi", "pi --thinking off --model m"),
+            ("opencode", "opencode"),
+            ("opencode", "opencode --effort"),
+            ("claude", "claude --a1-b"),
+        ] {
+            assert!(harness_form(&mit_argv(harness, argv)), "{argv}");
+        }
+        for (harness, argv) in [
+            ("copilot", "claude --model m"),
+            ("copilot", "copilot  --model m"),
+            ("copilot", "copilot --model m "),
+            ("copilot", "copilot --session-id 3f0c"),
+            ("copilot", "copilot --model m --session-id 3f0c"),
+            ("copilot", "copilot -p prompt"),
+            ("copilot", "copilot /home/a/b"),
+            ("copilot", "copilot --model"),
+            ("copilot", "copilot --model m x"),
+            ("copilot", "copilot --model m\u{e4}"),
+            ("copilot", "copilot --reasoning-effort"),
+            ("copilot", "copilot --reasoning-effort LOW"),
+            ("copilot", "copilot --reasoning-effort a/b"),
+            ("copilot", "copilot --effort low"),
+            ("claude", "claude --reasoning-effort low"),
+            ("claude", "claude --thinking low"),
+            ("pi", "pi --effort low"),
+            ("opencode", "opencode --effort low"),
+            ("copilot", "copilot --"),
+            ("copilot", "copilot ---x"),
+            ("copilot", "copilot --resume=3f0c"),
+            ("copilot", "copilot --a_b"),
+            ("copilot", "copilot --a.b"),
+        ] {
+            assert!(!harness_form(&mit_argv(harness, argv)), "{argv}");
+        }
     }
 
     #[test]

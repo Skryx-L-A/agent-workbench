@@ -313,6 +313,47 @@ def pruefen_schreiben(fehler):
     return zahl
 
 
+# Werte der Ebene firma in der Firmenvorgabe (OPEN 32 b, README Abschnitt 15.12.6): faelle-vorgabe/ und erwartet-vorgabe/.
+FALL_FELDER_V = {"name", "anforderungen", "beschreibung", "firma", "zuordnung", "werte_firma", "firmenvorgabe"}
+ERWARTET_V = {"name", "code", "admins", "werte_firma"}
+
+
+def pruefen_vorgabe(fehler):
+    faelle = {p.name for p in (HIER / "faelle-vorgabe").glob("*.json")}
+    erwartet = {p.name for p in (HIER / "erwartet-vorgabe").glob("*.json")}
+    if not faelle:
+        fehler.append("vorgabe: keine Fälle in faelle-vorgabe/")
+    for name in sorted(faelle ^ erwartet):
+        fehler.append(f"vorgabe {name}: ohne Gegenstück")
+    zahl, codes = 0, set()
+    for name in sorted(faelle & erwartet):
+        zahl += 1
+        try:
+            fall = streng((HIER / "faelle-vorgabe" / name).read_text(encoding="utf-8"))
+            text = (HIER / "erwartet-vorgabe" / name).read_text(encoding="utf-8")
+            erw = streng(text)
+        except ValueError as e:
+            fehler.append(f"vorgabe {name}: {e}")
+            continue
+        if set(fall) != FALL_FELDER_V or set(erw) != ERWARTET_V or fall["name"] + ".json" != name or erw["name"] != fall["name"]:
+            fehler.append(f"vorgabe {name}: Felder oder Name falsch")
+            continue
+        if "konto-" in text:
+            fehler.append(f"vorgabe {name}: ein Ergebnis nennt ein Konto (S10)")
+        codes.add(erw["code"])
+        if erw["code"] is None:
+            if (not isinstance(erw["werte_firma"], dict) or "leseklassen" not in erw["werte_firma"]
+                    or not nur_pseudonyme(erw["werte_firma"]["leseklassen"])):
+                fehler.append(f"vorgabe {name}: ohne Code fehlt werte_firma mit leseklassen")
+            if not isinstance(erw["admins"], list) or not all(isinstance(x, str) and PSEUDONYM.match(x) for x in erw["admins"]):
+                fehler.append(f"vorgabe {name}: admins nicht als Pseudonyme")
+        elif erw["code"] != "firmenvorgabe.ladefehler" or erw["admins"] is not None or erw["werte_firma"] is not None:
+            fehler.append(f"vorgabe {name}: mit Code nur firmenvorgabe.ladefehler, ohne admins und werte_firma")
+    if zahl and codes != {None, "firmenvorgabe.ladefehler"}:
+        fehler.append(f"vorgabe: Codes {sorted(map(str, codes))}, erwartet gültig und Ladefehler")
+    return zahl
+
+
 def main():
     try:
         import jsonschema
@@ -411,7 +452,8 @@ def main():
                 nur_bau += 1
     zahl_setzen = pruefen_setzen(fehler)
     zahl_schreiben = pruefen_schreiben(fehler)
-    print(f"{zahl} Fälle, {zahl_setzen} Fälle zu setzen und {zahl_schreiben} Fälle zum Schreibweg, {schritte_zahl} Schritte, {len(fehler)} Fehler, "
+    zahl_vorgabe = pruefen_vorgabe(fehler)
+    print(f"{zahl} Fälle, {zahl_setzen} Fälle zu setzen und {zahl_schreiben} Fälle zum Schreibweg und {zahl_vorgabe} Fälle zur Firmenvorgabe, {schritte_zahl} Schritte, {len(fehler)} Fehler, "
           f"Schema {'geprüft' if p_ebenen else 'NICHT geprüft (--ohne-schema, jsonschema fehlt)'}; "
           f"{nur_bau} Ablehnungen erst mit dem Bau prüfbar (Bezug, Befugnis, Lockerung, Ladefehler)")
     for zeile in fehler:

@@ -34,8 +34,11 @@ pub const BETRIEBSART: &str = "--betriebsart";
 pub const PROBELAUF: &str = "--probelauf";
 /// The switch of the administration for the whole path in the field `pfad` of the line (section 8); off by default.
 pub const PROTOKOLL_PFAD_VOLL: &str = "--protokoll-pfad-voll";
-/// The switches without a value, for every mode.
-pub const SCHALTER: [&str; 2] = [PROBELAUF, PROTOKOLL_PFAD_VOLL];
+/// The switch of the administration for a target of mode 1 whose name resolves to a public address (decision E2 of
+/// 03.12.2026; the field `ziel_oeffentlich` of the route in the settings); off by default. Refused with mode 2.
+pub const ZIEL_OEFFENTLICH: &str = "--ziel-oeffentlich";
+/// The switches without a value.
+pub const SCHALTER: [&str; 3] = [PROBELAUF, PROTOKOLL_PFAD_VOLL, ZIEL_OEFFENTLICH];
 /// The markers of a trial run.
 pub const MARKER: &str = "--marker";
 /// The count file of a trial run.
@@ -86,6 +89,8 @@ pub struct Aufruf {
     pub art: ArtOptionen,
     /// Whether the whole path stands in the field `pfad` of the line (`--protokoll-pfad-voll`).
     pub pfad_voll: bool,
+    /// Whether the target of mode 1 may resolve to a public address (`--ziel-oeffentlich`).
+    pub ziel_oeffentlich: bool,
     /// The trial run, if all three options are given.
     pub probelauf: Option<Probelauf>,
 }
@@ -98,7 +103,7 @@ pub struct Aufruf {
 /// [`Aufruffehler`] as above.
 pub fn lies(args: &[OsString]) -> Result<Aufruf, Aufruffehler> {
     let (mut werte, gesetzt) = optionen_lesen(args).ok_or(Aufruffehler::Aufruf)?;
-    let [schalter, pfad_voll] = SCHALTER.map(|name| gesetzt.contains(&name));
+    let [schalter, pfad_voll, ziel_oeffentlich] = SCHALTER.map(|name| gesetzt.contains(&name));
     let art = match werte.remove(BETRIEBSART) {
         None => Betriebsart::OpenaiLokal,
         Some(name) => Betriebsart::aus_name(&name).ok_or(Aufruffehler::BetriebsartUnbekannt)?,
@@ -108,6 +113,10 @@ pub fn lies(args: &[OsString]) -> Result<Aufruf, Aufruffehler> {
         werte.remove(MARKER),
         werte.remove(MARKER_ZAEHLUNG),
     )?;
+    if ziel_oeffentlich && art != Betriebsart::OpenaiLokal {
+        // a switch of the local route only, like an option of another mode: mode 2 resolves no target at the start
+        return Err(Aufruffehler::Aufruf);
+    }
     let [sitzung, route, protokoll] = [SITZUNG, ROUTE, PROTOKOLL].map(|name| werte.remove(name));
     #[cfg(unix)]
     let eingang = [SOCKET, SOCKET_RECHTE].map(|name| werte.remove(name));
@@ -141,6 +150,7 @@ pub fn lies(args: &[OsString]) -> Result<Aufruf, Aufruffehler> {
         protokoll: PathBuf::from(protokoll),
         art: art_optionen,
         pfad_voll,
+        ziel_oeffentlich,
         probelauf,
     })
 }

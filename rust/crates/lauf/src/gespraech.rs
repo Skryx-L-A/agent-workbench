@@ -229,19 +229,25 @@ fn datei_lesen(ordner: &OwnedFd) -> Option<Gespraech> {
     lesen_text(&bytes)
 }
 
-/// Step 5d, only for a start file with `fortsetzung_von`, in the order of the contract. `fortsetzbar` tells whether the
-/// harness has an option to continue (harness table, column "Fortsetzen"). Returns `None` for a new start.
+/// Step 5d in the order of the contract. `fortsetzbar` tells whether the harness has an option to continue (harness
+/// table, column "Fortsetzen"). Returns `None` for a new start.
 ///
 /// # Errors
 /// `lauf.fortsetzung_unmoeglich` (5d.1, 5d.3a), `lauf.fortsetzung_fehlt` (5d.2, also without the folder
 /// `gespraeche`), `lauf.fortsetzung_kaputt` (5d.3, also for a folder `gespraeche` that is a link, foreign or not
-/// 0700), `lauf.fortsetzung_fremd` (5d.4: harness, working folder, route or customer not exactly equal), `lauf.sitzung_belegt` (5d.5).
+/// 0700), `lauf.fortsetzung_fremd` (5d.4: harness, working folder, route or customer not exactly equal), `lauf.sitzung_belegt` (5d.5,
+/// and 5d.6 for a new start).
 pub fn pruefen(
     gespraeche: &Path,
     start: &Startdatei,
     fortsetzbar: bool,
 ) -> Result<Option<Fortsetzung>, Fehler> {
     let Some(alt) = start.fortsetzung_von() else {
+        // 5d.6: a second run of the same session ends here, before the search process starts. Without a usable folder
+        // `gespraeche` there is nothing to find; step 8 makes it or ends with `lauf.intern` as before.
+        if let Ok(basis) = basis_oeffnen(gespraeche) {
+            frei(&basis, start.sitzung())?;
+        }
         return Ok(None);
     };
     // 5d.1
@@ -272,19 +278,23 @@ pub fn pruefen(
     {
         return Err(Fehler::FortsetzungFremd);
     }
-    // 5d.5: any entry of the new name, a link too
-    match rustix::fs::statat(
-        &basis,
-        name(start.sitzung())?.as_c_str(),
-        AtFlags::SYMLINK_NOFOLLOW,
-    ) {
-        Err(Errno::NOENT) => {}
-        _ => return Err(Fehler::SitzungBelegt),
-    }
+    // 5d.5
+    frei(&basis, start.sitzung())?;
     Ok(Some(Fortsetzung {
         alt: alt.to_owned(),
         kennung,
     }))
+}
+
+/// Steps 5d.5 and 5d.6: no entry of the name `sitzung` below `gespraeche`, a link counts too.
+///
+/// # Errors
+/// `lauf.sitzung_belegt` for any entry and for every fault of the check (fail closed).
+fn frei(basis: &OwnedFd, sitzung: &str) -> Result<(), Fehler> {
+    match rustix::fs::statat(basis, name(sitzung)?.as_c_str(), AtFlags::SYMLINK_NOFOLLOW) {
+        Err(Errno::NOENT) => Ok(()),
+        _ => Err(Fehler::SitzungBelegt),
+    }
 }
 
 /// Step 8: opens the folder `gespraeche`, made with mode 0700 when it does not exist yet.

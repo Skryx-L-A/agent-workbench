@@ -74,7 +74,10 @@ pub fn vorbereiten(
     }
     let zaehlung = probelauf_starten(&a, &uhr)?;
     let adressen =
-        ziel::aufloesen(&optionen.ziel, &**aufloeser).ok_or(Startfehler::ZielUnaufloesbar)?;
+        ziel::aufloesen(&optionen.ziel, &**aufloeser, a.ziel_oeffentlich).map_err(|f| match f {
+            ziel::Aufloesfehler::Unaufloesbar => Startfehler::ZielUnaufloesbar,
+            ziel::Aufloesfehler::Oeffentlich => Startfehler::ZielOeffentlich,
+        })?;
     let tls: Option<Box<dyn Tls>> = if optionen.ziel.tls {
         Some(Box::new(SystemTls::neu().map_err(|_| Startfehler::Intern)?))
     } else {

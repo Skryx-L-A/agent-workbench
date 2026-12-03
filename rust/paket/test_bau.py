@@ -5630,7 +5630,8 @@ MSI_ZIELE = ("bin/wb-plattform.exe", "bin/wb-dienst.exe", "lib/wb-halter.exe", "
 # keys of localdumps.txt for the tables of the tests: two programs of the tree, the platform service and the foreign program
 MSI_LOCALDUMPS = ("copilot.exe", "wb-dienst.exe", "wb-halter.exe", "wb-plattform.exe")
 # the standard actions of the sequence around the custom action, with the numbers of the Windows Installer
-MSI_FOLGE = (("InstallValidate", "1400"), ("InstallInitialize", "1500"), ("CreateFolders", "3700"), ("InstallFiles", "4000"),
+MSI_FOLGE = (("InstallValidate", "1400"), ("InstallInitialize", "1500"), ("StopServices", "1900"), ("DeleteServices", "2000"),
+             ("CreateFolders", "3700"), ("InstallFiles", "4000"),
              ("WriteRegistryValues", "5000"), ("InstallServices", "5800"), ("StartServices", "5900"), ("InstallFinalize", "6600"))
 
 
@@ -5699,7 +5700,10 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
                 ("WbEinrichtenErstZurueck", "--entfernen --rollback", erst, "5801", "3410"),
                 ("WbEinrichtenErst", "--einrichten --erst", erst, "5802", "3090"),
                 ("WbEinrichtenErstFertig", "--einrichten", erst, "5803", "3666"),
-                ("WbEinrichten", "--einrichten", "NOT REMOVE~=\"ALL\" AND (Installed OR WIX_UPGRADE_DETECTED)", "5804", "3090")):
+                ("WbEinrichten", "--einrichten", "NOT REMOVE~=\"ALL\" AND (Installed OR WIX_UPGRADE_DETECTED)", "5804", "3090"),
+                # OPEN 42 (b): the removal, between StopServices and DeleteServices, without a check of the exit code (3154)
+                ("WbEntfernen", "--entfernen", "REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE AND PURGE<>\"1\"", "1901", "3154"),
+                ("WbEntfernenAlles", "--entfernen --alles", "REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE AND PURGE=\"1\"", "1902", "3154")):
             t["CustomAction"].append({"Action": aktion, "Type": typ, "Source": bau.msi_id("datei", "bin/wb-plattform.exe"), "Target": ziel})
             t["InstallExecuteSequence"].append({"Action": aktion, "Condition": bedingung, "Sequence": nummer})
     # nothing below %ProgramData%: the tables CreateFolder and MsiLockPermissionsEx stay empty (a test removes them as well)
@@ -5716,6 +5720,9 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
     t["CustomAction"].append({"Action": f"System64Folder.{MSM_GUID}", "Type": "51", "Source": f"System64Folder.{MSM_GUID}",
                               "Target": "[System64Folder]"})
     t["Property"] += [{"Property": "ProductVersion", "Value": version}, {"Property": "UpgradeCode", "Value": bau.msi_guid("upgrade", "windows-x64")}]
+    # WiX 5 lists every secure property here, PURGE with the properties of the search and of MajorUpgrade (hergeleitet, not measured)
+    t["Property"].append({"Property": "SecureCustomProperties",
+                          "Value": "EBENE_VORHANDEN;PURGE;WIX_DOWNGRADE_DETECTED;WIX_UPGRADE_DETECTED"})
     t["Media"] += [{"DiskId": "1", "LastSequence": str(seq - 1), "Cabinet": "#programme.cab"}, {"DiskId": "2", "LastSequence": str(seq), "Cabinet": "#manifest.cab"}]
     return t
 
@@ -5788,7 +5795,8 @@ class MsiBau(unittest.TestCase):
         # no Binary; the four custom actions (part B3 and B4) and the two services are the lines of part B3 (tests below)
         self.assertEqual(list(wurzel.iter(ns + "Binary")), [])
         self.assertEqual([c.get("Id") for c in wurzel.iter(ns + "CustomAction")],
-                         ["WbEinrichtenErstZurueck", "WbEinrichtenErst", "WbEinrichtenErstFertig", "WbEinrichten"])
+                         ["WbEinrichtenErstZurueck", "WbEinrichtenErst", "WbEinrichtenErstFertig", "WbEinrichten", "WbEntfernen",
+                          "WbEntfernenAlles"])
         self.assertEqual(sorted(s.get("Name") for s in wurzel.iter(ns + "ServiceInstall")), ["wb-halter", "wb-plattform"])
 
     def test_wxs_merge_and_mergeref_exactly_once_in_the_feature_of_the_programs(self):
@@ -5837,14 +5845,27 @@ class MsiBau(unittest.TestCase):
         start = paket.findall(ns + "Launch")
         self.assertEqual([(s.get("Condition"), s.get("Message")) for s in start],
                          [("Installed OR WIX_UPGRADE_DETECTED OR NOT EBENE_VORHANDEN",
-                           "Der Ordner %ProgramData%\\agent-workbench besteht schon. Ein Administrator prueft und entfernt ihn; "
-                           "dann neu installieren.")])
+                           "Der Ordner %ProgramData%\\agent-workbench besteht schon und enthaelt Daten einer frueheren Installation. "
+                           "Wer beim Deinstallieren PURGE=1 setzt (msiexec /x <Paket> PURGE=1), entfernt sie mit; nach einer "
+                           "Deinstallation ohne PURGE prueft und entfernt ein Administrator den Ordner selbst und installiert dann neu.")])
+        # the sentence names the data of an earlier installation and the switch PURGE=1, in ASCII and without an exclamation mark
+        meldung = start[0].get("Message")
+        self.assertIn("Daten einer frueheren Installation", meldung)
+        self.assertIn("msiexec /x <Paket> PURGE=1", meldung)
+        # PURGE=1 belongs to the uninstall; after an uninstall without it only the removal by hand is left
+        self.assertIn("Deinstallation ohne PURGE", meldung)
+        self.assertTrue(meldung.isascii())
+        self.assertNotIn("!", meldung)
+        # PURGE is secure: one Property without a value and without a search (decision of the orchestrator, 03.12.2026, point 4)
+        purge = [e for e in paket.findall(ns + "Property") if e.get("Id") == "PURGE"]
+        self.assertEqual([(e.attrib, list(e)) for e in purge], [({"Id": "PURGE", "Secure": "yes"}, [])])
         # the search and the condition are standard actions: no Binary; the custom actions are the two of --einrichten (part B3) and the
         # rollback and the commit action of --erst (part B4), and
         # the first installation runs --erst exactly where the launch condition lets it through (no product, no upgrade)
         self.assertEqual(list(wurzel.iter(ns + "Binary")), [])
         self.assertEqual([c.get("Id") for c in wurzel.iter(ns + "CustomAction")],
-                         ["WbEinrichtenErstZurueck", "WbEinrichtenErst", "WbEinrichtenErstFertig", "WbEinrichten"])
+                         ["WbEinrichtenErstZurueck", "WbEinrichtenErst", "WbEinrichtenErstFertig", "WbEinrichten", "WbEntfernen",
+                          "WbEntfernenAlles"])
         self.assertEqual(self.bau.EINRICHTEN_ERST_BEDINGUNG, "NOT Installed AND NOT WIX_UPGRADE_DETECTED")
 
     # ---- part B3: services, custom action, LocalDumps, event sources
@@ -5923,7 +5944,11 @@ class MsiBau(unittest.TestCase):
         self.assertEqual(aktionen, [dict(zurueck, Id="WbEinrichtenErstZurueck", FileRef=datei, ExeCommand="--entfernen --rollback"),
                                     dict(rest, Id="WbEinrichtenErst", FileRef=datei, ExeCommand="--einrichten --erst"),
                                     dict(fertig, Id="WbEinrichtenErstFertig", FileRef=datei, ExeCommand="--einrichten"),
-                                    dict(rest, Id="WbEinrichten", FileRef=datei, ExeCommand="--einrichten")])
+                                    dict(rest, Id="WbEinrichten", FileRef=datei, ExeCommand="--einrichten"),
+                                    # OPEN 42 (b): the removal, deferred as SYSTEM, without a check of the exit code
+                                    dict(rest, Return="ignore", Id="WbEntfernen", FileRef=datei, ExeCommand="--entfernen"),
+                                    dict(rest, Return="ignore", Id="WbEntfernenAlles", FileRef=datei,
+                                         ExeCommand="--entfernen --alles")])
         dateien = {f.get("Id"): f.get("Source") for f in wurzel.iter(ns + "File")}
         self.assertEqual(dateien[datei], "$(var.Stufe)\\bin\\wb-plattform.exe")
         # --erst on a first installation only, the plain one on every other action but the removal; one after the other behind
@@ -5937,7 +5962,11 @@ class MsiBau(unittest.TestCase):
                                  {"Action": "WbEinrichtenErstFertig", "After": "WbEinrichtenErst",
                                   "Condition": "NOT Installed AND NOT WIX_UPGRADE_DETECTED"},
                                  {"Action": "WbEinrichten", "After": "WbEinrichtenErstFertig",
-                                  "Condition": "NOT REMOVE~=\"ALL\" AND (Installed OR WIX_UPGRADE_DETECTED)"}])
+                                  "Condition": "NOT REMOVE~=\"ALL\" AND (Installed OR WIX_UPGRADE_DETECTED)"},
+                                 {"Action": "WbEntfernen", "After": "StopServices",
+                                  "Condition": "REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE AND PURGE<>\"1\""},
+                                 {"Action": "WbEntfernenAlles", "After": "WbEntfernen",
+                                  "Condition": "REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE AND PURGE=\"1\""}])
         # the two conditions of bau.py never hold together, and one of them holds on every action but the removal: each condition read
         # as a formula of the three properties (REMOVE~="ALL" only with an installed product)
         def gilt(bedingung, **werte):
@@ -5955,8 +5984,28 @@ class MsiBau(unittest.TestCase):
                         self.assertFalse(erst and einfach)
                         self.assertEqual(erst or einfach, not entfernen)
                         self.assertEqual(erst, not installiert and not upgrade)
+        # OPEN 42 (b): exactly one of the two rows of the removal runs on a removal that is no upgrade, by PURGE; none runs on an
+        # upgrade (UPGRADINGPRODUCTCODE set) or on any action that is no removal; both never together with a row of the setup
+        def entfernt(bedingung, entfernen, upgrade, purge):
+            ausdruck = bedingung.replace("REMOVE~=\"ALL\"", "entfernen").replace("UPGRADINGPRODUCTCODE", "upgrade")
+            ausdruck = ausdruck.replace("PURGE<>\"1\"", "(not purge)").replace("PURGE=\"1\"", "purge")
+            ausdruck = re.sub(r"\b(NOT|AND|OR)\b", lambda m: m.group(1).lower(), ausdruck)
+            self.assertRegex(ausdruck, r"^[a-z() ]+$")
+            return eval(ausdruck, {"__builtins__": {}}, {"entfernen": entfernen, "upgrade": upgrade, "purge": purge})
+        for entfernen in (False, True):
+            for upgrade in (False, True):
+                for purge in (False, True):
+                    einfach = entfernt(self.bau.ENTFERNEN_BEDINGUNG, entfernen, upgrade, purge)
+                    alles = entfernt(self.bau.ENTFERNEN_ALLES_BEDINGUNG, entfernen, upgrade, purge)
+                    with self.subTest(entfernen=entfernen, upgrade=upgrade, purge=purge):
+                        self.assertFalse(einfach and alles)
+                        self.assertEqual(einfach, entfernen and not upgrade and not purge)
+                        self.assertEqual(alles, entfernen and not upgrade and purge)
+        self.assertEqual(self.bau.PURGE_EIGENSCHAFT, "PURGE")
+        self.assertEqual((self.bau.ENTFERNEN_NACH, self.bau.ENTFERNEN_VOR), ("StopServices", "DeleteServices"))
         # type 18 (an installed file as program) + deferred 0x400 + no impersonation 0x800
         self.assertEqual(int(self.bau.EINRICHTEN_TYP), 2 + 16 + 0x400 + 0x800)
+        self.assertEqual(int(self.bau.ENTFERNEN_TYP), 18 + 0x40 + 0x400 + 0x800)
         # rollback 0x100 and commit 0x200 in the script, each without a check of the exit code (0x40)
         self.assertEqual(int(self.bau.EINRICHTEN_ZURUECK_TYP), 18 + 0x40 + 0x100 + 0x400 + 0x800)
         self.assertEqual(int(self.bau.EINRICHTEN_FERTIG_TYP), 18 + 0x40 + 0x200 + 0x400 + 0x800)
@@ -6157,6 +6206,39 @@ class MsiBau(unittest.TestCase):
             "fertig beim upgrade": (folge("WbEinrichtenErstFertig", Condition="NOT Installed"), "msi_custom_action"),
             "fertig vor erst": (folge("WbEinrichtenErstFertig", Sequence="5800"), "msi_custom_action"),
             "fertig nach der einfachen": (folge("WbEinrichtenErstFertig", Sequence="5805"), "msi_custom_action"),
+            # OPEN 42 (b): the two rows of the removal: type, argument, condition, place between StopServices and DeleteServices
+            "entfernen mit pruefung": (aktion("WbEntfernen", Type="3090"), "msi_custom_action"),
+            "entfernen als person": (aktion("WbEntfernen", Type=str(3154 - 0x800)), "msi_custom_action"),
+            "entfernen sofort": (aktion("WbEntfernen", Type=str(18 + 0x40)), "msi_custom_action"),
+            "entfernen als rollback": (aktion("WbEntfernen", Type="3410"), "msi_custom_action"),
+            "entfernen anderes argument": (aktion("WbEntfernen", Target="--entfernen --alles"), "msi_custom_action"),
+            "entfernen andere datei": (aktion("WbEntfernen", Source=self.bau.msi_id("datei", "bin/wb.exe")), "msi_custom_action"),
+            "entfernen fehlt": (lambda t: t.__setitem__("CustomAction", [c for c in t["CustomAction"] if c["Action"] != "WbEntfernen"]),
+                                "msi_custom_action"),
+            "entfernen beim upgrade": (folge("WbEntfernen", Condition="REMOVE~=\"ALL\" AND PURGE<>\"1\""), "msi_custom_action"),
+            "entfernen immer": (folge("WbEntfernen", Condition=""), "msi_custom_action"),
+            "entfernen auch mit purge": (folge("WbEntfernen", Condition="REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE"),
+                                         "msi_custom_action"),
+            "entfernen vor dem stopp": (folge("WbEntfernen", Sequence="1850"), "msi_custom_action"),
+            "entfernen nach dem loeschen der dienste": (folge("WbEntfernen", Sequence="2001"), "msi_custom_action"),
+            "entfernen nach den dateien": (folge("WbEntfernen", Sequence="3600"), "msi_custom_action"),
+            "entfernen nicht in der folge": (lambda t: t.__setitem__("InstallExecuteSequence", [s for s in t["InstallExecuteSequence"]
+                                                                                               if s["Action"] != "WbEntfernen"]),
+                                             "msi_custom_action"),
+            "alles mit pruefung": (aktion("WbEntfernenAlles", Type="3090"), "msi_custom_action"),
+            "alles als person": (aktion("WbEntfernenAlles", Type=str(3154 - 0x800)), "msi_custom_action"),
+            "alles anderes argument": (aktion("WbEntfernenAlles", Target="--entfernen"), "msi_custom_action"),
+            "alles fehlt": (lambda t: t.__setitem__("CustomAction", [c for c in t["CustomAction"]
+                                                                     if c["Action"] != "WbEntfernenAlles"]), "msi_custom_action"),
+            "alles ohne purge": (folge("WbEntfernenAlles", Condition="REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE"),
+                                 "msi_custom_action"),
+            "alles beim upgrade": (folge("WbEntfernenAlles", Condition="REMOVE~=\"ALL\" AND PURGE=\"1\""), "msi_custom_action"),
+            "alles mit purge irgendwas": (folge("WbEntfernenAlles", Condition="REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE AND PURGE"),
+                                          "msi_custom_action"),
+            "alles vor der einfachen": (folge("WbEntfernenAlles", Sequence="1900"), "msi_custom_action"),
+            "alles nach dem loeschen der dienste": (folge("WbEntfernenAlles", Sequence="2050"), "msi_custom_action"),
+            "alles zweimal in der folge": (lambda t: t["InstallExecuteSequence"].append(
+                dict([s for s in t["InstallExecuteSequence"] if s["Action"] == "WbEntfernenAlles"][0], Sequence="1903")), "msi_custom_action"),
             "binary": (lambda t: t.__setitem__("Binary", [{"Name": "WbEinrichten"}]), "msi_wix_binary"),
             # registry
             "dumpcount eins": (registry("LocalDumps\\wb-halter.exe", Value="#1"), "msi_localdumps"),
@@ -6451,6 +6533,12 @@ class MsiBau(unittest.TestCase):
         self.assertEqual(self.tor(t), [])
         del t["CreateFolder"], t["MsiLockPermissionsEx"]
         self.assertEqual(self.tor(t), [])
+        # PURGE in SecureCustomProperties at any place, also alone
+        for liste in ("PURGE", "WIX_UPGRADE_DETECTED;PURGE", "PURGE;EBENE_VORHANDEN"):
+            with self.subTest(liste=liste):
+                t = msi_tabellen(self.bau)
+                t["Property"][2]["Value"] = liste
+                self.assertEqual(self.tor(t), [])
 
     def test_tor_red_cases(self):
         def mit(aendern):
@@ -6545,6 +6633,10 @@ class MsiBau(unittest.TestCase):
             "msi_form ": lambda t: t.pop("LaunchCondition"),
             "msi_version": lambda t: t["Property"][0].__setitem__("Value", "0.2.0"),
             "msi_version ": lambda t: t["Property"][1].__setitem__("Value", "{00000000-0000-0000-0000-000000000000}"),
+            "msi_purge_sicher": lambda t: t["Property"].pop(2),
+            "msi_purge_sicher ": lambda t: t["Property"][2].__setitem__("Value", "EBENE_VORHANDEN;WIX_UPGRADE_DETECTED"),
+            "msi_purge_sicher  ": lambda t: t["Property"][2].__setitem__("Value", "PURGEN;XPURGE;purge"),
+            "msi_purge_sicher   ": lambda t: t["Property"][2].__setitem__("Value", ""),
             "msi_form": lambda t: t.pop("AppSearch"),
         }
         for name, aendern in faelle.items():

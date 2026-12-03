@@ -18,7 +18,7 @@ use std::process::ExitCode;
 
 use winsys::{Art, Fehler, Sid};
 
-use crate::einrichten::{self, Ende, Entfernt, Modus, Objekt, Rahmen, System};
+use crate::einrichten::{self, Ende, Entfernt, Geprueft, Modus, Objekt, Rahmen, System};
 use crate::ladepfad;
 
 type Handle = *mut c_void;
@@ -42,6 +42,34 @@ unsafe extern "system" {
         laenge: u32,
     ) -> i32;
     fn LocalFree(speicher: *mut c_void) -> *mut c_void;
+    // the signatures of this function, `GetCurrentProcess`, `OpenProcessToken`, `LookupPrivilegeValueW` and
+    // `AdjustTokenPrivileges` are those of `windows.rs` (one signature per crate)
+    fn GetFileInformationByHandleEx(
+        datei: Handle,
+        klasse: i32,
+        info: *mut c_void,
+        laenge: u32,
+    ) -> i32;
+    fn GetCurrentProcess() -> Handle;
+}
+
+// `NtCreateFile` opens an entry by its name relative to the open handle of its folder (`OBJECT_ATTRIBUTES.RootDirectory`); the
+// Win32 calls know only paths. The signature is that of `windows-sys` 0.61.2 (`Wdk::Storage::FileSystem`).
+#[link(name = "ntdll")]
+unsafe extern "system" {
+    fn NtCreateFile(
+        griff: *mut Handle,
+        zugriff: u32,
+        attribute: *const ObjektAttribute,
+        status: *mut IoStatus,
+        groesse: *const i64,
+        dateiattribute: u32,
+        teilen: u32,
+        anlage: u32,
+        optionen: u32,
+        ea: *const c_void,
+        ea_laenge: u32,
+    ) -> i32;
 }
 
 #[link(name = "advapi32")]
@@ -100,6 +128,16 @@ unsafe extern "system" {
         roh: *const c_void,
     ) -> i32;
     fn DeregisterEventSource(quelle: Handle) -> i32;
+    fn OpenProcessToken(prozess: Handle, zugriff: u32, token: *mut Handle) -> i32;
+    fn LookupPrivilegeValueW(system: *const u16, name: *const u16, luid: *mut Luid) -> i32;
+    fn AdjustTokenPrivileges(
+        token: Handle,
+        alle_aus: i32,
+        neu: *const EinRecht,
+        laenge: u32,
+        vorher: *mut c_void,
+        noetig: *mut u32,
+    ) -> i32;
 }
 
 // The filter engine (`fwpuclnt.dll` in System32). `raw-dylib`, as `kernelbase` in `windows.rs`: no import library is needed.
@@ -207,6 +245,48 @@ struct Guid {
     d4: [u8; 8],
 }
 
+/// `LUID`.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Luid {
+    tief: u32,
+    hoch: i32,
+}
+
+/// `TOKEN_PRIVILEGES` with one entry (the form of `windows.rs`).
+#[repr(C)]
+struct EinRecht {
+    anzahl: u32,
+    luid: Luid,
+    attribute: u32,
+}
+
+/// `UNICODE_STRING`: the length in bytes, without a NUL.
+#[repr(C)]
+struct NtName {
+    laenge: u16,
+    hoechstens: u16,
+    puffer: *const u16,
+}
+
+/// `OBJECT_ATTRIBUTES`.
+#[repr(C)]
+struct ObjektAttribute {
+    laenge: u32,
+    wurzel: Handle,
+    name: *const NtName,
+    attribute: u32,
+    sicherheit: *const c_void,
+    qos: *const c_void,
+}
+
+/// `IO_STATUS_BLOCK`: the status (a union with a pointer, so one word) and the information.
+#[repr(C)]
+struct IoStatus {
+    status: usize,
+    information: usize,
+}
+
 /// `SERVICE_SID_INFO`.
 #[repr(C)]
 struct SidInfo {
@@ -291,6 +371,30 @@ const ERROR_FILE_EXISTS: u32 = 80;
 const ERROR_ALREADY_EXISTS: u32 = 183;
 /// `ERROR_DIR_NOT_EMPTY`.
 const ERROR_DIR_NOT_EMPTY: u32 = 145;
+/// `FILE_LIST_DIRECTORY`.
+const FILE_LIST_DIRECTORY: u32 = 0x1;
+/// The rights on every entry of a tree that [`System::baum_entfernen`] opens: deletion, the descriptor, the attributes and the
+/// listing of a folder (for a file the same bit reads its data), synchronous.
+const BAUM_ZUGRIFF: u32 =
+    LOESCHEN | READ_CONTROL | FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY | SYNCHRONIZE;
+/// `FILE_OPEN` of `NtCreateFile`: only an existing entry.
+const NT_OEFFNEN: u32 = 1;
+/// `FILE_OPEN_REPARSE_POINT | FILE_OPEN_FOR_BACKUP_INTENT | FILE_SYNCHRONOUS_IO_NONALERT`: a reparse point is opened itself, never
+/// its target; the privileges of a backup count; the handle is synchronous, as `GetFileInformationByHandleEx` needs it.
+const NT_OPTIONEN: u32 = 0x0020_0000 | 0x0000_4000 | 0x20;
+/// `FileFullDirectoryInfo` and `FileFullDirectoryRestartInfo` of `FILE_INFO_BY_HANDLE_CLASS`.
+const VERZEICHNIS: i32 = 14;
+const VERZEICHNIS_NEU: i32 = 15;
+/// `FileDispositionInfoEx` of `FILE_INFO_BY_HANDLE_CLASS`.
+const LOESCHVERMERK_EX: i32 = 21;
+/// `FILE_DISPOSITION_FLAG_DELETE | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS | FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE`.
+const LOESCHEN_EX: u32 = 0x1 | 0x2 | 0x10;
+/// `ERROR_NO_MORE_FILES`.
+const ERROR_NO_MORE_FILES: u32 = 18;
+/// `TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY`.
+const TOKEN_ANPASSEN: u32 = 0x20 | 0x8;
+/// `SE_PRIVILEGE_ENABLED`.
+const RECHT_AN: u32 = 0x2;
 /// `EVENTLOG_ERROR_TYPE`.
 const EREIGNIS_FEHLER: u16 = 0x1;
 /// `EVENTLOG_INFORMATION_TYPE`.
@@ -609,6 +713,283 @@ impl WinEinrichtung {
     }
 }
 
+/// The privileges `SeBackupPrivilege` and `SeRestorePrivilege` of the token of this process, turned on for the delete of a tree
+/// and set back to their earlier state when the value drops. `SYSTEM` holds both, turned off: with them an open with the intent
+/// of a backup gets reading and deletion although the list of the holder names only its own SID (`halter\geheim\` and
+/// `halter\protokoll\`, holder contract, table of the folders). A token without them (a standard account in a test) keeps them
+/// off (`ERROR_NOT_ALL_ASSIGNED`, the call still succeeds); the opens then follow the lists alone. The privileges only widen what
+/// an open may; every check of a list and an owner stays in the course.
+struct Sicherungsrechte {
+    token: OwnedHandle,
+    vorher: Vec<EinRecht>,
+}
+
+impl Sicherungsrechte {
+    fn an() -> Result<Self, Fehler> {
+        let mut t: Handle = std::ptr::null_mut();
+        // SAFETY: the pseudo handle of the own process needs no closing; `t` receives a new handle, which goes into an
+        // `OwnedHandle` at once.
+        if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_ANPASSEN, &raw mut t) } == 0
+            || t.is_null()
+        {
+            return Err(os(letzter()));
+        }
+        // SAFETY: `t` is a valid handle that this function just got and owns alone.
+        let token = unsafe { OwnedHandle::from_raw_handle(t) };
+        let mut rechte = Self {
+            token,
+            vorher: Vec::new(),
+        };
+        for name in ["SeBackupPrivilege", "SeRestorePrivilege"] {
+            let n = breit(std::ffi::OsStr::new(name))?;
+            let mut luid = Luid { tief: 0, hoch: 0 };
+            // SAFETY: the local system (null); `n` ends with NUL and lives for the call; `luid` receives the value.
+            if unsafe { LookupPrivilegeValueW(std::ptr::null(), n.as_ptr(), &raw mut luid) } == 0 {
+                return Err(os(letzter()));
+            }
+            let neu = EinRecht {
+                anzahl: 1,
+                luid,
+                attribute: RECHT_AN,
+            };
+            let mut alt = EinRecht {
+                anzahl: 0,
+                luid,
+                attribute: 0,
+            };
+            let mut noetig = 0u32;
+            // SAFETY: the own token with `TOKEN_ADJUST_PRIVILEGES`; `neu` lives for the call; `alt` has room for one entry, which is
+            // all one changed privilege can give back, and its size is passed.
+            if unsafe {
+                AdjustTokenPrivileges(
+                    rechte.token.as_raw_handle(),
+                    0,
+                    &raw const neu,
+                    u32::try_from(size_of::<EinRecht>()).unwrap_or(0),
+                    (&raw mut alt).cast(),
+                    &raw mut noetig,
+                )
+            } == 0
+            {
+                return Err(os(letzter()));
+            }
+            // only a privilege that changed is given back (one entry); a privilege the token does not hold gives none
+            if alt.anzahl == 1 {
+                rechte.vorher.push(alt);
+            }
+        }
+        Ok(rechte)
+    }
+}
+
+impl Drop for Sicherungsrechte {
+    fn drop(&mut self) {
+        for alt in &self.vorher {
+            // SAFETY: the own token with `TOKEN_ADJUST_PRIVILEGES`, open until the end of this function; `alt` is the earlier state of
+            // one privilege as the system gave it back; no new earlier state is asked.
+            unsafe {
+                AdjustTokenPrivileges(
+                    self.token.as_raw_handle(),
+                    0,
+                    alt,
+                    0,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                )
+            };
+        }
+    }
+}
+
+/// Opens the entry `name` of the open folder `ordner` by its name relative to that handle (`NtCreateFile` with
+/// `RootDirectory`), never through a path: no reparse point is followed (`FILE_OPEN_REPARSE_POINT`), with the rights
+/// [`BAUM_ZUGRIFF`] and the intent of a backup, without sharing deletion. A name that [`einrichten::name_gut`] refuses is
+/// [`Fehler::Form`] before the call; a refused open is [`Fehler::Os`] with the `NTSTATUS`.
+fn kind_oeffnen(ordner: &File, name: &[u16]) -> Result<File, Fehler> {
+    if !einrichten::name_gut(name) {
+        return Err(Fehler::Form);
+    }
+    let bytes = name
+        .len()
+        .checked_mul(2)
+        .and_then(|n| u16::try_from(n).ok())
+        .ok_or(Fehler::Form)?;
+    let n = NtName {
+        laenge: bytes,
+        hoechstens: bytes,
+        puffer: name.as_ptr(),
+    };
+    let attribute = ObjektAttribute {
+        laenge: u32::try_from(size_of::<ObjektAttribute>()).unwrap_or(0),
+        wurzel: ordner.as_raw_handle(),
+        name: &raw const n,
+        attribute: 0,
+        sicherheit: std::ptr::null(),
+        qos: std::ptr::null(),
+    };
+    let mut status = IoStatus {
+        status: 0,
+        information: 0,
+    };
+    let mut h: Handle = std::ptr::null_mut();
+    // SAFETY: `ordner` is an open handle of a folder for the call; `n` points into `name` (`bytes` bytes, no NUL needed) and,
+    // like `attribute` and `status`, lives for the call; no size, no attributes and no extended attributes are given; `h`
+    // receives a new handle, which goes into an `OwnedHandle` below.
+    let st = unsafe {
+        NtCreateFile(
+            &raw mut h,
+            BAUM_ZUGRIFF,
+            &raw const attribute,
+            &raw mut status,
+            std::ptr::null(),
+            0,
+            TEILEN_OHNE_LOESCHEN,
+            NT_OEFFNEN,
+            NT_OPTIONEN,
+            std::ptr::null(),
+            0,
+        )
+    };
+    // only a call that succeeded (`NTSTATUS` not negative) gives a handle; after a failed one `h` is no handle of this function
+    let griff = (st >= 0 && !h.is_null()).then(|| {
+        // SAFETY: the call succeeded and wrote a handle that is not null into `h`: a new handle, owned here alone.
+        File::from(unsafe { OwnedHandle::from_raw_handle(h) })
+    });
+    match griff {
+        Some(f) => Ok(f),
+        None => Err(Fehler::Os(st)),
+    }
+}
+
+/// The names and attributes of the entries of the open folder `ordner`, read on its handle (`FileFullDirectoryRestartInfo`, then
+/// `FileFullDirectoryInfo` until `ERROR_NO_MORE_FILES`), never through a path; at most [`einrichten::BAUM_HOECHSTENS`].
+fn eintraege(ordner: &File) -> Result<Vec<(Vec<u16>, u32)>, Fehler> {
+    // 64 KiB, aligned to 8 bytes as the records are
+    let mut puffer = vec![0_u64; 8192];
+    let groesse = u32::try_from(puffer.len() * 8).unwrap_or(0);
+    let mut alle = Vec::new();
+    let mut klasse = VERZEICHNIS_NEU;
+    loop {
+        // SAFETY: `ordner` is open with `FILE_LIST_DIRECTORY` and synchronous; the buffer has `groesse` bytes, is aligned to 8 and
+        // lives for the call; the system writes only into it.
+        let ok = unsafe {
+            GetFileInformationByHandleEx(
+                ordner.as_raw_handle(),
+                klasse,
+                puffer.as_mut_ptr().cast(),
+                groesse,
+            )
+        };
+        if ok == 0 {
+            return match letzter() {
+                ERROR_NO_MORE_FILES => Ok(alle),
+                c => Err(os(c)),
+            };
+        }
+        let bytes: Vec<u8> = puffer.iter().flat_map(|w| w.to_le_bytes()).collect();
+        alle.extend(einrichten::verzeichnis_lesen(&bytes).ok_or(Fehler::Form)?);
+        if alle.len() > einrichten::BAUM_HOECHSTENS {
+            return Err(Fehler::Os(einrichten::ZU_VIELE));
+        }
+        klasse = VERZEICHNIS;
+    }
+}
+
+/// One entry of a tree, open until it goes, with the entries below it (only for a folder that is no reparse point).
+struct Knoten {
+    griff: File,
+    kinder: Vec<Knoten>,
+}
+
+/// Opens and checks every entry below the open folder `ordner` at the depth `tiefe`; `zahl` counts the entries of the whole tree.
+/// `None` when `eintrag` does not hold for the list of one entry (nothing goes then).
+fn einlesen(
+    ordner: &File,
+    tiefe: usize,
+    zahl: &mut usize,
+    eintrag: &dyn Fn(&str) -> bool,
+) -> Result<Option<Vec<Knoten>>, Fehler> {
+    if tiefe > einrichten::BAUM_TIEFE {
+        return Err(Fehler::Os(einrichten::ZU_VIELE));
+    }
+    let mut kinder = Vec::new();
+    for (name, _) in eintraege(ordner)? {
+        *zahl += 1;
+        if *zahl > einrichten::BAUM_HOECHSTENS {
+            return Err(Fehler::Os(einrichten::ZU_VIELE));
+        }
+        let griff = kind_oeffnen(ordner, &name)?;
+        if !eintrag(&sddl_von_griff(&griff)?) {
+            return Ok(None);
+        }
+        // the attributes of the open handle decide, not those of the listing
+        let attribute = griff.metadata().map_err(|e| aus_io(&e))?.file_attributes();
+        let unter = if einrichten::absteigen(attribute) {
+            match einlesen(&griff, tiefe + 1, zahl, eintrag)? {
+                Some(k) => k,
+                None => return Ok(None),
+            }
+        } else {
+            Vec::new()
+        };
+        kinder.push(Knoten {
+            griff,
+            kinder: unter,
+        });
+    }
+    Ok(Some(kinder))
+}
+
+/// Marks the entry of the open handle for deletion: first with POSIX semantics and without regard to the read-only attribute
+/// (the name goes at once), else as `FileDispositionInfo` (the entry goes when its last handle closes). The error is the Win32
+/// code of the second call.
+fn markieren(griff: &File) -> Result<(), u32> {
+    let ex: u32 = LOESCHEN_EX;
+    // SAFETY: `griff` is open with `DELETE`; `ex` is a FILE_DISPOSITION_INFO_EX of four bytes and lives for the call.
+    if unsafe {
+        SetFileInformationByHandle(
+            griff.as_raw_handle(),
+            LOESCHVERMERK_EX,
+            (&raw const ex).cast(),
+            4,
+        )
+    } != 0
+    {
+        return Ok(());
+    }
+    let loeschen: u8 = 1;
+    // SAFETY: as above; `loeschen` is a FILE_DISPOSITION_INFO of one byte.
+    if unsafe {
+        SetFileInformationByHandle(
+            griff.as_raw_handle(),
+            LOESCHVERMERK,
+            (&raw const loeschen).cast(),
+            1,
+        )
+    } != 0
+    {
+        return Ok(());
+    }
+    Err(letzter())
+}
+
+/// Deletes the entries `kinder`, the deepest first, each on its own handle, which closes right after; `false` when a folder got a
+/// new entry meanwhile.
+fn loeschen(kinder: Vec<Knoten>) -> Result<bool, Fehler> {
+    for k in kinder {
+        if !loeschen(k.kinder)? {
+            return Ok(false);
+        }
+        match markieren(&k.griff) {
+            Ok(()) => {}
+            Err(ERROR_DIR_NOT_EMPTY) => return Ok(false),
+            Err(c) => return Err(os(c)),
+        }
+        drop(k.griff);
+    }
+    Ok(true)
+}
+
 impl System for WinEinrichtung {
     fn nutzer_sid(&mut self) -> Result<String, Fehler> {
         dienstrahmen::sys::eigene_sid().map_err(|e| aus_io(&e))
@@ -886,7 +1267,7 @@ impl System for WinEinrichtung {
         &mut self,
         pfad: &Path,
         eigen: &dyn Fn(&str) -> bool,
-        inhalt: &[u8],
+        inhalt: Option<&[u8]>,
     ) -> Result<Entfernt, Fehler> {
         let f = match OpenOptions::new()
             .access_mode(
@@ -918,13 +1299,15 @@ impl System for WinEinrichtung {
         if !eigen(&sddl_von_griff(&f)?) {
             return Ok(Entfernt::Fremd);
         }
-        // the content up to one byte more than `inhalt`: a longer file differs as well
-        let mut gelesen = Vec::with_capacity(inhalt.len() + 1);
-        (&f).take(u64::try_from(inhalt.len()).map_or(u64::MAX, |n| n.saturating_add(1)))
-            .read_to_end(&mut gelesen)
-            .map_err(|e| aus_io(&e))?;
-        if gelesen != inhalt {
-            return Ok(Entfernt::Fremd);
+        if let Some(inhalt) = inhalt {
+            // the content up to one byte more than `inhalt`: a longer file differs as well
+            let mut gelesen = Vec::with_capacity(inhalt.len() + 1);
+            (&f).take(u64::try_from(inhalt.len()).map_or(u64::MAX, |n| n.saturating_add(1)))
+                .read_to_end(&mut gelesen)
+                .map_err(|e| aus_io(&e))?;
+            if gelesen != inhalt {
+                return Ok(Entfernt::Fremd);
+            }
         }
         let loeschen: u8 = 1;
         // SAFETY: `f` is open with `DELETE`; `loeschen` is a FILE_DISPOSITION_INFO of one byte and lives for the call. The file
@@ -943,34 +1326,119 @@ impl System for WinEinrichtung {
         drop(f);
         Ok(Entfernt::Ja)
     }
+
+    type Baum = WinBaum;
+
+    fn baum_pruefen(
+        &mut self,
+        pfad: &Path,
+        wurzel: &dyn Fn(&str) -> bool,
+        eintrag: &dyn Fn(&str) -> bool,
+    ) -> Result<Geprueft<WinBaum>, Fehler> {
+        // turned on before the first open, back when the tree drops (after every handle in it has closed)
+        let rechte = Sicherungsrechte::an()?;
+        // the root by its path, as `ordner_entfernen` opens a folder: no reparse point, a folder, not redirected
+        let f = match ordner_ohne_umweg(pfad, BAUM_ZUGRIFF) {
+            Ok(f) => f,
+            Err(Fehler::Fehlt | Fehler::Os(einrichten::DATEI_FEHLT | einrichten::WEG_FEHLT)) => {
+                return Ok(Geprueft::Fehlt);
+            }
+            Err(e) => return Err(e),
+        };
+        if !wurzel(&sddl_von_griff(&f)?) {
+            return Ok(Geprueft::Fremd);
+        }
+        let mut zahl = 0;
+        let Some(kinder) = einlesen(&f, 1, &mut zahl, eintrag)? else {
+            return Ok(Geprueft::Fremd);
+        };
+        Ok(Geprueft::Bereit {
+            zahl,
+            baum: WinBaum {
+                wurzel: f,
+                kinder,
+                rechte,
+            },
+        })
+    }
+
+    fn baum_loeschen(&mut self, baum: WinBaum) -> Result<Entfernt, Fehler> {
+        let WinBaum {
+            wurzel,
+            kinder,
+            rechte,
+        } = baum;
+        let ende = baum_weg(wurzel, kinder);
+        // every handle of the tree has closed in `baum_weg`; only now do the privileges go back
+        drop(rechte);
+        ende
+    }
+
+    fn loeschen_melden(&mut self, daten: &[u8; 12]) -> Result<(), Fehler> {
+        ereignis_schreiben(einrichten::LOESCHEN_ID, EREIGNIS_INFO, daten).map_err(os)
+    }
+}
+
+/// A tree read and checked whole by [`System::baum_pruefen`]: the root and every entry below it open without sharing
+/// deletion, and the privileges of a backup on. The fields drop in their order: first every handle, then the privileges; a tree
+/// that drops without [`System::baum_loeschen`] deletes nothing.
+pub struct WinBaum {
+    wurzel: File,
+    kinder: Vec<Knoten>,
+    rechte: Sicherungsrechte,
+}
+
+/// Deletes the checked tree: the entries `kinder`, the deepest first, then the root `wurzel`; every handle has closed when the
+/// function returns.
+fn baum_weg(wurzel: File, kinder: Vec<Knoten>) -> Result<Entfernt, Fehler> {
+    if !loeschen(kinder)? {
+        return Ok(Entfernt::NichtLeer);
+    }
+    match markieren(&wurzel) {
+        Ok(()) => {}
+        Err(ERROR_DIR_NOT_EMPTY) => return Ok(Entfernt::NichtLeer),
+        Err(c) => return Err(os(c)),
+    }
+    drop(wurzel);
+    Ok(Entfernt::Ja)
 }
 
 /// Writes the event of the run: source `wb-plattform`, [`einrichten::ereignis_id`] of the exit code (200 plus the code) as the
 /// event ID, type information for 0 and error otherwise,
 /// no text, the 8 bytes of [`einrichten::ereignisdaten`]. The error is the Win32 code.
 fn ereignis(modus: Modus, ende: &Ende) -> Result<(), u32> {
+    let art = if ende.code == 0 {
+        EREIGNIS_INFO
+    } else {
+        EREIGNIS_FEHLER
+    };
+    ereignis_schreiben(
+        einrichten::ereignis_id(ende.code),
+        art,
+        &einrichten::ereignisdaten(modus, ende.zahl),
+    )
+}
+
+/// Writes one event of the source `wb-plattform` with the ID `id`, the type `art`, no text and the bytes `daten` (the event of
+/// the run, and [`einrichten::LOESCHEN_ID`] before a tree goes). The error is the Win32 code.
+fn ereignis_schreiben(id: u32, art: u16, daten: &[u8]) -> Result<(), u32> {
+    let groesse = u32::try_from(daten.len()).map_err(|_| 0u32)?;
     let quelle = breit(std::ffi::OsStr::new("wb-plattform")).map_err(|_| 0u32)?;
     // SAFETY: the local machine (null); `quelle` ends with NUL and lives for the call; the handle is closed below.
     let h = unsafe { RegisterEventSourceW(std::ptr::null(), quelle.as_ptr()) };
     if h.is_null() {
         return Err(letzter());
     }
-    let daten = einrichten::ereignisdaten(modus, ende.zahl);
-    let art = if ende.code == 0 {
-        EREIGNIS_INFO
-    } else {
-        EREIGNIS_FEHLER
-    };
-    // SAFETY: `h` is the open source; no user SID, no text; `daten` holds 8 bytes and lives for the call.
+    // SAFETY: `h` is the open source; no user SID, no text; `daten` holds `groesse` bytes and lives for the call.
     let ok = unsafe {
         ReportEventW(
             h,
             art,
             0,
-            einrichten::ereignis_id(ende.code),
+            id,
             std::ptr::null(),
             0,
-            8,
+            groesse,
             std::ptr::null(),
             daten.as_ptr().cast(),
         )
@@ -1115,33 +1583,220 @@ mod tests {
         let p = basis.join("halter.json");
         let mut s = WinEinrichtung::default();
         assert_eq!(
-            s.datei_entfernen(&p, &|_| true, b"eins"),
+            s.datei_entfernen(&p, &|_| true, Some(b"eins".as_slice())),
             Ok(Entfernt::Fehlt)
         );
         assert_eq!(s.datei_anlegen(&p, &eigene_liste(), b"eins"), Ok(true));
         // another list, another content, a longer and a shorter one: the file stays
         assert_eq!(
-            s.datei_entfernen(&p, &|_| false, b"eins"),
+            s.datei_entfernen(&p, &|_| false, Some(b"eins".as_slice())),
             Ok(Entfernt::Fremd)
         );
         assert_eq!(
-            s.datei_entfernen(&p, &|_| true, b"zwei"),
+            s.datei_entfernen(&p, &|_| true, Some(b"zwei".as_slice())),
             Ok(Entfernt::Fremd)
         );
         assert_eq!(
-            s.datei_entfernen(&p, &|_| true, b"ein"),
+            s.datei_entfernen(&p, &|_| true, Some(b"ein".as_slice())),
             Ok(Entfernt::Fremd)
         );
         assert_eq!(
-            s.datei_entfernen(&p, &|_| true, b"einsx"),
+            s.datei_entfernen(&p, &|_| true, Some(b"einsx".as_slice())),
             Ok(Entfernt::Fremd)
         );
         assert!(p.is_file());
-        assert_eq!(s.datei_entfernen(&p, &|_| true, b"eins"), Ok(Entfernt::Ja));
+        assert_eq!(
+            s.datei_entfernen(&p, &|_| true, Some(b"eins".as_slice())),
+            Ok(Entfernt::Ja)
+        );
+        assert!(!p.exists());
+        // without a content to compare (`--entfernen --alles`): any content of the own list goes
+        assert_eq!(s.datei_anlegen(&p, &eigene_liste(), b"anders"), Ok(true));
+        assert_eq!(s.datei_entfernen(&p, &|_| false, None), Ok(Entfernt::Fremd));
+        assert_eq!(s.datei_entfernen(&p, &|_| true, None), Ok(Entfernt::Ja));
         assert!(!p.exists());
         // a folder of that name is not a file
         std::fs::create_dir(&p).expect("folder");
-        assert_eq!(s.datei_entfernen(&p, &|_| true, b""), Err(Fehler::Art));
+        assert_eq!(
+            s.datei_entfernen(&p, &|_| true, Some(b"".as_slice())),
+            Err(Fehler::Art)
+        );
+        std::fs::remove_dir_all(&basis).expect("remove");
+    }
+
+    /// A junction `link` to `ziel` (`mklink /J`, no right of an administrator needed).
+    fn junction(link: &Path, ziel: &Path) {
+        let rc = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(link)
+            .arg(ziel)
+            .output()
+            .expect("mklink");
+        assert!(rc.status.success(), "mklink");
+    }
+
+    /// The owner that this process gives a new object, read from a probe folder in `basis`: the user for a standard account,
+    /// `BA` for an elevated administrator and for `SYSTEM` (the default owner of their tokens). Why: a folder an elevated
+    /// administrator made in a Windows VM had the list `O:BAD:P(...)`, so a comparison with the own SID failed there. The tests of a
+    /// tree compare the owner of each entry with it, so they hold under each of these accounts; the course compares with the SID of
+    /// the holder.
+    fn besitzer_neuer_objekte(basis: &Path) -> String {
+        let p = basis.join("besitzer-probe");
+        std::fs::create_dir(&p).expect("probe folder");
+        let f = ordner_ohne_umweg(&p, READ_CONTROL).expect("open probe");
+        let sddl = sddl_von_griff(&f).expect("list of the probe");
+        drop(f);
+        std::fs::remove_dir(&p).expect("remove probe");
+        sddl_lesen(&sddl)
+            .and_then(|b| b.besitzer)
+            .expect("owner of the probe")
+    }
+
+    impl WinEinrichtung {
+        /// Both phases in one call, as the course runs them without the event between.
+        fn baum_entfernen(
+            &mut self,
+            pfad: &Path,
+            wurzel: &dyn Fn(&str) -> bool,
+            eintrag: &dyn Fn(&str) -> bool,
+        ) -> Result<Entfernt, Fehler> {
+            match self.baum_pruefen(pfad, wurzel, eintrag)? {
+                Geprueft::Fehlt => Ok(Entfernt::Fehlt),
+                Geprueft::Fremd => Ok(Entfernt::Fremd),
+                Geprueft::Bereit { baum, .. } => self.baum_loeschen(baum),
+            }
+        }
+    }
+
+    /// A tree of the form of the data of the holder: files, a folder of an account with a file, a deeper folder, a read-only file
+    /// (seven entries below the root).
+    fn baum(wurzel: &Path) {
+        std::fs::create_dir(wurzel).expect("root");
+        std::fs::write(wurzel.join("modell.x"), b"x\n").expect("file");
+        let konto = wurzel.join("S-1-5-21-1-2-3-1001");
+        std::fs::create_dir_all(konto.join("tief").join("tiefer")).expect("folders");
+        std::fs::write(konto.join("anmeldung.copilot"), b"y\n").expect("file");
+        std::fs::write(konto.join("tief").join("tiefer").join("z"), b"z").expect("file");
+        let nur_lesen = wurzel.join("nur-lesen");
+        std::fs::write(&nur_lesen, b"r").expect("file");
+        let mut r = std::fs::metadata(&nur_lesen).expect("meta").permissions();
+        r.set_readonly(true);
+        std::fs::set_permissions(&nur_lesen, r).expect("read-only");
+    }
+
+    #[test]
+    fn baum_entfernen_nimmt_alles_unter_einer_eigenen_wurzel() {
+        let basis = ordner("baum");
+        let w = basis.join("geheim");
+        baum(&w);
+        let mut s = WinEinrichtung::default();
+        let sid = besitzer_neuer_objekte(&basis);
+        let eigen = |ist: &str| einrichten::besitzer_ist(ist, &sid);
+        // a root not own, or one entry not own: everything stays
+        assert_eq!(
+            s.baum_entfernen(&w, &|_| false, &eigen),
+            Ok(Entfernt::Fremd)
+        );
+        assert_eq!(
+            s.baum_entfernen(&w, &eigen, &|_| false),
+            Ok(Entfernt::Fremd)
+        );
+        assert!(w.join("nur-lesen").is_file());
+        // the check counts every entry below the root; a checked tree that drops deletes nothing
+        match s.baum_pruefen(&w, &eigen, &eigen) {
+            Ok(Geprueft::Bereit { zahl, baum }) => {
+                assert_eq!(zahl, 7);
+                drop(baum);
+            }
+            _ => panic!("checked tree"),
+        }
+        assert!(
+            w.join("S-1-5-21-1-2-3-1001")
+                .join("tief")
+                .join("tiefer")
+                .join("z")
+                .is_file()
+        );
+        assert_eq!(s.baum_entfernen(&w, &eigen, &eigen), Ok(Entfernt::Ja));
+        assert!(!w.exists());
+        assert_eq!(s.baum_entfernen(&w, &eigen, &eigen), Ok(Entfernt::Fehlt));
+        // a file is no root
+        std::fs::write(&w, b"x").expect("file");
+        assert_eq!(s.baum_entfernen(&w, &eigen, &eigen), Err(Fehler::Art));
+        std::fs::remove_dir_all(&basis).expect("remove");
+    }
+
+    /// A junction inside the tree goes as itself; its target and everything in it stay. A junction as the root ends with
+    /// `Fehler::Umgelenkt` and removes nothing.
+    #[test]
+    fn baum_entfernen_folgt_keiner_junction() {
+        let basis = ordner("baum-junction");
+        let ziel = basis.join("ziel");
+        std::fs::create_dir(&ziel).expect("target");
+        std::fs::write(ziel.join("bleibt"), b"b").expect("file");
+        let w = basis.join("protokoll");
+        baum(&w);
+        junction(&w.join("link"), &ziel);
+        junction(
+            &w.join("S-1-5-21-1-2-3-1001").join("tief").join("link"),
+            &ziel,
+        );
+        let mut s = WinEinrichtung::default();
+        let sid = besitzer_neuer_objekte(&basis);
+        let eigen = |ist: &str| einrichten::besitzer_ist(ist, &sid);
+        assert_eq!(s.baum_entfernen(&w, &eigen, &eigen), Ok(Entfernt::Ja));
+        assert!(!w.exists());
+        assert!(ziel.join("bleibt").is_file());
+        // the root itself a junction: nothing goes, neither the junction nor the target
+        let link = basis.join("geheim");
+        junction(&link, &ziel);
+        assert_eq!(
+            s.baum_entfernen(&link, &eigen, &eigen),
+            Err(Fehler::Umgelenkt)
+        );
+        assert!(ziel.join("bleibt").is_file());
+        // a root below a junction on the way is redirected as well
+        assert_eq!(
+            s.baum_entfernen(&link.join("unter"), &eigen, &eigen),
+            Ok(Entfernt::Fehlt)
+        );
+        std::fs::create_dir(ziel.join("unter")).expect("folder");
+        assert_eq!(
+            s.baum_entfernen(&link.join("unter"), &eigen, &eigen),
+            Err(Fehler::Umgelenkt)
+        );
+        assert!(ziel.join("unter").is_dir());
+        std::fs::remove_dir(&link).expect("remove junction");
+        std::fs::remove_dir_all(&basis).expect("remove");
+    }
+
+    /// Only the open handles count: an entry that is held open elsewhere without sharing deletion stops the delete before anything
+    /// goes (the check opens every entry first).
+    #[test]
+    fn baum_entfernen_nimmt_nichts_wenn_ein_eintrag_nicht_zu_oeffnen_ist() {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        let basis = ordner("baum-offen");
+        let w = basis.join("geheim");
+        baum(&w);
+        let gehalten = OpenOptions::new()
+            .read(true)
+            .share_mode(NUR_LESEN_TEILEN)
+            .open(w.join("modell.x"))
+            .expect("hold");
+        let mut s = WinEinrichtung::default();
+        let sid = besitzer_neuer_objekte(&basis);
+        let eigen = |ist: &str| einrichten::besitzer_ist(ist, &sid);
+        assert!(matches!(
+            s.baum_entfernen(&w, &eigen, &eigen),
+            Err(Fehler::Os(_))
+        ));
+        assert!(
+            w.join("S-1-5-21-1-2-3-1001")
+                .join("anmeldung.copilot")
+                .is_file()
+        );
+        drop(gehalten);
+        assert_eq!(s.baum_entfernen(&w, &eigen, &eigen), Ok(Entfernt::Ja));
         std::fs::remove_dir_all(&basis).expect("remove");
     }
 

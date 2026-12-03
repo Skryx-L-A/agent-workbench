@@ -493,6 +493,14 @@ impl Probe {
         }
     }
 
+    /// The lines of the picture of one raster number; `zeilen` is the picture of the last raster frame, of whatever session.
+    pub fn bild(&self, nr: u8) -> Vec<String> {
+        self.empfang
+            .abbild(nr)
+            .map(|a| a.lines.iter().map(|z| zeile_schreiben(z)).collect())
+            .unwrap_or_default()
+    }
+
     /// Waits until a line of the picture contains `text`.
     pub fn warte_text(&mut self, text: &str) -> bool {
         self.warte(Duration::from_secs(10), |p| {

@@ -1,0 +1,45 @@
+{
+ "name": "vorgabe-werte-gueltig",
+ "code": null,
+ "admins": [
+  "ps_00000000000000000000000000000b01"
+ ],
+ "werte_firma": {
+  "optionen.lokale_ca": true,
+  "aufsicht.einloesefrist_ms": 600000,
+  "aufsicht.freigabefrist_ms": 120000,
+  "effort.grenzen": [
+   {
+    "harness": "copilot",
+    "klasse": "kundendaten",
+    "erlaubt": [
+     "low"
+    ]
+   }
+  ],
+  "harnesses": {
+   "kundendaten": [
+    "claude",
+    "copilot"
+   ]
+  },
+  "modelle": {
+   "intern": [
+    "modell-a"
+   ]
+  },
+  "optionen.copilot_ohne_rueckfrage": false,
+  "leseklassen": [
+   {
+    "ebene": "gruppe",
+    "wer": "g-eins",
+    "klasse": "intern"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "ps_00000000000000000000000000000c01",
+    "klasse": "oeffentlich"
+   }
+  ]
+ }
+}

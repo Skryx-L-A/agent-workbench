@@ -1,8 +1,8 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "werkbank:einstellungen/fassung-1-und-2",
- "title": "Einstellungsdatei, Fassung 1 und 2",
- "description": "Form der Einstellungsdatei. Fassung 1 ohne ziel, modell und netzziele, Fassung 2 mit beiden und dem optionalen Block mcp. Nicht im Schema: Größe, BOM, doppelte JSON-Schlüssel, doppelte Routenschlüssel und Netzziele, Querverweise (klasse in klassen, Routen und Kunden vorhanden, Freigabe nur für Cloud-Routen), IPv4-Grenzen, Portbereich und Hostregel des Ziels, die Prüfreihenfolge und der Fehlercode. Siehe README.md.",
+ "$id": "werkbank:einstellungen/fassung-1-bis-3",
+ "title": "Einstellungsdatei, Fassung 1 bis 3",
+ "description": "Form der Einstellungsdatei. Fassung 1 ohne ziel, modell und netzziele, Fassung 2 mit beiden und den optionalen Blöcken mcp, harness und effort, Fassung 3 wie Fassung 2 und dazu das optionale Feld leseklassen und der Schalter ziel_oeffentlich an einer lokalen Route (Nachtrag 03.12.2026). Nicht im Schema: Größe, BOM, doppelte JSON-Schlüssel, doppelte Routenschlüssel und Netzziele, Querverweise (klasse in klassen, Routen und Kunden vorhanden, Freigabe nur für Cloud-Routen), IPv4-Grenzen, Portbereich und Hostregel des Ziels, die Prüfreihenfolge und der Fehlercode. Siehe README.md.",
  "type": "object",
  "additionalProperties": false,
  "required": [
@@ -16,7 +16,8 @@
   "fassung": {
    "enum": [
     1,
-    2
+    2,
+    3
    ]
   },
   "klassen": {
@@ -89,6 +90,9 @@
   },
   "effort": {
    "$ref": "#/$defs/effort"
+  },
+  "leseklassen": {
+   "$ref": "#/$defs/leseklassen"
   }
  },
  "$defs": {
@@ -741,37 +745,310 @@
      }
     }
    ]
-  }
- },
- "if": {
-  "required": [
-   "fassung"
-  ],
-  "properties": {
-   "fassung": {
-    "const": 2
-   }
-  }
- },
- "then": {
-  "properties": {
-   "routen": {
-    "items": {
-     "$ref": "#/$defs/route2"
+  },
+  "leseklassen": {
+   "description": "Leseklasse je Person oder Gruppe (Fassung 3, Form aus rust/spec/datentor/person/VERTRAG.md, Abschnitt 3). Höchstens 1024 Einträge (die Grenze von 65536 Byte der Datei ließe 4096 nicht zu). Bei ebene nutzer steht in wer das Pseudonym, nie ein Konto. Nicht im Schema: dasselbe Paar ebene/wer zweimal (Stufe 10) und klasse in klassen (Stufe 12).",
+   "type": "array",
+   "maxItems": 1024,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "ebene",
+     "wer",
+     "klasse"
+    ],
+    "properties": {
+     "ebene": {
+      "enum": [
+       "nutzer",
+       "gruppe"
+      ]
+     },
+     "wer": {
+      "$ref": "#/$defs/kennung"
+     },
+     "klasse": {
+      "$ref": "#/$defs/kennung"
+     }
+    },
+    "if": {
+     "required": [
+      "ebene"
+     ],
+     "properties": {
+      "ebene": {
+       "const": "nutzer"
+      }
+     }
+    },
+    "then": {
+     "properties": {
+      "wer": {
+       "pattern": "^ps_[0-9a-f]{32}$"
+      }
+     }
     }
    }
-  }
- },
- "else": {
-  "properties": {
-   "routen": {
-    "items": {
-     "$ref": "#/$defs/route"
+  },
+  "route3": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "schluessel",
+    "art",
+    "klasse",
+    "netzziele"
+   ],
+   "properties": {
+    "schluessel": {
+     "$ref": "#/$defs/kennung"
+    },
+    "art": {
+     "enum": [
+      "cloud",
+      "lokal"
+     ]
+    },
+    "klasse": {
+     "$ref": "#/$defs/kennung"
+    },
+    "ziel": {
+     "$ref": "#/$defs/ziel"
+    },
+    "netzziele": {
+     "type": "array",
+     "maxItems": 64,
+     "uniqueItems": true,
+     "items": {
+      "$ref": "#/$defs/netzziel"
+     }
+    },
+    "modell": {
+     "description": "Modell, das der Weiterreicher allein durchlässt (wie modell in Vertrag 1). An einer lokalen Route optional: fehlt es, kommt das Modell aus dem Start (Stufe 18, Entscheid 30.11.2026).",
+     "type": "string",
+     "pattern": "^[A-Za-z0-9._:/@+-]{1,128}$"
+    },
+    "eingeschraenktes_token": {
+     "description": "Admin-Schalter, Vorgabe aus: true setzt an den Zielen der Route mit Schlüssel das eingeschränkte Token der Admins ein statt des Tokens der Geräte-Anmeldung (Nachtrag Business). Nur an einer Route mit mindestens einem Ziel mit schluessel: true (Stufe 37).",
+     "type": "boolean"
+    },
+    "ziel_oeffentlich": {
+     "description": "Admin-Schalter, Vorgabe aus (Fassung 3, Entscheid des Orchestrators E2 vom 03.12.2026): true erlaubt dem Modellweg, ein Ziel mit Namen auch dann zu verbinden, wenn der Name auf eine öffentliche Adresse auflöst. Nur an einer lokalen Route, deren Ziel einen Namen trägt (Stufe 40).",
+     "type": "boolean"
     }
    },
-   "mcp": false,
-   "harness": false,
-   "effort": false
+   "allOf": [
+    {
+     "if": {
+      "required": [
+       "art"
+      ],
+      "properties": {
+       "art": {
+        "const": "lokal"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "ziel"
+      ],
+      "properties": {
+       "netzziele": {
+        "maxItems": 0
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "art"
+      ],
+      "properties": {
+       "art": {
+        "const": "cloud"
+       }
+      }
+     },
+     "then": {
+      "not": {
+       "required": [
+        "ziel"
+       ]
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "netzziele": {
+        "contains": {
+         "required": [
+          "schluessel"
+         ],
+         "properties": {
+          "schluessel": {
+           "const": true
+          }
+         }
+        }
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "netzziele": {
+        "not": {
+         "contains": {
+          "required": [
+           "zugriff"
+          ],
+          "properties": {
+           "zugriff": {
+            "const": "verbinden"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "eingeschraenktes_token"
+      ],
+      "properties": {
+       "eingeschraenktes_token": {
+        "const": true
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "netzziele"
+      ],
+      "properties": {
+       "netzziele": {
+        "contains": {
+         "required": [
+          "schluessel"
+         ],
+         "properties": {
+          "schluessel": {
+           "const": true
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "ziel_oeffentlich"
+      ],
+      "properties": {
+       "ziel_oeffentlich": {
+        "const": true
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "art",
+       "ziel"
+      ],
+      "properties": {
+       "art": {
+        "const": "lokal"
+       },
+       "ziel": {
+        "not": {
+         "pattern": "^[a-z]+://[0-9.]+:"
+        }
+       }
+      }
+     }
+    }
+   ]
   }
- }
+ },
+ "allOf": [
+  {
+   "if": {
+    "required": [
+     "fassung"
+    ],
+    "properties": {
+     "fassung": {
+      "const": 2
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "routen": {
+      "items": {
+       "$ref": "#/$defs/route2"
+      }
+     },
+     "leseklassen": false
+    }
+   }
+  },
+  {
+   "if": {
+    "required": [
+     "fassung"
+    ],
+    "properties": {
+     "fassung": {
+      "const": 3
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "routen": {
+      "items": {
+       "$ref": "#/$defs/route3"
+      }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "required": [
+     "fassung"
+    ],
+    "properties": {
+     "fassung": {
+      "enum": [
+       2,
+       3
+      ]
+     }
+    }
+   },
+   "else": {
+    "properties": {
+     "routen": {
+      "items": {
+       "$ref": "#/$defs/route"
+      }
+     },
+     "mcp": false,
+     "harness": false,
+     "effort": false,
+     "leseklassen": false
+    }
+   }
+  }
+ ]
 }
