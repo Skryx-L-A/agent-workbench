@@ -591,9 +591,11 @@ Abschnitt 3 (OPEN 32).
 demselben Wortlaut als Text eines Ereignisses der Quelle `wb-halter` ins Protokoll „Application“ (Antwort zum Dienstrahmen, übernommen). Die
 Quelle trägt der Installer ein. Festgelegt (Entscheid des Orchestrators, 02.12.2026; OPEN 34, geschlossen): eine Ereignis-ID 1 für alle
 Zeilen, Typ Fehler (`EVENTLOG_ERROR_TYPE` 1) beim Abbruch des Starts, sonst Warnung (`EVENTLOG_WARNING_TYPE` 2); Text ist die Zeile ohne
-ihr LF. Eine eigene ID hat nur das Ereignis nach einer Panik in einem Faden der Annahme: ID 2 (`ereignis::ID_PANIK`), Typ Fehler,
-Text `halter.panik: Panik in einem Faden der Annahme, Ende mit 70` (Abschnitt „Dienstlauf“, Punkt 7; Entscheid des Orchestrators,
-03.12.2026). Jede Zeile steht zusätzlich auf der Fehlerausgabe. Ein gescheitertes Schreiben ins Protokoll ändert keine Entscheidung des
+ihr LF. Eine eigene ID hat nur das Ereignis nach einer gefangenen Panik: ID 2 (`ereignis::ID_PANIK`), Typ Fehler, Text
+`halter.panik: Panik in einem Faden der Annahme, Ende mit 70` für einen Faden der Annahme und
+`halter.panik: Panik im Faden der eigenen Abfrage, Ende mit 70` für den Faden der eigenen Abfrage (Abschnitt „Dienstlauf“, Punkt 7;
+Entscheid des Orchestrators, 03.12.2026). alt: „Eine eigene ID hat nur das Ereignis nach einer Panik in einem Faden der Annahme: ID 2
+(`ereignis::ID_PANIK`), Typ Fehler, Text `halter.panik: Panik in einem Faden der Annahme, Ende mit 70`“. Jede Zeile steht zusätzlich auf der Fehlerausgabe. Ein gescheitertes Schreiben ins Protokoll ändert keine Entscheidung des
 Halters. Gebaut: die Wahl in `rust/crates/halter/src/ereignis.rs` (`ereignis::abbruch`, `ereignis::zeile`, Tests `abbruch_ist_fehler`,
 `jede_andere_zeile_ist_warnung`), der Weg jeder Zeile des Journals über `Dienst::journal` (Test `jede_journalzeile_geht_ueber_das_journal`)
 und unter Windows das Schreiben mit `dienstrahmen::sys::protokoll_ereignis_von` (`rust/crates/halter/src/main.rs`, Modul `windows`).
@@ -641,8 +643,8 @@ keine Pipe hat. Ablauf:
    eine neue Verbindung; offene Aufrufe bekommen höchstens 8000 ms (`pipe::STOP_FRIST`, `rust/crates/halter/src/pipe.rs:30`). Zwei Zahlen
    gelten nebeneinander: die Frist der offenen Aufrufe, 8000 ms, und die Zeit bis `SERVICE_STOPPED`, gemessen 8300 ms mit einer offenen
    Verbindung ohne Zeile (VM, 03.12.2026, Fall `offen`). Die Differenz ist hergeleitet aus dem Code: Der Faden des Laufs sieht das
-   Stop-Ereignis spätestens nach einem Takt von 100 ms (`pipe::HALT_TAKT`, `pipe.rs:32`, Schleife `pipe.rs:315`), wartet dann
-   höchstens `STOP_FRIST` auf offene Aufrufe (`pipe.rs:318` bis `pipe.rs:321`), kehrt zurück, und der Rahmen meldet `SERVICE_STOPPED`
+   Stop-Ereignis spätestens nach einem Takt von 100 ms (`pipe::HALT_TAKT`, `pipe.rs:32`, Schleife `pipe.rs:398`), wartet dann
+   höchstens `STOP_FRIST` auf offene Aufrufe (`pipe.rs:401` bis `pipe.rs:404`), kehrt zurück, und der Rahmen meldet `SERVICE_STOPPED`
    (`rust/crates/dienstrahmen/src/sys/windows.rs`, `frei_haupt`); dazu kommt der Takt der Messung (alle 50 ms ein Abfragen des
    Zustands). Die offene Verbindung schließt der Halter nicht selbst; sie endet mit dem Ende des Prozesses nach `SERVICE_STOPPED`.
    Gemessen endete sie beim Client nach 9194 ms ab dem Verbinden; der Stop kam frühestens 1000 ms nach dem Verbinden (das Skript wartet
@@ -652,36 +654,74 @@ keine Pipe hat. Ablauf:
    Absturz und startet nach den Rahmenwerten neu (5 s, höchstens dreimal am Tag). `catch_unwind` in `frei_haupt` fängt nur eine Panik
    im Faden des Dienstes, dem Faden, in dem der Rahmen `laufen` ruft (`rust/crates/dienstrahmen/src/sys/windows.rs:663`). Paniken in
    Fäden, die der Lauf selbst startet, fängt der Rahmen nicht: die 64 Fäden der Annahme an der Pipe aus `peerkanal`
-   (`rust/crates/halter/src/pipe.rs:291`) und der Faden der eigenen Abfrage (`rust/crates/halter/src/main.rs:279`). Ihre Griffe
-   verwirft der Halter, niemand wartet auf sie.
-   - In einem Faden der Annahme (Entscheid des Orchestrators, 03.12.2026; OPEN 47): Ein Halter ohne lebenden Faden der Annahme läuft
-     nicht still weiter. Jeder Faden fängt eine Panik in `Dienst::pipe_verbindung` mit `catch_unwind` (`pipe.rs:300`). Danach zählt
-     die Verbindung nicht mehr als offen (`fetch_sub` vor der Auswertung, `pipe.rs:303`). Die Zeile
-     `halter.panik: Panik in einem Faden der Annahme, Ende mit 70` steht auf der Fehlerausgabe. Dann ruft der Faden das Ende genau
-     einmal, mit dem Ereignis (`pipe::Panikende::enden`, `pipe.rs:209`; Aufruf in `pipe.rs:239`): Typ Fehler, ID 2
-     (`ereignis::ID_PANIK`, eine eigene ID neben der ID 1 aller übrigen Zeilen), Text die Zeile ohne LF. Das Ende ist ein Parameter
-     von `pipe::annehmen_pipe`; kein `cfg(test)` und keine Umgebungsvariable ändern es im Auslieferungsbau. Dort ist es
-     `pipe::Prozessende` (`pipe.rs:219`, übergeben in `main.rs:285`): Es schreibt das Ereignis mit der Quelle `wb-halter` ins
-     Protokoll „Application“ und endet mit `std::process::exit(70)` (`dienstrahmen::PANIK`) ohne `SERVICE_STOPPED`; ein gescheitertes
-     Schreiben ändert daran nichts. Der Dienststeuerungs-Manager zählt das als Absturz und startet nach den Rahmenwerten neu, wie bei einer Panik
-     im Lauf selbst. Ein Lock, das der Faden dabei hielt, endet mit dem Prozess. Den Platz der Person gibt `Platz::drop` beim
-     Abwickeln frei (`pipe.rs:156`). Kehrt ein Ende zurück (nur im Test), endet der Faden, und der Stop wartet nicht auf die Frist.
-     Eine Panik in `Annehmer::annehmen` selbst fängt der Faden nicht; dort läuft kein Code des Dienstes. Tests in
-     `rust/crates/halter/tests/panik.rs`: `panik_ruft_das_ende_genau_einmal`, `normale_verbindung_ruft_kein_ende` und
-     `prozessende_endet_mit_70` (Kindprozess mit dem Ende des Auslieferungsbaus, gemessen unter macOS: Exit 70 und die Zeile auf der
-     Fehlerausgabe). In der Windows-VM nicht gemessen. alt: „Dann geschieht, hergeleitet aus dem Code und nicht gemessen: […] In
-     einem Faden der Annahme: Ein Faden nimmt weniger an (`pipe.rs:245` bis `pipe.rs:260`). Nach 64 solchen Paniken nimmt keiner
-     mehr an; der Dienst läuft weiter und bedient niemanden. Der Zähler `offen` bleibt um 1 zu hoch, weil `fetch_sub` hinter
-     `d.pipe_verbindung` steht (`pipe.rs:252` bis `pipe.rs:255`). Beim Stop wartet `annehmen_pipe` darum die volle Frist von 8000 ms
-     (`pipe.rs:266` bis `pipe.rs:269`), bevor der Lauf zurückkehrt und der Rahmen `SERVICE_STOPPED` meldet. Der Platz der Person gibt
-     `Platz::drop` beim Abwickeln frei (`pipe.rs:154`). Ein Lock, das der Faden dabei hielt, bleibt vergiftet (OPEN 47). […] Die
-     Panik erreicht den Lauf nicht (OPEN 47).“
-   - Im Faden der eigenen Abfrage gilt unverändert, hergeleitet aus dem Code und nicht gemessen: Die Panik beendet nur ihren Faden.
-     Das Profil `release` hat kein `panic = "abort"` (`rust/Cargo.toml`, nur das Profil `ansicht` setzt es), der Prozess läuft also
-     weiter. Der Text der Panik geht an die Fehlerausgabe, die ein Dienst ohne Konsole nicht sichtbar macht; es entsteht kein
-     Ereignis und keine Kettenzeile. Der Lauf kehrt nicht zurück, der Dienst bleibt `SERVICE_RUNNING`, der Dienststeuerungs-Manager
-     sieht keinen Absturz und startet nicht neu. Für die Laufzeit des Prozesses beginnt keine Runde der eigenen Abfrage mehr. Diese
-     Panik erreicht den Lauf nicht; offen, nicht Teil des Entscheids vom 03.12.2026.
+   (`rust/crates/halter/src/pipe.rs:367`) und der Faden der eigenen Abfrage (`rust/crates/halter/src/main.rs:285`). Ihre Griffe
+   verwirft der Halter, niemand wartet auf sie. Jeder dieser Fäden fängt eine Panik darum selbst (Entscheid des Orchestrators,
+   03.12.2026; OPEN 47): Ein Halter, dessen Annahme stirbt oder dessen Abfrage tot ist, läuft nicht still weiter. Beide Wege enden
+   gleich: eine Zeile auf der Fehlerausgabe, dann genau ein Aufruf des Endes `pipe::Panikende::enden` (`pipe.rs:209`; Aufruf in
+   `nach_panik`, `pipe.rs:278`) mit dem Ereignis: Typ Fehler, ID 2 (`ereignis::ID_PANIK`, eine eigene ID neben der ID 1 aller übrigen
+   Zeilen), Text die Zeile ohne LF. Das Ende ist ein Parameter; kein `cfg(test)` und keine Umgebungsvariable ändern es im
+   Auslieferungsbau. Dort ist es `pipe::Prozessende` (`pipe.rs:219`, angelegt in `main.rs:280`, übergeben in `main.rs:286` und an
+   `pipe::annehmen_pipe` in `main.rs:291`): Es schreibt das Ereignis mit der Quelle `wb-halter` ins Protokoll „Application“ und endet
+   mit `std::process::exit(70)` (`dienstrahmen::PANIK`) ohne `SERVICE_STOPPED`; ein gescheitertes Schreiben ändert daran nichts. Der
+   Dienststeuerungs-Manager zählt das als Absturz und startet nach den Rahmenwerten neu, wie bei einer Panik im Lauf selbst. Ein Lock,
+   das der Faden dabei hielt, endet mit dem Prozess. Kehrt ein Ende zurück (nur im Test), endet der Faden.
+   - In einem Faden der Annahme: Ein `catch_unwind` umfasst den ganzen Schritt des Fadens (`pipe.rs:371`), also `Annehmer::annehmen`,
+     `SidRollen::aufrufer` und `Dienst::pipe_verbindung`. Eine Panik an jeder dieser Stellen ergibt darum genau einen Aufruf des
+     Endes, nie zwei. Die Verbindung zählt beim Abwickeln nicht mehr als offen (`Offen::drop`, `pipe.rs:304`), der Stop wartet also
+     nicht auf die Frist. Den Platz der Person gibt `Platz::drop` beim Abwickeln frei (`pipe.rs:156`). Die Zeile ist
+     `halter.panik: Panik in einem Faden der Annahme, Ende mit 70` (`ereignis::PANIK_ZEILE`, Aufruf `pipe.rs:391`). alt: „Jeder Faden
+     fängt eine Panik in `Dienst::pipe_verbindung` mit `catch_unwind` (`pipe.rs:300`). Danach zählt die Verbindung nicht mehr als
+     offen (`fetch_sub` vor der Auswertung, `pipe.rs:303`). […] Eine Panik in `Annehmer::annehmen` selbst fängt der Faden nicht; dort
+     läuft kein Code des Dienstes.“ alt: „Dann geschieht, hergeleitet aus dem Code und nicht gemessen: […] In einem Faden der Annahme:
+     Ein Faden nimmt weniger an (`pipe.rs:245` bis `pipe.rs:260`). Nach 64 solchen Paniken nimmt keiner mehr an; der Dienst läuft
+     weiter und bedient niemanden. Der Zähler `offen` bleibt um 1 zu hoch, weil `fetch_sub` hinter `d.pipe_verbindung` steht
+     (`pipe.rs:252` bis `pipe.rs:255`). Beim Stop wartet `annehmen_pipe` darum die volle Frist von 8000 ms (`pipe.rs:266` bis
+     `pipe.rs:269`), bevor der Lauf zurückkehrt und der Rahmen `SERVICE_STOPPED` meldet. Der Platz der Person gibt `Platz::drop` beim
+     Abwickeln frei (`pipe.rs:154`). Ein Lock, das der Faden dabei hielt, bleibt vergiftet (OPEN 47). […] Die Panik erreicht den Lauf
+     nicht (OPEN 47).“
+   - Im Faden der eigenen Abfrage: Der Faden läuft in `pipe::eigenabfrage_faden` (`pipe.rs:289`). Ein `catch_unwind` umfasst die ganze
+     Schleife `dienst::eigenabfrage_schleife`. Nach einer Panik steht die Zeile
+     `halter.panik: Panik im Faden der eigenen Abfrage, Ende mit 70` (`ereignis::PANIK_ZEILE_ABFRAGE`, Aufruf `pipe.rs:299`) auf der
+     Fehlerausgabe; dann folgt das Ende wie oben, mit derselben ID 2. Die Zeile hat eigene Worte, weil dieser Faden kein Faden der
+     Annahme ist und das Protokoll sagen soll, welcher Faden starb; der Name `halter.panik` und die ID bleiben gleich, ein Filter auf
+     ID 2 findet beide Wege. Die Naht der Tests ist die Abfrage selbst (`dienst::Abfrage`, `rust/crates/halter/src/dienst.rs:1426`);
+     der Auslieferungsbau übergibt den Dienst. alt: „Im Faden der eigenen Abfrage gilt unverändert, hergeleitet aus dem Code und nicht
+     gemessen: Die Panik beendet nur ihren Faden. Das Profil `release` hat kein `panic = "abort"` (`rust/Cargo.toml`, nur das Profil
+     `ansicht` setzt es), der Prozess läuft also weiter. Der Text der Panik geht an die Fehlerausgabe, die ein Dienst ohne Konsole
+     nicht sichtbar macht; es entsteht kein Ereignis und keine Kettenzeile. Der Lauf kehrt nicht zurück, der Dienst bleibt
+     `SERVICE_RUNNING`, der Dienststeuerungs-Manager sieht keinen Absturz und startet nicht neu. Für die Laufzeit des Prozesses beginnt
+     keine Runde der eigenen Abfrage mehr. Diese Panik erreicht den Lauf nicht; offen, nicht Teil des Entscheids vom 03.12.2026.“
+   - Unter Linux (Entscheid des Orchestrators, 03.12.2026) läuft derselbe Faden der eigenen Abfrage über denselben Fänger
+     `pipe::eigenabfrage_faden`, gestartet in `start::dienen` (`rust/crates/halter/src/start.rs:470`, Aufruf in `main.rs:127`). Nach
+     einer Panik steht dieselbe Zeile `halter.panik: Panik im Faden der eigenen Abfrage, Ende mit 70` auf der Fehlerausgabe; sie geht
+     wie jede Zeile des Halters ins Journal, ein Ereignisprotokoll gibt es unter Linux nicht. Dann folgt genau ein Aufruf des Endes. Das
+     Ende ist hier `pipe::Haltende` (`pipe.rs:243`): Es merkt sich die Panik und setzt den Halt, statt `exit` zu rufen. Darauf kehrt
+     `dienst::annehmen` nach höchstens einem Takt von 200 ms zurück, `start::socket_entfernen` entfernt den Socket
+     (`start.rs:485`), und der Lauf endet mit dem Code aus `Haltende::code` (`pipe.rs:260`, gelesen in `start.rs:486`): 70
+     (`dienstrahmen::PANIK`) nach einer Panik, sonst 0. Es gibt damit einen Code für „Panik, bitte neu starten“ auf allen Systemen.
+     Die Einheit `wb-halter.service` (`rust/paket/ubuntu-26.04-x64/wb-halter.service`, Zeilen 20 und 21) setzt `Restart=on-failure`
+     und `RestartPreventExitStatus=5 64 74 78`; 70 steht nicht darin, systemd startet den Halter also neu. Die Einheit bleibt
+     unverändert. Kein Testschalter im Auslieferungsbau: Die Naht ist der Parameter `abfrage` von `start::dienen`, `main.rs` übergibt den
+     Dienst. alt: „Unter Linux startet der Halter denselben Faden der eigenen Abfrage (`main.rs:127`), aber ohne Fänger: Dort ruft er
+     `dienst::eigenabfrage_schleife` direkt, und eine Panik beendet nur diesen Faden. Der Entscheid gilt für den Dienst unter Windows.
+     Ein `exit(70)` aus dem Faden ließe unter Linux den Socket liegen, den sonst `start::socket_entfernen` nach der Annahmeschleife
+     entfernt; offen (Abschnitt 14, OPEN 47).“
+   - Die Annahme unter Linux (`dienst::annehmen`, `rust/crates/halter/src/dienst.rs:1390`) fängt die Panik einer Verbindung nicht,
+     hergeleitet aus dem Code und nicht gemessen: Jede Verbindung läuft in einem eigenen Faden (`dienst.rs:1401` bis `dienst.rs:1404`)
+     ohne `catch_unwind`. Eine Panik in `Dienst::verbindung` beendet nur diesen Faden; ihr Text geht über den Standard-Haken auf die
+     Fehlerausgabe und damit ins Journal. Das `fetch_sub` danach läuft nicht, der Zähler `offen` bleibt also um eins zu hoch. Nach
+     `VERBINDUNGEN_MAX` (128) solchen Paniken schließt die Schleife jede neue Verbindung unbeantwortet, der Halter läuft aber weiter
+     und endet nicht mit 70. Ein Lock, das der Faden hielt, bleibt vergiftet. Dafür gibt es keinen Entscheid; gebaut ist nichts
+     (OPEN 47).
+   - Tests in `rust/crates/halter/tests/panik.rs`, auf allen Systemen: `panik_ruft_das_ende_genau_einmal`,
+     `panik_in_annehmen_ruft_das_ende_genau_einmal`, `panik_in_annehmen_laesst_den_anderen_faden`,
+     `panik_in_eigenabfrage_ruft_das_ende_genau_einmal`, `eigenabfrage_ohne_panik_ruft_kein_ende`, `normale_verbindung_ruft_kein_ende`,
+     `haltende_setzt_den_halt_und_liefert_70`, `haltende_ohne_panik_liefert_0`
+     und je Weg ein Kindprozess mit dem Ende des Auslieferungsbaus (`prozessende_endet_mit_70`, `prozessende_annehmen_endet_mit_70`,
+     `prozessende_abfrage_endet_mit_70`; gemessen unter macOS: Exit 70 und die Zeile auf der Fehlerausgabe). In der Windows-VM nicht
+     gemessen. Nur unter Linux: `dienen_nach_panik_entfernt_den_socket_und_endet_mit_70` fährt `start::dienen` in einem Kindprozess
+     mit einer Abfrage, die beim ersten Blick panisch wird, und prüft Exit 70, die Zeile genau einmal und den entfernten Socket; unter
+     Linux nicht gemessen. alt: dieselbe Liste ohne die Tests des Endes `Haltende` und ohne den Test nur unter Linux.
 8. Rechte, Wiederanlauf und Ereignisquelle setzt der Installer (Paketvertrag, Teil B3); die Werte sind die des Rahmens.
 
 Gebaut, unter Linux geprüft (Clippy, Tests, Mutanten im Diff) und im Kreuzbau für `x86_64-pc-windows-gnu` und
@@ -1312,6 +1352,14 @@ das Feld; `werkbank-pruefen` soll ein gesetztes Feld als Befund melden (OPEN 24)
     nachher). Die eigene Abfrage selbst ist mit Konto noch nicht gemessen.
     - **Auslöser.** Ein eigener Faden des Halters sieht sofort nach dem Start nach, danach alle 60 s. Grund: Die Annahmeschleife
       bleibt frei, auch wenn das Ziel bis zur Frist (Abschnitt 3) nicht antwortet. Kein Port, kein Recht, kein Ordner kommt hinzu.
+    - **Panik im Faden (Entscheid des Orchestrators, 03.12.2026).** Unter Windows fängt der Faden eine Panik der Abfrage
+      (`pipe::eigenabfrage_faden`). Dann folgen die Zeile `halter.panik: Panik im Faden der eigenen Abfrage, Ende mit 70`, das Ereignis
+      mit der ID 2 und das Ende des Prozesses mit 70; der Wiederanlauf des Dienstes startet die Abfrage neu (Abschnitt 2.2a,
+      „Dienstlauf“, Punkt 7). Unter Linux fängt derselbe Faden die Panik mit derselben Zeile, die ins Journal geht; ein Ereignis gibt
+      es dort nicht. Das Ende `pipe::Haltende` setzt den Halt, die Annahmeschleife kehrt zurück, der Socket wird entfernt, und der
+      Halter endet mit 70; systemd startet ihn nach `Restart=on-failure` neu (Abschnitt 2.2a, „Dienstlauf“, Punkt 7). alt: „Unter Linux
+      beendet eine Panik nur den Faden, der Halter bedient weiter (OPEN 47).“ alt: kein Satz zur Panik; nach Abschnitt 2.2a,
+      „Dienstlauf“, Punkt 7, beendete sie nur den Faden, ohne Ereignis und ohne Wiederanlauf.
     - **Ziele (Entscheid des Orchestrators, 29.11.2026).** Jedes Ziel aus `halter.json`, dessen `schluessel` `anmeldung.copilot` ist,
       dessen `pfade` eine Regel haben, die `GET /models` deckt (wie Stufe 15), und dessen Name die Namensregel besteht (Punkt „Ort
       und Rechte“). Ein Nachsehen geht die Ziele in der Reihenfolge ihrer Namen nacheinander durch. Jedes Ziel hat seinen eigenen
@@ -2298,13 +2346,30 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     Sie kommt mit dem Dienstrahmen (OPEN 34, OPEN 41); dieser Punkt ist vor der Auslieferung unter Windows zu schließen. Messung: VM-Fall
     der Startform, Schritt 3.“
 47. **Panik in einem Faden der Annahme unter Windows (Plan H-W2, 02.12.2026). Geschlossen am 03.12.2026 bis auf die Messung**
-    (Entscheid des Orchestrators, 03.12.2026): Ein Halter ohne lebenden Faden der Annahme läuft nicht still weiter; der Wiederanlauf
-    des Dienstes greift. Jeder Faden von `pipe::annehmen_pipe` fängt eine Panik in `Dienst::pipe_verbindung`, zählt die Verbindung
-    nicht mehr als offen, schreibt die Zeile `halter.panik` auf die Fehlerausgabe und ruft das Ende `pipe::Panikende` genau einmal
-    mit dem Ereignis der ID 2; im Auslieferungsbau schreibt `pipe::Prozessende` das Ereignis und endet mit `std::process::exit(70)`
-    ohne `SERVICE_STOPPED` (Abschnitt 2.2a, „Dienstlauf“, Punkt 7). Ein vergiftetes Lock endet mit dem Prozess. Messung in der Windows-VM
+    (Entscheid des Orchestrators, 03.12.2026): Ein Halter, dessen Annahme stirbt oder dessen Abfrage tot ist, läuft nicht still
+    weiter; der Wiederanlauf des Dienstes greift. Jeder Faden von `pipe::annehmen_pipe` fängt eine Panik in seinem ganzen Schritt
+    (`Annehmer::annehmen`, `SidRollen::aufrufer`, `Dienst::pipe_verbindung`), zählt die Verbindung nicht mehr als offen, schreibt die
+    Zeile `halter.panik` auf die Fehlerausgabe und ruft das Ende `pipe::Panikende` genau einmal mit dem Ereignis der ID 2. Der Faden
+    der eigenen Abfrage (`pipe::eigenabfrage_faden`) tut dasselbe mit der Zeile
+    `halter.panik: Panik im Faden der eigenen Abfrage, Ende mit 70` und derselben ID 2. Im Auslieferungsbau schreibt
+    `pipe::Prozessende` das Ereignis und endet mit `std::process::exit(70)` ohne `SERVICE_STOPPED` (Abschnitt 2.2a, „Dienstlauf“,
+    Punkt 7). Ein vergiftetes Lock endet mit dem Prozess. Offen bleiben:
+    - Messung in der Windows-VM, je Weg Exit 70, die Zeile und das Ereignis ID 2 (Tests `prozessende_endet_mit_70`,
+      `prozessende_annehmen_endet_mit_70` und `prozessende_abfrage_endet_mit_70` in `rust/crates/halter/tests/panik.rs`).
+    - Unter Linux ist der Faden der eigenen Abfrage gebaut (Entscheid des Orchestrators, 03.12.2026): Er fängt die Panik mit
+      derselben Zeile, das Ende `pipe::Haltende` setzt den Halt, `start::socket_entfernen` läuft, und der Halter endet mit 70
+      (Abschnitt 2.2a, „Dienstlauf“, Punkt 7). Offen bleibt die Messung unter Linux: der Test
+      `dienen_nach_panik_entfernt_den_socket_und_endet_mit_70`, Clippy und die Mutanten des Codes unter
+      `cfg(target_os = "linux")`, der unter macOS nicht gebaut wird. alt: „Unter Linux fängt der Faden der eigenen Abfrage
+      (`main.rs:127`) keine Panik; sie beendet nur ihn, und der Halter bedient weiter. Ein `exit(70)` dort ließe den Socket liegen, den
+      `start::socket_entfernen` sonst nach der Annahmeschleife entfernt. Der Entscheid gilt für den Dienst unter Windows; Linux braucht
+      einen eigenen Entscheid.“
+    - Die Annahme unter Linux (`dienst::annehmen`) fängt die Panik einer Verbindung nicht; der Zähler der offenen Verbindungen bleibt
+      danach zu hoch, und der Halter endet nicht mit 70 (geprüft am Code, nicht gemessen; Abschnitt 2.2a, „Dienstlauf“, Punkt 7). Dafür
+      gibt es keinen Entscheid.
+    alt: „Jeder Faden von `pipe::annehmen_pipe` fängt eine Panik in `Dienst::pipe_verbindung` […] Messung in der Windows-VM
     ausstehend (Test `prozessende_endet_mit_70` in `rust/crates/halter/tests/panik.rs`: Exit 70, die Zeile und das Ereignis ID 2).
-    Der Faden der eigenen Abfrage bleibt wie in Punkt 7 beschrieben. alt: „Die 64 Fäden von `pipe::annehmen_pipe` sind nicht
+    Der Faden der eigenen Abfrage bleibt wie in Punkt 7 beschrieben.“ alt: „Die 64 Fäden von `pipe::annehmen_pipe` sind nicht
     gebunden: Eine Panik beendet nur ihren Faden; danach nehmen weniger Fäden an, und ein dabei vergiftetes Lock bleibt vergiftet,
     bis der Dienst neu startet (hergeleitet aus dem Code; das Profil `release` hat kein `panic = "abort"`). Jede Stelle schließt dann
     ab, statt weiterzumachen: `Dienst::einloesen` gibt `false` (jeder Schein scheitert), `pipe::Grenze::nehmen` gibt `None` (jede

@@ -20,6 +20,12 @@ pub const ID_PANIK: u32 = 2;
 /// The line on stderr after a caught panic in a thread of the pipe, before the process ends with 70 (`dienstrahmen::PANIK`).
 pub const PANIK_ZEILE: &[u8] = b"halter.panik: Panik in einem Faden der Annahme, Ende mit 70\n";
 
+/// The line on stderr after a caught panic in the thread of the own query (section 4, "Eigene Abfrage"), before the process
+/// ends with 70: the same name `halter.panik` and the same event id [`ID_PANIK`] as [`PANIK_ZEILE`], but its own words, because
+/// that thread is no thread of the accept loop and the log shall say which thread died.
+pub const PANIK_ZEILE_ABFRAGE: &[u8] =
+    b"halter.panik: Panik im Faden der eigenen Abfrage, Ende mit 70\n";
+
 /// One event: its type and its text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ereignis {
@@ -54,9 +60,22 @@ pub fn zeile(z: &[u8]) -> Ereignis {
 /// LF; it goes out with [`ID_PANIK`].
 #[must_use]
 pub fn panik() -> Ereignis {
+    panik_von(PANIK_ZEILE)
+}
+
+/// The event of a caught panic in the thread of the own query: type error, the text of [`PANIK_ZEILE_ABFRAGE`] without its LF;
+/// it goes out with [`ID_PANIK`].
+#[must_use]
+pub fn panik_abfrage() -> Ereignis {
+    panik_von(PANIK_ZEILE_ABFRAGE)
+}
+
+/// The event of a caught panic with the line `z`: type error, the line without its LF.
+#[must_use]
+pub fn panik_von(z: &[u8]) -> Ereignis {
     Ereignis {
         typ: Ereignistyp::Fehler,
-        text: zeile(PANIK_ZEILE).text,
+        text: zeile(z).text,
     }
 }
 
@@ -151,6 +170,13 @@ mod tests {
             Ereignis {
                 typ: Ereignistyp::Fehler,
                 text: "halter.panik: Panik in einem Faden der Annahme, Ende mit 70".to_owned()
+            }
+        );
+        assert_eq!(
+            panik_abfrage(),
+            Ereignis {
+                typ: Ereignistyp::Fehler,
+                text: "halter.panik: Panik im Faden der eigenen Abfrage, Ende mit 70".to_owned()
             }
         );
     }

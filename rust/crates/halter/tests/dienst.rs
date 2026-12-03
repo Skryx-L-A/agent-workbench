@@ -3570,7 +3570,7 @@ fn eigenabfrage_schleife_nach_nicht_berechtigt_erst_nach_anmeldung() {
     let halt = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let (d2, halt2) = (Arc::clone(&d), Arc::clone(&halt));
     let faden = std::thread::spawn(move || {
-        halter::dienst::eigenabfrage_schleife(&d2, &halt2, Duration::from_millis(10));
+        halter::dienst::eigenabfrage_schleife(&*d2, &halt2, Duration::from_millis(10));
     });
     let warte = |zahl: u64| {
         let ende = std::time::Instant::now() + HAENGEGRENZE;
@@ -3845,7 +3845,7 @@ fn eigenabfrage_schleife_fragt_sofort_und_endet() {
     let halt = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let (d2, halt2) = (Arc::clone(&d), Arc::clone(&halt));
     let faden = std::thread::spawn(move || {
-        halter::dienst::eigenabfrage_schleife(&d2, &halt2, Duration::from_millis(10));
+        halter::dienst::eigenabfrage_schleife(&*d2, &halt2, Duration::from_millis(10));
     });
     let ende = std::time::Instant::now() + HAENGEGRENZE;
     while d.eigenabfrage_zahl() == 0 {

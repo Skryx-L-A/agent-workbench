@@ -121,15 +121,19 @@ mod linux {
             bereit.kette,
             dienst::jetzt_ms,
         ));
-        // the own query of `GET /models` in a thread of its own (section 4, "Eigene Abfrage"); without the thread the
-        // holder still serves, and the list comes from the next start of the CLI
-        let (d2, halt2) = (Arc::clone(&d), Arc::clone(&halt));
-        let _ = std::thread::Builder::new().spawn(move || {
-            dienst::eigenabfrage_schleife(&d2, &halt2, halter::eigenabfrage::TAKT);
-        });
-        dienst::annehmen(&d, &bereit.hoerer, &halt, dienst::VERBINDUNGEN_MAX);
-        start::socket_entfernen(&bereit.ordner, bereit.socket_id);
-        ExitCode::SUCCESS
+        // the own query of `GET /models` in a thread of its own (section 4, "Eigene Abfrage"), the accept loop, the removal
+        // of the socket; a panic in the query sets the stop, and the code is then 70 (Entscheid des Orchestrators,
+        // 03.12.2026)
+        let code = start::dienen(
+            &d,
+            Arc::clone(&d) as Arc<dyn dienst::Abfrage + Send>,
+            &bereit.hoerer,
+            &bereit.ordner,
+            bereit.socket_id,
+            &halt,
+            halter::eigenabfrage::TAKT,
+        );
+        ExitCode::from(code)
     }
 }
 
@@ -271,18 +275,19 @@ mod windows {
         d.journal = journal;
         let d = Arc::new(d);
         let rollen = Arc::new(SidRollen::neu(konten, rollen));
+        // a caught panic in a thread of the pipe or of the own query ends the process with 70 (section 2.2a, "Dienstrahmen",
+        // point 7)
+        let panikende: Arc<dyn Panikende> = Arc::new(Prozessende);
         // the own query of `GET /models` in a thread of its own, per account (section 4, "Eigene Abfrage"); it starts no new
         // query once the server has ended
         let ende = Arc::new(AtomicBool::new(false));
-        let (d2, ende2) = (Arc::clone(&d), Arc::clone(&ende));
+        let (d2, ende2, panikende2) = (Arc::clone(&d), Arc::clone(&ende), Arc::clone(&panikende));
         let _ = std::thread::Builder::new().spawn(move || {
-            dienst::eigenabfrage_schleife(&d2, &ende2, halter::eigenabfrage::TAKT);
+            pipe::eigenabfrage_faden(&*d2, &ende2, halter::eigenabfrage::TAKT, &*panikende2);
         });
         // `SERVICE_RUNNING` after step 4 and before the server; from then on the handler of the frame takes stop and shutdown
         lauf.laeuft();
         let signal: Arc<dyn Haltesignal> = Arc::new(halt);
-        // a caught panic in a thread of the pipe ends the process with 70 (section 2.2a, "Dienstrahmen", point 7)
-        let panikende: Arc<dyn Panikende> = Arc::new(Prozessende);
         pipe::annehmen_pipe(
             &d,
             &Arc::new(Pipe(server)),

@@ -459,6 +459,33 @@ pub fn socket_entfernen(ordner: &OwnedFd, id: (u64, u64)) {
     }
 }
 
+/// The run after the start (section 3 and section 4, "Eigene Abfrage"): the thread of the own query over `abfrage` (the
+/// service in the program) with [`pipe::Haltende`] as its end, the accept loop of `d` on `hoerer` until `halt` is set, then the
+/// removal of the own socket (`ordner`, `socket_id`). Returns the exit code of the program: 0 after a stop by a signal, 70
+/// (`dienstrahmen::PANIK`) after a panic in the thread of the own query, which sets the stop itself (Entscheid des
+/// Orchestrators, 03.12.2026). Without the thread the holder still serves.
+///
+/// [`pipe::Haltende`]: crate::pipe::Haltende
+#[must_use]
+pub fn dienen(
+    d: &std::sync::Arc<crate::dienst::Dienst>,
+    abfrage: std::sync::Arc<dyn crate::dienst::Abfrage + Send>,
+    hoerer: &UnixListener,
+    ordner: &OwnedFd,
+    socket_id: (u64, u64),
+    halt: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+    takt: std::time::Duration,
+) -> u8 {
+    let ende = std::sync::Arc::new(crate::pipe::Haltende::neu(std::sync::Arc::clone(halt)));
+    let (ende2, halt2) = (std::sync::Arc::clone(&ende), std::sync::Arc::clone(halt));
+    let _ = std::thread::Builder::new().spawn(move || {
+        crate::pipe::eigenabfrage_faden(&*abfrage, &halt2, takt, &*ende2);
+    });
+    crate::dienst::annehmen(d, hoerer, halt, crate::dienst::VERBINDUNGEN_MAX);
+    socket_entfernen(ordner, socket_id);
+    ende.code()
+}
+
 #[cfg(test)]
 mod tests {
     use std::ffi::OsString;

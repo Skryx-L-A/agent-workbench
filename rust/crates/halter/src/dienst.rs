@@ -1421,11 +1421,24 @@ pub fn annehmen(d: &Arc<Dienst>, hoerer: &UnixListener, halt: &AtomicBool, max: 
     }
 }
 
+/// One look of the own query (section 4, "Eigene Abfrage"); the seam of [`eigenabfrage_schleife`]. The delivered build passes
+/// the service; a test passes a query of its own (one that panics, for `pipe::eigenabfrage_faden`).
+pub trait Abfrage: Sync {
+    /// One look: [`Dienst::eigenabfrage`] for the service.
+    fn abfragen(&self);
+}
+
+impl Abfrage for Dienst {
+    fn abfragen(&self) {
+        let _ = self.eigenabfrage();
+    }
+}
+
 /// The loop of the own query (section 4, "Eigene Abfrage"): one look at once, then one after each `takt`, until `halt` is
 /// set. The holder runs it in a thread of its own, so that a slow target never holds the accept loop.
-pub fn eigenabfrage_schleife(d: &Dienst, halt: &AtomicBool, takt: Duration) {
+pub fn eigenabfrage_schleife(d: &dyn Abfrage, halt: &AtomicBool, takt: Duration) {
     while !halt.load(Ordering::Relaxed) {
-        let _ = d.eigenabfrage();
+        d.abfragen();
         std::thread::sleep(takt);
     }
 }

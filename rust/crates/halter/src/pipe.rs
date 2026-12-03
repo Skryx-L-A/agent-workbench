@@ -235,10 +235,85 @@ impl Panikende for Prozessende {
     }
 }
 
-/// After a caught panic: the line [`ereignis::PANIK_ZEILE`] on stderr, then the end with the event.
-fn nach_panik(ende: &dyn Panikende) {
-    crate::dienst::journal_stderr(ereignis::PANIK_ZEILE);
-    ende.enden(&ereignis::panik());
+/// The end under Linux after a caught panic in the thread of the own query (Entscheid des Orchestrators, 03.12.2026): it keeps
+/// the panic and sets the stop instead of ending the process, so that the accept loop returns and the socket is removed; the
+/// run then ends with [`Haltende::code`], 70 (`dienstrahmen::PANIK`) after a panic, the same code as under Windows. Under Linux
+/// there is no event log; the line on stderr goes to the journal.
+#[derive(Debug)]
+pub struct Haltende {
+    halt: Arc<AtomicBool>,
+    panik: AtomicBool,
+}
+
+impl Haltende {
+    /// The end that sets `halt`.
+    #[must_use]
+    pub fn neu(halt: Arc<AtomicBool>) -> Self {
+        Haltende {
+            halt,
+            panik: AtomicBool::new(false),
+        }
+    }
+
+    /// The exit code of the run: 70 (`dienstrahmen::PANIK`) once the end was called, else 0.
+    #[must_use]
+    pub fn code(&self) -> u8 {
+        if self.panik.load(Ordering::SeqCst) {
+            dienstrahmen::PANIK
+        } else {
+            0
+        }
+    }
+}
+
+impl Panikende for Haltende {
+    fn enden(&self, _e: &Ereignis) {
+        // the panic first, so that whoever sees the stop also sees the panic
+        self.panik.store(true, Ordering::SeqCst);
+        self.halt.store(true, Ordering::SeqCst);
+    }
+}
+
+/// After a caught panic: the line `z` on stderr, then the end with its event ([`ereignis::panik_von`]).
+fn nach_panik(z: &[u8], ende: &dyn Panikende) {
+    crate::dienst::journal_stderr(z);
+    ende.enden(&ereignis::panik_von(z));
+}
+
+/// The thread of the own query (section 4, "Eigene Abfrage"): [`dienst::eigenabfrage_schleife`] until `halt` is set. A panic in
+/// it is caught (Entscheid des Orchestrators, 03.12.2026: a holder whose query is dead must not run on silently): the line
+/// [`ereignis::PANIK_ZEILE_ABFRAGE`] goes to stderr, and `ende` is called once with its event; in the delivered build it writes
+/// the event and ends the process with 70. An end that returns (a test) ends the thread.
+///
+/// [`dienst::eigenabfrage_schleife`]: crate::dienst::eigenabfrage_schleife
+pub fn eigenabfrage_faden(
+    d: &dyn crate::dienst::Abfrage,
+    halt: &AtomicBool,
+    takt: Duration,
+    ende: &dyn Panikende,
+) {
+    let gelaufen = catch_unwind(AssertUnwindSafe(|| {
+        crate::dienst::eigenabfrage_schleife(d, halt, takt);
+    }));
+    if gelaufen.is_err() {
+        nach_panik(ereignis::PANIK_ZEILE_ABFRAGE, ende);
+    }
+}
+
+/// One open connection of [`annehmen_pipe`]: counts while it lives, also when a panic unwinds through it.
+struct Offen<'a>(&'a AtomicUsize);
+
+impl<'a> Offen<'a> {
+    fn neu(n: &'a AtomicUsize) -> Self {
+        n.fetch_add(1, Ordering::SeqCst);
+        Offen(n)
+    }
+}
+
+impl Drop for Offen<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 impl Dienst {
@@ -265,7 +340,8 @@ impl Dienst {
 /// closed unanswered), the open calls get up to [`STOP_FRIST`], and the function returns. A thread still waiting for a client
 /// ends with the process.
 ///
-/// A panic while a thread serves its connection is caught there: the connection no longer counts as open, the line
+/// A panic while a thread waits for, measures or serves a connection (in [`Annehmer::annehmen`], [`SidRollen::aufrufer`] or
+/// [`Dienst::pipe_verbindung`]) is caught there: the connection no longer counts as open, the line
 /// [`ereignis::PANIK_ZEILE`] goes to stderr, and `ende` is called once with the event; in the delivered build it writes the event
 /// and ends the process with 70. An end that returns (a test) ends that thread.
 pub fn annehmen_pipe<A: Annehmer>(
@@ -290,24 +366,31 @@ pub fn annehmen_pipe<A: Annehmer>(
         );
         let _ = std::thread::Builder::new().spawn(move || {
             while !halt.gesetzt() {
-                match a.annehmen() {
+                // one catch around the whole step: a panic in `annehmen`, in `aufrufer` or in `pipe_verbindung` gives one
+                // call of the end; `Offen` gives the place back while the panic unwinds
+                let schritt = catch_unwind(AssertUnwindSafe(|| match a.annehmen() {
                     Ok(Some(an)) => {
                         if halt.gesetzt() {
-                            return; // closed unanswered
+                            return false; // closed unanswered
                         }
-                        offen.fetch_add(1, Ordering::SeqCst);
+                        let _offen = Offen::neu(&offen);
                         let aufrufer = rollen.aufrufer(&an.gemessen);
-                        let gelaufen = catch_unwind(AssertUnwindSafe(|| {
-                            d.pipe_verbindung(an.strom, &aufrufer, &grenze);
-                        }));
-                        offen.fetch_sub(1, Ordering::SeqCst);
-                        if gelaufen.is_err() {
-                            nach_panik(&*ende);
-                            return;
-                        }
+                        d.pipe_verbindung(an.strom, &aufrufer, &grenze);
+                        true
                     }
-                    Ok(None) => {}
-                    Err(Wartefehler) => std::thread::sleep(RUHE),
+                    Ok(None) => true,
+                    Err(Wartefehler) => {
+                        std::thread::sleep(RUHE);
+                        true
+                    }
+                }));
+                match schritt {
+                    Ok(true) => {}
+                    Ok(false) => return,
+                    Err(_) => {
+                        nach_panik(ereignis::PANIK_ZEILE, &*ende);
+                        return;
+                    }
                 }
             }
         });
