@@ -162,9 +162,13 @@ Sonst Exit 66, `lauf.datei_modus`. Schritte 6 bis 8 sind unter Windows:
 
 Windows kennt kein exec. Der Starter bleibt darum als Elternprozess bestehen, bis der Agent endet, und gibt dessen
 Exitcode zurück. Die Prüfreihenfolge der Schritte ist fest. Jeder Fehler in 6a bis 8b ergibt die eine stderr-Zeile
-`lauf.einschluss_fehlt: Einschluss nicht verfuegbar` nach Vertrag 1. Den genauen Code (`einschluss.*`, `dienst.*`)
-schreibt der Plattformdienst in sein Ereignisprotokoll, nicht in die PTY. Grund: Die Zeile in der PTY bleibt so fest wie
-in Vertrag 1, und ein Pfad oder eine SID erreicht nie das Terminal.
+`lauf.einschluss_fehlt: Einschluss nicht verfuegbar` nach Vertrag 1. Den genauen Code `dienst.*` einer Abweisung an der
+Steuer-Pipe (Schritte 6d und 8b) schreibt der Plattformdienst in das Anwendungsprotokoll, nicht in die PTY (Nachtrag 03.12.2026
+„Ereignisprotokoll des Plattformdienstes“). Codes `einschluss.*` und Fehler der Schritte 6a bis 6c, 7a, 7b und 8a sieht der
+Dienst nicht; sie stehen nicht im Ereignisprotokoll. Ein eigener Weg des Starters ist offen (OPEN 28). Grund: Die Zeile in der
+PTY bleibt so fest wie in Vertrag 1, und ein Pfad oder eine SID erreicht nie das Terminal. alt: „Den genauen Code
+(`einschluss.*`, `dienst.*`) schreibt der Plattformdienst in sein Ereignisprotokoll, nicht in die PTY.“ (Entscheid des
+Orchestrators, 03.12.2026)
 
 **Freigaben (gemessen, Frage 6).** Nur für die AppContainer-SID, nie für ALL APPLICATION PACKAGES: Arbeitsordner Modify
 mit Vererbung `(OI)(CI)`; Programmordner RX mit Vererbung;
@@ -816,9 +820,21 @@ Messung der Windows-VM (Schritte G3 und G4, 30.11. und 01.12.2026); das MSI soll
   demand`). Das Konto ist das virtuelle Dienstkonto `NT SERVICE\wb-plattform` ohne
   Kennwort; die Dienst-SID ist `S-1-5-80-…` aus dem Namen (`sc.exe showsid wb-plattform`). Danach `sc.exe sidtype wb-plattform
   unrestricted`. Der Programmordner gibt dem Dienstkonto `RX` (`(OI)(CI)`).
-- **Rechte des Dienstes (RequiredPrivileges).** Gesetzt mit `dienstrahmen::sys::rechte_setzen` (Nachtrag 02.12.2026
-  „Dienstrahmen“, Punkt 5); ohne `SeImpersonatePrivilege` scheitert `ImpersonateNamedPipeClient` (R-P5 des Plans). Das Paket muss
-  die Liste genauso setzen; ein Paket ohne sie ist nicht gemessen. alt: „In der VM gesetzt mit `sc.exe privs wb-plattform
+- **Rechte des Dienstes (RequiredPrivileges).** Für `wb-plattform` genau `SeChangeNotifyPrivilege`, ohne
+  `SeImpersonatePrivilege` (Zuordnung des Orchestrators, 03.12.2026). Gesetzt von `wb-plattform --einrichten` (Nachtrag
+  „Einrichtung durch den Installer“, Punkt 6) mit der Liste `einrichten::RECHTE_PLATTFORM`. Für `wb-halter` gilt dasselbe mit
+  `einrichten::RECHTE_HALTER` (Entscheid des Orchestrators, 03.12.2026; gemessen am 03.12.2026 in der Windows-VM: der Halter als
+  Dienst mit nur `SeChangeNotifyPrivilege` beantwortete 100 von 100 Verbindungen mit Peer-Messung, Halter-Vertrag Abschnitt 2.2a,
+  „Dienstlauf“, und OPEN 48). Die Liste des Rahmens (`dienstrahmen::konfig::RECHTE`) bleibt unverändert und gilt nur für einen
+  Dienst des Rahmens, den `--einrichten` nicht einrichtet. alt: „Die Liste des Rahmens (`dienstrahmen::konfig::RECHTE`) gilt für
+  jeden anderen Dienst des Rahmens unverändert.“ Ursache für `wb-plattform`, gemessen am 02.12.2026 in der Windows-VM: `ImpersonateNamedPipeClient` vor dem ersten Lesen endet mit 1368 (`ERROR_CANNOT_IMPERSONATE`), mit und ohne
+  `SeImpersonatePrivilege`. 1368 heißt „erst nach dem Lesen“, nicht „Recht fehlt“. Nach dem Lesen gelingt die Impersonation
+  auch ohne das Recht (Stufe Identifikation; Abschnitt „Messung des Aufrufers ohne `SeImpersonatePrivilege`“). Der Dienst mit nur
+  `SeChangeNotifyPrivilege` (`sc.exe qprivs`, im Token des Dienstprozesses kein `SeImpersonatePrivilege`) beantwortete 100 von
+  100 `lauf_start` mit ok. Das Paket setzt die Liste über `--einrichten`; ein Paket ohne sie ist nicht gemessen.
+  alt: „Gesetzt mit `dienstrahmen::sys::rechte_setzen` (Nachtrag 02.12.2026 „Dienstrahmen“, Punkt 5); ohne
+  `SeImpersonatePrivilege` scheitert `ImpersonateNamedPipeClient` (R-P5 des Plans). Das Paket muss die Liste genauso setzen;
+  ein Paket ohne sie ist nicht gemessen.“ Davor: „In der VM gesetzt mit `sc.exe privs wb-plattform
   SeImpersonatePrivilege/SeChangeNotifyPrivilege`“.
 - **Start.** `start= auto`: Der Dienststeuerungs-Manager startet ihn beim Systemstart, die MSI bei der Installation;
   von Hand mit `sc.exe start wb-plattform`. alt: „`start= demand`, gestartet mit `sc.exe start wb-plattform`“ (Entscheid des
@@ -838,7 +854,8 @@ Messung der Windows-VM (Schritte G3 und G4, 30.11. und 01.12.2026); das MSI soll
   VM nicht gesetzt und nicht gemessen; ob das MSI sie setzt, entscheidet das Paket.“
 - **Vergifteter Lock** (Entscheid des Orchestrators, 02.12.2026). Gerät ein Faden unter dem Lock des Kerns in eine Panik, ist der
   Lock vergiftet. Der Dienst beendet sich dann selbst: Er schreibt die eine Zeile `kern vergiftet exit=70` ins
-  Anwendungsprotokoll (Quelle `wb-plattform`) und auf stderr und endet mit Exitcode 70, ohne `SERVICE_STOPPED` zu melden; scheitert
+  Anwendungsprotokoll (Quelle `wb-plattform`, Ereignis-ID 70, Typ Fehler; alt: ID 12, Typ Warnung, wie Stufe 12; Nachtrag
+  03.12.2026 „Ereignisprotokoll des Plattformdienstes“) und auf stderr und endet mit Exitcode 70, ohne `SERVICE_STOPPED` zu melden; scheitert
   die Zeile, endet er trotzdem. Auslöser ist der Haken `nach_panik` des Rahmens (Dienstrahmen, Punkt 3) gleich nach der gefangenen
   Panik, und unabhängig davon jeder spätere Leser des vergifteten Locks. Bis zum Ende des Prozesses antwortet jeder Leser
   `dienst.intern`, nie mit einer Zulassung. Mit dem Prozess schließen alle Sicherheits-Jobs, und `KILL_ON_JOB_CLOSE` beendet jeden
@@ -2044,9 +2061,11 @@ Herkunft: Antwort von the maintainers zum Halter unter Windows, 01.12.2026, Punk
 Windows“, Schritt H-W2). Bis hierher hatte nur der Plattformdienst einen Rahmen für Windows-Dienste, in
 `rust/crates/plattform/src/sys/windows.rs`. Der Rahmen steht jetzt im Crate `rust/crates/dienstrahmen`, damit `wb-halter` und
 `wb-modellweg` denselben nutzen. Der Abschnitt steht in diesem Vertrag und nicht in einem eigenen Vertragsordner für den Rahmen:
-Der Rahmen gilt nur unter Windows, sein einziger Nutzer ist heute der Plattformdienst dieses Vertrags, und er hat keine Fälle als
-Dateien, die ein eigener Ordner mit `pruefen.py` trüge. Ein Verweis aus dem Halter-Vertrag hierher fehlt noch; den setzt, wer den
-Halter-Vertrag führt.
+Der Rahmen gilt nur unter Windows, seine Nutzer sind der Plattformdienst dieses Vertrags (Einstieg `starten`) und `wb-halter` (Einstieg
+`starten_frei`, Punkt 11), und er hat keine Fälle als Dateien, die ein eigener Ordner mit `pruefen.py` trüge. Der Halter-Vertrag
+(`rust/spec/halter/README.md`, Abschnitt 2.2a, „Dienstlauf“) verweist hierher; die Teile des Halters stehen dort. alt: „sein einziger
+Nutzer ist heute der Plattformdienst dieses Vertrags […]. Ein Verweis aus dem Halter-Vertrag hierher fehlt noch; den setzt, wer den
+Halter-Vertrag führt.“
 
 1. **Was ein Dienst liefert** (`dienstrahmen::sys::Dienst`): den Namen beim Dienststeuerungs-Manager, den Namen seiner Pipe, die
    SDDL der Pipe aus der SID des eigenen Kontos, eine Startprüfung vor der Pipe (beim Plattformdienst die Ladeprüfung der
@@ -2091,8 +2110,15 @@ Halter-Vertrag führt.
    `RevertToSelf`; scheitert das Zurücksetzen, endet der Prozess sofort). Scheitert das Warten auf einen Client selbst, endet der
    Dienst mit dem Fehler des Systems (Fund H-6).
 5. **Rechte des Dienstes** (`dienstrahmen::sys::rechte_setzen`). `ChangeServiceConfig2W` mit
-   `SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO`: genau `SeImpersonatePrivilege` und `SeChangeNotifyPrivilege`. Ohne
-   `SeImpersonatePrivilege` scheitert die Messung des Aufrufers.
+   `SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO`: genau `SeImpersonatePrivilege` und `SeChangeNotifyPrivilege`
+   (`dienstrahmen::konfig::RECHTE`, unverändert). `wb-plattform --einrichten` nutzt diese Funktion nicht mehr und setzt seine
+   eigene Liste je Dienst. Die Messung des Aufrufers braucht
+   `SeImpersonatePrivilege` nicht: `ImpersonateNamedPipeClient` endet vor dem ersten Lesen mit 1368 mit und ohne das Recht; 1368
+   heißt „erst nach dem Lesen“, nicht „Recht fehlt“. Nach dem Lesen gelingt sie auch ohne das Recht auf der Stufe Identifikation
+   (gemessen für `wb-plattform` am 02.12.2026 und für `wb-halter` am 03.12.2026 in der Windows-VM; Nachtrag „Startform des
+   Plattformdienstes“, Rechte des Dienstes). `wb-plattform --einrichten` setzt darum für beide Dienste nur
+   `SeChangeNotifyPrivilege` (Nachtrag „Einrichtung durch den Installer“, Punkt 6). alt: „Ohne `SeImpersonatePrivilege`
+   scheitert die Messung des Aufrufers.“
 6. **Wiederanlauf** (`dienstrahmen::sys::wiederanlauf_setzen`). `ChangeServiceConfig2W` mit `SERVICE_CONFIG_FAILURE_ACTIONS`:
    Rücksetzzeit 86400 s, drei Aktionen `SC_ACTION_RESTART` mit 5000 ms und danach eine Aktion `SC_ACTION_NONE`; Meldung und Befehl
    bleiben unverändert. Der Dienststeuerungs-Manager wiederholt für jeden weiteren Absturz die letzte Aktion; ohne die vierte
@@ -2102,9 +2128,12 @@ Halter-Vertrag führt.
    `dienstrahmen::sys::wiederanlauf_lesen` liest Rücksetzzeit, Aktionen und Schalter mit `QueryServiceConfig2W` zurück.
    `sc.exe qfailure` zeigt eine Aktion `SC_ACTION_NONE` nicht; nur dieser Leser belegt die vierte Aktion.
 7. **Wer die Konfiguration setzt.** Der Dienst setzt nichts. Der Installer (MSI, Paket Teil B) setzt für jeden Dienst des Rahmens
-   die Rechte nach Punkt 5 und den Wiederanlauf nach Punkt 6, mit diesen zwei Funktionen oder mit denselben Werten; die VM-Tests
-   rufen die Funktionen selbst. Die MSI setzt beides über die Custom Action `wb-plattform.exe --einrichten` mit diesen zwei
-   Funktionen, nicht über `ServiceConfig` von WiX; jede Zeile in `MsiServiceConfig` oder `MsiServiceConfigFailureActions` ist im
+   die Rechte und den Wiederanlauf nach Punkt 6; die VM-Tests rufen die Funktionen selbst. Die Rechte setzt der Installer für
+   `wb-plattform` und `wb-halter` nicht nach Punkt 5, sondern als Liste je Dienst: nur `SeChangeNotifyPrivilege` (Nachtrag
+   „Einrichtung durch den Installer“, Punkt 6; Entscheid des Orchestrators, 03.12.2026). Die MSI setzt beides über die Custom
+   Action `wb-plattform.exe --einrichten` (alt: „die Rechte nach Punkt 5 und den Wiederanlauf nach Punkt 6, mit diesen zwei
+   Funktionen oder mit denselben Werten; die VM-Tests rufen die Funktionen selbst. Die MSI setzt beides über die Custom Action
+   `wb-plattform.exe --einrichten` mit diesen zwei Funktionen“), nicht über `ServiceConfig` von WiX; jede Zeile in `MsiServiceConfig` oder `MsiServiceConfigFailureActions` ist im
    Tabellentor rot (Entscheid des Orchestrators, 02.12.2026, Punkt 1; Paket-Vertrag, Nachtrag „Dienste, Custom Action und
    Ereignisquellen (Teil B3)“). Der Dienst liest seine Werte beim Start weiter selbst zurück. Die Quelle der MSI hat `ServiceInstall`
    für `wb-halter` und `wb-plattform`, beide mit Start `auto`. Den Unterbefehl `--einrichten` gibt es noch nicht; bis er gebaut ist,
@@ -2113,7 +2142,8 @@ Halter-Vertrag führt.
    `ChangeServiceConfig2` findet im Paket nichts.“
 8. **Reine Teile** (auf jedem System gebaut und getestet): `zustand` (Statuswerte, Antwort des Handlers, Wahl des Exitcodes von
    Dienst und Programm), `pipe` (Öffnungsart, Typ, Fristen, Millisekunden einer Frist), `konfig` (die Aktionen und die Liste der
-   Rechte), `verbindung` (die Form einer Verbindung, die `plattform::steuerpipe` weiterreicht). Der Windows-Teil steht allein in
+   Rechte), `verbindung` (die Form einer Verbindung, die `plattform::steuerpipe` weiterreicht), `ereignis` (der Typ eines Ereignisses,
+   Punkt 11; Test `werte_des_sdk`). Der Windows-Teil steht allein in
    `rust/crates/dienstrahmen/src/sys/windows.rs`; nur dort steht `unsafe`, jede Stelle mit `// SAFETY:`.
 9. **Prüfung.** Einheitstests der reinen Teile; das Crate steht in `MUTANTS_PFLICHT` (`rust/gates.sh`), die Windows-Datei ist wie
    jede `src/sys/windows.rs` vom Mutantentor ausgenommen. Unter Windows: die Einheitstests in `src/sys/windows.rs` (Frist und
@@ -2147,6 +2177,311 @@ Halter-Vertrag führt.
     der Pipe. alt: Rahmen, Pipe-Server und Verbindung standen in `rust/crates/plattform/src/sys/windows.rs`, die Öffnungsart, der
     Typ der Pipe, `Aufrufer`, `Lesen` und `Verbindung` in `rust/crates/plattform/src/steuerpipe.rs`; `steuerpipe` reicht sie jetzt
     aus `dienstrahmen` weiter.
+11. **Dienst ohne Pipe des Rahmens und Ereignisse jeder Quelle** (Entscheid des Orchestrators, 02.12.2026, mit den Bedingungen des
+    Eigentümers des Rahmens; Nutzer `wb-halter`, Halter-Vertrag 2.2a, „Dienstlauf“). Nur hinzugefügt: `starten`, `dienen`, der Trait
+    `Dienst` und das Verhalten von `protokoll_ereignis` bleiben unverändert.
+    - **Einstieg** `dienstrahmen::sys::starten_frei` mit einem `FreierDienst` (`NAME`, `laufen(&Lauf)`). Gleich wie bei `starten` und
+      nicht kopiert: der einmalige Start je Prozess, der Dispatcher mit seiner Zeile und Exit 69, der Handler, das Stop-Ereignis, die
+      Zustände, Wartehinweise (3000 ms, `STOP_PENDING` 8000 ms) und die Wahl der Exitcodes. Die gemeinsamen Teile stehen in
+      `ausfuehren`, `anmelden`, `gespeichert`, `rot` und `beenden` (alle in `src/sys/windows.rs`); `starten` und `dienst_haupt` rufen sie
+      in derselben Reihenfolge wie vorher.
+    - **Ablauf:** Handler eintragen; `SERVICE_START_PENDING`; Stop-Ereignis (scheitert es, `SERVICE_STOPPED` mit seinem Win32-Code);
+      `laufen`. Der Dienst meldet `SERVICE_RUNNING` selbst (`Lauf::laeuft`), erst ab dann nimmt der Handler Stop und Shutdown an. Er
+      wartet am Stop über `Lauf::halt` (`Halt`, eine Kopie des Stop-Ereignisses, die jeder Faden halten darf; `Halt::gestoppt(ms)`).
+      Kehrt `laufen` mit `Ok` zurück, meldet der Rahmen `SERVICE_STOPPED` 0/0 und das Programm endet mit 0; mit einem `Startfehler`
+      wie eine rote Startprüfung (Punkt 2: Zeile auf stderr, 1066 mit dem Code, Exit gleich dem Code), vor oder nach `SERVICE_RUNNING`.
+      `SERVICE_STOPPED` kommt nie vor dem Ende von `laufen`; die Arbeit des Dienstes, auch eine Frist nach dem Stop, liegt in `laufen`.
+    - **`Lauf::laeuft`** meldet `SERVICE_RUNNING` ohne Sperre: Es prüft weder, ob es schon gerufen wurde, noch, ob der Handler den Stop
+      schon gemeldet hat (`rust/crates/dienstrahmen/src/sys/windows.rs:456`). Der Dienst ruft es genau einmal und nie nach dem
+      Stopsignal; das ist Pflicht des Dienstes, nicht des Rahmens. Der Halter hält sie: `rust/crates/halter/src/main.rs:249` (Startform)
+      und `:282` (Pipe) rufen es je einmal, auf getrennten Wegen, jeweils vor dem Warten am Stop. Ein späterer Bau kann das im Rahmen
+      erzwingen (OPEN 27).
+    - **Kein Prüfschritt:** `FreierDienst` hat keinen Schritt `pruefen` wie `Dienst`. Seine Prüfungen laufen in `laufen`, also nach dem
+      Anlegen des Stop-Ereignisses. Bis `Lauf::laeuft` gilt der Wartehinweis `START_WARTEN_MS` (3000 ms) des einen
+      `SERVICE_START_PENDING` (vgl. OPEN 22).
+    - **Panik:** Der Rahmen fängt eine Panik von `laufen` (`catch_unwind`), schreibt `<name>: Panik im Dienst; Ende mit 70 ohne
+      SERVICE_STOPPED` auf stderr und beendet den Prozess mit 70 (`dienstrahmen::PANIK`), ohne `SERVICE_STOPPED`; der
+      Dienststeuerungs-Manager zählt das als Absturz und startet nach Punkt 6 neu (hergeleitet, Muster des vergifteten Locks im
+      Plattformdienst). Fäden, die der Dienst selbst startet, fängt der Rahmen nicht. Ein `FreierDienst` hat keinen Haken nach einer
+      Panik.
+    - **Ereignisse:** `protokoll_ereignis_von(quelle, typ, id, text)` mit `Ereignistyp::Fehler` (1) oder `Warnung` (2) ist der eine Weg
+      zu `ReportEventW`; der Fehler von `ReportEventW` wird vor `DeregisterEventSource` gelesen. `protokoll_ereignis(text)` ruft ihn mit
+      `wb-plattform`, Warnung und ID 12, wie vorher. Für jede Quelle gilt: Text nur mit Codes, Zahlen und festen Wörtern.
+    - **Rechte und Wiederanlauf:** Wiederanlauf wie Punkt 6; die Rechte nur `SeChangeNotifyPrivilege` (Punkt 7 und Nachtrag
+      „Einrichtung durch den Installer“, Punkt 6); der Installer setzt beides auch für `wb-halter`. alt: „Rechte und Wiederanlauf wie
+      Punkte 5 und 6; der Installer setzt sie auch für `wb-halter`.“
+    - Gebaut, unter Linux geprüft (Clippy, Tests, Mutanten im Diff: 2 gefangen, 0 überlebt) und im Kreuzbau für
+      `x86_64-pc-windows-gnu` und `x86_64-pc-windows-msvc` geprüft (Clippy); gegengelesen vom Eigentümer des Rahmens; nicht in der VM
+      gemessen. alt: „Gebaut, am Mac und im Kreuzbau für `x86_64-pc-windows-gnu` und `x86_64-pc-windows-msvc` geprüft (Clippy); nicht in
+      der VM gemessen.“ (Die Prüfung lief unter Linux, nicht am Mac.) Die Messung am echten Dienst führt der Skriptsatz des Halters
+      (Halter-Vertrag 2.2a, „Dienstlauf“).
+
+## Nachtrag 02.12.2026: Einrichtung durch den Installer (`wb-plattform --einrichten`, `--entfernen`)
+
+Herkunft: Entscheid des Orchestrators, 02.12.2026 (Zuweisung an den Plattformdienst; Rahmenwerte, `--erst`, `halter.json`,
+Codes), mit zwei Nachträgen desselben Tages: ein eigener Code statt 78, die Ladeprüfung und eigene Dateien; die Startform von
+`halter.json` und die Liste von `admin\`. Die MSI ruft das Programm als Custom Action (Paket-Vertrag, Teil B3: deferred, als
+`SYSTEM`, nach `InstallServices`, vor `StartServices`). Gebaut ist der reine Teil in `rust/crates/plattform/src/einrichten.rs`, der
+Windows-Teil in `rust/crates/plattform/src/sys/einrichten_windows.rs`; `rust/crates/plattform/src/sys/windows.rs` bleibt unverändert.
+alt: Jedes Argument war ein Aufruffehler (64) mit der Zeile `wb-plattform: kein Argument erlaubt; der Dienststeuerungs-Manager
+startet das Programm ohne Argumente`.
+
+1. **Aufruf.** Erlaubt sind genau diese Formen in dieser Reihenfolge: kein Argument (der Dienst wie bisher), `--einrichten`,
+   `--einrichten --erst`, `--entfernen`, `--entfernen --rollback`. Jede andere Form, auch eine Wiederholung, eine andere Reihenfolge
+   und ein Argument ohne UTF-8, endet mit 64 und der Zeile `wb-plattform: unbekannter Aufruf; erlaubt sind kein Argument (Dienst),
+   --einrichten [--erst] und --entfernen [--rollback]`. Außerhalb von Windows enden die vier Formen der Einrichtung mit 69 und der
+   Zeile `wb-plattform: die Einrichtung läuft nur unter Windows (als SYSTEM, aus dem Installer)`.
+2. **Exitcodes von `wb-plattform`, über alle Modi je eine Bedeutung.**
+
+   | Code | Bedeutung |
+   |---|---|
+   | 0 | Erfolg |
+   | 1 | Der Dienst endete mit einem Fehler des Rahmens (Nachtrag „Dienstrahmen“, Punkt 2) |
+   | 5 | Die Suche nach Bibliotheken ließ sich nicht auf System32 beschränken (`dllsuche`, erster Schritt der Einrichtung) |
+   | 64 | Unbekannter Aufruf |
+   | 69 | Nicht unter Windows, oder der Dienst ohne den Dienststeuerungs-Manager |
+   | 70 | Ein Systemaufruf scheitert (der Win32-Code steht in Zeile und Ereignis), oder ein zurückgelesener Wert weicht ab |
+   | 71 | Ein Dienst des Rahmens fehlt, oder ein Ort fehlt, ist umgelenkt, liegt auf einem anderen Volume, hat einen anderen Besitzer oder eine andere Liste als dieser Abschnitt; meldet das System dabei einen Win32-Code (2, 3, 1060, 1332), steht er in Zeile und Ereignis |
+   | 73 | Bei `--erst` besteht die Ebene oder einer ihrer Ordner schon (auch als Link oder Junction) |
+   | 77 | Der Prozess läuft nicht als `SYSTEM` (`S-1-5-18`) |
+   | 78 | Die Ladeprüfung der C-Laufzeit ist rot (dieselbe Prüfung wie beim Start des Dienstes) |
+
+   alt (Vorschlag des Paketzugs): 78 für „Dienst fehlt oder Ort umgelenkt“. 78 ist die Ladeprüfung; dafür gilt jetzt 71.
+3. **Ablauf von `--einrichten`**, in dieser Reihenfolge, fail closed: Der erste Fehler beendet den Lauf mit seinem Code, nichts wird
+   still repariert.
+   1. `dllsuche::haerten("wb-plattform")` (5).
+   2. Der Nutzer des Prozess-Tokens ist `SYSTEM` (77).
+   3. Ladeprüfung der C-Laufzeit wie im Nachtrag „Ladeprüfung der C-Laufzeit“, Punkte 1 und 2; die Endpfade kommen aus
+      `winsys::kanonisch` (78). Grund: Die Einrichtung läuft als `SYSTEM`; eine fremde Laufzeit in diesem Prozess wöge schwerer als im
+      Dienst. Die Grenzen aus Punkt 6 jenes Nachtrags gelten gleich. Scheitert `winsys::kanonisch` ohne Win32-Code, nennen Zeile
+      und Ereignis nie 0, sondern 1113 (`ERROR_NO_UNICODE_TRANSLATION`, der Endpfad ist kein gültiges UTF-16) oder 13
+      (`ERROR_INVALID_DATA`, jeder andere Fehler und ein Code 0); die Prüfung bleibt rot.
+   4. `%ProgramData%` aus `winsys::programmdaten`, nie aus der Umgebung.
+   5. Die Dienste `wb-plattform` und `wb-halter` sind eingetragen (`OpenServiceW`, sonst 71 mit 1060), und die SIDs ihrer virtuellen
+      Konten lösen auf (`winsys::konto_sid`).
+   6. Nur mit `--erst`: die Ebene und ihre drei Ordner nach Punkt 4.
+   7. Die Ebene mit `winsys::eltern_oeffnen` öffnen, prüfen und bis zum Ende halten; Besitzer und DACL gleich Punkt 4. Dann `lauf\`,
+      `halter\` und `admin\`, je ohne Reparse-Punkt geöffnet, als Ordner, nicht umgelenkt (`winsys::nicht_umgelenkt`), Besitzer und
+      DACL gleich Punkt 4. Ein fehlender Ordner, eine Umlenkung oder eine andere Liste ist 71; gleich nach `--erst` ist eine andere
+      Liste ein Fehler beim Zurücklesen (70).
+   8. `halter.json` nach Punkt 5.
+   9. Für `wb-plattform` und `wb-halter` die Rahmenwerte nach Punkt 6, gesetzt und zurückgelesen.
+   10. Die fünf Einträge der Filter-Engine nach Punkt 7.
+4. **Ebene und Ordner.** `--erst` legt `%ProgramData%\agent-workbench`, dann `lauf\`, `halter\` und `admin\` mit `CreateDirectoryW`
+   an, die Sicherheitsbeschreibung schon beim Anlegen (aus der SDDL, nie nachträglich). Besteht ein Eintrag dieses Namens, auch ein
+   Link oder eine Junction, scheitert der Aufruf mit 183; der Lauf endet dann mit 73, und nichts danach geschieht. Ohne `--erst`
+   (Aktualisierung, Reparatur) legt der Lauf keinen Ordner an. Die Listen (`<halter>` ist die SID von `NT SERVICE\wb-halter`):
+
+   | Ordner | SDDL |
+   |---|---|
+   | Ebene | `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)` (wie `EBENE_SDDL` in `rust/paket/bau.py`) |
+   | `lauf\` | `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x100020;;;BU)` (wie `LAUF_SDDL` in `rust/paket/bau.py`) |
+   | `halter\` | `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;<halter>)` (Halter-Vertrag, Abschnitt 2.2a) |
+   | `admin\` | die Liste der Ebene: geschützt, beim Anlegen gesetzt; Administratoren und `SYSTEM` voll, Nutzer lesen; kein Schreibrecht für Nutzer oder Dienst-SIDs |
+
+   Verglichen werden Besitzer und DACL (`ConvertSecurityDescriptorToStringSecurityDescriptorW` mit `OWNER` und `DACL`), nicht die
+   Gruppe. Die DACL muss geschützt sein (`P`); das Flag `AI` setzt das System selbst und zählt nicht. Die Einträge zählen in ihrer
+   Reihenfolge mit Typ, Flags, Maske und SID; eine Maske gilt gleich, ob sie als Buchstaben (`FA`) oder als Zahl (`0x1f01ff`) steht.
+   Jeder Text, den der Vergleich nicht lesen kann, ist ungleich.
+5. **`halter.json`.** `CreateFileW` mit `CREATE_NEW` und der Beschreibung `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<halter>)` beim
+   Anlegen; Inhalt genau die Startform `{"fassung":1,"konten":{},"rollen":{},"ziele":{},"server":{},"kids":{}}` (Halter-Vertrag,
+   `rust/spec/halter/README.md`, Abschnitt 2.2a; ohne Zeilenende). Besteht die Datei, bleibt sie unverändert, auch bei einer
+   Aktualisierung. Danach öffnet der Lauf sie mit `winsys::verwaltet_oeffnen` und der SID des Halters als Leser (die Prüfung des
+   Halters beim Start); eine Verletzung ist 71. Eine gerade angelegte Datei muss zusätzlich genau ihre Liste tragen (sonst 70).
+   Stand 02.12.2026: Der Leser des Halters verlangt unter Windows mindestens ein Konto in `konten` und endet mit dieser Form mit 78,
+   bis er die Startform annimmt (eigener Zug des Halters).
+6. **Rahmenwerte.** Für jeden Dienst: die Rechte je Dienst (`einrichten::rechte_von`; `ChangeServiceConfig2W` mit
+   `SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO`), `dienstrahmen::sys::wiederanlauf_setzen` (Punkt 6) und der SID-Typ
+   `SERVICE_SID_TYPE_UNRESTRICTED` (`ChangeServiceConfig2W` mit `SERVICE_CONFIG_SERVICE_SID_INFO`; Nachtrag „Startform des
+   Plattformdienstes“). Die Rechte sind für `wb-plattform` genau `SeChangeNotifyPrivilege` (`einrichten::RECHTE_PLATTFORM`;
+   Zuordnung des Orchestrators, 03.12.2026; Grund im Nachtrag „Startform des Plattformdienstes“, Rechte des Dienstes) und für
+   `wb-halter` ebenso genau `SeChangeNotifyPrivilege` (`einrichten::RECHTE_HALTER`; Entscheid des Orchestrators, 03.12.2026;
+   gemessen am 03.12.2026 in der Windows-VM, Halter-Vertrag Abschnitt 2.2a, „Dienstlauf“, und OPEN 48). alt: „für `wb-halter` die
+   Liste des Rahmens (`dienstrahmen::konfig::RECHTE`, Nachtrag „Dienstrahmen“, Punkt 5)“. Zurückgelesen werden die
+   Rechte (`QueryServiceConfig2W` mit `SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO`: genau die Liste des Dienstes, in beliebiger
+   Reihenfolge; `rahmen_gleich`), Rücksetzzeit, Aktionen und Schalter (`dienstrahmen::sys::wiederanlauf_lesen`) und der SID-Typ.
+   Jede Abweichung ist 70, auch die alte Liste mit `SeImpersonatePrivilege` bei einem der beiden Dienste. Damit setzt der Installer
+   die Werte, die Punkt 7 des Nachtrags „Dienstrahmen“ verlangt, mit der Liste je Dienst für die Rechte. alt: „Jede Abweichung ist
+   70, auch die alte Liste mit `SeImpersonatePrivilege` bei `wb-plattform`. Damit setzt der Installer die Werte, die Punkt 7 des
+   Nachtrags „Dienstrahmen“ verlangt, mit dieser einen Ausnahme für die Rechte von `wb-plattform`.“
+   alt: „Für jeden Dienst: `dienstrahmen::sys::rechte_setzen` (Nachtrag „Dienstrahmen“, Punkt 5), […] Zurückgelesen werden die
+   Rechte (`QueryServiceConfig2W` mit `SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO`: genau die zwei, in beliebiger Reihenfolge) […]
+   Damit setzt der Installer die Werte, die Punkt 7 des Nachtrags „Dienstrahmen“ verlangt.“
+7. **Filter-Engine** (Tabelle „Bausteine und Rechte“, A122). Für die SID von `NT SERVICE\wb-plattform` je ein erlaubender Eintrag
+   ohne Flags: Engine `0xC`, Container der Sublayer `0x21`, Container der Filter `0x21`, Schichten `FWPM_LAYER_ALE_AUTH_CONNECT_V4`
+   und `_V6` je `0x2` (`FwpmEngineOpen0` mit `RPC_C_AUTHN_WINNT`; `Fwpm*GetSecurityInfo*0` und `Fwpm*SetSecurityInfo*0`, nur die
+   DACL). Ist der Eintrag schon genau so da (genau ein nicht geerbter Eintrag dieser SID), schreibt der Lauf nichts. Sonst fallen alle
+   nicht geerbten Einträge dieser SID weg, der neue steht hinter dem letzten nicht geerbten und vor den geerbten; alle anderen Einträge
+   bleiben, wie sie stehen. Danach liest der Lauf zurück; fehlt der genaue Eintrag, ist das 70. Die Form folgt der Probe des Entwurfs
+   der Windows-Plattform (Frage 10a), die dieselben fünf Einträge so setzte.
+8. **Zeile und Ereignis.** Bei einem Code außer 0 steht eine Zeile ohne Pfad und ohne SID auf stderr, etwa
+   `wb-plattform --einrichten --erst: 73 plattform.einrichten_ebene_anlegen (Fehler 183)`. Jeder Lauf schreibt ein Ereignis der
+   Quelle `wb-plattform` ins Protokoll Application: Kennung 200 plus Exitcode (200, 201, 205, 264, 269, 270, 271, 273, 277, 278),
+   Typ Information bei 0 und Fehler sonst, kein Text,
+   8 Byte Daten (Win32-Code des Schritts und Nummer des Modus, je 32 Bit little endian; Modus 1 `--einrichten`, 2 `--einrichten
+   --erst`, 3 `--entfernen`, 4 `--entfernen --rollback`). Scheitert das Ereignis, bleibt der Code, und eine zweite Zeile nennt den
+   Fehler. Die Quelle trägt die MSI vor der Aktion ein (Paket-Vertrag, Teil B3). Die Einrichtung nutzt unter der Quelle
+   `wb-plattform` nur den Bereich 200 bis 299, der Dienst nur 70, 99 und 101 bis 118 (Nachtrag „Ereignisprotokoll des
+   Plattformdienstes“); die Bereiche überschneiden sich nicht (Entscheid des Eigentümers der Ereignis-IDs, 03.12.2026; Fall
+   `ereignis_ids_der_einrichtung_liegen_in_200_bis_299_und_treffen_keine_id_des_dienstes`). Gemessen ist die Kennung gleich dem
+   Exitcode (VM, 02.12.2026 und 03.12.2026); 200 plus Exitcode ist aus dem Code hergeleitet und noch nicht gemessen. alt: „Kennung
+   gleich dem Exitcode“.
+9. **`--entfernen [--rollback]`.** `SYSTEM` (77), `%ProgramData%`, dann `admin\`, `lauf\`, `halter\` und zuletzt die Ebene. Die
+   Ebene prüft der Lauf zuerst wie in Punkt 3.7 mit `winsys::eltern_oeffnen` (kein Reparse-Punkt, nicht umgelenkt, Volume des
+   Windows-Ordners, Besitzer, Liste) und schließt diesen Griff wieder, weil er das Löschen nicht teilt. Eine Umlenkung, ein anderes
+   Volume oder eine andere Art ist 71, ein anderer Fehler des Systems 70, je mit dem Schritt `ebene_entfernen`. Fehlt die Ebene, hat
+   sie einen anderen Besitzer, oder gibt ihre Liste anderen das Löschen, bleibt sie ohne Fehler. Danach wird jeder Ordner, die Ebene
+   eingeschlossen, mit `DELETE` ohne Reparse-Punkt geöffnet, als Ordner und nicht umgelenkt geprüft (Umlenkung 71). Nur ein Ordner,
+   dessen Besitzer und DACL genau die Liste aus Punkt 4 tragen, gilt als eigen. Ein eigener, leerer Ordner geht über seinen Griff
+   (`SetFileInformationByHandle` mit `FileDispositionInfo`); ein nicht leerer (145) und ein fremder bleiben, ohne Fehler. Ohne
+   auflösbares Konto des Halters bleibt `halter\`. `halter.json` löscht `--entfernen` nie; damit bleiben `halter\` und die Ebene, sobald
+   die Datei besteht. alt: „Jeder Ordner wird mit `DELETE` ohne Reparse-Punkt geöffnet und geprüft wie in Punkt 3.7“; der Code
+   prüfte die Ebene dabei nur wie einen Ordner, ohne das Volume.
+
+   **Rollback nur zur Erstinstallation.** Der Installer plant `--entfernen --rollback` nur als Rückwärtsaktion zu
+   `--einrichten --erst`, nie zu `--einrichten` ohne `--erst` (Aktualisierung, Reparatur). Grund (Gegenlesung des Plattformdienstes,
+   02.12.2026, hergeleitet): Eine Aktualisierung ruft `--einrichten` ohne `--erst`; scheitert sie danach, etwa mit 70 an der
+   Filter-Engine, und rollt der Installer mit `--entfernen --rollback` zurück, nähme der Lauf die leeren eigenen Ordner `admin\` und
+   `lauf\` der alten Installation. Danach endet `--einrichten` mit 71 (Ordner fehlt) und `--erst` mit 73 (Ebene besteht); ohne
+   Handarbeit ließe sich die Installation nicht mehr reparieren. Der Code verhindert diesen Fall zusätzlich, ohne Zustand des
+   zurückgerollten Laufs: Besteht `halter\halter.json` (ein Eintrag dieses Namens, auch ein Link), entfernt `--rollback` nichts und
+   endet mit 0. Kann das System das nicht sagen, ist das 70 mit dem Schritt `rollback_halter_json`. Eine alte Installation trägt die
+   Datei, weil `--erst` sie gleich nach den Ordnern anlegt (Punkt 3.8) und `--entfernen` sie nie löscht. Scheiterte eine
+   Erstinstallation nach `halter.json`, blieben `halter\` und die Ebene ohnehin stehen; der Wächter ändert dort nur, dass auch
+   `admin\` und `lauf\` bleiben. Scheiterte sie vorher, fehlt die Datei, und `--rollback` entfernt wie `--entfernen` jeden eigenen
+   leeren Ordner. Nicht gedeckt ist eine alte Installation ohne `halter.json` (die Datei von Hand gelöscht). Die Rückwärtsaktion, die
+   nur entfernt, was derselbe Lauf angelegt hat, bringt Teil B4 (Paket-Vertrag `rust/spec/paket/README.md`, OPEN 42: Rollback der
+   angelegten Ordner). alt: „`--rollback` hat dieselbe Wirkung; der Schalter steht nur im Ereignis.“
+
+   Die Einträge der Filter-Engine und die Ablage nach `PURGE=1` gehören zum Teil B4 des Pakets.
+10. **Reihenfolge in der MSI (hergeleitet, nicht gemessen).** Das Merge Module `Microsoft_VC143_CRT_x64.msm` wird in die Tabelle
+    `File` der MSI eingefügt; seine DLLs kommen darum mit der Standardaktion `InstallFiles` (Sequenz 4000) nach System32. Danach
+    `InstallServices` (5800), dann die Aktion `WbEinrichten` (nach `InstallServices`, also 5801 laut Paket-Vertrag, Teil B3), dann
+    `StartServices` (5900). Die Laufzeit liegt also in System32, bevor `--einrichten` läuft, und die Ladeprüfung kann grün sein.
+    Ersetzt der Installer eine belegte ältere Laufzeit erst beim Neustart, liegt trotzdem eine Laufzeit in System32; die Prüfung
+    bewertet den Ordner, nicht die Fassung. Gemessen wird die Reihenfolge erst mit einer gebauten MSI im Klon (Tabelle
+    `InstallExecuteSequence` aus der MSI lesen). Die Rollback-Aktion mit `--entfernen --rollback` steht als Typ Rollback
+    (`Execute="rollback"`, als `SYSTEM`) in der Folge direkt vor der Aktion mit `--einrichten --erst` und trägt deren Bedingung
+    (Erstinstallation). Die Aktion mit `--einrichten` ohne `--erst` bekommt keine Rollback-Aktion (Grund in Punkt 9).
+11. **Fälle.** Rein, auf jedem System: `rust/crates/plattform/src/einrichten/tests.rs` (Aufruf, Codes je eine Bedeutung, SDDL-Vergleich
+    mit Gegenproben, Einträge der Filter-Engine, Rahmenwerte mit den Rechten je Dienst, beide Modi über eine Attrappe: `--erst` legt alles an, ein zweiter Lauf
+    ohne `--erst` ändert nichts außer den Rahmenwerten, 73 für jeden vorhandenen Ordner und eine Junction, 71 ohne Ebene, für jeden
+    fehlenden, umgelenkten oder anders gelisteten Ordner und für jeden fehlenden Dienst, 77 vor allem anderen, 78 vor jedem Anlegen, 70
+    mit Code für jeden scheiternden Aufruf und jede Abweichung beim Zurücklesen, 71 mit 2 und 3 für einen fehlenden Pfad, die Zahl
+    der Endpfad-Abfrage nie 0, `--entfernen` nur für eigene leere Ordner und mit der Prüfung der Ebene nach Punkt 3.7,
+    `--rollback` ohne Wirkung neben `halter.json`);
+    `rust/crates/plattform/tests/programm.rs` (64 und 69 über das Programm). Unter Windows, ohne `SYSTEM`: die Einheitstests in
+    `rust/crates/plattform/src/sys/einrichten_windows.rs` (Liste beim Anlegen, 183 und Umlenkung an einer Junction, 3 und 2 für
+    einen fehlenden Pfad, `eintrag_da`, `CREATE_NEW`,
+    Entfernen nur leer und eigen, Ladeprüfung des Testprogramms, fehlender Dienst 1060; die Listen der fünf Objekte nur als
+    Administrator, darum `#[ignore]` und im Skriptsatz mit `--ignored --exact` gerufen). Als
+    `SYSTEM` misst ein Skriptsatz im Wegwerf-Klon über eine geplante Aufgabe: 77 als Person, `--erst` gegen einen vorhandenen Ordner
+    und eine Junction (73), zweiter Lauf ohne `--erst` (0), Rahmenwerte, die fünf Einträge und die Ereigniszeile. Stand 02.12.2026:
+    Die reinen Fälle sind am Mac grün; nichts davon ist unter Windows gemessen.
+12. **Grenzen.** (a) Die Prüfung der Ebene hält sie während des Laufs; die drei Ordner sind ohne Reparse-Punkt und nicht umgelenkt
+    und liegen darum auf dem Volume der Ebene (hergeleitet). (b) Zwischen dem Anlegen der Ebene und ihrer Ordner kann keine Person die
+    Ebene ersetzen: Sie hat auf der Ebene kein `DELETE` und auf `%ProgramData%` kein `FILE_DELETE_CHILD` (hergeleitet aus den
+    Standardlisten, nicht gemessen). (c) Eine teilweise geschriebene `halter.json` (Fehler beim Schreiben) bleibt bestehen; der
+    nächste Lauf ändert sie nicht, und der Halter lehnt sie beim Start ab. (d) Ob das System die Masken so zurückgibt, wie der Vergleich
+    sie liest (`0x1200a9`, `FA`, `LCSW` und andere Buchstaben), ist nicht gemessen; ein unbekanntes Paar ist ungleich (fail closed).
+    (e) Die Einträge der Filter-Engine (Punkt 7) laufen als Lesen, Ändern und Schreiben ohne Transaktion. Microsoft erlaubt das
+    Schreiben nicht in einer Transaktion: Die Seiten von `FwpmEngineSetSecurityInfo0`, `FwpmSubLayerSetSecurityInfoByKey0`,
+    `FwpmFilterSetSecurityInfoByKey0` und `FwpmLayerSetSecurityInfoByKey0` auf `learn.microsoft.com` (geladen am 02.12.2026)
+    sagen je „cannot be called from within a transaction. It will fail with FWP_E_TXN_IN_PROGRESS“. Ändert ein anderes Werkzeug
+    eine DACL zwischen Lesen und Schreiben, geht dessen Änderung verloren, und das bliebe unbemerkt. Grenzen dafür: Der einzige
+    Schreiber ist der Installer als `SYSTEM`, und der eigene Eintrag wird zurückgelesen (fehlt er, 70). (f) `--entfernen`
+    schließt den Griff der Prüfung der Ebene, bevor es sie zum Löschen öffnet (Punkt 9). In dieser Lücke prüft der zweite Griff
+    Reparse-Punkt, Art und Umlenkung, aber nicht das Volume; umhängen könnte die Ebene dort nur ein Administrator (hergeleitet).
+
+## Nachtrag 03.12.2026: Ereignisprotokoll des Plattformdienstes
+
+Entscheid des Orchestrators, 03.12.2026. Der Plattformdienst schreibt jede Abweisung an der Steuer-Pipe als eine Zeile ins
+Anwendungsprotokoll, Quelle `wb-plattform`. Die Entscheidung, welche Zeile mit welcher ID entsteht, und die Flutbremse stehen rein
+in `rust/crates/plattform/src/ereignis.rs` (mit Fällen); den Aufruf von `dienstrahmen::sys::protokoll_ereignis_von(quelle, typ,
+id, text)` macht `rust/crates/plattform/src/sys/windows.rs`.
+
+1. **Welche Codes.** Nur die 18 Codes `dienst.*` (Tabelle „Fehlercodes der Steuer-Pipe“). Sie entstehen alle im Dienst. Eine
+   Zeile entsteht je beantworteter Abweisung; keine Zeile für `{"ok":true}`, für eine Verbindung ohne Zeile in der Lesefrist,
+   für einen Abbruch vor dem LF und für eine Verbindung über `VERBINDUNGEN_JE_PERSON`. Codes `einschluss.*` und Fehler der
+   Schritte 6a bis 6c, 7a, 7b und 8a entstehen im Starter; erreicht dieser den Dienst nicht (6c), sieht der Dienst nichts.
+2. **Form der Zeile.** `<code> op=<op> stufe=<n>`, etwa `dienst.port_fremd op=lauf_start stufe=13`. `op` ist ein festes Wort
+   der Tabelle der Steuer-Pipe oder `-`, wenn die Anfrage Stufe 3 nicht bestand oder der Aufrufer nicht messbar war. Die Zeile
+   entsteht nur aus festen Wörtern und Zahlen, nie aus Text der Anfrage. Nie steht dort ein Pfad, eine SID, eine pid, eine
+   Sitzung, ein Ordner-Schlüssel, ein Name oder Inhalt: Das Protokoll lesen alle angemeldeten Nutzer.
+3. **IDs und Typ.** Die ID je Code ist eine feste Tabelle, nicht aus der Stufe hergeleitet; eine neue Stufe bekommt eine neue
+   ID und verschiebt keine andere.
+
+   | ID | Typ | Zeile |
+   |---|---|---|
+   | 12 | Warnung | Stufe 12 mit Messwerten (unverändert, Abschnitt „Prüfung von `lauf_start`“) |
+   | 70 | Fehler | `kern vergiftet exit=70` (alt: ID 12, Typ Warnung) |
+   | 99 | Warnung | Sammelzeile der Flutbremse |
+   | 101 | Warnung | `dienst.zu_gross` |
+   | 102 | Warnung | `dienst.json_ungueltig` |
+   | 103 | Warnung | `dienst.op_unbekannt` |
+   | 104 | Warnung | `dienst.schluessel_unbekannt` |
+   | 105 | Warnung | `dienst.schluessel_fehlt` |
+   | 106 | Warnung | `dienst.typ_falsch` |
+   | 107 | Warnung | `dienst.form` |
+   | 108 | Warnung | `dienst.grenze` |
+   | 109 | Warnung | `dienst.projekt_unbekannt` |
+   | 110 | Warnung | `dienst.sitzung_besteht` |
+   | 111 | Warnung | `dienst.sitzung_unbekannt` |
+   | 112 | Warnung | `dienst.prozess_falsch` |
+   | 113 | Warnung | `dienst.port_fremd` |
+   | 114 | Warnung | `dienst.lauf_lebt` |
+   | 115 | Warnung | `dienst.peer_unbekannt` |
+   | 116 | Warnung | `dienst.helfer_fehlt` |
+   | 117 | Warnung | `dienst.ausnahme_bleibt` |
+   | 118 | Fehler | `dienst.intern` |
+
+   Eine Abweisung in Stufe 12 ergibt zwei Zeilen: ID 12 mit den Messwerten und ID 112. `protokoll_ereignis` (ID 12) bleibt
+   unverändert; die Zeilen 70, 99 und 101 bis 118 schreibt der Dienst über `protokoll_ereignis_von`. Abfrage einer ID etwa mit
+   `wevtutil qe Application /q:"*[System[Provider[@Name='wb-plattform'] and EventID=113]]"`. Die Einrichtung durch den Installer
+   schreibt unter derselben Quelle nur 200 bis 299 (Nachtrag „Einrichtung durch den Installer“, Punkt 8); die Bereiche
+   überschneiden sich nicht.
+4. **Flutbremse.** Eine angemeldete Person kann Abweisungen in Folge auslösen. Je Code höchstens 6 Zeilen je Fenster von 60 s,
+   über alle Codes höchstens 30. Ein Fenster beginnt mit der ersten Abweisung nach dem Ende des vorigen. Eine unterdrückte
+   Abweisung zählt für ihren Code, wenn dessen Grenze sie zurückhielt, sonst unter `alle`. Die erste Zeile eines Codes in einem
+   späteren Fenster folgt auf eine Sammelzeile `<code> unterdrueckt=<k> fenster=60s` (ID 99); die Zahl unter `alle` steht vor der
+   ersten Zeile eines späteren Fensters als `alle unterdrueckt=<k> fenster=60s`. Eine Sammelzeile zählt gegen keine Grenze. Es
+   gibt keinen Zeitgeber: Eine Zahl wartet auf die nächste geschriebene Abweisung. Ein vergifteter Lock der Bremse schreibt nur
+   keine Zeile; ein Protokoll ändert nie eine Entscheidung. Begründung (hergeleitet): Ein echter Lauf schickt 2 bis 4 Anfragen;
+   30 Zeilen je Minute sind höchstens 43 200 am Tag. Gemessen (Punkt 7): 100 gleiche Abweisungen in einem Fenster ergaben 6
+   Zeilen, eine Folge über der Grenze aller Codes ergab 30 Zeilen und die Sammelzeile. Das Anwendungsprotokoll hatte ab Werk
+   `maxSize` 20 971 520 Byte und `retention: false` (es überschreibt die ältesten Einträge). 2257 Einträge passten in 1 118 208
+   Byte Datei, also höchstens etwa 495 Byte je Eintrag (gemessen als Obergrenze; die Datei wuchs bei 2000 neuen Einträgen nicht,
+   die genaue Größe je Eintrag ist nicht gemessen). Hergeleitet daraus: Das Protokoll fasst mindestens etwa 42 000 Einträge; eine
+   Dauerflut von 30 Zeilen je Minute überschreibt ältere Einträge frühestens nach etwa 23 Stunden. alt: „Eintragsgröße und
+   Zeilenzahl unter Flut sind nicht gemessen (OPEN 28).“
+5. **Grenze: Diagnose, kein Beweis** (gemessen, Punkt 7). Ein Standardkonto schreibt selbst Ereignisse unter der Quelle
+   `wb-plattform` mit einer beliebigen ID; sie tragen wie die Zeilen des Dienstes kein Benutzerfeld. Eine Zeile im Protokoll ist
+   darum Diagnose, kein Beweis, dass der Dienst sie schrieb. Eine Person kann so auch Zeilen vortäuschen oder das Protokoll ohne
+   Bremse füllen; ein Recht gewinnt sie damit nicht. alt: „(hergeleitet, nicht gemessen; OPEN 28). Ob ein Standardkonto selbst
+   Ereignisse unter der Quelle `wb-plattform` schreiben kann, misst die VM-Messung dieses Nachtrags. Bis dahin gilt: Eine Zeile im
+   Protokoll ist Diagnose, kein Beweis, dass der Dienst sie schrieb.“
+6. **Stand.** Der reine Teil ist gebaut und hat Fälle (`plattform::ereignis`, `form::pruefen_mit_op`, `op` in
+   `steuerpipe::Ausgang::Beantwortet`). Der Windows-Teil ruft `protokoll_ereignis_von` aus `dienstrahmen`. alt: „Der Windows-Teil
+   setzt `protokoll_ereignis_von` aus `dienstrahmen` voraus; gebaut und gemessen wird er, wenn `development` es enthält.“
+7. **Messung** (03.12.2026, Wegwerf-VM Windows 11, msvc-Endbau mit `ohne_filter` und `vergiftung_test`, Dienst über den
+   Dienststeuerungs-Manager, VM-Test `vm_ereignis_codes` als Standardkonto in einem Lauf von „Lauf starten“), gemessen:
+   - Je Code der Stufen 1 bis 15 löste ein Fall die erwartete Antwort und genau eine Zeile mit der ID der Tabelle aus, Typ
+     Warnung, Text `<code> op=<op> stufe=<n>`.
+   - Die Stufen 16 und 17 haben vor dem Helfer keinen Weg, und `dienst.intern` löst kein Client aus; ihre Zeilen sind nicht
+     gemessen (OPEN 28).
+   - Flut: 100 Mal `dienst.sitzung_unbekannt` in einem Fenster ergaben 6 Zeilen mit ID 111 (eine davon aus dem Fall davor).
+     61 s später stand `dienst.sitzung_unbekannt unterdrueckt=95 fenster=60s` (ID 99) vor der nächsten Zeile.
+   - Grenze aller Codes: 33 Abweisungen aus sechs Codes ergaben 29 Zeilen im Fenster. 61 s später stand
+     `alle unterdrueckt=4 fenster=60s` (ID 99) vor der nächsten Zeile.
+   - Zählung über den Lauf: 56 Ereignisse der Quelle, je ID wie erwartet (101: 1, 102 bis 105: je 7, 106: 6, 107: 1, 108: 2,
+     109, 110: je 1, 111: 8, 112 bis 115: je 1, 99: 2, 70: 1, 997: 1).
+   - Inhalt: Keine Zeile des Dienstes trägt eine SID, einen Pfad, einen Kontonamen oder einen Ordner-Schlüssel. Kein Ereignis
+     hat ein Benutzerfeld (`UserID`).
+   - Fälschung: Ein Standardkonto schrieb ID 997 unter `wb-plattform` (`ReportEventW` ohne Fehler, die Zeile stand im Protokoll).
+   - Vergiftung: Der Schalter des Testbaus ergab genau eine Zeile `kern vergiftet exit=70` mit ID 70, Typ Fehler. Die Pipe
+     antwortete 5153 ms nach dem Schalter wieder. `projekt_neu`, der nächste `lauf_start` und sein `lauf_ende` antworteten ok.
+
+
 
 ## OPEN
 
@@ -2292,6 +2627,16 @@ Halter-Vertrag führt.
     Messung legte den Dienst je Serie neu an. Grenze, auch nach der Messung: Ab der vierten
     Vergiftung binnen 86 400 s bleibt der Dienst gestoppt; eine Person, die eine Panik unter dem Lock wiederholt auslösen kann,
     stoppt ihn damit für alle (fail closed, kein Recht gewonnen). Jede solche Panik ist ein Fehler, der behoben wird.
+27. **`Lauf::laeuft` ohne Sperre** (Dienstrahmen, Punkt 11). Ruft ein `FreierDienst` es zweimal oder nach dem Stopsignal, meldet der
+    Rahmen `SERVICE_RUNNING` erneut, auch nach `SERVICE_STOP_PENDING` (hergeleitet aus dem Code, nicht gemessen). Heute ist das Pflicht
+    des Dienstes; der Halter hält sie. Vorschlag: `laeuft` meldet höchstens einmal und nie nach dem Stopsignal. Offen bis zu einem
+    späteren Bau des Rahmens.
+28. **Ereignisprotokoll** (Nachtrag 03.12.2026 „Ereignisprotokoll des Plattformdienstes“). Gemessen am 03.12.2026 (Punkt 7):
+    je Code der Stufen 1 bis 15 eine Zeile, die Flutbremse, das Schreiben eines Standardkontos unter `wb-plattform`, ID 70.
+    Nicht gemessen: die Zeilen der Codes 116 bis 118 (kein Auslöser) und die genaue Größe eines Eintrags (nur eine Obergrenze).
+    Offen ist ein eigener Weg des Starters für `einschluss.*` und die Schritte 6a bis 6c, 7a, 7b und 8a; der Dienst sieht sie
+    nicht. alt: „Nicht gemessen: je Code eine Zeile am echten Dienst, die Flutbremse unter einer Folge über der Grenze,
+    Eintragsgröße und Zeilenzahl unter Flut, ob ein Standardkonto unter der Quelle `wb-plattform` schreiben kann.“
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi`.

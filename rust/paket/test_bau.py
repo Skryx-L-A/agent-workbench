@@ -4183,7 +4183,8 @@ class FremdLizenzen(unittest.TestCase):
     LIEFERUMFANG = (f"programm lib/x/x.exe fremd:x:1.0:{SHA_A}\n"
                     f"lizenz lizenzen/x/mit.txt fremd:x-mit:1.0:{SHA_B}\n"
                     f"lizenz lizenzen/x/lgpl.txt fremd:x-lgpl:1.0:{SHA_C}\n"
-                    "lizenz lizenzen/x/hinweis.txt datei:paket/windows-x64/hinweis.txt\n")
+                    "lizenz lizenzen/x/hinweis.txt datei:paket/windows-x64/hinweis.txt\n"
+                    "lizenz lizenzen/drittkomponenten.txt datei:paket/windows-x64/drittkomponenten.txt\n")
     VERZEICHNIS = ("P | x | 1.0 | unveraendert=ja | getrennt=ja | hinweis=lizenzen/x/hinweis.txt | quellen=x-src.tar.gz\n"
                    "T | x | core | 1.0 | MIT | x-mit | https://example.org/mit\n"
                    "T | x | lib | 1.0 | LGPL-2.1-or-later | x-lgpl | https://example.org/lgpl\n")
@@ -4691,10 +4692,76 @@ class FremdEchteListe(unittest.TestCase):
     def kopie(self, wurzel):
         rust = os.path.join(wurzel, "rust")
         os.makedirs(os.path.join(rust, "paket", "windows-x64"))
+        os.makedirs(os.path.join(rust, "paket", "spdx"))
         for rel in ("fremd-lizenzen.txt", os.path.join("windows-x64", "lieferumfang.txt"), os.path.join("windows-x64", "fremd-verzeichnis.txt"),
-                    os.path.join("windows-x64", "fremd-crates.txt"), os.path.join("windows-x64", "fremd-quellen.txt")):
+                    os.path.join("windows-x64", "fremd-crates.txt"), os.path.join("windows-x64", "fremd-quellen.txt"),
+                    os.path.join("windows-x64", "bun-crates-ohne-lizenzdatei.txt"), os.path.join("spdx", "MIT.txt"), os.path.join("spdx", "MPL-2.0.txt")):
             shutil.copy(os.path.join(HIER, rel), os.path.join(rust, "paket", rel))
         return rust
+
+    ZWOELF = ["anes", "blake2b_simd", "enum-map", "enum-map-derive", "r-efi", "selectors", "wasip3", "wasm-encoder", "wasm-metadata",
+              "wasmparser", "wit-component", "wit-parser"]
+
+    def test_the_twelve_crates_without_licence_file_are_marked_and_carry_their_text(self):
+        # legal question Bun 3 (contract OPEN 34; decision of the operator, 03.12.2026): the twelve crates of the contract carry a record N,
+        # and the supplement holds a section with the standard text and a copyright line for each of them
+        zeilen = [[f.strip() for f in z.split("|")] for z in lesen(os.path.join(self.WINDOWS, "fremd-crates.txt")).split("\n") if z.startswith("N |")]
+        self.assertEqual(sorted(z[2] for z in zeilen), self.ZWOELF)
+        abschnitte = self.bau.crate_nachtrag_abschnitte(lesen(os.path.join(self.WINDOWS, "bun-crates-ohne-lizenzdatei.txt")))
+        self.assertEqual(sorted(k[0] for k in abschnitte), self.ZWOELF)
+        self.assertEqual(sorted(abschnitte), sorted((z[2], z[3]) for z in zeilen))
+        self.assertNotRegex(lesen(os.path.join(self.WINDOWS, "bun-crates-ohne-lizenzdatei.txt")), r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}",
+                            "no mail address of an author")
+        self.assertEqual(self.bau.sha256_datei(os.path.join(HIER, "spdx", "MIT.txt")), "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5")
+        self.assertEqual(self.bau.sha256_datei(os.path.join(HIER, "spdx", "MPL-2.0.txt")),
+                         "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172", "the same text as lizenzen/bun/mpl-2.0.txt")
+
+    def test_a_crate_without_licence_file_and_without_its_text_is_red(self):
+        nachtrag = os.path.join("paket", "windows-x64", "bun-crates-ohne-lizenzdatei.txt")
+        text = lesen(os.path.join(RUST, nachtrag))
+        anfang = text.index("=== wit-parser 0.244.0 ===")
+        selectors = text.index("=== selectors 0.33.0 ===")
+        faelle = {
+            "section missing": text[:anfang],
+            "copyright line missing": text.replace("Copyright (c) Alex Crichton and the contributors of wasm-tools (Bytecode Alliance)", ""),
+            "text changed": text[:anfang] + text[anfang:].replace("WITHOUT WARRANTY OF ANY KIND", "WITH WARRANTY"),
+            "choice not in the expression": text.replace("=== anes 0.1.6 ===\nLicence of Cargo.toml: MIT OR Apache-2.0\nLicence chosen: MIT",
+                                                         "=== anes 0.1.6 ===\nLicence of Cargo.toml: MIT OR Apache-2.0\nLicence chosen: ISC"),
+            "no choice": text.replace("Licence chosen: MPL-2.0", "Licence: MPL-2.0"),
+            "MPL text without copyright before it": text[:selectors] + text[selectors:].replace("Copyright (c) The Servo Project Developers\n", "", 1),
+        }
+        for name, neu in faelle.items():
+            with self.subTest(fall=name), tempfile.TemporaryDirectory(prefix="wb-fremd-echt-") as wurzel:
+                rust = self.kopie(wurzel)
+                self.assertNotEqual(neu, text, name)
+                with open(os.path.join(rust, nachtrag), "w", encoding="utf-8") as f:
+                    f.write(neu)
+                probleme = self.bau.fremd_pruefen(rust)
+                self.assertEqual({p[0] for p in probleme}, {"crate_text_fehlt"}, probleme)
+                self.assertEqual(len(probleme), 1, probleme)
+        with tempfile.TemporaryDirectory(prefix="wb-fremd-echt-") as wurzel:
+            rust = self.kopie(wurzel)
+            os.remove(os.path.join(rust, nachtrag))
+            self.assertEqual([p[0] for p in self.bau.fremd_pruefen(rust)], ["crate_text_fehlt"], "the file is missing")
+        with tempfile.TemporaryDirectory(prefix="wb-fremd-echt-") as wurzel:
+            rust = self.kopie(wurzel)
+            os.remove(os.path.join(rust, "paket", "spdx", "MPL-2.0.txt"))
+            self.assertEqual([(p[0], p[2]) for p in self.bau.fremd_pruefen(rust)], [("crate_text_fehlt", "bun: crate selectors 0.33.0: MPL-2.0")])
+        with tempfile.TemporaryDirectory(prefix="wb-fremd-echt-") as wurzel:
+            rust = self.kopie(wurzel)
+            verz = os.path.join(rust, "paket", "windows-x64", "fremd-verzeichnis.txt")
+            neu = lesen(verz).replace(" | crates-nachtrag=lizenzen/bun/crates-ohne-lizenzdatei.txt", "")
+            with open(verz, "w", encoding="utf-8") as f:
+                f.write(neu)
+            self.assertEqual([p[0] for p in self.bau.fremd_pruefen(rust)], ["crate_text_fehlt"], "record P without the supplement")
+        with tempfile.TemporaryDirectory(prefix="wb-fremd-echt-") as wurzel:
+            rust = self.kopie(wurzel)
+            crates = os.path.join(rust, "paket", "windows-x64", "fremd-crates.txt")
+            with open(crates, "a", encoding="utf-8") as f:
+                f.write("N | bun | gibt-es-nicht | 1.0\n")
+            self.assertEqual([p[0] for p in self.bau.fremd_pruefen(rust)], ["crate_text_fehlt"], "record N without record C")
+        with tempfile.TemporaryDirectory(prefix="wb-fremd-echt-") as wurzel:
+            self.assertEqual(self.bau.fremd_pruefen(self.kopie(wurzel)), [], "counter-case: the real files")
 
     def test_the_licence_list_names_the_classes_of_the_decision(self):
         liste, probleme = self.bau.fremd_liste_lesen(lesen(os.path.join(HIER, "fremd-lizenzen.txt")))
@@ -4854,7 +4921,8 @@ class Lieferliste(unittest.TestCase):
              "programm bin/such-mcp.exe bin:such-mcp:such-mcp\n"
              "daten lizenzen/sbom.cdx.json erzeugt:sbom\n"
              f"programm lib/bun/bun.exe fremd:bun:1.4.4:{SHA_A}\n"
-             f"lizenz lizenzen/bun/webkit-copying.lib fremd:webkit-lgpl:1.0:{SHA_B}\n")
+             f"lizenz lizenzen/bun/webkit-copying.lib fremd:webkit-lgpl:1.0:{SHA_B}\n"
+             "lizenz lizenzen/drittkomponenten.txt datei:paket/windows-x64/drittkomponenten.txt\n")
 
     @classmethod
     def setUpClass(cls):
@@ -4873,10 +4941,44 @@ class Lieferliste(unittest.TestCase):
         self.ausschluss = lesen(os.path.join(HIER, "windows-x64", "ausschluss.txt"))
         self.localdumps = lesen(os.path.join(HIER, "windows-x64", "localdumps.txt"))
         self.merge_modul = lesen(os.path.join(HIER, "windows-x64", "merge-module.txt"))
+        self.dritt = lesen(os.path.join(HIER, "windows-x64", "drittkomponenten.txt"))
         self.schreiben("lieferumfang.txt", self.LISTE)
         self.schreiben("ausschluss.txt", self.ausschluss)
         self.schreiben("localdumps.txt", self.localdumps)
         self.schreiben("merge-module.txt", self.merge_modul)
+        self.schreiben("drittkomponenten.txt", self.dritt)
+
+    def test_the_list_of_third_party_components_is_needed_with_its_microsoft_entry(self):
+        # legal question Microsoft 1 (contract OPEN 34; decision of the operator, 03.12.2026): every case is red, the start state green
+        zeile = "lizenz lizenzen/drittkomponenten.txt datei:paket/windows-x64/drittkomponenten.txt\n"
+        for liste in (self.LISTE.replace(zeile, ""), self.LISTE.replace(zeile, zeile.replace("lizenz ", "daten ")),
+                      self.LISTE.replace(zeile, zeile.replace("datei:", "fremd:")), self.LISTE + zeile):
+            with self.subTest(liste=liste[-90:]):
+                self.schreiben("lieferumfang.txt", liste)
+                self.assertEqual(self.codes(), ["drittkomponenten_fehlt"])
+                self.gruen()
+        os.remove(os.path.join(self.rust, "paket", "windows-x64", "drittkomponenten.txt"))
+        self.assertEqual(self.codes(), ["drittkomponenten_fehlt"], "the line names a missing file")
+        self.schreiben("drittkomponenten.txt", self.dritt)
+        weg = [self.dritt.replace("=== Microsoft Visual C++ Runtime ===", "=== Laufzeit ===")]
+        for satz in ("Microsoft_VC143_CRT_x64.msm", "https://visualstudio.microsoft.com/license-terms/vs2022-ga-community/",
+                     "nicht zurueckentwickelt", "nur als Teil von Werkbank weitergegeben"):
+            self.assertIn(satz, self.dritt)
+            weg.append(self.dritt.replace(satz, "x"))
+        for i, text in enumerate(weg):
+            with self.subTest(fall=i):
+                self.schreiben("drittkomponenten.txt", text)
+                self.assertEqual(self.codes(), ["drittkomponenten_eintrag"])
+        # the conditions in another entry do not count for the runtime of Microsoft
+        teile = self.dritt.split("=== Bun 1.4.4 ===")
+        self.schreiben("drittkomponenten.txt", teile[0].replace("nicht zurueckentwickelt", "x") + "=== Bun 1.4.4 ===\nnicht zurueckentwickelt\n" + teile[1])
+        self.assertEqual(self.codes(), ["drittkomponenten_eintrag"])
+        self.gruen()
+        # without the merge module (no MSI with the runtime) the list is no duty of this check; the missing merge module itself is red
+        os.remove(os.path.join(self.rust, "paket", "windows-x64", "merge-module.txt"))
+        self.schreiben("lieferumfang.txt", self.LISTE.replace(zeile, ""))
+        self.assertEqual(self.codes(), ["mergemodul_fehlt"])
+        self.gruen()
 
     def tearDown(self):
         shutil.rmtree(self.wurzel, ignore_errors=True)
@@ -4889,6 +4991,7 @@ class Lieferliste(unittest.TestCase):
         self.schreiben("ausschluss.txt", self.ausschluss)
         self.schreiben("localdumps.txt", self.localdumps)
         self.schreiben("merge-module.txt", self.merge_modul)
+        self.schreiben("drittkomponenten.txt", self.dritt)
         self.assertEqual(self.bau.lieferliste_pruefen(self.rust), [], "counter-case: the start state")
 
     def test_the_start_state_is_green(self):
@@ -5308,6 +5411,7 @@ class PaketTor(unittest.TestCase):
         # check in this list) and the reference of the contract
         shutil.copy(os.path.join(HIER, "windows-x64", "ausschluss.txt"), os.path.join(self.rust, "paket", "windows-x64"))
         shutil.copy(os.path.join(HIER, "windows-x64", "merge-module.txt"), os.path.join(self.rust, "paket", "windows-x64"))
+        shutil.copy(os.path.join(HIER, "windows-x64", "drittkomponenten.txt"), os.path.join(self.rust, "paket", "windows-x64"))
         self.schreiben("paket/windows-x64/localdumps.txt", "# no program of the workbench with a start check\ncopilot.exe extern\n")
         os.makedirs(os.path.join(self.rust, "spec", "paket"))
         shutil.copy(os.path.join(RUST, "spec", "paket", "referenz.py"), os.path.join(self.rust, "spec", "paket"))
@@ -5364,6 +5468,43 @@ class PaketTor(unittest.TestCase):
         self.schreiben("paket/windows-x64/localdumps.txt", "copilot.exe extern\nx.exe lib/x/x.exe\n")
         self.assertEqual(self.tor().returncode, 0, "counter-case: the key is the file name of the delivered program")
 
+    def test_red_without_the_list_of_third_party_components_and_green_again(self):
+        # legal question Microsoft 1 (contract OPEN 34): while the MSI brings the merge module, the gate needs the file and its entry
+        dritt = os.path.join(self.rust, "paket", "windows-x64", "drittkomponenten.txt")
+        text = lesen(dritt)
+        os.remove(dritt)
+        r = self.tor()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("paket.drittkomponenten_fehlt", r.stderr)
+        self.assertIn("paket: windows-x64 lieferliste RED (exit 65)", r.stdout)
+        self.schreiben("paket/windows-x64/drittkomponenten.txt", text.replace("=== Microsoft Visual C++ Runtime ===", "=== Laufzeit ==="))
+        r = self.tor()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("paket.drittkomponenten_eintrag", r.stderr)
+        self.schreiben("paket/windows-x64/drittkomponenten.txt", text)
+        self.assertEqual(self.tor().returncode, 0, "counter-case: the real file")
+
+    def test_red_when_a_crate_without_licence_file_has_no_text_and_green_again(self):
+        # legal question Bun 3 (contract OPEN 34): a record N without its section in the supplement makes the gate red
+        self.schreiben("paket/windows-x64/fremd-crates.txt", "C | x | c1 | 1.0 | MIT OR Apache-2.0 | " + SHA_A + "\nN | x | c1 | 1.0\n")
+        self.schreiben("paket/windows-x64/fremd-verzeichnis.txt",
+                       FremdLizenzen.VERZEICHNIS.replace("quellen=x-src.tar.gz", "quellen=x-src.tar.gz | crates=x-mit | crates-nachtrag=lizenzen/x/crates.txt"))
+        self.schreiben("paket/windows-x64/lieferumfang.txt", FremdLizenzen.LIEFERUMFANG + "lizenz lizenzen/x/crates.txt datei:paket/windows-x64/crates.txt\n")
+        shutil.copy(os.path.join(HIER, "spdx", "MIT.txt"), self.schreiben_ordner("paket/spdx"))
+        self.schreiben("paket/windows-x64/crates.txt", "=== c2 1.0 ===\nLicence chosen: MIT\n")
+        r = self.tor()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("paket.fremd_crate_text_fehlt", r.stderr)
+        mit = lesen(os.path.join(HIER, "spdx", "MIT.txt")).replace("Copyright (c) <year> <copyright holders>", "Copyright (c) 2026 C1 Authors")
+        self.schreiben("paket/windows-x64/crates.txt", "=== c1 1.0 ===\nLicence chosen: MIT\n\n" + mit)
+        r = self.tor()
+        self.assertEqual(r.returncode, 0, "counter-case: the section of c1 with the MIT text and its copyright line\n" + r.stderr)
+
+    def schreiben_ordner(self, rel):
+        voll = os.path.join(self.rust, rel)
+        os.makedirs(voll, exist_ok=True)
+        return voll
+
     def test_red_with_a_forbidden_licence_and_green_again_after_it(self):
         self.schreiben("paket/windows-x64/fremd-verzeichnis.txt", FremdLizenzen.VERZEICHNIS.replace("| MIT |", "| GPL-3.0-only |"))
         r = self.tor()
@@ -5382,7 +5523,8 @@ class PaketTor(unittest.TestCase):
         self.assertIn("paket: macos-arm64 RED", r.stdout)
 
     def test_green_with_a_note_when_no_platform_has_a_foreign_source(self):
-        self.schreiben("paket/windows-x64/lieferumfang.txt", "# a comment with fremd:x:1.0\nprogramm bin/a.exe bin:a:a-prog\n")
+        self.schreiben("paket/windows-x64/lieferumfang.txt", "# a comment with fremd:x:1.0\nprogramm bin/a.exe bin:a:a-prog\n"
+                       "lizenz lizenzen/drittkomponenten.txt datei:paket/windows-x64/drittkomponenten.txt\n")
         r = self.tor()
         zeilen = [z for z in r.stdout.splitlines() if z.startswith("paket: ")]
         self.assertEqual((r.returncode, zeilen), (0, ["paket: no platform has a foreign source in its positive list",
@@ -5530,9 +5672,9 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
                                         "StartType": {"auto": "2", "demand": "3"}[start], "ErrorControl": "32769", "LoadOrderGroup": "",
                                         "Dependencies": "".join(d + "[~]" for d in abhaengig), "StartName": "NT SERVICE\\" + name,
                                         "Password": "", "Arguments": "", "Component_": k, "Description": ""})
-            # wb-halter: stop and delete only (162), until it has its service frame; every other service also starts on install (163)
+            # every service starts on install (163), wb-halter too since it has its service frame (alt: 162 for wb-halter)
             t["ServiceControl"].append({"ServiceControl": bau.msi_id("steuerung", name), "Name": name,
-                                        "Event": "162" if name == "wb-halter" else "163", "Arguments": "", "Wait": "1", "Component_": k})
+                                        "Event": "163", "Arguments": "", "Wait": "1", "Component_": k})
     # LocalDumps and the event sources: two components of their own below the product folder, 64-bit, a registry value as key path
     for schluessel, werte in (("localdumps", [("SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps\\" + s, "DumpCount", "#0")
                                               for s in localdumps]),
@@ -5705,11 +5847,10 @@ class MsiBau(unittest.TestCase):
                                           [{a: v for a, v in c.attrib.items() if a != "Id"} for c in k.findall(ns + "ServiceControl")])
         basis = {"Type": "ownProcess", "ErrorControl": "normal", "Vital": "yes"}
         steuerung = [{"Start": "install", "Stop": "both", "Remove": "uninstall", "Wait": "yes"}]
-        # the MSI does not start wb-halter until it has its service frame: its ServiceControl has no Start
-        ohne_start = {"Stop": "both", "Remove": "uninstall", "Wait": "yes"}
+        # both services start on install; wb-halter again since it has its service frame (alt: its ServiceControl had no Start)
         self.assertEqual(gesehen, {
             "wb-halter": (["$(var.Stufe)\\lib\\wb-halter.exe"], dict(basis, Name="wb-halter", DisplayName="wb-halter", Start="auto",
-                                                                     Account="NT SERVICE\\wb-halter"), [], [dict(ohne_start, Name="wb-halter")]),
+                                                                     Account="NT SERVICE\\wb-halter"), [], [dict(steuerung[0], Name="wb-halter")]),
             "wb-plattform": (["$(var.Stufe)\\bin\\wb-plattform.exe"], dict(basis, Name="wb-plattform", DisplayName="wb-plattform",
                                                                           Start="auto", Account="NT SERVICE\\wb-plattform"), [],
                              [dict(steuerung[0], Name="wb-plattform")]),
@@ -5893,8 +6034,9 @@ class MsiBau(unittest.TestCase):
             "steuerung ereignis": (steuerung(Event="1"), "msi_dienst"),
             "steuerung ohne warten": (steuerung(Wait="0"), "msi_dienst"),
             "steuerung fehlt": (lambda t: t["ServiceControl"].pop(), "msi_dienst"),
-            # the MSI does not start wb-halter on install (no service frame yet); the platform service it does start
-            "halter mit start": (steuerung("wb-halter", Event="163"), "msi_dienst"),
+            # the MSI starts both services on install; a holder without start is red as the platform service is
+            # (alt: "halter mit start", Event 163 red, while the holder had no service frame)
+            "halter ohne start": (steuerung("wb-halter", Event="162"), "msi_dienst"),
             "halter nur start": (steuerung("wb-halter", Event="1"), "msi_dienst"),
             "plattform ohne start": (steuerung("wb-plattform", Event="162"), "msi_dienst"),
             "rahmen per tabelle": (lambda t: t.__setitem__("MsiServiceConfig", [{"MsiServiceConfig": "C", "Name": "wb-halter", "Event": "1",

@@ -1,0 +1,40 @@
+Drittkomponenten in Werkbank fuer Windows
+=========================================
+
+Werkbank steht unter der Apache License 2.0. Das Installationspaket (MSI) bringt auch Komponenten
+Dritter mit. Fuer sie gelten die Bedingungen ihrer Hersteller, nicht die Apache License 2.0. Jede
+Komponente hat unten einen Eintrag.
+
+=== Microsoft Visual C++ Runtime ===
+
+  Komponente: die C-Laufzeit von Microsoft Visual C++ 2022, Fassung 14.44.35211, als Merge Module
+  Microsoft_VC143_CRT_x64.msm von Microsoft in der MSI. Sie legt ihre DLLs (darunter vcruntime140.dll)
+  in den Systemordner von Windows. Werkbank aendert sie nicht.
+  Hersteller: Microsoft Corporation.
+
+  Bedingungen: die Lizenzbestimmungen von Microsoft Visual Studio Community 2022, Abschnitt
+  "VERTREIBBARER CODE", unter
+  https://visualstudio.microsoft.com/license-terms/vs2022-ga-community/
+  Herkunft, Pruefsummen und die Bedingungen des Vertriebs stehen in lizenzen\microsoft\hinweis.txt.
+
+  Wer Werkbank installiert oder nutzt, nimmt fuer diese Laufzeit die Bedingungen von Microsoft an.
+  Insbesondere gilt:
+  - Die Laufzeit darf nicht zurueckentwickelt, dekompiliert oder disassembliert werden, ausser soweit
+    das anwendbare Recht es trotz dieser Beschraenkung ausdruecklich erlaubt.
+  - Die Laufzeit darf nur als Teil von Werkbank weitergegeben werden, nicht getrennt vom Programm.
+  Bei einem Widerspruch zwischen dieser Datei und den Bestimmungen von Microsoft gelten die
+  Bestimmungen von Microsoft.
+
+=== Bun 1.4.4 ===
+
+  Komponente: die Laufzeit bun.exe (Bun 1.4.4), unveraendert, als eigene Datei lib\bun\bun.exe, nur
+  wenn das Paket pi unter Windows mitbringt. Herkunft: das Projekt Bun (github.com/oven-sh/bun) und die Autoren
+  der eingebauten Teile.
+  Bedingungen: MIT fuer Bun selbst, LGPL-2.0 und LGPL-2.1 fuer JavaScriptCore, WebCore und tinycc,
+  MPL-2.0 fuer einzelne Teile und weitere freie Lizenzen. Die Texte, das Verzeichnis der Teile und der
+  Hinweis zum Ersetzen der Datei stehen im Ordner lizenzen\bun\ (Hinweis: lizenzen\bun\ersetzen.txt).
+
+=== Rust-Bibliotheken in den Programmen von Werkbank ===
+
+  Die Programme von Werkbank enthalten Rust-Bibliotheken Dritter unter freien Lizenzen. Die
+  Stueckliste mit Name, Fassung und Lizenz jeder Bibliothek steht in lizenzen\sbom.cdx.json.

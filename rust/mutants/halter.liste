@@ -1,9 +1,13 @@
 # Exclusions of the mutation gate for the crate halter (gates.sh, gate mutants, reads every mutants/*.liste).
 # Format and rules: mutants/README.md. One entry per line: <list> <kind> <pattern>.
 
-# halter, `orte` of the test build: the whole function stands behind the feature (the line 77 one is the
-# delivered build and stays in this run).
-erster re crates/halter/src/main.rs:52:9: replace linux::orte -> Orte with Default::default\(\)
+# halter, `linux::orte` in `src/main.rs`: one function with the choice inside, the seams behind the feature `pruefbau`,
+# the fixed places without it. The run without the feature has no test that reads the places of the program, so it
+# cannot catch "always `Default::default()`" (derived, not measured); the run with the feature does. The entry is anchored by the function, not
+# by a line, and matches exactly one mutant (measured with `cargo mutants --list -p halter`: 2196 mutants without the
+# pattern, 2195 with it). alt: `crates/halter/src/main.rs:52:9: …`, a line that no longer held the function, so the
+# entry matched nothing.
+erster re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace linux::orte -> Orte with Default::default\(\)$
 
 # halter, `Sammler::neu`: its body is `Sammler::default()`, so `Default::default()` is the same call (measured: the
 # struct derives `Default`, and `neu` adds nothing to it).
@@ -14,13 +18,22 @@ gleichwertig re crates/halter/src/antwortform.rs:308:9: replace Sammler::neu -> 
 # the change to frist, every other mutant of the wrapper is caught).
 gleichwertig re crates/halter/src/ziel.rs:111:9: replace <impl Write for Tcp>::flush -> io::Result<[(][)]> with Ok[(][(][)][)]
 
-# halter, the functions of `mod windows` in `src/main.rs` (`ende`, `pipe`, `lauf`): they stand behind `cfg(windows)` and are never
-# compiled on the Mac or under Linux, so no test of the gate can catch their mutants. They run on the Windows test machine before
-# every delivery under Windows (decision of the orchestrator, 02.12.2026). They are not equivalent; the list `gleichwertig` is used
-# because it leaves a mutant out of both runs, and the format has no list for a platform. One entry per mutant, each anchored by
-# function and matching exactly one mutant (measured with `cargo mutants --list -p halter`, with and without the pattern); no
-# entry matches code outside `mod windows`.
-gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace windows::ende -> ExitCode with Default::default\(\)$
-gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace windows::pipe -> Result<peerkanal::Server, Startfehler> with Ok\(Default::default\(\)\)$
+# halter, the functions of `mod windows` in `src/main.rs` (the service run on the frame: `melden`, `journal`, `Journal::write`,
+# `Stopsignal::gesetzt`, `Halter::laufen`, `lauf`, `dienen`, `pipe`): they stand behind `cfg(windows)` and are never compiled on the
+# Mac or under Linux, so no test of the gate can catch their mutants. They run on the Windows test machine before every delivery
+# under Windows (decision of the orchestrator, 02.12.2026). They are not equivalent; the list `gleichwertig` is used because it
+# leaves a mutant out of both runs, and the format has no list for a platform. One entry per mutant, each anchored by function and
+# matching exactly one mutant (measured with `cargo mutants --list -p halter`, with and without the pattern); no entry matches code
+# outside `mod windows`. Alt (until the service run on the frame): four entries for `ende`, `pipe`, `lauf` and `!=` in `lauf`.
+gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace windows::melden with \(\)$
+gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace windows::journal with \(\)$
+gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace windows::<impl Write for Journal>::write -> io::Result<usize> with Ok\(0\)$
+gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace windows::<impl Write for Journal>::write -> io::Result<usize> with Ok\(1\)$
+gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace windows::<impl Haltesignal for Stopsignal>::gesetzt -> bool with true$
+gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace windows::<impl Haltesignal for Stopsignal>::gesetzt -> bool with false$
+gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace windows::<impl FreierDienst for Halter>::laufen -> Result<\(\), dienstrahmen::Startfehler> with Ok\(\(\)\)$
 gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace windows::lauf -> ExitCode with Default::default\(\)$
-gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace != with == in windows::lauf$
+gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace windows::dienen -> Result<\(\), Startfehler> with Ok\(\(\)\)$
+gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace != with == in windows::dienen$
+gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace == with != in windows::dienen$
+gleichwertig re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace windows::pipe -> Result<peerkanal::Server, Startfehler> with Ok\(Default::default\(\)\)$

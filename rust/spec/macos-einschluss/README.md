@@ -545,7 +545,7 @@ Schwäche absichtlich ein oder läuft ohne Profil und muss rot werden.
 | M12 | Der Agent einer anderen Sitzung ist nicht signalisierbar | A142 | gemessen |
 | M13 | `launchctl submit` startet nichts außerhalb des Profils | A142 | gemessen (Exit 1) |
 | M14 | Selbstprüfung als Tor, fail closed | A142 | Startkosten gemessen; Tor nicht gebaut |
-| M15 | Nach Sitzungsende und Frist von 5 s lebt kein Prozess mit dem Merkmal | A142 | gemessen (Messlauf 2c) |
+| M15 | Nach Sitzungsende und Frist von 5 s lebt kein Prozess mit dem Merkmal | A142 | gemessen (Messlauf 2c); Wächter nicht gebaut, bis dahin startet unter macOS kein Lauf mit Einschluss (`rust/spec/dienst/VERTRAG.md`, DI12 Punkt 12; Entscheid des Orchestrators, 03.12.2026) |
 | M16 | Stirbt der Wächter, räumt der nächste Start auf, bevor er startet | A142 | hergeleitet |
 | M17 | `git` läuft unter dem Profil (Ordner der Command Line Tools, nur Lesen); eine Funktionszusage, keine Sicherheitszusage | A142 | gemessen (Messlauf 3) |
 

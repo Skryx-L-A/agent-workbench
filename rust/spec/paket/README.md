@@ -2265,8 +2265,11 @@ Vertriebs (Zeilen 41 bis 47 der Community-Lizenz) und die Belege mit sha256. Die
 mit der Quellenform `fremd:` (Name, Fassung, sha256 des geladenen Textes) dazu, sobald das Verzeichnis der Fremdlizenzen einen Eintrag für das
 Merge Module hat; ohne Eintrag macht `bau.py fremd` jeden Text rot (`text_unbenutzt`) (OPEN 39 c). Die Bedingung „Vertreiber und Endnutzer auf
 Bedingungen verpflichten, die den Code mindestens so schützen“ steht in der SDK-Lizenz und in der Community-Lizenz (Zeile 43); sie trifft
-auch die Lizenz des Produkts. Das prüft der Betreiber vor der ersten Auslieferung (Liste „Rechtliche Prüfung“, OPEN 34; hergeleitet aus den
-Texten, nicht juristisch geprüft). alt: „Durch `+crt-static` liegt Code der C-Laufzeit (`libcmt.lib`, `libvcruntime.lib` der Build Tools)
+auch die Lizenz des Produkts. **Beantwortet** (Entscheid des Betreibers, 03.12.2026, auf Grundlage der Einschätzung des Orchestrators vom
+03.12.2026; kein Rechtsgutachten): Die Bedingung trägt nur mit einer Maßnahme, der Datei der Drittkomponenten `lizenzen/drittkomponenten.txt`
+mit dem Eintrag der Microsoft Visual C++ Runtime; ein Lizenzdialog in der MSI ist nicht nötig (Liste „Rechtliche Prüfung“ in OPEN 34, Frage
+Microsoft 1; Abschnitt „Rechtliche Prüfung: Antworten und zwei Maßnahmen“). alt: „Das prüft der Betreiber vor der ersten Auslieferung (Liste
+„Rechtliche Prüfung“, OPEN 34; hergeleitet aus den Texten, nicht juristisch geprüft).“ alt: „Durch `+crt-static` liegt Code der C-Laufzeit (`libcmt.lib`, `libvcruntime.lib` der Build Tools)
 und der UCRT (`libucrt.lib` des SDK) in jedem ausgelieferten Programm. […] Für das SDK ist der Text geladen (oben); für die C-Laufzeit fehlt
 er. Die Zeilen fehlen darum noch, und vor der ersten Auslieferung muss der Text der Lizenz der Build Tools von Visual Studio 2022 vorliegen
 (OPEN 39 c).“
@@ -2276,7 +2279,14 @@ er. Die Zeilen fehlen darum noch, und vor der ersten Auslieferung muss der Text 
 Herkunft: Entscheid des Orchestrators, 01.12.2026 (Teil B, Punkt 5: B1 im Wegwerf-Klon der Windows-VM, ohne Netz, zuerst unsigniert; die
 Lizenz von WiX in der Bauwerkzeugliste messen). Dieser Abschnitt legt die Schritte 4 bis 7 des Windows-Pakets fest, ohne Dienste und ohne
 Custom Actions (Teile B3 und B4). Gebaut ist mit ihm noch keine MSI: Der Lauf in der VM folgt; bis dahin ist jede Angabe zur fertigen MSI
-hergeleitet. **Bis zur Rechtlichen Prüfung (6) geht keine MSI an Dritte**, auch keine unsignierte.
+hergeleitet. **Eine MSI geht erst an Dritte, auch eine unsignierte, wenn zwei Bedingungen der Rechtlichen Prüfung erfüllt sind**
+(Entscheid des Betreibers, 03.12.2026, auf Grundlage der Einschätzung des Orchestrators vom 03.12.2026; Abschnitt „Rechtliche Prüfung:
+Antworten und zwei Maßnahmen“): (1) Das Paket legt für jede der zwölf Crates ohne eigene Lizenzdatei den Standardtext ihrer SPDX-Lizenz mit
+dem Copyright-Vermerk bei (Frage Bun 3; `bau.py fremd`, Code `crate_text_fehlt`); (2) das Paket trägt die Datei der Drittkomponenten mit dem
+Eintrag der Microsoft Visual C++ Runtime und dem Verweis auf die Bedingungen von Microsoft (Frage Microsoft 1; `bau.py lieferliste`, Codes
+`drittkomponenten_fehlt` und `drittkomponenten_eintrag`). Beide prüft das Tor `paket`. Die anderen Sperren der Auslieferung bleiben: die
+Meldungstabelle mit `EventMessageFile` (OPEN 41), der Rückbau der angelegten Ordner (Teil B4, OPEN 42) und der Dienstrahmen des Halters
+(OPEN 44). alt: „**Bis zur Rechtlichen Prüfung (6) geht keine MSI an Dritte**, auch keine unsignierte.“
 
 **WiX 5.0.2, gemessen am 01.12.2026** (selbst geladen, ohne Konto; Datum laut `date -u` 2026-12-01T19:30:30Z):
 
@@ -2378,7 +2388,7 @@ Text gegen den gestuften Baum; jeder Befund ist rot:
 | `msi_ebene_suche` | `AppSearch` hat außer den Zeilen des Merge Modules nicht genau die Zeile `EBENE_VORHANDEN`/`EbeneSuche`, oder `DrLocator` hat nicht genau eine Zeile `EbeneSuche` ohne `Parent` mit dem Pfad `[CommonAppDataFolder]agent-workbench` und der Tiefe 0 (oder leer) |
 | `msi_ebene_bedingung` | `Upgrade` hat keine Zeile mit dem festen `UpgradeCode` und `WIX_UPGRADE_DETECTED`, oder `LaunchCondition` hat nicht die Bedingung und den Satz oben |
 | `msi_custom_action` | `CustomAction` hat außer den Zeilen des Merge Modules mit Typ 51 nicht genau die Zeilen `WbEinrichtenErst` (Ziel `--einrichten --erst`) und `WbEinrichten` (Ziel `--einrichten`), je Typ 3090 mit der Quelle Datei `bin/wb-plattform.exe` (ohne diese Datei keine Zeile), oder `InstallExecuteSequence` hat nicht genau einmal `WbEinrichtenErst` mit der Bedingung `NOT Installed AND NOT WIX_UPGRADE_DETECTED` und genau einmal `WbEinrichten` mit `NOT REMOVE~="ALL" AND (Installed OR WIX_UPGRADE_DETECTED)`, in der Folge `InstallServices` < `WbEinrichtenErst` < `WbEinrichten` < `StartServices`; ohne die Datei ist jede der beiden Zeilen in der Folge rot (Nachtrag Teil B3). alt: genau `WbEinrichten` mit `NOT REMOVE~="ALL"` zwischen `InstallServices` und `StartServices`; davor „eine Zeile in `CustomAction` außer der des Merge Modules mit Typ 51“ |
-| `msi_dienst` | `ServiceInstall` und `ServiceControl` haben nicht genau die Zeilen von `DIENSTE` für die Programme des Baums (Spalten unten; `ServiceControl` mit dem Ereignis 162 für `wb-halter`, sonst 163, OPEN 44), oder `MsiServiceConfig` oder `MsiServiceConfigFailureActions` hat eine Zeile (Nachtrag Teil B3). alt: „eine Zeile in `ServiceInstall` (B3)“ |
+| `msi_dienst` | `ServiceInstall` und `ServiceControl` haben nicht genau die Zeilen von `DIENSTE` für die Programme des Baums (Spalten unten; `ServiceControl` mit dem Ereignis 163 für jeden Dienst, OPEN 44; alt: „mit dem Ereignis 162 für `wb-halter`, sonst 163“), oder `MsiServiceConfig` oder `MsiServiceConfigFailureActions` hat eine Zeile (Nachtrag Teil B3). alt: „eine Zeile in `ServiceInstall` (B3)“ |
 | `msi_localdumps`, `msi_ereignisquelle`, `msi_registry` | ein Schlüssel von `localdumps.txt` hat nicht genau einen Wert `DumpCount` `#0` unter `HKLM` (Root 2), eine Ereignisquelle nicht genau einen Wert `TypesSupported` `#7`; eine andere eigene Zeile in `Registry`, eine Zeile des Merge Modules dort oder ein Wert in einer Komponente ohne das Bit 64 Bit (256) ist `msi_registry` (neu, Nachtrag Teil B3) |
 | `msi_version` | `ProductVersion` ist nicht die Version des Baus (oder sie mit `.0`), oder `UpgradeCode` ist nicht der feste |
 
@@ -2423,12 +2433,14 @@ Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles 
    | `bin/wb-plattform.exe` | `wb-plattform` | `NT SERVICE\wb-plattform` | `auto` (2) (Antwort 3; alt: `demand` (3)) | nichts |
 
    Für beide gilt: `Type="ownProcess"` (16), `ErrorControl="normal"` mit `Vital="yes"` (32769), `DisplayName` gleich dem Namen, kein
-   Kennwort, keine Argumente, keine Gruppe, keine Beschreibung. `ServiceControl` für `wb-plattform` mit `Start="install" Stop="both"
-   Remove="uninstall" Wait="yes"` (Ereignis 163, Warten 1). **`wb-halter` startet die MSI bei der Installation nicht**, bis der Halter
-   den Dienstrahmen hat: `ServiceControl` nur mit `Stop="both" Remove="uninstall" Wait="yes"` (Ereignis 162, `DIENST_OHNE_START`);
-   `Start="install"` kommt mit dem Dienstrahmen zurück (Entscheid des Orchestrators, 02.12.2026; OPEN 44). Das Tor prüft das Ereignis je
-   Dienst; `Start` an `wb-halter` ist rot (`msi_dienst`). alt: „`ServiceControl` mit `Start="install" Stop="both" Remove="uninstall"
-   Wait="yes"` (Ereignis 163, Warten 1)“ für beide Dienste. Eine Datei der Art `dienst` ohne Eintrag oder ein Eintrag mit anderer Art
+   Kennwort, keine Argumente, keine Gruppe, keine Beschreibung. `ServiceControl` für beide Dienste mit `Start="install" Stop="both"
+   Remove="uninstall" Wait="yes"` (Ereignis 163, Warten 1): Der Halter hat den Dienstrahmen (Halter-Vertrag, Abschnitt 2.2a,
+   „Dienstrahmen“; OPEN 44, geschlossen), und `DIENST_OHNE_START` ist leer. Das Tor prüft das Ereignis je Dienst; ein Ereignis außer 163
+   ist rot (`msi_dienst`, Fälle `halter ohne start`, `halter nur start`, `plattform ohne start`). alt: „**`wb-halter` startet die MSI bei
+   der Installation nicht**, bis der Halter den Dienstrahmen hat: `ServiceControl` nur mit `Stop="both" Remove="uninstall" Wait="yes"`
+   (Ereignis 162, `DIENST_OHNE_START`); `Start="install"` kommt mit dem Dienstrahmen zurück (Entscheid des Orchestrators, 02.12.2026;
+   OPEN 44). Das Tor prüft das Ereignis je Dienst; `Start` an `wb-halter` ist rot (`msi_dienst`).“ Älter: „`ServiceControl` mit
+   `Start="install" Stop="both" Remove="uninstall" Wait="yes"` (Ereignis 163, Warten 1)“ für beide Dienste. Eine Datei der Art `dienst` ohne Eintrag oder ein Eintrag mit anderer Art
    ergibt `wxs_dienst`.
    Abhängigkeiten stehen als `ServiceDependency` im Eintrag (Spalte `Dependencies`, Trenner `[~]`). Der Dienstteil des Modellwegs
    (`NT SERVICE\wb-modellweg`, hängt an `wb-halter`; Halter-Vertrag 2.2a, Vertrag `modellweg` Abschnitt 17a.9) hat noch kein Programm
@@ -2476,8 +2488,14 @@ Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles 
      alt: „Bis der Halter die Startform annimmt, endet er damit in Schritt 2 mit 78 (Halter-Vertrag, OPEN 45).“ alt: „Dort ist er offen: Der Entscheid verlangt eine Datei ohne Konten, der Halter verlangt unter Windows mindestens ein Konto“.
    - **Rahmenwerte** jedes Dienstes des Rahmens nach Antwort 1.
 
-   **Nicht auslieferbar, solange der Halter keinen Dienstrahmen hat** (`SERVICE_RUNNING`, Stop-Ereignis, Wiederanlauf, Ereigniszeile;
-   Entscheid des Orchestrators, 02.12.2026; OPEN 44). Bis dahin startet die MSI `wb-halter` bei der Installation nicht (Punkt 1).
+   **Dienstrahmen des Halters gemessen** (VM, 03.12.2026; Halter-Vertrag, Abschnitt 2.2a, „Dienstlauf“, Stand): `SERVICE_RUNNING` nach
+   Schritt 4, Stop-Ereignis, Wiederanlauf nach einem Absturz und die Ereigniszeile sind am echten Dienst grün; die MSI startet `wb-halter`
+   bei der Installation (`Start="install"`, Ereignis 163, Punkt 1). Die Sperre wegen des Dienstrahmens entfällt (OPEN 44). alt: „**Nicht
+   auslieferbar, solange der Halter keinen Dienstrahmen hat** (`SERVICE_RUNNING`, Stop-Ereignis, Wiederanlauf, Ereigniszeile; Entscheid
+   des Orchestrators, 02.12.2026; OPEN 44). Stand: Der Dienstrahmen des Halters ist gebaut, nicht gemessen (Halter-Vertrag, Abschnitt
+   2.2a, „Dienstrahmen“); die MSI startet `wb-halter` wieder bei der Installation (Punkt 1). Diese Zeile entfällt erst, wenn die Messung
+   des Halters am echten Dienst in der Windows-VM grün ist.“ alt: „Bis dahin startet die MSI `wb-halter` bei der Installation nicht
+   (Punkt 1).“
 
    **Die MSI ist nicht installierbar, bis `--einrichten` gemergt ist.** `wb-plattform` endet heute bei jedem Argument mit 64
    (`rust/crates/plattform/src/lib.rs`, `programm`); eine MSI aus dieser Quelle bricht deshalb bei jeder Installation ab (hergeleitet).
@@ -2583,7 +2601,8 @@ Herkunft: Entscheid des Orchestrators, 30.11.2026 (Vertrag `windows-einschluss`,
 Einschluss unter Bun 1.4.4 als gelieferter Laufzeit, bis eine Node-Fassung mit libuv 1.53.0 erscheint). Dazu die Entscheide des
 Orchestrators vom 01.12.2026: Programme, die die Person nicht selbst aufruft, liegen in `lib/`; copilot wird nie mit Bun
 ausgeliefert. Zur Lizenz: Entscheid des Orchestrators, 01.12.2026, Option (a) mit fünf Bedingungen (OPEN 34). Der Entscheid
-ist vorläufig bis zur ersten Auslieferung; der Betreiber kann ihn umstoßen. **Bis die Bedingungen 1 bis 3 erfüllt sind, liefert
+gilt (Entscheid des Betreibers, 03.12.2026, auf Grundlage der Einschätzung des Orchestrators vom 03.12.2026). alt: „Der Entscheid ist
+vorläufig bis zur ersten Auslieferung; der Betreiber kann ihn umstoßen.“ **Bis die Bedingungen 1 bis 3 erfüllt sind, liefert
 der Bau diese Dateien nicht aus.** Stand 01.12.2026: Liste, Prüfer, Verzeichnis, Lizenztexte, Hinweis und Quellarchive sind
 vorbereitet (Abschnitte unten); der Prüfer ist grün auf den echten Dateien (gemessen) und hängt in `./gates.sh paket` und im Befehl
 `stufen`; der Bau liefert die Dateien weiter nicht aus (OPEN 35 c).
@@ -2651,8 +2670,8 @@ Bedingungen um. Die Spalte „Liste“ der Tabelle oben meint die Liste von `den
 
 #### Bedingung 1: Liste für gelieferte Fremddateien und ihr Prüfer
 
-Herkunft: Entscheid des Orchestrators, 01.12.2026. Nachtrag desselben Tages (Herkunft: Entscheid des Orchestrators, 01.12.2026; vorläufig
-bis zur ersten Auslieferung): MPL-2.0 ist Klasse `schwach` mit denselben Bedingungen wie LGPL-2.x; die sieben bisherigen Vorschläge
+Herkunft: Entscheid des Orchestrators, 01.12.2026. Nachtrag desselben Tages (Herkunft: Entscheid des Orchestrators, 01.12.2026; gilt nach
+dem Entscheid des Betreibers, 03.12.2026; alt: „vorläufig bis zur ersten Auslieferung“): MPL-2.0 ist Klasse `schwach` mit denselben Bedingungen wie LGPL-2.x; die sieben bisherigen Vorschläge
 (ICU, MIT-0, Unlicense, CC0-1.0, IJG, `LicenseRef-ipadic`, `LicenseRef-public-domain`) und BlueOak-1.0.0 (minimatch im Bündel von pi) sind
 `frei`. Kein Eintrag der Liste hat mehr die Herkunft `vorschlag` oder die Klasse `offen`; beides bleibt als Form erlaubt.
 
@@ -2706,7 +2725,8 @@ Bedingung rot und mit allen grün, `LGPL-3.0` rot, Text fehlt rot, Aufruf mit Ex
 grün; MPL-2.0 als `offen` ergibt fünf rote Teile; ohne die vier Archive der Crates sind diese rot), `FremdOrdner` (die Ordnerform) und
 `BunVorrat` (das Rezept der Sammeltexte).
 
-**Tor und Bau (Entscheid des Orchestrators, 01.12.2026, vorläufig bis zur ersten Auslieferung).** Der Prüfer hängt an zwei Stellen, beide
+**Tor und Bau (Entscheid des Orchestrators, 01.12.2026; gilt nach dem Entscheid des Betreibers, 03.12.2026; alt: „vorläufig bis zur ersten
+Auslieferung“).** Der Prüfer hängt an zwei Stellen, beide
 schließen bei einem Befund (fail closed): (1) `./gates.sh paket` ruft ihn für jede Plattform unter `rust/paket/`, deren Positivliste eine
 Zeile mit Quelle `fremd:` oder `fremd-ordner:` hat; ein Befund oder eine nicht lesbare Positivliste macht das Tor rot; ohne solche Zeile
 meldet es das und ist grün. Danach fährt das Tor die Tests des Paketbaus, `rust/paket/test_bau.py` (`python3 -I -B`, nur
@@ -2778,7 +2798,8 @@ Crates, Kopf einer WebKit-Datei) ist `rust/paket/windows-x64/bun-vorrat.py`; zwe
 | `webkit-d6375c72-source.tar.gz` | `https://github.com/oven-sh/WebKit/tree/d6375c72affe0f70222cdcb45012b10f0bf3a9d5` | 308 540 472 | `9bcac50fc7caddd6470b66821160e292e92c319a6e1730336f9edf331134924d` |
 | `tinycc-05f0fafa-source.tar.gz` | `https://github.com/oven-sh/tinycc/archive/05f0fafaa3be31e31d7b4b5c17dc60f62c991171.tar.gz` | 1 036 641 | `50750680312923a59fdd36ae41f7091d8e35e51909d0e0b25b0b33ea9534bc08` |
 
-   Dazu die Quellen der MPL-2.0-Teile (Entscheid des Orchestrators, 01.12.2026, vorläufig bis zur ersten Auslieferung; gemessen am
+   Dazu die Quellen der MPL-2.0-Teile (Entscheid des Orchestrators, 01.12.2026; gilt nach dem Entscheid des Betreibers, 03.12.2026,
+   alt: „vorläufig bis zur ersten Auslieferung“; gemessen am
    01.12.2026 an der geladenen Datei; die Crates tragen die Prüfsumme der `Cargo.lock` des Tags):
 
 | Archiv | Adresse | Größe | sha256 |
@@ -2803,9 +2824,51 @@ Crates, Kopf einer WebKit-Datei) ist `rust/paket/windows-x64/bun-vorrat.py`; zwe
 
 Der sha256-Pin von `bun.exe` bleibt (Zeile `fremd:bun:1.4.4:<sha256>` und Eintrag im Manifest). Eine ersetzte Datei weicht vom
 Manifest ab, und der Prüfbefehl meldet das (hergeleitet aus dem Manifest, nicht an `bun.exe` gemessen). Der Hinweis sagt das und
-erklärt, dass es das Ersetzen nicht verbietet. Ob das mit dem Recht zum Ersetzen nach LGPL-2.x verträglich ist, ist **nicht
-entschieden** und steht in der Liste „Rechtliche Prüfung“ unter OPEN 34. **Es liegt kein Rechtsgutachten vor** (Herkunft:
-Entscheid des Orchestrators, 01.12.2026). Der Entscheid ist vorläufig bis zur ersten Auslieferung.
+erklärt, dass es das Ersetzen nicht verbietet. Das ist mit dem Recht zum Ersetzen nach LGPL-2.x verträglich (Entscheid des Betreibers,
+03.12.2026, auf Grundlage der Einschätzung des Orchestrators vom 03.12.2026; Frage Bun 1 der Liste „Rechtliche Prüfung“ unter OPEN 34).
+alt: „Ob das mit dem Recht zum Ersetzen nach LGPL-2.x verträglich ist, ist **nicht entschieden** und steht in der Liste „Rechtliche
+Prüfung“ unter OPEN 34.“ **Es liegt kein Rechtsgutachten vor** (Herkunft: Entscheid des Orchestrators, 01.12.2026; Entscheid des
+Betreibers, 03.12.2026). Der Entscheid gilt. alt: „Der Entscheid ist vorläufig bis zur ersten Auslieferung.“
+
+#### Rechtliche Prüfung: Antworten und zwei Maßnahmen (Nachtrag 03.12.2026)
+
+Herkunft: Entscheid des Betreibers, 03.12.2026, auf Grundlage der Einschätzung des Orchestrators vom 03.12.2026. Die Antworten sind aus
+den Lizenztexten hergeleitet. **Es gibt kein Rechtsgutachten.** Die neun Fragen und ihre Antworten stehen in OPEN 34 (Liste „Rechtliche
+Prüfung“). Zwei Antworten tragen nur mit einer Maßnahme, die vor der ersten Auslieferung an Dritte gebaut und im Tor `paket` geprüft ist:
+
+1. **Lizenztexte der zwölf Crates ohne Lizenzdatei (Frage Bun 3).** Die zwölf Crates stehen in OPEN 34 (e iv): `anes`, `blake2b_simd`,
+   `enum-map`, `enum-map-derive`, `r-efi`, `selectors`, `wasip3`, `wasm-encoder`, `wasm-metadata`, `wasmparser`, `wit-component`,
+   `wit-parser`. Je Crate steht in `rust/paket/windows-x64/fremd-crates.txt` unter ihrem Record `C` ein Record `N | bun | <crate> | <fassung>`
+   (das Rezept `bun-vorrat.py` schreibt ihn, wenn das Archiv keine Lizenzdatei hat). Der Record `P` von Bun in `fremd-verzeichnis.txt` nennt
+   mit `crates-nachtrag=lizenzen/bun/crates-ohne-lizenzdatei.txt` das Ziel; die Positivliste trägt dazu die Zeile
+   `lizenz lizenzen/bun/crates-ohne-lizenzdatei.txt datei:paket/windows-x64/bun-crates-ohne-lizenzdatei.txt`. Die Datei hat je Crate einen
+   Abschnitt `=== <crate> <fassung> ===` mit der Zeile `Licence chosen: <SPDX-Kennung>`, dem Standardtext dieser Lizenz und dem
+   Copyright-Vermerk der Crate. Gewählt ist MIT, wo der Ausdruck die Wahl lässt; `selectors` trägt MPL-2.0. Die Standardtexte liegen unter
+   `rust/paket/spdx/` (SPDX License List 3.27.0, `https://github.com/spdx/license-list-data`, Ordner `text/`, geladen am 03.12.2026):
+   `MIT.txt` sha256 `b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5`, `MPL-2.0.txt` sha256
+   `66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172` (gleich dem Text `lizenzen/bun/mpl-2.0.txt`). Die Vermerke stammen aus den
+   Archiven von crates.io (sha256 gleich `fremd-crates.txt`, gemessen am 03.12.2026): `Cargo.toml` (Feld `authors`), `AUTHORS` (r-efi),
+   die Köpfe von `src/lib.rs` (enum-map, enum-map-derive, wasmparser) und `README.md` (anes); ohne Autoren (wasip3, wasm-metadata) nennt der
+   Vermerk die Beitragenden des Repositorys aus dem Feld `repository`. Mailadressen sind weggelassen.
+   **Prüfung:** `bau.py fremd` (Funktion `crate_nachtrag_pruefen`) ist rot mit `crate_text_fehlt`, wenn ein Record `N` keinen Record `C`
+   hat, `crates-nachtrag=` fehlt oder nicht auf eine Zeile `datei:` unter `lizenzen/` zeigt, die Datei fehlt, ein Abschnitt fehlt, die
+   gewählte Lizenz kein Glied des Ausdrucks oder nicht erlaubt ist, der Standardtext unter `rust/paket/spdx/` fehlt oder der Abschnitt
+   ihn nicht mit einer Zeile `Copyright` enthält (beim Text mit Platzhalter an dessen Stelle, sonst davor). Fälle und Gegenproben:
+   `test_bau.py`, Klasse `FremdEchteListe` (die echten zwölf, je Fall rot und die echten Dateien grün) und Klasse `PaketTor` (das Tor rot
+   ohne Abschnitt, grün mit ihm).
+2. **Datei der Drittkomponenten (Frage Microsoft 1).** Das Paket trägt `lizenzen/drittkomponenten.txt` (Quelle
+   `datei:paket/windows-x64/drittkomponenten.txt`). Der Eintrag `=== Microsoft Visual C++ Runtime ===` nennt das Merge Module
+   `Microsoft_VC143_CRT_x64.msm`, verweist auf die Lizenzbestimmungen von Microsoft
+   (`https://visualstudio.microsoft.com/license-terms/vs2022-ga-community/`) und auf `lizenzen\microsoft\hinweis.txt` und nennt die zwei
+   Bedingungen: kein Zurückentwickeln und keine Weitergabe außerhalb des Programms. Weitere Einträge nennen Bun und die Stückliste der
+   Rust-Bibliotheken. Ein Lizenzdialog in der MSI ist nicht nötig; bei der stillen Installation nimmt die Organisation die Bedingungen
+   über ihre Admins an (hergeleitet). **Prüfung:** `bau.py lieferliste` (Funktion `drittkomponenten_pruefen`) ist rot, solange die Liste
+   des Merge Modules besteht und die Positivliste nicht genau eine Zeile `lizenz lizenzen/drittkomponenten.txt datei:<pfad>` hat oder die
+   Datei fehlt (`drittkomponenten_fehlt`), oder wenn der Eintrag fehlt oder eine der Angaben `Microsoft_VC143_CRT_x64.msm`, die Adresse der
+   Bestimmungen, „nicht zurueckentwickelt“ und „nur als Teil von Werkbank weitergegeben“ nicht in ihm steht (`drittkomponenten_eintrag`).
+   Fälle und Gegenproben: `test_bau.py`, Klassen `Lieferliste` und `PaketTor`.
+
+Das Tor `notices` (`rust/gates.sh`) bleibt unverändert: Es prüft nur übernommenen Code in eigenen Crates, keine gelieferte Fremddatei.
 
 **Quellenform `fremd:` (Erweiterung der Positivliste).** Die Positivliste des Windows-Pakets kennt eine vierte Quellenform:
 `fremd:<name>:<fassung>:<sha256>`. `name` hat die Form `[a-z0-9][a-z0-9._-]{0,63}`, `fassung` die Form `[0-9A-Za-z.+-]{1,64}`, `sha256`
@@ -2826,7 +2889,8 @@ lizenz lizenzen/bun/tinycc-copying fremd:tinycc-lgpl:05f0fafaa3be31e31d7b4b5c17d
 
 Die Referenz (`spec/paket/referenz.py`), die Fälle (`bau-faelle.py`) und die Gegenprobe kennen die Form noch nicht (OPEN 35).
 
-**Quellenform `fremd-ordner:` (Entscheid des Orchestrators, 01.12.2026, vorläufig bis zur ersten Auslieferung).** pi (OPEN 36) besteht aus
+**Quellenform `fremd-ordner:` (Entscheid des Orchestrators, 01.12.2026; gilt mit dem Bun-Entscheid nach dem Entscheid des Betreibers,
+03.12.2026; alt: „vorläufig bis zur ersten Auslieferung“).** pi (OPEN 36) besteht aus
 89 Dateien, die das Muster `*.js` der Ausschlussliste träfe. Statt 89 Zeilen der Positivliste gibt es eine fünfte Quellenform für einen Ordner
 aus einem gepinnten Archiv: `fremd-ordner:<name>:<fassung>:<sha256>`, Art `daten`, `name` und `fassung` mit den Formen von `fremd:`
 (Namen von `fremd:` und `fremd-ordner:` bilden einen Namensraum), das Ziel ist der Ordner ohne `/` am Ende, die `sha256` ist die der
@@ -3234,10 +3298,16 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
 - Der Prüfbefehl ist rot bei `nicht_pruefbar` (fail closed) und lässt bei jedem Befund die Zeile der Stelle weg.
 - Das Manifest enthält keinen Zeitstempel. Ein reproduzierbarer Bau (gleiche Quellen, gleiche Prüfsummen) ist nicht zugesagt.
 - Die Pfade im Manifest sind klein geschrieben (unter macOS auch groß); verglichen wird ohne Rücksicht auf die Schreibung.
-- (Entscheid des Orchestrators, 01.12.2026, vorläufig bis zur ersten Auslieferung) Bun 1.4.4 wird als unveränderte, getrennte Datei
+- (Entscheid des Orchestrators, 01.12.2026; gilt nach dem Entscheid des Betreibers, 03.12.2026; alt: „vorläufig bis zur ersten
+  Auslieferung“) Bun 1.4.4 wird als unveränderte, getrennte Datei
   `lib/bun/bun.exe` für pi ausgeliefert, unter fünf Bedingungen (OPEN 34); bis die Bedingungen 1 bis 3 erfüllt sind, liefert der
   Bau die `fremd:`-Zeilen nicht aus.
-- (Entscheid des Orchestrators, 01.12.2026, vorläufig bis zur ersten Auslieferung, wie der Bun-Entscheid) MPL-2.0 ist Klasse `schwach`
+- (Entscheid des Betreibers, 03.12.2026, auf Grundlage der Einschätzung des Orchestrators vom 03.12.2026; kein Rechtsgutachten) Die neun
+  Fragen der Rechtlichen Prüfung (Bun 1 bis 5, Microsoft 1 bis 4) sind beantwortet (OPEN 34). Vor der ersten Auslieferung an Dritte trägt
+  das Paket die Lizenztexte der zwölf Crates ohne Lizenzdatei und die Datei der Drittkomponenten mit dem Eintrag der Microsoft Visual C++
+  Runtime; das Tor `paket` ist rot, wenn eines fehlt.
+- (Entscheid des Orchestrators, 01.12.2026, wie der Bun-Entscheid; gilt nach dem Entscheid des Betreibers, 03.12.2026; alt: „vorläufig bis
+  zur ersten Auslieferung, wie der Bun-Entscheid“) MPL-2.0 ist Klasse `schwach`
   mit denselben Bedingungen wie LGPL-2.x: nur unverändert und getrennt geliefert, Lizenztext im Paket, Quellarchive neben der MSI
   (`certdata.txt` am Stand von Bun 1.4.4 und die Crates `cssparser`, `cssparser-macros`, `dtoa-short`, `selectors` am Lock-Stand); Grund:
   Datei-Copyleft, Werkbank ändert keine Datei. ICU, MIT-0, Unlicense, CC0-1.0, IJG, `LicenseRef-ipadic`, `LicenseRef-public-domain` und
@@ -3343,9 +3413,11 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     Bau. (f) Zwei Dateien gleichen Namensstamms, `/etc/werkbank/vorgabe.json` und `/etc/werkbank/vorgabe/`, liegen nebeneinander.
     Empfehlung: den Ordner des Helfers mit dem Bau in `/etc/werkbank/firmenvorgabe/` umbenennen, falls die Verwechslung stört; hier
     bleibt der Name, damit Fälle und Vertrag zueinander passen.
-34. **Lizenz von Bun 1.4.4 (Nachtrag 01.12.2026), entschieden mit Bedingungen, vorläufig.** Entscheid des Orchestrators, 01.12.2026:
-    Option (a) mit fünf Bedingungen. **Der Entscheid ist vorläufig bis zur ersten Auslieferung; der Betreiber bekommt ihn im Bericht und
-    kann ihn umstoßen.** Lage: Bun bindet JavaScriptCore und WebCore (LGPL-2.0) und tinycc (LGPL-2.1) statisch; weitere Teile stehen unter
+34. **Lizenz von Bun 1.4.4 (Nachtrag 01.12.2026), entschieden mit Bedingungen; Rechtliche Prüfung beantwortet (03.12.2026).** alt
+    (Überschrift): „Lizenz von Bun 1.4.4 (Nachtrag 01.12.2026), entschieden mit Bedingungen, vorläufig.“ Entscheid des Orchestrators, 01.12.2026:
+    Option (a) mit fünf Bedingungen. **Der Entscheid gilt** (Entscheid des Betreibers, 03.12.2026, auf Grundlage der Einschätzung des
+    Orchestrators vom 03.12.2026). alt: „**Der Entscheid ist vorläufig bis zur ersten Auslieferung; der Betreiber bekommt ihn im Bericht und
+    kann ihn umstoßen.**“ Lage: Bun bindet JavaScriptCore und WebCore (LGPL-2.0) und tinycc (LGPL-2.1) statisch; weitere Teile stehen unter
     BSD, ISC, Zlib, Unicode-3.0 und Apache-2.0 mit LLVM-Ausnahme (Verzeichnis im Abschnitt „Gelieferte Laufzeit Bun für pi (Windows)“).
     Nichts davon steht auf der Liste von `deny.toml`. Gründe des Entscheids: Bun bleibt unverändert und liegt als eigene Datei im Paket;
     die LGPL-Teile erlauben das mit Lizenztext und Quellen. (b) Bun ohne tinycc selbst bauen löst JavaScriptCore nicht; (c) auf Node
@@ -3361,24 +3433,41 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     Positivliste, die acht Quellarchive (drei von Bun, fünf der MPL-Teile) sind gemessen und gepinnt, der Ort `quellen\` ist ein
     Vorschlag, das Ablegen der Dateien gehört zum Ablauf der Auslieferung; (4) und (5) hier und im Abschnitt „Bedingungen 4 und 5“. Bis (1) bis (3) erfüllt sind
     (Prüfer grün, Archive abgelegt), liefert der Bau die `fremd:`-Zeilen nicht aus. **Es liegt kein Rechtsgutachten vor** (Herkunft:
-    Entscheid des Orchestrators, 01.12.2026). (e) **Entschieden am 01.12.2026 (Entscheid des Orchestrators, vorläufig bis zur ersten Auslieferung):** (i) MPL-2.0 (Mozilla-Wurzelzertifikate
+    Entscheid des Orchestrators, 01.12.2026). (e) **Entschieden am 01.12.2026 (Entscheid des Orchestrators; gilt nach dem
+    Entscheid des Betreibers, 03.12.2026; alt: „vorläufig bis zur ersten Auslieferung“):** (i) MPL-2.0 (Mozilla-Wurzelzertifikate
     `certdata.txt` und vier Crates von lol-html) ist Klasse `schwach` mit den Bedingungen von LGPL-2.x; die Quellarchive stehen in
     `fremd-quellen.txt` (Bedingung 3). (ii) Die sieben Kennungen ICU, MIT-0, Unlicense, CC0-1.0, IJG, `LicenseRef-ipadic`,
-    `LicenseRef-public-domain` und BlueOak-1.0.0 sind `frei`. Der Prüfer ist grün auf den echten Dateien. **Offen:** (iii) Für Ports und Polyfills, die `LICENSE.md` von Bun nur auflistet (viele MIT-Pakete,
-    esquery, espree, libbase64, ISC-Pakete), liegt kein eigener Lizenztext mit Urhebervermerk vor; das Paket legt `LICENSE.md` bei.
-    (iv) Zwölf Crates liefern in ihrem Archiv keine Lizenzdatei (`anes`, `blake2b_simd`, `enum-map`, `enum-map-derive`, `r-efi`,
+    `LicenseRef-public-domain` und BlueOak-1.0.0 sind `frei`. Der Prüfer ist grün auf den echten Dateien. **Geschlossen mit der
+    Rechtlichen Prüfung (Frage 3, Entscheid des Betreibers, 03.12.2026):** (iii) Für Ports und Polyfills, die `LICENSE.md` von Bun nur auflistet (viele MIT-Pakete,
+    esquery, espree, libbase64, ISC-Pakete), liegt kein eigener Lizenztext mit Urhebervermerk vor; das Paket legt `LICENSE.md` bei; das
+    genügt. (iv) Zwölf Crates liefern in ihrem Archiv keine Lizenzdatei (`anes`, `blake2b_simd`, `enum-map`, `enum-map-derive`, `r-efi`,
     `selectors`, `wasip3`, `wasm-encoder`, `wasm-metadata`, `wasmparser`, `wit-component`, `wit-parser`); der Sammeltext nennt dort
-    nur den Ausdruck. (v) Die Dateiköpfe von WebCore sind nicht einzeln geprüft (nach `LICENSE.md` LGPL-2); die Crates sind eine
+    nur den Ausdruck. Das Paket legt für jede den Standardtext ihrer Lizenz mit dem Copyright-Vermerk bei
+    (`lizenzen/bun/crates-ohne-lizenzdatei.txt`, Abschnitt „Rechtliche Prüfung: Antworten und zwei Maßnahmen“, Punkt 1). alt: „**Offen:**
+    (iii) … das Paket legt `LICENSE.md` bei. (iv) … der Sammeltext nennt dort nur den Ausdruck.“ **Offen:** (v) Die Dateiköpfe von WebCore sind nicht einzeln geprüft (nach `LICENSE.md` LGPL-2); die Crates sind eine
     Obergrenze. (vi) Der Vorrat des Bauhosts muss die Texte und Archive tragen; das Rezept der Sammeltexte ist `bun-vorrat.py`.
-    **Rechtliche Prüfung (Fragen an eine Juristin oder einen Juristen; kein Gutachten):** (1) Ist der sha256-Pin von `bun.exe`
+    **Rechtliche Prüfung: beantwortet** (Entscheid des Betreibers, 03.12.2026, auf Grundlage der Einschätzung des Orchestrators vom
+    03.12.2026; alle neun Fragen freigegeben). Die Antworten sind aus den Lizenztexten hergeleitet; **es gibt kein Rechtsgutachten**. Zwei
+    Antworten (Bun 3, Microsoft 1) tragen nur mit einer Maßnahme vor der ersten Auslieferung an Dritte (Abschnitt „Rechtliche Prüfung:
+    Antworten und zwei Maßnahmen“). alt (Kopf der Liste): „**Rechtliche Prüfung (Fragen an eine Juristin oder einen Juristen; kein
+    Gutachten):**“. Die Fragen bleiben als Herkunft stehen; die Antwort folgt je Frage. (1) Ist der sha256-Pin von `bun.exe`
     (Zeile der Positivliste, Eintrag im Manifest, Meldung des Prüfbefehls bei einer ersetzten Datei) mit dem Recht zum Ersetzen und
     Neubinden nach LGPL-2.0 und LGPL-2.1 (Abschnitt 6) verträglich? Nach dem Lesen des Orchestrators verlangt LGPL-2.x keine
-    Installationsdaten wie LGPLv3; das ist kein Gutachten. (2) Genügt das Angebot der Quellen als Archive neben der MSI-Datei und der
+    Installationsdaten wie LGPLv3; das ist kein Gutachten. **Antwort (Bun 1): tragfähig.** Die Werkbank meldet eine ersetzte `bun.exe`,
+    verbietet sie aber nicht; das Ersetzen bleibt technisch möglich. (2) Genügt das Angebot der Quellen als Archive neben der MSI-Datei und der
     Hinweis `lizenzen\bun\ersetzen.txt` als Angebot nach LGPL-2.1 Abschnitt 6, und genügt für LGPL-2.0 („Objektformat zum Neubinden“,
-    nach `LICENSE.md` von Bun) die Anleitung zum Neubauen aus den Quellen? (3) Reicht die Auflistung in `LICENSE.md` für die Hinweise
-    der Ports und Polyfills, und genügt das Fehlen einer Lizenzdatei bei zwölf Crates? (4) Genügt es, MPL-2.0 als Datei-Copyleft mit denselben Bedingungen wie LGPL-2.x zu behandeln (Punkt e i; entschieden, rechtlich nicht geprüft)?
+    nach `LICENSE.md` von Bun) die Anleitung zum Neubauen aus den Quellen? **Antwort (Bun 2): tragfähig**, wenn das Archiv die
+    vollständigen Quellen der LGPL-Teile samt Bauanleitung von Bun enthält und mit derselben Lieferung kommt (Bedingung 3, Punkte 3 und 4).
+    (3) Reicht die Auflistung in `LICENSE.md` für die Hinweise
+    der Ports und Polyfills, und genügt das Fehlen einer Lizenzdatei bei zwölf Crates? **Antwort (Bun 3): nur mit Maßnahme tragfähig.**
+    MIT, BSD und ähnliche Lizenzen verlangen den Lizenztext mit Copyright-Vermerk. Für jede der zwölf Crates legt das Paket den
+    Standardtext ihrer SPDX-Lizenz mit dem Vermerk aus `Cargo.toml` oder der Quelle bei; fehlt einer, ist das Tor `paket` rot (Punkt 1 des
+    Abschnitts „Rechtliche Prüfung: Antworten und zwei Maßnahmen“). (4) Genügt es, MPL-2.0 als Datei-Copyleft mit denselben Bedingungen
+    wie LGPL-2.x zu behandeln (Punkt e i)? alt: „(Punkt e i; entschieden, rechtlich nicht geprüft)?“ **Antwort (Bun 4): tragfähig.** MPL
+    verlangt die Quellen der MPL-Dateien und einen Hinweis, wie man sie bekommt; die strengere Behandlung nach LGPL erfüllt das.
     (5) Gilt das Auslieferungsrecht für ein unverändertes, getrennt liegendes Programm auch gegenüber der Firma als Empfänger, die
-    die Datei nicht selbst ersetzt?
+    die Datei nicht selbst ersetzt? **Antwort (Bun 5): tragfähig.** LGPL und MPL erlauben die Weitergabe an jeden Empfänger; die Pflichten
+    liegen beim Weitergebenden.
     (6) **Merge Module der C-Laufzeit von Microsoft** (Entscheid des Orchestrators, 01.12.2026, Option B; Abschnitt „Kreuzbau für msvc
     und C-Laufzeit“). Die Vertriebsbedingungen der Community-Lizenz von Visual Studio 2022 (Zeilen 41 bis 47 des Belegs
     `vs2022-community-license_DEDE.txt`, sha256 `005738856e9ed0b5bf35cd7c7bc19793b1114f48e29fa91ec01762b75b7ad369`): Für vertreibbaren
@@ -3389,11 +3478,22 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     stammten von Microsoft oder würden von Microsoft empfohlen, und (e) den Quellcode von vertreibbarem Code so zu ändern oder zu
     vertreiben, dass ein Teil einer ausgeschlossenen Lizenz unterliegt. Fragen: (i) Genügt die Apache-2.0-Lizenz des Produkts zusammen mit
     dem Hinweis `lizenzen\microsoft\hinweis.txt` für Bedingung (b), oder braucht die MSI eine eigene Zustimmung der Endbenutzer (etwa
-    einen Lizenzdialog, den die stille Installation nicht zeigt)? (ii) Deckt die Community-Lizenz (Zeilen 8 und 14: Anwendungen unter
+    einen Lizenzdialog, den die stille Installation nicht zeigt)? **Antwort (Microsoft 1): nur mit Maßnahme tragfähig.** Die
+    Apache-2.0-Lizenz allein schützt den Code von Microsoft nicht. Das Paket trägt die Datei der Drittkomponenten
+    `lizenzen/drittkomponenten.txt`, die die Microsoft Visual C++ Runtime nennt und auf die Bedingungen von Microsoft verweist (kein
+    Zurückentwickeln, keine Weitergabe außerhalb des Programms); fehlt die Datei oder der Eintrag, ist das Tor `paket` rot (Punkt 2 des
+    Abschnitts „Rechtliche Prüfung: Antworten und zwei Maßnahmen“). Ein Lizenzdialog in der MSI ist nicht nötig; bei der stillen
+    Installation nimmt die Organisation die Bedingungen über ihre Admins an (hergeleitet). (ii) Deckt die Community-Lizenz (Zeilen 8 und 14: Anwendungen unter
     Lizenzen mit Zulassung der OSI) die Nutzung der Build Tools im Kreuzbau auf dem Linux-Bauhost, auch für eine Firma als Empfänger?
+    **Antwort (Microsoft 2): tragfähig.** Gebaut wird von einer Einzelperson für ein quelloffenes Apache-2.0-Projekt; die Firma bekommt nur
+    das Programm und benutzt die Build Tools nicht.
     (iii) Ist der Startcode, den der Linker auch beim dynamischen Binden aus den Bibliotheken der C-Laufzeit in jedes Programm legt, durch
-    das Recht zur Nutzung gedeckt, obwohl die Verteilerliste keine statische Bibliothek nennt? (iv) Verträgt sich Bedingung (e) mit der
-    Apache-2.0-Lizenz des Produkts (Apache-2.0 verlangt keine Offenlegung; hergeleitet)?
+    das Recht zur Nutzung gedeckt, obwohl die Verteilerliste keine statische Bibliothek nennt? **Antwort (Microsoft 3): tragfähig.** Die
+    Lizenz erlaubt, die Bibliotheken von Visual C++ in die eigenen Programme zu binden und diese weiterzugeben. (iv) Verträgt sich
+    Bedingung (e) mit der Apache-2.0-Lizenz des Produkts (Apache-2.0 verlangt keine Offenlegung; hergeleitet)? **Antwort (Microsoft 4):
+    tragfähig.** Apache-2.0 verlangt keine Offenlegung; `bun.exe` (LGPL) liegt als getrennte Datei daneben und ist nicht mit Code von
+    Microsoft gebunden. **Weitere Sperren der Auslieferung bleiben** (Abschnitt „MSI-Bau mit WiX 5.0.2 (Teil B1b)“): OPEN 41, OPEN 42 und
+    OPEN 44.
 35. **Referenz und Tore für `fremd:` (Nachtrag 01.12.2026), teils umgesetzt.** (a) `spec/paket/referenz.py` (`liste_lesen`),
     `bau-faelle.py` und die Gegenprobe kennen die Quellenform `fremd:` nicht; die echte Windows-Liste besteht `liste_lesen` darum
     heute nicht. `test_bau.py`, Klasse `Kreuzbau`, prüft die Zeilen `fremd:` bis dahin selbst und gibt der Referenz nur die übrigen.
@@ -3410,7 +3510,7 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     des Windows-Pakets fehlt noch; sie braucht das Muster `*.js` und, sobald pi aufgenommen wird, die Ausnahme `!lib/pi/dist/bundle/`.“ Die Referenz kennt die Zeile mit `!` und die Quellenformen `fremd:` und
     `fremd-ordner:` nicht; solange das so ist, endet der Bau mit `paket.liste_form`, auch wenn der Prüfer besteht.
 36. **pi selbst und die CPU-Stufe (Nachtrag 01.12.2026), Weg entschieden, Verzeichnis offen.** **Entscheid des Orchestrators, 01.12.2026
-    (vorläufig, wie der Bun-Entscheid):** der Weg ist der unten vorgeschlagene (npm-Paket 1.7.0, sha256 gepinnt, Einstieg
+    (wie der Bun-Entscheid; gilt nach dem Entscheid des Betreibers, 03.12.2026; alt: „vorläufig, wie der Bun-Entscheid“):** der Weg ist der unten vorgeschlagene (npm-Paket 1.7.0, sha256 gepinnt, Einstieg
     `dist/bundle/cli.js`); die Quellenform `fremd-ordner:` pinnt jede Datei des Bündels mit sha256, die Ausnahme der Ausschlussliste gilt nur für
     genau diesen Ordner, nie für `*.js` allgemein (Abschnitt „Quellenform `fremd-ordner:`“); `BlueOak-1.0.0` ist `frei`. **Offen:** das
     Verzeichnis der gebündelten Teile von pi, **vor der Auslieferung** und wie bei Bun (Lizenzen, Texte, Quellen); die Zeile für pi steht
@@ -3512,14 +3612,21 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     Administratoren und SYSTEM; normale Nutzer lesen“. Bis die Liste festgelegt ist, kann der Unterbefehl `admin\` nicht anlegen.
     Vorschlag: die Liste der Ebene, `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)` (Nutzer lesen und führen aus,
     vererbt), weil sie genau diesen Satz umsetzt.
-44. **Dienstrahmen des Halters (Teil B3, Nachtrag 02.12.2026), offen, vor der Auslieferung Pflicht.** Entscheid des Orchestrators,
+44. **Dienstrahmen des Halters (Teil B3, Nachtrag 02.12.2026). Geschlossen am 02.12.2026** (Plan H-W2; Halter-Vertrag, Abschnitt
+    2.2a, „Dienstrahmen“): Der Halter läuft unter Windows im Rahmen `dienstrahmen` (`starten_frei`) mit `SERVICE_RUNNING` nach Schritt 4,
+    dem Stop-Ereignis des Rahmens als Haltesignal und seinen Zeilen im Protokoll „Application“ (Quelle `wb-halter`, ID 1).
+    `DIENST_OHNE_START` ist leer, und `ServiceControl` von `wb-halter` hat wieder `Start="install"` (Ereignis 163). Gemessen am echten
+    Dienst in der VM am 03.12.2026, alle Fälle grün (Halter-Vertrag, Abschnitt 2.2a, „Dienstlauf“); die Zeile „Nicht auslieferbar“ in
+    Teil B3 entfällt. alt: „Gebaut, nicht gemessen; bis die Messung am echten Dienst in der VM grün ist, bleibt die Zeile „Nicht
+    auslieferbar“ in Teil B3 stehen.“
+    alt: „offen, vor der Auslieferung Pflicht. Entscheid des Orchestrators,
     02.12.2026: Das Paket ist nicht auslieferbar, solange `wb-halter` keinen Dienstrahmen hat: `SERVICE_RUNNING` nach Schritt 4, das
     Stop-Ereignis, den Wiederanlauf und die Ereigniszeile im Protokoll „Application“ (Halter-Vertrag, OPEN 34 zur Ereigniszeile und
     OPEN 41 zum Haltesignal). Bis dahin startet die MSI `wb-halter` bei der Installation nicht: `ServiceControl` nur mit `Stop="both"
     Remove="uninstall"` (Ereignis 162, `DIENST_OHNE_START` in `rust/paket/bau.py`); `wb-plattform` startet weiter mit der Installation.
     `Start="install"` für `wb-halter` kommt mit dem Dienstrahmen zurück; dann entfällt `wb-halter` aus `DIENST_OHNE_START`, und das Tor
     verlangt wieder das Ereignis 163. Hergeleitet: Als Dienst mit Start `auto` startet der Dienststeuerungs-Manager `wb-halter` nach dem
-    nächsten Neustart trotzdem.
+    nächsten Neustart trotzdem.“
 
 ## Quellen für Lizenz- und Formatfragen (Stand 20.11.2026)
 

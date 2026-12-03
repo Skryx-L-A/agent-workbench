@@ -1972,6 +1972,7 @@ dependencies = [
 name = "halter"
 version = "0.1.0"
 dependencies = [
+ "dienstrahmen",
  "dllsuche",
  "formate",
  "frist",
@@ -3188,8 +3189,10 @@ name = "plattform"
 version = "0.1.0"
 dependencies = [
  "dienstrahmen",
+ "dllsuche",
  "serde",
  "serde_json",
+ "winsys",
 ]
 
 [[package]]

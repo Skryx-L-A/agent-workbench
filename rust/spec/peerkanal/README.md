@@ -272,8 +272,13 @@ Paar mit Package-SID; Unix bei 0666).
 impersonierten Token (100 von 100, gemessen 18.11.). Wer Startzeit oder Job braucht, setzt `prozess_pflicht` und läuft so,
 dass er den Prozess öffnen darf (Nachtrag 29.11.2026: Den Griff des Jobs eines Laufs hält unter Windows nur der
 Plattformdienst, `rust/spec/windows-einschluss/` und Vertrag `dienst` 21a; der Modellweg fragt ihn mit `peer`,
-`rust/spec/modellweg/` 17a.3; alt: Modellweg: der Dienst, der den Job hält). Der Server braucht `SeImpersonatePrivilege`;
-virtuelle Dienstkonten haben es.
+`rust/spec/modellweg/` 17a.3; alt: Modellweg: der Dienst, der den Job hält). Der Server braucht
+`SeImpersonatePrivilege` nicht für diese Messung: Er impersoniert erst nach dem ersten Lesen, und der Client gibt nur die Stufe
+Identifikation (`SECURITY_IDENTIFICATION`); diese Stufe gibt Windows auch ohne das Recht. Gemessen am 03.12.2026 in der Windows-VM:
+`wb-halter` als Dienst mit nur `SeChangeNotifyPrivilege` beantwortete 100 von 100 Verbindungen mit Peer-Messung (Halter-Vertrag
+`rust/spec/halter/`, Abschnitt 2.2a, „Dienstlauf“, und OPEN 48). Das gilt nur für die Stufe Identifikation nach dem ersten Lesen,
+wie der Halter sie nutzt; ein Server, der mehr als Identifikation braucht oder vor dem Lesen impersoniert, ist nicht gemessen.
+alt: „Der Server braucht `SeImpersonatePrivilege`; virtuelle Dienstkonten haben es.“
 
 ## Peer
 

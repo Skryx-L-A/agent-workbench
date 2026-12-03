@@ -8,10 +8,12 @@
 #     hinweis=<target>  the notice of replacement (a target of the positive list)
 #     quellen=<names>   the source archives offered next to the package (fremd-quellen.txt)
 #     crates=<name>     the collected licence texts of the Rust crates (fremd-crates.txt)
+#     crates-nachtrag=<target>  the licence texts with copyright notice of the crates without licence file (records N of fremd-crates.txt);
+#                       a target of the positive list with the source `datei:`
 # T | <program> | <part> | <version or state> | <SPDX expression> | <text names or -> | <evidence>
 #     A text name is the name of a `fremd:` line of kind lizenz. `-` is allowed only for public domain.
 #
-P | bun | 1.4.4 | unveraendert=ja | getrennt=ja | hinweis=lizenzen/bun/ersetzen.txt | quellen=bun-1.4.4-source.tar.gz,webkit-d6375c72-source.tar.gz,tinycc-05f0fafa-source.tar.gz,certdata-bun-1.4.4.txt,cssparser-0.36.0.crate,cssparser-macros-0.6.1.crate,dtoa-short-0.3.5.crate,selectors-0.33.0.crate | crates=bun-crates-lizenzen
+P | bun | 1.4.4 | unveraendert=ja | getrennt=ja | hinweis=lizenzen/bun/ersetzen.txt | quellen=bun-1.4.4-source.tar.gz,webkit-d6375c72-source.tar.gz,tinycc-05f0fafa-source.tar.gz,certdata-bun-1.4.4.txt,cssparser-0.36.0.crate,cssparser-macros-0.6.1.crate,dtoa-short-0.3.5.crate,selectors-0.33.0.crate | crates=bun-crates-lizenzen | crates-nachtrag=lizenzen/bun/crates-ohne-lizenzdatei.txt
 T | bun | Bun (runtime, Rust and C++ code) | 1.4.4 | MIT | bun-lizenz | https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/LICENSE.md
 T | bun | JavaScriptCore (WebKit, static) | WebKit d6375c72 | LGPL-2.0-or-later | webkit-lgpl | https://raw.githubusercontent.com/oven-sh/WebKit/d6375c72affe0f70222cdcb45012b10f0bf3a9d5/Source/JavaScriptCore/COPYING.LIB (file headers: LGPL version 2 or later)
 T | bun | WebCore files (WebKit, static) | WebKit d6375c72 | LGPL-2.0-or-later | webkit-lgpl | https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/LICENSE.md (WebCore LGPL2; file headers not checked one by one)

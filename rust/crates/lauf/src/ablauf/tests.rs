@@ -1373,6 +1373,42 @@ fn step_6_takes_the_program_the_place_the_descriptors_and_the_distribution() {
     crate::testhilfe::helfer_gut(KIND_FALL, "einschluss", "3>&-");
 }
 
+/// macOS has no enclosure and no watcher yet that ends the leftovers of a session: step 6 refuses with
+/// `lauf.einschluss_fehlt` (69) before the first child, whatever else holds (the program is an executable file, the place
+/// is held). Steps 6 to 8 then leave no child, no folder and no file behind. Fail closed until macOS has both.
+#[cfg(target_os = "macos")]
+#[test]
+fn step_6_refuses_a_system_without_the_enclosure_before_any_child_exists() {
+    let o = crate::testhilfe::Ordner::neu("einschluss-fremdes-system");
+    let w = &o.0;
+    let l = lage(w, "pi", "lokal-beispiel", None);
+    let route = l.einst.route("lokal-beispiel").expect("route");
+    let mut platz = Platz::reservieren();
+    let leine = platz.eigene();
+    let sh = Path::new("/bin/sh");
+    assert!(ausfuehrbar(sh));
+    assert_eq!(
+        einschluss_pruefen(&l, route, sh, &platz, &leine),
+        Err(Fehler::EinschlussFehlt)
+    );
+    assert_eq!(Fehler::EinschlussFehlt.exitcode(), 69);
+    let umgebung = Umgebung {
+        namen: Vec::new(),
+        term: None,
+        xdg_cache: None,
+    };
+    let mut kinder = Kinder::default();
+    let mut meldung = Meldung::default();
+    assert_eq!(
+        starten(&l, &umgebung, &mut platz, &mut meldung, &mut kinder),
+        Fehler::EinschlussFehlt
+    );
+    assert!(kinder.suche.is_none() && kinder.modellweg.is_none());
+    assert!(kinder.ordner.is_none() && kinder.sitzung.is_none());
+    assert!(kinder.wache.is_none() && kinder.halter.is_none());
+    assert_eq!(kinder.spuren.0, Vec::<PathBuf>::new());
+}
+
 /// The world `w` with the harness `opencode` in the own configuration.
 fn welt_opencode(w: &Path) -> PathBuf {
     let konfig = welt(w);

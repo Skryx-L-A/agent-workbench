@@ -21,9 +21,10 @@
 #
 # Question 2 (answered, decision of the orchestrator, 01.12.2026, addendum W10): the program of the holder stands in `lib/`, not in `bin/`
 # (the person never starts it, the service manager does); the mandatory file of the manifest is `lib/wb-halter.exe` (alt: `bin/wb-halter.exe`).
-# Its line below makes the crate halter part of the cross-build gate. Under Windows the program runs the start steps 0 to 4 (holder
-# contract, section 2.2a); the server over the pipe and the frame of the service follow (steps H-W4 and H-W2 of the plan of the holder
-# under Windows), so it ends after step 4 with exit 70 for now.
+# Its line below makes the crate halter part of the cross-build gate. Under Windows the program is a service of the frame
+# `dienstrahmen` (holder contract, section 2.2a, "Dienstrahmen"): the start steps 0 to 4, then the server over the pipe; started by
+# anything else than the service manager it ends with exit 69. alt: "the server over the pipe and the frame of the service follow
+# (steps H-W4 and H-W2 of the plan of the holder under Windows), so it ends after step 4 with exit 70 for now."
 #
 # Question 3, folder of the helper programs: the deb puts the programs that the start chain runs (such-mcp, rangkern, kette, the model
 # path) in `usr/lib/werkbank/`, not in `usr/bin/`. The contract of the MSI names only `bin/` and `lizenzen/`. All programs stand in
@@ -73,6 +74,10 @@ daten lizenzen/sbom.cdx.json erzeugt:sbom
 # The note on the C runtime of Microsoft that the MSI brings as the merge module of rust/paket/windows-x64/merge-module.txt (contract
 # rust/spec/paket, part B, "C-Laufzeit dynamisch mit Merge Module"): origin, sha256, the conditions of distribution and the checked texts.
 lizenz lizenzen/microsoft/hinweis.txt datei:paket/windows-x64/microsoft-hinweis.txt
+# The list of third-party components (contract rust/spec/paket, OPEN 34, legal question Microsoft 1): it names the Microsoft Visual C++
+# Runtime and refers to the terms of Microsoft (no reverse engineering, no distribution outside the program). `bau.py lieferliste` is red
+# without this line or without the entry, whenever the MSI brings the merge module.
+lizenz lizenzen/drittkomponenten.txt datei:paket/windows-x64/drittkomponenten.txt
 #
 # Delivered foreign files (contract rust/spec/paket, "Gelieferte Laufzeit Bun fuer pi (Windows)"). Source form
 # `fremd:<name>:<version>:<sha256>`: the sha256 is that of the file as it lies in the package, not of the archive it comes from;
@@ -83,6 +88,9 @@ lizenz lizenzen/microsoft/hinweis.txt datei:paket/windows-x64/microsoft-hinweis.
 # The build must not ship these lines until the check is green and the decision of the contract (OPEN 34) stands.
 programm lib/bun/bun.exe fremd:bun:1.4.4:cb1d8e6564e655e49d30cead359750a1cbbd12f42651caa4b62244d7bd93c244
 lizenz lizenzen/bun/ersetzen.txt datei:paket/windows-x64/bun-ersetzen.txt
+# The twelve crates in bun.exe without a licence file in their archive (records N of fremd-crates.txt): the standard text of the chosen
+# licence with the copyright notice of each crate (contract, OPEN 34, legal question Bun 3).
+lizenz lizenzen/bun/crates-ohne-lizenzdatei.txt datei:paket/windows-x64/bun-crates-ohne-lizenzdatei.txt
 lizenz lizenzen/bun/license.md fremd:bun-lizenz:1.4.4:362fe32c954ec829240bd7429c53d705eef08c6bfa45ffc2d02005f857cba4dd
 lizenz lizenzen/bun/webkit-copying.lib fremd:webkit-lgpl:d6375c72affe0f70222cdcb45012b10f0bf3a9d5:5094ecb9c9dcd0eadc34f3c11511d9b5535063032bc150164ecd1a5d5a445547
 lizenz lizenzen/bun/tinycc-copying fremd:tinycc-lgpl:05f0fafaa3be31e31d7b4b5c17dc60f62c991171:512d2d21b6b3384ba64781abb0208a1b87740bc31e2df48e2b206ddb7e4d5779

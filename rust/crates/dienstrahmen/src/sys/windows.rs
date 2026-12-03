@@ -30,6 +30,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use std::time::Instant;
 
+use crate::ereignis::Ereignistyp;
 use crate::verbindung::{Aufrufer, Lesen, OhneAufrufer, Verbindung};
 use crate::zustand::{
     ERROR_SERVICE_SPECIFIC_ERROR, NO_ERROR, Programmende, SERVICE_RUNNING, SERVICE_START_PENDING,
@@ -293,13 +294,12 @@ pub fn stop_ereignis() -> io::Result<BorrowedHandle<'static>> {
     Ok(unsafe { BorrowedHandle::borrow_raw(h) })
 }
 
-/// `EVENTLOG_WARNING_TYPE`.
-const EREIGNIS_WARNUNG: u16 = 2;
 /// The event id of a stage-12 rejection (decision of the orchestrator, 02.12.2026). Without a registered message source the
 /// Application log still holds the event and the inserted string, only without a formatted message text.
 const EREIGNIS_STUFE12: u32 = 12;
 
-/// Writes `text` as one event into the Windows Application log, source `wb-plattform` (decision of the orchestrator, 02.12.2026).
+/// Writes `text` as one event into the Windows Application log, source `wb-plattform`, type warning, id 12 (decision of the
+/// orchestrator, 02.12.2026); the one way to the log is [`protokoll_ereignis_von`].
 /// `text` holds only a code and numbers, never a path, a name of a person, project or program, and no contents (the log is read by
 /// every logged-in user). A failed write changes no security decision: the caller has already decided, and only the log is missing;
 /// the function returns the error. An unregistered source is no error of the service (the installer registers it); the event still
@@ -308,7 +308,22 @@ const EREIGNIS_STUFE12: u32 = 12;
 /// # Errors
 /// When `RegisterEventSourceW` or `ReportEventW` fails.
 pub fn protokoll_ereignis(text: &str) -> io::Result<()> {
-    let quelle = breit("wb-plattform");
+    protokoll_ereignis_von("wb-plattform", Ereignistyp::Warnung, EREIGNIS_STUFE12, text)
+}
+
+/// Writes `text` as one event of type `typ` and id `id` into the Windows Application log, source `quelle` (contract
+/// `windows-einschluss`, section "Dienstrahmen", point 11). The rules of [`protokoll_ereignis`] hold for every source: `text` holds
+/// only codes and numbers and fixed words, a failed write changes no decision of the service and comes back as the error.
+///
+/// # Errors
+/// When `RegisterEventSourceW` or `ReportEventW` fails.
+pub fn protokoll_ereignis_von(
+    quelle: &str,
+    typ: Ereignistyp,
+    id: u32,
+    text: &str,
+) -> io::Result<()> {
+    let quelle = breit(quelle);
     // SAFETY: a null server (the local machine) and the NUL-terminated source name; the handle is deregistered below.
     let h = unsafe { RegisterEventSourceW(std::ptr::null(), quelle.as_ptr()) };
     if h.is_null() {
@@ -320,9 +335,9 @@ pub fn protokoll_ereignis(text: &str) -> io::Result<()> {
     let ok = unsafe {
         ReportEventW(
             h,
-            EREIGNIS_WARNUNG,
+            typ.wert(),
             0,
-            EREIGNIS_STUFE12,
+            id,
             std::ptr::null(),
             1,
             0,
@@ -397,12 +412,87 @@ pub trait Dienst: Sync + 'static {
 /// [`crate::NICHT_GESTARTET`]. A process runs at most one service of the frame.
 #[must_use]
 pub fn starten<D: Dienst>(dienst: &'static D) -> ExitCode {
+    ausfuehren(
+        D::NAME,
+        std::ptr::from_ref(dienst).cast_mut().cast(),
+        dienst_haupt::<D>,
+    )
+}
+
+/// A service of the frame without a pipe of the frame (contract `windows-einschluss`, section "Dienstrahmen", point 11). Its
+/// value lives for the whole process (`&'static`); the frame calls it from the thread of the service.
+pub trait FreierDienst: Sync + 'static {
+    /// The name of the service at the service control manager.
+    const NAME: &'static str;
+
+    /// The whole course of the service, after `SERVICE_START_PENDING` and after the stop event exists. It reports
+    /// `SERVICE_RUNNING` itself ([`Lauf::laeuft`]), waits for the stop at [`Lauf::halt`], ends its own work, and returns; only then
+    /// the frame reports `SERVICE_STOPPED`. A panic ends the process with [`crate::PANIK`] without `SERVICE_STOPPED`.
+    ///
+    /// # Errors
+    /// An end of the start (before or after `SERVICE_RUNNING`): the service ends with `ERROR_SERVICE_SPECIFIC_ERROR` and its code,
+    /// the program with that code as its exit code; its line goes to stderr first.
+    fn laufen(&self, lauf: &Lauf) -> Result<(), Startfehler>;
+}
+
+/// The stop of the process as a value that every thread may hold: the stop event of [`stop_ereignis`], which is never closed.
+#[derive(Clone, Copy)]
+pub struct Halt {
+    /// The address of the stop event (a raw handle is neither `Send` nor `Sync`).
+    adresse: usize,
+}
+
+impl Halt {
+    /// Whether the stop event is signalled, waiting at most `ms`.
+    #[must_use]
+    pub fn gestoppt(&self, ms: u32) -> bool {
+        gestoppt(std::ptr::with_exposed_provenance_mut(self.adresse), ms)
+    }
+}
+
+/// The course of a [`FreierDienst`] as the frame hands it over: the report of `SERVICE_RUNNING` and the stop.
+pub struct Lauf {
+    halt: Halt,
+}
+
+impl Lauf {
+    /// Reports `SERVICE_RUNNING`; from then on the handler takes stop and shutdown.
+    pub fn laeuft(&self) {
+        melden(SERVICE_RUNNING, NO_ERROR, 0, 0);
+    }
+
+    /// The stop of the process; the handler signals it at stop and shutdown.
+    #[must_use]
+    pub fn halt(&self) -> Halt {
+        self.halt
+    }
+}
+
+/// The program under Windows with a [`FreierDienst`]: the same dispatcher, handler, stop event, states and codes as [`starten`],
+/// the same line and exit code [`crate::NICHT_GESTARTET`] when anything else started the program. A process runs at most one
+/// service of the frame, of either kind.
+#[must_use]
+pub fn starten_frei<D: FreierDienst>(dienst: &'static D) -> ExitCode {
+    ausfuehren(
+        D::NAME,
+        std::ptr::from_ref(dienst).cast_mut().cast(),
+        frei_haupt::<D>,
+    )
+}
+
+/// The common part of [`starten`] and [`starten_frei`]: stores the service once, hands the process to the dispatcher with `haupt`,
+/// and chooses the exit code.
+fn ausfuehren(
+    name_text: &str,
+    dienst: *mut c_void,
+    haupt: unsafe extern "system" fn(u32, *mut *mut u16),
+) -> ExitCode {
     // `DIENST` is set once per process: a second call (another `D` while the first dispatcher runs, or any later one) ends
-    // without touching it, so `dienst_haupt::<D>` never reads a service of another type
+    // without touching it, so `haupt` never reads a service of another type
     if DIENST
         .compare_exchange(
             std::ptr::null_mut(),
-            std::ptr::from_ref(dienst).cast_mut().cast(),
+            dienst,
             Ordering::SeqCst,
             Ordering::SeqCst,
         )
@@ -410,16 +500,15 @@ pub fn starten<D: Dienst>(dienst: &'static D) -> ExitCode {
     {
         let _ = writeln!(
             io::stderr(),
-            "{}: der Dienstrahmen wurde in diesem Prozess schon gestartet; ein zweiter Start bleibt aus",
-            D::NAME
+            "{name_text}: der Dienstrahmen wurde in diesem Prozess schon gestartet; ein zweiter Start bleibt aus"
         );
         return ExitCode::FAILURE;
     }
-    let mut name = breit(D::NAME);
+    let mut name = breit(name_text);
     let tabelle = [
         DienstEintrag {
             name: name.as_mut_ptr(),
-            haupt: Some(dienst_haupt::<D>),
+            haupt: Some(haupt),
         },
         DienstEintrag {
             name: std::ptr::null_mut(),
@@ -432,8 +521,7 @@ pub fn starten<D: Dienst>(dienst: &'static D) -> ExitCode {
         let code = letzter();
         let _ = writeln!(
             io::stderr(),
-            "{}: nur als Windows-Dienst startbar; der Dienststeuerungs-Manager hat das Programm nicht gestartet (Fehler {code})",
-            D::NAME
+            "{name_text}: nur als Windows-Dienst startbar; der Dienststeuerungs-Manager hat das Programm nicht gestartet (Fehler {code})"
         );
         return ExitCode::from(crate::NICHT_GESTARTET);
     }
@@ -478,49 +566,117 @@ unsafe extern "system" fn steuerung(
     s.antwort()
 }
 
-/// `ServiceMain`: registers the handler, runs the check, serves the pipe until stop, reports the end.
-unsafe extern "system" fn dienst_haupt<D: Dienst>(_anzahl: u32, _argumente: *mut *mut u16) {
-    let name = breit(D::NAME);
+/// The beginning of every `ServiceMain`: registers the handler and reports `SERVICE_START_PENDING`. `false` when the handler cannot
+/// be registered; the Win32 code is then stored for the exit code, and nothing can be reported.
+fn anmelden(name_text: &str) -> bool {
+    let name = breit(name_text);
     // SAFETY: `name` ends with NUL and lives for the call; `steuerung` has the signature of `LPHANDLER_FUNCTION_EX`.
     let griff = unsafe {
         RegisterServiceCtrlHandlerExW(name.as_ptr(), Some(steuerung), std::ptr::null_mut())
     };
     if griff.is_null() {
         ENDE.store(letzter().max(1), Ordering::SeqCst);
-        return;
+        return false;
     }
     STATUS.store(griff, Ordering::SeqCst);
     melden(SERVICE_START_PENDING, NO_ERROR, 0, START_WARTEN_MS);
-    // SAFETY: `starten::<D>` stored a `&'static D` before it handed this function (of the same `D`) to the dispatcher; the
-    // pointer is either null or that reference.
-    let Some(dienst) = (unsafe {
+    true
+}
+
+/// The service that [`ausfuehren`] stored, as a `&'static T`; without one the service ends at once with a Win32 code.
+///
+/// # Safety
+/// `T` is the type of the service the caller of [`ausfuehren`] stored: [`starten`] and [`starten_frei`] hand the dispatcher only
+/// the `ServiceMain` of their own `D`.
+unsafe fn gespeichert<T>() -> Option<&'static T> {
+    // SAFETY: the pointer is null or the `&'static T` that `starten::<T>` or `starten_frei::<T>` stored (the contract of this
+    // function).
+    let dienst = unsafe {
         DIENST
             .load(Ordering::SeqCst)
-            .cast::<D>()
+            .cast::<T>()
             .cast_const()
             .as_ref()
-    }) else {
-        let code = zustand::ende_code(&Err(io::Error::other("kein Dienst")));
-        ENDE.store(code, Ordering::SeqCst);
-        melden(SERVICE_STOPPED, code, 0, 0);
+    };
+    if dienst.is_none() {
+        beenden(&Err(io::Error::other("kein Dienst")));
+    }
+    dienst
+}
+
+/// A red check or an end of the start: the line on stderr, `SERVICE_STOPPED` with `ERROR_SERVICE_SPECIFIC_ERROR` and the code.
+fn rot(f: Startfehler) {
+    let Startfehler { zeile, code } = f;
+    let _ = writeln!(io::stderr(), "{zeile}");
+    SPEZIFISCH.store(u32::from(code), Ordering::SeqCst);
+    ENDE.store(ERROR_SERVICE_SPECIFIC_ERROR, Ordering::SeqCst);
+    melden(
+        SERVICE_STOPPED,
+        ERROR_SERVICE_SPECIFIC_ERROR,
+        u32::from(code),
+        0,
+    );
+}
+
+/// The end of a service that ran: `SERVICE_STOPPED` with the Win32 code of `aus` ([`zustand::ende_code`]).
+fn beenden(aus: &io::Result<()>) {
+    let code = zustand::ende_code(aus);
+    ENDE.store(code, Ordering::SeqCst);
+    melden(SERVICE_STOPPED, code, 0, 0);
+}
+
+/// `ServiceMain`: registers the handler, runs the check, serves the pipe until stop, reports the end.
+unsafe extern "system" fn dienst_haupt<D: Dienst>(_anzahl: u32, _argumente: *mut *mut u16) {
+    if !anmelden(D::NAME) {
+        return;
+    }
+    // SAFETY: `starten::<D>` handed this function (of the same `D`) to the dispatcher.
+    let Some(dienst) = (unsafe { gespeichert::<D>() }) else {
         return;
     };
     // the check of the service, before the stop event and the pipe exist; red ends the service (fail closed)
-    if let Err(Startfehler { zeile, code }) = dienst.pruefen() {
-        let _ = writeln!(io::stderr(), "{zeile}");
-        SPEZIFISCH.store(u32::from(code), Ordering::SeqCst);
-        ENDE.store(ERROR_SERVICE_SPECIFIC_ERROR, Ordering::SeqCst);
-        melden(
-            SERVICE_STOPPED,
-            ERROR_SERVICE_SPECIFIC_ERROR,
-            u32::from(code),
-            0,
-        );
+    if let Err(f) = dienst.pruefen() {
+        rot(f);
         return;
     }
-    let code = zustand::ende_code(&dienen(dienst));
-    ENDE.store(code, Ordering::SeqCst);
-    melden(SERVICE_STOPPED, code, 0, 0);
+    beenden(&dienen(dienst));
+}
+
+/// `ServiceMain` of a [`FreierDienst`]: registers the handler, makes the stop event, runs the course of the service, reports the
+/// end after it returned. A panic of the course ends the process with [`crate::PANIK`] without `SERVICE_STOPPED` (contract
+/// `windows-einschluss`, section "Dienstrahmen", point 11).
+unsafe extern "system" fn frei_haupt<D: FreierDienst>(_anzahl: u32, _argumente: *mut *mut u16) {
+    if !anmelden(D::NAME) {
+        return;
+    }
+    // SAFETY: `starten_frei::<D>` handed this function (of the same `D`) to the dispatcher.
+    let Some(dienst) = (unsafe { gespeichert::<D>() }) else {
+        return;
+    };
+    let lauf = match stop_ereignis() {
+        Ok(stop) => Lauf {
+            halt: Halt {
+                adresse: stop.as_raw_handle().expose_provenance(),
+            },
+        },
+        Err(e) => {
+            beenden(&Err(e));
+            return;
+        }
+    };
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| dienst.laufen(&lauf))) {
+        Ok(Ok(())) => beenden(&Ok(())),
+        Ok(Err(f)) => rot(f),
+        Err(_) => {
+            let _ = writeln!(
+                io::stderr(),
+                "{}: Panik im Dienst; Ende mit {} ohne SERVICE_STOPPED",
+                D::NAME,
+                crate::PANIK
+            );
+            std::process::exit(i32::from(crate::PANIK));
+        }
+    }
 }
 
 /// The service between start and stop.

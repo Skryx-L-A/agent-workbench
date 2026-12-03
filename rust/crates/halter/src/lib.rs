@@ -10,7 +10,8 @@
 //! system over a stream ([`strom`]) and a disk ([`speicher`]); under Linux behind the socket, under Windows behind the pipe with the
 //! role from the SID ([`pipe`]) and the folders of the service account ([`ablage_windows`]). The start under Windows, steps 2 and 3
 //! with the form of `halter.json` of section 2.2a, is [`start_windows`]; like the server under Windows it runs on every system
-//! against a stand-in, and under Windows against `winsys` and `peerkanal`.
+//! against a stand-in, and under Windows against `winsys` and `peerkanal`. Under Windows the holder is a service of the frame
+//! `dienstrahmen` (section 2.2a, "Dienstrahmen"); its lines go to the event log as [`ereignis`] chooses.
 
 #[cfg(unix)]
 pub mod ablage;
@@ -22,6 +23,7 @@ pub mod code;
 pub mod dienst;
 pub mod ed25519;
 pub mod eigenabfrage;
+pub mod ereignis;
 pub mod form;
 pub mod geheim;
 pub mod json;

@@ -30,6 +30,14 @@ vergiftung_test = []
 dienstrahmen = { path = "../dienstrahmen" }
 serde = "1"
 serde_json = "1"
+# winsys (path, crate of the workspace; no new package, its only dependency outside the workspace is windows-sys 0.61.2, which is
+# in the graph already): the setup by the installer (`src/einrichten.rs`) takes `%ProgramData%`, the check of the level, the SID
+# of an account and the checks "not redirected" and "kept by the administrators" from it, and its error type on every system.
+winsys = { path = "../winsys" }
+
+# dllsuche (path, crate of the workspace without dependencies): the first step of the setup under Windows.
+[target.'cfg(windows)'.dependencies]
+dllsuche = { path = "../dllsuche" }
 
 # The lints of the workspace, with one change (the pattern of the crate `dienst`): `unsafe_code` is `deny` instead of `forbid`,
 # so that the module `src/sys/windows.rs` alone can allow it. Every other module has no `unsafe`; under Linux and macOS the crate

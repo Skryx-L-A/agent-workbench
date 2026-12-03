@@ -1,13 +1,16 @@
 //! `werkbank-halter`: the process shell of the holder (section 2.1, start steps 0 to 4, then the accept loop; under Windows steps 0 to
-//! 4 of section 2.2a, then the server over the pipe).
+//! 4 of section 2.2a as a service of the frame `dienstrahmen`, then the server over the pipe).
 //!
 //! Seams for tests (`WB_HALTER_KONFIG`, `WB_HALTER_KONFIG_EIGNER`, `WB_HALTER_PASSWD`, `WB_HALTER_GROUP`,
 //! `WB_HALTER_NSSWITCH`, `WB_HALTER_LAUFZEIT`) exist only in the test build (feature `pruefbau`) and count there
 //! only with `WB_TESTUMGEBUNG=1`. The delivered build never reads them; its paths are fixed.
 
+#[cfg(not(windows))]
 use std::io::Write;
 use std::process::ExitCode;
 
+// Under Windows the line of an end of the start goes to stderr through the frame of the service.
+#[cfg(not(windows))]
 fn zeile(text: &str) {
     let mut e = std::io::stderr();
     let _ = writeln!(e, "{text}");
@@ -24,7 +27,7 @@ fn main() -> ExitCode {
     }
     #[cfg(target_os = "linux")]
     let code = linux::lauf();
-    // Windows: steps 0 to 4 (section 2.2a), then the server over the pipe
+    // Windows: the frame of the service; in it steps 0 to 4 (section 2.2a), then the server over the pipe
     #[cfg(windows)]
     let code = windows::lauf();
     // macOS (keychain) follows (OPEN)
@@ -133,21 +136,70 @@ mod linux {
 #[cfg(windows)]
 mod windows {
     use std::collections::BTreeSet;
+    use std::io::{self, Write};
     use std::process::ExitCode;
     use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
+    use dienstrahmen::sys::{FreierDienst, Halt, Lauf, protokoll_ereignis_von};
     use halter::ablage_windows;
     use halter::code::Startfehler;
     use halter::dienst::{self, Dienst};
+    use halter::ereignis::{self, Ereignis};
     use halter::pipe::{self, Haltesignal, Pipe, SidRollen};
     use halter::start_windows::{self, Bereit, Echt, Orte};
 
-    use super::zeile;
+    /// One event of the holder in the Application log (section 2.2a, "Ereignisprotokoll"). A failed write changes no decision of
+    /// the holder; only the event is missing.
+    fn melden(e: &Ereignis) {
+        let _ = protokoll_ereignis_von(ereignis::QUELLE, e.typ, ereignis::ID, &e.text);
+    }
 
-    fn ende(f: Startfehler) -> ExitCode {
-        zeile(&f.zeile());
-        ExitCode::from(f.teile().0)
+    /// The journal under Windows: each line on stderr, then as a warning in the event log.
+    fn journal(z: &[u8]) {
+        dienst::journal_stderr(z);
+        melden(&ereignis::zeile(z));
+    }
+
+    /// The journal as a writer for the start form: one write is one line.
+    struct Journal;
+
+    impl Write for Journal {
+        fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+            journal(b);
+            Ok(b.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// The stop of the frame as the signal of the server (section 2.2a, "Dienstrahmen"; OPEN 41, closed): set at Stop and
+    /// Shutdown, when the handler of the frame signals its stop event.
+    struct Stopsignal(Halt);
+
+    impl Haltesignal for Stopsignal {
+        fn gesetzt(&self) -> bool {
+            self.0.gestoppt(0)
+        }
+    }
+
+    /// The holder as a service of the frame without a pipe of the frame: its pipe comes from `peerkanal` (step 4).
+    struct Halter;
+
+    static HALTER: Halter = Halter;
+
+    impl FreierDienst for Halter {
+        const NAME: &'static str = start_windows::DIENST;
+
+        fn laufen(&self, lauf: &Lauf) -> Result<(), dienstrahmen::Startfehler> {
+            dienen(lauf).map_err(|f| {
+                // the line goes to stderr through the frame, the event (type error) from here
+                melden(&ereignis::abbruch(f));
+                ereignis::rahmenfehler(f)
+            })
+        }
     }
 
     /// Step 4: the pipe `\\.\pipe\wb-halter` over `peerkanal`, the first instance with `FILE_FLAG_FIRST_PIPE_INSTANCE`, 64
@@ -167,68 +219,68 @@ mod windows {
         peerkanal::Server::anlegen(v).map_err(|e| start_windows::pipe_fehler(&e.code.to_string()))
     }
 
+    /// The program under Windows: the frame of the service (`dienstrahmen::sys::starten_frei`, section 2.2a, "Dienstrahmen").
+    /// Started by anything else than the service control manager, it writes one line and ends with 69.
     pub fn lauf() -> ExitCode {
+        dienstrahmen::sys::starten_frei(&HALTER)
+    }
+
+    /// The course of the service: steps 0 to 4, `SERVICE_RUNNING`, the server until the stop; or in the start form
+    /// `SERVICE_RUNNING` without a pipe, the line, the wait for the stop. An error ends the start before `SERVICE_RUNNING`.
+    fn dienen(lauf: &Lauf) -> Result<(), Startfehler> {
         // step 0, before any read: the core image step of winsys (exclusion from Windows Error Reporting, DumpCount 0 under
         // LocalDumps\wb-halter.exe; section 2.2a, "Speicherabbild")
         if winsys::kernabbild_abschirmen().is_err() {
-            return ende(Startfehler::Kernabbild);
+            return Err(Startfehler::Kernabbild);
         }
         // step 1: no argument besides the name of the program
         if std::env::args_os().len() != 1 {
-            return ende(Startfehler::Aufruf);
+            return Err(Startfehler::Aufruf);
         }
         // %ProgramData% as the system names it, never from the environment: the raw value of the registry with the drive of the
         // folder of Windows (winsys::programmdaten; decision of the orchestrator, 02.12.2026). The level and every entry below it
         // must lie on the volume of the folder of Windows; winsys checks it at each open handle (winsys::Fehler::Volume).
-        let Ok(programmdaten) = winsys::programmdaten() else {
-            return ende(Startfehler::Intern);
-        };
+        let programmdaten = winsys::programmdaten().map_err(|_| Startfehler::Intern)?;
         // steps 2 and 3
-        let bereit = match start_windows::starten(&Echt, &Orte::unter(&programmdaten)) {
-            Ok(b) => b,
-            Err(f) => return ende(f),
-        };
-        // the start form (section 2.2a, "Startkonfiguration"): no pipe, serves nobody, one line, then waiting for the stop.
-        // `SERVICE_RUNNING` and the event log come with the frame of the service, as for every other start (OPEN 34, OPEN 41).
-        match start_windows::weiter(&bereit) {
-            start_windows::Weiter::Startform => {
-                let halt = AtomicBool::new(false);
-                start_windows::startform_halten(
-                    &mut std::io::stderr(),
-                    &halt,
-                    std::time::Duration::from_secs(1),
-                );
-                return ExitCode::SUCCESS;
-            }
-            start_windows::Weiter::Pipe => {}
+        let bereit = start_windows::starten(&Echt, &Orte::unter(&programmdaten))?;
+        let halt = Stopsignal(lauf.halt());
+        // the start form (section 2.2a, "Startform"): no pipe, serves nobody, one line, then waiting for the stop
+        if start_windows::weiter(&bereit) == start_windows::Weiter::Startform {
+            lauf.laeuft();
+            start_windows::startform_halten(
+                &mut Journal,
+                &halt,
+                std::time::Duration::from_millis(100),
+            );
+            return Ok(());
         }
         // step 4
-        let server = match pipe(&bereit) {
-            Ok(s) => s,
-            Err(f) => return ende(f),
-        };
+        let server = pipe(&bereit)?;
         let orte = Orte::unter(&programmdaten);
         let Bereit { konfig, rollen, .. } = bereit;
         let konten: BTreeSet<String> = konfig.konten.keys().cloned().collect();
         let speicher =
             ablage_windows::Windows::neu(Echt, orte.geheim(), orte.modellwahl(), konten.clone());
-        let d = Arc::new(Dienst::mit_speicher(
+        let mut d = Dienst::mit_speicher(
             konfig,
             Box::new(speicher),
             dienst::jetzt_ms(),
             orte.protokoll(),
             dienst::jetzt_ms,
-        ));
+        );
+        d.journal = journal;
+        let d = Arc::new(d);
         let rollen = Arc::new(SidRollen::neu(konten, rollen));
-        // The signal to stop: the frame of the service (plan step H-W2) sets it on Stop and Shutdown. It is not built; until then
-        // nothing sets the flag, and the holder ends with its process (OPEN in section 2.2a of the contract).
-        let halt = Arc::new(AtomicBool::new(false));
-        // the own query of `GET /models` in a thread of its own, per account (section 4, "Eigene Abfrage")
-        let (d2, halt2) = (Arc::clone(&d), Arc::clone(&halt));
+        // the own query of `GET /models` in a thread of its own, per account (section 4, "Eigene Abfrage"); it starts no new
+        // query once the server has ended
+        let ende = Arc::new(AtomicBool::new(false));
+        let (d2, ende2) = (Arc::clone(&d), Arc::clone(&ende));
         let _ = std::thread::Builder::new().spawn(move || {
-            dienst::eigenabfrage_schleife(&d2, &halt2, halter::eigenabfrage::TAKT);
+            dienst::eigenabfrage_schleife(&d2, &ende2, halter::eigenabfrage::TAKT);
         });
-        let signal: Arc<dyn Haltesignal> = halt;
+        // `SERVICE_RUNNING` after step 4 and before the server; from then on the handler of the frame takes stop and shutdown
+        lauf.laeuft();
+        let signal: Arc<dyn Haltesignal> = Arc::new(halt);
         pipe::annehmen_pipe(
             &d,
             &Arc::new(Pipe(server)),
@@ -236,6 +288,7 @@ mod windows {
             &signal,
             usize::from(start_windows::INSTANZEN),
         );
-        ExitCode::SUCCESS
+        ende.store(true, Ordering::Relaxed);
+        Ok(())
     }
 }

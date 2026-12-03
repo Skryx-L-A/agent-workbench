@@ -30,7 +30,11 @@ pruefbau = []
 #   `halter.json` and its folders, the own folders of the store and the chain, the name of a service to its SID and the core
 #   image step. On every system, so that the order of the start is tested with a stand-in of the system on any machine; outside
 #   Windows each call of the system refuses (fail closed).
+# dienstrahmen (path, workspace crate without a dependency): under Windows the frame of the service (`starten_frei`, the stop, the
+#   event log, section 2.2a, "Dienstrahmen"); on every system the type of an event and the line of an end of the start, so that
+#   the choice of `ereignis` is tested on any machine. Outside Windows its system part is empty.
 [dependencies]
+dienstrahmen = { path = "../dienstrahmen" }
 formate = { path = "../formate" }
 frist = { path = "../frist" }
 serde = { version = "1", default-features = false, features = ["std"] }

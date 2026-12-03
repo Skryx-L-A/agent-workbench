@@ -8,7 +8,7 @@
 use std::time::{Duration, Instant};
 
 use crate::antwort::{Antwort, Code};
-use crate::form::Anfrage;
+use crate::form::{Anfrage, Op};
 use crate::zeile::{Leser, Stand};
 
 /// The name of the pipe.
@@ -60,6 +60,9 @@ pub enum Ausgang {
     Beantwortet {
         /// The answer.
         antwort: Antwort,
+        /// The op of the request once stage 3 passed ([`crate::form::pruefen_mit_op`]); `None` before, and when the caller could
+        /// not be measured. Only for the protocol line of a refusal ([`crate::ereignis`]).
+        op: Option<Op>,
         /// The caller, if it could be measured.
         aufrufer: Option<Aufrufer>,
         /// Whether writing succeeded.
@@ -232,17 +235,18 @@ pub fn bedienen<V: Verbindung, B: Bediener + ?Sized>(
         },
         None => None,
     };
-    let antwort = match (&aufrufer, gelesen) {
-        (None, _) => Antwort::Fehler(Code::Intern),
-        (Some(_), Err(code)) => Antwort::Fehler(code),
-        (Some(a), Ok(z)) => match crate::form::pruefen(&z) {
-            Ok(anfrage) => bediener.antworten(&anfrage, a),
-            Err(code) => Antwort::Fehler(code),
+    let (op, antwort) = match (&aufrufer, gelesen) {
+        (None, _) => (None, Antwort::Fehler(Code::Intern)),
+        (Some(_), Err(code)) => (None, Antwort::Fehler(code)),
+        (Some(a), Ok(z)) => match crate::form::pruefen_mit_op(&z) {
+            (op, Ok(anfrage)) => (op, bediener.antworten(&anfrage, a)),
+            (op, Err(code)) => (op, Antwort::Fehler(code)),
         },
     };
     let geschrieben = v.schreiben(&antwort.zeile());
     Ausgang::Beantwortet {
         antwort,
+        op,
         aufrufer,
         geschrieben,
     }
@@ -397,6 +401,7 @@ mod tests {
             aus,
             Ausgang::Beantwortet {
                 antwort: Antwort::Fehler(Code::Intern),
+                op: Some(Op::LaufEnde),
                 aufrufer: Some(Aufrufer {
                     sid: "S-1-5-21-1-2-3-1001".to_owned(),
                     pid: 4242
@@ -428,6 +433,38 @@ mod tests {
             assert_eq!(String::from_utf8_lossy(&v.geschrieben), soll);
             assert_eq!(v.schritte, ["lesen", "aufrufer", "schreiben"]);
         }
+    }
+
+    #[test]
+    fn der_ausgang_traegt_die_op_ab_stufe_4() {
+        let op = |roh: &[u8], fehlt: bool| {
+            let mut v = Attrappe::neu(&[roh]);
+            v.aufrufer_fehlt = fehlt;
+            match bedienen(&mut v, &Intern, jetzt(), &Plaetze::default()) {
+                Ausgang::Beantwortet { op, antwort, .. } => (op, antwort),
+                anders => panic!("{anders:?}"),
+            }
+        };
+        let f = Antwort::Fehler;
+        assert_eq!(op(b"{\n", false), (None, f(Code::JsonUngueltig)));
+        assert_eq!(
+            op(b"{\"op\":\"setze\"}\n", false),
+            (None, f(Code::OpUnbekannt))
+        );
+        assert_eq!(
+            op(b"{\"op\":\"lauf_ende\"}\n", false),
+            (Some(Op::LaufEnde), f(Code::SchluesselFehlt))
+        );
+        // a valid request: the op, and the answer of the core
+        assert_eq!(
+            op(b"{\"op\":\"peer\",\"pid\":7}\n", false),
+            (Some(Op::Peer), f(Code::Intern))
+        );
+        // without the caller: no op
+        assert_eq!(
+            op(b"{\"op\":\"peer\",\"pid\":7}\n", true),
+            (None, f(Code::Intern))
+        );
     }
 
     #[test]

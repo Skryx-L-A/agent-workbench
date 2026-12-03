@@ -52,18 +52,51 @@ fn ausserhalb_von_windows_endet_das_programm_mit_69() {
     );
 }
 
+/// Every call outside the five forms is a usage error (64), on every system. alt: every argument was one, with the line
+/// "kein Argument erlaubt; der Dienststeuerungs-Manager startet das Programm ohne Argumente".
 #[test]
-fn ein_argument_ist_ein_aufruffehler() {
-    let aus = Command::new(programm())
-        .arg("--konsole")
-        .output()
-        .expect("Start");
-    assert_eq!(aus.status.code(), Some(64));
-    assert_eq!(aus.stdout, Vec::<u8>::new());
-    assert_eq!(
-        String::from_utf8_lossy(&aus.stderr),
-        "wb-plattform: kein Argument erlaubt; der Dienststeuerungs-Manager startet das Programm ohne Argumente\n"
-    );
+fn ein_unbekannter_aufruf_ist_ein_aufruffehler() {
+    for argumente in [
+        &["--konsole"][..],
+        &["--erst"],
+        &["--einrichten", "--rollback"],
+        &["--entfernen", "--erst"],
+        &["--einrichten", "--erst", "x"],
+    ] {
+        let aus = Command::new(programm())
+            .args(argumente)
+            .output()
+            .expect("Start");
+        assert_eq!(aus.status.code(), Some(64), "{argumente:?}");
+        assert_eq!(aus.stdout, Vec::<u8>::new());
+        assert_eq!(
+            String::from_utf8_lossy(&aus.stderr),
+            "wb-plattform: unbekannter Aufruf; erlaubt sind kein Argument (Dienst), --einrichten [--erst] und --entfernen [--rollback]\n"
+        );
+    }
+}
+
+/// Outside Windows the four forms of the setup end with one line and 69, and touch nothing.
+#[cfg(not(windows))]
+#[test]
+fn ausserhalb_von_windows_endet_die_einrichtung_mit_69() {
+    for argumente in [
+        &["--einrichten"][..],
+        &["--einrichten", "--erst"],
+        &["--entfernen"],
+        &["--entfernen", "--rollback"],
+    ] {
+        let aus = Command::new(programm())
+            .args(argumente)
+            .output()
+            .expect("Start");
+        assert_eq!(aus.status.code(), Some(69), "{argumente:?}");
+        assert_eq!(aus.stdout, Vec::<u8>::new());
+        assert_eq!(
+            String::from_utf8_lossy(&aus.stderr),
+            "wb-plattform: die Einrichtung läuft nur unter Windows (als SYSTEM, aus dem Installer)\n"
+        );
+    }
 }
 
 /// The rule of [`PROGRAMME`] itself: an empty folder and a relative value are red with a clear reason; a folder with the

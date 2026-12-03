@@ -22,12 +22,15 @@ use std::ffi::c_void;
 use std::io;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::process::ExitCode;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use dienstrahmen::ereignis::Ereignistyp;
 use dienstrahmen::sys::{Dienst, Stop, WinVerbindung, token_nutzer};
 use dienstrahmen::{Startfehler, pipe::UNENDLICH};
 
+use crate::antwort::Antwort;
+use crate::ereignis;
 use crate::form::Ordner;
 use crate::kern::{self, Eintrag, Hoerer, Kern, Prozessdaten, System, Token};
 use crate::ladepfad;
@@ -121,6 +124,9 @@ struct Plattform<B: 'static> {
     plaetze: steuerpipe::Plaetze,
     bauen: fn() -> io::Result<&'static B>,
     bediener: OnceLock<&'static B>,
+    /// The flood brake of the protocol lines of refusals (contract, Nachtrag 03.12.2026 "Ereignisprotokoll des
+    /// Plattformdienstes"), apart from the lock of the core: a poisoned brake writes no line and changes no decision.
+    bremse: Mutex<ereignis::Bremse>,
 }
 
 impl<B: 'static> Plattform<B> {
@@ -129,6 +135,7 @@ impl<B: 'static> Plattform<B> {
             plaetze: steuerpipe::Plaetze::default(),
             bauen,
             bediener: OnceLock::new(),
+            bremse: Mutex::new(ereignis::Bremse::default()),
         }
     }
 }
@@ -171,8 +178,24 @@ impl<B: Bediener + Sync + 'static> Dienst for Plattform<B> {
 
     fn bedienen(&self, verbindung: &mut WinVerbindung, _platz: &steuerpipe::Platz<'_>) {
         if let Some(b) = self.bediener.get() {
-            // There is no wait for the end of the client after the answer (contract, "Kein Nachlauf").
-            let _ = steuerpipe::bedienen(verbindung, *b, Instant::now(), &self.plaetze);
+            // There is no wait for the end of the client after the answer (contract, "Kein Nachlauf"). The protocol line of a
+            // refusal comes after the answer was written, so it never delays the answer.
+            let ausgang = steuerpipe::bedienen(verbindung, *b, Instant::now(), &self.plaetze);
+            if let steuerpipe::Ausgang::Beantwortet {
+                antwort: Antwort::Fehler(code),
+                op,
+                ..
+            } = ausgang
+            {
+                let zeilen = self
+                    .bremse
+                    .lock()
+                    .map(|mut bremse| bremse.melden(Instant::now(), code, op))
+                    .unwrap_or_default();
+                for e in &zeilen {
+                    ereignis_schreiben(e);
+                }
+            }
         }
     }
 
@@ -182,6 +205,15 @@ impl<B: Bediener + Sync + 'static> Dienst for Plattform<B> {
             b.nach_panik();
         }
     }
+}
+
+/// Writes one event of [`crate::ereignis`] into the Application log, source `wb-plattform`. A failed write changes no decision.
+fn ereignis_schreiben(e: &ereignis::Ereignis) {
+    let typ = match e.schwere {
+        ereignis::Schwere::Warnung => Ereignistyp::Warnung,
+        ereignis::Schwere::Fehler => Ereignistyp::Fehler,
+    };
+    let _ = dienstrahmen::sys::protokoll_ereignis_von("wb-plattform", typ, e.id, &e.text);
 }
 
 /// The program under Windows: hands the process to the service control manager through the frame. Started by anything else, the
@@ -914,7 +946,9 @@ impl System for WinSystem {
     /// ends every agent.
     fn vergiftet(&self) {
         use io::Write as _;
-        let _ = dienstrahmen::sys::protokoll_ereignis(kern::VERGIFTET_ZEILE);
+        // id 70, type error (contract, Nachtrag 03.12.2026 "Ereignisprotokoll des Plattformdienstes"); alt: id 12 through
+        // `protokoll_ereignis`
+        ereignis_schreiben(&ereignis::vergiftet());
         let _ = writeln!(io::stderr(), "{}", kern::VERGIFTET_ZEILE);
         std::process::exit(kern::VERGIFTET_CODE);
     }
@@ -1389,8 +1423,8 @@ mod tests {
             &self,
             _anfrage: &crate::form::Anfrage,
             _aufrufer: &steuerpipe::Aufrufer,
-        ) -> crate::antwort::Antwort {
-            crate::antwort::Antwort::Ok
+        ) -> Antwort {
+            Antwort::Ok
         }
     }
 
@@ -1832,7 +1866,7 @@ mod vm_tests {
     /// Appends `zeile` to the file `datei` of [`aus`], in one write (several processes and threads write the same file; with
     /// two writes per line two lines ran together, measured 01.12.2026).
     fn schreiben(datei: &str, zeile: &str) {
-        static SPERRE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        static SPERRE: Mutex<()> = Mutex::new(());
         let _sperre = SPERRE.lock();
         if let Ok(mut f) = std::fs::OpenOptions::new()
             .create(true)
@@ -2998,6 +3032,197 @@ mod vm_tests {
         );
     }
 
+    /// The caller of the measurement of the protocol lines (contract, Nachtrag 03.12.2026 "Ereignisprotokoll des
+    /// Plattformdienstes"), in one run of "Lauf starten", as a standard account. Each refusal the service can give from a client:
+    /// stages 1 to 15 once each (16 and 17 have no path before the helper exists, 18 none from a client). Then the flood brake:
+    /// 100 times `dienst.sitzung_unbekannt`, 61 s later one more; then 30 lines of five codes and four over the cap of all codes,
+    /// 61 s later one more. Then a write of the person under the source `wb-plattform` (id 997). Last the switch of the test build
+    /// (id 70) and, after the restart, `projekt_neu`, `lauf_start` and `lauf_ende`. Lines in `eg.txt`; the block script reads the
+    /// Application log outside.
+    #[cfg(feature = "vergiftung_test")]
+    fn aufrufer_ereignis() {
+        selbst_freigeben();
+        let port = std::env::var(PORT).unwrap_or_default();
+        let name = projekt_name(&eigene_sid().expect("own SID"), &ordner()).expect("name");
+        let eigen = std::process::id();
+        let fall = |code: &str, text: &str| {
+            let (a, ms) = anfrage(text);
+            schreiben(
+                "eg",
+                &format!(
+                    "eg fall={code} ms={ms} gleich={} antwort={a}",
+                    a.contains(&format!("\"{code}\""))
+                ),
+            );
+        };
+        fall("dienst.zu_gross", &"x".repeat(5000));
+        fall("dienst.json_ungueltig", "{");
+        fall("dienst.op_unbekannt", r#"{"op":"setze"}"#);
+        fall(
+            "dienst.schluessel_unbekannt",
+            r#"{"op":"lauf_ende","sitzung":"eg-1","sid":"x"}"#,
+        );
+        fall("dienst.schluessel_fehlt", r#"{"op":"lauf_ende"}"#);
+        fall("dienst.typ_falsch", r#"{"op":"lauf_ende","sitzung":4}"#);
+        fall("dienst.form", r#"{"op":"projekt_neu","ordner":"X"}"#);
+        fall("dienst.grenze", r#"{"op":"peer","pid":0}"#);
+        fall(
+            "dienst.projekt_unbekannt",
+            &format!(
+                r#"{{"op":"lauf_start","ordner":"{}","sitzung":"eg-9","pid":{eigen},"ports":[{port}]}}"#,
+                "a".repeat(64)
+            ),
+        );
+        // a real run, held open for stages 10 and 14
+        let (agent, pid) = agent_8a("nichts", &name, "eg-10");
+        let (a, _) = anfrage(&format!(
+            r#"{{"op":"lauf_start","ordner":"{}","sitzung":"eg-10","pid":{pid},"ports":[{port}]}}"#,
+            ordner()
+        ));
+        if a == r#"{"ok":true}"# {
+            lesen_entziehen(&agent);
+        }
+        schreiben("eg", &format!("eg lauf_start eg-10 antwort={a}"));
+        // the capability of an agent names its session: this one fits the request of stage 13; stage 10 comes before that check
+        let (agent2, pid2) = agent_8a("nichts", &name, "eg-13");
+        fall(
+            "dienst.sitzung_besteht",
+            &format!(
+                r#"{{"op":"lauf_start","ordner":"{}","sitzung":"eg-10","pid":{pid2},"ports":[{port}]}}"#,
+                ordner()
+            ),
+        );
+        fall(
+            "dienst.sitzung_unbekannt",
+            r#"{"op":"lauf_ende","sitzung":"eg-nie"}"#,
+        );
+        fall(
+            "dienst.prozess_falsch",
+            &format!(
+                r#"{{"op":"lauf_start","ordner":"{}","sitzung":"eg-12","pid":{eigen},"ports":[{port}]}}"#,
+                ordner()
+            ),
+        );
+        // a fresh agent and the port of the run eg-10: allowed for another run already
+        fall(
+            "dienst.port_fremd",
+            &format!(
+                r#"{{"op":"lauf_start","ordner":"{}","sitzung":"eg-13","pid":{pid2},"ports":[{port}]}}"#,
+                ordner()
+            ),
+        );
+        drop(agent2);
+        fall(
+            "dienst.lauf_lebt",
+            &format!(r#"{{"op":"projekt_loeschen","ordner":"{}"}}"#, ordner()),
+        );
+        fall(
+            "dienst.peer_unbekannt",
+            &format!(r#"{{"op":"peer","pid":{eigen}}}"#),
+        );
+        let (e, _) = anfrage(r#"{"op":"lauf_ende","sitzung":"eg-10"}"#);
+        drop(agent);
+        schreiben("eg", &format!("eg lauf_ende eg-10 antwort={e}"));
+        // the flood brake, code 111: one line above already, 100 more in the same window
+        let t0 = Instant::now();
+        let mut gleich = 0;
+        for _ in 0..100 {
+            let (a, _) = anfrage(r#"{"op":"lauf_ende","sitzung":"eg-flut"}"#);
+            if a.contains("dienst.sitzung_unbekannt") {
+                gleich += 1;
+            }
+        }
+        schreiben(
+            "eg",
+            &format!(
+                "eg flut anfragen=100 gleich={gleich} ms={}",
+                t0.elapsed().as_millis()
+            ),
+        );
+        std::thread::sleep(Duration::from_secs(61));
+        fall(
+            "dienst.sitzung_unbekannt",
+            r#"{"op":"lauf_ende","sitzung":"eg-flut"}"#,
+        );
+        // the cap of all codes: one line in this window already, six of each of five codes (29 written, 1 held back), three more
+        let mut gesamt = 0;
+        for text in [
+            "{",
+            r#"{"op":"setze"}"#,
+            r#"{"op":"lauf_ende","sitzung":"eg-1","sid":"x"}"#,
+            r#"{"op":"lauf_ende"}"#,
+            r#"{"op":"lauf_ende","sitzung":4}"#,
+        ] {
+            for _ in 0..6 {
+                if anfrage(text).0.starts_with(r#"{"ok":false"#) {
+                    gesamt += 1;
+                }
+            }
+        }
+        for _ in 0..3 {
+            if anfrage(r#"{"op":"projekt_neu","ordner":"X"}"#)
+                .0
+                .starts_with(r#"{"ok":false"#)
+            {
+                gesamt += 1;
+            }
+        }
+        schreiben(
+            "eg",
+            &format!("eg gesamtgrenze anfragen=33 abgewiesen={gesamt}"),
+        );
+        std::thread::sleep(Duration::from_secs(61));
+        fall("dienst.grenze", r#"{"op":"peer","pid":0}"#);
+        // can the person write under the source of the service?
+        let f = dienstrahmen::sys::protokoll_ereignis_von(
+            "wb-plattform",
+            Ereignistyp::Warnung,
+            997,
+            "faelschung probe",
+        );
+        schreiben("eg", &format!("eg faelschung_997 ergebnis={f:?}"));
+        // id 70: the switch of the test build; the service ends and starts again
+        let t1 = Instant::now();
+        let (a, _) = anfrage(&format!(
+            r#"{{"op":"lauf_zustand","sitzung":"{}"}}"#,
+            kern::VERGIFTUNG_SITZUNG
+        ));
+        schreiben("eg", &format!("eg ausloeser antwort={a:?}"));
+        let mut pipe_ms = None;
+        while t1.elapsed() < Duration::from_secs(30) {
+            if anfrage(r#"{"op":"lauf_zustand","sitzung":"eg-frage"}"#)
+                .0
+                .starts_with('{')
+            {
+                pipe_ms = Some(t1.elapsed().as_millis());
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        schreiben("eg", &format!("eg pipe_ms={pipe_ms:?}"));
+        let (p, _) = anfrage(&format!(
+            r#"{{"op":"projekt_neu","ordner":"{}"}}"#,
+            ordner()
+        ));
+        let (agent, pid) = agent_8a("nichts", &name, "eg-danach");
+        let (a, _) = anfrage(&format!(
+            r#"{{"op":"lauf_start","ordner":"{}","sitzung":"eg-danach","pid":{pid},"ports":[{port}]}}"#,
+            ordner()
+        ));
+        if a == r#"{"ok":true}"# {
+            lesen_entziehen(&agent);
+        }
+        let (e, _) = anfrage(r#"{"op":"lauf_ende","sitzung":"eg-danach"}"#);
+        drop(agent);
+        schreiben(
+            "eg",
+            &format!(
+                "eg danach projekt_neu_ok={} lauf_start={a} lauf_ende={e}",
+                p.starts_with(r#"{"ok":true"#)
+            ),
+        );
+    }
+
     /// `PEB.Ldr` of the own child `p` (a handle with all rights); `None` when it cannot be read.
     fn ldr_des_agenten(p: &OwnedHandle) -> Option<u64> {
         let mut grund = [0_u64; 6];
@@ -4000,6 +4225,8 @@ mod vm_tests {
             "aufrufer_w2" => aufrufer_w2(),
             #[cfg(feature = "vergiftung_test")]
             "aufrufer_vergiftung" => aufrufer_vergiftung(),
+            #[cfg(feature = "vergiftung_test")]
+            "aufrufer_ereignis" => aufrufer_ereignis(),
             "aufrufer_faelscher" => aufrufer_faelscher(),
             "faelscher_a" => faelscher_agent("a"),
             "faelscher_b" => faelscher_agent("b"),
@@ -4327,6 +4554,48 @@ mod vm_tests {
                 "the next run after the restart"
             );
         }
+    }
+
+    /// The protocol lines at the real service (contract, Nachtrag 03.12.2026 "Ereignisprotokoll des Plattformdienstes"), as a
+    /// standard account against the test build with `ohne_filter` and `vergiftung_test`: [`aufrufer_ereignis`] in one run of "Lauf
+    /// starten". Here only the answers; the lines of the Application log, their ids, the brake and the check for paths, SIDs and
+    /// names are read by the block script outside.
+    #[cfg(feature = "vergiftung_test")]
+    #[test]
+    #[ignore = "VM test, test build with vergiftung_test"]
+    fn vm_ereignis_codes() {
+        for d in ["lauf-eg", "mw-eg", "mw-port-eg", "eg"] {
+            weg(d);
+        }
+        let mut lauf = lauf_starten("eg", &[(AUFRUFER, "aufrufer_ereignis")]);
+        let code = warten(&mut lauf, Duration::from_secs(400));
+        let zeilen = lesen("eg");
+        eprintln!(
+            "vm_ereignis: GEMESSEN code={code:?} :: {} :: {}",
+            lesen("lauf-eg").join(" | "),
+            zeilen.join(" | ")
+        );
+        let faelle = zeilen_mit(&zeilen, "eg fall=");
+        assert_eq!(faelle.len(), 17, "15 cases and two after the waits");
+        for z in faelle {
+            assert!(z.contains(" gleich=true "), "{z}");
+        }
+        assert!(
+            zeilen
+                .iter()
+                .any(|z| z == r#"eg lauf_start eg-10 antwort={"ok":true}"#),
+            "the run of stages 10 and 14"
+        );
+        assert!(
+            zeilen
+                .iter()
+                .any(|z| z.starts_with("eg flut anfragen=100 gleich=100 "))
+        );
+        assert!(
+            zeilen.iter().any(|z| z
+                == r#"eg danach projekt_neu_ok=true lauf_start={"ok":true} lauf_ende={"ok":true}"#),
+            "the next run after the restart"
+        );
     }
 
     /// G5 OPEN 2 (decision of the orchestrator, 02.12.2026): each forger way a, b, c, d and dp `WB_VM_WEGE_ANZAHL` times (default 50)

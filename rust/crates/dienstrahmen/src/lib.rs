@@ -15,10 +15,16 @@
 //! - [`konfig`]: the configuration that the installer (or a test) sets once per service: the required privileges
 //!   (`SeImpersonatePrivilege`, `SeChangeNotifyPrivilege`) and the restart only after a crash (5 s, at most three times a day,
 //!   reset after 86400 s), as values. Pure.
-//! - [`sys`]: under Windows the dispatcher, the handler, the stop event, the pipe server with one thread per connection, and the
-//!   two calls of the configuration (`ChangeServiceConfig2W`). Its submodule `windows` is the only place of the crate with
-//!   `unsafe`; outside Windows the module is empty.
+//! - [`ereignis`]: the type of an event in the Application log (error, warning) as a value. Pure.
+//! - [`sys`]: under Windows the dispatcher, the handler, the stop event, the pipe server with one thread per connection, the
+//!   event log, and the two calls of the configuration (`ChangeServiceConfig2W`). Its submodule `windows` is the only place of
+//!   the crate with `unsafe`; outside Windows the module is empty.
+//!
+//! A service without a pipe of the frame (for `wb-halter` the start form and its own pipe over `peerkanal`) uses the second
+//! entry `sys::starten_frei` with a `sys::FreierDienst`: the same dispatcher, handler, stop event, states and codes; the service
+//! runs its own course and reports `SERVICE_RUNNING` itself (`sys::Lauf::laeuft`).
 
+pub mod ereignis;
 pub mod konfig;
 pub mod pipe;
 pub mod sys;
@@ -29,6 +35,10 @@ pub use verbindung::{Aufrufer, Lesen, OhneAufrufer, Verbindung};
 
 /// The exit code of the program when the service control manager did not start it (`EX_UNAVAILABLE`): the dispatcher failed.
 pub const NICHT_GESTARTET: u8 = 69;
+
+/// The exit code of the program when `FreierDienst::laufen` panicked (`EX_SOFTWARE`): the frame ends the process at once, without
+/// `SERVICE_STOPPED`, so the service control manager counts a crash and restarts the service after its restart values.
+pub const PANIK: u8 = 70;
 
 /// A red check before the pipe exists: the service ends with `ERROR_SERVICE_SPECIFIC_ERROR` (1066) and `code` as its
 /// service-specific code, the program with exit code `code`; `zeile` goes to stderr first.

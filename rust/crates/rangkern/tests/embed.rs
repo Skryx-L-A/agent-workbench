@@ -828,7 +828,9 @@ fn bind_free(ip: IpAddr) -> Option<(TcpListener, Claim)> {
 }
 
 /// A bound TCP socket that does not listen. A connect to its address is refused at once (the system
-/// answers with a reset), and no other program can listen on that address while it lives: a
+/// answers with a reset; where the stealth mode of the firewall of macOS hides closed ports, also on
+/// the loopback of macOS 27.2.1, it gets no answer instead), and no other program can listen on that
+/// address while it lives: a
 /// listener of `std` sets `SO_REUSEADDR`, this socket does not, so its `bind` fails. Unix only.
 #[cfg(unix)]
 struct Refusing {
@@ -1672,41 +1674,126 @@ fn second_address_answers(fake: Fake) {
 
 // ---- the connect deadline ----------------------------------------------------------------------
 
-/// A listener that never accepts, with its queue full: the next connect to its port gets no answer
-/// (the system drops the SYN), so it lasts until a deadline cuts it. Only `std` is used, so the queue
-/// is filled the way a client fills it: by connecting until one connect does not finish in 50 ms.
+/// A port of 127.0.0.1 where a connect gets no answer, so that it lasts until a deadline cuts it.
+/// Systems differ in how they keep silent, so the way is measured, not assumed:
+///
+/// 1. A listener that never accepts, with its queue full: Linux drops the next SYN. Only `std` is
+///    used, so the queue is filled the way a client fills it: by connecting until one connect does not
+///    finish in 50 ms. macOS 27.2.1 answers that connect with a reset instead (measured 03.12.2026:
+///    the 129th connect fails after 0.05 ms with `ECONNRESET`, on 127.0.0.1 and on `[::1]`).
+/// 2. Under Unix, a [`Refusing`] socket: where the system hides closed ports (the stealth mode of the
+///    firewall of macOS, which also covers the loopback on macOS 27.2.1), a connect to it gets no
+///    answer.
+///
+/// A way counts only if a connect of 50 ms to the port ends with `TimedOut`; a reset or any other
+/// error does not count. If no way keeps silent, `at` panics with what each way answered: the tests
+/// that need a connect without answer then fail, they are not skipped.
 struct Jam {
     addr: SocketAddr,
-    /// The listener and the connections that fill its queue, closed together under
-    /// `no_program_starts`.
-    held: Option<(TcpListener, Vec<TcpStream>)>,
+    /// What keeps the port silent, closed under `no_program_starts`.
+    held: Option<Silence>,
     /// The claim on the port, released after `held` is closed.
     _claim: Claim,
 }
 
+/// The sockets that keep a [`Jam`] silent.
+enum Silence {
+    /// The listener and the connections that fill its queue.
+    Queue {
+        _listener: TcpListener,
+        _fillers: Vec<TcpStream>,
+    },
+    /// A bound socket that does not listen, on a system that hides closed ports.
+    #[cfg(unix)]
+    Hidden { _socket: Refusing },
+}
+
+/// How a connect of 50 ms to this address ends: `Ok` if it gets no answer (`TimedOut`), otherwise
+/// what it got, as text for the message of [`Jam::at`]. Unix only, like way 2 that uses it.
+#[cfg(unix)]
+fn silent(addr: &SocketAddr) -> Result<(), String> {
+    match TcpStream::connect_timeout(addr, Duration::from_millis(50)) {
+        Err(e) if e.kind() == ErrorKind::TimedOut => Ok(()),
+        Err(e) => Err(format!("{:?} ({e})", e.kind())),
+        Ok(_) => Err("connected".to_string()),
+    }
+}
+
 impl Jam {
-    /// A full queue on a free port of this address; `None` if the address cannot be bound.
+    /// A silent port of this address; `None` if the address cannot be bound. Panics if neither way
+    /// of [`Jam`] keeps the port silent.
     fn at(ip: IpAddr) -> Option<Self> {
         watchdog();
         let _no_start = no_program_starts();
+        let queue = match Self::queue(ip)? {
+            Ok(jam) => return Some(jam),
+            Err(answer) => answer,
+        };
+        #[cfg(unix)]
+        let hidden = match Self::hidden(ip) {
+            Ok(jam) => return Some(jam),
+            Err(answer) => answer,
+        };
+        #[cfg(not(unix))]
+        let hidden = "not tried (Unix only)".to_string();
+        panic!(
+            "no connect without answer on {ip}: a full queue answered {queue}, a closed port answered {hidden}"
+        );
+    }
+
+    /// Way 1: a full queue. `None` if the address cannot be bound; `Err` with the answer of the
+    /// connect that ended the filling if it was not silent. The caller holds `no_program_starts`.
+    fn queue(ip: IpAddr) -> Option<Result<Self, String>> {
         let (listener, claim) = bind_free(ip)?;
         let addr = listener.local_addr().expect("address");
         let mut fillers = Vec::new();
-        loop {
+        let answer = loop {
             match TcpStream::connect_timeout(&addr, Duration::from_millis(50)) {
                 Ok(stream) => fillers.push(stream),
-                Err(_) => break,
+                Err(e) if e.kind() == ErrorKind::TimedOut => break Ok(()),
+                Err(e) => break Err(format!("{:?} ({e})", e.kind())),
             }
             assert!(
                 fillers.len() < 3000,
                 "the queue of the listener does not fill"
             );
-        }
-        Some(Self {
-            addr,
-            held: Some((listener, fillers)),
-            _claim: claim,
+        };
+        Some(match answer {
+            Ok(()) => Ok(Self {
+                addr,
+                held: Some(Silence::Queue {
+                    _listener: listener,
+                    _fillers: fillers,
+                }),
+                _claim: claim,
+            }),
+            Err(answer) => Err(answer),
         })
+    }
+
+    /// Way 2: a [`Refusing`] socket on 127.0.0.1, at a port the system picks and this program claims.
+    /// `Err` with its answer if a connect to it is not silent. The caller holds `no_program_starts`.
+    #[cfg(unix)]
+    fn hidden(ip: IpAddr) -> Result<Self, String> {
+        assert_eq!(
+            ip,
+            IpAddr::V4(Ipv4Addr::LOCALHOST),
+            "way 2 is for 127.0.0.1"
+        );
+        for _ in 0..200 {
+            let (held, port) = refusing_free_v4().expect("a refusing socket on 127.0.0.1");
+            let Some(claim) = claim(port) else {
+                continue;
+            };
+            let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+            silent(&addr)?;
+            return Ok(Self {
+                addr,
+                held: Some(Silence::Hidden { _socket: held }),
+                _claim: claim,
+            });
+        }
+        panic!("no port whose IPv4 loopback address could be held");
     }
 
     fn url(&self) -> String {

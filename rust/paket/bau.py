@@ -444,7 +444,8 @@ def befehl_stufen(a):
 #   rust/paket/<platform>/ausschluss.txt              the exclusion list (read only when a folder line exists)
 #   rust/paket/fremd-lizenzen.txt                     the licence list (separate from rust/deny.toml)
 #   rust/paket/<platform>/fremd-verzeichnis.txt       records P (program) and T (part) of each delivered program
-#   rust/paket/<platform>/fremd-crates.txt            records C (Rust crates linked into the program)
+#   rust/paket/<platform>/fremd-crates.txt            records C (Rust crates linked into the program) and N (a crate of C that ships no
+#                                                     licence file; its text comes from the supplement `crates-nachtrag=` of record P)
 #   rust/paket/<platform>/fremd-quellen.txt           records Q (source archives offered next to the package)
 # and returns a list of problems (code, reason, detail); an empty list is green. Every code is red; an unknown licence is red.
 FREMD_QUELLE = re.compile(r"^fremd:([a-z0-9][a-z0-9._-]{0,63}):([0-9A-Za-z.+-]{1,64}):([0-9a-f]{64})$")
@@ -679,12 +680,90 @@ def fremd_ordner_pruefen(rust, plattform, ordner, ziele=()):
     return probleme
 
 
+# Crates without a licence file in their archive (contract rust/spec/paket, OPEN 34, legal question Bun 3; decision of the operator,
+# 03.12.2026): a record `N | <program> | <crate> | <version>` of fremd-crates.txt marks such a crate. The record P of the program names
+# with `crates-nachtrag=<target>` a line of kind lizenz with the source `datei:<path>`; that file holds one section per marked crate:
+#   === <crate> <version> ===
+#   Licence chosen: <SPDX id>          a leaf of the expression of the crate's record C, allowed by the licence list
+#   ... the standard text rust/paket/spdx/<id>.txt, its placeholder line replaced by the copyright lines of the crate (or, for a text
+#       without placeholder, the copyright lines before it); at least one line starting with "Copyright" ...
+# Every defect is crate_text_fehlt (red).
+CRATE_NACHTRAG_ABSCHNITT = re.compile(r"^=== (\S+) (\S+) ===$", re.M)
+CRATE_NACHTRAG_WAHL = re.compile(r"^Licence chosen: (\S+)$", re.M)
+SPDX_PLATZHALTER = "Copyright (c) <year> <copyright holders>"
+
+
+def crate_nachtrag_abschnitte(text):
+    """Text of the supplement -> {(crate, version): section text}."""
+    treffer = list(CRATE_NACHTRAG_ABSCHNITT.finditer(text))
+    return {(m.group(1), m.group(2)): text[m.end():(treffer[i + 1].start() if i + 1 < len(treffer) else len(text))]
+            for i, m in enumerate(treffer)}
+
+
+def crate_nachtrag_text_gut(abschnitt, standard):
+    """True if the section holds the standard text with the copyright lines of the crate (see above)."""
+    zeilen = abschnitt.replace("\r\n", "\n")
+    standard = standard.replace("\r\n", "\n").rstrip("\n")
+    if SPDX_PLATZHALTER in standard:
+        vor, _, nach = standard.partition(SPDX_PLATZHALTER)
+        i = zeilen.find(vor)
+        j = zeilen.find(nach.strip("\n"), i + len(vor)) if i >= 0 else -1
+        if i < 0 or j < 0:
+            return False
+        mitte = zeilen[i + len(vor):j]
+        return any(z.startswith("Copyright") for z in mitte.split("\n"))
+    i = zeilen.find(standard)
+    return i >= 0 and any(z.startswith("Copyright") for z in zeilen[:i].split("\n"))
+
+
+def crate_nachtrag_pruefen(rust, n, felder, ziele, ohne_datei, namen_c, liste):
+    """Problems of the crates of program `n` that ship no licence file (records N); empty without such records."""
+    if not ohne_datei:
+        return []
+    probleme = []
+    ziel = felder.get("crates-nachtrag")
+    quelle = ziele.get(ziel, "") if ziel else ""
+    if not ziel or not ziel.startswith(FREMD_WURZEL) or not quelle.startswith("datei:"):
+        return [("crate_text_fehlt", f"Crates ohne Lizenzdatei, aber kein crates-nachtrag=<Ziel unter {FREMD_WURZEL} mit Quelle datei:> im Verzeichnis",
+                 f"{n}: {ziel}")]
+    text = fremd_lesen_datei(os.path.join(rust, quelle[len("datei:"):]))
+    if text is None:
+        return [("crate_text_fehlt", "Datei der Lizenztexte der Crates ohne Lizenzdatei fehlt", f"{n}: {quelle}")]
+    abschnitte = crate_nachtrag_abschnitte(text)
+    ausdruecke = {(c[2], c[3]): c[4] for c in namen_c}
+    for _, _, crate, fassung in ohne_datei:
+        wo = f"{n}: crate {crate} {fassung}"
+        if (crate, fassung) not in ausdruecke:
+            probleme.append(("crate_text_fehlt", "Record N ohne Record C derselben Crate und Fassung", wo))
+            continue
+        abschnitt = abschnitte.get((crate, fassung))
+        if abschnitt is None:
+            probleme.append(("crate_text_fehlt", "Crate ohne Lizenzdatei hat keinen Abschnitt mit Lizenztext und Copyright-Vermerk", wo))
+            continue
+        m = CRATE_NACHTRAG_WAHL.search(abschnitt)
+        try:
+            baum = spdx_lesen(ausdruecke[(crate, fassung)])
+        except ValueError:
+            continue  # the record C itself is red (lizenz_ausdruck)
+        if not spdx_urteil(baum, liste, True, True)[0]:
+            continue  # the licence of the crate itself is red (lizenz_*), the choice cannot be allowed either
+        if not m or m.group(1) not in spdx_blaetter(baum) or not spdx_urteil(("atom", m.group(1)), liste, True, True)[0]:
+            probleme.append(("crate_text_fehlt", "Gewaehlte Lizenz fehlt, ist kein Glied des Ausdrucks der Crate oder nicht erlaubt", wo))
+            continue
+        standard = fremd_lesen_datei(os.path.join(rust, "paket", "spdx", f"{m.group(1)}.txt"))
+        if standard is None:
+            probleme.append(("crate_text_fehlt", "Standardtext der gewaehlten Lizenz fehlt unter paket/spdx/", f"{wo}: {m.group(1)}"))
+        elif not crate_nachtrag_text_gut(abschnitt, standard):
+            probleme.append(("crate_text_fehlt", "Abschnitt enthaelt nicht den Standardtext mit Copyright-Vermerk", f"{wo}: {m.group(1)}"))
+    return probleme
+
+
 def fremd_pruefen(rust, plattform="windows-x64"):
     """All problems of the delivered foreign files of a platform: a list of (code, reason, detail). Empty: green.
     Codes: liste_fehlt, liste_form, form, name_doppelt, ohne_verzeichnis, verzeichnis_leer, verzeichnis_ohne_programm, lizenz_ausdruck,
     lizenz_verboten, lizenz_offen, lizenz_unbekannt, schwach_bedingung, text_fehlt, text_unbenutzt, crates_doppelt, quelle_form, quelle_fehlt,
     quelle_sha, ordner_liste_fehlt, ordner_sha, ordner_form, ordner_doppelt, ordner_leer, ordner_ausgeschlossen, ordner_kollision,
-    ausschluss_form, ausnahme_ohne_ordner."""
+    ausschluss_form, ausnahme_ohne_ordner, crate_text_fehlt."""
     probleme = []
     basis = os.path.join(rust, "paket")
     kern = os.path.join(basis, plattform)
@@ -734,9 +813,12 @@ def fremd_pruefen(rust, plattform="windows-x64"):
             teile_.append(f)
         else:
             probleme.append(("liste_form", "Zeile des Verzeichnisses hat falsche Form", "|".join(f)))
+    ohne_datei = []
     for f in fremd_zeilen(texte["crates"] or ""):
         if f[0] == "C" and len(f) == 6 and FREMD_SHA.match(f[5]):
             crates.append(f)
+        elif f[0] == "N" and len(f) == 4 and all(f[1:]):
+            ohne_datei.append(f)
         else:
             probleme.append(("liste_form", "Zeile der Crates hat falsche Form", "|".join(f)))
     for f in fremd_zeilen(texte["quellen"] or ""):
@@ -835,9 +917,10 @@ def fremd_pruefen(rust, plattform="windows-x64"):
                 probleme.append(("text_fehlt", "Crates ohne gesammelten Lizenztext (crates=<Name>) in der Positivliste", f"{n}: {sammel}"))
             else:
                 gebraucht.add(sammel)
+        probleme += crate_nachtrag_pruefen(rust, n, felder, ziele, [o for o in ohne_datei if o[1] == n], namen_c, liste)
         if felder.get("hinweis") in ziele:
             gebraucht.update(nm for nm, zl in fremd_texte.items() if zl == felder["hinweis"])
-    for c in crates:
+    for c in crates + ohne_datei:
         if c[1] not in programme:
             probleme.append(("verzeichnis_ohne_programm", "Crate nennt ein Programm ohne Eintrag im Verzeichnis", f"{c[1]}: {c[2]}"))
     for t in teile_:
@@ -946,7 +1029,7 @@ def lieferliste_pruefen(rust, plattform="windows-x64"):
     """All problems of the exclusion list and of the LocalDumps list of a platform against its positive list. Empty: green.
     Codes: liste_fehlt, attrappe_im_lieferumfang, ausschluss_fehlt, ausschluss_form, ausnahme_ohne_ordner, ausschluss_pflicht, ausschluss_getroffen, localdumps_fehlt, localdumps_form,
     localdumps_name, localdumps_ohne_ziel, localdumps_mehrdeutig, localdumps_doppelt, localdumps_pflicht, localdumps_extern, localdumps_verboten,
-    mergemodul_fehlt, mergemodul_form, mergemodul_name."""
+    mergemodul_fehlt, mergemodul_form, mergemodul_name, drittkomponenten_fehlt, drittkomponenten_eintrag."""
     kern = os.path.join(rust, "paket", plattform)
     text = fremd_lesen_datei(os.path.join(kern, "lieferumfang.txt"))
     if text is None:
@@ -995,7 +1078,36 @@ def lieferliste_pruefen(rust, plattform="windows-x64"):
             probleme.append(("mergemodul_fehlt", "Liste des Merge Modules fehlt", f"paket/{plattform}/merge-module.txt"))
         else:
             probleme += merge_modul_pruefen(m_text)
+            probleme += drittkomponenten_pruefen(rust, positiv)
     return probleme
+
+
+# The list of third-party components (contract rust/spec/paket, OPEN 34, legal question Microsoft 1; decision of the operator, 03.12.2026):
+# while the MSI brings the merge module, the positive list holds the line `lizenz lizenzen/drittkomponenten.txt datei:<path>`, and the
+# file holds the entry `=== Microsoft Visual C++ Runtime ===` whose text names the merge module, the licence terms of Microsoft and the two
+# conditions (no reverse engineering, no distribution outside the program). Codes: drittkomponenten_fehlt, drittkomponenten_eintrag.
+DRITT_ZIEL = "lizenzen/drittkomponenten.txt"
+DRITT_EINTRAG = "Microsoft Visual C++ Runtime"
+DRITT_PFLICHT = (MERGE_MODUL_NAME, "https://visualstudio.microsoft.com/license-terms/vs2022-ga-community/",
+                 "nicht zurueckentwickelt", "nur als Teil von Werkbank weitergegeben")
+
+
+def drittkomponenten_pruefen(rust, positiv):
+    """Problems of the list of third-party components against the positive list (see above); empty: green."""
+    zeilen = [(art, quelle) for art, ziel, quelle in positiv if ziel == DRITT_ZIEL]
+    if len(zeilen) != 1 or zeilen[0][0] != "lizenz" or not zeilen[0][1].startswith("datei:"):
+        return [("drittkomponenten_fehlt", f"Positivliste hat nicht genau eine Zeile `lizenz {DRITT_ZIEL} datei:<pfad>`", f"{len(zeilen)} Zeilen")]
+    pfad = zeilen[0][1][len("datei:"):]
+    text = fremd_lesen_datei(os.path.join(rust, pfad))
+    if text is None:
+        return [("drittkomponenten_fehlt", "Datei der Drittkomponenten fehlt", pfad)]
+    abschnitte = re.split(r"(?m)^=== (.+) ===$", text)
+    eintraege = {abschnitte[i].strip(): abschnitte[i + 1] for i in range(1, len(abschnitte) - 1, 2)}
+    if DRITT_EINTRAG not in eintraege:
+        return [("drittkomponenten_eintrag", f"Datei der Drittkomponenten hat keinen Eintrag `=== {DRITT_EINTRAG} ===`", pfad)]
+    eintrag = " ".join(eintraege[DRITT_EINTRAG].split())
+    return [("drittkomponenten_eintrag", "Eintrag der Microsoft Visual C++ Runtime nennt eine Pflichtangabe nicht", s)
+            for s in DRITT_PFLICHT if s not in eintrag]
 
 
 def befehl_lieferliste(a):
@@ -1270,10 +1382,10 @@ DIENST_TYP = "16"
 DIENST_FEHLER = "32769"
 # ServiceControl: start on install (1), stop on install (2) and on uninstall (32), delete on uninstall (128); the installer waits.
 DIENST_EREIGNIS = "163"
-# Services the MSI does not start on install: ServiceControl only stops and deletes them (2 + 32 + 128). wb-halter has no service frame
-# yet (SERVICE_RUNNING, the stop event, restart, the event line); until it has, the MSI does not start it, and Start="install" comes back
-# with the frame (decision of the orchestrator, 02.12.2026; contract, OPEN 44).
-DIENST_OHNE_START = ("wb-halter",)
+# Services the MSI does not start on install: ServiceControl only stops and deletes them (2 + 32 + 128). Empty: wb-halter has the
+# service frame (holder contract, section 2.2a, "Dienstrahmen"), and the MSI starts it on install again (contract, OPEN 44, closed).
+# alt: ("wb-halter",), while the holder had no service frame (decision of the orchestrator, 02.12.2026).
+DIENST_OHNE_START = ()
 DIENST_EREIGNIS_OHNE_START = "162"
 
 

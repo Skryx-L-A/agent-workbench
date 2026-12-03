@@ -121,16 +121,45 @@ pub enum Anfrage {
 
 /// The ops of the table, with their keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Op {
+pub enum Op {
+    /// `projekt_neu`.
     ProjektNeu,
+    /// `lauf_start`.
     LaufStart,
+    /// `lauf_zustand`.
     LaufZustand,
+    /// `lauf_ende`.
     LaufEnde,
+    /// `projekt_loeschen`.
     ProjektLoeschen,
+    /// `peer`.
     Peer,
 }
 
 impl Op {
+    /// All ops of the table.
+    pub const ALLE: [Op; 6] = [
+        Op::ProjektNeu,
+        Op::LaufStart,
+        Op::LaufZustand,
+        Op::LaufEnde,
+        Op::ProjektLoeschen,
+        Op::Peer,
+    ];
+
+    /// The op as it stands in a request, such as `lauf_start`: a fixed word of the table, never text of the request.
+    #[must_use]
+    pub fn text(self) -> &'static str {
+        match self {
+            Op::ProjektNeu => "projekt_neu",
+            Op::LaufStart => "lauf_start",
+            Op::LaufZustand => "lauf_zustand",
+            Op::LaufEnde => "lauf_ende",
+            Op::ProjektLoeschen => "projekt_loeschen",
+            Op::Peer => "peer",
+        }
+    }
+
     fn aus_text(s: &str) -> Option<Op> {
         match s {
             "projekt_neu" => Some(Op::ProjektNeu),
@@ -170,14 +199,26 @@ const TCP: [&str; 2] = ["lokal", "fern"];
 /// # Errors
 /// The code of the first stage the line violates.
 pub fn pruefen(zeile: &[u8]) -> Result<Anfrage, Code> {
-    let obj = lesen(zeile)?;
-    let op = match obj.get("op") {
-        Some(Value::String(s)) => Op::aus_text(s).ok_or(Code::OpUnbekannt)?,
-        _ => return Err(Code::OpUnbekannt),
+    pruefen_mit_op(zeile).1
+}
+
+/// Stages 2 to 8 of one line without its LF, as [`pruefen`], and the op of the line once stage 3 passed: `None` for a line that
+/// breaks stage 2 or 3. The op goes only to the protocol line of a refusal ([`crate::ereignis`]).
+pub fn pruefen_mit_op(zeile: &[u8]) -> (Option<Op>, Result<Anfrage, Code>) {
+    let obj = match lesen(zeile) {
+        Ok(obj) => obj,
+        Err(code) => return (None, Err(code)),
     };
-    schluessel(&obj, op)?;
-    pflicht(&obj, op)?;
-    felder(&obj, op)
+    let Some(op) = (match obj.get("op") {
+        Some(Value::String(s)) => Op::aus_text(s),
+        _ => None,
+    }) else {
+        return (None, Err(Code::OpUnbekannt));
+    };
+    let rest = schluessel(&obj, op)
+        .and_then(|()| pflicht(&obj, op))
+        .and_then(|()| felder(&obj, op));
+    (Some(op), rest)
 }
 
 /// Stage 2: UTF-8 without BOM, one JSON object, no duplicate key.
@@ -697,5 +738,59 @@ mod tests {
             let soll: Value = serde_json::from_str(t).expect("JSON");
             assert_eq!(lesen(t.as_bytes()).map(Value::Object), Ok(soll), "{t}");
         }
+    }
+
+    #[test]
+    fn das_wort_jeder_op_ist_das_der_tabelle() {
+        for op in Op::ALLE {
+            assert_eq!(Op::aus_text(op.text()), Some(op), "{op:?}");
+        }
+        let woerter: Vec<&str> = Op::ALLE.iter().map(|o| o.text()).collect();
+        assert_eq!(
+            woerter,
+            [
+                "projekt_neu",
+                "lauf_start",
+                "lauf_zustand",
+                "lauf_ende",
+                "projekt_loeschen",
+                "peer"
+            ]
+        );
+    }
+
+    #[test]
+    fn die_op_steht_ab_stufe_4_fest() {
+        let mit = |t: &str| pruefen_mit_op(t.as_bytes());
+        // stage 2 and 3: no op
+        assert_eq!(mit("{"), (None, Err(Code::JsonUngueltig)));
+        assert_eq!(mit(r#"{"op":"setze"}"#), (None, Err(Code::OpUnbekannt)));
+        assert_eq!(mit(r#"{"op":4}"#), (None, Err(Code::OpUnbekannt)));
+        assert_eq!(mit(r#"{"sitzung":"s-1"}"#), (None, Err(Code::OpUnbekannt)));
+        // stages 4 to 8: the op of the line
+        assert_eq!(
+            mit(r#"{"op":"lauf_ende","sitzung":"s-1","x":1}"#),
+            (Some(Op::LaufEnde), Err(Code::SchluesselUnbekannt))
+        );
+        assert_eq!(
+            mit(r#"{"op":"lauf_zustand"}"#),
+            (Some(Op::LaufZustand), Err(Code::SchluesselFehlt))
+        );
+        assert_eq!(
+            mit(r#"{"op":"lauf_ende","sitzung":4}"#),
+            (Some(Op::LaufEnde), Err(Code::TypFalsch))
+        );
+        assert_eq!(
+            mit(&start(r#","ports":[0]"#)),
+            (Some(Op::LaufStart), Err(Code::Grenze))
+        );
+        // a valid line: the op and the same request as `pruefen`
+        let t = start(r#","ports":[1]"#);
+        let (op, anfrage) = mit(&t);
+        assert_eq!(op, Some(Op::LaufStart));
+        assert_eq!(anfrage, p(&t));
+        assert!(anfrage.is_ok());
+        let (op, anfrage) = mit(r#"{"op":"peer","pid":7}"#);
+        assert_eq!((op, anfrage.is_ok()), (Some(Op::Peer), true));
     }
 }

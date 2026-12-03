@@ -295,8 +295,11 @@ Scheitert das, sendet er nichts und meldet `halter.dienst_unecht`.
 **Konto und Ablage.**
 
 - Dienstkonto: virtuelles Dienstkonto `NT SERVICE\wb-halter`, ein Dienst je Maschine (Projektentscheid, 18.11.2026). Es
-  braucht `SeImpersonatePrivilege` (gemessen, Frage 1: ohne dieses Recht scheitert die Peer-Messung). Es hat keine
-  Adminrechte.
+  braucht nur `SeChangeNotifyPrivilege`, nicht `SeImpersonatePrivilege` (Entscheid des Orchestrators, 03.12.2026). Gemessen am
+  03.12.2026 in der Windows-VM: Der Dienst mit nur `SeChangeNotifyPrivilege` beantwortete 100 von 100 Verbindungen mit
+  Peer-Messung (Abschnitt 2.2a, „Dienstlauf“; OPEN 48). Die Peer-Messung impersoniert erst nach dem ersten Lesen und nur auf der
+  Stufe Identifikation; dafür braucht es das Recht nicht. Es hat keine Adminrechte. alt: „Es braucht `SeImpersonatePrivilege`
+  (gemessen, Frage 1: ohne dieses Recht scheitert die Peer-Messung).“
 - Ablage: `%ProgramData%\agent-workbench\halter\geheim\`, je Geheimnis eine Datei. Besitzer ist die SID des Dienstkontos.
   Die DACL ist geschützt (die Vererbung vom Elternordner ist abgeschaltet) und hat einen nicht vererbten Eintrag: Dienstkonto
   Vollzugriff. Ein nicht vererbter Eintrag für `SYSTEM` ist erlaubt, aber nicht verlangt; jeder andere erlaubende Eintrag ist ein
@@ -422,17 +425,20 @@ Datei mit leerem `konten` endet in Schritt 2 mit 78 `halter.konfig`. Die Ablehnu
 Sicherheitseigenschaft. In der Startform besteht der Halter die Schritte 2 und 3 wie mit jeder anderen Datei. Danach legt er keine
 Pipe an (Schritt 4 entfällt), bedient niemanden und schreibt bei jedem Start einmal die feste Zeile
 `halter.unkonfiguriert: Startkonfiguration, bedient niemanden` (Typ Warnung, Quelle `wb-halter`; Abschnitt „Ereignisprotokoll“). Dann
-wartet er bis zum Stop. Mit dem Dienstrahmen meldet er vor dem Warten `SERVICE_RUNNING`. `wb pruefen` meldet diesen Zustand als nicht
+wartet er bis zum Stop. Vor der Zeile meldet er `SERVICE_RUNNING` (Abschnitt „Dienstrahmen“ unten). `wb pruefen` meldet diesen Zustand als nicht
 bereit, rot und nie grün, mit dem Zustand `unkonfiguriert` der Prüfung `halter` und der Zeile `pruef.halter_unkonfiguriert` (Paketvertrag,
 Prüfbefehl; gebaut in `werkbank-pruefen`, `Halter::Unkonfiguriert`; einen Leser des Zustands gibt es erst mit dem Dienstrahmen). Die Zeile
-`halter.unkonfiguriert` gehört ins Ereignisprotokoll (Quelle `wb-halter`, Warnung); heute steht sie nur im Protokoll des Halters, der
-Fehlerausgabe (OPEN 46, vor der Auslieferung). Der Übergang: Der Befehl der Administratoren schreibt die echte Datei und startet den
+`halter.unkonfiguriert` steht auf der Fehlerausgabe und im Ereignisprotokoll (Quelle `wb-halter`, ID 1, Warnung; OPEN 46,
+geschlossen). alt: „heute steht sie nur im Protokoll des Halters, der Fehlerausgabe (OPEN 46, vor der Auslieferung)“. Der Übergang: Der Befehl der Administratoren schreibt die echte Datei und startet den
 Dienst neu. Der Halter liest seine Datei nur beim Start. Fälle: `kw-gut-startform` (gültig), `kw-startform-mit-rolle`,
 `kw-konten-leer` (die Startform mit einem Ziel), `kw-startform-mit-server`, `kw-startform-mit-kid` und `kw-konten-leer-mit-rest`
 (je 78). Gebaut: `konfig::Konfig::ist_startform`, die Regel in `konfig::lesen_als`, `start_windows::weiter` und
-`start_windows::startform_halten` (`rust/crates/halter/src/konfig.rs`, `rust/crates/halter/src/start_windows.rs`). Stand des Baus: Den
-Dienstrahmen hat der Halter noch nicht (OPEN 41). Bis dahin meldet er kein `SERVICE_RUNNING`, die Zeile geht auf die Fehlerausgabe
-(OPEN 34), und nichts setzt das Haltesignal; der Halter wartet dann bis zum Ende seines Prozesses. Nicht in der Windows-VM gemessen.
+`start_windows::startform_halten` (`rust/crates/halter/src/konfig.rs`, `rust/crates/halter/src/start_windows.rs`). Stand des Baus: Im
+Dienstrahmen meldet der Halter `SERVICE_RUNNING`, schreibt die Zeile in einem Stück (ein Ereignis) und wartet am Stop-Ereignis des Rahmens
+(Takt 100 ms); ein Stop endet mit `SERVICE_STOPPED` 0/0 (Abschnitt „Dienstrahmen“ unten). Gebaut, nicht in der Windows-VM gemessen.
+alt: „Den Dienstrahmen hat der Halter noch nicht (OPEN 41). Bis dahin meldet er kein `SERVICE_RUNNING`, die Zeile geht auf die
+Fehlerausgabe (OPEN 34), und nichts setzt das Haltesignal; der Halter wartet dann bis zum Ende seines Prozesses. Nicht in der Windows-VM
+gemessen.“
 alt: „**Dieser Inhalt besteht den Start heute nicht (offen, OPEN 45).** Unter Windows braucht `konten` mindestens einen Eintrag
 (Feldtabelle unten). Genau diesen Text weist `konfig::fuer_start_windows` mit `Fehler::Form` ab; das prüft der Test
 `konfig::tests::windows_form_gut` (`rust/crates/halter/src/konfig.rs`). Der Fall `kw-konten-leer` mit einem Ziel endet ebenso in
@@ -583,16 +589,25 @@ Abschnitt 3 (OPEN 32).
 `halter.kette_fehler`, `halter.modellwahl_fehler`, `halter.eigenabfrage`, `halter.antwortform`), und die Zeile der Startform
 `halter.unkonfiguriert` (nur Windows, Typ Warnung, oben „Startkonfiguration“), schreibt der Halter unter Windows mit
 demselben Wortlaut als Text eines Ereignisses der Quelle `wb-halter` ins Protokoll „Application“ (Antwort zum Dienstrahmen, übernommen). Die
-Quelle trägt der Installer ein. Vorschlag: eine Ereignis-ID für alle Zeilen, Typ Fehler beim Abbruch des Starts, sonst Warnung
+Quelle trägt der Installer ein. Festgelegt (Entscheid des Orchestrators, 02.12.2026; OPEN 34, geschlossen): eine Ereignis-ID 1 für alle
+Zeilen, Typ Fehler (`EVENTLOG_ERROR_TYPE` 1) beim Abbruch des Starts, sonst Warnung (`EVENTLOG_WARNING_TYPE` 2); Text ist die Zeile ohne
+ihr LF. Jede Zeile steht zusätzlich auf der Fehlerausgabe. Ein gescheitertes Schreiben ins Protokoll ändert keine Entscheidung des
+Halters. Gebaut: die Wahl in `rust/crates/halter/src/ereignis.rs` (`ereignis::abbruch`, `ereignis::zeile`, Tests `abbruch_ist_fehler`,
+`jede_andere_zeile_ist_warnung`), der Weg jeder Zeile des Journals über `Dienst::journal` (Test `jede_journalzeile_geht_ueber_das_journal`)
+und unter Windows das Schreiben mit `dienstrahmen::sys::protokoll_ereignis_von` (`rust/crates/halter/src/main.rs`, Modul `windows`).
+Nicht in der Windows-VM gemessen. alt: „Vorschlag: eine Ereignis-ID für alle Zeilen, Typ Fehler beim Abbruch des Starts, sonst Warnung
 (OPEN 34). Stand des Baus: Bis zum Dienstrahmen gehen diese Zeilen mit demselben Wortlaut auf die Fehlerausgabe (Nachtrag Server unter
-Windows).
+Windows).“
 
 **Dienstrahmen (Antworten zum Dienstrahmen, übernommen im Entscheid des Orchestrators, 01.12.2026).**
 
 - Dienst `wb-halter` unter dem virtuellen Konto `NT SERVICE\wb-halter`, Start automatisch, ohne Abhängigkeit. Der Dienst
   `wb-modellweg` (Dienstteil des Modellwegs) hängt an `wb-halter`.
-- `RequiredPrivileges` nur `SeImpersonatePrivilege` und `SeChangeNotifyPrivilege`. Ohne `SeImpersonatePrivilege` scheitert die
-  Peer-Messung (gemessen, Frage 1, Abschnitt 2.2).
+- `RequiredPrivileges` nur `SeChangeNotifyPrivilege`, gesetzt und zurückgelesen von `wb-plattform --einrichten`
+  (`plattform::einrichten::RECHTE_HALTER`; Vertrag `rust/spec/windows-einschluss/`, Abschnitt „Einrichtung durch den Installer“).
+  Die Liste des Rahmens `dienstrahmen::konfig::RECHTE` bleibt unverändert; sie gilt hier nicht. Gemessen: Abschnitt 2.2 und OPEN 48.
+  alt: „`RequiredPrivileges` nur `SeImpersonatePrivilege` und `SeChangeNotifyPrivilege`. Ohne `SeImpersonatePrivilege` scheitert
+  die Peer-Messung (gemessen, Frage 1, Abschnitt 2.2).“
 - `SERVICE_RUNNING` erst nach Schritt 4. Ein Abbruch des Starts endet mit `SERVICE_STOPPED` und dem Exit als
   `dwServiceSpecificExitCode` (Abschnitt 2.1).
 - Stop und Shutdown: keine neue Verbindung, offene Aufrufe höchstens 8000 ms zu Ende führen, dann `SERVICE_STOPPED` mit Exit 0.
@@ -600,6 +615,74 @@ Windows).
   ist ein Fehler der Lage und startet den Dienst nicht neu.
 - Der Rahmen kommt aus einem gemeinsamen Crate für `wb-plattform`, `wb-halter` und `wb-modellweg` (Plan, Schritt H-W2), mit eigener
   Prüfung durch Mutanten und eigenem Review.
+
+**Dienstlauf (Plan H-W2; Entscheid des Orchestrators, 02.12.2026).** Der Rahmen ist `rust/crates/dienstrahmen`; seinen Vertrag führt der
+Windows-Einschluss, Abschnitt „Nachtrag 02.12.2026: Dienstrahmen“ (`rust/spec/windows-einschluss/README.md`), Punkt 11 für den Einstieg
+ohne Pipe des Rahmens. Der Halter nutzt diesen Einstieg, `dienstrahmen::sys::starten_frei` mit dem `FreierDienst` `wb-halter`, weil seine
+Pipe aus `peerkanal` kommt (Schritt 4: Liste der SIDs, App-Container und eingeschränkte Token gemessen, Abschnitt 2.2) und die Startform
+keine Pipe hat. Ablauf:
+
+1. `main`: `dllsuche::haerten` (Exit 5), dann `starten_frei`. Startet den Halter nicht der Dienststeuerungs-Manager, steht die Zeile
+   `wb-halter: nur als Windows-Dienst startbar; der Dienststeuerungs-Manager hat das Programm nicht gestartet (Fehler <n>)` auf der
+   Fehlerausgabe (gewöhnlich Fehler 1063), und das Programm endet mit 69 wie der Plattformdienst. alt: Der Halter lief auch ohne
+   Dienststeuerungs-Manager.
+2. Rahmen: Handler eintragen, `SERVICE_START_PENDING`, Stop-Ereignis, dann der Lauf des Halters.
+3. Lauf: Schritte 0 bis 3 (Tabelle „Stand des Baus“ unten). Ein Abbruch endet mit `SERVICE_STOPPED`, `ERROR_SERVICE_SPECIFIC_ERROR`
+   (1066) und dem Exit als `dwServiceSpecificExitCode` (5, 64, 70, 74 oder 78); die Zeile `<code>: <grund>` steht auf der Fehlerausgabe
+   und als Ereignis (Fehler, ID 1); das Programm endet mit demselben Code. Kein `SERVICE_RUNNING` davor.
+4. Startform: `SERVICE_RUNNING`, die Zeile `halter.unkonfiguriert` (Warnung), Warten am Stop-Ereignis, keine Pipe.
+5. Sonst Schritt 4 (Abbruch wie Punkt 3), `SERVICE_RUNNING`, dann `pipe::annehmen_pipe` mit dem Haltesignal aus dem Stop-Ereignis des
+   Rahmens (`Halt::gestoppt(0)`; OPEN 41, geschlossen).
+6. Stop und Shutdown: Der Handler meldet `SERVICE_STOP_PENDING` (Wartehinweis 8000 ms) und setzt das Stop-Ereignis. Kein Faden nimmt
+   eine neue Verbindung; offene Aufrufe bekommen höchstens 8000 ms (`pipe::STOP_FRIST`, `rust/crates/halter/src/pipe.rs:28`). Zwei Zahlen
+   gelten nebeneinander: die Frist der offenen Aufrufe, 8000 ms, und die Zeit bis `SERVICE_STOPPED`, gemessen 8300 ms mit einer offenen
+   Verbindung ohne Zeile (VM, 03.12.2026, Fall `offen`). Die Differenz ist hergeleitet aus dem Code: Der Faden des Laufs sieht das
+   Stop-Ereignis spätestens nach einem Takt von 100 ms (`pipe::HALT_TAKT`, `pipe.rs:30`, Schleife `pipe.rs:263`), wartet dann
+   höchstens `STOP_FRIST` auf offene Aufrufe (`pipe.rs:266` bis `pipe.rs:269`), kehrt zurück, und der Rahmen meldet `SERVICE_STOPPED`
+   (`rust/crates/dienstrahmen/src/sys/windows.rs`, `frei_haupt`); dazu kommt der Takt der Messung (alle 50 ms ein Abfragen des
+   Zustands). Die offene Verbindung schließt der Halter nicht selbst; sie endet mit dem Ende des Prozesses nach `SERVICE_STOPPED`.
+   Gemessen endete sie beim Client nach 9194 ms ab dem Verbinden; der Stop kam frühestens 1000 ms nach dem Verbinden (das Skript wartet
+   eine Sekunde), also höchstens 8194 ms nach dem Stop. Kein Aufruf blieb länger offen als Frist, Takt und Abbau. Erst wenn der Lauf zurückgekehrt ist, meldet der
+   Rahmen `SERVICE_STOPPED` mit 0/0; das Programm endet mit 0. Die eigene Abfrage beginnt danach keine neue Runde.
+7. Panik im Lauf: Der Rahmen fängt sie und beendet den Prozess mit 70 ohne `SERVICE_STOPPED`; der Dienststeuerungs-Manager zählt das als
+   Absturz und startet nach den Rahmenwerten neu (5 s, höchstens dreimal am Tag). `catch_unwind` in `frei_haupt` fängt nur eine Panik
+   im Faden des Dienstes, dem Faden, in dem der Rahmen `laufen` ruft (`rust/crates/dienstrahmen/src/sys/windows.rs:663`). Paniken in
+   Fäden, die der Lauf selbst startet, fängt der Rahmen nicht: die 64 Fäden der Annahme an der Pipe aus `peerkanal`
+   (`rust/crates/halter/src/pipe.rs:245`) und der Faden der eigenen Abfrage (`rust/crates/halter/src/main.rs:278`). Ihre Griffe
+   verwirft der Halter, niemand wartet auf sie. Dann geschieht, hergeleitet aus dem Code und nicht gemessen:
+   - Die Panik beendet nur ihren Faden. Das Profil `release` hat kein `panic = "abort"` (`rust/Cargo.toml`, nur das Profil `ansicht`
+     setzt es), der Prozess läuft also weiter. Der Text der Panik geht an die Fehlerausgabe, die ein Dienst ohne Konsole nicht
+     sichtbar macht; es entsteht kein Ereignis und keine Kettenzeile.
+   - Der Lauf kehrt nicht zurück, der Dienst bleibt `SERVICE_RUNNING`, der Dienststeuerungs-Manager sieht keinen Absturz und startet
+     nicht neu.
+   - In einem Faden der Annahme: Ein Faden nimmt weniger an (`pipe.rs:245` bis `pipe.rs:260`). Nach 64 solchen Paniken nimmt keiner
+     mehr an; der Dienst läuft weiter und bedient niemanden. Der Zähler `offen` bleibt um 1 zu hoch, weil `fetch_sub` hinter
+     `d.pipe_verbindung` steht (`pipe.rs:252` bis `pipe.rs:255`). Beim Stop wartet `annehmen_pipe` darum die volle Frist von 8000 ms
+     (`pipe.rs:266` bis `pipe.rs:269`), bevor der Lauf zurückkehrt und der Rahmen `SERVICE_STOPPED` meldet. Der Platz der Person gibt
+     `Platz::drop` beim Abwickeln frei (`pipe.rs:154`). Ein Lock, das der Faden dabei hielt, bleibt vergiftet (OPEN 47).
+   - Im Faden der eigenen Abfrage: Für die Laufzeit des Prozesses beginnt keine Runde der eigenen Abfrage mehr.
+   Die Panik erreicht den Lauf nicht (OPEN 47).
+8. Rechte, Wiederanlauf und Ereignisquelle setzt der Installer (Paketvertrag, Teil B3); die Werte sind die des Rahmens.
+
+Gebaut, unter Linux geprüft (Clippy, Tests, Mutanten im Diff) und im Kreuzbau für `x86_64-pc-windows-gnu` und
+`x86_64-pc-windows-msvc`; gegengelesen vom Eigentümer des Rahmens. In der Windows-VM gemessen am 03.12.2026 (Wegwerf-Klon, Bau des
+Kopfs mit dem Dienstlauf, Programm als `lib\wb-halter.exe` mit `LocalDumps\wb-halter.exe` `DumpCount` 0 wie die MSI), alle Fälle grün:
+- Schritt 0 als Dienstkonto: mit `DumpCount` 0 läuft der Dienst (der Ausschluss bei WER gelingt unter `NT SERVICE\wb-halter`, der Wert
+  `wb-halter.exe` steht danach unter `ExcludedApplications` des Dienstkontos); ohne `DumpCount` endet der Start mit 1066/5 und dem
+  Ereignis `halter.kernabbild` (Fehler, ID 1).
+- Startform: `SERVICE_RUNNING`, keine Pipe, Warnung ID 1 `halter.unkonfiguriert`; Stop bis `SERVICE_STOPPED` 1137 ms, Exit 0/0.
+- Gültige Datei: `SERVICE_RUNNING`, Pipe da, kein Ereignis; 100 von 100 Verbindungen mit Peer-Messung beantwortet.
+- Stop mit offener Verbindung: `SERVICE_STOPPED` nach 8300 ms, Exit 0/0; die Verbindung endete beim Client nach 9194 ms ab dem Verbinden
+  (Punkt 6).
+- Absturz (`taskkill /F`): neuer Prozess `SERVICE_RUNNING` nach 5946 ms.
+- Ohne `SeImpersonatePrivilege` (`RequiredPrivileges` nur `SeChangeNotifyPrivilege`): 100 von 100 Verbindungen mit Peer-Messung
+  beantwortet (OPEN 48).
+- Kaputte Datei: `SERVICE_STOPPED` 1066/78, Fehler ID 1 `halter.konfig`, nach 8 s weiter gestoppt (kein Wiederanlauf); der Zustand
+  `SERVICE_RUNNING` kam in der Abfrage alle 100 ms nicht vor.
+- Ohne Dienststeuerungs-Manager: Exit 69, Zeile mit Fehler 1063.
+alt: „nicht in der Windows-VM gemessen.“ alt: „Gebaut, am Mac geprüft und im Kreuzbau; nicht in der Windows-VM gemessen.“ (Die Prüfung
+lief unter Linux, nicht am Mac.) Der Skriptsatz der VM: Start mit gültiger Datei, Startform, kaputte Datei, Stop, Absturz und
+Wiederanlauf, dazu ein Lauf ohne `SeImpersonatePrivilege`.
 
 **Speicherabbild (Entscheid des Orchestrators, 01.12.2026, W7; Ergebnis E5).** Gegen ein Abbild gibt es keinen eigenen Mechanismus über
 das Dienstkonto hinaus: Eine Person ohne Adminrechte öffnet einen Prozess unter `NT SERVICE` nicht (hergeleitet; Außentest W6 und
@@ -643,7 +726,8 @@ die Aufrufe von `winsys`, in den Tests eine Attrappe). Jeder Aufruf des Systems 
 | 4 | eine Vorgabe, die `peerkanal` abweist (keine oder mehr als 64 Erlaubnisse, OPEN 38) | 70 `halter.intern` |
 | nach 4 | der Server über die Pipe (Nachtrag Server unter Windows, unten); alt: „Server über die Pipe (Plan, H-W4) und Dienstrahmen (H-W2) fehlen: Der Halter gibt die Pipe zurück und endet mit 70 `halter.intern` (fail closed), bis der Server gebaut ist“ | — |
 
-Die Zeile `<code>: <grund>` geht bis zum Dienstrahmen auf die Fehlerausgabe, nicht ins Ereignisprotokoll (OPEN 34). Tests im
+Die Zeile `<code>: <grund>` steht auf der Fehlerausgabe und als Ereignis vom Typ Fehler im Protokoll (Abschnitt „Ereignisprotokoll“;
+OPEN 34, geschlossen). alt: „geht bis zum Dienstrahmen auf die Fehlerausgabe, nicht ins Ereignisprotokoll (OPEN 34)“. Tests im
 Bau: `start_windows::tests` (Reihenfolge, jede Gegenprobe je Schritt, Ordner zwischendurch angelegt, Namen der Kettendateien, Schritt 4
 ohne System), `konfig::tests` (`windows_form_gut`, `windows_form_gegenproben`, `sid_einer_person`, `name_eines_dienstes`,
 `dienstnamen_regeln`, `lokaler_server_unter_windows`), die Fälle `kw-*` in `tests/faelle.rs`, und in `winsys` `liste::tests`
@@ -672,8 +756,8 @@ sich kein Verhalten; die Linux-Suite `tests/dienst.rs` besteht unverändert.
 | Eigene Abfrage | je Konto aus `konten` mit dessen `anmeldung.copilot`, eigener Plan je Ziel und Konto; ohne Anmeldung keine Abfrage (Entscheid des Orchestrators, 01.12.2026, zu OPEN 35) | `halter.eigenabfrage` |
 | Offener Strom | beide Seiten lesen mit der Frist von 20 ms nacheinander (`strom::Warten::Takt`), weil die Pipe kein `poll` hat; unter Linux unverändert `poll` (OPEN 44) | wie Abschnitt 4 |
 | `modell.suche` | nicht gebaut: der Dienst liest keine Datei der Person, und die Pfade der Form sind Pfade von Unix (OPEN 27) | `halter.intern` |
-| Stop | `pipe::Haltesignal`; nach dem Signal nimmt kein Faden eine neue Verbindung, offene Aufrufe bekommen höchstens 8000 ms; ausgelöst wird es erst vom Dienstrahmen (OPEN 41) | Exit 0 |
-| Zeilen des Journals | auf die Fehlerausgabe mit dem Wortlaut von Linux, bis der Dienstrahmen das Ereignisprotokoll bringt (OPEN 34) | — |
+| Stop | `pipe::Haltesignal`; nach dem Signal nimmt kein Faden eine neue Verbindung, offene Aufrufe bekommen höchstens 8000 ms; ausgelöst vom Stop-Ereignis des Dienstrahmens bei Stop und Shutdown (Abschnitt „Dienstlauf“, Punkt 6; OPEN 41, geschlossen). alt: „ausgelöst wird es erst vom Dienstrahmen (OPEN 41)“ | Exit 0 |
+| Zeilen des Journals | über `Dienst::journal` auf die Fehlerausgabe mit dem Wortlaut von Linux und als Warnung ins Ereignisprotokoll (Abschnitt „Ereignisprotokoll“; OPEN 34, geschlossen). alt: „auf die Fehlerausgabe mit dem Wortlaut von Linux, bis der Dienstrahmen das Ereignisprotokoll bringt (OPEN 34)“ | — |
 
 Tests im Bau: `tests/pipe.rs` (der Server über die Nähte auf jedem Unix-System: zwei Personen und die Grenze, Übergabe und Vertreter,
 Übergabe ohne Kette, Modellaufruf mit dem Token des genannten Kontos, offener Strom über den Weg der Pipe, Stop), `pipe::tests`,
@@ -2113,8 +2197,10 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     für Windows nicht mehr. Der Entscheid W1 nennt die Aufhebung von B1 bis B4 als Folge der verworfenen Variante K; Variante D hält die
     Teilung des Modellwegs nach B1 bis B4. Dieser Nachtrag folgt dem Entscheid: Nicht mehr gilt der Satz „Eine Brücke als Vertreter gibt
     es in Fassung 1 nicht“ (Abschnitt 2.1, mit `alt:`); B1 bis B4 bleiben. Vorschlag: so bestätigen.
-34. **Ereignis-ID und Typ.** Abschnitt 2.2a schlägt eine Ereignis-ID für alle Zeilen vor, Typ Fehler beim Abbruch des Starts, sonst
-    Warnung. Entscheid mit dem Dienstrahmen (Plan, H-W2).
+34. **Ereignis-ID und Typ. Geschlossen am 02.12.2026** (Entscheid des Orchestrators, 02.12.2026; gebaut, Abschnitt 2.2a,
+    „Ereignisprotokoll“): eine ID 1 für alle Zeilen, Typ Fehler beim Abbruch des Starts, sonst Warnung; geschrieben über
+    `dienstrahmen::sys::protokoll_ereignis_von`. Nicht in der VM gemessen. alt: „Abschnitt 2.2a schlägt eine Ereignis-ID für alle Zeilen
+    vor, Typ Fehler beim Abbruch des Starts, sonst Warnung. Entscheid mit dem Dienstrahmen (Plan, H-W2).“
 35. **Eigene Abfrage und Token unter Windows. Geschlossen am 01.12.2026** (Entscheid des Orchestrators: „Eigene Abfrage je Konto, sonst
     nicht abfragen. Ja.“; gebaut im Nachtrag Server unter Windows: je Konto aus `konten` mit dessen `anmeldung.copilot`, eigener Plan je
     Ziel und Konto, Liste je Ziel und Konto). alt: „Abschnitt 4, „Eigene Abfrage“, liest `anmeldung.copilot` der eigenen Ablage, also der
@@ -2147,11 +2233,13 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     H-W4“): Nach Schritt 4 läuft der Server über die Pipe (Nachtrag Server unter Windows). alt: „Ohne Server endet der Halter unter Windows nach Schritt 4 mit 70
     `halter.intern`. Ein Abbruch in einem früheren Schritt mit 70 (eigene SID, `%ProgramData%`) ist davon in der Zeile nicht zu unterscheiden.
     Vorschlag: so lassen; der Server (H-W4) ersetzt das Ende nach Schritt 4.
-41. **Haltesignal unter Windows (Nachtrag Server unter Windows).** Der Server hält über die Naht `pipe::Haltesignal`: Nach dem Signal nimmt
-    kein Faden eine neue Verbindung, offene Aufrufe bekommen höchstens 8000 ms, dann endet der Halter mit Exit 0. Ausgelöst wird das Signal
-    erst vom Dienstrahmen (Plan, Schritt H-W2) bei Stop und Shutdown; bis dahin setzt im ausgelieferten Bau nichts die Flagge, und
-    der Halter endet mit seinem Prozess. Vorschlag: Der Dienstrahmen ruft `annehmen_pipe` in seinem Dienstfaden und setzt die Flagge in
-    seinem Handler; `SERVICE_RUNNING` meldet er vor dem Aufruf.
+41. **Haltesignal unter Windows (Nachtrag Server unter Windows). Geschlossen am 02.12.2026** (Entscheid des Orchestrators, 02.12.2026;
+    Abschnitt 2.2a, „Dienstlauf“): Der Halter läuft im Rahmen über `starten_frei`; er ruft `annehmen_pipe` im Dienstfaden des Rahmens nach
+    `SERVICE_RUNNING`, und das Haltesignal ist das Stop-Ereignis, das der Handler bei Stop und Shutdown setzt. Statt einer Flagge, die der
+    Handler setzt, fragt das Signal das Ereignis ab (`Halt::gestoppt(0)`); der Rahmen meldet `SERVICE_STOPPED` erst nach dem Lauf. Nicht in
+    der VM gemessen. alt: „Ausgelöst wird das Signal erst vom Dienstrahmen (Plan, Schritt H-W2) bei Stop und Shutdown; bis dahin setzt im
+    ausgelieferten Bau nichts die Flagge, und der Halter endet mit seinem Prozess. Vorschlag: Der Dienstrahmen ruft `annehmen_pipe` in
+    seinem Dienstfaden und setzt die Flagge in seinem Handler; `SERVICE_RUNNING` meldet er vor dem Aufruf.“
 42. **Abgewiesene Clients der Pipe (Nachtrag Server unter Windows).** Einen Client, den die Liste von `peerkanal` abweist (etwa ein Agent
     im App-Container), meldet die Bibliothek als Ereignis an ihren Haken; der Halter schreibt dafür heute keine Zeile, weder in die Kette
     noch ins Ereignisprotokoll. Vorschlag: mit dem Dienstrahmen eine Zeile im Ereignisprotokoll (Quelle `wb-halter`) mit dem Grund des
@@ -2181,11 +2269,47 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
     `halter.json` schreibt erst der Befehl der Administratoren. Bis dahin endet `wb-halter` nach jedem Neustart mit 78 (hergeleitet).
     Das weicht von Punkt 4 ab.
     Empfehlung: (a), weil sie dem Entscheid folgt und kein erfundenes Konto braucht. Offen bis zum Entscheid des Orchestrators.
-46. **Zeile der Startform im Ereignisprotokoll (Nachtrag Einrichtung, 02.12.2026). Offen vor der Auslieferung unter Windows** (Entscheid
-    des Orchestrators, 02.12.2026). Die Zeile `halter.unkonfiguriert: Startkonfiguration, bedient niemanden` gehört ins Ereignisprotokoll
-    „Application“, Quelle `wb-halter`, Typ Warnung (Abschnitt 2.2a, „Startform“ und „Ereignisprotokoll“). Heute steht sie nur im
-    Protokoll des Halters, der Fehlerausgabe (`start_windows::startform_halten`). Sie kommt mit dem Dienstrahmen (OPEN 34, OPEN 41);
-    dieser Punkt ist vor der Auslieferung unter Windows zu schließen. Messung: VM-Fall der Startform, Schritt 3.
+46. **Zeile der Startform im Ereignisprotokoll (Nachtrag Einrichtung, 02.12.2026). Geschlossen am 02.12.2026** (Plan H-W2; gebaut,
+    Abschnitt 2.2a, „Startform“ und „Ereignisprotokoll“): Die Zeile `halter.unkonfiguriert: Startkonfiguration, bedient niemanden` steht
+    auf der Fehlerausgabe und als Warnung mit ID 1, Quelle `wb-halter`, im Protokoll „Application“; `startform_halten` schreibt sie in
+    einem Stück. Gemessen in der VM am 03.12.2026: ein Ereignis, Warnung, ID 1, mit genau diesem Text (Abschnitt 2.2a, „Dienstlauf“,
+    Stand). alt: „Gebaut, nicht gemessen; Messung: VM-Fall der Startform.“ alt: „Offen vor der Auslieferung unter Windows (Entscheid des
+    Orchestrators, 02.12.2026). […] Heute steht sie nur im Protokoll des Halters, der Fehlerausgabe (`start_windows::startform_halten`).
+    Sie kommt mit dem Dienstrahmen (OPEN 34, OPEN 41); dieser Punkt ist vor der Auslieferung unter Windows zu schließen. Messung: VM-Fall
+    der Startform, Schritt 3.“
+47. **Panik in einem Faden der Annahme unter Windows (Plan H-W2, 02.12.2026).** Der Rahmen fängt nur eine Panik des Laufs selbst
+    (Abschnitt 2.2a, „Dienstlauf“, Punkt 7). Die 64 Fäden von `pipe::annehmen_pipe` sind nicht gebunden: Eine Panik beendet nur ihren
+    Faden; danach nehmen weniger Fäden an, und ein dabei vergiftetes Lock bleibt vergiftet, bis der Dienst neu startet (hergeleitet aus
+    dem Code; das Profil `release` hat kein `panic = "abort"`). Jede Stelle schließt dann ab, statt weiterzumachen: `Dienst::einloesen`
+    gibt `false` (jeder Schein scheitert), `pipe::Grenze::nehmen` gibt `None` (jede Verbindung einer Person und ohne Rolle wird
+    abgewiesen), `modellwahl` gibt `EIN_AUSGABE`, die übrigen Locks nur leere Ansichten (`rust/crates/halter/src/dienst.rs`,
+    `rust/crates/halter/src/pipe.rs`, `rust/crates/halter/src/modellwahl.rs`). Das ist sicher, aber still und dauerhaft. Vorschlag:
+    `annehmen_pipe` fängt eine Panik je Verbindung und beendet den Prozess mit 70 ohne `SERVICE_STOPPED`, wie der Plattformdienst nach
+    einem vergifteten Lock (dort mit dem Haken `nach_panik` des Rahmens); der Dienststeuerungs-Manager startet dann neu. Offen bis
+    zum Entscheid des Orchestrators.
+48. **`SeImpersonatePrivilege` für die Peer-Messung (VM, 03.12.2026). Geschlossen am 03.12.2026** (Entscheid des Orchestrators,
+    03.12.2026): Das Recht ist gestrichen. `wb-plattform --einrichten` setzt für `wb-halter` nur `SeChangeNotifyPrivilege` und liest
+    die Liste zurück (`plattform::einrichten::RECHTE_HALTER`); Abschnitt 2.2 und die Liste der Rechte in 2.2a stehen auf der Messung.
+    Die Liste des Rahmens `dienstrahmen::konfig::RECHTE` bleibt unverändert; die Liste je Dienst steht in `plattform`. alt: „Das
+    widerspricht Abschnitt 2.2 („Dienstkonto“: ohne das Recht scheitert die Peer-Messung, Frage 1) und der Liste der Rechte in 2.2a,
+    die beide unverändert bleiben, bis ein eigener Schritt nach dem Merge sie und die Werte des Rahmens
+    (`dienstrahmen::konfig::RECHTE`) anpasst.“ alt: „Offen: Recht streichen oder als Vorsorge behalten.“ Gemessen: Ohne das Recht
+    (`RequiredPrivileges` nur `SeChangeNotifyPrivilege`) beantwortete der Dienst 100 von 100 Verbindungen mit Peer-Messung, so wie mit
+    dem Recht. Hergeleitet aus dem Code: Der Halter selbst ruft keine Impersonation (`rust/crates/halter/src` ohne `ImpersonateNamedPipeClient`,
+    `SetThreadToken` oder `TOKEN_IMPERSONATE`). Die einzige Stelle auf seinem Weg ist `peerkanal`, `kennung_messen`
+    (`rust/crates/peerkanal/src/sys/windows.rs:385`): `ImpersonateNamedPipeClient` (`:387`), `OpenThreadToken` mit `TOKEN_QUERY` (`:392`),
+    `RevertToSelf` (`:396`), erst nach dem Lesen des Hallo (`rust/crates/peerkanal/src/ablauf.rs:378`). Der Client öffnet mit
+    `SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION` (`rust/crates/peerkanal/src/acl.rs:33` bis `:35`, `:79`); das Token reicht also nur
+    zur Identifikation, und gelesen werden nur Nutzer, App-Container und Einschränkung. Ohne das Recht gibt Windows nur ein Token der
+    Stufe Identifikation (Dokumentation von `ImpersonateNamedPipeClient`), und mehr gibt der Client ohnehin nicht. `winsys` fordert
+    `TOKEN_IMPERSONATE` nur für das eigene Prozesstoken (`SHGetKnownFolderPath`, `rust/crates/winsys/src/sys/windows.rs:635`), ohne
+    Impersonation. Die Pipe des Rahmens (`dienstrahmen`, `ImpersonateNamedPipeClient` in `src/sys/windows.rs`) nutzt der Halter nicht.
+    Der Halter braucht die Stufe Impersonation nirgends (hergeleitet).
+49. **Wartehinweis beim Stop gleich der Frist (VM, 03.12.2026).** Der Rahmen meldet `SERVICE_STOP_PENDING` mit 8000 ms
+    (`dienstrahmen::zustand::STOP_WARTEN_MS`), der Halter wartet bis zu 8000 ms auf offene Aufrufe (`pipe::STOP_FRIST`) und meldet erst
+    danach `SERVICE_STOPPED`; gemessen kam es nach 8300 ms (Abschnitt 2.2a, „Dienstlauf“, Punkt 6). Der Hinweis wird also um Takt und
+    Abbau überschritten. Gemessen ohne Folge bei einem Stop von Hand; beim Herunterfahren nicht gemessen. Vorschlag: der Hinweis über der
+    Frist oder ein zweiter Prüfpunkt während des Wartens. Offen.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench`.

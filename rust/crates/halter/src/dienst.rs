@@ -50,6 +50,12 @@ pub const FRIST_WEITERE: Duration = Duration::from_secs(300);
 /// Most payload bytes of one line `teil`.
 pub const TEIL_MAX: usize = 65_536;
 
+/// The journal of the delivered build under Linux: each line (with its LF) on stderr, which the unit hands to the journal. Under
+/// Windows the program sets [`Dienst::journal`] to a function that also writes the event log (section 2.2a, "Ereignisprotokoll").
+pub fn journal_stderr(zeile: &[u8]) {
+    let _ = io::stderr().write_all(zeile);
+}
+
 /// The clock in ms since 1970.
 #[must_use]
 pub fn jetzt_ms() -> i64 {
@@ -74,6 +80,9 @@ pub struct Dienst {
     pub kette: PathBuf,
     /// The clock (ms since 1970); [`jetzt_ms`] in the delivered build.
     pub uhr: fn() -> i64,
+    /// Where each journal line goes, one call per line with its LF: [`journal_stderr`] after [`Dienst::mit_speicher`]; under
+    /// Windows the program adds the event log (section 2.2a, "Ereignisprotokoll").
+    pub journal: fn(&[u8]),
     benutzt: Mutex<BTreeMap<String, i64>>,
     leck_treffer: AtomicU64,
     /// How many lines `halter.kette_fehler` were written in this run (one per failed append).
@@ -231,6 +240,7 @@ impl Dienst {
             rollen: BTreeMap::new(),
             kette,
             uhr,
+            journal: journal_stderr,
             benutzt: Mutex::new(BTreeMap::new()),
             leck_treffer: AtomicU64::new(0),
             kette_fehler_zahl: AtomicU64::new(0),
@@ -262,7 +272,7 @@ impl Dienst {
     /// A hit of the leak lock at `op` and `ziel`: the journal line, the chain line, counted.
     fn leck_bei(&self, op: &str, ziel: &str) {
         self.leck_treffer.fetch_add(1, Ordering::Relaxed);
-        kette::leck_gesperrt(&mut io::stderr());
+        (self.journal)(kette::leck_journalzeile().as_bytes());
         let zeit = self.kette_zeit();
         if let Err(k) = kette::leck_zeile(&self.kette, zeit, op, ziel) {
             self.kette_fehler("halter.leck_gesperrt", k);
@@ -390,10 +400,9 @@ impl Dienst {
         }
     }
 
-    /// Writes the journal line of the answer form to stderr, counts it and keeps it as the last one.
+    /// Writes the journal line of the answer form to the journal, counts it and keeps it as the last one.
     fn antwortform_schreiben(&self, zeile: String) {
-        let mut e = io::stderr();
-        let _ = e.write_all(zeile.as_bytes());
+        (self.journal)(zeile.as_bytes());
         self.antwortform_zahl.fetch_add(1, Ordering::Relaxed);
         if let Ok(mut z) = self.antwortform_letzte.lock() {
             *z = Some(zeile);
@@ -462,8 +471,7 @@ impl Dienst {
             }
         };
         let zeile = modellwahl::fehler_zeile(datei, klasse);
-        let mut e = io::stderr();
-        let _ = e.write_all(zeile.as_bytes());
+        (self.journal)(zeile.as_bytes());
         self.modellwahl_fehler_zahl.fetch_add(1, Ordering::Relaxed);
         if let Ok(mut z) = self.modellwahl_fehler_letzte.lock() {
             *z = Some(zeile);
@@ -578,7 +586,7 @@ impl Dienst {
                 .ergebnis(eigenabfrage::Ende::aus(geschrieben, ergebnis));
         }
         let zeile = eigenabfrage::zeile(anlass, name, ergebnis, status);
-        let _ = io::stderr().write_all(zeile.as_bytes());
+        (self.journal)(zeile.as_bytes());
         self.eigen_zahl.fetch_add(1, Ordering::Relaxed);
         if let Ok(mut z) = self.eigen_letzte.lock() {
             *z = Some(zeile.clone());
@@ -686,8 +694,7 @@ impl Dienst {
     /// failed append, never a quiet return (decision of the orchestrator, 28.11.2026). No path, no content.
     fn kette_fehler(&self, art: &str, klasse: &str) {
         let zeile = kette::fehler_zeile(art, klasse);
-        let mut e = io::stderr();
-        let _ = e.write_all(zeile.as_bytes());
+        (self.journal)(zeile.as_bytes());
         self.kette_fehler_zahl.fetch_add(1, Ordering::Relaxed);
         if let Ok(mut z) = self.kette_fehler_letzte.lock() {
             *z = Some(zeile);
@@ -1666,6 +1673,63 @@ mod tests {
             Some(
                 "halter.kette_fehler: {\"art\":\"halter.pfad_verboten\",\"klasse\":\"ein_ausgabe\"}\n"
             )
+        );
+    }
+
+    static JOURNAL: std::sync::Mutex<Vec<Vec<u8>>> = std::sync::Mutex::new(Vec::new());
+
+    fn journal_merken(zeile: &[u8]) {
+        JOURNAL.lock().expect("journal").push(zeile.to_vec());
+    }
+
+    /// The journal of the delivered build writes the line as it is to stderr. The test runs itself once more with a variable set;
+    /// that child writes one line through `journal_stderr`, and the parent reads it from the stderr of the child.
+    #[test]
+    fn journal_stderr_schreibt_die_zeile() {
+        const ZEILE: &str = "halter.journal_probe: eine Zeile\n";
+        if std::env::var_os("HALTER_TEST_JOURNAL").is_some() {
+            super::journal_stderr(ZEILE.as_bytes());
+            return;
+        }
+        let aus = std::process::Command::new(std::env::current_exe().expect("test binary"))
+            .args([
+                "--exact",
+                "dienst::tests::journal_stderr_schreibt_die_zeile",
+                "--test-threads=1",
+                "--nocapture",
+            ])
+            .env("HALTER_TEST_JOURNAL", "1")
+            .output()
+            .expect("child");
+        let text = String::from_utf8_lossy(&aus.stdout);
+        assert!(aus.status.success(), "{text}");
+        assert!(text.contains("1 passed"), "{text}");
+        let fehler = String::from_utf8_lossy(&aus.stderr);
+        assert_eq!(fehler.matches(ZEILE).count(), 1, "{fehler}");
+    }
+
+    /// Every journal line goes through `Dienst::journal`, one call per line with its LF (under Windows the program adds the
+    /// event log there, section 2.2a, "Ereignisprotokoll").
+    #[test]
+    fn jede_journalzeile_geht_ueber_das_journal() {
+        let mut d = dienst_ohne_ziele();
+        d.journal = journal_merken;
+        let p = crate::pruefung::PfadAbgelehnt {
+            op: "modell.aufruf".to_owned(),
+            ziel: "copilot".to_owned(),
+            methode: "POST".to_owned(),
+            pfad: "/auto".to_owned(),
+        };
+        d.pfad_schreiben(&p);
+        d.leck_bei("modell.aufruf", "copilot");
+        let zeilen = JOURNAL.lock().expect("journal").clone();
+        assert_eq!(
+            zeilen,
+            vec![
+                b"halter.kette_fehler: {\"art\":\"halter.pfad_verboten\",\"klasse\":\"ein_ausgabe\"}\n".to_vec(),
+                crate::kette::leck_journalzeile().into_bytes(),
+                b"halter.kette_fehler: {\"art\":\"halter.leck_gesperrt\",\"klasse\":\"ein_ausgabe\"}\n".to_vec(),
+            ]
         );
     }
 

@@ -4,7 +4,8 @@
 //! The service answers one request per line on the pipe `\\.\pipe\wb-plattform`. This crate holds the parts that need
 //! neither Windows nor a process: the line ([`zeile`], stage 1), the form of a request ([`form`], stages 2 to 8), the
 //! table of the runs with the states `offen`, `leer` and `geschlossen`, kept until `lauf_ende` or the end of the caller
-//! ([`tabelle`]), and the answers and codes as values ([`antwort`]). The stages 9 to 15 stand in [`kern`], which decides over
+//! ([`tabelle`]), and the answers and codes as values ([`antwort`]). Which protocol line a refusal gives, and the flood brake, stand in
+//! [`ereignis`]. The stages 9 to 15 stand in [`kern`], which decides over
 //! facts its system part gathers (processes, tokens, listeners, connections, jobs); the stages of the helper (16, 17) come
 //! with a later step and answer `dienst.intern` until then.
 //!
@@ -13,6 +14,8 @@
 //! `unsafe`; under other systems the program `wb-plattform` ends with exit code 69.
 
 pub mod antwort;
+pub mod einrichten;
+pub mod ereignis;
 pub mod form;
 pub mod kern;
 pub mod ladepfad;
@@ -42,19 +45,21 @@ pub fn anfrage(roh: &[u8]) -> Option<Result<Anfrage, Code>> {
     }
 }
 
-/// The exit code of a call with an argument (`EX_USAGE`).
+/// The exit code of an unknown call (`EX_USAGE`).
 pub const AUFRUF: u8 = 64;
 
-/// The program `wb-plattform`: without an argument the service ([`sys::starten`]); any argument is a usage error (64), since the
-/// service control manager starts the program without one.
+/// The program `wb-plattform`: without an argument the service ([`sys::starten`]); `--einrichten [--erst]` and
+/// `--entfernen [--rollback]` the setup by the installer ([`einrichten::programm`]); any other call is a usage error (64).
+/// alt: every argument was a usage error.
 #[must_use]
-pub fn programm(mut argumente: impl Iterator<Item = OsString>) -> ExitCode {
-    if argumente.next().is_some() {
-        let _ = writeln!(
-            std::io::stderr(),
-            "wb-plattform: kein Argument erlaubt; der Dienststeuerungs-Manager startet das Programm ohne Argumente"
-        );
-        return ExitCode::from(AUFRUF);
+pub fn programm(argumente: impl Iterator<Item = OsString>) -> ExitCode {
+    let argumente: Vec<OsString> = argumente.collect();
+    match einrichten::aufruf(&argumente) {
+        einrichten::Aufruf::Dienst => sys::starten(),
+        einrichten::Aufruf::Einrichtung(modus) => einrichten::programm(modus),
+        einrichten::Aufruf::Falsch => {
+            let _ = writeln!(std::io::stderr(), "{}", einrichten::FALSCH_ZEILE);
+            ExitCode::from(AUFRUF)
+        }
     }
-    sys::starten()
 }

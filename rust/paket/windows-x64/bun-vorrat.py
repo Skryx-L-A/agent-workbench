@@ -4,7 +4,8 @@
 The package holds one text file per native part of Bun and two collected files that this script writes:
   bun-crates-lizenzen.txt   the licence files of the Rust crates that Bun links (one section per crate, sorted)
   webkit-bsd-kopf.txt       the licence header of a WebKit file (Apple BSD-2-Clause text; WebKit has no separate file for it)
-and the records `C | bun | ...` of `fremd-crates.txt` (one per crate: name, version, SPDX expression, sha256 of the .crate file).
+and the records `C | bun | ...` of `fremd-crates.txt` (one per crate: name, version, SPDX expression, sha256 of the .crate file), each
+followed by a record `N | bun | <crate> | <version>` when the archive holds no licence file.
 
 Usage: python3 -I bun-vorrat.py <Cargo.lock of Bun 1.4.4> <empty output folder>
 It downloads each crate from static.crates.io, compares its sha256 with the lock, and reads the archive in memory (nothing is
@@ -102,6 +103,8 @@ def main(argv):
         texte.append(f"=== {n} {v} ({lizenz}) ===\n")
         if not dateien:
             texte.append("(no licence file in the crate archive; the licence is the expression above)\n")
+            # record N: the package carries the standard text with the copyright notice in bun-crates-ohne-lizenzdatei.txt (bau.py fremd)
+            zeilen.append(f"N | bun | {n} | {v}\n")
         for name, inhalt in dateien:
             texte.append(f"--- {name} ---\n")
             t = inhalt.decode("utf-8", "replace").replace("\r\n", "\n")

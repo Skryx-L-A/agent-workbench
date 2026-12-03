@@ -2,9 +2,13 @@
 # dependencies of tests, benchmarks and other targets as well). Written by rust/paket/windows-x64/bun-vorrat.py; the last field is the sha256
 # of the .crate file, equal to the checksum of Cargo.lock (compared by the script).
 # C | <program> | <crate> | <version> | <SPDX expression of its Cargo.toml> | <sha256>
+# N | <program> | <crate> | <version>   the crate of the record C above ships no licence file in its archive; the package carries the
+#                                       standard text of its licence with its copyright notice in the supplement `crates-nachtrag=` of the
+#                                       record P (rust/paket/windows-x64/bun-crates-ohne-lizenzdatei.txt); `bau.py fremd` is red without it
 C | bun | aho-corasick | 1.1.4 | Unlicense OR MIT | ddd31a130427c27518df266943a5308ed92d4b226cc639f5a8f1002816174301
 C | bun | allocator-api2 | 0.2.21 | MIT OR Apache-2.0 | 683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923
 C | bun | anes | 0.1.6 | MIT OR Apache-2.0 | 4b46cbb362ab8752921c97e041f5e366ee6297bd428a31275b9fcf1e380f7299
+N | bun | anes | 0.1.6
 C | bun | anstyle | 1.0.14 | MIT OR Apache-2.0 | 940b3a0ca603d1eade50a4846a2afffd5ef57a9feac2c0e2ec2e14f9ead76000
 C | bun | anyhow | 1.0.102 | MIT OR Apache-2.0 | 7f202df86484c868dbad7eaa557ef785d5c66295e41b460ef922eca0723b842c
 C | bun | arrayref | 0.3.9 | BSD-2-Clause | 76a2e8124351fda1ef8aaaa3bbd7ebbcb486bbcd4225aca0aa0d84bb2db8fecb
@@ -15,6 +19,7 @@ C | bun | bcrypt | 0.19.0 | MIT | 523ab528ce3a7ada6597f8ccf5bd8d85ebe26d5edf311c
 C | bun | bitflags | 2.11.1 | MIT OR Apache-2.0 | c4512299f36f043ab09a583e57bceb5a5aab7a73db1805848e8fef3c9e8c78b3
 C | bun | blake2 | 0.10.6 | MIT OR Apache-2.0 | 46502ad458c9a52b69d4d4d32775c788b7a1b85e8bc9d482d92250fc0e3f8efe
 C | bun | blake2b_simd | 1.0.4 | MIT | b79834656f71332577234b50bfc009996f7449e0c056884e6a02492ded0ca2f3
+N | bun | blake2b_simd | 1.0.4
 C | bun | block-buffer | 0.10.4 | MIT OR Apache-2.0 | 3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71
 C | bun | blowfish | 0.9.1 | MIT OR Apache-2.0 | e412e2cd0f2b2d93e02543ceae7917b3c70331573df19ee046bcbc35e45e87d7
 C | bun | bstr | 1.12.1 | MIT OR Apache-2.0 | 63044e1ae8e69f3b5a92c736ca6269b8d12fa7efe39bf34ddb06d102cf0e2cab
@@ -54,7 +59,9 @@ C | bun | dtoa-short | 0.3.5 | MPL-2.0 | cd1511a7b6a56299bd043a9c167a6d2bfb37bf8
 C | bun | either | 1.15.0 | MIT OR Apache-2.0 | 48c757948c5ede0e46177b7add2e67155f70e33c07fea8284df6576da70b3719
 C | bun | encoding_rs | 0.8.35 | (Apache-2.0 OR MIT) AND BSD-3-Clause | 75030f3c4f45dafd7586dd6780965a8c7e8e285a5ecb86713e63a79c5b2766f3
 C | bun | enum-map | 2.7.3 | MIT OR Apache-2.0 | 6866f3bfdf8207509a033af1a75a7b08abda06bbaaeae6669323fd5a097df2e9
+N | bun | enum-map | 2.7.3
 C | bun | enum-map-derive | 0.17.0 | MIT OR Apache-2.0 | f282cfdfe92516eb26c2af8589c274c7c17681f5ecc03c18255fe741c6aa64eb
+N | bun | enum-map-derive | 0.17.0
 C | bun | enumset | 1.1.10 | MIT OR Apache-2.0 | 25b07a8dfbbbfc0064c0a6bdf9edcf966de6b1c33ce344bdeca3b41615452634
 C | bun | enumset_derive | 0.14.0 | MIT OR Apache-2.0 | f43e744e4ea338060faee68ed933e46e722fb7f3617e722a5772d7e856d8b3ce
 C | bun | equivalent | 1.0.2 | Apache-2.0 OR MIT | 877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f
@@ -111,6 +118,7 @@ C | bun | proc-macro2 | 1.0.106 | MIT OR Apache-2.0 | 8fd00f0bb2e90d81d1044c2b32
 C | bun | quick-xml | 0.38.4 | MIT | b66c2058c55a409d601666cffe35f04333cf1013010882cec174a7467cd4e21c
 C | bun | quote | 1.0.45 | MIT OR Apache-2.0 | 41f2619966050689382d2b44f664f4bc593e129785a36d6ee376ddf37259b924
 C | bun | r-efi | 6.0.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf
+N | bun | r-efi | 6.0.0
 C | bun | rayon | 1.12.0 | MIT OR Apache-2.0 | fb39b166781f92d482534ef4b4b1b2568f42613b53e5b6c160e24cfbfa30926d
 C | bun | rayon-core | 1.13.0 | MIT OR Apache-2.0 | 22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91
 C | bun | regex | 1.12.3 | MIT OR Apache-2.0 | e10754a14b9137dd7b1e3e5b0493cc9171fdd105e0ab477f51b72e7f3ac0e276
@@ -124,6 +132,7 @@ C | bun | rustversion | 1.0.22 | MIT OR Apache-2.0 | b39cdef0fa800fc44525c84ccb5
 C | bun | same-file | 1.0.6 | Unlicense OR MIT | 93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502
 C | bun | scopeguard | 1.2.0 | MIT OR Apache-2.0 | 94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49
 C | bun | selectors | 0.33.0 | MPL-2.0 | feef350c36147532e1b79ea5c1f3791373e61cbd9a6a2615413b3807bb164fb7
+N | bun | selectors | 0.33.0
 C | bun | semver | 1.0.28 | MIT OR Apache-2.0 | 8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd
 C | bun | serde | 1.0.228 | MIT OR Apache-2.0 | 9a8e94ea7f378bd32cbbd37198a4a91436180c5bb472411e48b5ec2e2124ae9e
 C | bun | serde_core | 1.0.228 | MIT OR Apache-2.0 | 41d385c7d4ca58e59fc732af25c3983b67ac852c1a25000afe1175de458b67ad
@@ -149,13 +158,17 @@ C | bun | version_check | 0.9.5 | MIT OR Apache-2.0 | 0b928f33d975fc6ad9f86c8f28
 C | bun | walkdir | 2.5.0 | Unlicense OR MIT | 29790946404f91d9c5d06f9874efddea1dc06c5efe94541a7d6863108e3a5e4b
 C | bun | wasip2 | 1.0.3+wasi-0.2.9 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | 20064672db26d7cdc89c7798c48a0fdfac8213434a1186e5ef29fd560ae223d6
 C | bun | wasip3 | 0.4.0+wasi-0.3.0-rc-2026-01-06 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | 5428f8bf88ea5ddc08faddef2ac4a67e390b88186c703ce6dbd955e1c145aca5
+N | bun | wasip3 | 0.4.0+wasi-0.3.0-rc-2026-01-06
 C | bun | wasm-bindgen | 0.2.121 | MIT OR Apache-2.0 | 49ace1d07c165b0864824eee619580c4689389afa9dc9ed3a4c75040d82e6790
 C | bun | wasm-bindgen-macro | 0.2.121 | MIT OR Apache-2.0 | 8e68e6f4afd367a562002c05637acb8578ff2dea1943df76afb9e83d177c8578
 C | bun | wasm-bindgen-macro-support | 0.2.121 | MIT OR Apache-2.0 | d95a9ec35c64b2a7cb35d3fead40c4238d0940c86d107136999567a4703259f2
 C | bun | wasm-bindgen-shared | 0.2.121 | MIT OR Apache-2.0 | c4e0100b01e9f0d03189a92b96772a1fb998639d981193d7dbab487302513441
 C | bun | wasm-encoder | 0.244.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | 990065f2fe63003fe337b932cfb5e3b80e0b4d0f5ff650e6985b1048f62c8319
+N | bun | wasm-encoder | 0.244.0
 C | bun | wasm-metadata | 0.244.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | bb0e353e6a2fbdc176932bbaab493762eb1255a7900fe0fea1a2f96c296cc909
+N | bun | wasm-metadata | 0.244.0
 C | bun | wasmparser | 0.244.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | 47b807c72e1bac69382b3a6fb3dbe8ea4c0ed87ff5629b8685ae6b9a611028fe
+N | bun | wasmparser | 0.244.0
 C | bun | web-sys | 0.3.98 | MIT OR Apache-2.0 | 4b572dff8bcf38bad0fa19729c89bb5748b2b9b1d8be70cf90df697e3a8f32aa
 C | bun | winapi-util | 0.1.11 | Unlicense OR MIT | c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22
 C | bun | windows-link | 0.2.1 | MIT OR Apache-2.0 | f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5
@@ -176,7 +189,9 @@ C | bun | wit-bindgen-core | 0.51.0 | Apache-2.0 WITH LLVM-exception OR Apache-2
 C | bun | wit-bindgen-rust | 0.51.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | b7c566e0f4b284dd6561c786d9cb0142da491f46a9fbed79ea69cdad5db17f21
 C | bun | wit-bindgen-rust-macro | 0.51.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | 0c0f9bfd77e6a48eccf51359e3ae77140a7f50b1e2ebfe62422d8afdaffab17a
 C | bun | wit-component | 0.244.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | 9d66ea20e9553b30172b5e831994e35fbde2d165325bec84fc43dbf6f4eb9cb2
+N | bun | wit-component | 0.244.0
 C | bun | wit-parser | 0.244.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | ecc8ac4bc1dc3381b7f59c34f00b67e18f910c2c0f50015669dde7def656a736
+N | bun | wit-parser | 0.244.0
 C | bun | xml-rs | 0.8.29 | MIT | e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7
 C | bun | zerocopy | 0.8.48 | BSD-2-Clause OR Apache-2.0 OR MIT | eed437bf9d6692032087e337407a86f04cd8d6a16a37199ed57949d415bd68e9
 C | bun | zerocopy-derive | 0.8.48 | BSD-2-Clause OR Apache-2.0 OR MIT | 70e3cd084b1788766f53af483dd21f93881ff30d7320490ec3ef7526d203bad4

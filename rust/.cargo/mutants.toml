@@ -38,4 +38,8 @@ exclude_re = [
 # For the same reason the modules `src/sys/windows.rs` are left out: they stand behind `cfg(windows)` and are never compiled
 # under Linux (decision of 25.11.2026). Their mutants run on the Windows test machine, before every delivery under Windows
 # (open point in the contracts dienst and bruecke, section of the platforms).
-exclude_globs = ["crates/*/src/sys/windows.rs"]
+# `crates/plattform/src/sys/einrichten_windows.rs` is of the same class: a whole file below `src/sys`, included in
+# `src/sys/mod.rs` only behind `#[cfg(windows)]`; it holds the Windows part of the setup by the installer. Its mutants run
+# on the Windows test machine before every delivery under Windows (decision of the orchestrator, 02.12.2026). Only this
+# path, no wider glob.
+exclude_globs = ["crates/*/src/sys/windows.rs", "crates/plattform/src/sys/einrichten_windows.rs"]

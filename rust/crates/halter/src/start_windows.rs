@@ -20,6 +20,8 @@ use crate::konfig::{self, Konfig};
 use crate::pipe::Haltesignal;
 use crate::pruefung::Rolle;
 
+/// The name of the service at the service control manager (section 2.2a, "Dienstrahmen").
+pub const DIENST: &str = "wb-halter";
 /// The name of the own service account; its SID is the owner of every own folder.
 pub const DIENSTKONTO: &str = r"NT SERVICE\wb-halter";
 /// The name of the pipe, `\\.\pipe\wb-halter` (section 2.2).
@@ -294,8 +296,8 @@ pub fn starten(sys: &impl System, orte: &Orte) -> Result<Bereit, Startfehler> {
 }
 
 /// The line of the start form (section 2.2a, "Startkonfiguration"), written once at every start in the start form: the code and
-/// its fixed reason like every line of the holder, ASCII, without path, SID or content. Event type warning; until the frame of the
-/// service brings the event log, it goes to stderr like the other lines (OPEN 34).
+/// its fixed reason like every line of the holder, ASCII, without path, SID or content. Under Windows it goes to stderr and as a
+/// warning to the event log, source `wb-halter` ([`crate::ereignis`]).
 pub const UNKONFIGURIERT: &str = "halter.unkonfiguriert: Startkonfiguration, bedient niemanden";
 
 /// What follows step 3 (section 2.2a).
@@ -317,10 +319,11 @@ pub fn weiter(b: &Bereit) -> Weiter {
     }
 }
 
-/// The start form after step 3: writes [`UNKONFIGURIERT`] with LF to `journal`, then waits without a pipe until `halt` is set,
-/// looking every `takt`. The holder reads its file only at the start; a new file counts after a restart of the service.
+/// The start form after step 3: writes [`UNKONFIGURIERT`] with LF to `journal` in one write (under Windows one write is one event,
+/// section 2.2a, "Ereignisprotokoll"), then waits without a pipe until `halt` is set, looking every `takt`. The holder reads its file
+/// only at the start; a new file counts after a restart of the service.
 pub fn startform_halten(journal: &mut dyn Write, halt: &dyn Haltesignal, takt: Duration) {
-    let _ = writeln!(journal, "{UNKONFIGURIERT}");
+    let _ = journal.write_all(format!("{UNKONFIGURIERT}\n").as_bytes());
     let _ = journal.flush();
     while !halt.gesetzt() {
         std::thread::sleep(takt);
@@ -815,6 +818,27 @@ mod tests {
         startform_halten(&mut j, &AtomicBool::new(true), Duration::from_secs(30));
         assert!(beginn.elapsed() < Duration::from_secs(5));
         assert_eq!(j, journal);
+        // the line comes in one write: under Windows one write of the journal is one event
+        let mut w = Schreibzaehler::default();
+        startform_halten(&mut w, &AtomicBool::new(true), Duration::from_secs(30));
+        assert_eq!(w.stuecke, vec![journal.clone()]);
+    }
+
+    /// A writer that keeps each write as one piece.
+    #[derive(Default)]
+    struct Schreibzaehler {
+        stuecke: Vec<Vec<u8>>,
+    }
+
+    impl Write for Schreibzaehler {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.stuecke.push(b.to_vec());
+            Ok(b.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
     }
 
     /// Outside Windows the real system refuses every call; the start ends at the own SID (fail closed).
