@@ -836,6 +836,28 @@ Messung der Windows-VM (Schritte G3 und G4, 30.11. und 01.12.2026); das MSI soll
   einem Absturz setzt `dienstrahmen::sys::wiederanlauf_setzen` (Nachtrag 02.12.2026 „Dienstrahmen“, Punkt 6: 5 s, dreimal, bis
   ein Tag ohne Absturz vergeht; alt: „höchstens dreimal am Tag“); das MSI setzt dieselben Werte (Punkt 7). alt: „Wiederanlauf-Aktionen bei Absturz (`sc.exe failure`) sind in der
   VM nicht gesetzt und nicht gemessen; ob das MSI sie setzt, entscheidet das Paket.“
+- **Vergifteter Lock** (Entscheid des Orchestrators, 02.12.2026). Gerät ein Faden unter dem Lock des Kerns in eine Panik, ist der
+  Lock vergiftet. Der Dienst beendet sich dann selbst: Er schreibt die eine Zeile `kern vergiftet exit=70` ins
+  Anwendungsprotokoll (Quelle `wb-plattform`) und auf stderr und endet mit Exitcode 70, ohne `SERVICE_STOPPED` zu melden; scheitert
+  die Zeile, endet er trotzdem. Auslöser ist der Haken `nach_panik` des Rahmens (Dienstrahmen, Punkt 3) gleich nach der gefangenen
+  Panik, und unabhängig davon jeder spätere Leser des vergifteten Locks. Bis zum Ende des Prozesses antwortet jeder Leser
+  `dienst.intern`, nie mit einer Zulassung. Mit dem Prozess schließen alle Sicherheits-Jobs, und `KILL_ON_JOB_CLOSE` beendet jeden
+  Agenten. Der Dienststeuerungs-Manager zählt das Ende als Absturz und startet den Dienst nach 5 s neu (Dienstrahmen, Punkt 6);
+  danach gilt der Absatz „Wiederanlauf“. Grenze: Ab der vierten Vergiftung binnen 86 400 s bleibt der Dienst gestoppt, die Agenten
+  enden auch dann. Eine Person, die eine Panik unter dem Lock wiederholt auslösen kann, kann den Dienst damit für alle stoppen
+  (fail closed, kein Recht gewonnen). Jede solche Panik ist ein Fehler, der behoben wird. Nur der Testbau mit dem Merkmal
+  `vergiftung_test` hat einen Auslöser: `lauf_zustand` der Sitzung `vergiftung-test` panikt unter dem Lock; der ausgelieferte Bau
+  hat ihn nicht (Einheitstest `ohne_merkmal_vergiftet_die_testsitzung_nichts`; im Bau steht der Text der Panik nur im Testbau).
+  Gemessen (02.12.2026, Wegwerf-VM Windows 11, msvc-Endbau mit `ohne_filter` und `vergiftung_test`, VM-Test `vm_vergiftung_runde`
+  als Standardkonto, zwei Serien zu vier Runden, je Serie der Dienst neu angelegt): In jeder Runde liefen vor dem Auslöser zwei
+  Agenten aus zwei `lauf_start` mit Antwort ok. Danach lebte keiner mehr, geprüft mit pid und Startzeit in der Prozessliste,
+  25 bis 111 ms nach dem Auslöser. In den Runden 1 bis 3 lief der Dienst mit neuer pid wieder (4210 bis 5026 ms vom Ende bis
+  `RUNNING`, Abfrage alle 100 ms; die Pipe antwortete 5023 bis 5137 ms nach dem Auslöser), der nächste `lauf_start` und sein
+  `lauf_ende` antworteten ok, und das Systemprotokoll zeigt 7031 mit dem Zähler 1, 2, 3. Runde 4 blieb gestoppt (`STOPPED`, 1067,
+  Ereignis 7034). Die Zeile `kern vergiftet exit=70` stand in allen acht Runden im Anwendungsprotokoll; Windows legte keinen
+  Fehlerbericht (WER) an. alt: „Stand: gebaut, die VM-Messung am echten Dienst steht aus (OPEN 26).“ alt: „Nach einer Panik unter dem Lock des Kerns gibt der Plattformdienst keine Zulassung mehr. Bestehende
+  Läufe laufen bis zum Neustart weiter: `lauf_ende` endet mit `dienst.intern`, `aufrufer_beendet` und `null_gemeldet` räumen
+  nicht auf.“
 
 ### Fehlercodes der Steuer-Pipe
 
@@ -2049,10 +2071,16 @@ Halter-Vertrag führt.
    `stop_ereignis`. Eine offene Verbindung endet damit am Ereignis, nicht an ihrer Frist (Einheitstest
    `laufen_endet_offene_verbindungen_am_ereignis`). alt: Jede Verbindung wartete auf das globale Ereignis, auch wenn
    `Server::laufen` ein anderes bekam. Der Rahmen wartet auf jeden Faden und meldet dann `SERVICE_STOPPED` mit 0.
-   Gerät ein Faden einer Verbindung in eine Panik, hält `std::thread::scope` sie bis zum Ende der Annahme und wirft sie dann in
-   `dienst_haupt`. Diese Funktion ist `extern "system"` und lässt keine Panik hinaus; der Prozess bricht ab, ohne
-   `SERVICE_STOPPED` zu melden (hergeleitet aus dem Code, nicht gemessen). Der Dienststeuerungs-Manager zählt das Ende eines
-   Prozesses ohne `SERVICE_STOPPED` als Absturz und startet den Dienst nach Punkt 6 neu (hergeleitet).
+   Gerät ein Faden einer Verbindung in eine Panik, fängt der Rahmen sie im Faden (`catch_unwind`): Nur diese Verbindung schließt,
+   eine Zeile steht auf stderr, und der Rahmen ruft gleich danach `Dienst::nach_panik` (Vorgabe: nichts). Ein Dienst, dessen
+   Zustand eine Panik zerrissen haben kann, beendet dort seinen Prozess; der Plattformdienst tut das bei vergiftetem Lock
+   (Abschnitt „Steuer-Pipe des Plattformdienstes“, Absatz „Vergifteter Lock“; Entscheid des Orchestrators, 02.12.2026). Der
+   Dienststeuerungs-Manager zählt das Ende eines Prozesses ohne `SERVICE_STOPPED` als Absturz und startet den Dienst nach Punkt 6
+   neu (gemessen mit `TerminateProcess` in `vm_rahmen_dienst`). alt: „Gerät ein Faden einer Verbindung in eine Panik, hält
+   `std::thread::scope` sie bis zum Ende der Annahme und wirft sie dann in `dienst_haupt`. Diese Funktion ist `extern "system"`
+   und lässt keine Panik hinaus; der Prozess bricht ab, ohne `SERVICE_STOPPED` zu melden (hergeleitet aus dem Code, nicht
+   gemessen). Der Dienststeuerungs-Manager zählt das Ende eines Prozesses ohne `SERVICE_STOPPED` als Absturz und startet den
+   Dienst nach Punkt 6 neu (hergeleitet).“
 4. **Pipe.** Jede weitere Instanz ohne `FILE_FLAG_FIRST_PIPE_INSTANCE`, alle mit derselben Sicherheitsbeschreibung, Byte-Modus,
    `PIPE_REJECT_REMOTE_CLIENTS`, überlappt, Puffer 8192 Byte. Die nächste Instanz besteht, bevor eine Verbindung weitergeht; gelingt
    sie nicht, versucht der Rahmen es alle 100 ms bis zum Stop. Gleich nach der Verbindung liest er die Sitzung des Clients
@@ -2257,6 +2285,13 @@ Halter-Vertrag führt.
     (sonst `dienst.prozess_falsch`); eine gefälschte pid, die einen Prozess einer anderen Person nennt, ergibt so keinen Lauf.“
 25. **`pipe_sddl` im VM-Test** (`plattform`). Der Test ruft `GetFileInformationByHandleEx` auf jeden Pipe-Griff des Dienstes;
     an einem synchronen Griff mit schwebender E/A kann der Aufruf blockieren. Nur Testcode; nicht gemessen.
+26. **Vergifteter Lock am echten Dienst** (Absatz „Vergifteter Lock“). Gemessen am 02.12.2026 (acht Runden, zwei Serien). alt:
+    „Gebaut; nicht gemessen ist, dass nach der Vergiftung kein Agent mehr lebt, der Dienst wieder läuft und der nächste
+    `lauf_start` gelingt, dass die vierte Vergiftung binnen 86 400 s den Dienst gestoppt lässt und dass Windows keinen
+    Fehlerbericht (WER) anlegt.“ Nicht gemessen ist, ob ein erneutes Setzen des Wiederanlaufs allein den Zähler zurücksetzt; die
+    Messung legte den Dienst je Serie neu an. Grenze, auch nach der Messung: Ab der vierten
+    Vergiftung binnen 86 400 s bleibt der Dienst gestoppt; eine Person, die eine Panik unter dem Lock wiederholt auslösen kann,
+    stoppt ihn damit für alle (fail closed, kein Recht gewonnen). Jede solche Panik ist ein Fehler, der behoben wird.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi`.

@@ -77,6 +77,8 @@ pub enum Ausgang {
 pub trait Bediener {
     /// The answer to `anfrage` of `aufrufer`.
     fn antworten(&self, anfrage: &Anfrage, aufrufer: &Aufrufer) -> Antwort;
+    /// Called by the frame after a panic of a connection was caught; by default nothing.
+    fn nach_panik(&self) {}
 }
 
 /// The most connections of one session of clients at the same time (Nachtrag 30.11.2026): the session id of the client

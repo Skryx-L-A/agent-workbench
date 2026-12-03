@@ -180,6 +180,29 @@ pub trait System {
     fn beenden(&self, job: &Self::Job);
     /// Waits `dauer`; `false` when the service stops meanwhile.
     fn schlafen(&self, dauer: Duration) -> bool;
+    /// The lock of the state is poisoned (decision of the orchestrator, 02.12.2026): the service ends. The system part writes one
+    /// protocol line with only the code [`VERGIFTET_ZEILE`] and then ends the process with [`VERGIFTET_CODE`], without
+    /// `SERVICE_STOPPED`, also when the line fails. The service control manager counts that as a crash and starts the service
+    /// again; the end of the process closes every job, and `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` ends every agent. Under Windows
+    /// it never returns; a dummy of a test returns, and the caller then answers `dienst.intern` as before (fail closed).
+    fn vergiftet(&self);
+}
+
+/// The exit code of the process when the lock of the state is poisoned (`EX_SOFTWARE`, decision of the orchestrator, 02.12.2026).
+pub const VERGIFTET_CODE: i32 = 70;
+
+/// The one protocol line when the lock of the state is poisoned: only the code, no contents.
+pub const VERGIFTET_ZEILE: &str = "kern vergiftet exit=70";
+
+/// The session whose `lauf_zustand` panics under the lock, only in the test build (feature `vergiftung_test`), never in the
+/// delivered build: the switch of the measurement of a poisoned lock (decision of the orchestrator, 02.12.2026).
+pub const VERGIFTUNG_SITZUNG: &str = "vergiftung-test";
+
+/// Whether `sitzung` is the session of the switch ([`VERGIFTUNG_SITZUNG`]). Built in every build, so that its cases run in each;
+/// only the test build calls it.
+#[must_use]
+pub fn vergiftungssitzung(sitzung: &Sitzung) -> bool {
+    sitzung.as_str() == VERGIFTUNG_SITZUNG
 }
 
 /// The state behind the lock.
@@ -362,9 +385,19 @@ impl<S: System> Kern<S> {
     /// The lock of the state. A poisoned lock (a thread panicked while it held the guard, e.g. a panic in `antworten` that the
     /// connection thread of the frame caught, finding U1) is fail closed: every decision that reads it ends as
     /// [`Code::Intern`] (`dienst.intern`), never as a grant (decision of the orchestrator, 02.12.2026). The lock is never
-    /// recovered with `into_inner`, since a panic under it may leave the state torn.
+    /// recovered with `into_inner`, since a panic under it may leave the state torn. The first reader of a poisoned lock ends the
+    /// service ([`System::vergiftet`], decision of the orchestrator, 02.12.2026); `dienst.intern` stays the answer where the
+    /// system part returns (a test).
     fn stand(&self) -> Result<MutexGuard<'_, Stand<S::Job>>, Code> {
-        self.stand.lock().map_err(|_| Code::Intern)
+        self.stand.lock().map_err(|_| {
+            self.system.vergiftet();
+            Code::Intern
+        })
+    }
+
+    /// Whether the lock of the state is poisoned.
+    pub fn vergiftet(&self) -> bool {
+        self.stand.is_poisoned()
     }
 
     fn projekt_neu(&self, ordner: &Ordner, aufrufer: &Aufrufer) -> Result<Antwort, Code> {
@@ -521,6 +554,12 @@ impl<S: System> Kern<S> {
     }
 
     fn lauf_zustand(&self, sitzung: &Sitzung, aufrufer: &Aufrufer) -> Result<Antwort, Code> {
+        // the switch of the test build: a panic under the lock (decision of the orchestrator, 02.12.2026)
+        #[cfg(feature = "vergiftung_test")]
+        if vergiftungssitzung(sitzung) {
+            let _st = self.stand()?;
+            panic!("vergiftung_test: Panik unter dem Lock");
+        }
         let schluessel = schluessel(aufrufer, sitzung);
         let mut gewartet = Duration::ZERO;
         loop {
@@ -699,6 +738,13 @@ impl<S: System> Bediener for Kern<S> {
         };
         aus.unwrap_or_else(Antwort::Fehler)
     }
+
+    /// After a caught panic: a poisoned lock ends the service at once ([`System::vergiftet`]), not only at its next reader.
+    fn nach_panik(&self) {
+        if self.vergiftet() {
+            self.system.vergiftet();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -707,11 +753,16 @@ mod vergiftung {
     //! thread of the frame catches it ([`dienstrahmen`]); the service runs on. This test shows that every later decision that
     //! reads the state is then `dienst.intern` (fail closed), never a grant.
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
     /// A system part that is never asked: every grant path reaches the poisoned lock before it calls the system. `projekt_sid`
-    /// alone answers, so that `projekt_neu` also reaches the lock.
-    struct NieGefragt;
+    /// alone answers, so that `projekt_neu` also reaches the lock. It counts the calls of [`System::vergiftet`], which under
+    /// Windows end the process.
+    #[derive(Default)]
+    struct NieGefragt {
+        vergiftet: AtomicUsize,
+    }
 
     impl System for NieGefragt {
         type Griff = ();
@@ -767,6 +818,9 @@ mod vergiftung {
         fn schlafen(&self, _dauer: Duration) -> bool {
             unreachable!()
         }
+        fn vergiftet(&self) {
+            self.vergiftet.fetch_add(1, Ordering::SeqCst);
+        }
     }
 
     fn wer() -> Aufrufer {
@@ -792,8 +846,9 @@ mod vergiftung {
     #[test]
     fn vergifteter_mutex_fuehrt_zu_intern_nie_zu_zulassen() {
         // without the panic the lock is whole and a dummy call reaches the system part
-        let k = Kern::neu(NieGefragt, true);
+        let k = Kern::neu(NieGefragt::default(), true);
         assert!(!k.stand.is_poisoned());
+        assert!(!k.vergiftet());
 
         // a panic under the lock poisons it (no panic message on stderr while we do it on purpose)
         let haken = std::panic::take_hook();
@@ -821,12 +876,78 @@ mod vergiftung {
             matches!(antwort, Antwort::Fehler(Code::Intern)),
             "{antwort:?}"
         );
+        // each of the six readers of the poisoned lock asked the system part to end the service (decision of the
+        // orchestrator, 02.12.2026); under Windows the first of them ends the process
+        assert_eq!(k.system().vergiftet.load(Ordering::SeqCst), 6);
+    }
+
+    /// After a caught panic (`nach_panik` of the frame): a whole lock leaves the service running, a poisoned one ends it at
+    /// once (decision of the orchestrator, 02.12.2026).
+    #[test]
+    fn nach_panik_endet_nur_bei_vergiftetem_lock() {
+        let k = Kern::neu(NieGefragt::default(), true);
+        k.nach_panik();
+        assert_eq!(k.system().vergiftet.load(Ordering::SeqCst), 0, "whole lock");
+        let haken = std::panic::take_hook();
+        std::panic::set_hook(Box::new(|_| {}));
+        vergiften(&k);
+        std::panic::set_hook(haken);
+        assert!(k.vergiftet());
+        k.nach_panik();
+        assert_eq!(
+            k.system().vergiftet.load(Ordering::SeqCst),
+            1,
+            "poisoned lock"
+        );
+    }
+
+    /// Only the session `vergiftung-test` is the session of the switch.
+    #[test]
+    fn nur_die_testsitzung_ist_der_schalter() {
+        let ja = Sitzung::aus_text(VERGIFTUNG_SITZUNG).expect("session");
+        assert!(vergiftungssitzung(&ja));
+        for andere in ["s1", "vergiftung", "vergiftung-test-2", "vg-1"] {
+            let n = Sitzung::aus_text(andere).expect("session");
+            assert!(!vergiftungssitzung(&n), "{andere}");
+        }
+    }
+
+    /// The switch of the test build is not in the delivered build: `lauf_zustand` of the session `vergiftung-test` is an ordinary
+    /// request there (no run: `dienst.lauf_unbekannt` or another code, never a panic), and the lock stays whole.
+    #[cfg(not(feature = "vergiftung_test"))]
+    #[test]
+    fn ohne_merkmal_vergiftet_die_testsitzung_nichts() {
+        let k = Kern::neu(NieGefragt::default(), true);
+        let sitzung = Sitzung::aus_text("vergiftung-test").expect("session");
+        let antwort = k.antworten(&Anfrage::LaufZustand { sitzung }, &wer());
+        assert!(matches!(antwort, Antwort::Fehler(_)), "{antwort:?}");
+        assert!(!k.vergiftet(), "the lock stays whole");
+        assert_eq!(k.system().vergiftet.load(Ordering::SeqCst), 0);
+    }
+
+    /// The switch of the test build: `lauf_zustand` of the session `vergiftung-test` panics under the lock and poisons it; the
+    /// next reader asks the system part to end the service.
+    #[cfg(feature = "vergiftung_test")]
+    #[test]
+    fn mit_merkmal_vergiftet_die_testsitzung_den_lock() {
+        let k = Kern::neu(NieGefragt::default(), true);
+        let sitzung = Sitzung::aus_text(VERGIFTUNG_SITZUNG).expect("session");
+        let haken = std::panic::take_hook();
+        std::panic::set_hook(Box::new(|_| {}));
+        let aus = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            k.antworten(&Anfrage::LaufZustand { sitzung }, &wer())
+        }));
+        std::panic::set_hook(haken);
+        assert!(aus.is_err(), "the switch panics");
+        assert!(k.vergiftet(), "the lock is poisoned");
+        k.nach_panik();
+        assert_eq!(k.system().vergiftet.load(Ordering::SeqCst), 1);
     }
 
     /// The cleanup callbacks reach the poisoned lock and return without a grant and without a touch of the system part.
     #[test]
     fn vergifteter_mutex_haelt_die_aufraeumer_an() {
-        let k = Kern::neu(NieGefragt, true);
+        let k = Kern::neu(NieGefragt::default(), true);
         let haken = std::panic::take_hook();
         std::panic::set_hook(Box::new(|_| {}));
         vergiften(&k);

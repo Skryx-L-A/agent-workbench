@@ -18,8 +18,11 @@ path = "src/main.rs"
 # pattern of the crate `datentor`. The answers are written by hand, so that `ok` stands first.
 # `ohne_filter`: the test build of decision EP3. Only with it the service answers `projekt_neu` with success while the network
 # limit (the lasting block of the SID) does not exist yet; the delivered build refuses `projekt_neu` with `dienst.intern`.
+# `vergiftung_test`: the test build of the measurement of a poisoned lock (decision of the orchestrator, 02.12.2026). Only with it
+# `lauf_zustand` of the session `vergiftung-test` panics under the lock of the state; the delivered build has no such switch.
 [features]
 ohne_filter = []
+vergiftung_test = []
 
 # dienstrahmen (path, workspace crate without a dependency): the frame of the service under Windows (dispatcher, handler, states,
 # stop event, the pipe with one thread per connection) and the types of one connection (contract section "Dienstrahmen").

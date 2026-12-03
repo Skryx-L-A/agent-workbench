@@ -289,6 +289,10 @@ impl System for Probe {
         std::thread::sleep(dauer);
         true
     }
+
+    fn vergiftet(&self) {
+        unreachable!("no test of this file poisons the lock")
+    }
 }
 
 fn eintrag(pid: u32, eltern: u32, start: u64, angehalten: bool) -> Eintrag {

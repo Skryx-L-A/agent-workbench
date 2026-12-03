@@ -386,6 +386,10 @@ pub trait Dienst: Sync + 'static {
 
     /// The handling of one admitted connection, in the thread of the connection. The instance closes when it returns.
     fn bedienen(&self, verbindung: &mut WinVerbindung, platz: &Self::Platz<'_>);
+
+    /// Called in the thread of the connection right after a panic in [`Dienst::bedienen`] was caught (decision of the
+    /// orchestrator, 02.12.2026). By default nothing; a service whose state a panic may leave torn ends its process here.
+    fn nach_panik(&self) {}
 }
 
 /// The program under Windows: hands the process to the service control manager and serves `dienst` until the stop. Started by
@@ -760,6 +764,8 @@ impl Server {
                                         "{}: eine Verbindung endete mit einer Panik; der Dienst laeuft weiter",
                                         D::NAME
                                     );
+                                    // the service decides whether it can run on (decision of the orchestrator, 02.12.2026)
+                                    dienst.nach_panik();
                                 }
                             }
                         });
@@ -1546,9 +1552,10 @@ mod tests {
         });
     }
 
-    /// A service whose first connection panics in `bedienen`; the next one answers `ok`.
+    /// A service whose first connection panics in `bedienen`; the next one answers `ok`. It counts the calls of `nach_panik`.
     struct Panikt {
         bedient: AtomicUsize,
+        nach_panik: AtomicUsize,
     }
 
     impl Dienst for Panikt {
@@ -1574,11 +1581,15 @@ mod tests {
             assert!(n != 0, "test: the first connection panics");
             let _ = verbindung.schreiben(b"ok\n");
         }
+        fn nach_panik(&self) {
+            self.nach_panik.fetch_add(1, Ordering::SeqCst);
+        }
     }
 
     /// U1 (decision of the orchestrator, 02.12.2026): a panic in `bedienen` closes only that connection. The service runs on;
     /// a second client is served, and `laufen` returns `Ok` instead of resuming the panic in `dienst_haupt` (which would abort
-    /// the process). That the test binary reaches its asserts is itself the proof that the process did not abort.
+    /// the process). That the test binary reaches its asserts is itself the proof that the process did not abort. The hook
+    /// [`Dienst::nach_panik`] runs once, for the caught panic only (decision of the orchestrator, 02.12.2026).
     #[test]
     fn eine_panik_schliesst_nur_die_verbindung() {
         let n = name("panikt");
@@ -1588,6 +1599,7 @@ mod tests {
         let stop_roh = stop.as_raw_handle() as usize;
         let dienst = Panikt {
             bedient: AtomicUsize::new(0),
+            nach_panik: AtomicUsize::new(0),
         };
         let n2 = n.clone();
         let clients = std::thread::spawn(move || {
@@ -1616,6 +1628,8 @@ mod tests {
         assert!(leer.is_empty(), "the panicked connection sent nothing");
         assert_eq!(antwort, "ok\n", "the second connection was served");
         assert_eq!(dienst.bedient.load(Ordering::SeqCst), 2);
+        // the hook ran once, for the one caught panic, and not for the connection that was served
+        assert_eq!(dienst.nach_panik.load(Ordering::SeqCst), 1);
     }
 
     /// The configuration of a service that does not exist fails with `ERROR_SERVICE_DOES_NOT_EXIST` (1060), or with 5 without

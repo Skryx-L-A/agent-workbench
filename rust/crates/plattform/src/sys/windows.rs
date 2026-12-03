@@ -175,6 +175,13 @@ impl<B: Bediener + Sync + 'static> Dienst for Plattform<B> {
             let _ = steuerpipe::bedienen(verbindung, *b, Instant::now(), &self.plaetze);
         }
     }
+
+    /// A caught panic of a connection: the core decides ([`Bediener::nach_panik`]); a poisoned lock ends the process.
+    fn nach_panik(&self) {
+        if let Some(b) = self.bediener.get() {
+            b.nach_panik();
+        }
+    }
 }
 
 /// The program under Windows: hands the process to the service control manager through the frame. Started by anything else, the
@@ -898,6 +905,18 @@ impl System for WinSystem {
 
     fn faehigkeit_sid(&self, name: &str) -> Option<String> {
         faehigkeit_von(name)
+    }
+
+    /// The poisoned lock (decision of the orchestrator, 02.12.2026): one line with only the code into the Application event log
+    /// and on stderr, then the end of the process with exit code 70 and without `SERVICE_STOPPED`, also when the line fails. The
+    /// service control manager counts it as a crash and starts the service again (at most three times within a day, contract
+    /// section "Dienstrahmen"); the end of the process closes every job of the service, and `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`
+    /// ends every agent.
+    fn vergiftet(&self) {
+        use io::Write as _;
+        let _ = dienstrahmen::sys::protokoll_ereignis(kern::VERGIFTET_ZEILE);
+        let _ = writeln!(io::stderr(), "{}", kern::VERGIFTET_ZEILE);
+        std::process::exit(kern::VERGIFTET_CODE);
     }
 
     fn hoerer(&self, port: u16) -> Option<Hoerer> {
@@ -2853,6 +2872,132 @@ mod vm_tests {
         schreiben("w2", &format!("w2 nach100 {:?} ok={ok}", dienst_zahlen()));
     }
 
+    /// Whether the process `pid` that started at `start` is in the process list of the system (pid and start time, not the job).
+    #[cfg(feature = "vergiftung_test")]
+    fn lebt_in_liste(pid: u32, start: u64) -> bool {
+        WinSystem::liste_ab(1 << 20)
+            .expect("process list")
+            .iter()
+            .any(|e| e.pid == pid && e.start == start)
+    }
+
+    /// The caller of the measurement of a poisoned lock (decision of the orchestrator, 02.12.2026), in one run of "Lauf starten":
+    /// two agents of two `lauf_start`, both in the process list; then the switch of the test build (`lauf_zustand` of
+    /// [`kern::VERGIFTUNG_SITZUNG`]). Measured: the end of each agent by pid and start time in the process list (the caller holds
+    /// no handle on them then) and the milliseconds from the switch; the time until the control pipe answers again; then
+    /// `projekt_neu`, a new `lauf_start` and its `lauf_ende`. Lines in `vg.txt`.
+    #[cfg(feature = "vergiftung_test")]
+    fn aufrufer_vergiftung() {
+        selbst_freigeben();
+        // each run has a model way of its own: "Lauf starten" starts the second with `ZWEITER` (a port of another run is
+        // `dienst.port_fremd`, measured in the first block)
+        let ports = [
+            std::env::var(PORT).unwrap_or_default(),
+            std::env::var(PORT2).unwrap_or_default(),
+        ];
+        let port = ports[0].clone();
+        let name = projekt_name(&eigene_sid().expect("own SID"), &ordner()).expect("name");
+        let frist = Duration::from_secs(30);
+        let mut agenten = Vec::new();
+        for (i, port) in (1..=2).zip(&ports) {
+            let sitzung = format!("vg-{i}");
+            let (agent, pid) = agent_8a("nichts", &name, &sitzung);
+            let (a, _) = anfrage(&format!(
+                r#"{{"op":"lauf_start","ordner":"{}","sitzung":"{sitzung}","pid":{pid},"ports":[{port}]}}"#,
+                ordner()
+            ));
+            if a == r#"{"ok":true}"# {
+                lesen_entziehen(&agent);
+            }
+            let start = WinSystem::liste_ab(1 << 20)
+                .expect("process list")
+                .iter()
+                .find(|e| e.pid == pid)
+                .map_or(0, |e| e.start);
+            // no handle of the caller keeps the agent: its end is read from the process list alone
+            drop(agent);
+            schreiben(
+                "vg",
+                &format!("vg lauf_start sitzung={sitzung} pid={pid} start={start} antwort={a}"),
+            );
+            agenten.push((pid, start));
+        }
+        let vorher = agenten
+            .iter()
+            .filter(|(pid, start)| *start != 0 && lebt_in_liste(*pid, *start))
+            .count();
+        schreiben(
+            "vg",
+            &format!("vg vorher lebend={vorher} von={}", agenten.len()),
+        );
+        let t0 = Instant::now();
+        let (a, _) = anfrage(&format!(
+            r#"{{"op":"lauf_zustand","sitzung":"{}"}}"#,
+            kern::VERGIFTUNG_SITZUNG
+        ));
+        schreiben("vg", &format!("vg ausloeser antwort={a:?}"));
+        let mut ende_ms: Vec<Option<u128>> = vec![None; agenten.len()];
+        // the waits for the agents and for the pipe each have a time limit of their own
+        while Instant::now() < t0 + frist && ende_ms.iter().any(Option::is_none) {
+            for (i, (pid, start)) in agenten.iter().enumerate() {
+                if ende_ms[i].is_none() && !lebt_in_liste(*pid, *start) {
+                    ende_ms[i] = Some(t0.elapsed().as_millis());
+                }
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        // the final count: every agent once more by pid and start time
+        let nachher = agenten
+            .iter()
+            .filter(|(pid, start)| lebt_in_liste(*pid, *start))
+            .count();
+        schreiben(
+            "vg",
+            &format!("vg nachher lebend={nachher} ende_ms={ende_ms:?}"),
+        );
+        // the control pipe again: a request of an unknown session is answered by a running service
+        let mut pipe_ms = None;
+        let mut letzte = String::new();
+        let t1 = Instant::now();
+        while Instant::now() < t1 + frist {
+            let (z, _) = anfrage(r#"{"op":"lauf_zustand","sitzung":"vg-frage"}"#);
+            if z.starts_with('{') {
+                pipe_ms = Some(t0.elapsed().as_millis());
+                letzte = z;
+                break;
+            }
+            letzte = z;
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        schreiben("vg", &format!("vg pipe_ms={pipe_ms:?} antwort={letzte}"));
+        if pipe_ms.is_none() {
+            schreiben("vg", "vg danach lauf_start=keine_pipe");
+            return;
+        }
+        // after the restart the table is empty: the project anew, then a new run
+        let (p, _) = anfrage(&format!(
+            r#"{{"op":"projekt_neu","ordner":"{}"}}"#,
+            ordner()
+        ));
+        let (agent, pid) = agent_8a("nichts", &name, "vg-3");
+        let (a, _) = anfrage(&format!(
+            r#"{{"op":"lauf_start","ordner":"{}","sitzung":"vg-3","pid":{pid},"ports":[{port}]}}"#,
+            ordner()
+        ));
+        if a == r#"{"ok":true}"# {
+            lesen_entziehen(&agent);
+        }
+        let (e, _) = anfrage(r#"{"op":"lauf_ende","sitzung":"vg-3"}"#);
+        drop(agent);
+        schreiben(
+            "vg",
+            &format!(
+                "vg danach projekt_neu_ok={} lauf_start={a} lauf_ende={e}",
+                p.starts_with(r#"{"ok":true"#)
+            ),
+        );
+    }
+
     /// `PEB.Ldr` of the own child `p` (a handle with all rights); `None` when it cannot be read.
     fn ldr_des_agenten(p: &OwnedHandle) -> Option<u64> {
         let mut grund = [0_u64; 6];
@@ -3853,6 +3998,8 @@ mod vm_tests {
             "enkel" => enkel(),
             "fremd" => fremd(),
             "aufrufer_w2" => aufrufer_w2(),
+            #[cfg(feature = "vergiftung_test")]
+            "aufrufer_vergiftung" => aufrufer_vergiftung(),
             "aufrufer_faelscher" => aufrufer_faelscher(),
             "faelscher_a" => faelscher_agent("a"),
             "faelscher_b" => faelscher_agent("b"),
@@ -4119,6 +4266,67 @@ mod vm_tests {
             nachher.1 <= vorher.1 + 100,
             "handles {vorher:?} -> {nachher:?}"
         );
+    }
+
+    /// The setup of the measurement of a poisoned lock, as an administrator: the restart of the frame
+    /// (`dienstrahmen::sys::wiederanlauf_setzen`, the values the installer sets), read back. Setting it anew also starts a new
+    /// series of rounds; whether it resets the count of crashes is measured by the rounds, not assumed.
+    #[cfg(feature = "vergiftung_test")]
+    #[test]
+    #[ignore = "VM test, administrator, setup of the poisoning rounds"]
+    fn vm_vergiftung_einrichten() {
+        let gesetzt = dienstrahmen::sys::wiederanlauf_setzen("wb-plattform");
+        let gelesen = dienstrahmen::sys::wiederanlauf_lesen("wb-plattform");
+        eprintln!("vm_vergiftung: GEMESSEN einrichten gesetzt={gesetzt:?} gelesen={gelesen:?}");
+        assert!(gesetzt.is_ok());
+        let (ruecksetzen, aktionen, ohne_absturz) = gelesen.expect("restart of the service");
+        assert_eq!(ruecksetzen, dienstrahmen::konfig::RUECKSETZEN_S);
+        assert_eq!(aktionen, dienstrahmen::konfig::aktionen());
+        assert!(!ohne_absturz);
+    }
+
+    /// The poisoned lock at the real service (decision of the orchestrator, 02.12.2026), one round, run as a standard account
+    /// against the test build with `ohne_filter` and `vergiftung_test`. [`aufrufer_vergiftung`] in one run of "Lauf starten".
+    /// `WB_VM_VG_ERWARTET=neustart` (rounds 1 to 3 of a day): both agents lived before and none after, the control pipe answers
+    /// again within 30 s, and the next `lauf_start` and `lauf_ende` are ok. `stopp` (round 4): no agent after, and no pipe within
+    /// 30 s. The service pid, its state and the event logs are read by the block script outside.
+    #[cfg(feature = "vergiftung_test")]
+    #[test]
+    #[ignore = "VM test, test build with vergiftung_test"]
+    fn vm_vergiftung_runde() {
+        let erwartet = std::env::var("WB_VM_VG_ERWARTET").unwrap_or_else(|_| "neustart".to_owned());
+        for d in ["lauf-vg", "mw-vg", "mw-port-vg", "vg"] {
+            weg(d);
+        }
+        let mut lauf = lauf_starten("vg", &[(AUFRUFER, "aufrufer_vergiftung"), (ZWEITER, "1")]);
+        let code = warten(&mut lauf, Duration::from_secs(180));
+        let zeilen = lesen("vg");
+        eprintln!(
+            "vm_vergiftung: GEMESSEN erwartet={erwartet} code={code:?} :: {} :: {}",
+            lesen("lauf-vg").join(" | "),
+            zeilen.join(" | ")
+        );
+        let hat = |t: &str| zeilen.iter().any(|z| z.contains(t));
+        let starts_ok = zeilen
+            .iter()
+            .filter(|z| z.starts_with("vg lauf_start ") && z.ends_with(r#"antwort={"ok":true}"#))
+            .count();
+        assert_eq!(starts_ok, 2, "both runs entered");
+        assert!(hat("vg vorher lebend=2 von=2"), "two living agents before");
+        assert!(hat("vg nachher lebend=0 "), "no agent after the poisoning");
+        if erwartet == "stopp" {
+            assert!(
+                hat("vg danach lauf_start=keine_pipe"),
+                "the service stays stopped"
+            );
+        } else {
+            assert!(
+                hat(
+                    r#"vg danach projekt_neu_ok=true lauf_start={"ok":true} lauf_ende={"ok":true}"#
+                ),
+                "the next run after the restart"
+            );
+        }
     }
 
     /// G5 OPEN 2 (decision of the orchestrator, 02.12.2026): each forger way a, b, c, d and dp `WB_VM_WEGE_ANZAHL` times (default 50)
