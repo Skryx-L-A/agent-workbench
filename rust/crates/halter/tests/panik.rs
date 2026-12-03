@@ -458,47 +458,126 @@ fn haltende_ohne_panik_liefert_0() {
     assert_eq!(g.ende.code(), 0);
 }
 
-/// The folder of the socket of [`kind_dienen`], given by [`dienen_nach_panik_entfernt_den_socket_und_endet_mit_70`].
-#[cfg(target_os = "linux")]
-const ORT: &str = "HALTER_PANIK_ORT";
-
-/// The child of [`dienen_nach_panik_entfernt_den_socket_und_endet_mit_70`] and
-/// [`dienen_nach_panik_einer_verbindung_entfernt_den_socket_und_endet_mit_70`]: the run of the program after the start
-/// (`start::dienen`, the call of `linux::lauf`) on a socket `halter.sock` in the folder [`ORT`], then the exit with the code of
-/// the run. Without `verbindung` the query panics at its first look; with it the query never panics, and one connection of
-/// the child panics in `Dienst::verbindung` (the disk panics at its read). Should the run not return, a guard sets the stop
-/// after [`WARTE`], and the code is 0, which the parent reports as red.
-#[cfg(target_os = "linux")]
-fn kind_dienen(verbindung: bool) -> ! {
-    use std::os::unix::fs::MetadataExt;
-
-    let ort = PathBuf::from(std::env::var_os(ORT).expect("folder of the socket"));
-    let pfad = ort.join("halter.sock");
-    let hoerer = std::os::unix::net::UnixListener::bind(&pfad).expect("bind");
-    hoerer.set_nonblocking(true).expect("non-blocking");
-    let ordner: std::os::fd::OwnedFd = std::fs::File::open(&ort).expect("folder").into();
-    let m = std::fs::symlink_metadata(&pfad).expect("stat of the socket");
-    let d = dienst_panisch(Arc::new(AtomicBool::new(verbindung)));
+/// The main path of the run without a panic (`pipe::Haltende::abfangen`, the call of `linux::lauf`): its code unchanged, no
+/// stop, the end not called.
+#[test]
+fn abfangen_ohne_panik_liefert_den_code_des_laufs() {
     let halt = Arc::new(AtomicBool::new(false));
-    let h2 = Arc::clone(&halt);
-    std::thread::spawn(move || {
-        std::thread::sleep(WARTE);
-        h2.store(true, Ordering::SeqCst);
+    let ende = pipe::Haltende::neu(Arc::clone(&halt));
+    assert_eq!(ende.abfangen(|| 3), 3);
+    assert_eq!(ende.abfangen(|| 0), 0);
+    assert!(!halt.load(Ordering::SeqCst), "the stop was set");
+    assert_eq!(ende.code(), 0);
+}
+
+/// A panic of the main path (`pipe::Haltende::abfangen`): caught, the code is 70, the end is called (the stop is set).
+#[test]
+fn abfangen_nach_panik_liefert_70_und_setzt_den_halt() {
+    let halt = Arc::new(AtomicBool::new(false));
+    let ende = pipe::Haltende::neu(Arc::clone(&halt));
+    let code = ende.abfangen(|| panic!("panic of the stand-in in the main path"));
+    assert_eq!(code, dienstrahmen::PANIK);
+    assert!(halt.load(Ordering::SeqCst), "the stop is not set");
+    assert_eq!(ende.code(), dienstrahmen::PANIK);
+}
+
+/// The child of [`hauptweg_im_kind`]: the main path of the run in `pipe::Haltende::abfangen`, then the exit with its code.
+/// `haupt`: the main path panics. `haupt-abfrage`: the thread of the own query panics first (its line, its call of the same
+/// end), then the main path panics.
+fn kind_haupt(weg: &str) -> ! {
+    let halt = Arc::new(AtomicBool::new(false));
+    let ende = pipe::Haltende::neu(Arc::clone(&halt));
+    let code = ende.abfangen(|| {
+        if weg == "haupt-abfrage" {
+            pipe::eigenabfrage_faden(&Abfragen::neu(1), &halt, Duration::from_millis(10), &ende);
+        }
+        panic!("panic of the stand-in in the main path");
     });
-    if verbindung {
-        let p2 = pfad.clone();
-        std::thread::spawn(move || antwort(&p2));
-    }
-    let code = halter::start::dienen(
-        &d,
-        Arc::new(Abfragen::neu(usize::from(!verbindung))),
-        &hoerer,
-        &ordner,
-        (m.dev(), m.ino()),
-        &halt,
-        Duration::from_millis(10),
-    );
     std::process::exit(i32::from(code));
+}
+
+/// Runs [`kind_panik`] on the way `weg` in a child process of this program (with the folder `ort` of a socket under Linux),
+/// prints the line `GEMESSEN` and returns the exit code, the number of lines [`ereignis::PANIK_ZEILE`] and
+/// [`ereignis::PANIK_ZEILE_ABFRAGE`] on stderr, and stderr.
+fn hauptweg_im_kind(weg: &str, ort: Option<&Path>) -> (Option<i32>, usize, usize, String) {
+    let t0 = Instant::now();
+    let mut kind = std::process::Command::new(std::env::current_exe().expect("own program"));
+    kind.args(["--exact", "kind_panik", "--ignored", "--nocapture"])
+        .env(KIND, weg);
+    if let Some(o) = ort {
+        kind.env(ORT, o);
+    }
+    let aus = kind.output().expect("child");
+    let fehler = String::from_utf8_lossy(&aus.stderr).into_owned();
+    let zahl = |z: &[u8]| {
+        fehler
+            .matches(String::from_utf8_lossy(z).trim_end())
+            .count()
+    };
+    let (annahme, abfrage) = (
+        zahl(ereignis::PANIK_ZEILE),
+        zahl(ereignis::PANIK_ZEILE_ABFRAGE),
+    );
+    eprintln!(
+        "GEMESSEN {weg}: code={:?} ms={} zeilen={annahme} zeilen_abfrage={abfrage}",
+        aus.status.code(),
+        t0.elapsed().as_millis()
+    );
+    (aus.status.code(), annahme, abfrage, fehler)
+}
+
+/// A panic of the main path in a child process: exit code 70, the line of the accept loop exactly once; the standard panic
+/// hook writes its own text besides.
+#[test]
+fn hauptweg_panik_endet_mit_70_und_einer_zeile() {
+    let (code, annahme, abfrage, fehler) = hauptweg_im_kind("haupt", None);
+    assert_eq!(code, Some(70), "stderr: {fehler}");
+    assert_eq!(annahme, 1, "stderr: {fehler}");
+    assert_eq!(abfrage, 0, "stderr: {fehler}");
+}
+
+/// A panic of the main path after the thread of the own query already panicked and called the end: exit code 70, the line of
+/// the query once, no second line of the main path.
+#[test]
+fn hauptweg_panik_nach_panik_im_faden_schreibt_keine_zweite_zeile() {
+    let (code, annahme, abfrage, fehler) = hauptweg_im_kind("haupt-abfrage", None);
+    assert_eq!(code, Some(70), "stderr: {fehler}");
+    assert_eq!(annahme, 0, "stderr: {fehler}");
+    assert_eq!(abfrage, 1, "stderr: {fehler}");
+}
+
+/// Linux: the main path of the program panics while it owns the guard of the socket (child process, `start::Socketweg` in
+/// `pipe::Haltende::abfangen`): exit code 70, the line of the accept loop once, the socket is gone.
+#[cfg(target_os = "linux")]
+#[test]
+fn hauptweg_panik_entfernt_den_socket_und_endet_mit_70() {
+    hauptweg_mit_socket("haupt-socket");
+}
+
+/// Linux: a thread of a connection of `start::dienen` panics (its line, its call of the end), then the main path panics after
+/// the run (child process): exit code 70, the line of the accept loop exactly once, the socket is gone.
+#[cfg(target_os = "linux")]
+#[test]
+fn hauptweg_panik_nach_panik_einer_verbindung_entfernt_den_socket_mit_einer_zeile() {
+    hauptweg_mit_socket("haupt-verbindung");
+}
+
+/// Linux: [`hauptweg_im_kind`] on the way `weg` with a socket in a folder of its own; checks exit code 70, the line of the
+/// accept loop exactly once and that the socket is gone.
+#[cfg(target_os = "linux")]
+fn hauptweg_mit_socket(weg: &str) {
+    let ort = std::env::temp_dir().join(format!("halter-panik-{weg}-{}", std::process::id()));
+    std::fs::create_dir_all(&ort).expect("folder");
+    let sock = ort.join("halter.sock");
+    let _ = std::fs::remove_file(&sock);
+    let (code, annahme, abfrage, fehler) = hauptweg_im_kind(weg, Some(&ort));
+    let entfernt = std::fs::symlink_metadata(&sock).is_err();
+    eprintln!("GEMESSEN {weg}: socket_weg={entfernt}");
+    let _ = std::fs::remove_dir(&ort);
+    assert_eq!(code, Some(70), "stderr: {fehler}");
+    assert_eq!(annahme, 1, "stderr: {fehler}");
+    assert_eq!(abfrage, 0, "stderr: {fehler}");
+    assert!(entfernt, "the socket is left");
 }
 
 /// Linux: a panic in the thread of the own query during the run of the program (`start::dienen`, child process): the line of
@@ -516,6 +595,69 @@ fn dienen_nach_panik_entfernt_den_socket_und_endet_mit_70() {
 #[test]
 fn dienen_nach_panik_einer_verbindung_entfernt_den_socket_und_endet_mit_70() {
     dienen_im_kind("verbindung", ereignis::PANIK_ZEILE);
+}
+
+/// The folder of the socket of [`kind_dienen`], given by its parents.
+const ORT: &str = "HALTER_PANIK_ORT";
+
+/// The child of the tests `dienen_nach_panik_*` and `hauptweg_panik_*` with a socket (Linux): the run of the program after
+/// the start on a socket `halter.sock` in the folder [`ORT`], with its guard (`start::Socketweg`), inside
+/// `pipe::Haltende::abfangen` as in `linux::lauf`, then the exit with the code of the run.
+/// - `dienen`: `start::dienen`, the query panics at its first look.
+/// - `verbindung`: `start::dienen`, the query never panics, one connection of the child panics in `Dienst::verbindung` (the
+///   disk panics at its read).
+/// - `haupt-verbindung`: as `verbindung`, then the main path panics after `start::dienen` returned.
+/// - `haupt-socket`: the main path panics while it owns the guard of the socket.
+///
+/// Should the run not return, a guard sets the stop after [`WARTE`], and the code is 0, which the parent reports as red.
+#[cfg(target_os = "linux")]
+fn kind_dienen(weg: &str) -> ! {
+    use std::os::unix::fs::MetadataExt;
+
+    let ort = PathBuf::from(std::env::var_os(ORT).expect("folder of the socket"));
+    let pfad = ort.join("halter.sock");
+    let hoerer = std::os::unix::net::UnixListener::bind(&pfad).expect("bind");
+    hoerer.set_nonblocking(true).expect("non-blocking");
+    let ordner: std::os::fd::OwnedFd = std::fs::File::open(&ort).expect("folder").into();
+    let m = std::fs::symlink_metadata(&pfad).expect("stat of the socket");
+    let sockweg = halter::start::Socketweg::neu(ordner, (m.dev(), m.ino()));
+    let halt = Arc::new(AtomicBool::new(false));
+    let ende = Arc::new(pipe::Haltende::neu(Arc::<AtomicBool>::clone(&halt)));
+    if weg == "haupt-socket" {
+        let code = ende.abfangen(|| {
+            let _weg = sockweg;
+            panic!("panic of the stand-in in the main path");
+        });
+        std::process::exit(i32::from(code));
+    }
+    let verbindung = weg != "dienen";
+    let d = dienst_panisch(Arc::new(AtomicBool::new(verbindung)));
+    let h2 = Arc::<AtomicBool>::clone(&halt);
+    std::thread::spawn(move || {
+        std::thread::sleep(WARTE);
+        h2.store(true, Ordering::SeqCst);
+    });
+    if verbindung {
+        let p2 = pfad.clone();
+        std::thread::spawn(move || antwort(&p2));
+    }
+    let code = ende.abfangen(|| {
+        let code = halter::start::dienen(
+            &d,
+            Arc::new(Abfragen::neu(usize::from(!verbindung))),
+            &hoerer,
+            sockweg,
+            &halt,
+            &ende,
+            Duration::from_millis(10),
+        );
+        assert!(
+            weg != "haupt-verbindung",
+            "panic of the stand-in in the main path after the run"
+        );
+        code
+    });
+    std::process::exit(i32::from(code));
 }
 
 /// Runs [`kind_dienen`] on the way `weg` in a child process of this program, prints the line `GEMESSEN` and checks exit code
@@ -668,8 +810,14 @@ fn kind_panik() {
         return;
     };
     #[cfg(target_os = "linux")]
-    if weg == "dienen" || weg == "verbindung" {
-        kind_dienen(weg == "verbindung");
+    if ["dienen", "verbindung", "haupt-socket", "haupt-verbindung"]
+        .iter()
+        .any(|w| weg == *w)
+    {
+        kind_dienen(&weg.to_string_lossy());
+    }
+    if weg == "haupt" || weg == "haupt-abfrage" {
+        kind_haupt(&weg.to_string_lossy());
     }
     if weg == "abfrage" {
         let (halt, lauf) = abfrage_faden(Arc::new(Abfragen::neu(1)), Arc::new(Prozessende));

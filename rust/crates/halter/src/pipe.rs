@@ -264,6 +264,21 @@ impl Haltende {
             0
         }
     }
+
+    /// The main path of the run under Linux from the moment the socket exists (Entscheid des Orchestrators, 03.12.2026): runs
+    /// `lauf` and returns its code. A panic in it is caught. Unless this end was called before (a thread then already wrote its
+    /// own line), the line [`ereignis::PANIK_ZEILE`] goes to stderr and the end is called once; the code is then 70
+    /// (`dienstrahmen::PANIK`). The standard panic hook writes its own text before that. What `lauf` owns is dropped while the
+    /// panic unwinds, the guard of the socket (`start::Socketweg`) among it.
+    pub fn abfangen(&self, lauf: impl FnOnce() -> u8) -> u8 {
+        let Ok(code) = catch_unwind(AssertUnwindSafe(lauf)) else {
+            if self.code() == 0 {
+                nach_panik(ereignis::PANIK_ZEILE, self);
+            }
+            return dienstrahmen::PANIK;
+        };
+        code
+    }
 }
 
 impl Panikende for Haltende {

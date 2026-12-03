@@ -48,6 +48,7 @@ mod linux {
 
     use halter::code::Startfehler;
     use halter::dienst::{self, Dienst};
+    use halter::pipe;
     use halter::start::{self, Orte};
 
     use super::zeile;
@@ -108,31 +109,51 @@ mod linux {
                 return ende(f);
             }
         };
-        if bereit.hoerer.set_nonblocking(true).is_err() {
-            start::socket_entfernen(&bereit.ordner, bereit.socket_id);
-            return ende(Startfehler::Intern);
-        }
-        let d = Arc::new(Dienst::neu(
-            bereit.konfig,
-            bereit.ablage,
-            uid,
-            dienst::jetzt_ms(),
-            bereit.rollen,
-            bereit.kette,
-            dienst::jetzt_ms,
-        ));
-        // the own query of `GET /models` in a thread of its own (section 4, "Eigene Abfrage"), the accept loop, the removal
-        // of the socket; a panic in the query or in a thread of a connection sets the stop, and the code is then 70
+        let start::Bereit {
+            konfig,
+            rollen,
+            ablage,
+            kette,
+            hoerer,
+            socket: _,
+            socket_id,
+            ordner,
+        } = bereit;
+        // from here on the socket exists: its guard removes it once, at the end of the run or while a panic unwinds
         // (Entscheid des Orchestrators, 03.12.2026)
-        let code = start::dienen(
-            &d,
-            Arc::clone(&d) as Arc<dyn dienst::Abfrage + Send>,
-            &bereit.hoerer,
-            &bereit.ordner,
-            bereit.socket_id,
-            &halt,
-            halter::eigenabfrage::TAKT,
-        );
+        let weg = start::Socketweg::neu(ordner, socket_id);
+        let haltende = Arc::new(pipe::Haltende::neu(Arc::<AtomicBool>::clone(&halt)));
+        // a panic of the main path is caught: the line of the accept loop once (not after a thread already called the end),
+        // the socket is gone, the code is 70
+        let code = haltende.abfangen(|| {
+            if hoerer.set_nonblocking(true).is_err() {
+                drop(weg);
+                let f = Startfehler::Intern;
+                zeile(&f.zeile());
+                return f.teile().0;
+            }
+            let d = Arc::new(Dienst::neu(
+                konfig,
+                ablage,
+                uid,
+                dienst::jetzt_ms(),
+                rollen,
+                kette,
+                dienst::jetzt_ms,
+            ));
+            // the own query of `GET /models` in a thread of its own (section 4, "Eigene Abfrage"), the accept loop, the
+            // removal of the socket; a panic in the query or in a thread of a connection sets the stop, and the code is then
+            // 70 (Entscheid des Orchestrators, 03.12.2026)
+            start::dienen(
+                &d,
+                Arc::<Dienst>::clone(&d) as Arc<dyn dienst::Abfrage + Send>,
+                &hoerer,
+                weg,
+                &halt,
+                &haltende,
+                halter::eigenabfrage::TAKT,
+            )
+        });
         ExitCode::from(code)
     }
 }

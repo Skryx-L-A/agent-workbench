@@ -459,31 +459,55 @@ pub fn socket_entfernen(ordner: &OwnedFd, id: (u64, u64)) {
     }
 }
 
+/// The guard of the own socket (Entscheid des Orchestrators, 03.12.2026): dropped, it removes the socket once with
+/// [`socket_entfernen`], also while a panic unwinds. It owns the folder `wb-halter` (`ordner`) and keeps device and inode of
+/// the socket (`id`).
+#[derive(Debug)]
+pub struct Socketweg {
+    ordner: OwnedFd,
+    id: (u64, u64),
+}
+
+impl Socketweg {
+    /// The guard of the socket `halter.sock` in `ordner` with device and inode `id`.
+    #[must_use]
+    pub fn neu(ordner: OwnedFd, id: (u64, u64)) -> Self {
+        Socketweg { ordner, id }
+    }
+}
+
+impl Drop for Socketweg {
+    fn drop(&mut self) {
+        socket_entfernen(&self.ordner, self.id);
+    }
+}
+
 /// The run after the start (section 3 and section 4, "Eigene Abfrage"): the thread of the own query over `abfrage` (the
-/// service in the program) with [`pipe::Haltende`] as its end, the accept loop of `d` on `hoerer` until `halt` is set, then the
-/// removal of the own socket (`ordner`, `socket_id`). Returns the exit code of the program: 0 after a stop by a signal, 70
-/// (`dienstrahmen::PANIK`) after a panic in the thread of the own query or in a thread of a connection; both share the one
-/// [`pipe::Haltende`], which sets the stop itself (Entscheid des Orchestrators, 03.12.2026). Without the thread of the own
-/// query the holder still serves.
+/// service in the program) with `ende` as its end, the accept loop of `d` on `hoerer` until `halt` is set, then the removal of
+/// the own socket by dropping its guard `weg`; a panic that unwinds through this function drops the guard too. Returns the exit
+/// code of the program: 0 after a stop by a signal, 70 (`dienstrahmen::PANIK`) after a panic in the thread of the own query or
+/// in a thread of a connection; both share the one `ende`, which sets the stop itself (Entscheid des Orchestrators,
+/// 03.12.2026). In the program `ende` also catches a panic of the main path ([`pipe::Haltende::abfangen`]). Without the thread
+/// of the own query the holder still serves.
 ///
-/// [`pipe::Haltende`]: crate::pipe::Haltende
+/// [`pipe::Haltende::abfangen`]: crate::pipe::Haltende::abfangen
 #[must_use]
 pub fn dienen(
     d: &std::sync::Arc<crate::dienst::Dienst>,
     abfrage: std::sync::Arc<dyn crate::dienst::Abfrage + Send>,
     hoerer: &UnixListener,
-    ordner: &OwnedFd,
-    socket_id: (u64, u64),
+    weg: Socketweg,
     halt: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ende: &std::sync::Arc<crate::pipe::Haltende>,
     takt: std::time::Duration,
 ) -> u8 {
-    let ende = std::sync::Arc::new(crate::pipe::Haltende::neu(std::sync::Arc::clone(halt)));
-    let (ende2, halt2) = (std::sync::Arc::clone(&ende), std::sync::Arc::clone(halt));
+    let ende2 = std::sync::Arc::<crate::pipe::Haltende>::clone(ende);
+    let halt2 = std::sync::Arc::<std::sync::atomic::AtomicBool>::clone(halt);
     let _ = std::thread::Builder::new().spawn(move || {
         crate::pipe::eigenabfrage_faden(&*abfrage, &halt2, takt, &*ende2);
     });
     let ende_annahme: std::sync::Arc<dyn crate::pipe::Panikende> =
-        std::sync::Arc::<crate::pipe::Haltende>::clone(&ende);
+        std::sync::Arc::<crate::pipe::Haltende>::clone(ende);
     crate::dienst::annehmen(
         d,
         hoerer,
@@ -491,7 +515,7 @@ pub fn dienen(
         crate::dienst::VERBINDUNGEN_MAX,
         &ende_annahme,
     );
-    socket_entfernen(ordner, socket_id);
+    drop(weg);
     ende.code()
 }
 
