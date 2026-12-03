@@ -744,7 +744,23 @@ impl Server {
                                 };
                                 // The instance closes right after the handling, without `DisconnectNamedPipe`: the client still
                                 // reads a written answer (measured 01.12.2026, the client read it 1 s after the close).
-                                dienst.bedienen(&mut v, &platz);
+                                //
+                                // U1 (decision of the orchestrator, 02.12.2026): a panic in `bedienen` is caught here, so it
+                                // closes only this connection; the service runs on, and `std::thread::scope` does not resume the
+                                // panic in `dienst_haupt` (which would abort the process). One line goes to stderr. The closure
+                                // is unwind safe by assertion: the only state it shares is behind `dienst`, whose lock is fail
+                                // closed on poisoning (`plattform::kern`, `dienst.intern`, never a grant); `v` and `platz` are
+                                // dropped on the unwind and not read again.
+                                let aus = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+                                    || dienst.bedienen(&mut v, &platz),
+                                ));
+                                if aus.is_err() {
+                                    let _ = writeln!(
+                                        io::stderr(),
+                                        "{}: eine Verbindung endete mit einer Panik; der Dienst laeuft weiter",
+                                        D::NAME
+                                    );
+                                }
                             }
                         });
                     }
@@ -1528,6 +1544,78 @@ mod tests {
             assert!(!gestoppt(stop(), 0), "the global stop event stays unset");
             assert!(ms < 2000, "the connection ended at the event: {ms} ms");
         });
+    }
+
+    /// A service whose first connection panics in `bedienen`; the next one answers `ok`.
+    struct Panikt {
+        bedient: AtomicUsize,
+    }
+
+    impl Dienst for Panikt {
+        const NAME: &'static str = "wb-dienstrahmen-test-panikt";
+        const PIPE: &'static str = r"\\.\pipe\wb-dienstrahmen-test-panikt";
+        type Platz<'a> = ();
+        fn sddl(&self, _eigen: &str) -> String {
+            String::new()
+        }
+        fn pruefen(&self) -> Result<(), Startfehler> {
+            Ok(())
+        }
+        fn vorbereiten(&self) -> io::Result<()> {
+            Ok(())
+        }
+        fn zulassen(&self, _sitzung: u32, _stop: Stop<'_>) -> Option<()> {
+            Some(())
+        }
+        fn bedienen(&self, verbindung: &mut WinVerbindung, _platz: &()) {
+            let n = self.bedient.fetch_add(1, Ordering::SeqCst);
+            let mut b = [0_u8; 16];
+            let _ = verbindung.lesen(&mut b, Instant::now() + Duration::from_secs(3));
+            assert!(n != 0, "test: the first connection panics");
+            let _ = verbindung.schreiben(b"ok\n");
+        }
+    }
+
+    /// U1 (decision of the orchestrator, 02.12.2026): a panic in `bedienen` closes only that connection. The service runs on;
+    /// a second client is served, and `laufen` returns `Ok` instead of resuming the panic in `dienst_haupt` (which would abort
+    /// the process). That the test binary reaches its asserts is itself the proof that the process did not abort.
+    #[test]
+    fn eine_panik_schliesst_nur_die_verbindung() {
+        let n = name("panikt");
+        let server = Server::neu(&n, "D:(A;;GA;;;WD)").expect("server");
+        let erste = server.instanz(true).expect("first instance");
+        let stop = ereignis().expect("event");
+        let stop_roh = stop.as_raw_handle() as usize;
+        let dienst = Panikt {
+            bedient: AtomicUsize::new(0),
+        };
+        let n2 = n.clone();
+        let clients = std::thread::spawn(move || {
+            // the first connection: it panics in `bedienen` after the read, so nothing is read back
+            let mut erster = client(&n2);
+            erster.write_all(b"x\n").expect("write");
+            let mut leer = Vec::new();
+            let _ = erster.read_to_end(&mut leer);
+            // the second connection: the service still runs and answers
+            let mut zweiter = client(&n2);
+            zweiter.write_all(b"y\n").expect("write");
+            let mut antwort = String::new();
+            let r = zweiter.read_to_string(&mut antwort);
+            // SAFETY: the stop event of this test, alive until the loop has ended.
+            unsafe { SetEvent(stop_roh as Handle) };
+            (leer, antwort, r.is_ok())
+        });
+        let aus = server.laufen(erste, stop.as_handle(), &dienst);
+        let (leer, antwort, _) = clients.join().expect("clients");
+        eprintln!(
+            "panik: GEMESSEN erste_antwort={} zweite={antwort:?} bedient={}",
+            leer.len(),
+            dienst.bedient.load(Ordering::SeqCst)
+        );
+        assert!(aus.is_ok(), "the loop ended without the panic: {aus:?}");
+        assert!(leer.is_empty(), "the panicked connection sent nothing");
+        assert_eq!(antwort, "ok\n", "the second connection was served");
+        assert_eq!(dienst.bedient.load(Ordering::SeqCst), 2);
     }
 
     /// The configuration of a service that does not exist fails with `ERROR_SERVICE_DOES_NOT_EXIST` (1060), or with 5 without

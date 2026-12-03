@@ -358,8 +358,35 @@ zu Schritt 8a und zu Regel 4 (a)).**
   Token des angehaltenen Agenten (Vertrag `dienst`, 21a Punkte 5 und 8, Nachtrag 30.11.2026).
 - **Prüfung von `lauf_start` (Stufe 12).** Der Dienst liest die Prozessliste (`NtQuerySystemInformation`,
   `SystemProcessInformation`: Elternprozess, Startzeit, Fäden), öffnet Aufrufer
-  und Agenten mit genau diesen Rechten und liest ihre Token. „Angehalten“ regelt der Nachtrag zu R-P2 unten. Die Startzeit aus dem Griff muss gleich
-  der aus der Liste sein (gegen eine wiederverwendete pid zwischen Liste und Griff).
+  und Agenten mit genau diesen Rechten und liest das Token des Agenten. „Angehalten“ regelt der Nachtrag zu R-P2 unten. Die Startzeit aus dem
+  Griff muss gleich der aus der Liste sein (gegen eine wiederverwendete pid zwischen Liste und Griff). Das Token des Aufrufers liest
+  der Dienst nicht (Entscheid des Orchestrators, 02.12.2026). Begründung:
+  - Das Dienstkonto öffnet das Token eines Prozesses einer anderen Person nicht: gemessen am 30.11.2026 (Nachtrag „Regel 4 (b)“)
+    und am 02.12.2026 am echten Dienst, `OpenProcessToken` mit `TOKEN_QUERY` auf den Aufrufer 200 von 200 Mal mit Fehler 5. Ein
+    Vergleich des Aufrufer-Tokens mit der Pipe-SID ließe darum keinen echten Lauf zu.
+  - Die Client-pid (`GetNamedPipeClientProcessId`) ist nicht fälschbar: Der FSCTL auf dem Client-Griff endet mit `0xC00000BB`, die
+    EA `ClientProcessId` beim Öffnen wird ignoriert, und `DuplicateHandle` meldet den Öffner. Gemessen am 02.12.2026 am echten
+    Dienst mit dem Endbau, mit und ohne `SeImpersonatePrivilege`, je 32 Verbindungen als Standardkonto (Wege FSCTL, EA und
+    duplizierter Griff): Die pid in der Ereigniszeile des Dienstes war nie die gefälschte pid und nie die des Schreibers (OPEN 24).
+    alt: „(gemessen 02.12.2026 an einem Probe-Server, 32 Verbindungen als Standardkonto; OPEN 24)“
+  - Jeder Lauf hängt an der sicheren Pipe-SID: `agent_passt` verlangt, dass der Nutzer im Token des Agenten gleich der SID aus der
+    Pipe ist und dass der Elternprozess des Agenten die pid des Aufrufers ist. Das Token des Agenten ist dem Dienst durch Schritt 8a
+    lesbar. Ein Aufrufer, der eine fremde pid nennte, bekäme nur dann einen Lauf, wenn der Prozess dieser pid einen Agenten mit dem
+    Token der Person der Pipe als Kind angelegt hätte; das liegt in der offenen Grenze der Person.
+  alt: „Der Nutzer im Token des Aufrufers muss gleich der SID aus der Pipe sein (`ImpersonateNamedPipeClient`, sicher); sonst
+  `dienst.prozess_falsch` (U5, Entscheid des Orchestrators, 02.12.2026). So stützt sich jede Entscheidung mit der Client-pid
+  (`GetNamedPipeClientProcessId`, OPEN 24) zusätzlich auf die sichere SID.“ Davor: „Der Aufrufer-Token wurde geöffnet, sein Nutzer
+  aber nicht gegen die Pipe-SID geprüft; eine pid, die einen Prozess einer anderen Person nannte, wurde allein an Startzeit und
+  Leben gemessen.“
+- **Messung des Aufrufers ohne `SeImpersonatePrivilege`** (Entscheid des Orchestrators, 02.12.2026). Ein Messbau des Dienstes mit
+  den Rechten nur `SeChangeNotifyPrivilege` bestimmte den Aufrufer am echten Dienst 100 von 100 Mal wie der Bau mit beiden Rechten:
+  `ImpersonateNamedPipeClient` und `OpenThreadToken` gelangen, die Nutzer-SID war die der Person, eine AppContainer-SID gab es nicht.
+  Das Token des Fadens hat dann die Stufe Identifikation statt Impersonation; der Dienst liest daraus nur den Nutzer. Gegenprobe:
+  `ImpersonateNamedPipeClient` vor dem ersten Lesen derselben Verbindung endete jedes Mal mit 1368. Der Produktbau beantwortete
+  am echten Dienst je 100 echte `lauf_start` und 100 `lauf_ende` mit ok, mit beiden Rechten und mit nur
+  `SeChangeNotifyPrivilege` (gemessen 02.12.2026, gewertet die Antwort beim Client). Gemessen wurde der Testbau mit `ohne_filter`,
+  weil der Bau ohne Merkmal kein Projekt ohne Netzgrenze annimmt. Die Rechte des Rahmens (`dienstrahmen::konfig::RECHTE`) ändert
+  dieser Abschnitt nicht.
 - **Regel 4 (a) in prüfbarer Form.** Den Griff des Aufräum-Jobs hält nur `wb-dienst`; ob zwei Prozesse im selben Job liegen,
   kann der Plattformdienst ohne diesen Griff nicht fragen. Geprüft wird darum: Der Aufrufer liegt in einem Job
   (`IsProcessInJob`), sein Elternprozess steht in der Prozessliste und ist nicht nach dem
@@ -2219,7 +2246,15 @@ Halter-Vertrag führt.
 23. **Handler und Ende** (Dienstrahmen, Punkt 3). Endet der Dienst mit einem Fehler und kommt zugleich ein Stop, kann der Handler
     `SERVICE_STOP_PENDING` nach `SERVICE_STOPPED` melden. Selten, vor dem Rahmen gleich; nicht gemessen.
 24. **pid des Clients.** Der Kern des Plattformdienstes entscheidet mit `GetNamedPipeClientProcessId`. Ob ein lokaler Client
-    diese Angabe selbst setzen kann, ist nicht geprüft; der Rahmen liest nur die Sitzung des Clients.
+    diese Angabe selbst setzen kann, ist gemessen (02.12.2026, am echten Dienst mit dem Endbau, mit und ohne
+    `SeImpersonatePrivilege`, je 32 Verbindungen als Standardkonto): nein. Der FSCTL auf dem Client-Griff endet mit `0xC00000BB`,
+    die EA `ClientProcessId` beim Öffnen wird ignoriert, `DuplicateHandle` meldet den Öffner. Die pid in der Ereigniszeile des
+    Dienstes war nie die gefälschte pid und nie die des Schreibers. Der Produktbau beantwortete je 100 echte `lauf_start` und
+    `lauf_ende` mit ok, mit beiden Rechten und mit nur `SeChangeNotifyPrivilege` (Testbau mit `ohne_filter`). alt zur Messung:
+    „gemessen (02.12.2026, Probe-Server, 32 Verbindungen als Standardkonto)“. Stufe 12 liest das Token des Aufrufers nicht; jeder Lauf hängt über `agent_passt` an der sicheren SID der Pipe
+    (Abschnitt „Prüfung von `lauf_start` (Stufe 12)“). Der Rahmen selbst liest nur die Sitzung des Clients. alt: „Unabhängig vom
+    Ergebnis prüft Stufe 12 seit dem 02.12.2026, dass der Nutzer im Token des Aufrufers gleich der sicheren SID aus der Pipe ist
+    (sonst `dienst.prozess_falsch`); eine gefälschte pid, die einen Prozess einer anderen Person nennt, ergibt so keinen Lauf.“
 25. **`pipe_sddl` im VM-Test** (`plattform`). Der Test ruft `GetFileInformationByHandleEx` auf jeden Pipe-Griff des Dienstes;
     an einem synchronen Griff mit schwebender E/A kann der Aufruf blockieren. Nur Testcode; nicht gemessen.
 

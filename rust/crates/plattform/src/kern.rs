@@ -271,8 +271,11 @@ pub fn agent_passt(
         && aufrufer_eintrag.start <= agent.start
 }
 
-/// The check of the caller (stage 12): the opened process is the one of the list (its user is the one of the pipe), and it still
-/// runs (finding W-1 of the review of the platform service, decision of the orchestrator, 01.12.2026).
+/// The check of the caller (stage 12): the opened process is the one of the list, and it still runs (finding W-1 of the review of
+/// the platform service, decision of the orchestrator, 01.12.2026). The token of the caller is not read: the service account cannot
+/// open the token of a process of another account (measured). Every run still rests on the reliable pipe SID through
+/// [`agent_passt`]: the token user of the agent equals `aufrufer.sid`, and its parent is the caller pid (decision of the
+/// orchestrator, 02.12.2026).
 #[must_use]
 pub fn aufrufer_passt(eintrag: &Eintrag, daten: &Prozessdaten) -> bool {
     daten.start == eintrag.start && daten.lebt
@@ -356,11 +359,12 @@ impl<S: System> Kern<S> {
         &self.system
     }
 
-    /// The lock of the state; a thread that panicked with it leaves a state that is still whole (each change is one call).
-    fn stand(&self) -> MutexGuard<'_, Stand<S::Job>> {
-        self.stand
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    /// The lock of the state. A poisoned lock (a thread panicked while it held the guard, e.g. a panic in `antworten` that the
+    /// connection thread of the frame caught, finding U1) is fail closed: every decision that reads it ends as
+    /// [`Code::Intern`] (`dienst.intern`), never as a grant (decision of the orchestrator, 02.12.2026). The lock is never
+    /// recovered with `into_inner`, since a panic under it may leave the state torn.
+    fn stand(&self) -> Result<MutexGuard<'_, Stand<S::Job>>, Code> {
+        self.stand.lock().map_err(|_| Code::Intern)
     }
 
     fn projekt_neu(&self, ordner: &Ordner, aufrufer: &Aufrufer) -> Result<Antwort, Code> {
@@ -373,7 +377,7 @@ impl<S: System> Kern<S> {
             .projekt_sid(&aufrufer.sid, ordner)
             .ok_or(Code::Intern)?;
         let schluessel = (aufrufer.sid.clone(), ordner.clone());
-        let mut st = self.stand();
+        let mut st = self.stand()?;
         // K2: a project the person has already is no new one; a new one only below the limit of the person
         if !st.projekte.contains_key(&schluessel)
             && projekte_der_person(&st.projekte, &aufrufer.sid) >= PROJEKTE_JE_PERSON
@@ -391,7 +395,7 @@ impl<S: System> Kern<S> {
         if !self.ohne_filter {
             return Err(Code::Intern);
         }
-        let mut st = self.stand();
+        let mut st = self.stand()?;
         if st.tabelle.lauf_lebt(&aufrufer.sid, ordner) {
             return Err(Code::LaufLebt);
         }
@@ -409,7 +413,7 @@ impl<S: System> Kern<S> {
     ) -> Result<Antwort, Code> {
         let schluessel = schluessel(aufrufer, sitzung);
         let (projekt, jobs) = {
-            let st = self.stand();
+            let st = self.stand()?;
             let projekt = st
                 .projekte
                 .get(&(aufrufer.sid.clone(), ordner.clone()))
@@ -490,7 +494,7 @@ impl<S: System> Kern<S> {
         }
         drop(jobs);
         let id = {
-            let mut st = self.stand();
+            let mut st = self.stand()?;
             // stage 13: a port allowed for another run (checked again when the run is entered)
             if ports.iter().any(|p| st.tabelle.port_vergeben(*p)) {
                 return Err(fremd);
@@ -501,7 +505,7 @@ impl<S: System> Kern<S> {
         };
         let job = Arc::new(self.system.job(g_griff, id).ok_or(Code::Intern)?);
         // the change: a session or a port taken meanwhile refuses it, and the job ends with the agent
-        self.stand().tabelle.eintragen(
+        self.stand()?.tabelle.eintragen(
             schluessel,
             ordner.clone(),
             ports.to_vec(),
@@ -520,11 +524,11 @@ impl<S: System> Kern<S> {
         let schluessel = schluessel(aufrufer, sitzung);
         let mut gewartet = Duration::ZERO;
         loop {
-            let faellig = self.stand().tabelle.zu_bestaetigen(&schluessel);
+            let faellig = self.stand()?.tabelle.zu_bestaetigen(&schluessel);
             if let Some((id, job)) = faellig {
                 self.bestaetigen(id, &job);
             }
-            let zustand = self.stand().tabelle.zustand(&schluessel)?;
+            let zustand = self.stand()?.tabelle.zustand(&schluessel)?;
             if zustand != Zustand::Offen
                 || gewartet >= ZUSTAND_WARTEN
                 || !self.system.schlafen(ZUSTAND_SCHRITT)
@@ -540,8 +544,11 @@ impl<S: System> Kern<S> {
     fn bestaetigen(&self, id: u64, job: &S::Job) {
         match self.system.aktive(job) {
             Some(n) => {
-                // a count above 0 leaves the run `offen`; it is counted again at the next request
-                self.stand().tabelle.geleert(id, n);
+                // a count above 0 leaves the run `offen`; it is counted again at the next request. A poisoned lock cannot
+                // clean up here, but it never grants (U1, fail closed): the next request of this run ends as `dienst.intern`.
+                if let Ok(mut st) = self.stand() {
+                    st.tabelle.geleert(id, n);
+                }
             }
             None => self.schliessen(id),
         }
@@ -550,7 +557,10 @@ impl<S: System> Kern<S> {
     /// The service ends the run `id` itself (fail closed): `offen` becomes `geschlossen`, and every process of its job ends.
     fn schliessen(&self, id: u64) {
         let job = {
-            let mut st = self.stand();
+            // a poisoned lock stops the cleanup, never a grant (U1, fail closed)
+            let Ok(mut st) = self.stand() else {
+                return;
+            };
             let job = st.tabelle.job_offen(id);
             st.tabelle.geschlossen(id);
             job
@@ -562,7 +572,7 @@ impl<S: System> Kern<S> {
 
     fn lauf_ende(&self, sitzung: &Sitzung, aufrufer: &Aufrufer) -> Result<Antwort, Code> {
         let schluessel = schluessel(aufrufer, sitzung);
-        let (_, job) = self.stand().tabelle.beenden(&schluessel)?;
+        let (_, job) = self.stand()?.tabelle.beenden(&schluessel)?;
         // outside the lock: every process of the job ends, and the job closes when its last clone goes
         self.system.beenden(&job);
         Ok(Antwort::Ok)
@@ -600,7 +610,7 @@ impl<S: System> Kern<S> {
         }
         // the copy of the open runs of every person; the lock goes before the system is asked
         let laeufe: Vec<_> = {
-            let st = self.stand();
+            let st = self.stand()?;
             st.tabelle
                 .offene_laeufe()
                 .into_iter()
@@ -644,7 +654,12 @@ impl<S: System> Kern<S> {
 
     /// The completion port of the job of the run `id` reported that it has no active process (`JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO`).
     pub fn null_gemeldet(&self, id: u64) {
-        let job = self.stand().tabelle.null_gemeldet(id);
+        // a poisoned lock stops the cleanup, never a grant (U1, fail closed)
+        let Ok(mut st) = self.stand() else {
+            return;
+        };
+        let job = st.tabelle.null_gemeldet(id);
+        drop(st);
         if let Some(job) = job {
             self.bestaetigen(id, &job);
         }
@@ -654,7 +669,12 @@ impl<S: System> Kern<S> {
     /// permissions go), whatever its checks said (decision of the orchestrator, 30.11.2026), and removes its entry in any
     /// state, since nobody asks for it any more (finding W6, decision of the orchestrator, 01.12.2026).
     pub fn aufrufer_beendet(&self, id: u64) {
-        let weg = self.stand().tabelle.aufrufer_weg(id);
+        // a poisoned lock stops the cleanup, never a grant (U1, fail closed)
+        let Ok(mut st) = self.stand() else {
+            return;
+        };
+        let weg = st.tabelle.aufrufer_weg(id);
+        drop(st);
         if let Some((Zustand::Offen, job)) = weg {
             // outside the lock: every process of the job ends, and the job closes with its last clone
             self.system.beenden(&job);
@@ -678,6 +698,142 @@ impl<S: System> Bediener for Kern<S> {
             Anfrage::Peer(frage) => self.peer(*frage, aufrufer),
         };
         aus.unwrap_or_else(Antwort::Fehler)
+    }
+}
+
+#[cfg(test)]
+mod vergiftung {
+    //! U1 (decision of the orchestrator, 02.12.2026): a panic in `antworten` poisons the lock of the state. The connection
+    //! thread of the frame catches it ([`dienstrahmen`]); the service runs on. This test shows that every later decision that
+    //! reads the state is then `dienst.intern` (fail closed), never a grant.
+    use super::*;
+    use std::time::Duration;
+
+    /// A system part that is never asked: every grant path reaches the poisoned lock before it calls the system. `projekt_sid`
+    /// alone answers, so that `projekt_neu` also reaches the lock.
+    struct NieGefragt;
+
+    impl System for NieGefragt {
+        type Griff = ();
+        type Job = ();
+        fn projekt_sid(&self, _nutzer: &str, _ordner: &Ordner) -> Option<String> {
+            Some("S-1-15-2-1".to_owned())
+        }
+        fn liste(&self) -> Option<Vec<Eintrag>> {
+            unreachable!("the poisoned lock is reached first")
+        }
+        fn oeffnen(&self, _pid: u32, _rechte: u32) -> Option<(Self::Griff, Prozessdaten)> {
+            unreachable!()
+        }
+        fn token(&self, _griff: &Self::Griff) -> Option<Token> {
+            unreachable!()
+        }
+        fn lader_leer(&self, _pid: u32, _start: u64) -> Option<bool> {
+            unreachable!()
+        }
+        fn kennzahlen(&self, _griff: &Self::Griff) -> Kennzahlen {
+            unreachable!()
+        }
+        fn protokoll_stufe12(&self, _kennzahlen: &Kennzahlen, _abstand: u64, _wechsel: u32) {
+            unreachable!()
+        }
+        fn faehigkeit_sid(&self, _name: &str) -> Option<String> {
+            unreachable!()
+        }
+        fn hoerer(&self, _port: u16) -> Option<Hoerer> {
+            unreachable!()
+        }
+        fn job_pids(&self, _job: &Self::Job) -> Option<Vec<u32>> {
+            unreachable!()
+        }
+        fn verbindung(&self, _quelle: u16, _ziel: u16) -> Option<Vec<u32>> {
+            unreachable!()
+        }
+        fn im_job(&self, _griff: &Self::Griff, _job: &Self::Job) -> Option<bool> {
+            unreachable!()
+        }
+        fn job(&self, _agent: Self::Griff, _id: u64) -> Option<Self::Job> {
+            unreachable!()
+        }
+        fn wachen(&self, _job: &Self::Job, _aufrufer: Self::Griff, _id: u64) -> bool {
+            unreachable!()
+        }
+        fn aktive(&self, _job: &Self::Job) -> Option<u32> {
+            unreachable!()
+        }
+        fn beenden(&self, _job: &Self::Job) {
+            unreachable!()
+        }
+        fn schlafen(&self, _dauer: Duration) -> bool {
+            unreachable!()
+        }
+    }
+
+    fn wer() -> Aufrufer {
+        Aufrufer {
+            sid: "S-1-5-21-1-2-3-1001".to_owned(),
+            pid: 100,
+        }
+    }
+
+    /// Poisons the lock of `k` the way a panic in `antworten` would: a thread panics while it holds the guard.
+    fn vergiften(k: &Kern<NieGefragt>) {
+        std::thread::scope(|s| {
+            let _ = s
+                .spawn(|| {
+                    let _g = k.stand.lock().expect("lock");
+                    panic!("test poison");
+                })
+                .join();
+        });
+        assert!(k.stand.is_poisoned(), "the lock is poisoned");
+    }
+
+    #[test]
+    fn vergifteter_mutex_fuehrt_zu_intern_nie_zu_zulassen() {
+        // without the panic the lock is whole and a dummy call reaches the system part
+        let k = Kern::neu(NieGefragt, true);
+        assert!(!k.stand.is_poisoned());
+
+        // a panic under the lock poisons it (no panic message on stderr while we do it on purpose)
+        let haken = std::panic::take_hook();
+        std::panic::set_hook(Box::new(|_| {}));
+        vergiften(&k);
+        std::panic::set_hook(haken);
+
+        let sitzung = Sitzung::aus_text("s1").expect("session");
+        let ordner = Ordner::aus_text(&"a".repeat(64)).expect("folder");
+        let a = wer();
+
+        // every grant path ends as `dienst.intern`, and none asks the system part (no `unreachable!`)
+        assert!(matches!(k.projekt_neu(&ordner, &a), Err(Code::Intern)));
+        assert!(matches!(
+            k.lauf_start(&ordner, &sitzung, 4242, &[41000], &a),
+            Err(Code::Intern)
+        ));
+        assert!(matches!(k.lauf_zustand(&sitzung, &a), Err(Code::Intern)));
+        assert!(matches!(k.lauf_ende(&sitzung, &a), Err(Code::Intern)));
+        assert!(matches!(k.projekt_loeschen(&ordner, &a), Err(Code::Intern)));
+
+        // the public entry point maps it to the answer `dienst.intern`
+        let antwort = k.antworten(&Anfrage::LaufZustand { sitzung }, &a);
+        assert!(
+            matches!(antwort, Antwort::Fehler(Code::Intern)),
+            "{antwort:?}"
+        );
+    }
+
+    /// The cleanup callbacks reach the poisoned lock and return without a grant and without a touch of the system part.
+    #[test]
+    fn vergifteter_mutex_haelt_die_aufraeumer_an() {
+        let k = Kern::neu(NieGefragt, true);
+        let haken = std::panic::take_hook();
+        std::panic::set_hook(Box::new(|_| {}));
+        vergiften(&k);
+        std::panic::set_hook(haken);
+        // neither of them panics or calls `beenden` (would be `unreachable!`)
+        k.null_gemeldet(1);
+        k.aufrufer_beendet(1);
     }
 }
 

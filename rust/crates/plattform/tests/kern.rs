@@ -899,12 +899,15 @@ fn ohne_job_oder_liste_intern_und_kein_eintrag() {
         .insert(AGENT, token(FREMD, Some(PROJEKT), 3000, true));
     assert_eq!(p(w), Antwort::Fehler(Code::ProzessFalsch));
     // the token of the agent cannot be opened (no `TOKEN_QUERY` for the service): no check, no run; the token of the caller is
-    // never read
+    // never read (the service account cannot open it, measured), so neither a closed nor a foreign caller token changes the answer
     let mut w = welt();
     w.token.get_mut(&AGENT).expect("Agent").token_offen = false;
     assert_eq!(p(w), Antwort::Fehler(Code::ProzessFalsch));
     let mut w = welt();
     w.token.get_mut(&STARTER).expect("Starter").token_offen = false;
+    assert_eq!(p(w), Antwort::Ok);
+    let mut w = welt();
+    w.token.insert(STARTER, token(FREMD, None, 2000, true));
     assert_eq!(p(w), Antwort::Ok);
     // the agent started before the caller (a pid of the caller reused)
     assert_eq!(
