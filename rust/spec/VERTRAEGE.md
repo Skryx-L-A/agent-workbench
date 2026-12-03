@@ -20,22 +20,23 @@ it refers to the contract listed here.
 | 8 | `modellweg` | Model path: one route and one model through, the key outside the enclosure. | `rust/spec/modellweg/` | `modellweg` |
 | 9 | `anmelden` | Sign-in of a command-line harness (`werkbank-anmelden`). | `rust/spec/anmelden/` | `anmelden` |
 | – | `personenbezug` | Personal data: information and deletion per person (draft). | `rust/spec/personenbezug/` | none yet |
-| – | `modellwahl` | Detected models and efforts per harness and provider, the rule "selectable" and the behaviour at the start (draft). | `rust/spec/modellwahl/` | none yet |
+| – | `modellwahl` | Detected models and efforts per harness and provider, the rule "selectable" and the behaviour at the start (draft). | `rust/spec/modellwahl/` | `modellwahl` (sections 1, 2 and 4) |
 | – | `bruecke` | The bridge that serves the browser view on `127.0.0.1` only (rules BR). | crate tests | `bruecke` |
 | – | `dienst` | The core service: one terminal per session and a view for every viewer (rules DI). | crate tests | `dienst` |
 | – | `traeger` | The carrier between terminal and state core. | crate tests | `traeger` |
 | – | `zustandskern` | The state core of a session. | crate tests | `zustandskern` |
 | – | `rasterauszug` | The screen extract that sends only what changed. | crate tests | `rasterauszug` |
 | – | `seite` | The browser page and its surface. | `rust/spec/seite/` | `ansicht` |
-| – | `halter` | Keys held outside the session on Windows, Linux and macOS. | `rust/spec/halter/` | none yet |
+| – | `halter` | Keys held outside the session on Windows, Linux and macOS. | `rust/spec/halter/` | `halter` (version 1: Linux step I, under Windows the start steps 0 to 4) |
 | – | `klassenerbe` | A result inherits the class of its sources (draft). | `rust/spec/klassenerbe/` | none yet |
 | – | `macos-einschluss` | Enclosure of an agent run on macOS. | `rust/spec/macos-einschluss/` | none yet |
 | – | `windows-einschluss` | Enclosure of an agent run on Windows. | `rust/spec/windows-einschluss/` | none yet |
-| – | `peerkanal` | Local channel with a check of the other side; versions 1 and 2. | `rust/spec/peerkanal/` | none yet |
-| – | `regelebenen` | Rule levels: company, group, user. | `rust/spec/regelebenen/` | none yet |
+| – | `peerkanal` | Local channel with a check of the other side; versions 1 and 2. | `rust/spec/peerkanal/` | `peerkanal` (version 1) |
+| – | `regelebenen` | Rule levels: company, group, user. | `rust/spec/regelebenen/` | `regelebenen` (version 2) |
 | – | `schreibtor` | Every write into the knowledge store goes through one gate. | `rust/spec/schreibtor/` | none yet |
 | – | `paket` | Package build, delivery list and the check command of the installed package. | `rust/spec/paket/` | `werkbank-pruefen` |
 | – | `vorfuehrung` | The demonstration as outside tests: steps, runner and its configuration. | `rust/spec/vorfuehrung/` | none (runner in Python) |
 | – | `frist` | Every reader and writer of a socket with a time limit goes through one adapter: each call gets the time left as its limit, and one that `EINTR` interrupted is tried again while time is left (contract in `rust/crates/frist/README.md`). | crate tests | `frist` |
 
-"none yet" means that the cases exist and no crate of this workspace implements the contract so far.
+"none yet" means that the cases exist and no crate of this workspace implements the contract so far. A note in brackets
+after a crate names the part of the contract that the crate implements so far; the rest of the contract has no crate yet.
