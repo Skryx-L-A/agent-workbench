@@ -22,7 +22,10 @@
 #                         `python3 -I -B`), no node is red, never skipped (decision of the orchestrator, 02.12.2026; alt: two steps,
 #                         these tests ran by hand only); in the same step the comparison of the copied lints of a crate with
 #                         [workspace.lints] (tools/test_lints_abgleich.py; decision of the orchestrator, 02.12.2026; alt: no
-#                         check, a copy could differ silently)
+#                         check, a copy could differ silently); as a fourth step a fresh wasm build of the browser view equals
+#                         the checked-in output (ansicht/test/gleichheit.sh); no wasm32-unknown-unknown, no wasm-bindgen of the
+#                         pinned version or no node is red (exit 127), never skipped; not on macOS, one line says so (decision of
+#                         the orchestrator, 02.12.2026; alt: the comparison ran by hand only)
 #   ./gates.sh mutants    cargo-mutants, one run per crate (`-p`), one after the other; red if a mutant of a security
 #                         crate (MUTANTS_PFLICHT) survives or times out, a run fails, or a security crate caught no
 #                         mutant; the other crates only report (target/mutants/bericht.tsv). A second run covers the
@@ -1794,6 +1797,8 @@ vertraege_lauf() {
   vertraege_laeufer "$spec" || true
   # Third step: the tests of the page and of the recorder, in the work tree, before the overall diff (it sees their writes in spec/).
   vertraege_einzeln "$root/rust" || true
+  # Fourth step: a fresh wasm build of the browser view equals the checked-in output (not on macOS, see vertraege_ansicht).
+  vertraege_ansicht "$root" || true
   # A builder that wrote outside its own folder shows here.
   vertraege_schritt gesamt-diff rust/spec "$VT_TMP" diff -r -q -x __pycache__ "$spec" "$kopie/rust/spec" || true
   if [ -d "$root/spec" ]; then
@@ -1801,10 +1806,12 @@ vertraege_lauf() {
   fi
   rm -rf -- "$VT_TMP"
   if [ -z "$VT_ROT" ]; then
-    echo "gates.sh: vertraege green: $nmal checkers, $nbau rebuilds or checks, $naus not run (named above), runner tests: $LT_ZAHLEN, page and recorder tests: $VE_ZAHLEN, $((SECONDS - t0)) s"
+    echo "gates.sh: vertraege green: $nmal checkers, $nbau rebuilds or checks, $naus not run (named above), runner tests: $LT_ZAHLEN, page and recorder tests: $VE_ZAHLEN, view build: $AN_ZAHLEN, $((SECONDS - t0)) s"
     return 0
   fi
   echo "gates.sh: vertraege RED:$VT_ROT ($((SECONDS - t0)) s)" >&2
+  # A tool of the view build is missing: exit 127, as for the other missing tools of the gates.
+  [ "$AN_127" -eq 1 ] && return 127
   return 1
 }
 
@@ -2055,6 +2062,82 @@ vertraege_einzeln() {
   fi
   echo "vertraege: page and recorder tests RED: $nrot red, $nok ok ($((SECONDS - t0)) s)"
   return 1
+}
+
+# ---- vertraege, fourth step: the wasm build of the browser view equals the checked-in output (decision of the orchestrator, 02.12.2026) --
+# `bash rust/ansicht/test/gleichheit.sh` from the root of the repository, TMPDIR in the scratch folder of the gate: it builds the view
+# afresh into a throw-away folder (ansicht/bauen.sh --aus) and compares index.html, ansicht.js and ansicht_bg.wasm byte for byte with
+# rust/ansicht/ausgabe/, and the fixed form; exit 0 equal, 1 different or form, else the exit of bauen.sh. bauen.sh takes its tools
+# from the fixed tool folder. Before it, three checks, each with its own red line, never skipped: the target wasm32-unknown-unknown
+# in the toolchain of the tool folder, wasm-bindgen of the version ANSICHT_WASM_BINDGEN (Cargo.lock must name the same) under
+# wasm-bindgen-<version>/bin of the tool folder, and node in PATH. A missing tool makes the gate exit 127. The folder ansicht/ is
+# checked unchanged with a checksum list before and after.
+# Not on macOS while ANSICHT_GLEICHHEIT_MAC is aus: the target is not installed and checked there; the step prints one line
+# "not run on this machine" and is not red. It runs on the Linux build host (the gates there) and on every other system.
+# WB_ANSICHT_SYSTEM replaces `uname -s` only while WB_TESTUMGEBUNG=1 (test seam).
+ANSICHT_WASM_BINDGEN="0.2.130"
+ANSICHT_GLEICHHEIT_MAC="aus"
+AN_ZAHLEN="not run"
+AN_127=0
+
+vertraege_ansicht() {
+  local root="$1" t0=$SECONDS system ort chan found lock out wb nrot=0 rc=0
+  AN_ZAHLEN="RED"
+  system="$(uname -s)"
+  if [ "${WB_TESTUMGEBUNG:-}" = "1" ] && [ -n "${WB_ANSICHT_SYSTEM:-}" ]; then system="$WB_ANSICHT_SYSTEM"; fi
+  if [ "$system" = Darwin ] && [ "$ANSICHT_GLEICHHEIT_MAC" = aus ]; then
+    AN_ZAHLEN="not run on this machine"
+    echo "vertraege: ansicht gleichheit not run on this machine (Darwin): the target wasm32-unknown-unknown is not installed and checked here; it runs on the Linux build host"
+    return 0
+  fi
+  if [ ! -f "$root/rust/ansicht/test/gleichheit.sh" ]; then
+    echo "vertraege: ansicht gleichheit RED: rust/ansicht/test/gleichheit.sh is missing"
+    VT_ROT="$VT_ROT ansicht:fehlt"; return 1
+  fi
+  # The tools, each with its own line; all three are checked before the step ends.
+  ort="$(tools_default_ort)"
+  chan="$(cd "$root/rust" && tools_channel)"
+  found=""
+  if out="$( (cd "$root/rust" && tools_item toolchain) 2>&1 )"; then
+    for found in "$ort/rustup/toolchains/$chan"-*; do :; done
+    if [ ! -d "$found/lib/rustlib/wasm32-unknown-unknown" ]; then
+      echo "vertraege: ansicht gleichheit RED: the target wasm32-unknown-unknown is missing in $found/lib/rustlib (rustup target add wasm32-unknown-unknown with RUSTUP_HOME=$ort/rustup). Red, not skipped."
+      nrot=$((nrot + 1))
+    fi
+  else
+    echo "vertraege: ansicht gleichheit RED: the target wasm32-unknown-unknown cannot be checked, the toolchain of the tool folder is missing: $out. Red, not skipped."
+    nrot=$((nrot + 1))
+  fi
+  wb="$ort/wasm-bindgen-$ANSICHT_WASM_BINDGEN/bin/wasm-bindgen"
+  out="$("$wb" --version 2>&1 | head -n 1)" || out=""
+  if [ "$out" != "wasm-bindgen $ANSICHT_WASM_BINDGEN" ]; then
+    echo "vertraege: ansicht gleichheit RED: wasm-bindgen is not $ANSICHT_WASM_BINDGEN: $wb reports '${out:-nothing}' (cargo install --locked --root $ort/wasm-bindgen-$ANSICHT_WASM_BINDGEN wasm-bindgen-cli --version =$ANSICHT_WASM_BINDGEN). Red, not skipped."
+    nrot=$((nrot + 1))
+  fi
+  command -v node > /dev/null 2>&1 || {
+    echo "vertraege: ansicht gleichheit RED: node not found in PATH; ansicht/buendeln.mjs needs it. Red, not skipped."
+    nrot=$((nrot + 1))
+  }
+  if [ "$nrot" -gt 0 ]; then
+    VT_ROT="$VT_ROT ansicht:werkzeug"; AN_127=1; return 127
+  fi
+  lock="$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' "$root/rust/Cargo.lock" 2> /dev/null)"
+  if [ "$lock" != "$ANSICHT_WASM_BINDGEN" ]; then
+    echo "vertraege: ansicht gleichheit RED: Cargo.lock names wasm-bindgen '${lock:-nothing}', the pin ANSICHT_WASM_BINDGEN is $ANSICHT_WASM_BINDGEN (change both together)"
+    VT_ROT="$VT_ROT ansicht:pin"; return 1
+  fi
+  vertraege_laeufer_summe "$root/rust/ansicht" > "$VT_TMP/ansicht.vorher"
+  vertraege_schritt ansicht gleichheit "$root" env TMPDIR="$VT_TMP" bash rust/ansicht/test/gleichheit.sh || rc=$?
+  [ "$rc" -eq 127 ] && AN_127=1
+  vertraege_laeufer_summe "$root/rust/ansicht" > "$VT_TMP/ansicht.nachher"
+  if ! cmp -s "$VT_TMP/ansicht.vorher" "$VT_TMP/ansicht.nachher"; then
+    echo "vertraege: ansicht gleichheit RED: the folder ansicht/ changed during the build:"
+    diff "$VT_TMP/ansicht.vorher" "$VT_TMP/ansicht.nachher" | head -n 20 | sed 's/^/    | /'
+    VT_ROT="$VT_ROT ansicht:geaendert"; [ "$rc" -ne 0 ] || rc=1
+  fi
+  [ "$rc" -eq 0 ] || return "$rc"
+  AN_ZAHLEN="equal ($((SECONDS - t0)) s)"
+  return 0
 }
 
 gate_vertraege() {
