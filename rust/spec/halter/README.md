@@ -706,13 +706,24 @@ keine Pipe hat. Ablauf:
      `dienst::eigenabfrage_schleife` direkt, und eine Panik beendet nur diesen Faden. Der Entscheid gilt für den Dienst unter Windows.
      Ein `exit(70)` aus dem Faden ließe unter Linux den Socket liegen, den sonst `start::socket_entfernen` nach der Annahmeschleife
      entfernt; offen (Abschnitt 14, OPEN 47).“
-   - Die Annahme unter Linux (`dienst::annehmen`, `rust/crates/halter/src/dienst.rs:1390`) fängt die Panik einer Verbindung nicht,
-     hergeleitet aus dem Code und nicht gemessen: Jede Verbindung läuft in einem eigenen Faden (`dienst.rs:1401` bis `dienst.rs:1404`)
-     ohne `catch_unwind`. Eine Panik in `Dienst::verbindung` beendet nur diesen Faden; ihr Text geht über den Standard-Haken auf die
-     Fehlerausgabe und damit ins Journal. Das `fetch_sub` danach läuft nicht, der Zähler `offen` bleibt also um eins zu hoch. Nach
-     `VERBINDUNGEN_MAX` (128) solchen Paniken schließt die Schleife jede neue Verbindung unbeantwortet, der Halter läuft aber weiter
-     und endet nicht mit 70. Ein Lock, das der Faden hielt, bleibt vergiftet. Dafür gibt es keinen Entscheid; gebaut ist nichts
-     (OPEN 47).
+   - Die Annahme unter Linux (Entscheid des Orchestrators, 03.12.2026): `dienst::annehmen` (`rust/crates/halter/src/dienst.rs:1416`)
+     startet je Verbindung einen Faden (`dienst.rs:1433`). Ein `catch_unwind` umfasst dort `Dienst::verbindung` (`dienst.rs:1435`).
+     Nach einer Panik steht die Zeile `halter.panik: Panik in einem Faden der Annahme, Ende mit 70` (`ereignis::PANIK_ZEILE`, Aufruf
+     `dienst.rs:1440`) auf der Fehlerausgabe und damit im Journal; dann folgt genau ein Aufruf des Endes. Die Zeile ist dieselbe wie
+     unter Windows, denn auch dieser Faden ist ein Faden der Annahme. Das Ende ist ein Parameter von `dienst::annehmen`; in
+     `start::dienen` ist es dasselbe `pipe::Haltende` wie beim Faden der eigenen Abfrage (`start.rs:486`). Es setzt den Halt, die
+     Schleife kehrt zurück, `start::socket_entfernen` entfernt den Socket (`start.rs:493`), und der Lauf endet mit 70. Der Wächter
+     `dienst::Offen` (`dienst.rs:1390`, angelegt in `dienst.rs:1430`) zählt eine Verbindung als offen, bevor ihr Faden startet. Sein
+     `Drop` (`dienst.rs:1402`) zählt sie wieder herunter, auch beim Abwickeln einer Panik und wenn der Faden nicht startet; der Zähler
+     `offen` bleibt also nicht zu hoch. Das Lock eines panischen Fadens endet mit dem Lauf. Kein Testschalter im Auslieferungsbau:
+     Die Naht der Tests ist der vorhandene `Speicher` des Dienstes (`Dienst::mit_speicher`); ein Test übergibt einen Speicher, der
+     beim Lesen panisch wird. alt: „Die Annahme unter Linux (`dienst::annehmen`, `rust/crates/halter/src/dienst.rs:1390`) fängt die
+     Panik einer Verbindung nicht, hergeleitet aus dem Code und nicht gemessen: Jede Verbindung läuft in einem eigenen Faden
+     (`dienst.rs:1401` bis `dienst.rs:1404`) ohne `catch_unwind`. Eine Panik in `Dienst::verbindung` beendet nur diesen Faden; ihr
+     Text geht über den Standard-Haken auf die Fehlerausgabe und damit ins Journal. Das `fetch_sub` danach läuft nicht, der Zähler
+     `offen` bleibt also um eins zu hoch. Nach `VERBINDUNGEN_MAX` (128) solchen Paniken schließt die Schleife jede neue Verbindung
+     unbeantwortet, der Halter läuft aber weiter und endet nicht mit 70. Ein Lock, das der Faden hielt, bleibt vergiftet. Dafür gibt
+     es keinen Entscheid; gebaut ist nichts (OPEN 47).“
    - Tests in `rust/crates/halter/tests/panik.rs`, auf allen Systemen: `panik_ruft_das_ende_genau_einmal`,
      `panik_in_annehmen_ruft_das_ende_genau_einmal`, `panik_in_annehmen_laesst_den_anderen_faden`,
      `panik_in_eigenabfrage_ruft_das_ende_genau_einmal`, `eigenabfrage_ohne_panik_ruft_kein_ende`, `normale_verbindung_ruft_kein_ende`,
@@ -720,8 +731,13 @@ keine Pipe hat. Ablauf:
      und je Weg ein Kindprozess mit dem Ende des Auslieferungsbaus (`prozessende_endet_mit_70`, `prozessende_annehmen_endet_mit_70`,
      `prozessende_abfrage_endet_mit_70`; gemessen unter macOS: Exit 70 und die Zeile auf der Fehlerausgabe). In der Windows-VM nicht
      gemessen. Nur unter Linux: `dienen_nach_panik_entfernt_den_socket_und_endet_mit_70` fährt `start::dienen` in einem Kindprozess
-     mit einer Abfrage, die beim ersten Blick panisch wird, und prüft Exit 70, die Zeile genau einmal und den entfernten Socket; unter
-     Linux nicht gemessen. alt: dieselbe Liste ohne die Tests des Endes `Haltende` und ohne den Test nur unter Linux.
+     mit einer Abfrage, die beim ersten Blick panisch wird, und prüft Exit 70, die Zeile genau einmal und den entfernten Socket.
+     `dienen_nach_panik_einer_verbindung_entfernt_den_socket_und_endet_mit_70` tut dasselbe mit einer Verbindung, die in
+     `Dienst::verbindung` panisch wird, und der Zeile der Annahme. `annahme_panik_ruft_das_ende_genau_einmal_und_gibt_den_platz_frei`
+     prüft an `dienst::annehmen` mit einem Platz: genau ein Aufruf, danach wird eine Verbindung wieder bedient. Dazu kommt
+     `annahme_ohne_panik_ruft_kein_ende`. Unter Linux nicht gemessen. alt: „[…] und prüft Exit 70, die Zeile genau einmal und den
+     entfernten Socket; unter Linux nicht gemessen.“ alt: dieselbe Liste ohne die Tests des Endes `Haltende` und ohne den Test nur
+     unter Linux.
 8. Rechte, Wiederanlauf und Ereignisquelle setzt der Installer (Paketvertrag, Teil B3); die Werte sind die des Rahmens.
 
 Gebaut, unter Linux geprüft (Clippy, Tests, Mutanten im Diff) und im Kreuzbau für `x86_64-pc-windows-gnu` und
@@ -2364,9 +2380,36 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
       (`main.rs:127`) keine Panik; sie beendet nur ihn, und der Halter bedient weiter. Ein `exit(70)` dort ließe den Socket liegen, den
       `start::socket_entfernen` sonst nach der Annahmeschleife entfernt. Der Entscheid gilt für den Dienst unter Windows; Linux braucht
       einen eigenen Entscheid.“
-    - Die Annahme unter Linux (`dienst::annehmen`) fängt die Panik einer Verbindung nicht; der Zähler der offenen Verbindungen bleibt
-      danach zu hoch, und der Halter endet nicht mit 70 (geprüft am Code, nicht gemessen; Abschnitt 2.2a, „Dienstlauf“, Punkt 7). Dafür
-      gibt es keinen Entscheid.
+    - Unter Linux ist auch die Annahme gebaut (Entscheid des Orchestrators, 03.12.2026): Jeder Faden einer Verbindung von
+      `dienst::annehmen` fängt die Panik mit der Zeile der Annahme und ruft dasselbe `pipe::Haltende`; der Socket wird entfernt, und
+      der Halter endet mit 70. Der Wächter `dienst::Offen` zählt die Verbindung auch beim Abwickeln herunter (Abschnitt 2.2a,
+      „Dienstlauf“, Punkt 7). Offen bleibt die Messung unter Linux (Tests
+      `dienen_nach_panik_einer_verbindung_entfernt_den_socket_und_endet_mit_70`,
+      `annahme_panik_ruft_das_ende_genau_einmal_und_gibt_den_platz_frei`, `annahme_ohne_panik_ruft_kein_ende`). alt: „Die Annahme unter
+      Linux (`dienst::annehmen`) fängt die Panik einer Verbindung nicht; der Zähler der offenen Verbindungen bleibt danach zu hoch, und
+      der Halter endet nicht mit 70 (geprüft am Code, nicht gemessen; Abschnitt 2.2a, „Dienstlauf“, Punkt 7). Dafür gibt es keinen
+      Entscheid.“
+    - Fäden des Halters, Quersuche vom 03.12.2026 (geprüft am Code, nicht gemessen). Jede Stelle, die einen Faden startet und Code
+      des Halters ausführt:
+      - `rust/crates/halter/src/pipe.rs:367`, die Fäden der Annahme unter Windows: Fänger ja, Ende `pipe::Prozessende`, Exit 70.
+      - `rust/crates/halter/src/main.rs:285`, der Faden der eigenen Abfrage unter Windows: Fänger ja (`pipe::eigenabfrage_faden`),
+        Exit 70.
+      - `rust/crates/halter/src/start.rs:482`, der Faden der eigenen Abfrage unter Linux: Fänger ja, Ende `pipe::Haltende`, Socket
+        weg, Exit 70.
+      - `rust/crates/halter/src/dienst.rs:1433`, die Fäden der Verbindungen unter Linux: Fänger ja, dasselbe `pipe::Haltende`,
+        Socket weg, Exit 70.
+      - `rust/crates/halter/src/start_windows.rs:802` und `rust/crates/halter/src/suche.rs:263`: Hilfsfäden nur in Tests
+        (`#[cfg(test)]`); eine Panik kommt über `join` oder den Kanal beim Test an. Nichts nötig.
+      - `dienstrahmen::sys::starten_frei`: Der Faden des Dienstes gehört dem Dienststeuerungs-Manager; `frei_haupt` fängt eine Panik
+        in `laufen` und endet mit 70. Der Handler `steuerung` ruft keinen Code des Halters. `Server::laufen` mit seinen Fäden je
+        Verbindung nutzt der Halter nicht. Nichts nötig.
+      - `peerkanal`: Der einzige Faden außerhalb der Tests ist der Hilfsfaden in `leeren_und_trennen`
+        (`rust/crates/peerkanal/src/ablauf.rs:212`), er leert nur die Instanz. Er ist gebunden (`std::thread::scope`), eine Panik
+        darin kommt beim Aufrufer an, also im Faden der Annahme unter Windows, und dessen Fänger greift. Einen Haken des Halters
+        ruft `peerkanal` nicht auf, denn der Halter setzt keinen. Nichts nötig.
+      - Der Hauptfaden unter Linux ist kein gestarteter Faden. Eine Panik dort, etwa in `start::starten`, endet nach den Regeln von
+        Rust mit 101; systemd startet neu (`Restart=on-failure`). Liegt der Socket da schon, bleibt er liegen; das ist nicht Teil
+        des Entscheids vom 03.12.2026.
     alt: „Jeder Faden von `pipe::annehmen_pipe` fängt eine Panik in `Dienst::pipe_verbindung` […] Messung in der Windows-VM
     ausstehend (Test `prozessende_endet_mit_70` in `rust/crates/halter/tests/panik.rs`: Exit 70, die Zeile und das Ereignis ID 2).
     Der Faden der eigenen Abfrage bleibt wie in Punkt 7 beschrieben.“ alt: „Die 64 Fäden von `pipe::annehmen_pipe` sind nicht

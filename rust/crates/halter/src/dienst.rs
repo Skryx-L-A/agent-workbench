@@ -1384,27 +1384,62 @@ pub fn pause_nach(art: io::ErrorKind) -> Pause {
     }
 }
 
+/// One open connection of [`annehmen`]: it counts from before its thread starts until it is dropped, also when a panic
+/// unwinds through the thread or the thread does not start (the closure that owns it is then dropped).
+#[cfg(target_os = "linux")]
+struct Offen(Arc<AtomicUsize>);
+
+#[cfg(target_os = "linux")]
+impl Offen {
+    fn neu(n: &Arc<AtomicUsize>) -> Self {
+        n.fetch_add(1, Ordering::SeqCst);
+        Offen(Arc::clone(n))
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Drop for Offen {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// The accept loop of the holder on the non-blocking `hoerer`: one thread per connection, at most `max` at once (a
 /// connection above that is closed unanswered), until `halt` is set.
+///
+/// A panic in a thread of a connection ([`Dienst::verbindung`]) is caught there (Entscheid des Orchestrators, 03.12.2026): the
+/// connection no longer counts as open (also while the panic unwinds), the line [`crate::ereignis::PANIK_ZEILE`] goes to
+/// stderr, and `ende` is called once with its event. In the program `ende` is the same [`crate::pipe::Haltende`] as the one of
+/// the thread of the own query ([`crate::start::dienen`]): it sets `halt`, so this loop returns, the socket is removed and
+/// the run ends with 70.
 #[cfg(target_os = "linux")]
-pub fn annehmen(d: &Arc<Dienst>, hoerer: &UnixListener, halt: &AtomicBool, max: usize) {
+pub fn annehmen(
+    d: &Arc<Dienst>,
+    hoerer: &UnixListener,
+    halt: &AtomicBool,
+    max: usize,
+    ende: &Arc<dyn crate::pipe::Panikende>,
+) {
     let offen = Arc::new(AtomicUsize::new(0));
     while !halt.load(Ordering::Relaxed) {
         match hoerer.accept() {
             Ok((strom, _)) => {
-                if strom.set_nonblocking(false).is_err() || offen.load(Ordering::Relaxed) >= max {
+                if strom.set_nonblocking(false).is_err() || offen.load(Ordering::SeqCst) >= max {
                     continue; // closed unanswered
                 }
-                offen.fetch_add(1, Ordering::Relaxed);
-                let d = Arc::clone(d);
-                let offen2 = Arc::clone(&offen);
-                let gestartet = std::thread::Builder::new().spawn(move || {
-                    d.verbindung(strom);
-                    offen2.fetch_sub(1, Ordering::Relaxed);
+                let platz = Offen::neu(&offen);
+                let (d, ende) = (Arc::clone(d), Arc::clone(ende));
+                // a thread that does not start drops the closure and with it `platz`
+                let _ = std::thread::Builder::new().spawn(move || {
+                    let gelaufen =
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+                            let _platz = platz;
+                            d.verbindung(strom);
+                        }));
+                    if gelaufen.is_err() {
+                        crate::pipe::nach_panik(crate::ereignis::PANIK_ZEILE, &*ende);
+                    }
                 });
-                if gestartet.is_err() {
-                    offen.fetch_sub(1, Ordering::Relaxed);
-                }
             }
             Err(e) => match pause_nach(e.kind()) {
                 Pause::Bereitschaft => {

@@ -3135,8 +3135,10 @@ fn annahme_bedient_haelt_die_grenze_und_endet_mit_halt() {
     let halt = Arc::new(AtomicBool::new(false));
     let (fertig_tx, fertig_rx) = std::sync::mpsc::channel();
     let halt2 = Arc::clone(&halt);
+    let ende: Arc<dyn halter::pipe::Panikende> =
+        Arc::new(halter::pipe::Haltende::neu(Arc::clone(&halt)));
     let schleife = std::thread::spawn(move || {
-        halter::dienst::annehmen(&d, &hoerer, &halt2, 1);
+        halter::dienst::annehmen(&d, &hoerer, &halt2, 1, &ende);
         let _ = fertig_tx.send(());
     });
     // the first connection is served and stays open

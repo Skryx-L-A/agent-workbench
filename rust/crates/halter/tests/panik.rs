@@ -108,12 +108,17 @@ impl Annehmer for Liste {
     }
 }
 
-/// A disk without secrets; it counts the reads of all secrets (each look of the own query reads them first).
-struct Nichts(Arc<AtomicUsize>);
+/// A disk without secrets; it counts the reads of all secrets (each look of the own query and each request read them first)
+/// and panics at a read while its switch is on (a panic inside `Dienst::verbindung`, without a switch in the delivered build).
+struct Nichts(Arc<AtomicUsize>, Arc<AtomicBool>);
 
 impl Speicher for Nichts {
     fn alle(&self) -> Vec<Gehalten> {
         self.0.fetch_add(1, Ordering::SeqCst);
+        assert!(
+            !self.1.load(Ordering::SeqCst),
+            "panic of the stand-in in the disk"
+        );
         Vec::new()
     }
     fn je_konto(&self) -> bool {
@@ -168,8 +173,22 @@ fn dienst() -> (Arc<Dienst>, Arc<SidRollen>) {
     dienst_mit(Arc::default())
 }
 
+/// As [`dienst`], with a disk that panics while `panisch` is on.
+#[cfg(target_os = "linux")]
+fn dienst_panisch(panisch: Arc<AtomicBool>) -> Arc<Dienst> {
+    dienst_aus(Arc::default(), panisch).0
+}
+
 /// As [`dienst`], with the counter of the reads of its disk.
 fn dienst_mit(gelesen: Arc<AtomicUsize>) -> (Arc<Dienst>, Arc<SidRollen>) {
+    dienst_aus(gelesen, Arc::default())
+}
+
+/// The service over the disk [`Nichts`] with the counter `gelesen` and the switch `panisch`.
+fn dienst_aus(
+    gelesen: Arc<AtomicUsize>,
+    panisch: Arc<AtomicBool>,
+) -> (Arc<Dienst>, Arc<SidRollen>) {
     let k = format!(
         r#"{{"fassung": 1, "konten": {{"{SID_A}": {{"person": null}}}}, "rollen": {{}}, "ziele": {{}}, "server": {{}}, "kids": {{}}}}"#
     );
@@ -178,7 +197,7 @@ fn dienst_mit(gelesen: Arc<AtomicUsize>) -> (Arc<Dienst>, Arc<SidRollen>) {
     let kette = std::env::temp_dir().join(format!("halter-panik-{}", std::process::id()));
     let d = Arc::new(Dienst::mit_speicher(
         konfig,
-        Box::new(Nichts(gelesen)),
+        Box::new(Nichts(gelesen, panisch)),
         uhr(),
         kette,
         uhr,
@@ -443,12 +462,14 @@ fn haltende_ohne_panik_liefert_0() {
 #[cfg(target_os = "linux")]
 const ORT: &str = "HALTER_PANIK_ORT";
 
-/// The child of [`dienen_nach_panik_entfernt_den_socket_und_endet_mit_70`]: the run of the program after the start
-/// (`start::dienen`, the call of `linux::lauf`) on a socket `halter.sock` in the folder [`ORT`], with a query that panics at
-/// its first look, then the exit with the code of the run. Should the run not return, a guard sets the stop after [`WARTE`],
-/// and the code is 0, which the parent reports as red.
+/// The child of [`dienen_nach_panik_entfernt_den_socket_und_endet_mit_70`] and
+/// [`dienen_nach_panik_einer_verbindung_entfernt_den_socket_und_endet_mit_70`]: the run of the program after the start
+/// (`start::dienen`, the call of `linux::lauf`) on a socket `halter.sock` in the folder [`ORT`], then the exit with the code of
+/// the run. Without `verbindung` the query panics at its first look; with it the query never panics, and one connection of
+/// the child panics in `Dienst::verbindung` (the disk panics at its read). Should the run not return, a guard sets the stop
+/// after [`WARTE`], and the code is 0, which the parent reports as red.
 #[cfg(target_os = "linux")]
-fn kind_dienen() -> ! {
+fn kind_dienen(verbindung: bool) -> ! {
     use std::os::unix::fs::MetadataExt;
 
     let ort = PathBuf::from(std::env::var_os(ORT).expect("folder of the socket"));
@@ -457,16 +478,20 @@ fn kind_dienen() -> ! {
     hoerer.set_nonblocking(true).expect("non-blocking");
     let ordner: std::os::fd::OwnedFd = std::fs::File::open(&ort).expect("folder").into();
     let m = std::fs::symlink_metadata(&pfad).expect("stat of the socket");
-    let (d, _) = dienst();
+    let d = dienst_panisch(Arc::new(AtomicBool::new(verbindung)));
     let halt = Arc::new(AtomicBool::new(false));
     let h2 = Arc::clone(&halt);
     std::thread::spawn(move || {
         std::thread::sleep(WARTE);
         h2.store(true, Ordering::SeqCst);
     });
+    if verbindung {
+        let p2 = pfad.clone();
+        std::thread::spawn(move || antwort(&p2));
+    }
     let code = halter::start::dienen(
         &d,
-        Arc::new(Abfragen::neu(1)),
+        Arc::new(Abfragen::neu(usize::from(!verbindung))),
         &hoerer,
         &ordner,
         (m.dev(), m.ino()),
@@ -481,30 +506,136 @@ fn kind_dienen() -> ! {
 #[cfg(target_os = "linux")]
 #[test]
 fn dienen_nach_panik_entfernt_den_socket_und_endet_mit_70() {
-    let ort = std::env::temp_dir().join(format!("halter-panik-dienen-{}", std::process::id()));
+    dienen_im_kind("dienen", ereignis::PANIK_ZEILE_ABFRAGE);
+}
+
+/// Linux: a panic in a thread of a connection of the accept loop (`dienst::annehmen`) during the run of the program
+/// (`start::dienen`, child process): the line of the accept loop exactly once on stderr (one call of the same end as the one of
+/// the own query), the accept loop returns, the socket is gone, the exit code is 70.
+#[cfg(target_os = "linux")]
+#[test]
+fn dienen_nach_panik_einer_verbindung_entfernt_den_socket_und_endet_mit_70() {
+    dienen_im_kind("verbindung", ereignis::PANIK_ZEILE);
+}
+
+/// Runs [`kind_dienen`] on the way `weg` in a child process of this program, prints the line `GEMESSEN` and checks exit code
+/// 70, the line `zeile` exactly once on stderr and that the socket is gone.
+#[cfg(target_os = "linux")]
+fn dienen_im_kind(weg: &str, zeile: &[u8]) {
+    let ort = std::env::temp_dir().join(format!("halter-panik-{weg}-{}", std::process::id()));
     std::fs::create_dir_all(&ort).expect("folder");
     let sock = ort.join("halter.sock");
     let _ = std::fs::remove_file(&sock);
     let t0 = Instant::now();
     let aus = std::process::Command::new(std::env::current_exe().expect("own program"))
         .args(["--exact", "kind_panik", "--ignored", "--nocapture"])
-        .env(KIND, "dienen")
+        .env(KIND, weg)
         .env(ORT, &ort)
         .output()
         .expect("child");
     let fehler = String::from_utf8_lossy(&aus.stderr);
-    let zeile = String::from_utf8_lossy(ereignis::PANIK_ZEILE_ABFRAGE);
+    let zeile = String::from_utf8_lossy(zeile);
     let zeilen = fehler.matches(zeile.trim_end()).count();
-    let weg = std::fs::symlink_metadata(&sock).is_err();
+    let entfernt = std::fs::symlink_metadata(&sock).is_err();
     eprintln!(
-        "GEMESSEN dienen: code={:?} ms={} zeilen={zeilen} socket_weg={weg}",
+        "GEMESSEN {weg}: code={:?} ms={} zeilen={zeilen} socket_weg={entfernt}",
         aus.status.code(),
         t0.elapsed().as_millis()
     );
     let _ = std::fs::remove_dir(&ort);
     assert_eq!(aus.status.code(), Some(70), "stderr: {fehler}");
     assert_eq!(zeilen, 1, "stderr: {fehler}");
-    assert!(weg, "the socket is left");
+    assert!(entfernt, "the socket is left");
+}
+
+/// Linux: one request on the socket `pfad`; the answer up to its LF, empty when the connection ends first (closed unanswered, or
+/// its thread panicked).
+#[cfg(target_os = "linux")]
+fn antwort(pfad: &Path) -> Vec<u8> {
+    let mut s = std::os::unix::net::UnixStream::connect(pfad).expect("connect");
+    s.set_read_timeout(Some(WARTE)).expect("read timeout");
+    let _ = s.write_all(
+        b"{\"fassung\": 1, \"id\": \"a-1\", \"name\": \"anmeldung.copilot\", \"op\": \"schluessel.vorhanden\"}\n",
+    );
+    let mut aus = Vec::new();
+    let mut b = [0u8; 256];
+    while !aus.contains(&b'\n') {
+        match s.read(&mut b) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => aus.extend_from_slice(&b[..n]),
+        }
+    }
+    aus
+}
+
+/// Linux: the accept loop of the program (`dienst::annehmen`) on a socket in a folder of its own with `max` places, over a
+/// disk that panics while `panisch` is on, and the end `ende`: the socket, its stop flag and the thread of the loop.
+#[cfg(target_os = "linux")]
+fn annahme(
+    name: &str,
+    panisch: &Arc<AtomicBool>,
+    ende: Arc<dyn Panikende>,
+    max: usize,
+) -> (PathBuf, Arc<AtomicBool>, std::thread::JoinHandle<()>) {
+    let ort = std::env::temp_dir().join(format!("halter-panik-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&ort).expect("folder");
+    let pfad = ort.join("h.sock");
+    let _ = std::fs::remove_file(&pfad);
+    let hoerer = std::os::unix::net::UnixListener::bind(&pfad).expect("bind");
+    hoerer.set_nonblocking(true).expect("non-blocking");
+    let d = dienst_panisch(Arc::clone(panisch));
+    let halt = Arc::new(AtomicBool::new(false));
+    let h2 = Arc::clone(&halt);
+    let lauf = std::thread::spawn(move || {
+        halter::dienst::annehmen(&d, &hoerer, &h2, max, &ende);
+    });
+    (pfad, halt, lauf)
+}
+
+/// Linux: one panic in a thread of a connection of `dienst::annehmen`: exactly one call of the end with the event of the accept
+/// loop; the place of the connection is free again (with one place a later connection is served), and the loop goes on with an
+/// end that returns.
+#[cfg(target_os = "linux")]
+#[test]
+fn annahme_panik_ruft_das_ende_genau_einmal_und_gibt_den_platz_frei() {
+    let panisch = Arc::new(AtomicBool::new(true));
+    let zaehler = Arc::new(Zaehler::default());
+    let (pfad, halt, lauf) = annahme("annahme", &panisch, zaehler.clone(), 1);
+    assert!(antwort(&pfad).is_empty(), "the connection was answered");
+    assert!(warten(|| zaehler.beendet.load(Ordering::SeqCst) > 0));
+    panisch.store(false, Ordering::SeqCst);
+    // the place is given back before the end is called, so the next connection is served at once
+    assert!(
+        !antwort(&pfad).is_empty(),
+        "the place of the panicked connection still counts as open"
+    );
+    halt.store(true, Ordering::SeqCst);
+    lauf.join().expect("accept loop");
+    assert_eq!(zaehler.beendet.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        *zaehler.gemeldet.lock().expect("lock"),
+        vec![ereignis::panik()]
+    );
+    let _ = std::fs::remove_dir_all(pfad.parent().expect("folder"));
+}
+
+/// Linux: connections of `dienst::annehmen` without a panic: each is served, one after the other on one place, and the end is
+/// never called.
+#[cfg(target_os = "linux")]
+#[test]
+fn annahme_ohne_panik_ruft_kein_ende() {
+    let panisch = Arc::new(AtomicBool::new(false));
+    let zaehler = Arc::new(Zaehler::default());
+    let (pfad, halt, lauf) = annahme("annahme-ruhig", &panisch, zaehler.clone(), 1);
+    for _ in 0..3 {
+        // the place of the connection before is free once its thread has ended
+        assert!(warten(|| !antwort(&pfad).is_empty()), "not served");
+    }
+    halt.store(true, Ordering::SeqCst);
+    lauf.join().expect("accept loop");
+    assert_eq!(zaehler.beendet.load(Ordering::SeqCst), 0);
+    assert!(zaehler.gemeldet.lock().expect("lock").is_empty());
+    let _ = std::fs::remove_dir_all(pfad.parent().expect("folder"));
 }
 
 /// Ordinary connections: no event and no call of the end; the threads keep taking connections; the stop returns at once.
@@ -537,8 +668,8 @@ fn kind_panik() {
         return;
     };
     #[cfg(target_os = "linux")]
-    if weg == "dienen" {
-        kind_dienen();
+    if weg == "dienen" || weg == "verbindung" {
+        kind_dienen(weg == "verbindung");
     }
     if weg == "abfrage" {
         let (halt, lauf) = abfrage_faden(Arc::new(Abfragen::neu(1)), Arc::new(Prozessende));

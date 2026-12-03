@@ -275,7 +275,7 @@ impl Panikende for Haltende {
 }
 
 /// After a caught panic: the line `z` on stderr, then the end with its event ([`ereignis::panik_von`]).
-fn nach_panik(z: &[u8], ende: &dyn Panikende) {
+pub(crate) fn nach_panik(z: &[u8], ende: &dyn Panikende) {
     crate::dienst::journal_stderr(z);
     ende.enden(&ereignis::panik_von(z));
 }

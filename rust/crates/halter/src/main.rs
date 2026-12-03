@@ -122,8 +122,8 @@ mod linux {
             dienst::jetzt_ms,
         ));
         // the own query of `GET /models` in a thread of its own (section 4, "Eigene Abfrage"), the accept loop, the removal
-        // of the socket; a panic in the query sets the stop, and the code is then 70 (Entscheid des Orchestrators,
-        // 03.12.2026)
+        // of the socket; a panic in the query or in a thread of a connection sets the stop, and the code is then 70
+        // (Entscheid des Orchestrators, 03.12.2026)
         let code = start::dienen(
             &d,
             Arc::clone(&d) as Arc<dyn dienst::Abfrage + Send>,
