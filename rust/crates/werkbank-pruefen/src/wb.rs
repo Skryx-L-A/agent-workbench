@@ -2,7 +2,7 @@
 //! fixed codes and its subcommands.
 //!
 //! - `wb --version`: the version of the program.
-//! - `wb pruefen`: the check command of Windows with its five checks ([`pruefen`]).
+//! - `wb pruefen`: the check command of Windows with its six checks ([`pruefen`]).
 //! - `wb lizenzen`: the bill of materials from `lizenzen\sbom.cdx.json` of the product folder ([`lizenzen`]).
 //! - `wb stelle einrichten`: hands over to the program of the decision point; that program is not built for Windows yet.
 //! - `wb laufordner anlegen <konto>`: the folder `%ProgramData%\agent-workbench\lauf\<SID>\` of one person, for the
@@ -381,11 +381,13 @@ impl System for Echt {
     }
 
     fn pruef_lage(&self) -> pruefen::WinLage {
-        // No collection exists yet for Windows: the services need the frame of the service (H-W2), the filters, the settings,
-        // the vault and the package state their own readers. Every check is therefore `nicht_pruefbar` (red, never quietly
-        // green). The state `unkonfiguriert` of the holder has no reader either: `halter.json` is not readable for a person
-        // (holder contract 2.2a), and a running service without its pipe needs the frame of the service.
-        pruefen::WinLage::nicht_pruefbar()
+        // Only the check `laufzeit` is collected: the load check of the C runtime of this process, the function of the platform
+        // service (decision of the orchestrator, 03.12.2026). No collection exists yet for the other five: the services need the
+        // frame of the service (H-W2), the filters, the settings, the vault and the package state their own readers. They are
+        // therefore `nicht_pruefbar` (red, never quietly green). The state `unkonfiguriert` of the holder has no reader either:
+        // `halter.json` is not readable for a person (holder contract 2.2a), and a running service without its pipe needs the
+        // frame of the service.
+        pruefen::gesammelt(&plattform::sys::laufzeit_pruefen())
     }
 }
 
@@ -515,12 +517,12 @@ mod tests {
     }
 
     #[test]
-    fn pruefen_without_collection_is_red_in_all_five_checks() {
+    fn pruefen_without_collection_is_red_in_all_six_checks() {
         let e = rufe(&["pruefen"], &Probe::gut());
         assert_eq!(e.rc, 1);
         assert_eq!(e.strom, Strom::Stdout);
-        assert_eq!(e.zeilen.len(), 6);
-        assert_eq!(e.zeilen[5], "pruef.rot: 5 Befunde.");
+        assert_eq!(e.zeilen.len(), 7);
+        assert_eq!(e.zeilen[6], "pruef.rot: 6 Befunde.");
     }
 
     #[test]
@@ -718,8 +720,15 @@ mod tests {
     }
 
     #[test]
-    fn the_real_machine_collects_nothing_for_pruefen() {
-        assert_eq!(Echt.pruef_lage(), pruefen::WinLage::nicht_pruefbar());
+    fn the_real_machine_collects_only_the_runtime_for_pruefen() {
+        let lage = Echt.pruef_lage();
+        assert_eq!(
+            lage,
+            pruefen::gesammelt(&plattform::sys::laufzeit_pruefen())
+        );
+        // Outside Windows the load check is not possible: every check is red.
+        #[cfg(not(windows))]
+        assert_eq!(lage, pruefen::WinLage::nicht_pruefbar());
     }
 
     #[cfg(not(windows))]

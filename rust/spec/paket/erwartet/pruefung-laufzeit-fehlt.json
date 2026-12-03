@@ -1,0 +1,8 @@
+{
+ "rc": 1,
+ "strom": "stdout",
+ "zeilen": [
+  "pruef.laufzeit_fehlt: Die C-Laufzeit ist nicht geladen.",
+  "pruef.rot: 1 Befunde."
+ ]
+}

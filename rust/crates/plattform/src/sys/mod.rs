@@ -37,3 +37,21 @@ pub fn starten() -> ExitCode {
     );
     ExitCode::from(NICHT_WINDOWS)
 }
+
+/// The load check of the C runtime for the calling process (contract `windows-einschluss`, section "Ladeprüfung der C-Laufzeit",
+/// point 8): under Windows the function of the service, also used by `wb pruefen` (decision of the orchestrator, 03.12.2026).
+#[cfg(windows)]
+pub use windows::laufzeit_pruefen;
+
+/// Outside Windows there is no C runtime of the package to check: the check is not possible (fail closed, never green).
+///
+/// # Errors
+///
+/// Always [`crate::ladepfad::Befund::Abfrage`] with the step `windows` and the code 0.
+#[cfg(not(windows))]
+pub fn laufzeit_pruefen() -> Result<(), crate::ladepfad::Befund> {
+    Err(crate::ladepfad::Befund::Abfrage {
+        schritt: "windows",
+        code: 0,
+    })
+}

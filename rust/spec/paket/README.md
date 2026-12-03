@@ -1890,7 +1890,8 @@ Windows` auf stderr.
 
 Der erste Schritt der `main` unter Windows ist `dllsuche::haerten("wb")` (Exit 5, wenn das scheitert), wie bei den anderen Programmen.
 `wb` hält kein Geheimnis und hat deshalb keine Startprüfung und keine Zeile in `localdumps.txt`. Alles, was den Rechner liest, läuft über
-`winsys`; `wb` hat kein eigenes `unsafe`.
+`winsys`, die Ladeprüfung der C-Laufzeit über `plattform::sys::laufzeit_pruefen` (Prüfung `laufzeit`); `wb` hat kein eigenes `unsafe`
+(Entscheid des Orchestrators, 03.12.2026; alt: „Alles, was den Rechner liest, läuft über `winsys`“).
 
 **Unterbefehle und Codes.** Jede Zeile ist ASCII, höchstens 200 Byte, LF. Eine Zeile `wb.*` nennt nie einen Pfad, eine SID oder einen
 Namen. Ein Argument, das kein Unicode ist, gilt als falscher Aufruf.
@@ -1898,7 +1899,7 @@ Namen. Ein Argument, das kein Unicode ist, gilt als falscher Aufruf.
 | Aufruf | Ergebnis |
 |---|---|
 | `wb --version` | rc 0, stdout `wb <fassung>` (heute die Fassung des Crates) |
-| `wb pruefen` | der Prüfbefehl (Abschnitt „Gemeinsam: Prüfbefehl“), fünf Prüfungen, rc 0, 1 oder 20 |
+| `wb pruefen` | der Prüfbefehl (Abschnitt „Gemeinsam: Prüfbefehl“), sechs Prüfungen, rc 0, 1 oder 20 (Entscheid des Orchestrators, 03.12.2026; alt: fünf) |
 | `wb pruefen <argument>` | rc 64, stderr `pruef.aufruf` |
 | `wb lizenzen` | rc 0, die Stückliste nach Abschnitt „Stückliste (A75)“ auf stdout, gelesen aus `lizenzen\sbom.cdx.json` des Produktordners (der Ordner über `bin\`) |
 | `wb stelle einrichten` | rc 69, `wb.baustein_fehlt` mit `(stelle)`: das Programm der Stelle wird für Windows nicht gebaut |
@@ -1927,10 +1928,13 @@ genau einer Lizenz mit `expression` und `purl` gleich `pkg:cargo/<name>@<version
 Schlüssel, ein leeres oder fehlendes `components`, eine Komponente mit verletzter Form (Zeichenvorrat und Längen des Abschnitts
 „Stückliste“) oder derselbe Name in derselben Fassung zweimal ergeben `wb.stueckliste_form`, und es erscheint keine Zeile der Liste.
 
-**`wb pruefen` heute.** Die Bewertung der fünf Prüfungen ist umgesetzt (Reihenfolge, Sätze, rc 0, 1 und 20 mit beiden Gegenproben;
-ein `einst.*`-Code ohne die Form `einst.` und 1 bis 48 Zeichen aus `[a-z0-9_]` gilt als `nicht_pruefbar`). Das Sammeln unter Windows fehlt
-noch: `halter` und `wfp` brauchen den Dienstrahmen (H-W2), `einstellungen`, `vault` und `paketstand` eigene Leser. Bis dahin meldet jede
-der fünf Prüfungen `nicht_pruefbar`, und `wb pruefen` endet mit rc 1 und `pruef.rot: 5 Befunde.` (rot, nie still grün). Der
+**`wb pruefen` heute.** Die Bewertung der sechs Prüfungen ist umgesetzt (Reihenfolge, Sätze, rc 0, 1 und 20 mit beiden Gegenproben;
+ein `einst.*`-Code ohne die Form `einst.` und 1 bis 48 Zeichen aus `[a-z0-9_]` gilt als `nicht_pruefbar`). Gesammelt wird unter Windows nur
+`laufzeit` (Entscheid des Orchestrators, 03.12.2026). Das Sammeln der anderen fehlt noch: `halter` und `wfp` brauchen den Dienstrahmen (H-W2), `einstellungen`,
+`vault` und `paketstand` eigene Leser. Bis dahin meldet jede dieser fünf Prüfungen `nicht_pruefbar`, und `wb pruefen` endet mit rc 1 und
+`pruef.rot: 5 Befunde.`, mit einem Befund der Laufzeit `pruef.rot: 6 Befunde.` (rot, nie still grün). alt: „Die Bewertung der fünf
+Prüfungen ist umgesetzt […] Bis dahin meldet jede der fünf Prüfungen `nicht_pruefbar`, und `wb pruefen` endet mit rc 1 und
+`pruef.rot: 5 Befunde.`“. Der
 `paketstand` wird heute nur auf der Ebene des Manifests bewertet; die Zeilen `testbau`, `version` und je Datei folgen mit dem Leser.
 
 **Laufordner einer Person** (Entscheid des Orchestrators, 01.12.2026, Punkt 4; Halter-Vertrag, OPEN 40). Die MSI legt nur
@@ -2989,9 +2993,9 @@ wb pruefen                 (Windows)
 werkbank-pruefen           (Ubuntu und macOS, Arbeitsname)
 ```
 
-Der Befehl nimmt kein Argument. **Eine einzige Ausnahme gibt es unter Ubuntu:** `werkbank-pruefen --vor-entfernen`, aufgerufen nur von `prerm` bei `apt remove`. Dieser Aufruf prüft nur, ob eine Schlüsseldatei da ist: Ist sie da (gleich in welchem Zustand), schreibt er `pruef.schluessel_rest`; fehlt sie, schreibt er nichts; ist die Prüfung nicht möglich, schreibt er den Satz von `pruef.schluessel_nicht_pruefbar`. Der Rückgabewert ist immer 0, damit das Entfernen nie daran scheitert. Jedes andere Argument, auch dieses unter Windows und macOS, ergibt rc 64. Ein Lauf sagt der IT, was fehlt. Er läuft alle Einzelprüfungen seiner Plattform (Windows 5, Ubuntu 7, macOS 6), auch wenn eine rot ist, und ändert nichts am Rechner. Er schreibt weder Geheimnisse noch Dateiinhalte noch Pfade außerhalb des Manifests: nur feste Texte und die Pfade aus dem Manifest. Die Tabelle unten gilt für Windows; die Prüfungen unter Ubuntu und macOS stehen im nächsten Absatz und in Teil C.
+Der Befehl nimmt kein Argument. **Eine einzige Ausnahme gibt es unter Ubuntu:** `werkbank-pruefen --vor-entfernen`, aufgerufen nur von `prerm` bei `apt remove`. Dieser Aufruf prüft nur, ob eine Schlüsseldatei da ist: Ist sie da (gleich in welchem Zustand), schreibt er `pruef.schluessel_rest`; fehlt sie, schreibt er nichts; ist die Prüfung nicht möglich, schreibt er den Satz von `pruef.schluessel_nicht_pruefbar`. Der Rückgabewert ist immer 0, damit das Entfernen nie daran scheitert. Jedes andere Argument, auch dieses unter Windows und macOS, ergibt rc 64. Ein Lauf sagt der IT, was fehlt. Er läuft alle Einzelprüfungen seiner Plattform (Windows 6, Ubuntu 8, macOS 6), auch wenn eine rot ist, und ändert nichts am Rechner. Er schreibt weder Geheimnisse noch Dateiinhalte noch Pfade außerhalb des Manifests: nur feste Texte und die Pfade aus dem Manifest. Die Tabelle unten gilt für Windows; die Prüfungen unter Ubuntu und macOS stehen im nächsten Absatz und in Teil C.
 
-### Die fünf Prüfungen und ihre Zustände
+### Die sechs Prüfungen und ihre Zustände
 
 Jede Einzelprüfung meldet einen Zustand. Jeder Zustand außer `ok` ergibt genau eine Zeile (bei `paketstand` je Datei eine). Der Zustand `nicht_pruefbar` gilt, wenn die Prüfung nicht möglich war (Recht fehlt, Frist von 10 s verstrichen): Er ist rot, nie still grün (fail closed).
 
@@ -3002,6 +3006,7 @@ Jede Einzelprüfung meldet einen Zustand. Jeder Zustand außer `ok` ergibt genau
 | `einstellungen` | `ok`, `fehlt`, `ungueltig`, `nicht_pruefbar` | Die Einstellungsdatei ist lesbar und gültig nach Vertrag 2 (`einstellungen::lesen`); bei `ungueltig` gehört der `einst.*`-Code dazu |
 | `vault` | `ok`, `fehlt`, `kein_ordner`, `rechte`, `nicht_pruefbar` | Der Vault-Ordner besteht, ist ein Ordner und hat die Sollrechte (Annahme 4) |
 | `paketstand` | Manifest `ok`, `fehlt`, `ungueltig`, `nicht_pruefbar`; dazu Bauart, Version und Dateien | `manifest.json` ist gültig nach diesem Vertrag; die installierte Version (`ProductVersion`) gleicht der des Manifests; jede Datei hat Größe und `sha256` des Manifests; im Produktordner liegt keine Datei außer `manifest.json`, die nicht im Manifest steht; `bau` ist `auslieferung` |
+| `laufzeit` | `ok`, `fremd`, `fehlt`, `nicht_pruefbar` | Die Ladeprüfung der C-Laufzeit (Vertrag `windows-einschluss`, Nachtrag „Ladeprüfung der C-Laufzeit beim Start des Plattformdienstes“) am Prozess von `wb.exe`: `vcruntime140.dll` und `ucrtbase.dll` kommen nur aus dem Systemverzeichnis (`fremd` sonst), sind unter msvc geladen (`fehlt` sonst), und jede Abfrage gelingt (`nicht_pruefbar` sonst). Dieselbe Funktion wie im Dienst (`plattform::sys::laufzeit_pruefen`, Entscheidung `plattform::ladepfad::entscheiden`). Jeder Zustand außer `ok` ist rot, nie grün. Alle Programme des Pakets haben denselben Bau; ein roter Befund heißt, dass der Dienst `wb-plattform` mit 78 endet. Fehlt die Laufzeit in System32 bei gesetztem Schalter `/DEPENDENTLOADFLAG:0x800`, startet `wb.exe` nicht (0xC0000135), und es gibt keine Zeile (Entscheid des Orchestrators, 03.12.2026; neu, alt: ohne diese Prüfung) |
 
 **Ubuntu (acht Prüfungen, Reihenfolge der Ausgabe):** `dienste` (`werkbank-kern.service`, `werkbank-bruecke.service` und `wb-halter.service` (Nachtrag Halter) je `ok`, `fehlt`, `inaktiv`, `fehlgeschlagen`, `nicht_pruefbar`; der Modellweg ist keine Einheit des Pakets und wird nicht geprüft; **Nachtrag Rolle aus der Gruppe:** dazu, als Teil dieser Prüfung, die Rollengruppe `wb-bruecke` (Lagefeld `rollengruppe`: `ok`, `fehlt`, `mitglied`, `nicht_pruefbar`) und das Rollenprogramm `/usr/lib/werkbank/werkbank-modellweg` (Lagefeld `rollenprogramm`: `ok`, `fehlt`, `modus`, `nicht_pruefbar`), beide Zeilen nach den Zeilen der Einheiten, die Gruppe zuerst; **Entscheid des Orchestrators, 28.11.2026:** danach die Kette des Halters (Lagefeld `halter_kette`: `ok`, `rechte`, `fehler`, `nicht_pruefbar`, Regel unten); danach „Neustart nötig“ (Lagefeld `neustart`: `ok`, `noetig`, `nicht_pruefbar`, Regel unten); fehlt ein Lagefeld, gilt `ok`, damit bleiben alle früheren Fälle und die Zahl acht), `apparmor` (`ok`, `unconfined`, `bwrap_fehlt`, `datei_fehlt`, `nicht_geladen`, `abweichend`, `fremd`, `probelauf`, `system_bwrap_frei`, `kopie_abweichend`, `nicht_pruefbar`), `einstellungen` (wie oben), `nutzerordner` (`/var/lib/werkbank/<nutzer>/`: `ok`, `fehlt`, `rechte` für Modus oder Eigentümer, `nicht_pruefbar`), `schluessel` (`ok`, `fehlt`, `art`, `eigentuemer`, `modus`, `leer`, `nicht_pruefbar`; nur Art, Eigentümer, Modus und Leere, nie der Inhalt), `copilot` (Anmeldung der Route `copilot` in der Ablage des Halters, Zustände `ok`, `ablage`, `fehlt`, `art`, `eigentuemer`, `modus`, `leer`, `form`, `nicht_pruefbar`; dazu der Befund zum alten Ort; siehe Prüfung `copilot` oben), `vault` (der Vorführ-Vault des Nutzers) und `paketstand` (wie oben, Wurzel `/`; fremde Dateien werden nur unter `usr/lib/werkbank/` und `usr/share/werkbank/` gesucht). **Der Nutzer (Nachtrag 20.11.2026, an earlier test run):** Ruft ein Nutzer ohne root auf (die reale Benutzerkennung, `getuid`, ist nicht 0), ist der Nutzer der der echten Kennung; sein Name kommt aus `/etc/passwd`, und `SUDO_USER` gilt dann nicht (eine Umgebungsvariable des Aufrufers legt keinen anderen Nutzer fest). Mit `sudo` (reale Kennung 0) ist der Nutzer der, der `sudo` aufrief (`SUDO_USER`). Ruft root ohne `SUDO_USER` auf, bleibt es wie bisher: ohne Nutzer sind Dienste, Nutzerordner und Schlüssel `nicht_pruefbar`. Ohne root läuft jede Sonde direkt als dieser Nutzer (kein `setpriv`). Eine Prüfung, die dem Nutzer nicht lesbar ist (etwa die Liste der geladenen Profile unter `/sys/kernel/security/apparmor/`), bleibt `nicht_pruefbar` (rot, nie still grün); dazu steht vor `pruef.rot` oder `pruef.ok` die Zeile `pruef.hinweis_sudo` (Lagefeld `ohne_root`, `true` bei einem Aufruf ohne root; ein Hinweis, kein Befund: er zählt nicht in `pruef.rot` und ändert den rc nicht). Er steht nach den anderen Hinweiszeilen. Fälle: `pruefung-linux-ohne-root-*`, `pruefung-linux-mit-root-nicht-pruefbar-ohne-hinweis`. **Ubuntus Profil ohne root (Nachtrag 1, 20.11.):** Die Liste der geladenen Profile ist ohne root nicht lesbar. Bei aktiver Sperre leitet der Befehl den Zustand von `bwrap-userns-restrict` dann aus der Probe des System-`bwrap` ab, die er als Nutzer startet (Kind liest `/proc/self/attr/current`): Enthält das Label des Kindes `bwrap` oder `unpriv_bwrap`, gilt das Profil als geladen (S1); scheitert die Probe mit `setting up uid map: Permission denied`, gilt es als nicht geladen (S0); sonst steht keine Zeile da (Lagefeld `ubuntu_profil` fehlt). Mit root bleibt die Liste der Profile die Quelle. Die Prüfung `apparmor` (unsere Labels) bleibt ohne root `nicht_pruefbar` mit `pruef.hinweis_sudo`. Fälle: `pruefung-linux-ohne-root-ubuntu-profil-*`. Welche Prüfungen ein Nutzer ohne root in der VM vollständig bekommt, steht in der Ergebnisdatei der Messung (Abschnitt „Aufruf ohne root“ der Zusagen). Das AppArmor-Profil gilt als `ok`, wenn die Sperre der Namensräume nicht aktiv ist und der Probelauf des Einschlusses gelingt.
 
@@ -3009,7 +3014,7 @@ Dazu kommen zwei Eingaben, die keine Prüfung sind: `konten` (Zahl der menschlic
 
 ### Ausgabe und Codes
 
-Ausgabe auf stdout, eine Zeile je Befund, ASCII, höchstens 200 Byte, Zeilenende LF: `<code>: <satz>`. Reihenfolge: `halter`, `wfp`, `einstellungen`, `vault`, `paketstand`. Im `paketstand`: zuerst das Manifest; ist es nicht `ok`, folgt sonst nichts. Sonst `testbau`, `version`, dann die Dateien. Die Dateizeilen stehen nach Pfad (bytegenau), bei gleichem Pfad nach Art `fehlt`, `abweichend`, `fremd`. Es erscheinen höchstens 20 Dateizeilen; weitere ersetzt eine Zeile `paketstand_weitere` mit ihrer Zahl.
+Ausgabe auf stdout, eine Zeile je Befund, ASCII, höchstens 200 Byte, Zeilenende LF: `<code>: <satz>`. Reihenfolge: `halter`, `wfp`, `einstellungen`, `vault`, `paketstand`, `laufzeit` (Entscheid des Orchestrators, 03.12.2026; alt: ohne `laufzeit`). Im `paketstand`: zuerst das Manifest; ist es nicht `ok`, folgt sonst nichts. Sonst `testbau`, `version`, dann die Dateien. Die Dateizeilen stehen nach Pfad (bytegenau), bei gleichem Pfad nach Art `fehlt`, `abweichend`, `fremd`. Es erscheinen höchstens 20 Dateizeilen; weitere ersetzt eine Zeile `paketstand_weitere` mit ihrer Zahl.
 
 | Code | Satz (fest, ASCII) |
 |---|---|
@@ -3038,6 +3043,9 @@ Ausgabe auf stdout, eine Zeile je Befund, ASCII, höchstens 200 Byte, Zeilenende
 | `pruef.paketstand_datei_abweichend` | `Die Datei <pfad> weicht vom Manifest ab.` |
 | `pruef.paketstand_datei_fremd` | `Die Datei <pfad> steht nicht im Manifest.` |
 | `pruef.paketstand_weitere` | `<n> weitere Dateien weichen ab.` |
+| `pruef.laufzeit_fremd` | `Die C-Laufzeit wird nicht aus dem Systemverzeichnis geladen.` (Windows; Entscheid des Orchestrators, 03.12.2026) |
+| `pruef.laufzeit_fehlt` | `Die C-Laufzeit ist nicht geladen.` (Windows, nur msvc) |
+| `pruef.laufzeit_nicht_pruefbar` | `Die Ladepruefung der C-Laufzeit war nicht pruefbar.` (Windows) |
 | `pruef.dienst_fehlt` | `Der Dienst <einheit> ist nicht eingetragen.` (Ubuntu; `<einheit>` ist `werkbank-kern.service` oder `werkbank-bruecke.service`) |
 | `pruef.dienst_inaktiv` | `Der Dienst <einheit> ist nicht aktiv.` |
 | `pruef.dienst_fehlgeschlagen` | `Der Dienst <einheit> ist fehlgeschlagen.` |
@@ -3107,7 +3115,7 @@ Ausgabe auf stdout, eine Zeile je Befund, ASCII, höchstens 200 Byte, Zeilenende
 | `pruef.einschluss_probelauf` | `Der Probelauf des Einschlusses scheitert.` |
 | `pruef.einschluss_nicht_pruefbar` | `Der Einschluss war nicht pruefbar.` |
 | `pruef.rot` | `<n> Befunde.` (letzte Zeile, wenn es mindestens einen Befund gibt; `n` zählt die Befundzeilen davor) |
-| `pruef.ok` | `Alle <n> Pruefungen bestanden.` (`n` ist 5 unter Windows, 7 unter Ubuntu, 6 unter macOS) |
+| `pruef.ok` | `Alle <n> Pruefungen bestanden.` (`n` ist 6 unter Windows, 8 unter Ubuntu, 6 unter macOS; Windows: Entscheid des Orchestrators, 03.12.2026, alt: 5; Ubuntu: mit der achten Prüfung `copilot`, alt: 7) |
 | `pruef.stelle_einrichten` | `Installation fertig, Stelle einrichten. Befehl: wb stelle einrichten` |
 | `pruef.aufruf` | `Der Pruefbefehl kennt dieses Argument nicht.` (stderr) |
 | `pruef.intern` | `Interner Fehler.` (stderr; entsteht nur durch einen Fehler im Programm, kein sichtbarer Fall) |

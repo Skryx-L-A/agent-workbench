@@ -1,0 +1,23 @@
+{
+ "beschreibung": "Gegenprobe der Laufzeit: Module aus dem Systemverzeichnis, grün mit sechs Prüfungen",
+ "form": "pruefung",
+ "aufruf": [],
+ "lage": {
+  "plattform": "windows",
+  "konten": 1,
+  "halter": "ok",
+  "wfp": "ok",
+  "einstellungen": {
+   "zustand": "ok"
+  },
+  "vault": "ok",
+  "paketstand": {
+   "manifest": "ok",
+   "bau": "auslieferung",
+   "version": "gleich",
+   "dateien": []
+  },
+  "laufzeit": "ok",
+  "stelle": "ok"
+ }
+}

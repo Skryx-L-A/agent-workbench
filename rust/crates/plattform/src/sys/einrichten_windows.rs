@@ -41,15 +41,6 @@ unsafe extern "system" {
         info: *const c_void,
         laenge: u32,
     ) -> i32;
-    fn GetSystemDirectoryW(puffer: *mut u16, laenge: u32) -> u32;
-    fn K32EnumProcessModules(
-        prozess: Handle,
-        module: *mut Handle,
-        groesse: u32,
-        noetig: *mut u32,
-    ) -> i32;
-    fn GetModuleFileNameW(modul: Handle, puffer: *mut u16, laenge: u32) -> u32;
-    fn GetCurrentProcess() -> Handle;
     fn LocalFree(speicher: *mut c_void) -> *mut c_void;
 }
 
@@ -278,8 +269,6 @@ const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
 const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
 /// `FILE_SHARE_READ | FILE_SHARE_WRITE`: never `FILE_SHARE_DELETE`, so a held folder is not renamed or deleted.
 const TEILEN_OHNE_LOESCHEN: u32 = 0x3;
-/// `FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE`.
-const TEILEN_ALLE: u32 = 0x7;
 /// `DELETE`.
 const LOESCHEN: u32 = 0x0001_0000;
 /// `READ_CONTROL`.
@@ -302,8 +291,6 @@ const ERROR_DIR_NOT_EMPTY: u32 = 145;
 const EREIGNIS_FEHLER: u16 = 0x1;
 /// `EVENTLOG_INFORMATION_TYPE`.
 const EREIGNIS_INFO: u16 = 0x4;
-/// The longest path in UTF-16 units (`\\?\` paths up to 32767).
-const PFAD_MAX: usize = 32_768;
 
 fn letzter() -> u32 {
     io::Error::last_os_error()
@@ -618,105 +605,15 @@ impl WinEinrichtung {
     }
 }
 
-fn abfrage(schritt: &'static str) -> ladepfad::Befund {
-    ladepfad::Befund::Abfrage {
-        schritt,
-        code: letzter(),
-    }
-}
-
-fn text(puffer: &[u16], n: u32, schritt: &'static str) -> Result<String, ladepfad::Befund> {
-    let n = usize::try_from(n).unwrap_or(usize::MAX);
-    puffer
-        .get(..n)
-        .and_then(|t| String::from_utf16(t).ok())
-        .ok_or(ladepfad::Befund::Abfrage { schritt, code: 0 })
-}
-
-/// The final path of the file or folder `pfad` (`winsys::kanonisch` of a handle opened without access rights).
-fn endpfad(pfad: &str) -> Result<String, ladepfad::Befund> {
-    let f = OpenOptions::new()
-        .access_mode(0)
-        .share_mode(TEILEN_ALLE)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-        .open(pfad)
-        .map_err(|e| ladepfad::Befund::Abfrage {
-            schritt: "CreateFileW",
-            code: e.raw_os_error().map_or(0, i32::cast_unsigned),
-        })?;
-    winsys::kanonisch(&f).map_err(|e| ladepfad::Befund::Abfrage {
-        schritt: "GetFinalPathNameByHandleW",
-        code: einrichten::endpfad_code(e),
-    })
-}
-
-/// The file names of all modules of this process, as the loader recorded them.
-fn modulpfade() -> Result<Vec<String>, ladepfad::Befund> {
-    let mut module: Vec<Handle> = vec![std::ptr::null_mut(); 256];
-    loop {
-        let groesse = u32::try_from(module.len() * size_of::<Handle>()).unwrap_or(u32::MAX);
-        let mut noetig = 0u32;
-        // SAFETY: the pseudo handle of this process; `module` holds `groesse` bytes and lives for the call.
-        if unsafe {
-            K32EnumProcessModules(
-                GetCurrentProcess(),
-                module.as_mut_ptr(),
-                groesse,
-                &raw mut noetig,
-            )
-        } == 0
-        {
-            return Err(abfrage("EnumProcessModules"));
-        }
-        let anzahl = usize::try_from(noetig).unwrap_or(usize::MAX) / size_of::<Handle>();
-        if anzahl <= module.len() {
-            module.truncate(anzahl);
-            break;
-        }
-        module.resize(anzahl + 16, std::ptr::null_mut());
-    }
-    let mut puffer = vec![0u16; PFAD_MAX];
-    let laenge = u32::try_from(puffer.len()).unwrap_or(u32::MAX);
-    module
-        .into_iter()
-        .map(|m| {
-            // SAFETY: `m` is a module of this process from the list above (no module is unloaded during the setup, and an
-            // unloaded one makes the call fail, which is red); `puffer` holds `laenge` units.
-            let n = unsafe { GetModuleFileNameW(m, puffer.as_mut_ptr(), laenge) };
-            if n == 0 || n >= laenge {
-                return Err(abfrage("GetModuleFileNameW"));
-            }
-            text(&puffer, n, "GetModuleFileNameW")
-        })
-        .collect()
-}
-
 impl System for WinEinrichtung {
     fn nutzer_sid(&mut self) -> Result<String, Fehler> {
         dienstrahmen::sys::eigene_sid().map_err(|e| aus_io(&e))
     }
 
-    /// The load check of the service (contract, addendum "Ladeprüfung der C-Laufzeit"), with the final paths through
-    /// `winsys::kanonisch`.
+    /// The load check of the service (contract, addendum "Ladeprüfung der C-Laufzeit"): the one implementation in `windows.rs`,
+    /// which the service and `wb pruefen` use as well.
     fn laufzeit(&mut self) -> Result<(), ladepfad::Befund> {
-        let mut puffer = vec![0u16; PFAD_MAX];
-        let laenge = u32::try_from(puffer.len()).unwrap_or(u32::MAX);
-        // SAFETY: `puffer` holds `laenge` units and lives for the call.
-        let n = unsafe { GetSystemDirectoryW(puffer.as_mut_ptr(), laenge) };
-        if n == 0 || n >= laenge {
-            return Err(abfrage("GetSystemDirectoryW"));
-        }
-        let system = endpfad(&text(&puffer, n, "GetSystemDirectoryW")?)?;
-        let pfade = modulpfade()?;
-        let mut module = Vec::new();
-        for name in ladepfad::MODULE {
-            let mut gefunden = Vec::new();
-            for p in pfade.iter().filter(|p| ladepfad::ist_modul(p, name)) {
-                gefunden.push(endpfad(p)?);
-            }
-            module.push((name, gefunden));
-        }
-        ladepfad::entscheiden(&system, &module, cfg!(target_env = "msvc"))
+        super::windows::laufzeit_pruefen()
     }
 
     fn programmdaten(&mut self) -> Result<PathBuf, Fehler> {

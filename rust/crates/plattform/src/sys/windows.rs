@@ -237,26 +237,12 @@ unsafe extern "system" {
         noetig: *mut u32,
     ) -> i32;
     fn GetModuleFileNameW(modul: Handle, puffer: *mut u16, laenge: u32) -> u32;
-    fn CreateFileW(
-        name: *const u16,
-        zugriff: u32,
-        teilen: u32,
-        sicherheit: *const c_void,
-        art: u32,
-        merkmale: u32,
-        vorlage: Handle,
-    ) -> Handle;
-    fn GetFinalPathNameByHandleW(datei: Handle, puffer: *mut u16, laenge: u32, art: u32) -> u32;
 }
 
 /// `FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE`.
 const TEILEN_ALLE: u32 = 0x7;
-/// `OPEN_EXISTING`.
-const OPEN_EXISTING: u32 = 3;
 /// `FILE_FLAG_BACKUP_SEMANTICS`: opens a folder as well as a file.
 const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
-/// `FILE_NAME_NORMALIZED | VOLUME_NAME_DOS`.
-const ENDPFAD_DOS: u32 = 0;
 /// The longest path in UTF-16 units (`\\?\` paths up to 32767).
 const PFAD_MAX: usize = 32_768;
 
@@ -277,38 +263,24 @@ fn text(puffer: &[u16], n: u32, schritt: &'static str) -> Result<String, ladepfa
         .ok_or(ladepfad::Befund::Abfrage { schritt, code: 0 })
 }
 
-/// The final path of the file or folder `pfad`: long names, the spelling of the volume, every junction and link resolved.
+/// The final path of the file or folder `pfad`: long names, the spelling of the volume, every junction and link resolved
+/// (`winsys::kanonisch` of a handle opened without access rights). A failed final path carries [`crate::einrichten::endpfad_code`],
+/// never 0.
 fn endpfad(pfad: &str) -> Result<String, ladepfad::Befund> {
-    let name = breit(pfad);
-    // SAFETY: `name` ends with NUL and lives for the call; no access right (0) is asked, every share is allowed, no security
-    // attributes and no template; the handle goes into an `OwnedHandle` at once.
-    let griff = besitzen(unsafe {
-        CreateFileW(
-            name.as_ptr(),
-            0,
-            TEILEN_ALLE,
-            std::ptr::null(),
-            OPEN_EXISTING,
-            FILE_FLAG_BACKUP_SEMANTICS,
-            std::ptr::null_mut(),
-        )
+    use std::os::windows::fs::OpenOptionsExt as _;
+    let f = std::fs::OpenOptions::new()
+        .access_mode(0)
+        .share_mode(TEILEN_ALLE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(pfad)
+        .map_err(|e| ladepfad::Befund::Abfrage {
+            schritt: "CreateFileW",
+            code: e.raw_os_error().map_or(0, i32::cast_unsigned),
+        })?;
+    winsys::kanonisch(&f).map_err(|e| ladepfad::Befund::Abfrage {
+        schritt: "GetFinalPathNameByHandleW",
+        code: crate::einrichten::endpfad_code(e),
     })
-    .ok_or_else(|| abfrage("CreateFileW"))?;
-    let mut puffer = vec![0u16; PFAD_MAX];
-    let laenge = u32::try_from(puffer.len()).unwrap_or(u32::MAX);
-    // SAFETY: `griff` is open; `puffer` holds `laenge` units and lives for the call.
-    let n = unsafe {
-        GetFinalPathNameByHandleW(
-            griff.as_raw_handle(),
-            puffer.as_mut_ptr(),
-            laenge,
-            ENDPFAD_DOS,
-        )
-    };
-    if n == 0 || n >= laenge {
-        return Err(abfrage("GetFinalPathNameByHandleW"));
-    }
-    text(&puffer, n, "GetFinalPathNameByHandleW")
 }
 
 /// The file names of all modules of this process, as the loader recorded them.
@@ -355,7 +327,13 @@ fn modulpfade() -> Result<Vec<String>, ladepfad::Befund> {
 
 /// The load check: the final path of the system directory and of every loaded module named in [`ladepfad::MODULE`], then
 /// [`ladepfad::entscheiden`]. Every failed query is red (no fallback); a module that is not loaded is red only under msvc.
-fn laufzeit_pruefen() -> Result<(), ladepfad::Befund> {
+/// It checks the modules of the calling process: the service at its start, `wb pruefen` for the check `laufzeit` (decision of the
+/// orchestrator, 03.12.2026) and the setup by the installer (`einrichten_windows.rs`, which has no copy of its own).
+///
+/// # Errors
+///
+/// The [`ladepfad::Befund`] of the first failed query or of [`ladepfad::entscheiden`].
+pub fn laufzeit_pruefen() -> Result<(), ladepfad::Befund> {
     let mut puffer = vec![0u16; PFAD_MAX];
     let laenge = u32::try_from(puffer.len()).unwrap_or(u32::MAX);
     // SAFETY: `puffer` holds `laenge` units and lives for the call.

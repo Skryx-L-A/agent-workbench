@@ -1,5 +1,6 @@
 //! The load check of the C runtime at the start of the service (contract `windows-einschluss`, section "Ladeprüfung der
-//! C-Laufzeit"): the pure decision over the paths the system part gathers.
+//! C-Laufzeit"): the pure decision over the paths the system part gathers. The system part, [`crate::sys::laufzeit_pruefen`], serves
+//! a second caller: the check `laufzeit` of `wb pruefen` (point 8 of the section; decision of the orchestrator, 03.12.2026).
 //!
 //! Under `x86_64-pc-windows-msvc` the service links the C runtime dynamically (`vcruntime140.dll`, `ucrtbase.dll` through the
 //! `api-ms-win-crt-*` sets). Missing in the system directory, the loader takes `vcruntime140.dll` silently from the program

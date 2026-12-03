@@ -4649,6 +4649,7 @@ dependencies = [
  "dllsuche",
  "einschluss",
  "formate",
+ "plattform",
  "serde",
  "serde_json",
  "winsys",

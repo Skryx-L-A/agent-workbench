@@ -705,9 +705,10 @@ LAGE = {
     "einstellungen": {"zustand": "ok"},
     "vault": "ok",
     "paketstand": {"manifest": "ok", "bau": "auslieferung", "version": "gleich", "dateien": []},
+    "laufzeit": "ok",
     "stelle": "ok",
 }
-OK_ZEILE = "pruef.ok: Alle 5 Pruefungen bestanden."
+OK_ZEILE = "pruef.ok: Alle 6 Pruefungen bestanden."
 STELLE_ZEILE = "pruef.stelle_einrichten: Installation fertig, Stelle einrichten. Befehl: wb stelle einrichten"
 
 
@@ -824,9 +825,27 @@ fall_pruef("alles-rot", "jede Prüfung rot: je ein Satz in fester Reihenfolge, d
                 "pruef.wfp_dienst_fehlt: Der Filterdienst wb-plattform laeuft nicht.",
                 "pruef.einstellungen_fehlt: Die Einstellungsdatei fehlt oder ist nicht lesbar.",
                 "pruef.vault_fehlt: Der Vault-Ordner fehlt.",
-                "pruef.paketstand_manifest_fehlt: Das Manifest des Pakets fehlt."]),
+                "pruef.paketstand_manifest_fehlt: Das Manifest des Pakets fehlt.",
+                "pruef.laufzeit_fremd: Die C-Laufzeit wird nicht aus dem Systemverzeichnis geladen."]),
            lage(lambda o: o.update(halter="fehlt", wfp="dienst_fehlt", einstellungen={"zustand": "fehlt"}, vault="fehlt",
-                                   paketstand={"manifest": "fehlt", "bau": "auslieferung", "version": "gleich", "dateien": []})))
+                                   paketstand={"manifest": "fehlt", "bau": "auslieferung", "version": "gleich", "dateien": []},
+                                   laufzeit="fremd")))
+# Die Prüfung `laufzeit` (Ladeprüfung der C-Laufzeit; Entscheid des Orchestrators, 03.12.2026). Jeder Zustand außer `ok` ist rot, nie grün.
+# Gegenprobe jedes Falls: `pruefung-laufzeit-ok` mit derselben Lage und `laufzeit` `ok` ist grün (rc 0); `pruefung-laufzeit-fremd-stelle-fehlt`
+# zeigt, dass ein Befund der Laufzeit auch die Stellenzeile (rc 20) verdrängt.
+fall_pruef("laufzeit-ok", "Gegenprobe der Laufzeit: Module aus dem Systemverzeichnis, grün mit sechs Prüfungen", 0, [OK_ZEILE],
+           lage(lambda o: o.update(laufzeit="ok")))
+fall_pruef("laufzeit-fremd", "C-Laufzeit aus einem anderen Ordner als dem Systemverzeichnis: rot", 1,
+           rot(["pruef.laufzeit_fremd: Die C-Laufzeit wird nicht aus dem Systemverzeichnis geladen."]),
+           lage(lambda o: o.update(laufzeit="fremd")))
+fall_pruef("laufzeit-fehlt", "C-Laufzeit nicht geladen (msvc): rot", 1,
+           rot(["pruef.laufzeit_fehlt: Die C-Laufzeit ist nicht geladen."]), lage(lambda o: o.update(laufzeit="fehlt")))
+fall_pruef("laufzeit-nicht-pruefbar", "eine Abfrage der Ladepruefung scheitert: rot, nie still gruen (fail closed)", 1,
+           rot(["pruef.laufzeit_nicht_pruefbar: Die Ladepruefung der C-Laufzeit war nicht pruefbar."]),
+           lage(lambda o: o.update(laufzeit="nicht_pruefbar")))
+fall_pruef("laufzeit-fremd-stelle-fehlt", "Befund der Laufzeit bei fehlender Stelle und drei Konten: rc 1, keine Stellenzeile", 1,
+           rot(["pruef.laufzeit_fremd: Die C-Laufzeit wird nicht aus dem Systemverzeichnis geladen."]),
+           lage(lambda o: o.update(laufzeit="fremd", stelle="fehlt", konten=3)))
 fall_pruef("aufruf-argument", "ein Argument: Code 64, eine Zeile auf stderr", 64,
            ["pruef.aufruf: Der Pruefbefehl kennt dieses Argument nicht."], aufruf=["--alles"], strom="stderr")
 

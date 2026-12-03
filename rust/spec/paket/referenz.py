@@ -953,7 +953,14 @@ def _windows_dienste(lage, befunde):
         }[w])
 
 
-ANZAHL = {"windows": 5, "linux": 8, "macos": 6}
+# Windows: sechs Prüfungen seit der Prüfung `laufzeit` (Entscheid des Orchestrators, 03.12.2026; alt: 5).
+ANZAHL = {"windows": 6, "linux": 8, "macos": 6}
+# Die Prüfung `laufzeit` unter Windows (Ladeprüfung der C-Laufzeit, Vertrag windows-einschluss): steht nach `paketstand`.
+LAUFZEIT_SATZ = {
+    "fremd": "pruef.laufzeit_fremd: Die C-Laufzeit wird nicht aus dem Systemverzeichnis geladen.",
+    "fehlt": "pruef.laufzeit_fehlt: Die C-Laufzeit ist nicht geladen.",
+    "nicht_pruefbar": "pruef.laufzeit_nicht_pruefbar: Die Ladepruefung der C-Laufzeit war nicht pruefbar.",
+}
 LAUNCHD_SATZ = {
     "fehlt": "pruef.launchd_fehlt: Der Dienst werkbank.halter ist nicht eingetragen.",
     "gestoppt": "pruef.launchd_gestoppt: Der Dienst werkbank.halter laeuft nicht.",
@@ -1185,6 +1192,9 @@ def pruefbefehl(aufruf, lage):
             }[d["art"]])
         if len(dateien) > MAX_DATEIZEILEN:
             befunde.append(f"pruef.paketstand_weitere: {len(dateien) - MAX_DATEIZEILEN} weitere Dateien weichen ab.")
+
+    if plattform == "windows" and lage["laufzeit"] != "ok":
+        befunde.append(LAUFZEIT_SATZ[lage["laufzeit"]])
 
     # Der Hinweis ist kein Befund: er färbt nichts rot und zählt nicht in `pruef.rot`.
     hinweis = []

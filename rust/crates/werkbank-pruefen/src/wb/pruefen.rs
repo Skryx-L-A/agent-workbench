@@ -1,14 +1,16 @@
-//! `wb pruefen`: the check command of Windows (contract `rust/spec/paket`, sections "Die fünf Prüfungen und ihre Zustände",
-//! "Ausgabe und Codes", "Exitcodes"). Five checks in the order `halter`, `wfp`, `einstellungen`, `vault`, `paketstand`; each
-//! state but `ok` gives one line with its fixed code and sentence. `nicht_pruefbar` is red, never quietly green.
+//! `wb pruefen`: the check command of Windows (contract `rust/spec/paket`, sections "Die sechs Prüfungen und ihre Zustände",
+//! "Ausgabe und Codes", "Exitcodes"). Six checks in the order `halter`, `wfp`, `einstellungen`, `vault`, `paketstand`, `laufzeit`;
+//! each state but `ok` gives one line with its fixed code and sentence. `nicht_pruefbar` is red, never quietly green. The check
+//! `laufzeit` is the load check of the C runtime of the platform service (`plattform::sys::laufzeit_pruefen`; decision of the
+//! orchestrator, 03.12.2026).
 //!
 //! The package state is judged here on the level of the manifest; the lines per file (`testbau`, `version`, `datei_*`) follow
 //! with the reader of the installed package (contract, OPEN of the section "Das Programm wb unter Windows").
 
 use crate::bewerte::{Ergebnis, STELLE, Strom, kuerzen};
 
-/// The number of checks under Windows.
-pub const PRUEFUNGEN: u32 = 5;
+/// The number of checks under Windows (6 since the check `laufzeit`, decision of the orchestrator, 03.12.2026; alt: 5).
+pub const PRUEFUNGEN: u32 = 6;
 
 /// The check `halter`: the service `wb-halter`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,7 +89,32 @@ pub enum Paketstand {
     NichtPruefbar,
 }
 
-/// The state of a Windows machine for the five checks and the two inputs `konten` and `stelle`.
+/// The check `laufzeit`: the load check of the C runtime of the process of `wb` (contract `windows-einschluss`, section "Ladeprüfung
+/// der C-Laufzeit", point 8). Every state but `ok` is red, never green.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Laufzeit {
+    /// `vcruntime140.dll` and `ucrtbase.dll` come from the system directory only (or are not loaded under gnu).
+    Ok,
+    /// A module is loaded from another folder.
+    Fremd,
+    /// A module is not loaded although the build needs it (msvc).
+    Fehlt,
+    /// A query of the system failed.
+    NichtPruefbar,
+}
+
+/// The state of the check `laufzeit` for the result of `plattform::sys::laufzeit_pruefen`.
+#[must_use]
+pub fn laufzeit_aus(ergebnis: &Result<(), plattform::ladepfad::Befund>) -> Laufzeit {
+    match ergebnis {
+        Ok(()) => Laufzeit::Ok,
+        Err(plattform::ladepfad::Befund::Fremd { .. }) => Laufzeit::Fremd,
+        Err(plattform::ladepfad::Befund::Fehlt { .. }) => Laufzeit::Fehlt,
+        Err(plattform::ladepfad::Befund::Abfrage { .. }) => Laufzeit::NichtPruefbar,
+    }
+}
+
+/// The state of a Windows machine for the six checks and the two inputs `konten` and `stelle`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WinLage {
     /// The check `halter`.
@@ -100,6 +127,8 @@ pub struct WinLage {
     pub vault: Vault,
     /// The check `paketstand`.
     pub paketstand: Paketstand,
+    /// The check `laufzeit`.
+    pub laufzeit: Laufzeit,
     /// The number of human local accounts (at least 1).
     pub konten: u32,
     /// Whether the decision point of the machine is set up.
@@ -116,9 +145,20 @@ impl WinLage {
             einstellungen: Einstellungen::NichtPruefbar,
             vault: Vault::NichtPruefbar,
             paketstand: Paketstand::NichtPruefbar,
+            laufzeit: Laufzeit::NichtPruefbar,
             konten: 1,
             stelle: false,
         }
+    }
+}
+
+/// The state that `wb pruefen` collects today from the result of the load check: `laufzeit` from `ergebnis`, every other check
+/// `nicht_pruefbar` (no reader yet), one account, no decision point.
+#[must_use]
+pub fn gesammelt(ergebnis: &Result<(), plattform::ladepfad::Befund>) -> WinLage {
+    WinLage {
+        laufzeit: laufzeit_aus(ergebnis),
+        ..WinLage::nicht_pruefbar()
     }
 }
 
@@ -131,6 +171,10 @@ fn einst_code(code: &str) -> bool {
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
     })
 }
+
+/// The line of the state [`Laufzeit::Fremd`] (contract `rust/spec/paket`, "Ausgabe und Codes").
+pub const LAUFZEIT_FREMD: &str =
+    "pruef.laufzeit_fremd: Die C-Laufzeit wird nicht aus dem Systemverzeichnis geladen.";
 
 const EINST_NICHT_PRUEFBAR: &str =
     "pruef.einstellungen_nicht_pruefbar: Die Einstellungsdatei war nicht pruefbar.";
@@ -205,6 +249,14 @@ pub fn befunde(lage: &WinLage) -> Vec<String> {
                 Some("pruef.paketstand_nicht_pruefbar: Der Paketstand war nicht pruefbar.")
             }
         },
+        match lage.laufzeit {
+            Laufzeit::Ok => None,
+            Laufzeit::Fremd => Some(LAUFZEIT_FREMD),
+            Laufzeit::Fehlt => Some("pruef.laufzeit_fehlt: Die C-Laufzeit ist nicht geladen."),
+            Laufzeit::NichtPruefbar => Some(
+                "pruef.laufzeit_nicht_pruefbar: Die Ladepruefung der C-Laufzeit war nicht pruefbar.",
+            ),
+        },
     ];
     b.extend(rest.into_iter().flatten().map(str::to_owned));
     b
@@ -244,19 +296,20 @@ mod tests {
             einstellungen: Einstellungen::Ok,
             vault: Vault::Ok,
             paketstand: Paketstand::Ok,
+            laufzeit: Laufzeit::Ok,
             konten: 1,
             stelle: true,
         }
     }
 
     #[test]
-    fn green_is_rc_0_with_five_checks() {
+    fn green_is_rc_0_with_six_checks() {
         let e = bewerte(&gruen());
         assert_eq!(e.rc, 0);
         assert_eq!(e.strom, Strom::Stdout);
         assert_eq!(
             e.zeilen,
-            vec!["pruef.ok: Alle 5 Pruefungen bestanden.".to_owned()]
+            vec!["pruef.ok: Alle 6 Pruefungen bestanden.".to_owned()]
         );
     }
 
@@ -287,7 +340,8 @@ mod tests {
                 "pruef.einstellungen_nicht_pruefbar: Die Einstellungsdatei war nicht pruefbar.",
                 "pruef.vault_nicht_pruefbar: Der Vault-Ordner war nicht pruefbar.",
                 "pruef.paketstand_nicht_pruefbar: Der Paketstand war nicht pruefbar.",
-                "pruef.rot: 5 Befunde.",
+                "pruef.laufzeit_nicht_pruefbar: Die Ladepruefung der C-Laufzeit war nicht pruefbar.",
+                "pruef.rot: 6 Befunde.",
             ]
         );
     }
@@ -451,6 +505,139 @@ mod tests {
                 "pruef.paketstand_manifest_ungueltig: ",
             ),
         ]);
+    }
+
+    #[test]
+    fn every_state_of_the_runtime_has_its_code() {
+        je_ein_befund(vec![
+            (
+                WinLage {
+                    laufzeit: Laufzeit::Fremd,
+                    ..gruen()
+                },
+                LAUFZEIT_FREMD,
+            ),
+            (
+                WinLage {
+                    laufzeit: Laufzeit::Fehlt,
+                    ..gruen()
+                },
+                "pruef.laufzeit_fehlt: Die C-Laufzeit ist nicht geladen.",
+            ),
+            (
+                WinLage {
+                    laufzeit: Laufzeit::NichtPruefbar,
+                    ..gruen()
+                },
+                "pruef.laufzeit_nicht_pruefbar: Die Ladepruefung der C-Laufzeit war nicht pruefbar.",
+            ),
+        ]);
+        assert_eq!(
+            LAUFZEIT_FREMD,
+            "pruef.laufzeit_fremd: Die C-Laufzeit wird nicht aus dem Systemverzeichnis geladen."
+        );
+    }
+
+    /// A finding of the runtime is red in every state of the other inputs, also where rc 20 or 0 would follow otherwise; the
+    /// counter-check is the same state with `Laufzeit::Ok`.
+    #[test]
+    fn a_finding_of_the_runtime_is_never_green() {
+        for laufzeit in [Laufzeit::Fremd, Laufzeit::Fehlt, Laufzeit::NichtPruefbar] {
+            for (konten, stelle) in [(1, true), (1, false), (2, false), (2, true)] {
+                let l = WinLage {
+                    laufzeit,
+                    konten,
+                    stelle,
+                    ..gruen()
+                };
+                let e = bewerte(&l);
+                assert_eq!(e.rc, 1, "{laufzeit:?} {konten} {stelle}");
+                assert_eq!(
+                    e.zeilen.last().map(String::as_str),
+                    Some("pruef.rot: 1 Befunde.")
+                );
+                let gegen = bewerte(&WinLage {
+                    laufzeit: Laufzeit::Ok,
+                    ..l
+                });
+                assert_ne!(gegen.rc, 1, "counter-check {konten} {stelle}");
+            }
+        }
+    }
+
+    /// The line of the runtime stands after the package state, last before `pruef.rot` (order of the contract).
+    #[test]
+    fn the_runtime_comes_after_the_package_state() {
+        let e = bewerte(&WinLage {
+            paketstand: Paketstand::ManifestFehlt,
+            laufzeit: Laufzeit::Fremd,
+            ..gruen()
+        });
+        assert_eq!(
+            e.zeilen,
+            vec![
+                "pruef.paketstand_manifest_fehlt: Das Manifest des Pakets fehlt.".to_owned(),
+                LAUFZEIT_FREMD.to_owned(),
+                "pruef.rot: 2 Befunde.".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn each_finding_of_the_load_check_has_its_state() {
+        use plattform::ladepfad::Befund;
+        assert_eq!(laufzeit_aus(&Ok(())), Laufzeit::Ok);
+        assert_eq!(
+            laufzeit_aus(&Err(Befund::Fremd {
+                modul: "vcruntime140.dll"
+            })),
+            Laufzeit::Fremd
+        );
+        assert_eq!(
+            laufzeit_aus(&Err(Befund::Fehlt {
+                modul: "ucrtbase.dll"
+            })),
+            Laufzeit::Fehlt
+        );
+        assert_eq!(
+            laufzeit_aus(&Err(Befund::Abfrage {
+                schritt: "windows",
+                code: 0
+            })),
+            Laufzeit::NichtPruefbar
+        );
+        // Outside Windows the real check is not possible, and the state is red.
+        #[cfg(not(windows))]
+        assert_eq!(
+            laufzeit_aus(&plattform::sys::laufzeit_pruefen()),
+            Laufzeit::NichtPruefbar
+        );
+    }
+
+    /// The collected state takes the load check and nothing else; counter-check: a green load check leaves five checks red.
+    #[test]
+    fn the_collected_state_carries_the_load_check() {
+        use plattform::ladepfad::Befund;
+        let rot = gesammelt(&Err(Befund::Fremd {
+            modul: "vcruntime140.dll",
+        }));
+        assert_eq!(rot.laufzeit, Laufzeit::Fremd);
+        assert_eq!(
+            WinLage {
+                laufzeit: Laufzeit::NichtPruefbar,
+                ..rot
+            },
+            WinLage::nicht_pruefbar()
+        );
+        let gruen = gesammelt(&Ok(()));
+        assert_eq!(gruen.laufzeit, Laufzeit::Ok);
+        let e = bewerte(&gruen);
+        assert_eq!(e.rc, 1);
+        assert_eq!(
+            e.zeilen.last().map(String::as_str),
+            Some("pruef.rot: 5 Befunde.")
+        );
+        assert!(e.zeilen.iter().all(|z| !z.starts_with("pruef.laufzeit_")));
     }
 
     #[test]

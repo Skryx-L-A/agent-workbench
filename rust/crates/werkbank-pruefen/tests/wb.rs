@@ -39,9 +39,12 @@ fn version_endet_mit_0() {
 #[cfg(windows)]
 #[test]
 fn pruefen_ist_rot_solange_nichts_gesammelt_wird() {
+    // Collected is only `laufzeit`; with the C runtime in the system directory (the delivered build) it is green, so five checks
+    // stay `nicht_pruefbar` and no line `pruef.laufzeit_` stands (decision of the orchestrator, 03.12.2026).
     let (rc, aus, _) = rufe(&["pruefen"]);
     assert_eq!(rc, Some(1));
     assert_eq!(aus.lines().count(), 6);
+    assert!(!aus.contains("pruef.laufzeit_"), "{aus}");
     assert!(aus.ends_with("pruef.rot: 5 Befunde.\n"), "{aus}");
     let (rc, _, fehler) = rufe(&["pruefen", "x"]);
     assert_eq!(rc, Some(64));

@@ -1,0 +1,23 @@
+{
+ "beschreibung": "C-Laufzeit aus einem anderen Ordner als dem Systemverzeichnis: rot",
+ "form": "pruefung",
+ "aufruf": [],
+ "lage": {
+  "plattform": "windows",
+  "konten": 1,
+  "halter": "ok",
+  "wfp": "ok",
+  "einstellungen": {
+   "zustand": "ok"
+  },
+  "vault": "ok",
+  "paketstand": {
+   "manifest": "ok",
+   "bau": "auslieferung",
+   "version": "gleich",
+   "dateien": []
+  },
+  "laufzeit": "fremd",
+  "stelle": "ok"
+ }
+}

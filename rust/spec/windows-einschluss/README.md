@@ -2054,6 +2054,13 @@ lädt der Dienst `VCRUNTIME140.dll` still aus einem Ordner im `PATH` (dort `C:\P
      - Bau mit Schalter, Laufzeit im Programmordner und in System32: `RUNNING` mit `VCRUNTIME140.dll` aus
        `C:\WINDOWS\SYSTEM32`, Stop mit 0/0.
    Erste Messung, gemessen am 02.12.2026 in der Windows-VM mit dem msvc-Bau vor dem Schalter (Python 3.15 im `PATH` des Systems, keine Laufzeit in System32 vor dem Block): Laufzeit nur im Programmordner 1066/78, nur im `PATH` 1066/78, je ohne Steuer-Pipe (Fehler 2 beim Öffnen); nach dem Kopieren der 10 DLLs des Merge Module nach System32 `RUNNING`, die Steuer-Pipe besteht (Öffnen als Administrator: Fehler 5), Stop mit 0; Laufzeit im Programmordner und in System32 1066/78. Das Systemprotokoll nennt dazu Ereignis 7024 mit dem dienstspezifischen Fehler 78. Unter gnu ist die Prüfung nur gebaut (clippy), nicht gemessen.
+8. **Nutzung in `wb pruefen`** (Entscheid des Orchestrators, 03.12.2026). Dieselbe Funktion prüft auch den Prozess von `wb.exe`: die
+   Prüfung `laufzeit` des Prüfbefehls (Vertrag `rust/spec/paket`, Abschnitt „Die sechs Prüfungen und ihre Zustände“). plattform gibt
+   sie als `plattform::sys::laufzeit_pruefen() -> Result<(), ladepfad::Befund>` heraus; der Rumpf und jedes `unsafe` bleiben in
+   `src/sys/windows.rs`. Außerhalb von Windows gibt dieselbe Funktion `Befund::Abfrage` mit dem Schritt `windows` und dem Code 0 (nicht
+   prüfbar, rot). `wb` übersetzt `Fremd` in `pruef.laufzeit_fremd`, `Fehlt` in `pruef.laufzeit_fehlt` und `Abfrage` in
+   `pruef.laufzeit_nicht_pruefbar`; jede dieser Zeilen ist ein Befund (rc 1). Der Dienst endet bei Rot weiter mit 78; `wb pruefen` hat
+   keinen eigenen Exitcode dafür. alt: nur der Dienst rief die Prüfung, die Funktion war privat.
 
 ## Nachtrag 02.12.2026: Dienstrahmen
 
