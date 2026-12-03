@@ -2391,7 +2391,7 @@ Text gegen den gestuften Baum; jeder Befund ist rot:
 | `msi_lauf` | eine eigene Zeile (nicht des Merge Modules) in `CreateFolder` oder in `MsiLockPermissionsEx`, ein eigener Ordner unter `CommonAppDataFolder` oder eine Datei unter `%ProgramData%` (Teil B3: die Ordner legt `--einrichten --erst` an). alt: „die Ebene oder `lauf\` fehlt, hat nicht genau ein `CreateFolder` und genau eine Zeile in `MsiLockPermissionsEx` mit der Liste oben (`SDDLText`; nur das Flag `AI` der DACL zählt nicht), oder eine Datei liegt unter `%ProgramData%`“ |
 | `msi_ebene_suche` | `AppSearch` hat außer den Zeilen des Merge Modules nicht genau die Zeile `EBENE_VORHANDEN`/`EbeneSuche`, oder `DrLocator` hat nicht genau eine Zeile `EbeneSuche` ohne `Parent` mit dem Pfad `[CommonAppDataFolder]agent-workbench` und der Tiefe 0 (oder leer) |
 | `msi_ebene_bedingung` | `Upgrade` hat keine Zeile mit dem festen `UpgradeCode` und `WIX_UPGRADE_DETECTED`, oder `LaunchCondition` hat nicht die Bedingung und den Satz oben |
-| `msi_custom_action` | `CustomAction` hat außer den Zeilen des Merge Modules mit Typ 51 nicht genau die Zeilen `WbEinrichtenErst` (Ziel `--einrichten --erst`) und `WbEinrichten` (Ziel `--einrichten`), je Typ 3090 mit der Quelle Datei `bin/wb-plattform.exe` (ohne diese Datei keine Zeile), oder `InstallExecuteSequence` hat nicht genau einmal `WbEinrichtenErst` mit der Bedingung `NOT Installed AND NOT WIX_UPGRADE_DETECTED` und genau einmal `WbEinrichten` mit `NOT REMOVE~="ALL" AND (Installed OR WIX_UPGRADE_DETECTED)`, in der Folge `InstallServices` < `WbEinrichtenErst` < `WbEinrichten` < `StartServices`; ohne die Datei ist jede der beiden Zeilen in der Folge rot (Nachtrag Teil B3). alt: genau `WbEinrichten` mit `NOT REMOVE~="ALL"` zwischen `InstallServices` und `StartServices`; davor „eine Zeile in `CustomAction` außer der des Merge Modules mit Typ 51“ |
+| `msi_custom_action` | `CustomAction` hat außer den Zeilen des Merge Modules mit Typ 51 nicht genau die Zeilen `WbEinrichtenErstZurueck` (Ziel `--entfernen --rollback`, Typ 3410), `WbEinrichtenErst` (Ziel `--einrichten --erst`, Typ 3090), `WbEinrichtenErstFertig` (Ziel `--einrichten`, Typ 3666) und `WbEinrichten` (Ziel `--einrichten`, Typ 3090), je mit der Quelle Datei `bin/wb-plattform.exe` (ohne diese Datei keine Zeile), oder `InstallExecuteSequence` hat nicht genau einmal `WbEinrichtenErstZurueck`, `WbEinrichtenErst` und `WbEinrichtenErstFertig` mit der Bedingung `NOT Installed AND NOT WIX_UPGRADE_DETECTED` und genau einmal `WbEinrichten` mit `NOT REMOVE~="ALL" AND (Installed OR WIX_UPGRADE_DETECTED)`, in der Folge `InstallServices` < `WbEinrichtenErstZurueck` < `WbEinrichtenErst` < `WbEinrichtenErstFertig` < `WbEinrichten` < `StartServices`; ohne die Datei ist jede dieser Zeilen in der Folge rot (Nachtrag Teil B3; Nachtrag „Rollback der Erstinstallation (Teil B4)“). alt: nur die Zeilen `WbEinrichtenErst` und `WbEinrichten`, je Typ 3090, in der Folge `InstallServices` < `WbEinrichtenErst` < `WbEinrichten` < `StartServices`. Älter: genau `WbEinrichten` mit `NOT REMOVE~="ALL"` zwischen `InstallServices` und `StartServices`; davor „eine Zeile in `CustomAction` außer der des Merge Modules mit Typ 51“ |
 | `msi_dienst` | `ServiceInstall` und `ServiceControl` haben nicht genau die Zeilen von `DIENSTE` für die Programme des Baums (Spalten unten; `ServiceControl` mit dem Ereignis 163 für jeden Dienst, OPEN 44; alt: „mit dem Ereignis 162 für `wb-halter`, sonst 163“), oder `MsiServiceConfig` oder `MsiServiceConfigFailureActions` hat eine Zeile (Nachtrag Teil B3). alt: „eine Zeile in `ServiceInstall` (B3)“ |
 | `msi_localdumps`, `msi_ereignisquelle`, `msi_registry` | ein Schlüssel von `localdumps.txt` hat nicht genau einen Wert `DumpCount` `#0` unter `HKLM` (Root 2), eine Ereignisquelle nicht genau einen Wert `TypesSupported` `#7`; eine andere eigene Zeile in `Registry`, eine Zeile des Merge Modules dort oder ein Wert in einer Komponente ohne das Bit 64 Bit (256) ist `msi_registry` (neu, Nachtrag Teil B3) |
 | `msi_version` | `ProductVersion` ist nicht die Version des Baus (oder sie mit `.0`), oder `UpgradeCode` ist nicht der feste |
@@ -2574,6 +2574,82 @@ Gegenprobe: ohne `bin/wb-plattform.exe` keine Aktion), `test_wxs_has_nothing_bel
 (Gegenprobe: `node.exe extern` und eine fehlende Liste ergeben 65) und `test_tor_positive_lists_of_part_b3` (je Positivliste rote Fälle und
 die grünen Tabellen des Baus als Gegenprobe). Die Tabellen der Tests folgen der Form, die WiX aus der Quelldatei schreiben würde; ob WiX sie
 so schreibt, misst erst der Lauf im Klon.
+
+### Rollback der Erstinstallation (Teil B4, Nachtrag 03.12.2026)
+
+Herkunft: Entscheid des Orchestrators, 03.12.2026 (OPEN 42 ist vor jedem MSI an Dritte Pflicht). Gebaut sind der reine Teil in
+`rust/crates/plattform/src/einrichten.rs`, die Datei-Funktion im Windows-Teil (`rust/crates/plattform/src/sys/einrichten_windows.rs`,
+`datei_entfernen`) und die zwei Zeilen der MSI in `rust/paket/bau.py`. Keine MSI mit diesen Zeilen ist gebaut, WiX lief nicht, und der
+Windows-Teil ist am Mac nicht übersetzt; jede Angabe zum Verhalten des Windows Installer ist hergeleitet.
+
+1. **Warum der Wächter bei `halter.json` nicht reicht.** `--erst` legt `halter.json` gleich nach den vier Ordnern an (Plattform-Vertrag,
+   Nachtrag „Einrichtung durch den Installer“, Punkt 3.8). Scheitert die Installation nach `halter.json`, also an den Rahmenwerten, an der
+   Filter-Engine oder nach `--erst` (etwa bei `StartServices`), bliebe mit dem alten Wächter alles stehen: Die Ebene bliebe, und jede
+   neue Erstinstallation bräche an `LaunchCondition` ab. Scheitert sie vorher, fehlt die Datei, und der alte Rollback nahm jeden eigenen
+   leeren Ordner, auch den einer Ebene, die `--erst` mit 73 vorfand. Eine Installation ohne `halter.json` (die Datei von Hand gelöscht)
+   war nicht gedeckt. alt: „Besteht `halter\halter.json`, entfernt `--rollback` nichts.“
+2. **Form: eine Marke des Laufs.** `--erst` legt gleich nach der Ebene den Ordner `%ProgramData%\agent-workbench\erst-offen` an, mit der
+   Liste `O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)` beim Anlegen (`einrichten::MARKE`, `MARKE_SDDL`). Nur Administratoren und `SYSTEM` schreiben
+   in die Ebene; ein Ordner dieses Besitzers und dieser Liste kommt darum nur von `--erst` oder von einem Administrator. `--einrichten`
+   ohne `--erst` entfernt die eigene leere Marke am Ende seines Laufs; eine fremde, nicht leere oder umgelenkte Marke ist 71 mit dem
+   Schritt `marke`. `--entfernen` nimmt eine eigene Marke vor der Ebene. Begründung der Form: Ein Vergleich der Ordner mit der Soll-Liste
+   unterscheidet eine frische, gescheiterte Erstinstallation nicht von einer bestehenden, die noch in der Startform ist; beide haben
+   dieselben Ordner, Listen und dieselbe `halter.json`. Unterscheiden kann nur, was sich beim Erfolg ändert. Den Erfolg sieht im Windows
+   Installer nur eine Commit-Aktion. Eine Kennung des Laufs, die Rückwärts- und Vorwärtsaktion teilen, gibt die MSI ohne Bibliothek in
+   `Binary` nicht her. Ein neuer Aufruf entfällt: Die Commit-Aktion ruft `--einrichten`, das die Marke ohnehin entfernt.
+3. **Zwei neue Zeilen der MSI** (`EINRICHTEN_AKTIONEN`), beide auf `bin/wb-plattform.exe`, ohne Impersonation, mit der Bedingung von
+   `--erst` (`NOT Installed AND NOT WIX_UPGRADE_DETECTED`):
+
+   | Aktion | `ExeCommand` | `Execute`, `Return` | Typ | Folge |
+   |---|---|---|---|---|
+   | `WbEinrichtenErstZurueck` | `--entfernen --rollback` | `rollback`, `ignore` | 3410 = 18 + 0x40 + 0x100 + 0x400 + 0x800 | `After="InstallServices"`, direkt vor `WbEinrichtenErst` |
+   | `WbEinrichtenErstFertig` | `--einrichten` | `commit`, `ignore` | 3666 = 18 + 0x40 + 0x200 + 0x400 + 0x800 | direkt nach `WbEinrichtenErst`, vor `WbEinrichten` |
+
+   Folge: `InstallServices` < `WbEinrichtenErstZurueck` < `WbEinrichtenErst` < `WbEinrichtenErstFertig` < `WbEinrichten` < `StartServices`.
+   Der Windows Installer schreibt eine Rückwärtsaktion ins Skript, wenn er ihre Stelle erreicht, und führt sie nur aus, wenn die
+   Installation danach scheitert, auch an `WbEinrichtenErst` selbst. Er rollt in umgekehrter Folge zurück: Die Rückwärtsaktion läuft nach
+   dem Stoppen der Dienste und vor ihrem Löschen. Die Commit-Aktion läuft nur, wenn das Skript ohne Fehler endete (hergeleitet aus der
+   Dokumentation des Windows Installer, nicht gemessen). Beide werten den Exitcode nicht aus (0x40): Ein Rollback und ein Commit können
+   die Installation nicht mehr anhalten; den Code nennen Zeile und Ereignis von `wb-plattform` (Kennung 200 plus Code, Modus 4 für den
+   Rollback und 1 für den Commit). Ein neuer Modus entsteht nicht; `ereignisdaten` bleibt unverändert. Bei einem Update, einer Reparatur
+   und beim Entfernen gilt die Bedingung nicht; dort plant die MSI keine der beiden Zeilen.
+4. **Wirkung von `--entfernen --rollback`** (`einrichten::ausfuehren`, `zurueckrollen`). Es liest nur, was auf der Platte steht:
+   - Die Ebene wird wie in Punkt 3.7 des Plattform-Vertrags geprüft. Fehlt sie, hat sie einen anderen Besitzer oder gibt ihre Liste
+     anderen das Löschen, bleibt alles. Eine Umlenkung ist 71 mit dem Schritt `ebene_entfernen`.
+   - Ohne eigene Marke geht nur eine eigene, leere Ebene (ein Lauf, der zwischen Ebene und Marke endete). Eine bestehende Installation
+     hat keine Marke mehr, und ihre Ebene ist nie leer; sie bleibt unverändert. Eine umgelenkte Marke ist 71 mit `rollback_marke`.
+   - Mit eigener Marke stammt die Ebene aus einem Lauf von `--erst`, der nicht durchging. Zuerst geht `halter.json`, aber nur mit der
+     Liste aus Punkt 5 des Plattform-Vertrags und genau der Startform als Inhalt. Eine Datei mit anderer Liste oder anderem Inhalt hält
+     alles fest. Dann gehen `admin\`, `lauf\` und `halter\`, je nur eigen und leer, und erst wenn alle drei weg sind, die Marke und die
+     Ebene. Bleibt ein Ordner, bleiben Marke und Ebene; ein zweiter Rollback setzt fort.
+5. **Grenzen.** (a) Läuft die Commit-Aktion nicht oder scheitert sie, bleibt die Marke in einer bestehenden Installation, bis
+   `--einrichten` bei einem Update oder einer Reparatur sie entfernt. Ob der Windows Installer Commit-Aktionen bei abgeschaltetem Rollback
+   (`DISABLEROLLBACK`) ausführt, ist nicht gemessen; abgeschaltet läuft auch keine Rückwärtsaktion. Ein Rollback gegen eine solche
+   Installation nähme nur eine in der Startform: Eine konfigurierte `halter.json` hält alles fest. Erreichbar wäre das nur über einen
+   Aufruf als `SYSTEM` oder eine Ebene, die zwischen `AppSearch` und `--erst` entsteht, also nur für Administratoren. (b) Scheitert
+   `--erst` beim Anlegen der Marke, bleibt eine leere eigene Ebene; die Rückwärtsaktion entfernt sie. (c) **Nicht gedeckt: ein Abbruch,
+   nachdem `wb-halter` lief.** Der Halter legt auch in der Startform bei Schritt 3 `halter\geheim\` und `halter\protokoll\` (die Kette)
+   an (Halter-Vertrag, Tabelle der Ordner unter Windows). Scheitert die Installation, nachdem `StartServices` den Halter gestartet hat
+   (etwa weil `wb-plattform` nicht startet), ist `halter\` nicht leer; der Rollback nimmt dann `halter.json`, `admin\` und `lauf\`, aber
+   `halter\`, die Marke und die Ebene bleiben, und die nächste Erstinstallation bricht an `LaunchCondition` ab (hergeleitet). Die Kette
+   löscht nach dem Halter-Vertrag (W8) nur das ausdrückliche Entfernen aller Daten; ob der Rollback eines offenen Laufs sie löschen darf,
+   ist eine offene Entscheidung (OPEN 42).
+6. **`msiexec /x` und `PURGE=1` (geprüft am Code, 03.12.2026).** Die MSI plant beim Entfernen keine Aktion von `wb-plattform`:
+   `ServiceControl` stoppt und löscht die Dienste, der Windows Installer entfernt die Dateien des Produktordners und die Werte von
+   `Registry`. Die Ebene mit `halter.json`, `lauf\`, `halter\` und `admin\` bleibt nach `msiexec /x` vollständig stehen; danach bricht jede
+   neue Erstinstallation an `LaunchCondition` ab. Eine Eigenschaft `PURGE` kennt die MSI nicht. `--entfernen` löscht `halter.json` nie und
+   ließe darum `halter\` und die Ebene stehen. Offen bleibt das Verhalten nach dem Entscheid des Orchestrators, 01.12.2026, Punkt 5: welche
+   Aktion `msiexec /x` ruft, was `PURGE=1` zusätzlich löscht (`halter.json`, `geheim\`, `protokoll\`, `lauf\<SID>\`) und wie sich das mit
+   dem Upgrade verträgt (`RemoveExistingProducts` entfernt bei einem Upgrade das alte Produkt). Teil B4 ändert daran nichts.
+7. **Fälle.** Rein, am Mac grün (`cargo test -p plattform`, 03.12.2026): in `rust/crates/plattform/src/einrichten/tests.rs`
+   `rollback_nimmt_alles_was_ein_offener_lauf_von_erst_anlegte`, `rollback_nach_einem_abbruch_mitten_in_erst`,
+   `rollback_nimmt_einer_bestehenden_installation_nichts` (Installation nach dem Commit, nach einem Update oder einer Reparatur,
+   benutzt, mit 73 vorgefunden, ohne `halter.json`), `rollback_fremde_marke_und_fremde_ebene` (fremde Marke, Ebene eines Standardkontos,
+   Umlenkung), `rollback_behaelt_was_nicht_von_diesem_lauf_ist`, `einrichten_ohne_erst_nimmt_die_marke`, `entfernen_nimmt_auch_die_marke`;
+   in `rust/paket/test_bau.py`, Klasse `MsiBau`: `test_wxs_custom_action_einrichten_runs_deferred_as_system_between_the_services` (vier
+   Zeilen, Typen, Folge, Bedingung von `--erst`) und `test_tor_positive_lists_of_part_b3` (rote Fälle `zurueck …` und `fertig …`). Unter
+   Windows, nicht gelaufen: `datei_entfernen_nur_eigen_und_mit_dem_inhalt` im Windows-Teil. In der VM offen: eine Erstinstallation, die
+   nach `--erst` abbricht, danach keine Ebene, danach eine neue Erstinstallation, die durchgeht.
 
 ### Keine Attrappe im Lieferbau (Nachtrag 02.12.2026)
 
@@ -3608,11 +3684,18 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     `wb-halter` und `wb-plattform` den Hinweis, die Beschreibung fehle (hergeleitet). Vor der ersten Auslieferung an die Firma kommt eine
     Meldungstabelle als Ressource ins eigene Programm, keine Bibliothek von .NET; dann trägt die MSI `EventMessageFile` ein, und die
     Positivliste `msi_ereignisquelle` bekommt die Zeile.
-42. **Rollback der angelegten Ordner (Teil B4), offen, vor der Auslieferung Pflicht.** `--einrichten --erst` legt die Ebene und ihre
-    Ordner an (Teil B3). Scheitert die Installation danach, rollt der Windows Installer seine eigenen Schritte zurück, die Ordner einer
-    Custom Action aber nicht (hergeleitet). Die Ebene bliebe dann stehen, und jede neue Erstinstallation bräche an `LaunchCondition` ab.
-    B4 bringt die Rückwärtsaktion zu `--einrichten --erst` (Rollback-Aktion vor der Aktion in der Folge), die nur Ordner entfernt, die
-    derselbe Lauf angelegt hat, zusammen mit `--entfernen`, `msiexec /x` und `PURGE=1`.
+42. **Rollback der angelegten Ordner (Teil B4), gebaut, nicht gemessen; zwei Punkte offen, vor der Auslieferung Pflicht.** Gebaut
+    (Nachtrag „Rollback der Erstinstallation (Teil B4)“, 03.12.2026): die Marke `erst-offen` des Laufs, die Rückwärtsaktion
+    `WbEinrichtenErstZurueck` (`--entfernen --rollback`) direkt vor `WbEinrichtenErst` und die Commit-Aktion `WbEinrichtenErstFertig`
+    (`--einrichten`) direkt danach. Offen: (a) ein Abbruch, nachdem `wb-halter` lief: `halter\geheim\` und `halter\protokoll\` halten
+    `halter\`, die Marke und die Ebene fest (Punkt 5c des Nachtrags; Entscheidung, ob der Rollback eines offenen Laufs die Kette löschen
+    darf); (b) `msiexec /x` und `PURGE=1`: Die MSI ruft beim Entfernen nichts von `wb-plattform`, eine Eigenschaft `PURGE` gibt es nicht,
+    und nach `msiexec /x` bleibt die Ebene stehen (Punkt 6 des Nachtrags). Gemessen ist nichts davon; der Fall in der VM steht in Punkt 7.
+    alt: „offen, vor der Auslieferung Pflicht. `--einrichten --erst` legt die Ebene und ihre Ordner an (Teil B3). Scheitert die
+    Installation danach, rollt der Windows Installer seine eigenen Schritte zurück, die Ordner einer Custom Action aber nicht
+    (hergeleitet). Die Ebene bliebe dann stehen, und jede neue Erstinstallation bräche an `LaunchCondition` ab. B4 bringt die
+    Rückwärtsaktion zu `--einrichten --erst` (Rollback-Aktion vor der Aktion in der Folge), die nur Ordner entfernt, die derselbe Lauf
+    angelegt hat, zusammen mit `--entfernen`, `msiexec /x` und `PURGE=1`.“
 43. **Liste von `admin\` (Teil B3). Geschlossen am 02.12.2026 (Entscheid des Orchestrators):** `admin\` bekommt die Liste der Ebene,
     geschützt, beim Anlegen gesetzt, ohne Schreibrecht für Nutzer oder Dienst-SIDs; sie steht im Nachtrag „Dienste, Custom Action und
     Ereignisquellen (Teil B3)“, Punkt 3. Die Lage vor dem Entscheid: Antwort 2 des Orchestrators, 02.12.2026, lässt `--einrichten --erst` auch `admin\` mit

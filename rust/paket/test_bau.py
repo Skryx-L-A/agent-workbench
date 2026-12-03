@@ -5687,10 +5687,14 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
                            "Component_": k} for pfad, name, wert in werte]
     t["InstallExecuteSequence"] += [{"Action": a, "Condition": "", "Sequence": s} for a, s in MSI_FOLGE]
     if "bin/wb-plattform.exe" in ziele:
-        for aktion, ziel, bedingung, nummer in (
-                ("WbEinrichtenErst", "--einrichten --erst", "NOT Installed AND NOT WIX_UPGRADE_DETECTED", "5801"),
-                ("WbEinrichten", "--einrichten", "NOT REMOVE~=\"ALL\" AND (Installed OR WIX_UPGRADE_DETECTED)", "5802")):
-            t["CustomAction"].append({"Action": aktion, "Type": "3090", "Source": bau.msi_id("datei", "bin/wb-plattform.exe"), "Target": ziel})
+        # part B4: the rollback (3410) and the commit action (3666) of --erst around it, with its condition
+        erst = "NOT Installed AND NOT WIX_UPGRADE_DETECTED"
+        for aktion, ziel, bedingung, nummer, typ in (
+                ("WbEinrichtenErstZurueck", "--entfernen --rollback", erst, "5801", "3410"),
+                ("WbEinrichtenErst", "--einrichten --erst", erst, "5802", "3090"),
+                ("WbEinrichtenErstFertig", "--einrichten", erst, "5803", "3666"),
+                ("WbEinrichten", "--einrichten", "NOT REMOVE~=\"ALL\" AND (Installed OR WIX_UPGRADE_DETECTED)", "5804", "3090")):
+            t["CustomAction"].append({"Action": aktion, "Type": typ, "Source": bau.msi_id("datei", "bin/wb-plattform.exe"), "Target": ziel})
             t["InstallExecuteSequence"].append({"Action": aktion, "Condition": bedingung, "Sequence": nummer})
     # nothing below %ProgramData%: the tables CreateFolder and MsiLockPermissionsEx stay empty (a test removes them as well)
     # measured rows of the MSI of block A: the merge module brings an AppSearch row and its type-51 action, MajorUpgrade the rows of
@@ -5775,9 +5779,10 @@ class MsiBau(unittest.TestCase):
         self.assertEqual(sorted(quellen), sorted(erwartet))
         self.assertEqual(len(quellen), len(set(quellen)))
         self.assertFalse([q for q in quellen if "wix" in q.lower()])
-        # no Binary; the two custom actions and the two services are the lines of part B3 (tests below)
+        # no Binary; the four custom actions (part B3 and B4) and the two services are the lines of part B3 (tests below)
         self.assertEqual(list(wurzel.iter(ns + "Binary")), [])
-        self.assertEqual([c.get("Id") for c in wurzel.iter(ns + "CustomAction")], ["WbEinrichtenErst", "WbEinrichten"])
+        self.assertEqual([c.get("Id") for c in wurzel.iter(ns + "CustomAction")],
+                         ["WbEinrichtenErstZurueck", "WbEinrichtenErst", "WbEinrichtenErstFertig", "WbEinrichten"])
         self.assertEqual(sorted(s.get("Name") for s in wurzel.iter(ns + "ServiceInstall")), ["wb-halter", "wb-plattform"])
 
     def test_wxs_merge_and_mergeref_exactly_once_in_the_feature_of_the_programs(self):
@@ -5828,10 +5833,12 @@ class MsiBau(unittest.TestCase):
                          [("Installed OR WIX_UPGRADE_DETECTED OR NOT EBENE_VORHANDEN",
                            "Der Ordner %ProgramData%\\agent-workbench besteht schon. Ein Administrator prueft und entfernt ihn; "
                            "dann neu installieren.")])
-        # the search and the condition are standard actions: no Binary; the custom actions are the two of --einrichten (part B3), and
+        # the search and the condition are standard actions: no Binary; the custom actions are the two of --einrichten (part B3) and the
+        # rollback and the commit action of --erst (part B4), and
         # the first installation runs --erst exactly where the launch condition lets it through (no product, no upgrade)
         self.assertEqual(list(wurzel.iter(ns + "Binary")), [])
-        self.assertEqual([c.get("Id") for c in wurzel.iter(ns + "CustomAction")], ["WbEinrichtenErst", "WbEinrichten"])
+        self.assertEqual([c.get("Id") for c in wurzel.iter(ns + "CustomAction")],
+                         ["WbEinrichtenErstZurueck", "WbEinrichtenErst", "WbEinrichtenErstFertig", "WbEinrichten"])
         self.assertEqual(self.bau.EINRICHTEN_ERST_BEDINGUNG, "NOT Installed AND NOT WIX_UPGRADE_DETECTED")
 
     # ---- part B3: services, custom action, LocalDumps, event sources
@@ -5904,16 +5911,26 @@ class MsiBau(unittest.TestCase):
         aktionen = [{a: v for a, v in c.attrib.items()} for c in wurzel.iter(ns + "CustomAction")]
         datei = self.bau.msi_id("datei", "bin/wb-plattform.exe")
         rest = {"Execute": "deferred", "Impersonate": "no", "Return": "check"}
-        self.assertEqual(aktionen, [dict(rest, Id="WbEinrichtenErst", FileRef=datei, ExeCommand="--einrichten --erst"),
+        # part B4: the rollback action of --erst and its commit action, as SYSTEM, without a check of the exit code
+        zurueck = dict(rest, Execute="rollback", Return="ignore")
+        fertig = dict(rest, Execute="commit", Return="ignore")
+        self.assertEqual(aktionen, [dict(zurueck, Id="WbEinrichtenErstZurueck", FileRef=datei, ExeCommand="--entfernen --rollback"),
+                                    dict(rest, Id="WbEinrichtenErst", FileRef=datei, ExeCommand="--einrichten --erst"),
+                                    dict(fertig, Id="WbEinrichtenErstFertig", FileRef=datei, ExeCommand="--einrichten"),
                                     dict(rest, Id="WbEinrichten", FileRef=datei, ExeCommand="--einrichten")])
         dateien = {f.get("Id"): f.get("Source") for f in wurzel.iter(ns + "File")}
         self.assertEqual(dateien[datei], "$(var.Stufe)\\bin\\wb-plattform.exe")
         # --erst on a first installation only, the plain one on every other action but the removal; one after the other behind
         # InstallServices (StartServices follows in the standard sequence)
         folge = [dict(c.attrib) for s in wurzel.iter(ns + "InstallExecuteSequence") for c in s]
-        self.assertEqual(folge, [{"Action": "WbEinrichtenErst", "After": "InstallServices",
+        # the rollback action right before --erst and the commit action right after it, both with the condition of --erst (part B4)
+        self.assertEqual(folge, [{"Action": "WbEinrichtenErstZurueck", "After": "InstallServices",
                                   "Condition": "NOT Installed AND NOT WIX_UPGRADE_DETECTED"},
-                                 {"Action": "WbEinrichten", "After": "WbEinrichtenErst",
+                                 {"Action": "WbEinrichtenErst", "After": "WbEinrichtenErstZurueck",
+                                  "Condition": "NOT Installed AND NOT WIX_UPGRADE_DETECTED"},
+                                 {"Action": "WbEinrichtenErstFertig", "After": "WbEinrichtenErst",
+                                  "Condition": "NOT Installed AND NOT WIX_UPGRADE_DETECTED"},
+                                 {"Action": "WbEinrichten", "After": "WbEinrichtenErstFertig",
                                   "Condition": "NOT REMOVE~=\"ALL\" AND (Installed OR WIX_UPGRADE_DETECTED)"}])
         # the two conditions of bau.py never hold together, and one of them holds on every action but the removal: each condition read
         # as a formula of the three properties (REMOVE~="ALL" only with an installed product)
@@ -5934,6 +5951,12 @@ class MsiBau(unittest.TestCase):
                         self.assertEqual(erst, not installiert and not upgrade)
         # type 18 (an installed file as program) + deferred 0x400 + no impersonation 0x800
         self.assertEqual(int(self.bau.EINRICHTEN_TYP), 2 + 16 + 0x400 + 0x800)
+        # rollback 0x100 and commit 0x200 in the script, each without a check of the exit code (0x40)
+        self.assertEqual(int(self.bau.EINRICHTEN_ZURUECK_TYP), 18 + 0x40 + 0x100 + 0x400 + 0x800)
+        self.assertEqual(int(self.bau.EINRICHTEN_FERTIG_TYP), 18 + 0x40 + 0x200 + 0x400 + 0x800)
+        # neither runs on an update, a repair or a removal: the condition of --erst (a rollback of an update never takes its folders)
+        for aktion, _, bedingung, *_ in self.bau.EINRICHTEN_AKTIONEN[:3]:
+            self.assertEqual(bedingung, self.bau.EINRICHTEN_ERST_BEDINGUNG, aktion)
         # counter-check: without bin/wb-plattform.exe (scaffold) there is no custom action and no sequence of our own
         _, ohne = self.wxs([(z, a) for z, a in sorted(self.arten.items()) if z != "bin/wb-plattform.exe"])
         self.assertEqual(list(ohne.iter(ns + "CustomAction")) + list(ohne.iter(ns + "InstallExecuteSequence")), [])
@@ -6074,12 +6097,39 @@ class MsiBau(unittest.TestCase):
             "erst immer": (folge("WbEinrichtenErst", Condition=""), "msi_custom_action"),
             "erst vor den diensten": (folge("WbEinrichtenErst", Sequence="5700"), "msi_custom_action"),
             "erst nach dem start": (folge("WbEinrichtenErst", Sequence="5950"), "msi_custom_action"),
-            "erst nach der einfachen": (folge("WbEinrichtenErst", Sequence="5803"), "msi_custom_action"),
+            "erst nach der einfachen": (folge("WbEinrichtenErst", Sequence="5805"), "msi_custom_action"),
             "erst zweimal in der folge": (lambda t: t["InstallExecuteSequence"].append(
                 dict([s for s in t["InstallExecuteSequence"] if s["Action"] == "WbEinrichtenErst"][0], Sequence="5850")), "msi_custom_action"),
             "erst nicht in der folge": (lambda t: t.__setitem__("InstallExecuteSequence", [s for s in t["InstallExecuteSequence"]
                                                                                           if s["Action"] != "WbEinrichtenErst"]),
                                         "msi_custom_action"),
+            # part B4: the rollback and the commit action of --erst: type, place, condition, order
+            "zurueck als deferred": (aktion("WbEinrichtenErstZurueck", Type="3090"), "msi_custom_action"),
+            "zurueck mit pruefung": (aktion("WbEinrichtenErstZurueck", Type=str(3410 - 64)), "msi_custom_action"),
+            "zurueck als person": (aktion("WbEinrichtenErstZurueck", Type=str(3410 - 0x800)), "msi_custom_action"),
+            "zurueck als commit": (aktion("WbEinrichtenErstZurueck", Type="3666"), "msi_custom_action"),
+            "zurueck anderes argument": (aktion("WbEinrichtenErstZurueck", Target="--entfernen"), "msi_custom_action"),
+            "zurueck andere datei": (aktion("WbEinrichtenErstZurueck", Source=self.bau.msi_id("datei", "bin/wb.exe")),
+                                     "msi_custom_action"),
+            "zurueck fehlt": (lambda t: t.__setitem__("CustomAction", [c for c in t["CustomAction"]
+                                                                       if c["Action"] != "WbEinrichtenErstZurueck"]), "msi_custom_action"),
+            "zurueck beim upgrade": (folge("WbEinrichtenErstZurueck", Condition="NOT Installed"), "msi_custom_action"),
+            "zurueck immer": (folge("WbEinrichtenErstZurueck", Condition=""), "msi_custom_action"),
+            "zurueck bei der einfachen": (folge("WbEinrichtenErstZurueck", Condition="NOT REMOVE~=\"ALL\" AND (Installed OR WIX_UPGRADE_DETECTED)"),
+                                          "msi_custom_action"),
+            "zurueck nach erst": (folge("WbEinrichtenErstZurueck", Sequence="5802"), "msi_custom_action"),
+            "zurueck vor den diensten": (folge("WbEinrichtenErstZurueck", Sequence="5700"), "msi_custom_action"),
+            "zurueck nicht in der folge": (lambda t: t.__setitem__("InstallExecuteSequence", [s for s in t["InstallExecuteSequence"]
+                                                                                             if s["Action"] != "WbEinrichtenErstZurueck"]),
+                                           "msi_custom_action"),
+            "fertig als deferred": (aktion("WbEinrichtenErstFertig", Type="3090"), "msi_custom_action"),
+            "fertig als rollback": (aktion("WbEinrichtenErstFertig", Type="3410"), "msi_custom_action"),
+            "fertig anderes argument": (aktion("WbEinrichtenErstFertig", Target="--einrichten --erst"), "msi_custom_action"),
+            "fertig fehlt": (lambda t: t.__setitem__("CustomAction", [c for c in t["CustomAction"]
+                                                                      if c["Action"] != "WbEinrichtenErstFertig"]), "msi_custom_action"),
+            "fertig beim upgrade": (folge("WbEinrichtenErstFertig", Condition="NOT Installed"), "msi_custom_action"),
+            "fertig vor erst": (folge("WbEinrichtenErstFertig", Sequence="5800"), "msi_custom_action"),
+            "fertig nach der einfachen": (folge("WbEinrichtenErstFertig", Sequence="5805"), "msi_custom_action"),
             "binary": (lambda t: t.__setitem__("Binary", [{"Name": "WbEinrichten"}]), "msi_wix_binary"),
             # registry
             "dumpcount eins": (registry("LocalDumps\\wb-halter.exe", Value="#1"), "msi_localdumps"),

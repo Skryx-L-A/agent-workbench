@@ -79,6 +79,21 @@ pub const LAUF_SDDL: &str = "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x10
 /// 02.12.2026).
 pub const ADMIN_SDDL: &str = EBENE_SDDL;
 
+/// The name of the mark of a first installation below the level: a folder that only `--erst` makes, right after the level, and
+/// that `--einrichten` without `--erst` removes when the installation has gone through (the commit action of the MSI, and every
+/// update or repair). While it stands, the level and everything in it come from a run of `--erst` that has not gone through, and
+/// only then does `--entfernen --rollback` take anything (package contract, part B4, OPEN 42).
+pub const MARKE: &str = "erst-offen";
+/// The access list of the mark: administrators and `SYSTEM` full access, nothing for anyone else, not inherited, owner the
+/// administrators. Nobody but an administrator or `SYSTEM` can make a folder of this owner and list in the level.
+pub const MARKE_SDDL: &str = "O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)";
+
+/// The path of the mark of a first installation ([`MARKE`]).
+#[must_use]
+pub fn marke_pfad(programmdaten: &Path) -> PathBuf {
+    Teil::Ebene.pfad(programmdaten).join(MARKE)
+}
+
 /// The first `halter.json`, the start form of the holder contract (`rust/spec/halter/README.md`, section 2.2a; decision of the
 /// orchestrator, 02.12.2026): no account, no role, no target, no server, so the holder serves nobody until an administrator writes
 /// the file. alt: the reader of the holder needs one account in `konten` under Windows and ends with 78 on this form until it
@@ -162,9 +177,10 @@ pub enum Modus {
         /// `--erst`: make the level and its folders (none may exist).
         erst: bool,
     },
-    /// `--entfernen`, with `--rollback` as the rollback of `--einrichten`.
+    /// `--entfernen`, with `--rollback` as the rollback of `--einrichten --erst`.
     Entfernen {
-        /// `--rollback`: the same effect; the mode stands in the event.
+        /// `--rollback`: takes only what a run of `--erst` made that has not gone through (its mark stands); see [`ausfuehren`].
+        /// alt: "the same effect; the mode stands in the event".
         rollback: bool,
     },
 }
@@ -553,15 +569,31 @@ pub trait System {
         pfad: &Path,
         eigen: &dyn Fn(&str) -> bool,
     ) -> Result<Entfernt, Fehler>;
+    /// Opens the file `pfad` for deletion without following a reparse point, checks that it is a file and not redirected, and
+    /// removes it only when `eigen` holds for its access list and its content is exactly `inhalt`; otherwise
+    /// [`Entfernt::Fremd`] (another list or another content), [`Entfernt::Fehlt`] without such a file.
+    ///
+    /// # Errors
+    /// [`Fehler::Umgelenkt`], [`Fehler::Art`], [`Fehler::Os`].
+    fn datei_entfernen(
+        &mut self,
+        pfad: &Path,
+        eigen: &dyn Fn(&str) -> bool,
+        inhalt: &[u8],
+    ) -> Result<Entfernt, Fehler>;
 }
 
 /// Runs the mode over the system part `sys` and returns its end. Order of `--einrichten`: `SYSTEM` (77), load check (78),
 /// `%ProgramData%`, every service of [`DIENSTE`] installed and the SID of the holder (71); with `--erst` the level and its three
-/// folders made with their lists (73 when one exists); the level held and checked, each folder checked against its list (71,
-/// right after `--erst` 70); `halter.json` made when it is missing and checked (an existing one stays as it is); the frame of
-/// each service set and read back (70); the five entries of the filter engine set where they are not exact, and read back
-/// (70). `--entfernen`: `SYSTEM`, `%ProgramData%`, then each own empty folder removed in the order of [`Teil::ENTFERNEN`], the
-/// level checked as in `--einrichten` before; `--rollback` removes nothing while `halter.json` exists.
+/// folders made with their lists, the mark [`MARKE`] right after the level (73 when one exists); the level held and checked,
+/// each folder checked against its list (71, right after `--erst` 70); `halter.json` made when it is missing and checked (an
+/// existing one stays as it is); the frame of each service set and read back (70); the five entries of the filter engine set
+/// where they are not exact, and read back (70); without `--erst` at last the mark removed (71 when it is not own or not empty).
+/// `--entfernen`: `SYSTEM`, `%ProgramData%`, then each own empty folder removed in the order of [`Teil::ENTFERNEN`], the own
+/// mark before the level, the level checked as in `--einrichten` before. `--rollback` takes only what a run of `--erst` made
+/// that has not gone through: without the own mark only an own empty level; with it `halter.json` in the start form, then the
+/// own empty folders, the mark and the level; a `halter.json` of another list or content keeps everything (alt: "removes nothing
+/// while `halter.json` exists").
 #[must_use]
 pub fn ausfuehren(sys: &mut impl System, modus: Modus) -> Ende {
     match nutzer_ist_system(sys) {
@@ -607,6 +639,11 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<(), Ende> {
         for t in Teil::ANLEGEN {
             sys.ordner_anlegen(&t.pfad(&pd), &t.sddl(&halter))
                 .map_err(|f| Ende::aus(format!("{}_anlegen", t.wort()), f))?;
+            if t == Teil::Ebene {
+                // the mark of this run, before anything else lands in the level; it stays until the installation went through
+                sys.ordner_anlegen(&marke_pfad(&pd), MARKE_SDDL)
+                    .map_err(|f| Ende::aus("marke_anlegen", f))?;
+            }
         }
     }
     // after `--erst` a list that differs is a value read back (70); otherwise a place not as the contract says (71)
@@ -649,6 +686,17 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<(), Ende> {
     for o in Objekt::ALLE {
         filter_eintragen(sys, o, &plattform)?;
     }
+    if !erst {
+        // the installation has gone through (commit action) or is an older one (update, repair): its level is no longer a run of
+        // `--erst` that a rollback may take
+        match sys
+            .ordner_entfernen(&marke_pfad(&pd), &|ist| sddl_gleich(ist, MARKE_SDDL))
+            .map_err(|f| Ende::aus("marke", f))?
+        {
+            Entfernt::Ja | Entfernt::Fehlt => {}
+            Entfernt::Fremd | Entfernt::NichtLeer => return Err(Ende::mit(ORT, "marke", 0)),
+        }
+    }
     Ok(())
 }
 
@@ -674,15 +722,8 @@ fn entfernen(sys: &mut impl System, rollback: bool) -> Result<(), Ende> {
     let pd = sys
         .programmdaten()
         .map_err(|f| Ende::aus("programmdaten", f))?;
-    // A rollback after a failed update must not take folders of the installation that stays. `--erst` makes `halter.json`
-    // right after the folders, before the frame and the filter engine, and `--entfernen` never deletes it, so with the file the
-    // level and `halter\` stay anyway; a rollback then removes nothing. The guard reads only what is on the disk, no state of the run that is rolled back.
-    if rollback
-        && sys
-            .eintrag_da(&halter_json_pfad(&pd))
-            .map_err(|f| Ende::aus("rollback_halter_json", f))?
-    {
-        return Ok(());
+    if rollback {
+        return zurueckrollen(sys, &pd);
     }
     // without the account of the holder its folder cannot be proven own; it stays (and with it the level)
     let halter = sys.dienst_sid("wb-halter").ok();
@@ -690,27 +731,87 @@ fn entfernen(sys: &mut impl System, rollback: bool) -> Result<(), Ende> {
         if t == Teil::Halter && halter.is_none() {
             continue;
         }
-        let pfad = t.pfad(&pd);
-        let schritt = || format!("{}_entfernen", t.wort());
         if t == Teil::Ebene {
-            // the level is checked as in step 3.7; a missing level, another owner or a list that gives others deletion is
-            // not own and stays without an error, every other finding (redirected, another volume) ends the run
-            match sys.ebene_pruefen(&pfad) {
-                Ok(()) => {}
-                Err(
-                    Fehler::Fehlt
-                    | Fehler::Fremd
-                    | Fehler::Offen
-                    | Fehler::Os(DATEI_FEHLT | WEG_FEHLT),
-                ) => continue,
-                Err(f) => return Err(Ende::aus(schritt(), f)),
+            if !ebene_eigen(sys, &pd)? {
+                continue;
             }
+            // a mark left by a run of `--erst` is own as well and would keep the level
+            sys.ordner_entfernen(&marke_pfad(&pd), &|ist| sddl_gleich(ist, MARKE_SDDL))
+                .map_err(|f| Ende::aus("marke_entfernen", f))?;
         }
-        let soll = t.sddl(halter.as_deref().unwrap_or(""));
-        sys.ordner_entfernen(&pfad, &|ist| sddl_gleich(ist, &soll))
-            .map_err(|f| Ende::aus(schritt(), f))?;
+        ordner_weg(sys, &pd, t, halter.as_deref())?;
     }
     Ok(())
+}
+
+/// Checks the level as in step 3.7 before it is removed: `false` for a missing level, another owner or a list that gives others
+/// deletion (not own, it stays without an error); every other finding (redirected, another volume) ends the run.
+fn ebene_eigen(sys: &mut impl System, pd: &Path) -> Result<bool, Ende> {
+    match sys.ebene_pruefen(&Teil::Ebene.pfad(pd)) {
+        Ok(()) => Ok(true),
+        Err(
+            Fehler::Fehlt | Fehler::Fremd | Fehler::Offen | Fehler::Os(DATEI_FEHLT | WEG_FEHLT),
+        ) => Ok(false),
+        Err(f) => Err(Ende::aus("ebene_entfernen", f)),
+    }
+}
+
+/// Removes the folder `t` when it is own and empty; `halter` is the SID of the holder (its folder is never own without it).
+fn ordner_weg(
+    sys: &mut impl System,
+    pd: &Path,
+    t: Teil,
+    halter: Option<&str>,
+) -> Result<Entfernt, Ende> {
+    let soll = t.sddl(halter.unwrap_or(""));
+    sys.ordner_entfernen(&t.pfad(pd), &|ist| sddl_gleich(ist, &soll))
+        .map_err(|f| Ende::aus(format!("{}_entfernen", t.wort()), f))
+}
+
+/// `--entfernen --rollback`, the rollback action of `--einrichten --erst` (package contract, part B4, OPEN 42). It takes only
+/// what a run of `--erst` made that has not gone through, and it reads only what is on the disk:
+/// - The level must be own (checked as in step 3.7); otherwise nothing goes. A level that `--erst` found (73) is never own
+///   to this run: either it carries no own mark, or it is an installation that went through (its mark is gone).
+/// - Without the own mark [`MARKE`] only an own empty level goes (a run that ended between the level and its mark).
+/// - With the mark the level and all in it come from that run, since only administrators and `SYSTEM` write in it. First
+///   `halter.json`, only in the start form with its list; a file of another list or content keeps everything. Then `admin\`,
+///   `lauf\` and `halter\`, each only own and empty; the mark and the level go only when all three are gone.
+fn zurueckrollen(sys: &mut impl System, pd: &Path) -> Result<(), Ende> {
+    if !ebene_eigen(sys, pd)? {
+        return Ok(());
+    }
+    let marke = match sys.ordner_lesen(&marke_pfad(pd)) {
+        Ok(ist) => sddl_gleich(&ist, MARKE_SDDL),
+        Err(Fehler::Fehlt | Fehler::Os(DATEI_FEHLT | WEG_FEHLT)) => false,
+        Err(f) => return Err(Ende::aus("rollback_marke", f)),
+    };
+    if marke {
+        // without the account of the holder neither `halter.json` nor `halter\` can be proven own: both stay, and so the level
+        let halter = sys.dienst_sid("wb-halter").ok();
+        let soll = halter.as_deref().map(halter_json_sddl);
+        let json = sys
+            .datei_entfernen(
+                &halter_json_pfad(pd),
+                &|ist| soll.as_deref().is_some_and(|s| sddl_gleich(ist, s)),
+                HALTER_JSON.as_bytes(),
+            )
+            .map_err(|f| Ende::aus("halter_json_entfernen", f))?;
+        if !matches!(json, Entfernt::Ja | Entfernt::Fehlt) {
+            return Ok(());
+        }
+        let mut alle = true;
+        for t in [Teil::Admin, Teil::Lauf, Teil::Halter] {
+            // without the SID of the holder the list of `halter\` names no reader, so the folder is never own and stays
+            let weg = ordner_weg(sys, pd, t, halter.as_deref())?;
+            alle &= matches!(weg, Entfernt::Ja | Entfernt::Fehlt);
+        }
+        if !alle {
+            return Ok(());
+        }
+        sys.ordner_entfernen(&marke_pfad(pd), &|ist| sddl_gleich(ist, MARKE_SDDL))
+            .map_err(|f| Ende::aus("marke_entfernen", f))?;
+    }
+    ordner_weg(sys, pd, Teil::Ebene, None).map(drop)
 }
 
 // ---- SDDL -----------------------------------------------------------------------------------------------------------------

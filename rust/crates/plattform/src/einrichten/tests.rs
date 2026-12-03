@@ -67,9 +67,23 @@ impl Attrappe {
         ohne_gruppe.replacen("D:P(", "D:PAI(", 1)
     }
 
-    fn eingerichtet() -> Self {
+    /// A run of `--erst` that has not gone through: the mark stands.
+    fn erst_offen() -> Self {
         let mut a = Self::neu();
         assert_eq!(ausfuehren(&mut a, Modus::Einrichten { erst: true }).code, 0);
+        assert!(a.ordner.contains_key(&marke_pfad(&pd())));
+        a.protokoll.clear();
+        a
+    }
+
+    /// An installation that went through: `--erst`, then the commit action `--einrichten`, which removes the mark.
+    fn eingerichtet() -> Self {
+        let mut a = Self::erst_offen();
+        assert_eq!(
+            ausfuehren(&mut a, Modus::Einrichten { erst: false }).code,
+            0
+        );
+        assert!(!a.ordner.contains_key(&marke_pfad(&pd())));
         a.protokoll.clear();
         a
     }
@@ -210,6 +224,24 @@ impl System for Attrappe {
             return Ok(Entfernt::NichtLeer);
         }
         self.ordner.remove(pfad);
+        self.protokoll.push(format!("entfernt {}", pfad.display()));
+        Ok(Entfernt::Ja)
+    }
+
+    fn datei_entfernen(
+        &mut self,
+        pfad: &Path,
+        eigen: &dyn Fn(&str) -> bool,
+        inhalt: &[u8],
+    ) -> Result<Entfernt, Fehler> {
+        self.pruefe("datei_entfernen")?;
+        let Some((sddl, ist)) = self.dateien.get(pfad) else {
+            return Ok(Entfernt::Fehlt);
+        };
+        if !eigen(sddl) || ist.as_slice() != inhalt {
+            return Ok(Entfernt::Fremd);
+        }
+        self.dateien.remove(pfad);
         self.protokoll.push(format!("entfernt {}", pfad.display()));
         Ok(Entfernt::Ja)
     }
@@ -728,6 +760,7 @@ fn erst_legt_alles_an() {
         a.protokoll,
         [
             format!("anlegen {}", ebene.display()),
+            format!("anlegen {}", ebene.join("erst-offen").display()),
             format!("anlegen {}", ebene.join("lauf").display()),
             format!("anlegen {}", ebene.join("halter").display()),
             format!("anlegen {}", ebene.join("admin").display()),
@@ -1127,36 +1160,271 @@ fn endpfad_code_ist_nie_null() {
     assert_eq!((UNGUELTIGE_DATEN, KEIN_UNICODE), (13, 1113));
 }
 
+const ROLLBACK: Modus = Modus::Entfernen { rollback: true };
+
+/// The rollback of `--erst` (package contract, part B4, OPEN 42): a first installation that failed after `--erst` leaves
+/// nothing, also not `halter.json`, so that the next first installation finds no level.
 #[test]
-fn rollback_entfernt_nichts_solange_halter_json_besteht() {
-    const ROLLBACK: Modus = Modus::Entfernen { rollback: true };
-    // after a failed update the installation keeps every folder
-    let mut a = Attrappe::eingerichtet();
-    let vorher = a.ordner.clone();
+fn rollback_nimmt_alles_was_ein_offener_lauf_von_erst_anlegte() {
+    let ebene = pd().join("agent-workbench");
+    let mut a = Attrappe::erst_offen();
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!(
+        a.protokoll,
+        [
+            format!(
+                "entfernt {}",
+                ebene.join("halter").join("halter.json").display()
+            ),
+            format!("entfernt {}", ebene.join("admin").display()),
+            format!("entfernt {}", ebene.join("lauf").display()),
+            format!("entfernt {}", ebene.join("halter").display()),
+            format!("entfernt {}", ebene.join("erst-offen").display()),
+            format!("entfernt {}", ebene.display()),
+        ]
+    );
+    assert!(a.ordner.is_empty() && a.dateien.is_empty());
+    // the next first installation goes through again, and a second rollback finds nothing
+    assert_eq!(ausfuehren(&mut a, ERST), Ende::ok());
+    let mut a = Attrappe::erst_offen();
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    a.protokoll.clear();
     assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
     assert_eq!(a.protokoll, Vec::<String>::new());
-    assert_eq!(a.ordner, vorher);
-    // a first installation that failed before halter.json: every own empty folder goes, as with `--entfernen`
-    let mut a = Attrappe::eingerichtet();
-    a.dateien.clear();
+}
+
+#[test]
+fn rollback_nach_einem_abbruch_mitten_in_erst() {
+    // `--erst` ended after a folder (each step of the making in turn): everything it made goes, the level last
+    for nach in 1..=4 {
+        let mut a = Attrappe::erst_offen();
+        a.dateien.clear();
+        let weg: Vec<PathBuf> = [Teil::Admin, Teil::Halter, Teil::Lauf]
+            .into_iter()
+            .take(4 - nach)
+            .map(|t| t.pfad(&pd()))
+            .collect();
+        for p in &weg {
+            a.ordner.remove(p);
+        }
+        assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok(), "{nach}");
+        assert!(a.ordner.is_empty(), "{nach}");
+    }
+    // a run that ended between the level and its mark: the own empty level goes
+    let mut a = Attrappe::neu();
+    a.ordner
+        .insert(Teil::Ebene.pfad(&pd()), Attrappe::wie_system(EBENE_SDDL));
     assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
     assert!(a.ordner.is_empty());
-    assert_eq!(a.protokoll.len(), 4);
-    // the system cannot say whether the file exists: 70, nothing removed
+    // a run that ended before the level (73 on it, a service missing, not SYSTEM): there is no level, nothing to do
+    let mut a = Attrappe::neu();
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!(a.protokoll, Vec::<String>::new());
+}
+
+/// The rollback never takes a folder of an existing installation: after a failed update, a repair or an older installation it
+/// finds no mark; a level that `--erst` found (73) is not of this run.
+#[test]
+fn rollback_nimmt_einer_bestehenden_installation_nichts() {
+    let bestehend = |a: &mut Attrappe| {
+        let (ordner, dateien) = (a.ordner.clone(), a.dateien.clone());
+        assert_eq!(ausfuehren(a, ROLLBACK), Ende::ok());
+        assert_eq!(a.protokoll, Vec::<String>::new());
+        assert_eq!((&a.ordner, &a.dateien), (&ordner, &dateien));
+    };
+    // an installation that went through (the commit action removed the mark), still in the start form
+    let mut a = Attrappe::eingerichtet();
+    bestehend(&mut a);
+    // a failed update or repair: `--einrichten` ran or not, and the rollback is called anyway
+    let mut a = Attrappe::eingerichtet();
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::ok());
+    a.protokoll.clear();
+    bestehend(&mut a);
+    // a used installation: a configured halter.json, files in lauf\ and admin\
+    let mut a = Attrappe::eingerichtet();
+    a.dateien.get_mut(&halter_json_pfad(&pd())).expect("file").1 =
+        b"{\"fassung\":1,\"konten\":{\"a\":{}}}".to_vec();
+    bestehend(&mut a);
+    // a first installation that found the level (73): the existing one stays as it is
+    let mut a = Attrappe::eingerichtet();
+    assert_eq!(
+        ausfuehren(&mut a, ERST),
+        Ende::mit(73, "ebene_anlegen", 183)
+    );
+    a.protokoll.clear();
+    bestehend(&mut a);
+    // even with all its folders empty and without halter.json (the file deleted by hand)
     let mut a = Attrappe::eingerichtet();
     a.dateien.clear();
-    a.fehler.insert("da", Fehler::Os(5));
+    bestehend(&mut a);
+}
+
+/// A mark that is not own does not count: only an administrator or `SYSTEM` can make a folder of that owner and list in the
+/// level. A level of another owner (made by a standard account before the installation) is never touched.
+#[test]
+fn rollback_fremde_marke_und_fremde_ebene() {
+    let marke = marke_pfad(&pd());
+    // a mark of another owner or list in an existing installation
+    for liste in [
+        "O:S-1-5-21-1-2-3-1001D:P(A;;FA;;;SY)(A;;FA;;;BA)",
+        "O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;BU)",
+        "O:BAD:AI(A;;FA;;;SY)(A;;FA;;;BA)",
+    ] {
+        let mut a = Attrappe::eingerichtet();
+        a.ordner.insert(marke.clone(), liste.to_owned());
+        let (ordner, dateien) = (a.ordner.clone(), a.dateien.clone());
+        assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok(), "{liste}");
+        assert_eq!((a.ordner, a.dateien), (ordner, dateien), "{liste}");
+    }
+    // a level of another owner, also with a mark of its own: not own, nothing goes; a list that gives others deletion as well
+    for f in [Fehler::Fremd, Fehler::Offen] {
+        let mut a = Attrappe::erst_offen();
+        a.fehler.insert("ebene", f);
+        let ordner = a.ordner.clone();
+        assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok(), "{f:?}");
+        assert_eq!(a.ordner, ordner, "{f:?}");
+    }
+    // a redirected level or mark ends the run without removing anything
+    let mut a = Attrappe::erst_offen();
+    a.fehler.insert("ebene", Fehler::Umgelenkt);
     assert_eq!(
         ausfuehren(&mut a, ROLLBACK),
-        Ende::mit(70, "rollback_halter_json", 5)
+        Ende::mit(71, "ebene_entfernen", 0)
+    );
+    let mut a = Attrappe::erst_offen();
+    a.umgelenkt.push(marke.clone());
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(71, "rollback_marke", 0)
     );
     assert_eq!(a.protokoll, Vec::<String>::new());
-    // `--entfernen` alone does not ask
-    let mut a = Attrappe::eingerichtet();
+}
+
+/// Within an open run of `--erst`: a `halter.json` of another list or content keeps everything; a folder that is not own or
+/// not empty stays, and with it the mark and the level (a second rollback can go on).
+#[test]
+fn rollback_behaelt_was_nicht_von_diesem_lauf_ist() {
+    let json = halter_json_pfad(&pd());
+    let mut a = Attrappe::erst_offen();
+    a.dateien.get_mut(&json).expect("file").1 = b"{}".to_vec();
+    let ordner = a.ordner.clone();
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!(a.ordner, ordner);
+    assert!(a.dateien.contains_key(&json));
+    let mut a = Attrappe::erst_offen();
+    a.dateien.get_mut(&json).expect("file").0 = "O:BAD:P(A;;FA;;;BA)".to_owned();
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!(a.protokoll, Vec::<String>::new());
+    // without the account of the holder neither halter.json nor halter\ is own
+    let mut a = Attrappe::erst_offen();
+    a.dienste.remove("wb-halter");
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!(a.protokoll, Vec::<String>::new());
+    let mut a = Attrappe::erst_offen();
     a.dateien.clear();
-    a.fehler.insert("da", Fehler::Os(5));
+    a.dienste.remove("wb-halter");
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    // `admin\` and `lauf\` go; `halter\`, the mark and the level stay
+    assert_eq!(
+        a.ordner.keys().collect::<Vec<_>>(),
+        [
+            &Teil::Ebene.pfad(&pd()),
+            &marke_pfad(&pd()),
+            &Teil::Halter.pfad(&pd())
+        ]
+    );
+    // a folder that is not empty: the others go, the mark and the level stay; once it is empty a second rollback ends the work
+    let mut a = Attrappe::erst_offen();
+    let lauf = Teil::Lauf.pfad(&pd());
+    a.leer_nicht.push(lauf.clone());
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!(
+        a.ordner.keys().collect::<Vec<_>>(),
+        [&Teil::Ebene.pfad(&pd()), &marke_pfad(&pd()), &lauf]
+    );
+    a.leer_nicht.clear();
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert!(a.ordner.is_empty());
+    // the system fails: the code names the step, the mark stays
+    let mut a = Attrappe::erst_offen();
+    a.fehler.insert("datei_entfernen", Fehler::Os(32));
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(70, "halter_json_entfernen", 32)
+    );
+    let mut a = Attrappe::erst_offen();
+    a.fehler.insert("entfernen", Fehler::Os(5));
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(70, "admin_entfernen", 5)
+    );
+    assert!(a.ordner.contains_key(&marke_pfad(&pd())));
+}
+
+/// `--einrichten` without `--erst` removes the own mark at the end (the commit action, an update, a repair); a mark that is not
+/// own or not empty is a place not as the contract says (71), and a failed run keeps it.
+#[test]
+fn einrichten_ohne_erst_nimmt_die_marke() {
+    let marke = marke_pfad(&pd());
+    let mut a = Attrappe::erst_offen();
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::ok());
+    assert_eq!(
+        a.protokoll.last().map(String::as_str),
+        Some(format!("entfernt {}", marke.display()).as_str())
+    );
+    assert!(!a.ordner.contains_key(&marke));
+    let mut a = Attrappe::erst_offen();
+    a.ordner
+        .insert(marke.clone(), "O:BAD:P(A;;FA;;;BU)".to_owned());
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::mit(71, "marke", 0));
+    let mut a = Attrappe::erst_offen();
+    a.leer_nicht.push(marke.clone());
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::mit(71, "marke", 0));
+    let mut a = Attrappe::erst_offen();
+    a.umgelenkt.push(marke.clone());
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::mit(71, "marke", 0));
+    let mut a = Attrappe::erst_offen();
+    a.filter_taub = true;
+    a.filter.insert("engine", FILTER_ROH.to_owned());
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN).code, 70);
+    assert!(a.ordner.contains_key(&marke));
+    // `--erst` keeps its mark; a mark that exists already is 73 as every folder is
+    let mut a = Attrappe::neu();
+    a.ordner.insert(marke.clone(), MARKE_SDDL.to_owned());
+    assert_eq!(
+        ausfuehren(&mut a, ERST),
+        Ende::mit(73, "marke_anlegen", 183)
+    );
+    assert_eq!(
+        (MARKE, MARKE_SDDL),
+        ("erst-offen", "O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)")
+    );
+    assert_eq!(marke, pd().join("agent-workbench").join("erst-offen"));
+}
+
+/// `--entfernen` takes an own mark as well, so that the level can go.
+#[test]
+fn entfernen_nimmt_auch_die_marke() {
+    let mut a = Attrappe::erst_offen();
+    a.dateien.clear();
     assert_eq!(ausfuehren(&mut a, ENTFERNEN), Ende::ok());
     assert!(a.ordner.is_empty());
+    let mut a = Attrappe::erst_offen();
+    a.dateien.clear();
+    a.ordner
+        .insert(marke_pfad(&pd()), "O:BAD:P(A;;FA;;;BU)".to_owned());
+    assert_eq!(ausfuehren(&mut a, ENTFERNEN), Ende::ok());
+    assert_eq!(
+        a.ordner.keys().collect::<Vec<_>>(),
+        [&Teil::Ebene.pfad(&pd()), &marke_pfad(&pd())]
+    );
+    let mut a = Attrappe::erst_offen();
+    a.dateien.clear();
+    a.umgelenkt.push(marke_pfad(&pd()));
+    assert_eq!(
+        ausfuehren(&mut a, ENTFERNEN),
+        Ende::mit(71, "marke_entfernen", 0)
+    );
 }
 
 #[test]

@@ -1408,17 +1408,33 @@ KOMPONENTE_64BIT = 256
 # - `--einrichten` on an upgrade, a repair and a change, never on the removal: it only checks the existing level (a deviation is a code
 #   and stops), creates halter.json if it is missing and sets the frame of each service (contract windows-einschluss, "Dienstrahmen").
 # alt: one action `--einrichten` with the condition NOT REMOVE~="ALL". No library in Binary: the allowed names of Binary are none (Z12).
+# Part B4 (contract, OPEN 42): two more rows around --erst, with its condition. The rollback action `--entfernen --rollback` stands right
+# before --erst, so that the Windows Installer runs it when the installation fails at --erst or after it; it takes only what a run of
+# --erst made that has not gone through (the mark `erst-offen` in the level). The commit action `--einrichten` right after --erst runs
+# only when the installation went through and removes the mark, so that a later rollback never takes an installation. Both ignore their
+# exit code (0x40): a rollback or a commit cannot stop the installer any more; the event of wb-plattform records the code.
 EINRICHTEN_ZIEL = "bin/wb-plattform.exe"
+# type 18 (an installed file as program) + 0x400 (in the script) + 0x800 (no impersonation); rollback + 0x100, commit + 0x200, each + 0x40
 EINRICHTEN_TYP = "3090"
+EINRICHTEN_ZURUECK_TYP = "3410"
+EINRICHTEN_FERTIG_TYP = "3666"
 EINRICHTEN_ERST_AKTION = "WbEinrichtenErst"
 EINRICHTEN_ERST_ARGUMENT = "--einrichten --erst"
 EINRICHTEN_ERST_BEDINGUNG = f"NOT Installed AND NOT {UPGRADE_EIGENSCHAFT}"
+EINRICHTEN_ZURUECK_AKTION = "WbEinrichtenErstZurueck"
+EINRICHTEN_ZURUECK_ARGUMENT = "--entfernen --rollback"
+EINRICHTEN_FERTIG_AKTION = "WbEinrichtenErstFertig"
+EINRICHTEN_FERTIG_ARGUMENT = "--einrichten"
 EINRICHTEN_AKTION = "WbEinrichten"
 EINRICHTEN_ARGUMENT = "--einrichten"
 EINRICHTEN_BEDINGUNG = f"NOT REMOVE~=\"ALL\" AND (Installed OR {UPGRADE_EIGENSCHAFT})"
-# (action, argument, condition) in the order of the sequence
-EINRICHTEN_AKTIONEN = ((EINRICHTEN_ERST_AKTION, EINRICHTEN_ERST_ARGUMENT, EINRICHTEN_ERST_BEDINGUNG),
-                       (EINRICHTEN_AKTION, EINRICHTEN_ARGUMENT, EINRICHTEN_BEDINGUNG))
+# (action, argument, condition, Execute, Return, type) in the order of the sequence. alt: (action, argument, condition) of the two
+# deferred rows, without the rollback and the commit action of --erst
+EINRICHTEN_AKTIONEN = (
+    (EINRICHTEN_ZURUECK_AKTION, EINRICHTEN_ZURUECK_ARGUMENT, EINRICHTEN_ERST_BEDINGUNG, "rollback", "ignore", EINRICHTEN_ZURUECK_TYP),
+    (EINRICHTEN_ERST_AKTION, EINRICHTEN_ERST_ARGUMENT, EINRICHTEN_ERST_BEDINGUNG, "deferred", "check", EINRICHTEN_TYP),
+    (EINRICHTEN_FERTIG_AKTION, EINRICHTEN_FERTIG_ARGUMENT, EINRICHTEN_ERST_BEDINGUNG, "commit", "ignore", EINRICHTEN_FERTIG_TYP),
+    (EINRICHTEN_AKTION, EINRICHTEN_ARGUMENT, EINRICHTEN_BEDINGUNG, "deferred", "check", EINRICHTEN_TYP))
 EINRICHTEN_NACH = "InstallServices"
 EINRICHTEN_VOR = "StartServices"
 BINARY_ERLAUBT = ()
@@ -1450,8 +1466,8 @@ def wxs_text(version, dateien, localdumps):
     from its path; manifest.json is the last file (its own medium 2, so its sequence follows every file of medium 1, the merge module too).
     Sources and the merge module come from the preprocessor variables `Stufe` and `MergeModul` (`wix build -d Stufe=… -d MergeModul=…`).
     A program of DIENSTE gets ServiceInstall and ServiceControl in its component; the keys of LocalDumps and the event sources lie in two
-    components of their own; with bin/wb-plattform.exe come the custom actions `--einrichten --erst` and `--einrichten` (part B3). Nothing
-    lies below %ProgramData%: --einrichten --erst creates the level."""
+    components of their own; with bin/wb-plattform.exe come the custom actions `--einrichten --erst` and `--einrichten` (part B3) and
+    the rollback and the commit action of `--erst` (part B4). Nothing lies below %ProgramData%: --einrichten --erst creates the level."""
     from xml.sax.saxutils import quoteattr
     gesehen = set()
     for ziel, art in dateien:
@@ -1534,10 +1550,11 @@ def wxs_text(version, dateien, localdumps):
     ]
     if any(ziel == EINRICHTEN_ZIEL for ziel, _ in dateien):
         kopf += [f"    <CustomAction Id=\"{aktion}\" FileRef=\"{msi_id('datei', EINRICHTEN_ZIEL)}\" ExeCommand={quoteattr(argument)}"
-                 " Execute=\"deferred\" Impersonate=\"no\" Return=\"check\" />" for aktion, argument, _ in EINRICHTEN_AKTIONEN]
+                 f" Execute=\"{ausfuehrung}\" Impersonate=\"no\" Return=\"{rueckgabe}\" />"
+                 for aktion, argument, _, ausfuehrung, rueckgabe, _ in EINRICHTEN_AKTIONEN]
         kopf.append("    <InstallExecuteSequence>")
         vorher = EINRICHTEN_NACH
-        for aktion, _, bedingung in EINRICHTEN_AKTIONEN:
+        for aktion, _, bedingung, *_ in EINRICHTEN_AKTIONEN:
             kopf.append(f"      <Custom Action=\"{aktion}\" After=\"{vorher}\" Condition={quoteattr(bedingung)} />")
             vorher = aktion
         kopf.append("    </InstallExecuteSequence>")
@@ -1851,24 +1868,26 @@ def dienste_pruefen(tab, ziele, gefunden, endung):
     for t in ("MsiServiceConfig", "MsiServiceConfigFailureActions"):
         for s in tab.get(t, []):
             probleme.append(("msi_dienst", f"{t}: {s.get('Name')}"))
-    # custom actions: the type-51 rows of the merge module and exactly the two rows of --einrichten on the file bin/wb-plattform.exe
+    # custom actions: the type-51 rows of the merge module and exactly the four rows of EINRICHTEN_AKTIONEN on the file
+    # bin/wb-plattform.exe, each with its type (alt: the two deferred rows of --einrichten; part B4 adds rollback and commit of --erst)
     einrichten = EINRICHTEN_ZIEL in {z.lower() for z in ziele}
     eigene = []
     for c in tab.get("CustomAction", []):
         if endung and c.get("Action", "").lower().endswith(endung) and c.get("Type") == "51":
             continue
         eigene.append((c.get("Action"), c.get("Type"), c.get("Source"), c.get("Target")))
-    soll = sorted((aktion, EINRICHTEN_TYP, zeile_von(EINRICHTEN_ZIEL, "File"), argument)
-                  for aktion, argument, _ in EINRICHTEN_AKTIONEN) if einrichten else []
+    soll = sorted((aktion, typ, zeile_von(EINRICHTEN_ZIEL, "File"), argument)
+                  for aktion, argument, _, _, _, typ in EINRICHTEN_AKTIONEN) if einrichten else []
     if sorted(eigene) != soll:
         probleme.append(("msi_custom_action", f"CustomAction {eigene} statt {soll}"))
     folge = {}
     for s in tab["InstallExecuteSequence"]:
         folge.setdefault(s.get("Action"), []).append(s)
     if einrichten:
-        # InstallServices < --einrichten --erst < --einrichten < StartServices, each once with its condition
-        kette = [folge.get(EINRICHTEN_NACH, [])] + [folge.get(a, []) for a, _, _ in EINRICHTEN_AKTIONEN] + [folge.get(EINRICHTEN_VOR, [])]
-        bedingungen = [None] + [b for _, _, b in EINRICHTEN_AKTIONEN] + [None]
+        # InstallServices < rollback of --erst < --einrichten --erst < commit of --erst < --einrichten < StartServices, each once
+        # with its condition (alt: without the rollback and the commit row)
+        kette = [folge.get(EINRICHTEN_NACH, [])] + [folge.get(a, []) for a, *_ in EINRICHTEN_AKTIONEN] + [folge.get(EINRICHTEN_VOR, [])]
+        bedingungen = [None] + [b for _, _, b, *_ in EINRICHTEN_AKTIONEN] + [None]
         try:
             gut = (all(len(z) == 1 for z in kette)
                    and all(b is None or z[0].get("Condition") == b for z, b in zip(kette, bedingungen))
@@ -1879,7 +1898,7 @@ def dienste_pruefen(tab, ziele, gefunden, endung):
             probleme.append(("msi_custom_action", f"InstallExecuteSequence {EINRICHTEN_NACH} .. {EINRICHTEN_VOR}: "
                                                   f"{[[(s.get('Action'), s.get('Condition'), s.get('Sequence')) for s in z] for z in kette]}"))
     else:
-        for aktion in [a for a, _, _ in EINRICHTEN_AKTIONEN if a in folge]:
+        for aktion in [a for a, *_ in EINRICHTEN_AKTIONEN if a in folge]:
             probleme.append(("msi_custom_action", f"InstallExecuteSequence {aktion} ohne {EINRICHTEN_ZIEL}"))
     return probleme
 

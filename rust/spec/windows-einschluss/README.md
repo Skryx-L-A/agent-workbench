@@ -2282,7 +2282,7 @@ startet das Programm ohne Argumente`.
    4. `%ProgramData%` aus `winsys::programmdaten`, nie aus der Umgebung.
    5. Die Dienste `wb-plattform` und `wb-halter` sind eingetragen (`OpenServiceW`, sonst 71 mit 1060), und die SIDs ihrer virtuellen
       Konten lösen auf (`winsys::konto_sid`).
-   6. Nur mit `--erst`: die Ebene und ihre drei Ordner nach Punkt 4.
+   6. Nur mit `--erst`: die Ebene und ihre drei Ordner nach Punkt 4, gleich nach der Ebene die Marke `erst-offen` (Punkt 9).
    7. Die Ebene mit `winsys::eltern_oeffnen` öffnen, prüfen und bis zum Ende halten; Besitzer und DACL gleich Punkt 4. Dann `lauf\`,
       `halter\` und `admin\`, je ohne Reparse-Punkt geöffnet, als Ordner, nicht umgelenkt (`winsys::nicht_umgelenkt`), Besitzer und
       DACL gleich Punkt 4. Ein fehlender Ordner, eine Umlenkung oder eine andere Liste ist 71; gleich nach `--erst` ist eine andere
@@ -2290,6 +2290,8 @@ startet das Programm ohne Argumente`.
    8. `halter.json` nach Punkt 5.
    9. Für `wb-plattform` und `wb-halter` die Rahmenwerte nach Punkt 6, gesetzt und zurückgelesen.
    10. Die fünf Einträge der Filter-Engine nach Punkt 7.
+   11. Nur ohne `--erst`: die eigene, leere Marke `erst-offen` entfernen (Punkt 9); eine fremde, nicht leere oder umgelenkte Marke ist
+       71 mit dem Schritt `marke` (Paket-Vertrag, Teil B4).
 4. **Ebene und Ordner.** `--erst` legt `%ProgramData%\agent-workbench`, dann `lauf\`, `halter\` und `admin\` mit `CreateDirectoryW`
    an, die Sicherheitsbeschreibung schon beim Anlegen (aus der SDDL, nie nachträglich). Besteht ein Eintrag dieses Namens, auch ein
    Link oder eine Junction, scheitert der Aufruf mit 183; der Lauf endet dann mit 73, und nichts danach geschieht. Ohne `--erst`
@@ -2361,7 +2363,19 @@ startet das Programm ohne Argumente`.
    die Datei besteht. alt: „Jeder Ordner wird mit `DELETE` ohne Reparse-Punkt geöffnet und geprüft wie in Punkt 3.7“; der Code
    prüfte die Ebene dabei nur wie einen Ordner, ohne das Volume.
 
-   **Rollback nur zur Erstinstallation.** Der Installer plant `--entfernen --rollback` nur als Rückwärtsaktion zu
+   `--entfernen` nimmt vor der Ebene auch eine eigene, leere Marke `erst-offen` (Liste `O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)`).
+
+   **Rollback nur zur Erstinstallation, nur für einen Lauf von `--erst`, der nicht durchging** (Paket-Vertrag
+   `rust/spec/paket/README.md`, Nachtrag „Rollback der Erstinstallation (Teil B4)“, 03.12.2026). Der Installer plant
+   `--entfernen --rollback` nur als Rückwärtsaktion zu `--einrichten --erst`, nie zu `--einrichten` ohne `--erst`, und
+   `--einrichten` als Commit-Aktion der Erstinstallation. `--erst` legt gleich nach der Ebene die Marke `erst-offen` an;
+   `--einrichten` ohne `--erst` (die Commit-Aktion, jedes Update, jede Reparatur) entfernt sie. Der Rollback liest nur, was auf der
+   Platte steht: Eine Ebene, die nicht eigen ist, bleibt. Ohne eigene Marke geht nur eine eigene, leere Ebene. Mit eigener Marke geht
+   zuerst `halter.json`, nur mit der Liste aus Punkt 5 und genau der Startform (sonst bleibt alles, Schritt `halter_json_entfernen` bei
+   einem Fehler des Systems), dann `admin\`, `lauf\` und `halter\`, je eigen und leer, und erst wenn alle drei weg sind, die Marke und
+   die Ebene. Eine umgelenkte Marke ist 71 mit `rollback_marke`. Eine bestehende Installation hat keine Marke mehr; der Rollback nimmt
+   ihr nichts, auch nach einem gescheiterten Update, einer Reparatur, ohne `halter.json` und wenn `--erst` ihre Ebene mit 73 vorfand.
+   alt: „**Rollback nur zur Erstinstallation.** Der Installer plant `--entfernen --rollback` nur als Rückwärtsaktion zu
    `--einrichten --erst`, nie zu `--einrichten` ohne `--erst` (Aktualisierung, Reparatur). Grund (Gegenlesung des Plattformdienstes,
    02.12.2026, hergeleitet): Eine Aktualisierung ruft `--einrichten` ohne `--erst`; scheitert sie danach, etwa mit 70 an der
    Filter-Engine, und rollt der Installer mit `--entfernen --rollback` zurück, nähme der Lauf die leeren eigenen Ordner `admin\` und
@@ -2374,7 +2388,8 @@ startet das Programm ohne Argumente`.
    `admin\` und `lauf\` bleiben. Scheiterte sie vorher, fehlt die Datei, und `--rollback` entfernt wie `--entfernen` jeden eigenen
    leeren Ordner. Nicht gedeckt ist eine alte Installation ohne `halter.json` (die Datei von Hand gelöscht). Die Rückwärtsaktion, die
    nur entfernt, was derselbe Lauf angelegt hat, bringt Teil B4 (Paket-Vertrag `rust/spec/paket/README.md`, OPEN 42: Rollback der
-   angelegten Ordner). alt: „`--rollback` hat dieselbe Wirkung; der Schalter steht nur im Ereignis.“
+   angelegten Ordner).“ Davor: „`--rollback` hat dieselbe Wirkung; der Schalter steht nur im Ereignis.“ Der Grund, den Rollback nicht
+   zu `--einrichten` ohne `--erst` zu planen, gilt weiter.
 
    Die Einträge der Filter-Engine und die Ablage nach `PURGE=1` gehören zum Teil B4 des Pakets.
 10. **Reihenfolge in der MSI (hergeleitet, nicht gemessen).** Das Merge Module `Microsoft_VC143_CRT_x64.msm` wird in die Tabelle
@@ -2385,18 +2400,21 @@ startet das Programm ohne Argumente`.
     bewertet den Ordner, nicht die Fassung. Gemessen wird die Reihenfolge erst mit einer gebauten MSI im Klon (Tabelle
     `InstallExecuteSequence` aus der MSI lesen). Die Rollback-Aktion mit `--entfernen --rollback` steht als Typ Rollback
     (`Execute="rollback"`, als `SYSTEM`) in der Folge direkt vor der Aktion mit `--einrichten --erst` und trägt deren Bedingung
-    (Erstinstallation). Die Aktion mit `--einrichten` ohne `--erst` bekommt keine Rollback-Aktion (Grund in Punkt 9).
+    (Erstinstallation). Die Aktion mit `--einrichten` ohne `--erst` bekommt keine Rollback-Aktion (Grund in Punkt 9). Direkt nach der
+    Aktion mit `--erst` steht eine Commit-Aktion mit `--einrichten` und derselben Bedingung, die die Marke entfernt (Paket-Vertrag,
+    Teil B4).
 11. **Fälle.** Rein, auf jedem System: `rust/crates/plattform/src/einrichten/tests.rs` (Aufruf, Codes je eine Bedeutung, SDDL-Vergleich
     mit Gegenproben, Einträge der Filter-Engine, Rahmenwerte mit den Rechten je Dienst, beide Modi über eine Attrappe: `--erst` legt alles an, ein zweiter Lauf
     ohne `--erst` ändert nichts außer den Rahmenwerten, 73 für jeden vorhandenen Ordner und eine Junction, 71 ohne Ebene, für jeden
     fehlenden, umgelenkten oder anders gelisteten Ordner und für jeden fehlenden Dienst, 77 vor allem anderen, 78 vor jedem Anlegen, 70
     mit Code für jeden scheiternden Aufruf und jede Abweichung beim Zurücklesen, 71 mit 2 und 3 für einen fehlenden Pfad, die Zahl
     der Endpfad-Abfrage nie 0, `--entfernen` nur für eigene leere Ordner und mit der Prüfung der Ebene nach Punkt 3.7,
-    `--rollback` ohne Wirkung neben `halter.json`);
+    `--rollback` nur mit eigener Marke, nie gegen eine bestehende Installation; alt: „`--rollback` ohne Wirkung neben `halter.json`“);
     `rust/crates/plattform/tests/programm.rs` (64 und 69 über das Programm). Unter Windows, ohne `SYSTEM`: die Einheitstests in
     `rust/crates/plattform/src/sys/einrichten_windows.rs` (Liste beim Anlegen, 183 und Umlenkung an einer Junction, 3 und 2 für
     einen fehlenden Pfad, `eintrag_da`, `CREATE_NEW`,
-    Entfernen nur leer und eigen, Ladeprüfung des Testprogramms, fehlender Dienst 1060; die Listen der fünf Objekte nur als
+    Entfernen nur leer und eigen, eine Datei nur eigen und mit genau dem erwarteten Inhalt
+    (`datei_entfernen`, Teil B4), Ladeprüfung des Testprogramms, fehlender Dienst 1060; die Listen der fünf Objekte nur als
     Administrator, darum `#[ignore]` und im Skriptsatz mit `--ignored --exact` gerufen). Als
     `SYSTEM` misst ein Skriptsatz im Wegwerf-Klon über eine geplante Aufgabe: 77 als Person, `--erst` gegen einen vorhandenen Ordner
     und eine Junction (73), zweiter Lauf ohne `--erst` (0), Rahmenwerte, die fünf Einträge und die Ereigniszeile. Stand 02.12.2026:

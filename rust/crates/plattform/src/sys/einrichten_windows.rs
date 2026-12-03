@@ -9,7 +9,7 @@
 
 use std::ffi::c_void;
 use std::fs::{File, OpenOptions};
-use std::io::{self, Write as _};
+use std::io::{self, Read as _, Write as _};
 use std::os::windows::ffi::OsStrExt as _;
 use std::os::windows::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _, OwnedHandle};
@@ -277,6 +277,10 @@ const READ_CONTROL: u32 = 0x0002_0000;
 const SYNCHRONIZE: u32 = 0x0010_0000;
 /// `FILE_READ_ATTRIBUTES`.
 const FILE_READ_ATTRIBUTES: u32 = 0x80;
+/// `FILE_READ_DATA`.
+const FILE_READ_DATA: u32 = 0x1;
+/// `FILE_SHARE_READ`: a file opened for deletion shares neither writing nor deletion.
+const NUR_LESEN_TEILEN: u32 = 0x1;
 /// `FILE_TRAVERSE`.
 const FILE_TRAVERSE: u32 = 0x20;
 /// `FileDispositionInfo` of `FILE_INFO_BY_HANDLE_CLASS`.
@@ -877,6 +881,68 @@ impl System for WinEinrichtung {
         drop(f);
         Ok(Entfernt::Ja)
     }
+
+    fn datei_entfernen(
+        &mut self,
+        pfad: &Path,
+        eigen: &dyn Fn(&str) -> bool,
+        inhalt: &[u8],
+    ) -> Result<Entfernt, Fehler> {
+        let f = match OpenOptions::new()
+            .access_mode(
+                LOESCHEN | READ_CONTROL | FILE_READ_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+            )
+            .share_mode(NUR_LESEN_TEILEN)
+            // a folder of that name opens as well and is then refused as another art
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(pfad)
+        {
+            Ok(f) => f,
+            Err(e) => {
+                return match aus_io(&e) {
+                    Fehler::Os(einrichten::DATEI_FEHLT | einrichten::WEG_FEHLT) => {
+                        Ok(Entfernt::Fehlt)
+                    }
+                    f => Err(f),
+                };
+            }
+        };
+        let m = f.metadata().map_err(|e| aus_io(&e))?;
+        if m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(Fehler::Umgelenkt);
+        }
+        if !m.is_file() {
+            return Err(Fehler::Art);
+        }
+        winsys::nicht_umgelenkt(pfad, &f)?;
+        if !eigen(&sddl_von_griff(&f)?) {
+            return Ok(Entfernt::Fremd);
+        }
+        // the content up to one byte more than `inhalt`: a longer file differs as well
+        let mut gelesen = Vec::with_capacity(inhalt.len() + 1);
+        (&f).take(u64::try_from(inhalt.len()).map_or(u64::MAX, |n| n.saturating_add(1)))
+            .read_to_end(&mut gelesen)
+            .map_err(|e| aus_io(&e))?;
+        if gelesen != inhalt {
+            return Ok(Entfernt::Fremd);
+        }
+        let loeschen: u8 = 1;
+        // SAFETY: `f` is open with `DELETE`; `loeschen` is a FILE_DISPOSITION_INFO of one byte and lives for the call. The file
+        // goes when the handle closes; it shares no writing, so the content read above is the content that goes.
+        if unsafe {
+            SetFileInformationByHandle(
+                f.as_raw_handle(),
+                LOESCHVERMERK,
+                (&raw const loeschen).cast(),
+                1,
+            )
+        } == 0
+        {
+            return Err(os(letzter()));
+        }
+        drop(f);
+        Ok(Entfernt::Ja)
+    }
 }
 
 /// Writes the event of the run: source `wb-plattform`, [`einrichten::ereignis_id`] of the exit code (200 plus the code) as the
@@ -1040,6 +1106,42 @@ mod tests {
         );
         assert!(!p.exists());
         assert_eq!(s.ordner_entfernen(&p, &|_| true), Ok(Entfernt::Fehlt));
+        std::fs::remove_dir_all(&basis).expect("remove");
+    }
+
+    #[test]
+    fn datei_entfernen_nur_eigen_und_mit_dem_inhalt() {
+        let basis = ordner("datei-entfernen");
+        let p = basis.join("halter.json");
+        let mut s = WinEinrichtung::default();
+        assert_eq!(
+            s.datei_entfernen(&p, &|_| true, b"eins"),
+            Ok(Entfernt::Fehlt)
+        );
+        assert_eq!(s.datei_anlegen(&p, &eigene_liste(), b"eins"), Ok(true));
+        // another list, another content, a longer and a shorter one: the file stays
+        assert_eq!(
+            s.datei_entfernen(&p, &|_| false, b"eins"),
+            Ok(Entfernt::Fremd)
+        );
+        assert_eq!(
+            s.datei_entfernen(&p, &|_| true, b"zwei"),
+            Ok(Entfernt::Fremd)
+        );
+        assert_eq!(
+            s.datei_entfernen(&p, &|_| true, b"ein"),
+            Ok(Entfernt::Fremd)
+        );
+        assert_eq!(
+            s.datei_entfernen(&p, &|_| true, b"einsx"),
+            Ok(Entfernt::Fremd)
+        );
+        assert!(p.is_file());
+        assert_eq!(s.datei_entfernen(&p, &|_| true, b"eins"), Ok(Entfernt::Ja));
+        assert!(!p.exists());
+        // a folder of that name is not a file
+        std::fs::create_dir(&p).expect("folder");
+        assert_eq!(s.datei_entfernen(&p, &|_| true, b""), Err(Fehler::Art));
         std::fs::remove_dir_all(&basis).expect("remove");
     }
 

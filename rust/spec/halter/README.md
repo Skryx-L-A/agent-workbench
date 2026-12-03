@@ -761,7 +761,8 @@ keine Pipe hat. Ablauf:
      und je Weg ein Kindprozess mit dem Ende des Auslieferungsbaus (`prozessende_endet_mit_70`, `prozessende_annehmen_endet_mit_70`,
      `prozessende_abfrage_endet_mit_70`; gemessen unter macOS: Exit 70 und die Zeile auf der Fehlerausgabe). In der Windows-VM
      gemessen am 03.12.2026 (Wegwerf-Klon, Konto messung): je Weg Exit 70 und genau ein Ereignis der Quelle `wb-halter`, ID 2, Stufe
-     Fehler, mit der Zeile als Text. alt: „In der Windows-VM nicht gemessen.“ Nur unter Linux: `dienen_nach_panik_entfernt_den_socket_und_endet_mit_70` fährt `start::dienen` in einem Kindprozess
+     Fehler, mit der Zeile als Text. alt: „In der Windows-VM nicht gemessen.“ Nur unter Linux:
+     `dienen_nach_panik_entfernt_den_socket_und_endet_mit_70` fährt `start::dienen` in einem Kindprozess
      mit einer Abfrage, die beim ersten Blick panisch wird, und prüft Exit 70, die Zeile genau einmal und den entfernten Socket.
      `dienen_nach_panik_einer_verbindung_entfernt_den_socket_und_endet_mit_70` tut dasselbe mit einer Verbindung, die in
      `Dienst::verbindung` panisch wird, und der Zeile der Annahme. `annahme_panik_ruft_das_ende_genau_einmal_und_gibt_den_platz_frei`
@@ -770,7 +771,8 @@ keine Pipe hat. Ablauf:
      Hauptweg wird panisch, während er den Wächter besitzt) und
      `hauptweg_panik_nach_panik_einer_verbindung_entfernt_den_socket_mit_einer_zeile` (erst eine Verbindung panisch, dann der
      Hauptweg nach `start::dienen`); beide prüfen Exit 70, die Zeile der Annahme genau einmal und den entfernten Socket. Unter Linux
-     nicht gemessen. alt: dieselbe Liste ohne `abfangen_*` und `hauptweg_*`. alt: „[…] und prüft Exit 70, die Zeile genau einmal und den
+     gemessen am 03.12.2026: alle grün, je Exit 70 und der Socket entfernt; Clippy ohne Befund, die Mutanten im Diff gefangen.
+     alt: „Unter Linux nicht gemessen.“ alt: dieselbe Liste ohne `abfangen_*` und `hauptweg_*`. alt: „[…] und prüft Exit 70, die Zeile genau einmal und den
      entfernten Socket; unter Linux nicht gemessen.“ alt: dieselbe Liste ohne die Tests des Endes `Haltende` und ohne den Test nur
      unter Linux.
 8. Rechte, Wiederanlauf und Ereignisquelle setzt der Installer (Paketvertrag, Teil B3); die Werte sind die des Rahmens.
@@ -2411,18 +2413,20 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
       […]).“
     - Unter Linux ist der Faden der eigenen Abfrage gebaut (Entscheid des Orchestrators, 03.12.2026): Er fängt die Panik mit
       derselben Zeile, das Ende `pipe::Haltende` setzt den Halt, `start::socket_entfernen` läuft, und der Halter endet mit 70
-      (Abschnitt 2.2a, „Dienstlauf“, Punkt 7). Offen bleibt die Messung unter Linux: der Test
-      `dienen_nach_panik_entfernt_den_socket_und_endet_mit_70`, Clippy und die Mutanten des Codes unter
-      `cfg(target_os = "linux")`, der unter macOS nicht gebaut wird. alt: „Unter Linux fängt der Faden der eigenen Abfrage
+      (Abschnitt 2.2a, „Dienstlauf“, Punkt 7). Unter Linux gemessen am 03.12.2026: der Test
+      `dienen_nach_panik_entfernt_den_socket_und_endet_mit_70` grün, Clippy ohne Befund, die Mutanten des Codes unter
+      `cfg(target_os = "linux")` gefangen. alt: „Offen bleibt die Messung unter Linux: der Test […], Clippy und die Mutanten des
+      Codes unter `cfg(target_os = "linux")`, der unter macOS nicht gebaut wird.“ alt: „Unter Linux fängt der Faden der eigenen Abfrage
       (`main.rs:127`) keine Panik; sie beendet nur ihn, und der Halter bedient weiter. Ein `exit(70)` dort ließe den Socket liegen, den
       `start::socket_entfernen` sonst nach der Annahmeschleife entfernt. Der Entscheid gilt für den Dienst unter Windows; Linux braucht
       einen eigenen Entscheid.“
     - Unter Linux ist auch die Annahme gebaut (Entscheid des Orchestrators, 03.12.2026): Jeder Faden einer Verbindung von
       `dienst::annehmen` fängt die Panik mit der Zeile der Annahme und ruft dasselbe `pipe::Haltende`; der Socket wird entfernt, und
       der Halter endet mit 70. Der Wächter `dienst::Offen` zählt die Verbindung auch beim Abwickeln herunter (Abschnitt 2.2a,
-      „Dienstlauf“, Punkt 7). Offen bleibt die Messung unter Linux (Tests
+      „Dienstlauf“, Punkt 7). Unter Linux gemessen am 03.12.2026, alle grün (Tests
       `dienen_nach_panik_einer_verbindung_entfernt_den_socket_und_endet_mit_70`,
-      `annahme_panik_ruft_das_ende_genau_einmal_und_gibt_den_platz_frei`, `annahme_ohne_panik_ruft_kein_ende`). alt: „Die Annahme unter
+      `annahme_panik_ruft_das_ende_genau_einmal_und_gibt_den_platz_frei`, `annahme_ohne_panik_ruft_kein_ende`). alt: „Offen bleibt
+      die Messung unter Linux (Tests […]).“ alt: „Die Annahme unter
       Linux (`dienst::annehmen`) fängt die Panik einer Verbindung nicht; der Zähler der offenen Verbindungen bleibt danach zu hoch, und
       der Halter endet nicht mit 70 (geprüft am Code, nicht gemessen; Abschnitt 2.2a, „Dienstlauf“, Punkt 7). Dafür gibt es keinen
       Entscheid.“
@@ -2447,9 +2451,16 @@ python3 -I rust/spec/halter/bau-faelle.py              # Fälle neu erzeugen
       - Der Hauptfaden unter Linux ist kein gestarteter Faden. Ab dem Socket fängt `pipe::Haltende::abfangen` eine Panik dort
         (Entscheid des Orchestrators, 03.12.2026): die Zeile der Annahme einmal, sonst keine zweite, der Wächter
         `start::Socketweg` entfernt den Socket, Exit 70 (Abschnitt 2.2a, „Dienstlauf“, Punkt 7). Eine Panik vor dem Socket, etwa
-        in `start::starten`, endet weiter mit 101; systemd startet in beiden Fällen neu (`Restart=on-failure`). Offen bleibt die
-        Messung unter Linux (Tests `hauptweg_panik_entfernt_den_socket_und_endet_mit_70`,
-        `hauptweg_panik_nach_panik_einer_verbindung_entfernt_den_socket_mit_einer_zeile`). alt: „Eine Panik dort, etwa in
+        in `start::starten`, endet weiter mit 101; systemd startet in beiden Fällen neu (`Restart=on-failure`). Unter Linux
+        gemessen am 03.12.2026, beide grün (Tests `hauptweg_panik_entfernt_den_socket_und_endet_mit_70`,
+        `hauptweg_panik_nach_panik_einer_verbindung_entfernt_den_socket_mit_einer_zeile`). Offen und so belassen (Entscheid des
+        Orchestrators, 03.12.2026):
+        - Panikt der Hauptweg genau gleichzeitig mit einem Faden, kann die Zeile zweimal stehen. Die Prüfung `Haltende::code` und
+          der Aufruf von `pipe::nach_panik` in `Haltende::abfangen` sind nicht atomar (hergeleitet, nicht gemessen). Der Code bleibt
+          70; die doppelte Zeile ist harmlos.
+        - Eine Panik vor dem Socket endet mit 101. Es liegt nichts aufzuräumen, und systemd startet neu, denn 101 steht nicht in
+          `RestartPreventExitStatus` (`rust/paket/ubuntu-26.04-x64/wb-halter.service`).
+        alt: „Offen bleibt die Messung unter Linux (Tests […]).“ alt: „Eine Panik dort, etwa in
         `start::starten`, endet nach den Regeln von Rust mit 101; systemd startet neu (`Restart=on-failure`). Liegt der Socket da
         schon, bleibt er liegen; das ist nicht Teil des Entscheids vom 03.12.2026.“
     alt: „Jeder Faden von `pipe::annehmen_pipe` fängt eine Panik in `Dienst::pipe_verbindung` […] Messung in der Windows-VM
