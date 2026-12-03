@@ -35,6 +35,7 @@ use crate::verbindung::{Aufrufer, Lesen, OhneAufrufer, Verbindung};
 use crate::zustand::{
     ERROR_SERVICE_SPECIFIC_ERROR, NO_ERROR, Programmende, SERVICE_RUNNING, SERVICE_START_PENDING,
     SERVICE_STOP_PENDING, SERVICE_STOPPED, START_WARTEN_MS, STOP_WARTEN_MS, Status, Steuerung,
+    Verlauf,
 };
 use crate::{Startfehler, konfig, pipe, zustand};
 
@@ -233,6 +234,9 @@ static SCHRITT: AtomicU32 = AtomicU32::new(0);
 static ENDE: AtomicU32 = AtomicU32::new(0);
 /// The service-specific code the service ended with (0: none); the exit code of the program follows it.
 static SPEZIFISCH: AtomicU32 = AtomicU32::new(0);
+/// The course of the service: `RUNNING` at most once and never after the stop ([`Verlauf`]); the handler and every report of
+/// `RUNNING` go through it.
+static VERLAUF: Verlauf = Verlauf::neu();
 /// The service of [`starten`], a `&'static D` of the type the dispatcher table names.
 static DIENST: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 
@@ -456,9 +460,10 @@ pub struct Lauf {
 }
 
 impl Lauf {
-    /// Reports `SERVICE_RUNNING`; from then on the handler takes stop and shutdown.
+    /// Reports `SERVICE_RUNNING`; from then on the handler takes stop and shutdown. Only the first call reports, and only before
+    /// the stop ([`Verlauf::laeuft`]); every other call does nothing.
     pub fn laeuft(&self) {
-        melden(SERVICE_RUNNING, NO_ERROR, 0, 0);
+        VERLAUF.laeuft(|| melden(SERVICE_RUNNING, NO_ERROR, 0, 0));
     }
 
     /// The stop of the process; the handler signals it at stop and shutdown.
@@ -556,7 +561,7 @@ unsafe extern "system" fn steuerung(
 ) -> u32 {
     let s = Steuerung::von(befehl);
     if s == Steuerung::Stop {
-        melden(SERVICE_STOP_PENDING, NO_ERROR, 0, STOP_WARTEN_MS);
+        VERLAUF.stop(|| melden(SERVICE_STOP_PENDING, NO_ERROR, 0, STOP_WARTEN_MS));
         let stop = STOP.load(Ordering::SeqCst);
         if !stop.is_null() {
             // SAFETY: the stop event is never closed (rules of the module).
@@ -685,7 +690,7 @@ fn dienen<D: Dienst>(dienst: &D) -> io::Result<()> {
     let server = Server::neu(D::PIPE, &dienst.sddl(&eigene_sid()?))?;
     let erste = server.instanz(true)?;
     dienst.vorbereiten()?;
-    melden(SERVICE_RUNNING, NO_ERROR, 0, 0);
+    VERLAUF.laeuft(|| melden(SERVICE_RUNNING, NO_ERROR, 0, 0));
     server.laufen(erste, stop, dienst)
 }
 

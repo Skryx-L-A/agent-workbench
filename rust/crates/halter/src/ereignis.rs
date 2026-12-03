@@ -12,6 +12,14 @@ pub const QUELLE: &str = "wb-halter";
 /// The one event id of every line of the holder (Entscheid des Orchestrators, 02.12.2026).
 pub const ID: u32 = 1;
 
+/// The id of the one event of a caught panic in a thread of the pipe: the next free id after [`ID`], the only other id of the
+/// source, so that the event log can be filtered for the panic; [`ID`] stays the id of every line of the journal and of the end
+/// of the start.
+pub const ID_PANIK: u32 = 2;
+
+/// The line on stderr after a caught panic in a thread of the pipe, before the process ends with 70 (`dienstrahmen::PANIK`).
+pub const PANIK_ZEILE: &[u8] = b"halter.panik: Panik in einem Faden der Annahme, Ende mit 70\n";
+
 /// One event: its type and its text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ereignis {
@@ -39,6 +47,16 @@ pub fn zeile(z: &[u8]) -> Ereignis {
     Ereignis {
         typ: Ereignistyp::Warnung,
         text: String::from_utf8_lossy(ohne_lf).into_owned(),
+    }
+}
+
+/// The event of a caught panic in a thread of the pipe: type error (the process ends), the text of [`PANIK_ZEILE`] without its
+/// LF; it goes out with [`ID_PANIK`].
+#[must_use]
+pub fn panik() -> Ereignis {
+    Ereignis {
+        typ: Ereignistyp::Fehler,
+        text: zeile(PANIK_ZEILE).text,
     }
 }
 
@@ -122,5 +140,18 @@ mod tests {
     fn quelle_und_id() {
         assert_eq!(QUELLE, "wb-halter");
         assert_eq!(ID, 1);
+        assert_eq!(ID_PANIK, 2);
+    }
+
+    /// The panic of a thread of the pipe: an error with the line without its LF.
+    #[test]
+    fn panik_ist_fehler() {
+        assert_eq!(
+            panik(),
+            Ereignis {
+                typ: Ereignistyp::Fehler,
+                text: "halter.panik: Panik in einem Faden der Annahme, Ende mit 70".to_owned()
+            }
+        );
     }
 }

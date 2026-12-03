@@ -8,6 +8,7 @@
 //! H-W2, sets it on Stop and Shutdown).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -15,6 +16,7 @@ use std::time::{Duration, Instant};
 use crate::antwort;
 use crate::code::Code;
 use crate::dienst::Dienst;
+use crate::ereignis::{self, Ereignis};
 use crate::pruefung::{Aufrufer, Rolle};
 use crate::strom::Strom;
 
@@ -201,6 +203,44 @@ impl Haltesignal for AtomicBool {
     }
 }
 
+/// The end of the holder after a caught panic in a thread of the pipe (Entscheid des Orchestrators, 03.12.2026): a holder
+/// without a living thread of the pipe must not run on silently; the restart of the service shall take over. The delivered
+/// build passes [`Prozessende`]; a test passes its own end, which may return.
+pub trait Panikende: Send + Sync {
+    /// Writes the event `e` ([`ereignis::panik`]) with the id [`ereignis::ID_PANIK`], then ends the holder. Called once per
+    /// caught panic, after the line on stderr.
+    fn enden(&self, e: &Ereignis);
+}
+
+/// The end of the delivered build: the event in the Application log (under Windows; elsewhere none), then
+/// `std::process::exit(70)` (`dienstrahmen::PANIK`) without `SERVICE_STOPPED`, so that the service control manager counts a crash
+/// and restarts the service. A failed write of the event changes nothing; the process ends all the same.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Prozessende;
+
+impl Panikende for Prozessende {
+    fn enden(&self, e: &Ereignis) {
+        #[cfg(windows)]
+        {
+            let _ = dienstrahmen::sys::protokoll_ereignis_von(
+                ereignis::QUELLE,
+                e.typ,
+                ereignis::ID_PANIK,
+                &e.text,
+            );
+        }
+        #[cfg(not(windows))]
+        let _ = e;
+        std::process::exit(i32::from(dienstrahmen::PANIK));
+    }
+}
+
+/// After a caught panic: the line [`ereignis::PANIK_ZEILE`] on stderr, then the end with the event.
+fn nach_panik(ende: &dyn Panikende) {
+    crate::dienst::journal_stderr(ereignis::PANIK_ZEILE);
+    ende.enden(&ereignis::panik());
+}
+
 impl Dienst {
     /// Serves one connection of the pipe of the measured `aufrufer`: a person (role `oberflaeche`) and a connection without a
     /// role take a place of `grenze` first (key [`platz_schluessel`]); the 17th open connection of the same SID, or the 17th
@@ -224,21 +264,27 @@ impl Dienst {
 /// thread looks at `halt` every [`HALT_TAKT`]. Once `halt` is set, no thread takes a new connection (one accepted afterwards is
 /// closed unanswered), the open calls get up to [`STOP_FRIST`], and the function returns. A thread still waiting for a client
 /// ends with the process.
+///
+/// A panic while a thread serves its connection is caught there: the connection no longer counts as open, the line
+/// [`ereignis::PANIK_ZEILE`] goes to stderr, and `ende` is called once with the event; in the delivered build it writes the event
+/// and ends the process with 70. An end that returns (a test) ends that thread.
 pub fn annehmen_pipe<A: Annehmer>(
     d: &Arc<Dienst>,
     a: &Arc<A>,
     rollen: &Arc<SidRollen>,
     halt: &Arc<dyn Haltesignal>,
+    ende: &Arc<dyn Panikende>,
     faeden: usize,
 ) {
     let offen = Arc::new(AtomicUsize::new(0));
     let grenze = Arc::new(Grenze::neu(JE_PERSON));
     for _ in 0..faeden {
-        let (d, a, rollen, halt, offen, grenze) = (
+        let (d, a, rollen, halt, ende, offen, grenze) = (
             Arc::clone(d),
             Arc::clone(a),
             Arc::clone(rollen),
             Arc::clone(halt),
+            Arc::clone(ende),
             Arc::clone(&offen),
             Arc::clone(&grenze),
         );
@@ -251,8 +297,14 @@ pub fn annehmen_pipe<A: Annehmer>(
                         }
                         offen.fetch_add(1, Ordering::SeqCst);
                         let aufrufer = rollen.aufrufer(&an.gemessen);
-                        d.pipe_verbindung(an.strom, &aufrufer, &grenze);
+                        let gelaufen = catch_unwind(AssertUnwindSafe(|| {
+                            d.pipe_verbindung(an.strom, &aufrufer, &grenze);
+                        }));
                         offen.fetch_sub(1, Ordering::SeqCst);
+                        if gelaufen.is_err() {
+                            nach_panik(&*ende);
+                            return;
+                        }
                     }
                     Ok(None) => {}
                     Err(Wartefehler) => std::thread::sleep(RUHE),

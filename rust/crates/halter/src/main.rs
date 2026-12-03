@@ -146,7 +146,7 @@ mod windows {
     use halter::code::Startfehler;
     use halter::dienst::{self, Dienst};
     use halter::ereignis::{self, Ereignis};
-    use halter::pipe::{self, Haltesignal, Pipe, SidRollen};
+    use halter::pipe::{self, Haltesignal, Panikende, Pipe, Prozessende, SidRollen};
     use halter::start_windows::{self, Bereit, Echt, Orte};
 
     /// One event of the holder in the Application log (section 2.2a, "Ereignisprotokoll"). A failed write changes no decision of
@@ -281,11 +281,14 @@ mod windows {
         // `SERVICE_RUNNING` after step 4 and before the server; from then on the handler of the frame takes stop and shutdown
         lauf.laeuft();
         let signal: Arc<dyn Haltesignal> = Arc::new(halt);
+        // a caught panic in a thread of the pipe ends the process with 70 (section 2.2a, "Dienstrahmen", point 7)
+        let panikende: Arc<dyn Panikende> = Arc::new(Prozessende);
         pipe::annehmen_pipe(
             &d,
             &Arc::new(Pipe(server)),
             &rollen,
             &signal,
+            &panikende,
             usize::from(start_windows::INSTANZEN),
         );
         ende.store(true, Ordering::Relaxed);

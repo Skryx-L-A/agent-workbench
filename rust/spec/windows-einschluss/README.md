@@ -2089,7 +2089,13 @@ Halter-Vertrag führt.“
    `ERROR_SERVICE_SPECIFIC_ERROR` (1066) und ihrem Code als `dwServiceSpecificExitCode`; das Programm endet mit diesem Code, ihre
    Zeile steht vorher auf stderr. Jeder andere Fehler endet mit seinem Win32-Code (etwa 5, wenn der Name der Pipe schon vergeben
    war), ein Fehler ohne Code mit 120; das Programm endet dann mit 1, nach einem Stop ohne Fehler mit 0.
-3. **Stop und Shutdown.** Der Handler meldet `SERVICE_STOP_PENDING` mit Wartehinweis 8000 ms und setzt das Stop-Ereignis; jede
+3. **Stop und Shutdown.** Der Handler meldet `SERVICE_STOP_PENDING` mit Wartehinweis 9000 ms (`zustand::STOP_WARTEN_MS`) und setzt
+   das Stop-Ereignis. Der Wartehinweis gilt für jeden Dienst des Rahmens. Er deckt den gemessenen Stop des Halters: Frist 8000 ms
+   für offene Aufrufe, Takt 100 ms, gemessen 8300 ms vom Stop bis `SERVICE_STOPPED` (VM, 03.12.2026; Halter-Vertrag 2.2a,
+   „Dienstlauf“, Punkt 6). 9000 ms lassen 700 ms über dieser Messung und 900 ms über Frist und Takt. Der Plattformdienst hat keine
+   eigene Stopfrist über 8000 ms; ein größerer Hinweis schadet ihm nicht, er meldet `SERVICE_STOPPED` früher. Den Summenfall prüft
+   der Halter (`rust/crates/halter/tests/stopfrist.rs`), weil `dienstrahmen` den Halter nicht kennt. alt: „Der Handler meldet
+   `SERVICE_STOP_PENDING` mit Wartehinweis 8000 ms und setzt das Stop-Ereignis“ (Halter-Vertrag, OPEN 49). Jede
    Abfrage beantwortet er mit 0, jeden anderen Befehl mit 120. Nur `SERVICE_RUNNING` nimmt Stop und Shutdown an. Ein Zähler
    läuft über alle wartenden Zustände, ab 1; die ruhenden melden 0. alt: „Die wartenden Zustände zählen den Prüfpunkt ab 1“. Am Stop-Ereignis enden das Warten auf einen Client, jedes Lesen und
    Schreiben einer Verbindung und jedes Warten des Dienstes selbst, das am Ereignis hängt (`stop_ereignis`). Es gibt ein
@@ -2189,7 +2195,7 @@ Halter-Vertrag führt.“
     `Dienst` und das Verhalten von `protokoll_ereignis` bleiben unverändert.
     - **Einstieg** `dienstrahmen::sys::starten_frei` mit einem `FreierDienst` (`NAME`, `laufen(&Lauf)`). Gleich wie bei `starten` und
       nicht kopiert: der einmalige Start je Prozess, der Dispatcher mit seiner Zeile und Exit 69, der Handler, das Stop-Ereignis, die
-      Zustände, Wartehinweise (3000 ms, `STOP_PENDING` 8000 ms) und die Wahl der Exitcodes. Die gemeinsamen Teile stehen in
+      Zustände, Wartehinweise (3000 ms, `STOP_PENDING` 9000 ms; alt: 8000 ms) und die Wahl der Exitcodes. Die gemeinsamen Teile stehen in
       `ausfuehren`, `anmelden`, `gespeichert`, `rot` und `beenden` (alle in `src/sys/windows.rs`); `starten` und `dienst_haupt` rufen sie
       in derselben Reihenfolge wie vorher.
     - **Ablauf:** Handler eintragen; `SERVICE_START_PENDING`; Stop-Ereignis (scheitert es, `SERVICE_STOPPED` mit seinem Win32-Code);
@@ -2198,11 +2204,21 @@ Halter-Vertrag führt.“
       Kehrt `laufen` mit `Ok` zurück, meldet der Rahmen `SERVICE_STOPPED` 0/0 und das Programm endet mit 0; mit einem `Startfehler`
       wie eine rote Startprüfung (Punkt 2: Zeile auf stderr, 1066 mit dem Code, Exit gleich dem Code), vor oder nach `SERVICE_RUNNING`.
       `SERVICE_STOPPED` kommt nie vor dem Ende von `laufen`; die Arbeit des Dienstes, auch eine Frist nach dem Stop, liegt in `laufen`.
-    - **`Lauf::laeuft`** meldet `SERVICE_RUNNING` ohne Sperre: Es prüft weder, ob es schon gerufen wurde, noch, ob der Handler den Stop
-      schon gemeldet hat (`rust/crates/dienstrahmen/src/sys/windows.rs:456`). Der Dienst ruft es genau einmal und nie nach dem
-      Stopsignal; das ist Pflicht des Dienstes, nicht des Rahmens. Der Halter hält sie: `rust/crates/halter/src/main.rs:249` (Startform)
-      und `:282` (Pipe) rufen es je einmal, auf getrennten Wegen, jeweils vor dem Warten am Stop. Ein späterer Bau kann das im Rahmen
-      erzwingen (OPEN 27).
+    - **`Lauf::laeuft`** meldet `SERVICE_RUNNING` höchstens einmal und nie nach dem Stop; der Rahmen erzwingt das. Die Entscheidung
+      steht im reinen Teil: `zustand::Verlauf` mit den Phasen `Start`, `Laeuft` und `Stop`. `Verlauf::laeuft` meldet nur in
+      `Start` und wechselt nach `Laeuft`; `Verlauf::stop` wechselt aus jeder Phase nach `Stop` und meldet `SERVICE_STOP_PENDING`
+      bei jedem Stop. Entscheidung und Meldung stehen unter einer Sperre, so kann kein `SERVICE_RUNNING` zwischen Handler und
+      `SERVICE_STOP_PENDING` fallen. Ein zweiter Aufruf und ein Aufruf nach dem Stop bleiben ohne Wirkung: keine Panik, kein zweites
+      `SERVICE_RUNNING`, kein `SERVICE_RUNNING` nach `SERVICE_STOP_PENDING`. Eine vergiftete Sperre behält ihre Phase. Die
+      Windows-Seite ruft nur diese Entscheidung: `Lauf::laeuft`, der Handler `steuerung` und das `SERVICE_RUNNING` von `dienen`
+      (`rust/crates/dienstrahmen/src/sys/windows.rs`, statisch `VERLAUF`). Einheitstests mit der Statusfolge des Rahmens
+      (`zustand::tests`): `verlauf_einmal_laeuft_dann_stop`, `verlauf_zweimal_laeuft`, `verlauf_laeuft_nach_dem_stop`,
+      `verlauf_stop_vor_jedem_laeuft`, `verlauf_phasen`, `verlauf_nach_vergiftung`. Der Halter ruft `laeuft` weiter je einmal
+      (`rust/crates/halter/src/main.rs:249` Startform, `:282` Pipe). Hergeleitet, nicht gemessen: `SetServiceStatus` unter der Sperre
+      wartet nicht auf den Handler, die Sperre hält also nur zwei kurze Meldungen gegeneinander. alt: „`Lauf::laeuft` meldet
+      `SERVICE_RUNNING` ohne Sperre: Es prüft weder, ob es schon gerufen wurde, noch, ob der Handler den Stop schon gemeldet hat.
+      Der Dienst ruft es genau einmal und nie nach dem Stopsignal; das ist Pflicht des Dienstes, nicht des Rahmens. Ein späterer Bau
+      kann das im Rahmen erzwingen (OPEN 27).“
     - **Kein Prüfschritt:** `FreierDienst` hat keinen Schritt `pruefen` wie `Dienst`. Seine Prüfungen laufen in `laufen`, also nach dem
       Anlegen des Stop-Ereignisses. Bis `Lauf::laeuft` gilt der Wartehinweis `START_WARTEN_MS` (3000 ms) des einen
       `SERVICE_START_PENDING` (vgl. OPEN 22).
@@ -2634,10 +2650,12 @@ id, text)` macht `rust/crates/plattform/src/sys/windows.rs`.
     Messung legte den Dienst je Serie neu an. Grenze, auch nach der Messung: Ab der vierten
     Vergiftung binnen 86 400 s bleibt der Dienst gestoppt; eine Person, die eine Panik unter dem Lock wiederholt auslösen kann,
     stoppt ihn damit für alle (fail closed, kein Recht gewonnen). Jede solche Panik ist ein Fehler, der behoben wird.
-27. **`Lauf::laeuft` ohne Sperre** (Dienstrahmen, Punkt 11). Ruft ein `FreierDienst` es zweimal oder nach dem Stopsignal, meldet der
-    Rahmen `SERVICE_RUNNING` erneut, auch nach `SERVICE_STOP_PENDING` (hergeleitet aus dem Code, nicht gemessen). Heute ist das Pflicht
-    des Dienstes; der Halter hält sie. Vorschlag: `laeuft` meldet höchstens einmal und nie nach dem Stopsignal. Offen bis zu einem
-    späteren Bau des Rahmens.
+27. **`Lauf::laeuft` ohne Sperre** (Dienstrahmen, Punkt 11). Gebaut am 03.12.2026 (Zuordnung des Orchestrators): `laeuft` meldet
+    höchstens einmal und nie nach dem Stop (`zustand::Verlauf`), unter macOS mit Einheitstests und Mutanten im Diff geprüft. Offen
+    ist nur die Messung in der VM: die Statusfolge eines echten Dienstes mit Stop (`sc queryex`, Wartehinweis 9000 ms) und der
+    Kreuzbau. alt: „Ruft ein `FreierDienst` es zweimal oder nach dem Stopsignal, meldet der Rahmen `SERVICE_RUNNING` erneut, auch nach
+    `SERVICE_STOP_PENDING` (hergeleitet aus dem Code, nicht gemessen). Heute ist das Pflicht des Dienstes; der Halter hält sie.
+    Vorschlag: `laeuft` meldet höchstens einmal und nie nach dem Stopsignal. Offen bis zu einem späteren Bau des Rahmens.“
 28. **Ereignisprotokoll** (Nachtrag 03.12.2026 „Ereignisprotokoll des Plattformdienstes“). Gemessen am 03.12.2026 (Punkt 7):
     je Code der Stufen 1 bis 15 eine Zeile, die Flutbremse, das Schreiben eines Standardkontos unter `wb-plattform`, ID 70.
     Nicht gemessen: die Zeilen der Codes 116 bis 118 (kein Auslöser) und die genaue Größe eines Eintrags (nur eine Obergrenze).

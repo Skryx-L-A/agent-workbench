@@ -28,8 +28,8 @@ use halter::dienst::Dienst;
 use halter::geheim::Geheim;
 use halter::konfig::{self, Plattform};
 use halter::pipe::{
-    self, Angenommen, Annehmer, Gemessen, Grenze, Haltesignal, JE_PERSON, OHNE_SID, SidRollen,
-    Wartefehler,
+    self, Angenommen, Annehmer, Gemessen, Grenze, Haltesignal, JE_PERSON, OHNE_SID, Panikende,
+    Prozessende, SidRollen, Wartefehler,
 };
 use halter::pruefung::Rolle;
 use halter::speicher::{Abgelehnt, Gehalten, Speicher};
@@ -197,9 +197,11 @@ fn server(port: u16, speicher: Arc<Gedaechtnis>, kette: &Path) -> Server {
     let kanal = Arc::new(Kanal(Mutex::new(rx)));
     let halt = Arc::new(AtomicBool::new(false));
     let signal: Arc<dyn Haltesignal> = halt.clone();
+    // a panic of a thread ends the test program with 70, as the service
+    let panikende: Arc<dyn Panikende> = Arc::new(Prozessende);
     let d2 = Arc::clone(&d);
     let ende = std::thread::spawn(move || {
-        pipe::annehmen_pipe(&d2, &kanal, &rollen, &signal, 64);
+        pipe::annehmen_pipe(&d2, &kanal, &rollen, &signal, &panikende, 64);
     });
     Server {
         tx,

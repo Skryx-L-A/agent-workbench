@@ -16,7 +16,7 @@ use halter::ablage_windows::{Dateien, Windows};
 use halter::b64;
 use halter::dienst::Dienst;
 use halter::konfig::{self, Plattform};
-use halter::pipe::{self, Haltesignal, Pipe, SidRollen};
+use halter::pipe::{self, Haltesignal, Panikende, Pipe, Prozessende, SidRollen};
 use halter::speicher::Speicher;
 use halter::start_windows::{self, Echt, Orte};
 use serde_json::{Value, json};
@@ -84,7 +84,9 @@ fn starten(name: &str, orte: Orte) -> Lauf {
     let rollen = Arc::new(SidRollen::neu(konten, BTreeMap::new()));
     let halt = Arc::new(AtomicBool::new(false));
     let signal: Arc<dyn Haltesignal> = halt.clone();
-    std::thread::spawn(move || pipe::annehmen_pipe(&d, &server, &rollen, &signal, 20));
+    // a panic of a thread ends the test program with 70, as the service
+    let panikende: Arc<dyn Panikende> = Arc::new(Prozessende);
+    std::thread::spawn(move || pipe::annehmen_pipe(&d, &server, &rollen, &signal, &panikende, 20));
     Lauf {
         name: kanal,
         eigen,
