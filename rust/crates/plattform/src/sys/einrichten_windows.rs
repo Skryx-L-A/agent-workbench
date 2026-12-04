@@ -1404,8 +1404,8 @@ fn baum_weg(wurzel: File, kinder: Vec<Knoten>) -> Result<Entfernt, Fehler> {
 }
 
 /// Writes the event of the run: source `wb-plattform`, [`einrichten::ereignis_id`] of the exit code (200 plus the code) as the
-/// event ID, type information for 0 and error otherwise,
-/// no text, the 8 bytes of [`einrichten::ereignisdaten`]. The error is the Win32 code.
+/// event ID, type information for 0 and error otherwise, the fixed line of the ID as the first insertion string
+/// ([`einrichten::ereignis_zeile`]), the 8 bytes of [`einrichten::ereignisdaten`]. The error is the Win32 code.
 fn ereignis(modus: Modus, ende: &Ende) -> Result<(), u32> {
     let art = if ende.code == 0 {
         EREIGNIS_INFO
@@ -1419,17 +1419,22 @@ fn ereignis(modus: Modus, ende: &Ende) -> Result<(), u32> {
     )
 }
 
-/// Writes one event of the source `wb-plattform` with the ID `id`, the type `art`, no text and the bytes `daten` (the event of
-/// the run, and [`einrichten::LOESCHEN_ID`] before a tree goes). The error is the Win32 code.
+/// Writes one event of the source `wb-plattform` with the ID `id`, the type `art`, the fixed line of the ID as the first and
+/// only insertion string ([`einrichten::ereignis_zeile`]; a message file that reports `%1` shows it) and the bytes `daten`
+/// (the event of the run, and [`einrichten::LOESCHEN_ID`] before a tree goes). The error is the Win32 code.
 fn ereignis_schreiben(id: u32, art: u16, daten: &[u8]) -> Result<(), u32> {
     let groesse = u32::try_from(daten.len()).map_err(|_| 0u32)?;
     let quelle = breit(std::ffi::OsStr::new("wb-plattform")).map_err(|_| 0u32)?;
+    let zeile = einrichten::ereignis_zeile(id).unwrap_or_default();
+    let zeile = breit(std::ffi::OsStr::new(&zeile)).map_err(|_| 0u32)?;
+    let texte = [zeile.as_ptr()];
     // SAFETY: the local machine (null); `quelle` ends with NUL and lives for the call; the handle is closed below.
     let h = unsafe { RegisterEventSourceW(std::ptr::null(), quelle.as_ptr()) };
     if h.is_null() {
         return Err(letzter());
     }
-    // SAFETY: `h` is the open source; no user SID, no text; `daten` holds `groesse` bytes and lives for the call.
+    // SAFETY: `h` is the open source; no user SID; `texte` holds one pointer to `zeile`, which ends with NUL, and both live
+    // for the call; `daten` holds `groesse` bytes and lives for the call.
     let ok = unsafe {
         ReportEventW(
             h,
@@ -1437,9 +1442,9 @@ fn ereignis_schreiben(id: u32, art: u16, daten: &[u8]) -> Result<(), u32> {
             0,
             id,
             std::ptr::null(),
-            0,
+            1,
             groesse,
-            std::ptr::null(),
+            texte.as_ptr(),
             daten.as_ptr().cast(),
         )
     };

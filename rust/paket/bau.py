@@ -1402,20 +1402,28 @@ def dienst_ereignis(name):
     """The event of ServiceControl for a service: start, stop and delete, or only stop and delete (DIENST_OHNE_START)."""
     return DIENST_EREIGNIS_OHNE_START if name in DIENST_OHNE_START else DIENST_EREIGNIS
 # Event sources in the log Application, registered by a key with TypesSupported 7 (error, warning, information), without an extension of
-# WiX and without EventMessageFile (decision of the orchestrator, 04.12.2026): a value that names a program of the package lets the
-# service EventLog hold that file, and on removal and upgrade the Restart Manager of msiexec then stops EventLog, so every event of the
-# custom actions fails with Win32 1722 (measured in the Windows VM, 04.12.2026; OPEN 41 stays open). alt: "EventMessageFile (OPEN 41):
-# the program of the source carries its message table as a resource (build.rs of the crates halter and plattform); the value is the
-# installed path of that program, REG_EXPAND_SZ, and only when the program is part of the build."
+# WiX. EventMessageFile (OPEN 41; candidate of the orchestrator, 04.12.2026, derived, to be measured in the VM) names a message file of
+# the system that reports `%1` per id, never a file of the package: a value on a program of the package let the service EventLog hold
+# that file, and on removal and upgrade the Restart Manager of msiexec then stopped EventLog, so every event of the custom actions
+# failed with Win32 1722 (measured in the Windows VM, 04.12.2026). Every event of both sources carries its line as the first
+# insertion string. alt: "without EventMessageFile (decision of the orchestrator, 04.12.2026)"; before: "the value is the installed
+# path of the program of the source, REG_EXPAND_SZ, and only when the program is part of the build."
 EREIGNISQUELLEN = ("wb-halter", "wb-plattform")
 EREIGNIS_SCHLUESSEL = "SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\"
 EREIGNIS_TYPEN = "7"
+EREIGNIS_MELDUNGSDATEI = "%SystemRoot%\\Microsoft.NET\\Framework64\\v4.0.30319\\EventLogMessages.dll"
+
+
+def ereignis_meldungsdatei():
+    """The value of EventMessageFile of every event source as WiX writes it into the table Registry: `#%` (REG_EXPAND_SZ) and the
+    fixed path EREIGNIS_MELDUNGSDATEI."""
+    return "#%" + EREIGNIS_MELDUNGSDATEI
 
 
 def registry_id(pfad, name):
-    """The identifier of a value of the table Registry, from its key; every key carries one value (TypesSupported, DumpCount)."""
-    del name
-    return msi_id("registry", pfad.lower())
+    """The identifier of a value of the table Registry: from its key, and for EventMessageFile, the second value below the key of an
+    event source, from key and name (the identifiers of TypesSupported and DumpCount stay those of their key)."""
+    return msi_id("registry", pfad.lower() + ("|" + name.lower() if name == "EventMessageFile" else ""))
 LOCALDUMPS_SCHLUESSEL = "SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps\\"
 REGISTRY_HKLM = "2"
 KOMPONENTE_64BIT = 256
@@ -1618,7 +1626,11 @@ def wxs_text(version, dateien, localdumps):
     komponente("manifest.json", "        ", disk=2)
     if localdumps:
         registry_komponente("localdumps", [(LOCALDUMPS_SCHLUESSEL + s, "DumpCount", "integer", "0") for s in localdumps], "        ")
-    quellen = [(EREIGNIS_SCHLUESSEL + q, "TypesSupported", "integer", EREIGNIS_TYPEN) for q in EREIGNISQUELLEN]
+    quellen = []
+    for q in EREIGNISQUELLEN:
+        quellen.append((EREIGNIS_SCHLUESSEL + q, "TypesSupported", "integer", EREIGNIS_TYPEN))
+        # WiX writes `#%` before an expandable value; the table holds ereignis_meldungsdatei()
+        quellen.append((EREIGNIS_SCHLUESSEL + q, "EventMessageFile", "expandable", EREIGNIS_MELDUNGSDATEI))
     registry_komponente("ereignisquellen", quellen, "        ")
     zeilen.append("        <Merge Id=\"VCRedist\" SourceFile=\"$(var.MergeModul)\" DiskId=\"1\" Language=\"0\" />")
     zeilen.append("      </Directory>")
@@ -2008,11 +2020,14 @@ def dienste_pruefen(tab, ziele, gefunden, endung):
 
 def registry_pruefen(tab, localdumps, komponenten, endung):
     """Positive list of the table Registry (part B3): exactly one value DumpCount 0 per key of localdumps.txt and one value
-    TypesSupported 7 per event source, each below HKLM in a 64-bit component; every other own row is red, an EventMessageFile too
-    (decision of the orchestrator, 04.12.2026). Problems (code, detail)."""
+    TypesSupported 7 and one value EventMessageFile with exactly ereignis_meldungsdatei() per event source (OPEN 41), each below HKLM
+    in a 64-bit component; every other own row is red, an EventMessageFile with another value too (a program of the package, another
+    path, REG_SZ). Problems (code, detail)."""
     probleme = []
     soll = {(REGISTRY_HKLM, LOCALDUMPS_SCHLUESSEL + s, "DumpCount", "#0"): "msi_localdumps" for s in localdumps}
     soll.update({(REGISTRY_HKLM, EREIGNIS_SCHLUESSEL + q, "TypesSupported", "#" + EREIGNIS_TYPEN): "msi_ereignisquelle"
+                 for q in EREIGNISQUELLEN})
+    soll.update({(REGISTRY_HKLM, EREIGNIS_SCHLUESSEL + q, "EventMessageFile", ereignis_meldungsdatei()): "msi_ereignisquelle"
                  for q in EREIGNISQUELLEN})
     ist = []
     for r in tab["Registry"]:

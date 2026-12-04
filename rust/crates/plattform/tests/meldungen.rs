@@ -209,6 +209,45 @@ fn die_zeile_vor_dem_loeschen_der_daten_des_halters() {
 }
 
 #[test]
+fn das_ereignis_der_einrichtung_traegt_die_zeile_seiner_id_als_text() {
+    // (OPEN 41, candidate with a message file of the system that reports `%1`) the text of every event of the setup is the line
+    // of its id in the resource: exactly the entries 200 to 299 of the table, none beyond, ASCII without `%`
+    let tabelle = tabelle::eintraege();
+    for code in 0..=u8::MAX {
+        let id = einrichten::ereignis_id(code);
+        let soll = tabelle
+            .iter()
+            .find(|(i, _)| *i == id)
+            .map(|(_, t)| t.clone());
+        assert_eq!(einrichten::ereignis_zeile(id), soll, "{id}");
+        assert_eq!(soll.is_some(), id <= 299, "{id}");
+    }
+    for code in [0u8, 70, 73, 78] {
+        let zeile = einrichten::ereignis_zeile(einrichten::ereignis_id(code)).expect("a line");
+        assert_eq!(zeile, tabelle::einrichtung(code));
+        assert!(zeile.starts_with(&format!(
+            "wb-plattform --einrichten oder --entfernen: Ende mit {code}, "
+        )));
+    }
+    assert_eq!(
+        einrichten::ereignis_zeile(einrichten::LOESCHEN_ID).as_deref(),
+        Some(tabelle::LOESCHEN_TEXT)
+    );
+    for id in einrichten::EREIGNIS_BASIS..=einrichten::LOESCHEN_ID {
+        let zeile = einrichten::ereignis_zeile(id).expect("a line");
+        assert!(
+            !zeile.is_empty() && zeile.is_ascii() && !zeile.contains('%'),
+            "{id}"
+        );
+    }
+    // the ids of the service carry their own text; the setup has no line for them
+    for id in tabelle::DIENST {
+        assert_eq!(einrichten::ereignis_zeile(id), None, "{id}");
+    }
+    assert_eq!(einrichten::ereignis_zeile(0), None);
+}
+
+#[test]
 fn die_tabelle_von_wb_plattform_liest_sich_zurueck() {
     let eintraege = tabelle::eintraege();
     let t = ressource::tabelle(&eintraege).expect("table");

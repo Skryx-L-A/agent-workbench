@@ -19,6 +19,10 @@ pub mod ereignis;
 pub mod form;
 pub mod kern;
 pub mod ladepfad;
+// The messages of the source `wb-plattform`, the same file the build script writes into the resource; the setup takes the line
+// of its event from it (`einrichten::ereignis_zeile`).
+#[path = "../meldungen/tabelle.rs"]
+mod meldungen;
 pub mod steuerpipe;
 pub mod sys;
 pub mod systemdaten;

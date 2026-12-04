@@ -5634,6 +5634,8 @@ MSI_ZIELE = ("bin/wb-plattform.exe", "bin/wb-dienst.exe", "lib/wb-halter.exe", "
              "lizenzen/microsoft/hinweis.txt")
 # keys of localdumps.txt for the tables of the tests: two programs of the tree, the platform service and the foreign program
 MSI_LOCALDUMPS = ("copilot.exe", "wb-dienst.exe", "wb-halter.exe", "wb-plattform.exe")
+# (OPEN 41) the message file of the system that every event source names, written by hand here, not taken from bau.py
+MSI_MELDUNGSDATEI = "%SystemRoot%\\Microsoft.NET\\Framework64\\v4.0.30319\\EventLogMessages.dll"
 # the standard actions of the sequence around the custom action, with the numbers of the Windows Installer
 MSI_FOLGE = (("InstallValidate", "1400"), ("InstallInitialize", "1500"), ("StopServices", "1900"), ("DeleteServices", "2000"),
              ("CreateFolders", "3700"), ("InstallFiles", "4000"),
@@ -5682,9 +5684,12 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
             t["ServiceControl"].append({"ServiceControl": bau.msi_id("steuerung", name), "Name": name,
                                         "Event": "163", "Arguments": "", "Wait": "1", "Component_": k})
     # LocalDumps and the event sources: two components of their own below the product folder, 64-bit, a registry value as key path
-    # no EventMessageFile (decision of the orchestrator, 04.12.2026)
-    quellen = [("SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\" + q, "TypesSupported", "#7")
-               for q in ("wb-halter", "wb-plattform")]
+    # (OPEN 41) EventMessageFile of every source: REG_EXPAND_SZ `#%` and the fixed message file of the system, never a file of the
+    # package. alt: no EventMessageFile (decision of the orchestrator, 04.12.2026)
+    quellen = []
+    for q in ("wb-halter", "wb-plattform"):
+        quellen.append(("SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\" + q, "TypesSupported", "#7"))
+        quellen.append(("SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\" + q, "EventMessageFile", "#%" + MSI_MELDUNGSDATEI))
     for schluessel, werte in (("localdumps", [("SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps\\" + s, "DumpCount", "#0")
                                               for s in localdumps]),
                               ("ereignisquellen", quellen)):
@@ -6029,18 +6034,22 @@ class MsiBau(unittest.TestCase):
         quelle = "SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\"
         soll = {("HKLM", dumps + s, "DumpCount", "integer", "0") for s in MSI_LOCALDUMPS}
         soll |= {("HKLM", quelle + q, "TypesSupported", "integer", "7") for q in ("wb-halter", "wb-plattform")}
-        # no EventMessageFile (decision of the orchestrator, 04.12.2026): the service EventLog must hold no program of the package
+        # (OPEN 41) EventMessageFile: the fixed message file of the system, expandable, never a program of the package, which the
+        # service EventLog would hold (alt: no EventMessageFile, decision of the orchestrator, 04.12.2026)
+        soll |= {("HKLM", quelle + q, "EventMessageFile", "expandable", MSI_MELDUNGSDATEI) for q in ("wb-halter", "wb-plattform")}
         self.assertEqual(set(werte), soll)
         self.assertEqual(sorted(v for v in werte.values() if v), ["yes", "yes"])
         # the key path of the event sources stays TypesSupported of wb-halter; every RegistryValue has its own Id
         self.assertEqual(werte[("HKLM", quelle + "wb-halter", "TypesSupported", "integer", "7")], "yes")
         ids = [r.get("Id") for r in wurzel.iter(ns + "RegistryValue")]
         self.assertEqual(len(ids), len(set(ids)))
-        # counter-check: without bin/wb-plattform.exe its source keeps TypesSupported, and no source has an EventMessageFile
+        # counter-check: without bin/wb-plattform.exe both sources keep both values; the value names no file of the build
         _, ohne = self.wxs([(z, a) for z, a in sorted(self.arten.items()) if z != "bin/wb-plattform.exe"])
-        namen = {(r.get("Key"), r.get("Name")) for r in ohne.iter(ns + "RegistryValue")}
-        self.assertIn((quelle + "wb-plattform", "TypesSupported"), namen)
-        self.assertEqual({n for _, n in namen if n == "EventMessageFile"}, set())
+        namen = {(r.get("Key"), r.get("Name"), r.get("Value")) for r in ohne.iter(ns + "RegistryValue")}
+        for q in ("wb-halter", "wb-plattform"):
+            self.assertIn((quelle + q, "TypesSupported", "7"), namen)
+            self.assertIn((quelle + q, "EventMessageFile", MSI_MELDUNGSDATEI), namen)
+        self.assertFalse(any("[#" in (r.get("Value") or "") for r in wurzel.iter(ns + "RegistryValue")))
         # no extension of WiX: no element of another namespace
         self.assertEqual({e.tag.split("}")[0] for e in wurzel.iter()}, {ns.rstrip("}")})
 
@@ -6102,8 +6111,7 @@ class MsiBau(unittest.TestCase):
 
         def meldungsdatei(quelle, wert):
             def aendern(t):
-                q = [r for r in t["Registry"] if r["Name"] == "TypesSupported" and r["Key"].endswith("\\" + quelle)][0]
-                t["Registry"].append(dict(q, Registry="R_M", Name="EventMessageFile", Value=wert))
+                [r for r in t["Registry"] if r["Name"] == "EventMessageFile" and r["Key"].endswith("\\" + quelle)][0].update(Value=wert)
             return aendern
 
         def registry_32bit(t):
@@ -6247,12 +6255,23 @@ class MsiBau(unittest.TestCase):
                              "msi_ereignisquelle"),
             "quelle anderes protokoll": (registry("Application\\wb-halter", Key="SYSTEM\\CurrentControlSet\\Services\\EventLog\\System\\"
                                                                                 "wb-halter"), "msi_ereignisquelle"),
-            # no EventMessageFile (decision of the orchestrator, 04.12.2026): on the own program, on a file of the system, as REG_SZ
+            # (OPEN 41) EventMessageFile only with the fixed message file of the system: a program of the package, another path, the
+            # 32-bit framework, REG_SZ, missing or twice is red (alt: every EventMessageFile red, decision of the orchestrator,
+            # 04.12.2026)
             "meldungsdatei eigenes programm": (meldungsdatei("wb-halter", "#%[#" + self.bau.msi_id("datei", "lib/wb-halter.exe") + "]"),
                                                "msi_registry"),
-            "meldungsdatei des systems": (meldungsdatei("wb-plattform", "#%%SystemRoot%\\System32\\netmsg.dll"), "msi_registry"),
-            "meldungsdatei als zeichenkette": (meldungsdatei("wb-plattform", "[#" + self.bau.msi_id("datei", "bin/wb-plattform.exe") + "]"),
-                                               "msi_registry"),
+            "meldungsdatei plattform programm": (meldungsdatei("wb-plattform", "#%[#" + self.bau.msi_id("datei", "bin/wb-plattform.exe")
+                                                               + "]"), "msi_registry"),
+            "meldungsdatei anderer pfad": (meldungsdatei("wb-plattform", "#%%SystemRoot%\\System32\\netmsg.dll"), "msi_registry"),
+            "meldungsdatei 32 bit": (meldungsdatei("wb-halter", "#%%SystemRoot%\\Microsoft.NET\\Framework\\v4.0.30319\\"
+                                                                "EventLogMessages.dll"), "msi_registry"),
+            "meldungsdatei fester pfad": (meldungsdatei("wb-halter", "#%C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\"
+                                                                     "EventLogMessages.dll"), "msi_registry"),
+            "meldungsdatei als zeichenkette": (meldungsdatei("wb-plattform", MSI_MELDUNGSDATEI), "msi_registry"),
+            "meldungsdatei fehlt": (lambda t: t.__setitem__("Registry", [r for r in t["Registry"] if r["Name"] != "EventMessageFile"
+                                                                          or "wb-halter" not in r["Key"]]), "msi_ereignisquelle"),
+            "meldungsdatei doppelt": (lambda t: t["Registry"].append(dict([r for r in t["Registry"] if r["Name"] == "EventMessageFile"][0],
+                                                                          Registry="R_X")), "msi_ereignisquelle"),
             "fremder wert": (lambda t: t["Registry"].append(dict(t["Registry"][0], Registry="R_X", Name="DumpType", Value="#2")),
                              "msi_registry"),
             "wert doppelt": (lambda t: t["Registry"].append(dict(t["Registry"][0], Registry="R_X")), "msi_localdumps"),

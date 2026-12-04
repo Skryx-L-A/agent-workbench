@@ -4,9 +4,12 @@
 //!
 //! - The service (`src/ereignis.rs`) writes its line as the first insertion string: the message is `%1`, so the event viewer
 //!   shows exactly that line. Ids 12 (stage 12), 70 (poisoned lock), 99 (suppressed lines), 101 to 118 (one per refusal code).
-//! - The setup (`src/einrichten.rs`, `ereignis_id`) writes 200 plus its exit code, without a text, with 8 bytes of data (the
-//!   Win32 code and the number of the mode). Its message is a fixed line per exit code; every id from 200 to 299 has one, so
-//!   that also a code without its own meaning shows a line. The text is ASCII, like every line of the service. 299 is the event
+//! - The setup (`src/einrichten.rs`, `ereignis_id`) writes 200 plus its exit code, with 8 bytes of data (the Win32 code and
+//!   the number of the mode), and the fixed line of its id from this table as the first insertion string
+//!   (`einrichten::ereignis_zeile`; the crate compiles this file as a module, so line and resource never differ). Thus a
+//!   message file that reports `%1` per id shows the same line as the resource. alt: "without a text". Its message is a
+//!   fixed line per exit code; every id from 200 to 299 has one, so that also a code without its own meaning shows a line.
+//!   The text is ASCII, like every line of the service, and holds no `%`, so a viewer expands nothing in it. 299 is the event
 //!   right before a folder of the data of the holder is deleted, with 12 bytes of data (the number of entries, the folder, the
 //!   mode); the exit code 99 stays reserved for it.
 

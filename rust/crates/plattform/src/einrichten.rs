@@ -519,7 +519,8 @@ pub fn ereignis_id(code: u8) -> u32 {
 }
 
 /// The data of the event of a run (8 bytes): the number of the step's Win32 code and the number of the mode, each as a 32-bit
-/// value in little endian. The event ID is [`ereignis_id`] of the exit code; the event has no text.
+/// value in little endian. The event ID is [`ereignis_id`] of the exit code; its text is [`ereignis_zeile`] of that ID. alt:
+/// "the event has no text".
 #[must_use]
 pub fn ereignisdaten(modus: Modus, zahl: u32) -> [u8; 8] {
     let mut d = [0u8; 8];
@@ -534,6 +535,21 @@ pub fn ereignisdaten(modus: Modus, zahl: u32) -> [u8; 8] {
 /// event.
 pub const LOESCHEN_ID: u32 = 299;
 
+/// The text of an event of the setup with the ID `id` (200 to 299): the fixed line of that ID in the message table of the source
+/// `wb-plattform` (`meldungen/tabelle.rs`, the same file the resource comes from). The setup writes it as the first insertion
+/// string, so a message file that reports `%1` per ID shows this line (Paket-Vertrag, OPEN 41). `None` for an ID outside the
+/// range of the setup. alt: the events of the setup had no text.
+#[must_use]
+pub fn ereignis_zeile(id: u32) -> Option<String> {
+    if id < EREIGNIS_BASIS {
+        return None;
+    }
+    crate::meldungen::eintraege()
+        .into_iter()
+        .find(|(i, _)| *i == id)
+        .map(|(_, t)| t)
+}
+
 /// The number of the folder of the data of the holder `name` in the event [`LOESCHEN_ID`]: its place in [`HALTER_DATEN`] plus
 /// one (1 `geheim`, 2 `protokoll`, 3 `modellwahl`); 0 for another name.
 #[must_use]
@@ -547,7 +563,8 @@ pub fn daten_nummer(name: &str) -> u32 {
 
 /// The data of the event [`LOESCHEN_ID`] (12 bytes): the number of entries below the folder (as the check of the whole tree
 /// counted them, the folder itself not counted), the number of the folder ([`daten_nummer`]) and the number of the mode, each as
-/// a 32-bit value in little endian. A number beyond `u32` is `u32::MAX`. The event has no text.
+/// a 32-bit value in little endian. A number beyond `u32` is `u32::MAX`. Its text is [`ereignis_zeile`] of [`LOESCHEN_ID`];
+/// alt: "the event has no text".
 #[must_use]
 pub fn loeschdaten(modus: Modus, ordner: u32, zahl: usize) -> [u8; 12] {
     let mut d = [0u8; 12];
@@ -805,7 +822,7 @@ pub trait System {
     /// [`Fehler::Os`].
     fn baum_loeschen(&mut self, baum: Self::Baum) -> Result<Entfernt, Fehler>;
     /// Writes the event [`LOESCHEN_ID`] with the 12 bytes `daten` of [`loeschdaten`]: source `wb-plattform`, type
-    /// information, no text.
+    /// information, the text [`ereignis_zeile`] of the ID (alt: "no text").
     ///
     /// # Errors
     /// [`Fehler::Os`] with the Win32 code when the event is not written.
