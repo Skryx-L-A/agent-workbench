@@ -2396,9 +2396,12 @@ hergeleitet. **Eine MSI geht erst an Dritte, auch eine unsignierte, wenn zwei Be
 Antworten und zwei Maßnahmen“): (1) Das Paket legt für jede der zwölf Crates ohne eigene Lizenzdatei den Standardtext ihrer SPDX-Lizenz mit
 dem Copyright-Vermerk bei (Frage Bun 3; `bau.py fremd`, Code `crate_text_fehlt`); (2) das Paket trägt die Datei der Drittkomponenten mit dem
 Eintrag der Microsoft Visual C++ Runtime und dem Verweis auf die Bedingungen von Microsoft (Frage Microsoft 1; `bau.py lieferliste`, Codes
-`drittkomponenten_fehlt` und `drittkomponenten_eintrag`). Beide prüft das Tor `paket`. Die anderen Sperren der Auslieferung bleiben: die
-Meldungstabelle der Ereignisquellen (OPEN 41), der Rückbau der angelegten Ordner (Teil B4, OPEN 42) und der Dienstrahmen des Halters
-(OPEN 44). alt: „**Bis zur Rechtlichen Prüfung (6) geht keine MSI an Dritte**, auch keine unsignierte.“
+`drittkomponenten_fehlt` und `drittkomponenten_eintrag`). Beide prüft das Tor `paket`. Die andere Sperre der Auslieferung bleibt: der
+Rückbau der angelegten Ordner (Teil B4, OPEN 42 a, der Abbruch, nachdem `wb-halter` lief). alt (04.12.2026): „der Rückbau der
+angelegten Ordner (Teil B4, OPEN 42) und der Dienstrahmen des Halters (OPEN 44)“; OPEN 44 ist seit dem 02.12.2026 geschlossen und
+in der VM gemessen (OPEN 44; Entscheid des Orchestrators, 04.12.2026). Davor: „die Meldungstabelle der Ereignisquellen (OPEN 41), der
+Rückbau …“; OPEN 41 ist mit dem Abnahmeblock des Pilots geschlossen (Entscheid des Orchestrators, 04.12.2026). alt: „**Bis zur
+Rechtlichen Prüfung (6) geht keine MSI an Dritte**, auch keine unsignierte.“
 
 **WiX 5.0.2, gemessen am 01.12.2026** (selbst geladen, ohne Konto; Datum laut `date -u` 2026-12-01T19:30:30Z):
 
@@ -2839,8 +2842,12 @@ Windows-Teil ist am Mac nicht übersetzt; jede Angabe zum Verhalten des Windows 
    Umlenkung), `rollback_behaelt_was_nicht_von_diesem_lauf_ist`, `einrichten_ohne_erst_nimmt_die_marke`, `entfernen_nimmt_auch_die_marke`;
    in `rust/paket/test_bau.py`, Klasse `MsiBau`: `test_wxs_custom_action_einrichten_runs_deferred_as_system_between_the_services` (vier
    Zeilen, Typen, Folge, Bedingung von `--erst`) und `test_tor_positive_lists_of_part_b3` (rote Fälle `zurueck …` und `fertig …`). Unter
-   Windows, nicht gelaufen: `datei_entfernen_nur_eigen_und_mit_dem_inhalt` im Windows-Teil. In der VM offen: eine Erstinstallation, die
-   nach `--erst` abbricht, danach keine Ebene, danach eine neue Erstinstallation, die durchgeht. Nachtrag OPEN 42 a (03.12.2026), rein,
+   Windows, nicht gelaufen: `datei_entfernen_nur_eigen_und_mit_dem_inhalt` im Windows-Teil. Gemessen im Abnahmeblock des Pilots
+   am 04.12.2026 in der Windows-VM: Eine Erstinstallation, die nach `WbEinrichtenErst` und vor `StartServices` abbricht (Abbruch
+   über eine Transformation des Prüfaufbaus), endet mit 1603 und den Ereignissen 200 Modus 2 und 200 Modus 4; danach gibt es keine
+   Ebene, keinen Programmordner, keinen Dienst und keine Quelle, und die nächste Erstinstallation endet mit 0. alt: „In der VM offen:
+   eine Erstinstallation, die nach `--erst` abbricht, danach keine Ebene, danach eine neue Erstinstallation, die durchgeht.“
+   Nachtrag OPEN 42 a (03.12.2026), rein,
    am Mac grün: `rollback_nimmt_die_daten_eines_halters_der_schon_lief`, `rollback_ohne_marke_laesst_die_daten_des_halters`,
    `rollback_folgt_keinem_verweis_in_den_daten`, `rollback_behaelt_fremde_daten_des_halters`,
    `rollback_fehler_beim_loeschen_der_daten`; unter Windows, nicht gelaufen: `baum_entfernen_nimmt_alles_unter_einer_eigenen_wurzel`,
@@ -2888,7 +2895,7 @@ Verhalten des Windows Installer ist hergeleitet.
    gab kein Ereignis von `wb-plattform`. Nach einem Upgrade entstanden 299, 299 und 200 mit Modus 5, und die Ebene war weg. Die
    Ursache ist gemessen: Der Restart Manager stoppt beim Entfernen den Dienst EventLog, solange `EventMessageFile` ein Programm des
    Pakets nennt (Nachtrag B3, Punkt 5). Behoben dadurch, dass `EventMessageFile` die Meldungsdatei des Systems nennt (Kandidat D).
-   Gemessen am 04.12.2026 in der Windows-VM, ohne Abnahme:
+   Gemessen am 04.12.2026 in der Windows-VM, vor der Abnahme:
    - Block B24 (Bau ohne `EventMessageFile`, ein geteilter Klon mit vorher von Hand kopierter C-Laufzeit): Ein Testteil des Blocks
      hatte vorher von Hand `EventMessageFile` auf `wb-plattform.exe` außerhalb des Pakets gesetzt, und der Wert blieb über jedes `/x`.
      B24 misst also nicht den Stand ohne `EventMessageFile`, sondern einen Wert auf eine Datei außerhalb des Pakets. Gemessen:
@@ -2898,8 +2905,17 @@ Verhalten des Windows Installer ist hergeleitet.
    - Block D: `/x PURGE=1` nach frischer Installation wie oben (Nachtrag B3, Punkt 5).
    - Block B25: `/x PURGE=1` nach einem Upgrade endete mit 0, 299, 299 und 200 Modus 5, und die Ebene war weg; `/x` nach einem
      Upgrade mit 0 und 200 Modus 3, und die Ebene blieb.
-   Der Pflichtfall oben gilt als belegt, sobald der Abnahmeblock des Pilots ihn auf eigenem frischem Klon ohne Vorbelastung misst
-   (Entscheid des Orchestrators, 04.12.2026). alt: „Behoben durch den Verzicht auf `EventMessageFile`.“ Davor: „Die Ursache ist offen;
+   Der Pflichtfall oben ist belegt durch den Abnahmeblock des Pilots am 04.12.2026 in der Windows-VM (Bau aus development, eigener
+   frischer Klon, Vorbelastung nur Python und Node des Grundabbilds), mit Pflichtlage a ohne vorher vorhandene C-Laufzeit:
+   - nach frischer Installation `/x`: rc 0, genau 200 mit Code 0 und Modus 3, die Ebene bleibt;
+   - nach frischer Installation `/x PURGE=1`: rc 0, 299, 299 und 200 Modus 5, die Ebene ist weg;
+   - nach einem Upgrade `/x PURGE=1` (Lage a): rc 0, 299, 299 und 200 Modus 5, die Ebene ist weg;
+   - nach einem Upgrade `/x`: rc 0, genau 200 Modus 3, die Ebene bleibt;
+   - ohne den Dienst `wb-plattform`: `/x` 200 mit Code 1060 und Modus 3; `/x PURGE=1` 299, 299 und 200 mit Code 1060 und Modus 5;
+   - der abgebrochene Lauf (Rollback) endet mit 1603 und den Ereignissen 200 Modus 2 und 200 Modus 4 und hinterlässt nichts.
+   alt: „Der Pflichtfall oben gilt als belegt, sobald der Abnahmeblock des Pilots ihn auf eigenem frischem Klon ohne Vorbelastung misst
+   (Entscheid des Orchestrators, 04.12.2026).“ alt: „Behoben durch den Verzicht auf `EventMessageFile`.“ Davor: „Die Ursache ist
+   offen;
    sie wird zuerst gemessen und behoben, ein Fehler im Produkt geht vor diesem Satz.“ Ein Weg über eine Ersatzdatei
    außerhalb der Ebene folgt nur als Nachtrag, wenn die Messung eine Ursache zeigt, die im Feld vorkommen kann. Eine Aktion als DLL
    ist verworfen (Entscheid des Orchestrators, 04.12.2026).
@@ -3927,8 +3943,8 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     Lizenz erlaubt, die Bibliotheken von Visual C++ in die eigenen Programme zu binden und diese weiterzugeben. (iv) Verträgt sich
     Bedingung (e) mit der Apache-2.0-Lizenz des Produkts (Apache-2.0 verlangt keine Offenlegung; hergeleitet)? **Antwort (Microsoft 4):
     tragfähig.** Apache-2.0 verlangt keine Offenlegung; `bun.exe` (LGPL) liegt als getrennte Datei daneben und ist nicht mit Code von
-    Microsoft gebunden. **Weitere Sperren der Auslieferung bleiben** (Abschnitt „MSI-Bau mit WiX 5.0.2 (Teil B1b)“): OPEN 41, OPEN 42 und
-    OPEN 44.
+    Microsoft gebunden. **Eine weitere Sperre der Auslieferung bleibt** (Abschnitt „MSI-Bau mit WiX 5.0.2 (Teil B1b)“):
+    OPEN 42 a. alt (04.12.2026): „OPEN 42 und OPEN 44“; davor: „OPEN 41, OPEN 42 und OPEN 44.“
 35. **Referenz und Tore für `fremd:` (Nachtrag 01.12.2026), teils umgesetzt.** (a) `spec/paket/referenz.py` (`liste_lesen`),
     `bau-faelle.py` und die Gegenprobe kennen die Quellenform `fremd:` nicht; die echte Windows-Liste besteht `liste_lesen` darum
     heute nicht. `test_bau.py`, Klasse `Kreuzbau`, prüft die Zeilen `fremd:` bis dahin selbst und gibt der Referenz nur die übrigen.
@@ -4030,9 +4046,10 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     startet, nicht jede spätere Person der Maschine. Vorschlag: Die MSI legt nur die Ebene `lauf\` mit geschützter Liste an; ein Befehl
     der Administratoren (`wb einrichten --person <konto>`, Name offen nach OPEN 1) legt den Ordner einer Person mit ihrer SID als Leser an.
     Seit Teil B3 legt `lauf\` die Custom Action `--einrichten --erst` an, nicht `CreateFolder`.
-41. **Meldungstabelle der Ereignisquellen (Teil B3, Nachtrag 02.12.2026). Gebaut am 03.12.2026, gemessen am 04.12.2026 mit
-    Kandidat D, offen bis zur Abnahme des Pilots; vor jedem MSI an Dritte Pflicht** (Entscheid des Orchestrators, 03.12.2026; alt:
-    „offen bis zur Messung in der VM“). Beide Programme tragen eine Ressource
+41. **Meldungstabelle der Ereignisquellen (Teil B3, Nachtrag 02.12.2026). Gebaut am 03.12.2026, mit Kandidat D
+    geschlossen am 04.12.2026 durch den Abnahmeblock des Pilots** (Entscheid des Orchestrators, 03.12.2026 und 04.12.2026; alt: „gemessen
+    am 04.12.2026 mit Kandidat D, offen bis zur Abnahme des Pilots; vor jedem MSI an Dritte Pflicht“; davor: „offen bis zur Messung in
+    der VM; vor jedem MSI an Dritte Pflicht“). Beide Programme tragen eine Ressource
     `RT_MESSAGETABLE` (Name 1, Sprache neutral), geschrieben vom Bauskript der Crate in Rust, ohne Werkzeug von Windows und ohne neue
     Abhängigkeit: `rust/crates/halter/build.rs` und `rust/crates/plattform/build.rs` mit dem gemeinsamen Schreiber
     `rust/crates/plattform/meldungen/ressource.rs`. Das Skript schreibt ein COFF-Objekt mit der Sektion `.rsrc` (Form von `windres`
@@ -4045,7 +4062,12 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     Entscheid des Orchestrators, 04.12.2026, Kandidat D); die Einrichtung schreibt ihre feste Zeile als erste Einfügung. Die Ressourcen
     `RT_MESSAGETABLE` bleiben in den Programmen; die Anzeige nutzt sie nicht. Gemessen am 04.12.2026 in der VM (Blöcke D und B25,
     Nachtrag B3, Punkt 5): Die Anzeige zeigt die Zeile, und EventLog läuft bei Installation, Upgrade, `/x` und `/x PURGE=1` durch.
-    Geschlossen wird OPEN 41 mit dem Abnahmeblock des Pilots. alt: „Die MSI trägt kein `EventMessageFile` ein (…); die Ressourcen
+    Gemessen im Abnahmeblock des Pilots am 04.12.2026 in der Windows-VM (Bau aus development, eigener frischer Klon, Vorbelastung
+    nur Python und Node des Grundabbilds): Nach jeder Installation und jedem Upgrade tragen beide Quellen den Wert; an drei Stellen
+    (nach der Installation, nach dem Upgrade, vor `/x PURGE=1`) ist jede angezeigte Meldung gleich der ersten Einfügung, für 200 und 299
+    von `wb-plattform` und für ein Ereignis von `wb-halter`; EventLog läuft in allen 21 Aufrufen von `msiexec` mit derselben
+    Prozess-ID, und kein Protokoll enthält `Error: 352`. Damit ist OPEN 41 geschlossen. alt: „Geschlossen wird OPEN 41 mit dem
+    Abnahmeblock des Pilots.“ alt: „Die MSI trägt kein `EventMessageFile` ein (…); die Ressourcen
     bleiben in den Programmen. Offen bleibt ein Wert, der keine Datei des Pakets nennt. Kandidat ist eine Meldungsdatei des Systems mit
     der Meldung `%1` je ID (hergeleitet, nicht gemessen); sie wird vor dem Pilot in der VM gemessen. Zeigt die Messung die Zeile nicht
     oder hält EventLog dann eine Datei, geht der Pilot ohne Meldungstabelle. Die Anzeige zeigt dann den Hinweis, die Beschreibung
@@ -4064,7 +4086,10 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     `WbEinrichtenErstFertig` (`--einrichten`) direkt danach. (a) Der Rollback eines offenen Laufs nimmt `halter\geheim\` und
     `halter\protokoll\` samt Inhalt, ohne Reparse-Punkten zu folgen, nur in der eigenen Ebene (Punkt 4 und 5c des Nachtrags). (b)
     `msiexec /x` ruft `--entfernen`, mit `PURGE=1` `--entfernen --alles`; ein Upgrade entfernt nichts (Nachtrag „Entfernen und
-    `PURGE=1`“). Gemessen ist nichts davon; der Bau der MSI, der Kreuzbau und die Fälle in der VM sind vor der Auslieferung Pflicht.
+    `PURGE=1`“). Gemessen im Abnahmeblock des Pilots am 04.12.2026 in der Windows-VM: (b) ganz (Nachtrag „Entfernen und `PURGE=1`“,
+    Pflichtfall „kein stilles Scheitern“) und von (a) der Abbruch vor `StartServices` (Nachtrag B4, Punkt 7). Offen und Sperre der
+    Auslieferung bleibt von (a) der Abbruch, nachdem `wb-halter` lief, mit den drei Fällen des Windows-Teils (Nachtrag B4, Punkt 7).
+    alt: „Gemessen ist nichts davon; der Bau der MSI, der Kreuzbau und die Fälle in der VM sind vor der Auslieferung Pflicht.“
     alt: „Rollback der angelegten Ordner (Teil B4), gebaut, nicht gemessen; zwei Punkte offen, vor der Auslieferung Pflicht. […] Offen: (a)
     ein Abbruch, nachdem `wb-halter` lief: `halter\geheim\` und `halter\protokoll\` halten
     `halter\`, die Marke und die Ebene fest (Punkt 5c des Nachtrags; Entscheidung, ob der Rollback eines offenen Laufs die Kette löschen
