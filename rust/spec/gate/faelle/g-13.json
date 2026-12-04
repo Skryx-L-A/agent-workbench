@@ -1,0 +1,104 @@
+{
+  "fall": "G-13",
+  "titel": "Frist: Ablehnung vor timeoutSec",
+  "anforderungen": [
+    "A02"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "copilot-regeln-fifo",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "art": "fifo"
+      },
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"view\",\"toolArgs\":{\"path\":\"/home/beispiel/projekt/a.txt\"}}"
+      },
+      "erwartet": {
+        "rc": 2,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.frist: Frist ueberschritten\"}\n",
+        "stderr": "wb-gate: gate.frist\n"
+      },
+      "hoechstens_ms": 2500
+    },
+    {
+      "name": "wb-regeln-fifo",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "art": "fifo"
+      },
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"read\",\"eingabe\":{\"path\":\"/home/beispiel/projekt/a.txt\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.frist\",\"grund\":\"Frist ueberschritten\"}\n",
+        "stderr": "wb-gate: gate.frist\n"
+      },
+      "hoechstens_ms": 2500
+    },
+    {
+      "name": "copilot-stdin-offen",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "art": "offen",
+        "vorne": "{\"cwd\":"
+      },
+      "erwartet": {
+        "rc": 2,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.frist: Frist ueberschritten\"}\n",
+        "stderr": "wb-gate: gate.frist\n"
+      },
+      "hoechstens_ms": 2500
+    },
+    {
+      "name": "wb-stdin-offen",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "art": "offen",
+        "vorne": "{\"fassung\":1,"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.frist\",\"grund\":\"Frist ueberschritten\"}\n",
+        "stderr": "wb-gate: gate.frist\n"
+      },
+      "hoechstens_ms": 2500
+    }
+  ]
+}

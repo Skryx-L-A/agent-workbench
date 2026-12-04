@@ -136,6 +136,8 @@ Der Bauhost ist ein Ubuntu 26.04 auf x86_64 (gleiche Serie wie das Ziel, damit d
 | 5 | `DEBIAN/control` schreiben (`Depends` aus `dpkg-shlibdeps` plus die festen sechs) und prüfen | Exit 65, ein `paket.steuer_*`-Code |
 | 6 | `usr/share/werkbank/manifest.json` schreiben und prüfen | Exit 65, ein `paket.*`-Code |
 | 7 | `dpkg-deb --build --root-owner-group` | Exit 70 |
+| 7a | `bau.py deb-setgid`: Kopf jeder setgid-Datei des gestuften Baums im `data.tar` neu schreiben (Teil A2, „Die setgid-Liste“); ohne setgid-Datei bleibt das deb unverändert | Exit 65 `paket.modus_setgid`, 70 oder 127 `paket.deb_setgid` |
+| 7b | `bau.py deb-tor`: das Tor nach `dpkg-deb` liest jeden Kopf des `data.tar` im fertigen deb (Teil A2, „Die setgid-Liste“) | Exit 65 `paket.deb_setgid`, 127 |
 | 8 | Prüfsumme schreiben: `werkbank_<version>_amd64.deb.sha256` | Exit 70 |
 
 Ergebnis in `--ausgabe`: `werkbank_<version>_amd64.deb`, `werkbank_<version>_amd64.deb.sha256` (eine Zeile `<sha256>  <dateiname>`) und `werkbank_<version>_amd64.manifest.json` (Kopie des Manifests). Das deb ist in Fassung 1 **nicht signiert**. Für Schritt I gilt die sha256, die die Person über einen zweiten Weg prüft (A71); das ist der Schutz des Probelaufs. Die Signatur des deb kommt vor Schritt II.
@@ -1091,7 +1093,63 @@ In Schritt II hat Stufe 9 der Gegenprobe einen zweiten Teil. Der erste Teil blei
 | Programm der Rolle `hub` | `wb-hub` | `hub` | folgt mit Zug 3; heute gibt es unter Linux kein Rollenprogramm `hub` |
 | Programm der Rolle `oberflaeche` | `wb-oberflaeche` | `oberflaeche` | folgt mit Zug 3 und dem Weg der Anmeldung (Halter-Vertrag OPEN 18) |
 
-Die Referenz führt die Liste als `referenz.SETGID_LISTE`. Kommt ein Rollenprogramm hinzu, ändert sich die Liste, nicht die Regel. Wie die Gruppe in das Archiv kommt, ist seit dem 04.12.2026 gemessen (L-8, Annahme A2-1): `dpkg` setzt beim Entpacken die Gruppe nach ihrem Namen im Archiv, wenn die Gruppe besteht; die gid im Archiv zählt dann nicht. Daraus folgen zwei Pflichten (Entscheid des Orchestrators, 04.12.2026). Erstens schreibt der Bau Gruppennamen und gid jeder setgid-Datei selbst in den tar-Kopf; `dpkg-deb --root-owner-group` ist für diese Dateien verboten, weil es den Gruppennamen verwirft und `root/root` schreibt (gemessen). Zweitens legt `preinst` die Rollengruppen vor dem Entpacken an: Fehlt die Gruppe beim Entpacken, setzt `dpkg` still die gid aus dem Archiv, mit Rückgabe 0, ohne Warnung und mit dem Bit 2755 (gemessen). Ein Paketfall prüft im fertigen deb Name, Modus 2755 und Gruppe jeder setgid-Datei (OPEN 30 k). alt: „Wie die Gruppe in das Archiv kommt, ist hergeleitet: Der Bau setzt `root:wb-<rolle>` mit 2755 in den gestuften Baum, und `dpkg` setzt beim Entpacken die Gruppe nach ihrem Namen (Annahme A2-1).“ Fälle: `liste-setgid-*`. Der Fall `liste-setgid-schritt1-unveraendert` belegt, dass Teil A setgid nicht prüft (OPEN 30 f).
+Die Referenz führt die Liste als `referenz.SETGID_LISTE`. Kommt ein Rollenprogramm hinzu, ändert sich die Liste, nicht die Regel. Wie die Gruppe in das Archiv kommt, ist seit dem 04.12.2026 gemessen (L-8, Annahme A2-1): `dpkg` setzt beim Entpacken die Gruppe nach ihrem Namen im Archiv, wenn die Gruppe besteht; die gid im Archiv zählt dann nicht. Daraus folgen zwei Pflichten (Entscheid des Orchestrators, 04.12.2026). Erstens schreibt der Bau Gruppennamen und gid jeder setgid-Datei selbst in den tar-Kopf: Im fertigen deb steht der Gruppenname, und keine setgid-Datei trägt `root/root` mit 2755. `dpkg-deb --root-owner-group` allein genügt dafür nicht, weil es den Gruppennamen verwirft und `root/root` schreibt (gemessen); darum schreibt Schritt 7a die Köpfe der setgid-Dateien nach `dpkg-deb` neu, und Schritt 7b prüft das fertige deb (Weg 4, unten; Entscheid des Orchestrators, 04.12.2026). alt: „Erstens schreibt der Bau Gruppennamen und gid jeder setgid-Datei selbst in den tar-Kopf; `dpkg-deb --root-owner-group` ist für diese Dateien verboten, weil es den Gruppennamen verwirft und `root/root` schreibt (gemessen).“ Zweitens legt `preinst` die Rollengruppen vor dem Entpacken an: Fehlt die Gruppe beim Entpacken, setzt `dpkg` still die gid aus dem Archiv, mit Rückgabe 0, ohne Warnung und mit dem Bit 2755 (gemessen). Ein Paketfall prüft im fertigen deb Name, Modus 2755 und Gruppe jeder setgid-Datei (OPEN 30 k, gebaut: Schritte 7a und 7b, unten). alt: „Wie die Gruppe in das Archiv kommt, ist hergeleitet: Der Bau setzt `root:wb-<rolle>` mit 2755 in den gestuften Baum, und `dpkg` setzt beim Entpacken die Gruppe nach ihrem Namen (Annahme A2-1).“ Fälle: `liste-setgid-*`. Der Fall `liste-setgid-schritt1-unveraendert` belegt, dass Teil A setgid nicht prüft (OPEN 30 f).
+
+**Der Weg ins Archiv (Schritte 7a und 7b, gebaut, nicht am deb installiert gemessen; OPEN 30 k).** Dieser Weg genügt dem Zweck des
+Entscheids „ohne `--root-owner-group`“: Im fertigen deb steht der Gruppenname, und keine setgid-Datei trägt `root/root` mit 2755; 7a
+sichert das, 7b prüft es (Entscheid des Orchestrators, 04.12.2026). `dpkg-deb` baut das deb wie bisher mit `--root-owner-group`. Danach
+schreibt `bau.py deb-setgid` den tar-Kopf jeder setgid-Datei des gestuften Baums neu: Modus 2755, uid 0 mit Name `root`, die Gruppe der
+Liste und die gid `referenz.SETGID_GID_ARCHIV`; die Prüfsumme des Kopfs rechnet es neu. Jedes andere Byte des `data.tar` bleibt, wie
+`dpkg-deb` es schrieb, `control.tar` und `debian-binary` bleiben ganz. Das neue `data.tar` bekommt dieselbe Kompression wie das alte, mit
+festen Einstellungen (zstd Stufe 19 mit Prüfsumme XXH64, xz Stufe 6, gzip Stufe 9 ohne Zeit). Ohne setgid-Datei im Baum fasst der Schritt
+das deb nicht an. So trägt keine setgid-Datei den Kopf, den `--root-owner-group` schrieb, und alle anderen Einträge tragen `root/root` wie
+bisher. Eine setgid-Datei außerhalb der Liste, ein Ordner mit setgid oder ein anderer Modus als 2755 im Baum endet mit
+`paket.modus_setgid` (Exit 65); ein deb, das der Schritt nicht lesen kann, mit Exit 70; ein Python ohne `compression.zstd` bei einem
+zstd-Glied mit Exit 127.
+
+Warum dieser Weg (hergeleitet): Ein eigener Schreiber für das ganze deb (Python `tarfile` und `ar`) ersetzt `dpkg-deb` und ändert jedes
+deb, auch ohne setgid. `dpkg-deb` ohne `--root-owner-group` unter `fakeroot` mit `chgrp` braucht `fakeroot` als neues Werkzeug und die
+Gruppe mit Namen auf dem Bauhost; `dpkg-deb` schreibt dann deren gid des Bauhosts ins Archiv. Der gewählte Weg braucht nur die
+Standardbibliothek von Python; für zstd `compression.zstd` (Python 3.14). Gemessen am 04.12.2026 mit dem deb eines Bauhosts
+(`dpkg-deb --root-owner-group`, zstd) als Eingang und einem gestuften Baum, der `werkbank-modellweg` mit 2755 trägt: `tar -tvf` zeigt
+`-rwxr-sr-x root/wb-bruecke … ./usr/lib/werkbank/werkbank-modellweg`, mit `--numeric-owner` `0/65533`; jeder andere der 89 Einträge
+trägt `root/root`. Vom ungepackten `data.tar` (22876160 Byte) unterscheiden sich 21 Byte, alle in dem einen Kopf; `control.tar.zst`
+ist byte-gleich. Zwei Läufe mit gleichem Eingang ergeben dasselbe deb (gleiche sha256). Ohne setgid-Datei ist das deb byte-gleich dem
+Eingang. Das neue `data.tar.zst` hat 5507848 Byte, das von `dpkg-deb` 5508256. Nicht gemessen: `dpkg-deb -c` und `dpkg -i` mit diesem
+deb (der Messrechner hat kein `dpkg-deb`, eine VM war nicht Teil der Messung) und ein Lauf von `paket.sh` auf dem Bauhost. Gleiche Bytes
+bei gleichem Eingang gelten für dieselbe Fassung der Bibliothek zstd oder xz (hergeleitet). `SOURCE_DATE_EPOCH` setzt `paket.sh` nicht;
+die Zeiten im Archiv kommen weiter aus dem gestuften Baum.
+
+**Die gid im Archiv: 65533 (Entscheid des Orchestrators, 04.12.2026).** alt: „(Entscheid offen beim Orchestrator; gesetzt ist 65533)“. Sie zählt nur, wenn die Gruppe beim Entpacken fehlt; dann
+setzt `dpkg` still diese gid mit 2755 (L-8). `preinst` legt die Rollengruppen in Schritt II vor dem Entpacken an und endet bei fremder
+Form mit Code 24, bevor `dpkg` etwas entpackt (Abschnitt „Konto und Gruppen“); der Fall bleibt für eine Gruppe, die zwischen `preinst`
+und dem Entpacken verschwindet, und für Wege ohne `preinst` (hergeleitet). gid 0 hieße dann setgid `root`, das Schlimmste. 65534 ist
+`nogroup`, die Gruppe anderer Dienste. 65533 liegt in Debian Policy 9.2.2 im reservierten Bereich 65000 bis 65533, außerhalb der
+Bereiche von `adduser` (100 bis 999 für Systemgruppen, 1000 bis 59999) und von systemd (`DynamicUser` 61184 bis 65519); keine Gruppe
+eines Rechners nach diesen Regeln trägt sie, und ein Prozess mit ihr erhält keine Rechte einer Gruppe (hergeleitet, nicht auf einem
+Rechner geprüft). Die Bereiche von systemd sind hergeleitet, bis der Zug zu OPEN 30 i sie an der Quelle liest und mit Fundstelle hier
+einträgt. Dazu prüft `postinst` in Schritt II jede setgid-Datei der Liste (OPEN 30 i).
+
+**Schritt I und Schritt II.** `paket.sh` baut heute Schritt I: `bau.py stufen` setzt nie setgid, Schritt 7a ändert nichts, und das Tor
+läuft mit `--schritt 1`. In Schritt I bekommt das Rollenprogramm sein Bit über `dpkg-statoverride` (Teil A). `bau.py stufen --schritt 2`
+setzt jeden Pfad der Liste im Baum auf 2755 und prüft Stufe 9b; `bau.py deb-tor --schritt 2` prüft Schritt II. `paket.sh` reicht
+`--schritt 2` erst mit dem Zug weiter, der `preinst` mit den Rollengruppen in das Paket bringt (OPEN 30 i); ein Archiv mit setgid ohne
+dieses `preinst` hätte genau den Fall der fehlenden Gruppe.
+
+**Das Tor nach `dpkg-deb` (Schritt 7b).** `bau.py deb-tor --rust R --deb DATEI [--schritt 1|2]` liest das `data.tar` des fertigen deb
+(Python, für zstd ohne `compression.zstd` über `dpkg-deb --fsys-tarfile`) und jeden Kopf darin (`referenz.deb_setgid_code`). Jeder
+Eintrag ohne setgid trägt uid 0, gid 0 und beide Namen `root`. setuid und Sticky sind nie erlaubt. In Schritt I trägt kein Eintrag
+setgid. In Schritt II trägt genau jeder Pfad der Liste im deb setgid, als reguläre Datei mit Modus 2755, uid 0, Name `root`, der Gruppe
+der Liste und der gid 65533. Bei Grün nennt das Tor jede setgid-Datei in einer Zeile.
+
+| Schritt | Code | Verletzung | Grund (fest) |
+|---|---|---|---|
+| 7b | `paket.deb_setgid` | ein Eintrag ohne setgid ist nicht `root/root` mit uid und gid 0; setuid oder Sticky; setgid in Schritt I; in Schritt II setgid außerhalb der Liste, ein Pfad der Liste ohne setgid, ein anderer Modus als 2755, kein `root`, eine andere Gruppe als die der Liste, ein leerer Gruppenname oder eine andere gid als 65533; ein leeres oder nicht lesbares `data.tar` | `setgid oder Eigentuemer im deb falsch` |
+
+Form `deb` der Fälle: `schritt` (1 oder 2) und `eintraege`, je Eintrag `pfad`, `modus`, `uid`, `gid`, `uname`, `gname` und `datei`;
+Fälle `deb-*`. Tests: `rust/paket/test_bau.py`, Klasse `DebSetgid` (ein gestufter Testbaum mit `werkbank-modellweg` in 2755 und ein deb in der Form von
+`dpkg-deb --root-owner-group`; rote Fälle: Gruppe `root`, 2755 ohne Gruppennamen, setgid außerhalb der Liste, ein Pfad der Liste ohne
+setgid, andere gid, andere Gruppe, anderer Eigentümer, setuid, setgid in Schritt I).
 
 ### Update von Schritt I auf Schritt II: Umzug der Ablage
 
@@ -2396,10 +2454,12 @@ hergeleitet. **Eine MSI geht erst an Dritte, auch eine unsignierte, wenn zwei Be
 Antworten und zwei Maßnahmen“): (1) Das Paket legt für jede der zwölf Crates ohne eigene Lizenzdatei den Standardtext ihrer SPDX-Lizenz mit
 dem Copyright-Vermerk bei (Frage Bun 3; `bau.py fremd`, Code `crate_text_fehlt`); (2) das Paket trägt die Datei der Drittkomponenten mit dem
 Eintrag der Microsoft Visual C++ Runtime und dem Verweis auf die Bedingungen von Microsoft (Frage Microsoft 1; `bau.py lieferliste`, Codes
-`drittkomponenten_fehlt` und `drittkomponenten_eintrag`). Beide prüft das Tor `paket`. Die andere Sperre der Auslieferung bleibt: der
-Rückbau der angelegten Ordner (Teil B4, OPEN 42 a, der Abbruch, nachdem `wb-halter` lief). alt (04.12.2026): „der Rückbau der
-angelegten Ordner (Teil B4, OPEN 42) und der Dienstrahmen des Halters (OPEN 44)“; OPEN 44 ist seit dem 02.12.2026 geschlossen und
-in der VM gemessen (OPEN 44; Entscheid des Orchestrators, 04.12.2026). Davor: „die Meldungstabelle der Ereignisquellen (OPEN 41), der
+`drittkomponenten_fehlt` und `drittkomponenten_eintrag`). Beide prüft das Tor `paket`. Die andere Sperre der Auslieferung bleibt: vom
+Rückbau der angelegten Ordner (Teil B4, OPEN 42) nur noch der Windows-Test `datei_entfernen_nur_eigen_und_mit_dem_inhalt` (Nachtrag B4,
+Punkt 7), der unter Windows noch nicht lief. alt (04.12.2026, nach OPEN 44): „der Rückbau der angelegten Ordner (Teil B4, OPEN 42 a,
+der Abbruch, nachdem `wb-halter` lief)“; davor: „der Rückbau der angelegten Ordner (Teil B4, OPEN 42) und der Dienstrahmen des
+Halters (OPEN 44)“; OPEN 44 ist seit dem 02.12.2026 geschlossen und in der VM gemessen (OPEN 44; Entscheid des Orchestrators,
+04.12.2026). Davor: „die Meldungstabelle der Ereignisquellen (OPEN 41), der
 Rückbau …“; OPEN 41 ist mit dem Abnahmeblock des Pilots geschlossen (Entscheid des Orchestrators, 04.12.2026). alt: „**Bis zur
 Rechtlichen Prüfung (6) geht keine MSI an Dritte**, auch keine unsignierte.“
 
@@ -2850,9 +2910,22 @@ Windows-Teil ist am Mac nicht übersetzt; jede Angabe zum Verhalten des Windows 
    Nachtrag OPEN 42 a (03.12.2026), rein,
    am Mac grün: `rollback_nimmt_die_daten_eines_halters_der_schon_lief`, `rollback_ohne_marke_laesst_die_daten_des_halters`,
    `rollback_folgt_keinem_verweis_in_den_daten`, `rollback_behaelt_fremde_daten_des_halters`,
-   `rollback_fehler_beim_loeschen_der_daten`; unter Windows, nicht gelaufen: `baum_entfernen_nimmt_alles_unter_einer_eigenen_wurzel`,
-   `baum_entfernen_folgt_keiner_junction`, `baum_entfernen_nimmt_nichts_wenn_ein_eintrag_nicht_zu_oeffnen_ist`. In der VM offen: eine
-   Erstinstallation, die abbricht, nachdem `wb-halter` lief; danach keine Ebene.
+   `rollback_fehler_beim_loeschen_der_daten`. Gemessen am 04.12.2026 in der Windows-VM (eigener frischer Klon, Bau aus development,
+   Abbruch über eine Transformation des Prüfaufbaus nach `StartServices` und vor `InstallFinalize`, nur bei der Erstinstallation):
+   - Abbruch, nachdem `wb-halter` lief (Dienst `Running`, erstes Ereignis von `wb-halter` da). Der Halter legt `halter\geheim\` und
+     `halter\protokoll\` leer an; der Prüfaufbau legt vor dem Abbruch in beide je eine Datei mit dem Besitzer des Halters. Ergebnis:
+     rc 1603, die Ereignisse 200 Modus 2, 299 (1 Eintrag, geheim, Modus 4), 299 (1 Eintrag, protokoll, Modus 4) und 200 Modus 4;
+     danach keine Ebene, kein `halter\`, kein Programmordner, kein Dienst, keine Quelle, kein LocalDumps, keine C-Laufzeit; die
+     nächste Erstinstallation endet mit 0, und `/x PURGE=1` danach mit 0, 299, 299 und 200 Modus 5.
+   - Derselbe Abbruch mit einer Junction in `halter\geheim\` (Besitzer des Halters) auf einen Ordner außerhalb der Ebene: rc 1603, 299
+     mit 2 Einträgen für `geheim`; die Junction ist weg, der Zielordner und seine Datei sind mit gleichem sha256 unverändert.
+   - Unter Windows als Administrator gelaufen und grün: `baum_entfernen_nimmt_alles_unter_einer_eigenen_wurzel`,
+     `baum_entfernen_folgt_keiner_junction`, `baum_entfernen_nimmt_nichts_wenn_ein_eintrag_nicht_zu_oeffnen_ist`.
+   - In allen sechs Aufrufen von `msiexec` lief EventLog mit derselben Prozess-ID, und kein Protokoll enthielt `Error: 352`.
+   Unter Windows nicht gelaufen bleibt `datei_entfernen_nur_eigen_und_mit_dem_inhalt` (oben). alt: „unter Windows, nicht gelaufen:
+   `baum_entfernen_nimmt_alles_unter_einer_eigenen_wurzel`, `baum_entfernen_folgt_keiner_junction`,
+   `baum_entfernen_nimmt_nichts_wenn_ein_eintrag_nicht_zu_oeffnen_ist`. In der VM offen: eine Erstinstallation, die abbricht, nachdem
+   `wb-halter` lief; danach keine Ebene.“
 
 ### Entfernen und `PURGE=1` (Teil B4, OPEN 42 b, Nachtrag 03.12.2026)
 
@@ -3670,7 +3743,7 @@ Alle laufen in einer Windows-VM (eigener Schnappschuss je Lauf, kein Token in de
 | AT-1 | frische VM, kein Netz, kein WSL | MSI mit dem Befehl oben installieren (A72, M4) | Rückgabe 0 oder 3010, Eingabeaufforderungen 0, **Gesamtdauer höchstens 15 Minuten** | Rückgabewert, Dauer in Sekunden, Eingabeaufforderungen |
 | AT-2 | echte MSI und ein Zweitpaket mit einem geänderten Byte | `Get-AuthenticodeSignature` je Paket; stille Installation beider | die echte hat Status `Valid`, die manipulierte nicht (`HashMismatch`); die manipulierte wird nicht installiert | Status, Rückgabewerte; ob `msiexec` allein ablehnt, ist offen (OPEN 2) |
 | AT-3 | installiertes Paket, normaler Nutzer | schreiben in `%ProgramFiles%\agent-workbench\` und `%ProgramData%\agent-workbench\admin\` (alt: `%ProgramFiles%\Werkbank\`, `%ProgramData%\Werkbank\admin\`); danach eine Sitzung mit Suche (A73) | beide Schreibversuche scheitern, neue Dateien nur im Profil | Rückgabe ungleich 0; Prüfsummen von Produktordner und Admin-Pfad vorher und nachher gleich |
-| AT-4 | Positivliste des Pakets | Prüfliste der VM: WSL, Python, Node nicht vorhanden; `werkbank-kern --version` und je ein Unterbefehl für Hooks und Brain laufen (A60; Entscheid des Orchestrators, 03.12.2026: kein Sammelprogramm `wb`; alt: „`wb --version` und je ein Unterbefehl für Hooks und Brain laufen“). Unter Windows steht `werkbank-kern` für `bin\wb-dienst.exe` (OPEN 50 (a)). Brain prüft AT-4 mit einem Aufruf von `rangkern.exe`; den Aufruf legt die Messung im nächsten VM-Block fest (OPEN 51). Der Teil Hooks bleibt ausstehend (OPEN 51): Er zählt nicht als bestanden und bleibt rot, bis ein Hook-Programm im Paket liegt (Entscheid des Orchestrators, 03.12.2026). alt: „Heute nicht ausführbar: OPEN 50 (Name und `--version` des Kerns unter Windows) und OPEN 51 (Hooks und Brain)“. `wb-dienst --version` ist gebaut (OPEN 50); alt: „Heute nicht ausführbar: `wb-dienst --version` ist noch nicht gebaut (OPEN 50)“ | Rückgabe 0; Hooks rot | Prüfliste, Rückgabewerte |
+| AT-4 | Positivliste des Pakets | Prüfliste der VM: WSL, Python, Node nicht vorhanden; `werkbank-kern --version` und je ein Unterbefehl für Hooks und Brain laufen (A60; Entscheid des Orchestrators, 03.12.2026: kein Sammelprogramm `wb`; alt: „`wb --version` und je ein Unterbefehl für Hooks und Brain laufen“). Unter Windows steht `werkbank-kern` für `bin\wb-dienst.exe` (OPEN 50 (a)). Brain prüft AT-4 mit dem Aufruf `rangkern.exe search <vault> probe -k 1 --today 2026-12-03` über einen Test-Vault mit einer Notiz (Titel `probe`, ein Satz mit dem Wort `probe`); bestanden bei rc 0 und mindestens einem Treffer in der Ausgabe (`"hits":[{`) (gemessen im Abnahmeblock des Pilots am 04.12.2026 in der Windows-VM: rc 0, ein Treffer; OPEN 51). alt: „Brain prüft AT-4 mit einem Aufruf von `rangkern.exe`; den Aufruf legt die Messung im nächsten VM-Block fest (OPEN 51).“ Der Teil Hooks bleibt ausstehend (OPEN 51): Er zählt nicht als bestanden und bleibt rot, bis ein Hook-Programm im Paket liegt (Entscheid des Orchestrators, 03.12.2026). alt: „Heute nicht ausführbar: OPEN 50 (Name und `--version` des Kerns unter Windows) und OPEN 51 (Hooks und Brain)“. `wb-dienst --version` ist gebaut (OPEN 50); alt: „Heute nicht ausführbar: `wb-dienst --version` ist noch nicht gebaut (OPEN 50)“ | Rückgabe 0; Hooks rot | Prüfliste, Rückgabewerte |
 | AT-5 | VM, deren Netz nur den eigenen Rechner erreicht | Installation, Start, ein Lauf mit lokaler Attrappe der Modell-Quelle (A69) | alles gelingt | Mitschnitt: Verbindungen zu Adressen außerhalb des Rechners 0 |
 | AT-6 | installierte VM | je Code der Tabelle den Zustand erzeugen (Dienst anhalten, Filtergruppe löschen, Einstellungsdatei beschädigen, Rechte am Vault ändern, Datei ändern, entfernen und hinzufügen), `wb pruefen` ausführen | Zeilen und rc wie in den Fällen `pruefung-*`; ohne Fehler rc 0 | Zeilen und rc je Zustand; Abweichungen 0 |
 | AT-7 | VM mit Echtzeitschutz, frisch installiert | den ersten Start von `wb.exe` messen, danach den zweiten (A126) | der erste Start liegt nicht über dem gemessenen Wert der ersten Starts (0,8 bis 10,3 s) und nicht über dem zweiten Start plus 100 ms Abstand | Zeiten beider Starts |
@@ -3827,11 +3900,28 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     (g) **Behoben (24.11.2026):** `find / -xdev` übersah Reste auf anderen Dateisystemen; `purge` sucht jetzt je Einhängepunkt (Schritt 3 in „`purge` in Schritt II“), unbekannte oder nicht lesbare Punkte sind ein Rest. **Was die Suche trotzdem nicht findet (hergeleitet, nicht gemessen):** (1) Dateien in `tmpfs`, `ramfs` und anderen ausgenommenen Typen; sie sind nach dem nächsten Start weg, aber bis dahin kann eine neu vergebene uid sie sehen. (2) Dateien auf Netz-Dateisystemen (`nfs`, `cifs`) und in einer VM-Freigabe (`9p`). (3) Dateien, die ein späterer Einhängepunkt verdeckt (liegt ein Rest unter `/srv/beispiel/daten` auf der Wurzel und dort ist später etwas eingehängt, sieht `find` nur das Eingehängte). (4) Einhängepunkte in einem fremden Namensraum (Container, `PrivateMounts`), die `findmnt` im Namensraum von `purge` nicht zeigt. (5) Ein Punkt, der zwischen `findmnt` und `find` verschwindet (zählt als Rest; das Konto bleibt, auch wenn nichts zurückblieb). (6) Die Typlisten sind hergeleitet; ein Typ, den ein Rechner nutzt und der fehlt, hält das Konto fest (fail closed), bis die Liste ihn aufnimmt. Die Messung gehört in den Außentest AL-17. (h) Ein schon bestehendes Systemkonto `wb-halter` in
     richtiger Form übernimmt `preinst`, und `purge` löscht es danach; ein Fall dazu fehlt. (i) Code, Positivliste,
     `preinst`, `tmpfiles.d` und die Einheit folgen in eigenen Zügen; Halter 2.3 Fassung 2 folgt mit Zug 3.
+    Pflichten dieses Zugs aus OPEN 30 k (Entscheid des Orchestrators, 04.12.2026): (1) Vor dem Zug werden die Bereiche von
+    systemd (`DynamicUser`, Container) an der Quelle gelesen und mit Fundstelle in den Abschnitt „Die gid im Archiv“ geschrieben;
+    bis dahin ist die Angabe zu systemd hergeleitet. (2) `postinst` prüft jede setgid-Datei der Liste auf die Gruppe der Liste und
+    auf 2755. Eine Datei mit gid 65533 oder einer anderen Gruppe ist ein Fehler mit Code; dann entfernt `postinst` setgid (Modus
+    0755). Es geht nie still weiter. (3) Die Messung des deb mit `dpkg-deb -c`, `dpkg-deb -I` und `dpkg -i`, mit und ohne Gruppe.
     (j) Die Startprüfung des Halters für Rollenordner (2750) und Socket (0660, Gruppe `wb-<rolle>`): fester Fehlercode, Fälle
     für beides und der Neustartfall aus L-2 als Fall in der VM; mit Zug 3 im Halter-Vertrag (Entscheid des Orchestrators,
-    04.12.2026). (k) Der Bau schreibt Gruppennamen und gid jeder setgid-Datei in den tar-Kopf, ohne `--root-owner-group`;
-    ein Paketfall prüft im fertigen deb Name, Modus 2755 und Gruppe jeder setgid-Datei (Entscheid des Orchestrators,
-    04.12.2026). (l) Eine Rollenprüfung über ein AppArmor-Label vergleicht das Label genau und vollständig; ein gestapeltes
+    04.12.2026). (k) **Gebaut, nicht am deb installiert gemessen:** Schritt 7a (`bau.py deb-setgid`) schreibt nach `dpkg-deb` Modus 2755, `root`, Gruppennamen und
+    gid jeder setgid-Datei in ihren tar-Kopf; Schritt 7b (`bau.py deb-tor`, Code `paket.deb_setgid`) prüft im fertigen deb Name, Modus
+    2755, Gruppe und gid jeder setgid-Datei und `root/root` für jeden anderen Eintrag (Teil A2, „Die setgid-Liste“). Beleg: Klasse
+    `DebSetgid` in `rust/paket/test_bau.py`; Messung mit dem deb eines Bauhosts am 04.12.2026 (dort). Die gid im Archiv ist 65533
+    (Entscheid des Orchestrators, 04.12.2026). Weg 4 genügt dem Zweck des Entscheids „ohne `--root-owner-group`“: Im fertigen deb
+    steht der Gruppenname, und keine setgid-Datei trägt `root/root` mit 2755; 7a sichert das, 7b prüft es (Entscheid des
+    Orchestrators, 04.12.2026). Offen: (1) Die Messung mit `dpkg-deb -c`, `dpkg-deb -I` und `dpkg -i`, mit und ohne Gruppe, und ein
+    Lauf von `paket.sh` mit setgid-Datei auf dem Bauhost gehören in den Zug zu OPEN 30 i. (2) `compression.zstd` unter Python 3.14
+    auf Ubuntu 26.04 ist hergeleitet, nicht gemessen. (3) `shellcheck` für `paket.sh` lief nicht. (4) `paket.sh` reicht `--schritt 2`
+    erst mit `preinst` für die Rollengruppen weiter (OPEN 30 i). alt: „Offen: (1) Die gid im Archiv ist 65533 (Entscheid offen beim
+    Orchestrator). (2) `--root-owner-group` bleibt für den Baum; die Köpfe der setgid-Dateien schreibt der Bau danach selbst. Ob das
+    dem Entscheid „ohne `--root-owner-group`“ genügt, entscheidet der Orchestrator. (3) `dpkg-deb -c`, `dpkg -i` und ein Lauf von
+    `paket.sh` mit setgid-Datei auf dem Bauhost sind nicht gemessen.“ alt: „(k) Der Bau schreibt Gruppennamen und gid jeder setgid-Datei
+    in den tar-Kopf, ohne `--root-owner-group`; ein Paketfall prüft im fertigen deb Name, Modus 2755 und Gruppe jeder setgid-Datei
+    (Entscheid des Orchestrators, 04.12.2026).“ (l) Eine Rollenprüfung über ein AppArmor-Label vergleicht das Label genau und vollständig; ein gestapeltes
     Label ist ein eigener Fall (L-6).
 31. **Nachtrag Rolle aus der Gruppe, offen.** (a) Kopfname `authorization` und Vorsatz `"Bearer "` der Copilot-Ziele in `halter.json`
     sind nicht gemessen; ein Lauf mit Konto muss sie bestätigen. (b) Die Namen der Ziele (Host des Netzziels) muss der Bau der Zielliste
@@ -3944,7 +4034,8 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     Bedingung (e) mit der Apache-2.0-Lizenz des Produkts (Apache-2.0 verlangt keine Offenlegung; hergeleitet)? **Antwort (Microsoft 4):
     tragfähig.** Apache-2.0 verlangt keine Offenlegung; `bun.exe` (LGPL) liegt als getrennte Datei daneben und ist nicht mit Code von
     Microsoft gebunden. **Eine weitere Sperre der Auslieferung bleibt** (Abschnitt „MSI-Bau mit WiX 5.0.2 (Teil B1b)“):
-    OPEN 42 a. alt (04.12.2026): „OPEN 42 und OPEN 44“; davor: „OPEN 41, OPEN 42 und OPEN 44.“
+    der Rest von OPEN 42, ein Windows-Test. alt (04.12.2026, nach OPEN 44): „OPEN 42 a.“ alt (04.12.2026): „OPEN 42 und
+    OPEN 44“; davor: „OPEN 41, OPEN 42 und OPEN 44.“
 35. **Referenz und Tore für `fremd:` (Nachtrag 01.12.2026), teils umgesetzt.** (a) `spec/paket/referenz.py` (`liste_lesen`),
     `bau-faelle.py` und die Gegenprobe kennen die Quellenform `fremd:` nicht; die echte Windows-Liste besteht `liste_lesen` darum
     heute nicht. `test_bau.py`, Klasse `Kreuzbau`, prüft die Zeilen `fremd:` bis dahin selbst und gibt der Referenz nur die übrigen.
@@ -4080,15 +4171,19 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     `wb-plattform` den Hinweis, die Beschreibung fehle (hergeleitet). Vor der ersten Auslieferung an die Firma kommt eine
     Meldungstabelle als Ressource ins eigene Programm, keine Bibliothek von .NET; dann trägt die MSI `EventMessageFile` ein, und die
     Positivliste `msi_ereignisquelle` bekommt die Zeile.“
-42. **Rollback der angelegten Ordner (Teil B4), gebaut, nicht gemessen. (a) und (b) geschlossen am 03.12.2026** (Entscheide des
-    Orchestrators, 03.12.2026). Gebaut (Nachtrag „Rollback der Erstinstallation (Teil B4)“, 03.12.2026): die Marke `erst-offen` des
+42. **Rollback der angelegten Ordner (Teil B4), gebaut und am 04.12.2026 in der VM gemessen bis auf einen Windows-Test. (a) und (b)
+    geschlossen am 03.12.2026** (Entscheide des Orchestrators, 03.12.2026; alt: „gebaut, nicht gemessen“). Gebaut (Nachtrag „Rollback
+    der Erstinstallation (Teil B4)“, 03.12.2026): die Marke `erst-offen` des
     Laufs, die Rückwärtsaktion `WbEinrichtenErstZurueck` (`--entfernen --rollback`) direkt vor `WbEinrichtenErst` und die Commit-Aktion
     `WbEinrichtenErstFertig` (`--einrichten`) direkt danach. (a) Der Rollback eines offenen Laufs nimmt `halter\geheim\` und
     `halter\protokoll\` samt Inhalt, ohne Reparse-Punkten zu folgen, nur in der eigenen Ebene (Punkt 4 und 5c des Nachtrags). (b)
     `msiexec /x` ruft `--entfernen`, mit `PURGE=1` `--entfernen --alles`; ein Upgrade entfernt nichts (Nachtrag „Entfernen und
     `PURGE=1`“). Gemessen im Abnahmeblock des Pilots am 04.12.2026 in der Windows-VM: (b) ganz (Nachtrag „Entfernen und `PURGE=1`“,
-    Pflichtfall „kein stilles Scheitern“) und von (a) der Abbruch vor `StartServices` (Nachtrag B4, Punkt 7). Offen und Sperre der
-    Auslieferung bleibt von (a) der Abbruch, nachdem `wb-halter` lief, mit den drei Fällen des Windows-Teils (Nachtrag B4, Punkt 7).
+    Pflichtfall „kein stilles Scheitern“) und von (a) der Abbruch vor `StartServices` (Nachtrag B4, Punkt 7). Gemessen am 04.12.2026 in
+    der Windows-VM ist auch der Abbruch, nachdem `wb-halter` lief, mit Daten, mit einer Junction und mit den drei Fällen
+    `baum_entfernen_*` des Windows-Teils (Nachtrag B4, Punkt 7). Offen und Sperre der Auslieferung bleibt nur der Windows-Test
+    `datei_entfernen_nur_eigen_und_mit_dem_inhalt` (Nachtrag B4, Punkt 7), der unter Windows noch nicht lief. alt: „Offen und Sperre der
+    Auslieferung bleibt von (a) der Abbruch, nachdem `wb-halter` lief, mit den drei Fällen des Windows-Teils (Nachtrag B4, Punkt 7).“
     alt: „Gemessen ist nichts davon; der Bau der MSI, der Kreuzbau und die Fälle in der VM sind vor der Auslieferung Pflicht.“
     alt: „Rollback der angelegten Ordner (Teil B4), gebaut, nicht gemessen; zwei Punkte offen, vor der Auslieferung Pflicht. […] Offen: (a)
     ein Abbruch, nachdem `wb-halter` lief: `halter\geheim\` und `halter\protokoll\` halten
@@ -4174,10 +4269,18 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     `dienst::programm` den Aufruf `--version` als ersten Fall nach der Härtung der DLL-Suche: genau ein Argument `--version`, rc 0,
     eine Zeile auf stdout, ohne Startdatei, ohne Socket und ohne Kind; die Fassung nach OPEN 52.
 
-51. **Unterbefehle für Hooks und Brain in AT-4 (Nachtrag 03.12.2026), entschieden; Messung und Hooks offen.** Entscheid des
+51. **Unterbefehle für Hooks und Brain in AT-4 (Nachtrag 03.12.2026), entschieden; Brain gemessen am 04.12.2026, Hooks offen**
+    (alt: „entschieden; Messung und Hooks offen“). Entscheid des
     Orchestrators, 03.12.2026: „Brain prueft AT-4 ueber rangkern.exe, Messung im naechsten VM-Block. Der Teil Hooks wird nicht
     gestrichen: er bleibt in AT-4 als ausstehend (OPEN 51), zaehlt nicht als bestanden und bleibt rot, bis ein Hook-Programm im
-    Paket liegt.“ Offen bleiben der genaue Aufruf von `rangkern.exe` (nach der Messung unter Windows) und ein Hook-Programm im Paket.
+    Paket liegt.“ Der Aufruf für Brain ist gemessen im Abnahmeblock des Pilots am 04.12.2026 in der Windows-VM: `rangkern.exe search
+    <vault> probe -k 1 --today 2026-12-03` über einen Test-Vault mit einer Notiz (Titel `probe`, ein Satz mit dem Wort `probe`);
+    bestanden bei rc 0 und mindestens einem Treffer in der Ausgabe (`"hits":[{`); Ergebnis rc 0 mit einem
+    Treffer, dazu `rangkern.exe --licenses` und `rangkern.exe tokens werkbank` je rc 0. Offen bleibt ein Hook-Programm im Paket. alt:
+    „Offen bleiben der genaue Aufruf von `rangkern.exe` (nach der Messung unter Windows) und ein Hook-Programm im Paket.“
+    Das Hook-Programm legt der Vertrag `gate` fest (`rust/spec/gate/README.md`): das Programm `wb-gate` aus dem Crate `gate`
+    (Entscheid des Orchestrators, 04.12.2026), mit dem Vorschlag für den Teil Hooks von AT-4 in dessen Abschnitt 13. Der Teil Hooks bleibt
+    rot, bis das Programm im Paket liegt; die Zeilen der Positivliste und die neue Zeile AT-4 folgen mit dem Bau.
     alt: „offen“. Lage und Vorschlag vor dem Entscheid: AT-4 verlangt je einen Unterbefehl für Hooks und
     Brain. `wb` trägt sie nicht (kein Sammelprogramm). Lage der gelieferten Programme (aus dem Code gelesen): Für Brain liegt
     `bin/rangkern.exe` im Paket (Zeile `programm bin/rangkern.exe bin:rangkern:rangkern`); `rangkern` ist der Rangkern von

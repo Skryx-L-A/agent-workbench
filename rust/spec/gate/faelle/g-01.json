@@ -1,0 +1,218 @@
+{
+  "fall": "G-1",
+  "titel": "Fassung und Aufruf",
+  "anforderungen": [
+    "A166"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "fassung",
+      "plattform": "beide",
+      "aufruf": [
+        "--version"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout_muster": "^wb-gate [0-9]+\\.[0-9]+\\.[0-9]+\\n$",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "fassung-mit-argument",
+      "plattform": "beide",
+      "aufruf": [
+        "--version",
+        "x"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
+    },
+    {
+      "name": "ohne-argument",
+      "plattform": "beide",
+      "aufruf": [],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
+    },
+    {
+      "name": "format-unbekannt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "claude",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"view\",\"toolArgs\":{\"path\":\"/home/beispiel/projekt/a.txt\"}}"
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
+    },
+    {
+      "name": "ereignis-fehlt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"view\",\"toolArgs\":{\"path\":\"/home/beispiel/projekt/a.txt\"}}"
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
+    },
+    {
+      "name": "option-doppelt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"view\",\"toolArgs\":{\"path\":\"/home/beispiel/projekt/a.txt\"}}"
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
+    },
+    {
+      "name": "wb-nur-vor",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "nach"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"read\",\"eingabe\":{\"path\":\"/home/beispiel/projekt/a.txt\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
+    },
+    {
+      "name": "reihenfolge-frei",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--ereignis",
+        "vor",
+        "--format",
+        "copilot"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"view\",\"toolArgs\":{\"path\":\"/home/beispiel/projekt/a.txt\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "copilot-nach-ohne-wirkung",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "nach"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "copilot-start-ohne-wirkung",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "start"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"source\":\"new\"}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "pruefen-harness-unbekannt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "claude",
+        "--ordner",
+        "{ordner}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      },
+      "ordner": {}
+    }
+  ]
+}

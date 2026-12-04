@@ -1,0 +1,34 @@
+{
+ "beschreibung": "ein anderer Eintrag gehört nicht root/root (Name des Bauhosts)",
+ "form": "deb",
+ "schritt": 2,
+ "eintraege": [
+  {
+   "pfad": "",
+   "modus": "0755",
+   "uid": 0,
+   "gid": 0,
+   "uname": "root",
+   "gname": "root",
+   "datei": true
+  },
+  {
+   "pfad": "usr/bin/werkbank-pruefen",
+   "modus": "0755",
+   "uid": 0,
+   "gid": 0,
+   "uname": "wb",
+   "gname": "root",
+   "datei": true
+  },
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "modus": "2755",
+   "uid": 0,
+   "gid": 65533,
+   "uname": "root",
+   "gname": "wb-bruecke",
+   "datei": true
+  }
+ ]
+}

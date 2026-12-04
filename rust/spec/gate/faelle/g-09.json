@@ -1,0 +1,218 @@
+{
+  "fall": "G-9",
+  "titel": "Sperrliste der Shell (Praefix in ganzen Woertern)",
+  "anforderungen": [
+    "A02"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "rm-wurzel",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"bash\",\"toolArgs\":{\"command\":\"rm -rf /\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.befehl_gesperrt: Befehl gesperrt\"}\n",
+        "stderr": "wb-gate: gate.befehl_gesperrt\n"
+      }
+    },
+    {
+      "name": "sudo-mit-leerraum",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"bash\",\"toolArgs\":{\"command\":\"  sudo\\tapt install x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.befehl_gesperrt: Befehl gesperrt\"}\n",
+        "stderr": "wb-gate: gate.befehl_gesperrt\n"
+      }
+    },
+    {
+      "name": "rm-unterordner-frei",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"bash\",\"toolArgs\":{\"command\":\"rm -rf /home/beispiel/projekt/tmp\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "sudoedit-ist-ein-anderes-wort",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"bash\",\"toolArgs\":{\"command\":\"sudoedit x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "powershell-sudo",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"C:\\\\beispiel\\\\projekt\",\"toolName\":\"powershell\",\"toolArgs\":{\"command\":\"sudo x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.befehl_gesperrt: Befehl gesperrt\"}\n",
+        "stderr": "wb-gate: gate.befehl_gesperrt\n"
+      }
+    },
+    {
+      "name": "regeln-git-push",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "text": "{\"fassung\":1,\"sperrliste\":[\"git push\"],\"mcp\":[]}"
+      },
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"bash\",\"toolArgs\":{\"command\":\"git push origin main\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.befehl_gesperrt: Befehl gesperrt\"}\n",
+        "stderr": "wb-gate: gate.befehl_gesperrt\n"
+      }
+    },
+    {
+      "name": "regeln-git-status-frei",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "text": "{\"fassung\":1,\"sperrliste\":[\"git push\"],\"mcp\":[]}"
+      },
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"bash\",\"toolArgs\":{\"command\":\"git status\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "bash-ohne-befehl",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"bash\",\"toolArgs\":{}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.argumente: Argumente unvollstaendig\"}\n",
+        "stderr": "wb-gate: gate.argumente\n"
+      }
+    },
+    {
+      "name": "pi-su",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"su\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.befehl_gesperrt\",\"grund\":\"Befehl gesperrt\"}\n",
+        "stderr": "wb-gate: gate.befehl_gesperrt\n"
+      }
+    },
+    {
+      "name": "opencode-rm-fr",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"opencode\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"rm -fr /\",\"description\":\"x\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.befehl_gesperrt\",\"grund\":\"Befehl gesperrt\"}\n",
+        "stderr": "wb-gate: gate.befehl_gesperrt\n"
+      }
+    }
+  ]
+}

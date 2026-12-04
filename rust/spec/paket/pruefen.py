@@ -21,7 +21,7 @@ SCHEMA_DATEI = HIER / "manifest.schema.json"
 PAARE = (("faelle", "erwartet"),)
 # Die Ordner der ausstehenden Fälle des Nachtrags Halter; seit dessen Zug gibt es sie nicht mehr.
 AUSSTEHEND_ORDNER = ("faelle-ausstehend", "erwartet-ausstehend")
-PRAEFIX = {"manifest": "paket.", "liste": "paket.", "stueckliste": "paket.", "steuerdatei": "paket.", "entfernen": "paket.", "remove": "paket.", "einrichten": "einricht.", "profil": "paket.", "bauwerkzeuge": "paket.", "statisch": "paket.", "laufkonfig": "paket.", "dienstkonfig": "paket.", "kerneinheit": "paket.", "systemnutzer": "paket.", "umzug": "paket."}
+PRAEFIX = {"manifest": "paket.", "liste": "paket.", "stueckliste": "paket.", "steuerdatei": "paket.", "entfernen": "paket.", "remove": "paket.", "einrichten": "einricht.", "profil": "paket.", "bauwerkzeuge": "paket.", "statisch": "paket.", "laufkonfig": "paket.", "dienstkonfig": "paket.", "kerneinheit": "paket.", "systemnutzer": "paket.", "umzug": "paket.", "deb": "paket."}
 # Codes, die das Schema allein erkennt; die übrigen prüft erst die Umsetzung (und hier die Referenz).
 SCHEMA_CODES = {
     "schluessel_unbekannt", "schluessel_fehlt", "typ_falsch", "fassung_unbekannt", "anzahl", "version_form",
@@ -33,7 +33,7 @@ SCHEMA_BLIND = {
     "manifest-pfad-form-punkt-punkt", "manifest-pfad-form-punkt-ende", "manifest-pfad-form-reserviert",
     "manifest-pfad-form-manifest", "manifest-pfad-form-manifest-linux", "manifest-pfad-form-manifest-macos", "manifest-pfad-form-gross",
 }
-FORMEN = {"manifest", "liste", "stueckliste", "steuerdatei", "entfernen", "remove", "einrichten", "profil", "bauwerkzeuge", "statisch", "laufkonfig", "dienstkonfig", "kerneinheit", "systemnutzer", "umzug", "pruefung", "neustart", "sammeln"}
+FORMEN = {"manifest", "liste", "stueckliste", "steuerdatei", "entfernen", "remove", "einrichten", "profil", "bauwerkzeuge", "statisch", "laufkonfig", "dienstkonfig", "kerneinheit", "systemnutzer", "umzug", "deb", "pruefung", "neustart", "sammeln"}
 
 
 def manifest_bytes(fall):
@@ -188,6 +188,8 @@ def main():
             ref = referenz.systemnutzer_code(fall)
         elif form == "umzug":
             ref = referenz.umzug_code(fall)
+        elif form == "deb":
+            ref = referenz.deb_setgid_code(fall["eintraege"], fall["schritt"])
         else:
             ref = referenz.stueckliste_code(fall)
         if ref != code:

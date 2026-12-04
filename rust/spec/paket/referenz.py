@@ -314,6 +314,39 @@ def setgid_code(modi, gruppen):
     return None
 
 
+# Die gid, die der Bau für jede setgid-Datei in den tar-Kopf schreibt. Sie zählt nur, wenn die Gruppe beim Entpacken fehlt; dann setzt
+# `dpkg` still diese gid mit 2755 (gemessen, L-8). 65533 gehört in Debian Policy 9.2.2 zum reservierten Bereich 65000 bis 65533 und liegt
+# außerhalb der Bereiche, die `adduser` (100 bis 999, 1000 bis 59999) und systemd (`DynamicUser` 61184 bis 65519) vergeben (hergeleitet).
+# gid 0 hieße im Fehlerfall setgid root, 65534 die Gruppe `nogroup` anderer Dienste (Entscheid offen beim Orchestrator).
+SETGID_GID_ARCHIV = 65533
+
+
+def deb_setgid_code(eintraege, schritt):
+    """Tor nach `dpkg-deb` (Schritt 7b): die Einträge des `data.tar` im fertigen deb, je `pfad` (ohne `./` und ohne `/` am Ende),
+    `modus` (Oktaltext der Rechte samt setuid, setgid und Sticky), `uid`, `gid`, `uname`, `gname` und `datei` (reguläre Datei).
+    Jeder Eintrag ohne setgid gehört `root/root` (uid 0, gid 0, beide Namen `root`). setuid und Sticky nie. In Schritt I trägt kein
+    Eintrag setgid (das Rollenprogramm bekommt es über `dpkg-statoverride`). In Schritt II trägt genau jeder Pfad der setgid-Liste
+    im deb setgid, als reguläre Datei mit Modus 2755, uid 0, Name `root`, der Gruppe der Liste und der gid `SETGID_GID_ARCHIV`.
+    Gibt `deb_setgid` oder None zurück."""
+    if not eintraege:
+        return "deb_setgid"
+    for e in eintraege:
+        wert = int(e["modus"], 8)
+        if wert & 0o5000:
+            return "deb_setgid"
+        if not wert & 0o2000:
+            if (e["uid"], e["gid"], e["uname"], e["gname"]) != (0, 0, "root", "root"):
+                return "deb_setgid"
+            if schritt == 2 and e["pfad"] in SETGID_LISTE:
+                return "deb_setgid"
+            continue
+        if schritt != 2 or e["pfad"] not in SETGID_LISTE or not e["datei"] or wert != 0o2755:
+            return "deb_setgid"
+        if (e["uid"], e["uname"], e["gname"], e["gid"]) != (0, "root", SETGID_LISTE[e["pfad"]], SETGID_GID_ARCHIV):
+            return "deb_setgid"
+    return None
+
+
 # ---------------------------------------------------------------------------------------------------- Stückliste
 
 # Kein festes CA-Bündel im Produkt: Der System-Truststore gilt immer (Firma 20.11.).

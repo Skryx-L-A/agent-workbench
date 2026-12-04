@@ -33,6 +33,7 @@ it refers to the contract listed here.
 | – | `windows-einschluss` | Enclosure of an agent run on Windows. | `rust/spec/windows-einschluss/` | none yet |
 | – | `peerkanal` | Local channel with a check of the other side; versions 1 and 2. | `rust/spec/peerkanal/` | `peerkanal` (version 1) |
 | – | `regelebenen` | Rule levels: company, group, user. | `rust/spec/regelebenen/` | `regelebenen` (version 2) |
+| – | `gate` | The hook program `wb-gate`: it decides on a tool call of a harness before the call runs and answers in the format of that harness (draft). | `rust/spec/gate/` | none yet |
 | – | `schreibtor` | Every write into the knowledge store goes through one gate. | `rust/spec/schreibtor/` | none yet |
 | – | `paket` | Package build, delivery list and the check command of the installed package. | `rust/spec/paket/` | `werkbank-pruefen` |
 | – | `vorfuehrung` | The demonstration as outside tests: steps, runner and its configuration. | `rust/spec/vorfuehrung/` | none (runner in Python) |

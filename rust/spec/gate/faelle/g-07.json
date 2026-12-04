@@ -1,0 +1,150 @@
+{
+  "fall": "G-7",
+  "titel": "Unbekanntes Werkzeug wird abgelehnt (E5)",
+  "anforderungen": [
+    "A89"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "copilot-unbekannt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"unbekannt_x\",\"toolArgs\":{}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.werkzeug_unbekannt: Werkzeug unbekannt\"}\n",
+        "stderr": "wb-gate: gate.werkzeug_unbekannt\n"
+      }
+    },
+    {
+      "name": "copilot-apply-patch",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"apply_patch\",\"toolArgs\":{\"input\":\"x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.werkzeug_unbekannt: Werkzeug unbekannt\"}\n",
+        "stderr": "wb-gate: gate.werkzeug_unbekannt\n"
+      }
+    },
+    {
+      "name": "copilot-gross-geschrieben",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"View\",\"toolArgs\":{\"path\":\"/home/beispiel/projekt/a.txt\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.werkzeug_unbekannt: Werkzeug unbekannt\"}\n",
+        "stderr": "wb-gate: gate.werkzeug_unbekannt\n"
+      }
+    },
+    {
+      "name": "pi-unbekannt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"unbekannt_x\",\"eingabe\":{},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "wb-gate: gate.werkzeug_unbekannt\n"
+      }
+    },
+    {
+      "name": "opencode-list",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"opencode\",\"werkzeug\":\"list\",\"eingabe\":{\"path\":\"/home/beispiel/projekt\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "wb-gate: gate.werkzeug_unbekannt\n"
+      }
+    },
+    {
+      "name": "opencode-werkzeug-von-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"opencode\",\"werkzeug\":\"find\",\"eingabe\":{\"pattern\":\"*\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "wb-gate: gate.werkzeug_unbekannt\n"
+      }
+    },
+    {
+      "name": "pi-werkzeug-von-opencode",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"todowrite\",\"eingabe\":{},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "wb-gate: gate.werkzeug_unbekannt\n"
+      }
+    }
+  ]
+}

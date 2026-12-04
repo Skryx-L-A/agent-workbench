@@ -5,7 +5,7 @@
 #
 # The host is an Ubuntu 26.04 on x86_64 (the linked libraries must match the target; the deb is built where it will run).
 # Steps (contract, "Der Befehl zum Bauen"): 1 tools, 2 cargo build (and the static build of the starter and the forwarder of the enclosure), 3 licence gate and bill of materials, 4 stage the tree and
-# check the lists and the profiles, 5 control file, 6 manifest, 7 dpkg-deb, 8 checksum.
+# check the lists and the profiles, 5 control file, 6 manifest, 7 dpkg-deb, 7a group of each setgid file, 7b gate on the deb, 8 checksum.
 # `--geruest` builds the skeleton: it holds the programs that exist on this branch, names the missing ones in the report
 # `werkbank_<version>_amd64.bericht.json` and is a test build (`bau: test`); a skeleton is never for the company laptop.
 # Without `--geruest` a missing source stops the build (exit 65).
@@ -118,6 +118,16 @@ DEB="werkbank_${DEBVERSION}_amd64.deb"
 dpkg-deb --build --root-owner-group "$STUFE" "$AUSGABE/$DEB"
 rc=$?
 [ "$rc" -eq 0 ] || { echo "paket.sh: dpkg-deb failed (exit $rc)" >&2; exit 70; }
+# step 7a: --root-owner-group writes root/root and drops the group of a setgid file (contract, "Die setgid-Liste"). bau.py writes
+# owner root, the group of the setgid list, its fixed gid and 2755 into the header of each setgid file of the staged tree; without
+# such a file the deb stays as dpkg-deb wrote it.
+python3 -I paket/bau.py deb-setgid --rust "$HERE" --stufe "$STUFE" --deb "$AUSGABE/$DEB"
+rc=$?
+[ "$rc" -eq 0 ] || exit "$rc"
+# step 7b: the gate after dpkg-deb reads the finished deb: every other entry is root/root, setgid only as the list says.
+python3 -I paket/bau.py deb-tor --rust "$HERE" --deb "$AUSGABE/$DEB" >&2
+rc=$?
+[ "$rc" -eq 0 ] || exit "$rc"
 
 # ---- step 8: checksum -------------------------------------------------------------------------------------------------
 (cd "$AUSGABE" && sha256sum "$DEB" > "$DEB.sha256")

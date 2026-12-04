@@ -1,0 +1,54 @@
+{
+  "fall": "G-19",
+  "titel": "A67: frische Installation, Policy-Ordner leer",
+  "anforderungen": [
+    "A67"
+  ],
+  "lauf": "VM ohne Konto",
+  "proben": [
+    {
+      "name": "linux",
+      "plattform": "ubuntu-vm",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--ordner",
+        "/etc/github-copilot/policy.d"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc_eins_von": [
+          1,
+          66
+        ]
+      },
+      "zusatz": "Der Ordner /etc/github-copilot/policy.d fehlt oder ist leer (ls -A gibt nichts aus)."
+    },
+    {
+      "name": "windows",
+      "plattform": "windows-vm",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--ordner",
+        "C:\\ProgramData\\GitHub\\Copilot\\policy.d"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc_eins_von": [
+          1,
+          66
+        ]
+      },
+      "zusatz": "Der Ordner C:\\ProgramData\\GitHub\\Copilot\\policy.d fehlt oder ist leer; der Schluessel HKLM\\Software\\Policies\\GitHub\\Copilot fehlt."
+    }
+  ]
+}

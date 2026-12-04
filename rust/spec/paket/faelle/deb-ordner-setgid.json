@@ -1,0 +1,25 @@
+{
+ "beschreibung": "setgid an einem Ordner",
+ "form": "deb",
+ "schritt": 2,
+ "eintraege": [
+  {
+   "pfad": "usr",
+   "modus": "2755",
+   "uid": 0,
+   "gid": 0,
+   "uname": "root",
+   "gname": "root",
+   "datei": false
+  },
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "modus": "2755",
+   "uid": 0,
+   "gid": 65533,
+   "uname": "root",
+   "gname": "wb-bruecke",
+   "datei": true
+  }
+ ]
+}

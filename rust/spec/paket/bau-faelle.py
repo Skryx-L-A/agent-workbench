@@ -1305,6 +1305,45 @@ fall_statisch("laeufer-dynamisch-ist-erlaubt", "der Läufer ist dynamisch gelink
 fall_statisch("trampolin-dynamisch-ist-erlaubt", "das Trampolin ist dynamisch gelinkt: erlaubt", [elf(STARTER_ZIEL), elf(KIND_ZIEL, True, ["libc.so.6"])])
 fall_statisch("ordnermarke-dynamisch-ist-erlaubt", "`werkbank-ordnermarke` ist dynamisch gelinkt: erlaubt", [elf(STARTER_ZIEL), elf(OM_ZIEL, True, ["libc.so.6"])])
 
+
+# ------------------------------------------------------------------------------------------ Tor nach dpkg-deb (Schritt 7b, setgid)
+# Form `deb`: die Köpfe des data.tar im fertigen deb und der Schritt (1 oder 2). Die gid im Archiv ist 65533.
+MW = "usr/lib/werkbank/werkbank-modellweg"
+
+
+def kopf(pfad, modus="0755", uid=0, gid=0, uname="root", gname="root", datei=True):
+    return {"pfad": pfad, "modus": modus, "uid": uid, "gid": gid, "uname": uname, "gname": gname, "datei": datei}
+
+
+DEB_BASIS = [kopf("", "0755", datei=False), kopf("usr", "0755", datei=False), kopf("usr/bin/werkbank-pruefen")]
+MW_GUT = kopf(MW, "2755", gid=65533, gname="wb-bruecke")
+
+
+def fall_deb(name, beschreibung, eintraege, schritt=2, code=None):
+    fall("deb-" + name, {"beschreibung": beschreibung, "form": "deb", "schritt": schritt, "eintraege": eintraege},
+         {"gueltig": True} if code is None else {"gueltig": False, "code": "paket." + code})
+
+
+fall_deb("gueltig-schritt2", "Schritt II: der Modellweg trägt 2755, root, wb-bruecke und gid 65533; alles andere root/root", DEB_BASIS + [MW_GUT])
+fall_deb("gueltig-schritt1", "Schritt I: der Modellweg trägt 0755 root/root, sein Bit kommt aus dpkg-statoverride", DEB_BASIS + [kopf(MW)], 1)
+fall_deb("schritt1-setgid", "Schritt I: ein Eintrag trägt setgid, auch mit der Gruppe der Liste", DEB_BASIS + [MW_GUT], 1, "deb_setgid")
+fall_deb("gruppe-root", "2755 mit root/root, wie --root-owner-group es schreibt: die Gruppe fehlt", DEB_BASIS + [kopf(MW, "2755")], code="deb_setgid")
+fall_deb("ohne-gruppenname", "2755 mit gid 65533, aber leerem Gruppennamen", DEB_BASIS + [dict(MW_GUT, gname="")], code="deb_setgid")
+fall_deb("andere-gid", "2755 mit wb-bruecke, aber gid 0: fehlt die Gruppe, wäre es setgid root", DEB_BASIS + [dict(MW_GUT, gid=0)], code="deb_setgid")
+fall_deb("andere-gruppe", "2755 mit der Rollengruppe wb-hub statt wb-bruecke", DEB_BASIS + [dict(MW_GUT, gname="wb-hub")], code="deb_setgid")
+fall_deb("anderer-eigentuemer", "2755 mit wb-bruecke, aber nicht root als Eigentümer", DEB_BASIS + [dict(MW_GUT, uname="wb", uid=1000)], code="deb_setgid")
+fall_deb("anderer-modus", "setgid mit 2775 statt 2755", DEB_BASIS + [dict(MW_GUT, modus="2775")], code="deb_setgid")
+fall_deb("ausserhalb-liste", "setgid an einer Datei außerhalb der Liste, mit der Gruppe der Liste",
+         [kopf(""), kopf("usr/bin/werkbank-pruefen", "2755", gid=65533, gname="wb-bruecke"), MW_GUT], code="deb_setgid")
+fall_deb("liste-ohne-setgid", "Schritt II: der Pfad der Liste steht im deb ohne setgid", DEB_BASIS + [kopf(MW)], code="deb_setgid")
+fall_deb("ordner-setgid", "setgid an einem Ordner", [kopf("usr", "2755", datei=False), MW_GUT], code="deb_setgid")
+fall_deb("listenpfad-kein-datei", "der Pfad der Liste ist im deb keine reguläre Datei", DEB_BASIS + [dict(MW_GUT, datei=False)], code="deb_setgid")
+fall_deb("setuid-nie", "setuid an einem Programm", DEB_BASIS + [MW_GUT, kopf("usr/lib/werkbank/x", "4755")], code="deb_setgid")
+fall_deb("sticky-nie", "Sticky-Bit an einem Ordner", DEB_BASIS + [MW_GUT, kopf("tmp", "1755", datei=False)], code="deb_setgid")
+fall_deb("nicht-root-root", "ein anderer Eintrag gehört nicht root/root (Name des Bauhosts)", [kopf(""), kopf("usr/bin/werkbank-pruefen", uname="wb"), MW_GUT],
+         code="deb_setgid")
+fall_deb("leer", "das data.tar hat keinen Eintrag", [], 1, "deb_setgid")
+
 # ------------------------------------------------------------------------------------------ lauf.json (postinst)
 import sys  # noqa: E402
 sys.path.insert(0, str(HIER))

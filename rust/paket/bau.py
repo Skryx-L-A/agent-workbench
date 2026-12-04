@@ -10,6 +10,9 @@ Subcommands:
   crates   --rust DIR                         print `-p <crate>` for every crate named by a `bin:` source that exists
   statisch --rust DIR                         print `-p <crate> --bin <program>` for every program that is built static and exists
   stufen   --rust DIR --bindir DIR [--bindir-statisch DIR] --stufe DIR --ausgabe DIR --version A.B.C [--geruest] [--merkmal NAME ...]
+           [--schritt 1|2]                    with 2 (step II) the paths of the setgid list get 2755 and stage 9b checks them
+  deb-setgid --rust DIR --stufe DIR --deb FILE   step 7a: owner root, group name, gid and 2755 of each setgid file into data.tar
+  deb-tor  --rust DIR --deb FILE [--schritt 1|2] step 7b, the gate after dpkg-deb: every header of data.tar; exit 65 if red
   fremd    --rust DIR [--plattform P]        check the delivered foreign files (source `fremd:`) against the licence list and the register; exit 65 if red
   lieferliste --rust DIR [--plattform P]     check the exclusion list (and for windows-x64 the LocalDumps list) against the positive list; exit 65 if red
   crt      FILE ...                          check that every Windows program imports VCRUNTIME140.dll and only DLLs of the CRT merge module or of Windows
@@ -29,6 +32,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -123,9 +127,10 @@ def kern_einheit_pruefen(ref, stufe, baum):
                 fehler(f"paket.{code}", "Kern-Einheit setzt NoNewPrivileges oder eine Option, die es nach sich zieht", [rel])
 
 
-def modi_setzen(stufe, arten):
+def modi_setzen(stufe, arten, setgid=()):
     """Contract stage 9: set the mode of every entry of the staged tree, independent of the umask of the builder: folders 0755,
-    programs and services 0755, other files 0644 (the control file, the templates and the manifest 0644, the maintainer scripts and `config` 0755)."""
+    programs and services 0755, other files 0644 (the control file, the templates and the manifest 0644, the maintainer scripts and `config` 0755).
+    In step II (`--schritt 2`) every staged path of `setgid` (the setgid list) gets 2755; its group comes into the deb in step 7a."""
     for wurzel, ordner, dateien in os.walk(stufe):
         os.chmod(wurzel, 0o755)
         for name in ordner:
@@ -134,11 +139,13 @@ def modi_setzen(stufe, arten):
             pfad = os.path.join(wurzel, name)
             rel = os.path.relpath(pfad, stufe)
             programm = arten.get(rel) in ("programm", "dienst") or rel in ("DEBIAN/preinst", "DEBIAN/postinst", "DEBIAN/prerm", "DEBIAN/postrm", "DEBIAN/config")
-            os.chmod(pfad, 0o755 if programm else 0o644)
+            os.chmod(pfad, 0o2755 if rel in setgid else 0o755 if programm else 0o644)
 
 
-def modi_pruefen(ref, stufe):
-    """Contract stage 9: no entry of the staged tree is writable for the group or the world (`paket.modus_schreibbar`)."""
+def modi_pruefen(ref, stufe, schritt=1):
+    """Contract stage 9: no entry of the staged tree is writable for the group or the world (`paket.modus_schreibbar`); in step II
+    also stage 9b (`paket.modus_setgid`): setgid only at the paths of the setgid list, there exactly 2755, and every path of the list
+    in the tree carries it (a bit the file system dropped counts as missing)."""
     modi = {"./": format(os.lstat(stufe).st_mode & 0o7777, "04o")}
     for wurzel, ordner, dateien in os.walk(stufe):
         for name in ordner + dateien:
@@ -148,6 +155,9 @@ def modi_pruefen(ref, stufe):
     if ref.modus_code(modi):
         fehler("paket.modus_schreibbar", "Eintrag ist fuer Gruppe oder Welt schreibbar",
                [f"{pfad} {modus}" for pfad, modus in sorted(modi.items()) if int(modus, 8) & 0o022])
+    if schritt == 2 and ref.setgid_code(modi, {p: g for p, g in ref.SETGID_LISTE.items() if p in modi}):
+        fehler("paket.modus_setgid", "setgid ausserhalb der Liste",
+               [f"{pfad} {modus}" for pfad, modus in sorted(modi.items()) if int(modus, 8) & 0o7000 or pfad in ref.SETGID_LISTE])
 
 
 def quellen_vorhanden(rust, positiv, bindir, bindir_statisch=None, ref=None):
@@ -416,8 +426,8 @@ def befehl_stufen(a):
     os.chmod(os.path.join(debian, "templates"), 0o644)
 
     # Stage 9: the modes of the tree are fixed here, whatever the umask of the builder was; then they are checked.
-    modi_setzen(a.stufe, arten)
-    modi_pruefen(ref, a.stufe)
+    modi_setzen(a.stufe, arten, ref.SETGID_LISTE if a.schritt == 2 else ())
+    modi_pruefen(ref, a.stufe, a.schritt)
 
     shutil.copyfile(manifest_pfad, os.path.join(a.ausgabe, f"werkbank_{deb_ver}_amd64.manifest.json"))
     with open(os.path.join(a.ausgabe, f"werkbank_{deb_ver}_amd64.stueckliste.tsv"), "w", encoding="ascii") as f:
@@ -433,6 +443,216 @@ def befehl_stufen(a):
         json.dump(bericht, f, indent=1)
         f.write("\n")
     print(json.dumps(bericht))
+    return 0
+
+
+# ---- setgid files in the deb (contract rust/spec/paket, part A2, "Die setgid-Liste"; steps 7a and 7b of the build) ------------------
+# `dpkg-deb --build --root-owner-group` writes `root/root` into every header of `data.tar` and drops the group of a setgid file
+# (measured, L-8). Step 7a writes the header of each setgid file of the staged tree again: mode 2755, uid 0 `root`, the group of
+# the setgid list and the gid `referenz.SETGID_GID_ARCHIV`; every other byte of `data.tar` stays as dpkg-deb wrote it. Without a
+# setgid file step 7a leaves the deb untouched. Step 7b reads the finished deb and checks every header (`referenz.deb_setgid_code`).
+AR_MAGIE = b"!<arch>\n"
+
+
+class WerkzeugFehlt(Exception):
+    """A compression the Python of the builder cannot read or write (exit 127)."""
+
+
+def ar_lesen(roh):
+    """The members of an ar archive as lists [header of 60 bytes, name, data]; ValueError if `roh` is no such archive."""
+    if not roh.startswith(AR_MAGIE):
+        raise ValueError("kein ar-Archiv")
+    o, glieder = len(AR_MAGIE), []
+    while o < len(roh):
+        kopf = roh[o:o + 60]
+        if len(kopf) != 60 or kopf[58:60] != b"`\n":
+            raise ValueError("ar-Kopf falsch")
+        try:
+            groesse = int(kopf[48:58].decode("ascii").strip())
+        except ValueError:
+            raise ValueError("ar-Groesse falsch") from None
+        daten = roh[o + 60:o + 60 + groesse]
+        if len(daten) != groesse:
+            raise ValueError("ar-Glied abgeschnitten")
+        glieder.append([kopf, kopf[:16].decode("ascii", "replace").rstrip(" ").rstrip("/"), daten])
+        o += 60 + groesse + groesse % 2
+    return glieder
+
+
+def ar_schreiben(glieder):
+    """The ar archive of the members; only the size field of each header follows the data, the other fields stay."""
+    teile = [AR_MAGIE]
+    for kopf, _, daten in glieder:
+        teile += [kopf[:48], str(len(daten)).encode("ascii").ljust(10), kopf[58:60], daten, b"\n" if len(daten) % 2 else b""]
+    return b"".join(teile)
+
+
+def zstd_modul():
+    try:
+        from compression import zstd  # Python 3.14 and later
+        return zstd
+    except ImportError:
+        return None
+
+
+def daten_glied(glieder):
+    """The one member `data.tar[.xz|.gz|.zst]` of a deb; ValueError otherwise."""
+    daten = [g for g in glieder if g[1] in ("data.tar", "data.tar.xz", "data.tar.gz", "data.tar.zst")]
+    if len(daten) != 1 or len([g for g in glieder if g[1].startswith("data.tar")]) != 1:
+        raise ValueError("kein eindeutiges data.tar")
+    return daten[0]
+
+
+def entpacken(name, daten):
+    import gzip
+    import lzma
+    if name == "data.tar":
+        return daten
+    if name.endswith(".xz"):
+        return lzma.decompress(daten)
+    if name.endswith(".gz"):
+        return gzip.decompress(daten)
+    zstd = zstd_modul()
+    if zstd is None:
+        raise WerkzeugFehlt("python3 ohne compression.zstd")
+    return zstd.decompress(daten)
+
+
+def packen(name, roh):
+    """The same compression as the member had, with fixed settings: the same input gives the same bytes (for zstd and xz with the
+    same library version; derived)."""
+    import gzip
+    import lzma
+    if name == "data.tar":
+        return roh
+    if name.endswith(".xz"):
+        return lzma.compress(roh, format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64, preset=6)
+    if name.endswith(".gz"):
+        return gzip.compress(roh, compresslevel=9, mtime=0)
+    zstd = zstd_modul()
+    if zstd is None:
+        raise WerkzeugFehlt("python3 ohne compression.zstd")
+    # level 19 with the XXH64 check, as in the member dpkg-deb writes on the build host (measured: `zstd -19` of the same data.tar
+    # gives 5508260 bytes, dpkg-deb 5508256; level 3 gives 8459022)
+    return zstd.compress(roh, options={zstd.CompressionParameter.compression_level: 19, zstd.CompressionParameter.checksum_flag: 1})
+
+
+def tar_pfad(name):
+    """The path of a tar entry as the setgid list writes it: without `./` in front and without `/` at the end; the root is ``."""
+    if name in (".", "./"):
+        return ""
+    return (name[2:] if name.startswith("./") else name).rstrip("/")
+
+
+def tar_koepfe(roh):
+    """Every entry of an uncompressed tar as (path, TarInfo, offset of its own header). A GNU long name has its header right
+    before the data (offset_data - 512), after the extra header of the name."""
+    import io
+    import tarfile
+    with tarfile.open(fileobj=io.BytesIO(roh), mode="r:") as t:
+        return [(tar_pfad(m.name), m, m.offset_data - 512) for m in t.getmembers()]
+
+
+def kopf_setzen(block, modus, gruppe, gid):
+    """A tar header of 512 bytes with mode, uid 0, `root`, the group name and the gid set; the checksum is computed again."""
+    b = bytearray(block)
+    b[100:108] = b"%07o\x00" % modus
+    b[108:116] = b"%07o\x00" % 0
+    b[116:124] = b"%07o\x00" % gid
+    b[265:297] = b"root".ljust(32, b"\x00")
+    b[297:329] = gruppe.encode("ascii").ljust(32, b"\x00")
+    b[148:156] = b" " * 8
+    b[148:156] = b"%06o\x00 " % sum(b)
+    return bytes(b)
+
+
+def setgid_im_baum(ref, stufe):
+    """The staged entries with setuid, setgid or sticky as {path: group}. Each must be a regular file of the setgid list with exactly
+    2755, else `paket.modus_setgid` (exit 65)."""
+    gefunden = {}
+    for wurzel, ordner, dateien in os.walk(stufe):
+        for name in ordner + dateien:
+            pfad = os.path.join(wurzel, name)
+            m = os.lstat(pfad).st_mode
+            if m & 0o7000:
+                gefunden[os.path.relpath(pfad, stufe)] = m
+    falsch = [f"{rel} {m & 0o7777:04o}" for rel, m in sorted(gefunden.items())
+              if rel not in ref.SETGID_LISTE or not stat.S_ISREG(m) or m & 0o7777 != 0o2755]
+    if falsch:
+        fehler("paket.modus_setgid", "setgid ausserhalb der Liste", falsch)
+    return {rel: ref.SETGID_LISTE[rel] for rel in gefunden}
+
+
+def befehl_deb_setgid(a):
+    """Step 7a: write owner, group name, gid and mode of each setgid file of the staged tree into the header of `data.tar`."""
+    ref = referenz_laden(a.rust)
+    setgid = setgid_im_baum(ref, a.stufe)
+    if not setgid:
+        return 0
+    with open(a.deb, "rb") as f:
+        roh = f.read()
+    try:
+        glieder = ar_lesen(roh)
+        glied = daten_glied(glieder)
+        tar = bytearray(entpacken(glied[1], glied[2]))
+        koepfe = tar_koepfe(bytes(tar))
+    except WerkzeugFehlt as e:
+        fehler("paket.deb_setgid", "Werkzeug fehlt", [str(e)], 127)
+    except Exception as e:  # noqa: BLE001 - every unreadable deb is a build error
+        fehler("paket.deb_setgid", "deb nicht lesbar", [f"{type(e).__name__}: {e}"], 70)
+    offen = set(setgid)
+    for pfad, info, o in koepfe:
+        if pfad in setgid:
+            if not info.isreg() or pfad not in offen:
+                fehler("paket.deb_setgid", "setgid-Datei im deb keine Datei oder doppelt", [pfad], 70)
+            tar[o:o + 512] = kopf_setzen(tar[o:o + 512], 0o2755, setgid[pfad], ref.SETGID_GID_ARCHIV)
+            offen.discard(pfad)
+    if offen:
+        fehler("paket.deb_setgid", "setgid-Datei fehlt im deb", sorted(offen), 70)
+    try:
+        glied[2] = packen(glied[1], bytes(tar))
+    except WerkzeugFehlt as e:
+        fehler("paket.deb_setgid", "Werkzeug fehlt", [str(e)], 127)
+    neu = a.deb + ".neu"
+    with open(neu, "wb") as f:
+        f.write(ar_schreiben(glieder))
+    os.replace(neu, a.deb)
+    for pfad in sorted(setgid):
+        print(f"deb-setgid: {pfad} root:{setgid[pfad]} 2755 gid {ref.SETGID_GID_ARCHIV}")
+    return 0
+
+
+def deb_daten_tar(pfad):
+    """The uncompressed `data.tar` of a deb. Without compression.zstd a zstd member is read with `dpkg-deb --fsys-tarfile`, if present."""
+    with open(pfad, "rb") as f:
+        roh = f.read()
+    glied = daten_glied(ar_lesen(roh))
+    if glied[1].endswith(".zst") and zstd_modul() is None:
+        if not shutil.which("dpkg-deb"):
+            raise WerkzeugFehlt("python3 ohne compression.zstd und kein dpkg-deb")
+        return subprocess.run(["dpkg-deb", "--fsys-tarfile", pfad], capture_output=True, check=True).stdout
+    return entpacken(glied[1], glied[2])
+
+
+def befehl_deb_tor(a):
+    """Step 7b, the gate after dpkg-deb: every header of `data.tar` in the finished deb (`referenz.deb_setgid_code`)."""
+    ref = referenz_laden(a.rust)
+    try:
+        koepfe = tar_koepfe(deb_daten_tar(a.deb))
+    except WerkzeugFehlt as e:
+        fehler("paket.deb_setgid", "Werkzeug fehlt", [str(e)], 127)
+    except Exception as e:  # noqa: BLE001 - a deb the gate cannot read is red
+        fehler("paket.deb_setgid", "setgid oder Eigentuemer im deb falsch", [f"deb nicht lesbar: {type(e).__name__}: {e}"])
+    eintraege = [{"pfad": p, "modus": format(m.mode & 0o7777, "04o"), "uid": m.uid, "gid": m.gid, "uname": m.uname, "gname": m.gname,
+                  "datei": m.isreg()} for p, m, _ in koepfe]
+    zeilen = [f"{e['pfad'] or './'} {e['modus']} {e['uname']}/{e['gname']} {e['uid']}/{e['gid']}" for e in eintraege
+              if int(e["modus"], 8) & 0o7000 or (e["uid"], e["gid"], e["uname"], e["gname"]) != (0, 0, "root", "root")
+              or (a.schritt == 2 and e["pfad"] in ref.SETGID_LISTE)]
+    if ref.deb_setgid_code(eintraege, a.schritt):
+        fehler("paket.deb_setgid", "setgid oder Eigentuemer im deb falsch", zeilen or ["kein Eintrag im data.tar"])
+    for z in zeilen:
+        print(f"deb-tor: {z}")
+    print(f"deb-tor: gruen ({len(eintraege)} Eintraege, Schritt {a.schritt})")
     return 0
 
 
@@ -2229,6 +2449,15 @@ def main():
     st.add_argument("--version", required=True)
     st.add_argument("--geruest", action="store_true")
     st.add_argument("--merkmal", action="append", default=[])
+    st.add_argument("--schritt", type=int, choices=(1, 2), default=1)
+    ds = s.add_parser("deb-setgid")
+    ds.add_argument("--rust", required=True)
+    ds.add_argument("--stufe", required=True)
+    ds.add_argument("--deb", required=True)
+    dt = s.add_parser("deb-tor")
+    dt.add_argument("--rust", required=True)
+    dt.add_argument("--deb", required=True)
+    dt.add_argument("--schritt", type=int, choices=(1, 2), default=1)
     sw = s.add_parser("stufen-windows")
     sw.add_argument("--rust", required=True)
     sw.add_argument("--bindir", required=True)
@@ -2273,6 +2502,10 @@ def main():
         return befehl_crt(a)
     if a.cmd == "statisch":
         return befehl_statisch(a)
+    if a.cmd == "deb-setgid":
+        return befehl_deb_setgid(a)
+    if a.cmd == "deb-tor":
+        return befehl_deb_tor(a)
     return befehl_crates(a) if a.cmd == "crates" else befehl_stufen(a)
 
 

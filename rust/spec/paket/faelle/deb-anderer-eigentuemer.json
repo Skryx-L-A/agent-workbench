@@ -1,0 +1,43 @@
+{
+ "beschreibung": "2755 mit wb-bruecke, aber nicht root als Eigentümer",
+ "form": "deb",
+ "schritt": 2,
+ "eintraege": [
+  {
+   "pfad": "",
+   "modus": "0755",
+   "uid": 0,
+   "gid": 0,
+   "uname": "root",
+   "gname": "root",
+   "datei": false
+  },
+  {
+   "pfad": "usr",
+   "modus": "0755",
+   "uid": 0,
+   "gid": 0,
+   "uname": "root",
+   "gname": "root",
+   "datei": false
+  },
+  {
+   "pfad": "usr/bin/werkbank-pruefen",
+   "modus": "0755",
+   "uid": 0,
+   "gid": 0,
+   "uname": "root",
+   "gname": "root",
+   "datei": true
+  },
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "modus": "2755",
+   "uid": 1000,
+   "gid": 65533,
+   "uname": "wb",
+   "gname": "wb-bruecke",
+   "datei": true
+  }
+ ]
+}

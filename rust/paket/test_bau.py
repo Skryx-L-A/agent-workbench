@@ -416,6 +416,247 @@ class Bau(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
 
 
+def bau_modul():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("bau_deb", BAU)
+    modul = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modul)
+    return modul
+
+
+def wie_dpkg_deb(stufe, deb, kompression="xz", koepfe=None):
+    """A deb as `dpkg-deb --build --root-owner-group` writes it (measured on a deb of the build host: GNU tar, `./` in front, every
+    entry `root/root` with uid and gid 0, the mode of the file system with the setgid bit): ar with `debian-binary`, `control.tar.xz`
+    and `data.tar[.xz]`. `koepfe` maps a path to fields that replace those of its header (for the red cases)."""
+    import io
+    import lzma
+    import tarfile
+
+    def tar_von(wurzel, ausnahme):
+        puffer = io.BytesIO()
+        with tarfile.open(fileobj=puffer, mode="w", format=tarfile.GNU_FORMAT) as t:
+            namen = [""]
+            for w, ordner, dateien in os.walk(wurzel):
+                ordner.sort()
+                rel = os.path.relpath(w, wurzel)
+                if ausnahme and (rel == ausnahme or rel.startswith(ausnahme + "/")):
+                    continue
+                namen += [os.path.normpath(os.path.join(rel, n)) for n in ordner + sorted(dateien)
+                          if not (ausnahme and os.path.normpath(os.path.join(rel, n)) == ausnahme)]
+            for rel in namen:
+                pfad = os.path.join(wurzel, rel) if rel else wurzel
+                info = t.gettarinfo(pfad, "./" + rel if rel else "./")
+                info.uid, info.gid, info.uname, info.gname, info.mtime = 0, 0, "root", "root", 1795931146
+                info.mode = os.lstat(pfad).st_mode & 0o7777
+                for feld, wert in ((koepfe or {}).get(rel, {})).items():
+                    setattr(info, feld, wert)
+                if info.isreg():
+                    with open(pfad, "rb") as f:
+                        t.addfile(info, f)
+                else:
+                    t.addfile(info)
+        return puffer.getvalue()
+
+    daten = tar_von(stufe, "DEBIAN")
+    steuer = tar_von(os.path.join(stufe, "DEBIAN"), None)
+    glieder = [("debian-binary", b"2.0\n"), ("control.tar.xz", lzma.compress(steuer)),
+               ("data.tar.xz", lzma.compress(daten)) if kompression == "xz" else ("data.tar", daten)]
+    roh = b"!<arch>\n"
+    for name, inhalt in glieder:
+        roh += b"%-16s%-12d%-6d%-6d%-8s%-10d`\n" % (name.encode(), 1795931146, 0, 0, b"100644", len(inhalt)) + inhalt
+        roh += b"\n" if len(inhalt) % 2 else b""
+    with open(deb, "wb") as f:
+        f.write(roh)
+
+
+class DebSetgid(unittest.TestCase):
+    """Steps 7a and 7b (contract paket, part A2, "Die setgid-Liste", OPEN 30 k): the build writes owner root, group name, gid and 2755
+    of each setgid file into the header of data.tar; the gate reads the finished deb. The tree is staged by hand, the deb is written
+    as dpkg-deb --root-owner-group writes it."""
+
+    MODELLWEG = "usr/lib/werkbank/werkbank-modellweg"
+    LANG = "usr/share/werkbank/probelauf/" + "x" * 90 + "/lang.txt"
+
+    def setUp(self):
+        self.wurzel = tempfile.mkdtemp(prefix="wb-deb-setgid-test-")
+        self.stufe = os.path.join(self.wurzel, "stufe")
+        self.deb = os.path.join(self.wurzel, "werkbank_0.1.0_amd64.deb")
+        self.bau = bau_modul()
+        self.ref = self.bau.referenz_laden(RUST)
+        for rel, inhalt in ((self.MODELLWEG, b"\x7fELF modellweg"), ("usr/bin/werkbank-pruefen", b"#!/bin/sh\n"), (self.LANG, b"lang\n"),
+                            ("DEBIAN/control", b"Package: werkbank\n")):
+            pfad = os.path.join(self.stufe, rel)
+            os.makedirs(os.path.dirname(pfad), exist_ok=True)
+            with open(pfad, "wb") as f:
+                f.write(inhalt)
+        self.bau.modi_setzen(self.stufe, {self.MODELLWEG: "dienst", "usr/bin/werkbank-pruefen": "programm"}, self.ref.SETGID_LISTE)
+
+    def tearDown(self):
+        shutil.rmtree(self.wurzel, ignore_errors=True)
+
+    def lauf(self, *argumente):
+        return subprocess.run([sys.executable, "-I", BAU, *argumente], capture_output=True, text=True, check=False)
+
+    def setgid(self):
+        return self.lauf("deb-setgid", "--rust", RUST, "--stufe", self.stufe, "--deb", self.deb)
+
+    def tor(self, schritt=2):
+        return self.lauf("deb-tor", "--rust", RUST, "--deb", self.deb, "--schritt", str(schritt))
+
+    def daten(self):
+        with open(self.deb, "rb") as f:
+            glied = self.bau.daten_glied(self.bau.ar_lesen(f.read()))
+        return self.bau.entpacken(glied[1], glied[2])
+
+    def kopf(self, pfad):
+        return {p: m for p, m, _ in self.bau.tar_koepfe(self.daten())}[pfad]
+
+    def test_setgid_datei_traegt_im_deb_root_gruppe_gid_und_2755(self):
+        self.assertEqual(os.lstat(os.path.join(self.stufe, self.MODELLWEG)).st_mode & 0o7777, 0o2755)
+        wie_dpkg_deb(self.stufe, self.deb)
+        vorher = self.daten()
+        self.assertEqual((self.kopf(self.MODELLWEG).gname, self.kopf(self.MODELLWEG).gid), ("root", 0))
+        r = self.setgid()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, f"deb-setgid: {self.MODELLWEG} root:wb-bruecke 2755 gid 65533\n")
+        m = self.kopf(self.MODELLWEG)
+        self.assertEqual((m.mode, m.uid, m.uname, m.gid, m.gname, m.isreg()), (0o2755, 0, "root", 65533, "wb-bruecke", True))
+        nachher = self.daten()
+        # only the one header changed; data, the GNU long name and every other header stay byte for byte
+        _, _, o = [k for k in self.bau.tar_koepfe(nachher) if k[0] == self.MODELLWEG][0]
+        self.assertEqual(len(vorher), len(nachher))
+        self.assertEqual(vorher[:o] + vorher[o + 512:], nachher[:o] + nachher[o + 512:])
+        self.assertNotEqual(vorher[o:o + 512], nachher[o:o + 512])
+        for pfad, info, _ in self.bau.tar_koepfe(nachher):
+            if pfad != self.MODELLWEG:
+                self.assertEqual((info.uid, info.gid, info.uname, info.gname, info.mode & 0o7000), (0, 0, "root", "root", 0), pfad)
+        self.assertIn(self.LANG, [p for p, _, _ in self.bau.tar_koepfe(nachher)])
+        r = self.tor()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"deb-tor: {self.MODELLWEG} 2755 root/wb-bruecke 0/65533\n", r.stdout)
+        self.assertIn("deb-tor: gruen (", r.stdout)
+
+    def test_gleicher_eingang_gibt_gleiche_bytes(self):
+        wie_dpkg_deb(self.stufe, self.deb)
+        zweit = self.deb + ".2"
+        shutil.copyfile(self.deb, zweit)
+        self.assertEqual(self.setgid().returncode, 0)
+        r = self.lauf("deb-setgid", "--rust", RUST, "--stufe", self.stufe, "--deb", zweit)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(self.deb, "rb") as a, open(zweit, "rb") as b:
+            self.assertEqual(a.read(), b.read())
+
+    def test_ohne_setgid_bleibt_das_deb_byte_gleich(self):
+        os.chmod(os.path.join(self.stufe, self.MODELLWEG), 0o755)
+        for kompression in ("xz", "keine"):
+            wie_dpkg_deb(self.stufe, self.deb, kompression)
+            with open(self.deb, "rb") as f:
+                vorher = f.read()
+            r = self.setgid()
+            self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
+            with open(self.deb, "rb") as f:
+                self.assertEqual(f.read(), vorher)
+            # Schritt I: green; Schritt II: the path of the list without setgid is red
+            self.assertEqual(self.tor(1).returncode, 0, self.tor(1).stderr)
+            r = self.tor(2)
+            self.assertEqual((r.returncode, r.stderr.split(":")[0]), (65, "paket.deb_setgid"))
+            self.assertIn(f"{self.MODELLWEG} 0755 root/root 0/0", r.stderr)
+
+    def test_unkomprimiertes_data_tar_geht_auch(self):
+        wie_dpkg_deb(self.stufe, self.deb, "keine")
+        self.assertEqual(self.setgid().returncode, 0)
+        self.assertEqual(self.tor().returncode, 0, self.tor().stderr)
+
+    def rot(self, schritt=2, **koepfe):
+        wie_dpkg_deb(self.stufe, self.deb, koepfe=koepfe)
+        r = self.tor(schritt)
+        self.assertEqual((r.returncode, r.stderr.split(":")[0]), (65, "paket.deb_setgid"), (koepfe, r.stdout))
+        return r
+
+    def test_rot_gruppe_root(self):
+        # 2755 as --root-owner-group alone writes it: group root, gid 0
+        r = self.rot()
+        self.assertIn(f"{self.MODELLWEG} 2755 root/root 0/0", r.stderr)
+
+    def test_rot_2755_ohne_gruppe(self):
+        self.rot(**{self.MODELLWEG: {"gname": "", "gid": 65533}})
+        self.rot(**{self.MODELLWEG: {"gname": "", "gid": 0}})
+
+    def test_rot_andere_gid_oder_gruppe_oder_eigentuemer(self):
+        for felder in ({"gname": "wb-bruecke", "gid": 0}, {"gname": "wb-bruecke", "gid": 4999}, {"gname": "wb-hub", "gid": 65533},
+                       {"gname": "wb-bruecke", "gid": 65533, "uname": "<user>", "uid": 501},
+                       {"gname": "wb-bruecke", "gid": 65533, "mode": 0o2775}, {"gname": "wb-bruecke", "gid": 65533, "mode": 0o6755}):
+            self.rot(**{self.MODELLWEG: felder})
+
+    def test_rot_setgid_ausserhalb_der_liste(self):
+        pruefen = os.path.join(self.stufe, "usr/bin/werkbank-pruefen")
+        os.chmod(pruefen, 0o2755)
+        wie_dpkg_deb(self.stufe, self.deb)
+        r = self.setgid()
+        self.assertEqual((r.returncode, r.stderr.split(":")[0]), (65, "paket.modus_setgid"))
+        self.assertIn("usr/bin/werkbank-pruefen 2755", r.stderr)
+        # the gate sees it in the deb as well, also with the group of the list
+        self.rot(**{"usr/bin/werkbank-pruefen": {"gname": "wb-bruecke", "gid": 65533}, self.MODELLWEG: {"gname": "wb-bruecke", "gid": 65533}})
+        os.chmod(pruefen, 0o755)
+        os.chmod(os.path.join(self.stufe, "usr/bin"), 0o2755)
+        r = self.setgid()
+        self.assertEqual((r.returncode, r.stderr.split(":")[0]), (65, "paket.modus_setgid"))
+
+    def test_rot_liste_ohne_setgid(self):
+        os.chmod(os.path.join(self.stufe, self.MODELLWEG), 0o755)
+        self.rot()
+
+    def test_rot_eintrag_nicht_root_root_und_setgid_in_schritt_eins(self):
+        self.rot(**{"usr/bin/werkbank-pruefen": {"uname": "<user>"}, self.MODELLWEG: {"gname": "wb-bruecke", "gid": 65533}})
+        self.rot(**{"usr/bin": {"gid": 20, "gname": "staff"}, self.MODELLWEG: {"gname": "wb-bruecke", "gid": 65533}})
+        os.chmod(os.path.join(self.stufe, self.MODELLWEG), 0o755)
+        self.rot(1, **{"usr/bin/werkbank-pruefen": {"mode": 0o4755}})
+        # Schritt I: a setgid entry is red even with the group of the list (the role program gets it from dpkg-statoverride)
+        os.chmod(os.path.join(self.stufe, self.MODELLWEG), 0o2755)
+        wie_dpkg_deb(self.stufe, self.deb)
+        self.assertEqual(self.setgid().returncode, 0)
+        r = self.tor(1)
+        self.assertEqual((r.returncode, r.stderr.split(":")[0]), (65, "paket.deb_setgid"))
+
+    def test_rot_deb_nicht_lesbar(self):
+        with open(self.deb, "wb") as f:
+            f.write(b"kein deb")
+        r = self.tor()
+        self.assertEqual((r.returncode, r.stderr.split(":")[0]), (65, "paket.deb_setgid"))
+        self.assertIn("deb nicht lesbar", r.stderr)
+        self.assertEqual(self.setgid().returncode, 70)
+
+    def test_referenz_direkt(self):
+        gut = {"pfad": self.MODELLWEG, "modus": "2755", "uid": 0, "gid": 65533, "uname": "root", "gname": "wb-bruecke", "datei": True}
+        ordner = {"pfad": "usr", "modus": "0755", "uid": 0, "gid": 0, "uname": "root", "gname": "root", "datei": False}
+        self.assertIsNone(self.ref.deb_setgid_code([ordner, gut], 2))
+        self.assertEqual(self.ref.deb_setgid_code([ordner, gut], 1), "deb_setgid")
+        self.assertEqual(self.ref.deb_setgid_code([], 1), "deb_setgid")
+        self.assertEqual(self.ref.deb_setgid_code([ordner, dict(gut, datei=False)], 2), "deb_setgid")
+        self.assertIsNone(self.ref.deb_setgid_code([ordner], 2))
+        self.assertEqual(self.ref.SETGID_GID_ARCHIV, 65533)
+
+    def test_stufen_schritt_zwei_setzt_2755_und_stufe_9b(self):
+        self.bau.modi_pruefen(self.ref, self.stufe, 2)
+        self.bau.modi_setzen(self.stufe, {self.MODELLWEG: "dienst"})
+        self.assertEqual(os.lstat(os.path.join(self.stufe, self.MODELLWEG)).st_mode & 0o7777, 0o755)
+        self.bau.modi_pruefen(self.ref, self.stufe, 1)
+        with self.assertRaises(SystemExit) as e:
+            self.bau.modi_pruefen(self.ref, self.stufe, 2)
+        self.assertEqual(e.exception.code, 65)
+
+    def test_zstd_ohne_modul_ist_werkzeug_fehlt(self):
+        if self.bau.zstd_modul() is not None:
+            self.skipTest("python3 has compression.zstd; the zstd path is measured on the build host")
+        wie_dpkg_deb(self.stufe, self.deb)
+        with open(self.deb, "rb") as f:
+            roh = f.read().replace(b"data.tar.xz ", b"data.tar.zst")
+        with open(self.deb, "wb") as f:
+            f.write(roh)
+        r = self.setgid()
+        self.assertEqual((r.returncode, r.stderr.split(":")[0]), (127, "paket.deb_setgid"), r.stderr)
+
+
 class LaufJson(unittest.TestCase):
     """The block `lauf.json` of postinst against the reference `referenz.laufkonfig` (the cases `laufkonfig-*`) and a fake tree."""
 

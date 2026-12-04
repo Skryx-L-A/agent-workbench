@@ -1,0 +1,202 @@
+{
+  "fall": "G-12",
+  "titel": "Regeln fehlen oder sind beschaedigt",
+  "anforderungen": [
+    "A02"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "copilot-datei-fehlt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "art": "fehlt"
+      },
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"view\",\"toolArgs\":{\"path\":\"/home/beispiel/projekt/a.txt\"}}"
+      },
+      "erwartet": {
+        "rc": 2,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.regeln: Regeln nicht lesbar\"}\n",
+        "stderr": "wb-gate: gate.regeln\n"
+      }
+    },
+    {
+      "name": "wb-datei-fehlt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "art": "fehlt"
+      },
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"read\",\"eingabe\":{\"path\":\"/home/beispiel/projekt/a.txt\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 66,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.regeln\",\"grund\":\"Regeln nicht lesbar\"}\n",
+        "stderr": "wb-gate: gate.regeln\n"
+      }
+    },
+    {
+      "name": "wb-kein-json",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "text": "{"
+      },
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"read\",\"eingabe\":{\"path\":\"/home/beispiel/projekt/a.txt\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 66,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.regeln\",\"grund\":\"Regeln nicht lesbar\"}\n",
+        "stderr": "wb-gate: gate.regeln\n"
+      }
+    },
+    {
+      "name": "wb-fassung-2",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "text": "{\"fassung\":2,\"sperrliste\":[],\"mcp\":[]}"
+      },
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"read\",\"eingabe\":{\"path\":\"/home/beispiel/projekt/a.txt\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 66,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.regeln\",\"grund\":\"Regeln nicht lesbar\"}\n",
+        "stderr": "wb-gate: gate.regeln\n"
+      }
+    },
+    {
+      "name": "wb-server-form",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "text": "{\"fassung\":1,\"sperrliste\":[],\"mcp\":[\"Tickets\"]}"
+      },
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"read\",\"eingabe\":{\"path\":\"/home/beispiel/projekt/a.txt\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 66,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.regeln\",\"grund\":\"Regeln nicht lesbar\"}\n",
+        "stderr": "wb-gate: gate.regeln\n"
+      }
+    },
+    {
+      "name": "wb-eintrag-leer",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "text": "{\"fassung\":1,\"sperrliste\":[\"  \"],\"mcp\":[]}"
+      },
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"read\",\"eingabe\":{\"path\":\"/home/beispiel/projekt/a.txt\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 66,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.regeln\",\"grund\":\"Regeln nicht lesbar\"}\n",
+        "stderr": "wb-gate: gate.regeln\n"
+      }
+    },
+    {
+      "name": "wb-schluessel-fehlt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "text": "{\"fassung\":1,\"mcp\":[]}"
+      },
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"read\",\"eingabe\":{\"path\":\"/home/beispiel/projekt/a.txt\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 66,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.regeln\",\"grund\":\"Regeln nicht lesbar\"}\n",
+        "stderr": "wb-gate: gate.regeln\n"
+      }
+    },
+    {
+      "name": "wb-ordner-statt-datei",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "art": "ordner"
+      },
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"read\",\"eingabe\":{\"path\":\"/home/beispiel/projekt/a.txt\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 66,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.regeln\",\"grund\":\"Regeln nicht lesbar\"}\n",
+        "stderr": "wb-gate: gate.regeln\n"
+      }
+    }
+  ]
+}

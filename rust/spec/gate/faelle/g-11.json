@@ -1,0 +1,79 @@
+{
+  "fall": "G-11",
+  "titel": "Groesse von stdin",
+  "anforderungen": [
+    "A02"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "copilot-zu-gross",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "vorne": "",
+        "fuell": "a",
+        "hinten": "",
+        "laenge": 8388609
+      },
+      "erwartet": {
+        "rc": 2,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.eingabe_gross: Eingabe zu gross\"}\n",
+        "stderr": "wb-gate: gate.eingabe_gross\n"
+      }
+    },
+    {
+      "name": "wb-zu-gross",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "vorne": "",
+        "fuell": "a",
+        "hinten": "",
+        "laenge": 8388609
+      },
+      "erwartet": {
+        "rc": 65,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.eingabe_gross\",\"grund\":\"Eingabe zu gross\"}\n",
+        "stderr": "wb-gate: gate.eingabe_gross\n"
+      }
+    },
+    {
+      "name": "copilot-genau-an-der-grenze",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "vorne": "{\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"view\",\"toolArgs\":{\"path\":\"/home/beispiel/projekt/a.txt\",\"x\":\"",
+        "fuell": "a",
+        "hinten": "\"}}",
+        "laenge": 8388608
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    }
+  ]
+}

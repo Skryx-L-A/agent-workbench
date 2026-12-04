@@ -1,0 +1,215 @@
+{
+  "fall": "G-18",
+  "titel": "Pruefbefehl: Einrichtung unvollstaendig",
+  "anforderungen": [
+    "A66",
+    "A165"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "ohne-pretooluse",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--ordner",
+        "{ordner}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_fehlt: preToolUse\n",
+        "stderr": ""
+      },
+      "ordner": {
+        "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\"],\"timeoutSec\":10}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\"],\"timeoutSec\":10}]}}"
+      }
+    },
+    {
+      "name": "ordner-leer",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--ordner",
+        "{ordner}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_fehlt: sessionStart\ngate.hook_fehlt: preToolUse\ngate.hook_fehlt: postToolUse\n",
+        "stderr": ""
+      },
+      "ordner": {}
+    },
+    {
+      "name": "frist-31",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--ordner",
+        "{ordner}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_frist: preToolUse\n",
+        "stderr": ""
+      },
+      "ordner": {
+        "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\"],\"timeoutSec\":10}],\"preToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"vor\"],\"timeoutSec\":31}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\"],\"timeoutSec\":10}]}}"
+      }
+    },
+    {
+      "name": "frist-9",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--ordner",
+        "{ordner}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_frist: preToolUse\n",
+        "stderr": ""
+      },
+      "ordner": {
+        "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\"],\"timeoutSec\":10}],\"preToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"vor\"],\"timeoutSec\":9}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\"],\"timeoutSec\":10}]}}"
+      }
+    },
+    {
+      "name": "frist-fehlt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--ordner",
+        "{ordner}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_frist: postToolUse\n",
+        "stderr": ""
+      },
+      "ordner": {
+        "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\"],\"timeoutSec\":10}],\"preToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"vor\"],\"timeoutSec\":10}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\"]}]}}"
+      }
+    },
+    {
+      "name": "ueber-shell",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--ordner",
+        "{ordner}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_fehlt: preToolUse\n",
+        "stderr": ""
+      },
+      "ordner": {
+        "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\"],\"timeoutSec\":10}],\"preToolUse\":[{\"type\":\"command\",\"bash\":\"{gate} pruefe --format copilot --ereignis vor\",\"timeoutSec\":10}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\"],\"timeoutSec\":10}]}}"
+      }
+    },
+    {
+      "name": "programm-fehlt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--ordner",
+        "{ordner}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_wirkt_nicht: preToolUse\n",
+        "stderr": ""
+      },
+      "ordner": {
+        "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\"],\"timeoutSec\":10}],\"preToolUse\":[{\"type\":\"command\",\"exec\":\"{fehlt}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"vor\"],\"timeoutSec\":10}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\"],\"timeoutSec\":10}]}}"
+      }
+    },
+    {
+      "name": "datei-kein-json",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--ordner",
+        "{ordner}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.datei_ungueltig\n",
+        "stderr": ""
+      },
+      "ordner": {
+        "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\"],\"timeoutSec\":10}],\"preToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"vor\"],\"timeoutSec\":10}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\"],\"timeoutSec\":10}]}}",
+        "kaputt.json": "{"
+      }
+    },
+    {
+      "name": "ordner-fehlt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--ordner",
+        "{ordner}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 66,
+        "stdout": "",
+        "stderr": "wb-gate: gate.ordner\n"
+      },
+      "ordner": null
+    }
+  ]
+}

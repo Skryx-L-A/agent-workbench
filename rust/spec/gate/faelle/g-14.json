@@ -1,0 +1,130 @@
+{
+  "fall": "G-14",
+  "titel": "Die feste Vorgabe laesst sich nicht lockern",
+  "anforderungen": [
+    "A02"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "eigene-liste-ersetzt-vorgabe-nicht",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "text": "{\"fassung\":1,\"sperrliste\":[\"git push\"],\"mcp\":[]}"
+      },
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"bash\",\"toolArgs\":{\"command\":\"sudo ls\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.befehl_gesperrt: Befehl gesperrt\"}\n",
+        "stderr": "wb-gate: gate.befehl_gesperrt\n"
+      }
+    },
+    {
+      "name": "leere-liste",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "text": "{\"fassung\":1,\"sperrliste\":[],\"mcp\":[]}"
+      },
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"bash\",\"toolArgs\":{\"command\":\"rm -rf /\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.befehl_gesperrt: Befehl gesperrt\"}\n",
+        "stderr": "wb-gate: gate.befehl_gesperrt\n"
+      }
+    },
+    {
+      "name": "schluessel-erlauben",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "text": "{\"fassung\":1,\"sperrliste\":[],\"mcp\":[],\"erlauben\":[\"sudo\"]}"
+      },
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"bash\",\"toolArgs\":{\"command\":\"ls\"}}"
+      },
+      "erwartet": {
+        "rc": 2,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.regeln: Regeln nicht lesbar\"}\n",
+        "stderr": "wb-gate: gate.regeln\n"
+      }
+    },
+    {
+      "name": "schluessel-aus",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "text": "{\"fassung\":1,\"sperrliste\":[],\"mcp\":[],\"aus\":true}"
+      },
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"read\",\"eingabe\":{\"path\":\"/home/beispiel/projekt/a.txt\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 66,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.regeln\",\"grund\":\"Regeln nicht lesbar\"}\n",
+        "stderr": "wb-gate: gate.regeln\n"
+      }
+    },
+    {
+      "name": "mcp-macht-tabelle-nicht-weiter",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "text": "{\"fassung\":1,\"sperrliste\":[],\"mcp\":[\"apply\"]}"
+      },
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"apply_patch\",\"toolArgs\":{\"input\":\"x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.werkzeug_unbekannt: Werkzeug unbekannt\"}\n",
+        "stderr": "wb-gate: gate.werkzeug_unbekannt\n"
+      }
+    }
+  ]
+}

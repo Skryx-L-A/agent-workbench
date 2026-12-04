@@ -1,0 +1,58 @@
+{
+  "fall": "G-17",
+  "titel": "Pruefbefehl: Einrichtung vollstaendig",
+  "anforderungen": [
+    "A66",
+    "A165"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "vollstaendig",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--ordner",
+        "{ordner}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "vollstaendig: sessionStart, preToolUse, postToolUse\n",
+        "stderr": ""
+      },
+      "ordner": {
+        "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\"],\"timeoutSec\":30}],\"preToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"vor\"],\"timeoutSec\":30}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\"],\"timeoutSec\":30}]}}"
+      }
+    },
+    {
+      "name": "weitere-datei-stoert-nicht",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--ordner",
+        "{ordner}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "vollstaendig: sessionStart, preToolUse, postToolUse\n",
+        "stderr": ""
+      },
+      "ordner": {
+        "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\"],\"timeoutSec\":30}],\"preToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"vor\"],\"timeoutSec\":30}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\"],\"timeoutSec\":30}]}}",
+        "andere.json": "{\"version\":1,\"hooks\":{}}"
+      }
+    }
+  ]
+}

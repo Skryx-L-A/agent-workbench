@@ -1,0 +1,92 @@
+{
+  "fall": "G-21",
+  "titel": "Huelle pi: fail-closed",
+  "anforderungen": [
+    "A02",
+    "A60"
+  ],
+  "lauf": "ohne Konto",
+  "huelle": "pi",
+  "ereignis": {
+    "toolName": "write",
+    "toolCallId": "t-1",
+    "input": {
+      "path": "/home/beispiel/projekt/a.txt",
+      "content": "x"
+    }
+  },
+  "cwd": "/home/beispiel/projekt",
+  "erwartete_eingabe_des_gate": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"write\",\"eingabe\":{\"path\":\"/home/beispiel/projekt/a.txt\",\"content\":\"x\"},\"cwd\":\"/home/beispiel/projekt\"}\n",
+  "proben": [
+    {
+      "name": "rc-70",
+      "gate": {
+        "rc": 70,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.intern\",\"grund\":\"Interner Fehler\"}\n"
+      },
+      "erwartet": {
+        "gesperrt": true
+      }
+    },
+    {
+      "name": "rc-1",
+      "gate": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.pfad_ausserhalb\",\"grund\":\"Pfad ausserhalb des Arbeitsordners\"}\n"
+      },
+      "erwartet": {
+        "gesperrt": true,
+        "grund": "gate.pfad_ausserhalb"
+      }
+    },
+    {
+      "name": "haengt",
+      "gate": {
+        "haengt": true
+      },
+      "erwartet": {
+        "gesperrt": true,
+        "hoechstens_ms": 4000
+      }
+    },
+    {
+      "name": "rc-0-falsche-zeile",
+      "gate": {
+        "rc": 0,
+        "stdout": "{\"entscheidung\":\"erlaubt\",\"x\":1}\n"
+      },
+      "erwartet": {
+        "gesperrt": true
+      }
+    },
+    {
+      "name": "rc-0-leer",
+      "gate": {
+        "rc": 0,
+        "stdout": ""
+      },
+      "erwartet": {
+        "gesperrt": true
+      }
+    },
+    {
+      "name": "programm-fehlt",
+      "gate": {
+        "fehlt": true
+      },
+      "erwartet": {
+        "gesperrt": true
+      }
+    },
+    {
+      "name": "rc-0-erlaubt",
+      "gate": {
+        "rc": 0,
+        "stdout": "{\"entscheidung\":\"erlaubt\"}\n"
+      },
+      "erwartet": {
+        "gesperrt": false
+      }
+    }
+  ]
+}
