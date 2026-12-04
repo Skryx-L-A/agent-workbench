@@ -1,0 +1,36 @@
+{
+ "name": "gate-g14-git-push",
+ "anforderungen": [
+  "A02"
+ ],
+ "beschreibung": "die Ebene firma trägt nur gate.sperrliste [git push]: die Regeldatei hat die Regeln von Fall G-14 (rust/spec/gate/faelle/g-14.json, Probe eigene-liste-ersetzt-vorgabe-nicht), bis auf die Reihenfolge der Schlüssel",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "gate.sperrliste": [
+     "git push"
+    ]
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "wer": "ps_00000000000000000000000000000c01"
+}

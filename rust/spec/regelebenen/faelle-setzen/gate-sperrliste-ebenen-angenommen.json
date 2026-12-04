@@ -1,0 +1,121 @@
+{
+ "name": "gate-sperrliste-ebenen-angenommen",
+ "anforderungen": [
+  "A02",
+  "A26",
+  "A27"
+ ],
+ "beschreibung": "gate.sperrliste auf Firma, Gruppe und Nutzer: die Sicht zeigt die Vereinigung byte-genau sortiert und ohne Doppel, Herkunft ist die tiefste Ebene, die einen Eintrag ergänzt; ein Eintrag, den eine höhere Ebene schon trägt, ändert die Herkunft nicht (Gleichstand); null nimmt nur den Eintrag der eigenen Ebene zurück; git push und git  push bleiben zwei Texte",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "gate.sperrliste",
+    "wert": [
+     "sudo",
+     "git push"
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "gruppe g-eins",
+    "schluessel": "gate.sperrliste",
+    "wert": [
+     "npm publish",
+     "git push"
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "nutzer",
+    "schluessel": "gate.sperrliste",
+    "wert": [
+     "rm -rf /tmp",
+     "git  push"
+    ]
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c02"
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000b01"
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "nutzer",
+    "schluessel": "gate.sperrliste",
+    "wert": [
+     "sudo"
+    ]
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "nutzer",
+    "schluessel": "gate.sperrliste",
+    "wert": null
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c03"
+   }
+  }
+ ]
+}

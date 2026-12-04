@@ -59,6 +59,8 @@ pub enum Richtung {
     NurFirma,
     /// No level sets it; the default always counts.
     Fest,
+    /// A list of texts: the union of all levels, without doubles (gate 5.4, decision of the orchestrator E2 on G7, 04.12.2026).
+    Vereinigung,
 }
 
 /// What a list per class holds.
@@ -87,6 +89,10 @@ pub enum Typ {
     Grenzen,
     /// The list of 15.11.
     Leseklassen,
+    /// The block list of the gate (15.15, gate 5.4): at most 256 distinct entries after [`ist_sperreintrag`].
+    Sperrliste,
+    /// The MCP servers of the gate (15.15, gate 5.4): at most 64 distinct keys after [`ist_kennung`].
+    Serverliste,
 }
 
 /// The default of a key, as a value without a heap.
@@ -180,6 +186,16 @@ pub const GRUPPENNAME_MAX: usize = 64;
 pub const GRENZEN_MAX: usize = 64;
 /// Longest deadline of a release in milliseconds, 24 h (15.1.2, as contract 2).
 pub const FRIST_MAX: i64 = 86_400_000;
+/// Most entries of `gate.sperrliste`, on one level and in the rule file of the gate (gate 5.4).
+pub const SPERRLISTE_MAX: usize = 256;
+/// Most bytes of an entry of `gate.sperrliste` (gate 5.4).
+pub const SPERREINTRAG_MAX: usize = 256;
+/// Most entries of `gate.mcp` (gate 5.4).
+pub const SERVER_MAX: usize = 64;
+/// The key of the block list of the gate (15.15).
+pub const GATE_SPERRLISTE: &str = "gate.sperrliste";
+/// The key of the MCP servers of the gate (15.15).
+pub const GATE_MCP: &str = "gate.mcp";
 
 const ALLE: &[Platz] = &[Platz::Firma, Platz::Gruppe, Platz::Nutzer];
 const NUR_FIRMA: &[Platz] = &[Platz::Firma];
@@ -203,7 +219,7 @@ const fn e(
 }
 
 /// The catalogue of the pilot, in the order of the table of 15.1.
-pub const KATALOG: [Eintrag; 19] = [
+pub const KATALOG: [Eintrag; 21] = [
     e(
         "aussehen.thema",
         Bereich::Nutzer,
@@ -355,6 +371,22 @@ pub const KATALOG: [Eintrag; 19] = [
         Typ::Ganzzahl(1, FRIST_MAX),
         Vorgabe::Zahl(300_000),
         Richtung::NurFirma,
+    ), // the rule file of the gate (15.15): the union over every level, the servers only from the company
+    e(
+        GATE_SPERRLISTE,
+        Bereich::Admin,
+        ALLE,
+        Typ::Sperrliste,
+        Vorgabe::Liste,
+        Richtung::Vereinigung,
+    ),
+    e(
+        GATE_MCP,
+        Bereich::Admin,
+        NUR_FIRMA,
+        Typ::Serverliste,
+        Vorgabe::Liste,
+        Richtung::NurFirma,
     ),
 ];
 
@@ -396,6 +428,21 @@ pub fn ist_pseudonym(s: &str) -> bool {
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
     })
+}
+
+/// `true` for an entry of the block list of the gate (gate 5.4): 1 to 256 bytes of ASCII without a control character except tab
+/// (`\n`, `\r` and DEL are control characters), with at least one word, that is one byte that is neither space nor tab.
+#[must_use]
+pub fn ist_sperreintrag(s: &str) -> bool {
+    s.len() <= SPERREINTRAG_MAX
+        && s.bytes().all(|b| b == b'\t' || (b' '..=b'~').contains(&b))
+        && s.bytes().any(|b| b != b' ' && b != b'\t')
+}
+
+/// `true` if `wert` is a list of at most `max` texts, each once and each satisfying `gut`.
+fn liste_gut(wert: &Value, max: usize, gut: impl Fn(&str) -> bool) -> bool {
+    wert.as_array()
+        .is_some_and(|l| l.len() <= max && texte_ohne_doppel(l, gut))
 }
 
 fn ist_ganzzahl_in(w: &Value, von: i64, bis: i64) -> bool {
@@ -586,6 +633,8 @@ pub fn wert_gueltig(
         Typ::Klassenliste(element) => klassenliste_gut(wert, element, klassen),
         Typ::Grenzen => grenzen_gut(wert, klassen),
         Typ::Leseklassen => leseklassen_gut(wert, klassen, gruppen),
+        Typ::Sperrliste => liste_gut(wert, SPERRLISTE_MAX, ist_sperreintrag),
+        Typ::Serverliste => liste_gut(wert, SERVER_MAX, ist_kennung),
     }
 }
 
@@ -611,7 +660,7 @@ mod tests {
     #[test]
     fn katalog_wie_15_1() {
         let namen: Vec<&str> = KATALOG.iter().map(|e| e.schluessel).collect();
-        assert_eq!(namen.len(), 19);
+        assert_eq!(namen.len(), 21);
         assert!(eintrag("admins").is_none());
         assert_eq!(Bereich::Nutzer.text(), "nutzer");
         assert_eq!(Bereich::Admin.text(), "admin");
@@ -849,6 +898,105 @@ mod tests {
             viele.iter().map(|(g, _)| (g.clone(), vec![])).collect();
         assert!(gruppennamen_gut(&viele[..256], &alle));
         assert!(!gruppennamen_gut(&viele, &alle));
+    }
+
+    #[test]
+    fn gate_zeilen() {
+        let s = eintrag(GATE_SPERRLISTE).expect("key");
+        assert_eq!(
+            (s.bereich, s.richtung, s.vorgabe.wert()),
+            (Bereich::Admin, Richtung::Vereinigung, json!([]))
+        );
+        assert!(
+            [Platz::Firma, Platz::Gruppe, Platz::Nutzer]
+                .iter()
+                .all(|p| s.erlaubt_auf(*p))
+        );
+        let m = eintrag(GATE_MCP).expect("key");
+        assert_eq!(
+            (m.bereich, m.richtung, m.vorgabe.wert()),
+            (Bereich::Admin, Richtung::NurFirma, json!([]))
+        );
+        assert!(m.erlaubt_auf(Platz::Firma));
+        assert!(!m.erlaubt_auf(Platz::Gruppe) && !m.erlaubt_auf(Platz::Nutzer));
+        // no key switches the gate off or loosens it (gate 5.4, A02)
+        for k in ["gate.aus", "gate.erlauben", "gate", "gate.regeln"] {
+            assert!(eintrag(k).is_none(), "{k}");
+        }
+    }
+
+    #[test]
+    fn sperreintraege() {
+        for gut in [
+            "sudo",
+            "git push",
+            "git  push",
+            "git\tpush",
+            " a",
+            "~",
+            "!",
+            "echo \"x\" \\",
+            &"a".repeat(256),
+        ] {
+            assert!(ist_sperreintrag(gut), "{gut:?}");
+        }
+        for schlecht in [
+            "",
+            " ",
+            "\t",
+            " \t ",
+            "a\nb",
+            "a\rb",
+            "a\u{1}",
+            "a\u{1f}",
+            "a\u{7f}",
+            "sud\u{f6}",
+            "a\u{80}",
+            &"a".repeat(257),
+        ] {
+            assert!(!ist_sperreintrag(schlecht), "{schlecht:?}");
+        }
+    }
+
+    #[test]
+    fn gate_listen() {
+        let s = |w: Value| gueltig(GATE_SPERRLISTE, &w);
+        assert!(s(json!([])));
+        assert!(s(json!(["git push", "git  push", "sudo"])));
+        for w in [
+            json!(null),
+            json!("sudo"),
+            json!({"sudo": true}),
+            json!([1]),
+            json!([null]),
+            json!([""]),
+            json!(["  "]),
+            json!(["a\nb"]),
+            json!(["sud\u{f6}"]),
+            json!(["sudo", "sudo"]),
+        ] {
+            assert!(!s(w.clone()), "{w}");
+        }
+        let viele: Vec<String> = (0..=SPERRLISTE_MAX).map(|i| format!("b{i}")).collect();
+        assert!(s(json!(viele[..SPERRLISTE_MAX])));
+        assert!(!s(json!(viele)));
+        let m = |w: Value| gueltig(GATE_MCP, &w);
+        assert!(m(json!([])));
+        assert!(m(json!(["tickets", "wiki", "0.a_b-c"])));
+        for w in [
+            json!(null),
+            json!("tickets"),
+            json!(["Tickets"]),
+            json!(["-a"]),
+            json!([&"a".repeat(65)]),
+            json!(["tickets", "tickets"]),
+            json!([1]),
+        ] {
+            assert!(!m(w.clone()), "{w}");
+        }
+        let server: Vec<String> = (0..=SERVER_MAX).map(|i| format!("s{i}")).collect();
+        assert!(m(json!(server[..SERVER_MAX])));
+        assert!(!m(json!(server)));
     }
 
     #[test]

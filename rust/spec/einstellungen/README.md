@@ -695,6 +695,20 @@ Neu stehen nach allen anderen Stufen:
 - Fälle: `faelle/` (`gueltig-fassung-3*`, `gueltig-leseklassen*`, `gueltig-ziel-oeffentlich*`, `fassung-*`, `leseklassen-*`,
   `ziel-oeffentlich-*`, `pseudonym-vor-oeffentlich`), 41 Fälle, dazu die sieben Fälle zu `herabstufen`. Das Crate besteht sie alle (`tests/faelle.rs`). alt: „`faelle-ausstehend/` … Bis zum Bau prüft `pruefen.py` Paarung, Größe, JSON-Lesen und Schema.“
 
+## Block `gate` (Nachtrag 04.12.2026, Entscheid des Orchestrators E1 zu G7)
+
+**Kein Feld in der Einstellungsdatei.** Die Regeln des Gate (`rust/spec/gate/README.md`, Abschnitt 5.4, Regeldatei der Fassung 1)
+stehen in keiner Fassung dieser Datei. Die Regeldatei ist eine Ausgabe des Laders von `regelebenen`: Die Funktion
+`regelebenen::gate::regeldatei(stand, wer)` baut sie aus den Schlüsseln `gate.sperrliste` und `gate.mcp` der Ebenen Firma, Gruppe und
+Nutzer (`rust/spec/regelebenen/README.md`, Abschnitt 15.15). So gibt es eine Quelle, die Ebenen, und keine zweite in dieser Datei.
+
+- **Unabhängig von der Fassung.** Die Regeldatei wirkt mit jeder Fassung der Einstellungsdatei, also auch mit dem Profil der Fassung 2
+  (Erststart-Profil, Vorführdatei). Der Lader liest die Einstellungsdatei für sie nicht und hebt keine Datei auf eine neue Fassung.
+- **`gate` bleibt ein unbekannter Schlüssel.** Ein Feld `gate` auf oberster Ebene ist in jeder Fassung `einst.schluessel_unbekannt`
+  (Stufe 3). Fälle: `gate-in-fassung-3` und `gate-in-fassung-2`.
+- **Kein Schalter.** Es gibt keinen Schlüssel, der das Gate abschaltet oder lockert, weder hier noch in den Ebenen (A02; Abschnitt 15.1 von
+  `regelebenen`).
+
 ## Vorgabe der Firma für die Netzziele (Nachtrag, 26.11.2026)
 
 **Die Routentabelle mit ihren Netzzielen kommt nur aus der Vorgabe der Firma; die Datei des Nutzers darf Routen, Ziele und Pfade

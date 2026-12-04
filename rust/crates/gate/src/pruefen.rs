@@ -45,6 +45,7 @@ pub fn pruefen(ordner: &Path) -> Ausgang {
             rc: 66,
             stdout: String::new(),
             stderr: "wb-gate: gate.ordner\n".to_owned(),
+            rc_verloren: 66,
         };
     };
     let mut ungueltig = false;
@@ -96,12 +97,14 @@ pub fn pruefen(ordner: &Path) -> Ausgang {
             rc: 0,
             stdout: "vollstaendig: sessionStart, preToolUse, postToolUse\n".to_owned(),
             stderr: String::new(),
+            rc_verloren: 0,
         };
     }
     Ausgang {
         rc: 1,
         stdout: format!("{}\n", zeilen.join("\n")),
         stderr: String::new(),
+        rc_verloren: 1,
     }
 }
 

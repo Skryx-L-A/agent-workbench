@@ -189,6 +189,18 @@
      "herkunft": "firma",
      "aenderbar": true,
      "grund": null
+    },
+    "gate.sperrliste": {
+     "wert": [],
+     "herkunft": "firma",
+     "aenderbar": true,
+     "grund": null
+    },
+    "gate.mcp": {
+     "wert": [],
+     "herkunft": "firma",
+     "aenderbar": true,
+     "grund": null
     }
    }
   }

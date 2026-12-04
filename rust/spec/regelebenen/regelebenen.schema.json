@@ -8,6 +8,18 @@
   "kennung": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
   "pseudonym": {"type": "string", "pattern": "^ps_[0-9a-f]{32}$", "description": "Person nur als Pseudonym (A12, Vertrag 9)"},
   "kennungen64": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/kennung"}},
+  "gate_regeldatei": {
+   "description": "Regeldatei des Gate, Fassung 1 (rust/spec/gate/README.md Abschnitt 5.4), wie sie regelebenen::gate::regeldatei schreibt (README Abschnitt 15.15). Nicht im Schema: Byteform RFC 8785, Sortierung, Zeilenende, Grenze 1 MiB.",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["fassung", "mcp", "sperrliste"],
+   "properties": {
+    "fassung": {"const": 1},
+    "mcp": {"$ref": "#/$defs/kennungen64"},
+    "sperrliste": {"type": "array", "maxItems": 256, "uniqueItems": true,
+                   "items": {"type": "string", "pattern": "^(?=[\\t -~]*[!-~])[\\t -~]{1,256}$"}}
+   }
+  },
   "firma": {
    "type": "object",
    "additionalProperties": false,

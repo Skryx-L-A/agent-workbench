@@ -13,6 +13,18 @@ path = "src/lib.rs"
 name = "wb-gate"
 path = "src/main.rs"
 
+# The panic cases of section 5.1 against the built program; they need the places of the feature below.
+[[test]]
+name = "panik"
+path = "tests/panik.rs"
+required-features = ["pruefbau"]
+
+[features]
+# Test build only, never in the delivered build (the package builds without it, and `paket/bau.py` refuses it): a panic of
+# the main thread or the watch when `WB_GATE_TESTPANIK_HAUPT` or `WB_GATE_TESTPANIK_WAECHTER` is set (`src/programm.rs`,
+# `testpanik`). Without the feature the program holds neither the places nor these names.
+pruefbau = []
+
 # serde (no derive) and serde_json: stdin, the rules file and the hook files are read with a visitor that refuses a duplicate
 # key (`src/json.rs`, the same reader as in `datentor` and `werkbank-pruefen`). Both are already in the graph.
 # frist (path, workspace crate, every target): `frist::rest`, the time left until an end, for the watch of 2000 ms and the

@@ -170,6 +170,18 @@
         "herkunft": "firma",
         "wert": []
        },
+       "gate.mcp": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": []
+       },
+       "gate.sperrliste": {
+        "aenderbar": true,
+        "grund": "nur_strenger",
+        "herkunft": "firma",
+        "wert": []
+       },
        "harnesses": {
         "aenderbar": true,
         "grund": "nur_strenger",

@@ -1,0 +1,4 @@
+{
+ "code": null,
+ "regeldatei": "{\"fassung\":1,\"mcp\":[\"tickets\",\"wiki\"],\"sperrliste\":[\"a\\tb\",\"a b\",\"curl\",\"git  push\",\"git push\",\"rm -rf /tmp\",\"sudo\"]}\n"
+}

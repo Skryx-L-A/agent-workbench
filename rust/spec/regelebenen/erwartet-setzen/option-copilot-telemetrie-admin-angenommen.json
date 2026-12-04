@@ -132,6 +132,18 @@
      "herkunft": "firma",
      "aenderbar": false,
      "grund": "nur_admin"
+    },
+    "gate.sperrliste": {
+     "wert": [],
+     "herkunft": "firma",
+     "aenderbar": true,
+     "grund": "nur_strenger"
+    },
+    "gate.mcp": {
+     "wert": [],
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
     }
    }
   },
@@ -247,6 +259,18 @@
     },
     "aufsicht.einloesefrist_ms": {
      "wert": 300000,
+     "herkunft": "firma",
+     "aenderbar": true,
+     "grund": null
+    },
+    "gate.sperrliste": {
+     "wert": [],
+     "herkunft": "firma",
+     "aenderbar": true,
+     "grund": null
+    },
+    "gate.mcp": {
+     "wert": [],
      "herkunft": "firma",
      "aenderbar": true,
      "grund": null
@@ -382,6 +406,18 @@
     },
     "aufsicht.einloesefrist_ms": {
      "wert": 300000,
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "gate.sperrliste": {
+     "wert": [],
+     "herkunft": "firma",
+     "aenderbar": true,
+     "grund": "nur_strenger"
+    },
+    "gate.mcp": {
+     "wert": [],
      "herkunft": "firma",
      "aenderbar": false,
      "grund": "nur_admin"

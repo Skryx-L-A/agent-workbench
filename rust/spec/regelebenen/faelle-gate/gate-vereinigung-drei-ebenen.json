@@ -1,0 +1,74 @@
+{
+ "name": "gate-vereinigung-drei-ebenen",
+ "anforderungen": [
+  "A02",
+  "A26"
+ ],
+ "beschreibung": "Firma, die Gruppe g-eins der Person und die Person: die Vereinigung, byte-genau sortiert und ohne Doppel; git push und git  push bleiben zwei Texte, a\tb steht vor a b; die Gruppe g-zwei und die andere Person zählen nicht; mcp nur von der Firma",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "gate.sperrliste": [
+     "sudo",
+     "git push"
+    ],
+    "gate.mcp": [
+     "wiki",
+     "tickets"
+    ]
+   },
+   "gruppen": {
+    "g-eins": {
+     "gate.sperrliste": [
+      "rm -rf /tmp",
+      "git push"
+     ],
+     "gate.mcp": [
+      "fremd"
+     ]
+    },
+    "g-zwei": {
+     "gate.sperrliste": [
+      "curl"
+     ]
+    }
+   },
+   "nutzer": {
+    "ps_00000000000000000000000000000c01": {
+     "gate.sperrliste": [
+      "git  push",
+      "a\tb",
+      "a b",
+      "rm -rf /tmp"
+     ],
+     "gate.mcp": [
+      "eigen"
+     ]
+    },
+    "ps_00000000000000000000000000000c02": {
+     "gate.sperrliste": [
+      "wget"
+     ]
+    }
+   }
+  }
+ },
+ "wer": "ps_00000000000000000000000000000c01"
+}

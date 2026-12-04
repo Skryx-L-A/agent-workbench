@@ -10,10 +10,13 @@
 //! - `faelle-vorgabe/` with `erwartet-vorgabe/` (15.12.6): `vorgabe::laden` and `Firmenvorgabe::stand` with the field
 //!   `werte`; the code, the admins and `werte.firma` of the state as a whole, and the notices of the loading (OPEN 11), absent
 //!   in the expectation when there are none.
+//! - `faelle-gate/` with `erwartet-gate/` (15.15): `gate::regeldatei` for the state and the person of each case, the bytes as a whole
+//!   and every code in at least one case; the rules of case G-14 of the contract `gate` from the case `gate-g14-git-push`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use regelebenen::gate;
 use regelebenen::katalog::LESEKLASSEN;
 use regelebenen::vorgabe::{self, Angabe, Art, Lage, Vorgabefehler, Vorgabehinweis};
 use regelebenen::{Code, Stand, Werte, frist, setzen, sicht};
@@ -428,4 +431,57 @@ fn faelle_vorgabe() {
         BTreeSet::from([None, Some(Vorgabefehler::Ladefehler.text().to_owned())]),
         "both outcomes in at least one case"
     );
+}
+
+/// The result of `gate::regeldatei` as in `erwartet-gate/`: `{"code", "regeldatei"}`, the file as a text.
+fn regeldatei(fall: &Value) -> Value {
+    let stand = Stand::aus_wert(&fall["stand"]).expect("state");
+    match gate::regeldatei(&stand, fall["wer"].as_str()) {
+        Ok(b) => json!({"code": null, "regeldatei": String::from_utf8(b).expect("utf-8")}),
+        Err(f) => json!({"code": f.code(), "regeldatei": null}),
+    }
+}
+
+#[test]
+fn faelle_gate() {
+    let alle = faelle("faelle-gate", "erwartet-gate");
+    assert!(alle.len() >= 15, "{} cases", alle.len());
+    let mut codes: BTreeSet<Option<String>> = BTreeSet::new();
+    for (name, fall, soll) in &alle {
+        assert_eq!(&regeldatei(fall), soll, "{name}");
+        codes.insert(soll["code"].as_str().map(str::to_owned));
+    }
+    let soll: BTreeSet<Option<String>> = [
+        None,
+        Some("ebenen.wert_ungueltig".to_owned()),
+        Some("ebenen.gate_zu_gross".to_owned()),
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(codes, soll, "a file and every code in at least one case");
+}
+
+/// Case G-14 of the contract `gate` (`rust/spec/gate/faelle/g-14.json`, probe `eigene-liste-ersetzt-vorgabe-nicht`): the rule file of
+/// the level `firma` with only `gate.sperrliste` with the one entry of the probe carries the same rules. The bytes differ only in the
+/// order of the keys, so both are compared as JSON.
+#[test]
+fn regeldatei_traegt_die_regeln_von_g14() {
+    let g14 = lies(&spec().join("../gate/faelle/g-14.json"));
+    let probe = g14["proben"]
+        .as_array()
+        .expect("probes")
+        .iter()
+        .find(|p| p["name"] == "eigene-liste-ersetzt-vorgabe-nicht")
+        .expect("probe");
+    let roh = probe["regeln"]["text"].as_str().expect("text");
+    let regeln: Value = serde_json::from_str(roh).expect("json");
+    let fall = lies(&spec().join("faelle-gate/gate-g14-git-push.json"));
+    let ist = regeldatei(&fall);
+    let text = ist["regeldatei"].as_str().expect("file");
+    assert!(text.ends_with('\n'), "{text:?}");
+    let datei: Value = serde_json::from_str(text).expect("json");
+    assert_eq!(datei, regeln);
+    assert_eq!(datei["sperrliste"].as_array().map(Vec::len), Some(1));
+    // the same rules, other bytes: the gate writes `sperrliste` before `mcp`, RFC 8785 sorts the keys
+    assert_ne!(text.trim_end(), roh);
 }

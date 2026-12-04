@@ -13,6 +13,10 @@ pub struct Ausgang {
     pub stdout: String,
     /// The bytes on stderr.
     pub stderr: String,
+    /// The exit code when the line on stdout reaches no reader: a failed write (a pipe without a reader), a closed stdout or
+    /// the null device (section 6.1). 2 for a refusal in the format `copilot`, where rc 0 without a line means the default of
+    /// copilot and the refusal would be lost; otherwise the same as `rc`.
+    pub rc_verloren: u8,
 }
 
 impl Ausgang {
@@ -23,6 +27,7 @@ impl Ausgang {
             rc: 0,
             stdout: String::new(),
             stderr: String::new(),
+            rc_verloren: 0,
         }
     }
 
@@ -35,6 +40,7 @@ impl Ausgang {
                 rc: 0,
                 stdout: "{\"entscheidung\":\"erlaubt\"}\n".to_owned(),
                 stderr: String::new(),
+                rc_verloren: 0,
             },
             (_, Entscheidung::Abgelehnt(code)) => Ausgang::abgelehnt(format, code),
         }
@@ -44,14 +50,16 @@ impl Ausgang {
     #[must_use]
     pub fn abgelehnt(format: Format, code: Code) -> Ausgang {
         let (name, grund) = (code.name(), code.grund());
-        let (rc, stdout) = match format {
+        let (rc, rc_verloren, stdout) = match format {
             Format::Copilot => (
                 code.rc_copilot(),
+                2,
                 format!(
                     "{{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"{name}: {grund}\"}}\n"
                 ),
             ),
             Format::Wb => (
+                code.rc_wb(),
                 code.rc_wb(),
                 format!(
                     "{{\"entscheidung\":\"abgelehnt\",\"code\":\"{name}\",\"grund\":\"{grund}\"}}\n"
@@ -62,6 +70,7 @@ impl Ausgang {
             rc,
             stdout,
             stderr: format!("wb-gate: {name}\n"),
+            rc_verloren,
         }
     }
 
@@ -72,6 +81,19 @@ impl Ausgang {
             rc: 64,
             stdout: String::new(),
             stderr: "wb-gate: gate.aufruf\n".to_owned(),
+            rc_verloren: 64,
+        }
+    }
+
+    /// A panic without a format (a call that is not `pruefe`: the check command, `--version`, an invalid call): rc 70,
+    /// stdout empty, one line on stderr (section 5.1).
+    #[must_use]
+    pub fn intern_ohne_format() -> Ausgang {
+        Ausgang {
+            rc: 70,
+            stdout: String::new(),
+            stderr: "wb-gate: gate.intern\n".to_owned(),
+            rc_verloren: 70,
         }
     }
 }
@@ -116,5 +138,29 @@ mod tests {
             (a.rc, a.stdout.as_str(), a.stderr.as_str()),
             (64, "", "wb-gate: gate.aufruf\n")
         );
+        let i = Ausgang::intern_ohne_format();
+        assert_eq!(
+            (i.rc, i.stdout.as_str(), i.stderr.as_str()),
+            (70, "", "wb-gate: gate.intern\n")
+        );
+    }
+
+    /// The exit code when the line on stdout reaches no reader: 2 for every line of the format `copilot` (a refusal would
+    /// otherwise read as the default of copilot), otherwise the exit code itself (section 6.1).
+    #[test]
+    fn rc_ohne_leser() {
+        for code in [Code::PfadAusserhalb, Code::BefehlGesperrt, Code::Intern] {
+            assert_eq!(Ausgang::abgelehnt(Format::Copilot, code).rc_verloren, 2);
+            let wb = Ausgang::abgelehnt(Format::Wb, code);
+            assert_eq!(wb.rc_verloren, wb.rc);
+        }
+        for a in [
+            Ausgang::still(),
+            Ausgang::entschieden(Format::Wb, Entscheidung::Erlaubt),
+            Ausgang::aufruf(),
+            Ausgang::intern_ohne_format(),
+        ] {
+            assert_eq!(a.rc_verloren, a.rc);
+        }
     }
 }

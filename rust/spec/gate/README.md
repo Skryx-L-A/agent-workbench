@@ -245,7 +245,22 @@ Die erste zutreffende Stufe entscheidet:
 | 10 | Klasse `shell`: Befehl beginnt mit keinem Eintrag der Sperrliste (Abschnitt 5.4) | `gate.befehl_gesperrt` |
 | 11 | sonst | erlaubt |
 
-Über allen Stufen steht die Frist (Abschnitt 6.3). Eine Panik in der Programmhülle wird gefangen und ergibt `gate.intern`.
+Über allen Stufen steht die Frist (Abschnitt 6.3). Eine Panik beantwortet ein Panik-Hook, kein `catch_unwind` (Entscheid des
+Orchestrators, 04.12.2026). Der Hook läuft vor dem Abwickeln und auch vor einem Abbruch; die Antwort ist mit `panic = "unwind"` und
+`panic = "abort"` gleich. alt: „Eine Panik in der Programmhülle wird gefangen und ergibt `gate.intern`.“
+
+- `pruefe --ereignis vor`: Im Format `copilot` schreibt der Hook die Ablehnung `gate.intern` und endet mit rc 2, im Format `wb` mit
+  rc 70 (Abschnitt 6.2). Er schreibt nur, solange `ENTSCHIEDEN` nicht gesetzt ist, also weder die Entscheidung noch der Wächter
+  geschrieben hat. Sonst schreibt er nichts und endet mit dem rc einer Zeile ohne Leser (Abschnitt 6.1: `copilot` 2, `wb` 70).
+- `pruefe --ereignis nach` und `start`: rc 0 ohne Ausgabe, wie jedes andere Ende dieser Ereignisse.
+- Ohne Format (Prüfbefehl, `--version`, ungültiger Aufruf): rc 70, stdout leer, stderr `wb-gate: gate.intern` (Nachtrag des Baus).
+- Der Hook schreibt nichts von der Panik selbst: keine Meldung, keinen Ort, keinen Pfad, keinen Wert der Eingabe (G-16).
+- Er endet immer: Eine zweite Panik in einem anderen Faden, etwa im Wächter und im Hauptfaden zugleich, wartet, bis die erste den
+  Prozess beendet. Scheitert sein Schreiben, endet er mit demselben rc (2 oder 70). Eine Panik im Hook selbst bricht das Programm
+  ab (Laufzeit von Rust).
+- Fälle: `tests/panik.rs` gegen das gebaute Programm, mit Feature `pruefbau`, auch gegen einen Bau mit `panic = "abort"`; dazu die
+  Kind-Prozesse im Test von `src/programm.rs`. Die Panik-Stellen stehen nur hinter `cfg(test)` und dem Feature `pruefbau`; der
+  Paketbau setzt keines davon, und `paket/bau.py` lehnt `pruefbau` im Auslieferungsbau ab.
 
 ### 5.2 MCP-Werkzeuge
 
@@ -340,6 +355,19 @@ kein Leerzeichen.
 Beim Erlauben schreibt das Format `copilot` nie `allow`. So bleibt die Rückfrage von copilot erhalten, und das Gate erteilt keine
 Erlaubnis, die copilot sonst nicht gäbe. Im Format `copilot` ist rc 2 ein Fehler: copilot sperrt den Aufruf dann und mischt stdout
 mit `deny` (Hersteller-Doku, „Exit codes for command hooks“).
+
+Erreicht die Zeile auf stdout keinen Leser, endet eine Ablehnung im Format `copilot` mit rc 2 statt rc 0 (Entscheid des
+Orchestrators, 04.12.2026). Grund: rc 0 ohne Zeile heißt bei copilot „Vorgabe“, die Ablehnung ginge verloren. Keinen Leser hat die
+Zeile, wenn das Schreiben scheitert (unter POSIX etwa ein Rohr ohne Leser, EPIPE; SIGPIPE beendet das Programm nicht, Rust ignoriert
+es), wenn stdout geschlossen ist oder wenn stdout das Nullgerät ist. Die Standardbibliothek setzt unter POSIX vor `main` das Nullgerät
+an die Stelle eines geschlossenen stdout; deshalb gilt das Nullgerät als geschlossen. Unter Windows gilt ein fehlendes Handle als
+geschlossen (hergeleitet); das Gerät `NUL` erkennt das Programm dort nicht. alt: ohne diesen Absatz.
+
+- Format `wb`: keine Änderung. Jede Ablehnung und jeder Fehler hat dort rc ungleich 0; ein verlorenes „erlaubt“ ändert die
+  Entscheidung nicht.
+- Prüfbefehl und `--version`: keine Änderung. Der rc trägt das Ergebnis (0, 1, 66) auch ohne Zeile.
+- stderr: Ein Fehler beim Schreiben auf stderr ändert nichts; stderr trägt keine Entscheidung.
+- Fälle: `tests/programm.rs`, `stdout_ohne_leser` und `stdout_geschlossen` (unter POSIX).
 
 ### 6.2 Codes (V)
 

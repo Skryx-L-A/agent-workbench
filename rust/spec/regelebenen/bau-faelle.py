@@ -836,13 +836,25 @@ KATALOG = {
                                   "vorgabe": 60000, "richtung": "nur_firma"},
     "aufsicht.einloesefrist_ms": {"bereich": "admin", "ebenen": ("firma",), "typ": ("ganzzahl", 1, 86400000),
                                   "vorgabe": 300000, "richtung": "nur_firma"},
+    # Regeldatei des Gate (Auftrag G7 und Entscheide des Orchestrators, 04.12.2026; README Abschnitt 15.15): die Sperrliste als
+    # Vereinigung über alle Ebenen, die MCP-Server nur von der Firma (E2). Form wie rust/spec/gate/README.md Abschnitt 5.4.
+    "gate.sperrliste": {"bereich": "admin", "ebenen": ALLE, "typ": ("sperrliste",), "vorgabe": [], "richtung": "vereinigung"},
+    "gate.mcp": {"bereich": "admin", "ebenen": ("firma",), "typ": ("serverliste",), "vorgabe": [], "richtung": "nur_firma"},
 }
+GATE_SPERR_MAX, GATE_EINTRAG_MAX, GATE_MCP_MAX, GATE_DATEI_MAX = 256, 256, 64, 1048576
 FRISTEN = [s for s in KATALOG if s.startswith("aufsicht.")]
 OPTIONEN = [s for s in KATALOG if s.startswith("optionen.")]
 LESE_MAX = 4096
 PSEUDONYM = re.compile(r"^ps_[0-9a-f]{32}$")
 SCHLUESSEL = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 GRUND_TEXT = {"nur_admin": "Vorgabe der Firma", "nur_strenger": "Nur strenger als die Vorgabe", "fest": "Im Pilot fest aus"}
+
+
+def ist_sperreintrag(t):
+    """gate 5.4: ASCII ohne Steuerzeichen außer Tab (\\n, \\r und DEL sind Steuerzeichen), 1 bis 256 Byte, mindestens ein Wort
+    (ein Byte, das weder Leerzeichen noch Tab ist)."""
+    b = t.encode("utf-8")
+    return len(b) <= GATE_EINTRAG_MAX and all(c == 9 or 0x20 <= c <= 0x7E for c in b) and any(c not in (9, 32) for c in b)
 
 
 def ist_ganzzahl(w):
@@ -900,6 +912,10 @@ def wert_gueltig(eintrag, wert, klassen, gruppen=None):
                 return False
             gesehen.add(schl)
         return True
+    if art in ("sperrliste", "serverliste"):
+        grenze, gut = (GATE_SPERR_MAX, ist_sperreintrag) if art == "sperrliste" else (GATE_MCP_MAX, SCHLUESSEL.fullmatch)
+        return (isinstance(wert, list) and len(wert) <= grenze and all(isinstance(x, str) and gut(x) for x in wert)
+                and len(set(wert)) == len(wert))
     if art == "leseklassen":
         # Form wie datentor/person Abschnitt 3; bei ebene nutzer steht hier schon das Pseudonym (Abschnitt 15.2).
         if not isinstance(wert, list) or len(wert) > LESE_MAX:
@@ -966,6 +982,12 @@ def zusammen(schluessel, kette, klassen):
         elif e["richtung"] == "aus_strenger":
             vorher = wert
             wert = wert and neu if name != "firma" else neu
+            if wert != vorher:
+                herkunft = name
+        elif e["richtung"] == "vereinigung":
+            # Vereinigung aller Ebenen, byte-genau sortiert und ohne Doppel; Herkunft: die tiefste Ebene, die einen Eintrag ergänzt
+            vorher = wert
+            wert = sorted(set(wert) | {x for x in neu if isinstance(x, str)}) if isinstance(neu, list) else wert
             if wert != vorher:
                 herkunft = name
         elif e["richtung"] == "schnitt":
@@ -1522,6 +1544,73 @@ fall_s("ohne-firmenvorgabe-keine-admins", ["A05", "E1"],
         (4, feld(_L, "wert"), []), (5, feld(_L, "aenderbar"), False), (5, feld("aussehen.thema", "wert"), "system")])
 
 
+# Regeldatei des Gate (Auftrag G7 und Entscheide des Orchestrators, 04.12.2026; README Abschnitte 15.1 und 15.15). Kein Schlüssel
+# schaltet das Gate ab oder lockert es; gate.aus und gate.erlauben kennt der Katalog nicht (kein neuer Code).
+_GS, _GM = "gate.sperrliste", "gate.mcp"
+fall_s("gate-sperrliste-ebenen-angenommen", ["A02", "A26", "A27"],
+       "gate.sperrliste auf Firma, Gruppe und Nutzer: die Sicht zeigt die Vereinigung byte-genau sortiert und ohne Doppel, Herkunft "
+       "ist die tiefste Ebene, die einen Eintrag ergänzt; ein Eintrag, den eine höhere Ebene schon trägt, ändert die Herkunft nicht "
+       "(Gleichstand); null nimmt nur den Eintrag der eigenen Ebene zurück; git push und git  push bleiben zwei Texte",
+       stand_lauf(),
+       [S(ADM, "admin", "firma", _GS, ["sudo", "git push"]), S(ADM, "admin", "gruppe g-eins", _GS, ["npm publish", "git push"]),
+        S(U, "admin", "nutzer", _GS, ["rm -rf /tmp", "git  push"]), SI(U), SI(V), SI(ADM),
+        S(U, "admin", "nutzer", _GS, ["sudo"]), SI(U), S(U, "admin", "nutzer", _GS, None), SI(U), SI(W)],
+       [(0, angenommen, True), (1, angenommen, True), (2, angenommen, True),
+        (3, feld(_GS, "wert"), ["git  push", "git push", "npm publish", "rm -rf /tmp", "sudo"]), (3, feld(_GS, "herkunft"), "nutzer"),
+        (3, feld(_GS, "aenderbar"), True), (3, feld(_GS, "grund"), "nur_strenger"),
+        (4, feld(_GS, "wert"), ["git push", "sudo"]), (4, feld(_GS, "herkunft"), "firma"),
+        (5, feld(_GS, "aenderbar"), True), (5, feld(_GS, "grund"), None),
+        (6, angenommen, True), (7, feld(_GS, "wert"), ["git push", "npm publish", "sudo"]),
+        (7, feld(_GS, "herkunft"), "gruppe g-eins"), (8, angenommen, True), (9, feld(_GS, "herkunft"), "gruppe g-eins"),
+        (10, feld(_GS, "wert"), ["git push", "sudo"])])
+_VIELE_GS = ["befehl %03d" % i for i in range(GATE_SPERR_MAX + 1)]
+fall_s("gate-sperrliste-form-ungueltig", ["A02", "A27"],
+       "ungültige Formen von gate.sperrliste: keine Liste, kein Text, leerer Text, nur Leerraum, Zeilenende, Steuerzeichen, DEL, "
+       "Nicht-ASCII, 257 Byte, 257 Einträge, ein Doppel; gültig sind die Grenzen 256 Byte und 256 Einträge und ein Tab im Text",
+       stand_lauf(),
+       [S(ADM, "admin", "firma", _GS, "sudo"), S(ADM, "admin", "firma", _GS, [5]), S(ADM, "admin", "firma", _GS, [""]),
+        S(ADM, "admin", "firma", _GS, [" \t "]), S(ADM, "admin", "firma", _GS, ["git\npush"]),
+        S(ADM, "admin", "firma", _GS, ["git\u0001push"]), S(ADM, "admin", "firma", _GS, ["git\u007fpush"]),
+        S(ADM, "admin", "firma", _GS, ["sud\u00f6"]), S(ADM, "admin", "firma", _GS, ["a" * 257]),
+        S(ADM, "admin", "firma", _GS, _VIELE_GS), S(ADM, "admin", "firma", _GS, ["sudo", "sudo"]),
+        S(U, "admin", "nutzer", _GS, ["sudo", "sudo"]),
+        S(ADM, "admin", "firma", _GS, ["a" * 256, "git\tpush"]), S(ADM, "admin", "firma", _GS, _VIELE_GS[:GATE_SPERR_MAX])],
+       [(i, code, "ebenen.wert_ungueltig") for i in range(12)] + [(12, angenommen, True), (13, angenommen, True)])
+_SERVER = ["s%02d" % i for i in range(GATE_MCP_MAX + 1)]
+fall_s("gate-mcp-nur-firma", ["A02", "A26", "A27"],
+       "gate.mcp setzt nur ein Admin auf der Firma; Gruppe und Nutzer sind ebenen.ebene_gesperrt; falsches Muster, Doppel und "
+       "65 Einträge sind ebenen.wert_ungueltig, 64 Einträge gültig; der Nutzer sieht den Wert, ändern darf er ihn nicht",
+       stand_lauf(),
+       [S(ADM, "admin", "firma", _GM, ["wiki", "tickets"]), S(ADM, "admin", "gruppe g-eins", _GM, ["tickets"]),
+        S(U, "admin", "nutzer", _GM, []), S(ADM, "admin", "nutzer", _GM, ["tickets"]),
+        S(ADM, "admin", "firma", _GM, ["Tickets"]), S(ADM, "admin", "firma", _GM, ["-tickets"]),
+        S(ADM, "admin", "firma", _GM, ["t" * 65]), S(ADM, "admin", "firma", _GM, ["tickets", "tickets"]),
+        S(ADM, "admin", "firma", _GM, _SERVER), S(ADM, "admin", "firma", _GM, "tickets"), SI(U),
+        S(ADM, "admin", "firma", _GM, _SERVER[:GATE_MCP_MAX])],
+       [(0, angenommen, True), (1, code, "ebenen.ebene_gesperrt"), (2, code, "ebenen.ebene_gesperrt"),
+        (3, code, "ebenen.ebene_gesperrt")] + [(i, code, "ebenen.wert_ungueltig") for i in range(4, 10)]
+       + [(10, feld(_GM, "wert"), ["wiki", "tickets"]), (10, feld(_GM, "herkunft"), "firma"), (10, feld(_GM, "aenderbar"), False),
+          (10, feld(_GM, "grund"), "nur_admin"), (11, angenommen, True)])
+fall_s("gate-kein-schalter", ["A02"],
+       "kein Schlüssel schaltet das Gate ab oder lockert es: gate.aus, gate.erlauben, gate und gate.regeln kennt der Katalog nicht, "
+       "auch nicht für einen Admin auf der Firma",
+       stand_lauf(),
+       [S(ADM, "admin", "firma", "gate.aus", True), S(ADM, "admin", "firma", "gate.erlauben", ["sudo"]),
+        S(ADM, "admin", "gruppe g-eins", "gate.aus", True), S(U, "admin", "nutzer", "gate.erlauben", ["sudo"]),
+        S(ADM, "admin", "firma", "gate", {"aus": True}), S(ADM, "admin", "firma", "gate.regeln", None)],
+       [(i, code, "ebenen.einstellung_unbekannt") for i in range(6)])
+fall_s("gate-nutzer-ohne-adminrecht", ["A02", "A26", "OF9"],
+       "ein Nutzer ohne Admin-Recht setzt gate.sperrliste auf Firma und Gruppe (nicht befugt) und auf seiner Ebene (angenommen, nur "
+       "strenger); gate.mcp auf der Firma ist ebenfalls nicht befugt; der Bereich muss admin sein",
+       stand_lauf(firma={_GS: ["sudo"]}),
+       [S(U, "admin", "firma", _GS, ["git push"]), S(U, "admin", "gruppe g-eins", _GS, ["git push"]),
+        S(U, "admin", "firma", _GM, ["tickets"]), S(U, "nutzer", "nutzer", _GS, ["git push"]),
+        S(U, "admin", "nutzer", _GS, ["git push"]), SI(U)],
+       [(0, code, "ebenen.nicht_befugt"), (1, code, "ebenen.nicht_befugt"), (2, code, "ebenen.nicht_befugt"),
+        (3, code, "ebenen.bereich_falsch"), (4, angenommen, True), (5, feld(_GS, "wert"), ["git push", "sudo"]),
+        (5, feld(_GS, "herkunft"), "nutzer")])
+
+
 def bauen_setzen():
     fehler, ausgabe = [], []
     for f in FAELLE_SETZEN:
@@ -2074,12 +2163,149 @@ fall_v("vorgabe-admin-unterstrich", ["A26"],
        "(OPEN 11)", None, None, mit_feld=False, admins=("_svc", "konto-admin"))
 
 
+fall_v("vorgabe-werte-gate", ["A02", "A27"],
+       "gate.sperrliste und gate.mcp in werte: gültig, sie stehen danach in werte.firma (Abschnitt 15.15)",
+       {"gate.sperrliste": ["git push", "npm publish"], "gate.mcp": ["tickets"]}, None)
+fall_v("vorgabe-werte-gate-aus", ["A02", "A27"],
+       "gate.aus kennt der Katalog nicht: Ladefehler, es entsteht kein Tor (kein neuer Code)", {"gate.aus": True}, LADEFEHLER)
+fall_v("vorgabe-werte-gate-erlauben", ["A02", "A27"],
+       "gate.erlauben kennt der Katalog nicht: Ladefehler", {"gate.erlauben": ["sudo"]}, LADEFEHLER)
+fall_v("vorgabe-werte-gate-ungueltig", ["A02", "A27"],
+       "gate.sperrliste mit einem Doppel: Ladefehler", {"gate.sperrliste": ["sudo", "sudo"]}, LADEFEHLER)
+
+
 def bauen_vorgabe():
     fehler, ausgabe = [], []
     for f in FAELLE_VORGABE:
         erg = dict(name=f["name"], **lader_stand(f))
         if erg["code"] != f["_soll"]:
             fehler.append(f"{f['name']}: Referenz {erg['code']!r}, Tabelle {f['_soll']!r}")
+        ausgabe.append((f["name"], {k: v for k, v in f.items() if not k.startswith("_")}, erg))
+    return fehler, ausgabe
+
+
+# --- Regeldatei des Gate (Auftrag G7 und Entscheide des Orchestrators, 04.12.2026; README Abschnitt 15.15) -----------------
+# Referenz von regelebenen::gate::regeldatei. Die Fälle stehen in faelle-gate/ und erwartet-gate/. Die Form der Datei ist die von
+# rust/spec/gate/README.md Abschnitt 5.4 (Fassung 1); die Byteform folgt der the maintainers zu G7 (F1 bis F3).
+
+
+def regeldatei(stand, wer):
+    """Code oder None und der Text der Regeldatei (RFC 8785 mit Zeilenende) für die Person wer oder ohne Person nur die Firma."""
+    w = stand["werte"]
+    ebenen = [w["firma"]]
+    if wer is not None:
+        ebenen += [w["gruppen"].get(g, {}) for g, m in stand["gruppen"].items() if wer in m]
+        ebenen.append(w["nutzer"].get(wer, {}))
+    fehler = {"code": "ebenen.wert_ungueltig", "regeldatei": None}
+    mcp = w["firma"].get("gate.mcp", [])
+    if "gate.mcp" in w["firma"] and not wert_gueltig(KATALOG["gate.mcp"], mcp, stand["klassen"], stand["gruppen"]):
+        return fehler
+    sperr = set()
+    for e in ebenen:
+        if "gate.sperrliste" in e:
+            if not wert_gueltig(KATALOG["gate.sperrliste"], e["gate.sperrliste"], stand["klassen"], stand["gruppen"]):
+                return fehler
+            sperr |= set(e["gate.sperrliste"])
+    if len(sperr) > GATE_SPERR_MAX:
+        return {"code": "ebenen.gate_zu_gross", "regeldatei": None}
+    # RFC 8785 fällt für diese Daten (ASCII-Schlüssel, eine Ganzzahl, ASCII-Texte ohne Steuerzeichen außer Tab) mit sortiertem
+    # kompaktem JSON zusammen; json.dumps schreibt Tab als \t, " als \" und \ als \\, wie RFC 8785.
+    text = json.dumps({"fassung": 1, "mcp": sorted(mcp), "sperrliste": sorted(sperr)}, sort_keys=True,
+                      separators=(",", ":"), ensure_ascii=False) + "\n"
+    if len(text.encode("utf-8")) > GATE_DATEI_MAX:  # unerreichbar: höchstens 136165 Byte (README 15.15)
+        return {"code": "ebenen.gate_zu_gross", "regeldatei": None}
+    return {"code": None, "regeldatei": text}
+
+
+FAELLE_GATE = []
+
+
+def fall_g(name, anforderungen, beschreibung, stand, wer, soll):
+    FAELLE_GATE.append({"name": name, "anforderungen": anforderungen, "beschreibung": beschreibung, "stand": stand, "wer": wer,
+                        "_soll": soll})
+
+
+def gs(*eintraege):
+    return {"gate.sperrliste": list(eintraege)}
+
+
+LEER_G = '{"fassung":1,"mcp":[],"sperrliste":[]}\n'
+_ZWEI_GRUPPEN = stand_lauf(firma={"gate.sperrliste": ["sudo", "git push"], "gate.mcp": ["wiki", "tickets"]},
+                           gruppen={"g-eins": {"gate.sperrliste": ["rm -rf /tmp", "git push"], "gate.mcp": ["fremd"]},
+                                    "g-zwei": gs("curl")},
+                           nutzer={U: {"gate.sperrliste": ["git  push", "a\tb", "a b", "rm -rf /tmp"], "gate.mcp": ["eigen"]},
+                                   V: gs("wget")})
+fall_g("gate-vereinigung-drei-ebenen", ["A02", "A26"],
+       "Firma, die Gruppe g-eins der Person und die Person: die Vereinigung, byte-genau sortiert und ohne Doppel; git push und "
+       "git  push bleiben zwei Texte, a\tb steht vor a b; die Gruppe g-zwei und die andere Person zählen nicht; mcp nur von der Firma",
+       _ZWEI_GRUPPEN, U,
+       '{"fassung":1,"mcp":["tickets","wiki"],"sperrliste":["a\\tb","a b","git  push","git push","rm -rf /tmp","sudo"]}\n')
+_IN_BEIDEN = copy.deepcopy(_ZWEI_GRUPPEN)
+_IN_BEIDEN["gruppen"]["g-zwei"].append(U)
+fall_g("gate-person-in-zwei-gruppen", ["A02"],
+       "ein Stand, der die Person in zwei Gruppen nennt (beim Laden sonst ebenen.nutzer_mehrfach): die Regeldatei vereinigt beide "
+       "Gruppen, strenger statt einer Auswahl",
+       _IN_BEIDEN, U,
+       '{"fassung":1,"mcp":["tickets","wiki"],"sperrliste":["a\\tb","a b","curl","git  push","git push","rm -rf /tmp","sudo"]}\n')
+fall_g("gate-ohne-person", ["A02"],
+       "ohne Person nur die Ebene firma; die Werte der Gruppen und Personen zählen nicht",
+       _ZWEI_GRUPPEN, None, '{"fassung":1,"mcp":["tickets","wiki"],"sperrliste":["git push","sudo"]}\n')
+fall_g("gate-leere-ebenen", ["A02"],
+       "keine Ebene trägt einen Wert: beide Listen sind leer, die feste Vorgabe des Gate steht nicht in der Datei",
+       stand_lauf(), U, LEER_G)
+fall_g("gate-leere-ebenen-ohne-person", ["A02"], "keine Ebene trägt einen Wert, ohne Person", stand_lauf(), None, LEER_G)
+fall_g("gate-g14-git-push", ["A02"],
+       "die Ebene firma trägt nur gate.sperrliste [git push]: die Regeldatei hat die Regeln von Fall G-14 (rust/spec/gate/faelle/"
+       "g-14.json, Probe eigene-liste-ersetzt-vorgabe-nicht), bis auf die Reihenfolge der Schlüssel",
+       stand_lauf(firma=gs("git push")), U, '{"fassung":1,"mcp":[],"sperrliste":["git push"]}\n')
+fall_g("gate-sudo-in-einer-ebene", ["A02"],
+       "sudo aus der festen Vorgabe in einer Ebene schadet nicht; die Datei trägt es wie jeden anderen Eintrag",
+       stand_lauf(nutzer={U: gs("sudo")}), U, '{"fassung":1,"mcp":[],"sperrliste":["sudo"]}\n')
+fall_g("gate-escape", ["A02"],
+       "Anführungszeichen und Backslash werden nach RFC 8785 maskiert, ein Tab als \\t",
+       stand_lauf(firma=gs('echo "x"', "c:\\x", "a\tb")), None,
+       '{"fassung":1,"mcp":[],"sperrliste":["a\\tb","c:\\\\x","echo \\"x\\""]}\n')
+_BEF = ["befehl %03d" % i for i in range(GATE_SPERR_MAX + 1)]
+fall_g("gate-grenze-256", ["A02"],
+       "128 Einträge der Firma und 128 der Person ergeben genau 256: gültig",
+       stand_lauf(firma=gs(*_BEF[:128]), nutzer={U: gs(*_BEF[128:256])}), U,
+       json.dumps({"fassung": 1, "mcp": [], "sperrliste": _BEF[:256]}, separators=(",", ":")) + "\n")
+fall_g("gate-grenze-doppel-einmal", ["A02"],
+       "200 Einträge der Firma und 200 der Gruppe, 144 davon gleich: ein Doppel zählt einmal, 256 sind gültig",
+       stand_lauf(firma=gs(*_BEF[:200]), gruppen={"g-eins": gs(*_BEF[56:256])}), U,
+       json.dumps({"fassung": 1, "mcp": [], "sperrliste": _BEF[:256]}, separators=(",", ":")) + "\n")
+fall_g("gate-grenze-257", ["A02"],
+       "129 Einträge der Firma und 128 der Person ergeben 257: ebenen.gate_zu_gross, nie eine gekürzte Liste",
+       stand_lauf(firma=gs(*_BEF[:129]), nutzer={U: gs(*_BEF[129:257])}), U, "ebenen.gate_zu_gross")
+fall_g("gate-grenze-257-ohne-person", ["A02"],
+       "dieselben Ebenen ohne Person: nur die 129 Einträge der Firma, gültig",
+       stand_lauf(firma=gs(*_BEF[:129]), nutzer={U: gs(*_BEF[129:257])}), None,
+       json.dumps({"fassung": 1, "mcp": [], "sperrliste": _BEF[:129]}, separators=(",", ":")) + "\n")
+fall_g("gate-mcp-nur-firma", ["A02", "A26"],
+       "gate.mcp nur aus der Firma, sortiert; Werte in Gruppe und Person zählen nicht, auch keine ungültigen",
+       stand_lauf(firma={"gate.mcp": ["wiki", "tickets", "0.a_b-c"]}, gruppen={"g-eins": {"gate.mcp": "x"}},
+                  nutzer={U: {"gate.mcp": ["eigen"]}}), U, '{"fassung":1,"mcp":["0.a_b-c","tickets","wiki"],"sperrliste":[]}\n')
+fall_g("gate-wert-ungueltig-nutzer", ["A02"],
+       "die Ebene der Person trägt einen ungültigen Wert (nur Leerraum): ebenen.wert_ungueltig, keine Datei",
+       stand_lauf(nutzer={U: gs(" ")}), U, "ebenen.wert_ungueltig")
+fall_g("gate-wert-ungueltig-gruppe", ["A02"],
+       "die Gruppe der Person trägt einen Text statt einer Liste: ebenen.wert_ungueltig",
+       stand_lauf(gruppen={"g-eins": {"gate.sperrliste": "sudo"}}), U, "ebenen.wert_ungueltig")
+fall_g("gate-wert-ungueltig-mcp", ["A02"],
+       "gate.mcp der Firma verletzt das Muster: ebenen.wert_ungueltig, auch ohne Person",
+       stand_lauf(firma={"gate.mcp": ["Tickets"]}), None, "ebenen.wert_ungueltig")
+fall_g("gate-wert-null-firma", ["A02"],
+       "gate.sperrliste der Firma ist null: ebenen.wert_ungueltig (setzen speichert nie null)",
+       stand_lauf(firma={"gate.sperrliste": None}), None, "ebenen.wert_ungueltig")
+
+
+def bauen_gate():
+    fehler, ausgabe = [], []
+    for f in FAELLE_GATE:
+        erg = regeldatei(f["stand"], f["wer"])
+        ist = erg["regeldatei"] if erg["code"] is None else erg["code"]
+        if ist != f["_soll"]:
+            fehler.append(f"{f['name']}: Referenz {ist!r}, Tabelle {f['_soll']!r}")
         ausgabe.append((f["name"], {k: v for k, v in f.items() if not k.startswith("_")}, erg))
     return fehler, ausgabe
 
@@ -2104,6 +2330,8 @@ def main():
     fehler += fehler_w
     fehler_v, ausgabe_v = bauen_vorgabe()
     fehler += fehler_v
+    fehler_g, ausgabe_g = bauen_gate()
+    fehler += fehler_g
     if fehler:
         for z in fehler:
             print("FEHLER", z)
@@ -2126,6 +2354,12 @@ def main():
     for name, sichtbar, erg in ausgabe_v:
         (HIER / "faelle-vorgabe" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         (HIER / "erwartet-vorgabe" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    for ordner in ("faelle-gate", "erwartet-gate"):
+        shutil.rmtree(HIER / ordner, ignore_errors=True)
+        (HIER / ordner).mkdir()
+    for name, sichtbar, erg in ausgabe_g:
+        (HIER / "faelle-gate" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        (HIER / "erwartet-gate" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     for ordner in ("faelle", "erwartet"):
         shutil.rmtree(HIER / ordner, ignore_errors=True)
         (HIER / ordner).mkdir()
@@ -2133,7 +2367,7 @@ def main():
         (HIER / "faelle" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         (HIER / "erwartet" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{len(ausgabe)} Fälle, {len(ausgabe_s)} Fälle zu setzen und sicht und {len(ausgabe_w)} Fälle zum Schreibweg und {len(ausgabe_v)} Fälle zur Firmenvorgabe "
-          "geschrieben, Kernwerte stimmen")
+          f"und {len(ausgabe_g)} Fälle zur Regeldatei des Gate geschrieben, Kernwerte stimmen")
     return 0
 
 

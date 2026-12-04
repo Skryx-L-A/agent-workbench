@@ -365,18 +365,85 @@ def pruefen_vorgabe(fehler):
     return zahl
 
 
+# Regeldatei des Gate (README Abschnitt 15.15; Vertrag gate Abschnitt 5.4): faelle-gate/ und erwartet-gate/.
+FALL_FELDER_G = {"name", "anforderungen", "beschreibung", "stand", "wer"}
+CODES_GATE = {"ebenen.wert_ungueltig", "ebenen.gate_zu_gross"}
+SPERREINTRAG = re.compile(r"[\t -~]{1,256}")
+
+
+def pruefen_gate(fehler, p_gate):
+    """Paarung, Felder, Codes (je Code mindestens ein Fall), Pseudonym oder null in wer, und für jede Datei: Schema der Regeldatei,
+    Byteform RFC 8785 mit Zeilenende (Schlüssel fassung, mcp, sperrliste ohne Leerraum), Listen byte-genau aufsteigend ohne Doppel,
+    jeder Eintrag mit einem Wort, höchstens 1 MiB."""
+    faelle = {p.name for p in (HIER / "faelle-gate").glob("*.json")}
+    erwartet = {p.name for p in (HIER / "erwartet-gate").glob("*.json")}
+    if not faelle:
+        fehler.append("gate: keine Fälle in faelle-gate/")
+    for name in sorted(faelle ^ erwartet):
+        fehler.append(f"gate {name}: ohne Gegenstück")
+    zahl, codes = 0, set()
+    for name in sorted(faelle & erwartet):
+        zahl += 1
+        try:
+            fall = streng((HIER / "faelle-gate" / name).read_text(encoding="utf-8"))
+            text = (HIER / "erwartet-gate" / name).read_text(encoding="utf-8")
+            erw = streng(text)
+        except ValueError as e:
+            fehler.append(f"gate {name}: {e}")
+            continue
+        if set(fall) != FALL_FELDER_G or fall["name"] + ".json" != name or set(erw) != {"code", "regeldatei"} \
+                or set(fall["stand"]) - STAND_LAUF_OPTIONAL != STAND_LAUF:
+            fehler.append(f"gate {name}: Felder des Falls, des Stands oder der Erwartung, oder Name falsch")
+            continue
+        if fall["wer"] is not None and not (isinstance(fall["wer"], str) and PSEUDONYM.match(fall["wer"])):
+            fehler.append(f"gate {name}: wer ist weder null noch ein Pseudonym")
+        if "konto-" in text:
+            fehler.append(f"gate {name}: ein Ergebnis nennt ein Konto (S10)")
+        codes.add(erw["code"])
+        if erw["code"] is not None:
+            if erw["code"] not in CODES_GATE or erw["regeldatei"] is not None:
+                fehler.append(f"gate {name}: mit Code nur {sorted(CODES_GATE)} und regeldatei null")
+            continue
+        datei = erw["regeldatei"]
+        if not isinstance(datei, str) or not datei.endswith("\n") or len(datei.encode("utf-8")) > 1048576:
+            fehler.append(f"gate {name}: regeldatei ist kein Text mit Zeilenende bis 1 MiB")
+            continue
+        try:
+            obj = streng(datei[:-1])
+        except ValueError as e:
+            fehler.append(f"gate {name}: regeldatei ist kein JSON: {e}")
+            continue
+        if p_gate is not None and not p_gate.is_valid(obj):
+            fehler.append(f"gate {name}: regeldatei verletzt das Schema: {next(p_gate.iter_errors(obj)).message}")
+        kanon = json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
+        if datei != kanon or list(obj) != ["fassung", "mcp", "sperrliste"]:
+            fehler.append(f"gate {name}: regeldatei nicht in der Byteform von RFC 8785 mit Zeilenende")
+        for feld in ("mcp", "sperrliste"):
+            liste = obj.get(feld)
+            if not isinstance(liste, list) or liste != sorted(set(liste)):
+                fehler.append(f"gate {name}: {feld} nicht byte-genau aufsteigend ohne Doppel")
+        if any(not (isinstance(x, str) and SPERREINTRAG.fullmatch(x) and x.strip(" \t")) for x in obj.get("sperrliste", [])):
+            fehler.append(f"gate {name}: ein Eintrag der Sperrliste verletzt gate 5.4")
+    for c in sorted(CODES_GATE - codes) if zahl else []:
+        fehler.append(f"gate: kein Fall für den Code {c}")
+    if zahl and None not in codes:
+        fehler.append("gate: kein Fall mit einer Regeldatei")
+    return zahl
+
+
 def main():
     try:
         import jsonschema
         p_ebenen = jsonschema.Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8")))
         p_v2 = jsonschema.Draft202012Validator(json.loads(SCHEMA_V2.read_text(encoding="utf-8")))
         jsonschema.Draft202012Validator.check_schema(p_ebenen.schema)
+        p_gate = jsonschema.Draft202012Validator({"$ref": "#/$defs/gate_regeldatei", "$defs": p_ebenen.schema["$defs"]})
     except ImportError:
         if "--ohne-schema" not in sys.argv[1:]:
             print("pruefen.py: das Modul jsonschema fehlt, das Schema wäre ungeprüft; Exit 2 "
                   "(mit --ohne-schema bewusst ohne Schema prüfen)", file=sys.stderr)
             return 2
-        p_ebenen = p_v2 = None
+        p_ebenen = p_v2 = p_gate = None
     fehler, zahl, schritte_zahl, nur_bau = [], 0, 0, 0
     faelle = {p.name for p in (HIER / "faelle").glob("*.json")}
     erwartet = {p.name for p in (HIER / "erwartet").glob("*.json")}
@@ -464,7 +531,9 @@ def main():
     zahl_setzen = pruefen_setzen(fehler)
     zahl_schreiben = pruefen_schreiben(fehler)
     zahl_vorgabe = pruefen_vorgabe(fehler)
-    print(f"{zahl} Fälle, {zahl_setzen} Fälle zu setzen und {zahl_schreiben} Fälle zum Schreibweg und {zahl_vorgabe} Fälle zur Firmenvorgabe, {schritte_zahl} Schritte, {len(fehler)} Fehler, "
+    zahl_gate = pruefen_gate(fehler, p_gate)
+    print(f"{zahl} Fälle, {zahl_setzen} Fälle zu setzen und {zahl_schreiben} Fälle zum Schreibweg und {zahl_vorgabe} Fälle zur Firmenvorgabe "
+          f"und {zahl_gate} Fälle zur Regeldatei des Gate, {schritte_zahl} Schritte, {len(fehler)} Fehler, "
           f"Schema {'geprüft' if p_ebenen else 'NICHT geprüft (--ohne-schema, jsonschema fehlt)'}; "
           f"{nur_bau} Ablehnungen erst mit dem Bau prüfbar (Bezug, Befugnis, Lockerung, Ladefehler)")
     for zeile in fehler:

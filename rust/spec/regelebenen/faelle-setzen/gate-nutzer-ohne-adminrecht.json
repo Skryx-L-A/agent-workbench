@@ -1,0 +1,99 @@
+{
+ "name": "gate-nutzer-ohne-adminrecht",
+ "anforderungen": [
+  "A02",
+  "A26",
+  "OF9"
+ ],
+ "beschreibung": "ein Nutzer ohne Admin-Recht setzt gate.sperrliste auf Firma und Gruppe (nicht befugt) und auf seiner Ebene (angenommen, nur strenger); gate.mcp auf der Firma ist ebenfalls nicht befugt; der Bereich muss admin sein",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "gate.sperrliste": [
+     "sudo"
+    ]
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "gate.sperrliste",
+    "wert": [
+     "git push"
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "gruppe g-eins",
+    "schluessel": "gate.sperrliste",
+    "wert": [
+     "git push"
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "gate.mcp",
+    "wert": [
+     "tickets"
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "nutzer",
+    "ebene": "nutzer",
+    "schluessel": "gate.sperrliste",
+    "wert": [
+     "git push"
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "nutzer",
+    "schluessel": "gate.sperrliste",
+    "wert": [
+     "git push"
+    ]
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  }
+ ]
+}

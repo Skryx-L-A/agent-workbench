@@ -976,6 +976,8 @@ def fassung3_code(datei):
     fz = datei.get("fassung")
     drei = type(fz) in (int, float) and not isinstance(fz, bool) and fz == 3
     routen = datei["routen"]
+    if "gate" in datei:
+        return "einst.schluessel_unbekannt"                                            # Stufe 3, Block gate: in keiner Fassung
     if not drei and ("leseklassen" in datei or any("ziel_oeffentlich" in r for r in routen)):
         return "einst.schluessel_unbekannt"                                            # Stufe 3
     lks = datei.get("leseklassen", [])
@@ -1142,6 +1144,15 @@ fall3("herabstufen-an-text", "an als Text", hs({"an": "ja"}), "einst.typ_falsch"
 fall3("herabstufen-ohne-an", "herabstufen ohne den Schlüssel an", hs({}), "einst.schluessel_fehlt")
 fall3("herabstufen-feld-fremd", "herabstufen mit dem Schlüssel arten, den es hier nicht gibt (Teilvertrag Klassen)",
       hs({"an": True, "arten": []}), "einst.schluessel_unbekannt")
+
+
+# Block gate (Nachtrag 04.12.2026, Entscheid des Orchestrators E1 zu G7): kein Feld in der Einstellungsdatei; die Regeldatei des Gate
+# kommt aus regelebenen (README dort, Abschnitt 15.15). gate auf oberster Ebene bleibt ein unbekannter Schlüssel, in jeder Fassung.
+_GATE = {"fassung": 1, "sperrliste": [], "mcp": []}
+fall3("gate-in-fassung-3", "gate auf oberster Ebene einer Datei der Fassung 3: es gibt kein Feld gate (Abschnitt „Block gate“)",
+      f3(lambda o: o.update(gate=dict(_GATE))), "einst.schluessel_unbekannt")
+fall3("gate-in-fassung-2", "gate auf oberster Ebene einer Datei der Fassung 2: es gibt kein Feld gate (Abschnitt „Block gate“)",
+      f2(lambda o: o.update(gate=dict(_GATE))), "einst.schluessel_unbekannt")
 
 
 def main():

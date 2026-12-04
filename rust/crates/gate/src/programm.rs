@@ -4,13 +4,17 @@
 //! The limit is an own watch for every platform (section 6.3 leaves the choice to the build): a thread that sleeps until
 //! 2000 ms after the start and then writes `gate.frist` and ends the process, unless the decision was written before.
 //! A read that never returns (a FIFO without a writer, stdin held open) is ended that way. No `unsafe`, no signal.
+//!
+//! A panic is answered by a panic hook, not by `catch_unwind` (section 5.1): the hook runs before the stack unwinds and also
+//! before an abort, so the answer is the same with `panic = "unwind"` and with `panic = "abort"`.
 
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::panic::{self, AssertUnwindSafe};
+use std::panic;
 use std::path::Path;
 use std::process;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -22,16 +26,25 @@ use crate::eingabe::{self, Format};
 use crate::kern;
 use crate::pruefen;
 use crate::regeln::{self, Regeln};
+use crate::sys;
 
 /// The hard limit of a decision, from the start of the program.
 pub const FRIST: Duration = Duration::from_millis(2000);
 
-/// Set by whoever writes the answer first: the decision or the watch.
+/// Set by whoever writes the answer first: the decision, the watch or the panic hook.
 static ENTSCHIEDEN: AtomicBool = AtomicBool::new(false);
 
+/// Set by the first panic; a second one waits for the first to end the process.
+static PANIK: AtomicBool = AtomicBool::new(false);
+
+/// The answer to a panic once the call is known; unset, it is [`Ausgang::intern_ohne_format`].
+static PANIK_ANTWORT: OnceLock<Ausgang> = OnceLock::new();
+
 /// Runs the program with the arguments after its name and returns its exit code. `start` is the start of the program.
+/// Its first act is the panic hook of section 5.1, which ends the process on a panic.
 #[must_use]
 pub fn ausfuehren(argumente: &[OsString], start: Instant) -> u8 {
+    panic::set_hook(Box::new(|_| panik()));
     let Some(aufruf) = aufruf::lesen(argumente) else {
         return schreiben(&Ausgang::aufruf());
     };
@@ -40,6 +53,7 @@ pub fn ausfuehren(argumente: &[OsString], start: Instant) -> u8 {
             rc: 0,
             stdout: format!("wb-gate {}\n", env!("CARGO_PKG_VERSION")),
             stderr: String::new(),
+            rc_verloren: 0,
         }),
         Aufruf::Pruefen { ordner } => schreiben(&pruefen::pruefen(Path::new(&ordner))),
         Aufruf::Pruefe {
@@ -49,21 +63,54 @@ pub fn ausfuehren(argumente: &[OsString], start: Instant) -> u8 {
         } => {
             let ende = start + FRIST;
             if art == Art::Vor {
+                let _ = PANIK_ANTWORT.set(Ausgang::abgelehnt(format, Code::Intern));
                 waechter(ende, Ausgang::abgelehnt(format, Code::Frist));
-                // A panic of the shell is caught and gives gate.intern (section 5.1).
-                let ausgang = panic::catch_unwind(AssertUnwindSafe(|| {
-                    entscheiden(format, regeln.as_deref())
-                }))
-                .unwrap_or_else(|_| Ausgang::abgelehnt(format, Code::Intern));
+                let ausgang = entscheiden(format, regeln.as_deref());
                 abschliessen(&ausgang)
             } else {
-                // `nach` and `start`: read stdin up to the limit and the end in time, drop it, rc 0 without output.
+                // `nach` and `start`: read stdin up to the limit and the end in time, drop it, rc 0 without output; a
+                // panic too ends that way.
+                let _ = PANIK_ANTWORT.set(Ausgang::still());
                 waechter(ende, Ausgang::still());
                 let _ = begrenzt(io::stdin().lock(), eingabe::GRENZE);
                 abschliessen(&Ausgang::still())
             }
         }
     }
+}
+
+/// The panic hook (section 5.1). It writes the answer to a panic unless an answer was written before, and ends the process
+/// with its exit code. It writes no part of the panic (no message, no place, no value of the input; G-16).
+///
+/// - A second panic, in another thread at the same time (the watch and the main thread), waits here: the first ends the
+///   process. A panic inside the hook itself makes the runtime abort.
+/// - When the decision or the watch wrote first, the hook writes nothing and ends with the exit code of a line without a
+///   reader (2 in the format `copilot`, 70 in `wb`, 0 for `nach` and `start`): the answer may be half written.
+/// - A failing write ends the same way, through [`schreiben`].
+fn panik() -> ! {
+    if PANIK.swap(true, Ordering::SeqCst) {
+        loop {
+            thread::park();
+        }
+    }
+    let ausgang = PANIK_ANTWORT
+        .get()
+        .cloned()
+        .unwrap_or_else(Ausgang::intern_ohne_format);
+    let rc = if ENTSCHIEDEN.swap(true, Ordering::SeqCst) {
+        ausgang.rc_verloren
+    } else {
+        schreiben(&ausgang)
+    };
+    process::exit(i32::from(rc))
+}
+
+/// Test build only: a panic at `stelle` when the environment names it. Only the unit tests of this crate and the feature
+/// `pruefbau` (cases of section 5.1 against the built program) compile it; the package builds without both, so the delivered
+/// program holds neither this function nor the names of its places.
+#[cfg(any(test, feature = "pruefbau"))]
+fn testpanik(stelle: &str) {
+    assert!(std::env::var_os(stelle).is_none(), "testpanik");
 }
 
 /// Stages 2 to 11 of section 5.1.
@@ -78,6 +125,8 @@ fn entscheiden(format: Format, regeln: Option<&OsStr>) -> Ausgang {
     let Ok(text) = begrenzt(io::stdin().lock(), eingabe::GRENZE) else {
         return Ausgang::abgelehnt(format, Code::Eingabe);
     };
+    #[cfg(any(test, feature = "pruefbau"))]
+    testpanik("WB_GATE_TESTPANIK_HAUPT");
     if text.len() > eingabe::GRENZE {
         return Ausgang::abgelehnt(format, Code::EingabeGross);
     }
@@ -106,6 +155,8 @@ fn begrenzt(quelle: impl Read, grenze: usize) -> io::Result<Vec<u8>> {
 /// The watch: at `ende` it writes `ausgang` and ends the process, unless the decision came first.
 fn waechter(ende: Instant, ausgang: Ausgang) {
     thread::spawn(move || {
+        #[cfg(any(test, feature = "pruefbau"))]
+        testpanik("WB_GATE_TESTPANIK_WAECHTER");
         if let Some(rest) = frist::rest(ende) {
             thread::sleep(rest);
         }
@@ -125,14 +176,137 @@ fn abschliessen(ausgang: &Ausgang) -> u8 {
     schreiben(ausgang)
 }
 
-/// Writes stdout and stderr of `ausgang` and returns its exit code. A failing write changes nothing: a harness that gets
-/// no line blocks the call.
+/// Writes stdout and stderr of `ausgang` and returns its exit code. When the line on stdout reaches no reader (the write
+/// fails, for example a pipe without a reader, or stdout is closed or the null device), it returns `rc_verloren` instead:
+/// 2 for a refusal in the format `copilot` (section 6.1). A failing write on stderr changes nothing.
 fn schreiben(ausgang: &Ausgang) -> u8 {
     let mut aus = io::stdout().lock();
-    let _ = aus.write_all(ausgang.stdout.as_bytes());
-    let _ = aus.flush();
+    let angekommen = aus
+        .write_all(ausgang.stdout.as_bytes())
+        .and_then(|()| aus.flush())
+        .is_ok();
     let mut fehler = io::stderr().lock();
     let _ = fehler.write_all(ausgang.stderr.as_bytes());
     let _ = fehler.flush();
-    ausgang.rc
+    if angekommen && !sys::stdout_ohne_leser() {
+        ausgang.rc
+    } else {
+        ausgang.rc_verloren
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! The panic hook in a child process: the unit test binary starts itself with the test `panik_kind`, which runs the
+    //! program with a panic at a named place (`testpanik`). The child prints the lines of the test runner up to the name
+    //! of the test first; the answer of the hook follows them.
+
+    use std::ffi::OsString;
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    use std::time::Instant;
+
+    const COPILOT: &str = r#"{"sessionId":"s-1","timestamp":1795179600000,"cwd":"/p","toolName":"view","toolArgs":{"path":"/p/a"}}"#;
+    const WB: &str = r#"{"fassung":1,"harness":"pi","werkzeug":"read","eingabe":{},"cwd":"/p"}"#;
+
+    /// The child: runs `pruefe --format <f> --ereignis <e>` when `WB_GATE_TESTPANIK_KIND` is `<f>:<e>`; otherwise nothing.
+    #[test]
+    fn panik_kind() {
+        let Some(kind) = std::env::var("WB_GATE_TESTPANIK_KIND").ok() else {
+            return;
+        };
+        let (format, art) = kind.split_once(':').expect("format:ereignis");
+        let argumente: Vec<OsString> = ["pruefe", "--format", format, "--ereignis", art]
+            .into_iter()
+            .map(OsString::from)
+            .collect();
+        let rc = super::ausfuehren(&argumente, Instant::now());
+        // Reached only without a panic: the parent sees this line and rc 0.
+        let _ = std::io::stdout().write_all(format!("ohne panik: rc {rc}\n").as_bytes());
+    }
+
+    fn kind(art: &str, stellen: &[&str], stdin: &str) -> (Option<i32>, String, String) {
+        let mut c = Command::new(std::env::current_exe().expect("own test binary"));
+        c.args([
+            "--exact",
+            "programm::tests::panik_kind",
+            "--test-threads",
+            "1",
+        ])
+        .env("WB_GATE_TESTPANIK_KIND", art)
+        .env_remove("WB_GATE_TESTPANIK_HAUPT")
+        .env_remove("WB_GATE_TESTPANIK_WAECHTER")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+        for s in stellen {
+            c.env(s, "1");
+        }
+        let mut k = c.spawn().expect("child starts");
+        let mut ein = k.stdin.take().expect("stdin");
+        let _ = ein.write_all(stdin.as_bytes());
+        drop(ein);
+        let a = k.wait_with_output().expect("output");
+        (
+            a.status.code(),
+            String::from_utf8_lossy(&a.stdout).into_owned(),
+            String::from_utf8_lossy(&a.stderr).into_owned(),
+        )
+    }
+
+    /// The answer of the hook after the line of the test runner: exactly one line on stdout and on stderr, nothing of the
+    /// panic itself.
+    fn pruefen(r: &(Option<i32>, String, String), rc: i32, zeile: &str, fehler: &str) {
+        assert_eq!(r.0, Some(rc), "{r:?}");
+        assert_eq!(
+            r.1,
+            format!("\nrunning 1 test\ntest programm::tests::panik_kind ... {zeile}"),
+            "{r:?}"
+        );
+        assert_eq!(r.2, fehler, "{r:?}");
+    }
+
+    #[test]
+    fn panik_im_hauptfaden() {
+        let c = kind("copilot:vor", &["WB_GATE_TESTPANIK_HAUPT"], COPILOT);
+        pruefen(
+            &c,
+            2,
+            "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.intern: Interner Fehler\"}\n",
+            "wb-gate: gate.intern\n",
+        );
+        let w = kind("wb:vor", &["WB_GATE_TESTPANIK_HAUPT"], WB);
+        pruefen(
+            &w,
+            70,
+            "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.intern\",\"grund\":\"Interner Fehler\"}\n",
+            "wb-gate: gate.intern\n",
+        );
+    }
+
+    /// The watch and the main thread at once: one answer, one exit code, on every run.
+    #[test]
+    fn panik_in_beiden_faeden() {
+        for _ in 0..10 {
+            let c = kind(
+                "copilot:vor",
+                &["WB_GATE_TESTPANIK_HAUPT", "WB_GATE_TESTPANIK_WAECHTER"],
+                COPILOT,
+            );
+            pruefen(
+                &c,
+                2,
+                "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.intern: Interner Fehler\"}\n",
+                "wb-gate: gate.intern\n",
+            );
+        }
+    }
+
+    /// Without a panic the child ends normally, so the cases above see the hook and not the test runner.
+    #[test]
+    fn ohne_panik_kein_hook() {
+        let r = kind("copilot:vor", &[], COPILOT);
+        assert_eq!(r.0, Some(0), "{r:?}");
+        assert!(r.1.contains("ohne panik: rc 0"), "{r:?}");
+    }
 }

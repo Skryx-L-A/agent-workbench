@@ -23,6 +23,9 @@ Nachtrag 04.12.2026 (Fassung 2, Entscheid des Orchestrators, 04.12.2026): ein Ko
 Laden meldet es mit dem festen Code `firmenvorgabe.konto_unterstrich` (Abschnitte 15.2, 15.8 und 15.12.3). OPEN 11 ist geschlossen.
 Nachtrag 04.12.2026 (Fassung 2, Entscheid des Orchestrators, 04.12.2026): der Leser der Firmenvorgabe nimmt eine Datei von root oder
 `werkbank-vorgabe` an, der Schreibhelfer nur eine des Helfernutzers (Abschnitt 15.12.3 und 15.12.4). OPEN 27 ist geschlossen.
+Nachtrag 04.12.2026 (Fassung 2, Auftrag G7 und Entscheide des Orchestrators, 04.12.2026; Form: the maintainers zu G7, 04.12.2026): die
+Regeldatei des Gate aus den Ebenen (Abschnitt 15.15), die Schlüssel `gate.sperrliste` und `gate.mcp` (Abschnitt 15.1), die Feldart
+`vereinigung` (Abschnitt 5.2) und der Code `ebenen.gate_zu_gross`. Neu ist OPEN 33.
 Grundlage sind A26, A27, A28, A41, A45, A103 sowie A30, A35, A39, A102, A128, A134, A135 und A139 der
 Anforderungsliste. „(V)“ heißt: in diesem Vertrag festgelegt. „(H)“ heißt: aus den Anforderungen hergeleitet.
 
@@ -171,11 +174,21 @@ Lockerungsverbot gilt auch hier. „Oben“ heißt wieder: der wirksame Wert all
 | Schalter `aus_strenger` (Optionen nach A30) | `false`; `true`, wenn oben `true` | `true`, wenn oben `false` | `true` nur, wenn keine Ebene `false` sagt; Vorgabe `false` |
 | Grenzen `nur_firma` (`effort.grenzen`, `optionen.lokale_ca`, `optionen.copilot_eingeschraenktes_token`) | nur die Firma setzt sie | jeder Wert unterhalb der Firma (Code `ebenen.ebene_gesperrt`) | der Wert der Firma |
 | Fest `fest` (`optionen.herstellerzugang`; Nachtrag 27.11.2026) | nichts: keine Ebene setzt den Schlüssel, auch kein Admin | jeder Wert auf jeder Ebene (Code `ebenen.ebene_gesperrt`) | immer die Vorgabe; ein Wert im Stand wirkt nicht |
+| Liste `vereinigung` (`gate.sperrliste`; Nachtrag 04.12.2026) | jede gültige Liste | gibt es nicht: Eine tiefere Ebene nimmt nichts weg | die Vereinigung aller Ebenen mit Wert (Firma, Gruppe, Nutzer), byte-genau aufsteigend sortiert und ohne Doppel; Vorgabe `[]` |
 
 - Ein Wert `null` in `setzen` nimmt den Eintrag der Ebene zurück. Das ist nie eine Lockerung: Es gilt danach der Wert von oben.
 - Gleichstand ist keine Lockerung. Die Herkunft bleibt dann bei der höheren Ebene (wie Abschnitt 5).
 - Eine Wahl `frei` kann trotzdem an eine Grenze der Admins gebunden sein. `sitzung.harness` und `sitzung.modell` müssen in mindestens
   einer Klasse zur Wahl stehen (Code `ebenen.ausser_grenze`). Das ist keine Lockerung, sondern ein Bezug, wie die Stufen 17 bis 19.
+- **Feldart `vereinigung`** (Auftrag G7 und Entscheid des Orchestrators E2, 04.12.2026; Form: the maintainers zu G7, 04.12.2026). Ein Wert
+  `null` nimmt nur den Eintrag der eigenen Ebene zurück; die Einträge der Ebenen darüber bleiben. Entdoppelt wird byte-genau, ohne
+  Normalisierung: `git push` und `git  push` sind zwei Einträge. **Herkunft** in `sicht` ist die tiefste Ebene, die mindestens einen
+  Eintrag ergänzt. Trägt eine tiefere Ebene nur Einträge, die oben schon stehen, bleibt die Herkunft oben (Gleichstand, wie oben).
+  Grund: Das ist die Regel von Abschnitt 15.5 („die tiefste Ebene, die den Wert echt geändert hat“) und von Abschnitt 5 für den
+  Gleichstand. Mit „die tiefste Ebene mit Wert“ stünde ein Nutzer als Herkunft da, der nichts geändert hat; der Bau bräuchte dafür einen
+  Sonderfall (hergeleitet). `aenderbar` und `grund` folgen Abschnitt 15.5 wie bei den anderen Admin-Schlüsseln: ein Admin `true` und
+  `null`, sonst `true` und `nur_strenger`. Fälle: `faelle-setzen/gate-sperrliste-ebenen-angenommen.json`; Test
+  `vereinigung_der_sperrliste` in `einstellung.rs`.
 - Grund der Feldart `nur_firma`: Die Grenzen des Efforts werten in Vertrag 2 jeden passenden Eintrag als Schnitt. Ein Eintrag
   einer Gruppe für einen Harness ohne Eintrag der Firma würde dort eine Wahl öffnen, die die Firma nie erlaubt hat. Grenzen je Gruppe
   kommen nach dem Pilot (OPEN 12).
@@ -363,6 +376,7 @@ auf stderr, bei einem Lesefehler mit 2, sonst mit 0 (V; A26: „Ablehnung mit R�
 | `faelle/<name>.json`, `erwartet/<name>.json` | sichtbare Fälle |
 | `faelle-setzen/<name>.json`, `erwartet-setzen/<name>.json` | Fälle zu `setzen` und `sicht` (Fassung 2, Abschnitt 15.8); die Referenz steht in `bau-faelle.py` |
 | `faelle-vorgabe/<name>.json`, `erwartet-vorgabe/<name>.json` | Fälle zum Feld `werte` der Firmenvorgabe (Abschnitt 15.12.6): Form, Werte je Feldart und der Stand nach dem Laden; die Referenz steht in `bau-faelle.py` (`lader_stand`) |
+| `faelle-gate/<name>.json`, `erwartet-gate/<name>.json` | Fälle zur Regeldatei des Gate (Abschnitt 15.15); die Referenz steht in `bau-faelle.py` (`regeldatei`), das Schema der Datei in `regelebenen.schema.json` (`$defs/gate_regeldatei`) |
 | `faelle-schreiben/<name>.json`, `erwartet-schreiben/<name>.json` | Fälle zum Schreibweg der Firmenvorgabe und zum Konto in der Ansicht der Admins (Abschnitte 15.12 und 15.13); Pflichten des Dienstes und des Schreibhelfers, die Referenz steht in `bau-faelle.py` |
 
 ```sh
@@ -535,6 +549,10 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
     der Form von `stand.werte.firma`. (a) und (c) folgen nach dem Pilot. Im Pilot ändert die IT einen Firmenwert außer `leseklassen`
     nur mit `sudo`. (b) ist gebaut (Abschnitt 15.12.6, Crate `regelebenen`, Modul `vorgabe`; Fälle in `faelle-vorgabe/`). Offen bleibt
     der Folgebau im Dienst (unten, Abschnitt 15.12.6, „Folgen“).
+33. **Regeldatei des Gate im Dienst (Nachtrag 04.12.2026).** Gebaut ist die reine Funktion `gate::regeldatei` (Abschnitt 15.15). Wo
+    der Dienst die Datei ablegt, wie er sie an die Sitzung bindet und mit welcher Person er die Funktion ruft, legt G4 im Vertrag `gate`
+    fest (Abschnitt 5.4, „Wer die Datei schreibt“). Bis dahin ruft kein Programm die Funktion, und außerhalb der Werkbank gilt nur die
+    feste Vorgabe des Gate.
 
 ## 15. Fassung 2: Einstellungen im Lauf (Nachtrag 26.11.2026)
 
@@ -578,12 +596,21 @@ der Schlüssel stehen darf. Aussehen und Effort sind Wahlen, keine Optionen (OF9
 | `leseklassen` | admin | firma | Liste von Einträgen `{"ebene", "wer", "klasse"}`, höchstens 4096 (Abschnitt 15.11) | `[]` (niemand liest) | nur_firma | A05, A34; Projektentscheid, 27.11.2026 |
 | `aufsicht.freigabefrist_ms` | admin | firma | Ganzzahl 1 bis 86 400 000 (Millisekunden) | `60000` | nur_firma | Entscheid des Orchestrators, 27.11.2026 (Abschnitt 15.1.2) |
 | `aufsicht.einloesefrist_ms` | admin | firma | Ganzzahl 1 bis 86 400 000 (Millisekunden) | `300000` | nur_firma | Entscheidung vom 23.11.2026; Entscheid des Orchestrators, 27.11.2026 (Abschnitt 15.1.2) |
+| `gate.sperrliste` | admin | firma, gruppe, nutzer | Liste von höchstens 256 Texten ohne Doppel; jeder ASCII ohne Steuerzeichen außer Tab (`\n`, `\r` und DEL sind Steuerzeichen), höchstens 256 Byte, mit mindestens einem Wort (Vertrag `gate`, Abschnitt 5.4) | `[]` | vereinigung | Auftrag G7, Entscheid des Orchestrators E2, 04.12.2026 (Abschnitt 15.15) |
+| `gate.mcp` | admin | firma | Liste von höchstens 64 Serverschlüsseln nach `^[a-z0-9][a-z0-9._-]{0,63}$`, ohne Doppel (Vertrag `gate`, Abschnitt 5.4) | `[]` | nur_firma | Auftrag G7, Entscheid des Orchestrators E2, 04.12.2026 (Abschnitt 15.15) |
 
 - Die Klassen in `harnesses` und `modelle` sind die `klassen` der Firmengrundregel. Eine andere Klasse ist `ebenen.wert_ungueltig`.
 - Einen Schlüssel für Admins, Rollen, Gruppen oder Routen gibt es im Katalog nicht. Ein solcher Schlüssel ist
   `ebenen.einstellung_unbekannt`. So macht keine Einstellung jemanden zum Admin (Abschnitt 15.2).
 - `sitzung.effort` prüft nur die Form. Die Grenze gilt erst in `Startwahl` und beim Start (Vertrag 1, Stufe 18): Eine Vorgabe außerhalb
   der Grenze wird dort `null`. Grund: Die Grenze hängt von Harness, Klasse und Modell ab, die Vorgabe nicht.
+- **Schlüssel des Gate (Auftrag G7 und Entscheide des Orchestrators, 04.12.2026).** Ein Wort heißt wie in Vertrag `gate`, Abschnitt
+  5.4: Teile an Leerzeichen, Tab, `\n` und `\r`; da `\n` und `\r` als Steuerzeichen schon ausgeschlossen sind, hat ein Eintrag ein
+  Wort, wenn ein Byte weder Leerzeichen noch Tab ist. Ein Doppel innerhalb einer Ebene ist `ebenen.wert_ungueltig`, damit jede Ebene
+  für sich sauber ist. Es gibt keinen Schlüssel, der das Gate abschaltet oder lockert (A02). `gate.aus`, `gate.erlauben` und jeder
+  andere Schlüssel `gate.*` außerhalb dieser Tabelle sind in `setzen` `ebenen.einstellung_unbekannt` (Fall `gate-kein-schalter`) und
+  in `werte` der Firmenvorgabe `firmenvorgabe.ladefehler` (Fälle `vorgabe-werte-gate-aus`, `vorgabe-werte-gate-erlauben`). Ein neuer
+  Code entsteht dafür nicht. Server je Gruppe kommen nach dem Pilot (E2).
 - Neue Schlüssel kommen über eine neue Zeile dieser Tabelle und eine neue Fassung dieses Abschnitts. Weitere Optionen kommen nur auf
   Entscheid des Betreibers dazu.
 
@@ -798,6 +825,9 @@ Vertrag 5. Der Schlüssel steht nur in der Prüfsumme; ein eigenes Feld braucht 
   `regel.abgelehnt`. Einzige Ausnahme ist `firmenvorgabe.zustand_unklar`; auch dann steht ein ganzer Inhalt, und der Dienst sperrt.
 - **S13 Nur `leseklassen`:** Der Schreibhelfer ändert nie etwas außerhalb von `leseklassen`, auch nicht die Kontenliste der Admins
   (H10). Nach dem Ersetzen gehört die Datei `werkbank-vorgabe` und hat Modus `0644`.
+- **S14 Sperrliste nur länger (Nachtrag 04.12.2026):** Der wirksame Wert von `gate.sperrliste` enthält immer jeden Eintrag der Ebenen
+  darüber, und die Regeldatei des Gate jeden Eintrag jeder gelesenen Ebene (Abschnitt 15.15). Kein Schlüssel schaltet das Gate ab oder
+  lockert es. Fälle `gate-sperrliste-ebenen-angenommen`, `gate-kein-schalter` und `faelle-gate/`.
 - S3 und S7 gelten auch für `setzen` und `sicht`.
 
 ### 15.8 Fälle
@@ -835,7 +865,8 @@ Abschnitt 15.2). Je Option des Katalogs gibt es einen Fall „Nutzer setzt: abge
 für den Herstellerzugang den Fall `option-herstellerzugang-fest` (Abschnitt 15.1.1). Die Fälle zu `leseklassen` heißen
 `leseklassen-*` (Abschnitt 15.11). Der Fall `ohne-firmenvorgabe-keine-admins` belegt die fehlende Firmenvorgabe (Abschnitt
 15.12.4). Die Fälle zum Schreibweg und zum Konto in der Ansicht der Admins stehen in `faelle-schreiben/`
-(Abschnitte 15.12 und 15.13).
+(Abschnitte 15.12 und 15.13). Die Fälle zu den Schlüsseln des Gate heißen `gate-*` (Abschnitt 15.15); die Fälle zur Regeldatei
+des Gate stehen in `faelle-gate/`.
 
 ### 15.9 Ereignis `EinstellungSetzen` (Ansicht an Dienst)
 
@@ -1289,6 +1320,10 @@ Ohne Code nennt sie die Hinweise des Ladens in `hinweise`, falls es welche gibt;
 | `vorgabe-werte-klasse-unbekannt` | eine Grenze mit einer Klasse, die die Firmendatei nicht kennt: Ladefehler. |
 | `vorgabe-werte-kein-objekt` | `werte` als Liste: Ladefehler. |
 | `vorgabe-admin-unterstrich` | `admins` ist `["_svc", "konto-admin"]`: nur `konto-admin` ist Admin, ein Hinweis `firmenvorgabe.konto_unterstrich` (OPEN 11). |
+| `vorgabe-werte-gate` | `gate.sperrliste` und `gate.mcp` gültig (Abschnitt 15.15; Nachtrag 04.12.2026). |
+| `vorgabe-werte-gate-aus` | `gate.aus`: Ladefehler, kein neuer Code. |
+| `vorgabe-werte-gate-erlauben` | `gate.erlauben`: Ladefehler. |
+| `vorgabe-werte-gate-ungueltig` | `gate.sperrliste` mit einem Doppel: Ladefehler. |
 
 Die Crate `regelebenen` liest den Ordner im Außentest (`tests/faelle.rs`, `faelle_vorgabe`); `pruefen.py` prüft Paarung, Felder, Codes und
 dass kein Ergebnis ein Konto nennt.
@@ -1396,6 +1431,79 @@ neuen Datei zurück.“
 
   `a_file_that_fails_contract_2_is_an_error` erwartet für Fassung 3 eine neue Datei und für Fassung 4 `ebenen.datei_ungueltig`. alt:
   „Fassung 3: `ebenen.datei_fassung`“. `the_options_without_a_field_stay_out` prüft die drei Optionen ohne Feld auch in Fassung 3.
+
+### 15.15 Regeldatei des Gate (Auftrag G7 und Entscheide des Orchestrators, 04.12.2026; Form: the maintainers zu G7, 04.12.2026)
+
+Der Lader baut aus den Ebenen Firma, Gruppe und Nutzer die wirksame Regeldatei des Gate (Vertrag `gate`, `rust/spec/gate/README.md`,
+Abschnitt 5.4, „Regeldatei Fassung 1“). Das Gate liest nur diese Datei. Vertrag 2 trägt dafür kein Feld; sein Abschnitt „Block `gate`“
+verweist hierher (Entscheid E1: eine Quelle, wirkt auch mit dem Profil der Fassung 2).
+
+- **Funktion.** `regelebenen::gate::regeldatei(stand, wer) -> Result<Vec<u8>, Gatefehler>` im Crate `regelebenen`, Modul `gate`. Sie
+  öffnet keine Datei und ruft keinen Dienst. Ort und Bindung in der Sitzung legt G4 im Vertrag `gate` fest (OPEN 33).
+- **Eingabe.** Der Stand (Abschnitt 15.3) und das Pseudonym der Person (`wer`, wie Abschnitt 15.14) oder keines. Ohne Person zählt nur
+  die Ebene `firma`.
+- **`sperrliste`.** Die Vereinigung von `gate.sperrliste` über die Ebene `firma`, jede Gruppe, die `wer` in `stand.gruppen` nennt, und
+  die Ebene von `wer` (Feldart `vereinigung`, Abschnitt 5.2). Entdoppelt wird byte-genau, ohne Normalisierung: `git push` und
+  `git  push` bleiben zwei Texte. Eine andere Gruppe und eine andere Person zählen nicht.
+- **`mcp`.** `gate.mcp` der Ebene `firma` (Feldart `nur_firma`). Ein Wert auf einer Gruppe oder einer Person wirkt nicht, auch kein
+  ungültiger. Server je Gruppe kommen nach dem Pilot (E2).
+- **Feste Vorgabe (F2).** Die Datei trägt nur die Einträge der Ebenen, nicht die feste Vorgabe des Gate (`rm -rf /`, `rm -fr /`, `sudo`,
+  `su`). Das Gate vereinigt sie selbst (Vertrag `gate`, Abschnitt 5.4, „Nur verschärfen“). Ein `sudo` in einer Ebene schadet nicht.
+- **Person in mehreren Gruppen.** Nach Stufe 14 (`ebenen.nutzer_mehrfach`) steht eine Person in höchstens einer Gruppe. Nennt ein Stand
+  sie trotzdem in mehreren, vereinigt die Regeldatei alle diese Gruppen: strenger statt einer Auswahl. `sicht` nimmt wie für jeden
+  Schlüssel die erste Gruppe (Abschnitt 15.5) (hergeleitet).
+- **Ausgabe (F1).** RFC 8785 mit den Schlüsseln `fassung`, `mcp` und `sperrliste`, ohne Leerraum, mit einem Zeilenende am Schluss.
+  `fassung` ist `1`. Beide Listen stehen byte-genau aufsteigend sortiert und ohne Doppel; im Gate ist „ohne Doppel“ für `mcp` Pflicht.
+  Leere Ebenen ergeben `{"fassung":1,"mcp":[],"sperrliste":[]}` mit Zeilenende. Gleiche Eingabe, gleiche Bytes.
+- **Grenzen (F3).** `sperrliste` höchstens 256 Texte zu je höchstens 256 Byte, `mcp` höchstens 64 Schlüssel, die Datei höchstens 1 MiB
+  (1 048 576 Byte). Die Grenze von 256 Einträgen gilt für die Vereinigung; ein Doppel zählt einmal. Die Grenze je Eintrag und die von
+  `mcp` hält schon jede Ebene (Stufe 7 von 15.4, Zeilen des Katalogs). Überschreiten kann darum nur die Zahl der Einträge der
+  Vereinigung.
+- **1 MiB ist unerreichbar.** Die größte mögliche Datei hat 136 165 Byte, rund 13 % von 1 MiB (gerechnet; im Test
+  `one_mib_is_out_of_reach` mit dieser Datei gemessen). Rechnung: 39 Byte Rahmen mit Zeilenende, für `mcp` 64 × 66 + 63 = 4 287 Byte,
+  für `sperrliste` 256 × 514 + 255 = 131 839 Byte (jedes der 256 Byte eines Eintrags maskiert als `\"` oder `\\`, dazu zwei
+  Anführungszeichen und die Kommas). Die Funktion prüft die Größe darum nicht eigens. Eine solche Prüfung wäre nie wahr; ein Mutant
+  darin bliebe unentdeckbar. Die Referenz in `bau-faelle.py` prüft sie trotzdem.
+- **Fail closed.** Jeder Fehler gibt keine Datei zurück; der Dienst startet die Sitzung dann nicht (F3). Der Lader kürzt nie eine Liste.
+
+  | Code | Wann |
+  |---|---|
+  | `ebenen.wert_ungueltig` | Ein Wert von `gate.sperrliste` auf einer gelesenen Ebene oder von `gate.mcp` auf der Ebene `firma` verletzt seine Zeile im Katalog (Stufe 7 von 15.4) oder ist `null`; dazu der Schlüssel (`Gatefehler::Wert`). `setzen` speichert so einen Wert nie. |
+  | `ebenen.gate_zu_gross` | Die Vereinigung von `gate.sperrliste` hat mehr als 256 Einträge (`Gatefehler::ZuGross`). Neu (the maintainers zu G7, F3). |
+
+- **Kein Schalter.** Kein Schlüssel schaltet das Gate ab oder lockert es (Abschnitt 15.1). `gate.aus` und `gate.erlauben` sind in
+  `setzen` `ebenen.einstellung_unbekannt` und in `werte` der Firmenvorgabe `firmenvorgabe.ladefehler`; kein neuer Code (Entscheid des
+  Orchestrators, 04.12.2026).
+- **Fälle** in `faelle-gate/<name>.json` mit `erwartet-gate/<name>.json`. Ein Fall nennt `name`, `anforderungen`, `beschreibung`,
+  `stand` (Abschnitt 15.3) und `wer` (Pseudonym oder `null`). Die Erwartung nennt `code` und `regeldatei`: ohne Code den Text der Datei
+  mit Zeilenende, mit Code `null`. `pruefen.py` prüft Paarung, Felder, Codes, das Schema der Datei (`$defs/gate_regeldatei`), die
+  Byteform und die Sortierung.
+
+  | Fall | Inhalt |
+  |---|---|
+  | `gate-vereinigung-drei-ebenen` | Firma, die Gruppe der Person und die Person mit Doppeln; die Gruppe `g-zwei` und eine andere Person zählen nicht; `mcp` nur von der Firma. |
+  | `gate-person-in-zwei-gruppen` | Die Person steht in zwei Gruppen: beide zählen. |
+  | `gate-ohne-person` | Ohne Person nur die Ebene `firma`. |
+  | `gate-leere-ebenen`, `gate-leere-ebenen-ohne-person` | `{"fassung":1,"mcp":[],"sperrliste":[]}` mit Zeilenende. |
+  | `gate-g14-git-push` | Firma `["git push"]`, sonst nichts: `{"fassung":1,"mcp":[],"sperrliste":["git push"]}` mit Zeilenende. |
+  | `gate-sudo-in-einer-ebene` | `sudo` in einer Ebene steht in der Datei wie jeder Eintrag. |
+  | `gate-escape` | `"`, `\` und Tab nach RFC 8785 maskiert. |
+  | `gate-grenze-256`, `gate-grenze-doppel-einmal` | Genau 256 Einträge, auch mit 144 Doppeln über zwei Ebenen: gültig. |
+  | `gate-grenze-257` | 257 Einträge: `ebenen.gate_zu_gross`. |
+  | `gate-grenze-257-ohne-person` | Dieselben Ebenen ohne Person: gültig. |
+  | `gate-mcp-nur-firma` | `mcp` sortiert nur aus der Firma; Werte unter der Firma wirken nicht, auch kein ungültiger. |
+  | `gate-wert-ungueltig-nutzer`, `gate-wert-ungueltig-gruppe`, `gate-wert-ungueltig-mcp`, `gate-wert-null-firma` | `ebenen.wert_ungueltig`. |
+
+  Fälle zu `setzen` und `sicht` in `faelle-setzen/`: `gate-sperrliste-ebenen-angenommen`, `gate-sperrliste-form-ungueltig`,
+  `gate-mcp-nur-firma`, `gate-kein-schalter` und `gate-nutzer-ohne-adminrecht`. Fälle zur Firmenvorgabe in `faelle-vorgabe/`:
+  `vorgabe-werte-gate*` (Abschnitt 15.12.6).
+- **Tests des Crates.** Außentest `tests/faelle.rs`: `faelle_gate` (jeder Fall, jeder Code) und `regeldatei_traegt_die_regeln_von_g14`.
+  Dieser liest die Probe `eigene-liste-ersetzt-vorgabe-nicht` aus `rust/spec/gate/faelle/g-14.json` und prüft, dass `regeln.text` und
+  die Ausgabe von `gate-g14-git-push` als JSON gleich sind. Die Bytes unterscheiden sich nur in der Reihenfolge der Schlüssel.
+  Einheitstests in `gate.rs`: `empty_levels_give_empty_lists`, `union_sorted_without_doubles_byte_for_byte`,
+  `quote_and_backslash_are_escaped`, `mcp_only_from_the_company_and_sorted`, `an_invalid_value_is_an_error`,
+  `the_limit_of_256_entries_counts_the_union` und `one_mib_is_out_of_reach`; in `katalog.rs`: `gate_zeilen`, `sperreintraege` und
+  `gate_listen`.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `pi`.

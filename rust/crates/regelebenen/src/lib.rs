@@ -10,11 +10,13 @@
 //! - [`frist::wirksam`]: the effective deadline of a release for each MCP server (15.1.2).
 //! - [`einstellungsdatei::schreiben`]: the loader writes the block `effort` and the options of the pilot of the level `firma`
 //!   into the settings file of contract 2 (15.14).
+//! - [`gate::regeldatei`]: the loader builds the rule file of the gate (contract `gate`, section 5.4) from the levels (15.15).
 //! - [`json::streng_lesen`]: the strict reader that refuses a duplicate key.
 
 pub mod einstellung;
 pub mod einstellungsdatei;
 pub mod frist;
+pub mod gate;
 pub mod json;
 pub mod katalog;
 pub mod vorgabe;

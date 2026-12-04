@@ -1,5 +1,6 @@
-//! The program `wb-gate` (contract `rust/spec/gate`). The work is in `gate::programm`; this file only takes the start time,
-//! silences the panic message (a panic must never print a value of the input) and collects the arguments.
+//! The program `wb-gate` (contract `rust/spec/gate`). The work is in `gate::programm`, which also puts the panic hook in
+//! place (section 5.1: no panic message, never a value of the input); this file only takes the start time and collects the
+//! arguments.
 
 // One `main` with the platform choice inside: cargo-mutants reads the source as text and does not evaluate `cfg`.
 fn main() -> std::process::ExitCode {
@@ -9,7 +10,6 @@ fn main() -> std::process::ExitCode {
         return std::process::ExitCode::from(code);
     }
     let start = std::time::Instant::now();
-    std::panic::set_hook(Box::new(|_| {}));
     let argumente: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     std::process::ExitCode::from(gate::programm::ausfuehren(&argumente, start))
 }

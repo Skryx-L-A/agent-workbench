@@ -435,6 +435,26 @@ fn schneiden(wert: &mut Map<String, Value>, neu: &Value, klassen: &[String]) {
     }
 }
 
+/// The union of the texts of the lists `oben` and `neu`, sorted byte for byte and without doubles (direction `vereinigung`,
+/// section 5.2). An element that is no text and a value that is no list add nothing; `setzen` never stores one.
+fn vereinigt(oben: &Value, neu: &Value) -> Value {
+    let texte = |w: &Value| -> Vec<String> {
+        w.as_array()
+            .map(|l| {
+                l.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let mut alle = texte(oben);
+    alle.extend(texte(neu));
+    alle.sort_unstable();
+    alle.dedup();
+    Value::Array(alle.into_iter().map(Value::String).collect())
+}
+
 /// The effective value of `e` and its origin over `kette` (the highest level first), section 5.2. The default of the
 /// catalogue counts as `firma`. A free choice takes the origin of the lowest level with a value; the other directions
 /// change the origin only where the value really changes.
@@ -467,6 +487,7 @@ fn zusammen(
                     wert = neu.clone();
                 }
             }
+            Richtung::Vereinigung => wert = vereinigt(&wert, neu),
             Richtung::Schnitt => {
                 if firma {
                     wert = schnitt_der_firma(neu, klassen);
@@ -1171,5 +1192,82 @@ mod tests {
         assert_eq!((l.aenderbar, l.grund), (false, Some(Grund::NurAdmin)));
         assert!(e.eintrag("admins").is_none());
         assert_eq!(e.als_wert().as_object().map(Map::len), Some(KATALOG.len()));
+    }
+
+    #[test]
+    fn vereinigung_der_sperrliste() {
+        let schluessel = katalog::GATE_SPERRLISTE;
+        let gestuft = stand(
+            json!({schluessel: ["sudo", "git push"]}),
+            json!({schluessel: ["rm -rf /tmp", "git push"]}),
+            json!({schluessel: ["git  push"]}),
+        );
+        // sorted byte for byte, without doubles, from the lowest level that added an entry
+        assert_eq!(
+            wert_von(&gestuft, U, schluessel),
+            (
+                json!(["git  push", "git push", "rm -rf /tmp", "sudo"]),
+                "nutzer".to_owned()
+            )
+        );
+        // an entry that a level above already carries changes nothing: the origin stays above (a tie, section 5.2)
+        let mut danach = gestuft.clone();
+        let pruefung = setzen(
+            &mut danach,
+            U,
+            &json!("admin"),
+            &json!("nutzer"),
+            &json!(schluessel),
+            &json!(["sudo"]),
+        );
+        assert!(pruefung.angenommen());
+        assert_eq!(
+            wert_von(&danach, U, schluessel),
+            (
+                json!(["git push", "rm -rf /tmp", "sudo"]),
+                "gruppe g-eins".to_owned()
+            )
+        );
+        // `null` takes back only the entry of the own level; nothing below loosens it
+        assert!(
+            setzen(
+                &mut danach,
+                U,
+                &json!("admin"),
+                &json!("nutzer"),
+                &json!(schluessel),
+                &json!(null)
+            )
+            .angenommen()
+        );
+        assert_eq!(
+            wert_von(&danach, U, schluessel).0,
+            json!(["git push", "rm -rf /tmp", "sudo"])
+        );
+        let ansicht = sicht(&danach, U);
+        let liste = ansicht.eintrag(schluessel).expect("entry");
+        assert_eq!(
+            (liste.aenderbar, liste.grund),
+            (true, Some(Grund::NurStrenger))
+        );
+        let server = ansicht.eintrag(katalog::GATE_MCP).expect("entry");
+        assert_eq!(
+            (server.aenderbar, server.grund),
+            (false, Some(Grund::NurAdmin))
+        );
+        // a value of another type adds nothing; `setzen` never stores one
+        let fremd = stand(
+            json!({schluessel: ["b", "a"]}),
+            json!({schluessel: "c"}),
+            json!({schluessel: [1, "a"]}),
+        );
+        assert_eq!(
+            wert_von(&fremd, U, schluessel),
+            (json!(["a", "b"]), "firma".to_owned())
+        );
+        assert_eq!(
+            vereinigt(&json!(["b"]), &json!(["a", "b"])),
+            json!(["a", "b"])
+        );
     }
 }
