@@ -5721,6 +5721,10 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
     t["DrLocator"].append({"Signature_": bau.EBENE_SUCHE, "Parent": "", "Path": bau.EBENE_SUCHPFAD, "Depth": "0"})
     t["LaunchCondition"] += [{"Condition": "NOT WIX_DOWNGRADE_DETECTED", "Description": "A newer version of agent-workbench is installed."},
                              {"Condition": bau.EBENE_BEDINGUNG, "Description": bau.EBENE_MELDUNG}]
+    # U1, MajorUpgrade with Schedule afterInstallExecute: InstallExecute and RemoveExistingProducts before InstallFinalize (the numbers
+    # are those of the built MSI, measured in the Windows VM, 04.12.2026; the gate checks only the order)
+    t["InstallExecuteSequence"] += [{"Action": "InstallExecute", "Condition": "", "Sequence": "6500"},
+                                    {"Action": "RemoveExistingProducts", "Condition": "", "Sequence": "6501"}]
     t["Upgrade"] += [{"UpgradeCode": upgrade, "VersionMin": "", "VersionMax": version, "Attributes": "1", "ActionProperty": "WIX_UPGRADE_DETECTED"},
                      {"UpgradeCode": upgrade, "VersionMin": version, "VersionMax": "", "Attributes": "2", "ActionProperty": "WIX_DOWNGRADE_DETECTED"}]
     t["CustomAction"].append({"Action": f"System64Folder.{MSM_GUID}", "Type": "51", "Source": f"System64Folder.{MSM_GUID}",
@@ -6053,6 +6057,15 @@ class MsiBau(unittest.TestCase):
         # no extension of WiX: no element of another namespace
         self.assertEqual({e.tag.split("}")[0] for e in wurzel.iter()}, {ns.rstrip("}")})
 
+    def test_wxs_removes_the_old_product_after_the_new_one_is_installed(self):
+        # U1 (decision of the orchestrator, 04.12.2026): exactly one MajorUpgrade, scheduled after InstallExecute
+        _, wurzel = self.wxs()
+        ns = "{http://wixtoolset.org/schemas/v4/wxs}"
+        upgrade = list(wurzel.iter(ns + "MajorUpgrade"))
+        self.assertEqual(len(upgrade), 1)
+        self.assertEqual(upgrade[0].get("Schedule"), "afterInstallExecute")
+        self.assertEqual(upgrade[0].get("DowngradeErrorMessage"), "A newer version of agent-workbench is installed.")
+
     def test_wxs_command_takes_the_keys_of_localdumps_txt(self):
         schluessel = self.bau.localdumps_schluessel(RUST)
         self.assertIn("copilot.exe", schluessel)
@@ -6272,6 +6285,12 @@ class MsiBau(unittest.TestCase):
                                                                           or "wb-halter" not in r["Key"]]), "msi_ereignisquelle"),
             "meldungsdatei doppelt": (lambda t: t["Registry"].append(dict([r for r in t["Registry"] if r["Name"] == "EventMessageFile"][0],
                                                                           Registry="R_X")), "msi_ereignisquelle"),
+            # U1: the removal of the old product early (default of WiX), missing, or after InstallFinalize
+            "upgrade frueh": (folge("RemoveExistingProducts", Sequence="1401"), "msi_upgrade_folge"),
+            "upgrade fehlt": (lambda t: t.__setitem__("InstallExecuteSequence", [s for s in t["InstallExecuteSequence"]
+                                                                                 if s["Action"] != "RemoveExistingProducts"]),
+                              "msi_upgrade_folge"),
+            "upgrade nach dem ende": (folge("RemoveExistingProducts", Sequence="6700"), "msi_upgrade_folge"),
             "fremder wert": (lambda t: t["Registry"].append(dict(t["Registry"][0], Registry="R_X", Name="DumpType", Value="#2")),
                              "msi_registry"),
             "wert doppelt": (lambda t: t["Registry"].append(dict(t["Registry"][0], Registry="R_X")), "msi_localdumps"),

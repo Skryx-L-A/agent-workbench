@@ -1356,6 +1356,11 @@ EBENE_EIGENSCHAFT = "EBENE_VORHANDEN"
 EBENE_SUCHE = "EbeneSuche"
 EBENE_SUCHPFAD = f"[CommonAppDataFolder]{INSTALLORDNER}"
 UPGRADE_EIGENSCHAFT = "WIX_UPGRADE_DETECTED"
+# A major upgrade removes the old product only after the new one is installed (decision of the orchestrator, 04.12.2026, U1): with the
+# default of WiX (RemoveExistingProducts after InstallValidate) the removal of the old product takes the C runtime of the merge module out
+# of the system folder, the new product had already decided not to install it, and its wb-plattform.exe ends with 0xC0000135 in the
+# custom action of the upgrade (measured in the Windows VM, 04.12.2026, upgrade 1603). The gate checks the place (msi_upgrade_folge).
+UPGRADE_FOLGE = "afterInstallExecute"
 EBENE_BEDINGUNG = f"Installed OR {UPGRADE_EIGENSCHAFT} OR NOT {EBENE_EIGENSCHAFT}"
 # The sentence names the data of an earlier installation and the switch PURGE=1 (decision of the orchestrator, 03.12.2026, point 3).
 # PURGE=1 works only while the product is installed: after msiexec /x without PURGE the product is gone and a second msiexec /x finds
@@ -1402,9 +1407,9 @@ def dienst_ereignis(name):
     """The event of ServiceControl for a service: start, stop and delete, or only stop and delete (DIENST_OHNE_START)."""
     return DIENST_EREIGNIS_OHNE_START if name in DIENST_OHNE_START else DIENST_EREIGNIS
 # Event sources in the log Application, registered by a key with TypesSupported 7 (error, warning, information), without an extension of
-# WiX. EventMessageFile (OPEN 41; candidate of the orchestrator, 04.12.2026, derived, to be measured in the VM) names a message file of
-# the system that reports `%1` per id, never a file of the package: a value on a program of the package let the service EventLog hold
-# that file, and on removal and upgrade the Restart Manager of msiexec then stopped EventLog, so every event of the custom actions
+# WiX. EventMessageFile (OPEN 41; candidate D of the orchestrator, 04.12.2026, measured in the Windows VM on the same day) names a
+# message file of the system that reports `%1` per id, never a file of the package: a value on a program of the package let the
+# service EventLog hold that file, and on removal and upgrade the Restart Manager of msiexec then stopped EventLog, so every event of the custom actions
 # failed with Win32 1722 (measured in the Windows VM, 04.12.2026). Every event of both sources carries its line as the first
 # insertion string. alt: "without EventMessageFile (decision of the orchestrator, 04.12.2026)"; before: "the value is the installed
 # path of the program of the source, REG_EXPAND_SZ, and only when the program is part of the build."
@@ -1597,7 +1602,7 @@ def wxs_text(version, dateien, localdumps):
         "<Wix xmlns=\"http://wixtoolset.org/schemas/v4/wxs\">",
         f"  <Package Name=\"{INSTALLORDNER}\" Manufacturer=\"{INSTALLORDNER}\" Version=\"{version}\" Language=\"1033\" Scope=\"perMachine\""
         f" InstallerVersion=\"500\" UpgradeCode=\"{msi_guid('upgrade', 'windows-x64')}\" ProductCode=\"{msi_guid('produkt', version)}\">",
-        f"    <MajorUpgrade DowngradeErrorMessage=\"A newer version of {INSTALLORDNER} is installed.\" />",
+        f"    <MajorUpgrade Schedule=\"{UPGRADE_FOLGE}\" DowngradeErrorMessage=\"A newer version of {INSTALLORDNER} is installed.\" />",
         f"    <Property Id=\"{EBENE_EIGENSCHAFT}\">",
         f"      <DirectorySearch Id=\"{EBENE_SUCHE}\" Path={quoteattr(EBENE_SUCHPFAD)} Depth=\"0\" AssignToProperty=\"yes\" />",
         "    </Property>",
@@ -2144,6 +2149,12 @@ def msi_tabellen_pruefen(text, ziele, version, mergemodul_fassung, localdumps):
         probleme.append(("msi_ebene_bedingung", f"Upgrade ohne {UPGRADE_EIGENSCHAFT}"))
     if [b for b in tab["LaunchCondition"] if b.get("Condition") == EBENE_BEDINGUNG and b.get("Description") == EBENE_MELDUNG] == []:
         probleme.append(("msi_ebene_bedingung", f"LaunchCondition {[b.get('Condition') for b in tab['LaunchCondition']]}"))
+    # U1: the removal of the old product lies after InstallFiles and before InstallFinalize
+    folge = {s.get("Action"): s.get("Sequence", "") for s in tab["InstallExecuteSequence"]}
+    alt_weg, dateien_seq, ende_seq = (folge.get(a, "") for a in ("RemoveExistingProducts", "InstallFiles", "InstallFinalize"))
+    if not (alt_weg.isdigit() and dateien_seq.isdigit() and ende_seq.isdigit() and int(dateien_seq) < int(alt_weg) < int(ende_seq)):
+        probleme.append(("msi_upgrade_folge", f"RemoveExistingProducts {alt_weg or '-'}, InstallFiles {dateien_seq or '-'}, "
+                                              f"InstallFinalize {ende_seq or '-'}"))
     # part B3: services, the custom action --einrichten and its place in the sequence, the values of LocalDumps and the event sources
     probleme += dienste_pruefen(tab, ziele, gefunden, endung)
     probleme += registry_pruefen(tab, localdumps, komponenten, endung)

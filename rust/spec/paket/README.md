@@ -2472,6 +2472,29 @@ oder eine mit anderer sha256 ergibt `wxs_baum`, eine andere Plattform oder Versi
   `Binary` gilt weiter (`BINARY_ERLAUBT`). Hergeleitet, nicht gemessen: Eine
   Ebene im Besitz von BA mit geschützter Liste kann BU weder löschen noch umbenennen (Messung im nächsten Klonlauf). Ob die Suche eine
   Junction auf ein fehlendes Ziel findet, misst derselbe Lauf.
+- **Upgrade entfernt das alte Produkt zuletzt** (Entscheid des Orchestrators, 04.12.2026, U1): `<MajorUpgrade
+  Schedule="afterInstallExecute" DowngradeErrorMessage="…"/>` (`UPGRADE_FOLGE`). Das Tor prüft, dass `RemoveExistingProducts` nach
+  `InstallFiles` und vor `InstallFinalize` liegt (`msi_upgrade_folge`). Grund, gemessen am 04.12.2026 in der Windows-VM auf einem
+  frischen Klon ohne vorher vorhandene C-Laufzeit: Mit der Vorgabe von WiX (`RemoveExistingProducts` direkt nach `InstallValidate`)
+  setzte das neue Paket die Komponenten der C-Laufzeit des Merge Modules auf „nicht installieren“, weil sie schon lagen; das Entfernen
+  des alten Produkts nahm sie danach aus dem Systemordner. Die Aktion `WbEinrichten` des Upgrades endete mit 0xC0000135, das Upgrade
+  mit 1603.
+
+  Gemessen am 04.12.2026 in der Windows-VM (Block B25, Bau aus development, frischer Klon; drei Lagen nacheinander im selben Klon):
+  - Die gebaute MSI trägt in beiden Fassungen `InstallFiles` 4000, `InstallExecute` 6500, `RemoveExistingProducts` 6501 und
+    `InstallFinalize` 6600, und `msi-tor` ist grün.
+  - Jedes der drei Upgrades von 0.1.0 auf 0.1.1 endet mit 0. Danach laufen `wb-plattform` und `wb-halter`.
+  - `StopServices` und `DeleteServices` des alten Produkts liegen drei bis vier Sekunden nach `InstallServices` und `StartServices`
+    des neuen.
+  - Ohne vorher vorhandene C-Laufzeit liegen nach dem Upgrade die 10 DLLs des Merge Modules in System32, nach `/x` und nach `/x
+    PURGE=1` keine mehr.
+  - Mit vorher von Hand kopierter C-Laufzeit liegen nach `/x` alle 10 DLLs mit unverändertem sha256 noch da.
+  - In keinem der neun Aufrufe von `msiexec` steht `Error: 352`.
+
+  Hergeleitet, nicht gemessen: Das Entfernen des alten Produkts ruft keine eigene Aktion (`NOT UPGRADINGPRODUCTCODE`). alt:
+  „Hergeleitet, nicht gemessen: Mit dem späten Entfernen behalten die geteilten Komponenten ihre Zählung … ob die Dienste danach
+  laufen, misst der nächste Klonlauf.“ alt: „`<MajorUpgrade DowngradeErrorMessage="…"/>`“ ohne `Schedule`, also die
+  Vorgabe von WiX.
 - **GUIDs aus dem Pfad:** jede GUID ist `uuid5(NAMESPACE_URL, "urn:agent-workbench:msi:<art>:<schlüssel>")`, großgeschrieben in
   geschweiften Klammern. Komponente: `<art>` `komponente`, Schlüssel das Ziel in Kleinschrift (alt: dazu die beiden Ordner unter
   `%ProgramData%`: `programdata:ebene`, `programdata:lauf`; sie entfallen mit Teil B3); `UpgradeCode`: `upgrade`, `windows-x64` (fest für immer); `ProductCode`: `produkt`, die
@@ -2500,10 +2523,11 @@ Text gegen den gestuften Baum; jeder Befund ist rot:
 | `msi_lauf` | eine eigene Zeile (nicht des Merge Modules) in `CreateFolder` oder in `MsiLockPermissionsEx`, ein eigener Ordner unter `CommonAppDataFolder` oder eine Datei unter `%ProgramData%` (Teil B3: die Ordner legt `--einrichten --erst` an). alt: „die Ebene oder `lauf\` fehlt, hat nicht genau ein `CreateFolder` und genau eine Zeile in `MsiLockPermissionsEx` mit der Liste oben (`SDDLText`; nur das Flag `AI` der DACL zählt nicht), oder eine Datei liegt unter `%ProgramData%`“ |
 | `msi_ebene_suche` | `AppSearch` hat außer den Zeilen des Merge Modules nicht genau die Zeile `EBENE_VORHANDEN`/`EbeneSuche`, oder `DrLocator` hat nicht genau eine Zeile `EbeneSuche` ohne `Parent` mit dem Pfad `[CommonAppDataFolder]agent-workbench` und der Tiefe 0 (oder leer) |
 | `msi_ebene_bedingung` | `Upgrade` hat keine Zeile mit dem festen `UpgradeCode` und `WIX_UPGRADE_DETECTED`, oder `LaunchCondition` hat nicht die Bedingung und den Satz oben |
+| `msi_upgrade_folge` | `RemoveExistingProducts` fehlt in `InstallExecuteSequence` oder liegt nicht nach `InstallFiles` und vor `InstallFinalize` (neu, Entscheid des Orchestrators, 04.12.2026, U1) |
 | `msi_purge_sicher` | Die Tabelle `Property` hat keine Zeile `SecureCustomProperties`, oder deren Liste (durch `;` getrennt) hat keinen Eintrag genau `PURGE` (Nachtrag „Entfernen und `PURGE=1`“, Punkt 8; Entscheid des Orchestrators, 03.12.2026, Punkt 4). alt: keine Prüfung von `SecureCustomProperties` |
 | `msi_custom_action` | `CustomAction` hat außer den Zeilen des Merge Modules mit Typ 51 nicht genau die Zeilen `WbEinrichtenErstZurueck` (Ziel `--entfernen --rollback`, Typ 3410), `WbEinrichtenErst` (Ziel `--einrichten --erst`, Typ 3090), `WbEinrichtenErstFertig` (Ziel `--einrichten`, Typ 3666), `WbEinrichten` (Ziel `--einrichten`, Typ 3090), `WbEntfernen` (Ziel `--entfernen`, Typ 3154) und `WbEntfernenAlles` (Ziel `--entfernen --alles`, Typ 3154), je mit der Quelle Datei `bin/wb-plattform.exe` (ohne diese Datei keine Zeile), oder `InstallExecuteSequence` hat nicht genau einmal `WbEinrichtenErstZurueck`, `WbEinrichtenErst` und `WbEinrichtenErstFertig` mit der Bedingung `NOT Installed AND NOT WIX_UPGRADE_DETECTED` und genau einmal `WbEinrichten` mit `NOT REMOVE~="ALL" AND (Installed OR WIX_UPGRADE_DETECTED)`, in der Folge `InstallServices` < `WbEinrichtenErstZurueck` < `WbEinrichtenErst` < `WbEinrichtenErstFertig` < `WbEinrichten` < `StartServices`, oder nicht genau einmal `WbEntfernen` mit `REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE AND PURGE<>"1"` und `WbEntfernenAlles` mit `REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE AND PURGE="1"`, in der Folge `StopServices` < `WbEntfernen` < `WbEntfernenAlles` < `DeleteServices`; ohne die Datei ist jede dieser Zeilen in der Folge rot (Nachtrag Teil B3; Nachtrag „Rollback der Erstinstallation (Teil B4)“; Nachtrag „Entfernen und `PURGE=1` (Teil B4, OPEN 42 b)“). alt: die vier Zeilen ohne `WbEntfernen` und `WbEntfernenAlles` und ohne die Folge zwischen `StopServices` und `DeleteServices`. Älter: nur die Zeilen `WbEinrichtenErst` und `WbEinrichten`, je Typ 3090, in der Folge `InstallServices` < `WbEinrichtenErst` < `WbEinrichten` < `StartServices`. Noch älter: genau `WbEinrichten` mit `NOT REMOVE~="ALL"` zwischen `InstallServices` und `StartServices`; davor „eine Zeile in `CustomAction` außer der des Merge Modules mit Typ 51“ |
 | `msi_dienst` | `ServiceInstall` und `ServiceControl` haben nicht genau die Zeilen von `DIENSTE` für die Programme des Baums (Spalten unten; `ServiceControl` mit dem Ereignis 163 für jeden Dienst, OPEN 44; alt: „mit dem Ereignis 162 für `wb-halter`, sonst 163“), oder `MsiServiceConfig` oder `MsiServiceConfigFailureActions` hat eine Zeile (Nachtrag Teil B3). alt: „eine Zeile in `ServiceInstall` (B3)“ |
-| `msi_localdumps`, `msi_ereignisquelle`, `msi_registry` | ein Schlüssel von `localdumps.txt` hat nicht genau einen Wert `DumpCount` `#0` unter `HKLM` (Root 2), eine Ereignisquelle nicht genau einen Wert `TypesSupported` `#7`; jedes `EventMessageFile` ist eine fremde Zeile (Entscheid des Orchestrators, 04.12.2026; alt: „oder, wenn ihr Programm im Bau liegt, nicht genau einen Wert `EventMessageFile` `#%[#<Datei-ID des Programms>]` (alt: nur `TypesSupported`); ein `EventMessageFile` mit anderem Wert oder einer Quelle ohne Programm im Bau ist eine fremde Zeile“); eine andere eigene Zeile in `Registry`, eine Zeile des Merge Modules dort oder ein Wert in einer Komponente ohne das Bit 64 Bit (256) ist `msi_registry` (neu, Nachtrag Teil B3) |
+| `msi_localdumps`, `msi_ereignisquelle`, `msi_registry` | ein Schlüssel von `localdumps.txt` hat nicht genau einen Wert `DumpCount` `#0` unter `HKLM` (Root 2), eine Ereignisquelle nicht genau einen Wert `TypesSupported` `#7` und genau einen Wert `EventMessageFile` `#%` mit dem Pfad `EREIGNIS_MELDUNGSDATEI` (Kandidat D, Entscheid des Orchestrators, 04.12.2026); ein `EventMessageFile` mit anderem Wert ist eine fremde Zeile (alt, Option A: „jedes `EventMessageFile` ist eine fremde Zeile“; davor: „oder, wenn ihr Programm im Bau liegt, nicht genau einen Wert `EventMessageFile` `#%[#<Datei-ID des Programms>]` (alt: nur `TypesSupported`); ein `EventMessageFile` mit anderem Wert oder einer Quelle ohne Programm im Bau ist eine fremde Zeile“); eine andere eigene Zeile in `Registry`, eine Zeile des Merge Modules dort oder ein Wert in einer Komponente ohne das Bit 64 Bit (256) ist `msi_registry` (neu, Nachtrag Teil B3) |
 | `msi_version` | `ProductVersion` ist nicht die Version des Baus (oder sie mit `.0`), oder `UpgradeCode` ist nicht der feste |
 
 Gemessen am Merge Module selbst (seine Tabellen ohne Windows gelesen, 01.12.2026): `ModuleSignature` `Microsoft_VC143_CRT_X64.DFEFC2FE_EEE6_424C_841B_D4E66F0C84A3`,
@@ -2624,16 +2648,40 @@ Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles 
    einer eigenen Komponente (`registry:ereignisquellen`, Schlüsselpfad `TypesSupported` von `wb-halter`). Der Schlüssel trägt die Quelle
    im Protokoll „Application“ ein; `util:EventSource` aus der Erweiterung Util entfällt.
 
-   **Kein `EventMessageFile`** (Entscheid des Orchestrators, 04.12.2026). Gemessen am 04.12.2026 in der Windows-VM, mit
-   `EventMessageFile` auf dem Programm der Quelle:
+   **`EventMessageFile` auf eine Meldungsdatei des Systems** (Entscheid des Orchestrators, 04.12.2026, Kandidat D). Je Quelle
+   zusätzlich ein Wert `<RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\<name>"
+   Name="EventMessageFile" Type="expandable" Value="%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\EventLogMessages.dll"/>` in
+   derselben Komponente (`EREIGNIS_MELDUNGSDATEI`). Die Datei gehört zu Windows und meldet je ID nur `%1`. Jedes Ereignis beider
+   Quellen trägt seine Zeile als erste Einfügung; die Einrichtung schreibt dafür die feste Zeile ihrer ID aus der Meldungstabelle
+   (`einrichten::ereignis_zeile`), mit denselben Datenbytes. Das Tabellentor nimmt genau diesen Wert an (`#%` und der Pfad); ein
+   Programm des Pakets, ein anderer Pfad oder `REG_SZ` ist eine fremde Zeile (`msi_registry`), Fehlen oder Doppelung
+   `msi_ereignisquelle`.
+
+   Gemessen am 04.12.2026 in der Windows-VM:
+   - Block D (Bau mit Kandidat D, frischer Klon, nur dieser Teil): Die Datei liegt im Grundabbild (799264 Byte, Fassung
+     4.8.9221.0). In allen 16 gelesenen Sätzen ist die angezeigte Meldung gleich der ersten Einfügung, für 200 und 299 von
+     `wb-plattform` und für ein Ereignis von `wb-halter`. Der Dienst EventLog stand bei Installation, `/x` und `/x PURGE=1` durchgehend
+     auf `Running` mit derselben Prozess-ID (383 Proben alle 100 ms). `/x PURGE=1` nach frischer Installation endete mit 0, mit 299,
+     299 und 200 Modus 5, und die Ebene war weg. Das Upgrade endete dort mit 1603 aus einem anderen Fehler (Teil B1b, „Upgrade
+     entfernt das alte Produkt zuletzt“).
+   - Block B25 (Bau aus development mit Kandidat D und dem späten Entfernen, frischer Klon ohne vorher vorhandene C-Laufzeit): Nach
+     jedem der drei Upgrades tragen beide Quellen den Wert als `ExpandString` und `TypesSupported` 7, und jede gelesene Meldung ist
+     gleich der ersten Einfügung. Die drei Ereignisse von `/x PURGE=1` sind nach dem folgenden Upgrade noch lesbar. EventLog stand in
+     allen neun Aufrufen von `msiexec` auf `Running` mit derselben Prozess-ID.
+
+   **Nie eine Datei des Pakets.** Gemessen am 04.12.2026 in der Windows-VM (Block B23), mit `EventMessageFile` auf dem Programm der
+   Quelle:
    - Während `WbEntfernenAlles`, `WbEntfernen` und `WbEinrichten` im Upgrade stand der Dienst EventLog auf `Stopped`. Jedes Ereignis
      scheiterte mit Win32 1722, und `--entfernen --alles` endete mit 70 im Schritt `halter_geheim_ereignis`.
    - Während `WbEinrichtenErst` lief der Dienst EventLog, und die Ereignisse entstanden.
    - Das Protokoll von `msiexec` meldet beim Entfernen „RESTART MANAGER: Failed while restarting applications. Error: 352“.
 
    Hergeleitet: Der Dienst EventLog hält das Programm, dessen Meldungstabelle er geladen hat. Der Restart Manager findet die Datei
-   belegt und stoppt den Dienst. Ohne `EventMessageFile` zeigt die Ereignisanzeige zu jedem Ereignis den Hinweis, die Beschreibung
-   fehle, und daneben die eingefügten Zeichenketten. OPEN 41 bleibt offen. Das Tor wertet ein `EventMessageFile` als fremde Zeile.
+   belegt und stoppt den Dienst.
+
+   alt (04.12.2026, Option A): „**Kein `EventMessageFile`** (Entscheid des Orchestrators, 04.12.2026). … Ohne `EventMessageFile` zeigt
+   die Ereignisanzeige zu jedem Ereignis den Hinweis, die Beschreibung fehle, und daneben die eingefügten Zeichenketten. OPEN 41
+   bleibt offen. Das Tor wertet ein `EventMessageFile` als fremde Zeile.“
 
    alt (03.12.2026): „und, wenn das Programm der Quelle im Bau liegt (`EREIGNIS_MELDUNGEN`: `lib/wb-halter.exe`,
    `bin/wb-plattform.exe`), ein Wert `Name="EventMessageFile" Type="expandable" Value="[#<Datei-ID des Programms>]"` … Die
@@ -2669,9 +2717,10 @@ die Punkte oben):
    Inhalt legt der Halter-Vertrag fest, nicht der Code der Plattformschicht. Später entschieden (Entscheid des Orchestrators,
    02.12.2026): die Startform nach Weg (a) aus Halter-Vertrag OPEN 45.
 5. `wb-modellweg` kommt erst mit seiner Zeile in der Positivliste in `DIENSTE`.
-6. Kein `EventMessageFile` (Entscheid des Orchestrators, 04.12.2026; Grund in Nachtrag B3, Punkt 5). OPEN 41 bleibt offen und eine
-   Sperre der Auslieferung. alt: „Vorerst kein `EventMessageFile`. Die Meldungstabelle als Ressource im eigenen Programm kommt vor der
-   ersten Auslieferung an die Firma (OPEN 41).“
+6. `EventMessageFile` auf die Meldungsdatei des Systems (Entscheid des Orchestrators, 04.12.2026, Kandidat D; Nachtrag B3, Punkt 5).
+   alt (04.12.2026, Option A): „Kein `EventMessageFile` (Entscheid des Orchestrators, 04.12.2026; Grund in Nachtrag B3, Punkt 5).
+   OPEN 41 bleibt offen und eine Sperre der Auslieferung.“ Davor: „Vorerst kein `EventMessageFile`. Die Meldungstabelle als
+   Ressource im eigenen Programm kommt vor der ersten Auslieferung an die Firma (OPEN 41).“
 
 Bis `--einrichten` gemergt ist, ist die MSI nicht installierbar. Der Rollback der angelegten Ordner gehört zu B4 und ist vor der
 Auslieferung Pflicht (OPEN 42).
@@ -2838,8 +2887,20 @@ Verhalten des Windows Installer ist hergeleitet.
    Gemessen am 04.12.2026 in der Windows-VM: Nach frischer Installation endete `WbEntfernenAlles` mit 70, die Ebene blieb, und es
    gab kein Ereignis von `wb-plattform`. Nach einem Upgrade entstanden 299, 299 und 200 mit Modus 5, und die Ebene war weg. Die
    Ursache ist gemessen: Der Restart Manager stoppt beim Entfernen den Dienst EventLog, solange `EventMessageFile` ein Programm des
-   Pakets nennt (Nachtrag B3, Punkt 5). Behoben durch den Verzicht auf `EventMessageFile`. alt: „Die Ursache ist offen; sie wird zuerst
-   gemessen und behoben, ein Fehler im Produkt geht vor diesem Satz.“ Ein Weg über eine Ersatzdatei
+   Pakets nennt (Nachtrag B3, Punkt 5). Behoben dadurch, dass `EventMessageFile` die Meldungsdatei des Systems nennt (Kandidat D).
+   Gemessen am 04.12.2026 in der Windows-VM, ohne Abnahme:
+   - Block B24 (Bau ohne `EventMessageFile`, ein geteilter Klon mit vorher von Hand kopierter C-Laufzeit): Ein Testteil des Blocks
+     hatte vorher von Hand `EventMessageFile` auf `wb-plattform.exe` außerhalb des Pakets gesetzt, und der Wert blieb über jedes `/x`.
+     B24 misst also nicht den Stand ohne `EventMessageFile`, sondern einen Wert auf eine Datei außerhalb des Pakets. Gemessen:
+     EventLog stand in allen sieben Aufrufen auf `Running`. Nach frischer Installation endete `/x` mit 0 und 200 Modus 3, `/x
+     PURGE=1` mit 0, 299, 299 und 200 Modus 5, und die Ebene war weg; nach einem Upgrade ebenso. Ohne Dienst entstand 200 mit dem
+     Code 1060 und Modus 3, mit `PURGE=1` 299, 299 und 200 mit 1060 und Modus 5.
+   - Block D: `/x PURGE=1` nach frischer Installation wie oben (Nachtrag B3, Punkt 5).
+   - Block B25: `/x PURGE=1` nach einem Upgrade endete mit 0, 299, 299 und 200 Modus 5, und die Ebene war weg; `/x` nach einem
+     Upgrade mit 0 und 200 Modus 3, und die Ebene blieb.
+   Der Pflichtfall oben gilt als belegt, sobald der Abnahmeblock des Pilots ihn auf eigenem frischem Klon ohne Vorbelastung misst
+   (Entscheid des Orchestrators, 04.12.2026). alt: „Behoben durch den Verzicht auf `EventMessageFile`.“ Davor: „Die Ursache ist offen;
+   sie wird zuerst gemessen und behoben, ein Fehler im Produkt geht vor diesem Satz.“ Ein Weg über eine Ersatzdatei
    außerhalb der Ebene folgt nur als Nachtrag, wenn die Messung eine Ursache zeigt, die im Feld vorkommen kann. Eine Aktion als DLL
    ist verworfen (Entscheid des Orchestrators, 04.12.2026).
 2. **Der Admin-Schalter `PURGE`.** Eine öffentliche Eigenschaft der MSI, ohne Vorgabe. Nur der Wert `1` schaltet um; jeder andere Wert
@@ -3969,8 +4030,9 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     startet, nicht jede spätere Person der Maschine. Vorschlag: Die MSI legt nur die Ebene `lauf\` mit geschützter Liste an; ein Befehl
     der Administratoren (`wb einrichten --person <konto>`, Name offen nach OPEN 1) legt den Ordner einer Person mit ihrer SID als Leser an.
     Seit Teil B3 legt `lauf\` die Custom Action `--einrichten --erst` an, nicht `CreateFolder`.
-41. **Meldungstabelle der Ereignisquellen (Teil B3, Nachtrag 02.12.2026). Gebaut am 03.12.2026, offen bis zur Messung in der VM;
-    vor jedem MSI an Dritte Pflicht** (Entscheid des Orchestrators, 03.12.2026). Beide Programme tragen eine Ressource
+41. **Meldungstabelle der Ereignisquellen (Teil B3, Nachtrag 02.12.2026). Gebaut am 03.12.2026, gemessen am 04.12.2026 mit
+    Kandidat D, offen bis zur Abnahme des Pilots; vor jedem MSI an Dritte Pflicht** (Entscheid des Orchestrators, 03.12.2026; alt:
+    „offen bis zur Messung in der VM“). Beide Programme tragen eine Ressource
     `RT_MESSAGETABLE` (Name 1, Sprache neutral), geschrieben vom Bauskript der Crate in Rust, ohne Werkzeug von Windows und ohne neue
     Abhängigkeit: `rust/crates/halter/build.rs` und `rust/crates/plattform/build.rs` mit dem gemeinsamen Schreiber
     `rust/crates/plattform/meldungen/ressource.rs`. Das Skript schreibt ein COFF-Objekt mit der Sektion `.rsrc` (Form von `windres`
@@ -3978,11 +4040,16 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     Meldungen: `werkbank-halter.exe` (`lib/wb-halter.exe`) IDs 1 und 2, je `%1`; `wb-plattform.exe` IDs 12, 70, 99 und 101 bis 118
     des Dienstes, je `%1`, und 200 bis 299 der Einrichtung, je eine feste Zeile mit Exitcode und Bedeutung, weil die Einrichtung keinen
     Einfügetext schreibt. Die geschriebenen IDs tragen keine Bits für Stufe, Kunde oder Facility; die Anzeige sucht die Meldung unter
-    derselben vollen ID. Die MSI trägt kein `EventMessageFile` ein (Entscheid des Orchestrators, 04.12.2026; Grund in Nachtrag B3,
-    Punkt 5); die Ressourcen bleiben in den Programmen. Offen bleibt ein Wert, der keine Datei des Pakets nennt. Kandidat ist eine
-    Meldungsdatei des Systems mit der Meldung `%1` je ID (hergeleitet, nicht gemessen); sie wird vor dem Pilot in der VM gemessen. Zeigt
-    die Messung die Zeile nicht oder hält EventLog dann eine Datei, geht der Pilot ohne Meldungstabelle. Die Anzeige zeigt dann den
-    Hinweis, die Beschreibung fehle, mit den Daten. alt: „Die MSI trägt je Quelle `EventMessageFile` ein (Nachtrag B3, Punkt 5).“
+    derselben vollen ID. Die MSI trägt je Quelle `EventMessageFile` auf die Meldungsdatei des Systems
+    `%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\EventLogMessages.dll` ein, die je ID `%1` meldet (Nachtrag B3, Punkt 5;
+    Entscheid des Orchestrators, 04.12.2026, Kandidat D); die Einrichtung schreibt ihre feste Zeile als erste Einfügung. Die Ressourcen
+    `RT_MESSAGETABLE` bleiben in den Programmen; die Anzeige nutzt sie nicht. Gemessen am 04.12.2026 in der VM (Blöcke D und B25,
+    Nachtrag B3, Punkt 5): Die Anzeige zeigt die Zeile, und EventLog läuft bei Installation, Upgrade, `/x` und `/x PURGE=1` durch.
+    Geschlossen wird OPEN 41 mit dem Abnahmeblock des Pilots. alt: „Die MSI trägt kein `EventMessageFile` ein (…); die Ressourcen
+    bleiben in den Programmen. Offen bleibt ein Wert, der keine Datei des Pakets nennt. Kandidat ist eine Meldungsdatei des Systems mit
+    der Meldung `%1` je ID (hergeleitet, nicht gemessen); sie wird vor dem Pilot in der VM gemessen. Zeigt die Messung die Zeile nicht
+    oder hält EventLog dann eine Datei, geht der Pilot ohne Meldungstabelle. Die Anzeige zeigt dann den Hinweis, die Beschreibung
+    fehle, mit den Daten.“ Davor: „Die MSI trägt je Quelle `EventMessageFile` ein (Nachtrag B3, Punkt 5).“
     Gemessen am 03.12.2026: die Tests der
     IDs und Bytes (`tests/meldungen.rs` beider Crates) und der Kreuzbau für gnu und msvc mit echtem Link; `llvm-readobj
     --coff-resources` zeigt in allen vier Programmen `MESSAGETABLE`, Sprache 0. Offen: in der VM die Anzeige (`Get-WinEvent ... |
@@ -4112,6 +4179,13 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     `env!("CARGO_PKG_VERSION")` aus. (b) Die Fassung zur Laufzeit: `werkbank-kern --version` liest `version` aus `manifest.json` neben
     `bin\` und endet rot, wenn die Datei fehlt. Empfehlung (hergeleitet): (a), weil die Ausgabe dann ohne Dateizugriff stimmt und ein
     Bau mit falscher Fassung schon vor der MSI scheitert.
+
+53. **C-Laufzeit ohne Merge Module (Nachtrag 04.12.2026), offen; nach dem Pilot.** Entscheid des Orchestrators, 04.12.2026: Für den
+    Pilot bleibt das Merge Module mit dem späten Entfernen beim Upgrade (Teil B1b, „Upgrade entfernt das alte Produkt zuletzt“). Danach
+    ist der Kandidat, die C-Laufzeit statisch zu linken (`+crt-static` für msvc) und das Merge Module zu streichen. Gründe: kein Eintrag
+    im Systemordner und keine geteilte Zählung mit anderen Produkten, und Microsoft führt das Merge Module nur noch als Altweg (hergeleitet). Folgen,
+    zu messen und zu entscheiden: der Bau aller Programme, `merge-module.txt`, `bau.py crt`, die Drittkomponenten und ihre Bedingungen.
+    Ein Bootstrapper mit `vc_redist` ist verworfen (Entscheid des Orchestrators, 04.12.2026).
 
 ## Quellen für Lizenz- und Formatfragen (Stand 20.11.2026)
 
