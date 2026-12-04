@@ -329,6 +329,8 @@ pub struct Dienst {
     pub(crate) schutz: crate::schutz::Schutz,
     /// The start identifiers of `Starten` (Nachtrag 29.11.2026, `startkennung.rs`).
     pub(crate) starts: crate::startkennung::Starts,
+    /// The code of the working copy of the start (Nachtrag "Arbeitskopie nach E4", `arbeitskopie.rs`); `None` without an error.
+    pub(crate) einstellungsdatei: Option<&'static str>,
 }
 
 /// DI-E2 points 1 and 2: the Firmenvorgabe of `lauf.firmenvorgabe`, checked once at the start. The delivered build expects the helper
@@ -363,6 +365,17 @@ fn ebenen_laden(cfg: &Startdatei) -> crate::ebenen::Ebenen {
         );
     }
     eb
+}
+
+/// Nachtrag "Arbeitskopie nach E4" points 1 to 3: the loader of `regelebenen` on the file `lauf.einstellungen`, once, right after the
+/// levels with the checked Firmenvorgabe. Without `lauf` there is no target and no error; without values of the company the loader
+/// narrows. The code of an error, never "no settings".
+fn arbeitskopie_schreiben(
+    cfg: &Startdatei,
+    ebenen: &crate::ebenen::Ebenen,
+) -> Option<&'static str> {
+    let lauf = cfg.lauf.as_ref()?;
+    crate::arbeitskopie::anwenden(&lauf.einstellungen, &ebenen.stand).err()
 }
 
 /// DI12 point 14: the marker file is read exactly once, at the start of the service (after the start file and the rights, before the socket).
@@ -422,6 +435,7 @@ impl Dienst {
         let bestand = crate::bestand::lesen(&cfg, &belegt)?;
         // DI-E2 point 1: once, after the Bestand and before the first viewer
         let ebenen = ebenen_laden(&cfg);
+        let einstellungsdatei = arbeitskopie_schreiben(&cfg, &ebenen);
         let mut sitzungen = Vec::new();
         if cfg.lauf.is_some() {
             let kern = zustandskern::Sitzungskern::neu_mit(&anfang_raum(&cfg.anfang), kern_grenze)
@@ -528,6 +542,7 @@ impl Dienst {
             schutz: crate::schutz::Schutz::default(),
             starts: crate::startkennung::Starts::neu(cfg_lauf_kennungen)
                 .mit_frist(cfg_lauf_kennungen_frist),
+            einstellungsdatei,
         };
         dienst.vorgabe_faden = dienst
             .cfg
@@ -2123,6 +2138,10 @@ impl Dienst {
         if worker.is_some() && anfrage.modell_waehlt_cli() {
             return self.ziel_ablehnen(&ziel, &Abgelehnt::fest("worker_ohne_modell"));
         }
+        // Nachtrag "Arbeitskopie nach E4" point 6: after an error of the working copy every start is refused until a restart
+        if let Some(code) = self.einstellungsdatei {
+            return self.ziel_ablehnen(&ziel, &crate::arbeitskopie::ablehnung(code));
+        }
         let Some(einst) = einstellungen_laden(&lauf.einstellungen) else {
             return self.ziel_ablehnen(&ziel, &Abgelehnt::fest("einst_unlesbar"));
         };
@@ -2602,6 +2621,10 @@ impl Dienst {
             // DI-E2 point 5: only with lauf.firmenvorgabe
             if let Some(v) = self.ebenen.zustand() {
                 dienst["firmenvorgabe"] = v;
+            }
+            // Nachtrag "Arbeitskopie nach E4" point 6: only with an error
+            if let Some(code) = self.einstellungsdatei {
+                dienst["einstellungsdatei"] = json!({ "code": code });
             }
         } else if let Some(s) = self.sitzungen.first() {
             dienst["kind"] = kind_von(s);

@@ -2626,6 +2626,110 @@ einem der Harnesses `pi` oder `opencode`.
    `namen.rs`. Fälle (neue Dateien): `di12_startwahl_lokal_ohne_messung` (Ziel ohne Server, `namen` leer) und
    `di12_starten_lokal_ohne_messung` (ein Start von `pi` auf dieser Route endet mit `modellwahl.kein_waehlbares_modell`).
 
+## Nachtrag 03.12.2026: Arbeitskopie nach E4 (Entscheide des Orchestrators, 03.12.2026)
+
+Grundlage: Vertrag 2 (`rust/spec/einstellungen/README.md`, Abschnitt „Fassung 2: Block `effort`“, Punkt „Wer den Block schreibt“, und
+OPEN 11 und 12), `rust/spec/regelebenen/README.md` Abschnitte 15.12.6 und 15.14 (der Lader, eine reine Funktion) und Entscheid E4. Wo
+dieser Nachtrag nichts sagt, gilt der Vertrag unverändert.
+
+1. **Wann.** Genau einmal beim Start des Dienstes, direkt nach dem Laden der Ebenen mit der geprüften Firmenvorgabe. Der Dienst
+   schreibt die Datei nicht vor einem `Starten` neu. Grund: Die Werte der Ebene `firma` ändern sich nur mit `sudo` und einem Neustart
+   des Dienstes.
+2. **Ohne Ziel.** Nennt die Startdatei kein `lauf.einstellungen`, schreibt der Dienst nichts, und es gibt keinen Fehler.
+2a. **Fassung 1.** Trägt die Datei die Fassung 1 (der Lader meldet `ebenen.datei_fassung`), schreibt der Dienst nichts, und es gibt
+   keinen Fehler; das Feld des Zustands fehlt. Grund: Fassung 1 trägt kein Feld, das der Lader verengt: keinen Block `effort`, kein
+   `harness`, keine `netzziele` und damit kein Ziel der Telemetrie. Ohne diese Felder ist nichts wählbar, was die Ebene `firma`
+   verengen könnte. Der Leser von Vertrag 2 lehnt eine Datei der Fassung 1 mit einem dieser Felder schon beim Lesen ab (Code
+   `einst.schluessel_unbekannt`). Die übrigen Codes des Laders sind Fehler nach Punkt 6 (Punkt 7).
+2b. **Ungültige Datei.** Lehnt der Leser von Vertrag 2 die Datei ab (der Lader meldet `ebenen.datei_ungueltig`), schreibt der Dienst
+   nichts, und es gibt keinen Fehler des Dienstes; das Feld des Zustands fehlt. Es gilt DI12 unverändert: Jedes `Starten` mit dieser
+   Datei endet mit `einst_unlesbar`, und nach einer gültigen Datei läuft der nächste Start. Grund: Eine ungültige Datei startet ohnehin
+   nichts. Eine spätere gültige Datei hat der Lader nicht verengt; sie fängt wie jede spätere Änderung der Vergleich vor dem Anwenden,
+   sobald er gebaut ist (Punkt 8, Entscheid E5). Das gilt auch für eine Datei der Fassung 1 mit einem Feld der Fassung 2 (Punkt 2a).
+2c. **Fehlende Datei.** Fehlt die Datei unter `lauf.einstellungen` oder ein Ordner auf ihrem Weg (`ENOENT`), schreibt der Dienst
+   nichts, und es gibt keinen Fehler des Dienstes; das Feld des Zustands fehlt. Es gilt DI12 unverändert: Jedes `Starten` endet mit
+   `einst_unlesbar`, und sobald eine gültige Datei da ist, läuft der nächste Start. Grund wie in Punkt 2b: Eine fehlende Datei startet
+   nichts, und eine später angelegte Datei ist eine spätere Änderung nach Punkt 8. Jede andere Lage am Pfad sperrt weiter als
+   `ebenen.datei_unsicher` (Punkt 4): keine reguläre Datei, ein Verweis und jeder andere Fehler beim Öffnen als `ENOENT`.
+3. **Ohne Werte der Firma.** Fehlt `lauf.firmenvorgabe`, oder lädt der Dienst die Firmenvorgabe nicht (etwa wegen falscher Rechte,
+   Vertrag 2), ruft der Dienst den Lader mit dem Stand ohne Werte der Ebene `firma`.
+   Er verengt also alles: kein Block `effort`, die leere Liste ohne Rückfrage, kein Ziel der Telemetrie. Die Datei wird geschrieben
+   (fail closed). Die bestehende Meldung zur Firmenvorgabe bleibt, wie sie ist; die Arbeitskopie verdeckt sie nicht.
+3a. **Werte ohne Stelle.** Die Werte im Feld `werte` einer geprüften Firmenvorgabe stehen in `stand.werte.firma`, auch wenn die
+   Startdatei kein `lauf.stelle` nennt. Ohne `lauf.stelle` bleiben nur `admins` und `leseklassen` leer, weil sie die Zuordnung zum
+   Pseudonym brauchen (`regelebenen` Abschnitt 15.12.6). Ein ungültiger Wert in `werte` ist auch ohne `lauf.stelle`
+   `firmenvorgabe.ladefehler`, wie mit Stelle; dann stehen keine Werte der Firma im Stand, und es gilt Punkt 3. Das ist strenger als
+   vorher (fail closed). alt: Der Stand blieb ohne `lauf.stelle` leer, auch mit gültiger Firmenvorgabe; ein ungültiger Wert in `werte`
+   änderte ohne `lauf.stelle` den Code nicht.
+4. **Prüfen vor dem Lesen**, über Deskriptoren:
+   - Der Ordner der Datei ist kein Verweis und ist für Gruppe und andere nicht beschreibbar.
+   - Die Datei ist eine reguläre Datei, kein Verweis, sie gehört der Kennung des Dienstes und hat genau den Modus 0600.
+   - Jede Verletzung ist `ebenen.datei_unsicher`, auch ein Pfad, der auf keine reguläre Datei führt (Ordner, FIFO, Gerät), und jeder
+     andere Fehler beim Öffnen als `ENOENT` (etwa `EACCES`). Nur `ENOENT` an der Datei oder einem Ordner des Pfads gilt als fehlend
+     (Punkt 2c).
+5. **Schreiben.**
+   - Der Dienst liest die Bytes und ruft `regelebenen::einstellungsdatei::schreiben(bytes, stand)`.
+   - Gleiche Bytes: Er schreibt nichts; Inode und Änderungszeit der Datei bleiben gleich.
+   - Andere Bytes: Er schreibt atomar im Ordner der Datei. Eine Nebendatei `.<Name der Datei>.neu.<pid>` wird mit
+     `O_CREAT|O_EXCL|O_NOFOLLOW` und Modus 0600 angelegt, geschrieben und mit `fsync` gesichert. Dann ersetzt `rename` die alte Datei,
+     und der Ordner wird mit `fsync` gesichert.
+   - Scheitert ein Schritt, entfernt der Dienst die Nebendatei über den Deskriptor des Ordners. Die alte Datei bleibt unverändert, und
+     im Ordner bleibt keine Restdatei.
+6. **Fehler.**
+   - Der Dienst startet trotzdem. Nur bei einem Fehler trägt der Zustand das Feld `dienst.einstellungsdatei` mit `{"code": "<code>"}`.
+     Bei Erfolg, ohne Ziel, bei Fassung 1, bei einer ungültigen und bei einer fehlenden Datei (Punkte 2b und 2c) fehlt das Feld; sein
+     Fehlen heißt „kein Fehler beim Schreiben der Arbeitskopie“. Grund: Der Zustand bleibt für jeden Lauf ohne Fehler gleich (Entscheid des Orchestrators,
+     03.12.2026).
+   - Jedes `Starten` lehnt er bis zum Neustart ab: `Ablehnung` mit `{"grund": "einstellungsdatei", "code": "<code>", "text": "<fester
+     Text>"}`. Das folgt der Form von Punkt 3 des Abschnitts zur Startdatei: `grund` ist ein festes Wort, `code` der Code.
+   - Ein Fehler geht nie als „keine Einstellungen“ durch.
+7. **Codes.** Zwei Codes des Laders reicht der Dienst unverändert weiter. `ebenen.datei_fassung` und `ebenen.datei_ungueltig` sind
+   keine Fehler des Dienstes (Punkte 2a und 2b; Grund dort). Zwei Codes kommen für das Schreiben dazu:
+
+   | Code | Wann | fester Text |
+   |---|---|---|
+   | `ebenen.datei_unsicher` | Verweis, keine reguläre Datei, ein anderer Fehler beim Öffnen als `ENOENT`, fremder Besitzer, Modus nicht 0600, Ordner als Verweis oder für andere beschreibbar | `Einstellungsdatei unsicher` |
+   | `ebenen.datei_schreiben` | Anlegen, Schreiben, `fsync`, `rename` oder `fsync` des Ordners scheitert | `Einstellungsdatei nicht schreibbar` |
+   | `ebenen.firmenwert_ungueltig`, `ebenen.datei_nicht_tragbar` | wie Abschnitt 15.14 von `regelebenen` | wie dort; fehlt dort ein fester Text, gilt `Einstellungsdatei nicht übernommen` |
+
+8. **Grenze.** Der Lader schreibt nur beim Start des Dienstes. Ändert der Nutzer die Datei danach, oder war sie beim Start ungültig
+   (Punkt 2b), verengt sie niemand. Der Vergleich vor dem Anwenden („Lauf starten“, Schritt 4b; Vertrag 2, Punkt „Werte der Admins“,
+   Entscheid E5) ist für den Block `effort`, die Optionen des Pilots und `leseklassen` **noch nicht gebaut**; der Code
+   `lauf.vorgabe_admin_erweitert` steht nur im Vertrag. Bis E5 gebaut ist, startet eine solche Datei mit jedem Effort und jeder Option,
+   die sie selbst erlaubt. Routen und Netzziele vergleicht Schritt 4b schon heute gegen `vorgabe.json`. E5 ist Pflicht vor dem Pilot
+   (Entscheid des Orchestrators, 03.12.2026).
+9. **Pflichtfälle** (Tests im Modul und Fälle des Dienstes):
+   - gleiche Bytes: kein Schreiben, Inode und Änderungszeit gleich;
+   - das Ziel ist ein Verweis: `ebenen.datei_unsicher`, das Ziel bleibt unverändert;
+   - fremder Besitzer oder Modus 0644: `ebenen.datei_unsicher`;
+   - Fehler beim `rename`: die alte Datei bleibt unverändert, keine Restdatei im Ordner;
+   - ohne `lauf.einstellungen`: nichts geschrieben, das Feld fehlt im Zustand;
+   - Datei der Fassung 1: Bytes und Inode unverändert, das Feld fehlt im Zustand, `Starten` läuft;
+   - ungültige Datei beim Start des Dienstes: nichts geschrieben, das Feld fehlt; `Starten` endet mit `einst_unlesbar`; nach einer
+     gültigen Datei läuft der nächste Start (Fälle `di12_startwahl_unlesbar`, `di12_starten_stufen_form_vor_einst`, unverändert);
+   - fehlende Datei beim Start des Dienstes: nichts geschrieben, das Feld fehlt; `Starten` endet mit `einst_unlesbar`; nach dem Anlegen
+     einer gültigen Datei läuft der nächste Start (Fall `di12_starten_einst_unlesbar`, unverändert);
+   - ein Ordner statt der Datei: `ebenen.datei_unsicher`, jedes `Starten` gesperrt;
+   - Ordner der Datei ohne Leserecht für den Dienst (`EACCES`): `ebenen.datei_unsicher`, jedes `Starten` gesperrt. Läuft der Test als
+     root und ist `EACCES` dort nicht herstellbar, deckt ihn ein Modultest mit eingespeistem Fehler;
+   - **offen, kommt mit E5:** ungültige Datei beim Start des Dienstes, danach eine gültige Datei mit einem Effort, den die Firma nicht
+     erlaubt: Der Vergleich vor dem Anwenden lehnt den Start ab. Dieser Fall ist nicht Teil des Baus der Arbeitskopie (Punkt 8);
+   - ohne `lauf.firmenvorgabe`: die Datei wird verengt geschrieben, kein Effort wählbar;
+   - gültige Firmenvorgabe ohne `lauf.stelle`: ein Effort ist wählbar (Punkt 3a);
+   - ein Fehler: jedes `Starten` wird mit `grund` `einstellungsdatei` abgelehnt;
+   - ungültiger Wert in `werte` ohne `lauf.stelle`: `firmenvorgabe.ladefehler`, kein Effort wählbar;
+   - im Prüfmodus eine Firmenvorgabe mit falschem Modus oder als Verweis: Sie wird nicht geladen, kein Effort wählbar. Einen fremden
+     Eigner stellt ein Test ohne root nicht her; ihn deckt der Einheitstest der Firmenvorgabe (`crates/dienst/src/firmenvorgabe.rs`,
+     Prüfung mit fremdem Eigner).
+   Mutanten nur im Einschluss.
+10. **Prüfgerüst.** Die Fälle des Dienstes schreiben nie eine Datei im Repository. `pruefclient.py` kopiert `@einstellungen` und
+    `einstellungen_inhalt` in den Wegwerf-Ordner des Falls, mit Modus 0600. Je ein Fall startet mit und ohne gültige Firmenvorgabe
+    (Punkt 9). Die übrigen Fälle bleiben, wie sie sind: Dateien der Fassung 1 schreibt der Dienst nicht (Punkt 2a), und Dateien der
+    Fassung 2 ohne `effort`, `harness` und Telemetrieziel bekommen dieselben Inhalte in kanonischen Bytes.
+    Die Testprogramme, die Efforts prüfen, laufen schon im Prüfmodus (`tests/gemeinsam`, `pruefmodus: true`). Sie legen eine gültige
+    Firmenvorgabe in ihren Wegwerf-Ordner; sie gehört der Kennung des Tests (Eignerregel des Prüfmodus, DI9). Ein neues Feld der
+    Startdatei gibt es dafür nicht.
+
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen

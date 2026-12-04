@@ -403,14 +403,20 @@ class Lauf:
                 return self.laufkind_datei()
             if x == "@einstellungen":
                 # addendum of 20.11.2026: a copy of the demonstration settings file of contract 2 (einstellungen/vorfuehrung.json next to this file);
-                # a case with "einstellungen_inhalt" gets a file of its own in its throw-away folder (the step Einstellungen changes it)
-                if "einstellungen_inhalt" in self.fall:
-                    f = os.path.join(self.base, "einst.json")
-                    if not os.path.exists(f):
-                        with open(f, "w") as h:
+                # a case with "einstellungen_inhalt" gets a file of its own in its throw-away folder (the step Einstellungen changes it).
+                # Nachtrag "Arbeitskopie nach E4" point 10: always a copy in the throw-away folder with the mode 0600, never a file of the
+                # repository (the service writes its working copy at the start)
+                f = os.path.join(self.base, "einst.json")
+                if not os.path.exists(f):
+                    fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                    with os.fdopen(fd, "w") as h:
+                        if "einstellungen_inhalt" in self.fall:
                             json.dump(self.fall["einstellungen_inhalt"], h)
-                    return f
-                return os.environ.get("DI_EINST") or os.path.join(HIER, "einstellungen", "vorfuehrung.json")
+                        else:
+                            with open(os.environ.get("DI_EINST") or os.path.join(HIER, "einstellungen", "vorfuehrung.json")) as q:
+                                h.write(q.read())
+                    os.chmod(f, 0o600)
+                return f
             if x == "@bestand":
                 return self.bestand_datei
             if x == "@gespraeche":

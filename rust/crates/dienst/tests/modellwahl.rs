@@ -90,10 +90,66 @@ fn kein_modell(grund: &str) -> Value {
     json!({"grund": grund, "code": "modellwahl.kein_waehlbares_modell", "text": "kein waehlbares Modell"})
 }
 
+/// Contract `dienst`, Nachtrag "Arbeitskopie nach E4" points 3a and 10: the limits of the block `effort` of `einst` as `werte` of a real
+/// Firmenvorgabe in the throw-away folder (folder 0700, file 0600, both of the user of the test). The service runs in test mode
+/// (`gemeinsam::startdatei`), checks it with the owner rule of the test mode (DI9) and writes the same block into its working copy, so
+/// the limits of the test hold. Without a block `effort` nothing: there is nothing to narrow.
+fn firmenvorgabe(w: &Wegwerf, einst: &Value, lauf: &mut Value) {
+    let Some(grenzen) = einst.get("effort").and_then(|e| e.get("grenzen")) else {
+        return;
+    };
+    let inhalt = json!({"admins": [], "leseklassen": [], "werte": {"effort.grenzen": grenzen}});
+    lauf["firmenvorgabe"] = json!(vorgabe_ablegen(w, &inhalt, 0o600, false).to_string_lossy());
+}
+
+/// The Firmenvorgabe `inhalt` at `<w>/vorgabe/firmenvorgabe.json` with the mode `modus`; with `verweis` the name is a link to a file
+/// of that content next to the folder (DI-E2 point 1: not safe).
+fn vorgabe_ablegen(w: &Wegwerf, inhalt: &Value, modus: u32, verweis: bool) -> PathBuf {
+    let ordner = w.0.join("vorgabe");
+    std::fs::create_dir(&ordner).expect("folder");
+    std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    let datei = ordner.join("firmenvorgabe.json");
+    let echt = if verweis {
+        w.0.join("vorgabe-ziel.json")
+    } else {
+        datei.clone()
+    };
+    std::fs::write(&echt, inhalt.to_string()).expect("Firmenvorgabe");
+    std::fs::set_permissions(&echt, std::fs::Permissions::from_mode(modus)).expect("mode");
+    if verweis {
+        std::os::unix::fs::symlink(&echt, &datei).expect("link");
+    }
+    datei
+}
+
 /// The service with the settings `einst` and, with `heim`, `lauf.modellwahl`.
 fn dienst(w: &Wegwerf, einst: &Value, heim: Option<&Path>) -> (Prozess, Probe) {
+    dienst_mit_vorgabe(w, einst, heim, Vorgabe::AusGrenzen, 0o600)
+}
+
+/// The Firmenvorgabe of [`dienst_mit_vorgabe`].
+#[derive(Clone, Copy)]
+enum Vorgabe<'a> {
+    /// The limits of the block `effort` of the settings ([`firmenvorgabe`]).
+    AusGrenzen,
+    /// No `lauf.firmenvorgabe`.
+    Keine,
+    /// This file as `lauf.firmenvorgabe`.
+    Datei(&'a Path),
+}
+
+/// [`dienst`] with the Firmenvorgabe `vorgabe` and the mode `modus` of the settings file.
+fn dienst_mit_vorgabe(
+    w: &Wegwerf,
+    einst: &Value,
+    heim: Option<&Path>,
+    vorgabe: Vorgabe<'_>,
+    modus: u32,
+) -> (Prozess, Probe) {
     let datei = w.0.join("einst.json");
     std::fs::write(&datei, einst.to_string()).expect("settings");
+    // Nachtrag "Arbeitskopie nach E4" point 4: the service writes the settings file only with the mode 0600
+    std::fs::set_permissions(&datei, std::fs::Permissions::from_mode(modus)).expect("mode");
     let mut start = startdatei(w, &[DIENST], &json!({}));
     let o = start.as_object_mut().expect("object");
     o.remove("kind");
@@ -107,6 +163,11 @@ fn dienst(w: &Wegwerf, einst: &Value, heim: Option<&Path>) -> (Prozess, Probe) {
     });
     if let Some(h) = heim {
         start["lauf"]["modellwahl"] = json!({"heim": h.to_string_lossy()});
+    }
+    match vorgabe {
+        Vorgabe::AusGrenzen => firmenvorgabe(w, einst, &mut start["lauf"]),
+        Vorgabe::Keine => {}
+        Vorgabe::Datei(d) => start["lauf"]["firmenvorgabe"] = json!(d.to_string_lossy()),
     }
     let prozess = Prozess::starten(w, &start);
     let probe = Probe::neu(&w.socket(), false);
@@ -719,6 +780,167 @@ fn die_startwahl_traegt_die_waehlbaren_modelle_einer_route_ohne_modell() {
     assert!(
         !p.nachrichten[n..].iter().any(|m| m["art"] == "Startwahl"),
         "a Startwahl without lauf.modellwahl and without a start"
+    );
+    ende(prozess, &w);
+}
+/// A case of [`die_arbeitskopie_haelt_den_effort_nur_mit_gueltiger_firmenvorgabe`]: name, content of the Firmenvorgabe, its mode,
+/// a link, an effort selectable, the code of the Firmenvorgabe in the state.
+type Lage<'a> = (&'a str, Option<&'a Value>, u32, bool, bool, Value);
+
+/// Contract `dienst`, Nachtrag "Arbeitskopie nach E4" points 3, 3a and 9: the service writes its working copy once at its start. With a
+/// valid Firmenvorgabe without `lauf.stelle` the block `effort` of the level `firma` stays, and an effort of it is selectable; without
+/// a Firmenvorgabe, with an invalid value in `werte`, with a wrong mode or as a link the loader narrows: the file loses its block
+/// `effort`, and a start with an effort ends with `start.effort_grenze`. No error of the working copy in any of them.
+#[test]
+fn die_arbeitskopie_haelt_den_effort_nur_mit_gueltiger_firmenvorgabe() {
+    let grenze = json!({"grenzen": [{"harness": "copilot", "klasse": "intern", "erlaubt": ["none", "low"]}]});
+    let gueltig =
+        json!({"admins": [], "leseklassen": [], "werte": {"effort.grenzen": grenze["grenzen"]}});
+    let ungueltig = json!({"admins": [], "leseklassen": [], "werte": {"effort.grenzen":
+        [{"harness": "copilot", "klasse": "gibt-es-nicht", "erlaubt": ["low"]}]}});
+    let lagen: [Lage<'_>; 5] = [
+        (
+            "ak-gueltig",
+            Some(&gueltig),
+            0o600,
+            false,
+            true,
+            Value::Null,
+        ),
+        ("ak-keine", None, 0o600, false, false, Value::Null),
+        (
+            "ak-ungueltig",
+            Some(&ungueltig),
+            0o600,
+            false,
+            false,
+            json!("firmenvorgabe.ladefehler"),
+        ),
+        (
+            "ak-modus",
+            Some(&gueltig),
+            0o666,
+            false,
+            false,
+            json!("firmenvorgabe.datei_unsicher"),
+        ),
+        (
+            "ak-verweis",
+            Some(&gueltig),
+            0o600,
+            true,
+            false,
+            json!("firmenvorgabe.datei_unsicher"),
+        ),
+    ];
+    for (name, inhalt, modus, verweis, waehlbar, code) in lagen {
+        let w = Wegwerf::neu(name);
+        let heim = w.0.join("heim");
+        std::fs::create_dir(&heim).expect("home");
+        liste_ablegen(&heim, &json!([ja("gpt-x", &json!(["low"]))]));
+        let pfad = inhalt.map(|i| vorgabe_ablegen(&w, i, modus, verweis));
+        let vorgabe = pfad.as_deref().map_or(Vorgabe::Keine, Vorgabe::Datei);
+        let (prozess, mut p) =
+            dienst_mit_vorgabe(&w, &einstellungen(&grenze), Some(&heim), vorgabe, 0o600);
+        let a = starten(
+            &mut p,
+            &start2("copilot", &json!("gpt-x"), "cloud-frei", &json!("low")),
+            &json!({}),
+        );
+        let datei: Value =
+            serde_json::from_slice(&std::fs::read(w.0.join("einst.json")).expect("read"))
+                .expect("JSON");
+        let z = p.zustand();
+        assert!(
+            z["dienst"].get("einstellungsdatei").is_none(),
+            "{name}: {z}"
+        );
+        if inhalt.is_some() {
+            assert_eq!(z["dienst"]["firmenvorgabe"]["code"], code, "{name}: {z}");
+        } else {
+            assert!(z["dienst"].get("firmenvorgabe").is_none(), "{name}: {z}");
+        }
+        if waehlbar {
+            let s1 = a.unwrap_or_else(|a| panic!("{name}: refused: {a}"));
+            assert_eq!(startdatei_von(&w, &s1)["effort"], "low", "{name}");
+            assert_eq!(datei["effort"], grenze, "{name}");
+        } else {
+            assert_eq!(a.expect_err(name)["code"], "start.effort_grenze", "{name}");
+            assert!(datei.get("effort").is_none(), "{name}: {datei}");
+        }
+        ende(prozess, &w);
+    }
+}
+
+/// Contract `dienst`, Nachtrag "Arbeitskopie nach E4" points 4 and 6: a settings file with the mode 0644 is
+/// `ebenen.datei_unsicher`. The service starts all the same, names the code in its state, refuses every `Starten` with `grund`
+/// `einstellungsdatei` and leaves the file as it was.
+#[test]
+fn ein_fehler_der_arbeitskopie_lehnt_jedes_starten_ab() {
+    let w = Wegwerf::neu("ak-fehler");
+    let einst = einstellungen(&Value::Null);
+    let (prozess, mut p) = dienst_mit_vorgabe(&w, &einst, None, Vorgabe::Keine, 0o644);
+    let erwartet = json!({"grund": "einstellungsdatei", "code": "ebenen.datei_unsicher", "text": "Einstellungsdatei unsicher"});
+    for start in [
+        start2("copilot", &json!("gpt-x"), "cloud-frei", &Value::Null),
+        start2("pi", &json!("qwen3:8b"), "lokal-zu", &Value::Null),
+    ] {
+        let a = starten(&mut p, &start, &json!({})).expect_err("refused");
+        assert_eq!(
+            json!({"grund": a["grund"], "code": a["code"], "text": a["text"]}),
+            erwartet,
+            "{a}"
+        );
+    }
+    let z = p.zustand();
+    assert_eq!(
+        z["dienst"]["einstellungsdatei"],
+        json!({"code": "ebenen.datei_unsicher"}),
+        "{z}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(w.0.join("einst.json")).expect("read"),
+        einst.to_string()
+    );
+    ende(prozess, &w);
+}
+
+/// Contract `dienst`, Nachtrag "Arbeitskopie nach E4" point 2a: a file of version 1 stays as it is (bytes, inode, time of change), the
+/// state names no error, and `Starten` is not refused for the working copy.
+#[test]
+fn eine_datei_der_fassung_1_bleibt_und_starten_laeuft() {
+    use std::os::unix::fs::MetadataExt;
+    let w = Wegwerf::neu("ak-fassung1");
+    let einst = json!({"fassung": 1, "klassen": ["oeffentlich", "intern", "kundendaten"], "vorgabestufe": "kundendaten",
+        "routen": [{"schluessel": "cloud-frei", "art": "cloud", "klasse": "intern"}],
+        "kunden": [{"schluessel": "k-beispiel", "erlaubt": [], "verboten": []}],
+        "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": []}});
+    let datei = w.0.join("einst.json");
+    let (prozess, mut p) = dienst_mit_vorgabe(&w, &einst, None, Vorgabe::Keine, 0o600);
+    let z = p.zustand();
+    assert!(z["dienst"].get("einstellungsdatei").is_none(), "{z}");
+    let vorher = std::fs::metadata(&datei).expect("meta");
+    let a = starten(
+        &mut p,
+        &start2(
+            "claude",
+            &json!("claude-sonnet-5-5"),
+            "cloud-frei",
+            &Value::Null,
+        ),
+        &json!({}),
+    );
+    if let Err(a) = &a {
+        assert_ne!(a["grund"], "einstellungsdatei", "{a}");
+    }
+    let nachher = std::fs::metadata(&datei).expect("meta");
+    assert_eq!(
+        (vorher.ino(), vorher.mtime(), vorher.mtime_nsec()),
+        (nachher.ino(), nachher.mtime(), nachher.mtime_nsec())
+    );
+    assert_eq!(
+        std::fs::read_to_string(&datei).expect("read"),
+        einst.to_string()
     );
     ende(prozess, &w);
 }

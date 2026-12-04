@@ -8,6 +8,7 @@ use start::{Pfadform, Startdatei, Startform};
 
 use crate::fehler::Fehler;
 use crate::konfig_form::Konfig;
+use crate::ziele::admin::{Bezug, Tripel};
 
 /// The source of the list of step 4b: the start, its route, the configuration and the time of the choice.
 pub type Quelle<'a> = &'a dyn Fn(&Startdatei, &Route, &Konfig, i64) -> Option<modellwahl::Liste>;
@@ -25,18 +26,24 @@ pub struct Geprueft {
 /// Steps 4, the lock of `auto`, 4a and 4b in this order. `bytes` is the text of the start file (step 2), `pfadform` the path
 /// rule of `arbeitsordner` of the system that reads it, `einst` and `konfig` come from step 3. `vorgabe` reads the default of
 /// the firm, for every route. `wahl` is the source of the list of step 4b, only for a worker (`None` without `--worker`: no list
-/// is read and no clock is asked). `jetzt_ms` is the clock of the choice, asked only with `wahl`.
+/// is read and no clock is asked). `jetzt_ms` is the clock of the choice, asked only with `wahl`. `admin` carries the bytes of
+/// the settings file and the state of the company default for the values of the admins ([`crate::ziele::admin::pruefen`]);
+/// `None` while no reader of the company default (crate `vorgabe-leser`) is hooked in: then the values of the admins are not
+/// compared.
 ///
 /// # Errors
 /// 65 with the `start.*` code (step 4); 69 `lauf.modell_auto`; 78 `lauf.ziel_fehlt` or 65 `start.schluessel_fehlt` (step 4a);
-/// the codes of the reader `vorgabe` and of [`crate::ziele::schnitt::pruefen`]; the codes of [`modellwahl_pruefen`]; 70
-/// `lauf.intern` when the route of a checked start is missing.
+/// the codes of the reader `vorgabe`, of [`crate::ziele::schnitt::pruefen`] and of [`crate::ziele::admin::pruefen`]; the codes
+/// of [`modellwahl_pruefen`]; 70 `lauf.intern` when the route of a checked start is missing.
+// eight inputs: the checks of steps 4 to 4b each take one, and the readers stay outside so that the checks open no file
+#[allow(clippy::too_many_arguments)]
 pub fn pruefen(
     bytes: &[u8],
     pfadform: Pfadform,
     einst: &Einstellungen,
     konfig: &Konfig,
     vorgabe: impl FnOnce() -> Result<Einstellungen, Fehler>,
+    admin: Option<Bezug<'_>>,
     wahl: Option<Quelle<'_>>,
     jetzt_ms: impl FnOnce() -> Option<i64>,
 ) -> Result<Geprueft, Fehler> {
@@ -54,7 +61,18 @@ pub fn pruefen(
     // step 4a
     ziel_pruefen(art, route, start.modell())?;
     // the route table only from the default of the firm; the user may strike, never add or change (A45)
-    crate::ziele::schnitt::pruefen(&vorgabe()?, einst)?;
+    let vorgabe = vorgabe()?;
+    crate::ziele::schnitt::pruefen(&vorgabe, einst)?;
+    // the values of the admins (contract 2, "Vergleich in Schritt 4b"): the list without asking, the efforts of the start and
+    // the targets of the telemetry against the Soll of the loader; right after the route table and before the model list
+    if let Some(bezug) = admin {
+        let tripel = Tripel {
+            harness: start.harness(),
+            route: start.route(),
+            modell: start.modell(),
+        };
+        crate::ziele::admin::pruefen(bezug, einst, &vorgabe, tripel)?;
+    }
     // step 4b, only for a worker: the model and the effort passed on are waehlbar after the list of contract modellwahl;
     // before step 5, so no child and no file exist yet and the folder mark stays untouched
     let denkt = match wahl {

@@ -234,10 +234,11 @@ fn bis_6b<S: WinSystem>(sys: &S, startdatei: &Path, worker: bool) -> Result<BisS
     // before step 3: the drive of the system in the session, then the places of stage 11 and step 6b, taken once for the run
     let orte = orte_nehmen(sys)?;
     // step 3: first the folder of the person and the own configuration, then the settings file, whose path stands in it
-    let (personenordner, konfig, einst) = konfig_und_einstellungen(sys)?;
+    let (personenordner, konfig, gelesen) = konfig_und_einstellungen(sys)?;
     let ort = &personenordner.ort;
     // steps 4, the lock of auto, 4a and 4b
-    let geprueft = route_pruefen(sys, &text, ort, &konfig, &einst, worker)?;
+    let geprueft = route_pruefen(sys, &text, ort, &konfig, &gelesen, worker)?;
+    let einst = &gelesen.einst;
     let start = &geprueft.start;
     let route = einst.route(start.route()).ok_or(Fehler::Intern)?;
     // the folder of step 5c: the parent folder of the start file, without `canonicalize`, since the path has the form of
@@ -411,7 +412,7 @@ pub fn konfig_lesen<S: WinSystem>(
 pub fn einstellungen_lesen<S: WinSystem>(
     sys: &S,
     pfad: &Path,
-) -> Result<einstellungen::Einstellungen, Fehler> {
+) -> Result<crate::konfig_form::GeleseneEinstellungen, Fehler> {
     let datei = sys
         .einstellungen_oeffnen(pfad)
         .ok_or(Fehler::EinstUnlesbar)?;
@@ -458,7 +459,7 @@ pub fn konfig_und_einstellungen<S: WinSystem>(
     (
         Personenordner<S::LaufOrdner>,
         crate::konfig_form::Konfig,
-        einstellungen::Einstellungen,
+        crate::konfig_form::GeleseneEinstellungen,
     ),
     Fehler,
 > {
@@ -504,7 +505,7 @@ pub fn route_pruefen<S: WinSystem>(
     text: &[u8],
     ort: &Ort,
     konfig: &crate::konfig_form::Konfig,
-    einst: &einstellungen::Einstellungen,
+    gelesen: &crate::konfig_form::GeleseneEinstellungen,
     worker: bool,
 ) -> Result<crate::route_pruefung::Geprueft, Fehler> {
     let quelle = |start: &start::Startdatei,
@@ -521,9 +522,12 @@ pub fn route_pruefen<S: WinSystem>(
     crate::route_pruefung::pruefen(
         text,
         start::Pfadform::Windows,
-        einst,
+        &gelesen.einst,
         konfig,
         || vorgabe_lesen(sys, ort),
+        // the values of the admins: compared once the reader of the company default (crate `vorgabe-leser`) is hooked in,
+        // then `Some(Bezug { datei: &gelesen.bytes, firma })` with the bytes step 3 read and checked
+        None,
         worker.then_some(&quelle),
         || sys.jetzt_ms(),
     )

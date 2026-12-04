@@ -36,6 +36,8 @@ fn einstellungen(w: &Wegwerf) -> String {
         include_str!("werkzeug/einstellungen/vorfuehrung.json"),
     )
     .expect("settings");
+    // Nachtrag "Arbeitskopie nach E4" point 4: the service writes the settings file only with the mode 0600
+    std::fs::set_permissions(&pfad, std::fs::Permissions::from_mode(0o600)).expect("mode 0600");
     pfad.to_string_lossy().into_owned()
 }
 

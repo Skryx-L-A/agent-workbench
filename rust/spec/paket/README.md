@@ -2226,6 +2226,9 @@ meldet kein LNK4099 (gemessen vom Vorschlag: Bau und clippy für msvc ohne `+crt
 API-Sätze der universellen C-Laufzeit `api-ms-win-crt-*` (heap, locale, math, runtime, stdio, string, time, utility) und DLLs von Windows
 (KERNEL32, kernelbase, ntdll, advapi32, userenv, ws2_32, bcrypt, bcryptprimitives, crypt32, secur32, combase, shell32, IPHLPAPI,
 api-ms-win-core-synch). Die universelle C-Laufzeit (`ucrtbase.dll`) gehört seit Windows 10 zu Windows; das Merge Module enthält sie nicht.
+Dazu kommt `fwpuclnt.dll`, der Teil der Windows-Filterplattform im Nutzermodus. `wb-plattform.exe` importiert sie für die Listen der
+Filter-Engine. Gemessen im MSI-Bau der VM am 04.12.2026: `paket.crt_fremd_dll` nur für `wb-plattform.exe` mit `fwpuclnt.dll`, kein
+weiterer Befund.
 
 **Prüfung der Regel.** `python3 -I rust/paket/bau.py crt <programm> …` liest die Importtabelle, die Tabelle der verzögerten Importe
 und das Load Config Directory jeder PE32+-Datei. Grün ist ein Programm, das `VCRUNTIME140.dll` importiert und sonst nur DLLs aus zwei festen Listen und API-Sätze:

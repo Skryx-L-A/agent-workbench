@@ -209,3 +209,6 @@ mod systemd;
 #[cfg(all(unix, feature = "pruefbau"))]
 #[doc(hidden)]
 pub mod pruefmittel;
+
+// The working copy of the settings after E4 (contract `dienst`, Nachtrag "Arbeitskopie nach E4"); declared last, see above.
+mod arbeitskopie;

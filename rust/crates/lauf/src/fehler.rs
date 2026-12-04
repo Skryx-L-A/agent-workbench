@@ -46,6 +46,9 @@ pub enum Fehler {
     VorgabeRouteAbweichend,
     /// Step 4b: the switch `eingeschraenktes_token` of a route of the user differs from the default.
     VorgabeSchalter,
+    /// Step 4b: the settings of the user widen a value of the admins against the default of the firm (contract 2, "Vergleich
+    /// in Schritt 4b"): the list without asking, the efforts of the start or a target of the telemetry.
+    VorgabeAdminErweitert,
     /// Step 4b, only with `--worker`: the list of contract `modellwahl` is missing, invalid, `nicht_geprueft`, too old or
     /// from the future (lage 1).
     ModellwahlNichtGeprueft,
@@ -144,6 +147,7 @@ impl Fehler {
             Fehler::VorgabeRouteFremd => "lauf.vorgabe_route_fremd",
             Fehler::VorgabeRouteAbweichend => "lauf.vorgabe_route_abweichend",
             Fehler::VorgabeSchalter => "lauf.vorgabe_schalter",
+            Fehler::VorgabeAdminErweitert => "lauf.vorgabe_admin_erweitert",
             Fehler::ModellwahlNichtGeprueft => "lauf.modellwahl_nicht_geprueft",
             Fehler::ModellNichtWaehlbar => "lauf.modell_nicht_waehlbar",
             Fehler::ModellAuto => "lauf.modell_auto",
@@ -205,6 +209,7 @@ impl Fehler {
             Fehler::VorgabeSchalter => {
                 "Schalter eingeschraenktes_token weicht von der Vorgabe der Firma ab"
             }
+            Fehler::VorgabeAdminErweitert => "Wert der Admins weiter als die Vorgabe der Firma",
             Fehler::ModellwahlNichtGeprueft => "Modellliste nicht geprueft",
             Fehler::ModellNichtWaehlbar => "Modell nicht waehlbar",
             Fehler::ModellAuto => "Modell mit auto im Namen gesperrt",
@@ -286,6 +291,7 @@ impl Fehler {
             | Fehler::VorgabeRouteFremd
             | Fehler::VorgabeRouteAbweichend
             | Fehler::VorgabeSchalter
+            | Fehler::VorgabeAdminErweitert
             | Fehler::OrdnerMarkeKaputt
             | Fehler::OrdnerMarkeKennung
             | Fehler::PaketForm => 78,
@@ -460,8 +466,9 @@ mod tests {
             Fehler::VorgabeRouteFremd,
             Fehler::VorgabeRouteAbweichend,
             Fehler::VorgabeSchalter,
+            Fehler::VorgabeAdminErweitert,
         ];
-        let soll: [&str; 7] = [
+        let soll: [&str; 8] = [
             "lauf.vorgabe_fehlt: Vorgabe der Firma fehlt\n",
             "lauf.vorgabe_unsicher: Vorgabe der Firma nicht root-eigen, beschreibbar oder ein Verweis\n",
             "lauf.vorgabe_kaputt: Vorgabe der Firma ungueltig\n",
@@ -469,6 +476,7 @@ mod tests {
             "lauf.vorgabe_route_fremd: Route nicht in der Vorgabe der Firma\n",
             "lauf.vorgabe_route_abweichend: Route weicht von der Vorgabe der Firma ab\n",
             "lauf.vorgabe_schalter: Schalter eingeschraenktes_token weicht von der Vorgabe der Firma ab\n",
+            "lauf.vorgabe_admin_erweitert: Wert der Admins weiter als die Vorgabe der Firma\n",
         ];
         for (f, zeile) in alle.iter().zip(soll) {
             assert_eq!((f.exitcode(), f.zeile().as_str()), (78, zeile));

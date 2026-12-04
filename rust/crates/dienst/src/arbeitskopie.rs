@@ -1,0 +1,720 @@
+//! The working copy of the settings after E4 (contract `dienst`, Nachtrag "Arbeitskopie nach E4"; contract `regelebenen`, section
+//! 15.14): once at the start of the service, right after the levels are loaded with the checked Firmenvorgabe, the loader of
+//! `regelebenen` writes the block `effort` and the options of the pilot of the level `firma` into the file `lauf.einstellungen`.
+//!
+//! SECURITY: fail closed. Every error gives its code and the old file stays as it was; an error never passes as "no settings".
+//! The checks go over descriptors: the folder is opened without following a link and checked (no write right for group and others),
+//! the file is opened relative to it without following a link and checked (a regular file of the service's own user with exactly
+//! the mode 0600). New bytes go into a side file made exclusively with mode 0600, `fsync`, `rename` onto the file and `fsync` of the
+//! folder; a failed step removes the side file over the folder's descriptor.
+
+use regelebenen::Stand;
+
+use crate::starten::Abgelehnt;
+
+/// A link, no regular file, another owner, a mode other than 0600, a folder that is a link or writable for others, or another
+/// refusal at the path than a missing file (a missing file is no error, point 4).
+pub(crate) const DATEI_UNSICHER: &str = "ebenen.datei_unsicher";
+/// Making, writing, `fsync` or `rename` of the side file or `fsync` of the folder failed.
+pub(crate) const DATEI_SCHREIBEN: &str = "ebenen.datei_schreiben";
+/// The fixed word of the refusal of every `Starten` after an error (point 6 of the Nachtrag).
+pub(crate) const GRUND: &str = "einstellungsdatei";
+
+/// The fixed text to a code of the table in point 7 of the Nachtrag.
+fn text_zu(code: &str) -> &'static str {
+    match code {
+        DATEI_UNSICHER => "Einstellungsdatei unsicher",
+        DATEI_SCHREIBEN => "Einstellungsdatei nicht schreibbar",
+        _ => "Einstellungsdatei nicht übernommen",
+    }
+}
+
+/// The refusal of every `Starten` after an error with `code` (point 6 of the Nachtrag).
+pub(crate) fn ablehnung(code: &str) -> Abgelehnt {
+    Abgelehnt {
+        grund: GRUND.to_owned(),
+        code: code.to_owned(),
+        text: text_zu(code).to_owned(),
+    }
+}
+
+/// Applies the loader to the file `pfad` with the levels `stand`. `Ok(true)`: new bytes were written; `Ok(false)`: the loader gave
+/// the same bytes, and nothing was written (inode and time of change stay).
+///
+/// # Errors
+/// The code of point 7 of the Nachtrag; the file stays unchanged. Under Windows the working copy is not built yet:
+/// [`DATEI_SCHREIBEN`] (fail closed).
+pub(crate) fn anwenden(pfad: &str, stand: &Stand) -> Result<bool, &'static str> {
+    #[cfg(unix)]
+    {
+        unix::anwenden_mit(pfad, stand, crate::sys::euid(), &unix::umbenennen)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (pfad, stand);
+        Err(DATEI_SCHREIBEN)
+    }
+}
+
+#[cfg(unix)]
+mod unix {
+    use std::ffi::{OsStr, OsString};
+    use std::io::{Read, Write};
+    use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::Path;
+
+    use regelebenen::Stand;
+    use rustix::fs::{AtFlags, FileType, Mode, OFlags};
+    use rustix::io::Errno;
+
+    use super::{DATEI_SCHREIBEN, DATEI_UNSICHER};
+
+    /// The bound of the settings file, the same as for reading it at a start (contract `dienst`, DI12 point 3, 65 536 bytes).
+    const EINST_MAX: u64 = 65_536;
+
+    /// The mode of the file and of the side file: read and write for the owner only.
+    const MODUS: Mode = Mode::RUSR.union(Mode::WUSR);
+
+    /// The bits of a folder writable for group or others.
+    const FREMD_SCHREIBBAR: Mode = Mode::WGRP.union(Mode::WOTH);
+
+    /// The step `rename` of the side file onto the file, both names relative to the folder (the seam of the tests).
+    pub(super) type Umbenennen = dyn Fn(BorrowedFd<'_>, &OsStr, &OsStr) -> std::io::Result<()>;
+
+    /// [`Umbenennen`] with the call of the system.
+    pub(super) fn umbenennen(
+        ordner: BorrowedFd<'_>,
+        von: &OsStr,
+        nach: &OsStr,
+    ) -> std::io::Result<()> {
+        rustix::fs::renameat(ordner, von, ordner, nach).map_err(Into::into)
+    }
+
+    /// The folder of the file: opened without following a link, a folder, and no write right for group and others. `None`: a
+    /// folder of the path is missing (ENOENT).
+    fn ordner_oeffnen(ordner: &Path) -> Result<Option<OwnedFd>, &'static str> {
+        let flaggen = OFlags::from_iter([
+            OFlags::RDONLY,
+            OFlags::DIRECTORY,
+            OFlags::NOFOLLOW,
+            OFlags::CLOEXEC,
+        ]);
+        let fd = match rustix::fs::open(ordner, flaggen, Mode::empty()) {
+            Ok(fd) => fd,
+            Err(Errno::NOENT) => return Ok(None),
+            // a link (ELOOP, or ENOTDIR together with O_DIRECTORY) and every other refusal
+            Err(_) => return Err(DATEI_UNSICHER),
+        };
+        let st = rustix::fs::fstat(&fd).map_err(|_| DATEI_UNSICHER)?;
+        if FileType::from_raw_mode(st.st_mode) != FileType::Directory
+            || Mode::from_raw_mode(st.st_mode).intersects(FREMD_SCHREIBBAR)
+        {
+            return Err(DATEI_UNSICHER);
+        }
+        Ok(Some(fd))
+    }
+
+    /// The file `name` in `ordner`: opened without following a link and without blocking on a FIFO, a regular file of `eigner`
+    /// with exactly the mode 0600; its bytes up to one byte over [`EINST_MAX`]. `None`: the file is missing (ENOENT).
+    fn datei_lesen(
+        ordner: BorrowedFd<'_>,
+        name: &OsStr,
+        eigner: u32,
+    ) -> Result<Option<Vec<u8>>, &'static str> {
+        let flaggen = OFlags::from_iter([
+            OFlags::RDONLY,
+            OFlags::NOFOLLOW,
+            OFlags::NONBLOCK,
+            OFlags::CLOEXEC,
+        ]);
+        let fd = match rustix::fs::openat(ordner, name, flaggen, Mode::empty()) {
+            Ok(fd) => fd,
+            Err(Errno::NOENT) => return Ok(None),
+            Err(_) => return Err(DATEI_UNSICHER),
+        };
+        let st = rustix::fs::fstat(&fd).map_err(|_| DATEI_UNSICHER)?;
+        // a folder, a FIFO or a device in the place of the file is no missing file
+        if FileType::from_raw_mode(st.st_mode) != FileType::RegularFile {
+            return Err(DATEI_UNSICHER);
+        }
+        if st.st_uid != eigner || Mode::from_raw_mode(st.st_mode) != MODUS {
+            return Err(DATEI_UNSICHER);
+        }
+        let mut roh = Vec::new();
+        std::fs::File::from(fd)
+            .take(EINST_MAX + 1)
+            .read_to_end(&mut roh)
+            .map_err(|_| DATEI_UNSICHER)?;
+        Ok(Some(roh))
+    }
+
+    /// Writes `roh` into the side file `neben`, renames it onto `name` and calls `fsync` on the folder. A failed step removes the
+    /// side file over the folder's descriptor; a side file that could not be made is not there to remove.
+    fn ersetzen(
+        ordner: BorrowedFd<'_>,
+        name: &OsStr,
+        neben: &OsStr,
+        roh: &[u8],
+        umbenennen: &Umbenennen,
+    ) -> Result<(), &'static str> {
+        let flaggen = OFlags::from_iter([
+            OFlags::WRONLY,
+            OFlags::CREATE,
+            OFlags::EXCL,
+            OFlags::NOFOLLOW,
+            OFlags::CLOEXEC,
+        ]);
+        let fd = rustix::fs::openat(ordner, neben, flaggen, MODUS).map_err(|_| DATEI_SCHREIBEN)?;
+        let geschrieben = (|| -> std::io::Result<()> {
+            // the mode is exactly 0600 whatever the umask of the process is
+            rustix::fs::fchmod(&fd, MODUS)?;
+            let mut datei = std::fs::File::from(fd);
+            datei.write_all(roh)?;
+            datei.sync_all()?;
+            drop(datei);
+            umbenennen(ordner, neben, name)
+        })();
+        if geschrieben.is_err() {
+            let _ = rustix::fs::unlinkat(ordner, neben, AtFlags::empty());
+            return Err(DATEI_SCHREIBEN);
+        }
+        rustix::fs::fsync(ordner).map_err(|_| DATEI_SCHREIBEN)
+    }
+
+    /// [`super::anwenden`] with the owner `eigner` the file must have and the step `umbenennen` (the seams of the tests).
+    pub(super) fn anwenden_mit(
+        pfad: &str,
+        stand: &Stand,
+        eigner: u32,
+        umbenennen: &Umbenennen,
+    ) -> Result<bool, &'static str> {
+        let p = Path::new(pfad);
+        let (Some(ordner), Some(name)) = (p.parent(), p.file_name()) else {
+            return Err(DATEI_UNSICHER);
+        };
+        // point 4: a missing file (ENOENT at the file or a folder of the path) starts nothing anyway, every start is
+        // `einst_unlesbar` (DI12); no error of the service
+        let Some(ordner) = ordner_oeffnen(ordner)? else {
+            return Ok(false);
+        };
+        // a file over the bound arrives with one byte more than the bound; the reader of contract 2 refuses it (DI12 point 3): an
+        // invalid file, point 2b
+        let Some(roh) = datei_lesen(ordner.as_fd(), name, eigner)? else {
+            return Ok(false);
+        };
+        let neu = match regelebenen::einstellungsdatei::schreiben(&roh, stand) {
+            Ok(neu) => neu,
+            // point 2a: a file of version 1 has no block `harness`, `effort` or `netzziele` (contract 2), nothing to narrow;
+            // point 2b: a file the reader of contract 2 refuses starts nothing anyway, every start is `einst_unlesbar` (DI12).
+            // Neither is an error of the service: nothing written, no field in the state.
+            Err(
+                regelebenen::einstellungsdatei::Dateifehler::Fassung(_)
+                | regelebenen::einstellungsdatei::Dateifehler::Eingabe(_),
+            ) => return Ok(false),
+            Err(f) => return Err(f.code()),
+        };
+        if neu == roh {
+            return Ok(false);
+        }
+        let mut neben = OsString::from(".");
+        neben.push(name);
+        neben.push(format!(".neu.{}", std::process::id()));
+        // a name with a byte of the form of a path is never made: `name` comes from `file_name`, the rest is fixed
+        debug_assert!(!neben.as_bytes().contains(&b'/'));
+        ersetzen(ordner.as_fd(), name, &neben, &neu, umbenennen)?;
+        Ok(true)
+    }
+}
+
+#[cfg(test)]
+#[cfg(unix)]
+mod tests {
+    use std::fs;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use std::path::{Path, PathBuf};
+
+    use regelebenen::Stand;
+    use serde_json::{Map, Value, json};
+
+    use super::unix::{anwenden_mit, umbenennen};
+    use super::{DATEI_SCHREIBEN, DATEI_UNSICHER, GRUND, ablehnung};
+
+    /// The demonstration file of contract 2 (version 2).
+    const VORFUEHRUNG: &str = include_str!("../../../spec/einstellungen/vorfuehrung.json");
+
+    /// A throw-away folder 0700 of the test, removed on drop.
+    struct Ordner(PathBuf);
+
+    impl Ordner {
+        fn neu(name: &str) -> Self {
+            let p = std::env::temp_dir().join(format!("ak-{}-{name}", std::process::id()));
+            let _ = fs::remove_dir_all(&p);
+            fs::create_dir_all(&p).expect("folder");
+            fs::set_permissions(&p, fs::Permissions::from_mode(0o700)).expect("mode");
+            Self(p)
+        }
+
+        /// The settings file `einst.json` with `inhalt` and `modus`.
+        fn datei(&self, inhalt: &[u8], modus: u32) -> PathBuf {
+            let d = self.0.join("einst.json");
+            fs::write(&d, inhalt).expect("file");
+            fs::set_permissions(&d, fs::Permissions::from_mode(modus)).expect("mode");
+            d
+        }
+
+        /// The names in the folder, sorted.
+        fn namen(&self) -> Vec<String> {
+            let mut n: Vec<String> = fs::read_dir(&self.0)
+                .expect("list")
+                .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+                .collect();
+            n.sort();
+            n
+        }
+    }
+
+    impl Drop for Ordner {
+        fn drop(&mut self) {
+            // a test that fails between taking and giving back the rights of a folder leaves it closed
+            freigeben(&self.0);
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// Gives the folder `p` and every folder below it (no link) the mode 0700 again, so that it can be removed.
+    fn freigeben(p: &Path) {
+        let _ = fs::set_permissions(p, fs::Permissions::from_mode(0o700));
+        for e in fs::read_dir(p).into_iter().flatten().flatten() {
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                freigeben(&e.path());
+            }
+        }
+    }
+
+    fn euid() -> u32 {
+        rustix::process::geteuid().as_raw()
+    }
+
+    fn text(p: &Path) -> &str {
+        p.to_str().expect("utf8")
+    }
+
+    /// The limits of the block `effort` of the tests (the demonstration file has no block `effort`).
+    fn grenzen() -> Value {
+        json!([{"harness": "claude", "klasse": "internal", "erlaubt": ["low", "high"]}])
+    }
+
+    /// The demonstration file with the block `effort` of [`grenzen`].
+    fn mit_effort() -> Vec<u8> {
+        let mut datei: Value = serde_json::from_str(VORFUEHRUNG).expect("JSON");
+        datei["effort"] = json!({ "grenzen": grenzen() });
+        serde_json::to_vec_pretty(&datei).expect("bytes")
+    }
+
+    /// The state with the values of the level `firma` that keep [`mit_effort`] as it is: its block `effort` and both options on.
+    fn stand_wie_vorfuehrung() -> Stand {
+        let datei: Value = serde_json::from_str(VORFUEHRUNG).expect("JSON");
+        let klassen = datei["klassen"]
+            .as_array()
+            .expect("classes")
+            .iter()
+            .map(|k| k.as_str().expect("class").to_owned())
+            .collect();
+        let mut firma = Map::new();
+        firma.insert("effort.grenzen".to_owned(), grenzen());
+        firma.insert("optionen.copilot_ohne_rueckfrage".to_owned(), json!(true));
+        firma.insert("optionen.copilot_telemetrie".to_owned(), json!(true));
+        let mut s = Stand {
+            klassen,
+            ..Stand::default()
+        };
+        s.werte.firma = firma;
+        s
+    }
+
+    /// [`mit_effort`] as the loader writes it with [`stand_wie_vorfuehrung`]: the same content in canonical bytes.
+    fn kanonisch() -> Vec<u8> {
+        regelebenen::einstellungsdatei::schreiben(&mit_effort(), &stand_wie_vorfuehrung())
+            .expect("canonical")
+    }
+
+    /// [`mit_effort`] with spaces to `laenge` bytes: before its closing brace (`innen`) or after it. Each byte matters within
+    /// the bound; after the bound the first 65 536 bytes alone are still a valid file.
+    fn gepolstert(laenge: usize, innen: bool) -> Vec<u8> {
+        let mut roh = mit_effort();
+        let polster = vec![b' '; laenge - roh.len()];
+        if innen {
+            let klammer = roh.pop();
+            assert_eq!(klammer, Some(b'}'));
+            roh.extend(polster);
+            roh.push(b'}');
+        } else {
+            roh.extend(polster);
+        }
+        assert_eq!(roh.len(), laenge);
+        roh
+    }
+
+    #[test]
+    fn the_same_bytes_write_nothing() {
+        let o = Ordner::neu("gleich");
+        // a valid file the loader keeps byte for byte, no invalid file (point 2b, also no write)
+        let k = kanonisch();
+        assert_eq!(
+            regelebenen::einstellungsdatei::schreiben(&k, &stand_wie_vorfuehrung()).expect("valid"),
+            k
+        );
+        let d = o.datei(&k, 0o600);
+        let vorher = fs::metadata(&d).expect("meta");
+        assert_eq!(
+            anwenden_mit(text(&d), &stand_wie_vorfuehrung(), euid(), &umbenennen),
+            Ok(false)
+        );
+        let nachher = fs::metadata(&d).expect("meta");
+        assert_eq!(vorher.ino(), nachher.ino());
+        assert_eq!(vorher.mtime(), nachher.mtime());
+        assert_eq!(vorher.mtime_nsec(), nachher.mtime_nsec());
+        assert_eq!(fs::read(&d).expect("read"), kanonisch());
+        assert_eq!(o.namen(), ["einst.json"]);
+    }
+
+    #[test]
+    fn without_values_of_the_company_the_file_is_narrowed_and_written() {
+        let o = Ordner::neu("eng");
+        let d = o.datei(&mit_effort(), 0o600);
+        let vorher = fs::metadata(&d).expect("meta").ino();
+        assert_eq!(
+            anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+            Ok(true)
+        );
+        let neu: Value = serde_json::from_slice(&fs::read(&d).expect("read")).expect("JSON");
+        assert!(neu.get("effort").is_none());
+        assert_eq!(
+            neu["harness"]["copilot"]["werkzeuge_ohne_rueckfrage"],
+            json!([])
+        );
+        // the host of the plan individual goes without the option (regelebenen 15.14)
+        assert!(
+            !neu.to_string()
+                .contains("telemetry.individual.githubcopilot.com")
+        );
+        let meta = fs::metadata(&d).expect("meta");
+        assert_ne!(
+            meta.ino(),
+            vorher,
+            "a new file took the place of the old one"
+        );
+        assert_eq!(meta.permissions().mode() & 0o7777, 0o600);
+        assert_eq!(meta.uid(), euid());
+        assert_eq!(o.namen(), ["einst.json"]);
+        // a second start finds the same bytes and writes nothing
+        assert_eq!(
+            anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+            Ok(false)
+        );
+    }
+
+    #[test]
+    fn with_the_values_of_the_company_an_effort_stays_selectable() {
+        let o = Ordner::neu("effort");
+        let d = o.datei(VORFUEHRUNG.as_bytes(), 0o600);
+        anwenden_mit(text(&d), &stand_wie_vorfuehrung(), euid(), &umbenennen).expect("applied");
+        let roh = fs::read(&d).expect("read");
+        let neu: Value = serde_json::from_slice(&roh).expect("JSON");
+        assert_eq!(neu["effort"]["grenzen"], grenzen());
+        assert_ne!(
+            einstellungen::lesen(&roh)
+                .expect("contract 2")
+                .effort_grenzen(),
+            []
+        );
+    }
+
+    #[test]
+    fn a_link_as_the_file_is_unsafe_and_the_target_stays() {
+        let o = Ordner::neu("verweis");
+        let ziel = o.0.join("ziel.json");
+        fs::write(&ziel, VORFUEHRUNG).expect("target");
+        fs::set_permissions(&ziel, fs::Permissions::from_mode(0o600)).expect("mode");
+        let d = o.0.join("einst.json");
+        std::os::unix::fs::symlink(&ziel, &d).expect("link");
+        assert_eq!(
+            anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+            Err(DATEI_UNSICHER)
+        );
+        assert_eq!(fs::read_to_string(&ziel).expect("read"), VORFUEHRUNG);
+        assert!(
+            fs::symlink_metadata(&d)
+                .expect("meta")
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(o.namen(), ["einst.json", "ziel.json"]);
+    }
+
+    #[test]
+    fn a_link_as_the_folder_is_unsafe() {
+        let o = Ordner::neu("ordnerverweis");
+        let echt = o.0.join("echt");
+        fs::create_dir(&echt).expect("folder");
+        fs::set_permissions(&echt, fs::Permissions::from_mode(0o700)).expect("mode");
+        fs::write(echt.join("einst.json"), VORFUEHRUNG).expect("file");
+        fs::set_permissions(echt.join("einst.json"), fs::Permissions::from_mode(0o600))
+            .expect("mode");
+        let verweis = o.0.join("verweis");
+        std::os::unix::fs::symlink(&echt, &verweis).expect("link");
+        assert_eq!(
+            anwenden_mit(
+                text(&verweis.join("einst.json")),
+                &Stand::default(),
+                euid(),
+                &umbenennen
+            ),
+            Err(DATEI_UNSICHER)
+        );
+        assert_eq!(
+            fs::read_to_string(echt.join("einst.json")).expect("read"),
+            VORFUEHRUNG
+        );
+    }
+
+    #[test]
+    fn another_owner_or_a_wider_mode_is_unsafe() {
+        let o = Ordner::neu("rechte");
+        let d = o.datei(VORFUEHRUNG.as_bytes(), 0o600);
+        assert_eq!(
+            anwenden_mit(
+                text(&d),
+                &Stand::default(),
+                euid().wrapping_add(1),
+                &umbenennen
+            ),
+            Err(DATEI_UNSICHER)
+        );
+        for modus in [0o644, 0o640, 0o604, 0o700, 0o400] {
+            fs::set_permissions(&d, fs::Permissions::from_mode(modus)).expect("mode");
+            assert_eq!(
+                anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+                Err(DATEI_UNSICHER),
+                "{modus:o}"
+            );
+        }
+        fs::set_permissions(&d, fs::Permissions::from_mode(0o600)).expect("mode");
+        assert_eq!(fs::read_to_string(&d).expect("read"), VORFUEHRUNG);
+    }
+
+    #[test]
+    fn a_folder_writable_for_others_is_unsafe() {
+        let o = Ordner::neu("offen");
+        let d = o.datei(VORFUEHRUNG.as_bytes(), 0o600);
+        for modus in [0o770, 0o702, 0o777] {
+            fs::set_permissions(&o.0, fs::Permissions::from_mode(modus)).expect("mode");
+            assert_eq!(
+                anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+                Err(DATEI_UNSICHER),
+                "{modus:o}"
+            );
+        }
+        fs::set_permissions(&o.0, fs::Permissions::from_mode(0o700)).expect("mode");
+        assert_eq!(fs::read_to_string(&d).expect("read"), VORFUEHRUNG);
+    }
+
+    #[test]
+    fn a_missing_file_is_no_error_and_writes_nothing() {
+        let o = Ordner::neu("fehlt");
+        let d = o.0.join("einst.json");
+        assert_eq!(
+            anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+            Ok(false)
+        );
+        let ohne_ordner = o.0.join("nicht-da").join("einst.json");
+        assert_eq!(
+            anwenden_mit(text(&ohne_ordner), &Stand::default(), euid(), &umbenennen),
+            Ok(false)
+        );
+        assert!(o.namen().is_empty(), "nothing made");
+    }
+
+    #[test]
+    fn another_refusal_than_enoent_is_unsafe() {
+        // point 4: only ENOENT counts as missing. The test runs without root (the gate and its runs); as root EACCES would not
+        // arise and the asserts fail instead of passing quietly.
+        let o = Ordner::neu("eacces");
+        let zu = o.0.join("zu");
+        fs::create_dir(&zu).expect("folder");
+        fs::write(zu.join("einst.json"), mit_effort()).expect("file");
+        fs::set_permissions(zu.join("einst.json"), fs::Permissions::from_mode(0o600))
+            .expect("mode");
+        // no read right on the folder: opening the folder is EACCES
+        fs::set_permissions(&zu, fs::Permissions::from_mode(0o300)).expect("mode");
+        let d = zu.join("einst.json");
+        assert_eq!(
+            anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+            Err(DATEI_UNSICHER)
+        );
+        // no search right on the folder: opening the file in it is EACCES, also for a file that is not there
+        fs::set_permissions(&zu, fs::Permissions::from_mode(0o600)).expect("mode");
+        for name in ["einst.json", "nicht-da.json"] {
+            assert_eq!(
+                anwenden_mit(text(&zu.join(name)), &Stand::default(), euid(), &umbenennen),
+                Err(DATEI_UNSICHER),
+                "{name}"
+            );
+        }
+        fs::set_permissions(&zu, fs::Permissions::from_mode(0o700)).expect("mode");
+        assert_eq!(fs::read(&d).expect("read"), mit_effort());
+    }
+
+    #[test]
+    fn no_regular_file_in_its_place_is_unsafe() {
+        let o = Ordner::neu("keine-datei");
+        let d = o.0.join("einst.json");
+        fs::create_dir(&d).expect("folder in its place");
+        fs::set_permissions(&d, fs::Permissions::from_mode(0o700)).expect("mode");
+        assert_eq!(
+            anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+            Err(DATEI_UNSICHER)
+        );
+        fs::remove_dir(&d).expect("remove");
+        // `mkfifo` exists under Linux and macOS (`rustix::fs::mknodat` does not exist under macOS)
+        let status = std::process::Command::new("mkfifo")
+            .arg(&d)
+            .status()
+            .expect("mkfifo runs");
+        assert!(status.success(), "FIFO");
+        assert_eq!(
+            anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+            Err(DATEI_UNSICHER)
+        );
+        // a file of the path in the place of a folder (ENOTDIR) is no missing file
+        let datei = o.0.join("datei");
+        fs::write(&datei, b"x").expect("file");
+        assert_eq!(
+            anwenden_mit(
+                text(&datei.join("einst.json")),
+                &Stand::default(),
+                euid(),
+                &umbenennen
+            ),
+            Err(DATEI_UNSICHER)
+        );
+    }
+
+    #[test]
+    fn a_failed_rename_keeps_the_old_file_and_leaves_no_side_file() {
+        let o = Ordner::neu("umbenennen");
+        let d = o.datei(VORFUEHRUNG.as_bytes(), 0o600);
+        let vorher = fs::metadata(&d).expect("meta").ino();
+        let scheitert =
+            |_: std::os::fd::BorrowedFd<'_>, _: &std::ffi::OsStr, _: &std::ffi::OsStr| {
+                Err(std::io::Error::from_raw_os_error(28))
+            };
+        assert_eq!(
+            anwenden_mit(text(&d), &Stand::default(), euid(), &scheitert),
+            Err(DATEI_SCHREIBEN)
+        );
+        assert_eq!(fs::read_to_string(&d).expect("read"), VORFUEHRUNG);
+        assert_eq!(fs::metadata(&d).expect("meta").ino(), vorher);
+        assert_eq!(o.namen(), ["einst.json"]);
+    }
+
+    #[test]
+    fn a_file_of_version_1_stays_without_an_error() {
+        let o = Ordner::neu("fassung1");
+        let fall: Value = serde_json::from_str(include_str!(
+            "../../../spec/einstellungen/faelle/gueltig-fassung-1.json"
+        ))
+        .expect("case");
+        let fassung_1 = fall["text"].as_str().expect("text");
+        let d = o.datei(fassung_1.as_bytes(), 0o600);
+        let vorher = fs::metadata(&d).expect("meta");
+        assert_eq!(
+            anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+            Ok(false)
+        );
+        let nachher = fs::metadata(&d).expect("meta");
+        assert_eq!(
+            (vorher.ino(), vorher.mtime_nsec()),
+            (nachher.ino(), nachher.mtime_nsec())
+        );
+        assert_eq!(fs::read_to_string(&d).expect("read"), fassung_1);
+        assert_eq!(o.namen(), ["einst.json"]);
+    }
+
+    #[test]
+    fn an_error_of_the_loader_keeps_the_file_and_passes_its_code() {
+        let o = Ordner::neu("lader");
+        let d = o.datei(&mit_effort(), 0o600);
+        // a limit of a class the file does not name: a value of the level `firma` outside its line of the catalogue
+        let mut stand = stand_wie_vorfuehrung();
+        stand.werte.firma.insert(
+            "effort.grenzen".to_owned(),
+            json!([{"harness": "claude", "klasse": "gibt-es-nicht", "erlaubt": ["low"]}]),
+        );
+        assert_eq!(
+            anwenden_mit(text(&d), &stand, euid(), &umbenennen),
+            Err("ebenen.firmenwert_ungueltig")
+        );
+        assert_eq!(fs::read(&d).expect("read"), mit_effort());
+        assert_eq!(o.namen(), ["einst.json"]);
+    }
+
+    #[test]
+    fn an_invalid_file_stays_without_an_error() {
+        // point 2b: the reader of contract 2 refuses these files; every start with them is `einst_unlesbar` (DI12)
+        let mut drei: Value = serde_json::from_str(VORFUEHRUNG).expect("JSON");
+        drei["fassung"] = json!(3);
+        for (name, roh) in [
+            ("drei", serde_json::to_vec(&drei).expect("bytes")),
+            ("form", br#"{"fassung": 1, "routen": 5}"#.to_vec()),
+            ("null", b"null".to_vec()),
+            ("gross", gepolstert(65_537, false)),
+        ] {
+            let o = Ordner::neu(&format!("ungueltig-{name}"));
+            let d = o.datei(&roh, 0o600);
+            let vorher = fs::metadata(&d).expect("meta");
+            assert_eq!(
+                anwenden_mit(text(&d), &stand_wie_vorfuehrung(), euid(), &umbenennen),
+                Ok(false),
+                "{name}"
+            );
+            let nachher = fs::metadata(&d).expect("meta");
+            assert_eq!(fs::read(&d).expect("read"), roh, "{name}");
+            assert_eq!(vorher.ino(), nachher.ino(), "{name}");
+            assert_eq!(o.namen(), ["einst.json"], "{name}");
+        }
+    }
+
+    #[test]
+    fn a_file_at_the_bound_is_read_whole() {
+        // 65 536 bytes are within the bound of contract 2: the loader gets every byte, up to the closing brace
+        let o = Ordner::neu("grenze");
+        let roh = gepolstert(65_536, true);
+        let d = o.datei(&roh, 0o600);
+        assert_eq!(
+            anwenden_mit(text(&d), &stand_wie_vorfuehrung(), euid(), &umbenennen),
+            Ok(true)
+        );
+        assert_eq!(fs::read(&d).expect("read"), kanonisch());
+        assert_eq!(o.namen(), ["einst.json"]);
+    }
+
+    #[test]
+    fn the_refusal_names_the_fixed_word_and_the_code() {
+        for (code, text) in [
+            (DATEI_UNSICHER, "Einstellungsdatei unsicher"),
+            (DATEI_SCHREIBEN, "Einstellungsdatei nicht schreibbar"),
+            (
+                "ebenen.datei_nicht_tragbar",
+                "Einstellungsdatei nicht übernommen",
+            ),
+        ] {
+            let a = ablehnung(code);
+            assert_eq!(
+                (a.grund.as_str(), a.code.as_str(), a.text.as_str()),
+                (GRUND, code, text)
+            );
+        }
+    }
+}

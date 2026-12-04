@@ -578,12 +578,16 @@ ausdrücklich“).
 - Wer den Block schreibt (Entscheid des Orchestrators E4, 03.12.2026): Die Admins setzen `effort.grenzen` als Einstellung im Lauf auf
   der Ebene der Firma (`rust/spec/regelebenen/README.md`, Abschnitt 15). Der **Lader von `regelebenen`** übernimmt den Wert unverändert
   in diese Datei, ebenso die Optionen des Pilots (OPEN 12) und das Feld `leseklassen` (Fassung 3). Er liest dabei wie heute. Der
-  Dienst liest weiter nur die Datei unter `lauf.einstellungen` (Vertrag `dienst`) und schreibt nichts hinein. Bis der Lader gebaut ist,
+  Dienst ruft den Lader genau einmal bei seinem eigenen Start, nach dem Laden der Firmenvorgabe, und schreibt das Ergebnis in die Datei
+  unter `lauf.einstellungen` (Vertrag `dienst`, Nachtrag „Arbeitskopie nach E4“). Sonst schreibt er nichts hinein. Eine spätere Änderung
+  der Datei durch den Nutzer fängt nicht der Lader, sondern der Vergleich vor dem Anwenden (Abschnitt „Vorgabe der Firma für die
+  Netzziele“, Punkt „Werte der Admins“, „Lauf starten“ Schritt 4b). Bis der Lader gebaut ist,
   trägt die Datei der Firma den Block selbst. Der Lader schreibt nur die Arbeitskopie, nie `vorgabe.json` (Entscheid des Orchestrators
   zu OPEN 17, 03.12.2026); den Vergleich mit der Quelle regelt der Abschnitt „Vorgabe der Firma für die Netzziele“, Punkt „Werte der
   Admins“. alt: „Wie der Lader die Werte auch in die Vorgabe der Firma bringt, steht im Abschnitt „Vorgabe der Firma für die
   Netzziele“, Punkt „Werte der Admins“.“ Davor alt: „Der Lader der Ebenen übernimmt den Wert unverändert in diese
-  Datei. Bis er gebaut ist, trägt die Datei der Firma den Block selbst (OPEN 11).“
+  Datei. Bis er gebaut ist, trägt die Datei der Firma den Block selbst (OPEN 11).“ Älter alt: „Der Dienst liest weiter nur die Datei
+  unter `lauf.einstellungen` (Vertrag `dienst`) und schreibt nichts hinein.“
 - Typisierte Sicht (Crate `einstellungen`, gebaut 27.11.2026): `Einstellungen::efforts(harness, route, modell) -> Vec<&str>` liefert die
   erlaubten Werte nach der Regel oben; `route` ist der Schlüssel der Route, eine unbekannte Route oder ein unbekannter Harness ergibt eine
   leere Liste. `Einstellungen::effort_grenzen()` gibt die Grenzen in der Reihenfolge der Datei, `effort_werte(harness)` die Werte je
@@ -594,10 +598,11 @@ ausdrücklich“).
 
 ## Fassung 3: Feld `leseklassen` und Schalter `ziel_oeffentlich` (Nachtrag 03.12.2026)
 
-**Entscheidung: neue Fassung (Entscheid des Orchestrators E3, 03.12.2026).** Fassung 3 ist Fassung 2 mit zwei optionalen Feldern
-der Admins. Jede Regel der Fassung 2 gilt unverändert, auch die Blöcke `mcp`, `harness` und `effort`. Eine Datei der Fassung 3 ohne
-beide Felder wirkt wie dieselbe Datei mit `fassung: 2`. In Fassung 1 und 2 sind beide Felder ein unbekannter Schlüssel
-(`einst.schluessel_unbekannt`). Grund: Eine Leserin der Fassung 2 meldet für eine Datei mit Leseklassen `einst.fassung_unbekannt`, nie
+**Entscheidung: neue Fassung (Entscheid des Orchestrators E3, 03.12.2026).** Fassung 3 ist Fassung 2 mit drei optionalen Feldern
+der Admins; das dritte ist `herabstufen` (unten, Entscheid des Orchestrators, 04.12.2026). alt: „mit zwei optionalen Feldern
+der Admins.“ Jede Regel der Fassung 2 gilt unverändert, auch die Blöcke `mcp`, `harness` und `effort`. Eine Datei der Fassung 3 ohne
+diese Felder wirkt wie dieselbe Datei mit `fassung: 2`. In Fassung 1 und 2 ist jedes dieser Felder ein unbekannter Schlüssel
+(`einst.schluessel_unbekannt`). alt: „ohne beide Felder … sind beide Felder ein unbekannter Schlüssel“. Grund: Eine Leserin der Fassung 2 meldet für eine Datei mit Leseklassen `einst.fassung_unbekannt`, nie
 einen Formfehler, und sie gibt nie ohne die Leseklassen frei. Die Vorführdatei und das Erststart-Profil bleiben Fassung 2.
 
 **Feld `leseklassen`** (oberste Ebene, optional): die Leseklasse je Person oder Gruppe in der Form von
@@ -631,12 +636,45 @@ Punkt „Name im Firmennetz“). TLS prüft er weiter mit dem Truststore des Sys
 einen Namen trägt; an einer Cloud-Route oder an einem Ziel mit IPv4-Adresse liefe der Schalter ins Leere (`einst.oeffentlich_ohne_name`).
 `false` ist überall gültig und ändert nichts. Den Schalter setzt nur root, mit `werkbank-gateway setzen <adresse> [<modell>]
 [--oeffentlich]` in `vorgabe.json` und gleich in der Arbeitskopie; `erneuern` übernimmt ihn beim Upgrade (Entscheid des Orchestrators zu
-OPEN 17, 03.12.2026; die Option baut das Paket). Die Datei des Nutzers darf ihn nur ausschalten (E5).
+OPEN 17, 03.12.2026). Die Option `--oeffentlich` baut das Paket erst, wenn die Firma ein öffentliches Ziel braucht; bis dahin gibt es
+sie nicht, und der Schalter bleibt aus (fail closed; Entscheid zu Vertrag 8, OPEN 45). alt: „die Option baut das Paket“. Die Datei des
+Nutzers darf ihn nur ausschalten (E5).
+
+**Feld `herabstufen`** (oberste Ebene, optional; Entscheid des Orchestrators, 04.12.2026, zu `regelebenen` OPEN 17): der wirksame
+Wert der Option `optionen.herabstufen` (`rust/spec/regelebenen/README.md`, Katalog der Optionen) für die Person dieser Datei.
+
+```json
+"herabstufen": {"an": true}
+```
+
+| Feld | Form | Bedeutung |
+|---|---|---|
+| `herabstufen` | Objekt mit genau dem Schlüssel `an` | Schalter „Herabstufen“ (A39) |
+| `an` | Wahrheitswert, Pflicht | `true`: Die Automatik darf eine Klasse senken, nur Arten der Liste. `false`: Sie senkt keine Klasse. |
+
+- Die Form ist geschlossen; `null` ist für kein Feld gültig. **Fehlt das Feld, gilt `an: false`**, wie die Vorgabe der Option und wie
+  `herabstufen.an` im Teilvertrag Klassen (`rust/spec/datentor/klassen/VERTRAG.md`, Abschnitt 2).
+- Nur der Schalter steht hier. Die Liste der Arten und die Gruppen (`herabstufen.arten`, `herabstufen.gruppen`) bleiben im Teilvertrag
+  Klassen. `aufteilen` steht nicht in Vertrag 2; es gilt seine Vorgabe dort.
+- **Wer den Wert schreibt:** nur der Lader von `regelebenen`, wie den Block `effort` (Punkt „Wer den Block schreibt“ oben). Er schreibt
+  den wirksamen Wert nach der Regel `aus_strenger` über die Ebenen des Stands. Eine Ebene unter der Firma kann ihn nur ausschalten.
+  Der Lader schreibt das Feld nur in eine Datei der Fassung 3, und dort immer, auch mit `an: false`. In eine Datei der Fassung 2 schreibt
+  er es nicht; dort bleibt Herabstufen aus (fail closed). Der Lader hebt keine Datei der Fassung 2 auf Fassung 3 (OPEN 19,
+  geschlossen). alt: „Ob der Lader eine Datei der Fassung 2 auf Fassung 3 heben darf, ist für `leseklassen` und dieses Feld gemeinsam
+  offen (OPEN 19).“
+- **Wer den Wert liest:** der Dienst, wenn er dem Tor die Optionen `tiefe` von Vertrag 3 gibt. Er gibt `herabstufen.an: true` nur dann,
+  wenn die Datei `true` trägt und auch der wirksame Wert aus seinem Stand der Ebenen `true` ist; sonst gibt er `false`. Grund: Ändert der
+  Nutzer die Arbeitskopie nach dem Start des Dienstes (Vertrag `dienst`, Nachtrag „Arbeitskopie nach E4“, Punkt 8), darf der
+  Schalter dadurch nicht angehen. Ein eigener Code entsteht dafür nicht; das Tor senkt dann nichts (Regel H1 des Teilvertrags Klassen).
+- Typisierte Sicht (Crate `einstellungen`, mit dem Bau): `Einstellungen::herabstufen_an()` ist `true` nur, wenn die Datei `true` sagt.
+- Fälle (mit dem Bau in `faelle-ausstehend/`): `gueltig-herabstufen-an` und `gueltig-herabstufen-aus` (Fassung 3);
+  `herabstufen-fassung-2` (`einst.schluessel_unbekannt`); `herabstufen-null` und `herabstufen-an-text` (`einst.typ_falsch`);
+  `herabstufen-ohne-an` (`einst.schluessel_fehlt`); `herabstufen-feld-fremd` (`einst.schluessel_unbekannt`).
 
 **Codes.** In den vorhandenen Stufen:
-- `einst.schluessel_unbekannt` (3): eines der Felder in Fassung 1 oder 2, ein unbekanntes Feld eines Eintrags.
-- `einst.schluessel_fehlt` (5): ein Feld eines Eintrags fehlt.
-- `einst.typ_falsch` (6): `leseklassen` keine Liste (auch eine Karte Konto auf Klasse, Teilvertrag `datentor person` Abschnitt 10),
+- `einst.schluessel_unbekannt` (3): eines der Felder in Fassung 1 oder 2, ein unbekanntes Feld eines Eintrags oder von `herabstufen`.
+- `einst.schluessel_fehlt` (5): ein Feld eines Eintrags fehlt, oder `an` fehlt in `herabstufen`.
+- `einst.typ_falsch` (6): `herabstufen` kein Objekt oder `an` kein Wahrheitswert; `leseklassen` keine Liste (auch eine Karte Konto auf Klasse, Teilvertrag `datentor person` Abschnitt 10),
   ein Eintrag kein Objekt, ein Feld kein Text, `ziel_oeffentlich` kein Wahrheitswert; jeweils auch `null`.
 - `einst.anzahl` (8): mehr als 1024 Einträge.
 - `einst.kennung_form` (9): `wer` oder `klasse` ohne Kennungsform.
@@ -733,15 +771,24 @@ ergänzen, eine Route in eine höhere Klasse heben oder das Ziel einer lokalen R
   |---|---|---|
   | Routen, Netzziele, `eingeschraenktes_token`, `ziel_oeffentlich` | `vorgabe.json` | „Lauf starten“, Schritt 4b |
   | `leseklassen` | Firmenvorgabe `/etc/werkbank/vorgabe/firmenvorgabe.json`, nach der Zuordnung Konto zu Pseudonym durch den Dienst | der Dienst, bevor er die Liste an datentor gibt |
-  | Block `effort`, Optionen des Pilots (`harness.copilot.werkzeuge_ohne_rueckfrage`, Ziel der Telemetrie) | die Ebene `firma` von `regelebenen`, gelesen vom Lader | „Lauf starten“, Schritt 4b |
+  | `herabstufen` | wirksamer Wert von `optionen.herabstufen` aus den Ebenen von `regelebenen`, gelesen vom Lader | der Dienst, bevor er `tiefe` an datentor gibt (Abschnitt „Fassung 3“, Feld `herabstufen`) |
+  | Block `effort`, Optionen des Pilots (`harness.copilot.werkzeuge_ohne_rueckfrage`, Ziel der Telemetrie) | Feld `werte` der Firmenvorgabe (Ebene `firma`), von „Lauf starten“ selbst gelesen; der Inhalt der Werkzeugliste zusätzlich aus `vorgabe.json` | „Lauf starten“, Schritt 4b (Punkt „Vergleich in Schritt 4b“ unten; noch nicht gebaut) |
 
   Die Regel des Verengens je Wert:
   - **Block `effort`:** Für Harness, Route und Modell des Starts müssen die erlaubten Efforts nach der Datei des Nutzers (Regel
     „Erlaubte Efforts eines Starts“) eine Teilmenge der erlaubten Efforts nach der Quelle sein. Ein Eintrag zu streichen kann eine
     Wahl erweitern; darum zählt nur das Ergebnis, nicht die Einträge. Die `vorgabe` eines Starts prüft weiter Stufe 18 von
     Vertrag 1 gegen die Grenze der Datei des Nutzers; diese liegt dann in der Grenze der Quelle.
-  - **`harness.copilot.werkzeuge_ohne_rueckfrage`:** jeder Wert steht auch in der Quelle. Nennt die Quelle keinen Wert, darf die Datei
-    des Nutzers den Block nur mit leerer Liste tragen.
+  - **`harness.copilot.werkzeuge_ohne_rueckfrage`:** Jeder Wert steht in der Liste von `vorgabe.json` an derselben Stelle; die
+    Ebene `firma` entscheidet nur, ob die Liste gilt (`optionen.copilot_ohne_rueckfrage`). Ist der Schalter aus oder fehlt er, darf
+    die Datei des Nutzers den Block nur mit leerer Liste tragen (Entscheid des Orchestrators zu E5, D1, 03.12.2026). Grund: Die Ebene
+    `firma` trägt nur einen Schalter, keine Liste. alt: „jeder Wert steht auch in der Quelle. Nennt die Quelle keinen Wert, darf die Datei
+    des Nutzers den Block nur mit leerer Liste tragen.“
+  - **Ziel der Telemetrie:** Ist `optionen.copilot_telemetrie` aus oder fehlt der Wert, trägt keine Route der Datei des Nutzers ein
+    Netzziel mit einem Host der geschlossenen Liste (OPEN 12). Grund: Schritt 4b vergleicht die Netzziele nur mit `vorgabe.json`, und
+    `vorgabe.json` ist eine Kopie des Erststart-Profils mit beiden Telemetriezielen (gemessen am 03.12.2026: `postinst` kopiert
+    `erststart.json`; `lauf/src/ziele/schnitt.rs` prüft nur die Teilmenge). Ohne diese Zeile hielte die Option nur der Lader beim
+    Start des Dienstes (Entscheid des Orchestrators zu E5, 03.12.2026).
   - **`ziel_oeffentlich`:** `true` nur, wo `vorgabe.json` an derselben Route `true` sagt.
   - **`leseklassen`:** Jeder Eintrag `nutzer` der Quelle steht auch in der Datei des Nutzers, mit derselben oder einer niedrigeren
     Klasse; ihn zu streichen hieße, die Person auf ihre Gruppen zurückzustufen, und das kann sie heben. Jeder Eintrag der Datei des
@@ -754,14 +801,81 @@ ergänzen, eine Route in eine höhere Klasse heben oder das Ziel einer lokalen R
   **Falsche Rechte: fail closed, ohne Rückfall.**
   - `vorgabe.json`: wie unten, `lauf.vorgabe_unsicher` oder `lauf.vorgabe_fehlt` (Exit 78).
   - Firmenvorgabe mit falschen Rechten (`rust/spec/regelebenen/README.md` Abschnitt 15.12.3, H3): Der Lader lädt keine Admins, keine
-    `leseklassen` und keine Werte der Ebene `firma`. Es entsteht kein Tor. Ein Start endet mit `lauf.vorgabe_unsicher`, sobald `effort`
-    oder eine Option des Pilots aus dieser Datei kommt.
+    `leseklassen` und keine Werte der Ebene `firma`. Es entsteht kein Tor. Ein Start endet mit `lauf.vorgabe_unsicher`, sobald die Datei des Nutzers einen Wert trägt, der aus dieser Datei kommen müsste: einen
+    Block `effort` mit Grenzen, eine nicht leere Liste ohne Rückfrage oder ein Ziel der Telemetrie. Sonst läuft der Start, ohne Werte der
+    Ebene `firma`. alt: „Ein Start endet mit `lauf.vorgabe_unsicher`, sobald `effort` oder eine Option des Pilots aus dieser Datei kommt.“
   - Fehlt die Firmenvorgabe, gilt regelebenen Abschnitt 15.12.4: keine Admins, leere `leseklassen`. Für den Block `effort` gilt dann
     „kein Effort wählbar“ wie bei einem fehlenden Block.
 
   alt: „Der Lader von `regelebenen` schreibt sie darum in die Vorgabe und gleich in die Arbeitskopie (E4, OPEN 17). Schritt 4b vergleicht
   bei jedem Start“, gefolgt von denselben vier Regeln, jeweils gegen „die Vorgabe“. „Der Dienst wendet `leseklassen` erst nach demselben
   Vergleich an (Vertrag `dienst`, OPEN 17).“
+- **Vergleich in Schritt 4b (Entscheid des Orchestrators zu E5, 03.12.2026; noch nicht gebaut, Bau bis 09.12.2026).** Er gilt für die
+  Liste ohne Rückfrage, den Block `effort` und das Ziel der Telemetrie, in dieser Reihenfolge. `leseklassen` folgt mit Fassung 3 im
+  Dienst, weil die Datei des Nutzers das Feld heute nicht tragen kann.
+  - **Ort:** „Lauf starten“ (`rust/crates/lauf/src/route_pruefung.rs`), direkt nach dem Vergleich der Routen mit `vorgabe.json` und vor
+    der Modellwahl; unter Unix und Windows dieselbe Stelle. Es gibt keinen zweiten Vergleich im Dienst. Grund: „Lauf starten“ wendet
+    die Werte an und liest die Datei des Nutzers selbst. Ein Bezug, den der Dienst über Dateien der Person reichte, ließe sich von der
+    Person ändern.
+  - **Bezug:** „Lauf starten“ liest die Firmenvorgabe selbst, mit denselben Rechten wie der Dienst (`regelebenen` 15.12.3, H3). Unter
+    Unix dient beiden ein gemeinsamer Leser im Crate `vorgabe-leser` (neu, mit seinem Bau). Er ruft H3 und H4 von
+    `regelebenen` wortgleich auf und öffnet über Deskriptoren. `regelebenen` bleibt eine reine Bibliothek ohne Dateizugriff
+    (Entscheid des Orchestrators, 03.12.2026). Unter Linux ist das `/etc/werkbank/vorgabe/firmenvorgabe.json`, unter Windows die
+    Datei `%ProgramData%\agent-workbench\admin\firmenvorgabe.json` über `verwaltet_oeffnen` mit der Liste von `admin\`. Unter Windows liest der Leser die Datei nur mit geschützter Liste und mit
+    der Gruppe der Administratoren oder SYSTEM als Besitzer; den Schritt für die IT nennt `regelebenen` 15.12.4. Im Prüfbau liegt sie neben
+    dem Programm und gehört der eigenen Kennung, wie `vorgabe.json`. Der Stand hat leere `admins` und `leseklassen`; ein Pseudonym
+    braucht „Lauf starten“ nicht.
+  - **Soll aus dem Lader:** „Lauf starten“ ruft `regelebenen::einstellungsdatei::schreiben` mit den Bytes der Datei des Nutzers und
+    diesem Stand. Der Lader schreibt dabei nichts. Sein Ergebnis, gelesen mit diesem Vertrag, ist das Soll: die Datei, wie sie unter den
+    Werten der Firma höchstens sein darf. Die Datei des Nutzers darf gegenüber dem Soll nichts erweitern:
+    1. Jeder Wert der Liste ohne Rückfrage steht in der Liste des Solls und in der Liste von `vorgabe.json`.
+    2. Für Harness, Route und Modell des Starts sind die erlaubten Efforts der Datei eine Teilmenge der erlaubten Efforts des Solls.
+       Nur das Ergebnis zählt: Ein gestrichener Eintrag, der eine Wahl erweitert, fällt so auf.
+    3. Jedes Netzziel der Datei steht an derselben Route im Soll. Das trifft nur die Ziele der Telemetrie, weil der Lader nur sie
+       entfernt.
+  - **Code:** der erste Treffer endet den Start mit `lauf.vorgabe_admin_erweitert` (Exit 78), vor jedem Kind.
+  - **Fehler beim Bezug und im Lader** enden den Start vor jedem Kind, fail closed:
+    - Der Lader meldet `ebenen.datei_nicht_tragbar` (die Datei kann einen Wert der Firma nicht tragen, etwa eine Grenze einer Klasse, die
+      sie nicht kennt): `lauf.vorgabe_admin_erweitert` (Exit 78). Grund: Ohne Soll lässt sich nicht zeigen, dass die Datei nichts weitet.
+    - Der Lader meldet `ebenen.firmenwert_ungueltig` (ein Wert der Firma außerhalb des Katalogs), oder der Leser meldet einen Ladefehler
+      der Firmenvorgabe (H4): `lauf.vorgabe_unsicher`, auch wenn die Datei des Nutzers keinen dieser Werte trägt. Grund: Der Dienst
+      lehnt in beiden Lagen jedes Starten ab (Vertrag `dienst`, Nachtrag „Arbeitskopie nach E4“, Punkte 3a und 7); `lauf` ist nicht
+      weiter. Anders bei falschen Rechten (oben): Dort fehlen die Werte der Firma nur.
+    - Ein Fehler der Eingabe beim Lader kann nach Schritt 3 nicht entstehen, weil Schritt 3 die Datei schon gelesen hat. Tritt er auf,
+      endet der Start mit `lauf.intern`.
+  - **Ohne Firmenvorgabe** gibt es keine Werte der Firma: kein Effort wählbar, die Liste muss leer sein, kein Ziel der Telemetrie.
+    Falsche Rechte siehe oben.
+  - **Pflichtfälle** (Tests der Regel mit eingespeistem Stand; Fälle von „Lauf starten“ mit Firmenvorgabe im Prüfbau). Jeder Fall nennt
+    den erwarteten Ausgang; „erweitert“ heißt `lauf.vorgabe_admin_erweitert`.
+
+    | Nr. | Fall | Erwartet |
+    |---|---|---|
+    | 1 | Liste leer, keine Firmenvorgabe | Start läuft |
+    | 2 | Liste `[shell]`, Schalter an, `vorgabe.json` mit `shell` | Start läuft |
+    | 3 | Liste `[shell]`, Schalter aus | erweitert |
+    | 4 | Liste `[shell]`, Schalter fehlt | erweitert |
+    | 5 | Liste `[shell, write]`, Schalter an, `vorgabe.json` nur mit `shell` | erweitert |
+    | 6 | Liste `[shell]`, keine Firmenvorgabe | erweitert |
+    | 7 | Efforts gleich der Firma | Start läuft |
+    | 8 | ein Effort weniger als die Firma | Start läuft |
+    | 9 | ein Effort mehr für Harness, Route und Modell des Starts | erweitert |
+    | 10 | eine Grenze gestrichen, dadurch ein Effort wählbar | erweitert |
+    | 11 | weiter nur für ein anderes Harness oder eine andere Route | Start läuft |
+    | 12 | Firma ohne `effort.grenzen`, die Datei erlaubt für den Start einen Effort | erweitert |
+    | 13 | Ende zu Ende über den Dienst: ungültige Datei beim Start des Dienstes, danach eine gültige mit nicht erlaubtem Effort (Vertrag `dienst`, Nachtrag „Arbeitskopie nach E4“, Punkt 9) | erweitert |
+    | 14 | Telemetrie aus, Ziel `telemetry.individual.githubcopilot.com` | erweitert |
+    | 15 | Telemetrie aus, Ziel `telemetry.business.githubcopilot.com` | erweitert |
+    | 16 | Telemetrie an, beide Ziele | Start läuft |
+    | 17 | Telemetrie aus, kein Ziel der Telemetrie | Start läuft |
+    | 18 | Lader: Telemetrie aus entfernt beide Hosts, an lässt beide (`regelebenen` 15.14) | wie beschrieben |
+    | 19 | Firmenvorgabe mit fremdem Eigner, falschem Modus oder als Verweis, die Datei mit Block `effort` | `lauf.vorgabe_unsicher` |
+    | 20 | wie 19, die Datei ohne Block `effort`, ohne Liste, ohne Ziel der Telemetrie | Start läuft |
+    | 21 | Firmenvorgabe fehlt, die Datei ohne diese drei Werte | Start läuft |
+    | 22 | Prüfbau: Firmenvorgabe neben dem Programm mit eigener Kennung, Fälle 2 und 9; im ausgelieferten Bau gilt nur der feste Pfad | wie 2 und 9 |
+    | 23 | Windows (Block der echten MSI): Firmenvorgabe in `admin\`, abgelegt mit den drei Befehlen aus `regelebenen` 15.12.4, ein erweiterter Effort. Dazu drei Lagen der Ablage: alle drei Befehle; ohne `/setowner`; verschoben mit einem fremden ausdrücklichen Eintrag, ohne `/reset`. Der gemeinsame Aufruf von `/grant:r` und `/setowner` ist gemessen (rc 87, `regelebenen` 15.12.4) und kein Teil des Falls mehr | Exit 78, erweitert; Ablage: gelesen; abgelehnt (oder gelesen, wenn der Besitzer schon passt, dann den gemessenen Besitzer nennen); abgelehnt |
+    | 24 | Windows (Block der echten MSI): Firmenvorgabe in `admin\` nur mit den geerbten Einträgen; die Datei des Nutzers trägt einen Block `effort` | keine Werte der Firma, `lauf.vorgabe_unsicher` |
+
+    Fall 13 kommt zuletzt, die Fälle 23 und 24 mit dem Block der echten MSI. Mutanten der Regel und des Lesers laufen nur im Einschluss.
 - **Nicht verglichen** werden heute `klassen` über die Stellen der Routen und der Leseklassen hinaus, `vorgabestufe`, `kunden`,
   `kundendaten_an_cloud` und `mcp`. Keines davon öffnet ein Netzziel oder ändert eine Route. Für sie gilt E5 ebenso, sobald ein
   Leser sie als Wert der Admins nimmt; die genaue Regel des Verengens folgt dann. alt: „Nicht verglichen werden heute `klassen` über
@@ -879,8 +993,25 @@ python3 -I rust/spec/einstellungen/bau-faelle.py            # Fälle neu erzeuge
    Die endgültige Prüfung erfolgt gegen die Tabellenfälle von Vertrag 3 unter `rust/spec/datentor/`.
 2. **Kunde der Sitzung gegen Kunde der Einheit.** `darf` nutzt den Kunden der Einheit. Ein Kundenraum je Sitzung (A53)
    folgt später; dieser Vertrag braucht dafür kein Feld.
-3. **Ort der Datei.** Das Programm „Lauf starten“ und die Suche nehmen den Pfad aus ihrer eigenen Konfiguration, nie aus
-   der Start-Struktur und nie vom Agenten. Der Ort je Betriebssystem steht noch nicht fest.
+3. **Ort der Datei: geschlossen (Entscheid des Orchestrators, 03.12.2026).**
+   - Die Datei des Nutzers (die Arbeitskopie nach diesem Vertrag) nennt die Startdatei des Dienstes in `lauf.einstellungen`
+     (Vertrag `dienst`). Das Programm „Lauf starten“ und die Suche nehmen den Pfad weiter nur aus ihrer eigenen Konfiguration, nie aus
+     der Start-Struktur und nie vom Agenten.
+   - Die Werte der Admins der Ebene `firma` liegen in genau einer Systemdatei, der Firmenvorgabe. Es gibt keine zweite Datei für die
+     Einstellungen der Admins.
+   - Unter Linux ist das `/etc/werkbank/vorgabe/firmenvorgabe.json` (`rust/spec/regelebenen/README.md`, Abschnitt 15.12.4).
+   - Unter Windows ist das `%ProgramData%\agent-workbench\admin\firmenvorgabe.json` (Paketvertrag, Teil B, Zeile `admin\`), wie unter
+     Linux eine Datei mit demselben Namen. Grund: Derselbe Name meint auf beiden Systemen dieselbe Rolle; `einstellungen.json` ist die
+     Arbeitskopie der Person.
+   - Unter macOS gilt OPEN 26 von `regelebenen`.
+   - Daneben liegt die Vorgabe der Routen nach diesem Vertrag in einer eigenen Datei. Gegen sie vergleicht „Lauf starten“ Schritt 4b.
+     Sie trägt keine Werte der Admins, und die Firmenvorgabe trägt keine Routen. Es sind also zwei Dateien unter Linux und unter
+     Windows (Abschnitt 15.12.4 von `regelebenen`, „Zwei Dateien, nicht eine“):
+     - unter Linux `/etc/werkbank/vorgabe.json` (root, `0644`);
+     - unter Windows je Person `%ProgramData%\agent-workbench\lauf\<SID>\vorgabe.json`. Nur die MSI oder ein Werkzeug der
+       Administratoren schreibt sie (Paketvertrag, Teil B, Abschnitt „Installation und Orte“, Zeile `lauf\<SID>\`).
+   alt: „Das Programm „Lauf starten“ und die Suche nehmen den Pfad aus ihrer eigenen Konfiguration, nie aus der Start-Struktur und nie
+   vom Agenten. Der Ort je Betriebssystem steht noch nicht fest.“
 4. **Regelebenen, Konsole, Zonen (A26 bis A30, A45, A127)** folgen in einer späteren Fassung mit neuer `fassung`. Die
    Zonen stehen bis dahin im Teilvertrag `rust/spec/datentor/zonen/VERTRAG.md`, die Regelebenen in
    `rust/spec/regelebenen/README.md`; `vorgabestufe` ist schon Feld dieser Fassung (Tabelle der Felder).
@@ -916,12 +1047,26 @@ python3 -I rust/spec/einstellungen/bau-faelle.py            # Fälle neu erzeuge
     Bau des Laders fest. Empfehlung: der Lader, mit demselben Lesen wie heute; der Dienst liest weiter nur `lauf.einstellungen`.“
 12. **Optionen des Pilots (Nachtrag 27.11.2026, Entscheid des Orchestrators).** Der Katalog von `regelebenen` (Abschnitt 15.1.1) nennt
     sechs Optionen mit Vorgabe „aus“. In diese Datei wirken heute nur zwei, beide hergeleitet: `optionen.copilot_ohne_rueckfrage` auf
-    `harness.copilot.werkzeuge_ohne_rueckfrage` und `optionen.copilot_telemetrie` auf den Eintrag mit Host
-    `telemetry.individual.githubcopilot.com` in `routen[].netzziele`. Für die übrigen vier hat Vertrag 2 kein Feld; es folgt mit dem
+    `harness.copilot.werkzeuge_ohne_rueckfrage` und `optionen.copilot_telemetrie` auf die Einträge mit einem Host
+    der Telemetrie in `routen[].netzziele` (Liste unten). Für die übrigen vier hat Vertrag 2 kein Feld; es folgt mit dem
     Bau (`regelebenen` OPEN 17, 18, 20 und 21). Entschieden (Entscheid des Orchestrators E4, 03.12.2026): wie OPEN 11, der Lader von
     `regelebenen` schreibt die Optionen. Gebaut am 03.12.2026 für die zwei Optionen mit Feld (Abschnitt 15.14 dort): „aus“ schreibt die
-    leere Liste und lässt jedes Ziel mit dem Host der Telemetrie weg, „an“ lässt die Werte der Datei gelten. Die übrigen vier bleiben
+    leere Liste und lässt jedes Ziel mit einem Host der Telemetrie weg, „an“ lässt die Werte der Datei gelten. Die übrigen vier bleiben
     draußen. alt: „Empfehlung: dieselbe Lösung wie OPEN 11.“
+    **Hosts der Telemetrie: geschlossene Liste (Entscheid des Orchestrators, 03.12.2026).** `optionen.copilot_telemetrie` wirkt auf
+    jedes Ziel von Copilot, das Telemetrie empfängt, nicht nur auf das des Plans individual. Grund: Firmenprodukt; die Vorgabe ist so
+    sicher wie möglich, Telemetrie gibt es nur auf ein ausdrückliches „an“. Die Liste ist geschlossen und hat genau zwei Hosts:
+
+    | Host | Herkunft |
+    |---|---|
+    | `telemetry.individual.githubcopilot.com` | gemessen mit dem Plan individual |
+    | `telemetry.business.githubcopilot.com` | aus dem Betrieb mit dem Plan Business gemeldet, nicht selbst gemessen (Abschnitt „Plan Business“) |
+
+    Bei „aus“ fehlt jedes Ziel mit einem dieser Hosts, in jeder Route. Der Vergleich ist byte-genau, ohne Unterdomänen-Form. Ein
+    weiterer Host kommt nur über eine Änderung dieser Liste in den Vertrag; einen Host, der hier fehlt, erkennt der Lader nicht als
+    Telemetrie. Die Liste wird mit jeder Messung eines Plans geprüft (OPEN 14). alt: „`optionen.copilot_telemetrie` auf den Eintrag
+    mit Host `telemetry.individual.githubcopilot.com` in `routen[].netzziele`“ und „lässt jedes Ziel mit dem Host der Telemetrie weg“;
+    der Bau vom 03.12.2026 ließ `telemetry.business.githubcopilot.com` stehen.
 13. **Feld `leseklassen`: entschieden (Entscheid des Orchestrators E3, 03.12.2026), Fassung 3 (Abschnitt „Fassung 3“).** Abweichend vom
     Vorschlag: höchstens 1024 statt 4096 Einträge (Grenze der Datei), und die zwei neuen Codes heißen `einst.leseklasse_ebene` (38) und
     `einst.leseklasse_pseudonym` (39). Der Vorschlag bleibt als Herkunft stehen:
@@ -967,6 +1112,11 @@ python3 -I rust/spec/einstellungen/bau-faelle.py            # Fälle neu erzeuge
 18. **Grenze der Leseklassen im Teilvertrag `datentor person`: erledigt (03.12.2026).** Abschnitt 3 dort nennt 4096 jetzt als Grenze
     des Tors und verweist auf die Grenze von 1024 dieser Datei. alt: „Abschnitt 3 und 10 nennen 4096 Einträge als „die Grenze des
     Feldes in den Einstellungen“ … der Satz dort braucht eine Berichtigung durch den Eigentümer des Teilvertrags.“
+19. **Hebt der Lader eine Datei der Fassung 2 auf Fassung 3? Geschlossen: nein (Entscheid des Orchestrators, 04.12.2026).** Eine Datei
+    der Fassung 2 bleibt Fassung 2, und `leseklassen` und `herabstufen` bleiben dort aus. Das Paket liefert das Erststart-Profil als
+    Fassung 3, sobald Fassung 3 gebaut ist. Grund: Ein Lader, der Dateien still umschreibt, ändert Regeln ohne Zutun der IT oder der
+    Person; aus ist die sichere Seite. Ein ausdrückliches Werkzeug zum Heben kann später kommen, wenn ein Bestand an Dateien der
+    Fassung 2 es braucht; dann mit einem neuen OPEN. alt: „Die Felder `leseklassen` und `herabstufen` gibt es nur in Fassung 3. Die Vorführdatei und das Erststart-Profil sind Fassung 2. Heute schreibt der Lader beide Felder nur in eine Datei der Fassung 3; sonst liest niemand, und Herabstufen bleibt aus (fail closed). Ein Heben wäre eine Änderung, die die Person nicht geschrieben hat, und berührt Punkt 2a des Nachtrags „Arbeitskopie nach E4“ im Vertrag `dienst` (Fassung 1 bleibt unverändert). Empfehlung: kein Heben durch den Lader; das Paket liefert das Erststart-Profil als Fassung 3, sobald Fassung 3 gebaut ist. Entscheid beim Orchestrator.“
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

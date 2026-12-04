@@ -7,7 +7,7 @@ the bridge, starts BR_BIN, speaks HTTP/1.1 to 127.0.0.1 over raw sockets (also m
 stdout (exit 0): {"start": {...}, "ergebnisse": [...], "ende": {...}}. Exit 2: the case is invalid. Exit 3: the environment is wrong.
 
 Environment: BR_BIN (required), BR_DIENST (the service program, default referenz/dienst_ref.py), BR_REF_DIR (folder with ra_ref.py, default referenz/),
-BR_EINST (the settings file the service reads, default einstellungen/vorfuehrung.json), BR_TMP (base folder for the throw-away folders, default /tmp).
+BR_EINST (the source of the copy of the settings file the service reads, default einstellungen/vorfuehrung.json), BR_TMP (base folder for the throw-away folders, default /tmp).
 """
 from __future__ import annotations
 
@@ -200,7 +200,13 @@ class Lauf:
         d = self.fall.get("dienst") or {}
         os.mkdir(self.ds, 0o700)
         plan = d.get("plan", {"*": {"modus": "marke", "text": "X", "sek": 30}})
-        einst = os.environ.get("BR_EINST") or os.path.join(HIER, "einstellungen", "vorfuehrung.json")
+        # Nachtrag "Arbeitskopie nach E4" of the contract `dienst`: the service writes its settings file at the start and takes only a
+        # file with the mode 0600, so the throw-away folder gets a copy; a file of the repository is never written
+        einst = os.path.join(self.base, "einst.json")
+        quelle = os.environ.get("BR_EINST") or os.path.join(HIER, "einstellungen", "vorfuehrung.json")
+        with open(quelle, "rb") as q, os.fdopen(os.open(einst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as h:
+            h.write(q.read())
+        os.chmod(einst, 0o600)
         pm = d.get("pruefmodus", True)
         st = {"socket": {"ordner": self.ds}, "betrachter": {"person": "anna", "raum": "raum-nord", "ansicht": "browser"},
               "lauf": {"programm": self.laufkind_datei(), "env": dict(ENV, KIND_PLAN=json.dumps(plan, sort_keys=True)), "groesse": d.get("groesse", [100, 12]),

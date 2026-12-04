@@ -312,4 +312,66 @@ fn the_settings_are_checked_after_contract_2() {
         f.as_ref().is_some_and(|f| f.code().starts_with("einst.")),
         "{f:?}"
     );
+    // a valid file comes back with its bytes
+    let g = einstellungen_aus(Cursor::new(EINST.as_bytes().to_vec())).expect("contract 2");
+    assert_eq!(g.bytes, EINST.as_bytes());
+    assert_eq!(
+        g.einst,
+        einstellungen::lesen(EINST.as_bytes()).expect("same")
+    );
+}
+
+/// A settings file of version 1 that passes contract 2.
+const EINST: &str = r#"{"fassung":1,"klassen":["public","internal"],"vorgabestufe":"internal","routen":[{"schluessel":"copilot","art":"cloud","klasse":"internal"}],"kunden":[],"kundendaten_an_cloud":{"vorgabe":"nie","freigaben":[]}}"#;
+
+/// A source that counts the bytes it hands out.
+struct Zaehler<'a> {
+    quelle: Cursor<Vec<u8>>,
+    gegeben: &'a std::cell::Cell<usize>,
+}
+
+impl Read for Zaehler<'_> {
+    fn read(&mut self, puffer: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.quelle.read(puffer)?;
+        self.gegeben.set(self.gegeben.get() + n);
+        Ok(n)
+    }
+}
+
+/// `EINST` with spaces after the value up to `laenge` bytes (whitespace after the value is allowed by contract 2).
+fn aufgefuellt(laenge: usize) -> Vec<u8> {
+    let mut t = EINST.as_bytes().to_vec();
+    t.resize(laenge, b' ');
+    t
+}
+
+#[test]
+fn the_bytes_are_exactly_the_bytes_read_also_at_the_limit() {
+    let grenze = usize::try_from(EINST_LESEN_MAX).expect("limit");
+    // the largest file contract 2 takes: one byte below the read limit, read once and returned whole
+    for laenge in [EINST.len(), grenze - 2, grenze - 1] {
+        let gegeben = std::cell::Cell::new(0);
+        let quelle = Zaehler {
+            quelle: Cursor::new(aufgefuellt(laenge)),
+            gegeben: &gegeben,
+        };
+        let g = einstellungen_aus(quelle).expect("contract 2");
+        assert_eq!(g.bytes, aufgefuellt(laenge), "{laenge}");
+        assert_eq!(gegeben.get(), laenge, "{laenge}: read once");
+    }
+    // at the read limit and above it the source is cut at the limit and stage 1 refuses it
+    for laenge in [grenze, grenze + 1, grenze + 1000] {
+        let gegeben = std::cell::Cell::new(0);
+        let quelle = Zaehler {
+            quelle: Cursor::new(aufgefuellt(laenge)),
+            gegeben: &gegeben,
+        };
+        let f = einstellungen_aus(quelle).err();
+        assert_eq!(
+            f.as_ref().map(Fehler::code),
+            Some("einst.zu_gross"),
+            "{laenge}"
+        );
+        assert_eq!(gegeben.get(), grenze, "{laenge}: not more than the limit");
+    }
 }

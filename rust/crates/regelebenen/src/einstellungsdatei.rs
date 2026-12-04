@@ -15,10 +15,14 @@ use crate::katalog;
 pub const EFFORT_GRENZEN: &str = "effort.grenzen";
 /// The option that lets the list `harness.copilot.werkzeuge_ohne_rueckfrage` of the file count (15.1.1).
 pub const OHNE_RUECKFRAGE: &str = "optionen.copilot_ohne_rueckfrage";
-/// The option that admits the target of the telemetry of the Copilot CLI (15.1.1).
+/// The option that admits the targets of the telemetry of the Copilot CLI (15.1.1).
 pub const TELEMETRIE: &str = "optionen.copilot_telemetrie";
-/// The host of the target of the telemetry (contract 2, OPEN 12).
-pub const TELEMETRIE_HOST: &str = "telemetry.individual.githubcopilot.com";
+/// The hosts of the telemetry of Copilot: a closed list (contract 2, OPEN 12). A host counts only when it equals an entry byte
+/// for byte; a host that is missing here is no telemetry for the loader.
+pub const TELEMETRIE_HOSTS: [&str; 2] = [
+    "telemetry.individual.githubcopilot.com",
+    "telemetry.business.githubcopilot.com",
+];
 /// The options of the pilot without a field in contract 2 (OPEN 17, 18, 20 and 21): the loader does not write them into this
 /// file; their field follows with the build of their counterpart.
 pub const OHNE_FELD: [&str; 4] = [
@@ -79,8 +83,8 @@ fn firmenwert<'a>(
 ///   gone: no effort is selectable, as with a missing block (contract 2, block `effort`).
 /// - `optionen.copilot_ohne_rueckfrage` „aus" (also without a value) sets `harness.copilot.werkzeuge_ohne_rueckfrage` to the
 ///   empty list; „an" keeps the list of the file. A file without the entry `copilot` stays without it.
-/// - `optionen.copilot_telemetrie` „aus" (also without a value) removes every target with host
-///   `telemetry.individual.githubcopilot.com` from `routen[].netzziele`; „an" keeps what the file carries.
+/// - `optionen.copilot_telemetrie` „aus" (also without a value) removes every target with a host of
+///   [`TELEMETRIE_HOSTS`] from `routen[].netzziele` of every route; „an" keeps what the file carries.
 ///
 /// The loader only narrows what the file allows; it adds no target and no tool. The four options of [`OHNE_FELD`] stay out.
 /// The bytes are RFC 8785 with a line feed at the end.
@@ -122,7 +126,11 @@ pub fn schreiben(datei: &[u8], stand: &Stand) -> Result<Vec<u8>, Dateifehler> {
     if !telemetrie && let Some(Value::Array(routen)) = neu.get_mut("routen") {
         for route in routen {
             if let Some(Value::Array(ziele)) = route.get_mut("netzziele") {
-                ziele.retain(|z| z.get("host").and_then(Value::as_str) != Some(TELEMETRIE_HOST));
+                ziele.retain(|z| {
+                    !z.get("host")
+                        .and_then(Value::as_str)
+                        .is_some_and(|h| TELEMETRIE_HOSTS.contains(&h))
+                });
             }
         }
     }
@@ -143,7 +151,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{
-        Dateifehler, EFFORT_GRENZEN, OHNE_FELD, OHNE_RUECKFRAGE, TELEMETRIE, TELEMETRIE_HOST,
+        Dateifehler, EFFORT_GRENZEN, OHNE_FELD, OHNE_RUECKFRAGE, TELEMETRIE, TELEMETRIE_HOSTS,
         schreiben,
     };
     use crate::Stand;
@@ -196,8 +204,12 @@ mod tests {
             datei["harness"]["copilot"]["werkzeuge_ohne_rueckfrage"],
             json!([])
         );
-        assert!(!hosts(&datei).iter().any(|h| h == TELEMETRIE_HOST));
-        assert_eq!(hosts(&datei).len(), hosts(&alt()).len() - 1);
+        assert!(
+            !hosts(&datei)
+                .iter()
+                .any(|h| TELEMETRIE_HOSTS.contains(&h.as_str()))
+        );
+        assert_eq!(hosts(&datei).len(), hosts(&alt()).len() - 2);
         assert!(datei.get("effort").is_none());
         // Everything else stays as it was.
         let mut rest = datei.as_object().expect("object").clone();
@@ -360,17 +372,58 @@ mod tests {
         zweite["schluessel"] = json!("copilot-zwei");
         datei["routen"].as_array_mut().expect("routes").push(zweite);
         let text = serde_json::to_vec(&datei).expect("bytes");
-        let zaehlen = |d: &Value| hosts(d).iter().filter(|h| *h == TELEMETRIE_HOST).count();
-        assert_eq!(zaehlen(&datei), 2);
+        let zaehlen = |d: &Value, host: &str| hosts(d).iter().filter(|h| *h == host).count();
+        for host in TELEMETRIE_HOSTS {
+            assert_eq!(zaehlen(&datei, host), 2, "{host}");
+        }
         let bytes = schreiben(&text, &stand(json!({}))).expect("file");
         let neu: Value = serde_json::from_slice(&bytes).expect("JSON");
-        assert_eq!(zaehlen(&neu), 0);
-        assert_eq!(hosts(&neu).len(), hosts(&datei).len() - 2);
-        // Only the host of contract 2, OPEN 12; the target of the plan Business is a target of the file.
+        for host in TELEMETRIE_HOSTS {
+            assert_eq!(zaehlen(&neu, host), 0, "{host}");
+        }
+        assert_eq!(hosts(&neu).len(), hosts(&datei).len() - 4);
+        // Every host of the closed list of contract 2, OPEN 12 goes; the target of the plan Business goes as well (alt: it
+        // stayed as a target of the file).
         assert!(
-            hosts(&neu)
+            !hosts(&neu)
                 .iter()
                 .any(|h| h == "telemetry.business.githubcopilot.com")
+        );
+    }
+
+    #[test]
+    fn only_a_host_of_the_list_byte_for_byte_counts_as_telemetry() {
+        let mut datei = alt();
+        let vorlage = datei["routen"][0]["netzziele"]
+            .as_array()
+            .expect("targets")
+            .iter()
+            .find(|z| z["host"] == "telemetry.business.githubcopilot.com")
+            .expect("target")
+            .clone();
+        let aehnlich = [
+            "eu.telemetry.business.githubcopilot.com",
+            "telemetry.business.githubcopilot.com.example",
+            "telemetry.githubcopilot.com",
+        ];
+        for host in aehnlich {
+            let mut ziel = vorlage.clone();
+            ziel["host"] = json!(host);
+            datei["routen"][0]["netzziele"]
+                .as_array_mut()
+                .expect("targets")
+                .push(ziel);
+        }
+        let text = serde_json::to_vec(&datei).expect("bytes");
+        let bytes = schreiben(&text, &stand(json!({}))).expect("file");
+        let neu: Value = serde_json::from_slice(&bytes).expect("JSON");
+        for host in aehnlich {
+            assert!(hosts(&neu).iter().any(|h| h == host), "{host}");
+        }
+        assert!(
+            !hosts(&neu)
+                .iter()
+                .any(|h| TELEMETRIE_HOSTS.contains(&h.as_str()))
         );
     }
 

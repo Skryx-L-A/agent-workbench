@@ -1193,13 +1193,13 @@ fn step_4b_says_whether_the_model_thinks() {
             liste: Some(liste("pi", modelle)),
             ..Attrappe::neu(&pi())
         };
-        let (ordner, konfig, einst) = super::konfig_und_einstellungen(&s).expect("step 3");
+        let (ordner, konfig, gelesen) = super::konfig_und_einstellungen(&s).expect("step 3");
         let ort = &ordner.ort;
-        let g = super::route_pruefen(&s, &pi(), ort, &konfig, &einst, true).expect("step 4b");
+        let g = super::route_pruefen(&s, &pi(), ort, &konfig, &gelesen, true).expect("step 4b");
         assert_eq!(g.denkt, denkt, "{modelle}");
         assert_eq!(g.start.arbeitsordner(), r"C:\heim\beispiel\arbeit");
         // without --worker there is no measurement and nothing thinks
-        let g = super::route_pruefen(&s, &pi(), ort, &konfig, &einst, false).expect("step 4");
+        let g = super::route_pruefen(&s, &pi(), ort, &konfig, &gelesen, false).expect("step 4");
         assert!(!g.denkt);
     }
 }

@@ -252,17 +252,21 @@ fn pruefen_mit_wahl(
     let bytes = dateien::startdatei_lesen(pfad)?;
     // step 3
     let konfig = crate::konfig::lesen_datei(&konfig_pfad().ok_or(Fehler::KonfigFehlt)?)?;
-    let einst = einstellungen_lesen(&konfig.einstellungen)?;
+    let gelesen = einstellungen_mit_bytes(&konfig.einstellungen)?;
     // steps 4, the lock of auto, 4a and 4b: the checks of both systems, in their one place
     let route_pruefung::Geprueft { start, denkt } = route_pruefung::pruefen(
         &bytes,
         start::Pfadform::dieses_system(),
-        &einst,
+        &gelesen.einst,
         &konfig,
         vorgabe,
+        // the values of the admins: compared once the reader of the company default (crate `vorgabe-leser`) is hooked in,
+        // then `Some(Bezug { datei: &gelesen.bytes, firma })` with the bytes step 3 read and checked
+        None,
         wahl,
         jetzt_ms,
     )?;
+    let einst = gelesen.einst;
     let route = einst.route(start.route()).ok_or(Fehler::Intern)?;
     // step 5
     let arbeit = Path::new(start.arbeitsordner());
@@ -308,6 +312,13 @@ fn pruefen_mit_wahl(
 }
 
 pub(crate) fn einstellungen_lesen(pfad: &Path) -> Result<Einstellungen, Fehler> {
+    einstellungen_mit_bytes(pfad).map(|g| g.einst)
+}
+
+/// Step 3, the settings file with the bytes it was read from: opened once, read once.
+fn einstellungen_mit_bytes(
+    pfad: &Path,
+) -> Result<crate::konfig_form::GeleseneEinstellungen, Fehler> {
     let datei = std::fs::File::open(pfad).map_err(|_| Fehler::EinstUnlesbar)?;
     crate::konfig_form::einstellungen_aus(datei)
 }

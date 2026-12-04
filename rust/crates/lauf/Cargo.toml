@@ -62,6 +62,10 @@ modellwahl = { path = "../modellwahl" }
 #   comparison without regard to case for the folder mark under Windows (`src/marke_regel.rs`). On every system, so that the
 #   Windows forms of steps 3 and 5 are tested on every machine.
 winpfad = { path = "../winpfad" }
+# regelebenen (path, crate of the workspace; its dependencies einstellungen, formate, serde and serde_json are already in the
+#   graph of this crate): the loader of the levels gives the Soll of the values of the admins in step 4b (contract 2,
+#   "Vergleich in Schritt 4b"); on every system, since Unix and Windows share the check.
+regelebenen = { path = "../regelebenen" }
 
 # The modules that use them stand behind `cfg(unix)` (Windows runs steps 0 to 2 only, see `src/plattform.rs`).
 # rustix: open with O_NOFOLLOW, fstat, flock, pipe, dup2, poll, getppid, setsid, kill and PR_SET_PDEATHSIG without

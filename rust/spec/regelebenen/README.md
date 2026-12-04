@@ -445,9 +445,14 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
     Vertrag 2). Grundlage ist der Entscheid des Betreibers vom 17.11.2026: Modelle je Stufe und Zone sind eine Betreibereinstellung.
     `harnesses` und `modelle` sind darum Listen je Klasse.
 16. **Werte im Speicher.** `alt` und `neu` stehen als Prüfsumme in der Zeile (Abschnitt 15.6). Wo die Werte selbst liegen, ist OPEN 4.
-17. **`optionen.herabstufen` und Vertrag 2.** Vertrag 2 hat kein Feld dafür; das Gegenstück ist `herabstufen.an` im Teilvertrag
-    Klassen. Feld folgt mit dem Bau. Empfehlung: Der Lader schreibt den wirksamen Wert der Firma nach `herabstufen.an`. Die Liste der
-    Arten bleibt im Teilvertrag Klassen.
+17. **`optionen.herabstufen` und Vertrag 2: entschieden (Entscheid des Orchestrators, 04.12.2026).** Vertrag 2 hat in Fassung 3 das
+    Feld `herabstufen` mit genau dem Schlüssel `an` (`rust/spec/einstellungen/README.md`, Abschnitt „Fassung 3“, Feld `herabstufen`).
+    Der Lader schreibt den wirksamen Wert der Option nach `aus_strenger` über die Ebenen des Stands (Abschnitt 5.2), nur in eine Datei
+    der Fassung 3, dort immer, auch mit `an: false`. In eine Datei der Fassung 2 schreibt er nichts, und Herabstufen bleibt aus
+    (Abschnitt 15.14). Die Liste der Arten und die Gruppen bleiben im Teilvertrag Klassen. Der Bau folgt mit Fassung 3 im Crate
+    `einstellungen`. alt: „Vertrag 2 hat kein Feld dafür; das Gegenstück ist `herabstufen.an` im Teilvertrag Klassen. Feld folgt mit dem
+    Bau. Empfehlung: Der Lader schreibt den wirksamen Wert der Firma nach `herabstufen.an`. Die Liste der Arten bleibt im Teilvertrag
+    Klassen.“
 18. **`optionen.lokale_ca` und `ca_zulassung`.** Vertrag 2 hat kein Feld dafür. `ca_zulassung` ändert sich nach dem Paketvertrag nur
     durch einen Schritt eines Admins mit root. Feld folgt mit dem Bau. Empfehlung: Eine Cloud-Sitzung startet nur, wenn die Option an
     ist und `ca_zulassung` `zugelassen` sagt. Die Option allein lässt die CA nie zu. `abgelehnt` bleibt eine Sache des Pakets.
@@ -573,9 +578,9 @@ Rechner oder die Anmeldung, nicht für eine Person. Eine Gruppe oder ein Nutzer 
 | Schlüssel | „aus“ heißt | „an“ heißt | Feld, auf das der Lader abbildet |
 |---|---|---|---|
 | `optionen.copilot_ohne_rueckfrage` | Die Copilot CLI fragt vor jedem Werkzeug. | Die Liste der Firmendatei gilt. | Vertrag 2 `harness.copilot.werkzeuge_ohne_rueckfrage`: bei „aus“ die leere Liste (hergeleitet) |
-| `optionen.herabstufen` | Die Automatik senkt keine Klasse (A39). | Die Automatik darf senken, nur Arten der Liste. | Kein Feld in Vertrag 2. Gegenstück ist `herabstufen.an` im Teilvertrag Klassen (`rust/spec/datentor/klassen/VERTRAG.md`, Abschnitt 2 „Optionen: Feld `tiefe`“). Feld folgt mit dem Bau (OPEN 17) |
+| `optionen.herabstufen` | Die Automatik senkt keine Klasse (A39). | Die Automatik darf senken, nur Arten der Liste. | Feld `herabstufen.an` in Fassung 3 von Vertrag 2 (`rust/spec/einstellungen/README.md`, Abschnitt „Fassung 3“, Feld `herabstufen`); der Dienst gibt es als `herabstufen.an` an den Teilvertrag Klassen weiter (`rust/spec/datentor/klassen/VERTRAG.md`, Abschnitt 2 „Optionen: Feld `tiefe`“) (OPEN 17). alt: „Kein Feld in Vertrag 2. Gegenstück ist `herabstufen.an` im Teilvertrag Klassen (`rust/spec/datentor/klassen/VERTRAG.md`, Abschnitt 2 „Optionen: Feld `tiefe`“). Feld folgt mit dem Bau (OPEN 17)“ |
 | `optionen.lokale_ca` | Die lokale CA gilt als `offen`. Eine Cloud-Sitzung startet ohne Freigabe nicht (B41). | Die Firma lässt die lokale CA zu. | Kein Feld in Vertrag 2. Gegenstück ist `ca_zulassung` in `/etc/werkbank/lauf.json` (`rust/spec/paket/README.md`, Abschnitt „lauf.json“). Feld folgt mit dem Bau (OPEN 18) |
-| `optionen.copilot_telemetrie` | Das Telemetrie-Ziel der Copilot CLI ist gesperrt. | Das Telemetrie-Ziel ist zugelassen; die Firma stellt es für sich an. | Vertrag 2 `routen[].netzziele`: bei „aus“ fehlt der Eintrag mit Host `telemetry.individual.githubcopilot.com` (hergeleitet, OPEN 19) |
+| `optionen.copilot_telemetrie` | Das Telemetrie-Ziel der Copilot CLI ist gesperrt. | Das Telemetrie-Ziel ist zugelassen; die Firma stellt es für sich an. | Vertrag 2 `routen[].netzziele`: bei „aus“ fehlt jeder Eintrag mit einem Host der geschlossenen Liste von Vertrag 2, OPEN 12 (hergeleitet, OPEN 19; alt: nur `telemetry.individual.githubcopilot.com`) |
 | `optionen.copilot_eingeschraenktes_token` | Die Copilot CLI meldet sich wie heute über die Geräte-Anmeldung an. | Ein fein begrenztes Token ersetzt die Geräte-Anmeldung. | Kein Feld in Vertrag 2. Feld folgt mit dem Bau (OPEN 20) |
 | `optionen.herstellerzugang` | Kein Herstellerzugang. | gibt es im Pilot nicht Kein Feld in Vertrag 2. Gegenstück ist `hersteller.fall` mit Wert `kein` im Block `stelle`, den `rust/spec/stelle/fassung2/README.md` (Abschnitt 2) für Fassung 3 von Vertrag 2 vorschlägt. Feld folgt mit dem Bau (OPEN 21) |
 
@@ -1070,8 +1075,30 @@ byte-gleich. Einzige Ausnahme ist `firmenvorgabe.zustand_unklar` (unten).
   `faelle-setzen/ohne-firmenvorgabe-keine-admins.json`.
 - Die IT ändert die Datei mit `sudo` und setzt danach `chown werkbank-vorgabe:werkbank-vorgabe` und `chmod 0644`. Bis dahin lehnt der
   Helfer mit `firmenvorgabe.datei_unsicher` ab (Fall `schreiben-datei-root-eigen`, OPEN 27).
-- Unter Windows liegt die Firmenvorgabe in `%ProgramData%\agent-workbench\admin\` (Paket, Teil B). Herkunft: Entscheid des Orchestrators,
-  01.12.2026 (ein Name unter Windows, `agent-workbench`). alt: `%ProgramData%\Werkbank\admin\`. Ein Helfer dort fehlt noch (OPEN 26).
+- **Windows (Entscheid des Orchestrators, 03.12.2026).** Die Firmenvorgabe ist `%ProgramData%\agent-workbench\admin\firmenvorgabe.json`
+  (Paket, Teil B), eine Datei mit demselben Namen wie unter Linux. Herkunft des Ordners: Entscheid des Orchestrators, 01.12.2026 (ein
+  Name unter Windows, `agent-workbench`). Ein Helfer dort fehlt noch (OPEN 26).
+  - Der Leser (Crate `vorgabe-leser`) öffnet die Datei mit `winsys::verwaltet_oeffnen`, für Dienst und `lauf` gleich, mit der Gruppe
+    der Benutzer (`S-1-5-32-545`) als Leser. Die Datei braucht darum eine geschützte Liste ohne geerbten Eintrag, und jeder erlaubende
+    Eintrag nennt SYSTEM, die Administratoren oder die Benutzer. Der Besitzer ist die Gruppe der Administratoren oder SYSTEM.
+  - Die IT legt die Datei ab und setzt danach Liste und Besitzer mit drei getrennten Befehlen, je in einem eigenen Aufruf, nie zusammengelegt:
+    1. `icacls <datei> /reset`
+    2. `icacls <datei> /inheritance:r /grant:r *S-1-5-18:F *S-1-5-32-544:F *S-1-5-32-545:RX`
+    3. `icacls <datei> /setowner *S-1-5-32-544`
+
+    Grund für Befehl 1 und 3 (hergeleitet): Eine verschobene Datei behält fremde ausdrückliche Einträge, und der Besitzer ist sonst
+    oft das Konto des Erstellers. Beides sperrt nur (fail closed), ist aber eine Falle für die Bedienung.
+  - Eine Datei nur mit den von `admin\` geerbten Einträgen ist `firmenvorgabe.datei_unsicher`. Es gibt dann keine Werte der Firma
+    (fail closed); was das für einen Start heißt, regelt Vertrag 2, Punkt „Werte der Admins“.
+  - Grund: Eine Regel gilt für alle Dateien der Ebene, wie für `lauf\<SID>\vorgabe.json` und `halter.json`. `winsys` bekommt keine
+    zweite Regel. Eine falsch abgelegte Datei sperrt nur die Werte der Firma.
+  - Gemessen (Windows-VM, Block der echten MSI, 04.12.2026): `/grant:r` und `/setowner` in einem Aufruf von `icacls` enden mit rc 87
+    (ungültiger Parameter). Darum bleiben die Befehle getrennt (Entscheid des Orchestrators, 04.12.2026).
+  - Nicht gemessen: ob der Besitzer nach dem Kopieren durch ein Konto der Administratoren schon die Gruppe ist. Das misst Fall 23 von
+    Vertrag 2 im Folgeblock der echten MSI.
+  alt: „Unter Windows liegt die Firmenvorgabe in `%ProgramData%\agent-workbench\admin\` (Paket, Teil B). Herkunft: Entscheid des
+  Orchestrators, 01.12.2026 (ein Name unter Windows, `agent-workbench`). alt: `%ProgramData%\Werkbank\admin\`. Ein Helfer dort fehlt
+  noch (OPEN 26).“
 - **Zwei Dateien, nicht eine (Projektentscheid, 27.11.2026).** Neben der Firmenvorgabe dieses Abschnitts schreibt das Paket
   `/etc/werkbank/vorgabe.json` (`root:root`, `0644`, Ordner `/etc/werkbank` `root:root` `0755`). Das ist eine Einstellungsdatei nach
   Vertrag 2 mit Routen und Netzzielen, eine Kopie des Erststart-Profils. `postinst` schreibt sie bei jedem `configure` neu, und `lauf`
@@ -1188,9 +1215,11 @@ Die Firmenvorgabe trägt die Werte der Ebene `firma` außer `leseklassen` im opt
   desselben Schlüssels; ein Schlüssel, den die Datei nicht nennt, bleibt. Danach setzt `stand` wie bisher `leseklassen`.
 - **Schreibweg.** Aus der Ansicht gibt es keinen. Der Helfer lehnt eine Änderung an `werte` mit `firmenvorgabe.ausser_leseklassen` ab
   (H10). Im Pilot ändert die IT `werte` mit `sudo` (OPEN 32 c).
-- **Folgen (nicht in diesem Schritt).** Der Dienst gibt heute leere `werte` an `stand` (`crates/dienst/src/ebenen.rs`). Die Werte der
-  Datei erreichen den Stand damit schon. Offen ist im Dienst, eine Änderung von `werte` durch die IT mit dem Neuladen zu sehen und den
-  Vergleich nach Vertrag 2, OPEN 17, gegen diese Werte zu führen.
+- **Folgen.** Der Dienst legt `werte` einer geprüften Firmenvorgabe in `stand.werte.firma`, auch ohne `lauf.stelle`. Ohne
+  `lauf.stelle` bleiben nur `admins` und `leseklassen` leer (Vertrag `dienst`, Nachtrag „Arbeitskopie nach E4“, Punkt 3a). Offen ist im
+  Dienst, eine Änderung von `werte` durch die IT mit dem Neuladen zu sehen und den Vergleich nach Vertrag 2, OPEN 17, gegen diese Werte
+  zu führen. alt: „Folgen (nicht in diesem Schritt). Der Dienst gibt heute leere `werte` an `stand` (`crates/dienst/src/ebenen.rs`).
+  Die Werte der Datei erreichen den Stand damit schon. […]“ Der alte Satz galt nur mit `lauf.stelle`.
 
 **Fälle** in `faelle-vorgabe/<name>.json` mit `erwartet-vorgabe/<name>.json`. Ein Fall nennt `firma` (Klassen und Gruppen),
 `zuordnung` (Konto zu Pseudonym), `werte_firma` (die gegebenen Werte der Ebene `firma`) und `firmenvorgabe` (den Inhalt der Datei).
@@ -1253,7 +1282,7 @@ Stand der Ebenen (Abschnitt 15.3) und gibt die Bytes der neuen Datei zurück. Si
   |---|---|---|---|
   | `effort.grenzen` | Block `effort` | Der Block fehlt; kein Effort ist wählbar. | `{"grenzen": <wert>}`; ein Block der Datei wird ersetzt. |
   | `optionen.copilot_ohne_rueckfrage` | `harness.copilot.werkzeuge_ohne_rueckfrage` | die leere Liste, wo der Eintrag `copilot` steht | die Liste der Datei bleibt |
-  | `optionen.copilot_telemetrie` | `routen[].netzziele` | Jedes Ziel mit Host `telemetry.individual.githubcopilot.com` fehlt, in jeder Route. | Die Ziele der Datei bleiben. |
+  | `optionen.copilot_telemetrie` | `routen[].netzziele` | Jedes Ziel mit einem Host der geschlossenen Liste von Vertrag 2, OPEN 12 (`telemetry.individual.githubcopilot.com`, `telemetry.business.githubcopilot.com`) fehlt, in jeder Route. alt: nur `telemetry.individual.githubcopilot.com` | Die Ziele der Datei bleiben. |
 
 - **Nur verengen.** Der Lader fügt kein Ziel und kein Werkzeug hinzu. Eine Option „an“ lässt gelten, was die Datei schon trägt (E5,
   Vertrag 2, Abschnitt „Vorgabe der Firma für die Netzziele“, Punkt „Werte der Admins“). Alle anderen Felder bleiben, wie sie sind.
@@ -1267,11 +1296,19 @@ Stand der Ebenen (Abschnitt 15.3) und gibt die Bytes der neuen Datei zurück. Si
   | `ebenen.firmenwert_ungueltig` | Ein Wert der drei Schlüssel verletzt seine Zeile im Katalog (Stufe 7 von 15.4) oder ist `null`; dazu der Schlüssel. |
   | `ebenen.datei_nicht_tragbar` | Die neue Datei besteht Vertrag 2 nicht, etwa eine Grenze mit einer Klasse, die die Datei nicht kennt; dazu der Code der Stufe. Der Wert wird nicht still verworfen. |
 
-- **Draußen bleiben** die vier Optionen ohne Feld in Vertrag 2: `optionen.herabstufen` (OPEN 17), `optionen.lokale_ca` (OPEN 18),
+- **Draußen bleiben** die drei Optionen ohne Feld in Vertrag 2: `optionen.lokale_ca` (OPEN 18),
   `optionen.copilot_eingeschraenktes_token` (OPEN 20) und `optionen.herstellerzugang` (OPEN 21). Ihr Feld folgt mit dem Bau ihres
   Gegenstücks; der Lader schreibt sie nicht in diese Datei.
-- **Nicht in diesem Schritt.** Den Aufruf im Dienst (`crates/dienst`), das Schreiben der Arbeitskopie auf die Platte und das Feld
-  `leseklassen` der Fassung 3 baut dieser Schritt nicht. Die Fristen der Freigabe (15.1.2, OPEN 31) schreibt der Lader noch nicht.
+- **`optionen.herabstufen`** (OPEN 17) hat das Feld `herabstufen` in Fassung 3 von Vertrag 2 (`rust/spec/einstellungen/README.md`,
+  Abschnitt „Fassung 3“, Feld `herabstufen`). Der Lader schreibt `{"an": <wirksamer Wert>}` nach `aus_strenger` nur in eine Datei der
+  Fassung 3, dort immer. Eine Datei der Fassung 2 bleibt ohne das Feld, und Herabstufen bleibt aus; der Lader hebt sie nicht auf Fassung 3
+  (Vertrag 2, OPEN 19). Gebaut ist das noch nicht: Das Crate `einstellungen` liest heute nur Fassung 1 und 2. Der Bau folgt mit Fassung 3.
+  alt: „Draußen bleiben die vier Optionen ohne Feld in Vertrag 2: `optionen.herabstufen` (OPEN 17), `optionen.lokale_ca` (OPEN 18),
+  `optionen.copilot_eingeschraenktes_token` (OPEN 20) und `optionen.herstellerzugang` (OPEN 21). Ihr Feld folgt mit dem Bau ihres
+  Gegenstücks; der Lader schreibt sie nicht in diese Datei.“
+- **Nicht in diesem Schritt.** Das Feld `leseklassen` der Fassung 3 baut dieser Schritt nicht. Den Aufruf im Dienst und das Schreiben der Arbeitskopie regelt der
+  Vertrag `dienst`, Nachtrag „Arbeitskopie nach E4“ (gebaut am 03.12.2026). alt: „Den Aufruf im Dienst (`crates/dienst`), das Schreiben
+  der Arbeitskopie auf die Platte und das Feld `leseklassen` der Fassung 3 baut dieser Schritt nicht.“ Die Fristen der Freigabe (15.1.2, OPEN 31) schreibt der Lader noch nicht.
 - **Fälle.** Die Tests des Moduls lesen die Vorführdatei (`rust/spec/einstellungen/vorfuehrung.json`) und den Fall
   `gueltig-fassung-1`: keine Option, beide Optionen an, der Effort aus der Ebene `firma`, ein ungültiger Wert, ein Wert, den die
   Datei nicht tragen kann, eine Datei der Fassung 1, eine Datei außerhalb von Vertrag 2 und das Telemetrie-Ziel in zwei Routen.

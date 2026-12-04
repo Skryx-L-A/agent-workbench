@@ -279,6 +279,8 @@ fn start(w: &Wegwerf, firma: bool) -> Value {
     std::fs::set_permissions(&programm, std::fs::Permissions::from_mode(0o700)).expect("mode");
     let einst = w.0.join("einst.json");
     std::fs::write(&einst, EINST).expect("settings");
+    // Nachtrag "Arbeitskopie nach E4" point 4: the service writes the settings file only with the mode 0600
+    std::fs::set_permissions(&einst, std::fs::Permissions::from_mode(0o600)).expect("mode 0600");
     let fv = w.0.join("fv");
     std::fs::create_dir(&fv).expect("folder");
     std::fs::set_permissions(&fv, std::fs::Permissions::from_mode(0o755)).expect("mode");

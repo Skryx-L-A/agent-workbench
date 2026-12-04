@@ -257,6 +257,24 @@ fn dienst(weg: &Wegwerf, mit_stelle: bool) -> (Prozess, Probe, Option<Stelle>) {
     dienst_mit(weg, mit_stelle, &json!({}))
 }
 
+/// Contract `dienst`, Nachtrag "Arbeitskopie nach E4" points 3a and 10: the limits of the block `effort` of `einst` as `werte` of a real
+/// Firmenvorgabe in the throw-away folder (folder 0700, file 0600, both of the user of the test). The service runs in test mode
+/// (`gemeinsam::startdatei`), checks it with the owner rule of the test mode (DI9) and writes the same block into its working copy, so
+/// the limits of the test hold. Without a block `effort` nothing: there is nothing to narrow.
+fn firmenvorgabe(w: &Wegwerf, einst: &Value, lauf: &mut Value) {
+    let Some(grenzen) = einst.get("effort").and_then(|e| e.get("grenzen")) else {
+        return;
+    };
+    let ordner = w.0.join("vorgabe");
+    std::fs::create_dir(&ordner).expect("folder");
+    std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    let datei = ordner.join("firmenvorgabe.json");
+    let inhalt = json!({"admins": [], "leseklassen": [], "werte": {"effort.grenzen": grenzen}});
+    std::fs::write(&datei, inhalt.to_string()).expect("Firmenvorgabe");
+    std::fs::set_permissions(&datei, std::fs::Permissions::from_mode(0o600)).expect("mode");
+    lauf["firmenvorgabe"] = json!(datei.to_string_lossy());
+}
+
 /// [`dienst`] with more keys of `lauf`.
 fn dienst_mit(
     weg: &Wegwerf,
@@ -268,6 +286,8 @@ fn dienst_mit(
     std::fs::set_permissions(&programm, std::fs::Permissions::from_mode(0o700)).expect("mode");
     let einst = weg.0.join("einst.json");
     std::fs::write(&einst, EINST).expect("settings");
+    // Nachtrag "Arbeitskopie nach E4" point 4: the service writes the settings file only with the mode 0600
+    std::fs::set_permissions(&einst, std::fs::Permissions::from_mode(0o600)).expect("mode 0600");
     let ordner = weg.0.join("st");
     std::fs::create_dir(&ordner).expect("folder");
     std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o700)).expect("mode");
@@ -288,6 +308,11 @@ fn dienst_mit(
         start["lauf"]["stelle"] =
             json!({"ordner": ordner.to_string_lossy(), "erwartet": {"uid": uid}});
     }
+    firmenvorgabe(
+        weg,
+        &serde_json::from_str(EINST).expect("settings"),
+        &mut start["lauf"],
+    );
     for (k, v) in lauf_zusatz.as_object().into_iter().flatten() {
         start["lauf"][k] = v.clone();
     }

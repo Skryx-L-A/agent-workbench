@@ -5321,6 +5321,11 @@ class CrtMergeModule(unittest.TestCase):
             self.assertEqual(n, n.lower())
             self.assertFalse(n.endswith("d.dll") and n[:-5] + ".dll" in self.bau.CRT_MSM_DLL, n)
 
+    def test_the_filter_engine_of_windows_is_a_dll_of_windows(self):
+        # wb-plattform.exe imports fwpuclnt.dll for the lists of the filter engine (measured in the MSI build of the VM)
+        self.assertIn("fwpuclnt.dll", self.bau.SYSTEM_DLL)
+        self.assertEqual(self.bau.crt_pruefen([self.datei(pe(self.DYNAMISCH + ("FWPUCLNT.dll",)))]), [])
+
     def test_a_file_that_is_no_pe32_plus_is_red(self):
         for roh in (b"\x7fELF" + bytes(200), pe(["KERNEL32.dll"], magie=0x10B), pe(["KERNEL32.dll"])[:0x210], b"MZ"):
             with self.subTest(roh=roh[:8]):

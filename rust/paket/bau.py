@@ -1136,9 +1136,11 @@ CRT_MSM_DLL = frozenset((
 ))
 # DLLs of Windows itself that the programs import (measured on the msvc build with llvm-objdump -p); the universal CRT (ucrtbase.dll and
 # its API sets api-ms-win-crt-*) is part of Windows 10 and later. A new DLL comes into this list with its measurement, not by pattern.
+# fwpuclnt.dll is the user mode part of the Windows Filtering Platform; wb-plattform.exe imports it for the lists of the filter engine
+# (measured in the MSI build of the VM on 04.12.2026: crt_fremd_dll for wb-plattform.exe with fwpuclnt.dll, the only finding).
 SYSTEM_DLL = frozenset((
-    "advapi32.dll", "bcrypt.dll", "bcryptprimitives.dll", "combase.dll", "crypt32.dll", "iphlpapi.dll", "kernel32.dll", "kernelbase.dll",
-    "ntdll.dll", "secur32.dll", "shell32.dll", "ucrtbase.dll", "userenv.dll", "ws2_32.dll",
+    "advapi32.dll", "bcrypt.dll", "bcryptprimitives.dll", "combase.dll", "crypt32.dll", "fwpuclnt.dll", "iphlpapi.dll", "kernel32.dll",
+    "kernelbase.dll", "ntdll.dll", "secur32.dll", "shell32.dll", "ucrtbase.dll", "userenv.dll", "ws2_32.dll",
 ))
 API_SET = re.compile(r"^(api|ext)-ms-win-[a-z0-9-]+\.dll$")
 

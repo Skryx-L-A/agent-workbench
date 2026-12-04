@@ -272,6 +272,8 @@ fn starten_ueber_den_lokalen_weg() {
         include_str!("werkzeug/einstellungen/vorfuehrung.json"),
     )
     .expect("settings");
+    // Nachtrag "Arbeitskopie nach E4" point 4: the service writes the settings file only with the mode 0600
+    std::fs::set_permissions(&einst, std::fs::Permissions::from_mode(0o600)).expect("mode 0600");
     let mut start = startdatei(
         &w,
         &["/bin/sleep", "30"],

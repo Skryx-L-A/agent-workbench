@@ -47,6 +47,8 @@ fn lauf_start(w: &Wegwerf, lz: &Path, mit_schluessel: bool) -> Value {
         include_str!("werkzeug/einstellungen/vorfuehrung.json"),
     )
     .expect("settings");
+    // Nachtrag "Arbeitskopie nach E4" point 4: the service writes the settings file only with the mode 0600
+    std::fs::set_permissions(&einst, std::fs::Permissions::from_mode(0o600)).expect("mode 0600");
     let mut start = startdatei(w, &[DIENST], &json!({}));
     let o = start.as_object_mut().expect("object");
     o.remove("kind");

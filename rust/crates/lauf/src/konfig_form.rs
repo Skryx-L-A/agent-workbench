@@ -74,17 +74,29 @@ pub fn begrenzt_lesen(quelle: impl Read, max: u64) -> Option<Vec<u8>> {
     (u64::try_from(text.len()).ok()? <= max).then_some(text)
 }
 
+/// The settings file after step 3: the file checked after contract 2 and the bytes it was read from. Step 4b compares the
+/// values of the admins on exactly these bytes (`ziele::admin::Bezug::datei`), so the file is opened and read once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GeleseneEinstellungen {
+    /// The settings file, checked after contract 2.
+    pub einst: Einstellungen,
+    /// The bytes read in step 3, at most [`EINST_LESEN_MAX`].
+    pub bytes: Vec<u8>,
+}
+
 /// Step 3, the settings file: reads at most [`EINST_LESEN_MAX`] bytes of the open file and checks them after contract 2.
+/// The bytes come back with the file.
 ///
 /// # Errors
 /// `lauf.einst_unlesbar` when reading fails; the `einst.*` code of contract 2 otherwise.
-pub fn einstellungen_aus(datei: impl Read) -> Result<Einstellungen, Fehler> {
-    let mut text = Vec::new();
+pub fn einstellungen_aus(datei: impl Read) -> Result<GeleseneEinstellungen, Fehler> {
+    let mut bytes = Vec::new();
     datei
         .take(EINST_LESEN_MAX)
-        .read_to_end(&mut text)
+        .read_to_end(&mut bytes)
         .map_err(|_| Fehler::EinstUnlesbar)?;
-    einstellungen::lesen(&text).map_err(Fehler::Einst)
+    let einst = einstellungen::lesen(&bytes).map_err(Fehler::Einst)?;
+    Ok(GeleseneEinstellungen { einst, bytes })
 }
 
 /// The programs of the session that run outside the enclosure, and the two that run inside.

@@ -129,7 +129,9 @@ impl Ebenen {
     /// and the Firmenvorgabe of the start. `pseudonym` maps an account to the
     /// pseudonym of its person (system, then the decision point); an account without one is no admin, and an account in `leseklassen`
     /// without one is `firmenvorgabe.ladefehler` when `zuordnen` is true. Without `zuordnen` (no decision point, `lauf.stelle`
-    /// missing) nothing maps: no admin, nobody reads, and the code stays that of the file (Nachtrag 27.11.2026 in DI-E2).
+    /// missing) nothing maps: no admin, nobody reads (Nachtrag 27.11.2026 in DI-E2). The values of the field `werte` reach the state
+    /// all the same, checked as with `zuordnen`; an invalid value is `firmenvorgabe.ladefehler` (Nachtrag "Arbeitskopie nach E4"
+    /// point 3a). alt: "and the code stays that of the file", the state stayed empty without `zuordnen`.
     pub(crate) fn laden(
         geprueft: Option<Result<Firmenvorgabe, Vorgabefehler>>,
         klassen: Vec<String>,
@@ -173,6 +175,20 @@ impl Ebenen {
                     code = Some(f.text());
                     zuordnung.clear();
                 }
+            }
+        } else if code.is_none() {
+            // only `werte`: admins and `leseklassen` need the mapping to a pseudonym; without it no admin gets one
+            let nur_werte = Firmenvorgabe {
+                leseklassen: Vec::new(),
+                ..geladen.clone()
+            };
+            match nur_werte.stand(klassen, gruppen, Werte::default(), |_| None) {
+                Ok(mut s) => {
+                    // nobody reads without the mapping, as before: no entry `leseklassen` at all
+                    s.werte.firma.remove(LESEKLASSEN);
+                    stand = s;
+                }
+                Err(f) => code = Some(f.text()),
             }
         }
         let geladen = if code.is_none() {

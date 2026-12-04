@@ -75,6 +75,8 @@ fn dienst(w: &Wegwerf, port: u16) -> (Prozess, Probe) {
     std::fs::create_dir(&heim).expect("home");
     let datei = w.0.join("einst.json");
     std::fs::write(&datei, einstellungen(port).to_string()).expect("settings");
+    // Nachtrag "Arbeitskopie nach E4" point 4: the service writes the settings file only with the mode 0600
+    std::fs::set_permissions(&datei, std::fs::Permissions::from_mode(0o600)).expect("mode 0600");
     let mut start = startdatei(w, &[DIENST], &json!({}));
     let o = start.as_object_mut().expect("object");
     o.remove("kind");
