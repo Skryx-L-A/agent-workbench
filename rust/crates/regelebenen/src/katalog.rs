@@ -452,9 +452,13 @@ fn grenzen_gut(wert: &Value, klassen: &[String]) -> bool {
         let Some(g) = g.as_object() else {
             return false;
         };
-        if g.keys()
-            .any(|k| !matches!(k.as_str(), "harness" | "klasse" | "modell" | "erlaubt"))
-        {
+        // `vorgabe` as in contract 2 (entry `vorgabe`, stage 36); alt: only `harness`, `klasse`, `modell` and `erlaubt`
+        if g.keys().any(|k| {
+            !matches!(
+                k.as_str(),
+                "harness" | "klasse" | "modell" | "erlaubt" | "vorgabe"
+            )
+        }) {
             return false;
         }
         let Some(h) = g.get("harness").and_then(Value::as_str) else {
@@ -483,6 +487,12 @@ fn grenzen_gut(wert: &Value, klassen: &[String]) -> bool {
         let werte = efforts_von(h);
         if !(1..=werte.len()).contains(&erlaubt.len())
             || !texte_ohne_doppel(erlaubt, |t| werte.contains(&t))
+        {
+            return false;
+        }
+        // contract 2, "Vorgabe eines Starts": a value of the harness, need not stand in `erlaubt` (stage 18 of contract 1 checks it)
+        if let Some(v) = g.get("vorgabe")
+            && !v.as_str().is_some_and(|v| werte.contains(&v))
         {
             return false;
         }
@@ -743,6 +753,22 @@ mod tests {
             json!([{"harness": "claude", "modell": 1, "erlaubt": ["low"]}]),
             json!([{"harness": "claude", "erlaubt": ["low"], "route": "r"}]),
             json!([{"harness": "claude", "erlaubt": ["low"]}, {"harness": "claude", "erlaubt": ["max"]}]),
+        ] {
+            assert!(!g(w.clone()), "{w}");
+        }
+        // contract 2, entry `vorgabe`: optional, a value of the harness, need not stand in `erlaubt`
+        assert!(g(json!([
+            {"harness": "copilot", "erlaubt": ["none", "low"], "vorgabe": "none"},
+            {"harness": "claude", "erlaubt": ["low"], "vorgabe": "max"},
+            {"harness": "pi", "erlaubt": ["off"], "vorgabe": "off"}
+        ])));
+        for w in [
+            json!([{"harness": "claude", "erlaubt": ["low"], "vorgabe": "none"}]),
+            json!([{"harness": "pi", "erlaubt": ["off"], "vorgabe": "none"}]),
+            json!([{"harness": "copilot", "erlaubt": ["low"], "vorgabe": "ultra"}]),
+            json!([{"harness": "copilot", "erlaubt": ["low"], "vorgabe": null}]),
+            json!([{"harness": "copilot", "erlaubt": ["low"], "vorgabe": 1}]),
+            json!([{"harness": "copilot", "erlaubt": ["low"], "vorgabe": ["low"]}]),
         ] {
             assert!(!g(w.clone()), "{w}");
         }

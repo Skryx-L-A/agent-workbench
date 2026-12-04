@@ -1257,8 +1257,13 @@ die Firmenvorgabe nimmt, und die Fälle dazu.
   - `firmenvorgabe.datei_unsicher` (H3): falsche Rechte, ein Verweis oder ein fremder Eigner. Der Start endet mit 78,
     `lauf.vorgabe_unsicher`, sobald die Datei des Nutzers einen Block `effort` mit Grenzen, eine nicht leere Liste ohne Rückfrage
     oder ein Ziel der Telemetrie trägt.
-  - Der Leser meldet eine fehlende Datei ebenfalls als `firmenvorgabe.datei_unsicher`. Bis er beide trennt, gilt für eine fehlende
-    Firmenvorgabe darum dieselbe, strengere Abbildung. Eine Datei des Nutzers ohne diese drei Werte startet in beiden Fällen.
+  - „fehlt“ (Entscheid des Orchestrators, 04.12.2026): Der Leser gibt mit `pruefen_oder_fehlt` ein eigenes Ergebnis, nur wenn
+    genau die Datei fehlt und Ordner und Eltern H3 bestehen (`regelebenen` 15.12.3). Dann gibt es keine Werte der Firma wie
+    „Ohne Firmenvorgabe“ in Vertrag 2: Eine Datei des Nutzers ohne diese drei Werte startet (Fall 21), mit einem von ihnen endet
+    der Start mit 78, `lauf.vorgabe_admin_erweitert` (wie Fall 6; ohne Firmenvorgabe ist kein Effort wählbar). Jeder andere Fehler des Lesers bleibt
+    `firmenvorgabe.datei_unsicher`. alt: „Der Leser meldet eine fehlende Datei ebenfalls als `firmenvorgabe.datei_unsicher`. Bis
+    er beide trennt, gilt für eine fehlende Firmenvorgabe darum dieselbe, strengere Abbildung. Eine Datei des Nutzers ohne diese
+    drei Werte startet in beiden Fällen.“
 - **Klassen.** Der Stand nimmt die Klassen der Einstellungsdatei aus Schritt 3, wie der Dienst.
 - **Fälle** (`faelle/aufruf-firma-*`). `lage.firmenvorgabe` nennt `art` (`datei`, `fehlt` oder `verweis`), `modus`, `werte` oder
   den ganzen `text` der Datei. Fehlt der Schlüssel, legt der Läufer eine Firmenvorgabe mit den Werten der Einstellungsdatei hin:
@@ -1269,7 +1274,8 @@ die Firmenvorgabe nimmt, und die Fälle dazu.
   - `aufruf-firma-ungueltig-ladefehler` und `aufruf-firma-ungueltig-wert`: ungültige Firmenvorgabe.
   - `aufruf-firma-unsicher-modus-mit-effort`, `aufruf-firma-unsicher-verweis-mit-effort` und
     `aufruf-firma-unsicher-ohne-werte`: Fälle 19 und 20.
-  - `aufruf-firma-fehlt-ohne-werte` (Fall 21) und `aufruf-firma-fehlt-mit-effort` (die strengere Abbildung).
+  - `aufruf-firma-fehlt-ohne-werte` (Fall 21) und `aufruf-firma-fehlt-mit-effort` (keine Werte der Firma, Block `effort`:
+    erweitert). alt: „`aufruf-firma-fehlt-mit-effort` (die strengere Abbildung)“.
 - Tests im Bau: `ziele::firma::tests`, `ablauf::tests::step_4b_compares_the_values_of_the_admins_with_the_state_read` und
   `ablauf_win::tests::step_4b_reads_the_company_default_in_admin_and_compares_the_values_of_the_admins`.
 

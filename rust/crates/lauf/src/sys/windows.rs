@@ -70,9 +70,10 @@ impl WinSystem for Echt {
     fn firmenvorgabe(
         &self,
         pfad: &str,
-    ) -> Result<regelebenen::vorgabe::Firmenvorgabe, regelebenen::vorgabe::Vorgabefehler> {
-        // the delivered build: there is no test mode of the reader under Windows yet
-        vorgabe_leser::pruefen(pfad, vorgabe_leser::Eigner::helfer())
+    ) -> Result<Option<regelebenen::vorgabe::Firmenvorgabe>, regelebenen::vorgabe::Vorgabefehler>
+    {
+        // the delivered build: there is no test mode of the reader under Windows (decision of the orchestrator, 04.12.2026)
+        vorgabe_leser::pruefen_oder_fehlt(pfad, vorgabe_leser::Eigner::helfer())
     }
 
     fn jetzt_ms(&self) -> Option<i64> {

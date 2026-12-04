@@ -1878,12 +1878,12 @@ AUFRUFE += [
      "Fall 21: keine Firmenvorgabe, die Datei ohne diese drei Werte: Start läuft",
      {"start": datei(COPILOT, "s-3"), "einstellungen": EINSTELLUNGEN_2, "firmenvorgabe": {"art": "fehlt"}},
      ok_cop(argv_cop())),
-    # Der Leser meldet eine fehlende Datei wie falsche Rechte (firmenvorgabe.datei_unsicher); bis er beide trennt, gilt die
-    # strengere Abbildung (Entscheid des Orchestrators, 04.12.2026).
+    # Der Leser gibt fuer genau die fehlende Datei "fehlt" (pruefen_oder_fehlt); dann gibt es keine Werte der Firma, und ein
+    # Block effort weitet (Vertrag 2, "Ohne Firmenvorgabe": kein Effort waehlbar; Entscheid des Orchestrators, 04.12.2026).
     ("aufruf-firma-fehlt-mit-effort",
-     "keine Firmenvorgabe, die Datei mit Block effort: lauf.vorgabe_unsicher wie falsche Rechte, 78",
+     "keine Firmenvorgabe, die Datei mit Block effort: lauf.vorgabe_admin_erweitert, 78",
      {"start": datei(COPILOT, "s-3"), "einstellungen": EINST_NONE_LOW, "firmenvorgabe": {"art": "fehlt"}},
-     FIRMA_UNSICHER),
+     ADMIN_ERWEITERT),
 ]
 
 

@@ -878,7 +878,7 @@ def wert_gueltig(eintrag, wert, klassen, gruppen=None):
             return False
         gesehen = set()
         for g in wert:
-            if not isinstance(g, dict) or not {"harness", "erlaubt"} <= set(g) or not set(g) <= {"harness", "klasse", "modell", "erlaubt"}:
+            if not isinstance(g, dict) or not {"harness", "erlaubt"} <= set(g) or not set(g) <= {"harness", "klasse", "modell", "erlaubt", "vorgabe"}:
                 return False
             h = g["harness"]
             if h not in HARNESSES:
@@ -891,6 +891,9 @@ def wert_gueltig(eintrag, wert, klassen, gruppen=None):
             if not isinstance(e, list) or not 1 <= len(e) <= 7 or len(set(map(str, e))) != len(e):
                 return False
             if any(not isinstance(x, str) or x not in EFFORTS[h] for x in e):
+                return False
+            # Vertrag 2, Eintrag vorgabe: ein Wert des Harness, muss nicht in erlaubt stehen
+            if "vorgabe" in g and not (isinstance(g["vorgabe"], str) and g["vorgabe"] in EFFORTS[h]):
                 return False
             schl = (h, g.get("klasse"), g.get("modell"))
             if schl in gesehen:
@@ -1180,6 +1183,21 @@ fall_s("setzen-admin-angenommen", ["A27", "A30", "E1", "E2"],
         (2, feld("optionen.copilot_ohne_rueckfrage", "wert"), True),
         (2, feld("optionen.copilot_ohne_rueckfrage", "grund"), "nur_strenger"),
         (3, feld("effort.grenzen", "aenderbar"), True), (3, feld("effort.grenzen", "grund"), None)])
+GRENZEN_VORGABE = [{"harness": "copilot", "erlaubt": ["low", "medium"], "vorgabe": "medium"},
+                   {"harness": "copilot", "klasse": "kundendaten", "erlaubt": ["low"], "vorgabe": "high"}]
+fall_s("setzen-grenzen-vorgabe", ["A27", "E2"],
+       "Vertrag 2, Eintrag vorgabe: ein Wert des Harness wird angenommen, auch außerhalb von erlaubt (das prüft Stufe 18 von "
+       "Vertrag 1); ein Wert eines anderen Harness, ultra, null und eine Zahl werden abgelehnt",
+       stand_lauf(),
+       [S(ADM, "admin", "firma", "effort.grenzen", GRENZEN_VORGABE),
+        S(ADM, "admin", "firma", "effort.grenzen", [{"harness": "pi", "erlaubt": ["off"], "vorgabe": "none"}]),
+        S(ADM, "admin", "firma", "effort.grenzen", [{"harness": "copilot", "erlaubt": ["low"], "vorgabe": "ultra"}]),
+        S(ADM, "admin", "firma", "effort.grenzen", [{"harness": "copilot", "erlaubt": ["low"], "vorgabe": None}]),
+        S(ADM, "admin", "firma", "effort.grenzen", [{"harness": "copilot", "erlaubt": ["low"], "vorgabe": 1}]),
+        SI(U)],
+       [(0, angenommen, True), (1, code, "ebenen.wert_ungueltig"), (2, code, "ebenen.wert_ungueltig"),
+        (3, code, "ebenen.wert_ungueltig"), (4, code, "ebenen.wert_ungueltig"),
+        (5, feld("effort.grenzen", "wert"), GRENZEN_VORGABE), (5, feld("effort.grenzen", "herkunft"), "firma")])
 fall_s("herkunft-und-aenderbar", ["A28", "E3"],
        "Thema von der Firma, Schriftgröße von der Gruppe, Farbsatz vom Nutzer; harnesses von der Gruppe verschärft; die Option ist aus",
        stand_lauf(firma={"aussehen.thema": "hell", "harnesses": {"intern": ["copilot", "pi"]}},
@@ -2044,6 +2062,13 @@ fall_v("vorgabe-werte-klasse-unbekannt", ["A27"],
        {"effort.grenzen": [{"harness": "copilot", "klasse": "geheim", "erlaubt": ["low"]}]}, LADEFEHLER)
 fall_v("vorgabe-werte-kein-objekt", ["A27"],
        "werte als Liste statt Objekt: Ladefehler", [], LADEFEHLER)
+fall_v("vorgabe-werte-grenzen-vorgabe", ["A26", "A27"],
+       "effort.grenzen mit vorgabe (Vertrag 2): die Datei lädt, auch mit einer Vorgabe außerhalb von erlaubt",
+       {"effort.grenzen": [{"harness": "copilot", "erlaubt": ["low", "medium"], "vorgabe": "medium"},
+                           {"harness": "pi", "erlaubt": ["off"], "vorgabe": "high"}]}, None)
+fall_v("vorgabe-werte-grenzen-vorgabe-fremd", ["A27"],
+       "effort.grenzen mit einer vorgabe, die kein Wert des Harness ist: Ladefehler",
+       {"effort.grenzen": [{"harness": "claude", "erlaubt": ["low"], "vorgabe": "none"}]}, LADEFEHLER)
 fall_v("vorgabe-admin-unterstrich", ["A26"],
        "ein Konto mit _ am Anfang in admins: kein Admin, die Datei bleibt gültig, ein Hinweis firmenvorgabe.konto_unterstrich "
        "(OPEN 11)", None, None, mit_feld=False, admins=("_svc", "konto-admin"))

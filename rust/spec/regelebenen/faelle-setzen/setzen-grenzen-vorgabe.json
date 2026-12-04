@@ -1,0 +1,133 @@
+{
+ "name": "setzen-grenzen-vorgabe",
+ "anforderungen": [
+  "A27",
+  "E2"
+ ],
+ "beschreibung": "Vertrag 2, Eintrag vorgabe: ein Wert des Harness wird angenommen, auch außerhalb von erlaubt (das prüft Stufe 18 von Vertrag 1); ein Wert eines anderen Harness, ultra, null und eine Zahl werden abgelehnt",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "effort.grenzen",
+    "wert": [
+     {
+      "harness": "copilot",
+      "erlaubt": [
+       "low",
+       "medium"
+      ],
+      "vorgabe": "medium"
+     },
+     {
+      "harness": "copilot",
+      "klasse": "kundendaten",
+      "erlaubt": [
+       "low"
+      ],
+      "vorgabe": "high"
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "effort.grenzen",
+    "wert": [
+     {
+      "harness": "pi",
+      "erlaubt": [
+       "off"
+      ],
+      "vorgabe": "none"
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "effort.grenzen",
+    "wert": [
+     {
+      "harness": "copilot",
+      "erlaubt": [
+       "low"
+      ],
+      "vorgabe": "ultra"
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "effort.grenzen",
+    "wert": [
+     {
+      "harness": "copilot",
+      "erlaubt": [
+       "low"
+      ],
+      "vorgabe": null
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "effort.grenzen",
+    "wert": [
+     {
+      "harness": "copilot",
+      "erlaubt": [
+       "low"
+      ],
+      "vorgabe": 1
+     }
+    ]
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  }
+ ]
+}

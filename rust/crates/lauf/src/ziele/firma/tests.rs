@@ -15,8 +15,8 @@ fn klassen() -> Vec<String> {
 }
 
 /// The answer of the reader for a file with this content (H4 of `regelebenen`, as the reader calls it).
-fn geladen(inhalt: &Value) -> Result<Firmenvorgabe, Vorgabefehler> {
-    vorgabe::laden(&serde_json::to_vec(inhalt).expect("bytes"))
+fn geladen(inhalt: &Value) -> Result<Option<Firmenvorgabe>, Vorgabefehler> {
+    vorgabe::laden(&serde_json::to_vec(inhalt).expect("bytes")).map(Some)
 }
 
 #[test]
@@ -121,9 +121,11 @@ fn the_codes_of_the_reader_map_onto_unsafe_and_invalid() {
     );
     // a broken file gives the load error of H4
     assert_eq!(
-        abbilden(vorgabe::laden(b"kein json"), &klassen()),
+        abbilden(vorgabe::laden(b"kein json").map(Some), &klassen()),
         Firmenstand::Ungueltig
     );
+    // "fehlt" of the reader: no values of the firm
+    assert_eq!(abbilden(Ok(None), &klassen()), Firmenstand::Fehlt);
 }
 
 #[test]
@@ -169,11 +171,11 @@ fn the_place_of_each_build() {
 
 #[cfg(unix)]
 #[test]
-fn reading_a_missing_file_is_unsafe() {
-    // no file is next to the test program: the reader answers H3, the stricter state
+fn reading_a_missing_file_has_no_values_of_the_firm() {
+    // no file is next to the test program, and its folder is the own one: the reader answers "fehlt"
     if cfg!(feature = "pruefbau") {
         let (pfad, _) = ort().expect("a place");
         assert!(!std::path::Path::new(&pfad).exists(), "{pfad}");
-        assert_eq!(lesen(&klassen()), Firmenstand::Unsicher);
+        assert_eq!(lesen(&klassen()), Firmenstand::Fehlt);
     }
 }

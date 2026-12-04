@@ -7,9 +7,10 @@
 //!   and the values of the level `firma` from its field `werte`. A value outside its line of the catalogue makes the state
 //!   [`Firmenstand::Ungueltig`] (`ebenen.firmenwert_ungueltig`), as in the service.
 //! - `firmenvorgabe.ladefehler` (H4) is [`Firmenstand::Ungueltig`]: every start ends with `lauf.vorgabe_unsicher`.
-//! - `firmenvorgabe.datei_unsicher` (H3: wrong rights, a link, another owner) is [`Firmenstand::Unsicher`]. The reader gives the
-//!   same code for a missing file, so a missing company default is [`Firmenstand::Unsicher`] too, the stricter of the two; a start
-//!   whose file carries none of the values of the firm runs in both.
+//! - `firmenvorgabe.datei_unsicher` (H3: wrong rights, a link, another owner) is [`Firmenstand::Unsicher`].
+//! - "fehlt" of the reader (`Ok(None)` of `vorgabe_leser::pruefen_oder_fehlt`: exactly the file is missing, its folder and
+//!   the parents passed H3) is [`Firmenstand::Fehlt`]: there are no values of the firm (decision of the orchestrator,
+//!   04.12.2026). Every other error of the reader stays `firmenvorgabe.datei_unsicher`.
 //!
 //! The classes are those of the settings file of the user that step 3 read, as the service takes them from its settings file.
 
@@ -25,9 +26,13 @@ pub const FIRMENVORGABE_PFAD: &str = "/etc/werkbank/vorgabe/firmenvorgabe.json";
 
 /// The state of step 4b from the answer of the reader. `klassen` are the classes of the settings file.
 #[must_use]
-pub fn abbilden(gelesen: Result<Firmenvorgabe, Vorgabefehler>, klassen: &[String]) -> Firmenstand {
+pub fn abbilden(
+    gelesen: Result<Option<Firmenvorgabe>, Vorgabefehler>,
+    klassen: &[String],
+) -> Firmenstand {
     match gelesen {
-        Ok(fv) => {
+        Ok(None) => Firmenstand::Fehlt,
+        Ok(Some(fv)) => {
             // no account is mapped: the state drops every admin without a pseudonym, and the empty `leseklassen` keep an
             // entry of a person from failing
             let ohne_konten = Firmenvorgabe {
@@ -69,7 +74,7 @@ pub fn ort() -> Option<(String, vorgabe_leser::Eigner)> {
 #[must_use]
 pub fn lesen(klassen: &[String]) -> Firmenstand {
     let gelesen = match ort() {
-        Some((pfad, eigner)) => vorgabe_leser::pruefen(&pfad, eigner),
+        Some((pfad, eigner)) => vorgabe_leser::pruefen_oder_fehlt(&pfad, eigner),
         None => Err(Vorgabefehler::DateiUnsicher),
     };
     abbilden(gelesen, klassen)

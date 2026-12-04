@@ -97,7 +97,8 @@ struct Attrappe {
     /// [`Attrappe::spur`] at that moment (apart from it, so the order of the other calls stays as it is).
     orte: Spur,
     /// Step 4b: what the reader of the company default answers; a machine without the file by default.
-    firmenvorgabe: Result<regelebenen::vorgabe::Firmenvorgabe, regelebenen::vorgabe::Vorgabefehler>,
+    firmenvorgabe:
+        Result<Option<regelebenen::vorgabe::Firmenvorgabe>, regelebenen::vorgabe::Vorgabefehler>,
     /// Step 4b: the paths the reader of the company default was asked for (apart from [`Attrappe::spur`], so the order of the
     /// other calls stays as it is).
     firma: Spur,
@@ -251,7 +252,8 @@ impl WinSystem for Attrappe {
     fn firmenvorgabe(
         &self,
         pfad: &str,
-    ) -> Result<regelebenen::vorgabe::Firmenvorgabe, regelebenen::vorgabe::Vorgabefehler> {
+    ) -> Result<Option<regelebenen::vorgabe::Firmenvorgabe>, regelebenen::vorgabe::Vorgabefehler>
+    {
         self.firma.borrow_mut().push(pfad.to_owned());
         self.firmenvorgabe.clone()
     }
@@ -1222,7 +1224,7 @@ fn step_4b_says_whether_the_model_thinks() {
 #[test]
 fn step_4b_reads_the_company_default_in_admin_and_compares_the_values_of_the_admins() {
     use regelebenen::vorgabe::{Vorgabefehler, laden};
-    let geladen = |text: &str| laden(text.as_bytes());
+    let geladen = |text: &str| laden(text.as_bytes()).map(Some);
     // the list without asking `[shell]` in the settings file and in the default of the firm alike
     let liste = EINST.replacen(
         r#","kundendaten_an_cloud""#,
@@ -1263,7 +1265,9 @@ fn step_4b_reads_the_company_default_in_admin_and_compares_the_values_of_the_adm
             ),
             Err(Fehler::VorgabeUnsicher),
         ),
-        // the list needs the switch of the firm; with wrong rights it is unsafe
+        // a missing file has no value of the firm: a start without these values runs
+        (EINST, Ok(None), Ok(())),
+        // the list needs the switch of the firm; with wrong rights it is unsafe, without a file it is wider
         (liste.as_str(), geladen(an), Ok(())),
         (
             liste.as_str(),
@@ -1275,6 +1279,7 @@ fn step_4b_reads_the_company_default_in_admin_and_compares_the_values_of_the_adm
             Err(Vorgabefehler::DateiUnsicher),
             Err(Fehler::VorgabeUnsicher),
         ),
+        (liste.as_str(), Ok(None), Err(Fehler::VorgabeAdminErweitert)),
     ] {
         let s = welt(einst, firmenvorgabe.clone());
         assert_eq!(schritt_4b(&s), soll, "{einst} {firmenvorgabe:?}");

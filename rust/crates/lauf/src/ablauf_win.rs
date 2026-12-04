@@ -153,13 +153,15 @@ pub trait WinSystem:
     /// the crate `vorgabe-leser` with the owner of the delivered build (`vorgabe_leser::Eigner::helfer`): the level, the folder
     /// `admin\` and the file with a protected list, owned by the administrators or `SYSTEM`, read by the group of the users.
     ///
+    /// `Ok(None)` ("fehlt") only when exactly the open of the file fails with `ERROR_FILE_NOT_FOUND` after the level and the
+    /// folder passed their checks (`vorgabe_leser::pruefen_oder_fehlt`; decision of the orchestrator, 04.12.2026).
+    ///
     /// # Errors
-    /// `firmenvorgabe.datei_unsicher` for every refusal of the open (also a missing file), `firmenvorgabe.ladefehler` for the
-    /// bytes (H4).
+    /// `firmenvorgabe.datei_unsicher` for every other refusal of the open, `firmenvorgabe.ladefehler` for the bytes (H4).
     fn firmenvorgabe(
         &self,
         pfad: &str,
-    ) -> Result<regelebenen::vorgabe::Firmenvorgabe, regelebenen::vorgabe::Vorgabefehler>;
+    ) -> Result<Option<regelebenen::vorgabe::Firmenvorgabe>, regelebenen::vorgabe::Vorgabefehler>;
 
     /// Step 4b: the clock of the choice in milliseconds since 1970. `None` when it cannot be read (then nothing is checked).
     fn jetzt_ms(&self) -> Option<i64>;
