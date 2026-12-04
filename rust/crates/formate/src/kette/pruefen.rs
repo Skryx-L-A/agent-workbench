@@ -521,14 +521,19 @@ const VORGAENGE_STELLE: [&str; 8] = [
 const ERGEBNISSE_SCHREIBAUFRUF: [&str; 4] =
     ["eingeloest", "abgelehnt", "abgelaufen", "ohne_freigabe"];
 
-/// A request identifier of the point (contract 6, section 4): `^mf-[0-9]{1,15}-[1-9][0-9]{0,9}$`.
-fn anfrage_kennung_ok(wert: &str) -> bool {
+/// An identifier of the point that carries the load time (E1): the prefix, then `[0-9]{1,15}-[1-9][0-9]{0,9}`.
+fn ladekennung_ok(wert: &str, praefix: &str) -> bool {
     let ziffern = |text: &str, hoechstens: usize| {
         (1..=hoechstens).contains(&text.len()) && text.bytes().all(|c| c.is_ascii_digit())
     };
-    wert.strip_prefix("mf-")
+    wert.strip_prefix(praefix)
         .and_then(|rest| rest.split_once('-'))
         .is_some_and(|(laden, n)| ziffern(laden, 15) && ziffern(n, 10) && !n.starts_with('0'))
+}
+
+/// A request identifier of the point (contract 6, section 4): `^mf-[0-9]{1,15}-[1-9][0-9]{0,9}$`.
+fn anfrage_kennung_ok(wert: &str) -> bool {
+    ladekennung_ok(wert, "mf-")
 }
 
 /// A tool name (contract 6, section 2): `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`.
@@ -729,10 +734,81 @@ pub(super) fn harness_form(map: &Map<String, Value>) -> bool {
         && text("zeit").is_some_and(zeit_muster)
 }
 
-/// Kinds of version 2 that contract 5 names but whose closed form has no check here yet (register group
-/// „angemeldet, Form noch nicht geprüft", contract 5, section 3). Their line passes as a chain link; their form
-/// comes with the build of their writer.
-const REGISTER_ANGEMELDET: [&str; 2] = ["regel.geaendert", "regel.abgelehnt"];
+/// The fields of a line `regel.geaendert` or `regel.abgelehnt` (contract 5, section 6.6).
+const REGEL_FELDER: [&str; 14] = [
+    "aktionsname",
+    "alt",
+    "antrag",
+    "code",
+    "ebene",
+    "ergebnis",
+    "fassung",
+    "handelnd",
+    "neu",
+    "pflicht",
+    "vorher",
+    "zeit",
+    "ziel",
+    "zweiter",
+];
+
+/// The line is a closed `regel.geaendert` or `regel.abgelehnt` line of version 2 (contract 5, section 6.6): fourteen
+/// fields, the old and the new file only as checksums, persons only as pseudonyms. `code` is `null` exactly when the
+/// rule changed; `neu` `null` and `ebene` `null` only on a refusal; `antrag` and `zweiter` together, and the second
+/// person is never the acting one; `ziel` follows `ebene` and is `null` at `firma`.
+pub(super) fn regel_form(map: &Map<String, Value>) -> bool {
+    let text = |schluessel: &str| map.get(schluessel).and_then(Value::as_str);
+    let Some(art @ ("regel.geaendert" | "regel.abgelehnt")) = text("aktionsname") else {
+        return false;
+    };
+    let geaendert = art == "regel.geaendert";
+    let code_ok = match map.get("code") {
+        Some(Value::Null) => geaendert,
+        Some(Value::String(code)) => !geaendert && schluessel_ok(code),
+        _ => false,
+    };
+    let neu_ok = match map.get("neu") {
+        Some(Value::Null) => !geaendert,
+        Some(Value::String(wert)) => ist_sha256(wert),
+        _ => false,
+    };
+    let handelnd = text("handelnd");
+    let zweiter_ok = match (map.get("antrag"), map.get("zweiter")) {
+        (Some(Value::Null), Some(Value::Null)) => true,
+        (Some(Value::String(antrag)), Some(Value::String(zweiter))) => {
+            ladekennung_ok(antrag, "an-")
+                && ist_pseudonym(zweiter)
+                && Some(zweiter.as_str()) != handelnd
+        }
+        _ => false,
+    };
+    // A refused file may name no valid target; a changed rule always has one, except at `firma`.
+    let ziel_null = matches!(map.get("ziel"), Some(Value::Null));
+    let ziel_ok =
+        |form: fn(&str) -> bool| text("ziel").is_some_and(form) || (!geaendert && ziel_null);
+    let ebene_ok = match map.get("ebene") {
+        Some(Value::Null) => !geaendert && ziel_null,
+        Some(Value::String(ebene)) => match ebene.as_str() {
+            "firma" => ziel_null,
+            "gruppe" => ziel_ok(schluessel_ok),
+            "nutzer" => ziel_ok(ist_pseudonym),
+            _ => false,
+        },
+        _ => false,
+    };
+    felder_genau(map, &REGEL_FELDER)
+        && text("ergebnis") == Some(if geaendert { "geaendert" } else { "abgelehnt" })
+        && map.get("fassung").and_then(Value::as_u64) == Some(2)
+        && text_oder_null(map, "alt", ist_sha256)
+        && neu_ok
+        && code_ok
+        && handelnd.is_some_and(ist_pseudonym)
+        && zweiter_ok
+        && ebene_ok
+        && schluessel_oder_null(map, "pflicht")
+        && text("vorher").is_some_and(ist_sha256)
+        && text("zeit").is_some_and(zeit_muster)
+}
 
 /// Kinds of version 2 whose form another contract lays down (register group „in anderen Verträgen festgelegt",
 /// contract 5, section 3). This check only knows that they exist, so a chain that holds them stays whole.
@@ -757,7 +833,8 @@ const REGISTER_FREMD: [&str; 16] = [
 
 /// Whether a line of a closed kind (`ausgabe.gesperrt`, `kanal.abgewiesen`, `probelauf.zaehlung`, `suche.rueckfall`,
 /// `ordnermarke.geloest`, `ordnermarke.gesenkt`, `person.geloescht`, `person.auskunft`, `modellweg.aufruf`,
-/// `mcp.schreibaufruf`, `sitzung.gestartet`, `sitzung.abgelehnt`, `vorgang.abgelehnt`) has the closed form of
+/// `mcp.schreibaufruf`, `sitzung.gestartet`, `sitzung.abgelehnt`, `vorgang.abgelehnt`, `lauf.harness`,
+/// `regel.geaendert`, `regel.abgelehnt`) has the closed form of
 /// version 2, and whether a line of version 2 carries a kind of the register at all (contract 5, section 3,
 /// decision of the operator, 23.11.2026: fail closed for version 2). A line of version 1g or 1s comes here with `fassung_2`
 /// false and passes, because no register holds for it.
@@ -775,11 +852,10 @@ pub(super) fn zeilenart_ok(map: &Map<String, Value>, fassung_2: bool) -> bool {
         Some("sitzung.gestartet" | "sitzung.abgelehnt") => fassung_2 && sitzung_form(map),
         Some("vorgang.abgelehnt") => fassung_2 && vorgang_form(map),
         Some("lauf.harness") => fassung_2 && harness_form(map),
+        Some("regel.geaendert" | "regel.abgelehnt") => fassung_2 && regel_form(map),
         // Register: a version 2 line whose kind contract 5 does not name is `form_falsch`. So a kind with a
         // typo, such as `mcp.schreibaufrufe` with a `vorschau`, no longer passes.
-        Some(art) => {
-            !fassung_2 || REGISTER_ANGEMELDET.contains(&art) || REGISTER_FREMD.contains(&art)
-        }
+        Some(art) => !fassung_2 || REGISTER_FREMD.contains(&art),
         // No `aktionsname` of its own: a version 2 line fails that step before this one.
         None => true,
     }
@@ -1012,7 +1088,7 @@ mod tests {
 
     use super::{
         LESE_GRENZE, ZEILE_MAX, harness_form, jahr_monat, modellweg_form, name_ohne_fassung,
-        pfad_feld_ok, zeilenart_ok,
+        pfad_feld_ok, regel_form, zeilenart_ok,
     };
 
     /// A line `modellweg.aufruf` of mode 1 with the 15 fields of the closed form.
@@ -1419,6 +1495,144 @@ mod tests {
             ("copilot", "copilot --a.b"),
         ] {
             assert!(!harness_form(&mit_argv(harness, argv)), "{argv}");
+        }
+    }
+
+    const PS_H: &str = "ps_00000000000000000000000000000b01";
+    const PS_Z: &str = "ps_00000000000000000000000000000e01";
+
+    /// The line `regel.geaendert` of contract 5, section 6.6, with its fourteen fields.
+    fn rg() -> Map<String, Value> {
+        let o = json!({
+            "aktionsname": "regel.geaendert",
+            "alt": "a".repeat(64),
+            "antrag": null,
+            "code": null,
+            "ebene": "firma",
+            "ergebnis": "geaendert",
+            "fassung": 2,
+            "handelnd": PS_H,
+            "neu": "b".repeat(64),
+            "pflicht": "mcp.notizen.freigabe",
+            "vorher": "0".repeat(64),
+            "zeit": "2026-11-22T13:00:00.000Z",
+            "ziel": null,
+            "zweiter": null
+        });
+        o.as_object().expect("object").clone()
+    }
+
+    /// The line `regel.abgelehnt` of contract 5, section 6.6.
+    fn ra() -> Map<String, Value> {
+        let mut m = rg();
+        m.insert("aktionsname".into(), json!("regel.abgelehnt"));
+        m.insert("ergebnis".into(), json!("abgelehnt"));
+        m.insert("code".into(), json!("ebenen.lockerung"));
+        m.insert("ebene".into(), json!("gruppe"));
+        m.insert("ziel".into(), json!("g-beispiel"));
+        m.insert("pflicht".into(), Value::Null);
+        m
+    }
+
+    fn mit(mut m: Map<String, Value>, felder: &[(&str, Value)]) -> Map<String, Value> {
+        for (k, v) in felder {
+            m.insert((*k).to_owned(), v.clone());
+        }
+        m
+    }
+
+    #[test]
+    fn a_line_of_a_rule_has_the_closed_form_and_its_couplings() {
+        for gut in [
+            rg(),
+            ra(),
+            mit(rg(), &[("alt", Value::Null), ("pflicht", Value::Null)]),
+            mit(
+                rg(),
+                &[("ebene", json!("gruppe")), ("ziel", json!("g-beispiel"))],
+            ),
+            mit(rg(), &[("ebene", json!("nutzer")), ("ziel", json!(PS_Z))]),
+            mit(
+                rg(),
+                &[
+                    ("antrag", json!("an-1795179540000-1")),
+                    ("zweiter", json!(PS_Z)),
+                ],
+            ),
+            mit(ra(), &[("ebene", Value::Null), ("ziel", Value::Null)]),
+            mit(
+                ra(),
+                &[
+                    ("neu", Value::Null),
+                    ("code", json!("ebenen.json_ungueltig")),
+                ],
+            ),
+            mit(ra(), &[("ziel", Value::Null)]),
+            mit(ra(), &[("ebene", json!("nutzer")), ("ziel", Value::Null)]),
+        ] {
+            assert!(regel_form(&gut), "{gut:?}");
+            assert!(zeilenart_ok(&gut, true), "{gut:?}");
+            assert!(!zeilenart_ok(&gut, false), "{gut:?}");
+        }
+        let schlecht = [
+            mit(rg(), &[("wert", json!(true))]),
+            mit(rg(), &[("ergebnis", json!("abgelehnt"))]),
+            mit(ra(), &[("ergebnis", json!("geaendert"))]),
+            mit(rg(), &[("code", json!("ebenen.lockerung"))]),
+            mit(ra(), &[("code", Value::Null)]),
+            mit(ra(), &[("code", json!("Ebenen Lockerung"))]),
+            mit(rg(), &[("neu", Value::Null)]),
+            mit(rg(), &[("neu", json!("B".repeat(64)))]),
+            mit(rg(), &[("alt", json!("a".repeat(63)))]),
+            mit(rg(), &[("ebene", Value::Null)]),
+            mit(ra(), &[("ebene", Value::Null)]),
+            mit(rg(), &[("ebene", json!("person"))]),
+            mit(rg(), &[("ziel", json!("g-beispiel"))]),
+            mit(rg(), &[("ebene", json!("gruppe"))]),
+            mit(rg(), &[("ebene", json!("nutzer"))]),
+            mit(rg(), &[("ebene", json!("nutzer")), ("ziel", json!("anna"))]),
+            mit(ra(), &[("ziel", json!("Gruppe Entwicklung"))]),
+            mit(rg(), &[("handelnd", json!("anna"))]),
+            mit(rg(), &[("handelnd", Value::Null)]),
+            mit(rg(), &[("antrag", json!("an-1795179540000-1"))]),
+            mit(rg(), &[("zweiter", json!(PS_Z))]),
+            mit(
+                rg(),
+                &[
+                    ("antrag", json!("an-1795179540000-1")),
+                    ("zweiter", json!(PS_H)),
+                ],
+            ),
+            mit(
+                rg(),
+                &[
+                    ("antrag", json!("mf-1795179540000-1")),
+                    ("zweiter", json!(PS_Z)),
+                ],
+            ),
+            mit(
+                rg(),
+                &[
+                    ("antrag", json!("an-1795179540000-0")),
+                    ("zweiter", json!(PS_Z)),
+                ],
+            ),
+            mit(rg(), &[("pflicht", json!("/srv/beispiel/regel.json"))]),
+            mit(rg(), &[("fassung", json!(3))]),
+            mit(rg(), &[("zeit", json!("2026-11-22T13:00:00Z"))]),
+            mit(rg(), &[("vorher", json!("0".repeat(63)))]),
+        ];
+        for falsch in schlecht {
+            assert!(!regel_form(&falsch), "{falsch:?}");
+            assert!(!zeilenart_ok(&falsch, true), "{falsch:?}");
+        }
+        for feld in [
+            "alt", "antrag", "code", "ebene", "ergebnis", "handelnd", "neu", "pflicht", "ziel",
+            "zweiter",
+        ] {
+            let mut m = rg();
+            m.remove(feld);
+            assert!(!regel_form(&m), "{feld}");
         }
     }
 

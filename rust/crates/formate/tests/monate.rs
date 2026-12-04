@@ -335,9 +335,12 @@ fn pruefe_zeilenfaelle(faelle: &[Value], kennung: &str) {
             .iter()
             .map(|a| {
                 let a = a.as_str().expect("an argument");
-                match a.strip_prefix('@') {
-                    Some(datei) => ordner.pfad(datei).into_os_string(),
-                    None => OsString::from(a),
+                match a {
+                    "@@" => ordner.ordner().as_os_str().to_owned(),
+                    _ => match a.strip_prefix('@') {
+                        Some(datei) => ordner.pfad(datei).into_os_string(),
+                        None => OsString::from(a),
+                    },
                 }
             })
             .collect();
@@ -528,6 +531,54 @@ fn check_cases_of_the_four_line_kinds_of_the_point() {
     let schreiben = liste(&datei, "anhaengen");
     assert_eq!(schreiben.len(), 2);
     spiele(schreiben, "stelle-anhaengen");
+}
+
+#[test]
+fn closed_line_cases_of_a_rule() {
+    let datei = fall_datei("regel.json");
+    let zeilen = liste(&datei, "zeile");
+    assert_eq!(zeilen.len(), 47);
+    for (nummer, fall) in zeilen.iter().enumerate() {
+        let name = text(fall, "fall");
+        let ordner = Wegwerf::neu(&format!("regel-zeile-{nummer}"));
+        let zeit_ms = fall["zeit_ms"].as_i64().expect("zeit_ms");
+        let ist = anhaengen_zeile(ordner.ordner(), "stelle", zeit_ms, &fall["objekt"]);
+        let erwartet = &fall["erwartet"];
+        let monat = ordner.pfad("stelle-2026-11.jsonl");
+        match (ist, erwartet["fehler"].as_str()) {
+            (Err(fehler), Some(code)) => {
+                assert_eq!(fehler.code(), code, "{name}");
+                assert!(!monat.exists(), "{name}: nothing written");
+            }
+            (Ok(hash), None) => {
+                let zeile = text(erwartet, "zeile");
+                assert_eq!(
+                    fs::read_to_string(&monat).expect("month file"),
+                    format!("{zeile}\n"),
+                    "{name}"
+                );
+                assert_eq!(hash, text(erwartet, "sha256"), "{name}");
+                assert_eq!(hash, sha256_hex(zeile.as_bytes()), "{name}");
+            }
+            (ist, soll) => panic!("{name}: got {ist:?}, wanted error {soll:?}"),
+        }
+    }
+}
+
+#[test]
+fn check_cases_of_a_rule() {
+    let datei = fall_datei("regel.json");
+    let faelle = liste(&datei, "pruefe");
+    assert_eq!(faelle.len(), 55);
+    pruefe_zeilenfaelle(faelle, "regel-pruefe");
+}
+
+#[test]
+fn write_cases_of_a_rule() {
+    let datei = fall_datei("regel.json");
+    let faelle = liste(&datei, "anhaengen");
+    assert_eq!(faelle.len(), 2);
+    spiele(faelle, "regel-anhaengen");
 }
 
 #[test]

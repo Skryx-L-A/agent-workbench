@@ -635,6 +635,63 @@ function baueAufruf() {
   return { fassung: 1, hinweis: 'Vertrag 8, Abschnitte 4, 5 und 10. aufruf: argv nach dem Programmnamen; bis_schritt aufruf_gut heisst, die Pruefung des Aufrufs besteht (die weiteren Schritte brauchen Dateien). schluesseldatei: art datei, link, ordner oder fehlt; eigen = Eigentuemer ist die eigene Kennung; inhalt latin1.', codes: START_CODES, aufruf, schluesseldatei: schluessel };
 }
 
+// --- Aufruf und Schluesseldatei unter Windows (Abschnitt 17a.3, Nachtrag E1, und 17a.7, Nachtrag E2) ---
+
+// Die Form von winsys::windows_pfad (Crate winpfad, ist_windows_pfad): Laufwerksbuchstabe, Doppelpunkt, Backslash und mindestens ein
+// Segment, getrennt durch Backslash, hoechstens 1024 Byte. Ein Segment ist nicht leer, endet nicht auf Punkt oder Leerzeichen, haelt
+// keines von < > : " / | ? * und kein Steuerzeichen und ist kein Geraetename. pfad_ok_windows verlangt dazu mehr als 3 Byte.
+const WIN_GERAET = (s) => {
+  const n = s.split('.')[0].replace(/ +$/, '');
+  return /^(conin|conout)\$$/i.test(n) || /^(con|prn|aux|nul)$/i.test(n) || /^(com|lpt)[0-9\u00b9\u00b2\u00b3]$/i.test(n);
+};
+const WIN_SEGMENT = (s) => s.length > 0 && !/[. ]$/.test(s) && !/[<>:"/|?*\u0000-\u001f\u007f-\u009f]/.test(s) && !WIN_GERAET(s);
+const WIN_PFAD = (p, max) => typeof p === 'string' && Buffer.byteLength(p) <= Math.min(max, 1024) && Buffer.byteLength(p) > 3
+  && /^[A-Za-z]:\\/.test(p) && p.slice(3).split('\\').every(WIN_SEGMENT);
+// Unter Windows gibt es --socket und --socket-rechte nicht: der Prozess bindet seinen Sitzungsport selbst (17a.3, Nachtrag E1).
+const OPTIONEN_WINDOWS = OPTIONEN.filter((o) => o !== '--socket' && o !== '--socket-rechte');
+function aufrufLesenWindows(argv) {
+  const w = argvLesen(argv, OPTIONEN_WINDOWS);
+  if (!w.has('--betriebsart')) w.set('--betriebsart', 'openai-lokal');
+  if (!BETRIEBSARTEN.includes(w.get('--betriebsart'))) throw fehler('mw.betriebsart_unbekannt');
+  if (MARKER_OPT.some((o) => w.has(o))) abbruch('aufruf windows: der Probelauf steht nicht in diesem Modell');
+  if ([...w.keys()].filter((k) => k !== PFAD_VOLL_OPT && k !== ZIEL_OEFF_OPT).length !== OPTIONEN_WINDOWS.length + 1) throw fehler('mw.aufruf');
+  if (!zielTeile(w.get('--ziel')) || !MODELL.test(w.get('--modell')) || !WIN_PFAD(w.get('--schluessel-datei'), 1024)
+    || !KENNUNG.test(w.get('--sitzung')) || !KENNUNG.test(w.get('--route')) || !WIN_PFAD(w.get('--protokoll'), 1024)) throw fehler('mw.aufruf');
+  return w;
+}
+
+function baueAufrufWindows() {
+  const SD = 'C:\\Users\\beispiel\\AppData\\Local\\wb\\modellweg.schluessel';
+  const gut = ['--ziel', ZIEL_FIRMA, '--modell', MOD, '--schluessel-datei', SD, '--sitzung', 's-2', '--route', 'lokal-beispiel',
+    '--protokoll', 'C:\\Users\\beispiel\\AppData\\Local\\wb\\protokoll'];
+  const setze = (opt, wert) => { const a = [...gut]; a[a.indexOf(opt) + 1] = wert; return a; };
+  // VM-S11a, VM-S11b und VM-S12b (17a.7): ein Pfad ohne die Form des Systems endet schon beim Lesen des Aufrufs, vor Schritt 3
+  const FORMLOS = [
+    ['vm_s11a_datenstrom', 'VM-S11a: Schluesseldatei mit Datenstrom <Datei>:strom', SD + ':strom'],
+    ['vm_s11b_unc', 'VM-S11b: Freigabe als UNC-Pfad', '\\\\beispiel\\freigabe\\key'],
+    ['vm_s12b_geraetepfad', 'VM-S12b: Geraetepfad', '\\\\.\\pipe\\beispiel'],
+  ];
+  const ARGV = [
+    ['gueltig', 'die sechs Pflichtoptionen unter Windows (ohne --socket und --socket-rechte), Pfade in der Form von winsys::windows_pfad', gut, null],
+    ...FORMLOS.map(([name, beschreibung, pfad]) => [name, `${beschreibung}: mw.aufruf, die Datei wird nie geoeffnet`, setze('--schluessel-datei', pfad), 'mw.aufruf']),
+  ];
+  const aufruf = [];
+  for (const [name, beschreibung, argv, code] of ARGV) {
+    let ist = null; try { aufrufLesenWindows(argv); } catch (x) { if (!(x instanceof Fehler)) throw x; ist = x.message; }
+    if (ist !== code) abbruch(`aufruf windows ${name}: Modell ${ist} gegen ${code}`);
+    aufruf.push({ name, beschreibung, argv, erwartet: code === null ? { bis_schritt: 'aufruf_gut' } : { exit: START_CODES[code][0], stderr: `${code}: ${START_CODES[code][1]}\n`, stdout: '' } });
+  }
+  // Die zweite Sperre: schluessel::lies gibt einen Pfad ohne Form nicht an das System (winsys Form, Exit 78 wie jeder Fehler der Datei)
+  const schluessel = [];
+  for (const [name, beschreibung, pfad] of FORMLOS) {
+    if (WIN_PFAD(pfad, 1024)) abbruch(`schluesseldatei windows ${name}: der Pfad hat die Form`);
+    const code = 'mw.schluessel_datei';
+    schluessel.push({ name, beschreibung: `${beschreibung}: schluessel::lies lehnt den Pfad vor dem ersten Aufruf des Systems ab (Form)`, pfad, erwartet: { exit: START_CODES[code][0], stderr: `${code}: ${START_CODES[code][1]}\n`, stdout: '' } });
+  }
+  const codes = Object.fromEntries(['mw.aufruf', 'mw.schluessel_datei'].map((c) => [c, START_CODES[c]]));
+  return { fassung: 1, hinweis: 'Vertrag 8, Abschnitte 17a.3 (Nachtrag E1) und 17a.7 (Nachtrag E2); gilt unter Windows. aufruf: argv nach dem Programmnamen, gelesen ohne Prozess; bis_schritt aufruf_gut heisst, die Pruefung des Aufrufs besteht. schluesseldatei: nur Pfade ohne die Form von winsys::windows_pfad; die Zugriffsliste (VM-S1 bis VM-S15) pruefen die Faelle des VM-Blocks.', codes, aufruf, schluesseldatei: schluessel };
+}
+
 // --- Protokollzeile ---
 
 function baueZeile() {
@@ -2150,6 +2207,7 @@ const dateien = {
   'faelle/anfragen.json': baueAnfragen(),
   'faelle/antworten.json': baueAntworten(),
   'faelle/aufruf.json': baueAufruf(),
+  'faelle/aufruf-windows.json': baueAufrufWindows(),
   'faelle/zeile.json': baueZeile(),
   'faelle/probelauf.json': baueMarker(),
   'faelle/umgebung.json': baueUmgebung(),

@@ -323,8 +323,8 @@ fn steps_after_the_chain_link_run_in_order() {
 fn step_form_of_a_version_2_line() {
     let o = Wegwerf::neu("form2");
     let andere = |aendern: &dyn Fn(&mut Map<String, Value>)| {
-        // A kind of the register whose form no arm checks yet, so this test stays about the step, not the form.
-        let mut z = json!({"aktionsname": "regel.geaendert", "ergebnis": "ok", "fassung": 2, "vorher": NULL_HASH, "zeit": "2026-11-20T13:00:00.000Z"});
+        // A kind of the register whose form another contract lays down, so this test stays about the step, not the form.
+        let mut z = json!({"aktionsname": "pflicht.aenderung", "ergebnis": "ok", "fassung": 2, "vorher": NULL_HASH, "zeit": "2026-11-20T13:00:00.000Z"});
         aendern(objekt(&mut z));
         einzeln(&o, BRAIN, &kanon(&z))
     };

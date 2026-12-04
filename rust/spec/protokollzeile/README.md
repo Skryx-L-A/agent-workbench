@@ -117,12 +117,12 @@ die hier fehlt, bekommt `form_falsch`.
 
 | Gruppe | Arten |
 |---|---|
-| geschlossene Form, hier geprüft | `ausgabe.gesperrt` (Abschnitt 1), `kanal.abgewiesen` (6.1), `probelauf.zaehlung` (6.2), `person.geloescht` und `person.auskunft` (6.3), `ordnermarke.geloest` und `ordnermarke.gesenkt` (6.4), `suche.rueckfall` (6.5), `modellweg.aufruf` (6.7), `mcp.schreibaufruf`, `sitzung.gestartet`, `sitzung.abgelehnt` und `vorgang.abgelehnt` (6.8), `lauf.harness` (6.9, seit 03.12.2026; alt: angemeldet) |
-| angemeldet, Form noch nicht geprüft | `regel.geaendert` und `regel.abgelehnt` (6.6) |
+| geschlossene Form, hier geprüft | `ausgabe.gesperrt` (Abschnitt 1), `kanal.abgewiesen` (6.1), `probelauf.zaehlung` (6.2), `person.geloescht` und `person.auskunft` (6.3), `ordnermarke.geloest` und `ordnermarke.gesenkt` (6.4), `suche.rueckfall` (6.5), `modellweg.aufruf` (6.7), `mcp.schreibaufruf`, `sitzung.gestartet`, `sitzung.abgelehnt` und `vorgang.abgelehnt` (6.8), `lauf.harness` (6.9, seit 03.12.2026; alt: angemeldet), `regel.geaendert` und `regel.abgelehnt` (6.6, seit 03.12.2026; alt: angemeldet) |
+| angemeldet, Form noch nicht geprüft | keine (seit 03.12.2026; alt: `regel.geaendert` und `regel.abgelehnt`) |
 | in anderen Verträgen festgelegt, Form hier nicht geprüft | `hersteller.zugang`, `hersteller.zugriff`, `pflicht.aenderung`, `protokoll.einsicht`, `vorgang.gedrosselt` (Vertrag 6 Fassung 2), `modell.aufruf` und `sitzung.abgemeldet` (Vertrag 7, Gateway), `fall.freitext` (Vertrag 9, Personenbezug), `mcp.schein_abgelehnt` und `halter.leck_gesperrt` (Vertrag Halter; `halter.leck_gesperrt` Nachtrag 25.11.2026, Treffer der Leck-Sperre; `halter.pfad_verboten` Nachtrag 25.11.2026, abgelehnter Pfad außerhalb der Regeln; `halter.anmeldung_uebergeben` Nachtrag 01.12.2026, Übergabe einer Anmeldung an den Halter unter Windows, Entscheid des Orchestrators), `wissen.geschrieben` und `wissen.schreiben.abgelehnt` (Vertrag Schreibtor), `klasse.erlaubt` und `lauf.melden` (Audit-Arten der Hülle im Übergang 1s nach 2, `the previous implementation`) |
 
-Die zweite Gruppe bekommt ihre Arme mit dem Bau ihrer Schreiber; bis dahin prüft der Befehl ihre
-Zeilen nur als Kettenglieder. Die dritte Gruppe prüft dieser Vertrag nicht auf ihre Form: Ihre Form
+Die zweite Gruppe ist leer. Eine neue Art stünde dort, bis ihr Schreiber gebaut ist; bis dahin prüfte
+der Befehl ihre Zeilen nur als Kettenglieder. Die dritte Gruppe prüft dieser Vertrag nicht auf ihre Form: Ihre Form
 steht im genannten Vertrag, und dieser Prüfer weiß nur, dass die Art existiert.
 Die Audit-Arten der Hülle sind in der Fassung 1s eine offene Menge aus Vorgang und Ergebnis
 (`the previous implementation`). Für die Fassung 2 stehen hier nur die zwei Arten, die der
@@ -506,8 +506,17 @@ Anforderungen: A27 (alter und neuer Wert als Prüfsumme), A102 (Kette), A12 (Per
 - **Wer schreibt was.** Die Stelle schreibt nur `regel.geaendert` mit `ebene` `firma` und `ziel` `null`; eine abgelehnte Pflichtänderung ergibt bei ihr `vorgang.abgelehnt` (Vertrag 6 Fassung 2). Die Prüfung von Regelebenen schreibt für jede Prüfung einer Datei eine Zeile, `regel.geaendert` oder `regel.abgelehnt` (A27, A135), mit `pflicht`, `antrag` und `zweiter` `null`, solange Regelebenen keine zweite Person kennt.
 - **Lesen beim Start.** Die Hülle der Stelle liest die letzte Zeile `regel.geaendert` mit `ebene` `firma` über Abschnitt 5.7 (Filter `aktionsname` und `ebene`) und vergleicht `neu` mit der gelesenen Datei (Vertrag 6 Fassung 2, Abschnitt 5). Eine Zeile `regel.abgelehnt` zählt dafür nie.
 
-**Bibliothek und Prüfen.** Bis die geschlossene Form in `formate` gebaut ist, prüft `kette pruefe` diese Zeilen als Kettenglieder der Fassung 2 (Kopf, Kanonik, `vorher`), wie jede neue Zeilenart. Mit dem Bau (nach M1, zusammen mit den Zeilenarten der Stelle aus Abschnitt 6.8) melden `kette pruefe` und `kette pruefe-quelle` `form_falsch`, wenn `aktionsname` `regel.geaendert` oder `regel.abgelehnt` ist und die Zeile nicht Fassung 2 ist, von der Form oben abweicht oder eine Kopplung verletzt;
-`anhaengen_zeile` und `anhaengen_zeilen` lehnen eine solche Zeile dann ab (`feld_ungueltig:zeile`, `zeile_ungueltig:form_falsch`). Sichtbare Fälle folgen mit dem Bau in `faelle/regel.json`, mit den Abschnitten `zeile`, `pruefe` und `anhaengen` wie bei `faelle/probelauf.json`.
+**Bibliothek und Prüfen.** Stand 03.12.2026 (gebaut, Auftrag des Orchestrators). Die beiden Arten stehen im Register (Abschnitt 3) in der Gruppe „geschlossene Form, hier geprüft“. `kette pruefe` und `kette pruefe-quelle` melden `form_falsch`, wenn `aktionsname` `regel.geaendert` oder `regel.abgelehnt` ist und die Zeile nicht Fassung 2 ist, von der Form oben abweicht oder eine Kopplung verletzt (`regel_form` in `rust/crates/formate/src/kette/pruefen.rs`).
+`anhaengen_zeile` und `anhaengen_zeilen` lehnen eine solche Zeile ab (`feld_ungueltig:zeile`, `zeile_ungueltig:form_falsch`).
+Die Form im Einzelnen: genau die vierzehn Felder der Tabelle. `alt` ist 64 hex klein oder `null`. `neu` ist 64 hex klein, `null` nur bei `regel.abgelehnt`. `handelnd` ist ein Pseudonym, `pflicht` ein Schlüssel oder `null`, `code` bei `regel.abgelehnt` ein Schlüssel.
+`antrag` hat die Form `^an-[0-9]{1,15}-[1-9][0-9]{0,9}$` (Vertrag 6 Fassung 2, Abschnitt 4). `ziel` ist bei `gruppe` eine Kennung (Regelebenen, Abschnitt 2), bei `nutzer` ein Pseudonym. Bei `regel.geaendert` mit `gruppe` oder `nutzer` steht `ziel` immer; bei `regel.abgelehnt` darf es dort `null` sein.
+Alt (bis 03.12.2026): `kette pruefe` prüfte diese Zeilen nur als Kettenglieder der Fassung 2 (Kopf, Kanonik, `vorher`); die Arten standen in der Gruppe „angemeldet“.
+
+**Sichtbare Fälle** in `faelle/regel.json` (Erzeuger `bau-faelle.mjs`), mit den Abschnitten `zeile`, `pruefe` und `anhaengen` wie bei `faelle/probelauf.json`.
+`zeile`: 47 Objekte für das allgemeine Anhaengen in einen leeren Ordner, elf gültige und 36 abweichende; jede abweichende Zeile ist `feld_ungueltig:zeile`.
+`pruefe`: dieselben 47 Zeilen am Schreiber vorbei in der Kette (grün oder `form_falsch`), dazu eine Kette aus drei Regelzeilen, ein von Hand geänderter Wert, eine Fassung 3, eine Zeile ohne `fassung` in einer Datei der Fassung 2 und der Fassung 1g, und zwei Fälle über `kette pruefe-quelle`.
+`anhaengen`: das allgemeine Anhaengen einzelner Zeilen und das Anhaengen fertiger Zeilen, je mit einer abweichenden und einer gültigen Zeile.
+In `faelle/letzte-zeile.json` tragen die Regelzeilen seit dem Bau die geschlossene Form; die Ebene `person` heißt dort `nutzer` (alt: freie Form mit `inhalt_sha256`).
 
 ### 6.7 Die Zeile „Modellweg Aufruf“
 

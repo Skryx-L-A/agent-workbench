@@ -1,0 +1,2073 @@
+{
+  "quelle": "Vertrag 5 (rust/spec/protokollzeile/README.md). Erzeugt von bau-faelle.mjs; nicht von Hand aendern.",
+  "zeile": [
+    {
+      "fall": "geaendert: die Stelle aendert eine Pflicht der Firma",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}",
+        "sha256": "b186e978bde77e4aaeba48ab66bb0998dec9519ac08c7525038f67f72258ccee"
+      }
+    },
+    {
+      "fall": "geaendert: eine ganze Datei der Firma, ohne alte Datei",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": null,
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": null,
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"regel.geaendert\",\"alt\":null,\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}",
+        "sha256": "089c1b5044b59dce096accb41f20408495ff113f1215527d18e0193d2c8f87fb"
+      }
+    },
+    {
+      "fall": "geaendert: Datei einer Gruppe",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "gruppe",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": null,
+        "ziel": "g-beispiel",
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"gruppe\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":\"g-beispiel\",\"zweiter\":null}",
+        "sha256": "aa247a7526c830fe27e23177b6b4c14b86022becf4a4280190a1cff2ad7ae8cb"
+      }
+    },
+    {
+      "fall": "geaendert: Datei eines Nutzers, Ziel als Pseudonym",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "nutzer",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": null,
+        "ziel": "ps_00000000000000000000000000000c01",
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"nutzer\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":\"ps_00000000000000000000000000000c01\",\"zweiter\":null}",
+        "sha256": "02584740fc6741f04f30f2bf57bc077711d2450fe1a826ee49aba195b847282e"
+      }
+    },
+    {
+      "fall": "geaendert: mit Antrag und zweiter Person",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": "an-1795179540000-1",
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": "ps_00000000000000000000000000000e01"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":\"an-1795179540000-1\",\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":\"ps_00000000000000000000000000000e01\"}",
+        "sha256": "3f78d76422f7af8baa4c7a0a4b5bd8c654002c6860c835abf51fbfaa1f2afd01"
+      }
+    },
+    {
+      "fall": "abgelehnt: Lockerung einer Gruppe",
+      "objekt": {
+        "aktionsname": "regel.abgelehnt",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": "ebenen.lockerung",
+        "ebene": "gruppe",
+        "ergebnis": "abgelehnt",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3",
+        "pflicht": null,
+        "ziel": "g-beispiel",
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":\"gruppe\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":\"g-beispiel\",\"zweiter\":null}",
+        "sha256": "f0dbfe044c9742f552115888825acf7ee4dbfea90b4f7b99fab3b5e081bb4af6"
+      }
+    },
+    {
+      "fall": "abgelehnt: die Datei nennt keine Ebene",
+      "objekt": {
+        "aktionsname": "regel.abgelehnt",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": "ebenen.lockerung",
+        "ebene": null,
+        "ergebnis": "abgelehnt",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3",
+        "pflicht": null,
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":null,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}",
+        "sha256": "7a60ac98937cc80c72d06b5eddd8c95703df0777ed248392527b7710c0381b8d"
+      }
+    },
+    {
+      "fall": "abgelehnt: die Datei ist kein JSON-Objekt, neu null",
+      "objekt": {
+        "aktionsname": "regel.abgelehnt",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": "ebenen.json_ungueltig",
+        "ebene": null,
+        "ergebnis": "abgelehnt",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": null,
+        "pflicht": null,
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.json_ungueltig\",\"ebene\":null,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":null,\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}",
+        "sha256": "1295d68286563400c86346061dabac53181aaedeb12fc642b18041f88659d161"
+      }
+    },
+    {
+      "fall": "abgelehnt: Gruppe ohne gueltiges Ziel",
+      "objekt": {
+        "aktionsname": "regel.abgelehnt",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": "ebenen.lockerung",
+        "ebene": "gruppe",
+        "ergebnis": "abgelehnt",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3",
+        "pflicht": null,
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":\"gruppe\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}",
+        "sha256": "5e6871a7a6ae562af863bb5dfa361a56f72a2dadff8515a58e26df8c8e0093ad"
+      }
+    },
+    {
+      "fall": "abgelehnt: Nutzer ohne gueltiges Ziel",
+      "objekt": {
+        "aktionsname": "regel.abgelehnt",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": "ebenen.lockerung",
+        "ebene": "nutzer",
+        "ergebnis": "abgelehnt",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3",
+        "pflicht": null,
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":\"nutzer\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}",
+        "sha256": "5e327e829c7c2cafda9dd3d082456d7198d847ca371d487c1314ceb771084e9d"
+      }
+    },
+    {
+      "fall": "abgelehnt: Ebene firma",
+      "objekt": {
+        "aktionsname": "regel.abgelehnt",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": "ebenen.befugnis",
+        "ebene": "firma",
+        "ergebnis": "abgelehnt",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3",
+        "pflicht": null,
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.befugnis\",\"ebene\":\"firma\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}",
+        "sha256": "5be3476d04c26d7f17c670fcc4cb8ffc2546c4d4a8d3ff132b2250205e1fd7c8"
+      }
+    },
+    {
+      "fall": "Zusatzfeld wert (A104)",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null,
+        "wert": true
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "Zusatzfeld pfad",
+      "objekt": {
+        "aktionsname": "regel.abgelehnt",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": "ebenen.lockerung",
+        "ebene": "gruppe",
+        "ergebnis": "abgelehnt",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3",
+        "pflicht": null,
+        "ziel": "g-beispiel",
+        "zweiter": null,
+        "pfad": "/srv/beispiel/regeln/gruppe.json"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "Feld alt fehlt",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "Feld antrag fehlt",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "Feld code fehlt",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "Feld ebene fehlt",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "Feld handelnd fehlt",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "Feld neu fehlt",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "Feld pflicht fehlt",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "Feld ziel fehlt",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "Feld zweiter fehlt",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "alt in Grossbuchstaben",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "neu mit 63 Zeichen",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "handelnd als Kontoname",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "anna",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "handelnd null",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": null,
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "pflicht als Pfad",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "/srv/beispiel/pflicht",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "code mit Leerzeichen",
+      "objekt": {
+        "aktionsname": "regel.abgelehnt",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": "ebenen lockerung",
+        "ebene": "gruppe",
+        "ergebnis": "abgelehnt",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3",
+        "pflicht": null,
+        "ziel": "g-beispiel",
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "Ebene unbekannt",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "person",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "Ziel einer Gruppe als Anzeigename",
+      "objekt": {
+        "aktionsname": "regel.abgelehnt",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": "ebenen.lockerung",
+        "ebene": "gruppe",
+        "ergebnis": "abgelehnt",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3",
+        "pflicht": null,
+        "ziel": "Gruppe Entwicklung",
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "Ziel eines Nutzers als Kontoname (A12)",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "nutzer",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": null,
+        "ziel": "anna",
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "Antrag mit Praefix mf",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": "mf-1795179540000-1",
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": "ps_00000000000000000000000000000e01"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "Antrag mit Zaehler 0",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": "an-1795179540000-0",
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": "ps_00000000000000000000000000000e01"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "ergebnis ok",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "ok",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "geaendert mit ergebnis abgelehnt",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "abgelehnt",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "abgelehnt mit ergebnis geaendert",
+      "objekt": {
+        "aktionsname": "regel.abgelehnt",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": "ebenen.lockerung",
+        "ebene": "gruppe",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3",
+        "pflicht": null,
+        "ziel": "g-beispiel",
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "geaendert mit code",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": "ebenen.lockerung",
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "abgelehnt ohne code",
+      "objekt": {
+        "aktionsname": "regel.abgelehnt",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "gruppe",
+        "ergebnis": "abgelehnt",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3",
+        "pflicht": null,
+        "ziel": "g-beispiel",
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "geaendert mit neu null",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": null,
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "geaendert ohne Ebene",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": null,
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "abgelehnt ohne Ebene mit Ziel",
+      "objekt": {
+        "aktionsname": "regel.abgelehnt",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": "ebenen.lockerung",
+        "ebene": null,
+        "ergebnis": "abgelehnt",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3",
+        "pflicht": null,
+        "ziel": "g-beispiel",
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "firma mit Ziel",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": "g-beispiel",
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "geaendert: Gruppe ohne Ziel",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "gruppe",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": null,
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "geaendert: Nutzer ohne Ziel",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "nutzer",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": null,
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "Antrag ohne zweite Person",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": "an-1795179540000-1",
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "zweite Person ohne Antrag",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": null,
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": "ps_00000000000000000000000000000e01"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "zweite Person ist die handelnde",
+      "objekt": {
+        "aktionsname": "regel.geaendert",
+        "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+        "antrag": "an-1795179540000-1",
+        "code": null,
+        "ebene": "firma",
+        "ergebnis": "geaendert",
+        "handelnd": "ps_00000000000000000000000000000b01",
+        "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+        "pflicht": "mcp.notizen.freigabe",
+        "ziel": null,
+        "zweiter": "ps_00000000000000000000000000000b01"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    }
+  ],
+  "pruefe": [
+    {
+      "fall": "geaendert: die Stelle aendert eine Pflicht der Firma (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"b186e978bde77e4aaeba48ab66bb0998dec9519ac08c7525038f67f72258ccee\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "geaendert: eine ganze Datei der Firma, ohne alte Datei (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":null,\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"089c1b5044b59dce096accb41f20408495ff113f1215527d18e0193d2c8f87fb\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "geaendert: Datei einer Gruppe (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"gruppe\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":\"g-beispiel\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"aa247a7526c830fe27e23177b6b4c14b86022becf4a4280190a1cff2ad7ae8cb\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "geaendert: Datei eines Nutzers, Ziel als Pseudonym (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"nutzer\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":\"ps_00000000000000000000000000000c01\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"02584740fc6741f04f30f2bf57bc077711d2450fe1a826ee49aba195b847282e\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "geaendert: mit Antrag und zweiter Person (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":\"an-1795179540000-1\",\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":\"ps_00000000000000000000000000000e01\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"3f78d76422f7af8baa4c7a0a4b5bd8c654002c6860c835abf51fbfaa1f2afd01\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt: Lockerung einer Gruppe (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":\"gruppe\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":\"g-beispiel\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"f0dbfe044c9742f552115888825acf7ee4dbfea90b4f7b99fab3b5e081bb4af6\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt: die Datei nennt keine Ebene (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":null,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"7a60ac98937cc80c72d06b5eddd8c95703df0777ed248392527b7710c0381b8d\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt: die Datei ist kein JSON-Objekt, neu null (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.json_ungueltig\",\"ebene\":null,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":null,\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"1295d68286563400c86346061dabac53181aaedeb12fc642b18041f88659d161\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt: Gruppe ohne gueltiges Ziel (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":\"gruppe\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"5e6871a7a6ae562af863bb5dfa361a56f72a2dadff8515a58e26df8c8e0093ad\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt: Nutzer ohne gueltiges Ziel (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":\"nutzer\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"5e327e829c7c2cafda9dd3d082456d7198d847ca371d487c1314ceb771084e9d\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt: Ebene firma (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.befugnis\",\"ebene\":\"firma\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"5be3476d04c26d7f17c670fcc4cb8ffc2546c4d4a8d3ff132b2250205e1fd7c8\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "Zusatzfeld wert (A104) (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"wert\":true,\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Zusatzfeld pfad (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":\"gruppe\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pfad\":\"/srv/beispiel/regeln/gruppe.json\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":\"g-beispiel\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Feld alt fehlt (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Feld antrag fehlt (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Feld code fehlt (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Feld ebene fehlt (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Feld handelnd fehlt (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Feld neu fehlt (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Feld pflicht fehlt (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Feld ziel fehlt (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Feld zweiter fehlt (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "alt in Grossbuchstaben (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "neu mit 63 Zeichen (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "handelnd als Kontoname (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"anna\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "handelnd null (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":null,\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "pflicht als Pfad (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"/srv/beispiel/pflicht\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "code mit Leerzeichen (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen lockerung\",\"ebene\":\"gruppe\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":\"g-beispiel\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Ebene unbekannt (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"person\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Ziel einer Gruppe als Anzeigename (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":\"gruppe\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":\"Gruppe Entwicklung\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Ziel eines Nutzers als Kontoname (A12) (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"nutzer\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":\"anna\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Antrag mit Praefix mf (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":\"mf-1795179540000-1\",\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":\"ps_00000000000000000000000000000e01\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Antrag mit Zaehler 0 (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":\"an-1795179540000-0\",\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":\"ps_00000000000000000000000000000e01\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "ergebnis ok (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"ok\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "geaendert mit ergebnis abgelehnt (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt mit ergebnis geaendert (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":\"gruppe\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":\"g-beispiel\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "geaendert mit code (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt ohne code (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"gruppe\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":\"g-beispiel\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "geaendert mit neu null (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":null,\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "geaendert ohne Ebene (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":null,\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt ohne Ebene mit Ziel (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":null,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":\"g-beispiel\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "firma mit Ziel (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":\"g-beispiel\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "geaendert: Gruppe ohne Ziel (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"gruppe\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "geaendert: Nutzer ohne Ziel (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"nutzer\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Antrag ohne zweite Person (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":\"an-1795179540000-1\",\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "zweite Person ohne Antrag (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":\"ps_00000000000000000000000000000e01\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "zweite Person ist die handelnde (pruefe)",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":\"an-1795179540000-1\",\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":\"ps_00000000000000000000000000000b01\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Kette aus geaendert, abgelehnt, geaendert: gruen",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":\"gruppe\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"b186e978bde77e4aaeba48ab66bb0998dec9519ac08c7525038f67f72258ccee\",\"zeit\":\"2026-11-20T13:00:01.000Z\",\"ziel\":\"g-beispiel\",\"zweiter\":null}\n{\"aktionsname\":\"regel.geaendert\",\"alt\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"83b440c4111dd8974122c8ed9a7f8101ea9eb6e9034898c77ecfc44014104afd\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"29378511a238f9c913b9e5b58e8efffea12b516bbfb38a399465c74659a54b69\",\"zeit\":\"2026-11-20T13:00:02.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"6ca452a38b07db26c5e28c1b84f9af329b560e2523fc9f85e52f39685623d20c\",\"ok\":true,\"zeilen\":3}\n"
+      }
+    },
+    {
+      "fall": "neu in Zeile 2 von Hand geaendert: rot in Zeile 3",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":\"gruppe\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"38ee135e17696f1ec5026797bfd29fe3f2c8f54f7fb2b61a45de26c07e6fb069\",\"pflicht\":null,\"vorher\":\"b186e978bde77e4aaeba48ab66bb0998dec9519ac08c7525038f67f72258ccee\",\"zeit\":\"2026-11-20T13:00:01.000Z\",\"ziel\":\"g-beispiel\",\"zweiter\":null}\n{\"aktionsname\":\"regel.geaendert\",\"alt\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"83b440c4111dd8974122c8ed9a7f8101ea9eb6e9034898c77ecfc44014104afd\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"29378511a238f9c913b9e5b58e8efffea12b516bbfb38a399465c74659a54b69\",\"zeit\":\"2026-11-20T13:00:02.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"kette_gebrochen\",\"zeile\":3},\"letzte\":null,\"ok\":false,\"zeilen\":2}\n"
+      }
+    },
+    {
+      "fall": "Zeile 2 ohne code der Ablehnung: rot in Zeile 2",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"gruppe\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"b186e978bde77e4aaeba48ab66bb0998dec9519ac08c7525038f67f72258ccee\",\"zeit\":\"2026-11-20T13:00:01.000Z\",\"ziel\":\"g-beispiel\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":2},\"letzte\":null,\"ok\":false,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "ohne fassung in einer stelle-Datei: fassung fehlt",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"fassung_fehlt\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "ohne fassung in einer gateway-Datei (1g): Form falsch",
+      "dateien": [
+        {
+          "name": "gateway-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@gateway-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"gateway-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "fassung 3: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":3,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "pruefe-quelle: drei Regelzeilen, gruen",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":\"gruppe\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"b186e978bde77e4aaeba48ab66bb0998dec9519ac08c7525038f67f72258ccee\",\"zeit\":\"2026-11-20T13:00:01.000Z\",\"ziel\":\"g-beispiel\",\"zweiter\":null}\n{\"aktionsname\":\"regel.geaendert\",\"alt\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"83b440c4111dd8974122c8ed9a7f8101ea9eb6e9034898c77ecfc44014104afd\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"29378511a238f9c913b9e5b58e8efffea12b516bbfb38a399465c74659a54b69\",\"zeit\":\"2026-11-20T13:00:02.000Z\",\"ziel\":null,\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe-quelle",
+        "@@",
+        "stelle"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"6ca452a38b07db26c5e28c1b84f9af329b560e2523fc9f85e52f39685623d20c\",\"ok\":true,\"zeilen\":3}\n"
+      }
+    },
+    {
+      "fall": "pruefe-quelle: Zeile 2 ohne code der Ablehnung, Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"gruppe\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"b186e978bde77e4aaeba48ab66bb0998dec9519ac08c7525038f67f72258ccee\",\"zeit\":\"2026-11-20T13:00:01.000Z\",\"ziel\":\"g-beispiel\",\"zweiter\":null}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe-quelle",
+        "@@",
+        "stelle"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":2},\"letzte\":null,\"ok\":false,\"zeilen\":1}\n"
+      }
+    }
+  ],
+  "anhaengen": [
+    {
+      "fall": "allgemeines Anhaengen: regel.geaendert und regel.abgelehnt nur in der geschlossenen Form",
+      "anfang": {},
+      "aufrufe": [
+        {
+          "art": "zeile",
+          "quelle": "stelle",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "regel.geaendert",
+            "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+            "antrag": null,
+            "code": null,
+            "ebene": "firma",
+            "ergebnis": "geaendert",
+            "handelnd": "ps_00000000000000000000000000000b01",
+            "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+            "pflicht": "mcp.notizen.freigabe",
+            "ziel": null,
+            "zweiter": null,
+            "wert": true
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "stelle",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "regel.abgelehnt",
+            "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+            "antrag": null,
+            "code": null,
+            "ebene": "gruppe",
+            "ergebnis": "abgelehnt",
+            "handelnd": "ps_00000000000000000000000000000b01",
+            "neu": "d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3",
+            "pflicht": null,
+            "ziel": "g-beispiel",
+            "zweiter": null
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "stelle",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "regel.geaendert",
+            "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+            "antrag": null,
+            "code": null,
+            "ebene": "firma",
+            "ergebnis": "geaendert",
+            "handelnd": "ps_00000000000000000000000000000b01",
+            "neu": null,
+            "pflicht": "mcp.notizen.freigabe",
+            "ziel": null,
+            "zweiter": null
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "stelle",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "regel.geaendert",
+            "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+            "antrag": null,
+            "code": null,
+            "ebene": "nutzer",
+            "ergebnis": "geaendert",
+            "handelnd": "ps_00000000000000000000000000000b01",
+            "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+            "pflicht": null,
+            "ziel": "anna",
+            "zweiter": null
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "stelle",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "regel.geaendert",
+            "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+            "antrag": null,
+            "code": null,
+            "ebene": "firma",
+            "ergebnis": "geaendert",
+            "handelnd": "ps_00000000000000000000000000000b01",
+            "neu": "2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69",
+            "pflicht": "mcp.notizen.freigabe",
+            "ziel": null,
+            "zweiter": null
+          },
+          "erwartet": {
+            "sha256": "7ddfa85c553dc7766dfde2e15d4cf4c00371c729772f959a82dfa7d6e6f6c924"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "stelle",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "regel.abgelehnt",
+            "alt": "d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4",
+            "antrag": null,
+            "code": "ebenen.lockerung",
+            "ebene": "gruppe",
+            "ergebnis": "abgelehnt",
+            "handelnd": "ps_00000000000000000000000000000b01",
+            "neu": "d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3",
+            "pflicht": null,
+            "ziel": "g-beispiel",
+            "zweiter": null
+          },
+          "erwartet": {
+            "sha256": "6191ef20b15d07b2684c2679257d1575a1e8f79382029058eb85a008597ea89a"
+          }
+        }
+      ],
+      "ende": {
+        "stelle.anker.jsonl": "",
+        "stelle-2026-11.jsonl": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-15T12:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":\"gruppe\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"7ddfa85c553dc7766dfde2e15d4cf4c00371c729772f959a82dfa7d6e6f6c924\",\"zeit\":\"2026-11-15T12:00:00.000Z\",\"ziel\":\"g-beispiel\",\"zweiter\":null}\n"
+      },
+      "pruefe_quelle": {
+        "stelle": {
+          "exit": 0,
+          "stdout": "{\"bruch\":null,\"letzte\":\"6191ef20b15d07b2684c2679257d1575a1e8f79382029058eb85a008597ea89a\",\"ok\":true,\"zeilen\":2}\n"
+        }
+      }
+    },
+    {
+      "fall": "mehrere Zeilen mit einer Regelzeile: gepruefte Form",
+      "anfang": {},
+      "aufrufe": [
+        {
+          "art": "zeilen",
+          "quelle": "stelle",
+          "erwartet_vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+          "zeilen": [
+            "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-15T12:00:00.000Z\",\"ziel\":null,\"zweiter\":null}",
+            "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":\"gruppe\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"7ddfa85c553dc7766dfde2e15d4cf4c00371c729772f959a82dfa7d6e6f6c924\",\"zeit\":\"2026-11-15T12:00:00.010Z\",\"ziel\":\"Gruppe Entwicklung\",\"zweiter\":null}"
+          ],
+          "erwartet": {
+            "fehler": "zeile_ungueltig:form_falsch"
+          }
+        },
+        {
+          "art": "zeilen",
+          "quelle": "stelle",
+          "erwartet_vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+          "zeilen": [
+            "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-15T12:00:00.000Z\",\"ziel\":null,\"zweiter\":null}",
+            "{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":\"gruppe\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"7ddfa85c553dc7766dfde2e15d4cf4c00371c729772f959a82dfa7d6e6f6c924\",\"zeit\":\"2026-11-15T12:00:00.010Z\",\"ziel\":\"g-beispiel\",\"zweiter\":null}"
+          ],
+          "erwartet": {
+            "sha256": "e0311dd23525576e32555fc9d7d85e9ef00d14dd829ffe8a6f204f87baf8c320"
+          }
+        }
+      ],
+      "ende": {
+        "stelle.anker.jsonl": "",
+        "stelle-2026-11.jsonl": "{\"aktionsname\":\"regel.geaendert\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":null,\"ebene\":\"firma\",\"ergebnis\":\"geaendert\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"2d2363806f256a492667ff9f8a1c4e49f278c6ac2ee16a43ae0ed2d7d3583b69\",\"pflicht\":\"mcp.notizen.freigabe\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-15T12:00:00.000Z\",\"ziel\":null,\"zweiter\":null}\n{\"aktionsname\":\"regel.abgelehnt\",\"alt\":\"d2a14408d1a7ce944008df5fa0c6d5d980ef710c7f3e3c2fbe7ff401f50bc2c4\",\"antrag\":null,\"code\":\"ebenen.lockerung\",\"ebene\":\"gruppe\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000b01\",\"neu\":\"d6ce5aa8c4c75d4ce3437bf686ac7e2e57a80b65d62a853f51131eec4b872fd3\",\"pflicht\":null,\"vorher\":\"7ddfa85c553dc7766dfde2e15d4cf4c00371c729772f959a82dfa7d6e6f6c924\",\"zeit\":\"2026-11-15T12:00:00.010Z\",\"ziel\":\"g-beispiel\",\"zweiter\":null}\n"
+      },
+      "pruefe_quelle": {
+        "stelle": {
+          "exit": 0,
+          "stdout": "{\"bruch\":null,\"letzte\":\"e0311dd23525576e32555fc9d7d85e9ef00d14dd829ffe8a6f204f87baf8c320\",\"ok\":true,\"zeilen\":2}\n"
+        }
+      }
+    }
+  ]
+}

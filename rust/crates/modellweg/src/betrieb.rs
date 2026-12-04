@@ -66,7 +66,7 @@ impl Abbruch {
     pub(crate) fn huelle(&self, strom: Harness) -> Huelle {
         let lesefrist = Arc::new(Mutex::new(strom.read_timeout().ok().flatten()));
         Huelle {
-            strom,
+            strom: Arc::new(strom),
             gerissen: Arc::clone(&self.gerissen),
             lesefrist,
         }
@@ -90,10 +90,17 @@ impl Abbruch {
 /// socket with a time limit gives `EINTR` on a signal even under `SA_RESTART` (signal(7)); under Linux a child that another
 /// thread starts is enough. The TLS stream of mode 2 lies on top of the sheath, so its handshake never sees it either.
 /// The writes keep no limit, as before.
+///
+/// The limit per handle (contract 8, section 6, addendum "Frist je Griff"; OPEN 43): every handle of a sheath works on
+/// the one socket object, never on a duplicate of the system, and every read and write sets its limit on that socket
+/// right before it; without a limit it clears the limit of its direction. The shared limit is only a wish. Under Windows
+/// a duplicate (`try_clone` of the system) does not share the limit with the original, so a limit set or cleared on one
+/// handle would not hold for another.
 pub(crate) struct Huelle {
-    strom: Harness,
+    /// The one socket object of every handle of this sheath.
+    strom: Arc<Harness>,
     gerissen: Arc<AtomicBool>,
-    /// The limit of each read, shared by every handle on the same stream (as the limit of the socket is).
+    /// The wished limit of each read, shared by every handle on the same stream.
     lesefrist: Arc<Mutex<Option<Duration>>>,
 }
 
@@ -106,11 +113,16 @@ impl Huelle {
         }
     }
 
-    /// A second handle on the same stream, locked by the same tear-down.
+    /// A second handle on the same socket object (no duplicate of the system), locked by the same tear-down and with the
+    /// same wished limit. It does not fail; the result keeps the form of `try_clone`.
     #[cfg(any(target_os = "linux", all(test, unix)))]
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the form of try_clone stays for the callers"
+    )]
     pub(crate) fn try_clone(&self) -> io::Result<Self> {
         Ok(Self {
-            strom: self.strom.try_clone()?,
+            strom: Arc::clone(&self.strom),
             gerissen: Arc::clone(&self.gerissen),
             lesefrist: Arc::clone(&self.lesefrist),
         })
@@ -121,7 +133,8 @@ impl Huelle {
         self.strom.shutdown(wie)
     }
 
-    /// Sets the limit of each read, `None` for none; it holds for every handle on the same stream.
+    /// Sets the limit of each read, `None` for none; it holds for every handle on the same stream. `None` also clears it on
+    /// the socket at once; every read sets its own limit before it all the same.
     ///
     /// # Errors
     /// `InvalidInput` for a limit of zero, as `set_read_timeout`; the error of the socket for `None`.
@@ -152,9 +165,13 @@ impl Read for Huelle {
             .lesefrist
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
+        let s: &Harness = &self.strom;
         let gelesen = match frist {
-            Some(d) => frist::Strom::mit_frist(&self.strom, d).read(buf),
-            None => (&self.strom).read(buf),
+            Some(d) => frist::Strom::mit_frist(s, d).read(buf),
+            None => s.set_read_timeout(None).and_then(|()| {
+                let mut s = s;
+                s.read(buf)
+            }),
         };
         self.pruefen()?;
         gelesen
@@ -162,14 +179,17 @@ impl Read for Huelle {
 }
 
 impl Write for Huelle {
+    /// A write has no limit: it clears the limit of its direction on the socket right before it.
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         self.pruefen()?;
-        self.strom.write(buf)
+        let mut s: &Harness = &self.strom;
+        s.set_write_timeout(None)?;
+        s.write(buf)
     }
 
     fn flush(&mut self) -> io::Result<()> {
         self.pruefen()?;
-        self.strom.flush()
+        (&*self.strom).flush()
     }
 }
 
@@ -405,6 +425,58 @@ mod tests {
             Some(Duration::from_secs(3))
         );
         drop((huelle, zweite, dritte, anm, nah));
+    }
+
+    /// The limit per handle (OPEN 43): every handle works on the one socket object, and every read and write sets its
+    /// limit on it right before it, whatever the socket held before; without a limit the call clears it.
+    #[test]
+    fn each_call_of_the_sheath_sets_its_own_limit_on_the_one_socket() {
+        let betrieb = Betrieb::neu(Box::new(|| 0));
+        let (nah, mut fern) = UnixStream::pair().expect("pair");
+        fern.set_read_timeout(Some(Duration::from_secs(5)))
+            .expect("timeout");
+        let anm = betrieb.anmelden(&nah).expect("registered");
+        let mut huelle = anm.abbruch.huelle(nah.try_clone().expect("clone"));
+        let griff = huelle.try_clone().expect("clone");
+        assert!(std::sync::Arc::ptr_eq(&huelle.strom, &griff.strom));
+        // without a limit: a stale limit on the socket is cleared by the call itself
+        huelle
+            .strom
+            .set_read_timeout(Some(Duration::from_secs(30)))
+            .expect("stale");
+        huelle
+            .strom
+            .set_write_timeout(Some(Duration::from_secs(30)))
+            .expect("stale");
+        fern.write_all(b"x").expect("write");
+        let mut puf = [0_u8; 4];
+        assert_eq!(huelle.read(&mut puf).expect("read"), 1);
+        assert_eq!(huelle.strom.read_timeout().expect("limit"), None);
+        huelle.write_all(b"y").expect("write");
+        assert_eq!(huelle.strom.write_timeout().expect("limit"), None);
+        let mut gelesen = [0_u8; 1];
+        fern.read_exact(&mut gelesen).expect("read");
+        assert_eq!(&gelesen, b"y");
+        // with a limit set through the other handle: the read sets it on the socket, whatever the socket held before
+        griff
+            .lesefrist(Some(Duration::from_millis(50)))
+            .expect("limit");
+        huelle
+            .strom
+            .set_read_timeout(Some(Duration::from_secs(30)))
+            .expect("stale");
+        let start = std::time::Instant::now();
+        assert_eq!(
+            huelle.read(&mut puf).map_err(|e| e.kind()),
+            Err(std::io::ErrorKind::WouldBlock)
+        );
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "the stale limit held"
+        );
+        let frist = huelle.strom.read_timeout().expect("limit").expect("set");
+        assert!(frist <= Duration::from_millis(50), "{frist:?}");
+        drop((huelle, griff, anm, nah));
     }
 
     #[test]

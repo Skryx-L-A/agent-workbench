@@ -1,7 +1,12 @@
 //! The visible cases of contract 8 (`rust/spec/modellweg/faelle/`): every case of the four files runs here.
 //! Requests and answers run through the library against a scripted target (no network); the call and the key file also
 //! run through the program itself.
-#![cfg(unix)] // the crate is Unix only (see `src/lib.rs`)
+//!
+//! The call and the key file have a form for each system. Under Unix they run the cases of `aufruf.json` (also through the
+//! program). Under Windows they run the cases of `aufruf-windows.json` through the library, without a process (section
+//! 17a.7): a path without the form of the system (stream, UNC, device path) ends the call with exit 64. The list of the key
+//! file (VM-S1 to VM-S15) stays with the cases of the VM block. Every other test runs on both systems, and so does the check
+//! of the Windows paths against the rule of the library.
 #![allow(
     clippy::many_single_char_names,
     reason = "short names for case, answer, line and process keep the tables of the tests readable"
@@ -11,6 +16,7 @@ mod gemeinsam;
 
 use std::ffi::OsString;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Condvar, Mutex};
@@ -18,9 +24,11 @@ use std::time::{Duration, Instant};
 
 use formate::kette::{NULL_HASH, pruefe, sha256_hex};
 use gemeinsam::{
-    Antwort, FRIST, Prozess, Skript, Wegwerf, anfrage, argv, dienst, dienst_pfad_voll, fall_datei,
-    latin1, lauf_bis_ende, text, zeilen,
+    Antwort, FRIST, Skript, Wegwerf, anfrage, dienst, dienst_pfad_voll, fall_datei, latin1, text,
+    zeilen,
 };
+#[cfg(unix)]
+use gemeinsam::{Prozess, argv, lauf_bis_ende};
 use modellweg::aufruf::{self, Aufruffehler};
 use modellweg::pfad::{pfad_feld, pfad_feld_ok};
 use modellweg::protokoll::{Modellweg, anhaengen_modellweg, zeile_modellweg};
@@ -36,6 +44,7 @@ fn args(v: &Value) -> Vec<OsString> {
 }
 
 #[test]
+#[cfg(unix)]
 fn aufruf_cases() {
     let f = fall_datei("aufruf.json");
     let faelle = f["aufruf"].as_array().expect("cases");
@@ -76,6 +85,7 @@ fn aufruf_cases() {
 }
 
 /// Makes the key file of a case at `pfad` and returns the uid it must belong to.
+#[cfg(unix)]
 fn schluesseldatei(w: &Wegwerf, pfad: &std::path::Path, d: &Value) -> u32 {
     let eigene = rustix::process::getuid().as_raw();
     let modus = |p: &std::path::Path| {
@@ -108,6 +118,7 @@ fn schluesseldatei(w: &Wegwerf, pfad: &std::path::Path, d: &Value) -> u32 {
 }
 
 #[test]
+#[cfg(unix)]
 fn schluesseldatei_cases() {
     let f = fall_datei("aufruf.json");
     for fall in f["schluesseldatei"].as_array().expect("cases") {
@@ -144,6 +155,88 @@ fn schluesseldatei_cases() {
             assert_eq!(err, latin1(text(&e["stderr"])), "{name}");
             assert!(!socket.exists(), "{name}");
         }
+    }
+}
+
+/// The call under Windows (contract 8, sections 17a.3 and 17a.7): every case of `aufruf-windows.json` through the library,
+/// without a process. The valid call passes; a key file with a stream, a UNC path or a device path ends it with
+/// `mw.aufruf` (VM-S11a, VM-S11b, VM-S12b), before step 3, so the file is never opened.
+#[test]
+#[cfg(windows)]
+fn aufruf_cases() {
+    let f = fall_datei("aufruf-windows.json");
+    let faelle = f["aufruf"].as_array().expect("cases");
+    assert_eq!(faelle.len(), 4);
+    for fall in faelle {
+        let name = text(&fall["name"]);
+        let e = &fall["erwartet"];
+        let ist = aufruf::lies(&args(&fall["argv"]));
+        if e["bis_schritt"] == "aufruf_gut" {
+            assert!(ist.is_ok(), "{name}: {ist:?}");
+            continue;
+        }
+        let soll = match text(&e["stderr"]).split(':').next() {
+            Some("mw.aufruf") => Aufruffehler::Aufruf,
+            anders => panic!("{name}: code {anders:?}"),
+        };
+        assert_eq!(e["exit"], 64, "{name}");
+        assert_eq!(ist.err(), Some(soll), "{name}");
+    }
+}
+
+/// The key file under Windows without a list (contract 8, section 17a.7): a path without the form of the system reaches no
+/// call of the system in `schluessel::lies` either (the second barrier, `Form` of `winsys`), and the refusal is
+/// `mw.schluessel_datei`. The cases with a list (VM-S1 to VM-S15) run in the VM block.
+#[test]
+#[cfg(windows)]
+fn schluesseldatei_cases() {
+    let f = fall_datei("aufruf-windows.json");
+    let faelle = f["schluesseldatei"].as_array().expect("cases");
+    assert_eq!(faelle.len(), 3);
+    for fall in faelle {
+        let name = text(&fall["name"]);
+        let e = &fall["erwartet"];
+        assert_eq!(
+            text(&e["stderr"]).split(':').next(),
+            Some("mw.schluessel_datei"),
+            "{name}"
+        );
+        let ist = schluessel::lies(std::path::Path::new(text(&fall["pfad"])));
+        assert_eq!(ist.err(), Some(Schluesselfehler::Datei), "{name}");
+    }
+}
+
+/// The paths of `aufruf-windows.json` against the rule of the call under Windows (`aufruf::pfad_ok_windows`), on every
+/// system: the paths of the valid call have the form, the path of each refused case has none.
+#[test]
+fn windows_call_paths_have_the_form_of_the_system() {
+    let f = fall_datei("aufruf-windows.json");
+    let wert = |argv: &Value, option: &str| -> String {
+        let a = argv.as_array().expect("argv");
+        let i = a.iter().position(|x| x == option).expect("option");
+        text(&a[i + 1]).to_owned()
+    };
+    for fall in f["aufruf"].as_array().expect("cases") {
+        let name = text(&fall["name"]);
+        let gut = fall["erwartet"]["bis_schritt"] == "aufruf_gut";
+        let schluessel = wert(&fall["argv"], "--schluessel-datei");
+        let protokoll = wert(&fall["argv"], "--protokoll");
+        assert!(
+            aufruf::pfad_ok_windows(&protokoll, aufruf::PFAD_MAX),
+            "{name}"
+        );
+        assert_eq!(
+            aufruf::pfad_ok_windows(&schluessel, aufruf::PFAD_MAX),
+            gut,
+            "{name}"
+        );
+    }
+    for fall in f["schluesseldatei"].as_array().expect("cases") {
+        let name = text(&fall["name"]);
+        assert!(
+            !aufruf::pfad_ok_windows(text(&fall["pfad"]), aufruf::PFAD_MAX),
+            "{name}"
+        );
     }
 }
 

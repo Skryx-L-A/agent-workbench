@@ -1,5 +1,10 @@
 //! Helpers of the integration tests: throw-away folders, the visible cases, a scripted target, a target on the loopback
 //! (the stand-in of section 12), and the program as a process. No test talks to a real target or uses a real key.
+//!
+//! The parts of Unix (the stand-in of the holder, the socket pair, the socket of the program, signals, modes) stand under
+//! `cfg(unix)`; the rest is built for both systems (contract 8, OPEN 41). Under Windows a throw-away folder, its key file and
+//! its protocol folder are own entries with the protected list of `winsys` (section 17a.7), and the pair of the harness is a
+//! connection on the loopback, as the entrance there is TCP.
 #![allow(dead_code)]
 
 use std::collections::VecDeque;
@@ -7,7 +12,9 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -28,6 +35,7 @@ use serde_json::Value;
 /// it with scripted lines (each with the `id` of the request) and keeps every line it received.
 ///
 /// It is the analogue of [`Attrappe`] for the holder path; the whole holder itself is driven in `halterweg.rs`.
+#[cfg(unix)]
 pub struct Halterattrappe {
     pfad: PathBuf,
     antwort: Vec<String>,
@@ -35,6 +43,7 @@ pub struct Halterattrappe {
     schluss: Arc<Mutex<Option<Vec<String>>>>,
 }
 
+#[cfg(unix)]
 impl Halterattrappe {
     /// A stand-in in the folder `halter` of `w`. `antwort` are the lines it sends per request, with `<ID>` where the
     /// `id` of the request goes.
@@ -176,8 +185,22 @@ pub fn ohne_erben<T>(f: impl FnOnce() -> T) -> T {
 }
 
 /// A socket pair whose ends no child of another test inherits.
+#[cfg(unix)]
 pub fn paar() -> (UnixStream, UnixStream) {
     ohne_erben(|| UnixStream::pair().expect("pair"))
+}
+
+/// The pair of the harness under Windows: a connection on the loopback (the entrance there is TCP, `betrieb::Harness`),
+/// the first end for the harness, the second for the service.
+#[cfg(windows)]
+pub fn paar() -> (TcpStream, TcpStream) {
+    ohne_erben(|| {
+        let horcher = TcpListener::bind("127.0.0.1:0").expect("bind the pair");
+        let harness =
+            TcpStream::connect(horcher.local_addr().expect("address")).expect("connect the pair");
+        let (dienst, _) = horcher.accept().expect("accept the pair");
+        (harness, dienst)
+    })
 }
 
 /// Starts `cmd` while no descriptor of another test is half made.
@@ -190,18 +213,53 @@ pub fn starte(cmd: &mut Command) -> io::Result<Child> {
 
 /// A folder below the resolved `/tmp` (short, so a socket path fits into 107 bytes), removed when dropped. The base is
 /// resolved (`canonicalize`), because step 7 of the contract refuses a socket path with a link in any of its parts and
-/// `/tmp` is a link on macOS.
+/// `/tmp` is a link on macOS. Under Windows the base is the long path of the folder of temporary files ([`basis`]).
 pub struct Wegwerf(PathBuf);
+
+/// The base of the throw-away folders.
+#[cfg(unix)]
+fn basis() -> PathBuf {
+    fs::canonicalize("/tmp").expect("the base of the tests")
+}
+
+/// The base of the throw-away folders under Windows: the long path of the folder of temporary files, without the prefix
+/// `\\?\`, because a key file must not be reached over a short name (section 17a.7) and a path of the call has the form of a
+/// drive letter (section 17a.3).
+#[cfg(windows)]
+fn basis() -> PathBuf {
+    use std::os::windows::fs::OpenOptionsExt;
+    // FILE_FLAG_BACKUP_SEMANTICS: open a folder
+    let griff = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(0x0200_0000)
+        .open(std::env::temp_dir())
+        .expect("temp folder");
+    let lang = winsys::kanonisch(&griff).expect("canonical temp folder");
+    PathBuf::from(lang.strip_prefix(r"\\?\").expect("prefix"))
+}
+
+/// A folder of the own user only: mode 0700.
+#[cfg(unix)]
+fn eigener_ordner(pfad: &Path) {
+    fs::create_dir_all(pfad).expect("create the folder");
+    fs::set_permissions(pfad, fs::Permissions::from_mode(0o700)).expect("chmod");
+}
+
+/// A folder of the own user only under Windows: made with the protected list of `winsys`, unless it is there.
+#[cfg(windows)]
+fn eigener_ordner(pfad: &Path) {
+    if !pfad.is_dir() {
+        drop(winsys::eigen_anlegen(pfad, winsys::Art::Ordner).expect("own folder"));
+    }
+}
 
 impl Wegwerf {
     pub fn neu(name: &str) -> Self {
         static ZAEHLER: AtomicUsize = AtomicUsize::new(0);
         let nummer = ZAEHLER.fetch_add(1, Ordering::SeqCst);
-        let basis = fs::canonicalize("/tmp").expect("the base of the tests");
-        let pfad = basis.join(format!("mw-{}-{nummer}-{name}", std::process::id()));
+        let pfad = basis().join(format!("mw-{}-{nummer}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&pfad);
-        fs::create_dir_all(&pfad).expect("create the test folder");
-        fs::set_permissions(&pfad, fs::Permissions::from_mode(0o700)).expect("chmod");
+        eigener_ordner(&pfad);
         Self(pfad)
     }
 
@@ -214,6 +272,7 @@ impl Wegwerf {
     }
 
     /// A key file with mode 0600.
+    #[cfg(unix)]
     pub fn schluessel(&self, inhalt: &[u8]) -> PathBuf {
         let p = self.pfad("schluessel");
         fs::write(&p, inhalt).expect("write the key file");
@@ -221,12 +280,21 @@ impl Wegwerf {
         p
     }
 
+    /// A key file of the own user under Windows: made new with the protected list of `winsys` (section 17a.7).
+    #[cfg(windows)]
+    pub fn schluessel(&self, inhalt: &[u8]) -> PathBuf {
+        let p = self.pfad("schluessel");
+        let _ = fs::remove_file(&p);
+        let mut datei = winsys::eigen_anlegen(&p, winsys::Art::Datei).expect("own key file");
+        datei.write_all(inhalt).expect("write the key file");
+        p
+    }
+
     /// The protocol folder `protokoll` (made on first use).
     pub fn protokoll(&self) -> PathBuf {
         let p = self.pfad("protokoll");
-        fs::create_dir_all(&p).expect("protocol folder");
         // Rights of its own, whatever the umask of the process is (until 27.11.2026 a bind set it to 0177 for a moment).
-        fs::set_permissions(&p, fs::Permissions::from_mode(0o700)).expect("chmod");
+        eigener_ordner(&p);
         p
     }
 }
@@ -478,8 +546,11 @@ fn dienst_voll(
     pfad_voll: bool,
 ) -> Arc<Dienst> {
     let datei = w.schluessel(format!("{schluessel}\n").as_bytes());
+    #[cfg(unix)]
     let schluessel =
         schluessel::lies(&datei, rustix::process::getuid().as_raw()).expect("key file");
+    #[cfg(windows)]
+    let schluessel = schluessel::lies(&datei).expect("key file");
     let lage = Lage {
         art: Optionen {
             ziel: Ziel::lies(ziel).expect("target"),
@@ -798,6 +869,7 @@ impl Prozess {
         i32::try_from(self.kind.id()).expect("pid")
     }
 
+    #[cfg(unix)]
     pub fn signal(&self, signal: rustix::process::Signal) {
         let pid = rustix::process::Pid::from_raw(self.pid()).expect("pid");
         rustix::process::kill_process(pid, signal).expect("signal");
@@ -818,6 +890,7 @@ impl Prozess {
     }
 
     /// SIGTERM and the exit code.
+    #[cfg(unix)]
     pub fn beende(&mut self) -> Option<i32> {
         if self.kind.try_wait().expect("wait").is_none() {
             self.signal(rustix::process::Signal::TERM);
@@ -836,12 +909,25 @@ impl Drop for Prozess {
 }
 
 /// The arguments of a valid call; `socket`, `ziel`, `schluessel` and `protokoll` from the caller.
+#[cfg(unix)]
 pub fn argv(socket: &Path, ziel: &str, schluessel: &Path, protokoll: &Path) -> Vec<OsString> {
-    [
+    let mut v: Vec<OsString> = [
         "--socket",
         socket.to_str().expect("utf8"),
         "--socket-rechte",
         "0600",
+    ]
+    .iter()
+    .map(OsString::from)
+    .collect();
+    v.extend(argv_ohne_socket(ziel, schluessel, protokoll));
+    v
+}
+
+/// The arguments of a valid call without `--socket` and `--socket-rechte`: the whole call under Windows, where the process
+/// binds its own session port (section 17a.3, addendum E1).
+pub fn argv_ohne_socket(ziel: &str, schluessel: &Path, protokoll: &Path) -> Vec<OsString> {
+    [
         "--ziel",
         ziel,
         "--modell",
@@ -861,6 +947,7 @@ pub fn argv(socket: &Path, ziel: &str, schluessel: &Path, protokoll: &Path) -> V
 }
 
 /// One request over the socket of a running program; all bytes of the answer.
+#[cfg(unix)]
 pub fn ueber_socket(socket: &Path, roh: &[u8]) -> Vec<u8> {
     let mut s = UnixStream::connect(socket).expect("connect to the socket");
     s.set_read_timeout(Some(FRIST)).expect("timeout");

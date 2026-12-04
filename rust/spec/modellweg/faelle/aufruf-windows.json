@@ -1,0 +1,138 @@
+{
+ "fassung": 1,
+ "hinweis": "Vertrag 8, Abschnitte 17a.3 (Nachtrag E1) und 17a.7 (Nachtrag E2); gilt unter Windows. aufruf: argv nach dem Programmnamen, gelesen ohne Prozess; bis_schritt aufruf_gut heisst, die Pruefung des Aufrufs besteht. schluesseldatei: nur Pfade ohne die Form von winsys::windows_pfad; die Zugriffsliste (VM-S1 bis VM-S15) pruefen die Faelle des VM-Blocks.",
+ "codes": {
+  "mw.aufruf": [
+   64,
+   "Aufruf ungueltig"
+  ],
+  "mw.schluessel_datei": [
+   78,
+   "Schluesseldatei nicht eigen, nicht 0600 oder keine Datei"
+  ]
+ },
+ "aufruf": [
+  {
+   "name": "gueltig",
+   "beschreibung": "die sechs Pflichtoptionen unter Windows (ohne --socket und --socket-rechte), Pfade in der Form von winsys::windows_pfad",
+   "argv": [
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "C:\\Users\\beispiel\\AppData\\Local\\wb\\modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "C:\\Users\\beispiel\\AppData\\Local\\wb\\protokoll"
+   ],
+   "erwartet": {
+    "bis_schritt": "aufruf_gut"
+   }
+  },
+  {
+   "name": "vm_s11a_datenstrom",
+   "beschreibung": "VM-S11a: Schluesseldatei mit Datenstrom <Datei>:strom: mw.aufruf, die Datei wird nie geoeffnet",
+   "argv": [
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "C:\\Users\\beispiel\\AppData\\Local\\wb\\modellweg.schluessel:strom",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "C:\\Users\\beispiel\\AppData\\Local\\wb\\protokoll"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "vm_s11b_unc",
+   "beschreibung": "VM-S11b: Freigabe als UNC-Pfad: mw.aufruf, die Datei wird nie geoeffnet",
+   "argv": [
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "\\\\beispiel\\freigabe\\key",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "C:\\Users\\beispiel\\AppData\\Local\\wb\\protokoll"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "vm_s12b_geraetepfad",
+   "beschreibung": "VM-S12b: Geraetepfad: mw.aufruf, die Datei wird nie geoeffnet",
+   "argv": [
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "\\\\.\\pipe\\beispiel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "C:\\Users\\beispiel\\AppData\\Local\\wb\\protokoll"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  }
+ ],
+ "schluesseldatei": [
+  {
+   "name": "vm_s11a_datenstrom",
+   "beschreibung": "VM-S11a: Schluesseldatei mit Datenstrom <Datei>:strom: schluessel::lies lehnt den Pfad vor dem ersten Aufruf des Systems ab (Form)",
+   "pfad": "C:\\Users\\beispiel\\AppData\\Local\\wb\\modellweg.schluessel:strom",
+   "erwartet": {
+    "exit": 78,
+    "stderr": "mw.schluessel_datei: Schluesseldatei nicht eigen, nicht 0600 oder keine Datei\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "vm_s11b_unc",
+   "beschreibung": "VM-S11b: Freigabe als UNC-Pfad: schluessel::lies lehnt den Pfad vor dem ersten Aufruf des Systems ab (Form)",
+   "pfad": "\\\\beispiel\\freigabe\\key",
+   "erwartet": {
+    "exit": 78,
+    "stderr": "mw.schluessel_datei: Schluesseldatei nicht eigen, nicht 0600 oder keine Datei\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "vm_s12b_geraetepfad",
+   "beschreibung": "VM-S12b: Geraetepfad: schluessel::lies lehnt den Pfad vor dem ersten Aufruf des Systems ab (Form)",
+   "pfad": "\\\\.\\pipe\\beispiel",
+   "erwartet": {
+    "exit": 78,
+    "stderr": "mw.schluessel_datei: Schluesseldatei nicht eigen, nicht 0600 oder keine Datei\n",
+    "stdout": ""
+   }
+  }
+ ]
+}

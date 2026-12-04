@@ -271,19 +271,40 @@ function geschlossenHarness(w) {
     && typeof w.route === 'string' && SCHLUESSEL.test(w.route) && typeof w.sitzung === 'string' && SCHLUESSEL.test(w.sitzung)
     && typeof w.vorher === 'string' && HEX.test(w.vorher) && typeof w.zeit === 'string' && ZEIT.test(w.zeit);
 }
+// Die Zeilen regel.geaendert und regel.abgelehnt (Abschnitt 6.6): vierzehn Felder, alte und neue Datei nur als Pruefsumme.
+const RG_FELDER = ['aktionsname', 'alt', 'antrag', 'code', 'ebene', 'ergebnis', 'fassung', 'handelnd', 'neu', 'pflicht', 'vorher', 'zeit', 'ziel', 'zweiter'];
+const RG_ARTEN = ['regel.geaendert', 'regel.abgelehnt'];
+const RG_ANTRAG = /^an-[0-9]{1,15}-[1-9][0-9]{0,9}$/;
+function geschlossenRegel(w) {
+  if (!felderGenau(w, RG_FELDER) || !RG_ARTEN.includes(w.aktionsname)) return false;
+  const ge = w.aktionsname === 'regel.geaendert';
+  const txt = (v, re) => typeof v === 'string' && re.test(v);
+  // Kopplungen: code null genau bei geaendert; neu und ebene null nur bei abgelehnt; antrag und zweiter zusammen,
+  // zweiter nie handelnd; ziel folgt ebene, bei firma null, bei abgelehnt darf es fehlen.
+  const codeOk = w.code === null ? ge : (!ge && txt(w.code, SCHLUESSEL));
+  const neuOk = w.neu === null ? !ge : txt(w.neu, HEX);
+  const zweiterOk = (w.antrag === null && w.zweiter === null)
+    || (txt(w.antrag, RG_ANTRAG) && txt(w.zweiter, PS) && w.zweiter !== w.handelnd);
+  const zielOk = (re) => txt(w.ziel, re) || (!ge && w.ziel === null);
+  const ebeneOk = w.ebene === null ? (!ge && w.ziel === null)
+    : (w.ebene === 'firma' ? w.ziel === null
+      : (w.ebene === 'gruppe' ? zielOk(SCHLUESSEL) : (w.ebene === 'nutzer' ? zielOk(PS) : false)));
+  return w.ergebnis === (ge ? 'geaendert' : 'abgelehnt') && w.fassung === 2
+    && (w.alt === null || txt(w.alt, HEX)) && neuOk && codeOk && txt(w.handelnd, PS) && zweiterOk && ebeneOk
+    && (w.pflicht === null || txt(w.pflicht, SCHLUESSEL)) && txt(w.vorher, HEX) && txt(w.zeit, ZEIT);
+}
 const stelleForm = (w) => (w.aktionsname === 'mcp.schreibaufruf' ? geschlossenSchreib(w)
   : (ST_SITZUNGSARTEN.includes(w.aktionsname) ? geschlossenSitzung(w)
     : (w.aktionsname === 'vorgang.abgelehnt' ? geschlossenVorgang(w) : true)));
 const ST_ARTEN = ['mcp.schreibaufruf', 'sitzung.gestartet', 'sitzung.abgelehnt', 'vorgang.abgelehnt'];
 // Register (Abschnitt 3): Eine Zeile der Fassung 2 mit einem Aktionsnamen, den Vertrag 5 nicht nennt, ist form_falsch.
-// Gruppe "angemeldet": Vertrag 5 nennt die Art, ihre Form prueft noch kein Arm. Gruppe "fremd": die Form steht in einem anderen Vertrag.
-const REG_ANGEMELDET = ['regel.geaendert', 'regel.abgelehnt'];
+// Gruppe "fremd": die Form steht in einem anderen Vertrag. Die Gruppe "angemeldet" ist seit dem Bau der Regelzeilen (6.6) leer.
 const REG_FREMD = ['hersteller.zugang', 'hersteller.zugriff', 'pflicht.aenderung', 'protokoll.einsicht', 'vorgang.gedrosselt',
   'modell.aufruf', 'fall.freitext', 'mcp.schein_abgelehnt', 'halter.leck_gesperrt', 'halter.pfad_verboten', 'halter.anmeldung_uebergeben', 'wissen.geschrieben', 'wissen.schreiben.abgelehnt',
   'klasse.erlaubt', 'lauf.melden', 'sitzung.abgemeldet'];
 const REG_MIT_FORM = ['ausgabe.gesperrt', 'kanal.abgewiesen', 'probelauf.zaehlung', 'suche.rueckfall', 'ordnermarke.geloest', 'ordnermarke.gesenkt',
-  'person.geloescht', 'person.auskunft', 'modellweg.aufruf', 'lauf.harness', ...ST_ARTEN];
-const imRegister = (art) => ST_MUTANT === 'S3' || REG_MIT_FORM.includes(art) || REG_ANGEMELDET.includes(art) || REG_FREMD.includes(art);
+  'person.geloescht', 'person.auskunft', 'modellweg.aufruf', 'lauf.harness', ...ST_ARTEN, ...RG_ARTEN];
+const imRegister = (art) => ST_MUTANT === 'S3' || REG_MIT_FORM.includes(art) || REG_FREMD.includes(art);
 // Die Zeilen ordnermarke.geloest und ordnermarke.gesenkt (Abschnitt 6.4): zehn Felder je Zeile, marke ist eine zufaellige Kennung.
 // Mutanten des Modells (nur zur Gegenprobe, Umgebungsvariable ORDNERMARKE_MUTANT): O1 nimmt ein zusaetzliches Feld an,
 // O2 prueft die Form von marke nicht, O3 nimmt geloest mit klasse_neu an. Ohne die Variable bleibt die Ausgabe gleich.
@@ -395,6 +416,7 @@ function pruefe(dateien, { vorher = NULL64, letzte = null, nach = null } = {}) {
       if (w.aktionsname === 'modellweg.aufruf' && (fas !== '2' || !geschlossenMw(w))) return rot(d.name, nr, 'form_falsch');
       if (ST_ARTEN.includes(w.aktionsname) && (fas !== '2' || !stelleForm(w))) return rot(d.name, nr, 'form_falsch');
       if (w.aktionsname === 'lauf.harness' && (fas !== '2' || !geschlossenHarness(w))) return rot(d.name, nr, 'form_falsch');
+      if (RG_ARTEN.includes(w.aktionsname) && (fas !== '2' || !geschlossenRegel(w))) return rot(d.name, nr, 'form_falsch');
       if (fas === '2' && !imRegister(w.aktionsname)) return rot(d.name, nr, 'form_falsch');
       prev = sha(roh);
       n += 1;
@@ -546,6 +568,7 @@ function zeileAllgemein(objekt, ms, vorher) {
   if (o.aktionsname === 'person.auskunft' && !geschlossenAuskunft(o)) throw fehler('feld_ungueltig:zeile');
   if (ST_ARTEN.includes(o.aktionsname) && !stelleForm(o)) throw fehler('feld_ungueltig:zeile');
   if (o.aktionsname === 'lauf.harness' && !geschlossenHarness(o)) throw fehler('feld_ungueltig:zeile');
+  if (RG_ARTEN.includes(o.aktionsname) && !geschlossenRegel(o)) throw fehler('feld_ungueltig:zeile');
   if (!imRegister(o.aktionsname)) throw fehler('feld_ungueltig:zeile');
   if (Buffer.byteLength(z) > ZEILE_MAX) throw fehler('feld_ungueltig:zeile');
   return z;
@@ -868,10 +891,10 @@ pFall('kopf ausserhalb des Registers: Form falsch', [datei(GATE, [jcs({ ...JSON.
   const ohneF = (() => { const w = JSON.parse(unbekannt); delete w.fassung; return jcs(w); })();
   pFall('dieselbe Zeile ohne fassung in einer gateway-Datei (1g): nur Kettenglied, gruen', [datei(GATE, [ohneF])], ['pruefe', `@${GATE}`], { ...ok(1), letzte: sha(ohneF) });
   pFall('dieselbe Zeile ohne fassung in einer brain-Datei: fassung fehlt', [datei(BRAIN, [ohneF])], ['pruefe', `@${BRAIN}`], br(BRAIN, 1, 'fassung_fehlt', 0));
-  // Je eine Zeile der angemeldeten Arten: Vertrag 5 nennt sie, ihre Form prueft noch kein Arm.
-  for (const art of REG_ANGEMELDET) {
+  // Je eine Zeile der Regelarten in der freien Form von vor dem Bau (Abschnitt 6.6): jetzt Form falsch.
+  for (const art of RG_ARTEN) {
     const z = frei(art, { feld: 'wert' });
-    pFall(`angemeldete Art ${art} mit freier Form: gruen`, [datei(BRAIN, [z])], ['pruefe', `@${BRAIN}`], { ...ok(1), letzte: sha(z) });
+    pFall(`Regelart ${art} mit freier Form: Form falsch`, [datei(BRAIN, [z])], ['pruefe', `@${BRAIN}`], br(BRAIN, 1, 'form_falsch', 0));
   }
   // Je eine Zeile der Arten, deren Form ein anderer Vertrag festlegt.
   for (const art of ['modell.aufruf', 'wissen.geschrieben', 'protokoll.einsicht']) {
@@ -1908,6 +1931,123 @@ const stelleAnhaengen = [];
   stelleAnhaengen.push(monateFaelle.pop());
 }
 
+// --- Fälle: regel.geaendert und regel.abgelehnt (Abschnitt 6.6) ---
+
+const regelZeile = [];
+const regelPruefe = [];
+const regelAnhaengen = [];
+{
+  const RD = monat('stelle', T0);
+  const PSH = `ps_${'0'.repeat(29)}b01`;
+  const PSZ = `ps_${'0'.repeat(29)}e01`;
+  const PSN = `ps_${'0'.repeat(29)}c01`;
+  const ge = (ueber = {}) => ({ aktionsname: 'regel.geaendert', alt: sha('regel-alt'), antrag: null, code: null, ebene: 'firma', ergebnis: 'geaendert', handelnd: PSH, neu: sha('regel-neu'), pflicht: 'mcp.notizen.freigabe', ziel: null, zweiter: null, ...ueber });
+  const ab = (ueber = {}) => ({ aktionsname: 'regel.abgelehnt', alt: sha('regel-alt'), antrag: null, code: 'ebenen.lockerung', ebene: 'gruppe', ergebnis: 'abgelehnt', handelnd: PSH, neu: sha('regel-eingereicht'), pflicht: null, ziel: 'g-beispiel', zweiter: null, ...ueber });
+  const ohne = (objekt, feld) => { const o = { ...objekt }; delete o[feld]; return o; };
+  const roh = (objekt, ms = T0, vorher = NULL64) => jcs({ ...objekt, fassung: 2, vorher, zeit: zeitText(ms) });
+  const P = ['pruefe', `@${RD}`];
+  const rF = (fall, dateien, absicht, aufruf = P) => pFall(fall, dateien, aufruf, absicht, regelPruefe);
+  // Eine Zeile: das allgemeine Anhaengen in einen leeren Ordner der Quelle stelle; dieselbe Zeile am Schreiber vorbei
+  // in der Kette: gruen genau dann, wenn der Schreiber sie annimmt, sonst form_falsch.
+  const zF = (fall, objekt, gut) => {
+    const ordner = {};
+    let erg;
+    try {
+      const hash = zeileIn(ordner, 'stelle', T0, objekt);
+      erg = { zeile: zeilenVon(ordner[RD])[0], sha256: hash };
+    } catch (x) {
+      if (!(x instanceof Fehler)) throw x;
+      erg = { fehler: x.message };
+    }
+    if ((erg.fehler ?? 'ok') !== (gut ? 'ok' : 'feld_ungueltig:zeile')) throw new Error(`regel ${fall}: ${erg.fehler ?? 'ok'}`);
+    regelZeile.push({ fall, objekt, zeit_ms: T0, erwartet: erg });
+    const z = roh(objekt);
+    rF(`${fall} (pruefe)`, [datei(RD, [z])], gut ? { ...ok(1), letzte: sha(z) } : br(RD, 1, 'form_falsch', 0));
+  };
+  // gueltig
+  zF('geaendert: die Stelle aendert eine Pflicht der Firma', ge(), true);
+  zF('geaendert: eine ganze Datei der Firma, ohne alte Datei', ge({ alt: null, pflicht: null }), true);
+  zF('geaendert: Datei einer Gruppe', ge({ ebene: 'gruppe', pflicht: null, ziel: 'g-beispiel' }), true);
+  zF('geaendert: Datei eines Nutzers, Ziel als Pseudonym', ge({ ebene: 'nutzer', pflicht: null, ziel: PSN }), true);
+  zF('geaendert: mit Antrag und zweiter Person', ge({ antrag: 'an-1795179540000-1', zweiter: PSZ }), true);
+  zF('abgelehnt: Lockerung einer Gruppe', ab(), true);
+  zF('abgelehnt: die Datei nennt keine Ebene', ab({ ebene: null, ziel: null }), true);
+  zF('abgelehnt: die Datei ist kein JSON-Objekt, neu null', ab({ code: 'ebenen.json_ungueltig', ebene: null, neu: null, ziel: null }), true);
+  zF('abgelehnt: Gruppe ohne gueltiges Ziel', ab({ ziel: null }), true);
+  zF('abgelehnt: Nutzer ohne gueltiges Ziel', ab({ ebene: 'nutzer', ziel: null }), true);
+  zF('abgelehnt: Ebene firma', ab({ ebene: 'firma', ziel: null, code: 'ebenen.befugnis' }), true);
+  // Form
+  zF('Zusatzfeld wert (A104)', ge({ wert: true }), false);
+  zF('Zusatzfeld pfad', ab({ pfad: '/srv/beispiel/regeln/gruppe.json' }), false);
+  for (const f of ['alt', 'antrag', 'code', 'ebene', 'handelnd', 'neu', 'pflicht', 'ziel', 'zweiter']) zF(`Feld ${f} fehlt`, ohne(ge(), f), false);
+  zF('alt in Grossbuchstaben', ge({ alt: 'A'.repeat(64) }), false);
+  zF('neu mit 63 Zeichen', ge({ neu: 'b'.repeat(63) }), false);
+  zF('handelnd als Kontoname', ge({ handelnd: 'anna' }), false);
+  zF('handelnd null', ge({ handelnd: null }), false);
+  zF('pflicht als Pfad', ge({ pflicht: '/srv/beispiel/pflicht' }), false);
+  zF('code mit Leerzeichen', ab({ code: 'ebenen lockerung' }), false);
+  zF('Ebene unbekannt', ge({ ebene: 'person' }), false);
+  zF('Ziel einer Gruppe als Anzeigename', ab({ ziel: 'Gruppe Entwicklung' }), false);
+  zF('Ziel eines Nutzers als Kontoname (A12)', ge({ ebene: 'nutzer', pflicht: null, ziel: 'anna' }), false);
+  zF('Antrag mit Praefix mf', ge({ antrag: 'mf-1795179540000-1', zweiter: PSZ }), false);
+  zF('Antrag mit Zaehler 0', ge({ antrag: 'an-1795179540000-0', zweiter: PSZ }), false);
+  // Kopplung
+  zF('ergebnis ok', ge({ ergebnis: 'ok' }), false);
+  zF('geaendert mit ergebnis abgelehnt', ge({ ergebnis: 'abgelehnt' }), false);
+  zF('abgelehnt mit ergebnis geaendert', ab({ ergebnis: 'geaendert' }), false);
+  zF('geaendert mit code', ge({ code: 'ebenen.lockerung' }), false);
+  zF('abgelehnt ohne code', ab({ code: null }), false);
+  zF('geaendert mit neu null', ge({ neu: null }), false);
+  zF('geaendert ohne Ebene', ge({ ebene: null }), false);
+  zF('abgelehnt ohne Ebene mit Ziel', ab({ ebene: null }), false);
+  zF('firma mit Ziel', ge({ ziel: 'g-beispiel' }), false);
+  zF('geaendert: Gruppe ohne Ziel', ge({ ebene: 'gruppe', pflicht: null }), false);
+  zF('geaendert: Nutzer ohne Ziel', ge({ ebene: 'nutzer', pflicht: null }), false);
+  zF('Antrag ohne zweite Person', ge({ antrag: 'an-1795179540000-1' }), false);
+  zF('zweite Person ohne Antrag', ge({ zweiter: PSZ }), false);
+  zF('zweite Person ist die handelnde', ge({ antrag: 'an-1795179540000-1', zweiter: PSH }), false);
+  // Ketten
+  {
+    const z1 = roh(ge());
+    const z2 = roh(ab(), T0 + 1000, sha(z1));
+    const z3 = roh(ge({ alt: sha('regel-neu'), neu: sha('regel-neu-2') }), T0 + 2000, sha(z2));
+    rF('Kette aus geaendert, abgelehnt, geaendert: gruen', [datei(RD, [z1, z2, z3])], { ...ok(3), letzte: sha(z3) });
+    rF('neu in Zeile 2 von Hand geaendert: rot in Zeile 3', [datei(RD, [z1, z2.replace(sha('regel-eingereicht'), sha('regel-x')), z3])], br(RD, 3, 'kette_gebrochen', 2));
+    const z2b = roh(ab({ code: null }), T0 + 1000, sha(z1));
+    rF('Zeile 2 ohne code der Ablehnung: rot in Zeile 2', [datei(RD, [z1, z2b])], br(RD, 2, 'form_falsch', 1));
+    const ohneF = (() => { const o = JSON.parse(z1); delete o.fassung; return jcs(o); })();
+    rF('ohne fassung in einer stelle-Datei: fassung fehlt', [datei(RD, [ohneF])], br(RD, 1, 'fassung_fehlt', 0));
+    rF('ohne fassung in einer gateway-Datei (1g): Form falsch', [datei('gateway-2026-11.jsonl', [ohneF])], br('gateway-2026-11.jsonl', 1, 'form_falsch', 0), ['pruefe', '@gateway-2026-11.jsonl']);
+    rF('fassung 3: Form falsch', [datei(RD, [jcs({ ...JSON.parse(z1), fassung: 3 })])], br(RD, 1, 'form_falsch', 0));
+    // pruefe-quelle ueber den Ordner
+    const qF = (fall, dateien, absicht) => {
+      const erg = befehlQuelle(['pruefe-quelle', '@@', 'stelle'], dateien, 'ordner');
+      const ist = JSON.parse(erg.stdout);
+      if (erg.exit !== absicht.exit || JSON.stringify(ist.bruch) !== JSON.stringify(absicht.bruch)) throw new Error(`regel ${fall}: ${erg.stdout}`);
+      regelPruefe.push({ fall, dateien, aufruf: ['pruefe-quelle', '@@', 'stelle'], erwartet: erg });
+    };
+    qF('pruefe-quelle: drei Regelzeilen, gruen', [datei(RD, [z1, z2, z3])], { exit: 0, bruch: null });
+    qF('pruefe-quelle: Zeile 2 ohne code der Ablehnung, Form falsch', [datei(RD, [z1, z2b])], { exit: 1, bruch: { datei: RD, grund: 'form_falsch', zeile: 2 } });
+  }
+  // allgemeines Anhaengen: dieselbe Form, Quelle stelle
+  const zl = (objekt, absicht) => ({ art: 'zeile', quelle: 'stelle', zeit_ms: NOV, objekt, absicht });
+  mFall('allgemeines Anhaengen: regel.geaendert und regel.abgelehnt nur in der geschlossenen Form', {}, [
+    zl(ge({ wert: true }), 'feld_ungueltig:zeile'), zl(ab({ code: null }), 'feld_ungueltig:zeile'), zl(ge({ neu: null }), 'feld_ungueltig:zeile'),
+    zl(ge({ ebene: 'nutzer', pflicht: null, ziel: 'anna' }), 'feld_ungueltig:zeile'), zl(ge(), 'ok'), zl(ab(), 'ok'),
+  ], ['stelle']);
+  regelAnhaengen.push(monateFaelle.pop());
+  {
+    const k1 = roh(ge(), NOV, NULL64);
+    const k2 = roh(ab({ ziel: 'Gruppe Entwicklung' }), NOV + 10, sha(k1));
+    const k2gut = roh(ab(), NOV + 10, sha(k1));
+    mFall('mehrere Zeilen mit einer Regelzeile: gepruefte Form', {}, [
+      { art: 'zeilen', quelle: 'stelle', erwartet_vorher: NULL64, zeilen: [k1, k2], absicht: 'zeile_ungueltig:form_falsch' },
+      { art: 'zeilen', quelle: 'stelle', erwartet_vorher: NULL64, zeilen: [k1, k2gut], absicht: 'ok' },
+    ], ['stelle']);
+    regelAnhaengen.push(monateFaelle.pop());
+  }
+}
+
 // --- Fälle: letzte Zeile einer Art (Abschnitt 5.7) ---
 
 const letzteFaelle = [];
@@ -1928,7 +2068,8 @@ function letzteZeile(dateien, ordnerName, quelle, filter, vorher) {
   return gefunden ?? { keine: true };
 }
 {
-  const regel = (ebene, n) => ({ aktionsname: 'regel.geaendert', ergebnis: 'ok', ebene, inhalt_sha256: sha(`regel${n}`) });
+  const regel = (ebene, n) => ({ aktionsname: 'regel.geaendert', alt: null, antrag: null, code: null, ebene, ergebnis: 'geaendert',
+    handelnd: `ps_${'0'.repeat(29)}b01`, neu: sha(`regel${n}`), pflicht: null, ziel: ebene === 'nutzer' ? `ps_${'0'.repeat(29)}c01` : null, zweiter: null });
   const gesp = (n, ms) => ({ ...E1, zeit_ms: ms, anzahl: n });
   const OKT = Date.UTC(2026, 9, 20);
   // Zeilen einer Kette aus Objekten (allgemein) und Gesperrt-Ereignissen: [ms, objekt | { gesperrt: e }]
@@ -1942,8 +2083,8 @@ function letzteZeile(dateien, ordnerName, quelle, filter, vorher) {
     }
     return { zeilen, letzte: v };
   };
-  const okt = [[OKT, regel('firma', 1)], [OKT + 1000, regel('person', 2)], [OKT + 2000, { gesperrt: gesp(7, OKT + 2000) }]];
-  const nov = [[NOV, regel('firma', 3)], [NOV + 1000, { gesperrt: gesp(8, NOV + 1000) }], [NOV + 2000, regel('person', 4)]];
+  const okt = [[OKT, regel('firma', 1)], [OKT + 1000, regel('nutzer', 2)], [OKT + 2000, { gesperrt: gesp(7, OKT + 2000) }]];
+  const nov = [[NOV, regel('firma', 3)], [NOV + 1000, { gesperrt: gesp(8, NOV + 1000) }], [NOV + 2000, regel('nutzer', 4)]];
   const dez = [[DEZ, { gesperrt: gesp(9, DEZ) }], [DEZ + 1000, { gesperrt: { ...gesp(10, DEZ + 1000), kunde: null } }]];
   const kOkt = kette(okt);
   const kNov = kette(nov, kOkt.letzte);
@@ -1963,9 +2104,9 @@ function letzteZeile(dateien, ordnerName, quelle, filter, vorher) {
   const sucheRegel = { aktionsname: 'regel.geaendert', ebene: 'firma' };
   lFall('letzte regel.geaendert der Ebene firma: im November, ueber den Dezember zurueck', alle(), sucheRegel, 'zeile');
   const e1 = letzteZeile(alle(), 'o', 'brain', sucheRegel, NULL64);
-  if (JSON.stringify(e1.zeile.inhalt_sha256) !== JSON.stringify(sha('regel3'))) throw new Error('falsche Regelzeile');
-  lFall('letzte regel.geaendert der Ebene person: die letzte Zeile des Novembers', alle(), { aktionsname: 'regel.geaendert', ebene: 'person' }, 'zeile');
-  lFall('Treffer nur im Oktober, ueber zwei Monate zurueck', alle(), { aktionsname: 'regel.geaendert', ebene: 'firma', inhalt_sha256: sha('regel1') }, 'zeile');
+  if (JSON.stringify(e1.zeile.neu) !== JSON.stringify(sha('regel3'))) throw new Error('falsche Regelzeile');
+  lFall('letzte regel.geaendert der Ebene nutzer: die letzte Zeile des Novembers', alle(), { aktionsname: 'regel.geaendert', ebene: 'nutzer' }, 'zeile');
+  lFall('Treffer nur im Oktober, ueber zwei Monate zurueck', alle(), { aktionsname: 'regel.geaendert', ebene: 'firma', neu: sha('regel1') }, 'zeile');
   lFall('kein Treffer: Ebene abteilung', alle(), { aktionsname: 'regel.geaendert', ebene: 'abteilung' }, 'keine');
   lFall('kein Treffer: das Feld kommt in keiner Zeile vor', alle(), { gibt_es_nicht: 'x' }, 'keine');
   lFall('Filter mit Zahl: die letzte gesperrt-Zeile mit anzahl 8', alle(), { aktionsname: 'ausgabe.gesperrt', anzahl: 8 }, 'zeile');
@@ -2024,5 +2165,6 @@ schreibe('rueckfall.json', { zeile: rueckZeile, pruefe: rueckPruefe, anhaengen: 
 schreibe('ordnermarke.json', { zeile: ordZeile, pruefe: ordPruefe, anhaengen: ordAnhaengen });
 schreibe('personenzeilen.json', { pruefe: persPruefe, anhaengen: persAnhaengen });
 schreibe('stellezeilen.json', { pruefe: stellePruefe, anhaengen: stelleAnhaengen });
+schreibe('regel.json', { zeile: regelZeile, pruefe: regelPruefe, anhaengen: regelAnhaengen });
 schreibe('letzte-zeile.json', { faelle: letzteFaelle });
-process.stdout.write(`kanonisch ${kanonischFaelle.length}, zeile ${zeileFaelle.length}, zeit_text ${zeitFaelle.length}, abschnitt ${abschnittFaelle.length}, anhaengen ${anhaengenFaelle.length}+1, pruefe ${pruefeFaelle.length}, monate ${monateFaelle.length}+1, pruefe-quelle ${quelleFaelle.length}, abgewiesen zeile ${abgZeile.length} pruefe ${abgPruefe.length} anhaengen ${abgAnhaengen.length}, probelauf zeile ${probeZeile.length} pruefe ${probePruefe.length} anhaengen ${probeAnhaengen.length}, rueckfall zeile ${rueckZeile.length} pruefe ${rueckPruefe.length} anhaengen ${rueckAnhaengen.length}, ordnermarke zeile ${ordZeile.length} pruefe ${ordPruefe.length} anhaengen ${ordAnhaengen.length}, personenzeilen pruefe ${persPruefe.length} anhaengen ${persAnhaengen.length}, stellezeilen pruefe ${stellePruefe.length} anhaengen ${stelleAnhaengen.length}, letzte-zeile ${letzteFaelle.length}\n`);
+process.stdout.write(`kanonisch ${kanonischFaelle.length}, zeile ${zeileFaelle.length}, zeit_text ${zeitFaelle.length}, abschnitt ${abschnittFaelle.length}, anhaengen ${anhaengenFaelle.length}+1, pruefe ${pruefeFaelle.length}, monate ${monateFaelle.length}+1, pruefe-quelle ${quelleFaelle.length}, abgewiesen zeile ${abgZeile.length} pruefe ${abgPruefe.length} anhaengen ${abgAnhaengen.length}, probelauf zeile ${probeZeile.length} pruefe ${probePruefe.length} anhaengen ${probeAnhaengen.length}, rueckfall zeile ${rueckZeile.length} pruefe ${rueckPruefe.length} anhaengen ${rueckAnhaengen.length}, ordnermarke zeile ${ordZeile.length} pruefe ${ordPruefe.length} anhaengen ${ordAnhaengen.length}, personenzeilen pruefe ${persPruefe.length} anhaengen ${persAnhaengen.length}, stellezeilen pruefe ${stellePruefe.length} anhaengen ${stelleAnhaengen.length}, regel zeile ${regelZeile.length} pruefe ${regelPruefe.length} anhaengen ${regelAnhaengen.length}, letzte-zeile ${letzteFaelle.length}\n`);

@@ -567,7 +567,7 @@
       }
     },
     {
-      "fall": "angemeldete Art regel.geaendert mit freier Form: gruen",
+      "fall": "Regelart regel.geaendert mit freier Form: Form falsch",
       "dateien": [
         {
           "name": "brain-2026-11.jsonl",
@@ -579,12 +579,12 @@
         "@brain-2026-11.jsonl"
       ],
       "erwartet": {
-        "exit": 0,
-        "stdout": "{\"bruch\":null,\"letzte\":\"3df437f1932d787bc4706c72b3cdb972b0861aa99aa65362c75a312b8e26435a\",\"ok\":true,\"zeilen\":1}\n"
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
       }
     },
     {
-      "fall": "angemeldete Art regel.abgelehnt mit freier Form: gruen",
+      "fall": "Regelart regel.abgelehnt mit freier Form: Form falsch",
       "dateien": [
         {
           "name": "brain-2026-11.jsonl",
@@ -596,8 +596,8 @@
         "@brain-2026-11.jsonl"
       ],
       "erwartet": {
-        "exit": 0,
-        "stdout": "{\"bruch\":null,\"letzte\":\"914b8cd62dab866655ee3d77db7414d661426cbf00f9aa841cdc224b829cb4fc\",\"ok\":true,\"zeilen\":1}\n"
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"brain-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
       }
     },
     {

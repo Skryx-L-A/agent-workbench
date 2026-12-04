@@ -1493,11 +1493,20 @@ mod tests {
         p
     }
 
-    /// An own list: `SYSTEM` and the own user full access, protected.
+    /// An own list: `SYSTEM` and the own user full access, protected. Run as `SYSTEM` the own user is `SYSTEM`, and the list has
+    /// one entry: two equal entries would be one on the folder (Windows joins them), so a test that counts the entries of the
+    /// list it wrote failed under `SYSTEM` alone.
     fn eigene_liste() -> String {
         let sid = dienstrahmen::sys::eigene_sid().expect("own SID");
-        format!("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;{sid})")
+        if sid.eq_ignore_ascii_case(SYSTEM_SID) {
+            "D:P(A;OICI;FA;;;SY)".to_owned()
+        } else {
+            format!("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;{sid})")
+        }
     }
+
+    /// The SID of `SYSTEM` (`SY` in a list).
+    const SYSTEM_SID: &str = "S-1-5-18";
 
     #[test]
     fn ordner_bekommt_die_liste_beim_anlegen_und_besteht_danach() {
