@@ -1205,6 +1205,78 @@ fn step_4b_stops_a_cloud_route_without_a_safe_default_or_with_an_added_target() 
 }
 
 #[test]
+fn step_4b_compares_the_values_of_the_admins_with_the_state_read() {
+    use crate::ziele::admin::Firmenstand;
+    let o = crate::testhilfe::Ordner::neu("vorgabe-firma");
+    let w = &o.0;
+    let konfig = welt(w);
+    let start = w.join("start/start.json");
+    schreiben(
+        &start,
+        &start_text(w, "copilot", "cloud-beispiel", None),
+        0o600,
+    );
+    let args = [start.into_os_string()];
+    // the settings file and the default of the firm alike, and the state of the company default; the second value is the
+    // classes the reader was asked with
+    let lauf = |einst: &str, firma: Firmenstand| {
+        schreiben(&w.join("einst/e.json"), einst, 0o600);
+        let gefragt = std::cell::RefCell::new(Vec::new());
+        let l = pruefen_mit_wahl(
+            &args,
+            || Some(konfig.clone()),
+            || Ok(einstellungen::lesen(einst.as_bytes()).expect("default")),
+            Some(|k: &[String]| {
+                gefragt.borrow_mut().push(k.to_vec());
+                firma
+            }),
+            None,
+        )
+        .map(|_| ());
+        (l, gefragt.into_inner())
+    };
+    let klassen = vec![
+        ["oeffentlich", "intern", "kundendaten"]
+            .map(str::to_owned)
+            .to_vec(),
+    ];
+    // without a value of the firm in the file: only an invalid company default ends the start
+    assert_eq!(
+        lauf(EINST, Firmenstand::Ungueltig),
+        (Err(Fehler::VorgabeUnsicher), klassen.clone())
+    );
+    assert_eq!(
+        lauf(EINST, Firmenstand::Unsicher),
+        (Ok(()), klassen.clone())
+    );
+    assert_eq!(lauf(EINST, Firmenstand::Fehlt), (Ok(()), klassen.clone()));
+    // the list without asking `[shell]`: it needs the switch of the firm
+    let liste = EINST.replacen(
+        r#","kundendaten_an_cloud""#,
+        r#","harness":{"copilot":{"werkzeuge_ohne_rueckfrage":["shell"]}},"kundendaten_an_cloud""#,
+        1,
+    );
+    assert_ne!(liste, EINST);
+    let mut an = regelebenen::Stand {
+        klassen: klassen[0].clone(),
+        ..regelebenen::Stand::default()
+    };
+    an.werte.firma.insert(
+        "optionen.copilot_ohne_rueckfrage".to_owned(),
+        serde_json::Value::Bool(true),
+    );
+    assert_eq!(lauf(&liste, Firmenstand::Da(an)), (Ok(()), klassen.clone()));
+    assert_eq!(
+        lauf(&liste, Firmenstand::Fehlt),
+        (Err(Fehler::VorgabeAdminErweitert), klassen.clone())
+    );
+    assert_eq!(
+        lauf(&liste, Firmenstand::Unsicher),
+        (Err(Fehler::VorgabeUnsicher), klassen)
+    );
+}
+
+#[test]
 fn step_4b_checks_the_whole_route_table_also_for_a_local_start() {
     let o = crate::testhilfe::Ordner::neu("vorgabe-lokal");
     let w = &o.0;
@@ -1817,6 +1889,7 @@ fn als_worker(
         &args,
         || Some(konfig.clone()),
         || Ok(vorgabe_gleich()),
+        KEINE_FIRMA,
         Some(&quelle),
     );
     (l, gefragt.get())
@@ -2352,6 +2425,7 @@ fn step_4b_checks_the_model_of_the_start_at_a_route_without_a_model() {
             &[start.into_os_string()],
             || Some(konfig.clone()),
             || Ok(einstellungen::lesen(einst.as_bytes()).expect("default")),
+            KEINE_FIRMA,
             Some(&quelle),
         );
         (l.map(|_| ()), markiert(&w))

@@ -96,6 +96,11 @@ struct Attrappe {
     /// The calls before step 3 for the drive and the places of stage 11 and 6b, each with the number of entries of
     /// [`Attrappe::spur`] at that moment (apart from it, so the order of the other calls stays as it is).
     orte: Spur,
+    /// Step 4b: what the reader of the company default answers; a machine without the file by default.
+    firmenvorgabe: Result<regelebenen::vorgabe::Firmenvorgabe, regelebenen::vorgabe::Vorgabefehler>,
+    /// Step 4b: the paths the reader of the company default was asked for (apart from [`Attrappe::spur`], so the order of the
+    /// other calls stays as it is).
+    firma: Spur,
 }
 
 /// The open folder of the person of the stand-in: it writes its close into [`Attrappe::halt`].
@@ -137,6 +142,8 @@ impl Attrappe {
             schutz: BTreeMap::new(),
             laufwerk_global: true,
             orte: Spur::default(),
+            firmenvorgabe: Err(regelebenen::vorgabe::Vorgabefehler::DateiUnsicher),
+            firma: Spur::default(),
         }
     }
 
@@ -239,6 +246,14 @@ impl WinSystem for Attrappe {
             .get(&pfad.display().to_string())?
             .as_ref()
             .map(|t| Datei::Text(Cursor::new(t.clone())))
+    }
+
+    fn firmenvorgabe(
+        &self,
+        pfad: &str,
+    ) -> Result<regelebenen::vorgabe::Firmenvorgabe, regelebenen::vorgabe::Vorgabefehler> {
+        self.firma.borrow_mut().push(pfad.to_owned());
+        self.firmenvorgabe.clone()
     }
 
     fn jetzt_ms(&self) -> Option<i64> {
@@ -1202,6 +1217,81 @@ fn step_4b_says_whether_the_model_thinks() {
         let g = super::route_pruefen(&s, &pi(), ort, &konfig, &gelesen, false).expect("step 4");
         assert!(!g.denkt);
     }
+}
+
+#[test]
+fn step_4b_reads_the_company_default_in_admin_and_compares_the_values_of_the_admins() {
+    use regelebenen::vorgabe::{Vorgabefehler, laden};
+    let geladen = |text: &str| laden(text.as_bytes());
+    // the list without asking `[shell]` in the settings file and in the default of the firm alike
+    let liste = EINST.replacen(
+        r#","kundendaten_an_cloud""#,
+        r#","harness":{"copilot":{"werkzeuge_ohne_rueckfrage":["shell"]}},"kundendaten_an_cloud""#,
+        1,
+    );
+    assert_ne!(liste, EINST);
+    let welt = |einst: &str, firmenvorgabe| {
+        let mut s = Attrappe {
+            firmenvorgabe,
+            ..Attrappe::neu(&copilot())
+        };
+        s.verwaltet
+            .insert(VORGABE.to_owned(), Ok(Some(einst.as_bytes().to_vec())));
+        s.einst
+            .insert(EINST_PFAD.to_owned(), Some(einst.as_bytes().to_vec()));
+        s
+    };
+    let schritt_4b = |s: &Attrappe| {
+        let (ordner, konfig, gelesen) = super::konfig_und_einstellungen(s).expect("step 3");
+        super::route_pruefen(s, &copilot(), &ordner.ort, &konfig, &gelesen, false).map(|_| ())
+    };
+    let an = r#"{"admins":[],"leseklassen":[],"werte":{"optionen.copilot_ohne_rueckfrage":true}}"#;
+    let ohne = r#"{"admins":[],"leseklassen":[]}"#;
+    for (einst, firmenvorgabe, soll) in [
+        // without a value of the firm in the file: only an invalid company default ends the start
+        (EINST, Err(Vorgabefehler::DateiUnsicher), Ok(())),
+        (
+            EINST,
+            Err(Vorgabefehler::Ladefehler),
+            Err(Fehler::VorgabeUnsicher),
+        ),
+        (EINST, geladen(ohne), Ok(())),
+        (
+            EINST,
+            geladen(
+                r#"{"admins":[],"leseklassen":[],"werte":{"optionen.copilot_telemetrie":"an"}}"#,
+            ),
+            Err(Fehler::VorgabeUnsicher),
+        ),
+        // the list needs the switch of the firm; with wrong rights it is unsafe
+        (liste.as_str(), geladen(an), Ok(())),
+        (
+            liste.as_str(),
+            geladen(ohne),
+            Err(Fehler::VorgabeAdminErweitert),
+        ),
+        (
+            liste.as_str(),
+            Err(Vorgabefehler::DateiUnsicher),
+            Err(Fehler::VorgabeUnsicher),
+        ),
+    ] {
+        let s = welt(einst, firmenvorgabe.clone());
+        assert_eq!(schritt_4b(&s), soll, "{einst} {firmenvorgabe:?}");
+        // one read, of the file in `admin\` below `%ProgramData%` of the system
+        assert_eq!(
+            *s.firma.borrow(),
+            vec![r"C:\ProgramData\agent-workbench\admin\firmenvorgabe.json".to_owned()]
+        );
+    }
+    // the whole order ends with the same code, before step 5
+    let s = welt(&liste, geladen(ohne));
+    assert_eq!(
+        lauf(&s, &os(&[START]), ["PATH"]),
+        Fehler::VorgabeAdminErweitert
+    );
+    let s = welt(EINST, Err(Vorgabefehler::Ladefehler));
+    assert_eq!(lauf(&s, &os(&[START]), ["PATH"]), Fehler::VorgabeUnsicher);
 }
 
 // ---- Step 6a: the enclosure file -------------------------------------------------------------------------------------------

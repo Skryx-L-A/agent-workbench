@@ -38,20 +38,59 @@ pub(crate) fn ablehnung(code: &str) -> Abgelehnt {
     }
 }
 
-/// Applies the loader to the file `pfad` with the levels `stand`. `Ok(true)`: new bytes were written; `Ok(false)`: the loader gave
-/// the same bytes, and nothing was written (inode and time of change stay).
+/// The account of the running process, the only source of the person of the file (point 5 of the Nachtrag; decision of the
+/// orchestrator, 04.12.2026, option A): under Unix the name of the effective uid from the user database (`getpwuid_r`). The service
+/// runs there as the person (a service of the user, never root). Never a file, a key of the start file or an environment variable.
+/// Under Windows `None`: the service runs as the person there too, but the way from an account to an identifier is not built
+/// (`kennung_von` is `None`, and no Firmenvorgabe loads); no account is guessed from a session.
+pub(crate) fn eigenes_konto() -> Option<String> {
+    #[cfg(unix)]
+    {
+        crate::lokal::konto_name(crate::sys::euid())
+    }
+    #[cfg(not(unix))]
+    {
+        None
+    }
+}
+
+/// The pseudonym of the person of `konto` (the account of the running process, [`eigenes_konto`]) for the field `herabstufen` of a
+/// file of version 3. An account the start already mapped (an account of the Firmenvorgabe) takes its pseudonym from that mapping,
+/// without a second question; any other goes the way of the service from an account to a pseudonym, `pseudonym`, the same as for the
+/// accounts of the Firmenvorgabe (`kennung_von`, then the decision point). `None` without a loaded Firmenvorgabe (no gate), without
+/// an account and without a mapping: then `herabstufen` is off (fail closed), without an error.
+///
+/// SECURITY: the pseudonym goes only to the loader; it never reaches stderr, a line or the state.
+pub(crate) fn eigene_person(
+    ebenen: &crate::ebenen::Ebenen,
+    konto: Option<&str>,
+    pseudonym: impl FnOnce(&str) -> Option<String>,
+) -> Option<String> {
+    let geladen = ebenen.vorgabe.as_ref().is_some_and(|v| v.code.is_none());
+    if !geladen {
+        return None;
+    }
+    let konto = konto?;
+    match ebenen.zuordnung.iter().find(|(k, _)| k == konto) {
+        Some((_, p)) => Some(p.clone()),
+        None => pseudonym(konto),
+    }
+}
+
+/// Applies the loader to the file `pfad` with the levels `stand` and the person `wer` of the file ([`eigene_person`]). `Ok(true)`:
+/// new bytes were written; `Ok(false)`: the loader gave the same bytes, and nothing was written (inode and time of change stay).
 ///
 /// # Errors
 /// The code of point 7 of the Nachtrag; the file stays unchanged. Under Windows the working copy is not built yet:
 /// [`DATEI_SCHREIBEN`] (fail closed).
-pub(crate) fn anwenden(pfad: &str, stand: &Stand) -> Result<bool, &'static str> {
+pub(crate) fn anwenden(pfad: &str, stand: &Stand, wer: Option<&str>) -> Result<bool, &'static str> {
     #[cfg(unix)]
     {
-        unix::anwenden_mit(pfad, stand, crate::sys::euid(), &unix::umbenennen)
+        unix::anwenden_mit(pfad, stand, wer, crate::sys::euid(), &unix::umbenennen)
     }
     #[cfg(not(unix))]
     {
-        let _ = (pfad, stand);
+        let _ = (pfad, stand, wer);
         Err(DATEI_SCHREIBEN)
     }
 }
@@ -186,6 +225,7 @@ mod unix {
     pub(super) fn anwenden_mit(
         pfad: &str,
         stand: &Stand,
+        wer: Option<&str>,
         eigner: u32,
         umbenennen: &Umbenennen,
     ) -> Result<bool, &'static str> {
@@ -203,9 +243,10 @@ mod unix {
         let Some(roh) = datei_lesen(ordner.as_fd(), name, eigner)? else {
             return Ok(false);
         };
-        // The person of the file is not known to the service at its start: no pseudonym, so the field `herabstufen` of a file of
-        // version 3 is written with `an: false` (contract `regelebenen` 15.14, fail closed).
-        let neu = match regelebenen::einstellungsdatei::schreiben(&roh, stand, None) {
+        // The person of the file is that of the service's own account (`eigene_person`); without one the field `herabstufen` of a
+        // file of version 3 is written with `an: false` (contract `regelebenen` 15.14, fail closed). alt: "The person of the file is
+        // not known to the service at its start: no pseudonym".
+        let neu = match regelebenen::einstellungsdatei::schreiben(&roh, stand, wer) {
             Ok(neu) => neu,
             // point 2a: a file of version 1 has no block `harness`, `effort` or `netzziele` (contract 2), nothing to narrow;
             // point 2b: a file the reader of contract 2 refuses starts nothing anyway, every start is `einst_unlesbar` (DI12).
@@ -240,7 +281,10 @@ mod tests {
     use serde_json::{Map, Value, json};
 
     use super::unix::{anwenden_mit, umbenennen};
-    use super::{DATEI_SCHREIBEN, DATEI_UNSICHER, GRUND, ablehnung};
+    use super::{DATEI_SCHREIBEN, DATEI_UNSICHER, GRUND, ablehnung, eigene_person, eigenes_konto};
+    use crate::ebenen::Ebenen;
+    use regelebenen::einstellungsdatei::HERABSTUFEN;
+    use regelebenen::vorgabe::{self, Vorgabefehler};
 
     /// The demonstration file of contract 2 (version 2).
     const VORFUEHRUNG: &str = include_str!("../../../spec/einstellungen/vorfuehrung.json");
@@ -371,7 +415,13 @@ mod tests {
         let d = o.datei(&k, 0o600);
         let vorher = fs::metadata(&d).expect("meta");
         assert_eq!(
-            anwenden_mit(text(&d), &stand_wie_vorfuehrung(), euid(), &umbenennen),
+            anwenden_mit(
+                text(&d),
+                &stand_wie_vorfuehrung(),
+                None,
+                euid(),
+                &umbenennen
+            ),
             Ok(false)
         );
         let nachher = fs::metadata(&d).expect("meta");
@@ -388,7 +438,7 @@ mod tests {
         let d = o.datei(&mit_effort(), 0o600);
         let vorher = fs::metadata(&d).expect("meta").ino();
         assert_eq!(
-            anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+            anwenden_mit(text(&d), &Stand::default(), None, euid(), &umbenennen),
             Ok(true)
         );
         let neu: Value = serde_json::from_slice(&fs::read(&d).expect("read")).expect("JSON");
@@ -413,7 +463,7 @@ mod tests {
         assert_eq!(o.namen(), ["einst.json"]);
         // a second start finds the same bytes and writes nothing
         assert_eq!(
-            anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+            anwenden_mit(text(&d), &Stand::default(), None, euid(), &umbenennen),
             Ok(false)
         );
     }
@@ -422,7 +472,14 @@ mod tests {
     fn with_the_values_of_the_company_an_effort_stays_selectable() {
         let o = Ordner::neu("effort");
         let d = o.datei(VORFUEHRUNG.as_bytes(), 0o600);
-        anwenden_mit(text(&d), &stand_wie_vorfuehrung(), euid(), &umbenennen).expect("applied");
+        anwenden_mit(
+            text(&d),
+            &stand_wie_vorfuehrung(),
+            None,
+            euid(),
+            &umbenennen,
+        )
+        .expect("applied");
         let roh = fs::read(&d).expect("read");
         let neu: Value = serde_json::from_slice(&roh).expect("JSON");
         assert_eq!(neu["effort"]["grenzen"], grenzen());
@@ -443,7 +500,7 @@ mod tests {
         let d = o.0.join("einst.json");
         std::os::unix::fs::symlink(&ziel, &d).expect("link");
         assert_eq!(
-            anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+            anwenden_mit(text(&d), &Stand::default(), None, euid(), &umbenennen),
             Err(DATEI_UNSICHER)
         );
         assert_eq!(fs::read_to_string(&ziel).expect("read"), VORFUEHRUNG);
@@ -471,6 +528,7 @@ mod tests {
             anwenden_mit(
                 text(&verweis.join("einst.json")),
                 &Stand::default(),
+                None,
                 euid(),
                 &umbenennen
             ),
@@ -490,6 +548,7 @@ mod tests {
             anwenden_mit(
                 text(&d),
                 &Stand::default(),
+                None,
                 euid().wrapping_add(1),
                 &umbenennen
             ),
@@ -498,7 +557,7 @@ mod tests {
         for modus in [0o644, 0o640, 0o604, 0o700, 0o400] {
             fs::set_permissions(&d, fs::Permissions::from_mode(modus)).expect("mode");
             assert_eq!(
-                anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+                anwenden_mit(text(&d), &Stand::default(), None, euid(), &umbenennen),
                 Err(DATEI_UNSICHER),
                 "{modus:o}"
             );
@@ -514,7 +573,7 @@ mod tests {
         for modus in [0o770, 0o702, 0o777] {
             fs::set_permissions(&o.0, fs::Permissions::from_mode(modus)).expect("mode");
             assert_eq!(
-                anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+                anwenden_mit(text(&d), &Stand::default(), None, euid(), &umbenennen),
                 Err(DATEI_UNSICHER),
                 "{modus:o}"
             );
@@ -528,12 +587,18 @@ mod tests {
         let o = Ordner::neu("fehlt");
         let d = o.0.join("einst.json");
         assert_eq!(
-            anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+            anwenden_mit(text(&d), &Stand::default(), None, euid(), &umbenennen),
             Ok(false)
         );
         let ohne_ordner = o.0.join("nicht-da").join("einst.json");
         assert_eq!(
-            anwenden_mit(text(&ohne_ordner), &Stand::default(), euid(), &umbenennen),
+            anwenden_mit(
+                text(&ohne_ordner),
+                &Stand::default(),
+                None,
+                euid(),
+                &umbenennen
+            ),
             Ok(false)
         );
         assert!(o.namen().is_empty(), "nothing made");
@@ -553,14 +618,20 @@ mod tests {
         fs::set_permissions(&zu, fs::Permissions::from_mode(0o300)).expect("mode");
         let d = zu.join("einst.json");
         assert_eq!(
-            anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+            anwenden_mit(text(&d), &Stand::default(), None, euid(), &umbenennen),
             Err(DATEI_UNSICHER)
         );
         // no search right on the folder: opening the file in it is EACCES, also for a file that is not there
         fs::set_permissions(&zu, fs::Permissions::from_mode(0o600)).expect("mode");
         for name in ["einst.json", "nicht-da.json"] {
             assert_eq!(
-                anwenden_mit(text(&zu.join(name)), &Stand::default(), euid(), &umbenennen),
+                anwenden_mit(
+                    text(&zu.join(name)),
+                    &Stand::default(),
+                    None,
+                    euid(),
+                    &umbenennen
+                ),
                 Err(DATEI_UNSICHER),
                 "{name}"
             );
@@ -576,7 +647,7 @@ mod tests {
         fs::create_dir(&d).expect("folder in its place");
         fs::set_permissions(&d, fs::Permissions::from_mode(0o700)).expect("mode");
         assert_eq!(
-            anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+            anwenden_mit(text(&d), &Stand::default(), None, euid(), &umbenennen),
             Err(DATEI_UNSICHER)
         );
         fs::remove_dir(&d).expect("remove");
@@ -587,7 +658,7 @@ mod tests {
             .expect("mkfifo runs");
         assert!(status.success(), "FIFO");
         assert_eq!(
-            anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+            anwenden_mit(text(&d), &Stand::default(), None, euid(), &umbenennen),
             Err(DATEI_UNSICHER)
         );
         // a file of the path in the place of a folder (ENOTDIR) is no missing file
@@ -597,6 +668,7 @@ mod tests {
             anwenden_mit(
                 text(&datei.join("einst.json")),
                 &Stand::default(),
+                None,
                 euid(),
                 &umbenennen
             ),
@@ -614,7 +686,7 @@ mod tests {
                 Err(std::io::Error::from_raw_os_error(28))
             };
         assert_eq!(
-            anwenden_mit(text(&d), &Stand::default(), euid(), &scheitert),
+            anwenden_mit(text(&d), &Stand::default(), None, euid(), &scheitert),
             Err(DATEI_SCHREIBEN)
         );
         assert_eq!(fs::read_to_string(&d).expect("read"), VORFUEHRUNG);
@@ -633,7 +705,7 @@ mod tests {
         let d = o.datei(fassung_1.as_bytes(), 0o600);
         let vorher = fs::metadata(&d).expect("meta");
         assert_eq!(
-            anwenden_mit(text(&d), &Stand::default(), euid(), &umbenennen),
+            anwenden_mit(text(&d), &Stand::default(), None, euid(), &umbenennen),
             Ok(false)
         );
         let nachher = fs::metadata(&d).expect("meta");
@@ -656,7 +728,7 @@ mod tests {
             json!([{"harness": "claude", "klasse": "gibt-es-nicht", "erlaubt": ["low"]}]),
         );
         assert_eq!(
-            anwenden_mit(text(&d), &stand, euid(), &umbenennen),
+            anwenden_mit(text(&d), &stand, None, euid(), &umbenennen),
             Err("ebenen.firmenwert_ungueltig")
         );
         assert_eq!(fs::read(&d).expect("read"), mit_effort());
@@ -675,7 +747,13 @@ mod tests {
             let d = o.datei(&roh, 0o600);
             let vorher = fs::metadata(&d).expect("meta");
             assert_eq!(
-                anwenden_mit(text(&d), &stand_wie_vorfuehrung(), euid(), &umbenennen),
+                anwenden_mit(
+                    text(&d),
+                    &stand_wie_vorfuehrung(),
+                    None,
+                    euid(),
+                    &umbenennen
+                ),
                 Ok(false),
                 "{name}"
             );
@@ -688,8 +766,9 @@ mod tests {
 
     #[test]
     fn a_file_of_version_3_is_written_with_herabstufen_off() {
-        // The reader of contract 2 takes version 3, and the loader writes into it (contract `regelebenen` 15.14, OPEN 17). The service
-        // knows no person at its start, so `herabstufen` is off (fail closed). alt: the case "drei" of
+        // The reader of contract 2 takes version 3, and the loader writes into it (contract `regelebenen` 15.14, OPEN 17). Without a
+        // person of the file `herabstufen` is off (fail closed); the person of the service's own account is the case of the tests
+        // below. alt: "The service knows no person at its start, so `herabstufen` is off (fail closed)." alt: the case "drei" of
         // `an_invalid_file_stays_without_an_error` with `Ok(false)` and the same bytes and inode.
         let mut drei: Value = serde_json::from_str(VORFUEHRUNG).expect("JSON");
         drei["fassung"] = json!(3);
@@ -700,7 +779,10 @@ mod tests {
             .insert("optionen.herabstufen".to_owned(), json!(true));
         let o = Ordner::neu("fassung-drei");
         let d = o.datei(&serde_json::to_vec(&drei).expect("bytes"), 0o600);
-        assert_eq!(anwenden_mit(text(&d), &s, euid(), &umbenennen), Ok(true));
+        assert_eq!(
+            anwenden_mit(text(&d), &s, None, euid(), &umbenennen),
+            Ok(true)
+        );
         let neu: Value = serde_json::from_slice(&fs::read(&d).expect("read")).expect("JSON");
         assert_eq!(neu["fassung"], json!(3));
         assert_eq!(neu["herabstufen"], json!({"an": false}));
@@ -711,6 +793,192 @@ mod tests {
         );
     }
 
+    /// The account of the person in the test table and its pseudonym (the way of the service, `kennung_von` and the decision
+    /// point, stands in as a table, as in the tests of `ebenen.rs`).
+    const KONTO: &str = "konto-person";
+    const PS: &str = "ps_0000000000000000000000000000a001";
+
+    /// The test table: only [`KONTO`] has a pseudonym.
+    fn zuordnung(konto: &str) -> Option<String> {
+        (konto == KONTO).then(|| PS.to_owned())
+    }
+
+    /// The levels of a start with a loaded Firmenvorgabe whose field `werte` sets `herabstufen` to `firma` (no value for `None`),
+    /// and the value `person` of the person [`PS`] (no value for `None`).
+    fn ebenen_mit(firma: Option<bool>, person: Option<bool>) -> Ebenen {
+        let werte = firma.map_or_else(|| json!({}), |f| json!({ HERABSTUFEN: f }));
+        let inhalt = json!({"admins": [], "leseklassen": [], "werte": werte});
+        let fv = vorgabe::laden(&serde_json::to_vec(&inhalt).expect("bytes")).expect("loaded");
+        let klassen = stand_wie_vorfuehrung().klassen;
+        let mut eb = Ebenen::laden(Some(Ok(fv)), klassen, Vec::new(), true, zuordnung);
+        assert_eq!(eb.startcode(), None, "the Firmenvorgabe is loaded");
+        if let Some(p) = person {
+            eb.stand.werte.nutzer.insert(
+                PS.to_owned(),
+                serde_json::from_value(json!({ HERABSTUFEN: p })).expect("map"),
+            );
+        }
+        eb
+    }
+
+    /// The demonstration file as version 3.
+    fn fassung_3() -> Vec<u8> {
+        let mut drei: Value = serde_json::from_str(VORFUEHRUNG).expect("JSON");
+        drei["fassung"] = json!(3);
+        serde_json::to_vec(&drei).expect("bytes")
+    }
+
+    /// The way of the start for `konto`: the person of the account, the loader on `roh`, the new file.
+    fn arbeitskopie(name: &str, eb: &Ebenen, konto: Option<&str>, roh: &[u8]) -> Value {
+        let wer = eigene_person(eb, konto, zuordnung);
+        let o = Ordner::neu(name);
+        let d = o.datei(roh, 0o600);
+        anwenden_mit(text(&d), &eb.stand, wer.as_deref(), euid(), &umbenennen).expect("applied");
+        assert_eq!(o.namen(), ["einst.json"]);
+        serde_json::from_slice(&fs::read(&d).expect("read")).expect("JSON")
+    }
+
+    #[test]
+    fn the_own_account_with_a_mapping_and_the_company_on_turns_herabstufen_on() {
+        let eb = ebenen_mit(Some(true), None);
+        assert_eq!(
+            eigene_person(&eb, Some(KONTO), zuordnung),
+            Some(PS.to_owned())
+        );
+        let neu = arbeitskopie("person-an", &eb, Some(KONTO), &fassung_3());
+        assert_eq!(neu["fassung"], json!(3));
+        assert_eq!(neu["herabstufen"], json!({"an": true}));
+    }
+
+    #[test]
+    fn an_account_of_the_company_file_takes_its_pseudonym_from_the_mapping_of_the_start() {
+        // the own account as an admin of the Firmenvorgabe: the start mapped it, no second question to the decision point
+        let inhalt = json!({"admins": [KONTO], "leseklassen": [], "werte": { HERABSTUFEN: true }});
+        let fv = vorgabe::laden(&serde_json::to_vec(&inhalt).expect("bytes")).expect("loaded");
+        let eb = Ebenen::laden(
+            Some(Ok(fv)),
+            stand_wie_vorfuehrung().klassen,
+            Vec::new(),
+            true,
+            zuordnung,
+        );
+        assert_eq!(eb.zuordnung, [(KONTO.to_owned(), PS.to_owned())]);
+        let mut gefragt = 0;
+        let wer = eigene_person(&eb, Some(KONTO), |k| {
+            gefragt += 1;
+            zuordnung(k)
+        });
+        assert_eq!((wer.as_deref(), gefragt), (Some(PS), 0));
+        // another account goes the way and is asked once
+        let wer = eigene_person(&eb, Some("konto-fremd"), |k| {
+            gefragt += 1;
+            zuordnung(k)
+        });
+        assert_eq!((wer, gefragt), (None, 1));
+        let neu = arbeitskopie("zuordnung-start", &eb, Some(KONTO), &fassung_3());
+        assert_eq!(neu["herabstufen"], json!({"an": true}));
+    }
+
+    #[test]
+    fn the_person_off_keeps_herabstufen_off() {
+        let eb = ebenen_mit(Some(true), Some(false));
+        let neu = arbeitskopie("person-aus", &eb, Some(KONTO), &fassung_3());
+        assert_eq!(neu["herabstufen"], json!({"an": false}));
+    }
+
+    #[test]
+    fn an_account_without_a_mapping_keeps_herabstufen_off() {
+        let eb = ebenen_mit(Some(true), None);
+        for konto in [Some("konto-fremd"), None] {
+            assert_eq!(eigene_person(&eb, konto, zuordnung), None, "{konto:?}");
+            let neu = arbeitskopie("ohne-zuordnung", &eb, konto, &fassung_3());
+            assert_eq!(neu["herabstufen"], json!({"an": false}), "{konto:?}");
+        }
+    }
+
+    #[test]
+    fn the_company_off_keeps_herabstufen_off_whatever_the_person_wants() {
+        for firma in [Some(false), None] {
+            let eb = ebenen_mit(firma, Some(true));
+            let neu = arbeitskopie("firma-aus", &eb, Some(KONTO), &fassung_3());
+            assert_eq!(neu["herabstufen"], json!({"an": false}), "{firma:?}");
+        }
+    }
+
+    #[test]
+    fn without_a_loaded_company_file_there_is_no_person_and_no_error() {
+        // without `lauf.firmenvorgabe` and with a Firmenvorgabe that failed its check: no gate, the way to a pseudonym is never asked
+        let ohne = Ebenen::default();
+        let gescheitert = Ebenen::laden(
+            Some(Err(Vorgabefehler::DateiUnsicher)),
+            stand_wie_vorfuehrung().klassen,
+            Vec::new(),
+            true,
+            zuordnung,
+        );
+        assert_eq!(
+            gescheitert.startcode(),
+            Some("firmenvorgabe.datei_unsicher")
+        );
+        for (name, eb) in [("ohne", &ohne), ("gescheitert", &gescheitert)] {
+            let mut gefragt = 0;
+            let wer = eigene_person(eb, Some(KONTO), |k| {
+                gefragt += 1;
+                zuordnung(k)
+            });
+            assert_eq!((wer, gefragt), (None, 0), "{name}");
+            let neu = arbeitskopie(&format!("ohne-tor-{name}"), eb, Some(KONTO), &fassung_3());
+            assert_eq!(neu["herabstufen"], json!({"an": false}), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_file_of_version_2_stays_without_herabstufen_also_with_a_person() {
+        let eb = ebenen_mit(Some(true), Some(true));
+        assert_eq!(
+            eigene_person(&eb, Some(KONTO), zuordnung),
+            Some(PS.to_owned())
+        );
+        let neu = arbeitskopie("fassung-zwei", &eb, Some(KONTO), VORFUEHRUNG.as_bytes());
+        assert_eq!(neu["fassung"], json!(2));
+        assert!(neu.get("herabstufen").is_none());
+    }
+
+    #[test]
+    fn the_own_account_is_that_of_the_effective_user() {
+        let name = nix::unistd::User::from_uid(nix::unistd::Uid::from_raw(euid()))
+            .expect("lookup")
+            .expect("own account")
+            .name;
+        assert_eq!(eigenes_konto(), Some(name.clone()));
+        assert_eq!(
+            crate::firmenvorgabe::kennung_von(&name),
+            Some(format!("uid-{}", euid()))
+        );
+    }
+
+    #[test]
+    fn the_working_copy_writes_nothing_to_stderr_or_stdout() {
+        // The pseudonym goes only to the loader: the code of the working copy has no write to stderr or stdout, and the state holds
+        // only a fixed code (`Option<&'static str>`). A check of the source; the test cannot catch stderr of its own process.
+        let quelle = include_str!("arbeitskopie.rs");
+        let (code, _) = quelle
+            .split_once(concat!("#[cfg(", "test)]"))
+            .expect("the module has tests");
+        for verboten in [
+            concat!("io::", "stderr"),
+            concat!("io::", "stdout"),
+            concat!("eprint", "ln!"),
+            concat!("eprint", "!("),
+            concat!("print", "ln!"),
+            concat!("dbg", "!("),
+        ] {
+            assert!(!code.contains(verboten), "{verboten}");
+        }
+        let ablehnung = ablehnung(DATEI_SCHREIBEN);
+        assert!(!format!("{ablehnung:?}").contains(PS));
+    }
+
     #[test]
     fn a_file_at_the_bound_is_read_whole() {
         // 65 536 bytes are within the bound of contract 2: the loader gets every byte, up to the closing brace
@@ -718,7 +986,13 @@ mod tests {
         let roh = gepolstert(65_536, true);
         let d = o.datei(&roh, 0o600);
         assert_eq!(
-            anwenden_mit(text(&d), &stand_wie_vorfuehrung(), euid(), &umbenennen),
+            anwenden_mit(
+                text(&d),
+                &stand_wie_vorfuehrung(),
+                None,
+                euid(),
+                &umbenennen
+            ),
             Ok(true)
         );
         assert_eq!(fs::read(&d).expect("read"), kanonisch());

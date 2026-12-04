@@ -19,8 +19,8 @@
 //! company default (a value outside the catalogue or an error of the reader) ends every start with `lauf.vorgabe_unsicher`,
 //! also one with a file of version 1 (contract 2, "Fehler beim Bezug und im Lader"; decision of the orchestrator, 04.12.2026).
 //!
-//! The rule takes the state of the company default as a parameter ([`Firmenstand`]); the reader of the file is not part of it
-//! and comes later from the crate `vorgabe-leser`.
+//! The rule takes the state of the company default as a parameter ([`Firmenstand`]); the reader of the file is not part of it.
+//! It is the crate `vorgabe-leser`, mapped onto the state by [`crate::ziele::firma`].
 
 use einstellungen::{Einstellungen, Netzziel};
 use regelebenen::Stand;

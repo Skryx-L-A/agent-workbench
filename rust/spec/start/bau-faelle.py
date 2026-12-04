@@ -1827,6 +1827,66 @@ aufruf_worker("aufruf-ohne-worker-pi-denkt", "ohne --worker: keine Messung, die 
               {"lokaler_server": SERVER_DENKT}, argv=["<programm>", "<start>"], anbieter=ANBIETER_PI)
 
 
+# Werte der Admins in Schritt 4b mit der Firmenvorgabe neben dem Programm (Vertrag 2, Abschnitt „Vergleich in Schritt 4b“, Fall 22
+# und die Abbildung der Antwort des Lesers; Entscheid des Orchestrators, 04.12.2026). Ohne `lage.firmenvorgabe` legt der Läufer eine
+# Firmenvorgabe mit den Werten der Einstellungsdatei hin (Grenzen des Blocks `effort`, beide Optionen des Pilots an); jeder Fall hier
+# nennt seine eigene.
+ADMIN_ERWEITERT = {"exit": 78, "stderr": "lauf.vorgabe_admin_erweitert: Wert der Admins weiter als die Vorgabe der Firma",
+                   "suche_gestartet": False, "modellweg_gestartet": False, "ohne_marke": True}
+FIRMA_UNSICHER = {"exit": 78,
+                  "stderr": "lauf.vorgabe_unsicher: Vorgabe der Firma nicht sicher abgelegt (Besitzer oder Rechte stimmen nicht)",
+                  "suche_gestartet": False, "modellweg_gestartet": False, "ohne_marke": True}
+FIRMA_NONE_LOW = {"werte": {"effort.grenzen": [COP_NONE_LOW]}}
+EINST_EIN_EFFORT_MEHR = einst_vorgabe(dict(COP_NONE_LOW, erlaubt=["none", "low", "medium"]))
+AUFRUFE += [
+    ("aufruf-firma-fall-22-liste-schalter-an",
+     "Fall 22 wie Fall 2: Liste [shell], Schalter der Firma an, vorgabe.json mit shell: Start läuft",
+     {"start": datei(COPILOT, "s-3"), "einstellungen": einst_werkzeuge(["shell"]),
+      "firmenvorgabe": {"werte": {"optionen.copilot_ohne_rueckfrage": True}}},
+     ok_cop(argv_cop(werte=["shell"]))),
+    ("aufruf-firma-fall-22-ein-effort-mehr",
+     "Fall 22 wie Fall 9: die Datei erlaubt für copilot und das Modell des Starts medium mehr als die Firma: erweitert, 78",
+     {"start": datei(COPILOT, "s-3"), "einstellungen": EINST_EIN_EFFORT_MEHR, "firmenvorgabe": FIRMA_NONE_LOW},
+     ADMIN_ERWEITERT),
+    ("aufruf-firma-da-efforts-gleich", "Firmenvorgabe mit denselben Efforts wie die Datei (Fall 7): Start läuft",
+     {"start": datei(COPILOT, "s-3"), "einstellungen": EINST_NONE_LOW, "firmenvorgabe": FIRMA_NONE_LOW},
+     ok_cop(argv_cop())),
+    ("aufruf-firma-ungueltig-ladefehler",
+     "Firmenvorgabe ohne JSON (H4, Ladefehler): lauf.vorgabe_unsicher, auch ohne Werte der Firma in der Datei, 78",
+     {"start": datei(COPILOT, "s-3"), "einstellungen": EINSTELLUNGEN_2, "firmenvorgabe": {"text": "kein json"}},
+     FIRMA_UNSICHER),
+    ("aufruf-firma-ungueltig-wert",
+     "Firmenvorgabe mit einem Wert außerhalb des Katalogs: lauf.vorgabe_unsicher, auch ohne Werte der Firma in der Datei, 78",
+     {"start": datei(COPILOT, "s-3"), "einstellungen": EINSTELLUNGEN_2,
+      "firmenvorgabe": {"werte": {"optionen.copilot_telemetrie": "an"}}},
+     FIRMA_UNSICHER),
+    ("aufruf-firma-unsicher-modus-mit-effort",
+     "Fall 19: Firmenvorgabe 0666, die Datei mit Block effort: lauf.vorgabe_unsicher, 78",
+     {"start": datei(COPILOT, "s-3"), "einstellungen": EINST_NONE_LOW,
+      "firmenvorgabe": dict(FIRMA_NONE_LOW, modus="0666")},
+     FIRMA_UNSICHER),
+    ("aufruf-firma-unsicher-verweis-mit-effort",
+     "Fall 19: Firmenvorgabe als Verweis, die Datei mit Block effort: lauf.vorgabe_unsicher, 78",
+     {"start": datei(COPILOT, "s-3"), "einstellungen": EINST_NONE_LOW,
+      "firmenvorgabe": dict(FIRMA_NONE_LOW, art="verweis")},
+     FIRMA_UNSICHER),
+    ("aufruf-firma-unsicher-ohne-werte",
+     "Fall 20: Firmenvorgabe 0666, die Datei ohne Block effort, ohne Liste, ohne Ziel der Telemetrie: Start läuft",
+     {"start": datei(COPILOT, "s-3"), "einstellungen": EINSTELLUNGEN_2, "firmenvorgabe": {"modus": "0666"}},
+     ok_cop(argv_cop())),
+    ("aufruf-firma-fehlt-ohne-werte",
+     "Fall 21: keine Firmenvorgabe, die Datei ohne diese drei Werte: Start läuft",
+     {"start": datei(COPILOT, "s-3"), "einstellungen": EINSTELLUNGEN_2, "firmenvorgabe": {"art": "fehlt"}},
+     ok_cop(argv_cop())),
+    # Der Leser meldet eine fehlende Datei wie falsche Rechte (firmenvorgabe.datei_unsicher); bis er beide trennt, gilt die
+    # strengere Abbildung (Entscheid des Orchestrators, 04.12.2026).
+    ("aufruf-firma-fehlt-mit-effort",
+     "keine Firmenvorgabe, die Datei mit Block effort: lauf.vorgabe_unsicher wie falsche Rechte, 78",
+     {"start": datei(COPILOT, "s-3"), "einstellungen": EINST_NONE_LOW, "firmenvorgabe": {"art": "fehlt"}},
+     FIRMA_UNSICHER),
+]
+
+
 def main():
     for teil in ("faelle", "erwartet"):
         ordner = HIER / teil

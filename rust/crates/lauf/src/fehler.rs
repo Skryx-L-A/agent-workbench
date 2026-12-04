@@ -200,7 +200,7 @@ impl Fehler {
             Fehler::ZielFehlt => "Route ohne Ziel",
             Fehler::VorgabeFehlt => "Vorgabe der Firma fehlt",
             Fehler::VorgabeUnsicher => {
-                "Vorgabe der Firma nicht root-eigen, beschreibbar oder ein Verweis"
+                "Vorgabe der Firma nicht sicher abgelegt (Besitzer oder Rechte stimmen nicht)"
             }
             Fehler::VorgabeKaputt => "Vorgabe der Firma ungueltig",
             Fehler::VorgabeErweitert => "Netzziel nicht in der Vorgabe der Firma",
@@ -470,7 +470,7 @@ mod tests {
         ];
         let soll: [&str; 8] = [
             "lauf.vorgabe_fehlt: Vorgabe der Firma fehlt\n",
-            "lauf.vorgabe_unsicher: Vorgabe der Firma nicht root-eigen, beschreibbar oder ein Verweis\n",
+            "lauf.vorgabe_unsicher: Vorgabe der Firma nicht sicher abgelegt (Besitzer oder Rechte stimmen nicht)\n",
             "lauf.vorgabe_kaputt: Vorgabe der Firma ungueltig\n",
             "lauf.vorgabe_erweitert: Netzziel nicht in der Vorgabe der Firma\n",
             "lauf.vorgabe_route_fremd: Route nicht in der Vorgabe der Firma\n",

@@ -112,6 +112,31 @@ pub use sys::prozess_signalisiert;
 pub use sys::{HilfsJob, UnixKlient};
 pub use zeile::{PLATTFORM_KONTO, STEUER_PIPE, ZEILE_MAX};
 
+/// Win32 values for opening a file through `std::os::windows::fs::OpenOptionsExt` in a crate that depends on `winsys` but not on
+/// `windows-sys` (decision of the orchestrator, 04.12.2026: the reader of the company default takes them from here). Re-exported
+/// unchanged from `windows-sys`; no function, no `unsafe`.
+#[cfg(windows)]
+pub mod konst {
+    pub use windows_sys::Win32::Storage::FileSystem::{
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ, SECURITY_IDENTIFICATION, SYNCHRONIZE,
+    };
+
+    #[cfg(test)]
+    mod tests {
+        /// The values the reader of the company default relied on as literals before.
+        #[test]
+        fn die_werte_sind_die_von_win32() {
+            assert_eq!(super::FILE_READ_ATTRIBUTES, 0x0000_0080);
+            assert_eq!(super::SYNCHRONIZE, 0x0010_0000);
+            assert_eq!(super::FILE_SHARE_READ, 0x0000_0001);
+            assert_eq!(super::FILE_FLAG_BACKUP_SEMANTICS, 0x0200_0000);
+            assert_eq!(super::FILE_FLAG_OPEN_REPARSE_POINT, 0x0020_0000);
+            assert_eq!(super::SECURITY_IDENTIFICATION, 0x0001_0000);
+        }
+    }
+}
+
 /// The core image step of a program that holds a secret (contract windows-einschluss, point "Kernabbild unter Windows", promise
 /// W15; decision of the orchestrator E5, 01.12.2026). First `WerAddExcludedApplication(<file name of the own program>, FALSE)`: the
 /// key of the person, no administrator; `wer.dll` comes from `System32` only. Then it reads

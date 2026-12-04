@@ -27,9 +27,9 @@ pub struct Geprueft {
 /// rule of `arbeitsordner` of the system that reads it, `einst` and `konfig` come from step 3. `vorgabe` reads the default of
 /// the firm, for every route. `wahl` is the source of the list of step 4b, only for a worker (`None` without `--worker`: no list
 /// is read and no clock is asked). `jetzt_ms` is the clock of the choice, asked only with `wahl`. `admin` carries the bytes of
-/// the settings file and the state of the company default for the values of the admins ([`crate::ziele::admin::pruefen`]);
-/// `None` while no reader of the company default (crate `vorgabe-leser`) is hooked in: then the values of the admins are not
-/// compared.
+/// the settings file and the state of the company default for the values of the admins ([`crate::ziele::admin::pruefen`]),
+/// read by [`crate::ziele::firma`]; both orders pass it, only unit tests of other steps pass `None`, and then the values of
+/// the admins are not compared.
 ///
 /// # Errors
 /// 65 with the `start.*` code (step 4); 69 `lauf.modell_auto`; 78 `lauf.ziel_fehlt` or 65 `start.schluessel_fehlt` (step 4a);

@@ -6,16 +6,35 @@
 //! opened with `winsys::verwaltet_oeffnen` for the group of the users: protected list without inherited entry, owner the
 //! administrators or `SYSTEM`, no right to write for the users, on the volume of the folder of Windows. All three handles stay open
 //! until the bytes are read, and none shares deletion, so no entry on the way can be renamed or replaced meanwhile.
+//!
+//! A missing file (decision of the orchestrator, 04.12.2026): `winsys` gives `ERROR_FILE_NOT_FOUND` and `ERROR_PATH_NOT_FOUND`
+//! as the same `Fehler::Fehlt`. So the file is first opened here alone, without reading and without following a reparse point,
+//! and only the code of that open decides "fehlt" ([`fehlt_windows`]). The handle stays open and shares no deletion, so the file
+//! cannot vanish before `winsys::verwaltet_oeffnen` checks it; every failure from there on is `firmenvorgabe.datei_unsicher`.
 
+use std::fs::OpenOptions;
+use std::os::windows::fs::OpenOptionsExt;
 use std::path::Path;
 
 use regelebenen::vorgabe::Vorgabefehler;
 
-use crate::{Eigner, LESER_WINDOWS, begrenzt_lesen, orte_windows};
+use crate::{Eigner, LESER_WINDOWS, begrenzt_lesen, fehlt_windows, orte_windows};
 
-/// See [`crate::pruefen`]: the places from `%ProgramData%` of the system, the three opens, then [`begrenzt_lesen`]. Every refusal
-/// of a call, also a missing entry, is `firmenvorgabe.datei_unsicher`, as under Unix.
-pub(crate) fn lesen(pfad: &str, eigner: Eigner) -> Result<Vec<u8>, Vorgabefehler> {
+// The six Win32 values come from `winsys` (decision of the orchestrator, 04.12.2026: no literals, no own dependency on
+// `windows-sys`). `FILE_READ_ATTRIBUTES | SYNCHRONIZE`: no right to the data, so the open neither reads nor blocks a reader.
+// `FILE_SHARE_READ`: others may read, but not write, rename or delete while the handle is open. `FILE_FLAG_BACKUP_SEMANTICS`, as
+// in `winsys`: a folder in place of the file opens too and is then refused there. `FILE_FLAG_OPEN_REPARSE_POINT`: a link in place
+// of the file is opened itself, never followed. `SECURITY_IDENTIFICATION`, as in `winsys`. alt: six `const … : u32` literals
+// from `winnt.h` and `winbase.h`.
+use winsys::konst::{
+    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
+    FILE_SHARE_READ, SECURITY_IDENTIFICATION, SYNCHRONIZE,
+};
+
+/// See [`crate::pruefen_oder_fehlt`]: the places from `%ProgramData%` of the system, the opens of level and folder, the open of
+/// the file alone (only its code tells "fehlt"), the checked open of the file, then [`begrenzt_lesen`]. Every other refusal of a
+/// call is `firmenvorgabe.datei_unsicher`, as under Unix.
+pub(crate) fn lesen(pfad: &str, eigner: Eigner) -> Result<Option<Vec<u8>>, Vorgabefehler> {
     let unsicher = Vorgabefehler::DateiUnsicher;
     let programmdaten = winsys::programmdaten().map_err(|_| unsicher)?;
     let programmdaten = programmdaten.to_str().ok_or(unsicher)?;
@@ -24,7 +43,17 @@ pub(crate) fn lesen(pfad: &str, eigner: Eigner) -> Result<Vec<u8>, Vorgabefehler
     let _ebene = winsys::eltern_oeffnen(Path::new(&ebene)).map_err(|_| unsicher)?;
     let _ordner = winsys::verwaltet_oeffnen(Path::new(&ordner), winsys::Art::Ordner, &leser)
         .map_err(|_| unsicher)?;
+    let _halt = match OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+        .share_mode(FILE_SHARE_READ)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .security_qos_flags(SECURITY_IDENTIFICATION)
+        .open(Path::new(&datei))
+    {
+        Ok(h) => h,
+        Err(e) => return fehlt_windows(e.raw_os_error()).map(|()| None),
+    };
     let df = winsys::verwaltet_oeffnen(Path::new(&datei), winsys::Art::Datei, &leser)
         .map_err(|_| unsicher)?;
-    begrenzt_lesen(df)
+    begrenzt_lesen(df).map(Some)
 }

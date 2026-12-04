@@ -1046,6 +1046,14 @@ byte-gleich. Einzige Ausnahme ist `firmenvorgabe.zustand_unklar` (unten).
 - In H11 entfernt der Helfer die Temp-Datei, bevor er antwortet. Die alte Datei berührt er dabei nicht.
 - H3 wiederholt der Helfer an den offenen Griffen (`fstat` von Ordner und Datei, Dateien relativ zum offenen Ordner mit
   `openat`). Ein Austausch zwischen Prüfung und Schreiben greift so nicht.
+- **Fehlende Datei beim Leser (Entscheid des Orchestrators, 04.12.2026).** Der Leser (Crate `vorgabe-leser`) gibt mit
+  `pruefen_oder_fehlt` ein eigenes Ergebnis „fehlt“, nur wenn genau die letzte Komponente fehlt und Ordner und Eltern die Prüfung
+  H3 bestehen. Unter Unix heißt das: Eltern und Ordner bestehen H3 an denselben Deskriptoren, danach scheitert genau das Öffnen der
+  Datei relativ zum Ordner mit `ENOENT`. Unter Windows bestehen Ebene und Ordner `admin\` ihre Prüfungen, danach scheitert genau
+  das Öffnen der Datei mit `ERROR_FILE_NOT_FOUND`. Jeder andere Fehler bleibt `firmenvorgabe.datei_unsicher`, auch `ELOOP`,
+  `ENOTDIR`, `EACCES`, `ERROR_PATH_NOT_FOUND`, ein fehlender Ordner oder Elternteil und jeder Fehler nach dem Öffnen der Datei.
+  Der Dienst bleibt bei `pruefen` und damit bei `firmenvorgabe.datei_unsicher` (Vertrag `dienst`, DI-E2 Punkt 1). „Lauf starten“
+  bildet „fehlt“ in `lauf` ab (Gegenstück bei the maintainers, Vertrag `start`).
 - Erst nach der Antwort ohne Code übernimmt der Dienst den neuen Stand. Er schreibt die Zeile `regel.geaendert` aus `setzen` und
   schickt jedem betroffenen Betrachter eine neue Nachricht `Einstellungen`. Vorher wirkt die Änderung nirgends, auch nicht nach einem
   Fehler.
@@ -1124,6 +1132,18 @@ byte-gleich. Einzige Ausnahme ist `firmenvorgabe.zustand_unklar` (unten).
     (ungültiger Parameter). Darum bleiben die Befehle getrennt (Entscheid des Orchestrators, 04.12.2026).
   - Nicht gemessen: ob der Besitzer nach dem Kopieren durch ein Konto der Administratoren schon die Gruppe ist. Das misst Fall 23 von
     Vertrag 2 im Folgeblock der echten MSI.
+  - Grenze: Einen Prüfmodus des Lesers gibt es unter Windows nicht; er wird nicht gebaut, solange kein Windows-Test ihn braucht
+    (Entscheid des Orchestrators, 04.12.2026).
+  - Fehlende Datei unter Windows (Entscheid des Orchestrators, 04.12.2026): `winsys` meldet `ERROR_FILE_NOT_FOUND` und
+    `ERROR_PATH_NOT_FOUND` gleich als fehlenden Eintrag. Darum öffnet der Leser die Datei nach Ebene und Ordner zuerst allein, ohne
+    Lesen und ohne einem Analysepunkt zu folgen. Nur der Code dieses Öffnens entscheidet „fehlt“ (Abschnitt 15.12.3). Der Griff
+    bleibt offen und teilt kein Löschen, bis `winsys::verwaltet_oeffnen` die Datei geprüft hat.
+  - Grenze bis zum Pilot (Entscheid des Orchestrators, 04.12.2026): `winsys` trennt `ERROR_FILE_NOT_FOUND` und
+    `ERROR_PATH_NOT_FOUND` vor dem Pilot nicht, denn die Änderung träfe jeden Aufrufer von `Fehler::Fehlt`. Das Öffnen vorab bleibt
+    darum. Nach dem Pilot wird neu entschieden. Die Werte der sechs Win32-Konstanten dieses Öffnens kommen aus `winsys::konst`; der
+    Leser trägt keine eigenen Zahlen und keine eigene Abhängigkeit von `windows-sys`. Hergeleitet, nicht unter Windows gemessen:
+    Das Öffnen vorab verträgt sich mit dem Öffnen in `winsys::verwaltet_oeffnen`. Der Fall dazu folgt im Block nach Fall 23 und 24
+    von Vertrag 2.
   alt: „Unter Windows liegt die Firmenvorgabe in `%ProgramData%\agent-workbench\admin\` (Paket, Teil B). Herkunft: Entscheid des
   Orchestrators, 01.12.2026 (ein Name unter Windows, `agent-workbench`). alt: `%ProgramData%\Werkbank\admin\`. Ein Helfer dort fehlt
   noch (OPEN 26).“

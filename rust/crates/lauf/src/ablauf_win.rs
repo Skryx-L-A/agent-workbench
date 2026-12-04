@@ -149,6 +149,18 @@ pub trait WinSystem:
     /// `einstellungen_lesen`). `None` for every error.
     fn einstellungen_oeffnen(&self, pfad: &Path) -> Option<Self::Datei>;
 
+    /// Step 4b: the company default at `pfad` (`%ProgramData%\agent-workbench\admin\firmenvorgabe.json`) through the reader of
+    /// the crate `vorgabe-leser` with the owner of the delivered build (`vorgabe_leser::Eigner::helfer`): the level, the folder
+    /// `admin\` and the file with a protected list, owned by the administrators or `SYSTEM`, read by the group of the users.
+    ///
+    /// # Errors
+    /// `firmenvorgabe.datei_unsicher` for every refusal of the open (also a missing file), `firmenvorgabe.ladefehler` for the
+    /// bytes (H4).
+    fn firmenvorgabe(
+        &self,
+        pfad: &str,
+    ) -> Result<regelebenen::vorgabe::Firmenvorgabe, regelebenen::vorgabe::Vorgabefehler>;
+
     /// Step 4b: the clock of the choice in milliseconds since 1970. `None` when it cannot be read (then nothing is checked).
     fn jetzt_ms(&self) -> Option<i64>;
 
@@ -495,7 +507,8 @@ pub fn vorgabe_lesen<S: WinSystem>(
 
 /// Steps 4 to 4b under Windows: the same checks in the same order as under Unix ([`crate::route_pruefung::pruefen`]), with the
 /// path rule of Windows for `arbeitsordner` (a POSIX path is 65 `start.ordner_ungueltig`), the default of the firm from
-/// [`vorgabe_lesen`] and, only with `worker`, the list of [`WinSystem::modellliste`] at the clock of [`WinSystem::jetzt_ms`].
+/// [`vorgabe_lesen`], the company default from [`WinSystem::firmenvorgabe`] below the level of `ort` for the values of the
+/// admins and, only with `worker`, the list of [`WinSystem::modellliste`] at the clock of [`WinSystem::jetzt_ms`].
 /// Without `worker` no list is read and the clock is not asked.
 ///
 /// # Errors
@@ -519,15 +532,22 @@ pub fn route_pruefen<S: WinSystem>(
             .map(std::path::PathBuf::as_path);
         sys.modellliste(start.harness(), route, schluessel, jetzt)
     };
+    // the company default for the values of the admins, below the level from `winsys::programmdaten` (contract 2, "Bezug")
+    let firma = crate::ziele::firma::abbilden(
+        sys.firmenvorgabe(&crate::ziele::firma::pfad_windows(&ort.ebene)),
+        gelesen.einst.klassen(),
+    );
     crate::route_pruefung::pruefen(
         text,
         start::Pfadform::Windows,
         &gelesen.einst,
         konfig,
         || vorgabe_lesen(sys, ort),
-        // the values of the admins: compared once the reader of the company default (crate `vorgabe-leser`) is hooked in,
-        // then `Some(Bezug { datei: &gelesen.bytes, firma })` with the bytes step 3 read and checked
-        None,
+        // the values of the admins against the Soll of the loader, with the bytes step 3 read and checked
+        Some(crate::ziele::admin::Bezug {
+            datei: &gelesen.bytes,
+            firma: &firma,
+        }),
         worker.then_some(&quelle),
         || sys.jetzt_ms(),
     )

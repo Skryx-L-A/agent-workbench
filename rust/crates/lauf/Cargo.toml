@@ -66,6 +66,11 @@ winpfad = { path = "../winpfad" }
 #   graph of this crate): the loader of the levels gives the Soll of the values of the admins in step 4b (contract 2,
 #   "Vergleich in Schritt 4b"); on every system, since Unix and Windows share the check.
 regelebenen = { path = "../regelebenen" }
+# vorgabe-leser (path, crate of the workspace; no new package: its dependencies regelebenen, winpfad, rustix 1.1.6, nix 0.28 and,
+#   under Windows, winsys are in the graph of this crate already): the reader of the company default for step 4b, the same as
+#   the service uses (contract 2, "Vergleich in Schritt 4b", point "Bezug"; decision of the orchestrator, 04.12.2026). The Soll
+#   stays with regelebenen.
+vorgabe-leser = { path = "../vorgabe-leser" }
 
 # The modules that use them stand behind `cfg(unix)` (Windows runs steps 0 to 2 only, see `src/plattform.rs`).
 # rustix: open with O_NOFOLLOW, fstat, flock, pipe, dup2, poll, getppid, setsid, kill and PR_SET_PDEATHSIG without

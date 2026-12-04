@@ -2676,12 +2676,45 @@ dieser Nachtrag nichts sagt, gilt der Vertrag unverändert.
      andere Fehler beim Öffnen als `ENOENT` (etwa `EACCES`). Nur `ENOENT` an der Datei oder einem Ordner des Pfads gilt als fehlend
      (Punkt 2c).
 5. **Schreiben.**
-   - Der Dienst liest die Bytes und ruft `regelebenen::einstellungsdatei::schreiben(bytes, stand, None)`. alt: „`schreiben(bytes,
+   - Der Dienst liest die Bytes und ruft `regelebenen::einstellungsdatei::schreiben(bytes, stand, wer)`; `wer` ist das Pseudonym der
+     Person seiner Datei oder `None` (nächster Unterpunkt). alt: „`schreiben(bytes, stand, None)`“. alt: „`schreiben(bytes,
      stand)`“.
    - Fassung 3 (seit dem Bau des Felds `herabstufen`, `regelebenen` 15.14, OPEN 17): Der Lader schreibt in eine Datei der Fassung 3
-     immer das Feld `herabstufen`. Der Dienst kennt beim Start kein Pseudonym seiner Person und gibt darum keine Person mit (`None`);
-     das Feld ist dann `{"an": false}` (fail closed), auch wenn die Firma Herabstufen einschaltet. Woher der Dienst die Person seiner
-     Datei nimmt, ist offen (Entscheid beim Orchestrator). Eine Datei der Fassung 2 bleibt ohne das Feld und wird nicht gehoben.
+     immer das Feld `herabstufen`. Eine Datei der Fassung 2 bleibt ohne das Feld und wird nicht gehoben, auch mit einer Person.
+     alt: „Der Dienst kennt beim Start kein Pseudonym seiner Person und gibt darum keine Person mit (`None`); das Feld ist dann
+     `{"an": false}` (fail closed), auch wenn die Firma Herabstufen einschaltet. Woher der Dienst die Person seiner Datei nimmt, ist
+     offen (Entscheid beim Orchestrator).“
+   - **Person der Datei (Entscheid des Orchestrators, 04.12.2026 (Option A)).** Der Dienst nimmt das Pseudonym aus seinem eigenen
+     Betriebssystemkonto: das Konto des laufenden Prozesses (`arbeitskopie::eigenes_konto`), dann `firmenvorgabe::kennung_von`,
+     dann das Pseudonym über die Stelle (`person.pseudonym`, dort `stelle::huelle::personen::pseudonym`). Das ist derselbe Weg wie
+     für die Konten der Firmenvorgabe (DI-L11 Punkt 4); eine zweite Zuordnung gibt es nicht. Hat der Start das Konto schon
+     zugeordnet (ein Konto der Firmenvorgabe), nimmt der Dienst dieses Pseudonym und fragt die Stelle nicht noch einmal. Grund: Der
+     Fall `ein_admin_aendert_eine_frist_und_leseklassen_jeder_betrachter_sieht_es` (`tests/aufsicht.rs`) zählt die Fragen an die
+     Stelle; eine zweite Frage für dasselbe Konto änderte diese Zahl ohne neuen Befund. Der Dienst nimmt die Person nie aus
+     einer Datei, einem Schlüssel der Startdatei oder einer Umgebungsvariable. Einen Schlüssel `lauf.person` (Option B) gibt es
+     nicht: Ein selbst gesetzter Schlüssel könnte eine fremde Person nennen.
+     - Ohne geladene Firmenvorgabe (kein Tor: kein `lauf.firmenvorgabe` oder eine Firmenvorgabe mit Code), ohne `lauf.stelle` oder
+       ohne Zuordnung für das Konto ist `wer` `None`. Das Feld ist dann `{"an": false}` (fail closed), ohne Fehler und ohne Zeile.
+     - Mit Person gilt der Wert der Person nach `aus_strenger` (`regelebenen` 15.14). Konto mit Zuordnung und Firma an: der Wert der
+       Person, ohne eigenen Wert also `{"an": true}`. Konto ohne Zuordnung: aus. Firma aus: aus, gleich was die Person will.
+     - Das Pseudonym steht nie in stderr, in einer Protokollzeile oder im Zustand. Der Zustand trägt nur den Code eines Fehlers
+       (Punkt 6).
+     - **Konto je System.** Unter Linux und macOS ist das Konto der Name der effektiven uid des Dienstes (`geteuid`, dann
+       `getpwuid_r`). Unter Linux läuft der Dienst als Dienst des Benutzers (`systemd --user`), nie als root (Abschnitt 11,
+       Punkt „Benutzerdienst“); das Konto ist also das der Person. Unter macOS startet ihn die Person selbst, ebenso nie als root
+       (hergeleitet aus dem Grundsatz am Anfang dieses Vertrags; ein Paket für macOS gibt es nicht).
+     - **Windows: `None`.** `wb-dienst` läuft unter Windows als die Person (Abschnitt 16 Punkt 10), nicht als Systemdienst. Trotzdem
+       gibt der Dienst dort keine Person mit: `kennung_von` löst unter Windows keinen Namen auf, und jede Firmenvorgabe ist dort
+       `firmenvorgabe.datei_unsicher` (`firmenvorgabe.rs`, OPEN 26 von `regelebenen`). `eigenes_konto` ist unter Windows darum
+       `None`. Der Dienst rät nie ein Konto aus einer Sitzung. Läuft der Dienst auf einem System nicht als Konto der Person, gilt dort
+       ebenso `None`; heute gibt es kein solches System.
+     - Fälle des Baus (`src/arbeitskopie.rs`): `the_own_account_with_a_mapping_and_the_company_on_turns_herabstufen_on`,
+       `an_account_of_the_company_file_takes_its_pseudonym_from_the_mapping_of_the_start`,
+       `the_person_off_keeps_herabstufen_off`, `an_account_without_a_mapping_keeps_herabstufen_off`,
+       `the_company_off_keeps_herabstufen_off_whatever_the_person_wants`,
+       `without_a_loaded_company_file_there_is_no_person_and_no_error`,
+       `a_file_of_version_2_stays_without_herabstufen_also_with_a_person`, `the_own_account_is_that_of_the_effective_user` und
+       `the_working_copy_writes_nothing_to_stderr_or_stdout` (Prüfung der Quelle: kein Schreiben auf stderr oder stdout).
    - Gleiche Bytes: Er schreibt nichts; Inode und Änderungszeit der Datei bleiben gleich.
    - Andere Bytes: Er schreibt atomar im Ordner der Datei. Eine Nebendatei `.<Name der Datei>.neu.<pid>` wird mit
      `O_CREAT|O_EXCL|O_NOFOLLOW` und Modus 0600 angelegt, geschrieben und mit `fsync` gesichert. Dann ersetzt `rename` die alte Datei,
@@ -2739,8 +2772,11 @@ dieser Nachtrag nichts sagt, gilt der Vertrag unverändert.
     `einstellungen_inhalt` in den Wegwerf-Ordner des Falls, mit Modus 0600. Je ein Fall startet mit und ohne gültige Firmenvorgabe
     (Punkt 9). Die übrigen Fälle bleiben, wie sie sind: Dateien der Fassung 1 schreibt der Dienst nicht (Punkt 2a), und Dateien der
     Fassung 2 ohne `effort`, `harness` und Telemetrieziel bekommen dieselben Inhalte in kanonischen Bytes. Eine Datei der Fassung 3
-    bekommt zusätzlich `herabstufen` mit `{"an": false}` (Punkt 5; Fall des Baus `a_file_of_version_3_is_written_with_herabstufen_off`
-    in `src/arbeitskopie.rs`). Neu, ohne alte Fassung.
+    bekommt zusätzlich `herabstufen`: `{"an": false}` ohne Person der Datei, also in jedem Fall ohne geladene Firmenvorgabe, ohne
+    `lauf.stelle` oder ohne Zuordnung des eigenen Kontos; mit Person den Wert nach Punkt 5 (Fall des Baus
+    `a_file_of_version_3_is_written_with_herabstufen_off` und die Fälle der Person in Punkt 5, `src/arbeitskopie.rs`). alt: „Eine
+    Datei der Fassung 3 bekommt zusätzlich `herabstufen` mit `{"an": false}` (Punkt 5; Fall des Baus
+    `a_file_of_version_3_is_written_with_herabstufen_off` in `src/arbeitskopie.rs`). Neu, ohne alte Fassung.“
     Die Testprogramme, die Efforts prüfen, laufen schon im Prüfmodus (`tests/gemeinsam`, `pruefmodus: true`). Sie legen eine gültige
     Firmenvorgabe in ihren Wegwerf-Ordner; sie gehört der Kennung des Tests (Eignerregel des Prüfmodus, DI9). Ein neues Feld der
     Startdatei gibt es dafür nicht.

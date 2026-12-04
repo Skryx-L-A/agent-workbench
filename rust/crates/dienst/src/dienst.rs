@@ -355,8 +355,7 @@ fn ebenen_laden(cfg: &Startdatei) -> crate::ebenen::Ebenen {
         .unwrap_or_default();
     let ort = lauf.stelle.as_ref();
     let eb = crate::ebenen::Ebenen::laden(geprueft, klassen, Vec::new(), ort.is_some(), |konto| {
-        let kennung = crate::firmenvorgabe::kennung_von(konto)?;
-        crate::stelle::pseudonym(ort?, &kennung)
+        pseudonym_von(ort, konto)
     });
     if let Some(code) = eb.startcode() {
         use std::io::Write;
@@ -376,15 +375,28 @@ fn ebenen_laden(cfg: &Startdatei) -> crate::ebenen::Ebenen {
     eb
 }
 
-/// Nachtrag "Arbeitskopie nach E4" points 1 to 3: the loader of `regelebenen` on the file `lauf.einstellungen`, once, right after the
-/// levels with the checked Firmenvorgabe. Without `lauf` there is no target and no error; without values of the company the loader
+/// The way of the service from an account to the pseudonym of its person (contract, Nachtrag 26.11.2026, DI-L11 point 4): the
+/// identifier from the system (`kennung_von`), then the decision point. `None` without a decision point, for an account the system
+/// does not know, and when the decision point gives none.
+fn pseudonym_von(ort: Option<&crate::stelle::Ort>, konto: &str) -> Option<String> {
+    let kennung = crate::firmenvorgabe::kennung_von(konto)?;
+    crate::stelle::pseudonym(ort?, &kennung)
+}
+
+/// Nachtrag "Arbeitskopie nach E4" points 1 to 3 and 5: the loader of `regelebenen` on the file `lauf.einstellungen`, once, right after
+/// the levels with the checked Firmenvorgabe, with the person of the service's own account (`arbeitskopie::eigene_person`, the same way
+/// as for the accounts of the Firmenvorgabe). Without `lauf` there is no target and no error; without values of the company the loader
 /// narrows. The code of an error, never "no settings".
 fn arbeitskopie_schreiben(
     cfg: &Startdatei,
     ebenen: &crate::ebenen::Ebenen,
 ) -> Option<&'static str> {
     let lauf = cfg.lauf.as_ref()?;
-    crate::arbeitskopie::anwenden(&lauf.einstellungen, &ebenen.stand).err()
+    let konto = crate::arbeitskopie::eigenes_konto();
+    let wer = crate::arbeitskopie::eigene_person(ebenen, konto.as_deref(), |k| {
+        pseudonym_von(lauf.stelle.as_ref(), k)
+    });
+    crate::arbeitskopie::anwenden(&lauf.einstellungen, &ebenen.stand, wer.as_deref()).err()
 }
 
 /// DI12 point 14: the marker file is read exactly once, at the start of the service (after the start file and the rights, before the socket).

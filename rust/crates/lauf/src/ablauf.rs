@@ -195,6 +195,7 @@ fn pruefen(args: &[OsString], worker: bool) -> Result<Lage, Fehler> {
         args,
         crate::konfig::pfad,
         crate::ziele::vorgabe::lesen,
+        Some(crate::ziele::firma::lesen),
         worker.then_some(&modellliste),
     )
 }
@@ -229,18 +230,25 @@ fn pruefen_mit(
     konfig_pfad: impl FnOnce() -> Option<PathBuf>,
     vorgabe: impl FnOnce() -> Result<Einstellungen, Fehler>,
 ) -> Result<Lage, Fehler> {
-    pruefen_mit_wahl(args, konfig_pfad, vorgabe, None)
+    pruefen_mit_wahl(args, konfig_pfad, vorgabe, KEINE_FIRMA, None)
 }
+
+/// The unit tests of the other steps: no state of the company default, so the values of the admins are not compared.
+#[cfg(test)]
+const KEINE_FIRMA: Option<fn(&[String]) -> crate::ziele::admin::Firmenstand> = None;
 
 /// Steps 1 to 5d. `konfig_pfad` names the configuration; it is asked for at step 3, after the start file was read. The
 /// unit tests pass a configuration of their own (the delivered build reads a fixed path below `/etc`). `vorgabe` reads
-/// the default of the firm, for every route; the unit tests pass a default of their own. `wahl` is the source of the
-/// list of step 4b, only for a worker (`None` without `--worker`: no check of the model list). Step 5d comes after
-/// steps 4b and 5c.
+/// the default of the firm, for every route; the unit tests pass a default of their own. `firma` reads the state of the
+/// company default for the values of the admins in step 4b from the classes of the settings file
+/// ([`crate::ziele::firma::lesen`]); only the unit tests of the other steps pass `None`. `wahl` is the source of the list
+/// of step 4b, only for a worker (`None` without `--worker`: no check of the model list). Step 5d comes after steps 4b and
+/// 5c.
 fn pruefen_mit_wahl(
     args: &[OsString],
     konfig_pfad: impl FnOnce() -> Option<PathBuf>,
     vorgabe: impl FnOnce() -> Result<Einstellungen, Fehler>,
+    firma: Option<impl FnOnce(&[String]) -> crate::ziele::admin::Firmenstand>,
     wahl: Option<Quelle<'_>>,
 ) -> Result<Lage, Fehler> {
     // step 1
@@ -253,6 +261,8 @@ fn pruefen_mit_wahl(
     // step 3
     let konfig = crate::konfig::lesen_datei(&konfig_pfad().ok_or(Fehler::KonfigFehlt)?)?;
     let gelesen = einstellungen_mit_bytes(&konfig.einstellungen)?;
+    // the company default for the values of the admins, read with the rights of the service (contract 2, point "Bezug")
+    let firma = firma.map(|lesen| lesen(gelesen.einst.klassen()));
     // steps 4, the lock of auto, 4a and 4b: the checks of both systems, in their one place
     let route_pruefung::Geprueft { start, denkt } = route_pruefung::pruefen(
         &bytes,
@@ -260,9 +270,11 @@ fn pruefen_mit_wahl(
         &gelesen.einst,
         &konfig,
         vorgabe,
-        // the values of the admins: compared once the reader of the company default (crate `vorgabe-leser`) is hooked in,
-        // then `Some(Bezug { datei: &gelesen.bytes, firma })` with the bytes step 3 read and checked
-        None,
+        // the values of the admins against the Soll of the loader, with the bytes step 3 read and checked
+        firma.as_ref().map(|firma| crate::ziele::admin::Bezug {
+            datei: &gelesen.bytes,
+            firma,
+        }),
         wahl,
         jetzt_ms,
     )?;

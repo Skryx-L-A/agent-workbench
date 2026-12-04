@@ -10,6 +10,7 @@ use einstellungen::json::text_schreiben;
 use einstellungen::{Route, Zugriff};
 
 pub mod admin;
+pub mod firma;
 pub mod schnitt;
 #[cfg(unix)]
 pub mod vorgabe;

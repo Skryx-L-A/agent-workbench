@@ -67,6 +67,14 @@ impl WinSystem for Echt {
         einstellungen_oeffnen(pfad)
     }
 
+    fn firmenvorgabe(
+        &self,
+        pfad: &str,
+    ) -> Result<regelebenen::vorgabe::Firmenvorgabe, regelebenen::vorgabe::Vorgabefehler> {
+        // the delivered build: there is no test mode of the reader under Windows yet
+        vorgabe_leser::pruefen(pfad, vorgabe_leser::Eigner::helfer())
+    }
+
     fn jetzt_ms(&self) -> Option<i64> {
         jetzt_ms()
     }

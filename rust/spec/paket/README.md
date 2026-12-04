@@ -1329,7 +1329,8 @@ Hauptgruppe aufgehoben.
    kein Schreibrecht für eine Gruppe, und der Helfer hat kein `CAP_DAC_OVERRIDE`. Grund (gemessen, oben): In einem Ordner mit Modus
    `0555` scheitern `open(O_CREAT|O_EXCL)` und `rename` mit errno 13, auch für den Eigentümer der Datei. In einem root-eigenen
    Ordner könnte der Helfer also weder die Temp-Datei anlegen noch umbenennen.
-5. **Die IT pflegt die Datei weiter mit `sudo`.** Danach setzt sie Eigentümer und Modus zurück (regelebenen OPEN 27).
+5. **Die IT pflegt die Datei weiter mit `sudo`.** Danach setzt sie Eigentümer und Modus zurück (regelebenen OPEN 27). Den Weg nennt
+   der Abschnitt „Anleitung für die IT: die Firmenvorgabe von Hand ändern“.
 6. Teil A gilt weiter, soweit dieser Teil nichts anderes sagt. Teil A3 hängt nicht an Teil A2; das deb kann ihn mit Schritt I oder
    Schritt II tragen (OPEN 33 e).
 7. **Erster Admin** (Entscheid des Orchestrators, 27.11.2026; schließt OPEN 33 b). `postinst` trägt das installierende Konto als ersten
@@ -1373,6 +1374,30 @@ Hauptgruppe aufgehoben.
   „werkbank-gateway“).
 - Der Ordner des Dienstes wird nie in einen Einschluss gebunden (Vertrag `einschluss`); `/run/werkbank-vorgabe/` ebenso nicht. Der Helfer
   prüft trotzdem die Cgroup des Partners (H2).
+
+### Anleitung für die IT: die Firmenvorgabe von Hand ändern (Entscheid des Orchestrators, 04.12.2026)
+
+Die Anleitung des Pakets für die IT enthält diesen Weg (Entscheidung 5; regelebenen OPEN 27). Der gewöhnliche Weg bleibt der Helfer:
+Ein Admin ändert die Firmenvorgabe über die Werkbank, und der Helfer schreibt die Datei. Der Weg von Hand ist für die IT mit `sudo`.
+
+1. Die IT schreibt die neue Fassung in eine eigene Datei außerhalb von `/etc/werkbank/vorgabe/`.
+2. Sie setzt die Datei mit genau dieser Zeile ein:
+   `sudo install -o werkbank-vorgabe -g werkbank-vorgabe -m 0644 <neue Datei> /etc/werkbank/vorgabe/firmenvorgabe.json`.
+   Danach gehört die Datei dem Helfernutzer, und der Helfer schreibt wieder.
+3. Ordner und Eltern bleiben, wie sie sind: `/etc/werkbank/vorgabe/` gehört `werkbank-vorgabe` mit `0755`, alle Eltern bis `/`
+   gehören root ohne `& 022` (Abschnitt „Orte und Rechte“).
+
+Was gilt, wenn die IT Schritt 2 auslässt, etwa nach einer Änderung mit `sudo` direkt an der Datei:
+- **Die Datei gehört root.** Der Leser (Dienst und „Lauf starten“, Crate `vorgabe-leser`) nimmt sie an, wenn Art und Modus stimmen
+  (`vorgabe::h3_leser`: Eigentümer root oder `werkbank-vorgabe`). Der Helfer lehnt jede Änderung eines Admins mit
+  `firmenvorgabe.datei_unsicher` ab (`vorgabe::h3`), bis die IT Eigentümer und Modus zurücksetzt, etwa mit der Zeile aus Schritt 2.
+  Grund für die Annahme durch den Leser: root steht ohnehin über jeder Prüfung der Maschine, und die IT legt die Datei oft als root an.
+- **Jeder andere Fehler bleibt unsicher.** Ein anderer Eigentümer als root oder `werkbank-vorgabe`, ein Verweis statt einer Datei
+  oder ein Modus mit Schreibrecht für Gruppe oder andere (`& 022`) ergibt beim Leser `firmenvorgabe.datei_unsicher`. Dasselbe gilt
+  für einen geänderten Ordner oder Elternordner. Dann nimmt weder der Dienst noch „Lauf starten“ die Datei an
+  (regelebenen 15.12.3, Stufe H3).
+- **Wann die Änderung wirkt:** Der Dienst liest die Firmenvorgabe bei seinem Start. Neuladen heißt im Pilot Neustart des Dienstes
+  (Vertrag `dienst`, DI-E2 „Firmenvorgabe beim Start, Sperre und Neuladen“).
 
 ### Ebene `firma` (Nachtrag; Entscheid des Orchestrators, 03.12.2026)
 

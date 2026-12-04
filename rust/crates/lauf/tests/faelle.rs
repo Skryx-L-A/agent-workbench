@@ -322,6 +322,63 @@ fn modellliste_legen(w: &Welt, m: &Value) {
     .expect("mode");
 }
 
+/// The values of the firm that carry what the settings file `einst` carries: the limits of its block `effort` (without the
+/// `vorgabe` of a limit, which is no value of the firm) and both options of the pilot on. With them the Soll of the loader is
+/// the file itself, so the cases of contract 1 keep their codes.
+fn werte_der_datei(einst: &Value) -> Value {
+    let mut werte = serde_json::json!({
+        "optionen.copilot_ohne_rueckfrage": true,
+        "optionen.copilot_telemetrie": true,
+    });
+    if let Some(grenzen) = einst.pointer("/effort/grenzen").and_then(Value::as_array) {
+        let ohne_vorgabe = grenzen
+            .iter()
+            .map(|g| {
+                let mut g = g.clone();
+                if let Some(o) = g.as_object_mut() {
+                    o.remove("vorgabe");
+                }
+                g
+            })
+            .collect();
+        werte["effort.grenzen"] = Value::Array(ohne_vorgabe);
+    }
+    werte
+}
+
+/// The company default next to the program (contract 2, "Vergleich in Schritt 4b", case 22: the test build reads
+/// `firmenvorgabe.json` beside `vorgabe.json`, owned by the own user). `lage.firmenvorgabe` may name `art` (`datei`, `fehlt` or
+/// `verweis`), `modus` (default 0644), `werte` (the field `werte` of the file) or `text` (the whole file). Without it the runner
+/// lays down a file with [`werte_der_datei`].
+fn firmenvorgabe_legen(w: &Welt, lage: &Value) {
+    let f = lage.get("firmenvorgabe");
+    let feld = |name: &str| f.and_then(|f| f.get(name));
+    let art = feld("art").and_then(Value::as_str).unwrap_or("datei");
+    if art == "fehlt" {
+        return;
+    }
+    let inhalt = feld("text").and_then(Value::as_str).map_or_else(
+        || {
+            let werte = feld("werte")
+                .cloned()
+                .unwrap_or_else(|| werte_der_datei(&lage["einstellungen"]));
+            serde_json::json!({"admins": [], "leseklassen": [], "werte": werte}).to_string()
+        },
+        str::to_owned,
+    );
+    let pfad = w.bin.join("firmenvorgabe.json");
+    if art == "verweis" {
+        let echt = w.bin.join("firmenvorgabe-echt.json");
+        datei(&echt, inhalt.as_bytes(), 0o644);
+        std::os::unix::fs::symlink(&echt, &pfad).expect("link");
+    } else {
+        let modus = feld("modus")
+            .and_then(Value::as_str)
+            .map_or(0o644, |m| u32::from_str_radix(m, 8).expect("octal"));
+        datei(&pfad, inhalt.as_bytes(), modus);
+    }
+}
+
 /// Builds the world of one case and runs the program. Returns the world, the run and the line of the report, when the
 /// argv has `<meldung>` (the socket of the service, played by the runner).
 fn aufbauen_und_laufen(name: &str, lage: &Value) -> (Welt, gemeinsam::Lauf, Option<String>) {
@@ -341,6 +398,7 @@ fn aufbauen_und_laufen(name: &str, lage: &Value) -> (Welt, gemeinsam::Lauf, Opti
         Some(v) => w.vorgabe_schreiben(&text(&w, v)),
         None => w.vorgabe_schreiben(&einst),
     }
+    firmenvorgabe_legen(&w, lage);
     // own configuration; a missing enclosure is a bwrap that does not exist
     let mut w = w;
     if lage["einschluss"] == Value::Bool(false) {

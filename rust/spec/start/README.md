@@ -1159,6 +1159,7 @@ verbietet den Start), 78 `EX_CONFIG` (auch die eigene Konfiguration fehlt oder i
 | `lauf.ort_fremd` | `Ort der Konfiguration unbekannt oder nicht auf dem Laufwerk von Windows` |
 | `lauf.einst_unlesbar` | `Einstellungsdatei nicht lesbar` |
 | `lauf.ziel_fehlt` | `Route ohne Ziel` |
+| `lauf.vorgabe_unsicher` | `Vorgabe der Firma nicht sicher abgelegt (Besitzer oder Rechte stimmen nicht)` (Entscheid des Orchestrators, 04.12.2026: ein Text für alle Systeme, ohne „root“; die Bedingungen nennt Vertrag 2). alt: `Vorgabe der Firma nicht root-eigen, beschreibbar oder ein Verweis` |
 | `lauf.modellwahl_nicht_geprueft` | `Modellliste nicht geprueft` |
 | `lauf.modell_nicht_waehlbar` | `Modell nicht waehlbar` |
 | `lauf.effort_nicht_waehlbar` | `Effort fuer dieses Modell nicht waehlbar` |
@@ -1238,6 +1239,39 @@ Das Modell kommt dann aus dem Start.
 - **Fälle:** `aufruf-lokal-route-ohne-modell` (Modellweg, Harness und Anbieter-Definition mit dem Modell des Starts) und
   `aufruf-lokal-route-ohne-modell-start-ohne-modell` (65, `start.schluessel_fehlt`, kein Such-Prozess, kein Modellweg, keine
   Ordnermarke). Tests im Bau: `ablauf::tests` (Funktionen mit `route_without_a_model` im Namen).
+
+### Firmenvorgabe für die Werte der Admins (Entscheid des Orchestrators, 04.12.2026)
+
+Die Regel des Vergleichs steht in Vertrag 2, Abschnitt „Vergleich in Schritt 4b“. Dieser Abschnitt nennt nur, woher „Lauf starten“
+die Firmenvorgabe nimmt, und die Fälle dazu.
+
+- **Leser.** „Lauf starten“ liest die Firmenvorgabe mit dem Leser des Crates `vorgabe-leser`, demselben wie der Dienst. Unter Linux
+  ist das `/etc/werkbank/vorgabe/firmenvorgabe.json` mit dem Hilfsnutzer als Eigner, unter Windows
+  `%ProgramData%\agent-workbench\admin\firmenvorgabe.json`. `%ProgramData%` kommt dort nur von `winsys::programmdaten`.
+- **Prüfbau.** Mit dem Feature `pruefbau` liegt `firmenvorgabe.json` neben dem Programm, wie `vorgabe.json`. Datei und Ordner
+  gehören der eigenen Kennung; die Ordner darüber zählen nicht. Unter Windows gibt es noch keinen Prüfbau des Lesers.
+- **Abbildung der Antwort des Lesers.**
+  - Geladen: Der Stand trägt die Werte der Ebene `firma` aus dem Feld `werte`, dazu leere `admins` und `leseklassen`. Ein Wert
+    außerhalb seiner Zeile des Katalogs macht den Stand ungültig.
+  - `firmenvorgabe.ladefehler` (H4) und ein ungültiger Wert: Jeder Start endet mit 78, `lauf.vorgabe_unsicher`.
+  - `firmenvorgabe.datei_unsicher` (H3): falsche Rechte, ein Verweis oder ein fremder Eigner. Der Start endet mit 78,
+    `lauf.vorgabe_unsicher`, sobald die Datei des Nutzers einen Block `effort` mit Grenzen, eine nicht leere Liste ohne Rückfrage
+    oder ein Ziel der Telemetrie trägt.
+  - Der Leser meldet eine fehlende Datei ebenfalls als `firmenvorgabe.datei_unsicher`. Bis er beide trennt, gilt für eine fehlende
+    Firmenvorgabe darum dieselbe, strengere Abbildung. Eine Datei des Nutzers ohne diese drei Werte startet in beiden Fällen.
+- **Klassen.** Der Stand nimmt die Klassen der Einstellungsdatei aus Schritt 3, wie der Dienst.
+- **Fälle** (`faelle/aufruf-firma-*`). `lage.firmenvorgabe` nennt `art` (`datei`, `fehlt` oder `verweis`), `modus`, `werte` oder
+  den ganzen `text` der Datei. Fehlt der Schlüssel, legt der Läufer eine Firmenvorgabe mit den Werten der Einstellungsdatei hin:
+  die Grenzen des Blocks `effort` ohne ihre `vorgabe` und beide Optionen des Pilots an. So behalten die übrigen Fälle ihre Codes.
+  - `aufruf-firma-fall-22-liste-schalter-an` und `aufruf-firma-fall-22-ein-effort-mehr`: Fall 22 von Vertrag 2 mit den Fällen 2
+    und 9.
+  - `aufruf-firma-da-efforts-gleich`: wie Fall 7.
+  - `aufruf-firma-ungueltig-ladefehler` und `aufruf-firma-ungueltig-wert`: ungültige Firmenvorgabe.
+  - `aufruf-firma-unsicher-modus-mit-effort`, `aufruf-firma-unsicher-verweis-mit-effort` und
+    `aufruf-firma-unsicher-ohne-werte`: Fälle 19 und 20.
+  - `aufruf-firma-fehlt-ohne-werte` (Fall 21) und `aufruf-firma-fehlt-mit-effort` (die strengere Abbildung).
+- Tests im Bau: `ziele::firma::tests`, `ablauf::tests::step_4b_compares_the_values_of_the_admins_with_the_state_read` und
+  `ablauf_win::tests::step_4b_reads_the_company_default_in_admin_and_compares_the_values_of_the_admins`.
 
 ### Eigene Konfiguration (Schritt 3)
 

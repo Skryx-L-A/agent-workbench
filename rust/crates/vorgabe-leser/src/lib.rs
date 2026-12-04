@@ -12,7 +12,13 @@
 //! `winsys::eltern_oeffnen`, the folder `admin\` and the file are opened with `winsys::verwaltet_oeffnen` for the group of the users
 //! ([`LESER_WINDOWS`]), whom the list of `admin\` gives reading. A file with an inherited list, another owner than the
 //! administrators or `SYSTEM`, or an entry of another account is `firmenvorgabe.datei_unsicher` (fail closed). There is no test
-//! mode under Windows yet: [`Eigner::pruefmodus`] is `firmenvorgabe.datei_unsicher` there.
+//! mode under Windows: [`Eigner::pruefmodus`] is `firmenvorgabe.datei_unsicher` there, and it is not built as long as no Windows
+//! test needs it (decision of the orchestrator, 04.12.2026).
+//!
+//! A missing file (decision of the orchestrator, 04.12.2026): [`pruefen_oder_fehlt`] gives "fehlt" (`Ok(None)`) only when exactly
+//! the open of the file itself fails because the last component is missing (`ENOENT` under Unix, `ERROR_FILE_NOT_FOUND` under
+//! Windows), and folder and parents have passed their checks before. Every other error stays `firmenvorgabe.datei_unsicher`.
+//! [`pruefen`] keeps a missing file as `firmenvorgabe.datei_unsicher` for the service (contract `dienst`, DI-E2 point 1).
 
 use regelebenen::vorgabe::{self, Firmenvorgabe, Vorgabefehler};
 
@@ -75,16 +81,52 @@ impl Eigner {
 /// `firmenvorgabe.datei_unsicher` for H3 (also a missing file and every failed call), `firmenvorgabe.ladefehler` for H4.
 ///
 /// # Errors
-/// [`Vorgabefehler::DateiUnsicher`] if H3 refuses file, folder or a parent, or a call fails; [`Vorgabefehler::Ladefehler`] if the
-/// bytes fail H4 (form, size) or cannot be read.
+/// [`Vorgabefehler::DateiUnsicher`] if H3 refuses file, folder or a parent, or a call fails, or the file is missing;
+/// [`Vorgabefehler::Ladefehler`] if the bytes fail H4 (form, size) or cannot be read.
 pub fn pruefen(pfad: &str, eigner: Eigner) -> Result<Firmenvorgabe, Vorgabefehler> {
-    let bytes = lesen(pfad, eigner)?;
-    vorgabe::laden(&bytes)
+    pruefen_oder_fehlt(pfad, eigner)?.ok_or(Vorgabefehler::DateiUnsicher)
 }
 
-/// The bytes of the file after H3 (Unix) or after the checks of the list (Windows); on another system nothing (fail closed). One
-/// function for every system, see [`Eigner::helfer`].
-fn lesen(pfad: &str, eigner: Eigner) -> Result<Vec<u8>, Vorgabefehler> {
+/// As [`pruefen`], with its own result for a missing file: `Ok(None)` ("fehlt") only when folder and parents pass their checks
+/// (H3 under Unix, the level and the folder `admin\` under Windows) and then exactly the open of the file fails because it is
+/// missing (`ENOENT`, `ERROR_FILE_NOT_FOUND`). A missing folder or parent, a link, `ELOOP`, `ENOTDIR`, `EACCES`,
+/// `ERROR_PATH_NOT_FOUND`, and every failure after the file was opened stay `firmenvorgabe.datei_unsicher` (decision of the
+/// orchestrator, 04.12.2026). "Lauf starten" maps "fehlt" to its own result; the service keeps [`pruefen`].
+///
+/// # Errors
+/// As [`pruefen`], except for the missing file.
+pub fn pruefen_oder_fehlt(
+    pfad: &str,
+    eigner: Eigner,
+) -> Result<Option<Firmenvorgabe>, Vorgabefehler> {
+    match lesen(pfad, eigner)? {
+        Some(bytes) => vorgabe::laden(&bytes).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// `ERROR_FILE_NOT_FOUND` of Win32 (`winerror.h`): "The system cannot find the file specified."
+#[cfg_attr(not(windows), allow(dead_code))]
+const ERROR_FILE_NOT_FOUND: i32 = 2;
+
+/// The error code of the open of the file under Windows, after level and folder passed: `ERROR_FILE_NOT_FOUND` is "fehlt"
+/// (`Ok(())`); `ERROR_PATH_NOT_FOUND`, every other code and no code are `firmenvorgabe.datei_unsicher`. Pure, so that it is
+/// tested on every system.
+///
+/// # Errors
+/// [`Vorgabefehler::DateiUnsicher`] for every code but `ERROR_FILE_NOT_FOUND`.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn fehlt_windows(code: Option<i32>) -> Result<(), Vorgabefehler> {
+    if code == Some(ERROR_FILE_NOT_FOUND) {
+        Ok(())
+    } else {
+        Err(Vorgabefehler::DateiUnsicher)
+    }
+}
+
+/// The bytes of the file after H3 (Unix) or after the checks of the list (Windows), `None` for "fehlt"; on another system
+/// nothing (fail closed). One function for every system, see [`Eigner::helfer`].
+fn lesen(pfad: &str, eigner: Eigner) -> Result<Option<Vec<u8>>, Vorgabefehler> {
     #[cfg(unix)]
     {
         unix::lesen(pfad, eigner)
@@ -116,7 +158,8 @@ fn begrenzt_lesen(datei: std::fs::File) -> Result<Vec<u8>, Vorgabefehler> {
 /// Under Windows: the level, the folder `admin\` and the file below `programmdaten` (`%ProgramData%` from the system), in this
 /// order. `pfad` must name that file (compared as Windows compares paths, without regard to case); another path is
 /// `firmenvorgabe.datei_unsicher`, so that no start file chooses another place. The test mode is `firmenvorgabe.datei_unsicher`
-/// too: there is none under Windows yet.
+/// too: there is none under Windows, and it is not built as long as no Windows test needs it (decision of the orchestrator,
+/// 04.12.2026).
 #[cfg_attr(not(windows), allow(dead_code))]
 fn orte_windows(
     pfad: &str,
@@ -154,6 +197,7 @@ mod unix {
 
     use regelebenen::vorgabe::{self, Angabe, Art, Lage, Vorgabefehler};
     use rustix::fs::{FileType, Mode, OFlags, Stat};
+    use rustix::io::Errno;
 
     use super::Eigner;
 
@@ -184,8 +228,9 @@ mod unix {
             .collect()
     }
 
-    /// See [`super::pruefen`]: H3 at the descriptors, then [`super::begrenzt_lesen`].
-    pub(super) fn lesen(pfad: &str, eigner: Eigner) -> Result<Vec<u8>, Vorgabefehler> {
+    /// See [`super::pruefen_oder_fehlt`]: H3 at the descriptors, then [`super::begrenzt_lesen`]. `None` ("fehlt") only when
+    /// the open of the file relative to the folder fails with `ENOENT` and parents and folder pass H3 at the same descriptors.
+    pub(super) fn lesen(pfad: &str, eigner: Eigner) -> Result<Option<Vec<u8>>, Vorgabefehler> {
         let unsicher = Vorgabefehler::DateiUnsicher;
         let pfad = Path::new(pfad);
         let (Some(ordner), Some(name)) = (pfad.parent(), pfad.file_name()) else {
@@ -207,7 +252,21 @@ mod unix {
             OFlags::NONBLOCK,
             OFlags::CLOEXEC,
         ]);
-        let df = rustix::fs::openat(&of, name, datei_flaggen, Mode::empty()).ok();
+        let geoeffnet = rustix::fs::openat(&of, name, datei_flaggen, Mode::empty());
+        let fehlt = matches!(geoeffnet, Err(Errno::NOENT));
+        let df = geoeffnet.ok();
+        let datei = if fehlt {
+            // H3 of parents and folder alone: the same rule with a safe file of the helper user in place of the missing one
+            Some(Angabe {
+                art: Art::Datei,
+                uid: helfer_uid,
+                modus: 0o644,
+            })
+        } else {
+            df.as_ref()
+                .and_then(|d| rustix::fs::fstat(d).ok())
+                .map(|st| angabe(&st))
+        };
         let lage = Lage {
             eltern: if eigner.eltern {
                 eltern(ordner)
@@ -215,17 +274,17 @@ mod unix {
                 Vec::new()
             },
             ordner: rustix::fs::fstat(&of).ok().map(|st| angabe(&st)),
-            datei: df
-                .as_ref()
-                .and_then(|d| rustix::fs::fstat(d).ok())
-                .map(|st| angabe(&st)),
+            datei,
             helfer_uid,
         };
         vorgabe::h3_leser(&lage)?;
+        if fehlt {
+            return Ok(None);
+        }
         let Some(df) = df else {
             return Err(unsicher);
         };
-        super::begrenzt_lesen(std::fs::File::from(df))
+        super::begrenzt_lesen(std::fs::File::from(df)).map(Some)
     }
 }
 
@@ -239,8 +298,8 @@ mod tests {
     use regelebenen::vorgabe::{self, Angabe, Art, GRENZE_DATEI, Vorgabefehler};
 
     use super::{
-        EBENE_WINDOWS, Eigner, HELFERNUTZER, LESER_WINDOWS, NAME, ORDNER_WINDOWS, eltern,
-        orte_windows, pruefen,
+        EBENE_WINDOWS, ERROR_FILE_NOT_FOUND, Eigner, HELFERNUTZER, LESER_WINDOWS, NAME,
+        ORDNER_WINDOWS, eltern, fehlt_windows, orte_windows, pruefen, pruefen_oder_fehlt,
     };
 
     const GUT: &str = r#"{"admins": ["konto-admin"], "leseklassen": [{"ebene": "nutzer", "wer": "konto-nutzer", "klasse": "intern"}]}"#;
@@ -459,6 +518,150 @@ mod tests {
         assert_eq!(h.uid, erwartet);
         assert_eq!(HELFERNUTZER, "werkbank-vorgabe");
     }
+    #[test]
+    fn a_missing_file_in_a_good_folder_is_missing() {
+        let w = Wegwerf::neu("fehlt");
+        let p = w.0.join(NAME).to_string_lossy().into_owned();
+        assert_eq!(pruefen_oder_fehlt(&p, w.ich()), Ok(None));
+        // the service keeps its code: a missing file is no regular file
+        assert_eq!(pruefen(&p, w.ich()), Err(Vorgabefehler::DateiUnsicher));
+        // the parents count before "fehlt" in the delivered build: the temporary folder has one that H3 refuses
+        let mit = Eigner {
+            uid: w.ich().uid,
+            eltern: true,
+        };
+        assert_eq!(
+            pruefen_oder_fehlt(&p, mit),
+            Err(Vorgabefehler::DateiUnsicher)
+        );
+        // no helper user: nothing is safe, not even a missing file
+        let ohne = Eigner {
+            uid: None,
+            eltern: false,
+        };
+        assert_eq!(
+            pruefen_oder_fehlt(&p, ohne),
+            Err(Vorgabefehler::DateiUnsicher)
+        );
+    }
+
+    #[test]
+    fn a_missing_folder_is_unsafe_not_missing() {
+        let w = Wegwerf::neu("ordner-fehlt");
+        let p = w.0.join("fehlt").join(NAME);
+        assert_eq!(
+            pruefen_oder_fehlt(&p.to_string_lossy(), w.ich()),
+            Err(Vorgabefehler::DateiUnsicher)
+        );
+        // a file in place of the folder (`ENOTDIR`) and a path without a file name
+        let datei = w.0.join("datei");
+        fs::write(&datei, "x").expect("file");
+        assert_eq!(
+            pruefen_oder_fehlt(&datei.join(NAME).to_string_lossy(), w.ich()),
+            Err(Vorgabefehler::DateiUnsicher)
+        );
+        assert_eq!(
+            pruefen_oder_fehlt("/", w.ich()),
+            Err(Vorgabefehler::DateiUnsicher)
+        );
+    }
+
+    #[test]
+    fn a_link_to_a_missing_file_is_unsafe_not_missing() {
+        let w = Wegwerf::neu("verweis-fehlt");
+        let name = w.0.join(NAME);
+        symlink(w.0.join("fehlt.json"), &name).expect("link");
+        assert_eq!(
+            pruefen_oder_fehlt(&name.to_string_lossy(), w.ich()),
+            Err(Vorgabefehler::DateiUnsicher)
+        );
+        // a link to a folder that leads to a missing file: the folder is refused first
+        let ordner_verweis = w.0.join("ordner");
+        symlink(&w.0, &ordner_verweis).expect("link");
+        assert_eq!(
+            pruefen_oder_fehlt(
+                &ordner_verweis.join("fehlt.json").to_string_lossy(),
+                w.ich()
+            ),
+            Err(Vorgabefehler::DateiUnsicher)
+        );
+    }
+
+    #[test]
+    fn a_folder_writable_for_others_is_unsafe_before_missing() {
+        let w = Wegwerf::neu("modus-fehlt");
+        let p = w.0.join(NAME).to_string_lossy().into_owned();
+        let ich = w.ich();
+        for m in [0o775, 0o757, 0o777] {
+            fs::set_permissions(&w.0, fs::Permissions::from_mode(m)).expect("mode");
+            assert_eq!(
+                pruefen_oder_fehlt(&p, ich),
+                Err(Vorgabefehler::DateiUnsicher),
+                "{m:o}"
+            );
+        }
+        fs::set_permissions(&w.0, fs::Permissions::from_mode(0o755)).expect("mode");
+        assert_eq!(pruefen_oder_fehlt(&p, ich), Ok(None));
+    }
+
+    #[test]
+    fn a_folder_of_another_owner_is_unsafe_before_missing() {
+        // a test cannot make a folder of another account: the same folder with another expected owner stands for it
+        let w = Wegwerf::neu("eigner-fehlt");
+        let p = w.0.join(NAME).to_string_lossy().into_owned();
+        let mein = w.ich().uid.expect("uid");
+        let fremd = Eigner {
+            uid: Some(mein.wrapping_add(1)),
+            eltern: false,
+        };
+        assert_eq!(
+            pruefen_oder_fehlt(&p, fremd),
+            Err(Vorgabefehler::DateiUnsicher)
+        );
+    }
+
+    #[test]
+    fn a_present_file_gives_the_same_as_pruefen() {
+        let w = Wegwerf::neu("da");
+        let p = w.datei(GUT, 0o644);
+        let fv = pruefen_oder_fehlt(&p, w.ich())
+            .expect("checked")
+            .expect("present");
+        assert_eq!(Ok(fv), pruefen(&p, w.ich()));
+        // an unsafe and a malformed file keep their codes
+        let p = w.datei(GUT, 0o666);
+        assert_eq!(
+            pruefen_oder_fehlt(&p, w.ich()),
+            Err(Vorgabefehler::DateiUnsicher)
+        );
+        let p = w.datei("[]", 0o644);
+        assert_eq!(
+            pruefen_oder_fehlt(&p, w.ich()),
+            Err(Vorgabefehler::Ladefehler)
+        );
+        // a folder in place of the file is no regular file
+        let w2 = Wegwerf::neu("da-ordner");
+        fs::create_dir(w2.0.join(NAME)).expect("folder");
+        assert_eq!(
+            pruefen_oder_fehlt(&w2.0.join(NAME).to_string_lossy(), w2.ich()),
+            Err(Vorgabefehler::DateiUnsicher)
+        );
+    }
+
+    #[test]
+    fn only_file_not_found_is_missing_under_windows() {
+        assert_eq!(ERROR_FILE_NOT_FOUND, 2);
+        assert_eq!(fehlt_windows(Some(2)), Ok(()));
+        // `ERROR_PATH_NOT_FOUND`, `ERROR_ACCESS_DENIED`, a sharing violation, another code and no code
+        for code in [Some(3), Some(5), Some(32), Some(0), Some(-2), None] {
+            assert_eq!(
+                fehlt_windows(code),
+                Err(Vorgabefehler::DateiUnsicher),
+                "{code:?}"
+            );
+        }
+    }
+
     #[test]
     fn the_places_under_windows_come_from_programdata_alone() {
         let helfer = Eigner {
