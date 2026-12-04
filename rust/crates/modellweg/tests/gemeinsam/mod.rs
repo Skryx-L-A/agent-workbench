@@ -961,3 +961,181 @@ pub fn ueber_socket(socket: &Path, roh: &[u8]) -> Vec<u8> {
 pub fn enthaelt(heu: &[u8], nadel: &[u8]) -> bool {
     heu.windows(nadel.len()).any(|w| w == nadel)
 }
+
+/// A stand-in of the platform service under Windows (contract 8, section 17a.3, addendum E1): the answer to every question
+/// `peer`, after a wait. It counts the questions. It stands only here, in the tests; the program asks the real service over
+/// its control pipe (`eingang::SteuerPipe`).
+#[cfg(windows)]
+pub struct Plattformattrappe {
+    antwort: Option<Vec<u8>>,
+    warte: Duration,
+    pub gefragt: AtomicUsize,
+}
+
+/// The app container SID of the answers of the stand-in (a form, no real container).
+#[cfg(windows)]
+pub const PEER_SID: &str = "S-1-15-2-1-2-3-4-5-6-7";
+
+#[cfg(windows)]
+impl Plattformattrappe {
+    /// The service names the peer as a process of the session `sitzung`.
+    pub fn sitzung(sitzung: &str) -> Arc<Self> {
+        Self::sitzung_nach(sitzung, Duration::ZERO)
+    }
+
+    /// As [`Plattformattrappe::sitzung`], after `warte`.
+    pub fn sitzung_nach(sitzung: &str, warte: Duration) -> Arc<Self> {
+        Self::antwortet(
+            Some(
+                format!(
+                    "{{\"ok\":true,\"pid\":4242,\"start\":133000000000000000,\"sid\":\"{PEER_SID}\",\"sitzung\":\"{sitzung}\"}}"
+                )
+                .into_bytes(),
+            ),
+            warte,
+        )
+    }
+
+    /// The service gives `antwort` after `warte`; `None` is a failed question (no service, a foreign owner of the pipe).
+    pub fn antwortet(antwort: Option<Vec<u8>>, warte: Duration) -> Arc<Self> {
+        Arc::new(Self {
+            antwort,
+            warte,
+            gefragt: AtomicUsize::new(0),
+        })
+    }
+}
+
+#[cfg(windows)]
+impl modellweg::eingang::Plattform for Plattformattrappe {
+    fn frage(&self, _anfrage: &[u8]) -> Option<Vec<u8>> {
+        self.gefragt.fetch_add(1, Ordering::SeqCst);
+        std::thread::sleep(self.warte);
+        self.antwort.clone()
+    }
+}
+
+/// The program under Windows in the library, over its real session port (contract 8, section 17a.3): `start::starten` up to
+/// the ready line, the port read from that line, and one thread per listener that accepts and hands each connection to
+/// `eingang::verbindung` with the check of the peer against `plattform`, as the program does after readiness. The end
+/// needs no signal: [`Eingangslauf::beende`] (or the drop) stops the threads and tears the running requests down.
+///
+/// Not covered here (decision of the orchestrator, 03.12.2026, OPEN 41): the accepting loop of the program itself and the
+/// process with its step 1 and the real platform service. Those are a case of the VM block.
+#[cfg(windows)]
+pub struct Eingangslauf {
+    pub port: u16,
+    pub dienst: Arc<Dienst>,
+    ende: Arc<std::sync::atomic::AtomicBool>,
+    faeden: Vec<std::thread::JoinHandle<()>>,
+}
+
+#[cfg(windows)]
+impl Eingangslauf {
+    /// Starts with the call `args` and the check against `plattform`; panics unless the start is ready with exactly the
+    /// ready line of its port and nothing on stderr.
+    pub fn start(args: &[OsString], plattform: Arc<dyn modellweg::eingang::Plattform>) -> Self {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let bereit = ohne_erben(|| {
+            modellweg::start::starten(
+                args,
+                &(Arc::new(modellweg::ziel::system_aufloeser) as Arc<modellweg::ziel::Aufloeser>),
+                modellweg::ziel::FRISTEN,
+                Box::new(modellweg::start::jetzt_ms),
+                &mut out,
+                &mut err,
+            )
+        })
+        .unwrap_or_else(|exit| panic!("start: exit {exit}, {}", String::from_utf8_lossy(&err)));
+        let zeile = String::from_utf8(out).expect("ready line");
+        let port: u16 = zeile
+            .strip_prefix("{\"bereit\":true,\"port\":")
+            .and_then(|r| r.strip_suffix("}\n"))
+            .and_then(|p| p.parse().ok())
+            .unwrap_or_else(|| panic!("ready line {zeile:?}"));
+        assert_eq!(zeile, modellweg::eingang::bereit_zeile(port));
+        assert_eq!(bereit.paar.port, port);
+        assert!(err.is_empty(), "{}", String::from_utf8_lossy(&err));
+        let pruefer = Arc::new(modellweg::eingang::Pruefer::neu(plattform, bereit.sitzung));
+        let ende = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let modellweg::eingang::Paar { v4, v6, .. } = bereit.paar;
+        let faeden = [v4, v6]
+            .into_iter()
+            .map(|horcher| {
+                let (d, p, e) = (
+                    Arc::clone(&bereit.dienst),
+                    Arc::clone(&pruefer),
+                    Arc::clone(&ende),
+                );
+                std::thread::spawn(move || annehmen(&horcher, &d, &p, &e))
+            })
+            .collect();
+        Self {
+            port,
+            dienst: bereit.dienst,
+            ende,
+            faeden,
+        }
+    }
+
+    /// One request over the session port on `127.0.0.1`; all bytes of the answer up to the end of the connection.
+    pub fn sende(&self, roh: &[u8]) -> Vec<u8> {
+        let mut s = TcpStream::connect(("127.0.0.1", self.port)).expect("connect to the port");
+        s.set_read_timeout(Some(FRIST)).expect("timeout");
+        s.write_all(roh).expect("send");
+        let mut antwort = Vec::new();
+        let _ = s.read_to_end(&mut antwort);
+        antwort
+    }
+
+    /// The end without a signal: no further connection is accepted, running requests are torn down, and the end waits for
+    /// them (at most [`FRIST`]). Returns whether every request was done in time.
+    pub fn beende(&mut self) -> bool {
+        self.ende.store(true, Ordering::SeqCst);
+        for f in self.faeden.drain(..) {
+            let _ = f.join();
+        }
+        self.dienst.abreissen_alle();
+        self.dienst.warte_leer(FRIST)
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Eingangslauf {
+    fn drop(&mut self) {
+        let _ = self.beende();
+    }
+}
+
+/// The accepting loop after readiness, rebuilt in the test after `rust/crates/modellweg/src/start_windows.rs`: `dienen`
+/// (line 156 on 03.12.2026; one thread per listener, the check against the platform service) and `annehmen` (line 173 on
+/// 03.12.2026). Both are private; a change there does not reach this copy, so a change there must be made here too. Each
+/// connection takes a place among the threads (`Dienst::faden`) before its thread starts, and the thread runs
+/// `eingang::verbindung` (the check of the peer, then the service, or the line of the refusal). Unlike the program the
+/// listener does not block, so that the test can end the loop without a signal; an accepted connection blocks again.
+#[cfg(windows)]
+fn annehmen(
+    horcher: &TcpListener,
+    dienst: &Arc<Dienst>,
+    pruefer: &Arc<modellweg::eingang::Pruefer>,
+    ende: &std::sync::atomic::AtomicBool,
+) {
+    horcher.set_nonblocking(true).expect("nonblocking");
+    while !ende.load(Ordering::SeqCst) {
+        let Ok((strom, _)) = horcher.accept() else {
+            std::thread::sleep(Duration::from_millis(5));
+            continue;
+        };
+        strom.set_nonblocking(false).expect("blocking");
+        let faden = dienst.faden();
+        let (d, p) = (Arc::clone(dienst), Arc::clone(pruefer));
+        std::thread::spawn(move || {
+            modellweg::eingang::verbindung(
+                strom,
+                &p,
+                |s| faden.bediene(s),
+                |code| d.abweisen(code),
+            );
+        });
+    }
+}

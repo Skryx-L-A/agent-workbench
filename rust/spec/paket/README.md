@@ -528,6 +528,10 @@ ein Agent den lokalen Weg umlenken. Der Admin setzt die Adresse darum mit einem 
 | `werkbank-gateway erneuern` | nur root; nur für `postinst` Schritt 2d | schreibt das Erststart-Profil als `vorgabe.json` (`root:root`, 0644) und übernimmt `ziel` und `modell` der Route `lokal` aus der alten Datei, wenn sie gültig ist und das Profil die Werte nimmt; sonst das Profil allein |
 | `werkbank-gateway raeumen` | nur root; nur für `postinst` nach Schritt 2d beim Upgrade (Entscheid des Orchestrators, 29.11.2026; neu) | entfernt das Feld `modell` der Route `copilot` aus der Arbeitskopie, wenn es genau `gpt-6-luna` ist und die Route `copilot` von `vorgabe.json` kein `modell` hat; sonst nichts |
 
+- **Option `--oeffentlich` (offen):** Eine Option von `setzen` für den Schalter `ziel_oeffentlich` der Route `lokal` ist offen und wird
+  nicht gebaut, bevor die Firma ein öffentliches Ziel braucht; bis dahin bleibt `ziel_oeffentlich` fail closed (Vertrag 8,
+  `rust/spec/modellweg/README.md`, OPEN 45; Entscheid des Orchestrators, 03.12.2026).
+
 - **Programm:** `/usr/bin/werkbank-gateway`, Rust, ein `[[bin]]` des Crates `lauf` (`crates/lauf/src/bin/gateway.rs`, Logik in
   `crates/lauf/src/gateway.rs`). Grund für Rust statt Shell: Der Befehl schreibt in einen Ordner der Person und braucht dafür
   Deskriptoren (`openat`, `O_NOFOLLOW`, `fstat`, `renameat`), die kein POSIX-Werkzeug bietet. Und er teilt mit `lauf` die eine Quelle der
@@ -1323,12 +1327,44 @@ Hauptgruppe aufgehoben.
   nicht das Recht am Socket. Ein Nutzer, der kein Admin ist, bekommt `firmenvorgabe.partner_nicht_admin`, bevor der Helfer ein Byte
   der Anfrage liest.
 - **`/etc/werkbank/vorgabe.json` ist eine andere Datei.** Sie ist die Vorgabe der Netzziele nach Vertrag 2 (`root:root`, `0644`),
-  die `postinst` bei jedem `configure` atomar aus dem Erststart-Profil neu schreibt und gegen die `lauf` die Routentabelle prüft
+  die nur root schreibt: `postinst` bei jedem `configure` atomar aus dem Erststart-Profil (Schritt 2d über `werkbank-gateway erneuern`,
+  Abschnitt „vorgabe.json“) und der Admin mit `sudo werkbank-gateway setzen` für Ziel und Modell der Route `lokal` (Abschnitt
+  „werkbank-gateway“). Gegen sie prüft `lauf` die Routentabelle
   (Konstante `VORGABE_PFAD` im Modul `ziele::vorgabe` von `lauf`, nur root als Eigentümer). Sie bleibt root-eigen. Der Helfer schreibt nur
   `/etc/werkbank/vorgabe/firmenvorgabe.json`; `ReadWritePaths=` nennt nur seinen Ordner, also kann er `vorgabe.json` nicht ändern
-  (regelebenen 15.12.4).
+  (regelebenen 15.12.4). alt: „die `postinst` bei jedem `configure` atomar aus dem Erststart-Profil neu schreibt und gegen die `lauf`
+  die Routentabelle prüft“ (nannte `werkbank-gateway` nicht als Schreiber, anders als die Abschnitte „vorgabe.json“ und
+  „werkbank-gateway“).
 - Der Ordner des Dienstes wird nie in einen Einschluss gebunden (Vertrag `einschluss`); `/run/werkbank-vorgabe/` ebenso nicht. Der Helfer
   prüft trotzdem die Cgroup des Partners (H2).
+
+### Ebene `firma` (Nachtrag; Entscheid des Orchestrators, 03.12.2026)
+
+**Ort.** Dieselbe Datei `/etc/werkbank/vorgabe/firmenvorgabe.json` ist der Ort der Ebene `firma` von `regelebenen`
+(`rust/spec/regelebenen/README.md`, OPEN 1; Feld `werte` in Abschnitt 15.12.6). Es gibt keine zweite Systemdatei. Damit gibt es genau
+zwei Systemdateien mit Vorgaben der Firma:
+
+| Datei | Eigentümer | Modus | Schreiber |
+|---|---|---|---|
+| `/etc/werkbank/vorgabe.json` | `root:root` | `0644` | `postinst` (Schritt 2d) und `werkbank-gateway` (`setzen`, `erneuern`), beide als root |
+| `/etc/werkbank/vorgabe/firmenvorgabe.json` | `werkbank-vorgabe:werkbank-vorgabe` | `0644` | der Schreibhelfer; die IT mit `sudo` (Entscheidung 5); `postinst` nur bei der Erstausstattung („Erster Admin“) |
+
+- Der Lader von `regelebenen` und der Schreibhelfer schreiben `vorgabe.json` nie (regelebenen 15.12.4 und OPEN 29). Der Lader wendet
+  die Werte der Ebene `firma` nur auf die Arbeitskopie an.
+- **Abgleich.** Eigentümer, Modus und Schreiber beider Dateien stehen schon so in der Tabelle „Orte und Rechte“ und in den Abschnitten
+  „vorgabe.json“ und „werkbank-gateway“ von Teil A. Abgewichen hat nur der Punkt „`/etc/werkbank/vorgabe.json` ist eine andere Datei“
+  oben: Er nannte `werkbank-gateway` nicht als Schreiber. Er ist nachgezogen.
+- **Vorlage ohne `werte`.** Die Vorlage der Erstausstattung `/usr/share/werkbank/vorgabe/firmenvorgabe.json` bleibt
+  `{"admins": [], "leseklassen": []}`, ohne das Feld `werte`. Quelle ist `rust/paket/ubuntu-26.04-x64/firmenvorgabe.json`, geliefert über
+  die Zeile `daten usr/share/werkbank/vorgabe/firmenvorgabe.json` der Positivliste `rust/paket/ubuntu-26.04-x64/lieferumfang.txt`.
+  `postinst` nimmt nur genau diese Vorlage an (Block `# --- firmenvorgabe begin/end`); eine Vorlage mit `werte` ergäbe keine Datei und
+  Code 26. `rust/paket/bau.py` nennt die Datei nicht beim Namen und liefert sie nur über die Positivliste. Im Pilot ändert nur die IT
+  mit `sudo` einen Wert der Ebene `firma` außer `leseklassen` (regelebenen OPEN 32).
+- **Falsche Rechte oder keine Datei.** Hat die Firmenvorgabe falsche Rechte (regelebenen 15.12.3, H3), lädt der Lader nichts aus ihr.
+  Kommt `effort` oder eine Option des Pilots aus ihr, endet der Start mit `lauf.vorgabe_unsicher`. Fehlt sie, gibt es keine Admins und
+  keine `leseklassen`, und kein Effort ist wählbar. Die Regeln gehören den Eigentümern: `regelebenen` Abschnitt 15.12.4 und „Lauf
+  starten“ Schritt 4b (Vertrag 2, `rust/spec/einstellungen/README.md`, Punkt „Werte der Admins“). Das Paket legt nur Orte und Rechte fest.
+- Windows: Teil B, Abschnitt „Installation und Orte“, Zeile `admin\`. macOS: Teil C, Abschnitt „Bestandteile“.
 
 ### Konto und Gruppe (`preinst`)
 
@@ -1663,14 +1699,14 @@ Orte nach A73 (Annahme, bis die Bausteine sie bestätigen):
 | Ort | Inhalt | Schreiben dürfen |
 |---|---|---|
 | `%ProgramFiles%\agent-workbench\` | Programme, `manifest.json`, `lizenzen\` | nur Administratoren und SYSTEM; normale Nutzer lesen und führen aus. Ein Name unter Windows (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 3). alt: `%ProgramFiles%\Werkbank\` |
-| `%ProgramData%\agent-workbench\admin\` | Firmenvorgabe, darin die Einstellungsdatei nach Vertrag 2 | nur Administratoren und SYSTEM; normale Nutzer lesen. Ein Name unter Windows (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 3; Vertrag `regelebenen` nachgezogen). alt: `%ProgramData%\Werkbank\admin\` |
+| `%ProgramData%\agent-workbench\admin\` | Firmenvorgabe, darin die Einstellungsdatei nach Vertrag 2 | nur Administratoren und SYSTEM; normale Nutzer lesen. Ein Name unter Windows (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 3; Vertrag `regelebenen` nachgezogen). alt: `%ProgramData%\Werkbank\admin\`. Die Datei der Firmenvorgabe darin ist auch der Ort der Ebene `firma` von `regelebenen` (OPEN 1; Entscheid des Orchestrators, 03.12.2026), wie unter Linux (Teil A3, „Ebene `firma`“): eine Datei, keine zweite. Liste wie `admin\` (Teil B3, `ADMIN_SDDL`; die Einträge erben sie), Besitzer ist, wer sie anlegt (OPEN 45). Einen Schreibhelfer gibt es dort nicht (regelebenen OPEN 26); nur Administratoren und SYSTEM schreiben. Die Besitzerregel für `admin\` und `lauf\<SID>\` bleibt offen (OPEN 45) |
 | `%ProgramData%\agent-workbench\lauf\<SID>\` | je Person (`<SID>` die SID der Person) `lauf.json`, `einschluss.json` und `vorgabe.json` von „Lauf starten“; je Person, damit keine Person die Projektwurzeln einer anderen liest | nur die MSI oder ein Werkzeug der Administratoren schreibt, nie ein Agent; `lauf` liest mit `verwaltet_oeffnen` (Leser: die eigene SID). Herkunft: Entscheid des Orchestrators, 01.12.2026 (Lauf starten unter Windows, F1); ein Name unter Windows (Teil A2 Punkt 3). Wer die Dateien je Person anlegt, ist offen (OPEN 40) |
 | `%ProgramData%\agent-workbench\halter\` | Ordner des Halters (A116): `halter.json`, `geheim\`, `protokoll\` (Halter-Vertrag, Abschnitt 2.2a) | nach Halter-Vertrag 2.2a: `halter.json` schreiben nur Administratoren, lesen das Dienstkonto `NT SERVICE\wb-halter`; `geheim\` gehört dem Dienstkonto; die Ebene `%ProgramData%\agent-workbench` gehört den Administratoren oder SYSTEM. Die SDDL setzt der MSI-Bau (Teil B des Paketschritts). Herkunft: Entscheid des Orchestrators, 01.12.2026 (Halter-Vertrag, OPEN 28). alt: `%ProgramData%\Werkbank\halter\`, „nur `NT SERVICE\wb-halter`, lesen nur dieses Konto und SYSTEM“ |
 | `%LOCALAPPDATA%\agent-workbench\` | Nutzerdaten im Profil, darin `anmelden\` mit den Wegwerf-Heimen von `werkbank-anmelden` (Vertrag `anmelden`, Abschnitt 3d) | der Nutzer. Entscheid des Orchestrators, 01.12.2026 (Vertrag `anmelden`, OPEN 12 f): passend zu `%ProgramData%\agent-workbench\` des Halters. alt: `%LOCALAPPDATA%\Werkbank\` |
 
 Der Ort und die Sollrechte des Vault-Ordners stehen nicht in diesem Vertrag. Der Prüfbefehl nimmt sie aus derselben Konfiguration des Produkts wie das Programm „Lauf starten“ (Vertrag 1, Abschnitt „Aufruf“); das Projekt bestätigt sie (Annahme 4).
 
-Weitere Zusagen der MSI: Sie setzt die Dienste `wb-halter` und `wb-plattform` unter ihren virtuellen Konten; sie setzt die fünf ACEs der Filter-Engine für `NT SERVICE\wb-plattform` nach A122 mit einer Custom Action (`wb-plattform.exe --einrichten`, idempotent, als SYSTEM; Annahme 1); sie startet jedes Programm der Positivliste einmal vor, bevor ein Nutzer wartet (A126); sie liest nichts aus dem Netz. Die Deinstallation entfernt Programme, Dienste und die Filtergruppe, aber nicht `%LOCALAPPDATA%\agent-workbench\` (alt: `%LOCALAPPDATA%\Werkbank\`) und nicht die Sperre je Container (A123: Abräumen nur beim Löschen eines Projekts). Was mit `%ProgramData%\agent-workbench\` geschieht, ist offen (OPEN 8; alt: „mit `%ProgramData%\Werkbank\` und `%ProgramData%\agent-workbench\`“). Die MSI setzt für jedes Programm der Liste `LocalDumps` den Schlüssel mit `DumpCount` 0 (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“).
+Weitere Zusagen der MSI: Sie setzt die Dienste `wb-halter` und `wb-plattform` unter ihren virtuellen Konten; sie setzt die fünf ACEs der Filter-Engine für `NT SERVICE\wb-plattform` nach A122 mit einer Custom Action (`wb-plattform.exe --einrichten`, idempotent, als SYSTEM; Annahme 1); sie startet jedes Programm der Positivliste einmal vor, bevor ein Nutzer wartet (A126); sie liest nichts aus dem Netz. Die Deinstallation entfernt Programme, Dienste und die Filtergruppe (Ziel, nicht Stand, bis N1 gebaut ist; mit N1 nimmt `msiexec /x` den eigenen Provider, den eigenen Sublayer und die Filtergruppe, die Sperren je Container bleiben nach A123; Entscheid des Orchestrators, 03.12.2026; alt: ohne diesen Hinweis), aber nicht `%LOCALAPPDATA%\agent-workbench\` (alt: `%LOCALAPPDATA%\Werkbank\`) und nicht die Sperre je Container (A123: Abräumen nur beim Löschen eines Projekts). Was mit `%ProgramData%\agent-workbench\` geschieht, ist offen (OPEN 8; alt: „mit `%ProgramData%\Werkbank\` und `%ProgramData%\agent-workbench\`“). Die MSI setzt für jedes Programm der Liste `LocalDumps` den Schlüssel mit `DumpCount` 0 (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“).
 
 ## Teil C: macOS-Paket (pkg)
 
@@ -1711,6 +1747,8 @@ Alle Dateien gehören `root:wheel`; Programme 0755, übrige Dateien 0644; für G
 | Stückliste, Manifest | `/Library/Werkbank/sbom.cdx.json`, `/Library/Werkbank/manifest.json` | – | Paket |
 
 Alles Weitere (Suche, Tor, Kette, Vorführ-Vault, Einstellungen, Läufer) folgt dem Teil A, wenn das macOS-Paket diese Teile mitbringt; die Liste legt das Projekt mit den Bausteinen fest (OPEN 22).
+
+Der Ort der Ebene `firma` von `regelebenen` unter macOS ist offen (`rust/spec/regelebenen/README.md`, OPEN 1 und OPEN 26).
 
 ### Prüfbefehl unter macOS (sechs Prüfungen)
 
@@ -2324,7 +2362,7 @@ eingerückte Zeilen auf stderr):
 |---|---|---|---|
 | `stufen-windows --rust R --bindir B --stufe S --version V [--fremd F] [--geruest]` | 4 bis 6 | prüft erst die Lieferliste (wie `lieferliste`), stuft genau die Dateien der Positivliste an ihre Ziele (`bin:` aus `B/<programm>.exe`, `datei:` aus dem Arbeitsbaum, `erzeugt:sbom` aus den SBOMs von `./gates.sh licenses`, `fremd:` aus `F/<ziel>` mit der sha256 der Zeile) und schreibt `manifest.json` in den Produktordner. Mit `--geruest` fehlen Quellen ohne Fehler, die Zeilen `fremd:` bleiben weg, und `bau` ist `test` | 0; 65; 70 ohne SBOM |
 | `wxs --rust R --stufe S --version V --aus DATEI [--geruest]` | 7 (Teil) | schreibt die Quelldatei aus dem gestuften Baum, seinem Manifest und den Schlüsseln von `localdumps.txt` (65, wenn die Liste wie bei `lieferliste` rot ist oder fehlt: `localdumps_fehlt`; Nachtrag Teil B3; alt: „aus dem gestuften Baum und seinem Manifest“) | 0; 65; 64 |
-| `msi --rust R --stufe S --version V --msm-paket VSIX --ausgabe A --arbeit W [--wix EXE] [--geruest]` | 7 | in dieser Reihenfolge: die Zeile von `merge-module.txt` (65 wie `lieferliste`), die sha256 des Pakets und des Merge Modules darin (70, `mergemodul_paket_sha`, `mergemodul_nicht_im_paket`, `mergemodul_sha`; erst danach entpackt er das Modul unverändert nach `W`), Baum und Manifest (65), `crt` über jedes eigene Programm des Baums (65 mit dem Code von `crt`), die Marke der Attrappe in diesen Programmen (65, `attrappe_im_programm`; beide Prüfungen auch mit `--geruest`; Entscheid des Orchestrators, 02.12.2026; alt: „Baum und Manifest (65), die Quelldatei `W/wb.wxs`“), die Quelldatei `W/wb.wxs`; außerhalb von Windows endet er hier mit 127 und `wix_nur_windows`; dann `wix --version` (127, `wix_fehlt` oder `wix_fassung`: die letzte Zeile ist `5.0.2` oder `5.0.2+aa65968c…`), dann `wix build -arch x64 -pdbtype none -intermediatefolder W/zwischen -d Stufe=S -d MergeModul=W/Microsoft_VC143_CRT_x64.msm -o A/wb-<version>-windows-x64-unsigniert.msi W/wb.wxs` (70, `wix_build`) und die Kopie `A/wb-<version>-windows-x64.manifest.json`. Bei Erfolg steht der Pfad der MSI auf stdout | 0; 65; 70; 127 |
+| `msi --rust R --stufe S --version V --msm-paket VSIX --ausgabe A --arbeit W [--wix EXE] [--geruest]` | 7 | in dieser Reihenfolge: zuerst die Fassung: `--version` gleich der Fassung des Crates `dienst` aus `crates/dienst/Cargo.toml` oder, bei `version.workspace = true`, aus `[workspace.package]` des Workspace (65, `version_dienst`, auch wenn die Fassung nicht lesbar ist; OPEN 52 (a), Entscheid des Orchestrators, 03.12.2026; alt: ohne diese Prüfung), dann die Zeile von `merge-module.txt` (65 wie `lieferliste`), die sha256 des Pakets und des Merge Modules darin (70, `mergemodul_paket_sha`, `mergemodul_nicht_im_paket`, `mergemodul_sha`; erst danach entpackt er das Modul unverändert nach `W`), Baum und Manifest (65), `crt` über jedes eigene Programm des Baums (65 mit dem Code von `crt`), die Marke der Attrappe in diesen Programmen (65, `attrappe_im_programm`; beide Prüfungen auch mit `--geruest`; Entscheid des Orchestrators, 02.12.2026; alt: „Baum und Manifest (65), die Quelldatei `W/wb.wxs`“), die Quelldatei `W/wb.wxs`; außerhalb von Windows endet er hier mit 127 und `wix_nur_windows`; dann `wix --version` (127, `wix_fehlt` oder `wix_fassung`: die letzte Zeile ist `5.0.2` oder `5.0.2+aa65968c…`), dann `wix build -arch x64 -pdbtype none -intermediatefolder W/zwischen -d Stufe=S -d MergeModul=W/Microsoft_VC143_CRT_x64.msm -o A/wb-<version>-windows-x64-unsigniert.msi W/wb.wxs` (70, `wix_build`) und die Kopie `A/wb-<version>-windows-x64.manifest.json`. Bei Erfolg steht der Pfad der MSI auf stdout | 0; 65; 70; 127 |
 | `msi-tor --rust R --stufe S --version V --tabellen DATEI [--geruest]` | nach 7 | das Tabellentor (unten), mit den Schlüsseln von `localdumps.txt` wie `wxs` | 0; 65 |
 
 Signiert ist die MSI aus Schritt 7 nie; Schritt 8 (Signatur) bleibt OPEN 2. Der Name `wb-<version>-windows-x64.msi` aus „Paketbau
@@ -2784,7 +2822,13 @@ Verhalten des Windows Installer ist hergeleitet.
     gehen trotzdem, und ein Fehler der Ordner geht vor. Weil die Aktionen den Code nicht auswerten (0x40), hält auch 74 das Entfernen
     des Produkts nicht an. Provider, Sublayer und Filter der Werkbank legt heute kein Code an (Schritt N1 des Plattformdienstes ist
     nicht gebaut); es gibt sie darum nicht zu entfernen. Die Zusage „Die Deinstallation entfernt […] die Filtergruppe“ im Abschnitt
-    der Zusagen der MSI wartet auf N1. Fälle, rein, am Mac: `entfernen_nimmt_die_eintraege_der_filter_engine`,
+    der Zusagen der MSI wartet auf N1. Fehlt der Dienst `wb-plattform` schon (Win32-Code 1060), bleiben die Einträge, und der Lauf
+    endet mit 0, nennt den Code aber im Ereignis 200 und in einer Zeile; jeder andere Fehler der Kontoabfrage ist 74
+    (Plattform-Vertrag, Nachtrag „Einrichtung durch den Installer“, Punkt 9, „Ohne Konto von `wb-plattform`“; Entscheid des
+    Orchestrators, 03.12.2026; alt: beide Fälle blieben still mit 0). Dass `WbEntfernen` und `WbEntfernenAlles` zwischen
+    `StopServices` und `DeleteServices` stehen, prüft das Tor der MSI als Folge (`msi_custom_action`, `bau.py`, Konstanten
+    `ENTFERNEN_NACH` und `ENTFERNEN_VOR`; Fälle `entfernen vor dem stopp`, `entfernen nach dem loeschen der dienste`,
+    `alles vor der einfachen` und `alles nach dem loeschen der dienste` in `test_tor_positive_lists_of_part_b3`). Fälle, rein, am Mac: `entfernen_nimmt_die_eintraege_der_filter_engine`,
     `fehler_der_filter_engine_ist_74_und_die_ordner_gehen`, `rollback_nimmt_die_eintraege_nur_mit_marke` und fünf weitere
     (`rust/crates/plattform/src/einrichten/tests.rs`). Gemessen unter Windows ist nichts davon. alt: Die Einträge der Filter-Engine
     blieben nach `msiexec /x` und nach `PURGE=1` stehen.
@@ -3453,7 +3497,7 @@ Alle laufen in einer Windows-VM (eigener Schnappschuss je Lauf, kein Token in de
 | AT-1 | frische VM, kein Netz, kein WSL | MSI mit dem Befehl oben installieren (A72, M4) | Rückgabe 0 oder 3010, Eingabeaufforderungen 0, **Gesamtdauer höchstens 15 Minuten** | Rückgabewert, Dauer in Sekunden, Eingabeaufforderungen |
 | AT-2 | echte MSI und ein Zweitpaket mit einem geänderten Byte | `Get-AuthenticodeSignature` je Paket; stille Installation beider | die echte hat Status `Valid`, die manipulierte nicht (`HashMismatch`); die manipulierte wird nicht installiert | Status, Rückgabewerte; ob `msiexec` allein ablehnt, ist offen (OPEN 2) |
 | AT-3 | installiertes Paket, normaler Nutzer | schreiben in `%ProgramFiles%\agent-workbench\` und `%ProgramData%\agent-workbench\admin\` (alt: `%ProgramFiles%\Werkbank\`, `%ProgramData%\Werkbank\admin\`); danach eine Sitzung mit Suche (A73) | beide Schreibversuche scheitern, neue Dateien nur im Profil | Rückgabe ungleich 0; Prüfsummen von Produktordner und Admin-Pfad vorher und nachher gleich |
-| AT-4 | Positivliste des Pakets | Prüfliste der VM: WSL, Python, Node nicht vorhanden; `werkbank-kern --version` und je ein Unterbefehl für Hooks und Brain laufen (A60; Entscheid des Orchestrators, 03.12.2026: kein Sammelprogramm `wb`; alt: „`wb --version` und je ein Unterbefehl für Hooks und Brain laufen“). Heute nicht ausführbar: OPEN 50 (Name und `--version` des Kerns unter Windows) und OPEN 51 (Hooks und Brain) | Rückgabe 0 | Prüfliste, Rückgabewerte |
+| AT-4 | Positivliste des Pakets | Prüfliste der VM: WSL, Python, Node nicht vorhanden; `werkbank-kern --version` und je ein Unterbefehl für Hooks und Brain laufen (A60; Entscheid des Orchestrators, 03.12.2026: kein Sammelprogramm `wb`; alt: „`wb --version` und je ein Unterbefehl für Hooks und Brain laufen“). Unter Windows steht `werkbank-kern` für `bin\wb-dienst.exe` (OPEN 50 (a)). Brain prüft AT-4 mit einem Aufruf von `rangkern.exe`; den Aufruf legt die Messung im nächsten VM-Block fest (OPEN 51). Der Teil Hooks bleibt ausstehend (OPEN 51): Er zählt nicht als bestanden und bleibt rot, bis ein Hook-Programm im Paket liegt (Entscheid des Orchestrators, 03.12.2026). alt: „Heute nicht ausführbar: OPEN 50 (Name und `--version` des Kerns unter Windows) und OPEN 51 (Hooks und Brain)“. `wb-dienst --version` ist gebaut (OPEN 50); alt: „Heute nicht ausführbar: `wb-dienst --version` ist noch nicht gebaut (OPEN 50)“ | Rückgabe 0; Hooks rot | Prüfliste, Rückgabewerte |
 | AT-5 | VM, deren Netz nur den eigenen Rechner erreicht | Installation, Start, ein Lauf mit lokaler Attrappe der Modell-Quelle (A69) | alles gelingt | Mitschnitt: Verbindungen zu Adressen außerhalb des Rechners 0 |
 | AT-6 | installierte VM | je Code der Tabelle den Zustand erzeugen (Dienst anhalten, Filtergruppe löschen, Einstellungsdatei beschädigen, Rechte am Vault ändern, Datei ändern, entfernen und hinzufügen), `wb pruefen` ausführen | Zeilen und rc wie in den Fällen `pruefung-*`; ohne Fehler rc 0 | Zeilen und rc je Zustand; Abweichungen 0 |
 | AT-7 | VM mit Echtzeitschutz, frisch installiert | den ersten Start von `wb.exe` messen, danach den zweiten (A126) | der erste Start liegt nicht über dem gemessenen Wert der ersten Starts (0,8 bis 10,3 s) und nicht über dem zweiten Start plus 100 ms Abstand | Zeiten beider Starts |
@@ -3462,7 +3506,7 @@ Alle laufen in einer Windows-VM (eigener Schnappschuss je Lauf, kein Token in de
 | AT-10 | VM mit zwei weiteren Konten und ohne Stelle; frisches Konto | Installation, danach `wb pruefen` (A108) | rc 20, letzte Zeile der Satz mit dem Befehl; die App startet und antwortet | Rückgabewert, letzte Zeile, Ping |
 | AT-11 | dieselbe VM mit einem Konto | wie AT-10 | rc 0 | Rückgabewert |
 | AT-12 | installiertes Paket, ein echter Fehler (Rollendatei oder Dienst fehlt) | `wb pruefen` | rc 1, nicht 20 | Rückgabewert, Zeilen |
-| AT-13 | Version 1 installiert, Paket der Version 2 | Version 2 einspielen, danach Rückweg auf 1 (A76) | `werkbank-kern --version` zeigt zuerst 2, dann 1 (Entscheid des Orchestrators, 03.12.2026; alt: „`wb --version` zeigt zuerst 2, dann 1“); Nutzerdaten bleiben. Heute nicht ausführbar: OPEN 50 und OPEN 52 (Fassung des Pakets statt des Crates) | Versionsausgabe, Prüfsumme der Nutzerdaten |
+| AT-13 | Version 1 installiert, Paket der Version 2 | Version 2 einspielen, danach Rückweg auf 1 (A76) | `werkbank-kern --version` zeigt zuerst 2, dann 1 (Entscheid des Orchestrators, 03.12.2026; alt: „`wb --version` zeigt zuerst 2, dann 1“); Nutzerdaten bleiben. Unter Windows steht `werkbank-kern` für `bin\wb-dienst.exe`; die Fassung des Crates `dienst` ist die Fassung des Pakets, `bau.py msi` prüft das (OPEN 50 (a) und 52 (a)). `wb-dienst --version` ist gebaut (OPEN 50); alt: „Heute nicht ausführbar: `wb-dienst --version` ist noch nicht gebaut (OPEN 50).“ Älter, alt: „Heute nicht ausführbar: OPEN 50 und OPEN 52 (Fassung des Pakets statt des Crates)“ | Versionsausgabe, Prüfsumme der Nutzerdaten |
 | AT-14 | frisch installiertes Paket (Nachtrag 01.12.2026) | `reg query "HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps" /s`; danach jedes Programm der Liste `LocalDumps` einmal starten; dann die MSI entfernen und die Abfrage wiederholen | nach der Installation genau die Schlüssel der Liste, je `DumpCount` `REG_DWORD` 0; kein Start endet mit Exit 5; nach dem Entfernen ist keiner der Schlüssel da | Schlüssel und Werte, Rückgabewerte der Starts |
 | AT-15 | frische VM ohne Visual-C++-Redistributable (Nachtrag 01.12.2026; Option B) | (a) die Programme der Positivliste ohne MSI in einen Ordner kopieren und je mit `--version` oder dem kleinsten Aufruf starten; (b) die MSI installieren (mit dem Merge Module) und dieselben Aufrufe aus `%ProgramFiles%\agent-workbench\` | (a) jeder Start endet mit `0xc0000135` (fehlende DLL `VCRUNTIME140.dll`); (b) kein Start scheitert an einer fehlenden DLL, `%SystemRoot%\System32\vcruntime140.dll` hat die Dateifassung 14.44.35211.0; `bau.py crt` über die entpackten Programme ist grün | Rückgabewerte je Fall, Dateifassung, Ausgabe von `bau.py crt`. alt: „kein Start scheitert an einer fehlenden DLL (`0xc0000135`)“ ohne Merge Module |
 
@@ -3903,7 +3947,15 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     Administrator. Dieser Block steht vor der Signatur der MSI (OPEN 2). Fehlen der Aktion die Rechte `SeBackupPrivilege` und
     `SeRestorePrivilege`, scheitert das Öffnen vor dem ersten Löschen (fail closed); eine Teil-Löschung entsteht nicht.
 
-50. **`werkbank-kern --version` unter Windows (Nachtrag 03.12.2026), offen.** Entscheid des Orchestrators, 03.12.2026: kein
+50. **`werkbank-kern --version` unter Windows (Nachtrag 03.12.2026), entschieden (a) und gebaut.** Gebaut: `wb-dienst --version`
+    gibt genau eine Zeile `wb-dienst <fassung>` auf stdout aus, rc 0 (Vertrag `dienst`, Abschnitt 2; Tests in
+    `rust/crates/dienst/tests/fassung.rs`); unter Windows ist der Aufruf nicht gemessen, das misst der Block der echten MSI (OPEN 46)
+    mit AT-4 und AT-13. alt: „entschieden (a); der Bau von `--version` steht aus.“
+    Entscheid des Orchestrators, 03.12.2026: „F1 (OPEN 50): (a). Unter Windows steht werkbank-kern in AT-4 und AT-13 fuer
+    bin\wb-dienst.exe, die Positivliste bleibt. Keine Umbenennung.“ Den Aufruf `wb-dienst --version` baut das Crate `dienst`
+    (`dienst::programm`, Vorschlag (b) unten: genau ein Argument `--version`, rc 0, eine Zeile auf stdout mit der Fassung des Crates
+    nach OPEN 52 (a)); bis er gebaut ist, sind AT-4 und AT-13 in diesem Teil nicht ausführbar. alt: „offen“. Lage und Vorschlag vor
+    dem Entscheid: Entscheid des Orchestrators, 03.12.2026: kein
     Sammelprogramm `wb`; AT-4 und AT-13 rufen `werkbank-kern --version`. Lage (aus dem Code gelesen, nicht ausgeführt): `werkbank-kern`
     ist der Name, unter dem das deb den Kern-Dienst `wb-dienst` (Crate `dienst`) nach `/usr/lib/werkbank/werkbank-kern` legt. Das
     Windows-Paket liefert denselben Dienst als `bin/wb-dienst.exe` (Zeile `programm bin/wb-dienst.exe bin:dienst:wb-dienst` in
@@ -3917,7 +3969,11 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     `dienst::programm` den Aufruf `--version` als ersten Fall nach der Härtung der DLL-Suche: genau ein Argument `--version`, rc 0,
     eine Zeile auf stdout, ohne Startdatei, ohne Socket und ohne Kind; die Fassung nach OPEN 52.
 
-51. **Unterbefehle für Hooks und Brain in AT-4 (Nachtrag 03.12.2026), offen.** AT-4 verlangt je einen Unterbefehl für Hooks und
+51. **Unterbefehle für Hooks und Brain in AT-4 (Nachtrag 03.12.2026), entschieden; Messung und Hooks offen.** Entscheid des
+    Orchestrators, 03.12.2026: „Brain prueft AT-4 ueber rangkern.exe, Messung im naechsten VM-Block. Der Teil Hooks wird nicht
+    gestrichen: er bleibt in AT-4 als ausstehend (OPEN 51), zaehlt nicht als bestanden und bleibt rot, bis ein Hook-Programm im
+    Paket liegt.“ Offen bleiben der genaue Aufruf von `rangkern.exe` (nach der Messung unter Windows) und ein Hook-Programm im Paket.
+    alt: „offen“. Lage und Vorschlag vor dem Entscheid: AT-4 verlangt je einen Unterbefehl für Hooks und
     Brain. `wb` trägt sie nicht (kein Sammelprogramm). Lage der gelieferten Programme (aus dem Code gelesen): Für Brain liegt
     `bin/rangkern.exe` im Paket (Zeile `programm bin/rangkern.exe bin:rangkern:rangkern`); `rangkern` ist der Rangkern von
     `brain search` und gibt jedes Ergebnis als JSON-Zeile aus. Ob er unter Windows ohne Sitzung eine Suche über einen Vault ausführt, ist
@@ -3926,8 +3982,16 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     Test-Vault mit rc 0 (Aufruf festlegen, sobald `rangkern` unter Windows gemessen ist). Für Hooks entscheidet das Projekt, welches
     gelieferte Programm die Hooks ausführt; bis dahin ist dieser Teil von AT-4 nicht ausführbar und zählt rot, nicht grün.
 
-52. **Fassung von `werkbank-kern --version` (Nachtrag 03.12.2026), offen; ersetzt Offen c) des Abschnitts „Das Programm wb unter
-    Windows“.** AT-13 verlangt die Fassung des Pakets. Lage: Die Fassung des Pakets kommt allein aus `bau.py --version A.B.C`; sie
+52. **Fassung von `werkbank-kern --version` (Nachtrag 03.12.2026), entschieden (a); ersetzt Offen c) des Abschnitts „Das Programm
+    wb unter Windows“.** Entscheid des Orchestrators, 03.12.2026: „F2 (OPEN 52): (a). --version nennt die Fassung des Crates dienst;
+    sie ist gleich der Fassung des Pakets; bau.py msi endet rot bei Abweichung (mit Test in test_bau.py).“ Gebaut: `bau.py msi` liest
+    die Fassung aus `crates/dienst/Cargo.toml` (bei `version.workspace = true` aus `[workspace.package]`) und endet als erste Prüfung,
+    vor dem Merge Module und vor WiX, mit 65 und `paket.version_dienst`, wenn `--version` abweicht oder die Fassung nicht lesbar ist
+    (`dienst_fassung`, `dienst_fassung_pruefen`; Fälle `test_the_version_of_the_crate_dienst_is_read_from_the_crate_or_the_workspace`,
+    `test_a_version_of_the_crate_dienst_that_is_missing_or_other_is_red`,
+    `test_msi_with_a_version_other_than_the_crate_dienst_ends_65_before_anything_else` in `rust/paket/test_bau.py`). Die Ausgabe von
+    `--version` selbst gehört zu OPEN 50. alt: „offen“; der Satz „Kein Tor in `bau.py` vergleicht die beiden.“ unten beschreibt den
+    Stand vor dem Entscheid. Lage und Vorschlag vor dem Entscheid: AT-13 verlangt die Fassung des Pakets. Lage: Die Fassung des Pakets kommt allein aus `bau.py --version A.B.C`; sie
     steht in `ProductVersion` der MSI (`wxs_text`; Code `msi_version` im Tor der MSI) und im `manifest.json` des Produktordners. Die Crates tragen ihre
     eigene Fassung (`dienst` und `werkbank-pruefen` heute `0.1.0`); ein Programm kennt sie nur über `env!("CARGO_PKG_VERSION")`.
     Kein Tor in `bau.py` vergleicht die beiden. Vorschlag, eine von zwei Wegen: (a) eine Fassung für alles: die Fassung des Pakets ist

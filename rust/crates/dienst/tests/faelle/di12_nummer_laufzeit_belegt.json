@@ -1,10 +1,20 @@
 {
- "beschreibung": "wenn Socket-Ordner s-1 unter lauf.laufzeit liegt (alle vier Schluessel gesetzt, die anderen Eintraege fehlen): Starten vergibt s-2 (jeder Eintrag belegt die Nummer, nicht erst alle)",
+ "beschreibung": "wenn Socket-Ordner s-1 unter lauf.laufzeit liegt und eine fremde Datei enthaelt (alle vier Schluessel gesetzt, die anderen Eintraege fehlen): Starten vergibt s-2 (jeder Eintrag belegt die Nummer, nicht erst alle; DI12 Punkt 15b raeumt den Ordner nicht, weil er nicht dem Muster entspricht)",
  "datensatz": "A",
  "laufzeit": {
   "vorher": [
    {
     "art": "ordner",
+    "inhalt": [
+     {
+      "art": "datei",
+      "name": "notiz.txt"
+     },
+     {
+      "art": "socket",
+      "name": "such.sock"
+     }
+    ],
     "name": "s-1"
    }
   ]

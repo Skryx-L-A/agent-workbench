@@ -14,6 +14,9 @@ path = "src/lib.rs"
 # serde_json (feature `float_roundtrip`, as formate): the JSON values of the state, of a change and of the file.
 # All three are in Cargo.lock already, in the same versions; the crate adds no crate to the graph.
 [dependencies]
+# einstellungen (path, crate of the workspace without a dependency of its own): the check of contract 2 on the settings file the
+# loader writes (module einstellungsdatei); the crate does not rebuild that check.
+einstellungen = { path = "../einstellungen" }
 formate = { path = "../formate" }
 serde = { version = "1", default-features = false, features = ["std"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }

@@ -3,13 +3,14 @@
 //! `bin/copilot`, which acts like the loader of the CLI (it extracts when the four paths are missing, `app.js` with
 //! 20 MiB, more than the home of the enclosure holds).
 //!
-//! The forwarder of the enclosure is the real `einschluss-weiter`; build it first in the same target folder
-//! (`cargo build -p einschluss --bins`). The cases need a host where `bwrap` may make a user namespace.
+//! The forwarder of the enclosure is the real `einschluss-weiter` (see `vorbau`: next to the test program, named in
+//! `LAUF_TEST_WEITER`, or built by the test). The cases need a host where `bwrap` may make a user namespace.
 
 #![cfg(all(feature = "pruefbau", target_os = "linux"))]
 #![allow(clippy::print_stderr, clippy::too_many_lines)]
 
 mod gemeinsam;
+mod vorbau;
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -35,21 +36,7 @@ fn bwrap_geht() -> bool {
 }
 
 fn weiter() -> PathBuf {
-    let neben = PathBuf::from(gemeinsam::LAUF)
-        .parent()
-        .expect("target")
-        .join("einschluss-weiter");
-    let p = if neben.is_file() {
-        neben
-    } else {
-        std::env::var_os("LAUF_TEST_WEITER").map_or(neben, PathBuf::from)
-    };
-    assert!(
-        p.is_file(),
-        "build einschluss-weiter first: {}",
-        p.display()
-    );
-    p
+    vorbau::weiter(gemeinsam::LAUF)
 }
 
 /// A world with the real `bwrap` and the real forwarder; the harness `copilot` probes the package place inside.

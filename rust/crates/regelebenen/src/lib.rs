@@ -8,9 +8,12 @@
 //!   mapping of accounts to pseudonyms that the caller owns (15.2, DI-L11).
 //! - [`setzen`] and [`sicht`] (15.4 to 15.6 and 15.11) over the catalogue [`katalog`] (15.1).
 //! - [`frist::wirksam`]: the effective deadline of a release for each MCP server (15.1.2).
+//! - [`einstellungsdatei::schreiben`]: the loader writes the block `effort` and the options of the pilot of the level `firma`
+//!   into the settings file of contract 2 (15.14).
 //! - [`json::streng_lesen`]: the strict reader that refuses a duplicate key.
 
 pub mod einstellung;
+pub mod einstellungsdatei;
 pub mod frist;
 pub mod json;
 pub mod katalog;

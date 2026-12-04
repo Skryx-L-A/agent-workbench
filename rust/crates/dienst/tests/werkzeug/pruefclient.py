@@ -323,6 +323,21 @@ class Lauf:
                 art = e["art"]
                 if art == "ordner":
                     os.mkdir(pf, 0o700)
+                    # DI12 Punkt 15b: `inhalt` puts entries into the folder, each {name, art} with art `datei` or `socket` (a socket that
+                    # was bound and closed: the file stays, nobody listens, as after the end of a watcher by SIGKILL)
+                    for i in e.get("inhalt", []):
+                        ip = os.path.join(pf, i["name"])
+                        if i["art"] == "datei":
+                            with open(ip, "w") as h:
+                                h.write("x")
+                        elif i["art"] == "socket":
+                            s = socket.socket(socket.AF_UNIX)
+                            try:
+                                s.bind(ip)
+                            finally:
+                                s.close()
+                        else:
+                            raise Ungueltig(feld + ".vorher.inhalt.art")
                 elif art == "datei":
                     with open(pf, "w") as h:
                         h.write("{}")

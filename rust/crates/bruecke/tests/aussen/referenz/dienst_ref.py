@@ -2482,8 +2482,12 @@ class Dienst:
                         break                           # the first entry that is there takes the number
                 # DI12 Punkt 15a (Nachtrag 23.11.2026): the own regular target list that ALONE takes the number is removed (through the descriptor of
                 # lauf.ziellisten), then the number is asked again; every other case keeps the number taken
-                if da and zl is not None and not m("eintrag_fehlt_ist_frei") and self.alte_zielliste_raeumen(zl, n, pfade):
-                    continue
+                # DI12 Punkt 15b (Entscheid des Orchestrators, 03.12.2026): first the orphaned own socket folder under lauf.laufzeit, then 15a
+                if da and not m("eintrag_fehlt_ist_frei"):
+                    ordner_weg = lz is not None and self.alter_socketordner_raeumen(lz, n, pfade)
+                    liste_weg = zl is not None and self.alte_zielliste_raeumen(zl, n, pfade)
+                    if ordner_weg or liste_weg:
+                        continue
                 # right: taken when any entry is there; the mutant: free as soon as one entry is missing
                 if (fehlt if m("eintrag_fehlt_ist_frei") else not da):
                     break
@@ -2605,6 +2609,65 @@ class Dienst:
         else:
             liste()
             antwort()
+
+    def alter_socketordner_raeumen(self, lz, n, pfade):
+        """DI12 Punkt 15b: True when the orphaned socket folder `s-<n>` under `lz` was removed. Conditions, all at once: every entry of `n` other
+        than the socket folder and the target list is NotFound (lstat); `lz` opens with O_DIRECTORY|O_NOFOLLOW and belongs to the own user; `s-<n>`
+        is a folder (no link) of the own user with mode exactly 0700; it holds only sockets of the own user named such.sock, modell.sock or
+        anfr.sock; no socket has a listener (connect gives ECONNREFUSED). Removed with unlinkat through the descriptors. In every doubt nothing."""
+        name = "s-%d" % n
+        for art, pf in pfade:
+            if art in ("laufzeit", "zielliste"):
+                continue
+            try:
+                os.lstat(pf)
+            except FileNotFoundError:
+                continue
+            except OSError:
+                return False
+            return False
+        eigen = os.geteuid()
+        try:
+            fd = os.open(lz, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        except OSError:
+            return False
+        sub = None
+        try:
+            if os.fstat(fd).st_uid != eigen:
+                return False
+            st = os.stat(name, dir_fd=fd, follow_symlinks=False)
+            if st.st_uid != eigen or stat_mod.S_IMODE(st.st_mode) != 0o700:     # a link or a file: O_DIRECTORY|O_NOFOLLOW refuses it below
+                return False
+            sub = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+            st2 = os.fstat(sub)
+            if (st2.st_dev, st2.st_ino) != (st.st_dev, st.st_ino):
+                return False
+            socks = os.listdir(sub)
+            for e in socks:
+                es = os.stat(e, dir_fd=sub, follow_symlinks=False)
+                if e not in ("such.sock", "modell.sock", "anfr.sock") or not stat_mod.S_ISSOCK(es.st_mode) or es.st_uid != eigen:
+                    return False
+            for e in socks:
+                s = socket.socket(socket.AF_UNIX)
+                try:
+                    s.connect(os.path.join(lz, name, e))
+                    return False                    # a listener lives: the folder has an owner
+                except ConnectionRefusedError:
+                    pass
+                except OSError:
+                    return False
+                finally:
+                    s.close()
+            for e in socks:
+                os.unlink(e, dir_fd=sub)
+            os.rmdir(name, dir_fd=fd)
+            return True
+        except OSError:
+            return False
+        finally:
+            if sub is not None:
+                os.close(sub)
+            os.close(fd)
 
     def alte_zielliste_raeumen(self, zl, n, pfade):
         """DI12 Punkt 15a: True when the target list of `n` was removed. Conditions, all at once: every other entry of `n` is NotFound (lstat);

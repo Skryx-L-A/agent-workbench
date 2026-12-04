@@ -562,12 +562,22 @@ Der fremde Eigentümer von Ordner, `config.json` und Zielordner wird mit einer u
     `COPILOT_HOME` ist der dokumentierte Ort der CLI für ein abweichendes Heim. Wieder aufnehmen, wenn `werkbank-anmelden` je mit
     mehr Recht als die Person läuft (etwa unter dem Systemnutzer des Halters, Halter-Vertrag OPEN 18).
 12. **Windows (Abschnitt 3d).** (a) (entschieden, Entscheid des Orchestrators, 01.12.2026, Punkt 7) `werkbank-anmelden.exe` kommt in
-    die Liste des Paketschritts mit `DumpCount` 0 und Startprüfung (Exit 5); gebaut ist die Startprüfung. Offen bleibt
-    das Programm des Logins, das bei copilot 1.0.117 für win32-x64 das Token hält: Sein Schlüssel unter `LocalDumps` setzt niemand.
-    Entschieden (Entscheid des Orchestrators, 01.12.2026): Den Namen misst die VM ohne Konto (Installation und Prozessbaum von
-    `copilot --version`, kein Login). Ist es ein eigenes Programm von copilot, kommt es in die Liste des Paketschritts mit `DumpCount` 0
-    und ohne Startprüfung; ist es `node.exe`, entscheidet der Orchestrator neu, weil ein Schlüssel für `node.exe` für jedes `node.exe` der
-    Maschine gilt. alt: „Vorschlag: Der Paketschritt setzt `DumpCount` 0 auch für `copilot.exe`.“
+    die Liste des Paketschritts mit `DumpCount` 0 und Startprüfung (Exit 5); gebaut ist die Startprüfung. **Das Programm des Logins
+    ist geschlossen (Messung in der VM, 03.12.2026; Entscheid des Orchestrators):** Bei copilot 1.0.117 für win32-x64 ist es
+    `copilot.exe`, ein eigenes Programm von copilot.
+    - Gemessen ohne Konto und ohne Token, in einem Wegwerf-Klon ohne Netz: Der Weg über npm startet `cmd.exe`, darunter `node.exe` mit
+      `npm-loader.js`, darunter `copilot.exe`. `copilot.exe --version` startet als Kind `copilot.exe --binary-version`. Ein Start ohne
+      Konto endet in `copilot.exe` mit Exit 1 und `Error: No authentication information found.`; ein Gerätefluss beginnt nicht.
+    - Hergeleitet aus dem Quelltext von `npm-loader.js` und dem Baum: `node.exe` startet nur `copilot.exe` und wartet auf dessen Ende.
+      Das Token hält also `copilot.exe`. Ein Token gab es in der Messung nicht.
+    - Folge nach dem Entscheid vom 01.12.2026: `copilot.exe` kommt in die Liste des Paketschritts `LocalDumps` mit `DumpCount` 0 und
+      ohne Startprüfung. `node.exe` kommt nicht in die Liste. Den Paketschritt baut der Paketvertrag; sein Schlüssel wird im Block der
+      echten MSI gemessen.
+    alt: „Offen bleibt das Programm des Logins, das bei copilot 1.0.117 für win32-x64 das Token hält: Sein Schlüssel unter `LocalDumps`
+    setzt niemand. Entschieden (Entscheid des Orchestrators, 01.12.2026): Den Namen misst die VM ohne Konto (Installation und
+    Prozessbaum von `copilot --version`, kein Login). Ist es ein eigenes Programm von copilot, kommt es in die Liste des Paketschritts
+    mit `DumpCount` 0 und ohne Startprüfung; ist es `node.exe`, entscheidet der Orchestrator neu, weil ein Schlüssel für `node.exe` für
+    jedes `node.exe` der Maschine gilt.“ Davor alt: „Vorschlag: Der Paketschritt setzt `DumpCount` 0 auch für `copilot.exe`.“
     (b) Die Ablage des Tokens durch copilot unter Windows und `storeTokenPlaintext` sind nicht
     gemessen. (c) (erledigt mit dem Bau, 01.12.2026) Ort des Wegwerf-Heims und Exitcodes der Konsolenereignisse stehen in Abschnitt 3d.
     (d) (entschieden, Entscheid des Orchestrators, 01.12.2026) `--uebernehmen` bleibt unter Windows ausgeschlossen

@@ -729,6 +729,11 @@ pub fn haupt(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) 
     if let Some((erstes, rest)) = args.split_first()
         && erstes == "suche"
     {
+        // Section 9a (OPEN 29): the handlers that work like the default stand before the death signal, so that a
+        // SIGTERM inherited as ignored does not swallow the signal of the parent's death.
+        if os::signale_wie_vorgabe().is_err() {
+            return fehler(stderr, Startfehler::Intern);
+        }
         if let Err(f) = binden(eltern) {
             return fehler(stderr, f);
         }

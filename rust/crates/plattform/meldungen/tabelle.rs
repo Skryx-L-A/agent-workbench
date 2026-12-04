@@ -25,9 +25,14 @@ pub const BASIS: u32 = 200;
 pub const ENDE: u32 = 299;
 
 /// The exit codes of the setup with their own meaning (module documentation of `src/einrichten.rs`).
-/// alt: ten codes, without 74 (entries of the filter engine, decision of the orchestrator, 03.12.2026).
+/// alt: ten codes, without 74 (entries of the filter engine, decision of the orchestrator, 03.12.2026). The line of 0 names
+/// the Win32 code 1060 in the data (`einrichten::OHNE_DIENST`); alt: "ohne Fehler".
 pub const BEDEUTUNG: [(u8, &str); 11] = [
-    (0, "ohne Fehler"),
+    (
+        0,
+        "ohne Fehler; Win32-Code 1060 bei --entfernen: Dienst wb-plattform fehlte, seine Eintraege der Filter-Engine \
+         blieben",
+    ),
     (1, "Fehler des Dienstrahmens"),
     (5, "Suche nach Bibliotheken nicht gesetzt (dllsuche)"),
     (64, "unbekannter Aufruf"),

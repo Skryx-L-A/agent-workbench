@@ -2473,8 +2473,23 @@ startet das Programm ohne Argumente`.
    - **Wie.** Je Objekt: DACL lesen (`System::filter_lesen`). Hat sie keinen nicht geerbten Eintrag der SID, schreibt der Lauf nichts.
      Sonst schreibt er die DACL ohne diese Einträge (`einrichten::eintrag_entfernen`); die Flags der Liste, geerbte Einträge der SID und
      jeder Eintrag einer anderen SID bleiben, wie sie stehen. Danach liest er zurück; steht noch ein Eintrag der SID da, ist das ein
-     Fehler. Es sind dieselben Aufrufe wie in Punkt 7, ohne Transaktion, aus demselben Grund (Punkt 12 e). Fehlt das Konto von
-     `wb-plattform` (`winsys::konto_sid` scheitert), bleiben die Einträge ohne Fehler; sie lassen sich dann nicht benennen.
+     Fehler. Es sind dieselben Aufrufe wie in Punkt 7, ohne Transaktion, aus demselben Grund (Punkt 12 e).
+   - **Ohne Konto von `wb-plattform`** (Entscheid des Orchestrators, 03.12.2026: der Fall bleibt nicht still). Die Einträge lassen
+     sich dann nicht benennen und bleiben. Fehlt der Dienst (`System::dienst_sid` meldet den Win32-Code 1060, etwa weil er schon
+     entfernt ist), endet der Lauf weiter mit 0, aber nicht still: Das Ende trägt den Schritt `filter_ohne_dienst`
+     (`einrichten::OHNE_DIENST`) und die Zahl 1060. Damit stehen im Ereignis 200 des Laufs als Daten der Win32-Code 1060 und die
+     Nummer des Modus, und stderr trägt die Zeile `wb-plattform --entfernen: 0 plattform.einrichten_filter_ohne_dienst (Fehler 1060)`
+     (mit `--entfernen --alles` oder `--entfernen --rollback` entsprechend). Die Meldung zu 200 nennt den Code 1060. Grund für rc 0:
+     Ohne den Dienst konnte kein Eintrag dieses Kontos entstehen, denn `--einrichten` endet ohne ihn mit 71 (`dienst_wb-plattform`).
+     Ein Fehler eines Ordners geht auch hier vor. Jeder andere Fehler der Abfrage (etwa 1332, 5 oder ein Fehler ohne Code) endet mit
+     74 im Schritt `filter_konto` und dem Win32-Code; die Ordner gehen trotzdem. Ein Rollback ohne eigene Marke fragt das Konto nicht
+     ab und bleibt mit 0 ohne Zahl. Eine eigene Ereigniskennung hat der Fall nicht: Sie bräuchte eine neue Methode des
+     Systemteils in `src/sys/einrichten_windows.rs`. Fälle, rein, am Mac: `entfernen_ohne_eintraege_ist_kein_fehler`,
+     `ohne_dienst_der_plattform_endet_0_mit_1060_in_zeile_und_ereignis`,
+     `anderer_fehler_der_kontoabfrage_ist_74_und_die_ordner_gehen`, `ein_fehler_der_ordner_geht_vor_dem_fehlenden_dienst`
+     (`rust/crates/plattform/src/einrichten/tests.rs`) und `die_ids_der_tabelle_sind_genau_die_des_dienstes_und_der_einrichtung`
+     (`rust/crates/plattform/tests/meldungen.rs`). Gemessen unter Windows ist nichts davon. alt: „Fehlt das Konto von
+     `wb-plattform` (`winsys::konto_sid` scheitert), bleiben die Einträge ohne Fehler; sie lassen sich dann nicht benennen.“
    - **Reihenfolge.** Die Einträge gehen vor den Ordnern, in der MSI nach `StopServices` und vor `DeleteServices`. Grund: Nach
      `StopServices` hält der gestoppte Dienst keine Sitzung der Engine mehr, und vor `DeleteServices` löst sein Konto noch zur SID
      auf. Vor den Ordnern, weil ein Ordner den Lauf mit 71 oder 70 beenden kann (etwa eine Umlenkung); die Einträge hängen davon nicht

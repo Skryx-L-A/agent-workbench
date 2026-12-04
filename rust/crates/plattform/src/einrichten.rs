@@ -446,10 +446,11 @@ impl Ende {
         Self::mit(code, schritt, zahl)
     }
 
-    /// The line on stderr for a code other than 0, without a path or a SID; `None` on success.
+    /// The line on stderr for a code other than 0, or for the code 0 with a Win32 code ([`OHNE_DIENST`]), without a path or a
+    /// SID; `None` on a success without a number. alt: only for a code other than 0.
     #[must_use]
     pub fn zeile(&self, modus: Modus) -> Option<String> {
-        (self.code != 0).then(|| {
+        (self.code != 0 || self.zahl != 0).then(|| {
             format!(
                 "wb-plattform {}: {} plattform.einrichten_{} (Fehler {})",
                 modus.wort(),
@@ -827,7 +828,9 @@ pub trait System {
 /// a level that still stands is 71 `ebene_bleibt`. Before a folder of the data of the holder goes (rollback and `--alles`), the
 /// event [`LOESCHEN_ID`] names the number of its entries. `--entfernen`, `--alles` and a rollback under the own mark first
 /// take the entries of the platform service from the five objects of the filter engine; an error there is 74 ([`FILTER`])
-/// after the folders, and an error of the folders takes precedence. alt: the entries of the filter engine stayed.
+/// after the folders, and an error of the folders takes precedence. alt: the entries of the filter engine stayed. A platform
+/// service that is no longer installed ends such a run with 0 and the number 1060 ([`OHNE_DIENST`]), after the folders and
+/// behind any error of the folders; any other error of the query of its account is 74.
 #[must_use]
 pub fn ausfuehren(sys: &mut impl System, modus: Modus) -> Ende {
     match nutzer_ist_system(sys) {
@@ -835,10 +838,13 @@ pub fn ausfuehren(sys: &mut impl System, modus: Modus) -> Ende {
         Err(e) => return e,
     }
     let ergebnis = match modus {
-        Modus::Einrichten { erst } => einrichten(sys, erst),
+        Modus::Einrichten { erst } => einrichten(sys, erst).map(|()| None),
         Modus::Entfernen { art } => entfernen(sys, art),
     };
-    ergebnis.err().unwrap_or_else(Ende::ok)
+    match ergebnis {
+        Ok(hinweis) => hinweis.unwrap_or_else(Ende::ok),
+        Err(e) => e,
+    }
 }
 
 fn nutzer_ist_system(sys: &mut impl System) -> Result<(), Ende> {
@@ -952,18 +958,38 @@ fn filter_eintragen(sys: &mut impl System, o: Objekt, sid: &str) -> Result<(), E
     }
 }
 
+/// The step of a run of `--entfernen` that ends with 0 although the account of the platform service was not resolvable because
+/// the service is no longer installed (Win32 code [`DIENST_FEHLT`]): its entries in the filter engine cannot be named and stay.
+/// The end carries the code 1060 as its number, so the event of the run (200, the data of [`ereignisdaten`]) and the line on
+/// stderr ([`Ende::zeile`]) name it; the exit code stays 0, since without the service no entry could have been set (decision of
+/// the orchestrator, 03.12.2026). alt: the run stayed silent with 0.
+pub const OHNE_DIENST: &str = "filter_ohne_dienst";
+
+/// What [`filter_austragen`] leaves to the end of the run: `None` when the entries went or there were none, or the end with
+/// code 0 of [`OHNE_DIENST`].
+type Hinweis = Option<Ende>;
+
 /// Takes the entries of the platform service from the five objects of the filter engine (contract windows-einschluss, point 9):
 /// each object independent of the others, its first error named ([`FILTER`]). Without the account of the platform service the
-/// entries cannot be named, and they stay.
-fn filter_austragen(sys: &mut impl System) -> Result<(), Ende> {
-    let Ok(sid) = sys.dienst_sid("wb-plattform") else {
-        return Ok(());
+/// entries cannot be named, and they stay: a missing service ([`DIENST_FEHLT`]) gives the hint [`OHNE_DIENST`], every other
+/// error of the query is [`FILTER`] in the step `filter_konto` with its Win32 code (alt: both stayed silent with 0).
+fn filter_austragen(sys: &mut impl System) -> Result<Hinweis, Ende> {
+    let sid = match sys.dienst_sid("wb-plattform") {
+        Ok(sid) => sid,
+        Err(Fehler::Os(DIENST_FEHLT)) => {
+            return Ok(Some(Ende::mit(
+                0,
+                OHNE_DIENST,
+                DIENST_FEHLT.cast_unsigned(),
+            )));
+        }
+        Err(f) => return Err(Ende::mit(FILTER, "filter_konto", code_von(f).1)),
     };
-    let mut erstes = Ok(());
+    let mut erstes = Ok(None);
     for o in Objekt::ALLE {
         let r = filter_austragen_aus(sys, o, &sid);
         if erstes.is_ok() {
-            erstes = r;
+            erstes = r.map(|()| None);
         }
     }
     erstes
@@ -991,7 +1017,7 @@ fn filter_austragen_aus(sys: &mut impl System, o: Objekt, sid: &str) -> Result<(
     }
 }
 
-fn entfernen(sys: &mut impl System, art: Entfernung) -> Result<(), Ende> {
+fn entfernen(sys: &mut impl System, art: Entfernung) -> Result<Hinweis, Ende> {
     let pd = sys
         .programmdaten()
         .map_err(|f| Ende::aus("programmdaten", f))?;
@@ -1115,9 +1141,9 @@ fn ordner_weg(
 ///   another owner keeps that folder whole). Then `admin\`, `lauf\` and `halter\`, each only own and empty; the mark and the
 ///   level go only when all three are gone. Before all that the entries of the filter engine go: the run of `--erst` set them,
 ///   and no installation that went through holds them yet (without the mark they stay).
-fn zurueckrollen(sys: &mut impl System, pd: &Path) -> Result<(), Ende> {
+fn zurueckrollen(sys: &mut impl System, pd: &Path) -> Result<Hinweis, Ende> {
     if !ebene_eigen(sys, pd)? {
-        return Ok(());
+        return Ok(None);
     }
     let marke = match sys.ordner_lesen(&marke_pfad(pd)) {
         Ok(ist) => sddl_gleich(&ist, MARKE_SDDL),
@@ -1125,7 +1151,7 @@ fn zurueckrollen(sys: &mut impl System, pd: &Path) -> Result<(), Ende> {
         Err(f) => return Err(Ende::aus("rollback_marke", f)),
     };
     if !marke {
-        return ordner_weg(sys, pd, Teil::Ebene, None).map(drop);
+        return ordner_weg(sys, pd, Teil::Ebene, None).map(|_| None);
     }
     // the run of `--erst` set the entries of the filter engine; no installation that went through holds them yet
     let filter = filter_austragen(sys);

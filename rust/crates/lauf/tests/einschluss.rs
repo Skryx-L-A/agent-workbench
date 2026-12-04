@@ -2,8 +2,8 @@
 //! stand-in. It reports its environment, its descriptors, the entries of `/proc/*/environ` that hold the mark, whether
 //! the key of the CA can be opened and whether the search process can be signalled.
 //!
-//! The forwarder of the enclosure is the real `einschluss-weiter`; build it first in the same target folder
-//! (`cargo build -p einschluss --bins`). The cases need a host where `bwrap` may make a user namespace.
+//! The forwarder of the enclosure is the real `einschluss-weiter` (see `vorbau`: next to the test program, named in
+//! `LAUF_TEST_WEITER`, or built by the test). The cases need a host where `bwrap` may make a user namespace.
 
 #![cfg(all(feature = "pruefbau", target_os = "linux"))]
 #![allow(
@@ -14,6 +14,7 @@
 )]
 
 mod gemeinsam;
+mod vorbau;
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -39,23 +40,7 @@ fn bwrap_geht() -> bool {
 }
 
 fn weiter() -> PathBuf {
-    // next to the program, or (for a tree copied by cargo mutants, which builds only this package) where the test runner
-    // names it
-    let neben = PathBuf::from(gemeinsam::LAUF)
-        .parent()
-        .expect("target")
-        .join("einschluss-weiter");
-    let p = if neben.is_file() {
-        neben
-    } else {
-        std::env::var_os("LAUF_TEST_WEITER").map_or(neben, PathBuf::from)
-    };
-    assert!(
-        p.is_file(),
-        "build einschluss-weiter first: {}",
-        p.display()
-    );
-    p
+    vorbau::weiter(gemeinsam::LAUF)
 }
 
 /// A world with the real `bwrap` and the real forwarder.

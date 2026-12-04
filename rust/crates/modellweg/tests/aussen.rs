@@ -1,7 +1,13 @@
 //! The outside tests of section 12 that run without the enclosure: M3 to M7, M9 and M10 against a stand-in of the target on
 //! the loopback, with the program as a process (empty environment) or the library; and the steps of the start and the end.
 //! M1, M2 (inside the enclosure), M8 (TLS, `tests/tls.rs`) and M11 (real harnesses) are not here.
-#![cfg(unix)] // the crate is Unix only (see `src/lib.rs`)
+//!
+//! Under Windows (contract 8, OPEN 41, stage 2) M3 to M7, M9 and M10, the target that cannot be reached or answers late, the
+//! ready line with the port, the wrong call, the check of the peer at the entrance, the public address of step 6 and the
+//! tests of the library run too. The program runs there in the library over its real session port
+//! (`gemeinsam::Eingangslauf`), with a stand-in of the platform service; the process itself, its step 1 and the real
+//! platform service are a case of the VM block. The mode of the socket, its folder, the signals, the parent, inherited
+//! descriptors and step 1 with `kernabbild` have no form under Windows and stay under `cfg(unix)`.
 #![allow(
     clippy::many_single_char_names,
     reason = "short names for case, answer, line and process keep the tables of the tests readable"
@@ -13,24 +19,36 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpListener};
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
+#[cfg(unix)]
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use gemeinsam::{
-    Antwort, Attrappe, FRIST, MODELL, Prozess, SCHLUESSEL, Skript, Wegwerf, anfrage, argv, dienst,
-    enthaelt, koerper, lauf_bis_ende, post, stueckweise, ueber_socket, zeilen,
+    Antwort, Attrappe, FRIST, MODELL, SCHLUESSEL, Skript, Wegwerf, anfrage, dienst, enthaelt,
+    koerper, post, stueckweise, zeilen,
 };
+#[cfg(unix)]
+use gemeinsam::{Prozess, argv, lauf_bis_ende, ueber_socket};
 use modellweg::dienst::{Dienst, FAEDEN_MAX};
 use modellweg::start::{Startfehler, vorbereiten};
-use modellweg::ziel::{FRISTEN, Fristen};
+use modellweg::ziel::{Aufloeser, FRISTEN, Fristen};
 use serde_json::Value;
 
-/// A running program against the stand-in: folder, socket, protocol folder.
+/// A running program against the stand-in: folder, socket, protocol folder. Under Windows the program runs in the library
+/// over its session port (`gemeinsam::Eingangslauf`, with a stand-in of the platform service that names the own session).
 struct Lauf {
+    /// Under Windows: the program over its session port (dropped before the folder).
+    #[cfg(windows)]
+    e: gemeinsam::Eingangslauf,
     w: Wegwerf,
+    #[cfg(unix)]
     p: Prozess,
     /// The arguments of the start, for the check of the visible command line.
     #[cfg(target_os = "linux")]
@@ -38,6 +56,21 @@ struct Lauf {
 }
 
 impl Lauf {
+    #[cfg(windows)]
+    fn start(ziel: &str) -> Self {
+        let w = Wegwerf::neu("lauf");
+        let schluessel = w.schluessel(format!("{SCHLUESSEL}\n").as_bytes());
+        let a = gemeinsam::argv_ohne_socket(ziel, &schluessel, &w.protokoll());
+        let e = gemeinsam::Eingangslauf::start(&a, gemeinsam::Plattformattrappe::sitzung("s-2"));
+        Self { e, w }
+    }
+
+    #[cfg(windows)]
+    fn sende(&self, roh: &[u8]) -> Vec<u8> {
+        self.e.sende(roh)
+    }
+
+    #[cfg(unix)]
     fn start(ziel: &str) -> Self {
         let w = Wegwerf::neu("lauf");
         let schluessel = w.schluessel(format!("{SCHLUESSEL}\n").as_bytes());
@@ -52,10 +85,12 @@ impl Lauf {
         }
     }
 
+    #[cfg(unix)]
     fn socket(&self) -> std::path::PathBuf {
         self.w.pfad("m.sock")
     }
 
+    #[cfg(unix)]
     fn sende(&self, roh: &[u8]) -> Vec<u8> {
         ueber_socket(&self.socket(), roh)
     }
@@ -366,22 +401,16 @@ fn m9_the_name_is_resolved_once_and_only_its_first_addresses_are_used() {
     };
     let w = Wegwerf::neu("m9");
     let schluessel = w.schluessel(format!("{SCHLUESSEL}\n").as_bytes());
-    let args = argv(
-        &w.pfad("m.sock"),
-        "https://ziel.beispiel.invalid:8443/v1",
-        &schluessel,
-        &w.protokoll(),
-    );
     let fristen = Fristen {
         verbinden: Duration::from_secs(1),
         kopf: Duration::from_secs(1),
     };
-    let b = vorbereiten(
-        &args,
-        rustix::process::getuid().as_raw(),
+    let b = vorbereitet(
+        &w,
+        &schluessel,
+        "https://ziel.beispiel.invalid:8443/v1",
         &modellweg::ziel::geteilt(aufloeser),
         fristen,
-        Box::new(|| gemeinsam::ZEIT),
     )
     .expect("ready");
     erstes.set_nonblocking(true).expect("nonblocking");
@@ -433,6 +462,7 @@ fn m10_the_line_carries_no_content() {
 }
 
 #[test]
+#[cfg(unix)]
 fn the_socket_has_mode_0600_and_the_line_the_time_of_the_system() {
     let a = Attrappe::neu(Box::new(|_| vec![antwort(200, "", b"{}")]));
     let vorher = i64::try_from(
@@ -469,6 +499,7 @@ fn the_socket_has_mode_0600_and_the_line_the_time_of_the_system() {
 }
 
 /// Milliseconds of a time text `JJJJ-MM-TTThh:mm:ss.mmmZ` (days from the civil date, Hinnant).
+#[cfg(unix)]
 fn zeit_ms(t: &str) -> i64 {
     let n = |a: usize, b: usize| t[a..b].parse::<i64>().expect("digits");
     let (j, m, d) = (n(0, 4), n(5, 7), n(8, 10));
@@ -482,6 +513,7 @@ fn zeit_ms(t: &str) -> i64 {
 }
 
 #[test]
+#[cfg(unix)]
 fn the_end_tears_running_answers_down_writes_their_lines_and_deletes_the_socket() {
     let a = Attrappe::neu(Box::new(|_| {
         vec![
@@ -521,6 +553,7 @@ fn the_end_tears_running_answers_down_writes_their_lines_and_deletes_the_socket(
 }
 
 #[test]
+#[cfg(unix)]
 fn sigint_ends_too() {
     let mut l = Lauf::start("http://127.0.0.1:9/v1");
     l.p.signal(rustix::process::Signal::INT);
@@ -528,9 +561,58 @@ fn sigint_ends_too() {
     assert!(!l.socket().exists());
 }
 
+/// The start up to readiness in the library (steps 1 to 7 without the process) with the call of `w` against `ziel`: the key
+/// file `schluessel`, the protocol folder of `w` and the socket `m.sock` of `w`.
+#[cfg(unix)]
+fn vorbereitet(
+    w: &Wegwerf,
+    schluessel: &Path,
+    ziel: &str,
+    aufloeser: &Arc<Aufloeser>,
+    fristen: Fristen,
+) -> Result<modellweg::start::Bereit, Startfehler> {
+    vorbereiten(
+        &argv(&w.pfad("m.sock"), ziel, schluessel, &w.protokoll()),
+        rustix::process::getuid().as_raw(),
+        aufloeser,
+        fristen,
+        Box::new(|| gemeinsam::ZEIT),
+    )
+}
+
+/// The start up to readiness in the library under Windows: the same call without a socket; the session port is bound in
+/// step 7.
+#[cfg(windows)]
+fn vorbereitet(
+    w: &Wegwerf,
+    schluessel: &Path,
+    ziel: &str,
+    aufloeser: &Arc<Aufloeser>,
+    fristen: Fristen,
+) -> Result<modellweg::start::Bereit, Startfehler> {
+    vorbereiten(
+        &gemeinsam::argv_ohne_socket(ziel, schluessel, &w.protokoll()),
+        aufloeser,
+        fristen,
+        Box::new(|| gemeinsam::ZEIT),
+    )
+}
+
+/// Under Windows a port of the loopback on which nobody listens, taken from a listener that is dropped again: std has no
+/// bound socket without `listen`. The port is free for a moment, and a stand-in of a test that runs at the same time could
+/// take it (the allocation of the system makes that unlikely; it does not rule it out).
+#[cfg(windows)]
+fn gehaltener_port() -> ((), u16) {
+    let horcher = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = horcher.local_addr().expect("address").port();
+    drop(horcher);
+    ((), port)
+}
+
 /// A port of the loopback that the test holds and on which nobody listens: a socket bound to it without `listen`.
 /// A connection to it is refused, and while the socket lives no other test gets the port. A port that was bound and
 /// given back could go to a stand-in of a test that runs at the same time, which then answers.
+#[cfg(unix)]
 fn gehaltener_port() -> (rustix::fd::OwnedFd, u16) {
     use rustix::net::{AddressFamily, SocketType, bind, getsockname, socket};
     let s = socket(AddressFamily::INET, SocketType::STREAM, None).expect("socket");
@@ -560,22 +642,16 @@ fn a_target_that_cannot_be_reached_or_answers_late() {
     let port = stumm.local_addr().expect("addr").port();
     let w = Wegwerf::neu("frist");
     let schluessel = w.schluessel(format!("{SCHLUESSEL}\n").as_bytes());
-    let args = argv(
-        &w.pfad("m.sock"),
-        &format!("http://127.0.0.1:{port}/v1"),
-        &schluessel,
-        &w.protokoll(),
-    );
     let fristen = Fristen {
         verbinden: FRISTEN.verbinden,
         kopf: Duration::from_millis(500),
     };
-    let b = vorbereiten(
-        &args,
-        rustix::process::getuid().as_raw(),
+    let b = vorbereitet(
+        &w,
+        &schluessel,
+        &format!("http://127.0.0.1:{port}/v1"),
         &modellweg::ziel::geteilt(gemeinsam_aufloeser),
         fristen,
-        Box::new(|| gemeinsam::ZEIT),
     )
     .expect("ready");
     let start = Instant::now();
@@ -601,6 +677,7 @@ fn gemeinsam_aufloeser(_: &str, _: u16) -> io::Result<Vec<SocketAddr>> {
 }
 
 #[test]
+#[cfg(unix)]
 fn the_steps_before_readiness() {
     let w = Wegwerf::neu("schritte");
     let schluessel = w.schluessel(format!("{SCHLUESSEL}\n").as_bytes());
@@ -707,6 +784,7 @@ fn the_steps_before_readiness() {
 }
 
 #[test]
+#[cfg(unix)]
 fn step_1_turns_the_shielding_into_a_note_or_exit_5() {
     use kernabbild::{Abbruch, Abgeschirmt, Hinweis};
     use modellweg::start::abschirmen;
@@ -758,6 +836,7 @@ fn step_1_turns_the_shielding_into_a_note_or_exit_5() {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_socket_folder_that_is_a_link_ends_the_start_with_74() {
     let w = Wegwerf::neu("verweis");
     let schluessel = w.schluessel(format!("{SCHLUESSEL}\n").as_bytes());
@@ -785,6 +864,7 @@ fn a_socket_folder_that_is_a_link_ends_the_start_with_74() {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_link_above_the_folder_of_the_socket_ends_the_start_with_74() {
     let w = Wegwerf::neu("ueber");
     let schluessel = w.schluessel(format!("{SCHLUESSEL}\n").as_bytes());
@@ -819,6 +899,7 @@ fn a_link_above_the_folder_of_the_socket_ends_the_start_with_74() {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_socket_folder_other_users_may_write_into_ends_the_start_with_74() {
     let w = Wegwerf::neu("offen");
     let schluessel = w.schluessel(format!("{SCHLUESSEL}\n").as_bytes());
@@ -847,6 +928,7 @@ fn a_socket_folder_other_users_may_write_into_ends_the_start_with_74() {
 }
 
 #[test]
+#[cfg(unix)]
 fn the_key_is_in_no_argument_and_no_environment() {
     let l = Lauf::start("http://127.0.0.1:9/v1");
     let pid = l.p.pid();
@@ -941,7 +1023,7 @@ fn warte_ende(pid: i32, grund: &str) {
     let ende = Instant::now() + FRIST;
     let mut geendet = false;
     while !geendet {
-        geendet = !std::path::Path::new(&format!("/proc/{pid}")).exists() || zombie(pid);
+        geendet = !Path::new(&format!("/proc/{pid}")).exists() || zombie(pid);
         if Instant::now() > ende {
             break;
         }
@@ -1009,7 +1091,7 @@ fn unter_hilfsprozess(
 
 /// Waits at most [`FRIST`] for `pfad` to exist.
 #[cfg(target_os = "linux")]
-fn warte_datei(pfad: &std::path::Path, grund: &str) {
+fn warte_datei(pfad: &Path, grund: &str) {
     let ende = Instant::now() + FRIST;
     while !pfad.exists() {
         assert!(Instant::now() < ende, "{grund}");
@@ -1062,7 +1144,7 @@ fn an_inherited_sig_ign_does_not_swallow_the_death_signal_before_readiness() {
         // step 5 writes the count file first and waits for the lock after it: from here on nothing becomes ready
         warte_datei(&zaehldatei, "step 5 of the trial run was not reached");
         assert!(
-            std::path::Path::new(&format!("/proc/{pid}")).exists() && !zombie(pid),
+            Path::new(&format!("/proc/{pid}")).exists() && !zombie(pid),
             "ignoriert={ignoriert}: the program ended before its parent"
         );
         // SIGKILL: a SIGTERM would not reach a helper that ignores it
@@ -1227,7 +1309,174 @@ fn a_half_closed_request_is_not_served_after_the_tear_down() {
     assert_eq!(zeilen(&w.protokoll()).len(), 1);
 }
 
+/// Under Windows the program reads the call after step 1 (the core image step, OPEN 44a); here the call through the
+/// library: the wrong call ends with exit 64 and the line `mw.aufruf`, nothing on stdout, so no port is named.
+/// `--socket` is unknown there.
 #[test]
+#[cfg(windows)]
+fn the_wrong_call_starts_nothing() {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let ergebnis = modellweg::start::starten(
+        &[OsString::from("--socket")],
+        &modellweg::ziel::geteilt(gemeinsam_aufloeser),
+        FRISTEN,
+        Box::new(|| gemeinsam::ZEIT),
+        &mut out,
+        &mut err,
+    );
+    assert_eq!(
+        (ergebnis.err(), out.as_slice(), err.as_slice()),
+        (Some(64), &b""[..], &b"mw.aufruf: Aufruf ungueltig\n"[..])
+    );
+}
+
+/// The ready line under Windows names the session port, and the program serves on it on both loopbacks (`127.0.0.1` and
+/// `[::1]`, contract 8, section 17a.3): one request on each reaches the target, with one line each.
+#[test]
+#[cfg(windows)]
+fn the_ready_line_names_the_session_port_on_both_loopbacks() {
+    let a = Attrappe::neu(Box::new(|_| vec![antwort(200, "", b"{}")]));
+    let l = Lauf::start(&a.ziel());
+    for adresse in [
+        SocketAddr::from(([127, 0, 0, 1], l.e.port)),
+        SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, l.e.port)),
+    ] {
+        let mut s = std::net::TcpStream::connect(adresse).expect("connect");
+        s.set_read_timeout(Some(FRIST)).expect("timeout");
+        s.write_all(&post(&koerper("x"), "")).expect("send");
+        let mut roh = Vec::new();
+        let _ = s.read_to_end(&mut roh);
+        assert_eq!(Antwort::lies(&roh).status, 200, "{adresse}");
+    }
+    assert_eq!(a.verbunden.load(Ordering::SeqCst), 2);
+    assert_eq!(l.zeilen().len(), 2);
+}
+
+/// The check of the peer at the entrance under Windows (contract 8, section 17a.3, addendum E1): only a peer of the own
+/// session is served (M3 and the other tests with `Lauf`). A peer of another session, the answer `dienst.peer_unbekannt`,
+/// a failed question, an answer outside the closed form and an answer after 500 ms close the connection without a byte and
+/// write exactly one line `abgelehnt` with status 403 and the code; the target is never touched. The code
+/// `mw.schein_falsch` of section 17a.5 has no form here: the entrance checks no certificate of the run (OPEN 41).
+#[test]
+#[cfg(windows)]
+fn the_entrance_serves_only_a_peer_of_the_own_session() {
+    use gemeinsam::Plattformattrappe as P;
+    let faelle = [
+        (
+            "fremde_sitzung",
+            P::sitzung("s-3"),
+            "mw.peer_fremde_sitzung",
+        ),
+        (
+            "peer_unbekannt",
+            P::antwortet(
+                Some(br#"{"ok":false,"code":"dienst.peer_unbekannt"}"#.to_vec()),
+                Duration::ZERO,
+            ),
+            "mw.peer_fremde_sitzung",
+        ),
+        (
+            "dienst_fehlt",
+            P::antwortet(None, Duration::ZERO),
+            "mw.peer_fehler",
+        ),
+        (
+            "andere_form",
+            P::antwortet(Some(br#"{"ok":true}"#.to_vec()), Duration::ZERO),
+            "mw.peer_fehler",
+        ),
+        (
+            "zu_spaet",
+            P::sitzung_nach("s-2", Duration::from_millis(1500)),
+            "mw.peer_frist",
+        ),
+    ];
+    for (name, plattform, code) in faelle {
+        let a = Attrappe::neu(Box::new(|_| vec![antwort(200, "", b"{}")]));
+        let w = Wegwerf::neu(name);
+        let schluessel = w.schluessel(format!("{SCHLUESSEL}\n").as_bytes());
+        let args = gemeinsam::argv_ohne_socket(&a.ziel(), &schluessel, &w.protokoll());
+        let mut e = gemeinsam::Eingangslauf::start(&args, plattform.clone());
+        let roh = e.sende(&post(&koerper("x"), ""));
+        assert!(roh.is_empty(), "{name}: {}", String::from_utf8_lossy(&roh));
+        assert!(e.beende(), "{name}: the refusal did not end");
+        assert_eq!(plattform.gefragt.load(Ordering::SeqCst), 1, "{name}");
+        assert_eq!(a.verbunden.load(Ordering::SeqCst), 0, "{name}");
+        let z = zeilen(&w.protokoll());
+        assert_eq!(z.len(), 1, "{name}");
+        assert_eq!(
+            (
+                z[0]["ergebnis"].as_str(),
+                z[0]["grund"].as_str(),
+                z[0]["status"].as_u64()
+            ),
+            (Some("abgelehnt"), Some(code), Some(403)),
+            "{name}"
+        );
+    }
+}
+
+/// Step 6 of mode 1 under Windows (decision E2, OPEN 47): a name that resolves to one address outside the network of the
+/// firm ends the start with exit 69 `mw.ziel_oeffentlich` and writes no ready line, so no session port is named; only the
+/// switch `--ziel-oeffentlich` lets the same answer through. A private answer starts without the switch.
+#[test]
+#[cfg(windows)]
+fn a_name_with_a_public_address_ends_the_start_unless_the_switch_is_given() {
+    let start = |name: &str, antwort: Vec<SocketAddr>, schalter: bool| -> Option<u8> {
+        let w = Wegwerf::neu(name);
+        let schluessel = w.schluessel(format!("{SCHLUESSEL}\n").as_bytes());
+        let mut a = gemeinsam::argv_ohne_socket(
+            "https://gateway.beispiel.invalid/v1",
+            &schluessel,
+            &w.protokoll(),
+        );
+        if schalter {
+            a.push(OsString::from("--ziel-oeffentlich"));
+        }
+        let aufloeser = move |host: &str, port: u16| -> io::Result<Vec<SocketAddr>> {
+            assert_eq!((host, port), ("gateway.beispiel.invalid", 443));
+            Ok(antwort.clone())
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        match modellweg::start::starten(
+            &a,
+            &modellweg::ziel::geteilt(aufloeser),
+            FRISTEN,
+            Box::new(|| gemeinsam::ZEIT),
+            &mut out,
+            &mut err,
+        ) {
+            Ok(b) => {
+                assert_eq!(
+                    out,
+                    modellweg::eingang::bereit_zeile(b.paar.port).into_bytes(),
+                    "{name}"
+                );
+                assert!(err.is_empty(), "{name}");
+                None
+            }
+            Err(exit) => {
+                assert!(out.is_empty(), "{name}");
+                assert_eq!(
+                    err, b"mw.ziel_oeffentlich: Ziel ausserhalb des Firmennetzes\n",
+                    "{name}"
+                );
+                Some(exit)
+            }
+        }
+    };
+    let privat: SocketAddr = "10.0.0.1:443".parse().expect("addr");
+    let oeffentlich: SocketAddr = "203.0.113.7:443".parse().expect("addr");
+    assert_eq!(
+        start("e2-gemischt", vec![privat, oeffentlich], false),
+        Some(69)
+    );
+    assert_eq!(start("e2-schalter", vec![privat, oeffentlich], true), None);
+    assert_eq!(start("e2-privat", vec![privat], false), None);
+}
+
+#[test]
+#[cfg(unix)]
 fn the_wrong_call_starts_nothing() {
     let (exit, out, err) = lauf_bis_ende(&[OsString::from("--socket")]);
     assert_eq!(
@@ -1291,6 +1540,7 @@ fn a_finished_request_does_not_take_others_out_of_the_tear_down() {
 /// child is started meanwhile. Had it inherited the end, the other side would see no end until the child ends (3 s), so
 /// the read of 1 s ran out. Without the lock in `starte` this test is red.
 #[test]
+#[cfg(unix)]
 fn a_child_does_not_inherit_a_descriptor_in_the_making() {
     use rustix::io::{FdFlags, fcntl_setfd};
     let (bereit_tx, bereit_rx) = std::sync::mpsc::channel();
@@ -1404,6 +1654,7 @@ fn a_broken_answer_keeps_its_head_and_drops_the_held_bytes() {
 /// stdout and deletes the socket it made. The program reads its own threads for this (`tests/sicherer_modus.rs`,
 /// MW-L5); here the answer of that reading comes from the test.
 #[test]
+#[cfg(unix)]
 fn a_child_before_the_ready_line_ends_the_start() {
     let w = Wegwerf::neu("kind");
     let schluessel = w.schluessel(format!("{SCHLUESSEL}\n").as_bytes());
@@ -1467,6 +1718,7 @@ fn a_child_before_the_ready_line_ends_the_start() {
 /// with exit 69 `mw.ziel_oeffentlich` before the socket, also behind a private address; only the switch
 /// `--ziel-oeffentlich` lets the same answer through. A private answer starts without the switch.
 #[test]
+#[cfg(unix)]
 fn a_name_with_a_public_address_ends_the_start_unless_the_switch_is_given() {
     let start = |name: &str, antwort: Vec<SocketAddr>, schalter: bool| {
         let w = Wegwerf::neu(name);

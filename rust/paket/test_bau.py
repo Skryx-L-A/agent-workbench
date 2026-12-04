@@ -6378,6 +6378,49 @@ class MsiBau(unittest.TestCase):
         self.assertEqual(self.bau.mergemodul_auspacken(dict(zeile, paket_sha256=zeile3["paket_sha256"]), datei, ziel)[0][0],
                          "mergemodul_nicht_im_paket")
 
+    # F2 (OPEN 52 (a)): the version of the package equals the version of the crate dienst
+    def baum_mit_dienst(self, crate, workspace=None):
+        rust = os.path.join(self.ordner, "baum")
+        os.makedirs(os.path.join(rust, "crates", "dienst"), exist_ok=True)
+        with open(os.path.join(rust, "crates", "dienst", "Cargo.toml"), "w", encoding="utf-8") as f:
+            f.write(crate)
+        if workspace is not None:
+            with open(os.path.join(rust, "Cargo.toml"), "w", encoding="utf-8") as f:
+                f.write(workspace)
+        return rust
+
+    def test_the_version_of_the_crate_dienst_is_read_from_the_crate_or_the_workspace(self):
+        rust = self.baum_mit_dienst('[package]\nname = "dienst"\nversion = "1.2.3" # Kommentar\n\n[dependencies]\nversion = "9.9.9"\n')
+        self.assertEqual(self.bau.dienst_fassung(rust), "1.2.3")
+        self.assertEqual(self.bau.dienst_fassung_pruefen(rust, "1.2.3"), [])
+        rust = self.baum_mit_dienst('[package]\nname = "dienst"\nversion.workspace = true\n',
+                                    '[workspace]\nmembers = []\n\n[workspace.package]\nversion = "2.0.1"\nedition = "2024"\n')
+        self.assertEqual(self.bau.dienst_fassung(rust), "2.0.1")
+        self.assertEqual(self.bau.dienst_fassung(RUST), "0.1.0")
+
+    def test_a_version_of_the_crate_dienst_that_is_missing_or_other_is_red(self):
+        rust = self.baum_mit_dienst('[package]\nname = "dienst"\nversion = "1.2.3"\n')
+        p = self.bau.dienst_fassung_pruefen(rust, "1.2.4")
+        self.assertEqual([c for c, *_ in p], ["version_dienst"])
+        self.assertIn("1.2.3", p[0][2])
+        rust = self.baum_mit_dienst('[package]\nname = "dienst"\nversion.workspace = true\n', '[workspace.package]\nedition = "2024"\n')
+        self.assertEqual([c for c, *_ in self.bau.dienst_fassung_pruefen(rust, "1.2.3")], ["version_dienst"])
+        rust = self.baum_mit_dienst('[package]\nname = "dienst"\n')
+        self.assertEqual([c for c, *_ in self.bau.dienst_fassung_pruefen(rust, "1.2.3")], ["version_dienst"])
+        self.assertEqual([c for c, *_ in self.bau.dienst_fassung_pruefen(os.path.join(self.ordner, "leer"), "1.2.3")],
+                         ["version_dienst"])
+
+    def test_msi_with_a_version_other_than_the_crate_dienst_ends_65_before_anything_else(self):
+        datei, _ = self.vsix()
+        ausgabe, arbeit = os.path.join(self.ordner, "aus"), os.path.join(self.ordner, "arbeit")
+        r = self.lauf("msi", "--rust", RUST, "--stufe", self.stufe, "--version", "0.2.0", "--msm-paket", datei, "--ausgabe", ausgabe,
+                      "--arbeit", arbeit)
+        self.assertEqual(r.returncode, 65, r.stderr)
+        self.assertTrue(r.stderr.startswith("paket.version_dienst:"), r.stderr)
+        self.assertIn("crates/dienst 0.1.0", r.stderr)
+        self.assertFalse(os.path.exists(ausgabe))
+        self.assertFalse(os.path.exists(arbeit))
+
     def test_msi_with_the_wrong_package_ends_70_before_anything_is_built(self):
         datei, _ = self.vsix()
         ausgabe = os.path.join(self.ordner, "aus")

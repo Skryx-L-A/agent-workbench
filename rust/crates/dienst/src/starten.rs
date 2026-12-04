@@ -349,12 +349,123 @@ pub(crate) fn alte_zielliste_raeumen(lauf: &Lauf, n: usize) -> bool {
 #[cfg(windows)]
 pub(crate) use crate::sys::alte_zielliste_raeumen;
 
-/// The answer of [`kennung_belegt`] after DI12 point 15a: called only for a number above every number this run of the service handed out,
-/// so a target list that alone takes it was left by an earlier run; [`alte_zielliste_raeumen`] removes it and the number is asked again.
-/// `Ok(true)`: taken, `Ok(false)`: free, `Err(())`: refuse the start.
+/// The names `werkbank-lauf` binds in the socket folder `<laufzeit>/s-<n>` of a session (contract 1, step 7 and the holding process):
+/// the search, the model path and the requests. Nothing else belongs there.
+#[cfg(unix)]
+pub(crate) const SOCKETORDNER_NAMEN: [&str; 3] = ["such.sock", "modell.sock", "anfr.sock"];
+
+/// DI12 point 15b (decision of the orchestrator, 03.12.2026): removes the socket folder `<laufzeit>/s-<n>` of an ended session and reports
+/// whether it did. The caller asks only for a number above every number this run of the service handed out (as for point 15a).
+///
+/// Orphaned means, all at once: `lauf.laufzeit` is set; every entry of the number other than the socket folder and the target list is
+/// missing (`NotFound`; the session folder and the conversation hold a running session from step 8 on); the folder `lauf.laufzeit` opens
+/// with `O_DIRECTORY | O_NOFOLLOW` and belongs to the own user; `s-<n>` below it is a folder (no link) of the own user with mode exactly 0700,
+/// as `werkbank-lauf` makes it; it holds nothing but sockets of the own user named in [`SOCKETORDNER_NAMEN`]; and no socket has a listener
+/// (`connect` gives `ECONNREFUSED`; a search or a model path that outlived its watcher still listens and keeps the folder).
+///
+/// SECURITY: removing only through descriptors: `openat` with `O_DIRECTORY | O_NOFOLLOW` (device and inode equal to the `statat` result),
+/// `unlinkat` of each checked socket relative to the open folder, then `unlinkat(AT_REMOVEDIR)` relative to the open `lauf.laufzeit`; an
+/// entry that came in between makes the last call fail, and the folder stays. In every doubt nothing is removed; a folder that stays keeps
+/// the number taken as before.
+#[cfg(unix)]
+pub(crate) fn alter_socketordner_raeumen(lauf: &Lauf, n: usize) -> bool {
+    use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, fstat, openat, statat, unlinkat};
+    use std::os::unix::ffi::OsStrExt;
+    let Some(laufzeit) = lauf.laufzeit.as_deref() else {
+        return false;
+    };
+    let name = format!("s-{n}");
+    let ordner = Path::new(laufzeit).join(&name);
+    let liste = lauf
+        .ziellisten
+        .as_deref()
+        .map(|z| Path::new(z).join(zielliste_name(n)));
+    let andere_frei = eintraege_der_nummer(lauf, n)
+        .iter()
+        .filter(|p| **p != ordner && Some(*p) != liste.as_ref())
+        .all(|p| matches!(std::fs::symlink_metadata(p), Err(e) if e.kind() == std::io::ErrorKind::NotFound));
+    if !andere_frei {
+        return false;
+    }
+    let eigen = rustix::process::geteuid().as_raw();
+    let Ok(fd) = openat(CWD, laufzeit, crate::loeschen::ORDNER_OFFEN, Mode::empty()) else {
+        return false;
+    };
+    if !fstat(&fd).is_ok_and(|st| st.st_uid == eigen) {
+        return false;
+    }
+    let Ok(cname) = std::ffi::CString::new(name) else {
+        return false;
+    };
+    let Ok(st) = statat(&fd, &cname, AtFlags::SYMLINK_NOFOLLOW) else {
+        return false;
+    };
+    if st.st_uid != eigen || st.st_mode & 0o7777 != 0o700 {
+        return false;
+    }
+    // only a folder opens with `O_DIRECTORY | O_NOFOLLOW` (a link or a file does not), and it must be the one `statat` saw
+    let Ok(sub) = openat(&fd, &cname, crate::loeschen::ORDNER_OFFEN, Mode::empty()) else {
+        return false;
+    };
+    if !fstat(&sub).is_ok_and(|s2| (s2.st_dev, s2.st_ino) == (st.st_dev, st.st_ino)) {
+        return false;
+    }
+    let Ok(eintraege) = Dir::read_from(&sub) else {
+        return false;
+    };
+    let mut sockets = Vec::new();
+    for e in eintraege {
+        let Ok(e) = e else {
+            return false;
+        };
+        let en = e.file_name().to_owned();
+        if matches!(en.to_bytes(), b"." | b"..") {
+            continue;
+        }
+        let bekannt = SOCKETORDNER_NAMEN
+            .iter()
+            .any(|s| s.as_bytes() == en.to_bytes());
+        let socket_eigen = statat(&sub, &en, AtFlags::SYMLINK_NOFOLLOW).is_ok_and(|s| {
+            FileType::from_raw_mode(s.st_mode) == FileType::Socket && s.st_uid == eigen
+        });
+        if !bekannt || !socket_eigen {
+            return false;
+        }
+        sockets.push(en);
+    }
+    // a listener lives: the folder has an owner. Only `ECONNREFUSED` says no one listens; any other answer is a doubt.
+    let tot = |en: &std::ffi::CString| {
+        let pfad = ordner.join(std::ffi::OsStr::from_bytes(en.to_bytes()));
+        matches!(crate::sys::UnixStream::connect(pfad), Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused)
+    };
+    if !sockets.iter().all(tot) {
+        return false;
+    }
+    sockets
+        .iter()
+        .all(|en| unlinkat(&sub, en, AtFlags::empty()).is_ok())
+        && unlinkat(&fd, &cname, AtFlags::REMOVEDIR).is_ok()
+}
+
+// Windows (section 21): `werkbank-lauf` runs steps 0 to 2 only there (`rust/crates/lauf/src/lib.rs`), so no socket folder is ever made.
+#[cfg(windows)]
+pub(crate) use crate::sys::alter_socketordner_raeumen;
+
+/// The answer of [`kennung_belegt`] after DI12 points 15a and 15b: called only for a number above every number this run of the service
+/// handed out, so an orphaned socket folder or a target list that alone takes it was left by an earlier run. First
+/// [`alter_socketordner_raeumen`], then [`alte_zielliste_raeumen`] (whose condition asks for a missing socket folder); after a removal
+/// the number is asked again. `Ok(true)`: taken, `Ok(false)`: free, `Err(())`: refuse the start.
 pub(crate) fn nummer_vergebbar(lauf: &Lauf, n: usize) -> Result<bool, ()> {
     match kennung_belegt(lauf, n) {
-        Ok(true) if alte_zielliste_raeumen(lauf, n) => kennung_belegt(lauf, n),
+        Ok(true) => {
+            let ordner = alter_socketordner_raeumen(lauf, n);
+            let liste = alte_zielliste_raeumen(lauf, n);
+            if ordner || liste {
+                kennung_belegt(lauf, n)
+            } else {
+                Ok(true)
+            }
+        }
         andere => andere,
     }
 }
@@ -1292,6 +1403,105 @@ mod tests {
         // the number has no upper bound here: the identifier counts, not the frame number
         std::fs::write(z.join("s-300.zielliste.json"), b"{}").expect("file");
         assert!(alte_zielliste_raeumen(&lauf, 300));
+        let _ = std::fs::remove_dir_all(&o);
+    }
+
+    /// A socket folder `<l>/<name>` as `werkbank-lauf` makes it (0700) with the dead sockets `socks` (bound, then closed: the file stays).
+    fn socketordner(l: &Path, name: &str, socks: &[&str]) -> PathBuf {
+        let d = l.join(name);
+        std::fs::create_dir(&d).expect("dir");
+        std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700)).expect("mode");
+        for s in socks {
+            drop(std::os::unix::net::UnixListener::bind(d.join(s)).expect("bind"));
+        }
+        d
+    }
+
+    /// DI12 point 15b: the orphaned own socket folder of an earlier run is removed and the number is handed out; everything else stays
+    /// and keeps the number taken (the case of the watcher ended with SIGKILL: before this point `nummer_vergebbar` answered `Ok(true)`).
+    #[test]
+    fn ein_verwaister_socketordner_wird_geraeumt_alles_andere_bleibt() {
+        use std::os::unix::fs::symlink;
+        let (o, lauf) = vier("sockel");
+        let l = o.join("l");
+        // the case of the finding: the watcher was killed, the dead sockets lie, nobody listens; the number is free again
+        socketordner(&l, "s-1", &SOCKETORDNER_NAMEN);
+        socketordner(&l, "s-2", &[]);
+        assert_eq!(nummer_vergebbar(&lauf, 1), Ok(false), "dead sockets");
+        assert!(!l.join("s-1").exists());
+        assert!(
+            l.join("s-2").exists(),
+            "only the folder of the number asked for"
+        );
+        assert_eq!(nummer_vergebbar(&lauf, 2), Ok(false), "empty");
+        // nothing there: nothing to do
+        assert!(!alter_socketordner_raeumen(&lauf, 2));
+        // what does not fit the pattern stays and keeps the number taken
+        let fremd = socketordner(&l, "s-3", &["such.sock"]);
+        std::fs::write(fremd.join("notiz.txt"), b"x").expect("file");
+        let unterordner = socketordner(&l, "s-4", &[]);
+        std::fs::create_dir(unterordner.join("such.sock")).expect("dir");
+        let datei = socketordner(&l, "s-5", &[]);
+        std::fs::write(datei.join("modell.sock"), b"x").expect("file");
+        let offen = socketordner(&l, "s-6", &["such.sock"]);
+        std::fs::set_permissions(&offen, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        let ziel = socketordner(&o, "ziel", &["such.sock"]);
+        symlink(&ziel, l.join("s-7")).expect("link");
+        symlink(o.join("fehlt"), l.join("s-8")).expect("dead link");
+        std::fs::write(l.join("s-9"), b"x").expect("file");
+        let verweis = socketordner(&l, "s-10", &[]);
+        symlink(o.join("ziel").join("such.sock"), verweis.join("such.sock")).expect("link");
+        socketordner(&l, "s-15", &["fremd.sock"]);
+        let datei_0700 = l.join("s-16");
+        std::fs::write(&datei_0700, b"x").expect("file");
+        std::fs::set_permissions(&datei_0700, std::fs::Permissions::from_mode(0o700))
+            .expect("mode");
+        for n in (3..=10).chain(15..=16) {
+            assert!(!alter_socketordner_raeumen(&lauf, n), "{n}");
+            assert_eq!(nummer_vergebbar(&lauf, n), Ok(true), "{n}");
+            assert!(
+                std::fs::symlink_metadata(l.join(format!("s-{n}"))).is_ok(),
+                "{n}"
+            );
+        }
+        assert!(fremd.join("notiz.txt").exists() && ziel.join("such.sock").exists());
+        // a listener lives (a search that outlived its watcher): the folder has an owner and stays
+        let lebt = socketordner(&l, "s-11", &["modell.sock"]);
+        let hoerer = std::os::unix::net::UnixListener::bind(lebt.join("such.sock")).expect("bind");
+        assert!(!alter_socketordner_raeumen(&lauf, 11));
+        assert!(lebt.join("such.sock").exists() && lebt.join("modell.sock").exists());
+        drop(hoerer);
+        assert!(alter_socketordner_raeumen(&lauf, 11), "dead now");
+        // another entry of the number lies (a session may still run): the folder stays
+        for (d, name) in [
+            ("s", "s-12"),
+            ("m", "s-12.suche.json"),
+            ("m", "s-12.modellweg.json"),
+        ] {
+            socketordner(&l, "s-12", &[]);
+            std::fs::write(o.join(d).join(name), b"x").expect("entry");
+            assert!(!alter_socketordner_raeumen(&lauf, 12), "{d}/{name}");
+            assert!(l.join("s-12").exists(), "{d}/{name}");
+            std::fs::remove_file(o.join(d).join(name)).expect("rm");
+            std::fs::remove_dir(l.join("s-12")).expect("rm");
+        }
+        // an old target list next to it does not keep the folder; both are removed and the number is free
+        socketordner(&l, "s-13", &["such.sock"]);
+        std::fs::write(o.join("z").join("s-13.zielliste.json"), b"{}").expect("file");
+        assert_eq!(nummer_vergebbar(&lauf, 13), Ok(false));
+        assert!(!l.join("s-13").exists() && !o.join("z").join("s-13.zielliste.json").exists());
+        // without the key nothing is removed; the key names a link to the folder: O_NOFOLLOW refuses it
+        socketordner(&l, "s-14", &[]);
+        let ohne = lauf_mit(Some(&o.join("s")), Some(&o.join("z")), None, None);
+        assert!(!alter_socketordner_raeumen(&ohne, 14));
+        let lv = o.join("l-verweis");
+        symlink(&l, &lv).expect("link");
+        let ueber_verweis = lauf_mit(None, None, Some(&lv), None);
+        assert!(!alter_socketordner_raeumen(&ueber_verweis, 14));
+        assert!(l.join("s-14").exists());
+        // the identifier counts, not the frame number
+        socketordner(&l, "s-300", &[]);
+        assert!(alter_socketordner_raeumen(&lauf, 300));
         let _ = std::fs::remove_dir_all(&o);
     }
 }

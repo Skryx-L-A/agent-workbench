@@ -108,6 +108,13 @@ pub fn programm(args: &[OsString]) -> i32 {
     if let Some(code) = sys::dll_suche_haerten() {
         return code;
     }
+    // section 2 (decision of the orchestrator, 03.12.2026): `wb-dienst --version` alone prints one line with the version of this
+    // crate, which the package build holds equal to the version of the package, and ends with 0; it reads no start file and starts nothing
+    if let [einzig] = args
+        && einzig == "--version"
+    {
+        return fassung_ausgeben(&mut std::io::stdout());
+    }
     // Windows (section 21a point 5): `wb-dienst --starter ..` is the starter of every child in its pseudo console; it ends the process
     // itself with the code of the program
     #[cfg(windows)]
@@ -177,6 +184,14 @@ fn starten(pfad: &Path) -> Result<Dienst, StartFehler> {
     let start = lesen(pfad)?;
     rechte_pruefen(&start)?;
     Dienst::neu(start)
+}
+
+/// `wb-dienst --version` (section 2): the line `wb-dienst <version>` on `aus`; 0, or 1 when it cannot be written.
+fn fassung_ausgeben(aus: &mut impl Write) -> i32 {
+    match writeln!(aus, "wb-dienst {}", env!("CARGO_PKG_VERSION")) {
+        Ok(()) => 0,
+        Err(_) => 1,
+    }
 }
 
 /// One line on stderr; returns the exit code of the error.

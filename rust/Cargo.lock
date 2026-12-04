@@ -3468,6 +3468,7 @@ dependencies = [
 name = "regelebenen"
 version = "0.1.0"
 dependencies = [
+ "einstellungen",
  "formate",
  "serde",
  "serde_json",

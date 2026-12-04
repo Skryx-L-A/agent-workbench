@@ -2685,9 +2685,13 @@ mod tests {
     }
 
     /// `erhoeht` reads the token. Elevated: a managed folder and a file in it are made below `%ProgramData%` for the own user as
-    /// reader, and `verwaltet_oeffnen` takes both at once (the folder while its handle is held); a second creation is `Besteht`;
-    /// another reader is refused. Not elevated: the creation ends with `Os` (the system refuses the owner) and leaves nothing.
-    /// Both: a parent that is an own folder of the person fails the check of the parent, and nothing is made.
+    /// reader. While the handle of the creation is held, `verwaltet_oeffnen` of the folder ends with `Os(32)`
+    /// (`ERROR_SHARING_VIOLATION`): that handle holds `DELETE`, and `verwaltet_mit` shares no delete, so nobody renames or
+    /// deletes the entry while it is open (measured in a VM, 03.12.2026, elevated as NETWORK and BATCH; decision of the
+    /// orchestrator, 03.12.2026). alt: "takes both at once (the folder while its handle is held)". With the handle closed it
+    /// takes the folder and the file; a second creation is `Besteht`; another reader is refused. Not elevated: the creation ends
+    /// with `Os` (the system refuses the owner) and leaves nothing. Both: a parent that is an own folder of the person fails the
+    /// check of the parent, and nothing is made.
     #[test]
     #[allow(clippy::print_stderr)]
     fn verwaltet_anlegen_und_sofort_oeffnen() {
@@ -2716,6 +2720,12 @@ mod tests {
             return;
         }
         let griff = verwaltet_anlegen_mit_leser(&o, Art::Ordner, &leser).expect("managed folder");
+        // 32 = ERROR_SHARING_VIOLATION: the handle of the creation holds DELETE, and the second open shares no delete.
+        assert_eq!(
+            verwaltet_oeffnen(&o, Art::Ordner, &leser).err(),
+            Some(Fehler::Os(32))
+        );
+        drop(griff);
         assert!(verwaltet_oeffnen(&o, Art::Ordner, &leser).is_ok());
         assert_eq!(
             verwaltet_anlegen_mit_leser(&o, Art::Ordner, &leser).err(),
@@ -2742,7 +2752,6 @@ mod tests {
             verwaltet_oeffnen(&d, Art::Ordner, &leser).err(),
             Some(Fehler::Art)
         );
-        drop(griff);
         std::fs::remove_file(&d).expect("remove file");
         std::fs::remove_dir(&o).expect("remove folder");
     }

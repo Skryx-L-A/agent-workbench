@@ -53,3 +53,25 @@ it.
 - A changed file in this folder selects the crate of its name for `WB_MUTANTS_BASIS`, in full.
 - The exclusions of `.cargo/mutants.toml` (code behind `cfg(windows)` and `rangkern serve`) stay there: cargo-mutants
   reads that file itself.
+
+## lauf with the feature `pruefbau` outside the gate
+
+The tests `tests/einschluss.rs` and `tests/paket.rs` of lauf start the program `einschluss-weiter` of the crate
+einschluss. Since 03.12.2026 they build it themselves when it is neither next to the test program nor named in
+`LAUF_TEST_WEITER` (`crates/lauf/tests/vorbau/mod.rs`): once per test program, `--locked` and `--offline`, in
+`<target>/vorbau-weiter`. A direct call such as `cargo mutants -p lauf --features pruefbau --in-diff <diff>` therefore
+starts with a green baseline without a build beforehand (measured on peer, 03.12.2026). The gate still builds the
+program first and names it in `LAUF_TEST_WEITER`; a set `LAUF_TEST_WEITER` goes first.
+
+Mutants of lauf are start code and run only in the enclosure on peer. The test world of lauf lies below `$HOME/.cache`
+(`crates/lauf/tests/gemeinsam/mod.rs`), so the home inside the enclosure must be writable. An enclosure that gives a
+writable throw-away home needs nothing more. Fallback for an older form of the enclosure that binds the real home
+read-only: the call names a home below the root of the enclosure, for the cargo call only:
+
+```
+bash <enclosure script> /var/tmp/<name> env HOME=/var/tmp/<name>/heim cargo mutants -d /var/tmp/<name>/rust \
+  -p lauf --no-shuffle --features pruefbau --in-diff /var/tmp/<name>/lauf.diff --output /var/tmp/<name>/m
+```
+
+The folder `/var/tmp/<name>/heim` must exist before the call. With a read-only home and without this fallback, the
+tests end red at `gemeinsam/mod.rs` with "Read-only file system" (measured on peer, 03.12.2026).

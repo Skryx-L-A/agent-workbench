@@ -322,3 +322,132 @@ fn baum(p: &Path) -> Vec<(String, u32, u64)> {
     aus.sort();
     aus
 }
+
+/// Section 9a (OPEN 29): a search that inherits SIGTERM and SIGINT as ignored (`SIG_IGN` survives `execve`) still ends by
+/// the signal of its parent's death, and by the signal itself, never with an exit code that reads as a result.
+///
+/// The test makes itself a subreaper, so that the orphaned search becomes its child and its end can be read. A shell
+/// with `trap '' TERM INT` starts the search; its stdout is a pipe filled to the brim, so the search hangs at a fixed
+/// point after the death signal: the write of its line. Then the test kills the shell. On red the test ends the search
+/// itself and leaves no orphan behind.
+#[cfg(target_os = "linux")]
+#[test]
+fn an_inherited_ignore_does_not_keep_the_search_alive_after_its_parent() {
+    use std::io::{BufRead, BufReader, ErrorKind, Write};
+    use std::time::{Duration, Instant};
+
+    use rustix::process::{Pid, Signal, WaitOptions, kill_process, waitpid};
+
+    /// How long the test waits for each step before it calls the case red.
+    const FRIST: Duration = Duration::from_secs(10);
+    /// How many quiet looks in a row (50 ms apart) count as "the search hangs at its line".
+    const RUHIG: u32 = 6;
+
+    /// Kills and reaps whatever is still listed when the test ends, also on a panic.
+    struct Aufraeumen(Vec<Pid>);
+    impl Drop for Aufraeumen {
+        fn drop(&mut self) {
+            for p in &self.0 {
+                let _ = kill_process(*p, Signal::KILL);
+                let _ = waitpid(Some(*p), WaitOptions::empty());
+            }
+        }
+    }
+
+    // The attribute stays on this test program; the other tests wait for their own children by PID.
+    rustix::process::set_child_subreaper(Some(rustix::process::getpid())).expect("subreaper");
+    let w = Wegwerf::neu("signal");
+    let schluessel = w.schluessel(b"mw-suchschluessel-4c8e1a7d93b0\n");
+    let arbeit = w.pfad("arbeit");
+    fs::create_dir(&arbeit).expect("folder");
+    fs::write(arbeit.join("notizen.txt"), b"Notizen ohne Geheimnis.\n").expect("file");
+
+    let (leser, mut schreiber) = std::io::pipe().expect("pipe");
+    let flags = rustix::fs::fcntl_getfl(&schreiber).expect("flags");
+    rustix::fs::fcntl_setfl(&schreiber, flags | rustix::fs::OFlags::NONBLOCK)
+        .expect("non-blocking");
+    // Big blocks first, then single bytes: a write of up to PIPE_BUF bytes is all or nothing, so only single bytes
+    // fill the last gap.
+    for block in [&[b'.'; 4096][..], &b"."[..]] {
+        loop {
+            match schreiber.write(block) {
+                Ok(_) => {}
+                Err(e) if e.kind() == ErrorKind::WouldBlock => break,
+                Err(e) => panic!("fill the pipe: {e}"),
+            }
+        }
+    }
+    rustix::fs::fcntl_setfl(&schreiber, flags).expect("blocking");
+
+    let mut sh = Command::new("/bin/sh")
+        .arg("-c")
+        .arg("trap '' TERM INT; /usr/bin/env -i \"$@\" 2>/dev/null & echo $! >&2; wait")
+        .arg("sh")
+        .arg(programm())
+        .arg("suche")
+        .arg("--schluessel-datei")
+        .arg(&schluessel)
+        .arg("--in")
+        .arg(&arbeit)
+        .env_clear()
+        .stdin(Stdio::null())
+        .stdout(schreiber)
+        .stderr(Stdio::piped())
+        .current_dir("/")
+        .spawn()
+        .expect("start the shell");
+    let sh_pid = Pid::from_raw(i32::try_from(sh.id()).expect("pid")).expect("pid");
+    let mut wache = Aufraeumen(vec![sh_pid]);
+    let mut zeile = String::new();
+    BufReader::new(sh.stderr.take().expect("stderr"))
+        .read_line(&mut zeile)
+        .expect("the PID of the search");
+    let roh: i32 = zeile.trim().parse().expect("a PID");
+    let suche = Pid::from_raw(roh).expect("pid");
+    wache.0.push(suche);
+
+    // The search hangs at its line once it runs the program and sleeps for RUHIG looks in a row. Its name comes from
+    // the file `stat` of the process, which stays readable after the shielding (`PR_SET_DUMPABLE` 0 closes the link
+    // `exe`); it is `modellweg`, or `exe` after the re-exec of the safe mode, and never `sh` or `env`.
+    let start = Instant::now();
+    let mut ruhig = 0;
+    while ruhig < RUHIG {
+        assert!(start.elapsed() < FRIST, "the search did not reach its line");
+        let haengt = fs::read_to_string(format!("/proc/{roh}/stat")).is_ok_and(|s| {
+            let name = s
+                .split_once('(')
+                .and_then(|(_, r)| r.rsplit_once(')'))
+                .map(|(n, _)| n);
+            let schlaeft = s
+                .rsplit_once(')')
+                .is_some_and(|(_, rest)| rest.trim_start().starts_with('S'));
+            schlaeft && matches!(name, Some("modellweg" | "exe"))
+        });
+        ruhig = if haengt { ruhig + 1 } else { 0 };
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    kill_process(sh_pid, Signal::KILL).expect("kill the parent");
+    sh.wait().expect("reap the parent");
+    wache.0.retain(|p| *p != sh_pid);
+    let start = Instant::now();
+    let status = loop {
+        if let Some((_, s)) =
+            waitpid(Some(suche), WaitOptions::NOHANG).expect("wait for the search")
+        {
+            break s;
+        }
+        assert!(
+            start.elapsed() < FRIST,
+            "the search outlived its parent: the inherited SIG_IGN swallowed the death signal"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    wache.0.clear();
+    assert_eq!(
+        status.terminating_signal(),
+        Some(Signal::TERM.as_raw()),
+        "the search must end by SIGTERM itself: {status:?}"
+    );
+    drop(leser);
+}

@@ -166,6 +166,20 @@ fn die_ids_der_tabelle_sind_genau_die_des_dienstes_und_der_einrichtung() {
         "wb-plattform --einrichten oder --entfernen: Ende mit 74, Eintraege der Filter-Engine nicht entfernt (--entfernen), die \
          Ordner gingen trotzdem. Daten: Win32-Code, dann Nummer des Modus"
     ));
+    // a removal without the platform service ends with 0 and the Win32 code 1060 in the data of 200 (einrichten::OHNE_DIENST)
+    assert_eq!(einrichten::ereignis_id(0), 200);
+    assert_eq!(einrichten::OHNE_DIENST, "filter_ohne_dienst");
+    assert_eq!(
+        einrichten::DIENST_FEHLT.cast_unsigned(),
+        1060,
+        "the code in the line of 0"
+    );
+    let t200 = tabelle::einrichtung(0);
+    assert!(t200.starts_with(
+        "wb-plattform --einrichten oder --entfernen: Ende mit 0, ohne Fehler; Win32-Code 1060 bei --entfernen: Dienst \
+         wb-plattform fehlte, seine Eintraege der Filter-Engine blieben. Daten: Win32-Code, dann Nummer des Modus"
+    ));
+    assert!(t200.is_ascii() && !t200.contains('%'));
     // the event before a folder of the data of the holder goes: 299, the id of the exit code 99, which no step ends with
     assert_eq!(tabelle::LOESCHEN, einrichten::LOESCHEN_ID);
     assert_eq!(einrichten::ereignis_id(99), tabelle::LOESCHEN);

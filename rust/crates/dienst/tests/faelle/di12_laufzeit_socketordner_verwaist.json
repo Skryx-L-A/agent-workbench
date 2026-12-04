@@ -1,0 +1,137 @@
+{
+ "beschreibung": "wenn ein verwaister Socket-Ordner s-1 unter lauf.laufzeit liegt (0700, eigen, nur tote Sockets such.sock und modell.sock, kein Hoerer, die anderen Eintraege fehlen): Starten raeumt ihn ueber Deskriptoren und vergibt s-1 (DI12 Punkt 15b)",
+ "datensatz": "A",
+ "laufzeit": {
+  "vorher": [
+   {
+    "art": "ordner",
+    "inhalt": [
+     {
+      "art": "socket",
+      "name": "such.sock"
+     },
+     {
+      "art": "socket",
+      "name": "modell.sock"
+     }
+    ],
+    "name": "s-1"
+   }
+  ]
+ },
+ "name": "di12_laufzeit_socketordner_verwaist",
+ "ordner_pruefen": true,
+ "regeln": [
+  "DI12"
+ ],
+ "schritte": [
+  {
+   "art": "Verbinden",
+   "betrachter": "c1"
+  },
+  {
+   "art": "Ereignis",
+   "betrachter": "c1",
+   "ereignis": {
+    "art": "Starten",
+    "kennung": "9d3481a5d88c469af2e4fa43eab25dbd",
+    "start": {
+     "arbeitsordner": "/home/beispiel/pröjekt",
+     "fassung": 1,
+     "harness": "claude",
+     "kunde": "k-beispiel",
+     "modell": "claude-sonnet-5-5",
+     "route": "cloud-beispiel"
+    }
+   }
+  },
+  {
+   "art": "Warte",
+   "betrachter": "c1",
+   "bis": {
+    "nachricht": {
+     "art": "Gestartet",
+     "sitzung": "s-1"
+    }
+   },
+   "frist": 30,
+   "takt": 16
+  },
+  {
+   "art": "Warte",
+   "betrachter": "c1",
+   "bis": {
+    "liste": {
+     "id": "s-1",
+     "zustand": "laeuft"
+    }
+   },
+   "frist": 30,
+   "takt": 16
+  },
+  {
+   "art": "Ereignis",
+   "betrachter": "c1",
+   "ereignis": {
+    "an": true,
+    "art": "Abo",
+    "sitzung": "s-1",
+    "spalten": 120,
+    "zeilen": 14
+   }
+  },
+  {
+   "art": "Warte",
+   "betrachter": "c1",
+   "bis": {
+    "nr": 1,
+    "text": "BEREIT"
+   },
+   "frist": 30,
+   "takt": 16
+  },
+  {
+   "art": "Zustand",
+   "betrachter": "c1",
+   "voll": true
+  }
+ ],
+ "start": {
+  "anfang": {
+   "personen": {
+    "anna": {
+     "art": "mensch",
+     "rolle": "nutzer"
+    }
+   }
+  },
+  "betrachter": {
+   "ansicht": "fenster",
+   "person": "anna",
+   "raum": "raum-nord"
+  },
+  "deflate": false,
+  "lauf": {
+   "einstellungen": "@einstellungen",
+   "env": {
+    "KIND_PLAN": "{\"*\": {\"modus\": \"marke\", \"sek\": 40, \"text\": \"EINS\"}}",
+    "LC_ALL": "C.UTF-8",
+    "PATH": "/usr/bin:/bin",
+    "TERM": "xterm-256color"
+   },
+   "groesse": [
+    120,
+    14
+   ],
+   "laufzeit": "@laufzeit",
+   "marker_ordner": "@marker_zaehl",
+   "programm": "@laufkind",
+   "sitzungen": "@sitzungen",
+   "ziellisten": "@ziellisten"
+  },
+  "pruefmodus": true,
+  "socket": {
+   "ordner": "@ordner"
+  }
+ }
+}

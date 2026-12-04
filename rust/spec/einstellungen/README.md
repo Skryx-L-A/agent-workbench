@@ -911,14 +911,17 @@ python3 -I rust/spec/einstellungen/bau-faelle.py            # Fälle neu erzeuge
     Messung selbst. alt: „Ob die älteren Versionen dieselben Optionen kennen, ist nicht gemessen. Empfehlung: das Paket legt die
     Versionen fest, und der Bau misst die Optionen dort neu.“
 11. **Lader der Ebenen und Block `effort`: entschieden (Entscheid des Orchestrators E4, 03.12.2026).** Der Lader von `regelebenen`
-    schreibt den Block; der Dienst liest nur `lauf.einstellungen`. alt: „Wer den Wert aus `regelebenen` in diese Datei schreibt, legt der
+    schreibt den Block; der Dienst liest nur `lauf.einstellungen`. Gebaut am 03.12.2026: `einstellungsdatei::schreiben` im Crate
+    `regelebenen` (`rust/spec/regelebenen/README.md`, Abschnitt 15.14), eine reine Funktion. Der Aufruf im Dienst folgt. alt: „Wer den Wert aus `regelebenen` in diese Datei schreibt, legt der
     Bau des Laders fest. Empfehlung: der Lader, mit demselben Lesen wie heute; der Dienst liest weiter nur `lauf.einstellungen`.“
 12. **Optionen des Pilots (Nachtrag 27.11.2026, Entscheid des Orchestrators).** Der Katalog von `regelebenen` (Abschnitt 15.1.1) nennt
     sechs Optionen mit Vorgabe „aus“. In diese Datei wirken heute nur zwei, beide hergeleitet: `optionen.copilot_ohne_rueckfrage` auf
     `harness.copilot.werkzeuge_ohne_rueckfrage` und `optionen.copilot_telemetrie` auf den Eintrag mit Host
     `telemetry.individual.githubcopilot.com` in `routen[].netzziele`. Für die übrigen vier hat Vertrag 2 kein Feld; es folgt mit dem
     Bau (`regelebenen` OPEN 17, 18, 20 und 21). Entschieden (Entscheid des Orchestrators E4, 03.12.2026): wie OPEN 11, der Lader von
-    `regelebenen` schreibt die Optionen. alt: „Empfehlung: dieselbe Lösung wie OPEN 11.“
+    `regelebenen` schreibt die Optionen. Gebaut am 03.12.2026 für die zwei Optionen mit Feld (Abschnitt 15.14 dort): „aus“ schreibt die
+    leere Liste und lässt jedes Ziel mit dem Host der Telemetrie weg, „an“ lässt die Werte der Datei gelten. Die übrigen vier bleiben
+    draußen. alt: „Empfehlung: dieselbe Lösung wie OPEN 11.“
 13. **Feld `leseklassen`: entschieden (Entscheid des Orchestrators E3, 03.12.2026), Fassung 3 (Abschnitt „Fassung 3“).** Abweichend vom
     Vorschlag: höchstens 1024 statt 4096 Einträge (Grenze der Datei), und die zwei neuen Codes heißen `einst.leseklasse_ebene` (38) und
     `einst.leseklasse_pseudonym` (39). Der Vorschlag bleibt als Herkunft stehen:

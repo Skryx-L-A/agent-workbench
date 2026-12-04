@@ -25,7 +25,14 @@ use std::path::{Path, PathBuf};
 use gemeinsam::{Welt, datei, lebt};
 use serde_json::Value;
 
-const SPEC: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/start");
+/// The folder of the start contract, from the folder of the package that cargo sets for the test process, not the one of
+/// the build. A test program that cargo mutants built in its copy of the tree with the same target folder stays fresh for
+/// cargo and would name the removed copy (`cases: NotFound`).
+fn spec() -> PathBuf {
+    std::env::var_os("CARGO_MANIFEST_DIR")
+        .map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")), PathBuf::from)
+        .join("../../spec/start")
+}
 
 /// Cases this runner leaves out, with the reason.
 const AUSGELASSEN: [(&str, &str); 4] = [
@@ -1161,7 +1168,8 @@ fn pruefen(name: &str, fall: &Value, soll: &Value) -> Result<(), String> {
 
 #[test]
 fn the_call_cases_of_contract_1() {
-    let mut namen: Vec<String> = fs::read_dir(format!("{SPEC}/faelle"))
+    let spec = spec();
+    let mut namen: Vec<String> = fs::read_dir(spec.join("faelle"))
         .expect("cases")
         .filter_map(Result::ok)
         .map(|e| e.file_name().to_string_lossy().into_owned())
@@ -1174,8 +1182,8 @@ fn the_call_cases_of_contract_1() {
             aus.push(format!("{n}: {grund}"));
             continue;
         }
-        let fall = lesen(Path::new(&format!("{SPEC}/faelle/{n}")));
-        let soll = lesen(Path::new(&format!("{SPEC}/erwartet/{n}")));
+        let fall = lesen(&spec.join("faelle").join(n));
+        let soll = lesen(&spec.join("erwartet").join(n));
         match pruefen(n, &fall, &soll) {
             Ok(()) => gruen += 1,
             Err(e) => rot.push(format!("{n}: {e}")),

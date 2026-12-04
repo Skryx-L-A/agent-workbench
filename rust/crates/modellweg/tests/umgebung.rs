@@ -4,7 +4,8 @@
 //!
 //! Both tests run on both systems (OPEN 41). Under Windows step 1 is the core image step of `winsys` (section 17a.2): where
 //! the key `LocalDumps\modellweg.exe` is missing, every start that passes stage 0 ends there with exit 5 (OPEN 44), so a
-//! passing stage 0 is the behaviour of a start with an empty environment ([`nach_stufe_0`]). The mark of argv\[0\] is
+//! passing stage 0 gives exactly the exit of the value `DumpCount` on this machine, read only with `reg query` and mapped by a
+//! fixed table ([`nach_stufe_0`], OPEN 44a). The mark of argv\[0\] is
 //! set only under Unix (std has no `arg0` under Windows); duty 3 holds under Linux only, and every case with a mark says
 //! in `erwartet` what it expects elsewhere.
 
@@ -79,34 +80,128 @@ fn nach_stufe_0(art: &str) -> (i32, Vec<u8>) {
     (64, schritt_1(art).to_vec())
 }
 
-/// Under Windows: exit code and stderr of the core image step when it refuses on this machine, measured once with an empty
-/// environment and the incomplete call. Either the start reaches the call (`mw.aufruf`, exit 64, `None`), or step 1 ends it
-/// with exit 5, the line `mw.kernabbild` and the line of its reason; nothing else is a passing stage 0.
+/// The parent of the key of the core image step under `HKLM` (section 17a.2), written out here and compared with `winsys`.
+#[cfg(windows)]
+const WER: &str = r"HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting";
+
+/// The value `DumpCount` of `LocalDumps\modellweg.exe` as `reg query` shows it.
+#[cfg(windows)]
+#[derive(Debug)]
+enum DumpCount {
+    /// The key `LocalDumps`, the key `modellweg.exe` or the value is missing.
+    Fehlt,
+    /// `REG_DWORD` with this number.
+    Dword(u32),
+    /// Another type.
+    Typ,
+}
+
+/// `reg query <schluessel>`, read only: the names of the subkeys and the values (name, type, data) of the key. A failed query
+/// or a line of another form panics: a key that cannot be read or an unknown output is red, never skipped (decision of the
+/// orchestrator, 03.12.2026).
+#[cfg(windows)]
+fn reg_liste(schluessel: &str) -> (Vec<String>, Vec<(String, String, String)>) {
+    let aus = Command::new("reg")
+        .args(["query", schluessel])
+        .stdin(Stdio::null())
+        .output()
+        .expect("start reg");
+    assert!(
+        aus.status.success(),
+        "reg query {schluessel}: exit {:?}, {}",
+        aus.status.code(),
+        String::from_utf8_lossy(&aus.stderr)
+    );
+    let text = String::from_utf8_lossy(&aus.stdout);
+    let kopf = schluessel
+        .replacen(r"HKLM\", r"HKEY_LOCAL_MACHINE\", 1)
+        .to_ascii_lowercase();
+    let (mut unter, mut werte) = (Vec::new(), Vec::new());
+    for z in text.lines() {
+        let klein = z.to_ascii_lowercase();
+        if z.trim().is_empty() || klein == kopf {
+            continue;
+        }
+        if let Some(name) = klein.strip_prefix(&format!(r"{kopf}\")) {
+            unter.push(name.to_owned());
+        } else if let Some(wert) = z.strip_prefix("    ") {
+            let teile: Vec<&str> = wert.split("    ").collect();
+            assert!(
+                teile.len() >= 2 && teile[1].starts_with("REG_"),
+                "reg query {schluessel}: value line {z:?}"
+            );
+            werte.push((
+                teile[0].to_owned(),
+                teile[1].to_owned(),
+                teile[2..].join("    "),
+            ));
+        } else {
+            panic!("reg query {schluessel}: line of another form {z:?}");
+        }
+    }
+    (unter, werte)
+}
+
+/// The value `DumpCount` of `HKLM\...\LocalDumps\modellweg.exe`, read only, step by step from the key of Windows Error Reporting
+/// down, so that "missing" never stands for "not readable": every step reads a key that exists.
+#[cfg(windows)]
+fn dumpcount() -> DumpCount {
+    let schluessel = format!(r"{WER}\LocalDumps\modellweg.exe");
+    assert_eq!(
+        schluessel,
+        format!(r"HKLM\{}", winsys::localdumps_schluessel("modellweg.exe"))
+    );
+    assert_eq!(winsys::DUMPCOUNT, "DumpCount");
+    for (oben, name) in [
+        (WER.to_owned(), "localdumps"),
+        (format!(r"{WER}\LocalDumps"), "modellweg.exe"),
+    ] {
+        if !reg_liste(&oben).0.iter().any(|u| u == name) {
+            return DumpCount::Fehlt;
+        }
+    }
+    let werte = reg_liste(&schluessel).1;
+    let Some((_, typ, daten)) = werte
+        .iter()
+        .find(|(n, _, _)| n.eq_ignore_ascii_case("DumpCount"))
+    else {
+        return DumpCount::Fehlt;
+    };
+    if typ == "REG_DWORD" {
+        let n = daten
+            .strip_prefix("0x")
+            .and_then(|h| u32::from_str_radix(h, 16).ok())
+            .unwrap_or_else(|| panic!("reg query {schluessel}: DumpCount {daten:?}"));
+        DumpCount::Dword(n)
+    } else {
+        DumpCount::Typ
+    }
+}
+
+/// Under Windows: exit code and stderr of the core image step on this machine, from the value `DumpCount` (read once) and the
+/// fixed table of the decision of the orchestrator (03.12.2026, OPEN 44a), written out here and not taken from
+/// `winsys::dumpcount_urteil`: missing -> exit 5 `kernabbild.localdumps_fehlt`; `REG_DWORD` 0 -> `None` (step 1 passes, the
+/// start reaches the call, exit 64); another type -> exit 5 `kernabbild.localdumps_typ`; another number -> exit 5
+/// `kernabbild.localdumps_wert`. Every start whose stage 0 passes must give exactly this; a refusal of Windows Error
+/// Reporting (`kernabbild.wer_ausschluss`) is red.
 #[cfg(windows)]
 fn kernabbild_verweigert() -> Option<(i32, Vec<u8>)> {
-    static MESSUNG: std::sync::OnceLock<Option<(i32, Vec<u8>)>> = std::sync::OnceLock::new();
-    MESSUNG
+    static ERWARTET: std::sync::OnceLock<Option<(i32, Vec<u8>)>> = std::sync::OnceLock::new();
+    ERWARTET
         .get_or_init(|| {
-            let aufruf = [
-                OsString::from("--betriebsart"),
-                OsString::from("openai-lokal"),
-            ];
-            let (exit, out, err) = lauf(&aufruf, &[]);
-            assert!(out.is_empty(), "stdout of step 1");
-            if exit == 64 {
-                assert_eq!(err, b"mw.aufruf: Aufruf ungueltig\n");
-                return None;
-            }
-            let zeilen = String::from_utf8(err.clone()).expect("stderr of step 1");
-            let grund = zeilen
-                .strip_prefix("mw.kernabbild: Kernabbild nicht abschirmbar\nmw.kernabbild_grund: ")
-                .unwrap_or_else(|| panic!("step 1: exit {exit}, {zeilen:?}"));
-            assert_eq!(exit, 5, "{zeilen:?}");
-            assert!(
-                grund.ends_with('\n') && grund.lines().count() == 1,
-                "{zeilen:?}"
-            );
-            Some((exit, err))
+            let grund = match dumpcount() {
+                DumpCount::Dword(0) => return None,
+                DumpCount::Fehlt => "kernabbild.localdumps_fehlt",
+                DumpCount::Typ => "kernabbild.localdumps_typ",
+                DumpCount::Dword(_) => "kernabbild.localdumps_wert",
+            };
+            Some((
+                5,
+                format!(
+                    "mw.kernabbild: Kernabbild nicht abschirmbar\nmw.kernabbild_grund: {grund}\n"
+                )
+                .into_bytes(),
+            ))
         })
         .clone()
 }

@@ -1,6 +1,5 @@
 //! The few calls into the system without `unsafe`, through `rustix`.
 
-#[cfg(target_os = "linux")]
 use std::io;
 
 #[cfg(target_os = "linux")]
@@ -14,6 +13,22 @@ use rustix::fs::Mode;
 #[cfg(target_os = "linux")]
 pub(crate) fn todessignal() -> io::Result<()> {
     rustix::process::set_parent_process_death_signal(Some(rustix::process::Signal::TERM))?;
+    Ok(())
+}
+
+/// Section 9a (OPEN 29), the search only: before the death signal it registers for SIGTERM and SIGINT a handler that
+/// works like the default (`signal_hook::flag::register_conditional_default`, condition always true). An inherited
+/// `SIG_IGN` does not hold any more: the handler sets the default and raises the signal again, so the signal ends the
+/// search by itself, never with an exit code that could read as a result. A plain `SIG_DFL` would need `sigaction` and
+/// `unsafe`, which the workspace forbids.
+///
+/// # Errors
+/// The system refuses a handler.
+pub(crate) fn signale_wie_vorgabe() -> io::Result<()> {
+    let immer = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
+        signal_hook::flag::register_conditional_default(signal, std::sync::Arc::clone(&immer))?;
+    }
     Ok(())
 }
 

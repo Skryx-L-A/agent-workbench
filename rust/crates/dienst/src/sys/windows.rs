@@ -3942,6 +3942,12 @@ pub(crate) fn marker_lesen(
     inhalt_lesen(&roh, ordner)
 }
 
+/// DI12 point 15b (section 21): nothing to remove. `werkbank-lauf` runs steps 0 to 2 only under Windows (`rust/crates/lauf/src/lib.rs`)
+/// and never makes the socket folder `<laufzeit>/s-<n>` of step 7, so an entry there was not made by a session; it keeps the number taken.
+pub(crate) fn alter_socketordner_raeumen(_lauf: &Lauf, _n: usize) -> bool {
+    false
+}
+
 /// DI12 point 15a (section 21): the same rule as under Unix. The folder `lauf.ziellisten` must be a folder of the own user (no reparse
 /// point); only a file of the own user (no reparse point, no folder) is removed. As under Unix the owner counts, not the list. The
 /// removal goes by the path (`DeleteFileW` removes a reparse point itself, never its target).

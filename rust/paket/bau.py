@@ -1818,11 +1818,60 @@ def auf_windows():
     return os.name == "nt"
 
 
+def toml_abschnitt_wert(text, abschnitt, schluessel):
+    """The raw value of `schluessel = …` in the table `[abschnitt]` of a Cargo.toml (no full TOML parser: Python 3.9 has no tomllib;
+    the manifests of the crates write each key on one line). None if the table or the key is missing."""
+    drin = False
+    for zeile in text.split("\n"):
+        z = zeile.split("#", 1)[0].strip()
+        if z.startswith("["):
+            drin = z == f"[{abschnitt}]"
+            continue
+        if drin:
+            k, gleich, wert = z.partition("=")
+            if gleich and k.strip() == schluessel:
+                return wert.strip()
+    return None
+
+
+def dienst_fassung(rust):
+    """F2 (OPEN 52 (a), decision of the orchestrator, 03.12.2026): the version of the crate `dienst` from crates/dienst/Cargo.toml, or
+    from [workspace.package] of the workspace if the crate writes `version.workspace = true`. `wb-dienst --version` prints this version,
+    so it must equal the version of the package. ValueError with the reason if it cannot be read."""
+    crate = os.path.join(rust, "crates", "dienst", "Cargo.toml")
+    if not os.path.isfile(crate):
+        raise ValueError(f"{crate} fehlt")
+    text = lesen(crate)
+    wert = toml_abschnitt_wert(text, "package", "version")
+    if wert is None and toml_abschnitt_wert(text, "package", "version.workspace") == "true":
+        ws = os.path.join(rust, "Cargo.toml")
+        wert = toml_abschnitt_wert(lesen(ws), "workspace.package", "version") if os.path.isfile(ws) else None
+    if wert is None or len(wert) < 2 or wert[0] != '"' or wert[-1] != '"':
+        raise ValueError(f"{crate}: keine Fassung in der Form \"A.B.C\"")
+    return wert[1:-1]
+
+
+def dienst_fassung_pruefen(rust, version):
+    """Problems (code, reason, detail) if the version of the package differs from the version of the crate `dienst`; empty if equal."""
+    try:
+        fassung = dienst_fassung(rust)
+    except ValueError as e:
+        return [("version_dienst", "Fassung des Crates dienst nicht lesbar", str(e))]
+    if fassung != version:
+        return [("version_dienst", "Fassung des Pakets weicht von der Fassung des Crates dienst ab",
+                 f"--version {version}, crates/dienst {fassung}")]
+    return []
+
+
 def befehl_msi(a):
-    """Step 7: merge module checked and unpacked, tree read, `crt` and the check for the stand-in over every own program of the tree
-    (before WiX, fail closed), source written, WiX checked, `wix build`. Exit 65 for the tree, the manifest, the list of the merge
-    module, a red `crt` or the marker of the stand-in in a program, 70 for a wrong sha256 of the merge module or a failed build, 127 for
-    WiX missing, of another version, or a machine that is not Windows (WiX 5 runs only there)."""
+    """Step 7: version of the package checked against the crate `dienst` (F2), merge module checked and unpacked, tree read, `crt` and
+    the check for the stand-in over every own program of the tree (before WiX, fail closed), source written, WiX checked, `wix build`.
+    Exit 65 for a version other than that of the crate `dienst`, the tree, the manifest, the list of the merge module, a red `crt` or the
+    marker of the stand-in in a program, 70 for a wrong sha256 of the merge module or a failed build, 127 for WiX missing, of another
+    version, or a machine that is not Windows (WiX 5 runs only there)."""
+    probleme = dienst_fassung_pruefen(a.rust, a.version)
+    if probleme:
+        fehler(f"paket.{probleme[0][0]}", probleme[0][1], [probleme[0][2]])
     ref = referenz_laden(a.rust)
     zeile = mergemodul_lesen(a.rust)
     os.makedirs(a.arbeit, exist_ok=True)

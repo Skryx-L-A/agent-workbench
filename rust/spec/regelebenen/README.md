@@ -1238,6 +1238,44 @@ Beispiel: Die Firmenvorgabe enthält `{"ebene": "nutzer", "wer": "konto-nutzer",
 | `konto-nutzer-sieht-keins` | Zwei Nutzer erhalten ihren Eintrag mit Pseudonym oder eine leere Liste, `admin: false`. |
 | `konto-zeile-ohne-konto` | Ein Admin schreibt eine Liste mit Konten; `handelnd`, `alt` und `neu` der Zeile nennen nur Pseudonyme. |
 
+### 15.14 Lader der Einstellungsdatei (Entscheid des Orchestrators E4, 03.12.2026; Vertrag 2, OPEN 11 und 12)
+
+Der Lader schreibt den Block `effort` und die Optionen des Pilots aus der Ebene `firma` in die Einstellungsdatei von Vertrag 2. Gebaut ist
+die reine Funktion `einstellungsdatei::schreiben(datei, stand)` im Crate `regelebenen`. Sie nimmt die Bytes der gelesenen Datei und den
+Stand der Ebenen (Abschnitt 15.3) und gibt die Bytes der neuen Datei zurück. Sie öffnet keine Datei und ruft keinen Dienst.
+
+- **Eingabe.** Die Datei muss die Prüfung von Vertrag 2 bestehen (Crate `einstellungen`, `lesen`) und Fassung 2 sein. Eine Datei der
+  Fassung 1 kennt weder `effort` noch `harness` und ist ein Fehler. Die Werte kommen aus `stand.werte.firma`; nach Abschnitt 15.12.6
+  stehen dort auch die Werte des Felds `werte` der Firmenvorgabe.
+- **Abbildung.**
+
+  | Schlüssel der Ebene `firma` | Feld von Vertrag 2 | ohne Wert oder „aus“ | mit Wert oder „an“ |
+  |---|---|---|---|
+  | `effort.grenzen` | Block `effort` | Der Block fehlt; kein Effort ist wählbar. | `{"grenzen": <wert>}`; ein Block der Datei wird ersetzt. |
+  | `optionen.copilot_ohne_rueckfrage` | `harness.copilot.werkzeuge_ohne_rueckfrage` | die leere Liste, wo der Eintrag `copilot` steht | die Liste der Datei bleibt |
+  | `optionen.copilot_telemetrie` | `routen[].netzziele` | Jedes Ziel mit Host `telemetry.individual.githubcopilot.com` fehlt, in jeder Route. | Die Ziele der Datei bleiben. |
+
+- **Nur verengen.** Der Lader fügt kein Ziel und kein Werkzeug hinzu. Eine Option „an“ lässt gelten, was die Datei schon trägt (E5,
+  Vertrag 2, Abschnitt „Vorgabe der Firma für die Netzziele“, Punkt „Werte der Admins“). Alle anderen Felder bleiben, wie sie sind.
+- **Ausgabe.** Die neue Datei ist RFC 8785 mit einem Zeilenende am Schluss. Sie muss wieder die Prüfung von Vertrag 2 bestehen.
+- **Fail closed.** Jeder Fehler gibt keine Datei zurück; der Aufrufer behält die alte.
+
+  | Code | Wann |
+  |---|---|
+  | `ebenen.datei_ungueltig` | Die gelesene Datei besteht Vertrag 2 nicht; dazu der Code der niedrigsten Stufe, etwa `einst.fassung_unbekannt`. |
+  | `ebenen.datei_fassung` | Die gelesene Datei ist gültig, aber Fassung 1. |
+  | `ebenen.firmenwert_ungueltig` | Ein Wert der drei Schlüssel verletzt seine Zeile im Katalog (Stufe 7 von 15.4) oder ist `null`; dazu der Schlüssel. |
+  | `ebenen.datei_nicht_tragbar` | Die neue Datei besteht Vertrag 2 nicht, etwa eine Grenze mit einer Klasse, die die Datei nicht kennt; dazu der Code der Stufe. Der Wert wird nicht still verworfen. |
+
+- **Draußen bleiben** die vier Optionen ohne Feld in Vertrag 2: `optionen.herabstufen` (OPEN 17), `optionen.lokale_ca` (OPEN 18),
+  `optionen.copilot_eingeschraenktes_token` (OPEN 20) und `optionen.herstellerzugang` (OPEN 21). Ihr Feld folgt mit dem Bau ihres
+  Gegenstücks; der Lader schreibt sie nicht in diese Datei.
+- **Nicht in diesem Schritt.** Den Aufruf im Dienst (`crates/dienst`), das Schreiben der Arbeitskopie auf die Platte und das Feld
+  `leseklassen` der Fassung 3 baut dieser Schritt nicht. Die Fristen der Freigabe (15.1.2, OPEN 31) schreibt der Lader noch nicht.
+- **Fälle.** Die Tests des Moduls lesen die Vorführdatei (`rust/spec/einstellungen/vorfuehrung.json`) und den Fall
+  `gueltig-fassung-1`: keine Option, beide Optionen an, der Effort aus der Ebene `firma`, ein ungültiger Wert, ein Wert, den die
+  Datei nicht tragen kann, eine Datei der Fassung 1, eine Datei außerhalb von Vertrag 2 und das Telemetrie-Ziel in zwei Routen.
+
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `pi`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen

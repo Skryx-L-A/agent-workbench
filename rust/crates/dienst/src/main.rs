@@ -1,5 +1,5 @@
 //! The program `wb-dienst`, the core service and the check program (see `lib.rs`): `wb-dienst <start.json>` runs the service until SIGTERM or SIGINT;
-//! `wb-dienst --kind <name> ...` runs one fixed child program of the tests.
+//! `wb-dienst --version` prints the version; `wb-dienst --kind <name> ...` runs one fixed child program of the tests.
 
 #[cfg(any(unix, windows))]
 use std::process::ExitCode;

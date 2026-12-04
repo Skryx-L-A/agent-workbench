@@ -107,6 +107,9 @@ impl System for Attrappe {
     }
 
     fn dienst_sid(&mut self, name: &str) -> Result<String, Fehler> {
+        if name == "wb-plattform" {
+            self.pruefe("dienst_plattform")?;
+        }
         self.dienste
             .get(name)
             .cloned()
@@ -2351,14 +2354,104 @@ fn entfernen_ohne_eintraege_ist_kein_fehler() {
         assert_eq!(ausfuehren(&mut a, modus), Ende::ok(), "{modus:?}");
         assert_eq!(filterschritte(&a), Vec::<&str>::new(), "{modus:?}");
     }
-    // without the account of the platform service its entries cannot be named: they stay, the folders go
+    // without the account of the platform service its entries cannot be named: they stay, the folders go, and the end names
+    // the missing service with 1060 (exit code 0, not silent)
     let mut a = Attrappe::eingerichtet();
     a.dateien.clear();
     a.dienste.remove("wb-plattform");
-    assert_eq!(ausfuehren(&mut a, ENTFERNEN), Ende::ok());
+    let ende = ausfuehren(&mut a, ENTFERNEN);
+    assert_eq!(ende, Ende::mit(0, OHNE_DIENST, 1060));
     assert_eq!(filterschritte(&a), Vec::<&str>::new());
     assert!(!ohne_eintraege(&a));
     assert!(a.ordner.is_empty());
+}
+
+#[test]
+fn ohne_dienst_der_plattform_endet_0_mit_1060_in_zeile_und_ereignis() {
+    for modus in [ENTFERNEN, ALLES] {
+        let mut a = Attrappe::eingerichtet();
+        a.dienste.remove("wb-plattform");
+        let ende = ausfuehren(&mut a, modus);
+        assert_eq!(ende, Ende::mit(0, "filter_ohne_dienst", 1060), "{modus:?}");
+        assert_eq!(ende.code, 0, "{modus:?}");
+        assert_eq!(filterschritte(&a), Vec::<&str>::new(), "{modus:?}");
+        assert!(!ohne_eintraege(&a), "{modus:?}");
+        // the event of the run carries the Win32 code 1060 instead of 0
+        assert_eq!(
+            ereignisdaten(modus, ende.zahl)[..4],
+            1060u32.to_le_bytes(),
+            "{modus:?}"
+        );
+        assert_eq!(ereignis_id(ende.code), 200, "{modus:?}");
+    }
+    assert_eq!(
+        Ende::mit(0, OHNE_DIENST, 1060).zeile(ENTFERNEN).as_deref(),
+        Some("wb-plattform --entfernen: 0 plattform.einrichten_filter_ohne_dienst (Fehler 1060)")
+    );
+    // a rollback under the own mark names it as well; its folders go as before
+    let mut a = Attrappe::erst_offen();
+    a.dienste.remove("wb-plattform");
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(0, OHNE_DIENST, 1060)
+    );
+    assert!(a.ordner.is_empty());
+    // a rollback without the own mark never asks for the service and stays silent with 0
+    let mut a = Attrappe::eingerichtet();
+    a.dienste.remove("wb-plattform");
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    // a setup without the service stays 71, as before
+    let mut a = Attrappe::neu();
+    a.dienste.remove("wb-plattform");
+    assert_eq!(
+        ausfuehren(&mut a, ERST),
+        Ende::mit(71, "dienst_wb-plattform", 1060)
+    );
+}
+
+#[test]
+fn anderer_fehler_der_kontoabfrage_ist_74_und_die_ordner_gehen() {
+    for (f, zahl) in [
+        (Fehler::Os(KONTO_FEHLT), 1332),
+        (Fehler::Os(5), 5),
+        (Fehler::Os(1722), 1722),
+        (Fehler::System, 0),
+        (Fehler::Fehlt, 0),
+    ] {
+        for modus in [ENTFERNEN, ALLES] {
+            let mut a = Attrappe::eingerichtet();
+            a.dateien.clear();
+            a.fehler.insert("dienst_plattform", f);
+            assert_eq!(
+                ausfuehren(&mut a, modus),
+                Ende::mit(74, "filter_konto", zahl),
+                "{f:?} {modus:?}"
+            );
+            assert_eq!(filterschritte(&a), Vec::<&str>::new(), "{f:?} {modus:?}");
+            assert!(a.ordner.is_empty(), "{f:?} {modus:?}");
+        }
+    }
+    let mut a = Attrappe::erst_offen();
+    a.fehler.insert("dienst_plattform", Fehler::Os(5));
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(74, "filter_konto", 5)
+    );
+    assert!(a.ordner.is_empty());
+    assert_eq!(
+        Ende::mit(74, "filter_konto", 5).zeile(ENTFERNEN).as_deref(),
+        Some("wb-plattform --entfernen: 74 plattform.einrichten_filter_konto (Fehler 5)")
+    );
+}
+
+#[test]
+fn ein_fehler_der_ordner_geht_vor_dem_fehlenden_dienst() {
+    let mut a = Attrappe::eingerichtet();
+    a.dienste.remove("wb-plattform");
+    a.fehler.insert("ebene", Fehler::Os(5));
+    let ende = ausfuehren(&mut a, ENTFERNEN);
+    assert_ne!(ende.code, 0, "{ende:?}");
+    assert_ne!(ende.schritt, OHNE_DIENST);
 }
 
 #[test]
