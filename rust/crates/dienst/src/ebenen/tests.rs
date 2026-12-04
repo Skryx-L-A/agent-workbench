@@ -511,6 +511,48 @@ fn ein_ungueltiger_start_hat_den_code_ohne_pruefsumme() {
     }
 }
 
+#[test]
+fn ein_konto_mit_unterstrich_ist_kein_admin_und_gibt_einen_hinweis() {
+    let fv = vorgabe::laden(&bytes_der(
+        &json!({"admins": ["_svc", "anna"], "leseklassen": []}),
+    ))
+    .expect("the file stays valid");
+    let mut gefragt = Vec::new();
+    let eb = Ebenen::laden(Some(Ok(fv)), vec!["intern".into()], Vec::new(), true, |k| {
+        gefragt.push(k.to_owned());
+        Some(format!("ps_{:032x}", gefragt.len()))
+    });
+    assert_eq!(
+        gefragt,
+        vec!["anna"],
+        "the account with `_` is never mapped"
+    );
+    assert_eq!(eb.stand.admins, vec![format!("ps_{:032x}", 1)]);
+    assert_eq!(eb.startcode(), None);
+    assert_eq!(eb.hinweise(), vec!["firmenvorgabe.konto_unterstrich"]);
+    let ohne =
+        vorgabe::laden(&bytes_der(&json!({"admins": ["anna"], "leseklassen": []}))).expect("form");
+    let eb = Ebenen::laden(Some(Ok(ohne)), Vec::new(), Vec::new(), true, |_| None);
+    assert_eq!(
+        eb.hinweise(),
+        Vec::<&str>::new(),
+        "no notice without such an account"
+    );
+    assert_eq!(Ebenen::default().hinweise(), Vec::<&str>::new());
+    let eb = Ebenen::laden(
+        Some(Err(vorgabe::Vorgabefehler::Ladefehler)),
+        Vec::new(),
+        Vec::new(),
+        true,
+        |_| None,
+    );
+    assert_eq!(
+        eb.hinweise(),
+        Vec::<&str>::new(),
+        "no notice after a load error"
+    );
+}
+
 /// Stage 3 and 4 on a real socket (DI-E1 points 4 and 5): a stand-in helper reads the request to its end (the service closes its
 /// writing side) and answers as told.
 #[cfg(unix)]

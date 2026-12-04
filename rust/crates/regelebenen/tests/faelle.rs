@@ -8,13 +8,14 @@
 //!   account in place of the pseudonym for an admin (15.13) are the work of the service; this test does them as the
 //!   reference does (`lauf_schreiben` in `bau-faelle.py`).
 //! - `faelle-vorgabe/` with `erwartet-vorgabe/` (15.12.6): `vorgabe::laden` and `Firmenvorgabe::stand` with the field
-//!   `werte`; the code, the admins and `werte.firma` of the state as a whole.
+//!   `werte`; the code, the admins and `werte.firma` of the state as a whole, and the notices of the loading (OPEN 11), absent
+//!   in the expectation when there are none.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use regelebenen::katalog::LESEKLASSEN;
-use regelebenen::vorgabe::{self, Angabe, Art, Lage, Vorgabefehler};
+use regelebenen::vorgabe::{self, Angabe, Art, Lage, Vorgabefehler, Vorgabehinweis};
 use regelebenen::{Code, Stand, Werte, frist, setzen, sicht};
 use serde_json::{Value, json};
 
@@ -314,11 +315,62 @@ fn faelle_schreiben() {
     assert!(schritte >= 20, "{schritte} steps of the library");
 }
 
+/// The owner of the file for the reader (OPEN 27), on the state of the case `schreiben-datei-root-eigen`: root and the helper
+/// user are accepted, a foreign account is `datei_unsicher`. The write helper keeps its rule (`h3`): the case stays as it was
+/// (alt: the reader refused the file of root as the helper does).
+#[test]
+fn leser_nimmt_root_und_helfer_als_besitzer_der_datei() {
+    let fall = lies(&spec().join("faelle-schreiben/schreiben-datei-root-eigen.json"));
+    let konten: BTreeMap<String, u32> =
+        serde_json::from_value(fall["konten"].clone()).expect("accounts");
+    let mit = |eigentuemer: &str| {
+        let mut f = fall.clone();
+        f["firmenvorgabe"]["eigentuemer"] = json!(eigentuemer);
+        lage(&f, &konten)
+    };
+    assert_eq!(vorgabe::h3_leser(&mit("root")), Ok(()), "root");
+    assert_eq!(
+        vorgabe::h3_leser(&mit("werkbank-vorgabe")),
+        Ok(()),
+        "helper user"
+    );
+    assert_eq!(
+        vorgabe::h3_leser(&mit("konto-nutzer")),
+        Err(Vorgabefehler::DateiUnsicher),
+        "foreign account"
+    );
+    // the write helper: root stays unsafe
+    assert_eq!(
+        vorgabe::h3(&mit("root")),
+        Err(Vorgabefehler::DateiUnsicher),
+        "writer, root"
+    );
+    assert_eq!(vorgabe::h3(&mit("werkbank-vorgabe")), Ok(()), "writer");
+}
+
+/// Over every case of the write way the reader differs from the helper in one point only: a file of root that is otherwise safe.
+#[test]
+fn leser_und_helfer_unterscheiden_sich_nur_im_besitzer_root() {
+    let alle = faelle("faelle-schreiben", "erwartet-schreiben");
+    let mut anders = Vec::new();
+    for (name, fall, _) in &alle {
+        let konten: BTreeMap<String, u32> =
+            serde_json::from_value(fall["konten"].clone()).expect("accounts");
+        let l = lage(fall, &konten);
+        if vorgabe::h3(&l) != vorgabe::h3_leser(&l) {
+            assert_eq!(fall["firmenvorgabe"]["eigentuemer"], "root", "{name}");
+            anders.push(name.clone());
+        }
+    }
+    assert_eq!(anders, ["schreiben-datei-root-eigen.json"]);
+}
+
 #[test]
 fn faelle_vorgabe() {
     let alle = faelle("faelle-vorgabe", "erwartet-vorgabe");
     assert!(alle.len() >= 12, "{} cases", alle.len());
     let mut codes: BTreeSet<Option<String>> = BTreeSet::new();
+    let mut hinweise: BTreeSet<String> = BTreeSet::new();
     for (name, fall, soll) in &alle {
         let zu: BTreeMap<String, String> =
             serde_json::from_value(fall["zuordnung"].clone()).expect("mapping");
@@ -343,11 +395,18 @@ fn faelle_vorgabe() {
             ..Werte::default()
         };
         let bytes = serde_json::to_vec(&fall["firmenvorgabe"]).expect("bytes");
-        let ist = vorgabe::laden(&bytes)
-            .and_then(|v| v.stand(klassen, gruppen, werte, |k| zu.get(k).cloned()));
+        let ist = vorgabe::laden(&bytes).and_then(|v| {
+            let h: Vec<&str> = v.hinweise.iter().map(|h| h.text()).collect();
+            v.stand(klassen, gruppen, werte, |k| zu.get(k).cloned())
+                .map(|s| (s, h))
+        });
         let ist = match ist {
-            Ok(s) => {
-                json!({"name": fall["name"], "code": null, "admins": s.admins, "werte_firma": s.werte.firma})
+            Ok((s, h)) => {
+                let mut ist = json!({"name": fall["name"], "code": null, "admins": s.admins, "werte_firma": s.werte.firma});
+                if !h.is_empty() {
+                    ist["hinweise"] = json!(h);
+                }
+                ist
             }
             Err(e) => {
                 json!({"name": fall["name"], "code": e.text(), "admins": null, "werte_firma": null})
@@ -355,7 +414,15 @@ fn faelle_vorgabe() {
         };
         assert_eq!(&ist, soll, "{name}");
         codes.insert(soll["code"].as_str().map(str::to_owned));
+        for h in soll["hinweise"].as_array().into_iter().flatten() {
+            hinweise.insert(h.as_str().expect("code").to_owned());
+        }
     }
+    assert_eq!(
+        hinweise,
+        BTreeSet::from([Vorgabehinweis::KontoUnterstrich.text().to_owned()]),
+        "every notice in at least one case"
+    );
     assert_eq!(
         codes,
         BTreeSet::from([None, Some(Vorgabefehler::Ladefehler.text().to_owned())]),

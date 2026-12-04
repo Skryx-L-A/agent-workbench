@@ -121,7 +121,8 @@ pub fn pruefen(
 
 /// The Soll: the file of the loader, read after contract 2. `None` for a file of version 1.
 fn soll(datei: &[u8], stand: &Stand) -> Result<Option<Einstellungen>, Fehler> {
-    match schreiben(datei, stand) {
+    // without a person (`None`): step 4b compares no field `herabstufen`, so its value does not change the result
+    match schreiben(datei, stand, None) {
         Ok(bytes) => einstellungen::lesen(&bytes)
             .map(Some)
             .map_err(|_| Fehler::Intern),

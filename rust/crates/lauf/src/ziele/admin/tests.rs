@@ -256,7 +256,7 @@ fn lader_entfernt(host: &str) -> bool {
     let Firmenstand::Da(stand) = telemetrie(false) else {
         panic!("a state");
     };
-    let neu = schreiben(&bytes(&datei(&[], &[host], None)), &stand).expect("file");
+    let neu = schreiben(&bytes(&datei(&[], &[host], None)), &stand, None).expect("file");
     !lesen(&serde_json::from_slice(&neu).expect("JSON"))
         .route("copilot")
         .expect("route")
@@ -318,7 +318,7 @@ fn fall_18_the_loader_removes_the_telemetry_when_off_and_keeps_it_when_on() {
         panic!("a state");
     };
     let d = datei(&[], &[INDIVIDUAL, BUSINESS], None);
-    let neu = schreiben(&bytes(&d), &stand).expect("file");
+    let neu = schreiben(&bytes(&d), &stand, None).expect("file");
     assert_eq!(
         lesen(&serde_json::from_slice(&neu).expect("JSON")),
         lesen(&d)

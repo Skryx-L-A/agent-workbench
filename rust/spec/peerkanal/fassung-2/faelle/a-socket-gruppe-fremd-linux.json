@@ -1,0 +1,40 @@
+{
+ "fassung": 2,
+ "beschreibung": "Socket nach bind mit einer anderen Gruppe als ordner_gruppe",
+ "art": "aussentest",
+ "ort": [
+  "linux"
+ ],
+ "konten": {
+  "uid_halter": 1000000103,
+  "uid_person": 1000000101,
+  "g_hub": 1000000211,
+  "g_bruecke": 1000000212,
+  "ordner": "/k-beispiel/run/wb-halter/hub"
+ },
+ "server": {
+  "name": "k-beispiel",
+  "erlaubt": [
+   {
+    "uid": 1000000101,
+    "gruppe": 1000000211
+   }
+  ],
+  "instanzen": 4,
+  "unix": {
+   "ordner": "/k-beispiel/run/wb-halter/hub",
+   "modus": "0660",
+   "ordner_gruppe": 1000000211
+  }
+ },
+ "client": null,
+ "aufbau": [
+  "Server läuft unter uid_halter, Mitglied keiner Rollengruppe",
+  "ordner gehört uid_halter:g_hub mit Modus 2750",
+  "Testnaht des Läufers: nach der Prüfung des Ordners und vor bind setzt root die Gruppe des Ordners auf g_bruecke"
+ ],
+ "handlung": [
+  "Server::anlegen",
+  "ein Prozess unter uid_person mit g_bruecke als gid ruft connect"
+ ]
+}

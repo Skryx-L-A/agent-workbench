@@ -33,13 +33,13 @@ und jede Erwartung trägt `"fassung": 2`.
 | Stelle | Fassung 1 (alt) | Fassung 2 (neu) |
 |---|---|---|
 | Erlaubnis Unix | `{uid, gid?}`; ist `gid` angegeben, muss die primäre gid gleich sein | dazu `{uid, gruppe}`, **gilt nur unter Linux**; `gid` und `gruppe` nie zugleich |
-| `unix` der Server-Vorgabe | `{ordner, modus}` | dazu optional `ordner_gruppe` (gid); dann Ordner 0750 mit dieser Gruppe und Socket 0666 |
+| `unix` der Server-Vorgabe | `{ordner, modus}` | dazu optional `ordner_gruppe` (gid); dann Ordner 2750 mit dieser Gruppe und Socket 0660 mit der Gruppe des Ordners (Nachtrag 04.12.2026; alt: „Ordner 0750 mit dieser Gruppe und Socket 0666“) |
 | Peer | 12 Felder | dazu `gruppen` und `cgroup` |
 | Stufe 1 Anlegen (`pk.vorgabe_ungueltig`) | Form, Art der Erlaubnis, `unix`, `job` | dazu: `gruppe` oder `ordner_gruppe` unter macOS |
-| Stufe 2 Anlegen (`pk.ordner_rechte`) | Ordner genau 0700 der eigenen effektiven uid | mit `ordner_gruppe`: genau 0750, Eigentümer die eigene effektive uid, Gruppe gleich `ordner_gruppe` |
+| Stufe 2 Anlegen (`pk.ordner_rechte`) | Ordner genau 0700 der eigenen effektiven uid | mit `ordner_gruppe`: Ordner genau 2750, Eigentümer die eigene effektive uid, Gruppe gleich `ordner_gruppe`; nach `bind` der Socket genau 0660 mit der Gruppe `ordner_gruppe` (Nachtrag 04.12.2026; alt: „genau 0750, Eigentümer die eigene effektive uid, Gruppe gleich `ordner_gruppe`“) |
 | Stufe 2 Annehmen (Prozess binden) | Linux: `SO_PEERCRED`, `SO_PEERPIDFD`, Startzeit, Programm | dazu `SO_PEERGROUPS` und die Cgroup |
 | Stufe 6 Annehmen, Gründe Unix | `pk.uid_nicht_erlaubt`, `pk.gid_falsch` | `pk.uid_nicht_erlaubt`, `pk.gruppen_unlesbar`, `pk.gruppe_fehlt`, `pk.gid_falsch` |
-| Socket-Modus 0660 | nur mit gid in der Erlaubnis | unverändert; eine Erlaubnis mit `gruppe` macht 0660 nicht zulässig (Abschnitt Ordner mit Gruppe) |
+| Socket-Modus 0660 | nur mit gid in der Erlaubnis | dazu: mit `ordner_gruppe` immer genau 0660; eine Erlaubnis mit `gruppe` allein macht 0660 nicht zulässig (Abschnitt Ordner mit Gruppe; Nachtrag 04.12.2026, alt: „unverändert; eine Erlaubnis mit `gruppe` macht 0660 nicht zulässig“) |
 | Codes je Seite | Tabelle in Fassung 1 | unverändert; kein neuer Code, zwei neue Gründe |
 
 ## Erlaubnis `{uid, gruppe}` (nur Linux)
@@ -69,18 +69,30 @@ und jede Erwartung trägt `"fassung": 2`.
 Ein Server unter einem eigenen Systemkonto (Halter unter `wb-halter`) ist für Clients unter der uid der Person nur
 erreichbar, wenn sie seinen Ordner durchqueren dürfen. Fassung 1 verlangt den Ordner 0700 der eigenen Kennung; das
 schließt jede fremde uid aus. Der Paketvertrag Teil A2 legt je Rolle einen Ordner `/run/wb-halter/<rolle>/` mit
-`wb-halter:wb-<rolle>` und 0750 an (Annahme A2-2 dort). Fassung 2 bietet dafür:
+`wb-halter:wb-<rolle>` mit dem Modus 2750 an (`drwxr-s---`, Paket A2-2, Zug 3; Entscheid des Orchestrators, 04.12.2026). Fassung 2 bietet dafür:
 
+- **Nachtrag 04.12.2026 (Entscheid des Orchestrators, 04.12.2026, Messung L-2 des Paketvertrags am 04.12.2026):** Die Form je Rolle ist Ordner 2750
+  und Socket 0660 mit der Gruppe des Ordners (Form V2). Die Form V1 (Ordner 0750, Socket 0666) ist verworfen: Dort hängt
+  der Schutz an einer einzigen Stelle, dem Ordner. alt: Die Punkte unten verlangten den Ordner „genau 0750“ und den
+  Socket „genau 0666“, mit dem Grund „Der Socket bekommt die Gruppe des Servers (`wb-halter`), nicht die des Ordners;
+  mit 0660 erreichte ihn kein Rollenprogramm. Die Sperre trägt der Ordner“.
 - `unix.ordner_gruppe` (gid). Ist es gesetzt, prüft Stufe 2 von `anlegen`: Der Ordner ist ein Ordner (kein Link, per
-  `lstat`), gehört der eigenen effektiven uid, hat die Gruppe `ordner_gruppe` und genau den Modus 0750. Sonst
-  `pk.ordner_rechte` (Fall `a-ordner-gruppe-falsch-linux`). Die Bibliothek legt den Ordner weiter nie an und ändert
-  weder Gruppe noch Rechte.
-- Mit `ordner_gruppe` ist der Socket-Modus genau 0666 (Schema; Fall `v2-ordner-gruppe-modus`). Grund: Der Socket
-  bekommt die Gruppe des Servers (`wb-halter`), nicht die des Ordners; mit 0660 erreichte ihn kein Rollenprogramm. Die
-  Sperre trägt der Ordner: Ohne `ordner_gruppe` als gid oder Ergänzungsgruppe endet `connect` mit `EACCES`
-  (hergeleitet, Annahme P2-5). Der Client meldet dann `pk.zugriff_verweigert` wie in Fassung 1.
+  `lstat`), gehört der eigenen effektiven uid, hat die Gruppe `ordner_gruppe` und genau den Modus 2750, also mit
+  setgid-Bit. Sonst `pk.ordner_rechte` (Fälle `a-ordner-gruppe-falsch-linux`, `a-ordner-gruppe-ohne-setgid-linux`). Die
+  Bibliothek legt den Ordner weiter nie an und ändert weder Gruppe noch Rechte.
+- Mit `ordner_gruppe` ist der Socket-Modus genau 0660 (Schema; Fall `v2-ordner-gruppe-modus` weist 0666 ab). Grund
+  (gemessen in L-2): Unter Linux bekommt ein neuer Socket die Gruppe des Ordners nur, wenn der Ordner das setgid-Bit
+  trägt; sonst die Gruppe des Servers (`wb-halter`), und mit 0660 erreichte ihn dann auch kein Rollenprogramm. Mit 2750
+  und 0660 sperren Ordner und Socket je für sich: Ohne `ordner_gruppe` als gid oder Ergänzungsgruppe endet `connect` mit
+  `EACCES` (Annahme P2-5). Der Client meldet dann `pk.zugriff_verweigert` wie in Fassung 1.
+- **Prüfung des Sockets:** Nach `bind` und `chmod` und vor `listen` liest die Bibliothek den Socket per `lstat`. Er
+  gehört der eigenen effektiven uid, hat die Gruppe `ordner_gruppe` und genau den Modus 0660. Sonst endet `anlegen` mit
+  `pk.ordner_rechte`; die Bibliothek ruft `listen` nicht und löscht den Socket, wenn Gerät und Inode noch die eigenen
+  sind (wie beim `Drop`). Grund: Zwischen der Prüfung des Ordners und `bind` kann sich die Gruppe des Ordners ändern;
+  dann trüge der Socket eine fremde Gruppe (Fall `a-socket-gruppe-fremd-linux`).
 - Zwischen `bind` und `chmod` erreicht den Socket nur ein Prozess mit `ordner_gruppe`. Die Liste prüft auch ihn; ein
-  Socket mit dem Modus vor `chmod` ist darum kein Weg an der Liste vorbei.
+  Socket mit dem Modus vor `chmod` ist darum kein Weg an der Liste vorbei. Vor `listen` nimmt der Socket ohnehin keine
+  Verbindung an.
 - Ohne `ordner_gruppe` gilt Fassung 1 unverändert.
 
 ## Peer: neue Felder
@@ -153,6 +165,11 @@ der Gruppe des Servers ist nicht Teil der Bibliothek.
   (`LOCAL_PEERTOKEN` mit pidversion), die Rolle hängt beim Aufrufer an der Code-Signatur über das Audit-Token. `gruppen`
   und `cgroup` sind immer `null` (Fall `n-erlaubt-mac-fassung2`). Die Erlaubnis `{uid, gruppe}` und `ordner_gruppe`
   gelten nur unter Linux; unter macOS sind sie `pk.vorgabe_ungueltig`.
+- **macOS und die Form 2750 (Nachtrag 04.12.2026):** Unter macOS gilt `ordner_gruppe` weiter nicht; daran ändert der
+  Nachtrag nichts. Gemessen am 04.12.2026 auf macOS 27.2.1 (APFS, Ordner der Gruppe `everyone`, Server mit anderer
+  effektiver gid): Ein neuer Socket bekommt die Gruppe des Ordners mit und ohne setgid-Bit (Ordner 2750 und 0750); das
+  Bit bleibt am Ordner stehen, ändert aber nichts. Bräuchte macOS später einen Ordner mit Gruppe, reichte dort 0750; das
+  wäre ein eigener Nachtrag. Fassung 2 ist noch nicht gebaut; eine Aussage aus dem Code gibt es darum nicht.
 - **Windows:** Die Kennung bleibt die SID aus dem impersonierten Token (`TokenUser`, `TokenAppContainerSid`), der Server
   prüft das Paar aus SID und Package-SID; Dienste unter `NT SERVICE\…` trennen über ihre Dienst-SID. `gruppen` und
   `cgroup` sind immer `null`. Sonst ändert sich nichts.
@@ -168,7 +185,7 @@ Annahme, nicht als Zusage.
 | P2-2 | `SO_PEERGROUPS` liefert die Ergänzungsgruppen des Clients zum Zeitpunkt des `connect`, ohne die effektive gid hinzuzufügen | L-1 |
 | P2-3 | `SO_PEERGROUPS` gibt es auf Ubuntu 26.04 und dem Linux-Baurechner; der Protokollbeleg dafür ist nicht geladen (Plan, Abschnitt 1) | L-1 |
 | P2-4 | `/proc/<pid>/cgroup` eines Prozesses der Person ist für einen Server unter `wb-halter` lesbar; sonst ist `cgroup` dort immer `null` | L-5 |
-| P2-5 | `connect` ohne `ordner_gruppe` als gid oder Ergänzungsgruppe scheitert am Ordner 0750 mit `EACCES` (gleich Paket A2-2) | L-2 |
+| P2-5 | `connect` ohne `ordner_gruppe` als gid oder Ergänzungsgruppe scheitert am Ordner 2750 und am Socket 0660 mit `EACCES` (gleich Paket A2-2). Gemessen in L-2 am 04.12.2026 für V2 (alt: „am Ordner 0750“) | L-2 |
 | P2-6 | Ein Prozess mit `no_new_privs` (Agent im Einschluss) bekommt die Rollengruppe auch über ein setgid-Programm nicht | L-3 |
 | P2-7 | Ein Testkonto nach `initgroups` trägt seine Hauptgruppe auch als Ergänzungsgruppe; die Fälle setzen die Gruppen des Testkontos ausdrücklich im Aufbau | Aufbau des Läufers |
 | P2-8 | Die Cgroup-Kennung aus `PIDFD_GET_INFO` ist auf den Zielkernen verfügbar; Fassung 2 nutzt sie nicht | L-7 |
@@ -181,23 +198,27 @@ Annahme, nicht als Zusage.
 | S17 | Ist `gruppen` `null` und wird es für die Entscheidung gebraucht, wird der Peer abgewiesen (`pk.gruppen_unlesbar`) | `n-gruppen-null-linux`, `n-gruppen-null-gid-trifft-linux` |
 | S18 | Mehrere Treffer: die Bibliothek nimmt an und meldet beide Gruppen; der Haken entscheidet | `n-mehrere-rollengruppen` |
 | S19 | `cgroup` `null` bricht nichts ab und gehört zu keiner Erlaubnis | `n-cgroup-unlesbar`, `n-cgroup-linux` |
-| S20 | Ordner mit Gruppe: genau 0750, eigene uid, Gruppe gleich `ordner_gruppe`; Socket 0666 | `a-ordner-gruppe-*`, `v2-ordner-gruppe-modus`, `v2-gueltig-ordner-gruppe` |
+| S20 | Ordner mit Gruppe: genau 2750, eigene uid, Gruppe gleich `ordner_gruppe`; Socket nach `bind` genau 0660, eigene uid, Gruppe gleich `ordner_gruppe` (alt: „genau 0750 …; Socket 0666“) | `a-ordner-gruppe-*`, `a-socket-gruppe-fremd-linux`, `v2-ordner-gruppe-modus`, `v2-gueltig-ordner-gruppe` |
 | S21 | `gruppe` und `ordner_gruppe` gelten nur unter Linux | `a-gruppe-unter-mac`, `n-erlaubt-mac-fassung2` |
 
 ## Fälle
 
-17 Fälle: 5 `v2-*` prüfen Vorgaben und sind schon mit dem Schema prüfbar; 12 Außentests (10 Linux, 2 macOS).
+19 Fälle: 5 `v2-*` prüfen Vorgaben und sind schon mit dem Schema prüfbar; 14 Außentests (12 Linux, 2 macOS). Nachtrag
+04.12.2026: `a-ordner-gruppe-ohne-setgid-linux` und `a-socket-gruppe-fremd-linux` sind neu (alt: 17 Fälle, 12 Außentests,
+10 Linux).
 
 | Fall | Seite | Erwartung |
 |---|---|---|
 | `v2-gueltig-gruppe` | vorgabe | gültig |
 | `v2-gid-und-gruppe` | vorgabe | `pk.vorgabe_ungueltig` |
 | `v2-gruppe-ohne-uid` | vorgabe | `pk.vorgabe_ungueltig` |
-| `v2-ordner-gruppe-modus` | vorgabe | `pk.vorgabe_ungueltig` (Modus 0600 mit `ordner_gruppe`) |
+| `v2-ordner-gruppe-modus` | vorgabe | `pk.vorgabe_ungueltig` (Modus 0666 mit `ordner_gruppe`, Form V1; alt: Modus 0600) |
 | `v2-gueltig-ordner-gruppe` | vorgabe | gültig |
 | `a-gruppe-unter-mac` | anlegen | `pk.vorgabe_ungueltig` |
 | `a-ordner-gruppe-linux` | anlegen | ok; `connect` ohne Gruppe `EACCES` |
 | `a-ordner-gruppe-falsch-linux` | anlegen | `pk.ordner_rechte` |
+| `a-ordner-gruppe-ohne-setgid-linux` | anlegen | `pk.ordner_rechte` (Ordner 0750 ohne setgid-Bit) |
+| `a-socket-gruppe-fremd-linux` | anlegen | `pk.ordner_rechte` (Socket mit fremder Gruppe), kein `listen`, Socket gelöscht |
 | `a-rollengruppe-linux` | annehmen | ok, `gid` = Rollengruppe |
 | `n-gid-fremd-unix` | annehmen | `pk.gruppe_fehlt` |
 | `n-rollengruppe-nur-ergaenzend-linux` | annehmen | ok, Rollengruppe nur in `gruppen` |
@@ -213,7 +234,8 @@ Annahme, nicht als Zusage.
 - Alle uids und gids sind Beispielwerte wie in Fassung 1. Rollengruppen: `g_hub` 1000000211, `g_bruecke` 1000000212.
   Der Server unter eigenem Konto hat `uid_halter` 1000000103.
 - Die Fälle `n-gruppen-null-*` und `n-cgroup-unlesbar` brauchen eine Testnaht des Läufers, die `getsockopt` bzw. das
-  Lesen von `/proc/<pid>/cgroup` scheitern lässt. Die setgid-Fälle brauchen ein Dateisystem ohne `nosuid`.
+  Lesen von `/proc/<pid>/cgroup` scheitern lässt. `a-socket-gruppe-fremd-linux` braucht eine Testnaht zwischen der
+  Prüfung des Ordners und `bind`, an der root die Gruppe des Ordners ändert. Die setgid-Fälle brauchen ein Dateisystem ohne `nosuid`.
 - Linux-Fälle laufen auf einem Linux-Prüfrechner oder in einer Wegwerf-VM; macOS-Fälle an einem Mac.
 - Prüfer: `<python mit jsonschema> -I rust/spec/peerkanal/pruefen.py` prüft Fassung 1 und Fassung 2, jede gegen ihr
   Schema. Zusätzlich prüft er für Fassung 2: `gruppen` aufsteigend ohne Doppel; die zwei neuen Gründe nur in Fällen mit
@@ -226,7 +248,8 @@ Jede dieser Änderungen muss mindestens einen Fall rot machen: nur `gid` statt `
 als leer behandelt oder als Treffer gewertet (`n-gruppen-null-linux`); `gruppen` immer gebraucht, auch wenn `gruppe`
 die gid ist (`n-gruppen-null-gid-trifft-linux`); Abbruch, wenn die Cgroup nicht lesbar ist (`n-cgroup-unlesbar`); die
 Bibliothek weist mehrere Treffer selbst ab (`n-mehrere-rollengruppen`); Ordnergruppe nicht geprüft
-(`a-ordner-gruppe-falsch-linux`); `gruppe` unter macOS angenommen (`a-gruppe-unter-mac`).
+(`a-ordner-gruppe-falsch-linux`); `gruppe` unter macOS angenommen (`a-gruppe-unter-mac`); setgid-Bit des Ordners nicht
+geprüft (`a-ordner-gruppe-ohne-setgid-linux`); Gruppe des Sockets nach `bind` nicht geprüft (`a-socket-gruppe-fremd-linux`).
 
 ## Nutzer
 
@@ -243,8 +266,10 @@ Bibliothek weist mehrere Treffer selbst ab (`n-mehrere-rollengruppen`); Ordnergr
    `n-gruppen-null-gid-trifft-linux` und `n-mehrere-rollengruppen` ändern ihren Aufbau.
 2. Ob die Rolle allein aus `gid` kommen muss (Plan O1: „genau eine Rollengruppe ist die gid“) oder auch aus `gruppen`
    (O5), entscheidet der Halter nach L-3. Die Bibliothek trägt beides.
-3. Die Form der Sockets je Rolle legt der Halter fest. Wählt er einen anderen Ordner als 0750 mit Rollengruppe, etwa einen
-   Ordner mit setgid-Bit und Socket 0660, braucht Fassung 2 einen Nachtrag zu `ordner_gruppe`.
+3. Erledigt am 04.12.2026 (Entscheid des Orchestrators, 04.12.2026): Die Form ist Ordner 2750 und Socket 0660; der Nachtrag steht im Abschnitt
+   „Ordner mit Gruppe“. alt: „Die Form der Sockets je Rolle legt der Halter fest. Wählt er einen anderen Ordner als 0750
+   mit Rollengruppe, etwa einen Ordner mit setgid-Bit und Socket 0660, braucht Fassung 2 einen Nachtrag zu
+   `ordner_gruppe`.“
 4. Die Belege für `SO_PEERGROUPS`, `PIDFD_GET_INFO` und die Lesbarkeit von `/proc/<pid>/cgroup` unter fremder uid sind
    nicht geladen (Plan OPEN 7).
 5. Abstimmung der Felder mit Halter, Stelle und Paket macht das Projekt.

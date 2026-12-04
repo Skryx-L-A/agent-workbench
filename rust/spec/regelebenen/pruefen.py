@@ -316,6 +316,8 @@ def pruefen_schreiben(fehler):
 # Werte der Ebene firma in der Firmenvorgabe (OPEN 32 b, README Abschnitt 15.12.6): faelle-vorgabe/ und erwartet-vorgabe/.
 FALL_FELDER_V = {"name", "anforderungen", "beschreibung", "firma", "zuordnung", "werte_firma", "firmenvorgabe"}
 ERWARTET_V = {"name", "code", "admins", "werte_firma"}
+# Hinweise beim Laden (OPEN 11, entschieden 04.12.2026): optional, nur ohne Code, nie leer.
+HINWEISE_V = {"firmenvorgabe.konto_unterstrich"}
 
 
 def pruefen_vorgabe(fehler):
@@ -325,7 +327,7 @@ def pruefen_vorgabe(fehler):
         fehler.append("vorgabe: keine Fälle in faelle-vorgabe/")
     for name in sorted(faelle ^ erwartet):
         fehler.append(f"vorgabe {name}: ohne Gegenstück")
-    zahl, codes = 0, set()
+    zahl, codes, hinweise = 0, set(), set()
     for name in sorted(faelle & erwartet):
         zahl += 1
         try:
@@ -335,12 +337,19 @@ def pruefen_vorgabe(fehler):
         except ValueError as e:
             fehler.append(f"vorgabe {name}: {e}")
             continue
-        if set(fall) != FALL_FELDER_V or set(erw) != ERWARTET_V or fall["name"] + ".json" != name or erw["name"] != fall["name"]:
+        if (set(fall) != FALL_FELDER_V or set(erw) - {"hinweise"} != ERWARTET_V or fall["name"] + ".json" != name
+                or erw["name"] != fall["name"]):
             fehler.append(f"vorgabe {name}: Felder oder Name falsch")
             continue
         if "konto-" in text:
             fehler.append(f"vorgabe {name}: ein Ergebnis nennt ein Konto (S10)")
         codes.add(erw["code"])
+        if "hinweise" in erw:
+            h = erw["hinweise"]
+            if erw["code"] is not None or not isinstance(h, list) or not h or not all(x in HINWEISE_V for x in h):
+                fehler.append(f"vorgabe {name}: hinweise nur ohne Code, als nicht leere Liste bekannter Codes")
+            else:
+                hinweise.update(h)
         if erw["code"] is None:
             if (not isinstance(erw["werte_firma"], dict) or "leseklassen" not in erw["werte_firma"]
                     or not nur_pseudonyme(erw["werte_firma"]["leseklassen"])):
@@ -351,6 +360,8 @@ def pruefen_vorgabe(fehler):
             fehler.append(f"vorgabe {name}: mit Code nur firmenvorgabe.ladefehler, ohne admins und werte_firma")
     if zahl and codes != {None, "firmenvorgabe.ladefehler"}:
         fehler.append(f"vorgabe: Codes {sorted(map(str, codes))}, erwartet gültig und Ladefehler")
+    for h in sorted(HINWEISE_V - hinweise) if zahl else []:
+        fehler.append(f"vorgabe: kein Fall für den Hinweis {h}")
     return zahl
 
 

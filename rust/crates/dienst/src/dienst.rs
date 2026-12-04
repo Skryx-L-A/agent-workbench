@@ -337,6 +337,7 @@ pub struct Dienst {
 /// user as the owner and checks the parents; the test mode expects the effective user and leaves the parents out (Nachtrag 27.11.2026 in
 /// DI-E2). The classes come from the settings file (contract 2). The accounts map to pseudonyms over the system and the decision point,
 /// only with `lauf.stelle`. A failed check gives one line on stderr, without path and content; the service runs on without a gate.
+/// Each notice of a loaded file (`regelebenen` OPEN 11) gives one line with its fixed code, without account, path and content.
 fn ebenen_laden(cfg: &Startdatei) -> crate::ebenen::Ebenen {
     let Some(lauf) = cfg.lauf.as_ref() else {
         return crate::ebenen::Ebenen::default();
@@ -362,6 +363,14 @@ fn ebenen_laden(cfg: &Startdatei) -> crate::ebenen::Ebenen {
         let _ = writeln!(
             std::io::stderr(),
             "wb-dienst: firmenvorgabe nicht geladen: {code}"
+        );
+    }
+    // OPEN 11 of `regelebenen`: a notice of a loaded file, the fixed code unchanged, without account, path and content
+    for code in eb.hinweise() {
+        use std::io::Write;
+        let _ = writeln!(
+            std::io::stderr(),
+            "wb-dienst: firmenvorgabe hinweis: {code}"
         );
     }
     eb

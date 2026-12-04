@@ -1,56 +1,10 @@
-//! The file of the Firmenvorgabe at the start (contract, Nachtrag 27.11.2026, DI-E2 point 1): the calls of the file system here, the
-//! rules of H3 and H4 in the crate `regelebenen`.
-//!
-//! SECURITY: the folder is opened with `O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC`, the file relative to it with
-//! `O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC`; kind, owner and mode come from `fstat` of both descriptors, the parents up to `/`
-//! from `lstat`. No path text reaches a call except the folder and the name of the file. The service reads the file exactly once in a
-//! run (DI-E2 point 3). Under Windows there is no helper and no check yet: every file is `firmenvorgabe.datei_unsicher` (fail closed).
+//! The file of the Firmenvorgabe at the start (contract, Nachtrag 27.11.2026, DI-E2 point 1). The reader (path, descriptors, the
+//! owner, H3 and the bound) is the crate `vorgabe-leser`, shared with "Lauf starten"; the rules of H3 and H4 stay in the crate
+//! `regelebenen`. The service reads the file exactly once in a run (DI-E2 point 3). Here stays the identifier of an account for the
+//! decision point.
 
-use regelebenen::vorgabe::{self, Firmenvorgabe, Vorgabefehler};
-
-/// The system user of the writing helper, the owner of folder and file (`regelebenen` 15.12.4). Under Windows there is no lookup yet.
-#[cfg_attr(not(unix), allow(dead_code))]
-pub(crate) const HELFERNUTZER: &str = "werkbank-vorgabe";
-
-/// Who must own folder and file, and whether the parents count.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Eigner {
-    /// The uid that must own folder and file; `None` when the system has no helper user (then nothing is safe).
-    pub(crate) uid: Option<u32>,
-    /// Whether every parent up to `/` must be a folder of root without `& 022`.
-    pub(crate) eltern: bool,
-}
-
-impl Eigner {
-    /// The owner of the delivered build: the helper user from the user database, and the parents up to `/`.
-    #[cfg(unix)]
-    pub(crate) fn helfer() -> Self {
-        let uid = nix::unistd::User::from_name(HELFERNUTZER)
-            .ok()
-            .flatten()
-            .map(|u| u.uid.as_raw());
-        Self { uid, eltern: true }
-    }
-
-    /// Under Windows there is no helper user yet (`regelebenen` OPEN 26): nothing is safe.
-    #[cfg(not(unix))]
-    pub(crate) fn helfer() -> Self {
-        Self {
-            uid: None,
-            eltern: true,
-        }
-    }
-
-    /// Test mode (DI9, Nachtrag 27.11.2026 in DI-E2): a case cannot make a file of another account, and its folder lies below a
-    /// temporary folder that is writable for others. Folder and file must then belong to the effective user of the service; the parents
-    /// do not count. Kind, mode, size and form count as always.
-    pub(crate) fn pruefmodus(euid: u32) -> Self {
-        Self {
-            uid: Some(euid),
-            eltern: false,
-        }
-    }
-}
+/// DI-E2 point 1: the whole check of a path with an owner, see [`vorgabe_leser::pruefen`].
+pub(crate) use vorgabe_leser::{Eigner, pruefen};
 
 /// The identifier of the person of `konto` for the decision point (DI-L11 point 4): `uid-<uid>` from the user database
 /// (`getpwnam_r`), never the name itself. `None` for a name the system does not know (then no pseudonym and no admin) and under
@@ -58,7 +12,7 @@ impl Eigner {
 pub(crate) fn kennung_von(konto: &str) -> Option<String> {
     #[cfg(unix)]
     {
-        if !vorgabe::ist_konto(konto) {
+        if !regelebenen::vorgabe::ist_konto(konto) {
             return None;
         }
         let u = nix::unistd::User::from_name(konto).ok().flatten()?;
@@ -71,109 +25,10 @@ pub(crate) fn kennung_von(konto: &str) -> Option<String> {
     }
 }
 
-/// DI-E2 point 1: the whole check of `pfad` with `eigner`. `Ok` is the loaded Firmenvorgabe (with the sha256 of its bytes), `Err` the
-/// code: `firmenvorgabe.datei_unsicher` for H3 (also a missing file and every failed call), `firmenvorgabe.ladefehler` for H4.
-pub(crate) fn pruefen(pfad: &str, eigner: Eigner) -> Result<Firmenvorgabe, Vorgabefehler> {
-    let bytes = lesen(pfad, eigner)?;
-    vorgabe::laden(&bytes)
-}
-
-#[cfg(unix)]
-fn lesen(pfad: &str, eigner: Eigner) -> Result<Vec<u8>, Vorgabefehler> {
-    unix::lesen(pfad, eigner)
-}
-
-#[cfg(not(unix))]
-fn lesen(pfad: &str, eigner: Eigner) -> Result<Vec<u8>, Vorgabefehler> {
-    let _ = (pfad, eigner);
-    Err(Vorgabefehler::DateiUnsicher)
-}
-
-#[cfg(unix)]
+/// The parents of a folder as the reader sees them, for the tests below.
+#[cfg(all(test, unix))]
 mod unix {
-    use std::io::Read;
-    use std::path::Path;
-
-    use regelebenen::vorgabe::{self, Angabe, Art, GRENZE_DATEI, Lage, Vorgabefehler};
-    use rustix::fs::{FileType, Mode, OFlags, Stat};
-
-    use super::Eigner;
-
-    /// Kind, owner and permission bits of a `stat`.
-    pub(super) fn angabe(st: &Stat) -> Angabe {
-        let art = match FileType::from_raw_mode(st.st_mode) {
-            FileType::RegularFile => Art::Datei,
-            FileType::Directory => Art::Ordner,
-            FileType::Symlink => Art::Verweis,
-            _ => Art::Andere,
-        };
-        // `st_mode` is `u32` under Linux and `u16` under macOS
-        #[allow(clippy::useless_conversion)]
-        let modus = u32::from(st.st_mode) & 0o7777;
-        Angabe {
-            art,
-            uid: st.st_uid,
-            modus,
-        }
-    }
-
-    /// Every parent of `ordner` up to `/`, nearest first, each from `lstat` (`None` for a failed call).
-    pub(super) fn eltern(ordner: &Path) -> Vec<Option<Angabe>> {
-        ordner
-            .ancestors()
-            .skip(1)
-            .map(|p| rustix::fs::lstat(p).ok().map(|st| angabe(&st)))
-            .collect()
-    }
-
-    /// See [`super::pruefen`]: H3 at the descriptors, then at most one byte more than [`GRENZE_DATEI`].
-    pub(super) fn lesen(pfad: &str, eigner: Eigner) -> Result<Vec<u8>, Vorgabefehler> {
-        let unsicher = Vorgabefehler::DateiUnsicher;
-        let pfad = Path::new(pfad);
-        let (Some(ordner), Some(name)) = (pfad.parent(), pfad.file_name()) else {
-            return Err(unsicher);
-        };
-        let Some(helfer_uid) = eigner.uid else {
-            return Err(unsicher);
-        };
-        let ordner_flaggen = OFlags::from_iter([
-            OFlags::RDONLY,
-            OFlags::DIRECTORY,
-            OFlags::NOFOLLOW,
-            OFlags::CLOEXEC,
-        ]);
-        let of = rustix::fs::open(ordner, ordner_flaggen, Mode::empty()).map_err(|_| unsicher)?;
-        let datei_flaggen = OFlags::from_iter([
-            OFlags::RDONLY,
-            OFlags::NOFOLLOW,
-            OFlags::NONBLOCK,
-            OFlags::CLOEXEC,
-        ]);
-        let df = rustix::fs::openat(&of, name, datei_flaggen, Mode::empty()).ok();
-        let lage = Lage {
-            eltern: if eigner.eltern {
-                eltern(ordner)
-            } else {
-                Vec::new()
-            },
-            ordner: rustix::fs::fstat(&of).ok().map(|st| angabe(&st)),
-            datei: df
-                .as_ref()
-                .and_then(|d| rustix::fs::fstat(d).ok())
-                .map(|st| angabe(&st)),
-            helfer_uid,
-        };
-        vorgabe::h3(&lage)?;
-        let Some(df) = df else {
-            return Err(unsicher);
-        };
-        let mut roh = Vec::new();
-        std::fs::File::from(df)
-            .take(u64::try_from(GRENZE_DATEI).unwrap_or(u64::MAX) + 1)
-            .read_to_end(&mut roh)
-            .map_err(|_| Vorgabefehler::Ladefehler)?;
-        Ok(roh)
-    }
+    pub(super) use vorgabe_leser::eltern;
 }
 
 #[cfg(all(test, unix))]

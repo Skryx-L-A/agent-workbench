@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "werkbank:einstellungen/fassung-1-bis-3",
  "title": "Einstellungsdatei, Fassung 1 bis 3",
- "description": "Form der Einstellungsdatei. Fassung 1 ohne ziel, modell und netzziele, Fassung 2 mit beiden und den optionalen Blöcken mcp, harness und effort, Fassung 3 wie Fassung 2 und dazu das optionale Feld leseklassen und der Schalter ziel_oeffentlich an einer lokalen Route (Nachtrag 03.12.2026). Nicht im Schema: Größe, BOM, doppelte JSON-Schlüssel, doppelte Routenschlüssel und Netzziele, Querverweise (klasse in klassen, Routen und Kunden vorhanden, Freigabe nur für Cloud-Routen), IPv4-Grenzen, Portbereich und Hostregel des Ziels, die Prüfreihenfolge und der Fehlercode. Siehe README.md.",
+ "description": "Form der Einstellungsdatei. Fassung 1 ohne ziel, modell und netzziele, Fassung 2 mit beiden und den optionalen Blöcken mcp, harness und effort, Fassung 3 wie Fassung 2 und dazu die optionalen Felder leseklassen und herabstufen und der Schalter ziel_oeffentlich an einer lokalen Route (Nachtrag 03.12.2026, herabstufen 04.12.2026). Nicht im Schema: Größe, BOM, doppelte JSON-Schlüssel, doppelte Routenschlüssel und Netzziele, Querverweise (klasse in klassen, Routen und Kunden vorhanden, Freigabe nur für Cloud-Routen), IPv4-Grenzen, Portbereich und Hostregel des Ziels, die Prüfreihenfolge und der Fehlercode. Siehe README.md.",
  "type": "object",
  "additionalProperties": false,
  "required": [
@@ -93,6 +93,9 @@
   },
   "leseklassen": {
    "$ref": "#/$defs/leseklassen"
+  },
+  "herabstufen": {
+   "$ref": "#/$defs/herabstufen"
   }
  },
  "$defs": {
@@ -746,6 +749,19 @@
     }
    ]
   },
+  "herabstufen": {
+   "description": "Schalter Herabstufen (Fassung 3, Entscheid des Orchestrators, 04.12.2026): der wirksame Wert der Option optionen.herabstufen. Genau der Schlüssel an, ein Wahrheitswert; null ist nie gültig. Fehlt das Feld, gilt an false.",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "an"
+   ],
+   "properties": {
+    "an": {
+     "type": "boolean"
+    }
+   }
+  },
   "leseklassen": {
    "description": "Leseklasse je Person oder Gruppe (Fassung 3, Form aus rust/spec/datentor/person/VERTRAG.md, Abschnitt 3). Höchstens 1024 Einträge (die Grenze von 65536 Byte der Datei ließe 4096 nicht zu). Bei ebene nutzer steht in wer das Pseudonym, nie ein Konto. Nicht im Schema: dasselbe Paar ebene/wer zweimal (Stufe 10) und klasse in klassen (Stufe 12).",
    "type": "array",
@@ -997,7 +1013,8 @@
        "$ref": "#/$defs/route2"
       }
      },
-     "leseklassen": false
+     "leseklassen": false,
+     "herabstufen": false
     }
    }
   },
@@ -1046,7 +1063,8 @@
      "mcp": false,
      "harness": false,
      "effort": false,
-     "leseklassen": false
+     "leseklassen": false,
+     "herabstufen": false
     }
    }
   }

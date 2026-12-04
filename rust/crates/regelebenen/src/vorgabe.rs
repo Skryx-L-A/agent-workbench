@@ -42,6 +42,24 @@ impl Vorgabefehler {
     }
 }
 
+/// A notice of the loading of the company default (OPEN 11, decided 04.12.2026): the file stays valid, the caller passes the
+/// fixed text on unchanged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Vorgabehinweis {
+    /// An account in `admins` begins with `_`: it is no admin. One notice per such account; the notice names no account.
+    KontoUnterstrich,
+}
+
+impl Vorgabehinweis {
+    /// The fixed text of the code.
+    #[must_use]
+    pub fn text(self) -> &'static str {
+        match self {
+            Vorgabehinweis::KontoUnterstrich => "firmenvorgabe.konto_unterstrich",
+        }
+    }
+}
+
 /// The kind of a directory entry, as `lstat` or `fstat` reports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Art {
@@ -86,16 +104,34 @@ pub struct Lage {
     pub helfer_uid: u32,
 }
 
-/// H3 (15.12.3, DI-E2 point 1): every parent is a folder of root without `& 022`, the folder is a folder of the helper
-/// user without `& 022`, the file is a regular file of the helper user without `& 022`.
+/// H3 (15.12.3, DI-E2 point 1) of the write helper: every parent is a folder of root without `& 022`, the folder is a folder
+/// of the helper user without `& 022`, the file is a regular file of the helper user without `& 022`. A file of root is
+/// not safe here (case `schreiben-datei-root-eigen`); the reader has its own rule, [`h3_leser`].
 ///
 /// # Errors
 /// [`Vorgabefehler::DateiUnsicher`] at the first entry that is not safe, in the order parents, folder, file.
 pub fn h3(lage: &Lage) -> Result<(), Vorgabefehler> {
+    h3_mit(lage, &[lage.helfer_uid])
+}
+
+/// H3 of the reader (15.12.3 and 15.12.4, OPEN 27): as [`h3`], but the file may belong to root or to the helper user. The
+/// parents and the folder keep their rule: the folder belongs to the helper user (OPEN 28). Any other owner of the file is
+/// not safe.
+///
+/// # Errors
+/// [`Vorgabefehler::DateiUnsicher`] at the first entry that is not safe, in the order parents, folder, file.
+pub fn h3_leser(lage: &Lage) -> Result<(), Vorgabefehler> {
+    h3_mit(lage, &[ROOT, lage.helfer_uid])
+}
+
+/// The common check of [`h3`] and [`h3_leser`]: `datei_eigner` lists the uids that may own the file.
+fn h3_mit(lage: &Lage, datei_eigner: &[u32]) -> Result<(), Vorgabefehler> {
     let gut = |a: &Option<Angabe>, art, eigner| a.as_ref().is_some_and(|a| sicher(a, art, eigner));
     if lage.eltern.iter().all(|e| gut(e, Art::Ordner, ROOT))
         && gut(&lage.ordner, Art::Ordner, lage.helfer_uid)
-        && gut(&lage.datei, Art::Datei, lage.helfer_uid)
+        && datei_eigner
+            .iter()
+            .any(|&eigner| gut(&lage.datei, Art::Datei, eigner))
     {
         Ok(())
     } else {
@@ -173,11 +209,12 @@ fn werte_der_form(w: &Value) -> bool {
         .is_some_and(|o| o.iter().all(|(k, v)| ist_firmenwert(k) && !v.is_null()))
 }
 
-/// The admin accounts of `inhalt` if it has the form of the company default (H4, H8): an object with at least
-/// `admins` (distinct accounts) and `leseklassen` (at most 4096 objects with exactly `ebene` `nutzer` or `gruppe`,
+/// The accounts of the list `admins` of `inhalt`, in the order of the file, if it has the form of the company default
+/// (H4, H8): an object with at least `admins` (distinct accounts) and `leseklassen` (at most 4096 objects with exactly `ebene` `nutzer` or `gruppe`,
 /// `wer` and `klasse` as texts, each pair of `ebene` and `wer` once), and, if present, `werte` in the form of
 /// [`werte_der_form`]. Further keys are allowed. Classes and groups are not checked here; [`Firmenvorgabe::stand`]
-/// does that. `None` otherwise.
+/// does that. `None` otherwise. An account with `_` at the start has the form; [`laden`] leaves it out of the admins
+/// (OPEN 11).
 #[must_use]
 pub fn admins_der_form(inhalt: &Value) -> Option<Vec<&str>> {
     let o = inhalt.as_object()?;
@@ -189,8 +226,11 @@ pub fn admins_der_form(inhalt: &Value) -> Option<Vec<&str>> {
 /// The loaded company default: the accounts as the file names them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Firmenvorgabe {
-    /// The list of the admin accounts, in the order of the file.
+    /// The list of the admin accounts, in the order of the file, without an account with `_` at the start (OPEN 11).
     pub admins: Vec<String>,
+    /// The notices of the loading, in the order of the file: one [`Vorgabehinweis::KontoUnterstrich`] per account of
+    /// `admins` with `_` at the start. Empty without such an account.
+    pub hinweise: Vec<Vorgabehinweis>,
     /// `leseklassen` as in the file: at `ebene` `nutzer`, `wer` is an account.
     pub leseklassen: Vec<Value>,
     /// `werte` as in the file: the values of the level `firma` other than `leseklassen`; empty without the field.
@@ -202,7 +242,9 @@ pub struct Firmenvorgabe {
 }
 
 /// H4 for the bytes of the file (DI-E2 point 1): at most 1048576 bytes, one JSON value read strictly
-/// ([`json::streng_lesen`]), and the form of [`admins_der_form`].
+/// ([`json::streng_lesen`]), and the form of [`admins_der_form`]. An account of `admins` with `_` at the start is no admin;
+/// the file stays valid and gets one [`Vorgabehinweis::KontoUnterstrich`] for it (OPEN 11). A duplicate or another invalid
+/// account stays a load error.
 ///
 /// # Errors
 /// [`Vorgabefehler::Ladefehler`].
@@ -211,11 +253,15 @@ pub fn laden(bytes: &[u8]) -> Result<Firmenvorgabe, Vorgabefehler> {
         return Err(Vorgabefehler::Ladefehler);
     }
     let inhalt = json::streng_lesen(bytes).ok_or(Vorgabefehler::Ladefehler)?;
-    let admins = admins_der_form(&inhalt)
-        .ok_or(Vorgabefehler::Ladefehler)?
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
+    let mut admins = Vec::new();
+    let mut hinweise = Vec::new();
+    for k in admins_der_form(&inhalt).ok_or(Vorgabefehler::Ladefehler)? {
+        if k.starts_with('_') {
+            hinweise.push(Vorgabehinweis::KontoUnterstrich);
+        } else {
+            admins.push(k.to_owned());
+        }
+    }
     let leseklassen = inhalt[LESEKLASSEN].as_array().cloned().unwrap_or_default();
     let werte = inhalt
         .get(WERTE)
@@ -224,6 +270,7 @@ pub fn laden(bytes: &[u8]) -> Result<Firmenvorgabe, Vorgabefehler> {
         .unwrap_or_default();
     Ok(Firmenvorgabe {
         admins,
+        hinweise,
         leseklassen,
         werte,
         sha256: Some(formate::kette::sha256_hex(bytes)),
@@ -237,6 +284,7 @@ impl Firmenvorgabe {
     pub fn fehlt() -> Firmenvorgabe {
         Firmenvorgabe {
             admins: Vec::new(),
+            hinweise: Vec::new(),
             leseklassen: Vec::new(),
             werte: Map::new(),
             inhalt: Value::Null,
@@ -370,6 +418,64 @@ mod tests {
     }
 
     #[test]
+    fn hinweis_code() {
+        assert_eq!(
+            Vorgabehinweis::KontoUnterstrich.text(),
+            "firmenvorgabe.konto_unterstrich"
+        );
+    }
+
+    #[test]
+    fn konto_mit_unterstrich_ist_kein_admin() {
+        let v = laden(br#"{"admins": ["_svc", "anna"], "leseklassen": []}"#).expect("valid");
+        assert_eq!(v.admins, vec!["anna"]);
+        assert_eq!(v.hinweise, vec![Vorgabehinweis::KontoUnterstrich]);
+        assert_eq!(v.konten(), vec!["anna"], "the account maps to no pseudonym");
+        let ohne = laden(br#"{"admins": ["anna", "konto-b"], "leseklassen": []}"#).expect("valid");
+        assert_eq!(ohne.admins, vec!["anna", "konto-b"]);
+        assert_eq!(
+            ohne.hinweise,
+            Vec::<Vorgabehinweis>::new(),
+            "no notice without such an account"
+        );
+        assert_eq!(
+            Firmenvorgabe::fehlt().hinweise,
+            Vec::<Vorgabehinweis>::new()
+        );
+        for schlecht in [
+            &br#"{"admins": ["_svc", "_svc"], "leseklassen": []}"#[..],
+            br#"{"admins": ["_svc", "_Svc"], "leseklassen": []}"#,
+            br#"{"admins": ["_svc", "-x"], "leseklassen": []}"#,
+        ] {
+            assert_eq!(
+                laden(schlecht),
+                Err(Vorgabefehler::Ladefehler),
+                "{}",
+                String::from_utf8_lossy(schlecht)
+            );
+        }
+    }
+
+    #[test]
+    fn konto_mit_unterstrich_in_leseklassen_bleibt_ladefehler() {
+        // OPEN 25: the service maps no account with `_` at the start to a pseudonym, so the load fails
+        let v = laden(
+            br#"{"admins": ["anna"], "leseklassen": [{"ebene": "nutzer", "wer": "_svc", "klasse": "intern"}]}"#,
+        )
+        .expect("the form is valid");
+        assert_eq!(v.hinweise, Vec::<Vorgabehinweis>::new());
+        assert_eq!(
+            v.stand(
+                vec!["intern".to_owned()],
+                Vec::new(),
+                Werte::default(),
+                |k| { (!k.starts_with('_')).then(|| format!("ps_{:032x}", 1)) }
+            ),
+            Err(Vorgabefehler::Ladefehler)
+        );
+    }
+
+    #[test]
     fn h3_je_ort() {
         assert_eq!(h3(&lage()), Ok(()));
         let mut ohne_eltern = lage();
@@ -394,6 +500,59 @@ mod tests {
             let mut l = lage();
             f(&mut l);
             assert_eq!(h3(&l), Err(Vorgabefehler::DateiUnsicher), "{i}");
+        }
+    }
+
+    /// The three owners of the file for the reader (OPEN 27): root and the helper user are accepted, any other owner is
+    /// `datei_unsicher`. The writer rule [`h3`] stays as it was: root is not safe for it (alt: the reader refused root too).
+    #[test]
+    fn h3_leser_nimmt_root_und_helfer_als_besitzer_der_datei() {
+        let mit = |uid, modus| {
+            let mut l = lage();
+            l.datei = a(Art::Datei, uid, modus);
+            l
+        };
+        assert_eq!(h3_leser(&mit(0, 0o644)), Ok(()), "root");
+        assert_eq!(h3_leser(&mit(990, 0o644)), Ok(()), "helper user");
+        assert_eq!(
+            h3_leser(&mit(1001, 0o644)),
+            Err(Vorgabefehler::DateiUnsicher),
+            "other owner"
+        );
+        // the writer rule does not change
+        assert_eq!(
+            h3(&mit(0, 0o644)),
+            Err(Vorgabefehler::DateiUnsicher),
+            "writer, root"
+        );
+        assert_eq!(h3(&mit(990, 0o644)), Ok(()), "writer, helper user");
+        assert_eq!(
+            h3(&mit(1001, 0o644)),
+            Err(Vorgabefehler::DateiUnsicher),
+            "writer, other owner"
+        );
+    }
+
+    /// Only the owner of the file widens for the reader: a root file still needs mode, kind, folder and parents.
+    #[test]
+    fn h3_leser_lockert_nur_den_besitzer_der_datei() {
+        let schlecht: [fn(&mut Lage); 10] = [
+            |l| l.datei = a(Art::Datei, 0, 0o664),
+            |l| l.datei = a(Art::Datei, 0, 0o646),
+            |l| l.datei = a(Art::Verweis, 0, 0o644),
+            |l| l.datei = a(Art::Ordner, 0, 0o644),
+            |l| l.datei = None,
+            |l| l.ordner = a(Art::Ordner, 0, 0o755),
+            |l| l.ordner = a(Art::Ordner, 1001, 0o755),
+            |l| l.ordner = a(Art::Ordner, 990, 0o757),
+            |l| l.eltern[1] = a(Art::Ordner, 990, 0o755),
+            |l| l.eltern[0] = a(Art::Ordner, 0, 0o775),
+        ];
+        for (i, f) in schlecht.iter().enumerate() {
+            let mut l = lage();
+            l.datei = a(Art::Datei, 0, 0o644);
+            f(&mut l);
+            assert_eq!(h3_leser(&l), Err(Vorgabefehler::DateiUnsicher), "{i}");
         }
     }
 

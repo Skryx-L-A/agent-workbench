@@ -1768,14 +1768,22 @@ Hinweis „(Nachtrag 27.11.2026)“; die Liste steht am Ende dieses Abschnitts. 
 1. **Prüfung beim Start.** Einmal beim Start, nach dem Lesen des Bestands (DI-L5 Punkt 4) und vor dem ersten Betrachter, prüft der Dienst die
    Datei `lauf.firmenvorgabe` ganz. Ordner und Datei öffnet er nur über Deskriptoren: den Ordner mit `O_RDONLY | O_DIRECTORY | O_NOFOLLOW |
    O_CLOEXEC`, die Datei relativ dazu mit `O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC`, dann `fstat` an beiden Griffen. Er prüft:
-   - Datei, Ordner und Eltern wie der Helfer in `regelebenen` 15.12.3 Stufe H3 (reguläre Datei, kein Verweis, Eigentümer, Modus ohne `& 022`,
-     Eltern bis `/` root-eigen ohne `& 022`). Eine fehlende Datei ist keine reguläre Datei. Code `firmenvorgabe.datei_unsicher`.
+   - Datei, Ordner und Eltern wie der Leser in `regelebenen` 15.12.3 Stufe H3 (`vorgabe::h3_leser`): reguläre Datei, kein Verweis, Modus
+     ohne `& 022`; die Datei gehört root oder dem Helfernutzer `werkbank-vorgabe`, der Ordner dem Helfernutzer, die Eltern bis `/` root.
+     Jeder andere Eigentümer der Datei ist unsicher. Eine fehlende Datei ist keine reguläre Datei. Code `firmenvorgabe.datei_unsicher`.
+     Herkunft: Entscheid des Orchestrators, 04.12.2026 (`regelebenen` OPEN 27); der Schreibhelfer nimmt weiter nur eine Datei des
+     Helfernutzers an. alt: „Datei, Ordner und Eltern wie der Helfer in `regelebenen` 15.12.3 Stufe H3 (reguläre Datei, kein Verweis,
+     Eigentümer, Modus ohne `& 022`, Eltern bis `/` root-eigen ohne `& 022`).“
    - Größe höchstens 1 048 576 Byte, Form wie Stufe H4 und die Zuordnung jedes Kontos zu einem Pseudonym (`regelebenen` 15.12.3, Ladefehler).
      Code `firmenvorgabe.ladefehler`.
 2. **Ungültig heißt: kein Tor.** Scheitert eine Prüfung, startet der Dienst trotzdem, aber ohne Tor: kein `Personen::neu` („L4 und L10 im
    Dienst“ Punkt 8), niemand ist Admin, jede Änderung der Firmenvorgabe endet an Stufe 1 (DI-E1 Punkt 3), und jede Prüfung, die das Tor braucht,
    lehnt ab (fail closed). Er schreibt eine Zeile `wb-dienst: firmenvorgabe nicht geladen: <code>` nach stderr, ohne Pfad und Inhalt. Sitzungen,
    Liste und Ansicht laufen weiter. Der Exitcode ändert sich nicht.
+   **Hinweis bei geladener Datei** (`regelebenen` OPEN 11, Entscheid des Orchestrators, 04.12.2026). Besteht die Datei alle Prüfungen,
+   schreibt der Dienst je Hinweis des Ladens eine Zeile `wb-dienst: firmenvorgabe hinweis: <code>` nach stderr, ohne Konto, Pfad und
+   Inhalt. Heute gibt es nur `firmenvorgabe.konto_unterstrich`: ein Konto mit `_` am Anfang in `admins`, das kein Admin ist; je solchem
+   Konto eine Zeile. Das Tor entsteht, und Start und Exitcode ändern sich nicht. Neu, ohne alte Fassung.
 3. **Neuladen heißt Neustart.** Der Dienst liest die Datei in einem Lauf genau einmal, beim Start. Eine Änderung von Hand mit `sudo` oder über
    einen anderen Weg zum Helfer wirkt erst nach einem Neustart des Dienstes. Einen eigenen Weg zum Neuladen gibt es im Pilot nicht: kein Signal,
    kein Ereignis, kein Beobachten der Datei. Übernimmt der Dienst nach DI-E1 Punkt 5 eine eigene Änderung, ist das kein Neuladen: Er kennt den
@@ -2668,7 +2676,12 @@ dieser Nachtrag nichts sagt, gilt der Vertrag unverändert.
      andere Fehler beim Öffnen als `ENOENT` (etwa `EACCES`). Nur `ENOENT` an der Datei oder einem Ordner des Pfads gilt als fehlend
      (Punkt 2c).
 5. **Schreiben.**
-   - Der Dienst liest die Bytes und ruft `regelebenen::einstellungsdatei::schreiben(bytes, stand)`.
+   - Der Dienst liest die Bytes und ruft `regelebenen::einstellungsdatei::schreiben(bytes, stand, None)`. alt: „`schreiben(bytes,
+     stand)`“.
+   - Fassung 3 (seit dem Bau des Felds `herabstufen`, `regelebenen` 15.14, OPEN 17): Der Lader schreibt in eine Datei der Fassung 3
+     immer das Feld `herabstufen`. Der Dienst kennt beim Start kein Pseudonym seiner Person und gibt darum keine Person mit (`None`);
+     das Feld ist dann `{"an": false}` (fail closed), auch wenn die Firma Herabstufen einschaltet. Woher der Dienst die Person seiner
+     Datei nimmt, ist offen (Entscheid beim Orchestrator). Eine Datei der Fassung 2 bleibt ohne das Feld und wird nicht gehoben.
    - Gleiche Bytes: Er schreibt nichts; Inode und Änderungszeit der Datei bleiben gleich.
    - Andere Bytes: Er schreibt atomar im Ordner der Datei. Eine Nebendatei `.<Name der Datei>.neu.<pid>` wird mit
      `O_CREAT|O_EXCL|O_NOFOLLOW` und Modus 0600 angelegt, geschrieben und mit `fsync` gesichert. Dann ersetzt `rename` die alte Datei,
@@ -2725,7 +2738,9 @@ dieser Nachtrag nichts sagt, gilt der Vertrag unverändert.
 10. **Prüfgerüst.** Die Fälle des Dienstes schreiben nie eine Datei im Repository. `pruefclient.py` kopiert `@einstellungen` und
     `einstellungen_inhalt` in den Wegwerf-Ordner des Falls, mit Modus 0600. Je ein Fall startet mit und ohne gültige Firmenvorgabe
     (Punkt 9). Die übrigen Fälle bleiben, wie sie sind: Dateien der Fassung 1 schreibt der Dienst nicht (Punkt 2a), und Dateien der
-    Fassung 2 ohne `effort`, `harness` und Telemetrieziel bekommen dieselben Inhalte in kanonischen Bytes.
+    Fassung 2 ohne `effort`, `harness` und Telemetrieziel bekommen dieselben Inhalte in kanonischen Bytes. Eine Datei der Fassung 3
+    bekommt zusätzlich `herabstufen` mit `{"an": false}` (Punkt 5; Fall des Baus `a_file_of_version_3_is_written_with_herabstufen_off`
+    in `src/arbeitskopie.rs`). Neu, ohne alte Fassung.
     Die Testprogramme, die Efforts prüfen, laufen schon im Prüfmodus (`tests/gemeinsam`, `pruefmodus: true`). Sie legen eine gültige
     Firmenvorgabe in ihren Wegwerf-Ordner; sie gehört der Kennung des Tests (Eignerregel des Prüfmodus, DI9). Ein neues Feld der
     Startdatei gibt es dafür nicht.

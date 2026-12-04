@@ -81,36 +81,54 @@ fall("v2-gid-und-gruppe", "Erlaubnis mit gid und gruppe zugleich", "vorgabe", LI
      sv([{"uid": UID, "gid": GID, "gruppe": G_HUB}]), None, [], ["Server anlegen"], erw("vorgabe", VU))
 fall("v2-gruppe-ohne-uid", "Erlaubnis nur mit gruppe, ohne uid", "vorgabe", LINUX, KH,
      sv([{"gruppe": G_HUB}]), None, [], ["Server anlegen"], erw("vorgabe", VU))
-fall("v2-ordner-gruppe-modus", "ordner_gruppe mit Socket-Modus 0600", "vorgabe", LINUX,
-     {"uid_halter": UID_HALTER, "uid_person": UID, "g_hub": G_HUB, "ordner": ORDNER_ROLLE},
-     sv([{"uid": UID, "gruppe": G_HUB}], ordner=ORDNER_ROLLE, ordner_gruppe=G_HUB), None, [], ["Server anlegen"],
-     erw("vorgabe", VU))
-fall("v2-gueltig-ordner-gruppe", "gültige Vorgabe: Ordner 0750 mit Rollengruppe, Socket 0666", "vorgabe", LINUX,
+fall("v2-ordner-gruppe-modus", "ordner_gruppe mit Socket-Modus 0666 (verworfene Form V1)", "vorgabe", LINUX,
      {"uid_halter": UID_HALTER, "uid_person": UID, "g_hub": G_HUB, "ordner": ORDNER_ROLLE},
      sv([{"uid": UID, "gruppe": G_HUB}], modus="0666", ordner=ORDNER_ROLLE, ordner_gruppe=G_HUB), None, [],
+     ["Server anlegen"], erw("vorgabe", VU))
+fall("v2-gueltig-ordner-gruppe", "gültige Vorgabe: Ordner 2750 mit Rollengruppe, Socket 0660", "vorgabe", LINUX,
+     {"uid_halter": UID_HALTER, "uid_person": UID, "g_hub": G_HUB, "ordner": ORDNER_ROLLE},
+     sv([{"uid": UID, "gruppe": G_HUB}], modus="0660", ordner=ORDNER_ROLLE, ordner_gruppe=G_HUB), None, [],
      ["Vorgabe prüfen"], erw("vorgabe"))
 
 # --- Anlegen ---------------------------------------------------------------------------------------------------------
 fall("a-gruppe-unter-mac", "Erlaubnis {uid, gruppe} unter macOS", "aussentest", MAC, KH,
      sv([{"uid": UID, "gruppe": G_HUB}]), None, ["Ordner 0700 der eigenen Kennung"], ["Server::anlegen"],
      erw("anlegen", VU, gemessen=["Rückgabe pk.vorgabe_ungueltig", "kein Eintrag am Socketpfad"]))
-fall("a-ordner-gruppe-linux", "Server unter eigenem Konto, Ordner 0750 mit der Rollengruppe", "aussentest", LINUX,
+fall("a-ordner-gruppe-linux", "Server unter eigenem Konto, Ordner 2750 mit der Rollengruppe", "aussentest", LINUX,
      {"uid_halter": UID_HALTER, "uid_person": UID, "g_hub": G_HUB, "ordner": ORDNER_ROLLE},
-     sv([{"uid": UID, "gruppe": G_HUB}], modus="0666", ordner=ORDNER_ROLLE, ordner_gruppe=G_HUB), None,
+     sv([{"uid": UID, "gruppe": G_HUB}], modus="0660", ordner=ORDNER_ROLLE, ordner_gruppe=G_HUB), None,
      ["Server läuft unter uid_halter, Mitglied keiner Rollengruppe",
-      "ordner gehört uid_halter:g_hub mit Modus 0750 (wie systemd-tmpfiles ihn anlegt)"],
+      "ordner gehört uid_halter:g_hub mit Modus 2750 (wie systemd-tmpfiles ihn anlegt)"],
      ["Server::anlegen", "ein Prozess unter uid_person ohne g_hub ruft connect", "derselbe mit g_hub als gid"],
      erw("anlegen",
-         gemessen=["Rückgabe ok, Socket mit Modus 0666 vor listen",
-                   "ohne g_hub: connect scheitert mit EACCES, kein Ereignis (Annahme L-2)",
+         gemessen=["Rückgabe ok; Socket vor listen (lstat): Modus 0660, Eigentümer uid_halter, Gruppe g_hub",
+                   "ohne g_hub: connect scheitert mit EACCES, kein Ereignis (L-2)",
                    "mit g_hub: Verbindung kommt beim Server an"]))
-fall("a-ordner-gruppe-falsch-linux", "Ordner 0750 mit einer anderen Gruppe als ordner_gruppe", "aussentest", LINUX,
+fall("a-ordner-gruppe-falsch-linux", "Ordner 2750 mit einer anderen Gruppe als ordner_gruppe", "aussentest", LINUX,
      {"uid_halter": UID_HALTER, "uid_person": UID, "g_hub": G_HUB, "g_bruecke": G_BRUECKE, "ordner": ORDNER_ROLLE},
-     sv([{"uid": UID, "gruppe": G_HUB}], modus="0666", ordner=ORDNER_ROLLE, ordner_gruppe=G_HUB), None,
-     ["Server läuft unter uid_halter", "ordner gehört uid_halter:g_bruecke mit Modus 0750"],
+     sv([{"uid": UID, "gruppe": G_HUB}], modus="0660", ordner=ORDNER_ROLLE, ordner_gruppe=G_HUB), None,
+     ["Server läuft unter uid_halter", "ordner gehört uid_halter:g_bruecke mit Modus 2750"],
      ["Server::anlegen", "danach derselbe Aufruf mit ordner uid_halter:g_hub und Modus 0700"],
      erw("anlegen", "pk.ordner_rechte",
          gemessen=["beide Aufrufe: pk.ordner_rechte", "Modus, Eigentümer und Gruppe des Ordners unverändert"]))
+fall("a-ordner-gruppe-ohne-setgid-linux", "Ordner 0750 mit der Rollengruppe, ohne setgid-Bit", "aussentest", LINUX,
+     {"uid_halter": UID_HALTER, "uid_person": UID, "g_hub": G_HUB, "ordner": ORDNER_ROLLE},
+     sv([{"uid": UID, "gruppe": G_HUB}], modus="0660", ordner=ORDNER_ROLLE, ordner_gruppe=G_HUB), None,
+     ["Server läuft unter uid_halter, Mitglied keiner Rollengruppe", "ordner gehört uid_halter:g_hub mit Modus 0750"],
+     ["Server::anlegen"],
+     erw("anlegen", "pk.ordner_rechte",
+         gemessen=["Rückgabe pk.ordner_rechte", "kein Eintrag am Socketpfad",
+                   "Modus, Eigentümer und Gruppe des Ordners unverändert"]))
+fall("a-socket-gruppe-fremd-linux", "Socket nach bind mit einer anderen Gruppe als ordner_gruppe", "aussentest", LINUX,
+     {"uid_halter": UID_HALTER, "uid_person": UID, "g_hub": G_HUB, "g_bruecke": G_BRUECKE, "ordner": ORDNER_ROLLE},
+     sv([{"uid": UID, "gruppe": G_HUB}], modus="0660", ordner=ORDNER_ROLLE, ordner_gruppe=G_HUB), None,
+     ["Server läuft unter uid_halter, Mitglied keiner Rollengruppe",
+      "ordner gehört uid_halter:g_hub mit Modus 2750",
+      "Testnaht des Läufers: nach der Prüfung des Ordners und vor bind setzt root die Gruppe des Ordners auf g_bruecke"],
+     ["Server::anlegen", "ein Prozess unter uid_person mit g_bruecke als gid ruft connect"],
+     erw("anlegen", "pk.ordner_rechte",
+         gemessen=["Rückgabe pk.ordner_rechte", "kein listen: connect scheitert mit ECONNREFUSED oder ENOENT",
+                   "der eigene Socket ist gelöscht (Gerät und Inode geprüft)"]))
 
 # --- Annehmen --------------------------------------------------------------------------------------------------------
 fall("a-rollengruppe-linux", "Client mit der Rollengruppe als gid (setgid-Rollenprogramm)", "aussentest", LINUX, KH,

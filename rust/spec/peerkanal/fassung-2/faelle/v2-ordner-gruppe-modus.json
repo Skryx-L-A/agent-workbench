@@ -1,6 +1,6 @@
 {
  "fassung": 2,
- "beschreibung": "ordner_gruppe mit Socket-Modus 0600",
+ "beschreibung": "ordner_gruppe mit Socket-Modus 0666 (verworfene Form V1)",
  "art": "vorgabe",
  "ort": [
   "linux"
@@ -22,7 +22,7 @@
   "instanzen": 4,
   "unix": {
    "ordner": "/k-beispiel/run/wb-halter/hub",
-   "modus": "0600",
+   "modus": "0666",
    "ordner_gruppe": 1000000211
   }
  },

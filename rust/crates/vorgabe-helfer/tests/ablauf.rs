@@ -21,11 +21,13 @@ use vorgabe_helfer::konten::Tabelle;
 const NAME: &str = "firmenvorgabe.json";
 const ADMIN: u32 = 1001;
 const NUTZER: u32 = 1003;
+const UNTERSTRICH: u32 = 1005;
 
 fn konten() -> Tabelle {
     Tabelle(vec![
         ("konto-admin".into(), ADMIN),
         ("konto-nutzer".into(), NUTZER),
+        ("_konto-dienst".into(), UNTERSTRICH),
     ])
 }
 
@@ -191,6 +193,18 @@ fn admin_ohne_konto_im_system_ist_kein_admin() {
     assert_eq!((e.code, n), (Some(Code::PartnerNichtAdmin), 0));
     let (e, _) = l.lauf(&l.d(&[]), Some(NUTZER), &l.anfrage(&inhalt));
     assert_eq!(e.code, None, "the second admin of the list counts");
+}
+
+#[test]
+fn admin_mit_unterstrich_ist_kein_admin() {
+    // regelebenen OPEN 11: an account in `admins` that begins with `_` is no admin, also for the helper at H5
+    let inhalt = json!({"admins": ["_konto-dienst", "konto-nutzer"], "leseklassen": []});
+    let l = Lage::neu("unterstrich", &bytes_der(&inhalt));
+    let (e, n) = l.lauf(&l.d(&[]), Some(UNTERSTRICH), &l.anfrage(&inhalt));
+    assert_eq!((e.code, n), (Some(Code::PartnerNichtAdmin), 0));
+    assert_eq!(l.bytes(), bytes_der(&inhalt), "the file stays");
+    let (e, _) = l.lauf(&l.d(&[]), Some(NUTZER), &l.anfrage(&inhalt));
+    assert_eq!(e.code, None, "the other admin of the list counts");
 }
 
 #[test]

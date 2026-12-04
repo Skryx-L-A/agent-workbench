@@ -1968,8 +1968,12 @@ def lader_stand(fall):
     fehler = {"code": LADEFEHLER, "admins": None, "werte_firma": None}
     if not form_vorgabe(datei):
         return fehler
-    admins = []
+    admins, hinweise = [], []
     for k in datei["admins"]:
+        if k.startswith("_"):
+            # OPEN 11: ein Konto mit _ am Anfang ist kein Admin; die Datei bleibt gültig, das Laden meldet einen Hinweis
+            hinweise.append("firmenvorgabe.konto_unterstrich")
+            continue
         p = zu.get(k)
         if p is not None and PSEUDONYM.match(p) and p not in admins:
             admins.append(p)
@@ -1990,14 +1994,17 @@ def lader_stand(fall):
     firma_werte = dict(fall["werte_firma"])
     firma_werte.update(werte)
     firma_werte[_L] = liste
-    return {"code": None, "admins": admins, "werte_firma": firma_werte}
+    stand = {"code": None, "admins": admins, "werte_firma": firma_werte}
+    if hinweise:
+        stand["hinweise"] = hinweise
+    return stand
 
 
 FAELLE_VORGABE = []
 
 
-def fall_v(name, anforderungen, beschreibung, werte, soll_code, mit_feld=True):
-    datei = {"admins": ["konto-admin"], _L: [LE("gruppe", "g-eins", "intern"), LE("nutzer", "konto-nutzer", "oeffentlich")]}
+def fall_v(name, anforderungen, beschreibung, werte, soll_code, mit_feld=True, admins=("konto-admin",)):
+    datei = {"admins": list(admins), _L: [LE("gruppe", "g-eins", "intern"), LE("nutzer", "konto-nutzer", "oeffentlich")]}
     if mit_feld:
         datei["werte"] = werte
     FAELLE_VORGABE.append({"name": name, "anforderungen": anforderungen, "beschreibung": beschreibung,
@@ -2037,6 +2044,9 @@ fall_v("vorgabe-werte-klasse-unbekannt", ["A27"],
        {"effort.grenzen": [{"harness": "copilot", "klasse": "geheim", "erlaubt": ["low"]}]}, LADEFEHLER)
 fall_v("vorgabe-werte-kein-objekt", ["A27"],
        "werte als Liste statt Objekt: Ladefehler", [], LADEFEHLER)
+fall_v("vorgabe-admin-unterstrich", ["A26"],
+       "ein Konto mit _ am Anfang in admins: kein Admin, die Datei bleibt gültig, ein Hinweis firmenvorgabe.konto_unterstrich "
+       "(OPEN 11)", None, None, mit_feld=False, admins=("_svc", "konto-admin"))
 
 
 def bauen_vorgabe():

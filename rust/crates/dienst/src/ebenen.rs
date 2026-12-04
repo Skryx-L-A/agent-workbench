@@ -223,6 +223,15 @@ impl Ebenen {
         self.vorgabe.as_ref().and_then(|v| v.code)
     }
 
+    /// The fixed codes of the notices of the loaded Firmenvorgabe, unchanged from `regelebenen` (OPEN 11), for one line each on stderr;
+    /// empty without a loaded file.
+    pub(crate) fn hinweise(&self) -> Vec<&'static str> {
+        self.vorgabe
+            .as_ref()
+            .map(|v| v.geladen.hinweise.iter().map(|h| h.text()).collect())
+            .unwrap_or_default()
+    }
+
     /// `true` if `wer` is an admin (15.2); never without a pseudonym.
     pub(crate) fn ist_admin(&self, wer: Option<&str>) -> bool {
         wer.is_some_and(|w| self.stand.ist_admin(w))

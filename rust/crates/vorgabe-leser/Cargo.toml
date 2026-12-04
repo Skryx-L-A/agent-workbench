@@ -1,0 +1,33 @@
+[package]
+name = "vorgabe-leser"
+version = "0.1.0"
+description = "The reader of the file of the company default for the service and Lauf starten: path, opening over descriptors (Unix) or over the checked lists of winsys (Windows), the owner (the helper user), the check H3 and the bound; the rules H3 and H4 come unchanged from the pure crate regelebenen. No unsafe."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# regelebenen (path, crate of the workspace): the rules H3 (`vorgabe::h3`) and H4 (`vorgabe::laden`), only called here. The crate stays
+# pure; the calls of the file system for it live in this crate (decision of the orchestrator on E5, 03.12.2026).
+[dependencies]
+regelebenen = { path = "../regelebenen" }
+# winpfad (path, leaf crate of the workspace without dependencies): the comparison of a Windows path without regard to case, for the
+# check that the path of the caller is the place of the company default under Windows (pure, tested on every system).
+winpfad = { path = "../winpfad" }
+
+# rustix 1.1.6 (feature `fs`, the version in Cargo.lock): open and openat with O_NOFOLLOW, fstat and lstat, without `unsafe`.
+# nix 0.28 (default features off, feature `user`, the version in Cargo.lock; the feature adds no dependency): the uid of the helper
+# user through `User::from_name` (`getpwnam_r`); `std` and `rustix` 1.1.6 have no call for it. Neither adds a package to the graph.
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.28", default-features = false, features = ["user"] }
+rustix = { version = "=1.1.6", features = ["fs"] }
+
+# winsys (path, crate of the workspace; its only dependency outside the workspace, windows-sys 0.61.2, is in Cargo.lock already):
+# `programmdaten`, `eltern_oeffnen`, `verwaltet_oeffnen` and `Sid` for the company default under Windows (src/sys/windows.rs).
+[target.'cfg(windows)'.dependencies]
+winsys = { path = "../winsys" }
+
+[lints]
+workspace = true

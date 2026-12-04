@@ -24,7 +24,7 @@ SCHEMA_CODES = {
     "leseklasse_ebene", "leseklasse_pseudonym", "oeffentlich_ohne_name",
 }
 # Fälle, die das Schema nicht trennen kann: JSON Schema hält 1.0 und 1 für gleich; IPv4-Teile über 255 sehen aus wie Namen.
-SCHEMA_BLIND = {"typ-fassung-bruch.json", "ziel-form-ipv4-256.json", "faelle-ausstehend/fassung-3-bruch.json"}
+SCHEMA_BLIND = {"typ-fassung-bruch.json", "ziel-form-ipv4-256.json", "fassung-3-bruch.json"}
 
 
 TIEFE = 127
@@ -229,16 +229,15 @@ def main():
         pruefer = None
     fehler, nur_bau = [], []
     zahl = faelle_pruefen(pruefer, "faelle", "erwartet", fehler, nur_bau)
-    # Die Fälle der Fassung 3 (Nachtrag 03.12.2026) stehen bis zu ihrem Bau in faelle-ausstehend/; sie gehen durch dieselbe
-    # Prüfung. Bis 27.11.2026 standen dort die Fälle zum Block effort.
+    # Seit dem Bau von Fassung 3 stehen alle Fälle in faelle/ und erwartet/. Ein Fall, dessen Bau noch aussteht, liegt in
+    # faelle-ausstehend/ und erwartet-ausstehend/ (beide Ordner nur, solange einer wartet) und geht durch dieselbe Prüfung.
     if (HIER / "faelle-ausstehend").exists() or (HIER / "erwartet-ausstehend").exists():
         aus = faelle_pruefen(pruefer, "faelle-ausstehend", "erwartet-ausstehend", fehler, nur_bau)
     else:
         aus = 0
-        fehler.append("faelle-ausstehend/: fehlt, die Fälle der Fassung 3 stehen dort bis zu ihrem Bau")
     vorfuehrung_pruefen(pruefer, fehler)
     erststart_pruefen(pruefer, fehler)
-    print(f"{zahl} Fälle, {aus} ausstehend (Fassung 3), {len(fehler)} Fehler, "
+    print(f"{zahl} Fälle, {aus} ausstehend, {len(fehler)} Fehler, "
           f"Schema {'geprüft' if pruefer else 'NICHT geprüft (--ohne-schema, jsonschema fehlt)'}")
     for zeile in nur_bau:
         print(f"  erst mit dem Bau prüfbar: {zeile}")

@@ -1,0 +1,13 @@
+{
+ "fassung": 2,
+ "seite": "anlegen",
+ "ergebnis": "fehler",
+ "code": "pk.ordner_rechte",
+ "ereignisse": [],
+ "peer": null,
+ "gemessen": [
+  "Rückgabe pk.ordner_rechte",
+  "kein listen: connect scheitert mit ECONNREFUSED oder ENOENT",
+  "der eigene Socket ist gelöscht (Gerät und Inode geprüft)"
+ ]
+}

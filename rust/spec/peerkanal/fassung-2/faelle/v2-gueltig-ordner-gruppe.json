@@ -1,6 +1,6 @@
 {
  "fassung": 2,
- "beschreibung": "gültige Vorgabe: Ordner 0750 mit Rollengruppe, Socket 0666",
+ "beschreibung": "gültige Vorgabe: Ordner 2750 mit Rollengruppe, Socket 0660",
  "art": "vorgabe",
  "ort": [
   "linux"
@@ -22,7 +22,7 @@
   "instanzen": 4,
   "unix": {
    "ordner": "/k-beispiel/run/wb-halter/hub",
-   "modus": "0666",
+   "modus": "0660",
    "ordner_gruppe": 1000000211
   }
  },

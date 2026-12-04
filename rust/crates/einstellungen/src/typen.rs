@@ -21,6 +21,65 @@ impl Routenart {
     }
 }
 
+/// The level of an entry of `leseklassen` (contract 2, version 3): whom the class holds for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Leseebene {
+    /// `nutzer`: one person, named by a pseudonym.
+    Nutzer,
+    /// `gruppe`: a group, named by its key.
+    Gruppe,
+}
+
+impl Leseebene {
+    /// The word of the file: `nutzer` or `gruppe`.
+    #[must_use]
+    pub fn kennung(self) -> &'static str {
+        match self {
+            Self::Nutzer => "nutzer",
+            Self::Gruppe => "gruppe",
+        }
+    }
+
+    /// The level of a word of the file; `None` for every other text, with no case folding.
+    #[must_use]
+    pub fn aus_wert(wert: &str) -> Option<Self> {
+        match wert {
+            "nutzer" => Some(Self::Nutzer),
+            "gruppe" => Some(Self::Gruppe),
+            _ => None,
+        }
+    }
+}
+
+/// One entry of `leseklassen` (contract 2, version 3): the highest class a person or a group may read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Leseklasse {
+    pub(crate) ebene: Leseebene,
+    pub(crate) wer: String,
+    pub(crate) klasse: String,
+}
+
+impl Leseklasse {
+    /// Whom the class holds for: a person or a group.
+    #[must_use]
+    pub fn ebene(&self) -> Leseebene {
+        self.ebene
+    }
+
+    /// The pseudonym of the person (level `nutzer`, never an account) or the key of the group.
+    #[must_use]
+    pub fn wer(&self) -> &str {
+        &self.wer
+    }
+
+    /// The highest class the person or group may read, as named in `klassen`.
+    #[must_use]
+    pub fn klasse(&self) -> &str {
+        &self.klasse
+    }
+}
+
 /// The scheme of the target of a local route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Schema {
@@ -62,6 +121,11 @@ impl Ziel {
     #[must_use]
     pub fn pfad(&self) -> &str {
         &self.pfad
+    }
+
+    /// Whether the host is an IPv4 address and not a name (digits and dots only; the form is checked at reading).
+    pub(crate) fn ist_adresse(&self) -> bool {
+        self.host.bytes().all(|c| c.is_ascii_digit() || c == b'.')
     }
 }
 
@@ -169,6 +233,7 @@ pub struct Route {
     pub(crate) modell: Option<String>,
     pub(crate) netzziele: Vec<Netzziel>,
     pub(crate) eingeschraenktes_token: bool,
+    pub(crate) ziel_oeffentlich: bool,
 }
 
 impl Route {
@@ -221,6 +286,14 @@ impl Route {
     #[must_use]
     pub fn eingeschraenktes_token(&self) -> bool {
         self.eingeschraenktes_token
+    }
+
+    /// The admin switch `ziel_oeffentlich` (contract 2, version 3): `true` means the model path may connect the target of this
+    /// local route although its name resolves to a public address. `false` when the field is absent and in versions 1 and 2.
+    /// A route with `true` is local and has a target with a name (stage 40).
+    #[must_use]
+    pub fn ziel_oeffentlich(&self) -> bool {
+        self.ziel_oeffentlich
     }
 }
 
@@ -386,6 +459,8 @@ pub struct Einstellungen {
     pub(crate) copilot_ohne_rueckfrage: Vec<Werkzeug>,
     pub(crate) mcp: Vec<McpServer>,
     pub(crate) effort: Vec<EffortGrenze>,
+    pub(crate) leseklassen: Vec<Leseklasse>,
+    pub(crate) herabstufen: bool,
 }
 
 impl Einstellungen {
@@ -402,7 +477,21 @@ impl Einstellungen {
         self.mcp.iter().find(|server| server.name == name)
     }
 
-    /// The version of the file: 1 or 2.
+    /// The entries of `leseklassen` (contract 2, version 3), in the order of the file. Empty when the field is absent, the list
+    /// is empty or the file has version 1 or 2: nobody has a reading class (fail closed).
+    #[must_use]
+    pub fn leseklassen(&self) -> &[Leseklasse] {
+        &self.leseklassen
+    }
+
+    /// The switch "Herabstufen" of the field `herabstufen` (contract 2, version 3): `true` only when the file says `an: true`.
+    /// `false` when the field is absent and in versions 1 and 2.
+    #[must_use]
+    pub fn herabstufen_an(&self) -> bool {
+        self.herabstufen
+    }
+
+    /// The version of the file: 1, 2 or 3.
     #[must_use]
     pub fn fassung(&self) -> u8 {
         self.fassung

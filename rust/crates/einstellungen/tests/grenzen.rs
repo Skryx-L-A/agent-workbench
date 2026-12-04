@@ -112,14 +112,16 @@ fn the_version_word_decides_the_form_of_the_stages_3_and_5() {
         code_text(&text.replace("\"fassung\":2", "\"fassung\":1.0")),
         "einst.schluessel_unbekannt"
     );
-    // 3.0 and 2.5 are no 2: version 1 form again.
+    // 2.5 is no 2: version 1 form again.
     assert_eq!(
         code_text(&text.replace("\"fassung\":2", "\"fassung\":2.5")),
         "einst.schluessel_unbekannt"
     );
+    // 3 is version 3 since the build of version 3 (contract 2, addendum of 3 December 2026): the form of version 2 plus
+    // optional fields, so this file is valid with 3. alt: `einst.schluessel_unbekannt`, version 3 was no form.
     assert_eq!(
         code_text(&text.replace("\"fassung\":2", "\"fassung\":3")),
-        "einst.schluessel_unbekannt"
+        "ok"
     );
     // 2.0 without `netzziele`: the missing key is stage 5, which beats the type of `fassung` (stage 6).
     let mut ohne = basis();

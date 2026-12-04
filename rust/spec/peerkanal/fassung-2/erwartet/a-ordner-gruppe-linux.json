@@ -6,8 +6,8 @@
  "ereignisse": [],
  "peer": null,
  "gemessen": [
-  "Rückgabe ok, Socket mit Modus 0666 vor listen",
-  "ohne g_hub: connect scheitert mit EACCES, kein Ereignis (Annahme L-2)",
+  "Rückgabe ok; Socket vor listen (lstat): Modus 0660, Eigentümer uid_halter, Gruppe g_hub",
+  "ohne g_hub: connect scheitert mit EACCES, kein Ereignis (L-2)",
   "mit g_hub: Verbindung kommt beim Server an"
  ]
 }

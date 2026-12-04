@@ -457,15 +457,21 @@ fn a_wrong_json_type_is_refused_everywhere() {
 }
 
 #[test]
-fn only_the_whole_numbers_one_and_two_are_versions() {
+fn only_the_whole_numbers_one_to_three_are_versions() {
     // Changed with the crate `einstellungen`: 2 is a version too. The content of this file has no `netzziele` and no `ziel`,
     // which version 2 requires; the old reader answered `einst.fassung_unbekannt` for the number alone.
     assert_eq!(
         nach(|w| w["fassung"] = json!(2)),
         Some("einst.schluessel_fehlt")
     );
+    // Changed with version 3 of contract 2: 3 is a version too and needs the same fields as version 2. alt: name
+    // `only_the_whole_numbers_one_and_two_are_versions`, and for 3 the code `einst.fassung_unbekannt`.
     assert_eq!(
         nach(|w| w["fassung"] = json!(3)),
+        Some("einst.schluessel_fehlt")
+    );
+    assert_eq!(
+        nach(|w| w["fassung"] = json!(4)),
         Some("einst.fassung_unbekannt")
     );
     assert_eq!(

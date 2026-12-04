@@ -906,6 +906,7 @@ dependencies = [
  "start",
  "stelle",
  "traeger",
+ "vorgabe-leser",
  "winpfad",
  "winsys",
  "zustandskern",
@@ -4358,6 +4359,17 @@ dependencies = [
  "rustix 1.1.6",
  "serde_json",
  "signal-hook",
+]
+
+[[package]]
+name = "vorgabe-leser"
+version = "0.1.0"
+dependencies = [
+ "nix",
+ "regelebenen",
+ "rustix 1.1.6",
+ "winpfad",
+ "winsys",
 ]
 
 [[package]]

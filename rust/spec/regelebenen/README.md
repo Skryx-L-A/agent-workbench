@@ -19,6 +19,10 @@ trägt das installierende Konto als ersten Admin ein, nur wenn noch keine Firmen
 geschlossen; neu ist OPEN 30.
 Nachtrag 27.11.2026 (Fassung 2, Entscheid des Orchestrators, 27.11.2026): ohne Firmenvorgabe lädt der Lader keine Admins, und `setzen`
 lehnt jede Änderung eines Admins ab; die Regeln der Firma gelten weiter (Abschnitt 15.12.4). OPEN 30 ist geschlossen.
+Nachtrag 04.12.2026 (Fassung 2, Entscheid des Orchestrators, 04.12.2026): ein Konto mit `_` am Anfang in `admins` ist kein Admin; das
+Laden meldet es mit dem festen Code `firmenvorgabe.konto_unterstrich` (Abschnitte 15.2, 15.8 und 15.12.3). OPEN 11 ist geschlossen.
+Nachtrag 04.12.2026 (Fassung 2, Entscheid des Orchestrators, 04.12.2026): der Leser der Firmenvorgabe nimmt eine Datei von root oder
+`werkbank-vorgabe` an, der Schreibhelfer nur eine des Helfernutzers (Abschnitt 15.12.3 und 15.12.4). OPEN 27 ist geschlossen.
 Grundlage sind A26, A27, A28, A41, A45, A103 sowie A30, A35, A39, A102, A128, A134, A135 und A139 der
 Anforderungsliste. „(V)“ heißt: in diesem Vertrag festgelegt. „(H)“ heißt: aus den Anforderungen hergeleitet.
 
@@ -428,9 +432,16 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
    nicht allein auf dem Rechner des Nutzers. Kommt als Feld in eine neue Fassung von Vertrag 2, mit Fällen.
 10. **Geschlossen (Entscheid des Orchestrators, 27.11.2026): eine Quelle der Admins.** Der Dienst leitet `rollen` aus der Kontenliste
     der Firmenvorgabe ab (E1). Eine zweite Quelle gibt es nicht (Abschnitt 15.2, Fall `admins-eine-quelle`).
-11. **Konto ohne Kennungsform.** Ein Kontoname darf mit `_` beginnen (`[a-z_][a-z0-9_-]*`, `rust/spec/anmelden/README.md:44`). Die
+11. **Geschlossen (Entscheid des Orchestrators, 04.12.2026): Konto ohne Kennungsform.** Ein Konto in `admins` der Firmenvorgabe,
+    dessen Name mit `_` beginnt, ist kein Admin. Die Datei bleibt gültig. `vorgabe::laden` lässt das Konto aus den Admins und gibt je
+    solches Konto einen Hinweis mit dem festen Code `firmenvorgabe.konto_unterstrich`; der Hinweis nennt kein Konto. Der Dienst gibt
+    den Code unverändert in einer Zeile auf stderr aus; die IT benennt das Konto um. Ein Doppel und jede andere ungültige Form bleiben
+    `firmenvorgabe.ladefehler`. Dasselbe Konto in `leseklassen` bleibt ein Ladefehler (OPEN 25). Grund: Die Kennung einer Person in
+    Vertrag 9 Personenbezug darf nicht mit `_` beginnen (`rust/spec/personenbezug/README.md:47`), ein Kontoname schon
+    (`[a-z_][a-z0-9_-]*`, `rust/spec/anmelden/README.md:44`). Fall `vorgabe-admin-unterstrich` (Abschnitt 15.12.6). alt: „**Konto
+    ohne Kennungsform.** Ein Kontoname darf mit `_` beginnen (`[a-z_][a-z0-9_-]*`, `rust/spec/anmelden/README.md:44`). Die
     Kennung einer Person in Vertrag 9 Personenbezug darf das nicht (`rust/spec/personenbezug/README.md:47`). Empfehlung: Der Dienst
-    nimmt ein Konto mit `_` am Anfang nicht in die Admins auf und meldet es beim Laden der Firmenvorgabe; die IT benennt es um.
+    nimmt ein Konto mit `_` am Anfang nicht in die Admins auf und meldet es beim Laden der Firmenvorgabe; die IT benennt es um.“
 12. **Grenzen des Efforts je Gruppe** gibt es im Pilot nicht (Abschnitt 5.2, `nur_firma`). Ein Weg dafür braucht eine Form, in der
     ein Eintrag der Gruppe nur schneidet. Empfehlung: nach dem Pilot als Liste je Gruppe, die nur auf Einträge der Firma wirkt.
 13. **Harnesses und Modelle je Klasse im Start.** `harnesses` und `modelle` stehen im Katalog. Dass `Startwahl` und die Prüfung des
@@ -449,8 +460,9 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
     Feld `herabstufen` mit genau dem Schlüssel `an` (`rust/spec/einstellungen/README.md`, Abschnitt „Fassung 3“, Feld `herabstufen`).
     Der Lader schreibt den wirksamen Wert der Option nach `aus_strenger` über die Ebenen des Stands (Abschnitt 5.2), nur in eine Datei
     der Fassung 3, dort immer, auch mit `an: false`. In eine Datei der Fassung 2 schreibt er nichts, und Herabstufen bleibt aus
-    (Abschnitt 15.14). Die Liste der Arten und die Gruppen bleiben im Teilvertrag Klassen. Der Bau folgt mit Fassung 3 im Crate
-    `einstellungen`. alt: „Vertrag 2 hat kein Feld dafür; das Gegenstück ist `herabstufen.an` im Teilvertrag Klassen. Feld folgt mit dem
+    (Abschnitt 15.14). Die Liste der Arten und die Gruppen bleiben im Teilvertrag Klassen. Gebaut (04.12.2026): Der wirksame Wert gilt
+    für die Person der Datei; ohne Person schreibt der Lader `an: false` (15.14, Punkt `optionen.herabstufen`). alt: „Der Bau folgt mit
+    Fassung 3 im Crate `einstellungen`.“ Davor alt: „Vertrag 2 hat kein Feld dafür; das Gegenstück ist `herabstufen.an` im Teilvertrag Klassen. Feld folgt mit dem
     Bau. Empfehlung: Der Lader schreibt den wirksamen Wert der Firma nach `herabstufen.an`. Die Liste der Arten bleibt im Teilvertrag
     Klassen.“
 18. **`optionen.lokale_ca` und `ca_zulassung`.** Vertrag 2 hat kein Feld dafür. `ca_zulassung` ändert sich nach dem Paketvertrag nur
@@ -482,10 +494,16 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
     Systemnutzer und eine `launchd`-Einheit mit Socket, unter Windows ein Dienst mit Named Pipe und Prüfung des Tokens. Bis dahin gibt
     es dort keinen Schreibweg aus der Ansicht; der Dienst meldet `firmenvorgabe.helfer_nicht_erreichbar`. Empfehlung: dieselben Stufen
     H1 bis H12, die Kennung aus `getpeereid` und `TokenUser` wie DI-L11 Punkt 4.
-27. **Eigentümer nach einer Änderung von Hand.** Ändert die IT die Datei mit `sudo`, gehört sie danach oft root. Der Helfer lehnt dann
-    mit `firmenvorgabe.datei_unsicher` ab, bis jemand den Eigentümer zurücksetzt (Fall `schreiben-datei-root-eigen`). Ob der Lader des
+27. **Geschlossen (Entscheid des Orchestrators, 04.12.2026): Eigentümer nach einer Änderung von Hand.** Ändert die IT die Datei mit
+    `sudo`, gehört sie danach oft root. Der Leser (Dienst und „Lauf starten“, Crate `vorgabe-leser`) nimmt eine Datei an, deren
+    Eigentümer root oder `werkbank-vorgabe` ist; jeder andere Eigentümer ergibt `firmenvorgabe.datei_unsicher`. Die Regel steht in
+    `vorgabe::h3_leser`. Der Ordner bleibt beim Helfernutzer (OPEN 28), die Eltern bei root, und Art und Modus (`& 022`) der Datei gelten
+    unverändert. Der Schreibhelfer lehnt eine root-eigene Datei weiter mit `firmenvorgabe.datei_unsicher` ab, bis jemand den Eigentümer
+    zurücksetzt (`vorgabe::h3`, Fall `schreiben-datei-root-eigen`, unverändert). Grund: root steht ohnehin über jeder Prüfung der
+    Maschine, und die IT legt die Datei oft als root an. Das Paket liefert weiter eine Zeile für die Anleitung
+    (`sudo install -o werkbank-vorgabe -g werkbank-vorgabe -m 0644`), damit der Helfer wieder schreibt. alt: „Ob der Lader des
     Dienstes eine root-eigene Datei annimmt, legt dieser Vertrag nicht fest. Empfehlung: Der Lader nimmt Eigentümer root oder
-    `werkbank-vorgabe` an; das Paket liefert eine Zeile für die Anleitung (`sudo install -o werkbank-vorgabe -g werkbank-vorgabe -m 0644`).
+    `werkbank-vorgabe` an; das Paket liefert eine Zeile für die Anleitung (`sudo install -o werkbank-vorgabe -g werkbank-vorgabe -m 0644`).“
 28. **Geschlossen (Entscheid des Orchestrators, 27.11.2026): Ordner des Helfers.** `/etc/werkbank/vorgabe/` gehört `werkbank-vorgabe`
     mit Modus `0755`. Alle Eltern ab `/etc/werkbank` gehören root und haben nicht `& 022`. Der Ordner hat kein Schreibrecht für eine
     Gruppe, und der Helfer hat kein `CAP_DAC_OVERRIDE`. Grund: In einem Ordner mit Modus `0555` scheitern `open(O_CREAT|O_EXCL)` und
@@ -667,8 +685,9 @@ einer für `mcp.<server>.freigabe` (Freigabe je schreibendem Aufruf). Die Rückf
   gibt er nicht weiter. In einer Änderung aus der Ansicht wird es zu `wer: null`, das `setzen` ablehnt (Abschnitt 15.12, Stufe 0);
   beim Laden ist es ein Ladefehler der Firmenvorgabe, und es entsteht kein Tor (OPEN 25, geschlossen).
 - Vertrag 9 Anmeldung (`rust/spec/anmelden/README.md`) steht nicht dagegen. Er regelt nur die Anmeldung der Copilot CLI und kennt
-  weder Pseudonyme noch Admins; den Kontonamen liest er aus `/etc/passwd` (Zeile 44, alte Fassung). Offen bleibt die Kennungsform
-  (OPEN 11).
+  weder Pseudonyme noch Admins; den Kontonamen liest er aus `/etc/passwd` (Zeile 44, alte Fassung). Ein Konto in `admins`, dessen
+  Name mit `_` beginnt, ist kein Admin; das Laden meldet es mit `firmenvorgabe.konto_unterstrich`, und die Datei bleibt gültig (OPEN 11,
+  geschlossen). alt: „Offen bleibt die Kennungsform (OPEN 11).“
 
 ### 15.3 Stand
 
@@ -788,14 +807,16 @@ liest diesen Ordner in seinem Außentest (`tests/faelle.rs`), dazu aus `faelle-s
 
 Öffentliche Form von `laden` und der Prüfung H3 (Projektentscheid, 27.11.2026). `vorgabe::laden(bytes)` prüft H4 an den Bytes der
 Firmenvorgabe (höchstens 1 048 576 Byte, strenges JSON, Form wie der Helfer) und gibt die Kontenliste der Admins und `leseklassen` mit
-Konten zurück, dazu den Inhalt und die sha256 der Bytes; sonst `firmenvorgabe.ladefehler`. `Firmenvorgabe::stand(klassen, gruppen,
+Konten zurück, dazu den Inhalt und die sha256 der Bytes; sonst `firmenvorgabe.ladefehler`. Ein Konto in `admins` mit `_` am Anfang
+steht nicht in der Kontenliste der Admins; `hinweise` trägt dafür je einmal `firmenvorgabe.konto_unterstrich` (OPEN 11). `Firmenvorgabe::stand(klassen, gruppen,
 werte, pseudonym)` baut daraus den Stand nach Abschnitt 15.3. `pseudonym` ist die Zuordnung Konto zu Pseudonym als Funktion des
 Aufrufers. Grund: Die Zuordnung liegt nur beim Dienst (Abschnitt 15.2, DI-L11 Punkt 4), die Prüfung danach soll für jeden Aufrufer
 gleich sein. Ein Admin-Konto ohne Pseudonym ist kein Admin; ein Konto in `leseklassen` ohne Pseudonym und eine Liste, die danach
-Abschnitt 15.11 verletzt, sind `firmenvorgabe.ladefehler`. `vorgabe::h3(lage)` nimmt je Elternordner, Ordner und Datei Art, Eigentümer
+Abschnitt 15.11 verletzt, sind `firmenvorgabe.ladefehler`. `vorgabe::h3(lage)` und `vorgabe::h3_leser(lage)` nehmen je Elternordner, Ordner und Datei Art, Eigentümer
 und Modus aus `lstat` oder `fstat`; ein gescheiterter Aufruf steht als fehlende Angabe. Ergebnis ist `firmenvorgabe.datei_unsicher`
 oder kein Code. Die Größe prüft `laden` an den gelesenen Bytes, nicht `h3`. Die Systemaufrufe bleiben beim Aufrufer. Der Schreibhelfer
-nutzt dieselben Regeln für H3 und H4.
+nutzt `h3` und `laden`; der Leser nutzt `h3_leser` und `laden`. Beide unterscheiden sich nur im Eigentümer der Datei (OPEN 27):
+`h3` verlangt den Helfernutzer, `h3_leser` den Helfernutzer oder root. alt: „Der Schreibhelfer nutzt dieselben Regeln für H3 und H4.“
 
 ```json
 {"name": "…", "anforderungen": ["A26"], "beschreibung": "…", "stand": {…Abschnitt 15.3…},
@@ -941,7 +962,7 @@ der einzige Schlüssel der Firmenvorgabe, den die Ansicht ändert. Die Kontenlis
 |---|---|---|
 | Dienst (Konto des Nutzers) | Prüft das Ereignis (Stufen 0 bis 2), baut die ganze neue Datei aus dem zuletzt geladenen Inhalt und dem neuen Wert von `leseklassen` und reicht sie an den Helfer. Gibt den Code der Antwort unverändert als `grund` weiter, schreibt die Zeile und übernimmt den neuen Stand erst nach der Antwort ohne Code. | Schreibt die Firmenvorgabe nie selbst, auch nicht mit einem anderen Werkzeug. |
 | Schreibhelfer (Systemnutzer `werkbank-vorgabe`) | Prüft Partner, Datei und Anfrage selbst (Stufen H1 bis H10) und ersetzt die Datei atomar (Stufen H11 und H12). Vertraut dem Dienst nicht: Jeder Prozess am Rechner kann den Socket erreichen. | Liest keine Ebene, keine Stelle und kein Pseudonym. Ändert nie etwas außer `leseklassen`. Startet nichts, hat kein Netz. |
-| IT (root) | Legt Konten der Admins an und ändert die Datei von Hand. Setzt danach Eigentümer und Modus zurück (OPEN 27). | |
+| IT (root) | Legt Konten der Admins an und ändert die Datei von Hand. Setzt danach Eigentümer und Modus zurück, damit der Helfer wieder schreibt; der Leser nimmt auch eine root-eigene Datei an (OPEN 27, Entscheid des Orchestrators, 04.12.2026). alt: „Setzt danach Eigentümer und Modus zurück (OPEN 27).“ | |
 | `postinst` (root) | Legt die Datei nur an, wenn sie fehlt, mit dem installierenden Konto als einzigem Admin (Abschnitt 15.12.4). | Ändert eine vorhandene Datei nie, auch nicht beim Upgrade und auch keine ungültige. |
 
 #### 15.12.2 Protokoll des Sockets
@@ -1008,7 +1029,7 @@ byte-gleich. Einzige Ausnahme ist `firmenvorgabe.zustand_unklar` (unten).
 |---|---|---|
 | H1 | `firmenvorgabe.partner_unbekannt` | Der Partner ist nicht feststellbar: `SO_PEERCRED` scheitert oder liefert keine uid, oder zur uid gibt es kein Konto (`getpwuid_r`). |
 | H2 | `firmenvorgabe.partner_eingeschlossen` | Der Partner läuft in der Einheit eines Laufs (Cgroup, wie `aufrufer:einschluss` in DI-L11 Punkt 5). Ein Agent schreibt die Firmenvorgabe so nie, auch nicht unter der uid eines Admins. |
-| H3 | `firmenvorgabe.datei_unsicher` | Die Datei ist keine reguläre Datei (etwa ein Verweis; `lstat`, `O_NOFOLLOW`), gehört nicht dem Helfernutzer `werkbank-vorgabe` oder ist für Gruppe oder andere schreibbar (Modus `& 022`). Ihr Ordner ist kein Ordner, gehört nicht dem Helfernutzer oder hat `& 022`. Jeder Elternordner bis `/` ist ein Ordner, gehört root und hat nicht `& 022`. |
+| H3 | `firmenvorgabe.datei_unsicher` | Die Datei ist keine reguläre Datei (etwa ein Verweis; `lstat`, `O_NOFOLLOW`), gehört nicht dem Helfernutzer `werkbank-vorgabe` (der Leser nimmt auch root an, OPEN 27, Entscheid des Orchestrators, 04.12.2026) oder ist für Gruppe oder andere schreibbar (Modus `& 022`). Ihr Ordner ist kein Ordner, gehört nicht dem Helfernutzer oder hat `& 022`. Jeder Elternordner bis `/` ist ein Ordner, gehört root und hat nicht `& 022`. |
 | H4 | `firmenvorgabe.ladefehler` | Die gerade gültige Datei hat nicht die Form: kein JSON-Objekt, keine Kontenliste `admins` aus Konten, oder `leseklassen` nicht in der Form von Abschnitt 15.11 (Konto statt Pseudonym), oder `werte` nicht in der Form von Abschnitt 15.12.6. Ohne lesbare Kontenliste ist niemand Admin. alt: ohne den Teilsatz zu `werte`. |
 | H5 | `firmenvorgabe.partner_nicht_admin` | Die uid des Partners ist keine uid eines Kontos der Kontenliste in der **gerade gültigen** Datei (je Konto `getpwnam_r`). Eine eingereichte Datei, die jemanden als Admin nennt, macht ihn nicht befugt. |
 | H6 | `firmenvorgabe.anfrage_zu_gross` | Die Anfrage hat mehr als 1048576 Bytes. |
@@ -1031,6 +1052,10 @@ byte-gleich. Einzige Ausnahme ist `firmenvorgabe.zustand_unklar` (unten).
 - Die Datei trägt Konten: Der Dienst schickt `leseklassen` in der Kontoform, in der der Admin sie eingegeben hat. In der Zeile stehen
   nur Pseudonyme; `alt` und `neu` sind Prüfsummen über die Liste mit Pseudonymen (Abschnitt 15.6).
 - Die Codes `firmenvorgabe.*` sind fest. Der Dienst reicht sie als `grund` der `Ablehnung` durch (Abschnitt 15.9).
+- **Hinweis beim Laden (OPEN 11, geschlossen 04.12.2026).** `firmenvorgabe.konto_unterstrich` ist kein Fehler und keine Ablehnung:
+  Ein Konto in `admins` mit `_` am Anfang ist kein Admin, die Datei bleibt gültig, und das Laden gibt den Code je solches Konto einmal
+  als Hinweis. Der Dienst schreibt dafür beim Start die Zeile `wb-dienst: firmenvorgabe hinweis: firmenvorgabe.konto_unterstrich` auf
+  stderr, ohne Konto, Pfad und Inhalt. Weil `laden` das Konto nicht in die Admins aufnimmt, ist es auch für H5 kein Admin.
 - **`firmenvorgabe.zustand_unklar` mit Sperre (Entscheid des Orchestrators, 27.11.2026).** Er entsteht im Helfer (H12, Rückweg
   gescheitert) oder im Dienst (keine Antwort in der Frist). Die Datei trägt einen ganzen Inhalt und nie einen Teil; das bleibt
   fail closed. Der Dienst sperrt: Jedes weitere `EinstellungSetzen` auf diesem Weg bekommt `firmenvorgabe.zustand_unklar` (Stufe 0a),
@@ -1049,7 +1074,7 @@ byte-gleich. Einzige Ausnahme ist `firmenvorgabe.zustand_unklar` (unten).
 |---|---|---|
 | `/etc/werkbank` (und jeder Elternordner bis `/`) | root | `0755`, nie `& 022` |
 | `/etc/werkbank/vorgabe/` | `werkbank-vorgabe:werkbank-vorgabe` | `0755` |
-| `/etc/werkbank/vorgabe/firmenvorgabe.json` | `werkbank-vorgabe:werkbank-vorgabe` | `0644` |
+| `/etc/werkbank/vorgabe/firmenvorgabe.json` | `werkbank-vorgabe:werkbank-vorgabe` (der Leser nimmt auch root an, OPEN 27) | `0644` |
 
 - **Ordner des Helfers (Entscheid des Orchestrators, 27.11.2026; schließt OPEN 28).** Der Ordner `vorgabe/` gehört dem Helfernutzer
   mit Modus `0755`, und die Eltern ab `/etc/werkbank` gehören root ohne `& 022`. Es gibt kein Schreibrecht für eine Gruppe und kein
@@ -1074,7 +1099,10 @@ byte-gleich. Einzige Ausnahme ist `firmenvorgabe.zustand_unklar` (unten).
   fail closed. Eine vorhandene, aber ungültige Datei bleibt ein Ladefehler, und es entsteht kein Tor (Abschnitt 15.12.3). Fall:
   `faelle-setzen/ohne-firmenvorgabe-keine-admins.json`.
 - Die IT ändert die Datei mit `sudo` und setzt danach `chown werkbank-vorgabe:werkbank-vorgabe` und `chmod 0644`. Bis dahin lehnt der
-  Helfer mit `firmenvorgabe.datei_unsicher` ab (Fall `schreiben-datei-root-eigen`, OPEN 27).
+  Helfer mit `firmenvorgabe.datei_unsicher` ab (Fall `schreiben-datei-root-eigen`). Der Leser (Dienst und „Lauf starten“) nimmt die
+  Datei auch als root-eigene an (`vorgabe::h3_leser`; Entscheid des Orchestrators, 04.12.2026, schließt OPEN 27); jeder andere
+  Eigentümer ergibt dort `firmenvorgabe.datei_unsicher`. Der Ordner bleibt beim Helfernutzer. alt: „Bis dahin lehnt der
+  Helfer mit `firmenvorgabe.datei_unsicher` ab (Fall `schreiben-datei-root-eigen`, OPEN 27).“
 - **Windows (Entscheid des Orchestrators, 03.12.2026).** Die Firmenvorgabe ist `%ProgramData%\agent-workbench\admin\firmenvorgabe.json`
   (Paket, Teil B), eine Datei mit demselben Namen wie unter Linux. Herkunft des Ordners: Entscheid des Orchestrators, 01.12.2026 (ein
   Name unter Windows, `agent-workbench`). Ein Helfer dort fehlt noch (OPEN 26).
@@ -1157,7 +1185,7 @@ Fälle in `faelle-schreiben/<name>.json` mit `erwartet-schreiben/<name>.json`. D
 | `schreiben-admin-erfolgreich` | Ein Admin schreibt aus der Ansicht; die Datei trägt die neue Liste mit Konten, Eigentümer `werkbank-vorgabe`, Modus `0644`. |
 | `schreiben-nichtadmin` | Ein Nichtadmin schreibt aus der Ansicht, auch für sich selbst: `ebenen.nicht_befugt`, der Helfer wird nicht angesprochen. |
 | `schreiben-datei-fremder-eigentuemer` | Eigentümer ist ein Nutzerkonto: `firmenvorgabe.datei_unsicher`. |
-| `schreiben-datei-root-eigen` | Eigentümer ist root, etwa nach einer Änderung von Hand: `firmenvorgabe.datei_unsicher`. |
+| `schreiben-datei-root-eigen` | Eigentümer ist root, etwa nach einer Änderung von Hand: `firmenvorgabe.datei_unsicher` für den Helfer (der Leser nähme die Datei an, OPEN 27). |
 | `schreiben-datei-gruppe-schreibbar` | Modus `0664`: `firmenvorgabe.datei_unsicher`. |
 | `schreiben-datei-andere-schreibbar` | Modus `0646`: `firmenvorgabe.datei_unsicher`. |
 | `schreiben-datei-verweis` | Die Datei ist ein Verweis: `firmenvorgabe.datei_unsicher`. |
@@ -1224,6 +1252,7 @@ Die Firmenvorgabe trägt die Werte der Ebene `firma` außer `leseklassen` im opt
 **Fälle** in `faelle-vorgabe/<name>.json` mit `erwartet-vorgabe/<name>.json`. Ein Fall nennt `firma` (Klassen und Gruppen),
 `zuordnung` (Konto zu Pseudonym), `werte_firma` (die gegebenen Werte der Ebene `firma`) und `firmenvorgabe` (den Inhalt der Datei).
 Die Erwartung nennt `code` (`null` oder `firmenvorgabe.ladefehler`), `admins` und `werte_firma` des Stands; mit Code sind beide `null`.
+Ohne Code nennt sie die Hinweise des Ladens in `hinweise`, falls es welche gibt; ohne Hinweis fehlt das Feld (OPEN 11).
 
 | Fall | Inhalt |
 |---|---|
@@ -1239,6 +1268,7 @@ Die Erwartung nennt `code` (`null` oder `firmenvorgabe.ladefehler`), `admins` un
 | `vorgabe-werte-ausser-grenze` | eine Frist von 0 ms: Ladefehler. |
 | `vorgabe-werte-klasse-unbekannt` | eine Grenze mit einer Klasse, die die Firmendatei nicht kennt: Ladefehler. |
 | `vorgabe-werte-kein-objekt` | `werte` als Liste: Ladefehler. |
+| `vorgabe-admin-unterstrich` | `admins` ist `["_svc", "konto-admin"]`: nur `konto-admin` ist Admin, ein Hinweis `firmenvorgabe.konto_unterstrich` (OPEN 11). |
 
 Die Crate `regelebenen` liest den Ordner im Außentest (`tests/faelle.rs`, `faelle_vorgabe`); `pruefen.py` prüft Paarung, Felder, Codes und
 dass kein Ergebnis ein Konto nennt.
@@ -1269,13 +1299,19 @@ Beispiel: Die Firmenvorgabe enthält `{"ebene": "nutzer", "wer": "konto-nutzer",
 
 ### 15.14 Lader der Einstellungsdatei (Entscheid des Orchestrators E4, 03.12.2026; Vertrag 2, OPEN 11 und 12)
 
-Der Lader schreibt den Block `effort` und die Optionen des Pilots aus der Ebene `firma` in die Einstellungsdatei von Vertrag 2. Gebaut ist
-die reine Funktion `einstellungsdatei::schreiben(datei, stand)` im Crate `regelebenen`. Sie nimmt die Bytes der gelesenen Datei und den
-Stand der Ebenen (Abschnitt 15.3) und gibt die Bytes der neuen Datei zurück. Sie öffnet keine Datei und ruft keinen Dienst.
+Der Lader schreibt den Block `effort` und die Optionen des Pilots aus der Ebene `firma` in die Einstellungsdatei von Vertrag 2, in eine
+Datei der Fassung 3 dazu den wirksamen Wert von `optionen.herabstufen` (OPEN 17). Gebaut ist die reine Funktion
+`einstellungsdatei::schreiben(datei, stand, wer)` im Crate `regelebenen`. Sie nimmt die Bytes der gelesenen Datei, den Stand der Ebenen
+(Abschnitt 15.3) und das Pseudonym der Person der Datei oder keines (`wer`, Punkt `optionen.herabstufen`). Sie gibt die Bytes der neuen
+Datei zurück. Sie öffnet keine Datei und ruft keinen Dienst. alt: „Gebaut ist die reine Funktion `einstellungsdatei::schreiben(datei,
+stand)` im Crate `regelebenen`. Sie nimmt die Bytes der gelesenen Datei und den Stand der Ebenen (Abschnitt 15.3) und gibt die Bytes der
+neuen Datei zurück.“
 
-- **Eingabe.** Die Datei muss die Prüfung von Vertrag 2 bestehen (Crate `einstellungen`, `lesen`) und Fassung 2 sein. Eine Datei der
-  Fassung 1 kennt weder `effort` noch `harness` und ist ein Fehler. Die Werte kommen aus `stand.werte.firma`; nach Abschnitt 15.12.6
-  stehen dort auch die Werte des Felds `werte` der Firmenvorgabe.
+- **Eingabe.** Die Datei muss die Prüfung von Vertrag 2 bestehen (Crate `einstellungen`, `lesen`) und Fassung 2 oder 3 sein. Eine Datei
+  der Fassung 1 kennt weder `effort` noch `harness` und ist ein Fehler. Die Werte kommen aus `stand.werte.firma`; nach Abschnitt 15.12.6
+  stehen dort auch die Werte des Felds `werte` der Firmenvorgabe. Nur `optionen.herabstufen` liest dazu die Ebenen der Person `wer`
+  (Gruppe und Nutzer). Der Lader gibt die Datei in ihrer Fassung zurück. alt: „Die Datei muss die Prüfung von Vertrag 2 bestehen (Crate
+  `einstellungen`, `lesen`) und Fassung 2 sein.“
 - **Abbildung.**
 
   | Schlüssel der Ebene `firma` | Feld von Vertrag 2 | ohne Wert oder „aus“ | mit Wert oder „an“ |
@@ -1283,6 +1319,9 @@ Stand der Ebenen (Abschnitt 15.3) und gibt die Bytes der neuen Datei zurück. Si
   | `effort.grenzen` | Block `effort` | Der Block fehlt; kein Effort ist wählbar. | `{"grenzen": <wert>}`; ein Block der Datei wird ersetzt. |
   | `optionen.copilot_ohne_rueckfrage` | `harness.copilot.werkzeuge_ohne_rueckfrage` | die leere Liste, wo der Eintrag `copilot` steht | die Liste der Datei bleibt |
   | `optionen.copilot_telemetrie` | `routen[].netzziele` | Jedes Ziel mit einem Host der geschlossenen Liste von Vertrag 2, OPEN 12 (`telemetry.individual.githubcopilot.com`, `telemetry.business.githubcopilot.com`) fehlt, in jeder Route. alt: nur `telemetry.individual.githubcopilot.com` | Die Ziele der Datei bleiben. |
+  | `optionen.herabstufen` (wirksamer Wert für `wer`, nur Fassung 3) | `herabstufen` | `{"an": false}` | `{"an": true}` |
+
+  Die Abbildungen von `effort`, `optionen.copilot_ohne_rueckfrage` und `optionen.copilot_telemetrie` gelten in Fassung 2 und 3 gleich.
 
 - **Nur verengen.** Der Lader fügt kein Ziel und kein Werkzeug hinzu. Eine Option „an“ lässt gelten, was die Datei schon trägt (E5,
   Vertrag 2, Abschnitt „Vorgabe der Firma für die Netzziele“, Punkt „Werte der Admins“). Alle anderen Felder bleiben, wie sie sind.
@@ -1293,7 +1332,7 @@ Stand der Ebenen (Abschnitt 15.3) und gibt die Bytes der neuen Datei zurück. Si
   |---|---|
   | `ebenen.datei_ungueltig` | Die gelesene Datei besteht Vertrag 2 nicht; dazu der Code der niedrigsten Stufe, etwa `einst.fassung_unbekannt`. |
   | `ebenen.datei_fassung` | Die gelesene Datei ist gültig, aber Fassung 1. |
-  | `ebenen.firmenwert_ungueltig` | Ein Wert der drei Schlüssel verletzt seine Zeile im Katalog (Stufe 7 von 15.4) oder ist `null`; dazu der Schlüssel. |
+  | `ebenen.firmenwert_ungueltig` | Ein Wert der drei Schlüssel, in Fassung 3 auch von `optionen.herabstufen`, verletzt auf der Ebene `firma` seine Zeile im Katalog (Stufe 7 von 15.4) oder ist `null`; dazu der Schlüssel. alt: „Ein Wert der drei Schlüssel verletzt seine Zeile im Katalog (Stufe 7 von 15.4) oder ist `null`; dazu der Schlüssel.“ |
   | `ebenen.datei_nicht_tragbar` | Die neue Datei besteht Vertrag 2 nicht, etwa eine Grenze mit einer Klasse, die die Datei nicht kennt; dazu der Code der Stufe. Der Wert wird nicht still verworfen. |
 
 - **Draußen bleiben** die drei Optionen ohne Feld in Vertrag 2: `optionen.lokale_ca` (OPEN 18),
@@ -1301,17 +1340,42 @@ Stand der Ebenen (Abschnitt 15.3) und gibt die Bytes der neuen Datei zurück. Si
   Gegenstücks; der Lader schreibt sie nicht in diese Datei.
 - **`optionen.herabstufen`** (OPEN 17) hat das Feld `herabstufen` in Fassung 3 von Vertrag 2 (`rust/spec/einstellungen/README.md`,
   Abschnitt „Fassung 3“, Feld `herabstufen`). Der Lader schreibt `{"an": <wirksamer Wert>}` nach `aus_strenger` nur in eine Datei der
-  Fassung 3, dort immer. Eine Datei der Fassung 2 bleibt ohne das Feld, und Herabstufen bleibt aus; der Lader hebt sie nicht auf Fassung 3
-  (Vertrag 2, OPEN 19). Gebaut ist das noch nicht: Das Crate `einstellungen` liest heute nur Fassung 1 und 2. Der Bau folgt mit Fassung 3.
+  Fassung 3, dort immer, auch mit `an: false`; ein Feld der Datei wird ersetzt. Eine Datei der Fassung 2 bleibt ohne das Feld, und
+  Herabstufen bleibt aus; der Lader hebt sie nicht auf Fassung 3 (Vertrag 2, OPEN 19). Ein Wert der Ebene `firma` für diese Option wirkt
+  auf eine Datei der Fassung 2 nicht, auch kein ungültiger. Gebaut (04.12.2026).
+  - Der wirksame Wert ist der Wert der Sicht `sicht(stand, wer)` (Abschnitt 15.5) für die Person `wer`: die Ebene `firma`, die Gruppe
+    von `wer` und die Ebene von `wer`. Eine Ebene unter der Firma kann ihn nur ausschalten; die Vorgabe ist `false`. Nur der Wert `true`
+    ergibt `an: true`.
+  - Ohne Person (`wer` fehlt) ist `an: false` (fail closed): Die Ebenen einer unbekannten Person könnten den Wert ausschalten.
+  - Der Dienst kennt beim Start kein Pseudonym der Person seiner Datei und ruft den Lader heute ohne Person; in Fassung 3 schreibt er
+    darum `an: false`.
+
+  alt: „Gebaut ist das noch nicht: Das Crate `einstellungen` liest heute nur Fassung 1 und 2. Der Bau folgt mit Fassung 3.“ und „Der
+  Lader schreibt `{"an": <wirksamer Wert>}` nach `aus_strenger` nur in eine Datei der Fassung 3, dort immer.“ Davor
   alt: „Draußen bleiben die vier Optionen ohne Feld in Vertrag 2: `optionen.herabstufen` (OPEN 17), `optionen.lokale_ca` (OPEN 18),
   `optionen.copilot_eingeschraenktes_token` (OPEN 20) und `optionen.herstellerzugang` (OPEN 21). Ihr Feld folgt mit dem Bau ihres
   Gegenstücks; der Lader schreibt sie nicht in diese Datei.“
-- **Nicht in diesem Schritt.** Das Feld `leseklassen` der Fassung 3 baut dieser Schritt nicht. Den Aufruf im Dienst und das Schreiben der Arbeitskopie regelt der
+- **Nicht in diesem Schritt.** Das Feld `leseklassen` der Fassung 3 baut dieser Schritt nicht; ein Feld `leseklassen` der Datei bleibt, wie es ist. Den Aufruf im Dienst und das Schreiben der Arbeitskopie regelt der
   Vertrag `dienst`, Nachtrag „Arbeitskopie nach E4“ (gebaut am 03.12.2026). alt: „Den Aufruf im Dienst (`crates/dienst`), das Schreiben
   der Arbeitskopie auf die Platte und das Feld `leseklassen` der Fassung 3 baut dieser Schritt nicht.“ Die Fristen der Freigabe (15.1.2, OPEN 31) schreibt der Lader noch nicht.
 - **Fälle.** Die Tests des Moduls lesen die Vorführdatei (`rust/spec/einstellungen/vorfuehrung.json`) und den Fall
   `gueltig-fassung-1`: keine Option, beide Optionen an, der Effort aus der Ebene `firma`, ein ungültiger Wert, ein Wert, den die
   Datei nicht tragen kann, eine Datei der Fassung 1, eine Datei außerhalb von Vertrag 2 und das Telemetrie-Ziel in zwei Routen.
+  Zu `optionen.herabstufen` (die Vorführdatei als Fassung 3):
+
+  | Test in `einstellungsdatei.rs` | Inhalt |
+  |---|---|
+  | `version_3_without_a_value_is_off` | Ohne Wert `an: false`, mit und ohne Person; ein Feld `an: true` der Datei wird ersetzt; die übrigen Abbildungen wie in Fassung 2. |
+  | `company_on_and_no_lower_level_off_is_on` | Firma `true` und keine tiefere Ebene `false`: `an: true`; `false` einer anderen Gruppe oder Person wirkt nicht; ohne Person `an: false`. |
+  | `company_on_and_a_lower_level_off_is_off` | Firma `true` und Gruppe oder Nutzer `false`: `an: false`; eine Person außerhalb der Gruppe behält `true`. |
+  | `company_off_and_a_lower_level_on_stays_off` | Firma `false` oder ohne Wert und eine tiefere Ebene `true`: `an: false`. |
+  | `version_2_stays_without_the_field_and_byte_equal` | Fassung 2 bleibt ohne Feld und Byte für Byte gleich, auch mit Firma `true` oder einem ungültigen Wert. |
+  | `version_3_keeps_its_leseklassen` | Ein Feld `leseklassen` der Datei bleibt; gleiche Eingabe, gleiche Bytes. |
+  | `an_invalid_value_of_herabstufen_is_an_error_in_version_3` | Text, `null`, Zahl, Objekt: `ebenen.firmenwert_ungueltig`. |
+  | `a_file_of_version_1_is_an_error_also_with_a_person` | Fassung 1: `ebenen.datei_fassung`. |
+
+  `a_file_that_fails_contract_2_is_an_error` erwartet für Fassung 3 eine neue Datei und für Fassung 4 `ebenen.datei_ungueltig`. alt:
+  „Fassung 3: `ebenen.datei_fassung`“. `the_options_without_a_field_stay_out` prüft die drei Optionen ohne Feld auch in Fassung 3.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `pi`.

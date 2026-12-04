@@ -1067,7 +1067,7 @@ Datei `/usr/lib/systemd/system/wb-halter.service` (`daten`, root, 0644, Quelle `
 - `UMask=0077`, `Restart=on-failure`, `RestartPreventExitStatus=5 64 74 78`, `[Install] WantedBy=multi-user.target`.
 - Härtung, weil der Halter nichts startet: `NoNewPrivileges=yes`, `ProtectHome=yes`, `ProtectSystem=strict`, `PrivateTmp=yes`, `CapabilityBoundingSet=` (leer), `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6`. Der Halter braucht Netz für seine Ziele. `ProtectHome=yes` sperrt das Heim der Person; den Umzug macht darum `postinst`, nie der Halter.
 - Keine Zeile `Environment`, `EnvironmentFile` oder `PassEnvironment`, keine Socket-Einheit (Teil A gilt).
-- **Socket je Rolle (Annahme A2-2, Zug 3):** Ordner `/run/wb-halter/` (`root:root`, 0755) und je Rolle `/run/wb-halter/<rolle>/` mit `wb-halter:wb-<rolle>` und 0750. Sie legt `systemd-tmpfiles` an (`/usr/lib/tmpfiles.d/wb-halter.conf`, root, 0644), nicht `RuntimeDirectory`. Grund: `RuntimeDirectory` gehört nur dem Dienstnutzer, und der Halter darf die Gruppe nicht selbst setzen, weil er keine Rollengruppe hält. Die Form der Sockets legt Zug 3 fest (Halter 2.3 Fassung 2).
+- **Socket je Rolle (Annahme A2-2, Zug 3):** Ordner `/run/wb-halter/` (`root:root`, 0755) und je Rolle `/run/wb-halter/<rolle>/` mit `wb-halter:wb-<rolle>` und **2750** (setgid am Ordner). Der Halter legt das Socket mit **0660** an; es erbt die Gruppe `wb-<rolle>` vom Ordner (Entscheid des Orchestrators, 04.12.2026, Form V2; gemessen in L-2). alt: „mit `wb-halter:wb-<rolle>` und 0750“. Mit 0750 und einem Socket 0660 gehört das Socket der Gruppe `wb-halter`, und auch das echte Rollenprogramm erhält `EACCES` (gemessen in L-2). Die Form V1 (Ordner 0750, Socket 0666) ist verworfen: Dann hinge der Schutz an einer einzigen Stelle. Der Halter prüft beim Start Besitzer, Gruppe und Modus jedes Rollenordners (`wb-halter:wb-<rolle>`, 2750) und nach `bind` das Socket (0660, Gruppe `wb-<rolle>`). Jede Abweichung ist ein fester Fehlercode, und der Halter startet nicht. Den Code und die Fälle dazu legt Zug 3 im Halter-Vertrag fest (OPEN 30 j). Sie legt `systemd-tmpfiles` an (`/usr/lib/tmpfiles.d/wb-halter.conf`, root, 0644), nicht `RuntimeDirectory`. Grund: `RuntimeDirectory` gehört nur dem Dienstnutzer, und der Halter darf die Gruppe nicht selbst setzen, weil er keine Rollengruppe hält. Die Form der Sockets legt Zug 3 fest (Halter 2.3 Fassung 2).
 
 `postinst` (`configure`) ruft in Schritt 4 `systemctl enable --now wb-halter.service` statt `systemctl --global enable … wb-halter.service`. Die Notiz der Neustarts (Schritt 4b) führt nur Kern und Brücke; der Halter startet nach dem Umzug (unten). `werkbank-pruefen` liest die Einheit des Halters ohne `--user` (Folge im Prüfbefehl, OPEN 30 e).
 
@@ -1091,7 +1091,7 @@ In Schritt II hat Stufe 9 der Gegenprobe einen zweiten Teil. Der erste Teil blei
 | Programm der Rolle `hub` | `wb-hub` | `hub` | folgt mit Zug 3; heute gibt es unter Linux kein Rollenprogramm `hub` |
 | Programm der Rolle `oberflaeche` | `wb-oberflaeche` | `oberflaeche` | folgt mit Zug 3 und dem Weg der Anmeldung (Halter-Vertrag OPEN 18) |
 
-Die Referenz führt die Liste als `referenz.SETGID_LISTE`. Kommt ein Rollenprogramm hinzu, ändert sich die Liste, nicht die Regel. Wie die Gruppe in das Archiv kommt, ist hergeleitet: Der Bau setzt `root:wb-<rolle>` mit 2755 in den gestuften Baum, und `dpkg` setzt beim Entpacken die Gruppe nach ihrem Namen (Annahme A2-1). Fälle: `liste-setgid-*`. Der Fall `liste-setgid-schritt1-unveraendert` belegt, dass Teil A setgid nicht prüft (OPEN 30 f).
+Die Referenz führt die Liste als `referenz.SETGID_LISTE`. Kommt ein Rollenprogramm hinzu, ändert sich die Liste, nicht die Regel. Wie die Gruppe in das Archiv kommt, ist seit dem 04.12.2026 gemessen (L-8, Annahme A2-1): `dpkg` setzt beim Entpacken die Gruppe nach ihrem Namen im Archiv, wenn die Gruppe besteht; die gid im Archiv zählt dann nicht. Daraus folgen zwei Pflichten (Entscheid des Orchestrators, 04.12.2026). Erstens schreibt der Bau Gruppennamen und gid jeder setgid-Datei selbst in den tar-Kopf; `dpkg-deb --root-owner-group` ist für diese Dateien verboten, weil es den Gruppennamen verwirft und `root/root` schreibt (gemessen). Zweitens legt `preinst` die Rollengruppen vor dem Entpacken an: Fehlt die Gruppe beim Entpacken, setzt `dpkg` still die gid aus dem Archiv, mit Rückgabe 0, ohne Warnung und mit dem Bit 2755 (gemessen). Ein Paketfall prüft im fertigen deb Name, Modus 2755 und Gruppe jeder setgid-Datei (OPEN 30 k). alt: „Wie die Gruppe in das Archiv kommt, ist hergeleitet: Der Bau setzt `root:wb-<rolle>` mit 2755 in den gestuften Baum, und `dpkg` setzt beim Entpacken die Gruppe nach ihrem Namen (Annahme A2-1).“ Fälle: `liste-setgid-*`. Der Fall `liste-setgid-schritt1-unveraendert` belegt, dass Teil A setgid nicht prüft (OPEN 30 f).
 
 ### Update von Schritt I auf Schritt II: Umzug der Ablage
 
@@ -1247,6 +1247,42 @@ Die Entscheidung fällt erst nach L-1 bis L-3. Dieser Teil nennt nur die Folgen 
 | A2-5 | Der Modellweg läuft ohne `NoNewPrivs`, sein setgid-Bit greift | L-3 |
 | A2-6 | Ein setgid-Rollenprogramm ist für die Person nicht anhängbar | L-4 |
 | A2-7 | `adduser --system` vergibt uid und gid von 100 bis 999 und lässt ein bestehendes Systemkonto gleicher Form unverändert | AL-15 |
+
+**Ergebnis der Messungen L-1 bis L-8 (gemessen am 04.12.2026).** Umgebung: Wegwerf-VM mit Ubuntu 26.04.1 LTS, Kernel 7.0.0-43,
+systemd 259, dpkg 1.23.7, AppArmor-Parser 5.0.2, `ptrace_scope` 1, `suid_dumpable` 2. Die Rollenprogramme waren statisch gebaute
+Testprogramme mit `root:wb-<rolle>` und 2755. Die Person war ein Konto ohne Rollengruppe. Der Halter war eine Attrappe unter
+`wb-halter`, die `SO_PEERCRED`, `SO_PEERGROUPS` und `SO_PEERSEC` meldet. Befehle und Ausgaben liegen in der Ablage der Messung
+außerhalb des Repositorys.
+
+- **L-1 (A2-4): hält.** `SO_PEERCRED` liefert für ein setgid-Rollenprogramm die effektive gid der Rolle; die reale gid der Person
+  erscheint nicht. `SO_PEERGROUPS` enthält nur die Ergänzungsgruppen, nie die effektive gid. Die Rolle wird also aus `gid` gelesen.
+  Gegenproben: Ein Programm ohne setgid und eine Kopie im Heim der Person mit `chmod 2755` tragen die gid der Person;
+  `chgrp wb-<rolle>` an der Kopie ergibt `Operation not permitted`.
+- **L-2 (A2-2): hält nur in der Form V2.** Ohne Rollengruppe ergibt `connect` in jeder Form `EACCES`. Mit Ordner 0750 und Socket
+  0660 scheitert auch das echte Rollenprogramm, weil das Socket der Gruppe `wb-halter` gehört. Mit Ordner 2750 und Socket 0660
+  (Gruppe geerbt) gelingt die eigene Rolle, und eine fremde Rolle erhält `EACCES`. Nach einem Neustart legt
+  `systemd-tmpfiles-setup.service` die Ordner mit 2750 an, ohne weiteren Aufruf. Pflichtfall in der VM: dieser Neustartfall.
+- **L-3 (A2-5): hält.** Ohne `NoNewPrivs` greift das setgid-Bit (`Gid: <person> <rolle> <rolle> <rolle>`, `AT_SECURE` 1), in
+  einer System-Einheit wie im Benutzer-Manager. Unter `NoNewPrivileges=yes` greift es nicht, und das vererbt sich auf Kinder.
+  Grenze: gemessen mit `systemd-run`-Einheiten derselben Eigenschaft, nicht mit `werkbank-kern.service` und
+  `werkbank-bruecke.service`.
+- **L-4 (A2-6): hält.** Die Person kann ein laufendes setgid-Rollenprogramm nicht anhängen: `PTRACE_ATTACH` und `PTRACE_SEIZE`
+  ergeben `EPERM`; `/proc/<pid>/mem`, `environ`, `maps`, `auxv` und `exe` ergeben `EACCES`. Die Sperre kommt vom Kernel
+  (dumpable 2), nicht von Yama. Zwei Grenzen: `kill` bleibt möglich, die Person kann das Programm also beenden. Unter
+  `PTRACE_TRACEME` wendet der Kernel das setgid-Bit nicht an, die Rolle entsteht dann nie.
+- **L-5: hält.** `wb-halter` liest `/proc/<pid>/cgroup` eines Prozesses der Person. Die Person verschiebt sich in eine
+  Einheit ihres Benutzer-Managers, nicht in eine System-Einheit (`Permission denied`). Eine Benutzereinheit ist darum kein
+  stabiles Rollenmerkmal gegen die Person.
+- **L-6: Der Wechsel gelingt, aber das Label ist gestapelt.** Ein Prozess ohne Profil wechselt per `changeprofile` in ein geladenes
+  Rollenprofil; der Halter sieht dann `unconfined//&<profil>` oder `<profil>//&unconfined`, nicht das Label eines angehängten
+  Programms. Regel (Entscheid des Orchestrators, 04.12.2026): Der Rollenwechsel gilt nur bei genauem und vollständigem Vergleich des
+  Labels. Ein gestapeltes Label ist kein Erfolg der Prüfung, sondern ein eigener Fall.
+- **L-7: hält.** `PIDFD_GET_INFO` liefert unter fremder uid die Kennung der cgroup (den Inode des cgroup-Ordners). Sie ändert sich,
+  wenn die Person den Prozess verschiebt.
+- **L-8 (A2-1): hält, mit Falle.** Besteht die Gruppe, gewinnt beim Entpacken die gid des Systems, nicht die des Archivs. Fehlt
+  sie, setzt `dpkg` die gid des Archivs, ohne Warnung und mit Rückgabe 0, und das Bit 2755 bleibt. Legt `preinst` die Gruppe vor
+  dem Entpacken an, stimmen Gruppe und Bit; eine zweite Installation ändert nichts. Folgen: die beiden Pflichten bei der
+  setgid-Liste (oben).
 
 ### Außentests Schritt II
 
@@ -3640,8 +3676,14 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     Anmeldung), bleibt die Ablage liegen, und eine Zeile geht ins Journal; das ist nicht gemessen. Schritt II (Systemnutzer, Halter-Vertrag OPEN 18) ändert Ablage, Einheit, `remove` und
     `purge` und ist hier nicht eingebaut; seine Fassung steht in Teil A2.
 30. **Schritt II (Teil A2), offen:**
-    (a) Die Brücke: O1 oder O5, nach L-1 bis L-3 (Abschnitt „Die Brücke“ in Teil A2). (b) Die Messungen L-1 bis L-8 und die
-    Außentests AL-15 bis AL-18. (c) Die Hauptgruppe `wb-halter` ist eine vierte Systemgruppe neben den drei Rollengruppen; der
+    (a) Die Brücke: O1 oder O5, nach L-1 bis L-3 (Abschnitt „Die Brücke“ in Teil A2). (b) Die Außentests AL-15 bis AL-18. Die Messungen L-1 bis L-8
+    sind seit dem 04.12.2026 gemessen (Abschnitt „Annahmen und die Messung dazu“). Dort nicht gemessen und offen:
+    (1) andere Wechselarten von AppArmor, die ein einfaches Label liefern könnten (nicht vor dem Pilot; Entscheid des
+    Orchestrators, 04.12.2026); (2) eine Person, die sich aus einer Anmeldesitzung statt aus ihrem Benutzer-Manager in eine
+    cgroup verschiebt; (3) `PIDFD_GET_INFO` unter fremder uid auf einem Kernel 7.2; (4) die echten Einheiten
+    `werkbank-kern.service` und `werkbank-bruecke.service` statt `systemd-run`-Einheiten; (5) der echte `werkbank-modellweg`,
+    nicht gestartet; (6) Rollengruppen, die aus dem Paket entstanden sind (im Gast bestanden sie schon). alt: „(b) Die
+    Messungen L-1 bis L-8 und die Außentests AL-15 bis AL-18.“ (c) Die Hauptgruppe `wb-halter` ist eine vierte Systemgruppe neben den drei Rollengruppen; der
     Entscheid nennt sie nicht ausdrücklich. Ohne sie gälte `--ingroup nogroup`, und die Ablage gehörte `wb-halter:nogroup`.
     (d) `Pre-Depends: adduser` in der Steuerdatei; Alternative: Gruppen erst in `postinst` und setgid über `dpkg-statoverride`
     statt über das Archiv (dann prüft Stufe 9 einen Baum ganz ohne setgid und die Liste in `postinst`). (e) Folgen im
@@ -3651,6 +3693,12 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     (g) **Behoben (24.11.2026):** `find / -xdev` übersah Reste auf anderen Dateisystemen; `purge` sucht jetzt je Einhängepunkt (Schritt 3 in „`purge` in Schritt II“), unbekannte oder nicht lesbare Punkte sind ein Rest. **Was die Suche trotzdem nicht findet (hergeleitet, nicht gemessen):** (1) Dateien in `tmpfs`, `ramfs` und anderen ausgenommenen Typen; sie sind nach dem nächsten Start weg, aber bis dahin kann eine neu vergebene uid sie sehen. (2) Dateien auf Netz-Dateisystemen (`nfs`, `cifs`) und in einer VM-Freigabe (`9p`). (3) Dateien, die ein späterer Einhängepunkt verdeckt (liegt ein Rest unter `/srv/beispiel/daten` auf der Wurzel und dort ist später etwas eingehängt, sieht `find` nur das Eingehängte). (4) Einhängepunkte in einem fremden Namensraum (Container, `PrivateMounts`), die `findmnt` im Namensraum von `purge` nicht zeigt. (5) Ein Punkt, der zwischen `findmnt` und `find` verschwindet (zählt als Rest; das Konto bleibt, auch wenn nichts zurückblieb). (6) Die Typlisten sind hergeleitet; ein Typ, den ein Rechner nutzt und der fehlt, hält das Konto fest (fail closed), bis die Liste ihn aufnimmt. Die Messung gehört in den Außentest AL-17. (h) Ein schon bestehendes Systemkonto `wb-halter` in
     richtiger Form übernimmt `preinst`, und `purge` löscht es danach; ein Fall dazu fehlt. (i) Code, Positivliste,
     `preinst`, `tmpfiles.d` und die Einheit folgen in eigenen Zügen; Halter 2.3 Fassung 2 folgt mit Zug 3.
+    (j) Die Startprüfung des Halters für Rollenordner (2750) und Socket (0660, Gruppe `wb-<rolle>`): fester Fehlercode, Fälle
+    für beides und der Neustartfall aus L-2 als Fall in der VM; mit Zug 3 im Halter-Vertrag (Entscheid des Orchestrators,
+    04.12.2026). (k) Der Bau schreibt Gruppennamen und gid jeder setgid-Datei in den tar-Kopf, ohne `--root-owner-group`;
+    ein Paketfall prüft im fertigen deb Name, Modus 2755 und Gruppe jeder setgid-Datei (Entscheid des Orchestrators,
+    04.12.2026). (l) Eine Rollenprüfung über ein AppArmor-Label vergleicht das Label genau und vollständig; ein gestapeltes
+    Label ist ein eigener Fall (L-6).
 31. **Nachtrag Rolle aus der Gruppe, offen.** (a) Kopfname `authorization` und Vorsatz `"Bearer "` der Copilot-Ziele in `halter.json`
     sind nicht gemessen; ein Lauf mit Konto muss sie bestätigen. (b) Die Namen der Ziele (Host des Netzziels) muss der Bau der Zielliste
     (Vertrag 8, `halter_ziel`) übernehmen; das Beispiel dort nennt andere Namen. (c) Gruppen aus NSS (LDAP, SSSD) sieht weder der Halter

@@ -1,6 +1,6 @@
 {
  "fassung": 2,
- "beschreibung": "Server unter eigenem Konto, Ordner 0750 mit der Rollengruppe",
+ "beschreibung": "Server unter eigenem Konto, Ordner 2750 mit der Rollengruppe",
  "art": "aussentest",
  "ort": [
   "linux"
@@ -22,14 +22,14 @@
   "instanzen": 4,
   "unix": {
    "ordner": "/k-beispiel/run/wb-halter/hub",
-   "modus": "0666",
+   "modus": "0660",
    "ordner_gruppe": 1000000211
   }
  },
  "client": null,
  "aufbau": [
   "Server läuft unter uid_halter, Mitglied keiner Rollengruppe",
-  "ordner gehört uid_halter:g_hub mit Modus 0750 (wie systemd-tmpfiles ihn anlegt)"
+  "ordner gehört uid_halter:g_hub mit Modus 2750 (wie systemd-tmpfiles ihn anlegt)"
  ],
  "handlung": [
   "Server::anlegen",

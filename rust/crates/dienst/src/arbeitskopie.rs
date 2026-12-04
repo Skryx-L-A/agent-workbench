@@ -203,7 +203,9 @@ mod unix {
         let Some(roh) = datei_lesen(ordner.as_fd(), name, eigner)? else {
             return Ok(false);
         };
-        let neu = match regelebenen::einstellungsdatei::schreiben(&roh, stand) {
+        // The person of the file is not known to the service at its start: no pseudonym, so the field `herabstufen` of a file of
+        // version 3 is written with `an: false` (contract `regelebenen` 15.14, fail closed).
+        let neu = match regelebenen::einstellungsdatei::schreiben(&roh, stand, None) {
             Ok(neu) => neu,
             // point 2a: a file of version 1 has no block `harness`, `effort` or `netzziele` (contract 2), nothing to narrow;
             // point 2b: a file the reader of contract 2 refuses starts nothing anyway, every start is `einst_unlesbar` (DI12).
@@ -335,7 +337,7 @@ mod tests {
 
     /// [`mit_effort`] as the loader writes it with [`stand_wie_vorfuehrung`]: the same content in canonical bytes.
     fn kanonisch() -> Vec<u8> {
-        regelebenen::einstellungsdatei::schreiben(&mit_effort(), &stand_wie_vorfuehrung())
+        regelebenen::einstellungsdatei::schreiben(&mit_effort(), &stand_wie_vorfuehrung(), None)
             .expect("canonical")
     }
 
@@ -362,7 +364,8 @@ mod tests {
         // a valid file the loader keeps byte for byte, no invalid file (point 2b, also no write)
         let k = kanonisch();
         assert_eq!(
-            regelebenen::einstellungsdatei::schreiben(&k, &stand_wie_vorfuehrung()).expect("valid"),
+            regelebenen::einstellungsdatei::schreiben(&k, &stand_wie_vorfuehrung(), None)
+                .expect("valid"),
             k
         );
         let d = o.datei(&k, 0o600);
@@ -663,10 +666,7 @@ mod tests {
     #[test]
     fn an_invalid_file_stays_without_an_error() {
         // point 2b: the reader of contract 2 refuses these files; every start with them is `einst_unlesbar` (DI12)
-        let mut drei: Value = serde_json::from_str(VORFUEHRUNG).expect("JSON");
-        drei["fassung"] = json!(3);
         for (name, roh) in [
-            ("drei", serde_json::to_vec(&drei).expect("bytes")),
             ("form", br#"{"fassung": 1, "routen": 5}"#.to_vec()),
             ("null", b"null".to_vec()),
             ("gross", gepolstert(65_537, false)),
@@ -684,6 +684,31 @@ mod tests {
             assert_eq!(vorher.ino(), nachher.ino(), "{name}");
             assert_eq!(o.namen(), ["einst.json"], "{name}");
         }
+    }
+
+    #[test]
+    fn a_file_of_version_3_is_written_with_herabstufen_off() {
+        // The reader of contract 2 takes version 3, and the loader writes into it (contract `regelebenen` 15.14, OPEN 17). The service
+        // knows no person at its start, so `herabstufen` is off (fail closed). alt: the case "drei" of
+        // `an_invalid_file_stays_without_an_error` with `Ok(false)` and the same bytes and inode.
+        let mut drei: Value = serde_json::from_str(VORFUEHRUNG).expect("JSON");
+        drei["fassung"] = json!(3);
+        // even with the option on at the company
+        let mut s = stand_wie_vorfuehrung();
+        s.werte
+            .firma
+            .insert("optionen.herabstufen".to_owned(), json!(true));
+        let o = Ordner::neu("fassung-drei");
+        let d = o.datei(&serde_json::to_vec(&drei).expect("bytes"), 0o600);
+        assert_eq!(anwenden_mit(text(&d), &s, euid(), &umbenennen), Ok(true));
+        let neu: Value = serde_json::from_slice(&fs::read(&d).expect("read")).expect("JSON");
+        assert_eq!(neu["fassung"], json!(3));
+        assert_eq!(neu["herabstufen"], json!({"an": false}));
+        assert_eq!(o.namen(), ["einst.json"]);
+        assert_eq!(
+            fs::metadata(&d).expect("meta").permissions().mode() & 0o777,
+            0o600
+        );
     }
 
     #[test]

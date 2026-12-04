@@ -1,5 +1,6 @@
 //! The loader writes the values of the level `firma` into the settings file (contract `rust/spec/regelebenen/README.md`,
-//! section 15.14; contract 2, OPEN 11 and 12, decision E4).
+//! section 15.14; contract 2, OPEN 11 and 12, decision E4), and into a file of version 3 the effective value of
+//! `optionen.herabstufen` for the person of the file (OPEN 17).
 //!
 //! A pure function: it takes the bytes of the settings file and the state of the levels and hands back the bytes of the
 //! new file. It opens no file and asks no service. The check of contract 2 is the one of the crate `einstellungen`, on
@@ -23,10 +24,13 @@ pub const TELEMETRIE_HOSTS: [&str; 2] = [
     "telemetry.individual.githubcopilot.com",
     "telemetry.business.githubcopilot.com",
 ];
-/// The options of the pilot without a field in contract 2 (OPEN 17, 18, 20 and 21): the loader does not write them into this
-/// file; their field follows with the build of their counterpart.
-pub const OHNE_FELD: [&str; 4] = [
-    "optionen.herabstufen",
+/// The option that lets the automatic lower a class (15.1.1); the loader writes its effective value as the field `herabstufen` of
+/// version 3 of contract 2 (OPEN 17).
+pub const HERABSTUFEN: &str = "optionen.herabstufen";
+/// The options of the pilot without a field in contract 2 (OPEN 18, 20 and 21): the loader does not write them into this file;
+/// their field follows with the build of their counterpart. alt: "(OPEN 17, 18, 20 and 21)" with `optionen.herabstufen` as the
+/// first of four entries; since version 3 of contract 2 it has the field `herabstufen`.
+pub const OHNE_FELD: [&str; 3] = [
     "optionen.lokale_ca",
     "optionen.copilot_eingeschraenktes_token",
     "optionen.herstellerzugang",
@@ -38,6 +42,7 @@ pub enum Dateifehler {
     /// The file read fails the check of contract 2; the code of its lowest stage, such as `einst.fassung_unbekannt`.
     Eingabe(&'static str),
     /// The file read is valid, but of version 1, which has neither the block `effort` nor the block `harness`.
+    /// alt: "of another version than 2"; a file of version 3 is taken since OPEN 17.
     Fassung(u8),
     /// A value of the level `firma` fails its line of the catalogue (stage 7 of 15.4), or is `null`; the key.
     Wert(&'static str),
@@ -77,7 +82,22 @@ fn firmenwert<'a>(
     }
 }
 
-/// The new settings file from `datei` (version 2) and the values of the level `firma` of `stand` (15.14):
+/// The effective value of [`HERABSTUFEN`] for the person `wer` (a pseudonym, 15.2) after the direction `aus_strenger` over the
+/// levels of `stand` (section 5.2): the value of the view [`crate::sicht`], `true` only when it is `true`. A level below the company
+/// can only switch it off. Without a person (`None`) it is `false` (fail closed): the levels of an unknown person could switch it off.
+/// A value of the level `firma` outside its line of the catalogue is an error, as for the other keys.
+fn herabstufen_an(stand: &Stand, wer: Option<&str>) -> Result<bool, Dateifehler> {
+    firmenwert(stand, HERABSTUFEN)?;
+    let Some(wer) = wer else {
+        return Ok(false);
+    };
+    Ok(crate::sicht(stand, wer)
+        .eintrag(HERABSTUFEN)
+        .is_some_and(|e| e.wert == Value::Bool(true)))
+}
+
+/// The new settings file from `datei` (version 2 or 3), the values of the level `firma` of `stand` and, for version 3, the
+/// person `wer` of the file (15.14):
 ///
 /// - `effort.grenzen` becomes the block `effort` (`{"grenzen": <wert>}`). Without a value on the level `firma` the block is
 ///   gone: no effort is selectable, as with a missing block (contract 2, block `effort`).
@@ -86,16 +106,21 @@ fn firmenwert<'a>(
 /// - `optionen.copilot_telemetrie` „aus" (also without a value) removes every target with a host of
 ///   [`TELEMETRIE_HOSTS`] from `routen[].netzziele` of every route; „an" keeps what the file carries.
 ///
-/// The loader only narrows what the file allows; it adds no target and no tool. The four options of [`OHNE_FELD`] stay out.
-/// The bytes are RFC 8785 with a line feed at the end.
+/// - Only in version 3: [`HERABSTUFEN`] becomes the field `herabstufen` (`{"an": <wert>}`), always, also with `an: false`; the
+///   value is the effective one for `wer` (see [`herabstufen_an`]). A file of version 2 stays without the field and stays version
+///   2 (contract 2, OPEN 19). A field `leseklassen` of the file stays as it is.
+///
+/// The loader only narrows what the file allows; it adds no target and no tool. The three options of [`OHNE_FELD`] stay out
+/// (alt: "The four options"). The bytes are RFC 8785 with a line feed at the end.
 ///
 /// # Errors
 /// [`Dateifehler::Eingabe`] and [`Dateifehler::Fassung`] for the file read, [`Dateifehler::Wert`] for a value of the level
 /// `firma`, [`Dateifehler::NichtTragbar`] when the new file fails contract 2. Every error leaves the file as it is.
-pub fn schreiben(datei: &[u8], stand: &Stand) -> Result<Vec<u8>, Dateifehler> {
+pub fn schreiben(datei: &[u8], stand: &Stand, wer: Option<&str>) -> Result<Vec<u8>, Dateifehler> {
     let gelesen = einstellungen::lesen(datei).map_err(|f| Dateifehler::Eingabe(f.code()))?;
-    if gelesen.fassung() != 2 {
-        return Err(Dateifehler::Fassung(gelesen.fassung()));
+    let fassung = gelesen.fassung();
+    if !matches!(fassung, 2 | 3) {
+        return Err(Dateifehler::Fassung(fassung));
     }
     let Some(Value::Object(mut neu)) = streng_lesen(datei) else {
         return Err(Dateifehler::Eingabe("einst.json_ungueltig"));
@@ -103,6 +128,11 @@ pub fn schreiben(datei: &[u8], stand: &Stand) -> Result<Vec<u8>, Dateifehler> {
     let grenzen = firmenwert(stand, EFFORT_GRENZEN)?;
     let ohne_rueckfrage = firmenwert(stand, OHNE_RUECKFRAGE)? == Some(&Value::Bool(true));
     let telemetrie = firmenwert(stand, TELEMETRIE)? == Some(&Value::Bool(true));
+    if fassung == 3 {
+        let mut block = Map::new();
+        block.insert("an".to_owned(), Value::Bool(herabstufen_an(stand, wer)?));
+        neu.insert("herabstufen".to_owned(), Value::Object(block));
+    }
 
     match grenzen {
         Some(g) => {
@@ -140,7 +170,7 @@ pub fn schreiben(datei: &[u8], stand: &Stand) -> Result<Vec<u8>, Dateifehler> {
     text.push('\n');
     let geschrieben =
         einstellungen::lesen(text.as_bytes()).map_err(|f| Dateifehler::NichtTragbar(f.code()))?;
-    if geschrieben.fassung() != 2 {
+    if geschrieben.fassung() != fassung {
         return Err(Dateifehler::NichtTragbar("einst.fassung_unbekannt"));
     }
     Ok(text.into_bytes())
@@ -151,8 +181,8 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{
-        Dateifehler, EFFORT_GRENZEN, OHNE_FELD, OHNE_RUECKFRAGE, TELEMETRIE, TELEMETRIE_HOSTS,
-        schreiben,
+        Dateifehler, EFFORT_GRENZEN, HERABSTUFEN, OHNE_FELD, OHNE_RUECKFRAGE, TELEMETRIE,
+        TELEMETRIE_HOSTS, schreiben,
     };
     use crate::Stand;
     use crate::katalog;
@@ -176,7 +206,7 @@ mod tests {
     }
 
     fn neu(firma: Value) -> Value {
-        let bytes = schreiben(VORFUEHRUNG.as_bytes(), &stand(firma)).expect("a new file");
+        let bytes = schreiben(VORFUEHRUNG.as_bytes(), &stand(firma), None).expect("a new file");
         assert_eq!(bytes.last(), Some(&b'\n'));
         let gelesen = einstellungen::lesen(&bytes).expect("contract 2");
         assert_eq!(gelesen.fassung(), 2);
@@ -239,7 +269,7 @@ mod tests {
         let mut ohne = alt();
         ohne.as_object_mut().expect("object").remove("harness");
         let text = serde_json::to_vec(&ohne).expect("bytes");
-        let bytes = schreiben(&text, &stand(json!({OHNE_RUECKFRAGE: false}))).expect("file");
+        let bytes = schreiben(&text, &stand(json!({OHNE_RUECKFRAGE: false})), None).expect("file");
         let datei: Value = serde_json::from_slice(&bytes).expect("JSON");
         assert!(datei.get("harness").is_none());
     }
@@ -268,11 +298,11 @@ mod tests {
         mit["effort"] = json!({"grenzen": [{"harness": "claude", "erlaubt": ["max"]}]});
         let text = serde_json::to_vec(&mit).expect("bytes");
         let ohne: Value =
-            serde_json::from_slice(&schreiben(&text, &stand(json!({}))).expect("file"))
+            serde_json::from_slice(&schreiben(&text, &stand(json!({})), None).expect("file"))
                 .expect("JSON");
         assert!(ohne.get("effort").is_none());
         let ersetzt: Value = serde_json::from_slice(
-            &schreiben(&text, &stand(json!({EFFORT_GRENZEN: grenzen}))).expect("file"),
+            &schreiben(&text, &stand(json!({EFFORT_GRENZEN: grenzen})), None).expect("file"),
         )
         .expect("JSON");
         assert_eq!(ersetzt["effort"], json!({"grenzen": grenzen}));
@@ -294,7 +324,7 @@ mod tests {
                 EFFORT_GRENZEN,
             ),
         ] {
-            let r = schreiben(VORFUEHRUNG.as_bytes(), &stand(firma.clone()));
+            let r = schreiben(VORFUEHRUNG.as_bytes(), &stand(firma.clone()), None);
             assert_eq!(r, Err(Dateifehler::Wert(schluessel)), "{firma}");
             assert_eq!(r.expect_err("error").code(), "ebenen.firmenwert_ungueltig");
         }
@@ -307,7 +337,7 @@ mod tests {
             EFFORT_GRENZEN: [{"harness": "pi", "klasse": "geheim", "erlaubt": ["low"]}]
         }));
         s.klassen.push("geheim".to_owned());
-        let r = schreiben(VORFUEHRUNG.as_bytes(), &s);
+        let r = schreiben(VORFUEHRUNG.as_bytes(), &s, None);
         assert_eq!(r, Err(Dateifehler::NichtTragbar("einst.klasse_unbekannt")));
         assert_eq!(r.expect_err("error").code(), "ebenen.datei_nicht_tragbar");
     }
@@ -325,7 +355,7 @@ mod tests {
                 .fassung(),
             1
         );
-        let r = schreiben(text.as_bytes(), &stand(json!({})));
+        let r = schreiben(text.as_bytes(), &stand(json!({})), None);
         assert_eq!(r, Err(Dateifehler::Fassung(1)));
         assert_eq!(r.expect_err("error").code(), "ebenen.datei_fassung");
     }
@@ -335,27 +365,37 @@ mod tests {
         let mut fremd = alt();
         fremd["unbekannt"] = json!(1);
         let text = serde_json::to_vec(&fremd).expect("bytes");
-        let r = schreiben(&text, &stand(json!({})));
+        let r = schreiben(&text, &stand(json!({})), None);
         assert_eq!(r, Err(Dateifehler::Eingabe("einst.schluessel_unbekannt")));
         assert_eq!(r.expect_err("error").code(), "ebenen.datei_ungueltig");
         let mut drei = alt();
         drei["fassung"] = json!(3);
         let text = serde_json::to_vec(&drei).expect("bytes");
-        // Version 3 is not built in the crate `einstellungen`: its fields are unknown keys there.
-        assert!(matches!(
-            schreiben(&text, &stand(json!({}))),
-            Err(Dateifehler::Eingabe(_))
-        ));
+        // The crate `einstellungen` reads version 3, and the loader writes into it (OPEN 17); it never raises a file of version 2
+        // (contract 2, OPEN 19). alt: `assert_eq!(r, Err(Dateifehler::Fassung(3)))` with the code `ebenen.datei_fassung`; before
+        // that alt: "Version 3 is not built in the crate `einstellungen`: its fields are unknown keys there." with
+        // `Err(Dateifehler::Eingabe(_))`.
+        let r = schreiben(&text, &stand(json!({})), None);
+        assert!(r.is_ok(), "{r:?}");
+        let mut vier = alt();
+        vier["fassung"] = json!(4);
+        let text = serde_json::to_vec(&vier).expect("bytes");
+        // a version the reader does not know is no file of contract 2
         assert_eq!(
-            schreiben(b"{}", &stand(json!({}))).map_err(Dateifehler::code),
+            schreiben(&text, &stand(json!({})), None).map_err(Dateifehler::code),
+            Err("ebenen.datei_ungueltig")
+        );
+        assert_eq!(
+            schreiben(b"{}", &stand(json!({})), None).map_err(Dateifehler::code),
             Err("ebenen.datei_ungueltig")
         );
     }
 
     #[test]
     fn the_options_without_a_field_stay_out() {
+        // In a file of version 2 `optionen.herabstufen` stays out as well (OPEN 17, 19).
         let firma = json!({
-            "optionen.herabstufen": true,
+            HERABSTUFEN: true,
             "optionen.lokale_ca": true,
             "optionen.copilot_eingeschraenktes_token": true
         });
@@ -363,6 +403,239 @@ mod tests {
         for k in OHNE_FELD {
             assert!(katalog::eintrag(k).is_some(), "{k}");
         }
+        // alt: `optionen.herabstufen` was the first entry of `OHNE_FELD`; it has the field `herabstufen` in version 3.
+        assert!(!OHNE_FELD.contains(&HERABSTUFEN));
+        assert!(katalog::eintrag(HERABSTUFEN).is_some());
+        // In a file of version 3 the other options stay out too: no field besides `herabstufen` comes in.
+        let mut ohne = drei(alt());
+        ohne.as_object_mut().expect("object").remove("harness");
+        let datei = neu3(&ohne, &stand(firma_ohne_feld()), Some(U));
+        let mut schluessel: Vec<&String> = datei.as_object().expect("object").keys().collect();
+        schluessel.sort();
+        let mut erwartet: Vec<&String> = ohne.as_object().expect("object").keys().collect();
+        let feld = "herabstufen".to_owned();
+        erwartet.push(&feld);
+        erwartet.sort();
+        assert_eq!(schluessel, erwartet);
+    }
+
+    fn firma_ohne_feld() -> Value {
+        json!({
+            "optionen.lokale_ca": true,
+            "optionen.copilot_eingeschraenktes_token": true,
+            "optionen.herstellerzugang": true
+        })
+    }
+
+    /// A person of the group `g-eins` and a person without a group.
+    const U: &str = "ps_00000000000000000000000000000c01";
+    const ANDERE: &str = "ps_00000000000000000000000000000c02";
+
+    /// `stand(firma)` with the group `g-eins` of `U`, the values `gruppe` of that group and `nutzer` of `U`.
+    fn stand_mit(firma: Value, gruppe: Value, nutzer: Value) -> Stand {
+        let mut s = stand(firma);
+        s.gruppen = vec![("g-eins".to_owned(), vec![U.to_owned()])];
+        let (Value::Object(g), Value::Object(n)) = (gruppe, nutzer) else {
+            panic!("objects");
+        };
+        s.werte.gruppen.insert("g-eins".to_owned(), g);
+        s.werte.nutzer.insert(U.to_owned(), n);
+        s
+    }
+
+    /// `datei` as a file of version 3.
+    fn drei(mut datei: Value) -> Value {
+        datei["fassung"] = json!(3);
+        datei
+    }
+
+    /// The loader on `datei` (version 3): checked against contract 2, still version 3, RFC 8785 with a line feed.
+    fn neu3(datei: &Value, s: &Stand, wer: Option<&str>) -> Value {
+        let bytes = schreiben(&serde_json::to_vec(datei).expect("bytes"), s, wer).expect("file");
+        assert_eq!(bytes.last(), Some(&b'\n'));
+        let gelesen = einstellungen::lesen(&bytes).expect("contract 2");
+        assert_eq!(gelesen.fassung(), 3);
+        let wert: Value = serde_json::from_slice(&bytes).expect("JSON");
+        let mut kanon = formate::kette::kanonisch(&wert).expect("canonical");
+        kanon.push('\n');
+        assert_eq!(bytes, kanon.into_bytes());
+        assert_eq!(
+            gelesen.herabstufen_an(),
+            wert["herabstufen"]["an"] == json!(true)
+        );
+        wert
+    }
+
+    /// The field `herabstufen` the loader writes into the demo file as version 3.
+    fn herabstufen(s: &Stand, wer: Option<&str>) -> Value {
+        neu3(&drei(alt()), s, wer)["herabstufen"].clone()
+    }
+
+    #[test]
+    fn version_3_without_a_value_is_off() {
+        for wer in [None, Some(U), Some(ANDERE)] {
+            assert_eq!(
+                herabstufen(&stand_mit(json!({}), json!({}), json!({})), wer),
+                json!({"an": false}),
+                "{wer:?}"
+            );
+        }
+        // A field of the file is replaced; the file cannot switch it on.
+        let mut an = drei(alt());
+        an["herabstufen"] = json!({"an": true});
+        assert_eq!(
+            neu3(&an, &stand(json!({})), Some(U))["herabstufen"],
+            json!({"an": false})
+        );
+        // The other mappings work in version 3 as in version 2; only `fassung` and `herabstufen` differ.
+        let mut datei = neu3(&drei(alt()), &stand(json!({})), Some(U));
+        let mut zwei = neu(json!({}));
+        datei.as_object_mut().expect("object").remove("herabstufen");
+        datei["fassung"] = json!(2);
+        assert_eq!(datei, zwei);
+        let grenzen = json!([{"harness": "copilot", "erlaubt": ["low"]}]);
+        let firma = json!({EFFORT_GRENZEN: grenzen, OHNE_RUECKFRAGE: true, TELEMETRIE: true});
+        let mut datei = neu3(&drei(alt()), &stand(firma.clone()), Some(U));
+        zwei = neu(firma);
+        datei.as_object_mut().expect("object").remove("herabstufen");
+        datei["fassung"] = json!(2);
+        assert_eq!(datei, zwei);
+    }
+
+    #[test]
+    fn company_on_and_no_lower_level_off_is_on() {
+        let firma = json!({HERABSTUFEN: true});
+        for s in [
+            stand_mit(firma.clone(), json!({}), json!({})),
+            stand_mit(
+                firma.clone(),
+                json!({HERABSTUFEN: true}),
+                json!({HERABSTUFEN: true}),
+            ),
+        ] {
+            assert_eq!(herabstufen(&s, Some(U)), json!({"an": true}));
+        }
+        // A value off for another group or person does not count for `U`.
+        let mut s = stand_mit(firma, json!({}), json!({}));
+        s.werte.nutzer.insert(
+            ANDERE.to_owned(),
+            serde_json::from_value(json!({HERABSTUFEN: false})).expect("map"),
+        );
+        s.gruppen
+            .push(("g-zwei".to_owned(), vec![ANDERE.to_owned()]));
+        s.werte.gruppen.insert(
+            "g-zwei".to_owned(),
+            serde_json::from_value(json!({HERABSTUFEN: false})).expect("map"),
+        );
+        assert_eq!(herabstufen(&s, Some(U)), json!({"an": true}));
+        assert_eq!(herabstufen(&s, Some(ANDERE)), json!({"an": false}));
+        // Without a person the value is off (fail closed).
+        assert_eq!(herabstufen(&s, None), json!({"an": false}));
+    }
+
+    #[test]
+    fn company_on_and_a_lower_level_off_is_off() {
+        let firma = json!({HERABSTUFEN: true});
+        for (gruppe, nutzer) in [
+            (json!({HERABSTUFEN: false}), json!({})),
+            (json!({}), json!({HERABSTUFEN: false})),
+            (json!({HERABSTUFEN: false}), json!({HERABSTUFEN: true})),
+            (json!({HERABSTUFEN: true}), json!({HERABSTUFEN: false})),
+        ] {
+            let s = stand_mit(firma.clone(), gruppe.clone(), nutzer.clone());
+            assert_eq!(
+                herabstufen(&s, Some(U)),
+                json!({"an": false}),
+                "{gruppe} {nutzer}"
+            );
+            // A person outside the group of `U` keeps the value of the company.
+            assert_eq!(herabstufen(&s, Some(ANDERE)), json!({"an": true}));
+        }
+    }
+
+    #[test]
+    fn company_off_and_a_lower_level_on_stays_off() {
+        for firma in [json!({HERABSTUFEN: false}), json!({})] {
+            for (gruppe, nutzer) in [
+                (json!({HERABSTUFEN: true}), json!({})),
+                (json!({}), json!({HERABSTUFEN: true})),
+                (json!({HERABSTUFEN: true}), json!({HERABSTUFEN: true})),
+            ] {
+                let s = stand_mit(firma.clone(), gruppe.clone(), nutzer.clone());
+                assert_eq!(
+                    herabstufen(&s, Some(U)),
+                    json!({"an": false}),
+                    "{firma} {gruppe} {nutzer}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn version_2_stays_without_the_field_and_byte_equal() {
+        let s = stand_mit(json!({HERABSTUFEN: true}), json!({}), json!({}));
+        // a file of version 2 the loader has already written: nothing else acts on it
+        let a = schreiben(VORFUEHRUNG.as_bytes(), &stand(json!({})), None).expect("file");
+        for wer in [None, Some(U)] {
+            let b = schreiben(&a, &s, wer).expect("file");
+            assert_eq!(a, b, "{wer:?}");
+            let datei: Value = serde_json::from_slice(&b).expect("JSON");
+            assert!(datei.get("herabstufen").is_none());
+            assert_eq!(datei["fassung"], json!(2));
+            assert!(
+                !einstellungen::lesen(&b)
+                    .expect("contract 2")
+                    .herabstufen_an()
+            );
+        }
+        // A value of the level `firma` for `optionen.herabstufen` does not act on version 2, not even an invalid one.
+        assert_eq!(
+            schreiben(&a, &stand(json!({HERABSTUFEN: "an"})), Some(U)),
+            Ok(a)
+        );
+    }
+
+    #[test]
+    fn version_3_keeps_its_leseklassen() {
+        let leseklassen = json!([
+            {"ebene": "nutzer", "wer": "ps_0123456789abcdef0123456789abcdef", "klasse": "customer"},
+            {"ebene": "gruppe", "wer": "g-a", "klasse": "public"}
+        ]);
+        let mut datei = drei(alt());
+        datei["leseklassen"] = leseklassen.clone();
+        let s = stand_mit(json!({HERABSTUFEN: true}), json!({}), json!({}));
+        let neu = neu3(&datei, &s, Some(U));
+        assert_eq!(neu["leseklassen"], leseklassen);
+        assert_eq!(neu["herabstufen"], json!({"an": true}));
+        // the same input gives the same bytes
+        let text = serde_json::to_vec(&neu).expect("bytes");
+        let a = schreiben(&text, &s, Some(U)).expect("file");
+        assert_eq!(a, schreiben(&a, &s, Some(U)).expect("file"));
+    }
+
+    #[test]
+    fn an_invalid_value_of_herabstufen_is_an_error_in_version_3() {
+        let text = serde_json::to_vec(&drei(alt())).expect("bytes");
+        for wert in [json!("an"), json!(null), json!(1), json!({"an": true})] {
+            for wer in [None, Some(U)] {
+                let r = schreiben(&text, &stand(json!({HERABSTUFEN: wert})), wer);
+                assert_eq!(r, Err(Dateifehler::Wert(HERABSTUFEN)), "{wert} {wer:?}");
+                assert_eq!(r.expect_err("error").code(), "ebenen.firmenwert_ungueltig");
+            }
+        }
+    }
+
+    #[test]
+    fn a_file_of_version_1_is_an_error_also_with_a_person() {
+        let fall: Value = serde_json::from_str(include_str!(
+            "../../../spec/einstellungen/faelle/gueltig-fassung-1.json"
+        ))
+        .expect("case");
+        let text = fall["text"].as_str().expect("text");
+        let s = stand_mit(json!({HERABSTUFEN: true}), json!({}), json!({}));
+        let r = schreiben(text.as_bytes(), &s, Some(U));
+        assert_eq!(r, Err(Dateifehler::Fassung(1)));
+        assert_eq!(r.expect_err("error").code(), "ebenen.datei_fassung");
     }
 
     #[test]
@@ -376,7 +649,7 @@ mod tests {
         for host in TELEMETRIE_HOSTS {
             assert_eq!(zaehlen(&datei, host), 2, "{host}");
         }
-        let bytes = schreiben(&text, &stand(json!({}))).expect("file");
+        let bytes = schreiben(&text, &stand(json!({})), None).expect("file");
         let neu: Value = serde_json::from_slice(&bytes).expect("JSON");
         for host in TELEMETRIE_HOSTS {
             assert_eq!(zaehlen(&neu, host), 0, "{host}");
@@ -415,7 +688,7 @@ mod tests {
                 .push(ziel);
         }
         let text = serde_json::to_vec(&datei).expect("bytes");
-        let bytes = schreiben(&text, &stand(json!({}))).expect("file");
+        let bytes = schreiben(&text, &stand(json!({})), None).expect("file");
         let neu: Value = serde_json::from_slice(&bytes).expect("JSON");
         for host in aehnlich {
             assert!(hosts(&neu).iter().any(|h| h == host), "{host}");
@@ -430,8 +703,8 @@ mod tests {
     #[test]
     fn the_bytes_are_canonical_and_the_same_for_the_same_input() {
         let s = stand(json!({TELEMETRIE: true}));
-        let a = schreiben(VORFUEHRUNG.as_bytes(), &s).expect("file");
-        let b = schreiben(&a, &s).expect("file");
+        let a = schreiben(VORFUEHRUNG.as_bytes(), &s, None).expect("file");
+        let b = schreiben(&a, &s, None).expect("file");
         assert_eq!(a, b);
         let wert: Value = serde_json::from_slice(&a).expect("JSON");
         let mut kanon = formate::kette::kanonisch(&wert).expect("canonical");

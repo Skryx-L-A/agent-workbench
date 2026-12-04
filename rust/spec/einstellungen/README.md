@@ -2,8 +2,8 @@
 
 Nachtrag 03.12.2026: Fassung 3 mit dem optionalen Feld `leseklassen` und dem Admin-Schalter `ziel_oeffentlich` (Abschnitt
 „Fassung 3“; Entscheide des Orchestrators E2 und E3 vom 03.12.2026). Dazu die Entscheide E4 (wer die Werte der Admins in die Datei
-schreibt), E5 (Werte der Admins nur streichen oder verengen) und E6 (Versionen der Harnesses). Die Fälle der Fassung 3 stehen bis zum
-Bau in `faelle-ausstehend/`. alt: Titel „Fassung 1 und Fassung 2“.
+schreibt), E5 (Werte der Admins nur streichen oder verengen) und E6 (Versionen der Harnesses). Die Fälle der Fassung 3 stehen seit dem Bau
+in `faelle/` und `erwartet/`. alt: „stehen bis zum Bau in `faelle-ausstehend/`“; Titel „Fassung 1 und Fassung 2“.
 
 Nachtrag 26.11.2026: Block `effort` in Fassung 2 mit den Grenzen der Admins und den Effort-Werten je Harness (Abschnitt „Fassung 2:
 Block `effort`“; Entscheid des Betreibers E2).
@@ -26,9 +26,9 @@ Mutanten folgen mit dem Bau.
 | `erststart.json` | das Erststart-Profil für den ersten echten Start mit Token (Fassung 2, Abschnitt „Erststart-Profil“) |
 | `faelle/<name>.json` | Eingabe: `beschreibung` und die Datei als `text` (UTF-8) oder `b64` (rohe Bytes) |
 | `erwartet/<name>.json` | `{"gueltig": true}` oder `{"gueltig": false, "code": "einst.<code>"}`; ein gültiger Fall zum Block `effort` trägt dazu `efforts`, eine Liste von `{"harness", "route", "modell", "erlaubt"}` mit den erlaubten Efforts nach der Regel des Blocks |
-| `faelle-ausstehend/<name>.json`, `erwartet-ausstehend/<name>.json` | die Fälle der Fassung 3 (Nachtrag 03.12.2026) bis zu ihrem Bau, in derselben Form wie `faelle/` und `erwartet/`. Mit dem Bau ziehen sie nach `faelle/` und `erwartet/`; dann entfällt `faelle/fassung-3` (ersetzt durch `fassung-4` und `fassung-3-form-1`) |
-| `bau-faelle.py` | erzeugt `faelle/`, `erwartet/`, `faelle-ausstehend/`, `erwartet-ausstehend/`, `vorfuehrung.json` und `erststart.json`. Die Fälle zum Block `effort` (Nachtrag 26.11.2026) standen bis zum Bau in `faelle-ausstehend/` und `erwartet-ausstehend/`; seit dem 27.11.2026 stehen sie in `faelle/` und `erwartet/`. Seit dem 03.12.2026 stehen dort die Fälle der Fassung 3 |
-| `pruefen.py` | prüft Paarung, Größe, JSON-Lesen und Schema gegen die Fälle, auch gegen die ausstehenden |
+| `faelle-ausstehend/<name>.json`, `erwartet-ausstehend/<name>.json` | Fälle, deren Bau noch aussteht, in derselben Form wie `faelle/` und `erwartet/`; heute leer, die Ordner fehlen. Die Fälle der Fassung 3 (Nachtrag 03.12.2026) sind mit dem Bau nach `faelle/` und `erwartet/` gezogen, und `faelle/fassung-3` ist entfallen (ersetzt durch `fassung-4` und `fassung-3-form-1`). alt: „die Fälle der Fassung 3 (Nachtrag 03.12.2026) bis zu ihrem Bau“ |
+| `bau-faelle.py` | erzeugt `faelle/`, `erwartet/`, `faelle-ausstehend/`, `erwartet-ausstehend/`, `vorfuehrung.json` und `erststart.json`. Die Fälle zum Block `effort` (Nachtrag 26.11.2026) standen bis zum Bau in `faelle-ausstehend/` und `erwartet-ausstehend/`; seit dem 27.11.2026 stehen sie in `faelle/` und `erwartet/`. Seit dem 03.12.2026 standen dort bis zum Bau die Fälle der Fassung 3; seit dem Bau stehen sie in `faelle/` und `erwartet/` |
+| `pruefen.py` | prüft Paarung, Größe, JSON-Lesen und Schema gegen die Fälle, auch gegen die ausstehenden, falls es welche gibt |
 
 ## Form
 
@@ -666,8 +666,8 @@ Wert der Option `optionen.herabstufen` (`rust/spec/regelebenen/README.md`, Katal
   wenn die Datei `true` trägt und auch der wirksame Wert aus seinem Stand der Ebenen `true` ist; sonst gibt er `false`. Grund: Ändert der
   Nutzer die Arbeitskopie nach dem Start des Dienstes (Vertrag `dienst`, Nachtrag „Arbeitskopie nach E4“, Punkt 8), darf der
   Schalter dadurch nicht angehen. Ein eigener Code entsteht dafür nicht; das Tor senkt dann nichts (Regel H1 des Teilvertrags Klassen).
-- Typisierte Sicht (Crate `einstellungen`, mit dem Bau): `Einstellungen::herabstufen_an()` ist `true` nur, wenn die Datei `true` sagt.
-- Fälle (mit dem Bau in `faelle-ausstehend/`): `gueltig-herabstufen-an` und `gueltig-herabstufen-aus` (Fassung 3);
+- Typisierte Sicht (Crate `einstellungen`, gebaut): `Einstellungen::herabstufen_an()` ist `true` nur, wenn die Datei `true` sagt. alt: „mit dem Bau“.
+- Fälle (gebaut, in `faelle/`; alt: „mit dem Bau in `faelle-ausstehend/`“): `gueltig-herabstufen-an` und `gueltig-herabstufen-aus` (Fassung 3);
   `herabstufen-fassung-2` (`einst.schluessel_unbekannt`); `herabstufen-null` und `herabstufen-an-text` (`einst.typ_falsch`);
   `herabstufen-ohne-an` (`einst.schluessel_fehlt`); `herabstufen-feld-fremd` (`einst.schluessel_unbekannt`).
 
@@ -690,10 +690,10 @@ Neu stehen nach allen anderen Stufen:
   die der Fassung 2 beim Wert 2, sonst die der Fassung 1. Eine Datei in der Form der Fassung 1 mit `fassung: 3` ist darum
   `einst.schluessel_fehlt` (die Netzziele fehlen), nicht mehr `einst.fassung_unbekannt`. alt: Fall `fassung-3` mit
   `einst.fassung_unbekannt`; er wird mit dem Bau durch `fassung-4` und `fassung-3-form-1` ersetzt.
-- Typisierte Sicht (Crate `einstellungen`, mit dem Bau): `Einstellungen::leseklassen()` gibt die Einträge in der Reihenfolge der Datei,
+- Typisierte Sicht (Crate `einstellungen`, gebaut; alt: „mit dem Bau“): `Einstellungen::leseklassen()` gibt die Einträge in der Reihenfolge der Datei,
   bei fehlendem Feld eine leere Liste; `Route::ziel_oeffentlich()` ist `true` nur, wenn die Datei `true` sagt.
-- Fälle: `faelle-ausstehend/` (`gueltig-fassung-3*`, `gueltig-leseklassen*`, `gueltig-ziel-oeffentlich*`, `fassung-*`, `leseklassen-*`,
-  `ziel-oeffentlich-*`, `pseudonym-vor-oeffentlich`), 41 Fälle. Bis zum Bau prüft `pruefen.py` Paarung, Größe, JSON-Lesen und Schema.
+- Fälle: `faelle/` (`gueltig-fassung-3*`, `gueltig-leseklassen*`, `gueltig-ziel-oeffentlich*`, `fassung-*`, `leseklassen-*`,
+  `ziel-oeffentlich-*`, `pseudonym-vor-oeffentlich`), 41 Fälle, dazu die sieben Fälle zu `herabstufen`. Das Crate besteht sie alle (`tests/faelle.rs`). alt: „`faelle-ausstehend/` … Bis zum Bau prüft `pruefen.py` Paarung, Größe, JSON-Lesen und Schema.“
 
 ## Vorgabe der Firma für die Netzziele (Nachtrag, 26.11.2026)
 
@@ -971,8 +971,8 @@ Form kennt keinen tief verschachtelten Wert; Fälle an der Grenze stehen darum u
 
 `pruefen.py` prüft heute: Jede Datei in `faelle/` hat ein Gegenstück in `erwartet/`; Größe und JSON-Lesen (BOM,
 doppelter Schlüssel, UTF-8) stimmen mit dem erwarteten Code; das Schema nimmt jeden gültigen Fall an und lehnt jeden
-Fall der Stufen 3 bis 9, 11, 16, 18 bis 20, 23 bis 32, 34 und 37 bis 40 ab; das gilt auch für die ausstehenden Fälle der Fassung 3.
-Für `leseklassen` erst mit dem Bau prüfbar: das Doppel (Stufe 10), die Klasse in `klassen` (Stufe 12) und `3.0` gegen `3`. Erst mit dem Bau prüfbar sind: Stufe 33 (Querverweis zwischen `lesen` und `schreiben`) und das Doppel in `werkzeuge_ohne_rueckfrage` (Stufe 10, wie bei den Listen von `mcp`), Stufe 10 für Routen und Kunden (JSON Schema
+Fall der Stufen 3 bis 9, 11, 16, 18 bis 20, 23 bis 32, 34 und 37 bis 40 ab; das gilt auch für die Fälle der Fassung 3 (alt: „die ausstehenden Fälle“).
+Für `leseklassen` erst mit dem Bau prüfbar (das Crate prüft sie, `tests/faelle.rs`): das Doppel (Stufe 10), die Klasse in `klassen` (Stufe 12) und `3.0` gegen `3`. Erst mit dem Bau prüfbar sind: Stufe 33 (Querverweis zwischen `lesen` und `schreiben`) und das Doppel in `werkzeuge_ohne_rueckfrage` (Stufe 10, wie bei den Listen von `mcp`), Stufe 10 für Routen und Kunden (JSON Schema
 vergleicht dort ganze Objekte), Stufen 12 bis 15 und 17 (Querverweise), Stufen 21 und 22 (Portwert und Hostregel des
 Ziels), IPv4-Teile über 255 (Fall `ziel-form-ipv4-256`), die Reihenfolge der Stufen und `1.0` gegen `1` (JSON Schema
 hält beide für gleich).
@@ -1088,7 +1088,7 @@ python3 -I rust/spec/einstellungen/bau-faelle.py            # Fälle neu erzeuge
     der Vorgabe der Firma (Abschnitt „Vorgabe der Firma für die Netzziele“). Der Block `effort` (OPEN 11) und das Feld `leseklassen`
     (OPEN 13) sind Werte der Admins. Sie stehen in der Datei des Nutzers und werden nicht verglichen. Das Crate liest den Block
     `effort` seit dem 27.11.2026; Schritt 4b vergleicht ihn trotzdem nicht mit der Vorgabe. Das Feld `leseklassen` liest das Crate
-    heute nicht.
+    seit dem Bau von Fassung 3 (alt: „heute nicht“).
     Vorschlag: Sobald es sie liest, gilt für sie dieselbe Regel wie für die Routentabelle, also nur streichen oder verengen, nie
     erweitern.
     Entschieden (Entscheid des Orchestrators E5, 03.12.2026): so, mit dem Vergleich in Schritt 4b (Abschnitt „Vorgabe der Firma für die
@@ -1113,8 +1113,11 @@ python3 -I rust/spec/einstellungen/bau-faelle.py            # Fälle neu erzeuge
     des Tors und verweist auf die Grenze von 1024 dieser Datei. alt: „Abschnitt 3 und 10 nennen 4096 Einträge als „die Grenze des
     Feldes in den Einstellungen“ … der Satz dort braucht eine Berichtigung durch den Eigentümer des Teilvertrags.“
 19. **Hebt der Lader eine Datei der Fassung 2 auf Fassung 3? Geschlossen: nein (Entscheid des Orchestrators, 04.12.2026).** Eine Datei
-    der Fassung 2 bleibt Fassung 2, und `leseklassen` und `herabstufen` bleiben dort aus. Das Paket liefert das Erststart-Profil als
-    Fassung 3, sobald Fassung 3 gebaut ist. Grund: Ein Lader, der Dateien still umschreibt, ändert Regeln ohne Zutun der IT oder der
+    der Fassung 2 bleibt Fassung 2, und `leseklassen` und `herabstufen` bleiben dort aus. Das Erststart-Profil bleibt bis zum Pilot
+    Fassung 2 (Entscheid des Orchestrators, 04.12.2026). Grund: Fassung 3 kommt nur über eine Datei, die ein Admin oder die Firmenvorgabe
+    setzt; ein Profil der Fassung 3 hätte die Person über den Lader nicht mehr ändern können, solange er nur Fassung 2 schrieb. Neu
+    entschieden wird, sobald der Lader Fassung 3 schreibt; das tut er seit dem Bau des Felds `herabstufen` (`rust/spec/regelebenen/README.md`,
+    Abschnitt 15.14). alt: „Das Paket liefert das Erststart-Profil als Fassung 3, sobald Fassung 3 gebaut ist.“ Grund für das Nicht-Heben: Ein Lader, der Dateien still umschreibt, ändert Regeln ohne Zutun der IT oder der
     Person; aus ist die sichere Seite. Ein ausdrückliches Werkzeug zum Heben kann später kommen, wenn ein Bestand an Dateien der
     Fassung 2 es braucht; dann mit einem neuen OPEN. alt: „Die Felder `leseklassen` und `herabstufen` gibt es nur in Fassung 3. Die Vorführdatei und das Erststart-Profil sind Fassung 2. Heute schreibt der Lader beide Felder nur in eine Datei der Fassung 3; sonst liest niemand, und Herabstufen bleibt aus (fail closed). Ein Heben wäre eine Änderung, die die Person nicht geschrieben hat, und berührt Punkt 2a des Nachtrags „Arbeitskopie nach E4“ im Vertrag `dienst` (Fassung 1 bleibt unverändert). Empfehlung: kein Heben durch den Lader; das Paket liefert das Erststart-Profil als Fassung 3, sobald Fassung 3 gebaut ist. Entscheid beim Orchestrator.“
 

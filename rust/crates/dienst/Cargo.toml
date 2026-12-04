@@ -56,8 +56,8 @@ peerkanal = { path = "../peerkanal" }
 rasterauszug = { path = "../rasterauszug" }
 # regelebenen (path, crate of the workspace; no new package, its dependencies formate, serde and serde_json are in the graph already): the
 # rule levels of version 2 (contract `regelebenen`, section 15) for the settings in a run (L4 and L10), the check H3 and the load H4 of the
-# Firmenvorgabe at the start (DI-E2) and the content of a change for the writing helper (DI-E1). The crate is pure; the descriptors, the
-# socket of the helper and the mapping of accounts to pseudonyms stay in the service.
+# Firmenvorgabe at the start (DI-E2) and the content of a change for the writing helper (DI-E1). The crate is pure; the reader of the file
+# is the crate vorgabe-leser (below), the socket of the helper and the mapping of accounts to pseudonyms stay in the service.
 regelebenen = { path = "../regelebenen" }
 rustix = { version = "=1.1.6", features = ["process", "event", "fs", "net"] }
 serde_json = "1"
@@ -69,6 +69,9 @@ start = { path = "../start" }
 # the point. The service issues the proof of a release; the view never does (addendum "Kanal zur Stelle", point 4).
 stelle = { path = "../stelle" }
 traeger = { path = "../traeger" }
+# vorgabe-leser (path, crate of the workspace; no new package, its dependencies regelebenen, rustix 1.1.6 and nix 0.28 are in the graph
+# already): the reader of the Firmenvorgabe at the start (DI-E2 point 1), shared with "Lauf starten" (contract 2, step 4b).
+vorgabe-leser = { path = "../vorgabe-leser" }
 zustandskern = { path = "../zustandskern" }
 
 # The test help of `frist` (feature `testhilfe`, never in the delivered build): the lock and the stop of the own process for the

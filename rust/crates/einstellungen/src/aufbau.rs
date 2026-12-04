@@ -1,4 +1,4 @@
-//! Reads the settings file: stages 1 to 36 of contract 2.
+//! Reads the settings file: stages 1 to 40 of contract 2.
 //!
 //! Every check records the violation it finds. At the end the lowest stage wins, so the code is the
 //! one of the first stage in the order of the contract, whatever the position in the file.
@@ -8,12 +8,13 @@ use std::hash::Hash;
 
 use crate::Fehler;
 use crate::effort::{self, EffortGrenze};
+use crate::fassung3;
 use crate::ist_kennung;
 use crate::json::{self, Wert, feld};
 use crate::netz;
 use crate::typen::{
-    Einstellungen, Freigabe, Kunde, KundendatenAnCloud, McpServer, Route, Routenart, Werkzeug,
-    Zugriff,
+    Einstellungen, Freigabe, Kunde, KundendatenAnCloud, Leseklasse, McpServer, Route, Routenart,
+    Werkzeug, Zugriff,
 };
 
 /// The default of `frist_ms` of a server (contract 2, block `mcp`).
@@ -41,6 +42,19 @@ const OBEN_2: [&str; 9] = [
     "harness",
     "effort",
 ];
+const OBEN_3: [&str; 11] = [
+    "fassung",
+    "klassen",
+    "vorgabestufe",
+    "routen",
+    "kunden",
+    "kundendaten_an_cloud",
+    "mcp",
+    "harness",
+    "effort",
+    "leseklassen",
+    "herabstufen",
+];
 const MCP_SERVER: [&str; 5] = [
     "lesen",
     "schreiben",
@@ -60,6 +74,16 @@ const ROUTE_2: [&str; 7] = [
     "modell",
     "netzziele",
     "eingeschraenktes_token",
+];
+const ROUTE_3: [&str; 8] = [
+    "schluessel",
+    "art",
+    "klasse",
+    "ziel",
+    "modell",
+    "netzziele",
+    "eingeschraenktes_token",
+    "ziel_oeffentlich",
 ];
 const KUNDE: [&str; 3] = ["schluessel", "erlaubt", "verboten"];
 const KUNDENDATEN: [&str; 2] = ["vorgabe", "freigaben"];
@@ -114,28 +138,43 @@ struct Roh {
     copilot_ohne_rueckfrage: Vec<Werkzeug>,
     mcp: Vec<McpServer>,
     effort: Vec<EffortGrenze>,
+    leseklassen: Vec<Leseklasse>,
+    herabstufen: bool,
 }
 
 impl Roh {
     fn formlesen(felder: &[(String, Wert)], befund: &mut Befund) -> Self {
-        let zwei = bezug_zwei(felder);
-        unbekannte(felder, if zwei { &OBEN_2 } else { &OBEN }, befund);
+        let bezug = bezugsfassung(felder);
+        let zwei = bezug >= 2;
+        let drei = bezug == 3;
+        let oben: &[&str] = match bezug {
+            3 => &OBEN_3,
+            2 => &OBEN_2,
+            _ => &OBEN,
+        };
+        unbekannte(felder, oben, befund);
         fassung(felder, befund);
         let klassen = klassen(felder, befund);
         let vorgabestufe = vorgabestufe(felder, befund);
-        let routen = routen(felder, zwei, befund);
+        let routen = routen(felder, bezug, befund);
         let kunden = kunden(felder, befund);
         let freigaben = kundendaten(felder, befund);
         let mut copilot_ohne_rueckfrage = Vec::new();
         let mut mcp_server = Vec::new();
         let mut effort = Vec::new();
+        let mut leseklassen = Vec::new();
+        let mut herabstufen = false;
         if zwei {
             mcp_server = mcp(felder, befund);
             copilot_ohne_rueckfrage = harness(felder, befund);
             effort = effort::block(felder, befund);
         }
+        if drei {
+            leseklassen = fassung3::leseklassen(felder, befund);
+            herabstufen = fassung3::herabstufen(felder, befund);
+        }
         Self {
-            fassung: if zwei { 2 } else { 1 },
+            fassung: bezug,
             klassen,
             vorgabestufe,
             routen,
@@ -144,6 +183,8 @@ impl Roh {
             copilot_ohne_rueckfrage,
             mcp: mcp_server,
             effort,
+            leseklassen,
+            herabstufen,
         }
     }
 
@@ -187,6 +228,7 @@ impl Roh {
             befund.melde(Fehler::VorgabestufeUnbekannt);
         }
         effort::querverweise(&self.effort, &self.klassen, befund);
+        fassung3::querverweise(&self.leseklassen, &self.klassen, befund);
     }
 
     /// The typed view. Called only when no violation was recorded.
@@ -218,6 +260,8 @@ impl Roh {
             copilot_ohne_rueckfrage: self.copilot_ohne_rueckfrage,
             mcp: self.mcp,
             effort: self.effort,
+            leseklassen: self.leseklassen,
+            herabstufen: self.herabstufen,
         }
     }
 }
@@ -245,7 +289,11 @@ pub(crate) fn pflicht<'a>(
 }
 
 /// A required key with a text value.
-fn text<'a>(felder: &'a [(String, Wert)], name: &str, befund: &mut Befund) -> Option<&'a str> {
+pub(crate) fn text<'a>(
+    felder: &'a [(String, Wert)],
+    name: &str,
+    befund: &mut Befund,
+) -> Option<&'a str> {
     let Wert::Text(t) = pflicht(felder, name, befund)? else {
         befund.melde(Fehler::TypFalsch);
         return None;
@@ -254,7 +302,11 @@ fn text<'a>(felder: &'a [(String, Wert)], name: &str, befund: &mut Befund) -> Op
 }
 
 /// A required key with a text value of the form of a key.
-fn kennung<'a>(felder: &'a [(String, Wert)], name: &str, befund: &mut Befund) -> Option<&'a str> {
+pub(crate) fn kennung<'a>(
+    felder: &'a [(String, Wert)],
+    name: &str,
+    befund: &mut Befund,
+) -> Option<&'a str> {
     let t = text(felder, name, befund)?;
     kennung_pruefen(t, befund);
     Some(t)
@@ -295,22 +347,34 @@ fn kennungen(elemente: &[Wert], befund: &mut Befund) -> Vec<String> {
     namen
 }
 
-/// The version that stages 3 and 5 use: the form of version 2 when `fassung` is a JSON number with the
-/// value 2 (also `2.0`), otherwise the form of version 1.
-fn bezug_zwei(felder: &[(String, Wert)]) -> bool {
+/// Whether `fassung` is a JSON number with the value `soll`: the integer `soll`, or a number with fraction or exponent
+/// that has the same value (`3.0`).
+fn fassung_ist(felder: &[(String, Wert)], soll: u8) -> bool {
     match feld(felder, "fassung") {
-        Some(Wert::Ganzzahl(zahl)) => zahl == "2",
+        Some(Wert::Ganzzahl(zahl)) => *zahl == soll.to_string(),
         Some(Wert::Kommazahl(zahl)) => zahl
             .parse::<f64>()
-            .is_ok_and(|wert| wert.to_bits() == 2.0_f64.to_bits()),
+            .is_ok_and(|wert| wert.to_bits() == f64::from(soll).to_bits()),
         _ => false,
+    }
+}
+
+/// The version that stages 3 and 5 use: the form of version 3 when `fassung` is a JSON number with the value 3 (also
+/// `3.0`), the form of version 2 at the value 2, otherwise the form of version 1.
+fn bezugsfassung(felder: &[(String, Wert)]) -> u8 {
+    if fassung_ist(felder, 3) {
+        3
+    } else if fassung_ist(felder, 2) {
+        2
+    } else {
+        1
     }
 }
 
 fn fassung(felder: &[(String, Wert)], befund: &mut Befund) {
     match pflicht(felder, "fassung", befund) {
         None => {}
-        Some(Wert::Ganzzahl(zahl)) if zahl == "1" || zahl == "2" => {}
+        Some(Wert::Ganzzahl(zahl)) if matches!(zahl.as_str(), "1" | "2" | "3") => {}
         Some(Wert::Ganzzahl(_)) => befund.melde(Fehler::FassungUnbekannt),
         Some(_) => befund.melde(Fehler::TypFalsch),
     }
@@ -339,7 +403,7 @@ fn vorgabestufe(felder: &[(String, Wert)], befund: &mut Befund) -> Option<String
     Some(t.clone())
 }
 
-fn routen(felder: &[(String, Wert)], zwei: bool, befund: &mut Befund) -> Vec<Route> {
+fn routen(felder: &[(String, Wert)], bezug: u8, befund: &mut Befund) -> Vec<Route> {
     let Some(wert) = pflicht(felder, "routen", befund) else {
         return Vec::new();
     };
@@ -351,7 +415,7 @@ fn routen(felder: &[(String, Wert)], zwei: bool, befund: &mut Befund) -> Vec<Rou
     let mut routen = Vec::new();
     for element in elemente {
         match element {
-            Wert::Objekt(felder) => routen.push(route(felder, zwei, befund)),
+            Wert::Objekt(felder) => routen.push(route(felder, bezug, befund)),
             _ => befund.melde(Fehler::TypFalsch),
         }
     }
@@ -359,8 +423,13 @@ fn routen(felder: &[(String, Wert)], zwei: bool, befund: &mut Befund) -> Vec<Rou
     routen
 }
 
-fn route(felder: &[(String, Wert)], zwei: bool, befund: &mut Befund) -> Route {
-    unbekannte(felder, if zwei { &ROUTE_2 } else { &ROUTE }, befund);
+fn route(felder: &[(String, Wert)], bezug: u8, befund: &mut Befund) -> Route {
+    let erlaubt: &[&str] = match bezug {
+        3 => &ROUTE_3,
+        2 => &ROUTE_2,
+        _ => &ROUTE,
+    };
+    unbekannte(felder, erlaubt, befund);
     let klasse = match feld(felder, "klasse") {
         None | Some(Wert::Null) => {
             befund.melde(Fehler::RouteOhneKlasse);
@@ -388,9 +457,13 @@ fn route(felder: &[(String, Wert)], zwei: bool, befund: &mut Befund) -> Route {
         modell: None,
         netzziele: Vec::new(),
         eingeschraenktes_token: false,
+        ziel_oeffentlich: false,
     };
-    if zwei {
+    if bezug >= 2 {
         ziel_und_netz(felder, &mut route, befund);
+    }
+    if bezug == 3 {
+        fassung3::ziel_oeffentlich(felder, &mut route, befund);
     }
     route
 }

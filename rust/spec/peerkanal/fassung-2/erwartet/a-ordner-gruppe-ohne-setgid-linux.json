@@ -1,0 +1,13 @@
+{
+ "fassung": 2,
+ "seite": "anlegen",
+ "ergebnis": "fehler",
+ "code": "pk.ordner_rechte",
+ "ereignisse": [],
+ "peer": null,
+ "gemessen": [
+  "Rückgabe pk.ordner_rechte",
+  "kein Eintrag am Socketpfad",
+  "Modus, Eigentümer und Gruppe des Ordners unverändert"
+ ]
+}

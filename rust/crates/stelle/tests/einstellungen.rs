@@ -220,15 +220,21 @@ fn block_mcp_in_jeder_stufe() {
             srv(json!({"lesen": [], "schreiben": [], "x": 1, "frist_ms": "a"})),
             "einst.schluessel_unbekannt",
         ),
-        // With the block `mcp` a version other than 2 fails at stage 3 already; without it at stage 7.
+        // With the block `mcp` a version other than 2 and 3 fails at stage 3 already; without it at stage 7. Version 3 of
+        // contract 2 knows the block `mcp` like version 2 (see below). alt: "a version other than 2", with the version 3.
         (
-            mit(&["fassung"], Some(json!(3))),
+            mit(&["fassung"], Some(json!(4))),
             "einst.schluessel_unbekannt",
         ),
     ];
     for (d, soll) in faelle {
         assert_eq!(code(&d), Err(soll), "{d}");
     }
+    assert_eq!(
+        code(&mit(&["fassung"], Some(json!(3)))),
+        Ok(()),
+        "version 3 knows the block mcp"
+    );
     let viele: serde_json::Map<String, Value> = (0..65)
         .map(|i| (format!("s{i}"), json!({"lesen": [], "schreiben": []})))
         .collect();

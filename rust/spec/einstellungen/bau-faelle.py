@@ -302,7 +302,6 @@ fall("typ-vorgabe-einfaches-feld", "kundendaten_an_cloud als Text statt Objekt",
      mit(lambda o: o.update(kundendaten_an_cloud="nie")), "einst.typ_falsch")
 
 # einst.fassung_unbekannt
-fall("fassung-3", "fassung 3 ist unbekannt", mit(lambda o: o.update(fassung=3)), "einst.fassung_unbekannt")
 
 # einst.anzahl
 fall("anzahl-routen-leer", "keine Route", mit(lambda o: o.update(routen=[])), "einst.anzahl")
@@ -939,11 +938,10 @@ fall_effort("effort-vorgabe-wert-gross", "Vorgabe groß geschrieben",
              eff([{"harness": "copilot", "erlaubt": ["low"], "vorgabe": "Low"}]), "einst.effort_wert")
 
 
-# Fassung 3 (Nachtrag 03.12.2026, Entscheide des Orchestrators E2 und E3): Fassung 2 plus das optionale Feld leseklassen
-# (Abschnitt „Fassung 3“) und der Admin-Schalter ziel_oeffentlich an einer lokalen Route. Die Fälle stehen bis zum Bau in
-# faelle-ausstehend/ und erwartet-ausstehend/, wie die Fälle zum Block effort bis zum 27.11.2026. Mit dem Bau ziehen sie nach
-# faelle/ und erwartet/; dann entfällt faelle/fassung-3 (ersetzt durch fassung-4 und fassung-3-form-1).
-AUSSTEHEND = []
+# Fassung 3 (Nachtrag 03.12.2026, Entscheide des Orchestrators E2 und E3; Feld herabstufen, Entscheid vom 04.12.2026): Fassung 2
+# plus das optionale Feld leseklassen, der Admin-Schalter ziel_oeffentlich an einer lokalen Route und das Feld herabstufen
+# (Abschnitt „Fassung 3“). Die Fälle standen bis zum Bau in faelle-ausstehend/ und erwartet-ausstehend/; seit dem Bau stehen sie in
+# faelle/ und erwartet/. Der Fall fassung-3 ist entfallen (ersetzt durch fassung-4 und fassung-3-form-1).
 PSEUDONYM_E = re.compile(r"^ps_[0-9a-f]{32}$")
 PS_A = "ps_" + "0123456789abcdef" * 2
 PS_B = "ps_" + "fedcba9876543210" * 2
@@ -981,9 +979,16 @@ def fassung3_code(datei):
     if not drei and ("leseklassen" in datei or any("ziel_oeffentlich" in r for r in routen)):
         return "einst.schluessel_unbekannt"                                            # Stufe 3
     lks = datei.get("leseklassen", [])
+    hs = datei.get("herabstufen")
+    if not drei and "herabstufen" in datei:
+        return "einst.schluessel_unbekannt"                                            # Stufe 3
+    if isinstance(hs, dict) and set(hs) - {"an"}:
+        return "einst.schluessel_unbekannt"                                            # Stufe 3
     if isinstance(lks, list) and any(isinstance(e, dict) and set(e) - {"ebene", "wer", "klasse"} for e in lks):
         return "einst.schluessel_unbekannt"                                            # Stufe 3
     if isinstance(lks, list) and any(isinstance(e, dict) and {"ebene", "wer", "klasse"} - set(e) for e in lks):
+        return "einst.schluessel_fehlt"                                                # Stufe 5
+    if isinstance(hs, dict) and "an" not in hs:
         return "einst.schluessel_fehlt"                                                # Stufe 5
     if drei and any("netzziele" not in r for r in routen):
         return "einst.schluessel_fehlt"                                                # Stufe 5, Form der Fassung 2
@@ -994,6 +999,8 @@ def fassung3_code(datei):
         return "einst.typ_falsch"                                                      # Stufe 6 (auch null)
     if any("ziel_oeffentlich" in r and not isinstance(r["ziel_oeffentlich"], bool) for r in routen):
         return "einst.typ_falsch"                                                      # Stufe 6
+    if "herabstufen" in datei and (not isinstance(hs, dict) or not isinstance(hs["an"], bool)):
+        return "einst.typ_falsch"                                                      # Stufe 6 (auch null)
     if fz not in (1, 2, 3):
         return "einst.fassung_unbekannt"                                               # Stufe 7
     if len(lks) > 1024:
@@ -1032,7 +1039,7 @@ def fall3(name, beschreibung, inhalt, soll):
     if not isinstance(inhalt, str) and fassung3_code(inhalt) != soll:
         raise SystemExit(f"FEHLER {name}: Referenz {fassung3_code(inhalt)!r}, Tabelle {soll!r}")
     eintrag = {"beschreibung": beschreibung, "text": inhalt if isinstance(inhalt, str) else text(inhalt)}
-    AUSSTEHEND.append((name, eintrag, {"gueltig": True} if soll is None else {"gueltig": False, "code": soll}))
+    FAELLE.append((name, eintrag, {"gueltig": True} if soll is None else {"gueltig": False, "code": soll}))
 
 
 # Gültig
@@ -1056,8 +1063,8 @@ fall3("gueltig-ziel-oeffentlich-aus-ipv4", "Schalter aus an einer lokalen Route 
       oeffentlich(False, ziel_wert="http://127.0.0.1:11434/v1"), None)
 
 # Fassung
-fall3("fassung-4", "fassung 4 ist unbekannt (ersetzt mit dem Bau faelle/fassung-3)", f3(lambda o: o.update(fassung=4)),
-      "einst.fassung_unbekannt")
+fall3("fassung-4", "fassung 4 ist unbekannt, Datei in der Form der Fassung 1 (ersetzt den Fall fassung-3)",
+      mit(lambda o: o.update(fassung=4)), "einst.fassung_unbekannt")
 fall3("fassung-3-form-1", "fassung 3 mit der Form der Fassung 1: netzziele fehlt (Stufe 5 mit Bezugsfassung 3)",
       mit(lambda o: o.update(fassung=3)), "einst.schluessel_fehlt")
 fall3("fassung-3-bruch", "fassung als 3.0 ist keine Ganzzahl", text(f3()).replace('"fassung": 3', '"fassung": 3.0', 1),
@@ -1121,6 +1128,21 @@ fall3("pseudonym-vor-oeffentlich", "Pseudonym (Stufe 39) geht vor dem Schalter (
       f3(lambda o: (o.update(leseklassen=[{"ebene": "nutzer", "wer": "konto-a", "klasse": "intern"}]),
                     o["routen"][0].update(ziel_oeffentlich=True))), "einst.leseklasse_pseudonym")
 
+# Feld herabstufen (Entscheid des Orchestrators, 04.12.2026): ein Objekt mit genau dem Schlüssel an
+def hs(wert, fassung=3):
+    """Datei mit dem Feld herabstufen; der Wert steht wörtlich."""
+    return (f3 if fassung == 3 else f2)(lambda o: o.update(herabstufen=wert))
+
+
+fall3("gueltig-herabstufen-an", "Fassung 3 mit herabstufen an: Die Automatik darf eine Klasse senken", hs({"an": True}), None)
+fall3("gueltig-herabstufen-aus", "Fassung 3 mit herabstufen aus: Die Automatik senkt keine Klasse", hs({"an": False}), None)
+fall3("herabstufen-fassung-2", "herabstufen gibt es erst in Fassung 3", hs({"an": True}, fassung=2), "einst.schluessel_unbekannt")
+fall3("herabstufen-null", "herabstufen null", hs(None), "einst.typ_falsch")
+fall3("herabstufen-an-text", "an als Text", hs({"an": "ja"}), "einst.typ_falsch")
+fall3("herabstufen-ohne-an", "herabstufen ohne den Schlüssel an", hs({}), "einst.schluessel_fehlt")
+fall3("herabstufen-feld-fremd", "herabstufen mit dem Schlüssel arten, den es hier nicht gibt (Teilvertrag Klassen)",
+      hs({"an": True, "arten": []}), "einst.schluessel_unbekannt")
+
 
 def main():
     for teil in ("faelle", "erwartet"):
@@ -1131,18 +1153,9 @@ def main():
     for name, eintrag, erwartet in FAELLE:
         (HIER / "faelle" / f"{name}.json").write_text(text(eintrag), encoding="utf-8")
         (HIER / "erwartet" / f"{name}.json").write_text(text(erwartet), encoding="utf-8")
-    # Bis 27.11.2026 standen hier die Fälle zum Block effort; seit dem 03.12.2026 die Fälle der Fassung 3 bis zu ihrem Bau.
-    for teil in ("faelle-ausstehend", "erwartet-ausstehend"):
-        ordner = HIER / teil
-        ordner.mkdir(exist_ok=True)
-        for alt in ordner.glob("*.json"):
-            alt.unlink()
-    for name, eintrag, erwartet in AUSSTEHEND:
-        (HIER / "faelle-ausstehend" / f"{name}.json").write_text(text(eintrag), encoding="utf-8")
-        (HIER / "erwartet-ausstehend" / f"{name}.json").write_text(text(erwartet), encoding="utf-8")
     (HIER / "vorfuehrung.json").write_text(text(VORFUEHRDATEI_MIT_WERKZEUGEN), encoding="utf-8")
     (HIER / "erststart.json").write_text(text(ERSTSTARTDATEI), encoding="utf-8")
-    print(f"{len(FAELLE)} Fälle geschrieben, {len(AUSSTEHEND)} ausstehend (Fassung 3)")
+    print(f"{len(FAELLE)} Fälle geschrieben")
 
 
 if __name__ == "__main__":

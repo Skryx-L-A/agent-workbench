@@ -16,7 +16,7 @@ pub enum Fehler {
     SchluesselFehlt,
     /// Stage 6: a value has the wrong JSON type.
     TypFalsch,
-    /// Stage 7: `fassung` is an integer, but neither `1` nor `2`.
+    /// Stage 7: `fassung` is an integer, but none of `1`, `2` and `3`.
     FassungUnbekannt,
     /// Stage 8: a list is outside its bounds.
     Anzahl,
@@ -79,6 +79,12 @@ pub enum Fehler {
     EffortWert,
     /// Stage 37: version 2, `eingeschraenktes_token: true` at a route without a target with `schluessel: true`.
     TokenOhneSchluessel,
+    /// Stage 38: version 3, `ebene` of an entry in `leseklassen` is a text, but neither `nutzer` nor `gruppe`.
+    LeseklasseEbene,
+    /// Stage 39: version 3, `wer` of an entry with `ebene: nutzer` is no pseudonym `^ps_[0-9a-f]{32}$`.
+    LeseklassePseudonym,
+    /// Stage 40: version 3, `ziel_oeffentlich: true` at a cloud route or at a local route with an IPv4 target.
+    OeffentlichOhneName,
 }
 
 impl Fehler {
@@ -123,6 +129,9 @@ impl Fehler {
             Self::EffortHarness => "einst.effort_harness",
             Self::EffortWert => "einst.effort_wert",
             Self::TokenOhneSchluessel => "einst.token_ohne_schluessel",
+            Self::LeseklasseEbene => "einst.leseklasse_ebene",
+            Self::LeseklassePseudonym => "einst.leseklasse_pseudonym",
+            Self::OeffentlichOhneName => "einst.oeffentlich_ohne_name",
         }
     }
 
@@ -167,6 +176,9 @@ impl Fehler {
             Self::EffortHarness => "Harness der Effort-Grenze unbekannt",
             Self::EffortWert => "Effort-Wert nicht erlaubt",
             Self::TokenOhneSchluessel => "eingeschraenktes Token ohne Ziel mit Schluessel",
+            Self::LeseklasseEbene => "Ebene der Leseklasse unbekannt",
+            Self::LeseklassePseudonym => "Nutzer der Leseklasse ohne Pseudonym",
+            Self::OeffentlichOhneName => "oeffentliches Ziel ohne Namen",
         }
     }
 
@@ -210,6 +222,9 @@ impl Fehler {
             Self::EffortHarness => 35,
             Self::EffortWert => 36,
             Self::TokenOhneSchluessel => 37,
+            Self::LeseklasseEbene => 38,
+            Self::LeseklassePseudonym => 39,
+            Self::OeffentlichOhneName => 40,
         }
     }
 }
@@ -441,6 +456,24 @@ mod tests {
                 37,
                 "einst.token_ohne_schluessel",
                 "eingeschraenktes Token ohne Ziel mit Schluessel",
+            ),
+            (
+                Fehler::LeseklasseEbene,
+                38,
+                "einst.leseklasse_ebene",
+                "Ebene der Leseklasse unbekannt",
+            ),
+            (
+                Fehler::LeseklassePseudonym,
+                39,
+                "einst.leseklasse_pseudonym",
+                "Nutzer der Leseklasse ohne Pseudonym",
+            ),
+            (
+                Fehler::OeffentlichOhneName,
+                40,
+                "einst.oeffentlich_ohne_name",
+                "oeffentliches Ziel ohne Namen",
             ),
         ];
         for (fehler, stufe, code, grund) in tabelle {
