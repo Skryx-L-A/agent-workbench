@@ -5953,6 +5953,11 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
                 ("WbEntfernenAlles", "--entfernen --alles", "REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE AND PURGE=\"1\"", "1902", "3154")):
             t["CustomAction"].append({"Action": aktion, "Type": typ, "Source": bau.msi_id("datei", "bin/wb-plattform.exe"), "Target": ziel})
             t["InstallExecuteSequence"].append({"Action": aktion, "Condition": bedingung, "Sequence": nummer})
+    if "bin/wb-gate.exe" in ziele:
+        # A126: the prestart of the hook program right after InstallFiles, as SYSTEM, without a check of the exit code (3154)
+        t["CustomAction"].append({"Action": "WbVorstartGate", "Type": "3154", "Source": bau.msi_id("datei", "bin/wb-gate.exe"),
+                                  "Target": "--version"})
+        t["InstallExecuteSequence"].append({"Action": "WbVorstartGate", "Condition": "NOT REMOVE~=\"ALL\"", "Sequence": "4001"})
     # nothing below %ProgramData%: the tables CreateFolder and MsiLockPermissionsEx stay empty (a test removes them as well)
     # measured rows of the MSI of block A: the merge module brings an AppSearch row and its type-51 action, MajorUpgrade the rows of
     # Upgrade and the downgrade condition
@@ -6833,6 +6838,53 @@ class MsiBau(unittest.TestCase):
     # ---- the table gate
     def tor(self, tabellen, ziele=MSI_ZIELE, version="0.1.0", fassung="14.44.35211"):
         return [c for c, _ in self.bau.msi_tabellen_pruefen(msi_text(tabellen), ziele, version, fassung, MSI_LOCALDUMPS)]
+
+    def test_tor_prestart_of_the_hook_program_a126(self):
+        ziele = MSI_ZIELE + ("bin/wb-gate.exe",)
+        self.assertEqual(self.tor(msi_tabellen(self.bau, ziele), ziele=ziele), [])
+        # alone in the tree, without the platform service: the prestart is the only own row
+        allein = ("bin/wb-gate.exe", "lizenzen/sbom.cdx.json")
+        self.assertNotIn("msi_custom_action", self.tor(msi_tabellen(self.bau, allein), ziele=allein))
+        def zeile(t):
+            return [s for s in t["InstallExecuteSequence"] if s["Action"] == "WbVorstartGate"][0]
+        faelle = {
+            "ohne aktion": lambda t: t.update(CustomAction=[c for c in t["CustomAction"] if c["Action"] != "WbVorstartGate"]),
+            "anderes argument": lambda t: [c.update(Target="pruefe") for c in t["CustomAction"] if c["Action"] == "WbVorstartGate"],
+            "anderer typ": lambda t: [c.update(Type="3090") for c in t["CustomAction"] if c["Action"] == "WbVorstartGate"],
+            "andere datei": lambda t: [c.update(Source=self.bau.msi_id("datei", "bin/wb.exe")) for c in t["CustomAction"]
+                                         if c["Action"] == "WbVorstartGate"],
+            "ohne folge": lambda t: t.update(InstallExecuteSequence=[s for s in t["InstallExecuteSequence"] if s["Action"] != "WbVorstartGate"]),
+            "vor den dateien": lambda t: zeile(t).update(Sequence="3999"),
+            "nach dem ende": lambda t: zeile(t).update(Sequence="6601"),
+            "keine zahl": lambda t: zeile(t).update(Sequence="x"),
+            "andere bedingung": lambda t: zeile(t).update(Condition=""),
+            "doppelt": lambda t: t["InstallExecuteSequence"].append(dict(zeile(t), Sequence="4002")),
+        }
+        for name, aendern in faelle.items():
+            with self.subTest(fall=name):
+                t = msi_tabellen(self.bau, ziele)
+                aendern(t)
+                self.assertIn("msi_custom_action", self.tor(t, ziele=ziele))
+        # without the program in the tree each row of the prestart is foreign
+        for name, tabelle in (("aktion", "CustomAction"), ("folge", "InstallExecuteSequence")):
+            with self.subTest(ohne_datei=name):
+                t = msi_tabellen(self.bau)
+                t[tabelle] += [r for r in msi_tabellen(self.bau, ziele)[tabelle] if r["Action"] == "WbVorstartGate"]
+                self.assertIn("msi_custom_action", self.tor(t))
+
+    def test_wxs_prestart_of_the_hook_program_a126(self):
+        ns = "{http://wixtoolset.org/schemas/v4/wxs}"
+        for dateien in (sorted(self.arten.items()) + [("bin/wb-gate.exe", "programm")], [("bin/wb-gate.exe", "programm")]):
+            with self.subTest(dateien=len(dateien)):
+                _, wurzel = self.wxs(sorted(dateien))
+                aktionen = [dict(c.attrib) for c in wurzel.iter(ns + "CustomAction") if c.get("Id") == "WbVorstartGate"]
+                self.assertEqual(aktionen, [{"Id": "WbVorstartGate", "FileRef": self.bau.msi_id("datei", "bin/wb-gate.exe"),
+                                             "ExeCommand": "--version", "Execute": "deferred", "Impersonate": "no", "Return": "ignore"}])
+                folge = [dict(c.attrib) for s in wurzel.iter(ns + "InstallExecuteSequence") for c in s if c.get("Action") == "WbVorstartGate"]
+                self.assertEqual(folge, [{"Action": "WbVorstartGate", "After": "InstallFiles", "Condition": "NOT REMOVE~=\"ALL\""}])
+        _, wurzel = self.wxs([("bin/wb.exe", "programm")])
+        self.assertEqual(list(wurzel.iter(ns + "InstallExecuteSequence")), [])
+        self.assertEqual(list(wurzel.iter(ns + "CustomAction")), [])
 
     def test_tor_green_on_the_tables_of_the_build(self):
         self.assertEqual(self.bau.msi_tabellen_pruefen(msi_text(msi_tabellen(self.bau)), MSI_ZIELE, "0.1.0", "14.44.35211", MSI_LOCALDUMPS), [])

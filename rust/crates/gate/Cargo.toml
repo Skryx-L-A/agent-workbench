@@ -1,0 +1,33 @@
+[package]
+name = "gate"
+version = "0.1.0"
+description = "The hook program wb-gate (contract rust/spec/gate): decides about one tool call of a harness before it runs, with fixed codes, a hard limit of 2000 ms and no file but the rules file."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "wb-gate"
+path = "src/main.rs"
+
+# serde (no derive) and serde_json: stdin, the rules file and the hook files are read with a visitor that refuses a duplicate
+# key (`src/json.rs`, the same reader as in `datentor` and `werkbank-pruefen`). Both are already in the graph.
+# frist (path, workspace crate, every target): `frist::rest`, the time left until an end, for the watch of 2000 ms and the
+# probes of the check command. No socket and no new package.
+[dependencies]
+serde = "1"
+serde_json = "1"
+frist = { path = "../frist" }
+
+[target.'cfg(windows)'.dependencies]
+dllsuche = { path = "../dllsuche" }
+
+# regex: only the tests, for the field `stdout_muster` of the cases (already in Cargo.lock).
+[dev-dependencies]
+regex = "1"
+
+[lints]
+workspace = true

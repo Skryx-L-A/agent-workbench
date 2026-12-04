@@ -49,6 +49,7 @@ dienst usr/lib/werkbank/werkbank-halter bin:halter:werkbank-halter
 dienst usr/lib/werkbank/werkbank-vorgabe bin:vorgabe-helfer:werkbank-vorgabe
 programm usr/lib/werkbank/rangkern bin:rangkern:rangkern
 programm usr/lib/werkbank/such-mcp bin:such-mcp:such-mcp
+programm usr/lib/werkbank/werkbank-gate bin:gate:wb-gate
 programm usr/lib/werkbank/probelauf/drehbuch.py datei:spec/vorfuehrung/laeufer/drehbuch.py
 programm usr/lib/werkbank/probelauf/drehbuchlib/ablauf.py datei:spec/vorfuehrung/laeufer/drehbuchlib/ablauf.py
 programm usr/lib/werkbank/probelauf/drehbuchlib/bericht.py datei:spec/vorfuehrung/laeufer/drehbuchlib/bericht.py

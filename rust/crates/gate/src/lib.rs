@@ -1,0 +1,17 @@
+//! The hook program `wb-gate` (contract `rust/spec/gate/README.md`).
+//!
+//! The core [`kern::entscheide`] is a pure function without input, output, clock or panic: the same rules and the same event
+//! give the same decision on every platform. Around it, [`programm`] reads the call, the rules file and stdin, holds the
+//! limit of 2000 ms and writes the format of the harness; [`pruefen`] is the check command of copilot hook files.
+//! The crate has no `unsafe`, no socket, no secret and reads no file but the rules file (and, for `pruefen`, the folder).
+
+pub mod aufruf;
+pub mod ausgabe;
+pub mod code;
+pub mod eingabe;
+mod json;
+pub mod kern;
+pub mod pfad;
+pub mod programm;
+pub mod pruefen;
+pub mod regeln;

@@ -269,8 +269,11 @@ Bytes (G-23).
 2. Form des Pfads:
    - POSIX-absolut: beginnt mit `/`, aber nicht mit `//`.
    - Windows-absolut: `^[A-Za-z]:[\\/]`.
-   - Abgelehnt mit `gate.pfad_ausserhalb`: Beginn mit `\\` oder `//` (UNC und Geräte wie `\\?\`), Beginn mit `~`, ein Laufwerk
-     ohne Trenner (`C:x`) und ein NUL-Zeichen.
+   - Abgelehnt mit `gate.pfad_ausserhalb`: Beginn mit `\` (auch ein einzelnes `\`, unter Windows die Wurzel des Laufwerks;
+     auch UNC und Geräte wie `\\?\`) oder `//`, Beginn mit `~`, ein Laufwerk ohne Trenner (`C:x`) und ein NUL-Zeichen.
+     Nachtrag des Baus (G2): Ein einzelnes `\` am Anfang galt sonst als relativ und läge nach dem Anhängen an `cwd` innen, obwohl
+     Windows es an die Wurzel des Laufwerks hängt. alt: „Beginn mit `\\` oder `//` (UNC und Geräte wie `\\?\`), Beginn mit
+     `~`, ein Laufwerk ohne Trenner (`C:x`) und ein NUL-Zeichen.“ Ein `cwd` mit NUL ist ungültig (`gate.eingabe`); alt: ohne diesen Satz.
    - Alles andere ist relativ.
 3. `cwd` muss POSIX-absolut oder Windows-absolut sein, sonst gilt `gate.eingabe`.
 4. Ein relativer Pfad wird an `cwd` gehängt, in der Form von `cwd`. Ein absoluter Pfad der anderen Form als `cwd` liegt außerhalb.
@@ -359,8 +362,10 @@ stehen in Abschnitt 7.
 ### 6.3 Frist (V)
 
 - Das Programm entscheidet spätestens 2000 ms nach seinem Start. Die Frist umfasst das Lesen der Regeldatei und von stdin. Danach
-  endet es mit `gate.frist`, ohne weiter zu lesen. Unter Unix nutzt es dafür das Crate `frist`, sonst einen eigenen Zeitgeber
-  (hergeleitet; die Wahl trifft G2).
+  endet es mit `gate.frist`, ohne weiter zu lesen. Dafür hat es auf jeder Plattform einen eigenen Wächter: ein
+  Faden schläft bis zum Ende, schreibt dann `gate.frist` und beendet den Prozess, wenn die Entscheidung nicht vorher geschrieben
+  wurde (Wahl von G2; ohne `unsafe` und ohne Signal). alt: „Unter Unix nutzt es dafür das Crate `frist`, sonst einen eigenen
+  Zeitgeber (hergeleitet; die Wahl trifft G2).“
 - Die Fälle erlauben 500 ms Spielraum: Ein Fall der Frist muss nach höchstens 2500 ms Wanduhrzeit enden (G-13).
 - In der Einrichtung steht `timeoutSec: 30`, die Vorgabe von copilot laut Hilfe (Entscheid des Orchestrators, 04.12.2026, ersetzt
   „`timeoutSec` bleibt 10“). Grund: Bei copilot gibt ein Timeout den Aufruf frei, auch für Policy-Hooks („Timeouts are always
@@ -379,10 +384,14 @@ liest keine Eingabe von stdin.
 
 1. Fehlt der Ordner oder ist er nicht lesbar: rc 66, stdout leer, stderr `wb-gate: gate.ordner`.
 2. Jede Datei `*.json` im Ordner wird in alphabetischer Reihenfolge gelesen. Eine Datei, die kein JSON-Objekt der Form
-   `{"version":1,"hooks":{…}}` ist, ergibt einmal die Zeile `gate.datei_ungueltig`; andere Dateien werden weiter geprüft.
+   `{"version":1,"hooks":{…}}` ist, ergibt die Zeile `gate.datei_ungueltig`; andere Dateien werden weiter geprüft. Die Zeile
+   steht höchstens einmal, auch bei mehreren ungültigen Dateien. Nur reguläre Dateien gelten; ein Ordner mit der Endung `.json` ist
+   ungültig. Die Datei hat genau die Schlüssel `version` (Ganzzahl 1) und `hooks` (Objekt); so fällt auch `disableAllHooks` auf
+   (Nachtrag des Baus, G2). alt: „ergibt einmal die Zeile `gate.datei_ungueltig`“.
 3. Je Ereignis `sessionStart`, `preToolUse` und `postToolUse` sucht der Befehl einen Eintrag mit `type` `command` (oder ohne `type`),
    einem absoluten `exec`, `args` genau `["pruefe","--format","copilot","--ereignis",<e>]` mit `start`, `vor` oder `nach`, wahlweise
    gefolgt von `["--regeln",<pfad>]`. Ein Eintrag mit `bash`, `powershell` oder `command` statt `exec` zählt nicht.
+   Es zählt der erste passende Eintrag in der Reihenfolge der Dateien und der Einträge (Nachtrag des Baus, G2; alt: ohne diesen Satz).
    Fehlt ein solcher Eintrag: Zeile `gate.hook_fehlt: <ereignis>`.
 4. Hat der Eintrag kein `timeoutSec` oder einen Wert außerhalb von 10 bis 30: Zeile `gate.hook_frist: <ereignis>` (alt: „3 bis
    10“). Ohne `timeoutSec` gilt bei copilot 30 s.
@@ -598,11 +607,12 @@ Präfix). Erwartet ist `erwartet` derselben Probe. AT-4 prüft die Hüllen nicht
    G5. Schließen G5 und die Abnahme am Firmenlaptop.
 5. **Prüfbefehl für pi und opencode** (A165): was `pruefen --harness pi` und `--harness opencode` prüfen. Schließt G6.
 6. **Erster Start unter Windows** (A126): Reicht der Vorstart der MSI, damit `wb-gate.exe` beim ersten Werkzeugaufruf vor
-   `timeoutSec` 30 antwortet? (alt: 10) Schließt G2 mit der Messung in der VM.
+   `timeoutSec` 30 antwortet? (alt: 10) Schließt G2 mit der Messung in der VM. Den Vorstart `WbVorstartGate` (`wb-gate.exe --version` nach
+   `InstallFiles`) baut G2 in die MSI; gemessen ist er nicht. alt: ohne diesen Satz.
 7. **Ausnahme für die Hüllen im Paketvertrag.** Die heutige Ausnahme `!<ordner>/` verlangt eine Zeile `fremd-ordner:`. Die Hüllen
    sind eigene Dateien des Projekts. Die Form der Ausnahme mit sha256 und Herkunft je Datei legt G5 im Paketvertrag fest (E2).
 8. **Zeilen der Positivliste und AT-4.** Die Zeilen für `werkbank-gate` und `bin/wb-gate.exe` und die neue Zeile AT-4 nach Abschnitt 13
-   schreibt G2 in den Paketvertrag.
+   schreibt G2 in den Paketvertrag. Geschrieben mit G2; offen bleibt nur die Messung in der VM. alt: ohne diesen Satz.
 9. **Vorlagen** für Linux und Windows als `daten` und der Schalter der MSI (Vorgabe aus). Schließt G3.
 10. **Protokoll nach dem Pilot:** Meldekanal an den Dienst mit Aufrufer `agent`, nur als Hinweis (E4). Schließt G8. Hooks je Stufe der
     Tür und Push-Tor (A18, A84) schließt G9.

@@ -749,7 +749,9 @@ gate_notices() {
 # vorgabe-leser is in the list because it checks the rights of the company default and opens it for the service and for
 # "Lauf starten" (H3 at the descriptors, the owner, the bound); a run of `cargo mutants -p dienst` or `-p lauf` does not
 # mutate it (decision of the orchestrator on E5, 03.12.2026).
-MUTANTS_PFLICHT="anmelden einschluss stelle datentor modellweg halter dienst peerkanal werkbank-pruefen lauf vorgabe-helfer vorgabe-leser frist plattform plattform-helfer winsys winpfad dienstrahmen"
+# gate is in the list because the hook program wb-gate decides about every tool call of an agent before it runs (contract
+# rust/spec/gate, E7; decision of the orchestrator, 04.12.2026).
+MUTANTS_PFLICHT="anmelden einschluss stelle datentor modellweg halter dienst peerkanal werkbank-pruefen lauf vorgabe-helfer vorgabe-leser frist plattform plattform-helfer winsys winpfad dienstrahmen gate"
 
 # The merge base of HEAD and WB_MUTANTS_BASIS, set by mutants_plan; empty means every run is a full run.
 MUTANTS_GABEL=""

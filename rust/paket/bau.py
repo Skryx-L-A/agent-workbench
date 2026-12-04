@@ -1717,6 +1717,17 @@ ENTFERNEN_AKTIONEN = (
 ENTFERNEN_NACH = "StopServices"
 ENTFERNEN_VOR = "DeleteServices"
 BINARY_ERLAUBT = ()
+# A126 (contract rust/spec/paket, "Weitere Zusagen der MSI"; contract rust/spec/gate, section 6.3 and OPEN 6): the MSI starts a program of
+# the tree once, so that the real-time protection has seen it before a person waits. Today only the hook program wb-gate: copilot gives a
+# tool call free when the hook does not answer within timeoutSec, and the first start of a new file took up to 10.3 s (A126). The action
+# runs deferred as SYSTEM right after InstallFiles, on every action but the removal, with `--version` (no input, no file, rc 0), and
+# ignores its exit code (0x40): a prestart that fails must not stop the installation. Type 18 + 0x400 + 0x800 + 0x40 = 3154.
+# (target, action, argument); a row exists only when its file lies in the tree.
+VORSTART = (("bin/wb-gate.exe", "WbVorstartGate", "--version"),)
+VORSTART_TYP = "3154"
+VORSTART_BEDINGUNG = "NOT REMOVE~=\"ALL\""
+VORSTART_NACH = "InstallFiles"
+VORSTART_VOR = "InstallFinalize"
 
 
 def msi_guid(art, schluessel):
@@ -1833,13 +1844,21 @@ def wxs_text(version, dateien, localdumps):
         kopf += [f"    <CustomAction Id=\"{aktion}\" FileRef=\"{msi_id('datei', EINRICHTEN_ZIEL)}\" ExeCommand={quoteattr(argument)}"
                  f" Execute=\"{ausfuehrung}\" Impersonate=\"no\" Return=\"{rueckgabe}\" />"
                  for aktion, argument, _, ausfuehrung, rueckgabe, _ in EINRICHTEN_AKTIONEN + ENTFERNEN_AKTIONEN]
-        kopf.append("    <InstallExecuteSequence>")
+    folge = []
+    if any(ziel == EINRICHTEN_ZIEL for ziel, _ in dateien):
         for nach, aktionen in ((EINRICHTEN_NACH, EINRICHTEN_AKTIONEN), (ENTFERNEN_NACH, ENTFERNEN_AKTIONEN)):
             vorher = nach
             for aktion, _, bedingung, *_ in aktionen:
-                kopf.append(f"      <Custom Action=\"{aktion}\" After=\"{vorher}\" Condition={quoteattr(bedingung)} />")
+                folge.append(f"      <Custom Action=\"{aktion}\" After=\"{vorher}\" Condition={quoteattr(bedingung)} />")
                 vorher = aktion
-        kopf.append("    </InstallExecuteSequence>")
+    # A126: the prestart of each program of VORSTART that lies in the tree, right after InstallFiles
+    for ziel, aktion, argument in VORSTART:
+        if any(z == ziel for z, _ in dateien):
+            kopf.append(f"    <CustomAction Id=\"{aktion}\" FileRef=\"{msi_id('datei', ziel)}\" ExeCommand={quoteattr(argument)}"
+                        " Execute=\"deferred\" Impersonate=\"no\" Return=\"ignore\" />")
+            folge.append(f"      <Custom Action=\"{aktion}\" After=\"{VORSTART_NACH}\" Condition={quoteattr(VORSTART_BEDINGUNG)} />")
+    if folge:
+        kopf += ["    <InstallExecuteSequence>"] + folge + ["    </InstallExecuteSequence>"]
     kopf += [
         "    <Media Id=\"1\" Cabinet=\"programme.cab\" EmbedCab=\"yes\" />",
         "    <Media Id=\"2\" Cabinet=\"manifest.cab\" EmbedCab=\"yes\" />",
@@ -2213,8 +2232,11 @@ def dienste_pruefen(tab, ziele, gefunden, endung):
         if endung and c.get("Action", "").lower().endswith(endung) and c.get("Type") == "51":
             continue
         eigene.append((c.get("Action"), c.get("Type"), c.get("Source"), c.get("Target")))
-    soll = sorted((aktion, typ, zeile_von(EINRICHTEN_ZIEL, "File"), argument)
-                  for aktion, argument, _, _, _, typ in EINRICHTEN_AKTIONEN + ENTFERNEN_AKTIONEN) if einrichten else []
+    soll = [(aktion, typ, zeile_von(EINRICHTEN_ZIEL, "File"), argument)
+            for aktion, argument, _, _, _, typ in EINRICHTEN_AKTIONEN + ENTFERNEN_AKTIONEN] if einrichten else []
+    # A126: one prestart row per program of VORSTART in the tree, on its own file (none without the file)
+    vorstart = [(ziel, aktion, argument) for ziel, aktion, argument in VORSTART if ziel in {z.lower() for z in ziele}]
+    soll = sorted(soll + [(aktion, VORSTART_TYP, zeile_von(ziel, "File"), argument) for ziel, aktion, argument in vorstart])
     if sorted(eigene) != soll:
         probleme.append(("msi_custom_action", f"CustomAction {eigene} statt {soll}"))
     folge = {}
@@ -2240,6 +2262,21 @@ def dienste_pruefen(tab, ziele, gefunden, endung):
     else:
         for aktion in [a for a, *_ in EINRICHTEN_AKTIONEN + ENTFERNEN_AKTIONEN if a in folge]:
             probleme.append(("msi_custom_action", f"InstallExecuteSequence {aktion} ohne {EINRICHTEN_ZIEL}"))
+    # A126: InstallFiles < prestart < InstallFinalize, once, with its condition; without its file no row
+    for ziel, aktion, argument in VORSTART:
+        if (ziel, aktion, argument) not in vorstart:
+            if aktion in folge:
+                probleme.append(("msi_custom_action", f"InstallExecuteSequence {aktion} ohne {ziel}"))
+            continue
+        kette = [folge.get(VORSTART_NACH, []), folge.get(aktion, []), folge.get(VORSTART_VOR, [])]
+        try:
+            gut = (all(len(z) == 1 for z in kette) and kette[1][0].get("Condition") == VORSTART_BEDINGUNG
+                   and int(kette[0][0]["Sequence"]) < int(kette[1][0]["Sequence"]) < int(kette[2][0]["Sequence"]))
+        except (KeyError, ValueError):
+            gut = False
+        if not gut:
+            probleme.append(("msi_custom_action", f"InstallExecuteSequence {VORSTART_NACH} .. {VORSTART_VOR}: "
+                                                  f"{[[(s.get('Action'), s.get('Condition'), s.get('Sequence')) for s in z] for z in kette]}"))
     return probleme
 
 

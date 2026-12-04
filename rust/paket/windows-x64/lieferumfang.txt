@@ -70,6 +70,9 @@ programm bin/rangkern.exe bin:rangkern:rangkern
 programm bin/kette.exe bin:formate:kette
 programm bin/werkbank-anmelden.exe bin:anmelden:werkbank-anmelden
 programm bin/wb.exe bin:werkbank-pruefen:wb
+# The hook program (contract rust/spec/gate): copilot starts it through `exec` of a hook file, the shells of pi and opencode
+# through `execFile`. No secret and no socket, so no key below LocalDumps (contract gate, section 1).
+programm bin/wb-gate.exe bin:gate:wb-gate
 daten lizenzen/sbom.cdx.json erzeugt:sbom
 # The note on the C runtime of Microsoft that the MSI brings as the merge module of rust/paket/windows-x64/merge-module.txt (contract
 # rust/spec/paket, part B, "C-Laufzeit dynamisch mit Merge Module"): origin, sha256, the conditions of distribution and the checked texts.
