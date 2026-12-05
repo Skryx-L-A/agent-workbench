@@ -4213,11 +4213,29 @@
       "splashGrundsatzGib": 27.5,
       "splashKvSchluessel": "qwen4-35b-a3b-splash",
       "splashServeArgs": [],
+      "speicherStufen": [
+        {
+          "name": "voll",
+          "splashGrundsatzGib": 27.5,
+          "splashServeArgs": [],
+          "bild": true
+        },
+        {
+          "name": "klein17",
+          "splashGrundsatzGib": 16.0,
+          "splashServeArgs": [
+            "--language-only",
+            "--max-memory",
+            "17G"
+          ],
+          "bild": false
+        }
+      ],
       "enabled": true,
       "supportsEffort": true,
       "goodFor": "Gemessen 05.12.2026 (Auftrag qwen4-0412, ~/AI/_recherche/qwen4-2026-12/ERGEBNIS.md): lokale Vorgabe auf dem Mac. Splash mit gestreamter Engram-Tabelle: Decode 80-87 Tok/s, Code 210 Tok/s, vier Stroeme zusammen 186 Tok/s, Prefill 2.140-2.570 Tok/s, Arbeitssatz 27,5 GiB (262K: 30,7 GiB), Swap 0. Fuenf pi-Werkbank-Aufgaben alle bestanden: high 104 s, low 76 s (qwen38 xhigh 512 s, haiku:high 161 s). MoE mit 3B aktiven Parametern, Bild und Video, natives Fenster 1.048.576 Token. Quantisierung UD-Q4_K_XL (Unsloth-KLD 0,0375, Top-1 93,20 %).",
       "notFor": "Nie neben einem zweiten grossen Modell starten: 48 GB gemeinsamer Speicher. Engram-Tabelle nicht in den Speicher holen (--ple-memory off): bei vier Stroemen halber Durchsatz und Swap beim Laden (gemessen 05.12.). Qualitaetsvorsprung gegen haiku:high ist nicht belegt (die C-Aufgaben bestanden alle).",
-      "notes": "KONTEXT NACH AUFGABE (Ziel 4, decision 2026-12-05): kontextStufen normal 131072 (Vorgabe) und gross 262144; 'pi-worker --kontext gross' waehlt gross. Der Server startet mit der hoechsten Stufe als Obergrenze (gemessene Buchung nach Kontext: 29,0 GiB bei 131072, 30,5 GiB bei 262144, also 1,5 GiB mehr), sodass ein grosser Strom keinen Neustart und keinen Exit 3 mehr braucht. Server bedarfsweise ueber 'wb-splash-server ensure qwen4' (Port 8000). Splash laedt die GGUF-Fassung aus dem HF-Cache, streamt die Engram-Tabelle (--ple-memory auto) und bei Speichermangel Experten (--expert-memory auto) von der SSD und nimmt den DFlash2-Entwerfer RadixArk/Qwen4-35B-A3B-Dflash2; den MTP-Kopf im GGUF ueberspringt Splash. Rueckfall: qwen38 (qwen38-27b). NUR MAC -- peer-Felder siehe Ergebnis des Auftrags qwen4-0412."
+      "notes": "KONTEXT NACH AUFGABE (Ziel 4, decision 2026-12-05): kontextStufen normal 131072 (Vorgabe) und gross 262144; 'pi-worker --kontext gross' waehlt gross. Der Server startet mit der hoechsten Stufe als Obergrenze (gemessene Buchung nach Kontext: 29,0 GiB bei 131072, 30,5 GiB bei 262144, also 1,5 GiB mehr), sodass ein grosser Strom keinen Neustart und keinen Exit 3 mehr braucht. SPEICHERLEITER (Ziel 5, decision 2026-12-05, gemessen von Stufe K, ~/.pi-workers/results/workbench-gleichlauf-qwen4/ERGEBNIS.md): speicherStufen in Reihenfolge, der Start nimmt die erste, die wb-belegung zulaesst. voll = Vorgabe (Grundsatz 27,5 GiB, Bild an, 29,0 GiB bei 131072, 30,5 GiB bei 262144, rund 85 Tok/s). klein17 = --language-only --max-memory 17G (Grundsatz 16,0 GiB, KEIN Bild; gerechnet 17,5 GiB bei 131072 und 19,0 GiB bei 262144, gemessene Buchung 18,5 GiB, 57 Tok/s, Qualitaet 5/5; bei 131072 rechnet Splash mit 17G nur eine Anfrage zugleich ganz). Je Stufe zuerst die hoechste Kontextstufe, dann der Anspruch des Stromes; passt keine Stufe, gilt der Rueckfall nach peer (nie fuer gross) mit sichtbarer Zeile, sonst kein Start. Bild-Aufgaben (wb-splash-server ensure --bild) nehmen nur Stufen mit bild=true. Ein laufender Server wechselt die Stufe nie; erst ein Neustart ohne Stroeme waehlt neu. Die gewaehlte Stufe und der Grund stehen im Zweck der Buchung und in aktuell.json. Server bedarfsweise ueber 'wb-splash-server ensure qwen4' (Port 8000). Splash laedt die GGUF-Fassung aus dem HF-Cache, streamt die Engram-Tabelle (--ple-memory auto) und bei Speichermangel Experten (--expert-memory auto) von der SSD und nimmt den DFlash2-Entwerfer RadixArk/Qwen4-35B-A3B-Dflash2; den MTP-Kopf im GGUF ueberspringt Splash. Rueckfall: qwen38 (qwen38-27b). NUR MAC -- peer-Felder siehe Ergebnis des Auftrags qwen4-0412."
     },
     {
       "id": "qwen4-35b-a3b-peer",

@@ -47,8 +47,17 @@
 #   wb-code darf damit nach echtem wb-mensch-Nachweis einen Menschen starten;
 #   pi erhaelt dann eine private Sitzungskonfiguration mit dieser Kante.
 #
+# SPEICHERLEITER (Ziel 5, qwen4-fern, 05.12.2026): Hat ein Modell das Registry-Feld speicherStufen (geordnet,
+#   je Stufe name, splashGrundsatzGib, splashServeArgs, bild), startet ein neuer Server mit der ERSTEN Stufe, die
+#   wb-belegung zulaesst (qwen4: voll, dann klein17 = --language-only --max-memory 17G, ohne Bild). Je Stufe
+#   gilt zuerst die hoechste Kontextstufe, dann der Anspruch des Stromes. Passt keine, startet nichts (Meldung mit
+#   jeder Stufe und ihrem Grund; wb-qwen4-fern wahl faellt dann nach peer zurueck, nie fuer `gross`).
+#   --bild: nur Stufen mit bild=true. Ein LAUFENDER Server wechselt die Stufe nie; erst ein Neustart ohne
+#   Stroeme waehlt neu. Gewaehlte Stufe und Grund stehen im Zweck der Buchung und in aktuell.json.
+#
 # Usage:
-#   wb-splash-server ensure <alias|id> [--frist <minuten>] [--kontext <token>] [--kontext-ausgabe]
+#   wb-splash-server ensure <alias|id> [--frist <minuten>] [--kontext <token>] [--kontext-ausgabe] [--bild]
+#   wb-splash-server stufe [<alias|id>] [--kontext <token>] [--bild]   (welche Stufe ein Start jetzt bekaeme; nur `darf`)
 #   wb-splash-server pi-agent-kontext <quelle> <ziel> <provider> <modell> <token>
 #   wb-splash-server probe [--darf] [<alias|id>]   (Updater-Probe, eigener Port, siehe cmd_probe)
 #   wb-splash-server stop
@@ -201,6 +210,12 @@ esac
 
 # --- Registry-Aufloesung -----------------------------------------------------
 RES_ID=""; RES_REF=""; RES_LADE=""; RES_GEW=""; RES_CTX=""; RES_SERVEARGS=(); RES_STUFEN_MAX=""
+# SPEICHERLEITER (Ziel 5, qwen4-fern, 05.12.2026): Das Registry-Feld speicherStufen ist eine geordnete Liste
+# {name, splashGrundsatzGib, splashServeArgs, bild}; der Start nimmt die ERSTE Stufe, die wb-belegung zulaesst.
+# Ohne das Feld gibt es genau eine Stufe "voll" mit den Feldern splashGrundsatzGib und splashServeArgs des Modells.
+# Zahlen stehen nur in der Registry. resolve() setzt am Ende Stufe 0; waehle_stufe() setzt die gewaehlte.
+STUFE_N=0; STUFE_NAME=(); STUFE_GRUND=(); STUFE_BILD=(); STUFE_ARGS=(); RES_STUFE_NAME="voll"
+WAHL_INDEX=0; WAHL_KONTEXT=""; WAHL_PROTOKOLL=""; WAHL_ROH=""
 # Zusaetzliche `splash serve`-Schalter je Modell aus dem Registry-Feld splashServeArgs
 # (JSON-Liste). Nur Speicher-, Cache- und Effort-Schalter sind erlaubt; Port, Modell,
 # Kontext, Host und Schluessel setzt allein dieses Werkzeug.
@@ -243,6 +258,85 @@ lies_feld() {  # <id> <feld>: setzt LIES_WERT; scheitert wb-state, Meldung mit E
   fi
   rm -f "$ef"
 }
+# Liest speicherStufen von <id> (nach den Feldern splashGrundsatzGib/splashServeArgs, deren Werte die implizite
+# Stufe "voll" bilden) und wendet Stufe 0 an. Eine unbrauchbare Liste ist ein Fehler, kein stiller Rueckfall.
+stufen_lesen() {
+  local id="$1" zeilen name grund bild args
+  STUFE_N=0; STUFE_NAME=(); STUFE_GRUND=(); STUFE_BILD=(); STUFE_ARGS=()
+  lies_feld "$id" speicherStufen || return 1
+  case "$LIES_WERT" in null) LIES_WERT="" ;; esac
+  if [ -z "$LIES_WERT" ]; then
+    STUFE_NAME[0]=voll; STUFE_GRUND[0]="$RES_GRUND"; STUFE_BILD[0]=1
+    STUFE_ARGS[0]="$(printf '%s\n' ${RES_SERVEARGS[@]+"${RES_SERVEARGS[@]}"})"
+    STUFE_N=1
+  else
+    zeilen="$(printf '%s' "$LIES_WERT" | python3 -I -c 'import json,re,sys
+d=json.load(sys.stdin)
+if not isinstance(d,list) or not d: sys.exit(1)
+seen=set()
+for s in d:
+    if not isinstance(s,dict): sys.exit(1)
+    n=s.get("name"); g=s.get("splashGrundsatzGib"); b=s.get("bild",True); a=s.get("splashServeArgs",[])
+    if not (isinstance(n,str) and re.fullmatch(r"[a-z0-9][a-z0-9-]*",n)) or n in seen: sys.exit(1)
+    if isinstance(g,bool) or not isinstance(g,(int,float)) or g<=0: sys.exit(1)
+    if not isinstance(b,bool) or not isinstance(a,list): sys.exit(1)
+    seen.add(n)
+    print("%s\t%r\t%d\t%s" % (n,float(g),1 if b else 0,json.dumps(a)))' 2>/dev/null)" \
+      || { err "speicherStufen von '$id' ist keine Liste aus {name, splashGrundsatzGib (Zahl > 0), splashServeArgs (Liste), bild (wahr/falsch)} mit eindeutigen Namen: $LIES_WERT"; return 1; }
+    while IFS=$'\t' read -r name grund bild args; do
+      [ -n "$name" ] || continue
+      serve_args_lesen "$args" || return 1
+      STUFE_NAME[$STUFE_N]="$name"; STUFE_GRUND[$STUFE_N]="$grund"; STUFE_BILD[$STUFE_N]="$bild"
+      STUFE_ARGS[$STUFE_N]="$(printf '%s\n' ${RES_SERVEARGS[@]+"${RES_SERVEARGS[@]}"})"
+      STUFE_N=$((STUFE_N + 1))
+    done <<<"$zeilen"
+  fi
+  stufe_setzen 0
+}
+stufe_setzen() {  # <index>: Grundsatz und Schalter dieser Stufe gelten fuer Buchung und Start
+  local zeile
+  RES_STUFE_NAME="${STUFE_NAME[$1]}"; RES_GRUND="${STUFE_GRUND[$1]}"; RES_SERVEARGS=()
+  while IFS= read -r zeile; do
+    if [ -n "$zeile" ]; then RES_SERVEARGS+=("$zeile"); fi
+  done <<<"${STUFE_ARGS[$1]}"
+}
+# Waehlt die erste Stufe, die wb-belegung bei der Obergrenze zulaesst (nur `darf`, keine Buchung):
+#   waehle_stufe <Anspruch des Stromes> <hoechste Obergrenze> <bild 0|1>
+# Je Stufe zuerst die hoechste Obergrenze (dann braucht auch ein grosser Strom keinen Neustart), danach den
+# Anspruch des Stromes, falls er kleiner ist. Die erste Stufe, die eines von beiden zulaesst, gewinnt. Eine Bild-Aufgabe
+# nimmt nur Stufen mit bild=1. Setzt WAHL_INDEX, WAHL_KONTEXT (Obergrenze fuer den Start), WAHL_PROTOKOLL (was davor
+# abgelehnt wurde, eine Angabe je Stufe und Kontext) und WAHL_ROH (Ausgabe von `darf` der ABGELEHNTEN Fragen, fuer die
+# MLX-Erkennung).
+# Rueckgabe 1 = keine Stufe passt; dann gilt wieder Stufe 0.
+waehle_stufe() {
+  local anspruch="$1" hoechst="$2" bild="$3" immer="${4:-0}" i k ktx zeile out rc args
+  WAHL_PROTOKOLL=""; WAHL_ROH=""; WAHL_INDEX=0; WAHL_KONTEXT="$hoechst"
+  ktx="$hoechst"
+  if [ "$anspruch" -lt "$hoechst" ] 2>/dev/null; then ktx="$hoechst $anspruch"; fi
+  # Eine Stufe, ein Kontext, kein Bildzwang gegen sie: nichts zu waehlen; die Buchung entscheidet wie bisher
+  # (ensure). `stufe` fragt immer (immer=1), denn dort gibt es keine Buchung danach.
+  if [ "$immer" != 1 ] && [ "$STUFE_N" -eq 1 ] && [ "$ktx" = "$hoechst" ] && { [ "$bild" != 1 ] || [ "${STUFE_BILD[0]}" = 1 ]; }; then
+    stufe_setzen 0; return 0
+  fi
+  for ((i = 0; i < STUFE_N; i++)); do
+    if [ "$bild" = 1 ] && [ "${STUFE_BILD[$i]}" != 1 ]; then
+      WAHL_PROTOKOLL="${WAHL_PROTOKOLL}${STUFE_NAME[$i]}: ohne Bild; "; continue
+    fi
+    stufe_setzen "$i"
+    for k in $ktx; do
+      args=(); while IFS= read -r zeile; do args+=("$zeile"); done < <(splash_buchung_args "$k" "$RES_ID")
+      out="$("$WBB" darf "${args[@]}" 2>&1)"; rc=$?
+      if [ "$rc" -eq 0 ]; then WAHL_INDEX="$i"; WAHL_KONTEXT="$k"; WAHL_PROTOKOLL="${WAHL_PROTOKOLL%; }"; return 0; fi
+      WAHL_ROH="${WAHL_ROH}${out}"$'\n'
+      zeile="$(printf '%s\n' "$out" | sed -n 's/^.*NEIN — \(.*\)$/\1/p' | head -1)"
+      [ -n "$zeile" ] || zeile="wb-belegung darf scheiterte (Exit $rc)"
+      WAHL_PROTOKOLL="${WAHL_PROTOKOLL}${STUFE_NAME[$i]} bei $k: $zeile; "
+    done
+  done
+  stufe_setzen 0
+  WAHL_PROTOKOLL="${WAHL_PROTOKOLL%; }"
+  return 1
+}
 resolve() {
   local eingabe="$1"
   local id; id="$($HOME/.local/bin/wb-state models get "$eingabe" --field id 2>/dev/null)"
@@ -281,6 +375,7 @@ print(max(v) if v else "")' 2>/dev/null)"
     [ -n "$RES_STUFEN_MAX" ] || { err "kontextStufen von '$id' ist kein Objekt mit positiven Tokenzahlen: $LIES_WERT"; return 1; }
   fi
   case "$RES_GRUND" in ''|[0-9]*) ;; *) err "splashGrundsatzGib '$RES_GRUND' ist keine Zahl."; return 1 ;; esac
+  stufen_lesen "$id" || return 1
   # modelRef ist hier eine Hugging-Face-Kennung (owner/repo), KEIN Pfad: Splash
   # laedt und verwaltet das Paket selbst.
   case "$RES_REF" in
@@ -322,7 +417,7 @@ except Exception: print("")' 2>/dev/null
 
 # --- ensure ------------------------------------------------------------------
 cmd_ensure() {
-  local eingabe="" frist="$FRIST_VORGABE" kontext="" rolle="unbekannt" sitzung="unbekannt" pane="unbekannt" setzer_zeit="" kontext_ausgabe=""
+  local eingabe="" frist="$FRIST_VORGABE" kontext="" rolle="unbekannt" sitzung="unbekannt" pane="unbekannt" setzer_zeit="" kontext_ausgabe="" bild=0
   # Das Modell braucht Speicher: untaetige Sitzungen schlafen legen (wb-schlaf,
   # 25.09.2026). Im Hintergrund und gedrosselt; ensure wartet nicht darauf.
   [ -x "$HOME/.local/bin/wb-schlaf" ] \
@@ -332,6 +427,7 @@ cmd_ensure() {
       --frist) frist="$2"; shift 2 ;;
       --kontext) kontext="$2"; shift 2 ;;
       --kontext-ausgabe) kontext_ausgabe=1; shift ;;
+      --bild) bild=1; shift ;;
       --rolle) rolle="$2"; shift 2 ;;
       --sitzung) sitzung="$2"; shift 2 ;;
       --pane) pane="$2"; shift 2 ;;
@@ -437,6 +533,20 @@ PY
       # ist gemessen von der Obergrenze unabhaengig (siehe oben), es kostet also
       # nur den Neustart. Weniger Kontext als der laufende Server hat, aendert
       # nichts: eine kleinere Obergrenze braucht niemand zu erzwingen.
+      # Ein laufender Server wechselt die Speicherstufe nie (Ziel 5). Eine Bild-Aufgabe auf einer Stufe ohne Bild
+      # bekommt darum keinen stillen Erfolg; erst ein Neustart ohne Stroeme (wb-splash-server stop) waehlt neu.
+      local laufstufe="" ls_i
+      [ -f "$AKTUELL" ] && laufstufe="$(python3 -c 'import json,sys
+try: print(json.load(open(sys.argv[1])).get("speicherStufe",""))
+except Exception: print("")' "$AKTUELL" 2>/dev/null)"
+      if [ "$bild" = 1 ] && [ -n "$laufstufe" ]; then
+        for ((ls_i = 0; ls_i < STUFE_N; ls_i++)); do
+          if [ "${STUFE_NAME[$ls_i]}" = "$laufstufe" ] && [ "${STUFE_BILD[$ls_i]}" != 1 ]; then
+            err "wb-splash-server: Bild-Aufgabe, aber der laufende Server '$RES_ID' hat die Speicherstufe '$laufstufe' ohne Bild. Ein laufender Server wechselt die Stufe nie; nach dem Ende aller Stroeme 'wb-splash-server stop', dann startet die Stufe mit Bild."
+            return 1
+          fi
+        done
+      fi
       local laufktx=""
       [ -f "$AKTUELL" ] && laufktx="$(python3 -c 'import json,sys
 try: print(json.load(open(sys.argv[1])).get("kontext",""))
@@ -472,6 +582,7 @@ except Exception: print("")' "$AKTUELL" 2>/dev/null)"
     fi
   fi
   # Ab hier startet der Server: mit der Obergrenze, nicht mit dem Anspruch des ersten Stromes.
+  local anspruch="$kontext"
   kontext="$server_kontext"
 
   # Eine GGUF-Fassung heisst owner/repo:VARIANTE; der Cache-Ordner kennt nur owner/repo.
@@ -501,11 +612,38 @@ except Exception: print("")' "$AKTUELL" 2>/dev/null)"
   # hochgerechnet 33,0 GiB. Der feste Satz von 28,0 GiB mit --nur-gewichte bleibt
   # der Rueckfall. Die Buchung von 1.0 (14,6 GiB, laengenunabhaengig, 20.09.2026)
   # galt fuer das alte Paketformat.
+  # SPEICHERLEITER (Ziel 5): die erste Stufe, die wb-belegung zulaesst. Haelt ein MLX-Server den Speicher, wird er
+  # wie unten bei der Buchung gestoppt und EINMAL neu gewaehlt. Passt keine Stufe, gilt wieder Stufe 0 und die
+  # Buchung unten lehnt ab (oder der gemessene Mensch uebersteuert) -- die Meldung nennt jede Stufe mit ihrem Grund.
+  local stufen_grund="" gewaehlt=1
+  waehle_stufe "$anspruch" "$kontext" "$bild" || gewaehlt=0
+  if [ -n "$WAHL_ROH" ] && grep -qiE 'wb-mlx-server|mlx|qwen38-27b|Port 808' <<<"$WAHL_ROH"; then
+    err "wb-splash-server: eine Speicherstufe wurde abgelehnt, weil ein MLX-Server den Speicher haelt — stoppe ihn und waehle neu."
+    "$HOME/.local/bin/wb-mlx-server" stop >/dev/null 2>&1
+    "$HOME/.local/bin/wb-omlx-server" stop >/dev/null 2>&1
+    sleep 2
+    gewaehlt=1; waehle_stufe "$anspruch" "$kontext" "$bild" || gewaehlt=0
+  fi
+  if [ "$gewaehlt" = 0 ]; then
+    if [ "$bild" = 1 ] && [ "${STUFE_BILD[0]}" != 1 ]; then
+      err "wb-splash-server: Bild-Aufgabe, aber keine Speicherstufe mit Bild passt (${WAHL_PROTOKOLL:-keine}) — kein Start."
+      return 1
+    fi
+    # Stufe 0 ist wieder gesetzt; die Buchung unten lehnt ab (oder der gemessene Mensch uebersteuert).
+    [ "$STUFE_N" -gt 1 ] && err "wb-splash-server: keine Speicherstufe passt: ${WAHL_PROTOKOLL:-?}."
+  elif [ "$STUFE_N" -gt 1 ] || [ "$WAHL_KONTEXT" != "$kontext" ]; then
+    if [ "$WAHL_KONTEXT" != "$kontext" ]; then
+      err "wb-splash-server: Obergrenze nur $WAHL_KONTEXT statt $kontext — die hoechste Obergrenze passt bei Stufe '$RES_STUFE_NAME' nicht (${WAHL_PROTOKOLL:-?}). Ein Strom mit mehr Kontext braucht einen Neustart ohne Stroeme."
+      kontext="$WAHL_KONTEXT"
+    fi
+    stufen_grund="Stufe $RES_STUFE_NAME${WAHL_PROTOKOLL:+, davor abgelehnt: $WAHL_PROTOKOLL}"
+    err "wb-splash-server: Speicherstufe '$RES_STUFE_NAME' (Grundsatz ${RES_GRUND:-?} GiB, Obergrenze $kontext)${WAHL_PROTOKOLL:+; davor abgelehnt: $WAHL_PROTOKOLL}."
+  fi
   local nimm_out nimm_rc kennung="" BUCHUNG=()
   while IFS= read -r zeile; do BUCHUNG+=("$zeile"); done < <(splash_buchung_args "$kontext" "$RES_ID")
   buchen() {
     nimm_out="$("$WBB" nimm "${BUCHUNG[@]}" \
-      --zweck "splash serve $RES_REF (gemessener Arbeitssatz)" --frist "$frist" 2>&1)"
+      --zweck "splash serve $RES_REF (gemessener Arbeitssatz${stufen_grund:+, $stufen_grund})" --frist "$frist" 2>&1)"
     nimm_rc=$?
   }
   buchen
@@ -602,13 +740,14 @@ except Exception: print("")' "$AKTUELL" 2>/dev/null)"
   fi
 
   [ -n "$kennung" ] && "$WBB" geladen "$kennung" >/dev/null 2>&1
-  python3 - "$AKTUELL" "$LETZTER" "$RES_ID" "$RES_REF" "$newpid" "${kennung:-}" "$PORT" "$kontext" "$rolle" "$sitzung" "$pane" "$setzer_zeit" <<'PY'
+  python3 - "$AKTUELL" "$LETZTER" "$RES_ID" "$RES_REF" "$newpid" "${kennung:-}" "$PORT" "$kontext" "$rolle" "$sitzung" "$pane" "$setzer_zeit" "$RES_STUFE_NAME" "$stufen_grund" <<'PY'
 import json,sys,time
-p,last,i,ref,pid,k,port,ctx,rolle,sitzung,pane,zeit=sys.argv[1:13]
+p,last,i,ref,pid,k,port,ctx,rolle,sitzung,pane,zeit,stufe,stufen_grund=sys.argv[1:15]
 now=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())
 setzer={"rolle":rolle,"sitzung":sitzung,"pane":pane,"zeit":zeit or now}
 stand={"id":i,"ref":ref,"pid":int(pid),"kennung":k,"port":int(port),
-       "kontext":int(ctx),"started":now,"setzer":setzer}
+       "kontext":int(ctx),"started":now,"setzer":setzer,
+       "speicherStufe":stufe,"stufenGrund":stufen_grund}
 with open(p,"w") as f: json.dump(stand,f)
 with open(last,"w") as f: json.dump({"id":i,"kontext":int(ctx),"setzer":setzer},f)
 PY
@@ -838,6 +977,43 @@ cmd_probe() {
   return 1
 }
 
+# --- stufe -------------------------------------------------------------------
+# `stufe [<alias|id>] [--kontext <token>] [--bild]`: welche Speicherstufe ein Start JETZT bekaeme. Nur `wb-belegung darf`,
+# keine Buchung, kein Start, kein Eingriff in einen laufenden Server. Eine JSON-Zeile auf stdout:
+#   {"stufe": "klein17", "kontext": 262144, "grund": "voll bei 262144: 30,5 GiB Spitze angefragt, ..."}   Exit 0
+#   {"stufe": null, "kontext": null, "grund": "voll bei 262144: ...; klein17 bei 262144: ..."}            Exit 1
+# wb-qwen4-fern wahl fragt damit, ob der Mac qwen4 starten darf, statt die Buchung selbst nachzurechnen.
+cmd_stufe() {
+  local eingabe="" kontext="" bild=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --kontext) kontext="${2:-}"; shift 2 ;;
+      --bild) bild=1; shift ;;
+      *) [ -z "$eingabe" ] && eingabe="$1"; shift ;;
+    esac
+  done
+  [ -n "$eingabe" ] || eingabe="$($HOME/.local/bin/wb-state settings get workerModel 2>/dev/null || true)"
+  [ -n "$eingabe" ] || { err "kein Modell angegeben."; return 1; }
+  resolve "$eingabe" || return 1
+  [ -n "$kontext" ] || kontext=131072
+  case "$kontext" in *[!0-9]*|'') err "--kontext erwartet eine Tokenzahl."; return 2 ;; esac
+  if [ "$kontext" -gt "$RES_CTX" ] 2>/dev/null; then kontext="$RES_CTX"; fi
+  local hoechst="$kontext"
+  if [ -n "$RES_STUFEN_MAX" ]; then
+    [ "$RES_STUFEN_MAX" -gt "$hoechst" ] && hoechst="$RES_STUFEN_MAX"
+    if [ "$hoechst" -gt "$RES_CTX" ] 2>/dev/null; then hoechst="$RES_CTX"; fi
+  fi
+  local rc=0
+  waehle_stufe "$kontext" "$hoechst" "$bild" 1 || rc=1
+  if [ "$rc" -eq 0 ]; then
+    python3 -I -c 'import json,sys; print(json.dumps({"stufe":sys.argv[1],"kontext":int(sys.argv[2]),"grund":sys.argv[3]}))' \
+      "$RES_STUFE_NAME" "$WAHL_KONTEXT" "$WAHL_PROTOKOLL"
+  else
+    python3 -I -c 'import json,sys; print(json.dumps({"stufe":None,"kontext":None,"grund":sys.argv[1]}))' "${WAHL_PROTOKOLL:-keine Speicherstufe}"
+  fi
+  return "$rc"
+}
+
 # Testhaken (2026-09-21): mit gesetztem WB_SPLASH_NUR_LADEN wird diese Datei nur
 # gelesen, nicht ausgefuehrt -- so kann eine Suite einzelne Funktionen pruefen
 # (etwa splash_panes_leben), ohne einen Server zu starten oder zwanzig Minuten
@@ -851,6 +1027,7 @@ case "${1:-}" in
   ensure) shift; cmd_ensure "$@" ;;
   pi-agent-kontext) shift; cmd_pi_agent_kontext "$@" ;;
   probe)  shift; cmd_probe "$@" ;;
+  stufe)  shift; cmd_stufe "$@" ;;
   stop)   cmd_stop ;;
   status) cmd_status ;;
   arbeitssatz) printf '%s\n' "$SPLASH_ARBEITSSATZ_GIB" ;;
@@ -858,9 +1035,14 @@ case "${1:-}" in
   buchung) if [ -n "${2:-}" ]; then resolve "$2" || exit 1; fi
            # serverKontext: die Obergrenze, mit der ein neuer Server dieses Modells startet (hoechste Stufe aus
            # kontextStufen), sonst null; wb-qwen4-fern wahl fragt wb-belegung damit.
-           printf '{"nachKontext": %s, "arbeitssatzGib": %s, "grundsatzGib": %s, "kvSchluessel": "%s", "serverKontext": %s}\n' \
+           # speicherStufen: die Leiter in Reihenfolge ([] bei Modellen ohne das Feld ist eine Stufe "voll").
+           printf '{"nachKontext": %s, "arbeitssatzGib": %s, "grundsatzGib": %s, "kvSchluessel": "%s", "serverKontext": %s, "speicherStufen": [%s]}\n' \
              "$([ "$SPLASH_BUCHUNG_NACH_KONTEXT" = 1 ] && echo true || echo false)" \
              "$SPLASH_ARBEITSSATZ_GIB" "${RES_GRUND:-$SPLASH_GRUNDSATZ_GIB}" "${RES_KVKEY:-$SPLASH_KV_SCHLUESSEL}" \
-             "${RES_STUFEN_MAX:-null}" ;;
-  *) err "Usage: wb-splash-server {ensure <alias|id> [--frist <min>] [--kontext <token>] [--kontext-ausgabe]|pi-agent-kontext <quelle> <ziel> <provider> <modell> <token>|probe [--darf] [<alias|id>]|stop|status|arbeitssatz|buchung [<alias|id>]}"; exit 2 ;;
+             "${RES_STUFEN_MAX:-null}" \
+             "$(for ((si = 0; si < STUFE_N; si++)); do
+                  printf '%s{"name": "%s", "grundsatzGib": %s, "bild": %s}' "$([ "$si" -gt 0 ] && echo ', ')" \
+                    "${STUFE_NAME[$si]}" "${STUFE_GRUND[$si]:-null}" "$([ "${STUFE_BILD[$si]}" = 1 ] && echo true || echo false)"
+                done)" ;;
+  *) err "Usage: wb-splash-server {ensure <alias|id> [--frist <min>] [--kontext <token>] [--kontext-ausgabe] [--bild]|stufe [<alias|id>] [--kontext <token>] [--bild]|pi-agent-kontext <quelle> <ziel> <provider> <modell> <token>|probe [--darf] [<alias|id>]|stop|status|arbeitssatz|buchung [<alias|id>]}"; exit 2 ;;
 esac

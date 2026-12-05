@@ -1,10 +1,12 @@
 #!/usr/bin/env -S /usr/bin/python3 -I
 # wb-qwen4-fern — Qwen4 von peer am Mac benutzen (SSH-Weiterleitung auf den Server von peer).
 #
-#   wb-qwen4-fern wahl [--kontext <token>]
+#   wb-qwen4-fern wahl [--kontext <token>] [--bild]
 #                         Antwort in einer Zeile: "mac" (der Mac darf, er bleibt erste Wahl) oder
 #                         "peer: <Grund>". Gruende: Mac-Server hat schon 4 Stroeme, mac-suite oder
 #                         mac-gpu auf der Tafel belegt, kein Netzteil (pmset), wb-belegung lehnt ab.
+#                         "wb-belegung lehnt ab" heisst: KEINE Speicherstufe der Leiter (voll, klein17, ...,
+#                         `wb-splash-server stufe`) passt; der Grund nennt jede Stufe. --bild: nur Stufen mit Bild.
 #   wb-qwen4-fern ensure [--kontext <token>] [--ausgabe]
 #                         `ssh peer wb-qwen4-server ensure` (bucht auf peer selbst), danach die
 #                         Weiterleitung 127.0.0.1:<Port> -> peer:127.0.0.1:8085 sicherstellen und
@@ -117,7 +119,7 @@ def strome_peer():
 
 
 # ── Wahl ───────────────────────────────────────────────────────────────────
-def mac_hindernis(kontext):
+def mac_hindernis(kontext, bild=False):
     """Grund, warum der Mac jetzt nicht darf, sonst None. Nur ein sicheres Nein zaehlt: eine Frage ohne
     Antwort laesst den Mac erste Wahl bleiben (sein eigener Start prueft noch einmal)."""
     n = strome_mac()
@@ -133,35 +135,35 @@ def mac_hindernis(kontext):
         rc, out, _ = lauf(["pmset", "-g", "batt"], 10)
         if rc == 0 and "Battery Power" in out and "AC Power" not in out:
             return "kein Netzteil (pmset)"
-    sp, bel = werkzeug("wb-splash-server"), werkzeug("wb-belegung")
-    if sp and bel:
+    sp = werkzeug("wb-splash-server")
+    if sp:
         rc, out, _ = lauf([sp, "status"], 20)
         if rc == 0 and "bedient" in out and "qwen4" in out.lower():
             return None  # der Mac-Server hat qwen4 schon geladen und gebucht
-        rc, out, _ = lauf([sp, "buchung", "qwen4-35b-a3b"], 20)
+        # Speicherleiter (Ziel 5): welche Stufe (voll, klein17, ...) wb-belegung jetzt zulaesst, je Stufe bei der
+        # hoechsten Kontextstufe und beim Anspruch dieses Stromes. Nur ein sicheres Nein (Exit 1 mit JSON) zaehlt.
+        arg = [sp, "stufe", "qwen4-35b-a3b", "--kontext", str(kontext)] + (["--bild"] if bild else [])
+        rc, out, _ = lauf(arg, 90)
         try:
-            b = json.loads(out)
-            grund, kvkey = str(b["grundsatzGib"]), str(b["kvSchluessel"])
-            # Ein neuer Server startet mit der hoechsten Kontextstufe als Obergrenze (Ziel 4): danach buchen.
-            kontext = max(int(kontext), int(b.get("serverKontext") or 0))
-        except (ValueError, KeyError, TypeError):
+            b = json.loads(out.strip().splitlines()[-1])
+        except (ValueError, IndexError):
             return None
-        rc, out, e = lauf([bel, "darf", "--gewichte-gb", grund, "--kontext", str(kontext), "--parallel", "1",
-                           "--modell", kvkey, "--kv-quant", "q8"], 60)
-        if rc == 1:
-            zeile = next((z.strip() for z in (out + "\n" + e).splitlines() if "NEIN" in z), "")
-            return "wb-belegung lehnt ab" + (f" ({zeile.split('NEIN', 1)[1].strip(' —-')})" if zeile else "")
+        if rc == 1 and b.get("stufe") is None:
+            return "wb-belegung lehnt ab (" + (str(b.get("grund") or "keine Speicherstufe passt")) + ")"
     return None
 
 
 def cmd_wahl(argv):
     kontext = 131072
+    bild = False
     i = 0
     while i < len(argv):
         if argv[i] == "--kontext" and i + 1 < len(argv) and argv[i + 1].isdigit():
             kontext = int(argv[i + 1]); i += 2; continue
+        if argv[i] == "--bild":
+            bild = True; i += 1; continue
         err(f"unbekannte Option '{argv[i]}'"); return 2
-    g = mac_hindernis(kontext)
+    g = mac_hindernis(kontext, bild)
     print("mac" if g is None else f"peer: {g}")
     return 0
 
