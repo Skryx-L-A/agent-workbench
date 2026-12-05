@@ -1,51 +1,53 @@
-//! The tiles of the worker view measured in the painted picture (OF13 painter, 1 pixel = 1 point): a joint of 4 points
-//! in the ground of the stage between two tiles, corners of 8 points, a frame of 2 points on the active tile only when
-//! more than one tile stands on the stage.
+//! The tiles of the worker view measured in the rendered picture (renderer of egui through wgpu, 1 pixel = 1 point): a joint
+//! of 4 points in the ground of the stage between two tiles, corners of 8 points, a frame of 2 points on the active tile only
+//! when more than one tile stands on the stage. The same pictures are compared as snapshots in `schnappschuss.rs`.
 
 // The measuring names picture, row, roles and terminals with single letters, as the painter of the pictures does.
 #![allow(clippy::many_single_char_names)]
 
+mod gemeinsam;
+
 use egui::Color32;
-use fenster::attrappe::Form;
-use fenster::bild::{self, Leinwand};
 use fenster::fenster::Szene;
 use fenster::gestalt::{self, GRAU_DUNKEL, HELL, MASSE, Rollen, TERMINAL_DUNKEL};
 
-/// A painted picture of a situation: the pixels as colours, and the frame colour of the window.
+/// A rendered picture of a situation: the pixels as colours, and the frame colour of the window.
 struct Bild {
-    lw: Leinwand,
+    img: image::RgbaImage,
     rahmen: Color32,
 }
 
 impl Bild {
     fn neu(szene: &Szene, dunkel: bool) -> Bild {
-        let ctx = egui::Context::default();
-        fenster::einrichten(&ctx);
-        let (mut f, _griff) = fenster::mit_attrappe(Form::Ziel);
-        let mut lw = Leinwand::neu(1280, 800, Color32::BLACK);
-        bild::aufnehmen(&ctx, &mut f, &mut lw, 3, dunkel);
-        f.szene(szene);
-        bild::aufnehmen(&ctx, &mut f, &mut lw, 8, dunkel);
-        let rahmen = f.rahmenfarbe(rollen(dunkel));
-        Bild { lw, rahmen }
+        let _sperre = gemeinsam::sperre();
+        let (mut h, _griff) = gemeinsam::harness(szene, dunkel);
+        let img = gemeinsam::bild_ohne_rand(&mut h);
+        let rahmen = h.state().rahmenfarbe(rollen(dunkel));
+        Bild { img, rahmen }
+    }
+
+    fn breite(&self) -> usize {
+        self.img.width() as usize
+    }
+
+    fn hoehe(&self) -> usize {
+        self.img.height() as usize
     }
 
     fn px(&self, x: usize, y: usize) -> Color32 {
-        let p = self.lw.pixel[y * self.lw.breite + x];
-        // 0 to 1, clamped before the cast
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let k = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
-        Color32::from_rgb(k(p[0]), k(p[1]), k(p[2]))
+        #[allow(clippy::cast_possible_truncation)]
+        let p = self.img.get_pixel(x as u32, y as u32);
+        Color32::from_rgb(p[0], p[1], p[2])
     }
 
     /// Runs of equal colour along row `y`: (start, length, colour).
     fn zeile(&self, y: usize) -> Vec<(usize, usize, Color32)> {
-        laeufe((0..self.lw.breite).map(|x| self.px(x, y)))
+        laeufe((0..self.breite()).map(|x| self.px(x, y)))
     }
 
     /// Runs of equal colour along column `x`.
     fn spalte(&self, x: usize) -> Vec<(usize, usize, Color32)> {
-        laeufe((0..self.lw.hoehe).map(|y| self.px(x, y)))
+        laeufe((0..self.hoehe()).map(|y| self.px(x, y)))
     }
 }
 
@@ -103,7 +105,7 @@ fn sechs_kacheln(dunkel: bool) {
     // tiles are equally wide (the terminal of the active one is narrower by its frame)
     assert_eq!(
         t[2].0 + t[2].1,
-        b.lw.breite,
+        b.breite(),
         "the last tile ends at the edge"
     );
     assert!(t[1].1.abs_diff(t[2].1) <= 1, "equal tiles: {t:?}");
@@ -190,11 +192,14 @@ fn a_single_tile_has_no_frame() {
         assert_eq!(t.len(), 1, "one tile: {t:?}");
         let (s, n) = t[0];
         assert_ne!(b.px(s - 1, y), b.rahmen, "no frame left");
-        assert_ne!(b.px(s + n, y), b.rahmen, "no frame right");
+        // a tile that ends at the edge of the picture has no room for a frame right of it
+        if s + n < b.breite() {
+            assert_ne!(b.px(s + n, y), b.rahmen, "no frame right");
+        }
         let oben = kopf_oben(&b, s + n / 2, r);
         assert!(nah(b.px(s, oben), r.buehne), "corner still rounded");
         assert!(
-            (0..b.lw.breite).all(|x| b.px(x, oben + 1) != b.rahmen),
+            (0..b.breite()).all(|x| b.px(x, oben + 1) != b.rahmen),
             "no frame over the head"
         );
     }
@@ -217,7 +222,7 @@ fn without_the_keyboard_no_row_carries_a_focus_frame() {
     // the window "Sitzungen" puts the focus on its first row; opened without the keyboard it shows no frame: no run of
     // 20 pixels in the accent colour along any row (a frame of 2 points around a row of the list is far longer)
     let b = Bild::neu(&Szene::SitzungenGewaehlt("s-3".to_owned()), true);
-    let laeufe: Vec<(usize, usize)> = (0..b.lw.hoehe)
+    let laeufe: Vec<(usize, usize)> = (0..b.hoehe())
         .flat_map(|y| {
             b.zeile(y)
                 .into_iter()

@@ -106,13 +106,13 @@ Das deb ist der erste Meilenstein (Entscheidung des Betreibers). Die MSI folgt d
 
 1. **Paketname `werkbank`, Architektur `amd64`, Version gleich der Manifest-Version `a.b.c`.** Der Paketname `werkbank` gilt auch im Manifest unter Windows (`paket`).
 2. **Plattformname `ubuntu-26.04-x64`** im Manifest, Pfade relativ zu `/`. Der alte Name `linux-x64` gilt nicht mehr (Fall `manifest-wert-plattform-alt`).
-3. **Alles, was je Nutzer veränderlich ist, liegt unter `/var/lib/werkbank/<nutzer>/`, nie im Heimordner** (abgestimmt). Der Ordner gehört dem Nutzer, Modus 0700. Das deb legt ihn bei der Installation für den Nutzer an, der `sudo` aufruft. Der Einschluss bindet `/var/lib/werkbank` nie ein. **Ausnahme (Nachtrag Halter):** die Ablage des Halters `<heim>/.local/state/agent-workbench/halter/geheim/` liegt im Heim, weil der Halter-Vertrag sie dort festlegt (2.3) und sie der Person gehört. Das Paket legt dort nichts an; `werkbank-anmelden` und der Halter legen sie an, `purge` löscht sie (Entscheidung 5).
+3. **Alles, was je Nutzer veränderlich ist, liegt unter `/var/lib/werkbank/<nutzer>/`, nie im Heimordner** (abgestimmt). Der Ordner gehört dem Nutzer, Modus 0700. Das deb legt ihn bei der Installation für den Nutzer an, der `sudo` aufruft. Der Einschluss bindet `/var/lib/werkbank` nie ein. **Ausnahme (Nachtrag Halter):** die Ablage des Halters `<heim>/.local/state/agent-workbench/halter/geheim/` liegt im Heim, weil der Halter-Vertrag sie dort festlegt (2.3) und sie der Person gehört. Das Paket legt dort nur fehlende Ebenen `.local` und `.local/state` an und markiert sie (Abschnitt „Skripte des Pakets“, „Heimordner“; Entscheid des Orchestrators, 05.12.2026); `werkbank-anmelden` und der Halter legen die Ablage darunter an, `purge` löscht sie (Entscheidung 5). alt: „Das Paket legt dort nichts an“.
 4. **Alle Dienste laufen unter der Kennung des Nutzers, als Benutzereinheiten.** Grund: Die Anmeldung der Copilot CLI liegt im Heimordner des Nutzers; Kern-Dienst und Sitzungen müssen als er laufen. Der Modellweg liest die Schlüsseldatei des Nutzers (0600). Die Trennung zum Agenten trägt der Einschluss (eigener Einhängebaum, eigener PID-Raum); die Kennung ist gleich (Vertrag 1, Abschnitt E3). Das deb legt kein Konto und keine Gruppe an; ein Systemkonto wäre ein Rückstand beim Entfernen und brächte hier keinen Gewinn. (Hergeleitet; die Plattformschicht bestätigt, Annahme 1.) **Nachtrag Halter:** Auch der Halter ist eine Benutzereinheit unter der Kennung der Person (`wb-halter.service`); er hält die Anmeldung der Cloud-Route, der Modellweg liest sie nicht mehr. Ein eigener Systemnutzer für den Halter ist Schritt II (Halter-Vertrag OPEN 9 und 18) und hier nicht eingebaut. **Schritt II:** Für den Systemnutzer `wb-halter` und drei Rollengruppen ist diese Entscheidung aufgehoben (Entscheid des Betreibers, 23.11.2026); es gilt Teil A2. Für Schritt I gilt dieser Absatz bis auf den folgenden Nachtrag unverändert. **Nachtrag Rolle aus der Gruppe:** Auch in Schritt I legt
 das Paket genau **eine Systemgruppe** an, `wb-bruecke` (`addgroup --system`), ohne Konto und ohne Mitglied; kein Konto wird angelegt.
 alt: „Das deb legt kein Konto und keine Gruppe an“. Grund: Die Rolle `bruecke` beim Halter folgt aus der effektiven gid des Modellwegs
 (Projektentscheid, 25.11.2026); ohne eigene Gruppe gäbe es keine gid, die nur das setgid-Rollenprogramm trägt. `purge` entfernt sie
 wieder (Entscheidung 5). alt: „Der Modellweg liest die Schlüsseldatei des Nutzers (0600)“ galt auch für die Anmeldung der Copilot CLI; es gilt jetzt nur noch für `modellweg.schluessel` der lokalen Route.
-5. **Entfernen: `sudo apt purge werkbank` löscht alles, `sudo apt remove werkbank` lässt den Schlüssel liegen** (Projektentscheid: der Schlüssel ist Nutzerdaten). `remove` lässt die Schlüsseldatei `/var/lib/werkbank/<nutzer>/modellweg.schluessel` samt Nutzerordner stehen und **sagt es**: `prerm` ruft `werkbank-pruefen --vor-entfernen`, und der Befehl schreibt den festen Satz `pruef.schluessel_rest` (ohne Inhalt, Länge und Pfad) auf die Ausgabe und ins Journal. `purge` entfernt Programme, Daten, Einheiten, die Profile und `/var/lib/werkbank` samt Schlüssel. Es bleiben nur die Ergebnisdatei am Ort von `--ergebnis`, die Anmeldung der Copilot CLI (ihr eigener Ordner im Heim, nicht unser Paket) und die Systemprotokolle (`dpkg`, `apt`, Journal). Fälle belegen beides (Abschnitt „Entfernen“). **Nachtrag Halter:** Die Ablage des Halters ist Nutzerdaten wie der Schlüssel. `remove` lässt `anmeldung.copilot` und die Ablage liegen und sagt es (`pruef.copilot_rest`); `purge` löscht jede Datei in `geheim/` (überschreiben, dann entfernen) und danach `geheim/`, `halter/` und `agent-workbench/`, jeweils nur wenn leer, und nie `.local/state` oder `.local`. Das geschieht **als die Person** (`setpriv --reuid=<uid> --regid=<gid> --init-groups`), jede Ebene relativ zur vorigen geöffnet und ohne einem Verweis zu folgen (Abschnitt „Entfernen“). Grund: Die Ablage legen Programme des Pakets an; „`purge` löscht alles“ gilt für sie wie für `/var/lib/werkbank`.
+5. **Entfernen: `sudo apt purge werkbank` löscht alles, `sudo apt remove werkbank` lässt den Schlüssel liegen** (Projektentscheid: der Schlüssel ist Nutzerdaten). `remove` lässt die Schlüsseldatei `/var/lib/werkbank/<nutzer>/modellweg.schluessel` samt Nutzerordner stehen und **sagt es**: `prerm` ruft `werkbank-pruefen --vor-entfernen`, und der Befehl schreibt den festen Satz `pruef.schluessel_rest` (ohne Inhalt, Länge und Pfad) auf die Ausgabe und ins Journal. `purge` entfernt Programme, Daten, Einheiten, die Profile und `/var/lib/werkbank` samt Schlüssel. Es bleiben nur die Ergebnisdatei am Ort von `--ergebnis`, die Anmeldung der Copilot CLI (ihr eigener Ordner im Heim, nicht unser Paket) und die Systemprotokolle (`dpkg`, `apt`, Journal). Fälle belegen beides (Abschnitt „Entfernen“). **Nachtrag Halter:** Die Ablage des Halters ist Nutzerdaten wie der Schlüssel. `remove` lässt `anmeldung.copilot` und die Ablage liegen und sagt es (`pruef.copilot_rest`); `purge` löscht jede Datei in `geheim/` (überschreiben, dann entfernen) und danach `geheim/`, `halter/` und `agent-workbench/`, jeweils nur wenn leer; `.local/state` und `.local` nur, wenn `postinst` sie angelegt und markiert hat (Abschnitt „Skripte des Pakets“, „Heimordner“; alt: „nie `.local/state` oder `.local`“). Das geschieht **als die Person** (`setpriv --reuid=<uid> --regid=<gid> --init-groups`), jede Ebene relativ zur vorigen geöffnet und ohne einem Verweis zu folgen (Abschnitt „Entfernen“). Grund: Die Ablage legen Programme des Pakets an; „`purge` löscht alles“ gilt für sie wie für `/var/lib/werkbank`.
 6. **Der Schlüssel und die Adresse des Modell-Gateways trägt der Betreiber von Hand ein.** Der Läufer fragt beim ersten Aufruf danach. Kein `debconf`: `debconf` legt Antworten in seiner Datenbank ab und mischt sie in die Ausgabe von `apt`; ein Schlüssel darf dort nie stehen.
 7. **Die Schritte des Pakets nach dem Entpacken brechen die Installation nie ab.** Was fehlt, sagt `werkbank-pruefen`.
 8. **Der System-Truststore gilt immer.** Das Paket hängt von `ca-certificates` ab und enthält keine Wurzelzertifikate und keine Bibliothek, die welche mitbringt (Fälle `stueckliste-verboten-*`).
@@ -262,7 +262,7 @@ Alle Dateien und Ordner des Pakets gehören `root:root`; Ordner und Programme ha
 
 | Pfad | Modus | Inhalt | Wer legt an |
 |---|---|---|---|
-| `<heim>/.local/state/agent-workbench/halter/geheim/` | 0700; jede Ebene ab `.local` der Person, für andere nie schreibbar, für die Gruppe nur, wenn sie die private Gruppe der Person ist (Entscheid des Orchestrators, 28.11.2026, Halter-Vertrag Punkt „Private Gruppe“; `geheim` bleibt 0700) | die Ablage des Halters (Halter-Vertrag 2.3) | `werkbank-anmelden` oder der Halter, wer zuerst läuft |
+| `<heim>/.local/state/agent-workbench/halter/geheim/` | 0700; jede Ebene ab `.local` der Person, für andere nie schreibbar, für die Gruppe nur, wenn sie die private Gruppe der Person ist (Entscheid des Orchestrators, 28.11.2026, Halter-Vertrag Punkt „Private Gruppe“; `geheim` bleibt 0700) | die Ablage des Halters (Halter-Vertrag 2.3) | `werkbank-anmelden` oder der Halter, wer zuerst läuft; fehlende Ebenen `.local` und `.local/state` legt vorher `postinst` an und markiert sie (Abschnitt „Skripte des Pakets“, „Heimordner“) |
 | `<heim>/.local/state/agent-workbench/halter/geheim/anmeldung.copilot` | 0600 | die Anmeldung der Route `copilot`: das Token der Copilot CLI und ein LF (Form nach Halter-Vertrag 2.3); **nie im Paket**; nur der Halter liest es | `werkbank-anmelden copilot` |
 
 `<heim>` ist das Heim aus `passwd`, nie aus der Umgebung (wie `heim` in `lauf.json`).
@@ -706,6 +706,8 @@ Jeder Schritt ist wiederholbar und bricht die Installation nicht ab. Eine Instal
 | `prerm` (`remove`, `upgrade`, `deconfigure`) | bei `remove`: zuerst `werkbank-pruefen --vor-entfernen` (der Befehl scheitert nie, rc 0; der Satz `pruef.schluessel_rest` erscheint auf der Ausgabe von `apt` und im Journal, wenn eine Schlüsseldatei da ist, ebenso `pruef.copilot_rest` für `anmeldung.copilot`); dann die Benutzereinheiten (Kern, Brücke und Halter) **jedes Nutzers mit laufendem Nutzer-Manager** anhalten (dieselbe Nutzerliste wie `postinst` 4b; Entscheid des Orchestrators, 28.11.2026; alt: nur der Nutzer aus `SUDO_USER`), ebenso bei `deconfigure`. **`dpkg-reconfigure` ruft `prerm upgrade <Version>` mit `DEBCONF_RECONFIGURE=1` auf (gemessen) und ersetzt keine Datei: Dann endet `prerm` sofort, ohne eine Einheit anzuhalten.** Bei einem echten `upgrade` (auch bei derselben Version, `apt install --reinstall`) hält `prerm` keine Benutzereinheit an und schreibt keine Notiz: Die alten Dienste laufen während des Entpackens weiter, und scheitert das Entpacken, laufen sie danach weiter; `postinst` Schritt 4b startet sie mit `try-restart` neu (alt: `prerm` merkte die laufenden in `/run/werkbank-paket-neustart` und hielt sie an) |
 | `postrm` (`remove`) | (Nachtrag Halter: auch `wb-halter.service` global abschalten; `halter.json` und die Ablage bleiben) jedes Profil des Produkts entladen (`apparmor_parser -R` auf die Datei; das entlädt alle drei Profile der Datei) und seine übersetzte Zwischendatei `/var/cache/apparmor/<kennung>/usr.lib.werkbank.*` löschen (gemessen auf 26.04.1: `apparmor_parser -R` lässt sie liegen; Fall `entfernen-rueckstand-apparmor-cache`), Einheiten global abschalten. Der Ordner `/var/lib/werkbank` bleibt (Konfiguration). |
 | `postrm` (`purge`) | zusätzlich die Antwort auf die Frage `werkbank/ca_zulassung` aus debconf entfernen (`db_purge`; eine neue Installation beginnt wieder mit `offen`), bei Form B die Kopie `/usr/lib/werkbank/bwrap` löschen und `/var/lib/werkbank` samt Schlüsseldatei **löschen** (Dateien überschreiben, dann entfernen; Nachtrag, Entscheid des Orchestrators, 01.12.2026, Fund H4 der Prüfrunde: **jede** reguläre Datei darunter, nicht nur `modellweg.schluessel` und `copilot.schluessel`, wie die Ablage des Halters im Heim. Weil `purge` als root in Ordnern der Nutzer läuft, folgt die Funktion `daten_raeumen` keinem Verweis: jeder Ordner und jede Datei wird mit `O_NOFOLLOW` relativ zum Elternordner geöffnet, nur eine reguläre Datei mit genau einem Namen, die noch die gelistete ist, wird dreimal mit Zufallsbytes überschrieben, mit `fsync` gesichert und entfernt; eine Datei mit zweitem Namen entfernt danach `rm -rf` ohne Überschreiben, und kein anderes Dateisystem wird betreten. **Rückfall (Entscheid des Orchestrators, 01.12.2026):** Fehlt `python3` oder endet es nicht mit 0, steht eine Zeile im Journal (`werkbank: Zustandsordner nicht ueberschrieben`), und vor `rm -rf` überschreibt und entfernt `find <ordner> -type f ( -name modellweg.schluessel -o -name copilot.schluessel ) -exec shred -u {} +` die beiden Schlüsseldateien nach Namen (die alte Zeile von `purge`; sie folgt keinem Verweis); danach löscht `rm -rf` den Ordner wie sonst. Läuft der Block, läuft die Zeile nicht. Tests: `rust/paket/test_bau.py`, Klasse `DatenPurge`. Auf Journal- und SSD-Dateisystemen ist Überschreiben nur begrenzt wirksam; das gilt für beide Wege gleich), `/etc/werkbank/lauf.json` löschen und den Ordner `/etc/werkbank`, wenn er leer ist; `remove` lässt `lauf.json` liegen. **Nachtrag Halter:** vor dem Löschen von `lauf.json` Nutzer, uid und Heim aus ihr lesen (`nutzer` aus `zustand`, `heim`; sonst aus `SUDO_USER` und `passwd`); dann als dieser Nutzer (`setpriv --reuid=<uid> --regid=<gid> --init-groups`) die Ablage räumen: das Heim öffnen, jede Ebene `.local`, `.local/state`, `agent-workbench`, `halter`, `geheim` relativ und mit `O_NOFOLLOW`; ist eine Ebene ein Verweis oder nicht die der Person, dort aufhören; in `geheim/` jede reguläre Datei überschreiben und entfernen, jeden anderen Eintrag nur entfernen, wenn er ein Verweis ist (nie verfolgt); ebenso in `halter/protokoll/` (die Kette des Halters, Halter-Vertrag 2.3; Fund F16, alt: `protokoll/` blieb, und mit ihm `halter/` und `agent-workbench/`), dann `protokoll` mit `rmdir`; danach `geheim`, `halter` und `agent-workbench` mit `rmdir`, nur wenn leer. Fehlen Nutzer und Heim, bleibt die Ablage, und eine Zeile geht ins Journal (`werkbank: Ablage des Halters nicht geraeumt`, ohne Pfad). Dazu `/etc/werkbank/halter.json` löschen. **Nachtrag Rolle aus der Gruppe:** vor dem Löschen von `/var/lib/werkbank` den Eintrag von `dpkg-statoverride` entfernen und die Gruppe `wb-bruecke` löschen, wenn die Marke es erlaubt (Abschnitt „Rollengruppe und Rollenprogramm“, Journalcode 27). Ein Fehler bricht `purge` nicht ab |
+**Heimordner `.local` und `.local/state` (Entscheid des Orchestrators, 05.12.2026; Fund: nach `apt purge werkbank` blieben `<heim>/.local` und `<heim>/.local/state` leer stehen, gemessen in der Wegwerf-VM, `fs_diff=2`):** Der Vertrag „`purge` löscht alles“ bleibt; der Fix ist eine Marke. **`postinst` Schritt 2h**, nach Schritt 2a und vor dem Start des Halters in Schritt 4b: Für den Nutzer aus Schritt 1 legt `postinst` die Ebenen `.local` und `.local/state` im Heim an, wenn sie fehlen. Das geschieht als der Nutzer (`setpriv --reuid=<uid> --regid=<gid> --clear-groups`), mit `mkdir` und Modus 0700, ohne einem Verweis zu folgen. Steht an der Stelle ein Verweis oder eine Datei, legt `postinst` nichts an und markiert nichts. Kann `state` nicht angelegt werden, nachdem derselbe Lauf `.local` angelegt hat, entfernt `postinst` `.local` wieder und markiert nichts. Nur für eine Ebene, deren `mkdir` mit 0 endete, schreibt `postinst` eine Zeile in die Marke `/var/lib/werkbank/heim-angelegt` (`root:root`, 0644): den Nutzernamen und ein festes Wort, `local` oder `state`. Die Marke enthält keinen Pfad und liegt nie im Heim. Eine Ebene, die vorher da war, bekommt keine Marke. Grund: Gemessen legte bisher der Halter beim ersten Start beide Ebenen an (Halter-Vertrag 2.3, Schritt 3), und der Halter läuft als die Person und kann nicht nach `/var/lib/werkbank` schreiben. **`postrm purge`**, nach dem Räumen der Ablage und vor dem Löschen von `/var/lib/werkbank` (Funktion `heim_raeumen`): Je Nutzer der Marke leitet `postrm` uid, gid und Heim neu aus `passwd` ab und liest keinen Pfad aus der Marke. Als dieser Nutzer (`setpriv` wie oben) entfernt es nur markierte Ebenen, nur mit `rmdir`, nie mit `rm -r`, ohne einem Verweis zu folgen, zuerst `state`, dann `.local`. Eine Ebene, die ein Verweis ist, nicht dem Nutzer gehört oder nicht leer ist, bleibt; Fremdes darin bleibt unverändert. Danach entfernt `postrm` die Marke. `remove` lässt Marke und Ebenen liegen. **Restfall (Entscheid des Orchestrators, 05.12.2026):** Legt der Halter oder `werkbank-anmelden` eine der beiden Ebenen später selbst an, etwa für einen anderen Nutzer oder nachdem die Person `~/.local` gelöscht hat, gibt es keine Marke. Diese Ebene bleibt nach `purge` stehen. Das ist die sichere Richtung: Das Paket entfernt nie eine Ebene, deren Herkunft es nicht belegen kann. Tests: `rust/paket/test_bau.py`, Klasse `HeimMarke` (markiert und leer, markiert mit fremdem Inhalt, nicht markiert, Verweis bei Anlage und bei `purge`, Rücknahme von `.local`, Reihenfolge; der Ablauf Installation, Halter, `purge` mit Gegenprobe ohne die Änderung).
+
 
 **Feste Fehlercodes des `postinst` (Schritt 3; `dpkg` meldet `postinst … returned error exit status N`; gemessen auf 26.04.1):**
 
@@ -959,7 +961,7 @@ Ein sichtbarer Fall belegt „nach purge nichts mehr da“. Form `entfernen`: `v
 2. der Ordner `~/.copilot` des Nutzers, der `sudo` aufrief, und alles darunter (die Anmeldung der Copilot CLI; sie gehört nicht zum Paket; Annahme 12). Das Heim ist `<heimwurzel>/<nutzer>`; die Fälle tragen die Heimwurzel im Feld `heimwurzel` (Beispiel `/srv/beispiel/heim`, nicht `/home`, damit die Beispiele nicht in das Leckmuster der Pfade fallen; die Logik der Ausnahme ist dieselbe);
 3. die Systemprotokolle: `/var/log/dpkg.log`, alles unter `/var/log/apt/`, `/var/log/journal/`, `/var/cache/apt/` und `/var/lib/apt/`.
 
-**Ablage des Halters (Nachtrag Halter):** Sie ist **keine** Ausnahme. Nach `purge` steht weder `anmeldung.copilot` noch eine der Ebenen `geheim`, `halter` oder `agent-workbench` da, es sei denn, eine Ebene stand vorher da oder enthält Fremdes (dann bleibt sie, und das Fremde darin bleibt unverändert). `.local/state` und `.local` gehören nie dem Paket. Fälle `entfernen-ablage-*`, `entfernen-halter-*`, `remove-ablage-*`. **Kette und Modellliste des Halters (Entscheid des Orchestrators, 28.11.2026):** `postrm purge` räumt als die Person auch `halter/protokoll/` (die Kette) und `halter/modellwahl/` (die Modellliste, Halter-Vertrag Abschnitt 4, „Modellliste ablegen“), je nur, wenn der Ordner ein Ordner der Person und kein Verweis ist; ein Verweis bleibt, sein Ziel wird nie berührt. Danach gehen beide Ordner mit `rmdir`, nur leer. Grund: Ohne diesen Schritt bliebe `halter/` nach `purge` stehen. Das Paket legt `modellwahl/` nie an; der Halter legt es beim ersten Schreiben an. Test im Bau: `paket/test_bau.py`, `Rollengruppe.test_purge_clears_the_model_list_folder_of_the_holder` (mit Gegenprobe Verweis).
+**Ablage des Halters (Nachtrag Halter):** Sie ist **keine** Ausnahme. Nach `purge` steht weder `anmeldung.copilot` noch eine der Ebenen `geheim`, `halter` oder `agent-workbench` da, es sei denn, eine Ebene stand vorher da oder enthält Fremdes (dann bleibt sie, und das Fremde darin bleibt unverändert). `.local/state` und `.local` gehören dem Paket nur, wenn `postinst` sie angelegt und markiert hat; dann entfernt `purge` sie, wenn sie leer sind (Abschnitt „Skripte des Pakets“, „Heimordner“; alt: „gehören nie dem Paket“). Fälle `entfernen-ablage-*`, `entfernen-halter-*`, `remove-ablage-*`. **Kette und Modellliste des Halters (Entscheid des Orchestrators, 28.11.2026):** `postrm purge` räumt als die Person auch `halter/protokoll/` (die Kette) und `halter/modellwahl/` (die Modellliste, Halter-Vertrag Abschnitt 4, „Modellliste ablegen“), je nur, wenn der Ordner ein Ordner der Person und kein Verweis ist; ein Verweis bleibt, sein Ziel wird nie berührt. Danach gehen beide Ordner mit `rmdir`, nur leer. Grund: Ohne diesen Schritt bliebe `halter/` nach `purge` stehen. Das Paket legt `modellwahl/` nie an; der Halter legt es beim ersten Schreiben an. Test im Bau: `paket/test_bau.py`, `Rollengruppe.test_purge_clears_the_model_list_folder_of_the_holder` (mit Gegenprobe Verweis).
 
 Die Fälle `entfernen-*` belegen: nach `purge` fehlt nichts Fremdes, bleibt nichts außer den drei Ausnahmen, und jede Art von Rückstand (Datei, Ordner, Programm, Profil, Einheit, Prozess, Konto, Gruppe) macht den Fall rot. **Eine Regel gilt für Profile unabhängig vom Zustand vorher:** Ein Profil mit dem Label `werkbank-*` oder einem Pfad unter `/usr/lib/werkbank/` steht nach `purge` nie mehr da, auch wenn es schon vor dieser Installation da war (Rest einer älteren). Das eigene Profil von Ubuntu für das System-`bwrap` bleibt und ist kein Rückstand. **`apt remove` (Form `remove`).** Der Fall nennt `nach_installation` und `nach_remove` (Listen der Einträge), die Ausgabe des Entfernens (`meldung`), das Journal und die Marke des Test-Schlüssels. Die Prüfung meldet genau einen Code:
 
@@ -1504,6 +1506,15 @@ ACL in copilot misst A66 am Firmenlaptop.
 zeigt `exec` auf ein fehlendes Programm. Wie copilot einen Hook behandelt, dessen Programm fehlt, ist nicht gemessen. Die IT
 entfernt die Datei darum zusammen mit dem Paket.
 
+### Anleitung für die IT: bekannte Grenzen im Pilot (Entscheid des Orchestrators, 04.12.2026)
+
+Diese Grenzen gelten für das Pilotpaket. Die Anleitung für die IT führt sie mit, damit die Firma sie vor der Installation kennt. Die
+Quelle ist die Liste der bekannten Grenzen im Plan des Pilots; kommt dort eine Zeile hinzu, kommt sie auch hierher.
+
+| Nr. | Grenze im Pilot | Schließt |
+|---|---|---|
+| PG-1 | Sperrliste, Identitäten und verbotene Trailer sind im Pilot für jedes Konto lesbar; die Trennung kommt mit dem Freigabe-Anker. | Der Freigabe-Anker prüft diese Listen in einem eigenen Dienst; Agenten bekommen dann nur das Urteil, nie die Werte. |
+
 ### Ebene `firma` (Nachtrag; Entscheid des Orchestrators, 03.12.2026)
 
 **Ort.** Dieselbe Datei `/etc/werkbank/vorgabe/firmenvorgabe.json` ist der Ort der Ebene `firma` von `regelebenen`
@@ -1872,7 +1883,7 @@ Orte nach A73 (Annahme, bis die Bausteine sie bestätigen):
 
 Der Ort und die Sollrechte des Vault-Ordners stehen nicht in diesem Vertrag. Der Prüfbefehl nimmt sie aus derselben Konfiguration des Produkts wie das Programm „Lauf starten“ (Vertrag 1, Abschnitt „Aufruf“); das Projekt bestätigt sie (Annahme 4).
 
-Weitere Zusagen der MSI: Sie setzt die Dienste `wb-halter` und `wb-plattform` unter ihren virtuellen Konten; sie setzt die fünf ACEs der Filter-Engine für `NT SERVICE\wb-plattform` nach A122 mit einer Custom Action (`wb-plattform.exe --einrichten`, idempotent, als SYSTEM; Annahme 1); sie startet jedes Programm der Positivliste einmal vor, bevor ein Nutzer wartet (A126); sie liest nichts aus dem Netz. Die Deinstallation entfernt Programme, Dienste und die Filtergruppe (Ziel, nicht Stand, bis N1 gebaut ist; mit N1 nimmt `msiexec /x` den eigenen Provider, den eigenen Sublayer und die Filtergruppe, die Sperren je Container bleiben nach A123; Entscheid des Orchestrators, 03.12.2026; alt: ohne diesen Hinweis), aber nicht `%LOCALAPPDATA%\agent-workbench\` (alt: `%LOCALAPPDATA%\Werkbank\`) und nicht die Sperre je Container (A123: Abräumen nur beim Löschen eines Projekts). Was mit `%ProgramData%\agent-workbench\` geschieht, ist offen (OPEN 8; alt: „mit `%ProgramData%\Werkbank\` und `%ProgramData%\agent-workbench\`“). Die MSI setzt für jedes Programm der Liste `LocalDumps` den Schlüssel mit `DumpCount` 0 (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“).
+Weitere Zusagen der MSI: Sie setzt die Dienste `wb-halter` und `wb-plattform` unter ihren virtuellen Konten und den Admin-Helfer `wb-helfer` als einzigen Dienst unter LocalSystem (Vertrag `windows-einschluss`, Abschnitt „Admin-Helfer (`helfer`)“; Entscheid des Orchestrators, 04.12.2026; alt: nur `wb-halter` und `wb-plattform`); sie setzt die fünf ACEs der Filter-Engine für `NT SERVICE\wb-plattform` nach A122 mit einer Custom Action (`wb-plattform.exe --einrichten`, idempotent, als SYSTEM; Annahme 1); sie startet jedes Programm der Positivliste einmal vor, bevor ein Nutzer wartet (A126); sie liest nichts aus dem Netz. Die Deinstallation entfernt Programme, Dienste und die Filtergruppe (Ziel, nicht Stand, bis N1 gebaut ist; mit N1 nimmt `msiexec /x` den eigenen Provider, den eigenen Sublayer und die Filtergruppe, die Sperren je Container bleiben nach A123; Entscheid des Orchestrators, 03.12.2026; alt: ohne diesen Hinweis), aber nicht `%LOCALAPPDATA%\agent-workbench\` (alt: `%LOCALAPPDATA%\Werkbank\`) und nicht die Sperre je Container (A123: Abräumen nur beim Löschen eines Projekts). Was mit `%ProgramData%\agent-workbench\` geschieht, ist offen (OPEN 8; alt: „mit `%ProgramData%\Werkbank\` und `%ProgramData%\agent-workbench\`“). Die MSI setzt für jedes Programm der Liste `LocalDumps` den Schlüssel mit `DumpCount` 0 (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“).
 
 ## Teil C: macOS-Paket (pkg)
 
@@ -2273,7 +2284,7 @@ heute hat die Liste je eine für die Hüllen von pi und opencode (Abschnitt „Q
 Programm mit Startprüfung den Wert `DumpCount` (`REG_DWORD`) 0. Jedes dieser Programme liest beim Start den Schlüssel unter dem Dateinamen
 des eigenen Programms und endet ohne ihn mit Exit 5. Die Liste steht unter `rust/paket/windows-x64/localdumps.txt`: eine Zeile
 `<schluessel> <ziel>` je Programm, Kommentare mit `#`. **Der Schlüssel heißt genau wie die gelieferte Datei** aus der Positivliste; die MSI
-benennt nichts um (Entscheid des Orchestrators, 01.12.2026, Punkt 1; schließt den Vorschlag in Halter-Vertrag OPEN 37). Heute sechs Zeilen für Programme des Pakets und eine für ein fremdes Programm (unten). Fünf Programme haben eine Startprüfung, `wb-plattform.exe` hat keine:
+benennt nichts um (Entscheid des Orchestrators, 01.12.2026, Punkt 1; schließt den Vorschlag in Halter-Vertrag OPEN 37). Heute sieben Zeilen für Programme des Pakets und eine für ein fremdes Programm (unten). Fünf Programme haben eine Startprüfung, `wb-plattform.exe` und `wb-helfer.exe` haben keine (alt: „sechs Zeilen“, ohne `wb-helfer.exe`):
 
 | Schlüssel | Ziel | Herkunft der Zeile und der Startprüfung |
 |---|---|---|
@@ -2283,6 +2294,7 @@ benennt nichts um (Entscheid des Orchestrators, 01.12.2026, Punkt 1; schließt d
 | `wb-dienst.exe` | `bin/wb-dienst.exe` | Startprüfung; Vertrag `windows-einschluss`, „Kernabbild unter Windows“ (E5); Vertrag `dienst`, Abschnitt 16 Punkt 10; in der Liste bestätigt (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 2) |
 | `wb-bruecke.exe` | `bin/wb-bruecke.exe` | Startprüfung; Vertrag `windows-einschluss`, „Kernabbild unter Windows“ (E5); Vertrag `bruecke`, Punkt 15; in der Liste bestätigt (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 2) |
 | `wb-plattform.exe` | `bin/wb-plattform.exe` | **keine** Startprüfung; die Zeile setzt nur `DumpCount` 0 (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 1) |
+| `wb-helfer.exe` | `lib/wb-helfer.exe` | **keine** Startprüfung; die Zeile setzt `DumpCount` 0 wie bei `wb-halter.exe`, weil der Helfer unter LocalSystem läuft (Entscheid des Orchestrators, 04.12.2026). Das Programm liest den Schlüssel heute nicht; eine Startprüfung und der Eintrag `bin:plattform-helfer:wb-helfer` in `LOCALDUMPS_PFLICHT` kommen erst mit einem Entscheid dazu |
 
 Der erste Entscheid nannte als Programme mit Geheimnis `werkbank-anmelden.exe`, den Halter und `modellweg`. `wb-dienst.exe` und
 `wb-bruecke.exe` lesen den Schlüssel nach dem Vertrag `windows-einschluss` ebenso beim Start (gebaut); ohne ihre Zeilen endete ihr Start
@@ -2576,7 +2588,7 @@ oder eine mit anderer sha256 ergibt `wxs_baum`, eine andere Plattform oder Versi
   ein `<MergeRef Id="VCRedist"/>` im einen Feature `Programme`, das auch jede Komponente nennt.
 - **geschützte Liste des Produktordners** (Entscheid des Orchestrators, 05.12.2026, Nachtrag „Liste des Produktordners“ unten): genau
   eine Komponente `ordnerrechte:installfolder` direkt in `INSTALLFOLDER`, ohne Datei und ohne Bedingung, mit genau einem `CreateFolder`
-  und darin genau einem `<PermissionEx Sddl="D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)"/>`. Das ist die einzige eigene
+  und darin genau einem `<PermissionEx Sddl="O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)"/>`. Das ist die einzige eigene
   Zeile in `CreateFolder` und in `MsiLockPermissionsEx`.
 - **nichts unter `CommonAppDataFolder`** (Entscheid des Orchestrators, 02.12.2026, Punkt 2): kein Ordner, keine Komponente, kein
   `CreateFolder`, kein `PermissionEx`. Die Ebene `agent-workbench\` und darin `lauf\` legt die Custom Action `--einrichten --erst` mit
@@ -2650,15 +2662,18 @@ Text gegen den gestuften Baum; jeder Befund ist rot:
 | `msi_modul_dateien` | eine der zehn DLLs des Merge Modules (`CRT_MSM_DLL`) fehlt als amd64-Zeile des Moduls oder hat nicht die Fassung `14.44.35211.0`, oder eine Zeile des Moduls ist keine dieser DLLs |
 | `msi_datei_fehlt`, `msi_datei_fremd`, `msi_datei_doppelt` | die eigenen Dateien unter `ProgramFiles64Folder\agent-workbench\` sind nicht genau die des Manifests und `manifest.json`, je einmal |
 | `msi_manifest_nicht_letzt` | `manifest.json` hat nicht die größte Sequenz |
-| `msi_wix_binary`, `msi_wix_datei` | eine Zeile in `Binary` mit einem Namen außerhalb der Liste erlaubter Namen (`BINARY_ERLAUBT`, leer: keine Custom Action braucht eine Bibliothek; Z12, Nachtrag Teil B3) oder eine Datei aus WiX im Produktordner. alt: „eine Zeile in `Binary` (Z12; die eigenen Custom Actions kommen mit B3/B4 und mit ihnen eine Liste erlaubter Namen)“ |
-| `msi_ordnerrechte` | `CreateFolder` hat außer den Zeilen des Merge Modules nicht genau die Zeile `INSTALLFOLDER` mit der Komponente `ordnerrechte:installfolder`, `MsiLockPermissionsEx` nicht genau eine eigene Zeile mit `LockObject` `INSTALLFOLDER`, `Table` `CreateFolder`, `SDDLText` `D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)` (wortgleich) und leerer Bedingung, oder die Komponente fehlt, liegt nicht in `INSTALLFOLDER` oder hat eine Bedingung (neu, Entscheid des Orchestrators, 05.12.2026) |
+| `msi_wix_binary`, `msi_wix_datei` | eine Zeile in `Binary` mit einem Namen außerhalb der Liste erlaubter Namen (`BINARY_ERLAUBT`: genau `WbOrdner`, das Programm `wb-ordner` des Nachtrags „Das Programm `wb-ordner`“; Z12, Nachtrag Teil B3) oder eine Datei aus WiX im Produktordner. alt: „`BINARY_ERLAUBT`, leer: keine Custom Action braucht eine Bibliothek“; älter: „eine Zeile in `Binary` (Z12; die eigenen Custom Actions kommen mit B3/B4 und mit ihnen eine Liste erlaubter Namen)“ |
+| `msi_ordnerrechte` | `CreateFolder` hat außer den Zeilen des Merge Modules nicht genau die Zeile `INSTALLFOLDER` mit der Komponente `ordnerrechte:installfolder`, `MsiLockPermissionsEx` nicht genau eine eigene Zeile mit `LockObject` `INSTALLFOLDER`, `Table` `CreateFolder`, `SDDLText` `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)` (wortgleich; alt: `D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)`) und leerer Bedingung, oder die Komponente fehlt, liegt nicht in `INSTALLFOLDER` oder hat eine Bedingung (neu, Entscheid des Orchestrators, 05.12.2026) |
 | `msi_lauf` | eine eigene Zeile (nicht des Merge Modules) in `CreateFolder` oder in `MsiLockPermissionsEx` außer der Liste des Produktordners, ein eigener Ordner unter `CommonAppDataFolder` oder eine Datei unter `%ProgramData%` (Teil B3: die Ordner legt `--einrichten --erst` an). alt: „die Ebene oder `lauf\` fehlt, hat nicht genau ein `CreateFolder` und genau eine Zeile in `MsiLockPermissionsEx` mit der Liste oben (`SDDLText`; nur das Flag `AI` der DACL zählt nicht), oder eine Datei liegt unter `%ProgramData%`“ |
-| `msi_ebene_suche` | `AppSearch` hat außer den Zeilen des Merge Modules nicht genau die Zeile `EBENE_VORHANDEN`/`EbeneSuche`, oder `DrLocator` hat nicht genau eine Zeile `EbeneSuche` ohne `Parent` mit dem Pfad `[CommonAppDataFolder]agent-workbench` und der Tiefe 0 (oder leer) |
+| `msi_ordner_aktion` | `Binary` hat nicht genau die Zeile `WbOrdner`, oder `WbOrdnerAnlegen`, `WbOrdnerAnlegenZurueck` und `WbOrdnerPruefen` stehen nicht je einmal an ihrem Platz mit der Bedingung der Erstinstallation (Nachtrag „Das Programm `wb-ordner`“; neu, Entscheid des Orchestrators, 05.12.2026) |
+| `msi_ordner_vorhanden` | `DrLocator` hat nicht genau je eine Zeile `OrdnerEigenSuche` (Pfad `[INSTALLFOLDER]`) und `OrdnerStandardSuche` (Pfad `[ProgramFiles64Folder]agent-workbench`) ohne `Parent` mit der Tiefe 0 (oder leer), oder `LaunchCondition` hat nicht die Bedingung und den Satz des Nachtrags „Liste des Produktordners“ (neu, Entscheid des Orchestrators, 05.12.2026) |
+| `msi_ebene_suche` | `AppSearch` hat außer den Zeilen des Merge Modules nicht genau die Zeilen `EBENE_VORHANDEN`/`EbeneSuche`, `ORDNER_EIGEN_VORHANDEN`/`OrdnerEigenSuche` und `ORDNER_STANDARD_VORHANDEN`/`OrdnerStandardSuche` (alt: nur die erste), oder `DrLocator` hat nicht genau drei Zeilen (alt: eine), oder `DrLocator` hat nicht genau eine Zeile `EbeneSuche` ohne `Parent` mit dem Pfad `[CommonAppDataFolder]agent-workbench` und der Tiefe 0 (oder leer) |
 | `msi_ebene_bedingung` | `Upgrade` hat keine Zeile mit dem festen `UpgradeCode` und `WIX_UPGRADE_DETECTED`, oder `LaunchCondition` hat nicht die Bedingung und den Satz oben |
 | `msi_upgrade_folge` | `RemoveExistingProducts` fehlt in `InstallExecuteSequence` oder liegt nicht nach `InstallFiles` und vor `InstallFinalize` (neu, Entscheid des Orchestrators, 04.12.2026, U1) |
 | `msi_purge_sicher` | Die Tabelle `Property` hat keine Zeile `SecureCustomProperties`, oder deren Liste (durch `;` getrennt) hat keinen Eintrag genau `PURGE` (Nachtrag „Entfernen und `PURGE=1`“, Punkt 8; Entscheid des Orchestrators, 03.12.2026, Punkt 4). alt: keine Prüfung von `SecureCustomProperties` |
 | `msi_custom_action` | `CustomAction` hat außer den Zeilen des Merge Modules mit Typ 51 nicht genau die Zeilen `WbEinrichtenErstZurueck` (Ziel `--entfernen --rollback`, Typ 3410), `WbEinrichtenErst` (Ziel `--einrichten --erst`, Typ 3090), `WbEinrichtenErstFertig` (Ziel `--einrichten`, Typ 3666), `WbEinrichten` (Ziel `--einrichten`, Typ 3090), `WbEntfernen` (Ziel `--entfernen`, Typ 3154) und `WbEntfernenAlles` (Ziel `--entfernen --alles`, Typ 3154), je mit der Quelle Datei `bin/wb-plattform.exe` (ohne diese Datei keine Zeile), oder `InstallExecuteSequence` hat nicht genau einmal `WbEinrichtenErstZurueck`, `WbEinrichtenErst` und `WbEinrichtenErstFertig` mit der Bedingung `NOT Installed AND NOT WIX_UPGRADE_DETECTED` und genau einmal `WbEinrichten` mit `NOT REMOVE~="ALL" AND (Installed OR WIX_UPGRADE_DETECTED)`, in der Folge `InstallServices` < `WbEinrichtenErstZurueck` < `WbEinrichtenErst` < `WbEinrichtenErstFertig` < `WbEinrichten` < `StartServices`, oder nicht genau einmal `WbEntfernen` mit `REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE AND PURGE<>"1"` und `WbEntfernenAlles` mit `REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE AND PURGE="1"`, in der Folge `StopServices` < `WbEntfernen` < `WbEntfernenAlles` < `DeleteServices`; ohne die Datei ist jede dieser Zeilen in der Folge rot. Dazu der Vorstart nach A126 (Bau des Vertrags `gate`, G2): liegt `bin/wb-gate.exe` im Baum, genau eine Zeile `WbVorstartGate` (Ziel `--version`, Typ 3154, Quelle Datei `bin/wb-gate.exe`) und in `InstallExecuteSequence` genau einmal `WbVorstartGate` mit `NOT REMOVE~="ALL"` in der Folge `InstallFiles` < `WbVorstartGate` < `InstallFinalize`; ohne die Datei ist jede dieser Zeilen rot (alt: ohne Vorstart) (Nachtrag Teil B3; Nachtrag „Rollback der Erstinstallation (Teil B4)“; Nachtrag „Entfernen und `PURGE=1` (Teil B4, OPEN 42 b)“). alt: die vier Zeilen ohne `WbEntfernen` und `WbEntfernenAlles` und ohne die Folge zwischen `StopServices` und `DeleteServices`. Älter: nur die Zeilen `WbEinrichtenErst` und `WbEinrichten`, je Typ 3090, in der Folge `InstallServices` < `WbEinrichtenErst` < `WbEinrichten` < `StartServices`. Noch älter: genau `WbEinrichten` mit `NOT REMOVE~="ALL"` zwischen `InstallServices` und `StartServices`; davor „eine Zeile in `CustomAction` außer der des Merge Modules mit Typ 51“ |
 | `msi_dienst` | `ServiceInstall` und `ServiceControl` haben nicht genau die Zeilen von `DIENSTE` für die Programme des Baums (Spalten unten; `ServiceControl` mit dem Ereignis 163 für jeden Dienst, OPEN 44; alt: „mit dem Ereignis 162 für `wb-halter`, sonst 163“), oder `MsiServiceConfig` oder `MsiServiceConfigFailureActions` hat eine Zeile (Nachtrag Teil B3). alt: „eine Zeile in `ServiceInstall` (B3)“ |
+| `msi_dienst_konto` | ein Dienst in `ServiceInstall` läuft als LocalSystem (`StartName` leer, `LocalSystem`, `.\LocalSystem` oder `NT AUTHORITY\SYSTEM`, ohne Rücksicht auf die Schreibung) und steht nicht in `DIENST_LOCALSYSTEM`, oder ein Dienst aus `DIENST_LOCALSYSTEM` (heute nur `wb-helfer`) hat einen anderen Wert als die leere Spalte (Vertrag `windows-einschluss`, Abschnitt „Admin-Helfer (`helfer`)“; Entscheid des Orchestrators, 04.12.2026; neu) |
 | `msi_localdumps`, `msi_ereignisquelle`, `msi_registry` | ein Schlüssel von `localdumps.txt` hat nicht genau einen Wert `DumpCount` `#0` unter `HKLM` (Root 2), eine Ereignisquelle nicht genau einen Wert `TypesSupported` `#7` und genau einen Wert `EventMessageFile` `#%` mit dem Pfad `EREIGNIS_MELDUNGSDATEI` (Kandidat D, Entscheid des Orchestrators, 04.12.2026); ein `EventMessageFile` mit anderem Wert ist eine fremde Zeile (alt, Option A: „jedes `EventMessageFile` ist eine fremde Zeile“; davor: „oder, wenn ihr Programm im Bau liegt, nicht genau einen Wert `EventMessageFile` `#%[#<Datei-ID des Programms>]` (alt: nur `TypesSupported`); ein `EventMessageFile` mit anderem Wert oder einer Quelle ohne Programm im Bau ist eine fremde Zeile“); eine andere eigene Zeile in `Registry`, eine Zeile des Merge Modules dort oder ein Wert in einer Komponente ohne das Bit 64 Bit (256) ist `msi_registry` (neu, Nachtrag Teil B3) |
 | `msi_version` | `ProductVersion` ist nicht die Version des Baus (oder sie mit `.0`), oder `UpgradeCode` ist nicht der feste |
 
@@ -2703,9 +2718,10 @@ Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles 
    |---|---|---|---|---|
    | `lib/wb-halter.exe` | `wb-halter` | `NT SERVICE\wb-halter` | `auto` (2) | nichts |
    | `bin/wb-plattform.exe` | `wb-plattform` | `NT SERVICE\wb-plattform` | `auto` (2) (Antwort 3; alt: `demand` (3)) | nichts |
+   | `lib/wb-helfer.exe` | `wb-helfer` | LocalSystem (Spalte `StartName` leer) | `auto` (2) | nichts |
 
-   Für beide gilt: `Type="ownProcess"` (16), `ErrorControl="normal"` mit `Vital="yes"` (32769), `DisplayName` gleich dem Namen, kein
-   Kennwort, keine Argumente, keine Gruppe, keine Beschreibung. `ServiceControl` für beide Dienste mit `Start="install" Stop="both"
+   Für alle drei gilt (alt: „Für beide gilt“, ohne `wb-helfer`): `Type="ownProcess"` (16), `ErrorControl="normal"` mit `Vital="yes"` (32769), `DisplayName` gleich dem Namen, kein
+   Kennwort, keine Argumente, keine Gruppe, keine Beschreibung. `ServiceControl` für alle drei Dienste mit `Start="install" Stop="both"
    Remove="uninstall" Wait="yes"` (Ereignis 163, Warten 1): Der Halter hat den Dienstrahmen (Halter-Vertrag, Abschnitt 2.2a,
    „Dienstrahmen“; OPEN 44, geschlossen), und `DIENST_OHNE_START` ist leer. Das Tor prüft das Ereignis je Dienst; ein Ereignis außer 163
    ist rot (`msi_dienst`, Fälle `halter ohne start`, `halter nur start`, `plattform ohne start`). alt: „**`wb-halter` startet die MSI bei
@@ -2718,6 +2734,22 @@ Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles 
    (`NT SERVICE\wb-modellweg`, hängt an `wb-halter`; Halter-Vertrag 2.2a, Vertrag `modellweg` Abschnitt 17a.9) hat noch kein Programm
    in der Positivliste; sein Eintrag kommt mit der Zeile `dienst` seines Programms (Antwort 5). Fall `test_wxs_service_dependency_comes_from_the_table_of_services`
    zeigt die Mechanik mit einem Eintrag, den die Liste noch nicht hat.
+
+   **Der Admin-Helfer `wb-helfer`** (Vertrag `windows-einschluss`, Abschnitt „Admin-Helfer (`helfer`)“; Entscheid des Orchestrators, 04.12.2026). Programm `wb-helfer` des Crates `plattform-helfer`, Zeile
+   `dienst lib/wb-helfer.exe bin:plattform-helfer:wb-helfer` der Positivliste. Er startet `auto` ohne Abhängigkeit, und die MSI startet
+   ihn bei der Installation (Ereignis 163). Grund: Ohne Helfer antwortet der Plattformdienst auf `projekt_neu` mit
+   `dienst.helfer_fehlt`. Er ist die eine Ausnahme vom Konto `NT SERVICE\<name>`: Er läuft als LocalSystem ohne Kennwort, weil er die
+   Loopback-Ausnahmen des Systems ändert. `DIENST_LOCALSYSTEM` in `rust/paket/bau.py` nennt genau ihn. Die Quelldatei schreibt an
+   seinem `ServiceInstall` kein Attribut `Account`; die Spalte `StartName` bleibt leer (null), und `CreateService` nimmt dann
+   LocalSystem (Dokumentation der Tabelle `ServiceInstall` des Windows Installer: „The CreateService function uses the LocalSystem
+   account if StartName is specified as null“). Dass WiX 5 ohne `Account` eine leere Spalte schreibt, ist hergeleitet, nicht an
+   einer gebauten MSI gemessen. Der Dienst bekommt keine eigene Sicherheitsbeschreibung: Starten und Stoppen bleiben nach der Vorgabe
+   des Dienststeuerungsmanagers bei den Administratoren und `SYSTEM`. Das Tor prüft das Konto mit eigenem Code `msi_dienst_konto`: Ein
+   Dienst unter LocalSystem (Spalte leer, `LocalSystem`, `.\LocalSystem` oder `NT AUTHORITY\SYSTEM`, ohne Rücksicht auf die
+   Schreibung), der nicht in `DIENST_LOCALSYSTEM` steht, ist rot; ein Dienst der Menge mit einem anderen Wert als der leeren Spalte
+   ist rot. Fälle: `test_the_admin_helper_is_the_one_service_under_localsystem` und `test_tor_positive_lists_of_part_b3` (Fälle
+   `konto …` und `helfer …`). Eine Ereignisquelle `wb-helfer` gehört dazu (Punkt 5), denn der Helfer schreibt Ereignisse dieser
+   Quelle. `wb-helfer.exe` hat eine Zeile in `localdumps.txt` (Punkt 4).
 2. **Rahmenwerte des Dienstes** (Rechte nach Punkt 5, Wiederanlauf nach Punkt 6 des Nachtrags „Dienstrahmen“). Sie setzt
    `wb-plattform.exe --einrichten` mit den beiden Rahmenfunktionen, nicht WiX. Der Kern von WiX hätte dafür `ServiceConfig` und
    `ServiceConfigFailureActions` (Tabellen `MsiServiceConfig` und `MsiServiceConfigFailureActions`); gemessen ist nur der Weg über die
@@ -2777,16 +2809,17 @@ Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles 
    Key="SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\<schluessel>" Name="DumpCount" Type="integer" Value="0"/>`, alle in
    einer eigenen Komponente unter dem Produktordner (Schlüssel der GUID `registry:localdumps`). `wxs` und `msi-tor` lesen die Liste und
    prüfen sie vorher wie `lieferliste`; ein Schlüssel außerhalb der Form oder doppelt ergibt in `wxs_text` `wxs_localdumps`.
-5. **Ereignisquellen** `wb-halter` und `wb-plattform` (`EREIGNISQUELLEN`): je ein Wert `<RegistryValue Root="HKLM"
-   Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\<name>" Name="TypesSupported" Type="integer" Value="7"/>`, beide in
+5. **Ereignisquellen** `wb-halter`, `wb-plattform` und `wb-helfer` (`EREIGNISQUELLEN`; `wb-helfer`: Entscheid des Orchestrators,
+   04.12.2026, weil der Admin-Helfer Ereignisse dieser Quelle schreibt; alt: nur `wb-halter` und `wb-plattform`): je ein Wert `<RegistryValue Root="HKLM"
+   Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\<name>" Name="TypesSupported" Type="integer" Value="7"/>`, alle in
    einer eigenen Komponente (`registry:ereignisquellen`, Schlüsselpfad `TypesSupported` von `wb-halter`). Der Schlüssel trägt die Quelle
    im Protokoll „Application“ ein; `util:EventSource` aus der Erweiterung Util entfällt.
 
    **`EventMessageFile` auf eine Meldungsdatei des Systems** (Entscheid des Orchestrators, 04.12.2026, Kandidat D). Je Quelle
    zusätzlich ein Wert `<RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\<name>"
    Name="EventMessageFile" Type="expandable" Value="%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\EventLogMessages.dll"/>` in
-   derselben Komponente (`EREIGNIS_MELDUNGSDATEI`). Die Datei gehört zu Windows und meldet je ID nur `%1`. Jedes Ereignis beider
-   Quellen trägt seine Zeile als erste Einfügung; die Einrichtung schreibt dafür die feste Zeile ihrer ID aus der Meldungstabelle
+   derselben Komponente (`EREIGNIS_MELDUNGSDATEI`). Die Datei gehört zu Windows und meldet je ID nur `%1`. Jedes Ereignis jeder
+   Quelle trägt seine Zeile als erste Einfügung (alt: „beider Quellen“); die Einrichtung schreibt dafür die feste Zeile ihrer ID aus der Meldungstabelle
    (`einrichten::ereignis_zeile`), mit denselben Datenbytes. Das Tabellentor nimmt genau diesen Wert an (`#%` und der Pfad); ein
    Programm des Pakets, ein anderer Pfad oder `REG_SZ` ist eine fremde Zeile (`msi_registry`), Fehlen oder Doppelung
    `msi_ereignisquelle`.
@@ -2827,7 +2860,7 @@ Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles 
    im eigenen Programm kommt vor der ersten Auslieferung an die Firma (OPEN 41).“
 6. **64 Bit.** Der Bau ruft `wix build -arch x64`; jede Komponente ist damit 64 Bit (Attribut 256), und die Werte landen nicht unter
    `WOW6432Node` (hergeleitet). Das Tor prüft das Bit an jeder Komponente mit einem Wert (`msi_registry`).
-7. **Tor** (Codes in der Tabelle des Tabellentors): `msi_dienst`, `msi_custom_action`, `msi_wix_binary`, `msi_localdumps`,
+7. **Tor** (Codes in der Tabelle des Tabellentors): `msi_dienst`, `msi_dienst_konto`, `msi_custom_action`, `msi_wix_binary`, `msi_localdumps`,
    `msi_ereignisquelle`, `msi_registry` sind Positivlisten mit genau den Zeilen dieses Nachtrags; jede andere Zeile ist rot. `ServiceInstall`,
    `ServiceControl`, `CustomAction`, `Binary` und `MsiServiceConfig*` dürfen fehlen (dann leer), `Registry` und `InstallExecuteSequence` nicht.
    Ob der Windows Installer `Dependencies` mit einem `[~]` am Ende schreibt, ist nicht gemessen; das Tor vergleicht die Namen zwischen den
@@ -3010,9 +3043,11 @@ Laufwerks. Authenticated Users haben dann Ändern (`0x1301bf`) auf den Ordner un
 tritt das nicht auf (Fall W1). Weil Programme des Ordners als Dienste laufen, ist das hergeleitet eine Rechteausweitung bis SYSTEM.
 
 Entscheid des Orchestrators (05.12.2026): Die MSI setzt auf `INSTALLFOLDER` immer eine geschützte Liste wie Program Files, auch im
-Standardordner: `D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)`. SYSTEM und Administratoren haben vollen Zugriff, Nutzer
-lesen und führen aus; die Einträge gelten vererbt für Unterordner und Dateien, von oben erbt der Ordner nichts (`P`). Kein Besitzer und
-keine Gruppe in der SDDL. Keine `LaunchCondition` auf `ProgramFiles64Folder`: Administratoren einer Firma dürfen einen eigenen Pfad wählen.
+Standardordner: `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)`. SYSTEM und Administratoren haben vollen Zugriff, Nutzer
+lesen und führen aus; die Einträge gelten vererbt für Unterordner und Dateien, von oben erbt der Ordner nichts (`P`). Besitzer sind die
+Administratoren, Gruppe SYSTEM, wie bei der Ebene unter `%ProgramData%`. `OW` (OWNER RIGHTS) hat nur Lesen und Ausführen; damit verliert
+der Besitzer eines Objekts darunter seine impliziten Rechte READ_CONTROL und WRITE_DAC (Entscheid des Orchestrators, 05.12.2026, OPEN
+05.12.b Punkte 2 und 3). alt: `D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)`, ohne Besitzer und Gruppe. Keine `LaunchCondition` auf `ProgramFiles64Folder`: Administratoren einer Firma dürfen einen eigenen Pfad wählen.
 
 Form: eine Komponente `ordnerrechte:installfolder` (GUID wie jede Komponente aus ihrem Schlüssel) direkt in `INSTALLFOLDER`, ohne Datei,
 mit `CreateFolder` und `PermissionEx` (Kern von WiX 5, Tabelle `MsiLockPermissionsEx`). Die Aktion `CreateFolders` (3700) setzt die Liste
@@ -3025,8 +3060,149 @@ und `bin\` sind für Users und Authenticated Users nicht schreibbar.
 
 OPEN 05.12.a: Ob Windows Installer die Liste beim Setzen auf vorhandene Unterordner und Dateien überträgt, ist nicht gemessen. Betroffen
 sind ein vorher angelegter Ordner mit Inhalt und ein Upgrade einer früheren Fassung mit eigenem Ordner. Erst die VM-Fälle oben messen es.
-OPEN 05.12.b: Ein vorher angelegter Ordner kann Dateien enthalten, die nicht aus der MSI stammen (etwa eine DLL neben einem Programm). Die
-Liste entfernt sie nicht. Ob die MSI dann abbricht oder solche Dateien meldet, ist nicht entschieden.
+**Vorhandener Produktordner: Abbruch der Erstinstallation** (Entscheid des Orchestrators, 05.12.2026, OPEN 05.12.b Punkte 1 und 4).
+Besteht `INSTALLFOLDER` bei einer Erstinstallation schon, leer oder nicht, bricht die MSI ab. Grund (hergeleitet, nicht gemessen): Wer den
+Ordner vorher anlegt, bleibt sein Besitzer; ein Besitzer kann die Liste später zurücksetzen, auch bei einem leeren Ordner. Ein vorher
+angelegter Ordner kann außerdem Dateien enthalten, die nicht aus der MSI stammen (etwa eine DLL neben einem Programm); die Liste entfernt
+sie nicht. Erstinstallation heißt: weder das eigene Produkt (`Installed`) noch eine ältere Fassung (`WIX_UPGRADE_DETECTED`, aus dem
+`UpgradeCode`); Upgrade und Reparatur sind ausgenommen. Nur Standardaktionen: zwei `DirectorySearch` in `AppSearch`, bevor
+`CostFinalize` die Ordner auflöst, `OrdnerEigenSuche` mit dem Pfad `[INSTALLFOLDER]` (nur gültig, wenn `INSTALLFOLDER` auf der
+Befehlszeile steht) und `OrdnerStandardSuche` mit `[ProgramFiles64Folder]agent-workbench`, dazu
+`<Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT ((INSTALLFOLDER AND ORDNER_EIGEN_VORHANDEN) OR (NOT INSTALLFOLDER AND
+ORDNER_STANDARD_VORHANDEN))" Message="…"/>`. Der Satz (ASCII, ohne Pfad einer Maschine): „Der Programmordner besteht schon:
+[INSTALLFOLDER] (ohne INSTALLFOLDER auf der Befehlszeile: [ProgramFiles64Folder]agent-workbench). Wer einen Ordner vor der Installation
+anlegt, bleibt sein Besitzer und koennte seine Rechte spaeter aendern; deshalb installiert das Paket nur in einen Ordner, den es selbst
+anlegt. Ein Administrator prueft den Inhalt, entfernt den Ordner und installiert dann neu, oder waehlt mit INSTALLFOLDER=<Pfad> einen
+Ordner, der noch nicht besteht.“ Gate-Code `msi_ordner_vorhanden`; Fälle in `test_bau.py`:
+`test_wxs_first_installation_stops_on_an_existing_product_folder`, `test_condition_of_the_existing_product_folder` (Erstinstallation mit
+Standardordner und mit eigenem Ordner bricht ab, Upgrade und Reparatur laufen, ohne `INSTALLFOLDER` zählt die Suche von `[INSTALLFOLDER]`
+nicht) und die Rotfälle in `test_tor_red_cases`.
+
+**Kein Schalter für einen vorhandenen Ordner** (Entscheid des Orchestrators, 05.12.2026): Ein vorher beschriebener Ordner kann zu Code
+als SYSTEM führen, bevor eine Prüfung greift (eine DLL in `bin\`, eine nicht ersetzte Datei, ein vorher geöffneter Griff). Ein vorhandener
+`INSTALLFOLDER` bricht die Erstinstallation deshalb immer ab. Das Rennfenster zwischen der Suche und dem Anlegen schließt das Programm
+`wb-ordner` (Nachtrag unten). alt: „Schalter `WB_VORHANDENER_ORDNER=1` (Punkt 2): noch nicht gebaut. […] Bis er steht, bricht jeder
+vorhandene Ordner ab (fail closed; Entscheid des Orchestrators, 05.12.2026).“
+
+#### Das Programm `wb-ordner` (Nachtrag zur Liste des Produktordners, 05.12.2026)
+
+Entscheid des Orchestrators (05.12.2026): Der Schalter `WB_VORHANDENER_ORDNER` wird nicht gebaut. Ein vorhandenes `INSTALLFOLDER` bricht
+jede Erstinstallation ab; der Absatz „Schalter … noch nicht gebaut“ oben ist damit ersetzt. Statt eines Modus von `wb-plattform.exe`
+legt ein eigenes kleines Programm den Ordner an und prüft das Ergebnis.
+
+**Kein Programm aus dem Produktordner.** Keine Custom Action dafür ist Typ 18 (ein installiertes Programm). Grund (hergeleitet): Ein
+Programm im Produktordner lädt eine Bibliothek, die keine KnownDLL ist, zuerst aus seinem eigenen Ordner; wer den Ordner vorher beschreibt,
+liegt so im Prozess eines Dienstes unter SYSTEM. `wb-ordner.exe` (Crate `plattform`, `src/bin/wb-ordner.rs`, Modul `ordnerpruefung`)
+liegt deshalb in der Tabelle `Binary` (Name `WbOrdner`, einzige erlaubte Zeile: `BINARY_ERLAUBT`, Z12) und läuft als Typ 2 (EXE aus
+`Binary`). Windows Installer schreibt es zum Lauf in einen eigenen temporären Ordner, nicht in den Produktordner.
+
+**Bau.** Eigener Aufruf, nur dieses Programm, statische C-Laufzeit, eigener Zielordner:
+`RUSTFLAGS="-C target-feature=+crt-static" CARGO_TARGET_DIR=<eigener Ordner> cargo build --locked --release --target
+x86_64-pc-windows-msvc -p plattform --bin wb-ordner` (im Kreuzbau über `cargo-xwin build` mit denselben Angaben). Ausgabe:
+`<eigener Ordner>/x86_64-pc-windows-msvc/release/wb-ordner.exe`. `bau.py msi` nimmt die Datei mit der Pflichtoption
+`--ordnerprogramm <pfad>` und gibt sie WiX als `-d OrdnerProgramm=<pfad>`. Vor WiX prüft `ordnerprogramm_pruefen` die Datei (fail
+closed, Exit 65):
+
+| Code | Bedeutung |
+|---|---|
+| `ordner_pe_form` | die Datei fehlt oder ist keine lesbare PE32+-Datei |
+| `ordner_import` | ein Import oder verzögerter Import außerhalb der festen Liste `ORDNER_PROGRAMM_IMPORTE` (`advapi32.dll`, `api-ms-win-core-synch-l1-2-0.dll`, `kernel32.dll`, `ntdll.dll`; Vergleich in Kleinbuchstaben, wortgleich, ohne Muster), auch eine DLL der C-Laufzeit oder ein anderes API-Set |
+| `ordner_ladeflag` | `DependentLoadFlags` ist nicht `0x800` (Abschnitt „Prüfung der Regel“) |
+| `attrappe_im_programm` | die Kennung der Attrappe steht im Programm (Nachtrag „Keine Attrappe im Lieferbau“) |
+
+Die Liste der Importe ist am msvc-Bau mit `llvm-objdump -p` gemessen (05.12.2026): `ADVAPI32.dll`, `KERNEL32.dll`, `ntdll.dll` und
+`api-ms-win-core-synch-l1-2-0.dll` (`WaitOnAddress`, `WakeByAddressAll`). Eine DLL außerhalb der KnownDLLs ist ein Befund an den
+Orchestrator, nie eine stille Erweiterung der Liste. Einzige Ausnahme (Entscheid des Orchestrators, 05.12.2026, eine Lockerung):
+`api-ms-win-core-synch-l1-2-0.dll`, nur dieser Name, kein Muster `api-ms-win-*`. Grund: Namen von API-Sets sind virtuell. Der Lader löst
+sie über das ApiSetSchema auf (hier zu `kernelbase.dll`, einer KnownDLL) und sucht sie nicht im Ordner des Programms (hergeleitet aus der
+Windows-Dokumentation zu API-Sets). Die Rust-Standardbibliothek braucht daraus `WaitOnAddress` und `WakeByAddressAll`. VM-Fall 10 prüft
+das; zeigt er einen Zugriff, fällt die Ausnahme (dann ein Programm ohne std). alt: nur `advapi32.dll`, `kernel32.dll`, `ntdll.dll`.
+
+**Drei Custom Actions**, je deferred als SYSTEM (`Impersonate="no"`), nur bei der Erstinstallation (`NOT Installed AND NOT
+WIX_UPGRADE_DETECTED`, dieselbe Bedingung wie `--einrichten --erst`); Upgrade und Reparatur laufen ohne sie:
+
+| Aktion | Ziel | Typ | Ort in `InstallExecuteSequence` |
+|---|---|---|---|
+| `WbOrdnerAnlegen` | `--anlegen "[INSTALLFOLDER]\"` | 3074 (2 + 0x400 + 0x800, Rückgabe geprüft) | direkt vor `WbOrdnerAnlegenZurueck` |
+| `WbOrdnerAnlegenZurueck` | `--zurueck "[INSTALLFOLDER]\"` | 3394 (2 + 0x40 + 0x100 + 0x400 + 0x800, Rollback, Rückgabe nicht geprüft) | direkt vor `CreateFolders` |
+| `WbOrdnerPruefen` | `--pruefen "[INSTALLFOLDER]\"` | 3074 | direkt nach `InstallFiles`, vor `WbVorstartGate` (dieses nun `After="WbOrdnerPruefen"`; alt: `After="InstallFiles"`) |
+
+Tor (`msi-tor`): Code `msi_ordner_aktion`, wenn `Binary` nicht genau eine Zeile `WbOrdner` hat oder die Folge `InstallInitialize` <
+`WbOrdnerAnlegen` < `WbOrdnerAnlegenZurueck` < `CreateFolders` und `InstallFiles` < `WbOrdnerPruefen` < (`WbVorstartGate`, wenn sein
+Programm im Baum liegt) < `InstallFinalize` nicht je einmal mit der Bedingung der Erstinstallation steht. Die drei Zeilen in
+`CustomAction` (Quelle `WbOrdner`, Ziel und Typ wie oben) gehören zur Positivliste von `msi_custom_action`, bei jedem Bau. Der Code
+`msi_wix_binary` gilt weiter für jeden anderen Namen in `Binary`.
+
+**Entscheid A: der Ordner als Argument, kein Typ 51** (angenommen vom Orchestrator, 05.12.2026). Windows Installer formatiert die
+Spalte `Target` einer deferred Aktion beim Schreiben des Skripts (hergeleitet); `"[INSTALLFOLDER]\"` behält den abschließenden `\` der
+Eigenschaft und schließt das Anführungszeichen (zwei `\` vor `"` sind nach den Regeln von `CommandLineToArgvW` ein `\`). Grund: Ein
+EXE liest `CustomActionData` nie; eine Zeile Typ 51 wäre eine weitere Zeile ohne Wirkung. VM-Fall „Argument kommt an“.
+
+**Entscheid: Anlegen über Griffe vom Laufwerk an** (angenommen vom Orchestrator, 05.12.2026). `--anlegen` öffnet die Wurzel des
+Laufwerks und jede Stufe darunter relativ zum Griff der vorigen (`NtCreateFile` mit `RootDirectory`, ohne Folgen eines Umleitungspunkts,
+ohne `FILE_SHARE_DELETE`), bis höchstens 32 Stufen. Jeder Elternordner muss ein Ordner ohne Umleitungspunkt sein, als Besitzer SYSTEM,
+die Administratoren oder TrustedInstaller haben und darf keinem anderen SID als SYSTEM, Administratoren, OWNER RIGHTS oder
+TrustedInstaller in einem nicht nur vererbenden Eintrag `DELETE`, `WRITE_DAC`, `WRITE_OWNER`, `FILE_DELETE_CHILD` oder `GENERIC_ALL`
+geben. Dann legt es `INSTALLFOLDER` relativ zum festgehaltenen Elterngriff mit `FILE_CREATE` und dem Deskriptor `ORDNER_RECHTE` an,
+atomar mit der Liste. Grund: Zwischen Prüfung und Anlegen kann niemand einen Elternordner tauschen, solange die Griffe offen sind; ein
+Elternordner, den ein Nutzer ändern darf, erlaubt den Tausch trotzdem. VM-Fall „Elternordner mit fremdem Besitzer bricht ab“.
+
+**Fehlender Elternordner: Abbruch mit Meldung.** `wb-ordner` legt nie einen Elternordner an (er bekäme keine Liste). Fehlt einer, endet
+`--anlegen` mit 71 `ordner.eltern_fehlt` und die Installation bricht ab. Besteht `INSTALLFOLDER` schon, endet es mit 73 `ordner.besteht`
+(auch wenn ein anderer ihn zwischen `AppSearch` und `CreateFolders` angelegt hat).
+
+**Rollback nur für den eigenen Ordner.** Die Rollback-Aktion steht nach `WbOrdnerAnlegen`, nicht davor. Windows Installer nimmt eine
+Rollback-Aktion in das Rollback-Skript auf, wenn das Skript sie erreicht (hergeleitet). Endet `--anlegen` mit einem Fehler (etwa 73
+`ordner.besteht`), steht `--zurueck` also nicht im Rollback-Skript und entfernt keinen Ordner, den `--anlegen` nicht angelegt hat.
+Scheitert `--anlegen` nach dem Anlegen noch in derselben Aktion (Rückprüfung: Attribute, Umleitungspunkt, Art, Liste, oder ein
+gescheiterter Aufruf dabei), steht die Rollback-Aktion noch nicht im Skript. Dann entfernt `--anlegen` den eben angelegten, leeren Ordner
+vor seinem Fehler selbst, über den gehaltenen Griff (`FILE_DISPOSITION_INFO`, Griff mit `DELETE` aus dem Anlegen), nie über einen Pfad;
+scheitert dieses Entfernen, bleibt der erste Fehler der Fehler. Nach bestandener Rückprüfung gibt es keinen Fehlerweg mehr, die Griffe
+werden nur geschlossen. Testfall: `anlegen_liest_den_neuen_ordner_zurueck` in `ordnerpruefung/tests.rs`. `--zurueck` entfernt den
+Ordner zusätzlich nur, wenn er leer ist und genau `ORDNER_RECHTE` trägt (Besitzer, Gruppe, geschützte Liste); fehlt er, endet es ohne
+Änderung. Grund: Ein Rollback darf keinen fremden Ordner löschen. VM-Fall 7 misst die Aufnahme in das Rollback-Skript.
+
+**Prüfung des Ergebnisses.** `--pruefen` öffnet den Ordner wie `--anlegen` (Elternordner geprüft) und prüft: der Ordner selbst trägt
+genau `ORDNER_RECHTE`, also Besitzer die Administratoren (`BA`), Gruppe SYSTEM (`SY`) und die geschützte Liste (Besitzer SYSTEM oder eine
+andere Gruppe ist `besitzer` oder `gruppe`; die Lesung fragt Besitzer, Gruppe und Liste ab; Entscheid O:BAG:SY,
+05.12.2026); jeder Eintrag darunter hat als Besitzer SYSTEM oder die Administratoren, keine geschützte Liste und nur geerbte Einträge
+(Ordner `OICI`, Dateien ohne Flags); kein Eintrag ist ein Umleitungspunkt oder hat mehr als einen Verweis; jede Datei außer
+`manifest.json` steht im Manifest, hat dessen Größe und `sha256` (eigene Umsetzung nach FIPS 180-4, keine neue Abhängigkeit); jede Datei
+des Manifests ist da. Eine Datei (auch `manifest.json`) öffnet es nur mit `FILE_SHARE_READ`: Hält ein anderer einen Schreibgriff, scheitert
+das Öffnen und die Installation bricht ab (70 `ordner.oeffnen`); solange der Griff gehalten wird, kann niemand die Datei schreiben, also
+ist der gehashte Inhalt der bleibende (Entscheid des Orchestrators, 05.12.2026). Ein leeres oder unlesbares Soll
+der Liste ist ein Fehler (`liste`), nie eine leere Liste. Grenzen: höchstens 4096 Einträge, Tiefe 16, Manifest höchstens
+1 048 576 Byte. **`WbOrdnerPruefen` prüft das
+Ergebnis der MSI; es ist keine Abwehr gegen einen vorher beschriebenen Ordner. Die Abwehr ist der Abbruch bei vorhandenem Ordner.**
+
+**Exitcodes und Meldung.** 0 erfolgreich; 64 unbekannter Aufruf; 69 nicht Windows; 70 ein Systemaufruf schlug fehl; 71 ein Ordner oder
+Eintrag ist nicht wie gefordert; 73 der Ordner besteht schon. Eine Zeile auf stderr: `wb-ordner <modus>: <code> ordner.<ursache>
+<pfad> (Fehler <zahl>)`; Pfad nur aus `[A-Za-z0-9._/-]` (anderes als `?`), höchstens 200 Zeichen. Ursachen: `laufwerk`, `weg`,
+`eltern_umgelenkt`, `eltern_art`, `eltern_besitzer`, `eltern_liste`, `eltern_fehlt`, `besteht`, `anlegen`, `fehlt`, `art`,
+`umgelenkt`, `besitzer`, `gruppe`, `liste`, `zu_viele`, `zusatz`, `verweis`, `hash`, `manifest`, `nicht_leer`, `oeffnen`, `info`, `sddl`,
+`lesen`, `loeschen`. Dazu ein Ereignis der Quelle `wb-plattform` im Protokoll Application, Typ Fehler, ID 200 plus Exitcode, Text ohne
+Pfad. Die Meldungsdatei der Quelle (`EventLogMessages.dll`) zeigt den Text als `%1`.
+
+Fälle: Rust-Tests in `ordnerpruefung/tests.rs` mit einer Attrappe des Systems; `test_bau.py`:
+`test_wxs_product_folder_program_runs_from_binary`, `test_program_of_the_product_folder_imports_only_the_fixed_list`,
+`test_msi_red_program_of_the_product_folder_stops_before_wix` und die Rotfälle `ordner …` in `test_tor_red_cases`.
+
+VM-Fälle (vor Auslieferung, offen):
+
+1. Argument kommt an: Erstinstallation mit `INSTALLFOLDER=C:\Wb Leer\x`; das Ereignis bzw. der Ordner zeigt den Pfad mit Leerzeichen.
+2. Elternordner mit fremdem Besitzer bricht ab: `C:\Fremd` gehört einem Nutzer, `INSTALLFOLDER=C:\Fremd\wb`; Exit 71
+   `ordner.eltern_besitzer`, Installation zurückgerollt, `C:\Fremd\wb` besteht nicht.
+3. Junction: `C:\J` ist eine Junction auf einen Ordner eines Nutzers, `INSTALLFOLDER=C:\J\wb`; Abbruch mit `ordner.eltern_umgelenkt`.
+4. DLL im Zeitfenster: ein Nutzer versucht zwischen `AppSearch` und `CreateFolders` den Ordner mit einer DLL anzulegen; Abbruch mit 73
+   `ordner.besteht`, keine Datei des Nutzers im Ordner nach dem Rollback.
+5. Fehlender Elternordner: `INSTALLFOLDER=C:\Gibt\Es\Nicht`; Abbruch mit 71 `ordner.eltern_fehlt`.
+6. W1 und W2: Standardordner und eigener Ordner tragen nach der Installation `ORDNER_RECHTE`, `WbOrdnerPruefen` endet mit 0.
+7. Rollback: Abbruch nach `WbOrdnerAnlegen` (etwa durch einen roten Dienst) entfernt den leeren Ordner; ein Abbruch durch `WbOrdnerAnlegen`
+   selbst (73 bei vorhandenem Ordner) läuft `WbOrdnerAnlegenZurueck` nicht (Protokoll `msiexec /l*v`), der vorhandene Ordner bleibt.
+8. Upgrade und Reparatur laufen ohne die drei Aktionen (Protokoll `msiexec /l*v`).
+9. OPEN 05.12.a bleibt: ob die Liste auf vorhandene Unterordner übertragen wird, misst die VM.
+10. API-Set: Process Monitor zeigt beim Lauf von `WbOrdnerAnlegen` und `WbOrdnerPruefen` keinen Dateizugriff auf
+   `api-ms-win-core-synch-l1-2-0.dll` außerhalb von `System32`. Zeigt er einen, fällt die Ausnahme der Importliste (dann ohne std).
 
 ### Entfernen und `PURGE=1` (Teil B4, OPEN 42 b, Nachtrag 03.12.2026)
 
@@ -3179,6 +3355,27 @@ Verhalten des Windows Installer ist hergeleitet.
     `fehler_der_filter_engine_ist_74_und_die_ordner_gehen`, `rollback_nimmt_die_eintraege_nur_mit_marke` und fünf weitere
     (`rust/crates/plattform/src/einrichten/tests.rs`). Gemessen unter Windows ist nichts davon. alt: Die Einträge der Filter-Engine
     blieben nach `msiexec /x` und nach `PURGE=1` stehen.
+
+11. **Der Admin-Helfer ist vor `--entfernen` gestoppt** (Vertrag `windows-einschluss`, Abschnitt „Admin-Helfer (`helfer`)“; Entscheid des Orchestrators, 04.12.2026). Folge beim Entfernen
+    ohne Upgrade: `StopServices` < `WbEntfernen` < `WbEntfernenAlles` < `DeleteServices` < `RemoveFiles`. `StopServices` hält jeden
+    Dienst an, dessen Zeile in `ServiceControl` das Bit 32 (Stopp beim Entfernen) trägt und dessen Komponente entfernt wird; das
+    Ereignis 163 von `wb-helfer` trägt es (163 = 1 + 2 + 32 + 128). Darum ist `wb-helfer` wie `wb-halter` und `wb-plattform` gestoppt,
+    bevor `--entfernen` oder `--entfernen --alles` läuft, und `DeleteServices` entfernt den Dienst erst danach (hergeleitet aus der
+    Dokumentation des Windows Installer und aus den Tabellen; das Tor prüft Ereignis und Folge mit `msi_dienst` und
+    `msi_custom_action`). Der Helfer hat keinen eigenen Aufruf beim Entfernen und keine Custom Action.
+12. **Objekte der Filter-Engine des Plattformdienstes** (Vertrag `windows-einschluss`, Abschnitt „Admin-Helfer (`helfer`)“; Entscheid des Orchestrators, 04.12.2026). Die MSI legt
+    keine Objekte der Filter-Engine an und hat dafür keine Custom Action. Der Plattformdienst legt sie zur Laufzeit an (Schritt N1 des
+    Plattformdienstes). Feste Schlüssel:
+
+    | Objekt | Schlüssel (GUID) |
+    |---|---|
+    | Provider | `e3b7e26e-8845-4759-b12e-37818fcb6220` |
+    | Sublayer | `bcfd7911-9d24-48a5-b60b-dbd6d098ef71` |
+    | reservierter Sublayer | `e98eae53-ef17-4f11-8c2f-1fb33f0d0ed1` |
+
+    Filter tragen einen zufälligen Schlüssel und liegen nur in diesen beiden Sublayern. `wb-plattform --entfernen` nimmt diese Objekte
+    beim Entfernen mit und ohne `PURGE=1` (Schritt N1 des Plattformdienstes, nicht Teil dieses Vertrags); die Stelle ist die aus
+    Punkt 1. Der Stand nach dem Entfernen ist Außentest AT-17 (nicht gemessen).
 
 ### Keine Attrappe im Lieferbau (Nachtrag 02.12.2026)
 
@@ -3568,10 +3765,12 @@ in der Positivliste und in der Ausschlussliste; keine bestehende Zeile ändert s
 
 | Datei im Arbeitsbaum | Ziel Ubuntu | Ziel Windows | sha256 |
 |---|---|---|---|
-| `huellen/pi/wb-gate.js` | `usr/lib/werkbank/gate/pi/wb-gate.js` | `lib/gate/pi/wb-gate.js` | `c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262` |
+| `huellen/pi/wb-gate.js` | `usr/lib/werkbank/gate/pi/wb-gate.js` | `lib/gate/pi/wb-gate.js` | `e9d86c7326ca113de1a51aff5678b8ef27958ab7511f5792b93cf218ecaec832` |
 | `huellen/opencode/wb-gate.js` | `usr/lib/werkbank/gate/opencode/wb-gate.js` | `lib/gate/opencode/wb-gate.js` | `a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d` |
 
-Herkunft: eigene Dateien des Projekts, Fassung 1 (Kopf der Datei). Die sha256 der Tabelle ist gemessen (`shasum -a 256`); maßgeblich ist
+Herkunft: eigene Dateien des Projekts, pi in Fassung 2, opencode in Fassung 1 (Kopf der Datei). Fassung 2 der Hülle von pi schreibt
+die Zeile für den Vorlauf des Starts (Vertrag `start`, „Ladebeleg der Hülle von `pi`“). alt: „Fassung 1 (Kopf der Datei)“, sha256 von
+pi `c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262`. Die sha256 der Tabelle ist gemessen (`shasum -a 256`); maßgeblich ist
 die Zeile der Positivliste, und der Prüfer vergleicht sie mit der Datei. Ändert sich eine Hülle, ändern sich ihre Zeilen in beiden
 Positivlisten und diese Tabelle.
 
@@ -3909,6 +4108,9 @@ Alle laufen in einer Windows-VM (eigener Schnappschuss je Lauf, kein Token in de
 | AT-13 | Version 1 installiert, Paket der Version 2 | Version 2 einspielen, danach Rückweg auf 1 (A76) | `werkbank-kern --version` zeigt zuerst 2, dann 1 (Entscheid des Orchestrators, 03.12.2026; alt: „`wb --version` zeigt zuerst 2, dann 1“); Nutzerdaten bleiben. Unter Windows steht `werkbank-kern` für `bin\wb-dienst.exe`; die Fassung des Crates `dienst` ist die Fassung des Pakets, `bau.py msi` prüft das (OPEN 50 (a) und 52 (a)). `wb-dienst --version` ist gebaut (OPEN 50); alt: „Heute nicht ausführbar: `wb-dienst --version` ist noch nicht gebaut (OPEN 50).“ Älter, alt: „Heute nicht ausführbar: OPEN 50 und OPEN 52 (Fassung des Pakets statt des Crates)“ | Versionsausgabe, Prüfsumme der Nutzerdaten |
 | AT-14 | frisch installiertes Paket (Nachtrag 01.12.2026) | `reg query "HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps" /s`; danach jedes Programm der Liste `LocalDumps` einmal starten; dann die MSI entfernen und die Abfrage wiederholen | nach der Installation genau die Schlüssel der Liste, je `DumpCount` `REG_DWORD` 0; kein Start endet mit Exit 5; nach dem Entfernen ist keiner der Schlüssel da | Schlüssel und Werte, Rückgabewerte der Starts |
 | AT-15 | frische VM ohne Visual-C++-Redistributable (Nachtrag 01.12.2026; Option B) | (a) die Programme der Positivliste ohne MSI in einen Ordner kopieren und je mit `--version` oder dem kleinsten Aufruf starten; (b) die MSI installieren (mit dem Merge Module) und dieselben Aufrufe aus `%ProgramFiles%\agent-workbench\` | (a) jeder Start endet mit `0xc0000135` (fehlende DLL `VCRUNTIME140.dll`); (b) kein Start scheitert an einer fehlenden DLL, `%SystemRoot%\System32\vcruntime140.dll` hat die Dateifassung 14.44.35211.0; `bau.py crt` über die entpackten Programme ist grün | Rückgabewerte je Fall, Dateifassung, Ausgabe von `bau.py crt`. alt: „kein Start scheitert an einer fehlenden DLL (`0xc0000135`)“ ohne Merge Module |
+| AT-16 | frisch installiertes Paket (Vertrag `windows-einschluss`, Abschnitt „Admin-Helfer (`helfer`)“; Entscheid des Orchestrators, 04.12.2026) | `sc.exe qc wb-helfer`, `sc.exe query wb-helfer` | `SERVICE_START_NAME` `LocalSystem`, `START_TYPE` 2 (`AUTO_START`), `STATE` 4 (`RUNNING`), keine Abhängigkeit; `wb-halter` und `wb-plattform` laufen unter `NT SERVICE\<name>` | **nicht gemessen** |
+| AT-17 | installiertes Paket, ein Projekt mit Ausnahme angelegt, je ein Lauf ohne und mit `PURGE=1` | `msiexec /x <msi>` bzw. `msiexec /x <msi> PURGE=1`; danach `sc.exe query wb-helfer`, `netsh wfp show state` (oder `FwpmProviderGetByKey0`, `FwpmSubLayerGetByKey0` und eine Aufzählung der Filter je Sublayer) | in beiden Läufen: kein Dienst `wb-helfer` (Fehler 1060); kein Provider `e3b7e26e-8845-4759-b12e-37818fcb6220`, kein Sublayer `bcfd7911-9d24-48a5-b60b-dbd6d098ef71` oder `e98eae53-ef17-4f11-8c2f-1fb33f0d0ed1`; kein Filter in diesen Sublayern; im Protokoll von `msiexec` liegt `StopServices` vor `WbEntfernen` bzw. `WbEntfernenAlles` | **nicht gemessen** |
+| AT-18 | Version 1 installiert, `wb-helfer` läuft, Paket der Version 2 | Version 2 einspielen; danach `sc.exe qc wb-helfer` und `sc.exe query wb-helfer` | der Dienst besteht weiter, Konto `LocalSystem`, Start 2, `STATE` 4 (`RUNNING`); `WbEntfernen` und `WbEntfernenAlles` laufen nicht | **nicht gemessen** |
 
 ## Abstimmung mit den anderen Bausteinen
 

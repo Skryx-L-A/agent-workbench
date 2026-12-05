@@ -1,0 +1,1769 @@
+{
+ "name": "kosten-preise-form-ungueltig",
+ "anforderungen": [
+  "A85",
+  "A27"
+ ],
+ "beschreibung": "ungültige Formen von kosten.preise je Feld: waehrung klein, vierstellig oder zweistellig; einheit 10, -1, keine Ganzzahl, Text; ein Preis negativ, 1000001 oder keine Ganzzahl; ein Modell doppelt; 17 Modelle; 65 Routen; eine leere Modellliste; ein Zusatzfeld oben und im Modell; eine Route groß; ein Modell mit Leerzeichen; ein fehlendes Feld; routen als Liste; keine Objekte; kosten.mitschreiben als Text und Zahl; gültig sind {} und die Grenzen 16 Modelle, 64 Routen, Preise 0 und 1000000, einheit 0",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "eur",
+     "einheit": 9,
+     "routen": {
+      "cloud-a": [
+       {
+        "modell": "cloud-a/modell-a",
+        "preis_ein": 3000,
+        "preis_aus": 15000
+       },
+       {
+        "modell": "cloud-a/modell-b",
+        "preis_ein": 1,
+        "preis_aus": 2
+       }
+      ],
+      "lokal": [
+       {
+        "modell": "lokal/modell-a",
+        "preis_ein": 0,
+        "preis_aus": 0
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EURO",
+     "einheit": 9,
+     "routen": {
+      "cloud-a": [
+       {
+        "modell": "cloud-a/modell-a",
+        "preis_ein": 3000,
+        "preis_aus": 15000
+       },
+       {
+        "modell": "cloud-a/modell-b",
+        "preis_ein": 1,
+        "preis_aus": 2
+       }
+      ],
+      "lokal": [
+       {
+        "modell": "lokal/modell-a",
+        "preis_ein": 0,
+        "preis_aus": 0
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EU",
+     "einheit": 9,
+     "routen": {
+      "cloud-a": [
+       {
+        "modell": "cloud-a/modell-a",
+        "preis_ein": 3000,
+        "preis_aus": 15000
+       },
+       {
+        "modell": "cloud-a/modell-b",
+        "preis_ein": 1,
+        "preis_aus": 2
+       }
+      ],
+      "lokal": [
+       {
+        "modell": "lokal/modell-a",
+        "preis_ein": 0,
+        "preis_aus": 0
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 10,
+     "routen": {
+      "cloud-a": [
+       {
+        "modell": "cloud-a/modell-a",
+        "preis_ein": 3000,
+        "preis_aus": 15000
+       },
+       {
+        "modell": "cloud-a/modell-b",
+        "preis_ein": 1,
+        "preis_aus": 2
+       }
+      ],
+      "lokal": [
+       {
+        "modell": "lokal/modell-a",
+        "preis_ein": 0,
+        "preis_aus": 0
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": -1,
+     "routen": {
+      "cloud-a": [
+       {
+        "modell": "cloud-a/modell-a",
+        "preis_ein": 3000,
+        "preis_aus": 15000
+       },
+       {
+        "modell": "cloud-a/modell-b",
+        "preis_ein": 1,
+        "preis_aus": 2
+       }
+      ],
+      "lokal": [
+       {
+        "modell": "lokal/modell-a",
+        "preis_ein": 0,
+        "preis_aus": 0
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9.5,
+     "routen": {
+      "cloud-a": [
+       {
+        "modell": "cloud-a/modell-a",
+        "preis_ein": 3000,
+        "preis_aus": 15000
+       },
+       {
+        "modell": "cloud-a/modell-b",
+        "preis_ein": 1,
+        "preis_aus": 2
+       }
+      ],
+      "lokal": [
+       {
+        "modell": "lokal/modell-a",
+        "preis_ein": 0,
+        "preis_aus": 0
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": "9",
+     "routen": {
+      "cloud-a": [
+       {
+        "modell": "cloud-a/modell-a",
+        "preis_ein": 3000,
+        "preis_aus": 15000
+       },
+       {
+        "modell": "cloud-a/modell-b",
+        "preis_ein": 1,
+        "preis_aus": 2
+       }
+      ],
+      "lokal": [
+       {
+        "modell": "lokal/modell-a",
+        "preis_ein": 0,
+        "preis_aus": 0
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "r": [
+       {
+        "modell": "m",
+        "preis_ein": -1,
+        "preis_aus": 1
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "r": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": -1
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "r": [
+       {
+        "modell": "m",
+        "preis_ein": 1000001,
+        "preis_aus": 1
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "r": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1000001
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "r": [
+       {
+        "modell": "m",
+        "preis_ein": 1.5,
+        "preis_aus": 1
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "r": [
+       {
+        "modell": "m",
+        "preis_ein": "1",
+        "preis_aus": 1
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "r": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "r": [
+       {
+        "modell": "m00",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m01",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m02",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m03",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m04",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m05",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m06",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m07",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m08",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m09",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m10",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m11",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m12",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m13",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m14",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m15",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m16",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "r00": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r01": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r02": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r03": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r04": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r05": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r06": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r07": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r08": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r09": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r10": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r11": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r12": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r13": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r14": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r15": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r16": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r17": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r18": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r19": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r20": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r21": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r22": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r23": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r24": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r25": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r26": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r27": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r28": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r29": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r30": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r31": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r32": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r33": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r34": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r35": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r36": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r37": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r38": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r39": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r40": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r41": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r42": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r43": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r44": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r45": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r46": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r47": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r48": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r49": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r50": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r51": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r52": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r53": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r54": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r55": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r56": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r57": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r58": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r59": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r60": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r61": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r62": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r63": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r64": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "r": []
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "cloud-a": [
+       {
+        "modell": "cloud-a/modell-a",
+        "preis_ein": 3000,
+        "preis_aus": 15000
+       },
+       {
+        "modell": "cloud-a/modell-b",
+        "preis_ein": 1,
+        "preis_aus": 2
+       }
+      ],
+      "lokal": [
+       {
+        "modell": "lokal/modell-a",
+        "preis_ein": 0,
+        "preis_aus": 0
+       }
+      ]
+     },
+     "x": 1
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "r": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1,
+        "anbieter": "x"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "R": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "r": [
+       {
+        "modell": "a b",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "routen": {
+      "cloud-a": [
+       {
+        "modell": "cloud-a/modell-a",
+        "preis_ein": 3000,
+        "preis_aus": 15000
+       },
+       {
+        "modell": "cloud-a/modell-b",
+        "preis_ein": 1,
+        "preis_aus": 2
+       }
+      ],
+      "lokal": [
+       {
+        "modell": "lokal/modell-a",
+        "preis_ein": 0,
+        "preis_aus": 0
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": []
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": []
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": "EUR"
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.mitschreiben",
+    "wert": "an"
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.mitschreiben",
+    "wert": 1
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {}
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "r": [
+       {
+        "modell": "m00",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m01",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m02",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m03",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m04",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m05",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m06",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m07",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m08",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m09",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m10",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m11",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m12",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m13",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m14",
+        "preis_ein": 1,
+        "preis_aus": 1
+       },
+       {
+        "modell": "m15",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "r00": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r01": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r02": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r03": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r04": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r05": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r06": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r07": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r08": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r09": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r10": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r11": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r12": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r13": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r14": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r15": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r16": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r17": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r18": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r19": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r20": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r21": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r22": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r23": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r24": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r25": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r26": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r27": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r28": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r29": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r30": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r31": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r32": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r33": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r34": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r35": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r36": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r37": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r38": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r39": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r40": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r41": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r42": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r43": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r44": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r45": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r46": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r47": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r48": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r49": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r50": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r51": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r52": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r53": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r54": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r55": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r56": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r57": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r58": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r59": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r60": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r61": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r62": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ],
+      "r63": [
+       {
+        "modell": "m",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "USD",
+     "einheit": 0,
+     "routen": {
+      "r": [
+       {
+        "modell": "m",
+        "preis_ein": 0,
+        "preis_aus": 1000000
+       }
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

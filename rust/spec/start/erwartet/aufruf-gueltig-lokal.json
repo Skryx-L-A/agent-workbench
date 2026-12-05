@@ -2,6 +2,9 @@
  "exec": "pi",
  "harness_argv": [
   "pi",
+  "--no-extensions",
+  "-e",
+  "<gate>/pi/wb-gate.js",
   "--provider",
   "wb-lokal",
   "--model",

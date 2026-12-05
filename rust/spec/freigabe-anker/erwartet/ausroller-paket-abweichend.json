@@ -1,0 +1,12 @@
+{
+ "exit": 1,
+ "code": "anker.paket_abweichend",
+ "aufrufe": [],
+ "umgebung_fest": true,
+ "zeilen": [
+  "kern.abgelehnt:anker.paket_abweichend"
+ ],
+ "laufend": 41,
+ "vorgaenger": 40,
+ "hoechste_fassung": 41
+}

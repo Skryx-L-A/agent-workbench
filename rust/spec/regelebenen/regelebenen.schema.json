@@ -20,6 +20,34 @@
                    "items": {"type": "string", "pattern": "^(?=[\\t -~]*[!-~])[\\t -~]{1,256}$"}}
    }
   },
+  "kosten_preis": {
+   "description": "Preis eines Aufrufs je Route und Modell (README Abschnitt 15.16, A85), wie regelebenen::kosten::Preis::bytes ihn schreibt und Lauf starten ihn an den Modellweg reicht. Nicht im Schema: Byteform RFC 8785 ohne Zeilenende.",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["waehrung", "einheit", "preis_ein", "preis_aus"],
+   "properties": {
+    "waehrung": {"type": "string", "pattern": "^[A-Z]{3}$"},
+    "einheit": {"type": "integer", "minimum": 0, "maximum": 9},
+    "preis_ein": {"type": "integer", "minimum": 0, "maximum": 1000000},
+    "preis_aus": {"type": "integer", "minimum": 0, "maximum": 1000000}
+   }
+  },
+  "modellklassen_wirksam": {
+   "description": "Wirksame Auswahl der Datenklassen je Anbieter und Modell (README Abschnitt 15.20, A194), wie regelebenen::modellklassen::wirksam sie als Liste von Modellklasse::als_wert gibt. Nicht im Schema: Sortierung nach Anbieter und Modell byte-genau (der Eintrag des Anbieters zuerst), ein Paar nur einmal, Klassen aus klassen in deren Ordnung.",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["anbieter", "klassen", "herkunft", "sichere_vorgabe"],
+    "properties": {
+     "anbieter": {"$ref": "#/$defs/kennung"},
+     "modell": {"type": "string", "pattern": "^[A-Za-z0-9._:/@+-]{1,128}$"},
+     "klassen": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"type": "string"}},
+     "herkunft": {"type": "string", "pattern": "^(firma|nutzer|gruppe [a-z0-9][a-z0-9._-]{0,63})$"},
+     "sichere_vorgabe": {"type": "boolean"}
+    }
+   }
+  },
   "firma": {
    "type": "object",
    "additionalProperties": false,

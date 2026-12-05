@@ -47,6 +47,10 @@ pub(crate) use macos::sandkasten;
 // out; the other modules only call what is named here (checked by `tests/sys_regel.rs`).
 #[cfg(windows)]
 pub(crate) use windows::projekt_von;
+#[cfg(all(test, windows))]
+pub(crate) use windows::stelle_standort::{
+    StelleOrdner, stelle_fremd, stelle_ich, stelle_ort, stelle_server,
+};
 #[cfg(windows)]
 pub(crate) use windows::{
     AsFd, BorrowedFd, JobStand, Ordner, OwnedFd, UnixListener, UnixStream, alte_zielliste_raeumen,

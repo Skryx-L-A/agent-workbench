@@ -9,7 +9,7 @@
 mod code;
 pub mod einstellungen;
 mod form;
-#[cfg(unix)]
+// The shell builds on every system; its parts for one system stand behind `cfg` inside.
 pub mod huelle;
 mod kern;
 pub mod pruefer;
@@ -43,6 +43,7 @@ pub fn schluessel_h1(pfad: &std::path::Path) -> Option<[u8; 32]> {
 pub fn schluessel_h1(_pfad: &std::path::Path) -> Option<[u8; 32]> {
     None
 }
+pub mod sys;
 pub use worker::{VORGABE_MAX, WorkerRegeln, worker_regeln_lesen};
 pub use zeile::{Ende, Protokollzeile, Schreibaufruf, verketten};
 

@@ -144,7 +144,7 @@ pub(crate) fn orchestrator_text() -> Vec<String> {
         "\u{1b}[32m●\u{1b}[0m Worker 1 baut die Leiste, Worker 2 das Terminal, Worker 3 den Inspektor.",
         "",
         "┌──────────────────────────────────────────────┐",
-        "│ Grüße aus dem Terminal: äöü ÄÖÜ ß € – „“ …   │",
+        "│ Grüße aus dem Terminal: äöü ÄÖÜ ß € – „“ … ✓ │",
         "└──────────────────────────────────────────────┘",
         "",
         "\u{1b}[2m? für Hilfe\u{1b}[0m",

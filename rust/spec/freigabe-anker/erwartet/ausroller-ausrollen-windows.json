@@ -1,0 +1,15 @@
+{
+ "exit": 0,
+ "code": null,
+ "aufrufe": [
+  "%SystemRoot%\\System32\\msiexec.exe",
+  "<Installationsordner>\\bin\\werkbank-pruefen.exe"
+ ],
+ "umgebung_fest": true,
+ "zeilen": [
+  "kern.ausgerollt"
+ ],
+ "laufend": 42,
+ "vorgaenger": 41,
+ "hoechste_fassung": 42
+}

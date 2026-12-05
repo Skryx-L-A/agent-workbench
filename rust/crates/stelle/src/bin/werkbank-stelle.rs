@@ -1,6 +1,6 @@
 //! `werkbank-stelle --konfig <pfad>`: the decision point with its shell (contract 6, sections 13 and 14). It returns only on
 //! a failure of the start: exit code 78 (configuration, settings, key, store or chain), 74 (a channel), 70 (the loop
-//! ended), 64 (call), with the fixed reason on stderr.
+//! ended), 64 (call), with the fixed reason on stderr. Under Windows the service `wb-stelle` without an argument (section 16.8).
 
 use std::process::ExitCode;
 
@@ -18,12 +18,13 @@ fn main() -> ExitCode {
     fehler(code, grund)
 }
 
-/// Under Windows the shell is not built yet (open): the point does not start.
-#[cfg(not(unix))]
+/// Under Windows the service of section 16.8: hardening, call, frame, core image, start, pipes and loop (`stelle::sys::windows`).
+#[cfg(windows)]
 fn main() -> ExitCode {
-    fehler(78, "plattform_gesperrt")
+    stelle::sys::windows::programm()
 }
 
+#[cfg(unix)]
 fn fehler(code: u8, grund: &str) -> ExitCode {
     #[allow(
         clippy::print_stderr,

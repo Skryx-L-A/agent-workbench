@@ -1,0 +1,47 @@
+{
+ "name": "mk-unten-ohne-eintrag-oben",
+ "anforderungen": [
+  "A194",
+  "A196"
+ ],
+ "beschreibung": "die Gruppe nennt ein Paar, für das die Firma weder Modell noch Anbieter nennt: die Auswahl der Gruppe mit sichere_vorgabe true; das Tor schneidet sie mit seiner sicheren Vorgabe, so lockert die Gruppe nie",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {
+    "g-eins": {
+     "modellklassen": [
+      {
+       "anbieter": "anb-c",
+       "modell": "modell-c",
+       "klassen": [
+        "oeffentlich",
+        "intern",
+        "kundendaten"
+       ]
+      }
+     ]
+    }
+   },
+   "nutzer": {}
+  }
+ },
+ "wer": "ps_00000000000000000000000000000c01"
+}

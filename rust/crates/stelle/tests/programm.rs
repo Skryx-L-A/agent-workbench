@@ -1,6 +1,6 @@
 //! The program `werkbank-stelle`: the call, and the start that ends with the fixed reason and exit code of section 13
 //! (64 for the call, 78 for the configuration), one line on stderr, nothing on stdout.
-#![cfg(unix)] // the shell is Unix only; under Windows the program ends with `plattform_gesperrt`
+#![cfg(unix)] // the program as a process under Unix; under Windows it is a service (section 16.8)
 
 use std::process::Command;
 

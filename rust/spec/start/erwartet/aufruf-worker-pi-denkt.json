@@ -2,6 +2,9 @@
  "exec": "pi",
  "harness_argv": [
   "pi",
+  "--no-extensions",
+  "-e",
+  "<gate>/pi/wb-gate.js",
   "--provider",
   "wb-lokal",
   "--model",
@@ -24,7 +27,7 @@
  "zustandsordner_beim_start": "leer",
  "harness_zeile": {
   "aktionsname": "lauf.harness",
-  "argv": "pi --provider --model qwen3:8b --session-id",
+  "argv": "pi --no-extensions --provider --model qwen3:8b --session-id",
   "effort": null,
   "ergebnis": "vor_uebergabe",
   "fassung": 2,

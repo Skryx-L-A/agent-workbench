@@ -39,6 +39,7 @@ it refers to the contract listed here.
 | – | `paket` | Package build, delivery list and the check command of the installed package. | `rust/spec/paket/` | `werkbank-pruefen` |
 | – | `vorfuehrung` | The demonstration as outside tests: steps, runner and its configuration. | `rust/spec/vorfuehrung/` | none (runner in Python) |
 | – | `frist` | Every reader and writer of a socket with a time limit goes through one adapter: each call gets the time left as its limit, and one that `EINTR` interrupted is tried again while time is left (contract in `rust/crates/frist/README.md`). | crate tests | `frist` |
+| – | `freigabe-anker` | The approval anchor outside the reach of agents: anchor root, anchor service with the approval key, signed rollout of the core with build and rollout certificates, confirmation by the orchestrator under its own account, human proof by a device, and the counterpart of hook and guard (draft; all cases `gebaut: false`). | `rust/spec/freigabe-anker/` | none yet |
 
 "none yet" means that the cases exist and no crate of this workspace implements the contract so far. A note in brackets
 after a crate names the part of the contract that the crate implements so far; the rest of the contract has no crate yet.

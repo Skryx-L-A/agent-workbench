@@ -52,6 +52,7 @@ fn ohne_arbeitsordner() -> String {
         anfordern_socket: None,
         lokal_weiter: None,
         dateien: Vec::new(),
+        daten: Vec::new(),
         cloud: None,
         paket: None,
         umgebung: Umgebung {

@@ -3,8 +3,9 @@ NOTICE for the crate `fenster`
 SPDX-License-Identifier: Ubuntu-font-1.0
 
 `schriften/Ubuntu-wdth-wght.ttf` is the font file `Ubuntu[wdth,wght].ttf` of the Ubuntu Font Family, unchanged
-except for the file name. The window draws its bold cut with it (axis `wght` at 700, the instance "Bold"). It is a
-fallback until the window loads the font of the system (OF4 point 1).
+except for the file name. The window draws its bold cut with it (axis `wght` at 700, the instance "Bold"), and at
+weight 400 the characters the fonts of egui lack, such as the check mark (A191). It is a fallback until the window
+loads the font of the system (OF4 point 1).
 
 Origin: the Ubuntu package `fonts-ubuntu` 0.869+git20240321-0ubuntu2 (Ubuntu 26.04, archive `resolute/main`),
 file `/usr/share/fonts/truetype/ubuntu/Ubuntu[wdth,wght].ttf`, fetched with `apt-get download`, which checks the

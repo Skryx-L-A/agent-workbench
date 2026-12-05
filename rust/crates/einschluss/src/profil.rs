@@ -18,6 +18,9 @@
 //! | no `--new-session` | the harness keeps its terminal (size changes, Ctrl-C); the start checks that `TIOCSTI` is closed |
 //! | `--ro-bind /dev/null /usr/bin/werkbank-ordnermarke` | only when that file exists on the host: the command of the human is hidden inside (`/usr` is visible); the one bind of `/dev/null` the text check accepts |
 //! | `--ro-bind <package> <home>/.cache/copilot/pkg/<platform>/<version>` | only for the cloud harness with a package: the folder the CLI extracts itself into otherwise (see [`crate::paket`]); read-only, checked on the host before |
+//! | `--uid 0 --gid 0` | only and always in the profile of `copilot` ([`WURZEL_HARNESS`]): copilot loads its policy only from a file of uid 0. The process is uid 0 of its own user namespace only: `--cap-drop ALL` empties every capability set (without it `bwrap` keeps them for uid 0), `--disable-userns` stops a further namespace, and a file of the host root stays `65534` and read-only (decision of the orchestrator, 04.12.2026; the case `copilot_runs_as_uid_0_without_any_capability`) |
+//! | `--perms 0644 --ro-bind-data <fd> <place>` | only for a data file of [`DATEN_ZIELE`]: the starter reads the file of the installation and hands its content over on descriptor [`DATEN_FD`] and up ([`crate::daten`]); inside it belongs to the user of the enclosure and no one can write it |
+//! | `--remount-ro` for `/dev`, `/run` and `/`, after every other mount | the root, `/dev` and `/run` are read-only: the agent cannot put a file of its own into `/etc` (a second policy, a configuration of the system) or anywhere outside its folders. Writable stay the home, `/tmp`, the working folder and the state folder (decision of the orchestrator, 04.12.2026, for `/`; `/dev` and `/run` derived from the same condition) |
 //! | (`bwrap` itself) | `no_new_privs` and `nosuid` on every mount: a setgid program inside runs with the gid of the person, not with the group of its file, also below a read-only path like `/usr` (measured; the case `l1_no_setgid_acts_in_the_enclosure`, with the counter probe outside) |
 //! | `--die-with-parent` | when the starting process dies after the set-up of `bwrap`, the harness dies with it (measured; the case `elternbindung`, which kills the starter once the program inside runs). It works only after the set-up: `bwrap` 0.12.0 sets the death signal of its inner process late (`do_init`), and a starter killed during the set-up left the harness running (measured under load, 25.11.2026). The anchor closes that window (next row). The kernel ties the signal to the thread that forked `bwrap`, so every starter forks it from a thread that lives until the end of the session (see [`Profil::argumente`]) |
 //! | the anchor (`/usr/bin/sh -c` [`ANKER_SKRIPT`] in front of the program, [`Profil::argumente_gebunden`]) | the program never starts before the binding to the starter holds: the anchor waits until PID 1 inside has set its death signal, then checks once that the starter still lives (the lifeline on descriptor [`LEINE_FD`], whose only write end the starter holds), and only then replaces itself by the program; a starter dead before that leaves no program (exit [`ANKER_ABBRUCH`], and `bwrap` ends; the cases `aufbaufenster` and `elternbindung`). One limit: a starter dead before the outer `bwrap` released its child leaves the inner one waiting, without a program (see [`ANKER_SKRIPT`]) |
@@ -29,10 +32,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::beschreibung::{
-    Beschreibung, COPILOT_PLATZHALTER, Cloud, DATEI_ZIELE, GAST_ANFORDERN_SOCKET,
-    GAST_MODELL_SOCKET, GAST_SUCH_SOCKET, GAST_WEITER, HARNESS_COPILOT, HARNESS_OPENCODE,
-    HARNESS_PI, LOKAL_PORT, OPENCODE_ORDNER, OPENCODE_UMGEBUNG, OPENCODE_ZUSTAND, ORDNERMARKE_PFAD,
-    PI_UMGEBUNG, WEITER_PORT, gespraech_ort, opencode_ordner,
+    Beschreibung, COPILOT_PLATZHALTER, Cloud, DATEI_ZIELE, DATEN_FD, DATEN_ZIELE,
+    GAST_ANFORDERN_SOCKET, GAST_MODELL_SOCKET, GAST_SUCH_SOCKET, GAST_WEITER, HARNESS_COPILOT,
+    HARNESS_OPENCODE, HARNESS_PI, LOKAL_PORT, OPENCODE_KONFIG_ZIEL, OPENCODE_MODULE,
+    OPENCODE_ORDNER, OPENCODE_PURE, OPENCODE_SPERRE, OPENCODE_UMGEBUNG, OPENCODE_ZUSTAND,
+    ORDNERMARKE_PFAD, PI_UMGEBUNG, WEITER_PORT, WURZEL_HARNESS, gespraech_ort, opencode_ordner,
 };
 use crate::fehler::Fehler;
 use crate::pfad::{gast_pfad, innerhalb, normal, ueberlappt};
@@ -166,8 +170,10 @@ const PFLICHT: [&str; 10] = [
     "--cap-drop",
 ];
 
-/// Switches no profile may carry.
-const VERBOTEN: [&str; 8] = [
+/// Switches no profile may carry. `--bind-data` and `--file` would put a writable file of a descriptor inside, `--args`
+/// would read more switches from a descriptor, past this check; `--bind-fd` and `--ro-bind-fd` would mount a path the
+/// text does not name.
+const VERBOTEN: [&str; 13] = [
     "--share-net",
     "--new-session",
     "--dev-bind",
@@ -176,6 +182,41 @@ const VERBOTEN: [&str; 8] = [
     "--userns2",
     "--pidns",
     "--cap-add",
+    "--bind-data",
+    "--file",
+    "--args",
+    "--bind-fd",
+    "--ro-bind-fd",
+];
+
+/// The places every profile makes read-only at its end, in this order (`--remount-ro`). After them no switch may
+/// mount, link or make anything.
+pub(crate) const NUR_LESEND: [&str; 3] = ["/dev", "/run", "/"];
+
+/// Switches that make something in the tree of the enclosure. None may follow the remounts of [`NUR_LESEND`].
+const BAUEND: [&str; 22] = [
+    "--bind",
+    "--ro-bind",
+    "--bind-try",
+    "--ro-bind-try",
+    "--dev-bind",
+    "--dev-bind-try",
+    "--symlink",
+    "--tmpfs",
+    "--dir",
+    "--proc",
+    "--dev",
+    "--mqueue",
+    "--ro-bind-data",
+    "--bind-data",
+    "--file",
+    "--overlay-src",
+    "--overlay",
+    "--tmp-overlay",
+    "--ro-overlay",
+    "--chmod",
+    "--bind-fd",
+    "--ro-bind-fd",
 ];
 
 /// Options that put a host path or a link at a place of the enclosure (the place is the second argument).
@@ -254,6 +295,7 @@ fn dateien_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
         }
         let erlaubt = DATEI_ZIELE
             .iter()
+            .chain([&(HARNESS_OPENCODE, OPENCODE_SPERRE)])
             .any(|(harness, rel)| *harness == b.harness && gast_pfad(&b.heim, rel) == d.ziel);
         if !erlaubt {
             return Err(ungueltig("dateien.ziel (not a fixed place of the harness)"));
@@ -264,6 +306,42 @@ fn dateien_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
         gesehen.push(&d.ziel);
     }
     Ok(())
+}
+
+/// The lock file of opencode ([`OPENCODE_SPERRE`]) stands in `dateien` only and always in the run with the shell of the
+/// gate. After [`dateien_pruefen`] and [`daten_pruefen`], so a wrong place keeps its own reason.
+fn sperre_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
+    let sperre = gast_pfad(&b.heim, OPENCODE_SPERRE);
+    if b.dateien.iter().any(|d| d.ziel == sperre) != mit_huelle(b) {
+        return Err(Fehler::BeschreibungUngueltig(
+            "dateien: the lock file of opencode only and always with the shell",
+        ));
+    }
+    Ok(())
+}
+
+/// The data files: each source a normal path, each place one of [`DATEN_ZIELE`] for the harness, no place twice.
+fn daten_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
+    let ungueltig = Fehler::BeschreibungUngueltig;
+    let mut gesehen: Vec<&Path> = Vec::new();
+    for d in &b.daten {
+        if !normal(&d.quelle) {
+            return Err(ungueltig("daten.quelle"));
+        }
+        if !daten_ziel_erlaubt(&b.harness, &d.ziel.to_string_lossy()) {
+            return Err(ungueltig("daten.ziel (not a fixed place of the harness)"));
+        }
+        if gesehen.contains(&d.ziel.as_path()) {
+            return Err(ungueltig("daten.ziel twice"));
+        }
+        gesehen.push(&d.ziel);
+    }
+    Ok(())
+}
+
+/// `true` when `ziel` is a place of [`DATEN_ZIELE`] for `harness`.
+fn daten_ziel_erlaubt(harness: &str, ziel: &str) -> bool {
+    DATEN_ZIELE.iter().any(|(h, z)| *h == harness && *z == ziel)
 }
 
 fn text_ok(text: &str) -> bool {
@@ -305,6 +383,8 @@ fn felder_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
         }
     }
     dateien_pruefen(b)?;
+    daten_pruefen(b)?;
+    sperre_pruefen(b)?;
     if let Some(c) = &b.cloud {
         if b.harness != HARNESS_COPILOT {
             return Err(ungueltig("cloud (only for the cloud harness)"));
@@ -392,6 +472,7 @@ fn verbote_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
     quellen.extend(b.anfordern_socket.as_deref());
     quellen.extend(b.lokal_weiter.as_deref());
     quellen.extend(b.dateien.iter().map(|d| d.quelle.as_path()));
+    quellen.extend(b.daten.iter().map(|d| d.quelle.as_path()));
     if let Some(c) = &b.cloud {
         quellen.extend([&c.weiterreicher, &c.weiter_programm, &c.bundle].map(PathBuf::as_path));
     }
@@ -509,15 +590,16 @@ fn paket_lage_pruefen(b: &Beschreibung, quelle: &Path, ziel: &Path) -> Result<()
     Ok(())
 }
 
-/// The read-only files (the forwarder of the local route, the configuration files) must not lie in a folder the
-/// harness can write: it could change them there on the host.
+/// The read-only files (the forwarder of the local route, the configuration files, the data files) must not lie in a
+/// folder the harness can write: it could change them there on the host.
 fn schreibbar_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
     let mut schreibbar = vec![b.arbeitsordner.as_path(), b.zustand.host.as_path()];
     schreibbar.extend(b.zustand.gespraech.as_deref());
     let dateien = b
         .lokal_weiter
         .iter()
-        .chain(b.dateien.iter().map(|d| &d.quelle));
+        .chain(b.dateien.iter().map(|d| &d.quelle))
+        .chain(b.daten.iter().map(|d| &d.quelle));
     for datei in dateien {
         if schreibbar.iter().any(|o| ueberlappt(datei, o)) {
             return Err(Fehler::Ueberlappt(
@@ -576,11 +658,12 @@ fn kopf_bauen(b: &Beschreibung) -> Vec<String> {
             "--clearenv",
             "--hostname",
             "wb-einschluss",
-            "--ro-bind",
-            "/usr",
-            "/usr",
         ],
     );
+    if WURZEL_HARNESS.contains(&b.harness.as_str()) {
+        zeichen(&mut k, &["--uid", "0", "--gid", "0"]);
+    }
+    zeichen(&mut k, &["--ro-bind", "/usr", "/usr"]);
     for (link_text, link) in &b.system.symlinks {
         zeichen(&mut k, &["--symlink", link_text, link]);
     }
@@ -619,48 +702,70 @@ fn kopf_bauen(b: &Beschreibung) -> Vec<String> {
     }
     let arbeit = text(&b.arbeitsordner);
     zeichen(&mut k, &["--bind", &arbeit, &arbeit]);
-    zeichen(
-        &mut k,
-        &["--ro-bind", &text(&b.such_socket), GAST_SUCH_SOCKET],
-    );
-    if let Some(modell) = &b.modell_socket {
-        zeichen(&mut k, &["--ro-bind", &text(modell), GAST_MODELL_SOCKET]);
-    }
-    if let Some(anfordern) = &b.anfordern_socket {
-        zeichen(
-            &mut k,
-            &["--ro-bind", &text(anfordern), GAST_ANFORDERN_SOCKET],
-        );
-    }
-    if let Some(weiter) = &b.lokal_weiter {
-        zeichen(&mut k, &["--ro-bind", &text(weiter), GAST_WEITER]);
-    }
-    for d in &b.dateien {
-        zeichen(&mut k, &["--ro-bind", &text(&d.quelle), &text(&d.ziel)]);
-    }
-    if let Some(p) = &b.paket {
-        let ziel = crate::beschreibung::paket_ziel(&b.heim, &p.plattform, &p.fassung);
-        zeichen(&mut k, &["--ro-bind", &text(&p.quelle), &text(&ziel)]);
-    }
-    if let Some(c) = &b.cloud {
-        zeichen(
-            &mut k,
-            &["--ro-bind", &text(&c.weiterreicher), GAST_MODELL_SOCKET],
-        );
-        zeichen(
-            &mut k,
-            &["--ro-bind", &text(&c.weiter_programm), GAST_WEITER],
-        );
-        for ort in c.verteilung.bundle_orte() {
-            zeichen(&mut k, &["--ro-bind", &text(&c.bundle), ort]);
-        }
-    }
+    nur_lesend_binden(&mut k, b);
+    nur_lesend_machen(&mut k);
     umgebung_setzen(&mut k, b);
     zeichen(&mut k, &["--chdir", &arbeit]);
     k
 }
 
-/// The `--setenv` part: the five base variables, the two of `pi` and the four of the cloud harness.
+/// The read-only binds after the working folder: sockets, files, package, cloud part and data files, in this order.
+fn nur_lesend_binden(k: &mut Vec<String>, b: &Beschreibung) {
+    zeichen(k, &["--ro-bind", &text(&b.such_socket), GAST_SUCH_SOCKET]);
+    if let Some(modell) = &b.modell_socket {
+        zeichen(k, &["--ro-bind", &text(modell), GAST_MODELL_SOCKET]);
+    }
+    if let Some(anfordern) = &b.anfordern_socket {
+        zeichen(k, &["--ro-bind", &text(anfordern), GAST_ANFORDERN_SOCKET]);
+    }
+    if let Some(weiter) = &b.lokal_weiter {
+        zeichen(k, &["--ro-bind", &text(weiter), GAST_WEITER]);
+    }
+    for d in &b.dateien {
+        zeichen(k, &["--ro-bind", &text(&d.quelle), &text(&d.ziel)]);
+    }
+    if mit_huelle(b) {
+        let module = text(&gast_pfad(&b.heim, OPENCODE_MODULE));
+        zeichen(k, &["--perms", "0700", "--dir", &module]);
+    }
+    if let Some(p) = &b.paket {
+        let ziel = crate::beschreibung::paket_ziel(&b.heim, &p.plattform, &p.fassung);
+        zeichen(k, &["--ro-bind", &text(&p.quelle), &text(&ziel)]);
+    }
+    if let Some(c) = &b.cloud {
+        zeichen(
+            k,
+            &["--ro-bind", &text(&c.weiterreicher), GAST_MODELL_SOCKET],
+        );
+        zeichen(k, &["--ro-bind", &text(&c.weiter_programm), GAST_WEITER]);
+        for ort in c.verteilung.bundle_orte() {
+            zeichen(k, &["--ro-bind", &text(&c.bundle), ort]);
+        }
+    }
+    for (fd, d) in (DATEN_FD..).zip(&b.daten) {
+        let fd = fd.to_string();
+        zeichen(
+            k,
+            &["--perms", "0644", "--ro-bind-data", &fd, &text(&d.ziel)],
+        );
+    }
+}
+
+/// The end of every mount part: `--remount-ro` for each place of [`NUR_LESEND`], in its order.
+pub(crate) fn nur_lesend_machen(k: &mut Vec<String>) {
+    for ort in NUR_LESEND {
+        zeichen(k, &["--remount-ro", ort]);
+    }
+}
+
+/// `true` when the description has the configuration of the shell of the gate for `opencode` ([`OPENCODE_KONFIG_ZIEL`]).
+fn mit_huelle(b: &Beschreibung) -> bool {
+    b.daten
+        .iter()
+        .any(|d| d.ziel == Path::new(OPENCODE_KONFIG_ZIEL))
+}
+
+/// The `--setenv` part: the five base variables, the two of `pi`, those of `opencode` and the four of the cloud harness.
 fn umgebung_setzen(k: &mut Vec<String>, b: &Beschreibung) {
     let u = &b.umgebung;
     for (name, wert) in [
@@ -680,6 +785,9 @@ fn umgebung_setzen(k: &mut Vec<String>, b: &Beschreibung) {
     if b.harness == HARNESS_OPENCODE {
         for (name, wert) in OPENCODE_UMGEBUNG {
             zeichen(k, &["--setenv", name, wert]);
+        }
+        if !mit_huelle(b) {
+            zeichen(k, &["--setenv", OPENCODE_PURE.0, OPENCODE_PURE.1]);
         }
         for (name, ordner) in OPENCODE_ORDNER {
             zeichen(
@@ -707,6 +815,10 @@ fn umgebung_setzen(k: &mut Vec<String>, b: &Beschreibung) {
 /// folders are the ones below the `HOME` the profile sets, so none of them can point at a folder of the host.
 pub(crate) fn umgebung_pruefen(kopf: &[String], harness: &str) -> Result<(), Fehler> {
     let proxy = proxy_wert();
+    // the run with the shell of the gate: opencode loads the plugin of the configuration of the installation
+    let huelle = kopf
+        .windows(3)
+        .any(|w| w[0] == "--ro-bind-data" && w[2] == OPENCODE_KONFIG_ZIEL);
     let heim = kopf
         .windows(3)
         .find(|w| w[0] == "--setenv" && w[1] == "HOME")
@@ -725,10 +837,18 @@ pub(crate) fn umgebung_pruefen(kopf: &[String], harness: &str) -> Result<(), Feh
         if pi.is_some() && harness != HARNESS_PI {
             return Err(Fehler::Verboten("variable of another harness"));
         }
-        let oc = OPENCODE_UMGEBUNG.iter().find(|(n, _)| n == name);
+        let oc = OPENCODE_UMGEBUNG
+            .iter()
+            .chain([&OPENCODE_PURE])
+            .find(|(n, _)| n == name);
         let oc_ordner = OPENCODE_ORDNER.iter().find(|(n, _)| n == name);
         if (oc.is_some() || oc_ordner.is_some()) && harness != HARNESS_OPENCODE {
             return Err(Fehler::Verboten("variable of another harness"));
+        }
+        if name == OPENCODE_PURE.0 && huelle {
+            return Err(Fehler::Verboten(
+                "OPENCODE_PURE in the run with the shell of the gate",
+            ));
         }
         if let Some((_, ordner)) = oc_ordner {
             let soll = heim.as_deref().map(|h| text(&opencode_ordner(h, ordner)));
@@ -752,6 +872,118 @@ pub(crate) fn umgebung_pruefen(kopf: &[String], harness: &str) -> Result<(), Feh
             return Err(Fehler::Verboten("cloud variable with a value of its own"));
         }
     }
+    if harness == HARNESS_OPENCODE {
+        let gesetzt = |n: &str| kopf.windows(2).any(|w| w[0] == "--setenv" && w[1] == n);
+        let pflicht = OPENCODE_UMGEBUNG
+            .iter()
+            .chain(OPENCODE_ORDNER.iter())
+            .map(|(n, _)| *n)
+            .chain((!huelle).then_some(OPENCODE_PURE.0));
+        for name in pflicht {
+            if !gesetzt(name) {
+                return Err(Fehler::Verboten("a fixed variable of opencode is missing"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The remounts of [`NUR_LESEND`] stand in the text exactly once each and in their order, and no switch after the first
+/// of them mounts, links or makes anything.
+fn nur_lesend_pruefen(kopf: &[String]) -> Result<(), Fehler> {
+    let stellen: Vec<(usize, &str)> = kopf
+        .windows(2)
+        .enumerate()
+        .filter(|(_, w)| w[0] == "--remount-ro")
+        .map(|(i, w)| (i, w[1].as_str()))
+        .collect();
+    if !stellen.iter().map(|(_, o)| *o).eq(NUR_LESEND) {
+        return Err(Fehler::Verboten(
+            "profile lacks the read-only root at its end",
+        ));
+    }
+    // the list equals NUR_LESEND, so it is not empty
+    let erste = stellen[0].0;
+    if kopf[erste..].iter().any(|a| BAUEND.contains(&a.as_str())) {
+        return Err(Fehler::Verboten("a mount after the read-only root"));
+    }
+    Ok(())
+}
+
+/// `--uid` and `--gid` stand only in a profile of [`WURZEL_HARNESS`], and only with the value `0`.
+fn benutzer_pruefen(kopf: &[String], harness: &str) -> Result<(), Fehler> {
+    for (i, option) in kopf.iter().enumerate() {
+        if (option == "--uid" || option == "--gid")
+            && (kopf.get(i + 1).map(String::as_str) != Some("0")
+                || !WURZEL_HARNESS.contains(&harness))
+        {
+            return Err(Fehler::Verboten(
+                "user or group switch outside the profile of copilot",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The session profile of a harness of [`WURZEL_HARNESS`] carries `--uid 0` and `--gid 0` (decision of the
+/// orchestrator, 04.12.2026); without them copilot skips its policy without a warning (measured with 1.0.116).
+fn wurzel_pruefen(kopf: &[String], harness: &str) -> Result<(), Fehler> {
+    let paar = |option: &str| kopf.windows(2).any(|w| w[0] == option && w[1] == "0");
+    if WURZEL_HARNESS.contains(&harness) && !(paar("--uid") && paar("--gid")) {
+        return Err(Fehler::Verboten("profile of copilot lacks uid 0 or gid 0"));
+    }
+    Ok(())
+}
+
+/// Each `--ro-bind-data` stands right after `--perms 0644`, reads the next descriptor from [`DATEN_FD`] on, and binds
+/// at a place of [`DATEN_ZIELE`] for the harness.
+fn daten_text_pruefen(kopf: &[String], harness: &str) -> Result<(), Fehler> {
+    let mut naechster = DATEN_FD;
+    for (i, option) in kopf.iter().enumerate() {
+        if option != "--ro-bind-data" {
+            continue;
+        }
+        let (Some(fd), Some(ziel)) = (kopf.get(i + 1), kopf.get(i + 2)) else {
+            return Err(Fehler::Verboten("data file without a place"));
+        };
+        if i < 2 || kopf[i - 2] != "--perms" || kopf[i - 1] != "0644" {
+            return Err(Fehler::Verboten("data file without mode 0644"));
+        }
+        if *fd != naechster.to_string() {
+            return Err(Fehler::Verboten("data file on another descriptor"));
+        }
+        if !daten_ziel_erlaubt(harness, ziel) {
+            return Err(Fehler::Verboten("data file at another place"));
+        }
+        naechster += 1;
+    }
+    Ok(())
+}
+
+/// The empty folder `node_modules` of opencode ([`OPENCODE_MODULE`]) stands in the text exactly when the configuration
+/// of the shell of the gate is bound, with mode 0700; no other `--dir` below the home.
+fn module_pruefen(kopf: &[String], heim: &Path) -> Result<(), Fehler> {
+    let huelle = kopf
+        .windows(3)
+        .any(|w| w[0] == "--ro-bind-data" && w[2] == OPENCODE_KONFIG_ZIEL);
+    let module = text(&gast_pfad(heim, OPENCODE_MODULE));
+    let mut gefunden = false;
+    for (i, w) in kopf.windows(2).enumerate() {
+        if w[0] != "--dir" || !innerhalb(Path::new(&w[1]), heim) {
+            continue;
+        }
+        if w[1] != module || i < 2 || kopf[i - 2] != "--perms" || kopf[i - 1] != "0700" {
+            return Err(Fehler::Verboten(
+                "folder below the home other than node_modules of opencode",
+            ));
+        }
+        gefunden = true;
+    }
+    if gefunden != huelle {
+        return Err(Fehler::Verboten(
+            "node_modules of opencode only and always with the shell",
+        ));
+    }
     Ok(())
 }
 
@@ -774,6 +1006,10 @@ pub(crate) fn kopf_pruefen(
     if VERBOTEN.iter().any(|s| hat(s)) {
         return Err(fehlt("profile carries a forbidden switch"));
     }
+    nur_lesend_pruefen(kopf)?;
+    benutzer_pruefen(kopf, harness)?;
+    daten_text_pruefen(kopf, harness)?;
+    module_pruefen(kopf, heim)?;
     let nutzer = format!("/run/user/{uid}");
     if stelle("--tmpfs", &text(heim)).is_none() {
         return Err(fehlt("home is not a private tmpfs"));
@@ -843,6 +1079,7 @@ impl Profil {
             &beschreibung.harness,
             beschreibung.system.uid,
         )?;
+        wurzel_pruefen(&kopf, &beschreibung.harness)?;
         umgebung_pruefen(&kopf, &beschreibung.harness)?;
         Ok(Profil {
             bwrap: PathBuf::from(BWRAP_PFAD),

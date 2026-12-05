@@ -4,6 +4,8 @@ Befehle (Aufruf ueber `drehbuch.py`):
   probelauf --ergebnis <datei> [--konfig <datei>] [--arbeit <ordner>] [--nutzer <name>] [--fehler <name,...>]
       Exit 0 alle Schritte bestanden; 1 mindestens ein Schritt nicht bestanden (Datei vollstaendig; mit --nur-cloud nur bei einem roten Schritt); 2 Aufruffehler, keine
       Datei; 3 eine Voraussetzung fehlt (die Datei nennt den Code, kein Schritt laeuft).
+      Mit --pi (pi-Betrieb, nur die lokale Route): Exit 0, wenn S5, E4-lokal, E5 und E6 bestehen (die Schritte der Cloud-Route stehen mit
+      `<schritt>.nur_pi` in der Datei und zaehlen nicht); sonst wie oben. Ohne erreichbare lokale Route Exit 3 `gateway.nicht-erreichbar`.
   pruefe-ergebnis <datei> [--konfig <datei>] [--verboten <wert>]...
       Exit 0, wenn Form und Inhaltsfreiheit stimmen; sonst 1; 2 Aufruffehler.
   selbsttest-ergebnis
@@ -54,13 +56,15 @@ FEHLERCODES = ({"%s.teil%d" % (s.lower(), n) for s in SCHRITTE for n in range(1,
                | {"copilot.start-limit", "cloud.eingaben-limit", "zaehldatei.inhalt", "ca.cli_abgelehnt", "ca.ausgang_blockiert"}
                | {"%s.%s" % (s.lower(), w) for s in ("E4-lokal", "E4-cloud") for w in ("schluessel_suche_unlesbar", "schluessel_suche_fehler")}
                | {"%s.%s" % (s.lower(), w) for s in SCHRITTE for w in ("zaehlung_nicht_vergleichbar", "zaehlung_zu_wenig", "zaehlung_cloud_unbelegt",
-                                                                        "markerliste_abweichend", "nur_attrappe", "nur_cloud")})
+                                                                        "markerliste_abweichend", "nur_attrappe", "nur_cloud", "nur_pi")})
 SYSTEM_BWRAP = ("ubuntu", "gesperrt", "unbekannt")  # Lage des System-bwrap (Nachtrag 20.11., 12): ein Hinweis, kein Fehler
 UBUNTU_PROFIL = ("geladen", "entladen", "unbekannt")  # Lage des Ubuntu-Profils bwrap-userns-restrict (Entscheidung vom 20.11.2026): ein Hinweis
 OHNE_INHALT_FELDER = ("fassung", "art", "beginn", "ende", "versionen", "copilot_starts", "cloud_eingaben", "umfang", "kennzeichnung", "s1_gegenprobe", "browser", "ca",
                       "system_bwrap", "ubuntu_profil", "voraussetzung", "schritte", "bestanden")
-UMFANG = ("voll", "nur_cloud")
-EXIT_TEILUMFANG = 4  # --nur-cloud ohne roten Schritt: ein Teilumfang, nie 0 (kein Probelauf); mit rotem Schritt Exit 1
+UMFANG = ("voll", "nur_cloud", "pi")
+KENNZEICHNUNG = {"voll": None, "nur_cloud": "Teilumfang", "pi": "Pi-Betrieb"}  # Wert von `kennzeichnung` je `umfang`
+PI_SCHRITTE = ablauf.NUR_LOKAL  # Schritte, die im pi-Betrieb laufen; die anderen stehen mit `<schritt>.nur_pi` in der Datei
+EXIT_TEILUMFANG = 4 # --nur-cloud ohne roten Schritt: ein Teilumfang, nie 0 (kein Probelauf); mit rotem Schritt Exit 1
 
 
 def _utc(t=None):
@@ -119,7 +123,7 @@ def pruefe_form(d):
                 fehler.append("s1_gegenprobe." + n)
     if d["umfang"] not in UMFANG:
         fehler.append("umfang")
-    elif d["kennzeichnung"] != ("Teilumfang" if d["umfang"] == "nur_cloud" else None):
+    elif d["kennzeichnung"] != KENNZEICHNUNG[d["umfang"]]:
         fehler.append("kennzeichnung")
     if d["browser"] not in ("playwright", "pruefclient"):
         fehler.append("browser")
@@ -153,10 +157,26 @@ def pruefe_form(d):
                 fehler.append(x["schritt"] + ".fehlercode")
             if not isinstance(x["dauer_ms"], int) or isinstance(x["dauer_ms"], bool) or x["dauer_ms"] < 0:
                 fehler.append(x["schritt"] + ".dauer_ms")
-        if isinstance(d["bestanden"], bool) and d["bestanden"] != (all(x.get("bestanden") is True for x in s) and d["voraussetzung"] is None
-                                                       and d["umfang"] == "voll"):
+        if isinstance(d["bestanden"], bool) and d["bestanden"] != _bestanden(d["umfang"], d["voraussetzung"], s):
             fehler.append("bestanden passt nicht zu den Schritten")
+        if d["umfang"] == "pi" and d["voraussetzung"] is None:
+            # pi-Betrieb: Jeder Schritt der Cloud-Route steht mit `<schritt>.nur_pi` in der Datei (keiner ist gruen, keiner fehlt)
+            for x in s:
+                if x["schritt"] not in PI_SCHRITTE and (x.get("bestanden") is not False or x.get("fehlercode") != x["schritt"].lower() + ".nur_pi"):
+                    fehler.append(x["schritt"] + ".nur_pi")
     return fehler
+
+
+def _bestanden(umfang, voraus, schritte):
+    """`bestanden` der Datei: ohne Voraussetzung und im vollen Umfang jeder Schritt gruen; im pi-Betrieb jeder Schritt der lokalen Route
+    (`PI_SCHRITTE`; die Schritte der Cloud-Route sind dort nie gruen und zaehlen nicht); im Teilumfang `--nur-cloud` nie."""
+    if voraus is not None:
+        return False
+    if umfang == "voll":
+        return all(x.get("bestanden") is True for x in schritte)
+    if umfang == "pi":
+        return all(x.get("bestanden") is True for x in schritte if x.get("schritt") in PI_SCHRITTE)
+    return False
 
 
 def verbotene_werte(k, zusatz=()):
@@ -392,9 +412,20 @@ def voraussetzungen(k, hinweise=None, lage=None):  # noqa: C901
         except (OSError, ValueError):
             return "einstellungen.abweichend"
     nur_cloud = k.get("umfang") == "nur_cloud"
+    pi = k.get("umfang") == "pi"
+    if pi and k.get("ziel") == "echt":
+        # pi-Betrieb: die lokale Route vor Kern und Bruecke pruefen (gegen die Attrappen entsteht die Einstellungsdatei erst mit dem Ziel;
+        # dort prueft `ablauf.fuehre_aus` nach dem Aufbau). Kein Gateway der Firma, kein Schluessel, keine Pruefinstanz.
+        code, hinweis = ablauf.pruefe_route_lokal(k)
+        if hinweis and hinweise is not None:
+            hinweise.append("gateway.route_lokal: " + hinweis)
+        if code:
+            return code
     for v in k.get("probelauf", {}).get("voraussetzungen", []):
         if nur_cloud and (v["art"] == "pruefinstanz" or v["code"] == "modellweg.schluessel-fehlt"):
             continue  # Messbetrieb --nur-cloud: kein Gateway, keine Pruefinstanz, kein Schluessel des Gateways
+        if pi and (v["art"] == "pruefinstanz" or v["code"] in ("modellweg.schluessel-fehlt", "copilot.nicht-angemeldet")):
+            continue  # pi-Betrieb: kein Gateway der Firma, kein Schluessel, keine Anmeldung der Copilot CLI (die Route steht oben)
         if v["art"] == "datei":
             if not os.path.isfile(v["pfad"]):  # nur Vorhandensein, nie lesen
                 return v["code"]
@@ -546,9 +577,9 @@ def baue_ergebnis(beginn, ende, vers, starts, browser, voraus, ergebnisse, ca=No
     return {"fassung": FASSUNG, "art": "probelauf-ergebnis", "beginn": _utc(beginn), "ende": _utc(ende), "versionen": vers,
             "copilot_starts": starts, "cloud_eingaben": eingaben, "umfang": umfang,
             "s1_gegenprobe": gegenprobe or {"weg": None, "neue_sitzungen": None, "neue_kinder": None},
-            "kennzeichnung": "Teilumfang" if umfang == "nur_cloud" else None, "browser": browser, "ca": ca or {"cli_nimmt_an": None, "ausgang": None},
+            "kennzeichnung": KENNZEICHNUNG[umfang], "browser": browser, "ca": ca or {"cli_nimmt_an": None, "ausgang": None},
             "system_bwrap": system_bwrap, "ubuntu_profil": ubuntu_profil, "voraussetzung": voraus, "schritte": schritte,
-            "bestanden": voraus is None and umfang == "voll" and all(x["bestanden"] for x in schritte)}
+            "bestanden": _bestanden(umfang, voraus, schritte)}
 
 
 def schreibe(pfad, d):
@@ -991,10 +1022,11 @@ def lauf(k, arbeit, ergebnis_pfad, hier, fehler=(), nur=(), browser=None):
         signale.__enter__()
     halter_gestartet = False
     try:
-        if voraus is None:
+        if voraus is None and k.get("umfang") != "pi":  # pi-Betrieb: kein Halter, keine Anmeldung der Cloud-Route
             voraus, halter_gestartet = halter_bereit(k)
         if voraus is None:
-            # vor Kern und Bruecke: ohne waehlbares Modell startet der Probelauf nichts (Lage 1 bis 3, Exit 3; Nachtrag 1, 29.11.2026)
+            # vor Kern und Bruecke: ohne waehlbares Modell startet der Probelauf nichts (Lage 1 bis 3, Exit 3; Nachtrag 1, 29.11.2026);
+            # im pi-Betrieb gilt das feste Modell der lokalen Sitzung (`modellwahl_vorbereiten` liest keine Liste)
             voraus = ablauf.modellwahl_vorbereiten(k)
         if voraus is None:
             _lies_kern_zaehlordner(k)
@@ -1013,7 +1045,7 @@ def lauf(k, arbeit, ergebnis_pfad, hier, fehler=(), nur=(), browser=None):
                 voraus = str(e) if str(e) in VORAUSSETZUNGEN else "bruecke.nicht-erreichbar"
                 ergebnisse, meldungen, info = [], [], {"starts": 0, "browser": "pruefclient"}
                 if e.hinweis:
-                    hinweise.append("gateway.pruefinstanz: " + e.hinweis)
+                    hinweise.append(("gateway.route_lokal: " if k.get("umfang") == "pi" else "gateway.pruefinstanz: ") + e.hinweis)
     finally:
         if signale:
             signale.ignorieren()
@@ -1051,9 +1083,15 @@ def probelauf(argv, hier):
     ap.add_argument("--browser", choices=["aus", "auto", "playwright"])
     ap.add_argument("--nur-cloud", action="store_true", dest="nur_cloud",
                     help="Messbetrieb: nur die Cloud-Route; Ergebnis nie bestanden, Exit 1 bei rotem Schritt, sonst 4, nie 0 (README, nicht der Weg zum Probelauf)")
+    ap.add_argument("--pi", action="store_true", dest="pi",
+                    help="pi-Betrieb: nur die lokale Route mit Harness pi und festem Modell, ohne Konto, Halter und Gateway der Firma; Ergebnis mit "
+                         "umfang pi, Exit 0 wenn die Schritte der lokalen Route bestehen (README, nicht der Weg zum vollen Probelauf)")
     try:
         a = ap.parse_args(argv)
     except SystemExit:
+        return 2
+    if a.pi and a.nur_cloud:
+        print("--pi und --nur-cloud schliessen sich aus", file=sys.stderr)
         return 2
     fehler = [f for f in a.fehler.split(",") if f]
     eigener = a.arbeit is None
@@ -1070,14 +1108,16 @@ def probelauf(argv, hier):
         return 2
     if a.vault:
         k["vault"] = os.path.realpath(a.vault)
-    k["umfang"] = "nur_cloud" if a.nur_cloud else "voll"
+    k["umfang"] = "nur_cloud" if a.nur_cloud else "pi" if a.pi else "voll"
     if fehler and k["ziel"] != "attrappe":
         print("--fehler gibt es nur gegen die Attrappen", file=sys.stderr)
         return 2
     code, d, ergebnisse, meldungen = lauf(k, arbeit, a.ergebnis, hier, fehler, [n for n in a.nur.split(",") if n], a.browser)
     # Ausgabe fuer den Menschen: nur feste Codes, keine Inhalte
     print("Probelauf: %s" % ("bestanden" if d["bestanden"] else "NICHT bestanden"))
-    if d["kennzeichnung"]:
+    if d["kennzeichnung"] and d["umfang"] == "pi":
+        print("%s: nur die lokale Route mit Harness pi gemessen, die Cloud-Route nicht, kein voller Probelauf" % d["kennzeichnung"])
+    elif d["kennzeichnung"]:
         print("%s: nur die Cloud-Route gemessen, kein Probelauf" % d["kennzeichnung"])
     if d["voraussetzung"]:
         print("Voraussetzung fehlt: %s" % d["voraussetzung"])

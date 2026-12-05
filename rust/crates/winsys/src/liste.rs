@@ -385,6 +385,29 @@ fn verwaltung(sid: &Sid) -> bool {
 /// # Errors
 /// [`Fehler::Fremd`] for another owner (also none), [`Fehler::Offen`] for every other breach.
 pub(crate) fn verwaltet_pruefen(s: &Sicherheit, leser: &Sid, art: Art) -> Result<(), Fehler> {
+    verwaltet_pruefen_leser(s, std::slice::from_ref(leser), art)
+}
+
+/// The check of [`verwaltet_pruefen`] with a list of readers (holder contract, section 2.2a; `halter.json` read by the holder and by
+/// the service part of mode 2): every allowing entry names the administrators, `SYSTEM` or one entry of `leser`, and no entry of any
+/// reader holds a right of [`verboten_fuer_leser`]. A reader without any entry passes. An empty list and a list that names a reader
+/// twice are refused.
+///
+/// # Errors
+/// [`Fehler::Offen`] for an empty `leser` or a reader named twice; otherwise as [`verwaltet_pruefen`].
+pub(crate) fn verwaltet_pruefen_leser(
+    s: &Sicherheit,
+    leser: &[Sid],
+    art: Art,
+) -> Result<(), Fehler> {
+    if leser.is_empty()
+        || leser
+            .iter()
+            .enumerate()
+            .any(|(i, l)| leser[..i].contains(l))
+    {
+        return Err(Fehler::Offen);
+    }
     if !s.besitzer.as_ref().is_some_and(verwaltung) {
         return Err(Fehler::Fremd);
     }
@@ -397,7 +420,7 @@ pub(crate) fn verwaltet_pruefen(s: &Sicherheit, leser: &Sid, art: Art) -> Result
         e.flags & GEERBT == 0
             && match (e.typ, e.sid.as_ref()) {
                 (VERBOTEN, Some(_)) => true,
-                (ERLAUBT, Some(sid)) if sid == leser => e.maske & verboten == 0,
+                (ERLAUBT, Some(sid)) if leser.contains(sid) => e.maske & verboten == 0,
                 (ERLAUBT, Some(sid)) => verwaltung(sid),
                 _ => false,
             }
@@ -407,6 +430,21 @@ pub(crate) fn verwaltet_pruefen(s: &Sicherheit, leser: &Sid, art: Art) -> Result
     } else {
         Err(Fehler::Offen)
     }
+}
+
+/// [`crate::verwaltet_oeffnen`] with a list of readers: the same open and the same checks, with the judgement of
+/// [`verwaltet_pruefen_leser`] (every allowing entry names the administrators, `SYSTEM` or one entry of `leser`; no reader holds a
+/// right of [`verboten_fuer_leser`]). `halter.json` and its folder are read so by the holder and by the service part of mode 2.
+///
+/// # Errors
+/// As [`crate::verwaltet_oeffnen`]; [`Fehler::Offen`] also for an empty `leser` or a reader named twice.
+pub fn verwaltet_oeffnen_leser(
+    pfad: &std::path::Path,
+    art: Art,
+    leser: &[Sid],
+) -> Result<std::fs::File, Fehler> {
+    crate::pfad::form(pfad)?;
+    crate::sys::verwaltet_oeffnen_leser(pfad, art, leser)
 }
 
 /// The check of the parent of a managed folder (holder contract, section 2.2a: `%ProgramData%\agent-workbench`): the owner is the
@@ -460,6 +498,78 @@ pub(crate) fn listen_beschreibung(acl: &[u8], alt: u16) -> Vec<u8> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    /// Whether the words of `teile` have no bit in common, each with each other (every bit stands in at most one of them). For two
+    /// words `a | b` and `a ^ b` are equal exactly then.
+    pub(crate) fn paarweise_disjunkt(teile: &[u32]) -> bool {
+        let mut gesehen = 0_u32;
+        for t in teile {
+            if gesehen & t != 0 {
+                return false;
+            }
+            gesehen |= t;
+        }
+        true
+    }
+
+    /// The proof that the mutants of the mutation gate that put `^` for `|` in a word built from flags are equivalent: the
+    /// flags of each group have no bit in common, so `|` and `^` give the same word (mutants/winsys.liste names this test for
+    /// the groups of `src/liste.rs`). A flag that later shares a bit with another of its group breaks this test.
+    #[test]
+    fn flaggen_ohne_gemeinsames_bit() {
+        // the helper itself: disjoint words pass, a shared bit, a word twice and a word inside another do not
+        assert!(paarweise_disjunkt(&[]));
+        assert!(paarweise_disjunkt(&[1, 2, 4, 0x8000_0000]));
+        assert!(!paarweise_disjunkt(&[1, 3]));
+        assert!(!paarweise_disjunkt(&[2, 2]));
+        assert!(!paarweise_disjunkt(&[4, 1, 5]));
+        // `verboten_fuer_leser`: the rights of the reader, with `FILE_APPEND_DATA` for a file
+        let gemeinsam = [
+            SCHREIBEN_DATEN,
+            SCHREIBEN_EA,
+            LOESCHEN_KIND,
+            SCHREIBEN_ATTRIBUTE,
+            LOESCHEN,
+            LISTE_SCHREIBEN,
+            BESITZER_SCHREIBEN,
+            SYSTEMSICHERHEIT,
+            HOECHSTES,
+            GENERISCH_ALLES,
+            GENERISCH_SCHREIBEN,
+        ];
+        let mut datei = gemeinsam.to_vec();
+        datei.push(ANHAENGEN_UNTERORDNER);
+        assert!(paarweise_disjunkt(&gemeinsam));
+        assert!(paarweise_disjunkt(&datei));
+        assert_eq!(
+            verboten_fuer_leser(Art::Ordner),
+            gemeinsam.iter().fold(0, |a, b| a | b)
+        );
+        assert_eq!(
+            verboten_fuer_leser(Art::Datei),
+            datei.iter().fold(0, |a, b| a | b)
+        );
+        // `ELTERN_VERBOTEN`
+        let eltern = [
+            LOESCHEN,
+            LOESCHEN_KIND,
+            LISTE_SCHREIBEN,
+            BESITZER_SCHREIBEN,
+            GENERISCH_ALLES,
+            HOECHSTES,
+        ];
+        assert!(paarweise_disjunkt(&eltern));
+        assert_eq!(ELTERN_VERBOTEN, eltern.iter().fold(0, |a, b| a | b));
+        // the control words of `geschuetzte_beschreibung` and `listen_beschreibung`; the third term of the latter, `alt` masked
+        // to the last two, lies inside their bits
+        let steuerung = [
+            u32::from(SE_SELF_RELATIVE),
+            u32::from(SE_DACL_PRESENT),
+            u32::from(SE_DACL_PROTECTED),
+            u32::from(SE_DACL_AUTO_INHERITED),
+        ];
+        assert!(paarweise_disjunkt(&steuerung));
+    }
 
     /// A user SID of the tests.
     pub(crate) fn nutzer() -> Sid {
@@ -836,6 +946,124 @@ pub(crate) mod tests {
             verwaltet(&ba, SE_DACL_PROTECTED, &mit_verbot, Art::Ordner),
             Ok(())
         );
+    }
+
+    /// A second service account of the tests (`NT SERVICE\wb-modellweg` in the role of the second reader).
+    fn zweiter() -> Sid {
+        Sid::aus_text("S-1-5-80-1-2-3-4-5").expect("form")
+    }
+
+    fn verwaltet_leser(eintraege: &[Vec<u8>], leser: &[Sid], art: Art) -> Result<(), Fehler> {
+        let b = sd(
+            Some(&Sid::administratoren()),
+            SE_DACL_PROTECTED,
+            Some(&acl(eintraege)),
+        );
+        verwaltet_pruefen_leser(&beschreibung_lesen(&b)?, leser, art)
+    }
+
+    /// The list of readers: two named readers with the masks of section 2.2a pass for the file and the folder, and so does a
+    /// named reader without an entry; a third reader that the list does not name, a right of [`verboten_fuer_leser`] at the
+    /// second reader and an empty list end with `Offen`. A list of one reader judges as [`verwaltet_pruefen`].
+    #[test]
+    fn verwaltet_mit_zwei_lesern() {
+        let (ba, sy, d, z) = (Sid::administratoren(), Sid::system(), dienst(), zweiter());
+        let beide = [d.clone(), z.clone()];
+        for (art, maske) in [(Art::Datei, 0x0012_0089), (Art::Ordner, 0x0012_00AD)] {
+            let gut = [
+                eintrag(ERLAUBT, 0, ALLES, &ba),
+                eintrag(ERLAUBT, 0, ALLES, &sy),
+                eintrag(ERLAUBT, 0, maske, &d),
+                eintrag(ERLAUBT, 0, 0x0012_0089, &z),
+            ];
+            assert_eq!(verwaltet_leser(&gut, &beide, art), Ok(()), "{art:?}");
+            assert_eq!(verwaltet_leser(&gut[..3], &beide, art), Ok(()), "{art:?}");
+            assert_eq!(
+                verwaltet_leser(&gut, std::slice::from_ref(&d), art),
+                Err(Fehler::Offen),
+                "{art:?}"
+            );
+            assert_eq!(
+                verwaltet_leser(&gut[..3], std::slice::from_ref(&d), art),
+                verwaltet(&ba, SE_DACL_PROTECTED, &gut[..3], art),
+                "{art:?}"
+            );
+            let dritter = [
+                gut[0].clone(),
+                gut[2].clone(),
+                eintrag(ERLAUBT, 0, 0x0012_0089, &nutzer()),
+            ];
+            assert_eq!(
+                verwaltet_leser(&dritter, &beide, art),
+                Err(Fehler::Offen),
+                "{art:?}"
+            );
+            let schreibt = [
+                gut[0].clone(),
+                gut[2].clone(),
+                eintrag(ERLAUBT, 0, 0x0012_0089 | 0x0002, &z),
+            ];
+            assert_eq!(
+                verwaltet_leser(&schreibt, &beide, art),
+                Err(Fehler::Offen),
+                "{art:?}"
+            );
+            assert_eq!(
+                verwaltet_leser(&gut[..2], &[], art),
+                Err(Fehler::Offen),
+                "{art:?}"
+            );
+        }
+    }
+
+    /// A list that names a reader twice is refused, also when the entries would pass and also when the twice named reader is not
+    /// the first one.
+    #[test]
+    fn verwaltet_leser_doppelt() {
+        let (ba, d, z) = (Sid::administratoren(), dienst(), zweiter());
+        let gut = [
+            eintrag(ERLAUBT, 0, ALLES, &ba),
+            eintrag(ERLAUBT, 0, 0x0012_0089, &d),
+            eintrag(ERLAUBT, 0, 0x0012_0089, &z),
+        ];
+        assert_eq!(
+            verwaltet_leser(&gut, &[d.clone(), z.clone()], Art::Datei),
+            Ok(())
+        );
+        for leser in [
+            vec![d.clone(), d.clone()],
+            vec![d.clone(), z.clone(), d.clone()],
+            vec![d.clone(), z.clone(), z.clone()],
+        ] {
+            assert_eq!(
+                verwaltet_leser(&gut, &leser, Art::Datei),
+                Err(Fehler::Offen),
+                "{leser:?}"
+            );
+        }
+    }
+
+    /// The open with a list checks the form of the path on every system; outside Windows it refuses with `Fehler::System`.
+    #[test]
+    fn verwaltet_oeffnen_leser_form_und_system() {
+        let leser = [dienst(), zweiter()];
+        for art in [Art::Datei, Art::Ordner] {
+            assert_eq!(
+                verwaltet_oeffnen_leser(std::path::Path::new(r"\\server\share\x"), art, &leser)
+                    .err(),
+                Some(Fehler::Form)
+            );
+            #[cfg(not(windows))]
+            assert_eq!(
+                verwaltet_oeffnen_leser(
+                    std::path::Path::new(r"C:\ProgramData\agent-workbench\halter\halter.json"),
+                    art,
+                    &leser
+                )
+                .err(),
+                Some(Fehler::System)
+            );
+        }
     }
 
     /// Counter probes of the managed check: another owner (the service, a person, none), an unprotected list, no list, an inherited

@@ -19,7 +19,10 @@
 //!   "schluessel": {"<route>": str, ...},  key file of the route for the model path
 //!   "ca_zulassung": "zugelassen" | "offen" | "abgelehnt",
 //!   "bwrap": str,              only in the test build: the bwrap of the direct way
-//!   "ohne_fortsetzen": [str] } only in the test build: harnesses taken as without an option to continue
+//!   "ohne_fortsetzen": [str],  only in the test build: harnesses taken as without an option to continue
+//!   "gate": {"programm": str, "copilot_policy": str, "pi": str, "pi_sha256": str, "opencode": str} }
+//!                              optional: the files of the gate and the sha256 of the shell of pi (64 digits of lower-case
+//!                              hex); without the key those of the installation ([`crate::gate`])
 //! ```
 //!
 //! The keys and their checks stand in [`crate::konfig_form`], on every system; this module adds the Unix rule for a path

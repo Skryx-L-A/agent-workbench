@@ -4,7 +4,8 @@
 //! folder of the person (held open through step 6a, [`Personenordner`]), the own configuration and the settings file, steps 4 to 4b with the checks of [`crate::route_pruefung`] (the default of the firm
 //! from [`vorgabe_lesen`], the list of a worker from [`WinSystem::modellliste`]), steps 5 to 6b with the chain
 //! [`schritte_5_bis_6b`] (the working folder and its mark, the enclosure file, the working folder against the project roots and
-//! the data folders), then the end at the first step whose Windows form is missing ([`crate::plattform::luecke`], step 6c).
+//! the data folders), steps 6c and 6d up to the grants ([`steuer`]), then the end at the first part whose Windows form is
+//! missing ([`crate::plattform::luecke`], the grants of step 6d).
 //!
 //! The order runs against the trait [`WinSystem`]: under Windows `sys::windows::Echt` with the calls of `winsys`, in the tests a
 //! stand-in. So the order, the code of every refusal and each counter probe are tested on every machine. This module holds no
@@ -87,7 +88,10 @@ pub trait Meldeweg {
 /// [`crate::einschlussdatei::EinschlussSystem`] with `einschluss::konfig_windows::Ordner`. Both have a type `Griff` and a call
 /// `nicht_umgelenkt`, so the code of the order names them in full.
 pub trait WinSystem:
-    crate::arbeitsordner_win::ArbeitsordnerSystem + crate::einschlussdatei::EinschlussSystem
+    crate::arbeitsordner_win::ArbeitsordnerSystem
+    + crate::einschlussdatei::EinschlussSystem
+    + steuer::SteuerSystem
+    + hilfe::HilfeSystem
 {
     /// The connection of the report.
     type Klient: Meldeweg;
@@ -214,20 +218,30 @@ where
     fehler
 }
 
-/// Steps 2 to 6c; with `worker` step 4b reads the list of the harness ([`WinSystem::modellliste`]).
+/// Steps 2 to 6d; with `worker` step 4b reads the list of the harness ([`WinSystem::modellliste`]).
 fn pruefen<S: WinSystem>(sys: &S, startdatei: &Path, worker: bool) -> Fehler {
     match bis_6b(sys, startdatei, worker) {
         Err(f) => f,
         Ok((personenordner, bis)) => {
-            // step 6c lacks its Windows form. Fail closed: a Windows form that is there one day changes `luecke`, never this
-            // fallback. The handles of steps 5 to 6b and the folder of the person of step 3 stay open up to here.
-            let f = luecke(System::Windows).unwrap_or(Fehler::Intern);
+            // steps 6c and 6d up to the grants ([`steuer::schritte_6c_6d`]), with the folder key of step 6b
+            let f = match steuer::schritte_6c_6d(sys, &bis.schluessel) {
+                Err(f) => f,
+                // the grants of step 6d lack their Windows form. Fail closed: a Windows form that is there one day changes
+                // `luecke`, never this fallback. The handles of steps 5 to 6b and the folder of the person of step 3 stay
+                // open up to here.
+                Ok(_) => luecke(System::Windows).unwrap_or(Fehler::Intern),
+            };
             drop(bis);
             drop(personenordner);
             f
         }
     }
 }
+
+pub mod hilfe;
+pub mod modellweg;
+pub mod steuer;
+pub mod uebergabe;
 
 /// What steps 2 to 6b leave: the folder of the person of step 3, held open, and the answer of steps 5 to 6b.
 type BisSechsB<S> = (
@@ -609,7 +623,7 @@ pub struct Bis6b<O, E> {
 /// `orte` read before step 3 ([`orte_nehmen`]). The first fault ends the chain; the handles opened up to it are closed then.
 ///
 /// After step 4b, the order calls it with the input of step 5 (`startordner`: the parent folder of the start file, without
-/// `canonicalize`, since the path has the form of step 2) and gets the start to step 6c.
+/// `canonicalize`, since the path has the form of step 2) and gets the start to step 6c ([`steuer::schritte_6c_6d`]).
 ///
 /// # Errors
 /// The codes of [`crate::ordnerschritte::pruefen`]; `lauf.einschluss_fehlt` (69) for every fault of 6a and 6b.

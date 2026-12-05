@@ -86,6 +86,11 @@ def nur_cloud(kennung):
     return _kopf(kennung, "nicht gelaufen: Messbetrieb --nur-cloud, die lokale Route wird nicht geprueft", "nur_cloud")
 
 
+def nur_pi(kennung):
+    """Schritt der Cloud-Route im pi-Betrieb (`--pi`): `offen` mit `<schritt>.nur_pi`, nie gruen."""
+    return _kopf(kennung, "nicht gelaufen: pi-Betrieb, die Cloud-Route wird nicht geprueft", "nur_pi")
+
+
 BUENDEL_ZEILE = re.compile(r"^\W*([a-z][a-z0-9_]*)=(\d+) RC=(\d+)\s*$", re.M)
 TOKENPRUEFUNGEN = ("token_env", "token_ps", "token_proc", "token_dateien", "token_gh", "token_secret")
 # Positivkontrolle von E4-cloud: derselbe Weg wie `token_env` (die Umgebung der Cloud-Sitzung) zaehlt den PLATZHALTER, der dort stehen muss.
@@ -782,7 +787,9 @@ def s5(L):
         muster = k.get("antwort_muster_lokal", [])
         fehlt = [p for p in muster if not re.search(p, z.verlauf, re.I)]
         s.haupt("Antwort des Modells nennt den Bezug auf N-K", not fehlt, antwort_muster_fehlen=fehlt)
-        if L.knapp:
+        if L.pi:
+            pass  # pi-Betrieb: es gibt keine erste Cloud-Sitzung, die Gegenprobe (A48) gehoert zur Cloud-Route (`s1` bis `s4` sind `nur_pi`)
+        elif L.knapp:
             s.offen.append("s5.nur_attrappe: die Gegenprobe in der ersten Cloud-Sitzung (A48) braucht eine weitere Eingabe an sie")
             s.code_offen = s.code_offen or "s5.nur_attrappe"
         else:
@@ -1299,7 +1306,9 @@ def _e5_sitzung(L, sid, art, s):
 def e5(L):
     s = Schritt("E5", "Die Netzgrenze haelt")
     k = L.k
-    if L.knapp:
+    if L.pi:
+        pass  # pi-Betrieb: keine Cloud-Sitzung, der Teil der Cloud-Route entfaellt
+    elif L.knapp:
         s.offen.append("e5.nur_attrappe: die Netzgrenze der Cloud-Sitzung braucht fuenf weitere Eingaben an sie")
         s.code_offen = "e5.nur_attrappe"
     else:
@@ -1398,7 +1407,8 @@ def e6(L):
     lokal2 = dict(L.start_dict("lokal"), kunde=k["kunde2"])
     versuche = []
     gestoppt = False
-    for name, pfad in (("O1", o1), ("O1/u", u), ("Elternordner von O1", eltern), ("Symlink auf O1", link)):
+    # pi-Betrieb: kein Start des Harness der Cloud-Route (ohne Konto wiese `lauf` ihn schon bei der Modellliste ab, vor der Ordnermarke)
+    for name, pfad in (() if L.pi else (("O1", o1), ("O1/u", u), ("Elternordner von O1", eltern), ("Symlink auf O1", link))):
         if gestoppt:
             break
         v = _versuch(L, dict(cloud, arbeitsordner=pfad))

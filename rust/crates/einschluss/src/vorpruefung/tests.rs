@@ -81,6 +81,7 @@ fn profil_in(o: &Ordner) -> Profil {
         anfordern_socket: None,
         lokal_weiter: None,
         dateien: Vec::new(),
+        daten: Vec::new(),
         cloud: None,
         paket: None,
         umgebung: Umgebung {
@@ -338,6 +339,7 @@ fn cloud_profil(
         anfordern_socket: None,
         lokal_weiter: None,
         dateien: Vec::new(),
+        daten: Vec::new(),
         cloud: Some(Cloud {
             weiterreicher: o.0.join("relay").join("relay.sock"),
             weiter_programm: programm,
@@ -434,6 +436,7 @@ fn lokal_profil(
             quelle,
             ziel: heim.join(".pi/agent/models.json"),
         }],
+        daten: Vec::new(),
         cloud: None,
         paket: None,
         umgebung: Umgebung {

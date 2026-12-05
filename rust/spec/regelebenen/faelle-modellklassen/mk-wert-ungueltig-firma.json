@@ -1,0 +1,42 @@
+{
+ "name": "mk-wert-ungueltig-firma",
+ "anforderungen": [
+  "A194",
+  "A196"
+ ],
+ "beschreibung": "eine Klasse der Firma steht nicht in klassen: ebenen.wert_ungueltig",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "modellklassen": [
+     {
+      "anbieter": "anb-a",
+      "klassen": [
+       "geheim"
+      ]
+     }
+    ]
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "wer": "ps_00000000000000000000000000000c01"
+}

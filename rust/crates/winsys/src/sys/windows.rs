@@ -39,14 +39,16 @@ use windows_sys::Win32::Security::Authorization::{
     GetSecurityInfo, SE_FILE_OBJECT, SE_KERNEL_OBJECT, SE_WINDOW_OBJECT, SetSecurityInfo,
 };
 use windows_sys::Win32::Security::Isolation::{
-    CreateAppContainerProfile, DeleteAppContainerProfile, DeriveAppContainerSidFromAppContainerName,
+    CreateAppContainerProfile, DeleteAppContainerProfile,
+    DeriveAppContainerSidFromAppContainerName, GetAppContainerFolderPath,
 };
 use windows_sys::Win32::Security::{
-    DACL_SECURITY_INFORMATION, FreeSid, GetLengthSid, GetSecurityDescriptorLength,
-    GetTokenInformation, IsValidSid, LookupAccountNameW, LookupAccountSidW,
-    OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
-    SECURITY_ATTRIBUTES, SID_NAME_USE, SetKernelObjectSecurity, SetUserObjectSecurity, SidTypeUser,
-    TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation, TokenUser, UNPROTECTED_DACL_SECURITY_INFORMATION,
+    DACL_SECURITY_INFORMATION, DeriveCapabilitySidsFromName, FreeSid, GetLengthSid,
+    GetSecurityDescriptorLength, GetTokenInformation, IsValidSid, LookupAccountNameW,
+    LookupAccountSidW, OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
+    PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SID_NAME_USE, SetKernelObjectSecurity,
+    SetUserObjectSecurity, SidTypeUser, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation, TokenUser,
+    UNPROTECTED_DACL_SECURITY_INFORMATION,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     CREATE_NEW, CreateDirectoryW, CreateFileW, DELETE, FILE_ATTRIBUTE_NORMAL,
@@ -499,6 +501,15 @@ pub(crate) fn verwaltet_oeffnen(pfad: &Path, art: Art, leser: &Sid) -> Result<Fi
     verwaltet_mit(pfad, art, |s| liste::verwaltet_pruefen(s, leser, art))
 }
 
+/// [`verwaltet_oeffnen`] with a list of readers ([`liste::verwaltet_pruefen_leser`]).
+pub(crate) fn verwaltet_oeffnen_leser(
+    pfad: &Path,
+    art: Art,
+    leser: &[Sid],
+) -> Result<File, Fehler> {
+    verwaltet_mit(pfad, art, |s| liste::verwaltet_pruefen_leser(s, leser, art))
+}
+
 pub(crate) fn eltern_oeffnen(pfad: &Path) -> Result<File, Fehler> {
     verwaltet_mit(pfad, Art::Ordner, liste::eltern_pruefen)
 }
@@ -524,6 +535,140 @@ pub(crate) fn verwaltet_anlegen_mit_leser(
         loeschen(&datei);
         return Err(e);
     }
+    Ok(datei)
+}
+
+// ---- The log folder of a person (package contract, step 5b) -------------------------------------------------------------------
+
+/// The way of [`verwaltet_anlegen_mit_leser`] for a folder with the list of [`verwaltet::protokoll`]: the parent held, the
+/// descriptor given to the creation, the list read back at the open handle, the new folder removed again on any difference.
+pub(crate) fn protokoll_anlegen(pfad: &Path, person: &Sid) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    verwaltet::protokoll::person_pruefen(person)?;
+    let oben = pfad.parent().ok_or(Fehler::Form)?;
+    // held until the return: the checked parent cannot be renamed or deleted while the folder is made and checked
+    let _eltern = eltern_oeffnen(oben)?;
+    let datei = neu_mit_beschreibung(
+        pfad,
+        Art::Ordner,
+        &verwaltet::protokoll::beschreibung(person),
+    )?;
+    let geprueft = art_lesen(&datei)
+        .and_then(|(attribute, platte)| liste::art_pruefen(attribute, platte, Art::Ordner))
+        .and_then(|()| auf_windows_volume(&datei))
+        .and_then(|()| nicht_umgelenkt(pfad, &datei))
+        .and_then(|()| sicherheit(roh(&datei), SE_FILE_OBJECT))
+        .and_then(|s| verwaltet::protokoll::genau(&s, person));
+    if let Err(e) = geprueft {
+        loeschen(&datei);
+        return Err(e);
+    }
+    Ok(datei)
+}
+
+pub(crate) fn protokoll_oeffnen(pfad: &Path, person: &Sid) -> Result<File, Fehler> {
+    verwaltet::protokoll::person_pruefen(person)?;
+    verwaltet_mit(pfad, Art::Ordner, |s| {
+        verwaltet::protokoll::pruefen(s, person)
+    })
+}
+
+/// The number of hard links of `datei`: `GetFileInformationByHandleEx` with `FileStandardInfo`, the call and form of
+/// [`art_lesen`] (one family of calls, a fixed small struct, no further import of `BY_HANDLE_FILE_INFORMATION`).
+pub(crate) fn link_zahl(datei: &File) -> Result<u32, Fehler> {
+    use windows_sys::Win32::Storage::FileSystem::{FILE_STANDARD_INFO, FileStandardInfo};
+    let mut info = FILE_STANDARD_INFO::default();
+    // SAFETY: valid handle; `info` has the layout of FILE_STANDARD_INFO, its size is passed, and it lives for the call.
+    let ok = unsafe {
+        GetFileInformationByHandleEx(
+            roh(datei),
+            FileStandardInfo,
+            (&raw mut info).cast(),
+            u32::try_from(size_of::<FILE_STANDARD_INFO>()).unwrap_or(0),
+        )
+    } != 0;
+    if ok {
+        Ok(info.NumberOfLinks)
+    } else {
+        Err(letzter())
+    }
+}
+
+/// The rights of a handle of a file of the chain: `FILE_GENERIC_READ` (with `READ_CONTROL`, `FILE_READ_ATTRIBUTES` and
+/// `SYNCHRONIZE`, which the checks need) and, to append, `FILE_APPEND_DATA`, never `FILE_WRITE_DATA`.
+fn protokoll_datei_rechte(zugriff: crate::Zugriff) -> u32 {
+    use windows_sys::Win32::Storage::FileSystem::FILE_APPEND_DATA;
+    match zugriff {
+        crate::Zugriff::Lesen => FILE_GENERIC_READ,
+        crate::Zugriff::Anhaengen | crate::Zugriff::Sperre => FILE_GENERIC_READ | FILE_APPEND_DATA,
+    }
+}
+
+/// The sharing of every handle of a file of the chain: reading, writing and deletion, as `std::fs::OpenOptions` gives them; the
+/// creation holds `DELETE`, so a second writer must share deletion to open the file while the first holds it.
+const PROTOKOLL_DATEI_TEILEN: u32 = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+
+/// The checks of a file of the chain at its open handle `datei` of the path `pfad`: a file on a disk and no reparse point, on the
+/// volume of the folder of Windows, not redirected, exactly 1 link (else `Fremd`), owner and inherited list of
+/// [`verwaltet::protokoll::datei_pruefen`].
+fn protokoll_datei_pruefen(pfad: &Path, datei: &File, person: &Sid) -> Result<(), Fehler> {
+    let (attribute, platte) = art_lesen(datei)?;
+    liste::art_pruefen(attribute, platte, Art::Datei)?;
+    auf_windows_volume(datei)?;
+    nicht_umgelenkt(pfad, datei)?;
+    if link_zahl(datei)? != 1 {
+        return Err(Fehler::Fremd);
+    }
+    verwaltet::protokoll::datei_pruefen(&sicherheit(roh(datei), SE_FILE_OBJECT)?, person)
+}
+
+pub(crate) fn protokoll_datei_anlegen(
+    ordner: &File,
+    ordnerpfad: &Path,
+    name: &str,
+    zugriff: crate::Zugriff,
+) -> Result<File, Fehler> {
+    if zugriff == crate::Zugriff::Lesen {
+        return Err(Fehler::Form);
+    }
+    let (pfad, person) = verwaltet::protokoll::datei_pfad(ordnerpfad, name)?;
+    pfad::form(&pfad)?;
+    // the held handle is the folder of this path: a folder, not redirected
+    let (attribute, platte) = art_lesen(ordner)?;
+    liste::art_pruefen(attribute, platte, Art::Ordner)?;
+    nicht_umgelenkt(ordnerpfad, ordner)?;
+    // `append(true)` only lets std take CREATE_NEW; the rights are those of `access_mode`
+    let datei = OpenOptions::new()
+        .append(true)
+        .create_new(true)
+        .access_mode(protokoll_datei_rechte(zugriff) | DELETE)
+        .share_mode(PROTOKOLL_DATEI_TEILEN)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .security_qos_flags(SECURITY_IDENTIFICATION)
+        .open(&pfad)
+        .map_err(|e| io(&e))?;
+    if let Err(e) = protokoll_datei_pruefen(&pfad, &datei, &person) {
+        loeschen(&datei);
+        return Err(e);
+    }
+    Ok(datei)
+}
+
+pub(crate) fn protokoll_datei_oeffnen(
+    ordnerpfad: &Path,
+    name: &str,
+    zugriff: crate::Zugriff,
+) -> Result<File, Fehler> {
+    let (pfad, person) = verwaltet::protokoll::datei_pfad(ordnerpfad, name)?;
+    pfad::form(&pfad)?;
+    let datei = OpenOptions::new()
+        .access_mode(protokoll_datei_rechte(zugriff))
+        .share_mode(PROTOKOLL_DATEI_TEILEN)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .security_qos_flags(SECURITY_IDENTIFICATION)
+        .open(&pfad)
+        .map_err(|e| io(&e))?;
+    protokoll_datei_pruefen(&pfad, &datei, &person)?;
     Ok(datei)
 }
 
@@ -579,11 +724,16 @@ fn bekannter_ordner(
     Ok(pfad)
 }
 
-/// The raw value `ProgramData` of [`crate::ort::PROFILLISTE`], read without expansion (`RRF_NOEXPAND`), of the type `REG_EXPAND_SZ`
-/// or `REG_SZ`. At most 1024 UTF-16 units; a longer value is the error of the system (`ERROR_MORE_DATA`).
+/// The raw value `ProgramData` of [`crate::ort::PROFILLISTE`] ([`profilliste_roh`]).
 fn programmdaten_roh() -> Result<String, Fehler> {
+    profilliste_roh(crate::ort::PROGRAMMDATEN_WERT)
+}
+
+/// The raw value `name` of [`crate::ort::PROFILLISTE`], read without expansion (`RRF_NOEXPAND`), of the type `REG_EXPAND_SZ` or
+/// `REG_SZ`. At most 1024 UTF-16 units; a longer value is the error of the system (`ERROR_MORE_DATA`).
+fn profilliste_roh(name: &str) -> Result<String, Fehler> {
     let schluessel = breit(crate::ort::PROFILLISTE)?;
-    let wert = breit(crate::ort::PROGRAMMDATEN_WERT)?;
+    let wert = breit(name)?;
     let mut typ: u32 = 0;
     let mut daten = vec![0_u16; 1024];
     let mut laenge = u32::try_from(daten.len() * 2).unwrap_or(0);
@@ -636,6 +786,20 @@ pub(crate) fn programmdaten_shell(weg: crate::ShellWeg) -> Result<PathBuf, Fehle
             bekannter_ordner(FOLDERID_ProgramData, KF_FLAG_DEFAULT, Some(&token))
         }
     }
+}
+
+/// The folder of the profiles of this machine (`C:\Users`) from the raw value `ProfilesDirectory` of the registry, with the
+/// rules of [`programmdaten`]: only `%SystemDrive%` is replaced, by the drive of the folder of Windows; never from the
+/// environment and never from the profile of this process (under `SYSTEM` that lies below the folder of Windows).
+pub(crate) fn profile_wurzel() -> Result<PathBuf, Fehler> {
+    let windows = windows_ordner()?;
+    let laufwerk = crate::ort::laufwerk(windows.to_str().ok_or(Fehler::Form)?)?;
+    let pfad = PathBuf::from(crate::ort::programmdaten_aus(
+        &profilliste_roh(crate::ort::PROFILE_WERT)?,
+        &laufwerk,
+    )?);
+    pfad::form(&pfad)?;
+    Ok(pfad)
 }
 
 pub(crate) fn profilordner() -> Result<PathBuf, Fehler> {
@@ -1673,33 +1837,138 @@ fn liste_schreiben(griff: &File, acl: &[u8], alt: u16, vererben: bool) -> Result
     }
 }
 
-/// Sets (`setzen`) or removes the grant `f` of `sid` on the open folder `griff` and reads the list back.
-fn eine_freigabe(griff: &File, sid: &Sid, f: Freigabe, setzen: bool) -> Result<(), Fehler> {
+/// Reads the list of the open folder `griff`, builds the new one with `neu` (`None`: it stands as asked), writes it (with
+/// inheritance when `vererben`) and reads it back: the list must then stand as `fertig` asks, and the protection of the list
+/// must be the old one.
+fn liste_aendern(
+    griff: &File,
+    vererben: bool,
+    neu: impl Fn(&liste::Liste) -> Result<Option<Vec<u8>>, Fehler>,
+    fertig: impl Fn(&liste::Liste) -> bool,
+) -> Result<(), Fehler> {
     let vorher = sicherheit(roh(griff), SE_FILE_OBJECT)?;
     let liste = vorher.liste.as_ref().ok_or(Fehler::Offen)?;
-    let neu = if setzen {
-        freigabe::setzen(liste, sid, f)?
-    } else {
-        freigabe::entfernen(liste, sid, f)
-    };
-    let Some(neu) = neu else {
+    let Some(neu) = neu(liste)? else {
         return Ok(());
     };
-    liste_schreiben(griff, &neu, vorher.steuerung, f.flags != 0)?;
+    liste_schreiben(griff, &neu, vorher.steuerung, vererben)?;
     let nachher = sicherheit(roh(griff), SE_FILE_OBJECT)?;
     let gleich_geschuetzt = nachher.geschuetzt() == vorher.geschuetzt();
-    // read back: set means the entry stands and the old entry it replaces is gone; removed means both are gone
-    let wie_verlangt = |l: &liste::Liste| {
-        if setzen {
-            freigabe::steht(l, sid, f)
-        } else {
-            freigabe::weg(l, sid, f)
-        }
-    };
     match nachher.liste {
-        Some(l) if gleich_geschuetzt && wie_verlangt(&l) => Ok(()),
+        Some(l) if gleich_geschuetzt && fertig(&l) => Ok(()),
         _ => Err(Fehler::Zurueckgelesen),
     }
+}
+
+/// Sets (`setzen`) or removes the grant `f` of `sid` on the open folder `griff` and reads the list back: set means the entry
+/// stands and the old entry it replaces is gone; removed means both are gone.
+fn eine_freigabe(griff: &File, sid: &Sid, f: Freigabe, setzen: bool) -> Result<(), Fehler> {
+    liste_aendern(
+        griff,
+        f.flags != 0,
+        |l| {
+            if setzen {
+                freigabe::setzen(l, sid, f)
+            } else {
+                Ok(freigabe::entfernen(l, sid, f))
+            }
+        },
+        |l| {
+            if setzen {
+                freigabe::steht(l, sid, f)
+            } else {
+                freigabe::weg(l, sid, f)
+            }
+        },
+    )
+}
+
+/// The SID of the capability `name` (`DeriveCapabilitySidsFromName`): exactly one capability SID of the form of
+/// [`Sid::ist_faehigkeit`]. Every SID the call returns is freed here, also the group SIDs.
+pub(crate) fn faehigkeit_sid(name: &str) -> Result<Sid, Fehler> {
+    let w = breit(name)?;
+    let (mut gruppen, mut gz, mut faehig, mut fz): (*mut PSID, u32, *mut PSID, u32) =
+        (ptr::null_mut(), 0, ptr::null_mut(), 0);
+    // SAFETY: `w` ends with NUL; the four out values live for the call. Microsoft (DeriveCapabilitySidsFromName): the arrays
+    // and their SIDs are allocated by the system, "The caller is responsible for freeing the memory of each SID by calling
+    // LocalFree. The caller is responsible for freeing the memory of the array by calling LocalFree." They are freed below.
+    let ok = unsafe {
+        DeriveCapabilitySidsFromName(
+            w.as_ptr(),
+            &raw mut gruppen,
+            &raw mut gz,
+            &raw mut faehig,
+            &raw mut fz,
+        )
+    } != 0;
+    let fehler = (!ok).then(letzter);
+    let mut aus = None;
+    for (liste, zahl, nehmen) in [(gruppen, gz, false), (faehig, fz, true)] {
+        if liste.is_null() {
+            continue;
+        }
+        for i in 0..zahl as usize {
+            // SAFETY: the system wrote `zahl` SIDs into `liste`; each is read once, copied (`sid_kopie` copies the bytes) and
+            // freed once.
+            unsafe {
+                let s = liste.add(i).read();
+                if nehmen && ok && fz == 1 {
+                    aus = sid_kopie(s);
+                }
+                LocalFree(s.cast());
+            }
+        }
+        // SAFETY: the array of the call, freed once after its SIDs.
+        unsafe { LocalFree(liste.cast()) };
+    }
+    if let Some(e) = fehler {
+        return Err(e);
+    }
+    aus.filter(Sid::ist_faehigkeit).ok_or(Fehler::Form)
+}
+
+/// The folder of the app container `sid` as the system names it (`GetAppContainerFolderPath`), with the form of
+/// [`crate::windows_pfad`].
+pub(crate) fn containerordner(sid: &Sid) -> Result<PathBuf, Fehler> {
+    if !sid.ist_appcontainer() {
+        return Err(Fehler::Form);
+    }
+    let w = breit(&sid.text())?;
+    let mut text: PWSTR = ptr::null_mut();
+    // SAFETY: `w` ends with NUL and lives for the call; `text` receives a buffer of the system. Microsoft
+    // (GetAppContainerFolderPath, ppszPath): "When it is no longer needed, the caller must free this by calling CoTaskMemFree."
+    // It is freed below exactly once.
+    let hr = unsafe { GetAppContainerFolderPath(w.as_ptr(), &raw mut text) };
+    if text.is_null() {
+        return Err(if hr < 0 { Fehler::Os(hr) } else { Fehler::Form });
+    }
+    // SAFETY: on success `text` is a text of the system that ends with NUL; it is read up to the NUL, copied and freed once. On
+    // failure only the free runs.
+    let gelesen = unsafe {
+        let gelesen = if hr < 0 {
+            None
+        } else {
+            let mut n = 0_usize;
+            while *text.add(n) != 0 {
+                n += 1;
+            }
+            Some(String::from_utf16(std::slice::from_raw_parts(text, n)))
+        };
+        CoTaskMemFree(text.cast_const().cast());
+        gelesen
+    };
+    let t = gelesen.ok_or(Fehler::Os(hr))?.map_err(|_| Fehler::Form)?;
+    if !crate::windows_pfad(&t) {
+        return Err(Fehler::Form);
+    }
+    Ok(PathBuf::from(t))
+}
+
+/// The installer folders: the folder of the profiles ([`profile_wurzel`]) and the root of its drive
+/// ([`freigabe::installer_ordner`]). The same for the installer under `SYSTEM` and for "Lauf starten" as the person.
+fn installer_ordner() -> Result<Vec<String>, Fehler> {
+    let wurzel = profile_wurzel()?;
+    freigabe::installer_ordner(wurzel.to_str().ok_or(Fehler::Form)?)
 }
 
 pub(crate) fn freigaben(
@@ -1716,18 +1985,70 @@ pub(crate) fn freigaben(
         .iter()
         .map(|p| p.to_str().ok_or(Fehler::Form))
         .collect::<Result<Vec<_>, _>>()?;
-    let plan = freigabe::plan(a, &p)?;
-    // every folder is opened and checked before the first list changes: a folder that cannot be written stops the call
-    // before any change
-    let griffe = plan
+    let faehigkeit = faehigkeit_sid(crate::FAEHIGKEIT)?;
+    let container = containerordner(sid)?;
+    let c = container.to_str().ok_or(Fehler::Form)?;
+    let installer = installer_ordner()?;
+    let i: Vec<&str> = installer.iter().map(String::as_str).collect();
+    let plan = freigabe::plan(a, &p, c, &i)?;
+    plan_ausfuehren(sid, &faehigkeit, &plan, setzen)
+}
+
+/// Carries out the plan of the grants for the app container `sid` and the capability `faehigkeit`, in three rounds:
+///
+/// 1. Every folder is opened by its path with `READ_CONTROL` and checked ([`kanonisch_oeffnen`]: a folder, not redirected),
+///    and its list is read: a missing entry of the installer ends here ([`Fehler::Fehlt`]).
+/// 2. Every folder whose list must change is opened again with `WRITE_DAC`. A folder the person may not change (such as `C:\`
+///    for a standard account) stops the call here, before any change; a folder whose entry stands already is never opened for
+///    writing ("nur wenn er fehlt").
+/// 3. Each list is read again on the handle with `WRITE_DAC`, changed, written and read back.
+fn plan_ausfuehren(
+    sid: &Sid,
+    faehigkeit: &Sid,
+    plan: &[freigabe::Schritt],
+    setzen: bool,
+) -> Result<(), Fehler> {
+    if !sid.ist_appcontainer() || !faehigkeit.ist_faehigkeit() {
+        return Err(Fehler::Form);
+    }
+    let mut zu_aendern = Vec::new();
+    for s in plan {
+        let g = kanonisch_oeffnen(Path::new(&s.pfad), Art::Ordner, READ_CONTROL)?;
+        let liste = sicherheit(roh(&g), SE_FILE_OBJECT)?
+            .liste
+            .ok_or(Fehler::Offen)?;
+        if freigabe::schritt_liste(&liste, s, sid, faehigkeit, setzen)?.is_some() {
+            zu_aendern.push(s);
+        }
+    }
+    let griffe = zu_aendern
         .iter()
-        .map(|(pfad, f)| {
-            kanonisch_oeffnen(Path::new(pfad), Art::Ordner, READ_CONTROL | WRITE_DAC)
-                .map(|g| (g, *f))
+        .map(|s| {
+            kanonisch_oeffnen(Path::new(&s.pfad), Art::Ordner, READ_CONTROL | WRITE_DAC)
+                .map(|g| (g, *s))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    for (g, f) in &griffe {
-        eine_freigabe(g, sid, *f, setzen)?;
+    for (g, s) in &griffe {
+        liste_aendern(
+            g,
+            s.vererbt(),
+            |l| freigabe::schritt_liste(l, s, sid, faehigkeit, setzen),
+            |l| freigabe::schritt_fertig(l, s, sid, faehigkeit, setzen),
+        )?;
+    }
+    Ok(())
+}
+
+pub(crate) fn installer_freigaben(setzen: bool) -> Result<(), Fehler> {
+    let faehigkeit = faehigkeit_sid(crate::FAEHIGKEIT)?;
+    let ordner = installer_ordner()?;
+    // every folder is opened with WRITE_DAC before the first change
+    let griffe = ordner
+        .iter()
+        .map(|p| kanonisch_oeffnen(Path::new(p), Art::Ordner, READ_CONTROL | WRITE_DAC))
+        .collect::<Result<Vec<_>, _>>()?;
+    for g in &griffe {
+        eine_freigabe(g, &faehigkeit, freigabe::ELTERN, setzen)?;
     }
     Ok(())
 }
@@ -3892,105 +4213,195 @@ mod tests {
         let _ = std::fs::remove_dir_all(&o);
     }
 
-    /// The grants of a project: either every folder takes them (and they go again exactly), or a folder that the person may not
-    /// change stops the call before any change. Counter probes: `ALL APPLICATION PACKAGES`, a junction as program folder, the
-    /// work folder as program folder.
-    ///
-    /// The plan of the grants always begins at the drive root, so an account without `WRITE_DAC` on `C:\` (a standard user)
-    /// gets `Os(5)` there before any program folder is opened. The test measures that right first and expects `Os(5)` and no
-    /// change without it; the junction gives `Umgelenkt` only where `C:\` may be changed.
+    /// The capability of the workbench has the form of a named capability and is the same on each call; the folder of a new
+    /// container profile is a folder of the form of a Windows path, and its parent bears the name of the container (the folder
+    /// of the profile, `Packages\<Name>`, which the plan gives to the container).
+    #[test]
+    fn faehigkeit_und_containerordner() {
+        let k = faehigkeit_sid(crate::FAEHIGKEIT).expect("capability");
+        assert!(k.ist_faehigkeit(), "{k:?}");
+        assert_eq!(faehigkeit_sid(crate::FAEHIGKEIT), Ok(k.clone()));
+        assert_ne!(faehigkeit_sid("werkbankAnders"), Ok(k));
+        let name = test_name();
+        let sid = profil_anlegen(&name).expect("profile");
+        let ac = containerordner(&sid).expect("folder of the container");
+        let text = ac.to_str().expect("text").to_owned();
+        assert!(crate::windows_pfad(&text), "{text}");
+        let profil = ac.parent().expect("parent");
+        let letzter = profil.file_name().and_then(|n| n.to_str()).expect("name");
+        assert!(winpfad::pfad_gleich(letzter, &name), "{text}");
+        drop(
+            kanonisch_oeffnen(profil, Art::Ordner, READ_CONTROL)
+                .expect("the folder of the profile is there"),
+        );
+        assert_eq!(
+            containerordner(&Sid::aus_text("S-1-15-2-1").expect("form")),
+            Err(Fehler::Form)
+        );
+        assert_eq!(containerordner(&Sid::system()), Err(Fehler::Form));
+        assert_eq!(profil_loeschen(&name), Ok(()));
+    }
+
+    /// The grants of a project on all three chains, carried out on a test folder: the plan of [`freigabe::plan`] is cut at the
+    /// test folder `o`, which stands for the installer folder, so that no folder of the machine above it changes. Measured:
+    /// without the entry of the installer the call ends with `Fehlt` before any change; with it each parent of a chain carries
+    /// exactly one entry `(RA,S)` of the capability, the folder of the container profile one of the container, an old RX of the
+    /// container on a parent goes out; setting twice changes nothing; removing takes out the entries of the container only.
+    /// Counter probes: `ALL APPLICATION PACKAGES`, a container SID as capability, a junction as program folder.
     #[test]
     fn freigaben_des_projekts_mit_gegenproben() {
-        let wurzel_aenderbar =
-            match kanonisch_oeffnen(Path::new(r"C:\"), Art::Ordner, READ_CONTROL | WRITE_DAC) {
-                Ok(_) => true,
-                Err(Fehler::Os(5)) => false,
-                Err(e) => panic!("C:\\ with WRITE_DAC: {e:?}"),
-            };
         let o = ordner();
         let arbeit = o.join("projekt");
-        let programm = o.join("programme");
-        drop(eigen_anlegen(&arbeit, Art::Ordner).expect("folder"));
-        drop(eigen_anlegen(&programm, Art::Ordner).expect("folder"));
+        let werkzeuge = o.join("werkzeuge");
+        let programm = werkzeuge.join("node");
+        let pakete = o.join("pakete");
+        let profil = pakete.join("wb.0");
+        let ac = profil.join("AC");
+        for p in [&arbeit, &programm, &ac] {
+            std::fs::create_dir_all(p).expect("folder");
+        }
+        let text = |p: &Path| p.to_str().expect("text").to_owned();
         let sid = Sid::aus_text("S-1-15-2-11-22-33-44-55-66-78").expect("form");
-        let vorher = liste_von(&arbeit);
-        let ergebnis = crate::freigaben_setzen(&sid, &arbeit, &[&programm]);
-        if !wurzel_aenderbar {
-            assert_eq!(ergebnis, Err(Fehler::Os(5)), "C:\\ stops the call");
-        }
-        match ergebnis {
-            Ok(()) => {
-                assert!(freigabe::hat(&liste_von(&arbeit), &sid, freigabe::ARBEIT));
-                assert!(freigabe::hat(
-                    &liste_von(&programm),
-                    &sid,
-                    freigabe::PROGRAMM
-                ));
-                assert!(freigabe::hat(&liste_von(&o), &sid, freigabe::ELTERN));
-                assert!(freigabe::hat(
-                    &liste_von(Path::new(r"C:\")),
-                    &sid,
-                    freigabe::ELTERN
-                ));
-                assert_eq!(
-                    crate::freigaben_setzen(&sid, &arbeit, &[&programm]),
-                    Ok(()),
-                    "idempotent"
-                );
-                assert_eq!(
-                    crate::freigaben_entfernen(&sid, &arbeit, &[&programm]),
-                    Ok(())
-                );
-                assert_eq!(liste_von(&arbeit), vorher);
-                assert!(!freigabe::hat(&liste_von(&o), &sid, freigabe::ELTERN));
-                assert!(!freigabe::hat(
-                    &liste_von(Path::new(r"C:\")),
-                    &sid,
-                    freigabe::ELTERN
-                ));
-                assert_eq!(
-                    crate::freigaben_entfernen(&sid, &arbeit, &[&programm]),
-                    Ok(()),
-                    "repeatable"
-                );
-            }
-            Err(e) => {
-                // OPEN of the result: a parent such as `C:\` that the person may not change; nothing changed
-                assert_eq!(e, Fehler::Os(5));
-                assert_eq!(liste_von(&arbeit), vorher);
-                assert!(!freigabe::hat(&liste_von(&o), &sid, freigabe::ELTERN));
-            }
-        }
-        let alle = Sid::aus_text("S-1-15-2-1").expect("form");
+        let k = Sid::aus_text("S-1-15-3-1024-11-22-33-44-55-66-77-88").expect("form");
+        let o_text = text(&o);
+        let plan_von = |programm: &Path| -> Result<Vec<freigabe::Schritt>, Fehler> {
+            Ok(
+                freigabe::plan(&text(&arbeit), &[&text(programm)], &text(&ac), &[&o_text])?
+                    .into_iter()
+                    .filter(|s| s.pfad.starts_with(&o_text))
+                    .collect(),
+            )
+        };
+        let plan = plan_von(&programm).expect("plan");
+        let kurz: Vec<(String, freigabe::Wer)> =
+            plan.iter().map(|s| (s.pfad.clone(), s.wer)).collect();
         assert_eq!(
-            crate::freigaben_setzen(&alle, &arbeit, &[]),
-            Err(Fehler::Form)
+            kurz,
+            vec![
+                (o_text.clone(), freigabe::Wer::Installer),
+                (text(&werkzeuge), freigabe::Wer::Faehigkeit),
+                (text(&pakete), freigabe::Wer::Faehigkeit),
+                (text(&profil), freigabe::Wer::Container),
+                (text(&programm), freigabe::Wer::Container),
+                (text(&arbeit), freigabe::Wer::Container),
+            ]
+        );
+        let alle = [&o, &werkzeuge, &pakete, &profil, &programm, &arbeit];
+        let listen = || alle.map(|p| liste_von(p));
+        let vorher = listen();
+
+        // without the entry of the installer: Fehlt, and nothing changed
+        assert_eq!(plan_ausfuehren(&sid, &k, &plan, true), Err(Fehler::Fehlt));
+        assert_eq!(listen(), vorher, "nothing changed");
+
+        // the installer writes its entry on `o`
+        let g = kanonisch_oeffnen(&o, Art::Ordner, READ_CONTROL | WRITE_DAC).expect("open");
+        eine_freigabe(&g, &k, freigabe::ELTERN, true).expect("installer");
+        drop(g);
+        // an old RX of the container on a parent of the capability, from a grant before
+        let g = kanonisch_oeffnen(&werkzeuge, Art::Ordner, READ_CONTROL | WRITE_DAC).expect("open");
+        eine_freigabe(&g, &sid, freigabe::ELTERN_RX_ALT, true).expect("old entry");
+        drop(g);
+
+        assert_eq!(plan_ausfuehren(&sid, &k, &plan, true), Ok(()));
+        let gesetzt = listen();
+        gesetzt_pruefen(&gesetzt, &sid, &k);
+        assert_eq!(plan_ausfuehren(&sid, &k, &plan, true), Ok(()), "idempotent");
+        assert_eq!(listen(), gesetzt, "no double entry");
+
+        // removing: the entries of the container go, those of the capability stay
+        assert_eq!(plan_ausfuehren(&sid, &k, &plan, false), Ok(()));
+        let entfernt = listen();
+        for (i, l) in entfernt.iter().enumerate() {
+            assert_eq!(zahl(l, &sid), 0, "{:?}", alle[i]);
+        }
+        for i in 0..3 {
+            assert_eq!(
+                zahl(&entfernt[i], &k),
+                1,
+                "{:?}: the entry of the capability stays",
+                alle[i]
+            );
+        }
+        assert_eq!(
+            entfernt[3..],
+            vorher[3..],
+            "profile, program and work folder as before"
         );
         assert_eq!(
-            crate::freigaben_setzen(&Sid::system(), &arbeit, &[]),
-            Err(Fehler::Form)
+            plan_ausfuehren(&sid, &k, &plan, false),
+            Ok(()),
+            "repeatable"
         );
+        assert_eq!(listen(), entfernt);
+
+        // counter probes
+        form_gegenproben(&sid, &k, &plan);
         let link = o.join("link");
         junction(&link, &programm);
+        let mit_link = plan_von(&link).expect("plan");
+        let davor = listen();
         assert_eq!(
-            crate::freigaben_setzen(&sid, &arbeit, &[&link]),
-            Err(if wurzel_aenderbar {
-                Fehler::Umgelenkt
-            } else {
-                Fehler::Os(5)
-            })
+            plan_ausfuehren(&sid, &k, &mit_link, true),
+            Err(Fehler::Umgelenkt)
         );
         assert_eq!(
-            liste_von(&arbeit),
-            vorher,
+            listen(),
+            davor,
             "nothing changed before the redirection was found"
-        );
-        assert_eq!(
-            crate::freigaben_setzen(&sid, &arbeit, &[&arbeit]),
-            Err(Fehler::Form)
         );
         let _ = std::fs::remove_dir(&link);
         let _ = std::fs::remove_dir_all(&o);
+    }
+
+    /// The entries of `s` on `l` that are not inherited.
+    fn zahl(l: &liste::Liste, s: &Sid) -> usize {
+        l.eintraege
+            .iter()
+            .filter(|e| e.sid.as_ref() == Some(s) && e.flags & liste::GEERBT == 0)
+            .count()
+    }
+
+    /// The lists after setting, in the order o, werkzeuge, pakete, profile, program, work folder: each parent of the capability
+    /// carries exactly one entry `(RA,S)` without inheritance of `k` and none of `sid`; the profile one of `sid`; program and work
+    /// folder their grants of `sid` and none of `k`.
+    fn gesetzt_pruefen(gesetzt: &[liste::Liste; 6], sid: &Sid, k: &Sid) {
+        let [lo, lw, lp, lprofil, lprogramm, larbeit] = gesetzt;
+        for (l, name) in [(lo, "o"), (lw, "werkzeuge"), (lp, "pakete")] {
+            assert!(freigabe::hat(l, k, freigabe::ELTERN), "{name}");
+            assert_eq!(zahl(l, k), 1, "{name}: exactly one entry of the capability");
+            assert_eq!(zahl(l, sid), 0, "{name}: no entry of the container");
+            let e = l
+                .eintraege
+                .iter()
+                .find(|e| e.sid.as_ref() == Some(k))
+                .expect("entry");
+            assert_eq!(
+                (e.flags, e.maske),
+                (0, 0x0010_0080),
+                "{name}: (RA,S) without inheritance"
+            );
+        }
+        assert!(freigabe::hat(lprofil, sid, freigabe::ELTERN));
+        assert_eq!((zahl(lprofil, sid), zahl(lprofil, k)), (1, 0));
+        assert!(freigabe::hat(lprogramm, sid, freigabe::PROGRAMM));
+        assert!(freigabe::hat(larbeit, sid, freigabe::ARBEIT));
+        assert_eq!(
+            zahl(lprogramm, k) + zahl(larbeit, k),
+            0,
+            "the capability gets no further right"
+        );
+    }
+
+    /// `ALL APPLICATION PACKAGES`, a container SID as capability and SYSTEM end with `Form` before any change.
+    fn form_gegenproben(sid: &Sid, k: &Sid, plan: &[freigabe::Schritt]) {
+        let aap = Sid::aus_text("S-1-15-2-1").expect("form");
+        assert_eq!(plan_ausfuehren(&aap, k, plan, true), Err(Fehler::Form));
+        assert_eq!(plan_ausfuehren(sid, sid, plan, true), Err(Fehler::Form));
+        assert_eq!(
+            plan_ausfuehren(&Sid::system(), k, plan, true),
+            Err(Fehler::Form)
+        );
     }
 
     /// The children of process `pid` in a snapshot.
@@ -4071,6 +4482,48 @@ mod tests {
             prozess_signalisiert(&FesterGriff(ptr::null_mut()), Duration::ZERO),
             None,
             "a null handle is no answer"
+        );
+    }
+
+    /// `prozess_lebt`: the own process and a running child live; the child after `kill` and `wait` does not (its id names no
+    /// process any more, or one with another exit code than `STILL_ACTIVE`).
+    #[test]
+    fn prozess_lebt_eigener_laufender_und_beendeter() {
+        assert_eq!(prozess_lebt(std::process::id()), Some(true));
+        let mut kind = Command::new("ping")
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("a running process");
+        let pid = kind.id();
+        assert_eq!(prozess_lebt(pid), Some(true));
+        kind.kill().expect("ended");
+        kind.wait().expect("collected");
+        drop(kind);
+        assert_eq!(prozess_lebt(pid), Some(false));
+    }
+
+    /// The handler for console events notes the first of the three events for `konsolenereignis` and leaves the others to the
+    /// system: before any event the answer is `None`, then the first event stays, and an event of another kind is not taken
+    /// (the handler answers 0). `CTRL_CLOSE_EVENT` is not tried here, as its handler waits 4.5 s. This test is the only one that
+    /// touches the note of the process.
+    #[test]
+    fn konsolenereignis_haelt_das_erste_ereignis() {
+        use windows_sys::Win32::System::Console::{CTRL_BREAK_EVENT, CTRL_C_EVENT};
+        assert_eq!(konsolenereignis(), None);
+        assert_eq!(
+            konsole_halter(5),
+            0,
+            "an event of another kind is left to the system"
+        );
+        assert_eq!(konsolenereignis(), None);
+        assert_eq!(konsole_halter(CTRL_BREAK_EVENT), 1);
+        assert_eq!(konsolenereignis(), Some(CTRL_BREAK_EVENT));
+        assert_eq!(konsole_halter(CTRL_C_EVENT), 1);
+        assert_eq!(
+            konsolenereignis(),
+            Some(CTRL_BREAK_EVENT),
+            "the first event stays"
         );
     }
 
@@ -5056,9 +5509,21 @@ mod tests_ort {
         let daten = programmdaten().expect("ProgramData");
         let volume = windows_volume().expect("volume of the folder of Windows");
         eprintln!(
-            "ort: GEMESSEN windows_ordner={windows:?} roh={:?} programmdaten={daten:?} volume={volume:?} lokale_appdaten={:?}",
+            "ort: GEMESSEN windows_ordner={windows:?} roh={:?} programmdaten={daten:?} volume={volume:?} lokale_appdaten={:?} \
+             profile_roh={:?} profile_wurzel={:?}",
             programmdaten_roh(),
-            lokale_appdaten()
+            lokale_appdaten(),
+            profilliste_roh(crate::ort::PROFILE_WERT),
+            profile_wurzel()
+        );
+        let profile = profile_wurzel().expect("folder of the profiles");
+        assert!(
+            profile
+                .to_str()
+                .expect("text")
+                .get(..3)
+                .is_some_and(|k| windows.to_str().expect("text").get(..3) == Some(k)),
+            "{profile:?}"
         );
         let laufwerk =
             crate::ort::laufwerk(windows.to_str().expect("text")).expect("drive of Windows");
@@ -5978,5 +6443,282 @@ mod tests_laufwerk {
         }
         eprintln!("laufwerk: GEMESSEN {} Brueche {brueche:?}", brueche.len());
         assert!(brueche.is_empty(), "{brueche:?}");
+    }
+}
+
+#[cfg(test)]
+mod tests_protokoll {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use super::*;
+    use crate::liste::GEERBT;
+
+    /// `erhoeht` reads the token. Both: a parent that is an own folder of the person fails the check of the parent (`Fremd`),
+    /// and nothing is made. Not elevated: the creation ends with `Os` (the system refuses the owner) and leaves nothing.
+    /// Elevated: the log folder is made below `%ProgramData%` for the own user as the person; while the handle of the creation is
+    /// held, `protokoll_oeffnen` ends with `Os(32)` as `verwaltet_oeffnen` does in `verwaltet_anlegen_und_sofort_oeffnen` (same
+    /// creation, same sharing; derived, not measured). With the handle closed it takes the folder; a second creation is `Besteht`;
+    /// a file made inside inherits the four entries (each `INHERITED_ACE`, without the flags of handing down, with the same
+    /// masks); another person, the check of `verwaltet_oeffnen` (the person may write) and a folder of `verwaltet_anlegen_mit_leser`
+    /// are refused.
+    #[test]
+    #[allow(clippy::print_stderr)]
+    fn protokoll_anlegen_und_oeffnen() {
+        static N: AtomicU32 = AtomicU32::new(0);
+        let hoch = erhoeht().expect("token");
+        eprintln!("winsys: GEMESSEN erhoeht={hoch}");
+        let person = eigene_sid().expect("own SID");
+        let fremd_eltern = tests::ordner();
+        let darunter = fremd_eltern.join("protokoll");
+        assert_eq!(
+            protokoll_anlegen(&darunter, &person).err(),
+            Some(Fehler::Fremd)
+        );
+        assert!(!darunter.exists());
+        let _ = std::fs::remove_dir_all(&fremd_eltern);
+        let neu = || {
+            programmdaten().expect("ProgramData").join(format!(
+                "winsys-protokoll-{}-{}",
+                std::process::id(),
+                N.fetch_add(1, Ordering::Relaxed)
+            ))
+        };
+        let o = neu();
+        if !hoch {
+            let e = protokoll_anlegen(&o, &person).err();
+            eprintln!("winsys: GEMESSEN ohne Erhoehung {e:?}");
+            assert!(matches!(e, Some(Fehler::Os(_))), "{e:?}");
+            assert!(!o.exists(), "nothing is left");
+            return;
+        }
+        let griff = protokoll_anlegen(&o, &person).expect("log folder");
+        assert_eq!(protokoll_oeffnen(&o, &person).err(), Some(Fehler::Os(32)));
+        drop(griff);
+        assert!(protokoll_oeffnen(&o, &person).is_ok());
+        assert_eq!(protokoll_anlegen(&o, &person).err(), Some(Fehler::Besteht));
+        let d = o.join("vorgabe.anker.jsonl");
+        {
+            let mut f = File::create_new(&d).expect("file of the chain");
+            std::io::Write::write_all(&mut f, b"{}\n").expect("write");
+        }
+        let f = File::open(&d).expect("open");
+        let s = sicherheit(roh(&f), SE_FILE_OBJECT).expect("list of the file");
+        drop(f);
+        let geerbt: Vec<_> = s
+            .liste
+            .expect("list")
+            .eintraege
+            .iter()
+            .map(|e| (e.flags, e.maske, e.sid.clone()))
+            .collect();
+        eprintln!("winsys: GEMESSEN Datei {geerbt:?}");
+        assert_eq!(
+            geerbt,
+            vec![
+                (GEERBT, 0x001F_01FF, Some(Sid::administratoren())),
+                (GEERBT, 0x001F_01FF, Some(Sid::system())),
+                (GEERBT, 0x0013_01BF, Some(person.clone())),
+                (GEERBT, 0x0013_01BF, Some(verwaltet::protokoll::dienst())),
+            ]
+        );
+        let anderer = Sid::aus_text("S-1-5-21-1-2-3-1002").expect("form");
+        assert_eq!(protokoll_oeffnen(&o, &anderer).err(), Some(Fehler::Offen));
+        assert_eq!(
+            verwaltet_oeffnen(&o, Art::Ordner, &person).err(),
+            Some(Fehler::Offen)
+        );
+        assert_eq!(protokoll_oeffnen(&d, &person).err(), Some(Fehler::Art));
+        std::fs::remove_file(&d).expect("remove file");
+        std::fs::remove_dir(&o).expect("remove folder");
+        let lauf = neu();
+        drop(verwaltet_anlegen_mit_leser(&lauf, Art::Ordner, &person).expect("run folder"));
+        assert_eq!(protokoll_oeffnen(&lauf, &person).err(), Some(Fehler::Offen));
+        std::fs::remove_dir(&lauf).expect("remove run folder");
+    }
+
+    /// Files of the chain (gate 3; derived, not measured until the next VM block). Elevated only: a parent kept by the
+    /// administrators below `%ProgramData%`, in it the log folder `<own SID>`. Then:
+    /// - `link_zahl`: a new file has 1 link, after `std::fs::hard_link` 2.
+    /// - Making with `Anhaengen` and `Sperre` works; with `Lesen` it is `Form`; a second making of the same name is `Besteht`.
+    /// - Opening with each kind: `Anhaengen` appends at the end, `Lesen` cannot write, `Sperre` takes `File::lock`.
+    /// - A hard link to a file elsewhere (the person replaced the file) is `Fremd`; a junction and a symbolic link at the name
+    ///   are `Umgelenkt` (and making over them `Besteht`); a missing file is `Fehlt`; a file with a list set by hand is `Offen`.
+    /// - A folder handle of another path is `Umgelenkt`.
+    #[test]
+    #[allow(clippy::print_stderr, clippy::too_many_lines)]
+    fn protokoll_dateien() {
+        use std::io::{Read, Write};
+        static N: AtomicU32 = AtomicU32::new(0);
+        let hoch = erhoeht().expect("token");
+        eprintln!("winsys: GEMESSEN erhoeht={hoch}");
+        if !hoch {
+            eprintln!("winsys: GEMESSEN ohne Erhoehung: kein Protokollordner, Fall nicht gelaufen");
+            return;
+        }
+        let person = eigene_sid().expect("own SID");
+        let oben = programmdaten().expect("ProgramData").join(format!(
+            "winsys-protokoll-dateien-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        drop(verwaltet_anlegen_mit_leser(&oben, Art::Ordner, &person).expect("parent"));
+        let o = oben.join(person.text());
+        drop(protokoll_anlegen(&o, &person).expect("log folder"));
+        let ordner = protokoll_oeffnen(&o, &person).expect("log folder passes");
+        let fremd = tests::ordner();
+
+        // the number of links
+        let ziel = fremd.join("ziel.txt");
+        std::fs::write(&ziel, b"fremd\n").expect("target");
+        let f = File::open(&ziel).expect("open");
+        assert_eq!(link_zahl(&f), Ok(1));
+        std::fs::hard_link(&ziel, fremd.join("zweiter.txt")).expect("hard link");
+        assert_eq!(link_zahl(&f), Ok(2));
+        drop(f);
+
+        // making
+        let monat = "gateway-2026-12.jsonl";
+        assert_eq!(
+            protokoll_datei_anlegen(&ordner, &o, "x.jsonl", crate::Zugriff::Lesen).err(),
+            Some(Fehler::Form)
+        );
+        {
+            let mut a = protokoll_datei_anlegen(&ordner, &o, monat, crate::Zugriff::Anhaengen)
+                .expect("month file");
+            a.write_all(b"eins\n").expect("write");
+            assert_eq!(link_zahl(&a), Ok(1));
+        }
+        assert_eq!(
+            protokoll_datei_anlegen(&ordner, &o, monat, crate::Zugriff::Anhaengen).err(),
+            Some(Fehler::Besteht)
+        );
+        drop(
+            protokoll_datei_anlegen(&ordner, &o, "gateway.anker.jsonl", crate::Zugriff::Sperre)
+                .expect("anchor"),
+        );
+
+        // opening with each kind
+        {
+            let mut a =
+                protokoll_datei_oeffnen(&o, monat, crate::Zugriff::Anhaengen).expect("append");
+            a.write_all(b"zwei\n").expect("append");
+        }
+        {
+            let mut l = protokoll_datei_oeffnen(&o, monat, crate::Zugriff::Lesen).expect("read");
+            let mut text = String::new();
+            l.read_to_string(&mut text).expect("read");
+            assert_eq!(text, "eins\nzwei\n");
+            let e = l.write_all(b"drei\n").err().map(|e| e.raw_os_error());
+            eprintln!("winsys: GEMESSEN Schreiben ueber Lesen {e:?}");
+            assert_eq!(e, Some(Some(5)), "a reading handle cannot write");
+        }
+        {
+            let s = protokoll_datei_oeffnen(&o, "gateway.anker.jsonl", crate::Zugriff::Sperre)
+                .expect("lock");
+            s.lock().expect("File::lock");
+            s.unlock().expect("unlock");
+        }
+        assert_eq!(
+            protokoll_datei_oeffnen(&o, "fehlt.jsonl", crate::Zugriff::Lesen).err(),
+            Some(Fehler::Fehlt)
+        );
+
+        // a hard link to a file elsewhere in place of the month file
+        let ersetzt = "gateway-2026-11.jsonl";
+        std::fs::hard_link(&ziel, o.join(ersetzt)).expect("hard link in the log folder");
+        assert_eq!(
+            protokoll_datei_oeffnen(&o, ersetzt, crate::Zugriff::Anhaengen).err(),
+            Some(Fehler::Fremd)
+        );
+        std::fs::remove_file(o.join(ersetzt)).expect("remove hard link");
+
+        // a symbolic link and a junction at the name
+        let sl = "symlink.jsonl";
+        std::os::windows::fs::symlink_file(&ziel, o.join(sl)).expect("symbolic link");
+        assert_eq!(
+            protokoll_datei_oeffnen(&o, sl, crate::Zugriff::Anhaengen).err(),
+            Some(Fehler::Umgelenkt)
+        );
+        assert_eq!(
+            protokoll_datei_anlegen(&ordner, &o, sl, crate::Zugriff::Anhaengen).err(),
+            Some(Fehler::Besteht)
+        );
+        let j = "junction.jsonl";
+        let st = Command::new("cmd.exe")
+            .arg("/c")
+            .arg("mklink")
+            .arg("/J")
+            .arg(o.join(j))
+            .arg(&fremd)
+            .output()
+            .expect("mklink");
+        assert!(st.status.success(), "{st:?}");
+        assert_eq!(
+            protokoll_datei_oeffnen(&o, j, crate::Zugriff::Anhaengen).err(),
+            Some(Fehler::Umgelenkt)
+        );
+        assert_eq!(
+            protokoll_datei_anlegen(&ordner, &o, j, crate::Zugriff::Anhaengen).err(),
+            Some(Fehler::Besteht)
+        );
+        assert!(ziel.exists(), "nothing behind a link was touched");
+
+        // a list set by hand: protected, the same entries without INHERITED_ACE
+        let hand = "hand.jsonl";
+        {
+            let d = protokoll_datei_anlegen(&ordner, &o, hand, crate::Zugriff::Anhaengen)
+                .expect("file");
+            drop(d);
+            let st = Command::new("icacls.exe")
+                .arg(o.join(hand))
+                .arg("/inheritance:d")
+                .output()
+                .expect("icacls");
+            assert!(st.status.success(), "{st:?}");
+        }
+        assert_eq!(
+            protokoll_datei_oeffnen(&o, hand, crate::Zugriff::Lesen).err(),
+            Some(Fehler::Offen)
+        );
+
+        // a folder handle of another path
+        let fremd_griff = OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES | READ_CONTROL)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(&fremd)
+            .expect("other folder");
+        assert_eq!(
+            protokoll_datei_anlegen(&fremd_griff, &o, "neu.jsonl", crate::Zugriff::Anhaengen).err(),
+            Some(Fehler::Umgelenkt)
+        );
+        assert!(!o.join("neu.jsonl").exists());
+        drop(fremd_griff);
+
+        drop(ordner);
+        let _ = std::fs::remove_dir(o.join(j));
+        let _ = std::fs::remove_file(o.join(sl));
+        let _ = std::fs::remove_dir_all(&o);
+        let _ = std::fs::remove_dir_all(&oben);
+        let _ = std::fs::remove_dir_all(&fremd);
+    }
+
+    /// The computed SID of `NT SERVICE\wb-modellweg` is the one the system names: `sc.exe showsid wb-modellweg` prints
+    /// `SERVICE SID: <sid>` (also for a service that is not installed); the line is compared word for word.
+    #[test]
+    #[allow(clippy::print_stderr)]
+    fn dienst_sid_wie_sc_showsid() {
+        let aus = Command::new("sc.exe")
+            .args(["showsid", crate::MODELLWEG_DIENST])
+            .output()
+            .expect("sc.exe");
+        let text = String::from_utf8_lossy(&aus.stdout);
+        eprintln!("winsys: GEMESSEN sc showsid {text:?}");
+        let soll = verwaltet::protokoll::dienst().text();
+        assert!(
+            text.lines()
+                .filter_map(|z| z.split_once(':'))
+                .any(|(_, wert)| wert.trim() == soll),
+            "{text}"
+        );
     }
 }

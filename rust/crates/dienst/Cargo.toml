@@ -69,6 +69,9 @@ start = { path = "../start" }
 # the point. The service issues the proof of a release; the view never does (addendum "Kanal zur Stelle", point 4).
 stelle = { path = "../stelle" }
 traeger = { path = "../traeger" }
+# winpfad (path, leaf crate of the workspace without dependencies; no new package): the form of a Windows path for `lauf.stelle`
+# (`nachweis.schluessel` under Windows), judged on the text so that the check runs on every system.
+winpfad = { path = "../winpfad" }
 # vorgabe-leser (path, crate of the workspace; no new package, its dependencies regelebenen, rustix 1.1.6 and nix 0.28 are in the graph
 # already): the reader of the Firmenvorgabe at the start (DI-E2 point 1), shared with "Lauf starten" (contract 2, step 4b).
 vorgabe-leser = { path = "../vorgabe-leser" }
@@ -95,7 +98,6 @@ nix = { version = "0.28", default-features = false, features = ["socket"] }
 # Cargo.lock already): the core image step of section 16 point 10 (`kernabbild_abschirmen`, and its parts for the switches of the
 # test build), one source for every program that holds a secret instead of an own copy in src/sys.
 [target.'cfg(windows)'.dependencies]
-winpfad = { path = "../winpfad" }
 winsys = { path = "../winsys" }
 
 [target.'cfg(unix)'.dependencies]

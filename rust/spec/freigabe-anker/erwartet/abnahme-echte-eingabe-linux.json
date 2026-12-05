@@ -1,0 +1,9 @@
+{
+ "erwartet": "mit echter Eingabe bestaetigt; ohne Berührung keine Assertion; zu schnell anker.nachweis_zu_schnell; die Kette zeigt je Versuch genau eine Zeile",
+ "messwerte": [
+  "Antwort je Versuch",
+  "Flags UP und UV der Assertion",
+  "Zeit vom Anfordern bis zur Antwort",
+  "Zeilen der Kette"
+ ]
+}

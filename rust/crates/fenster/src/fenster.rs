@@ -33,6 +33,9 @@ use crate::ziel::Zusatz;
 /// The caption of every picture of the mock-up (OF8 point 3).
 pub const BESCHRIFTUNG: &str = "Attrappe, Zielzustand";
 
+/// The name of the root of the accessibility tree (A191), the same text as the title of the window in `main.rs`.
+pub const FENSTERTITEL: &str = "Werkbank";
+
 /// The areas of the window for F6 (SE2 point 4), in their order.
 const BEREICHE: usize = 4;
 const TITEL: usize = 0;
@@ -324,6 +327,42 @@ fn name_setzen(ui: &Ui, id: Id, name: &str) {
 
 fn rolle_setzen(ui: &Ui, id: Id, rolle: Role) {
     ui.ctx().accesskit_node_builder(id, |n| n.set_role(rolle));
+}
+
+/// Names the vertical scroll bar of the scroll area `bereich` (A191): egui gives it the role `ScrollBar` without a name, and
+/// a screen reader announced a nameless scroll bar (AT-SPI, 04.12.2026). The node exists only while the bar is shown.
+fn bildlauf_benennen(ui: &Ui, bereich: Id, name: &str) {
+    let id = bereich.with(1_usize);
+    if ui.ctx().has_accesskit_node(id) {
+        ui.ctx()
+            .accesskit_node_builder(id, |n| n.set_label(format!("Bildlauf {name}")));
+    }
+}
+
+/// The area of a modal of egui as a generic container (A191): egui gives it the role of a dialog without a name, around the
+/// dialog of the window with its name, and AT-SPI showed a dialog without a name (04.12.2026). The platform adapters drop a
+/// generic container; its children move up.
+fn huelle(id: Id) -> egui::Area {
+    egui::Modal::default_area(id).role(Role::GenericContainer)
+}
+
+/// The role description „Terminal“ of a terminal node, except under Linux: there AccessKit gives a node with a role
+/// description the AT-SPI role `extended`, whose name its adapter cannot give (no `GetRoleName`), so Orca read the
+/// terminal without a role (`accesskit_atspi_common` `NodeWrapper::role`, measured over AT-SPI on 04.12.2026). Under
+/// Linux the role stays „entry“ (`MultilineTextInput`); UI Automation shows the description as the type of control.
+/// `system` is the name of the system as `std::env::consts::OS` gives it.
+fn terminal_beschreiben(n: &mut egui::accesskit::Node, system: &str) {
+    if system != "linux" {
+        n.set_role_description("Terminal".to_owned());
+    }
+}
+
+/// The text of a node of role `Label` (A191): AccessKit takes the name of a label from its value
+/// (`accesskit_consumer` `label_comes_from_value`), so a label with only `label` was read without a name (AT-SPI,
+/// 04.12.2026). The label stays for the runner and the tests that search by it.
+fn beschriften(n: &mut egui::accesskit::Node, text: &str) {
+    n.set_label(text.to_owned());
+    n.set_value(text.to_owned());
 }
 
 /// A node for a container (`ui.unique_id()`), with role, name and an identifier.
@@ -1687,6 +1726,7 @@ impl Fenster {
         self.sitzungen_fenster(ui, &rollen);
         self.einstellungen_fenster(ui, &rollen);
         self.rueckfrage(ui);
+        Self::fenstername(ui);
         self.live_region(ui);
         if self.eingabe.tastatur {
             Self::fokusrahmen(ui, &rollen);
@@ -2297,7 +2337,7 @@ impl Fenster {
                 vec2(ui.available_width(), liste_h),
                 Layout::top_down(Align::Min),
                 |ui| {
-                    egui::ScrollArea::vertical()
+                    let bildlauf = egui::ScrollArea::vertical()
                         .auto_shrink(false)
                         .show(ui, |ui| {
                             if self.zeigt("B10") {
@@ -2312,6 +2352,7 @@ impl Fenster {
                                 });
                             }
                         });
+                    bildlauf_benennen(ui, bildlauf.id, "Sitzungen");
                 },
             );
             // foot
@@ -2729,7 +2770,7 @@ impl Fenster {
             ui.ctx().accesskit_node_builder(id, |n| {
                 n.set_role(Role::MultilineTextInput);
                 n.set_label(format!("Terminal {sitzung}"));
-                n.set_role_description("Terminal".to_owned());
+                terminal_beschreiben(n, std::env::consts::OS);
                 n.set_author_id("B35".to_owned());
                 n.set_class_name("terminal-raster");
                 n.push_described_by(beschreibung.accesskit_id());
@@ -2753,9 +2794,9 @@ impl Fenster {
             let _ = ui.interact(br, beschreibung, Sense::hover());
             ui.ctx().accesskit_node_builder(beschreibung, |n| {
                 n.set_role(Role::Label);
-                n.set_label(
-                    "Tasten gehen an das Programm. F6 und Umschalt+F6 wechseln den Bereich."
-                        .to_owned(),
+                beschriften(
+                    n,
+                    "Tasten gehen an das Programm. F6 und Umschalt+F6 wechseln den Bereich.",
                 );
                 n.set_author_id("B36".to_owned());
             });
@@ -2763,13 +2804,13 @@ impl Fenster {
             let _ = ui.interact(br, kopieren, Sense::hover());
             ui.ctx().accesskit_node_builder(kopieren, |n| {
                 n.set_role(Role::Label);
-                n.set_label(
+                beschriften(
+                    n,
                     if cfg!(target_os = "macos") {
                         "Kopieren mit Befehl+C, Einfügen mit Befehl+V"
                     } else {
                         "Kopieren mit Strg+Umschalt+C oder Strg+Einfg, Einfügen mit Strg+V oder Umschalt+Einfg"
-                    }
-                    .to_owned(),
+                    },
                 );
                 n.set_author_id("B38".to_owned());
             });
@@ -2986,7 +3027,7 @@ impl Fenster {
         ui.ctx().accesskit_node_builder(id, |n| {
             n.set_role(Role::MultilineTextInput);
             n.set_label(format!("Terminal {} {}", sitzung, a.rolle));
-            n.set_role_description("Terminal".to_owned());
+            terminal_beschreiben(n, std::env::consts::OS);
         });
         self.halt(TERMINAL, &resp);
         terminal::malen(
@@ -3224,7 +3265,7 @@ impl Fenster {
         ui.scope_builder(UiBuilder::new().id_salt("freigaben-blatt"), |ui| {
             behaelter(ui, Role::TabPanel, "Freigaben", Some("B56"));
             ui.ctx().accesskit_node_builder(ui.unique_id(), |n| n.set_class_name("freigaben-blatt"));
-            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            let bildlauf = egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 let anfragen = self.kern.anfragen.clone();
                 Self::ueberschrift(ui, r, "Anträge", anfragen.len());
                 if anfragen.is_empty() {
@@ -3315,6 +3356,7 @@ impl Fenster {
                     });
                 }
             });
+            bildlauf_benennen(ui, bildlauf.id, "Freigaben");
         });
     }
 
@@ -3603,6 +3645,7 @@ impl Fenster {
         );
         let mut schliessen = false;
         let antwort = egui::Modal::new(Id::unique("sitzungen-fenster"))
+            .area(huelle(Id::unique("sitzungen-fenster")))
             .frame(
                 Frame::window(&ctx.global_style())
                     .fill(r.grund)
@@ -3678,10 +3721,11 @@ impl Fenster {
                             .max_rect(form.shrink2(vec2(18.0, 14.0)))
                             .layout(Layout::top_down(Align::Min)),
                     );
-                    egui::ScrollArea::vertical()
+                    let bildlauf = egui::ScrollArea::vertical()
                         .id_salt("startformular-rollen")
                         .auto_shrink(false)
                         .show(&mut fu, |ui| self.startformular(ui, r, &mut f));
+                    bildlauf_benennen(ui, bildlauf.id, "Formular der Sitzung");
                     let mut uu = ui.new_child(
                         UiBuilder::new()
                             .max_rect(fuss.shrink2(vec2(18.0, 0.0)))
@@ -3832,7 +3876,7 @@ impl Fenster {
             return;
         }
         let gruppen = nach_ordner(&self.kern.sitzungen, &self.zusatz);
-        egui::ScrollArea::vertical()
+        let bildlauf = egui::ScrollArea::vertical()
             .id_salt("bekannte-rollen")
             .auto_shrink(false)
             .show(ui, |ui| {
@@ -3939,6 +3983,7 @@ impl Fenster {
                     });
                 }
             });
+        bildlauf_benennen(ui, bildlauf.id, "Bekannte Sitzungen");
     }
 
     fn startformular(&mut self, ui: &mut Ui, r: &Rollen, f: &mut Sitzungsfenster) {
@@ -4396,15 +4441,17 @@ impl Fenster {
                         .max_rect(seite_rect)
                         .layout(Layout::top_down(Align::Min)),
                 );
-                egui::ScrollArea::vertical()
-                    .auto_shrink(false)
-                    .show(&mut su, |ui| {
-                        // the page as a container of its own, so that its controls can be told apart from the list
-                        ui.scope_builder(UiBuilder::new().id_salt("einstellungsseite"), |ui| {
-                            behaelter(ui, Role::Group, kurz, Some("einstellungsseite"));
-                            self.einstellungsseite(ui, r, seite);
+                let bildlauf =
+                    egui::ScrollArea::vertical()
+                        .auto_shrink(false)
+                        .show(&mut su, |ui| {
+                            // the page as a container of its own, so that its controls can be told apart from the list
+                            ui.scope_builder(UiBuilder::new().id_salt("einstellungsseite"), |ui| {
+                                behaelter(ui, Role::Group, kurz, Some("einstellungsseite"));
+                                self.einstellungsseite(ui, r, seite);
+                            });
                         });
-                    });
+                bildlauf_benennen(ui, bildlauf.id, "Einstellungen");
             });
         if offen && !ctx.input(|i| i.key_pressed(Key::Escape)) {
             self.b.einstellungen = Some(seite);
@@ -5099,7 +5146,9 @@ impl Fenster {
         };
         let ctx = ui.ctx().clone();
         let mut neu = Some(rf.clone());
-        let antwort = egui::Modal::new(Id::unique("rueckfrage")).show(&ctx, |ui| {
+        let modal =
+            egui::Modal::new(Id::unique("rueckfrage")).area(huelle(Id::unique("rueckfrage")));
+        let antwort = modal.show(&ctx, |ui| {
             ui.set_width(360.0);
             behaelter(ui, Role::AlertDialog, "Rückfrage", None);
             match &rf {
@@ -5154,6 +5203,15 @@ impl Fenster {
     }
 
     // ------------------------------------------------------------------------------------------------ overlays
+
+    /// The name of the root node, the title of the window (A191): without it AT-SPI showed a frame without a name, focusable
+    /// in the view of the workers (04.12.2026).
+    fn fenstername(ui: &Ui) {
+        ui.ctx()
+            .accesskit_node_builder(egui::accesskit_root_id(), |n| {
+                n.set_label(FENSTERTITEL.to_owned());
+            });
+    }
 
     fn live_region(&self, ui: &Ui) {
         let id = Id::unique("ansage");
@@ -5559,6 +5617,67 @@ mod tests {
         assert_eq!(zeilen_ziel(&gemischt, 0, hoch + h / 4.0), 1);
         assert_eq!(zeilen_ziel(&gemischt, 2, -(h + hoch / 4.0)), 1);
         assert_eq!(zeilen_ziel(&gemischt, 2, -(h + hoch)), 0);
+    }
+
+    #[test]
+    fn the_terminal_is_described_except_under_linux() {
+        for (system, soll) in [
+            ("windows", Some("Terminal")),
+            ("macos", Some("Terminal")),
+            ("linux", None),
+        ] {
+            let mut n = egui::accesskit::Node::new(Role::MultilineTextInput);
+            terminal_beschreiben(&mut n, system);
+            assert_eq!(n.role_description(), soll, "{system}");
+        }
+    }
+
+    /// The question before an irreversible step (B16): open, it stands in the accessibility tree as an alert named
+    /// „Rückfrage“ with its question and its two buttons, without a dialog without a name around it (A191).
+    #[test]
+    fn an_open_question_is_an_alert_with_its_question_and_buttons() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        crate::einrichten(&ctx);
+        let (mut f, _griff) = crate::mit_attrappe(crate::attrappe::Form::Ziel);
+        f.system_dunkel = Some(true);
+        let frage = Rueckfrage::Loeschen("s-1".to_owned());
+        let mut knoten = Vec::new();
+        for i in 0..6_u8 {
+            if i == 3 {
+                f.b.rueckfrage = Some(frage.clone());
+            }
+            let eingabe = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0))),
+                time: Some(f64::from(i) * 0.05),
+                focused: true,
+                ..egui::RawInput::default()
+            };
+            let mut aus = ctx.run_ui(eingabe, |ui| f.zeichnen(ui));
+            aus.textures_delta.clear();
+            if let Some(u) = aus.platform_output.accesskit_update {
+                knoten = u.nodes.into_iter().map(|(_, n)| n).collect();
+            }
+        }
+        let hat = |rolle: Role, text: &str| {
+            knoten.iter().any(|n| {
+                n.role() == rolle
+                    && [n.label(), n.value()]
+                        .into_iter()
+                        .flatten()
+                        .any(|t| t.contains(text))
+            })
+        };
+        assert!(hat(Role::AlertDialog, "Rückfrage"));
+        assert!(hat(Role::Label, "Sitzung s-1 endgültig löschen?"));
+        assert!(hat(Role::Button, "Löschen"));
+        assert!(hat(Role::Button, "Abbrechen"));
+        assert!(
+            !knoten
+                .iter()
+                .any(|n| n.role() == Role::Dialog && n.label().is_none())
+        );
+        assert_eq!(f.b.rueckfrage, Some(frage));
     }
 
     fn werte(s: &Schutz) -> Vec<String> {

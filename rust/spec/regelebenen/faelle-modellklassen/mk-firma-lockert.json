@@ -1,0 +1,63 @@
+{
+ "name": "mk-firma-lockert",
+ "anforderungen": [
+  "A194",
+  "A196"
+ ],
+ "beschreibung": "die Firma gibt einem Cloud-Modell die höchste Klasse (Lockerung der sicheren Vorgabe, nur auf der Firma), ein Eintrag des Anbieters gilt für seine Modelle ohne eigenen Eintrag, eine leere Auswahl heißt: das Modell sieht nichts; sortiert nach Anbieter und Modell, der Eintrag des Anbieters zuerst, die Klassen in der Ordnung von klassen",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "modellklassen": [
+     {
+      "anbieter": "anb-b",
+      "klassen": [
+       "kundendaten",
+       "oeffentlich"
+      ]
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "modell-eng",
+      "klassen": [
+       "oeffentlich"
+      ]
+     },
+     {
+      "anbieter": "anb-a",
+      "klassen": [
+       "oeffentlich",
+       "intern",
+       "kundendaten"
+      ]
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "modell-blind",
+      "klassen": []
+     }
+    ]
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "wer": "ps_00000000000000000000000000000c01"
+}

@@ -27,6 +27,14 @@ pub(crate) fn verwaltet_oeffnen(_pfad: &Path, _art: Art, _leser: &Sid) -> Result
     Err(Fehler::System)
 }
 
+pub(crate) fn verwaltet_oeffnen_leser(
+    _pfad: &Path,
+    _art: Art,
+    _leser: &[Sid],
+) -> Result<File, Fehler> {
+    Err(Fehler::System)
+}
+
 pub(crate) fn eltern_oeffnen(_pfad: &Path) -> Result<File, Fehler> {
     Err(Fehler::System)
 }
@@ -183,6 +191,18 @@ pub(crate) fn freigaben(
     Err(Fehler::System)
 }
 
+pub(crate) fn installer_freigaben(_setzen: bool) -> Result<(), Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn faehigkeit_sid(_name: &str) -> Result<Sid, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn containerordner(_sid: &Sid) -> Result<std::path::PathBuf, Fehler> {
+    Err(Fehler::System)
+}
+
 pub(crate) fn im_job_starten(_befehl: &mut std::process::Command) -> Result<HilfsJob, Fehler> {
     Err(Fehler::System)
 }
@@ -227,4 +247,33 @@ pub(crate) fn konsolenereignisse_fangen() -> Result<(), Fehler> {
 /// No console events: none came.
 pub(crate) fn konsolenereignis() -> Option<u32> {
     None
+}
+
+pub(crate) fn protokoll_anlegen(_pfad: &Path, _person: &Sid) -> Result<File, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn protokoll_oeffnen(_pfad: &Path, _person: &Sid) -> Result<File, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn link_zahl(_datei: &File) -> Result<u32, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn protokoll_datei_anlegen(
+    _ordner: &File,
+    _ordnerpfad: &Path,
+    _name: &str,
+    _zugriff: crate::Zugriff,
+) -> Result<File, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn protokoll_datei_oeffnen(
+    _ordnerpfad: &Path,
+    _name: &str,
+    _zugriff: crate::Zugriff,
+) -> Result<File, Fehler> {
+    Err(Fehler::System)
 }

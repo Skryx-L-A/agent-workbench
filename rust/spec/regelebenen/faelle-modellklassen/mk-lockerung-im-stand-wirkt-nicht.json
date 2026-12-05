@@ -1,0 +1,56 @@
+{
+ "name": "mk-lockerung-im-stand-wirkt-nicht",
+ "anforderungen": [
+  "A194",
+  "A196"
+ ],
+ "beschreibung": "ein Wert der Gruppe ist lockerer als die Firma (gespeichert, bevor die Firma enger wurde): er wirkt nur als Schnitt, keine Klasse kommt dazu",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "modellklassen": [
+     {
+      "anbieter": "anb-a",
+      "modell": "modell-a",
+      "klassen": [
+       "oeffentlich"
+      ]
+     }
+    ]
+   },
+   "gruppen": {
+    "g-eins": {
+     "modellklassen": [
+      {
+       "anbieter": "anb-a",
+       "modell": "modell-a",
+       "klassen": [
+        "oeffentlich",
+        "kundendaten"
+       ]
+      }
+     ]
+    }
+   },
+   "nutzer": {}
+  }
+ },
+ "wer": "ps_00000000000000000000000000000c01"
+}

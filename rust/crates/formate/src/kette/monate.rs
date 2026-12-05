@@ -37,6 +37,68 @@ pub(super) fn anker_name(quelle: &str) -> String {
     format!("{quelle}.anker.jsonl")
 }
 
+/// How the writer of a source opens its files: the anchor file, which is also the lock, a month file to append to, a month
+/// file to read, and the length of a month file. [`Vorgabe`] is the way of every caller so far; a caller that writes into a folder another account may change
+/// gives its own way with checks of the open file ([`anhaengen_zeile_mit`]). A refusal is an error of the system and ends the write
+/// as `ein_ausgabe` before a byte is written.
+pub trait Oeffner {
+    /// Opens the anchor file `pfad` for reading and appending; a missing one is made empty.
+    ///
+    /// # Errors
+    /// Any error of opening, or a refusal.
+    fn sperre(&self, pfad: &Path) -> io::Result<File>;
+
+    /// Opens the month file `pfad` for reading and appending; with `neu` it is made with `create_new`, and one that exists is
+    /// `AlreadyExists`.
+    ///
+    /// # Errors
+    /// Any error of opening, or a refusal.
+    fn monat_anhaengen(&self, pfad: &Path, neu: bool) -> io::Result<File>;
+
+    /// Opens the month file `pfad` for reading.
+    ///
+    /// # Errors
+    /// Any error of opening, or a refusal.
+    fn monat_lesen(&self, pfad: &Path) -> io::Result<File>;
+
+    /// The length in bytes of the month file `pfad` that the writer sees before it decides about the switch of the month. A way
+    /// with checks takes it from the checked handle, so a redirection cannot give the length of another file.
+    ///
+    /// # Errors
+    /// Any error of opening or reading the metadata, or a refusal.
+    fn laenge(&self, pfad: &Path) -> io::Result<u64>;
+}
+
+/// The way of opening of every caller so far: on Unix a new file with mode 0600, no further check.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Vorgabe;
+
+impl Oeffner for Vorgabe {
+    fn sperre(&self, pfad: &Path) -> io::Result<File> {
+        let mut optionen = OpenOptions::new();
+        optionen.read(true).append(true).create(true);
+        #[cfg(unix)]
+        optionen.mode(0o600);
+        optionen.open(pfad)
+    }
+
+    fn monat_anhaengen(&self, pfad: &Path, neu: bool) -> io::Result<File> {
+        let mut optionen = OpenOptions::new();
+        optionen.read(true).append(true).create_new(neu);
+        #[cfg(unix)]
+        optionen.mode(0o600);
+        optionen.open(pfad)
+    }
+
+    fn monat_lesen(&self, pfad: &Path) -> io::Result<File> {
+        File::open(pfad)
+    }
+
+    fn laenge(&self, pfad: &Path) -> io::Result<u64> {
+        fs::metadata(pfad).map(|m| m.len())
+    }
+}
+
 /// The names of the month files of a source in the folder, ascending.
 pub(super) fn monatsnamen(ordner: &Path, quelle: &str) -> io::Result<Vec<String>> {
     let mut namen = Vec::new();
@@ -188,12 +250,13 @@ fn erste_zeile(datei: &mut File) -> Result<Option<Vec<u8>>, Fehler> {
 /// The sha256 of the last line and the anchor line of a closed month file with `laenge` bytes
 /// (not empty, ends with a line feed).
 fn anker_aus_datei(
+    oeffner: &dyn Oeffner,
     pfad: &Path,
     name: &str,
     quelle: &str,
     laenge: u64,
 ) -> Result<(String, String), Fehler> {
-    let mut datei = File::open(pfad).map_err(|e| ein_ausgabe(&e))?;
+    let mut datei = oeffner.monat_lesen(pfad).map_err(|e| ein_ausgabe(&e))?;
     let letzte = letzte_zeile(&mut datei, laenge)?.unwrap_or_default();
     let erste = erste_zeile(&mut datei)?;
     let (vorher_erste, von) = zeile_werte(erste.as_deref());
@@ -204,15 +267,6 @@ fn anker_aus_datei(
     Ok((hash, zeile))
 }
 
-/// Opens a month file for reading and appending (a new one with `create_new`, mode 0600 on Unix).
-fn monat_oeffnen(pfad: &Path, neu: bool) -> io::Result<File> {
-    let mut optionen = OpenOptions::new();
-    optionen.read(true).append(true).create_new(neu);
-    #[cfg(unix)]
-    optionen.mode(0o600);
-    optionen.open(pfad)
-}
-
 /// The error for a month file that could not be opened: one that exists already is `abschnitt_vorhanden`
 /// (somebody made it between the look and the `create_new`), any other is `ein_ausgabe`.
 fn oeffnen_fehler(fehler: &io::Error) -> Fehler {
@@ -221,15 +275,6 @@ fn oeffnen_fehler(fehler: &io::Error) -> Fehler {
     } else {
         ein_ausgabe(fehler)
     }
-}
-
-/// Opens the anchor file, which is also the lock of the source (a new one is empty, mode 0600 on Unix).
-fn anker_oeffnen(pfad: &Path) -> Result<File, Fehler> {
-    let mut optionen = OpenOptions::new();
-    optionen.read(true).append(true).create(true);
-    #[cfg(unix)]
-    optionen.mode(0o600);
-    optionen.open(pfad).map_err(|e| ein_ausgabe(&e))
 }
 
 /// Appends all lines (each with a line feed) in one write and syncs. On an error the file goes back to `laenge`
@@ -272,6 +317,7 @@ struct Wechsel {
 
 /// Steps 3 to 6 of contract 5.3: the closed month, the month before, and `vorher`.
 fn wechsel_entscheiden(
+    oeffner: &dyn Oeffner,
     ordner: &Path,
     quelle: &str,
     name: &str,
@@ -290,7 +336,9 @@ fn wechsel_entscheiden(
         if vorgaenger.is_some_and(|(p, _)| !hat_anker(p)) {
             return Err(Fehler::AbschnittVorhanden);
         }
-        let mut datei = File::open(ordner.join(name)).map_err(|e| ein_ausgabe(&e))?;
+        let mut datei = oeffner
+            .monat_lesen(&ordner.join(name))
+            .map_err(|e| ein_ausgabe(&e))?;
         let letzte = letzte_zeile(&mut datei, *laenge)?.unwrap_or_default();
         return Ok(Wechsel {
             vorher: sha256_hex(&letzte),
@@ -303,7 +351,7 @@ fn wechsel_entscheiden(
             anker: None,
         });
     };
-    let (hash, zeile) = anker_aus_datei(&ordner.join(p), p, quelle, *laenge)?;
+    let (hash, zeile) = anker_aus_datei(oeffner, &ordner.join(p), p, quelle, *laenge)?;
     let alt: Vec<&Eintrag> = eintraege.iter().filter(|e| e.abschnitt == *p).collect();
     let anker = match alt.as_slice() {
         [] => Some(zeile),
@@ -321,6 +369,7 @@ type Bauen<'a> = &'a dyn Fn(&str) -> Result<Vec<String>, Fehler>;
 
 /// The whole write under the lock on the anchor file.
 fn unter_sperre(
+    oeffner: &dyn Oeffner,
     anker: &mut File,
     ordner: &Path,
     quelle: &str,
@@ -333,11 +382,11 @@ fn unter_sperre(
         .and_then(|namen| {
             namen
                 .into_iter()
-                .map(|n| fs::metadata(ordner.join(&n)).map(|m| (n, m.len())))
+                .map(|n| oeffner.laenge(&ordner.join(&n)).map(|l| (n, l)))
                 .collect()
         })
         .map_err(|e| ein_ausgabe(&e))?;
-    let entscheidung = wechsel_entscheiden(ordner, quelle, name, &eintraege, &dateien)?;
+    let entscheidung = wechsel_entscheiden(oeffner, ordner, quelle, name, &eintraege, &dateien)?;
     if erwartet.is_some_and(|soll| soll != entscheidung.vorher) {
         return Err(Fehler::VorherAbweichend);
     }
@@ -349,12 +398,15 @@ fn unter_sperre(
     }
     let pfad = ordner.join(name);
     let eigene = dateien.iter().find(|(d, _)| d == name);
-    let mut datei = monat_oeffnen(&pfad, eigene.is_none()).map_err(|e| oeffnen_fehler(&e))?;
+    let mut datei = oeffner
+        .monat_anhaengen(&pfad, eigene.is_none())
+        .map_err(|e| oeffnen_fehler(&e))?;
     zeilen_schreiben(&mut datei, &pfad, eigene.map(|(_, l)| *l), &zeilen)?;
     Ok(sha256_hex(zeilen.last().map_or(&[][..], String::as_bytes)))
 }
 
 fn schreiben(
+    oeffner: &dyn Oeffner,
     ordner: &Path,
     quelle: &str,
     zeit_ms: i64,
@@ -362,9 +414,11 @@ fn schreiben(
     bauen: Bauen<'_>,
 ) -> Result<String, Fehler> {
     let name = abschnitt(quelle, zeit_ms)?;
-    let mut anker = anker_oeffnen(&ordner.join(anker_name(quelle)))?;
+    let mut anker = oeffner
+        .sperre(&ordner.join(anker_name(quelle)))
+        .map_err(|e| ein_ausgabe(&e))?;
     anker.lock().map_err(|e| ein_ausgabe(&e))?;
-    let ergebnis = unter_sperre(&mut anker, ordner, quelle, &name, erwartet, bauen);
+    let ergebnis = unter_sperre(oeffner, &mut anker, ordner, quelle, &name, erwartet, bauen);
     // Closing the handle also releases the lock; the explicit call keeps the order of the contract.
     let _ = anker.unlock();
     ergebnis
@@ -380,7 +434,7 @@ fn schreiben(
 pub fn anhaengen_gesperrt_in(ordner: &Path, quelle: &str, g: &Gesperrt) -> Result<String, Fehler> {
     felder_pruefen(g, NULL_HASH)?;
     abschnitt(quelle, g.zeit_ms)?;
-    schreiben(ordner, quelle, g.zeit_ms, None, &|vorher| {
+    schreiben(&Vorgabe, ordner, quelle, g.zeit_ms, None, &|vorher| {
         zeile_gesperrt(g, vorher).map(|zeile| vec![zeile])
     })
 }
@@ -415,6 +469,21 @@ pub fn anhaengen_zeile(
     zeit_ms: i64,
     zeile: &Value,
 ) -> Result<String, Fehler> {
+    anhaengen_zeile_mit(&Vorgabe, ordner, quelle, zeit_ms, zeile)
+}
+
+/// [`anhaengen_zeile`] with the files opened by `oeffner` instead of [`Vorgabe`].
+///
+/// # Errors
+/// As [`anhaengen_zeile`]; a refusal of `oeffner` is `ein_ausgabe` (for a new month file `AlreadyExists` is
+/// `abschnitt_vorhanden`), and no line is written.
+pub fn anhaengen_zeile_mit(
+    oeffner: &dyn Oeffner,
+    ordner: &Path,
+    quelle: &str,
+    zeit_ms: i64,
+    zeile: &Value,
+) -> Result<String, Fehler> {
     let Value::Object(objekt) = zeile else {
         return Err(Fehler::FeldUngueltig("zeile"));
     };
@@ -430,7 +499,7 @@ pub fn anhaengen_zeile(
     }
     abschnitt(quelle, zeit_ms)?;
     objekt_zeile(objekt, zeit_ms, NULL_HASH)?;
-    schreiben(ordner, quelle, zeit_ms, None, &|vorher| {
+    schreiben(oeffner, ordner, quelle, zeit_ms, None, &|vorher| {
         objekt_zeile(objekt, zeit_ms, vorher).map(|z| vec![z])
     })
 }
@@ -572,9 +641,14 @@ pub fn anhaengen_zeilen(
     if monate.iter().any(|(_, m)| m != name) {
         return Err(Fehler::FeldUngueltig("zeit"));
     }
-    schreiben(ordner, quelle, *ms, Some(vorher_erwartet), &|_| {
-        Ok(zeilen.to_vec())
-    })
+    schreiben(
+        &Vorgabe,
+        ordner,
+        quelle,
+        *ms,
+        Some(vorher_erwartet),
+        &|_| Ok(zeilen.to_vec()),
+    )
 }
 
 #[cfg(test)]

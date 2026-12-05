@@ -193,14 +193,24 @@ fn a_descriptor_3_handed_down_is_no_place() {
     kind_gut("vererbt", "3</dev/null");
 }
 
+/// The descriptors of the data files that the test build reserves as well, 6 and 7.
+#[cfg(target_os = "linux")]
+fn daten() -> Vec<i32> {
+    if cfg!(feature = "pruefbau") {
+        vec![6, 7]
+    } else {
+        Vec::new()
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn fall_fremde() {
     // the shell handed down descriptor 4 (a file under /proc: not the listing of the descriptors) and closed 3 and 5 to 9
     let platz = Platz::reservieren();
     assert!(platz.da());
     // the place holds 5 itself (the lifeline): it is its own, not inherited
-    assert_eq!(platz.eigene(), vec![5]);
-    assert_eq!(fremde_deskriptoren(), Some(vec![4, 5]));
+    assert_eq!(platz.eigene(), [vec![5], daten()].concat());
+    assert_eq!(fremde_deskriptoren(), Some([vec![4, 5], daten()].concat()));
 }
 
 #[cfg(target_os = "linux")]
@@ -254,6 +264,18 @@ fn fall_leine() {
     let mut platz = Platz::reservieren();
     assert!(platz.da());
     assert!(platz.leine_da(), "descriptor 5 reserved");
+    assert_eq!(
+        platz.eigene(),
+        [vec![einschluss::LEINE_FD], daten()].concat()
+    );
+    // the test build holds the places of the data files until it lays them
+    for n in daten() {
+        assert!(offen(n), "{n}");
+    }
+    platz.daten_freigeben();
+    for n in daten() {
+        assert!(!offen(n), "{n} free");
+    }
     assert_eq!(platz.eigene(), vec![einschluss::LEINE_FD]);
     assert!(!offen(4), "the filler on 4 is closed again");
     let vorher = rustix::io::fcntl_getfd(platz.1.as_ref().expect("lifeline")).expect("flags");
@@ -278,6 +300,18 @@ fn fall_leine() {
         Some(true),
         "end of file once the writer is gone"
     );
+    // after the pre-run both read ends get close-on-exec back, until the start lays them anew
+    auf_drei_legen(&mut platz, b"x").expect("descriptor 3");
+    let cloexec = |fd: Option<&OwnedFd>| {
+        rustix::io::fcntl_getfd(fd.expect("held"))
+            .expect("flags")
+            .contains(rustix::io::FdFlags::CLOEXEC)
+    };
+    assert!(!cloexec(platz.0.as_ref()));
+    assert!(!cloexec(platz.1.as_ref()));
+    platz.nach_vorlauf().expect("flags");
+    assert!(cloexec(platz.0.as_ref()), "3 after the pre-run");
+    assert!(cloexec(platz.1.as_ref()), "5 after the pre-run");
     platz.1 = None;
     assert!(!offen(5));
 }
@@ -288,7 +322,7 @@ fn fall_leine_vier() {
     let platz = Platz::reservieren();
     assert!(platz.leine_da());
     assert!(offen(4));
-    assert_eq!(platz.eigene(), vec![5]);
+    assert_eq!(platz.eigene(), [vec![5], daten()].concat());
 }
 
 #[cfg(target_os = "linux")]
@@ -297,7 +331,7 @@ fn fall_leine_belegt() {
     let mut platz = Platz::reservieren();
     assert!(platz.da());
     assert!(!platz.leine_da());
-    assert_eq!(platz.eigene(), Vec::<i32>::new());
+    assert_eq!(platz.eigene(), daten());
     assert!(matches!(platz.leine_legen(), Err(Fehler::EinschlussFehlt)));
     assert!(!offen(4), "the filler on 4 is closed again");
 }

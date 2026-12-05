@@ -9,12 +9,23 @@ Copied into the package by `paket.py`; it runs only under Windows. Standard libr
 - `lebt`: whether a process still runs (`OpenProcess` and `GetExitCodeProcess`); `os.kill(pid, 0)` ends the process under Windows.
 - `netz_sockets`: the TCP and UDP endpoints of a process from `netstat -ano` (netstat does not show AF_UNIX).
 - `unix_pfad`: `C:\\a\\b` -> `/a/b` (the start file wants paths with `/` at the start; Windows reads them on the drive of the working folder).
+- `lokal_verbinden`, `lokal_belegen`, `lokal_freigeben`, `lokal_entfernt`: the local way (DI-L11) is the named pipe `\\\\.\\pipe\\<kanal>` under
+  Windows, not the socket `<ordner>/<kanal>.sock`. `lokal_verbinden` opens the pipe and returns the near end of a loopback socket pair
+  whose far end a thread joins to the pipe (`pumpe`), so the check client reads, writes and selects as on a socket.
+- `start_fuer_windows`: `lauf.stelle` of a case is written in the Unix form (`ordner`, `erwartet.uid`); under Windows the service reads
+  only `{"erwartet": {"sid": <SID of a virtual service account>}}` (contract `stelle`, section 16.11), so the copy gets the SID of
+  `NT SERVICE\\wb-stelle` (`dienst_sid`, the rule of `RtlCreateServiceSid`, the same value as `peerkanal::Sid::dienst`).
 """
 import ctypes
 import ctypes.wintypes as wt
+import hashlib
 import os
+import select
 import socket as _socket
+import struct
 import subprocess
+import threading
+import time
 
 ws = ctypes.WinDLL("ws2_32", use_last_error=True)
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -264,3 +275,169 @@ def besitz_alles(pfad):
     if not ctypes.windll.shell32.IsUserAnAdmin():
         return
     _icacls(pfad, "/setowner", NUTZER, "/T", "/L", "/C", "/Q")
+
+
+# ---------- the local way: the named pipe `\\.\pipe\<kanal>` (DI-L11)
+PIPE = "\\\\.\\pipe\\"
+GENERIC_READ_WRITE = 0xC0000000
+OPEN_EXISTING = 3
+PIPE_ACCESS_DUPLEX = 3
+FILE_FLAG_FIRST_PIPE_INSTANCE = 0x00080000
+ERROR_PIPE_BUSY = 231
+INVALID_HANDLE = ctypes.c_void_p(-1).value
+k32.CreateFileW.restype = ctypes.c_void_p
+k32.CreateFileW.argtypes = [wt.LPCWSTR, wt.DWORD, wt.DWORD, ctypes.c_void_p, wt.DWORD, wt.DWORD, ctypes.c_void_p]
+k32.CreateNamedPipeW.restype = ctypes.c_void_p
+k32.CreateNamedPipeW.argtypes = [wt.LPCWSTR, wt.DWORD, wt.DWORD, wt.DWORD, wt.DWORD, wt.DWORD, wt.DWORD, ctypes.c_void_p]
+k32.PeekNamedPipe.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wt.DWORD, ctypes.c_void_p, ctypes.POINTER(wt.DWORD), ctypes.c_void_p]
+k32.ReadFile.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wt.DWORD, ctypes.POINTER(wt.DWORD), ctypes.c_void_p]
+k32.WriteFile.argtypes = [ctypes.c_void_p, ctypes.c_char_p, wt.DWORD, ctypes.POINTER(wt.DWORD), ctypes.c_void_p]
+k32.CloseHandle.argtypes = [ctypes.c_void_p]
+k32.WaitNamedPipeW.argtypes = [wt.LPCWSTR, wt.DWORD]
+
+# the pipes this run holds before the start of the service (`lokal_belegen`): channel name -> handle
+_BELEGT = {}
+
+
+class PipeEA:
+    """One end of a pipe over its handle. Reading never waits (`PeekNamedPipe` first), so a write is never held up by a read on the
+    same synchronous handle."""
+
+    def __init__(self, h):
+        self.h = h
+
+    def verfuegbar(self):
+        """The number of bytes that can be read now; -1 when the other end is gone."""
+        n = wt.DWORD(0)
+        if not k32.PeekNamedPipe(self.h, None, 0, None, ctypes.byref(n), None):
+            return -1
+        return n.value
+
+    def lesen(self, hoechstens):
+        puffer = ctypes.create_string_buffer(hoechstens)
+        n = wt.DWORD(0)
+        if not k32.ReadFile(self.h, puffer, hoechstens, ctypes.byref(n), None):
+            return b""
+        return puffer.raw[:n.value]
+
+    def schreiben(self, daten):
+        while daten:
+            n = wt.DWORD(0)
+            if not k32.WriteFile(self.h, daten, len(daten), ctypes.byref(n), None):
+                raise OSError(ctypes.get_last_error(), "WriteFile")
+            daten = daten[n.value:]
+
+    def schliessen(self):
+        k32.CloseHandle(self.h)
+
+
+def pumpe(ea, sock):
+    """Joins the pipe `ea` and the socket `sock` until one side ends, then closes both. Whatever comes from the pipe goes to the
+    socket and the other way; the check client sees the far end of a socket pair, so a close or a `shutdown` of its end ends the
+    pipe too (a pipe has no half close)."""
+    try:
+        while True:
+            tat = False
+            n = ea.verfuegbar()
+            if n < 0:
+                break
+            if n:
+                daten = ea.lesen(min(n, 65536))
+                if not daten:
+                    break
+                sock.sendall(daten)
+                tat = True
+            bereit, _, _ = select.select([sock], [], [], 0 if tat else 0.002)
+            if bereit:
+                daten = sock.recv(65536)
+                if not daten:
+                    break
+                ea.schreiben(daten)
+    except OSError:
+        pass
+    finally:
+        ea.schliessen()
+        sock.close()
+
+
+def lokal_verbinden(kanal):
+    """Opens the pipe `\\\\.\\pipe\\<kanal>` and returns the near end of a socket pair that the pipe is joined to. Raises
+    `FileNotFoundError` when there is no such pipe and `ConnectionRefusedError` when every instance is taken: the check client
+    tries again until its deadline, as it does for the socket."""
+    pfad = PIPE + kanal
+    h = k32.CreateFileW(pfad, GENERIC_READ_WRITE, 0, None, OPEN_EXISTING, 0, None)
+    if h is None or h == INVALID_HANDLE:
+        code = ctypes.get_last_error()
+        if code in (2, 3):
+            raise FileNotFoundError(code, "no pipe " + pfad)
+        if code == ERROR_PIPE_BUSY:
+            raise ConnectionRefusedError(code, "ERROR_PIPE_BUSY " + pfad)
+        raise OSError(code, "CreateFileW " + pfad)
+    nah, fern = _socket.socketpair()
+    threading.Thread(target=pumpe, args=(PipeEA(h), fern), daemon=True).start()
+    return nah
+
+
+def lokal_belegen(lokal, unter):
+    """The case `dil11_lokal_belegt` lays an entry `<kanal>.sock` in the folder of the sockets before the start. Under Windows that
+    does not hold the pipe, so the run holds the pipe itself: the first instance of the same name, so that the service cannot make
+    its own. A case without `lokal` or without that entry holds nothing."""
+    kanal = lokal.get("kanal") if isinstance(lokal, dict) else None
+    if not isinstance(kanal, str) or kanal + ".sock" not in unter:
+        return
+    h = k32.CreateNamedPipeW(PIPE + kanal, PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE, 0, 1, 4096, 4096, 0, None)
+    if h is None or h == INVALID_HANDLE:
+        raise OSError(ctypes.get_last_error(), "CreateNamedPipeW " + PIPE + kanal)
+    _BELEGT[kanal] = h
+
+
+def lokal_freigeben():
+    """Closes the pipes that `lokal_belegen` holds (after the case, once the end of the run has been measured)."""
+    for h in _BELEGT.values():
+        k32.CloseHandle(h)
+    _BELEGT.clear()
+
+
+def _pipe_da(pfad):
+    if k32.WaitNamedPipeW(pfad, 1):
+        return True
+    return ctypes.get_last_error() != 2     # ERROR_FILE_NOT_FOUND: no pipe of this name; a busy one times out (121)
+
+
+def lokal_entfernt(kanal):
+    """Whether the pipe of the local way is gone (the counterpart of the missing file `<kanal>.sock`). The pipe that this run holds
+    itself stays; for any other the check waits a little, because the last handle may still be closing."""
+    if kanal in _BELEGT:
+        return False
+    pfad = PIPE + kanal
+    ende = time.monotonic() + 3
+    while time.monotonic() < ende:
+        if not _pipe_da(pfad):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+# ---------- `lauf.stelle` in the form of Windows (contract `stelle` section 16.11)
+def dienst_sid(name):
+    """The SID of the virtual service account `NT SERVICE\\<name>`: `S-1-5-80-` and the SHA-1 of the name in capitals as UTF-16LE, read as
+    five 32-bit numbers in little-endian order (`RtlCreateServiceSid`; the same value as `peerkanal::Sid::dienst`)."""
+    h = hashlib.sha1(name.upper().encode("utf-16-le")).digest()
+    return "S-1-5-80-" + "-".join(str(n) for n in struct.unpack("<5I", h))
+
+
+STELLE_SID = dienst_sid("wb-stelle")
+
+
+def start_fuer_windows(start):
+    """The start file of a case with `lauf.stelle` in the Windows form: the Unix form (`ordner` and `erwartet.uid`) becomes
+    `{"erwartet": {"sid": STELLE_SID}}`, a `nachweis` stays. Any other form of `lauf.stelle` stays as the case wrote it, so a case that
+    wants an invalid key is still invalid. Returns `start`."""
+    lauf = start.get("lauf") if isinstance(start, dict) else None
+    st = lauf.get("stelle") if isinstance(lauf, dict) else None
+    if isinstance(st, dict) and isinstance(st.get("erwartet"), dict) and set(st["erwartet"]) == {"uid"} and "ordner" in st:
+        neu = {"erwartet": {"sid": STELLE_SID}}
+        if "nachweis" in st:
+            neu["nachweis"] = st["nachweis"]
+        lauf["stelle"] = neu
+    return start

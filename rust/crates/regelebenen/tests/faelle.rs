@@ -12,14 +12,18 @@
 //!   in the expectation when there are none.
 //! - `faelle-gate/` with `erwartet-gate/` (15.15): `gate::regeldatei` for the state and the person of each case, the bytes as a whole
 //!   and every code in at least one case; the rules of case G-14 of the contract `gate` from the case `gate-g14-git-push`.
+//! - `faelle-kosten/` with `erwartet-kosten/` (15.16): `kosten::preis` for the state, the route and the model of each case, the bytes
+//!   of the price as a whole; a price, no price and every code in at least one case.
+//! - `faelle-modellklassen/` with `erwartet-modellklassen/` (15.20): `modellklassen::wirksam` for the state and the person of each
+//!   case, the list as a whole; an empty list, a selection and every code in at least one case.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use regelebenen::gate;
 use regelebenen::katalog::LESEKLASSEN;
 use regelebenen::vorgabe::{self, Angabe, Art, Lage, Vorgabefehler, Vorgabehinweis};
 use regelebenen::{Code, Stand, Werte, frist, setzen, sicht};
+use regelebenen::{gate, kosten, modellklassen};
 use serde_json::{Value, json};
 
 const HELFER_UID: u32 = 990;
@@ -484,4 +488,82 @@ fn regeldatei_traegt_die_regeln_von_g14() {
     assert_eq!(datei["sperrliste"].as_array().map(Vec::len), Some(1));
     // the same rules, other bytes: the gate writes `sperrliste` before `mcp`, RFC 8785 sorts the keys
     assert_ne!(text.trim_end(), roh);
+}
+
+/// The result of `kosten::preis` as in `erwartet-kosten/`: `{"code", "preis"}`, the price as a text without a line feed.
+fn preis(fall: &Value) -> Value {
+    let stand = Stand::aus_wert(&fall["stand"]).expect("state");
+    let route = fall["route"].as_str().expect("route");
+    let modell = fall["modell"].as_str().expect("model");
+    match kosten::preis(&stand, route, modell) {
+        Ok(Some(p)) => {
+            let text = String::from_utf8(p.bytes()).expect("utf-8");
+            assert_eq!(
+                serde_json::from_str::<Value>(&text).expect("json"),
+                p.wert()
+            );
+            json!({"code": null, "preis": text})
+        }
+        Ok(None) => json!({"code": null, "preis": null}),
+        Err(f) => json!({"code": f.code(), "preis": null}),
+    }
+}
+
+#[test]
+fn faelle_kosten() {
+    let alle = faelle("faelle-kosten", "erwartet-kosten");
+    assert!(alle.len() >= 10, "{} cases", alle.len());
+    let mut arten: BTreeSet<String> = BTreeSet::new();
+    for (name, fall, soll) in &alle {
+        assert_eq!(&preis(fall), soll, "{name}");
+        arten.insert(match (soll["code"].as_str(), soll["preis"].is_null()) {
+            (Some(c), _) => c.to_owned(),
+            (None, true) => "kein Preis".to_owned(),
+            (None, false) => "Preis".to_owned(),
+        });
+    }
+    let soll: BTreeSet<String> = ["Preis", "kein Preis", "ebenen.wert_ungueltig"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(
+        arten, soll,
+        "a price, no price and every code in at least one case"
+    );
+}
+
+/// The result of `modellklassen::wirksam` as in `erwartet-modellklassen/`: `{"code", "modellklassen"}`.
+fn modellklassen_von(fall: &Value) -> Value {
+    let stand = Stand::aus_wert(&fall["stand"]).expect("state");
+    match modellklassen::wirksam(&stand, fall["wer"].as_str()) {
+        Ok(l) => {
+            json!({"code": null, "modellklassen": l.iter().map(modellklassen::Modellklasse::als_wert).collect::<Vec<_>>()})
+        }
+        Err(f) => json!({"code": f.code(), "modellklassen": null}),
+    }
+}
+
+#[test]
+fn faelle_modellklassen() {
+    let alle = faelle("faelle-modellklassen", "erwartet-modellklassen");
+    assert!(alle.len() >= 13, "{} cases", alle.len());
+    let mut arten: BTreeSet<String> = BTreeSet::new();
+    for (name, fall, soll) in &alle {
+        assert_eq!(&modellklassen_von(fall), soll, "{name}");
+        arten.insert(
+            match (soll["code"].as_str(), soll["modellklassen"].as_array()) {
+                (Some(c), _) => c.to_owned(),
+                (None, Some(l)) if l.is_empty() => "leer".to_owned(),
+                _ => "Auswahl".to_owned(),
+            },
+        );
+    }
+    let soll: BTreeSet<String> = ["leer", "Auswahl", "ebenen.wert_ungueltig"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(
+        arten, soll,
+        "an empty list, a selection and every code in at least one case"
+    );
 }

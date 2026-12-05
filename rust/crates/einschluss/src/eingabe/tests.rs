@@ -22,6 +22,7 @@ fn muster(cloud: bool) -> Beschreibung {
         anfordern_socket: (!cloud).then(|| PathBuf::from("/srv/beispiel/s/anfordern.sock")),
         lokal_weiter: None,
         dateien: Vec::new(),
+        daten: Vec::new(),
         cloud: cloud.then(|| Cloud {
             weiterreicher: PathBuf::from("/srv/beispiel/s/weiter.sock"),
             weiter_programm: PathBuf::from("/srv/beispiel/weiter"),
@@ -310,6 +311,51 @@ fn the_files_and_the_local_forwarder_round_trip() {
         "{text}"
     );
     assert_eq!(lesen_mit(&text), Some(b));
+}
+
+#[test]
+fn the_data_files_round_trip_and_the_field_is_required() {
+    let mut b = muster(false);
+    b.harness = "copilot".to_owned();
+    b.daten = vec![Daten {
+        quelle: PathBuf::from("/usr/lib/werkbank/gate/copilot.json"),
+        ziel: PathBuf::from("/etc/github-copilot/policy.d/wb-gate.json"),
+    }];
+    let text = beschreibung_schreiben(&b);
+    assert!(
+        text.contains(
+            "\"daten\":[{\"quelle\":\"/usr/lib/werkbank/gate/copilot.json\",\"ziel\":\
+             \"/etc/github-copilot/policy.d/wb-gate.json\"}]"
+        ),
+        "{text}"
+    );
+    assert_eq!(lesen_mit(&text), Some(b.clone()));
+    // the list is required, may be empty, and takes the same closed entries as `dateien`
+    let ohne = text.replacen(
+        ",\"daten\":[{\"quelle\":\"/usr/lib/werkbank/gate/copilot.json\",\"ziel\":\
+         \"/etc/github-copilot/policy.d/wb-gate.json\"}]",
+        "",
+        1,
+    );
+    assert_ne!(ohne, text);
+    assert_eq!(lesen_mit(&ohne), None);
+    for (alt, neu) in [
+        ("\"daten\":[{\"quelle\"", "\"daten\":[{\"x\":1,\"quelle\""),
+        ("\"daten\":[", "\"daten\":[1,"),
+        (
+            "\"daten\":[{\"quelle\":\"/usr",
+            "\"daten\":[{\"quelle\":2,\"q\":\"/usr",
+        ),
+        ("\"daten\":[", "\"daten\":{\"a\":["),
+    ] {
+        let falsch = text.replacen(alt, neu, 1);
+        assert_ne!(falsch, text, "{alt}");
+        assert_eq!(lesen_mit(&falsch), None, "{neu}");
+    }
+    b.daten.clear();
+    let leer = beschreibung_schreiben(&b);
+    assert!(leer.contains("\"daten\":[]"), "{leer}");
+    assert_eq!(lesen_mit(&leer), Some(b));
 }
 
 #[test]

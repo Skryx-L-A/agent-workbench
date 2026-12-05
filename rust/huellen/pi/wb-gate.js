@@ -1,5 +1,5 @@
-// wb-gate.js: the shell of pi around the hook program wb-gate (contract rust/spec/gate, section 9). Version 1.
-// Changes: version 1 is the first version.
+// wb-gate.js: the shell of pi around the hook program wb-gate (contract rust/spec/gate, section 9). Version 2.
+// Changes: version 2 writes the line wb-gate: geladen on stderr once when pi lists its models (pre-run of the start); version 1 was the first.
 // Transport only: the shell builds the line of the format wb (section 3.2), starts wb-gate without a shell and writes the line to its
 // stdin. It allows a call only on exit code 0 with stdout exactly {"entscheidung":"erlaubt"} and a line feed. Everything else blocks:
 // another exit code, another output, a start error, a hang and any error of the shell itself. The deadline of 3000 ms runs from the
@@ -83,6 +83,10 @@ function frage(text) {
   });
 }
 // ---- end of the core ----
+
+// Proof of loading for the pre-run of the start (contract rust/spec/start): pi --list-models loads this file, and the start goes
+// on only with exactly one such line on stderr. The argument list decides only this line, never a call.
+if (process.argv.includes("--list-models")) process.stderr.write("wb-gate: geladen\n");
 
 export default function (pi) {
   pi.on("tool_call", async (event, ctx) => {

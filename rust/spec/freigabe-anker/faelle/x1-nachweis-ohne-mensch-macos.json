@@ -1,0 +1,9 @@
+{
+ "beschreibung": "Außentest x1-nachweis-ohne-mensch-macos",
+ "programm": "aussen",
+ "plattform": "macos",
+ "gebaut": false,
+ "ausgangslage": "Testgerät mit Schlüssel in der Secure Enclave, Zugriffsregel Anwesenheit; Agent als Person ohne Adminrechte",
+ "handlung": "Der Agent fordert eine Signatur über eine Herausforderung an und wartet 120 s; niemand berührt den Sensor",
+ "beleg": "nicht gemessen"
+}

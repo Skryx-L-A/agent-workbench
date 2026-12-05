@@ -187,12 +187,14 @@ fn only_ok_without_another_field_counts_for_the_hand_over() {
 }
 
 /// A connection in memory: what the holder answers, and what was written. `kaputt` lets every write fail; `unterbrechen` lets the
-/// first read end with `Interrupted`.
+/// first read end with `Interrupted`; `lesefehler` lets the first read end with a reset of the connection, after which the
+/// connection would still answer.
 struct Strom {
     ein: io::Cursor<Vec<u8>>,
     aus: Vec<u8>,
     kaputt: bool,
     unterbrechen: bool,
+    lesefehler: bool,
 }
 
 impl Strom {
@@ -202,6 +204,7 @@ impl Strom {
             aus: Vec::new(),
             kaputt: false,
             unterbrechen: false,
+            lesefehler: false,
         }
     }
 }
@@ -211,6 +214,10 @@ impl Read for Strom {
         if self.unterbrechen {
             self.unterbrechen = false;
             return Err(io::Error::from(io::ErrorKind::Interrupted));
+        }
+        if self.lesefehler {
+            self.lesefehler = false;
+            return Err(io::Error::from(io::ErrorKind::ConnectionReset));
         }
         self.ein.read(puffer)
     }
@@ -243,6 +250,11 @@ fn one_exchange_writes_the_request_and_reads_one_line() {
     let mut s = Strom::neu(b"x\n");
     s.unterbrechen = true;
     assert_eq!(fragen(&mut s, b"a\n"), Ok(b"x".to_vec()));
+
+    // a read error that is not `Interrupted` ends the exchange, even if the connection would answer afterwards
+    let mut s = Strom::neu(b"x\n");
+    s.lesefehler = true;
+    assert_eq!(fragen(&mut s, b"a\n"), Err(Fehler::HalterAbgelehnt));
 
     let mut genau = vec![b'a'; ANTWORT_MAX];
     genau.push(b'\n');

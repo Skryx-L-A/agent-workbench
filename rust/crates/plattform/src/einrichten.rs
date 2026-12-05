@@ -45,7 +45,7 @@ pub const FILTER: u8 = 74;
 pub const NICHT_SYSTEM: u8 = 77;
 
 /// The services of the frame whose configuration `--einrichten` sets and reads back, in this order.
-pub const DIENSTE: [&str; 2] = ["wb-plattform", "wb-halter"];
+pub const DIENSTE: [&str; 3] = ["wb-plattform", "wb-halter", "wb-stelle"];
 /// The required privileges of the service `wb-plattform`: `SeChangeNotifyPrivilege` alone, without `SeImpersonatePrivilege`
 /// (contract, section "Einrichtung durch den Installer", values of the frame of the services; assignment of the orchestrator,
 /// 03.12.2026). The service no longer reads the token of its caller; its `ImpersonateNamedPipeClient` before the first read
@@ -57,15 +57,22 @@ pub const RECHTE_PLATTFORM: [&str; 1] = ["SeChangeNotifyPrivilege"];
 /// after the first read; as a service with `SeChangeNotifyPrivilege` alone 100 of 100 peer runs were ok (measured in the
 /// Windows VM). alt: [`konfig::RECHTE`].
 pub const RECHTE_HALTER: [&str; 1] = ["SeChangeNotifyPrivilege"];
+/// The required privileges of the service `wb-stelle`: `SeChangeNotifyPrivilege` alone, without `SeImpersonatePrivilege`
+/// (contract stelle, section 16.2 "Rechte", decision of the contract holder, 04.12.2026). The measurement of the other side
+/// impersonates only after the first read and only at the level identification; the holder did that 100 of 100 times with exactly
+/// this privilege (contract `peerkanal`, section "Messung durch einen Dienst unter `NT SERVICE`", measured 03.12.2026).
+/// alt: [`konfig::RECHTE`].
+pub const RECHTE_STELLE: [&str; 1] = ["SeChangeNotifyPrivilege"];
 
 /// The required privileges that `--einrichten` sets for the service `dienst` and expects when it reads them back:
-/// [`RECHTE_PLATTFORM`] for `wb-plattform`, [`RECHTE_HALTER`] for `wb-halter`, and [`konfig::RECHTE`] of the frame for every
-/// other service.
+/// [`RECHTE_PLATTFORM`] for `wb-plattform`, [`RECHTE_HALTER`] for `wb-halter`, [`RECHTE_STELLE`] for `wb-stelle`, and
+/// [`konfig::RECHTE`] of the frame for every other service.
 #[must_use]
 pub fn rechte_von(dienst: &str) -> &'static [&'static str] {
     match dienst {
         "wb-plattform" => &RECHTE_PLATTFORM,
         "wb-halter" => &RECHTE_HALTER,
+        "wb-stelle" => &RECHTE_STELLE,
         _ => &konfig::RECHTE,
     }
 }
@@ -862,6 +869,14 @@ pub trait System {
     /// # Errors
     /// [`Fehler::Os`] with the Win32 code when the event is not written.
     fn loeschen_melden(&mut self, daten: &[u8; 12]) -> Result<(), Fehler>;
+    /// The entries of the capability of the enclosure that the installer owns (contract windows-einschluss, addendum "Vorprobe
+    /// V1", point 2, table; OPEN 13): `(RA,S)` without inheritance for `werkbankEinschluss` on the folder of the profiles and
+    /// the root of its drive (`C:\Users`, `C:\`). With `setzen` `winsys::installer_freigaben_setzen`, without it
+    /// `winsys::installer_freigaben_entfernen`; both leave every other entry and are repeatable.
+    ///
+    /// # Errors
+    /// The errors of those calls.
+    fn einschluss_eintraege(&mut self, setzen: bool) -> Result<(), Fehler>;
     /// Removes every filter of the own sublayer ([`WFP_SUBLAYER`]), one call per filter found there, and reads the sublayer
     /// back. [`Entfernt::Fehlt`] when the sublayer itself does not exist (nothing to enumerate); [`Entfernt::Ja`] when it
     /// exists and no filter is left in it afterwards (also when it held none); [`Entfernt::NichtLeer`] when at least one
@@ -895,8 +910,9 @@ pub trait System {
 /// made with its list at the creation and read back (70), named by the end 0 with the step `<word>_angelegt` and the number 2
 /// behind every error (an entry of that name made meanwhile is checked as an existing folder); `halter.json` made when it is
 /// missing and checked (an existing one stays as it is); the frame of each service set and read back (70); the five entries of
-/// the filter engine set where they are not exact, and read back (70); without `--erst` at last the mark removed (71 when it is
-/// not own or not empty).
+/// the filter engine set where they are not exact, and read back (70); the entries of the capability of the enclosure on the
+/// folder of the profiles and the root of its drive set where they are missing, and read back
+/// ([`System::einschluss_eintraege`]); without `--erst` at last the mark removed (71 when it is not own or not empty).
 /// `--entfernen`: `SYSTEM`, `%ProgramData%`, then each own empty folder removed in the order of [`Teil::ENTFERNEN`], the own
 /// mark before the level, the level checked as in `--einrichten` before. `--rollback` takes only what a run of `--erst` made
 /// that has not gone through: without the own mark only an own empty level; with it `halter.json` in the start form, then the
@@ -910,9 +926,11 @@ pub trait System {
 /// every filter of the own sublayer (Schritt N1), in that order filter then sublayer then provider; an error of either is 74
 /// ([`FILTER`]) after the folders, and an error of the folders takes precedence. A missing sublayer or provider is success,
 /// also on a repeated run; a filter that stays (a foreign one in the own sublayer) keeps the sublayer and the provider
-/// standing as well. alt: the entries of the filter engine stayed. A platform service that is no longer installed ends such
-/// a run with 0 and the number 1060 ([`OHNE_DIENST`]), after the folders and behind any error of the folders; any other
-/// error of the query of its account is 74. `--einrichten` touches none of these objects.
+/// standing as well. They take as well the entries of the capability of the enclosure ([`System::einschluss_eintraege`],
+/// OPEN 13 of the contract windows-einschluss); an error there comes after an error of the folders and before one of the
+/// filter engine. alt: the entries of the filter engine stayed. A platform service that is no longer installed ends such a
+/// run with 0 and the number 1060 ([`OHNE_DIENST`]), after the folders and behind any error of the folders; any other error of
+/// the query of its account is 74. `--einrichten` touches none of the objects of the filter engine.
 #[must_use]
 pub fn ausfuehren(sys: &mut impl System, modus: Modus) -> Ende {
     match nutzer_ist_system(sys) {
@@ -938,6 +956,14 @@ fn nutzer_ist_system(sys: &mut impl System) -> Result<(), Ende> {
     }
 }
 
+/// The stelle must be installed before anything is made (71 otherwise, step `dienst_wb-stelle`); the lists of the folders do not use
+/// its account, so only its entry is asked for.
+fn stelle_eingetragen(sys: &mut impl System) -> Result<(), Ende> {
+    sys.dienst_sid("wb-stelle")
+        .map(|_| ())
+        .map_err(|f| Ende::aus("dienst_wb-stelle", f))
+}
+
 fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
     sys.laufzeit().map_err(|b| {
         let (schritt, zahl) = match b {
@@ -957,6 +983,7 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
     let halter = sys
         .dienst_sid("wb-halter")
         .map_err(|f| Ende::aus("dienst_wb-halter", f))?;
+    stelle_eingetragen(sys)?;
     if erst {
         for t in Teil::ANLEGEN {
             sys.ordner_anlegen(&t.pfad(&pd), &t.sddl(&halter))
@@ -1031,6 +1058,10 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
     for o in Objekt::ALLE {
         filter_eintragen(sys, o, &plattform)?;
     }
+    // the entries of the capability on `C:\` and `C:\Users`, which no standard account may write (step 6d of "Lauf starten"
+    // needs them); set where they are missing, so an upgrade and a repair set them again
+    sys.einschluss_eintraege(true)
+        .map_err(|f| Ende::aus("einschluss_eintraege", f))?;
     if !erst {
         // the installation has gone through (commit action) or is an older one (update, repair): its level is no longer a run of
         // `--erst` that a rollback may take
@@ -1176,7 +1207,9 @@ fn entfernen(sys: &mut impl System, art: Entfernung) -> Result<Hinweis, Ende> {
     // step of the folders keeps them; an error of the folders takes precedence, and the folders go regardless of either
     let filter = filter_austragen(sys);
     let wfp = wfp_austragen(sys);
+    let einschluss = sys.einschluss_eintraege(false);
     ordner_entfernen_alle(sys, &pd, art)?;
+    einschluss.map_err(|f| Ende::aus("einschluss_entfernen", f))?;
     filter_und_wfp(filter, wfp)
 }
 
@@ -1303,13 +1336,15 @@ fn zurueckrollen(sys: &mut impl System, pd: &Path) -> Result<Hinweis, Ende> {
     if !marke {
         return ordner_weg(sys, pd, Teil::Ebene, None).map(|_| None);
     }
-    // the run of `--erst` set the entries of the filter engine and its own objects; no installation that went through
-    // holds them yet
+    // the run of `--erst` set the entries of the filter engine, its own objects and the entries of the capability; no
+    // installation that went through holds them yet
     let filter = filter_austragen(sys);
     let wfp = wfp_austragen(sys);
+    let einschluss = sys.einschluss_eintraege(false);
     if rollback_mit_marke(sys, pd)? {
         ordner_weg(sys, pd, Teil::Ebene, None)?;
     }
+    einschluss.map_err(|f| Ende::aus("einschluss_entfernen", f))?;
     filter_und_wfp(filter, wfp)
 }
 

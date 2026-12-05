@@ -306,6 +306,7 @@ impl Welt {
             anfordern_socket: None,
             lokal_weiter: None,
             dateien: Vec::new(),
+            daten: Vec::new(),
             cloud: None,
             paket: None,
             umgebung: Umgebung {
@@ -432,9 +433,14 @@ impl Such {
     }
 }
 
-/// Inserts `neu` in front of the first `--` of the list (a mutant of the profile).
+/// Inserts `neu` in front of the read-only end of the mounts (`--remount-ro`), or in front of the first `--` of a list
+/// without it (a mutant of the profile): a mount after that end would fail on the read-only root.
 pub fn davor(args: &[String], neu: &[&str]) -> Vec<String> {
-    let naht = args.iter().position(|a| a == "--").expect("--");
+    let naht = args
+        .iter()
+        .position(|a| a == "--remount-ro")
+        .or_else(|| args.iter().position(|a| a == "--"))
+        .expect("--");
     let mut r: Vec<String> = args[..naht].to_vec();
     r.extend(neu.iter().map(|n| (*n).to_owned()));
     r.extend_from_slice(&args[naht..]);

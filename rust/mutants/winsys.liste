@@ -1,11 +1,37 @@
 # Exclusions of the mutation gate for the crate winsys (gates.sh, gate mutants, reads every mutants/*.liste).
 # Format in mutants/README.md.
 #
-# winsys, control words of the descriptors this crate builds: the flags SE_SELF_RELATIVE (0x8000), SE_DACL_PRESENT (0x0004),
-# SE_DACL_PROTECTED (0x1000) and SE_DACL_AUTO_INHERITED (0x0400) have no bit in common, so `a | b` and `a ^ b` give the same word
-# for every value of `alt` masked to the last two. The mutants with `^` for `|` are equivalent; each pattern matches one mutant.
-gleichwertig re crates/winsys/src/liste.rs:303:56: replace \| with \^ in eigene_beschreibung
-gleichwertig re crates/winsys/src/liste.rs:303:38: replace \| with \^ in eigene_beschreibung
-gleichwertig re crates/winsys/src/liste.rs:324:26: replace \| with \^ in listen_beschreibung
-gleichwertig re crates/winsys/src/liste.rs:324:44: replace \| with \^ in listen_beschreibung
-gleichwertig re crates/winsys/src/liste.rs:324:72: replace \| with \^ in listen_beschreibung
+# winsys, flag words built with `|` (33 mutants, `|` replaced by `^`). The flags of each group have no bit in common, so `a | b`
+# and `a ^ b` give the same word and the mutant cannot change a test result. The mutants with `&` for `|` change the word and
+# stay in the run. The proof is a test per group, which breaks when a flag later shares a bit with another of its group; it
+# runs on every system, because the constants are defined on every system:
+#   - `src/liste.rs`, `verboten_fuer_leser`, the control words of `geschuetzte_beschreibung` and `listen_beschreibung`, and the
+#     constant `ELTERN_VERBOTEN`: test `liste::tests::flaggen_ohne_gemeinsames_bit` (src/liste.rs).
+#   - `src/leser.rs`, the constant `LESER_VERBOTEN` (twelve flags): test `leser::tests::verbotene_rechte_ohne_gemeinsames_bit`
+#     (src/leser.rs).
+#   - `src/verwaltet.rs`, the constant `DATEIEN_NUR_VERERBEN`: test `verwaltet::tests::dateien_nur_vererben_ohne_gemeinsames_bit`
+#     (src/verwaltet.rs).
+# The three entries for functions are anchored by the function and match no line, so they also leave out a `|` added there
+# later: a new `|` in `geschuetzte_beschreibung`, `verboten_fuer_leser` or `listen_beschreibung` extends the test of its group
+# for flags without a common bit in the same commit. A constant has no function name in the name
+# of the mutant, so the entries for `LESER_VERBOTEN`, `ELTERN_VERBOTEN` and `DATEIEN_NUR_VERERBEN` keep their lines; a line
+# that moves leaves its mutant in the run, which then reports it as missed (the run fails closed). Measured with
+# `cargo mutants --list -p winsys`: the three entries together leave out 33 mutants and no other. alt: five entries of
+# `eigene_beschreibung` (line 303) and `listen_beschreibung` (line 324) that named lines which no longer held these mutants.
+gleichwertig re ^crates/winsys/src/liste.rs:[0-9]+:[0-9]+: replace \| with \^ in (geschuetzte_beschreibung|verboten_fuer_leser|listen_beschreibung)$
+gleichwertig re ^crates/winsys/src/liste.rs:372:(14|30|48|69|87): replace \| with \^$
+gleichwertig re ^crates/winsys/src/leser.rs:(2[6-9]|3[0-6]):5: replace \| with \^$
+gleichwertig re ^crates/winsys/src/verwaltet.rs:18:39: replace \| with \^$
+
+# winsys, four public functions whose answer outside Windows is the fixed answer of `src/sys/ohne.rs`: `wer_ausschliessen` and
+# `pfad_gleich_ordinal` answer `false` there, `prozess_lebt` and `konsolenereignis` answer `None`. The mutant with the same
+# answer is the function itself in the Linux build, so no test of the gate can catch it. It is not equivalent under Windows: the
+# tests that run on the Windows test machine name the real answers:
+# `kernabbild_ausschluss_gelingt_und_der_schluessel_wird_gelesen` (`wer_ausschliessen` is true), `pfad_gleich_ordinal_mit_gegenproben`,
+# `prozess_lebt_eigener_laufender_und_beendeter` and `konsolenereignis_haelt_das_erste_ereignis`, all in `src/sys/windows.rs`.
+# Each entry is anchored by the function and matches exactly one mutant; the other mutants of these functions stay in the run
+# (`Some(true)`, `Some(false)`, `Some(0)`, `Some(1)`, `true` are caught by the tests outside Windows).
+gleichwertig re ^crates/winsys/src/lib.rs:[0-9]+:[0-9]+: replace wer_ausschliessen -> bool with false$
+gleichwertig re ^crates/winsys/src/lib.rs:[0-9]+:[0-9]+: replace pfad_gleich_ordinal -> bool with false$
+gleichwertig re ^crates/winsys/src/lib.rs:[0-9]+:[0-9]+: replace prozess_lebt -> Option<bool> with None$
+gleichwertig re ^crates/winsys/src/lib.rs:[0-9]+:[0-9]+: replace konsolenereignis -> Option<u32> with None$

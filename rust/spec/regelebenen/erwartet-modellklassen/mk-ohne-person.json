@@ -1,0 +1,14 @@
+{
+ "code": null,
+ "modellklassen": [
+  {
+   "anbieter": "anb-a",
+   "klassen": [
+    "oeffentlich",
+    "intern"
+   ],
+   "herkunft": "firma",
+   "sichere_vorgabe": false
+  }
+ ]
+}

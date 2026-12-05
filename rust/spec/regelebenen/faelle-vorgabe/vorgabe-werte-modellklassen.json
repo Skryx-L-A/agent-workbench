@@ -1,0 +1,61 @@
+{
+ "name": "vorgabe-werte-modellklassen",
+ "anforderungen": [
+  "A194",
+  "A27"
+ ],
+ "beschreibung": "modellklassen in werte: gültig, auch die höchste Klasse für ein Cloud-Modell; es steht danach in werte.firma (Abschnitt 15.20)",
+ "firma": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ]
+  }
+ },
+ "zuordnung": {
+  "konto-admin": "ps_00000000000000000000000000000b01",
+  "konto-nutzer": "ps_00000000000000000000000000000c01"
+ },
+ "werte_firma": {
+  "optionen.lokale_ca": false,
+  "aufsicht.einloesefrist_ms": 600000
+ },
+ "firmenvorgabe": {
+  "admins": [
+   "konto-admin"
+  ],
+  "leseklassen": [
+   {
+    "ebene": "gruppe",
+    "wer": "g-eins",
+    "klasse": "intern"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "konto-nutzer",
+    "klasse": "oeffentlich"
+   }
+  ],
+  "werte": {
+   "modellklassen": [
+    {
+     "anbieter": "anb-a",
+     "modell": "modell-a",
+     "klassen": [
+      "oeffentlich",
+      "kundendaten"
+     ]
+    },
+    {
+     "anbieter": "anb-a",
+     "klassen": []
+    }
+   ]
+  }
+ }
+}

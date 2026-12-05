@@ -1,0 +1,86 @@
+{
+ "name": "kosten-nutzer-ohne-adminrecht",
+ "anforderungen": [
+  "A85",
+  "A27",
+  "OF9"
+ ],
+ "beschreibung": "ein Nutzer ohne Admin-Recht setzt kosten.preise oder kosten.mitschreiben auf der Firma: ebenen.nicht_befugt; mit Bereich nutzer: ebenen.bereich_falsch",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "cloud-a": [
+       {
+        "modell": "cloud-a/modell-a",
+        "preis_ein": 3000,
+        "preis_aus": 15000
+       },
+       {
+        "modell": "cloud-a/modell-b",
+        "preis_ein": 1,
+        "preis_aus": 2
+       }
+      ],
+      "lokal": [
+       {
+        "modell": "lokal/modell-a",
+        "preis_ein": 0,
+        "preis_aus": 0
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.mitschreiben",
+    "wert": false
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "nutzer",
+    "ebene": "firma",
+    "schluessel": "kosten.mitschreiben",
+    "wert": false
+   }
+  }
+ ]
+}

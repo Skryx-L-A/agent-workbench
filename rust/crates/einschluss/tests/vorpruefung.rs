@@ -57,6 +57,7 @@ impl Welt {
             anfordern_socket: None,
             lokal_weiter: None,
             dateien: Vec::new(),
+            daten: Vec::new(),
             cloud: None,
             paket: None,
             umgebung: Umgebung {

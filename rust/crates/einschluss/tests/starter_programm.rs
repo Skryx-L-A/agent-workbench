@@ -7,6 +7,7 @@
 
 mod gemeinsam;
 
+use std::fmt::Write as _;
 use std::fs;
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
@@ -840,4 +841,263 @@ fn a_setting_left_by_the_predecessor_has_no_effect_when_the_session_continues() 
         fs::read_to_string(g.join("settings.json")).expect("file"),
         "ABGELEGT-VOM-AGENTEN"
     );
+}
+
+// --- uid 0 for copilot, the data files and the read-only end (decision of the orchestrator, 04.12.2026) ---
+
+const POLICY: &str = "/etc/github-copilot/policy.d/wb-gate.json";
+
+/// A data file of the installation outside every folder of the session: mode 0644, owned by the user of the test.
+fn installation(welt: &Welt, name: &str, inhalt: &str) -> std::path::PathBuf {
+    let ordner = welt.wurzel.join("installation");
+    fs::create_dir_all(&ordner).expect("folder");
+    let p = ordner.join(name);
+    fs::write(&p, inhalt).expect("file");
+    fs::set_permissions(&p, fs::Permissions::from_mode(0o644)).expect("mode");
+    p
+}
+
+/// A start with `harness`, its state folder, the data files `daten` and the program `/usr/bin/sh -c <skript>`.
+fn sh_start(
+    welt: &Welt,
+    harness: &str,
+    daten: Vec<einschluss::Daten>,
+    skript: &str,
+) -> (Option<i32>, String, String) {
+    let mut b = welt.beschreibung();
+    harness.clone_into(&mut b.harness);
+    match harness {
+        "copilot" => ".copilot",
+        "opencode" => einschluss::OPENCODE_ZUSTAND,
+        _ => ".zustand",
+    }
+    .clone_into(&mut b.zustand.name);
+    // the run of opencode with the shell of the gate has its lock file, as "Lauf starten" writes it (0600, outside)
+    if daten
+        .iter()
+        .any(|d| d.ziel == std::path::Path::new(einschluss::OPENCODE_KONFIG_ZIEL))
+    {
+        let sperre = welt.wurzel.join("sperre").join("package-lock.json");
+        fs::create_dir_all(sperre.parent().expect("folder")).expect("folder");
+        fs::write(&sperre, einschluss::OPENCODE_SPERRE_INHALT).expect("write");
+        fs::set_permissions(&sperre, fs::Permissions::from_mode(0o600)).expect("mode");
+        b.dateien.push(einschluss::Datei {
+            quelle: sperre,
+            ziel: b.heim.join(einschluss::OPENCODE_SPERRE),
+        });
+    }
+    b.daten = daten;
+    b.argv = vec!["/usr/bin/sh".to_owned(), "-c".to_owned(), skript.to_owned()];
+    starter(welt, &START, &Fd3::Text(&beschreibung_schreiben(&b)), &[])
+}
+
+/// The lines of `aus` that start with `name`.
+fn zeile<'a>(aus: &'a str, name: &str) -> Vec<&'a str> {
+    aus.lines().filter(|z| z.starts_with(name)).collect()
+}
+
+#[test]
+fn copilot_runs_as_uid_0_without_any_capability_and_its_policy_comes_from_a_descriptor() {
+    let welt = Welt::neu();
+    let quelle = installation(&welt, "copilot.json", "{\"version\": 1}\n");
+    let skript = format!(
+        "grep -E '^(Uid|Gid|CapInh|CapPrm|CapEff|CapBnd|CapAmb|NoNewPrivs):' /proc/self/status; \
+         stat -c 'policy %u:%g %a' {POLICY}; cat {POLICY}; \
+         [ -e /proc/self/fd/6 ] && echo 'fd6 ja' || echo 'fd6 nein'; \
+         /usr/bin/unshare -U /usr/bin/true 2>/dev/null && echo 'userns ja' || echo 'userns nein'; \
+         for z in {POLICY} /etc/github-copilot/policy.d/zweit.json /etc/github-copilot/managed-settings.json; do \
+           (: > \"$z\") 2>/dev/null && echo \"schreibt $z\" || echo \"schreibt nicht $z\"; done; \
+         chmod 0666 {POLICY} 2>/dev/null && echo 'chmod ja' || echo 'chmod nein'; \
+         rm -f {POLICY} 2>/dev/null && echo 'rm ja' || echo 'rm nein'"
+    );
+    let daten = vec![einschluss::Daten {
+        quelle: quelle.clone(),
+        ziel: std::path::PathBuf::from(POLICY),
+    }];
+    let (status, aus, fehler) = sh_start(&welt, "copilot", daten, &skript);
+    assert_eq!((status, fehler.as_str()), (Some(0), ""), "{aus}");
+    for (name, soll) in [
+        ("Uid:", "Uid:\t0\t0\t0\t0"),
+        ("Gid:", "Gid:\t0\t0\t0\t0"),
+        ("CapInh:", "CapInh:\t0000000000000000"),
+        ("CapPrm:", "CapPrm:\t0000000000000000"),
+        ("CapEff:", "CapEff:\t0000000000000000"),
+        ("CapBnd:", "CapBnd:\t0000000000000000"),
+        ("CapAmb:", "CapAmb:\t0000000000000000"),
+        ("NoNewPrivs:", "NoNewPrivs:\t1"),
+    ] {
+        assert_eq!(zeile(&aus, name), [soll], "{aus}");
+    }
+    // owned by uid 0 inside, mode 0644, the content of the installation, and no descriptor of it left in the harness
+    assert_eq!(zeile(&aus, "policy "), ["policy 0:0 644"], "{aus}");
+    assert!(aus.contains("{\"version\": 1}\n"), "{aus}");
+    assert_eq!(zeile(&aus, "fd6 "), ["fd6 nein"], "{aus}");
+    assert_eq!(zeile(&aus, "userns "), ["userns nein"], "{aus}");
+    assert_eq!(
+        zeile(&aus, "schreibt "),
+        [
+            format!("schreibt nicht {POLICY}"),
+            "schreibt nicht /etc/github-copilot/policy.d/zweit.json".to_owned(),
+            "schreibt nicht /etc/github-copilot/managed-settings.json".to_owned(),
+        ],
+        "{aus}"
+    );
+    assert_eq!(zeile(&aus, "chmod "), ["chmod nein"], "{aus}");
+    assert_eq!(zeile(&aus, "rm "), ["rm nein"], "{aus}");
+    // the file of the installation is unchanged
+    assert_eq!(
+        fs::read_to_string(&quelle).expect("source"),
+        "{\"version\": 1}\n"
+    );
+}
+
+#[test]
+fn a_file_of_the_host_root_stays_read_only_for_uid_0_inside() {
+    let welt = Welt::neu();
+    // `/usr/bin/env` belongs to root on the host: inside it is a file of an unmapped user
+    let skript = "f=/usr/bin/env; stat -c 'besitzer %u:%g' \"$f\"; head -c 1 \"$f\" >/dev/null && echo 'liest ja'; \
+         (: >> \"$f\") 2>/dev/null && echo 'schreibt ja' || echo 'schreibt nein'; \
+         chmod 0777 \"$f\" 2>/dev/null && echo 'chmod ja' || echo 'chmod nein'; \
+         chown 0:0 \"$f\" 2>/dev/null && echo 'chown ja' || echo 'chown nein'; \
+         cp \"$f\" /tmp/x && (rm -f \"$f\" 2>/dev/null && echo 'rm ja' || echo 'rm nein'); \
+         mv \"$f\" /tmp/y 2>/dev/null && echo 'mv ja' || echo 'mv nein'";
+    let (status, aus, fehler) = sh_start(&welt, "copilot", Vec::new(), skript);
+    assert_eq!((status, fehler.as_str()), (Some(0), ""), "{aus}");
+    assert_eq!(
+        aus,
+        "besitzer 65534:65534\nliest ja\nschreibt nein\nchmod nein\nchown nein\nrm nein\nmv nein\n"
+    );
+}
+
+#[test]
+fn a_setuid_file_raises_nothing_inside() {
+    let welt = Welt::neu();
+    // a copy of `grep` of the own user with the setuid bit: inside it belongs to uid 0 in the profile of copilot
+    let programm = welt.arbeit.join("grep-s");
+    gemeinsam::kopie_ausfuehrbar(std::path::Path::new("/usr/bin/grep"), &programm);
+    fs::set_permissions(&programm, fs::Permissions::from_mode(0o4755)).expect("setuid");
+    let skript = format!(
+        "stat -c 'modus %a %u' {p}; {p} -E '^(Uid|CapPrm|CapEff):' /proc/self/status",
+        p = programm.display()
+    );
+    let eigen = {
+        use std::os::unix::fs::MetadataExt;
+        fs::metadata("/proc/self").expect("proc").uid().to_string()
+    };
+    // the working folder is mounted `nosuid` and `no_new_privs` is set: the bit raises nothing, not even to uid 0
+    for (harness, uid) in [("copilot", "0".to_owned()), ("attrappe", eigen)] {
+        let (status, aus, fehler) = sh_start(&welt, harness, Vec::new(), &skript);
+        assert_eq!((status, fehler.as_str()), (Some(0), ""), "{harness}: {aus}");
+        assert_eq!(
+            aus,
+            format!(
+                "modus 4755 {uid}\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\nCapPrm:\t0000000000000000\n\
+                 CapEff:\t0000000000000000\n"
+            ),
+            "{harness}"
+        );
+    }
+}
+
+#[test]
+fn only_the_home_tmp_the_working_and_the_state_folder_are_writable() {
+    let welt = Welt::neu();
+    let heim = welt.heim_text();
+    let arbeit = welt.arbeit.display().to_string();
+    let orte = [
+        ("/neu", false),
+        ("/etc/neu", false),
+        ("/etc/github-copilot/neu", false),
+        ("/usr/neu", false),
+        ("/run/neu", false),
+        ("/run/user/neu", false),
+        ("/run/brain/neu", false),
+        ("/dev/neu", false),
+        ("/dev/shm/neu", false),
+        ("/tmp/neu", true),
+        (&format!("{heim}/neu"), true),
+        (&format!("{arbeit}/neu"), true),
+        (&format!("{heim}/.zustand/neu"), true),
+    ];
+    let mut skript = String::new();
+    let mut soll = String::new();
+    for (z, ja) in &orte {
+        let _ = write!(
+            skript,
+            "(mkdir -p \"$(dirname {z})\" && : > {z}) 2>/dev/null && echo 'ja {z}' || echo 'nein {z}'; "
+        );
+        let _ = writeln!(soll, "{} {z}", if *ja { "ja" } else { "nein" });
+    }
+    let (status, aus, fehler) = sh_start(&welt, "attrappe", Vec::new(), &skript);
+    assert_eq!((status, fehler.as_str()), (Some(0), ""), "{aus}");
+    assert_eq!(aus, soll);
+}
+
+#[test]
+fn opencode_with_its_configuration_runs_without_pure_and_with_the_switch_of_the_working_folder() {
+    let welt = Welt::neu();
+    let quelle = installation(&welt, "opencode.json", "{\"plugin\": []}\n");
+    let daten = vec![einschluss::Daten {
+        quelle,
+        ziel: std::path::PathBuf::from(einschluss::OPENCODE_KONFIG_ZIEL),
+    }];
+    let skript = "k=/etc/opencode/opencode.json; stat -c 'konfig %a' \"$k\" 2>/dev/null || echo 'konfig keine'; \
+         cat \"$k\" 2>/dev/null; printenv | grep -E '^OPENCODE_(PURE|DISABLE_PROJECT_CONFIG)=' | sort; \
+         d=\"$HOME/.opencode-sitzung/config/opencode\"; \
+         stat -c 'module %a' \"$d/node_modules\" 2>/dev/null || echo 'module keine'; \
+         [ -d \"$d/node_modules\" ] && ls -A \"$d/node_modules\" | wc -l; \
+         cat \"$d/package-lock.json\" 2>/dev/null || echo 'sperre keine'; \
+         mkdir -p \"$d\" 2>/dev/null; (: > \"$d/package-lock.json\") 2>/dev/null && echo 'sperre schreibbar' || echo 'sperre fest'";
+    let (status, aus, fehler) = sh_start(&welt, "opencode", daten, skript);
+    assert_eq!((status, fehler.as_str()), (Some(0), ""), "{aus}");
+    assert_eq!(
+        aus,
+        format!(
+            "konfig 644\n{{\"plugin\": []}}\nOPENCODE_DISABLE_PROJECT_CONFIG=1\nmodule 700\n0\n{}sperre fest\n",
+            einschluss::OPENCODE_SPERRE_INHALT
+        )
+    );
+    // without the shell of the gate: no configuration of the installation, and `OPENCODE_PURE` stays. A world of its own:
+    // the start above leaves the mount points of node_modules and of the lock file in its state folder, and the starter
+    // takes only an empty one for a new session
+    let welt = Welt::neu();
+    let (status, aus, fehler) = sh_start(&welt, "opencode", Vec::new(), skript);
+    assert_eq!((status, fehler.as_str()), (Some(0), ""), "{aus}");
+    assert_eq!(
+        aus,
+        "konfig keine\nOPENCODE_DISABLE_PROJECT_CONFIG=1\nOPENCODE_PURE=1\nmodule keine\nsperre keine\nsperre schreibbar\n"
+    );
+}
+
+#[test]
+fn a_data_file_that_is_a_link_writable_for_others_or_missing_ends_the_start_with_5() {
+    let welt = Welt::neu();
+    let gut = installation(&welt, "gut.json", "{}");
+    let link = welt.wurzel.join("installation").join("link.json");
+    std::os::unix::fs::symlink(&gut, &link).expect("link");
+    let schreibbar = installation(&welt, "schreibbar.json", "{}");
+    fs::set_permissions(&schreibbar, fs::Permissions::from_mode(0o666)).expect("mode");
+    for quelle in [
+        link,
+        schreibbar,
+        welt.wurzel.join("installation").join("fehlt.json"),
+    ] {
+        let mut b = welt.beschreibung();
+        b.harness = "copilot".to_owned();
+        b.zustand.name = ".copilot".to_owned();
+        b.daten = vec![einschluss::Daten {
+            quelle: quelle.clone(),
+            ziel: std::path::PathBuf::from(POLICY),
+        }];
+        let (status, aus, fehler) =
+            starter(&welt, &START, &Fd3::Text(&beschreibung_schreiben(&b)), &[]);
+        assert_eq!(status, Some(5), "{}: {fehler}", quelle.display());
+        assert_eq!(aus, "");
+        assert_eq!(
+            fehler,
+            mit_teil(5, "quelle-unbrauchbar"),
+            "{}",
+            quelle.display()
+        );
+    }
 }

@@ -277,6 +277,8 @@ impl Profil {
     }
 
     fn probelauf_frist(&self, frist: Duration) -> Result<(), Fehler> {
+        // the test run reads the data files too: it gets descriptors of its own, closed again after it
+        let _daten = self.daten_legen()?;
         lauf_pruefen(
             &self.bwrap,
             &self.argumente_mit(&["/usr/bin/true".to_owned()]),

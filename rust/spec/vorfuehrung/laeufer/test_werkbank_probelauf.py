@@ -613,6 +613,24 @@ class TestProbelaufAufruf(Basis):
         self.assertEqual(self.lies_protokoll()["argv"], ["probelauf", "--ergebnis", self.erg, "--konfig", self.konfig],
                          "ohne den Schalter geht er nie mit")
 
+    def test_pi_wird_weitergegeben_ohne_adresse_und_schluessel(self):
+        """pi-Betrieb: kein Gateway der Firma. Der Befehl gibt `--pi` weiter, fragt keinen Schluessel, legt keine Schluesseldatei an und
+        prueft die Adresse nicht (hier weicht die Vorgabe ab: ohne `--pi` waere es Exit 3)."""
+        self.assertEqual(EINST.count(TEST_ADRESSE), 1)
+        self.schreibe_vorgabe(EINST.replace(TEST_ADRESSE, "https://zweiter.test.example:8443/api/v1"))
+        code, aus = self.lauf_pty(["--ergebnis", self.erg, "--pi"], [], env=self.umgebung(ATTRAPPE_EXIT="0"))
+        self.assertEqual(code, 0, aus)
+        self.assertEqual(self.lies_protokoll()["argv"], ["probelauf", "--ergebnis", self.erg, "--konfig", self.konfig, "--pi"])
+        self.assertFalse(os.path.exists(self.schl), "keine Schluesseldatei im pi-Betrieb")
+        self.assertNotIn(b"Schluessel der IT", aus)
+        code, _ = self.lauf_pty(["--ergebnis", self.erg], [], env=self.umgebung(ATTRAPPE_EXIT="0"))
+        self.assertEqual(code, 3, "ohne --pi bleibt die Pruefung der Adresse")
+
+    def test_pi_schliesst_nur_cloud_und_neu_einrichten_aus(self):
+        for zusatz in ("--nur-cloud", "--neu-einrichten"):
+            code, _ = self.lauf_pty(["--ergebnis", self.erg, "--pi", zusatz], [], env=self.umgebung(ATTRAPPE_EXIT="0"))
+            self.assertEqual(code, 2, zusatz)
+
     def test_einrichtung_vor_dem_aufruf_und_leckpruefung(self):
         env = self.umgebung(ATTRAPPE_EXIT="1")
         code, stdout, stderr = self.lauf_rohr(["--ergebnis", self.erg], eingabe=TEST_SCHLUESSEL + "\n", env=env)

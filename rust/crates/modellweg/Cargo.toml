@@ -38,6 +38,10 @@ native-tls = "0.2"
 #   owner, and the form of a Windows path. On every other system its functions return a fixed error, and its pure parts
 #   (path form, SID form) are tested on the Mac.
 winsys = { path = "../winsys" }
+# peerkanal (path, crate of the workspace; no new package, its dependencies are already in the lock): the pipe of the service
+#   part with the check of the caller (server) and of the owner (client), contract 8, section 17a.10, point 4. On Unix its socket
+#   form lets the client of the pipe run against a stand-in of the service in the tests.
+peerkanal = { path = "../peerkanal" }
 
 # rustix and signal-hook exist only for Unix: the Windows build has no Unix socket, no umask and no signal of the end (the job of
 # the starter ends the process there, contract 8, section 17a.2).
@@ -71,3 +75,6 @@ workspace = true
 
 [target.'cfg(windows)'.dependencies]
 dllsuche = { path = "../dllsuche" }
+# dienstrahmen (path, crate of the workspace without a dependency): the frame of the service part (`starten_frei`, the stop, the
+#   states and the events), contract 8, section 17a.10, point 3. Windows only, like the service.
+dienstrahmen = { path = "../dienstrahmen" }

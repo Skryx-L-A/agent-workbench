@@ -1,5 +1,5 @@
 {
- "beschreibung": "pi auf lokaler Route: lokal_weiter und modell_socket gesetzt, dateien mit models.json, PI_OFFLINE und PI_TELEMETRY nur hier",
+ "beschreibung": "pi auf lokaler Route: lokal_weiter und modell_socket gesetzt, dateien mit models.json, die Hülle des Gate im argv, PI_OFFLINE und PI_TELEMETRY nur hier",
  "form": "aufruf",
  "lage": {
   "argv": [

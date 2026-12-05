@@ -206,7 +206,7 @@ mod kreuz {
     fn schlafender_bwrap(w: &Welt) {
         let pid = w.wurzel.join("harness.pid");
         let skript = format!(
-            "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\necho $$ > {p}.neu\nmv {p}.neu {p}\nexec sleep 60\n",
+            "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo 'wb-gate: geladen' >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\necho $$ > {p}.neu\nmv {p}.neu {p}\nexec sleep 60\n",
             p = pid.display()
         );
         datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);

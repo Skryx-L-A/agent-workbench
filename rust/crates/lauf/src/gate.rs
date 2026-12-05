@@ -1,0 +1,156 @@
+//! The setup of the gate for each harness under Linux (contract `gate`, section 8; contract 1, "Einrichtung des Gate"):
+//! which files of the installation a start needs, the options of `pi` and the system configuration of `opencode`.
+//!
+//! "Lauf starten" sets the gate up at each start, never an agent:
+//! - `copilot`: the policy of the installation as a data file at `einschluss::COPILOT_POLICY_ZIEL` (the starter binds it
+//!   with mode 0644 from a descriptor; the profile of copilot runs as uid 0 inside).
+//! - `pi`: `--no-extensions -e <shell of pi>` right after the program.
+//! - `opencode`: a data file at `einschluss::OPENCODE_KONFIG_ZIEL` whose `plugin` names the shell of opencode.
+//! - `claude`: nothing.
+//!
+//! A start of `copilot`, `pi` or `opencode` without the gate program or without its file ends before the hand-over with
+//! `lauf.harness_fehlt` (A165: a missing required function blocks the start visibly with a fixed code).
+//!
+//! `pi` ends a load error of an extension with code 0 under `--list-models` and writes only a line of its own; an
+//! interactive start can run on without the shell. Before every start of `pi` "Lauf starten" therefore checks the
+//! sha256 of the shell ([`Gate::pi_sha256`]) and runs the pre-run ([`Gate::vorlauf_argv`]) in the same profile and
+//! environment as the start: the start follows only on code 0 and exactly one line [`PI_MARKE`] on standard error
+//! ([`vorlauf_gut`]); otherwise `lauf.harness_fehlt`.
+//!
+//! Only Linux sets the gate up. The paths come from the optional key `gate` of the own configuration, without it they
+//! are those of the installation ([`Gate::installation`]).
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use einstellungen::json::text_schreiben;
+
+/// The gate program of the installation (contract `gate`, section 1).
+pub const PROGRAMM: &str = "/usr/lib/werkbank/werkbank-gate";
+/// The policy of `copilot` in the installation: the template of contract `gate`, section 10, the same file the IT may
+/// copy into the policy folder of the machine. "Lauf starten" never copies it; it binds it inside the enclosure only.
+pub const COPILOT_POLICY: &str = "/usr/share/werkbank/vorlage/copilot-policy-wb-gate.json";
+/// The shell of `pi` in the installation (contract `gate`, section 9).
+pub const PI_HUELLE: &str = "/usr/lib/werkbank/gate/pi/wb-gate.js";
+/// The shell of `opencode` in the installation (contract `gate`, section 9).
+pub const OPENCODE_HUELLE: &str = "/usr/lib/werkbank/gate/opencode/wb-gate.js";
+/// The sha256 of the shell of `pi` in the installation, in lower-case hex: the one of its line in the positive list of
+/// the package (contract `paket`; a test compares both).
+pub const PI_HUELLE_SHA256: &str =
+    "e9d86c7326ca113de1a51aff5678b8ef27958ab7511f5792b93cf218ecaec832";
+/// The line the shell of `pi` writes on standard error when `pi` loads it with `--list-models` (contract `gate`,
+/// section 9).
+pub const PI_MARKE: &str = "wb-gate: geladen";
+/// The options of the pre-run after those of the gate: no network, only the list of models.
+pub const VORLAUF_OPTIONEN: [&str; 2] = ["--offline", "--list-models"];
+/// The longest pre-run; then the child is ended and the start refused. Measured on the Linux test machine (contract
+/// `start`, "Frist"): median 495 ms of 5 runs, the slowest (cold) 3641 ms; 30 s is about eight times that.
+pub const VORLAUF_FRIST: Duration = Duration::from_secs(30);
+/// The largest shell that is read for its sha256; a larger file is no shell of the installation.
+pub const HUELLE_MAX: u64 = 1 << 20;
+
+/// The files of the gate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gate {
+    /// The gate program; the policy of copilot and both shells start it.
+    pub programm: PathBuf,
+    /// The policy of `copilot`.
+    pub copilot_policy: PathBuf,
+    /// The shell of `pi`.
+    pub pi_huelle: PathBuf,
+    /// The sha256 of the shell of `pi`, 64 digits of lower-case hex.
+    pub pi_sha256: String,
+    /// The shell of `opencode`.
+    pub opencode_huelle: PathBuf,
+}
+
+impl Gate {
+    /// The files of the installation.
+    #[must_use]
+    pub fn installation() -> Gate {
+        Gate {
+            programm: PathBuf::from(PROGRAMM),
+            copilot_policy: PathBuf::from(COPILOT_POLICY),
+            pi_huelle: PathBuf::from(PI_HUELLE),
+            pi_sha256: PI_HUELLE_SHA256.to_owned(),
+            opencode_huelle: PathBuf::from(OPENCODE_HUELLE),
+        }
+    }
+
+    /// The argv of the pre-run of `pi`: the program, the options of the gate and [`VORLAUF_OPTIONEN`].
+    #[must_use]
+    pub fn vorlauf_argv(&self, programm: &str) -> Vec<String> {
+        let mut argv = vec![programm.to_owned()];
+        argv.extend(self.pi_optionen());
+        argv.extend(VORLAUF_OPTIONEN.map(str::to_owned));
+        argv
+    }
+
+    /// The file of the gate that a start of `harness` needs besides the program, `None` for a harness without a gate
+    /// (`claude`).
+    #[must_use]
+    pub fn datei(&self, harness: &str) -> Option<&Path> {
+        match harness {
+            "copilot" => Some(&self.copilot_policy),
+            "pi" => Some(&self.pi_huelle),
+            "opencode" => Some(&self.opencode_huelle),
+            _ => None,
+        }
+    }
+
+    /// The options of `pi` right after its program: `--no-extensions` leaves out every extension of the working folder
+    /// and of the settings, `-e` loads the shell all the same.
+    #[must_use]
+    pub fn pi_optionen(&self) -> [String; 3] {
+        [
+            "--no-extensions".to_owned(),
+            "-e".to_owned(),
+            self.pi_huelle.to_string_lossy().into_owned(),
+        ]
+    }
+
+    /// The system configuration of `opencode` (`/etc/opencode/opencode.json` inside): only the shell as plugin.
+    #[must_use]
+    pub fn opencode_konfig(&self) -> String {
+        let url = format!("file://{}", self.opencode_huelle.to_string_lossy());
+        format!("{{\"plugin\":[{}]}}\n", text_schreiben(&url))
+    }
+}
+
+/// Puts the options of `pi` ([`Gate::pi_optionen`]) right after the program in `argv`; every other harness keeps it.
+pub fn argv_ergaenzen(argv: &mut Vec<String>, harness: &str, gate: &Gate) {
+    if harness == "pi" {
+        let nach = 1.min(argv.len());
+        argv.splice(nach..nach, gate.pi_optionen());
+    }
+}
+
+/// The rule for a file of the gate on the result of `lstat`: a regular file (no link), owned by root or by the own user,
+/// writable for no group and no other user; the program also executable for its owner.
+#[must_use]
+pub fn datei_gut(regulaer: bool, modus: u32, eigner: u32, eigen: u32, programm: bool) -> bool {
+    regulaer
+        && modus & 0o022 == 0
+        && (eigner == 0 || eigner == eigen)
+        && (!programm || modus & 0o100 != 0)
+}
+
+/// Whether `text` is a sha256 in the form of [`Gate::pi_sha256`]: 64 digits of lower-case hex.
+#[must_use]
+pub fn sha_form_gut(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// The rule for the end of the pre-run: code 0 and exactly one line [`PI_MARKE`] on standard error.
+#[must_use]
+pub fn vorlauf_gut(rc: Option<i32>, fehler: &[u8]) -> bool {
+    rc == Some(0)
+        && fehler
+            .split(|b| *b == b'\n')
+            .filter(|z| *z == PI_MARKE.as_bytes())
+            .count()
+            == 1
+}
+
+#[cfg(test)]
+mod tests;

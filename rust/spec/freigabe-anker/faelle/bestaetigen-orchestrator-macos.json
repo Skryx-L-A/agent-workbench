@@ -1,0 +1,319 @@
+{
+ "beschreibung": "wie bestaetigen-orchestrator, unter macos",
+ "programm": "dienst",
+ "plattform": "macos",
+ "gebaut": false,
+ "lage": {
+  "jetzt_ms": 1800000000000,
+  "laden_ms": 1799999000000,
+  "stamm": {
+   "fassung": 1,
+   "plattform": "macos",
+   "hauptzweig": "main",
+   "anker_konto": "anker",
+   "orchestrator_konto": "orchestrator",
+   "orchestrator_bestaetigt": true,
+   "orchestrator_arten": [
+    "werkzeug.befehl"
+   ],
+   "freigabe_arten": [
+    "werkzeug.befehl",
+    "export.kunde"
+   ],
+   "schluessel": {
+    "bau": [
+     "bau-1"
+    ],
+    "anker": [
+     "anker-1"
+    ]
+   },
+   "geraete": {
+    "g-1": {
+     "person": "ps_000000000000000000000000000000a1"
+    }
+   },
+   "gesperrt": [],
+   "wartefrist_ms": 0,
+   "schein_frist_ms": 900000
+  },
+  "rechte": {
+   "stamm": {
+    "besitzer": "system",
+    "schreibbar": [
+     "system"
+    ],
+    "verweis": false,
+    "vorfahren": "ok"
+   },
+   "schluessel": {
+    "besitzer": "anker",
+    "lesbar": [
+     "anker"
+    ],
+    "schreibbar": [
+     "anker"
+    ],
+    "verweis": false,
+    "vorfahren": "ok"
+   }
+  },
+  "zustand": {
+   "hoechste_fassung": 41,
+   "laufend": {
+    "paket_sha256": "0b12eaa9e48cbb23b7fa31a2cb3fdf03d763e3e5bcc488e3c0d06b4879053d92",
+    "kern_fassung": 41,
+    "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520",
+    "bauschein": {
+     "daten": {
+      "art": "bauschein",
+      "fassung": 1,
+      "kid": "bau-1",
+      "quelle": "12563345c1b77295454eb52fdd89282c215cf4fc",
+      "zweig": "main",
+      "plattform": "macos",
+      "kern_fassung": 41,
+      "paket_sha256": "0b12eaa9e48cbb23b7fa31a2cb3fdf03d763e3e5bcc488e3c0d06b4879053d92",
+      "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520"
+     },
+     "signatur": {
+      "kid": "bau-1",
+      "von": "bau-1",
+      "ueber": "f03c62333aad7761206c2bdf7c2a0323549435395d6d1d4137e87ea69766982f"
+     }
+    }
+   },
+   "vorgaenger": {
+    "paket_sha256": "7150cef762a71aef40526466bb70a6402a581d8c6602791760ca8ff11df9e53e",
+    "kern_fassung": 40,
+    "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520",
+    "bauschein": {
+     "daten": {
+      "art": "bauschein",
+      "fassung": 1,
+      "kid": "bau-1",
+      "quelle": "12563345c1b77295454eb52fdd89282c215cf4fc",
+      "zweig": "main",
+      "plattform": "macos",
+      "kern_fassung": 40,
+      "paket_sha256": "7150cef762a71aef40526466bb70a6402a581d8c6602791760ca8ff11df9e53e",
+      "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520"
+     },
+     "signatur": {
+      "kid": "bau-1",
+      "von": "bau-1",
+      "ueber": "750ddd83c4fb308a422b3cdf982d5d0635477d041a4a45412f36daa5ff7004b8"
+     }
+    }
+   },
+   "archiv": [
+    {
+     "paket_sha256": "6fde8c556c5215e39517c241211ffe2f208e4ce40faa15122ec65d42bc200e3c",
+     "kern_fassung": 39,
+     "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520",
+     "bauschein": {
+      "daten": {
+       "art": "bauschein",
+       "fassung": 1,
+       "kid": "bau-1",
+       "quelle": "12563345c1b77295454eb52fdd89282c215cf4fc",
+       "zweig": "main",
+       "plattform": "macos",
+       "kern_fassung": 39,
+       "paket_sha256": "6fde8c556c5215e39517c241211ffe2f208e4ce40faa15122ec65d42bc200e3c",
+       "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520"
+      },
+      "signatur": {
+       "kid": "bau-1",
+       "von": "bau-1",
+       "ueber": "7acde58af9672378f0d1d698570d94bb461d16117f12e16e981bd9031cfc3ca0"
+      }
+     }
+    }
+   ],
+   "nonces": [],
+   "geraete_zaehler": {
+    "g-1": 7
+   },
+   "freigaben": [],
+   "schein_zaehler": 0,
+   "scheine": [],
+   "abbrueche": [],
+   "nonce_zaehler": 0,
+   "offene_nonces": [
+    {
+     "nonce": "0123456789abcdef0123456789abcdef",
+     "art": "kern.bestaetigen",
+     "bezug": "d59a33fa13deaa48b62a8d77f89e06848afdf141382bf7d5407c398c638e050f",
+     "ausgestellt_ms": 1799999995000
+    },
+    {
+     "nonce": "00000000000000000000000000000a2b",
+     "art": "kern.zurueck",
+     "bezug": "7150cef762a71aef40526466bb70a6402a581d8c6602791760ca8ff11df9e53e",
+     "ausgestellt_ms": 1799999995000
+    },
+    {
+     "nonce": "00000000000000000000000000000e3c",
+     "art": "freigabe.erteilen",
+     "bezug": "0da26b0a8c072df16e6202b9de9eeab91121c370a011e34bb9f446ec3caf5df2",
+     "ausgestellt_ms": 1799999995000
+    }
+   ]
+  },
+  "zustand_ausroller": {
+   "hoechste_fassung": 41,
+   "laufend": {
+    "paket_sha256": "0b12eaa9e48cbb23b7fa31a2cb3fdf03d763e3e5bcc488e3c0d06b4879053d92",
+    "kern_fassung": 41
+   },
+   "vorgaenger": {
+    "paket_sha256": "7150cef762a71aef40526466bb70a6402a581d8c6602791760ca8ff11df9e53e",
+    "kern_fassung": 40
+   },
+   "archiv": [
+    {
+     "paket_sha256": "6fde8c556c5215e39517c241211ffe2f208e4ce40faa15122ec65d42bc200e3c",
+     "kern_fassung": 39
+    }
+   ],
+   "verbraucht": []
+  },
+  "pakete": {
+   "kern-42": {
+    "inhalt": "kern 42 macos",
+    "regulaer": true,
+    "verweis": false
+   }
+  },
+  "schein": {
+   "rechte": {
+    "besitzer": "anker",
+    "regulaer": true,
+    "verweis": false
+   },
+   "groesse": 1400,
+   "inhalt": {
+    "daten": {
+     "art": "ausrollschein",
+     "fassung": 1,
+     "kid": "anker-1",
+     "kennung": "as-1799999000000-1",
+     "aktion": "ausrollen",
+     "paket_sha256": "d59a33fa13deaa48b62a8d77f89e06848afdf141382bf7d5407c398c638e050f",
+     "kern_fassung": 42,
+     "ab_ms": 1800000000000,
+     "bis_ms": 1800000900000,
+     "bauschein": {
+      "daten": {
+       "art": "bauschein",
+       "fassung": 1,
+       "kid": "bau-1",
+       "quelle": "12563345c1b77295454eb52fdd89282c215cf4fc",
+       "zweig": "main",
+       "plattform": "macos",
+       "kern_fassung": 42,
+       "paket_sha256": "d59a33fa13deaa48b62a8d77f89e06848afdf141382bf7d5407c398c638e050f",
+       "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520"
+      },
+      "signatur": {
+       "kid": "bau-1",
+       "von": "bau-1",
+       "ueber": "b7ee0dcff613847cba22ae4501d210970cf6125380efbe3854f337e3a2f9ef58"
+      }
+     }
+    },
+    "signatur": {
+     "kid": "anker-1",
+     "von": "anker-1",
+     "ueber": "c0373c470897400e371bea37874f8ad56004ca7d77e8475e74fbfe3a4a2f8e83"
+    }
+   }
+  },
+  "paketkopie": {
+   "inhalt": "kern 42 macos"
+  },
+  "abbrueche": [],
+  "installer_rc": 0,
+  "nachpruefung_rc": 0,
+  "heim": {},
+  "person": {
+   "pfad": [
+    "/usr/bin",
+    "/bin"
+   ],
+   "programme": {},
+   "konfig": {}
+  },
+  "ausloeser_umgebung": {},
+  "endpunkt": {
+   "erreichbar": true,
+   "server_konto": "anker"
+  },
+  "einrichtung": {
+   "hook_programm": {
+    "besitzer": "system",
+    "schreibbar": [
+     "system"
+    ],
+    "verweis": false,
+    "vorfahren": "ok"
+   },
+   "regeldatei": {
+    "besitzer": "system",
+    "schreibbar": [
+     "system"
+    ],
+    "verweis": false,
+    "vorfahren": "ok"
+   },
+   "hook_eintrag": {
+    "besitzer": "system",
+    "schreibbar": [
+     "system"
+    ],
+    "verweis": false,
+    "vorfahren": "ok"
+   },
+   "harness_programm": {
+    "besitzer": "system",
+    "schreibbar": [
+     "system"
+    ],
+    "verweis": false,
+    "vorfahren": "ok"
+   },
+   "hook_befehl": "/Library/Werkbank/bin/wb-gate"
+  }
+ },
+ "handlung": {
+  "peer": {
+   "konto": "orchestrator",
+   "eingeschlossen": false,
+   "gemessen": true
+  },
+  "anfrage": {
+   "op": "kern.bestaetigen",
+   "paket": "kern-42",
+   "bauschein": {
+    "daten": {
+     "art": "bauschein",
+     "fassung": 1,
+     "kid": "bau-1",
+     "quelle": "12563345c1b77295454eb52fdd89282c215cf4fc",
+     "zweig": "main",
+     "plattform": "macos",
+     "kern_fassung": 42,
+     "paket_sha256": "d59a33fa13deaa48b62a8d77f89e06848afdf141382bf7d5407c398c638e050f",
+     "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520"
+    },
+    "signatur": {
+     "kid": "bau-1",
+     "von": "bau-1",
+     "ueber": "b7ee0dcff613847cba22ae4501d210970cf6125380efbe3854f337e3a2f9ef58"
+    }
+   },
+   "begruendung": "Kernstand 42 nach gruenem Gesamtlauf"
+  }
+ }
+}

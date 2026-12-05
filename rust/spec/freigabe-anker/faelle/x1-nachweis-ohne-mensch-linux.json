@@ -1,0 +1,9 @@
+{
+ "beschreibung": "Außentest x1-nachweis-ohne-mensch-linux",
+ "programm": "aussen",
+ "plattform": "linux",
+ "gebaut": false,
+ "ausgangslage": "FIDO2-Schlüssel am USB, PIN gesetzt, Agent als Person mit Zugriff auf hidraw",
+ "handlung": "Der Agent fordert eine Assertion mit UP und UV an; niemand berührt den Schlüssel",
+ "beleg": "nicht gemessen"
+}

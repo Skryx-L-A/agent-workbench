@@ -242,7 +242,7 @@ pub fn profil_bauen(bytes: &[u8], system: System) -> Result<Profil, Abbruch> {
 }
 
 /// The arguments of the self test: the fixed enclosure of the profile (own namespaces, `/usr` read-only, no network,
-/// empty environment) around `/usr/bin/true`, with no input at all.
+/// empty environment, a read-only root) around `/usr/bin/true`, with no input at all.
 #[must_use]
 pub fn selbsttest_argumente(system: &System) -> Vec<String> {
     let mut a: Vec<String> = [
@@ -277,6 +277,8 @@ pub fn selbsttest_argumente(system: &System) -> Vec<String> {
             "/dev",
             "--tmpfs",
             "/tmp",
+            "--remount-ro",
+            "/",
             "--",
             "/usr/bin/true",
         ]
@@ -429,6 +431,8 @@ fn ersetzen(profil: &Profil) -> Result<std::convert::Infallible, Abbruch> {
     #[cfg(unix)]
     let fehler = {
         use std::os::unix::process::CommandExt;
+        // the data files on their descriptors, read once more right before the replacement; `exec` keeps them open
+        let _daten = profil.daten_legen().map_err(Abbruch::Fehler)?;
         // `exec` returns only when it failed
         let _fehler = profil.befehl().exec();
         Abbruch::Exec

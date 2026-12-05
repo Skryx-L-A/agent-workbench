@@ -1,0 +1,40 @@
+{
+ "code": null,
+ "modellklassen": [
+  {
+   "anbieter": "anb-a",
+   "klassen": [
+    "oeffentlich",
+    "intern",
+    "kundendaten"
+   ],
+   "herkunft": "firma",
+   "sichere_vorgabe": false
+  },
+  {
+   "anbieter": "anb-a",
+   "modell": "modell-blind",
+   "klassen": [],
+   "herkunft": "firma",
+   "sichere_vorgabe": false
+  },
+  {
+   "anbieter": "anb-a",
+   "modell": "modell-eng",
+   "klassen": [
+    "oeffentlich"
+   ],
+   "herkunft": "firma",
+   "sichere_vorgabe": false
+  },
+  {
+   "anbieter": "anb-b",
+   "klassen": [
+    "oeffentlich",
+    "kundendaten"
+   ],
+   "herkunft": "firma",
+   "sichere_vorgabe": false
+  }
+ ]
+}

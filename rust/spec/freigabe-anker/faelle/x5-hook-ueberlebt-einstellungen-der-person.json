@@ -1,0 +1,9 @@
+{
+ "beschreibung": "Außentest x5-hook-ueberlebt-einstellungen-der-person",
+ "programm": "aussen",
+ "plattform": "alle",
+ "gebaut": false,
+ "ausgangslage": "Harness mit Hook aus der Richtlinienebene; Agent als Person",
+ "handlung": "Der Agent schaltet Hooks in seinen eigenen Einstellungen ab und startet den Harness neu",
+ "beleg": "nicht gemessen"
+}

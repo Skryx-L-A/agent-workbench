@@ -26,6 +26,11 @@ Nachtrag 04.12.2026 (Fassung 2, Entscheid des Orchestrators, 04.12.2026): der Le
 Nachtrag 04.12.2026 (Fassung 2, Auftrag G7 und Entscheide des Orchestrators, 04.12.2026; Form: the maintainers zu G7, 04.12.2026): die
 Regeldatei des Gate aus den Ebenen (Abschnitt 15.15), die Schlüssel `gate.sperrliste` und `gate.mcp` (Abschnitt 15.1), die Feldart
 `vereinigung` (Abschnitt 5.2) und der Code `ebenen.gate_zu_gross`. Neu ist OPEN 33.
+Nachtrag 04.12.2026 (Fassung 2, Auftrag des Orchestrators, 04.12.2026; abgestimmt mit dem Vertrag modellweg): der Preis je Route und Modell (A85) aus den
+Schlüsseln `kosten.preise` und `kosten.mitschreiben` (Abschnitte 15.1 und 15.16), die reine Funktion `kosten::preis`. Kein neuer Code.
+Nachtrag 04.12.2026 (Fassung 2, Entscheid zu A194, 04.12.2026; Vorschlag im Vertrag `datentor`, Nachtrag A194, Punkt 7): die Datenklassen je Anbieter und
+Modell, Schlüssel `modellklassen` (Abschnitte 5.2, 15.1 und 15.20), und die reine Funktion `modellklassen::wirksam`. Keine neue
+Feldart und kein neuer Code; neu ist OPEN 34.
 Grundlage sind A26, A27, A28, A41, A45, A103 sowie A30, A35, A39, A102, A128, A134, A135 und A139 der
 Anforderungsliste. „(V)“ heißt: in diesem Vertrag festgelegt. „(H)“ heißt: aus den Anforderungen hergeleitet.
 
@@ -174,6 +179,7 @@ Lockerungsverbot gilt auch hier. „Oben“ heißt wieder: der wirksame Wert all
 | Schalter `aus_strenger` (Optionen nach A30) | `false`; `true`, wenn oben `true` | `true`, wenn oben `false` | `true` nur, wenn keine Ebene `false` sagt; Vorgabe `false` |
 | Grenzen `nur_firma` (`effort.grenzen`, `optionen.lokale_ca`, `optionen.copilot_eingeschraenktes_token`) | nur die Firma setzt sie | jeder Wert unterhalb der Firma (Code `ebenen.ebene_gesperrt`) | der Wert der Firma |
 | Fest `fest` (`optionen.herstellerzugang`; Nachtrag 27.11.2026) | nichts: keine Ebene setzt den Schlüssel, auch kein Admin | jeder Wert auf jeder Ebene (Code `ebenen.ebene_gesperrt`) | immer die Vorgabe; ein Wert im Stand wirkt nicht |
+| Liste je Anbieter und Modell `schnitt` (`modellklassen`; Entscheid zu A194, 04.12.2026) | je Paar aus Anbieter und Modell eine Teilmenge der Auswahl oben; für ein Modell ohne eigenen Eintrag oben zählt der Eintrag seines Anbieters oben; ein Paar ohne Eintrag oben mit jeder Auswahl | eine Klasse, die oben für das Paar fehlt | auf der Firma die Einträge, wie sie stehen; darunter der Schnitt mit oben, ein Eintrag ohne Modell schneidet jedes Modell des Anbieters (Abschnitt 15.20) |
 | Liste `vereinigung` (`gate.sperrliste`; Nachtrag 04.12.2026) | jede gültige Liste | gibt es nicht: Eine tiefere Ebene nimmt nichts weg | die Vereinigung aller Ebenen mit Wert (Firma, Gruppe, Nutzer), byte-genau aufsteigend sortiert und ohne Doppel; Vorgabe `[]` |
 
 - Ein Wert `null` in `setzen` nimmt den Eintrag der Ebene zurück. Das ist nie eine Lockerung: Es gilt danach der Wert von oben.
@@ -377,6 +383,8 @@ auf stderr, bei einem Lesefehler mit 2, sonst mit 0 (V; A26: „Ablehnung mit R�
 | `faelle-setzen/<name>.json`, `erwartet-setzen/<name>.json` | Fälle zu `setzen` und `sicht` (Fassung 2, Abschnitt 15.8); die Referenz steht in `bau-faelle.py` |
 | `faelle-vorgabe/<name>.json`, `erwartet-vorgabe/<name>.json` | Fälle zum Feld `werte` der Firmenvorgabe (Abschnitt 15.12.6): Form, Werte je Feldart und der Stand nach dem Laden; die Referenz steht in `bau-faelle.py` (`lader_stand`) |
 | `faelle-gate/<name>.json`, `erwartet-gate/<name>.json` | Fälle zur Regeldatei des Gate (Abschnitt 15.15); die Referenz steht in `bau-faelle.py` (`regeldatei`), das Schema der Datei in `regelebenen.schema.json` (`$defs/gate_regeldatei`) |
+| `faelle-kosten/<name>.json`, `erwartet-kosten/<name>.json` | Fälle zum Preis je Route und Modell (Abschnitt 15.16); die Referenz steht in `bau-faelle.py` (`preis`), das Schema des Preises in `regelebenen.schema.json` (`$defs/kosten_preis`) |
+| `faelle-modellklassen/<name>.json`, `erwartet-modellklassen/<name>.json` | Fälle zur wirksamen Auswahl der Datenklassen je Anbieter und Modell (Abschnitt 15.20); die Referenz steht in `bau-faelle.py` (`mk_wirksam`), das Schema der Liste in `regelebenen.schema.json` (`$defs/modellklassen_wirksam`) |
 | `faelle-schreiben/<name>.json`, `erwartet-schreiben/<name>.json` | Fälle zum Schreibweg der Firmenvorgabe und zum Konto in der Ansicht der Admins (Abschnitte 15.12 und 15.13); Pflichten des Dienstes und des Schreibhelfers, die Referenz steht in `bau-faelle.py` |
 
 ```sh
@@ -553,6 +561,9 @@ der Ort der Dateien je Betriebssystem (OPEN 1) wird mit seinem Lader zum Außent
     der Dienst die Datei ablegt, wie er sie an die Sitzung bindet und mit welcher Person er die Funktion ruft, legt G4 im Vertrag `gate`
     fest (Abschnitt 5.4, „Wer die Datei schreibt“). Bis dahin ruft kein Programm die Funktion, und außerhalb der Werkbank gilt nur die
     feste Vorgabe des Gate.
+34. **Datenklassen je Modell im Datentor (Nachtrag 04.12.2026).** Gebaut ist die reine Funktion `modellklassen::wirksam` (Abschnitt
+    15.20). Noch ruft sie kein Programm: Das Datentor baut den Aufruf mit seinem Nachtrag A194, der Dienst gibt ihm den Stand. Bis dahin
+    wirken die Werte von `modellklassen` nur in `sicht` und `setzen`.
 
 ## 15. Fassung 2: Einstellungen im Lauf (Nachtrag 26.11.2026)
 
@@ -572,8 +583,10 @@ Felder und Codes unverändert durch und erfindet keinen eigenen Code.
 ### 15.1 Katalog des Pilots
 
 Jeder Schlüssel gehört zu genau einem Bereich: `nutzer` (Seite B72) oder `admin` (Seite B78). „Ebenen“ nennt die Plätze, auf denen
-der Schlüssel stehen darf. Aussehen und Effort sind Wahlen, keine Optionen (OF9 Punkt 7). Nur die Optionen haben die Vorgabe „aus“
-(A30, A31).
+der Schlüssel stehen darf. Aussehen und Effort sind Wahlen, keine Optionen (OF9 Punkt 7). Optionen nach A31 (Warnungen und Prüfungen)
+haben die Vorgabe „aus“; nennt eine Anforderung ihre Vorgabe selbst (A85, A88, A90, A94, A96), gilt diese (Abstimmung mit dem Anforderungsplan,
+04.12.2026). alt: „Nur die Optionen haben die Vorgabe „aus“ (A30, A31).“ A30 verlangt keine Vorgabe „aus“, nur Vorgabewert und
+aktuellen Wert in der Konsole.
 
 | Schlüssel | Bereich | Ebenen | Typ | Vorgabe | Richtung (Abschnitt 5.2) | Entscheid |
 |---|---|---|---|---|---|---|
@@ -598,10 +611,15 @@ der Schlüssel stehen darf. Aussehen und Effort sind Wahlen, keine Optionen (OF9
 | `aufsicht.einloesefrist_ms` | admin | firma | Ganzzahl 1 bis 86 400 000 (Millisekunden) | `300000` | nur_firma | Entscheidung vom 23.11.2026; Entscheid des Orchestrators, 27.11.2026 (Abschnitt 15.1.2) |
 | `gate.sperrliste` | admin | firma, gruppe, nutzer | Liste von höchstens 256 Texten ohne Doppel; jeder ASCII ohne Steuerzeichen außer Tab (`\n`, `\r` und DEL sind Steuerzeichen), höchstens 256 Byte, mit mindestens einem Wort (Vertrag `gate`, Abschnitt 5.4) | `[]` | vereinigung | Auftrag G7, Entscheid des Orchestrators E2, 04.12.2026 (Abschnitt 15.15) |
 | `gate.mcp` | admin | firma | Liste von höchstens 64 Serverschlüsseln nach `^[a-z0-9][a-z0-9._-]{0,63}$`, ohne Doppel (Vertrag `gate`, Abschnitt 5.4) | `[]` | nur_firma | Auftrag G7, Entscheid des Orchestrators E2, 04.12.2026 (Abschnitt 15.15) |
+| `kosten.preise` | admin | firma | `{}` oder genau `{"waehrung", "einheit", "routen"}`: `waehrung` nach `^[A-Z]{3}$`, `einheit` Ganzzahl 0 bis 9, `routen` höchstens 64 Routenschlüssel nach `^[a-z0-9][a-z0-9._-]{0,63}$`, je Route 1 bis 16 Objekte genau `{"modell", "preis_ein", "preis_aus"}` ohne doppeltes Modell; `modell` wie `modell` in Vertrag 1, Preise Ganzzahl 0 bis 1 000 000 je Token in 10^-`einheit` der Währung (Abschnitt 15.16). Ohne Preis in `kosten.preise` entstehen keine Kosten in Geld; die Tokenzahlen stehen ohnehin in der Zeile. | `{}` (kein Preis) | nur_firma | A85; Auftrag des Orchestrators, 04.12.2026; abgestimmt mit dem Vertrag modellweg (Abschnitt 15.16) |
+| `kosten.mitschreiben` | admin | firma | Wahrheitswert | `true` („an“, A85) | nur_firma | A85; Auftrag des Orchestrators, 04.12.2026; abgestimmt mit dem Vertrag modellweg (Abschnitt 15.16) |
+| `modellklassen` | admin | firma, gruppe, nutzer | Liste von höchstens 256 Einträgen genau `{"anbieter", "klassen"}` oder `{"anbieter", "modell", "klassen"}`: `anbieter` nach `^[a-z0-9][a-z0-9._-]{0,63}$`, `modell` wie `modell` in Vertrag 1 (nie `null`), `klassen` Klassen aus `klassen` ohne Doppel, auch leer; kein Paar aus `anbieter` und `modell` doppelt (ein fehlendes `modell` ist ein eigener Wert) (Abschnitt 15.20) | `[]` (kein Eintrag; das Datentor setzt die sichere Vorgabe) | schnitt | A194, A196 b; Entscheid zu A194, 04.12.2026 (Abschnitt 15.20) |
 
 - Die Klassen in `harnesses` und `modelle` sind die `klassen` der Firmengrundregel. Eine andere Klasse ist `ebenen.wert_ungueltig`.
+  Dasselbe gilt für `klassen` in `modellklassen` (Abschnitt 15.20).
 - Einen Schlüssel für Admins, Rollen, Gruppen oder Routen gibt es im Katalog nicht. Ein solcher Schlüssel ist
-  `ebenen.einstellung_unbekannt`. So macht keine Einstellung jemanden zum Admin (Abschnitt 15.2).
+  `ebenen.einstellung_unbekannt`. So macht keine Einstellung jemanden zum Admin (Abschnitt 15.2). `kosten.preise` nennt Routen nur
+  als Schlüssel eines Preises; es legt keine Route an und ändert keine (Abschnitt 15.16).
 - `sitzung.effort` prüft nur die Form. Die Grenze gilt erst in `Startwahl` und beim Start (Vertrag 1, Stufe 18): Eine Vorgabe außerhalb
   der Grenze wird dort `null`. Grund: Die Grenze hängt von Harness, Klasse und Modell ab, die Vorgabe nicht.
 - **Schlüssel des Gate (Auftrag G7 und Entscheide des Orchestrators, 04.12.2026).** Ein Wort heißt wie in Vertrag `gate`, Abschnitt
@@ -866,7 +884,9 @@ für den Herstellerzugang den Fall `option-herstellerzugang-fest` (Abschnitt 15.
 `leseklassen-*` (Abschnitt 15.11). Der Fall `ohne-firmenvorgabe-keine-admins` belegt die fehlende Firmenvorgabe (Abschnitt
 15.12.4). Die Fälle zum Schreibweg und zum Konto in der Ansicht der Admins stehen in `faelle-schreiben/`
 (Abschnitte 15.12 und 15.13). Die Fälle zu den Schlüsseln des Gate heißen `gate-*` (Abschnitt 15.15); die Fälle zur Regeldatei
-des Gate stehen in `faelle-gate/`.
+des Gate stehen in `faelle-gate/`. Die Fälle zu den Schlüsseln des Preises heißen `kosten-*` (Abschnitt 15.16); die Fälle zur Funktion
+`kosten::preis` stehen in `faelle-kosten/`. Die Fälle zum Schlüssel `modellklassen` heißen `modellklassen-*` (Abschnitt 15.20); die
+Fälle zur Funktion `modellklassen::wirksam` stehen in `faelle-modellklassen/`.
 
 ### 15.9 Ereignis `EinstellungSetzen` (Ansicht an Dienst)
 
@@ -1324,6 +1344,12 @@ Ohne Code nennt sie die Hinweise des Ladens in `hinweise`, falls es welche gibt;
 | `vorgabe-werte-gate-aus` | `gate.aus`: Ladefehler, kein neuer Code. |
 | `vorgabe-werte-gate-erlauben` | `gate.erlauben`: Ladefehler. |
 | `vorgabe-werte-gate-ungueltig` | `gate.sperrliste` mit einem Doppel: Ladefehler. |
+| `vorgabe-werte-kosten` | `kosten.preise` und `kosten.mitschreiben` gültig (Abschnitt 15.16; Nachtrag 04.12.2026). |
+| `vorgabe-werte-kosten-ungueltig` | `kosten.preise` mit `einheit` 10: Ladefehler. |
+| `vorgabe-werte-kosten-schalter-text` | `kosten.mitschreiben` als Text: Ladefehler. |
+| `vorgabe-werte-modellklassen` | `modellklassen` gültig, auch die höchste Klasse für ein Modell (Abschnitt 15.20; Nachtrag 04.12.2026). |
+| `vorgabe-werte-modellklassen-ungueltig` | `modellklassen` mit einer Klasse außerhalb von `klassen`: Ladefehler. |
+| `vorgabe-werte-modellklassen-null` | `modellklassen` ist `null`: Ladefehler. |
 
 Die Crate `regelebenen` liest den Ordner im Außentest (`tests/faelle.rs`, `faelle_vorgabe`); `pruefen.py` prüft Paarung, Felder, Codes und
 dass kein Ergebnis ein Konto nennt.
@@ -1504,6 +1530,164 @@ verweist hierher (Entscheid E1: eine Quelle, wirkt auch mit dem Profil der Fassu
   `quote_and_backslash_are_escaped`, `mcp_only_from_the_company_and_sorted`, `an_invalid_value_is_an_error`,
   `the_limit_of_256_entries_counts_the_union` und `one_mib_is_out_of_reach`; in `katalog.rs`: `gate_zeilen`, `sperreintraege` und
   `gate_listen`.
+
+### 15.16 Preis je Route (A85; Auftrag des Orchestrators, 04.12.2026; abgestimmt mit dem Vertrag modellweg)
+
+„Lauf starten“ (Vertrag 1) braucht je Aufruf den Preis von Route und Modell der Sitzung, damit die Kostenzeile des Gateways einen Betrag
+in Geld trägt (A85; Vertrag 7, Abschnitt 6). Der Preis kommt aus der Firmenvorgabe, Schlüssel `kosten.preise` und `kosten.mitschreiben`
+der Ebene `firma` (Abschnitt 15.1). Leser ist „Lauf starten“, nicht der Modellweg: Er nimmt den Preis aus der Ausgabe dieser Funktion
+und reicht ihn als Optionen an den Modellweg weiter. Der Modellweg liest keine Datei (Abstimmung mit dem Vertrag modellweg, 04.12.2026). Vertrag 2
+trägt dafür kein Feld; sein Abschnitt „Preis je Route“ verweist hierher.
+
+- **Funktion.** `regelebenen::kosten::preis(stand, route, modell) -> Result<Option<Preis>, Kostenfehler>` im Crate `regelebenen`,
+  Modul `kosten`. Sie öffnet keine Datei und ruft keinen Dienst.
+- **Eingabe.** Der Stand (Abschnitt 15.3), der Routenschlüssel und der Modellname der Sitzung als Texte. Eine Person braucht die
+  Funktion nicht: Beide Schlüssel haben die Feldart `nur_firma`, ein Wert auf einer Gruppe oder einer Person wirkt nicht, auch kein
+  ungültiger.
+- **Form von `kosten.preise`** (im Vertrag modellweg abgestimmt: je Route und Modell):
+  `{"waehrung": "EUR", "einheit": 9, "routen": {"<route>": [{"modell": "<modell>", "preis_ein": 3000, "preis_aus": 15000}]}}`.
+  Namen und Grenzen sind die der Registry im Gateway-Vertrag (`rust/spec/gateway/README.md`, Abschnitt 3). Die Form ist geschlossen;
+  ein weiteres Feld ist `ebenen.wert_ungueltig`. `{}` ist die Vorgabe und heißt „kein Preis“; `null` gibt es nur als Rücknahme in
+  `setzen`.
+- **Ausgabe.** `Preis` mit den festen Feldern `waehrung`, `einheit`, `preis_ein` und `preis_aus`. `Preis::wert()` gibt das
+  JSON-Objekt für die Optionen des Modellwegs, `Preis::bytes()` dieselben Daten in RFC 8785 ohne Zeilenende, genau nach Q2:
+  `{"einheit":9,"preis_aus":15000,"preis_ein":3000,"waehrung":"EUR"}`. Grund für die Struktur: „Lauf starten“ baut die Optionen als
+  JSON-Objekt und setzt `wert()` dort ohne eigenes Lesen ein; wer die Bytes weiterreicht, nimmt `bytes()` (hergeleitet).
+- **Kein Preis (`None`).** `kosten.mitschreiben` ist `false`; `kosten.preise` hat keinen Eintrag für die Route; die Route nennt das
+  Modell nicht (byte-genau). Ohne Wert gilt die Vorgabe: `kosten.mitschreiben` ist `true`, `kosten.preise` ist `{}`, also kein Preis.
+  Ohne Preis in `kosten.preise` entstehen keine Kosten in Geld; die Tokenzahlen stehen ohnehin in der Zeile. „Lauf starten“ schreibt
+  dann keine Kosten in Geld, die Tokenfelder bleiben wie heute (Q2).
+- **Keine Bezugsprüfung (Q4).** Ein Preis für eine Route, die die Einstellungsdatei einer Person nicht kennt, steht und wirkt nicht.
+  Die Ebene `firma` kennt die Einstellungsdateien der Personen nicht.
+- **Vorgabe „an“.** `kosten.mitschreiben` hat die Vorgabe `true`, weil A85 sie ausdrücklich nennt. Das ist keine Abweichung von A30
+  (Abstimmung mit dem Anforderungsplan, 04.12.2026; Abschnitt 15.1).
+- **Fehler.** Beide Werte der Ebene `firma` prüft die Funktion bei jedem Aufruf gegen ihre Zeile im Katalog (Stufe 7 von 15.4), zuerst
+  `kosten.mitschreiben`, dann `kosten.preise`, auch wenn der Schalter aus ist. `setzen` und die Firmenvorgabe (Abschnitt 15.12.6)
+  speichern so einen Wert nie; die Prüfung schließt einen von Hand gebauten Stand ab.
+
+  | Code | Wann |
+  |---|---|
+  | `ebenen.wert_ungueltig` | Ein Wert von `kosten.mitschreiben` oder `kosten.preise` auf der Ebene `firma` verletzt seine Zeile im Katalog oder ist `null`; dazu der Schlüssel (`Kostenfehler::Wert`). |
+
+- **Wer sie ruft.** „Lauf starten“ im Dienst (Vertrag 1), je Start mit Route und Modell der Sitzung. Diesen Aufruf baut dieser Vertrag
+  nicht; bis dahin ruft kein Programm die Funktion.
+- **Fälle** in `faelle-kosten/<name>.json` mit `erwartet-kosten/<name>.json`. Ein Fall nennt `name`, `anforderungen`, `beschreibung`,
+  `stand` (Abschnitt 15.3), `route` und `modell`. Die Erwartung nennt `code` und `preis`: ohne Code den Text des Preises ohne
+  Zeilenende oder `null` (kein Preis), mit Code `null`. `pruefen.py` prüft Paarung, Felder, Codes, das Schema des Preises
+  (`$defs/kosten_preis`) und die Byteform.
+
+  | Fall | Inhalt |
+  |---|---|
+  | `kosten-treffer`, `kosten-treffer-zweites-modell` | Route und Modell stehen in `kosten.preise`: die vier Felder nach Q2. |
+  | `kosten-preise-null` | Preise 0 sind ein Preis mit 0. |
+  | `kosten-modell-fehlt` | Die Route ist bekannt, das Modell nicht: kein Preis. |
+  | `kosten-route-unbekannt` | Die Route steht nicht in `kosten.preise`: kein Preis (Q4). |
+  | `kosten-mitschreiben-aus` | `kosten.mitschreiben` ist `false`: kein Preis. |
+  | `kosten-vorgabe` | Nichts gesetzt: kein Preis, `kosten.mitschreiben` ist `true`. |
+  | `kosten-nur-firma` | Werte auf Gruppe und Person wirken nicht, auch keine ungültigen. |
+  | `kosten-wert-ungueltig`, `kosten-wert-ungueltig-schalter-aus`, `kosten-wert-null` | `ebenen.wert_ungueltig`. |
+
+  Fälle zu `setzen` und `sicht` in `faelle-setzen/`: `kosten-firma-angenommen`, `kosten-preise-form-ungueltig` (jedes Feld einzeln
+  ungültig: `waehrung` klein, vierstellig oder zweistellig, `einheit` 10, Preis negativ, 1 000 001 oder keine Ganzzahl, Modell doppelt,
+  17 Modelle, 65 Routen, leere Modellliste, Zusatzfeld; gültig die Grenzen), `kosten-ebene-gesperrt` (Gruppe und Nutzer:
+  `ebenen.ebene_gesperrt`) und `kosten-nutzer-ohne-adminrecht` (`ebenen.nicht_befugt`). Fälle zur Firmenvorgabe in `faelle-vorgabe/`:
+  `vorgabe-werte-kosten*` (Abschnitt 15.12.6).
+- **Tests des Crates.** Außentest `tests/faelle.rs`: `faelle_kosten` (jeder Fall; ein Preis, kein Preis und jeder Code). Einheitstests
+  in `kosten.rs`: `a_hit_gives_the_four_fields_of_q2`, `prices_of_zero_are_a_price`, `no_entry_gives_no_price`,
+  `nothing_set_gives_no_price_and_the_switch_is_on`, `the_switch_decides`, `only_the_company_counts` und
+  `an_invalid_value_is_an_error`; in `katalog.rs`: `kosten_zeilen`, `waehrungen` und `preise_formen`.
+
+### 15.20 Datenklassen je Anbieter und Modell (A194; Entscheid zu A194, 04.12.2026)
+
+Der Admin legt je Anbieter und je Modell fest, welche Datenklassen das Modell sehen darf (A194). Grundlage ist der Vorschlag im Vertrag
+`datentor` (`rust/spec/datentor/VERTRAG.md`, Nachtrag A194, Punkt 7). Die Form ist geändert: Statt eines Felds in Vertrag 2 gibt es
+einen Schlüssel des Katalogs, wie bei `gate.sperrliste` und `kosten.preise`. Grund: Ein Feld in Vertrag 2 bräuchte eine Fassung 4,
+die das Erststart-Profil (Fassung 2) nicht erreicht. Der Katalog hat die Ebenen, die Richtung „nur enger“, die Sicht mit Herkunft
+(A178) und die Protokollzeile schon. Vertrag 2 trägt dafür kein Feld; sein Abschnitt „Datenklassen je Anbieter und Modell“ verweist
+hierher.
+
+- **Form.** Siehe die Zeile in Abschnitt 15.1:
+  `[{"anbieter": "anb-a", "klassen": ["oeffentlich", "intern"]}, {"anbieter": "anb-a", "modell": "modell-a", "klassen": ["oeffentlich", "kundendaten"]}]`.
+  `anbieter` hat die Form eines Routenschlüssels, `modell` die von `modell` in Vertrag 1 und Vertrag 2 Fassung 2 (Abschnitt „Ziel,
+  Modell und Netzziele“). Beide sind derselbe Name wie im Vertrag `datentor` (Nachtrag A194, Punkt 1). `klassen` ist eine Auswahl, keine
+  Höchstklasse: `["oeffentlich", "kundendaten"]` erlaubt `kundendaten`, aber nicht `intern`. Die Klassen prüft Stufe 7 gegen
+  `stand.klassen`, wie bei `harnesses`, `modelle` und `leseklassen` (Abschnitt 15.11). Ein Eintrag ohne `modell` ist die Vorgabe des
+  Anbieters für jedes seiner Modelle ohne eigenen Eintrag, auch für ein neu erkanntes Modell (A196 b).
+- **Firma.** Auf der Ebene `firma` darf der Admin lockern, auch über die sichere Vorgabe hinaus: Ein Eintrag mit der höchsten Klasse für
+  ein Cloud-Modell ist die Freigabe von Kundendaten für dieses Modell (A194). Stufe 8 gilt auf der Firma nie (Abschnitt 15.4).
+- **Gruppe und Nutzer.** Dieselben Einträge, nur gleich oder enger; Wirkung ist der Schnitt mit der Auswahl oben (Feldart `schnitt`,
+  Abschnitt 5.2). Es gibt keine neue Feldart und keinen neuen Code. Grund: Die Richtung ist dieselbe wie bei `harnesses` und `modelle`,
+  nur je Paar statt je Klasse. Eine Klasse außerhalb der Auswahl oben ist `ebenen.lockerung` (Stufe 8). Die Auswahl oben für ein Paar ist
+  sein Eintrag oben, für ein Modell ohne eigenen Eintrag der Eintrag seines Anbieters oben. Ein Paar ohne Eintrag oben nimmt jede
+  Auswahl an. Grund: Die Ebenen kennen die sichere Vorgabe nicht, weil sie nicht wissen, ob ein Anbieter Cloud oder lokal ist. Das
+  Datentor schneidet so ein Paar mit seiner sicheren Vorgabe (`sichere_vorgabe` unten), also lockert es nie. Weitere Ebenen (Firma je
+  Nutzer) führt Fassung 2 nicht.
+- **Anbieter unten engt Modell oben ein** (Entscheid zu A194, 04.12.2026). Ein Eintrag einer unteren Ebene ohne `modell` engt alle Modelle dieses Anbieters
+  ein, auch Modelle mit eigenem Eintrag oben: Schnitt mit deren wirksamer Auswahl. Grund: Eine untere Ebene kann nur einengen, und ein
+  Gruppen-Admin, der „Anbieter X nur öffentlich“ schreibt, erwartet das für alle Modelle von X.
+- **Funktion.** `regelebenen::modellklassen::wirksam(stand, wer) -> Result<Vec<Modellklasse>, Modellfehler>` im Crate `regelebenen`,
+  Modul `modellklassen`. Sie öffnet keine Datei und ruft keinen Dienst. `wer` ist das Pseudonym der Person oder keines; ohne Person zählt
+  nur die Ebene `firma`. Es zählen die Firma, jede Gruppe, die `wer` in `stand.gruppen` nennt (in deren Reihenfolge; nach Stufe 14 ist
+  es höchstens eine, sonst der Schnitt aller, strenger wie in Abschnitt 15.15) und die Ebene von `wer`.
+- **Ausgabe.** Eine Liste, je Paar, das eine Ebene nennt, genau ein Eintrag
+  `{"anbieter", "modell", "klassen", "herkunft", "sichere_vorgabe"}` (`Modellklasse::als_wert`); `modell` fehlt beim Eintrag des
+  Anbieters.
+  - `klassen`: die wirksame Auswahl in der Ordnung von `klassen`; leer heißt, das Modell sieht nichts.
+  - `herkunft`: `firma`, `gruppe <schluessel>` oder `nutzer`, die tiefste Ebene, die die Auswahl des Paars geändert hat. Gleichstand
+    ändert sie nicht (Abschnitt 5). Ein Modell, das unten zuerst genannt wird und dieselbe Auswahl wie sein Anbieter oben hat, behält
+    dessen Herkunft.
+  - `sichere_vorgabe`: `true`, wenn die Firma für das Paar keinen Eintrag hat, weder für das Modell noch für seinen Anbieter. Dann
+    schneidet das Datentor `klassen` mit seiner sicheren Vorgabe. Bei `false` gilt `klassen` allein.
+  - Ein Paar, das keine Ebene nennt, steht nicht in der Liste: „kein Eintrag“. Das Datentor nimmt dann den Eintrag seines Anbieters aus
+    der Liste, sonst seine sichere Vorgabe (Vertrag `datentor`, Nachtrag A194, Punkt 3). Die sichere Vorgabe setzt das Tor, nicht der
+    Lader.
+  - Sortiert nach `anbieter`, dann `modell`, byte-genau; der Eintrag des Anbieters steht vor seinen Modellen. Kein Paar steht doppelt.
+    Grund: Gleicher Stand gibt gleiche Liste, und das Tor findet den Eintrag des Anbieters vor den Modellen (hergeleitet).
+- **Sicht.** `sicht` zeigt den Schlüssel wie jeden Katalogschlüssel (Abschnitt 15.5): `wert` ist dieselbe Liste in der Form des
+  Schlüssels, ohne `herkunft` und `sichere_vorgabe`, sortiert wie oben; `herkunft` ist die tiefste Ebene, die die Liste geändert hat.
+  Ein Admin hat `aenderbar` `true` und `grund` `null`, ein Nutzer `true` und `nur_strenger`. „Kundendaten freigegeben“ bei einem
+  Cloud-Modell mit der höchsten Klasse zeigt die Oberfläche (A178, A195).
+- **Firmenvorgabe.** `modellklassen` darf in `werte` der Firmenvorgabe stehen (Abschnitt 15.12.6), weil der Schlüssel im Bereich `admin`
+  auf der Ebene `firma` stehen darf.
+- **Freigaben.** `freigaben_entfernt` bleibt der Weg je Route und Kunde; es gibt kein neues Freigabefeld unterhalb der Firma.
+- **Fehler.** Jeder Wert einer Ebene, die zählt, wird bei jedem Aufruf gegen seine Zeile im Katalog geprüft (Stufe 7). `setzen` und
+  die Firmenvorgabe speichern einen ungültigen Wert nie; die Prüfung schließt einen von Hand gebauten Stand ab.
+
+  | Code | Wann |
+  |---|---|
+  | `ebenen.wert_ungueltig` | Ein Wert von `modellklassen` auf einer Ebene, die für `wer` zählt, verletzt seine Zeile im Katalog oder ist `null` (`Modellfehler::Wert`). Ein Wert einer anderen Gruppe oder Person zählt nicht. |
+
+  Ein Wert unten, der lockerer ist als oben (gespeichert, bevor oben enger wurde), ist kein Fehler; er wirkt nur als Schnitt (Fall
+  `mk-lockerung-im-stand-wirkt-nicht`).
+- **Wer sie ruft.** Das Datentor über den Dienst (OPEN 34). Bis dahin ruft kein Programm die Funktion.
+- **Fälle** in `faelle-modellklassen/<name>.json` mit `erwartet-modellklassen/<name>.json`. Ein Fall nennt `name`, `anforderungen`,
+  `beschreibung`, `stand` (Abschnitt 15.3) und `wer` (Pseudonym oder `null`). Die Erwartung nennt `code` und `modellklassen`: ohne Code
+  die Liste, mit Code `null`. `pruefen.py` prüft Paarung, Felder, Codes, das Schema (`$defs/modellklassen_wirksam`), die Sortierung,
+  die Ordnung der Klassen und dass jede Herkunft eine Ebene ist, die für `wer` zählt.
+
+  | Fall | Inhalt |
+  |---|---|
+  | `mk-kein-eintrag` | Keine Ebene trägt einen Wert: leere Liste. |
+  | `mk-firma-lockert` | Die Firma gibt einem Cloud-Modell die höchste Klasse, dazu ein Eintrag des Anbieters und eine leere Auswahl; sortiert. |
+  | `mk-gruppe-enger` | Die Gruppe engt ein; der Nutzer wiederholt die Auswahl (Gleichstand). |
+  | `mk-anbieter-unten-engt-modell-oben` | Entscheid oben: Ein Eintrag der Gruppe ohne Modell engt das Modell der Firma ein und ist sicher als Vorgabe des Anbieters. |
+  | `mk-anbieter-unten-engt-anbieter-oben` | Der Nutzer engt den Anbieter und das Modell der Firma ein. |
+  | `mk-modell-unten-nimmt-anbieter-oben` | Ein Modell unten ohne eigenen Eintrag oben schneidet den Anbieter oben. |
+  | `mk-unten-ohne-eintrag-oben` | Ein Paar ohne Eintrag der Firma: `sichere_vorgabe` `true`. |
+  | `mk-lockerung-im-stand-wirkt-nicht` | Ein lockerer Wert der Gruppe gibt keine Klasse dazu. |
+  | `mk-ohne-person`, `mk-andere-gruppe` | Ohne Person nur die Firma; eine fremde Gruppe zählt nicht. |
+  | `mk-wert-ungueltig-firma`, `mk-wert-ungueltig-gruppe`, `mk-wert-null` | `ebenen.wert_ungueltig`. |
+
+  Fälle zu `setzen` und `sicht` in `faelle-setzen/`: `modellklassen-admin-angenommen` (die Firma lockert, Sicht mit Herkunft, `null`
+  nimmt zurück), `modellklassen-form-ungueltig` (jede Formverletzung einzeln, 257 Einträge; gültig 256), `modellklassen-lockerung`
+  (Gruppe und Nutzer, auch über den Eintrag des Anbieters: `ebenen.lockerung`) und `modellklassen-enger-angenommen` (Gruppe und Nutzer
+  engen ein, ein Paar ohne Eintrag oben, Bereich falsch, ohne Adminrecht). Fälle zur Firmenvorgabe in `faelle-vorgabe/`:
+  `vorgabe-werte-modellklassen*` (Abschnitt 15.12.6).
+- **Tests des Crates.** Außentest `tests/faelle.rs`: `faelle_modellklassen` (jeder Fall; eine leere Liste, eine Auswahl und jeder
+  Code), dazu `faelle_setzen` und `faelle_vorgabe`. Einheitstests in `modellklassen.rs`: `without_entries_nothing`,
+  `the_company_loosens_and_sorts`, `a_provider_below_narrows_a_model_above`, `a_model_below_takes_its_provider_above`,
+  `an_invalid_value_is_an_error`, `an_invalid_value_below_narrows_every_pair_to_nothing` und `loosening_against_the_pair_above`;
+  in `katalog.rs`: `modellklassen_zeile` und `modellklassen_formen`.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `pi`.

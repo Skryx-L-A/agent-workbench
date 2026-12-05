@@ -28,6 +28,14 @@ impl Sid {
         Self(vec![1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0, 0x20, 0x02, 0, 0])
     }
 
+    /// `S-1-5-80-<a>-<b>-<c>-<d>-<e>`, the SID of a virtual service account, whose five last sub-authorities are the 20 bytes
+    /// `hash` (each sub-authority 4 of them, little endian, as the binary form stores it).
+    pub(crate) fn dienst_aus_hash(hash: &[u8; 20]) -> Self {
+        let mut b = vec![1, 6, 0, 0, 0, 0, 0, 5, 80, 0, 0, 0];
+        b.extend_from_slice(hash);
+        Self(b)
+    }
+
     /// The SID at the start of `bytes`, with the length its head names; the bytes after it are not read. `None` when the bytes do
     /// not hold a whole SID of revision 1 with at most 15 sub-authorities.
     #[must_use]
@@ -122,6 +130,15 @@ impl Sid {
     pub fn ist_appcontainer(&self) -> bool {
         let unter = self.unter();
         self.autoritaet() == 15 && unter.len() == 8 && unter[0] == 2
+    }
+
+    /// Whether this is the SID of a capability named by text: `S-1-15-3-1024-` and exactly eight numbers, the form that
+    /// `DeriveCapabilitySidsFromName` gives (contract windows-einschluss, addendum "Vorprobe V1", point 1: `S-1-15-3-1024-…`).
+    /// The SID of an app container (`S-1-15-2-`) and a capability of the old numbered form (`S-1-15-3-1`) are none.
+    #[must_use]
+    pub fn ist_faehigkeit(&self) -> bool {
+        let unter = self.unter();
+        self.autoritaet() == 15 && unter.len() == 10 && unter[0] == 3 && unter[1] == 1024
     }
 }
 
@@ -238,6 +255,26 @@ mod tests {
         ] {
             let s = Sid::aus_text(nein).expect("form");
             assert!(!s.ist_appcontainer(), "{nein}");
+        }
+    }
+
+    /// Only `S-1-15-3-1024-` with eight numbers is the SID of a named capability.
+    #[test]
+    fn nur_eine_faehigkeit_mit_acht_zahlen() {
+        let ja = Sid::aus_text("S-1-15-3-1024-1-2-3-4-5-6-7-8").expect("form");
+        assert!(ja.ist_faehigkeit());
+        assert!(!ja.ist_appcontainer());
+        for nein in [
+            "S-1-15-3-1024-1-2-3-4-5-6-7",
+            "S-1-15-3-1024-1-2-3-4-5-6-7-8-9",
+            "S-1-15-3-1025-1-2-3-4-5-6-7-8",
+            "S-1-15-2-1024-1-2-3-4-5-6-7-8",
+            "S-1-5-3-1024-1-2-3-4-5-6-7-8",
+            "S-1-15-3-1",
+            "S-1-15-2-1-2-3-4-5-6-7",
+        ] {
+            let s = Sid::aus_text(nein).expect("form");
+            assert!(!s.ist_faehigkeit(), "{nein}");
         }
     }
 }

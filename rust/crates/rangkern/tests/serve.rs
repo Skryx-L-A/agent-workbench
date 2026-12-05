@@ -7,6 +7,9 @@
 // Permissions and symbolic links need Unix; the program itself builds for Windows too.
 #![cfg(unix)]
 
+#[path = "pipe_watch/mod.rs"]
+mod pipe_watch;
+
 use std::fs::{self, FileTimes, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
@@ -17,6 +20,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use pipe_watch::{LIMITS, Watch};
 use serde_json::{Value, json};
 
 const BIN: &str = env!("CARGO_BIN_EXE_rangkern");
@@ -46,9 +50,11 @@ fn command_with(root: &Path, prefix: &[String]) -> Command {
     command
 }
 
-/// A running `rangkern serve` with its pipes.
+/// A running `rangkern serve` with its pipes. The watchdog of `pipe_watch` ends a program that does not answer.
 struct Serve {
     child: Arc<Mutex<Child>>,
+    watch: Arc<Mutex<Watch>>,
+    stderr: PathBuf,
     stdin: Option<ChildStdin>,
     stdout: BufReader<ChildStdout>,
 }
@@ -59,44 +65,65 @@ impl Serve {
     }
 
     fn start_with(root: &Path, prefix: &[String], args: &[&str]) -> Self {
+        // Beside the scratch folder, not in it: a test compares the folder before and after.
+        let stderr = root.with_extension("stderr.log");
         let mut child = command_with(root, prefix)
             .arg("serve")
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(fs::File::create(&stderr).expect("file for the error output"))
             .spawn()
             .expect("program starts");
         let stdin = child.stdin.take();
         let stdout = BufReader::new(child.stdout.take().expect("stdout is piped"));
-        // A program that does not answer would block the test for ever. After a while the watchdog
-        // ends it, the pipe closes, and the test fails. A healthy test lives well under a second.
         let child = Arc::new(Mutex::new(child));
-        let watched = Arc::clone(&child);
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_secs(8));
-            let _ = watched.lock().map(|mut child| child.kill());
-        });
+        let watch = pipe_watch::watchdog(&child, LIMITS);
         Self {
             child,
+            watch,
+            stderr,
             stdin,
             stdout,
         }
     }
 
+    /// Fails the test with the reason the program is gone or silent.
+    fn fail(&mut self, what: &str) -> ! {
+        self.stdin = None;
+        panic!(
+            "{}",
+            pipe_watch::report(what, &self.watch, &self.child, &self.stderr)
+        );
+    }
+
     fn send_raw(&mut self, bytes: &[u8]) {
-        let stdin = self.stdin.as_mut().expect("stdin is open");
-        stdin.write_all(bytes).expect("request is written");
-        stdin.flush().expect("request is flushed");
+        pipe_watch::asking(&self.watch, Some(Instant::now()));
+        let written = match self.stdin.as_mut() {
+            Some(stdin) => stdin.write_all(bytes).and_then(|()| stdin.flush()),
+            None => Err(std::io::ErrorKind::NotConnected.into()),
+        };
+        if let Err(error) = written {
+            self.fail(&format!("the request is not written ({error})"));
+        }
     }
 
     /// The next answer line, `None` at the end of the output.
     fn read(&mut self) -> Option<Value> {
         let mut line = String::new();
-        let count = self.stdout.read_line(&mut line).expect("answer is read");
-        if count == 0 {
+        let result = self.stdout.read_line(&mut line);
+        if let Err(error) = result {
+            self.fail(&format!("the answer is not read ({error})"));
+        }
+        if matches!(result, Ok(0)) {
+            // The end of the output is the answer to a test that closed the input; it is a failure when the watchdog caused it.
+            if pipe_watch::verdict(&self.watch).is_some() {
+                self.fail("serve ended without an answer");
+            }
+            pipe_watch::asking(&self.watch, None);
             return None;
         }
+        pipe_watch::asking(&self.watch, None);
         assert!(line.ends_with('\n'), "{line:?}");
         Some(serde_json::from_str(&line).expect("answer is JSON"))
     }
@@ -112,6 +139,8 @@ impl Serve {
 
     fn close(&mut self) {
         self.stdin = None;
+        // The program ends after the end of its input: that wait has its own deadline in `finish`.
+        pipe_watch::asking(&self.watch, None);
     }
 
     /// Waits for the end of the program; its exit code.
@@ -119,16 +148,21 @@ impl Serve {
         self.close();
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
-            if let Some(status) = self
+            let status = self
                 .child
                 .lock()
                 .expect("lock")
                 .try_wait()
-                .expect("status is read")
-            {
-                return status.code().expect("exit code");
+                .expect("status is read");
+            if let Some(status) = status {
+                match status.code() {
+                    Some(code) => return code,
+                    None => self.fail("serve ended without an exit code"),
+                }
             }
-            assert!(Instant::now() < deadline, "the program does not end");
+            if Instant::now() >= deadline {
+                self.fail("the program does not end after the end of its input");
+            }
             std::thread::sleep(Duration::from_millis(10));
         }
     }
@@ -136,6 +170,8 @@ impl Serve {
 
 impl Drop for Serve {
     fn drop(&mut self) {
+        pipe_watch::finish(&self.watch);
+        let _ = fs::remove_file(&self.stderr);
         if let Ok(mut child) = self.child.lock()
             && child.try_wait().ok().flatten().is_none()
         {

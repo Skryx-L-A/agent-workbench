@@ -1,0 +1,16 @@
+{
+ "code": null,
+ "modellklassen": [
+  {
+   "anbieter": "anb-c",
+   "modell": "modell-c",
+   "klassen": [
+    "oeffentlich",
+    "intern",
+    "kundendaten"
+   ],
+   "herkunft": "gruppe g-eins",
+   "sichere_vorgabe": true
+  }
+ ]
+}

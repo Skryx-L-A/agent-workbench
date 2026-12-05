@@ -1,0 +1,3 @@
+# What a failed comparison of egui_kittest leaves beside the reference.
+*.new.png
+*.diff.png

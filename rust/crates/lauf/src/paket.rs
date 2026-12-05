@@ -217,22 +217,37 @@ pub struct Ende {
 ///
 /// # Errors
 /// `lauf.paket_entpacken` when the program cannot be started or the time is up (the child is ended by its PID).
-pub fn lauf_messen(mut befehl: std::process::Command, frist: Duration) -> Result<Ende, Fehler> {
+pub fn lauf_messen(befehl: std::process::Command, frist: Duration) -> Result<Ende, Fehler> {
+    let (rc, meldung) = lauf_lesen(befehl, frist).map_err(|wort| entpack_fehler(None, wort))?;
+    let text = String::from_utf8_lossy(&meldung);
+    Ok(Ende {
+        rc,
+        kein_platz: text.contains("ENOSPC"),
+        starter: text.starts_with("lauf.einschluss_fehlt"),
+    })
+}
+
+/// Runs `befehl` with closed standard input and output, waits at most `frist` and keeps the last [`MELDUNG_MAX`] bytes
+/// of standard error. The code (`None` for a signal) and those bytes.
+///
+/// # Errors
+/// The word `start` when the program cannot be started or its standard error not read, `frist` when the time is up (the
+/// child is ended by its PID).
+pub fn lauf_lesen(
+    mut befehl: std::process::Command,
+    frist: Duration,
+) -> Result<(Option<i32>, Vec<u8>), &'static str> {
     use std::process::Stdio;
     let mut kind = befehl
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|_| entpack_fehler(None, "start"))?;
-    let strom = kind
-        .stderr
-        .take()
-        .ok_or_else(|| entpack_fehler(None, "start"))?;
+        .map_err(|_| "start")?;
+    let strom = kind.stderr.take().ok_or("start")?;
     let fd = std::os::fd::OwnedFd::from(strom);
-    let flags = rustix::fs::fcntl_getfl(&fd).map_err(|_| entpack_fehler(None, "start"))?;
-    rustix::fs::fcntl_setfl(&fd, flags.union(OFlags::NONBLOCK))
-        .map_err(|_| entpack_fehler(None, "start"))?;
+    let flags = rustix::fs::fcntl_getfl(&fd).map_err(|_| "start")?;
+    rustix::fs::fcntl_setfl(&fd, flags.union(OFlags::NONBLOCK)).map_err(|_| "start")?;
     let mut meldung: Vec<u8> = Vec::new();
     let mut puffer = [0_u8; 4096];
     let ende = Instant::now() + frist;
@@ -259,17 +274,12 @@ pub fn lauf_messen(mut befehl: std::process::Command, frist: Duration) -> Result
                 // the own child, by its PID
                 let _ = kind.kill();
                 let _ = kind.wait();
-                return Err(entpack_fehler(None, "frist"));
+                return Err("frist");
             }
         }
     };
     lesen_bis_leer(&mut meldung);
-    let text = String::from_utf8_lossy(&meldung);
-    Ok(Ende {
-        rc: status.code(),
-        kein_platz: text.contains("ENOSPC"),
-        starter: text.starts_with("lauf.einschluss_fehlt"),
-    })
+    Ok((status.code(), meldung))
 }
 
 fn eigen() -> u32 {

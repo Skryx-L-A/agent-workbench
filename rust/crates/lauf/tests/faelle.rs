@@ -1134,6 +1134,7 @@ fn pruefen(name: &str, fall: &Value, soll: &Value) -> Result<(), String> {
                     x.as_str()
                         .unwrap_or("")
                         .replace("<heim>", &w.heim.to_string_lossy())
+                        .replace("<gate>", &w.gate.to_string_lossy())
                         .replace("<harness-kennung>", kennung.as_deref().unwrap_or("<fehlt>"))
                 })
                 .collect();

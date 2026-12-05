@@ -43,6 +43,8 @@ Exitcodes: 0 gruen; 1 ein Schritt rot oder offen; 2 falscher Aufruf (es entsteht
 3 Aufbau oder Einrichtung gescheitert; 129, 130, 143 der Laeufer endete durch SIGHUP, SIGINT oder SIGTERM (keine Ergebnisdatei
 zugesagt); 5 der Schutz vor einem Kernabbild laesst sich nicht herstellen (fail closed, Schritt 0); 4 nur mit --nur-cloud (Messbetrieb, Teilumfang ohne roten Schritt; mit
 rotem Schritt 1; nie 0).
+Mit --pi (pi-Betrieb: nur die lokale Route mit Harness pi und festem Modell, ohne Konto, Halter, Gateway der Firma und Schluessel; der Befehl
+fragt dann weder die Adresse noch den Schluessel) gilt 0, wenn die Schritte der lokalen Route bestehen; die Datei traegt `umfang` `pi`.
 
 Nur fuer Tests (reine Testhilfen, im Betrieb nicht setzen):
     WERKBANK_DATEN     Datenordner statt /var/lib/werkbank/<nutzer>
@@ -416,16 +418,20 @@ def main(argv):
     ap.add_argument("--ergebnis", required=True, metavar="DATEI")
     ap.add_argument("--neu-einrichten", action="store_true", dest="neu")
     ap.add_argument("--nur-cloud", action="store_true", dest="nur_cloud")
+    ap.add_argument("--pi", action="store_true", dest="pi")
     args = ap.parse_args(argv)
     if not args.ergebnis:
         ap.error("--ergebnis braucht einen Pfad")
+    if args.pi and (args.nur_cloud or args.neu):
+        ap.error("--pi schliesst --nur-cloud und --neu-einrichten aus")
     try:
         abschirmen()
         os.umask(0o077)
-        ordner = datenordner()
-        gateway_pruefen(ordner)
-        if args.neu or not os.path.lexists(os.path.join(ordner, SCHLUESSEL_DATEI)):
-            einrichten(ordner)
+        if not args.pi:  # pi-Betrieb: kein Gateway der Firma, also weder Adresse pruefen noch Schluessel abfragen
+            ordner = datenordner()
+            gateway_pruefen(ordner)
+            if args.neu or not os.path.lexists(os.path.join(ordner, SCHLUESSEL_DATEI)):
+                einrichten(ordner)
     except Ende as e:
         print(e.satz, file=sys.stderr)
         return e.code
@@ -435,6 +441,8 @@ def main(argv):
         cmd = [sys.executable, "-I", "-B", drehbuch, "probelauf", "--ergebnis", args.ergebnis, "--konfig", konfig]
         if args.nur_cloud:
             cmd.append("--nur-cloud")
+        if args.pi:
+            cmd.append("--pi")
         code = laeufer_ausfuehren(cmd)
     except OSError:
         print("Der Probelauf konnte nicht gestartet werden.", file=sys.stderr)

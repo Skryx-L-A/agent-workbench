@@ -1,0 +1,37 @@
+{
+ "name": "vorgabe-werte-modellklassen",
+ "code": null,
+ "admins": [
+  "ps_00000000000000000000000000000b01"
+ ],
+ "werte_firma": {
+  "optionen.lokale_ca": false,
+  "aufsicht.einloesefrist_ms": 600000,
+  "modellklassen": [
+   {
+    "anbieter": "anb-a",
+    "modell": "modell-a",
+    "klassen": [
+     "oeffentlich",
+     "kundendaten"
+    ]
+   },
+   {
+    "anbieter": "anb-a",
+    "klassen": []
+   }
+  ],
+  "leseklassen": [
+   {
+    "ebene": "gruppe",
+    "wer": "g-eins",
+    "klasse": "intern"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "ps_00000000000000000000000000000c01",
+    "klasse": "oeffentlich"
+   }
+  ]
+ }
+}

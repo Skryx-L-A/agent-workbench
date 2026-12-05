@@ -3,27 +3,23 @@
 //! it afterwards. Any doubt is an error (fail closed): then the point does not start, or `person.pseudonym` gives no
 //! pseudonym.
 
-use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::Path;
 use std::sync::Mutex;
 
-use formate::kette::kanonisch;
 use rustix::fs::{
     AtFlags, CWD, FileType, Mode, OFlags, fstat, fsync, openat, renameat, statat, unlinkat,
 };
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
+#[cfg(test)]
+use super::speicher::aus_hex;
+use super::speicher::{SCHLUESSEL_MAX, hex, passt, schluessel_lesen, text, zuordnung_lesen};
+pub use super::speicher::{ZUORDNUNG_MAX, Zufall, fehler, pseudonym};
 use crate::Personenspeicher;
 use crate::form;
-use crate::pruefer::hmac_sha256;
-
-/// The largest `zuordnung.json` in bytes.
-pub const ZUORDNUNG_MAX: usize = 33_554_432;
-/// The largest `schluessel.json` in bytes (many key changes, each about 100 bytes).
-const SCHLUESSEL_MAX: usize = 1_048_576;
 
 const ORDNER: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
@@ -46,27 +42,6 @@ const NEU: OFlags = OFlags::WRONLY
     .union(OFlags::NOFOLLOW)
     .union(OFlags::CLOEXEC);
 
-/// The errors of `oeffnen` (contract 9, section 4) and of a write.
-pub mod fehler {
-    /// The folder or a file is no folder or file, a link, of another owner, or open for the group or others.
-    pub const UNSICHER: &str = "speicher_unsicher";
-    /// The folder or one above it holds an entry `.git`.
-    pub const IM_REPO: &str = "speicher_im_repo";
-    /// Only `schluessel.json` is missing.
-    pub const SCHLUESSEL_FEHLT: &str = "schluessel_fehlt";
-    /// Only `zuordnung.json` is missing.
-    pub const ZUORDNUNG_FEHLT: &str = "zuordnung_fehlt";
-    /// A file is not canonical, not of the form, or violates a rule of the form.
-    pub const UNGUELTIG: &str = "speicher_ungueltig";
-    /// The store would grow beyond its limit.
-    pub const VOLL: &str = "speicher_voll";
-    /// The system failed (reading, writing, the lock, the randomness).
-    pub const IO: &str = "speicher_io";
-}
-
-/// 32 random bytes, or `None` when the system gives none.
-pub type Zufall = Box<dyn Fn() -> Option<[u8; 32]> + Send + Sync>;
-
 /// The randomness of the system: 32 bytes from `/dev/urandom`, opened without following a link and checked as a character
 /// device.
 pub fn zufall_des_systems() -> Zufall {
@@ -80,34 +55,6 @@ pub fn zufall_des_systems() -> Zufall {
         File::from(fd).read_exact(&mut bytes).ok()?;
         Some(bytes)
     })
-}
-
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes.iter().fold(String::new(), |mut aus, b| {
-        let _ = write!(aus, "{b:02x}");
-        aus
-    })
-}
-
-fn aus_hex(text: &str) -> Option<[u8; 32]> {
-    if !form::hex(text, 64) {
-        return None;
-    }
-    let mut aus = [0u8; 32];
-    for (stelle, byte) in aus.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(text.get(stelle * 2..stelle * 2 + 2)?, 16).ok()?;
-    }
-    Some(aus)
-}
-
-/// The pseudonym of a secret under a key (contract 9, section 3).
-#[must_use]
-pub fn pseudonym(schluessel: &[u8; 32], geheimnis: &[u8; 32]) -> String {
-    let mut nachricht = b"wb-person-pseudonym\n".to_vec();
-    nachricht.extend_from_slice(geheimnis);
-    let mac = hex(&hmac_sha256(schluessel, &nachricht));
-    format!("ps_{}", &mac[..32])
 }
 
 /// A file of the own user, regular, closed to the group and others.
@@ -179,94 +126,6 @@ fn ersetzen(
         return geschrieben;
     }
     fsync(ordner).map_err(|_| fehler::IO)
-}
-
-/// Whether a new `zuordnung.json` of `laenge` bytes fits the store (contract 9: at most [`ZUORDNUNG_MAX`]).
-fn passt(laenge: usize) -> bool {
-    laenge <= ZUORDNUNG_MAX
-}
-
-fn text(wert: &Value) -> Result<Vec<u8>, &'static str> {
-    let mut t = kanonisch(wert).map_err(|_| fehler::UNGUELTIG)?.into_bytes();
-    t.push(b'\n');
-    Ok(t)
-}
-
-/// The bytes are exactly the canonical form of their value with one LF; then the value.
-fn kanonisch_lesen(bytes: &[u8]) -> Result<Map<String, Value>, &'static str> {
-    let objekt = form::objekt_lesen(bytes).ok_or(fehler::UNGUELTIG)?;
-    if text(&Value::Object(objekt.clone()))? != bytes {
-        return Err(fehler::UNGUELTIG);
-    }
-    Ok(objekt)
-}
-
-fn genau(objekt: &Map<String, Value>, namen: &[&str]) -> bool {
-    objekt.len() == namen.len() && namen.iter().all(|n| objekt.contains_key(*n))
-}
-
-/// `schluessel.json`: the running key is the last; `ab_ms` rises strictly; no key twice.
-fn schluessel_lesen(bytes: &[u8]) -> Result<[u8; 32], &'static str> {
-    let o = kanonisch_lesen(bytes)?;
-    let liste = o
-        .get("schluessel")
-        .and_then(Value::as_array)
-        .filter(|_| genau(&o, &["fassung", "schluessel"]) && o["fassung"] == json!(1))
-        .ok_or(fehler::UNGUELTIG)?;
-    let mut vorher: Option<i64> = None;
-    let mut gesehen = Vec::new();
-    for e in liste {
-        let e = e
-            .as_object()
-            .filter(|e| genau(e, &["ab_ms", "wert"]))
-            .ok_or(fehler::UNGUELTIG)?;
-        let ab = e["ab_ms"]
-            .as_i64()
-            .filter(|ab| vorher.is_none_or(|v| *ab > v))
-            .ok_or(fehler::UNGUELTIG)?;
-        let wert = e["wert"]
-            .as_str()
-            .and_then(aus_hex)
-            .ok_or(fehler::UNGUELTIG)?;
-        if gesehen.contains(&wert) {
-            return Err(fehler::UNGUELTIG);
-        }
-        gesehen.push(wert);
-        vorher = Some(ab);
-    }
-    gesehen.last().copied().ok_or(fehler::UNGUELTIG)
-}
-
-/// The state of `zuordnung.json` and the secrets by identifier.
-type Zuordnung = (Map<String, Value>, BTreeMap<String, [u8; 32]>);
-
-/// `zuordnung.json`: each person with a secret (unique), `seit_ms` and `texte`; the secrets by identifier.
-fn zuordnung_lesen(bytes: &[u8]) -> Result<Zuordnung, &'static str> {
-    let o = kanonisch_lesen(bytes)?;
-    let personen = o
-        .get("personen")
-        .and_then(Value::as_object)
-        .filter(|_| genau(&o, &["fassung", "personen"]) && o["fassung"] == json!(1))
-        .ok_or(fehler::UNGUELTIG)?;
-    let mut geheimnisse = BTreeMap::new();
-    for (kennung, p) in personen {
-        let p = p
-            .as_object()
-            .filter(|p| genau(p, &["geheimnis", "seit_ms", "texte"]) && form::kennung(kennung))
-            .ok_or(fehler::UNGUELTIG)?;
-        let geheimnis = p["geheimnis"]
-            .as_str()
-            .and_then(aus_hex)
-            .ok_or(fehler::UNGUELTIG)?;
-        if p["seit_ms"].as_i64().is_none() || !p["texte"].is_object() {
-            return Err(fehler::UNGUELTIG);
-        }
-        if geheimnisse.values().any(|g| *g == geheimnis) {
-            return Err(fehler::UNGUELTIG);
-        }
-        geheimnisse.insert(kennung.clone(), geheimnis);
-    }
-    Ok((o, geheimnisse))
 }
 
 /// The folder and every folder above it, on the resolved path, hold no entry `.git`.

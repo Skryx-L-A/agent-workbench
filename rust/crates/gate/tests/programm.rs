@@ -10,7 +10,30 @@ use std::time::{Duration, Instant};
 const BIN: &str = env!("CARGO_BIN_EXE_wb-gate");
 const WB: &str = r#"{"fassung":1,"harness":"pi","werkzeug":"read","eingabe":{},"cwd":"/p"}"#;
 
+/// Runs `einmal` and repeats it once when the run wrote `gate.frist` to stderr and took at least the limit of the program
+/// ([`gate::programm::FRIST`], 2000 ms from its start): on a loaded machine the process may need longer than the limit
+/// before its decision, and then it rightly refuses (fail-closed). The expectation of the test stays as it is: a
+/// `gate.frist` faster than the limit is never repeated, and a second `gate.frist` fails the test as well.
+fn mit_frist_wiederholung<T>(mut einmal: impl FnMut() -> T, stderr: impl Fn(&T) -> &str) -> T {
+    let start = Instant::now();
+    let r = einmal();
+    let dauer = start.elapsed();
+    if stderr(&r).contains("gate.frist") && dauer >= gate::programm::FRIST {
+        // The line counts the repeats in a run with `--nocapture`; the harness hides it otherwise.
+        #[allow(clippy::print_stderr)]
+        {
+            eprintln!("gate-test: gate.frist nach {dauer:?}, einmal wiederholt");
+        }
+        return einmal();
+    }
+    r
+}
+
 fn lauf(args: &[&str], stdin: &[u8]) -> (Option<i32>, String, String) {
+    mit_frist_wiederholung(|| lauf_einmal(args, stdin), |r| r.2.as_str())
+}
+
+fn lauf_einmal(args: &[&str], stdin: &[u8]) -> (Option<i32>, String, String) {
     let mut kind = Command::new(BIN)
         .args(args)
         .stdin(Stdio::piped())
@@ -118,40 +141,51 @@ fn nach_und_start_ohne_wirkung() {
     }
 }
 
-/// With stdin held open, `nach` and `start` end at the limit of 2000 ms with rc 0 and no output.
+/// With stdin held open, `nach` and `start` end at the limit of 2000 ms with rc 0 and no output. A run that ends later than
+/// 2500 ms is repeated once (a loaded machine delays the end after the limit); the bounds and the output stay as they are,
+/// and an end before 1900 ms is never repeated.
 #[test]
 fn nach_und_start_mit_offenem_stdin() {
     for art in ["nach", "start"] {
-        let start = Instant::now();
-        let mut kind = Command::new(BIN)
-            .args(["pruefe", "--format", "copilot", "--ereignis", art])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("program starts");
-        let mut ein = kind.stdin.take().expect("stdin");
-        ein.write_all(b"{\"cwd\":").expect("write");
-        while kind.try_wait().expect("wait").is_none() && start.elapsed() < Duration::from_secs(10)
-        {
-            std::thread::sleep(Duration::from_millis(5));
+        let mut r = offen_einmal(art);
+        if r.1 > Duration::from_millis(2500) {
+            #[allow(clippy::print_stderr)]
+            {
+                eprintln!("gate-test: {art} endete nach {:?}, einmal wiederholt", r.1);
+            }
+            r = offen_einmal(art);
         }
-        let dauer = start.elapsed();
-        if dauer >= Duration::from_secs(10) {
-            let _ = kind.kill();
-        }
-        drop(ein);
-        let a = kind.wait_with_output().expect("output");
-        assert_eq!(
-            (a.status.code(), a.stdout.len(), a.stderr.len()),
-            (Some(0), 0, 0),
-            "{art}"
-        );
+        let (ausgang, dauer) = r;
+        assert_eq!(ausgang, (Some(0), 0, 0), "{art}");
         assert!(
             dauer >= Duration::from_millis(1900) && dauer <= Duration::from_millis(2500),
             "{art}: {dauer:?}"
         );
     }
+}
+
+/// One run of `art` with stdin held open: exit code, bytes on stdout and stderr, and the time until its end.
+fn offen_einmal(art: &str) -> ((Option<i32>, usize, usize), Duration) {
+    let start = Instant::now();
+    let mut kind = Command::new(BIN)
+        .args(["pruefe", "--format", "copilot", "--ereignis", art])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("program starts");
+    let mut ein = kind.stdin.take().expect("stdin");
+    ein.write_all(b"{\"cwd\":").expect("write");
+    while kind.try_wait().expect("wait").is_none() && start.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let dauer = start.elapsed();
+    if dauer >= Duration::from_secs(10) {
+        let _ = kind.kill();
+    }
+    drop(ein);
+    let a = kind.wait_with_output().expect("output");
+    ((a.status.code(), a.stdout.len(), a.stderr.len()), dauer)
 }
 
 /// A refusal of copilot (rc 0 with its line), an allowed call of copilot (rc 0, no line) and a refusal of `wb` (rc 1).
@@ -167,9 +201,23 @@ const VOR_COPILOT: [&str; 5] = ["pruefe", "--format", "copilot", "--ereignis", "
 #[cfg(unix)]
 const VOR_WB: [&str; 5] = ["pruefe", "--format", "wb", "--ereignis", "vor"];
 
-/// Runs the program with `stdout` as given; with `ohne_leser` its read end is closed before stdin is written (EPIPE).
+/// Runs the program built by `befehl` with the `stdout` that `stdout` makes; with `ohne_leser` its read end is closed before
+/// stdin is written (EPIPE). A run past the limit is repeated once ([`mit_frist_wiederholung`]).
 #[cfg(unix)]
 fn lauf_ohne_stdout(
+    befehl: impl Fn() -> Command,
+    stdout: fn() -> Stdio,
+    ohne_leser: bool,
+    stdin: &str,
+) -> (Option<i32>, String) {
+    mit_frist_wiederholung(
+        || lauf_ohne_stdout_einmal(befehl(), stdout(), ohne_leser, stdin),
+        |r| r.1.as_str(),
+    )
+}
+
+#[cfg(unix)]
+fn lauf_ohne_stdout_einmal(
     mut c: Command,
     stdout: Stdio,
     ohne_leser: bool,
@@ -216,15 +264,15 @@ fn geschlossen(args: &[&str]) -> Command {
 fn stdout_ohne_leser() {
     let nein = "wb-gate: gate.pfad_ausserhalb\n";
     assert_eq!(
-        lauf_ohne_stdout(direkt(&VOR_COPILOT), Stdio::piped(), true, COPILOT_NEIN),
+        lauf_ohne_stdout(|| direkt(&VOR_COPILOT), Stdio::piped, true, COPILOT_NEIN),
         (Some(2), nein.to_owned())
     );
     assert_eq!(
-        lauf_ohne_stdout(direkt(&VOR_COPILOT), Stdio::piped(), true, COPILOT_JA),
+        lauf_ohne_stdout(|| direkt(&VOR_COPILOT), Stdio::piped, true, COPILOT_JA),
         (Some(0), String::new())
     );
     assert_eq!(
-        lauf_ohne_stdout(direkt(&VOR_WB), Stdio::piped(), true, WB_NEIN),
+        lauf_ohne_stdout(|| direkt(&VOR_WB), Stdio::piped, true, WB_NEIN),
         (Some(1), "wb-gate: gate.werkzeug_unbekannt\n".to_owned())
     );
 }
@@ -237,15 +285,15 @@ fn stdout_geschlossen() {
     let nein = (Some(2), "wb-gate: gate.pfad_ausserhalb\n".to_owned());
     assert_eq!(
         lauf_ohne_stdout(
-            geschlossen(&VOR_COPILOT),
-            Stdio::piped(),
+            || geschlossen(&VOR_COPILOT),
+            Stdio::piped,
             false,
             COPILOT_NEIN
         ),
         nein
     );
     assert_eq!(
-        lauf_ohne_stdout(direkt(&VOR_COPILOT), Stdio::null(), false, COPILOT_NEIN),
+        lauf_ohne_stdout(|| direkt(&VOR_COPILOT), Stdio::null, false, COPILOT_NEIN),
         nein
     );
     for (args, stdin, rc) in [
@@ -255,7 +303,7 @@ fn stdout_geschlossen() {
         (&["--version"][..], "", 0),
     ] {
         assert_eq!(
-            lauf_ohne_stdout(geschlossen(args), Stdio::piped(), false, stdin).0,
+            lauf_ohne_stdout(|| geschlossen(args), Stdio::piped, false, stdin).0,
             Some(rc),
             "{args:?}"
         );

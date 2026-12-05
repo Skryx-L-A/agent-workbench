@@ -1,0 +1,5 @@
+# egui_kittest: where the snapshots lie and how far a picture may differ from its reference.
+# `threshold` is the colour distance of one pixel (0 = none), `max_failed_pixels` the number of pixels beyond it.
+output_path = "tests/snapshots"
+threshold = 0.0
+max_failed_pixels = 0

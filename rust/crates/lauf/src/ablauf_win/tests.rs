@@ -102,6 +102,10 @@ struct Attrappe {
     /// Step 4b: the paths the reader of the company default was asked for (apart from [`Attrappe::spur`], so the order of the
     /// other calls stays as it is).
     firma: Spur,
+    /// Steps 6c and 6d: the calls of the control pipe and the profile, apart from [`Attrappe::spur`].
+    steuer: Spur,
+    /// Step 6c: whether the system knows the account of the platform service.
+    dienst: bool,
 }
 
 /// The open folder of the person of the stand-in: it writes its close into [`Attrappe::halt`].
@@ -145,6 +149,8 @@ impl Attrappe {
             orte: Spur::default(),
             firmenvorgabe: Err(regelebenen::vorgabe::Vorgabefehler::DateiUnsicher),
             firma: Spur::default(),
+            steuer: Spur::default(),
+            dienst: true,
         }
     }
 
@@ -2407,5 +2413,94 @@ fn a_protected_folder_that_cannot_be_opened_ends_6a_with_69() {
             s.spur().last().map(String::as_str),
             Some("zeile 69 lauf.einschluss_fehlt\n")
         );
+    }
+}
+
+// ---- Steps 6c and 6d: the control pipe, `projekt_neu` and the profile (stand-in) ---------------------------------------------
+
+/// The SID of the app container of the stand-in: the answer of the service and the profile name the same one.
+const AC_SID: &str = "S-1-15-2-1-2-3-4-5-6-7";
+
+/// The connection of the stand-in: it writes each request into [`Attrappe::steuer`] and answers with the SID [`AC_SID`].
+struct SteuerWeg(Spur);
+
+impl super::steuer::Steuerweg for SteuerWeg {
+    fn anfrage(&mut self, zeile: &[u8]) -> Option<Vec<u8>> {
+        self.0
+            .borrow_mut()
+            .push(format!("anfrage {}", String::from_utf8_lossy(zeile)));
+        Some(format!(r#"{{"ok":true,"sid":"{AC_SID}"}}"#).into_bytes())
+    }
+}
+
+impl super::steuer::SteuerSystem for Attrappe {
+    type Steuer = SteuerWeg;
+
+    fn steuer_oeffnen(&self) -> Option<SteuerWeg> {
+        self.steuer.borrow_mut().push("dienst".to_owned());
+        self.dienst.then(|| SteuerWeg(Rc::clone(&self.steuer)))
+    }
+
+    fn profil(&self, schluessel: &str) -> Option<super::steuer::Projekt> {
+        self.steuer
+            .borrow_mut()
+            .push(format!("profil {schluessel}"));
+        Some(super::steuer::Projekt {
+            name: "wb.0123456789abcdef0123456789abcdef".to_owned(),
+            sid: AC_SID.to_owned(),
+        })
+    }
+}
+
+/// A valid start runs 6c and 6d with the folder key of step 6b, while the handles of steps 3 to 6b are still open, and ends at
+/// the grants of step 6d with 69 (`plattform::luecke`).
+#[test]
+fn a_valid_start_runs_6c_and_6d_with_the_key_of_6b_and_ends_at_the_grants() {
+    let s = Attrappe::neu(&pi());
+    assert_eq!(lauf(&s, &os(&[START]), ["PATH"]), Fehler::EinschlussFehlt);
+    let steuer = s.steuer.borrow().clone();
+    assert_eq!(steuer.len(), 3, "{steuer:?}");
+    assert_eq!(steuer[0], "dienst");
+    let schluessel = steuer[2]
+        .strip_prefix("profil ")
+        .expect("the profile last")
+        .to_owned();
+    assert_eq!(schluessel.len(), 64);
+    assert_eq!(
+        steuer[1],
+        format!(r#"anfrage {{"op":"projekt_neu","ordner":"{schluessel}"}}"#)
+    );
+    // the key is the one of step 6b and the folder of the person was still open; no helper of step 7 started (fail closed)
+    assert_eq!(s.spur().last().map(String::as_str), Some("schluessel"));
+    assert!(!s.spur().iter().any(|z| z == "hilfe"));
+    assert_eq!(s.halt().last().map(String::as_str), Some("ordner zu"));
+}
+
+/// Without the account of the platform service the start ends in step 6c with 69 and sends nothing; a refusal before step 6b
+/// never reaches step 6c (counter probe: the step runs only after 6b).
+#[test]
+fn step_6c_runs_only_after_6b_and_ends_without_the_service_with_69() {
+    let mut s = Attrappe::neu(&pi());
+    s.dienst = false;
+    assert_eq!(lauf(&s, &os(&[START]), ["PATH"]), Fehler::EinschlussFehlt);
+    assert_eq!(s.steuer.borrow().clone(), vec!["dienst".to_owned()]);
+    let mut s = Attrappe::neu(&pi());
+    s.einschluss = None;
+    assert_eq!(lauf(&s, &os(&[START]), ["PATH"]), Fehler::EinschlussFehlt);
+    assert!(s.steuer.borrow().is_empty());
+}
+
+/// Steps 7a and 7b are not reached yet (the start ends at the grants of step 6d); the stand-in starts no helper.
+impl super::hilfe::HilfeSystem for Attrappe {
+    type Hilfe = ();
+
+    fn hilfe_starten(
+        &self,
+        _programm: &Path,
+        _args: &[String],
+        _frist: std::time::Duration,
+    ) -> Result<((), Vec<u8>), super::hilfe::Ausfall> {
+        self.spur.borrow_mut().push("hilfe".to_owned());
+        Err(super::hilfe::Ausfall::NichtBereit)
     }
 }

@@ -11,6 +11,11 @@ fn main() -> ExitCode {
         return ExitCode::from(code);
     }
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    // Windows: the service part (contract 8, section 17a.10, point 3) runs in the frame of the service control manager
+    #[cfg(windows)]
+    if let Some(code) = modellweg::dienstteil::als_dienst(&args) {
+        return code;
+    }
     ExitCode::from(modellweg::start::haupt(
         &args,
         &mut std::io::stdout(),

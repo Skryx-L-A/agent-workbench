@@ -1,0 +1,9 @@
+{
+ "beschreibung": "Außentest abnahme-echte-eingabe-macos",
+ "programm": "aussen",
+ "plattform": "macos",
+ "gebaut": false,
+ "ausgangslage": "gebauter Anker-Dienst und gebaute Brücke auf einem Testrechner; ein Mensch am Gerät; Touch ID am eingebauten Sensor",
+ "handlung": "Der Mensch bestätigt einen Testkernstand über die Brücke: Herausforderung anfordern, mindestens 1 s ansehen, am Gerät bestätigen. Danach dasselbe ohne Berührung, und einmal schneller als 1 s",
+ "beleg": "nicht gemessen"
+}

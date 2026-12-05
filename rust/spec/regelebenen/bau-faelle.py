@@ -840,7 +840,18 @@ KATALOG = {
     # Vereinigung über alle Ebenen, die MCP-Server nur von der Firma (E2). Form wie rust/spec/gate/README.md Abschnitt 5.4.
     "gate.sperrliste": {"bereich": "admin", "ebenen": ALLE, "typ": ("sperrliste",), "vorgabe": [], "richtung": "vereinigung"},
     "gate.mcp": {"bereich": "admin", "ebenen": ("firma",), "typ": ("serverliste",), "vorgabe": [], "richtung": "nur_firma"},
+    # Preis je Route und Modell (A85; Auftrag des Orchestrators, 04.12.2026, abgestimmt mit dem Vertrag modellweg; README Abschnitt 15.16). Form und
+    # Grenzen wie die Registry des Gateways (rust/spec/gateway/README.md Abschnitt 3). Die Vorgabe „an“ nennt A85 selbst.
+    "kosten.preise": {"bereich": "admin", "ebenen": ("firma",), "typ": ("preise",), "vorgabe": {}, "richtung": "nur_firma"},
+    "kosten.mitschreiben": {"bereich": "admin", "ebenen": ("firma",), "typ": ("schalter",), "vorgabe": True,
+                            "richtung": "nur_firma"},
+    # Datenklassen je Anbieter und Modell (A194; Entscheid zu A194, 04.12.2026; README Abschnitt 15.20): die Firma
+    # lockert, Gruppe und Nutzer engen nur ein (Feldart schnitt). Leser ist das Datentor über regelebenen::modellklassen::wirksam.
+    "modellklassen": {"bereich": "admin", "ebenen": ALLE, "typ": ("modellklassen",), "vorgabe": [], "richtung": "schnitt"},
 }
+MK_MAX = 256
+PREIS_ROUTEN_MAX, PREIS_MODELLE_MAX, PREIS_MAX, EINHEIT_MAX = 64, 16, 1000000, 9
+WAEHRUNG = re.compile(r"[A-Z]{3}")
 GATE_SPERR_MAX, GATE_EINTRAG_MAX, GATE_MCP_MAX, GATE_DATEI_MAX = 256, 256, 64, 1048576
 FRISTEN = [s for s in KATALOG if s.startswith("aufsicht.")]
 OPTIONEN = [s for s in KATALOG if s.startswith("optionen.")]
@@ -861,8 +872,65 @@ def ist_ganzzahl(w):
     return isinstance(w, int) and not isinstance(w, bool)
 
 
+def preise_gut(wert):
+    """README 15.16: {} oder genau waehrung, einheit, routen; je Route (Kennung) 1 bis 16 Modelle ohne Doppel, je genau modell,
+    preis_ein, preis_aus; höchstens 64 Routen. Grenzen wie die Registry des Gateways."""
+    if not isinstance(wert, dict):
+        return False
+    if wert == {}:
+        return True
+    if set(wert) != {"waehrung", "einheit", "routen"}:
+        return False
+    w, e, r = wert["waehrung"], wert["einheit"], wert["routen"]
+    if not (isinstance(w, str) and WAEHRUNG.fullmatch(w)) or not (ist_ganzzahl(e) and 0 <= e <= EINHEIT_MAX):
+        return False
+    if not isinstance(r, dict) or len(r) > PREIS_ROUTEN_MAX:
+        return False
+    for route, modelle in r.items():
+        if not SCHLUESSEL.fullmatch(route) or not isinstance(modelle, list) or not 1 <= len(modelle) <= PREIS_MODELLE_MAX:
+            return False
+        namen = set()
+        for m in modelle:
+            if not isinstance(m, dict) or set(m) != {"modell", "preis_ein", "preis_aus"}:
+                return False
+            if not (isinstance(m["modell"], str) and MODELL.fullmatch(m["modell"])) or m["modell"] in namen:
+                return False
+            if not all(ist_ganzzahl(m[k]) and 0 <= m[k] <= PREIS_MAX for k in ("preis_ein", "preis_aus")):
+                return False
+            namen.add(m["modell"])
+    return True
+
+
+def modellklasse(x, klassen):
+    """Ein Eintrag von modellklassen (Abschnitt 15.20): (anbieter, modell oder None, Lagen der Klassen aufsteigend) oder None.
+    Genau anbieter (Kennung) und klassen, dazu höchstens modell (Modellname, nicht null); klassen ohne Doppel aus klassen."""
+    if not isinstance(x, dict) or not {"anbieter", "klassen"} <= set(x) or not set(x) <= {"anbieter", "modell", "klassen"}:
+        return None
+    a = x["anbieter"]
+    if not isinstance(a, str) or SCHLUESSEL.fullmatch(a) is None:
+        return None
+    m = x.get("modell")
+    if "modell" in x and (not isinstance(m, str) or MODELL.fullmatch(m) is None):
+        return None
+    ks = x["klassen"]
+    if not isinstance(ks, list) or any(not isinstance(k, str) or k not in klassen for k in ks) or len(set(ks)) != len(ks):
+        return None
+    return a, m, sorted(klassen.index(k) for k in ks)
+
+
+def mk_lesen(wert, klassen):
+    if not isinstance(wert, list):
+        return None
+    eintraege = [modellklasse(x, klassen) for x in wert]
+    return None if None in eintraege else eintraege
+
+
 def wert_gueltig(eintrag, wert, klassen, gruppen=None):
     art = eintrag["typ"][0]
+    if art == "modellklassen":
+        eintraege = mk_lesen(wert, klassen)
+        return (eintraege is not None and len(eintraege) <= MK_MAX
+                and len({(a, m) for a, m, _ in eintraege}) == len(eintraege))
     if art == "wahl":
         return isinstance(wert, str) and wert in eintrag["typ"][1]
     if art == "ganzzahl":
@@ -916,6 +984,8 @@ def wert_gueltig(eintrag, wert, klassen, gruppen=None):
         grenze, gut = (GATE_SPERR_MAX, ist_sperreintrag) if art == "sperrliste" else (GATE_MCP_MAX, SCHLUESSEL.fullmatch)
         return (isinstance(wert, list) and len(wert) <= grenze and all(isinstance(x, str) and gut(x) for x in wert)
                 and len(set(wert)) == len(wert))
+    if art == "preise":
+        return preise_gut(wert)
     if art == "leseklassen":
         # Form wie datentor/person Abschnitt 3; bei ebene nutzer steht hier schon das Pseudonym (Abschnitt 15.2).
         if not isinstance(wert, list) or len(wert) > LESE_MAX:
@@ -967,6 +1037,8 @@ def ebenen_fuer(stand, ziel_art, ziel):
 def zusammen(schluessel, kette, klassen):
     """Wirksamer Wert und Herkunft über eine Kette von Ebenen (oben zuerst)."""
     e = KATALOG[schluessel]
+    if e["typ"][0] == "modellklassen":
+        return mk_zusammen(kette, klassen)
     wert, herkunft = copy.deepcopy(e["vorgabe"]), "firma"
     for name, werte in kette:
         if schluessel not in werte:
@@ -1008,6 +1080,8 @@ def zusammen(schluessel, kette, klassen):
 
 
 def ist_lockerung(schluessel, oben, neu):
+    if KATALOG[schluessel]["typ"][0] == "modellklassen":
+        return mk_lockerung(oben, neu)
     r = KATALOG[schluessel]["richtung"]
     if r == "aus_strenger":
         return neu is True and oben is False
@@ -1611,6 +1685,152 @@ fall_s("gate-nutzer-ohne-adminrecht", ["A02", "A26", "OF9"],
         (5, feld(_GS, "herkunft"), "nutzer")])
 
 
+# Preis je Route und Modell (A85; Auftrag des Orchestrators, 04.12.2026, abgestimmt mit dem Vertrag modellweg; README Abschnitte 15.1 und 15.16).
+_KP, _KM = "kosten.preise", "kosten.mitschreiben"
+PREISE = {"waehrung": "EUR", "einheit": 9, "routen": {
+    "cloud-a": [{"modell": "cloud-a/modell-a", "preis_ein": 3000, "preis_aus": 15000},
+                {"modell": "cloud-a/modell-b", "preis_ein": 1, "preis_aus": 2}],
+    "lokal": [{"modell": "lokal/modell-a", "preis_ein": 0, "preis_aus": 0}]}}
+
+
+def pr(**ersetzt):
+    """PREISE mit ersetzten Feldern der obersten Ebene; None entfernt ein Feld."""
+    w = copy.deepcopy(PREISE)
+    for k, v in ersetzt.items():
+        if v is None:
+            w.pop(k)
+        else:
+            w[k] = v
+    return w
+
+
+def pm(modell="m", ein=1, aus=1, **mehr):
+    return dict({"modell": modell, "preis_ein": ein, "preis_aus": aus}, **mehr)
+
+
+fall_s("kosten-firma-angenommen", ["A85", "A27"],
+       "ein Admin setzt kosten.preise und kosten.mitschreiben auf der Firma; der Nutzer sieht beide mit Herkunft firma und darf sie "
+       "nicht ändern (nur_admin), der Admin darf; null nimmt beide zurück, danach gelten die Vorgaben {} und true",
+       stand_lauf(),
+       [SI(U), S(ADM, "admin", "firma", _KP, PREISE), S(ADM, "admin", "firma", _KM, False), SI(U), SI(ADM),
+        S(ADM, "admin", "firma", _KP, None), S(ADM, "admin", "firma", _KM, None), SI(U)],
+       [(0, feld(_KP, "wert"), {}), (0, feld(_KM, "wert"), True), (0, feld(_KM, "herkunft"), "firma"),
+        (1, angenommen, True), (2, angenommen, True),
+        (3, feld(_KP, "wert"), PREISE), (3, feld(_KP, "herkunft"), "firma"), (3, feld(_KP, "aenderbar"), False),
+        (3, feld(_KP, "grund"), "nur_admin"), (3, feld(_KM, "wert"), False), (3, feld(_KM, "aenderbar"), False),
+        (3, feld(_KM, "grund"), "nur_admin"), (4, feld(_KP, "aenderbar"), True), (4, feld(_KP, "grund"), None),
+        (4, feld(_KM, "aenderbar"), True), (5, angenommen, True), (6, angenommen, True),
+        (7, feld(_KP, "wert"), {}), (7, feld(_KM, "wert"), True)])
+_MODELLE_17 = [pm("m%02d" % i) for i in range(PREIS_MODELLE_MAX + 1)]
+_ROUTEN_65 = {"r%02d" % i: [pm()] for i in range(PREIS_ROUTEN_MAX + 1)}
+_UNGUELTIG_KP = [
+    pr(waehrung="eur"), pr(waehrung="EURO"), pr(waehrung="EU"), pr(einheit=10), pr(einheit=-1), pr(einheit=9.5), pr(einheit="9"),
+    pr(routen={"r": [pm(ein=-1)]}), pr(routen={"r": [pm(aus=-1)]}), pr(routen={"r": [pm(ein=1000001)]}),
+    pr(routen={"r": [pm(aus=1000001)]}), pr(routen={"r": [pm(ein=1.5)]}), pr(routen={"r": [pm(ein="1")]}),
+    pr(routen={"r": [pm(), pm()]}), pr(routen={"r": _MODELLE_17}), pr(routen=_ROUTEN_65), pr(routen={"r": []}),
+    dict(PREISE, x=1), pr(routen={"r": [pm(anbieter="x")]}), pr(routen={"R": [pm()]}), pr(routen={"r": [pm("a b")]}),
+    pr(einheit=None), pr(routen=[]), [], "EUR"]
+fall_s("kosten-preise-form-ungueltig", ["A85", "A27"],
+       "ungültige Formen von kosten.preise je Feld: waehrung klein, vierstellig oder zweistellig; einheit 10, -1, keine Ganzzahl, "
+       "Text; ein Preis negativ, 1000001 oder keine Ganzzahl; ein Modell doppelt; 17 Modelle; 65 Routen; eine leere Modellliste; "
+       "ein Zusatzfeld oben und im Modell; eine Route groß; ein Modell mit Leerzeichen; ein fehlendes Feld; routen als Liste; keine "
+       "Objekte; kosten.mitschreiben als Text und Zahl; gültig sind {} und die Grenzen 16 Modelle, 64 Routen, Preise 0 und 1000000, "
+       "einheit 0",
+       stand_lauf(),
+       [S(ADM, "admin", "firma", _KP, w) for w in _UNGUELTIG_KP]
+       + [S(ADM, "admin", "firma", _KM, "an"), S(ADM, "admin", "firma", _KM, 1),
+          S(ADM, "admin", "firma", _KP, {}), S(ADM, "admin", "firma", _KP, pr(routen={"r": _MODELLE_17[:PREIS_MODELLE_MAX]})),
+          S(ADM, "admin", "firma", _KP, pr(routen={k: v for k, v in list(_ROUTEN_65.items())[:PREIS_ROUTEN_MAX]})),
+          S(ADM, "admin", "firma", _KP, pr(waehrung="USD", einheit=0, routen={"r": [pm(ein=0, aus=1000000)]}))],
+       [(i, code, "ebenen.wert_ungueltig") for i in range(len(_UNGUELTIG_KP) + 2)]
+       + [(len(_UNGUELTIG_KP) + 2 + i, angenommen, True) for i in range(4)])
+fall_s("kosten-ebene-gesperrt", ["A85", "A27"],
+       "kosten.preise und kosten.mitschreiben stehen nur auf der Ebene firma: auf einer Gruppe und auf der Ebene einer Person "
+       "ebenen.ebene_gesperrt, auch für einen Admin und auch mit null",
+       stand_lauf(),
+       [S(ADM, "admin", "gruppe g-eins", _KP, PREISE), S(ADM, "admin", "gruppe g-eins", _KM, False),
+        S(ADM, "admin", "nutzer", _KP, PREISE), S(U, "admin", "nutzer", _KM, False), S(U, "admin", "nutzer", _KP, None)],
+       [(i, code, "ebenen.ebene_gesperrt") for i in range(5)])
+fall_s("kosten-nutzer-ohne-adminrecht", ["A85", "A27", "OF9"],
+       "ein Nutzer ohne Admin-Recht setzt kosten.preise oder kosten.mitschreiben auf der Firma: ebenen.nicht_befugt; mit Bereich "
+       "nutzer: ebenen.bereich_falsch",
+       stand_lauf(),
+       [S(U, "admin", "firma", _KP, PREISE), S(U, "admin", "firma", _KM, False), S(U, "nutzer", "firma", _KM, False)],
+       [(0, code, "ebenen.nicht_befugt"), (1, code, "ebenen.nicht_befugt"), (2, code, "ebenen.bereich_falsch")])
+
+
+# Datenklassen je Anbieter und Modell (A194; Entscheid zu A194, 04.12.2026; README Abschnitt 15.20). Die Firma lockert,
+# Gruppe und Nutzer engen nur ein; eine Klasse außerhalb der Auswahl oben ist ebenen.lockerung (Stufe 8).
+_MK = "modellklassen"
+_MK_FIRMA = [{"anbieter": "anb-a", "klassen": ["oeffentlich", "intern"]},
+             {"anbieter": "anb-a", "modell": "modell-a", "klassen": ["oeffentlich", "intern", "kundendaten"]}]
+fall_s("modellklassen-admin-angenommen", ["A194", "A196", "A27"],
+       "ein Admin gibt auf der Firma einem Cloud-Modell die höchste Klasse (Lockerung nur dort) und dem Anbieter eine Vorgabe; der "
+       "Nutzer sieht die Liste sortiert mit Herkunft firma und darf sie verschärfen (nur_strenger); null nimmt sie zurück",
+       stand_lauf(),
+       [S(ADM, "admin", "firma", _MK, list(reversed(_MK_FIRMA))), SI(U), SI(ADM), S(ADM, "admin", "firma", _MK, None), SI(U)],
+       [(0, angenommen, True), (1, feld(_MK, "wert"), _MK_FIRMA), (1, feld(_MK, "herkunft"), "firma"),
+        (1, feld(_MK, "aenderbar"), True), (1, feld(_MK, "grund"), "nur_strenger"), (2, feld(_MK, "grund"), None),
+        (3, angenommen, True), (4, feld(_MK, "wert"), [])])
+_VIELE_MK = [{"anbieter": "anb-a", "modell": "m%03d" % i, "klassen": []} for i in range(MK_MAX + 1)]
+fall_s("modellklassen-form-ungueltig", ["A194"],
+       "ungültige Formen von modellklassen: keine Liste, ein Eintrag ohne Objekt, ohne anbieter, ohne klassen, mit modell null, mit "
+       "fremdem Feld, anbieter in Großbuchstaben, modell leer oder mit Leerzeichen, eine Klasse außerhalb von klassen, eine Klasse "
+       "doppelt, klassen als Text, ein Paar doppelt (auch zwei Einträge des Anbieters), 257 Einträge; gültig sind 256 Einträge",
+       stand_lauf(),
+       [S(ADM, "admin", "firma", _MK, {"anbieter": "anb-a", "klassen": []}),
+        S(ADM, "admin", "firma", _MK, ["anb-a"]),
+        S(ADM, "admin", "firma", _MK, [{"klassen": []}]),
+        S(ADM, "admin", "firma", _MK, [{"anbieter": "anb-a"}]),
+        S(ADM, "admin", "firma", _MK, [{"anbieter": "anb-a", "modell": None, "klassen": []}]),
+        S(ADM, "admin", "firma", _MK, [{"anbieter": "anb-a", "klassen": [], "route": "r"}]),
+        S(ADM, "admin", "firma", _MK, [{"anbieter": "ANB-A", "klassen": []}]),
+        S(ADM, "admin", "firma", _MK, [{"anbieter": "anb-a", "modell": "", "klassen": []}]),
+        S(ADM, "admin", "firma", _MK, [{"anbieter": "anb-a", "modell": "modell a", "klassen": []}]),
+        S(ADM, "admin", "firma", _MK, [{"anbieter": "anb-a", "klassen": ["geheim"]}]),
+        S(ADM, "admin", "firma", _MK, [{"anbieter": "anb-a", "klassen": ["intern", "intern"]}]),
+        S(ADM, "admin", "firma", _MK, [{"anbieter": "anb-a", "klassen": "intern"}]),
+        S(ADM, "admin", "firma", _MK, [{"anbieter": "anb-a", "modell": "m", "klassen": []},
+                                       {"anbieter": "anb-a", "modell": "m", "klassen": ["intern"]}]),
+        S(ADM, "admin", "firma", _MK, [{"anbieter": "anb-a", "klassen": []}, {"anbieter": "anb-a", "klassen": ["intern"]}]),
+        S(ADM, "admin", "firma", _MK, _VIELE_MK),
+        S(ADM, "admin", "firma", _MK, _VIELE_MK[:MK_MAX])],
+       [(i, code, "ebenen.wert_ungueltig") for i in range(15)] + [(15, angenommen, True)])
+fall_s("modellklassen-lockerung", ["A194", "A27"],
+       "Gruppe und Nutzer dürfen nicht lockern: eine Klasse außerhalb der Auswahl oben für dasselbe Paar ist ebenen.lockerung, "
+       "für ein Modell ohne eigenen Eintrag oben zählt der Eintrag seines Anbieters; auch ein Admin auf der Gruppe und der Nutzer "
+       "auf seiner Ebene",
+       stand_lauf(firma={_MK: _MK_FIRMA}, gruppen={"g-eins": {_MK: [{"anbieter": "anb-a", "klassen": ["oeffentlich"]}]}}),
+       [S(ADM, "admin", "gruppe g-eins", _MK, [{"anbieter": "anb-a", "klassen": ["oeffentlich", "kundendaten"]}]),
+        S(ADM, "admin", "gruppe g-eins", _MK, [{"anbieter": "anb-a", "modell": "modell-b", "klassen": ["kundendaten"]}]),
+        S(U, "admin", "nutzer", _MK, [{"anbieter": "anb-a", "modell": "modell-a", "klassen": ["intern"]}]),
+        S(U, "admin", "nutzer", _MK, [{"anbieter": "anb-a", "klassen": ["intern"]}]),
+        S(ADM, "admin", "nutzer", _MK, [{"anbieter": "anb-a", "modell": "modell-b", "klassen": ["kundendaten"]}])],
+       [(i, code, "ebenen.lockerung") for i in range(5)])
+fall_s("modellklassen-enger-angenommen", ["A194", "A196", "A26", "A27"],
+       "Gruppe und Nutzer engen ein: der Admin gibt der Gruppe einen Eintrag des Anbieters ohne Modell, der damit auch modell-a "
+       "einengt (Entscheid zu A194); der Nutzer engt modell-a weiter ein und nennt ein Paar ohne Eintrag oben (angenommen, das Tor "
+       "schneidet es mit der sicheren Vorgabe); sicht zeigt den Schnitt mit Herkunft nutzer; mit Bereich nutzer "
+       "ebenen.bereich_falsch, ohne Adminrecht auf Firma und Gruppe ebenen.nicht_befugt",
+       stand_lauf(firma={_MK: _MK_FIRMA}),
+       [S(ADM, "admin", "gruppe g-eins", _MK, [{"anbieter": "anb-a", "klassen": ["oeffentlich", "intern"]}]),
+        SI(U),
+        S(U, "admin", "nutzer", _MK, [{"anbieter": "anb-a", "modell": "modell-a", "klassen": ["intern"]},
+                                      {"anbieter": "anb-c", "klassen": ["oeffentlich", "kundendaten"]}]),
+        SI(U), SI(V),
+        S(U, "nutzer", "nutzer", _MK, []), S(U, "admin", "firma", _MK, []), S(U, "admin", "gruppe g-eins", _MK, [])],
+       [(0, angenommen, True),
+        (1, feld(_MK, "wert"), [{"anbieter": "anb-a", "klassen": ["oeffentlich", "intern"]},
+                                {"anbieter": "anb-a", "modell": "modell-a", "klassen": ["oeffentlich", "intern"]}]),
+        (1, feld(_MK, "herkunft"), "gruppe g-eins"),
+        (2, angenommen, True),
+        (3, feld(_MK, "wert"), [{"anbieter": "anb-a", "klassen": ["oeffentlich", "intern"]},
+                                {"anbieter": "anb-a", "modell": "modell-a", "klassen": ["intern"]},
+                                {"anbieter": "anb-c", "klassen": ["oeffentlich", "kundendaten"]}]),
+        (3, feld(_MK, "herkunft"), "nutzer"), (4, feld(_MK, "wert"), _MK_FIRMA), (4, feld(_MK, "herkunft"), "firma"),
+        (5, code, "ebenen.bereich_falsch"), (6, code, "ebenen.nicht_befugt"), (7, code, "ebenen.nicht_befugt")])
+
+
 def bauen_setzen():
     fehler, ausgabe = [], []
     for f in FAELLE_SETZEN:
@@ -2173,6 +2393,25 @@ fall_v("vorgabe-werte-gate-erlauben", ["A02", "A27"],
 fall_v("vorgabe-werte-gate-ungueltig", ["A02", "A27"],
        "gate.sperrliste mit einem Doppel: Ladefehler", {"gate.sperrliste": ["sudo", "sudo"]}, LADEFEHLER)
 
+fall_v("vorgabe-werte-kosten", ["A85", "A27"],
+       "kosten.preise und kosten.mitschreiben in werte: gültig, sie stehen danach in werte.firma (Abschnitt 15.16)",
+       {"kosten.preise": PREISE, "kosten.mitschreiben": False}, None)
+fall_v("vorgabe-werte-kosten-ungueltig", ["A85", "A27"],
+       "kosten.preise mit einheit 10: Ladefehler", {"kosten.preise": pr(einheit=10)}, LADEFEHLER)
+fall_v("vorgabe-werte-kosten-schalter-text", ["A85", "A27"],
+       "kosten.mitschreiben als Text: Ladefehler", {"kosten.mitschreiben": "an"}, LADEFEHLER)
+
+
+fall_v("vorgabe-werte-modellklassen", ["A194", "A27"],
+       "modellklassen in werte: gültig, auch die höchste Klasse für ein Cloud-Modell; es steht danach in werte.firma (Abschnitt 15.20)",
+       {"modellklassen": [{"anbieter": "anb-a", "modell": "modell-a", "klassen": ["oeffentlich", "kundendaten"]},
+                          {"anbieter": "anb-a", "klassen": []}]}, None)
+fall_v("vorgabe-werte-modellklassen-ungueltig", ["A194", "A27"],
+       "modellklassen mit einer Klasse außerhalb von klassen: Ladefehler",
+       {"modellklassen": [{"anbieter": "anb-a", "klassen": ["geheim"]}]}, LADEFEHLER)
+fall_v("vorgabe-werte-modellklassen-null", ["A194", "A27"],
+       "modellklassen ist null: Ladefehler (werte kennt kein null)", {"modellklassen": None}, LADEFEHLER)
+
 
 def bauen_vorgabe():
     fehler, ausgabe = [], []
@@ -2310,6 +2549,297 @@ def bauen_gate():
     return fehler, ausgabe
 
 
+# --- Preis je Route und Modell (A85; README Abschnitt 15.16) ---------------------------------------------------------------
+# Referenz von regelebenen::kosten::preis. Die Fälle stehen in faelle-kosten/ und erwartet-kosten/. Die Ausgabe ist die Bytefolge, die
+# „Lauf starten“ (Vertrag 1) je Aufruf an den Modellweg reicht (Abstimmung mit dem Vertrag modellweg, 04.12.2026): RFC 8785 ohne Zeilenende.
+
+
+def preis(stand, route, modell):
+    """Code oder None und der Text des Preises oder None."""
+    firma = stand["werte"]["firma"]
+    for k in (_KM, _KP):
+        if k in firma and not wert_gueltig(KATALOG[k], firma[k], stand["klassen"], stand["gruppen"]):
+            return {"code": "ebenen.wert_ungueltig", "preis": None}
+    if firma.get(_KM, True) is False:
+        return {"code": None, "preis": None}
+    p = firma.get(_KP, {})
+    eintrag = next((m for m in p.get("routen", {}).get(route, []) if m["modell"] == modell), None)
+    if eintrag is None:
+        return {"code": None, "preis": None}
+    # RFC 8785 fällt für diese Daten (ASCII-Schlüssel und -Text, Ganzzahlen) mit sortiertem kompaktem JSON zusammen.
+    text = json.dumps({"waehrung": p["waehrung"], "einheit": p["einheit"], "preis_ein": eintrag["preis_ein"],
+                       "preis_aus": eintrag["preis_aus"]}, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return {"code": None, "preis": text}
+
+
+FAELLE_KOSTEN = []
+
+
+def fall_k(name, anforderungen, beschreibung, stand, route, modell, soll):
+    FAELLE_KOSTEN.append({"name": name, "anforderungen": anforderungen, "beschreibung": beschreibung, "stand": stand,
+                          "route": route, "modell": modell, "_soll": soll})
+
+
+_MIT_PREIS = stand_lauf(firma={_KP: PREISE})
+fall_k("kosten-treffer", ["A85"],
+       "Route und Modell stehen in kosten.preise: genau die vier Felder nach Q2, RFC 8785 ohne Zeilenende",
+       _MIT_PREIS, "cloud-a", "cloud-a/modell-a", '{"einheit":9,"preis_aus":15000,"preis_ein":3000,"waehrung":"EUR"}')
+fall_k("kosten-treffer-zweites-modell", ["A85"],
+       "das zweite Modell derselben Route", _MIT_PREIS, "cloud-a", "cloud-a/modell-b",
+       '{"einheit":9,"preis_aus":2,"preis_ein":1,"waehrung":"EUR"}')
+fall_k("kosten-preise-null", ["A85"],
+       "Preise 0 (eine lokale Route) sind ein Preis mit 0, nicht kein Preis", _MIT_PREIS, "lokal", "lokal/modell-a",
+       '{"einheit":9,"preis_aus":0,"preis_ein":0,"waehrung":"EUR"}')
+fall_k("kosten-modell-fehlt", ["A85"],
+       "die Route ist bekannt, das Modell steht nicht in ihrer Liste: kein Preis (das Modell einer anderen Route zählt nicht)",
+       _MIT_PREIS, "cloud-a", "lokal/modell-a", None)
+fall_k("kosten-route-unbekannt", ["A85"],
+       "die Route steht nicht in kosten.preise: kein Preis; die Ebene firma prüft keinen Bezug (Q4)",
+       _MIT_PREIS, "cloud-b", "cloud-a/modell-a", None)
+fall_k("kosten-mitschreiben-aus", ["A85"],
+       "kosten.mitschreiben ist false: kein Preis, auch bei einem Treffer",
+       stand_lauf(firma={_KP: PREISE, _KM: False}), "cloud-a", "cloud-a/modell-a", None)
+fall_k("kosten-vorgabe", ["A85"],
+       "nichts gesetzt: kosten.preise ist {} (kein Preis), kosten.mitschreiben ist true", stand_lauf(), "cloud-a", "cloud-a/modell-a",
+       None)
+fall_k("kosten-nur-firma", ["A85"],
+       "Werte auf einer Gruppe und der Person zählen nicht, auch keine ungültigen; es gilt allein die Firma",
+       stand_lauf(firma={_KP: PREISE}, gruppen={"g-eins": {_KM: False, _KP: "x"}}, nutzer={U: {_KM: "aus"}}),
+       "cloud-a", "cloud-a/modell-a", '{"einheit":9,"preis_aus":15000,"preis_ein":3000,"waehrung":"EUR"}')
+fall_k("kosten-wert-ungueltig", ["A85"],
+       "kosten.preise der Firma hat einheit 10: ebenen.wert_ungueltig, kein Preis",
+       stand_lauf(firma={_KP: pr(einheit=10)}), "cloud-a", "cloud-a/modell-a", "ebenen.wert_ungueltig")
+fall_k("kosten-wert-ungueltig-schalter-aus", ["A85"],
+       "kosten.mitschreiben ist false, kosten.preise ungültig: der Fehler zählt auch bei ausgeschaltetem Schalter",
+       stand_lauf(firma={_KP: [], _KM: False}), "cloud-a", "cloud-a/modell-a", "ebenen.wert_ungueltig")
+fall_k("kosten-wert-null", ["A85"],
+       "kosten.mitschreiben der Firma ist null: ebenen.wert_ungueltig (setzen speichert nie null)",
+       stand_lauf(firma={_KM: None}), "cloud-a", "cloud-a/modell-a", "ebenen.wert_ungueltig")
+
+
+def bauen_kosten():
+    fehler, ausgabe = [], []
+    for f in FAELLE_KOSTEN:
+        erg = preis(f["stand"], f["route"], f["modell"])
+        ist = erg["preis"] if erg["code"] is None else erg["code"]
+        if ist != f["_soll"]:
+            fehler.append(f"{f['name']}: Referenz {ist!r}, Tabelle {f['_soll']!r}")
+        ausgabe.append((f["name"], {k: v for k, v in f.items() if not k.startswith("_")}, erg))
+    return fehler, ausgabe
+
+
+# --- Datenklassen je Anbieter und Modell (A194; Entscheid zu A194, 04.12.2026; README Abschnitt 15.20) ------------
+# Referenz von zusammen() für modellklassen, der Prüfung auf Lockerung und von regelebenen::modellklassen::wirksam. Ein Paar ist
+# (anbieter, modell); modell None ist der Eintrag des Anbieters. Die sichere Vorgabe setzt das Datentor, nicht diese Referenz.
+
+
+def mk_firma(wert, klassen):
+    return {(a, m): {"klassen": set(l), "herkunft": "firma", "sicher": False} for a, m, l in (mk_lesen(wert, klassen) or [])}
+
+
+def mk_schritt(falte, neu, name, klassen):
+    """Eine untere Ebene engt ein: ein Eintrag mit Modell schneidet die Auswahl, die oben für das Paar gilt (eigener Eintrag,
+    sonst der des Anbieters; ohne beide wird er selbst die Auswahl und bleibt sicher). Ein Eintrag ohne Modell schneidet jedes
+    Paar seines Anbieters, auch Modelle mit eigenem Eintrag oben (Entscheid zu A194); ohne Eintrag des Anbieters oben wird er dieser
+    und bleibt sicher. Ein Wert außer der Form engt jedes Paar auf nichts ein."""
+    eintraege = mk_lesen(neu, klassen)
+    if eintraege is None:
+        for a in falte.values():
+            if a["klassen"]:
+                a["klassen"], a["herkunft"] = set(), name
+        return
+    for anb, mod, l in eintraege:
+        if mod is None:
+            continue
+        oben = falte.get((anb, mod), falte.get((anb, None)))
+        if oben is None:
+            falte[(anb, mod)] = {"klassen": set(l), "herkunft": name, "sicher": True}
+        else:
+            schnitt = oben["klassen"] & set(l)
+            falte[(anb, mod)] = {"klassen": schnitt, "herkunft": oben["herkunft"] if schnitt == oben["klassen"] else name,
+                                 "sicher": oben["sicher"]}
+    for anb, mod, l in eintraege:
+        if mod is not None:
+            continue
+        for paar, a in falte.items():
+            if paar[0] == anb and not a["klassen"] <= set(l):
+                a["klassen"], a["herkunft"] = a["klassen"] & set(l), name
+        falte.setdefault((anb, None), {"klassen": set(l), "herkunft": name, "sicher": True})
+
+
+def mk_ordnung(paar):
+    a, m = paar
+    return (a.encode(), m is not None, (m or "").encode())
+
+
+def mk_liste(falte, klassen):
+    aus = []
+    for a, m in sorted(falte, key=mk_ordnung):
+        x = {"anbieter": a}
+        if m is not None:
+            x["modell"] = m
+        x["klassen"] = [klassen[i] for i in sorted(falte[(a, m)]["klassen"])]
+        aus.append(x)
+    return aus
+
+
+def mk_zusammen(kette, klassen):
+    """Wirksamer Wert in der Form des Schlüssels und Herkunft: die tiefste Ebene, die die Liste geändert hat."""
+    falte, herkunft = {}, "firma"
+    for name, werte in kette:
+        if "modellklassen" not in werte:
+            continue
+        neu = werte["modellklassen"]
+        if name == "firma":
+            falte = mk_firma(neu, klassen)
+            continue
+        vorher = {p: set(a["klassen"]) for p, a in falte.items()}
+        mk_schritt(falte, neu, name, klassen)
+        if {p: a["klassen"] for p, a in falte.items()} != vorher:
+            herkunft = name
+    return mk_liste(falte, klassen), herkunft
+
+
+def mk_lockerung(oben, neu):
+    """Eine Klasse, die oben für dasselbe Paar fehlt (für ein Modell ohne eigenen Eintrag oben: im Eintrag seines Anbieters).
+    Ein Paar ohne Eintrag oben ist keine Lockerung; das Tor schneidet es mit seiner sicheren Vorgabe."""
+    o = {(x["anbieter"], x.get("modell")): x["klassen"] for x in oben}
+    for x in neu:
+        paar = (x["anbieter"], x.get("modell"))
+        grenze = o.get(paar, o.get((paar[0], None)) if paar[1] is not None else None)
+        if grenze is not None and any(k not in grenze for k in x["klassen"]):
+            return True
+    return False
+
+
+def mk_wirksam(stand, wer):
+    """Code oder None und die Auswahl je Paar: firma, jede Gruppe, die wer nennt, und die Ebene von wer; ohne Person nur firma."""
+    w = stand["werte"]
+    ebenen = [("firma", w["firma"])]
+    if wer is not None:
+        ebenen += [(f"gruppe {g}", w["gruppen"].get(g, {})) for g, m in stand["gruppen"].items() if wer in m]
+        ebenen.append(("nutzer", w["nutzer"].get(wer, {})))
+    falte = {}
+    for name, werte in ebenen:
+        if "modellklassen" not in werte:
+            continue
+        neu = werte["modellklassen"]
+        if neu is None or not wert_gueltig(KATALOG["modellklassen"], neu, stand["klassen"], stand["gruppen"]):
+            return {"code": "ebenen.wert_ungueltig", "modellklassen": None}
+        if name == "firma":
+            falte = mk_firma(neu, stand["klassen"])
+        else:
+            mk_schritt(falte, neu, name, stand["klassen"])
+    aus = []
+    for x in mk_liste(falte, stand["klassen"]):
+        a = falte[(x["anbieter"], x.get("modell"))]
+        aus.append(dict(x, herkunft=a["herkunft"], sichere_vorgabe=a["sicher"]))
+    return {"code": None, "modellklassen": aus}
+
+
+FAELLE_MK = []
+
+
+def fall_m(name, beschreibung, stand, wer, soll):
+    FAELLE_MK.append({"name": name, "anforderungen": ["A194", "A196"], "beschreibung": beschreibung, "stand": stand, "wer": wer,
+                      "_soll": soll})
+
+
+def MK(anbieter, modell, *klassen):
+    x = {"anbieter": anbieter}
+    if modell is not None:
+        x["modell"] = modell
+    x["klassen"] = list(klassen)
+    return x
+
+
+def MW(anbieter, modell, herkunft, sicher, *klassen):
+    return dict(MK(anbieter, modell, *klassen), herkunft=herkunft, sichere_vorgabe=sicher)
+
+
+_O, _I, _K = "oeffentlich", "intern", "kundendaten"
+fall_m("mk-kein-eintrag", "keine Ebene trägt modellklassen: die Liste ist leer, jedes Paar hat keinen Eintrag (das Tor setzt die "
+       "sichere Vorgabe)", stand_lauf(), U, [])
+fall_m("mk-firma-lockert",
+       "die Firma gibt einem Cloud-Modell die höchste Klasse (Lockerung der sicheren Vorgabe, nur auf der Firma), ein Eintrag des "
+       "Anbieters gilt für seine Modelle ohne eigenen Eintrag, eine leere Auswahl heißt: das Modell sieht nichts; sortiert nach "
+       "Anbieter und Modell, der Eintrag des Anbieters zuerst, die Klassen in der Ordnung von klassen",
+       stand_lauf(firma={"modellklassen": [MK("anb-b", None, _K, _O), MK("anb-a", "modell-eng", _O),
+                                           MK("anb-a", None, _O, _I, _K), MK("anb-a", "modell-blind")]}),
+       U,
+       [MW("anb-a", None, "firma", False, _O, _I, _K), MW("anb-a", "modell-blind", "firma", False),
+        MW("anb-a", "modell-eng", "firma", False, _O), MW("anb-b", None, "firma", False, _O, _K)])
+fall_m("mk-gruppe-enger",
+       "die Gruppe engt das Modell der Firma ein: der Schnitt gilt mit Herkunft der Gruppe; der Nutzer gibt dieselbe Auswahl noch "
+       "einmal (Gleichstand, Herkunft bleibt bei der Gruppe)",
+       stand_lauf(firma={"modellklassen": [MK("anb-a", "modell-a", _O, _I, _K)]},
+                  gruppen={"g-eins": {"modellklassen": [MK("anb-a", "modell-a", _O, _I)]}},
+                  nutzer={U: {"modellklassen": [MK("anb-a", "modell-a", _I, _O)]}}),
+       U, [MW("anb-a", "modell-a", "gruppe g-eins", False, _O, _I)])
+fall_m("mk-anbieter-unten-engt-modell-oben",
+       "Entscheid zu A194 (04.12.2026): ein Eintrag der Gruppe ohne Modell engt alle Modelle des Anbieters ein, auch eines mit eigenem "
+       "Eintrag der Firma; er wird zugleich die Vorgabe des Anbieters, sicher, weil die Firma keinen Eintrag des Anbieters hat",
+       stand_lauf(firma={"modellklassen": [MK("anb-a", "modell-a", _O, _I, _K), MK("anb-b", "modell-b", _O, _I)]},
+                  gruppen={"g-eins": {"modellklassen": [MK("anb-a", None, _O)]}}),
+       U,
+       [MW("anb-a", None, "gruppe g-eins", True, _O), MW("anb-a", "modell-a", "gruppe g-eins", False, _O),
+        MW("anb-b", "modell-b", "firma", False, _O, _I)])
+fall_m("mk-anbieter-unten-engt-anbieter-oben",
+       "die Firma hat einen Eintrag des Anbieters und eines Modells, der Nutzer einen Eintrag des Anbieters: beide werden geschnitten, "
+       "nicht sicher",
+       stand_lauf(firma={"modellklassen": [MK("anb-a", None, _O, _I), MK("anb-a", "modell-a", _O, _I, _K)]},
+                  nutzer={U: {"modellklassen": [MK("anb-a", None, _I, _K)]}}),
+       U, [MW("anb-a", None, "nutzer", False, _I), MW("anb-a", "modell-a", "nutzer", False, _I, _K)])
+fall_m("mk-modell-unten-nimmt-anbieter-oben",
+       "ein Eintrag mit Modell unten, das oben keinen eigenen Eintrag hat, schneidet den Eintrag des Anbieters oben; gibt er "
+       "dieselbe Auswahl, bleibt die Herkunft oben",
+       stand_lauf(firma={"modellklassen": [MK("anb-a", None, _O, _I)]},
+                  gruppen={"g-eins": {"modellklassen": [MK("anb-a", "modell-a", _O, _I, _K)]}},
+                  nutzer={U: {"modellklassen": [MK("anb-a", "modell-b", _I)]}}),
+       U,
+       [MW("anb-a", None, "firma", False, _O, _I), MW("anb-a", "modell-a", "firma", False, _O, _I),
+        MW("anb-a", "modell-b", "nutzer", False, _I)])
+fall_m("mk-unten-ohne-eintrag-oben",
+       "die Gruppe nennt ein Paar, für das die Firma weder Modell noch Anbieter nennt: die Auswahl der Gruppe mit sichere_vorgabe true; "
+       "das Tor schneidet sie mit seiner sicheren Vorgabe, so lockert die Gruppe nie",
+       stand_lauf(gruppen={"g-eins": {"modellklassen": [MK("anb-c", "modell-c", _O, _I, _K)]}}),
+       U, [MW("anb-c", "modell-c", "gruppe g-eins", True, _O, _I, _K)])
+fall_m("mk-lockerung-im-stand-wirkt-nicht",
+       "ein Wert der Gruppe ist lockerer als die Firma (gespeichert, bevor die Firma enger wurde): er wirkt nur als Schnitt, keine "
+       "Klasse kommt dazu",
+       stand_lauf(firma={"modellklassen": [MK("anb-a", "modell-a", _O)]},
+                  gruppen={"g-eins": {"modellklassen": [MK("anb-a", "modell-a", _O, _K)]}}),
+       U, [MW("anb-a", "modell-a", "firma", False, _O)])
+fall_m("mk-ohne-person",
+       "ohne Person zählt nur die Firma; Gruppe und Nutzer bleiben außen vor",
+       stand_lauf(firma={"modellklassen": [MK("anb-a", None, _O, _I)]},
+                  gruppen={"g-eins": {"modellklassen": [MK("anb-a", None, _O)]}}),
+       None, [MW("anb-a", None, "firma", False, _O, _I)])
+fall_m("mk-andere-gruppe",
+       "die Gruppe g-zwei nennt den Nutzer nicht: ihr Eintrag zählt für ihn nicht",
+       stand_lauf(firma={"modellklassen": [MK("anb-a", None, _O, _I)]},
+                  gruppen={"g-zwei": {"modellklassen": [MK("anb-a", None)]}}),
+       U, [MW("anb-a", None, "firma", False, _O, _I)])
+fall_m("mk-wert-ungueltig-firma", "eine Klasse der Firma steht nicht in klassen: ebenen.wert_ungueltig",
+       stand_lauf(firma={"modellklassen": [MK("anb-a", None, "geheim")]}), U, "ebenen.wert_ungueltig")
+fall_m("mk-wert-ungueltig-gruppe", "ein Paar der Gruppe steht doppelt: ebenen.wert_ungueltig",
+       stand_lauf(gruppen={"g-eins": {"modellklassen": [MK("anb-a", "m", _O), MK("anb-a", "m", _I)]}}), U,
+       "ebenen.wert_ungueltig")
+fall_m("mk-wert-null", "modellklassen des Nutzers ist null: ebenen.wert_ungueltig (setzen speichert nie null)",
+       stand_lauf(nutzer={U: {"modellklassen": None}}), U, "ebenen.wert_ungueltig")
+
+
+def bauen_modellklassen():
+    fehler, ausgabe = [], []
+    for f in FAELLE_MK:
+        erg = mk_wirksam(f["stand"], f["wer"])
+        ist = erg["modellklassen"] if erg["code"] is None else erg["code"]
+        if ist != f["_soll"]:
+            fehler.append(f"{f['name']}: Referenz {ist!r}, Tabelle {f['_soll']!r}")
+        ausgabe.append((f["name"], {k: v for k, v in f.items() if not k.startswith("_")}, erg))
+    return fehler, ausgabe
+
+
 def main():
     fehler = []
     ausgabe = []
@@ -2332,6 +2862,10 @@ def main():
     fehler += fehler_v
     fehler_g, ausgabe_g = bauen_gate()
     fehler += fehler_g
+    fehler_k, ausgabe_k = bauen_kosten()
+    fehler += fehler_k
+    fehler_m, ausgabe_m = bauen_modellklassen()
+    fehler += fehler_m
     if fehler:
         for z in fehler:
             print("FEHLER", z)
@@ -2360,6 +2894,18 @@ def main():
     for name, sichtbar, erg in ausgabe_g:
         (HIER / "faelle-gate" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         (HIER / "erwartet-gate" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    for ordner in ("faelle-kosten", "erwartet-kosten"):
+        shutil.rmtree(HIER / ordner, ignore_errors=True)
+        (HIER / ordner).mkdir()
+    for name, sichtbar, erg in ausgabe_k:
+        (HIER / "faelle-kosten" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        (HIER / "erwartet-kosten" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    for ordner in ("faelle-modellklassen", "erwartet-modellklassen"):
+        shutil.rmtree(HIER / ordner, ignore_errors=True)
+        (HIER / ordner).mkdir()
+    for name, sichtbar, erg in ausgabe_m:
+        (HIER / "faelle-modellklassen" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        (HIER / "erwartet-modellklassen" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     for ordner in ("faelle", "erwartet"):
         shutil.rmtree(HIER / ordner, ignore_errors=True)
         (HIER / ordner).mkdir()
@@ -2367,7 +2913,8 @@ def main():
         (HIER / "faelle" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         (HIER / "erwartet" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{len(ausgabe)} Fälle, {len(ausgabe_s)} Fälle zu setzen und sicht und {len(ausgabe_w)} Fälle zum Schreibweg und {len(ausgabe_v)} Fälle zur Firmenvorgabe "
-          f"und {len(ausgabe_g)} Fälle zur Regeldatei des Gate geschrieben, Kernwerte stimmen")
+          f"und {len(ausgabe_g)} Fälle zur Regeldatei des Gate und {len(ausgabe_k)} Fälle zum Preis je Route und {len(ausgabe_m)} Fälle zu den Datenklassen je Modell geschrieben, "
+          "Kernwerte stimmen")
     return 0
 
 

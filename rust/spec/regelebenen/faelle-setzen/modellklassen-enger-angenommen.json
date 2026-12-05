@@ -1,0 +1,138 @@
+{
+ "name": "modellklassen-enger-angenommen",
+ "anforderungen": [
+  "A194",
+  "A196",
+  "A26",
+  "A27"
+ ],
+ "beschreibung": "Gruppe und Nutzer engen ein: der Admin gibt der Gruppe einen Eintrag des Anbieters ohne Modell, der damit auch modell-a einengt (Entscheid zu A194); der Nutzer engt modell-a weiter ein und nennt ein Paar ohne Eintrag oben (angenommen, das Tor schneidet es mit der sicheren Vorgabe); sicht zeigt den Schnitt mit Herkunft nutzer; mit Bereich nutzer ebenen.bereich_falsch, ohne Adminrecht auf Firma und Gruppe ebenen.nicht_befugt",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "modellklassen": [
+     {
+      "anbieter": "anb-a",
+      "klassen": [
+       "oeffentlich",
+       "intern"
+      ]
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "modell-a",
+      "klassen": [
+       "oeffentlich",
+       "intern",
+       "kundendaten"
+      ]
+     }
+    ]
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "gruppe g-eins",
+    "schluessel": "modellklassen",
+    "wert": [
+     {
+      "anbieter": "anb-a",
+      "klassen": [
+       "oeffentlich",
+       "intern"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "nutzer",
+    "schluessel": "modellklassen",
+    "wert": [
+     {
+      "anbieter": "anb-a",
+      "modell": "modell-a",
+      "klassen": [
+       "intern"
+      ]
+     },
+     {
+      "anbieter": "anb-c",
+      "klassen": [
+       "oeffentlich",
+       "kundendaten"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c02"
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "nutzer",
+    "ebene": "nutzer",
+    "schluessel": "modellklassen",
+    "wert": []
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": []
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "gruppe g-eins",
+    "schluessel": "modellklassen",
+    "wert": []
+   }
+  }
+ ]
+}

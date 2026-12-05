@@ -1,0 +1,12 @@
+{
+ "exit": 1,
+ "code": "anker.besitzer",
+ "aufrufe": [],
+ "umgebung_fest": true,
+ "zeilen": [
+  "kern.abgelehnt:anker.besitzer"
+ ],
+ "laufend": 41,
+ "vorgaenger": 40,
+ "hoechste_fassung": 41
+}

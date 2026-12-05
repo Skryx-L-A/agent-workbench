@@ -82,7 +82,7 @@ pub fn base64(daten: &[u8]) -> String {
             block.get(1).copied().unwrap_or(0),
             block.get(2).copied().unwrap_or(0),
         ];
-        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        let n = u32::from_be_bytes([0, b[0], b[1], b[2]]);
         for (i, schritt) in [18_u32, 12, 6, 0].into_iter().enumerate() {
             if i <= block.len() {
                 aus.push(char::from(ZEICHEN[((n >> schritt) & 63) as usize]));

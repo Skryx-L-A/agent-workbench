@@ -15,9 +15,9 @@ pub(crate) const LESEN: u32 = 0x0012_0089;
 /// `FILE_GENERIC_READ | FILE_GENERIC_EXECUTE` of a folder: list, read the attributes, traverse (`FILE_TRAVERSE`).
 pub(crate) const LESEN_DURCHQUEREN: u32 = 0x0012_00A9;
 /// `OBJECT_INHERIT_ACE`: files below take the entry.
-const DATEIEN_ERBEN: u8 = 0x01;
+pub(crate) const DATEIEN_ERBEN: u8 = 0x01;
 /// `INHERIT_ONLY_ACE`: the entry is only handed down and does not count for the entry itself.
-const NUR_VERERBEN: u8 = 0x08;
+pub(crate) const NUR_VERERBEN: u8 = 0x08;
 
 /// Every bit a reader of an own entry with a reader may not hold, on a file and on a folder alike: every right to write data,
 /// attributes or extended attributes, to add a file or a folder, to delete the entry or a child, to change list or owner, the
@@ -156,6 +156,34 @@ mod tests {
 
     fn lesen(b: &[u8]) -> Sicherheit {
         liste::beschreibung_lesen(b).expect("form")
+    }
+
+    /// The proof that the mutants of the mutation gate that put `^` for `|` in `LESER_VERBOTEN` are equivalent: its twelve flags
+    /// have no bit in common, so `|` and `^` give the same word (mutants/winsys.liste names this test). A flag that later shares a
+    /// bit with another breaks this test.
+    #[test]
+    fn verbotene_rechte_ohne_gemeinsames_bit() {
+        let teile = [
+            0x0000_0002_u32,
+            0x0000_0004,
+            0x0000_0010,
+            0x0000_0040,
+            0x0000_0100,
+            0x0001_0000,
+            0x0004_0000,
+            0x0008_0000,
+            0x0100_0000,
+            0x0200_0000,
+            0x1000_0000,
+            0x4000_0000,
+        ];
+        assert!(liste::tests::paarweise_disjunkt(&teile));
+        assert_eq!(teile.iter().fold(0, |a, b| a | b), LESER_VERBOTEN);
+        // the flags of the entries that the own list of a file and of a folder hands down
+        assert!(liste::tests::paarweise_disjunkt(&[
+            u32::from(DATEIEN_ERBEN),
+            u32::from(NUR_VERERBEN)
+        ]));
     }
 
     /// The built descriptor has the owner, the protection and the entries in the order of the contract, with the masks and

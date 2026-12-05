@@ -2,6 +2,9 @@
  "exec": "pi",
  "harness_argv": [
   "pi",
+  "--no-extensions",
+  "-e",
+  "<gate>/pi/wb-gate.js",
   "--provider",
   "wb-lokal",
   "--model",
@@ -26,7 +29,7 @@
  "zustandsordner_beim_start": "gespraech der vorgaengersitzung",
  "harness_zeile": {
   "aktionsname": "lauf.harness",
-  "argv": "pi --provider --model qwen3:8b --thinking low --session",
+  "argv": "pi --no-extensions --provider --model qwen3:8b --thinking low --session",
   "effort": "low",
   "ergebnis": "vor_uebergabe",
   "fassung": 2,

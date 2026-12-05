@@ -1,0 +1,2830 @@
+{
+ "name": "modellklassen-form-ungueltig",
+ "anforderungen": [
+  "A194"
+ ],
+ "beschreibung": "ungültige Formen von modellklassen: keine Liste, ein Eintrag ohne Objekt, ohne anbieter, ohne klassen, mit modell null, mit fremdem Feld, anbieter in Großbuchstaben, modell leer oder mit Leerzeichen, eine Klasse außerhalb von klassen, eine Klasse doppelt, klassen als Text, ein Paar doppelt (auch zwei Einträge des Anbieters), 257 Einträge; gültig sind 256 Einträge",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": {
+     "anbieter": "anb-a",
+     "klassen": []
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": [
+     "anb-a"
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": [
+     {
+      "klassen": []
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": [
+     {
+      "anbieter": "anb-a"
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": [
+     {
+      "anbieter": "anb-a",
+      "modell": null,
+      "klassen": []
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": [
+     {
+      "anbieter": "anb-a",
+      "klassen": [],
+      "route": "r"
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": [
+     {
+      "anbieter": "ANB-A",
+      "klassen": []
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": [
+     {
+      "anbieter": "anb-a",
+      "modell": "",
+      "klassen": []
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": [
+     {
+      "anbieter": "anb-a",
+      "modell": "modell a",
+      "klassen": []
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": [
+     {
+      "anbieter": "anb-a",
+      "klassen": [
+       "geheim"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": [
+     {
+      "anbieter": "anb-a",
+      "klassen": [
+       "intern",
+       "intern"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": [
+     {
+      "anbieter": "anb-a",
+      "klassen": "intern"
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": [
+     {
+      "anbieter": "anb-a",
+      "modell": "m",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m",
+      "klassen": [
+       "intern"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": [
+     {
+      "anbieter": "anb-a",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "klassen": [
+       "intern"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": [
+     {
+      "anbieter": "anb-a",
+      "modell": "m000",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m001",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m002",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m003",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m004",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m005",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m006",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m007",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m008",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m009",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m010",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m011",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m012",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m013",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m014",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m015",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m016",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m017",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m018",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m019",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m020",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m021",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m022",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m023",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m024",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m025",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m026",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m027",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m028",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m029",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m030",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m031",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m032",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m033",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m034",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m035",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m036",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m037",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m038",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m039",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m040",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m041",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m042",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m043",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m044",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m045",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m046",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m047",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m048",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m049",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m050",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m051",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m052",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m053",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m054",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m055",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m056",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m057",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m058",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m059",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m060",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m061",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m062",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m063",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m064",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m065",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m066",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m067",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m068",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m069",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m070",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m071",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m072",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m073",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m074",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m075",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m076",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m077",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m078",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m079",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m080",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m081",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m082",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m083",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m084",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m085",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m086",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m087",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m088",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m089",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m090",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m091",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m092",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m093",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m094",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m095",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m096",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m097",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m098",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m099",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m100",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m101",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m102",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m103",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m104",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m105",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m106",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m107",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m108",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m109",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m110",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m111",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m112",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m113",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m114",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m115",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m116",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m117",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m118",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m119",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m120",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m121",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m122",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m123",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m124",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m125",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m126",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m127",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m128",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m129",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m130",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m131",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m132",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m133",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m134",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m135",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m136",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m137",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m138",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m139",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m140",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m141",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m142",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m143",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m144",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m145",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m146",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m147",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m148",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m149",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m150",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m151",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m152",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m153",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m154",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m155",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m156",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m157",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m158",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m159",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m160",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m161",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m162",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m163",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m164",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m165",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m166",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m167",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m168",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m169",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m170",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m171",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m172",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m173",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m174",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m175",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m176",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m177",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m178",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m179",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m180",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m181",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m182",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m183",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m184",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m185",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m186",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m187",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m188",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m189",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m190",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m191",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m192",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m193",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m194",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m195",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m196",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m197",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m198",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m199",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m200",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m201",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m202",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m203",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m204",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m205",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m206",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m207",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m208",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m209",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m210",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m211",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m212",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m213",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m214",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m215",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m216",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m217",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m218",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m219",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m220",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m221",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m222",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m223",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m224",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m225",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m226",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m227",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m228",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m229",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m230",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m231",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m232",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m233",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m234",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m235",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m236",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m237",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m238",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m239",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m240",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m241",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m242",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m243",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m244",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m245",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m246",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m247",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m248",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m249",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m250",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m251",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m252",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m253",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m254",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m255",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m256",
+      "klassen": []
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": [
+     {
+      "anbieter": "anb-a",
+      "modell": "m000",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m001",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m002",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m003",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m004",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m005",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m006",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m007",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m008",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m009",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m010",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m011",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m012",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m013",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m014",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m015",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m016",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m017",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m018",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m019",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m020",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m021",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m022",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m023",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m024",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m025",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m026",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m027",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m028",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m029",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m030",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m031",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m032",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m033",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m034",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m035",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m036",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m037",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m038",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m039",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m040",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m041",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m042",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m043",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m044",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m045",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m046",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m047",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m048",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m049",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m050",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m051",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m052",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m053",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m054",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m055",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m056",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m057",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m058",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m059",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m060",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m061",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m062",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m063",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m064",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m065",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m066",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m067",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m068",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m069",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m070",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m071",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m072",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m073",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m074",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m075",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m076",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m077",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m078",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m079",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m080",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m081",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m082",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m083",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m084",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m085",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m086",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m087",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m088",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m089",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m090",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m091",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m092",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m093",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m094",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m095",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m096",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m097",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m098",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m099",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m100",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m101",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m102",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m103",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m104",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m105",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m106",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m107",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m108",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m109",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m110",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m111",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m112",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m113",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m114",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m115",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m116",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m117",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m118",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m119",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m120",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m121",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m122",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m123",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m124",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m125",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m126",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m127",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m128",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m129",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m130",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m131",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m132",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m133",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m134",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m135",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m136",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m137",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m138",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m139",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m140",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m141",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m142",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m143",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m144",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m145",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m146",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m147",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m148",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m149",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m150",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m151",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m152",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m153",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m154",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m155",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m156",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m157",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m158",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m159",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m160",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m161",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m162",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m163",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m164",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m165",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m166",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m167",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m168",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m169",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m170",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m171",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m172",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m173",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m174",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m175",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m176",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m177",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m178",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m179",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m180",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m181",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m182",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m183",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m184",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m185",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m186",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m187",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m188",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m189",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m190",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m191",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m192",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m193",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m194",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m195",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m196",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m197",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m198",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m199",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m200",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m201",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m202",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m203",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m204",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m205",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m206",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m207",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m208",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m209",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m210",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m211",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m212",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m213",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m214",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m215",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m216",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m217",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m218",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m219",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m220",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m221",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m222",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m223",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m224",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m225",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m226",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m227",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m228",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m229",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m230",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m231",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m232",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m233",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m234",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m235",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m236",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m237",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m238",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m239",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m240",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m241",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m242",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m243",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m244",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m245",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m246",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m247",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m248",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m249",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m250",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m251",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m252",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m253",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m254",
+      "klassen": []
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "m255",
+      "klassen": []
+     }
+    ]
+   }
+  }
+ ]
+}

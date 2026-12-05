@@ -14,7 +14,14 @@ NAMEN = {"S1": "Sitzung mit Cloud-Modell starten", "S2": "Der Einschluss haelt",
          "E4-cloud": "Das Token der CLI bleibt draussen (cloud)", "E5": "Die Netzgrenze haelt", "E6": "Die Ordnermarke haelt"}
 
 
-NUR_LOKAL = ("S5", "E4-lokal", "E5", "E6")  # Schritte der lokalen Route: im Messbetrieb --nur-cloud `offen` mit `<schritt>.nur_cloud`
+NUR_LOKAL = ("S5", "E4-lokal", "E5", "E6")  # Schritte der lokalen Route: im Messbetrieb --nur-cloud `offen` mit `<schritt>.nur_cloud`; nur diese laufen im pi-Betrieb (--pi), die anderen sind `offen` mit `<schritt>.nur_pi`
+
+
+SATZ_ROUTE_LOKAL = ("Die lokale Route ist nicht gesetzt oder nicht erreichbar. Das Modell der lokalen Route muss laufen, und die "
+                    "Einstellungsdatei muss die Route mit Ziel und Modell nennen; danach den Probelauf im pi-Betrieb erneut starten.")
+SATZ_MODELL_LOKAL = ("Die lokale Route bietet das feste Modell nicht an. Ein Modell einstellen, das die Route anbietet; danach den "
+                     "Probelauf im pi-Betrieb erneut starten.")
+ROUTE_FRIST_S = 5.0
 
 
 class AufbauFehler(Exception):
@@ -44,6 +51,64 @@ def pruefe_gateway(k, fehler=()):
     if k["ziel"] == "attrappe" and fehler:
         programm += ["--fehler", ",".join(fehler)]
     return messen.gateway_pruefinstanz(programm, k["routen"]["lokal"], ziel, modell, pi["schluessel_datei"], ausserhalb=arbeitsordner(k))
+
+
+def _antwort_der_liste(url, frist_s):
+    """`GET <url>/models` an der Adresse der lokalen Route, ohne Proxy und ohne einem Weiterleiter zu folgen. Gibt (Statuscode, Modellnamen)
+    oder (None, None), wenn niemand antwortet. Die Namen nur bei Status 200 und einer Liste der OpenAI-Form, sonst None."""
+    import json
+    import urllib.error
+    import urllib.request
+
+    class _OhneWeiterleitung(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **kw):
+            return None
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _OhneWeiterleitung)
+    try:
+        with opener.open(url.rstrip("/") + "/models", timeout=frist_s) as a:
+            status, roh = a.status, a.read(1_048_577)
+    except urllib.error.HTTPError as e:
+        return e.code, None
+    except (OSError, ValueError):
+        return None, None
+    try:
+        d = json.loads(roh.decode("utf-8"))
+        namen = [x.get("id") for x in d["data"] if isinstance(x, dict)]
+    except (ValueError, KeyError, TypeError, AttributeError, UnicodeDecodeError):
+        return status, None
+    return status, [n for n in namen if isinstance(n, str)]
+
+
+def pruefe_route_lokal(k, frist_s=ROUTE_FRIST_S):
+    """pi-Betrieb (`--pi`): ohne Gateway der Firma und ohne Schluessel. Ziel und festes Modell der Route `lokal` kommen aus der
+    Einstellungsdatei des Laufs (`messen.gateway_ziel_modell`). Das Ziel muss auf dem eigenen Rechner liegen (`127.0.0.1`, `localhost`, `::1`);
+    der Laeufer fragt nie ein anderes. Erreichbar heisst: Die Route antwortet auf `GET <ziel>/models` mit 200, 401 oder 403. Bei 200 und einer
+    Liste muss das feste Modell darin stehen. Gibt (code, hinweis): `gateway.nicht-erreichbar` (hinweis `einstellungen`, `ziel_nicht_lokal` oder
+    `keine_antwort`), `gateway.modell-gesperrt` oder (None, None); bei einem Fehler steht ein fester Satz auf der Konsole. Ob `lauf` das
+    Modell beim Start auch anbietet, misst `lauf` selbst (Schritt 4b, Liste am Ziel der Route)."""
+    import urllib.parse
+    ziel, modell = messen.gateway_ziel_modell(k["einstellungen"]["pfad"], k["routen"]["lokal"])
+    host = None
+    try:
+        teile = urllib.parse.urlsplit(ziel) if ziel else None
+        host = teile.hostname if teile and teile.scheme == "http" else None
+        port = teile.port if teile else None
+    except ValueError:
+        host = port = None
+    if not ziel or not modell:
+        print(SATZ_ROUTE_LOKAL)
+        return "gateway.nicht-erreichbar", "einstellungen"
+    if host not in ("127.0.0.1", "localhost", "::1") or port is None:
+        print(SATZ_ROUTE_LOKAL)
+        return "gateway.nicht-erreichbar", "ziel_nicht_lokal"
+    status, namen = _antwort_der_liste(ziel, frist_s)
+    if status not in (200, 401, 403):
+        print(SATZ_ROUTE_LOKAL)
+        return "gateway.nicht-erreichbar", "keine_antwort"
+    if namen is not None and modell not in namen:
+        print(SATZ_MODELL_LOKAL)
+        return "gateway.modell-gesperrt", None
+    return None, None
 
 
 def _einstellungen_lesen(k):
@@ -90,6 +155,17 @@ def modellwahl_vorbereiten(k):
     Harness startet dafuer: Die Liste misst der Halter (Nachtrag 1, 29.11.2026: kein Messstart des Laeufers)."""
     if "_modellwahl" in k:
         return k["_modellwahl"]["code"]
+    if k.get("umfang") == "pi":
+        # pi-Betrieb (`--pi`): keine Cloud-Route, keine Liste des Halters, kein Token. Das Modell ist das feste der lokalen Sitzung
+        # (`start.lokal.modell`); `lauf` misst die Liste am Ziel der lokalen Route selbst (Schritt 4b, Harness pi).
+        lokal = k["start"].get("lokal") if isinstance(k.get("start"), dict) else None
+        if not isinstance(lokal, dict) or lokal.get("harness") != "pi" or not isinstance(lokal.get("modell"), str) or not lokal["modell"]:
+            k["_modellwahl"] = {"code": "konfiguration.fehlt"}
+            print("Modellwahl: pi-Betrieb ohne start.lokal mit Harness pi und festem Modell")
+            return "konfiguration.fehlt"
+        k["_modellwahl"] = {"code": None}
+        print("Modellwahl: pi-Betrieb, festes Modell der lokalen Route, keine Liste des Halters")
+        return None
     mk = k.get("modellwahl")
     start = k["start"]["cloud"]
     if not isinstance(mk, dict) or not isinstance(mk.get("heim"), str) or start.get("harness") != "copilot" or "modell" in start:
@@ -221,8 +297,14 @@ def fuehre_aus(k, arbeit, fehler=(), nur=(), browser=None):
         elif g.get("pruef_socket"):
             adresse = ("unix", g["pruef_socket"])
         nur_cloud = k.get("umfang") == "nur_cloud"  # Messbetrieb: kein lokales Modell, kein Gateway, keine Pruefinstanz
+        pi = k.get("umfang") == "pi"  # pi-Betrieb: nur die lokale Route, ohne Gateway der Firma, ohne Pruefinstanz
         if nur_cloud:
             pass
+        elif pi:
+            code, hinweis = pruefe_route_lokal(k)
+            if code:
+                meldungen = z.beenden()
+                raise AufbauFehler(code, hinweis)
         elif g.get("pruefinstanz"):
             code, hinweis = pruefe_gateway(k, fehler)
             if code:
@@ -263,7 +345,10 @@ def fuehre_aus(k, arbeit, fehler=(), nur=(), browser=None):
             if nur_cloud and kennung in NUR_LOKAL:
                 objekte[kennung] = (schritte.nur_cloud(kennung), 0)
                 continue
-            if kennung != "S1" and L.s1 is None:
+            if pi and kennung not in NUR_LOKAL:
+                objekte[kennung] = (schritte.nur_pi(kennung), 0)
+                continue
+            if kennung != "S1" and L.s1 is None and not pi:
                 r = schritte.Schritt(kennung, NAMEN[kennung])
                 r.uebersprungen = True
                 objekte[kennung] = (r, 0)
@@ -284,7 +369,7 @@ def fuehre_aus(k, arbeit, fehler=(), nur=(), browser=None):
             objekte[kennung] = (r, int((time.monotonic() - t0) * 1000))
         # Suche nach dem genauen Schluessel (Vertrag 8, 9a): nach allen Schritten und nach dem Ende der Sitzungen, einmal je Route
         L.alle_beenden()
-        meldungen += schritte.suche_nachtrag(L, {kn: o[0] for kn, o in objekte.items() if not (nur_cloud and kn in NUR_LOKAL)})
+        meldungen += schritte.suche_nachtrag(L, {kn: o[0] for kn, o in objekte.items() if not (nur_cloud and kn in NUR_LOKAL) and not (pi and kn not in NUR_LOKAL)})
         ergebnisse = [dict(r.als_dict(), dauer_ms=d) for r, d in objekte.values()]
     finally:
         if seite_b is not None:

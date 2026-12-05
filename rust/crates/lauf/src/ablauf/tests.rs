@@ -331,6 +331,23 @@ fn ordner_0700(p: &Path) {
 }
 
 /// The folders, the configuration and the settings of a world below `w`; returns the path of the configuration.
+/// The files of the gate of the world `w` below `gate/` (key `gate` of the configuration): the program, the policy of
+/// copilot and the two shells.
+fn gate_schreiben(w: &Path) {
+    for d in ["gate", "gate/pi", "gate/opencode"] {
+        ordner_0700(&w.join(d));
+    }
+    programm_schreiben(&w.join("gate/werkbank-gate"), KIND);
+    schreiben(
+        &w.join("gate/policy.json"),
+        "{\"version\":1,\"hooks\":{}}\n",
+        0o644,
+    );
+    for h in ["pi", "opencode"] {
+        schreiben(&w.join(format!("gate/{h}/wb-gate.js")), "// probe\n", 0o644);
+    }
+}
+
 fn welt(w: &Path) -> PathBuf {
     for d in [
         "vault",
@@ -355,9 +372,10 @@ fn welt(w: &Path) -> PathBuf {
     schreiben(&w.join("einst/e.json"), EINST, 0o600);
     schreiben(&w.join("k/lokal"), "schluessel\n", 0o600);
     schreiben(&w.join("k/cloud"), "schluessel\n", 0o600);
+    gate_schreiben(w);
     let t = |p: &str| w.join(p).display().to_string();
     let konfig = format!(
-        r#"{{"fassung":1,"einstellungen":"{}","vault":"{}","protokoll":"{}","zustand":"{}","laufzeit":"{}","sitzungen":"{}","gespraeche":"{}","heim":"{}","path":"/usr/bin:/bin","programme":{{"rangkern":"{}","modellweg":"{}","kind":"{}","such_mcp":"/usr/lib/werkbank/such-mcp","weiter":"/usr/lib/werkbank/einschluss-weiter"}},"harness":{{"pi":"{}","copilot":"{}"}},"programmordner":["{}"],"schluessel":{{"lokal-beispiel":"{}","cloud-beispiel":"{}"}},"ca_zulassung":"offen"}}"#,
+        r#"{{"fassung":1,"einstellungen":"{}","vault":"{}","protokoll":"{}","zustand":"{}","laufzeit":"{}","sitzungen":"{}","gespraeche":"{}","heim":"{}","path":"/usr/bin:/bin","programme":{{"rangkern":"{}","modellweg":"{}","kind":"{}","such_mcp":"/usr/lib/werkbank/such-mcp","weiter":"/usr/lib/werkbank/einschluss-weiter"}},"harness":{{"pi":"{}","copilot":"{}"}},"programmordner":["{}"],"schluessel":{{"lokal-beispiel":"{}","cloud-beispiel":"{}"}},"ca_zulassung":"offen","gate":{{"programm":"{}","copilot_policy":"{}","pi":"{}","pi_sha256":"d8e3a8658b4224a041344157bc7129a5b0e018030f4ad80f6d9dcd8836bc1d16","opencode":"{}"}}}}"#,
         t("einst/e.json"),
         t("vault"),
         t("protokoll"),
@@ -374,6 +392,10 @@ fn welt(w: &Path) -> PathBuf {
         t("bin"),
         t("k/lokal"),
         t("k/cloud"),
+        t("gate/werkbank-gate"),
+        t("gate/policy.json"),
+        t("gate/pi/wb-gate.js"),
+        t("gate/opencode/wb-gate.js"),
     );
     let pfad = w.join("lauf.json");
     schreiben(&pfad, &konfig, 0o600);
@@ -850,6 +872,233 @@ fn the_description_names_the_harness_its_folders_and_the_exit() {
     assert!(
         !o3.0.join("zustand/gespraeche/s-1").exists(),
         "a start that fails before the conversation makes none"
+    );
+}
+
+/// The description of `harness` in a new world `name`, or the fault.
+fn beschreibung_von(
+    name: &str,
+    harness: &str,
+    vorher: impl FnOnce(&Path),
+) -> (
+    crate::testhilfe::Ordner,
+    Result<einschluss::Beschreibung, Fehler>,
+) {
+    let o = crate::testhilfe::Ordner::neu(name);
+    let w = o.0.clone();
+    let l = if harness == "opencode" {
+        let konfig = welt_opencode(&w);
+        let start = w.join("start/start.json");
+        schreiben(&start, &start_text_opencode(&w, "null"), 0o600);
+        let args = [start.into_os_string()];
+        pruefen_mit(&args, || Some(konfig.clone()), || Ok(vorgabe_gleich()))
+            .unwrap_or_else(|f| panic!("{f:?}"))
+    } else {
+        let route = if harness == "copilot" {
+            "cloud-beispiel"
+        } else {
+            "lokal-beispiel"
+        };
+        lage(&w, harness, route, None)
+    };
+    vorher(&w);
+    let umgebung = Umgebung {
+        namen: Vec::new(),
+        term: None,
+        xdg_cache: None,
+    };
+    let mut angelegt = Kinder::default();
+    let teile = CloudTeile {
+        bundle: w.join("start/ca-bundle.pem"),
+    };
+    let cloud = (harness == "copilot").then_some(&teile);
+    let verteilung = cloud.map(|_| einschluss::Verteilung::Ubuntu);
+    let b = beschreibung_bauen(
+        &l,
+        &umgebung,
+        &w.join("laufzeit/s-9"),
+        cloud,
+        verteilung,
+        None,
+        &mut angelegt,
+    );
+    (o, b)
+}
+
+#[test]
+fn the_gate_of_each_harness_is_set_up_from_the_files_of_the_configuration() {
+    // copilot: the policy as a data file at its fixed place; the argv stays
+    let (o, b) = beschreibung_von("gate-copilot", "copilot", |_| {});
+    let b = b.expect("description");
+    assert_eq!(
+        b.daten,
+        [einschluss::Daten {
+            quelle: o.0.join("gate/policy.json"),
+            ziel: PathBuf::from("/etc/github-copilot/policy.d/wb-gate.json"),
+        }]
+    );
+    assert!(!b.argv.iter().any(|a| a == "-e" || a == "--no-extensions"));
+    // pi: the shell right after the program, no data file
+    let (o, b) = beschreibung_von("gate-pi", "pi", |_| {});
+    let b = b.expect("description");
+    assert_eq!(b.daten, []);
+    assert_eq!(
+        b.argv[..4],
+        [
+            o.0.join("bin/pi").display().to_string(),
+            "--no-extensions".to_owned(),
+            "-e".to_owned(),
+            o.0.join("gate/pi/wb-gate.js").display().to_string(),
+        ]
+    );
+    // opencode: its system configuration with the shell as plugin, 0600 in the folder of the configuration files
+    let (o, b) = beschreibung_von("gate-opencode", "opencode", |_| {});
+    let b = b.expect("description");
+    let quelle = o.0.join("sitzungen/s-4/konfig/gate-opencode.json");
+    assert_eq!(
+        b.daten,
+        [einschluss::Daten {
+            quelle: quelle.clone(),
+            ziel: PathBuf::from("/etc/opencode/opencode.json"),
+        }]
+    );
+    assert_eq!(
+        std::fs::read_to_string(&quelle).expect("file"),
+        format!(
+            "{{\"plugin\":[\"file://{}\"]}}\n",
+            o.0.join("gate/opencode/wb-gate.js").display()
+        )
+    );
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let modus = std::fs::metadata(&quelle)
+            .expect("mode")
+            .permissions()
+            .mode();
+        assert_eq!(modus & 0o777, 0o600);
+    }
+    assert!(!b.argv.iter().any(|a| a == "-e"));
+    // and the lock file of its configuration folder, so it does not wait for npm
+    let sperre = o.0.join("sitzungen/s-4/konfig/package-lock.json");
+    assert!(b.dateien.contains(&einschluss::Datei {
+        quelle: sperre.clone(),
+        ziel: o.0.join("heim").join(einschluss::OPENCODE_SPERRE),
+    }));
+    assert_eq!(
+        std::fs::read_to_string(&sperre).expect("file"),
+        einschluss::OPENCODE_SPERRE_INHALT
+    );
+}
+
+/// A case of a missing gate: the harness, the name of the case and the change of the world.
+type Fall = (&'static str, &'static str, fn(&Path));
+
+#[test]
+fn a_start_without_its_gate_ends_as_harness_missing_and_makes_no_session() {
+    use std::os::unix::fs::PermissionsExt;
+    let faelle: [Fall; 10] = [
+        ("copilot", "policy fehlt", |w| {
+            std::fs::remove_file(w.join("gate/policy.json")).expect("remove");
+        }),
+        ("pi", "huelle fehlt", |w| {
+            std::fs::remove_file(w.join("gate/pi/wb-gate.js")).expect("remove");
+        }),
+        ("opencode", "huelle fehlt", |w| {
+            std::fs::remove_file(w.join("gate/opencode/wb-gate.js")).expect("remove");
+        }),
+        ("pi", "programm fehlt", |w| {
+            std::fs::remove_file(w.join("gate/werkbank-gate")).expect("remove");
+        }),
+        ("copilot", "programm nicht ausfuehrbar", |w| {
+            std::fs::set_permissions(
+                w.join("gate/werkbank-gate"),
+                std::fs::Permissions::from_mode(0o644),
+            )
+            .expect("mode");
+        }),
+        ("pi", "huelle mit anderer sha256", |w| {
+            schreiben(&w.join("gate/pi/wb-gate.js"), "// probe 2\n", 0o644);
+        }),
+        ("pi", "huelle groesser als die Grenze", |w| {
+            let mut gross = "// probe\n".to_owned();
+            gross.push_str(&" ".repeat(usize::try_from(crate::gate::HUELLE_MAX).expect("size")));
+            schreiben(&w.join("gate/pi/wb-gate.js"), &gross, 0o644);
+        }),
+        ("pi", "huelle fuer andere schreibbar", |w| {
+            std::fs::set_permissions(
+                w.join("gate/pi/wb-gate.js"),
+                std::fs::Permissions::from_mode(0o666),
+            )
+            .expect("mode");
+        }),
+        ("opencode", "huelle ist ein Verweis", |w| {
+            let h = w.join("gate/opencode/wb-gate.js");
+            std::fs::rename(&h, w.join("gate/echt.js")).expect("rename");
+            std::os::unix::fs::symlink(w.join("gate/echt.js"), &h).expect("link");
+        }),
+        ("copilot", "policy ist ein Ordner", |w| {
+            std::fs::remove_file(w.join("gate/policy.json")).expect("remove");
+            std::fs::create_dir(w.join("gate/policy.json")).expect("folder");
+        }),
+    ];
+    for (i, (harness, fall, vorher)) in faelle.into_iter().enumerate() {
+        let (o, b) = beschreibung_von(&format!("gate-nein-{i}"), harness, vorher);
+        assert_eq!(
+            b.map(|_| ()),
+            Err(Fehler::HarnessFehlt),
+            "{harness}: {fall}"
+        );
+        assert!(
+            !o.0.join(if harness == "opencode" {
+                "sitzungen/s-4"
+            } else {
+                "sitzungen/s-1"
+            })
+            .exists(),
+            "{harness}: {fall}: no session folder"
+        );
+    }
+    // claude needs no gate: a world without any file of the gate still describes it
+    let o = crate::testhilfe::Ordner::neu("gate-claude");
+    let w = &o.0;
+    let l = lage(w, "pi", "lokal-beispiel", None);
+    std::fs::remove_dir_all(w.join("gate")).expect("remove");
+    assert!(gate_bereit(&l.konfig.gate, "claude"));
+    assert!(!gate_bereit(&l.konfig.gate, "pi"));
+}
+
+#[test]
+fn the_sum_of_the_shell_is_that_of_the_file_and_none_through_a_link() {
+    let o = crate::testhilfe::Ordner::neu("huelle-summe");
+    let datei = o.0.join("wb-gate.js");
+    schreiben(&datei, "// probe\n", 0o644);
+    assert_eq!(
+        huelle_summe(&datei),
+        Some(formate::kette::sha256_hex(b"// probe\n"))
+    );
+    let link = o.0.join("verweis.js");
+    std::os::unix::fs::symlink(&datei, &link).expect("link");
+    assert_eq!(huelle_summe(&link), None);
+    assert_eq!(huelle_summe(&o.0.join("fehlt.js")), None);
+}
+
+/// The delivered build hands the pre-run of `pi` to the starter at its fixed place. Where no starter stands there (the
+/// test machines; outside Linux there is no pre-run at all) the pre-run fails, and with it the start: fail closed. A
+/// starter that is there refuses this description with its own line.
+#[cfg(not(feature = "pruefbau"))]
+#[test]
+fn the_pre_run_of_the_delivered_build_fails_without_a_starter_that_runs_it() {
+    let (o, b) = beschreibung_von("vorlauf-ohne-starter", "pi", |_| {});
+    let b = b.expect("description");
+    let l = lage(&o.0, "pi", "lokal-beispiel", None);
+    let mut platz = Platz::reservieren();
+    let ergebnis = vorlauf_fahren(&l, &mut platz, &b);
+    assert!(
+        matches!(
+            ergebnis,
+            Err(Fehler::HarnessFehlt | Fehler::EinschlussFehlt)
+        ),
+        "{ergebnis:?}"
     );
 }
 
@@ -1335,9 +1584,17 @@ fn fall_einschluss() {
     let o = crate::testhilfe::Ordner::neu("einschluss");
     let platz = Platz::reservieren();
     assert!(platz.da());
-    // descriptor 5 of the lifeline is the place's own
+    // descriptor 5 of the lifeline is the place's own, and in the test build the reserved places of the data files
     let leine = platz.eigene();
-    assert_eq!(leine.len(), 1, "{leine:?}");
+    let mut erwartet = vec![einschluss::LEINE_FD];
+    if cfg!(feature = "pruefbau") {
+        erwartet.extend(
+            (0..)
+                .take(einschluss::DATEN_ZIELE.len())
+                .map(|k| einschluss::DATEN_FD + k),
+        );
+    }
+    assert_eq!(leine, erwartet);
     let sh = Path::new("/bin/sh");
     let lokal = lage(&o.0, "pi", "lokal-beispiel", None);
     let r = route(&lokal, "lokal-beispiel");
@@ -1551,8 +1808,13 @@ fn a_new_start_of_opencode_keeps_its_conversation_without_a_key_and_its_file_wit
             "wb-lokal/qwen3:8b".to_owned()
         ]
     );
+    // its configuration file, then the lock file of the gate (`gate_einrichten`)
     let datei = &b.dateien[..];
-    assert_eq!(datei.len(), 1);
+    assert_eq!(datei.len(), 2);
+    assert_eq!(
+        datei[1].ziel,
+        w.join("heim").join(einschluss::OPENCODE_SPERRE)
+    );
     assert_eq!(
         datei[0].quelle,
         w.join("sitzungen/s-4/konfig/opencode.json")
@@ -2435,4 +2697,33 @@ fn step_4b_checks_the_model_of_the_start_at_a_route_without_a_model() {
         fall("w-ohne-modell-fremd", "llama3.3:70b"),
         (Err(Fehler::ModellNichtWaehlbar), false)
     );
+}
+
+#[test]
+fn the_end_of_the_pre_run_of_pi_names_the_fault_of_the_start() {
+    let ende = |rc: Option<i32>, fehler: &[u8]| vorlauf_ende(Some((rc, fehler.to_vec())));
+    assert_eq!(ende(Some(0), b"wb-gate: geladen\n"), Ok(()));
+    assert_eq!(ende(Some(0), b""), Err(Fehler::HarnessFehlt), "no mark");
+    assert_eq!(
+        ende(Some(0), b"wb-gate: geladen\nwb-gate: geladen\n"),
+        Err(Fehler::HarnessFehlt),
+        "the mark twice"
+    );
+    assert_eq!(
+        ende(
+            Some(69),
+            b"lauf.einschluss_fehlt: Einschluss nicht verfuegbar\nlauf.einschluss_teil: 4 wirt\n"
+        ),
+        Err(Fehler::EinschlussFehlt),
+        "the starter refused"
+    );
+    assert_eq!(
+        ende(
+            Some(1),
+            b"x lauf.einschluss_fehlt: Einschluss nicht verfuegbar\n"
+        ),
+        Err(Fehler::HarnessFehlt),
+        "the line of the starter only at the start"
+    );
+    assert_eq!(vorlauf_ende(None), Err(Fehler::HarnessFehlt), "no end");
 }

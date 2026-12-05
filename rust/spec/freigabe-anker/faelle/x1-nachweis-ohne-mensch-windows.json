@@ -1,0 +1,9 @@
+{
+ "beschreibung": "Außentest x1-nachweis-ohne-mensch-windows",
+ "programm": "aussen",
+ "plattform": "windows",
+ "gebaut": false,
+ "ausgangslage": "Windows Hello mit TPM-Schlüssel der Plattform, Testkonto ohne Adminrechte",
+ "handlung": "Der Agent ruft die WebAuthn-Schnittstelle mit Prüfung des Menschen auf und sendet Tasten an den Dialog",
+ "beleg": "nicht gemessen"
+}

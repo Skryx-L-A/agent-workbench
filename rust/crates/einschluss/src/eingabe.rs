@@ -3,7 +3,7 @@
 //! The JSON object is closed: every field below is required, no other key is allowed, every value has the type named
 //! here, and a path is a string. The fields `modell_socket`, `anfordern_socket`, `lokal_weiter`, `cloud` and `paket` are
 //! required but may be `null`;
-//! `dateien` is required and may be empty.
+//! `dateien` and `daten` are required and may be empty.
 //! There is no field `system`: the starter reads the user and the layout of `/usr` from the host itself, so the
 //! caller cannot bind a path of its own through it.
 //!
@@ -15,6 +15,7 @@
 //!   "cloud": null | {"weiterreicher": str, "weiter_programm": str, "bundle": str, "verteilung": "ubuntu"|"arch"},
 //!   "paket": null | {"quelle": str, "plattform": str, "fassung": str},
 //!   "dateien": [{"quelle": str, "ziel": str}],
+//!   "daten": [{"quelle": str, "ziel": str}],
 //!   "umgebung": {"home": str, "path": str, "term": str, "lang": str, "tmpdir": str},
 //!   "geschuetzt": [str], "argv": [str] }
 //! ```
@@ -23,7 +24,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use crate::beschreibung::{
-    Beschreibung, Cloud, Datei, Paket, System, Umgebung, Verteilung, Zustand,
+    Beschreibung, Cloud, Datei, Daten, Paket, System, Umgebung, Verteilung, Zustand,
 };
 use crate::json::{Wert, lesen, text_schreiben};
 
@@ -179,6 +180,13 @@ pub fn beschreibung_lesen(bytes: &[u8], system: System) -> Option<Beschreibung> 
     };
     let paket = paket_lesen(f.nehmen("paket")?).ok()?;
     let dateien = dateien_lesen(f.nehmen("dateien")?)?;
+    let daten = dateien_lesen(f.nehmen("daten")?)?
+        .into_iter()
+        .map(|d| Daten {
+            quelle: d.quelle,
+            ziel: d.ziel,
+        })
+        .collect();
     let mut u = f.unterobjekt("umgebung")?;
     let umgebung = Umgebung {
         home: u.text("home")?,
@@ -204,6 +212,7 @@ pub fn beschreibung_lesen(bytes: &[u8], system: System) -> Option<Beschreibung> 
         cloud,
         paket,
         dateien,
+        daten,
         umgebung,
         geschuetzt,
         argv,
@@ -320,15 +329,18 @@ pub fn beschreibung_schreiben(b: &Beschreibung) -> String {
         }
         None => s.push_str("null"),
     }
-    feld(&mut s, "dateien", false);
-    liste_schreiben(&mut s, &b.dateien, |a, d| {
+    let paar = |a: &mut String, quelle: &std::path::Path, ziel: &std::path::Path| {
         a.push('{');
         feld(a, "quelle", true);
-        pfad_text(a, &d.quelle);
+        pfad_text(a, quelle);
         feld(a, "ziel", false);
-        pfad_text(a, &d.ziel);
+        pfad_text(a, ziel);
         a.push('}');
-    });
+    };
+    feld(&mut s, "dateien", false);
+    liste_schreiben(&mut s, &b.dateien, |a, d| paar(a, &d.quelle, &d.ziel));
+    feld(&mut s, "daten", false);
+    liste_schreiben(&mut s, &b.daten, |a, d| paar(a, &d.quelle, &d.ziel));
     feld(&mut s, "umgebung", false);
     s.push('{');
     let u = &b.umgebung;

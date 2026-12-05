@@ -1,0 +1,85 @@
+{
+ "name": "modellklassen-admin-angenommen",
+ "anforderungen": [
+  "A194",
+  "A196",
+  "A27"
+ ],
+ "beschreibung": "ein Admin gibt auf der Firma einem Cloud-Modell die höchste Klasse (Lockerung nur dort) und dem Anbieter eine Vorgabe; der Nutzer sieht die Liste sortiert mit Herkunft firma und darf sie verschärfen (nur_strenger); null nimmt sie zurück",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": [
+     {
+      "anbieter": "anb-a",
+      "modell": "modell-a",
+      "klassen": [
+       "oeffentlich",
+       "intern",
+       "kundendaten"
+      ]
+     },
+     {
+      "anbieter": "anb-a",
+      "klassen": [
+       "oeffentlich",
+       "intern"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000b01"
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "modellklassen",
+    "wert": null
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  }
+ ]
+}

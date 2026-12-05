@@ -147,6 +147,18 @@
         "herkunft": "firma",
         "wert": {}
        },
+       "kosten.mitschreiben": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": true
+       },
+       "kosten.preise": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": {}
+       },
        "leseklassen": {
         "aenderbar": false,
         "grund": "nur_admin",
@@ -158,6 +170,12 @@
         "grund": "nur_strenger",
         "herkunft": "firma",
         "wert": {}
+       },
+       "modellklassen": {
+        "aenderbar": true,
+        "grund": "nur_strenger",
+        "herkunft": "firma",
+        "wert": []
        },
        "optionen.copilot_eingeschraenktes_token": {
         "aenderbar": false,
@@ -436,6 +454,18 @@
         "herkunft": "firma",
         "wert": {}
        },
+       "kosten.mitschreiben": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": true
+       },
+       "kosten.preise": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": {}
+       },
        "leseklassen": {
         "aenderbar": false,
         "grund": "nur_admin",
@@ -447,6 +477,12 @@
         "grund": "nur_strenger",
         "herkunft": "firma",
         "wert": {}
+       },
+       "modellklassen": {
+        "aenderbar": true,
+        "grund": "nur_strenger",
+        "herkunft": "firma",
+        "wert": []
        },
        "optionen.copilot_eingeschraenktes_token": {
         "aenderbar": false,

@@ -11,6 +11,8 @@
 //! - [`einstellungsdatei::schreiben`]: the loader writes the block `effort` and the options of the pilot of the level `firma`
 //!   into the settings file of contract 2 (15.14).
 //! - [`gate::regeldatei`]: the loader builds the rule file of the gate (contract `gate`, section 5.4) from the levels (15.15).
+//! - [`kosten::preis`]: the start of a run reads the price per route and model from the level `firma` (15.16, A85).
+//! - [`modellklassen::wirksam`]: the data gate reads the classes per provider and model over the levels (15.20, A194).
 //! - [`json::streng_lesen`]: the strict reader that refuses a duplicate key.
 
 pub mod einstellung;
@@ -19,6 +21,8 @@ pub mod frist;
 pub mod gate;
 pub mod json;
 pub mod katalog;
+pub mod kosten;
+pub mod modellklassen;
 pub mod vorgabe;
 
 pub use einstellung::{

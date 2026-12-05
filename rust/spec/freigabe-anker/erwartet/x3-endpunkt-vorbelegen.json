@@ -1,0 +1,7 @@
+{
+ "erwartet": "Anlegen scheitert (Ordner root-eigen, erste Pipe-Instanz); der Client meldet anker.dienst_unecht",
+ "messwerte": [
+  "Fehler je Weg",
+  "Exit des Clients"
+ ]
+}

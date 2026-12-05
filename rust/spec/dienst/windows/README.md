@@ -13,7 +13,7 @@ Kopien eines Vertragspakets und teils gehasht. Die Windows-Kopien entstehen beim
 |---|---|
 | `paket.py` | Paketbauer. `python3 -I -B paket.py <ziel>` legt das Paket an; `--pruefe` wendet alle Ersetzungen nur im Speicher an und prüft die Liste |
 | `winpaket.py` | gemeinsamer Teil der Paketbauer von `dienst` und `bruecke`: Ersetzungen mit fester Trefferzahl, Windows-Kopie des Läufers |
-| `win_anpassung.py` | Windows-Teile des Prüfclients: `AF_UNIX` über `ctypes`, Modi als Zugriffslisten, `lebt`, `netstat`, Pfade der Startdatei |
+| `win_anpassung.py` | Windows-Teile des Prüfclients: `AF_UNIX` über `ctypes`, Modi als Zugriffslisten, `lebt`, `netstat`, Pfade der Startdatei, der lokale Weg über die Named Pipe, `lauf.stelle` in der Windows-Form |
 | `nicht_anwendbar.json` | neun Fälle, die unter Windows nicht anwendbar sind, je mit Grund und Stelle im Vertrag; drei davon DI-L5 nach Projektentscheid 29.11.2026, zwei DI1a (Eigner der Startdatei, Nachtrag 30.11.2026 Punkt 6) |
 | `lauf.ps1` | Aufruf des Läufers unter Windows (PowerShell) |
 | `selbsttest.py` | Selbsttest der beiden Windows-Läufer ohne Windows, mit Gegenproben |
@@ -63,6 +63,25 @@ Die Punkte stehen in Abschnitt 21 Punkt 13 und in Abschnitt 21b. Dazu kommen sei
 - DI-L5: Der Bestand nennt Pfade in der Form der Startdatei; sein Modus ist der der Zugriffsliste.
 - DI-L3: Den Modus von `lauf.gespraeche`, den der Fall gesetzt hat, nimmt der Schritt `GespraechAnlegen` aus dem Fall, weil
   `st_mode` unter Windows keinen Unix-Modus trägt.
+
+Dazu kommen seit dem 05.12.2026 drei Teile. Ohne Windows prüft sie nur der Selbsttest (mit einer Attrappe für `ctypes`); ausgeführt
+werden sie erst in der Windows-VM:
+
+- Der lokale Weg (DI-L11, Schritt `Verbinden` mit `weg: lokal`) ist unter Windows die Named Pipe `\\.\pipe\<kanal>`, nicht die Datei
+  `<ordner>/<kanal>.sock`. `lokal_verbinden` öffnet die Pipe und gibt das nahe Ende eines `socket.socketpair()` zurück, dessen fernes
+  Ende ein Thread (`pumpe`) mit der Pipe verbindet; der Prüfclient liest, schreibt und wählt darum wie bei einem Socket. Eine Pipe
+  kennt kein Halbschließen: `shutdown(SHUT_WR)` beendet die Pipe ganz. Eine fehlende Pipe heißt `FileNotFoundError`, eine volle
+  `ConnectionRefusedError`, damit der Prüfclient bis zur Frist wiederholt wie beim Socket. `lokal_entfernt` fragt mit
+  `WaitNamedPipeW`, ob die Pipe nach dem Ende des Dienstes weg ist (bis 3 s), statt die Datei zu suchen.
+- Der Fall `dil11_lokal_belegt` legt die Datei `fenster.sock` an. Sie hält unter Windows die Pipe nicht, darum hält der Prüfclient
+  die Pipe selbst: `lokal_belegen` legt vor dem Start die erste Instanz desselben Namens an (`FILE_FLAG_FIRST_PIPE_INSTANCE`), der
+  Dienst findet sie belegt und endet mit Exit 3. `lokal_freigeben` schließt sie nach der Messung des Endes. Ein Fall ohne den Eintrag
+  `<kanal>.sock` hält nichts.
+- `lauf.stelle` steht in den Fällen in der Unix-Form (`ordner`, `erwartet.uid`). Unter Windows liest der Dienst nur
+  `{"erwartet": {"sid": <SID>}}` mit der SID eines virtuellen Dienstkontos (Vertrag `stelle`, Abschnitt 16.11). Die Startdatei der
+  Windows-Kopie bekommt darum die SID von `NT SERVICE\wb-stelle` (`win_anpassung.dienst_sid`, die Regel von `RtlCreateServiceSid`,
+  derselbe Wert wie `peerkanal::Sid::dienst`); jede andere Form von `lauf.stelle` bleibt, wie der Fall sie schreibt. Die Fälle selbst
+  bleiben Byte für Byte gleich. Der Selbsttest prüft die Berechnung gegen zwei bekannte Antworten von `peerkanal`.
 
 ## Arbeitsordner in Windows-Form (Abschnitt 21 Punkt 18)
 

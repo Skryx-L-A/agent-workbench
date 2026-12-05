@@ -1,0 +1,59 @@
+{
+ "name": "kosten-modell-fehlt",
+ "anforderungen": [
+  "A85"
+ ],
+ "beschreibung": "die Route ist bekannt, das Modell steht nicht in ihrer Liste: kein Preis (das Modell einer anderen Route zählt nicht)",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "kosten.preise": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "cloud-a": [
+       {
+        "modell": "cloud-a/modell-a",
+        "preis_ein": 3000,
+        "preis_aus": 15000
+       },
+       {
+        "modell": "cloud-a/modell-b",
+        "preis_ein": 1,
+        "preis_aus": 2
+       }
+      ],
+      "lokal": [
+       {
+        "modell": "lokal/modell-a",
+        "preis_ein": 0,
+        "preis_aus": 0
+       }
+      ]
+     }
+    }
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "route": "cloud-a",
+ "modell": "lokal/modell-a"
+}

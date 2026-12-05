@@ -224,10 +224,20 @@ impl<S: Sockel> Write for Strom<S> {
 /// [`io::ErrorKind::TimedOut`] when the time is up before a try, the error of the last try when none connected, and
 /// [`io::ErrorKind::InvalidInput`] for an empty list.
 pub fn verbinden(adressen: &[SocketAddr], ende: Instant) -> io::Result<Strom<TcpStream>> {
+    verbinden_mit(adressen, ende, TcpStream::connect_timeout)
+}
+
+/// [`verbinden`] with the try of one address given as `verbinde`, which gets the address and the limit of the try. The
+/// shares and the order are those of [`verbinden`]; the connecting itself is the only part `verbinde` replaces.
+fn verbinden_mit<S>(
+    adressen: &[SocketAddr],
+    ende: Instant,
+    mut verbinde: impl FnMut(&SocketAddr, Duration) -> io::Result<S>,
+) -> io::Result<Strom<S>> {
     let mut letzter = io::Error::new(io::ErrorKind::InvalidInput, "no address to connect to");
     for (i, a) in adressen.iter().enumerate() {
         let r = rest(ende).ok_or(io::ErrorKind::TimedOut)?;
-        match TcpStream::connect_timeout(a, anteil(r, adressen.len() - i)) {
+        match verbinde(a, anteil(r, adressen.len() - i)) {
             Ok(s) => return Ok(Strom::neu(s, ende)),
             Err(e) => letzter = e,
         }
@@ -731,6 +741,35 @@ mod tests {
         assert_eq!(rest, Duration::ZERO);
         // a first address that fails at once gives its share on: the next two share the 6 s
         assert_eq!(anteil(s(6), 2), s(3));
+    }
+
+    /// The limits that [`verbinden_mit`] gives three tries that all fail at once, with 3 s left at the start: the first try
+    /// gets a third of the rest (about 1 s), the second half of what is left (about 1.5 s), the last all of it (about 3 s).
+    /// The check has a tolerance of 0.5 s, which covers the time the test itself takes.
+    #[test]
+    fn each_try_of_verbinden_gets_its_share_and_the_last_gets_the_whole_rest() {
+        let adressen = [SocketAddr::from(([127, 0, 0, 1], 9)); 3];
+        let mut grenzen = Vec::new();
+        let ende = Instant::now() + Duration::from_secs(3);
+        let ergebnis = verbinden_mit::<()>(&adressen, ende, |_, d| {
+            grenzen.push(d);
+            Err(io::ErrorKind::ConnectionRefused.into())
+        });
+        assert!(ergebnis.is_err());
+        assert_eq!(grenzen.len(), 3, "{grenzen:?}");
+        let naehe = Duration::from_millis(500);
+        let soll = [
+            Duration::from_secs(1),
+            Duration::from_millis(1500),
+            Duration::from_secs(3),
+        ];
+        for (k, (ist, soll)) in grenzen.iter().copied().zip(soll).enumerate() {
+            let abstand = ist.abs_diff(soll);
+            assert!(
+                abstand <= naehe,
+                "try {k}: limit {ist:?}, expected about {soll:?}"
+            );
+        }
     }
 
     /// The tries of [`verbinden`] one by one, as it makes them, with the time of each: (address, duration, result).

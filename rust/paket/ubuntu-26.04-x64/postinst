@@ -551,6 +551,67 @@ if [ -n "$nutzer" ]; then
     lauf_json || log "werkbank: lauf.json nicht geschrieben"
 fi
 
+# Step 2h (home levels of the store of the holder; decision of the orchestrator, 05.12.2026; contract "Skripte des Pakets", postinst, "Heimordner"):
+# before anything starts the holder (step 4b), the levels `.local` and `.local/state` in the home of the user of step 1 are made when they
+# are missing, as the user (setpriv with uid, gid and cleared groups), with mkdir 0700, never following a link: a link or a file at the place
+# makes nothing and marks nothing. Only a level whose mkdir ended with 0 gets one line in the mark $DATEN/heim-angelegt (root:root 0644):
+# the user name and a fixed word (`local`, `state`), never a path. When `state` cannot be made after this run made `.local`, `.local` goes
+# again and nothing is marked. A level that was there before gets no mark; postrm purge removes only marked levels.
+# --- heim begin
+HEIM_MARKE=$DATEN/heim-angelegt
+HEIM_ANLEGEN='cd -P -- "$1" 2>/dev/null || exit 0
+umask 077
+neu=""
+for e in .local state; do
+    if [ ! -e "$e" ] && [ ! -L "$e" ]; then
+        if mkdir -m 0700 -- "$e" 2>/dev/null; then
+            neu="$neu ${e#.}"
+        else
+            break
+        fi
+    fi
+    { [ -d "$e" ] && [ ! -L "$e" ] && [ -O "$e" ] && cd -P -- "$e" 2>/dev/null; } || break
+    if [ "$e" = state ]; then
+        for w in $neu; do printf "%s\n" "$w"; done
+        exit 0
+    fi
+done
+cd -P -- "$1" 2>/dev/null || exit 0
+case " $neu " in *" state "*) [ -d .local ] && [ ! -L .local ] && (cd -P -- .local && rmdir -- state) 2>/dev/null ;; esac
+case " $neu " in *" local "*) rmdir -- .local 2>/dev/null ;; esac
+exit 0'
+
+heim_anlegen() {
+    if ! command -v setpriv >/dev/null 2>&1; then
+        log "werkbank: Heimordner nicht vorbereitet"
+        return 0
+    fi
+    ha_uid=$(id -u "$nutzer" 2>/dev/null) || return 0
+    ha_gid=$(id -g "$nutzer" 2>/dev/null) || return 0
+    case "$ha_uid:$ha_gid" in *[!0-9:]* | :* | *: | 0:*) return 0 ;; esac
+    ha_heim=$(getent passwd "$nutzer" 2>/dev/null | cut -d: -f6)
+    case "$ha_heim" in /*) ;; *) return 0 ;; esac
+    if [ -L "$HEIM_MARKE" ] || { [ -e "$HEIM_MARKE" ] && [ ! -f "$HEIM_MARKE" ]; }; then
+        log "werkbank: Heimordner nicht vorbereitet"
+        return 0
+    fi
+    ha_neu=$(setpriv --reuid="$ha_uid" --regid="$ha_gid" --clear-groups -- /bin/sh -c "$HEIM_ANLEGEN" sh "$ha_heim" 2>/dev/null) || ha_neu=""
+    for ha_w in $ha_neu; do
+        case "$ha_w" in local | state) ;; *) continue ;; esac
+        grep -qxF -- "$nutzer $ha_w" "$HEIM_MARKE" 2>/dev/null && continue
+        printf '%s %s\n' "$nutzer" "$ha_w" >>"$HEIM_MARKE" || log "werkbank: Marke der Heimordner nicht geschrieben"
+    done
+    if [ -f "$HEIM_MARKE" ]; then
+        chown root:root "$HEIM_MARKE" 2>/dev/null
+        chmod 0644 "$HEIM_MARKE" 2>/dev/null
+    fi
+    return 0
+}
+# --- heim end
+if [ -n "$nutzer" ]; then
+    heim_anlegen
+fi
+
 # Step 2b: /etc/werkbank/kern.json and /etc/werkbank/bruecke.json, the start files of the core service (wb-dienst, crate dienst, DI1 and DI12) and
 # of the bridge (wb-bruecke, crate bruecke). Written for the user of step 1, root:root 0644, atomically, like lauf.json. <run> is /run/user/<uid>,
 # the uid comes from `id -u <user>` (never from the environment). The environment of the sessions is exactly TERM (contract 1, "Aufruf Lauf starten":

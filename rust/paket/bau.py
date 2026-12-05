@@ -1184,8 +1184,9 @@ AUSSCHLUSS_PFLICHT = {"windows-x64": ("*.pdb", "*.py", "*.pyc", "*.sh", "*.js", 
 # windows-einschluss ("Kernabbild unter Windows": wb-dienst, wb-bruecke; confirmed by the decision of the orchestrator, 01.12.2026).
 # bin:plattform:wb-plattform is not here: its line in localdumps.txt sets DumpCount 0 without a start check, because the service holds no
 # secret today (decision of the orchestrator, 01.12.2026); the start check, and this entry, come with its first secret.
+# bin:stelle:werkbank-stelle: contract stelle, section 16.2 ("Speicherabbild", W15; the stelle holds the key h1).
 LOCALDUMPS_PFLICHT = ("bin:anmelden:werkbank-anmelden", "bin:halter:werkbank-halter", "bin:modellweg:modellweg", "bin:dienst:wb-dienst",
-                      "bin:bruecke:wb-bruecke")
+                      "bin:bruecke:wb-bruecke", "bin:stelle:werkbank-stelle")
 LOCALDUMPS_ZEILE = re.compile(r"^([a-z0-9][a-z0-9._-]{0,63}\.exe) ([a-z0-9._-]+(?:/[a-z0-9._-]+)*)$")
 # Programs of others that hold a secret of the workbench and get DumpCount 0 without a start check (line `<key> extern`): copilot.exe holds
 # the token of the login (measured in the VM, copilot 1.0.117 over npm; decision of the orchestrator, 01.12.2026). node.exe never gets a
@@ -1728,7 +1729,10 @@ INSTALLORDNER = "agent-workbench"
 # The product folder gets a protected list of its own, in the standard place as in a folder the admin chose (INSTALLFOLDER), so it never
 # inherits the list of the drive (decision of the orchestrator, 05.12.2026): SYSTEM and the administrators full, users read and execute,
 # inherited below, nothing from above. It is the only own row of CreateFolder and of MsiLockPermissionsEx; its component lies in the folder.
-ORDNER_RECHTE = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)"
+# OWNER RIGHTS (OW) only read and execute: the owner of the folder loses its implicit READ_CONTROL and WRITE_DAC (decision of the
+# orchestrator, 05.12.2026, OPEN 05.12.b point 3); owner the administrators and group SYSTEM, as the level below %ProgramData%
+# (decision of the orchestrator, 05.12.2026). alt: "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)".
+ORDNER_RECHTE = "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)"
 ORDNER_RECHTE_SCHLUESSEL = "ordnerrechte:installfolder"
 
 # A first installation stops if the level %ProgramData%\agent-workbench exists in any form (folder, junction); an upgrade and every
@@ -1755,6 +1759,29 @@ EBENE_BEDINGUNG = f"Installed OR {UPGRADE_EIGENSCHAFT} OR NOT {EBENE_EIGENSCHAFT
 EBENE_MELDUNG = (f"Der Ordner %ProgramData%\\{INSTALLORDNER} besteht schon und enthaelt Daten einer frueheren Installation. Wer beim "
                  "Deinstallieren PURGE=1 setzt (msiexec /x <Paket> PURGE=1), entfernt sie mit; nach einer Deinstallation ohne PURGE "
                  "prueft und entfernt ein Administrator den Ordner selbst und installiert dann neu.")
+# A first installation stops if the product folder exists already, empty or not (decision of the orchestrator, 05.12.2026, OPEN
+# 05.12.b point 1): who creates the folder before stays its owner. A first installation is one without the own product (Installed)
+# and without an older one (WIX_UPGRADE_DETECTED from the UpgradeCode); an upgrade and a repair go on. Standard actions only: two
+# DirectorySearch in AppSearch, before the folders are resolved (CostFinalize). With INSTALLFOLDER on the command line the search
+# looks there, without it at the standard place; the search of [INSTALLFOLDER] counts only when the property is set (an empty path
+# finds nothing defined). The switch for an existing empty folder (point 2) needs a program that sees the content; it is not built,
+# so every existing folder stops a first installation (fail closed).
+ORDNER_EIGEN_EIGENSCHAFT = "ORDNER_EIGEN_VORHANDEN"
+ORDNER_EIGEN_SUCHE = "OrdnerEigenSuche"
+ORDNER_EIGEN_SUCHPFAD = "[INSTALLFOLDER]"
+ORDNER_STANDARD_EIGENSCHAFT = "ORDNER_STANDARD_VORHANDEN"
+ORDNER_STANDARD_SUCHE = "OrdnerStandardSuche"
+ORDNER_STANDARD_SUCHPFAD = f"[ProgramFiles64Folder]{INSTALLORDNER}"
+ORDNER_BEDINGUNG = (f"Installed OR {UPGRADE_EIGENSCHAFT} OR NOT ((INSTALLFOLDER AND {ORDNER_EIGEN_EIGENSCHAFT}) OR "
+                    f"(NOT INSTALLFOLDER AND {ORDNER_STANDARD_EIGENSCHAFT}))")
+# point 4: which folder, why, and what an administrator does; the Windows Installer fills in the two folder properties
+ORDNER_MELDUNG = ("Der Programmordner besteht schon: [INSTALLFOLDER] (ohne INSTALLFOLDER auf der Befehlszeile: "
+                  f"[ProgramFiles64Folder]{INSTALLORDNER}). Wer einen Ordner vor der Installation anlegt, bleibt sein Besitzer und "
+                  "koennte seine Rechte spaeter aendern; deshalb installiert das Paket nur in einen Ordner, den es selbst anlegt. Ein "
+                  "Administrator prueft den Inhalt, entfernt den Ordner und installiert dann neu, oder waehlt mit INSTALLFOLDER=<Pfad> "
+                  "einen Ordner, der noch nicht besteht.")
+ORDNER_SUCHEN = ((ORDNER_EIGEN_EIGENSCHAFT, ORDNER_EIGEN_SUCHE, ORDNER_EIGEN_SUCHPFAD),
+                 (ORDNER_STANDARD_EIGENSCHAFT, ORDNER_STANDARD_SUCHE, ORDNER_STANDARD_SUCHPFAD))
 # The merge module as the MSI shows it (measured from the tables of Microsoft_VC143_CRT_x64.msm 14.44.35211): ModuleSignature
 # `Microsoft_VC143_CRT_X64.<GUID>` with the version 14.44, ten amd64 files of the file version 14.44.35211.0 (and ten arm64 files that the
 # module installs only on ARM64, condition of the module).
@@ -1770,11 +1797,25 @@ MSI_STANDARD = ("TARGETDIR", "ProgramFiles64Folder", "CommonAppDataFolder", "Sys
 # The halter starts automatically without a dependency (halter contract, 2.2a); the platform service starts automatically too, because
 # the check wfp needs a running service and nobody starts a demand service after a restart (decision of the orchestrator, 02.12.2026,
 # point 3; alt: demand after the contract windows-einschluss, "Startform des Plattformdienstes"). The service part of the model route
-# depends on wb-halter; it gets its entry with the line `dienst` of its program (point 5).
+# depends on wb-halter; it gets its entry with the line `dienst` of its program (point 5). The admin helper wb-helfer starts
+# automatically without a dependency, because without it the platform service answers projekt_neu with dienst.helfer_fehlt (decision of
+# the orchestrator, 04.12.2026).
+# The stelle starts automatically without a dependency (contract stelle, section 16.2, "Festlegung" of the contract holder, 04.12.2026).
 DIENSTE = {
     "lib/wb-halter.exe": ("wb-halter", "auto", ()),
     "bin/wb-plattform.exe": ("wb-plattform", "auto", ()),
+    "lib/wb-helfer.exe": ("wb-helfer", "auto", ()),
+    "lib/werkbank-stelle.exe": ("wb-stelle", "auto", ()),
 }
+# The one exception of the account `NT SERVICE\<name>`: the admin helper runs as LocalSystem without a password (contract
+# windows-einschluss, section "Admin-Helfer (`helfer`)"; decision of the orchestrator, 04.12.2026), because it changes the loopback
+# exceptions of the system. The column StartName stays empty (null): CreateService then takes LocalSystem, and the element ServiceInstall
+# has no attribute Account. No own security descriptor of the service: start and stop stay with the default of the service manager
+# (administrators and SYSTEM). The gate (code msi_dienst_konto) checks that exactly the services of this set run as LocalSystem and no
+# other service of the MSI does.
+DIENST_LOCALSYSTEM = ("wb-helfer",)
+# Spellings of LocalSystem in the column StartName besides the empty value (case does not count).
+DIENST_LOCALSYSTEM_NAMEN = ("localsystem", ".\\localsystem", "nt authority\\system")
 DIENST_START = {"auto": "2", "demand": "3"}
 DIENST_TYP = "16"
 DIENST_FEHLER = "32769"
@@ -1790,14 +1831,24 @@ DIENST_EREIGNIS_OHNE_START = "162"
 def dienst_ereignis(name):
     """The event of ServiceControl for a service: start, stop and delete, or only stop and delete (DIENST_OHNE_START)."""
     return DIENST_EREIGNIS_OHNE_START if name in DIENST_OHNE_START else DIENST_EREIGNIS
+
+
+def dienst_konto(name):
+    """The value of the column StartName for a service: empty (null, LocalSystem) for DIENST_LOCALSYSTEM, else `NT SERVICE\\<name>`."""
+    return "" if name in DIENST_LOCALSYSTEM else "NT SERVICE\\" + name
+
+
+def ist_localsystem(startname):
+    """Whether a value of the column StartName means the account LocalSystem."""
+    return (startname or "").strip().lower() in ("",) + DIENST_LOCALSYSTEM_NAMEN
 # Event sources in the log Application, registered by a key with TypesSupported 7 (error, warning, information), without an extension of
 # WiX. EventMessageFile (OPEN 41; candidate D of the orchestrator, 04.12.2026, measured in the Windows VM on the same day) names a
 # message file of the system that reports `%1` per id, never a file of the package: a value on a program of the package let the
 # service EventLog hold that file, and on removal and upgrade the Restart Manager of msiexec then stopped EventLog, so every event of the custom actions
-# failed with Win32 1722 (measured in the Windows VM, 04.12.2026). Every event of both sources carries its line as the first
+# failed with Win32 1722 (measured in the Windows VM, 04.12.2026). Every event of each source carries its line as the first
 # insertion string. alt: "without EventMessageFile (decision of the orchestrator, 04.12.2026)"; before: "the value is the installed
 # path of the program of the source, REG_EXPAND_SZ, and only when the program is part of the build."
-EREIGNISQUELLEN = ("wb-halter", "wb-plattform")
+EREIGNISQUELLEN = ("wb-halter", "wb-plattform", "wb-helfer")
 EREIGNIS_SCHLUESSEL = "SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\"
 EREIGNIS_TYPEN = "7"
 EREIGNIS_MELDUNGSDATEI = "%SystemRoot%\\Microsoft.NET\\Framework64\\v4.0.30319\\EventLogMessages.dll"
@@ -1880,7 +1931,6 @@ ENTFERNEN_AKTIONEN = (
     (ENTFERNEN_ALLES_AKTION, ENTFERNEN_ALLES_ARGUMENT, ENTFERNEN_ALLES_BEDINGUNG, "deferred", "ignore", ENTFERNEN_TYP))
 ENTFERNEN_NACH = "StopServices"
 ENTFERNEN_VOR = "DeleteServices"
-BINARY_ERLAUBT = ()
 # A126 (contract rust/spec/paket, "Weitere Zusagen der MSI"; contract rust/spec/gate, section 6.3 and OPEN 6): the MSI starts a program of
 # the tree once, so that the real-time protection has seen it before a person waits. Today only the hook program wb-gate: copilot gives a
 # tool call free when the hook does not answer within timeoutSec, and the first start of a new file took up to 10.3 s (A126). The action
@@ -1892,6 +1942,72 @@ VORSTART_TYP = "3154"
 VORSTART_BEDINGUNG = "NOT REMOVE~=\"ALL\""
 VORSTART_NACH = "InstallFiles"
 VORSTART_VOR = "InstallFinalize"
+# The product folder made and checked by an own small program (decision of the orchestrator, 05.12.2026, after finding W2; contract,
+# addendum "Liste des Produktordners"). No custom action runs a program of the product folder for this (no type 18): a library that is
+# no KnownDLL (vcruntime140.dll, fwpuclnt.dll) would come from that folder first. The program wb-ordner.exe (rust/crates/plattform,
+# src/bin/wb-ordner.rs, built on its own with a static C runtime) lies in the table Binary and runs as type 2 (an EXE from Binary)
+# + 0x400 (deferred) + 0x800 (no impersonation), as SYSTEM, only at a first installation:
+# - `--anlegen` right before CreateFolders makes INSTALLFOLDER by handle from the drive down, with ORDNER_RECHTE given at its creation;
+#   an existing folder, a missing parent or a parent another user could change stops the installation (return checked).
+# - its rollback `--zurueck` right after it (+ 0x100, + 0x40: a rollback cannot stop anything) removes the folder only when it is
+#   empty and carries exactly ORDNER_RECHTE. After, not before: the installer puts a rollback action into the rollback script when it
+#   reaches it, so `--zurueck` is there only once `--anlegen` succeeded and never removes a folder `--anlegen` did not make (a folder
+#   that `--anlegen` made and that fails its read-back it removes itself).
+# - `--pruefen` right after InstallFiles and before the prestart of A126 checks owner and list of every entry, no reparse point and the
+#   content against manifest.json with sha256 (return checked); it checks the result of the MSI and is no defence against a folder
+#   written before: that defence is the stop on an existing folder.
+# The folder reaches the deferred action in its command line: the Windows Installer formats the column Target of a deferred action
+# when it writes the script (hergeleitet; VM case "Argument kommt an"); `"[INSTALLFOLDER]\"` keeps the trailing `\` of the property
+# and closes the quote (two backslashes before a quote are one backslash for the rules of CommandLineToArgvW). No type-51 row with
+# CustomActionData: an EXE never reads that property. Upgrade and repair run none of the three (decision of the orchestrator,
+# 05.12.2026, point 5).
+ORDNER_PROGRAMM = "WbOrdner"
+# Z12: the one allowed name of the table Binary is this program (decision of the orchestrator, 05.12.2026). alt: none.
+BINARY_ERLAUBT = (ORDNER_PROGRAMM,)
+ORDNER_TYP = "3074"
+ORDNER_ZURUECK_TYP = "3394"
+ORDNER_BEDINGUNG_ERST = EINRICHTEN_ERST_BEDINGUNG
+ORDNER_ANLEGEN_AKTION = "WbOrdnerAnlegen"
+ORDNER_ZURUECK_AKTION = "WbOrdnerAnlegenZurueck"
+ORDNER_PRUEFEN_AKTION = "WbOrdnerPruefen"
+ORDNER_ARGUMENT = "\"[INSTALLFOLDER]\\\""
+# (action, argument, Execute, Return, type) of the rows before CreateFolders, in the order of the sequence
+ORDNER_ANLEGEN_AKTIONEN = (
+    (ORDNER_ANLEGEN_AKTION, "--anlegen " + ORDNER_ARGUMENT, "deferred", "check", ORDNER_TYP),
+    (ORDNER_ZURUECK_AKTION, "--zurueck " + ORDNER_ARGUMENT, "rollback", "ignore", ORDNER_ZURUECK_TYP))
+ORDNER_PRUEFEN = (ORDNER_PRUEFEN_AKTION, "--pruefen " + ORDNER_ARGUMENT, "deferred", "check", ORDNER_TYP)
+ORDNER_ANLEGEN_VOR = "CreateFolders"
+ORDNER_ANLEGEN_NACH = "InstallInitialize"
+ORDNER_PRUEFEN_NACH = "InstallFiles"
+ORDNER_PRUEFEN_VOR = "InstallFinalize"
+# The imports of wb-ordner.exe: KnownDLLs (HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\KnownDLLs) and exactly one API set, a
+# fixed list without a pattern, measured on the msvc build with llvm-objdump -p (contract, addendum "Liste des Produktordners"). A DLL
+# outside it is red and goes to the orchestrator as a finding, never silently into this list. The C runtime is static: vcruntime140.dll
+# is red too. The one entry outside the KnownDLLs, api-ms-win-core-synch-l1-2-0.dll (decision of the orchestrator, 05.12.2026): names of
+# API sets are virtual; the loader resolves them through the ApiSetSchema (here to kernelbase.dll, a KnownDLL) and never searches them
+# in the folder of the program (hergeleitet from the Windows documentation on API sets). The Rust std needs WaitOnAddress and
+# WakeByAddressAll from it. No other api-ms-win-* name; a VM case with Process Monitor checks that no file of this name is touched
+# outside System32 (if one is, this exception falls). alt: advapi32.dll, kernel32.dll, ntdll.dll only.
+ORDNER_PROGRAMM_IMPORTE = frozenset(("advapi32.dll", "api-ms-win-core-synch-l1-2-0.dll", "kernel32.dll", "ntdll.dll"))
+
+
+def ordnerprogramm_pruefen(pfad):
+    """Problems (code, reason, detail) of the program wb-ordner.exe for the table Binary: ordner_pe_form (no readable PE32+),
+    ordner_import (a DLL outside ORDNER_PROGRAMM_IMPORTE, also one of the C runtime), ordner_ladeflag (DependentLoadFlags is not 0x800),
+    attrappe_im_programm (the marker of the stand-in)."""
+    try:
+        with open(pfad, "rb") as f:
+            roh = f.read()
+        namen = pe_importe(roh)
+        art, wert = pe_ladeflag(roh)
+    except (OSError, ValueError) as e:
+        return [("ordner_pe_form", "wb-ordner ist keine lesbare PE32+-Datei", f"{pfad}: {e}")]
+    probleme = [("ordner_import", "wb-ordner importiert eine DLL ausserhalb der festen Liste", f"{pfad}: {n}")
+                for n in sorted(namen) if n not in ORDNER_PROGRAMM_IMPORTE]
+    if art != "ok" or wert != LADEFLAG_PFLICHT:
+        probleme.append(("ordner_ladeflag", "DependentLoadFlags von wb-ordner ist nicht 0x800", f"{pfad}: {art} {wert}"))
+    probleme += attrappe_pruefen([pfad])
+    return probleme
 
 
 def msi_guid(art, schluessel):
@@ -1961,7 +2077,8 @@ def wxs_text(version, dateien, localdumps):
         if ziel in DIENSTE:
             name, start, abhaengig = DIENSTE[ziel]
             zeilen.append(f"{einzug}  <ServiceInstall Id=\"{msi_id('installation', name)}\" Name=\"{name}\" DisplayName=\"{name}\" Type=\"ownProcess\""
-                          f" Start=\"{start}\" ErrorControl=\"normal\" Vital=\"yes\" Account=\"NT SERVICE\\{name}\"" + (">" if abhaengig else " />"))
+                          f" Start=\"{start}\" ErrorControl=\"normal\" Vital=\"yes\""
+                          + (f" Account=\"{dienst_konto(name)}\"" if dienst_konto(name) else "") + (">" if abhaengig else " />"))
             for dienst in abhaengig:
                 zeilen.append(f"{einzug}    <ServiceDependency Id=\"{dienst}\" />")
             if abhaengig:
@@ -2003,25 +2120,42 @@ def wxs_text(version, dateien, localdumps):
         f"      <DirectorySearch Id=\"{EBENE_SUCHE}\" Path={quoteattr(EBENE_SUCHPFAD)} Depth=\"0\" AssignToProperty=\"yes\" />",
         "    </Property>",
         f"    <Launch Condition={quoteattr(EBENE_BEDINGUNG)} Message={quoteattr(EBENE_MELDUNG)} />",
-        f"    {PURGE_SICHER}",
     ]
+    for eigenschaft, suche, pfad in ORDNER_SUCHEN:
+        kopf += [f"    <Property Id=\"{eigenschaft}\">",
+                 f"      <DirectorySearch Id=\"{suche}\" Path={quoteattr(pfad)} Depth=\"0\" AssignToProperty=\"yes\" />",
+                 "    </Property>"]
+    kopf += [
+        f"    <Launch Condition={quoteattr(ORDNER_BEDINGUNG)} Message={quoteattr(ORDNER_MELDUNG)} />",
+        f"    {PURGE_SICHER}",
+        # the product folder by the program of the table Binary (decision of the orchestrator, 05.12.2026), at every build
+        f"    <Binary Id=\"{ORDNER_PROGRAMM}\" SourceFile=\"$(var.OrdnerProgramm)\" />",
+    ]
+    kopf += [f"    <CustomAction Id=\"{aktion}\" BinaryRef=\"{ORDNER_PROGRAMM}\" ExeCommand={quoteattr(argument)}"
+             f" Execute=\"{ausfuehrung}\" Impersonate=\"no\" Return=\"{rueckgabe}\" />"
+             for aktion, argument, ausfuehrung, rueckgabe, _ in ORDNER_ANLEGEN_AKTIONEN + (ORDNER_PRUEFEN,)]
     if any(ziel == EINRICHTEN_ZIEL for ziel, _ in dateien):
         kopf += [f"    <CustomAction Id=\"{aktion}\" FileRef=\"{msi_id('datei', EINRICHTEN_ZIEL)}\" ExeCommand={quoteattr(argument)}"
                  f" Execute=\"{ausfuehrung}\" Impersonate=\"no\" Return=\"{rueckgabe}\" />"
                  for aktion, argument, _, ausfuehrung, rueckgabe, _ in EINRICHTEN_AKTIONEN + ENTFERNEN_AKTIONEN]
-    folge = []
+    # --anlegen first, then its rollback (only a folder --anlegen made gets the rollback), both before CreateFolders;
+    # --pruefen right after InstallFiles
+    folge = [f"      <Custom Action=\"{ORDNER_ANLEGEN_AKTION}\" Before=\"{ORDNER_ZURUECK_AKTION}\" Condition={quoteattr(ORDNER_BEDINGUNG_ERST)} />",
+             f"      <Custom Action=\"{ORDNER_ZURUECK_AKTION}\" Before=\"{ORDNER_ANLEGEN_VOR}\" Condition={quoteattr(ORDNER_BEDINGUNG_ERST)} />",
+             f"      <Custom Action=\"{ORDNER_PRUEFEN_AKTION}\" After=\"{ORDNER_PRUEFEN_NACH}\" Condition={quoteattr(ORDNER_BEDINGUNG_ERST)} />"]
     if any(ziel == EINRICHTEN_ZIEL for ziel, _ in dateien):
         for nach, aktionen in ((EINRICHTEN_NACH, EINRICHTEN_AKTIONEN), (ENTFERNEN_NACH, ENTFERNEN_AKTIONEN)):
             vorher = nach
             for aktion, _, bedingung, *_ in aktionen:
                 folge.append(f"      <Custom Action=\"{aktion}\" After=\"{vorher}\" Condition={quoteattr(bedingung)} />")
                 vorher = aktion
-    # A126: the prestart of each program of VORSTART that lies in the tree, right after InstallFiles
+    # A126: the prestart of each program of VORSTART that lies in the tree, after InstallFiles and after the check of the folder
+    # (alt: After="InstallFiles")
     for ziel, aktion, argument in VORSTART:
         if any(z == ziel for z, _ in dateien):
             kopf.append(f"    <CustomAction Id=\"{aktion}\" FileRef=\"{msi_id('datei', ziel)}\" ExeCommand={quoteattr(argument)}"
                         " Execute=\"deferred\" Impersonate=\"no\" Return=\"ignore\" />")
-            folge.append(f"      <Custom Action=\"{aktion}\" After=\"{VORSTART_NACH}\" Condition={quoteattr(VORSTART_BEDINGUNG)} />")
+            folge.append(f"      <Custom Action=\"{aktion}\" After=\"{ORDNER_PRUEFEN_AKTION}\" Condition={quoteattr(VORSTART_BEDINGUNG)} />")
     if folge:
         kopf += ["    <InstallExecuteSequence>"] + folge + ["    </InstallExecuteSequence>"]
     kopf += [
@@ -2287,7 +2421,8 @@ def dienst_fassung_pruefen(rust, version):
 
 def befehl_msi(a):
     """Step 7: version of the package checked against the crate `dienst` (F2), merge module checked and unpacked, tree read, `crt` and
-    the check for the stand-in over every own program of the tree (before WiX, fail closed), source written, WiX checked, `wix build`.
+    the check for the stand-in over every own program of the tree (before WiX, fail closed), the program of the product folder checked
+    (ordnerprogramm_pruefen: imports, load flag, stand-in), source written, WiX checked, `wix build`.
     Exit 65 for a version other than that of the crate `dienst`, the tree, the manifest, the list of the merge module, a red `crt` or the
     marker of the stand-in in a program, 70 for a wrong sha256 of the merge module or a failed build, 127 for WiX missing, of another
     version, or a machine that is not Windows (WiX 5 runs only there)."""
@@ -2304,7 +2439,7 @@ def befehl_msi(a):
         fehler(f"paket.{probleme[0][0]}", "Merge Module weicht von merge-module.txt ab", [probleme[0][1]], 70)
     dateien = stufe_lesen(ref, a.stufe, a.version, a.geruest)
     programme = lieferprogramme(a.rust, a.stufe, dateien)
-    for probleme in (crt_pruefen(programme), attrappe_pruefen(programme)):
+    for probleme in (crt_pruefen(programme), attrappe_pruefen(programme), ordnerprogramm_pruefen(a.ordnerprogramm)):
         if probleme:
             fehler(f"paket.{probleme[0][0]}", probleme[0][1], [f"{c}: {d}" for c, _, d in probleme])
     try:
@@ -2324,7 +2459,8 @@ def befehl_msi(a):
         fehler("paket.wix_fassung", f"wix hat nicht die Fassung {WIX_FASSUNG}", [(r.stdout + r.stderr).strip()[-200:]], 127)
     msi = os.path.join(a.ausgabe, msi_dateiname(a.version))
     befehl = [wix, "build", "-arch", "x64", "-pdbtype", "none", "-intermediatefolder", os.path.join(a.arbeit, "zwischen"),
-              "-d", "Stufe=" + os.path.abspath(a.stufe), "-d", "MergeModul=" + os.path.abspath(msm), "-o", msi, wxs]
+              "-d", "Stufe=" + os.path.abspath(a.stufe), "-d", "MergeModul=" + os.path.abspath(msm),
+              "-d", "OrdnerProgramm=" + os.path.abspath(a.ordnerprogramm), "-o", msi, wxs]
     r = subprocess.run(befehl, capture_output=True, text=True, check=False)
     if r.returncode != 0 or not os.path.isfile(msi):
         fehler("paket.wix_build", f"wix build endete mit {r.returncode}", (r.stdout + r.stderr).strip().split("\n")[-20:], 70)
@@ -2380,7 +2516,15 @@ def dienste_pruefen(tab, ziele, gefunden, endung):
         return tuple(d for d in (wert or "").split("[~]") if d)
 
     dienste = [(ziel, *DIENSTE[ziel]) for ziel in sorted(DIENSTE) if ziel in {z.lower() for z in ziele}]
-    soll = sorted((name, name, DIENST_TYP, DIENST_START[start], DIENST_FEHLER, "", tuple(dep), "NT SERVICE\\" + name, "", "",
+    # LocalSystem only for DIENST_LOCALSYSTEM (contract windows-einschluss, "Admin-Helfer (`helfer`)"): every other service under
+    # LocalSystem is red, and a service of the set under another account too; both with their own code before the comparison of the rows
+    for s in tab.get("ServiceInstall", []):
+        name, konto = s.get("Name") or "", s.get("StartName")
+        if ist_localsystem(konto) and name not in DIENST_LOCALSYSTEM:
+            probleme.append(("msi_dienst_konto", f"LocalSystem ohne Ausnahme: {name}"))
+        elif name in DIENST_LOCALSYSTEM and (konto or "") != "":
+            probleme.append(("msi_dienst_konto", f"{name} unter {konto} statt LocalSystem (StartName leer)"))
+    soll = sorted((name, name, DIENST_TYP, DIENST_START[start], DIENST_FEHLER, "", tuple(dep), dienst_konto(name), "", "",
                    zeile_von(ziel, "Component_"), "") for ziel, name, start, dep in dienste)
     ist = sorted((s.get("Name"), s.get("DisplayName"), s.get("ServiceType"), s.get("StartType"), s.get("ErrorControl"),
                   s.get("LoadOrderGroup"), abhaengig(s.get("Dependencies")), s.get("StartName"), s.get("Password"), s.get("Arguments"),
@@ -2412,7 +2556,9 @@ def dienste_pruefen(tab, ziele, gefunden, endung):
             for aktion, argument, _, _, _, typ in EINRICHTEN_AKTIONEN + ENTFERNEN_AKTIONEN] if einrichten else []
     # A126: one prestart row per program of VORSTART in the tree, on its own file (none without the file)
     vorstart = [(ziel, aktion, argument) for ziel, aktion, argument in VORSTART if ziel in {z.lower() for z in ziele}]
-    soll = sorted(soll + [(aktion, VORSTART_TYP, zeile_von(ziel, "File"), argument) for ziel, aktion, argument in vorstart])
+    soll = sorted(soll + [(aktion, VORSTART_TYP, zeile_von(ziel, "File"), argument) for ziel, aktion, argument in vorstart]
+                  # the three rows of the product folder on the program of the table Binary, at every build (05.12.2026)
+                  + [(aktion, typ, ORDNER_PROGRAMM, argument) for aktion, argument, _, _, typ in ORDNER_ANLEGEN_AKTIONEN + (ORDNER_PRUEFEN,)])
     if sorted(eigene) != soll:
         probleme.append(("msi_custom_action", f"CustomAction {eigene} statt {soll}"))
     folge = {}
@@ -2438,6 +2584,22 @@ def dienste_pruefen(tab, ziele, gefunden, endung):
     else:
         for aktion in [a for a, *_ in EINRICHTEN_AKTIONEN + ENTFERNEN_AKTIONEN if a in folge]:
             probleme.append(("msi_custom_action", f"InstallExecuteSequence {aktion} ohne {EINRICHTEN_ZIEL}"))
+    # the product folder: InstallInitialize < --anlegen < its rollback < CreateFolders, and InstallFiles < --pruefen < the
+    # prestart of A126 (when its program lies in the tree) < InstallFinalize; each once, with the condition of a first installation
+    ketten = [[ORDNER_ANLEGEN_NACH] + [a for a, *_ in ORDNER_ANLEGEN_AKTIONEN] + [ORDNER_ANLEGEN_VOR],
+              [ORDNER_PRUEFEN_NACH, ORDNER_PRUEFEN_AKTION] + [a for _, a, _ in vorstart] + [ORDNER_PRUEFEN_VOR]]
+    eigen = {a for a, *_ in ORDNER_ANLEGEN_AKTIONEN} | {ORDNER_PRUEFEN_AKTION}
+    for namen in ketten:
+        kette = [folge.get(n, []) for n in namen]
+        try:
+            gut = (all(len(z) == 1 for z in kette)
+                   and all(z[0].get("Condition") == ORDNER_BEDINGUNG_ERST for n, z in zip(namen, kette) if n in eigen)
+                   and all(int(a[0]["Sequence"]) < int(b[0]["Sequence"]) for a, b in zip(kette, kette[1:])))
+        except (KeyError, ValueError):
+            gut = False
+        if not gut:
+            probleme.append(("msi_ordner_aktion", f"InstallExecuteSequence {namen[0]} .. {namen[-1]}: "
+                                                  f"{[[(s.get('Action'), s.get('Condition'), s.get('Sequence')) for s in z] for z in kette]}"))
     # A126: InstallFiles < prestart < InstallFinalize, once, with its condition; without its file no row
     for ziel, aktion, argument in VORSTART:
         if (ziel, aktion, argument) not in vorstart:
@@ -2557,6 +2719,9 @@ def msi_tabellen_pruefen(text, ziele, version, mergemodul_fassung, localdumps):
     for b in tab.get("Binary", []):
         if b.get("Name") not in BINARY_ERLAUBT:
             probleme.append(("msi_wix_binary", b.get("Name", "")))
+    # the program of the product folder lies exactly once in Binary (decision of the orchestrator, 05.12.2026)
+    if [b.get("Name") for b in tab.get("Binary", [])].count(ORDNER_PROGRAMM) != 1:
+        probleme.append(("msi_ordner_aktion", f"Binary {[b.get('Name') for b in tab.get('Binary', [])]} statt genau {ORDNER_PROGRAMM}"))
     # nothing of the MSI below %ProgramData%: --einrichten --erst creates the level and its folders with their descriptor (part B3,
     # decision of the orchestrator, 02.12.2026, point 2); an own row in CreateFolder or MsiLockPermissionsEx, or an own folder below
     # CommonAppDataFolder, is red. The one exception is the list of the product folder (decision of the orchestrator, 05.12.2026):
@@ -2584,14 +2749,23 @@ def msi_tabellen_pruefen(text, ziele, version, mergemodul_fassung, localdumps):
             or rechte_komponente.get("Condition")):
         probleme.append(("msi_ordnerrechte", f"CreateFolder {len(eigene_ordner)}, MsiLockPermissionsEx {len(eigene_listen)} "
                                              f"(Soll je 1, INSTALLFOLDER, {ORDNER_RECHTE})"))
-    # a first installation stops on an existing level (AppSearch, DrLocator, LaunchCondition); the merge module brings its own rows
+    # a first installation stops on an existing level and on an existing product folder (AppSearch, DrLocator, LaunchCondition); the
+    # merge module brings its own rows. alt: only the search of the level (one own row in AppSearch and in DrLocator).
     eigen = [a for a in tab["AppSearch"] if not (endung and a.get("Property", "").lower().endswith(endung))]
     such = [d for d in tab["DrLocator"] if d.get("Signature_") == EBENE_SUCHE]
-    if [(a.get("Property"), a.get("Signature_")) for a in eigen] != [(EBENE_EIGENSCHAFT, EBENE_SUCHE)]:
+    if sorted((a.get("Property"), a.get("Signature_")) for a in eigen) != sorted(
+            [(EBENE_EIGENSCHAFT, EBENE_SUCHE)] + [(e, s) for e, s, _ in ORDNER_SUCHEN]):
         probleme.append(("msi_ebene_suche", f"AppSearch {[(a.get('Property'), a.get('Signature_')) for a in eigen]}"))
-    if (len(tab["DrLocator"]) != 1 or len(such) != 1 or such[0].get("Parent") != "" or such[0].get("Path") != EBENE_SUCHPFAD
-            or such[0].get("Depth") not in ("", "0")):
+    if (len(tab["DrLocator"]) != 1 + len(ORDNER_SUCHEN) or len(such) != 1 or such[0].get("Parent") != ""
+            or such[0].get("Path") != EBENE_SUCHPFAD or such[0].get("Depth") not in ("", "0")):
         probleme.append(("msi_ebene_suche", f"DrLocator {tab['DrLocator']}"))
+    for _, suche, pfad in ORDNER_SUCHEN:
+        zeilen_suche = [d for d in tab["DrLocator"] if d.get("Signature_") == suche]
+        if (len(zeilen_suche) != 1 or zeilen_suche[0].get("Parent") != "" or zeilen_suche[0].get("Path") != pfad
+                or zeilen_suche[0].get("Depth") not in ("", "0")):
+            probleme.append(("msi_ordner_vorhanden", f"DrLocator {suche}: {zeilen_suche}"))
+    if [b for b in tab["LaunchCondition"] if b.get("Condition") == ORDNER_BEDINGUNG and b.get("Description") == ORDNER_MELDUNG] == []:
+        probleme.append(("msi_ordner_vorhanden", f"LaunchCondition {[b.get('Condition') for b in tab['LaunchCondition']]}"))
     if not any(u.get("ActionProperty") == UPGRADE_EIGENSCHAFT and u.get("UpgradeCode") == msi_guid("upgrade", "windows-x64")
                for u in tab["Upgrade"]):
         probleme.append(("msi_ebene_bedingung", f"Upgrade ohne {UPGRADE_EIGENSCHAFT}"))
@@ -2707,6 +2881,8 @@ def main():
     ms.add_argument("--ausgabe", required=True)
     ms.add_argument("--arbeit", required=True)
     ms.add_argument("--wix", default=None)
+    # wb-ordner.exe of its own build (static C runtime), the program of the table Binary (decision of the orchestrator, 05.12.2026)
+    ms.add_argument("--ordnerprogramm", required=True)
     ms.add_argument("--geruest", action="store_true")
     mt = s.add_parser("msi-tor")
     mt.add_argument("--rust", required=True)

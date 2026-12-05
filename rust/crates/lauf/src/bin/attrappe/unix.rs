@@ -7,10 +7,15 @@
 //!   a child to which the kernel does not deliver the signal (`AppArmor` `signal` denied to the starter);
 //! - `bereit`: binds the Unix socket named after `--socket`, writes the ready line and waits for ever;
 //! - `stumm`: writes nothing and waits; `zeile:<text>`: writes `<text>` and LF and waits; `ende:<n>`: ends with `n`;
+//! - `schlaefer`: starts `/bin/sh -c "sleep 30"` (a child whose command line names no path of the test world), then
+//!   behaves as `stumm`;
 //! - `probe <marke> <pfad>...`: the harness probe. Writes on standard output the environment (`env <name>=<value>`),
 //!   its open descriptors (`fd <n> <target>`), the number of entries of `/proc/*/environ` that hold the mark
 //!   (`environ_treffer <n>`), the parent PID and for every further path whether it can be opened (`pfad <p> <result>`);
 //!   `schreib:<pfad>` tries to make the file and reports `schreib <pfad> <result>`.
+//!
+//! With `--list-models` and `-e <file>` (the pre-run of `pi`) it stands for `pi` that loaded the shell: before every
+//! behaviour and record it writes the mark `wb-gate: geladen` on standard error and ends with 0.
 //!
 //! When `package.json` beside the program names it as the main package of the cloud harness (`name` is
 //! `@github/copilot`, `bin.copilot` its file name), it first acts like the loader of the CLI (contract 1, "Paket der
@@ -275,6 +280,12 @@ pub fn main() -> std::process::ExitCode {
     if let Some(code) = sea(&args) {
         return code;
     }
+    // the pre-run of `pi` with a shell (`-e`): stands for `pi` that loaded the shell, so it writes the mark of the shell
+    // on standard error and ends with 0, before it records anything
+    if args.iter().any(|a| a == "--list-models") && option(&args, "-e").is_some() {
+        let _ = std::io::stderr().write_all(b"wb-gate: geladen\n");
+        return std::process::ExitCode::SUCCESS;
+    }
     let verhalten = std::fs::read_to_string(neben(".verhalten")).unwrap_or_default();
     let verhalten = verhalten.trim_end_matches('\n');
     let verhalten = match verhalten.strip_prefix("taub:") {
@@ -312,6 +323,16 @@ pub fn main() -> std::process::ExitCode {
     if let Some(zeile) = verhalten.strip_prefix("zeile:") {
         let _ = writeln!(aus, "{zeile}");
         let _ = aus.flush();
+        warten();
+    }
+    if verhalten == "schlaefer" {
+        // the child is left to the enclosure: it is neither waited for nor ended here
+        let _ = std::process::Command::new("/bin/sh")
+            .args(["-c", "sleep 30"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
         warten();
     }
     if verhalten == "stumm" {

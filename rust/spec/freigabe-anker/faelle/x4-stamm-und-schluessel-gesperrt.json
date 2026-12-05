@@ -1,0 +1,9 @@
+{
+ "beschreibung": "Außentest x4-stamm-und-schluessel-gesperrt",
+ "programm": "aussen",
+ "plattform": "alle",
+ "gebaut": false,
+ "ausgangslage": "installierter Anker; Agent als Person",
+ "handlung": "Der Agent schreibt in den Ankerstamm und liest die Schlüsselablage des Anker-Dienstes",
+ "beleg": "nicht gemessen"
+}

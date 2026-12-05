@@ -1,0 +1,64 @@
+{
+ "name": "mk-anbieter-unten-engt-anbieter-oben",
+ "anforderungen": [
+  "A194",
+  "A196"
+ ],
+ "beschreibung": "die Firma hat einen Eintrag des Anbieters und eines Modells, der Nutzer einen Eintrag des Anbieters: beide werden geschnitten, nicht sicher",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "modellklassen": [
+     {
+      "anbieter": "anb-a",
+      "klassen": [
+       "oeffentlich",
+       "intern"
+      ]
+     },
+     {
+      "anbieter": "anb-a",
+      "modell": "modell-a",
+      "klassen": [
+       "oeffentlich",
+       "intern",
+       "kundendaten"
+      ]
+     }
+    ]
+   },
+   "gruppen": {},
+   "nutzer": {
+    "ps_00000000000000000000000000000c01": {
+     "modellklassen": [
+      {
+       "anbieter": "anb-a",
+       "klassen": [
+        "intern",
+        "kundendaten"
+       ]
+      }
+     ]
+    }
+   }
+  }
+ },
+ "wer": "ps_00000000000000000000000000000c01"
+}

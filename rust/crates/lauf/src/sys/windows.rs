@@ -1,7 +1,8 @@
 //! "Lauf starten" under Windows (contract 1, "Plattformen in Fassung 1"): the order of [`crate::ablauf_win`] against the system
-//! [`Echt`], whose every call goes through `winsys` (step 4b through `modellwahl`). Steps 0 to 6b run; the start ends at the
-//! first step whose Windows form is missing, step 6c ([`crate::plattform::luecke`]). The only files of its own are those of the
-//! folder mark of step 5b; this program makes no folder of its own and starts no child.
+//! [`Echt`], whose every call goes through `winsys` (step 4b through `modellwahl`). Steps 0 to 6b run, then steps 6c and 6d up to
+//! the grants; the start ends at the first part whose Windows form is missing, the grants of step 6d
+//! ([`crate::plattform::luecke`]). The only files of its own are those of the folder mark of step 5b;
+//! this program makes no folder of its own and starts no child.
 //!
 //! Each step lays its calls of the system into functions of its own below [`Echt`], in a section of its own before the tests,
 //! so that steps built side by side touch different places.
@@ -400,6 +401,119 @@ impl crate::arbeitsordner_win::ArbeitsordnerSystem for Echt {
 
     fn schluessel(&self, griff: &std::fs::File) -> Option<String> {
         winsys::ordner_schluessel_von(griff).ok()
+    }
+}
+
+// ---- Steps 6c and 6d: the control pipe of the platform service and the profile ----------------------------------------------
+
+/// The connection of step 6c: the SID of the platform service, which every request checks as the owner of the pipe instance
+/// before the first byte goes out (`winsys::steuer_anfrage`, time limit 3 s).
+pub struct Steuer {
+    besitzer: winsys::Sid,
+}
+
+impl crate::ablauf_win::steuer::Steuerweg for Steuer {
+    fn anfrage(&mut self, zeile: &[u8]) -> Option<Vec<u8>> {
+        winsys::steuer_anfrage(winsys::STEUER_PIPE, &self.besitzer, zeile).ok()
+    }
+}
+
+impl crate::ablauf_win::steuer::SteuerSystem for Echt {
+    type Steuer = Steuer;
+
+    fn steuer_oeffnen(&self) -> Option<Steuer> {
+        winsys::konto_sid(winsys::PLATTFORM_KONTO)
+            .ok()
+            .map(|besitzer| Steuer { besitzer })
+    }
+
+    fn profil(&self, schluessel: &str) -> Option<crate::ablauf_win::steuer::Projekt> {
+        let ich = winsys::eigene_sid().ok()?;
+        let name = winsys::appcontainer_name(&ich, schluessel).ok()?;
+        let sid = winsys::profil_anlegen(&name).ok()?;
+        Some(crate::ablauf_win::steuer::Projekt {
+            name,
+            sid: sid.text(),
+        })
+    }
+}
+
+// ---- Steps 7a and 7b: the helpers of the session in their own jobs ---------------------------------------------------------
+
+/// A helper of the session, held in its job with `KILL_ON_JOB_CLOSE`: dropping it ends every process of the job.
+pub struct Hilfe {
+    _job: winsys::HilfsJob,
+}
+
+impl crate::ablauf_win::hilfe::HilfeSystem for Echt {
+    type Hilfe = Hilfe;
+
+    fn hilfe_starten(
+        &self,
+        programm: &Path,
+        args: &[String],
+        frist: std::time::Duration,
+    ) -> Result<(Hilfe, Vec<u8>), crate::ablauf_win::hilfe::Ausfall> {
+        hilfe_starten(programm, args, frist)
+    }
+}
+
+/// The start of a helper (`winsys::im_job_starten`): an empty environment except `SystemRoot`, taken from the system and never
+/// from the own environment (Winsock needs it; derived, measured in the VM set), standard input empty, standard error
+/// discarded, standard output a pipe whose first line a thread reads within `frist`. When the limit passes, the job is dropped
+/// and ends the helper; the thread then reads the end of the pipe and ends too.
+fn hilfe_starten(
+    programm: &Path,
+    args: &[String],
+    frist: std::time::Duration,
+) -> Result<(Hilfe, Vec<u8>), crate::ablauf_win::hilfe::Ausfall> {
+    use crate::ablauf_win::hilfe::{Ausfall, erste_zeile};
+    use std::process::Stdio;
+    let system = winsys::windows_ordner().map_err(|_| Ausfall::NichtBereit)?;
+    let mut befehl = std::process::Command::new(programm);
+    befehl
+        .args(args)
+        .env_clear()
+        .env("SystemRoot", system)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut job = winsys::im_job_starten(&mut befehl).map_err(|e| match e {
+        winsys::Fehler::Fehlt => Ausfall::Fehlt,
+        _ => Ausfall::NichtBereit,
+    })?;
+    let aus = job.kind().stdout.take().ok_or(Ausfall::NichtBereit)?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(erste_zeile(aus));
+    });
+    match rx.recv_timeout(frist) {
+        Ok(Some(zeile)) => Ok((Hilfe { _job: job }, zeile)),
+        _ => Err(Ausfall::NichtBereit),
+    }
+}
+
+impl crate::ablauf_win::uebergabe::StarterSystem for Echt {
+    type Starter = std::process::Child;
+
+    fn starter_starten(
+        &self,
+        argv: &[String],
+        ordner: &Path,
+        umgebung: &[(String, String)],
+    ) -> Option<std::process::Child> {
+        let (programm, rest) = argv.split_first()?;
+        std::process::Command::new(programm)
+            .args(rest)
+            .current_dir(ordner)
+            .env_clear()
+            .envs(umgebung.iter().map(|(n, w)| (n, w)))
+            .spawn()
+            .ok()
+    }
+
+    fn starter_warten(&self, mut starter: std::process::Child) -> Option<i32> {
+        starter.wait().ok()?.code()
     }
 }
 

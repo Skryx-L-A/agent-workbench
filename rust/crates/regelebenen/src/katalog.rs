@@ -93,6 +93,10 @@ pub enum Typ {
     Sperrliste,
     /// The MCP servers of the gate (15.15, gate 5.4): at most 64 distinct keys after [`ist_kennung`].
     Serverliste,
+    /// The prices per route and model (15.16, A85): `{}` or the closed form of [`preise_gut`].
+    Preise,
+    /// The data classes per provider and model (15.20, A194): at most 256 entries after [`modellklasse`], no pair twice.
+    Modellklassen,
 }
 
 /// The default of a key, as a value without a heap.
@@ -110,6 +114,8 @@ pub enum Vorgabe {
     Liste,
     /// `false` ("aus").
     Aus,
+    /// `true` ("an"); only `kosten.mitschreiben` (15.16, A85).
+    An,
 }
 
 impl Vorgabe {
@@ -123,6 +129,7 @@ impl Vorgabe {
             Vorgabe::Objekt => Value::Object(Map::new()),
             Vorgabe::Liste => Value::Array(Vec::new()),
             Vorgabe::Aus => Value::Bool(false),
+            Vorgabe::An => Value::Bool(true),
         }
     }
 }
@@ -196,6 +203,22 @@ pub const SERVER_MAX: usize = 64;
 pub const GATE_SPERRLISTE: &str = "gate.sperrliste";
 /// The key of the MCP servers of the gate (15.15).
 pub const GATE_MCP: &str = "gate.mcp";
+/// The key of the prices per route and model (15.16, A85).
+pub const KOSTEN_PREISE: &str = "kosten.preise";
+/// The key of the switch that writes the costs in money (15.16, A85).
+pub const KOSTEN_MITSCHREIBEN: &str = "kosten.mitschreiben";
+/// Most routes of `kosten.preise` (15.16).
+pub const PREISROUTEN_MAX: usize = 64;
+/// Most models of one route of `kosten.preise` (15.16).
+pub const PREISMODELLE_MAX: usize = 16;
+/// Largest price per token in 10^-`einheit` of the currency (15.16, as the registry of the gateway, contract 7 section 3).
+pub const PREIS_MAX: i64 = 1_000_000;
+/// Largest `einheit` (15.16, as the registry of the gateway).
+pub const EINHEIT_MAX: i64 = 9;
+/// The key of the data classes per provider and model (15.20, A194).
+pub const MODELLKLASSEN: &str = "modellklassen";
+/// Most entries of `modellklassen` on one level (15.20).
+pub const MODELLKLASSEN_MAX: usize = 256;
 
 const ALLE: &[Platz] = &[Platz::Firma, Platz::Gruppe, Platz::Nutzer];
 const NUR_FIRMA: &[Platz] = &[Platz::Firma];
@@ -219,7 +242,7 @@ const fn e(
 }
 
 /// The catalogue of the pilot, in the order of the table of 15.1.
-pub const KATALOG: [Eintrag; 21] = [
+pub const KATALOG: [Eintrag; 24] = [
     e(
         "aussehen.thema",
         Bereich::Nutzer,
@@ -387,6 +410,30 @@ pub const KATALOG: [Eintrag; 21] = [
         Typ::Serverliste,
         Vorgabe::Liste,
         Richtung::NurFirma,
+    ), // the price per route and model (15.16, A85): only the company, read by the start of a run
+    e(
+        KOSTEN_PREISE,
+        Bereich::Admin,
+        NUR_FIRMA,
+        Typ::Preise,
+        Vorgabe::Objekt,
+        Richtung::NurFirma,
+    ),
+    e(
+        KOSTEN_MITSCHREIBEN,
+        Bereich::Admin,
+        NUR_FIRMA,
+        Typ::Schalter,
+        Vorgabe::An,
+        Richtung::NurFirma,
+    ), // the data classes per provider and model (15.20, A194): the company loosens, a group and a person only narrow
+    e(
+        MODELLKLASSEN,
+        Bereich::Admin,
+        ALLE,
+        Typ::Modellklassen,
+        Vorgabe::Liste,
+        Richtung::Schnitt,
     ),
 ];
 
@@ -449,6 +496,69 @@ fn ist_ganzzahl_in(w: &Value, von: i64, bis: i64) -> bool {
     w.as_i64().is_some_and(|z| (von..=bis).contains(&z))
 }
 
+/// `true` for a currency: three capital letters (`^[A-Z]{3}$`, ISO 4217, as the registry of the gateway).
+#[must_use]
+pub fn ist_waehrung(s: &str) -> bool {
+    s.len() == 3 && s.bytes().all(|b| b.is_ascii_uppercase())
+}
+
+/// The models of one route of `kosten.preise`: 1 to 16 objects with exactly `modell` (after [`ist_modell`]), `preis_ein` and
+/// `preis_aus` (whole numbers 0 to 1 000 000), no model twice.
+fn preismodelle_gut(wert: &Value) -> bool {
+    let Some(liste) = wert.as_array() else {
+        return false;
+    };
+    if !(1..=PREISMODELLE_MAX).contains(&liste.len()) {
+        return false;
+    }
+    let mut gesehen: Vec<&str> = Vec::with_capacity(liste.len());
+    for m in liste {
+        let Some(m) = m.as_object() else {
+            return false;
+        };
+        let Some(modell) = m.get("modell").and_then(Value::as_str) else {
+            return false;
+        };
+        let preise_gut = ["preis_ein", "preis_aus"]
+            .iter()
+            .all(|p| m.get(*p).is_some_and(|w| ist_ganzzahl_in(w, 0, PREIS_MAX)));
+        // the three keys are present, so three keys in all means no further key
+        if m.len() != 3 || !ist_modell(modell) || !preise_gut || gesehen.contains(&modell) {
+            return false;
+        }
+        gesehen.push(modell);
+    }
+    true
+}
+
+/// The form of `kosten.preise` (15.16): `{}` (no price), or exactly `waehrung` (after [`ist_waehrung`]), `einheit` (a whole number 0
+/// to 9) and `routen`, an object of at most 64 routes; each route key after [`ist_kennung`] with 1 to 16 models after
+/// [`preismodelle_gut`]. The limits and names are those of the registry of the gateway (contract 7, section 3).
+#[must_use]
+pub fn preise_gut(wert: &Value) -> bool {
+    let Some(o) = wert.as_object() else {
+        return false;
+    };
+    if o.is_empty() {
+        return true;
+    }
+    let (Some(waehrung), Some(einheit), Some(routen)) = (
+        o.get("waehrung").and_then(Value::as_str),
+        o.get("einheit"),
+        o.get("routen").and_then(Value::as_object),
+    ) else {
+        return false;
+    };
+    // the three keys are present, so three keys in all means no further key
+    o.len() == 3
+        && ist_waehrung(waehrung)
+        && ist_ganzzahl_in(einheit, 0, EINHEIT_MAX)
+        && routen.len() <= PREISROUTEN_MAX
+        && routen
+            .iter()
+            .all(|(r, m)| ist_kennung(r) && preismodelle_gut(m))
+}
+
 /// `true` if every element of `liste` is a text, every text occurs once, and every text satisfies `gut`.
 fn texte_ohne_doppel(liste: &[Value], gut: impl Fn(&str) -> bool) -> bool {
     let mut gesehen: Vec<&str> = Vec::with_capacity(liste.len());
@@ -478,6 +588,62 @@ fn klassenliste_gut(wert: &Value, element: Element, klassen: &[String]) -> bool 
                     })
             })
     })
+}
+
+/// One entry of `modellklassen` (15.20): the provider, the model (`None` for the entry of the provider) and the positions of its
+/// classes in `klassen`, ascending. `None` unless the entry has exactly `anbieter` after [`ist_kennung`], `klassen` and, if
+/// present, `modell` after [`ist_modell`] (`null` is no model), and `klassen` is a list of distinct classes of `klassen`, also
+/// empty.
+#[must_use]
+pub fn modellklasse<'a>(
+    x: &'a Value,
+    klassen: &[String],
+) -> Option<(&'a str, Option<&'a str>, Vec<usize>)> {
+    let o = x.as_object()?;
+    let anbieter = o.get("anbieter")?.as_str().filter(|a| ist_kennung(a))?;
+    let modell = match o.get("modell") {
+        None => None,
+        Some(m) => Some(m.as_str().filter(|m| ist_modell(m))?),
+    };
+    let liste = o.get("klassen")?.as_array()?;
+    // `anbieter` and `klassen` are present, so one more key is only `modell`
+    if o.len() != 2 + usize::from(modell.is_some()) {
+        return None;
+    }
+    let mut lagen = Vec::with_capacity(liste.len());
+    for k in liste {
+        let lage = klassen
+            .iter()
+            .position(|c| Some(c.as_str()) == k.as_str())?;
+        if lagen.contains(&lage) {
+            return None;
+        }
+        lagen.push(lage);
+    }
+    lagen.sort_unstable();
+    Some((anbieter, modell, lagen))
+}
+
+/// The form of `modellklassen` (15.20): a list of at most 256 entries after [`modellklasse`], no pair of provider and model twice
+/// (a missing model is a value of its own).
+fn modellklassen_gut(wert: &Value, klassen: &[String]) -> bool {
+    let Some(liste) = wert.as_array() else {
+        return false;
+    };
+    if liste.len() > MODELLKLASSEN_MAX {
+        return false;
+    }
+    let mut paare: Vec<(&str, Option<&str>)> = Vec::with_capacity(liste.len());
+    for x in liste {
+        let Some((anbieter, modell, _)) = modellklasse(x, klassen) else {
+            return false;
+        };
+        if paare.contains(&(anbieter, modell)) {
+            return false;
+        }
+        paare.push((anbieter, modell));
+    }
+    true
 }
 
 fn efforts_von(harness: &str) -> &'static [&'static str] {
@@ -635,6 +801,8 @@ pub fn wert_gueltig(
         Typ::Leseklassen => leseklassen_gut(wert, klassen, gruppen),
         Typ::Sperrliste => liste_gut(wert, SPERRLISTE_MAX, ist_sperreintrag),
         Typ::Serverliste => liste_gut(wert, SERVER_MAX, ist_kennung),
+        Typ::Preise => preise_gut(wert),
+        Typ::Modellklassen => modellklassen_gut(wert, klassen),
     }
 }
 
@@ -660,7 +828,7 @@ mod tests {
     #[test]
     fn katalog_wie_15_1() {
         let namen: Vec<&str> = KATALOG.iter().map(|e| e.schluessel).collect();
-        assert_eq!(namen.len(), 21);
+        assert_eq!(namen.len(), 24);
         assert!(eintrag("admins").is_none());
         assert_eq!(Bereich::Nutzer.text(), "nutzer");
         assert_eq!(Bereich::Admin.text(), "admin");
@@ -1000,6 +1168,135 @@ mod tests {
     }
 
     #[test]
+    fn kosten_zeilen() {
+        let p = eintrag(KOSTEN_PREISE).expect("key");
+        assert_eq!(
+            (p.bereich, p.richtung, p.typ, p.vorgabe.wert()),
+            (Bereich::Admin, Richtung::NurFirma, Typ::Preise, json!({}))
+        );
+        let m = eintrag(KOSTEN_MITSCHREIBEN).expect("key");
+        // A85 names the default "an" itself (15.1, 15.16)
+        assert_eq!(
+            (m.bereich, m.richtung, m.typ, m.vorgabe.wert()),
+            (
+                Bereich::Admin,
+                Richtung::NurFirma,
+                Typ::Schalter,
+                json!(true)
+            )
+        );
+        assert_eq!(Vorgabe::An.wert(), json!(true));
+        for e in [p, m] {
+            assert!(e.erlaubt_auf(Platz::Firma));
+            assert!(!e.erlaubt_auf(Platz::Gruppe) && !e.erlaubt_auf(Platz::Nutzer));
+        }
+        let s = |w: Value| gueltig(KOSTEN_MITSCHREIBEN, &w);
+        assert!(s(json!(true)) && s(json!(false)));
+        assert!(!s(json!(null)) && !s(json!("an")) && !s(json!(1)));
+    }
+
+    #[test]
+    fn waehrungen() {
+        for gut in ["EUR", "USD", "AAA", "ZZZ"] {
+            assert!(ist_waehrung(gut), "{gut}");
+        }
+        for schlecht in [
+            "", "EU", "EURO", "eur", "Eur", "E1R", "E R", "\u{c4}U", "EU@", "EU[",
+        ] {
+            assert!(!ist_waehrung(schlecht), "{schlecht:?}");
+        }
+    }
+
+    /// A valid value of `kosten.preise` with `routen` replaced.
+    #[allow(clippy::needless_pass_by_value)]
+    fn preise(routen: Value) -> Value {
+        json!({"waehrung": "EUR", "einheit": 9, "routen": routen})
+    }
+
+    #[allow(clippy::needless_pass_by_value)]
+    fn modell(name: &str, ein: Value, aus: Value) -> Value {
+        json!({"modell": name, "preis_ein": ein, "preis_aus": aus})
+    }
+
+    #[test]
+    fn preise_formen() {
+        let g = |w: Value| gueltig(KOSTEN_PREISE, &w);
+        let a = modell("cloud-a/modell-a", json!(3000), json!(15000));
+        // the default, no route, the limits of each field
+        assert!(g(json!({})));
+        assert!(g(preise(json!({}))));
+        assert!(g(preise(json!({"cloud-a": [a.clone()]}))));
+        assert!(g(
+            json!({"waehrung": "USD", "einheit": 0, "routen": {"r": [modell("m", json!(0), json!(0))]}})
+        ));
+        assert!(g(preise(
+            json!({"r": [modell("m", json!(1_000_000), json!(1_000_000))]})
+        )));
+        assert!(g(preise(
+            json!({"0.a_b-c": [modell(&"x".repeat(128), json!(1), json!(2))]})
+        )));
+        let sechzehn: Vec<Value> = (0..PREISMODELLE_MAX)
+            .map(|i| modell(&format!("m{i}"), json!(i), json!(i)))
+            .collect();
+        assert!(g(preise(json!({ "r": sechzehn }))));
+        let routen = |n: usize| -> Value {
+            Value::Object(
+                (0..n)
+                    .map(|i| (format!("r{i:02}"), json!([a.clone()])))
+                    .collect(),
+            )
+        };
+        assert!(g(preise(routen(PREISROUTEN_MAX))));
+        // each field broken alone
+        let mut siebzehn = sechzehn.clone();
+        siebzehn.push(modell("m16", json!(1), json!(1)));
+        for w in [
+            json!(null),
+            json!([]),
+            json!("EUR"),
+            json!({"waehrung": "eur", "einheit": 9, "routen": {}}),
+            json!({"waehrung": "EURO", "einheit": 9, "routen": {}}),
+            json!({"waehrung": 978, "einheit": 9, "routen": {}}),
+            json!({"waehrung": "EUR", "einheit": 10, "routen": {}}),
+            json!({"waehrung": "EUR", "einheit": -1, "routen": {}}),
+            json!({"waehrung": "EUR", "einheit": 9.0, "routen": {}}),
+            json!({"waehrung": "EUR", "einheit": "9", "routen": {}}),
+            json!({"waehrung": "EUR", "einheit": 9, "routen": []}),
+            json!({"waehrung": "EUR", "einheit": 9}),
+            json!({"waehrung": "EUR", "routen": {}}),
+            json!({"einheit": 9, "routen": {}}),
+            json!({"waehrung": "EUR", "einheit": 9, "routen": {}, "x": 1}),
+            preise(json!({"r": []})),
+            preise(json!({"r": a.clone()})),
+            preise(json!({"r": [1]})),
+            preise(json!({"R": [a.clone()]})),
+            preise(json!({"-r": [a.clone()]})),
+            preise(json!({"r": [a.clone(), a.clone()]})),
+            preise(json!({ "r": siebzehn })),
+            preise(routen(PREISROUTEN_MAX + 1)),
+            preise(json!({"r": [modell("m", json!(-1), json!(0))]})),
+            preise(json!({"r": [modell("m", json!(0), json!(-1))]})),
+            preise(json!({"r": [modell("m", json!(1_000_001), json!(0))]})),
+            preise(json!({"r": [modell("m", json!(0), json!(1_000_001))]})),
+            preise(json!({"r": [modell("m", json!(1.5), json!(0))]})),
+            preise(json!({"r": [modell("m", json!(0), json!(3000.0))]})),
+            preise(json!({"r": [modell("m", json!("1"), json!(0))]})),
+            preise(json!({"r": [modell("a b", json!(1), json!(1))]})),
+            preise(json!({"r": [modell("", json!(1), json!(1))]})),
+            preise(json!({"r": [{"modell": 5, "preis_ein": 1, "preis_aus": 1}]})),
+            preise(json!({"r": [{"modell": "m", "preis_ein": 1}]})),
+            preise(json!({"r": [{"preis_ein": 1, "preis_aus": 1}]})),
+            preise(
+                json!({"r": [{"modell": "m", "preis_ein": 1, "preis_aus": 1, "anbieter": "x"}]}),
+            ),
+        ] {
+            assert!(!g(w.clone()), "{w}");
+        }
+        // the same model in two routes is no double
+        assert!(g(preise(json!({"r": [a.clone()], "s": [a.clone()]}))));
+    }
+
+    #[test]
     fn leseklassen() {
         let p = "ps_00000000000000000000000000000c01";
         let l = |w: Value| gueltig(LESEKLASSEN, &w);
@@ -1022,6 +1319,78 @@ mod tests {
             json!([{"ebene": "nutzer", "wer": p, "klasse": "intern"}, {"ebene": "nutzer", "wer": p, "klasse": "intern"}]),
         ] {
             assert!(!l(w.clone()), "{w}");
+        }
+    }
+
+    fn mk(anbieter: &str, modell: Option<&str>, klassen: &[&str]) -> Value {
+        let mut o = json!({"anbieter": anbieter, "klassen": klassen});
+        if let Some(m) = modell {
+            o["modell"] = json!(m);
+        }
+        o
+    }
+
+    #[test]
+    fn modellklassen_zeile() {
+        let e = eintrag(MODELLKLASSEN).expect("key");
+        assert_eq!(
+            (e.bereich, e.richtung, e.typ, e.vorgabe.wert()),
+            (
+                Bereich::Admin,
+                Richtung::Schnitt,
+                Typ::Modellklassen,
+                json!([])
+            )
+        );
+        assert!(
+            [Platz::Firma, Platz::Gruppe, Platz::Nutzer]
+                .iter()
+                .all(|p| e.erlaubt_auf(*p))
+        );
+    }
+
+    #[test]
+    fn modellklassen_formen() {
+        let g = |w: Value| gueltig(MODELLKLASSEN, &w);
+        assert!(g(json!([])));
+        assert!(g(json!([
+            mk("anb-a", None, &["oeffentlich", "kundendaten"]),
+            mk("anb-a", Some("m:1/x@y+z"), &[]),
+            mk("anb-b", Some("m:1/x@y+z"), &["intern"])
+        ])));
+        assert_eq!(
+            modellklasse(
+                &mk("a", Some("m"), &["kundendaten", "oeffentlich"]),
+                &klassen()
+            ),
+            Some(("a", Some("m"), vec![0, 2]))
+        );
+        let viele: Vec<Value> = (0..=MODELLKLASSEN_MAX)
+            .map(|i| mk("a", Some(&format!("m{i}")), &[]))
+            .collect();
+        assert!(g(json!(viele[..MODELLKLASSEN_MAX])));
+        assert!(!g(json!(viele)));
+        for schlecht in [
+            json!({}),
+            json!(null),
+            json!(["a"]),
+            json!([mk("a", None, &[]), mk("a", None, &["intern"])]),
+            json!([mk("a", Some("m"), &[]), mk("a", Some("m"), &[])]),
+            json!([{"klassen": []}]),
+            json!([{"anbieter": "a"}]),
+            json!([{"anbieter": "a", "klassen": [], "modell": null}]),
+            json!([{"anbieter": "a", "klassen": [], "route": "r"}]),
+            json!([{"anbieter": "a", "klassen": "intern"}]),
+            json!([mk("A", None, &[])]),
+            json!([mk("-a", None, &[])]),
+            json!([mk("a", Some(""), &[])]),
+            json!([mk("a", Some("m n"), &[])]),
+            json!([mk("a", None, &["geheim"])]),
+            json!([mk("a", None, &["intern", "intern"])]),
+            json!([{"anbieter": "a", "klassen": [1]}]),
+            json!([{"anbieter": 1, "klassen": []}]),
+        ] {
+            assert!(!g(schlecht.clone()), "{schlecht}");
         }
     }
 }

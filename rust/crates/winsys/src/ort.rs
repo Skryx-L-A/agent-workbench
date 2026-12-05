@@ -19,6 +19,10 @@ pub(crate) const PROFILLISTE: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVers
 /// The name of that value.
 pub(crate) const PROGRAMMDATEN_WERT: &str = "ProgramData";
 
+/// The value of the same key that names the folder of the profiles (`%SystemDrive%\Users`): the installer folders of the
+/// grants are it and the root of its drive.
+pub(crate) const PROFILE_WERT: &str = "ProfilesDirectory";
+
 /// The drive of the Windows folder `windows` as the system names it (`GetSystemWindowsDirectoryW`): `C:` of `C:\Windows`. Only an
 /// upper-case or lower-case ASCII letter, a colon and a backslash count; the letter is given in upper case.
 ///

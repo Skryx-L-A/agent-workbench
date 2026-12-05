@@ -9611,3 +9611,105 @@ mod vm_tests {
         assert!(befunde.iter().all(|(_, g)| *g), "{befunde:?}");
     }
 }
+
+/// The stand-in of the point for the tests of `stelle` (contract `stelle` section 16.11): a named pipe. The names of the pipes of the
+/// point (`stelle-mensch`, `stelle-kern`) are fixed and exist once on the machine, so the tests that serve one take turns:
+/// [`StelleOrdner`] holds the turn. The server is the own account, and so is the owner of the pipe the client expects; the check of the
+/// owner is the one of the service, only the SID differs (the service account of the point belongs to the test in the VM).
+#[cfg(test)]
+pub(crate) mod stelle_standort {
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+
+    use peerkanal::{Erlaubnis, Erwartet, Kennung, Server, ServerVorgabe, Sid};
+
+    use crate::stelle::Ort;
+
+    static REIHE: Mutex<()> = Mutex::new(());
+
+    /// The turn at the pipes of the point.
+    pub(crate) struct StelleOrdner {
+        _zug: MutexGuard<'static, ()>,
+    }
+
+    impl StelleOrdner {
+        pub(crate) fn neu(_name: &str) -> Self {
+            Self {
+                _zug: REIHE.lock().unwrap_or_else(PoisonError::into_inner),
+            }
+        }
+    }
+
+    /// The identity the client expects of the server: the SID of the owner of the pipe, here the own one.
+    pub(crate) fn stelle_ich() -> Sid {
+        peerkanal::eigene_sid().expect("own sid")
+    }
+
+    /// An identity that is not the own one.
+    pub(crate) fn stelle_fremd() -> Sid {
+        Sid::dienst("wb-fremd").expect("sid")
+    }
+
+    pub(crate) fn stelle_ort(_o: &StelleOrdner, kenn: Sid) -> Ort {
+        Ort {
+            ordner: None,
+            erwartet: Erwartet::Windows { sid: kenn },
+            nachweis: None,
+        }
+    }
+
+    /// A server of the channel `kanal` that lets the own account through.
+    pub(crate) fn stelle_server(_o: &StelleOrdner, kanal: &str) -> Server {
+        let v = ServerVorgabe::neu(
+            Kennung::neu(kanal).expect("name"),
+            vec![Erlaubnis::Windows {
+                sid: stelle_ich(),
+                appcontainer_sid: None,
+            }],
+            4,
+        );
+        Server::anlegen(v).expect("server")
+    }
+}
+
+/// Contract `stelle` section 16.11: under Windows the service reads no key, so no release is ever proved (`schluessel_fehlt`),
+/// whatever the file holds; the account is checked before, as under Unix.
+#[cfg(test)]
+mod stelle_nachweis_tests {
+    use crate::stelle::{KONTO_OHNE_PERSON, Nachweisort, Offen, SCHLUESSEL_FEHLT, nachweis_bilden};
+
+    const PS: &str = "ps_0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn unter_windows_gibt_es_keinen_nachweis() {
+        let pfad = std::env::temp_dir().join(format!("ds{}schluessel", std::process::id()));
+        std::fs::write(&pfad, [9u8; 32]).expect("key");
+        let ort = Nachweisort {
+            schluessel: pfad.clone(),
+            konten: [("sid-S-1-5-18".to_owned(), PS.to_owned())]
+                .into_iter()
+                .collect(),
+        };
+        let offen = Offen {
+            anfrage: "mf-1795179540000-1".to_owned(),
+            sitzung: "s-1".to_owned(),
+            werkzeug: "update".to_owned(),
+            vorschau: None,
+            frist_bis_ms: 9,
+            digest: "d0".repeat(32),
+            vorschau_sha256: None,
+        };
+        assert_eq!(
+            nachweis_bilden(Some(&ort), "sid-S-1-5-18", &offen, "erteilen"),
+            Err(SCHLUESSEL_FEHLT)
+        );
+        assert_eq!(
+            nachweis_bilden(Some(&ort), "sid-S-1-5-19", &offen, "erteilen"),
+            Err(KONTO_OHNE_PERSON)
+        );
+        assert_eq!(
+            nachweis_bilden(None, "sid-S-1-5-18", &offen, "erteilen"),
+            Err(KONTO_OHNE_PERSON)
+        );
+        std::fs::remove_file(&pfad).expect("remove");
+    }
+}

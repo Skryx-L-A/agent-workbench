@@ -21,6 +21,14 @@
     "ziel": "<heim>/.pi/agent/models.json"
    }
   ],
+  "daten": [],
+  "argv_beginnt": [
+   "<pi>",
+   "--no-extensions",
+   "-e",
+   "/usr/lib/werkbank/gate/pi/wb-gate.js",
+   "--provider"
+  ],
   "umgebung_des_harness_fest": {
    "PI_OFFLINE": "1",
    "PI_TELEMETRY": "0"

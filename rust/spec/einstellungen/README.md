@@ -709,6 +709,31 @@ Nutzer (`rust/spec/regelebenen/README.md`, Abschnitt 15.15). So gibt es eine Que
 - **Kein Schalter.** Es gibt keinen Schlüssel, der das Gate abschaltet oder lockert, weder hier noch in den Ebenen (A02; Abschnitt 15.1 von
   `regelebenen`).
 
+## Preis je Route (Nachtrag 04.12.2026; Auftrag des Orchestrators, 04.12.2026; abgestimmt mit dem Vertrag modellweg)
+
+**Kein Feld in der Einstellungsdatei.** Der Preis je Route und Modell (A85) steht in keiner Fassung dieser Datei. Er ist eine Ausgabe
+des Laders von `regelebenen`: Die Funktion `regelebenen::kosten::preis(stand, route, modell)` liest ihn aus den Schlüsseln
+`kosten.preise` und `kosten.mitschreiben` der Ebene `firma` (`rust/spec/regelebenen/README.md`, Abschnitt 15.16). „Lauf starten“
+(Vertrag 1) nimmt den Preis von Route und Modell der Sitzung und reicht ihn als Optionen an den Modellweg weiter; der Modellweg liest
+keine Datei.
+
+- **Kein passender Eintrag:** keine Kosten in Geld, die Tokenfelder wie heute.
+- **`kosten` bleibt ein unbekannter Schlüssel.** Ein Feld `kosten` auf oberster Ebene ist in jeder Fassung `einst.schluessel_unbekannt`
+  (Stufe 3). Fall: `kosten-in-fassung-3`.
+
+## Datenklassen je Anbieter und Modell (Nachtrag 04.12.2026; Entscheid zu A194, 04.12.2026)
+
+**Kein Feld in der Einstellungsdatei.** Welche Datenklassen ein Modell je Anbieter und Modell sehen darf (A194, A196 b), steht in keiner
+Fassung dieser Datei. Es ist der Schlüssel `modellklassen` des Katalogs von `regelebenen`; die Firma lockert, Gruppe und Nutzer engen
+nur ein. Das Datentor liest die wirksame Auswahl über `regelebenen::modellklassen::wirksam(stand, wer)`
+(`rust/spec/regelebenen/README.md`, Abschnitt 15.20; Wirkung im Vertrag `datentor`, Nachtrag A194). Grund: Ein Feld hier bräuchte eine
+Fassung 4, die das Erststart-Profil (Fassung 2) nicht erreicht.
+
+- **Bleibt:** `routen[].klasse` ist weiter die Höchstklasse der Route, `kundendaten_an_cloud.freigaben` weiter die Freigabe je Route
+  und Kunde. Die Auswahl des Modells kommt im Datentor dazu.
+- **`modellklassen` bleibt ein unbekannter Schlüssel.** Ein Feld `modellklassen` auf oberster Ebene ist in jeder Fassung
+  `einst.schluessel_unbekannt` (Stufe 3). Fälle: `modellklassen-in-fassung-3` und `modellklassen-in-fassung-2`.
+
 ## Vorgabe der Firma für die Netzziele (Nachtrag, 26.11.2026)
 
 **Die Routentabelle mit ihren Netzzielen kommt nur aus der Vorgabe der Firma; die Datei des Nutzers darf Routen, Ziele und Pfade

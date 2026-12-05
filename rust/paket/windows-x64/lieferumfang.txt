@@ -9,7 +9,7 @@
 # Target names: the name of the built program with `.exe`, below `bin/`, except the programs that the person never starts (the holder,
 # Bun), which stand below `lib/` (contract, addendum W10; question 3 for the rest). The file name of a target is also the name of its key
 # below LocalDumps (rust/paket/windows-x64/localdumps.txt): the MSI renames nothing. Kind `dienst` only where the MSI registers a Windows
-# service (wb-plattform, wb-halter). The other programs are started by the programs of the start chain, not by the service manager.
+# service (wb-plattform, wb-halter, wb-helfer, wb-stelle). The other programs are started by the programs of the start chain, not by the service manager.
 # The exclusion list of this package is rust/paket/windows-x64/ausschluss.txt; `python3 -I rust/paket/bau.py lieferliste --rust rust`
 # checks both lists and the LocalDumps list (gate `paket`).
 #
@@ -40,11 +40,7 @@
 #                                           stand-ins of the test builds (features pruefbau, attrappe); never in a package.
 #   werkbank-pruefen                        reads the state of a Linux machine; under Windows it ends with 2. The check under Windows is
 #                                           `wb pruefen`, the program `wb` of the same crate, which has its line below (question 1).
-#   stelle (werkbank-stelle)                the shell of the decision point is not built for Windows ("plattform_gesperrt", exit 78).
 #   vorgabe-helfer (werkbank-vorgabe)       the write helper of the company default under a system user of Linux; Linux only.
-#   plattform-helfer                        a library without a program (the check of the line of the admin helper). No listed program
-#                                           depends on it yet, so the cross-build gate does not reach it. The program of the admin
-#                                           helper gets its line here when it exists (question 4).
 #   libraries (winsys, dllsuche, peerkanal, frist, start, einstellungen, formate, ...)
 #                                           the gate reaches them as dependencies of the listed programs; no line is needed.
 #   fenster (werkbank-fenster), ansicht, traeger (tr), zustandskern (zk), notiz-kern, datentor, rasterauszug (ra), kernabbild-probe,
@@ -53,8 +49,11 @@
 #                                           build); their libraries may still be reached as dependencies. Does the MSI want the window
 #                                           (fenster) or the browser view (ansicht, served by wb-bruecke)?
 #
-# Question 4, admin helper of the platform service (contract windows-einschluss, "Admin-Helfer"): the crate plattform-helfer holds only
-# the check of the line; the program that runs as LocalSystem does not exist yet. Which program name and target does the MSI give it?
+# Question 4 (answered, decision of the orchestrator, 04.12.2026), admin helper of the platform service (contract windows-einschluss,
+# "Admin-Helfer (`helfer`)"): the program `wb-helfer` of the crate plattform-helfer, target `lib/wb-helfer.exe` (the person never starts
+# it, the service manager does), kind `dienst`: the one service of the MSI under LocalSystem (DIENST_LOCALSYSTEM in bau.py). alt: "the
+# crate plattform-helfer holds only the check of the line; the program that runs as LocalSystem does not exist yet. Which program name
+# and target does the MSI give it?"
 #
 # The route lokal is the one that works under Windows (programs: the service, the bridge, the platform service, the model path, the search
 # programs, the start program). The start program `werkbank-lauf` ends fail closed at the first step without a Windows form (exit 69);
@@ -64,6 +63,8 @@ programm bin/wb-dienst.exe bin:dienst:wb-dienst
 programm bin/wb-bruecke.exe bin:bruecke:wb-bruecke
 programm bin/werkbank-lauf.exe bin:lauf:werkbank-lauf
 dienst lib/wb-halter.exe bin:halter:werkbank-halter
+dienst lib/wb-helfer.exe bin:plattform-helfer:wb-helfer
+dienst lib/werkbank-stelle.exe bin:stelle:werkbank-stelle
 programm bin/modellweg.exe bin:modellweg:modellweg
 programm bin/such-mcp.exe bin:such-mcp:such-mcp
 programm bin/rangkern.exe bin:rangkern:rangkern
@@ -79,7 +80,8 @@ daten vorlage/copilot-policy-wb-gate.json datei:paket/windows-x64/copilot-policy
 # The shells of pi and opencode around the hook program (contract rust/spec/gate, section 9, E2): own files of the project, shipped
 # unchanged. Source form eigen:<path below rust/>:<sha256> (contract rust/spec/paket, "Quellenform eigen:"); the exclusion list lifts `*.js`
 # for exactly these targets with `!<target>`. Only the targets listed in bau.py, EIGEN_ZIELE, come in through this form.
-daten lib/gate/pi/wb-gate.js eigen:huellen/pi/wb-gate.js:c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262
+# pi: version 2 of the shell (the line for the pre-run of the start). alt: version 1 with sha256 c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262.
+daten lib/gate/pi/wb-gate.js eigen:huellen/pi/wb-gate.js:e9d86c7326ca113de1a51aff5678b8ef27958ab7511f5792b93cf218ecaec832
 daten lib/gate/opencode/wb-gate.js eigen:huellen/opencode/wb-gate.js:a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d
 daten lizenzen/sbom.cdx.json erzeugt:sbom
 # The note on the C runtime of Microsoft that the MSI brings as the merge module of rust/paket/windows-x64/merge-module.txt (contract

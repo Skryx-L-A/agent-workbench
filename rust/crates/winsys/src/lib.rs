@@ -36,7 +36,9 @@
 //!   the check of the owner of the pipe instance (step 6c), within 3 s or the time limit of the caller.
 //! - [`ordner_schluessel`], [`ordner_schluessel_von`], [`appcontainer_name`], [`appcontainer_sid`], [`profil_anlegen`], [`profil_loeschen`]: the app container
 //!   of a project (step 6d).
-//! - [`freigaben_setzen`] and [`freigaben_entfernen`]: the grants per SID (step 6d; the counterpart for `einschluss-loeschen`).
+//! - [`freigaben_setzen`] and [`freigaben_entfernen`]: the grants of a project on all three chains (step 6d; the counterpart for
+//!   `einschluss-loeschen`); [`installer_freigaben_setzen`] and [`installer_freigaben_entfernen`] for `C:\` and `C:\Users`;
+//!   [`faehigkeit_sid`] and [`containerordner`].
 //! - [`fensterfreigabe_setzen`] and [`fensterfreigabe_entfernen`]: `READ_CONTROL` per SID on the window station and the desktop
 //!   of this process (addendum "Vorprobe V1", point 3; whether `WinSta0` needs it is OPEN 1 of the contract).
 //! - [`tcp_hoerer_exklusiv`]: a TCP listener on loopback with `SO_EXCLUSIVEADDRUSE` (the session ports of the forwarders).
@@ -48,7 +50,8 @@
 //! Every function is built on every system. Outside Windows each one returns [`Fehler::System`] (fail closed); the types whose
 //! values only Windows makes have no value there. The checks that need no Win32 (reading an access list, the form of a path,
 //! the comparison "not redirected") are pure functions outside `sys` and are tested on every system. Every `unsafe` of the
-//! crate stands in `src/sys/windows.rs` (decision E3 of the plan "lauf unter Windows"); `unsafe_code` is `deny` everywhere else.
+//! crate stands under `src/sys/`, in the files `windows.rs` and `beschreibung.rs` (decision E3 of the plan "lauf unter
+//! Windows"); `unsafe_code` is `deny` everywhere else.
 //!
 //! Every error refuses. No call falls back to a weaker check, and no error text names a path or a SID.
 
@@ -79,6 +82,7 @@ mod netz;
 mod ort;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod pfad;
+pub mod regel;
 mod sid;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod signal;
@@ -103,10 +107,11 @@ pub use kernabbild::{
     DUMPCOUNT, KERNABBILD_EXIT, Kernabbildfehler, LOCALDUMPS, REG_DWORD, dumpcount_urteil,
     localdumps_schluessel,
 };
-pub use liste::Art;
+pub use liste::{Art, verwaltet_oeffnen_leser};
 pub use name::{appcontainer_name, ordner_schluessel};
 pub use pfad::windows_pfad;
 pub use sid::Sid;
+pub use sys::beschreibung::beschreibung_von;
 #[cfg(windows)]
 pub use sys::prozess_signalisiert;
 pub use sys::{HilfsJob, UnixKlient};
@@ -419,6 +424,166 @@ pub fn verwaltet_anlegen_mit_leser(pfad: &Path, art: Art, leser: &Sid) -> Result
     sys::verwaltet_anlegen_mit_leser(pfad, art, leser)
 }
 
+/// Makes the log folder `pfad` of the person `person` new (package contract, section "Laufordner einer Person", step 5b:
+/// `%ProgramData%\agent-workbench\protokoll\<SID>`, in the same elevated run as the run folder). Owner the group of the
+/// administrators, group `SYSTEM`, a protected list that takes nothing from above, with exactly the entries of
+/// [`protokoll_sddl`] in this order:
+/// `O:BAG:SYD:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1301bf;;;<person>)(A;OICI;0x1301bf;;;<SID of NT SERVICE\wb-modellweg>)`.
+/// The person and the service of the model way ([`MODELLWEG_DIENST`]) get "modify" without `WRITE_DAC`, `WRITE_OWNER` and
+/// `FILE_DELETE_CHILD`; every entry is handed down, so the files of the chain inside get the same list. [`protokoll_oeffnen`] with
+/// the same `person` takes the folder.
+///
+/// The way is the one of [`verwaltet_anlegen_mit_leser`]: first the parent folder (`protokoll\`) is opened and checked with
+/// [`eltern_oeffnen`] and held until the call returns; the descriptor is given to `CreateDirectoryW` itself and never set
+/// afterwards, and an existing entry is never written over; the new folder is opened without following a reparse point and must
+/// be a folder, on the volume of the folder of Windows and not redirected; then its owner and list are read back from the open
+/// handle, and unless they are exactly that list, the new folder is removed again over the handle and the call fails. Without an
+/// elevated token ([`erhoeht`]) the system refuses the owner, and the call fails. The folder is returned open for listing; the
+/// handle does not share deletion.
+///
+/// # Errors
+/// [`Fehler::Form`] for a path without the form of [`windows_pfad`] (on every system), a path without a parent, and for `person`
+/// equal to the administrators, `SYSTEM` or the service; [`Fehler::System`] outside Windows; the errors of [`eltern_oeffnen`] for the parent,
+/// such as [`Fehler::Fehlt`] when `protokoll\` is missing; [`Fehler::Besteht`] when the folder exists; [`Fehler::Umgelenkt`];
+/// [`Fehler::Art`]; [`Fehler::Volume`]; [`Fehler::Fremd`] when the owner read back is another one; [`Fehler::Zurueckgelesen`]
+/// when the list read back is another one (in another order, with an entry missing or more); [`Fehler::Os`], such as 1307
+/// (`ERROR_INVALID_OWNER`) without an elevated token.
+pub fn protokoll_anlegen(pfad: &Path, person: &Sid) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    verwaltet::protokoll::person_pruefen(person)?;
+    sys::protokoll_anlegen(pfad, person)
+}
+
+/// Opens the existing log folder `pfad` of the person `person` and checks it, the counterpart of [`verwaltet_oeffnen`] for the
+/// list of [`protokoll_anlegen`]: no reparse point is followed and the entry is none, it is a folder on the volume of the folder of
+/// Windows, its path is not redirected, its owner is the group of the administrators, and its list is protected and holds exactly
+/// the four entries of [`protokoll_sddl`] in this order, nothing inherited and nothing more. The folder is opened with
+/// `FILE_TRAVERSE` (which "modify" holds) and shares neither writing nor deletion of the folder itself, so it cannot be renamed or
+/// deleted while it is held; files inside can still be made and written. The person and the service may each open it so.
+///
+/// # Errors
+/// [`Fehler::Form`] for a path without the form of [`windows_pfad`] (on every system) and for `person` equal to the
+/// administrators, `SYSTEM` or the service; [`Fehler::System`] outside Windows; [`Fehler::Fehlt`]; [`Fehler::Umgelenkt`];
+/// [`Fehler::Art`]; [`Fehler::Volume`]; [`Fehler::Fremd`] for another owner; [`Fehler::Offen`] for another list; [`Fehler::Os`].
+pub fn protokoll_oeffnen(pfad: &Path, person: &Sid) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    verwaltet::protokoll::person_pruefen(person)?;
+    sys::protokoll_oeffnen(pfad, person)
+}
+
+/// The name of the service of the model way, `NT SERVICE\wb-modellweg` (the role `bruecke` of the holder configuration), whose
+/// SID ([`dienst_sid`]) is the fourth entry of the log folder of a person.
+pub const MODELLWEG_DIENST: &str = verwaltet::dienst::MODELLWEG_DIENST;
+
+/// The SID of the virtual service account `NT SERVICE\<name>`, computed without the system: `S-1-5-80-` and the SHA-1 of the name
+/// in capitals as UTF-16LE, its 20 bytes read as five 32-bit numbers in little-endian order (the rule of `RtlCreateServiceSid`).
+/// The capitals are those of ASCII, so the value is the one of the system for every name whose letters are ASCII. Such as
+/// `NT SERVICE\TrustedInstaller`: `S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464`.
+#[must_use]
+pub fn dienst_sid(name: &str) -> Sid {
+    verwaltet::dienst::dienst_sid(name)
+}
+
+/// The list of the log folder of `person` in SDDL, the one source of [`protokoll_anlegen`] and [`protokoll_oeffnen`]:
+/// `O:BAG:SYD:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1301bf;;;<person>)(A;OICI;0x1301bf;;;<SID of NT SERVICE\wb-modellweg>)`,
+/// each SID but those of the administrators and `SYSTEM` in its text form. A pure function: it judges no account.
+#[must_use]
+pub fn protokoll_sddl(person: &Sid) -> String {
+    verwaltet::protokoll::sddl(person)
+}
+
+/// The access of a handle of a file of the chain in the log folder ([`protokoll_datei_anlegen`], [`protokoll_datei_oeffnen`]).
+/// Every handle shares reading, writing and deletion, as `std::fs::OpenOptions` does in `formate::kette`, so that the person
+/// (through the core service) and the service of the model way hold the same file at once; their order is the lock of the
+/// chain, not a business of this crate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Zugriff {
+    /// The month file: read (for the last line) and write only at the end, `FILE_GENERIC_READ | FILE_APPEND_DATA`, as
+    /// `read(true).append(true)` of `formate::kette::monate` (`monat_oeffnen`). No `FILE_WRITE_DATA`.
+    Anhaengen,
+    /// An earlier month file: `FILE_GENERIC_READ` alone, no right to write.
+    Lesen,
+    /// The anchor file, which is also the lock of the source (`anker_oeffnen` of `formate::kette::monate`, `File::lock` on it;
+    /// `anhaengen_gesperrt` of `formate::kette::schreiber` opens the same way): the rights of [`Zugriff::Anhaengen`], read and
+    /// append. `LockFileEx` needs `GENERIC_READ` or `GENERIC_WRITE` on the handle; the reading right is enough.
+    Sperre,
+}
+
+/// The number of hard links of the open file `datei` (`GetFileInformationByHandleEx` with `FileStandardInfo`, the field
+/// `NumberOfLinks`). The handle needs `FILE_READ_ATTRIBUTES`.
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Os`] when the system refuses the call.
+pub fn link_zahl(datei: &File) -> Result<u32, Fehler> {
+    sys::link_zahl(datei)
+}
+
+/// Makes the file `name` new in the log folder `ordnerpfad` (`…\protokoll\<SID>`), whose handle `ordner` the caller holds (from
+/// [`protokoll_oeffnen`]). The file takes its list from the folder (no descriptor is given). An existing entry of the name is
+/// never opened or written over (`CREATE_NEW`), and a reparse point at the name is not followed (`FILE_FLAG_OPEN_REPARSE_POINT`).
+/// Then, at the open handle: it is a file on a disk and no reparse point, on the volume of the folder of Windows, not
+/// redirected ([`nicht_umgelenkt`] of `ordnerpfad` joined with `name`), with exactly 1 link ([`link_zahl`]), its owner the person,
+/// the service, the administrators or `SYSTEM`, and its list exactly the four inherited entries of the folder. On any difference
+/// the new file is deleted over its handle. The handle has the rights of `zugriff` and `DELETE`.
+///
+/// Two writers may make the same file at once: one wins, the other gets [`Fehler::Besteht`] and nothing else, and goes on with
+/// [`protokoll_datei_oeffnen`].
+///
+/// # Errors
+/// - [`Fehler::Form`]: `zugriff` is [`Zugriff::Lesen`]; `name` is no single name ([`protokoll_datei_oeffnen`] says which); the last
+///   component of `ordnerpfad` is no SID of a person (not the administrators, `SYSTEM` or the service); the joined path has no
+///   form of [`windows_pfad`]. Checked on every system, before the first system call.
+/// - [`Fehler::System`] outside Windows.
+/// - [`Fehler::Besteht`]: the entry exists already (a file, a folder, a link, also one made by another writer at the same time).
+/// - [`Fehler::Fehlt`]: the folder is missing.
+/// - [`Fehler::Umgelenkt`]: `ordner` is not the folder `ordnerpfad` (a redirection on the way), or the new entry is a reparse point
+///   or redirected; [`Fehler::Art`]: `ordner` is no folder or the new entry no file on a disk; [`Fehler::Volume`]: another
+///   volume.
+/// - [`Fehler::Fremd`]: the new file has more than 1 link, or another owner.
+/// - [`Fehler::Offen`]: the list of the new file is not the inherited list of the folder.
+/// - [`Fehler::Os`]: every other refusal of the system, such as 5 without the right to make a file in the folder.
+pub fn protokoll_datei_anlegen(
+    ordner: &File,
+    ordnerpfad: &Path,
+    name: &str,
+    zugriff: Zugriff,
+) -> Result<File, Fehler> {
+    if zugriff == Zugriff::Lesen {
+        return Err(Fehler::Form);
+    }
+    let (datei, _) = verwaltet::protokoll::datei_pfad(ordnerpfad, name)?;
+    pfad::form(ordnerpfad)?;
+    pfad::form(&datei)?;
+    sys::protokoll_datei_anlegen(ordner, ordnerpfad, name, zugriff)
+}
+
+/// Opens the existing file `name` of the log folder `ordnerpfad` (`…\protokoll\<SID>`) with the rights of `zugriff`, without
+/// following a reparse point at the name, also a file that the other writer made. Then the checks of [`protokoll_datei_anlegen`]
+/// at the open handle: a file on a disk and no reparse point, on the volume of the folder of Windows, not redirected, exactly 1
+/// link, its owner the person, the service, the administrators or `SYSTEM`, and its list exactly the four entries it inherits from
+/// the folder (each `INHERITED_ACE`, not protected). Nothing is deleted here.
+///
+/// # Errors
+/// - [`Fehler::Form`]: `name` is empty, longer than 255 UTF-16 units, holds `\`, `/`, `:`, `..`, one of `* ? " < > |` or a control
+///   character, or ends in `.` or a space; the last component of `ordnerpfad` is no SID of a person; the joined path has no form
+///   of [`windows_pfad`]. Checked on every system, before the first system call.
+/// - [`Fehler::System`] outside Windows.
+/// - [`Fehler::Fehlt`]: the file (or the folder) is missing.
+/// - [`Fehler::Umgelenkt`]: the entry is a reparse point (a link, a junction) or its path is redirected.
+/// - [`Fehler::Art`]: the entry is no file on a disk (a folder, a device).
+/// - [`Fehler::Volume`]: another volume than the folder of Windows.
+/// - [`Fehler::Fremd`]: more than 1 link (a hard link to a file elsewhere), or another owner.
+/// - [`Fehler::Offen`]: the list is not the inherited list of the folder (set by hand, protected, an entry more or less).
+/// - [`Fehler::Os`]: every other refusal of the system, such as 32 (`ERROR_SHARING_VIOLATION`) or 5.
+pub fn protokoll_datei_oeffnen(
+    ordnerpfad: &Path,
+    name: &str,
+    zugriff: Zugriff,
+) -> Result<File, Fehler> {
+    pfad::form(&verwaltet::protokoll::datei_pfad(ordnerpfad, name)?.0)?;
+    sys::protokoll_datei_oeffnen(ordnerpfad, name, zugriff)
+}
+
 /// One request at a local pipe of the platform service (contract windows-einschluss, `steuer`; step 6c) with the time limit of
 /// 3 s for the whole exchange: [`steuer_anfrage_mit_frist`] with 3 s.
 ///
@@ -538,24 +703,59 @@ pub fn profil_loeschen(name: &str) -> Result<(), Fehler> {
     sys::profil_loeschen(name)
 }
 
-/// The grants of the project for the app container SID `sid` (contract windows-einschluss, "Freigaben"), never for
-/// `ALL APPLICATION PACKAGES`: every parent of `arbeitsordner` down to the drive root `(RA,S)` (`FILE_READ_ATTRIBUTES` and
-/// `SYNCHRONIZE`) without inheritance, never RX, and an old RX entry of the SID there goes out (contract windows-einschluss,
-/// addendum "Vorprobe V1", point 2); every program
-/// folder RX with inheritance, the work folder Modify with `(OI)(CI)`. Each folder is opened by its path, must be a folder and must
-/// not be redirected ([`nicht_umgelenkt`]); every folder is opened and checked before the first list changes. An entry that
-/// stands already is not set twice. After each change the list is read back. A grant with inheritance reaches what lies in the
-/// folder already (`SetSecurityInfo`); a parent changes alone (`SetKernelObjectSecurity`).
+/// The name of the capability of the workbench (contract windows-einschluss, addendum "Vorprobe V1", point 1). Its SID is
+/// [`faehigkeit_sid`].
+pub const FAEHIGKEIT: &str = "werkbankEinschluss";
+
+/// The SID of the capability [`FAEHIGKEIT`] (`DeriveCapabilitySidsFromName`), of the form `S-1-15-3-1024-` and eight numbers
+/// ([`Sid::ist_faehigkeit`]).
 ///
-/// A failure after the first change leaves the grants made before it; they belong to the SID of this project only, and
-/// [`freigaben_entfernen`] takes them out.
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Os`] when the call fails; [`Fehler::Form`] when it gives not exactly one SID of
+/// that form.
+pub fn faehigkeit_sid() -> Result<Sid, Fehler> {
+    sys::faehigkeit_sid(FAEHIGKEIT)
+}
+
+/// The folder of the app container `sid` (`GetAppContainerFolderPath`), such as
+/// `C:\Users\<Person>\AppData\Local\Packages\<Name>\AC`. Its parent is the folder of the profile of the container.
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Form`] for a SID that is no app container SID and for a path without the form
+/// of [`windows_pfad`]; [`Fehler::Os`] with the `HRESULT`.
+pub fn containerordner(sid: &Sid) -> Result<std::path::PathBuf, Fehler> {
+    sys::containerordner(sid)
+}
+
+/// Step 6d of "Lauf starten": the grants of the project for the app container SID `sid`, never for `ALL APPLICATION PACKAGES`
+/// (contract windows-einschluss, "Freigaben" and addendum "Vorprobe V1", points 1 and 2):
+///
+/// - the work folder Modify with `(OI)(CI)`, every program folder RX with inheritance, for `sid`;
+/// - the three chains, that is every parent of the work folder, of each program folder and of the folder of the container
+///   ([`containerordner`]) down to the drive root, `(RA,S)` (`FILE_READ_ATTRIBUTES` and `SYNCHRONIZE`) without inheritance,
+///   never RX: the folder of the profile of the container (`Packages\<Name>`) for `sid`, every other parent for the capability
+///   [`FAEHIGKEIT`], written only when it is missing;
+/// - the folder of the profiles of the machine (`ProfilesDirectory` of the registry, `C:\Users`) and the root of its drive
+///   (`C:\`) carry the entry of the
+///   capability from the installer ([`installer_freigaben_setzen`]); this call never writes it there and ends with
+///   [`Fehler::Fehlt`] when it is missing (step 6d ends with 69, fail closed);
+/// - an old entry of `sid` on a parent of the capability (RX, or `(RA,S)` per SID of an earlier grant) goes out.
+///
+/// Each folder is opened by its path, must be a folder and must not be redirected ([`nicht_umgelenkt`]). Every folder is
+/// opened, checked and read before the first list changes, and every folder that must change is opened for writing before
+/// the first change; a folder whose entry stands already is never opened for writing. After each change the list is read
+/// back. A grant with inheritance reaches what lies in the folder already (`SetSecurityInfo`); every other folder changes
+/// alone (`SetKernelObjectSecurity`).
+///
+/// A failure after the first change leaves the grants made before it; [`freigaben_entfernen`] takes those of `sid` out, the
+/// entries of the capability stay as on every run.
 ///
 /// # Errors
 /// [`Fehler::System`] outside Windows; [`Fehler::Form`] for a SID that is no app container SID, a path without the form, a drive
 /// root as work or program folder, or a program folder that may be the work folder ([`winpfad::pfad_gleich`]); the errors
-/// of [`nicht_umgelenkt_oeffnen`];
-/// [`Fehler::Offen`] for a folder without a list; [`Fehler::Zurueckgelesen`]; [`Fehler::Os`] (such as 5 for a folder whose list
-/// the person may not change).
+/// of [`faehigkeit_sid`], [`containerordner`], [`programmdaten`] (for `ProfilesDirectory`) and [`nicht_umgelenkt_oeffnen`]; [`Fehler::Fehlt`] for a
+/// missing entry of the installer; [`Fehler::Offen`] for a folder without a list; [`Fehler::Zurueckgelesen`]; [`Fehler::Os`]
+/// (such as 5 for a folder whose list the person may not change).
 pub fn freigaben_setzen(
     sid: &Sid,
     arbeitsordner: &Path,
@@ -564,18 +764,40 @@ pub fn freigaben_setzen(
     sys::freigaben(sid, arbeitsordner, programmordner, true)
 }
 
-/// Takes out exactly the entries of [`freigaben_setzen`] for `sid` on the same folders, and on a parent also the old RX entry of
-/// `sid` from a grant before `(RA,S)`; every other entry stays, also another entry of the same SID. A missing entry is a success
-/// (repeatable).
+/// The counterpart for `einschluss-loeschen`: takes out exactly the entries of `sid` on the folders of [`freigaben_setzen`], also
+/// an old entry of `sid` on a parent (RX, or `(RA,S)` per SID). The entries of the capability stay (contract windows-einschluss,
+/// addendum "Vorprobe V1", "Fälle"; OPEN 13: the uninstaller removes them). Every other entry stays, also another entry of the
+/// same SID. A missing entry is a success (repeatable); a folder without an entry of `sid` is never opened for writing.
 ///
 /// # Errors
-/// As [`freigaben_setzen`].
+/// As [`freigaben_setzen`], without [`Fehler::Fehlt`] for an entry of the installer.
 pub fn freigaben_entfernen(
     sid: &Sid,
     arbeitsordner: &Path,
     programmordner: &[&Path],
 ) -> Result<(), Fehler> {
     sys::freigaben(sid, arbeitsordner, programmordner, false)
+}
+
+/// For the installer, as an administrator or `SYSTEM`: the entry `(RA,S)` without inheritance of the capability [`FAEHIGKEIT`]
+/// on the folder of the profiles of the machine (`ProfilesDirectory` of the registry with the rules of [`programmdaten`]) and
+/// on the root of its drive (`C:\Users`, `C:\`; contract windows-einschluss, addendum
+/// "Vorprobe V1", point 2, table). Both folders are opened for writing before the first change; an entry that stands is not set
+/// twice, an old RX entry of the capability goes out; each list is read back.
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; the errors of [`faehigkeit_sid`] and [`programmdaten`]; [`Fehler::Os`] (5 for an account
+/// that may not change the list, such as a standard account); [`Fehler::Zurueckgelesen`].
+pub fn installer_freigaben_setzen() -> Result<(), Fehler> {
+    sys::installer_freigaben(true)
+}
+
+/// For the uninstaller: takes out exactly the entries of [`installer_freigaben_setzen`]. Repeatable.
+///
+/// # Errors
+/// As [`installer_freigaben_setzen`].
+pub fn installer_freigaben_entfernen() -> Result<(), Fehler> {
+    sys::installer_freigaben(false)
 }
 
 /// Starts `befehl` suspended (`CREATE_SUSPENDED`; any other creation flags of the caller are replaced), lays it into a job of its
@@ -898,6 +1120,110 @@ mod tests {
         }
     }
 
+    /// The files of the chain: every check before the first system call ends with `Form` on every system (a reading creation, a
+    /// bad name, a folder whose name is no SID of a person, a path without the form); outside Windows the rest is `System`.
+    #[test]
+    fn protokoll_datei_vor_dem_system() {
+        let o = Path::new(r"C:\ProgramData\agent-workbench\protokoll\S-1-5-21-1-2-3-1001");
+        let ordner =
+            File::open(std::env::current_exe().expect("own program")).expect("some open file");
+        let anlegen = |p: &Path, n: &str, z| protokoll_datei_anlegen(&ordner, p, n, z).err();
+        for z in [Zugriff::Anhaengen, Zugriff::Sperre, Zugriff::Lesen] {
+            for name in ["", "a:b", r"a\b", "..", "a."] {
+                assert_eq!(anlegen(o, name, z), Some(Fehler::Form), "{name:?}");
+                assert_eq!(
+                    protokoll_datei_oeffnen(o, name, z).err(),
+                    Some(Fehler::Form),
+                    "{name:?}"
+                );
+            }
+            let fremd_ordner = [
+                r"C:\ProgramData\agent-workbench\protokoll".to_owned(),
+                format!(r"C:\ProgramData\x\{}", Sid::system().text()),
+                format!(r"C:\ProgramData\x\{}", dienst_sid(MODELLWEG_DIENST).text()),
+                r"\\?\C:\x\S-1-5-21-1-2-3-1001".to_owned(),
+            ];
+            for p in &fremd_ordner {
+                let p = Path::new(p);
+                assert_eq!(anlegen(p, "a.jsonl", z), Some(Fehler::Form), "{p:?}");
+                assert_eq!(
+                    protokoll_datei_oeffnen(p, "a.jsonl", z).err(),
+                    Some(Fehler::Form),
+                    "{p:?}"
+                );
+            }
+        }
+        assert_eq!(anlegen(o, "a.jsonl", Zugriff::Lesen), Some(Fehler::Form));
+        #[cfg(not(windows))]
+        {
+            for z in [Zugriff::Anhaengen, Zugriff::Sperre] {
+                assert_eq!(anlegen(o, "a.jsonl", z), Some(Fehler::System));
+            }
+            for z in [Zugriff::Anhaengen, Zugriff::Sperre, Zugriff::Lesen] {
+                assert_eq!(
+                    protokoll_datei_oeffnen(o, "a.jsonl", z).err(),
+                    Some(Fehler::System)
+                );
+            }
+            assert_eq!(link_zahl(&ordner), Err(Fehler::System));
+        }
+    }
+
+    /// The log folder: a path without the form and the administrators or `SYSTEM` as the person are refused before the first
+    /// system call, on every system; outside Windows a path with the form gives `System`.
+    #[test]
+    fn protokoll_verlangt_pfadform_und_person() {
+        let person = Sid::aus_text("S-1-5-21-1-2-3-1001").expect("form");
+        for p in [
+            r"C:\ProgramData\x:strom",
+            r"\\server\share\x",
+            r"\\?\C:\x",
+            "",
+        ] {
+            let p = Path::new(p);
+            assert_eq!(
+                protokoll_anlegen(p, &person).err(),
+                Some(Fehler::Form),
+                "{p:?}"
+            );
+            assert_eq!(
+                protokoll_oeffnen(p, &person).err(),
+                Some(Fehler::Form),
+                "{p:?}"
+            );
+        }
+        let gut = Path::new(r"C:\ProgramData\agent-workbench\protokoll\S-1-5-21-1-2-3-1001");
+        for verwaltung in [
+            Sid::administratoren(),
+            Sid::system(),
+            dienst_sid(MODELLWEG_DIENST),
+        ] {
+            assert_eq!(
+                protokoll_anlegen(gut, &verwaltung).err(),
+                Some(Fehler::Form)
+            );
+            assert_eq!(
+                protokoll_oeffnen(gut, &verwaltung).err(),
+                Some(Fehler::Form)
+            );
+        }
+        // the one source of the list, word for word (gate 1 of the decision)
+        assert_eq!(
+            protokoll_sddl(&person),
+            "O:BAG:SYD:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1301bf;;;S-1-5-21-1-2-3-1001)\
+             (A;OICI;0x1301bf;;;S-1-5-80-3182365524-4227432959-46960747-2518925901-3894446873)"
+        );
+        assert_eq!(
+            dienst_sid("TrustedInstaller").text(),
+            "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
+        );
+        #[cfg(not(windows))]
+        {
+            assert_eq!(protokoll_anlegen(gut, &person).err(), Some(Fehler::System));
+            assert_eq!(protokoll_oeffnen(gut, &person).err(), Some(Fehler::System));
+        }
+    }
+
     /// `ordner_oeffnen` checks the form of the path on every system; outside Windows the known folders and the opening refuse with
     /// `Fehler::System`, and `pfad_gleich_ordinal` is `false` even for equal texts (fail closed).
     #[test]
@@ -1071,6 +1397,60 @@ mod tests {
         }
     }
 
+    /// The judgement of the reader over a descriptor, called through the public function: the built list passes for its
+    /// owner and reader; another owner, a reader equal to the owner and bytes without the form of a descriptor do not.
+    #[test]
+    fn leser_urteil_ueber_die_oeffentliche_funktion() {
+        let dienst = Sid::aus_text("S-1-5-80-1-2-3-4-5").expect("form");
+        let person = Sid::aus_text("S-1-5-21-1-2-3-1001").expect("form");
+        let fremder = Sid::aus_text("S-1-5-21-1-2-3-1002").expect("form");
+        for art in [Art::Datei, Art::Ordner] {
+            let bytes = leser::beschreibung(&dienst, &person, art);
+            assert_eq!(leser_urteil(&bytes, &dienst, &person, art), Ok(()));
+            assert_eq!(
+                leser_urteil(&bytes, &fremder, &person, art),
+                Err(Fehler::Fremd)
+            );
+            assert_eq!(
+                leser_urteil(&bytes, &dienst, &dienst, art),
+                Err(Fehler::Fremd)
+            );
+            assert_eq!(leser_urteil(&[], &dienst, &person, art), Err(Fehler::Offen));
+            assert_eq!(
+                leser_urteil(&bytes[..bytes.len() - 1], &dienst, &person, art),
+                Err(Fehler::Offen)
+            );
+        }
+    }
+
+    /// The delete of an own folder refuses a path without the form on every system, before the first system call; outside
+    /// Windows a path with the form gives `System`, and the other calls of the last group refuse in the same way: the drive of
+    /// the system has no own target, no process is known to live, no console event came and none can be taken.
+    #[test]
+    fn loeschen_prozess_und_konsole_ausserhalb_von_windows() {
+        for p in [
+            r"C:\Users\beispiel\x:strom",
+            r"\\server\share\x",
+            r"\\?\C:\x",
+            "",
+        ] {
+            assert_eq!(eigen_loeschen(Path::new(p)), Err(Fehler::Form), "{p:?}");
+        }
+        #[cfg(not(windows))]
+        {
+            assert_eq!(
+                eigen_loeschen(Path::new(r"C:\Users\beispiel\x")),
+                Err(Fehler::System)
+            );
+            assert_eq!(systemlaufwerk_eigen(), Err(Fehler::System));
+            for pid in [0, 1, std::process::id(), u32::MAX] {
+                assert_eq!(prozess_lebt(pid), None, "{pid}");
+            }
+            assert_eq!(konsolenereignisse_fangen(), Err(Fehler::System));
+            assert_eq!(konsolenereignis(), None);
+        }
+    }
+
     /// Outside Windows every function refuses with the fixed error.
     #[cfg(not(windows))]
     #[test]
@@ -1136,6 +1516,10 @@ mod tests {
         assert_eq!(profil_anlegen(name), Err(Fehler::System));
         assert_eq!(profil_loeschen(name), Err(Fehler::System));
         assert_eq!(freigaben_setzen(&sid, pfad, &[]), Err(Fehler::System));
+        assert_eq!(installer_freigaben_setzen(), Err(Fehler::System));
+        assert_eq!(installer_freigaben_entfernen(), Err(Fehler::System));
+        assert_eq!(faehigkeit_sid(), Err(Fehler::System));
+        assert_eq!(containerordner(&sid).err(), Some(Fehler::System));
         assert_eq!(
             freigaben_entfernen(&sid, pfad, &[pfad]),
             Err(Fehler::System)

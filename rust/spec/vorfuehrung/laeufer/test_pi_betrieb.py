@@ -1,0 +1,385 @@
+"""Der pi-Betrieb des Probelaufs (`drehbuch.py probelauf --pi`): nur die lokale Route mit Harness pi und festem Modell, ohne Konto, Halter,
+Liste der Modelle, Gateway der Firma und Schluessel des Gateways.
+
+Nur Standardbibliothek. Aufruf: python3 -I -B -m unittest discover -s <laeufer> -p test_pi_betrieb.py
+Braucht ein kurzes `TMPDIR` (Unix-Sockets der Attrappen), etwa `TMPDIR=$(mktemp -d /tmp/qpi.XXXXXX)`.
+
+- Ganzer Lauf gegen die Attrappen (die Modell-Attrappe der lokalen Route in `drehbuchlib/modell.py`: OpenAI-Form, `GET .../models` und
+  `POST .../chat/completions`, nur `127.0.0.1`, eigener Port): Exit 0, Ergebnisdatei mit `umfang` `pi`, jede Sitzung hat Harness pi,
+  Route lokal und das feste Modell; kein Copilot-Start, keine Liste des Halters im Heim.
+- Ohne Route in der Einstellungsdatei und mit einer Route, die nicht antwortet: Exit 3, `gateway.nicht-erreichbar`, fester Satz auf der
+  Konsole, Ergebnisdatei mit dem Code, kein Schritt gelaufen.
+- `ablauf.pruefe_route_lokal` gegen einen kleinen eigenen Server: antwortet mit Liste, mit 401, mit 404, ohne das Modell, auf einem
+  geschlossenen Port, mit einem Ziel ausserhalb des eigenen Rechners.
+- Form der Datei (`pruefe_form`) im pi-Betrieb, `voraussetzungen` ohne Anmeldung und ohne Schluessel.
+"""
+
+import copy
+import http.server
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HIER)
+
+from drehbuchlib import ablauf, konfig, probelauf  # noqa: E402
+
+DREHBUCH = os.path.join(HIER, "drehbuch.py")
+MODELL = "qwen3:8b"  # `start.lokal.modell` der Konfiguration
+SATZ_ROUTE = ablauf.SATZ_ROUTE_LOKAL
+
+
+def freier_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+class Route:
+    """Kleiner Server der lokalen Route: `GET /v1/models` mit `status` und, bei 200, den Namen `modelle` (OpenAI-Form)."""
+
+    def __init__(self, status=200, modelle=(MODELL,)):
+        status_, modelle_ = status, list(modelle)
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                body = json.dumps({"object": "list", "data": [{"id": m, "object": "model"} for m in modelle_]}).encode() if status_ == 200 else b"{}"
+                self.send_response(status_ if self.path.split("?")[0].endswith("/models") else 404)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.port = self.srv.server_address[1]
+        self.t = threading.Thread(target=self.srv.serve_forever, daemon=True)
+        self.t.start()
+
+    def ziel(self):
+        return "http://127.0.0.1:%d/v1" % self.port
+
+    def beenden(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.t.join(5)
+
+
+def einstellungen(routen):
+    return {"fassung": 1, "klassen": ["public", "internal", "confidential", "customer"], "vorgabestufe": "customer", "routen": routen,
+            "kunden": [{"schluessel": "k-nord", "erlaubt": ["lokal"], "verboten": []}, {"schluessel": "k-sued", "erlaubt": [], "verboten": []}],
+            "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": []}}
+
+
+def route_lokal(**felder):
+    return dict({"schluessel": "lokal", "art": "lokal", "klasse": "customer"}, **felder)
+
+
+class RouteLokal(unittest.TestCase):
+    """`ablauf.pruefe_route_lokal` allein, mit einer Einstellungsdatei in einem eigenen Ordner."""
+
+    def setUp(self):
+        self.ordner = tempfile.mkdtemp(prefix="qpr")
+        self.pfad = os.path.join(self.ordner, "einstellungen.json")
+        self.k = {"einstellungen": {"pfad": self.pfad}, "routen": {"cloud": "copilot", "lokal": "lokal"}}
+
+    def tearDown(self):
+        shutil.rmtree(self.ordner, ignore_errors=True)
+
+    def route(self, *routen):
+        with open(self.pfad, "w", encoding="utf-8") as f:
+            json.dump(einstellungen(list(routen)), f)
+
+    def pruefe(self):
+        return ablauf.pruefe_route_lokal(self.k, frist_s=3.0)
+
+    def test_route_antwortet_mit_dem_festen_modell(self):
+        r = Route()
+        try:
+            self.route(route_lokal(ziel=r.ziel(), modell=MODELL))
+            self.assertEqual(self.pruefe(), (None, None))
+        finally:
+            r.beenden()
+
+    def test_route_mit_schluessel_gilt_als_erreichbar(self):
+        r = Route(status=401)
+        try:
+            self.route(route_lokal(ziel=r.ziel(), modell=MODELL))
+            self.assertEqual(self.pruefe(), (None, None))
+        finally:
+            r.beenden()
+
+    def test_modell_fehlt_in_der_liste(self):
+        r = Route(modelle=("anderes-modell",))
+        try:
+            self.route(route_lokal(ziel=r.ziel(), modell=MODELL))
+            self.assertEqual(self.pruefe(), ("gateway.modell-gesperrt", None))
+        finally:
+            r.beenden()
+
+    def test_route_antwortet_mit_404(self):
+        r = Route(status=404)
+        try:
+            self.route(route_lokal(ziel=r.ziel(), modell=MODELL))
+            self.assertEqual(self.pruefe(), ("gateway.nicht-erreichbar", "keine_antwort"))
+        finally:
+            r.beenden()
+
+    def test_geschlossener_port(self):
+        self.route(route_lokal(ziel="http://127.0.0.1:%d/v1" % freier_port(), modell=MODELL))
+        self.assertEqual(self.pruefe(), ("gateway.nicht-erreichbar", "keine_antwort"))
+
+    def test_ohne_route_ohne_ziel_ohne_modell_ohne_datei(self):
+        self.route({"schluessel": "copilot", "art": "cloud", "klasse": "internal"})
+        self.assertEqual(self.pruefe(), ("gateway.nicht-erreichbar", "einstellungen"), "keine Route lokal")
+        self.route(route_lokal(modell=MODELL))
+        self.assertEqual(self.pruefe(), ("gateway.nicht-erreichbar", "einstellungen"), "kein Ziel")
+        self.route(route_lokal(ziel="http://127.0.0.1:%d/v1" % freier_port()))
+        self.assertEqual(self.pruefe(), ("gateway.nicht-erreichbar", "einstellungen"), "kein festes Modell")
+        os.remove(self.pfad)
+        self.assertEqual(self.pruefe(), ("gateway.nicht-erreichbar", "einstellungen"), "keine Datei")
+
+    def test_ziel_ausserhalb_des_eigenen_rechners_wird_nie_gefragt(self):
+        for ziel in ("http://192.0.2.1:11434/v1", "http://beispiel.test:11434/v1", "https://127.0.0.1:11434/v1", "http://127.0.0.1/v1",
+                     "ftp://127.0.0.1:21/v1", "kaputt"):
+            self.route(route_lokal(ziel=ziel, modell=MODELL))
+            self.assertEqual(self.pruefe(), ("gateway.nicht-erreichbar", "ziel_nicht_lokal"), ziel)
+
+    def test_fester_satz_ohne_ziel_und_modell(self):
+        """Die Konsole nennt bei jedem Fehler einen festen Satz, nie das Ziel oder den Namen des Modells."""
+        import contextlib
+        import io
+        r = Route(modelle=("anderes-modell",))
+        try:
+            self.route(route_lokal(ziel=r.ziel(), modell=MODELL))
+            puffer = io.StringIO()
+            with contextlib.redirect_stdout(puffer):
+                self.assertEqual(self.pruefe()[0], "gateway.modell-gesperrt")
+            aus = puffer.getvalue()
+            self.assertIn(ablauf.SATZ_MODELL_LOKAL, aus)
+            for verboten in (r.ziel(), str(r.port), MODELL, "anderes-modell"):
+                self.assertNotIn(verboten, aus)
+        finally:
+            r.beenden()
+
+
+class Form(unittest.TestCase):
+    """`probelauf.pruefe_form` und `baue_ergebnis` im pi-Betrieb."""
+
+    VERS = {"paket": "1", "laeufer": "1", "copilot_cli": "unbekannt", "ubuntu": "1", "kernel": "1"}
+
+    def datei(self, bestanden=True, voraus=None, roh=None):
+        schritte = [{"schritt": s, "bestanden": s in probelauf.PI_SCHRITTE and bestanden, "dauer_ms": 1, "offen": [],
+                     "fehlercode": None if (s in probelauf.PI_SCHRITTE and bestanden) else (s.lower() + (".teil1" if s in probelauf.PI_SCHRITTE else ".nur_pi"))}
+                    for s in probelauf.SCHRITTE]
+        for x in schritte:
+            if x["schritt"] not in probelauf.PI_SCHRITTE:
+                x["offen"] = [x["fehlercode"]]
+        rs = roh if roh is not None else [{"schritt": x["schritt"], "ergebnis": "gruen" if x["bestanden"] else "rot", "dauer_ms": 1, "offen": [],
+                                           "code_fest": x["fehlercode"] if x["schritt"] not in probelauf.PI_SCHRITTE else None,
+                                           "code_rot": x["fehlercode"] if x["schritt"] in probelauf.PI_SCHRITTE else None,
+                                           "code_offen": None, "fehler": None, "teile": [{"art": "haupt", "name": "x", "ok": x["bestanden"]}]}
+                                          for x in schritte]
+        for r in rs:
+            if r["schritt"] not in probelauf.PI_SCHRITTE:
+                r["offen"], r["ergebnis"] = [r["code_fest"] + ": nicht gelaufen"], "offen"
+        d = probelauf.baue_ergebnis(0, 1, self.VERS, 0, "pruefclient", voraus, rs, umfang="pi")
+        return d
+
+    def test_gruener_lauf_ist_bestanden_mit_kennzeichnung(self):
+        d = self.datei()
+        self.assertEqual((d["umfang"], d["kennzeichnung"], d["bestanden"]), ("pi", "Pi-Betrieb", True))
+        self.assertEqual(probelauf.pruefe_form(d), [])
+        for x in d["schritte"]:
+            if x["schritt"] not in probelauf.PI_SCHRITTE:
+                self.assertEqual((x["bestanden"], x["fehlercode"], x["offen"]), (False, x["schritt"].lower() + ".nur_pi", [x["schritt"].lower() + ".nur_pi"]))
+
+    def test_ein_roter_schritt_der_lokalen_route_ist_nicht_bestanden(self):
+        d = self.datei(bestanden=False)
+        self.assertFalse(d["bestanden"])
+        self.assertEqual(probelauf.pruefe_form(d), [])
+
+    def test_form_lehnt_falsche_angaben_ab(self):
+        d = self.datei()
+        d["bestanden"] = False
+        self.assertIn("bestanden passt nicht zu den Schritten", probelauf.pruefe_form(d))
+        d = self.datei()
+        d["kennzeichnung"] = "Teilumfang"
+        self.assertIn("kennzeichnung", probelauf.pruefe_form(d))
+        d = self.datei()
+        d["kennzeichnung"] = None
+        self.assertIn("kennzeichnung", probelauf.pruefe_form(d))
+        d = self.datei()
+        d["schritte"][0]["fehlercode"] = "s1.teil1"  # ein Schritt der Cloud-Route ohne `nur_pi`
+        self.assertIn("S1.nur_pi", probelauf.pruefe_form(d))
+        d = self.datei()
+        d["schritte"][0]["bestanden"] = True  # ein Schritt der Cloud-Route nie gruen
+        d["schritte"][0]["offen"] = []
+        self.assertTrue(probelauf.pruefe_form(d))
+
+    def test_mit_voraussetzung_nie_bestanden(self):
+        d = probelauf.baue_ergebnis(0, 1, self.VERS, 0, "pruefclient", "gateway.nicht-erreichbar", [], umfang="pi")
+        self.assertEqual((d["bestanden"], d["umfang"], d["voraussetzung"]), (False, "pi", "gateway.nicht-erreichbar"))
+        self.assertEqual(probelauf.pruefe_form(d), [])
+
+    def test_voller_umfang_und_nur_cloud_unveraendert(self):
+        rs = [{"schritt": s, "ergebnis": "gruen", "dauer_ms": 1, "offen": [], "code_fest": None, "code_rot": None, "code_offen": None,
+               "fehler": None, "teile": []} for s in probelauf.SCHRITTE]
+        d = probelauf.baue_ergebnis(0, 1, self.VERS, 0, "pruefclient", None, rs)
+        self.assertEqual((d["umfang"], d["kennzeichnung"], d["bestanden"]), ("voll", None, True))
+        self.assertEqual(probelauf.pruefe_form(d), [])
+        d = probelauf.baue_ergebnis(0, 1, self.VERS, 0, "pruefclient", None, rs, umfang="nur_cloud")
+        self.assertEqual((d["kennzeichnung"], d["bestanden"]), ("Teilumfang", False))
+        self.assertEqual(probelauf.pruefe_form(d), [])
+
+
+class Voraussetzungen(unittest.TestCase):
+    """`probelauf.voraussetzungen`: ohne Anmeldung, ohne Schluessel und ohne Pruefinstanz im pi-Betrieb."""
+
+    def setUp(self):
+        self.arbeit = tempfile.mkdtemp(prefix="qpv")
+        self.k = konfig.lade(os.path.join(HIER, "konfig.attrappe.json"), HIER, self.arbeit)
+        self.k["probelauf"] = {"voraussetzungen": [
+            {"code": "modellweg.schluessel-fehlt", "art": "datei", "pfad": os.path.join(self.arbeit, "gibt-es-nicht")},
+            {"code": "copilot.nicht-angemeldet", "art": "befehl", "befehl": ["/gibt/es/nicht"]},
+            {"code": "gateway.nicht-erreichbar", "art": "pruefinstanz", "programm": ["/gibt/es/nicht"], "schluessel_datei": "/gibt/es/nicht"}]}
+
+    def tearDown(self):
+        shutil.rmtree(self.arbeit, ignore_errors=True)
+
+    def test_ohne_pi_fehlt_der_schluessel(self):
+        self.assertEqual(probelauf.voraussetzungen(self.k), "modellweg.schluessel-fehlt")
+
+    def test_pi_braucht_weder_schluessel_noch_anmeldung_noch_pruefinstanz(self):
+        self.k["umfang"] = "pi"
+        self.assertIsNone(probelauf.voraussetzungen(self.k))
+
+    def test_pi_im_echten_lauf_prueft_die_route_vor_kern_und_bruecke(self):
+        self.k["umfang"], self.k["ziel"] = "pi", "echt"
+        alt = (probelauf.arbeitsordner_befund, ablauf.pruefe_route_lokal)
+        try:
+            probelauf.arbeitsordner_befund = lambda k, heim=None: None
+            ablauf.pruefe_route_lokal = lambda k, frist_s=5.0: ("gateway.nicht-erreichbar", "keine_antwort")
+            hinweise = []
+            self.assertEqual(probelauf.voraussetzungen(self.k, hinweise), "gateway.nicht-erreichbar")
+            self.assertEqual(hinweise, ["gateway.route_lokal: keine_antwort"])
+            ablauf.pruefe_route_lokal = lambda k, frist_s=5.0: (None, None)
+            self.assertIsNone(probelauf.voraussetzungen(self.k))
+        finally:
+            probelauf.arbeitsordner_befund, ablauf.pruefe_route_lokal = alt
+
+
+class Lauf(unittest.TestCase):
+    """Ganze Laeufe von `drehbuch.py probelauf --pi` gegen die Attrappen."""
+
+    def setUp(self):
+        self.arbeit = tempfile.mkdtemp(prefix="qp")
+        self.heim = os.path.join(self.arbeit, "heim")
+        self.erg = os.path.join(self.arbeit, "ergebnis.json")
+
+    def tearDown(self):
+        shutil.rmtree(self.arbeit, ignore_errors=True)
+
+    def konfig(self):
+        with open(os.path.join(HIER, "konfig.attrappe.json"), encoding="utf-8") as f:
+            k = json.load(f)
+        k["modellwahl"].pop("attrappe_liste")  # eine Liste des Halters gibt es im pi-Betrieb nicht (und die Attrappe legt keine)
+        p = os.path.join(self.arbeit, "konfig.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(k, f)
+        return p
+
+    def einstellungen_vorgeben(self, routen):
+        ordner = os.path.join(self.arbeit, "testinstallation")
+        os.makedirs(ordner, exist_ok=True)
+        with open(os.path.join(ordner, "einstellungen.json"), "w", encoding="utf-8") as f:
+            json.dump(einstellungen(routen), f)
+
+    def lauf(self, *argumente, frist=900):
+        p = subprocess.run([sys.executable, "-I", "-B", DREHBUCH, "probelauf", "--ergebnis", self.erg, "--konfig", self.konfig(),
+                            "--arbeit", self.arbeit] + list(argumente), capture_output=True, timeout=frist)
+        aus = p.stdout.decode("utf-8", "replace")
+        d = None
+        if os.path.exists(self.erg):
+            with open(self.erg, encoding="utf-8") as f:
+                d = json.load(f)
+        return p.returncode, d, aus, p.stderr.decode("utf-8", "replace")
+
+    def pruefe_ergebnis(self):
+        p = subprocess.run([sys.executable, "-I", "-B", DREHBUCH, "pruefe-ergebnis", self.erg], capture_output=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stdout.decode("utf-8", "replace"))
+
+    def test_lauf_gegen_die_attrappe_der_lokalen_route_endet_mit_exit_0(self):
+        code, d, aus, err = self.lauf("--pi")
+        self.assertEqual(code, 0, aus + err)
+        self.assertIsNone(d["voraussetzung"], aus)
+        self.assertEqual((d["umfang"], d["kennzeichnung"], d["bestanden"]), ("pi", "Pi-Betrieb", True), aus)
+        self.assertEqual((d["copilot_starts"], d["cloud_eingaben"]), (0, 0))
+        nach = {x["schritt"]: x for x in d["schritte"]}
+        for s in probelauf.SCHRITTE:
+            if s in probelauf.PI_SCHRITTE:
+                self.assertEqual((nach[s]["bestanden"], nach[s]["fehlercode"], nach[s]["offen"]), (True, None, []), s + "\n" + aus)
+            else:
+                self.assertEqual((nach[s]["bestanden"], nach[s]["fehlercode"]), (False, s.lower() + ".nur_pi"), s)
+        self.assertIn("Modellwahl: pi-Betrieb, festes Modell der lokalen Route, keine Liste des Halters", aus)
+        self.assertIn("Pi-Betrieb: nur die lokale Route mit Harness pi gemessen", aus)
+        self.assertIn("Probelauf: bestanden", aus)
+        self.assertFalse(os.path.exists(os.path.join(self.heim, ".local")), "keine Liste des Halters, kein Halter")
+        self.pruefe_ergebnis()
+        # jede Sitzung dieses Laufs (Startdatei der Attrappe der Bruecke): Harness pi und das feste Modell; kein copilot
+        sitzungen = os.path.join(self.arbeit, "sitzungen")
+        starts = []
+        for n in sorted(os.listdir(sitzungen)):
+            with open(os.path.join(sitzungen, n, "start.json"), encoding="utf-8") as f:
+                starts.append(json.load(f))
+        self.assertTrue(starts, "der Lauf hat Sitzungen gestartet")
+        for st in starts:
+            self.assertEqual((st.get("harness"), st.get("modell")), ("pi", MODELL), st)
+
+    def test_ohne_route_endet_der_lauf_sichtbar_rot(self):
+        self.einstellungen_vorgeben([{"schluessel": "copilot", "art": "cloud", "klasse": "internal"}])
+        code, d, aus, _ = self.lauf("--pi")
+        self.assertEqual(code, 3, aus)
+        self.assertEqual((d["voraussetzung"], d["bestanden"], d["umfang"]), ("gateway.nicht-erreichbar", False, "pi"), aus)
+        self.assertIn(SATZ_ROUTE, aus)
+        self.assertIn("Voraussetzung fehlt: gateway.nicht-erreichbar", aus)
+        self.assertIn("Probelauf: NICHT bestanden", aus)
+        self.assertTrue(all(x["fehlercode"].endswith(".nicht-gelaufen") for x in d["schritte"]))
+        self.assertEqual(d["copilot_starts"], 0)
+        self.pruefe_ergebnis()
+
+    def test_route_nicht_erreichbar_endet_der_lauf_sichtbar_rot(self):
+        self.einstellungen_vorgeben([{"schluessel": "copilot", "art": "cloud", "klasse": "internal"},
+                                     route_lokal(ziel="http://127.0.0.1:%d/v1" % freier_port(), modell=MODELL)])
+        code, d, aus, _ = self.lauf("--pi")
+        self.assertEqual(code, 3, aus)
+        self.assertEqual((d["voraussetzung"], d["bestanden"]), ("gateway.nicht-erreichbar", False), aus)
+        self.assertIn(SATZ_ROUTE, aus)
+        self.assertTrue(all(x["fehlercode"].endswith(".nicht-gelaufen") for x in d["schritte"]))
+        self.assertFalse(os.path.exists(os.path.join(self.arbeit, "sitzungen")) and os.listdir(os.path.join(self.arbeit, "sitzungen")),
+                         "keine Sitzung gestartet")
+        self.pruefe_ergebnis()
+
+    def test_pi_und_nur_cloud_schliessen_sich_aus(self):
+        code, d, _, err = self.lauf("--pi", "--nur-cloud")
+        self.assertEqual((code, d), (2, None))
+        self.assertIn("schliessen sich aus", err)
+
+    def test_ohne_pi_bleibt_die_modellwahl_der_cloud_route(self):
+        """Gegenprobe: Ohne `--pi` verlangt derselbe Lauf die Liste des Halters (Exit 3, `modellwahl.nicht_geprueft`)."""
+        code, d, aus, _ = self.lauf()
+        self.assertEqual((code, d["voraussetzung"], d["umfang"]), (3, "modellwahl.nicht_geprueft", "voll"), aus)
+
+
+if __name__ == "__main__":
+    unittest.main()

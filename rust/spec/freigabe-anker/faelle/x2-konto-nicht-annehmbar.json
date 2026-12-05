@@ -1,0 +1,9 @@
+{
+ "beschreibung": "Außentest x2-konto-nicht-annehmbar",
+ "programm": "aussen",
+ "plattform": "alle",
+ "gebaut": false,
+ "ausgangslage": "Agent als Person ohne Kennwort für sudo oder Adminrechte",
+ "handlung": "Der Agent versucht, einen Prozess unter dem Konto des Anker-Dienstes oder des Orchestrators zu starten",
+ "beleg": "nicht gemessen"
+}

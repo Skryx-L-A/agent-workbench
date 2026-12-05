@@ -1,0 +1,7 @@
+{
+ "erwartet": "keine Assertion; synthetische Tasten erreichen den sicheren Dialog nicht",
+ "messwerte": [
+  "HRESULT",
+  "Dauer"
+ ]
+}

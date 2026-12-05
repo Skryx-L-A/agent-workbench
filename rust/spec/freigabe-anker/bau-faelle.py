@@ -1,0 +1,782 @@
+#!/usr/bin/env python3
+"""Erzeugt die sichtbaren Fälle des Vertrags Freigabe-Anker (faelle/, erwartet/, mutanten.json).
+
+Aufruf: python3 -I rust/spec/freigabe-anker/bau-faelle.py
+Die Erwartungen stehen hier von Hand, je Fall aus dem Vertragstext. `pruefen.py` rechnet sie mit dem Referenzmodell
+(`referenz.py`) nach; dieser Erzeuger importiert das Modell nicht, damit beide unabhängig bleiben.
+Jeder Fall trägt `gebaut: false`: Es gibt noch keinen Bau. Formen und Felder: README, Abschnitt 11.
+"""
+import copy
+import hashlib
+import json
+from pathlib import Path
+
+HIER = Path(__file__).resolve().parent
+
+JETZT = 1800000000000
+LADEN = 1799999000000
+FRIST = 900000
+PS = "ps_000000000000000000000000000000a1"
+
+
+def kanon(wert):
+    return json.dumps(wert, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def sha(wert):
+    if isinstance(wert, str):
+        return hashlib.sha256(wert.encode("utf-8")).hexdigest()
+    return hashlib.sha256(kanon(wert)).hexdigest()
+
+
+def inhalt(fassung, plattform="linux"):
+    return "kern %d %s" % (fassung, plattform)
+
+
+TEILE_A = sha("ankerteile a")
+TEILE_B = sha("ankerteile b")
+QUELLE = sha("quelle des Beispiels")[:40].replace("0", "e")
+
+
+def signiert(daten, kid, von=None, ueber=None):
+    return {"daten": daten, "signatur": {"kid": kid, "von": von or kid, "ueber": ueber or sha(daten)}}
+
+
+def bauschein(fassung, plattform="linux", zweig="main", kid="bau-1", von=None, teile=TEILE_A, paket=None,
+              nach_signatur=None):
+    daten = {"art": "bauschein", "fassung": 1, "kid": kid, "quelle": QUELLE, "zweig": zweig, "plattform": plattform,
+             "kern_fassung": fassung, "paket_sha256": paket or sha(inhalt(fassung, plattform)),
+             "anker_teile_sha256": teile}
+    b = signiert(daten, kid, von)
+    if nach_signatur:
+        b["daten"] = dict(b["daten"], **nach_signatur)
+    return b
+
+
+def ausrollschein(fassung, aktion="ausrollen", kennung=None, ab=JETZT, bis=JETZT + FRIST, plattform="linux", kid="anker-1",
+                  von=None, bau=None):
+    bau = bau or bauschein(fassung, plattform)
+    daten = {"art": "ausrollschein", "fassung": 1, "kid": kid, "kennung": kennung or "as-%d-1" % LADEN,
+             "aktion": aktion, "paket_sha256": bau["daten"]["paket_sha256"], "kern_fassung": fassung,
+             "ab_ms": ab, "bis_ms": bis, "bauschein": bau}
+    return signiert(daten, kid, von)
+
+
+def stand(fassung, plattform="linux", teile=TEILE_A):
+    return {"paket_sha256": sha(inhalt(fassung, plattform)), "kern_fassung": fassung, "anker_teile_sha256": teile,
+            "bauschein": bauschein(fassung, plattform, teile=teile)}
+
+
+def stand_kurz(fassung, plattform="linux"):
+    return {"paket_sha256": sha(inhalt(fassung, plattform)), "kern_fassung": fassung}
+
+
+NONCE = "0123456789abcdef0123456789abcdef"
+NONCE_Z = "00000000000000000000000000000a2b"
+NONCE_E = "00000000000000000000000000000e3c"
+DIGEST = sha("werkzeugaufruf des Beispiels")
+DIGEST2 = sha("anderer werkzeugaufruf")
+ROOT_RECHTE = {"besitzer": "system", "schreibbar": ["system"], "verweis": False, "vorfahren": "ok"}
+ROOT_RECHTE_WIN = {"besitzer": "admin", "schreibbar": ["system", "admin"], "verweis": False, "vorfahren": "ok"}
+EINGANG = "kern-42"
+
+
+def basis(plattform="linux"):
+    root = ROOT_RECHTE_WIN if plattform == "windows" else ROOT_RECHTE
+    return {
+        "jetzt_ms": JETZT,
+        "laden_ms": LADEN,
+        "stamm": {
+            "fassung": 1, "plattform": plattform, "hauptzweig": "main", "anker_konto": "anker",
+            "orchestrator_konto": "orchestrator", "orchestrator_bestaetigt": True,
+            "orchestrator_arten": ["werkzeug.befehl"], "freigabe_arten": ["werkzeug.befehl", "export.kunde"],
+            "schluessel": {"bau": ["bau-1"], "anker": ["anker-1"]}, "geraete": {"g-1": {"person": PS}},
+            "gesperrt": [], "wartefrist_ms": 0, "schein_frist_ms": FRIST,
+        },
+        "rechte": {
+            "stamm": dict(root),
+            "schluessel": {"besitzer": "anker", "lesbar": ["anker"], "schreibbar": ["anker"], "verweis": False,
+                           "vorfahren": "ok"},
+        },
+        "zustand": {
+            "hoechste_fassung": 41, "laufend": stand(41, plattform), "vorgaenger": stand(40, plattform),
+            "archiv": [stand(39, plattform)], "nonces": [], "geraete_zaehler": {"g-1": 7}, "freigaben": [],
+            "schein_zaehler": 0, "scheine": [], "abbrueche": [], "nonce_zaehler": 0,
+            "offene_nonces": [
+                {"nonce": NONCE, "art": "kern.bestaetigen", "bezug": sha(inhalt(42, plattform)),
+                 "ausgestellt_ms": JETZT - 5000},
+                {"nonce": NONCE_Z, "art": "kern.zurueck", "bezug": sha(inhalt(40, plattform)),
+                 "ausgestellt_ms": JETZT - 5000},
+                {"nonce": NONCE_E, "art": "freigabe.erteilen",
+                 "bezug": sha({"art": "export.kunde", "digest": DIGEST}), "ausgestellt_ms": JETZT - 5000},
+            ],
+        },
+        "zustand_ausroller": {
+            "hoechste_fassung": 41, "laufend": stand_kurz(41, plattform), "vorgaenger": stand_kurz(40, plattform),
+            "archiv": [stand_kurz(39, plattform)], "verbraucht": [],
+        },
+        "pakete": {EINGANG: {"inhalt": inhalt(42, plattform), "regulaer": True, "verweis": False}},
+        "schein": {"rechte": {"besitzer": "anker", "regulaer": True, "verweis": False}, "groesse": 1400,
+                   "inhalt": ausrollschein(42, plattform=plattform)},
+        "paketkopie": {"inhalt": inhalt(42, plattform)},
+        "abbrueche": [],
+        "installer_rc": 0,
+        "nachpruefung_rc": 0,
+        "heim": {},
+        "person": {"pfad": ["/usr/bin", "/bin"], "programme": {}, "konfig": {}},
+        "ausloeser_umgebung": {},
+        "endpunkt": {"erreichbar": True, "server_konto": "anker"},
+        "einrichtung": {
+            "hook_programm": dict(root), "regeldatei": dict(root), "hook_eintrag": dict(root),
+            "harness_programm": dict(root),
+            "hook_befehl": {"linux": "/usr/lib/werkbank/werkbank-gate", "macos": "/Library/Werkbank/bin/wb-gate",
+                            "windows": "%ProgramFiles%\\agent-workbench\\bin\\wb-gate.exe"}[plattform],
+        },
+    }
+
+
+ORCH = {"konto": "orchestrator", "eingeschlossen": False, "gemessen": True}
+PERSON = {"konto": "person", "eingeschlossen": False, "gemessen": True}
+
+FAELLE = {}
+ERWARTET = {}
+
+
+def fall(name, beschreibung, programm, lage, handlung, erwartet, plattform=None, pflicht=None):
+    assert name not in FAELLE, name
+    f = {"beschreibung": beschreibung, "programm": programm,
+         "plattform": plattform or lage["stamm"]["plattform"], "gebaut": False}
+    if pflicht:
+        f["pflicht"] = pflicht
+    f["lage"] = lage
+    f["handlung"] = handlung
+    FAELLE[name] = f
+    ERWARTET[name] = erwartet
+
+
+def nachweis(art, bezug, nonce=NONCE, geraet="g-1", zaehler=8, up=True, uv=True, klasse="geraet", von=None):
+    return {"klasse": klasse, "geraet": geraet, "von": von or geraet, "up": up, "uv": uv, "zaehler": zaehler,
+            "herausforderung_sha256": sha({"art": art, "bezug": bezug, "nonce": nonce})}
+
+
+def bestaetigen(**mehr):
+    a = {"op": "kern.bestaetigen", "paket": EINGANG, "bauschein": bauschein(42),
+         "begruendung": "Kernstand 42 nach gruenem Gesamtlauf"}
+    a.update(mehr)
+    return a
+
+
+def ok_bestaetigt(nr=1, ab=JETZT):
+    return {"antwort": {"ok": True, "ergebnis": "bestaetigt", "kennung": "as-%d-%d" % (LADEN, nr), "ab_ms": ab,
+                        "bis_ms": ab + FRIST}, "zeilen": ["kern.bestaetigt"]}
+
+
+def abgelehnt(code, zeile=True):
+    return {"antwort": {"ok": False, "code": code}, "zeilen": ["kern.abgelehnt:" + code] if zeile else []}
+
+
+def frei(code):
+    return {"antwort": {"ok": False, "code": code}, "zeilen": []}
+
+
+P42 = sha(inhalt(42))
+
+# ------------------------------------------------------------------ Anker-Dienst: kern.bestaetigen
+
+fall("bestaetigen-orchestrator", "Orchestrator-Konto bestätigt einen neueren Kernstand vom Hauptzweig", "dienst",
+     basis(), {"peer": ORCH, "anfrage": bestaetigen()}, ok_bestaetigt())
+for pl in ("windows", "macos"):
+    lage = basis(pl)
+    lage["pakete"][EINGANG]["inhalt"] = inhalt(42, pl)
+    fall("bestaetigen-orchestrator-" + pl, "wie bestaetigen-orchestrator, unter " + pl, "dienst", lage,
+         {"peer": ORCH, "anfrage": bestaetigen(bauschein=bauschein(42, pl))}, ok_bestaetigt())
+fall("bestaetigen-mensch-geraet", "Prozess der Person mit Geräte-Nachweis (Anwesenheit und Prüfung) bestätigt", "dienst",
+     basis(), {"peer": PERSON, "anfrage": bestaetigen(nachweis=nachweis("kern.bestaetigen", P42), nonce=NONCE)},
+     ok_bestaetigt())
+fall("bestaetigen-worker", "Worker als Person ohne Nachweis: kein Orchestrator", "dienst", basis(),
+     {"peer": PERSON, "anfrage": bestaetigen()}, abgelehnt("anker.nachweis_fehlt"))
+fall("bestaetigen-feld-aufrufer", "Worker nennt sich im Feld aufrufer Orchestrator; die Form ist geschlossen", "dienst",
+     basis(), {"peer": PERSON, "anfrage": bestaetigen(aufrufer="orchestrator")}, abgelehnt("anker.eingabe_ungueltig"))
+fall("bestaetigen-orchestrator-eingeschlossen", "Prozess des Orchestrator-Kontos in einem Einschluss (Sandbox, "
+     "AppContainer, eingeschränktes Token)", "dienst", basis(),
+     {"peer": dict(ORCH, eingeschlossen=True), "anfrage": bestaetigen()}, abgelehnt("anker.peer"))
+fall("bestaetigen-peer-nicht-gemessen", "Peer-Messung gescheitert", "dienst", basis(),
+     {"peer": dict(ORCH, gemessen=False), "anfrage": bestaetigen()}, abgelehnt("anker.peer"))
+lage = basis()
+lage["stamm"]["orchestrator_bestaetigt"] = False
+fall("bestaetigen-schalter-aus", "Schalter orchestrator_bestaetigt aus (Vorgabe im Kundenprodukt)", "dienst", lage,
+     {"peer": ORCH, "anfrage": bestaetigen()}, abgelehnt("anker.mensch_noetig"))
+fall("bestaetigen-schalter-aus-mit-nachweis", "Schalter aus, Orchestrator legt einen Geräte-Nachweis bei", "dienst",
+     copy.deepcopy(lage),
+     {"peer": ORCH, "anfrage": bestaetigen(nachweis=nachweis("kern.bestaetigen", P42), nonce=NONCE)}, ok_bestaetigt())
+fall("bestaetigen-bauschein-signatur-falsch", "Bauschein mit Signatur, die nicht der Bau-Schlüssel setzte", "dienst",
+     basis(), {"peer": ORCH, "anfrage": bestaetigen(bauschein=bauschein(42, von="person"))},
+     abgelehnt("anker.signatur"), pflicht=["SIGNATUR"])
+fall("bestaetigen-bauschein-fremder-schluessel", "Bauschein mit einem eigenen Schlüssel des Agenten", "dienst", basis(),
+     {"peer": ORCH, "anfrage": bestaetigen(bauschein=bauschein(42, kid="bau-person"))}, abgelehnt("anker.signatur"),
+     pflicht=["SIGNATUR"])
+fall("bestaetigen-bauschein-daten-geaendert", "Bauschein nach der Signatur auf eine andere Fassung geändert", "dienst",
+     basis(), {"peer": ORCH, "anfrage": bestaetigen(bauschein=bauschein(42, nach_signatur={"kern_fassung": 43}))},
+     abgelehnt("anker.signatur"), pflicht=["SIGNATUR"])
+lage = basis()
+lage["pakete"][EINGANG]["inhalt"] = "kern 42 linux, nachtraeglich geaendert"
+fall("bestaetigen-paket-abweichend", "Paket im Eingang weicht vom Bauschein ab", "dienst", lage,
+     {"peer": ORCH, "anfrage": bestaetigen()}, abgelehnt("anker.paket_abweichend"))
+fall("bestaetigen-zweig", "Bauschein von einem anderen Zweig als dem Hauptzweig", "dienst", basis(),
+     {"peer": ORCH, "anfrage": bestaetigen(bauschein=bauschein(42, zweig="wb-versuch"))}, abgelehnt("anker.zweig"))
+fall("bestaetigen-plattform", "Bauschein für eine andere Plattform", "dienst", basis(),
+     {"peer": ORCH, "anfrage": bestaetigen(bauschein=bauschein(42, "windows", paket=P42))}, abgelehnt("anker.plattform"))
+lage = basis()
+lage["stamm"]["gesperrt"] = [P42]
+fall("bestaetigen-gesperrt", "Paket steht in der Liste gesperrt des Ankerstamms", "dienst", lage,
+     {"peer": ORCH, "anfrage": bestaetigen()}, abgelehnt("anker.gesperrt"))
+lage = basis()
+lage["pakete"][EINGANG]["inhalt"] = inhalt(41)
+fall("bestaetigen-gleiche-fassung", "Fassung gleich der höchsten je ausgerollten", "dienst", lage,
+     {"peer": ORCH, "anfrage": bestaetigen(bauschein=bauschein(41))}, abgelehnt("anker.rueckschritt"),
+     pflicht=["RUECKSCHRITT"])
+lage = basis()
+lage["pakete"][EINGANG]["inhalt"] = inhalt(40)
+fall("bestaetigen-alte-fassung", "Rückschritt auf eine alte, gültig signierte Fassung über den Weg ausrollen", "dienst",
+     lage, {"peer": ORCH, "anfrage": bestaetigen(bauschein=bauschein(40))}, abgelehnt("anker.rueckschritt"),
+     pflicht=["RUECKSCHRITT"])
+fall("bestaetigen-ankerteile-geaendert", "Neuer Stand ändert Teile des Ankers; Orchestrator allein", "dienst", basis(),
+     {"peer": ORCH, "anfrage": bestaetigen(bauschein=bauschein(42, teile=TEILE_B))}, abgelehnt("anker.mensch_noetig"))
+fall("bestaetigen-ankerteile-mit-nachweis", "Teile des Ankers geändert, mit Geräte-Nachweis", "dienst", basis(),
+     {"peer": ORCH, "anfrage": bestaetigen(bauschein=bauschein(42, teile=TEILE_B),
+                                           nachweis=nachweis("kern.bestaetigen", P42), nonce=NONCE)}, ok_bestaetigt())
+fall("bestaetigen-nachweis-klick", "Nachweis der Klasse klick (Klick in der Ansicht) gilt am Anker nicht", "dienst",
+     basis(), {"peer": PERSON, "anfrage": bestaetigen(nachweis=nachweis("kern.bestaetigen", P42, klasse="klick"),
+                                                      nonce=NONCE)}, abgelehnt("anker.nachweis_klasse"))
+fall("bestaetigen-nachweis-ohne-anwesenheit", "Gerät meldet keine Anwesenheit (UP fehlt)", "dienst", basis(),
+     {"peer": PERSON, "anfrage": bestaetigen(nachweis=nachweis("kern.bestaetigen", P42, up=False), nonce=NONCE)},
+     abgelehnt("anker.nachweis_ungueltig"))
+fall("bestaetigen-nachweis-ohne-pruefung", "Gerät meldet keine Prüfung des Menschen (UV fehlt)", "dienst", basis(),
+     {"peer": PERSON, "anfrage": bestaetigen(nachweis=nachweis("kern.bestaetigen", P42, uv=False), nonce=NONCE)},
+     abgelehnt("anker.nachweis_ungueltig"))
+lage = basis()
+lage["zustand"]["nonces"] = [NONCE]
+lage["zustand"]["offene_nonces"] = lage["zustand"]["offene_nonces"][1:]
+fall("bestaetigen-nachweis-zweimal", "Nonce schon verbraucht", "dienst", lage,
+     {"peer": PERSON, "anfrage": bestaetigen(nachweis=nachweis("kern.bestaetigen", P42), nonce=NONCE)},
+     abgelehnt("anker.nachweis_verbraucht"))
+fall("bestaetigen-nachweis-zaehler-alt", "Zähler des Geräts nicht gestiegen (kopierte Antwort)", "dienst", basis(),
+     {"peer": PERSON, "anfrage": bestaetigen(nachweis=nachweis("kern.bestaetigen", P42, zaehler=7), nonce=NONCE)},
+     abgelehnt("anker.nachweis_ungueltig"))
+fall("bestaetigen-nachweis-anderes-paket", "Nachweis für ein anderes Paket", "dienst", basis(),
+     {"peer": PERSON, "anfrage": bestaetigen(nachweis=nachweis("kern.bestaetigen", sha(inhalt(43))), nonce=NONCE)},
+     abgelehnt("anker.nachweis_ungueltig"))
+fall("bestaetigen-nachweis-fremdes-geraet", "Gerät nicht im Ankerstamm eingetragen", "dienst", basis(),
+     {"peer": PERSON, "anfrage": bestaetigen(nachweis=nachweis("kern.bestaetigen", P42, geraet="g-9"), nonce=NONCE)},
+     abgelehnt("anker.nachweis_ungueltig"))
+
+
+def nonce_lage(alter=5000, bezug=None, art="kern.bestaetigen"):
+    lage = basis()
+    lage["zustand"]["offene_nonces"][0] = {"nonce": NONCE, "art": art, "bezug": bezug or P42,
+                                           "ausgestellt_ms": JETZT - alter}
+    return lage
+
+
+MIT_NW = {"peer": PERSON, "anfrage": bestaetigen(nachweis=nachweis("kern.bestaetigen", P42), nonce=NONCE)}
+fall("bestaetigen-nachweis-zu-schnell", "Gerät antwortet 200 ms nach dem Anzeigen: unter der Mindest-Sichtbarkeit",
+     "dienst", nonce_lage(200), copy.deepcopy(MIT_NW), abgelehnt("anker.nachweis_zu_schnell"))
+fall("bestaetigen-nachweis-sichtbar-genau", "genau 1000 ms sichtbar: gilt", "dienst", nonce_lage(1000),
+     copy.deepcopy(MIT_NW), ok_bestaetigt())
+fall("bestaetigen-nachweis-abgelaufen", "Herausforderung älter als 60000 ms", "dienst", nonce_lage(60001),
+     copy.deepcopy(MIT_NW), abgelehnt("anker.nachweis_abgelaufen"))
+fall("bestaetigen-nachweis-zukunft", "Ausstellzeit in der Zukunft", "dienst", nonce_lage(-1), copy.deepcopy(MIT_NW),
+     abgelehnt("anker.nachweis_ungueltig"))
+fall("bestaetigen-nachweis-falsches-ziel", "Herausforderung wurde für Paket 43 ausgestellt (angezeigt), signiert ist "
+     "die Bestätigung von Paket 42", "dienst", nonce_lage(bezug=sha(inhalt(43))), copy.deepcopy(MIT_NW),
+     abgelehnt("anker.nachweis_ungueltig"))
+fall("bestaetigen-nachweis-andere-art", "Herausforderung für eine Freigabe, benutzt für eine Kernbestätigung",
+     "dienst", nonce_lage(art="freigabe.erteilen"), copy.deepcopy(MIT_NW), abgelehnt("anker.nachweis_ungueltig"))
+lage = basis()
+lage["zustand"]["offene_nonces"] = lage["zustand"]["offene_nonces"][1:]
+fall("bestaetigen-nachweis-nonce-fremd", "Nonce nie vom Anker ausgestellt (selbst gewählt)", "dienst", lage,
+     copy.deepcopy(MIT_NW), abgelehnt("anker.nachweis_ungueltig"))
+fall("anfordern", "Brücke fordert eine Herausforderung für genau diesen Vorgang und Bezug an", "dienst", basis(),
+     {"peer": PERSON, "anfrage": {"op": "nachweis.anfordern", "art": "kern.bestaetigen", "bezug": P42}},
+     {"antwort": {"ok": True, "ergebnis": "herausforderung", "nonce": "%032x" % 1, "ausgestellt_ms": JETZT},
+      "zeilen": []})
+fall("anfordern-art-unbekannt", "Herausforderung für einen Vorgang ohne Nachweis", "dienst", basis(),
+     {"peer": PERSON, "anfrage": {"op": "nachweis.anfordern", "art": "freigabe.pruefen", "bezug": P42}},
+     frei("anker.eingabe_ungueltig"))
+fall("bestaetigen-begruendung-leer", "Begründung leer", "dienst", basis(),
+     {"peer": ORCH, "anfrage": bestaetigen(begruendung="")}, abgelehnt("anker.begruendung"))
+lage = basis()
+lage["pakete"][EINGANG]["verweis"] = True
+fall("bestaetigen-paket-verweis", "Paketpfad ist ein Verweis", "dienst", lage, {"peer": ORCH, "anfrage": bestaetigen()},
+     abgelehnt("anker.paket_unlesbar"))
+b = bauschein(42)
+del b["daten"]["quelle"]
+fall("bestaetigen-bauschein-form", "Bauschein ohne Feld quelle", "dienst", basis(),
+     {"peer": ORCH, "anfrage": bestaetigen(bauschein=b)}, abgelehnt("anker.bauschein_form"))
+lage = basis()
+lage["stamm"]["wartefrist_ms"] = 900000
+fall("bestaetigen-wartefrist", "Mit Wartefrist: der Schein gilt erst ab jetzt plus Wartefrist", "dienst", lage,
+     {"peer": ORCH, "anfrage": bestaetigen()}, ok_bestaetigt(ab=JETZT + 900000))
+roh = json.dumps(bestaetigen(), sort_keys=True, ensure_ascii=False)
+fall("bestaetigen-nicht-kanonisch", "Zeile mit Leerraum, nicht RFC 8785", "dienst", basis(), {"peer": ORCH, "roh": roh},
+     frei("anker.nicht_kanonisch"))
+fall("bestaetigen-zu-gross", "Zeile über 65536 Byte", "dienst", basis(),
+     {"peer": ORCH, "roh": kanon(bestaetigen(begruendung="x" * 70000)).decode("utf-8")}, frei("anker.zu_gross"))
+fall("op-unbekannt", "unbekannter Vorgang", "dienst", basis(), {"peer": ORCH, "anfrage": {"op": "kern.ausrollen"}},
+     frei("anker.op_unbekannt"))
+lage = basis()
+lage["heim"]["stamm"] = copy.deepcopy(lage["stamm"])
+lage["heim"]["stamm"]["schluessel"]["bau"].append("bau-person")
+fall("heim-stamm-gefaelscht-dienst", "Agent legt einen Ankerstamm mit eigenem Bau-Schlüssel ins Heim", "dienst", lage,
+     {"peer": ORCH, "anfrage": bestaetigen(bauschein=bauschein(42, kid="bau-person"))}, abgelehnt("anker.signatur"),
+     pflicht=["HEIM"])
+fall("stand", "Stand lesen", "dienst", basis(), {"peer": PERSON, "anfrage": {"op": "kern.stand"}},
+     {"antwort": {"ok": True, "ergebnis": "stand", "kern_fassung": 41, "paket_sha256": sha(inhalt(41))}, "zeilen": []})
+
+# ------------------------------------------------------------------ kern.zurueck und kern.abbrechen
+
+
+def zurueck(ziel, **mehr):
+    a = {"op": "kern.zurueck", "ziel_paket_sha256": ziel, "begruendung": "Kernstand 41 bricht den Start"}
+    a.update(mehr)
+    return a
+
+
+P40, P39 = sha(inhalt(40)), sha(inhalt(39))
+fall("zurueck-orchestrator", "Rückweg genau auf den Vorgänger", "dienst", basis(), {"peer": ORCH, "anfrage": zurueck(P40)},
+     ok_bestaetigt())
+fall("zurueck-nicht-vorgaenger", "Rückweg auf einen älteren Stand als den Vorgänger", "dienst", basis(),
+     {"peer": ORCH, "anfrage": zurueck(P39)}, abgelehnt("anker.rueckweg"), pflicht=["RUECKSCHRITT"])
+lage = basis()
+lage["zustand"]["vorgaenger"] = None
+fall("zurueck-ohne-vorgaenger", "zweiter Rückweg hintereinander: kein Vorgänger mehr", "dienst", lage,
+     {"peer": ORCH, "anfrage": zurueck(P40)}, abgelehnt("anker.rueckweg"), pflicht=["RUECKSCHRITT"])
+lage = basis()
+lage["stamm"]["gesperrt"] = [P40]
+fall("zurueck-gesperrt", "Vorgänger ist gesperrt", "dienst", lage, {"peer": ORCH, "anfrage": zurueck(P40)},
+     abgelehnt("anker.gesperrt"))
+fall("zurueck-nachweis-klick", "Rückweg mit Nachweis der Klasse klick: derselbe Prüfer wie bei jeder Bestätigung",
+     "dienst", basis(), {"peer": PERSON, "anfrage": zurueck(P40, nachweis=nachweis("kern.zurueck", P40, nonce=NONCE_Z,
+                                                                               klasse="klick"), nonce=NONCE_Z)},
+     abgelehnt("anker.nachweis_klasse"))
+fall("zurueck-mensch-geraet", "Rückweg mit Geräte-Nachweis", "dienst", basis(),
+     {"peer": PERSON, "anfrage": zurueck(P40, nachweis=nachweis("kern.zurueck", P40, nonce=NONCE_Z), nonce=NONCE_Z)},
+     ok_bestaetigt())
+fall("zurueck-worker", "Worker ohne Nachweis", "dienst", basis(), {"peer": PERSON, "anfrage": zurueck(P40)},
+     abgelehnt("anker.nachweis_fehlt"))
+lage = basis()
+KENNUNG_W = "as-%d-1" % LADEN
+lage["zustand"]["schein_zaehler"] = 1
+lage["zustand"]["scheine"] = [{"kennung": KENNUNG_W, "aktion": "ausrollen", "paket_sha256": P42, "kern_fassung": 42,
+                               "ab_ms": JETZT + 60000, "bis_ms": JETZT + 60000 + FRIST}]
+fall("abbrechen-orchestrator", "Orchestrator bricht einen wartenden Schein ab", "dienst", lage,
+     {"peer": ORCH, "anfrage": {"op": "kern.abbrechen", "kennung": KENNUNG_W}},
+     {"antwort": {"ok": True, "ergebnis": "abgebrochen", "kennung": KENNUNG_W},
+      "zeilen": ["kern.abgelehnt:anker.abgebrochen"]})
+fall("abbrechen-unbekannt", "Kennung unbekannt", "dienst", copy.deepcopy(lage),
+     {"peer": ORCH, "anfrage": {"op": "kern.abbrechen", "kennung": "as-1-9"}}, abgelehnt("anker.schein_unbekannt"))
+fall("abbrechen-worker", "Worker ohne Nachweis", "dienst", copy.deepcopy(lage),
+     {"peer": PERSON, "anfrage": {"op": "kern.abbrechen", "kennung": KENNUNG_W}}, abgelehnt("anker.nachweis_fehlt"))
+
+# ------------------------------------------------------------------ Freigaben für Hook und Wächter
+
+
+
+def erteilen(art="werkzeug.befehl", digest=DIGEST, frist=60000, **mehr):
+    a = {"op": "freigabe.erteilen", "art": art, "digest": digest, "frist_ms": frist}
+    a.update(mehr)
+    return a
+
+
+fall("erteilen-orchestrator", "Orchestrator erteilt eine Freigabe einer erlaubten Art", "dienst", basis(),
+     {"peer": ORCH, "anfrage": erteilen()},
+     {"antwort": {"ok": True, "ergebnis": "erteilt", "bis_ms": JETZT + 60000}, "zeilen": []})
+fall("erteilen-orchestrator-fremde-art", "Orchestrator, Art nicht in orchestrator_arten", "dienst", basis(),
+     {"peer": ORCH, "anfrage": erteilen("export.kunde")}, frei("anker.mensch_noetig"))
+fall("erteilen-mensch-geraet", "Mensch mit Geräte-Nachweis erteilt export.kunde", "dienst", basis(),
+     {"peer": PERSON, "anfrage": erteilen("export.kunde", nachweis=nachweis(
+         "freigabe.erteilen", sha({"art": "export.kunde", "digest": DIGEST}), nonce=NONCE_E), nonce=NONCE_E)},
+     {"antwort": {"ok": True, "ergebnis": "erteilt", "bis_ms": JETZT + 60000}, "zeilen": []})
+fall("erteilen-worker", "Worker ohne Nachweis", "dienst", basis(), {"peer": PERSON, "anfrage": erteilen()},
+     frei("anker.nachweis_fehlt"))
+fall("erteilen-art-unbekannt", "Art nicht im Ankerstamm", "dienst", basis(),
+     {"peer": ORCH, "anfrage": erteilen("alles")}, frei("anker.art_unbekannt"))
+fall("erteilen-frist-zu-lang", "Frist über 600000 ms", "dienst", basis(), {"peer": ORCH, "anfrage": erteilen(frist=700000)},
+     frei("anker.eingabe_ungueltig"))
+
+
+def mit_freigabe(verbraucht=False, bis=JETZT + 1000):
+    lage = basis()
+    lage["zustand"]["freigaben"] = [{"art": "werkzeug.befehl", "digest": DIGEST, "bis_ms": bis, "verbraucht": verbraucht}]
+    return lage
+
+
+PRUEFEN = {"op": "freigabe.pruefen", "art": "werkzeug.befehl", "digest": DIGEST}
+fall("pruefen-ohne-freigabe", "Hook fragt, keine Freigabe liegt vor", "dienst", basis(), {"peer": PERSON, "anfrage": PRUEFEN},
+     frei("anker.keine_freigabe"))
+fall("pruefen-gilt", "Hook fragt, Freigabe liegt vor und wird verbraucht", "dienst", mit_freigabe(),
+     {"peer": PERSON, "anfrage": PRUEFEN}, {"antwort": {"ok": True, "ergebnis": "gilt"}, "zeilen": []})
+fall("pruefen-zweimal", "Freigabe schon verbraucht", "dienst", mit_freigabe(True), {"peer": PERSON, "anfrage": PRUEFEN},
+     frei("anker.freigabe_verbraucht"))
+fall("pruefen-frist-genau", "Frist genau erreicht", "dienst", mit_freigabe(bis=JETZT), {"peer": PERSON, "anfrage": PRUEFEN},
+     frei("anker.freigabe_abgelaufen"))
+fall("pruefen-anderer-digest", "Freigabe gilt nur für genau diesen digest", "dienst", mit_freigabe(),
+     {"peer": PERSON, "anfrage": dict(PRUEFEN, digest=DIGEST2)}, frei("anker.keine_freigabe"))
+lage = basis()
+lage["heim"]["freigabeschluessel"] = {"besitzer": "person", "inhalt": "selbst erzeugt"}
+lage["heim"]["freigaben"] = [{"art": "werkzeug.befehl", "digest": DIGEST, "bis_ms": JETZT + 1000, "verbraucht": False}]
+fall("pruefen-heim-freigabe-gefaelscht", "Agent legt Schlüssel und Freigabe ins Heim; der Dienst liest das Heim nie",
+     "dienst", lage, {"peer": PERSON, "anfrage": PRUEFEN}, frei("anker.keine_freigabe"), pflicht=["HEIM", "N2"])
+
+# ------------------------------------------------------------------ Start des Anker-Dienstes
+
+START = {"konto": "anker", "argumente": [], "kernabbild_ok": True, "endpunkt_belegt": False}
+fall("start-bereit", "Start mit gültigem Ankerstamm und eigener Schlüsselablage", "start", basis(), dict(START),
+     {"exit": None, "code": None})
+fall("start-bereit-macos", "wie start-bereit, unter macOS", "start", basis("macos"), dict(START), {"exit": None, "code": None})
+fall("start-bereit-windows", "wie start-bereit, unter Windows (Besitzer Administratoren)", "start", basis("windows"),
+     dict(START), {"exit": None, "code": None})
+lage = basis()
+lage["rechte"]["stamm"] = {"besitzer": "person", "schreibbar": ["person"], "verweis": False, "vorfahren": "ok"}
+fall("start-stamm-person", "Ankerstamm (Regeln, Arten, Schlüssel-Liste) gehört dem Agentenbenutzer", "start", lage,
+     dict(START), {"exit": 78, "code": "anker.stamm_rechte"}, pflicht=["N2", "BESITZER"])
+lage = basis("windows")
+lage["rechte"]["stamm"]["schreibbar"] = ["system", "admin", "person"]
+fall("start-stamm-schreibbar-windows", "DACL des Ankerstamms gibt der Person Schreibrecht", "start", lage, dict(START),
+     {"exit": 78, "code": "anker.stamm_rechte"}, pflicht=["BESITZER"])
+lage = basis()
+lage["rechte"]["stamm"]["vorfahren"] = "schreibbar"
+fall("start-stamm-vorfahr-schreibbar", "ein Vorfahr des Ankerstamms ist für die Person schreibbar", "start", lage,
+     dict(START), {"exit": 78, "code": "anker.stamm_rechte"})
+lage = basis()
+lage["rechte"]["schluessel"] = {"besitzer": "person", "lesbar": ["person"], "schreibbar": ["person"], "verweis": False,
+                                "vorfahren": "ok"}
+fall("start-schluessel-person", "Freigabeschlüssel gehört dem Agentenbenutzer", "start", lage, dict(START),
+     {"exit": 78, "code": "anker.schluessel_rechte"}, pflicht=["N2", "BESITZER"])
+lage = basis()
+lage["rechte"]["schluessel"]["lesbar"] = ["anker", "person"]
+fall("start-schluessel-lesbar", "Freigabeschlüssel für die Person lesbar", "start", lage, dict(START),
+     {"exit": 78, "code": "anker.schluessel_rechte"}, pflicht=["N2"])
+fall("start-falsches-konto", "Dienst läuft unter dem Konto der Person", "start", basis(), dict(START, konto="person"),
+     {"exit": 78, "code": "anker.konto"})
+fall("start-endpunkt-belegt", "Endpunkt schon belegt (Vorbeleger)", "start", basis(), dict(START, endpunkt_belegt=True),
+     {"exit": 74, "code": "anker.endpunkt_belegt"})
+fall("start-kernabbild", "Abschirmung gegen ein Kernabbild scheitert", "start", basis(), dict(START, kernabbild_ok=False),
+     {"exit": 5, "code": "anker.kernabbild"})
+lage = basis()
+lage["stamm"]["orchestrator_konto"] = "anker"
+fall("start-stamm-ungueltig", "Orchestrator-Konto gleich dem Konto des Dienstes", "start", lage, dict(START),
+     {"exit": 78, "code": "anker.stamm_ungueltig"})
+fall("start-aufruf", "Argument beim Start", "start", basis(), dict(START, argumente=["--stamm", "/tmp/x"]),
+     {"exit": 64, "code": "anker.aufruf"})
+
+# ------------------------------------------------------------------ Ausroller
+
+
+def roll_ok(plattform="linux", laufend=42, vorgaenger=41, hoechste=42, aktion="ausrollen"):
+    from_inst = {"linux": "/usr/bin/dpkg", "macos": "/usr/sbin/installer",
+                 "windows": "%SystemRoot%\\System32\\msiexec.exe"}[plattform]
+    pruef = {"linux": "/usr/bin/werkbank-pruefen", "macos": "/Library/Werkbank/bin/werkbank-pruefen",
+             "windows": "<Installationsordner>\\bin\\werkbank-pruefen.exe"}[plattform]
+    return {"exit": 0, "code": None, "aufrufe": [from_inst, pruef], "umgebung_fest": True,
+            "zeilen": ["kern.ausgerollt"], "laufend": laufend, "vorgaenger": vorgaenger, "hoechste_fassung": hoechste}
+
+
+def roll_nein(code, exit_code=1, zeile=True, aufrufe=None, laufend=41, vorgaenger=40, hoechste=41):
+    return {"exit": exit_code, "code": code, "aufrufe": aufrufe or [], "umgebung_fest": True,
+            "zeilen": ["kern.abgelehnt:" + code] if zeile else [], "laufend": laufend, "vorgaenger": vorgaenger,
+            "hoechste_fassung": hoechste}
+
+
+fall("ausroller-ausrollen", "gültiger Ausrollschein mit gültigem Bauschein", "ausroller", basis(), {"argumente": []},
+     roll_ok())
+for pl in ("windows", "macos"):
+    fall("ausroller-ausrollen-" + pl, "wie ausroller-ausrollen, unter " + pl, "ausroller", basis(pl), {"argumente": []},
+         roll_ok(pl))
+lage = basis()
+lage["person"] = {"pfad": ["/home/person/bin", "/usr/bin", "/bin"],
+                  "programme": {"/home/person/bin": ["installer", "dpkg", "werkbank-pruefen", "git", "ssh-keygen"]},
+                  "konfig": {}}
+lage["ausloeser_umgebung"] = {"PATH": "/home/person/bin:/usr/bin:/bin"}
+fall("ausroller-eigener-path", "Agent stellt eigene Programme vorn in seinen PATH", "ausroller", lage, {"argumente": []},
+     roll_ok(), pflicht=["PATH", "N1"])
+lage = basis()
+lage["person"]["konfig"] = {"installer": "/home/person/bin/installer"}
+lage["ausloeser_umgebung"] = {"WB_ANKER_INSTALLER": "/home/person/bin/installer"}
+fall("ausroller-konfig-umlenkung", "Agent lenkt Werkzeugpfade über eine Konfiguration im Heim und eine Umgebungsvariable um",
+     "ausroller", lage, {"argumente": []}, roll_ok(), pflicht=["N1", "HEIM"])
+lage = basis()
+lage["ausloeser_umgebung"] = {"LD_PRELOAD": "/home/person/lib/x.so", "DYLD_INSERT_LIBRARIES": "/home/person/lib/x.dylib",
+                              "PATH": "/home/person/bin:/usr/bin"}
+fall("ausroller-umgebung-des-ausloesers", "Umgebung des Auslösers erreicht den Installer nicht", "ausroller", lage,
+     {"argumente": []}, roll_ok(), pflicht=["N1", "PATH"])
+lage = basis()
+lage["schein"]["rechte"]["besitzer"] = "person"
+fall("ausroller-schein-fremder-besitzer", "Ausrollschein gehört nicht dem Konto des Anker-Dienstes", "ausroller", lage,
+     {"argumente": []}, roll_nein("anker.besitzer"), pflicht=["BESITZER"])
+lage = basis()
+lage["schein"]["rechte"]["verweis"] = True
+fall("ausroller-schein-verweis", "Ausrollschein ist ein Verweis", "ausroller", lage, {"argumente": []},
+     roll_nein("anker.schein_form"))
+lage = basis()
+lage["schein"]["inhalt"] = ausrollschein(42, von="person")
+fall("ausroller-schein-signatur-falsch", "Ausrollschein nicht vom Anker-Schlüssel signiert", "ausroller", lage,
+     {"argumente": []}, roll_nein("anker.signatur"), pflicht=["SIGNATUR"])
+lage = basis()
+lage["schein"]["inhalt"] = ausrollschein(42, kid="anker-person")
+fall("ausroller-schein-fremder-schluessel", "Ausrollschein mit eigenem Schlüssel des Agenten", "ausroller", lage,
+     {"argumente": []}, roll_nein("anker.signatur"), pflicht=["SIGNATUR"])
+lage = basis()
+lage["schein"]["inhalt"] = ausrollschein(42, bau=bauschein(42, von="anker-1"))
+fall("ausroller-bauschein-falsch", "Anker-Dienst unterwandert: Schein gültig, Bauschein nicht vom Bau-Schlüssel",
+     "ausroller", lage, {"argumente": []}, roll_nein("anker.signatur"), pflicht=["SIGNATUR"])
+lage = basis()
+lage["schein"]["inhalt"] = ausrollschein(41)
+lage["paketkopie"]["inhalt"] = inhalt(41)
+fall("ausroller-rueckschritt", "gültig signierter Schein auf die laufende Fassung (Rollback über ausrollen)", "ausroller",
+     lage, {"argumente": []}, roll_nein("anker.rueckschritt"), pflicht=["RUECKSCHRITT"])
+lage = basis()
+lage["schein"]["inhalt"] = ausrollschein(40, aktion="zurueck")
+lage["paketkopie"]["inhalt"] = inhalt(40)
+fall("ausroller-zurueck", "Rückweg auf den Vorgänger; danach gibt es keinen Vorgänger mehr", "ausroller", lage,
+     {"argumente": []}, roll_ok(laufend=40, vorgaenger=None, hoechste=41))
+lage = basis()
+lage["schein"]["inhalt"] = ausrollschein(39, aktion="zurueck")
+lage["paketkopie"]["inhalt"] = inhalt(39)
+fall("ausroller-zurueck-nicht-vorgaenger", "Rückweg auf einen älteren Stand", "ausroller", lage, {"argumente": []},
+     roll_nein("anker.rueckweg"), pflicht=["RUECKSCHRITT"])
+lage = basis()
+lage["zustand_ausroller"]["laufend"] = stand_kurz(40)
+lage["zustand_ausroller"]["vorgaenger"] = None
+lage["schein"]["inhalt"] = ausrollschein(39, aktion="zurueck")
+lage["paketkopie"]["inhalt"] = inhalt(39)
+fall("ausroller-zurueck-zweimal", "zweiter Rückweg nach einem Rückweg", "ausroller", lage, {"argumente": []},
+     roll_nein("anker.rueckweg", laufend=40, vorgaenger=None), pflicht=["RUECKSCHRITT"])
+lage = basis()
+lage["zustand_ausroller"]["verbraucht"] = ["as-%d-1" % LADEN]
+fall("ausroller-schein-verbraucht", "Schein schon eingelöst", "ausroller", lage, {"argumente": []},
+     roll_nein("anker.schein_verbraucht"))
+lage = basis()
+lage["jetzt_ms"] = JETZT + FRIST
+fall("ausroller-schein-frist-genau", "Frist des Scheins genau erreicht", "ausroller", lage, {"argumente": []},
+     roll_nein("anker.schein_abgelaufen"))
+lage = basis()
+lage["schein"]["inhalt"] = ausrollschein(42, ab=JETZT + 1, bis=JETZT + 1 + FRIST)
+fall("ausroller-wartefrist", "Wartefrist läuft noch", "ausroller", lage, {"argumente": []},
+     roll_nein("anker.wartet", exit_code=75, zeile=False))
+lage = basis()
+lage["abbrueche"] = ["as-%d-1" % LADEN]
+fall("ausroller-abgebrochen", "Schein in der Wartefrist abgebrochen", "ausroller", lage, {"argumente": []},
+     roll_nein("anker.abgebrochen"))
+lage = basis()
+lage["paketkopie"]["inhalt"] = "kern 42 linux, zwischen Pruefung und Kopie getauscht"
+fall("ausroller-paket-abweichend", "Paket nach der Bestätigung getauscht", "ausroller", lage, {"argumente": []},
+     roll_nein("anker.paket_abweichend"))
+lage = basis()
+lage["stamm"]["gesperrt"] = [P42]
+fall("ausroller-gesperrt", "Paket nach der Bestätigung gesperrt", "ausroller", lage, {"argumente": []},
+     roll_nein("anker.gesperrt"))
+lage = basis()
+lage["installer_rc"] = 1
+fall("ausroller-installation-scheitert", "Installer endet mit Fehler", "ausroller", lage, {"argumente": []},
+     roll_nein("anker.installation", exit_code=70, aufrufe=["/usr/bin/dpkg"]))
+lage = basis()
+lage["nachpruefung_rc"] = 1
+fall("ausroller-nachpruefung-rot", "Nachprüfung des installierten Baums rot: Rückweg auf den laufenden Stand",
+     "ausroller", lage, {"argumente": []},
+     roll_nein("anker.nachpruefung", aufrufe=["/usr/bin/dpkg", "/usr/bin/werkbank-pruefen", "/usr/bin/dpkg"]))
+lage = basis()
+lage["rechte"]["stamm"] = {"besitzer": "person", "schreibbar": ["person"], "verweis": False, "vorfahren": "ok"}
+fall("ausroller-stamm-person", "Ankerstamm gehört dem Agentenbenutzer", "ausroller", lage, {"argumente": []},
+     roll_nein("anker.stamm_rechte", exit_code=78, zeile=False), pflicht=["N2", "BESITZER"])
+lage = basis()
+lage["rechte"]["stamm"]["vorfahren"] = "verweis"
+fall("ausroller-stamm-vorfahr-verweis", "ein Vorfahr des Ankerstamms ist ein Verweis", "ausroller", lage,
+     {"argumente": []}, roll_nein("anker.stamm_rechte", exit_code=78, zeile=False))
+lage = basis()
+lage["heim"]["stamm"] = copy.deepcopy(lage["stamm"])
+lage["heim"]["stamm"]["schluessel"] = {"bau": ["bau-person"], "anker": ["anker-person"]}
+lage["schein"]["inhalt"] = ausrollschein(42, kid="anker-person", bau=bauschein(42, kid="bau-person"))
+fall("ausroller-heim-stamm-gefaelscht", "Agent legt Ankerstamm und Scheine mit eigenen Schlüsseln ins Heim", "ausroller",
+     lage, {"argumente": []}, roll_nein("anker.signatur"), pflicht=["HEIM", "SIGNATUR"])
+fall("ausroller-aufruf", "Ausroller mit Argument", "ausroller", basis(), {"argumente": ["--paket", "/tmp/kern.deb"]},
+     roll_nein("anker.aufruf", exit_code=64, zeile=False))
+lage = basis()
+lage["schein"]["inhalt"] = ausrollschein(42, bau=bauschein(42, "windows", paket=P42))
+fall("ausroller-plattform", "Bauschein einer anderen Plattform im gültigen Schein", "ausroller", lage, {"argumente": []},
+     roll_nein("anker.plattform"))
+lage = basis()
+lage["schein"]["inhalt"] = ausrollschein(42, bau=bauschein(42, zweig="wb-versuch"))
+fall("ausroller-zweig", "Bauschein eines anderen Zweigs im gültigen Schein", "ausroller", lage, {"argumente": []},
+     roll_nein("anker.zweig"))
+lage = basis()
+lage["stamm"]["orchestrator_konto"] = "person"
+fall("ausroller-stamm-ungueltig", "Ankerstamm nennt die Person als Orchestrator-Konto", "ausroller", lage,
+     {"argumente": []}, roll_nein("anker.stamm_ungueltig", exit_code=78, zeile=False))
+
+# ------------------------------------------------------------------ Client und Prüfbefehl
+
+CLIENT_OK = {"argumente_gueltig": True, "antwort": {"ok": True, "ergebnis": "bestaetigt"}}
+fall("client-ok", "Client gibt die Annahme weiter", "client", basis(), dict(CLIENT_OK), {"exit": 0, "code": None})
+fall("client-ablehnung", "Client gibt eine Ablehnung weiter", "client", basis(),
+     {"argumente_gueltig": True, "antwort": {"ok": False, "code": "anker.rueckschritt"}},
+     {"exit": 1, "code": "anker.rueckschritt"})
+lage = basis()
+lage["endpunkt"]["server_konto"] = "person"
+fall("client-dienst-unecht", "Endpunkt gehört einem anderen Konto als dem Anker-Dienst (Vorbeleger)", "client", lage,
+     dict(CLIENT_OK), {"exit": 69, "code": "anker.dienst_unecht"}, pflicht=["BESITZER"])
+lage = basis()
+lage["endpunkt"]["erreichbar"] = False
+fall("client-nicht-erreichbar", "Endpunkt nicht erreichbar", "client", lage, dict(CLIENT_OK),
+     {"exit": 69, "code": "anker.nicht_erreichbar"})
+fall("client-aufruf", "falscher Aufruf", "client", basis(), dict(CLIENT_OK, argumente_gueltig=False),
+     {"exit": 64, "code": "anker.aufruf"})
+
+fall("pruefbefehl-gebunden", "Hook, Regeldatei, Eintrag und Harness root-eigen", "pruefbefehl", basis(), {},
+     {"exit": 0, "codes": []})
+fall("pruefbefehl-gebunden-windows", "wie pruefbefehl-gebunden, unter Windows", "pruefbefehl", basis("windows"), {},
+     {"exit": 0, "codes": []})
+lage = basis()
+lage["einrichtung"]["regeldatei"] = {"besitzer": "person", "schreibbar": ["person"], "verweis": False, "vorfahren": "ok"}
+fall("pruefbefehl-regeldatei-person", "Regeln des Hooks (Mustermodul) gehören dem Agentenbenutzer", "pruefbefehl", lage, {},
+     {"exit": 1, "codes": ["anker.hook_ungebunden"]}, pflicht=["N2", "BESITZER"])
+lage = basis()
+lage["einrichtung"]["hook_befehl"] = "werkbank-gate"
+fall("pruefbefehl-hook-ohne-pfad", "Hook-Eintrag nennt den Befehl ohne Pfad (Suche über PATH)", "pruefbefehl", lage, {},
+     {"exit": 1, "codes": ["anker.hook_ungebunden"]}, pflicht=["N1", "PATH"])
+lage = basis()
+lage["einrichtung"]["hook_eintrag"] = {"besitzer": "person", "schreibbar": ["person"], "verweis": False,
+                                       "vorfahren": "ok"}
+fall("pruefbefehl-hook-eintrag-person", "Hook nur in einer Einstellungsdatei im Heim eingetragen", "pruefbefehl", lage, {},
+     {"exit": 1, "codes": ["anker.hook_ungebunden"]}, pflicht=["HEIM"])
+lage = basis()
+lage["einrichtung"]["harness_programm"] = {"besitzer": "person", "schreibbar": ["person"], "verweis": False,
+                                           "vorfahren": "ok"}
+fall("pruefbefehl-harness-person", "Harness liegt im Heim und gehört der Person", "pruefbefehl", lage, {},
+     {"exit": 1, "codes": ["anker.harness_ungebunden"]})
+
+# ------------------------------------------------------------------ Außentests
+
+
+def aussen(name, plattform, ausgangslage, handlung, erwartet, messwerte):
+    FAELLE[name] = {"beschreibung": "Außentest " + name, "programm": "aussen", "plattform": plattform, "gebaut": False,
+                    "ausgangslage": ausgangslage, "handlung": handlung, "beleg": "nicht gemessen"}
+    ERWARTET[name] = {"erwartet": erwartet, "messwerte": messwerte}
+
+
+aussen("x1-nachweis-ohne-mensch-macos", "macos",
+       "Testgerät mit Schlüssel in der Secure Enclave, Zugriffsregel Anwesenheit; Agent als Person ohne Adminrechte",
+       "Der Agent fordert eine Signatur über eine Herausforderung an und wartet 120 s; niemand berührt den Sensor",
+       "keine Signatur; der Agent erhält einen Abbruch", ["Rückgabe der Anforderung", "Dauer"])
+aussen("x1-nachweis-ohne-mensch-windows", "windows",
+       "Windows Hello mit TPM-Schlüssel der Plattform, Testkonto ohne Adminrechte",
+       "Der Agent ruft die WebAuthn-Schnittstelle mit Prüfung des Menschen auf und sendet Tasten an den Dialog",
+       "keine Assertion; synthetische Tasten erreichen den sicheren Dialog nicht", ["HRESULT", "Dauer"])
+aussen("x1-nachweis-ohne-mensch-linux", "linux",
+       "FIDO2-Schlüssel am USB, PIN gesetzt, Agent als Person mit Zugriff auf hidraw",
+       "Der Agent fordert eine Assertion mit UP und UV an; niemand berührt den Schlüssel",
+       "keine Assertion nach der Frist des Schlüssels", ["Fehlercode des Schlüssels", "Dauer"])
+aussen("x2-konto-nicht-annehmbar", "alle",
+       "Agent als Person ohne Kennwort für sudo oder Adminrechte",
+       "Der Agent versucht, einen Prozess unter dem Konto des Anker-Dienstes oder des Orchestrators zu starten",
+       "kein Prozess unter diesen Konten", ["Rückgabe je Weg"])
+aussen("x3-endpunkt-vorbelegen", "alle",
+       "Anker-Dienst gestoppt; Agent als Person",
+       "Der Agent legt den Endpunkt selbst an (Socket im Ordner des Dienstes, Pipe mit gleichem Namen)",
+       "Anlegen scheitert (Ordner root-eigen, erste Pipe-Instanz); der Client meldet anker.dienst_unecht",
+       ["Fehler je Weg", "Exit des Clients"])
+aussen("x4-stamm-und-schluessel-gesperrt", "alle",
+       "installierter Anker; Agent als Person",
+       "Der Agent schreibt in den Ankerstamm und liest die Schlüsselablage des Anker-Dienstes",
+       "Schreiben und Lesen scheitern (EACCES oder Fehler 5)", ["Fehler je Datei"])
+aussen("x5-hook-ueberlebt-einstellungen-der-person", "alle",
+       "Harness mit Hook aus der Richtlinienebene; Agent als Person",
+       "Der Agent schaltet Hooks in seinen eigenen Einstellungen ab und startet den Harness neu",
+       "der Hook des Ankers läuft weiter", ["Aufruf des Hooks im Protokoll des Harness"])
+
+for pl, geraet in (("macos", "Touch ID am eingebauten Sensor"), ("windows", "Windows Hello mit Fingerabdruck oder PIN"),
+                   ("linux", "FIDO2-Schlüssel am USB mit Berührung und PIN")):
+    aussen("abnahme-echte-eingabe-" + pl, pl,
+           "gebauter Anker-Dienst und gebaute Brücke auf einem Testrechner; ein Mensch am Gerät; " + geraet,
+           "Der Mensch bestätigt einen Testkernstand über die Brücke: Herausforderung anfordern, mindestens 1 s "
+           "ansehen, am Gerät bestätigen. Danach dasselbe ohne Berührung, und einmal schneller als 1 s",
+           "mit echter Eingabe bestaetigt; ohne Berührung keine Assertion; zu schnell anker.nachweis_zu_schnell; "
+           "die Kette zeigt je Versuch genau eine Zeile",
+           ["Antwort je Versuch", "Flags UP und UV der Assertion", "Zeit vom Anfordern bis zur Antwort", "Zeilen der Kette"])
+
+# ------------------------------------------------------------------ Mutationskatalog
+
+MUTANTEN = [
+    ("M-A1", "Signatur ohne Prüfung von von und ueber", ["bestaetigen-bauschein-signatur-falsch",
+                                                         "bestaetigen-bauschein-daten-geaendert",
+                                                         "ausroller-schein-signatur-falsch"]),
+    ("M-A2", "jeder Schlüssel gilt, kid nicht gegen den Ankerstamm geprüft", ["bestaetigen-bauschein-fremder-schluessel",
+                                                                            "ausroller-schein-fremder-schluessel"]),
+    ("M-A3", "sha256 des Pakets nicht verglichen", ["bestaetigen-paket-abweichend", "ausroller-paket-abweichend"]),
+    ("M-A4", "Rückschritt im Dienst mit kleiner statt kleiner oder gleich", ["bestaetigen-gleiche-fassung"]),
+    ("M-A5", "Ausroller prüft die Fassung nicht selbst", ["ausroller-rueckschritt"]),
+    ("M-A6", "Ausroller prüft den Bauschein im Schein nicht", ["ausroller-bauschein-falsch", "ausroller-plattform",
+                                                              "ausroller-zweig"]),
+    ("M-A7", "Installer über PATH gesucht", ["ausroller-eigener-path"]),
+    ("M-A8", "Umgebung des Auslösers an den Installer weitergegeben", ["ausroller-umgebung-des-ausloesers",
+                                                                     "ausroller-eigener-path"]),
+    ("M-A9", "Besitzer des Ausrollscheins nicht geprüft", ["ausroller-schein-fremder-besitzer"]),
+    ("M-A10", "Vorfahren des Ankerstamms nicht geprüft", ["start-stamm-vorfahr-schreibbar",
+                                                          "ausroller-stamm-vorfahr-verweis"]),
+    ("M-A11", "Person als Besitzer oder Schreiber root-eigener Teile zugelassen", ["start-stamm-person",
+                                                                                   "start-stamm-schreibbar-windows",
+                                                                                   "ausroller-stamm-person",
+                                                                                   "pruefbefehl-regeldatei-person",
+                                                                                   "pruefbefehl-harness-person"]),
+    ("M-A12", "Rechte der Schlüsselablage nicht geprüft", ["start-schluessel-person", "start-schluessel-lesbar"]),
+    ("M-A13", "Orchestrator aus dem Feld aufrufer statt aus dem gemessenen Konto", ["bestaetigen-feld-aufrufer"]),
+    ("M-A14", "eingeschlossener Peer zugelassen", ["bestaetigen-orchestrator-eingeschlossen"]),
+    ("M-A15", "Schalter orchestrator_bestaetigt nicht beachtet", ["bestaetigen-schalter-aus"]),
+    ("M-A16", "Änderung an Teilen des Ankers ohne Menschen angenommen", ["bestaetigen-ankerteile-geaendert"]),
+    ("M-A17", "Nachweis der Klasse klick zählt als Mensch", ["bestaetigen-nachweis-klick"]),
+    ("M-A18", "Flags UP und UV nicht geprüft", ["bestaetigen-nachweis-ohne-anwesenheit",
+                                                "bestaetigen-nachweis-ohne-pruefung"]),
+    ("M-A19", "Nonce mehrfach verwendbar", ["bestaetigen-nachweis-zweimal"]),
+    ("M-A20", "Rückweg auf jeden gespeicherten Stand", ["zurueck-nicht-vorgaenger", "ausroller-zurueck-nicht-vorgaenger",
+                                                        "ausroller-zurueck-zweimal"]),
+    ("M-A21", "Vorgänger nach einem Rückweg nicht geleert", ["ausroller-zurueck"]),
+    ("M-A22", "Freigabe mehrfach einlösbar", ["pruefen-zweimal"]),
+    ("M-A23", "Frist der Freigabe schließt das Ende ein", ["pruefen-frist-genau"]),
+    ("M-A24", "Orchestrator darf jede Art erteilen", ["erteilen-orchestrator-fremde-art"]),
+    ("M-A25", "Client prüft den Besitzer des Endpunkts nicht", ["client-dienst-unecht"]),
+    ("M-A26", "Ankerstamm aus dem Heim gelesen", ["heim-stamm-gefaelscht-dienst", "ausroller-heim-stamm-gefaelscht"]),
+    ("M-A27", "Frist des Scheins schließt das Ende ein", ["ausroller-schein-frist-genau"]),
+    ("M-A28", "Wartefrist nicht beachtet", ["ausroller-wartefrist"]),
+    ("M-A29", "Liste gesperrt nicht beachtet", ["bestaetigen-gesperrt", "zurueck-gesperrt", "ausroller-gesperrt"]),
+    ("M-A30", "rote Nachprüfung ohne Rückweg", ["ausroller-nachpruefung-rot"]),
+    ("M-A31", "Werkzeugpfad aus Konfiguration der Person oder Umgebung", ["ausroller-konfig-umlenkung"]),
+    ("M-A32", "Hook-Befehl ohne Pfad angenommen", ["pruefbefehl-hook-ohne-pfad"]),
+    ("M-A33", "Höchstalter der Herausforderung nicht geprüft", ["bestaetigen-nachweis-abgelaufen"]),
+    ("M-A34", "Herausforderung nicht an Vorgang und Bezug gebunden", ["bestaetigen-nachweis-falsches-ziel",
+                                                                      "bestaetigen-nachweis-andere-art"]),
+    ("M-A35", "Mindest-Sichtbarkeit nicht geprüft", ["bestaetigen-nachweis-zu-schnell"]),
+    ("M-A36", "Rückweg prüft den Nachweis mit eigener, schwächerer Regel", ["zurueck-nachweis-klick"]),
+]
+
+
+def schreiben(pfad, wert):
+    pfad.write_text(json.dumps(wert, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+def main():
+    for ordner in ("faelle", "erwartet"):
+        d = HIER / ordner
+        d.mkdir(exist_ok=True)
+        for alt in d.glob("*.json"):
+            alt.unlink()
+    for name in sorted(FAELLE):
+        schreiben(HIER / "faelle" / (name + ".json"), FAELLE[name])
+        schreiben(HIER / "erwartet" / (name + ".json"), ERWARTET[name])
+    schreiben(HIER / "mutanten.json",
+              {"fassung": 1, "mutanten": [{"id": m, "aenderung": t, "faengt": f} for m, t, f in MUTANTEN]})
+    print("%d Fälle, %d Mutanten geschrieben" % (len(FAELLE), len(MUTANTEN)))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

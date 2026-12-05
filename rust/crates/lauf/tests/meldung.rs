@@ -146,20 +146,20 @@ fn kontrolle(d: &Dienst) {
 
 /// A `bwrap` whose final call becomes the harness: `sleep`, a child of the program.
 fn schlafender_bwrap(w: &Welt) {
-    let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nexec sleep 60\n";
+    let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo 'wb-gate: geladen' >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nexec sleep 60\n";
     datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);
 }
 
 /// A `bwrap` whose final call ends with 42.
 fn bwrap_mit_code(w: &Welt) {
-    let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nexit 42\n";
+    let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo 'wb-gate: geladen' >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nexit 42\n";
     datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);
 }
 
 /// A `bwrap` that passes the test run of the profile and then takes away its own execute bit: the `exec` of the
 /// trampoline into it fails.
 fn verschwindender_bwrap(w: &Welt) {
-    let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = /usr/bin/true ]; then chmod a-x \"$0\"; exit 0; fi\nexit 42\n";
+    let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo 'wb-gate: geladen' >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then chmod a-x \"$0\"; exit 0; fi\nexit 42\n";
     datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);
 }
 

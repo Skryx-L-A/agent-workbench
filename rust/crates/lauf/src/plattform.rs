@@ -4,8 +4,9 @@
 //! Under Windows the program runs step 0, step 1 with the report over `winsys::UnixKlient` and step 2 with the check of the
 //! start file on the open handle (`winsys::eigen_oeffnen`, [`crate::ablauf_win`]) and step 3 with the own configuration kept
 //! by the administrators (`winsys::verwaltet_oeffnen`), steps 4 to 4b with the checks of `route_pruefung`, and steps 5 to 6b
-//! (the working folder and its mark, the enclosure file, the working folder against the project roots and the data folders).
-//! It ends at the first step that lacks its Windows form, step 6c, with 69 `lauf.einschluss_fehlt`: no child exists then and
+//! (the working folder and its mark, the enclosure file, the working folder against the project roots and the data folders),
+//! then steps 6c and 6d up to the grants (the control pipe, `projekt_neu`, the profile). It ends at the first part that lacks
+//! its Windows form, the grants of step 6d, with 69 `lauf.einschluss_fehlt`: no child exists then and
 //! the enclosure is not built (fail closed). Each later step that gets its Windows form moves this end.
 
 use crate::fehler::Fehler;
@@ -19,9 +20,10 @@ pub enum System {
     Windows,
 }
 
-/// The fault of the first step after step 6b that `system` lacks; `None`: every step has its form. Under Windows that is step
-/// 6c, which ends with `lauf.einschluss_fehlt` (69), the code with which a system without the enclosure ends. No child exists
-/// then; the only file of its own is the folder mark of step 5b, as after every later refusal.
+/// The fault of the first step after step 6b that `system` lacks; `None`: every step has its form. Under Windows that is the
+/// grants of step 6d, which end with `lauf.einschluss_fehlt` (69), the code with which a system without the enclosure ends. No child exists
+/// then; the only file of its own is the folder mark of step 5b, as after every later refusal; the project at the
+/// service and the app container profile of 6d stand, as every later start makes them anyway.
 #[must_use]
 pub fn luecke(system: System) -> Option<Fehler> {
     match system {
@@ -59,7 +61,7 @@ mod tests {
     use crate::fehler::Fehler;
 
     #[test]
-    fn windows_ends_in_step_6c_with_the_code_of_a_missing_enclosure() {
+    fn windows_ends_at_the_grants_of_step_6d_with_the_code_of_a_missing_enclosure() {
         let ende = luecke(System::Windows);
         assert_eq!(ende, Some(Fehler::EinschlussFehlt));
         assert_eq!(ende.as_ref().map(Fehler::exitcode), Some(69));

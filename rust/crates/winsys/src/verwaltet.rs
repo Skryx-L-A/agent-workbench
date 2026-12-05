@@ -14,6 +14,9 @@ use crate::leser::{LESEN, LESEN_DURCHQUEREN};
 use crate::liste::{self, ALLES, Art, Sicherheit, VERERBEN};
 use crate::sid::Sid;
 
+pub(crate) mod dienst;
+pub(crate) mod protokoll;
+
 /// `OBJECT_INHERIT_ACE | INHERIT_ONLY_ACE`: handed down to files only and not counting for the folder itself, `(OI)(IO)`.
 const DATEIEN_NUR_VERERBEN: u8 = 0x01 | 0x08;
 
@@ -99,11 +102,22 @@ pub(crate) fn person(art: i32, sid: Sid) -> Result<Sid, Fehler> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::liste::tests::{acl, eintrag, nutzer, sd};
-    use crate::liste::{ERLAUBT, GEERBT, SE_DACL_PROTECTED, beschreibung_lesen, verwaltet_pruefen};
+    use crate::liste::tests::{acl, eintrag, fremd, nutzer, sd};
+    use crate::liste::{
+        ERLAUBT, GEERBT, SE_DACL_PROTECTED, VERBOTEN, beschreibung_lesen, verwaltet_pruefen,
+    };
 
     fn lesen(b: &[u8]) -> Sicherheit {
         beschreibung_lesen(b).expect("form")
+    }
+
+    /// The proof that the mutant of the mutation gate that puts `^` for `|` in `DATEIEN_NUR_VERERBEN` is equivalent: the two
+    /// flags have no bit in common (mutants/winsys.liste names this test), and the word is the one of the own list of `leser`.
+    #[test]
+    fn dateien_nur_vererben_ohne_gemeinsames_bit() {
+        use crate::leser::{DATEIEN_ERBEN, NUR_VERERBEN};
+        assert_eq!(DATEIEN_ERBEN & NUR_VERERBEN, 0);
+        assert_eq!(DATEIEN_NUR_VERERBEN, DATEIEN_ERBEN | NUR_VERERBEN);
     }
 
     /// The form of the two lists, as the decision gives them in SDDL: the folder
@@ -229,6 +243,19 @@ mod tests {
             assert_eq!(
                 genau(&ueber(Some(&ba), p, &mehr), &l, art),
                 Err(Fehler::Zurueckgelesen)
+            );
+            // a denying entry after the expected ones passes the judgement of the reader (it only takes away), but it is not the
+            // list that was made: the check of the maker wants the same count of entries as well as the same bytes
+            let mut zusatz = soll.clone();
+            zusatz.push(eintrag(VERBOTEN, 0, LESEN, &fremd()));
+            let s = ueber(Some(&ba), p, &zusatz);
+            assert_eq!(verwaltet_pruefen(&s, &l, art), Ok(()), "{art:?}");
+            assert_eq!(genau(&s, &l, art), Err(Fehler::Zurueckgelesen), "{art:?}");
+            let kurz = &soll[..soll.len() - 1];
+            assert_eq!(
+                genau(&ueber(Some(&ba), p, kurz), &l, art),
+                Err(Fehler::Zurueckgelesen),
+                "{art:?}"
             );
             for besitzer in [Some(&l), Some(&sy)] {
                 assert_eq!(

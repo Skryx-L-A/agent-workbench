@@ -15,6 +15,9 @@ HIER = Path(__file__).resolve().parent
 
 # Die erste Zeile jeder Ablehnung des Starters (Exit 3 und 5 bis 9); dazu kommt die zweite Zeile mit dem Teilcode.
 STARTER_ZEILE = "lauf.einschluss_fehlt: Einschluss nicht verfuegbar"
+# Die Hülle des Gate für pi direkt nach dem Programm (Abschnitt „Einrichtung des Gate“); <gate> ist der Ordner der Gate-Dateien
+# aus `lauf.json` (Schlüssel `gate`), im Läufer die Testwelt.
+PI_GATE = ["--no-extensions", "-e", "<gate>/pi/wb-gate.js"]
 
 # Einstellungsdatei nach Vertrag 2 (rust/spec/einstellungen/vorfuehrung.json), hier eingebettet,
 # damit dieser Vertrag allein prüfbar ist.
@@ -448,7 +451,7 @@ AUFRUFE = [
       "ohne_marker_nicht_in_argv": ["--probelauf", "--marker", "--marker-zaehlung"]}),
     ("aufruf-gueltig-lokal", "pi auf lokaler Route: Modellweg openai-lokal bereit, Anbieter-Definition im Heim, dann exec",
      {"start": datei(LOKAL, "s-2"), "einstellungen": EINSTELLUNGEN_2},
-     {"exec": "pi", "harness_argv": ["pi", "--provider", "wb-lokal", "--model", "qwen3:8b"], "eltern_ist_programm": True,
+     {"exec": "pi", "harness_argv": ["pi", *PI_GATE, "--provider", "wb-lokal", "--model", "qwen3:8b"], "eltern_ist_programm": True,
       "stderr": "", "suche_gestartet": True, "eigener_netzraum": True,
       "modellweg_argv": ["<modellweg>", "--betriebsart", "openai-lokal", "--socket", "<socket>", "--socket-rechte", "0600",
                          "--sitzung", "s-2", "--route", "lokal-beispiel", "--protokoll", "<protokoll>",
@@ -480,7 +483,7 @@ AUFRUFE = [
      "nehmen das Modell des Starts",
      {"start": datei(mit(LOKAL, lambda o: o.update(modell="llama3.3:70b", arbeitsordner="/heim/beispiel/projekt")), "s-2"),
       "einstellungen": EINSTELLUNGEN_2_OHNE_MODELL},
-     {"exec": "pi", "harness_argv": ["pi", "--provider", "wb-lokal", "--model", "llama3.3:70b"], "eltern_ist_programm": True,
+     {"exec": "pi", "harness_argv": ["pi", *PI_GATE, "--provider", "wb-lokal", "--model", "llama3.3:70b"], "eltern_ist_programm": True,
       "stderr": "", "suche_gestartet": True, "eigener_netzraum": True,
       "modellweg_argv": ["<modellweg>", "--betriebsart", "openai-lokal", "--socket", "<socket>", "--socket-rechte", "0600",
                          "--sitzung", "s-2", "--route", "lokal-beispiel", "--protokoll", "<protokoll>",
@@ -522,15 +525,18 @@ AUFRUFE = [
       "lauf_ohne_apparmor_profil": True, "fd3": "lesende einer pipe, die der lauf anlegt und beschreibt",
       "beschreibung": beschreibung})
     for name, was, route, sitzung, beschreibung in [
-        ("pi", "pi auf lokaler Route: lokal_weiter und modell_socket gesetzt, dateien mit models.json, PI_OFFLINE und PI_TELEMETRY nur hier",
+        ("pi", "pi auf lokaler Route: lokal_weiter und modell_socket gesetzt, dateien mit models.json, die Hülle des Gate im argv, PI_OFFLINE und PI_TELEMETRY nur hier",
          LOKAL, "s-2",
          {"harness": "pi", "modell_socket": "<socket>", "lokal_weiter": "<einschluss-weiter>", "cloud": None,
-          "dateien": [{"quelle": "<quelle>", "ziel": "<heim>/.pi/agent/models.json"}],
+          "dateien": [{"quelle": "<quelle>", "ziel": "<heim>/.pi/agent/models.json"}], "daten": [],
+          "argv_beginnt": ["<pi>", "--no-extensions", "-e", "/usr/lib/werkbank/gate/pi/wb-gate.js", "--provider"],
           "umgebung_des_harness_fest": {"PI_OFFLINE": "1", "PI_TELEMETRY": "0"}, "zustandsordner_beim_start": "leer"}),
-        ("copilot", "copilot auf Cloud-Route: kein lokal_weiter, dateien mit wb-mcp.json, kein PI_OFFLINE",
+        ("copilot", "copilot auf Cloud-Route: kein lokal_weiter, dateien mit wb-mcp.json, daten mit der Policy des Gate, kein PI_OFFLINE",
          COPILOT, "s-3",
          {"harness": "copilot", "lokal_weiter": None,
           "dateien": [{"quelle": "<quelle>", "ziel": "<heim>/.copilot/wb-mcp.json"}],
+          "daten": [{"quelle": "/usr/share/werkbank/vorlage/copilot-policy-wb-gate.json",
+                     "ziel": "/etc/github-copilot/policy.d/wb-gate.json"}],
           "umgebung_des_harness_nicht": ["PI_OFFLINE", "PI_TELEMETRY"], "zustandsordner_beim_start": "leer",
           "paket": {"quelle": "<cache>/pkg/<plattform>/<fassung>", "nur_lesend_an": "<heim>/.cache/copilot/pkg/<plattform>/<fassung>"}}),
     ]
@@ -550,6 +556,12 @@ AUFRUFE = [
          5, STARTER_ZEILE + "\nlauf.einschluss_teil: 5 quelle-unbrauchbar"),
         ("dateien-fehlt", "das Feld dateien fehlt", {"dateien": "fehlt"}, 3,
          STARTER_ZEILE + "\nlauf.einschluss_teil: 3 eingabe-ungueltig"),
+        # Feld daten (Entscheid des Orchestrators, 04.12.2026): Pflicht, Ziele fest je Harness
+        ("daten-fehlt", "das Feld daten fehlt", {"daten": "fehlt"}, 3,
+         STARTER_ZEILE + "\nlauf.einschluss_teil: 3 eingabe-ungueltig"),
+        ("daten-ziel-fremd", "ein Ziel in daten, das kein fester Ort des Harness ist (pi hat keinen)",
+         {"daten": [{"quelle": "<quelle>", "ziel": "/etc/github-copilot/policy.d/wb-gate.json"}]},
+         5, STARTER_ZEILE + "\nlauf.einschluss_teil: 5 beschreibung-ungueltig"),
         ("fd3-datei", "fd 3 ist eine Datei, keine Pipe", {"fd3": "datei"}, 3,
          STARTER_ZEILE + "\nlauf.einschluss_teil: 3 eingabe-kein-rohr"),
         ("fremdes-argument", "Aufruf mit fremdem Argument", {"argv": ["start", "--bind", "/", "/"]},
@@ -707,7 +719,7 @@ AUFRUFE_N2 = [
      {**ok_cop(argv_cop()), "argv_ohne": ["--allow-tool", *NICHT_ALLE]}),
     ("aufruf-pi-werkzeuge-ohne-wirkung", "der Block ändert den Startbefehl von pi nicht",
      {"start": datei(LOKAL, "s-2"), "einstellungen": einst_werkzeuge(["shell", "write", "such-mcp"])},
-     {"exec": "pi", "harness_argv": ["pi", "--provider", "wb-lokal", "--model", "qwen3:8b"],
+     {"exec": "pi", "harness_argv": ["pi", *PI_GATE, "--provider", "wb-lokal", "--model", "qwen3:8b"],
       "argv_ohne": ["--allow-tool"]}),
     # Sperre auto (Entscheid des Orchestrators, 29.11.2026): Ein Modell mit auto als eigenem Glied endet vor jedem Kind mit
     # lauf.modell_auto (69). alt: Start mit --model auto --auto-tier efficiency.
@@ -1340,7 +1352,7 @@ def harness_argv_f2(start, einst, kennung, fortsetzen):
         argv = ["copilot"]
     else:
         argv = {"claude": ["claude", "--model", m], "copilot": ["copilot", "--model", m],
-                "pi": ["pi", "--provider", "wb-lokal", "--model", m], "opencode": ["opencode", "--model", f"wb-lokal/{m}"]}[h]
+                "pi": ["pi", *PI_GATE, "--provider", "wb-lokal", "--model", m], "opencode": ["opencode", "--model", f"wb-lokal/{m}"]}[h]
     if e is not None and h != "opencode":  # opencode: Effort als Eintrag der Konfigurationsdatei, nie im argv
         argv += [EFFORT_OPTION[h], e]
     if h == "copilot":
@@ -1733,7 +1745,7 @@ FAELLE.append(("aufruf-effort-pi-weglassen",
 AUFRUFE.append(("aufruf-f1-gespraech-ohne-kennung",
                 "Start der Fassung 1: das Gespräch trägt keine Kennung, der Harness bekommt keine Sitzungsoption",
                 {"start": datei(heim(LOKAL), "s-2"), "einstellungen": EINSTELLUNGEN_2},
-                {"exec": "pi", "harness_argv": ["pi", "--provider", "wb-lokal", "--model", "qwen3:8b"], "stderr": "",
+                {"exec": "pi", "harness_argv": ["pi", *PI_GATE, "--provider", "wb-lokal", "--model", "qwen3:8b"], "stderr": "",
                  "suche_gestartet": True,
                  "gespraeche_danach": {"s-2": {"fassung": 1, "harness": "pi", "arbeitsordner": heim(LOKAL)["arbeitsordner"],
                                                "route": "lokal-beispiel", "kunde": "k-beispiel", "kennung": None}}}))

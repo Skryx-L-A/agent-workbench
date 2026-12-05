@@ -24,7 +24,9 @@ use crate::eingabe::{EINGABE_MAX, Felder};
 use crate::fehler::Fehler;
 use crate::json::{lesen, text_schreiben};
 use crate::pfad::{gast_pfad, innerhalb, normal, ueberlappt};
-use crate::profil::{KLEIN_BYTES, kopf_pruefen, text, umgebung_pruefen, zeichen};
+use crate::profil::{
+    KLEIN_BYTES, kopf_pruefen, nur_lesend_machen, text, umgebung_pruefen, zeichen,
+};
 use crate::verbote::{beruehrt_anmeldespeicher, hat_geheimnisteil};
 
 /// The cache folder of the harness always ends with these segments: no wider folder of the home is ever bound writable.
@@ -228,6 +230,7 @@ impl Vorentpacken {
             &mut k,
             &["--bind", &text(&self.cache), &text(&self.gast_cache())],
         );
+        nur_lesend_machen(&mut k);
         for (name, wert) in [
             ("HOME", heim.as_str()),
             ("PATH", self.path.as_str()),

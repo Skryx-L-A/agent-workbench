@@ -1,44 +1,16 @@
-#![cfg(unix)] // the stand-in of the point is a Unix socket
+//! The tests of the channel to the point. The pure parts (forms, answers, the report line, `lauf.stelle`) run on every system;
+//! the stand-in of the point is a Unix socket under Unix and a named pipe under Windows (`standort.rs`, one form each).
 
+#[cfg(unix)]
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use peerkanal::{Annahme, Erlaubnis, Server, ServerVorgabe, SocketModus, UnixOrt};
+use peerkanal::Annahme;
 
+use super::standort::{Ordner, fremd, ich, ort, server_anlegen};
 use super::*;
-
-/// A folder 0700 for the sockets of the stand-in of the point; removed at the end.
-struct Ordner(PathBuf);
-
-impl Ordner {
-    fn neu(name: &str) -> Self {
-        let basis = std::env::temp_dir().canonicalize().expect("tmp");
-        let p = basis.join(format!("ds{}{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&p);
-        fs::create_dir(&p).expect("dir");
-        fs::set_permissions(&p, fs::Permissions::from_mode(0o700)).expect("chmod");
-        Self(p)
-    }
-}
-
-impl Drop for Ordner {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
-fn ich() -> u32 {
-    rustix::process::geteuid().as_raw()
-}
-
-fn ort(o: &Ordner, uid: u32) -> Ort {
-    Ort {
-        ordner: Some(o.0.clone()),
-        erwartet: Erwartet::Unix { uid },
-        nachweis: None,
-    }
-}
 
 /// The stand-in of the point: one channel, answers each connection with the next line of `antworten` (an empty line closes
 /// without an answer) and records every frame it got.
@@ -61,33 +33,13 @@ fn attrappe(
 }
 
 /// [`attrappe`] with the bytes of each answer as they are (no LF added). An answer longer than the bound meets a client that
-/// has stopped reading; the write fails then (`EPIPE`). A handler for `SIGPIPE` keeps that from ending the test process in
-/// case the signal is not ignored in it.
+/// has stopped reading; the write fails then.
 fn attrappe_roh(
     o: &Ordner,
     kanal: &str,
     antworten: Vec<Vec<u8>>,
 ) -> (Arc<Mutex<Vec<Value>>>, std::thread::JoinHandle<()>) {
-    static SIGPIPE: std::sync::Once = std::sync::Once::new();
-    SIGPIPE.call_once(|| {
-        let _ = signal_hook::flag::register(
-            signal_hook::consts::SIGPIPE,
-            Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        );
-    });
-    let mut v = ServerVorgabe::neu(
-        Kennung::neu(kanal).expect("name"),
-        vec![Erlaubnis::Unix {
-            uid: ich(),
-            gid: None,
-        }],
-        4,
-    );
-    v.unix = Some(UnixOrt {
-        ordner: o.0.clone(),
-        modus: SocketModus::M0600,
-    });
-    let server = Server::anlegen(v).expect("server");
+    let server = server_anlegen(o, kanal);
     let gesehen = Arc::new(Mutex::new(Vec::new()));
     let g = Arc::clone(&gesehen);
     let faden = std::thread::spawn(move || {
@@ -187,7 +139,7 @@ fn ein_server_mit_fremder_kennung_bekommt_kein_byte() {
     let o = Ordner::neu("fremd");
     let (gesehen, f) = attrappe(&o, KANAL_MENSCH, vec![String::new()]);
     assert_eq!(
-        entscheiden(&ort(&o, ich() + 1), MF, "erteilen", "h1:x"),
+        entscheiden(&ort(&o, fremd()), MF, "erteilen", "h1:x"),
         Err(Fehlschlag::Dienst(NICHT_ERREICHBAR))
     );
     f.join().expect("stand-in");
@@ -339,7 +291,7 @@ fn die_meldezeile_hat_eine_feste_grammatik() {
 fn lauf_stelle_braucht_die_erwartete_kennung() {
     let gut = json!({"ordner": "/srv/beispiel/stelle", "erwartet": {"uid": 501}});
     assert_eq!(
-        ort_lesen(&gut),
+        ort_lesen_fuer(&gut, false),
         Some(Ort {
             ordner: Some(PathBuf::from("/srv/beispiel/stelle")),
             erwartet: Erwartet::Unix { uid: 501 },
@@ -358,9 +310,26 @@ fn lauf_stelle_braucht_die_erwartete_kennung() {
         json!({"erwartet": {"sid": "S-1-5-18"}}),
         json!("stelle"),
     ] {
-        assert_eq!(ort_lesen(&falsch), None, "{falsch}");
+        assert_eq!(ort_lesen_fuer(&falsch, false), None, "{falsch}");
     }
 }
+
+/// `ort_lesen` takes the form of the system it runs on and no other.
+#[test]
+fn lauf_stelle_nimmt_die_form_des_eigenen_systems() {
+    let unix = json!({"ordner": "/srv/beispiel/stelle", "erwartet": {"uid": 501}});
+    let windows = json!({"erwartet": {"sid": DIENST_SID_BEISPIEL}});
+    let (gut, falsch) = if peerkanal::System::aktuell().ist_windows() {
+        (windows, unix)
+    } else {
+        (unix, windows)
+    };
+    assert!(ort_lesen(&gut).is_some());
+    assert_eq!(ort_lesen(&falsch), None);
+}
+
+/// The SID of the service account of the point, the only kind of identity `lauf.stelle` accepts under Windows.
+const DIENST_SID_BEISPIEL: &str = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
 
 #[test]
 fn der_faden_weckt_die_schleife_und_blockiert_sie_nie() {
@@ -436,13 +405,14 @@ fn die_wanduhr_ist_die_zeit_des_systems() {
 
 #[test]
 fn lauf_stelle_unter_windows_nennt_nur_die_sid() {
-    let sid = "S-1-5-18";
+    let stelle = peerkanal::Sid::dienst("wb-stelle").expect("sid");
+    let sid = stelle.als_str();
     assert_eq!(
         ort_lesen_fuer(&json!({"erwartet": {"sid": sid}}), true),
         Some(Ort {
             ordner: None,
             erwartet: Erwartet::Windows {
-                sid: peerkanal::Sid::neu(sid).expect("sid")
+                sid: stelle.clone()
             },
             nachweis: None
         })
@@ -452,6 +422,8 @@ fn lauf_stelle_unter_windows_nennt_nur_die_sid() {
         json!({"erwartet": {"uid": 501}}),
         json!({"erwartet": {"sid": "x"}}),
         json!({"ordner": "/srv/beispiel/stelle", "erwartet": {"uid": 501}}),
+        json!({"erwartet": {"sid": sid, "uid": 501}}),
+        json!({"erwartet": {"sid": 5}}),
     ] {
         assert_eq!(ort_lesen_fuer(&falsch, true), None, "{falsch}");
     }
@@ -459,6 +431,34 @@ fn lauf_stelle_unter_windows_nennt_nur_die_sid() {
         ort_lesen_fuer(&json!({"erwartet": {"sid": sid}}), false),
         None
     );
+}
+
+/// Contract `stelle` section 16.11: under Windows `erwartet.sid` is the SID of a virtual service account, never one of a person
+/// or of `SYSTEM`. A person as the owner of the pipe would prove only "a process of the person", a squatter of the name too.
+#[test]
+fn unter_windows_gilt_als_erwartet_nur_ein_dienstkonto() {
+    let gut = |sid: &str| ort_lesen_fuer(&json!({"erwartet": {"sid": sid}}), true);
+    let stelle = peerkanal::Sid::dienst("wb-stelle").expect("sid");
+    assert!(gut(stelle.als_str()).is_some());
+    // another service account has the same form; the exact SID of the point is the matter of the installation
+    assert!(gut(DIENST_SID_BEISPIEL).is_some());
+    assert!(gut(peerkanal::Sid::dienst("wb-halter").expect("sid").als_str()).is_some());
+    for person in [
+        // a local or domain account, an Entra ID account, `SYSTEM`
+        "S-1-5-21-1000000001-1000000002-1000000003-1001",
+        "S-1-12-1-1000000001-1000000002-1000000003-1000000004",
+        "S-1-5-18",
+        // the prefix of a service account with too few or too many numbers, and none
+        "S-1-5-80-1-2-3-4",
+        "S-1-5-80-1-2-3-4-5-6",
+        "S-1-5-80-",
+        "S-1-5-80",
+        // the form of a package SID
+        "S-1-15-2-1-2-3-4-5-6-7",
+        "",
+    ] {
+        assert!(gut(person).is_none(), "{person}");
+    }
 }
 
 /// A line of exactly `n` bytes with its LF: the object `{"x": "aaa..."}`.
@@ -684,6 +684,7 @@ fn die_lage_der_anfrage_in_ihrer_reihenfolge() {
 
 const PS: &str = "ps_0123456789abcdef0123456789abcdef";
 
+#[cfg(unix)]
 fn offen_mit(vorschau_sha256: Option<&str>) -> Offen {
     Offen {
         anfrage: MF.to_owned(),
@@ -696,6 +697,7 @@ fn offen_mit(vorschau_sha256: Option<&str>) -> Offen {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn den_nachweis_bildet_der_dienst_und_die_stelle_nimmt_ihn_an() {
     use stelle::Nachweispruefer;
@@ -816,15 +818,33 @@ fn lauf_stelle_nennt_den_nachweis_streng() {
         assert_eq!(ort_lesen_fuer(&wert, false), None, "{wert}");
     }
     // under Windows the accounts are SIDs
-    let w = json!({"erwartet": {"sid": "S-1-5-18"}, "nachweis": {"schluessel": "/k", "konten": {"sid-S-1-5-18": PS}}});
+    let dienst = DIENST_SID_BEISPIEL;
+    let w = json!({"erwartet": {"sid": dienst}, "nachweis": {"schluessel": "C:\\ProgramData\\beispiel\\h1", "konten": {"sid-S-1-5-18": PS}}});
     let w_ort = ort_lesen_fuer(&w, true).expect("windows");
     assert!(
         w_ort
             .nachweis
             .is_some_and(|n| n.konten.contains_key("sid-S-1-5-18"))
     );
-    let w_uid = json!({"erwartet": {"sid": "S-1-5-18"}, "nachweis": {"schluessel": "/k", "konten": {"uid-1": PS}}});
+    let w_uid = json!({"erwartet": {"sid": dienst}, "nachweis": {"schluessel": "C:\\k", "konten": {"uid-1": PS}}});
     assert_eq!(ort_lesen_fuer(&w_uid, true), None);
+    // under Windows the key file has the form of a drive path, whatever system the service runs on: no path from the root, no
+    // relative path, no UNC path, no device path
+    for pfad in [
+        "/k",
+        "k",
+        "C:k",
+        "\\\\server\\freigabe\\k",
+        "\\\\.\\pipe\\k",
+        "C:\\",
+    ] {
+        let w =
+            json!({"erwartet": {"sid": dienst}, "nachweis": {"schluessel": pfad, "konten": {}}});
+        assert_eq!(ort_lesen_fuer(&w, true), None, "{pfad}");
+    }
+    // and under Unix a path from the root, whatever system it runs on
+    let u = json!({"ordner": "/srv/beispiel/stelle", "erwartet": {"uid": 501}, "nachweis": {"schluessel": "C:\\k", "konten": {}}});
+    assert_eq!(ort_lesen_fuer(&u, false), None);
     assert!(konto_form("uid-0", false) && konto_form("uid-4294967295", false));
     assert!(!konto_form("uid-4294967296", false) && !konto_form("uid-", false));
 }

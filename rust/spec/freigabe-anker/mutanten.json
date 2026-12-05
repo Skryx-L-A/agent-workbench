@@ -1,0 +1,277 @@
+{
+ "fassung": 1,
+ "mutanten": [
+  {
+   "id": "M-A1",
+   "aenderung": "Signatur ohne Prüfung von von und ueber",
+   "faengt": [
+    "bestaetigen-bauschein-signatur-falsch",
+    "bestaetigen-bauschein-daten-geaendert",
+    "ausroller-schein-signatur-falsch"
+   ]
+  },
+  {
+   "id": "M-A2",
+   "aenderung": "jeder Schlüssel gilt, kid nicht gegen den Ankerstamm geprüft",
+   "faengt": [
+    "bestaetigen-bauschein-fremder-schluessel",
+    "ausroller-schein-fremder-schluessel"
+   ]
+  },
+  {
+   "id": "M-A3",
+   "aenderung": "sha256 des Pakets nicht verglichen",
+   "faengt": [
+    "bestaetigen-paket-abweichend",
+    "ausroller-paket-abweichend"
+   ]
+  },
+  {
+   "id": "M-A4",
+   "aenderung": "Rückschritt im Dienst mit kleiner statt kleiner oder gleich",
+   "faengt": [
+    "bestaetigen-gleiche-fassung"
+   ]
+  },
+  {
+   "id": "M-A5",
+   "aenderung": "Ausroller prüft die Fassung nicht selbst",
+   "faengt": [
+    "ausroller-rueckschritt"
+   ]
+  },
+  {
+   "id": "M-A6",
+   "aenderung": "Ausroller prüft den Bauschein im Schein nicht",
+   "faengt": [
+    "ausroller-bauschein-falsch",
+    "ausroller-plattform",
+    "ausroller-zweig"
+   ]
+  },
+  {
+   "id": "M-A7",
+   "aenderung": "Installer über PATH gesucht",
+   "faengt": [
+    "ausroller-eigener-path"
+   ]
+  },
+  {
+   "id": "M-A8",
+   "aenderung": "Umgebung des Auslösers an den Installer weitergegeben",
+   "faengt": [
+    "ausroller-umgebung-des-ausloesers",
+    "ausroller-eigener-path"
+   ]
+  },
+  {
+   "id": "M-A9",
+   "aenderung": "Besitzer des Ausrollscheins nicht geprüft",
+   "faengt": [
+    "ausroller-schein-fremder-besitzer"
+   ]
+  },
+  {
+   "id": "M-A10",
+   "aenderung": "Vorfahren des Ankerstamms nicht geprüft",
+   "faengt": [
+    "start-stamm-vorfahr-schreibbar",
+    "ausroller-stamm-vorfahr-verweis"
+   ]
+  },
+  {
+   "id": "M-A11",
+   "aenderung": "Person als Besitzer oder Schreiber root-eigener Teile zugelassen",
+   "faengt": [
+    "start-stamm-person",
+    "start-stamm-schreibbar-windows",
+    "ausroller-stamm-person",
+    "pruefbefehl-regeldatei-person",
+    "pruefbefehl-harness-person"
+   ]
+  },
+  {
+   "id": "M-A12",
+   "aenderung": "Rechte der Schlüsselablage nicht geprüft",
+   "faengt": [
+    "start-schluessel-person",
+    "start-schluessel-lesbar"
+   ]
+  },
+  {
+   "id": "M-A13",
+   "aenderung": "Orchestrator aus dem Feld aufrufer statt aus dem gemessenen Konto",
+   "faengt": [
+    "bestaetigen-feld-aufrufer"
+   ]
+  },
+  {
+   "id": "M-A14",
+   "aenderung": "eingeschlossener Peer zugelassen",
+   "faengt": [
+    "bestaetigen-orchestrator-eingeschlossen"
+   ]
+  },
+  {
+   "id": "M-A15",
+   "aenderung": "Schalter orchestrator_bestaetigt nicht beachtet",
+   "faengt": [
+    "bestaetigen-schalter-aus"
+   ]
+  },
+  {
+   "id": "M-A16",
+   "aenderung": "Änderung an Teilen des Ankers ohne Menschen angenommen",
+   "faengt": [
+    "bestaetigen-ankerteile-geaendert"
+   ]
+  },
+  {
+   "id": "M-A17",
+   "aenderung": "Nachweis der Klasse klick zählt als Mensch",
+   "faengt": [
+    "bestaetigen-nachweis-klick"
+   ]
+  },
+  {
+   "id": "M-A18",
+   "aenderung": "Flags UP und UV nicht geprüft",
+   "faengt": [
+    "bestaetigen-nachweis-ohne-anwesenheit",
+    "bestaetigen-nachweis-ohne-pruefung"
+   ]
+  },
+  {
+   "id": "M-A19",
+   "aenderung": "Nonce mehrfach verwendbar",
+   "faengt": [
+    "bestaetigen-nachweis-zweimal"
+   ]
+  },
+  {
+   "id": "M-A20",
+   "aenderung": "Rückweg auf jeden gespeicherten Stand",
+   "faengt": [
+    "zurueck-nicht-vorgaenger",
+    "ausroller-zurueck-nicht-vorgaenger",
+    "ausroller-zurueck-zweimal"
+   ]
+  },
+  {
+   "id": "M-A21",
+   "aenderung": "Vorgänger nach einem Rückweg nicht geleert",
+   "faengt": [
+    "ausroller-zurueck"
+   ]
+  },
+  {
+   "id": "M-A22",
+   "aenderung": "Freigabe mehrfach einlösbar",
+   "faengt": [
+    "pruefen-zweimal"
+   ]
+  },
+  {
+   "id": "M-A23",
+   "aenderung": "Frist der Freigabe schließt das Ende ein",
+   "faengt": [
+    "pruefen-frist-genau"
+   ]
+  },
+  {
+   "id": "M-A24",
+   "aenderung": "Orchestrator darf jede Art erteilen",
+   "faengt": [
+    "erteilen-orchestrator-fremde-art"
+   ]
+  },
+  {
+   "id": "M-A25",
+   "aenderung": "Client prüft den Besitzer des Endpunkts nicht",
+   "faengt": [
+    "client-dienst-unecht"
+   ]
+  },
+  {
+   "id": "M-A26",
+   "aenderung": "Ankerstamm aus dem Heim gelesen",
+   "faengt": [
+    "heim-stamm-gefaelscht-dienst",
+    "ausroller-heim-stamm-gefaelscht"
+   ]
+  },
+  {
+   "id": "M-A27",
+   "aenderung": "Frist des Scheins schließt das Ende ein",
+   "faengt": [
+    "ausroller-schein-frist-genau"
+   ]
+  },
+  {
+   "id": "M-A28",
+   "aenderung": "Wartefrist nicht beachtet",
+   "faengt": [
+    "ausroller-wartefrist"
+   ]
+  },
+  {
+   "id": "M-A29",
+   "aenderung": "Liste gesperrt nicht beachtet",
+   "faengt": [
+    "bestaetigen-gesperrt",
+    "zurueck-gesperrt",
+    "ausroller-gesperrt"
+   ]
+  },
+  {
+   "id": "M-A30",
+   "aenderung": "rote Nachprüfung ohne Rückweg",
+   "faengt": [
+    "ausroller-nachpruefung-rot"
+   ]
+  },
+  {
+   "id": "M-A31",
+   "aenderung": "Werkzeugpfad aus Konfiguration der Person oder Umgebung",
+   "faengt": [
+    "ausroller-konfig-umlenkung"
+   ]
+  },
+  {
+   "id": "M-A32",
+   "aenderung": "Hook-Befehl ohne Pfad angenommen",
+   "faengt": [
+    "pruefbefehl-hook-ohne-pfad"
+   ]
+  },
+  {
+   "id": "M-A33",
+   "aenderung": "Höchstalter der Herausforderung nicht geprüft",
+   "faengt": [
+    "bestaetigen-nachweis-abgelaufen"
+   ]
+  },
+  {
+   "id": "M-A34",
+   "aenderung": "Herausforderung nicht an Vorgang und Bezug gebunden",
+   "faengt": [
+    "bestaetigen-nachweis-falsches-ziel",
+    "bestaetigen-nachweis-andere-art"
+   ]
+  },
+  {
+   "id": "M-A35",
+   "aenderung": "Mindest-Sichtbarkeit nicht geprüft",
+   "faengt": [
+    "bestaetigen-nachweis-zu-schnell"
+   ]
+  },
+  {
+   "id": "M-A36",
+   "aenderung": "Rückweg prüft den Nachweis mit eigener, schwächerer Regel",
+   "faengt": [
+    "zurueck-nachweis-klick"
+   ]
+  }
+ ]
+}

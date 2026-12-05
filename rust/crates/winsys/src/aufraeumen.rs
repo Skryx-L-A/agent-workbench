@@ -170,6 +170,26 @@ mod tests {
         assert!(erster >= NAME_AB);
     }
 
+    /// The offset to the next record is at least the fixed part: every smaller offset (it would read bytes of the same record
+    /// again) is invalid, also in a buffer that is long enough to be read from there, and exactly the fixed part is valid when
+    /// the record has no name and the next one follows at once.
+    #[test]
+    fn der_versatz_zum_naechsten_satz_hat_eine_untergrenze() {
+        for weiter in 1..NAME_AB {
+            let mut p = vec![0_u8; NAME_AB * 3];
+            p[0..4].copy_from_slice(&u32::try_from(weiter).expect("short").to_le_bytes());
+            assert_eq!(namen_lesen(&p), None, "{weiter}");
+        }
+        let mut p = vec![0_u8; NAME_AB];
+        p[0..4].copy_from_slice(&u32::try_from(NAME_AB).expect("short").to_le_bytes());
+        p[ATTRIBUTE_AB..ATTRIBUTE_AB + 4].copy_from_slice(&0x20_u32.to_le_bytes());
+        p.extend(satz("cd", ATTR_ORDNER, true));
+        assert_eq!(
+            namen_lesen(&p),
+            Some(vec![(String::new(), 0x20), ("cd".to_owned(), ATTR_ORDNER)])
+        );
+    }
+
     /// Only a folder without a reparse point is descended into; a file, a link of a folder (junction, symbolic link) and a link
     /// of a file go as themselves.
     #[test]

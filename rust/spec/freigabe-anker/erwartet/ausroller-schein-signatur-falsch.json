@@ -1,0 +1,12 @@
+{
+ "exit": 1,
+ "code": "anker.signatur",
+ "aufrufe": [],
+ "umgebung_fest": true,
+ "zeilen": [
+  "kern.abgelehnt:anker.signatur"
+ ],
+ "laufend": 41,
+ "vorgaenger": 40,
+ "hoechste_fassung": 41
+}

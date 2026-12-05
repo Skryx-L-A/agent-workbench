@@ -14,14 +14,18 @@
 // Permissions and process handling here need Unix; the program itself builds for Windows too.
 #![cfg(unix)]
 
+#[path = "pipe_watch/mod.rs"]
+mod pipe_watch;
+
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use pipe_watch::{LIMITS, Limits, Watch};
 use rangkern::hit::SearchHit;
 use rangkern::search::{Params, search};
 use rangkern::serve::{SearchRequest, Server};
@@ -558,13 +562,16 @@ fn server_equals_a_fresh_read_when_changes_are_found_by_content() {
 /// The program `rangkern serve` on pipes.
 struct Serve {
     child: Arc<Mutex<Child>>,
+    watch: Arc<Mutex<Watch>>,
+    stderr: PathBuf,
     stdin: Option<ChildStdin>,
     stdout: BufReader<ChildStdout>,
 }
 
 impl Serve {
     fn start(root: &Path, args: &[&str]) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_rangkern"))
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rangkern"));
+        command
             .current_dir(root)
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
@@ -572,37 +579,58 @@ impl Serve {
             .env("TZ", "UTC")
             .env("HOME", root.join("home"))
             .arg("serve")
-            .args(args)
+            .args(args);
+        Self::spawn(command, root, LIMITS)
+    }
+
+    /// Runs `command` on pipes under the watchdog. Its error output goes to a file in `root`.
+    fn spawn(mut command: Command, root: &Path, limits: Limits) -> Self {
+        let stderr = root.join("serve-stderr.log");
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(fs::File::create(&stderr).expect("file for the error output"))
             .spawn()
             .expect("program starts");
         let stdin = child.stdin.take();
         let stdout = BufReader::new(child.stdout.take().expect("stdout is piped"));
-        // A program that does not answer would block the test for ever: the watchdog ends it.
         let child = Arc::new(Mutex::new(child));
-        let watched = Arc::clone(&child);
-        std::thread::spawn(move || {
-            sleep(Duration::from_secs(60));
-            let _ = watched.lock().map(|mut child| child.kill());
-        });
+        let watch = pipe_watch::watchdog(&child, limits);
         Self {
             child,
+            watch,
+            stderr,
             stdin,
             stdout,
         }
     }
 
+    fn fail(&mut self, what: &str) -> ! {
+        self.stdin = None;
+        panic!(
+            "{}",
+            pipe_watch::report(what, &self.watch, &self.child, &self.stderr)
+        );
+    }
+
     fn ask(&mut self, request: &Value) -> Value {
-        let stdin = self.stdin.as_mut().expect("stdin is open");
-        stdin
-            .write_all(format!("{request}\n").as_bytes())
-            .expect("request is written");
-        stdin.flush().expect("request is flushed");
+        pipe_watch::asking(&self.watch, Some(Instant::now()));
+        let written = match self.stdin.as_mut() {
+            Some(stdin) => stdin
+                .write_all(format!("{request}\n").as_bytes())
+                .and_then(|()| stdin.flush()),
+            None => Err(std::io::ErrorKind::NotConnected.into()),
+        };
+        if let Err(error) = written {
+            self.fail(&format!("the request is not written ({error})"));
+        }
         let mut line = String::new();
-        let count = self.stdout.read_line(&mut line).expect("answer is read");
-        assert!(count > 0, "the program ended without an answer");
+        match self.stdout.read_line(&mut line) {
+            Ok(0) => self.fail("serve ended without an answer"),
+            Ok(_) => {}
+            Err(error) => self.fail(&format!("the answer is not read ({error})")),
+        }
+        pipe_watch::asking(&self.watch, None);
         serde_json::from_str(&line).expect("answer is JSON")
     }
 }
@@ -610,6 +638,7 @@ impl Serve {
 impl Drop for Serve {
     fn drop(&mut self) {
         self.stdin = None;
+        pipe_watch::finish(&self.watch);
         if let Ok(mut child) = self.child.lock() {
             let _ = child.kill();
             let _ = child.wait();
@@ -705,4 +734,110 @@ fn a_second_process_can_write_right_after_every_answer_and_no_file_appears() {
         );
         assert_eq!(names(&folder), before, "round {round}");
     }
+}
+
+/// The text a failing closure panics with.
+fn failure_of(work: impl FnOnce()) -> String {
+    let error = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
+        .expect_err("the closure fails");
+    error
+        .downcast_ref::<String>()
+        .cloned()
+        .or_else(|| error.downcast_ref::<&str>().map(ToString::to_string))
+        .expect("the panic carries a text")
+}
+
+fn shell(script: &str) -> Command {
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", script]);
+    command
+}
+
+fn short_limits(ask: u64, total: u64) -> Limits {
+    Limits {
+        ask: Duration::from_secs(ask),
+        total: Duration::from_secs(total),
+    }
+}
+
+#[test]
+fn a_serve_that_stays_silent_fails_within_the_limit_of_one_request_and_says_why() {
+    let scratch = Scratch::new("watch-ask");
+    // `exec`: the killed shell leaves no child behind that holds the pipe.
+    let mut serve = Serve::spawn(
+        shell("read line; echo 'still thinking' >&2; exec sleep 60"),
+        &scratch.0,
+        short_limits(1, 60),
+    );
+    let begin = Instant::now();
+    let message = failure_of(|| {
+        serve.ask(&json!({"op": "search"}));
+    });
+    assert!(
+        message.contains("serve did not answer within 1 s; the watchdog ended serve"),
+        "{message}"
+    );
+    assert!(message.contains("still thinking"), "{message}");
+    assert!(!message.contains("Broken pipe"), "{message}");
+    assert!(
+        begin.elapsed() < Duration::from_secs(20),
+        "{:?}",
+        begin.elapsed()
+    );
+}
+
+#[test]
+fn a_serve_that_runs_longer_than_the_whole_limit_is_ended_and_says_why() {
+    let scratch = Scratch::new("watch-total");
+    let mut serve = Serve::spawn(
+        shell("read line; exec sleep 60"),
+        &scratch.0,
+        short_limits(60, 1),
+    );
+    let message = failure_of(|| {
+        serve.ask(&json!({"op": "search"}));
+    });
+    assert!(
+        message.contains("the test ran longer than 1 s; the watchdog ended serve"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_serve_that_ends_by_itself_fails_with_its_exit_and_its_error_output() {
+    let scratch = Scratch::new("watch-exit");
+    let mut serve = Serve::spawn(
+        shell("read line; echo 'the index is broken' >&2; exit 7"),
+        &scratch.0,
+        LIMITS,
+    );
+    let message = failure_of(|| {
+        serve.ask(&json!({"op": "search"}));
+    });
+    assert!(
+        message.contains("serve ended without an answer"),
+        "{message}"
+    );
+    assert!(message.contains("exit status: 7"), "{message}");
+    assert!(message.contains("the index is broken"), "{message}");
+}
+
+#[test]
+fn slow_answers_that_add_up_to_more_than_the_limit_of_one_request_are_no_failure() {
+    let scratch = Scratch::new("watch-slow");
+    let mut serve = Serve::spawn(
+        shell("while read line; do sleep 1; echo '{\"n\":1}'; done"),
+        &scratch.0,
+        short_limits(4, 60),
+    );
+    let begin = Instant::now();
+    for _ in 0..6 {
+        assert_eq!(serve.ask(&json!({"op": "search"})), json!({"n": 1}));
+    }
+    // More than the limit of one request has passed since the start.
+    assert!(
+        begin.elapsed() > Duration::from_secs(4),
+        "{:?}",
+        begin.elapsed()
+    );
 }

@@ -9,11 +9,14 @@ use super::*;
 
 const HALTER: &str = "S-1-5-80-286258773-1510758352-1102737213-2997315986-225928801";
 const PLATTFORM: &str = "S-1-5-80-1-2-3-4-5";
+const STELLE: &str = "S-1-5-80-6-7-8-9-10";
 
 /// The DACL of an object of the filter engine as a fresh system might show it: one explicit and one inherited entry.
 const FILTER_ROH: &str = "D:(A;;CCLCSWRPWPDTLOCRRC;;;BA)(A;ID;0x1;;;SY)";
 
 /// A stand-in of the system. `fehler` makes the named step fail with the given error; `protokoll` records the changes.
+/// Each flag stands for one object of the system that exists or not; a state machine would hide which object a test sets.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Default)]
 struct Attrappe {
     nutzer: String,
@@ -43,6 +46,10 @@ struct Attrappe {
     datei_anders: Option<&'static str>,
     fehler: BTreeMap<&'static str, Fehler>,
     protokoll: Vec<String>,
+    /// Whether the entries of the capability on `C:\` and `C:\Users` stand, and how often they were set and taken out.
+    einschluss: bool,
+    einschluss_gesetzt: u32,
+    einschluss_entfernt: u32,
 }
 
 fn pd() -> PathBuf {
@@ -57,6 +64,7 @@ impl Attrappe {
         };
         a.dienste.insert("wb-plattform".into(), PLATTFORM.into());
         a.dienste.insert("wb-halter".into(), HALTER.into());
+        a.dienste.insert("wb-stelle".into(), STELLE.into());
         for o in Objekt::ALLE {
             a.filter.insert(o.wort(), FILTER_ROH.to_owned());
         }
@@ -345,6 +353,21 @@ impl System for Attrappe {
         self.protokoll
             .push(format!("baum {}", baum.wurzel.display()));
         Ok(Entfernt::Ja)
+    }
+
+    fn einschluss_eintraege(&mut self, setzen: bool) -> Result<(), Fehler> {
+        self.pruefe(if setzen {
+            "einschluss_setzen"
+        } else {
+            "einschluss_entfernen"
+        })?;
+        if setzen {
+            self.einschluss_gesetzt += 1;
+        } else {
+            self.einschluss_entfernt += 1;
+        }
+        self.einschluss = setzen;
+        Ok(())
     }
 
     fn loeschen_melden(&mut self, daten: &[u8; 12]) -> Result<(), Fehler> {
@@ -840,7 +863,11 @@ fn rahmen_wie_der_vertrag() {
         |r| r.auch_ohne_absturz = true,
         |r| r.sid_typ = 3,
     ];
-    for (dienst, basis) in [("wb-halter", &gut), ("wb-plattform", &p)] {
+    for (dienst, basis) in [
+        ("wb-halter", &gut),
+        ("wb-plattform", &p),
+        ("wb-stelle", &gut),
+    ] {
         for f in falsch {
             let mut r = basis.clone();
             f(&mut r);
@@ -864,6 +891,7 @@ fn rahmen_wie_der_vertrag() {
 fn rechte_je_dienst() {
     assert_eq!(rechte_von("wb-plattform"), ["SeChangeNotifyPrivilege"]);
     assert_eq!(rechte_von("wb-halter"), ["SeChangeNotifyPrivilege"]);
+    assert_eq!(rechte_von("wb-stelle"), ["SeChangeNotifyPrivilege"]);
     for dienst in DIENSTE {
         assert!(!rechte_von(dienst).contains(&"SeImpersonatePrivilege"));
     }
@@ -883,6 +911,19 @@ fn einrichten_setzt_die_rechte_je_dienst() {
         assert_eq!(a.rahmen[dienst].rechte, ["SeChangeNotifyPrivilege"]);
         assert!(rahmen_gleich(dienst, &a.rahmen[dienst]));
     }
+    // the stelle by name (a loop over DIENSTE would not notice that it was left out): the privilege alone, the SID type of the
+    // holder, the same restart (contract stelle, 16.2)
+    assert_eq!(
+        DIENSTE,
+        ["wb-plattform", "wb-halter", "wb-stelle"],
+        "the services of the setup"
+    );
+    let stelle = &a.rahmen["wb-stelle"];
+    assert_eq!(stelle.rechte, ["SeChangeNotifyPrivilege"]);
+    assert_eq!(stelle.sid_typ, SID_UNBESCHRAENKT);
+    assert_eq!(stelle.aktionen.as_slice(), konfig::aktionen().as_slice());
+    assert_eq!(stelle.ruecksetzen_s, konfig::RUECKSETZEN_S);
+    assert_eq!(a.rahmen["wb-halter"].sid_typ, stelle.sid_typ);
 }
 
 #[test]
@@ -906,6 +947,24 @@ fn zuruecklesen_der_alten_rechte_ist_70() {
         Ende::mit(70, "rahmen_zurueck_wb-halter", 0)
     );
     assert_eq!(a.protokoll, ["rahmen wb-plattform", "rahmen wb-halter"]);
+    // the old list for wb-stelle alone: the other two pass, wb-stelle differs
+    let mut a = Attrappe::eingerichtet();
+    let mut alt = a.rahmen["wb-stelle"].clone();
+    alt.rechte = konfig::RECHTE.iter().map(|&r| r.to_owned()).collect();
+    a.rahmen_falsch = Some(alt);
+    a.rahmen_falsch_nur = Some("wb-stelle");
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(70, "rahmen_zurueck_wb-stelle", 0)
+    );
+    assert_eq!(
+        a.protokoll,
+        [
+            "rahmen wb-plattform",
+            "rahmen wb-halter",
+            "rahmen wb-stelle"
+        ]
+    );
     // the old list for wb-plattform alone
     let mut a = Attrappe::eingerichtet();
     let mut alt = a.rahmen["wb-plattform"].clone();
@@ -959,6 +1018,7 @@ fn erst_legt_alles_an() {
             ),
             "rahmen wb-plattform".to_owned(),
             "rahmen wb-halter".to_owned(),
+            "rahmen wb-stelle".to_owned(),
             "filter engine".to_owned(),
             "filter sublayers".to_owned(),
             "filter filters".to_owned(),
@@ -995,8 +1055,10 @@ fn zweiter_lauf_ohne_erst_ist_gleich() {
         [
             "rahmen wb-plattform",
             "rahmen wb-halter",
+            "rahmen wb-stelle",
             "rahmen wb-plattform",
-            "rahmen wb-halter"
+            "rahmen wb-halter",
+            "rahmen wb-stelle"
         ]
     );
     assert_eq!((a.ordner, a.dateien, a.filter), (ordner, dateien, filter));
@@ -1180,7 +1242,8 @@ fn update_legt_fehlendes_protokoll_an() {
         [
             format!("anlegen {}", p.display()),
             "rahmen wb-plattform".to_owned(),
-            "rahmen wb-halter".to_owned()
+            "rahmen wb-halter".to_owned(),
+            "rahmen wb-stelle".to_owned()
         ]
     );
     assert_eq!(a.ordner[&p], Attrappe::wie_system(PROTOKOLL_SDDL));
@@ -1193,7 +1256,14 @@ fn update_legt_fehlendes_protokoll_an() {
     assert_eq!(ausfuehren(&mut a, EINRICHTEN).code, 0);
     a.protokoll.clear();
     assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::ok());
-    assert_eq!(a.protokoll, ["rahmen wb-plattform", "rahmen wb-halter"]);
+    assert_eq!(
+        a.protokoll,
+        [
+            "rahmen wb-plattform",
+            "rahmen wb-halter",
+            "rahmen wb-stelle"
+        ]
+    );
 }
 
 /// An existing `protokoll\` with another list is 71 and stays unchanged; a level with another list is 71 before anything is
@@ -1282,6 +1352,20 @@ fn erst_mit_anderer_liste_danach_ist_70() {
     a.ordner_anders = Some("O:SYD:P(A;;FA;;;SY)");
     assert_eq!(ausfuehren(&mut a, ERST), Ende::mit(70, "ebene_liste", 0));
     assert!(a.dateien.is_empty() && a.rahmen.is_empty());
+}
+
+#[test]
+fn dienst_stelle_fehlt_ist_71_vor_jedem_ordner() {
+    // by name, apart from the loop over DIENSTE: the check of the stelle stands before the first folder
+    for m in [ERST, EINRICHTEN] {
+        let mut a = Attrappe::neu();
+        a.dienste.remove("wb-stelle");
+        assert_eq!(
+            ausfuehren(&mut a, m),
+            Ende::mit(71, "dienst_wb-stelle", 1060)
+        );
+        assert!(a.protokoll.is_empty() && a.ordner.is_empty());
+    }
 }
 
 #[test]
@@ -2817,6 +2901,89 @@ fn rollback_nimmt_die_eintraege_nur_mit_marke() {
         Ende::mit(71, "ebene_entfernen", 0)
     );
     assert!(!ohne_eintraege(&a));
+}
+
+// ---- the entries of the capability of the enclosure on the folder of the profiles and its drive root -------------------------
+
+/// `--einrichten` sets the entries of the capability (`C:\`, `C:\Users`) in every form, also again on an upgrade or a repair;
+/// `--entfernen` and `--entfernen --alles` take them out; the rollback of a run of `--erst` takes them out under the own mark
+/// only. The masks themselves are checked by hand in winsys (`freigabe::tests::rechte_des_vertrags`).
+#[test]
+fn eintraege_der_faehigkeit_kommen_und_gehen() {
+    let a = Attrappe::erst_offen();
+    assert!(a.einschluss, "--erst sets them");
+    let mut a = Attrappe::eingerichtet();
+    assert!(a.einschluss);
+    assert_eq!(a.einschluss_gesetzt, 2, "--erst and the commit action");
+    // repeatable: an upgrade or a repair runs --einrichten again
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::ok());
+    assert!(a.einschluss);
+    assert_eq!(a.einschluss_gesetzt, 3);
+    assert_eq!(a.einschluss_entfernt, 0, "setting never takes them out");
+    for modus in [ENTFERNEN, ALLES] {
+        let mut a = Attrappe::eingerichtet();
+        assert_eq!(ausfuehren(&mut a, modus).code, 0, "{modus:?}");
+        assert!(!a.einschluss, "{modus:?}");
+        assert_eq!(a.einschluss_entfernt, 1, "{modus:?}");
+        // repeatable
+        assert_eq!(ausfuehren(&mut a, modus).code, 0, "{modus:?}");
+        assert!(!a.einschluss);
+    }
+    // the rollback of an open run of --erst takes them out; of an installation that went through, never
+    let mut a = Attrappe::erst_offen();
+    assert_eq!(ausfuehren(&mut a, ROLLBACK).code, 0);
+    assert!(!a.einschluss);
+    let mut a = Attrappe::eingerichtet();
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert!(a.einschluss, "an installation that went through keeps them");
+    assert_eq!(a.einschluss_entfernt, 0);
+}
+
+/// A failure to set ends --einrichten with its code in the step `einschluss_eintraege`, before the commit action removes the
+/// mark (the rollback can still take the run). A failure to remove ends --entfernen with its code after the folders went; an
+/// error of the folders takes precedence.
+#[test]
+fn eintraege_der_faehigkeit_fehler() {
+    let mut a = Attrappe::erst_offen();
+    a.fehler.insert("einschluss_setzen", Fehler::Os(5));
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(70, "einschluss_eintraege", 5)
+    );
+    assert!(a.ordner.contains_key(&marke_pfad(&pd())), "the mark stays");
+    let mut a = Attrappe::neu();
+    a.fehler.insert("einschluss_setzen", Fehler::Os(5));
+    assert_eq!(
+        ausfuehren(&mut a, ERST),
+        Ende::mit(70, "einschluss_eintraege", 5)
+    );
+    // removing: the folders go, the code names the step
+    let mut a = Attrappe::eingerichtet();
+    a.fehler.insert("einschluss_entfernen", Fehler::Os(5));
+    assert_eq!(
+        ausfuehren(&mut a, ENTFERNEN),
+        Ende::mit(70, "einschluss_entfernen", 5)
+    );
+    assert!(
+        !a.ordner.contains_key(&Teil::Lauf.pfad(&pd())),
+        "the folders went"
+    );
+    assert!(a.einschluss, "the stand-in kept them");
+    // an error of the folders takes precedence over the entries
+    let mut a = Attrappe::eingerichtet();
+    a.fehler.insert("einschluss_entfernen", Fehler::Os(5));
+    a.fehler.insert("entfernen", Fehler::Os(32));
+    assert_eq!(
+        ausfuehren(&mut a, ENTFERNEN),
+        Ende::mit(70, "admin_entfernen", 32)
+    );
+    // the rollback under the own mark: the same order
+    let mut a = Attrappe::erst_offen();
+    a.fehler.insert("einschluss_entfernen", Fehler::Os(5));
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(70, "einschluss_entfernen", 5)
+    );
 }
 
 // ---- the own objects of the filter engine at the removal (Schritt N1; contract windows-einschluss, Nachtrag "Netzgrenze je

@@ -1,0 +1,52 @@
+{
+ "name": "mk-wert-ungueltig-gruppe",
+ "anforderungen": [
+  "A194",
+  "A196"
+ ],
+ "beschreibung": "ein Paar der Gruppe steht doppelt: ebenen.wert_ungueltig",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {
+    "g-eins": {
+     "modellklassen": [
+      {
+       "anbieter": "anb-a",
+       "modell": "m",
+       "klassen": [
+        "oeffentlich"
+       ]
+      },
+      {
+       "anbieter": "anb-a",
+       "modell": "m",
+       "klassen": [
+        "intern"
+       ]
+      }
+     ]
+    }
+   },
+   "nutzer": {}
+  }
+ },
+ "wer": "ps_00000000000000000000000000000c01"
+}

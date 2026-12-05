@@ -26,6 +26,7 @@ fn muster() -> Beschreibung {
         anfordern_socket: None,
         lokal_weiter: None,
         dateien: Vec::new(),
+        daten: Vec::new(),
         cloud: None,
         paket: None,
         umgebung: Umgebung {
@@ -66,7 +67,8 @@ fn erwartet_kopf() -> Vec<String> {
         16777216 --perms 0700 --tmpfs /home/u --ro-bind /home/u/.local/bin /home/u/.local/bin --ro-bind \
         /home/u/.local/share/claude /home/u/.local/share/claude --bind /var/tmp/z/s-1 /home/u/.claude --bind \
         /srv/arbeit/p /srv/arbeit/p --ro-bind /var/tmp/k/s-1/such.sock /run/brain/such.sock --ro-bind \
-        /var/tmp/k/s-1/modell.sock /run/brain/modell.sock --setenv HOME /home/u --setenv PATH \
+        /var/tmp/k/s-1/modell.sock /run/brain/modell.sock --remount-ro /dev --remount-ro /run --remount-ro / \
+        --setenv HOME /home/u --setenv PATH \
         /home/u/.local/bin:/usr/bin --setenv TERM xterm-256color --setenv LANG C.UTF-8 --setenv TMPDIR /tmp \
         --chdir /srv/arbeit/p -- /home/u/.local/bin/claude --model m
         ";
@@ -591,7 +593,11 @@ fn mit_einbindung(option: &str, quelle: &str, ziel: &str, an: usize) -> Vec<Stri
 
 #[test]
 fn the_check_of_the_text_refuses_a_mount_that_breaks_the_boundary() {
-    let ende = kopf(&muster()).len() - 8;
+    // the place right before the read-only end: after it no mount may stand at all
+    let ende = kopf(&muster())
+        .iter()
+        .position(|a| a == "--remount-ro")
+        .expect("read-only end");
     assert_eq!(
         kopf_gut(&mit_einbindung("--ro-bind", "/", "/", ende)),
         Err(Fehler::Verboten("mount of the root"))
@@ -673,7 +679,11 @@ fn a_mount_in_the_home_after_other_tmpfs_but_before_the_home_tmpfs_is_refused() 
 #[test]
 fn a_link_is_no_mount_of_a_host_path() {
     // `--symlink usr/bin /bin` has a link text as its first argument, not a host path
-    let ende = kopf(&muster()).len() - 8;
+    // the place right before the read-only end: after it no mount may stand at all
+    let ende = kopf(&muster())
+        .iter()
+        .position(|a| a == "--remount-ro")
+        .expect("read-only end");
     assert_eq!(
         kopf_gut(&mit_einbindung("--symlink", "usr/.ssh", "/bin2", ende)),
         Ok(())
@@ -741,6 +751,11 @@ fn the_cloud_list_binds_the_relay_the_forwarder_and_the_bundle_and_sets_four_var
         assert!(text.contains(alt), "{alt}");
         text = text.replacen(alt, neu, 1);
     };
+    // copilot runs as uid 0 and gid 0 of its own user namespace, right after the host name
+    ersetze(
+        "--hostname wb-einschluss --ro-bind /usr",
+        "--hostname wb-einschluss --uid 0 --gid 0 --ro-bind /usr",
+    );
     // the relay at the place of the model socket, then the forwarder and the bundle
     ersetze(
         "--ro-bind /var/tmp/k/s-1/modell.sock /run/brain/modell.sock",
@@ -1483,7 +1498,7 @@ fn opencode_gets_its_fixed_variables_its_folders_its_file_and_its_conversation()
     ] {
         assert!(folge(&a, pflicht).is_some(), "{pflicht}");
     }
-    assert_eq!(OPENCODE_UMGEBUNG.len(), 8);
+    assert_eq!(OPENCODE_UMGEBUNG.len(), 7);
     for (name, wert) in OPENCODE_UMGEBUNG {
         assert!(
             folge(&a, &format!("--setenv {name} {wert}")).is_some(),
@@ -1627,4 +1642,570 @@ fn the_folders_of_opencode_follow_the_home_wherever_it_stands_in_the_list() {
         ],
     );
     assert_eq!(umgebung_pruefen(&k, "opencode"), Ok(()));
+}
+
+// --- uid 0 for copilot, the data files and the read-only end (decision of the orchestrator, 04.12.2026) ---
+
+const POLICY: &str = "/etc/github-copilot/policy.d/wb-gate.json";
+const OC_KONFIG: &str = "/etc/opencode/opencode.json";
+
+fn mit_policy() -> Beschreibung {
+    let mut b = cloud_muster(Verteilung::Ubuntu);
+    b.daten = vec![crate::Daten {
+        quelle: PathBuf::from("/usr/lib/werkbank/gate/copilot.json"),
+        ziel: PathBuf::from(POLICY),
+    }];
+    b
+}
+
+fn mit_huelle() -> Beschreibung {
+    let mut b = opencode_muster();
+    b.daten = vec![crate::Daten {
+        quelle: PathBuf::from("/usr/lib/werkbank/gate/opencode.json"),
+        ziel: PathBuf::from(OC_KONFIG),
+    }];
+    b.dateien.push(crate::Datei {
+        quelle: PathBuf::from("/var/tmp/d/s-1/package-lock.json"),
+        ziel: gast_pfad(&b.heim, OPENCODE_SPERRE),
+    });
+    b
+}
+
+#[test]
+fn opencode_with_the_shell_gets_its_lock_file_and_an_empty_node_modules_and_without_neither() {
+    let b = mit_huelle();
+    let heim = b.heim.to_string_lossy().into_owned();
+    let a = bauen(&b).expect("builds").argumente();
+    let sperre = format!(
+        "--ro-bind /var/tmp/d/s-1/package-lock.json {heim}/.opencode-sitzung/config/opencode/package-lock.json"
+    );
+    let module =
+        format!("--perms 0700 --dir {heim}/.opencode-sitzung/config/opencode/node_modules");
+    assert!(folge(&a, &sperre).is_some(), "{a:?}");
+    assert!(folge(&a, &module).is_some(), "{a:?}");
+    // after the files, before the read-only end
+    assert!(folge(&a, &sperre) < folge(&a, &module));
+    assert!(folge(&a, &module) < folge(&a, "--remount-ro /dev"));
+    let a = bauen(&opencode_muster()).expect("builds").argumente();
+    assert!(
+        !a.iter()
+            .any(|x| x.ends_with("/node_modules") || x.ends_with("/package-lock.json"))
+    );
+}
+
+#[test]
+fn the_lock_file_of_opencode_stands_only_and_always_with_the_shell() {
+    let ungueltig = || {
+        Fehler::BeschreibungUngueltig(
+            "dateien: the lock file of opencode only and always with the shell",
+        )
+    };
+    // the shell without the lock file
+    let mut b = mit_huelle();
+    b.dateien.pop();
+    assert_eq!(bauen(&b).map(|_| ()), Err(ungueltig()));
+    // the lock file without the shell
+    let mut b = mit_huelle();
+    b.daten.clear();
+    assert_eq!(bauen(&b).map(|_| ()), Err(ungueltig()));
+    // the lock file is no place of another harness
+    let mut b = pi_muster();
+    b.dateien.push(crate::Datei {
+        quelle: PathBuf::from("/var/tmp/d/s-1/package-lock.json"),
+        ziel: gast_pfad(&b.heim, OPENCODE_SPERRE),
+    });
+    assert_eq!(
+        bauen(&b).map(|_| ()),
+        Err(Fehler::BeschreibungUngueltig(
+            "dateien.ziel (not a fixed place of the harness)"
+        ))
+    );
+}
+
+#[test]
+fn the_check_of_the_text_wants_node_modules_with_mode_0700_exactly_with_the_shell() {
+    let b = mit_huelle();
+    let heim = b.heim.to_string_lossy().into_owned();
+    let k = kopf(&b);
+    let pruef = |k: &[String]| pruefen_als(k, "opencode");
+    assert_eq!(pruef(&k), Ok(()));
+    let module =
+        format!("--perms 0700 --dir {heim}/.opencode-sitzung/config/opencode/node_modules");
+    let fehlt = Err(Fehler::Verboten(
+        "node_modules of opencode only and always with the shell",
+    ));
+    let fremd = Err(Fehler::Verboten(
+        "folder below the home other than node_modules of opencode",
+    ));
+    // without the folder
+    assert_eq!(pruef(&kopf_ersetzt(&k, &module, "")), fehlt);
+    // another mode
+    assert_eq!(
+        pruef(&kopf_ersetzt(&k, &module, &module.replace("0700", "0755"))),
+        fremd
+    );
+    // another folder below the home
+    assert_eq!(
+        pruef(&kopf_ersetzt(
+            &k,
+            &module,
+            &module.replace("node_modules", "andere")
+        )),
+        fremd
+    );
+    // without the shell: the folder is refused
+    let ohne = kopf(&opencode_muster());
+    assert_eq!(pruef(&ohne), Ok(()));
+    let mit = kopf_ersetzt(
+        &ohne,
+        "--remount-ro /dev",
+        &format!("{module} --remount-ro /dev"),
+    );
+    assert_eq!(pruef(&mit), fehlt);
+}
+
+#[test]
+fn node_modules_needs_perms_0700_right_before_it_also_at_the_start_of_the_text() {
+    let heim = Path::new("/home/u");
+    let module = text(&gast_pfad(heim, OPENCODE_MODULE));
+    let huelle = format!("--ro-bind-data 6 {OPENCODE_KONFIG_ZIEL}");
+    let pruef = |t: &str| module_pruefen(&worte(t), heim);
+    let fremd = Err(Fehler::Verboten(
+        "folder below the home other than node_modules of opencode",
+    ));
+    // the mode right before the folder, after the shell and as the first words of the text
+    assert_eq!(
+        pruef(&format!("{huelle} --perms 0700 --dir {module}")),
+        Ok(())
+    );
+    assert_eq!(
+        pruef(&format!("--perms 0700 --dir {module} {huelle}")),
+        Ok(())
+    );
+    // the folder as the first words, without any mode before it
+    assert_eq!(pruef(&format!("--dir {module} {huelle}")), fremd);
+    assert_eq!(pruef(&format!("x --dir {module} {huelle}")), fremd);
+    // `0700` before the folder, but not as the value of `--perms`
+    assert_eq!(
+        pruef(&format!("{huelle} --chmod 0700 --dir {module}")),
+        fremd
+    );
+}
+
+fn alle_muster() -> [Beschreibung; 6] {
+    [
+        muster(),
+        pi_muster(),
+        opencode_muster(),
+        cloud_muster(Verteilung::Arch),
+        mit_policy(),
+        mit_huelle(),
+    ]
+}
+
+/// `kopf` with the words of `alt` (one run) replaced by those of `neu`.
+fn kopf_ersetzt(k: &[String], alt: &str, neu: &str) -> Vec<String> {
+    let alt = worte(alt);
+    let i = k
+        .windows(alt.len())
+        .position(|w| w == alt.as_slice())
+        .unwrap_or_else(|| panic!("{alt:?} not in {k:?}"));
+    let mut neu_k = k.to_vec();
+    neu_k.splice(i..i + alt.len(), worte(neu));
+    neu_k
+}
+
+fn pruefen_als(k: &[String], harness: &str) -> Result<(), Fehler> {
+    kopf_pruefen(k, Path::new("/home/u"), harness, 1000)
+}
+
+#[test]
+fn copilot_runs_as_uid_0_without_any_capability_and_no_other_harness_does() {
+    for b in [cloud_muster(Verteilung::Ubuntu), mit_policy()] {
+        let a = bauen(&b).expect("builds").argumente();
+        let uid = folge(&a, "--uid 0 --gid 0").expect("uid 0 and gid 0");
+        // the capability sets stay empty and no further namespace can be made: both are required for every profile
+        assert!(folge(&a, "--cap-drop ALL").is_some_and(|c| c < uid));
+        assert!(folge(&a, "--disable-userns").is_some());
+    }
+    for b in [muster(), pi_muster(), opencode_muster(), mit_huelle()] {
+        let a = bauen(&b).expect("builds").argumente();
+        assert!(
+            !a.iter().any(|x| x == "--uid" || x == "--gid"),
+            "{}",
+            b.harness
+        );
+    }
+    assert_eq!(WURZEL_HARNESS, ["copilot"]);
+}
+
+#[test]
+fn the_profile_of_copilot_without_uid_0_or_gid_0_is_refused() {
+    let gut = kopf(&cloud_muster(Verteilung::Ubuntu));
+    assert_eq!(wurzel_pruefen(&gut, "copilot"), Ok(()));
+    let fehlt = Err(Fehler::Verboten("profile of copilot lacks uid 0 or gid 0"));
+    for (alt, neu) in [
+        ("--uid 0 --gid 0", "--gid 0"),
+        ("--uid 0 --gid 0", "--uid 0"),
+        ("--uid 0 --gid 0", ""),
+    ] {
+        assert_eq!(
+            wurzel_pruefen(&kopf_ersetzt(&gut, alt, neu), "copilot"),
+            fehlt,
+            "{neu}"
+        );
+    }
+    // the other harnesses need neither
+    for b in [muster(), pi_muster(), opencode_muster()] {
+        assert_eq!(
+            wurzel_pruefen(&kopf(&b), &b.harness),
+            Ok(()),
+            "{}",
+            b.harness
+        );
+    }
+}
+
+#[test]
+fn uid_and_gid_stand_only_with_0_and_only_for_copilot() {
+    let falsch = Err(Fehler::Verboten(
+        "user or group switch outside the profile of copilot",
+    ));
+    let copilot = kopf(&cloud_muster(Verteilung::Ubuntu));
+    assert_eq!(benutzer_pruefen(&copilot, "copilot"), Ok(()));
+    for (alt, neu) in [
+        ("--uid 0", "--uid 1000"),
+        ("--gid 0", "--gid 100"),
+        ("--uid 0", "--uid 00"),
+    ] {
+        let k = kopf_ersetzt(&copilot, alt, neu);
+        assert_eq!(benutzer_pruefen(&k, "copilot"), falsch, "{neu}");
+        assert_eq!(pruefen_als(&k, "copilot"), falsch, "{neu}");
+    }
+    for harness in ["claude", "pi", "opencode"] {
+        assert_eq!(benutzer_pruefen(&copilot, harness), falsch, "{harness}");
+    }
+    let mut ohne_wert = copilot.clone();
+    let i = ohne_wert
+        .iter()
+        .position(|x| x == "--chdir")
+        .expect("--chdir");
+    ohne_wert.truncate(i);
+    ohne_wert.push("--uid".to_owned());
+    assert_eq!(benutzer_pruefen(&ohne_wert, "copilot"), falsch);
+}
+
+#[test]
+fn every_profile_ends_its_mounts_with_dev_run_and_the_root_read_only() {
+    assert_eq!(NUR_LESEND, ["/dev", "/run", "/"]);
+    for b in alle_muster() {
+        let a = bauen(&b).expect("builds").argumente();
+        let ende =
+            folge(&a, "--remount-ro /dev --remount-ro /run --remount-ro /").expect("read-only end");
+        // nothing that mounts or makes stands after it; the environment and the working folder follow
+        assert!(
+            !a[ende..].iter().any(|x| BAUEND.contains(&x.as_str())),
+            "{}",
+            b.harness
+        );
+        assert!(
+            folge(&a, "--setenv HOME").is_some_and(|h| h > ende),
+            "{}",
+            b.harness
+        );
+        assert_eq!(a.iter().filter(|x| *x == "--remount-ro").count(), 3);
+    }
+}
+
+#[test]
+fn the_check_of_the_text_wants_the_read_only_end_once_in_its_order() {
+    let gut = kopf(&muster());
+    let ende = "--remount-ro /dev --remount-ro /run --remount-ro /";
+    let fehlt = Err(Fehler::Verboten(
+        "profile lacks the read-only root at its end",
+    ));
+    for neu in [
+        "--remount-ro /dev --remount-ro /run",
+        "--remount-ro /run --remount-ro /",
+        "--remount-ro /dev --remount-ro /",
+        "--remount-ro / --remount-ro /dev --remount-ro /run",
+        "--remount-ro /dev --remount-ro /run --remount-ro / --remount-ro /",
+        "--remount-ro /dev --remount-ro /run --remount-ro /usr",
+        "",
+    ] {
+        assert_eq!(kopf_gut(&kopf_ersetzt(&gut, ende, neu)), fehlt, "{neu}");
+    }
+    let nach = Err(Fehler::Verboten("a mount after the read-only root"));
+    for zusatz in [
+        "--tmpfs /srv/x",
+        "--dir /etc/x",
+        "--bind /srv/a /srv/a",
+        "--ro-bind /srv/a /srv/a",
+        "--symlink usr/bin /x",
+        "--proc /p",
+        "--dev /d",
+        "--mqueue /m",
+        "--chmod 0777 /tmp",
+        "--overlay-src /a",
+        "--tmp-overlay /b",
+    ] {
+        let k = kopf_ersetzt(&gut, ende, &format!("{ende} {zusatz}"));
+        assert_eq!(kopf_gut(&k), nach, "{zusatz}");
+        // the same switch before the read-only end is no fault of this check
+        let k = kopf_ersetzt(&gut, ende, &format!("{zusatz} {ende}"));
+        assert_ne!(kopf_gut(&k), nach, "{zusatz}");
+    }
+    // a data file after the end is refused as well (in the profile of copilot, where it may stand)
+    let c = kopf(&mit_policy());
+    let k = kopf_ersetzt(
+        &c,
+        &format!("--perms 0644 --ro-bind-data 6 {POLICY} {ende}"),
+        &format!("{ende} --perms 0644 --ro-bind-data 6 {POLICY}"),
+    );
+    assert_eq!(pruefen_als(&k, "copilot"), nach);
+}
+
+#[test]
+fn the_switches_of_another_descriptor_are_forbidden() {
+    let gut = kopf(&muster());
+    for verboten in [
+        "--bind-data",
+        "--file",
+        "--args",
+        "--bind-fd",
+        "--ro-bind-fd",
+    ] {
+        assert!(VERBOTEN.contains(&verboten), "{verboten}");
+        let k = kopf_ersetzt(&gut, "--chdir", &format!("{verboten} 7 /x --chdir"));
+        assert_eq!(
+            kopf_gut(&k),
+            Err(Fehler::Verboten("profile carries a forbidden switch")),
+            "{verboten}"
+        );
+    }
+}
+
+#[test]
+fn a_data_file_is_bound_with_mode_0644_from_its_descriptor_before_the_read_only_end() {
+    let a = bauen(&mit_policy()).expect("builds").argumente();
+    let daten = folge(&a, &format!("--perms 0644 --ro-bind-data 6 {POLICY}")).expect("the policy");
+    let ende = folge(&a, "--remount-ro /dev").expect("end");
+    let bundle = folge(&a, "--ro-bind /var/tmp/k/s-1/bundle.pem").expect("bundle");
+    assert!(bundle < daten && daten < ende, "{a:?}");
+    // the source never stands in the list: only its content passes, on the descriptor
+    assert!(!a.iter().any(|x| x.contains("/usr/lib/werkbank/gate")));
+    let a = bauen(&mit_huelle()).expect("builds").argumente();
+    assert!(folge(&a, &format!("--perms 0644 --ro-bind-data 6 {OC_KONFIG}")).is_some());
+    // a second file takes the next descriptor
+    assert_eq!(DATEN_ZIELE.len(), 2);
+    assert_eq!(DATEN_FD, 6);
+    let k = vec![
+        "--perms".to_owned(),
+        "0644".to_owned(),
+        "--ro-bind-data".to_owned(),
+        "6".to_owned(),
+        POLICY.to_owned(),
+        "--perms".to_owned(),
+        "0644".to_owned(),
+        "--ro-bind-data".to_owned(),
+        "7".to_owned(),
+        POLICY.to_owned(),
+    ];
+    assert_eq!(daten_text_pruefen(&k, "copilot"), Ok(()));
+    assert_eq!(
+        daten_text_pruefen(&k[5..], "copilot"),
+        Err(Fehler::Verboten("data file on another descriptor"))
+    );
+    assert_eq!(
+        daten_text_pruefen(&k, "zwei"),
+        Err(Fehler::Verboten("data file at another place"))
+    );
+}
+
+#[test]
+fn the_check_of_the_text_refuses_a_data_file_without_its_mode_descriptor_or_place() {
+    let gut = kopf(&mit_policy());
+    let alt = format!("--perms 0644 --ro-bind-data 6 {POLICY}");
+    assert_eq!(pruefen_als(&gut, "copilot"), Ok(()));
+    for (neu, grund) in [
+        (
+            format!("--ro-bind-data 6 {POLICY}"),
+            "data file without mode 0644",
+        ),
+        (
+            format!("--perms 0666 --ro-bind-data 6 {POLICY}"),
+            "data file without mode 0644",
+        ),
+        (
+            format!("--size 0644 --ro-bind-data 6 {POLICY}"),
+            "data file without mode 0644",
+        ),
+        (
+            format!("--perms 0644 --ro-bind-data 7 {POLICY}"),
+            "data file on another descriptor",
+        ),
+        (
+            format!("--perms 0644 --ro-bind-data 5 {POLICY}"),
+            "data file on another descriptor",
+        ),
+        (
+            "--perms 0644 --ro-bind-data 6 /etc/github-copilot/policy.d/zweit.json".to_owned(),
+            "data file at another place",
+        ),
+        (
+            format!("--perms 0644 --ro-bind-data 6 {OC_KONFIG}"),
+            "data file at another place",
+        ),
+    ] {
+        assert_eq!(
+            pruefen_als(&kopf_ersetzt(&gut, &alt, &neu), "copilot"),
+            Err(Fehler::Verboten(grund)),
+            "{neu}"
+        );
+    }
+    // the place of copilot is no place of opencode, and the reverse
+    assert_eq!(
+        daten_text_pruefen(
+            &worte(&format!("--perms 0644 --ro-bind-data 6 {POLICY}")),
+            "opencode"
+        ),
+        Err(Fehler::Verboten("data file at another place"))
+    );
+    assert_eq!(
+        daten_text_pruefen(
+            &worte(&format!("--perms 0644 --ro-bind-data 6 {OC_KONFIG}")),
+            "opencode"
+        ),
+        Ok(())
+    );
+    // a switch at the very start or at the very end of the list
+    assert_eq!(
+        daten_text_pruefen(&worte("--ro-bind-data 6"), "copilot"),
+        Err(Fehler::Verboten("data file without a place"))
+    );
+    assert_eq!(
+        daten_text_pruefen(
+            &worte(&format!("0644 --ro-bind-data 6 {POLICY}")),
+            "copilot"
+        ),
+        Err(Fehler::Verboten("data file without mode 0644"))
+    );
+}
+
+#[test]
+fn a_data_file_has_a_fixed_place_of_its_harness_and_a_source_outside_the_writable_folders() {
+    let ungueltig = Fehler::BeschreibungUngueltig;
+    let mut b = mit_policy();
+    b.daten[0].ziel = PathBuf::from(OC_KONFIG);
+    assert_eq!(
+        bauen(&b).err(),
+        Some(ungueltig("daten.ziel (not a fixed place of the harness)"))
+    );
+    let mut b = mit_policy();
+    b.daten.push(b.daten[0].clone());
+    assert_eq!(bauen(&b).err(), Some(ungueltig("daten.ziel twice")));
+    let mut b = mit_policy();
+    b.daten[0].quelle = PathBuf::from("/usr/lib/werkbank/../gate/copilot.json");
+    assert_eq!(bauen(&b).err(), Some(ungueltig("daten.quelle")));
+    for harness_muster in [muster(), pi_muster()] {
+        let mut b = harness_muster;
+        b.daten = mit_policy().daten;
+        assert_eq!(
+            bauen(&b).err(),
+            Some(ungueltig("daten.ziel (not a fixed place of the harness)")),
+            "{}",
+            b.harness
+        );
+    }
+    // the source lies in no folder the harness can write, and carries no secret segment
+    for quelle in ["/srv/arbeit/p/policy.json", "/var/tmp/z/s-1/policy.json"] {
+        let mut b = mit_policy();
+        b.daten[0].quelle = PathBuf::from(quelle);
+        assert_eq!(
+            bauen(&b).err(),
+            Some(Fehler::Ueberlappt(
+                "a read-only file lies in a folder the harness can write"
+            )),
+            "{quelle}"
+        );
+    }
+    let mut b = mit_policy();
+    b.daten[0].quelle = PathBuf::from("/srv/geheim/.ssh/policy.json");
+    assert!(matches!(bauen(&b), Err(Fehler::Verboten(_))));
+}
+
+#[test]
+fn opencode_keeps_pure_without_the_shell_and_drops_it_only_with_the_shell() {
+    let ohne = bauen(&opencode_muster()).expect("builds").argumente();
+    assert!(folge(&ohne, "--setenv OPENCODE_PURE 1").is_some());
+    assert!(!ohne.iter().any(|x| x == "--ro-bind-data"));
+    let mit = bauen(&mit_huelle()).expect("builds").argumente();
+    assert!(!mit.iter().any(|x| x == "OPENCODE_PURE"), "{mit:?}");
+    // the other fixed variables stay, the switch of the working folder above all
+    for (name, wert) in OPENCODE_UMGEBUNG {
+        assert!(
+            folge(&mit, &format!("--setenv {name} {wert}")).is_some(),
+            "{name}"
+        );
+    }
+    assert!(folge(&mit, "--setenv OPENCODE_DISABLE_PROJECT_CONFIG 1").is_some());
+    // the text check: PURE in the run with the shell is refused
+    let mut k = kopf(&mit_huelle());
+    let i = k.iter().position(|x| x == "--chdir").expect("--chdir");
+    k.splice(i..i, worte("--setenv OPENCODE_PURE 1"));
+    assert_eq!(
+        umgebung_pruefen(&k, "opencode"),
+        Err(Fehler::Verboten(
+            "OPENCODE_PURE in the run with the shell of the gate"
+        ))
+    );
+    // only a data file at the place of the configuration is the shell: another data place or a plain bind of the place
+    // keeps the run without the shell, and PURE stays allowed there
+    for zusatz in [
+        "--ro-bind-data 7 /etc/github-copilot/policy.d/wb-gate.json",
+        "--ro-bind /usr/lib/werkbank/gate/opencode.json /etc/opencode/opencode.json",
+    ] {
+        let mut k = kopf(&opencode_muster());
+        let i = k.iter().position(|x| x == "--chdir").expect("--chdir");
+        k.splice(i..i, worte(zusatz));
+        assert_eq!(umgebung_pruefen(&k, "opencode"), Ok(()), "{zusatz}");
+    }
+    assert_eq!(OPENCODE_PURE, ("OPENCODE_PURE", "1"));
+    assert_eq!(OPENCODE_KONFIG_ZIEL, OC_KONFIG);
+}
+
+#[test]
+fn every_fixed_variable_of_opencode_is_required() {
+    let fehlt = Err(Fehler::Verboten("a fixed variable of opencode is missing"));
+    for (b, mit_pure) in [(opencode_muster(), true), (mit_huelle(), false)] {
+        let gut = kopf(&b);
+        assert_eq!(umgebung_pruefen(&gut, "opencode"), Ok(()));
+        let mut namen: Vec<&str> = OPENCODE_UMGEBUNG
+            .iter()
+            .chain(OPENCODE_ORDNER.iter())
+            .map(|(n, _)| *n)
+            .collect();
+        if mit_pure {
+            namen.push("OPENCODE_PURE");
+        }
+        assert_eq!(namen.len(), if mit_pure { 12 } else { 11 });
+        for name in namen {
+            let i = gut
+                .windows(2)
+                .position(|w| w[0] == "--setenv" && w[1] == name)
+                .expect("set");
+            let mut k = gut.clone();
+            k.drain(i..i + 3);
+            assert_eq!(umgebung_pruefen(&k, "opencode"), fehlt, "{name}");
+        }
+    }
+    // the other harnesses need none of them
+    for b in [muster(), pi_muster(), cloud_muster(Verteilung::Ubuntu)] {
+        assert_eq!(
+            umgebung_pruefen(&kopf(&b), &b.harness),
+            Ok(()),
+            "{}",
+            b.harness
+        );
+    }
 }

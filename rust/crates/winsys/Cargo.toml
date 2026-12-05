@@ -18,7 +18,8 @@ formate = { path = "../formate" }
 winpfad = { path = "../winpfad" }
 
 # windows-sys 0.61.2 (MIT OR Apache-2.0, already in Cargo.lock through peerkanal): the Win32 calls of the module `sys::windows`.
-# Windows only; that module is the only place of the crate with `unsafe` (decision E3 of the plan "lauf unter Windows").
+# Windows only; that module and `sys::beschreibung` are the only places of the crate with `unsafe` (decision E3 of the plan
+# "lauf unter Windows").
 # Wdk_Foundation and Wdk_Storage_FileSystem: `NtOpenFile` of ntdll (loaded in every process) for the volume of `\SystemRoot`,
 # opened by its NT name without a DOS device of the logon session (decision of the orchestrator, 02.12.2026, condition 2).
 [target.'cfg(windows)'.dependencies]
@@ -48,7 +49,8 @@ windows-sys = { version = "=0.61.2", features = [
 ] }
 
 # The lints of the workspace, with one change: `unsafe_code` is `deny` instead of `forbid`, so that the module `sys::windows`
-# alone can allow it (as in `peerkanal` and `dllsuche`). Every other module stays without `unsafe`; `src/lib.rs` repeats the `deny`.
+# and `sys::beschreibung` alone can allow it (as in `peerkanal` and `dllsuche`). Every other module stays without `unsafe`;
+# `src/lib.rs` repeats the `deny`.
 [lints.rust]
 unsafe_code = "deny"
 missing_docs = "warn"

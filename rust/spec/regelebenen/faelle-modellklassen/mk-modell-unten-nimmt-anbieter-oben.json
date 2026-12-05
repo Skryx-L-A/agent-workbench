@@ -1,0 +1,69 @@
+{
+ "name": "mk-modell-unten-nimmt-anbieter-oben",
+ "anforderungen": [
+  "A194",
+  "A196"
+ ],
+ "beschreibung": "ein Eintrag mit Modell unten, das oben keinen eigenen Eintrag hat, schneidet den Eintrag des Anbieters oben; gibt er dieselbe Auswahl, bleibt die Herkunft oben",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "modellklassen": [
+     {
+      "anbieter": "anb-a",
+      "klassen": [
+       "oeffentlich",
+       "intern"
+      ]
+     }
+    ]
+   },
+   "gruppen": {
+    "g-eins": {
+     "modellklassen": [
+      {
+       "anbieter": "anb-a",
+       "modell": "modell-a",
+       "klassen": [
+        "oeffentlich",
+        "intern",
+        "kundendaten"
+       ]
+      }
+     ]
+    }
+   },
+   "nutzer": {
+    "ps_00000000000000000000000000000c01": {
+     "modellklassen": [
+      {
+       "anbieter": "anb-a",
+       "modell": "modell-b",
+       "klassen": [
+        "intern"
+       ]
+      }
+     ]
+    }
+   }
+  }
+ },
+ "wer": "ps_00000000000000000000000000000c01"
+}

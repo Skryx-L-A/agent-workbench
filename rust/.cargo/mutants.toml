@@ -34,6 +34,13 @@ exclude_re = [
   # there; the mutant "always `None`" would survive. The walk itself (`lesen_ab`) and the parts of the path (`teile`) stay
   # in the run with their cases below a folder of the own user; the other mutants of `lesen` stay too.
   '^crates/stelle/src/huelle/vorgabe.rs:74:5: replace lesen -> Option<Vec<u8>> with None$',
+  # plattform (05.12.2026): `src/sys/ordner_windows.rs` is the Windows part of the program `wb-ordner`, a whole file included
+  # only behind `#[cfg(windows)]`, and only by `#[path]` from `src/ordnerpruefung.rs`, which `src/bin/wb-ordner.rs` includes by
+  # `#[path]` (never from `src/sys/mod.rs`, so it stays out of the library and of `wb-plattform.exe`). cargo-mutants names the
+  # file over that path (`crates/plattform/src/bin/../sys/ordner_windows.rs`), so a glob of `src/sys` would not match it; this
+  # pattern takes both spellings. The Linux gate never compiles it; its mutants run on the Windows test machine before every
+  # delivery under Windows. The pure part `src/ordnerpruefung.rs` stays in the run.
+  '^crates/plattform/src/(bin/\.\./)?sys/ordner_windows\.rs:',
 ]
 # For the same reason the modules `src/sys/windows.rs` are left out: they stand behind `cfg(windows)` and are never compiled
 # under Linux (decision of 25.11.2026). Their mutants run on the Windows test machine, before every delivery under Windows

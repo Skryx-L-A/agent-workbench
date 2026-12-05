@@ -49,14 +49,26 @@ pub const FETT: &str = "fett";
 /// origin and checksums in `NOTICE`).
 ///
 /// OF4 point 1: this is a fallback until the window loads the font of the system. The fonts of egui have no bold cut,
-/// so without it every bold text of the window would be regular. Once the window takes the font of the system, this
-/// file and its row in README.md go.
+/// so without it every bold text of the window would be regular. At weight 400 it is also the named fallback of A191
+/// ([`RUECKFALL`]) for characters the fonts of egui lack. Once the window takes the font of the system, this file and
+/// its row in README.md go.
 const UBUNTU: &[u8] = include_bytes!("../schriften/Ubuntu-wdth-wght.ttf");
 
-/// The fonts of the window: those of egui and the bold family [`FETT`].
+/// The named fallback of A191: the same file at weight 400, the last font of the proportional and the monospace family.
+/// It draws only characters the fonts of egui lack, such as the check mark ✓ (U+2713), which none of them has.
+pub const RUECKFALL: &str = "Ubuntu-Rueckfall";
+
+/// The fonts of the window: those of egui, the named fallback [`RUECKFALL`] after them and the bold family [`FETT`].
 #[must_use]
 pub fn schriften() -> egui::FontDefinitions {
     let mut d = egui::FontDefinitions::default();
+    let mut rueckfall = egui::FontData::from_static(UBUNTU);
+    rueckfall.tweak.coords = egui::epaint::text::VariationCoords::new([(b"wght", 400.0)]);
+    d.font_data
+        .insert(RUECKFALL.to_owned(), Arc::new(rueckfall));
+    for f in [FontFamily::Proportional, FontFamily::Monospace] {
+        d.families.entry(f).or_default().push(RUECKFALL.to_owned());
+    }
     let mut fett = egui::FontData::from_static(UBUNTU);
     fett.tweak.coords = egui::epaint::text::VariationCoords::new([(b"wght", 700.0)]);
     d.font_data.insert("Ubuntu-Bold".to_owned(), Arc::new(fett));
@@ -306,6 +318,46 @@ mod tests {
                 abweichend.len(),
                 &abweichend[..abweichend.len().min(8)]
             );
+        }
+    }
+
+    #[test]
+    fn the_check_mark_has_a_glyph_in_every_family_of_the_window() {
+        // A191: characters like ✓ are drawn; none of the fonts of egui has U+2713, the named fallback has it
+        let ctx = egui::Context::default();
+        einrichten(&ctx);
+        // the fonts exist from the first pass on
+        let mut aus = ctx.run_ui(egui::RawInput::default(), |_| {});
+        aus.textures_delta.clear();
+        for familie in [
+            FontFamily::Proportional,
+            FontFamily::Monospace,
+            FontFamily::Name(FETT.into()),
+        ] {
+            let da = ctx.fonts_mut(|f| f.has_glyph(&FontId::new(13.0, familie.clone()), '✓'));
+            assert!(da, "{familie:?}");
+        }
+        let ohne = egui::Context::default();
+        ohne.set_fonts(egui::FontDefinitions::default());
+        let mut aus = ohne.run_ui(egui::RawInput::default(), |_| {});
+        aus.textures_delta.clear();
+        let bei_egui =
+            ohne.fonts_mut(|f| f.has_glyph(&FontId::new(13.0, FontFamily::Proportional), '✓'));
+        assert!(
+            !bei_egui,
+            "egui has U+2713 itself now; the fallback may no longer be needed"
+        );
+    }
+
+    #[test]
+    fn the_fallback_stands_after_the_fonts_of_egui() {
+        // only characters the fonts of egui lack change: the regular text keeps its font
+        let d = schriften();
+        let eigene = egui::FontDefinitions::default();
+        for f in [FontFamily::Proportional, FontFamily::Monospace] {
+            let mut soll = eigene.families[&f].clone();
+            soll.push(RUECKFALL.to_owned());
+            assert_eq!(d.families[&f], soll, "{f:?}");
         }
     }
 

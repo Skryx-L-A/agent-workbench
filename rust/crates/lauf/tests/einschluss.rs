@@ -971,13 +971,336 @@ fn g1_the_enclosure_ends_also_when_the_starter_is_killed_in_its_first_millisecon
         let _ = kind.kill();
         let _ = kind.wait();
     }
+    g1_frueh_runden("G1 early", 60, 0..4000);
+}
+
+/// G1 in the window of the only red round measured so far (05.12.2026, 2664 us): 90 rounds, each with a delay of 2 to
+/// 3 ms after the starter has become `bwrap`. Same verdict as G1: two seconds after the end of the program nothing of
+/// the world may live.
+#[test]
+fn g1d_the_enclosure_ends_also_when_the_starter_is_killed_between_2_and_3_ms() {
+    assert!(
+        bwrap_geht(),
+        "bwrap cannot make a user namespace on this host"
+    );
+    g1_frueh_runden("G1 2 to 3 ms", 90, 2000..3000);
+}
+
+/// Counter-probe of the ways of [`welt_prozesse`] (order of the orchestrator, 05.12.2026). The harness starts
+/// `/bin/sh -c "sleep 30"` (stand-in behaviour `schlaefer`), a child whose command line names no path of the world.
+/// While the world runs, the scan by path misses the sleeper, and the namespaces noted from the processes it does find
+/// (the inner `bwrap` carries the paths of the world) find it. A verdict at that moment, which is the verdict with every
+/// path of the kill switched off, is red. Then the starter is ended by SIGKILL, and two seconds after the end of the
+/// program the sleeper is gone: the enclosure ends a child that names no path of the world.
+#[test]
+fn g1e_counter_probe_a_child_without_the_path_of_the_world_is_found_and_ended() {
+    assert!(
+        bwrap_geht(),
+        "bwrap cannot make a user namespace on this host"
+    );
+    let w = echte_welt();
+    let args = w.cloud();
+    w.verhalten("copilot", "schlaefer");
+    let mut kind = gemeinsam::ohne_fremde_deskriptoren(&w.bin.join("werkbank-lauf"))
+        .args(&args)
+        .env_clear()
+        .env("TERM", "xterm")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::fs::File::create(w.wurzel.join("lauf-stderr")).expect("stderr file"))
+        .gesperrt_spawn()
+        .expect("start");
+    let schlaefer = start_abwarten(
+        &mut kind,
+        &w,
+        &w.wurzel.join("lauf-stderr"),
+        "the sleeper did not start",
+        false,
+        |k| {
+            nachkommen(i32::try_from(k.id()).expect("pid"))
+                .into_iter()
+                .find(|p| name_von(p.pid) == "sleep")
+                .map(|p| p.pid)
+        },
+    );
+    let start = startzeit_von(schlaefer).expect("start time of the sleeper");
+    // the blind spot: the scan by path does not see the sleeper
+    assert!(
+        !lebende_der_welt(&w.wurzel)
+            .iter()
+            .any(|(p, _, _)| *p == schlaefer),
+        "the sleeper names a path of the world; the probe proves nothing"
+    );
+    // the namespaces, noted from what the scan by path finds, find it: with no path of the kill the verdict is red
+    let mut raeume = WeltRaeume::default();
+    let gefunden = welt_prozesse(&w.wurzel, &[], &mut raeume);
+    let gefunden_schlaefer = gefunden.iter().any(|(p, _, _)| *p == schlaefer);
+    // the enclosure ends it: SIGKILL to the starter, then two seconds
+    let starter = starter_von(kind.id());
+    if let Some(r) = starter.and_then(rustix::process::Pid::from_raw) {
+        let _ = rustix::process::kill_process(r, rustix::process::Signal::KILL);
+    }
+    let ende = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !matches!(kind.try_wait(), Ok(Some(_))) && std::time::Instant::now() < ende {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    let schlaefer_lebt = lebt(schlaefer, &start);
+    let rest = welt_prozesse(&w.wurzel, &[], &mut raeume);
+    if schlaefer_lebt && let Some(r) = rustix::process::Pid::from_raw(schlaefer) {
+        let _ = rustix::process::kill_process(r, rustix::process::Signal::KILL);
+    }
+    let _ = kind.kill();
+    let _ = kind.wait();
+    gemeinsam::prozesse_unter_beenden(&w.wurzel);
+    assert!(
+        gefunden_schlaefer,
+        "the namespaces of the world do not find the sleeper {schlaefer}: noted {raeume:?}, found {gefunden:?}"
+    );
+    assert!(starter.is_some(), "no starter below the program");
+    assert!(
+        !schlaefer_lebt && rest.is_empty(),
+        "the enclosure did not end the sleeper {schlaefer} (lives {schlaefer_lebt}) or left {rest:?}"
+    );
+}
+
+/// Counter-probe of the namespace way of [`welt_prozesse`] against a reused number (the red gate run of 05.12.2026: G1d
+/// counted two `wb-dienst` of a test of the crate `dienst`, started under `unshare -Ur`, as the world). A first process in
+/// a user namespace of its own is noted and ends; half a second later a second one gets a new user namespace. The kernel
+/// would give it the number of the first, but the noted namespace is held open, so the second process is not of the
+/// world. Without the holding the test is red.
+#[test]
+fn g1f_counter_probe_a_reused_namespace_number_is_not_the_world() {
+    let in_eigenem_raum = |sekunden: &str| {
+        let mut k = Command::new("unshare")
+            .args(["-Ur", "sleep", sekunden])
+            .stdin(std::process::Stdio::null())
+            .spawn()
+            .expect("unshare runs");
+        let p = i32::try_from(k.id()).expect("pid");
+        let eigen = namensraeume_von(i32::try_from(std::process::id()).expect("pid"))
+            .expect("own namespaces");
+        let ende = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while namensraeume_von(p).is_none_or(|(_, u)| u == eigen.1) {
+            if std::time::Instant::now() >= ende {
+                let _ = k.kill();
+                let _ = k.wait();
+                panic!("unshare did not enter a user namespace of its own");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        (k, p)
+    };
+    let mut raeume = WeltRaeume::default();
+    let (mut erster, p1) = in_eigenem_raum("0.3");
+    raeume.merken(p1);
+    let alt = namensraeume_von(p1).expect("namespaces of the first");
+    assert!(
+        raeume.gehoert(p1),
+        "the first process is not of the world: {raeume:?}"
+    );
+    let _ = erster.wait();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let (mut zweiter, p2) = in_eigenem_raum("30");
+    let neu = namensraeume_von(p2);
+    let gehoert = raeume.gehoert(p2);
+    let _ = zweiter.kill();
+    let _ = zweiter.wait();
+    assert!(
+        !gehoert,
+        "a later user namespace counts as the world: first {alt:?}, second {neu:?}, noted {raeume:?}"
+    );
+}
+
+/// The watcher of a run as the test learns it at the start: the child of the program `programm` whose argv is
+/// `<bin>/werkbank-lauf-kind --wache <programm> <socket folder> <session folder>`. The verdict later rests on its PID and
+/// start time (field 22 of `stat`), never on its name.
+struct Waechter {
+    pid: i32,
+    start: String,
+    ordner: PathBuf,
+    sitzung: PathBuf,
+}
+
+/// The watcher among the children of `programm` (`/proc/<programm>/task/*/children`), or `None`.
+fn waechter_von(programm: u32, bin: &std::path::Path) -> Option<Waechter> {
+    let kind = bin.join("werkbank-lauf-kind");
+    for t in std::fs::read_dir(format!("/proc/{programm}/task"))
+        .ok()?
+        .filter_map(Result::ok)
+    {
+        let Ok(k) = std::fs::read_to_string(t.path().join("children")) else {
+            continue;
+        };
+        for p in k.split_whitespace().filter_map(|x| x.parse::<i32>().ok()) {
+            let Ok(befehl) = std::fs::read(format!("/proc/{p}/cmdline")) else {
+                continue;
+            };
+            let teile: Vec<&[u8]> = befehl.split(|b| *b == 0).collect();
+            let passt = teile.len() >= 5
+                && teile[0] == kind.as_os_str().as_encoded_bytes()
+                && teile[1] == lauf::kind::WACHE.as_bytes()
+                && teile[2] == programm.to_string().as_bytes();
+            if !passt {
+                continue;
+            }
+            let start = startzeit_von(p)?;
+            return Some(Waechter {
+                pid: p,
+                start,
+                ordner: PathBuf::from(String::from_utf8_lossy(teile[3]).into_owned()),
+                sitzung: PathBuf::from(String::from_utf8_lossy(teile[4]).into_owned()),
+            });
+        }
+    }
+    None
+}
+
+/// Field 22 of `/proc/<pid>/stat` (the start time), or `None` for a process that is gone or a zombie.
+fn startzeit_von(pid: i32) -> Option<String> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let (_, rest) = stat.rsplit_once(')')?;
+    let felder: Vec<&str> = rest.split_whitespace().collect();
+    if felder.first() == Some(&"Z") {
+        return None;
+    }
+    felder.get(19).map(|s| (*s).to_owned())
+}
+
+/// Whether the process `pid` with the start time `start` still lives: the same PID with the same start time, not a
+/// zombie. A process in its exit counts as living, even when its command line is empty already.
+fn lebt(pid: i32, start: &str) -> bool {
+    startzeit_von(pid).is_some_and(|s| s == start)
+}
+
+/// The process and the user namespace of `pid` (the targets of `/proc/<pid>/ns/pid` and `/proc/<pid>/ns/user`, such as
+/// `pid:[4026531836]`), or `None` when they cannot be read.
+fn namensraeume_von(pid: i32) -> Option<(String, String)> {
+    let lesen = |n: &str| {
+        std::fs::read_link(format!("/proc/{pid}/ns/{n}"))
+            .ok()
+            .map(|z| z.to_string_lossy().into_owned())
+    };
+    Some((lesen("pid")?, lesen("user")?))
+}
+
+/// The namespaces of one world: the process and user namespaces of its processes that are not those of the test. A
+/// process cannot leave them (the enclosure makes no further user namespace), so a child that names no path of the world
+/// in its command line still belongs to it.
+///
+/// Each noted namespace is held open until the end of the round. The kernel gives the number of a freed namespace to the
+/// next new one (measured on the Linux build host on 05.12.2026: six `unshare -Ur` 0.3 s apart all got the same
+/// `user:[…]`), and another test that starts a program under `unshare -Ur` within the two seconds would then count as a
+/// process of this world. A namespace held open is not freed, so its number stays its own.
+#[derive(Debug, Default)]
+struct WeltRaeume {
+    pid: std::collections::BTreeSet<String>,
+    user: std::collections::BTreeSet<String>,
+    /// Only held: the open files keep the namespaces alive.
+    gehalten: Vec<std::fs::File>,
+}
+
+impl WeltRaeume {
+    /// Notes the namespaces of `pid` that differ from those of the test, and holds each one open. The namespace is
+    /// opened first and named by the open file, so a PID that ends in between does not note a foreign namespace.
+    fn merken(&mut self, pid: i32) {
+        let Some((ep, eu)) = i32::try_from(std::process::id())
+            .ok()
+            .and_then(namensraeume_von)
+        else {
+            return;
+        };
+        for (art, eigen) in [("pid", ep), ("user", eu)] {
+            let Ok(datei) = std::fs::File::open(format!("/proc/{pid}/ns/{art}")) else {
+                continue;
+            };
+            let Ok(md) = datei.metadata() else {
+                continue;
+            };
+            let name = format!("{art}:[{}]", std::os::unix::fs::MetadataExt::ino(&md));
+            if name == eigen {
+                continue;
+            }
+            let menge = if art == "pid" {
+                &mut self.pid
+            } else {
+                &mut self.user
+            };
+            if menge.insert(name) {
+                self.gehalten.push(datei);
+            }
+        }
+    }
+
+    /// Whether `pid` lives in one of the noted namespaces.
+    fn gehoert(&self, pid: i32) -> bool {
+        namensraeume_von(pid).is_some_and(|(p, u)| self.pid.contains(&p) || self.user.contains(&u))
+    }
+}
+
+/// The living processes of a world (PID, command line, start time), found three ways: by the path of the world in the
+/// command line ([`lebende_der_welt`]), by PID and start time for the processes in `verfolgt`, and by the namespaces in
+/// `raeume`. Each process found the first way adds its namespaces to `raeume`. Zombies do not count.
+fn welt_prozesse(
+    wurzel: &std::path::Path,
+    verfolgt: &[(i32, String)],
+    raeume: &mut WeltRaeume,
+) -> Vec<(i32, String, String)> {
+    let befehl_von = |p: i32| {
+        let roh = std::fs::read(format!("/proc/{p}/cmdline")).unwrap_or_default();
+        String::from_utf8_lossy(&roh).replace('\0', " ")
+    };
+    let mut gefunden = lebende_der_welt(wurzel);
+    for (p, _, _) in &gefunden {
+        raeume.merken(*p);
+    }
+    for (p, start) in verfolgt {
+        if lebt(*p, start) && !gefunden.iter().any(|(q, _, _)| q == p) {
+            gefunden.push((*p, befehl_von(*p), start.clone()));
+        }
+    }
+    let eigen = std::process::id();
+    let Ok(liste) = std::fs::read_dir("/proc") else {
+        return gefunden;
+    };
+    for e in liste.filter_map(Result::ok) {
+        let Some(p) = e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else {
+            continue;
+        };
+        if u32::try_from(p).is_ok_and(|q| q == eigen) || gefunden.iter().any(|(q, _, _)| *q == p) {
+            continue;
+        }
+        if let Some(start) = startzeit_von(p)
+            && raeume.gehoert(p)
+        {
+            gefunden.push((p, befehl_von(p), start));
+        }
+    }
+    gefunden
+}
+
+/// The rounds of G1 and G1d: the starter is ended by SIGKILL after a delay out of `bereich` (microseconds, a fresh
+/// pseudo-random value per round), `runden` times, each in a world of its own. Two seconds after the end of the program
+/// no process of the world may live. A process of the world is found three ways ([`welt_prozesse`]): by the path of the
+/// world in its command line; by PID and start time for the three processes the test knows from the start of the round
+/// (the watcher, the search process and the model path), which also finds a process in its exit, whose command line is
+/// empty already; and by the process and user namespaces of the world, noted from its processes before the kill and
+/// during the two seconds, which finds a child that names no path of the world. When the watcher has ended, the session folder and the socket folder of the run must be gone. Within the two
+/// seconds the scan also notes when the world was empty first; the verdict does not rest on it. A process that is left
+/// at two seconds is described (state, system call and `wchan` of each thread) and watched for 20 s more, so that a red
+/// round tells a slow end from a hang.
+fn g1_frueh_runden(name: &str, runden: u32, bereich: std::ops::Range<u64>) {
+    let breite = bereich.end - bereich.start;
+    assert!(breite > 0, "{name}: an empty range of delays");
     let mut zufall: u64 = 0x9e37_79b9_7f4a_7c15 ^ u64::from(std::process::id());
     let mut uebrig_runden = Vec::new();
-    for runde in 0..60 {
+    let mut ordner_runden = Vec::new();
+    let mut leer_nach_ms: Vec<u128> = Vec::new();
+    for runde in 0..runden {
         zufall ^= zufall << 13;
         zufall ^= zufall >> 7;
         zufall ^= zufall << 17;
-        let verzoegerung = zufall % 4000;
+        let verzoegerung = bereich.start + zufall % breite;
         let w = echte_welt();
         let args = w.cloud();
         w.verhalten("copilot", "stumm");
@@ -998,6 +1321,37 @@ fn g1_the_enclosure_ends_also_when_the_starter_is_killed_in_its_first_millisecon
             true,
             |k| starter_von(k.id()),
         );
+        // the watcher starts before the hand-over, so it runs once the starter is `bwrap`
+        let Some(waechter) = waechter_von(kind.id(), &w.bin) else {
+            let _ = kind.kill();
+            let _ = kind.wait();
+            gemeinsam::prozesse_unter_beenden(&w.wurzel);
+            panic!("round {runde}: no watcher below the program {}", kind.id());
+        };
+        // positive control for the check of the folders at the end: both exist while the run lives
+        assert!(
+            waechter.ordner.is_dir() && waechter.sitzung.is_dir(),
+            "round {runde}: the folders of the watcher are missing at the start: {} {}",
+            waechter.ordner.display(),
+            waechter.sitzung.display()
+        );
+        // the children outside the enclosure by PID and start time (positive control: both are there)
+        let mut verfolgt: Vec<(i32, String)> = vec![(waechter.pid, waechter.start.clone())];
+        for p in w.kinder_pids() {
+            if let Some(s) = startzeit_von(p) {
+                verfolgt.push((p, s));
+            }
+        }
+        assert_eq!(
+            verfolgt.len(),
+            3,
+            "round {runde}: the watcher and both children must be known at the start: {verfolgt:?}"
+        );
+        // the namespaces of the processes below the program before the kill
+        let mut raeume = WeltRaeume::default();
+        for p in nachkommen(i32::try_from(kind.id()).expect("pid")) {
+            raeume.merken(p.pid);
+        }
         let t0 = std::time::Instant::now();
         while t0.elapsed() < std::time::Duration::from_micros(verzoegerung) {
             std::hint::spin_loop();
@@ -1026,29 +1380,85 @@ fn g1_the_enclosure_ends_also_when_the_starter_is_killed_in_its_first_millisecon
             Some(9),
             "round {runde}: {status:?}"
         );
-        std::thread::sleep(std::time::Duration::from_secs(2));
-        let lebende = lebende_der_welt(&w.wurzel);
+        // the verdict stays at two seconds after the end of the program; in between the scan notes the first empty moment
+        let nach_ende = std::time::Instant::now();
+        let mut leer_nach = None;
+        while nach_ende.elapsed() < std::time::Duration::from_secs(2) {
+            // every scan also notes the namespaces of the processes it finds by path
+            if welt_prozesse(&w.wurzel, &verfolgt, &mut raeume).is_empty() && leer_nach.is_none() {
+                leer_nach = Some(nach_ende.elapsed().as_millis());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        let lebende = welt_prozesse(&w.wurzel, &verfolgt, &mut raeume);
+        if let Some(ms) = leer_nach {
+            leer_nach_ms.push(ms);
+        }
+        // with the watcher ended, both folders of the run are gone
+        let weg = |p: &std::path::Path| matches!(std::fs::symlink_metadata(p), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
+        if !lebt(waechter.pid, &waechter.start)
+            && (!weg(&waechter.ordner) || !weg(&waechter.sitzung))
+        {
+            eprintln!(
+                "round {runde}, delay {verzoegerung} us: the watcher has ended, the socket folder is gone {}, the session folder is gone {}",
+                weg(&waechter.ordner),
+                weg(&waechter.sitzung)
+            );
+            ordner_runden.push((runde, verzoegerung));
+        }
         if !lebende.is_empty() {
             eprintln!("round {runde}, delay {verzoegerung} us: left {lebende:?}");
-            uebrig_runden.push((runde, verzoegerung, lebende.len()));
-            // end them by exact PID, the command line and the start time compared again
-            for (p, befehl, start) in lebende {
-                let gleich = lebende_der_welt(&w.wurzel)
+            for (p, _, _) in &lebende {
+                eprintln!(
+                    "round {runde}: threads of {p} at two seconds: {:?}; its namespaces {:?}, those of the world {raeume:?}",
+                    faeden_von(p.unsigned_abs()),
+                    namensraeume_von(*p)
+                );
+            }
+            let danach = std::time::Instant::now();
+            let noch_da = || {
+                lebende
                     .iter()
-                    .any(|(q, b, s)| *q == p && *b == befehl && *s == start);
-                if gleich && let Some(r) = rustix::process::Pid::from_raw(p) {
+                    .filter(|(p, _, s)| lebt(*p, s))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            };
+            while !noch_da().is_empty() && danach.elapsed() < std::time::Duration::from_secs(20) {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            let noch = noch_da();
+            eprintln!(
+                "round {runde}: {} ms after two seconds {}",
+                danach.elapsed().as_millis(),
+                if noch.is_empty() {
+                    "the world was empty".to_owned()
+                } else {
+                    format!("still left {noch:?}")
+                }
+            );
+            uebrig_runden.push((runde, verzoegerung, lebende.len()));
+            // end them by exact PID, the start time compared again
+            for (p, _, start) in lebende {
+                if lebt(p, &start)
+                    && let Some(r) = rustix::process::Pid::from_raw(p)
+                {
                     let _ = rustix::process::kill_process(r, rustix::process::Signal::KILL);
                 }
             }
             gemeinsam::prozesse_unter_beenden(&w.wurzel);
         }
     }
+    leer_nach_ms.sort_unstable();
     eprintln!(
-        "G1 early: {} of 60 rounds left processes: {uebrig_runden:?}",
+        "{name}: {} of {runden} rounds left processes: {uebrig_runden:?}; a folder was left in {ordner_runden:?}; the world was empty after (ms, sorted) {leer_nach_ms:?}",
         uebrig_runden.len()
     );
     assert!(
         uebrig_runden.is_empty(),
-        "the enclosure lives on after the starter is ended in its first milliseconds: {uebrig_runden:?}"
+        "{name}: the enclosure lives on after the starter is ended in its first milliseconds: {uebrig_runden:?}"
+    );
+    assert!(
+        ordner_runden.is_empty(),
+        "{name}: the watcher ended and left a folder of the run: {ordner_runden:?}"
     );
 }

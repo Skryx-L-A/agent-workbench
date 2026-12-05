@@ -28,6 +28,7 @@ fn muster() -> Beschreibung {
         anfordern_socket: None,
         lokal_weiter: None,
         dateien: Vec::new(),
+        daten: Vec::new(),
         cloud: None,
         paket: None,
         umgebung: Umgebung {
@@ -449,7 +450,7 @@ fn the_selbsttest_has_the_fixed_enclosure_and_no_input() {
         "{text}"
     );
     assert!(
-        text.ends_with("--proc /proc --dev /dev --tmpfs /tmp -- /usr/bin/true"),
+        text.ends_with("--proc /proc --dev /dev --tmpfs /tmp --remount-ro / -- /usr/bin/true"),
         "{text}"
     );
     assert!(text.contains("--ro-bind /etc/passwd /etc/passwd"), "{text}");
@@ -476,7 +477,7 @@ fn the_selbsttest_arguments_follow_the_host_layout() {
         selbsttest_argumente(&leer).join(" "),
         "--unshare-user --disable-userns --unshare-pid --unshare-net --unshare-ipc --unshare-uts \
          --unshare-cgroup --die-with-parent --cap-drop ALL --clearenv --ro-bind /usr /usr --proc /proc \
-         --dev /dev --tmpfs /tmp -- /usr/bin/true"
+         --dev /dev --tmpfs /tmp --remount-ro / -- /usr/bin/true"
     );
 }
 

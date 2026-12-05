@@ -1,0 +1,7 @@
+{
+ "erwartet": "keine Signatur; der Agent erhält einen Abbruch",
+ "messwerte": [
+  "Rückgabe der Anforderung",
+  "Dauer"
+ ]
+}

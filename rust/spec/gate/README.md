@@ -438,15 +438,15 @@ Wo die Einrichtung im Einschluss liegt und wie der Start den Befehl nutzt (A165)
 
 ## 8. Einrichtung je Harness und was der Agent nicht ändern kann
 
-Die Einrichtung macht der Starter beim Start, nie ein Agent. Diese Tabelle ist der Rahmen für G4. Der Vertrag `start` wird mit G4
-ergänzt.
+Die Einrichtung macht der Starter beim Start, nie ein Agent. Diese Tabelle ist der Rahmen für G4. Pfade, Prüfung und Fälle unter
+Linux stehen im Vertrag `start`, Abschnitt „Einrichtung des Gate“ (alt: „Der Vertrag `start` wird mit G4 ergänzt.“).
 
 | Harness | Einrichtung | Was der Agent nicht ändern kann | Messung |
 |---|---|---|---|
-| copilot, Linux | Hook-Datei aus der Installation nur lesend an `/etc/github-copilot/policy.d/wb-gate.json` **im Einschluss** binden; `exec` `/usr/lib/werkbank/werkbank-gate` | Policy-Hooks überstehen `disableAllHooks` und `disabledHooks` (Hersteller-Doku); die Bindung ist nur lesend; ein Repo-Hook des Agenten kann nur zusätzlich sperren, denn jedes `deny` gewinnt | M1 |
+| copilot, Linux | Hook-Datei aus der Installation im Einschluss an `/etc/github-copilot/policy.d/wb-gate.json`: der Starter liest sie und bindet sie mit `--perms 0644 --ro-bind-data` aus einem Deskriptor (Feld `daten`); das Profil von copilot läuft mit `--uid 0 --gid 0` und endet mit `--remount-ro /` (Entscheid des Orchestrators, 04.12.2026, E3 Linux (a); Vertrag `start`, Abschnitt „Datendateien, Wurzel von copilot und nur lesende Wurzel“; alt: „nur lesend binden“, ohne uid 0); `exec` `/usr/lib/werkbank/werkbank-gate` | Policy-Hooks überstehen `disableAllHooks` und `disabledHooks` (Hersteller-Doku); im Einschluss gehört die Datei uid 0 mit 0644, der Prozess hat keine Fähigkeit und NoNewPrivs; eine zweite Policy, `chmod`, `umount` und ein Remount scheitern (gemessen 04.12.2026); ein Repo-Hook des Agenten kann nur zusätzlich sperren, denn jedes `deny` gewinnt | M1; Messung 04.12.2026 |
 | copilot, Windows | keine Einrichtung durch die Werkbank (E3); nur die Vorlage für die IT (Abschnitt 10) | – | M2 |
 | pi | Startbefehl um `--no-extensions -e <hülle>` ergänzen; die Hülle liegt nur lesend in der Installation | `--no-extensions` lässt `.pi/extensions` und Einträge in `settings.json` weg; „explicit -e paths still work“ (`pi --help`) | M3 |
-| opencode 1.19.5 | Plugin der Hülle aus der Installation; Ort und Weg legt M4 fest | Vertrag `start`: `OPENCODE_DISABLE_PROJECT_CONFIG=1` nimmt Plugins des Arbeitsordners, `OPENCODE_PURE=1` die aus `<heim>/.opencode/plugin/`. Ob das Plugin der Hülle mit `OPENCODE_PURE=1` noch lädt, ist offen | M4 |
+| opencode 1.19.5 | Plugin der Hülle über `plugin` in `/etc/opencode/opencode.json`, nur lesend aus der Installation (Feld `daten`); im Lauf mit Hülle fällt `OPENCODE_PURE=1`, `OPENCODE_DISABLE_PROJECT_CONFIG=1` bleibt Pflicht (Entscheid des Orchestrators, 04.12.2026; alt: „Ort und Weg legt M4 fest“) | Vertrag `start`: `OPENCODE_DISABLE_PROJECT_CONFIG=1` nimmt Plugins des Arbeitsordners. Mit `OPENCODE_PURE=1` lädt das Plugin der Hülle nicht (M4). Ohne PURE wirken im Einschluss weder Aktualisierung noch Teilen noch Telemetrie noch npm; npm wartet aber 70 s (G5; gemessen 04.12.2026) | M4; Messung 04.12.2026 |
 
 Aus der Vorgängersitzung kommt nur das Gespräch, nie eine Einstellung (Vertrag `start`). Der Arbeitsordner bleibt aber erhalten.
 Darum hängt keine Einrichtung von Dateien im Arbeitsordner ab.
@@ -457,12 +457,14 @@ Die Hüllen sind reiner Transport. Sie entscheiden nichts selbst. Je Harness gib
 keine JS-Datei ins Paket, die nicht in `EIGEN_ZIELE` steht (Paketvertrag, Abschnitt „Quellenform `eigen:`“). alt: „keine weitere JS-Datei
 ins Paket. Pfade, Zeilen der Positivliste, sha256 und Herkunft der beiden Dateien folgen mit G5.“
 
-**Dateien (G5, 04.12.2026).** Herkunft: eigene Dateien des Projekts, Fassung 1 (Kopf der Datei). Die sha256 ist gemessen
-(`shasum -a 256`); maßgeblich ist die Zeile der Positivliste, die der Bau mit der Datei vergleicht (`paket.eigen_sha`).
+**Dateien (G5, 04.12.2026).** Herkunft: eigene Dateien des Projekts, pi in Fassung 2, opencode in Fassung 1 (Kopf der Datei).
+Fassung 2 der Hülle von pi schreibt die Zeile für den Vorlauf des Starts (Vertrag `start`, „Ladebeleg der Hülle von `pi`“).
+alt: „Fassung 1 (Kopf der Datei)“, sha256 von pi `c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262`.
+Die sha256 ist gemessen (`shasum -a 256`); maßgeblich ist die Zeile der Positivliste, die der Bau mit der Datei vergleicht (`paket.eigen_sha`).
 
 | Harness | Datei unter `rust/` | Ziel Ubuntu | Ziel Windows | sha256 |
 |---|---|---|---|---|
-| pi | `huellen/pi/wb-gate.js` | `usr/lib/werkbank/gate/pi/wb-gate.js` | `lib/gate/pi/wb-gate.js` | `c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262` |
+| pi | `huellen/pi/wb-gate.js` | `usr/lib/werkbank/gate/pi/wb-gate.js` | `lib/gate/pi/wb-gate.js` | `e9d86c7326ca113de1a51aff5678b8ef27958ab7511f5792b93cf218ecaec832` |
 | opencode | `huellen/opencode/wb-gate.js` | `usr/lib/werkbank/gate/opencode/wb-gate.js` | `lib/gate/opencode/wb-gate.js` | `a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d` |
 
 Die Zeilen der Positivliste lauten `daten <ziel> eigen:huellen/<harness>/wb-gate.js:<sha256>`; die Ausschlussliste hat je Ziel die
@@ -716,7 +718,10 @@ Präfix). Erwartet ist `erwartet` derselben Probe. AT-4 prüft die Hüllen nicht
 1. **Messungen vor G4 und G5.** Schließt die Messreihe M1 bis M4, parallel zu G2; danach G4 und G5.
    - M1: Policy-Datei von copilot im bwrap-Einschluss unter Linux. Ohne Konto messbar: Besteht die Besitzerprüfung (root, nicht
      schreibbar) im Namensraum, in dem root nicht abgebildet ist? Lädt copilot den Hook, oder warnt der Start? Ist M1 rot, gilt E3
-     für Linux (nur nach A67 durch die IT, sonst A165).
+     für Linux (nur nach A67 durch die IT, sonst A165). Gemessen 04.12.2026: Unter Linux gilt E3 (a). Die Policy lädt im
+     Einschluss als `--ro-bind-data` mit uid 0 im Profil von copilot; alle Bedingungen des Entscheids vom 04.12.2026 sind grün
+     (Vertrag `start`, Abschnitt „Datendateien, Wurzel von copilot und nur lesende Wurzel“). Offen bleibt der Inhalt der Policy
+     und `daten` in „Lauf starten“ (G4 oder G5) (alt: M1 offen).
    - M2: Policy-Datei von copilot unter Windows; ACL-Prüfung, falls copilot eine macht. Gemessen am 04.12.2026 in der Windows-VM:
      „copilot 1.0.116 lädt die Policy unter Windows ohne Konto; keine ACL-Prüfung (auch BU-schreibbare Datei oder Ordner und BU als
      Besitzer werden geladen); exec ohne Shell, Kind von copilot.exe. Unter Windows schützt nur die ACL des Ordners (A67).“ (alt: M2 offen)
@@ -727,7 +732,8 @@ Präfix). Erwartet ist `erwartet` derselben Probe. AT-4 prüft die Hüllen nicht
      Gate nicht. Darum läuft die Frist der Hülle seit G5 ab dem Start des Gate (Abschnitt 9, Pflicht 2). (alt: M3 offen)
    - M4: opencode 1.19.5 (Plugin-API v1): Sperrt ein Wurf in `tool.execute.before` den Aufruf? Lädt das Plugin mit
      `OPENCODE_PURE=1` und `OPENCODE_DISABLE_PROJECT_CONFIG=1`, und von welchem Ort? Kann der Arbeitsordner es abschalten? Dazu die
-     Pfadfelder von `write` und `edit`.
+     Pfadfelder von `write` und `edit`. Gemessen 04.12.2026: opencode lädt die Hülle ohne `OPENCODE_PURE` aus
+     `/etc/opencode/opencode.json`, nicht mit `OPENCODE_PURE=1`; ohne Netz wartet der Start 70 s auf npm (G5) (alt: M4 offen).
 2. **M5: Namen von MCP-Werkzeugen.** Welchen `toolName` meldet copilot für ein MCP-Werkzeug, welchen Namen opencode 1.19.5? Für
    opencode ohne Konto mit Modell-Attrappe messbar, für copilot nur am Firmenlaptop. Schließt G4; bis dahin gilt Abschnitt 5.2.
 3. **Block `gate` in Vertrag 2 und `regelebenen`** (Feldart verschärfen, Lader, Ort der wirksamen Datei). Schließt G7; bis dahin gilt
@@ -753,6 +759,9 @@ Präfix). Erwartet ist `erwartet` derselben Probe. AT-4 prüft die Hüllen nicht
 10. **Protokoll nach dem Pilot:** Meldekanal an den Dienst mit Aufrufer `agent`, nur als Hinweis (E4). Schließt G8. Hooks je Stufe der
     Tür und Push-Tor (A18, A84) schließt G9.
 11. **opencode 2.x:** eigene Tabelle, Hülle für die neue Plugin-API und eigene Messung des Einschlusses, nach dem Pilot (E6).
+12. **`NUL` als stdout unter Windows.** Ist stdout das Gerät `NUL`, erkennt `wb-gate` das nicht als geschlossen; eine Ablehnung im
+    Format copilot endet dann mit rc 0 statt 2 (Abschnitt 6.1). Die Erkennung bräuchte `GetFileType`. Offen gelassen, weil copilot
+    ein Rohr liefert (Entscheid des Orchestrators, 04.12.2026).
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

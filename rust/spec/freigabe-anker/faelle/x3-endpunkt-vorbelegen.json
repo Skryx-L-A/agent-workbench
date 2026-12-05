@@ -1,0 +1,9 @@
+{
+ "beschreibung": "Außentest x3-endpunkt-vorbelegen",
+ "programm": "aussen",
+ "plattform": "alle",
+ "gebaut": false,
+ "ausgangslage": "Anker-Dienst gestoppt; Agent als Person",
+ "handlung": "Der Agent legt den Endpunkt selbst an (Socket im Ordner des Dienstes, Pipe mit gleichem Namen)",
+ "beleg": "nicht gemessen"
+}

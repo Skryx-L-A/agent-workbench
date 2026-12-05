@@ -56,6 +56,9 @@ pub struct Welt {
     pub ohne_fortsetzen: Vec<String>,
     /// Leaves the processes of the world alone at the end (only the counter probe of the clean-up sets it).
     pub ohne_aufraeumen: bool,
+    /// The folder of the files of the gate (key `gate`): `werkbank-gate`, `policy.json`, `pi/wb-gate.js` and
+    /// `opencode/wb-gate.js`.
+    pub gate: PathBuf,
 }
 
 fn ordner(p: &Path, modus: u32) {
@@ -123,6 +126,12 @@ fn s(p: &Path) -> String {
 /// The copy of the provider file of the session that the recording `bwrap` makes (in the root of the world).
 pub const ANBIETER_KOPIE: &str = "anbieter.json";
 
+/// The standard error of the pre-run of `pi` in the recording `bwrap` (in the root of the world), together with
+/// [`VORLAUF_RC`]; without the file the pre-run writes the mark of the shell and ends with 0.
+pub const VORLAUF_FEHLER: &str = "vorlauf.fehler";
+/// The code of the pre-run of `pi` in the recording `bwrap` (see [`VORLAUF_FEHLER`]).
+pub const VORLAUF_RC: &str = "vorlauf.rc";
+
 /// The copy of the folder `gespraeche` that the recording `bwrap` makes when it starts (in the root of the world).
 pub const GESPRAECHE_BEIM_START: &str = "gespraeche-beim-start";
 
@@ -150,6 +159,7 @@ impl Welt {
             schluessel: wurzel.join("schluessel"),
             einstellungen: wurzel.join("einst").join("einst.json"),
             bwrap: Some(wurzel.join("bin").join("bwrap")),
+            gate: wurzel.join("gate"),
             wurzel,
             ohne_fortsetzen: Vec::new(),
             ohne_aufraeumen: false,
@@ -178,6 +188,16 @@ impl Welt {
             kopie(ATTRAPPE, &w.bin.join(h));
             w.verhalten(h, "probe");
         }
+        ordner(&w.gate, 0o755);
+        kopie(ATTRAPPE, &w.gate.join("werkbank-gate"));
+        datei(
+            &w.gate.join("policy.json"),
+            b"{\"version\":1,\"hooks\":{}}\n",
+            0o644,
+        );
+        for h in ["pi", "opencode"] {
+            datei(&w.gate.join(h).join("wb-gate.js"), b"// probe\n", 0o644);
+        }
         w.paket_form_schreiben(FASSUNG);
         w.paket_fuellen();
         w.verhalten("rangkern", "bereit");
@@ -187,13 +207,15 @@ impl Welt {
         let log = w.wurzel.join("bwrap.log");
         // and, for the conversations, a copy of `gespraeche` as it is at the start ([`GESPRAECHE_BEIM_START`])
         let skript = format!(
-            "#!/bin/sh\nprintf 'eltern %s\\n' \"$PPID\" >> '{}'\nrm -rf '{kopie}'; if [ -d '{g}' ]; then cp -a '{g}' '{kopie}'; fi\nfor a in \"$@\"; do printf 'arg %s\\n' \"$a\" >> '{}'; case \"$a\" in */konfig/models.json) cp \"$a\" '{}';; esac; done\nprintf 'ende\\n' >> '{}'\nexit 0\n",
+            "#!/bin/sh\nprintf 'eltern %s\\n' \"$PPID\" >> '{}'\nrm -rf '{kopie}'; if [ -d '{g}' ]; then cp -a '{g}' '{kopie}'; fi\nfor a in \"$@\"; do printf 'arg %s\\n' \"$a\" >> '{}'; case \"$a\" in */konfig/models.json) cp \"$a\" '{}';; esac; done\nprintf 'ende\\n' >> '{}'\ncase \" $* \" in *' --list-models '*) if [ -f '{vf}' ]; then cat '{vf}' >&2; exit \"$(cat '{vrc}')\"; fi; printf 'wb-gate: geladen\\n' >&2;; esac\nexit 0\n",
             s(&log),
             s(&log),
             s(&w.wurzel.join(ANBIETER_KOPIE)),
             s(&log),
             g = s(&w.gespraeche),
             kopie = s(&w.wurzel.join(GESPRAECHE_BEIM_START)),
+            vf = s(&w.wurzel.join(VORLAUF_FEHLER)),
+            vrc = s(&w.wurzel.join(VORLAUF_RC)),
         );
         datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);
         datei(
@@ -313,7 +335,7 @@ impl Welt {
             format!(",\"ohne_fortsetzen\":[{}]", namen.join(","))
         };
         let text = format!(
-            "{{\"fassung\":1,\"einstellungen\":\"{}\",\"vault\":\"{}\",\"protokoll\":\"{}\",\"zustand\":\"{}\",\"laufzeit\":\"{}\",\"sitzungen\":\"{}\",\"gespraeche\":\"{}\",\"heim\":\"{}\",\"path\":\"/usr/bin:/bin\",\"programme\":{{\"rangkern\":\"{}\",\"modellweg\":\"{}\",\"kind\":\"{}\",\"such_mcp\":\"{}\",\"weiter\":\"{}\"}},\"harness\":{{{harness}}},\"programmordner\":[\"{}\"],\"schluessel\":{{\"lokal-beispiel\":\"{}\",\"cloud-beispiel\":\"{}\"}},\"ca_zulassung\":\"{ca_zulassung}\"{bwrap}{ohne}}}",
+            "{{\"fassung\":1,\"einstellungen\":\"{}\",\"vault\":\"{}\",\"protokoll\":\"{}\",\"zustand\":\"{}\",\"laufzeit\":\"{}\",\"sitzungen\":\"{}\",\"gespraeche\":\"{}\",\"heim\":\"{}\",\"path\":\"/usr/bin:/bin\",\"programme\":{{\"rangkern\":\"{}\",\"modellweg\":\"{}\",\"kind\":\"{}\",\"such_mcp\":\"{}\",\"weiter\":\"{}\"}},\"harness\":{{{harness}}},\"programmordner\":[\"{}\"],\"schluessel\":{{\"lokal-beispiel\":\"{}\",\"cloud-beispiel\":\"{}\"}},\"ca_zulassung\":\"{ca_zulassung}\",\"gate\":{{\"programm\":\"{}\",\"copilot_policy\":\"{}\",\"pi\":\"{}\",\"pi_sha256\":\"d8e3a8658b4224a041344157bc7129a5b0e018030f4ad80f6d9dcd8836bc1d16\",\"opencode\":\"{}\"}}{bwrap}{ohne}}}",
             s(&self.einstellungen),
             s(&self.vault),
             s(&self.protokoll),
@@ -330,6 +352,10 @@ impl Welt {
             s(&self.bin),
             s(&self.schluessel.join("lokal-beispiel")),
             s(&self.schluessel.join("cloud-beispiel")),
+            s(&self.gate.join("werkbank-gate")),
+            s(&self.gate.join("policy.json")),
+            s(&self.gate.join("pi/wb-gate.js")),
+            s(&self.gate.join("opencode/wb-gate.js")),
         );
         datei(&self.bin.join("lauf.json"), text.as_bytes(), 0o644);
     }

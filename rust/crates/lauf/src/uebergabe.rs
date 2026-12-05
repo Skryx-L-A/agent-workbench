@@ -27,10 +27,14 @@ pub const BESCHREIBUNG_FD: i32 = 3;
 /// [`einschluss::LEINE_FD`] as a count: the reservation opens at most this many fillers below it.
 const LEINE_FD_ZAHL: usize = einschluss::LEINE_FD.unsigned_abs() as usize;
 
-/// The reserved descriptor 3, if it was the lowest free number at the start, and the reserved descriptor 5 of the
-/// lifeline ([`Platz::leine_reservieren`]).
+/// The reserved descriptor 3, if it was the lowest free number at the start, the reserved descriptor 5 of the
+/// lifeline ([`Platz::leine_reservieren`]) and, in the test build only, the reserved descriptors of the data files
+/// ([`Platz::daten_reservieren`]).
 #[derive(Debug)]
-pub struct Platz(Option<OwnedFd>, Option<OwnedFd>);
+pub struct Platz(Option<OwnedFd>, Option<OwnedFd>, Vec<OwnedFd>);
+
+/// How many data files a description holds at most: one per place of [`einschluss::DATEN_ZIELE`].
+const DATEN_ZAHL: usize = einschluss::DATEN_ZIELE.len();
 
 impl Platz {
     /// Opens `/dev/null` (close-on-exec) and keeps it only when it got the number 3, then reserves descriptor 5 of the
@@ -43,8 +47,15 @@ impl Platz {
             rustix::fs::Mode::empty(),
         )
         .ok();
-        let mut platz = Platz(fd.filter(|f| f.as_raw_fd() == BESCHREIBUNG_FD), None);
+        let mut platz = Platz(
+            fd.filter(|f| f.as_raw_fd() == BESCHREIBUNG_FD),
+            None,
+            Vec::new(),
+        );
         platz.leine_reservieren();
+        if cfg!(feature = "pruefbau") {
+            platz.daten_reservieren();
+        }
         platz
     }
 
@@ -73,16 +84,53 @@ impl Platz {
         }
     }
 
+    /// The test build only: reserves the descriptors of the data files, [`einschluss::DATEN_FD`] and up, one per place of
+    /// [`einschluss::DATEN_ZIELE`] (`/dev/null`, close-on-exec), the lower numbers on the way are closed again. The
+    /// test build lays the data files in this process, which by then holds the pipes of its children; the starter of the
+    /// delivered build is a new process and needs no reservation. Part of [`Platz::reservieren`].
+    fn daten_reservieren(&mut self) {
+        let mut fueller = Vec::new();
+        while self.2.len() < DATEN_ZAHL && fueller.len() <= LEINE_FD_ZAHL {
+            let Ok(fd) = rustix::fs::open(
+                "/dev/null",
+                rustix::fs::OFlags::CLOEXEC,
+                rustix::fs::Mode::empty(),
+            ) else {
+                break;
+            };
+            let n = fd.as_raw_fd();
+            if n < einschluss::DATEN_FD {
+                fueller.push(fd);
+            } else if i32::try_from(self.2.len()).is_ok_and(|k| n == einschluss::DATEN_FD + k) {
+                self.2.push(fd);
+            } else {
+                break;
+            }
+        }
+    }
+
+    /// The test build only: gives the reserved descriptors of the data files free, right before the check of the host
+    /// (its test run lays them, `einschluss::Profil::vorpruefen`) and the start lay the data files on them
+    /// (`einschluss::Profil::daten_legen`).
+    pub fn daten_freigeben(&mut self) {
+        self.2.clear();
+    }
+
     /// Whether descriptor 5 is held for the lifeline.
     #[must_use]
     pub fn leine_da(&self) -> bool {
         self.1.is_some()
     }
 
-    /// The descriptor of the lifeline this process holds (step 6 does not count it as inherited).
+    /// The descriptors this process holds for the lifeline and, in the test build, for the data files (step 6 does not
+    /// count them as inherited).
     #[must_use]
     pub fn eigene(&self) -> Vec<i32> {
-        self.1.iter().map(AsRawFd::as_raw_fd).collect()
+        self.1
+            .iter()
+            .chain(self.2.iter())
+            .map(AsRawFd::as_raw_fd)
+            .collect()
     }
 
     /// Makes the lifeline right before the start of the trampoline: a new pipe, its read end laid over descriptor 5
@@ -108,6 +156,21 @@ impl Platz {
             return Err(Fehler::EinschlussFehlt);
         }
         Ok(schreiben)
+    }
+
+    /// Puts close-on-exec back on descriptors 3 and 5 after the pre-run ([`vorlauf`]): until the next
+    /// [`auf_drei_legen`] and [`Platz::leine_legen`] no child (the probe run of the test build, the holding process)
+    /// inherits the read ends of the pre-run, as before the pre-run no child inherited the reservations.
+    ///
+    /// # Errors
+    /// `lauf.einschluss_fehlt` when a flag cannot be set.
+    #[cfg(target_os = "linux")]
+    pub fn nach_vorlauf(&mut self) -> Result<(), Fehler> {
+        for fd in self.0.iter().chain(self.1.iter()) {
+            rustix::io::fcntl_setfd(fd, rustix::io::FdFlags::CLOEXEC)
+                .map_err(|_| Fehler::EinschlussFehlt)?;
+        }
+        Ok(())
     }
 
     /// Whether descriptor 3 is held.
@@ -205,6 +268,46 @@ fn auf_drei_legen_linux(platz: &mut Platz, text: &[u8]) -> Result<(), Fehler> {
     Ok(())
 }
 
+/// The pre-run of `pi` ([`crate::gate`]): puts `text` on descriptor 3 when there is one (the delivered build), makes a
+/// lifeline of its own ([`Platz::leine_legen`]), runs `befehl` as a plain child with closed standard input and output,
+/// reads its standard error and waits at most `frist` ([`crate::paket::lauf_lesen`]), then closes the lifeline and puts
+/// close-on-exec back on descriptors 3 and 5 ([`Platz::nach_vorlauf`]). The code (`None` for a signal) and the end of
+/// standard error; `None` for every fault, and outside Linux always. The start afterwards lays descriptor 3 and the
+/// lifeline anew.
+#[must_use]
+pub fn vorlauf(
+    platz: &mut Platz,
+    text: Option<&[u8]>,
+    befehl: std::process::Command,
+    frist: std::time::Duration,
+) -> Option<(Option<i32>, Vec<u8>)> {
+    #[cfg(not(target_os = "linux"))]
+    let ende = {
+        let _ = (platz, text, befehl, frist);
+        None
+    };
+    #[cfg(target_os = "linux")]
+    let ende = vorlauf_linux(platz, text, befehl, frist);
+    ende
+}
+
+#[cfg(target_os = "linux")]
+fn vorlauf_linux(
+    platz: &mut Platz,
+    text: Option<&[u8]>,
+    befehl: std::process::Command,
+    frist: std::time::Duration,
+) -> Option<(Option<i32>, Vec<u8>)> {
+    if let Some(t) = text {
+        auf_drei_legen(platz, t).ok()?;
+    }
+    let leine = platz.leine_legen().ok()?;
+    let ende = crate::paket::lauf_lesen(befehl, frist).ok();
+    drop(leine);
+    platz.nach_vorlauf().ok()?;
+    ende
+}
+
 /// Step 8 of the delivered build: starts the starter as the child of this process and stays its parent
 /// ([`halten`]). Returns only when the start failed; otherwise the process ends with the end of the starter.
 #[must_use]
@@ -229,8 +332,8 @@ pub fn starter_halten(
     )
 }
 
-/// Step 8 of the test build: builds the profile, checks the host and starts `bwrap` as the child of this process
-/// ([`halten`]).
+/// Step 8 of the test build: builds the profile, checks the host, lays the data files on their descriptors like the
+/// starter (`einschluss::Profil::daten_legen`) and starts `bwrap` as the child of this process ([`halten`]).
 #[cfg(feature = "pruefbau")]
 #[must_use]
 pub fn bwrap_halten(
@@ -247,11 +350,18 @@ pub fn bwrap_halten(
     if let Some(b) = bwrap {
         profil = profil.mit_bwrap(b.to_path_buf());
     }
+    // the reserved places of the data files go free before the check: its test run lays the data files on the same
+    // numbers (`einschluss::Profil::vorpruefen`), and so does the start below
+    platz.daten_freigeben();
     match profil.vorpruefen() {
         Ok(()) => {}
         Err(einschluss::Fehler::ArbeitsordnerFehlt) => return Fehler::OrdnerFehlt,
         Err(_) => return Fehler::EinschlussFehlt,
     }
+    // the data files on their descriptors, as the starter lays them; they stay open until the starter has ended
+    let Ok(_daten) = profil.daten_legen() else {
+        return Fehler::EinschlussFehlt;
+    };
     halten(kind, &profil.befehl(), platz, meldung, bekannt)
 }
 

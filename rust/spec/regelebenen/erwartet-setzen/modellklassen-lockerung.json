@@ -1,0 +1,89 @@
+{
+ "schritte": [
+  {
+   "angenommen": false,
+   "code": "ebenen.lockerung",
+   "zeile": {
+    "aktionsname": "regel.abgelehnt",
+    "alt": "02ccca6eb44d5db75bbde8fa7587e97d5d86b5099c7e83ac9c82fd6f97ab5e20",
+    "antrag": null,
+    "code": "ebenen.lockerung",
+    "ebene": "gruppe",
+    "ergebnis": "abgelehnt",
+    "handelnd": "ps_00000000000000000000000000000b01",
+    "neu": "284bd62b8d0658ed2c486191b76716da86a196b87d6c0dc0895489e8725bb449",
+    "pflicht": null,
+    "ziel": "g-eins",
+    "zweiter": null
+   }
+  },
+  {
+   "angenommen": false,
+   "code": "ebenen.lockerung",
+   "zeile": {
+    "aktionsname": "regel.abgelehnt",
+    "alt": "02ccca6eb44d5db75bbde8fa7587e97d5d86b5099c7e83ac9c82fd6f97ab5e20",
+    "antrag": null,
+    "code": "ebenen.lockerung",
+    "ebene": "gruppe",
+    "ergebnis": "abgelehnt",
+    "handelnd": "ps_00000000000000000000000000000b01",
+    "neu": "e5551b3b065723ee157a93efba530fa720ddd8fcd0e459064a94dc0036e07273",
+    "pflicht": null,
+    "ziel": "g-eins",
+    "zweiter": null
+   }
+  },
+  {
+   "angenommen": false,
+   "code": "ebenen.lockerung",
+   "zeile": {
+    "aktionsname": "regel.abgelehnt",
+    "alt": null,
+    "antrag": null,
+    "code": "ebenen.lockerung",
+    "ebene": "nutzer",
+    "ergebnis": "abgelehnt",
+    "handelnd": "ps_00000000000000000000000000000c01",
+    "neu": "ae807806ff5bbdaf8a1b64e0d31cbd24dcdbb69aab528240d6693232a8eca974",
+    "pflicht": null,
+    "ziel": "ps_00000000000000000000000000000c01",
+    "zweiter": null
+   }
+  },
+  {
+   "angenommen": false,
+   "code": "ebenen.lockerung",
+   "zeile": {
+    "aktionsname": "regel.abgelehnt",
+    "alt": null,
+    "antrag": null,
+    "code": "ebenen.lockerung",
+    "ebene": "nutzer",
+    "ergebnis": "abgelehnt",
+    "handelnd": "ps_00000000000000000000000000000c01",
+    "neu": "97f3fd3d84f00d072da831ebe3df08fcaa028e950c5a8d2ca68d266e7cd49975",
+    "pflicht": null,
+    "ziel": "ps_00000000000000000000000000000c01",
+    "zweiter": null
+   }
+  },
+  {
+   "angenommen": false,
+   "code": "ebenen.lockerung",
+   "zeile": {
+    "aktionsname": "regel.abgelehnt",
+    "alt": null,
+    "antrag": null,
+    "code": "ebenen.lockerung",
+    "ebene": "nutzer",
+    "ergebnis": "abgelehnt",
+    "handelnd": "ps_00000000000000000000000000000b01",
+    "neu": "e5551b3b065723ee157a93efba530fa720ddd8fcd0e459064a94dc0036e07273",
+    "pflicht": null,
+    "ziel": "ps_00000000000000000000000000000b01",
+    "zweiter": null
+   }
+  }
+ ]
+}

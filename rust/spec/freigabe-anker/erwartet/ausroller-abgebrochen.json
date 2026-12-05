@@ -1,0 +1,12 @@
+{
+ "exit": 1,
+ "code": "anker.abgebrochen",
+ "aufrufe": [],
+ "umgebung_fest": true,
+ "zeilen": [
+  "kern.abgelehnt:anker.abgebrochen"
+ ],
+ "laufend": 41,
+ "vorgaenger": 40,
+ "hoechste_fassung": 41
+}

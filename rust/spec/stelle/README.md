@@ -51,7 +51,7 @@ Für den MCP-Teil kündigt das Projekt eine **Fassung 2 von Vertrag 2** an (ange
 
 | Feld in `mcp.<server>` | Form | Bedeutung |
 |---|---|---|
-| Schlüssel des Servers | Kennung (`^[a-z0-9][a-z0-9._-]{0,63}$`) | nie ein Anzeigename; für den Such-Server von Vault ist es `such-mcp` |
+| Schlüssel des Servers | Kennung (`^[a-z0-9][a-z0-9._-]{0,63}$`) | nie ein Anzeigename; für den Such-Server (Vertrag such-socket) ist es `such-mcp`; alt: nannte statt des Vertrags den Namen einer Spur |
 | `lesen`, `schreiben` | Liste von Werkzeugnamen, Pflicht | Werkzeugname: `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`; ohne Doppel; kein Name in beiden Listen |
 | `freigabe` | Wahrheitswert, Vorgabe `true` | Option „Freigabe je Schreibaufruf“ für diesen Server (A90, Vorgabe an) |
 | `frist_ms` | Ganzzahl 1 bis 86 400 000, Vorgabe 60 000 | längste Frist für die Entscheidung eines Menschen (A90, vom Admin) |
@@ -397,7 +397,7 @@ Der Vertrag trifft diese Annahmen. Jede lässt sich ändern, ohne einen Fall abz
    Was bleibt: Ein Prozess der Person außerhalb des Einschlusses kann sich als `hub` ausgeben. Er kann dann anfragen, einlösen und den Stand lesen, aber nie freigeben. Ein Einlösen gelingt nur für eine Anfrage, die ein Mensch mit gültigem Nachweis erteilt hat, für genau diesen `digest` und nur einmal. Ein Agent im Einschluss erreicht keinen der Sockets.
    Das gilt in der ersten Fassung als tragbar, weil dort auf einem Rechner nur eine Person arbeitet und die Prozesse der Person ohnehin der Person gehören. Vor Schritt II misst die Plattformschicht `hub` gegen `agent`; erst dann trägt A92 auch die Unterscheidung der Prozesse und nicht nur den Nachweis.
    **Unter Windows (Nachtrag 04.12.2026, Abschnitt 16.3):** `hub` ist dort ein eigenes Dienstkonto (`S-1-5-80-…`), nicht die Kennung der Person; die DACL von `stelle-hub` lässt die Person und jeden AppContainer nicht zu. Die Trennung `hub` gegen `agent` hängt dort an der SID, nicht an pid oder Cgroup (hergeleitet; gemessen wird sie im VM-Fall SW-V7). Solange es keinen Hub als Dienst gibt, hat `stelle-hub` unter Windows keine Pipe. Unter Linux und macOS bleibt dieser Punkt offen.
-6. **Vault:** Die Zeile des Starts und die Sperrzeile der Suche (Vertrag 5) teilen `sitzung` und `route`; so lässt sich eine Sperre dem Start zuordnen. Keine Frage an Vault bleibt offen; die Zuordnung von `such-mcp` ist übernommen.
+6. **Suche (Vertrag 5 und such-mcp):** Die Zeile des Starts und die Sperrzeile der Suche (Vertrag 5) teilen `sitzung` und `route`; so lässt sich eine Sperre dem Start zuordnen. Keine Frage an den Such-Server bleibt offen; die Zuordnung von `such-mcp` ist übernommen. alt: Überschrift und Satz nannten statt der Sache den Namen einer Spur.
 7. **Weitere Vorgänge** folgen, sobald Halter und Oberfläche sie brauchen (`mcp.ausgefuehrt`).
 
 ## 13. Hülle um den Kern

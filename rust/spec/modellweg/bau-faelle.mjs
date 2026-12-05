@@ -60,9 +60,9 @@ class Fehler extends Error {}
 const fehler = (code) => new Fehler(code);
 const abbruch = (satz) => { process.stderr.write(`bau-faelle: ${satz}\n`); process.exit(1); };
 // Gezielte Mutanten des Modells (Abschnitt 14, M-W1, M-Z0 bis M-Z4; Abschnitt 4, M-F1a bis M-F1c; Abschnitt 8, M-P1 bis M-P3;
-// Abschnitt 9a, M-S1 bis M-S4): nur mit --pruefen, schreibt nie Dateien. Ein unbekannter Name bricht ab, damit ein
+// Abschnitt 9a, M-S1 bis M-S4; Abschnitt 17a.10, M-D1 bis M-D5): nur mit --pruefen, schreibt nie Dateien. Ein unbekannter Name bricht ab, damit ein
 // Mutant ohne Schalter nie als gleich durchgeht.
-const MUTANTEN = ['M-W1', 'M-Z0', 'M-Z1', 'M-Z2', 'M-Z3', 'M-Z4', 'M-F1a', 'M-F1b', 'M-F1c', 'M-P1', 'M-P2', 'M-P3', 'M-S1', 'M-S2', 'M-S3', 'M-S4'];
+const MUTANTEN = ['M-W1', 'M-Z0', 'M-Z1', 'M-Z2', 'M-Z3', 'M-Z4', 'M-F1a', 'M-F1b', 'M-F1c', 'M-P1', 'M-P2', 'M-P3', 'M-S1', 'M-S2', 'M-S3', 'M-S4', 'M-D1', 'M-D2', 'M-D3', 'M-D4', 'M-D5'];
 // M-W2 bis M-W7 pruefen Rahmen und Antworten eines gebundenen Ziels; die sieht seit dem Halterweg nur der Halter
 // (Abschnitt 14, Nachtrag 01.12.2026). Der Erzeuger hat fuer sie keinen Schalter mehr.
 const BEIM_HALTER = ['M-W2', 'M-W3', 'M-W4', 'M-W5', 'M-W6', 'M-W7'];
@@ -2203,6 +2203,295 @@ function baueSuche() {
 
 // --- schreiben oder vergleichen ---
 
+// --- Pipe des Dienstteils unter Windows (Abschnitt 17a.10, Nachtrag CA1): nicht gebaut; jeder Fall ist rot bis zum Bau ---
+// Die Zeilen zwischen Ausgang (Pruefteil) und Dienstteil, die zweite Pruefung nach B2 im Dienstteil, die Zeile an den Halter
+// mit konto, die Weitergabe der Antwortzeilen, die Zeile des Dienstteils (B4) und die Grenze je Person. Ein eigenes Modell
+// rechnet jeden Fall nach; die Erwartung steht von Hand daneben. Alle SIDs und Pfade sind Beispielwerte.
+const DT_SID_A = 'S-1-5-21-1000000001-1000000002-1000000003-1001';
+const DT_SID_B = 'S-1-5-21-1000000001-1000000002-1000000003-1002';
+const DT_SID_C = 'S-1-5-21-1000000001-1000000002-1000000003-1003';
+const DT_PROTOKOLL = 'C:\\Users\\person-a\\AppData\\Local\\werkbank\\sitzungen\\s-1\\protokoll';
+const DT_INSTANZEN = 64;
+const DT_JE_SID = 32;
+const DT_ZEILE_MAX = 33554432;
+const DT_KOERPER_B64_MAX = 32156332;
+const DT_OPS = {
+  'schluessel.vorhanden': ['fassung', 'id', 'op', 'ziel'],
+  'modell.aufruf': ['abfrage', 'fassung', 'id', 'koerper_b64', 'kopf', 'methode', 'op', 'pfad', 'ziel'],
+  'modell.strom': ['abfrage', 'fassung', 'id', 'kopf', 'op', 'pfad', 'ziel'],
+  'modell.suche': ['fassung', 'id', 'op', 'pfade', 'ziel'],
+};
+const DT_SITZUNG_FELDER = ['fassung', 'id', 'op', 'pfad_voll', 'protokoll', 'route', 'sitzung', 'ziele'];
+// eigene Codes des Dienstteils in einer Fehlerzeile: Status (Betrieb) oder Exit (Start) und der feste Grund
+const DT_CODES = {
+  'mw.teile_weichen_ab': [502, 'Teile weichen ab'],
+  'mw.protokoll_fremd': [503, 'Protokollordner fremd'],
+  'mw.protokoll_fehlt': [503, 'Protokoll nicht schreibbar'],
+  'mw.halter_fehlt': [75, 'Halter nicht erreichbar'],
+  'mw.halter_unecht': [78, 'Halter nicht echt'],
+  'mw.halter_fehler': [502, 'Halter lehnte ab'],
+  'mw.halter_frist': [504, 'Halter antwortete nicht'],
+  'mw.intern': [502, 'interner Fehler'],
+};
+// halter.json je gebundenes Ziel der Vorfuehr-Zielliste: dieselben Regeln (H7), Methode '*' als GET und POST
+const dtHalterZiele = (ohne = []) => Object.fromEntries(ZL_VORF.ziele.filter((z) => z.halter_ziel !== null).map((z) => [z.halter_ziel,
+  z.regeln.flatMap((r) => (r.methode === '*' ? ['GET', 'POST'] : [r.methode]).map((m) => ({ methode: m, pfad: r.pfad })))
+    .filter((r) => !ohne.some(([m, p]) => m === r.methode && p === r.pfad))]));
+const DT_HALTER = dtHalterZiele();
+const DT_HALTER_ENGER = dtHalterZiele([['POST', '/agents/sessions']]);
+const DT_B64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const DT_KOPF_WERT = /^[\x20-\x7e]{0,8192}$/;
+const dtId = (id) => (typeof id === 'string' && KENNUNG.test(id)) || (Number.isInteger(id) && id >= 0 && id <= 9007199254740991);
+const dtSchluessel = (v, felder) => jcs(Object.keys(v).sort()) === jcs([...felder].sort());
+const dtObjekt = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+// eine Zeile der Pipe: hoechstens 32 MiB, JSON-Objekt, Bytes genau RFC 8785 (Halter-Vertrag, Abschnitt 3)
+function dtLies(z) {
+  if (Buffer.byteLength(z) > DT_ZEILE_MAX) return null;
+  let v; try { v = JSON.parse(z); } catch { return null; }
+  return dtObjekt(v) && jcs(v) === z ? v : null;
+}
+const dtFehler = (code, id) => jcs({ art: 'antwort', code, fassung: 1, grund: DT_CODES[code][1], id: dtId(id) ? id : null, ok: false });
+const dtOk = (id) => jcs({ art: 'antwort', fassung: 1, id, ok: true });
+function dtSitzungGut(v) {
+  return v !== null && v.op === 'dienstteil.sitzung' && dtSchluessel(v, DT_SITZUNG_FELDER) && v.fassung === 1 && dtId(v.id)
+    && typeof v.sitzung === 'string' && KENNUNG.test(v.sitzung) && typeof v.route === 'string' && KENNUNG.test(v.route)
+    && typeof v.pfad_voll === 'boolean' && WIN_PFAD(v.protokoll, 1024) && dtObjekt(v.ziele)
+    && Object.keys(v.ziele).length >= 1 && Object.keys(v.ziele).length <= 16
+    && Object.entries(v.ziele).every(([h, n]) => HOST_DNS.test(h) && typeof n === 'string' && KENNUNG.test(n));
+}
+// die erste Zeile: Form, dann der Besitzer des Protokollordners gegen die SID aus der Pipe (M-D5: Besitzer nicht geprueft)
+function dtSitzung(zeile, lage) {
+  const v = dtLies(zeile);
+  if (!dtSitzungGut(v)) return { antwort: dtFehler('mw.teile_weichen_ab', v?.id), s: null };
+  if (lage.besitzer !== lage.sid && !M('M-D5')) return { antwort: dtFehler('mw.protokoll_fremd', v.id), s: null };
+  return { antwort: dtOk(v.id), s: v };
+}
+const dtRegel = (regeln, methode, pfad) => regeln.find((r) => r.methode === methode && regelPasst(r, pfad)) ?? null;
+// die Anfrage nach der Sitzungszeile: B2 gegen die Regeln aus halter.json (M-D2: nur die Form), konto aus der Pipe (M-D1:
+// ein konto der Anfrage geht weiter)
+function dtAnfrage(zeile, s, lage) {
+  const v = dtLies(zeile);
+  const ab = { code: 'mw.teile_weichen_ab', v };
+  if (v === null) return ab;
+  if ('konto' in v && !M('M-D1')) return ab;
+  const felder = DT_OPS[v.op];
+  if (!felder || !dtSchluessel(v, M('M-D1') ? felder.concat('konto' in v ? ['konto'] : []) : felder) || v.fassung !== 1 || !dtId(v.id)) return ab;
+  if (typeof v.ziel !== 'string' || !(v.ziel in s.ziele) || !(v.ziel in lage.halter)) return ab;
+  let regel = null;
+  if (v.op === 'modell.aufruf' || v.op === 'modell.strom') {
+    const methode = v.op === 'modell.strom' ? 'GET' : v.methode;
+    if (!GEBUNDEN_METHODEN.includes(methode) || typeof v.pfad !== 'string' || !HALTER_PFAD.test(v.pfad)) return ab;
+    if (!(v.abfrage === null || (typeof v.abfrage === 'string' && ABFRAGE_FORM.test(v.abfrage) && !v.abfrage.includes('#')))) return ab;
+    if (!dtObjekt(v.kopf) || Object.keys(v.kopf).length > 64) return ab;
+    if (!Object.entries(v.kopf).every(([k, w]) => KOPF_NAME.test(k) && typeof w === 'string' && DT_KOPF_WERT.test(w))) return ab;
+    if (v.op === 'modell.aufruf' && (typeof v.koerper_b64 !== 'string' || v.koerper_b64.length > DT_KOERPER_B64_MAX || !DT_B64.test(v.koerper_b64))) return ab;
+    if (!M('M-D2')) {
+      if (Object.keys(v.kopf).some((k) => HALTER_VERBOTEN.includes(k))) return ab;
+      if (!pfadSicher(v.pfad)) return ab;
+      regel = dtRegel(lage.halter[v.ziel], methode, v.pfad);
+      if (regel === null) return ab;
+    } else regel = dtRegel(lage.halter[v.ziel], methode, v.pfad);
+  } else if (v.op === 'modell.suche') {
+    if (!Array.isArray(v.pfade) || v.pfade.length < 1 || v.pfade.length > 16
+      || !v.pfade.every((p) => typeof p === 'string' && p.length <= 4096 && /^\/[^\x00-\x1f]*$/.test(p) && !p.split('/').some((t) => t === '.' || t === '..'))) return ab;
+  }
+  const an = M('M-D1') && 'konto' in v ? v : { ...v, konto: lage.sid };
+  return { an_halter: jcs(an), v, regel };
+}
+// die Felder der Zeile des Dienstteils; nur fuer modell.aufruf und modell.strom (Fragen beim Start und die Suche schreiben keine)
+function dtZeile(s, v, regel, ergebnis, grund, status) {
+  if (v === null || (v.op !== 'modell.aufruf' && v.op !== 'modell.strom')) return null;
+  const bekannt = typeof v.ziel === 'string' && v.ziel in s.ziele;
+  const methode = v.op === 'modell.strom' ? 'GET' : (METHODEN.includes(v.methode) ? v.methode : null);
+  const pfad = typeof v.pfad === 'string' ? pfadFeld(v.pfad, s.pfad_voll) : null;
+  return { ergebnis, grund, status, ziel: bekannt ? s.ziele[v.ziel] : null, host: bekannt ? v.ziel : null, methode,
+    pfadregel: regel ? regel.pfad : null, kopf: ergebnis === 'abgelehnt' ? null : KOPF_GEBUNDEN, pfad: pfadInZeile(pfad, ergebnis, methode) };
+}
+// Code des Halters vor beginn -> eigener Code des Modellwegs (Abschnitt 5.1; halter.vertreter wie halter.kein_schluessel, 17a.4)
+const dtAbbild = (code) => (code === 'halter.kein_schluessel' || code === 'halter.vertreter' ? ['mw.halter_kein_schluessel', 503]
+  : code === 'halter.ziel_komprimiert' ? ['mw.antwort_komprimiert', 502] : ['mw.halter_fehler', 502]);
+// eine Verbindung: Sitzungszeile, eine Anfrage, die Lage des Halters; ergibt alles, was der Dienstteil sendet und schreibt
+function dtVerbindung(fall) {
+  const lage = { sid: fall.sid, besitzer: fall.besitzer ?? fall.sid, halter: fall.halter_enger ? DT_HALTER_ENGER : DT_HALTER };
+  const sz = dtSitzung(fall.zeilen[0], lage);
+  if (sz.s === null) return { an_ausgang: [sz.antwort], an_halter: [], zeile_dienstteil: null };
+  const out = [sz.antwort];
+  if (fall.zeilen.length < 2) return { an_ausgang: out, an_halter: [], zeile_dienstteil: null };
+  const zweite = dtLies(fall.zeilen[1]);
+  if (zweite !== null && zweite.op === 'dienstteil.sitzung') return { an_ausgang: [...out, dtFehler('mw.teile_weichen_ab', zweite.id)], an_halter: [], zeile_dienstteil: null };
+  const a = dtAnfrage(fall.zeilen[1], sz.s, lage);
+  if (a.code) return { an_ausgang: [...out, dtFehler(a.code, a.v?.id)], an_halter: [], zeile_dienstteil: dtZeile(sz.s, a.v, null, 'abgelehnt', a.code, DT_CODES[a.code][0]) };
+  const h = fall.halter_antwort;
+  if (h === undefined) return { an_ausgang: out, an_halter: [a.an_halter], zeile_dienstteil: null };
+  const start = a.v.op === 'schluessel.vorhanden';
+  // M-D3: der Besitzer der Halter-Pipe wird nicht geprueft; die Anfrage mit konto geht an eine fremde Pipe
+  if (h === 'unecht' && M('M-D3')) return { an_ausgang: out, an_halter: [a.an_halter], zeile_dienstteil: null };
+  if (h === 'nicht_erreichbar' || h === 'unecht' || h === 'frist') {
+    const code = h === 'frist' ? 'mw.halter_frist' : start ? (h === 'unecht' ? 'mw.halter_unecht' : 'mw.halter_fehlt') : 'mw.halter_fehler';
+    return { an_ausgang: [...out, dtFehler(code, a.v.id)], an_halter: h === 'frist' ? [a.an_halter] : [],
+      zeile_dienstteil: dtZeile(sz.s, a.v, a.regel, 'ziel_fehler', code, DT_CODES[code][0]) };
+  }
+  const erste = JSON.parse(h[0]);
+  let zeile = null;
+  if (erste.ok === false && erste.art !== 'beginn') { const [g, st] = dtAbbild(erste.code); zeile = dtZeile(sz.s, a.v, a.regel, 'ziel_fehler', g, st); }
+  const weiter = [...h];
+  // im Strom: die Zeilen des Ausgangs nach der 101 gehen unveraendert an den Halter, nur strom.teil und strom.ende dieser id
+  const halter = [a.an_halter];
+  for (const z of fall.zeilen.slice(2)) {
+    const w = dtLies(z);
+    if (w === null || (w.op !== 'strom.teil' && w.op !== 'strom.ende') || w.id !== a.v.id || 'konto' in w) return { an_ausgang: [...out, ...weiter], an_halter: halter, zeile_dienstteil: zeile, abriss: true };
+    halter.push(z);
+  }
+  return { an_ausgang: [...out, ...weiter], an_halter: halter, zeile_dienstteil: zeile };
+}
+// die Grenze je Person: 64 Instanzen, 32 Verbindungen je SID (M-D4: keine Grenze je SID)
+function dtGrenze(folge) {
+  const offen = {};
+  let summe = 0;
+  return folge.map(([sid, tat]) => {
+    if (tat === 'zu') { offen[sid] -= 1; summe -= 1; return 'zu'; }
+    if (summe >= DT_INSTANZEN) return 'besetzt';
+    if ((offen[sid] ?? 0) >= DT_JE_SID && !M('M-D4')) return 'geschlossen';
+    offen[sid] = (offen[sid] ?? 0) + 1; summe += 1; return 'angenommen';
+  });
+}
+
+function baueDienstteil() {
+  const sitzung = (f = {}) => jcs({ fassung: 1, id: 0, op: 'dienstteil.sitzung', pfad_voll: false, protokoll: DT_PROTOKOLL, route: 'cloud-beispiel', sitzung: 's-1',
+    ziele: { 'api.github.com': 'github-api', 'api.individual.githubcopilot.com': 'copilot-plan' }, ...f });
+  const PLAN = 'api.individual.githubcopilot.com';
+  const KOERPER64 = Buffer.from(JSON.stringify({ messages: [{ role: 'user', content: 'Hallo' }] })).toString('base64');
+  const aufruf = (f = {}) => jcs({ abfrage: null, fassung: 1, id: 1, koerper_b64: KOERPER64, kopf: { 'content-type': 'application/json', 'x-initiator': 'user' },
+    methode: 'POST', op: 'modell.aufruf', pfad: '/chat/completions', ziel: PLAN, ...f });
+  const strom = (f = {}) => jcs({ abfrage: null, fassung: 1, id: 1, kopf: { 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==', 'sec-websocket-version': '13' },
+    op: 'modell.strom', pfad: '/responses', ziel: PLAN, ...f });
+  const vorhanden = (f = {}) => jcs({ fassung: 1, id: 1, op: 'schluessel.vorhanden', ziel: PLAN, ...f });
+  const mitKonto = (z, sid = DT_SID_A) => jcs({ ...JSON.parse(z), konto: sid });
+  const hz = (o) => jcs({ fassung: 1, id: 1, ...o });
+  const fehlerH = (code, grund, art = 'antwort') => hz({ art, code, grund, ok: false });
+  const B = (code, id = 0) => dtFehler(code, id);
+  const OK0 = dtOk(0);
+  const zl = (ergebnis, grund, status, methode, pfadregel, pfad, ziel = 'copilot-plan', host = PLAN) => ({ ergebnis, grund, status, ziel, host, methode, pfadregel, kopf: ergebnis === 'abgelehnt' ? null : KOPF_GEBUNDEN, pfad });
+  const TW = (methode = 'POST', pfad = '/chat/completions', ziel = 'copilot-plan', host = PLAN) => zl('abgelehnt', 'mw.teile_weichen_ab', 502, methode, null, pfad, ziel, host);
+
+  // [name, beschreibung, fall, erwartet von Hand]
+  const FAELLE = [
+    // erste Zeile dienstteil.sitzung
+    ['sitzung_gueltig', 'die Sitzungszeile mit eigenem Protokollordner: ok, dann wartet der Dienstteil auf genau eine Anfrage', { sid: DT_SID_A, zeilen: [sitzung()] }, { an_ausgang: [OK0], an_halter: [] }],
+    ['sitzung_fehlt', 'die erste Zeile ist schon die Anfrage: mw.teile_weichen_ab, keine Zeile des Dienstteils (er kennt noch keinen Protokollordner)', { sid: DT_SID_A, zeilen: [aufruf()] }, { an_ausgang: [B('mw.teile_weichen_ab', 1)], an_halter: [] }],
+    ['sitzung_mit_konto', 'die Sitzungszeile behauptet ein konto: unbekannter Schluessel, mw.teile_weichen_ab', { sid: DT_SID_A, zeilen: [mitKonto(sitzung(), DT_SID_B)] }, { an_ausgang: [B('mw.teile_weichen_ab')], an_halter: [] }],
+    ['sitzung_protokoll_relativ', 'protokoll ohne Laufwerk: keine Form von winsys::windows_pfad', { sid: DT_SID_A, zeilen: [sitzung({ protokoll: 'werkbank\\s-1\\protokoll' })] }, { an_ausgang: [B('mw.teile_weichen_ab')], an_halter: [] }],
+    ['sitzung_protokoll_unc', 'protokoll als Freigabe (UNC): keine Form von winsys::windows_pfad', { sid: DT_SID_A, zeilen: [sitzung({ protokoll: '\\\\beispiel\\freigabe\\protokoll' })] }, { an_ausgang: [B('mw.teile_weichen_ab')], an_halter: [] }],
+    ['sitzung_ohne_ziel', 'ziele leer: eine Sitzung ohne gebundenes Ziel braucht den Dienstteil nicht', { sid: DT_SID_A, zeilen: [sitzung({ ziele: {} })] }, { an_ausgang: [B('mw.teile_weichen_ab')], an_halter: [] }],
+    ['sitzung_nicht_kanonisch', 'Leerzeichen nach dem Doppelpunkt: nicht RFC 8785, die Zeile gilt als unlesbar, id null', { sid: DT_SID_A, zeilen: [sitzung().replace('"fassung":1', '"fassung": 1')] }, { an_ausgang: [dtFehler('mw.teile_weichen_ab', null)], an_halter: [] }],
+    ['sitzung_unlesbar', 'keine JSON-Zeile: mw.teile_weichen_ab mit id null', { sid: DT_SID_A, zeilen: ['{'] }, { an_ausgang: [dtFehler('mw.teile_weichen_ab', null)], an_halter: [] }],
+    ['protokoll_fremd', 'der Protokollordner gehoert Person B, die Pipe misst Person A: mw.protokoll_fremd, keine Zeile (Mutant M-D5)', { sid: DT_SID_A, besitzer: DT_SID_B, zeilen: [sitzung()] }, { an_ausgang: [B('mw.protokoll_fremd')], an_halter: [] }],
+    ['zweite_sitzung', 'eine zweite Sitzungszeile auf derselben Verbindung: mw.teile_weichen_ab', { sid: DT_SID_A, zeilen: [sitzung(), sitzung({ id: 2 })] }, { an_ausgang: [OK0, B('mw.teile_weichen_ab', 2)], an_halter: [] }],
+    // die Anfrage und die Zeile an den Halter
+    ['aufruf_gueltig', 'POST /chat/completions: dieselbe Anfrage mit konto gleich der SID aus der Pipe an den Halter', { sid: DT_SID_A, zeilen: [sitzung(), aufruf()] }, { an_ausgang: [OK0], an_halter: [mitKonto(aufruf())] }],
+    ['aufruf_person_b', 'dieselbe Anfrage aus einer Pipe-Verbindung von Person B: konto ist die SID von B', { sid: DT_SID_B, zeilen: [sitzung(), aufruf()] }, { an_ausgang: [OK0], an_halter: [mitKonto(aufruf(), DT_SID_B)] }],
+    ['aufruf_get_abfrage', 'GET /models mit Abfrageteil und leerem Koerper', { sid: DT_SID_A, zeilen: [sitzung(), aufruf({ methode: 'GET', pfad: '/models', abfrage: 'a=1', koerper_b64: '', kopf: {} })] }, { an_ausgang: [OK0], an_halter: [mitKonto(aufruf({ methode: 'GET', pfad: '/models', abfrage: 'a=1', koerper_b64: '', kopf: {} }))] }],
+    ['strom_gueltig', 'modell.strom GET /responses mit den Koepfen des Handschlags', { sid: DT_SID_A, zeilen: [sitzung(), strom()] }, { an_ausgang: [OK0], an_halter: [mitKonto(strom())] }],
+    ['vorhanden_gueltig', 'schluessel.vorhanden mit ziel (Schritt 3 des Ausgangs)', { sid: DT_SID_A, zeilen: [sitzung(), vorhanden()] }, { an_ausgang: [OK0], an_halter: [mitKonto(vorhanden())] }],
+    ['suche_gueltig', 'modell.suche: nur die Form; die Suche ist unter Windows nicht gebaut (OPEN 53)', { sid: DT_SID_A, zeilen: [sitzung(), jcs({ fassung: 1, id: 1, op: 'modell.suche', pfade: ['/beispiel'], ziel: PLAN })] }, { an_ausgang: [OK0], an_halter: [jcs({ fassung: 1, id: 1, konto: DT_SID_A, op: 'modell.suche', pfade: ['/beispiel'], ziel: PLAN })] }],
+    ['konto_angegeben', 'die Anfrage nennt selbst ein konto (Person B), die Pipe misst A: mw.teile_weichen_ab, nichts an den Halter (Entscheid a; Mutant M-D1)', { sid: DT_SID_A, zeilen: [sitzung(), mitKonto(aufruf(), DT_SID_B)] }, { an_ausgang: [OK0, B('mw.teile_weichen_ab', 1)], an_halter: [], zeile_dienstteil: TW() }],
+    ['konto_eigenes', 'auch ein konto mit der eigenen SID wird abgelehnt: das Feld gibt es auf der Pipe nicht', { sid: DT_SID_A, zeilen: [sitzung(), mitKonto(vorhanden(), DT_SID_A)] }, { an_ausgang: [OK0, B('mw.teile_weichen_ab', 1)], an_halter: [] }],
+    ['vorhanden_mit_name', 'schluessel.vorhanden mit name statt ziel: auf der Pipe gibt es nur ziel', { sid: DT_SID_A, zeilen: [sitzung(), jcs({ fassung: 1, id: 1, name: 'anmeldung.copilot', op: 'schluessel.vorhanden' })] }, { an_ausgang: [OK0, B('mw.teile_weichen_ab', 1)], an_halter: [] }],
+    ['op_fremd', 'schluessel.setzen gibt es auf der Pipe nicht', { sid: DT_SID_A, zeilen: [sitzung(), jcs({ fassung: 1, id: 1, name: 'anmeldung.copilot', op: 'schluessel.setzen' })] }, { an_ausgang: [OK0, B('mw.teile_weichen_ab', 1)], an_halter: [] }],
+    ['strom_teil_ohne_strom', 'strom.teil als erste Anfrage: kein offener Strom', { sid: DT_SID_A, zeilen: [sitzung(), jcs({ daten_b64: 'AA==', fassung: 1, id: 1, op: 'strom.teil' })] }, { an_ausgang: [OK0, B('mw.teile_weichen_ab', 1)], an_halter: [] }],
+    ['ziel_nicht_in_sitzung', 'api.githubcopilot.com ist in halter.json, aber nicht in ziele der Sitzung: Ziel und Host der Zeile null', { sid: DT_SID_A, zeilen: [sitzung(), aufruf({ methode: 'GET', pfad: '/agents/swe/internal/memory/v0/enabled', koerper_b64: '', kopf: {}, ziel: 'api.githubcopilot.com' })] }, { an_ausgang: [OK0, B('mw.teile_weichen_ab', 1)], an_halter: [], zeile_dienstteil: TW('GET', '/agents/swe', null, null) }],
+    ['pfad_ohne_regel', 'POST /v1/fremd: keine Regel in halter.json (B2; Mutant M-D2)', { sid: DT_SID_A, zeilen: [sitzung(), aufruf({ pfad: '/v1/fremd' })] }, { an_ausgang: [OK0, B('mw.teile_weichen_ab', 1)], an_halter: [], zeile_dienstteil: TW('POST', '/v1/fremd') }],
+    ['methode_falsch', 'POST /models: die Regel erlaubt nur GET (B2)', { sid: DT_SID_A, zeilen: [sitzung(), aufruf({ pfad: '/models' })] }, { an_ausgang: [OK0, B('mw.teile_weichen_ab', 1)], an_halter: [], zeile_dienstteil: TW('POST', '/models') }],
+    ['pfad_unsicher', 'GET /models/../user: Segment .. (B2, Abschnitt 13.2, Stufe 3)', { sid: DT_SID_A, zeilen: [sitzung(), aufruf({ methode: 'GET', pfad: '/models/../user', koerper_b64: '', kopf: {} })] }, { an_ausgang: [OK0, B('mw.teile_weichen_ab', 1)], an_halter: [], zeile_dienstteil: TW('GET', '/models/..') }],
+    ['kopf_verboten', 'authorization in kopf: einer der 31 Namen (B2)', { sid: DT_SID_A, zeilen: [sitzung(), aufruf({ kopf: { authorization: 'Bearer x', 'content-type': 'application/json' } })] }, { an_ausgang: [OK0, B('mw.teile_weichen_ab', 1)], an_halter: [], zeile_dienstteil: TW() }],
+    ['kopf_methodenkopf', 'x-http-method-override in kopf: einer der 31 Namen (B2)', { sid: DT_SID_A, zeilen: [sitzung(), aufruf({ kopf: { 'x-http-method-override': 'DELETE' } })] }, { an_ausgang: [OK0, B('mw.teile_weichen_ab', 1)], an_halter: [], zeile_dienstteil: TW() }],
+    ['kopf_name_gross', 'Kopfname mit Grossbuchstaben: Form des Halters', { sid: DT_SID_A, zeilen: [sitzung(), aufruf({ kopf: { 'Content-Type': 'application/json' } })] }, { an_ausgang: [OK0, B('mw.teile_weichen_ab', 1)], an_halter: [], zeile_dienstteil: TW() }],
+    ['koerper_kein_base64', 'koerper_b64 ohne Form: Form des Halters', { sid: DT_SID_A, zeilen: [sitzung(), aufruf({ koerper_b64: 'abc' })] }, { an_ausgang: [OK0, B('mw.teile_weichen_ab', 1)], an_halter: [], zeile_dienstteil: TW() }],
+    ['regel_nur_in_zielliste', 'POST /agents/sessions steht in der Zielliste, halter.json ist enger: mw.teile_weichen_ab mit genau einer Zeile (Aussentest MW-W6)', { sid: DT_SID_A, halter_enger: true, zeilen: [sitzung(), aufruf({ pfad: '/agents/sessions' })] }, { an_ausgang: [OK0, B('mw.teile_weichen_ab', 1)], an_halter: [], zeile_dienstteil: TW('POST', '/agents/sessions') }],
+    ['pfad_voll', 'mit pfad_voll true steht der ganze Pfad in der Zeile', { sid: DT_SID_A, zeilen: [sitzung({ pfad_voll: true }), aufruf({ pfad: '/v1/a/b' })] }, { an_ausgang: [OK0, B('mw.teile_weichen_ab', 1)], an_halter: [], zeile_dienstteil: TW('POST', '/v1/a/b') }],
+    // die Antwort des Halters
+    ['antwort_weiter', 'beginn, teil, ende: Byte fuer Byte an den Ausgang; die Zeile schreibt der Ausgang', { sid: DT_SID_A, zeilen: [sitzung(), aufruf()], halter_antwort: [hz({ art: 'beginn', kopf: { 'content-type': 'application/json' }, status: 200 }), hz({ art: 'teil', daten_b64: 'e30=' }), hz({ art: 'ende', ok: true })] },
+      { an_ausgang: [OK0, hz({ art: 'beginn', kopf: { 'content-type': 'application/json' }, status: 200 }), hz({ art: 'teil', daten_b64: 'e30=' }), hz({ art: 'ende', ok: true })], an_halter: [mitKonto(aufruf())] }],
+    ['halter_kein_schluessel', 'halter.kein_schluessel vor beginn: unveraendert weiter, Zeile des Dienstteils 503 mw.halter_kein_schluessel', { sid: DT_SID_A, zeilen: [sitzung(), aufruf()], halter_antwort: [fehlerH('halter.kein_schluessel', 'kein Schluessel hinterlegt')] },
+      { an_ausgang: [OK0, fehlerH('halter.kein_schluessel', 'kein Schluessel hinterlegt')], an_halter: [mitKonto(aufruf())], zeile_dienstteil: zl('ziel_fehler', 'mw.halter_kein_schluessel', 503, 'POST', '/chat/completions', null) }],
+    ['halter_vertreter', 'halter.vertreter (Konto nicht in konten): wie kein Schluessel, 503 (17a.4)', { sid: DT_SID_A, zeilen: [sitzung(), aufruf({ methode: 'GET', pfad: '/models', koerper_b64: '', kopf: {} })], halter_antwort: [fehlerH('halter.vertreter', 'Vertreter ohne gueltiges Konto')] },
+      { an_ausgang: [OK0, fehlerH('halter.vertreter', 'Vertreter ohne gueltiges Konto')], an_halter: [mitKonto(aufruf({ methode: 'GET', pfad: '/models', koerper_b64: '', kopf: {} }))], zeile_dienstteil: zl('ziel_fehler', 'mw.halter_kein_schluessel', 503, 'GET', '/models', '/models') }],
+    ['halter_pfad_verboten', 'halter.pfad_verboten: 502 mw.halter_fehler; ein Unterschied nach H7 ist ein Befund von werkbank-pruefen', { sid: DT_SID_A, zeilen: [sitzung(), aufruf()], halter_antwort: [fehlerH('halter.pfad_verboten', 'Pfad nicht erlaubt')] },
+      { an_ausgang: [OK0, fehlerH('halter.pfad_verboten', 'Pfad nicht erlaubt')], an_halter: [mitKonto(aufruf())], zeile_dienstteil: zl('ziel_fehler', 'mw.halter_fehler', 502, 'POST', '/chat/completions', null) }],
+    ['halter_komprimiert', 'halter.ziel_komprimiert vor beginn: 502 mw.antwort_komprimiert', { sid: DT_SID_A, zeilen: [sitzung(), aufruf()], halter_antwort: [fehlerH('halter.ziel_komprimiert', 'Antwort komprimiert', 'ende')] },
+      { an_ausgang: [OK0, fehlerH('halter.ziel_komprimiert', 'Antwort komprimiert', 'ende')], an_halter: [mitKonto(aufruf())], zeile_dienstteil: zl('ziel_fehler', 'mw.antwort_komprimiert', 502, 'POST', '/chat/completions', null) }],
+    ['fehler_nach_beginn', 'ende mit halter.leck_gesperrt nach beginn: weiter, keine Zeile des Dienstteils (der Ausgang kennt den Status am Harness)', { sid: DT_SID_A, zeilen: [sitzung(), aufruf()], halter_antwort: [hz({ art: 'beginn', kopf: {}, status: 200 }), fehlerH('halter.leck_gesperrt', 'Antwort enthielt einen Schluessel', 'ende')] },
+      { an_ausgang: [OK0, hz({ art: 'beginn', kopf: {}, status: 200 }), fehlerH('halter.leck_gesperrt', 'Antwort enthielt einen Schluessel', 'ende')], an_halter: [mitKonto(aufruf())] }],
+    ['halter_nicht_erreichbar', 'der Halter ist im Betrieb nicht erreichbar: eigene Zeile mw.halter_fehler, Zeile des Dienstteils 502', { sid: DT_SID_A, zeilen: [sitzung(), aufruf()], halter_antwort: 'nicht_erreichbar' },
+      { an_ausgang: [OK0, B('mw.halter_fehler', 1)], an_halter: [], zeile_dienstteil: zl('ziel_fehler', 'mw.halter_fehler', 502, 'POST', '/chat/completions', null) }],
+    ['halter_unecht_betrieb', 'der Besitzer der Halter-Pipe ist nicht wb-halter, im Betrieb: mw.halter_fehler, nichts an die Pipe (Mutant M-D3)', { sid: DT_SID_A, zeilen: [sitzung(), aufruf()], halter_antwort: 'unecht' },
+      { an_ausgang: [OK0, B('mw.halter_fehler', 1)], an_halter: [], zeile_dienstteil: zl('ziel_fehler', 'mw.halter_fehler', 502, 'POST', '/chat/completions', null) }],
+    ['halter_frist', 'keine Zeile beginn binnen 600 s: eigene Zeile mw.halter_frist, Zeile des Dienstteils 504', { sid: DT_SID_A, zeilen: [sitzung(), aufruf({ methode: 'GET', pfad: '/models', koerper_b64: '', kopf: {} })], halter_antwort: 'frist' },
+      { an_ausgang: [OK0, B('mw.halter_frist', 1)], an_halter: [mitKonto(aufruf({ methode: 'GET', pfad: '/models', koerper_b64: '', kopf: {} }))], zeile_dienstteil: zl('ziel_fehler', 'mw.halter_frist', 504, 'GET', '/models', '/models') }],
+    ['vorhanden_false', 'ohne Konto der Person beim Halter: {"vorhanden":false} geht unveraendert weiter, keine Zeile (Festlegung 5)', { sid: DT_SID_A, zeilen: [sitzung(), vorhanden()], halter_antwort: [hz({ art: 'antwort', ok: true, vorhanden: false })] },
+      { an_ausgang: [OK0, hz({ art: 'antwort', ok: true, vorhanden: false })], an_halter: [mitKonto(vorhanden())] }],
+    ['vorhanden_halter_fehlt', 'schluessel.vorhanden, der Halter ist nicht erreichbar: mw.halter_fehlt (der Ausgang endet mit 75), keine Zeile', { sid: DT_SID_A, zeilen: [sitzung(), vorhanden()], halter_antwort: 'nicht_erreichbar' },
+      { an_ausgang: [OK0, B('mw.halter_fehlt', 1)], an_halter: [] }],
+    ['vorhanden_halter_unecht', 'schluessel.vorhanden, Besitzer der Halter-Pipe falsch: mw.halter_unecht (78), keine Zeile', { sid: DT_SID_A, zeilen: [sitzung(), vorhanden()], halter_antwort: 'unecht' },
+      { an_ausgang: [OK0, B('mw.halter_unecht', 1)], an_halter: [] }],
+    // der Strom nach der 101
+    ['strom_teil_weiter', 'nach beginn 101 gehen strom.teil und strom.ende dieser id unveraendert an den Halter, ohne konto', { sid: DT_SID_A, zeilen: [sitzung(), strom(), jcs({ daten_b64: 'gQA=', fassung: 1, id: 1, op: 'strom.teil' }), jcs({ fassung: 1, id: 1, op: 'strom.ende' })], halter_antwort: [hz({ art: 'beginn', kopf: {}, status: 101 })] },
+      { an_ausgang: [OK0, hz({ art: 'beginn', kopf: {}, status: 101 })], an_halter: [mitKonto(strom()), jcs({ daten_b64: 'gQA=', fassung: 1, id: 1, op: 'strom.teil' }), jcs({ fassung: 1, id: 1, op: 'strom.ende' })] }],
+    ['strom_teil_fremde_id', 'strom.teil mit einer anderen id: Abriss beider Wege, nichts weiter an den Halter, keine Zeile des Dienstteils', { sid: DT_SID_A, zeilen: [sitzung(), strom(), jcs({ daten_b64: 'gQA=', fassung: 1, id: 2, op: 'strom.teil' })], halter_antwort: [hz({ art: 'beginn', kopf: {}, status: 101 })] },
+      { an_ausgang: [OK0, hz({ art: 'beginn', kopf: {}, status: 101 })], an_halter: [mitKonto(strom())], abriss: true }],
+  ];
+  const faelle = FAELLE.map(([name, beschreibung, fall, hand]) => {
+    const ist = dtVerbindung(fall);
+    const soll = { an_ausgang: hand.an_ausgang, an_halter: hand.an_halter, zeile_dienstteil: hand.zeile_dienstteil ?? null, ...(hand.abriss ? { abriss: true } : {}) };
+    if (jcs(ist) !== jcs(soll)) abbruch(`dienstteil ${name}: Modell ${jcs(ist)} gegen ${jcs(soll)}`);
+    return { name, beschreibung, sid: fall.sid, besitzer_protokoll: fall.besitzer ?? fall.sid, halter_json: fall.halter_enger ? 'enger' : 'vorfuehrung',
+      zeilen: fall.zeilen, ...(fall.halter_antwort !== undefined ? { halter: fall.halter_antwort } : {}), erwartet: soll };
+  });
+  // Grenze je Person (Entscheid c): 64 Instanzen, 32 je SID
+  const auf = (sid, n) => Array.from({ length: n }, () => [sid, 'auf']);
+  const GRENZE = [
+    ['je_person', 'Person A haelt 32; die 33. von A schliesst der Dienstteil ohne Antwort; B wird angenommen; nach einem Ende von A wieder A (Mutant M-D4)',
+      [...auf(DT_SID_A, 32), [DT_SID_A, 'auf'], [DT_SID_B, 'auf'], [DT_SID_A, 'zu'], [DT_SID_A, 'auf']], [...Array(32).fill('angenommen'), 'geschlossen', 'angenommen', 'zu', 'angenommen']],
+    ['alle_instanzen', 'A und B halten je 32: die Pipe hat keine Instanz mehr, C bekommt vom System ERROR_PIPE_BUSY (231); nach einem Ende von A wird C angenommen',
+      [...auf(DT_SID_A, 32), ...auf(DT_SID_B, 32), [DT_SID_C, 'auf'], [DT_SID_A, 'zu'], [DT_SID_C, 'auf']], [...Array(64).fill('angenommen'), 'besetzt', 'zu', 'angenommen']],
+  ];
+  const grenze = GRENZE.map(([name, beschreibung, folge, hand]) => {
+    const ist = dtGrenze(folge);
+    if (jcs(ist) !== jcs(hand)) abbruch(`dienstteil grenze ${name}: Modell ${jcs(ist)} gegen ${jcs(hand)}`);
+    return { name, beschreibung, folge, erwartet: hand };
+  });
+  // was der Ausgang aus der Pipe macht (Abschnitt 17a.10, Punkt 5); Start ist Schritt 3, Betrieb eine Anfrage im Tunnel
+  const ABBILDUNG = [
+    ['geschlossen_ohne_byte', 'die Pipe schliesst vor der Antwort auf dienstteil.sitzung ohne ein Byte (Grenze je Person)', { exit: 75, code: 'mw.dienstteil_fehlt' }, { status: 429, code: 'mw.ausgelastet', zeile: 'ausgang' }],
+    ['pipe_besetzt', 'CreateFileW endet mit ERROR_PIPE_BUSY (231)', { exit: 75, code: 'mw.dienstteil_fehlt' }, { status: 429, code: 'mw.ausgelastet', zeile: 'ausgang' }],
+    ['pipe_fehlt', 'die Pipe besteht nicht (Fehler 2)', { exit: 75, code: 'mw.dienstteil_fehlt' }, { status: 502, code: 'mw.dienstteil_fehler', zeile: 'ausgang' }],
+    ['besitzer_falsch', 'der Besitzer der Pipe-Instanz ist nicht die SID von NT SERVICE\\wb-modellweg', { exit: 78, code: 'mw.dienstteil_unecht' }, { status: 502, code: 'mw.dienstteil_fehler', zeile: 'ausgang' }],
+    ['sitzung_abgelehnt', 'mw.teile_weichen_ab auf dienstteil.sitzung', { exit: 78, code: 'mw.dienstteil_fehler' }, { status: 502, code: 'mw.teile_weichen_ab', zeile: 'ausgang' }],
+    ['protokoll_fremd', 'mw.protokoll_fremd auf dienstteil.sitzung', { exit: 78, code: 'mw.protokoll_fremd' }, { status: 503, code: 'mw.protokoll_fremd', zeile: 'ausgang' }],
+    ['anfrage_abgelehnt', 'mw.teile_weichen_ab auf die Anfrage', null, { status: 502, code: 'mw.teile_weichen_ab', zeile: 'dienstteil' }],
+    ['protokoll_fehlt', 'mw.protokoll_fehlt: der Dienstteil konnte seine Zeile nicht anhaengen', null, { status: 503, code: 'mw.protokoll_fehlt', zeile: 'keine' }],
+    ['halter_code_vor_beginn', 'eine Zeile mit einem Code halter.* vor beginn', { exit: 78, code: 'Abschnitt 13.5, Schritt 3' }, { status: 0, code: 'Abschnitt 5.1', zeile: 'dienstteil' }],
+    ['halter_code_nach_beginn', 'ende mit einem Code halter.* nach beginn', null, { status: 0, code: 'Abschnitt 5.1, Fehler nach beginn', zeile: 'ausgang' }],
+    ['halter_fehlt', 'mw.halter_fehlt', { exit: 75, code: 'mw.halter_fehlt' }, null],
+    ['halter_unecht', 'mw.halter_unecht', { exit: 78, code: 'mw.halter_unecht' }, null],
+    ['halter_fehler', 'mw.halter_fehler', { exit: 78, code: 'mw.halter_fehler' }, { status: 502, code: 'mw.halter_fehler', zeile: 'dienstteil' }],
+    ['halter_frist', 'mw.halter_frist vom Dienstteil', { exit: 75, code: 'mw.halter_frist' }, { status: 504, code: 'mw.halter_frist', zeile: 'dienstteil' }],
+    ['frist_ausgang', 'keine Zeile beginn und kein Code binnen 610 s', { exit: 75, code: 'mw.halter_frist' }, { status: 504, code: 'mw.halter_frist', zeile: 'ausgang' }],
+    ['intern', 'mw.intern vom Dienstteil', { exit: 78, code: 'mw.dienstteil_fehler' }, { status: 502, code: 'mw.dienstteil_fehler', zeile: 'ausgang' }],
+    ['abriss', 'Abriss der Pipe ohne Code, eine nicht lesbare Zeile oder ein Code ausserhalb dieser Liste', { exit: 78, code: 'mw.dienstteil_fehler' }, { status: 502, code: 'mw.dienstteil_fehler', zeile: 'ausgang' }],
+  ];
+  const STATUS = { 'mw.ausgelastet': 429, 'mw.dienstteil_fehler': 502, 'mw.teile_weichen_ab': 502, 'mw.protokoll_fremd': 503, 'mw.protokoll_fehlt': 503, 'mw.halter_fehler': 502, 'mw.halter_frist': 504 };
+  const EXIT = { 'mw.dienstteil_fehlt': 75, 'mw.dienstteil_unecht': 78, 'mw.dienstteil_fehler': 78, 'mw.protokoll_fremd': 78, 'mw.halter_fehlt': 75, 'mw.halter_unecht': 78, 'mw.halter_fehler': 78, 'mw.halter_frist': 75 };
+  for (const [name, , start, betrieb] of ABBILDUNG) {
+    if (start && start.code.startsWith('mw.') && EXIT[start.code] !== start.exit) abbruch(`dienstteil abbildung ${name}: Exit ${start.exit} gegen ${EXIT[start.code]}`);
+    if (betrieb && betrieb.code.startsWith('mw.') && STATUS[betrieb.code] !== betrieb.status) abbruch(`dienstteil abbildung ${name}: Status ${betrieb.status} gegen ${STATUS[betrieb.code]}`);
+  }
+  const abbildung = ABBILDUNG.map(([name, beschreibung, start, betrieb]) => ({ name, beschreibung, start, betrieb }));
+  return { fassung: 1, gebaut: false,
+    hinweis: 'Vertrag 8, Abschnitt 17a.10 (Nachtrag CA1): die Pipe \\\\.\\pipe\\wb-modellweg zwischen Ausgang und Dienstteil unter Windows. Nicht gebaut; jeder Fall ist rot bis zum Bau des Dienstteils. faelle: zeilen sind die Zeilen des Ausgangs auf einer Verbindung (erst dienstteil.sitzung, dann genau eine Anfrage, im Strom danach strom.teil und strom.ende); sid ist die SID, die die Pipe misst; besitzer_protokoll der Besitzer des Protokollordners; halter_json die Regeln (vorfuehrung: die gebundenen Ziele der Vorfuehr-Zielliste, enger: ohne POST /agents/sessions); halter die Zeilen des Halters oder nicht_erreichbar, unecht, frist. erwartet.an_halter sind die Zeilen an den Halter (RFC 8785), erwartet.an_ausgang alles, was der Dienstteil dem Ausgang sendet, erwartet.zeile_dienstteil die Felder der Zeile, die der Dienstteil schreibt (null: keine). grenze: Folgen von Verbindungen je SID. abbildung: was der Ausgang aus der Pipe macht, beim Start (Exit, Code) und im Betrieb (Status, Code, wer die Zeile schreibt); status 0 heisst: nach der genannten Abbildung. Alle SIDs und Pfade sind Beispielwerte.',
+    codes: Object.fromEntries(Object.entries(DT_CODES).map(([k, [, g]]) => [k, g])), instanzen: DT_INSTANZEN, je_sid: DT_JE_SID, faelle, grenze, abbildung };
+}
+
 const dateien = {
   'faelle/anfragen.json': baueAnfragen(),
   'faelle/antworten.json': baueAntworten(),
@@ -2214,6 +2503,7 @@ const dateien = {
   'faelle/suche.json': baueSuche(),
   ...baueKopf(),
   'faelle/probelauf-websocket.json': baueProbelaufWs(),
+  'faelle/dienstteil.json': baueDienstteil(),
 };
 const ausgabe = Object.fromEntries(Object.entries(dateien).map(([k, v]) => [k, JSON.stringify(v, null, 1) + '\n']));
 if (process.argv.includes('--pruefen')) {

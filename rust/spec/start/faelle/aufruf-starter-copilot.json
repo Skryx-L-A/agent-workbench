@@ -1,5 +1,5 @@
 {
- "beschreibung": "copilot auf Cloud-Route: kein lokal_weiter, dateien mit wb-mcp.json, kein PI_OFFLINE",
+ "beschreibung": "copilot auf Cloud-Route: kein lokal_weiter, dateien mit wb-mcp.json, daten mit der Policy des Gate, kein PI_OFFLINE",
  "form": "aufruf",
  "lage": {
   "argv": [

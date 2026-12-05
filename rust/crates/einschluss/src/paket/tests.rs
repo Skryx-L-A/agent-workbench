@@ -268,6 +268,15 @@ fn the_small_enclosure_has_one_writable_bind_and_runs_the_program_with_version()
             "/srv/beispiel/heim/.cache/copilot"
         )]
     );
+    // the small enclosure ends its mounts like every profile: `/dev`, `/run` and the root read-only, after the bind
+    let bind = kopf.iter().position(|x| x == "--bind").expect("bind");
+    let ende = kopf
+        .windows(6)
+        .position(|w| w.join(" ") == "--remount-ro /dev --remount-ro /run --remount-ro /")
+        .expect("the read-only end");
+    assert!(bind < ende, "{kopf:?}");
+    // it extracts the package only: no uid 0 there
+    assert!(!kopf.iter().any(|x| x == "--uid" || x == "--gid"));
     for pflicht in [
         "--unshare-user",
         "--disable-userns",
@@ -448,6 +457,7 @@ fn sitzung_muster() -> Beschreibung {
             fassung: "0.0.88".to_owned(),
         }),
         dateien: Vec::new(),
+        daten: Vec::new(),
         umgebung: Umgebung {
             home: "/srv/beispiel/heim".to_owned(),
             path: "/usr/bin".to_owned(),

@@ -26,8 +26,9 @@ pub use datum::zeit_text;
 pub use hash::sha256_hex;
 pub use kanonisch::kanonisch;
 pub use monate::{
-    anhaengen_abgewiesen, anhaengen_gesperrt_in, anhaengen_ordnermarke, anhaengen_probelauf,
-    anhaengen_rueckfall, anhaengen_zeile, anhaengen_zeilen,
+    Oeffner, Vorgabe, anhaengen_abgewiesen, anhaengen_gesperrt_in, anhaengen_ordnermarke,
+    anhaengen_probelauf, anhaengen_rueckfall, anhaengen_zeile, anhaengen_zeile_mit,
+    anhaengen_zeilen,
 };
 pub use pruefen::{Bruch, Pruefung, ZEILE_MAX, pruefe};
 pub use quelle::{Gefunden, letzte_zeile_der_art, pruefe_quelle};

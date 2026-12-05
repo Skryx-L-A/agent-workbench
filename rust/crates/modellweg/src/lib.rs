@@ -27,6 +27,7 @@ pub mod codes;
 #[cfg(target_os = "linux")]
 mod der;
 pub mod dienst;
+pub mod dienstteil;
 pub mod eingang;
 pub mod halter;
 mod http;

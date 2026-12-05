@@ -1,0 +1,114 @@
+{
+ "name": "kosten-firma-angenommen",
+ "anforderungen": [
+  "A85",
+  "A27"
+ ],
+ "beschreibung": "ein Admin setzt kosten.preise und kosten.mitschreiben auf der Firma; der Nutzer sieht beide mit Herkunft firma und darf sie nicht ändern (nur_admin), der Admin darf; null nimmt beide zurück, danach gelten die Vorgaben {} und true",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "cloud-a": [
+       {
+        "modell": "cloud-a/modell-a",
+        "preis_ein": 3000,
+        "preis_aus": 15000
+       },
+       {
+        "modell": "cloud-a/modell-b",
+        "preis_ein": 1,
+        "preis_aus": 2
+       }
+      ],
+      "lokal": [
+       {
+        "modell": "lokal/modell-a",
+        "preis_ein": 0,
+        "preis_aus": 0
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.mitschreiben",
+    "wert": false
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000b01"
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.preise",
+    "wert": null
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.mitschreiben",
+    "wert": null
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  }
+ ]
+}

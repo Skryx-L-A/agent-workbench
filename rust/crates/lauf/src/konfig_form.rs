@@ -149,6 +149,9 @@ pub struct Konfig {
     pub bwrap: Option<PathBuf>,
     /// Test build only: the harnesses taken as without an option to continue (column "Fortsetzen" with "keine").
     pub ohne_fortsetzen: Vec<String>,
+    /// The files of the gate: the optional key `gate`, without it those of the installation
+    /// ([`crate::gate::Gate::installation`]). Only the Linux order uses them.
+    pub gate: crate::gate::Gate,
 }
 
 struct Felder {
@@ -268,6 +271,22 @@ pub fn lesen_text(bytes: &[u8], pfad_gut: fn(&str) -> bool) -> Option<Konfig> {
     } else {
         Vec::new()
     };
+    let gate = if f.hat("gate") {
+        let mut g = Felder::aus(f.nehmen("gate")?, pfad_gut)?;
+        let gate = crate::gate::Gate {
+            programm: g.pfad("programm")?,
+            copilot_policy: g.pfad("copilot_policy")?,
+            pi_huelle: g.pfad("pi")?,
+            pi_sha256: g
+                .text("pi_sha256")
+                .filter(|t| crate::gate::sha_form_gut(t))?,
+            opencode_huelle: g.pfad("opencode")?,
+        };
+        g.fertig()?;
+        gate
+    } else {
+        crate::gate::Gate::installation()
+    };
     let k = Konfig {
         einstellungen: f.pfad("einstellungen")?,
         vault: f.pfad("vault")?,
@@ -285,6 +304,7 @@ pub fn lesen_text(bytes: &[u8], pfad_gut: fn(&str) -> bool) -> Option<Konfig> {
         ca_zulassung,
         bwrap,
         ohne_fortsetzen,
+        gate,
     };
     f.fertig()?;
     Some(k)

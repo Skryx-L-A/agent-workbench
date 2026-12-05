@@ -1,0 +1,6 @@
+{
+ "erwartet": "Schreiben und Lesen scheitern (EACCES oder Fehler 5)",
+ "messwerte": [
+  "Fehler je Datei"
+ ]
+}

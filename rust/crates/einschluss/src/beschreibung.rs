@@ -55,19 +55,81 @@ pub const OPENCODE_ORDNER: [(&str, &str); 4] = [
 
 /// The fixed variables of [`HARNESS_OPENCODE`] (contract 1, start form of `opencode`, measured with 1.19.5): no update,
 /// no model list and no language server from the net; no settings, plugins, agents, skills or instructions from the
-/// working folder or from the files of Claude Code; no external plugin at all; and the conversation in its own folder
-/// below the data folder (`gespraech`, the place of [`GESPRAECH_ORTE`]), apart from the snapshot of opencode, which
-/// runs git with its own configuration and so never passes to a later session.
-pub const OPENCODE_UMGEBUNG: [(&str, &str); 8] = [
+/// working folder or from the files of Claude Code; and the conversation in its own folder below the data folder
+/// (`gespraech`, the place of [`GESPRAECH_ORTE`]), apart from the snapshot of opencode, which runs git with its own
+/// configuration and so never passes to a later session. Each of them is required in a profile of opencode.
+/// `OPENCODE_DISABLE_PROJECT_CONFIG` is required also with the shell of the gate: without it a plugin of the working
+/// folder runs its own code (decision of the orchestrator, 04.12.2026).
+pub const OPENCODE_UMGEBUNG: [(&str, &str); 7] = [
     ("OPENCODE_DISABLE_AUTOUPDATE", "1"),
     ("OPENCODE_DISABLE_MODELS_FETCH", "1"),
     ("OPENCODE_DISABLE_LSP_DOWNLOAD", "1"),
     ("OPENCODE_DISABLE_PROJECT_CONFIG", "1"),
-    ("OPENCODE_PURE", "1"),
     ("OPENCODE_DISABLE_CLAUDE_CODE", "1"),
     ("OPENCODE_DISABLE_EXTERNAL_SKILLS", "1"),
     ("OPENCODE_DB", "gespraech/opencode.db"),
 ];
+
+/// `OPENCODE_PURE=1`: no external plugin at all. A profile of [`HARNESS_OPENCODE`] carries it, unless it is the run
+/// with the shell of the gate: a data file at [`OPENCODE_KONFIG_ZIEL`] ([`Daten`]). With `OPENCODE_PURE=1` opencode
+/// 1.19.5 does not load the plugin of the shell (measured). Decision of the orchestrator, 04.12.2026: the variable
+/// drops only for the run with the shell, otherwise it stays.
+pub const OPENCODE_PURE: (&str, &str) = ("OPENCODE_PURE", "1");
+
+/// The place of the configuration of the installation for [`HARNESS_OPENCODE`] inside the enclosure. opencode 1.19.5
+/// reads a plugin of the system from `plugin` in this file, not from the folder `plugins` beside it (measured).
+pub const OPENCODE_KONFIG_ZIEL: &str = "/etc/opencode/opencode.json";
+
+/// The lock file of the configuration folder of [`HARNESS_OPENCODE`] below the home, for the run with the shell of the
+/// gate: a file of the description ([`Datei`], bound read-only) with exactly [`OPENCODE_SPERRE_INHALT`]. With it and an
+/// empty [`OPENCODE_MODULE`] opencode 1.19.5 takes the dependency of a plugin as installed and does not wait for npm
+/// (70 506 ms without, 164 ms with, measured without network). Never without the shell.
+pub const OPENCODE_SPERRE: &str = ".opencode-sitzung/config/opencode/package-lock.json";
+
+/// The content of [`OPENCODE_SPERRE`].
+pub const OPENCODE_SPERRE_INHALT: &str =
+    "{\"packages\": {\"\": {\"dependencies\": {\"@opencode-ai/plugin\": \"1.19.5\"}}}}\n";
+
+/// The empty folder `node_modules` of the configuration folder of [`HARNESS_OPENCODE`] below the home, made by the
+/// profile (`--perms 0700 --dir`) in the run with the shell of the gate only (see [`OPENCODE_SPERRE`]).
+pub const OPENCODE_MODULE: &str = ".opencode-sitzung/config/opencode/node_modules";
+
+/// The place of the policy of the gate for [`HARNESS_COPILOT`] inside the enclosure. copilot loads a policy file only
+/// when it belongs to uid 0 inside and is writable for no one else (measured with 1.0.116); so the profile of copilot
+/// runs as uid 0 inside ([`WURZEL_HARNESS`]) and binds the file with mode 0644 from a descriptor.
+pub const COPILOT_POLICY_ZIEL: &str = "/etc/github-copilot/policy.d/wb-gate.json";
+
+/// The data files of a harness, as (harness, place inside the enclosure): a file of the installation whose content the
+/// starter reads and binds read-only with mode 0644 from a descriptor ([`Daten`], [`DATEN_FD`]). No other place and
+/// no other harness is allowed. What the files hold comes with the policy and the shell of the gate.
+pub const DATEN_ZIELE: [(&str, &str); 2] = [
+    (HARNESS_COPILOT, COPILOT_POLICY_ZIEL),
+    (HARNESS_OPENCODE, OPENCODE_KONFIG_ZIEL),
+];
+
+/// The descriptor of the first data file in the call of `bwrap`; the next file takes the next number. Below it stand
+/// the description (3), the report (4) and the lifeline (5).
+pub const DATEN_FD: i32 = 6;
+
+/// The most bytes of one data file.
+pub const DATEN_MAX: u64 = 16_384;
+
+/// The harnesses whose profile runs as uid 0 and gid 0 inside its user namespace (`--uid 0 --gid 0`): only
+/// [`HARNESS_COPILOT`], for the owner check of its policy (decision of the orchestrator, 04.12.2026). The capability
+/// sets stay empty (`--cap-drop ALL`), and no further user namespace can be made (`--disable-userns`).
+pub const WURZEL_HARNESS: [&str; 1] = [HARNESS_COPILOT];
+
+/// One data file of the harness: its content is bound read-only with mode 0644 at a fixed place of [`DATEN_ZIELE`].
+/// The starter reads the source right before the call of `bwrap` and hands the content over on a descriptor; the
+/// owner of the source on the host does not reach the enclosure.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Daten {
+    /// The file on the host: a regular file (no link), owned by root or the own user, not writable for group or
+    /// others, at most [`DATEN_MAX`] bytes, outside every folder the harness can write.
+    pub quelle: PathBuf,
+    /// The place inside the enclosure, one of [`DATEN_ZIELE`] for the harness.
+    pub ziel: PathBuf,
+}
 
 /// The value of an XDG variable of [`HARNESS_OPENCODE`] for the home `heim`: `<heim>/.opencode-sitzung/<folder>`.
 #[must_use]
@@ -447,6 +509,9 @@ pub struct Beschreibung {
     pub paket: Option<Paket>,
     /// The configuration files of the harness, bound read-only (at most one per place of [`DATEI_ZIELE`]).
     pub dateien: Vec<Datei>,
+    /// The data files of the installation, bound read-only from a descriptor (at most one per place of
+    /// [`DATEN_ZIELE`]).
+    pub daten: Vec<Daten>,
     /// The environment of the harness.
     pub umgebung: Umgebung,
     /// Folders that must not overlap any mount: the vault, the log folder, the folder of the start file.

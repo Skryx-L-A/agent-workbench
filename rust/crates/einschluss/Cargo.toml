@@ -43,5 +43,11 @@ winpfad = { path = "../winpfad" }
 [lints]
 workspace = true
 
+# rustix 1.1.6 (Linux only, already in the workspace through lauf, stelle and peerkanal; no new package): the data files of
+# the installation go to `bwrap` on a descriptor without close-on-exec (`memfd_create`, `fcntl_dupfd_cloexec`, `fcntl_setfd`,
+# `open` with `O_NOFOLLOW`, `fstat`; see `src/daten.rs`). Its API is safe; the crate stays free of `unsafe`.
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs"] }
+
 [target.'cfg(windows)'.dependencies]
 dllsuche = { path = "../dllsuche" }

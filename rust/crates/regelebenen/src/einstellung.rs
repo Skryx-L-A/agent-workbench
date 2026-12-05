@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value};
 
 use crate::katalog::{self, Eintrag, KATALOG, Platz, Richtung, Typ};
+use crate::modellklassen;
 
 /// The fixed codes of `setzen` (15.4). The order of the variants is the order of the stages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -463,6 +464,9 @@ fn zusammen(
     kette: &[(String, Option<&Map<String, Value>>)],
     klassen: &[String],
 ) -> (Value, String) {
+    if e.typ == Typ::Modellklassen {
+        return modellklassen::zusammen(kette, klassen);
+    }
     let mut wert = e.vorgabe.wert();
     let mut herkunft = "firma".to_owned();
     for (name, werte) in kette {
@@ -515,6 +519,9 @@ fn zusammen(
 
 /// `true` if `neu` is looser than `oben` (section 5.2); only the directions `aus_strenger` and `schnitt` can loosen.
 fn ist_lockerung(e: &Eintrag, oben: &Value, neu: &Value) -> bool {
+    if e.typ == Typ::Modellklassen {
+        return modellklassen::ist_lockerung(oben, neu);
+    }
     match e.richtung {
         Richtung::AusStrenger => *neu == Value::Bool(true) && *oben == Value::Bool(false),
         Richtung::Schnitt => {

@@ -1,0 +1,12 @@
+{
+ "exit": 1,
+ "code": "anker.plattform",
+ "aufrufe": [],
+ "umgebung_fest": true,
+ "zeilen": [
+  "kern.abgelehnt:anker.plattform"
+ ],
+ "laufend": 41,
+ "vorgaenger": 40,
+ "hoechste_fassung": 41
+}

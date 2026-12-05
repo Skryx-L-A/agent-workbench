@@ -265,6 +265,7 @@ class Lauf:
         self.cloud_eingaben_max = k.get("probelauf", {}).get("cloud_eingaben_max")
         self.knapp = self.cloud_eingaben_max is not None
         self.nur_cloud = k.get("umfang") == "nur_cloud"  # Messbetrieb: nur die Cloud-Route (Schalter --nur-cloud)
+        self.pi = k.get("umfang") == "pi"  # pi-Betrieb: nur die lokale Route mit Harness pi, keine Cloud-Sitzung (Schalter --pi)
         self.cloud_eingaben = 0  # angenommene Eingaben an Cloud-Sitzungen
         self.eingaben_je_sitzung = {}
         self.gegenprobe = {"weg": None, "neue_sitzungen": None, "neue_kinder": None}  # Gegenprobe von S1 (Messweg und zwei Zahlen)

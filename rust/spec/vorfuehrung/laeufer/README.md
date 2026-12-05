@@ -10,13 +10,13 @@ Nur Python-3-Standardbibliothek (getestet mit 3.9), Aufruf immer `python3 -I -B`
 python3 -I -B drehbuch.py --ziel attrappe [--fehler <name,...>] [--nur S3,S4] [--browser aus|auto|playwright]
                           [--seite-ordner <ordner>] [--vault <vorfuehr-vault>] [--konfig <datei>] [--arbeit <ordner>] [--json <datei>|-] [--behalte]
 python3 -I -B drehbuch.py --ziel echt   --konfig <datei>          Schritte gegen eine laufende Testinstallation
-python3 -I -B drehbuch.py probelauf --ergebnis <datei> [--konfig <datei>] [--nur-cloud]   Probelauf auf dem Zielrechner (`--nur-cloud`: Messbetrieb, siehe unten)
+python3 -I -B drehbuch.py probelauf --ergebnis <datei> [--konfig <datei>] [--nur-cloud | --pi]   Probelauf auf dem Zielrechner (`--nur-cloud`: Messbetrieb, `--pi`: pi-Betrieb ohne Konto, siehe unten)
 python3 -I -B drehbuch.py pruefe-ergebnis <datei> [--konfig <datei>] [--verboten <wert>]...
 python3 -I -B drehbuch.py selbsttest-ergebnis [--vault <vorfuehr-vault>]
 python3 -I -B mutationsprobe.py [--nur <fehler,...>] [--vault ...] [--browser playwright] [--ohne-browser]
 ```
 
-Exit von `probelauf`: 0 bestanden; 1 ein Schritt nicht bestanden; 2 Aufruffehler; 3 eine Voraussetzung fehlt; **4 nur mit `--nur-cloud`** (Teilumfang ohne roten Schritt; mit einem roten Schritt 1; nie 0).
+Exit von `probelauf`: 0 bestanden (mit `--pi`: die Schritte der lokalen Route bestanden, siehe „pi-Betrieb“); 1 ein Schritt nicht bestanden; 2 Aufruffehler; 3 eine Voraussetzung fehlt; **4 nur mit `--nur-cloud`** (Teilumfang ohne roten Schritt; mit einem roten Schritt 1; nie 0).
 Exit von `--ziel`: 0 grün; 1 ein Schritt rot, offen oder übersprungen; 2 Aufruf- oder Konfigurationsfehler; 3 Aufbau des Ziels gescheitert.
 Der Läufer nimmt den Vorführ-Vault aus dem Repo (`rust/spec/such-socket/vorfuehr-vault/`, 21 Notizen, N-S mit `MS-3P8`). `--vault` überschreibt den Ort.
 
@@ -36,6 +36,7 @@ Der Läufer nimmt den Vorführ-Vault aus dem Repo (`rust/spec/such-socket/vorfue
 | `attrappen/` | Attrappen von Brücke, Kern-Dienst, Einschluss, Agent, Suche (`such.py`), Tor (`darf.py`), Kette (`kette.py`), Seite (`seite.html`), `werkbank-modellweg` (`modellweg.py`: Prüfinstanz und Suche nach dem Schlüssel) |
 | `test_strom.py` | der Strom-Client gegen Rahmen nach den Verträgen: Rahmenleser, Rasterrahmen mit und ohne Deflate (Beispielrahmen des Crates `rasterauszug`), kaputte Rahmen (fail closed), Verlauf mit einem `FERTIG`-Token über zwei Rahmen, zwei Zeilen und eine umgebrochene Zeile, dazu der ganze Weg über einen kleinen Prüftisch-Server |
 | `attrappen/copilot_attrappe.py` | Attrappe der Copilot CLI für an earlier test run, siehe „Attrappe der Copilot CLI“; nicht in der Lieferliste |
+| `test_pi_betrieb.py` | der pi-Betrieb `--pi`: ganzer Lauf gegen die lokale Route der Attrappe, ohne Route und Route nicht erreichbar, `pruefe_route_lokal`, Form, Voraussetzungen |
 | `test_einstart.py` | ein Start, höchstens zwei Cloud-Eingaben, `--nur-cloud`, Markerliste, Markerdatei für den Kern (Stub für `systemctl` aus `test_dienste.py`) |
 | `test_copilot_attrappe.py` | die Attrappe der Copilot CLI an einem Pseudoterminal gegen einen lokalen Proxy und ein Prüfziel mit Test-CA |
 | `test_suche_attrappe.py` | die 43 Fälle aus `rust/spec/modellweg/faelle/suche.json` gegen die Attrappe der Suche, dazu zwei Mutationen |
@@ -290,6 +291,52 @@ Im echten Lauf kämen bei sichtbarem Such-Prozess in E3 zwei Eingaben dazu (Sign
 - ohne den Schalter bleibt alles wie vorher (`umfang` = `voll`, Exit 0, 1, 2, 3).
 
 Tests: `test_einstart.py`, Klassen `NurCloudLauf` (ganzer Lauf gegen die Attrappen: Exit 4, alle Cloud-Teile grün und trotzdem nie bestanden, Codes je Schritt) und `NurCloudRot` (mit einem roten Schritt Exit 1), `CloudEingaben` (die dritte Eingabe weist der Läufer vor der Brücke ab), `Form`, `VoraussetzungenNurCloud`, `NurCloudExit` (Exit 3 bei fehlender Voraussetzung, Exit 1 bei einer Meldung beim Aufräumen); `test_werkbank_probelauf.py`.
+
+## pi-Betrieb `--pi` (05.12.2026, Entscheid des Orchestrators)
+
+`drehbuch.py probelauf --pi` (und `werkbank-probelauf --pi`, der ihn weiterreicht) fährt den Probelauf ohne Konto: Harness `pi`, Route
+`lokal` mit dem festen Modell, keine Anmeldung, kein Halter, keine Modellliste des Halters, kein Gateway der Firma, kein Schlüssel des
+Gateways. Es ist wie `--nur-cloud` ein **Messbetrieb**, kein voller Probelauf; `rust/spec/VERTRAEGE.md` nennt ihn nicht. Er schließt `--nur-cloud` aus (Exit 2).
+
+**Aufruf.**
+
+```
+python3 -I -B drehbuch.py probelauf --ergebnis <datei> --konfig <datei> --pi
+werkbank-probelauf --ergebnis <datei> --pi        # fragt weder die Adresse noch den Schlüssel des Gateways, `--neu-einrichten` ist ausgeschlossen
+```
+
+**Voraussetzung.** Die Einstellungsdatei des Laufs trägt die Route `lokal` mit `ziel` (`http://127.0.0.1:<port>/v1` oder `http://localhost:<port>/v1`,
+Art `lokal`) und `modell`, und diese Route antwortet. Das feste Modell der lokalen Sitzung steht wie bisher in `start.lokal.modell` der
+Konfiguration, Harness `pi`. Eine neue Konfigurationsdatei oder ein neuer Block ist nicht nötig: `start.lokal` und der Harness-Block `pi`
+gab es schon. Die Prüfung `ablauf.pruefe_route_lokal` fragt `GET <ziel>/models` ohne Proxy und ohne einem Weiterleiter zu folgen; ein Ziel
+außerhalb des eigenen Rechners fragt der Läufer nie. Erreichbar heißt Status 200, 401 oder 403; bei 200 mit Liste muss das feste Modell darin
+stehen. Ob `lauf` das Modell beim Start auch anbietet, misst `lauf` selbst (Schritt 4b, Liste am Ziel der Route; `rust/crates/lauf/src/ablauf.rs`
+`modellliste` kann das für `pi` schon, ohne Änderung). Im echten Lauf geschieht die Prüfung vor Kern und Brücke, gegen die Attrappen nach dem Aufbau des Ziels.
+
+**Was läuft.** S5, E4-lokal, E5 und E6, jeweils nur mit lokalen Sitzungen (Harness `pi`). Jede Sitzung dieses Laufs hat Harness `pi`, Route `lokal`
+und das feste Modell. Es gibt keinen Start der Copilot CLI (`copilot_starts` 0, `cloud_eingaben` 0) und keine Cloud-Sitzung; deshalb entfallen in
+diesen Schritten die Teile der Cloud-Route (die Gegenprobe A48 in S5, die Netzgrenze der Cloud-Sitzung in E5, die vier Starts mit dem Harness der
+Cloud-Route in E6, die `lauf` ohne Modellliste schon vor der Ordnermarke abwiese). S1 bis S4, E1 bis E3 und E4-cloud laufen nicht: Sie stehen mit
+`<schritt>.nur_pi` in `fehlercode` und `offen`, nie grün.
+
+**Ergebnisdatei** (Form wie sonst, keine Inhalte): `umfang` `pi`, `kennzeichnung` `Pi-Betrieb`. `bestanden` ist wahr, wenn keine Voraussetzung
+fehlt und jeder Schritt der lokalen Route (S5, E4-lokal, E5, E6) grün ist; die Schritte der Cloud-Route zählen nicht. `pruefe_form` prüft
+das und verlangt für jeden dieser Schritte `<schritt>.nur_pi`. Die Konsole schreibt `Pi-Betrieb: nur die lokale Route mit Harness pi gemessen, die
+Cloud-Route nicht, kein voller Probelauf`; die Zeile `Probelauf: bestanden` heißt hier nur: die lokale Route besteht. Wer die Datei auswertet,
+muss `umfang` lesen.
+
+**Exit** (`probelauf` und `werkbank-probelauf`): 0 die Schritte der lokalen Route bestehen; 1 ein Schritt davon nicht, oder eine Meldung beim
+Aufräumen; 2 Aufruffehler (auch `--pi` zusammen mit `--nur-cloud`); 3 eine Voraussetzung fehlt, mit fester Zeile auf der Konsole und dem Code
+in der Datei: `gateway.nicht-erreichbar` (keine Route `lokal` mit Ziel und Modell, ein Ziel außerhalb des eigenen Rechners oder keine Antwort der
+Route; Satz „Die lokale Route ist nicht gesetzt oder nicht erreichbar. …“), `gateway.modell-gesperrt` (die Route bietet das feste Modell nicht an),
+`konfiguration.fehlt` (kein `start.lokal` mit Harness `pi` und festem Modell), `vault.unvollstaendig`, `einstellungen.abweichend` und die übrigen
+Voraussetzungen, die nicht zum Gateway oder zur Copilot CLI gehören. Entfallen im pi-Betrieb: `copilot.nicht-angemeldet`, `halter.startet-nicht`,
+`modellweg.schluessel-fehlt`, `modellwahl.*` und die Prüfinstanz des Gateways.
+
+**Tests:** `test_pi_betrieb.py` (ganzer Lauf gegen die Modell-Attrappe der lokalen Route `drehbuchlib/modell.py`: Exit 0, jede Sitzung Harness `pi`,
+Route `lokal`, festes Modell, keine Liste im Heim; ohne Route und mit nicht erreichbarer Route Exit 3 mit festem Satz; `pruefe_route_lokal` gegen
+einen eigenen Server; Form; Voraussetzungen ohne Anmeldung und Schlüssel; Gegenprobe ohne `--pi`: dieselbe Konfiguration verlangt die Liste des
+Halters), `test_werkbank_probelauf.py` (der Befehl reicht `--pi` weiter und fragt dann nichts ab).
 
 ## Markerliste und Markerdatei für den Kern (Teil E, Nachträge 1 bis 5; Quelle: 21.11.)
 

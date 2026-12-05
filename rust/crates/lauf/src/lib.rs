@@ -30,6 +30,7 @@ pub mod dateien;
 pub mod datenordner;
 pub mod einschlussdatei;
 pub mod fehler;
+pub mod gate;
 #[cfg(unix)]
 pub mod gateway;
 #[cfg(unix)]

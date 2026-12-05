@@ -53,7 +53,8 @@ programm usr/lib/werkbank/werkbank-gate bin:gate:wb-gate
 # The shells of pi and opencode around the hook program (contract rust/spec/gate, section 9, E2): own files of the project, shipped
 # unchanged. Source form eigen:<path below rust/>:<sha256> (contract rust/spec/paket, "Quellenform eigen:"); the exclusion list lifts `*.js`
 # for exactly these targets with `!<target>`. Only the targets listed in bau.py, EIGEN_ZIELE, come in through this form.
-daten usr/lib/werkbank/gate/pi/wb-gate.js eigen:huellen/pi/wb-gate.js:c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262
+# pi: version 2 of the shell (the line for the pre-run of the start). alt: version 1 with sha256 c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262.
+daten usr/lib/werkbank/gate/pi/wb-gate.js eigen:huellen/pi/wb-gate.js:e9d86c7326ca113de1a51aff5678b8ef27958ab7511f5792b93cf218ecaec832
 daten usr/lib/werkbank/gate/opencode/wb-gate.js eigen:huellen/opencode/wb-gate.js:a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d
 programm usr/lib/werkbank/probelauf/drehbuch.py datei:spec/vorfuehrung/laeufer/drehbuch.py
 programm usr/lib/werkbank/probelauf/drehbuchlib/ablauf.py datei:spec/vorfuehrung/laeufer/drehbuchlib/ablauf.py

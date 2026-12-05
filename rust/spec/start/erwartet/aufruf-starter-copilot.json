@@ -19,6 +19,12 @@
     "ziel": "<heim>/.copilot/wb-mcp.json"
    }
   ],
+  "daten": [
+   {
+    "quelle": "/usr/share/werkbank/vorlage/copilot-policy-wb-gate.json",
+    "ziel": "/etc/github-copilot/policy.d/wb-gate.json"
+   }
+  ],
   "umgebung_des_harness_nicht": [
    "PI_OFFLINE",
    "PI_TELEMETRY"

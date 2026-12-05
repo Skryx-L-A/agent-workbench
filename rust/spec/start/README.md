@@ -79,7 +79,7 @@ allein ist ungültig. Namen wie `.versteckt` oder `...x` sind gewöhnliche Segme
 |---|---|---|---|---|---|
 | `claude` | Cloud-Harness | nur `cloud` | `claude --model <modell>` | nein, bleibt als Eintrag | `--resume <uuid>` |
 | `copilot` | Cloud-Harness | nur `cloud` | `copilot --model <modell>` (ein Modell mit `auto` als eigenem Glied endet vor jedem Kind mit `lauf.modell_auto`, Abschnitt „Sperre `auto`“; alt: „bei `modell` gleich `auto`: `copilot --model auto --auto-tier efficiency`“; ohne `modell`: nur `copilot`, Abschnitt „copilot ohne Modell“) `--disable-builtin-mcps --additional-mcp-config @<heim>/.copilot/wb-mcp.json` und je Wert aus `harness.copilot.werkzeuge_ohne_rueckfrage` (Vertrag 2) `--allow-tool <wert>` | ja, Cloud-Route | `--resume=<uuid>` |
-| `pi` | lokaler Harness | nur `lokal` | `pi --provider wb-lokal --model <modell>` | ja, lokale Route | `--session <uuid>` |
+| `pi` | lokaler Harness | nur `lokal` | `pi --no-extensions -e <hülle> --provider wb-lokal --model <modell>` (Linux; `<hülle>` ist die Hülle des Gate, Abschnitt „Einrichtung des Gate“; alt: `pi --provider wb-lokal --model <modell>`) | ja, lokale Route | `--session <uuid>` |
 | `opencode` | lokaler Harness (Entscheid des Betreibers, 27.11.2026) | nur `lokal` | `opencode --model wb-lokal/<modell>` | ja, lokale Route (Pilot) | keine (Abschnitt „opencode“) |
 
 Ein Cloud-Harness läuft nur mit einer Cloud-Route, ein lokaler Harness nur mit einer lokalen Route. Sonst gilt
@@ -129,7 +129,11 @@ des Wirts bleibt außerhalb.
   `OPENCODE_DISABLE_AUTOUPDATE=1`, `OPENCODE_DISABLE_MODELS_FETCH=1`, `OPENCODE_DISABLE_LSP_DOWNLOAD=1`,
   `OPENCODE_DISABLE_PROJECT_CONFIG=1`, `OPENCODE_PURE=1`, `OPENCODE_DISABLE_CLAUDE_CODE=1`, `OPENCODE_DISABLE_EXTERNAL_SKILLS=1`,
   `OPENCODE_DB=gespraech/opencode.db` und `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` als
-  `<heim>/.opencode-sitzung/config`, `…/data`, `…/state` und `…/cache`.
+  `<heim>/.opencode-sitzung/config`, `…/data`, `…/state` und `…/cache`. Jede dieser Variablen ist Pflicht, außer
+  `OPENCODE_PURE=1`: Sie fällt nur im Lauf mit der Hülle des Gates, also wenn die Beschreibung in `daten` die Datei
+  `/etc/opencode/opencode.json` trägt; dort ist sie verboten (Exit 5). `OPENCODE_DISABLE_PROJECT_CONFIG=1` bleibt in jedem Lauf
+  Pflicht (Entscheid des Orchestrators, 04.12.2026; Abschnitt „Datendateien, Wurzel von copilot und nur lesende Wurzel“;
+  alt: „`OPENCODE_PURE=1` immer“).
 - **copilot** (Schlüsselweg Option (a), Projektentscheid, 20.11.2026; Messung zum Token der Copilot CLI mit 1.0.88, der
   dort eingesetzten Version). Der Starter setzt in der Umgebung des Harness (aus dem Feld `cloud` der Beschreibung, nur wenn es gesetzt ist;
   `einschluss/src/profil.rs:513-522`):
@@ -1016,10 +1020,62 @@ die Gegenproben prüfen Tests mit einer Attrappe des Traits auf jedem System.
   69 `lauf.einschluss_fehlt` für „nicht umgelenkt“ und für jeden Fehler von 6a und 6b, die übrigen wie im Punkt „Schritte 5 bis 5d
   unter Windows“. Der erste Fehler beendet den Start, kein späterer Schritt läuft dann. Das Ergebnis der Kette mit dem Griff des
   Arbeitsordners und den offenen Ordnern der Einschlussdatei lebt bis zum Ende.
-- **Ende.** Danach endet das Programm vor Schritt 6c mit 69, `lauf.einschluss_fehlt` (`plattform::luecke`), denn die Windows-Form
-  von Schritt 6c fehlt noch. Das ist ein Zwischenstand und fail closed, bis Schritt 6c gebaut ist (Entscheid des Orchestrators,
-  01.12.2026, F6: Rust-VM-Tests bis 6c). Mit `--meldung` geht dieselbe Zeile `69 lauf.einschluss_fehlt` an den Dienst. Das
-  Programm startet kein Kind; eigene Dateien sind nur die der Ordnermarke von Schritt 5b. alt: „Danach endet das Programm in
+- **Schritte 6c und 6d bis zu den Freigaben (Fortschreibung 04.12.2026).** Danach laufen die Schritte 6c und 6d des Vertrags
+  `windows-einschluss` bis vor die Freigaben (`ablauf_win::steuer::schritte_6c_6d`). Schritt 6c nimmt die SID des Kontos
+  `NT SERVICE\wb-plattform` vom System (`winsys::konto_sid`). Die Pipe `\\.\pipe\wb-plattform` öffnet erst die erste Anfrage; sie
+  prüft den Besitzer der Pipe-Instanz gegen diese SID, bevor ein Byte hinausgeht (`winsys::steuer_anfrage`, Frist 3 s). Ein
+  eigenes „nur öffnen“ gibt es nicht; die Wirkung ist gleich (hergeleitet). Schritt 6d sendet
+  `{"op":"projekt_neu","ordner":"<Ordner-Schlüssel aus 6b>"}`, verlangt genau die Antwort `{"ok":true,"sid":"<SID>"}` mit einer
+  AppContainer-SID (`S-1-15-2-` und sieben Zahlen), legt dann das Profil an oder öffnet es (`winsys::appcontainer_name`,
+  `winsys::profil_anlegen`) und verlangt, dass der Name die Form `wb.` und 32 kleine Hexzeichen hat und die SID des Profils gleich
+  der SID der Antwort ist. Jeder Fehler ist 69, `lauf.einschluss_fehlt`: kein Konto des Dienstes, keine Antwort, ein fremder
+  Besitzer der Pipe, eine Abweisung `{"ok":false,…}`, eine Antwort mit fehlendem oder weiterem Feld, kein Profil, zwei
+  verschiedene SIDs. Fälle: `rust/crates/lauf/src/ablauf_win/steuer/tests.rs` und zwei Ganzläufe in
+  `rust/crates/lauf/src/ablauf_win/tests.rs` (auf jedem System, mit Attrappe).
+- **Schritt 7a als Baustein (Fortschreibung 04.12.2026).** Gebaut ist der Start eines Helfers der Sitzung
+  (`ablauf_win::hilfe::starten`): ein eigener Job mit `KILL_ON_JOB_CLOSE` (`winsys::im_job_starten`), leere Umgebung bis auf
+  `SystemRoot` vom System (hergeleitet: Winsock braucht sie; der VM-Satz misst es), leere Standardeingabe, verworfene
+  Standardfehlerausgabe und genau eine Bereitzeile auf der Standardausgabe binnen 10 s, höchstens 256 Byte vor dem LF. Die
+  Suche verlangt genau `{"bereit":true}`, ein Helfer mit Sitzungsport genau `{"bereit":true,"port":<n>}` mit `n` von 1 bis
+  65535. Der Such-Prozess (`ablauf_win::hilfe::suche_starten`) bekommt die Pipe `\\.\pipe\wb-such-<32 Hexzeichen Zufall>`, die
+  Argumente der Unix-Form ohne `--socket-rechte` und dazu `--paket-sid` mit der SID aus 6d. Codes: kein Zufall oder fehlendes
+  Programm 69 `lauf.suche_fehlt`, keine Bereitschaft 69 `lauf.suche_nicht_bereit`. Der Ablauf ruft den Baustein erst, wenn die
+  Freigaben von 6d gebaut sind; bis dahin endet er vorher (Punkt „Ende“). Fälle: `rust/crates/lauf/src/ablauf_win/hilfe/tests.rs`.
+- **Schritt 7b als Baustein (Fortschreibung 04.12.2026).** Der Modellweg startet über denselben Helferstart in eigenem Job und
+  hört selbst auf seinem Sitzungsport; „Lauf starten“ nimmt den Port aus der Bereitzeile (`ablauf_win::modellweg`). Nur die
+  lokale Route hat unter Windows einen Modellweg: Betriebsart `openai-lokal` mit den Argumenten der Unix-Form ohne `--socket` und
+  `--socket-rechte`, also `--betriebsart`, `--sitzung`, `--route`, `--protokoll`, `--ziel`, `--modell` (bei einer Route ohne
+  Modell das der Startdatei) und `--schluessel-datei`. Jeder Fehler ist nach der Tabelle des Vertrags `windows-einschluss` 69,
+  `lauf.einschluss_fehlt`: eine Cloud-Route (der Ausgang ist nicht gebaut; er startet später als eigene Funktion über denselben
+  Helferstart), eine Route ohne Ziel, Modell oder Schlüsseldatei, ein fehlendes Programm, keine Bereitzeile mit Port. Unter Unix
+  gelten für dieselben Fälle `lauf.modellweg_fehlt` und `lauf.modellweg_nicht_bereit`; unter Windows gilt die Tabelle des
+  Vertrags `windows-einschluss`. Fälle: `rust/crates/lauf/src/ablauf_win/modellweg/tests.rs`.
+- **Schritt 8 als Baustein (Fortschreibung 04.12.2026).** Gebaut sind die reinen Teile der Übergabe (`ablauf_win::uebergabe`):
+  das argv des Agenten, das argv des Starters in der Form `geerbt` und die Umgebung des Agenten. pi startet als
+  `<bun> --no-install <cli.js>` mit den Argumenten der Unix-Form; opencode mit den Argumenten der Unix-Form. Jeder andere Harness
+  hat unter Windows noch keine Form. Das argv des Starters ist `<programme.kind> --starter geerbt --einschluss <Name aus 6d>
+  <Ordner> <Sitzung> <Ports, mit Komma> -- <argv des Agenten>`. Die Umgebung ist leer bis auf die Liste des Vertrags
+  `windows-einschluss` („Umgebung des Agenten“, „Vorprobe V1“ Punkt 4): `PATH` aus den Programmordnern, `System32` und
+  PowerShell, `SystemRoot`, `TEMP` und `TMP` als `<AC-Ordner>\Temp`, `USERPROFILE` als AC-Ordner, `APPDATA` als
+  `<AC-Ordner>\Roaming`, `LOCALAPPDATA` der Person, `HOMEDRIVE` und `HOMEPATH` aus dem AC-Ordner. Dazu kommen bei pi
+  `PI_CODING_AGENT_DIR` und `PI_OFFLINE=1`, bei opencode `OPENCODE_CONFIG_CONTENT`, `OPENCODE_DISABLE_AUTOUPDATE=1` und
+  `OPENCODE_DISABLE_MODELS_FETCH=1`. Die Anbieterdatei von pi und die Konfiguration von opencode sind die der Unix-Form mit
+  `http://127.0.0.1:<Sitzungsport>/v1` statt der Grundadresse; steht die Grundadresse nicht genau einmal im Text, gibt es keine
+  Konfiguration (fail closed). Der Start des Starters (`ablauf_win::uebergabe::uebergeben`) gibt ihm den Arbeitsordner und
+  diese Umgebung und sonst keine (Vertrag `dienst`, Abschnitt 21a Punkt 5); Standardeingabe, -ausgabe und -fehlerausgabe sind
+  die des Programms. Entsteht kein Prozess, endet der Start mit 69,
+  `lauf.harness_fehlt`, wie ein gescheitertes exec unter Unix, und die Zeile des Fehlers geht an den Dienst. Entsteht er, geht
+  sofort `laeuft` an den Dienst, die Verbindung schließt, und das Programm wartet auf den Starter. Es endet mit dessen Exitcode;
+  ein Starter ohne Exitcode ist 70, `lauf.intern`. Der Ablauf ruft den Baustein erst nach den Freigaben von 6d. Fälle:
+  `rust/crates/lauf/src/ablauf_win/uebergabe/tests.rs`.
+- **Ende.** Danach endet das Programm an den Freigaben von Schritt 6d mit 69, `lauf.einschluss_fehlt` (`plattform::luecke`), denn
+  deren Windows-Form fehlt noch. Das ist ein Zwischenstand und fail closed, bis die Freigaben gebaut sind. Projekt beim Dienst und
+  Profil bestehen dann; jeder spätere Start legt beide wirkungsgleich an, und `einschluss-loeschen` entfernt sie (Entscheid der
+  Spur, 04.12.2026, unten Punkt 4). Mit `--meldung` geht dieselbe Zeile `69 lauf.einschluss_fehlt` an den Dienst. Das Programm
+  startet kein Kind; eigene Dateien sind nur die der Ordnermarke von Schritt 5b. alt: „Danach endet das Programm vor Schritt 6c mit
+  69, `lauf.einschluss_fehlt` (`plattform::luecke`), denn die Windows-Form von Schritt 6c fehlt noch. Das ist ein Zwischenstand und
+  fail closed, bis Schritt 6c gebaut ist (Entscheid des Orchestrators, 01.12.2026, F6: Rust-VM-Tests bis 6c).“ Davor: „Danach endet
+  das Programm in
   Schritt 5 mit 69, `lauf.einschluss_fehlt` (`plattform::luecke`), denn die Windows-Form der Schritte 5 bis 5d fehlt noch. Vertrag 1
   kennt für Schritt 5 keinen Code einer fehlenden Form; 69 ist der Code, mit dem ein System ohne Einschluss endet (Schritt 6
   außerhalb von Linux). Mit `--meldung` geht dieselbe Zeile `69 lauf.einschluss_fehlt` an den Dienst. Das Programm schreibt keine
@@ -1033,6 +1089,28 @@ Dieser Nachtrag ersetzt für Windows die Sätze über das Ende in Schritt 1 und 
 Schritt 6 der Tabelle „Ablauf vor dem exec“. alt: „Mit `--meldung` endet Schritt 1 mit 69, `lauf.meldung_fehlt`, denn der Client für
 den AF_UNIX-Socket des Dienstes fehlt. Ohne `--meldung` endet Schritt 2 mit 66, `lauf.datei_modus`, denn die Prüfung der Startdatei
 (eigene DACL statt Modus 0600) fehlt. Das Programm öffnet die Startdatei dabei nicht.“
+
+**Schritte 6c bis 8c unter Windows: Entscheide der Spur (Entscheid der Spur, 04.12.2026).** Die Schritte 8a bis 8c führt „Lauf
+starten“ nicht selbst aus. Nach Schritt 7b startet es den Starter von `wb-dienst` in der Form `geerbt` (Vertrag `dienst`, Abschnitt
+21a Punkt 5, Nachtrag 30.11.2026). Für diesen Weg gilt:
+1. **Pfad des Starters.** Der Pfad von `wb-dienst.exe` kommt aus `programme.kind` in `lauf.json`. Grund: Unter Windows halten die
+   Administratoren diese Datei (Schritt 3), es gibt keinen neuen Schlüssel, und kein Name des Produktordners ist nötig.
+2. **Gemeinsame Stellen.** Der Windows-Arm von `plattform::luecke`, der Windows-Zweig von `rust/crates/lauf/src/main.rs` und die
+   Windows-Sätze der Zeile von Schritt 6 in der Tabelle „Ablauf vor dem exec“ wachsen mit den Schritten. Grund: Ohne sie bliebe das
+   Ende 69 stehen, und der Exitcode des Agenten erreichte den Dienst nicht.
+3. **Meldezeile nach der Übergabe.** Mit `--meldung` schreibt „Lauf starten“ die Zeile `laeuft`, sobald der Prozess des Starters
+   entstanden ist, und schließt danach die Verbindung. Ein späterer Fehler des Starters (etwa 69 nach `lauf_start`) erscheint als
+   Exitcode, wie unter Unix nach dem exec. Grund: Unter Unix meldet der Halteprozess `laeuft` nach dem gelungenen exec des
+   Starters; das ist hier der gelungene Start seines Prozesses.
+4. **Reihenfolge in 6d bis zu den Freigaben.** `projekt_neu` und das Profil laufen; das Ende liegt bei den Freigaben, bis deren
+   Windows-Form gebaut ist. Grund: Die Antwort von `projekt_neu` und der Vergleich der SIDs sind so schon echt geprüft. Sperre und
+   Profil sind wirkungsgleich wiederholbar, und `einschluss-loeschen` entfernt sie.
+5. **Bun für pi.** Bun liegt in `<Produktordner>\lib\bun\bun.exe`; der Produktordner ist der Elternordner des Ordners von
+   `programme.kind`. `harness.pi` nennt den Einstieg `cli.js`. Einen Schlüssel `harness.bun` gibt es nicht. Grund: Beide Pfade
+   kommen so aus der Datei der Administratoren, nie aus Umgebung, Startdatei oder vom Agenten. Das schließt für den Ort von Bun
+   die Frage des Schritts L5 im Absatz „pi unter Windows: Start mit Bun“; der Ort des Einstiegs im Paket bleibt OPEN 36.
+6. **Keine Sitzungsoption.** Unter Windows bekommt der Agent weder `--session-id` noch eine Option zum Fortsetzen. Grund: Die
+   Gesprächsablage der Harnesses hat unter Windows noch keine Form; ohne sie bliebe die Option ohne Ort, an dem sie gilt.
 
 **Schritte 5 bis 5d unter Windows (Nachtrag 01.12.2026; Entscheide des Orchestrators F2, F3, F4 und F8, 01.12.2026).** Die
 Windows-Form der Schritte 5 bis 5d ist gebaut, als eigene Funktion `ordnerschritte::pruefen` in `rust/crates/lauf/src/ordnerschritte.rs`
@@ -1127,12 +1205,12 @@ L5. Woher der Einstieg von pi unter Windows kommt, ist offen (Paketvertrag, OPEN
 | 5b | Ordnermarke prüfen und schreiben (siehe „Ordnermarke“) | 78, `lauf.ordner_marke_kaputt` (auch die weiteren Wege unter „Prüfung in Schritt 5b“); 78, `lauf.ordner_marke_kennung`; 77, `lauf.ordner_anderer_kunde`; 77, `lauf.ordner_hoeher_markiert` |
 | 5c | neben der Startdatei liegt weder `suche.pid` noch `modellweg.pid` (auch kein Verweis dieses Namens): Das Programm schreibt nie über eine Datei, und ein Ordner, den mehrere Sitzungen teilen (etwa das Heim), kann noch Dateien eines früheren Laufs tragen; kein Kind ist gestartet, die Datei bleibt | 73, `lauf.startordner_belegt` |
 | 5d | nur Fassung 2 mit `fortsetzung_von` nicht `null`: Option zum Fortsetzen, Gespräch der Vorgängersitzung (siehe „Fassung 2: `fortsetzung_von` und Fortsetzen“) | 69, `lauf.fortsetzung_unmoeglich`; 66, `lauf.fortsetzung_fehlt`; 65, `lauf.fortsetzung_kaputt`; 65, `lauf.fortsetzung_fremd`; 73, `lauf.sitzung_belegt` |
-| 6 | Einschluss ist verfügbar (Variante A oder B). Der Code (`ablauf.rs:424-460`) prüft fünf Bedingungen: das System ist Linux; der Starter (im Prüfbau `bwrap`) ist ausführbar; Deskriptor 3 ist reservierbar; kein Deskriptor außer den eigenen der Meldung ist geerbt; bei `copilot` auf einer Cloud-Route ist die Verteilung bekannt, also der Ort des System-Bundles. Unter Windows gelten fuer die Schritte 6 bis 8 die Schritte 6a bis 8c des Vertrags windows-einschluss; bis sie gebaut sind, endet Schritt 6 ausserhalb von Linux mit 69 (ablauf.rs einschluss_pruefen). Unter Windows erreicht der heutige Stand Schritt 6 nie: Er endet in Schritt 1 (mit `--meldung`, 69 `lauf.meldung_fehlt`) oder in Schritt 2 (ohne, 66 `lauf.datei_modus`), siehe „Plattformen in Fassung 1“; auch so startet er keinen Agenten. Mit `winsys` (L3) rückt das Ende auf diesen Schritt 6. alt: „Unter Windows ist der Crate `lauf` heute leer (`lib.rs:16`, `#![cfg(unix)]`): Das Programm erreicht Schritt 0 nicht und endet mit Exit 2“. Nachtrag 30.11.2026; Zeilen neu gemessen am 30.11.2026: `ablauf.rs:616-645`, alt: `ablauf.rs:653-682`, davor `ablauf.rs:424-460`. Den heutigen Stand unter Windows nennt der Nachtrag „Stand des Baus unter Windows“ unter „Plattformen in Fassung 1“ (Entscheid des Orchestrators, 01.12.2026) | 69, `lauf.einschluss_fehlt` |
+| 6 | Einschluss ist verfügbar (Variante A oder B). Der Code (`ablauf.rs:424-460`) prüft fünf Bedingungen: das System ist Linux; der Starter (im Prüfbau `bwrap`) ist ausführbar; Deskriptor 3 ist reservierbar; kein Deskriptor außer den eigenen der Meldung ist geerbt; bei `copilot` auf einer Cloud-Route ist die Verteilung bekannt, also der Ort des System-Bundles. Unter Windows gelten fuer die Schritte 6 bis 8 die Schritte 6a bis 8c des Vertrags windows-einschluss; bis sie gebaut sind, endet Schritt 6 ausserhalb von Linux mit 69 (ablauf.rs einschluss_pruefen). Unter Windows laufen heute die Schritte 6a bis 6d bis vor die Freigaben; dort endet der Start mit 69 (Punkt „Ende“ im Nachtrag „Stand des Baus unter Windows“, Fortschreibung 04.12.2026), und er startet keinen Agenten. alt: „Unter Windows erreicht der heutige Stand Schritt 6 nie: Er endet in Schritt 1 (mit `--meldung`, 69 `lauf.meldung_fehlt`) oder in Schritt 2 (ohne, 66 `lauf.datei_modus`), siehe „Plattformen in Fassung 1“; auch so startet er keinen Agenten. Mit `winsys` (L3) rückt das Ende auf diesen Schritt 6.“ alt: „Unter Windows ist der Crate `lauf` heute leer (`lib.rs:16`, `#![cfg(unix)]`): Das Programm erreicht Schritt 0 nicht und endet mit Exit 2“. Nachtrag 30.11.2026; Zeilen neu gemessen am 30.11.2026: `ablauf.rs:616-645`, alt: `ablauf.rs:653-682`, davor `ablauf.rs:424-460`. Den heutigen Stand unter Windows nennt der Nachtrag „Stand des Baus unter Windows“ unter „Plattformen in Fassung 1“ (Entscheid des Orchestrators, 01.12.2026) | 69, `lauf.einschluss_fehlt` |
 | 6a | nur Harness `copilot`: Paket der CLI bereitstellen (siehe „Paket der Copilot CLI“): Form lesen, Cache-Ordner prüfen, unter Sperre prüfen und nötigenfalls im kleinen Einschluss vorentpacken; vor jedem Kind. Ist `harness.copilot` kein ausführbares Programm, überspringt der Schritt und Schritt 8 meldet `lauf.harness_fehlt` wie bisher (Quelle 1, siehe Schritt 8) | 78, `lauf.paket_form`; 73, `lauf.paket_cache`; 69, `lauf.paket_entpacken` |
 | 7 | Socket-Ordner 0700 anlegen, Such-Prozess starten (siehe unten) und auf `{"bereit":true}` warten, Frist 10 s | 69, `lauf.suche_fehlt` (Start scheitert) oder `lauf.suche_nicht_bereit` (Frist verstrichen) |
 | 7a0 | nur Cloud-Route: Zielliste des Modellwegs schreiben (siehe „Zustandsordner der Installation“), vor dem Start des Modellwegs; hat die Route kein Netzziel, das die Liste tragen kann, oder mehr als 16 (Vertrag 8, Abschnitt 12: `ziele[]` hat 1 bis 16 Einträge), oder hat sie ein Netzziel mit `zugriff` gleich `kopf-einsetzen` in der Unterdomänen-Form `*.name` (die Liste kennt kein `*`), endet der Schritt mit demselben Fehler, bevor eine Zielliste oder eine Wegwerf-CA entsteht; das Programm startet nie still ohne ein solches Ziel | 73, `lauf.zielliste` |
 | 7a | Modellweg starten (siehe unten): bei lokaler Route Betriebsart `openai-lokal`, bei Cloud-Route `kopf-einsetzen` mit den Netzzielen; auf `{"bereit":true}` warten, Frist 10 s. Exit 75 des Modellwegs vor der Bereitschaft ist `lauf.halter_fehlt`. Fehlt der Eintrag der Route in `schluessel` der eigenen Konfiguration (Schlüsseldatei), endet der Schritt bei einer lokalen Route immer, bei einer Cloud-Route nur mit gebundenem Ziel (`schluessel: true`) mit `lauf.modellweg_fehlt`, bei der Cloud-Route vor Schritt 7a0 (also ohne Zielliste und ohne CA); ohne gebundenes Ziel startet der Lauf mit leerem Schlüsselnamen (`ablauf.rs:670-675`, `:724-730`) | 69, `lauf.modellweg_fehlt` (Start scheitert) oder `lauf.modellweg_nicht_bereit` (Frist verstrichen) |
-| 8 | Einschluss bauen, Zustandsordner und bei `pi` die Anbieter-Definition schreiben, Umgebung des Harness setzen, danach den Wächter starten (siehe „Lebensdauer“), den Startbefehl (Starter, im Prüfbau `bwrap`) als Kind über das Trampolin starten (siehe „Elternprozess des Starters“) | 69, `lauf.harness_fehlt`, aus zwei Quellen: (1) `lauf` selbst, wenn das Programm des Harness in `lauf.json` fehlt oder nicht ausführbar ist (`beschreibung_bauen`, `ablauf.rs:873-876`; nach Such-Prozess, Modellweg und PID-Dateien, vor dem Trampolin; die Kinder werden beendet), (2) das exec des Trampolins in den Starter scheitert (die Zeile schreibt das Trampolin); 73, `lauf.sitzung_belegt` (der Sitzungsordner `sitzungen/<sitzung>` besteht schon: ein Sitzungsname gilt einmal; auch, wenn `gespraeche/<sitzung>` schon besteht). Fassung 2: `gespraeche/<sitzung>` anlegen oder beim Fortsetzen umbenennen und die Sitzungsoption anhängen; Fassung 1: `gespraeche/<sitzung>` nur mit `gespraech.json` ohne Kennung anlegen (Abschnitt „Fassung 2: `fortsetzung_von` und Fortsetzen“). Nach dem Start des Wächters, vor dem Start des Halteprozesses (Abschnitt „Worker anfordern“) und vor der Übergabe an das Trampolin: genau eine Protokollzeile `lauf.harness` mit dem Auszug des argv in die Kette `gateway` (Vertrag 5, Abschnitt 6.9; Entscheid des Orchestrators, 28.11.2026); stderr bleibt leer; ohne die Zeile keine Übergabe: 73, `lauf.protokoll` (die Zeile ist nicht schreibbar; fail closed wie die Zeile von `werkbank-ordnermarke`; die Kinder werden beendet, ein Halteprozess ist noch nicht gestartet, und die Code-Zeile geht direkt über die Verbindung) |
+| 8 | Einschluss bauen, Zustandsordner und bei `pi` die Anbieter-Definition schreiben, Umgebung des Harness setzen, danach den Wächter starten (siehe „Lebensdauer“), den Startbefehl (Starter, im Prüfbau `bwrap`) als Kind über das Trampolin starten (siehe „Elternprozess des Starters“) | 69, `lauf.harness_fehlt`, aus zwei Quellen: (1) `lauf` selbst, wenn das Programm des Harness in `lauf.json` fehlt oder nicht ausführbar ist oder unter Linux das Gate des Harness fehlt (Abschnitt „Einrichtung des Gate“; `beschreibung_bauen`; nach Such-Prozess, Modellweg und PID-Dateien, vor dem Sitzungsordner und dem Trampolin; die Kinder werden beendet) oder bei `pi` der Vorlauf die Hülle nicht belegt (dort, „Ladebeleg der Hülle von `pi`“; nach dem Start des Wächters, vor der Protokollzeile), (2) das exec des Trampolins in den Starter scheitert (die Zeile schreibt das Trampolin); 73, `lauf.sitzung_belegt` (der Sitzungsordner `sitzungen/<sitzung>` besteht schon: ein Sitzungsname gilt einmal; auch, wenn `gespraeche/<sitzung>` schon besteht). Fassung 2: `gespraeche/<sitzung>` anlegen oder beim Fortsetzen umbenennen und die Sitzungsoption anhängen; Fassung 1: `gespraeche/<sitzung>` nur mit `gespraech.json` ohne Kennung anlegen (Abschnitt „Fassung 2: `fortsetzung_von` und Fortsetzen“). Nach dem Start des Wächters, vor dem Start des Halteprozesses (Abschnitt „Worker anfordern“) und vor der Übergabe an das Trampolin: genau eine Protokollzeile `lauf.harness` mit dem Auszug des argv in die Kette `gateway` (Vertrag 5, Abschnitt 6.9; Entscheid des Orchestrators, 28.11.2026); stderr bleibt leer; ohne die Zeile keine Übergabe: 73, `lauf.protokoll` (die Zeile ist nicht schreibbar; fail closed wie die Zeile von `werkbank-ordnermarke`; die Kinder werden beendet, ein Halteprozess ist noch nicht gestartet, und die Code-Zeile geht direkt über die Verbindung) |
 | jeder | unerwarteter Fehler im Programm | 70, `lauf.intern` |
 
 Scheitert ein Schritt nach Schritt 7, beendet das Programm den Such-Prozess (und ab Schritt 7a den Modellweg; eine schon
@@ -2432,6 +2510,7 @@ normal, also ohne `.`, `..`, doppelten Schrägstrich und Schrägstrich am Ende):
  "umgebung": {"home": "/srv/beispiel/heim", "path": "/usr/bin:/bin", "term": "xterm-256color", "lang": "C.UTF-8", "tmpdir": "/tmp"},
  "geschuetzt": ["/var/lib/werkbank"],
  "dateien": [{"quelle": "/var/lib/werkbank/beispiel/sitzungen/s-1/models.json", "ziel": "/srv/beispiel/heim/.pi/agent/models.json"}],
+ "daten": [],
  "argv": ["/usr/bin/pi", "--provider", "wb-lokal", "--model", "qwen3:8b"]}
 ```
 
@@ -2439,10 +2518,11 @@ Die Felder: `harness` (Name aus Vertrag 2), `arbeitsordner`, `programmordner` (L
 Zustandsordners der Sitzung), `heim`, `such_socket`, `modell_socket` (Text oder `null`), `anfordern_socket` (Text oder
 `null`; Abschnitt „Worker anfordern“, nur mit `--meldung`, am Gastpfad `/run/brain/anfordern.sock`), `lokal_weiter` (Text oder
 `null`; `zustand` dazu `art` und `gespraech`, Abschnitt „Ablage des Gesprächs“), `cloud` (`null` oder ein Objekt mit `weiterreicher`, `weiter_programm`, `bundle`, `verteilung` = `ubuntu` oder
-`arch`), `paket` (`null` oder ein Objekt mit `quelle`, `plattform`, `fassung`; nur Harness `copilot`), `umgebung` (`home`, `path`, `term`, `lang`, `tmpdir`), `geschuetzt` (Liste), `dateien` (Liste) und `argv`
+`arch`), `paket` (`null` oder ein Objekt mit `quelle`, `plattform`, `fassung`; nur Harness `copilot`),
+`umgebung` (`home`, `path`, `term`, `lang`, `tmpdir`), `geschuetzt` (Liste), `dateien` (Liste), `daten` (Liste) und `argv`
 (`argv[0]` ist ein absoluter, normaler Pfad). Es gibt kein Feld `system`. Den Text erzeugt „Lauf starten“ mit der
 Funktion `beschreibung_schreiben` des Einschlusses; der Starter liest ihn nach denselben JSON-Regeln wie dieser Vertrag
-(doppelter Schlüssel, BOM und Rest nach dem Wert sind Exit 3).
+(doppelter Schlüssel, BOM und Rest nach dem Wert sind Exit 3). Das Feld `daten` gibt es seit 04.12.2026 (alt: ohne `daten`).
 
 Die neuen Felder dieser Fassung:
 
@@ -2456,7 +2536,9 @@ Die neuen Felder dieser Fassung:
   mit Modus 0600 und ohne Verweis, der außerhalb von Arbeitsordner und Zustandsordner endet; sonst ist es Exit 5.
 - **Umgebung für `pi`:** `PI_OFFLINE=1` und `PI_TELEMETRY=0` setzt der Starter fest und nur für `pi`; für `copilot` und
   `claude` setzt er sie nicht, und kein Feld der Beschreibung ändert sie.
-- **Umgebung für `opencode`:** Die acht festen Variablen und die vier XDG-Ordner aus „Startform“ setzt der Starter nur für `opencode`.
+- **Umgebung für `opencode`:** Die acht festen Variablen und die vier XDG-Ordner aus „Startform“ setzt der Starter nur für `opencode`;
+  `OPENCODE_PURE=1` nur ohne Hülle des Gates (Abschnitt „Datendateien, Wurzel von copilot und nur lesende Wurzel“; alt: „acht
+  feste Variablen in jedem Lauf“).
   Die XDG-Ordner folgen aus `HOME` und liegen unter `<heim>/.opencode-sitzung`; jeder andere Wert ist Exit 5. Der Zustandsordner von
   `opencode` heißt immer `.opencode-sitzung`.
 - **Umgebung für `copilot`:** Der Starter schreibt `--setenv` für `COPILOT_GITHUB_TOKEN` (Platzhalter), `HTTPS_PROXY`, `COPILOT_AUTO_UPDATE` und `COPILOT_MASCOT_BLINK`, und nur, wenn `cloud` gesetzt ist (`einschluss/src/profil.rs:513-522`).
@@ -2469,6 +2551,171 @@ Die neuen Felder dieser Fassung:
 - **Der Zustandsordner bleibt beim Start leer.** Der Starter legt in ihn nichts; was der Harness braucht, kommt über
   `dateien` (nur lesend) oder entsteht im Harness. Das gilt auch beim Fortsetzen (Entscheid vom 27.11.2026, OPEN 34 geschlossen): Das
   Gespräch der Vorgängersitzung kommt nur über `zustand.gespraech` an den Gesprächsort, nie in den Zustandsordner selbst.
+
+#### Datendateien, Wurzel von copilot und nur lesende Wurzel (Entscheid des Orchestrators, 04.12.2026)
+
+Wörtlich: „E3 Linux: (a), Policy im Einschluss, nur im Profil von copilot: --uid 0 --gid 0, Policy als --perms 0644
+--ro-bind-data aus der Installation, --remount-ro / am Ende.“ Dazu „--remount-ro / fuer alle Profile: ja, als Haertung“ und für
+opencode: „OPENCODE_DISABLE_PROJECT_CONFIG=1 Pflicht; Plugin ueber plugin in /etc/opencode/opencode.json, nur lesend;
+OPENCODE_PURE=1 faellt nur fuer den Lauf mit Huelle.“ Die Bedingungen dieser Entscheide stehen mit ihrer Messung unten.
+
+- **`daten`** ist eine Liste von Objekten `{"quelle": <text>, "ziel": <text>}`. Sie ist Pflicht und darf leer sein (fehlt sie:
+  Exit 3, `eingabe-ungueltig`). Die Ziele sind fest je Harness: bei `copilot` `/etc/github-copilot/policy.d/wb-gate.json`, bei
+  `opencode` `/etc/opencode/opencode.json`; `pi` und `claude` haben keines. Jedes andere Ziel und ein Ziel zweimal sind Exit 5,
+  `beschreibung-ungueltig`. Die Quelle ist ein normaler Pfad außerhalb der schreibbaren Ordner, ohne Geheimnis-Segment und
+  Anmeldespeicher (sonst Exit 5).
+- **Der Starter liest jede Datei selbst.** Er öffnet die Quelle ohne Verweis (`O_NOFOLLOW`) und verlangt eine reguläre Datei des
+  Nutzers oder von uid 0, die weder für Gruppe noch Welt schreibbar ist, mit höchstens 16384 Byte. Sonst ist es Exit 5,
+  `quelle-unbrauchbar`. Den Inhalt legt er in ein `memfd` auf fd 6, 7, … (ohne close-on-exec) und bindet ihn mit
+  `--perms 0644 --ro-bind-data <fd> <ziel>`. Im Einschluss gehört die Datei damit uid 0 und hat Modus 0644, auch wenn die Quelle
+  dem Nutzer gehört. Ist der fd schon belegt, endet der Start mit Exit 5. bwrap liest jeden fd einmal; der Starter legt die Daten
+  darum für den Probelauf und für den Start je neu. Die Bindung steht nach allen anderen Bindungen und vor dem nur lesenden Ende.
+  Die Schalter `--bind-data`, `--file`, `--args`, `--bind-fd` und `--ro-bind-fd` sind verboten (Exit 5).
+- **copilot läuft als uid 0 und gid 0.** Nur das Profil von `copilot` trägt nach `--hostname wb-einschluss` die Schalter
+  `--uid 0 --gid 0`; fehlt einer, ist es Exit 5, und bei jedem anderen Harness oder Wert auch. Grund: copilot lädt eine Policy nur,
+  wenn die Datei uid 0 gehört und weder für Gruppe noch Welt schreibbar ist (gemessen in M1). Der Prozess hat dabei keine
+  Fähigkeit: `--cap-drop ALL`, `--disable-userns` und NoNewPrivs gelten wie in jedem Profil.
+- **Jedes Profil endet nur lesend.** Nach der letzten Bindung stehen `--remount-ro /dev`, `--remount-ro /run` und
+  `--remount-ro /`, in dieser Reihenfolge und je einmal; danach kommt keine Bindung mehr (sonst Exit 5). Schreibbar bleiben nur
+  die eigenen Bindungen: Heim (tmpfs), `/tmp` (tmpfs), Arbeitsordner, Zustandsordner und der Gesprächsort darin. Hergeleitet:
+  `/dev` und `/run` kommen dazu, weil `--remount-ro /` die tmpfs darunter nicht erfasst und die Bedingung „nichts sonst
+  schreibbar“ sie sonst offen ließe. `selbsttest` endet mit `--remount-ro /`, `vorentpacken` mit denselben drei Schaltern wie
+  `start`, aber ohne uid 0.
+- **„Lauf starten“ setzt `daten` nach dem Abschnitt „Einrichtung des Gate“:** bei `copilot` die Policy, bei `opencode` die
+  Systemkonfiguration mit der Hülle; bei `pi` und `claude` bleibt die Liste leer (alt: „`daten` heute leer“).
+
+**Messung (04.12.2026, Linux-Baurechner, Arch, Kernel 7.2.5, bwrap 0.12.0, ohne Konto, ohne Netz).** Gestartet wurde der gebaute
+Starter `werkbank-einschluss start --beschreibung-fd 3` mit einer Beschreibung auf fd 3 und der Lebensleine auf fd 5, also im echten
+Profil, kein Nachbau. Harnesses aus `npm pack` mit fester Fassung, ohne Install-Skripte: `@github/copilot-linux-x64` 1.0.116 (Paket
+über `vorentpacken` des Starters, rc 0), `opencode-linux-x64` 1.19.5 (sha256 wie oben), `@earendil-works/pi-coding-agent` 1.6.1
+(Abhängigkeiten mit `npm install --ignore-scripts` im Paketordner) und `@anthropic-ai/claude-code-linux-x64` 2.1.332.
+
+- **Profil von copilot** (`sh -c` als Programm): `Uid` und `Gid` 0, `CapInh`, `CapPrm`, `CapEff`, `CapBnd` und `CapAmb` 0,
+  `NoNewPrivs` 1. Die Policy steht als `0:0 644` mit dem Inhalt der Quelle; fd 6 ist im Harness zu. `unshare -U` und `unshare -Ur`
+  enden mit rc 1. `/usr/bin/env` (Host-root, innen `65534:65534`) ist lesbar; Schreiben, `chmod`, `chown`, `rm` und `mv` scheitern.
+  Anlegen von `policy.d/zweit.json`, `managed-settings.json` und einem Ordner in `policy.d` scheitert, ebenso `chmod` und `umount`
+  der Policy und `mount -o remount,rw /`. `/usr/bin/passwd` und `/usr/bin/su` (setuid root) laufen mit `Uid` 0 0 0 0, `CapPrm` und
+  `CapEff` 0 und `NoNewPrivs` 1: Sie heben nichts an. Im Profil von `pi` dieselben Zeilen mit `Uid` 1000; die Policy fehlt dort.
+- **Policy lädt.** `copilot -p` mit BYOK (`COPILOT_PROVIDER_BASE_URL` auf eine Modell-Attrappe im Einschluss, `COPILOT_MODEL`): Das
+  Log zeigt `Loaded policy hooks from /etc/github-copilot/policy.d/wb-gate.json`. `sessionStart`, `userPromptSubmitted`, `preToolUse`
+  und `postToolUse` laufen mit uid 0; eine Policy mit rc 2 im `preToolUse` sperrt `create` und `bash` („Denied by preToolUse hook:
+  hook exited with code 2“). Interaktiv zeigt `/env` je Ereignis „1 policy hook; sources: /etc/github-copilot/policy.d/wb-gate.json“.
+- **Jeder Harness startet in seinem Profil.** `--version` und `--help` mit rc 0: `GitHub Copilot CLI 1.0.116.`, `1.6.1` (pi),
+  `1.19.5` (opencode, mit und ohne Hülle) und `2.1.332 (Claude Code)`. Unter `strace -f` keine Verbindung und kein gescheiterter
+  Schreibversuch. Eine Schreibprobe im Profil jedes Harness: `/`, `/etc`, `/etc/github-copilot`, `/etc/opencode`, `/usr`, `/run`,
+  `/run/user`, `/dev`, `/dev/shm`, `/var`, `/opt` und `/proc/sys/kernel` nein; Heim, `/tmp`, Arbeitsordner und Zustandsordner ja.
+- **Was ein Harness außerhalb schreiben will** (`strace -f`, Aufrufe mit `EROFS`, `EACCES` oder `EPERM`): copilot bis zum
+  Werkzeugaufruf nur `<heim>/.cache/copilot/pkg/linux-x64/1.0.116/inuse.<n>.hold` (EROFS, das Paket ist nur lesend; Log: „Failed to
+  create in-use lock file“, der Lauf geht weiter). opencode öffnet seine Konfigurationsdatei im Heim und, mit Hülle,
+  `/etc/opencode/opencode.json` zum Schreiben (je EROFS; der Lauf geht weiter). pi und claude bei `--version` und `--help`: nichts.
+  Keiner dieser Orte ist mit einer weiteren schreibbaren Bindung gelöst.
+- **opencode ohne `OPENCODE_PURE`, mit Hülle.** `OPENCODE_PURE` wirkt in 1.19.5 an diesen Stellen des eingebetteten Codes: Getter
+  `OPENCODE_PURE` der Flags, Feld `pure` von `@opencode/RuntimeFlags`, Schalter `--pure` („run without external plugins“, setzt die
+  Variable), `debug config` („external plugins disabled (--pure)“) und die Plugins der Oberfläche (`f=he.OPENCODE_PURE?[]:c`). Eine
+  Stelle zu Aktualisierung, Teilen, Telemetrie oder npm fand die Suche nicht. Gemessen ohne PURE mit Hülle (`opencode run` mit
+  Attrappe): Das Plugin lädt aus `/etc/opencode/opencode.json`, `write` läuft, `bash` sperrt das Plugin. Der einzige erfragte Name
+  ist `registry.npmjs.org` (DNS auf 127.0.0.1:53 ohne Antwort); Verbindungen nur zur Attrappe. Kein Teilen, keine Telemetrie, keine
+  Aktualisierung. npm scheitert („background dependency install failed“, `NpmInstallFailedError`), installiert also nichts, aber der
+  Lauf wartet darauf: 73,8 s mit Hülle gegen 3,4 s mit PURE ohne Hülle. Dieser Punkt ist rot; die Wartezeit löst G5 (Entscheid des
+  Orchestrators, 04.12.2026). Mit PURE fragt opencode denselben Namen ab, wartet aber nicht.
+
+**Fälle.** Vertrag: `aufruf-starter-daten-fehlt` (Exit 3), `aufruf-starter-daten-ziel-fremd` (Exit 5); die Beschreibung in
+`aufruf-starter-pi` und `aufruf-starter-copilot` trägt `"daten": []`. Crate `einschluss`, `src/profil/tests.rs`:
+`copilot_runs_as_uid_0_without_any_capability_and_no_other_harness_does`, `the_profile_of_copilot_without_uid_0_or_gid_0_is_refused`,
+`uid_and_gid_stand_only_with_0_and_only_for_copilot`, `every_profile_ends_its_mounts_with_dev_run_and_the_root_read_only`,
+`the_check_of_the_text_wants_the_read_only_end_once_in_its_order`, `the_switches_of_another_descriptor_are_forbidden`,
+`a_data_file_is_bound_with_mode_0644_from_its_descriptor_before_the_read_only_end`,
+`the_check_of_the_text_refuses_a_data_file_without_its_mode_descriptor_or_place`,
+`a_data_file_has_a_fixed_place_of_its_harness_and_a_source_outside_the_writable_folders`,
+`opencode_keeps_pure_without_the_shell_and_drops_it_only_with_the_shell`, `every_fixed_variable_of_opencode_is_required`;
+`src/daten/tests.rs` (Quelle, Grenze 16384 Byte, belegter fd); `src/eingabe/tests.rs`:
+`the_data_files_round_trip_and_the_field_is_required`. Über den echten Starter und bwrap, `tests/starter_programm.rs`:
+`copilot_runs_as_uid_0_without_any_capability_and_its_policy_comes_from_a_descriptor`,
+`a_file_of_the_host_root_stays_read_only_for_uid_0_inside`, `a_setuid_file_raises_nothing_inside`,
+`only_the_home_tmp_the_working_and_the_state_folder_are_writable`,
+`opencode_with_its_configuration_runs_without_pure_and_with_the_switch_of_the_working_folder`,
+`a_data_file_that_is_a_link_writable_for_others_or_missing_ends_the_start_with_5`.
+
+#### Einrichtung des Gate (Linux; Entscheid des Orchestrators, 04.12.2026)
+
+„Lauf starten“ richtet das Gate bei jedem Start ein, nie ein Agent (Vertrag `gate`, Abschnitt 8). Grundlage sind der Entscheid E3
+Linux (a) und der Entscheid zu opencode (beide oben im Abschnitt „Datendateien, Wurzel von copilot und nur lesende Wurzel“) sowie
+die Zeile `pi` in Abschnitt 8 des Vertrags `gate`. Dieser Abschnitt gilt nur unter Linux; Windows folgt eigenen Regeln.
+
+| harness | Datei der Installation | Einrichtung |
+|---|---|---|
+| `copilot` | Policy `/usr/share/werkbank/vorlage/copilot-policy-wb-gate.json` (die Vorlage aus Vertrag `gate`, Abschnitt 10) | `daten` mit dieser Quelle und dem Ziel `/etc/github-copilot/policy.d/wb-gate.json`; das Profil läuft als uid 0 |
+| `pi` | Hülle `/usr/lib/werkbank/gate/pi/wb-gate.js` | `--no-extensions -e <hülle>` direkt nach dem Programm, vor `--provider` |
+| `opencode` | Hülle `/usr/lib/werkbank/gate/opencode/wb-gate.js` | `daten` mit dem Ziel `/etc/opencode/opencode.json`; die Quelle schreibt „Lauf starten“ als `<sitzungen>/<sitzung>/konfig/gate-opencode.json`, Modus 0600, mit genau `{"plugin":["file://<hülle>"]}` und LF |
+| `claude` | keine | keine |
+
+- **Das Gate-Programm** ist `/usr/lib/werkbank/werkbank-gate`. Die Policy und beide Hüllen starten es; „Lauf starten“ startet es
+  nicht selbst.
+- **Pfade.** `lauf.json` kann die vier Pfade und die sha256 der Hülle von `pi` im optionalen Schlüssel `gate` nennen:
+  `{"programm": <pfad>, "copilot_policy": <pfad>, "pi": <pfad>, "pi_sha256": <hex>, "opencode": <pfad>}` (alt: ohne
+  `pi_sha256`). Jeder Pfad folgt der Form der übrigen Pfade (`ordner_form`), `pi_sha256` hat 64 Kleinbuchstaben-Hexziffern; ein
+  fehlender oder fremder Schlüssel darin ist `lauf.konfig_kaputt`. Ohne den Schlüssel gelten die Pfade der Tabelle und die
+  sha256 der Zeile der Hülle in der Positivliste (`PI_HUELLE_SHA256` in `crates/lauf/src/gate.rs`). Hergeleitet: `lauf.json` ist
+  eine Datei der Installation wie die Pfade von `programme` und `harness`; der Schlüssel erlaubt eine Testwelt ohne Wurzelrechte
+  und ändert am Paket nichts.
+- **opencode wartet nicht auf npm.** Mit der Hülle legt „Lauf starten“ die feste Sperrdatei `package-lock.json` (Inhalt
+  `OPENCODE_SPERRE_INHALT` im Crate `einschluss`) als Datei in `dateien` an `<heim>/.opencode-sitzung/config/opencode/`, nur
+  lesend; das Profil legt dort ein leeres `node_modules` mit Modus 0700 an. Beides steht nur und immer mit der Hülle; die
+  Beschreibung und die Prüfung des Profiltexts prüfen das. Gemessen mit opencode 1.19.5: 70 506 ms ohne beides gegen
+  164 ms mit beidem.
+- **Prüfung vor dem Sitzungsordner.** Für `copilot`, `pi` und `opencode` prüft „Lauf starten“ das Gate-Programm und die Datei des
+  Harness mit `lstat`, ohne einem Verweis zu folgen. Verlangt ist eine reguläre Datei, Eigentümer root oder der eigene Nutzer,
+  für Gruppe und andere nicht schreibbar; beim Programm zusätzlich das Ausführrecht des Eigentümers. Sonst endet der Start mit
+  69, `lauf.harness_fehlt` (Schritt 8, Quelle 1), bevor der Sitzungsordner und das Gespräch entstehen. Das erfüllt A165: Eine
+  fehlende Pflichtfunktion blockiert den Start sichtbar mit festem Code. Hergeleitet: Ein eigener Code wie `lauf.gate_fehlt` hätte
+  auch die Codelisten von Dienst und Oberfläche geändert; `lauf.harness_fehlt` trifft die Sache, denn ohne Gate startet der Harness
+  nicht.
+- **Der Starter prüft die Quellen der `daten` erneut** (Abschnitt oben). Der Prüfbau legt die Deskriptoren der `daten` wie der
+  Starter selbst, bevor er `bwrap` startet. Weil der Prüfbau dann schon die Rohre seiner Kinder hält, reserviert er 6 und 7 beim
+  Start mit `/dev/null` (wie 3 und 5) und gibt sie unmittelbar vor dem Legen frei; die Auslieferung braucht das nicht, der Starter
+  ist ein neuer Prozess.
+- **Protokollzeile.** Der Auszug des argv in `lauf.harness` nennt `--no-extensions`, nicht `-e` und nicht den Pfad der Hülle,
+  denn er nimmt nur Namen mit `--` und die Werte von Modell und Effort.
+
+**Ladebeleg der Hülle von `pi` (Entscheid des Orchestrators, 04.12.2026).** `pi` beendet einen Ladefehler einer
+Erweiterung unter `--list-models` mit Code 0 und schreibt nur eine eigene Zeile; ein interaktiver Start kann ohne Hülle
+weiterlaufen. Deshalb belegt „Lauf starten“ vor jedem Start von `pi`, dass die Hülle lädt:
+
+1. **sha256 vor dem Sitzungsordner.** Mit der Prüfung der Dateien liest „Lauf starten“ die Hülle ohne Verweis (`O_NOFOLLOW`),
+   höchstens 1 MiB, und vergleicht ihre sha256 mit `pi_sha256`. Weicht sie ab, endet der Start mit 69, `lauf.harness_fehlt`.
+2. **Vorlauf.** Nach dem Start des Wächters, vor der Protokollzeile `lauf.harness`, startet „Lauf starten“ dieselbe Beschreibung
+   mit dem argv `<pi> --no-extensions -e <hülle> --offline --list-models`: gleiches Profil, gleiche Umgebung, eigene Lebensleine,
+   ohne Trampolin, stdin und stdout geschlossen. Die Auslieferung gibt sie dem Starter (`start`) auf Deskriptor 3, der Prüfbau
+   prüft wie der Starter und startet `bwrap` selbst. Einzige Abweichung: Der Zustandsordner ist ein neuer leerer Ordner
+   `<sitzungen>/<sitzung>/vorlauf`, ohne Gesprächsordner; „Lauf starten“ entfernt ihn nach dem Vorlauf. Grund: `bwrap` legt in
+   einem beschreibbaren Einhängepunkt Unterordner an, `pi` kann dort schreiben, und der Starter verlangt für den Start einen leeren
+   Zustandsordner. Danach setzt „Lauf starten“ close-on-exec auf die Deskriptoren 3 und 5 zurück, bis der Start sie neu legt.
+3. **Urteil.** Weiter geht es nur bei Code 0 und genau einer Zeile `wb-gate: geladen` auf stderr. Sonst endet der Start mit 69,
+   `lauf.harness_fehlt`; beginnt stderr mit der Abbruchzeile des Starters, mit 69, `lauf.einschluss_fehlt` wie beim Start selbst.
+   Hergeleitet: Der Starter prüft beim Vorlauf dasselbe wie beim Start.
+4. **Frist.** Der Vorlauf hat 30 s (`VORLAUF_FRIST`); dann beendet „Lauf starten“ das Kind über seine PID, und der Start endet mit
+   69, `lauf.harness_fehlt`. Gemessen auf dem Linux-Prüfrechner am 05.12.2026, unter Last (loadavg 16 bis 29): `pi` 0.83.0
+   unter Node 24.17.0 mit der Hülle in Fassung 2, `--no-extensions -e <hülle> --offline --list-models`, eigenes leeres HOME,
+   ohne `bwrap`. Alle 5 Läufe endeten mit Code 0 und genau einer Zeile `wb-gate: geladen` auf stderr. Die Dauern waren 3641,
+   477, 534, 479 und 495 ms, der Median 495 ms; der erste Lauf war kalt. Die Frist bleibt 30 s, das Achtfache des langsamsten
+   Laufs. Hergeleitet: Ein langsamerer Laptop mit kaltem Speicher bleibt darunter, ein hängender Vorlauf endet trotzdem.
+   Die Frist addiert sich nicht zur Summe der 330 s im Abschnitt „Frist des Dienstes“: Der Vorlauf gilt nur für `pi`, die
+   Sperre des Pakets und das Vorentpacken nur für `copilot`.
+5. **Die Zeile der Hülle.** Die Hülle schreibt beim Laden genau einmal `wb-gate: geladen` auf stderr, nur wenn `process.argv`
+   `--list-models` enthält, im Teil nur für `pi`; der gemeinsame Kern mit der Hülle von opencode bleibt gleich (Vertrag `gate`,
+   Abschnitt 9).
+
+**Restrisiko.** Der Vorlauf belegt das Laden aus denselben Dateien, nicht, dass der echte Start sie lädt. Dazwischen ändert sich
+nichts: Der Programmordner ist nur lesend, und die sha256 der Hülle ist geprüft. Hergeleitet: Ein Fehler, der nur im
+interaktiven Start auftritt, bleibt unentdeckt.
+
+**Fälle.** Vertrag: Jeder Fall mit `pi` trägt `--no-extensions -e <gate>/pi/wb-gate.js` im `harness_argv`; `<gate>` ist der Ordner
+der Gate-Dateien der Testwelt (`lauf.json`, Schlüssel `gate`). `aufruf-starter-copilot` trägt die Policy in `daten`,
+`aufruf-starter-pi` die Hülle im argv. Crate `lauf`: `src/gate/tests.rs`;
+`src/ablauf/tests.rs`: `the_gate_of_each_harness_is_set_up_from_the_files_of_the_configuration`,
+`a_start_without_its_gate_ends_as_harness_missing_and_makes_no_session` (auch eine Hülle mit anderer sha256 und eine zu große),
+`the_end_of_the_pre_run_of_pi_names_the_fault_of_the_start`; `tests/vorlauf.rs` (Prüfbau, Linux): Vorlauf mit Zeile, kein
+Vorlauf für andere Harnesses, ohne Zeile (wie bei fehlendem `jiti`), Zeile doppelt, Code 1, falsche sha256.
 
 Prüfbarkeit: Die Fälle `aufruf-starter-*` fixieren die Beschreibung, die „Lauf starten“ dem Starter gibt (Felder, `dateien`
 je Harness, `lokal_weiter` nur bei lokaler Route, Umgebung von `pi`). Das Verhalten des Starters selbst (Tabelle oben)

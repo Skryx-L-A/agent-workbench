@@ -1,0 +1,14 @@
+{
+ "exit": 70,
+ "code": "anker.installation",
+ "aufrufe": [
+  "/usr/bin/dpkg"
+ ],
+ "umgebung_fest": true,
+ "zeilen": [
+  "kern.abgelehnt:anker.installation"
+ ],
+ "laufend": 41,
+ "vorgaenger": 40,
+ "hoechste_fassung": 41
+}

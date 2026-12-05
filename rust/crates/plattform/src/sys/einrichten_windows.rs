@@ -1515,6 +1515,16 @@ impl System for WinEinrichtung {
         ereignis_schreiben(einrichten::LOESCHEN_ID, EREIGNIS_INFO, daten).map_err(os)
     }
 
+    /// `winsys::installer_freigaben_setzen` and `winsys::installer_freigaben_entfernen`, under `SYSTEM`: the folder of the
+    /// profiles comes from the registry, never from the profile of this process.
+    fn einschluss_eintraege(&mut self, setzen: bool) -> Result<(), Fehler> {
+        if setzen {
+            winsys::installer_freigaben_setzen()
+        } else {
+            winsys::installer_freigaben_entfernen()
+        }
+    }
+
     fn wfp_filter_austragen(&mut self) -> Result<Entfernt, Fehler> {
         let e = self.engine()?;
         let mut rest = false;

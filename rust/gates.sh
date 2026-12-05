@@ -31,7 +31,8 @@
 #                         mutant; the other crates only report (target/mutants/bericht.tsv). A second run covers the
 #                         crates with seams (NAHT_CRATES) with the feature `pruefbau`. WB_MUTANTS_BASIS=<git ref> runs
 #                         only the crates changed since the merge base with it, each limited to the changed lines
-#                         (`--in-diff`); without it every security crate runs, in full
+#                         (`--in-diff`); without it every security crate runs, in full. A changed file whose reader is
+#                         another gate (TORLESER in MUTANTS_PLAN_PY: paket.sh, the gate paket) runs that gate, no crate
 #   ./gates.sh paket      the checker of the delivered foreign files (`paket/bau.py fremd`) for every platform below paket/ whose
 #                         positive list has a line with a foreign source (`fremd:` or `fremd-ordner:`); red if one check is red or
 #                         if a positive list cannot be read; green with a note if no platform has such a line; then the unit tests
@@ -711,6 +712,10 @@ gate_notices() {
 #   `pruefbau`. A crate chosen only because it reads or uses a changed file has no mutant in the diff and ends green with
 #   a note. A crate chosen by a shared file (Cargo.lock, gates.sh, ...) or because no crate names the file runs in full:
 #   a diff of such a file holds no mutant, and that case fails closed.
+# - cargo-mutants names a file that a crate reaches through `#[path]` (for example from src/bin/) by the joined path with
+#   `..` and compares that name with the diff as it is. Before the runs, the gate asks `cargo mutants --list-files --json`
+#   for the names of the crates that run in the diff and adds each changed file to the diff under its name as well. A
+#   failed list or a name that does not resolve to the same file inside this folder is red (MUTANTS_NAMEN_PY).
 # - The seam rule (decision of the orchestrator, 29.11.2026). For a crate of NAHT_CRATES the first run (without features) is
 #   judged after the second run (with the feature `pruefbau`). A missed mutant of the first run counts as caught when the
 #   gate finds all of this in mutants.out/outcomes.json of both runs and in the source: the second run has exactly one
@@ -778,7 +783,8 @@ MUTANTS_TIMEOUT_BEGRUENDET=(
 
 # argv: cargo metadata (JSON), then `alle` or a file with the changed paths (relative to this folder), then
 # MUTANTS_PFLICHT. Prints FEHLT <crate> per unknown security crate, LISTE <crate> per report crate, then
-# WAHL <crate> <reason> per crate to run: security crates in the order of MUTANTS_PFLICHT, then report crates.
+# WAHL <crate> <reason> per crate to run: security crates in the order of MUTANTS_PFLICHT, then report crates; last
+# TOR <gate> <reason> per gate of this file that reads a changed file without a crate reader (TORLESER below).
 MUTANTS_PLAN_PY='import json, os, re, sys
 m = json.load(open(sys.argv[1], encoding="utf-8"))
 mode = sys.argv[2]
@@ -808,6 +814,12 @@ def immer_alle(f):
         return True
     return "/" not in f and (name in ("gates.sh", "deny.toml") or name.startswith("rust-toolchain"))
 grund = {}
+# A reason that runs a crate in full (gate_mutants reads these prefixes) always wins over a reason that limits it to the
+# diff, whatever the order of the changed files; between two reasons of the same kind the first one stays.
+VOLL = ("shared file changed", "exclusion list changed")
+def waehle(n, g):
+    if n not in grund or (g.startswith(VOLL) and not grund[n].startswith(VOLL)):
+        grund[n] = g
 alle = None
 fremd = []
 for f in open(mode, encoding="utf-8").read().splitlines():
@@ -819,13 +831,13 @@ for f in open(mode, encoding="utf-8").read().splitlines():
     if liste:
         eigen = [n for n, d in crates.items() if d == "crates/" + liste.group(1)]
         for n in eigen:
-            grund.setdefault(n, "exclusion list changed: " + f)
+            waehle(n, "exclusion list changed: " + f)
         if not eigen and alle is None:
             alle = "shared file changed: " + f + " (no crate of this name)"
         continue
     treffer = [n for n, d in crates.items() if f.startswith(d + "/")]
     for n in treffer:
-        grund.setdefault(n, "changed: " + f)
+        waehle(n, "changed: " + f)
     if not treffer:
         if immer_alle(f):
             if alle is None:
@@ -883,9 +895,31 @@ def leser(f):
         for n, g in gelesen[nadel].items():
             treffer.setdefault(n, g)
     return treffer
+# Files below rust/ whose reader is a gate of this file, not a crate (decision of the orchestrator, 05.12.2026): rust/paket.sh
+# is read by the unit tests of the package build (gate paket, paket/test_bau.py). Such a file selects no crate; the gate runs.
+# The gate counts as reader only while its file names the changed file as a path (as in leser); otherwise the file has no
+# reader and every security crate runs, in full (fail closed). Any other file without a crate reader still selects them all.
+TORLESER = {"paket.sh": ("paket", "paket/test_bau.py")}
+tore = {}
+def torleser(f):
+    eintrag = TORLESER.get(f)
+    if eintrag is None:
+        return None
+    tor, pfad = eintrag
+    try:
+        text = open(os.path.join(root, pfad), encoding="utf-8", errors="replace").read()
+    except OSError:
+        return None
+    m = suche(muster(f, True), text, "/" not in f)
+    if not m:
+        return None
+    return tor, "reads " + f + " at " + pfad + ":" + str(text.count("\n", 0, m.start()) + 1)
 for f in fremd:
     gefunden = leser(f)
-    if not gefunden and alle is None:
+    tor = torleser(f)
+    if tor is not None:
+        tore.setdefault(tor[0], tor[1])
+    if not gefunden and tor is None and alle is None:
         alle = "shared file changed: " + f + " (no crate names it)"
     for n, g in gefunden.items():
         grund.setdefault(n, g)
@@ -917,10 +951,12 @@ while neu:
 if alle is not None:
     for n in pflicht:
         if n in crates:
-            grund.setdefault(n, alle)
+            waehle(n, alle)
 for n in reihe:
     if n in grund:
-        print("WAHL\t" + n + "\t" + grund[n])'
+        print("WAHL\t" + n + "\t" + grund[n])
+for t in sorted(tore):
+    print("TOR\t" + t + "\t" + tore[t])'
 
 # Writes the plan to $1/plan (lines of MUTANTS_PLAN_PY). Returns 1 when the crates cannot be listed.
 mutants_plan() {
@@ -988,6 +1024,96 @@ mutants_diff_pruefen() {
     printf '%s\n' "$schlecht" | head -n 5 >&2
     return 1
   fi
+}
+
+# cargo-mutants names a file that a crate reaches through `#[path]` by the joined path, without resolving `..`: the module
+# `#[path = "../ordnerpruefung.rs"]` of `crates/plattform/src/bin/wb-ordner.rs` is `crates/plattform/src/bin/../ordnerpruefung.rs`
+# (cargo-mutants 27.1.0, src/visit.rs find_mod_source). `--in-diff` compares that name with the paths of the diff as they are
+# (src/in_diff.rs), so a changed file under such a name matches nothing, and its mutants would not run while the run ends
+# green. MUTANTS_NAMEN_PY reads the names of `cargo mutants --list-files --json` and appends, for each name that is not
+# normalized and whose normalized path is in the diff, a copy of that file section under the name of cargo-mutants. A name
+# that does not resolve to the same file inside the folder (absolute, above the folder, missing, through a link) is refused
+# (fail closed).
+MUTANTS_NAMEN_PY='import json, os, posixpath, sys
+# argv: the diff, the list of cargo-mutants (JSON). Appends to the diff; prints the added names, one per line.
+# A name that cannot be resolved or a list that cannot be read: FEHLER<TAB>reason on stdout, exit 1.
+diff, liste = sys.argv[1], sys.argv[2]
+def fehler(grund):
+    print("FEHLER\t" + grund)
+    sys.exit(1)
+try:
+    namen = json.load(open(liste, encoding="utf-8"))
+except Exception as e:
+    fehler("the list of cargo-mutants cannot be read: %s" % e)
+if not isinstance(namen, list) or not all(isinstance(n, dict) and isinstance(n.get("path"), str) for n in namen):
+    fehler("the list of cargo-mutants has no path per entry")
+text = open(diff, encoding="utf-8", errors="surrogateescape").read()
+abschnitte, pfad = {}, None
+for zeile in text.splitlines(True):
+    if zeile.startswith("diff --git "):
+        pfad = None
+        aktuell = [zeile]
+        continue
+    if pfad is None and zeile.startswith("+++ b/"):
+        pfad = zeile[6:].rstrip("\n")
+        abschnitte.setdefault(pfad, aktuell)
+    aktuell.append(zeile)
+neu = []
+for name in sorted(set(n["path"] for n in namen)):
+    norm = posixpath.normpath(name)
+    if norm == name:
+        continue
+    if name.startswith("/") or norm == ".." or norm.startswith("../"):
+        fehler("%s does not resolve to a path inside the folder" % name)
+    try:
+        gleich = os.path.samefile(name, norm) and os.path.realpath(name) == os.path.realpath(norm)
+    except OSError as e:
+        fehler("%s does not resolve to %s: %s" % (name, norm, e))
+    if not gleich or os.path.islink(norm) or os.path.realpath(norm) != os.path.join(os.path.realpath("."), norm):
+        fehler("%s does not resolve to %s (link)" % (name, norm))
+    if norm not in abschnitte or name in abschnitte:
+        continue
+    kopf, teil = True, []
+    for zeile in abschnitte[norm]:
+        if zeile.startswith("@@"):
+            kopf = False
+        if kopf and zeile.startswith("diff --git "):
+            zeile = "diff --git a/%s b/%s\n" % (name, name)
+        elif kopf and zeile.rstrip("\n") == "--- a/" + norm:
+            zeile = "--- a/%s\n" % name
+        elif kopf and zeile.rstrip("\n") == "+++ b/" + norm:
+            zeile = "+++ b/%s\n" % name
+        teil.append(zeile)
+    neu.append((name, teil))
+with open(diff, "a", encoding="utf-8", errors="surrogateescape") as f:
+    for name, teil in neu:
+        if not text.endswith("\n"):
+            f.write("\n"); text += "\n"
+        f.write("".join(teil))
+        print(name)
+'
+
+# Appends to the diff $1 the sections under the names of cargo-mutants (MUTANTS_NAMEN_PY) for the crates $2...: one call of
+# `cargo mutants --list-files --json` (no build). A failed call or a name that does not resolve is red (return 1).
+mutants_diff_namen() {
+  local diff="$1" tmp rc=0 c grund
+  shift
+  [ "$#" -gt 0 ] || return 0
+  local pargs=()
+  for c in "$@"; do pargs+=(-p "$c"); done
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/gates-namen.XXXXXX")" || return 1
+  if ! cargo mutants "${pargs[@]}" --list-files --json > "$tmp/liste.json" 2> "$tmp/liste.err"; then
+    echo "gates.sh: mutants: cargo mutants --list-files failed ($(tail -n 1 "$tmp/liste.err")); the names of the diff cannot be checked (fail closed)" >&2
+    rc=1
+  elif ! python3 -I -c "$MUTANTS_NAMEN_PY" "$diff" "$tmp/liste.json" > "$tmp/neu" 2>&1; then
+    grund="$(tail -n 1 "$tmp/neu")"
+    echo "gates.sh: mutants: the names of cargo-mutants do not fit the diff: ${grund#FEHLER$'\t'} (fail closed)" >&2
+    rc=1
+  else
+    echo "gates.sh: mutants: diff sections added under the names of cargo-mutants: $(grep -c . "$tmp/neu")$(sed 's/^/ /' "$tmp/neu" | tr -d '\n')"
+  fi
+  case "$tmp" in */gates-namen.??????) rm -rf -- "$tmp" ;; esac
+  return "$rc"
 }
 
 # Counts the changed lines of code of crate $1 in the diff $2: added lines in a .rs file below the folder of the crate, outside
@@ -1542,7 +1668,7 @@ gate_mutants() {
   mutants_listen_lesen || return 1
   local tmp code crate grund bericht=target/mutants/bericht.tsv pflicht_wahl="" bericht_wahl="" liste="" aus=""
   local voll_wahl="" diff_datei=target/mutants-diff.patch DARGS=() art_diff="" naht_extra=() weiter=""
-  local code_erst=0 beginn_erst=0 beginn_naht=0
+  local code_erst=0 beginn_erst=0 beginn_naht=0 tor_wahl="" tor
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/gates-mutants.XXXXXX")" || return 64
   mutants_plan "$tmp" || code=$?
   if [ "${code:-0}" -ne 0 ]; then
@@ -1567,6 +1693,12 @@ gate_mutants() {
         fi
         echo "gates.sh: mutants: run $crate ($grund)$art_diff"
         if mutants_is_pflicht "$crate"; then pflicht_wahl="$pflicht_wahl $crate"; else bericht_wahl="$bericht_wahl $crate"; fi ;;
+      TOR)
+        # A gate of this file reads a changed file that no crate reads; it runs after the crates. Only known gates.
+        case "$crate" in
+          paket) tor_wahl="$tor_wahl $crate"; echo "gates.sh: mutants: gate $crate ($grund)" ;;
+          *) echo "gates.sh: mutants: the plan names an unknown gate $crate; red" >&2; rc=1 ;;
+        esac ;;
     esac
   done < "$tmp/plan"
   case "$tmp" in */gates-mutants.??????) rm -rf -- "$tmp" ;; esac
@@ -1576,12 +1708,14 @@ gate_mutants() {
     case " $pflicht_wahl $bericht_wahl " in *" $crate "*) ;; *) aus="$aus $crate" ;; esac
   done
   echo "gates.sh: mutants: not run:${aus:- none}"
+  echo "gates.sh: mutants: gates as readers of changed files:${tor_wahl:- none}"
   if [ "$mode" = plan ]; then
     for crate in $pflicht_wahl; do
       echo "plan: security $crate"
       if mutants_is_naht "$crate"; then echo "plan: security $crate --features pruefbau"; fi
     done
     for crate in $bericht_wahl; do echo "plan: report $crate"; done
+    for tor in $tor_wahl; do echo "plan: gate $tor"; done
     if [ -n "$MUTANTS_GABEL" ]; then
       echo "plan: merge base $MUTANTS_GABEL; every run limited to the diff (--in-diff) except:${voll_wahl:- none}"
     else
@@ -1592,6 +1726,12 @@ gate_mutants() {
   mkdir -p target/mutants || return
   if [ -n "$MUTANTS_GABEL" ]; then
     mutants_diff "$diff_datei" || { echo "gates.sh: mutants: the diff against the merge base cannot be written" >&2; return 1; }
+    # The crates that run limited to the diff (not in voll_wahl) read it under the names of cargo-mutants.
+    local im_diff=()
+    for crate in $pflicht_wahl $bericht_wahl; do
+      case " $voll_wahl " in *" $crate "*) ;; *) im_diff+=("$crate") ;; esac
+    done
+    mutants_diff_namen "$diff_datei" ${im_diff[@]+"${im_diff[@]}"} || { echo "gates.sh: mutants: the diff cannot be matched to the names of cargo-mutants" >&2; return 1; }
     echo "gates.sh: mutants: diff $diff_datei: $(grep -c '^+++ ' "$diff_datei") files, $(grep -c . "$diff_datei") lines"
   fi
   : > "$bericht" || return
@@ -1660,6 +1800,18 @@ gate_mutants() {
       mutants_bericht_result "$crate" "target/mutants/$crate" "$code" "$bericht" || mutants_keep "$?"
     fi
   done
+  # The gates that read a changed file without a crate reader (TOR in the plan); a red gate makes this gate red.
+  if [ "$mode" = run ]; then
+    for tor in $tor_wahl; do
+      code=0
+      echo "gates.sh: mutants: gate $tor runs as the reader of a changed file"
+      "gate_$tor" || code=$?
+      if [ "$code" -ne 0 ]; then
+        echo "gates.sh: mutants: gate $tor red (exit $code)" >&2
+        rc=1
+      fi
+    done
+  fi
   if [ "$mode" = run ]; then
     echo "gates.sh: mutants: report of the report crates: $bericht ($(grep -c . "$bericht") lines)"
     if [ "$rc" -eq 0 ]; then

@@ -73,6 +73,9 @@ pub struct Nachweisort {
     pub konten: std::collections::BTreeMap<String, String>,
 }
 
+/// The start of the SID of a virtual service account (`NT SERVICE\<name>`); `peerkanal::Sid::neu` checks the five numbers behind it.
+const DIENST_SID: &str = "S-1-5-80-";
+
 /// The most accounts `lauf.stelle.nachweis.konten` names.
 const KONTEN_MAX: usize = 256;
 
@@ -104,6 +107,16 @@ fn konto_form(t: &str, windows: bool) -> bool {
         .is_some()
 }
 
+/// An absolute path in the form of the system `windows` or Unix, judged on the text so that both forms are checked on every
+/// system: under Windows a drive path of `winpfad` (no UNC, no device path), under Unix a path from the root.
+fn abs_pfad_form(t: &str, windows: bool) -> bool {
+    if windows {
+        winpfad::ist_windows_pfad(t)
+    } else {
+        t.starts_with('/')
+    }
+}
+
 /// Reads `lauf.stelle.nachweis`: exactly `{"schluessel": <absolute path>, "konten": {<account>: <pseudonym>, ..}}`.
 fn nachweis_lesen(wert: &Value, windows: bool) -> Option<Nachweisort> {
     let o = wert.as_object().filter(|o| o.len() == 2)?;
@@ -111,8 +124,8 @@ fn nachweis_lesen(wert: &Value, windows: bool) -> Option<Nachweisort> {
         .get("schluessel")?
         .as_str()
         .filter(|t| !t.contains('\0'))
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())?;
+        .filter(|t| abs_pfad_form(t, windows))
+        .map(PathBuf::from)?;
     let konten = o
         .get("konten")?
         .as_object()
@@ -138,7 +151,9 @@ fn kennung_form(t: &str) -> bool {
 
 /// Reads `lauf.stelle`: under Unix exactly `{"ordner": <absolute path>, "erwartet": {"uid": <number>}}`, under Windows exactly
 /// `{"erwartet": {"sid": <SID>}}`, each with an optional `nachweis`. `erwartet` is mandatory: without it the service would not
-/// check the other side.
+/// check the other side. Under Windows `erwartet.sid` is the SID of a virtual service account (`S-1-5-80-` and five numbers,
+/// contract `stelle` section 16.11): a SID of a person as the owner of the pipe would only prove "a process of the person",
+/// a squatter of the name too.
 pub fn ort_lesen(wert: &Value) -> Option<Ort> {
     // the system as `peerkanal` names it (the Windows calls stay in that crate)
     ort_lesen_fuer(wert, peerkanal::System::aktuell().ist_windows())
@@ -157,7 +172,9 @@ fn ort_lesen_fuer(wert: &Value, windows: bool) -> Option<Ort> {
         if felder != 1 {
             return None;
         }
-        let sid = peerkanal::Sid::neu(erwartet.get("sid")?.as_str()?).ok()?;
+        let sid = peerkanal::Sid::neu(erwartet.get("sid")?.as_str()?)
+            .ok()
+            .filter(|s| s.als_str().starts_with(DIENST_SID))?;
         return Some(Ort {
             ordner: None,
             erwartet: Erwartet::Windows { sid },
@@ -783,6 +800,9 @@ impl Faden {
     }
 }
 
-// `cfg(test)` alone, so that the mutation tests leave the test file out; the file is Unix only (`#![cfg(unix)]` in it)
+// `cfg(test)` alone, so that the mutation tests leave the test files out; the tests run on Unix and on Windows, and `standort`
+// holds the stand-in of the point in the form of each system
+#[cfg(test)]
+mod standort;
 #[cfg(test)]
 mod tests;

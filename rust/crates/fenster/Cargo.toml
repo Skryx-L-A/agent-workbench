@@ -35,6 +35,18 @@ serde_json = "1"
 unicode-width = "=0.2.3"
 winsys = { path = "../winsys" }
 
+# Test code only. egui_kittest 0.37.0 (MIT OR Apache-2.0), exact as egui, without its default features: the snapshots of the
+# window (`tests/schnappschuss.rs`) are rendered by egui itself through wgpu and compared with a picture in the folder
+# `tests/snapshots/`. egui-wgpu (the same version as egui, already in the graph through egui_kittest) names the adapter and
+# fixes the options of the renderer; image (already in the graph) cuts the picture and reads the reference.
+# The feature `snapshot` brings colored 2.2.0 (MPL-2.0) through dify 0.8.0. It is code of the tests and is never delivered; the
+# licence gate does not check dev-dependencies (gates.sh), so deny.toml has no exception for it. Accepted for test code only and
+# only as long as egui_kittest/dify stay dev-dependencies; MPL-2.0 applies per file, and nothing of it is delivered.
+[dev-dependencies]
+egui_kittest = { version = "=0.37.0", default-features = false, features = ["snapshot", "wgpu"] }
+egui-wgpu = { version = "=0.37.0", default-features = false }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+
 [lints]
 workspace = true
 

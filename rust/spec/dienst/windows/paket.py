@@ -24,9 +24,61 @@ CRATE_TESTS = HIER.parent.parent.parent / "crates" / "dienst" / "tests"
 WERKZEUG = CRATE_TESTS / "werkzeug"
 
 
+def lokal_weg_windows(t: winpaket.Text) -> None:
+    """The local way of DI-L11 under Windows: the named pipe `\\\\.\\pipe\\<kanal>` instead of the socket `<ordner>/<kanal>.sock`. The
+    replacements stand apart from the others and run first; the logic stands in `win_anpassung.py`. No placeholder with `@` comes in."""
+    # the step `Verbinden` with `weg: lokal`: the pipe through a socket pair, retried as the socket until the deadline
+    t.r('''                sk = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                sk.settimeout(10)
+                try:
+                    sk.connect(ziel)
+                    break
+                except (ConnectionRefusedError, FileNotFoundError):
+                    sk.close()
+''', '''                sk = None if s.get("weg") == "lokal" else socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                try:
+                    if sk is None:
+                        sk = win.lokal_verbinden(kanal)
+                    else:
+                        sk.settimeout(10)
+                        sk.connect(ziel)
+                    break
+                except (ConnectionRefusedError, FileNotFoundError):
+                    if sk is not None:
+                        sk.close()
+''')
+    # `lokal_entfernt`: the pipe is gone, not the file
+    t.r('''            r["lokal_entfernt"] = not os.path.lexists(os.path.join(self.pfad_ordner, lokal["kanal"] + ".sock"))''',
+        '''            r["lokal_entfernt"] = win.lokal_entfernt(lokal["kanal"])''')
+    # `dil11_lokal_belegt`: the entry `<kanal>.sock` does not hold a pipe, so the run holds the pipe itself before the start
+    t.r('''            for u in sp.get("unter", []):          # DI12: folders inside the socket folder before the start (a name Starten wants to use)
+                os.mkdir(os.path.join(self.o, u), 0o700)
+''', '''            for u in sp.get("unter", []):          # DI12: folders inside the socket folder before the start (a name Starten wants to use)
+                os.mkdir(os.path.join(self.o, u), 0o700)
+            win.lokal_belegen((self.fall.get("start") or {}).get("lokal"), sp.get("unter", []))
+''')
+    # ... and lets it go after the case, once the end has been measured
+    t.r('''        if self.vorzeuge:
+            self.vorzeuge.wait()
+''', '''        if self.vorzeuge:
+            self.vorzeuge.wait()
+        win.lokal_freigeben()
+''')
+
+
+def stelle_weg_windows(t: winpaket.Text) -> None:
+    """`lauf.stelle` under Windows (contract `stelle`, section 16.11): the cases write the Unix form, the service reads under Windows
+    only `{"erwartet": {"sid": <SID>}}`. The start file of the Windows copy gets that form (`win.start_fuer_windows`); the case files
+    stay as they are. No placeholder with `@` comes in."""
+    t.r('''            daten = json.dumps(self.ersetze(self.fall["start"]), ensure_ascii=False).encode("utf-8")''',
+        '''            daten = json.dumps(win.start_fuer_windows(self.ersetze(self.fall["start"])), ensure_ascii=False).encode("utf-8")''')
+
+
 def pruefclient_windows(quelle: str) -> str:
     """The Windows copy of `pruefclient.py` (contract section 21 point 13 and section 21b)."""
     t = winpaket.Text("pruefclient.py", quelle)
+    lokal_weg_windows(t)
+    stelle_weg_windows(t)
     t.r("import ra_ref  # noqa: E402\n",
         "import ra_ref  # noqa: E402\nsys.path.insert(0, HIER)\nimport win_anpassung as win  # noqa: E402\nwin.einsetzen()\n")
     # the modes become access lists

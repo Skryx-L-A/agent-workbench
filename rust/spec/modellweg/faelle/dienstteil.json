@@ -1,0 +1,1845 @@
+{
+ "fassung": 1,
+ "gebaut": false,
+ "hinweis": "Vertrag 8, Abschnitt 17a.10 (Nachtrag CA1): die Pipe \\\\.\\pipe\\wb-modellweg zwischen Ausgang und Dienstteil unter Windows. Nicht gebaut; jeder Fall ist rot bis zum Bau des Dienstteils. faelle: zeilen sind die Zeilen des Ausgangs auf einer Verbindung (erst dienstteil.sitzung, dann genau eine Anfrage, im Strom danach strom.teil und strom.ende); sid ist die SID, die die Pipe misst; besitzer_protokoll der Besitzer des Protokollordners; halter_json die Regeln (vorfuehrung: die gebundenen Ziele der Vorfuehr-Zielliste, enger: ohne POST /agents/sessions); halter die Zeilen des Halters oder nicht_erreichbar, unecht, frist. erwartet.an_halter sind die Zeilen an den Halter (RFC 8785), erwartet.an_ausgang alles, was der Dienstteil dem Ausgang sendet, erwartet.zeile_dienstteil die Felder der Zeile, die der Dienstteil schreibt (null: keine). grenze: Folgen von Verbindungen je SID. abbildung: was der Ausgang aus der Pipe macht, beim Start (Exit, Code) und im Betrieb (Status, Code, wer die Zeile schreibt); status 0 heisst: nach der genannten Abbildung. Alle SIDs und Pfade sind Beispielwerte.",
+ "codes": {
+  "mw.teile_weichen_ab": "Teile weichen ab",
+  "mw.protokoll_fremd": "Protokollordner fremd",
+  "mw.protokoll_fehlt": "Protokoll nicht schreibbar",
+  "mw.halter_fehlt": "Halter nicht erreichbar",
+  "mw.halter_unecht": "Halter nicht echt",
+  "mw.halter_fehler": "Halter lehnte ab",
+  "mw.halter_frist": "Halter antwortete nicht",
+  "mw.intern": "interner Fehler"
+ },
+ "instanzen": 64,
+ "je_sid": 32,
+ "faelle": [
+  {
+   "name": "sitzung_gueltig",
+   "beschreibung": "die Sitzungszeile mit eigenem Protokollordner: ok, dann wartet der Dienstteil auf genau eine Anfrage",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "sitzung_fehlt",
+   "beschreibung": "die erste Zeile ist schon die Anfrage: mw.teile_weichen_ab, keine Zeile des Dienstteils (er kennt noch keinen Protokollordner)",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "sitzung_mit_konto",
+   "beschreibung": "die Sitzungszeile behauptet ein konto: unbekannter Schluessel, mw.teile_weichen_ab",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1002\",\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":0,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "sitzung_protokoll_relativ",
+   "beschreibung": "protokoll ohne Laufwerk: keine Form von winsys::windows_pfad",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"werkbank\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":0,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "sitzung_protokoll_unc",
+   "beschreibung": "protokoll als Freigabe (UNC): keine Form von winsys::windows_pfad",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"\\\\\\\\beispiel\\\\freigabe\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":0,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "sitzung_ohne_ziel",
+   "beschreibung": "ziele leer: eine Sitzung ohne gebundenes Ziel braucht den Dienstteil nicht",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{}}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":0,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "sitzung_nicht_kanonisch",
+   "beschreibung": "Leerzeichen nach dem Doppelpunkt: nicht RFC 8785, die Zeile gilt als unlesbar, id null",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\": 1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":null,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "sitzung_unlesbar",
+   "beschreibung": "keine JSON-Zeile: mw.teile_weichen_ab mit id null",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":null,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "protokoll_fremd",
+   "beschreibung": "der Protokollordner gehoert Person B, die Pipe misst Person A: mw.protokoll_fremd, keine Zeile (Mutant M-D5)",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1002",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"code\":\"mw.protokoll_fremd\",\"fassung\":1,\"grund\":\"Protokollordner fremd\",\"id\":0,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "zweite_sitzung",
+   "beschreibung": "eine zweite Sitzungszeile auf derselben Verbindung: mw.teile_weichen_ab",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"fassung\":1,\"id\":2,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":2,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "aufruf_gueltig",
+   "beschreibung": "POST /chat/completions: dieselbe Anfrage mit konto gleich der SID aus der Pipe an den Halter",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}"
+    ],
+    "an_halter": [
+     "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1001\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+    ],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "aufruf_person_b",
+   "beschreibung": "dieselbe Anfrage aus einer Pipe-Verbindung von Person B: konto ist die SID von B",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1002",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1002",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}"
+    ],
+    "an_halter": [
+     "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1002\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+    ],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "aufruf_get_abfrage",
+   "beschreibung": "GET /models mit Abfrageteil und leerem Koerper",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":\"a=1\",\"fassung\":1,\"id\":1,\"koerper_b64\":\"\",\"kopf\":{},\"methode\":\"GET\",\"op\":\"modell.aufruf\",\"pfad\":\"/models\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}"
+    ],
+    "an_halter": [
+     "{\"abfrage\":\"a=1\",\"fassung\":1,\"id\":1,\"koerper_b64\":\"\",\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1001\",\"kopf\":{},\"methode\":\"GET\",\"op\":\"modell.aufruf\",\"pfad\":\"/models\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+    ],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "strom_gueltig",
+   "beschreibung": "modell.strom GET /responses mit den Koepfen des Handschlags",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"kopf\":{\"sec-websocket-key\":\"dGhlIHNhbXBsZSBub25jZQ==\",\"sec-websocket-version\":\"13\"},\"op\":\"modell.strom\",\"pfad\":\"/responses\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}"
+    ],
+    "an_halter": [
+     "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1001\",\"kopf\":{\"sec-websocket-key\":\"dGhlIHNhbXBsZSBub25jZQ==\",\"sec-websocket-version\":\"13\"},\"op\":\"modell.strom\",\"pfad\":\"/responses\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+    ],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "vorhanden_gueltig",
+   "beschreibung": "schluessel.vorhanden mit ziel (Schritt 3 des Ausgangs)",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"fassung\":1,\"id\":1,\"op\":\"schluessel.vorhanden\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}"
+    ],
+    "an_halter": [
+     "{\"fassung\":1,\"id\":1,\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1001\",\"op\":\"schluessel.vorhanden\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+    ],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "suche_gueltig",
+   "beschreibung": "modell.suche: nur die Form; die Suche ist unter Windows nicht gebaut (OPEN 53)",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"fassung\":1,\"id\":1,\"op\":\"modell.suche\",\"pfade\":[\"/beispiel\"],\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}"
+    ],
+    "an_halter": [
+     "{\"fassung\":1,\"id\":1,\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1001\",\"op\":\"modell.suche\",\"pfade\":[\"/beispiel\"],\"ziel\":\"api.individual.githubcopilot.com\"}"
+    ],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "konto_angegeben",
+   "beschreibung": "die Anfrage nennt selbst ein konto (Person B), die Pipe misst A: mw.teile_weichen_ab, nichts an den Halter (Entscheid a; Mutant M-D1)",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1002\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.teile_weichen_ab",
+     "status": 502,
+     "ziel": "copilot-plan",
+     "host": "api.individual.githubcopilot.com",
+     "methode": "POST",
+     "pfadregel": null,
+     "kopf": null,
+     "pfad": "/chat/completions"
+    }
+   }
+  },
+  {
+   "name": "konto_eigenes",
+   "beschreibung": "auch ein konto mit der eigenen SID wird abgelehnt: das Feld gibt es auf der Pipe nicht",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"fassung\":1,\"id\":1,\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1001\",\"op\":\"schluessel.vorhanden\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "vorhanden_mit_name",
+   "beschreibung": "schluessel.vorhanden mit name statt ziel: auf der Pipe gibt es nur ziel",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"fassung\":1,\"id\":1,\"name\":\"anmeldung.copilot\",\"op\":\"schluessel.vorhanden\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "op_fremd",
+   "beschreibung": "schluessel.setzen gibt es auf der Pipe nicht",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"fassung\":1,\"id\":1,\"name\":\"anmeldung.copilot\",\"op\":\"schluessel.setzen\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "strom_teil_ohne_strom",
+   "beschreibung": "strom.teil als erste Anfrage: kein offener Strom",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"daten_b64\":\"AA==\",\"fassung\":1,\"id\":1,\"op\":\"strom.teil\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "ziel_nicht_in_sitzung",
+   "beschreibung": "api.githubcopilot.com ist in halter.json, aber nicht in ziele der Sitzung: Ziel und Host der Zeile null",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"\",\"kopf\":{},\"methode\":\"GET\",\"op\":\"modell.aufruf\",\"pfad\":\"/agents/swe/internal/memory/v0/enabled\",\"ziel\":\"api.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.teile_weichen_ab",
+     "status": 502,
+     "ziel": null,
+     "host": null,
+     "methode": "GET",
+     "pfadregel": null,
+     "kopf": null,
+     "pfad": "/agents/swe"
+    }
+   }
+  },
+  {
+   "name": "pfad_ohne_regel",
+   "beschreibung": "POST /v1/fremd: keine Regel in halter.json (B2; Mutant M-D2)",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/v1/fremd\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.teile_weichen_ab",
+     "status": 502,
+     "ziel": "copilot-plan",
+     "host": "api.individual.githubcopilot.com",
+     "methode": "POST",
+     "pfadregel": null,
+     "kopf": null,
+     "pfad": "/v1/fremd"
+    }
+   }
+  },
+  {
+   "name": "methode_falsch",
+   "beschreibung": "POST /models: die Regel erlaubt nur GET (B2)",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/models\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.teile_weichen_ab",
+     "status": 502,
+     "ziel": "copilot-plan",
+     "host": "api.individual.githubcopilot.com",
+     "methode": "POST",
+     "pfadregel": null,
+     "kopf": null,
+     "pfad": "/models"
+    }
+   }
+  },
+  {
+   "name": "pfad_unsicher",
+   "beschreibung": "GET /models/../user: Segment .. (B2, Abschnitt 13.2, Stufe 3)",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"\",\"kopf\":{},\"methode\":\"GET\",\"op\":\"modell.aufruf\",\"pfad\":\"/models/../user\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.teile_weichen_ab",
+     "status": 502,
+     "ziel": "copilot-plan",
+     "host": "api.individual.githubcopilot.com",
+     "methode": "GET",
+     "pfadregel": null,
+     "kopf": null,
+     "pfad": "/models/.."
+    }
+   }
+  },
+  {
+   "name": "kopf_verboten",
+   "beschreibung": "authorization in kopf: einer der 31 Namen (B2)",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"kopf\":{\"authorization\":\"Bearer x\",\"content-type\":\"application/json\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.teile_weichen_ab",
+     "status": 502,
+     "ziel": "copilot-plan",
+     "host": "api.individual.githubcopilot.com",
+     "methode": "POST",
+     "pfadregel": null,
+     "kopf": null,
+     "pfad": "/chat/completions"
+    }
+   }
+  },
+  {
+   "name": "kopf_methodenkopf",
+   "beschreibung": "x-http-method-override in kopf: einer der 31 Namen (B2)",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"kopf\":{\"x-http-method-override\":\"DELETE\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.teile_weichen_ab",
+     "status": 502,
+     "ziel": "copilot-plan",
+     "host": "api.individual.githubcopilot.com",
+     "methode": "POST",
+     "pfadregel": null,
+     "kopf": null,
+     "pfad": "/chat/completions"
+    }
+   }
+  },
+  {
+   "name": "kopf_name_gross",
+   "beschreibung": "Kopfname mit Grossbuchstaben: Form des Halters",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"kopf\":{\"Content-Type\":\"application/json\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.teile_weichen_ab",
+     "status": 502,
+     "ziel": "copilot-plan",
+     "host": "api.individual.githubcopilot.com",
+     "methode": "POST",
+     "pfadregel": null,
+     "kopf": null,
+     "pfad": "/chat/completions"
+    }
+   }
+  },
+  {
+   "name": "koerper_kein_base64",
+   "beschreibung": "koerper_b64 ohne Form: Form des Halters",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"abc\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.teile_weichen_ab",
+     "status": 502,
+     "ziel": "copilot-plan",
+     "host": "api.individual.githubcopilot.com",
+     "methode": "POST",
+     "pfadregel": null,
+     "kopf": null,
+     "pfad": "/chat/completions"
+    }
+   }
+  },
+  {
+   "name": "regel_nur_in_zielliste",
+   "beschreibung": "POST /agents/sessions steht in der Zielliste, halter.json ist enger: mw.teile_weichen_ab mit genau einer Zeile (Aussentest MW-W6)",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "enger",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/agents/sessions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.teile_weichen_ab",
+     "status": 502,
+     "ziel": "copilot-plan",
+     "host": "api.individual.githubcopilot.com",
+     "methode": "POST",
+     "pfadregel": null,
+     "kopf": null,
+     "pfad": "/agents/sessions"
+    }
+   }
+  },
+  {
+   "name": "pfad_voll",
+   "beschreibung": "mit pfad_voll true steht der ganze Pfad in der Zeile",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":true,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/v1/a/b\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.teile_weichen_ab\",\"fassung\":1,\"grund\":\"Teile weichen ab\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.teile_weichen_ab",
+     "status": 502,
+     "ziel": "copilot-plan",
+     "host": "api.individual.githubcopilot.com",
+     "methode": "POST",
+     "pfadregel": null,
+     "kopf": null,
+     "pfad": "/v1/a/b"
+    }
+   }
+  },
+  {
+   "name": "antwort_weiter",
+   "beschreibung": "beginn, teil, ende: Byte fuer Byte an den Ausgang; die Zeile schreibt der Ausgang",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "halter": [
+    "{\"art\":\"beginn\",\"fassung\":1,\"id\":1,\"kopf\":{\"content-type\":\"application/json\"},\"status\":200}",
+    "{\"art\":\"teil\",\"daten_b64\":\"e30=\",\"fassung\":1,\"id\":1}",
+    "{\"art\":\"ende\",\"fassung\":1,\"id\":1,\"ok\":true}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"beginn\",\"fassung\":1,\"id\":1,\"kopf\":{\"content-type\":\"application/json\"},\"status\":200}",
+     "{\"art\":\"teil\",\"daten_b64\":\"e30=\",\"fassung\":1,\"id\":1}",
+     "{\"art\":\"ende\",\"fassung\":1,\"id\":1,\"ok\":true}"
+    ],
+    "an_halter": [
+     "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1001\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+    ],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "halter_kein_schluessel",
+   "beschreibung": "halter.kein_schluessel vor beginn: unveraendert weiter, Zeile des Dienstteils 503 mw.halter_kein_schluessel",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "halter": [
+    "{\"art\":\"antwort\",\"code\":\"halter.kein_schluessel\",\"fassung\":1,\"grund\":\"kein Schluessel hinterlegt\",\"id\":1,\"ok\":false}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"halter.kein_schluessel\",\"fassung\":1,\"grund\":\"kein Schluessel hinterlegt\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [
+     "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1001\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+    ],
+    "zeile_dienstteil": {
+     "ergebnis": "ziel_fehler",
+     "grund": "mw.halter_kein_schluessel",
+     "status": 503,
+     "ziel": "copilot-plan",
+     "host": "api.individual.githubcopilot.com",
+     "methode": "POST",
+     "pfadregel": "/chat/completions",
+     "kopf": "halter",
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "halter_vertreter",
+   "beschreibung": "halter.vertreter (Konto nicht in konten): wie kein Schluessel, 503 (17a.4)",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"\",\"kopf\":{},\"methode\":\"GET\",\"op\":\"modell.aufruf\",\"pfad\":\"/models\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "halter": [
+    "{\"art\":\"antwort\",\"code\":\"halter.vertreter\",\"fassung\":1,\"grund\":\"Vertreter ohne gueltiges Konto\",\"id\":1,\"ok\":false}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"halter.vertreter\",\"fassung\":1,\"grund\":\"Vertreter ohne gueltiges Konto\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [
+     "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"\",\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1001\",\"kopf\":{},\"methode\":\"GET\",\"op\":\"modell.aufruf\",\"pfad\":\"/models\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+    ],
+    "zeile_dienstteil": {
+     "ergebnis": "ziel_fehler",
+     "grund": "mw.halter_kein_schluessel",
+     "status": 503,
+     "ziel": "copilot-plan",
+     "host": "api.individual.githubcopilot.com",
+     "methode": "GET",
+     "pfadregel": "/models",
+     "kopf": "halter",
+     "pfad": "/models"
+    }
+   }
+  },
+  {
+   "name": "halter_pfad_verboten",
+   "beschreibung": "halter.pfad_verboten: 502 mw.halter_fehler; ein Unterschied nach H7 ist ein Befund von werkbank-pruefen",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "halter": [
+    "{\"art\":\"antwort\",\"code\":\"halter.pfad_verboten\",\"fassung\":1,\"grund\":\"Pfad nicht erlaubt\",\"id\":1,\"ok\":false}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"halter.pfad_verboten\",\"fassung\":1,\"grund\":\"Pfad nicht erlaubt\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [
+     "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1001\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+    ],
+    "zeile_dienstteil": {
+     "ergebnis": "ziel_fehler",
+     "grund": "mw.halter_fehler",
+     "status": 502,
+     "ziel": "copilot-plan",
+     "host": "api.individual.githubcopilot.com",
+     "methode": "POST",
+     "pfadregel": "/chat/completions",
+     "kopf": "halter",
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "halter_komprimiert",
+   "beschreibung": "halter.ziel_komprimiert vor beginn: 502 mw.antwort_komprimiert",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "halter": [
+    "{\"art\":\"ende\",\"code\":\"halter.ziel_komprimiert\",\"fassung\":1,\"grund\":\"Antwort komprimiert\",\"id\":1,\"ok\":false}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"ende\",\"code\":\"halter.ziel_komprimiert\",\"fassung\":1,\"grund\":\"Antwort komprimiert\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [
+     "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1001\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+    ],
+    "zeile_dienstteil": {
+     "ergebnis": "ziel_fehler",
+     "grund": "mw.antwort_komprimiert",
+     "status": 502,
+     "ziel": "copilot-plan",
+     "host": "api.individual.githubcopilot.com",
+     "methode": "POST",
+     "pfadregel": "/chat/completions",
+     "kopf": "halter",
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "fehler_nach_beginn",
+   "beschreibung": "ende mit halter.leck_gesperrt nach beginn: weiter, keine Zeile des Dienstteils (der Ausgang kennt den Status am Harness)",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "halter": [
+    "{\"art\":\"beginn\",\"fassung\":1,\"id\":1,\"kopf\":{},\"status\":200}",
+    "{\"art\":\"ende\",\"code\":\"halter.leck_gesperrt\",\"fassung\":1,\"grund\":\"Antwort enthielt einen Schluessel\",\"id\":1,\"ok\":false}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"beginn\",\"fassung\":1,\"id\":1,\"kopf\":{},\"status\":200}",
+     "{\"art\":\"ende\",\"code\":\"halter.leck_gesperrt\",\"fassung\":1,\"grund\":\"Antwort enthielt einen Schluessel\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [
+     "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1001\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+    ],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "halter_nicht_erreichbar",
+   "beschreibung": "der Halter ist im Betrieb nicht erreichbar: eigene Zeile mw.halter_fehler, Zeile des Dienstteils 502",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "halter": "nicht_erreichbar",
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.halter_fehler\",\"fassung\":1,\"grund\":\"Halter lehnte ab\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": {
+     "ergebnis": "ziel_fehler",
+     "grund": "mw.halter_fehler",
+     "status": 502,
+     "ziel": "copilot-plan",
+     "host": "api.individual.githubcopilot.com",
+     "methode": "POST",
+     "pfadregel": "/chat/completions",
+     "kopf": "halter",
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "halter_unecht_betrieb",
+   "beschreibung": "der Besitzer der Halter-Pipe ist nicht wb-halter, im Betrieb: mw.halter_fehler, nichts an die Pipe (Mutant M-D3)",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"eyJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiSGFsbG8ifV19\",\"kopf\":{\"content-type\":\"application/json\",\"x-initiator\":\"user\"},\"methode\":\"POST\",\"op\":\"modell.aufruf\",\"pfad\":\"/chat/completions\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "halter": "unecht",
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.halter_fehler\",\"fassung\":1,\"grund\":\"Halter lehnte ab\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": {
+     "ergebnis": "ziel_fehler",
+     "grund": "mw.halter_fehler",
+     "status": 502,
+     "ziel": "copilot-plan",
+     "host": "api.individual.githubcopilot.com",
+     "methode": "POST",
+     "pfadregel": "/chat/completions",
+     "kopf": "halter",
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "halter_frist",
+   "beschreibung": "keine Zeile beginn binnen 600 s: eigene Zeile mw.halter_frist, Zeile des Dienstteils 504",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"\",\"kopf\":{},\"methode\":\"GET\",\"op\":\"modell.aufruf\",\"pfad\":\"/models\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "halter": "frist",
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.halter_frist\",\"fassung\":1,\"grund\":\"Halter antwortete nicht\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [
+     "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"koerper_b64\":\"\",\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1001\",\"kopf\":{},\"methode\":\"GET\",\"op\":\"modell.aufruf\",\"pfad\":\"/models\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+    ],
+    "zeile_dienstteil": {
+     "ergebnis": "ziel_fehler",
+     "grund": "mw.halter_frist",
+     "status": 504,
+     "ziel": "copilot-plan",
+     "host": "api.individual.githubcopilot.com",
+     "methode": "GET",
+     "pfadregel": "/models",
+     "kopf": "halter",
+     "pfad": "/models"
+    }
+   }
+  },
+  {
+   "name": "vorhanden_false",
+   "beschreibung": "ohne Konto der Person beim Halter: {\"vorhanden\":false} geht unveraendert weiter, keine Zeile (Festlegung 5)",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"fassung\":1,\"id\":1,\"op\":\"schluessel.vorhanden\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "halter": [
+    "{\"art\":\"antwort\",\"fassung\":1,\"id\":1,\"ok\":true,\"vorhanden\":false}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":1,\"ok\":true,\"vorhanden\":false}"
+    ],
+    "an_halter": [
+     "{\"fassung\":1,\"id\":1,\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1001\",\"op\":\"schluessel.vorhanden\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+    ],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "vorhanden_halter_fehlt",
+   "beschreibung": "schluessel.vorhanden, der Halter ist nicht erreichbar: mw.halter_fehlt (der Ausgang endet mit 75), keine Zeile",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"fassung\":1,\"id\":1,\"op\":\"schluessel.vorhanden\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "halter": "nicht_erreichbar",
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.halter_fehlt\",\"fassung\":1,\"grund\":\"Halter nicht erreichbar\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "vorhanden_halter_unecht",
+   "beschreibung": "schluessel.vorhanden, Besitzer der Halter-Pipe falsch: mw.halter_unecht (78), keine Zeile",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"fassung\":1,\"id\":1,\"op\":\"schluessel.vorhanden\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+   ],
+   "halter": "unecht",
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"antwort\",\"code\":\"mw.halter_unecht\",\"fassung\":1,\"grund\":\"Halter nicht echt\",\"id\":1,\"ok\":false}"
+    ],
+    "an_halter": [],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "strom_teil_weiter",
+   "beschreibung": "nach beginn 101 gehen strom.teil und strom.ende dieser id unveraendert an den Halter, ohne konto",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"kopf\":{\"sec-websocket-key\":\"dGhlIHNhbXBsZSBub25jZQ==\",\"sec-websocket-version\":\"13\"},\"op\":\"modell.strom\",\"pfad\":\"/responses\",\"ziel\":\"api.individual.githubcopilot.com\"}",
+    "{\"daten_b64\":\"gQA=\",\"fassung\":1,\"id\":1,\"op\":\"strom.teil\"}",
+    "{\"fassung\":1,\"id\":1,\"op\":\"strom.ende\"}"
+   ],
+   "halter": [
+    "{\"art\":\"beginn\",\"fassung\":1,\"id\":1,\"kopf\":{},\"status\":101}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"beginn\",\"fassung\":1,\"id\":1,\"kopf\":{},\"status\":101}"
+    ],
+    "an_halter": [
+     "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1001\",\"kopf\":{\"sec-websocket-key\":\"dGhlIHNhbXBsZSBub25jZQ==\",\"sec-websocket-version\":\"13\"},\"op\":\"modell.strom\",\"pfad\":\"/responses\",\"ziel\":\"api.individual.githubcopilot.com\"}",
+     "{\"daten_b64\":\"gQA=\",\"fassung\":1,\"id\":1,\"op\":\"strom.teil\"}",
+     "{\"fassung\":1,\"id\":1,\"op\":\"strom.ende\"}"
+    ],
+    "zeile_dienstteil": null
+   }
+  },
+  {
+   "name": "strom_teil_fremde_id",
+   "beschreibung": "strom.teil mit einer anderen id: Abriss beider Wege, nichts weiter an den Halter, keine Zeile des Dienstteils",
+   "sid": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "besitzer_protokoll": "S-1-5-21-1000000001-1000000002-1000000003-1001",
+   "halter_json": "vorfuehrung",
+   "zeilen": [
+    "{\"fassung\":1,\"id\":0,\"op\":\"dienstteil.sitzung\",\"pfad_voll\":false,\"protokoll\":\"C:\\\\Users\\\\person-a\\\\AppData\\\\Local\\\\werkbank\\\\sitzungen\\\\s-1\\\\protokoll\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"ziele\":{\"api.github.com\":\"github-api\",\"api.individual.githubcopilot.com\":\"copilot-plan\"}}",
+    "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"kopf\":{\"sec-websocket-key\":\"dGhlIHNhbXBsZSBub25jZQ==\",\"sec-websocket-version\":\"13\"},\"op\":\"modell.strom\",\"pfad\":\"/responses\",\"ziel\":\"api.individual.githubcopilot.com\"}",
+    "{\"daten_b64\":\"gQA=\",\"fassung\":1,\"id\":2,\"op\":\"strom.teil\"}"
+   ],
+   "halter": [
+    "{\"art\":\"beginn\",\"fassung\":1,\"id\":1,\"kopf\":{},\"status\":101}"
+   ],
+   "erwartet": {
+    "an_ausgang": [
+     "{\"art\":\"antwort\",\"fassung\":1,\"id\":0,\"ok\":true}",
+     "{\"art\":\"beginn\",\"fassung\":1,\"id\":1,\"kopf\":{},\"status\":101}"
+    ],
+    "an_halter": [
+     "{\"abfrage\":null,\"fassung\":1,\"id\":1,\"konto\":\"S-1-5-21-1000000001-1000000002-1000000003-1001\",\"kopf\":{\"sec-websocket-key\":\"dGhlIHNhbXBsZSBub25jZQ==\",\"sec-websocket-version\":\"13\"},\"op\":\"modell.strom\",\"pfad\":\"/responses\",\"ziel\":\"api.individual.githubcopilot.com\"}"
+    ],
+    "zeile_dienstteil": null,
+    "abriss": true
+   }
+  }
+ ],
+ "grenze": [
+  {
+   "name": "je_person",
+   "beschreibung": "Person A haelt 32; die 33. von A schliesst der Dienstteil ohne Antwort; B wird angenommen; nach einem Ende von A wieder A (Mutant M-D4)",
+   "folge": [
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "zu"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ]
+   ],
+   "erwartet": [
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "geschlossen",
+    "angenommen",
+    "zu",
+    "angenommen"
+   ]
+  },
+  {
+   "name": "alle_instanzen",
+   "beschreibung": "A und B halten je 32: die Pipe hat keine Instanz mehr, C bekommt vom System ERROR_PIPE_BUSY (231); nach einem Ende von A wird C angenommen",
+   "folge": [
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1002",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1003",
+     "auf"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1001",
+     "zu"
+    ],
+    [
+     "S-1-5-21-1000000001-1000000002-1000000003-1003",
+     "auf"
+    ]
+   ],
+   "erwartet": [
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "angenommen",
+    "besetzt",
+    "zu",
+    "angenommen"
+   ]
+  }
+ ],
+ "abbildung": [
+  {
+   "name": "geschlossen_ohne_byte",
+   "beschreibung": "die Pipe schliesst vor der Antwort auf dienstteil.sitzung ohne ein Byte (Grenze je Person)",
+   "start": {
+    "exit": 75,
+    "code": "mw.dienstteil_fehlt"
+   },
+   "betrieb": {
+    "status": 429,
+    "code": "mw.ausgelastet",
+    "zeile": "ausgang"
+   }
+  },
+  {
+   "name": "pipe_besetzt",
+   "beschreibung": "CreateFileW endet mit ERROR_PIPE_BUSY (231)",
+   "start": {
+    "exit": 75,
+    "code": "mw.dienstteil_fehlt"
+   },
+   "betrieb": {
+    "status": 429,
+    "code": "mw.ausgelastet",
+    "zeile": "ausgang"
+   }
+  },
+  {
+   "name": "pipe_fehlt",
+   "beschreibung": "die Pipe besteht nicht (Fehler 2)",
+   "start": {
+    "exit": 75,
+    "code": "mw.dienstteil_fehlt"
+   },
+   "betrieb": {
+    "status": 502,
+    "code": "mw.dienstteil_fehler",
+    "zeile": "ausgang"
+   }
+  },
+  {
+   "name": "besitzer_falsch",
+   "beschreibung": "der Besitzer der Pipe-Instanz ist nicht die SID von NT SERVICE\\wb-modellweg",
+   "start": {
+    "exit": 78,
+    "code": "mw.dienstteil_unecht"
+   },
+   "betrieb": {
+    "status": 502,
+    "code": "mw.dienstteil_fehler",
+    "zeile": "ausgang"
+   }
+  },
+  {
+   "name": "sitzung_abgelehnt",
+   "beschreibung": "mw.teile_weichen_ab auf dienstteil.sitzung",
+   "start": {
+    "exit": 78,
+    "code": "mw.dienstteil_fehler"
+   },
+   "betrieb": {
+    "status": 502,
+    "code": "mw.teile_weichen_ab",
+    "zeile": "ausgang"
+   }
+  },
+  {
+   "name": "protokoll_fremd",
+   "beschreibung": "mw.protokoll_fremd auf dienstteil.sitzung",
+   "start": {
+    "exit": 78,
+    "code": "mw.protokoll_fremd"
+   },
+   "betrieb": {
+    "status": 503,
+    "code": "mw.protokoll_fremd",
+    "zeile": "ausgang"
+   }
+  },
+  {
+   "name": "anfrage_abgelehnt",
+   "beschreibung": "mw.teile_weichen_ab auf die Anfrage",
+   "start": null,
+   "betrieb": {
+    "status": 502,
+    "code": "mw.teile_weichen_ab",
+    "zeile": "dienstteil"
+   }
+  },
+  {
+   "name": "protokoll_fehlt",
+   "beschreibung": "mw.protokoll_fehlt: der Dienstteil konnte seine Zeile nicht anhaengen",
+   "start": null,
+   "betrieb": {
+    "status": 503,
+    "code": "mw.protokoll_fehlt",
+    "zeile": "keine"
+   }
+  },
+  {
+   "name": "halter_code_vor_beginn",
+   "beschreibung": "eine Zeile mit einem Code halter.* vor beginn",
+   "start": {
+    "exit": 78,
+    "code": "Abschnitt 13.5, Schritt 3"
+   },
+   "betrieb": {
+    "status": 0,
+    "code": "Abschnitt 5.1",
+    "zeile": "dienstteil"
+   }
+  },
+  {
+   "name": "halter_code_nach_beginn",
+   "beschreibung": "ende mit einem Code halter.* nach beginn",
+   "start": null,
+   "betrieb": {
+    "status": 0,
+    "code": "Abschnitt 5.1, Fehler nach beginn",
+    "zeile": "ausgang"
+   }
+  },
+  {
+   "name": "halter_fehlt",
+   "beschreibung": "mw.halter_fehlt",
+   "start": {
+    "exit": 75,
+    "code": "mw.halter_fehlt"
+   },
+   "betrieb": null
+  },
+  {
+   "name": "halter_unecht",
+   "beschreibung": "mw.halter_unecht",
+   "start": {
+    "exit": 78,
+    "code": "mw.halter_unecht"
+   },
+   "betrieb": null
+  },
+  {
+   "name": "halter_fehler",
+   "beschreibung": "mw.halter_fehler",
+   "start": {
+    "exit": 78,
+    "code": "mw.halter_fehler"
+   },
+   "betrieb": {
+    "status": 502,
+    "code": "mw.halter_fehler",
+    "zeile": "dienstteil"
+   }
+  },
+  {
+   "name": "halter_frist",
+   "beschreibung": "mw.halter_frist vom Dienstteil",
+   "start": {
+    "exit": 75,
+    "code": "mw.halter_frist"
+   },
+   "betrieb": {
+    "status": 504,
+    "code": "mw.halter_frist",
+    "zeile": "dienstteil"
+   }
+  },
+  {
+   "name": "frist_ausgang",
+   "beschreibung": "keine Zeile beginn und kein Code binnen 610 s",
+   "start": {
+    "exit": 75,
+    "code": "mw.halter_frist"
+   },
+   "betrieb": {
+    "status": 504,
+    "code": "mw.halter_frist",
+    "zeile": "ausgang"
+   }
+  },
+  {
+   "name": "intern",
+   "beschreibung": "mw.intern vom Dienstteil",
+   "start": {
+    "exit": 78,
+    "code": "mw.dienstteil_fehler"
+   },
+   "betrieb": {
+    "status": 502,
+    "code": "mw.dienstteil_fehler",
+    "zeile": "ausgang"
+   }
+  },
+  {
+   "name": "abriss",
+   "beschreibung": "Abriss der Pipe ohne Code, eine nicht lesbare Zeile oder ein Code ausserhalb dieser Liste",
+   "start": {
+    "exit": 78,
+    "code": "mw.dienstteil_fehler"
+   },
+   "betrieb": {
+    "status": 502,
+    "code": "mw.dienstteil_fehler",
+    "zeile": "ausgang"
+   }
+  }
+ ]
+}

@@ -446,6 +446,10 @@ fn starten(
         Ok(pid) => kinder.wache = Some(pid),
         Err(f) => return f,
     }
+    // the pre-run of pi: the shell is loaded, or no hand-over
+    if let Err(f) = pi_vorlauf(lage, platz, &beschreibung) {
+        return f;
+    }
     // the last step before the hand-over: exactly one line with the excerpt of the argv, or no hand-over (fail closed)
     if let Err(f) = argv_protokollieren(lage, &beschreibung.argv, jetzt_ms()) {
         return f;
@@ -1033,7 +1037,7 @@ fn beschreibung_bauen(
     let k = &lage.konfig;
     let harness_name = lage.start.harness();
     let programm = k.harness.get(harness_name).ok_or(Fehler::HarnessFehlt)?;
-    if !ausfuehrbar(programm) {
+    if !ausfuehrbar(programm) || !gate_bereit(&k.gate, harness_name) {
         return Err(Fehler::HarnessFehlt);
     }
     let sitzung = k.sitzungen.join(lage.start.sitzung());
@@ -1069,6 +1073,13 @@ fn beschreibung_bauen(
             ziel: k.heim.join(ziel),
         });
     }
+    let daten = gate_einrichten(
+        &k.gate,
+        harness_name,
+        &konfig_ordner,
+        &k.heim,
+        &mut dateien_liste,
+    )?;
     let modell_socket = sockel.join("modell.sock");
     let lokal = lage.route()?.art() == Routenart::Lokal;
     let cloud_teil = match (cloud, verteilung) {
@@ -1091,6 +1102,7 @@ fn beschreibung_bauen(
     // the last thing before the description: a conversation is never made for a start that fails before this point
     let (zustand, gespraech_ordner, sitzungsoption) =
         gespraech_bereitstellen(lage, &sitzung, &mut kinder.umbenannt)?;
+    let argv = harness_argv(lage, programm, &sitzungsoption);
     Ok(einschluss::Beschreibung {
         harness: harness_name.to_owned(),
         arbeitsordner: lage.ordner.clone(),
@@ -1109,6 +1121,7 @@ fn beschreibung_bauen(
         cloud: cloud_teil,
         paket,
         dateien: dateien_liste,
+        daten,
         umgebung: einschluss::Umgebung {
             home: text(&k.heim),
             path: k.path.clone(),
@@ -1117,18 +1130,193 @@ fn beschreibung_bauen(
             tmpdir: "/tmp".to_owned(),
         },
         geschuetzt,
-        argv: harness::argv(
-            harness_name,
-            programm,
-            lage.start.modell(),
-            &k.heim,
-            lage.einst.copilot_ohne_rueckfrage(),
-            start::effort(&lage.start, &lage.einst),
-            &sitzungsoption,
-        ),
+        argv,
         system,
     })
 }
+
+/// The argv of the harness of step 8 ([`harness::argv`]) with the options of the gate ([`crate::gate::argv_ergaenzen`]).
+fn harness_argv(lage: &Lage, programm: &Path, sitzungsoption: &[String]) -> Vec<String> {
+    let harness_name = lage.start.harness();
+    let mut argv = harness::argv(
+        harness_name,
+        programm,
+        lage.start.modell(),
+        &lage.konfig.heim,
+        lage.einst.copilot_ohne_rueckfrage(),
+        start::effort(&lage.start, &lage.einst),
+        sitzungsoption,
+    );
+    crate::gate::argv_ergaenzen(&mut argv, harness_name, &lage.konfig.gate);
+    argv
+}
+
+/// Step 8, the gate (contract `gate`, section 8; contract 1, "Einrichtung des Gate"): `true` when the harness needs no
+/// gate (`claude`), or when the gate program and the file of the harness are files after [`crate::gate::datei_gut`]
+/// (checked with `lstat`, no link); for `pi` also the sha256 of its shell is [`crate::gate::Gate::pi_sha256`]. A missing
+/// gate ends the start as `lauf.harness_fehlt` (A165).
+fn gate_bereit(gate: &crate::gate::Gate, harness: &str) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let eigen = rustix::process::geteuid().as_raw();
+    let gut = |pfad: &Path, programm: bool| {
+        std::fs::symlink_metadata(pfad).is_ok_and(|m| {
+            crate::gate::datei_gut(m.file_type().is_file(), m.mode(), m.uid(), eigen, programm)
+        })
+    };
+    gate.datei(harness)
+        .is_none_or(|datei| gut(&gate.programm, true) && gut(datei, false))
+        && (harness != einschluss::HARNESS_PI
+            || huelle_summe(&gate.pi_huelle).is_some_and(|s| s == gate.pi_sha256))
+}
+
+/// The sha256 of the shell at `pfad` in lower-case hex, read without following a link and at most
+/// [`crate::gate::HUELLE_MAX`] bytes; `None` for every fault.
+fn huelle_summe(pfad: &Path) -> Option<String> {
+    use rustix::fs::{Mode, OFlags};
+    // read only: `RDONLY` is no bit of its own
+    let fd = rustix::fs::open(pfad, OFlags::NOFOLLOW.union(OFlags::CLOEXEC), Mode::empty()).ok()?;
+    crate::konfig_form::begrenzt_lesen(std::fs::File::from(fd), crate::gate::HUELLE_MAX)
+        .map(|inhalt| formate::kette::sha256_hex(&inhalt))
+}
+
+/// The name of the state folder of the pre-run of `pi` in the session folder: new and empty for the pre-run, removed after
+/// it, so the start finds its own state folder empty.
+pub const VORLAUF_ZUSTAND: &str = "vorlauf";
+
+/// Step 8, the pre-run of `pi` (contract 1, "Einrichtung des Gate"; [`crate::gate`]): the description of the start with
+/// the argv of the pre-run, started like the start itself but as a plain child with its own lifeline, at most
+/// [`crate::gate::VORLAUF_FRIST`]. Its state folder is a new empty folder [`VORLAUF_ZUSTAND`] in the session folder,
+/// without the folder of the conversation; `bwrap` makes mount points in a writable bind and `pi` may write its state,
+/// and the start needs its own state folder empty. The folder is removed after the pre-run. Nothing for every other
+/// harness.
+///
+/// # Errors
+/// `lauf.harness_fehlt` when the pre-run cannot be started, runs out of time, or ends otherwise than by
+/// [`crate::gate::vorlauf_gut`]; `lauf.intern` when its state folder cannot be made.
+fn pi_vorlauf(lage: &Lage, platz: &mut Platz, b: &einschluss::Beschreibung) -> Result<(), Fehler> {
+    if b.harness != einschluss::HARNESS_PI {
+        return Ok(());
+    }
+    let mut v = b.clone();
+    v.argv = lage
+        .konfig
+        .gate
+        .vorlauf_argv(b.argv.first().ok_or(Fehler::HarnessFehlt)?);
+    v.anfordern_socket = None;
+    let zustand = lage
+        .konfig
+        .sitzungen
+        .join(lage.start.sitzung())
+        .join(VORLAUF_ZUSTAND);
+    dateien::ordner_neu(&zustand).map_err(|_| Fehler::Intern)?;
+    v.zustand.host.clone_from(&zustand);
+    v.zustand.gespraech = None;
+    v.zustand.fortsetzen = false;
+    let ergebnis = vorlauf_fahren(lage, platz, &v);
+    // by name and through descriptors, never through a link, like the session folder
+    let _ = dateien::ordner_entfernen(&zustand);
+    ergebnis
+}
+
+/// The pre-run itself: the delivered build through the starter, the test build through `bwrap` after the checks of
+/// the starter; its end judged by [`vorlauf_ende`].
+///
+/// # Errors
+/// The fault of a check of the test build (`lauf.ordner_fehlt`, `lauf.einschluss_fehlt`), or that of [`vorlauf_ende`].
+fn vorlauf_fahren(
+    lage: &Lage,
+    platz: &mut Platz,
+    v: &einschluss::Beschreibung,
+) -> Result<(), Fehler> {
+    #[cfg(not(feature = "pruefbau"))]
+    let ende = {
+        let _ = lage;
+        uebergabe::vorlauf(
+            platz,
+            Some(einschluss::beschreibung_schreiben(v).as_bytes()),
+            einschluss::starter::start_befehl(Path::new(einschluss::starter::STARTER_PFAD)),
+            crate::gate::VORLAUF_FRIST,
+        )
+    };
+    // the test build checks like the starter, which checks every call (`uebergabe::bwrap_halten`)
+    #[cfg(feature = "pruefbau")]
+    let ende = {
+        let mut profil = einschluss::Profil::bauen(v).map_err(|_| Fehler::EinschlussFehlt)?;
+        if let Some(bwrap) = lage.konfig.bwrap.as_deref() {
+            profil = profil.mit_bwrap(bwrap.to_path_buf());
+        }
+        // the reserved places of the data files go free before the check: its test run lays the data files on the
+        // same numbers (`einschluss::Profil::vorpruefen`), and so does the pre-run below
+        platz.daten_freigeben();
+        match profil.vorpruefen() {
+            Ok(()) => {}
+            Err(einschluss::Fehler::ArbeitsordnerFehlt) => return Err(Fehler::OrdnerFehlt),
+            Err(_) => return Err(Fehler::EinschlussFehlt),
+        }
+        // the data files on their descriptors, as the starter lays them, until the pre-run has ended
+        let _daten = profil.daten_legen().map_err(|_| Fehler::EinschlussFehlt)?;
+        uebergabe::vorlauf(platz, None, profil.befehl(), crate::gate::VORLAUF_FRIST)
+    };
+    vorlauf_ende(ende)
+}
+
+/// The fault of the end of the pre-run of `pi`: none after [`crate::gate::vorlauf_gut`]; `lauf.einschluss_fehlt` when
+/// the starter refused with its own line, as the start itself would end; `lauf.harness_fehlt` for every other end.
+fn vorlauf_ende(ende: Option<(Option<i32>, Vec<u8>)>) -> Result<(), Fehler> {
+    match ende {
+        Some((rc, fehler)) if crate::gate::vorlauf_gut(rc, &fehler) => Ok(()),
+        Some((_, fehler)) if fehler.starts_with(STARTER_ABBRUCH) => Err(Fehler::EinschlussFehlt),
+        _ => Err(Fehler::HarnessFehlt),
+    }
+}
+
+/// The start of the line with which the starter refuses (`einschluss::starter`, the code `lauf.einschluss_fehlt`).
+const STARTER_ABBRUCH: &[u8] = b"lauf.einschluss_fehlt:";
+
+/// Step 8, the data files of the gate: for `copilot` the policy of the installation at
+/// [`einschluss::COPILOT_POLICY_ZIEL`]; for `opencode` the system configuration with the shell as plugin
+/// ([`crate::gate::Gate::opencode_konfig`]), written into the folder of the configuration files of the session (0600),
+/// at [`einschluss::OPENCODE_KONFIG_ZIEL`], and the lock file [`einschluss::OPENCODE_SPERRE`] in `dateien`, so opencode
+/// does not wait for npm. No data file for any other harness.
+fn gate_einrichten(
+    gate: &crate::gate::Gate,
+    harness: &str,
+    konfig_ordner: &Path,
+    heim: &Path,
+    dateien_liste: &mut Vec<einschluss::Datei>,
+) -> Result<Vec<einschluss::Daten>, Fehler> {
+    match harness {
+        "copilot" => Ok(vec![einschluss::Daten {
+            quelle: gate.copilot_policy.clone(),
+            ziel: PathBuf::from(einschluss::COPILOT_POLICY_ZIEL),
+        }]),
+        "opencode" => {
+            let quelle = konfig_ordner.join(GATE_OPENCODE_NAME);
+            dateien::datei_neu(&quelle, gate.opencode_konfig().as_bytes())
+                .map_err(|_| Fehler::Intern)?;
+            let sperre = konfig_ordner.join(GATE_SPERRE_NAME);
+            dateien::datei_neu(&sperre, einschluss::OPENCODE_SPERRE_INHALT.as_bytes())
+                .map_err(|_| Fehler::Intern)?;
+            dateien_liste.push(einschluss::Datei {
+                quelle: sperre,
+                ziel: heim.join(einschluss::OPENCODE_SPERRE),
+            });
+            Ok(vec![einschluss::Daten {
+                quelle,
+                ziel: PathBuf::from(einschluss::OPENCODE_KONFIG_ZIEL),
+            }])
+        }
+        _ => Ok(Vec::new()),
+    }
+}
+
+/// The name of the system configuration of `opencode` in the folder of the configuration files of the session; never
+/// the name of its own configuration file (`opencode.json`).
+pub const GATE_OPENCODE_NAME: &str = "gate-opencode.json";
+
+/// The name of the lock file of `opencode` ([`einschluss::OPENCODE_SPERRE`]) in the folder of the configuration files
+/// of the session.
+pub const GATE_SPERRE_NAME: &str = "package-lock.json";
 
 /// Step 8, the conversation (contract 1, "Ablage des Gesprächs"). Returns the state folder of the harness, the folder of
 /// the conversation and the session option of the start form.

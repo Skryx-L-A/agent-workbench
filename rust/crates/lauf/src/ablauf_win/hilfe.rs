@@ -1,0 +1,197 @@
+//! Steps 7a and 7b of "Lauf starten" under Windows (contract windows-einschluss, "Ablauf in „Lauf starten“ unter Windows",
+//! "Such-Pipe" and "Weiterleiter und Sitzungsports"): the helpers of the session outside the enclosure. Each helper starts in
+//! a job of its own with `KILL_ON_JOB_CLOSE`, whose handle only this program holds ([`HilfeSystem::hilfe_starten`]); when this
+//! program ends, even hard, the helper ends. Its readiness is exactly one line on standard output within a time limit: the
+//! search process writes `{"bereit":true}`, a helper with a session port `{"bereit":true,"port":<n>}`.
+//!
+//! The start of a helper is one function ([`starten`]) with the form of its ready line ([`Bereitform`]), so the start of the
+//! model path (step 7b) and later the one of the exit (mode 2, its own function beside it) take the same way. This module holds
+//! no `unsafe` and no call of the system; every call goes through the trait.
+
+use std::path::Path;
+use std::time::Duration;
+
+use crate::fehler::Fehler;
+
+/// The time limit for the ready line of a helper (contract windows-einschluss, steps 7a and 7b: 10 s).
+pub const BEREIT_FRIST: Duration = Duration::from_secs(10);
+
+/// The longest ready line without its LF that is read; a longer line is no readiness.
+pub const ZEILE_MAX: usize = 256;
+
+/// Why a helper did not become ready.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ausfall {
+    /// The program is missing.
+    Fehlt,
+    /// No ready line within the limit: the program ended, wrote nothing, a line over [`ZEILE_MAX`], or the start of the job
+    /// failed.
+    NichtBereit,
+}
+
+/// The calls of the system of steps 7a and 7b.
+pub trait HilfeSystem {
+    /// A helper that runs, held in its job: dropping it ends every process of the job.
+    type Hilfe;
+
+    /// Starts `programm` with `args` in a job of its own (`winsys::im_job_starten`): standard input empty, standard error
+    /// discarded, standard output a pipe. Returns the helper and its first line on standard output without the LF, read within
+    /// `frist` and at most [`ZEILE_MAX`] bytes before the LF. On every failure the helper has ended already.
+    ///
+    /// # Errors
+    /// [`Ausfall`].
+    fn hilfe_starten(
+        &self,
+        programm: &Path,
+        args: &[String],
+        frist: Duration,
+    ) -> Result<(Self::Hilfe, Vec<u8>), Ausfall>;
+}
+
+/// The first line of `quelle` without its LF: at most [`ZEILE_MAX`] bytes before the LF. `None` when the source ends before an
+/// LF, cannot be read, or holds no LF within [`ZEILE_MAX`] + 1 bytes. Reads byte by byte, never past the LF.
+pub fn erste_zeile(mut quelle: impl std::io::Read) -> Option<Vec<u8>> {
+    let mut zeile = Vec::new();
+    loop {
+        let mut b = [0_u8; 1];
+        quelle.read_exact(&mut b).ok()?;
+        let [b] = b;
+        if b == b'\n' {
+            return Some(zeile);
+        }
+        if zeile.len() == ZEILE_MAX {
+            return None;
+        }
+        zeile.push(b);
+    }
+}
+
+/// The form of a ready line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bereitform {
+    /// Exactly `{"bereit":true}` (the search process).
+    Ohne,
+    /// Exactly `{"bereit":true,"port":<n>}` with `n` from 1 to 65535 (a helper with a session port).
+    MitPort,
+}
+
+/// The port of a ready line of the form `form`: `Some(None)` for a line of [`Bereitform::Ohne`], `Some(Some(n))` for one of
+/// [`Bereitform::MitPort`], `None` for every other line (another or a further field, another type, port 0, a text that is no
+/// JSON).
+#[must_use]
+pub fn bereit_lesen(zeile: &[u8], form: Bereitform) -> Option<Option<u16>> {
+    let wert: serde_json::Value = serde_json::from_slice(zeile).ok()?;
+    let objekt = wert.as_object()?;
+    if objekt.get("bereit") != Some(&serde_json::Value::Bool(true)) {
+        return None;
+    }
+    match form {
+        Bereitform::Ohne => (objekt.len() == 1).then_some(None),
+        Bereitform::MitPort => {
+            let port = objekt.get("port")?.as_u64()?;
+            let port = u16::try_from(port).ok().filter(|p| *p != 0)?;
+            (objekt.len() == 2).then_some(Some(port))
+        }
+    }
+}
+
+/// A helper that runs, with the port of its ready line (`None` for [`Bereitform::Ohne`]).
+pub struct Gestartet<H> {
+    /// The helper, held in its job.
+    pub hilfe: H,
+    /// The port of the ready line.
+    pub port: Option<u16>,
+}
+
+/// Starts the helper `programm` with `args` and requires a ready line of the form `form` within [`BEREIT_FRIST`].
+///
+/// # Errors
+/// [`Ausfall::Fehlt`] for a missing program; [`Ausfall::NichtBereit`] for no ready line or a line out of form (the helper is
+/// ended then, its job closed).
+pub fn starten<S: HilfeSystem>(
+    sys: &S,
+    programm: &Path,
+    args: &[String],
+    form: Bereitform,
+) -> Result<Gestartet<S::Hilfe>, Ausfall> {
+    let (hilfe, zeile) = sys.hilfe_starten(programm, args, BEREIT_FRIST)?;
+    let port = bereit_lesen(&zeile, form).ok_or(Ausfall::NichtBereit)?;
+    Ok(Gestartet { hilfe, port })
+}
+
+/// The name of the search pipe of the session from 32 hex characters of randomness `zufall`:
+/// `\\.\pipe\wb-such-<zufall>`. `None` unless `zufall` is 32 lower-case hex characters.
+#[must_use]
+pub fn such_pipe(zufall: &str) -> Option<String> {
+    (zufall.len() == 32
+        && zufall
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+    .then(|| format!(r"\\.\pipe\wb-such-{zufall}"))
+}
+
+/// What step 7a needs from the checked start: the vault, the route, the session, the settings file, the protocol folder of
+/// the configuration, and the SID of the app container of step 6d.
+pub struct Suche<'a> {
+    /// The program of the search process (`programme.rangkern` of `lauf.json`).
+    pub programm: &'a Path,
+    /// The vault (`vault` of `lauf.json`).
+    pub vault: &'a Path,
+    /// The route of the start file.
+    pub route: &'a str,
+    /// The session of the start file.
+    pub sitzung: &'a str,
+    /// The settings file (`einstellungen` of `lauf.json`).
+    pub einstellungen: &'a Path,
+    /// The protocol folder (`protokoll` of `lauf.json`).
+    pub protokoll: &'a Path,
+    /// The SID of the app container of step 6d.
+    pub paket_sid: &'a str,
+}
+
+/// The arguments of the search process under Windows (contract 4 with its addendum for Windows): the Unix form without
+/// `--socket-rechte`, the pipe `pipe` as `--socket`, and `--paket-sid`.
+#[must_use]
+pub fn such_argumente(s: &Suche<'_>, pipe: &str) -> Vec<String> {
+    let text = |p: &Path| p.to_string_lossy().into_owned();
+    vec![
+        "sitzung".to_owned(),
+        text(s.vault),
+        "--socket".to_owned(),
+        pipe.to_owned(),
+        "--route".to_owned(),
+        s.route.to_owned(),
+        "--sitzung".to_owned(),
+        s.sitzung.to_owned(),
+        "--einstellungen".to_owned(),
+        text(s.einstellungen),
+        "--protokoll".to_owned(),
+        text(s.protokoll),
+        "--paket-sid".to_owned(),
+        s.paket_sid.to_owned(),
+    ]
+}
+
+/// Step 7a: the search process with a new pipe from `zufall` (32 hex characters), started in its job, ready with
+/// `{"bereit":true}` within 10 s. Returns the helper and the name of the pipe, which the MCP tool in the container gets.
+///
+/// # Errors
+/// `lauf.suche_fehlt` (69) without randomness or for a missing program; `lauf.suche_nicht_bereit` (69) without readiness.
+pub fn suche_starten<S: HilfeSystem>(
+    sys: &S,
+    s: &Suche<'_>,
+    zufall: Option<&str>,
+) -> Result<(S::Hilfe, String), Fehler> {
+    let pipe = zufall.and_then(such_pipe).ok_or(Fehler::SucheFehlt)?;
+    let g =
+        starten(sys, s.programm, &such_argumente(s, &pipe), Bereitform::Ohne).map_err(
+            |a| match a {
+                Ausfall::Fehlt => Fehler::SucheFehlt,
+                Ausfall::NichtBereit => Fehler::SucheNichtBereit,
+            },
+        )?;
+    Ok((g.hilfe, pipe))
+}
+
+#[cfg(test)]
+mod tests;
