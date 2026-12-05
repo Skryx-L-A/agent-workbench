@@ -2,7 +2,7 @@
 //!
 //! Every case of the form is decided here, through the course of one connection ([`dienst::bedienen`]) against a stand-in of
 //! the system: the stages 2 to 5 need only the line, stage 1 the caller, stage 6 the lasting blocks of the SID, and the
-//! answers `OK …` the list. A case whose answer is `Fehler 5 an der Pipe` is the access list of the pipe: it is checked
+//! answers `OK …` the list, stage 7 a list that cannot be read. A case whose answer is `Fehler 5 an der Pipe` is the access list of the pipe: it is checked
 //! against [`dienst::sddl`], and the course is driven as well, because the check of the caller holds also with an open list
 //! (case `helfer-aufrufer-pruefung`).
 
@@ -45,10 +45,12 @@ fn b64(s: &str) -> Vec<u8> {
     aus
 }
 
-/// The state of the system for one case: the lasting blocks of the SID per layer, and the list of loopback exceptions.
+/// The state of the system for one case: the lasting blocks of the SID per layer, the list of loopback exceptions, and
+/// whether that list can be read (stage 7).
 struct Zustand {
     sperren: Sperren,
     liste: RefCell<Vec<Ausnahme>>,
+    unlesbar: bool,
 }
 
 impl Lage for Zustand {
@@ -56,6 +58,9 @@ impl Lage for Zustand {
         Some(self.sperren)
     }
     fn liste(&self) -> Option<Vec<Ausnahme>> {
+        if self.unlesbar {
+            return None;
+        }
         Some(self.liste.borrow().clone())
     }
     fn schreiben(&self, liste: &[Ausnahme]) -> bool {
@@ -104,13 +109,13 @@ impl dienst::Helferverbindung for Leitung {
     }
 }
 
-/// The answer the course of one connection writes, for `roh` from the caller `aufrufer` against `sperren` and `liste`;
-/// `None` is no answer (the connection closed at its read limit).
+/// The answer the course of one connection writes, for `roh` from the caller `aufrufer` against `sperren` and `liste`
+/// (`None`: the list cannot be read); `None` is no answer (the connection closed at its read limit).
 fn fahren(
     roh: &[u8],
     aufrufer: &str,
     sperren: Sperren,
-    liste: &[Ausnahme],
+    liste: Option<&[Ausnahme]>,
 ) -> (Option<String>, Vec<Ausnahme>) {
     let mut v = Leitung {
         roh: roh.to_vec(),
@@ -120,7 +125,8 @@ fn fahren(
     };
     let zustand = Zustand {
         sperren,
-        liste: RefCell::new(liste.to_vec()),
+        liste: RefCell::new(liste.unwrap_or_default().to_vec()),
+        unlesbar: liste.is_none(),
     };
     let aus = dienst::bedienen(&mut v, &zustand, PLATTFORM, Instant::now());
     // what the connection wrote and the answer as a value say the same
@@ -171,6 +177,11 @@ fn sperren_von(name: &str, lage: &Value) -> Sperren {
             v4: 0,
             v6: je_schicht,
         },
+        // point 21 of the addendum "Netzgrenze je AppContainer-SID (Schritt N1)": a second block is no pair
+        Value::String(s) if s.starts_with("zweimal V4") => Sperren {
+            v4: 2 * je_schicht,
+            v6: 0,
+        },
         andere => panic!("{name}: lage.sperre {andere}"),
     }
 }
@@ -188,6 +199,12 @@ fn ein_fall(name: &str, fall: &Value, soll: Option<&str>) -> String {
                 .collect()
         })
         .unwrap_or_default();
+    let unlesbar = match &lage["liste"] {
+        Value::Null | Value::Array(_) => false,
+        Value::String(s) if s == "unlesbar" => true,
+        andere => panic!("{name}: lage.liste {andere}"),
+    };
+    let lesbar = (!unlesbar).then_some(liste.as_slice());
     let sperren = sperren_von(name, lage);
     if soll == Some("Fehler 5 an der Pipe") {
         // the caller of the case has no entry on the pipe: the access list alone refuses it
@@ -212,7 +229,7 @@ fn ein_fall(name: &str, fall: &Value, soll: Option<&str>) -> String {
     } else {
         PLATTFORM
     };
-    let (ist, neu) = fahren(&roh, aufrufer, sperren, &liste);
+    let (ist, neu) = fahren(&roh, aufrufer, sperren, lesbar);
     assert_eq!(ist.as_deref(), soll, "{name}");
     let erfolg = soll.is_some_and(|s| s.starts_with("OK "));
     // the list changes only on a success; every refusal and every case without an answer leaves it as it was
@@ -234,7 +251,7 @@ fn ein_fall(name: &str, fall: &Value, soll: Option<&str>) -> String {
             v4: dienst::SPERREN_JE_SCHICHT,
             v6: dienst::SPERREN_JE_SCHICHT,
         };
-        let (mit, _) = fahren(&roh, aufrufer, beide, &liste);
+        let (mit, _) = fahren(&roh, aufrufer, beide, lesbar);
         assert_eq!(mit.as_deref(), soll, "{name}: die Stufe hing an der Sperre");
     }
     soll.unwrap_or(KEINE).to_owned()
@@ -250,7 +267,8 @@ fn die_faelle_helfer() {
         })
         .collect();
     namen.sort();
-    assert_eq!(namen.len(), 28);
+    // 28 cases, and the 2 of point 21 of the addendum "Netzgrenze je AppContainer-SID (Schritt N1)"
+    assert_eq!(namen.len(), 30);
     // every stage of the table of the contract gets at least one case, and so does every success
     let mut gesehen: Vec<String> = Vec::new();
     for datei in &namen {
@@ -272,6 +290,7 @@ fn die_faelle_helfer() {
             "ABGELEHNT anfrage_form",
             "ABGELEHNT anfrage_unbekannt",
             "ABGELEHNT aufrufer",
+            "ABGELEHNT intern",
             "ABGELEHNT ohne_sperre",
             "ABGELEHNT sid_form",
             "ABGELEHNT zu_lang",
@@ -282,11 +301,9 @@ fn die_faelle_helfer() {
             "OK gesetzt vorher=1",
             KEINE,
         ],
-        // Stufe 7 (`ABGELEHNT intern`) steht hier nicht: sie hat keinen Fall der Form `helfer`, weil sie an einem Fehler
-        // des Systems hängt, den eine Datei nicht beschreibt. Gedeckt ist sie durch `tests/dienst.rs`, Fälle
-        // `stufe_7_bei_jedem_anderen_fehler` und `eine_vergiftete_sperre_gibt_stufe_7`. Befund H-2 des Reviews vom
-        // 04.12.2026.
-        "jede Antwort der Tabelle außer Stufe 7 hat einen Fall"
+        // stage 7 has the case `helfer-intern-liste-unlesbar`; its other errors of the system are covered by
+        // `tests/dienst.rs`, cases `stufe_7_bei_jedem_anderen_fehler` and `eine_vergiftete_sperre_gibt_stufe_7`
+        "jede Antwort der Tabelle hat einen Fall"
     );
 }
 

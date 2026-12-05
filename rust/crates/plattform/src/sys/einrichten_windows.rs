@@ -414,14 +414,14 @@ static SCHICHT_V6: Guid = Guid {
     d3: 0x44bc,
     d4: [0x84, 0xc3, 0xba, 0x54, 0xdc, 0xb3, 0xb6, 0xb4],
 };
-/// The own provider (`einrichten::WFP_PROVIDER`, decision of the maintainers E-1).
+/// The own provider (`einrichten::WFP_PROVIDER`).
 static PROVIDER_GUID: Guid = Guid {
     d1: 0xe3b7_e26e,
     d2: 0x8845,
     d3: 0x4759,
     d4: [0xb1, 0x2e, 0x37, 0x81, 0x8f, 0xcb, 0x62, 0x20],
 };
-/// The own sublayer (`einrichten::WFP_SUBLAYER`, decision of the maintainers E-1).
+/// The own sublayer (`einrichten::WFP_SUBLAYER`).
 static SUBLAYER_GUID: Guid = Guid {
     d1: 0xbcfd_7911,
     d2: 0x9d24,

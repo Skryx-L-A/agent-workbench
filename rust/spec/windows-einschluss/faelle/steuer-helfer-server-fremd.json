@@ -1,0 +1,9 @@
+{
+ "beschreibung": "Projekt anlegen, der Name der Helfer-Pipe ist von einem Prozess belegt, der nicht unter SYSTEM läuft",
+ "form": "steuer",
+ "text": "{\"op\": \"projekt_neu\", \"ordner\": \"3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f\"}\n",
+ "lage": {
+  "helfer": "Pipe-Name belegt von einem Prozess mit dem Nutzer-SID der Person (nicht S-1-5-18)",
+  "danach": "Sperre steht, keine Ausnahme, keine Zeile an den Server der Pipe"
+ }
+}

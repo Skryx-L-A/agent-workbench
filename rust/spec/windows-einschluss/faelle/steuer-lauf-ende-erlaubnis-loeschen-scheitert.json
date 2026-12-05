@@ -1,0 +1,12 @@
+{
+ "beschreibung": "Ende eines Laufs, das Löschen zweier seiner Erlaubnisse scheitert",
+ "form": "steuer",
+ "text": "{\"op\": \"lauf_ende\", \"sitzung\": \"s-1\"}\n",
+ "lage": {
+  "laeufe": [
+   "s-1"
+  ],
+  "transaktion": "Löschen zweier Erlaubnisse scheitert mit 0x80070005 (VM)",
+  "danach": "Job beendet; genau ein Ereignis 130 'erlaubnis_bleibt anlass=lauf_ende rest=2 fehler=0x80070005', ohne SID, Pfad oder Nutzernamen"
+ }
+}

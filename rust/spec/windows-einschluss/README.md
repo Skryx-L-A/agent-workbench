@@ -2615,12 +2615,13 @@ id, text)` macht `rust/crates/plattform/src/sys/windows.rs`.
    | 116 | Warnung | `dienst.helfer_fehlt` |
    | 117 | Warnung | `dienst.ausnahme_bleibt` |
    | 118 | Fehler | `dienst.intern` |
+   | 130 | Warnung | `erlaubnis_bleibt anlass=<lauf_ende\|job_leer> rest=<k> fehler=0x<8 Hex>` (Nachtrag „Netzgrenze je AppContainer-SID (Schritt N1)“, Punkt 22) |
 
    Eine Abweisung in Stufe 12 ergibt zwei Zeilen: ID 12 mit den Messwerten und ID 112. `protokoll_ereignis` (ID 12) bleibt
    unverändert; die Zeilen 70, 99 und 101 bis 118 schreibt der Dienst über `protokoll_ereignis_von`. Abfrage einer ID etwa mit
    `wevtutil qe Application /q:"*[System[Provider[@Name='wb-plattform'] and EventID=113]]"`. Die Einrichtung durch den Installer
    schreibt unter derselben Quelle nur 200 bis 299 (Nachtrag „Einrichtung durch den Installer“, Punkt 8); die Bereiche
-   überschneiden sich nicht.
+   überschneiden sich nicht. ID 130 ist keine Abweisung und hat keine Stufe; sie liegt darum außerhalb von 101 bis 118.
 4. **Flutbremse.** Eine angemeldete Person kann Abweisungen in Folge auslösen. Je Code höchstens 6 Zeilen je Fenster von 60 s,
    über alle Codes höchstens 30. Ein Fenster beginnt mit der ersten Abweisung nach dem Ende des vorigen. Eine unterdrückte
    Abweisung zählt für ihren Code, wenn dessen Grenze sie zurückhielt, sonst unter `alle`. Die erste Zeile eines Codes in einem
@@ -2700,10 +2701,22 @@ samt der Folgerung „Darum gibt es dafür keine feste Kennung und nichts zu ent
 3. **Die dauerhafte Sperre (`projekt_neu`).** Der Dienst bildet die SID, prüft die Grenze der Projekte je Person und legt dann
    in **einer** Lese-Schreib-Transaktion an, was fehlt: Provider, Sublayer und das Sperrpaar. Das Paar ist:
 
-   | Filter | Schicht | Bedingungen | Aktion | Gewicht |
-   |---|---|---|---|---|
-   | Sperre V4 | `FWPM_LAYER_ALE_AUTH_CONNECT_V4` | `ALE_PACKAGE_ID` = AppContainer-SID; `IP_REMOTE_ADDRESS` = `127.0.0.0/8` | Block | 10 |
-   | Sperre V6 | `FWPM_LAYER_ALE_AUTH_CONNECT_V6` | `ALE_PACKAGE_ID` = AppContainer-SID; `IP_REMOTE_ADDRESS` = `::1/128` | Block | 10 |
+   | Filter | Schicht | Provider | Bedingungen | Aktion | Gewicht |
+   |---|---|---|---|---|---|
+   | Sperre V4 | `FWPM_LAYER_ALE_AUTH_CONNECT_V4` | `e3b7e26e-8845-4759-b12e-37818fcb6220` | `ALE_PACKAGE_ID` = AppContainer-SID; `IP_REMOTE_ADDRESS` = `127.0.0.0/8` | Block | 10 |
+   | Sperre V6 | `FWPM_LAYER_ALE_AUTH_CONNECT_V6` | `e3b7e26e-8845-4759-b12e-37818fcb6220` | `ALE_PACKAGE_ID` = AppContainer-SID; `IP_REMOTE_ADDRESS` = `::1/128` | Block | 10 |
+
+   Jede Sperre trägt den eigenen Provider aus Punkt 1 als `providerKey`, dazu das Flag `FWPM_FILTER_FLAG_PERSISTENT` und den
+   eigenen Sublayer. Stufe 6 des Admin-Helfers zählt einen Filter nur dann als Sperre, wenn jedes Merkmal dieser Tabelle
+   stimmt: Schicht, Provider, beide Bedingungen und die Aktion, dazu Sublayer und Flag. Ein Filter mit fremdem oder fehlendem
+   Provider ist keine Sperre, auch wenn er sonst gleich aussieht. Stufe 6 verlangt außerdem genau eine Sperre je Schicht; zwei
+   Sperren derselben Schicht ersetzen die fehlende der anderen nicht (Fall `helfer-ohne-sperre-zweimal-v4`). alt: Die Tabelle
+   hatte keine Spalte Provider, und der Text nannte nicht, woran der Helfer eine Sperre erkennt.
+
+   Dieselbe Regel gilt für den Dienst selbst: Je Schicht V4 und V6 steht genau eine Sperre je SID, mit denselben Merkmalen.
+   Findet der Dienst beim Zurücklesen in einer Schicht eine zweite Sperre derselben SID, ist das ein Fehler und kein Erfolg.
+   Er antwortet `dienst.intern`, ruft den Helfer nicht und legt nichts an. „Stehen beide schon“ heißt also: genau eine je
+   Schicht.
 
    Beide entstehen zusammen oder keiner. Scheitert ein Schritt, bricht der Dienst die Transaktion ab und antwortet
    `dienst.intern`; danach steht kein halbes Paar. Stehen beide schon (ein zweiter Aufruf, oder ein Projekt aus der Zeit vor
@@ -2730,14 +2743,19 @@ samt der Folgerung „Darum gibt es dafür keine feste Kennung und nichts zu ent
 
 5. **Entfernen der Erlaubnis.** `lauf_ende`, das Leeren des Jobs und das Ende der Haltefrist entfernen genau die Erlaubnisse
    dieses Laufs, je über ihre Kennung, über Griff B. Die Sperre bleibt. Lebt ein zweiter Lauf derselben SID, bleiben dessen
-   Erlaubnisse unberührt. Scheitert ein Löschen, beendet der Dienst den Job trotzdem und schreibt die Zeile des Ereignisses; der
+   Erlaubnisse unberührt. Scheitert ein Löschen, beendet der Dienst den Job trotzdem und schreibt die Zeile des Ereignisses
+   (ID 130, Punkt 22); der
    Agent ist dann tot, und die Erlaubnis zeigt auf einen Port ohne Hörer dieses Laufs. Ein solcher Rest fällt mit dem Ende des
    Dienstprozesses.
 
 6. **Entfernen der Sperre (`projekt_loeschen`).** Reihenfolge, unverändert zur Tabelle der ops: Erlaubnisse weg, Helfer
    `ENTFERNE`, Liste lesen und nachweisen, dass die SID nicht mehr darin steht, dann in einer Transaktion über Griff A beide
    Sperren löschen. Entfernt der Helfer nicht, ist das `dienst.ausnahme_bleibt` (Stufe 17), und Sperre und Ausnahme bleiben
-   beide. Fehlt eine Sperre schon, zählt das als Erfolg (wiederholbar). Den Sublayer und den Provider löscht
+   beide. Das Lesen der Liste nach `ENTFERNE` ist sicherheitstragend und keine bloße Gegenprobe: Erst dieser eigene Nachweis
+   erlaubt das Löschen der Sperren, nie die Antwort `OK entfernt` allein. Grund: Eine Antwort beweist nicht, dass die Ausnahme
+   fiel; ohne den Nachweis entstünde aus einer falschen Antwort eine Ausnahme ohne Sperre (W5). Der Schritt darf darum nie als
+   doppelt gestrichen werden, auch nicht mit der Prüfung des Pipe-Servers aus Punkt 19. Fehlt eine Sperre schon, zählt das
+   als Erfolg (wiederholbar). Den Sublayer und den Provider löscht
    `projekt_loeschen` **nie**, auch nicht beim letzten Projekt; sie gehören dem Rückbau (Punkt 7). Grund: Zwei Personen können
    gleichzeitig Projekte halten, und ein Dienst, der den Sublayer löscht, während eine andere Person ein Projekt hat, nähme ihr
    die Sperre.
@@ -2865,6 +2883,55 @@ samt der Folgerung „Darum gibt es dafür keine feste Kennung und nichts zu ent
     die Netzgrenze aus dem Container mit zwei erlaubten Ports (30.11.2026). Nicht gemessen sind: die dauerhaften Objekte über
     einen Neustart des Rechners, der dynamische Filter auf einem dauerhaften Sublayer, die Wirkung der Transaktionsfrist und die
     drei Gegenproben.
+
+19. **Prüfung des Pipe-Servers.** Bevor der Plattformdienst eine Zeile an den Helfer schreibt, prüft er die Gegenseite.
+    Nach dem Öffnen von `\\.\pipe\wb-helfer` (`CreateFileW`) liest er mit `GetNamedPipeServerProcessId` den Prozess des
+    Servers, öffnet ihn mit `PROCESS_QUERY_LIMITED_INFORMATION` und liest die Nutzer-SID seines Tokens (`TOKEN_QUERY`,
+    `TokenUser`). Nur `S-1-5-18` ist der Helfer. Jede andere SID und jede gescheiterte Messung gelten so, als antwortete der
+    Helfer nicht: Der Dienst schreibt keine Zeile, schließt den Griff und antwortet bei `projekt_neu` mit
+    `dienst.helfer_fehlt` (Stufe 16). Bei `projekt_loeschen` gilt wie bei einem ausgefallenen Helfer
+    `dienst.ausnahme_bleibt` (Stufe 17). Grund: `FILE_FLAG_FIRST_PIPE_INSTANCE` schützt den Namen nur, solange der Helfer
+    läuft. Belegt ein anderer Prozess den Namen vor ihm, startet der Helfer nicht, und der Besetzer bekäme die Zeilen des
+    Dienstes. Für `SETZE` wäre eine erfundene Antwort harmlos, für `ENTFERNE` nicht; diese Prüfung ergänzt das Nachlesen aus
+    Punkt 6 und ersetzt es nicht. Endet der Server nach der Messung und bekommt ein Prozess unter `SYSTEM` seine Nummer, so
+    zeigt der Griff weiter auf die geschlossene Instanz; Schreiben oder Lesen scheitert dann, und es gilt wieder Stufe 16
+    oder 17. Die Entscheidung über die gemessene SID steht rein im Crate `plattform` (Modul `helfer_pruefen`, auf jedem System
+    gebaut, ohne `unsafe`); die drei Aufrufe stehen unter `src/sys` (Modul `helfer_windows`). Den Aufruf in den Weg zum
+    Helfer baut erst die Naht von `projekt_neu` und `projekt_loeschen`. Fall: `steuer-helfer-server-fremd`.
+    Nicht gemessen ist, dass das Dienstkonto `NT SERVICE\wb-plattform` Prozess und Token eines Dienstes unter `SYSTEM` mit
+    diesen Rechten öffnen darf. Scheitert das in der VM, antwortet jeder `projekt_neu` mit Stufe 16 (fail closed), und der
+    Weg der Messung wird neu entschieden.
+
+20. **Eintrag auf `\\.\MountPointManager` gescheitert.** Scheitert beim Start des Helfers der Eintrag `FR` für die
+    Capability auf dem Gerät (Nachtrag „Vorprobe V1“, Punkt 7), so bleibt der Helfer im Dienst und bedient seine Pipe weiter.
+    Er schreibt ein Ereignis der Quelle `wb-helfer` mit der Kennung 20 in das Protokoll `Application`. Die Zeile nennt den
+    gescheiterten Schritt und die Fehlernummer des Systems: `geraet_eintrag <schritt> <nummer>`. Der Plattformdienst erfährt
+    davon nichts und kann den Zustand nicht abfragen. Grund: Der Eintrag ist eine Hilfe für die Werkzeuge des Agenten, keine
+    Grenze. Fehlt er, scheitern im Container kanonische Pfade mit Fehler 5 (OPEN 16); das verengt, es öffnet nichts. Endete
+    der Helfer deswegen, entstünde kein Projekt mehr, und der Ausfall einer Nebenleistung nähme das ganze Produkt mit.
+
+21. **Fälle zu Punkt 3, 19 und Stufe 7 des Helfers.** Neu sind:
+
+    | Fall | Form | erwartet |
+    |---|---|---|
+    | `helfer-ohne-sperre-zweimal-v4` | `helfer` | Zwei V4-Sperren und keine V6-Sperre: `ABGELEHNT ohne_sperre` |
+    | `helfer-intern-liste-unlesbar` | `helfer` | Die Sperren stehen, die Liste ist unlesbar: `ABGELEHNT intern`, die Liste bleibt |
+    | `steuer-helfer-server-fremd` | `steuer` | Der Server der Pipe ist nicht `S-1-5-18`: `dienst.helfer_fehlt`, keine Zeile an ihn, die Sperre steht |
+
+    Mit `helfer-intern-liste-unlesbar` hat jede Antwort der Tabelle im Abschnitt „Admin-Helfer“ einen Fall der Form `helfer`,
+    auch Stufe 7.
+
+22. **Ereignis 130: eine Erlaubnis bleibt.** Scheitert am Ende eines Laufs (Punkt 5) das Löschen einer oder mehrerer seiner
+    Erlaubnisse, schreibt der Dienst genau eine Zeile mit der ID 130, Typ Warnung, Quelle `wb-plattform`:
+    `erlaubnis_bleibt anlass=<lauf_ende|job_leer> rest=<k> fehler=0x<8 Hex>`. `anlass` sagt, was das Ende auslöste:
+    `lauf_ende` die Anfrage, `job_leer` das Leeren des Jobs. `rest` ist die Zahl der Erlaubnisse dieses Laufs, die nach dem
+    Löschen noch stehen, 1 bis 8. `fehler` ist der Rückgabewert des ersten gescheiterten Aufrufs der Engine, acht
+    Hexziffern in Großschrift. Die Zeile entsteht wie jede Zeile des Dienstes nur aus festen Wörtern und Zahlen (Nachtrag
+    „Ereignisprotokoll des Plattformdienstes“, Punkt 2). Sie nennt darum keine SID, keinen Pfad, keinen Nutzernamen, keine
+    Sitzung und keine Kennung eines Filters. Die Antwort auf `lauf_ende` bleibt `{"ok":true}`, weil der Job endet; die Zeile
+    ändert keine Entscheidung. Die Flutbremse gilt für diese Zeile nicht: Sie entsteht höchstens einmal je Lauf, und ein Lauf
+    braucht einen gelungenen `lauf_start`. Die Entscheidung über die Zeile steht rein in `ereignis`, der Aufruf unter
+    `src/sys`. Fall: `steuer-lauf-ende-erlaubnis-loeschen-scheitert`.
 
 ## OPEN
 
@@ -3036,6 +3103,12 @@ samt der Folgerung „Darum gibt es dafür keine feste Kennung und nichts zu ent
     geht nur mit Besitzer BA, genau seiner Liste und nur Dateien mit Besitzer BA darin; der Inhalt von `admin\` geht nur, wenn jeder
     Eintrag BA oder `SYSTEM` gehört; beide über `baum_pruefen`, Ereignis 299 und `baum_loeschen`. Volltext mit offenen Fragen:
     Paket-Vertrag, OPEN 45.
+30. **Prüfung des Pipe-Servers unter dem Dienstkonto** (Nachtrag „Netzgrenze je AppContainer-SID“, Punkt 19). Nicht gemessen
+    ist, dass `NT SERVICE\wb-plattform` ohne `SeImpersonatePrivilege` den Prozess des Helfers mit
+    `PROCESS_QUERY_LIMITED_INFORMATION` und sein Token mit `TOKEN_QUERY` öffnen darf. Gemessen ist nur, dass das Dienstkonto
+    das Token eines Prozesses einer anderen Person nicht öffnet (Abschnitt „Steuer-Pipe“). Scheitert die Messung in der VM,
+    ist ein Ersatzweg der Besitzer der Pipe: Der Helfer legt sie mit dem Besitzer `SY` an, und nur ein Prozess unter `SYSTEM`
+    oder mit dem Recht zur Wiederherstellung kann diesen Besitzer setzen. Bis zur Messung gilt der Weg aus Punkt 19.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi`.

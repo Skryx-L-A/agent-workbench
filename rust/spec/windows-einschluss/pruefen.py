@@ -278,7 +278,7 @@ def main():
                 if erw["antwort"] is not None:
                     fehler.append(f"{name}: ohne Zeilenende erwartet keine Antwort, steht {erw['antwort']}")
             elif ref is None:
-                if not (str(erw["antwort"]).startswith("OK ") or erw["antwort"] in {"ABGELEHNT ohne_sperre"}):
+                if not (str(erw["antwort"]).startswith("OK ") or erw["antwort"] in {"ABGELEHNT ohne_sperre", "ABGELEHNT intern"}):
                     fehler.append(f"{name}: wohlgeformte Zeile, erwartet aber {erw['antwort']}")
                 nur_bau.append(f"{name} ({erw['antwort']}, hängt an der Lage)")
             elif ref != erw["antwort"]:

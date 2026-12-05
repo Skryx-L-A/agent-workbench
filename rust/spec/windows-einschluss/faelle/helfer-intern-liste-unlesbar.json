@@ -1,0 +1,9 @@
+{
+ "beschreibung": "Stufe 7: die Sperren stehen, die Liste der Ausnahmen ist unlesbar",
+ "form": "helfer",
+ "b64": "U0VUWkUgUy0xLTE1LTItMTExMTExMTExMS0yMjIyMjIyMjIyLTMzMzMzMzMzMzMtMTQ0NDQ0NDQ0NC0xNTU1NTU1NTU1LTM2NjY2NjY2NjYtMjc3Nzc3Nzc3Nwo=",
+ "lage": {
+  "sperre": true,
+  "liste": "unlesbar"
+ }
+}

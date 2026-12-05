@@ -246,12 +246,17 @@ fn gefunden((schluessel, f): &(Kennung, Filter)) -> Gefunden {
 }
 
 /// The admin helper of the dummy. Like the real one it sets only for a SID whose pair of blocks stands (stage 6).
+// each switch is one state of the system that a case names
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Default)]
 struct Helfer {
     /// The list of the loopback exceptions.
     liste: Vec<String>,
     /// The helper is stopped: no answer.
     gestoppt: bool,
+    /// The name of the pipe belongs to a process that is not SYSTEM: the way to the helper refuses before the first byte
+    /// (the check of the server, point 19 of the addendum "Netzgrenze je AppContainer-SID (Schritt N1)").
+    fremd: bool,
     /// The helper answers `OK entfernt` without removing (a process that is not the helper).
     luegt: bool,
     /// The list cannot be read by the service.
@@ -517,6 +522,9 @@ impl System for Probe {
     fn helfer(&self, zeile: &str) -> Option<Vec<u8>> {
         let dauer = {
             let mut h = self.helfer.lock().expect("helfer");
+            if h.fremd {
+                return None;
+            }
             h.zeilen.push(zeile.to_owned());
             h.dauer
         };
@@ -941,6 +949,10 @@ fn lage(name: &str) -> Option<(Probe, Vorher, &'static str)> {
             w.helfer.lock().expect("helfer").gestoppt = true;
             (w, nichts, ICH)
         }
+        "steuer-helfer-server-fremd" => {
+            w.helfer.lock().expect("helfer").fremd = true;
+            (w, nichts, ICH)
+        }
         "steuer-ausnahme-bleibt" => (
             w,
             Box::new(|k| {
@@ -979,6 +991,19 @@ fn lage(name: &str) -> Option<(Probe, Vorher, &'static str)> {
                 neu(k, ICH);
                 lauf(k);
                 lauf2(k);
+            }),
+            ICH,
+        ),
+        // a run with one port (two permissions); the delete over handle B fails
+        "steuer-lauf-ende-erlaubnis-loeschen-scheitert" => (
+            w,
+            Box::new(|k| {
+                neu(k, ICH);
+                assert_eq!(
+                    frage(k, &wer(ICH), &start("s-1", AGENT, "50101")),
+                    Antwort::Ok
+                );
+                k.system().engine.lock().expect("engine").dynamisch_kaputt = true;
             }),
             ICH,
         ),
@@ -1030,6 +1055,17 @@ fn nachher(name: &str, k: &K) {
             assert_eq!(s.sperren(PROJEKT), (1, 1), "{name}");
             assert!(mit_ausnahme, "{name}");
         }
+        // as without a helper, and not one line went to the server of the pipe
+        "steuer-helfer-server-fremd" => {
+            assert_eq!(s.sperren(PROJEKT), (1, 1), "{name}");
+            assert!(liste.is_empty(), "{name}");
+            assert!(s.helfer.lock().expect("helfer").zeilen.is_empty(), "{name}");
+            assert_eq!(
+                frage(k, &wer(ICH), &start("s-1", AGENT, "50101")),
+                Antwort::Fehler(Code::ProjektUnbekannt),
+                "{name}"
+            );
+        }
         // nothing of the failed transaction stands, and the helper was not asked
         "steuer-projekt-neu-filter-halb" | "steuer-projekt-neu-transaktion-belegt" => {
             let w = s.engine.lock().expect("engine");
@@ -1053,6 +1089,17 @@ fn nachher(name: &str, k: &K) {
         "steuer-lauf-ende-erlaubnis-bleibt-fremde" => {
             assert_eq!(s.erlaubnisse(), [50201, 50201], "{name}");
             assert_eq!(s.sperren(PROJEKT), (1, 1), "{name}");
+        }
+        // the run ends, its two permissions stay (point 22); the line of event 130 is the part of the core that calls it
+        "steuer-lauf-ende-erlaubnis-loeschen-scheitert" => {
+            assert_eq!(s.erlaubnisse(), [50101, 50101], "{name}");
+            assert_eq!(s.sperren(PROJEKT), (1, 1), "{name}");
+            assert_eq!(*s.beendet.lock().expect("beendet"), [1], "{name}");
+            assert_eq!(
+                frage(k, &wer(ICH), &zustand("s-1")),
+                Antwort::Fehler(Code::SitzungUnbekannt),
+                "{name}"
+            );
         }
         "steuer-projekt-loeschen-sublayer-bleibt" => {
             let w = s.engine.lock().expect("engine");
@@ -1159,10 +1206,12 @@ fn die_faelle_der_stufen_9_bis_13_durch_den_kern() {
     }
     // 61 cases of the form steuer before the addendum of 30.11.2026, 15 new, 3 of finding W6, 11 of `peer` and 4 of `peer` for
     // children (way (C)), 2 of `PEB.Ldr` (decision of the orchestrator, 01.12.2026), 8 of the addendum of 04.12.2026
-    // "Netzgrenze je AppContainer-SID (Schritt N1)"; of them 33 fail a stage 1 to 8 and 2 are replaced by W6, the other 69 run
-    // here, the two of the helper (stages 16 and 17) and the eight of the addendum with the dummy engine and the dummy helper
-    assert_eq!(namen.len(), 104);
-    assert_eq!(gefahren, 69);
+    // "Netzgrenze je AppContainer-SID (Schritt N1)", 1 of its point 19 and 1 of its point 22; of them 33 fail a stage 1 to 8
+    // and 2 are replaced by W6, the other 71 run here, the two of the helper (stages 16 and 17), the eight of the addendum,
+    // the one of the server of the helper pipe and the one of a permission that stays with the dummy engine and the dummy
+    // helper
+    assert_eq!(namen.len(), 106);
+    assert_eq!(gefahren, 71);
 }
 
 #[test]

@@ -47,8 +47,14 @@ exclude_re = [
 # `#[cfg(windows)]`. The Linux gate never compiles it, so every mutant of it would survive; the decisions it carries out
 # stand in `crates/plattform/src/wfp.rs`, which every system builds and which keeps its mutants on this gate. Its own
 # mutants run on the Windows test machine (VM block N-1). Only this path, no wider glob.
+# `crates/plattform/src/sys/helfer_windows.rs` is of the same class: the measurement of the server of the helper pipe
+# (`GetNamedPipeServerProcessId` and the token of that process), a whole file below `src/sys`, included in `src/sys/mod.rs`
+# only behind `#[cfg(windows)]`. The Linux gate never compiles it, so every mutant of it would survive; the decision over the
+# measured SID stands in `crates/plattform/src/helfer_pruefen.rs`, which every system builds and which keeps its mutants on
+# this gate. Its own mutants run on the Windows test machine. Only this path, no wider glob.
 exclude_globs = [
   "crates/*/src/sys/windows.rs",
   "crates/plattform/src/sys/einrichten_windows.rs",
   "crates/plattform/src/sys/wfp_windows.rs",
+  "crates/plattform/src/sys/helfer_windows.rs",
 ]

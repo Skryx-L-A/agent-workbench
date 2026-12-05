@@ -1150,12 +1150,11 @@ fn sid_von(sid: &str) -> Result<winsys::Sid, wfp::Fehler> {
 }
 
 /// The check that the server of the helper pipe is the helper (review H-5, point 19 of the addendum "Netzgrenze je
-/// AppContainer-SID"): the user SID of the process that serves `pipe` must be `LocalSystem`. The measurement and its decision
-/// come with their own step (`sys::helfer_windows::server_pruefen` over `helfer_pruefen::server_pruefen`); until it is merged,
-/// this place answers fail closed, so every request at the helper is stage 16 and nothing is written to an unchecked server.
-/// The merge replaces the body by `super::helfer_windows::server_pruefen(pipe)`.
-fn helfer_server_pruefen(_pipe: &OwnedHandle) -> Result<(), Code> {
-    Err(Code::HelferFehlt)
+/// AppContainer-SID"): the user SID of the process that serves `pipe` must be `LocalSystem`. The measurement stands in
+/// `sys::helfer_windows::server_pruefen`, its decision in `helfer_pruefen::server_pruefen`; every other server and every
+/// failed measurement is stage 16, and nothing is written to an unchecked server.
+fn helfer_server_pruefen(pipe: &OwnedHandle) -> Result<(), Code> {
+    super::helfer_windows::server_pruefen(pipe)
 }
 
 /// One request at the admin helper: opens `\\.\pipe\wb-helfer` with `SECURITY_IDENTIFICATION`, checks its server

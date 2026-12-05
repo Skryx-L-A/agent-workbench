@@ -25,6 +25,11 @@ pub(crate) mod einrichten_windows;
 #[allow(unsafe_code)]
 pub(crate) mod wfp_windows;
 
+// The check of the server of the helper pipe (contract, addendum "Netzgrenze je AppContainer-SID (Schritt N1)", point 19).
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub(crate) mod helfer_windows;
+
 /// Runs the service: under Windows through the service control manager (`StartServiceCtrlDispatcherW`). The function stands in
 /// `windows.rs`, so that this file holds no code that the Linux build does not compile.
 #[cfg(windows)]

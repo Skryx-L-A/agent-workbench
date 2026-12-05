@@ -17,6 +17,7 @@ pub mod antwort;
 pub mod einrichten;
 pub mod ereignis;
 pub mod form;
+pub mod helfer_pruefen;
 pub mod kern;
 pub mod ladepfad;
 // The messages of the source `wb-plattform`, the same file the build script writes into the resource; the setup takes the line

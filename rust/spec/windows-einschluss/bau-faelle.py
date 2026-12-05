@@ -259,6 +259,12 @@ s("lauf-ende-erlaubnis-bleibt-fremde", "Ende eines Laufs: nur seine acht Filter 
   ENDE, antwort={"ok": True},
   lage={"laeufe": ["s-1", "s-2"], "pruefung": "Filterliste der Engine nach dem Ende von s-1 (VM)",
         "danach": "nur die acht Filter von s-1 fallen, die von s-2 bleiben"})
+# Nachtrag 04.12.2026 "Netzgrenze je AppContainer-SID (Schritt N1)", Punkt 22: das Löschen einer Erlaubnis scheitert.
+s("lauf-ende-erlaubnis-loeschen-scheitert", "Ende eines Laufs, das Löschen zweier seiner Erlaubnisse scheitert", ENDE,
+  antwort={"ok": True},
+  lage={"laeufe": ["s-1"], "transaktion": "Löschen zweier Erlaubnisse scheitert mit 0x80070005 (VM)",
+        "danach": "Job beendet; genau ein Ereignis 130 'erlaubnis_bleibt anlass=lauf_ende rest=2 fehler=0x80070005', "
+                  "ohne SID, Pfad oder Nutzernamen"})
 s("projekt-loeschen-sublayer-bleibt", "Nach projekt_loeschen stehen Sublayer und Provider weiter", LOESCHEN,
   antwort={"ok": True}, lage={"laeufe": [], "danach": "Sublayer und Provider stehen weiter (VM)"})
 # Nachtrag 04.12.2026, Punkt 17 "Ausnahme ohne Sperre nur ohne Dienst" (Entscheid des Orchestrators, 04.12.2026, O-2).
@@ -372,6 +378,11 @@ s("ausnahme-bleibt", "Löschen bei ausgefallenem Helfer: Sperre bleibt", LOESCHE
   lage={"laeufe": [], "helfer": "gestoppt"})
 s("helfer-fehlt-neu", "Projekt anlegen bei ausgefallenem Helfer: Sperre steht, keine Ausnahme", NEU,
   code="helfer_fehlt", lage={"helfer": "gestoppt"})
+# Nachtrag 04.12.2026 "Netzgrenze je AppContainer-SID (Schritt N1)", Punkt 19: der Server der Pipe ist nicht SYSTEM.
+s("helfer-server-fremd", "Projekt anlegen, der Name der Helfer-Pipe ist von einem Prozess belegt, der nicht unter SYSTEM "
+  "läuft", NEU, code="helfer_fehlt",
+  lage={"helfer": "Pipe-Name belegt von einem Prozess mit dem Nutzer-SID der Person (nicht S-1-5-18)",
+        "danach": "Sperre steht, keine Ausnahme, keine Zeile an den Server der Pipe"})
 s("peer-unbekannt", "Verbindung keinem Prozess zuzuordnen", PEER_TCP, code="peer_unbekannt",
   lage={"peer": "Client endete vor der Abfrage"})
 s("peer-ohne-job", "Prozess mit SID des Projekts, aber in keinem Job des Dienstes", PEER_PID, code="peer_unbekannt",
@@ -505,6 +516,12 @@ h("aufrufer-pruefung", "Aufruferprüfung im Code bei offener DACL", b"SETZE " + 
 # Nachtrag 04.12.2026 "Netzgrenze je AppContainer-SID (Schritt N1)", Punkt 13, Stufe 6 des Helfers (E-13).
 h("ohne-sperre-nur-v4", "Härtung: SETZE mit nur der V4-Sperre, ohne V6", b"SETZE " + SID + b"\n",
   "ABGELEHNT ohne_sperre", lage={"sperre": "nur V4 (ohne V6)"})
+# Nachtrag 04.12.2026 "Netzgrenze je AppContainer-SID (Schritt N1)", Punkt 3 und Punkt 21: zwei Sperren derselben
+# Schicht sind nicht das Paar; Stufe 7 bekommt einen Fall.
+h("ohne-sperre-zweimal-v4", "Härtung: SETZE mit zwei V4-Sperren und keiner V6-Sperre", b"SETZE " + SID + b"\n",
+  "ABGELEHNT ohne_sperre", lage={"sperre": "zweimal V4 (ohne V6)"})
+h("intern-liste-unlesbar", "Stufe 7: die Sperren stehen, die Liste der Ausnahmen ist unlesbar", b"SETZE " + SID + b"\n",
+  "ABGELEHNT intern", lage={"sperre": True, "liste": "unlesbar"})
 
 # ---- aufruf ---------------------------------------------------------------------------------------
 START_DATEI = {"fassung": 1, "sitzung": "s-1", "harness": "claude", "modell": "claude-sonnet-5-5",
