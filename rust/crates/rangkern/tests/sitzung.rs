@@ -22,6 +22,16 @@ use serde_json::{Value, json};
 
 const BIN: &str = env!("CARGO_BIN_EXE_rangkern");
 
+/// How long a test waits for one line from the program before it fails, in seconds. It is a limit against a hang, no
+/// claim about speed: no test here asserts how fast an answer comes, and every bound in time that the contract sets is
+/// measured with `Instant` on its own. The search with the largest valid line (1 MiB) is the slowest answer; on a machine
+/// with twice as many busy threads as cores it took more than 15 s, the former limit. The reserve covers that load.
+const LESEFRIST_S: u64 = 60;
+
+/// After this many seconds the watchdog ends a program of a test that has not ended. It lies above the longest test
+/// (the idle time of 10 s more than once, then the answers under load) plus [`LESEFRIST_S`].
+const WACHE_S: u64 = 180;
+
 /// The settings of the contract's cases: `cloud` sees `intern`, `lokal` everything of the customer `k-nord`.
 fn einstellungen() -> Value {
     json!({
@@ -179,7 +189,7 @@ impl Welt {
         // A program that does not answer would block the test for ever. After a while the watchdog ends it.
         let wache = Arc::clone(&kind);
         std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_secs(25));
+            std::thread::sleep(Duration::from_secs(WACHE_S));
             let _ = wache.lock().map(|mut kind| kind.kill());
         });
         Lauf {
@@ -278,7 +288,7 @@ impl Lauf {
         let strom = UnixStream::connect(&self.sock).expect("the socket accepts");
         // macOS refuses `setsockopt` (EINVAL) once the process has closed its end, as it does at once for a 17th connection.
         // A closed end cannot hold a read up, so the failure is ignored there; every other error still fails the test.
-        if let Err(fehler) = strom.set_read_timeout(Some(Duration::from_secs(15))) {
+        if let Err(fehler) = strom.set_read_timeout(Some(Duration::from_secs(LESEFRIST_S))) {
             assert!(
                 cfg!(target_os = "macos") && fehler.kind() == std::io::ErrorKind::InvalidInput,
                 "timeout: {fehler}"
@@ -739,7 +749,7 @@ fn stdin_is_not_read_and_its_end_does_not_end_the_process() {
     assert!(kind.try_wait().expect("wait").is_none(), "still running");
     let strom = UnixStream::connect(welt.sock()).expect("connects");
     strom
-        .set_read_timeout(Some(Duration::from_secs(15)))
+        .set_read_timeout(Some(Duration::from_secs(LESEFRIST_S)))
         .expect("timeout");
     let mut verbindung = Verbindung {
         lesen: BufReader::new(strom.try_clone().expect("clone")),

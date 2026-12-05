@@ -11,7 +11,7 @@
  "optionen": {
   "push_tor": {
    "repo_projekte": {
-    "git.beispiel.invalid/team/produkt": null
+    "git.example.invalid/team/produkt": null
    }
   }
  },

@@ -11,7 +11,7 @@
  "optionen": {
   "push_tor": {
    "zielrepos": [
-    "git.beispiel.invalid/team/produkt"
+    "git.example.invalid/team/produkt"
    ]
   }
  },
@@ -28,7 +28,7 @@
    "stdin": {
     "vorne": "{\"aenderungen\":[{\"art\":\"neu\",\"inhalt\":{\"text\":\"",
     "fuell": "a",
-    "hinten": "\"},\"pfad\":\"a.txt\"}],\"commits\":[{\"hash\":\"1111111111111111111111111111111111111111\",\"nachricht\":\"Gross\"}],\"fassung\":1,\"freigabe\":null,\"kunde\":null,\"projekt\":\"p-beispiel\",\"seite\":\"push\",\"ziel\":{\"hauptzweig\":\"main\",\"url\":\"https://git.beispiel.invalid/team/produkt.git\",\"zweig\":\"feature/x\"}}",
+    "hinten": "\"},\"pfad\":\"a.txt\"}],\"commits\":[{\"hash\":\"1111111111111111111111111111111111111111\",\"nachricht\":\"Gross\"}],\"fassung\":1,\"freigabe\":null,\"kunde\":null,\"projekt\":\"p-beispiel\",\"seite\":\"push\",\"ziel\":{\"hauptzweig\":\"main\",\"url\":\"https://git.example.invalid/team/produkt.git\",\"zweig\":\"feature/x\"}}",
     "laenge": 67108864
    }
   },
@@ -37,7 +37,7 @@
    "stdin": {
     "vorne": "{\"aenderungen\":[{\"art\":\"neu\",\"inhalt\":{\"text\":\"",
     "fuell": "a",
-    "hinten": "\"},\"pfad\":\"a.txt\"}],\"commits\":[{\"hash\":\"1111111111111111111111111111111111111111\",\"nachricht\":\"Gross\"}],\"fassung\":1,\"freigabe\":null,\"kunde\":null,\"projekt\":\"p-beispiel\",\"seite\":\"push\",\"ziel\":{\"hauptzweig\":\"main\",\"url\":\"https://git.beispiel.invalid/team/produkt.git\",\"zweig\":\"feature/x\"}}",
+    "hinten": "\"},\"pfad\":\"a.txt\"}],\"commits\":[{\"hash\":\"1111111111111111111111111111111111111111\",\"nachricht\":\"Gross\"}],\"fassung\":1,\"freigabe\":null,\"kunde\":null,\"projekt\":\"p-beispiel\",\"seite\":\"push\",\"ziel\":{\"hauptzweig\":\"main\",\"url\":\"https://git.example.invalid/team/produkt.git\",\"zweig\":\"feature/x\"}}",
     "laenge": 67108865
    }
   }

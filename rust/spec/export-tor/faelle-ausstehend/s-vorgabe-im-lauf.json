@@ -9,7 +9,7 @@
  "optionen": {
   "push_tor": {
    "zielrepos": [
-    "git.beispiel.invalid/team/produkt"
+    "git.example.invalid/team/produkt"
    ]
   }
  },
@@ -32,7 +32,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },
@@ -73,7 +73,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },
@@ -106,7 +106,7 @@
   {
    "name": "zielrepo-mit-schema",
    "optionen_roh": {
-    "text": "{\"push_tor\":{\"zielrepos\":[\"https://git.beispiel.invalid/team/produkt.git\"]}}"
+    "text": "{\"push_tor\":{\"zielrepos\":[\"https://git.example.invalid/team/produkt.git\"]}}"
    },
    "eingabe": {
     "fassung": 1,
@@ -114,7 +114,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },
@@ -155,7 +155,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },

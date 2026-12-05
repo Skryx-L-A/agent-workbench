@@ -11,7 +11,7 @@
  "optionen": {
   "push_tor": {
    "zielrepos": [
-    "git.beispiel.invalid/team/produkt"
+    "git.example.invalid/team/produkt"
    ]
   }
  },
@@ -31,7 +31,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },
@@ -69,7 +69,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt",
+     "url": "https://git.example.invalid/team/produkt",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },
@@ -145,7 +145,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "ssh://{nutzer}@git.beispiel.invalid:22/team/produkt.git",
+     "url": "ssh://{nutzer}@git.example.invalid:22/team/produkt.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },
@@ -183,7 +183,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "{nutzer}@git.beispiel.invalid:team/produkt.git",
+     "url": "{nutzer}@git.example.invalid:team/produkt.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },
@@ -221,7 +221,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt/",
+     "url": "https://git.example.invalid/team/produkt/",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },
@@ -259,7 +259,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid:8443/team/produkt.git",
+     "url": "https://git.example.invalid:8443/team/produkt.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },
@@ -297,7 +297,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/Team/Produkt.git",
+     "url": "https://git.example.invalid/Team/Produkt.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },

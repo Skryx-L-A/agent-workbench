@@ -11,7 +11,7 @@
  "optionen": {
   "push_tor": {
    "zielrepos": [
-    "git.beispiel.invalid/team/produkt"
+    "git.example.invalid/team/produkt"
    ]
   },
   "export_tor": {
@@ -47,7 +47,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },

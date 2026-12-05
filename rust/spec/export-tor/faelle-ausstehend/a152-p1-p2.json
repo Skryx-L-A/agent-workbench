@@ -42,7 +42,7 @@
     "projekt": "p1",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/anderes.git",
+     "url": "https://git.example.invalid/team/anderes.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },
@@ -80,7 +80,7 @@
     "projekt": "p1",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/anderes.git",
+     "url": "https://git.example.invalid/team/anderes.git",
      "zweig": "meinzweig",
      "hauptzweig": "main"
     },
@@ -118,7 +118,7 @@
     "projekt": "p1",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/anderes.git",
+     "url": "https://git.example.invalid/team/anderes.git",
      "zweig": "feature/y",
      "hauptzweig": "main"
     },
@@ -156,7 +156,7 @@
     "projekt": "p2",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/anderes.git",
+     "url": "https://git.example.invalid/team/anderes.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },
@@ -194,7 +194,7 @@
     "projekt": "p2",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/anderes.git",
+     "url": "https://git.example.invalid/team/anderes.git",
      "zweig": "meinzweig",
      "hauptzweig": "main"
     },
@@ -232,7 +232,7 @@
     "projekt": "p2",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/anderes.git",
+     "url": "https://git.example.invalid/team/anderes.git",
      "zweig": "feature/y",
      "hauptzweig": "main"
     },

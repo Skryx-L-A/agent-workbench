@@ -27,7 +27,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "main",
      "hauptzweig": "main"
     },
@@ -65,7 +65,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "trunk",
      "hauptzweig": "trunk"
     },
@@ -103,7 +103,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "main",
      "hauptzweig": "trunk"
     },
@@ -141,7 +141,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },

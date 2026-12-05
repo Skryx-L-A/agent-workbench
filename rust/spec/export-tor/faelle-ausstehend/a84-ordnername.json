@@ -13,7 +13,7 @@
  "optionen": {
   "push_tor": {
    "zielrepos": [
-    "git.beispiel.invalid/team/produkt"
+    "git.example.invalid/team/produkt"
    ]
   },
   "export_tor": {
@@ -40,7 +40,7 @@
   "ki_kennzeichnung": {}
  },
  "aufbau": [
-  "Das Arbeitsrepo liegt im Ordner {wurzel}/produkt; sein Remote ist https://git.beispiel.invalid/team/anderes.git"
+  "Das Arbeitsrepo liegt im Ordner {wurzel}/produkt; sein Remote ist https://git.example.invalid/team/anderes.git"
  ],
  "schritte": [
   {
@@ -51,7 +51,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/anderes.git",
+     "url": "https://git.example.invalid/team/anderes.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },

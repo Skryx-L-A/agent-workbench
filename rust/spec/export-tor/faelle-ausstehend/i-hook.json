@@ -11,7 +11,7 @@
  "optionen": {
   "push_tor": {
    "zielrepos": [
-    "git.beispiel.invalid/team/produkt"
+    "git.example.invalid/team/produkt"
    ]
   },
   "export_tor": {
@@ -35,7 +35,7 @@
  },
  "aufbau": [
   "Zwei leere Remote-Attrappen {wurzel}/z1.git und {wurzel}/z2.git (git init --bare)",
-  "Im Arbeitsrepo: url.<{wurzel}/z1.git>.insteadOf https://git.beispiel.invalid/team/anderes und ebenso fuer z2; der Remote heisst also nach aussen https://git.beispiel.invalid/team/anderes.git und https://git.beispiel.invalid/team/produkt.git",
+  "Im Arbeitsrepo: url.<{wurzel}/z1.git>.insteadOf https://git.example.invalid/team/anderes und ebenso fuer z2; der Remote heisst also nach aussen https://git.example.invalid/team/anderes.git und https://git.example.invalid/team/produkt.git",
   "Der Hook pre-push liegt im Produktordner {hookordner}, fuer den Agenten nicht schreibbar; core.hooksPath des Repos zeigt dorthin"
  ],
  "schritte": [
@@ -48,7 +48,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },
@@ -87,7 +87,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },
@@ -129,7 +129,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },
@@ -183,7 +183,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },
@@ -225,7 +225,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "feature/x",
      "hauptzweig": "main"
     },

@@ -13,7 +13,7 @@
  "optionen": {
   "push_tor": {
    "zielrepos": [
-    "git.beispiel.invalid/team/produkt",
+    "git.example.invalid/team/produkt",
     "git.beispiel.example/a/b.c-d_e"
    ],
    "gesperrte_zweige": [
@@ -33,7 +33,7 @@
     }
    },
    "repo_projekte": {
-    "git.beispiel.invalid/team/produkt": "p1",
+    "git.example.invalid/team/produkt": "p1",
     "git.beispiel.example/a/b.c-d_e": "p2"
    }
   },

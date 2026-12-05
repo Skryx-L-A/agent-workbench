@@ -1725,6 +1725,11 @@ INSTALLORDNER = "agent-workbench"
 # The MSI has no row below %ProgramData%: the level agent-workbench\ and lauf\, halter\ and admin\ below it are created by
 # `wb-plattform.exe --einrichten --erst` with their descriptor at creation (decision of the orchestrator, 02.12.2026, point 2; the lists
 # are in the contract, part B3). alt: CreateFolder and PermissionEx of the level and of lauf\ with their lists in this file.
+# The product folder gets a protected list of its own, in the standard place as in a folder the admin chose (INSTALLFOLDER), so it never
+# inherits the list of the drive (decision of the orchestrator, 05.12.2026): SYSTEM and the administrators full, users read and execute,
+# inherited below, nothing from above. It is the only own row of CreateFolder and of MsiLockPermissionsEx; its component lies in the folder.
+ORDNER_RECHTE = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)"
+ORDNER_RECHTE_SCHLUESSEL = "ordnerrechte:installfolder"
 
 # A first installation stops if the level %ProgramData%\agent-workbench exists in any form (folder, junction); an upgrade and every
 # later action of an installed product go on (decision of the orchestrator, 01.12.2026). This early check uses only standard actions:
@@ -1916,7 +1921,8 @@ def wxs_text(version, dateien, localdumps):
     Sources and the merge module come from the preprocessor variables `Stufe` and `MergeModul` (`wix build -d Stufe=… -d MergeModul=…`).
     A program of DIENSTE gets ServiceInstall and ServiceControl in its component; the keys of LocalDumps and the event sources lie in two
     components of their own; with bin/wb-plattform.exe come the custom actions `--einrichten --erst` and `--einrichten` (part B3) and
-    the rollback and the commit action of `--erst` (part B4). Nothing lies below %ProgramData%: --einrichten --erst creates the level."""
+    the rollback and the commit action of `--erst` (part B4). Nothing lies below %ProgramData%: --einrichten --erst creates the level. The
+    product folder gets its protected list ORDNER_RECHTE in a component of its own (decision of the orchestrator, 05.12.2026)."""
     from xml.sax.saxutils import quoteattr
     gesehen = set()
     for ziel, art in dateien:
@@ -2025,6 +2031,13 @@ def wxs_text(version, dateien, localdumps):
         f"      <Directory Id=\"INSTALLFOLDER\" Name=\"{INSTALLORDNER}\">",
     ]
     zeilen.extend(kopf)
+    cid = msi_id("komponente", ORDNER_RECHTE_SCHLUESSEL)
+    komponenten.append(cid)
+    zeilen += [f"        <Component Id=\"{cid}\" Guid=\"{msi_guid('komponente', ORDNER_RECHTE_SCHLUESSEL)}\">",
+               "          <CreateFolder>",
+               f"            <PermissionEx Sddl={quoteattr(ORDNER_RECHTE)} />",
+               "          </CreateFolder>",
+               "        </Component>"]
     ordner(baum, "", "        ")
     komponente("manifest.json", "        ", disk=2)
     if localdumps:
@@ -2546,16 +2559,31 @@ def msi_tabellen_pruefen(text, ziele, version, mergemodul_fassung, localdumps):
             probleme.append(("msi_wix_binary", b.get("Name", "")))
     # nothing of the MSI below %ProgramData%: --einrichten --erst creates the level and its folders with their descriptor (part B3,
     # decision of the orchestrator, 02.12.2026, point 2); an own row in CreateFolder or MsiLockPermissionsEx, or an own folder below
-    # CommonAppDataFolder, is red (both tables may be missing). alt: exactly one CreateFolder and one list each for the level and lauf\.
+    # CommonAppDataFolder, is red. The one exception is the list of the product folder (decision of the orchestrator, 05.12.2026):
+    # exactly one CreateFolder of INSTALLFOLDER with its own component and exactly one row of MsiLockPermissionsEx on it with ORDNER_RECHTE
+    # and no condition; a missing, a second or a different one is red (msi_ordnerrechte). alt: both tables empty or missing.
     def nicht_vom_modul(wert):
         return not (endung and (wert or "").lower().endswith(endung))
 
+    rechte_cid = msi_id("komponente", ORDNER_RECHTE_SCHLUESSEL)
+    rechte_ordner = {"Directory_": "INSTALLFOLDER", "Component_": rechte_cid}
+    rechte_liste = ("INSTALLFOLDER", "CreateFolder", ORDNER_RECHTE, "")
     for d in [d for d in ordner if nicht_vom_modul(d) and ordnerpfad(d).startswith("CommonAppDataFolder/")]:
         probleme.append(("msi_lauf", f"Ordner unter ProgramData: {d} {ordnerpfad(d)}"))
-    for c in [c for c in tab.get("CreateFolder", []) if nicht_vom_modul(c.get("Component_"))]:
+    eigene_ordner = [c for c in tab.get("CreateFolder", []) if nicht_vom_modul(c.get("Component_"))]
+    for c in [c for c in eigene_ordner if c != rechte_ordner]:
         probleme.append(("msi_lauf", f"CreateFolder: {c.get('Directory_')} {c.get('Component_')}"))
-    for s in [s for s in tab.get("MsiLockPermissionsEx", []) if nicht_vom_modul(s.get("LockObject"))]:
+    eigene_listen = [s for s in tab.get("MsiLockPermissionsEx", []) if nicht_vom_modul(s.get("LockObject"))]
+    for s in [s for s in eigene_listen if (s.get("LockObject"), s.get("Table"), s.get("SDDLText"), s.get("Condition")) != rechte_liste]:
         probleme.append(("msi_lauf", f"MsiLockPermissionsEx: {s.get('LockObject')} {s.get('Table')} {s.get('SDDLText')}"))
+    rechte_komponente = komponenten.get(rechte_cid)
+    if (eigene_ordner != [rechte_ordner] or len(eigene_listen) != 1
+            or (eigene_listen[0].get("LockObject"), eigene_listen[0].get("Table"), eigene_listen[0].get("SDDLText"),
+                eigene_listen[0].get("Condition")) != rechte_liste
+            or rechte_komponente is None or rechte_komponente.get("Directory_") != "INSTALLFOLDER"
+            or rechte_komponente.get("Condition")):
+        probleme.append(("msi_ordnerrechte", f"CreateFolder {len(eigene_ordner)}, MsiLockPermissionsEx {len(eigene_listen)} "
+                                             f"(Soll je 1, INSTALLFOLDER, {ORDNER_RECHTE})"))
     # a first installation stops on an existing level (AppSearch, DrLocator, LaunchCondition); the merge module brings its own rows
     eigen = [a for a in tab["AppSearch"] if not (endung and a.get("Property", "").lower().endswith(endung))]
     such = [d for d in tab["DrLocator"] if d.get("Signature_") == EBENE_SUCHE]

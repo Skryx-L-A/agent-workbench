@@ -45,7 +45,7 @@
     "kunde": null,
     "projekt": "p-beispiel",
     "seite": "push",
-    "ziel": "{sha256:git.beispiel.invalid/team/produkt}"
+    "ziel": "{sha256:git.example.invalid/team/produkt}"
    }
   },
   {

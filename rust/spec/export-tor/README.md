@@ -166,7 +166,7 @@ Schlüssel, kein Text nach dem Objekt).
 
 ```json
 {"fassung": 1, "seite": "push", "projekt": "p-beispiel", "kunde": null,
- "ziel": {"url": "https://git.beispiel.invalid/team/produkt.git", "zweig": "feature/x", "hauptzweig": "main"},
+ "ziel": {"url": "https://git.example.invalid/team/produkt.git", "zweig": "feature/x", "hauptzweig": "main"},
  "commits": [{"hash": "<40 oder 64 hex>", "nachricht": "PRJ-1 Text",
               "autor": {"name": "Mira Muster", "mail": "mira.muster@example.invalid"},
               "committer": {"name": "Mira Muster", "mail": "mira.muster@example.invalid"}}],

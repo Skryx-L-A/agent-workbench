@@ -15,11 +15,11 @@ HIER = Path(__file__).resolve().parent
 
 FAELLE = {}
 
-NORM_Z2 = "git.beispiel.invalid/team/produkt"
-URL_Z2 = "https://git.beispiel.invalid/team/produkt.git"
-URL_Z1 = "https://git.beispiel.invalid/team/anderes.git"
-NORM_Z3 = "git.beispiel.invalid/team/dritte"
-URL_Z3 = "https://git.beispiel.invalid/team/dritte.git"
+NORM_Z2 = "git.example.invalid/team/produkt"
+URL_Z2 = "https://git.example.invalid/team/produkt.git"
+URL_Z1 = "https://git.example.invalid/team/anderes.git"
+NORM_Z3 = "git.example.invalid/team/dritte"
+URL_Z3 = "https://git.example.invalid/team/dritte.git"
 H1, H2, H3 = "1" * 40, "2" * 40, "3" * 40
 SPERR = [{"art": "name", "wert": "Erika Beispiel"}, {"art": "host", "wert": "intern.beispiel.invalid"},
          {"art": "kunde", "wert": "Beispielkunde"}]
@@ -343,13 +343,13 @@ fall("a84-url-formen", "https und ssh desselben Repos, .git-Endung, Grossbuchsta
      [(s(n, eingabe=push([d("AGENTS.md", "x\n")], url=u)),
        nein("et.agentendatei", [fd("et.agentendatei", "agents", 0, datei="AGENTS.md")],
             protokoll={"ziel": sha(NORM_Z2)}))
-      for n, u in [("https-git", URL_Z2), ("https-ohne-git", "https://git.beispiel.invalid/team/produkt"),
+      for n, u in [("https-git", URL_Z2), ("https-ohne-git", "https://git.example.invalid/team/produkt"),
                    ("host-gross", "https://GIT.Beispiel.INVALID/team/produkt.git"),
-                   ("ssh-url", "ssh://{nutzer}@git.beispiel.invalid:22/team/produkt.git"),
-                   ("ssh-kurz", "{nutzer}@git.beispiel.invalid:team/produkt.git"),
-                   ("schraegstrich", "https://git.beispiel.invalid/team/produkt/"),
-                   ("port", "https://git.beispiel.invalid:8443/team/produkt.git"),
-                   ("pfad-gross", "https://git.beispiel.invalid/Team/Produkt.git")]],
+                   ("ssh-url", "ssh://{nutzer}@git.example.invalid:22/team/produkt.git"),
+                   ("ssh-kurz", "{nutzer}@git.example.invalid:team/produkt.git"),
+                   ("schraegstrich", "https://git.example.invalid/team/produkt/"),
+                   ("port", "https://git.example.invalid:8443/team/produkt.git"),
+                   ("pfad-gross", "https://git.example.invalid/Team/Produkt.git")]],
      {}, opt())
 fall("a84-nicht-abbildbar", "Ein Remote ohne Normalform: bei nicht leerer Liste greift das Tor", ["A84"], "aussentest",
      "push", "et.agentendatei",
@@ -369,10 +369,10 @@ fall("a84-ordnername", "Ein Ordner heisst wie das Zielrepo, der Remote ist ein a
      gegenprobe_fuer=["et.agentendatei"])
 fall("a84-aehnliche-url", "Aehnliche Remotes sind nicht eingetragen", ["A84"], "aussentest", "push", None,
      [(s(n, eingabe=push(VERBOTEN, url=u)), ok("nicht_eingetragen"))
-      for n, u in [("anhang", "https://git.beispiel.invalid/team/produkt-alt.git"),
-                   ("unterpfad", "https://git.beispiel.invalid/team/produkt/unter.git"),
-                   ("anderer-host", "https://git.beispiel.invalid.example/team/produkt.git"),
-                   ("anderes-team", "https://git.beispiel.invalid/team2/produkt.git")]],
+      for n, u in [("anhang", "https://git.example.invalid/team/produkt-alt.git"),
+                   ("unterpfad", "https://git.example.invalid/team/produkt/unter.git"),
+                   ("anderer-host", "https://git.example.invalid.example/team/produkt.git"),
+                   ("anderes-team", "https://git.example.invalid/team2/produkt.git")]],
      {}, opt(sperrliste=SPERR), gegenprobe_fuer=["et.agentendatei"])
 
 # ---- A152: Branchmodell und Ticket-Schlüssel ----------------------------------------------------------------------
@@ -437,7 +437,7 @@ fall("a160-leere-liste", "Der Admin nimmt die Sperre ganz weg", ["A160"], "ausse
 fall("a160-freigabe-passt-nicht", "Eine Freigabe gilt nur fuer genau einen Hash, ein Ziel und einen Zweig", ["A160"],
      "aussentest", "push", "et.freigabe_ungueltig",
      [(s("anderer-hash", eingabe=push(SAUBER, zweig="main", freigabe=dict(FG, hash=H2))), nein("et.freigabe_ungueltig")),
-      (s("anderes-ziel", eingabe=push(SAUBER, zweig="main", freigabe=dict(FG, ziel="git.beispiel.invalid/team/anderes"))),
+      (s("anderes-ziel", eingabe=push(SAUBER, zweig="main", freigabe=dict(FG, ziel="git.example.invalid/team/anderes"))),
        nein("et.freigabe_ungueltig")),
       (s("anderer-zweig", eingabe=push(SAUBER, zweig="main", freigabe=dict(FG, zweig="release")))
        , nein("et.freigabe_ungueltig")),
@@ -615,7 +615,7 @@ fall("s-protokoll", "Die Protokollzeile nennt keinen Pfad, keinen Wert und keine
        ok("nicht_eingetragen", protokoll={"aktionsname": "pushtor.entschieden", "anzahl": 0, "code": None,
                                           "ergebnis": "nicht_eingetragen", "fassung": 2, "kopf": H1, "kunde": None,
                                           "projekt": "p-beispiel", "seite": "push",
-                                          "ziel": sha("git.beispiel.invalid/team/anderes")}))],
+                                          "ziel": sha("git.example.invalid/team/anderes")}))],
      {}, opt(sperrliste=SPERR),
      gemessen=["Die Zeile hat genau die zwoelf Felder aus dem Abschnitt Protokollzeile",
                "Kein Text der Zeile kommt aus einem Pfad, einer Datei, einer Commit-Nachricht oder der Sperrliste"])
@@ -767,7 +767,7 @@ fall("r-hook-zuordnung", "Hook ohne Sitzung: das Projekt kommt aus push_tor.repo
        nein("et.ticket_fehlt")),
       (s("zugeordnet-gut", weg="hook", eingabe=push(SAUBER, projekt="p1", commits=[cm("PRJ-1 Text")])), ok()),
       (s("schluessel-gross-klein", weg="hook",
-         eingabe=push(SAUBER, url="https://git.beispiel.invalid/Team/Produkt.git", projekt="p1",
+         eingabe=push(SAUBER, url="https://git.example.invalid/Team/Produkt.git", projekt="p1",
                       commits=[cm("Ohne Schluessel")])),
        nein("et.ticket_fehlt")),
       (s("ohne-zuordnung", weg="hook", eingabe=push(SAUBER, url=URL_Z3, projekt=None)), nein("et.projekt_unbekannt")),
@@ -807,14 +807,14 @@ vorgabe("v-zielrepo-git-endung", "Zielrepo mit .git", opt(zielrepos=[NORM_Z2 + "
 vorgabe("v-zielrepo-schema", "Zielrepo mit Schema", opt(zielrepos=[URL_Z2]), False)
 vorgabe("v-zielrepo-host-gross", "Host mit Grossbuchstaben", opt(zielrepos=["Git.beispiel.invalid/team/produkt"]), False)
 vorgabe("v-zielrepo-ip", "Host als IP-Adresse", opt(zielrepos=["192.0.2.10/team/produkt"]), False)
-vorgabe("v-zielrepo-port", "Host mit Port", opt(zielrepos=["git.beispiel.invalid:22/team/produkt"]), False)
-vorgabe("v-zielrepo-nutzer", "Mit Nutzer", opt(zielrepos=["{nutzer}@git.beispiel.invalid/team/produkt"]), False)
-vorgabe("v-zielrepo-punktpunkt", "Pfadsegment ..", opt(zielrepos=["git.beispiel.invalid/team/../produkt"]), False)
-vorgabe("v-zielrepo-ohne-pfad", "Nur Host", opt(zielrepos=["git.beispiel.invalid"]), False)
+vorgabe("v-zielrepo-port", "Host mit Port", opt(zielrepos=["git.example.invalid:22/team/produkt"]), False)
+vorgabe("v-zielrepo-nutzer", "Mit Nutzer", opt(zielrepos=["{nutzer}@git.example.invalid/team/produkt"]), False)
+vorgabe("v-zielrepo-punktpunkt", "Pfadsegment ..", opt(zielrepos=["git.example.invalid/team/../produkt"]), False)
+vorgabe("v-zielrepo-ohne-pfad", "Nur Host", opt(zielrepos=["git.example.invalid"]), False)
 vorgabe("v-zielrepo-doppelt", "Zielrepo doppelt", opt(zielrepos=[NORM_Z2, NORM_Z2]), False)
-vorgabe("v-zielrepo-zu-viele", "65 Zielrepos", opt(zielrepos=[f"git.beispiel.invalid/team/p{i}" for i in range(65)]),
+vorgabe("v-zielrepo-zu-viele", "65 Zielrepos", opt(zielrepos=[f"git.example.invalid/team/p{i}" for i in range(65)]),
         False)
-vorgabe("v-zielrepo-zu-lang", "Zielrepo mit 513 Byte", opt(zielrepos=["git.beispiel.invalid/" + "a" * 492]), False)
+vorgabe("v-zielrepo-zu-lang", "Zielrepo mit 513 Byte", opt(zielrepos=["git.example.invalid/" + "a" * 493]), False)
 vorgabe("v-sperrliste-art", "Unbekannte Art", opt(zielrepos=None, sperrliste=[{"art": "ort", "wert": "Beispielstadt"}]),
         False)
 vorgabe("v-sperrliste-leer", "Leerer Wert", opt(zielrepos=None, sperrliste=[{"art": "name", "wert": ""}]), False)
@@ -828,7 +828,7 @@ vorgabe("v-sperrliste-kurz", "Wert mit 2 Zeichen (Untergrenze 3)", opt(zielrepos
 vorgabe("v-sperrliste-drei-zeichen", "Wert mit genau 3 Zeichen", opt(zielrepos=None, sperrliste=[{"art": "name", "wert": "Ada"}]),
         True)
 vorgabe("v-zielrepo-doppelt-gross-klein", "Zielrepo doppelt ohne Gross- und Kleinschreibung (prueft erst der Bau)",
-        opt(zielrepos=[NORM_Z2, "git.beispiel.invalid/Team/Produkt"]), False, nur_bau=True)
+        opt(zielrepos=[NORM_Z2, "git.example.invalid/Team/Produkt"]), False, nur_bau=True)
 vorgabe("v-repo-projekte-gueltig", "Zuordnung Repo zu Projekt", opt(zielrepos=None, repo_projekte={NORM_Z2: "p1"}), True)
 vorgabe("v-repo-projekte-schema", "Schluessel mit Schema statt Normalform",
         opt(zielrepos=None, repo_projekte={URL_Z2: "p1"}), False)
@@ -838,9 +838,9 @@ vorgabe("v-repo-projekte-projekt-form", "Projektschluessel mit Grossbuchstaben",
         opt(zielrepos=None, repo_projekte={NORM_Z2: "P1"}), False)
 vorgabe("v-repo-projekte-kein-text", "Wert kein Text", opt(zielrepos=None, repo_projekte={NORM_Z2: None}), False)
 vorgabe("v-repo-projekte-zu-viele", "257 Zuordnungen",
-        opt(zielrepos=None, repo_projekte={f"git.beispiel.invalid/team/p{i}": "p1" for i in range(257)}), False)
+        opt(zielrepos=None, repo_projekte={f"git.example.invalid/team/p{i}": "p1" for i in range(257)}), False)
 vorgabe("v-repo-projekte-doppelt-gross-klein", "Schluessel doppelt ohne Gross- und Kleinschreibung (prueft erst der Bau)",
-        opt(zielrepos=None, repo_projekte={NORM_Z2: "p1", "git.beispiel.invalid/Team/Produkt": "p2"}), False, nur_bau=True)
+        opt(zielrepos=None, repo_projekte={NORM_Z2: "p1", "git.example.invalid/Team/Produkt": "p2"}), False, nur_bau=True)
 vorgabe("v-identitaeten-gueltig", "Zwei Identitaeten mit Mustern", opt(zielrepos=None, identitaeten=IDS), True)
 vorgabe("v-identitaet-ohne-mail", "Eintrag ohne mail",
         opt(zielrepos=None, identitaeten=[{"name": "Mira Muster"}]), False)

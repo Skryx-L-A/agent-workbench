@@ -2574,6 +2574,10 @@ oder eine mit anderer sha256 ergibt `wxs_baum`, eine andere Plattform oder Versi
   des Merge Modules.
 - das Merge Module: genau ein `<Merge Id="VCRedist" SourceFile="$(var.MergeModul)" DiskId="1" Language="0"/>` im Produktordner und genau
   ein `<MergeRef Id="VCRedist"/>` im einen Feature `Programme`, das auch jede Komponente nennt.
+- **geschützte Liste des Produktordners** (Entscheid des Orchestrators, 05.12.2026, Nachtrag „Liste des Produktordners“ unten): genau
+  eine Komponente `ordnerrechte:installfolder` direkt in `INSTALLFOLDER`, ohne Datei und ohne Bedingung, mit genau einem `CreateFolder`
+  und darin genau einem `<PermissionEx Sddl="D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)"/>`. Das ist die einzige eigene
+  Zeile in `CreateFolder` und in `MsiLockPermissionsEx`.
 - **nichts unter `CommonAppDataFolder`** (Entscheid des Orchestrators, 02.12.2026, Punkt 2): kein Ordner, keine Komponente, kein
   `CreateFolder`, kein `PermissionEx`. Die Ebene `agent-workbench\` und darin `lauf\` legt die Custom Action `--einrichten --erst` mit
   ihren Listen beim Anlegen an (Nachtrag „Dienste, Custom Action und Ereignisquellen (Teil B3)“, Punkt 3). Die Listen gelten nach
@@ -2641,13 +2645,14 @@ Text gegen den gestuften Baum; jeder Befund ist rot:
 
 | Code | Verletzung |
 |---|---|
-| `msi_form` | Kopf, Ende oder Spaltenzahl falsch, oder eine der Tabellen `File`, `Component`, `Directory`, `ModuleSignature`, `Property`, `AppSearch`, `DrLocator`, `LaunchCondition`, `Upgrade`, `Registry`, `InstallExecuteSequence` fehlt; `CreateFolder` und `MsiLockPermissionsEx` dürfen fehlen (alt: auch diese zwei Pflicht, bis Teil B3 sie leer machte; davor ohne `Registry` und `InstallExecuteSequence`, Nachtrag Teil B3; davor ohne `AppSearch` bis `Upgrade`) |
+| `msi_form` | Kopf, Ende oder Spaltenzahl falsch, oder eine der Tabellen `File`, `Component`, `Directory`, `ModuleSignature`, `Property`, `AppSearch`, `DrLocator`, `LaunchCondition`, `Upgrade`, `Registry`, `InstallExecuteSequence` fehlt; `CreateFolder` und `MsiLockPermissionsEx` dürfen fehlen, ihr Fehlen ergibt aber `msi_ordnerrechte` (alt: auch diese zwei Pflicht, bis Teil B3 sie leer machte; davor ohne `Registry` und `InstallExecuteSequence`, Nachtrag Teil B3; davor ohne `AppSearch` bis `Upgrade`) |
 | `msi_modul` | `ModuleSignature` hat nicht genau eine Zeile `Microsoft_VC143_CRT_x64.<GUID>` (Schreibung egal) mit der Fassung `14.44`, oder die Paketfassung in `merge-module.txt` beginnt nicht mit `14.44.` |
 | `msi_modul_dateien` | eine der zehn DLLs des Merge Modules (`CRT_MSM_DLL`) fehlt als amd64-Zeile des Moduls oder hat nicht die Fassung `14.44.35211.0`, oder eine Zeile des Moduls ist keine dieser DLLs |
 | `msi_datei_fehlt`, `msi_datei_fremd`, `msi_datei_doppelt` | die eigenen Dateien unter `ProgramFiles64Folder\agent-workbench\` sind nicht genau die des Manifests und `manifest.json`, je einmal |
 | `msi_manifest_nicht_letzt` | `manifest.json` hat nicht die größte Sequenz |
 | `msi_wix_binary`, `msi_wix_datei` | eine Zeile in `Binary` mit einem Namen außerhalb der Liste erlaubter Namen (`BINARY_ERLAUBT`, leer: keine Custom Action braucht eine Bibliothek; Z12, Nachtrag Teil B3) oder eine Datei aus WiX im Produktordner. alt: „eine Zeile in `Binary` (Z12; die eigenen Custom Actions kommen mit B3/B4 und mit ihnen eine Liste erlaubter Namen)“ |
-| `msi_lauf` | eine eigene Zeile (nicht des Merge Modules) in `CreateFolder` oder in `MsiLockPermissionsEx`, ein eigener Ordner unter `CommonAppDataFolder` oder eine Datei unter `%ProgramData%` (Teil B3: die Ordner legt `--einrichten --erst` an). alt: „die Ebene oder `lauf\` fehlt, hat nicht genau ein `CreateFolder` und genau eine Zeile in `MsiLockPermissionsEx` mit der Liste oben (`SDDLText`; nur das Flag `AI` der DACL zählt nicht), oder eine Datei liegt unter `%ProgramData%`“ |
+| `msi_ordnerrechte` | `CreateFolder` hat außer den Zeilen des Merge Modules nicht genau die Zeile `INSTALLFOLDER` mit der Komponente `ordnerrechte:installfolder`, `MsiLockPermissionsEx` nicht genau eine eigene Zeile mit `LockObject` `INSTALLFOLDER`, `Table` `CreateFolder`, `SDDLText` `D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)` (wortgleich) und leerer Bedingung, oder die Komponente fehlt, liegt nicht in `INSTALLFOLDER` oder hat eine Bedingung (neu, Entscheid des Orchestrators, 05.12.2026) |
+| `msi_lauf` | eine eigene Zeile (nicht des Merge Modules) in `CreateFolder` oder in `MsiLockPermissionsEx` außer der Liste des Produktordners, ein eigener Ordner unter `CommonAppDataFolder` oder eine Datei unter `%ProgramData%` (Teil B3: die Ordner legt `--einrichten --erst` an). alt: „die Ebene oder `lauf\` fehlt, hat nicht genau ein `CreateFolder` und genau eine Zeile in `MsiLockPermissionsEx` mit der Liste oben (`SDDLText`; nur das Flag `AI` der DACL zählt nicht), oder eine Datei liegt unter `%ProgramData%`“ |
 | `msi_ebene_suche` | `AppSearch` hat außer den Zeilen des Merge Modules nicht genau die Zeile `EBENE_VORHANDEN`/`EbeneSuche`, oder `DrLocator` hat nicht genau eine Zeile `EbeneSuche` ohne `Parent` mit dem Pfad `[CommonAppDataFolder]agent-workbench` und der Tiefe 0 (oder leer) |
 | `msi_ebene_bedingung` | `Upgrade` hat keine Zeile mit dem festen `UpgradeCode` und `WIX_UPGRADE_DETECTED`, oder `LaunchCondition` hat nicht die Bedingung und den Satz oben |
 | `msi_upgrade_folge` | `RemoveExistingProducts` fehlt in `InstallExecuteSequence` oder liegt nicht nach `InstallFiles` und vor `InstallFinalize` (neu, Entscheid des Orchestrators, 04.12.2026, U1) |
@@ -2875,8 +2880,11 @@ Fälle und Gegenproben: `rust/paket/test_bau.py`, Klasse `MsiBau`: `test_wxs_ser
 `test_wxs_service_dependency_comes_from_the_table_of_services`, `test_wxs_a_service_needs_its_entry_and_its_art`,
 `test_wxs_custom_action_einrichten_runs_deferred_as_system_between_the_services` (beide Aktionen, beide Bedingungen als Formel;
 Gegenprobe: ohne `bin/wb-plattform.exe` keine Aktion), `test_wxs_has_nothing_below_programdata`, `test_tor_red_cases` (`msi_lauf`:
-`CreateFolder` unter `%ProgramData%`, ein Ordner dort, eine Datei dort, eine eigene Liste, `CreateFolder` im Produktordner; Gegenprobe in
-`test_tor_green_on_the_tables_of_the_build`: `CreateFolder` und `MsiLockPermissionsEx` leer oder fehlend sind grün),
+`CreateFolder` unter `%ProgramData%`, ein Ordner dort, eine Datei dort, eine eigene Liste, ein zweites `CreateFolder` im Produktordner,
+eine zweite Liste mit anderer SDDL; `msi_ordnerrechte`: Liste fehlt, Tabelle fehlt, beide Tabellen fehlen, andere SDDL, SDDL ohne `P`,
+Bedingung, Liste auf einem Unterordner, Komponente mit Bedingung, dieselbe Liste zweimal; Gegenprobe in
+`test_tor_green_on_the_tables_of_the_build`: die Zeilen des Merge Modules in beiden Tabellen zählen nicht; alt: „`CreateFolder` und
+`MsiLockPermissionsEx` leer oder fehlend sind grün“), `test_wxs_product_folder_gets_its_protected_list`,
 `test_wxs_localdumps_and_event_sources_are_64_bit_registry_values_of_hklm`, `test_wxs_command_takes_the_keys_of_localdumps_txt`
 (Gegenprobe: `node.exe extern` und eine fehlende Liste ergeben 65) und `test_tor_positive_lists_of_part_b3` (je Positivliste rote Fälle und
 die grünen Tabellen des Baus als Gegenprobe). Die Tabellen der Tests folgen der Form, die WiX aus der Quelldatei schreiben würde; ob WiX sie
@@ -2994,6 +3002,31 @@ Windows-Teil ist am Mac nicht übersetzt; jede Angabe zum Verhalten des Windows 
    `baum_entfernen_nimmt_alles_unter_einer_eigenen_wurzel`, `baum_entfernen_folgt_keiner_junction`,
    `baum_entfernen_nimmt_nichts_wenn_ein_eintrag_nicht_zu_oeffnen_ist`. In der VM offen: eine Erstinstallation, die abbricht, nachdem
    `wb-halter` lief; danach keine Ebene.“
+
+### Liste des Produktordners (Nachtrag 05.12.2026)
+
+Befund (VM, gemessen 05.12.2026, Fall W2): Mit frei gewähltem `INSTALLFOLDER` (`C:\WbAnders`) erbt der Produktordner die Liste des
+Laufwerks. Authenticated Users haben dann Ändern (`0x1301bf`) auf den Ordner und auf die Programme darin. Unter `ProgramFiles64Folder`
+tritt das nicht auf (Fall W1). Weil Programme des Ordners als Dienste laufen, ist das hergeleitet eine Rechteausweitung bis SYSTEM.
+
+Entscheid des Orchestrators (05.12.2026): Die MSI setzt auf `INSTALLFOLDER` immer eine geschützte Liste wie Program Files, auch im
+Standardordner: `D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)`. SYSTEM und Administratoren haben vollen Zugriff, Nutzer
+lesen und führen aus; die Einträge gelten vererbt für Unterordner und Dateien, von oben erbt der Ordner nichts (`P`). Kein Besitzer und
+keine Gruppe in der SDDL. Keine `LaunchCondition` auf `ProgramFiles64Folder`: Administratoren einer Firma dürfen einen eigenen Pfad wählen.
+
+Form: eine Komponente `ordnerrechte:installfolder` (GUID wie jede Komponente aus ihrem Schlüssel) direkt in `INSTALLFOLDER`, ohne Datei,
+mit `CreateFolder` und `PermissionEx` (Kern von WiX 5, Tabelle `MsiLockPermissionsEx`). Die Aktion `CreateFolders` (3700) setzt die Liste
+vor `InstallFiles` (4000). Das Tor (`msi_ordnerrechte`, `msi_lauf`) erlaubt genau diese eine Zeile; jede andere eigene Zeile bleibt rot, die
+Regel für `%ProgramData%` (Entscheid 02.12.2026, Punkt 2) bleibt unberührt.
+
+Prüfung in der VM (vor Auslieferung): W1 (Standardordner), W2 (eigener Ordner) und ein vorher angelegter eigener Ordner mit
+der Liste des Laufwerks zeigen nach der Installation die SDDL oben auf dem Ordner (`icacls`, `Get-Acl`), und `lib\`, die Programme darin
+und `bin\` sind für Users und Authenticated Users nicht schreibbar.
+
+OPEN 05.12.a: Ob Windows Installer die Liste beim Setzen auf vorhandene Unterordner und Dateien überträgt, ist nicht gemessen. Betroffen
+sind ein vorher angelegter Ordner mit Inhalt und ein Upgrade einer früheren Fassung mit eigenem Ordner. Erst die VM-Fälle oben messen es.
+OPEN 05.12.b: Ein vorher angelegter Ordner kann Dateien enthalten, die nicht aus der MSI stammen (etwa eine DLL neben einem Programm). Die
+Liste entfernt sie nicht. Ob die MSI dann abbricht oder solche Dateien meldet, ist nicht entschieden.
 
 ### Entfernen und `PURGE=1` (Teil B4, OPEN 42 b, Nachtrag 03.12.2026)
 

@@ -28,7 +28,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "main",
      "hauptzweig": "main"
     },
@@ -58,7 +58,7 @@
     "freigabe": {
      "kennung": "fg-beispiel-1",
      "hash": "2222222222222222222222222222222222222222",
-     "ziel": "git.beispiel.invalid/team/produkt",
+     "ziel": "git.example.invalid/team/produkt",
      "zweig": "main"
     }
    }
@@ -71,7 +71,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "main",
      "hauptzweig": "main"
     },
@@ -101,7 +101,7 @@
     "freigabe": {
      "kennung": "fg-beispiel-1",
      "hash": "1111111111111111111111111111111111111111",
-     "ziel": "git.beispiel.invalid/team/anderes",
+     "ziel": "git.example.invalid/team/anderes",
      "zweig": "main"
     }
    }
@@ -114,7 +114,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "main",
      "hauptzweig": "main"
     },
@@ -144,7 +144,7 @@
     "freigabe": {
      "kennung": "fg-beispiel-1",
      "hash": "1111111111111111111111111111111111111111",
-     "ziel": "git.beispiel.invalid/team/produkt",
+     "ziel": "git.example.invalid/team/produkt",
      "zweig": "release"
     }
    }
@@ -187,7 +187,7 @@
     "freigabe": {
      "kennung": "fg-beispiel-1",
      "hash": "1111111111111111111111111111111111111111",
-     "ziel": "git.beispiel.invalid/team/produkt",
+     "ziel": "git.example.invalid/team/produkt",
      "zweig": "main"
     }
    }
@@ -200,7 +200,7 @@
     "projekt": "p-beispiel",
     "kunde": null,
     "ziel": {
-     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "url": "https://git.example.invalid/team/produkt.git",
      "zweig": "main",
      "hauptzweig": "main"
     },
@@ -230,7 +230,7 @@
     "freigabe": {
      "kennung": "fg-beispiel-1",
      "hash": "1111111111111111111111111111111111111111",
-     "ziel": "git.beispiel.invalid/team/produkt",
+     "ziel": "git.example.invalid/team/produkt",
      "zweig": "main"
     }
    }

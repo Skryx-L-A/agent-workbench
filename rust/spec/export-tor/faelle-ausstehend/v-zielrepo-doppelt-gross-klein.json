@@ -11,8 +11,8 @@
  "optionen": {
   "push_tor": {
    "zielrepos": [
-    "git.beispiel.invalid/team/produkt",
-    "git.beispiel.invalid/Team/Produkt"
+    "git.example.invalid/team/produkt",
+    "git.example.invalid/Team/Produkt"
    ]
   }
  },

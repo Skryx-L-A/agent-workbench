@@ -6200,6 +6200,14 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
                                "Attributes": "260", "Condition": "", "KeyPath": bau.registry_id(werte[0][0], werte[0][1])})
         t["Registry"] += [{"Registry": bau.registry_id(pfad, name), "Root": "2", "Key": pfad, "Name": name, "Value": wert,
                            "Component_": k} for pfad, name, wert in werte]
+    # the list of the product folder (decision of the orchestrator, 05.12.2026): a component without a file in INSTALLFOLDER (the folder
+    # is its key path), its CreateFolder and one row of MsiLockPermissionsEx; the key of that row is chosen by WiX (not measured)
+    k = bau.msi_id("komponente", "ordnerrechte:installfolder")
+    t["Component"].append({"Component": k, "ComponentId": bau.msi_guid("komponente", "ordnerrechte:installfolder"),
+                           "Directory_": "INSTALLFOLDER", "Attributes": "256", "Condition": "", "KeyPath": ""})
+    t["CreateFolder"].append({"Directory_": "INSTALLFOLDER", "Component_": k})
+    t["MsiLockPermissionsEx"].append({"MsiLockPermissionsEx": "pexOrdnerRechte", "LockObject": "INSTALLFOLDER", "Table": "CreateFolder",
+                                      "SDDLText": "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)", "Condition": ""})
     t["InstallExecuteSequence"] += [{"Action": a, "Condition": "", "Sequence": s} for a, s in MSI_FOLGE]
     if "bin/wb-plattform.exe" in ziele:
         # part B4: the rollback (3410) and the commit action (3666) of --erst around it, with its condition
@@ -6219,7 +6227,7 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
         t["CustomAction"].append({"Action": "WbVorstartGate", "Type": "3154", "Source": bau.msi_id("datei", "bin/wb-gate.exe"),
                                   "Target": "--version"})
         t["InstallExecuteSequence"].append({"Action": "WbVorstartGate", "Condition": "NOT REMOVE~=\"ALL\"", "Sequence": "4001"})
-    # nothing below %ProgramData%: the tables CreateFolder and MsiLockPermissionsEx stay empty (a test removes them as well)
+    # nothing below %ProgramData%: CreateFolder and MsiLockPermissionsEx hold only the list of the product folder
     # measured rows of the MSI of block A: the merge module brings an AppSearch row and its type-51 action, MajorUpgrade the rows of
     # Upgrade and the downgrade condition
     upgrade = bau.msi_guid("upgrade", "windows-x64")
@@ -6345,10 +6353,34 @@ class MsiBau(unittest.TestCase):
         text, wurzel = self.wxs()
         ns = "{http://wixtoolset.org/schemas/v4/wxs}"
         self.assertEqual([s.get("Id") for s in wurzel.iter(ns + "StandardDirectory")], ["ProgramFiles64Folder"])
-        for name in ("CreateFolder", "PermissionEx", "Permission", "RemoveFolder"):
+        for name in ("Permission", "RemoveFolder"):
             self.assertEqual(list(wurzel.iter(ns + name)), [], name)
+        # the one CreateFolder is the list of the product folder (decision of the orchestrator, 05.12.2026)
+        self.assertEqual(len(list(wurzel.iter(ns + "CreateFolder"))), 1)
+        self.assertEqual(len(list(wurzel.iter(ns + "PermissionEx"))), 1)
         self.assertEqual(text.count("CommonAppDataFolder"), 1)
         self.assertIn(f"Path=\"[CommonAppDataFolder]{self.bau.INSTALLORDNER}\"", text)
+
+    def test_wxs_product_folder_gets_its_protected_list(self):
+        # in the standard place and in a folder the admin chose alike: a component directly in INSTALLFOLDER with CreateFolder and one
+        # PermissionEx with exactly the list of the decision of 05.12.2026, in the feature, without a condition
+        _, wurzel = self.wxs()
+        ns = "{http://wixtoolset.org/schemas/v4/wxs}"
+        installfolder = [d for d in wurzel.iter(ns + "Directory") if d.get("Id") == "INSTALLFOLDER"]
+        self.assertEqual(len(installfolder), 1)
+        cid = self.bau.msi_id("komponente", "ordnerrechte:installfolder")
+        direkt = [k for k in installfolder[0].findall(ns + "Component") if k.get("Id") == cid]
+        self.assertEqual(len(direkt), 1)
+        self.assertEqual(direkt[0].get("Guid"), self.bau.msi_guid("komponente", "ordnerrechte:installfolder"))
+        self.assertIsNone(direkt[0].get("Condition"))
+        self.assertEqual([c.tag for c in direkt[0]], [ns + "CreateFolder"])
+        rechte = list(direkt[0].iter(ns + "PermissionEx"))
+        self.assertEqual([(r.get("Sddl"), r.get("Condition")) for r in rechte],
+                         [("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)", None)])
+        self.assertEqual(self.bau.ORDNER_RECHTE, "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)")
+        self.assertIn(cid, [r.get("Id") for r in wurzel.iter(ns + "ComponentRef")])
+        # no launch condition on ProgramFiles64Folder: an admin may choose an own path
+        self.assertEqual([b.get("Condition") for b in wurzel.iter(ns + "Launch") if "ProgramFiles64Folder" in (b.get("Condition") or "")], [])
 
     def test_wxs_first_installation_stops_on_an_existing_level(self):
         _, wurzel = self.wxs()
@@ -7152,13 +7184,15 @@ class MsiBau(unittest.TestCase):
         t = msi_tabellen(self.bau)
         t["Property"][0]["Value"] = "0.1.0.0"
         self.assertEqual(self.tor(t), [])
-        # a DrLocator without Depth (NULL), and the tables CreateFolder and MsiLockPermissionsEx empty or missing (WiX may write no
-        # empty table; not measured)
+        # a DrLocator without Depth (NULL)
         t = msi_tabellen(self.bau)
         t["DrLocator"][0]["Depth"] = ""
-        self.assertEqual((t["CreateFolder"], t["MsiLockPermissionsEx"]), ([], []))
         self.assertEqual(self.tor(t), [])
-        del t["CreateFolder"], t["MsiLockPermissionsEx"]
+        # the rows of the merge module in CreateFolder and MsiLockPermissionsEx do not count
+        t = msi_tabellen(self.bau)
+        t["CreateFolder"].append({"Directory_": f"System64Folder.{MSM_GUID}", "Component_": f"vcruntime140.dll_system_amd64.{MSM_GUID}"})
+        t["MsiLockPermissionsEx"].append({"MsiLockPermissionsEx": f"L.{MSM_GUID}", "LockObject": f"System64Folder.{MSM_GUID}",
+                                          "Table": "CreateFolder", "SDDLText": "D:(A;;FA;;;WD)", "Condition": ""})
         self.assertEqual(self.tor(t), [])
         # PURGE in SecureCustomProperties at any place, also alone
         for liste in ("PURGE", "WIX_UPGRADE_DETECTED;PURGE", "PURGE;EBENE_VORHANDEN"):
@@ -7214,7 +7248,8 @@ class MsiBau(unittest.TestCase):
                                               "SDDLText": "O:BAG:SYD:P(A;OICI;FA;;;SY)", "Condition": ""})
 
         def lauf_create_folder_im_produkt(t):
-            t["CreateFolder"].append({"Directory_": "INSTALLFOLDER", "Component_": t["Component"][-1]["Component"]})
+            # a second CreateFolder of the product folder, with a component of a file (the list of the folder stays)
+            t["CreateFolder"].append({"Directory_": "INSTALLFOLDER", "Component_": self.bau.msi_id("komponente", "manifest.json")})
 
         def suche_weg(t):
             t["AppSearch"] = t["AppSearch"][:1]
@@ -7248,6 +7283,22 @@ class MsiBau(unittest.TestCase):
             "msi_lauf  ": datei_unter_programdata,
             "msi_lauf   ": lauf_liste,
             "msi_lauf    ": lauf_create_folder_im_produkt,
+            # the list of the product folder (decision of the orchestrator, 05.12.2026): missing, wrong, second, conditional
+            "msi_ordnerrechte": lambda t: t.__setitem__("MsiLockPermissionsEx", []),
+            "msi_ordnerrechte ": lambda t: t.pop("MsiLockPermissionsEx"),
+            "msi_ordnerrechte  ": lambda t: (t.pop("CreateFolder"), t.pop("MsiLockPermissionsEx")),
+            "msi_ordnerrechte   ": lambda t: t["MsiLockPermissionsEx"][0].__setitem__(
+                "SDDLText", "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;AU)"),
+            "msi_ordnerrechte    ": lambda t: t["MsiLockPermissionsEx"][0].__setitem__(
+                "SDDLText", "D:(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)"),
+            "msi_ordnerrechte     ": lambda t: t["MsiLockPermissionsEx"][0].__setitem__("Condition", "NOT Installed"),
+            "msi_ordnerrechte      ": lambda t: t["MsiLockPermissionsEx"][0].__setitem__("LockObject", self.bau.msi_id("ordner", "bin/")),
+            "msi_ordnerrechte       ": lambda t: [k for k in t["Component"] if k["Component"] == self.bau.msi_id("komponente", "ordnerrechte:installfolder")][0].__setitem__(
+                "Condition", "1"),
+            "msi_ordnerrechte        ": lambda t: t["MsiLockPermissionsEx"].append(
+                dict(t["MsiLockPermissionsEx"][0], MsiLockPermissionsEx="pexZwei")),
+            "msi_lauf     ": lambda t: t["MsiLockPermissionsEx"].append(
+                dict(t["MsiLockPermissionsEx"][0], MsiLockPermissionsEx="pexDaten", SDDLText="D:P(A;OICI;FA;;;WD)")),
             "msi_ebene_suche": suche_weg,
             "msi_ebene_suche ": suche_anderer_pfad,
             "msi_ebene_suche  ": lambda t: t.__setitem__("DrLocator", t["DrLocator"] * 2),
