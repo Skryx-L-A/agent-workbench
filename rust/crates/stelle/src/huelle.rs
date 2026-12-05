@@ -16,7 +16,8 @@ pub mod windows;
 
 #[cfg(unix)]
 pub use unix::{
-    Konfig, annehmen_schleife, kanaele_anlegen, konfig_lesen, laden_aus, laufen, schluessel_lesen,
+    Konfig, annehmen_schleife, kanaele_anlegen, konfig_einlesen, konfig_lesen, laden_aus, laufen,
+    modellklassen_laden, schluessel_lesen,
 };
 
 use std::io::{BufRead, BufReader, Read, Write};

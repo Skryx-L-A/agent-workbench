@@ -982,4 +982,190 @@ mod tests {
         assert!(!mw.join(SID_B).join("copilot-z.json").exists());
         let _ = std::fs::remove_dir_all(h);
     }
+
+    /// The disk takes a handing over and keeps a list per account.
+    #[test]
+    fn die_platte_nimmt_uebergaben_und_haelt_listen_je_konto() {
+        let (s, h) = halter("art");
+        assert!(s.je_konto());
+        assert!(s.nimmt_uebergabe());
+        let _ = std::fs::remove_dir_all(h);
+    }
+
+    /// The largest value (12288 characters and the LF) is read back, a file with one more byte is not read, and the whole file
+    /// is read: the bound `DATEI_MAX` lets the LF and one byte beyond it through to the check.
+    #[test]
+    fn die_groesste_datei_wird_gelesen_eine_laengere_nicht() {
+        let (s, h) = halter("datei-max");
+        let max = vec![b'x'; form::DATEIWERT_MAX];
+        assert_eq!(s.uebergeben(SID_A, "anmeldung.copilot", &max), Ok(()));
+        assert!(
+            namen(&s).iter().any(|(n, k, w)| n == "anmeldung.copilot"
+                && k.as_deref() == Some(SID_A)
+                && *w == max),
+            "the longest value is held"
+        );
+        let zu_lang = h.join("geheim").join(SID_A).join("anmeldung.zwei");
+        let mut d = max.clone();
+        d.extend_from_slice(b"\n\n");
+        std::fs::write(&zu_lang, d).expect("file");
+        s.sys
+            .eigen
+            .lock()
+            .expect("lock")
+            .insert(zu_lang.clone(), None);
+        assert!(
+            !namen(&s).iter().any(|(n, ..)| n == "anmeldung.zwei"),
+            "a file one byte longer than the rule is not a secret"
+        );
+        let _ = std::fs::remove_dir_all(h);
+    }
+
+    /// A layer that lists a folder where the store expects files, and answers every read: an entry that is a folder is never read
+    /// as a file, whatever the layer answers for its path.
+    struct Starr;
+
+    impl Dateien for Starr {
+        fn eigen_lesen(&self, _pfad: &Path, _max: usize) -> Result<Vec<u8>, Fehler> {
+            Ok(b"wert\n".to_vec())
+        }
+        fn eigen_ordner(&self, _pfad: &Path) -> Result<(), Fehler> {
+            Ok(())
+        }
+        fn ordner_anlegen(&self, _pfad: &Path) -> Result<(), Fehler> {
+            Err(Fehler::System)
+        }
+        fn datei_anlegen(&self, _pfad: &Path, _inhalt: &[u8]) -> Result<(), Fehler> {
+            Err(Fehler::System)
+        }
+        fn umbenennen(&self, _von: &Path, _nach: &Path) -> Result<(), Fehler> {
+            Err(Fehler::System)
+        }
+        fn entfernen(&self, _pfad: &Path) -> Result<(), Fehler> {
+            Err(Fehler::System)
+        }
+        fn eintraege(&self, _pfad: &Path) -> Result<Vec<(String, bool)>, Fehler> {
+            Ok(vec![
+                ("modell.ordner".to_owned(), true),
+                ("anmeldung.datei".to_owned(), false),
+            ])
+        }
+        fn leser_ordner(&self, _pfad: &Path, _leser: &Sid) -> Result<(), Fehler> {
+            Err(Fehler::System)
+        }
+        fn leser_ordner_anlegen(&self, _pfad: &Path, _leser: &Sid) -> Result<(), Fehler> {
+            Err(Fehler::System)
+        }
+        fn leser_datei_anlegen(
+            &self,
+            _pfad: &Path,
+            _inhalt: &[u8],
+            _leser: &Sid,
+        ) -> Result<(), Fehler> {
+            Err(Fehler::System)
+        }
+        fn leser_lesen(&self, _pfad: &Path, _max: usize, _leser: &Sid) -> Result<Vec<u8>, Fehler> {
+            Err(Fehler::System)
+        }
+    }
+
+    #[test]
+    fn ein_eintrag_der_ein_ordner_ist_wird_nie_als_datei_gelesen() {
+        let s = Windows::neu(
+            Starr,
+            PathBuf::from("geheim"),
+            PathBuf::from("modellwahl"),
+            BTreeSet::new(),
+        );
+        // `modell.ordner` is a folder in the area `maschine`, `anmeldung.datei` a file that belongs to an account: the folder
+        // is skipped, the file of the wrong area too
+        let mut aus = Vec::new();
+        s.aus_ordner(Path::new("geheim"), None, &mut aus);
+        assert!(
+            aus.is_empty(),
+            "{:?}",
+            aus.iter().map(|g| &g.name).collect::<Vec<_>>()
+        );
+        // a file `anmeldung.datei` in the folder of an account is read
+        let mut aus = Vec::new();
+        s.aus_ordner(Path::new("geheim"), Some(SID_A), &mut aus);
+        assert_eq!(
+            aus.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(),
+            ["anmeldung.datei"]
+        );
+    }
+
+    /// The mapping of an error of `std::io` to the error of the layer: a missing entry, an entry that exists, any other error
+    /// with its number, and `-1` where it has none.
+    #[test]
+    fn io_fehler_nach_art() {
+        use std::io::{Error, ErrorKind};
+        assert_eq!(io_fehler(&Error::from(ErrorKind::NotFound)), Fehler::Fehlt);
+        assert_eq!(
+            io_fehler(&Error::from(ErrorKind::AlreadyExists)),
+            Fehler::Besteht
+        );
+        assert_eq!(io_fehler(&Error::from_raw_os_error(5)), Fehler::Os(5));
+        assert_eq!(io_fehler(&Error::other("ohne Nummer")), Fehler::Os(-1));
+    }
+
+    /// The real layer: the calls of `std::fs` against a folder of the test (any system); a missing entry is `Fehlt`.
+    #[test]
+    fn echt_std_fs_aufrufe() {
+        use crate::start_windows::Echt;
+        let h = ordner("echt-fs");
+        let a = h.join("a.txt");
+        let b = h.join("b.txt");
+        std::fs::write(&a, b"inhalt").expect("file");
+        std::fs::create_dir(h.join("ordner")).expect("folder");
+        assert_eq!(
+            Dateien::eintraege(&Echt, &h).map(|mut e| {
+                e.sort();
+                e
+            }),
+            Ok(vec![
+                ("a.txt".to_owned(), false),
+                ("ordner".to_owned(), true)
+            ])
+        );
+        assert_eq!(Dateien::umbenennen(&Echt, &a, &b), Ok(()));
+        assert!(!a.exists() && b.exists());
+        assert_eq!(std::fs::read(&b).expect("read"), b"inhalt");
+        assert_eq!(Dateien::umbenennen(&Echt, &a, &b), Err(Fehler::Fehlt));
+        assert_eq!(Dateien::entfernen(&Echt, &b), Ok(()));
+        assert!(!b.exists());
+        assert_eq!(Dateien::entfernen(&Echt, &b), Err(Fehler::Fehlt));
+        assert_eq!(
+            Dateien::eintraege(&Echt, &h.join("fehlt")),
+            Err(Fehler::Fehlt)
+        );
+        let _ = std::fs::remove_dir_all(h);
+    }
+
+    /// Outside Windows the real layer refuses every call of `winsys` with `System` (fail closed), also the ones that would make
+    /// or read an entry; the path has the form of Windows, so that the refusal comes from the system and not from the form.
+    #[cfg(not(windows))]
+    #[test]
+    fn echt_verweigert_ausserhalb_von_windows() {
+        use crate::start_windows::Echt;
+        let p = Path::new(r"C:\ProgramData\agent-workbench\halter\geheim");
+        let sid = Sid::system();
+        assert_eq!(Dateien::eigen_lesen(&Echt, p, 10), Err(Fehler::System));
+        assert_eq!(Dateien::eigen_ordner(&Echt, p), Err(Fehler::System));
+        assert_eq!(Dateien::ordner_anlegen(&Echt, p), Err(Fehler::System));
+        assert_eq!(Dateien::datei_anlegen(&Echt, p, b"x"), Err(Fehler::System));
+        assert_eq!(Dateien::leser_ordner(&Echt, p, &sid), Err(Fehler::System));
+        assert_eq!(
+            Dateien::leser_ordner_anlegen(&Echt, p, &sid),
+            Err(Fehler::System)
+        );
+        assert_eq!(
+            Dateien::leser_datei_anlegen(&Echt, p, b"x", &sid),
+            Err(Fehler::System)
+        );
+        assert_eq!(
+            Dateien::leser_lesen(&Echt, p, 10, &sid),
+            Err(Fehler::System)
+        );
+    }
 }

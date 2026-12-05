@@ -276,8 +276,14 @@ impl Lauf<'_> {
         let Some(eingabe) = starteingabe(eingabe) else {
             return self.nein(Code::EingabeUngueltig, Sicht::default());
         };
-        let start = match start::pruefen(&eingabe.bytes, start::Form::Datei, &self.z.einstellungen)
-        {
+        // stage 16a with the entries of the level `firma` the shell read (section 4, "Stufe 16a an der Stelle"), never with
+        // entries of the input
+        let start = match start::pruefen_mit(
+            &eingabe.bytes,
+            start::Form::Datei,
+            &self.z.einstellungen,
+            self.z.modellklassen.as_deref().map_err(|_| ()),
+        ) {
             Ok(start) => start,
             Err(abgelehnt) => return self.nein(abgelehnt.code, *abgelehnt.sicht),
         };

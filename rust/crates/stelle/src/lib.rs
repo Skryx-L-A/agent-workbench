@@ -12,6 +12,7 @@ mod form;
 // The shell builds on every system; its parts for one system stand behind `cfg` inside.
 pub mod huelle;
 mod kern;
+pub mod modellklassen;
 pub mod pruefer;
 pub mod start;
 mod worker;
@@ -282,6 +283,10 @@ pub struct Zustand {
     pub(crate) personen: Option<Arc<dyn Personenspeicher>>,
     /// The rules of the admins for workers, set by the shell from the default; without them every request is refused.
     pub(crate) worker: Option<WorkerRegeln>,
+    /// The effective entries of `modellklassen` of the level `firma` for stage 16a (section 4, "Stufe 16a an der Stelle"), set
+    /// by the shell from the company default. `Err` for a source that cannot be read or is not safe: every start with a
+    /// customer is blocked. Without a company default there is no entry (safe default).
+    pub(crate) modellklassen: modellklassen::Eintraege,
     pub(crate) sitzungen: BTreeMap<String, Sitzung>,
     /// Requests by their number n.
     pub(crate) anfragen: BTreeMap<u64, Anfrage>,
@@ -358,6 +363,15 @@ impl Zustand {
         self
     }
 
+    /// The state with the effective entries of `modellklassen` for stage 16a (section 4, "Stufe 16a an der Stelle"): `Ok` with
+    /// the entries of the level `firma`, `Err` for a source that cannot be read or is not safe (then every start with a
+    /// customer is blocked). Without this call there is no entry.
+    #[must_use]
+    pub fn mit_modellklassen(mut self, eintraege: modellklassen::Eintraege) -> Self {
+        self.modellklassen = eintraege;
+        self
+    }
+
     /// Every field of the state except the checker as one JSON value, for tests and diagnosis. It holds the
     /// previews of open requests; it never goes into a line.
     #[must_use]
@@ -399,6 +413,7 @@ impl Zustand {
             .collect();
         json!({
             "einstellungen": format!("{:?}", self.einstellungen),
+            "modellklassen": format!("{:?}", self.modellklassen),
             "sitzungen": sitzungen,
             "anfragen": anfragen,
             "zusagen": zusagen,
@@ -639,6 +654,7 @@ pub fn laden(
         pruefer: Arc::from(pruefer),
         personen: None,
         worker: None,
+        modellklassen: Ok(Vec::new()),
         sitzungen: BTreeMap::new(),
         anfragen: BTreeMap::new(),
         zaehler: 0,

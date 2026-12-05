@@ -74,7 +74,38 @@ fn laden_fall(fall: &Value, laden_ms: i64) -> Result<Zustand, stelle::Code> {
         laden_ms,
         Box::new(PrueferH1::neu(schluessel(fall))),
     )
-    .map(|z| z.mit_worker_regeln(regeln))
+    .map(|z| {
+        z.mit_worker_regeln(regeln)
+            .mit_modellklassen(modellklassen(fall))
+    })
+}
+
+/// The entries of `modellklassen` of the level `firma` that the shell read (section 4, "Stufe 16a an der Stelle"): without the
+/// field none, `Err` for the form `{"code": "ebenen.wert_ungueltig"}` (a source that cannot be read).
+fn modellklassen(fall: &Value) -> stelle::modellklassen::Eintraege {
+    let Some(liste) = fall.get("modellklassen") else {
+        return Ok(Vec::new());
+    };
+    let Some(liste) = liste.as_array() else {
+        assert_eq!(liste["code"], "ebenen.wert_ungueltig", "modellklassen");
+        return Err(stelle::modellklassen::Unlesbar);
+    };
+    Ok(liste
+        .iter()
+        .map(|e| start::Modelleintrag {
+            anbieter: e["anbieter"].as_str().expect("anbieter").to_owned(),
+            modell: e
+                .get("modell")
+                .map(|m| m.as_str().expect("modell").to_owned()),
+            klassen: e["klassen"]
+                .as_array()
+                .expect("klassen")
+                .iter()
+                .map(|k| k.as_str().expect("klasse").to_owned())
+                .collect(),
+            sichere_vorgabe: e["sichere_vorgabe"].as_bool().expect("sichere_vorgabe"),
+        })
+        .collect())
 }
 
 /// The cases carry the working folder as a POSIX path inside the text of the start. The check of the start follows the system
@@ -215,11 +246,11 @@ fn alle_sichtbaren_faelle() {
         zahl.faelle += 1;
     }
     // The cases as `bau-faelle.mjs` builds them (version 1 of the contract): no case may go missing.
-    assert_eq!(zahl.faelle, 52, "cases");
+    assert_eq!(zahl.faelle, 57, "cases");
     assert_eq!(zahl.ladefehler, 6, "cases with a failed load");
     assert_eq!(zahl.neustarts, 2, "restarts");
-    assert_eq!(zahl.schritte, 258, "steps");
-    assert_eq!(zahl.zeilen, 184, "lines");
+    assert_eq!(zahl.schritte, 267, "steps");
+    assert_eq!(zahl.zeilen, 193, "lines");
 }
 
 #[test]

@@ -268,6 +268,19 @@ mod tests {
         )
     }
 
+    /// The hits of the counter of `nadel` over the pieces `stuecke`, counted in a thread of its own: a fall back that never ends
+    /// fails the test after 10 s instead of holding it until the outer limit.
+    fn treffer_mit_frist(nadel: &'static [u8], stuecke: &[&'static [u8]]) -> u64 {
+        let stuecke = stuecke.to_vec();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut z = Zaehler::neu(nadel);
+            let _ = tx.send(stuecke.iter().map(|s| z.block(s)).sum::<u64>());
+        });
+        rx.recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the count did not end within 10 s (a fall back that never ends)")
+    }
+
     /// The table of the borders after Knuth, Morris and Pratt, also where its making must fall back.
     #[test]
     fn rand_der_nadel() {
@@ -276,7 +289,9 @@ mod tests {
         assert_eq!(rand_mit_frist(b"aabaaab"), [0, 1, 0, 1, 2, 2, 3]);
         assert_eq!(rand_mit_frist(b"abacabab"), [0, 0, 1, 0, 1, 2, 3, 2]);
         // the counter falls back on the border: "abacabab" in "abacabacabab" once, after a fall back
-        assert_eq!(Zaehler::neu(b"abacabab").block(b"abacabacabab"), 1);
+        assert_eq!(treffer_mit_frist(b"abacabab", &[b"abacabacabab"]), 1);
+        // a fall back that reads the wrong place of the table never ends: "aa" in "abaa" once
+        assert_eq!(treffer_mit_frist(b"aa", &[b"abaa"]), 1);
     }
 
     struct Quelle(VecDeque<std::io::Result<Vec<u8>>>);
@@ -345,18 +360,11 @@ mod tests {
 
     #[test]
     fn ohne_ueberlappung_und_ueber_grenzen() {
-        let mut z = Zaehler::neu(b"aa");
-        assert_eq!(z.block(b"aaaaa"), 2);
-        let mut z = Zaehler::neu(b"abab");
-        assert_eq!(z.block(b"ababab"), 1);
-        let mut z = Zaehler::neu(b"hgx1-wert");
-        let text = b"x hgx1-wert y hgx1-wert hgx1-wer";
-        let mut n = 0;
-        for c in text.chunks(1) {
-            n += z.block(c);
-        }
-        assert_eq!(n, 2);
-        let mut z = Zaehler::neu(b"aab");
-        assert_eq!(z.block(b"aaab"), 1);
+        assert_eq!(treffer_mit_frist(b"aa", &[b"aaaaa"]), 2);
+        assert_eq!(treffer_mit_frist(b"abab", &[b"ababab"]), 1);
+        let text: &'static [u8] = b"x hgx1-wert y hgx1-wert hgx1-wer";
+        let stuecke: Vec<&'static [u8]> = text.chunks(1).collect();
+        assert_eq!(treffer_mit_frist(b"hgx1-wert", &stuecke), 2);
+        assert_eq!(treffer_mit_frist(b"aab", &[b"aaab"]), 1);
     }
 }

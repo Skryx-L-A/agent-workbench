@@ -45,4 +45,6 @@ pub mod start_windows;
 pub mod strom;
 #[cfg(unix)]
 pub mod suche;
+#[cfg(windows)]
+pub mod sys;
 pub mod ziel;

@@ -4299,9 +4299,11 @@ dependencies = [
  "formate",
  "getrandom 0.3.4",
  "peerkanal",
+ "regelebenen",
  "rustix 1.1.6",
  "serde_json",
  "start",
+ "vorgabe-leser",
  "winpfad",
  "winsys",
 ]

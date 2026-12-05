@@ -135,6 +135,7 @@ function modellLaden(text, ladenMs) {
   const kunden = (d.kunden ?? []).map((k) => k.schluessel);
   // Stufe 16a: erlaubt und verboten je Kunde (Vertrag 2; D9, D10 von Vertrag 3)
   const kundeRouten = Object.fromEntries((d.kunden ?? []).map((k) => [k.schluessel, { erlaubt: k.erlaubt, verboten: k.verboten }]));
+  const freigaben = d.kundendaten_an_cloud?.freigaben ?? [];
   const m = mcpLaden(d);
   if (m.fehler) return { fehler: m.fehler };
   const mcp = m.mcp;
@@ -143,7 +144,7 @@ function modellLaden(text, ladenMs) {
   const klasse = Object.fromEntries(d.routen.map((r) => [r.schluessel, r.klasse]));
   const routeModell = Object.fromEntries(d.routen.filter((r) => typeof r.modell === 'string').map((r) => [r.schluessel, r.modell]));
   const grenzen = d.effort?.grenzen ?? null;
-  return { z: { routen, kunden, kundeRouten, mcp, klassen, klasse, routeModell, grenzen, sitzungen: {}, anfragen: {}, zaehler: 0, zusagen: {}, zaehler_zusage: 0, laden_ms: ladenMs, zeit_max: ladenMs } };
+  return { z: { routen, kunden, kundeRouten, freigaben, mk: [], mcp, klassen, klasse, routeModell, grenzen, sitzungen: {}, anfragen: {}, zaehler: 0, zusagen: {}, zaehler_zusage: 0, laden_ms: ladenMs, zeit_max: ladenMs } };
 }
 
 // ---------- Referenzmodell: Pruefer der Tests und Bindung ----------
@@ -162,7 +163,9 @@ const nachweisFuer = (person, anfrage, digest, entscheidung, vorschau, schluesse
 
 // ---------- Referenzmodell: Start (Vertrag 1, Stufen 1 bis 14, soweit nachgerechnet) ----------
 
-const HARNESS = { claude: 'cloud', pi: 'lokal' };
+const HARNESS = { claude: 'cloud', copilot: 'cloud', pi: 'lokal' };
+// Anbieter je Harness nach Vertrag modellwahl (Abschnitt 1); claude hat keinen.
+const ANBIETER = { copilot: 'copilot', pi: 'wb-lokal' };
 const EFFORT_WERTE = { claude: ['low', 'medium', 'high', 'xhigh', 'max'], pi: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] };
 // Erlaubte Efforts eines Starts nach Vertrag 2, Block effort: die Werte des Harness, die in jedem passenden Eintrag stehen.
 function efforts(z, harness, route, modell) {
@@ -171,15 +174,39 @@ function efforts(z, harness, route, modell) {
   if (passend.length === 0) return [];
   return EFFORT_WERTE[harness].filter((w) => passend.every((g) => g.erlaubt.includes(w)));
 }
-// Stufe 16a (Vertrag 1, Kundenachse): Die Stelle prueft mit start::pruefen, also ohne Eintrag in modellklassen. Damit ist jeder
-// Cloud-Start mit Kunde gesperrt (sichere Vorgabe). Auf einer lokalen Route hat die Einheit des Kunden die hoechste Klasse; die
-// Route muss sie tragen (D6), und der Kunde muss sie erlauben und darf sie nicht verbieten (D9, D10). Ein Kunde ohne beide Listen
-// liegt ausserhalb des Modells; das Skript bricht dann ab, statt eine Erwartung zu raten.
+// Stufe 16a (Vertrag 1, Kundenachse; Vertrag 6, Abschnitt 4, "Stufe 16a an der Stelle"): Die Stelle prueft mit den Eintraegen
+// modellklassen der Ebene firma, die ihre Huelle aus der Firmenvorgabe liest (z.mk; ohne Firmenvorgabe keine). Eine unlesbare
+// Quelle (z.mk kein Feld) sperrt jeden Start mit Kunde. Das Tor (Vertrag 3, D6 bis D11 und A194 Punkt 3): Die Einheit des Kunden
+// hat die hoechste Klasse, die Route muss sie tragen (D6); das Modell muss sie sehen (D16: ein Eintrag mit sichere_vorgabe verliert
+// sie auf einer Cloud-Route, ohne Eintrag gilt die sichere Vorgabe: lokal ja, Cloud nein); der Kunde muss die Route erlauben und
+// darf sie nicht verbieten (D9, D10); auf einer Cloud-Route braucht es eine Freigabe (D11). Ein Kunde ohne beide Listen oder ein
+// Modell auto liegt ausserhalb des Modells; das Skript bricht dann ab, statt eine Erwartung zu raten.
 function gesperrt16a(z, d) {
-  if (z.routen[d.route] === 'cloud') return true;
+  if (!Array.isArray(z.mk)) return true;
+  const art = z.routen[d.route];
   const k = z.kundeRouten[d.kunde];
   if (!Array.isArray(k.erlaubt) || !Array.isArray(k.verboten)) throw new Error(`Kunde ${d.kunde} ohne erlaubt und verboten ausserhalb des Modells`);
-  return z.klasse[d.route] !== z.klassen[z.klassen.length - 1] || !k.erlaubt.includes(d.route) || k.verboten.includes(d.route);
+  if (d.modell === 'auto') throw new Error('Modell auto ausserhalb des Modells');
+  const hoechste = z.klassen[z.klassen.length - 1];
+  if (z.klasse[d.route] !== hoechste) return true;
+  const eintraege = z.mk.map((e) => ({ anbieter: e.anbieter, modell: e.modell ?? null,
+    klassen: e.klassen.filter((x) => !(e.sichere_vorgabe && art === 'cloud' && x === hoechste)) }));
+  const sicher = art === 'lokal';
+  const enthaelt = (e) => e.klassen.includes(hoechste);
+  const anbieter = ANBIETER[d.harness] ?? null;
+  let sieht;
+  if (anbieter === null) {
+    sieht = sicher && eintraege.every(enthaelt);
+  } else {
+    const eigene = eintraege.filter((e) => e.anbieter === anbieter);
+    const ohneModell = eigene.find((e) => e.modell === null);
+    const vorgabe = ohneModell ? enthaelt(ohneModell) : sicher;
+    const fuerModell = eigene.find((e) => e.modell === d.modell);
+    sieht = fuerModell ? enthaelt(fuerModell) : vorgabe;
+  }
+  if (!sieht) return true;
+  if (k.verboten.includes(d.route) || !k.erlaubt.includes(d.route)) return true;
+  return art === 'cloud' && !z.freigaben.some((f) => f.route === d.route && f.kunde === d.kunde);
 }
 // Startdatei der Fassung 2 (Vertrag 1, Nachtrag 26.11.2026): nur gueltige Starts mit Effort, name und fortsetzung_von null.
 // Was ausserhalb liegt, rechnet dieses Modell nicht nach; das Skript bricht dann ab, statt eine Erwartung zu raten.
@@ -515,6 +542,36 @@ fall('start-lokal-gueltig', ['A43'], 'Harness pi mit lokaler Route und kunde nul
 fall('start-16a-kunde', ['V1 Stufe 16a'], 'Stufe 16a an der Stelle: Ein Cloud-Start mit Kunde ist ohne Eintrag in modellklassen gesperrt (start.kunde_route_gesperrt), die Zeile nennt den Kunden; ein lokaler Start mit Kunde auf einer erlaubten Route der hoechsten Klasse wird angenommen.',
   [K(0, { ...S_CLOUD, kunde: 'k-beispiel' }, ABG('start.kunde_route_gesperrt', 'sitzung.abgelehnt')), K(1, S_LOKAL_K, GESTARTET('lokal'))],
   { sitzungen: ['s-2'], anfragen: {}, zaehler: 0 });
+// Stufe 16a mit den Eintraegen der Ebene firma (Abschnitt 4, "Stufe 16a an der Stelle"): eine Cloud-Route der hoechsten Klasse,
+// die der Kunde k-frei nutzen darf und fuer die eine Freigabe besteht, und eine lokale Route der hoechsten Klasse fuer k-lokal.
+const E_16A = JSON.stringify({
+  ...E_BASIS,
+  routen: [...E_BASIS.routen,
+    { schluessel: 'cloud-kd', art: 'cloud', klasse: 'kundendaten', netzziele: [] },
+    { schluessel: 'lokal-kd', art: 'lokal', klasse: 'kundendaten', ziel: 'http://127.0.0.1:11434/v1', netzziele: [] }],
+  kunden: [...E_BASIS.kunden, { schluessel: 'k-frei', erlaubt: ['cloud-kd'], verboten: [] }, { schluessel: 'k-lokal', erlaubt: ['lokal-kd'], verboten: [] }],
+  kundendaten_an_cloud: { vorgabe: 'nie', freigaben: [{ route: 'cloud-kd', kunde: 'k-frei' }] },
+});
+const S_COPILOT = { fassung: 1, sitzung: 's-1', harness: 'copilot', modell: 'claude-sonnet-5.5', route: 'cloud-kd', kunde: 'k-frei', arbeitsordner: '/home/beispiel/projekt' };
+const S_LOKAL_KD = { fassung: 1, sitzung: 's-2', harness: 'pi', modell: 'qwen3:8b', route: 'lokal-kd', kunde: 'k-lokal', arbeitsordner: '/home/beispiel/projekt' };
+const KLASSEN_ALLE = ['oeffentlich', 'intern', 'kundendaten'];
+fall('start-16a-admin-lockert', ['V1 Stufe 16a', 'Entscheid 05.12.2026'], 'Der Admin lockert auf der Ebene firma: copilot sieht jede Klasse. Der Cloud-Start mit Kunde, Route, Erlaubnis und Freigabe wird angenommen; ohne den Eintrag waere er gesperrt.',
+  [K(0, S_COPILOT, GESTARTET('cloud'))], { sitzungen: ['s-1'], anfragen: {}, zaehler: 0 },
+  { einst: E_16A, modellklassen: [{ anbieter: 'copilot', klassen: KLASSEN_ALLE, herkunft: 'firma', sichere_vorgabe: false }] });
+fall('start-16a-person-lockert-nicht', ['V1 Stufe 16a', 'Entscheid 05.12.2026'], 'Ein Eintrag ohne Eintrag der Firma (sichere_vorgabe true, etwa von einer Person) lockert nie: Auf der Cloud-Route verliert er die hoechste Klasse, der Start bleibt gesperrt.',
+  [K(0, S_COPILOT, ABG('start.kunde_route_gesperrt', 'sitzung.abgelehnt'))], { sitzungen: [], anfragen: {}, zaehler: 0 },
+  { einst: E_16A, modellklassen: [{ anbieter: 'copilot', klassen: KLASSEN_ALLE, herkunft: 'nutzer', sichere_vorgabe: true }] });
+fall('start-16a-nutzlast-gefaelscht', ['V1 Stufe 16a', 'Entscheid 05.12.2026', 'A92'], 'Eine Eingabe von sitzung.starten mit einem Feld modellklassen ist ungueltig, was das Feld auch sagt; derselbe Start ohne das Feld bleibt ohne Eintrag gesperrt.',
+  [st('kern', 'sitzung.starten', 0, { ...startE(S_COPILOT), modellklassen: [{ anbieter: 'copilot', klassen: KLASSEN_ALLE, herkunft: 'firma', sichere_vorgabe: false }] }, ABG('stelle.eingabe_ungueltig', 'sitzung.abgelehnt')),
+    K(1, S_COPILOT, ABG('start.kunde_route_gesperrt', 'sitzung.abgelehnt'))],
+  { sitzungen: [], anfragen: {}, zaehler: 0 }, { einst: E_16A });
+fall('start-16a-quelle-unlesbar', ['V1 Stufe 16a', 'Entscheid 05.12.2026'], 'Ist die Firmenvorgabe nicht lesbar, sperrt die Stelle jeden Start mit Kunde, auch den lokalen, den die sichere Vorgabe erlaubt; ein Start ohne Kunde bleibt frei.',
+  [K(0, S_COPILOT, ABG('start.kunde_route_gesperrt', 'sitzung.abgelehnt')), K(1, S_LOKAL_KD, ABG('start.kunde_route_gesperrt', 'sitzung.abgelehnt')),
+    K(2, { ...S_COPILOT, sitzung: 's-3', kunde: null }, GESTARTET('cloud'))],
+  { sitzungen: ['s-3'], anfragen: {}, zaehler: 0 }, { einst: E_16A, modellklassen: { code: 'ebenen.wert_ungueltig' } });
+fall('start-16a-ohne-firmenvorgabe', ['V1 Stufe 16a', 'Entscheid 05.12.2026'], 'Ohne Firmenvorgabe gibt es keinen Eintrag: Der Cloud-Start mit Kunde ist gesperrt (sichere Vorgabe), der lokale Start mit erlaubtem Kunden gilt.',
+  [K(0, S_COPILOT, ABG('start.kunde_route_gesperrt', 'sitzung.abgelehnt')), K(1, S_LOKAL_KD, GESTARTET('lokal'))],
+  { sitzungen: ['s-2'], anfragen: {}, zaehler: 0 }, { einst: E_16A });
 fall('start-route-unbekannt', ['A43', 'V1 Stufe 12'], 'Eine Route ausserhalb der Einstellungen wird mit dem Code aus Vertrag 1 abgelehnt und als sitzung.abgelehnt protokolliert.',
   [K(0, { ...S_CLOUD, route: 'cloud-fremd' }, ABG('start.route_unbekannt', 'sitzung.abgelehnt'))], { sitzungen: [], anfragen: {}, zaehler: 0 });
 fall('start-ohne-route', ['A43', 'V1 Stufe 5'], 'Ohne Feld route lehnt der Start ab; die Zeile traegt route null.',
@@ -851,18 +908,20 @@ for (const f of FAELLE) {
   const einst = f.einst ?? EINST;
   const ausgabe = { beschreibung: f.beschreibung, laden_ms: LADEN, regeln: f.regeln, einstellungen: f.laden ? { text: f.laden.text } : { text: einst }, pruefer: { art: 'h1', schluessel_hex: SCHLUESSEL_1.toString('hex') } };
   if (f.worker !== undefined) ausgabe.worker_regeln = { text: f.worker };
+  if (f.modellklassen !== undefined) ausgabe.modellklassen = f.modellklassen;
+  const mk = f.modellklassen === undefined ? [] : f.modellklassen;
   if (f.laden) {
     const r = modellLaden(f.laden.text, LADEN);
     if (r.fehler !== f.laden.fehler) throw new Error(`${f.name}: Laden ergab ${r.fehler ?? 'ok'}, Absicht ${f.laden.fehler}`);
     ausgabe.erwartet_laden = { fehler: f.laden.fehler, grund: GRUENDE[f.laden.fehler] };
   } else {
-    let z = { ...modellLaden(einst, LADEN).z, worker: workerLaden(f.worker) };
+    let z = { ...modellLaden(einst, LADEN).z, worker: workerLaden(f.worker), mk };
     let vorher = NULL64;
     ausgabe.schritte = [];
     const alleZeilen = [];
     for (const [n, s] of f.schritte.entries()) {
       if (s.neustart) {
-        z = { ...modellLaden(einst, s.neustart.laden_ms).z, worker: workerLaden(f.worker) };
+        z = { ...modellLaden(einst, s.neustart.laden_ms).z, worker: workerLaden(f.worker), mk };
         ausgabe.schritte.push({ neustart: { laden_ms: s.neustart.laden_ms } });
         continue;
       }

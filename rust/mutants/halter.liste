@@ -10,8 +10,10 @@
 erster re ^crates/halter/src/main.rs:[0-9]+:[0-9]+: replace linux::orte -> Orte with Default::default\(\)$
 
 # halter, `Sammler::neu`: its body is `Sammler::default()`, so `Default::default()` is the same call (measured: the
-# struct derives `Default`, and `neu` adds nothing to it).
-gleichwertig re crates/halter/src/antwortform.rs:308:9: replace Sammler::neu -> Self with Default::default\(\)
+# struct derives `Default`, and `neu` adds nothing to it). The entry is anchored by the function, not by a line, and matches
+# exactly one mutant (measured with `cargo mutants --list -p halter`, with and without the pattern). alt: the line 308, which
+# no longer held the function, so the entry matched nothing.
+gleichwertig re crates/halter/src/antwortform.rs:[0-9]+:[0-9]+: replace Sammler::neu -> Self with Default::default\(\)
 
 # halter, `<impl Write for Tcp>::flush`: the body is `(&self.s).flush()` of a `TcpStream`, and std flushes a TCP
 # socket as `Ok(())` without a call, so `Ok(())` is the same (measured: the mutant is missed in the run over the diff of

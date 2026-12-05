@@ -17,6 +17,7 @@ use super::{
     KANAELE, Nachricht, RAHMEN_FRIST, Stelle, jetzt_ms, personen, schleife, verbindung_bedienen,
     vorgabe,
 };
+use crate::modellklassen::Unlesbar;
 use crate::{Aufrufer, Code, PrueferH1, form, laden};
 
 /// The installation configuration (section 14.1, point 2).
@@ -36,6 +37,9 @@ pub struct Konfig {
     pub personenbezug: PathBuf,
     /// The default of the admins for workers (root's file).
     pub vorgabe: PathBuf,
+    /// The company default for stage 16a (section 4, "Stufe 16a an der Stelle"); `None` without the key: then there is no
+    /// entry of `modellklassen` and the safe default holds.
+    pub firmenvorgabe: Option<PathBuf>,
 }
 
 fn pfad(o: &Map<String, Value>, k: &str) -> Option<PathBuf> {
@@ -56,13 +60,18 @@ fn erlaubnisse(wert: &Value) -> Option<Vec<Erlaubnis>> {
         .collect()
 }
 
-/// Reads the configuration strictly: exactly these keys, absolute paths, 1 to 64 permissions `{"uid": n}` per kind.
+/// Reads the configuration strictly: exactly these keys, and `firmenvorgabe` as the one optional key, absolute paths, 1 to 64
+/// permissions `{"uid": n}` per kind.
 ///
 /// # Errors
 /// `konfig_ungueltig` for any other form.
 pub fn konfig_lesen(bytes: &[u8]) -> Result<Konfig, &'static str> {
     const FEHLER: &str = "konfig_ungueltig";
     let o = form::objekt_lesen(bytes).ok_or(FEHLER)?;
+    let firmenvorgabe = match o.get("firmenvorgabe") {
+        None => None,
+        Some(_) => Some(pfad(&o, "firmenvorgabe").ok_or(FEHLER)?),
+    };
     let schluessel = [
         "einstellungen",
         "erlaubt",
@@ -73,7 +82,7 @@ pub fn konfig_lesen(bytes: &[u8]) -> Result<Konfig, &'static str> {
         "schluessel_h1",
         "vorgabe",
     ];
-    if o.len() != schluessel.len()
+    if o.len() != schluessel.len() + usize::from(firmenvorgabe.is_some())
         || !schluessel.iter().all(|k| o.contains_key(*k))
         || o["fassung"] != json!(1)
     {
@@ -92,6 +101,7 @@ pub fn konfig_lesen(bytes: &[u8]) -> Result<Konfig, &'static str> {
         protokoll: pfad(&o, "protokoll").ok_or(FEHLER)?,
         personenbezug: pfad(&o, "personenbezug").ok_or(FEHLER)?,
         vorgabe: pfad(&o, "vorgabe").ok_or(FEHLER)?,
+        firmenvorgabe,
     })
 }
 
@@ -147,13 +157,59 @@ pub fn schluessel_lesen(pfad: &Path) -> Result<[u8; 32], &'static str> {
     <[u8; 32]>::try_from(bytes.as_slice()).map_err(|_| FEHLT)
 }
 
-/// Loads everything the point needs before a channel opens: settings, key, store, rules, chain. Any failure stops the
-/// start (fail closed); the missing or unsafe default of the admins does not, then every `worker.anfordern` is refused.
+/// The bytes of the configuration and whether it is protected (section 4, "Stufe 16a an der Stelle"): protected only if it
+/// passes the reader of the default of the admins ([`vorgabe::lesen`]: owner and every folder up to `/` checked on
+/// descriptors). Only such a configuration may name the company default; any other is read as before, and its key
+/// `firmenvorgabe` then blocks every start with a customer. `None` if the file cannot be read at all.
+#[must_use]
+pub fn konfig_einlesen(pfad: &Path, zweiter: Option<u32>) -> Option<(Vec<u8>, bool)> {
+    match vorgabe::lesen(pfad, zweiter) {
+        Some(b) => Some((b, true)),
+        None => std::fs::read(pfad).ok().map(|b| (b, false)),
+    }
+}
+
+/// The entries of `modellklassen` for stage 16a (section 4, "Stufe 16a an der Stelle"), the level `firma` alone:
+/// - without the key `firmenvorgabe` no entry (`Ok` with an empty list, the safe default);
+/// - with the key only from a configuration that is as protected as the default of the admins (`konfig_geschuetzt`, see
+///   [`laufen`]); a path from a weaker file is `Err` (a foreign source);
+/// - the company default itself read by `vorgabe_leser::pruefen` with the owner of the service: the helper user and the
+///   parents up to `/` in a delivered build (`zweiter` `None`), the own user without the parents in a test build;
+/// - every failure of the reader, of the form or of a value is `Err`: then every start with a customer is blocked.
+///
+/// # Errors
+/// [`crate::modellklassen::Unlesbar`] as above.
+pub fn modellklassen_laden(
+    k: &Konfig,
+    konfig_geschuetzt: bool,
+    klassen: &[String],
+    zweiter: Option<u32>,
+) -> crate::modellklassen::Eintraege {
+    let Some(pfad) = &k.firmenvorgabe else {
+        return Ok(Vec::new());
+    };
+    if !konfig_geschuetzt {
+        return Err(Unlesbar);
+    }
+    let text = pfad.to_str().ok_or(Unlesbar)?;
+    let eigner = zweiter.map_or_else(
+        vorgabe_leser::Eigner::helfer,
+        vorgabe_leser::Eigner::pruefmodus,
+    );
+    let geladen = vorgabe_leser::pruefen(text, eigner).map_err(|_| Unlesbar)?;
+    crate::modellklassen::der_firma(&geladen, klassen)
+}
+
+/// Loads everything the point needs before a channel opens: settings, key, store, rules, entries of `modellklassen`, chain.
+/// Any failure stops the start (fail closed); the missing or unsafe default of the admins does not, then every
+/// `worker.anfordern` is refused; nor does a missing or unsafe company default, then every start with a customer is blocked
+/// ([`modellklassen_laden`]). `konfig_geschuetzt` says whether the configuration passed the reader of the default.
 ///
 /// # Errors
 /// The code of the first failing part.
 pub fn laden_aus(
     k: &Konfig,
+    konfig_geschuetzt: bool,
     zufall: personen::Zufall,
     zweiter: Option<u32>,
 ) -> Result<Stelle, &'static str> {
@@ -168,7 +224,13 @@ pub fn laden_aus(
         .map_err(Code::code)?
         .mit_personen(Arc::new(speicher))
         .mit_worker_regeln(regeln);
-    Stelle::neu(z, &k.protokoll)
+    let eintraege = modellklassen_laden(
+        k,
+        konfig_geschuetzt,
+        z.einstellungen().datei.klassen(),
+        zweiter,
+    );
+    Stelle::neu(z.mit_modellklassen(eintraege), &k.protokoll)
 }
 
 /// Sets up the three channels (section 14.1, point 3). Any failure stops the start.
@@ -229,14 +291,14 @@ pub fn annehmen_schleife(server: &Server, aufrufer: Aufrufer, schleife: &mpsc::S
 /// (78 configuration, 74 a channel) and reason.
 #[must_use]
 pub fn laufen(konfig_pfad: &Path, zweiter: Option<u32>) -> (u8, &'static str) {
-    let Ok(bytes) = std::fs::read(konfig_pfad) else {
+    let Some((bytes, geschuetzt)) = konfig_einlesen(konfig_pfad, zweiter) else {
         return (78, "konfig_unlesbar");
     };
     let k = match konfig_lesen(&bytes) {
         Ok(k) => k,
         Err(g) => return (78, g),
     };
-    let stelle = match laden_aus(&k, personen::zufall_des_systems(), zweiter) {
+    let stelle = match laden_aus(&k, geschuetzt, personen::zufall_des_systems(), zweiter) {
         Ok(s) => s,
         Err(g) => return (78, g),
     };

@@ -805,8 +805,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(80));
             h.store(true, Ordering::Relaxed);
         });
-        let mut journal = Vec::new();
-        startform_halten(&mut journal, &*halt, Duration::from_millis(5));
+        let journal = halten_mit_frist(Vec::new(), Arc::clone(&halt), Duration::from_millis(5));
         assert!(
             beginn.elapsed() >= Duration::from_millis(80),
             "waits for the stop"
@@ -814,15 +813,37 @@ mod tests {
         setzer.join().expect("thread");
         assert_eq!(journal, format!("{UNKONFIGURIERT}\n").into_bytes());
         // a stop set before: the line, then the end at once
-        let mut j = Vec::new();
         let beginn = Instant::now();
-        startform_halten(&mut j, &AtomicBool::new(true), Duration::from_secs(30));
+        let j = halten_mit_frist(
+            Vec::new(),
+            Arc::new(AtomicBool::new(true)),
+            Duration::from_secs(30),
+        );
         assert!(beginn.elapsed() < Duration::from_secs(5));
         assert_eq!(j, journal);
         // the line comes in one write: under Windows one write of the journal is one event
-        let mut w = Schreibzaehler::default();
-        startform_halten(&mut w, &AtomicBool::new(true), Duration::from_secs(30));
+        let w = halten_mit_frist(
+            Schreibzaehler::default(),
+            Arc::new(AtomicBool::new(true)),
+            Duration::from_secs(30),
+        );
         assert_eq!(w.stuecke, vec![journal.clone()]);
+    }
+
+    /// `startform_halten` in a thread of its own: a wait that never ends (a stop signal that is never seen) fails the test after
+    /// 10 s instead of holding it until the outer limit. Gives the writer back.
+    fn halten_mit_frist<W: Write + Send + 'static>(
+        mut journal: W,
+        halt: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        takt: Duration,
+    ) -> W {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            startform_halten(&mut journal, &*halt, takt);
+            let _ = tx.send(journal);
+        });
+        rx.recv_timeout(Duration::from_secs(10))
+            .expect("the wait did not end within 10 s after the stop")
     }
 
     /// A writer that keeps each write as one piece.
@@ -861,5 +882,59 @@ mod tests {
             kette_pruefen(&Echt, &o).err(),
             Some(Startfehler::KetteRechte)
         );
+    }
+
+    /// Outside Windows the real system refuses each call that goes to `winsys` with `System` (fail closed): the check of the
+    /// folder above, the checks of the folders and files of the service, and the making of an own entry. The path has the form of
+    /// Windows, so the refusal comes from the system and not from the form.
+    #[cfg(not(windows))]
+    #[test]
+    fn echt_verweigert_jeden_aufruf_von_winsys() {
+        let p = Path::new(r"C:\ProgramData\agent-workbench\halter");
+        let sid = Sid::system();
+        assert_eq!(System::eltern(&Echt, p), Err(Fehler::System));
+        assert_eq!(
+            System::verwaltet_ordner(&Echt, p, &sid),
+            Err(Fehler::System)
+        );
+        assert_eq!(
+            System::verwaltet_lesen(&Echt, p, &sid, 10),
+            Err(Fehler::System)
+        );
+        assert_eq!(System::eigen(&Echt, p, Art::Ordner), Err(Fehler::System));
+        assert_eq!(System::anlegen(&Echt, p, Art::Datei), Err(Fehler::System));
+    }
+
+    /// The real system: the calls of `std::fs` against a folder of the test (any system); a missing entry is `Fehlt`.
+    #[test]
+    fn echt_std_fs_aufrufe() {
+        let h = std::env::temp_dir().join(format!("halter-start-windows-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&h);
+        std::fs::create_dir_all(&h).expect("folder of the test");
+        let datei = h.join("halter-2026-12.jsonl");
+        std::fs::write(&datei, b"{}\n").expect("file");
+        std::fs::create_dir(h.join("ordner")).expect("folder");
+        assert_eq!(
+            System::namen(&Echt, &h).map(|mut n| {
+                n.sort();
+                n
+            }),
+            Ok(vec!["halter-2026-12.jsonl".to_owned(), "ordner".to_owned()])
+        );
+        assert_eq!(System::namen(&Echt, &h.join("fehlt")), Err(Fehler::Fehlt));
+        assert_eq!(System::entfernen(&Echt, &datei), Ok(()));
+        assert!(!datei.exists());
+        assert_eq!(System::entfernen(&Echt, &datei), Err(Fehler::Fehlt));
+        let _ = std::fs::remove_dir_all(h);
+    }
+
+    /// The mapping of an error of `std::io` to the error of the layer: a missing entry is `Fehlt`, any other error carries its
+    /// number, and `-1` where it has none.
+    #[test]
+    fn io_fehler_nach_art() {
+        use std::io::{Error, ErrorKind};
+        assert_eq!(io_fehler(&Error::from(ErrorKind::NotFound)), Fehler::Fehlt);
+        assert_eq!(io_fehler(&Error::from_raw_os_error(5)), Fehler::Os(5));
+        assert_eq!(io_fehler(&Error::other("ohne Nummer")), Fehler::Os(-1));
     }
 }

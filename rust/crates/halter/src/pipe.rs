@@ -414,40 +414,41 @@ pub fn annehmen_pipe<A: Annehmer>(
         std::thread::sleep(HALT_TAKT);
     }
     let ende = Instant::now() + STOP_FRIST;
-    while offen.load(Ordering::SeqCst) > 0 && Instant::now() < ende {
+    // The time left is asked for, not two instants compared: the mutant `<` to `<=` of a comparison of `Instant::now()` with
+    // `ende` cannot be told apart by any test (two readings of the clock are never equal at the nanosecond).
+    while offen.load(Ordering::SeqCst) > 0
+        && !ende.saturating_duration_since(Instant::now()).is_zero()
+    {
         std::thread::sleep(Duration::from_millis(10));
     }
 }
 
-/// The pipe of step 4 as the source of connections of the server: each client the list of `peerkanal` let through is
-/// confirmed (the hello goes back) and handed over with its SID; a refused client gives `None` (the library wrote its event to
-/// the hook, OPEN in section 9 of the contract: no chain line for it yet).
-#[cfg(windows)]
-pub struct Pipe(pub peerkanal::Server);
-
-#[cfg(windows)]
-impl Annehmer for Pipe {
-    type Strom = crate::strom::Takt<peerkanal::Verbindung>;
-
-    fn annehmen(&self) -> Result<Option<Angenommen<Self::Strom>>, Wartefehler> {
-        match self.0.annehmen() {
-            Err(_) => Err(Wartefehler),
-            Ok(peerkanal::Annahme::Abgewiesen(_)) => Ok(None),
-            Ok(peerkanal::Annahme::Vorlaeufig(v)) => {
-                let p = v.peer();
-                let gemessen = Gemessen {
-                    sid: p.sid.clone(),
-                    appcontainer_sid: p.appcontainer_sid.clone(),
-                    eingeschraenkt: p.eingeschraenkt,
-                };
-                Ok(v.bestaetigen().ok().map(|verbindung| Angenommen {
-                    gemessen,
-                    strom: crate::strom::Takt(verbindung),
-                }))
-            }
+/// The decision of the pipe as the source of connections, without the library: `angenommen` is the answer of the wait
+/// (`Err` for an error of the system, `Ok(None)` for a client the channel refused itself, `Ok(Some((gemessen, vorlaeufig)))` for
+/// one the list let through), `bestaetigen` the confirmation of a connection (the hello goes back; `None` if it fails). An
+/// error of the system is a [`Wartefehler`]; a refused client and a failed confirmation give `Ok(None)`, no connection; every
+/// other client is handed over with its measurement and the stream of its confirmation.
+///
+/// The pipe itself ([`Pipe`], under Windows) only turns the answer of `peerkanal` into these arguments.
+///
+/// # Errors
+/// [`Wartefehler`] when `angenommen` is an error.
+pub fn annahme_auswerten<V, S>(
+    angenommen: Result<Option<(Gemessen, V)>, ()>,
+    bestaetigen: impl FnOnce(V) -> Option<S>,
+) -> Result<Option<Angenommen<S>>, Wartefehler> {
+    match angenommen {
+        Err(()) => Err(Wartefehler),
+        Ok(None) => Ok(None),
+        Ok(Some((gemessen, vorlaeufig))) => {
+            Ok(bestaetigen(vorlaeufig).map(|strom| Angenommen { gemessen, strom }))
         }
     }
 }
+
+/// The pipe of step 4 as the source of connections of the server (the source stands in `sys/windows.rs`).
+#[cfg(windows)]
+pub use crate::sys::windows::Pipe;
 
 #[cfg(test)]
 mod tests {
@@ -608,5 +609,37 @@ mod tests {
         assert!(!Haltesignal::gesetzt(&f));
         f.store(true, Ordering::Relaxed);
         assert!(Haltesignal::gesetzt(&f));
+        f.store(false, Ordering::Relaxed);
+        assert!(!Haltesignal::gesetzt(&f));
+    }
+
+    /// The choice over the answer of the pipe: an error of the system is a `Wartefehler` and confirms nothing; a refused client
+    /// is no connection and confirms nothing; a failed confirmation is no connection; a confirmed one is handed over with its
+    /// measurement and the stream of the confirmation.
+    #[test]
+    fn annahme_auswerten_je_antwort() {
+        use std::cell::Cell;
+        let gerufen = Cell::new(0);
+        let bestaetigen = |v: u8| {
+            gerufen.set(gerufen.get() + 1);
+            Some(v + 1)
+        };
+        assert!(matches!(
+            annahme_auswerten::<u8, u8>(Err(()), bestaetigen),
+            Err(Wartefehler)
+        ));
+        assert!(matches!(
+            annahme_auswerten::<u8, u8>(Ok(None), bestaetigen),
+            Ok(None)
+        ));
+        assert_eq!(gerufen.get(), 0, "confirmed without a client");
+        let an = annahme_auswerten(Ok(Some((gemessen(Some(SID_A)), 7u8))), bestaetigen)
+            .expect("no error")
+            .expect("a connection");
+        assert_eq!(an.gemessen, gemessen(Some(SID_A)));
+        assert_eq!(an.strom, 8);
+        assert_eq!(gerufen.get(), 1);
+        let nichts = annahme_auswerten(Ok(Some((gemessen(Some(SID_A)), 7u8))), |_| None::<u8>);
+        assert!(matches!(nichts, Ok(None)));
     }
 }

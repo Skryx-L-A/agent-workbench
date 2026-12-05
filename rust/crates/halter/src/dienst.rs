@@ -178,7 +178,7 @@ impl Leser {
     }
 }
 
-fn senden<S: Write>(strom: &mut S, wert: &Value) -> io::Result<()> {
+pub(crate) fn senden<S: Write>(strom: &mut S, wert: &Value) -> io::Result<()> {
     strom.write_all(&antwort::zeile(wert))
 }
 
@@ -929,12 +929,10 @@ fn suche_senden<S: Write>(strom: &mut S, g: &Geprueft, wert: &Geheim) -> bool {
     senden(strom, &antwort::ok(&g.id, Some(("suche", feld)))).is_ok()
 }
 
-/// `modell.suche` under Windows: the holder as `NT SERVICE\wb-halter` reads no file of the person, and the paths of the form
-/// are paths of Unix; the answer is `halter.intern` until OPEN 27 is decided.
-#[cfg(not(unix))]
-fn suche_senden<S: Write>(strom: &mut S, g: &Geprueft, _wert: &Geheim) -> bool {
-    senden(strom, &antwort::fehler(Some(&g.id), Code::Intern)).is_ok()
-}
+// `modell.suche` under Windows (`halter.intern` until OPEN 27 is decided) stands in `sys/windows.rs`. A target that is neither
+// Unix nor Windows has no `suche_senden` and does not build (fail closed).
+#[cfg(windows)]
+use crate::sys::windows::suche_senden;
 
 impl Dienst {
     fn mcp<'a, S: Write>(

@@ -15,10 +15,12 @@ Subcommands:
   deb-tor  --rust DIR --deb FILE [--schritt 1|2] step 7b, the gate after dpkg-deb: every header of data.tar; exit 65 if red
   fremd    --rust DIR [--plattform P]        check the delivered foreign files (source `fremd:`) against the licence list and the register; exit 65 if red
   lieferliste --rust DIR [--plattform P]     check the exclusion list (and for windows-x64 the LocalDumps list) against the positive list; exit 65 if red
-  crt      FILE ...                          check that every Windows program imports VCRUNTIME140.dll and only DLLs of the CRT merge module or of Windows
-                                             and carries DependentLoadFlags 0x800 in its load config; exit 65 if red
+  crt      FILE ...                          check every Windows program by the rules of its target (PROGRAMM_ZIELE of kreuzbau-crates.py, by the file
+                                             name): msvc imports VCRUNTIME140.dll and only DLLs of the CRT merge module or of Windows, gnu only DLLs
+                                             of Windows and the UCRT; both carry DependentLoadFlags 0x800 and DYNAMIC_BASE, NX_COMPAT, HIGH_ENTROPY_VA;
+                                             exit 65 if red
   version  --version A.B.C [--geruest]       print the version of the file name: A.B.C, with --geruest A.B.C~geruest
-  stufen-windows --rust DIR --bindir DIR --stufe DIR --version A.B.C [--fremd DIR] [--geruest]
+  stufen-windows --rust DIR --bindir DIR [--bindir-gnu DIR] --stufe DIR --version A.B.C [--fremd DIR] [--geruest]
                                              Windows steps 4 to 6: stage the tree of the positive list and write manifest.json
   wxs      --rust DIR --stufe DIR --version A.B.C --aus FILE [--geruest]   write the source .wxs of the MSI from the staged tree
   msi      --rust DIR --stufe DIR --version A.B.C --msm-paket VSIX --ausgabe DIR --arbeit DIR [--wix EXE] [--geruest]
@@ -28,6 +30,7 @@ Subcommands:
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -1518,11 +1521,55 @@ CRT_MSM_DLL = frozenset((
 # firewallapi.dll holds the loopback exceptions of the app containers (NetworkIsolationGetAppContainerConfig and ...Set...), linked
 # raw-dylib by crates/plattform and crates/plattform-helfer (measured in the MSI build of the VM on 05.12.2026: crt_fremd_dll for
 # wb-plattform.exe with firewallapi.dll, the only finding).
+# user32.dll: modellweg.exe for x86_64-pc-windows-gnu imports it through OpenSSL built from source (measured on a Linux build host on 05.12.2026 with
+# llvm-objdump -p, gnu build of modellweg with the crate openssl-src 300.6.1+3.6.3; its only DLL outside this list).
 SYSTEM_DLL = frozenset((
     "advapi32.dll", "bcrypt.dll", "bcryptprimitives.dll", "combase.dll", "crypt32.dll", "firewallapi.dll", "fwpuclnt.dll", "iphlpapi.dll", "kernel32.dll",
-    "kernelbase.dll", "ntdll.dll", "secur32.dll", "shell32.dll", "ucrtbase.dll", "userenv.dll", "ws2_32.dll",
+    "kernelbase.dll", "ntdll.dll", "secur32.dll", "shell32.dll", "ucrtbase.dll", "user32.dll", "userenv.dll", "ws2_32.dll",
 ))
 API_SET = re.compile(r"^(api|ext)-ms-win-[a-z0-9-]+\.dll$")
+# Contract rust/spec/paket, part B, "Regeln für die gnu-Datei" (decision of the orchestrator, 05.12.2026): the target of a program comes
+# from the one table PROGRAMM_ZIELE of paket/kreuzbau-crates.py. A program for x86_64-pc-windows-gnu imports only DLLs of Windows
+# (SYSTEM_DLL) and the universal C runtime (ucrtbase.dll, api-ms-win-crt-*); the runtime of GCC (libgcc_s*, libwinpthread*, libstdc++*)
+# is red for every target, a DLL of the merge module in a gnu file is a build for the wrong target.
+ZIEL_MSVC = "x86_64-pc-windows-msvc"
+ZIEL_GNU = "x86_64-pc-windows-gnu"
+GNU_LAUFZEIT = re.compile(r"^(libgcc_s|libwinpthread|libstdc\+\+)")
+# DllCharacteristics of the optional header of PE32+ (offset 70, 2 bytes): ASLR with 64-bit entropy and DEP, for both targets
+# (PE format documentation of Microsoft, "DLL Characteristics"). One code per flag.
+PE_MERKMALE_VERSATZ = 70
+PE_MERKMALE = (
+    ("crt_ohne_dynamic_base", 0x0040, "IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE"),
+    ("crt_ohne_nx_compat", 0x0100, "IMAGE_DLLCHARACTERISTICS_NX_COMPAT"),
+    ("crt_ohne_high_entropy_va", 0x0020, "IMAGE_DLLCHARACTERISTICS_HIGH_ENTROPY_VA"),
+)
+LESER_DATEI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kreuzbau-crates.py")
+_leser = []
+
+
+def leser_laden():
+    """The module paket/kreuzbau-crates.py next to this file, loaded once (the table PROGRAMM_ZIELE and ziel_von). Loaded only when a
+    target is needed, so `fremd` and `lieferliste` run without it; OSError if the file is missing (fail closed at the caller)."""
+    if not _leser:
+        spec = importlib.util.spec_from_file_location("kreuzbau_crates", LESER_DATEI)
+        if spec is None or spec.loader is None:
+            raise OSError(f"Leser nicht ladbar: {LESER_DATEI}")
+        modul = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(modul)
+        _leser.append(modul)
+    return _leser[0]
+
+
+def programm_ziel(programm):
+    """The target of the Windows program `programm` (name without .exe), from PROGRAMM_ZIELE of kreuzbau-crates.py; msvc if the table
+    does not name it."""
+    return leser_laden().ziel_von(WINDOWS, programm)
+
+
+def programm_von_datei(pfad):
+    """The program of a file as cargo writes it: the file name without `.exe` (case of the ending ignored)."""
+    name = os.path.basename(pfad)
+    return name[:-4] if name.lower().endswith(".exe") else name
 
 
 def pe_kopf(roh):
@@ -1631,25 +1678,58 @@ def pe_ladeflag(roh):
         raise ValueError(str(e)) from e
 
 
-def crt_pruefen(pfade):
-    """Problems of the C runtime of the programs `pfade`: crt_pe_form (no readable PE32+), crt_ohne_vcruntime (VCRUNTIME140.dll is not
-    imported, so the runtime is bound statically), crt_fremd_dll (a DLL neither of the merge module nor of Windows),
-    crt_ladeflag_fehlt (no load config directory), crt_ladeflag_kurz (the load config ends before DependentLoadFlags),
-    crt_ladeflag_falsch (DependentLoadFlags is not 0x800)."""
+def pe_merkmale(roh):
+    """DllCharacteristics of a PE32+ file (optional header, offset 70); ValueError if the file is no well-formed PE32+."""
+    opt = pe_kopf(roh)[0]
+    try:
+        return struct.unpack_from("<H", roh, opt + PE_MERKMALE_VERSATZ)[0]
+    except struct.error as e:
+        raise ValueError(str(e)) from e
+
+
+def crt_pruefen(pfade, programme=None):
+    """Problems of the C runtime of the programs `pfade`. The target of each file comes from PROGRAMM_ZIELE (programm_ziel) by its
+    program: `programme[i]` if given (the MSI build passes the program of the positive list), else the file name without `.exe`.
+    Codes: crt_pe_form (no readable PE32+), crt_ziel_unbekannt (the table names a target other than msvc and gnu, or cannot be read),
+    for msvc crt_ohne_vcruntime (VCRUNTIME140.dll is not imported, so the runtime is bound statically), for gnu crt_ziel_falsch (a DLL of
+    the merge module: the file is a build for msvc), crt_gnu_laufzeit (a DLL of the runtime of GCC, for both targets), crt_fremd_dll (a
+    DLL neither of Windows nor, for msvc, of the merge module), crt_ladeflag_fehlt (no load config directory), crt_ladeflag_kurz (the
+    load config ends before DependentLoadFlags), crt_ladeflag_falsch (DependentLoadFlags is not 0x800), crt_ohne_dynamic_base,
+    crt_ohne_nx_compat, crt_ohne_high_entropy_va (the flag is missing from DllCharacteristics); the last five for both targets."""
     probleme = []
-    for pfad in pfade:
+    for i, pfad in enumerate(pfade):
+        programm = programme[i] if programme is not None else programm_von_datei(pfad)
+        try:
+            ziel = programm_ziel(programm)
+        except (OSError, SyntaxError, AttributeError) as e:
+            probleme.append(("crt_ziel_unbekannt", "Ziel des Programms nicht lesbar (paket/kreuzbau-crates.py)", f"{pfad}: {e}"))
+            continue
+        if ziel not in (ZIEL_MSVC, ZIEL_GNU):
+            probleme.append(("crt_ziel_unbekannt", "Ziel des Programms ist weder msvc noch gnu", f"{pfad}: {ziel}"))
+            continue
         try:
             with open(pfad, "rb") as f:
                 roh = f.read()
             namen = pe_importe(roh)
             ladeflag = pe_ladeflag(roh)
+            merkmale = pe_merkmale(roh)
         except (OSError, ValueError) as e:
             probleme.append(("crt_pe_form", "Programm ist keine lesbare PE32+-Datei", f"{pfad}: {e}"))
             continue
-        if CRT_PFLICHT not in namen:
+        if ziel == ZIEL_MSVC and CRT_PFLICHT not in namen:
             probleme.append(("crt_ohne_vcruntime", "Programm importiert VCRUNTIME140.dll nicht (C-Laufzeit statisch?)", pfad))
         for n in namen:
-            if n not in CRT_MSM_DLL and n not in SYSTEM_DLL and not API_SET.match(n):
+            if GNU_LAUFZEIT.match(n):
+                probleme.append(("crt_gnu_laufzeit", "Programm laedt eine DLL der Laufzeit von GCC", f"{pfad}: {n}"))
+            elif ziel == ZIEL_GNU and n in CRT_MSM_DLL:
+                probleme.append(("crt_ziel_falsch", f"Programm {programm} muss fuer {ZIEL_GNU} gebaut sein, laedt aber eine DLL der "
+                                 "C-Laufzeit von msvc", f"{pfad}: {n}"))
+            elif n in SYSTEM_DLL or API_SET.match(n) or (ziel == ZIEL_MSVC and n in CRT_MSM_DLL):
+                continue
+            elif ziel == ZIEL_GNU:
+                probleme.append(("crt_fremd_dll", "Programm (gnu) laedt eine DLL, die weder aus Windows noch aus der UCRT kommt",
+                                 f"{pfad}: {n}"))
+            else:
                 probleme.append(("crt_fremd_dll", "Programm laedt eine DLL, die weder aus dem Merge Module noch aus Windows kommt",
                                  f"{pfad}: {n}"))
         art, wert = ladeflag
@@ -1660,6 +1740,9 @@ def crt_pruefen(pfade):
         elif wert != LADEFLAG_PFLICHT:
             probleme.append(("crt_ladeflag_falsch", "DependentLoadFlags ist nicht 0x800 (LOAD_LIBRARY_SEARCH_SYSTEM32)",
                              f"{pfad}: {wert:#x}"))
+        for code, bit, name in PE_MERKMALE:
+            if not merkmale & bit:
+                probleme.append((code, f"DllCharacteristics ohne {name}", f"{pfad}: {merkmale:#06x}"))
     return probleme
 
 
@@ -1689,9 +1772,15 @@ def attrappe_pruefen(pfade):
 def lieferprogramme(rust, stufe, dateien):
     """The staged programs of the positive list with a source `bin:` (the own programs; no foreign file such as bun) as paths below
     `stufe`, sorted by target."""
+    return [pfad for pfad, _ in lieferprogramme_mit_namen(rust, stufe, dateien)]
+
+
+def lieferprogramme_mit_namen(rust, stufe, dateien):
+    """As lieferprogramme, as (path, program of the source `bin:<crate>:<program>`): the program names the target in PROGRAMM_ZIELE,
+    also where the file name differs (lib/wb-halter.exe is the program werkbank-halter)."""
     positiv = positiv_zeilen(lesen(os.path.join(rust, "paket", WINDOWS, "lieferumfang.txt")))
-    eigene = {ziel for _, ziel, q in positiv if q.startswith("bin:") and ziel.lower().endswith(".exe")}
-    return [os.path.join(stufe, *ziel.split("/")) for ziel, _ in sorted(dateien) if ziel in eigene]
+    eigene = {ziel: q.split(":")[2] for _, ziel, q in positiv if q.startswith("bin:") and ziel.lower().endswith(".exe")}
+    return [(os.path.join(stufe, *ziel.split("/")), eigene[ziel]) for ziel, _ in sorted(dateien) if ziel in eigene]
 
 
 def befehl_crt(a):
@@ -2235,8 +2324,9 @@ def stufe_lesen(ref, stufe, version, geruest=False):
 def befehl_stufen_windows(a):
     """Steps 4 to 6 for Windows: stage exactly the files of the positive list at their targets, write manifest.json (bau `auslieferung`,
     with --geruest `test`: missing sources and the lines with a foreign source are left out). Sources: `bin:` from --bindir
-    (`<program>.exe`), `datei:` from the work tree, `erzeugt:sbom` from the SBOMs of `./gates.sh licenses`, `fremd:` from --fremd
-    (the file at its target path, its sha256 as in the line)."""
+    (`<program>.exe`), or from --bindir-gnu for a program whose target is x86_64-pc-windows-gnu (PROGRAMM_ZIELE), `datei:` from the
+    work tree, `erzeugt:sbom` from the SBOMs of `./gates.sh licenses`, `fremd:` from --fremd (the file at its target path, its sha256 as
+    in the line)."""
     ref = referenz_laden(a.rust)
     merkmale = []
     if a.geruest:
@@ -2253,7 +2343,16 @@ def befehl_stufen_windows(a):
     behalten, fehlend = [], []
     for art, ziel, q in positiv:
         if q.startswith("bin:"):
-            quelle = os.path.join(a.bindir, q.split(":")[2] + ".exe")
+            # the folder of the target of the program (PROGRAMM_ZIELE): --bindir for msvc, --bindir-gnu for gnu; without --bindir-gnu
+            # a gnu program has no source (quelle_fehlt), never a file of the msvc folder
+            try:
+                programm_ziel_wert = programm_ziel(q.split(":")[2])
+            except (OSError, SyntaxError, AttributeError) as e:
+                fehler("paket.ziel_unbekannt", "Ziel des Programms nicht lesbar (paket/kreuzbau-crates.py)", [f"{q}: {e}"], 70)
+            ordner = {ZIEL_MSVC: a.bindir, ZIEL_GNU: a.bindir_gnu}.get(programm_ziel_wert, False)
+            if ordner is False:
+                fehler("paket.ziel_unbekannt", "Ziel des Programms ist weder msvc noch gnu", [f"{q}: {programm_ziel_wert}"])
+            quelle = os.path.join(ordner, q.split(":")[2] + ".exe") if ordner else None
         elif q.startswith("datei:"):
             quelle = os.path.join(a.rust, q[len("datei:"):])
         elif q.startswith("eigen:"):
@@ -2440,8 +2539,9 @@ def befehl_msi(a):
     if probleme:
         fehler(f"paket.{probleme[0][0]}", "Merge Module weicht von merge-module.txt ab", [probleme[0][1]], 70)
     dateien = stufe_lesen(ref, a.stufe, a.version, a.geruest)
-    programme = lieferprogramme(a.rust, a.stufe, dateien)
-    for probleme in (crt_pruefen(programme), attrappe_pruefen(programme), ordnerprogramm_pruefen(a.ordnerprogramm)):
+    paare = lieferprogramme_mit_namen(a.rust, a.stufe, dateien)
+    programme = [p for p, _ in paare]
+    for probleme in (crt_pruefen(programme, [n for _, n in paare]), attrappe_pruefen(programme), ordnerprogramm_pruefen(a.ordnerprogramm)):
         if probleme:
             fehler(f"paket.{probleme[0][0]}", probleme[0][1], [f"{c}: {d}" for c, _, d in probleme])
     try:
@@ -2865,6 +2965,8 @@ def main():
     sw = s.add_parser("stufen-windows")
     sw.add_argument("--rust", required=True)
     sw.add_argument("--bindir", required=True)
+    # the folder of the programs whose target in PROGRAMM_ZIELE of kreuzbau-crates.py is x86_64-pc-windows-gnu (today modellweg)
+    sw.add_argument("--bindir-gnu", dest="bindir_gnu", default=None)
     sw.add_argument("--fremd", default=None)
     sw.add_argument("--stufe", required=True)
     sw.add_argument("--version", required=True)

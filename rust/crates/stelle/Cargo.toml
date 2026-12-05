@@ -30,6 +30,9 @@ formate = { path = "../formate" }
 einstellungen = { path = "../einstellungen" }
 start = { path = "../start" }
 serde_json = "1"
+# regelebenen (path, crate of the workspace; no new package, the service and "Lauf starten" use it already): the effective
+# entries of `modellklassen` of the level `firma` for stage 16a (contract 6, section 4, "Stufe 16a an der Stelle").
+regelebenen = { path = "../regelebenen" }
 peerkanal = { path = "../peerkanal" }
 winsys = { path = "../winsys" }
 winpfad = { path = "../winpfad" }
@@ -38,6 +41,9 @@ winpfad = { path = "../winpfad" }
 # store of contract 9 and the key file). No new package. peerkanal (the channels) stands among the dependencies above.
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "=1.1.6", features = ["std", "fs", "process"] }
+# vorgabe-leser (path, crate of the workspace; no new package, the service and "Lauf starten" use it already): the company
+# default read with the same owner check as the service (H3 and H4).
+vorgabe-leser = { path = "../vorgabe-leser" }
 
 # The system part under Windows (section 16), Windows only and already in Cargo.lock: dienstrahmen (path), the frame of the service,
 # the stop and the event log; dllsuche (path), libraries named without a path from System32 only, the first statement of the

@@ -38,6 +38,8 @@ enum Test {
     Panisch,
     Leer,
     Annahme,
+    /// Stays open: its first read waits until the flag is set, then it is at its end.
+    Halten(Arc<AtomicBool>),
 }
 
 impl Read for Test {
@@ -45,6 +47,12 @@ impl Read for Test {
         match self {
             Test::Panisch => panic!("panic of the stand-in in pipe_verbindung"),
             Test::Leer | Test::Annahme => Ok(0),
+            Test::Halten(frei) => {
+                while !frei.load(Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Ok(0)
+            }
         }
     }
 }
@@ -233,12 +241,52 @@ fn warten(bis: impl Fn() -> bool) -> bool {
     bis()
 }
 
-/// Sets the stop and returns how long `annehmen_pipe` took to return.
+/// Sets the stop and returns how long `annehmen_pipe` took to return. A function that does not return within [`WARTE`] ends the
+/// test red; it never hangs the test program.
 fn anhalten(halt: &AtomicBool, lauf: std::thread::JoinHandle<()>) -> Duration {
     let t0 = Instant::now();
     halt.store(true, Ordering::SeqCst);
+    assert!(
+        warten(|| lauf.is_finished()),
+        "annehmen_pipe did not return within {WARTE:?} after the stop"
+    );
     lauf.join().expect("annehmen_pipe");
     t0.elapsed()
+}
+
+/// The main thread of `annehmen_pipe` waits for the stop: the function does not return while the signal is unset, and it
+/// returns soon after the signal is set (no connection is open).
+#[test]
+fn annehmen_pipe_kehrt_erst_nach_dem_signal_zurueck() {
+    let liste = Arc::new(Liste::default());
+    let zaehler = Arc::new(Zaehler::default());
+    let (halt, lauf) = server(&liste, zaehler, 1);
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!lauf.is_finished(), "returned before the stop");
+    let dauer = anhalten(&halt, lauf);
+    assert!(dauer < STOP_FRIST / 4, "the stop took {dauer:?}");
+}
+
+/// The stop waits for an open connection: while it is open the function does not return, and it returns soon after the
+/// connection ends, long before [`STOP_FRIST`].
+#[test]
+fn der_stop_wartet_auf_offene_verbindungen() {
+    let liste = Arc::new(Liste::default());
+    let zaehler = Arc::new(Zaehler::default());
+    let frei = Arc::new(AtomicBool::new(false));
+    let (halt, lauf) = server(&liste, zaehler, 1);
+    liste.dazu(Test::Halten(Arc::clone(&frei)));
+    assert!(warten(|| liste.uebrig() == 0), "connection not taken");
+    std::thread::sleep(Duration::from_millis(200));
+    halt.store(true, Ordering::SeqCst);
+    std::thread::sleep(Duration::from_millis(800));
+    assert!(!lauf.is_finished(), "returned while a connection was open");
+    frei.store(true, Ordering::SeqCst);
+    assert!(
+        warten(|| lauf.is_finished()),
+        "did not return after the connection ended"
+    );
+    lauf.join().expect("annehmen_pipe");
 }
 
 /// One panic in `pipe_verbindung`: exactly one event (the line of the panic, type error) and exactly one call of the end. The end

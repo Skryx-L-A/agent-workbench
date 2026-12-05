@@ -65,6 +65,8 @@ programm bin/werkbank-lauf.exe bin:lauf:werkbank-lauf
 dienst lib/wb-halter.exe bin:halter:werkbank-halter
 dienst lib/wb-helfer.exe bin:plattform-helfer:wb-helfer
 dienst lib/werkbank-stelle.exe bin:stelle:werkbank-stelle
+# modellweg is built for x86_64-pc-windows-gnu, every other program for x86_64-pc-windows-msvc: the one table PROGRAMM_ZIELE in
+# paket/kreuzbau-crates.py (contract rust/spec/paket, "Ziel je Programm"; decision of the orchestrator, 05.12.2026).
 programm bin/modellweg.exe bin:modellweg:modellweg
 programm bin/such-mcp.exe bin:such-mcp:such-mcp
 programm bin/rangkern.exe bin:rangkern:rangkern

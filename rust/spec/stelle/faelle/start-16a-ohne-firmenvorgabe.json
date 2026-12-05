@@ -1,0 +1,74 @@
+{
+  "beschreibung": "Ohne Firmenvorgabe gibt es keinen Eintrag: Der Cloud-Start mit Kunde ist gesperrt (sichere Vorgabe), der lokale Start mit erlaubtem Kunden gilt.",
+  "laden_ms": 1795179540000,
+  "regeln": [
+    "V1 Stufe 16a",
+    "Entscheid 05.12.2026"
+  ],
+  "einstellungen": {
+    "text": "{\"fassung\":2,\"klassen\":[\"oeffentlich\",\"intern\",\"kundendaten\"],\"vorgabestufe\":\"kundendaten\",\"routen\":[{\"schluessel\":\"cloud-beispiel\",\"art\":\"cloud\",\"klasse\":\"intern\",\"netzziele\":[{\"host\":\"api.beispiel.invalid\",\"port\":443,\"zugriff\":\"kopf-einsetzen\",\"schluessel\":true,\"pfade\":[{\"methode\":\"GET\",\"pfad\":\"/modelle/*\"}]}]},{\"schluessel\":\"lokal-beispiel\",\"art\":\"lokal\",\"klasse\":\"kundendaten\",\"ziel\":\"http://127.0.0.1:11434/v1\",\"modell\":\"qwen3:8b\",\"netzziele\":[]},{\"schluessel\":\"cloud-kd\",\"art\":\"cloud\",\"klasse\":\"kundendaten\",\"netzziele\":[]},{\"schluessel\":\"lokal-kd\",\"art\":\"lokal\",\"klasse\":\"kundendaten\",\"ziel\":\"http://127.0.0.1:11434/v1\",\"netzziele\":[]}],\"kunden\":[{\"schluessel\":\"k-beispiel\",\"erlaubt\":[\"lokal-beispiel\"],\"verboten\":[]},{\"schluessel\":\"k-frei\",\"erlaubt\":[\"cloud-kd\"],\"verboten\":[]},{\"schluessel\":\"k-lokal\",\"erlaubt\":[\"lokal-kd\"],\"verboten\":[]}],\"kundendaten_an_cloud\":{\"vorgabe\":\"nie\",\"freigaben\":[{\"route\":\"cloud-kd\",\"kunde\":\"k-frei\"}]},\"mcp\":{\"tickets\":{\"lesen\":[\"get\"],\"schreiben\":[\"update\"],\"freigabe\":true,\"frist_ms\":60000,\"einloesefrist_ms\":30000},\"notizen\":{\"lesen\":[],\"schreiben\":[\"anlegen\"],\"freigabe\":false},\"such-mcp\":{\"lesen\":[\"brain_suche\"],\"schreiben\":[]}}}"
+  },
+  "pruefer": {
+    "art": "h1",
+    "schluessel_hex": "0101010101010101010101010101010101010101010101010101010101010101"
+  },
+  "schritte": [
+    {
+      "aufrufer": "kern",
+      "vorgang": "sitzung.starten",
+      "jetzt_ms": 1795179600000,
+      "eingabe": {
+        "start": {
+          "text": "{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"copilot\",\"modell\":\"claude-sonnet-5.5\",\"route\":\"cloud-kd\",\"kunde\":\"k-frei\",\"arbeitsordner\":\"/home/beispiel/projekt\"}"
+        }
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "start.kunde_route_gesperrt",
+          "grund": "Route fuer diesen Kunden gesperrt"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"sitzung.abgelehnt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"start.kunde_route_gesperrt\",\"harness\":\"copilot\",\"kunde\":\"k-frei\",\"route\":\"cloud-kd\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+            "sha256": "18a6dbdabe2bdde202560c9f393d19f5a00b542cdaa18606704b8dbc4ad567f4"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "kern",
+      "vorgang": "sitzung.starten",
+      "jetzt_ms": 1795179600001,
+      "eingabe": {
+        "start": {
+          "text": "{\"fassung\":1,\"sitzung\":\"s-2\",\"harness\":\"pi\",\"modell\":\"qwen3:8b\",\"route\":\"lokal-kd\",\"kunde\":\"k-lokal\",\"arbeitsordner\":\"/home/beispiel/projekt\"}"
+        }
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": true,
+          "ergebnis": "gestartet",
+          "sitzung": "s-2",
+          "route": "lokal-kd",
+          "route_art": "lokal"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"sitzung.gestartet\",\"ergebnis\":\"gestartet\",\"fassung\":2,\"grund\":null,\"harness\":\"pi\",\"kunde\":\"k-lokal\",\"route\":\"lokal-kd\",\"sitzung\":\"s-2\",\"vorher\":\"18a6dbdabe2bdde202560c9f393d19f5a00b542cdaa18606704b8dbc4ad567f4\",\"zeit\":\"2026-11-20T13:00:00.001Z\"}",
+            "sha256": "4b77e3843239ce4d8caaabae8f3e624b5f3ea1db781d5dcc5039427011d5965e"
+          }
+        ]
+      }
+    }
+  ],
+  "ende": {
+    "sitzungen": [
+      "s-2"
+    ],
+    "anfragen": {},
+    "zaehler": 0,
+    "zeilen": 2,
+    "letzte": "4b77e3843239ce4d8caaabae8f3e624b5f3ea1db781d5dcc5039427011d5965e"
+  }
+}

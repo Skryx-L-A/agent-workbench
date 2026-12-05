@@ -243,7 +243,7 @@ ohne Person) muss der Start mit der Liste der Firma und mit der Liste jeder Pers
 dann gilt die sichere Vorgabe. Ein Eintrag mit `sichere_vorgabe: true` (die Firma hat für das Paar keinen Eintrag) bekommt auf einer
 Cloud-Route nie die höchste Klasse. Ist ein Wert nicht lesbar (`ebenen.wert_ungueltig`) oder lehnt das Tor einen Eintrag ab, entsteht
 kein Tor, und jeder Start mit Kunde ist gesperrt (fail closed). Ein Start ohne Kunde fragt das Tor nicht. Offen: `lauf` prüft ohne
-Gruppen und Personen, weil die Firmenvorgabe nur die Ebene `firma` trägt; die engere Prüfung macht der Dienst vor jedem Start. Der Crate bietet `start::pruefen_mit(start, einstellungen, modellklassen)`;
+Gruppen und Personen, weil die Firmenvorgabe nur die Ebene `firma` trägt; die engere Prüfung macht der Dienst vor jedem Start. Die Stelle (Vertrag 6, Abschnitt 4, „Stufe 16a an der Stelle“; Entscheid des Orchestrators, 05.12.2026) liest die Firmenvorgabe selbst wie der Dienst und prüft mit der Liste der Ebene `firma`; eine Eingabe trägt dort nie Einträge. Der Crate bietet `start::pruefen_mit(start, einstellungen, modellklassen)`;
 `start::pruefen` ist dieselbe Prüfung ohne Eintrag.
 
 Ein Fall der Formen `anfrage` und `datei` darf das Feld `modellklassen` tragen: die wirksame Liste (Schema

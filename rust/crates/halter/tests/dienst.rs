@@ -1400,6 +1400,30 @@ fn aufruf_traegt_schluessel_und_identity_und_gibt_alles_weiter() {
     assert_eq!(c.marken(), 0);
 }
 
+/// The key of a call is the secret of the target by name and account: a secret of another name that is held before it (and
+/// belongs to the same account) is not taken.
+#[test]
+fn aufruf_nimmt_den_schluessel_nach_name_und_konto() {
+    const ALT: &str = "hgx1-anderer-wert-0001";
+    let a = attrappe(vec![vec![http(
+        "200 OK",
+        "content-type: text/event-stream\r\n",
+        b"k",
+    )]]);
+    let heim = heim_mit(&[("anmeldung.alt", ALT), ("anmeldung.copilot", MARKE)]);
+    let d = dienst("bruecke", a.port, &heim, START);
+    let mut c = verbinden(&d);
+    c.senden(&aufruf("POST", "/chat/completions", b"{}"));
+    let z = c.bis_schluss();
+    assert_eq!(z.last().expect("end")["ok"], json!(true));
+    let anfrage = String::from_utf8(a.anfragen.lock().expect("lock")[0].clone()).expect("utf-8");
+    assert!(
+        anfrage.contains(&format!("authorization: Bearer {MARKE}\r\n")),
+        "the key of the target: {anfrage}"
+    );
+    assert!(!anfrage.contains(ALT), "another secret of the account");
+}
+
 #[test]
 fn w3_leck_im_koerper_im_kopf_und_ueber_teilgrenzen() {
     let marke = MARKE.as_bytes();
@@ -2872,6 +2896,26 @@ fn w4_einmal_einloesung() {
     assert_eq!(c.marken(), 0);
 }
 
+/// The token of an MCP call is the secret by its name and the person: another secret of the same person, held after it, is not
+/// taken for the server.
+#[test]
+fn mcp_token_nach_name_und_person() {
+    const ALT: &str = "hgx1-anderer-wert-0002";
+    let a = attrappe(vec![mcp_antwort()]);
+    let heim = heim_mit(&[("mcp.tickets", MARKE), ("mcp.zzz", ALT)]);
+    let d = dienst("hub", a.port, &heim, START);
+    let mut c = verbinden(&d);
+    c.senden(&schreibaufruf("erledigt"));
+    let z = c.bis_schluss();
+    assert_eq!(z[0]["ok"], json!(true), "{z:?}");
+    let anfrage = String::from_utf8(a.anfragen.lock().expect("lock")[0].clone()).expect("utf-8");
+    assert!(
+        anfrage.contains(&format!("authorization: Bearer {MARKE}\r\n")),
+        "{anfrage}"
+    );
+    assert!(!anfrage.contains(ALT), "another secret of the person");
+}
+
 #[test]
 fn w4_b_acht_verbindungen_gleichzeitig() {
     let a = attrappe((0..8).map(|_| mcp_antwort()).collect());
@@ -3620,6 +3664,25 @@ fn eigenabfrage_schleife_nach_nicht_berechtigt_erst_nach_anmeldung() {
     assert_eq!(lb["stand"], "gemessen");
     ohne_werte(&heim, &d);
     assert_eq!(zaehlen(&modellwahl_text(&heim), b"hgx1-neuer-wert-0456"), 0);
+}
+
+/// The own query asks with the token `anmeldung.copilot` by its name, not with another secret that is held before it.
+#[test]
+fn eigenabfrage_nimmt_den_token_nach_dem_namen() {
+    const ALT: &str = "hgx1-anderer-wert-0001";
+    let (_, uhr) = eigene_uhr!();
+    let json_kopf = "content-type: application/json\r\n";
+    let a = attrappe(vec![vec![http("200 OK", json_kopf, &echte_form())]]);
+    let heim = heim_mit(&[("anmeldung.alt", ALT), ("anmeldung.copilot", MARKE)]);
+    let d = dienst_modellhost(&heim, a.port, uhr);
+    assert!(eins(&d).is_some());
+    assert_eq!(zahl_anfragen(&a), 1);
+    let anfrage = String::from_utf8_lossy(&a.anfragen.lock().expect("lock")[0]).into_owned();
+    assert!(
+        anfrage.contains(&format!("authorization: Bearer {MARKE}\r\n")),
+        "{anfrage}"
+    );
+    assert!(!anfrage.contains(ALT), "another secret was the token");
 }
 
 /// A failed write of the list counts as an error of the query: the backoff grows, and the journal has the line of the

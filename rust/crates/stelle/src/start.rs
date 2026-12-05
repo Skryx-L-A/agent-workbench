@@ -135,10 +135,30 @@ pub fn pruefen_nach(
     pruefen_mit_nach(bytes, art, einstellungen, Ok(&[]), pfadform)
 }
 
+/// Like [`pruefen`], with the effective entries of `modellklassen` for stage 16a (contract 1, stage 16a; `start::pruefen_mit`).
+/// The point passes the entries of the level `firma` that its shell read from the company default (contract `stelle`,
+/// section 4, "Stufe 16a an der Stelle"); the input of an operation never carries entries.
+///
+/// # Errors
+/// As [`pruefen_mit_nach`].
+pub fn pruefen_mit(
+    bytes: &[u8],
+    art: Form,
+    einstellungen: &Einstellungen,
+    modellklassen: Modellklassen<'_>,
+) -> Result<Start, Abgelehnt> {
+    pruefen_mit_nach(
+        bytes,
+        art,
+        einstellungen,
+        modellklassen,
+        Pfadform::dieses_system(),
+    )
+}
+
 /// Like [`pruefen_nach`], with the effective entries of `modellklassen` for stage 16a (contract 1, stage 16a;
-/// `start::pruefen_mit`). The point itself has no such input (contract `stelle`, section 4) and checks with [`pruefen`],
-/// that is without entries: every cloud start with a customer is blocked there (safe default). This form reads the cases
-/// of contract 1 that carry `modellklassen`.
+/// `start::pruefen_mit`). [`pruefen`] and [`pruefen_nach`] check without entries: every cloud start with a customer is then
+/// blocked (safe default). This form also reads the cases of contract 1 that carry `modellklassen`.
 ///
 /// # Errors
 /// As [`pruefen`]; entries that cannot be read, or that the gate refuses, give `start.kunde_route_gesperrt` for a start

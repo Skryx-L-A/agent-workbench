@@ -1,0 +1,83 @@
+{
+  "beschreibung": "Eine Eingabe von sitzung.starten mit einem Feld modellklassen ist ungueltig, was das Feld auch sagt; derselbe Start ohne das Feld bleibt ohne Eintrag gesperrt.",
+  "laden_ms": 1795179540000,
+  "regeln": [
+    "V1 Stufe 16a",
+    "Entscheid 05.12.2026",
+    "A92"
+  ],
+  "einstellungen": {
+    "text": "{\"fassung\":2,\"klassen\":[\"oeffentlich\",\"intern\",\"kundendaten\"],\"vorgabestufe\":\"kundendaten\",\"routen\":[{\"schluessel\":\"cloud-beispiel\",\"art\":\"cloud\",\"klasse\":\"intern\",\"netzziele\":[{\"host\":\"api.beispiel.invalid\",\"port\":443,\"zugriff\":\"kopf-einsetzen\",\"schluessel\":true,\"pfade\":[{\"methode\":\"GET\",\"pfad\":\"/modelle/*\"}]}]},{\"schluessel\":\"lokal-beispiel\",\"art\":\"lokal\",\"klasse\":\"kundendaten\",\"ziel\":\"http://127.0.0.1:11434/v1\",\"modell\":\"qwen3:8b\",\"netzziele\":[]},{\"schluessel\":\"cloud-kd\",\"art\":\"cloud\",\"klasse\":\"kundendaten\",\"netzziele\":[]},{\"schluessel\":\"lokal-kd\",\"art\":\"lokal\",\"klasse\":\"kundendaten\",\"ziel\":\"http://127.0.0.1:11434/v1\",\"netzziele\":[]}],\"kunden\":[{\"schluessel\":\"k-beispiel\",\"erlaubt\":[\"lokal-beispiel\"],\"verboten\":[]},{\"schluessel\":\"k-frei\",\"erlaubt\":[\"cloud-kd\"],\"verboten\":[]},{\"schluessel\":\"k-lokal\",\"erlaubt\":[\"lokal-kd\"],\"verboten\":[]}],\"kundendaten_an_cloud\":{\"vorgabe\":\"nie\",\"freigaben\":[{\"route\":\"cloud-kd\",\"kunde\":\"k-frei\"}]},\"mcp\":{\"tickets\":{\"lesen\":[\"get\"],\"schreiben\":[\"update\"],\"freigabe\":true,\"frist_ms\":60000,\"einloesefrist_ms\":30000},\"notizen\":{\"lesen\":[],\"schreiben\":[\"anlegen\"],\"freigabe\":false},\"such-mcp\":{\"lesen\":[\"brain_suche\"],\"schreiben\":[]}}}"
+  },
+  "pruefer": {
+    "art": "h1",
+    "schluessel_hex": "0101010101010101010101010101010101010101010101010101010101010101"
+  },
+  "schritte": [
+    {
+      "aufrufer": "kern",
+      "vorgang": "sitzung.starten",
+      "jetzt_ms": 1795179600000,
+      "eingabe": {
+        "start": {
+          "text": "{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"copilot\",\"modell\":\"claude-sonnet-5.5\",\"route\":\"cloud-kd\",\"kunde\":\"k-frei\",\"arbeitsordner\":\"/home/beispiel/projekt\"}"
+        },
+        "modellklassen": [
+          {
+            "anbieter": "copilot",
+            "klassen": [
+              "oeffentlich",
+              "intern",
+              "kundendaten"
+            ],
+            "herkunft": "firma",
+            "sichere_vorgabe": false
+          }
+        ]
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.eingabe_ungueltig",
+          "grund": "Eingabe ungueltig"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"sitzung.abgelehnt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"harness\":null,\"kunde\":null,\"route\":null,\"sitzung\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+            "sha256": "0c8f8845ad88dc6a1e2af79776bd64c2b864a38a45cb088b1513455df46a7a91"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "kern",
+      "vorgang": "sitzung.starten",
+      "jetzt_ms": 1795179600001,
+      "eingabe": {
+        "start": {
+          "text": "{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"copilot\",\"modell\":\"claude-sonnet-5.5\",\"route\":\"cloud-kd\",\"kunde\":\"k-frei\",\"arbeitsordner\":\"/home/beispiel/projekt\"}"
+        }
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "start.kunde_route_gesperrt",
+          "grund": "Route fuer diesen Kunden gesperrt"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"sitzung.abgelehnt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"start.kunde_route_gesperrt\",\"harness\":\"copilot\",\"kunde\":\"k-frei\",\"route\":\"cloud-kd\",\"sitzung\":\"s-1\",\"vorher\":\"0c8f8845ad88dc6a1e2af79776bd64c2b864a38a45cb088b1513455df46a7a91\",\"zeit\":\"2026-11-20T13:00:00.001Z\"}",
+            "sha256": "5f3ecdcb3a746e63b5f6860a7e818a32a9877a2d4d232652a4b228906e3923d0"
+          }
+        ]
+      }
+    }
+  ],
+  "ende": {
+    "sitzungen": [],
+    "anfragen": {},
+    "zaehler": 0,
+    "zeilen": 2,
+    "letzte": "5f3ecdcb3a746e63b5f6860a7e818a32a9877a2d4d232652a4b228906e3923d0"
+  }
+}

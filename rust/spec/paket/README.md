@@ -1846,13 +1846,13 @@ Schritte in fester Reihenfolge:
 | Schritt | Handlung | bei Fehler |
 |---|---|---|
 | 1 | Werkzeug-Ordner, Toolchain und WiX in der festgelegten Fassung prüfen (wie `gates.sh tools`) | Exit 127 |
-| 2 | `cargo-xwin build --release --locked --target x86_64-pc-windows-msvc` ohne eigene `RUSTFLAGS`, also mit dynamischer C-Laufzeit, für die Programme der Positivliste (Abschnitt „Kreuzbau für msvc und C-Laufzeit“; alt: `cargo build --release --locked --target x86_64-pc-windows-msvc`; alt: mit `RUSTFLAGS="-C target-feature=+crt-static"`, aufgehoben mit Option B); **nur** mit den Merkmalen der Positivliste der Merkmale (Abschnitt „Merkmale im Auslieferungsbau“; heute keines), also nie mit `pruefbau`, `ohne_filter`, `geruest`, `attrappe` oder einem Merkmal mit dem Anfang `test`. Die Prüfung `bau.py crt` über die Programme läuft in Schritt 7 vor WiX (Entscheid des Orchestrators, 02.12.2026; alt: „Danach `python3 -I rust/paket/bau.py crt <programm> …` über jedes gebaute Programm“) | Exit 70 (alt: „Exit 70; Exit 65 mit dem Code `crt_ohne_vcruntime`, `crt_fremd_dll`, `crt_ladeflag_fehlt`, `crt_ladeflag_kurz`, `crt_ladeflag_falsch` oder `crt_pe_form`“; die Codes stehen jetzt bei Schritt 7) |
+| 2 | `cargo-xwin build --release --locked --target x86_64-pc-windows-msvc` ohne eigene `RUSTFLAGS`, also mit dynamischer C-Laufzeit, für die Programme der Positivliste mit dem Ziel msvc; für die Programme mit dem Ziel gnu (Absatz „Ziel je Programm“, heute nur `modellweg`) `cargo build --release --locked --target x86_64-pc-windows-gnu` mit dem Linker `x86_64-w64-mingw32-gcc`, ebenfalls ohne eigene `RUSTFLAGS` (Entscheid des Orchestrators, 05.12.2026) (Abschnitt „Kreuzbau für msvc und C-Laufzeit“; alt: `cargo build --release --locked --target x86_64-pc-windows-msvc`; alt: mit `RUSTFLAGS="-C target-feature=+crt-static"`, aufgehoben mit Option B); **nur** mit den Merkmalen der Positivliste der Merkmale (Abschnitt „Merkmale im Auslieferungsbau“; heute keines), also nie mit `pruefbau`, `ohne_filter`, `geruest`, `attrappe` oder einem Merkmal mit dem Anfang `test`. Die Prüfung `bau.py crt` über die Programme läuft in Schritt 7 vor WiX (Entscheid des Orchestrators, 02.12.2026; alt: „Danach `python3 -I rust/paket/bau.py crt <programm> …` über jedes gebaute Programm“) | Exit 70 (alt: „Exit 70; Exit 65 mit dem Code `crt_ohne_vcruntime`, `crt_fremd_dll`, `crt_ladeflag_fehlt`, `crt_ladeflag_kurz`, `crt_ladeflag_falsch` oder `crt_pe_form`“; die Codes stehen jetzt bei Schritt 7) |
 | 2a | `python3 -I rust/paket/bau.py lieferliste --rust rust`: Ausschlussliste und Liste `LocalDumps` gegen die Positivliste (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“) | Exit 65, ein `paket.*`-Code |
 | 3 | `./gates.sh licenses` laufen lassen und die SBOM in den Baum legen (`lizenzen/sbom.cdx.json`, aus den CycloneDX-Dateien je Crate zu einer zusammengeführt) | Exit 65 oder der Code des Tors |
-| 4 | Baum stufen: genau die Dateien der Positivliste an ihren Zielen | Exit 65, `paket.quelle_fehlt` |
+| 4 | Baum stufen: genau die Dateien der Positivliste an ihren Zielen; ein Programm mit dem Ziel gnu aus dem Ordner des gnu-Baus (`--bindir-gnu`, Absatz „Ziel je Programm“) | Exit 65, `paket.quelle_fehlt` oder `paket.ziel_unbekannt` |
 | 5 | **Gegenprobe des Lieferumfangs** (Abschnitt „Positivliste und Ausschlussliste“) | Exit 65, ein `paket.*`-Code |
 | 6 | `manifest.json` schreiben (Abschnitt „Manifest“) und nach diesem Vertrag prüfen | Exit 65, ein `paket.*`-Code |
-| 7 | vor WiX `bau.py crt` und die Prüfung auf die Attrappe über jedes eigene Programm des Baums (jede `.exe` der Positivliste mit einer Quelle `bin:`; keine Fremddatei wie `lib/bun/bun.exe`; Abschnitte „Prüfung der Regel“, „Prüfung der Ladeflagge“ und „Keine Attrappe im Lieferbau“; Entscheid des Orchestrators, 02.12.2026); dann MSI mit WiX bauen: Dateien des Baums, Dienste, Custom Actions, das Merge Module der C-Laufzeit aus `rust/paket/windows-x64/merge-module.txt` (unverändert, beide sha256 vor dem Einbinden geprüft; Abschnitt „Kreuzbau für msvc und C-Laufzeit“), `manifest.json` als letzte Datei. alt: „MSI mit WiX bauen: […]“ ohne Prüfung der Programme | Exit 65 mit dem Code `crt_ohne_vcruntime`, `crt_fremd_dll`, `crt_ladeflag_fehlt`, `crt_ladeflag_kurz`, `crt_ladeflag_falsch`, `crt_pe_form` oder `attrappe_im_programm` (Präfix `paket.`), ohne Aufruf von WiX; sonst Exit 70 (alt: „Exit 70“) |
+| 7 | vor WiX `bau.py crt` und die Prüfung auf die Attrappe über jedes eigene Programm des Baums (jede `.exe` der Positivliste mit einer Quelle `bin:`; keine Fremddatei wie `lib/bun/bun.exe`; Abschnitte „Prüfung der Regel“, „Prüfung der Ladeflagge“ und „Keine Attrappe im Lieferbau“; Entscheid des Orchestrators, 02.12.2026); dann MSI mit WiX bauen: Dateien des Baums, Dienste, Custom Actions, das Merge Module der C-Laufzeit aus `rust/paket/windows-x64/merge-module.txt` (unverändert, beide sha256 vor dem Einbinden geprüft; Abschnitt „Kreuzbau für msvc und C-Laufzeit“), `manifest.json` als letzte Datei. alt: „MSI mit WiX bauen: […]“ ohne Prüfung der Programme | Exit 65 mit dem Code `crt_ohne_vcruntime`, `crt_fremd_dll`, `crt_ladeflag_fehlt`, `crt_ladeflag_kurz`, `crt_ladeflag_falsch`, `crt_pe_form`, `crt_ziel_falsch`, `crt_gnu_laufzeit`, `crt_ohne_dynamic_base`, `crt_ohne_nx_compat`, `crt_ohne_high_entropy_va`, `crt_ziel_unbekannt` oder `attrappe_im_programm` (Präfix `paket.`; die sechs nach `crt_pe_form` seit dem Entscheid des Orchestrators, 05.12.2026), ohne Aufruf von WiX; sonst Exit 70 (alt: „Exit 70“) |
 | 8 | ohne `--unsigniert`: MSI mit `signtool` signieren; der Schlüssel liegt nie im Repository und nie im Bauablauf des Produkts, der Pfad steht in der eigenen Konfiguration des Bauhosts | Exit 70 |
 
 Ergebnis in `--ausgabe`: `wb-<version>-windows-x64.msi` und `wb-<version>-windows-x64.manifest.json` (Kopie des Manifests aus der MSI, damit die IT es vor der Installation lesen kann). Ohne `--unsigniert` gilt die MSI als Auslieferung. Mit `--unsigniert` ist sie ein Entwicklungsbau: Der Dateiname endet auf `-unsigniert.msi`, und sie ist **nie** ein Auslieferungsstand.
@@ -2067,7 +2067,28 @@ Herkunft: Entscheid des Orchestrators, 01.12.2026.
 
 **Die einzige Quelle.** Die Datei ist die einzige Quelle dafür, welche Crates das Windows-Paket enthält. Der Paketbau (Schritte 2 und 4) und das Kreuzbau-Tor lesen sie; keine zweite Liste von Crates darf es geben. Ein neues Programm des Windows-Pakets bekommt eine Zeile in dieser Datei und ist damit zugleich im Kreuzbau-Tor.
 
-**Der Leser.** `python3 -I rust/paket/kreuzbau-crates.py windows-x64` liest die Datei und schreibt eine Crate je Zeile, sortiert, auf stdout: die Crates der `bin:`-Quellen und jede Crate des Workspace, von der sie für `x86_64-pc-windows-msvc` abhängen (`cargo metadata --format-version 1 --offline --locked --filter-platform x86_64-pc-windows-msvc`; gezählt werden normale und Bau-Abhängigkeiten, nicht Abhängigkeiten nur für Tests, weil das Paket sie nie enthält). Herkunft des Ziels: Entscheid des Orchestrators, 02.12.2026 (das Tor für msvc ist bindend); alt: „für `x86_64-pc-windows-gnu` abhängen (`cargo metadata --format-version 1 --offline --locked --filter-platform x86_64-pc-windows-gnu`)“. Er nutzt nur die Standardbibliothek. Er schreibt nur bei Exit 0 auf stdout. Exit `64` Aufruf falsch (genau ein Argument, eine bekannte Plattform); `65` die Datei fehlt, ist leer oder hat keine `bin:`-Quelle, hat eine Zeile in falscher Form, nennt eine Crate, die kein Mitglied des Workspace ist, oder ein Programm, das die Crate nicht hat; `70` `cargo metadata` scheitert (auch bei fehlender oder veralteter `Cargo.lock`); `127` `cargo` fehlt. Jeder Exit ungleich 0 und jede leere Ausgabe macht das Tor rot. Die Tests stehen in `rust/paket/test_bau.py` (Klasse `Kreuzbau`).
+**Der Leser.** `python3 -I rust/paket/kreuzbau-crates.py windows-x64` liest die Datei und schreibt eine Crate je Zeile, sortiert, auf stdout: die Crates der `bin:`-Quellen und jede Crate des Workspace, von der sie für das Ziel ihres Programms abhängen (Absatz „Ziel je Programm“ unten; Entscheid des Orchestrators, 05.12.2026; alt: „für `x86_64-pc-windows-msvc` abhängen“), je Ziel mit `cargo metadata --format-version 1 --offline --locked --filter-platform <ziel>`, zuerst für `x86_64-pc-windows-msvc` (alt: nur `cargo metadata --format-version 1 --offline --locked --filter-platform x86_64-pc-windows-msvc`; gezählt werden normale und Bau-Abhängigkeiten, nicht Abhängigkeiten nur für Tests, weil das Paket sie nie enthält). Herkunft des Ziels: Entscheid des Orchestrators, 02.12.2026 (das Tor für msvc ist bindend); alt: „für `x86_64-pc-windows-gnu` abhängen (`cargo metadata --format-version 1 --offline --locked --filter-platform x86_64-pc-windows-gnu`)“. Er nutzt nur die Standardbibliothek. Er schreibt nur bei Exit 0 auf stdout. Exit `64` Aufruf falsch (genau ein Argument, eine bekannte Plattform); `65` die Datei fehlt, ist leer oder hat keine `bin:`-Quelle, hat eine Zeile in falscher Form, nennt eine Crate, die kein Mitglied des Workspace ist, oder ein Programm, das die Crate nicht hat; `70` `cargo metadata` scheitert (auch bei fehlender oder veralteter `Cargo.lock`); `127` `cargo` fehlt. Jeder Exit ungleich 0 und jede leere Ausgabe macht das Tor rot. Die Tests stehen in `rust/paket/test_bau.py` (Klasse `Kreuzbau`).
+
+**Ziel je Programm (Nachtrag 05.12.2026).** Herkunft: Entscheid des Orchestrators, 05.12.2026. Das Paket baut `bin/modellweg.exe` für
+`x86_64-pc-windows-gnu` und jedes andere Programm für `x86_64-pc-windows-msvc`. Grund: Nur der gnu-Bau trägt Betriebsart 2 mit OpenSSL
+aus der Quelle; unter msvc baut `modellweg` ohne sie und lehnt sie beim Start ab (Vertrag `modellweg`, Abschnitt 17a.10, Punkt 9,
+Lieferziel). Das Ziel steht in genau einer Tabelle: `PROGRAMM_ZIELE` in `rust/paket/kreuzbau-crates.py`, mit genau einem Eintrag
+`modellweg` -> `x86_64-pc-windows-gnu`. Der Schlüssel ist der Programmname der Quelle `bin:<crate>:<programm>`, wortgleich. Ein Programm,
+das die Tabelle nicht nennt, hat das Ziel `x86_64-pc-windows-msvc`; nie umgekehrt. Jeder Leser des Ziels nimmt es nur aus dieser Tabelle,
+über die Funktion `ziel_von` des Lesers:
+
+- **Kreuzbau-Tor.** `kreuzbau-crates.py windows-x64` folgt für jedes Programm dem Graphen seines Ziels und gibt die Vereinigung aus.
+- **Bau der Programme** (Schritt 2 und Tor `crt`). `python3 -I rust/paket/kreuzbau-crates.py --programme windows-x64` schreibt je Quelle
+  `bin:` eine Zeile `<crate> <programm> <ziel>`, sortiert nach Programm, und ruft kein `cargo` auf. Exit 64 bei falschem Aufruf, 65 bei einer
+  Liste wie oben; nur bei Exit 0 steht etwas auf stdout.
+- **Stufen** (`bau.py stufen-windows`, Schritte 4 bis 6). Ein Programm mit dem Ziel gnu kommt aus `--bindir-gnu`, nie aus `--bindir`.
+  Ohne `--bindir-gnu` fehlt seine Quelle (`paket.quelle_fehlt`; mit `--geruest` ein Eintrag unter `fehlend`). Nennt die Tabelle ein anderes
+  Ziel, endet der Befehl mit 65 und `paket.ziel_unbekannt`; ist sie nicht lesbar, mit 70 und `paket.ziel_unbekannt`.
+- **`bau.py crt` und der MSI-Bau** (Schritt 7). Abschnitt „Kreuzbau für msvc und C-Laufzeit“, Absatz „Regeln für die gnu-Datei“.
+
+`bau.py` lädt die Tabelle aus der Datei neben sich (`LESER_DATEI`) und erst dann, wenn es ein Ziel braucht; `fremd` und `lieferliste`
+laufen ohne sie. Tests: `rust/paket/test_bau.py`, Klassen `Kreuzbau` (Graph je Ziel, `--programme`, die echte Liste), `CrtZielJeProgramm`
+(genau ein Eintrag, Rückfall auf msvc) und `MsiBau` (Stufen aus `--bindir-gnu`, `crt` im MSI-Bau nach dem Programm der Positivliste).
 
 **Das Tor.** Das Kreuzbau-Tor führt `cargo clippy --locked --target x86_64-pc-windows-gnu --all-targets -p <crate> ... -- -D warnings` für die Crates dieser Ausgabe aus und nie mit `--workspace`, weil Crates nur für Linux (zum Beispiel `halter`) unter Windows nicht bauen sollen. Fehlt das Ziel oder der Linker, ist das Tor rot (fail closed). Das Tor selbst liegt im Bauablauf auf dem Linux-Bauhost und nicht in diesem Vertrag; dieser Nachtrag legt nur fest, woher seine Crate-Liste kommt.
 
@@ -2422,10 +2443,12 @@ Filter-Engine. Gemessen im MSI-Bau der VM am 04.12.2026: `paket.crt_fremd_dll` n
 weiterer Befund. Dazu kommt `firewallapi.dll` (System32), die Liste der Loopback-Ausnahmen der App-Container
 (`NetworkIsolationGetAppContainerConfig`, `NetworkIsolationSetAppContainerConfig`). `rust/crates/plattform` und
 `rust/crates/plattform-helfer` binden sie, also `wb-plattform.exe` und `wb-helfer.exe`. Gemessen im MSI-Bau der VM am 05.12.2026:
-`paket.crt_fremd_dll` nur für `wb-plattform.exe` mit `firewallapi.dll`, kein weiterer Befund (Nachtrag 05.12.2026).
+`paket.crt_fremd_dll` nur für `wb-plattform.exe` mit `firewallapi.dll`, kein weiterer Befund (Nachtrag 05.12.2026). Dazu kommt
+`user32.dll` (KnownDLL). `modellweg.exe` für `x86_64-pc-windows-gnu` importiert sie über OpenSSL aus der Quelle. Gemessen auf dem
+Linux-Bauhost am 05.12.2026 mit `llvm-objdump -p` am gnu-Bau von `modellweg` (OpenSSL 3.6.3 aus `openssl-src` 300.6.1+3.6.3): die einzige DLL außerhalb dieser Liste (Entscheid des Orchestrators, 05.12.2026).
 
 **Prüfung der Regel.** `python3 -I rust/paket/bau.py crt <programm> …` liest die Importtabelle, die Tabelle der verzögerten Importe
-und das Load Config Directory jeder PE32+-Datei. Grün ist ein Programm, das `VCRUNTIME140.dll` importiert und sonst nur DLLs aus zwei festen Listen und API-Sätze:
+und das Load Config Directory jeder PE32+-Datei. Grün ist ein Programm mit dem Ziel msvc (Absatz „Ziel je Programm“), das `VCRUNTIME140.dll` importiert und sonst nur DLLs aus zwei festen Listen und API-Sätze:
 
 - die DLLs des Merge Modules (`CRT_MSM_DLL` in `bau.py`, gemessen aus dessen CAB): `concrt140.dll`, `msvcp140.dll`, `msvcp140_1.dll`,
   `msvcp140_2.dll`, `msvcp140_atomic_wait.dll`, `msvcp140_codecvt_ids.dll`, `vccorlib140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`,
@@ -2458,6 +2481,50 @@ Werte, ohne Load Config, `Size` 0x40 und 79, abgeschnittene Struktur). Abgleich 
 Programme eines msvc-Baus mit dieser Zeile liefert der Leser `0x800`, gleich `llvm-readobj --coff-load-config` (LLVM 23.1.4); `Size`
 und die Größe im Data Directory 10 sind dort je `0x140`. alt: „`python3 -I rust/paket/bau.py crt <programm> …` liest die Importtabelle
 und die Tabelle der verzögerten Importe jeder PE32+-Datei.“
+
+**Regeln für die gnu-Datei und Kennzeichen des PE-Kopfs (Nachtrag 05.12.2026).** Herkunft: Entscheid des Orchestrators, 05.12.2026,
+Auflage 2 zum Ziel je Programm. `bau.py crt` prüft jede Datei nach den Regeln ihres Ziels, fail closed. Das Ziel kommt aus `PROGRAMM_ZIELE`
+(Absatz „Ziel je Programm“) über das Programm der Datei: Auf der Befehlszeile ist das Programm der Dateiname ohne `.exe` (so schreibt
+`cargo` es; die Endung ohne Rücksicht auf Groß- und Kleinschreibung, der Name wortgleich). Im MSI-Bau (Schritt 7) ist es das Programm der
+Quelle `bin:<crate>:<programm>` der Positivliste, auch wo der Dateiname abweicht (`lib/wb-halter.exe` ist `werkbank-halter`).
+
+- **Ziel msvc:** wie „Prüfung der Regel“ oben.
+- **Ziel gnu:** Die Datei importiert nur DLLs von Windows (`SYSTEM_DLL`), `ucrtbase.dll` und API-Sätze (darunter die UCRT
+  `api-ms-win-crt-*`). `VCRUNTIME140.dll` wird nicht verlangt. Eine DLL des Merge Modules ist ein Bau für das falsche Ziel. `msvcrt.dll`
+  und jede andere DLL sind fremd.
+- **Beide Ziele:** keine DLL der Laufzeit von GCC (Namen mit dem Anfang `libgcc_s`, `libwinpthread` oder `libstdc++`, ohne Rücksicht auf
+  Groß- und Kleinschreibung; `GNU_LAUFZEIT` in `bau.py`); `DependentLoadFlags` = `0x800` wie „Prüfung der Ladeflagge“ oben; im Feld
+  `DllCharacteristics` des optionalen Kopfs (Versatz 70, 2 Byte; PE-Dokumentation von Microsoft, „DLL Characteristics“) die drei
+  Kennzeichen `IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE` (0x0040), `IMAGE_DLLCHARACTERISTICS_NX_COMPAT` (0x0100) und
+  `IMAGE_DLLCHARACTERISTICS_HIGH_ENTROPY_VA` (0x0020); weitere Kennzeichen sind ohne Belang (`PE_MERKMALE` in `bau.py`).
+
+Neue Codes (Exit 65, Präfix `paket.`, je Befund eine Zeile `<code>: <grund>: <pfad>: <detail>`):
+
+| Code | Bedeutung |
+|---|---|
+| `crt_ziel_falsch` | eine Datei mit dem Ziel gnu lädt eine DLL des Merge Modules, etwa `VCRUNTIME140.dll`: Sie ist für msvc gebaut. Detail: die DLL |
+| `crt_gnu_laufzeit` | eine Datei (beide Ziele) lädt eine DLL der Laufzeit von GCC (`libgcc_s*`, `libwinpthread*`, `libstdc++*`). Detail: die DLL |
+| `crt_ohne_dynamic_base` | `DllCharacteristics` ohne `DYNAMIC_BASE` (kein ASLR). Detail: der Wert des Felds, etwa `0x0120` |
+| `crt_ohne_nx_compat` | `DllCharacteristics` ohne `NX_COMPAT` (kein DEP). Detail: der Wert des Felds |
+| `crt_ohne_high_entropy_va` | `DllCharacteristics` ohne `HIGH_ENTROPY_VA` (ASLR ohne 64-Bit-Streuung). Detail: der Wert des Felds |
+| `crt_ziel_unbekannt` | die Tabelle nennt für das Programm ein Ziel außer msvc und gnu, oder `kreuzbau-crates.py` fehlt neben `bau.py` oder ist nicht ladbar |
+
+Weiter gelten `crt_fremd_dll` (für gnu: weder Windows noch UCRT), `crt_ohne_vcruntime` (nur msvc), `crt_ladeflag_*` und `crt_pe_form`.
+
+Gemessen am 05.12.2026 auf dem Linux-Bauhost am gnu-Bau von `modellweg` (`x86_64-w64-mingw32-gcc` 16.2.0, GNU ld 2.47, mingw-w64-crt
+14.0.0; OpenSSL 3.6.3 aus `openssl-src` 300.6.1+3.6.3): `DllCharacteristics` 0x0160 (alle drei Kennzeichen), Importe nur aus Windows und der
+UCRT (darunter `USER32.dll`, siehe „Gemessene Importe“), keine DLL der Laufzeit von GCC, kein `msvcrt.dll`. **Kein Load Config Directory**
+(Data Directory 10 leer): Ohne ein Symbol `_load_config_used` im Programm schreibt GNU ld keines. Die Ladeflagge bleibt Pflicht für beide
+Ziele (Entscheid des Orchestrators, 05.12.2026, keine Lockerung). `modellweg.exe` ist darum im Tor `crt` rot mit `crt_ladeflag_fehlt`, bis das
+Crate `modellweg` für `target_env = "gnu"` ein `_load_config_used` mit `Size` 0x140 und `DependentLoadFlags` 0x800 trägt. Gemessen an einem
+C-Programm mit GNU ld 2.47: Ein solches Symbol (typisierte Struktur oder Byte-Feld von 0x140 Byte, Ausrichtung 8) ergibt Data Directory 10
+mit 0x140 und `DependentLoadFlags` 0x800 (`llvm-readobj --coff-load-config`); für Rust nicht gemessen.
+
+**Kontrollmutanten.** Je Prüfung ein Test, der eine Datei so ändert, dass genau diese Prüfung mit ihrem Code rot wird: `test_bau.py`, Klasse
+`CrtKontrollmutanten` (ein Importname wird an Ort und Stelle überschrieben, ein Bit in `DllCharacteristics` gelöscht oder `DependentLoadFlags`
+auf 0 gesetzt). Basis sind echte Bauten, wenn `WB_CRT_ECHT_GNU` (ein `modellweg.exe` für gnu) und `WB_CRT_ECHT_MSVC` (ein Programm für msvc,
+so benannt, wie `cargo` es schreibt) gesetzt sind, sonst synthetische PE32+-Dateien mit den gemessenen Importen. Eine Basis darf schon rot
+sein (der gnu-Bau ohne Load Config); die Mutante fügt den Codes der Basis genau ihren Code hinzu. Fälle der Regeln: Klasse `CrtZielJeProgramm`.
 
 **Herkunft des Merge Modules** (gemessen am 01.12.2026 auf dem Linux-Bauhost; Paketmanifest aus dem Werkzeugordner des
 Kreuzbaus, nur gelesen; das Paket selbst ohne Konto geladen):
@@ -2563,7 +2630,7 @@ eingerückte Zeilen auf stderr):
 
 | Befehl | Schritt | Wirkung | Exit |
 |---|---|---|---|
-| `stufen-windows --rust R --bindir B --stufe S --version V [--fremd F] [--geruest]` | 4 bis 6 | prüft erst die Lieferliste (wie `lieferliste`), stuft genau die Dateien der Positivliste an ihre Ziele (`bin:` aus `B/<programm>.exe`, `datei:` aus dem Arbeitsbaum, `erzeugt:sbom` aus den SBOMs von `./gates.sh licenses`, `fremd:` aus `F/<ziel>` mit der sha256 der Zeile) und schreibt `manifest.json` in den Produktordner. Mit `--geruest` fehlen Quellen ohne Fehler, die Zeilen `fremd:` bleiben weg, und `bau` ist `test` | 0; 65; 70 ohne SBOM |
+| `stufen-windows --rust R --bindir B [--bindir-gnu G] --stufe S --version V [--fremd F] [--geruest]` | 4 bis 6 | prüft erst die Lieferliste (wie `lieferliste`), stuft genau die Dateien der Positivliste an ihre Ziele (`bin:` aus `B/<programm>.exe`, für ein Programm mit dem Ziel gnu aus `G/<programm>.exe` (Absatz „Ziel je Programm“; 65 oder 70 mit `ziel_unbekannt`), `datei:` aus dem Arbeitsbaum, `erzeugt:sbom` aus den SBOMs von `./gates.sh licenses`, `fremd:` aus `F/<ziel>` mit der sha256 der Zeile) und schreibt `manifest.json` in den Produktordner. Mit `--geruest` fehlen Quellen ohne Fehler, die Zeilen `fremd:` bleiben weg, und `bau` ist `test` | 0; 65; 70 ohne SBOM |
 | `wxs --rust R --stufe S --version V --aus DATEI [--geruest]` | 7 (Teil) | schreibt die Quelldatei aus dem gestuften Baum, seinem Manifest und den Schlüsseln von `localdumps.txt` (65, wenn die Liste wie bei `lieferliste` rot ist oder fehlt: `localdumps_fehlt`; Nachtrag Teil B3; alt: „aus dem gestuften Baum und seinem Manifest“) | 0; 65; 64 |
 | `msi --rust R --stufe S --version V --msm-paket VSIX --ausgabe A --arbeit W [--wix EXE] [--geruest]` | 7 | in dieser Reihenfolge: zuerst die Fassung: `--version` gleich der Fassung des Crates `dienst` aus `crates/dienst/Cargo.toml` oder, bei `version.workspace = true`, aus `[workspace.package]` des Workspace (65, `version_dienst`, auch wenn die Fassung nicht lesbar ist; OPEN 52 (a), Entscheid des Orchestrators, 03.12.2026; alt: ohne diese Prüfung), dann die Zeile von `merge-module.txt` (65 wie `lieferliste`), die sha256 des Pakets und des Merge Modules darin (70, `mergemodul_paket_sha`, `mergemodul_nicht_im_paket`, `mergemodul_sha`; erst danach entpackt er das Modul unverändert nach `W`), Baum und Manifest (65), `crt` über jedes eigene Programm des Baums (65 mit dem Code von `crt`), die Marke der Attrappe in diesen Programmen (65, `attrappe_im_programm`; beide Prüfungen auch mit `--geruest`; Entscheid des Orchestrators, 02.12.2026; alt: „Baum und Manifest (65), die Quelldatei `W/wb.wxs`“), die Quelldatei `W/wb.wxs`; außerhalb von Windows endet er hier mit 127 und `wix_nur_windows`; dann `wix --version` (127, `wix_fehlt` oder `wix_fassung`: die letzte Zeile ist `5.0.2` oder `5.0.2+aa65968c…`), dann `wix build -arch x64 -pdbtype none -intermediatefolder W/zwischen -d Stufe=S -d MergeModul=W/Microsoft_VC143_CRT_x64.msm -o A/wb-<version>-windows-x64-unsigniert.msi W/wb.wxs` (70, `wix_build`) und die Kopie `A/wb-<version>-windows-x64.manifest.json`. Bei Erfolg steht der Pfad der MSI auf stdout | 0; 65; 70; 127 |
 | `msi-tor --rust R --stufe S --version V --tabellen DATEI [--geruest]` | nach 7 | das Tabellentor (unten), mit den Schlüsseln von `localdumps.txt` wie `wxs` | 0; 65 |
@@ -4087,7 +4154,7 @@ Die Zusagen des deb stehen im Teil A (ZL1 bis ZL7), die Außentests des deb dort
 | Z11 | Der erste Start jedes Programms nach der Installation dauert nicht länger als beim zweiten Start plus die Zeit des Echtzeitschutzes, weil die Installation es vorgestartet hat (A126). | AT-7 |
 | Z12 | Die MSI enthält keine aus WiX stammende Datei (keine Erweiterungsbibliothek in der Binary-Tabelle, kein WiX-Bootstrapper). | AT-8 (zusätzlich: Binary-Tabelle der MSI auflisten) |
 | Z13 | Für jedes Programm mit Startprüfung und für `wb-plattform.exe` (ohne Startprüfung; Teil A2, Punkt 1) setzt die MSI unter `LocalDumps` einen Schlüssel mit `DumpCount` 0, der genau wie die gelieferte Datei heißt (Nachtrag 01.12.2026, Entscheid des Orchestrators). | `bau.py lieferliste`, Tests `Lieferliste`, `LieferlisteEcht`; im MSI-Bau der Vergleich mit der Tabelle `Registry` (Teil B); AT-14 |
-| Z14 | Jedes Programm des Windows-Pakets bindet die C-Laufzeit dynamisch, importiert `VCRUNTIME140.dll` und lädt sonst nur DLLs des Merge Modules `Microsoft_VC143_CRT_x64.msm` und DLLs von Windows; die MSI bringt das Merge Module unverändert mit (Entscheid des Orchestrators, 01.12.2026, Option B; alt: „bindet die C-Laufzeit statisch und lädt keine DLL des Visual-C++-Redistributable“). | `bau.py crt`, Tests `CrtMergeModule`; `bau.py lieferliste` (`merge-module.txt`); AT-15 |
+| Z14 | Jedes Programm des Windows-Pakets mit dem Ziel msvc (alle außer `modellweg.exe`, Absatz „Ziel je Programm“; Entscheid des Orchestrators, 05.12.2026; alt: „Jedes Programm des Windows-Pakets“) bindet die C-Laufzeit dynamisch, importiert `VCRUNTIME140.dll` und lädt sonst nur DLLs des Merge Modules `Microsoft_VC143_CRT_x64.msm` und DLLs von Windows; die MSI bringt das Merge Module unverändert mit (Entscheid des Orchestrators, 01.12.2026, Option B; alt: „bindet die C-Laufzeit statisch und lädt keine DLL des Visual-C++-Redistributable“). | `bau.py crt`, Tests `CrtMergeModule`; `bau.py lieferliste` (`merge-module.txt`); AT-15 |
 
 ## Außentests (Windows-VM, Teil B)
 
@@ -4113,6 +4180,31 @@ Alle laufen in einer Windows-VM (eigener Schnappschuss je Lauf, kein Token in de
 | AT-16 | frisch installiertes Paket (Vertrag `windows-einschluss`, Abschnitt „Admin-Helfer (`helfer`)“; Entscheid des Orchestrators, 04.12.2026) | `sc.exe qc wb-helfer`, `sc.exe query wb-helfer` | `SERVICE_START_NAME` `LocalSystem`, `START_TYPE` 2 (`AUTO_START`), `STATE` 4 (`RUNNING`), keine Abhängigkeit; `wb-halter` und `wb-plattform` laufen unter `NT SERVICE\<name>` | **nicht gemessen** |
 | AT-17 | installiertes Paket, ein Projekt mit Ausnahme angelegt, je ein Lauf ohne und mit `PURGE=1` | `msiexec /x <msi>` bzw. `msiexec /x <msi> PURGE=1`; danach `sc.exe query wb-helfer`, `netsh wfp show state` (oder `FwpmProviderGetByKey0`, `FwpmSubLayerGetByKey0` und eine Aufzählung der Filter je Sublayer) | in beiden Läufen: kein Dienst `wb-helfer` (Fehler 1060); kein Provider `e3b7e26e-8845-4759-b12e-37818fcb6220`, kein Sublayer `bcfd7911-9d24-48a5-b60b-dbd6d098ef71` oder `e98eae53-ef17-4f11-8c2f-1fb33f0d0ed1`; kein Filter in diesen Sublayern; im Protokoll von `msiexec` liegt `StopServices` vor `WbEntfernen` bzw. `WbEntfernenAlles` | **nicht gemessen** |
 | AT-18 | Version 1 installiert, `wb-helfer` läuft, Paket der Version 2 | Version 2 einspielen; danach `sc.exe qc wb-helfer` und `sc.exe query wb-helfer` | der Dienst besteht weiter, Konto `LocalSystem`, Start 2, `STATE` 4 (`RUNNING`); `WbEntfernen` und `WbEntfernenAlles` laufen nicht | **nicht gemessen** |
+| AT-19 | frische VM ohne Firmen-CA, die MSI des Lieferstands installiert (Nachtrag 05.12.2026; Entscheid des Orchestrators, 05.12.2026, Auflage 3) | vor jeder Windows-Auslieferung: `bin\modellweg.exe` aus `%ProgramFiles%\agent-workbench\` mit Betriebsart 2 starten, Zielliste mit `"ca_zulassung": "offen"` (Ablauf unten) | Exit 78, erste Zeile auf stderr beginnt mit `mw.ca_nicht_zugelassen`; keine Bereitzeile, keine Verbindung nach außen | Rückgabewert, erste Zeile, sha256 der Datei gegen `manifest.json` |
+
+**Ablauf und Urteile von AT-19 (Lauf der gnu-Datei).** Herkunft: Entscheid des Orchestrators, 05.12.2026, Auflage 3. Der Lauf zeigt, dass das
+gelieferte `modellweg.exe` der gnu-Bau mit Betriebsart 2 ist: Es lädt aus der MSI, nimmt `--betriebsart kopf-einsetzen` an und hält an der
+Grenze, die ohne Zulassung der Firmen-CA fail closed ist (Vertrag `modellweg`, Teil C, „Zulassung der CA durch die Organisation“; 17a.10,
+Schritt 2). Er braucht keinen Halter, keinen Dienstteil, kein Netz und kein Token.
+
+1. Die sha256 von `%ProgramFiles%\agent-workbench\bin\modellweg.exe` gleicht dem Eintrag `bin/modellweg.exe` in `manifest.json` der MSI.
+2. In einem eigenen Testordner der VM eine Zielliste mit der Form aus Teil C des Vertrags `modellweg` und `"ca_zulassung": "offen"`, dazu
+   ein Paar aus Schlüssel und Zertifikat einer Wegwerf-CA nach Abschnitt 13.5 und einen leeren Protokollordner anlegen.
+3. Als normale Person, mit `WB_MODELLWEG_SCHEIN` in der Form aus 17a.3 („Schein je Anfrage“), aufrufen:
+   `modellweg.exe --betriebsart kopf-einsetzen --sitzung <sitzung> --route <route> --protokoll <ordner> --zielliste <datei>
+   --ca-schluessel <datei> --ca-zertifikat <datei>` (17a.10, „Aufruf“); Rückgabewert und stderr festhalten.
+
+| Urteil | Beobachtung |
+|---|---|
+| grün | Exit 78, erste Zeile auf stderr beginnt mit `mw.ca_nicht_zugelassen`, sha256 gleich dem Manifest |
+| rot: nicht gebaut | Exit 64 mit `mw.betriebsart_unbekannt`: Die Datei hat keine Betriebsart 2, etwa ein msvc-Bau |
+| rot: lädt nicht | der Prozess endet mit einem Ladefehler, etwa `0xC0000135` (DLL fehlt) oder `0xC000007B`, oder es erscheint ein Fenster des Laders |
+| rot: über die Grenze | Exit 0, eine Bereitzeile, eine Verbindung nach außen oder ein Code eines späteren Schritts (etwa 75 `mw.dienstteil_fehlt`) |
+| rot: fremde Datei | die sha256 weicht vom Manifest ab |
+| nicht prüfbar (zählt rot) | ein anderer Code vor Schritt 2, etwa 64 `mw.aufruf` oder 78 `mw.umgebung_unsicher`, oder 78 `mw.ca_ungueltig`: der Aufbau des Laufs ist falsch, nicht die Datei; Lauf berichtigen und wiederholen |
+
+Der Lauf ersetzt `bau.py crt` nicht. **Nicht gemessen** (Stand 05.12.2026); den Satz für die VM baut der Orchestrator.
+
 
 ## Abstimmung mit den anderen Bausteinen
 

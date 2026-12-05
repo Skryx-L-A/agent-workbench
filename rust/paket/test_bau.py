@@ -4559,6 +4559,66 @@ programm lib/bun/bun.exe fremd:bun:1.4.4:cb1d8e6564e655e49d30cead359750a1cbbd12f
         ergebnis = self.lauf("windows-x64")
         self.assertEqual((ergebnis.returncode, ergebnis.stdout, ergebnis.stderr), (0, "e\nf\nz\n", ""))
 
+    def modellweg_crate(self):
+        # the program modellweg (the one entry of PROGRAMM_ZIELE, target gnu): needs c only under target_env gnu and z only under msvc
+        self.schreiben(os.path.join("crates", "mw", "Cargo.toml"), self.crate(
+            "mw", "[target.'cfg(target_env = \"msvc\")'.dependencies]\nz = { path = \"../z\" }\n"
+                  "[target.'cfg(target_env = \"gnu\")'.dependencies]\nc = { path = \"../c\" }\n", "modellweg"))
+        self.schreiben(os.path.join("crates", "mw", "src", "lib.rs"), "")
+        self.schreiben(os.path.join("crates", "mw", "src", "main.rs"), "fn main() {}\n")
+        lock = subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=self.rust, capture_output=True, check=False)
+        self.assertEqual(lock.returncode, 0, lock.stderr.decode())
+
+    def test_the_program_modellweg_walks_the_graph_of_gnu(self):
+        # contract paket, "Ziel je Programm": each program counts the dependencies of its own target
+        self.modellweg_crate()
+        self.schreiben("paket/windows-x64/lieferumfang.txt", "programm bin/modellweg.exe bin:mw:modellweg\n")
+        ergebnis = self.lauf("windows-x64")
+        self.assertEqual((ergebnis.returncode, ergebnis.stdout, ergebnis.stderr), (0, "c\nmw\n", ""))
+        # with an msvc program beside it the output is the union; e needs z only under msvc, so z comes back through e
+        self.schreiben("paket/windows-x64/lieferumfang.txt", "programm bin/modellweg.exe bin:mw:modellweg\nprogramm bin/e.exe bin:e:e-prog\n")
+        self.schreiben(os.path.join("crates", "e", "Cargo.toml"), self.crate(
+            "e", "[target.'cfg(target_env = \"msvc\")'.dependencies]\nz = { path = \"../z\" }\n", "e-prog"))
+        lock = subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=self.rust, capture_output=True, check=False)
+        self.assertEqual(lock.returncode, 0, lock.stderr.decode())
+        ergebnis = self.lauf("windows-x64")
+        self.assertEqual((ergebnis.returncode, ergebnis.stdout, ergebnis.stderr), (0, "c\ne\nmw\nz\n", ""))
+
+    def test_the_reader_asks_cargo_for_each_target_of_a_program(self):
+        # a stand-in cargo records every call and answers with an empty graph, so the reader ends with 70 after the first call
+        attrappe = os.path.join(self.wurzel, "attrappe")
+        os.makedirs(attrappe)
+        aufruf = os.path.join(self.wurzel, "aufruf.txt")
+        with open(os.path.join(attrappe, "cargo"), "w", encoding="utf-8") as f:
+            f.write(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{aufruf}"\nexit 1\n')
+        os.chmod(os.path.join(attrappe, "cargo"), 0o755)
+        self.schreiben("paket/windows-x64/lieferumfang.txt", "programm bin/modellweg.exe bin:mw:modellweg\n")
+        ergebnis = self.lauf("windows-x64", env={"PATH": attrappe + os.pathsep + "/usr/bin:/bin"})
+        self.rot(ergebnis, "cargo metadata scheitert")
+        self.assertEqual(lesen(aufruf), "metadata --format-version 1 --offline --locked --filter-platform x86_64-pc-windows-gnu\n")
+
+    def test_programme_prints_crate_program_and_target_without_cargo(self):
+        self.schreiben("paket/windows-x64/lieferumfang.txt", self.LISTE + "programm bin/modellweg.exe bin:mw:modellweg\n")
+        leer = os.path.join(self.wurzel, "ohne-cargo")
+        os.makedirs(leer)
+        ergebnis = self.lauf("--programme", "windows-x64", env={"PATH": leer})
+        self.assertEqual((ergebnis.returncode, ergebnis.stderr), (0, ""))
+        self.assertEqual(ergebnis.stdout, "a a-prog x86_64-pc-windows-msvc\ne e-prog x86_64-pc-windows-msvc\n"
+                                          "mw modellweg x86_64-pc-windows-gnu\n")
+        for argumente in (("--programme",), ("--programme", "macos-arm64"), ("--programme", "windows-x64", "x"),
+                          ("windows-x64", "--programme"), ("--programm", "windows-x64")):
+            with self.subTest(argumente=argumente):
+                self.rot(self.lauf(*argumente))
+        self.schreiben("paket/windows-x64/lieferumfang.txt", "programm bin/a.exe quelle:a\n")
+        self.rot(self.lauf("--programme", "windows-x64"), "ohne bekannte Form")
+
+    def test_the_real_list_names_modellweg_as_the_one_gnu_program(self):
+        ergebnis = self.lauf("--programme", "windows-x64", leser=self.LESER)
+        self.assertEqual(ergebnis.returncode, 0, ergebnis.stderr)
+        zeilen = [z.split(" ") for z in ergebnis.stdout.splitlines()]
+        self.assertIn(["modellweg", "modellweg", "x86_64-pc-windows-gnu"], zeilen)
+        self.assertEqual([z for z in zeilen if z[2] != "x86_64-pc-windows-msvc"], [["modellweg", "modellweg", "x86_64-pc-windows-gnu"]])
+
     def test_a_source_that_is_not_bin_adds_no_crate(self):
         self.schreiben("paket/windows-x64/lieferumfang.txt", "programm bin/e.exe bin:e:e-prog\ndaten lizenzen/sbom.cdx.json erzeugt:sbom\n")
         ergebnis = self.lauf("windows-x64")
@@ -5925,10 +5985,11 @@ class PolicyVorlage(unittest.TestCase):
         self.assertTrue(r.stderr.startswith("paket.vorlage_form: "), r.stderr)
 
 
-def pe(dlls=(), verzoegert=(), magie=0x20B, ladeflag=0x800, lc_groesse=0x140, lc_bytes=None):
+def pe(dlls=(), verzoegert=(), magie=0x20B, ladeflag=0x800, lc_groesse=0x140, lc_bytes=None, merkmale=0x160):
     """A minimal PE32+ file with one section that holds the import table, the delay import table, the names and a load config
     (IMAGE_LOAD_CONFIG_DIRECTORY64 with Size `lc_groesse` and DependentLoadFlags `ladeflag` at offset 78; `ladeflag=None` leaves data
-    directory 10 empty; `lc_bytes` cuts the structure in the file to that many bytes at the end of the section)."""
+    directory 10 empty; `lc_bytes` cuts the structure in the file to that many bytes at the end of the section). DllCharacteristics
+    `merkmale` at offset 70 of the optional header: 0x160 is DYNAMIC_BASE, NX_COMPAT and HIGH_ENTROPY_VA, as both real builds carry."""
     va, roh_ort = 0x1000, 0x200
     n_imp, n_vz = len(dlls), len(verzoegert)
     imp_ort = 0
@@ -5956,6 +6017,7 @@ def pe(dlls=(), verzoegert=(), magie=0x20B, ladeflag=0x800, lc_groesse=0x140, lc
         daten += bytes((-len(daten)) % 0x200)
     opt = bytearray(240)
     struct.pack_into("<H", opt, 0, magie)
+    struct.pack_into("<H", opt, 70, merkmale)
     struct.pack_into("<I", opt, 108, 16)
     struct.pack_into("<II", opt, 112 + 8, va + imp_ort if n_imp else 0, 20 * (n_imp + 1))
     struct.pack_into("<II", opt, 112 + 8 * 10, va + lc_ort if ladeflag is not None else 0, lc_groesse if ladeflag is not None else 0)
@@ -6106,6 +6168,307 @@ class CrtMergeModule(unittest.TestCase):
         self.assertTrue(r.stderr.startswith("paket.crt_fremd_dll: "), r.stderr)
         r = subprocess.run([sys.executable, "-I", "-B", BAU, "crt", gruen], capture_output=True, text=True, check=False)
         self.assertEqual((r.returncode, r.stdout), (0, "crt: gruen\n"), r.stderr)
+
+
+class CrtZielJeProgramm(unittest.TestCase):
+    """The target per program (contract paket, "Lieferumfang Windows und Kreuzbau-Tor", paragraph "Ziel je Programm", and part B, "Regeln
+    für die gnu-Datei"; decision of the orchestrator, 05.12.2026): one table PROGRAMM_ZIELE in kreuzbau-crates.py with exactly the entry
+    modellweg -> x86_64-pc-windows-gnu; `bau.py crt` checks each file by the rules of its target. The gnu file imports only DLLs of Windows
+    and the UCRT, never the runtime of GCC; both targets carry DependentLoadFlags 0x800 and DYNAMIC_BASE, NX_COMPAT, HIGH_ENTROPY_VA."""
+
+    # the imports of modellweg.exe for x86_64-pc-windows-gnu with OpenSSL built from source (measured on a Linux build host on 05.12.2026 with
+    # llvm-objdump -p; build of development with mode 2 under Windows and OpenSSL 3.6.3 from openssl-src 300.6.1+3.6.3)
+    GNU_GEMESSEN = ("ADVAPI32.dll", "CRYPT32.dll", "KERNEL32.dll", "api-ms-win-crt-convert-l1-1-0.dll", "api-ms-win-crt-environment-l1-1-0.dll",
+                    "api-ms-win-crt-filesystem-l1-1-0.dll", "api-ms-win-crt-heap-l1-1-0.dll", "api-ms-win-crt-locale-l1-1-0.dll",
+                    "api-ms-win-crt-math-l1-1-0.dll", "api-ms-win-crt-private-l1-1-0.dll", "api-ms-win-crt-runtime-l1-1-0.dll",
+                    "api-ms-win-crt-stdio-l1-1-0.dll", "api-ms-win-crt-string-l1-1-0.dll", "api-ms-win-crt-time-l1-1-0.dll",
+                    "api-ms-win-crt-utility-l1-1-0.dll", "USER32.dll", "WS2_32.dll", "advapi32.dll", "api-ms-win-core-synch-l1-2-0.dll",
+                    "bcryptprimitives.dll", "crypt32.dll", "kernel32.dll", "ntdll.dll", "secur32.dll", "ws2_32.dll")
+    GCC_LAUFZEIT = ("libgcc_s_seh-1.dll", "libwinpthread-1.dll", "libstdc++-6.dll", "LIBGCC_S_DW2-1.DLL")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bau = modul_laden("bau_crt_ziel", BAU)
+        cls.leser = modul_laden("kreuzbau_ziel", os.path.join(HIER, "kreuzbau-crates.py"))
+
+    def setUp(self):
+        self.ordner = tempfile.mkdtemp(prefix="wb-crt-ziel-test-")
+
+    def tearDown(self):
+        shutil.rmtree(self.ordner, ignore_errors=True)
+
+    def datei(self, roh, name):
+        pfad = os.path.join(self.ordner, name)
+        with open(pfad, "wb") as f:
+            f.write(roh)
+        return pfad
+
+    def codes(self, roh, name="modellweg.exe"):
+        return [p[0] for p in self.bau.crt_pruefen([self.datei(roh, name)])]
+
+    def test_the_table_has_exactly_the_one_entry_of_modellweg(self):
+        self.assertEqual(self.leser.PROGRAMM_ZIELE, {"modellweg": "x86_64-pc-windows-gnu"})
+        self.assertEqual(self.leser.ZIELE, {"windows-x64": "x86_64-pc-windows-msvc"})
+        self.assertEqual(self.bau.programm_ziel("modellweg"), "x86_64-pc-windows-gnu")
+        # an unknown program falls back to msvc, never the other way round
+        for programm in ("wb-plattform", "werkbank-halter", "Modellweg", "modellweg.exe", "modellweg-x", "", "gibtsnicht"):
+            with self.subTest(programm=programm):
+                self.assertEqual(self.bau.programm_ziel(programm), "x86_64-pc-windows-msvc")
+        self.assertEqual(self.bau.LESER_DATEI, os.path.join(HIER, "kreuzbau-crates.py"), "bau.py reads the one table next to it")
+
+    def test_the_new_codes_stand_in_the_code_table_of_the_contract(self):
+        vertrag = lesen(os.path.join(RUST, "spec", "paket", "README.md"))
+        for code in ("crt_ziel_falsch", "crt_gnu_laufzeit", "crt_ohne_dynamic_base", "crt_ohne_nx_compat", "crt_ohne_high_entropy_va",
+                     "crt_ziel_unbekannt"):
+            with self.subTest(code=code):
+                self.assertIn(f"\n| `{code}` | ", vertrag)
+                self.assertIn(f'"{code}"', lesen(BAU))
+        self.assertEqual([c for c, _, _ in self.bau.PE_MERKMALE], ["crt_ohne_dynamic_base", "crt_ohne_nx_compat", "crt_ohne_high_entropy_va"])
+
+    def test_the_table_names_a_program_of_the_positive_list(self):
+        positiv = self.bau.positiv_zeilen(lesen(os.path.join(HIER, "windows-x64", "lieferumfang.txt")))
+        programme = {q.split(":")[2] for _, _, q in positiv if q.startswith("bin:")}
+        self.assertLessEqual(set(self.leser.PROGRAMM_ZIELE), programme)
+
+    def test_the_measured_gnu_file_is_green_as_modellweg_and_red_as_any_other_program(self):
+        roh = pe(self.GNU_GEMESSEN)
+        self.assertEqual(self.codes(roh), [])
+        self.assertEqual(self.codes(roh, "modellweg.EXE"), [], "the ending is compared without case")
+        self.assertEqual(self.codes(roh, "MODELLWEG.exe"), ["crt_ohne_vcruntime"], "the program name is exact; another name is msvc")
+        self.assertEqual(self.codes(roh, "wb-plattform.exe"), ["crt_ohne_vcruntime"], "an msvc program by the old rules")
+        # the MSI build passes the program of the positive list; it decides, not the file name
+        pfad = self.datei(roh, "irgendwas.exe")
+        self.assertEqual(self.bau.crt_pruefen([pfad], ["modellweg"]), [])
+        self.assertEqual([p[0] for p in self.bau.crt_pruefen([pfad], ["wb-plattform"])], ["crt_ohne_vcruntime"])
+
+    def test_user32_is_a_dll_of_windows(self):
+        self.assertIn("user32.dll", self.bau.SYSTEM_DLL)
+        self.assertEqual(self.codes(pe(CrtMergeModule.DYNAMISCH + ("USER32.dll",)), "wb-plattform.exe"), [])
+
+    def test_an_msvc_build_of_modellweg_is_the_wrong_target(self):
+        for dll in ("VCRUNTIME140.dll", "vcruntime140_1.dll", "MSVCP140.dll", "concrt140.dll"):
+            with self.subTest(dll=dll):
+                probleme = self.bau.crt_pruefen([self.datei(pe(CrtMergeModule.WINDOWS_EIGEN + (dll,)), "modellweg.exe")])
+                self.assertEqual([p[0] for p in probleme], ["crt_ziel_falsch"])
+                self.assertIn("x86_64-pc-windows-gnu", probleme[0][1])
+                self.assertTrue(probleme[0][2].endswith(": " + dll.lower()), probleme)
+        self.assertEqual(self.codes(pe(CrtMergeModule.GEMESSEN)), ["crt_ziel_falsch"], "the measured msvc imports of a real program")
+
+    def test_the_runtime_of_gcc_is_red_for_both_targets(self):
+        for dll in self.GCC_LAUFZEIT:
+            with self.subTest(dll=dll):
+                self.assertEqual(self.codes(pe(self.GNU_GEMESSEN + (dll,))), ["crt_gnu_laufzeit"])
+                self.assertEqual(self.codes(pe(self.GNU_GEMESSEN, [dll])), ["crt_gnu_laufzeit"], "delay import")
+                self.assertEqual(self.codes(pe(CrtMergeModule.DYNAMISCH + (dll,)), "wb-dienst.exe"), ["crt_gnu_laufzeit"])
+
+    def test_a_gnu_file_imports_only_dlls_of_windows_and_the_ucrt(self):
+        self.assertEqual(self.codes(pe(self.GNU_GEMESSEN + ("ucrtbase.dll",))), [])
+        for dll in ("msvcrt.dll", "msvcr120.dll", "libssl-3-x64.dll", "libcrypto-3-x64.dll", "zlib1.dll", "kernel32x.dll", "api-ms-win.dll"):
+            with self.subTest(dll=dll):
+                self.assertEqual(self.codes(pe(self.GNU_GEMESSEN + (dll,))), ["crt_fremd_dll"])
+
+    def test_the_load_flag_is_required_for_the_gnu_file_too(self):
+        # decision of the orchestrator, 05.12.2026: fail closed for both targets; the gnu build of GNU ld has no load config without
+        # a symbol _load_config_used (measured on a Linux build host)
+        self.assertEqual(self.codes(pe(self.GNU_GEMESSEN, ladeflag=None)), ["crt_ladeflag_fehlt"])
+        self.assertEqual(self.codes(pe(self.GNU_GEMESSEN, ladeflag=0)), ["crt_ladeflag_falsch"])
+        self.assertEqual(self.codes(pe(self.GNU_GEMESSEN, lc_groesse=0x40)), ["crt_ladeflag_kurz"])
+
+    def test_each_missing_pe_flag_is_red_with_its_own_code_for_both_targets(self):
+        for name, roh_von in (("modellweg.exe", lambda m: pe(self.GNU_GEMESSEN, merkmale=m)),
+                              ("wb-plattform.exe", lambda m: pe(CrtMergeModule.GEMESSEN, merkmale=m))):
+            self.assertEqual(self.codes(roh_von(0x160), name), [])
+            self.assertEqual(self.codes(roh_von(0xC160), name), [], "further flags do not matter")
+            for code, bit in (("crt_ohne_dynamic_base", 0x40), ("crt_ohne_nx_compat", 0x100), ("crt_ohne_high_entropy_va", 0x20)):
+                with self.subTest(name=name, code=code):
+                    probleme = self.bau.crt_pruefen([self.datei(roh_von(0x160 & ~bit), name)])
+                    self.assertEqual([p[0] for p in probleme], [code])
+                    self.assertTrue(probleme[0][2].endswith(f": {0x160 & ~bit:#06x}"), probleme)
+            self.assertEqual(self.codes(roh_von(0), name), ["crt_ohne_dynamic_base", "crt_ohne_nx_compat", "crt_ohne_high_entropy_va"])
+
+    def test_a_table_that_cannot_be_read_or_names_another_target_is_red(self):
+        pfad = self.datei(pe(self.GNU_GEMESSEN), "modellweg.exe")
+        alt = self.bau.programm_ziel
+        try:
+            self.bau.programm_ziel = lambda programm: "x86_64-pc-windows-gnullvm"
+            self.assertEqual([p[0] for p in self.bau.crt_pruefen([pfad])], ["crt_ziel_unbekannt"])
+
+            def fehlt(programm):
+                raise OSError("kreuzbau-crates.py fehlt")
+            self.bau.programm_ziel = fehlt
+            self.assertEqual([p[0] for p in self.bau.crt_pruefen([pfad])], ["crt_ziel_unbekannt"])
+        finally:
+            self.bau.programm_ziel = alt
+
+    def test_the_command_takes_the_target_from_the_file_name(self):
+        gnu = self.datei(pe(self.GNU_GEMESSEN), "modellweg.exe")
+        msvc = self.datei(pe(CrtMergeModule.GEMESSEN), "wb-plattform.exe")
+        r = subprocess.run([sys.executable, "-I", "-B", BAU, "crt", gnu, msvc], capture_output=True, text=True, check=False)
+        self.assertEqual((r.returncode, r.stdout), (0, "crt: gruen\n"), r.stderr)
+        falsch = os.path.join(self.ordner, "msvc")
+        os.makedirs(falsch)
+        msvc_als_modellweg = self.datei(pe(CrtMergeModule.GEMESSEN), os.path.join("msvc", "modellweg.exe"))
+        r = subprocess.run([sys.executable, "-I", "-B", BAU, "crt", msvc, msvc_als_modellweg], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 65)
+        self.assertTrue(r.stderr.startswith("paket.crt_ziel_falsch: "), r.stderr)
+        self.assertIn("crt_ziel_falsch: ", r.stderr.split("\n")[1])
+
+    def test_without_the_reader_next_to_bau_py_the_command_is_red(self):
+        kopie = os.path.join(self.ordner, "nur-bau")
+        os.makedirs(kopie)
+        shutil.copy(BAU, kopie)
+        gnu = self.datei(pe(self.GNU_GEMESSEN), "modellweg.exe")
+        r = subprocess.run([sys.executable, "-I", "-B", os.path.join(kopie, "bau.py"), "crt", gnu], capture_output=True, text=True,
+                           check=False)
+        self.assertEqual(r.returncode, 65)
+        self.assertTrue(r.stderr.startswith("paket.crt_ziel_unbekannt: "), r.stderr)
+
+
+def import_namen_orte(roh, bau):
+    """(name as in the file, file offset of the name) of every entry of the import table of a PE32+ file, with the same walk as
+    bau.pe_importe; for the control mutants, which overwrite one name in place."""
+    opt, _, abschnitte = bau.pe_kopf(roh)
+
+    def versatz(rva):
+        for va, v_groesse, roh_ort, roh_groesse in abschnitte:
+            if va <= rva < va + max(v_groesse, roh_groesse):
+                return rva - va + roh_ort
+        raise ValueError(f"RVA {rva:#x} ausserhalb der Abschnitte")
+
+    orte = []
+    o = versatz(struct.unpack_from("<I", roh, opt + 112 + 8)[0])
+    while any(roh[o:o + 20]):
+        ort = versatz(struct.unpack_from("<I", roh, o + 12)[0])
+        orte.append((roh[ort:roh.index(b"\0", ort)].decode("ascii"), ort))
+        o += 20
+    return orte
+
+
+def import_ersetzen(roh, bau, neu, nicht=()):
+    """`roh` with the longest import name that is not in `nicht` (lower case) overwritten in place by `neu` (NUL padded); the longest
+    name has room for every name of the mutants."""
+    name, ort = max(((n, o) for n, o in import_namen_orte(roh, bau) if n.lower() not in nicht), key=lambda z: len(z[0]))
+    if len(neu) > len(name):
+        raise ValueError(f"{neu} ist laenger als {name}")
+    roh = bytearray(roh)
+    roh[ort:ort + len(name)] = neu.encode("ascii") + bytes(len(name) - len(neu))
+    return bytes(roh)
+
+
+def merkmal_loeschen(roh, bau, bit):
+    roh = bytearray(roh)
+    opt = bau.pe_kopf(bytes(roh))[0]
+    struct.pack_into("<H", roh, opt + 70, struct.unpack_from("<H", roh, opt + 70)[0] & ~bit)
+    return bytes(roh)
+
+
+def ladeflag_setzen(roh, bau, wert):
+    """`roh` with DependentLoadFlags `wert`; None if the file has no load config that holds the field."""
+    opt, _, abschnitte = bau.pe_kopf(roh)
+    rva = struct.unpack_from("<I", roh, opt + 112 + 8 * 10)[0]
+    if bau.pe_ladeflag(roh)[0] != "ok":
+        return None
+    for va, v_groesse, roh_ort, roh_groesse in abschnitte:
+        if va <= rva < va + max(v_groesse, roh_groesse):
+            roh = bytearray(roh)
+            struct.pack_into("<H", roh, rva - va + roh_ort + 78, wert)
+            return bytes(roh)
+    return None
+
+
+class CrtKontrollmutanten(unittest.TestCase):
+    """Control mutants of the gate crt (decision of the orchestrator, 05.12.2026, condition 2): for each check one change of a file
+    that turns exactly that check red with its code. The file is a real build when WB_CRT_ECHT_GNU (a modellweg.exe for
+    x86_64-pc-windows-gnu) and WB_CRT_ECHT_MSVC (a program for x86_64-pc-windows-msvc, named as cargo writes it) name one; otherwise
+    a synthetic PE32+ file with the measured imports. The base may already be red (the gnu build without load config): a mutant adds
+    exactly its code to the codes of the base, and the code is not among them before."""
+
+    MUTANTEN_GNU = (
+        ("crt_gnu_laufzeit", "libgcc_s_seh-1.dll"), ("crt_gnu_laufzeit", "libwinpthread-1.dll"), ("crt_gnu_laufzeit", "libstdc++-6.dll"),
+        ("crt_ziel_falsch", "VCRUNTIME140.dll"), ("crt_fremd_dll", "msvcrt.dll"),
+    )
+    MUTANTEN_MSVC = (("crt_gnu_laufzeit", "libgcc_s_seh-1.dll"), ("crt_fremd_dll", "msvcr120.dll"))
+    MERKMALE = (("crt_ohne_dynamic_base", 0x40), ("crt_ohne_nx_compat", 0x100), ("crt_ohne_high_entropy_va", 0x20))
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bau = modul_laden("bau_crt_mutanten", BAU)
+        cls.ordner = tempfile.mkdtemp(prefix="wb-crt-mutanten-")
+        cls.basen = {}
+        for ziel, variable, name, synthetisch in (
+                ("gnu", "WB_CRT_ECHT_GNU", "modellweg.exe", pe(CrtZielJeProgramm.GNU_GEMESSEN)),
+                ("msvc", "WB_CRT_ECHT_MSVC", "wb-plattform.exe", pe(CrtMergeModule.GEMESSEN))):
+            echt = os.environ.get(variable)
+            if echt:
+                with open(echt, "rb") as f:
+                    cls.basen[ziel] = (os.path.basename(echt), f.read(), echt)
+            else:
+                cls.basen[ziel] = (name, synthetisch, "synthetisch")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.ordner, ignore_errors=True)
+
+    def codes(self, roh, name):
+        unter = tempfile.mkdtemp(dir=self.ordner)
+        pfad = os.path.join(unter, name)
+        with open(pfad, "wb") as f:
+            f.write(roh)
+        return [p[0] for p in self.bau.crt_pruefen([pfad])]
+
+    def genau_rot(self, name, basis, mutant, code):
+        vorher, nachher = self.codes(basis, name), self.codes(mutant, name)
+        self.assertNotIn(code, vorher)
+        rest = list(nachher)
+        for c in vorher:
+            if c in rest:
+                rest.remove(c)
+        self.assertEqual(rest, [code], f"{name}: Basis {vorher}, Mutante {nachher}")
+        # report for the log of the real build: code and the first line of the command
+        sys.stderr.write(f"\n  Kontrollmutante {name}: {code} rot (Basis {vorher or 'gruen'})")
+
+    def test_the_bases_are_built_for_their_target(self):
+        self.assertEqual(self.bau.programm_ziel(self.bau.programm_von_datei(self.basen["gnu"][0])), "x86_64-pc-windows-gnu")
+        self.assertEqual(self.bau.programm_ziel(self.bau.programm_von_datei(self.basen["msvc"][0])), "x86_64-pc-windows-msvc")
+        sys.stderr.write(f"\n  Basen: gnu {self.basen['gnu'][2]}, msvc {self.basen['msvc'][2]}")
+
+    def test_each_import_check_of_the_gnu_file_has_a_control_mutant(self):
+        name, roh, _ = self.basen["gnu"]
+        for code, dll in self.MUTANTEN_GNU:
+            with self.subTest(code=code, dll=dll):
+                self.genau_rot(name, roh, import_ersetzen(roh, self.bau, dll), code)
+
+    def test_each_import_check_of_the_msvc_file_has_a_control_mutant(self):
+        name, roh, _ = self.basen["msvc"]
+        for code, dll in self.MUTANTEN_MSVC:
+            with self.subTest(code=code, dll=dll):
+                self.genau_rot(name, roh, import_ersetzen(roh, self.bau, dll, nicht=("vcruntime140.dll",)), code)
+        # without VCRUNTIME140.dll the msvc file is red with crt_ohne_vcruntime
+        orte = [n for n, _ in import_namen_orte(roh, self.bau) if n.lower() == "vcruntime140.dll"]
+        self.assertEqual(len(orte), 1)
+        mutant = bytearray(roh)
+        _, ort = [z for z in import_namen_orte(roh, self.bau) if z[0].lower() == "vcruntime140.dll"][0]
+        mutant[ort:ort + 16] = b"KERNEL32.dll\0\0\0\0"
+        self.genau_rot(name, roh, bytes(mutant), "crt_ohne_vcruntime")
+
+    def test_each_pe_flag_has_a_control_mutant_for_both_targets(self):
+        for ziel in ("gnu", "msvc"):
+            name, roh, _ = self.basen[ziel]
+            for code, bit in self.MERKMALE:
+                with self.subTest(ziel=ziel, code=code):
+                    self.genau_rot(name, roh, merkmal_loeschen(roh, self.bau, bit), code)
+
+    def test_the_load_flag_has_a_control_mutant_where_the_file_has_a_load_config(self):
+        for ziel in ("gnu", "msvc"):
+            name, roh, herkunft = self.basen[ziel]
+            with self.subTest(ziel=ziel):
+                mutant = ladeflag_setzen(roh, self.bau, 0)
+                if mutant is None:
+                    # no load config: the base itself is red with crt_ladeflag_fehlt (the gnu build without _load_config_used)
+                    self.assertIn("crt_ladeflag_fehlt", self.codes(roh, name), herkunft)
+                    sys.stderr.write(f"\n  Kontrollmutante {name}: Basis ohne Load Config, schon rot mit crt_ladeflag_fehlt")
+                else:
+                    self.genau_rot(name, roh, mutant, "crt_ladeflag_falsch")
 
 
 class PaketTor(unittest.TestCase):
@@ -7491,6 +7854,32 @@ class MsiBau(unittest.TestCase):
                 self.assertFalse(os.path.exists(os.path.join(arbeit, "wb.wxs")))
                 self.assertEqual(os.listdir(ausgabe), [])
 
+    def test_msi_checks_modellweg_by_the_rules_of_gnu(self):
+        # decision of the orchestrator, 05.12.2026: the target comes from PROGRAMM_ZIELE by the program of the positive list; an msvc
+        # build of modellweg stops the build before WiX, the gnu build passes
+        self.arten["bin/modellweg.exe"] = "programm"
+        code, fehler, aufrufe, arbeit, _ = self.msi_mit_wix_attrappe(inhalte={"bin/modellweg.exe": pe(CrtMergeModule.DYNAMISCH)})
+        self.assertEqual(code, 65, fehler)
+        self.assertTrue(fehler.startswith("paket.crt_ziel_falsch:"), fehler)
+        self.assertIn("modellweg.exe: vcruntime140.dll", fehler)
+        self.assertEqual(aufrufe, [], "WiX is never called")
+        self.assertFalse(os.path.exists(os.path.join(arbeit, "wb.wxs")))
+        shutil.rmtree(arbeit)
+        code, fehler, aufrufe, _, _ = self.msi_mit_wix_attrappe(inhalte={"bin/modellweg.exe": pe(CrtZielJeProgramm.GNU_GEMESSEN)})
+        self.assertEqual(code, 0, fehler)
+        self.assertEqual([z.split()[0] for z in aufrufe], ["--version", "build"])
+        # the gnu file under another program of the list is checked as msvc and stops the build
+        self.arten["bin/wb-dienst.exe"] = "programm"
+        code, fehler, _, _, _ = self.msi_mit_wix_attrappe(inhalte={"bin/modellweg.exe": pe(CrtZielJeProgramm.GNU_GEMESSEN),
+                                                                   "bin/wb-dienst.exe": pe(CrtZielJeProgramm.GNU_GEMESSEN)})
+        self.assertEqual(code, 65, fehler)
+        self.assertTrue(fehler.startswith("paket.crt_ohne_vcruntime:"), fehler)
+        self.assertIn("wb-dienst.exe", fehler)
+        paare = [("bin/modellweg.exe", "programm"), ("lib/wb-halter.exe", "dienst")]
+        self.assertEqual(self.bau.lieferprogramme_mit_namen(RUST, self.stufe, paare),
+                         [(os.path.join(self.stufe, "bin", "modellweg.exe"), "modellweg"),
+                          (os.path.join(self.stufe, "lib", "wb-halter.exe"), "werkbank-halter")])
+
     def test_msi_red_program_of_the_product_folder_stops_before_wix(self):
         # decision of the orchestrator, 05.12.2026: wb-ordner imports only the fixed list of KnownDLLs (no C runtime, no API set),
         # carries the load flag 0x800, is a PE32+ file and holds no marker of the stand-in
@@ -7882,19 +8271,35 @@ class MsiBau(unittest.TestCase):
         huellen_kopieren(rust)
         os.makedirs(os.path.join(rust, "sbom"))
         bindir = os.path.join(self.ordner, "bin")
+        bindir_gnu = os.path.join(self.ordner, "bin-gnu")
         os.makedirs(bindir)
+        os.makedirs(bindir_gnu)
         positiv = self.bau.positiv_zeilen(lesen(os.path.join(RUST, "paket", "windows-x64", "lieferumfang.txt")))
-        for _, _, q in positiv:
+        gnu = {}
+        for _, z, q in positiv:
             if q.startswith("bin:"):
-                with open(os.path.join(bindir, q.split(":")[2] + ".exe"), "wb") as f:
+                programm = q.split(":")[2]
+                with open(os.path.join(bindir, programm + ".exe"), "wb") as f:
                     f.write(q.encode())
+                if self.bau.programm_ziel(programm) == "x86_64-pc-windows-gnu":
+                    # the gnu build lies in its own folder; the file of the msvc folder with the same name must not be staged
+                    gnu[z] = ("gnu " + q).encode()
+                    with open(os.path.join(bindir_gnu, programm + ".exe"), "wb") as f:
+                        f.write(gnu[z])
                 with open(os.path.join(rust, "sbom", q.split(":")[1] + ".cdx.json"), "w", encoding="utf-8") as f:
                     json.dump(SBOM, f)
+        self.assertEqual(list(gnu), ["bin/modellweg.exe"], "the one program of the table PROGRAMM_ZIELE")
         stufe = os.path.join(self.ordner, "stufe-w")
-        r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--stufe", stufe, "--version", "0.1.0")
+        r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--bindir-gnu", bindir_gnu, "--stufe", stufe, "--version", "0.1.0")
         self.assertEqual(r.returncode, 65, r.stderr)
         self.assertTrue(r.stderr.startswith("paket.quelle_fehlt:"), r.stderr)
+        # without --bindir-gnu the gnu program has no source, although the msvc folder holds a file of that name (never the other way)
         r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--stufe", stufe, "--version", "0.1.0", "--geruest")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn({"ziel": "bin/modellweg.exe", "quelle": "bin:modellweg:modellweg"}, json.loads(r.stdout)["fehlend"])
+        self.assertNotIn("bin/modellweg.exe", self.bau.baum_dateien(stufe))
+        r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--bindir-gnu", bindir_gnu, "--stufe", stufe, "--version", "0.1.0",
+                      "--geruest")
         self.assertEqual(r.returncode, 0, r.stderr)
         bericht = json.loads(r.stdout)
         # Every mandatory file of the Windows manifest has a line with a bin: or erzeugt: source, so leaving out the foreign files
@@ -7907,6 +8312,9 @@ class MsiBau(unittest.TestCase):
         erwartet = sorted(z for _, z, q in positiv if not q.startswith("fremd"))
         self.assertEqual(sorted(d["pfad"] for d in m["dateien"]), erwartet)
         self.assertEqual(self.bau.baum_dateien(stufe), sorted(erwartet + ["manifest.json"]))
+        for z, inhalt in gnu.items():
+            with open(os.path.join(stufe, *z.split("/")), "rb") as f:
+                self.assertEqual(f.read(), inhalt, "the gnu program comes from --bindir-gnu")
         # the shells of pi and opencode (lines eigen:) lie in the tree with the sha256 of their lines
         eigene = {z: q.rsplit(":", 1)[1] for _, z, q in positiv if q.startswith("eigen:")}
         self.assertEqual(len(eigene), 2)
@@ -7921,7 +8329,8 @@ class MsiBau(unittest.TestCase):
         self.assertEqual(len(halter), 1)
         os.remove(os.path.join(bindir, halter[0].split(":")[2] + ".exe"))
         stufe = os.path.join(self.ordner, "stufe-w-ohne-halter")
-        r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--stufe", stufe, "--version", "0.1.0", "--geruest")
+        r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--bindir-gnu", bindir_gnu, "--stufe", stufe, "--version", "0.1.0",
+                      "--geruest")
         self.assertEqual(r.returncode, 0, r.stderr)
         bericht = json.loads(r.stdout)
         self.assertEqual(bericht["manifest_code"], "pflichtdatei_fehlt")

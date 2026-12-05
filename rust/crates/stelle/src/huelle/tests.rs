@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use peerkanal::{ClientVorgabe, Erwartet, verbinden};
 
 use super::*;
+use crate::modellklassen::Unlesbar;
 
 const LADEN: i64 = 1_795_179_540_000;
 
@@ -55,6 +56,7 @@ impl Aufbau {
             protokoll: self.0.join("pr"),
             personenbezug: self.0.join("pb"),
             vorgabe: self.0.join("fehlt.json"),
+            firmenvorgabe: None,
         }
     }
 }
@@ -161,7 +163,7 @@ fn der_rahmen_ist_streng() {
 fn erst_die_zeilen_dann_zustand_und_antwort() {
     let a = Aufbau::neu("zeilen");
     let k = a.konfig();
-    let mut s = laden_aus(&k, zaehlend(), None).expect("load");
+    let mut s = laden_aus(&k, false, zaehlend(), None).expect("load");
     let r = antwort(&s.ereignis(
         Aufrufer::Kern,
         rahmen("sitzung.starten", &start()),
@@ -193,7 +195,7 @@ fn erst_die_zeilen_dann_zustand_und_antwort() {
     assert_eq!(r["ergebnis"], "offene");
     // a new point refuses to start on a broken chain
     assert_eq!(
-        laden_aus(&k, zaehlend(), None).err(),
+        laden_aus(&k, false, zaehlend(), None).err(),
         Some("protokoll_gebrochen")
     );
 }
@@ -201,7 +203,7 @@ fn erst_die_zeilen_dann_zustand_und_antwort() {
 #[test]
 fn das_pseudonym_kommt_aus_dem_speicher_der_huelle() {
     let a = Aufbau::neu("ps");
-    let mut s = laden_aus(&a.konfig(), zaehlend(), None).expect("load");
+    let mut s = laden_aus(&a.konfig(), false, zaehlend(), None).expect("load");
     let eins = antwort(&s.ereignis(
         Aufrufer::Kern,
         rahmen("person.pseudonym", &json!({"kennung": "uid-501"})),
@@ -232,23 +234,23 @@ fn ohne_sichere_teile_startet_die_stelle_nicht() {
     let k = a.konfig();
     fs::set_permissions(&k.schluessel_h1, fs::Permissions::from_mode(0o644)).expect("chmod");
     assert_eq!(
-        laden_aus(&k, zaehlend(), None).err(),
+        laden_aus(&k, false, zaehlend(), None).err(),
         Some("datei_unsicher")
     );
     fs::set_permissions(&k.schluessel_h1, fs::Permissions::from_mode(0o600)).expect("chmod");
     fs::write(&k.schluessel_h1, [1u8; 31]).expect("short key");
     assert_eq!(
-        laden_aus(&k, zaehlend(), None).err(),
+        laden_aus(&k, false, zaehlend(), None).err(),
         Some("schluessel_ungueltig")
     );
     fs::write(&k.schluessel_h1, [1u8; 32]).expect("key");
     fs::set_permissions(&k.personenbezug, fs::Permissions::from_mode(0o755)).expect("chmod");
     assert_eq!(
-        laden_aus(&k, zaehlend(), None).err(),
+        laden_aus(&k, false, zaehlend(), None).err(),
         Some(personen::fehler::UNSICHER)
     );
     fs::set_permissions(&k.personenbezug, fs::Permissions::from_mode(0o700)).expect("chmod");
-    assert!(laden_aus(&k, zaehlend(), None).is_ok());
+    assert!(laden_aus(&k, false, zaehlend(), None).is_ok());
 }
 
 #[test]
@@ -261,7 +263,7 @@ fn ohne_vorgabe_gibt_es_keinen_worker_mit_vorgabe_nach_den_regeln() {
                        "route": "cloud-beispiel", "kunde": null});
         antwort(&s.ereignis(Aufrufer::Kern, rahmen("worker.anfordern", &e), LADEN + 5))
     };
-    let mut s = laden_aus(&k, zaehlend(), None).expect("load");
+    let mut s = laden_aus(&k, false, zaehlend(), None).expect("load");
     s.ereignis(
         Aufrufer::Kern,
         rahmen("sitzung.starten", &start()),
@@ -275,7 +277,7 @@ fn ohne_vorgabe_gibt_es_keinen_worker_mit_vorgabe_nach_den_regeln() {
     fs::set_permissions(&v, fs::Permissions::from_mode(0o644)).expect("chmod");
     k.vorgabe = v;
     drop(s);
-    let mut s = laden_aus(&k, zaehlend(), None).expect("load");
+    let mut s = laden_aus(&k, false, zaehlend(), None).expect("load");
     s.ereignis(
         Aufrufer::Kern,
         rahmen("sitzung.starten", &start()),
@@ -290,7 +292,7 @@ fn ohne_vorgabe_gibt_es_keinen_worker_mit_vorgabe_nach_den_regeln() {
     if vorgabe::lesen(&k.vorgabe, Some(ich)).is_none() {
         return; // a folder above the temp folder is open for others: the rest cannot be shown here
     }
-    let mut s = laden_aus(&k, zaehlend(), Some(ich)).expect("load");
+    let mut s = laden_aus(&k, false, zaehlend(), Some(ich)).expect("load");
     s.ereignis(
         Aufrufer::Kern,
         rahmen("sitzung.starten", &start()),
@@ -303,7 +305,7 @@ fn ohne_vorgabe_gibt_es_keinen_worker_mit_vorgabe_nach_den_regeln() {
 fn die_kanaele_pruefen_die_gegenseite_und_bedienen_frames() {
     let a = Aufbau::neu("kanal");
     let k = a.konfig();
-    let stelle = laden_aus(&k, zaehlend(), None).expect("load");
+    let stelle = laden_aus(&k, false, zaehlend(), None).expect("load");
     let server = kanaele_anlegen(&k).expect("channels");
     // a second point on the same folder finds the names taken
     assert_eq!(kanaele_anlegen(&k).err(), Some("pk.name_belegt"));
@@ -493,4 +495,184 @@ fn laufen_endet_nur_mit_dem_grund_des_starts() {
     let (code, grund) = laufen(&k, None);
     assert_eq!(code, 78);
     assert_eq!(Some(grund), konfig_lesen(b"{}").err());
+}
+
+/// Settings with a cloud route of the highest class for the customer `k-frei`, with a release of contract 3 (stage 16a).
+fn einstellungen_16a() -> String {
+    json!({
+        "fassung": 2, "klassen": ["oeffentlich", "intern", "kundendaten"], "vorgabestufe": "kundendaten",
+        "routen": [{"schluessel": "cloud-kd", "art": "cloud", "klasse": "kundendaten", "netzziele": []}],
+        "kunden": [{"schluessel": "k-frei", "erlaubt": ["cloud-kd"], "verboten": []}],
+        "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": [{"route": "cloud-kd", "kunde": "k-frei"}]}
+    })
+    .to_string()
+}
+
+/// The company default of the admin: `copilot` sees every class.
+const FIRMA_ALLE: &str = r#"{"admins": ["konto-admin"], "leseklassen": [],
+    "werte": {"modellklassen": [{"anbieter": "copilot", "klassen": ["oeffentlich", "intern", "kundendaten"]}]}}"#;
+
+fn klassen_16a() -> Vec<String> {
+    ["oeffentlich", "intern", "kundendaten"]
+        .iter()
+        .map(|k| (*k).to_owned())
+        .collect()
+}
+
+/// Writes `text` as `name` below the folder of the test with the mode `modus`; the path.
+fn datei_mit(a: &Aufbau, name: &str, text: &str, modus: u32) -> PathBuf {
+    let p = a.0.join(name);
+    let _ = fs::remove_file(&p);
+    fs::write(&p, text).expect("file");
+    fs::set_permissions(&p, fs::Permissions::from_mode(modus)).expect("chmod");
+    p
+}
+
+#[test]
+fn die_firmenvorgabe_ist_der_eine_freie_schluessel_der_konfiguration() {
+    let gut = json!({"fassung": 1, "ordner": "/srv/beispiel/k", "einstellungen": "/srv/beispiel/e.json",
+        "schluessel_h1": "/srv/beispiel/h1.key", "protokoll": "/srv/beispiel/pr", "personenbezug": "/srv/beispiel/pb",
+        "vorgabe": "/etc/beispiel/vorgabe.json",
+        "erlaubt": {"kern": [{"uid": 501}], "hub": [{"uid": 502}], "mensch": [{"uid": 501}]}});
+    assert_eq!(
+        konfig_lesen(gut.to_string().as_bytes())
+            .expect("config")
+            .firmenvorgabe,
+        None
+    );
+    let mut mit = gut.clone();
+    mit["firmenvorgabe"] = json!("/etc/werkbank/vorgabe/firmenvorgabe.json");
+    assert_eq!(
+        konfig_lesen(mit.to_string().as_bytes())
+            .expect("config")
+            .firmenvorgabe,
+        Some(PathBuf::from("/etc/werkbank/vorgabe/firmenvorgabe.json"))
+    );
+    for falsch in [json!("relativ/f.json"), json!(5), json!(null)] {
+        let mut v = gut.clone();
+        v["firmenvorgabe"] = falsch.clone();
+        assert_eq!(
+            konfig_lesen(v.to_string().as_bytes()).err(),
+            Some("konfig_ungueltig"),
+            "{falsch}"
+        );
+    }
+}
+
+// Every branch of `modellklassen_laden`: no key is the safe default (no entry); every failure of the source is `Err`, which
+// blocks every start with a customer (fail closed); only a protected configuration with a safe file gives the entries.
+#[test]
+fn die_eintraege_kommen_nur_aus_einer_sicheren_quelle() {
+    let a = Aufbau::neu("mk");
+    let ich = Some(rustix::process::geteuid().as_raw());
+    let mut k = a.konfig();
+    let k16 = klassen_16a();
+    assert_eq!(modellklassen_laden(&k, true, &k16, ich), Ok(Vec::new()));
+    let gut = datei_mit(&a, "firmenvorgabe.json", FIRMA_ALLE, 0o644);
+    k.firmenvorgabe = Some(gut.clone());
+    let eintraege = modellklassen_laden(&k, true, &k16, ich).expect("entries");
+    assert_eq!(
+        eintraege,
+        vec![start::Modelleintrag {
+            anbieter: "copilot".to_owned(),
+            modell: None,
+            klassen: k16.clone(),
+            sichere_vorgabe: false,
+        }]
+    );
+    // a configuration that is not protected may not name the company default
+    assert_eq!(modellklassen_laden(&k, false, &k16, ich), Err(Unlesbar));
+    // the delivered build expects the helper user as the owner, not the own user
+    assert_eq!(modellklassen_laden(&k, true, &k16, None), Err(Unlesbar));
+    // a missing file, a file others may write, a link, a broken form, a value that is not valid, a class the settings lack
+    let fehler: [(&str, &str, u32); 4] = [
+        ("offen.json", FIRMA_ALLE, 0o666),
+        ("kaputt.json", "{", 0o644),
+        (
+            "wert.json",
+            r#"{"admins": [], "leseklassen": [], "werte": {"modellklassen": "alle"}}"#,
+            0o644,
+        ),
+        (
+            "klasse.json",
+            r#"{"admins": [], "leseklassen": [], "werte": {"modellklassen": [{"anbieter": "copilot", "klassen": ["geheim"]}]}}"#,
+            0o644,
+        ),
+    ];
+    for (name, text, modus) in fehler {
+        k.firmenvorgabe = Some(datei_mit(&a, name, text, modus));
+        assert_eq!(
+            modellklassen_laden(&k, true, &k16, ich),
+            Err(Unlesbar),
+            "{name}"
+        );
+    }
+    k.firmenvorgabe = Some(a.0.join("fehlt.json"));
+    assert_eq!(
+        modellklassen_laden(&k, true, &k16, ich),
+        Err(Unlesbar),
+        "missing"
+    );
+    let verweis = a.0.join("verweis.json");
+    std::os::unix::fs::symlink(&gut, &verweis).expect("link");
+    k.firmenvorgabe = Some(verweis);
+    assert_eq!(
+        modellklassen_laden(&k, true, &k16, ich),
+        Err(Unlesbar),
+        "link"
+    );
+    k.firmenvorgabe = Some(gut);
+    assert_eq!(
+        modellklassen_laden(&k, true, &["oeffentlich".to_owned()], ich),
+        Err(Unlesbar),
+        "class"
+    );
+}
+
+// The configuration counts as protected only if it passes the reader of the default of the admins; a file others may write
+// is read as before, but not protected.
+#[test]
+fn nur_eine_geschuetzte_konfiguration_nennt_die_firmenvorgabe() {
+    let a = Aufbau::neu("kg");
+    let ich = Some(rustix::process::geteuid().as_raw());
+    let geschuetzt = datei_mit(&a, "geschuetzt.json", "{}", 0o600);
+    assert_eq!(
+        konfig_einlesen(&geschuetzt, ich),
+        Some((b"{}".to_vec(), true))
+    );
+    // the delivered build: a file of the own user is not root's
+    assert_eq!(
+        konfig_einlesen(&geschuetzt, None),
+        Some((b"{}".to_vec(), false))
+    );
+    let offen = datei_mit(&a, "offen.json", "{}", 0o666);
+    assert_eq!(konfig_einlesen(&offen, ich), Some((b"{}".to_vec(), false)));
+    assert_eq!(konfig_einlesen(&a.0.join("fehlt.json"), ich), None);
+}
+
+// The whole way through the shell: the protected configuration names the company default of the admin, and the cloud start
+// with a customer is allowed; the same configuration not protected blocks it.
+#[test]
+fn der_admin_lockert_ueber_die_huelle() {
+    let a = Aufbau::neu("mkh");
+    let ich = Some(rustix::process::geteuid().as_raw());
+    datei_mit(&a, "einstellungen.json", &einstellungen_16a(), 0o600);
+    let mut k = a.konfig();
+    k.firmenvorgabe = Some(datei_mit(&a, "firmenvorgabe.json", FIRMA_ALLE, 0o644));
+    let s = json!({"fassung": 1, "sitzung": "s-1", "harness": "copilot", "modell": "claude-sonnet-5.5", "route": "cloud-kd",
+                   "kunde": "k-frei", "arbeitsordner": "/srv/beispiel/projekt"});
+    let eingabe = json!({"start": {"text": s.to_string()}});
+    for (geschuetzt, soll) in [(true, json!("gestartet")), (false, Value::Null)] {
+        let mut stelle = laden_aus(&k, geschuetzt, zaehlend(), ich).expect("load");
+        let r = antwort(&stelle.ereignis(
+            Aufrufer::Kern,
+            rahmen("sitzung.starten", &eingabe),
+            LADEN + 1,
+        ));
+        assert_eq!(r["ergebnis"], soll, "{geschuetzt}: {r}");
+        if !geschuetzt {
+            assert_eq!(r["code"], "start.kunde_route_gesperrt");
+        }
+        drop(stelle);
+    }
 }
