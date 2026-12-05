@@ -103,6 +103,14 @@ export const VORGABE_ASK_MUSTER: readonly AskMuster[] = [
   { befehl: 'crontab', muster: '(^|\\s)-[A-Za-z]*r(\\s|$)', grund: 'Loescht die gesamte Zeitplan-Tabelle.' },
   { befehl: 'diskutil', unterbefehl: 'erase[A-Za-z]*|reformat|partitionDisk', grund: 'Legt einen Datentraeger neu an -- der Inhalt ist danach weg.' },
   { befehl: 'mkfs(\\.[A-Za-z0-9]+)?', grund: 'Legt ein Dateisystem neu an -- der Inhalt ist danach weg.' },
+  // Fernbedienung der Oberflaeche (task, 04.12.2026), siehe ask_muster.py.
+  { befehl: 'open', muster: '\\.(command|tool|terminal)/?(\\s|$)', grund: 'Startet ein Skript in einem Terminalfenster, das die Oberflaeche fernbedienen kann.' },
+  { befehl: 'cliclick', grund: 'Erzeugt kuenstliche Maus- und Tastenereignisse auf dem Bildschirm des Menschen.' },
+  { befehl: 'osascript', muster: '^(?=[\\s\\S]*(System Events|\\bclick\\b|keystroke))(?=[\\s\\S]*(Werkbank|de\\.[a-z0-9-]+\\.werkbank))', grund: 'Bedient die Werkbank per Skript -- ein Klick dort kann eine Freigabe sein.' },
+  { befehl: 'open', muster: '(^|\\s)-[ab]\\s+(\\S*/)?(Terminal|iTerm2?|com\\.apple\\.Terminal|com\\.googlecode\\.iterm2|Visual Studio Code|Code)(\\.app)?/?\\s+\\S|\\S\\s+(\\S+\\s+)*-[ab]\\s+(\\S*/)?(Terminal|iTerm2?|com\\.apple\\.Terminal|com\\.googlecode\\.iterm2|Visual Studio Code|Code)(\\.app)?/?(\\s|$)', grund: 'Oeffnet ein Skript oder einen Ordner in einem Terminal oder Editor, der die Oberflaeche fernbedienen kann.' },
+  { befehl: 'open', muster: '(^|\\s)(ssh|telnet|x-man-page):', grund: 'Oeffnet ein Terminalfenster ueber ein URL-Schema; dort laeuft, was der Agent vorgibt.' },
+  { befehl: 'osascript', muster: '^(?![\\s\\S]*(^|\\s)-e(\\s|$))', grund: 'Fuehrt ein Skript aus einer Datei oder von stdin aus -- der Inhalt steht nicht in der Befehlszeile.' },
+  { befehl: 'osascript', muster: '(do script|write text|create window|perform action|AXPress)', grund: 'Steuert per Skript ein Terminal oder die Bedienungshilfen -- damit laesst sich jedes Fenster fernbedienen.' },
 ];
 
 /**

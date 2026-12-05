@@ -43,8 +43,12 @@ import type { SignedRequestEnvelope } from '../mobile-shared/vertrag';
 export type Herkunft = 'oberflaeche' | 'steuerkanal';
 
 export type Herkunftsbeleg =
-  /** Ein Klick in einer Oberflaeche dieses Kerns; `echt` ist dessen isTrusted. */
-  | { readonly art: 'oberflaeche'; readonly echt: boolean }
+  /**
+   * Ein Klick in einer Oberflaeche dieses Kerns; `echt` ist dessen isTrusted. `eingabe`
+   * (task, 04.12.2026): Art, Knopf und Ereignisherkunft aus der Mac-App,
+   * nur Auskunft fuer die Verlaufszeile, nie Vertrauen; gesetzt nur nach `eingabeAuskunft`.
+   */
+  | { readonly art: 'oberflaeche'; readonly echt: boolean; readonly eingabe?: string }
   /** Steuerkanal, Skript, alles ohne Nachweis. */
   | { readonly art: 'steuerkanal' }
   /** Ein vom Mobile-HTTP-Server gepruefter, signierter Umschlag eines gekoppelten Geraets. */
@@ -95,6 +99,22 @@ export function istHerkunftsbeleg(wert: unknown): wert is Herkunftsbeleg {
 
 export function istVerifizierterMobilbeleg(beleg: Herkunftsbeleg): boolean {
   return beleg.art === 'mobilgeraet' && verifizierteMobilanfragen.has(beleg.anfrage);
+}
+
+/**
+ * DIE EINGABEART DER MAC-APP (task, 04.12.2026): `<art>/<knopf>/<herkunft>`,
+ * etwa `maus/leiste/hardware` (mac/Sources/Werkbank/Eingabeherkunft.swift). Nur Auskunft:
+ * sie begruendet nie Vertrauen, das traegt allein `echt` und danach M2 in wb-mensch. Der Wert ist
+ * UNGEPRUEFT (Review 04.12., K1): ein AXPress kurz nach einer echten Eingabe kann als `hardware`
+ * erscheinen; `echt` haengt nie davon ab. Geprueft
+ * gegen eine feste Liste, damit niemand ueber dieses Feld Text in eine Verlaufszeile bringt;
+ * ein fremder Wert ergibt `undefined` und wird verworfen. Dieselbe Liste steht in
+ * shell/wb-freigabe (EINGABE_MUSTER).
+ */
+export const EINGABE_MUSTER = /^(maus|taste|kuerzel|keine)\/(leiste|blatt|chat|menue|einstellungen)\/(hardware|synthetisch|ohne_ereignis)$/;
+
+export function eingabeAuskunft(wert: unknown): string | undefined {
+  return typeof wert === 'string' && EINGABE_MUSTER.test(wert) ? wert : undefined;
 }
 
 /** Ob eine Welten-Handlung als `mensch` schreibt (Begruendung im Kopf dieser Datei). */

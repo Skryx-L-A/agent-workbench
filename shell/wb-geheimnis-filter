@@ -110,6 +110,7 @@ import io
 import ipaddress
 import json
 import os
+import queue
 import re
 import secrets
 import select
@@ -2853,14 +2854,57 @@ class Server(ThreadingHTTPServer):
     def __init__(self, adresse, handler, sock=None):
         if sock is None:
             super().__init__(adresse, handler)
+        else:
+            # Socket-Aktivierung: launchd bzw. systemd haelt den Lauschsocket; er wird
+            # uebernommen, nicht neu gebunden.
+            super().__init__(adresse, handler, bind_and_activate=False)
+            self.socket.close()
+            self.socket = sock
+            self.server_address = sock.getsockname()[:2]
+            self.server_name, self.server_port = self.server_address
+        # Annehmen und Faden starten getrennt. Thread.start() wartet, bis der neue Faden laeuft,
+        # unter CPU-Last viele Millisekunden je Verbindung. Startet die Annahmeschleife selbst,
+        # laeuft der Lauschpuffer bei einem Stoss von CONNECTs ueber (macOS kappt listen() auf
+        # kern.ipc.somaxconn = 128), und macOS setzt neue Verbindungen zurueck (gemessen
+        # 05.12.2026: ConnectionResetError bei 200 parallelen Tunneln unter 18 bis 36
+        # Rechenprozessen).
+        self._annahme = queue.SimpleQueue()
+        # Marke fuer server_close: danach startet kein Handler mehr; noch wartende Verbindungen
+        # werden geschlossen statt bedient.
+        self._geschlossen = threading.Event()
+        self._start_sperre = threading.Lock()   # Pruefen der Marke und Fadenstart sind eins
+        self._starter = threading.Thread(target=self._starte, daemon=True, name='wb-filter-annahme')
+        self._starter.start()
+
+    def process_request(self, request, client_address):
+        if self._geschlossen.is_set():
+            self.shutdown_request(request)
             return
-        # Socket-Aktivierung: launchd bzw. systemd haelt den Lauschsocket; er wird
-        # uebernommen, nicht neu gebunden.
-        super().__init__(adresse, handler, bind_and_activate=False)
-        self.socket.close()
-        self.socket = sock
-        self.server_address = sock.getsockname()[:2]
-        self.server_name, self.server_port = self.server_address
+        self._annahme.put((request, client_address))
+
+    def _starte(self):
+        while True:
+            eintrag = self._annahme.get()
+            if eintrag is None:
+                return
+            with self._start_sperre:
+                if self._geschlossen.is_set():
+                    self.shutdown_request(eintrag[0])
+                    continue
+                try:
+                    super().process_request(*eintrag)   # ThreadingMixIn: ein Faden je Verbindung
+                except Exception:
+                    self.handle_error(*eintrag)
+                    self.shutdown_request(eintrag[0])
+
+    def server_close(self):
+        # Reihenfolge: erst die Marke, dann den Lauschsocket schliessen, zuletzt das Ende der
+        # Warteschlange. So startet nach server_close kein Handler mehr, und jede noch
+        # wartende Verbindung wird mit shutdown_request geschlossen.
+        with self._start_sperre:
+            self._geschlossen.set()
+        super().server_close()
+        self._annahme.put(None)
 
     def server_bind(self):
         # Homebrew-Python 3.14/3.15: getfqdn("127.0.0.1") braucht ~35 s (gemessen 04.12.2026);

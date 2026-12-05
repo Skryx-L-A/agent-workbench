@@ -15,7 +15,7 @@
 //                        Sessionmodell (sessions.ts) -- nichts hier wird
 //                        geraten. Eine Markerdatei, deren Pane nicht mehr
 //                        lebt, ist hinfaellig und wird aufgeraeumt.
-import { guardAnnahmeErlaubt, menschlicherAbsender, mobilNachweis, type Herkunftsbeleg, type MobilNachweis } from './herkunft';
+import { eingabeAuskunft, guardAnnahmeErlaubt, menschlicherAbsender, mobilNachweis, type Herkunftsbeleg, type MobilNachweis } from './herkunft';
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, existsSync, statSync, unlinkSync, type Stats } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -751,6 +751,11 @@ export function freigabeErteilen(
         AWB_GUARD_GRANTS_DIR: umgebung.grantsDir,
         AWB_GUARD_BLOCKS_DIR: umgebung.blocksDir,
         AWB_GUARD_LOG: umgebung.logFile,
+        // Wie die App die Handlung gesehen hat (04.12.2026), nur Auskunft fuer die
+        // Verlaufszeile; wb-freigabe prueft den Wert selbst noch einmal gegen seine Liste.
+        // Eine Variable statt eines Schalters: ein aelteres wb-freigabe laese einen
+        // unbekannten Schalter als Pane. Geerbt wird sie nie (undefined loescht sie).
+        WB_FREIGABE_EINGABE: eingabeWert(beleg),
         WB_MENSCH_QUELLE: 'oberflaeche',
         WB_APP_PID: String(umgebung.appPid),
       },
@@ -788,12 +793,20 @@ export function freigabeErteilen(
  */
 function ablehnungVermerken(logFile: string, eintrag: GuardBlockEntry, beleg: Herkunftsbeleg): void {
   const art = beleg.art === 'oberflaeche' ? 'Oberflaeche ohne echten Klick' : beleg.art;
+  // Die Eingabeart nur aus der festen Liste (eingabeAuskunft): so sieht der Verlauf, ob ein
+  // synthetisches Ereignis oder ein AXPress die Annahme versucht hat (04.12.2026).
+  const eingabe = beleg.art === 'oberflaeche' ? eingabeAuskunft(beleg.eingabe) : undefined;
   verlaufAnhaengen(
     logFile,
     'muster-freigabe-fehlgeschlagen',
-    `Freigeben abgewiesen: kein echter Klick (Herkunft: ${art}).`,
+    `Freigeben abgewiesen: kein echter Klick (Herkunft: ${art}${eingabe ? `, Eingabe ${eingabe}` : ''}).`,
     { ...eintrag, command: '', cwd: '' },
   );
+}
+
+/** WB_FREIGABE_EINGABE fuer wb-freigabe, nur fuer einen Oberflaechenbeleg mit gueltigem Wert. */
+function eingabeWert(beleg: Herkunftsbeleg): string | undefined {
+  return beleg.art === 'oberflaeche' ? eingabeAuskunft(beleg.eingabe) : undefined;
 }
 
 /**

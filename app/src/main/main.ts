@@ -94,7 +94,7 @@ import {
 // die uebrigen Fenster ziehen ueber diese eine Stelle nach. Die Kontrastrechnung
 // steht in thema.ts, ohne 'electron' -- hier wird nur noch `nativeTheme` angereicht.
 import { themaPayload } from './thema';
-import type { Herkunftsbeleg } from './herkunft';
+import { eingabeAuskunft, type Herkunftsbeleg } from './herkunft';
 // DIE MOBILE WERKBANK (Paket 10): ein Baustein, der die Pakete 2 bis 8 zusammensetzt;
 // hier stehen nur die Kernfunktionen, die er bekommt, und sein Lebenslauf.
 import { CLAUDE_MEASURED_VERSIONS } from './mobile/dialogs/claude';
@@ -4636,9 +4636,12 @@ ipc.on('awb:bedienung', (_e, nachricht: { aktion: string; wert: unknown }) => {
       case 'muster-entscheiden': {
         // `echt` traegt `isTrusted` aus dem Fenster -- nur ein wirklicher Klick
         // gibt frei. Ein `el.click()` traegt false und kommt damit nicht durch.
-        const w = wert as { schluessel: string; action: 'approve' | 'reject'; reason: string; echt?: boolean };
+        // `eingabe` (04.12.2026): Art, Knopf und Ereignisherkunft der Mac-App, nur Auskunft
+        // fuer die Verlaufszeile; ein Wert ausserhalb der festen Liste faellt hier weg.
+        const w = wert as { schluessel: string; action: 'approve' | 'reject'; reason: string; echt?: boolean; eingabe?: unknown };
+        const eingabe = eingabeAuskunft(w.eingabe);
         const erg = musterEntscheiden(String(w.schluessel ?? ''), w.action, String(w.reason ?? ''),
-          { art: 'oberflaeche', echt: w.echt === true });
+          { art: 'oberflaeche', echt: w.echt === true, ...(eingabe ? { eingabe } : {}) });
         // Scheitert es, sagt das Fenster es (05.09.2026): die Leiste meldet
         // "erteilt", sobald der Knopf gedrueckt ist -- lief `wb-freigabe`
         // dann ins Leere, stand der Eintrag weiter da, und nirgends stand
